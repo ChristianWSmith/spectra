@@ -1050,6 +1050,37 @@ var builtinSeed = []struct {
 		rows:           8, wantValues: []float64{72, 36, 36, 36, 72, 36, 36, 36},
 		wantDims: []string{"unplaced", "unplaced", "unplaced", "unplaced", "unplaced", "unplaced", "unplaced", "unplaced"},
 	},
+	// ---- 4.5 clutch seeds (2026-11-28): by size, and the team clutch win rate.
+	{
+		name: "match_clutch_situations_by_size", expr: store.ClutchCTE() + " " + `SELECT c.steam_id AS subject_key, CAST(c.size AS TEXT) AS dim, COUNT(*) AS value FROM clutch c WHERE c.steam_id <> '' AND NOT is_bot_key(c.steam_id) GROUP BY c.steam_id, c.size`,
+		scope: "match", partition: "size", format: "int", shortName: "",
+		interpretation: "4.5 clutch match-scope input or team rate: checked per match by the synthetic clutch tests (clutch_size_metrics_test.go)",
+		rows:           0,
+	},
+	{
+		name: "match_clutch_wins_by_size", expr: store.ClutchCTE() + " " + `SELECT c.steam_id AS subject_key, CAST(c.size AS TEXT) AS dim, SUM(c.won) AS value FROM clutch c WHERE c.steam_id <> '' AND NOT is_bot_key(c.steam_id) GROUP BY c.steam_id, c.size`,
+		scope: "match", partition: "size", format: "int", shortName: "",
+		interpretation: "4.5 clutch match-scope input or team rate: checked per match by the synthetic clutch tests (clutch_size_metrics_test.go)",
+		rows:           0,
+	},
+	{
+		name: "team_clutch_win_rate", expr: store.ClutchCTE() + " " + `SELECT grp AS subject_key, '' AS dim, v AS value FROM (SELECT rps.match_id AS mid, rsc.team AS grp, CASE WHEN COUNT(*) >= 1 THEN 1.0 * SUM(c.won) / COUNT(*) END AS v FROM clutch AS c JOIN round_player_sides AS rps ON rps.match_id = :match_id AND rps.round = c.round AND rps.steam_id = c.steam_id JOIN round_side_classes AS rsc ON rsc.match_id = rps.match_id AND rsc.round = rps.round AND rsc.side = rps.side WHERE rsc.team <> '' GROUP BY mid, grp ORDER BY mid, grp) WHERE mid = :match_id`,
+		scope: "match", subject: "team", format: "percent", shortName: "",
+		interpretation: "4.5 clutch match-scope input or team rate: checked per match by the synthetic clutch tests (clutch_size_metrics_test.go)",
+		rows:           0,
+	},
+	{
+		name: "clutch_situations_by_size", expr: `SELECT :steam_id AS subject_key, dim AS dim, SUM(value) AS value FROM metric('match_clutch_situations_by_size') GROUP BY dim`,
+		scope: "profile", partition: "size", format: "int", shortName: "",
+		interpretation: "4.5 clutch situations by size on the golden corpus: players 4 and 8 each have 36 size-4 (1v4) situations",
+		rows:           2, wantValues: []float64{36, 36}, wantDims: []string{"4", "4"},
+	},
+	{
+		name: "clutch_win_rate_by_size", expr: `WITH s AS (SELECT dim AS dim, SUM(value) AS n FROM metric('match_clutch_situations_by_size') GROUP BY dim), w AS (SELECT dim AS dim, SUM(value) AS won FROM metric('match_clutch_wins_by_size') GROUP BY dim) SELECT :steam_id AS subject_key, s.dim AS dim, CASE WHEN s.n >= 1 THEN 1.0 * COALESCE(w.won, 0) / s.n END AS value FROM s LEFT JOIN w ON w.dim = s.dim`,
+		scope: "profile", partition: "size", format: "percent", shortName: "",
+		interpretation: "4.5 clutch win rate by size on the golden corpus: the 36 size-4 situations of players 4 and 8 were all lost",
+		rows:           2, wantAll: 0, wantDims: []string{"4", "4"},
+	},
 	// ---- grammar addendum (plan §8 (M8 rows), 2026-11-17): the two
 	// M8 rows Phase 4 reported NOT expressible, now over the next()
 	// round window and the diff() row difference. Corpus math

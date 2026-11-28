@@ -22,6 +22,10 @@ var metricConstants = map[string]metricConstant{
 	// Matchup metrics (matchup_kd): the opposing-side matches and rounds an opponent needs.
 	"MATCHUP_MIN_MATCHES": {3, "matches on opposing teams before a matchup K/D is shown"},
 	"MATCHUP_MIN_ROUNDS":  {30, "rounds on opposing teams before a matchup K/D is shown"},
+	// Clutch metrics (DESIGN.md 4.5): clutch situations a size, or a team, needs before its
+	// win rate is shown (A2). DESIGN.md says "at least 1 situation" for a size; the small-
+	// sample badge (below 10) is a display rule, not this gate.
+	"CLUTCH_MIN_SITUATIONS": {1, "clutch situations at a size (or for a team) before a clutch win rate is shown"},
 	// Utility metrics (DESIGN.md 4.7, 2026-11-28). Times are whole milliseconds (the table holds ints).
 	"UTIL_BLIND_FLOOR_MS":    {300, "a flash blind shorter than this is not counted as blinded (0.3 s floor)"},
 	"UTIL_BLIND_CAP_MS":      {4870, "per enemy, teammate or self, per flash: summed blind time capped at this (4.87 s)"},
