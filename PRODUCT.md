@@ -111,11 +111,10 @@ differentiators:
 Ratified 2026-11-18; revised 2026-11-20. Every number the app renders
 belongs to one of three classes:
 
-- **Fact** — a recorded observation at its declared grain: a value the
-  demo or its analysis pass recorded, read straight from its row (a
-  player's kills in a match, a round's equipment values, the final
-  scoreline). A fact carries no formula; nothing is derived when it is
-  read.
+- **Fact** — a recorded observation at its declared grain: the minimal
+  data the metrics need to work (a player's kill and its tick, a round's
+  equipment values, the final scoreline). A fact is not a computation:
+  nothing is derived from facts when they are stored or read.
 - **Metric** — a stored SQL expression over facts: the gameplay-statistics
   layer. Seeded built-ins and user definitions are the same kind of
   thing. Its stored expression is its formula, and **Freshness** above is
@@ -127,8 +126,9 @@ belongs to one of three classes:
 These classes are the vocabulary for what a number is. The exception
 list that used to sit here is retired (owner, 2026-11-20): views may
 compute from rows they have already fetched, and the rules for doing so
-live in `AGENTS.md`. A statistic that more than one surface shows is a
-metric, not a copy in view code.
+live in `AGENTS.md`. Any derived number is a metric, whether one surface
+shows it or several. Views may sort, group and format rows they have
+fetched; they do not compute statistics.
 
 ### Defaults (violate only with strong reason)
 
