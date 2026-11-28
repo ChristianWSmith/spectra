@@ -33,7 +33,7 @@ These are mechanical conventions of the OpenCode environment. Follow them alongs
 - Keep changes consistent with the structure, naming, style, and patterns of the surrounding code.
 - Treat unfamiliar files or changes as potential user work and investigate before deleting or overwriting them.
 - Prefer focused changes over unnecessary refactoring or scope expansion.
-- Partial tests are the fast path for rapid development, and that speed is wanted. Implementers run only the tests that cover their change. The canonical full suite (`make test-full`, AGENTS.md) runs once, at integration, and before any push to `main`.
+- Implementers run only partial tests, the ones that cover their change. That is by design: it keeps rapid development fast, and implementers should not run the full suite. The exhaustive suite (`make test-full`, AGENTS.md) is the lead developer's responsibility. It runs at integration and before any push to `main`, and the lead fixes whatever it finds.
 
 ## Working relationship
 
@@ -329,7 +329,7 @@ window into the work.
 
 ## Git and integration ownership
 
-- The pre-push gate (`scripts/git-hooks/pre-push`, installed with `make install-hooks`) blocks a push to `main` unless `make -C src test-full` passes. Other branches are not gated, so partial tests stay fast there. Never bypass the gate.
+- The pre-push gate (`scripts/git-hooks/pre-push`, installed with `make install-hooks`) blocks a push to `main` unless `make -C src test-full` passes. Other branches are not gated, so partial tests stay fast there. A gate failure is the lead developer's to fix, never an implementer's. Never bypass the gate.
 
 You own the integration process.
 
