@@ -1092,7 +1092,7 @@ var builtinSeed = []struct {
 		rows:           0,
 	},
 	{
-		name: "team_clutch_win_rate", expr: store.ClutchCTE() + " " + `SELECT grp AS subject_key, '' AS dim, v AS value FROM (SELECT rps.match_id AS mid, rsc.team AS grp, CASE WHEN COUNT(*) >= 1 THEN 1.0 * SUM(c.won) / COUNT(*) END AS v FROM clutch AS c JOIN round_player_sides AS rps ON rps.match_id = :match_id AND rps.round = c.round AND rps.steam_id = c.steam_id JOIN round_side_classes AS rsc ON rsc.match_id = rps.match_id AND rsc.round = rps.round AND rsc.side = rps.side WHERE rsc.team <> '' GROUP BY mid, grp ORDER BY mid, grp) WHERE mid = :match_id`,
+		name: "team_clutch_win_rate", expr: store.ClutchCTE() + " " + `SELECT grp AS subject_key, '' AS dim, v AS value FROM (SELECT rps.match_id AS mid, rsc.team AS grp, CASE WHEN COUNT(*) >= 10 THEN 1.0 * SUM(c.won) / COUNT(*) END AS v FROM clutch AS c JOIN round_player_sides AS rps ON rps.match_id = :match_id AND rps.round = c.round AND rps.steam_id = c.steam_id JOIN round_side_classes AS rsc ON rsc.match_id = rps.match_id AND rsc.round = rps.round AND rsc.side = rps.side WHERE rsc.team <> '' GROUP BY mid, grp ORDER BY mid, grp) WHERE mid = :match_id`,
 		scope: "match", subject: "team", format: "percent", shortName: "",
 		interpretation: "4.5 clutch match-scope input or team rate: checked per match by the synthetic clutch tests (clutch_size_metrics_test.go)",
 		rows:           0,
@@ -1104,7 +1104,7 @@ var builtinSeed = []struct {
 		rows:           2, wantValues: []float64{36, 36}, wantDims: []string{"4", "4"},
 	},
 	{
-		name: "clutch_win_rate_by_size", expr: `WITH s AS (SELECT dim AS dim, SUM(value) AS n FROM metric('match_clutch_situations_by_size') GROUP BY dim), w AS (SELECT dim AS dim, SUM(value) AS won FROM metric('match_clutch_wins_by_size') GROUP BY dim) SELECT :steam_id AS subject_key, s.dim AS dim, CASE WHEN s.n >= 1 THEN 1.0 * COALESCE(w.won, 0) / s.n END AS value FROM s LEFT JOIN w ON w.dim = s.dim`,
+		name: "clutch_win_rate_by_size", expr: `WITH s AS (SELECT dim AS dim, SUM(value) AS n FROM metric('match_clutch_situations_by_size') GROUP BY dim), w AS (SELECT dim AS dim, SUM(value) AS won FROM metric('match_clutch_wins_by_size') GROUP BY dim) SELECT :steam_id AS subject_key, s.dim AS dim, CASE WHEN s.n >= 10 THEN 1.0 * COALESCE(w.won, 0) / s.n END AS value FROM s LEFT JOIN w ON w.dim = s.dim`,
 		scope: "profile", partition: "size", format: "percent", shortName: "",
 		interpretation: "4.5 clutch win rate by size on the golden corpus: the 36 size-4 situations of players 4 and 8 were all lost",
 		rows:           2, wantAll: 0, wantDims: []string{"4", "4"},

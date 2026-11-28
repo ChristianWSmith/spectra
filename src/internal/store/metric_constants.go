@@ -23,9 +23,9 @@ var metricConstants = map[string]metricConstant{
 	"MATCHUP_MIN_MATCHES": {3, "matches on opposing teams before a matchup K/D is shown"},
 	"MATCHUP_MIN_ROUNDS":  {30, "rounds on opposing teams before a matchup K/D is shown"},
 	// Clutch metrics (DESIGN.md 4.5): clutch situations a size, or a team, needs before its
-	// win rate is shown (A2). DESIGN.md says "at least 1 situation" for a size; the small-
-	// sample badge (below 10) is a display rule, not this gate.
-	"CLUTCH_MIN_SITUATIONS": {1, "clutch situations at a size (or for a team) before a clutch win rate is shown"},
+	// win rate is shown (A2). Owner ruling 2026-11-28: 10 situations (was 1); it supersedes the
+	// spec's badge-below-10 rule for these metrics.
+	"CLUTCH_MIN_SITUATIONS": {10, "clutch situations at a size (or for a team) before a clutch win rate is shown"},
 	// Per-round rates (DESIGN.md 4.1: kills, deaths and assists per round) and the eco and force
 	// win rate (4.6). Below this many rounds the value is NULL (4.1: a denominator below 3 is hidden).
 	"RATE_MIN_ROUNDS": {3, "rounds before a per-round rate (KPR, DPR, APR) or an eco and force win rate is shown"},
