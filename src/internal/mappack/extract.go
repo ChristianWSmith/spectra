@@ -946,7 +946,7 @@ func ReadPackPlaces(mapsDir, mapName string) ([]PackPlace, error) {
 	}
 	out := make([]PackPlace, 0, len(meta.Places))
 	for _, p := range meta.Places {
-		out = append(out, PackPlace{Name: p.Name, Label: p.Label, Origin: p.Origin, Planes: p.Planes, Centroid: p.Centroid})
+		out = append(out, PackPlace(p))
 	}
 	return out, nil
 }

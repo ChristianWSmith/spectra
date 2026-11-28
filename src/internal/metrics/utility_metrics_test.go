@@ -60,7 +60,7 @@ func seedUtilityFixture(t *testing.T, path string) {
 	if err != nil {
 		t.Fatalf("open seed conn: %v", err)
 	}
-	defer db.Close()
+	defer func() { _ = db.Close() }()
 	exec := func(q string, args ...any) {
 		t.Helper()
 		if _, err := db.Exec(q, args...); err != nil {

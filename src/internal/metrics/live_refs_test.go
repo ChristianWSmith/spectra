@@ -29,7 +29,7 @@ func openLiveRefStore(t *testing.T, metrics map[string]string) *store.Store {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer db.Close()
+	defer func() { _ = db.Close() }()
 	for i, mp := range []string{"de_mirage", "de_dust2"} {
 		if _, err := db.Exec(`INSERT INTO matches (id, path, sha256, size, map, status, side_switches) VALUES (?, ?, ?, 1024, ?, 'ready', 0)`, i+1, "live-refs-"+mp+".dem", "live-refs-sha-"+mp, mp); err != nil {
 			t.Fatalf("seed match: %v", err)

@@ -35,7 +35,7 @@ func seedZoneFixture(t *testing.T, path string) {
 	if err != nil {
 		t.Fatalf("open seed conn: %v", err)
 	}
-	defer db.Close()
+	defer func() { _ = db.Close() }()
 	exec := func(q string, args ...any) {
 		t.Helper()
 		if _, err := db.Exec(q, args...); err != nil {
@@ -194,7 +194,7 @@ func TestZoneNoHullFallsBackToNearestOrigin(t *testing.T) {
 	if err != nil {
 		t.Fatalf("open seed conn: %v", err)
 	}
-	defer db.Close()
+	defer func() { _ = db.Close() }()
 	for _, q := range []string{
 		`INSERT INTO matches (id, path, sha256, size, map, status, side_switches) VALUES (1, 'nohull.dem', 'nohull-sha', 1024, 'de_nohull', 'ready', 0)`,
 		`INSERT INTO map_zones (map, zone_id, place, label, x, y, z, cx, cy, cz) VALUES ('de_nohull', 0, 'only', 'Only', 0, 0, 0, 0, 0, 0), ('de_nohull', 1, 'far', 'Far', 5000, 0, 0, 5000, 0, 0)`,
@@ -240,7 +240,7 @@ func TestZoneOverlapPicksNearestCentroid(t *testing.T) {
 	if err != nil {
 		t.Fatalf("open seed conn: %v", err)
 	}
-	defer db.Close()
+	defer func() { _ = db.Close() }()
 	for _, q := range []string{
 		`INSERT INTO matches (id, path, sha256, size, map, status, side_switches) VALUES (1, 'overlap.dem', 'overlap-sha', 1024, 'de_overlap', 'ready', 0)`,
 		`INSERT INTO map_zones (map, zone_id, place, label, x, y, z, cx, cy, cz) VALUES

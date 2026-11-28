@@ -36,7 +36,7 @@ func TestRunLiveMapBind(t *testing.T) {
 			t.Fatalf("seed: %v", err)
 		}
 	}
-	db.Close()
+	_ = db.Close()
 
 	const expr = "SELECT :steam_id AS subject_key, '' AS dim, COUNT(*) AS value FROM matches WHERE :map = 'all' OR map = :map"
 	count := func(mp string) float64 {
