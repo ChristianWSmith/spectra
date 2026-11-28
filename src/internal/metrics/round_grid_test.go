@@ -61,7 +61,7 @@ func roundGridStore(t *testing.T) *store.Store {
 	if err != nil {
 		t.Fatalf("open fixture conn: %v", err)
 	}
-	defer db.Close()
+	defer func() { _ = db.Close() }()
 	if _, err := db.Exec(roundGridSQL); err != nil {
 		t.Fatalf("load round grid fixture: %v", err)
 	}
