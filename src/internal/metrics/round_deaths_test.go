@@ -9,8 +9,8 @@ import (
 // 41, the Economy's per-round deaths) through the sweep's own unit on the
 // synthetic corpus and compares every stored (match, round, player, side)
 // value with an independent oracle: a correlated count of the kill events
-// whose victim is the player, in that round, minus the disconnect-time
-// World self-kill the analyzer excludes (analytics/rounds.go). The oracle
+// whose victim is the player, in that round (a leaver's disconnect self-kill
+// is one of them: a death, ruling 2026-11-28; analytics/rounds.go). The oracle
 // is written without the statement's CTEs, so a copy error in the statement
 // cannot pass unnoticed. Every player with a player_round_stats row must
 // have a stored row (a 0 is a real zero, never absent).
@@ -54,10 +54,7 @@ func TestRawPlayerRoundDeathsMatchesOracle(t *testing.T) {
 			SELECT prs.steam_id, prs.side,
 			  (SELECT COUNT(*) FROM events e
 			    WHERE e.match_id = prs.match_id AND e.round = prs.round AND e.kind = 'kill'
-			      AND e.post_match = 0 AND e.victim = prs.steam_id
-			      AND NOT (e.attacker = e.victim AND e.weapon = 'World' AND EXISTS (
-			        SELECT 1 FROM events d WHERE d.match_id = e.match_id AND d.kind = 'player_disconnect'
-			          AND d.attacker = e.victim AND d.tick = e.tick))) AS deaths
+			      AND e.post_match = 0 AND e.victim = prs.steam_id) AS deaths
 			FROM player_round_stats prs
 			JOIN players p ON p.match_id = prs.match_id AND p.steam_id = prs.steam_id
 			WHERE prs.match_id = ? AND prs.round = ? AND p.is_bot = 0`,

@@ -258,7 +258,7 @@ func TestSetPositionMeta(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateMatchRow: %v", err)
 	}
-	if err := s.SetPositionMeta(id, 64, 136948); err != nil {
+	if err := s.SetPositionMeta(id, 64, 136948, "q16"); err != nil {
 		t.Fatalf("SetPositionMeta: %v", err)
 	}
 	m, err := s.GetMatch(id)
@@ -282,7 +282,7 @@ func TestSetPositionMeta(t *testing.T) {
 		t.Errorf("position columns after SaveExtracted = %d/%d, want 64/136948",
 			m.SampleRate, m.PositionFrames)
 	}
-	if err := s.SetPositionMeta(999999, 64, 1); !errors.Is(err, ErrNotFound) {
+	if err := s.SetPositionMeta(999999, 64, 1, "q16"); !errors.Is(err, ErrNotFound) {
 		t.Errorf("SetPositionMeta(999999) err = %v, want ErrNotFound", err)
 	}
 }

@@ -87,6 +87,9 @@ func TestGoldenCombatProfileSurfaces(t *testing.T) {
 	if err := st.SaveExtracted(id, m); err != nil {
 		t.Fatalf("SaveExtracted: %v", err)
 	}
+	if err := st.SetMatchStatus(id, "ready", ""); err != nil {
+		t.Fatalf("SetMatchStatus: %v", err)
+	}
 	// The seeded default is the calibration under test — do not SetConfig.
 	// Production always passes the stored config row into Compute
 	// (library.analyze, RecomputeAnalysis): mirror that here so the

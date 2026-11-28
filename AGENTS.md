@@ -158,9 +158,9 @@ export XDG_CACHE_HOME=$REPO/.xdg/cache
 each other's prefs (kvstore prefs are last-writer-wins across processes)
 and library db.
 
-- **Seed assets once per worktree** so the presence-driven asset prompt
-  stays quiet:
-  `mkdir -p .xdg/data/spectra && ln -s "$HOME/.local/share/spectra"/{maps,icons,sounds} .xdg/data/spectra/`
+- **Seed assets once per worktree** so the required CS2 data screen
+  stays closed:
+  `mkdir -p .xdg/data/spectra && ln -s "$HOME/.local/share/spectra"/{maps,icons,sounds,render} .xdg/data/spectra/`
   — an isolated instance must **NOT** run extraction (writes go through
   the symlink into the real assets); `cp -r` the three dirs instead when
   extraction is what's being tested.
@@ -634,14 +634,15 @@ Canonical homes (extend these, don't fork them):
   The ONE exception is the replay view: `lib/replay/playercard.js`
   `presentAt` lists a bot only while it is covering a disconnected
   same-side human (see the CS2.md bot-substitution entry).
-- **The launch asset prompt is presence-driven** (stance: PRODUCT.md
-  `### Defaults`): `MapPackPrompt.maybePrompt`
-  opens whenever any of the three families is missing (map-pack data
-  dir empty / `icons.extracted` / `sounds.extracted`) — every launch,
-  until extraction fills them. No suppression pref exists
-  (`mappack_prompt_state` is retired, pinned gone by
-  `TestRetiredPromptSuppressionPrefGone`); "Not now" and Escape are
-  session-only. **Asset extractors serialize:** `internal/mappack.extractMu`
+- **The CS2 data setup is a required screen** (stance: PRODUCT.md
+  `### Defaults`): `MapPackPrompt.maybePrompt` opens whenever any kind is
+  missing — Map data (map packs AND `Shapes` from `MapPackStatus`, the
+  render geometry for every supported map), `icons.extracted`,
+  `sounds.extracted` — every launch, and it cannot be dismissed (no
+  "Not now", no Escape, no backdrop). It stays open until reading ends
+  with all kinds present; App's `setupActive` binding hides the work pill
+  meanwhile. No suppression pref exists (`mappack_prompt_state` is
+  retired, pinned gone by `TestRetiredPromptSuppressionPrefGone`). **Asset extractors serialize:** `internal/mappack.extractMu`
   is locked at the entry of `ExtractMapPacks`/`ExtractIcons`/`ExtractSounds`
   — never add an unlocked extractor (pinned by `TestConcurrentExtractions`).
 - **Library queue lifecycle:** `Enqueue` merges a path with a non-terminal

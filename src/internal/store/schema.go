@@ -26,6 +26,7 @@ var schemaFragments = []struct {
 	{killsRoundPlaceholder, killsRoundCTE},
 	{damageRoundPlaceholder, damageRoundCTE},
 	{blindPlaceholder, blindCTE},
+	{flashPairPlaceholder, flashPairCTE},
 	{utilityWeaponsPlaceholder, utilityWeaponsSQL},
 	{damagePlaceholder, damageCountedCTE},
 	{playerStatsColsPlaceholder, playerStatsColsSQL},

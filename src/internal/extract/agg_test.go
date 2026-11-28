@@ -1022,3 +1022,41 @@ func TestConnectEstablishesRosterRow(t *testing.T) {
 		t.Errorf("prefix connect rows after dropPrefix = %d, want 0", len(c.events))
 	}
 }
+
+// TestDisconnectSelfKillCountsAsDeath pins the extractor side of the leaver
+// rule (ruling 2026-11-28): a World self-kill on the victim's own disconnect
+// tick is applied like any other World self-kill (the victim's side is
+// observed, the kill row is stored) and it gives no first blood and no kill
+// credit. The death and suicide split is the store's (FAKE_KILL), pinned in
+// store.TestLeaverSelfKillIsDeathNotSuicide.
+func TestDisconnectSelfKillCountsAsDeath(t *testing.T) {
+	a := newAgg()
+	a.roundStart(0, false, false, 115, "BOMB TARGET")
+	a.kill(killInfo{
+		tick: 10, tickRate: 64, real: true, samePlayer: true,
+		killerKey: 1, killerName: "l", killerSide: "t",
+		victimKey: 1, victimName: "l", victimSide: "t",
+		weapon: "World",
+	})
+	a.disconnect(10, 1, "l")
+	a.flushWorldSelf()
+
+	if r := a.rounds[0]; r.firstKillSteam != "" || r.firstDeathSteam != "" {
+		t.Fatalf("leaver self-kill opened first blood: %+v", r)
+	}
+	if p := a.players[1]; p == nil || p.side != "t" {
+		t.Fatalf("leaver side not observed: %+v", p)
+	}
+	var kills, disconnects int
+	for _, e := range a.events {
+		switch e.Kind {
+		case models.EventKill:
+			kills++
+		case models.EventDisconnect:
+			disconnects++
+		}
+	}
+	if kills != 1 || disconnects != 1 {
+		t.Fatalf("stored rows: kill=%d disconnect=%d, want 1 and 1 (the self-kill is recorded)", kills, disconnects)
+	}
+}

@@ -443,6 +443,19 @@ func (s *Store) SaveExtracted(matchID int64, em *models.ExtractedMatch) error {
 		}
 	}
 
+	deathInvStmt, err := tx.Prepare(
+		`INSERT OR IGNORE INTO death_inventory (match_id, tick, round, steam_id, slot, kind, item, mag, reserve) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+	)
+	if err != nil {
+		return fmt.Errorf("saving the match data: %w", err)
+	}
+	defer deathInvStmt.Close()
+	for _, di := range em.DeathInventory {
+		if _, err := deathInvStmt.Exec(matchID, di.Tick, di.Round, scrub(di.SteamID), di.Slot, scrub(di.Kind), scrub(di.Item), di.Mag, di.Reserve); err != nil {
+			return fmt.Errorf("saving the match data: %w", err)
+		}
+	}
+
 	econStmt, err := tx.Prepare(
 		`INSERT INTO round_economy (match_id, ` + roundEconomyCols + `)
 		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
@@ -575,13 +588,13 @@ func (s *Store) SaveExtracted(matchID int64, em *models.ExtractedMatch) error {
 }
 
 // SetPositionMeta records the position sidecar's mirror columns on the
-// match row (sample rate, frame count). Callers write it
-// from sidecar.Writer.Close's meta after a successful parse; 0 values mean
-// "no sidecar". Unknown ids return ErrNotFound.
-func (s *Store) SetPositionMeta(matchID int64, sampleRate, frames int) error {
+// match row (sample rate, frame count, encoding). Callers write it
+// from sidecar.Writer.Close's meta after a successful parse; 0 values and an
+// empty encoding mean "no sidecar". Unknown ids return ErrNotFound.
+func (s *Store) SetPositionMeta(matchID int64, sampleRate, frames int, encoding string) error {
 	res, err := s.db.Exec(
-		`UPDATE matches SET sample_rate = ?, position_frames = ? WHERE id = ?`,
-		sampleRate, frames, matchID,
+		`UPDATE matches SET sample_rate = ?, position_frames = ?, position_encoding = ? WHERE id = ?`,
+		sampleRate, frames, encoding, matchID,
 	)
 	if err != nil {
 		return fmt.Errorf("couldn't save the position data: %w", err)

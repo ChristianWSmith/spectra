@@ -1,13 +1,12 @@
 import './compile-worker-node.mjs';
 import { copyClosure } from './copy-closure.mjs';
-// jsdom driver for MapPackPrompt: the presence-driven launch prompt —
-// gate logic (any asset family missing → open, all present → closed),
-// the not-found variant, "Not now" persisting NOTHING across remounts,
-// the busy gate on Escape/backdrop dismissal, and close-ON-EXTRACT (the
-// owner's 2026-11-17 rework: the popup has NO progress widget any more —
-// the run continues behind the closed prompt and the floating work
-// indicator owns its progress; failures reach the indicator through
-// lib/assets.js's reportWorkError, recorded here by the workstate stub).
+// jsdom driver for MapPackPrompt: the REQUIRED first-run CS2 data screen
+// (IMPLEMENTATION.md Part 5). Gate logic (any kind missing → open; Map data
+// needs the map packs AND the map shapes), the not-found variant (only
+// "Choose folder…"), no dismissal of any kind (no "Not now", Escape and
+// backdrop do nothing), the screen staying open until the read finishes,
+// the active binding App uses to hide the work pill, and failures staying
+// on the screen.
 //
 // jsdom is a declared devDependency; from frontend/ run:
 //   node --conditions browser test/map-pack-prompt.dom.mjs
@@ -158,6 +157,7 @@ const promptSrc = readFileSync('src/lib/components/MapPackPrompt.svelte', 'utf8'
   .replace("'../services.js'", "'./services-stub.js'")
   .replace("'../assets.js'", "'./assets.js'")
   .replace("'./Dialog.svelte'", "'./dialog.js'")
+  .replace("'./StatusChip.svelte'", "'./components/StatusChip.js'")
   // plumbing (Strings Stage 3): the prompt imports the strings catalog —
   // resolve it from the real tree.
   .replace("from '../strings/index.js'", `from '${pathToFileURL('src/lib/strings/index.js').href}'`);
@@ -168,11 +168,11 @@ svelteCompile(
   join(dir, 'harness.js'),
 );
 
-const { mount, unmount } = await import('svelte');
+const { mount } = await import('svelte');
 const mod = await import(pathToFileURL(join(dir, 'harness.js')).href);
 const target = document.createElement('div');
 document.body.appendChild(target);
-let app = mount(mod.default, { target });
+mount(mod.default, { target });
 
 const sleep = (ms = 40) => new Promise((r) => setTimeout(r, ms));
 await sleep();
@@ -195,18 +195,24 @@ const open = () => $('.dlg-back').length > 0;
 const actions = () => $('.pk-actions button');
 const actionLabels = () => actions().map((b) => b.textContent.trim());
 const primary = () => actions().find((b) => b.classList.contains('primary'));
-const notNow = () => actions().find((b) => b.textContent.trim() === 'Not now');
-const resultLine = () => panel()?.querySelector('.pk-result')?.textContent.trim();
+const byLabel = (t) => actions().find((b) => b.textContent.trim() === t);
 const errorLine = () => panel()?.querySelector('p.error[role="alert"]')?.textContent.trim();
+const kindStates = () =>
+  $('.pk-kinds li').map((li) => [...li.children].map((c) => c.textContent.trim()).join(' '));
 const emitProgress = (p) => [...(globalThis.__progressSubs || [])].forEach((cb) => cb(p));
+const maybePrompt = async () => {
+  await globalThis.__prompt.maybePrompt();
+  await sleep();
+};
 
-// The all-present baseline: every family extracted.
+// Everything present: maps WITH shapes, icons, sounds.
 const allPresent = () => ({
   status: {
     found: true,
     path: '/games/steam/steamapps/common/Counter-Strike Global Offensive',
     manual: false,
     maps: ['de_mirage', 'de_nuke'],
+    shapes: true,
   },
   icons: { extracted: true, count: 120, icons: {} },
   sounds: { extracted: true, count: 45, sounds: {} },
@@ -216,234 +222,144 @@ const allPresent = () => ({
   extractIcons: async () => ({ count: 120, note: '' }),
   extractSounds: async () => ({ count: 45, note: '' }),
 });
-const maybePrompt = async () => {
-  await globalThis.__prompt.maybePrompt();
-  await sleep();
-};
+// A stub whose status is a fresh copy, so one case cannot leak into the next.
+const withStatus = (patch, base = allPresent()) => ({
+  ...base,
+  status: { ...base.status, ...patch },
+});
 
-console.log('A. all three families present → no dialog');
+console.log('A. every kind present → no screen, not active');
 globalThis.__stub = allPresent();
 await maybePrompt();
-check('stays closed', !open());
+check('closed', !open());
+check('active is false (work pill shown)', globalThis.__active() === false);
 
-console.log('B. missing map packs → found-variant dialog, all-assets copy');
-globalThis.__stub = { ...allPresent(), status: { ...allPresent().status, maps: [] } };
+console.log('B. maps without map shapes → the screen opens (Map data is incomplete)');
+globalThis.__stub = withStatus({ shapes: false });
 await maybePrompt();
 check('opens', open());
+check('active is true (work pill hidden)', globalThis.__active() === true);
 check(
-  'panel labelled "Extract CS2 assets"',
-  panel()?.getAttribute('aria-label') === 'Extract CS2 assets',
+  'labelled CS2 data',
+  panel()?.getAttribute('aria-label') === 'Set up CS2 data',
   panel()?.getAttribute('aria-label'),
 );
+check('found variant heading', panel()?.querySelector('.pk-title')?.textContent === 'Found Counter-Strike 2');
+check('actions: Choose folder… and Read CS2 data', actionLabels().join('|') === 'Choose folder…|Read CS2 data', actionLabels().join('|'));
 check(
-  'title = Found Counter-Strike 2',
-  panel()?.querySelector('.pk-title')?.textContent === 'Found Counter-Strike 2',
-  panel()?.querySelector('.pk-title')?.textContent,
-);
-check(
-  'offers to extract ALL assets',
-  primary()?.textContent.trim() === 'Extract all CS2 assets',
-  primary()?.textContent.trim(),
-);
-const bodyText = panel()?.querySelector('.pk-body').textContent || '';
-check('copy mentions equipment icons', bodyText.includes('equipment icons'));
-check('copy mentions replay sounds', bodyText.includes('replay sounds'));
-check('not-found variant absent', !bodyText.includes('not found'));
-
-console.log('C. missing icons or sounds alone also opens the dialog');
-click(notNow());
-await sleep();
-globalThis.__stub = { ...allPresent(), icons: { extracted: false, count: 0, icons: {} } };
-await maybePrompt();
-check('missing icons → opens', open());
-click(notNow());
-await sleep();
-globalThis.__stub = { ...allPresent(), sounds: { extracted: false, count: 0, sounds: {} } };
-await maybePrompt();
-check('missing sounds → opens', open());
-click(notNow());
-await sleep();
-check('C cleanup closed', !open());
-
-console.log('D. no CS2 install → the not-found variant (unchanged UX)');
-globalThis.__stub = {
-  ...allPresent(),
-  status: { found: false, path: '', manual: false, maps: [] },
-  icons: { extracted: false, count: 0, icons: {} },
-  sounds: { extracted: false, count: 0, sounds: {} },
-};
-await maybePrompt();
-check('opens', open());
-check(
-  'panel labelled "Counter-Strike 2 not found"',
-  panel()?.getAttribute('aria-label') === 'Counter-Strike 2 not found',
-  panel()?.getAttribute('aria-label'),
-);
-check(
-  'offers Choose folder… + Not now',
-  JSON.stringify(actionLabels()) === JSON.stringify(['Choose folder…', 'Not now']),
-  JSON.stringify(actionLabels()),
-);
-check('no extract button in the not-found variant', !primary());
-
-console.log('E. "Not now" closes this launch only — nothing persists across mounts');
-globalThis.__stub = { ...allPresent(), status: { ...allPresent().status, maps: [] } };
-await maybePrompt();
-check('opens (maps missing)', open());
-click(notNow());
-await sleep();
-check('closes', !open());
-check('decline persisted nothing', (globalThis.__stub.setCS2DirCalls || []).length === 0);
-// Fresh mount = the next launch: same missing state, no suppression pref
-// in sight → the prompt must open again.
-unmount(app);
-target.replaceChildren();
-app = mount(mod.default, { target });
-await sleep();
-await maybePrompt();
-check('reopens after a remount (no suppression)', open());
-click(notNow());
-await sleep();
-
-console.log('F. accept closes the popup AT ONCE — the extraction continues behind it');
-// One gate PER FAMILY so the driver can hold the run open while proving
-// the prompt is gone BEFORE any family resolves — close happens ahead of
-// the first awaited extraction (owner 2026-11-17).
-let releaseMaps, releaseIcons, releaseSounds;
-const gateMaps = new Promise((r) => (releaseMaps = r));
-const gateIcons = new Promise((r) => (releaseIcons = r));
-const gateSounds = new Promise((r) => (releaseSounds = r));
-globalThis.__stub = {
-  ...allPresent(),
-  status: { ...allPresent().status, maps: [] },
-  extractMapPacks: async () => {
-    await gateMaps;
-    return { maps: ['de_mirage'], errors: [] };
-  },
-  extractIcons: async () => {
-    await gateIcons;
-    return { count: 0, note: 'VPK unreadable' }; // partial failure
-  },
-  extractSounds: async () => {
-    await gateSounds;
-    return { count: 5, note: '' };
-  },
-};
-globalThis.__workErrors = [];
-await maybePrompt();
-check('opens', open());
-click(primary());
-await sleep(60);
-check(
-  'closes at once on Extract — while every family is still gated in flight',
-  !open(),
-  JSON.stringify(document.querySelector('.dlg-back')?.textContent?.slice(0, 80)),
-);
-check(
-  'the popup renders no progress widget anywhere (the floating indicator owns progress now)',
-  !document.querySelector('.chip-block'),
-  document.body.textContent.slice(0, 120),
-);
-// spectra:asset-progress still fires — the prompt subscribes to nothing:
-// it must drive NO widget in the popup.
-emitProgress({ family: 'map-packs', stage: 'extract', done: 1, total: 4 });
-await sleep();
-check(
-  'an asset-progress payload drives nothing in the popup (no subscriber left)',
-  !document.querySelector('.chip-block'),
-);
-check(
-  'no "Extracting…" button label anywhere while the run is in flight',
-  ![...document.querySelectorAll('button')].some((b) => (b.textContent || '').includes('Extracting…')),
-  document.body.textContent.slice(0, 160),
+  'kind rows: CS2 data missing, Map data missing, Icons ready, Sounds ready',
+  JSON.stringify(kindStates()) ===
+    JSON.stringify(['CS2 data Missing', 'Map data Missing', 'Icons Ready', 'Sounds Ready']),
+  JSON.stringify(kindStates()),
 );
 
-console.log('F2. the busy gate still holds if the prompt is open again mid-run');
-await maybePrompt(); // the launch probe re-opening while the run is in flight
-check('the prompt can be open again while the run is in flight', open());
-check('extract button disabled while busy', primary()?.disabled === true);
-// The busy-button exemption (owner ruling): a busy BUTTON keeps its
-// plain "Extracting…" label — no spinner, no ring inside the button.
-check(
-  'busy button label stays plain text (busy-button exemption)',
-  (primary()?.textContent || '').trim() === 'Extracting…' &&
-    !primary()?.querySelector('.chip-spin, .chip-ring, .chip-block'),
-  JSON.stringify(primary()?.textContent),
-);
-check('Not now disabled while busy', notNow()?.disabled === true);
-key(backdrop(), 'Escape');
+console.log('C. no dismissal of any kind');
+check('no "Not now" control', !actionLabels().some((t) => /Not now/.test(t)));
+key(panel(), 'Escape');
 await sleep();
-check('Escape ignored while busy', open());
+check('Escape does not close', open());
 click(backdrop());
 await sleep();
-check('backdrop click ignored while busy', open());
-check(
-  'no per-step copy left in the popup (the old details line died with the widget)',
-  !(panel()?.textContent || '').includes('Extracting radar map packs'),
-  panel()?.textContent.slice(0, 160),
-);
+check('backdrop click does not close', open());
 
-console.log('F3. run lands: the popup keeps its error slot, the failure reaches the indicator');
-releaseMaps();
-releaseIcons();
-releaseSounds();
-await sleep(100);
-check(
-  'aggregated error line (partial failure — still rendered by the reopened prompt)',
-  errorLine() === 'icons: VPK unreadable.',
-  JSON.stringify(errorLine()),
-);
-check(
-  'the SAME aggregated failure was reported to the work indicator',
-  (globalThis.__workErrors || []).includes('icons: VPK unreadable.'),
-  JSON.stringify(globalThis.__workErrors),
-);
-check('stays open after a partial failure', open());
-check('busy cleared — buttons enabled again', primary()?.disabled === false);
-check(
-  'no counts/result line (the success line left with the popup)',
-  !resultLine(),
-  JSON.stringify(resultLine()),
-);
-check(
-  'no progress row after the run either',
-  !document.querySelector('.chip-block') && !(panel()?.textContent || '').includes('Extracting radar'),
-);
+console.log('D. not found → only Choose folder…');
+globalThis.__stub = { ...allPresent(), status: { found: false, path: '', maps: [] }, icons: { extracted: false }, sounds: { extracted: false } };
+await maybePrompt();
+check('opens', open());
+check('title = not found', panel()?.querySelector('.pk-title')?.textContent === 'Counter-Strike 2 not found');
+check('only Choose folder…', actionLabels().join('|') === 'Choose folder…', actionLabels().join('|'));
+key(panel(), 'Escape');
+click(backdrop());
+await sleep();
+check('still open after Escape and backdrop', open());
 
-console.log('G. a second Extract closes at once too (the success auto-close died with the popup)');
-globalThis.__stub = {
-  ...globalThis.__stub,
-  extractIcons: async () => ({ count: 120, note: '' }),
-  extractSounds: async () => ({ count: 45, note: '' }),
-};
-click(primary());
-await sleep(60);
-check('closes at once on a full-success run too', !open());
-
-console.log('H. probe failure routes into the dialog error slot — never the console');
-// A REAL rejection only: the resolved "family absent" states keep their
-// normal gate (A–E above pin it). With no status in hand the prompt
-// takes the same "no status → not-found" variant the gate computes.
+console.log('E. Choose folder validates, then the screen flips to Read');
 globalThis.__stub = {
   ...allPresent(),
-  status: Promise.reject(new Error('status probe failed')),
+  status: { found: false, path: '', maps: [] },
+  icons: { extracted: false },
+  sounds: { extracted: false },
+  chooseDir: '/picked/cs2',
 };
 await maybePrompt();
-check('probe rejection surfaces in the dialog (visible, not swallowed)', open());
+globalThis.__stub.status = withStatus({ found: true, path: '/picked/cs2', maps: [], shapes: false }).status;
+click(byLabel('Choose folder…'));
+await sleep(80);
+check('setCS2Dir called with the picked folder', globalThis.__stub.setCS2DirCalls.join() === '/picked/cs2', String(globalThis.__stub.setCS2DirCalls));
+check('flips to found variant with Read', byLabel('Read CS2 data') !== undefined, actionLabels().join('|'));
+check('still open (kinds still missing)', open());
+
+console.log('F. reading keeps the screen up until every kind is present');
+let finish;
+globalThis.__stub = withStatus({ maps: [], shapes: false }, { ...allPresent(), icons: { extracted: false }, sounds: { extracted: false } });
+globalThis.__stub.extractMapPacks = async () => {
+  await new Promise((r) => (finish = r));
+  globalThis.__stub.status = { ...globalThis.__stub.status, maps: ['de_mirage'], shapes: true };
+  return { maps: ['de_mirage'], errors: [] };
+};
+globalThis.__stub.extractIcons = async () => {
+  globalThis.__stub.icons = { extracted: true, count: 10, icons: {} };
+  return { count: 10, note: '' };
+};
+globalThis.__stub.extractSounds = async () => {
+  globalThis.__stub.sounds = { extracted: true, count: 5, sounds: {} };
+  return { count: 5, note: '' };
+};
+await maybePrompt();
+check('opens for the read', open());
+click(primary());
+await sleep(10);
+check('still open while the map data read runs', open());
+check('the running kind shows Reading…', kindStates().includes('Map data Reading…'), JSON.stringify(kindStates()));
+check('Choose folder… disabled while reading', byLabel('Choose folder…').disabled === true);
+emitProgress({ family: 'map-packs', stage: 'x', done: 1, total: 2 });
+await sleep(10);
+finish();
+await sleep(120);
+check('closes once every kind is present', !open());
+check('active is false after the read', globalThis.__active() === false);
+
+console.log('G. a failed read stays on the screen with its error');
+globalThis.__stub = withStatus({ maps: [] }, { ...allPresent(), icons: { extracted: false }, sounds: { extracted: true } });
+globalThis.__stub.extractMapPacks = async () => {
+  throw new Error('vpk open failed');
+};
+await maybePrompt();
+click(primary());
+await sleep(80);
+check('still open after the failed read', open());
+check('failure shown on the screen', (errorLine() || '').includes('map data'), String(errorLine()));
+
+console.log('H. probe rejection surfaces on the screen, still not dismissable, Retry re-probes');
+let probes = 0;
+let probeHealthy = false;
+globalThis.__stub = {
+  get status() {
+    probes++;
+    if (!probeHealthy) throw new Error('status probe failed');
+    return allPresent().status;
+  },
+  icons: allPresent().icons,
+  sounds: allPresent().sounds,
+  setCS2DirCalls: [],
+};
+await maybePrompt();
+check('opens', open());
 check(
-  'failure routed to p.error[role="alert"] with the probe context',
-  errorLine() === 'Couldn’t check the CS2 asset status: status probe failed',
+  'error shown',
+  errorLine() === 'Couldn’t check the CS2 data: status probe failed',
   JSON.stringify(errorLine()),
 );
-check('the slot stays dismissible through the Dialog actions', !!notNow());
-click(notNow());
+key(panel(), 'Escape');
 await sleep();
-check('dismissed in place', !open());
-// The presence gate itself is untouched: a healthy probe with every
-// family present still never opens.
-globalThis.__stub = allPresent();
-await maybePrompt();
-check('healthy probe → still closed (gate unchanged)', !open());
+check('still open after Escape', open());
+check('Retry offered on probe error', byLabel('Retry') !== undefined, actionLabels().join('|'));
+const probesBeforeRetry = probes;
+probeHealthy = true;
+click(byLabel('Retry'));
+await sleep(80);
+check('Retry calls the probe again', probes > probesBeforeRetry, `${probesBeforeRetry} → ${probes}`);
+check('healthy retry with everything present → closed', !open());
 
 if (errors.length) failures += errors.length;
 console.log(failures === 0 ? '\nALL PASS' : `\n${failures} FAILURE(S)`);

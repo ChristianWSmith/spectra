@@ -167,8 +167,15 @@ test('lockstep: every match view tab (lib/router.js MATCH_TABS) maps to a guide 
 
 test('lockstep: every Settings panel (Settings.svelte <h2>) is documented in the guide settings section', () => {
   // The census: Settings.svelte's panel headings.
+  // A heading routed through the strings catalog (`{S.common.cs2DataName}`)
+  // resolves to its catalog value, read from the catalog source itself.
+  const catalogValue = (area, key) => {
+    const src = readFileSync(new URL(`./strings/${area}.js`, import.meta.url), 'utf8');
+    return (new RegExp(`^\\s*${key}:\\s*'([^']*)'`, 'm').exec(src) || [])[1] || '';
+  };
   const panels = [...settingsSrc.matchAll(/<h2[^>]*>([\s\S]*?)<\/h2>/g)].map((m) =>
     m[1]
+      .replace(/\{S\.(\w+)\.(\w+)\}/g, (_, area, key) => catalogValue(area, key))
       .replace(/<[^>]*>/g, '')
       .replace(/&amp;/g, '&')
       .replace(/&lt;/g, '<')

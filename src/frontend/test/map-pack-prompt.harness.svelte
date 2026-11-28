@@ -1,12 +1,11 @@
 <script>
-  // Test harness for MapPackPrompt: mounts one instance and exposes its
-  // presence-driven maybePrompt() to the driver script through
-  // globalThis. The driver remounts this harness to prove that declining
-  // the prompt leaves nothing persisted behind (fresh instance, same
-  // missing-assets state → prompt opens again).
+  // Test harness for MapPackPrompt: mounts one instance, exposes its
+  // maybePrompt() to the driver through globalThis, and mirrors the bound
+  // `active` flag (App hides the work pill while it is true).
   import MapPackPrompt from './mappackprompt-bundle.js';
 
   let dlg = $state(null);
+  let active = $state(false);
 
   globalThis.__prompt = {
     maybePrompt: () => {
@@ -14,6 +13,7 @@
       return dlg.maybePrompt();
     },
   };
+  globalThis.__active = () => active;
 </script>
 
-<MapPackPrompt bind:this={dlg} />
+<MapPackPrompt bind:this={dlg} bind:active />

@@ -198,8 +198,8 @@ test('the asset funnel wires through: extractAllAssets holds its aggregated fail
   bindings.handlers.ExtractSounds = async () => ({ count: 5, note: '' });
   const { extractAllAssets } = await import('./assets.js');
   const out = await extractAllAssets({ dir: '/games/cs2' });
-  assert.equal(out.error, 'map packs: vpk open failed.', 'assets.js still aggregates as before');
-  assert.equal(last.error, 'map packs: vpk open failed.', 'the aggregated failure rides the pill (Q2)');
+  assert.equal(out.error, 'map data: vpk open failed.', 'assets.js still aggregates as before');
+  assert.equal(last.error, 'map data: vpk open failed.', 'the aggregated failure rides the pill (Q2)');
   assert.equal(last.status, 'failed');
   assert.equal(last.visible, true);
   await sleep(SETTLE + 50);

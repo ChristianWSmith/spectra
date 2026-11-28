@@ -1,16 +1,17 @@
 <script>
-  // Launch prompt, two variants: "Found Counter-Strike 2 — extract all
-  // assets?" when an install is detected, and "Counter-Strike 2 not
-  // found" when it doesn't (plain-grid fallback explained; "Choose
-  // folder…" validates a manual install and moves straight into the
-  // extract flow). Shown by App on EVERY launch while any asset family
-  // is missing — the gate is presence-driven (maps + icons + sounds all
-  // extracted → no prompt), so "Not now" only skips this launch; there
-  // is no persisted suppression. Escape/backdrop dismissal is
-  // session-only the same way. "Choose folder…" covers non-Steam
-  // installs. Extract closes the prompt at once — the run and its
-  // progress surface in the floating work indicator (App's .wk-pill).
-  // Valve IP never ships — internal/mappack.
+  // The required first-run CS2 data screen (IMPLEMENTATION.md Part 5, 5.2).
+  // It gates the library: it opens whenever any of the four kinds is
+  // missing, cannot be dismissed (no "Not now", no Escape, no backdrop
+  // close), and stays open until reading finishes with everything present.
+  // Two variants: "Counter-Strike 2 not found" (the only action is "Choose
+  // folder…") and "Found Counter-Strike 2" (the one action reads the data).
+  // A probe error (the probe itself rejects, not "not found") also offers
+  // "Retry", which re-runs the same probe.
+  // Kinds: CS2 data (all of the below), Map data (radar images AND the
+  // map shapes for sight-line checks), Icons, Sounds. A missing kind after
+  // a CS2 update or a deleted data directory returns the same screen.
+  // While this screen is open, App hides the floating work indicator: the
+  // read is foreground work, shown here (`active` is bound by App).
   import {
     getMapPackStatus,
     getIconManifest,
@@ -18,87 +19,134 @@
     setCS2Dir,
     chooseCS2Dir,
     errText,
+    onAssetProgress,
   } from '../services.js';
-  import { extractAllAssets } from '../assets.js';
+  import { extractAllAssets, assetFamilyForStep } from '../assets.js';
   import * as S from '../strings/index.js'; // chrome copy (strings-audit Check B)
   import Dialog from './Dialog.svelte';
+  import StatusChip from './StatusChip.svelte';
 
-  let open = $state(false);
+  // active: the screen is up. Bound by App so the work pill stays hidden.
+  let { active = $bindable(false) } = $props();
+
   let notFound = $state(false); // CS2 missing → the not-found variant
+  let probeFailed = $state(false); // the probe itself rejected → Retry is offered
   let status = $state(null); // MapPackStatus once loaded
+  let kinds = $state({ maps: false, icons: false, sounds: false });
   let busy = $state(false);
   let error = $state('');
   let pickedDir = $state(''); // manual folder override
+  let step = $state(''); // assets.js step label of the kind being read
+  let progress = $state(null); // last spectra:asset-progress payload
 
-  export async function maybePrompt() {
+  const allReady = $derived(kinds.maps && kinds.icons && kinds.sounds);
+  // The kind a step label belongs to (assets.js labels → family → kind).
+  const KIND_OF_FAMILY = { 'map-packs': 'maps', icons: 'icons', sounds: 'sounds' };
+  const readingKind = $derived(KIND_OF_FAMILY[assetFamilyForStep(step)] || '');
+
+  function kindText(key) {
+    if (busy && readingKind === key) return S.common.kindStateReading;
+    return kinds[key] ? S.common.kindStateReady : S.common.kindStateMissing;
+  }
+  const cs2Text = $derived(
+    busy && readingKind ? S.common.kindStateReading : allReady ? S.common.kindStateReady : S.common.kindStateMissing,
+  );
+
+  // Progress line: the running kind's own numbers only (same gate as
+  // Settings: a stale or concurrent family's payload never drives it).
+  const stepDetail = $derived.by(() => {
+    if (!step) return '';
+    const p = progress && progress.family === assetFamilyForStep(step) ? progress : null;
+    const base = S.fill(S.common.cs2StepDetail, { step });
+    return p && p.done > 0 ? `${base} ${S.fill(S.common.cs2StepCount, { done: p.done, total: p.total })}` : base;
+  });
+  const stepPct = $derived.by(() => {
+    const p = progress && progress.family === assetFamilyForStep(step) ? progress : null;
+    return p && p.total > 0 ? Math.min(1, p.done / p.total) : 0;
+  });
+
+  $effect(() => {
+    const off = onAssetProgress((p) => {
+      if (p && p.family === assetFamilyForStep(step)) progress = p;
+    });
+    return off;
+  });
+
+  // refresh probes the four kinds. The screen opens (or stays open) until
+  // allReady; Map data needs the map packs AND the map shapes (status.shapes).
+  async function refresh() {
+    let st = null;
+    let icons = null;
+    let sounds = null;
     try {
-      // Presence signals for ALL THREE families — cheap local listings:
-      // map packs = data-dir pack dirs (bundled packs carry no pixels, so
-      // an empty data dir IS prompt-worthy), icons/sounds = manifests.
-      const [st, icons, sounds] = await Promise.all([
+      [st, icons, sounds] = await Promise.all([
         getMapPackStatus(),
         getIconManifest(),
         getSoundManifest(),
       ]);
-      const mapsMissing = !st || !st.maps || st.maps.length === 0;
-      const iconsMissing = !icons || !icons.extracted;
-      const soundsMissing = !sounds || !sounds.extracted;
-      // The gate: ANY family missing re-opens the prompt this launch.
-      // Nothing is persisted — once every family exists, the condition
-      // simply stops being true (extraction, not a pref, ends the loop).
-      if (!mapsMissing && !iconsMissing && !soundsMissing) {
-        return;
-      }
-      status = st;
-      pickedDir = (st && st.path) || '';
-      notFound = !st || !st.found;
-      error = '';
-      open = true;
     } catch (e) {
-      // Detection failure must never block app startup — and it must not
-      // vanish into the console either: surface it in the prompt's own
-      // error slot, which the Dialog already dismisses (Escape / backdrop
-      // / "Not now"). Only a REAL probe rejection lands here — the
-      // expected absent states (a resolved null status, unextracted
-      // families) are the missing* flags above and keep the normal gate.
-      // With no status in hand the dialog takes the same "no status →
-      // not-found" variant the gate computes, and "Choose folder…"
-      // re-establishes the status through setCS2Dir.
+      // A REAL probe rejection: the screen stays up with the not-found
+      // variant (its only action is "Choose folder…", which re-establishes
+      // the status through setCS2Dir).
       status = null;
       notFound = true;
-      error = `Couldn’t check the CS2 asset status: ${errText(e)}`;
-      open = true;
+      probeFailed = true;
+      kinds = { maps: false, icons: false, sounds: false };
+      error = `Couldn’t check the CS2 data: ${errText(e)}`;
+      active = true;
+      return;
     }
+    kinds = {
+      maps: !!st && Array.isArray(st.maps) && st.maps.length > 0 && st.shapes === true,
+      icons: !!icons && !!icons.extracted,
+      sounds: !!sounds && !!sounds.extracted,
+    };
+    if (kinds.maps && kinds.icons && kinds.sounds) {
+      active = false;
+      return;
+    }
+    status = st;
+    pickedDir = (st && st.path) || '';
+    notFound = !st || !st.found;
+    probeFailed = false;
+    active = true;
   }
 
-  function close() {
-    open = false;
+  // Called once at launch by App. Never throws, never blocks startup.
+  export async function maybePrompt() {
+    error = '';
+    await refresh();
   }
 
   async function accept() {
     busy = true;
     error = '';
-    // Close on Extract (owner 2026-11-17): the run continues in the
-    // background and the floating work indicator (App's .wk-pill, driven
-    // by lib/workstate.svelte.js) is its surface — begin, honest
-    // progress, completion and any failure. The popup's own progress
-    // widget and its success line left with this; `busy` still gates the
-    // dialog should it be open again while the run is in flight, and is
-    // reset in finally as before.
-    close();
+    progress = null;
     try {
       const out = await extractAllAssets({
         dir: pickedDir || (status && status.path) || '',
+        onStep: (label) => {
+          step = label;
+          progress = null;
+        },
       });
-      // Only observable if the dialog is open again by the time the run
-      // lands (the launch probe re-ran); the indicator holds the same
-      // aggregated failure either way (assets.js reportWorkError).
-      error = out.error;
+      await refresh();
+      // Still missing after the run: the screen stays up and says why.
+      if (active) error = out.error;
     } catch (e) {
       error = errText(e);
     } finally {
+      step = '';
+      progress = null;
       busy = false;
     }
+  }
+
+  // Retry re-runs the same probe (refresh) after a probe error. It never
+  // dismisses the screen: the gate is still refresh's allReady check.
+  async function retry() {
+    error = '';
+    await refresh();
   }
 
   async function pickFolder() {
@@ -108,12 +156,10 @@
         pickedDir = dir;
         // Persist so future detection/status calls use it.
         await setCS2Dir(dir);
-        status = { ...(status || {}), path: dir, manual: true, found: true };
-        // A validated folder ends the not-found variant: the dialog flips
-        // into the normal "Found Counter-Strike 2 — extract all assets?"
-        // flow.
-        notFound = false;
         error = '';
+        // A validated folder ends the not-found variant: the probe below
+        // flips the screen into the "Found Counter-Strike 2" flow.
+        await refresh();
       }
     } catch (e) {
       error = errText(e);
@@ -122,12 +168,12 @@
 </script>
 
 <Dialog
-  open={open}
+  open={active}
   backClass="top"
   panelClass="pk-prompt"
-  label={notFound ? S.common.mapPackNotFoundTitle : S.common.mapPackExtractTitle}
-  dismissable={!busy}
-  onClose={close}
+  label={S.common.cs2SetupHeading}
+  dismissable={false}
+  onClose={() => {}}
 >
   <div class="pk-body">
     {#if notFound}
@@ -138,9 +184,6 @@
       <p class="muted pk-fine">
         {S.common.mapPackNotFoundFine}
       </p>
-      {#if error}
-        <p class="error" role="alert">{error}</p>
-      {/if}
     {:else}
       <h2 class="pk-title">{S.common.mapPackFoundTitle}</h2>
       <p class="muted">
@@ -150,25 +193,32 @@
       <p class="muted pk-fine">
         {S.common.mapPackFoundFine}
       </p>
-      <!-- Extraction progress deliberately has NO surface here any more
-           (owner 2026-11-17): the popup closes the moment Extract is
-           pressed and the floating work indicator (App's .wk-pill) is
-           THE progress display for the run — StatusChip stays the ONE
-           progress widget, just not inside this dialog. -->
-      {#if error}
-        <p class="error" role="alert">{error}</p>
-      {/if}
+    {/if}
+    <ul class="pk-kinds">
+      <li><span>{S.common.cs2DataName}</span><span class="pk-state">{cs2Text}</span></li>
+      <li><span>{S.common.mapDataName}</span><span class="pk-state">{kindText('maps')}</span></li>
+      <li><span>{S.common.iconsName}</span><span class="pk-state">{kindText('icons')}</span></li>
+      <li><span>{S.common.soundsName}</span><span class="pk-state">{kindText('sounds')}</span></li>
+    </ul>
+    {#if busy && step}
+      <p class="muted" role="status">
+        <StatusChip block progress={stepPct} detail={stepDetail} />
+      </p>
+    {/if}
+    {#if error}
+      <p class="error" role="alert">{error}</p>
     {/if}
   </div>
   <div class="toolbar pk-actions">
     <button class="btn" disabled={busy} onclick={pickFolder}>
       {S.common.mapPackChooseFolder}
     </button>
+    {#if probeFailed}
+      <button class="btn" disabled={busy} onclick={retry}>
+        {S.common.mapPackRetry}
+      </button>
+    {/if}
     <span class="spacer"></span>
-    <!-- Session-only dismissal: no suppression pref exists any more, so
-         "Not now" closes this launch and the prompt returns on the next
-         one while assets are still missing. -->
-    <button class="btn" disabled={busy} onclick={close}>{S.common.mapPackNotNow}</button>
     {#if !notFound}
       <button class="btn primary" disabled={busy} onclick={accept}>
         {busy ? S.common.mapPackExtracting : S.common.mapPackExtractAll}
@@ -201,6 +251,20 @@
   .pk-fine {
     font-size: 0.85em;
     opacity: 0.75;
+  }
+  .pk-kinds {
+    list-style: none;
+    margin: 12px 0;
+    padding: 0;
+  }
+  .pk-kinds li {
+    display: flex;
+    justify-content: space-between;
+    padding: 4px 0;
+    border-bottom: 1px solid var(--border, rgba(127, 127, 127, 0.25));
+  }
+  .pk-state {
+    opacity: 0.8;
   }
   .pk-actions {
     margin-top: 14px;

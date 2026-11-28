@@ -183,11 +183,17 @@ metric, not a copy in view code.
   stuck with a message whose only escape is navigating elsewhere or
   restarting the app. Errors stay honest about what happened and what
   to do next, and they are transient like every other UI flag.
-- **The launch asset prompt is presence-driven:** it opens whenever
-  any of the three asset families is missing (map packs / icons /
-  sounds) — every launch, until extraction fills them; there is no
-  suppression preference, and "Not now" / Escape dismiss for the
-  session only.
+- **CS2 data setup is a required first-run screen:** it opens on every
+  launch while any kind is missing — Map data (radar images and the map
+  shapes for sight-line checks), Icons, Sounds — and it cannot be
+  dismissed. There is no "Not now", and Escape and backdrop clicks do
+  nothing. If CS2 is not found the only action is "Choose folder…";
+  otherwise "Read CS2 data". The screen stays open until reading
+  finishes with every kind present, and the floating work indicator is
+  hidden while it is up, because the read is foreground work. Import is
+  refused until all CS2 data is present, so the app has no usable state
+  without it. After setup the screen is gone; a missing kind (a CS2
+  update, a deleted data folder) brings the same blocking screen back.
 - **Event surfaces record what happened:** kill feed, chat, round-MVP
   and similar event rows show bot names as they occurred; bots are
   filtered from rosters, aggregates and selections.

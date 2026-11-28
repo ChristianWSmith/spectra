@@ -245,6 +245,8 @@ type Match struct {
 	// of truth when present.
 	SampleRate     int `json:"sampleRate"`
 	PositionFrames int `json:"positionFrames"`
+	// PositionEncoding is the sidecar's quantization scheme ("" = no sidecar).
+	PositionEncoding string `json:"positionEncoding"`
 	// EncryptedMessages counts svc_EncryptedData net-messages seen during
 	// the parse (M4): encrypted chat is demoinfocs-internal (decrypted inner
 	// messages dispatch as normal chat events when ParseOptions.NetKey is
@@ -549,6 +551,25 @@ type RoundPlayerMoney struct {
 	Spent      int    `json:"spent"`
 }
 
+// DeathInventoryItem is one item the victim held at the kill tick — the
+// full inventory a player carried at death, one row per item at the kill
+// grain (the inferred weapon_drop events are a separate, unchanged fact).
+// Kind is one of "primary", "secondary", "util", "knife_or_other" (knife,
+// C4, unknown) or "kit" (the defuse kit, which is not inventory). Slot is
+// the item's index in the inventory order; the kit row takes the slot
+// after the inventory. Mag/Reserve are the gun's ammo at death and are 0
+// for every non-gun row.
+type DeathInventoryItem struct {
+	Tick    int    `json:"tick"`
+	Round   int    `json:"round"`
+	SteamID string `json:"steamId"`
+	Slot    int    `json:"slot"`
+	Kind    string `json:"kind"`
+	Item    string `json:"item"`
+	Mag     int    `json:"mag"`
+	Reserve int    `json:"reserve"`
+}
+
 // ExtractedMatch is the complete extract output for one demo — the single
 // value internal/extract produces and internal/store persists in one
 // transaction. Match fields filled here: everything except ID/Status/Error
@@ -564,10 +585,13 @@ type ExtractedMatch struct {
 	// RoundMoney are the round-end per-player economy samples
 	// (RoundPlayerMoney — start account, carried equipment value, the
 	// round's spend) that fill player_round_stats' money columns.
-	RoundMoney    []RoundPlayerMoney `json:"roundMoney"`
-	Events        []Event            `json:"events"`
-	GenericEvents []GenericEvent     `json:"genericEvents"`
-	Chat          []Chat             `json:"chat"`
+	RoundMoney []RoundPlayerMoney `json:"roundMoney"`
+	// DeathInventory is the full inventory each victim held at the kill
+	// tick (DeathInventoryItem) — persisted to death_inventory.
+	DeathInventory []DeathInventoryItem `json:"deathInventory"`
+	Events         []Event              `json:"events"`
+	GenericEvents  []GenericEvent       `json:"genericEvents"`
+	Chat           []Chat               `json:"chat"`
 	// SoundEvents are the player sounds (footsteps/lands/jumps/fall
 	// damage) read from CMsgSosStartSoundEvent — persisted to the
 	// sound_events table by SaveExtracted like every other child.

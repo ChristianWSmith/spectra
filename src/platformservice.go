@@ -191,10 +191,10 @@ func (s *PlatformService) GetProvenance(matchID int64) (ProvenancePanel, error) 
 		// ordinary chat events) — the honest provenance is presence.KeyFound.
 		notes = append(notes, "chat.decrypted stays 0 until an .dem.info-keyed demo")
 	}
-	rd, err := sidecar.Open(matchDir)
-	if err == nil {
-		meta := rd.Meta()
-		notes = append(notes, fmt.Sprintf("position sidecar format: %s", meta.Encoding))
+	// The sidecar's encoding is read from the match row (written at import),
+	// so this view never opens the replay sidecar (Q12, single-source split).
+	if m.PositionEncoding != "" {
+		notes = append(notes, fmt.Sprintf("position sidecar format: %s", m.PositionEncoding))
 	} else {
 		notes = append(notes, "position sidecar format: none")
 	}

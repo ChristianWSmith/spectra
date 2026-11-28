@@ -98,9 +98,13 @@ type affine struct {
 // placement builds an entity's transform from its origin, angles (pitch, yaw,
 // roll in degrees, Source convention) and scales.
 func placement(vals map[string]any) affine {
-	origin := vec3Of(vals["origin"], [3]float64{})
-	angles := vec3Of(vals["angles"], [3]float64{})
-	scale := vec3Of(vals["scales"], [3]float64{1, 1, 1})
+	return placementOf(vec3Of(vals["origin"], [3]float64{}),
+		vec3Of(vals["angles"], [3]float64{}),
+		vec3Of(vals["scales"], [3]float64{1, 1, 1}))
+}
+
+// placementOf is placement for an explicit origin, angles and scales.
+func placementOf(origin, angles, scale [3]float64) affine {
 	pitch, yaw, roll := angles[0]*math.Pi/180, angles[1]*math.Pi/180, angles[2]*math.Pi/180
 	sp, cp := math.Sin(pitch), math.Cos(pitch)
 	sy, cy := math.Sin(yaw), math.Cos(yaw)

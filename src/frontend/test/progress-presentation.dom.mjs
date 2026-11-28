@@ -142,20 +142,22 @@ console.log('D. Settings + Explorer: the follow-up sites (block mode, copy prese
     return m ? m[1].replace(/mpStepProgress/g, 'stepProgress').replace(/mpStep/g, 'step') : '';
   };
   const settDetail = derivedBody(sett, 'mpDetail');
-  const promptDetail = derivedBody(src('components/MapPackPrompt.svelte'), 'stepDetail');
+  // The required CS2 data screen stays open while reading, so it shows its
+  // own block-mode progress (StatusChip) with the running kind's detail.
+  const promptSrc = src('components/MapPackPrompt.svelte');
   check(
-    'MapPackPrompt has no stepDetail copy left (progress moved to the work indicator) while Settings keeps its own',
-    promptDetail === '' && !!settDetail,
-    `${JSON.stringify(promptDetail.slice(0, 80))} vs ${JSON.stringify(settDetail.slice(0, 120))}`,
+    'MapPackPrompt shows block progress on the screen it keeps open; Settings keeps its own detail',
+    promptSrc.includes('<StatusChip block progress={stepPct} detail={stepDetail} />') && !!settDetail,
+    `${JSON.stringify(settDetail.slice(0, 120))}`,
   );
 
   // Deliberate leave-alones (owner rulings) — pinned so a later pass
   // cannot quietly move them.
   check(
     'Settings: busy buttons keep their plain labels (the exemption)',
-    sett.includes("{mpBusy ? 'Extracting…' : 'Extract all CS2 assets'}") &&
+    sett.includes('{mpBusy ? S.common.mapPackExtracting : S.common.mapPackExtractAll}') &&
       sett.includes("{audioRunning ? 'Testing…' : 'Run audio self-test'}") &&
-      !/\{mpBusy \? 'Extracting…'[\s\S]{0,120}chip-spin/.test(sett),
+      !/\{mpBusy \? S\.common\.mapPackExtracting[\s\S]{0,120}chip-spin/.test(sett),
     '',
   );
   // The re-run subsection (per-row chips, k/N batch chip, behind count

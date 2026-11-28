@@ -739,17 +739,17 @@ console.log('H. Settings action buttons (w20 icon-wave: the label keeps its glyp
   // 10 / 11 — CS2 assets
   const choose = byText('Choose folder…');
   check(
-    'CS2 assets: Choose folder… keeps its label and gains codicon-folder',
+    'CS2 data: Choose folder… keeps its label and gains codicon-folder',
     !!choose && !choose.disabled && glyph(choose, 'folder') && choose.textContent.includes('Choose folder…'),
     choose ? choose.outerHTML.slice(0, 220) : 'missing',
   );
-  const extract = byText('Extract all CS2 assets');
+  const extract = byText('Read CS2 data');
   check(
-    'CS2 assets: Extract all CS2 assets keeps its label + codicon-download (disabled: no install found)',
+    'CS2 data: Read CS2 data keeps its label + codicon-download (disabled: no install found)',
     !!extract &&
       extract.disabled &&
       glyph(extract, 'download') &&
-      extract.textContent.includes('Extract all CS2 assets'),
+      extract.textContent.includes('Read CS2 data'),
     extract ? `disabled=${extract.disabled}` : 'missing',
   );
   // 8 — Audio

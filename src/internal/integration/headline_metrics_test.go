@@ -80,6 +80,9 @@ func TestGoldenHeadlineMatchesStoredMetrics(t *testing.T) {
 	if err := st.SaveExtracted(id, m); err != nil {
 		t.Fatalf("SaveExtracted: %v", err)
 	}
+	if err := st.SetMatchStatus(id, "ready", ""); err != nil {
+		t.Fatalf("SetMatchStatus: %v", err)
+	}
 	seeded, err := st.GetConfig()
 	if err != nil {
 		t.Fatalf("GetConfig: %v", err)

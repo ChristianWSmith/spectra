@@ -53,23 +53,14 @@ from Settings.`,
     blocks: `**1. The app opens on the Library.** That is your home base: the list of matches you have
 imported, the **Import…** button, and anything currently importing.
 
-**2. Extract the game assets the first time.** On a fresh install Spectra offers to read three
-kinds of asset out of *your* Counter-Strike 2 installation: the official radar images (map
-backgrounds) with the map geometry that goes with them, the equipment icons, and the replay's
-sound effects. The prompt says so plainly —
-*Nothing from Counter-Strike ships with the app, and nothing is uploaded — your game files are read locally
-and the extracted packs are stored in Spectra's data folder on this machine.* You get three choices:
+**2. Set up CS2 data the first time.** Spectra reads four kinds of data from *your* Counter-Strike 2 installation: **Map data** (the radar images and the map shapes used for sight-line checks), **Icons** (equipment and map icons), and **Sounds** (the replay's gun, utility, bomb and footstep sounds). Together they are **CS2 data**. The setup screen shows each kind as Ready or Missing. It says so plainly: *nothing from Counter-Strike ships with the app, and nothing is uploaded — your game files are read locally and the data is stored in Spectra's data folder on this machine.*
 
-- **Extract all CS2 assets** — the prompt closes right away and the extraction carries on in the background: its honest progress shows in the floating work indicator at the bottom right of every view, and that indicator's ✕ hides it without stopping anything.
-- **Choose folder…** — point Spectra at your CS2 install yourself, if it wasn't found.
-- **Not now** — dismiss for this launch. The prompt returns on the next launch as long as any of the three families is still missing; extracting them is what ends the loop for good.
+Setup is required. The screen cannot be dismissed: there is no "Not now", and Escape and clicking outside it do nothing. It offers these actions:
 
-Without radar images, maps render as a plain grid — everything else still works. Without the map
-geometry, a demo still imports completely: its stats, rounds, economy and replay are all there. What
-is missing is the **encounter windows**, the sight-line analysis of who could see whom. Those are
-skipped, and the match's warnings say so; extract the map geometry and re-import the match to get them. You can re-run
-extraction any time from **Settings → CS2 assets** (it is safe to run again, and worth re-running
-after a CS2 update).
+- **Read CS2 data** — reads every missing kind. The screen stays open with its progress until reading finishes and all four kinds are Ready, then it closes. The floating work indicator is hidden while the screen is up.
+- **Choose folder…** — point Spectra at your CS2 install, if it was not found. If CS2 is not found, this is the only action on the screen.
+
+Until all of the CS2 data is present, Spectra cannot import matches. A demo needs the map data (including the map shapes) and the icons and sounds before it will import. If CS2 is updated or the data folder is deleted, the same screen returns on the next launch. You can also read the data any time from **Settings → CS2 data** (it is safe to run again, and worth re-running after a CS2 update).
 
 **3. Import a demo** — see **Importing demos** below.
 
@@ -662,7 +653,7 @@ and writes and multi-statement scripts are rejected before they run.
 - **Data** — where your database, matches folder and demo copies live (with the copy count and total size), the parser version, and **Free all demo copies**. Matches keep everything they saved; Re-parse then needs your original file.
 - **Import dirs** — add or remove folders (**Add folder…**), **Reset to defaults**, and the **Copy demos into Spectra's data folder** toggle (on by default — see **Importing demos**).
 - **Background work** — **Parallel work**: how many heavy background tasks (imports, rules re-runs, asset extraction) run at once. 1 = one at a time; the default and maximum are this machine's parallelism, and a change applies to work already queued.
-- **CS2 assets** — detects your Counter-Strike 2 install and reports what has been extracted (radar packs, equipment icons, replay sounds), with **Choose folder…** and **Extract all CS2 assets**. Safe to re-run; worth re-running after a CS2 update.
+- **CS2 data** — detects your Counter-Strike 2 install and reports what has been read (map data, icons, sounds), with **Choose folder…** and **Read CS2 data**. Safe to re-run; worth re-running after a CS2 update.
 - **Appearance** — theme (**Dark** / **Light**) and font size (small / medium / large — the whole UI scales). Both apply immediately and are remembered.
 - **Plugins** — **Build plugin…** opens a dialog where you name the plugin (its id derives from the name), pick your own metrics, report templates and components into it (type to search, click to add a chip — built-ins and installed plugin content stay with their source) and **Save plugin** writes the file — \`spectra-plugin.json\` by default — that you can hand to someone else. **Browse…** picks the plugin's \`spectra-plugin.json\` file (install takes that file — never a folder), and **Install from path** installs the file showing; enable, disable and remove them. They contribute metrics, report templates and components on the next list — no restart, and a plugin change recomputes the metric values it affects in the background right away: a re-enabled plugin's numbers refresh on their own, and a metric of yours that referenced one you removed reports the missing reference instead of keeping its old numbers. The panel's own warning stands: install only bundles you built or got from someone you trust; there is no auto-update.
 - **Audio & voice** — a **Run audio self-test** that checks Spectra can open your audio device, and the same six volume faders the replay uses (they stay in sync). Sound effects are extracted from your local CS2 install; voice is decoded as the replay plays.

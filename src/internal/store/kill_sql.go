@@ -2,9 +2,9 @@ package store
 
 // killsCountedCTE is the ONE copy of the counted-kill fold that the kill
 // metrics read: every kill event of a match outside post-match time, joined to
-// its killer's and victim's sides and assister's side, with the fake-kill
-// flag (a world-damage self kill that is the disconnect tick of the player who
-// left). Its outer filters decide which kills a metric counts, so the CTE
+// its killer's and victim's sides and assister's side, with the fake
+// flag (a World self kill on the disconnect tick of the player who left: a
+// death for that player, never a suicide). Its outer filters decide which kills a metric counts, so the CTE
 // carries the full column set and a metric names only the columns it needs.
 //
 // The dc join is keyed by match and disconnect tick; the match-scoped DISTINCT
@@ -17,20 +17,19 @@ const killsCountedCTE = `k AS (SELECT e.match_id, e.round, e.attacker, e.victim,
 const killsPlaceholder = "{{KILLS_CTE}}"
 
 // killsCountedEKCTE is the counted-kill rule: the kills a metric counts are the
-// k rows that are not self or team kills and not fake (the disconnect self
-// kill). It follows killsCountedCTE in a metric's WITH list, as ek.
-const killsCountedEKCTE = `ek AS (SELECT * FROM k WHERE attacker <> '' AND attacker <> victim AND fake = 0 AND {{TEAM_FREE}})`
+// k rows that are not self or team kills. It follows killsCountedCTE in a metric's WITH list, as ek.
+const killsCountedEKCTE = `ek AS (SELECT * FROM k WHERE attacker <> '' AND attacker <> victim AND {{TEAM_FREE}})`
 
 // killsEKPlaceholder marks the counted-kill rule inside a schema.sql metric expr.
 const killsEKPlaceholder = "{{KILLS_EK}}"
 
 // killsCountedAKCTE is the counted-assist rule: the k rows that credit an
 // assist. A kill credits its assister unless the assister is the killer or the
-// victim, the kill is not self or team, not fake, and the assister is not on the
+// victim, the kill is not self or team, and the assister is not on the
 // victim's side. It follows killsCountedCTE in a metric's WITH list, as ak; the
 // flash flag stays a metric's own filter (assisted_flash = 0 or = 1). Shared by
 // the assist metrics, so the rule is written once.
-const killsCountedAKCTE = `ak AS (SELECT * FROM k WHERE assister <> '' AND assister <> victim AND attacker <> '' AND attacker <> victim AND fake = 0 AND {{TEAM_FREE}} AND NOT (COALESCE(s_side, '') <> '' AND s_side = v_side))`
+const killsCountedAKCTE = `ak AS (SELECT * FROM k WHERE assister <> '' AND assister <> victim AND attacker <> '' AND attacker <> victim AND {{TEAM_FREE}} AND NOT (COALESCE(s_side, '') <> '' AND s_side = v_side))`
 
 // killsAKPlaceholder marks the counted-assist CTE inside a schema.sql metric expr.
 const killsAKPlaceholder = "{{KILLS_AK}}"

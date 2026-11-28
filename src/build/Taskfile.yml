@@ -69,6 +69,25 @@ tasks:
     cmds:
       - yarn install
 
+  generate:licenses:
+    summary: Bundles third-party license texts into frontend/public (copied into dist and embedded)
+    desc: |
+      Runs frontend/scripts/licenses.mjs, which writes
+      frontend/public/THIRD_PARTY_LICENSES.txt. It lists every package in the
+      frontend bundle with its version, license identifier and license text, and
+      fails (listing the offenders) if one has no license file.
+    run: once
+    deps:
+      - task: install:frontend:deps
+    sources:
+      - frontend/package.json
+      - frontend/package-lock.json
+      - frontend/scripts/licenses.mjs
+    generates:
+      - frontend/public/THIRD_PARTY_LICENSES.txt
+    cmds:
+      - node frontend/scripts/licenses.mjs
+
   build:frontend:
     label: build:frontend (DEV={{.DEV}} RUNNER={{.PACKAGE_MANAGER}})
     summary: Build the frontend project
@@ -86,6 +105,7 @@ tasks:
       - dist/**/*
     deps:
       - task: install:frontend:deps
+      - task: generate:licenses
       - task: generate:bindings
         vars:
           BUILD_FLAGS:

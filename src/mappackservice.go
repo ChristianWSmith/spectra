@@ -137,6 +137,10 @@ type MapPackStatus struct {
 	Path   string   `json:"path"`   // detected or manually chosen CS2 dir
 	Manual bool     `json:"manual"` // path came from the folder picker
 	Maps   []string `json:"maps"`   // extracted map names
+	// Shapes is true when the map shapes (sight-line geometry) exist for
+	// every supported map. "Map data" is complete only with both Maps and
+	// Shapes present.
+	Shapes bool `json:"shapes"`
 }
 
 // ExtractOutcome is returned by ExtractMapPacks: what succeeded, what
@@ -159,6 +163,7 @@ func (s *MapPackService) GetMapPackStatus() MapPackStatus {
 		Path:   path,
 		Manual: manual != "" && path != "",
 		Maps:   extractedMaps(data.MapsDir()),
+		Shapes: mapShapesReady(),
 	}
 	return st
 }

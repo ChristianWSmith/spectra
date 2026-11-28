@@ -13,18 +13,18 @@ import (
 //	         unconditional, ruling 2026-11-17)
 //	A        assist (kill event assister, AssistedFlash excluded — the
 //	         external-scoreboard convention)
-//	S        survived — no death event for them in the round
+//	S        survived — no death event for them in the round (a leaver's
+//	         disconnect self-kill is a death)
 //	T        traded — their death was answered: a teammate of theirs killed
 //	         their killer within cfg.TradeWindowS after the death (enemy
 //	         deaths only — a teamkill death is never traded)
 //	kast     K || A || T || S
 //
 // A disconnect-time World self-kill (killer == victim, weapon World, the
-// victim's player_disconnect on the same tick) is NOT a death: the row
-// stays in events (the feed records what happened) but earns no stat —
-// the extractor's agg.kill drops the same rows, so player_round_stats
-// agrees with player_stats (ruling, lead 2026-11-17, owner's
-// reconnect-takeover report).
+// victim's player_disconnect on the same tick) is a REAL DEATH for the
+// leaver (ruling 2026-11-28): a death, never a suicide, no kill credit.
+// Presence follows the freeze-end samples: a player has rows only for the
+// rounds they were in.
 //
 // DMG/UtilDmg aggregate ENEMY damage events (attacker side; util = the
 // utility set in models.IsUtilityWeapon). Same-side damage leaves both
@@ -47,9 +47,10 @@ import (
 // never a derived guess. The three props and the RoundEnd sample point
 // are characterized by extract.TestDiagRoundMoneyProps; sources in
 // CS2.md "Per-round money props".
-// Rows are emitted for EVERY HUMAN player ×
-// every counted round (round ASC, players sorted by SteamID for stable
-// output) — bots are dropped entirely (ruling 2026-11-17: a bot's
+// Rows are emitted for every HUMAN player present in each
+// counted round — the freeze-end sample says who was in it, so a leaver has
+// rows up to the round they left (round ASC, players sorted by SteamID for
+// stable output) — bots are dropped entirely (ruling 2026-11-17: a bot's
 // roster×round row existed in rounds it never played; every consumer of
 // player_round_stats is per-player-addressed and no surface can address
 // a bot, so presence-scoped bot rows would only ever be read by tests —
@@ -66,20 +67,6 @@ func PlayerRounds(events []models.Event, rounds []RoundInfo, players []PlayerRef
 	for _, e := range sortedEvents(events) {
 		byRound[e.Round] = append(byRound[e.Round], e)
 	}
-	// Every (player, tick) carrying a player_disconnect row — the second
-	// half of the disconnect-time World self-kill criterion below (both
-	// halves are required: a player may disconnect several times, so the
-	// lookup is a tick SET, not a last-tick map).
-	disconnects := map[string]map[int]bool{}
-	for _, e := range events {
-		if e.Kind == models.EventDisconnect && e.Attacker != "" {
-			if disconnects[e.Attacker] == nil {
-				disconnects[e.Attacker] = map[int]bool{}
-			}
-			disconnects[e.Attacker][e.Tick] = true
-		}
-	}
-
 	sorted := sortedPlayerRefs(players)
 	window := cfg.ticks(cfg.TradeWindowS)
 
@@ -93,14 +80,6 @@ func PlayerRounds(events []models.Event, rounds []RoundInfo, players []PlayerRef
 		for _, e := range roundEvents {
 			switch e.Kind {
 			case models.EventKill:
-				// Disconnect-time World self-kill: not a death, not a
-				// suicide — no stat at all (ruling, lead 2026-11-17).
-				// The row itself is never removed from `events`; the feed
-				// is a record of what happened, the stats stay honest.
-				if e.Victim != "" && e.Attacker == e.Victim &&
-					e.Weapon == WorldWeapon && disconnects[e.Victim][e.Tick] {
-					continue
-				}
 				kt, vt := teamR[e.Attacker], teamR[e.Victim]
 				// Enemy kills only (suicides/teamkills excluded); an
 				// unknown side is permissive — count it. The
@@ -170,6 +149,14 @@ func PlayerRounds(events []models.Event, rounds []RoundInfo, players []PlayerRef
 			// survived/kast for rounds the bot never existed. Bots keep
 			// their player_stats row (their real participation).
 			if p.SteamID == "" || p.IsBot {
+				continue
+			}
+			// Presence (ruling 2026-11-28): a player has a row for the
+			// rounds they were in — the freeze-end sample of the round
+			// (round_player_sides) — so a leaver is present up to the round
+			// they left and absent after it. A round with no sample at all
+			// carries no presence record and keeps every human row.
+			if len(teamR) > 0 && teamR[p.SteamID] == "" {
 				continue
 			}
 			k := kills[p.SteamID] > 0

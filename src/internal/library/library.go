@@ -273,11 +273,16 @@ type Options struct {
 	ComputeLock   *sync.Mutex
 	Budget        *budget.Budget
 	AfterAnalyze  func(ctx context.Context) error
-	// BuildEncounters, when set, runs after the analyze pass succeeds (before
-	// AfterAnalyze). It derives the match's encounters from the sidecar and the
-	// world collision. Its error is logged and never fails the job: the match
-	// is ready without encounters, and a re-import rebuilds them.
+	// WindowOccluder, when set, supplies the world collision for a map. Encounter
+	// windows are built during the parse, from the in-memory frame stream, and
+	// use this geometry for one-way sight-line checks. Encounters are never
+	// derived from the sidecar. A per-map error skips the match's encounter
+	// windows and adds a warning; it never fails the import.
 	WindowOccluder func(mapName string) (encounter.Occluder, error)
+	// MapZones, when set, returns the named zones of a map (read from its map
+	// pack). The import stores them in map_zones; nil or an error keeps the
+	// map's existing zone rows.
+	MapZones func(mapName string) ([]store.MapZone, error)
 }
 
 // queueItem is one unit of work for the worker.
@@ -328,6 +333,7 @@ type Importer struct {
 	budget         *budget.Budget                                   // nil ⇒ unbudgeted (see Options.Budget)
 	afterAnalyze   func(ctx context.Context) error                  // nil ⇒ no metrics pass (see Options.AfterAnalyze)
 	windowOccluder func(mapName string) (encounter.Occluder, error) // nil ⇒ no encounter windows
+	mapZones       func(mapName string) ([]store.MapZone, error)    // nil ⇒ no zone rows
 
 	mu        sync.Mutex
 	cond      *sync.Cond // workers wait for work AND a free slot
@@ -368,6 +374,7 @@ func New(o Options) *Importer {
 		budget:         o.Budget,
 		afterAnalyze:   o.AfterAnalyze,
 		windowOccluder: o.WindowOccluder,
+		mapZones:       o.MapZones,
 		queued:         map[int64]queueItem{},
 		cancels:        map[int64]context.CancelFunc{},
 		cancelled:      map[int64]bool{},
@@ -1147,7 +1154,7 @@ func (im *Importer) process(item queueItem, ctx context.Context, cancel context.
 	rep.emit(models.StageStore, 0)
 	// Mirror the sidecar meta onto the match row, then save. SaveExtracted
 	// forces match status ready itself — don't double-set.
-	if err := im.st.SetPositionMeta(matchID, meta.SampleRate, meta.Frames); err != nil {
+	if err := im.st.SetPositionMeta(matchID, meta.SampleRate, meta.Frames, meta.Encoding); err != nil {
 		cleanupPartial()
 		im.failJob(jobID, matchID, models.StageStore, err.Error(), false)
 		return
@@ -1162,6 +1169,16 @@ func (im *Importer) process(item queueItem, ctx context.Context, cancel context.
 	if len(em.Windows) > 0 {
 		if err := im.st.SaveEncounterWindows(matchID, em.Windows); err != nil {
 			slog.Error("library: encounter windows", "match", matchID, "error", err)
+		}
+	}
+	// Map zones come from the map pack. Derived data too: no pack, or a read
+	// failure, leaves the map's existing zone rows as they are and never fails
+	// the import.
+	if im.mapZones != nil && em.Match.Map != "" {
+		if zones, err := im.mapZones(em.Match.Map); err != nil {
+			slog.Warn("library: map zones", "map", em.Match.Map, "error", err)
+		} else if err := im.st.ReplaceMapZones(em.Match.Map, zones); err != nil {
+			slog.Error("library: map zones", "map", em.Match.Map, "error", err)
 		}
 	}
 	if err := im.st.SettleMatchRows(matchID); err != nil {

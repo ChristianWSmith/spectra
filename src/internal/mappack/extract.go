@@ -96,6 +96,27 @@ type packMeta struct {
 	// none), which also silently DROPS any stale elevation key on
 	// refresh.
 	ElevationRegions []packRegion `json:"elevation_regions,omitempty"`
+	// Places are the map's named zones (env_cs_place entities), in lump
+	// order. Name is the raw place_name key; Label is the display name from
+	// the game's localisation (the raw name when none exists). Origin is the
+	// world-space point in Hammer units, the same space as Transform.
+	Places []packPlace `json:"places,omitempty"`
+}
+
+// packPlace is one named map zone (see packMeta.Places).
+type packPlace struct {
+	Name   string     `json:"name"`
+	Label  string     `json:"label"`
+	Origin [3]float64 `json:"origin"`
+	// Planes is the zone's convex hull in world space: each [nx, ny, nz, d]
+	// is an outward plane, a point is inside iff n·p <= d for all of them.
+	// Absent when the zone's model has no physics hull; such a zone has no
+	// volume and its centroid is its origin.
+	Planes [][4]float64 `json:"planes,omitempty"`
+	// Centroid is the zone's hull centre in world space, the point that
+	// breaks ties between overlapping hulls. It is the origin when the zone
+	// has no hull.
+	Centroid [3]float64 `json:"centroid"`
 }
 
 // packLayer is one radar layer (panel) in a multi-floor pack.
@@ -176,6 +197,11 @@ type ExtractOption func(*extractConfig)
 // source, so a data-dir pack only ever learns elevation_regions from its
 // own previous meta.json.
 type extractConfig struct {
+	// cs2Dir is the CS2 csgo directory, read for each map's zones
+	// (env_cs_place entities live in the map's own VPK). placeNames is the
+	// localisation map resolved once per run (nil when unavailable).
+	cs2Dir     string
+	placeNames map[string]string
 	// progress, if non-nil, is called with (itemsDone, itemsTotal) once
 	// per COMPLETED item — a failed item counts as completed, so done
 	// reaches itemsTotal on every run — where itemsTotal is the run's
@@ -273,6 +299,11 @@ func ExtractMapPacks(cs2Dir, outDir string, opts ...ExtractOption) (maps []Extra
 		return nil, nil, err
 	}
 	defer v.close()
+	// Zone labels are optional: a failed read leaves the raw names in place.
+	cfg.cs2Dir = cs2Dir
+	if names, nerr := PlaceNames(cs2Dir); nerr == nil {
+		cfg.placeNames = names
+	}
 
 	// The pack candidates are collected first: progress reports against
 	// the number of maps this run will ATTEMPT, and non-map stems or
@@ -555,6 +586,20 @@ func extractOne(v *vpk, mapName, radarPath, outDir string, cfg *extractConfig) e
 	// data-dir meta.json is regenerated on every extract — so carry them
 	// from there first, falling back to this pack's previous meta.json
 	// only when no bundled pack exists for the map.
+	// Zones are optional: a map whose entity lump cannot be read ships
+	// without them, and the zone metrics show no data for it.
+	if zones, zerr := EntityPlaces(cfg.cs2Dir, mapName); zerr == nil {
+		hulls := PlaceHulls(cfg.cs2Dir, mapName, zones)
+		for i, z := range zones {
+			meta.Places = append(meta.Places, packPlace{
+				Name:     z.PlaceName,
+				Label:    DisplayPlaceName(z.PlaceName, cfg.placeNames),
+				Origin:   z.Origin,
+				Planes:   hulls[i].Planes,
+				Centroid: hulls[i].Centroid,
+			})
+		}
+	}
 	preserveElevation(dir, &meta, cfg.metaFor(mapName))
 	metaJSON, err := json.MarshalIndent(meta, "", "  ")
 	if err != nil {
@@ -875,4 +920,33 @@ func writePNGAtomic(path string, img *image.NRGBA) error {
 		return err
 	}
 	return nil
+}
+
+// PackPlace is one named zone read back from a map pack's meta.json (see
+// packMeta.Places). Name is the raw place_name; Label is the display name.
+type PackPlace struct {
+	Name     string
+	Label    string
+	Origin   [3]float64
+	Planes   [][4]float64
+	Centroid [3]float64
+}
+
+// ReadPackPlaces returns the zones of one extracted map pack under mapsDir
+// (the data directory's maps root). A pack with no zones, or no pack at all,
+// yields an error the caller treats as "no zones".
+func ReadPackPlaces(mapsDir, mapName string) ([]PackPlace, error) {
+	raw, err := os.ReadFile(filepath.Join(mapsDir, mapName, packMetaJSON))
+	if err != nil {
+		return nil, err
+	}
+	var meta packMeta
+	if err := json.Unmarshal(raw, &meta); err != nil {
+		return nil, err
+	}
+	out := make([]PackPlace, 0, len(meta.Places))
+	for _, p := range meta.Places {
+		out = append(out, PackPlace{Name: p.Name, Label: p.Label, Origin: p.Origin, Planes: p.Planes, Centroid: p.Centroid})
+	}
+	return out, nil
 }

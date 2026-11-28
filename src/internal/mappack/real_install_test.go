@@ -156,3 +156,87 @@ func TestExtractRealCS2Icons(t *testing.T) {
 		}
 	}
 }
+
+// TestExtractRealCS2Places extracts de_mirage from the local install and
+// checks the zones written to meta.json: the 23 env_cs_place entities, each
+// with a display label (the localised name, or the raw name as fallback),
+// and the verified localisation for BombsiteA. Skipped without a CS2 install.
+func TestExtractRealCS2Places(t *testing.T) {
+	cs2Dir := FindCS2("")
+	if cs2Dir == "" {
+		t.Skip("no local CS2 install found")
+	}
+	out := t.TempDir()
+	if _, _, err := ExtractMapPacks(cs2Dir, out); err != nil {
+		t.Fatalf("extract: %v", err)
+	}
+	raw, err := os.ReadFile(filepath.Join(out, "de_mirage", "meta.json"))
+	if err != nil {
+		t.Fatalf("de_mirage pack missing: %v", err)
+	}
+	var meta packMeta
+	if err := json.Unmarshal(raw, &meta); err != nil {
+		t.Fatalf("de_mirage meta.json: %v", err)
+	}
+	if len(meta.Places) != 23 {
+		t.Fatalf("de_mirage places = %d, want 23", len(meta.Places))
+	}
+	byName := map[string]packPlace{}
+	for _, p := range meta.Places {
+		if p.Name == "" || p.Label == "" {
+			t.Fatalf("place with empty name or label: %+v", p)
+		}
+		byName[p.Name] = p
+	}
+	if got := byName["BombsiteA"].Label; got != "Bombsite A" {
+		t.Errorf("BombsiteA label = %q, want %q", got, "Bombsite A")
+	}
+}
+
+// TestExtractRealCS2PlacesOtherMaps runs one ExtractMapPacks over the local
+// install and checks the zone counts and verified display labels of
+// de_mirage, de_dust2 and de_inferno from their meta.json. Every zone in
+// every checked map must carry a non-empty Name and Label. Skipped without
+// a CS2 install.
+func TestExtractRealCS2PlacesOtherMaps(t *testing.T) {
+	cs2Dir := FindCS2("")
+	if cs2Dir == "" {
+		t.Skip("no local CS2 install found")
+	}
+	out := t.TempDir()
+	if _, _, err := ExtractMapPacks(cs2Dir, out); err != nil {
+		t.Fatalf("extract: %v", err)
+	}
+	wantCount := map[string]int{"de_mirage": 23, "de_dust2": 43, "de_inferno": 46}
+	wantLabel := map[string]map[string]string{
+		"de_mirage":  {"TopofMid": "Top of Mid"},
+		"de_dust2":   {"LongDoors": "Long Doors"},
+		"de_inferno": {"BombsiteB": "Bombsite B"},
+	}
+	for _, mapName := range []string{"de_mirage", "de_dust2", "de_inferno"} {
+		raw, err := os.ReadFile(filepath.Join(out, mapName, "meta.json"))
+		if err != nil {
+			t.Fatalf("%s pack missing: %v", mapName, err)
+		}
+		var meta packMeta
+		if err := json.Unmarshal(raw, &meta); err != nil {
+			t.Fatalf("%s meta.json: %v", mapName, err)
+		}
+		if len(meta.Places) != wantCount[mapName] {
+			t.Errorf("%s places = %d, want %d", mapName, len(meta.Places), wantCount[mapName])
+		}
+		byName := map[string]packPlace{}
+		for _, p := range meta.Places {
+			if p.Name == "" || p.Label == "" {
+				t.Errorf("%s: place with empty name or label: %+v", mapName, p)
+				continue
+			}
+			byName[p.Name] = p
+		}
+		for name, want := range wantLabel[mapName] {
+			if got := byName[name].Label; got != want {
+				t.Errorf("%s %s label = %q, want %q", mapName, name, got, want)
+			}
+		}
+	}
+}

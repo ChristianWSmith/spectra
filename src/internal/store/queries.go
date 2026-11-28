@@ -24,7 +24,7 @@ var matchColumns = []string{
 	"score_ct", "score_t", "half_ct", "half_t", "side_switches",
 	"entity_classes", "end_entity_count", "parser_version", "extracted_at",
 	"parse_ms", "warnings_count", "status", "error",
-	"sample_rate", "position_frames", "enc_messages",
+	"sample_rate", "position_frames", "position_encoding", "enc_messages",
 }
 
 // matchColumnsSQL is matchColumns joined for SELECT text (built once —
@@ -45,7 +45,7 @@ var matchColumnsSQL = strings.Join(matchColumns, ", ")
 // exists, should the column ever join matchColumns).
 var matchOwnedElsewhere = map[string]bool{
 	"id": true, "path": true, "sha256": true, "size": true,
-	"sample_rate": true, "position_frames": true,
+	"sample_rate": true, "position_frames": true, "position_encoding": true,
 	"analyzed_rule_version": true,
 }
 
@@ -672,6 +672,7 @@ func (s *Store) GetMatch(id int64) (*models.Match, error) {
 		&m.ScoreT, &m.HalfCT, &m.HalfT, &m.SideSwitches, &m.EntityClasses,
 		&m.EndEntityCount, &m.ParserVersion, &extracted, &m.ParseMS, &m.WarningsCount,
 		&m.Status, &m.Error, &m.SampleRate, &m.PositionFrames,
+		&m.PositionEncoding,
 		&m.EncryptedMessages,
 	)
 	if errors.Is(err, sql.ErrNoRows) {

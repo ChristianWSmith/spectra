@@ -156,8 +156,8 @@ type rawWant struct {
 	name string
 }
 
-// pendingWorldKill is one deferred World self-kill awaiting the
-// disconnect-time criterion (agg.kill defers, flushWorldSelf decides):
+// pendingWorldKill is one deferred World self-kill (agg.kill defers it,
+// flushWorldSelf counts it):
 // only the fields the victim bookkeeping needs, copied at dispatch.
 type pendingWorldKill struct {
 	tick       int
@@ -236,22 +236,9 @@ type agg struct {
 	// the other per-round state (ONE home: roundStart).
 	lastHeldUtil map[uint64]string
 
-	// disconnectTick is each identity's LAST observed disconnect tick —
-	// the first half of the disconnect-time World self-kill criterion
-	// (kill / flushWorldSelf): a self-kill at exactly this tick for this
-	// key is the fake death the game fires when a player leaves or a
-	// substitute bot is kicked (ruling, lead 2026-11-17, owner's
-	// reconnect-takeover report). A SET of ticks would be over-precise:
-	// flushWorldSelf decides within the same frame, so the map only ever
-	// holds the current or an older tick and the equality check does the
-	// rest.
-	disconnectTick map[uint64]int
-
-	// pendingWorldSelf holds World self-kills awaiting that criterion's
-	// decision: the kill may dispatch BEFORE the player_disconnect within
-	// the same frame (both orders observed on the owner's repro demo —
-	// 81343 kill-first, 89867 disconnect-first), so the stat application
-	// is deferred to flushWorldSelf at frame end, when both are in.
+	// pendingWorldSelf holds World self-kills awaiting their stat
+	// application: flushWorldSelf counts them at frame end (the victim's
+	// death, with the victim's side observed).
 	pendingWorldSelf []pendingWorldKill
 
 	// takeovers logs every bot_takeover transition (tick + both
@@ -267,6 +254,10 @@ type agg struct {
 	// (moneyEndSample → models.RoundPlayerMoney) behind player_round_stats'
 	// money columns — one row per connected participant per counted round.
 	roundMoney []models.RoundPlayerMoney
+
+	// deathInventory is the full victim inventory at each kill of a
+	// counted round (deathInventoryRows) — one row per held item.
+	deathInventory []models.DeathInventoryItem
 
 	// firstMoney is each player's earliest tick sample per counted round
 	// (noteTickMoney): the source of money_start (applyFirstTickMoney).
@@ -320,27 +311,26 @@ type agg struct {
 
 func newAgg() *agg {
 	return &agg{
-		players:        make(map[uint64]*playerAgg),
-		finalPresent:   make(map[uint64]bool),
-		participation:  make(map[uint64]map[int]bool),
-		victimHP:       make(map[uint64]int),
-		tradeWindow:    make(map[uint64]tradeRec),
-		lastMVP:        make(map[uint64]int),
-		lastSpent:      make(map[uint64]int),
-		lastHeldUtil:   make(map[uint64]string),
-		disconnectTick: make(map[uint64]int),
-		economy:        make([]models.RoundEconomy, 0, 64),
-		roundSides:     make([]models.RoundPlayerSide, 0, 256),
-		roundMoney:     make([]models.RoundPlayerMoney, 0, 256),
-		events:         make([]models.Event, 0, 512),
-		generic:        make([]models.GenericEvent, 0, 21000),
-		chatRows:       make([]models.Chat, 0, 64),
-		warnings:       make([]string, 0, 8),
-		soundEvents:    make([]models.SoundEvent, 0, 1024),
-		bounceSeen:     make(map[bounceKey]bool, 512),
-		blastSeen:      make(map[blastKey]bool, 128),
-		rawLatest:      make(map[string]string),
-		frameQueue:     make(map[string][]string),
+		players:       make(map[uint64]*playerAgg),
+		finalPresent:  make(map[uint64]bool),
+		participation: make(map[uint64]map[int]bool),
+		victimHP:      make(map[uint64]int),
+		tradeWindow:   make(map[uint64]tradeRec),
+		lastMVP:       make(map[uint64]int),
+		lastSpent:     make(map[uint64]int),
+		lastHeldUtil:  make(map[uint64]string),
+		economy:       make([]models.RoundEconomy, 0, 64),
+		roundSides:    make([]models.RoundPlayerSide, 0, 256),
+		roundMoney:    make([]models.RoundPlayerMoney, 0, 256),
+		events:        make([]models.Event, 0, 512),
+		generic:       make([]models.GenericEvent, 0, 21000),
+		chatRows:      make([]models.Chat, 0, 64),
+		warnings:      make([]string, 0, 8),
+		soundEvents:   make([]models.SoundEvent, 0, 1024),
+		bounceSeen:    make(map[bounceKey]bool, 512),
+		blastSeen:     make(map[blastKey]bool, 128),
+		rawLatest:     make(map[string]string),
+		frameQueue:    make(map[string][]string),
 	}
 }
 
@@ -487,6 +477,7 @@ func (a *agg) dropPrefix() {
 	a.chatRows = a.chatRows[:0]
 	a.soundEvents = a.soundEvents[:0]
 	a.frameTyped = a.frameTyped[:0]
+	a.deathInventory = a.deathInventory[:0]
 }
 
 func (a *agg) roundEnd(tick int, winner, reason, message string, tickRate float64) {
@@ -858,6 +849,12 @@ func (a *agg) kill(k killInfo) {
 	// Emitted for EVERY kill of a COUNTED round like the kill row itself:
 	// these are evidence rows for the map layer, not stats (kills of a
 	// discarded round never reach here — the guard above).
+	// Counted rounds only: a kill before the first RoundStart has no round
+	// (evRound would file it under round 1), so it is not an inventory fact.
+	if a.currentRound >= 1 {
+		a.deathInventory = append(a.deathInventory,
+			deathInventoryRows(k.tick, a.evRound(), keyStr(k.victimKey), k.inv, k.hasKit)...)
+	}
 	for _, d := range inferDeathDrops(k.inv, a.lastHeldUtil[k.victimKey], k.hasKit) {
 		detail := map[string]any{
 			"player": k.victimName,
@@ -890,26 +887,13 @@ func (a *agg) kill(k killInfo) {
 		return
 	}
 
-	// Disconnect-time World self-kills are NOT deaths/suicides (ruling,
-	// lead 2026-11-17, owner's reconnect-takeover report): criterion
-	// killer == victim ∧ weapon World ∧ the victim's disconnect landed
-	// on this exact tick. The event row is already stored above — the
-	// feed keeps recording what happened — but no stat may exist: the
-	// game fires this fake death when a player leaves (81343/91080) or
-	// a substitute bot is kicked (89867), and counting it inflated
-	// deaths/suicides (bvcket: 2 fake deaths + 2 suicides in round 12).
-	// Applies to humans' disconnect kills, bots' kick-time kills and
-	// post-match disconnect kills alike; analytics.PlayerRounds gates
-	// the same rows (analytics.WorldWeapon is the one spelling).
-	//
-	// The disconnect may dispatch BEFORE or AFTER the kill inside the
-	// same frame (both orders observed), so an unconfirmed kill is
-	// DEFERRED to flushWorldSelf at frame end — by then both dispatches
-	// are in and the criterion is decidable exactly.
+	// World self-kills (killer == victim, weapon World) are DEFERRED to
+	// flushWorldSelf at frame end and then counted as the victim's death.
+	// A player who leaves the match mid-round is fired this same self-kill
+	// by the game on their disconnect tick (ruling 2026-11-28): a REAL
+	// DEATH for the leaver, never a suicide, with no kill credit. The store
+	// separates the two through the disconnect join (FAKE_KILL).
 	if k.samePlayer && k.weapon == analytics.WorldWeapon {
-		if a.disconnectTick[k.victimKey] == k.tick {
-			return // confirmed fake death: no side, no death, no suicide
-		}
 		a.pendingWorldSelf = append(a.pendingWorldSelf, pendingWorldKill{
 			tick:       k.tick,
 			victimKey:  k.victimKey,
@@ -1006,22 +990,14 @@ func (a *agg) kill(k killInfo) {
 
 }
 
-// flushWorldSelf decides the deferred World self-kills (kill's
-// disconnect-time criterion): called at every FrameDone and once after
-// the parse ends, by which point the frame's player_disconnect has
-// dispatched in EITHER order relative to the kill (both orders observed
-// on the owner's repro demo), so the same-tick test is exact —
-//
-//   - disconnect seen on the kill's tick → the fake death is dropped
-//     entirely (no side observation, no death, no suicide: the event row
-//     stored by kill is the only trace — the feed records what happened,
-//     the stats stay honest);
-//   - no such disconnect → a genuine world-hazard self-kill, counted
-//     exactly like any other death (the deferral costs nothing: the
-//     player cannot act between their own death and this frame's end).
+// flushWorldSelf counts the deferred World self-kills (kill) at every
+// FrameDone and once after the parse ends. Each is the victim's death: a
+// disconnect-time self-kill (a player leaving the match) is a real death
+// for the leaver too (ruling 2026-11-28), so nothing is dropped here. The
+// store keeps the leaver's self-kill out of the suicide count (FAKE_KILL).
 func (a *agg) flushWorldSelf() {
 	for _, p := range a.pendingWorldSelf {
-		if a.discarding || a.disconnectTick[p.victimKey] == p.tick {
+		if a.discarding {
 			continue
 		}
 		if p.victimSide == "ct" || p.victimSide == "t" {
@@ -1527,7 +1503,7 @@ func (a *agg) connect(tick int, key uint64, name string, bot bool) {
 	// Roster membership from the connect row itself. The other ensure
 	// paths can all miss an identity: a substitute bot that is kicked
 	// before the next freeze-end sample, whose kick-time World self-kill
-	// is excluded from stats (kill's disconnect criterion), and whose
+	// is a death like any other (kill, flushWorldSelf), and whose
 	// controller entity is gone before the end-of-demo snapshot leaves NO
 	// players/player_stats row at all — the replay meta then hands the
 	// frontend a BLANK roster entry (no name/side/is_bot) and the card's
@@ -1553,12 +1529,6 @@ func (a *agg) connect(tick int, key uint64, name string, bot bool) {
 }
 
 func (a *agg) disconnect(tick int, key uint64, name string) {
-	// First half of the disconnect-time World self-kill criterion (see
-	// kill): recorded even for a discarded round (the stat gate lives
-	// with the kill, and a discarded round never reaches it).
-	if key != 0 {
-		a.disconnectTick[key] = tick
-	}
 	a.addEvent(models.Event{
 		Tick:       tick,
 		Kind:       models.EventDisconnect,

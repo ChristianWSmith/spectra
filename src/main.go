@@ -78,8 +78,8 @@ func main() {
 	// CLI smoke import: `spectra -import path.dem[.zst]`
 	// runs the full pipeline headlessly, prints the result, and exits —
 	// used by dev smoke tests and useful for batch import scripting.
-	importPath := flag.String("import", "", "import a demo, print the result, exit (extracts the CS2 assets first if they are missing)")
-	doExtract := flag.Bool("extract", false, "extract the CS2 assets (radar packs, icons, sounds, world collision), print the result, exit")
+	importPath := flag.String("import", "", "import a demo, print the result, exit (reads the CS2 data first if it is missing)")
+	doExtract := flag.Bool("extract", false, "read the CS2 data (map data, icons, sounds), print the result, exit")
 	cs2Dir := flag.String("cs2", "", "CS2 install folder for -extract and -import (default: auto-detect)")
 	flag.Parse()
 	if *doExtract {
@@ -88,7 +88,7 @@ func main() {
 	}
 	if *importPath != "" {
 		if ok, _ := assetsReady(); !ok {
-			fmt.Println("import: CS2 assets missing, extracting first")
+			fmt.Println("import: CS2 data missing, reading it first")
 			runExtract(*cs2Dir)
 		}
 		runImport(*importPath)
@@ -219,6 +219,7 @@ func main() {
 		// fails the job.
 		AfterAnalyze:   metricsSvc.sweepForJob,
 		WindowOccluder: windowOccluderFor(),
+		MapZones:       mapZonesFor(),
 	})
 	defer imp.Shutdown()
 
@@ -360,6 +361,7 @@ func runImport(path string) {
 		Budget:         b,
 		AfterAnalyze:   metricsSvc.sweepForJob,
 		WindowOccluder: windowOccluderFor(),
+		MapZones:       mapZonesFor(),
 	})
 	defer imp.Shutdown()
 

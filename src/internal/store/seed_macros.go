@@ -59,6 +59,8 @@ func expandSideJoinMacros(seed string) string {
 //	  {{SUM_STORED:name}}          career guarded sum of one stored metric
 //	strings.ReplaceAll (expandRowMacros)
 //	  {{TEAM_FREE}}                the not-a-team-kill rule
+//	expandConstMacros (metric_constants.go)
+//	  {{CONST:NAME}}               a named threshold from metricConstants
 var (
 	dimSumMacro       = regexp.MustCompile(`\{\{DIM_SUM:(\w+)\}\}`)
 	dimRatioMacro     = regexp.MustCompile(`\{\{DIM_RATIO:(\w+):(\w+)\}\}`)
@@ -192,6 +194,7 @@ var seedMacroPasses = []func(string) string{
 	expandSideJoinMacros,
 	expandRowMacros,
 	expandStoredSumMacros,
+	expandConstMacros,
 }
 
 // expandSeedMacros applies the parameterised seed macros to a schema.sql text, in

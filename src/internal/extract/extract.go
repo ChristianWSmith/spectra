@@ -357,10 +357,7 @@ func Parse(ctx context.Context, r io.Reader, opts ParseOptions) (*models.Extract
 	p.RegisterEventHandler(func(events.FrameDone) {
 		frames++
 		a.flushRaw()
-		// Deferred disconnect-time World self-kills (agg.flushWorldSelf):
-		// the frame's player_disconnect has dispatched by now in EITHER
-		// order relative to the kill (both orders observed on the owner's
-		// repro demo), so the same-tick criterion can be decided exactly.
+		// Deferred World self-kills (agg.flushWorldSelf): each is a death.
 		a.flushWorldSelf()
 		// Sanitization gate (owner ruling, 2026-11-12): the sidecar
 		// timeline (positions + state) and the voice stream START AT THE
@@ -525,9 +522,8 @@ func Parse(ctx context.Context, r io.Reader, opts ParseOptions) (*models.Extract
 
 	// Pair typed events dispatched after the last frame with their payloads.
 	a.flushRaw()
-	// Drain any deferred World self-kill that never saw a disconnect
-	// (genuine world-hazard death — it is a real death; the exclusion
-	// needs the same-tick disconnect).
+	// Drain the deferred World self-kills still pending at the parse end
+	// (each is a real death).
 	a.flushWorldSelf()
 
 	// Final-state snapshot: end-of-demo roster (provenance flag + scoreboard
@@ -604,7 +600,7 @@ func Parse(ctx context.Context, r io.Reader, opts ParseOptions) (*models.Extract
 		// warning: the match still imports, without windows.
 		occ, err := opts.WindowOccluder(m.Match.Map)
 		if err != nil {
-			m.Warnings = append(m.Warnings, "encounter windows skipped: "+err.Error())
+			m.Warnings = append(m.Warnings, "sight-line checks skipped: "+err.Error())
 		} else {
 			wc.occ = occ
 			wc.build(m)

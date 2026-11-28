@@ -1,0 +1,47 @@
+package store
+
+import (
+	"regexp"
+	"strconv"
+)
+
+// metricConstant is one named number that metric SQL may use through `{{CONST:NAME}}`.
+// Its value is written into the run form at seed time and at every save, so the owner
+// edits a threshold here and nowhere else.
+type metricConstant struct {
+	Value   int
+	Comment string
+}
+
+// metricConstants is the ONE table of constants that metric SQL substitutes. Add a row
+// here to name a new threshold; an unknown name in `{{CONST:…}}` is an error at save.
+var metricConstants = map[string]metricConstant{
+	// Teammate metrics (teammate_win_with, teammate_win_without, teammate_win_diff): the
+	// round counts a partner-side or without-partner set needs before its rate is shown.
+	"TEAMMATE_MIN_ROUNDS": {30, "rounds with a teammate, and rounds without, before a teammate win rate is shown"},
+	// Matchup metrics (matchup_kd): the opposing-side matches and rounds an opponent needs.
+	"MATCHUP_MIN_MATCHES": {3, "matches on opposing teams before a matchup K/D is shown"},
+	"MATCHUP_MIN_ROUNDS":  {30, "rounds on opposing teams before a matchup K/D is shown"},
+	// Utility metrics (DESIGN.md 4.7, 2026-11-28). Times are whole milliseconds (the table holds ints).
+	"UTIL_BLIND_FLOOR_MS":    {300, "a flash blind shorter than this is not counted as blinded (0.3 s floor)"},
+	"UTIL_BLIND_CAP_MS":      {4870, "per enemy, teammate or self, per flash: summed blind time capped at this (4.87 s)"},
+	"UTIL_FLASH_WINDOW_MS":   {5000, "window from a flash detonation within which a blind, a kill or an assist is linked to that flash (5 s)"},
+	"UTIL_DEFAULT_TICK_RATE": {64, "tick rate assumed when a match has none recorded"},
+	"UTIL_HE_MIN":            {5, "HE detonations thrown before HE damage per HE is shown"},
+	"UTIL_FLASH_MIN":         {10, "flashes thrown before flash success rate and enemies-blinded-per-flash are shown"},
+}
+
+// constMacro expands `{{CONST:NAME}}` to the named constant's value. An unknown name is left
+// as the macro text, so the expander's unknown-macro check reports it.
+var constMacro = regexp.MustCompile(`\{\{CONST:(\w+)\}\}`)
+
+// expandConstMacros applies the constant macro (see metricConstants).
+func expandConstMacros(seed string) string {
+	return expandMacro(seed, constMacro, func(g []string) string {
+		c, ok := metricConstants[g[1]]
+		if !ok {
+			return g[0]
+		}
+		return strconv.Itoa(c.Value)
+	})
+}

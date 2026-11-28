@@ -346,9 +346,9 @@
   // alone).
   const mpDetail = $derived(
     mpStep
-      ? `Extracting ${mpStep}…${
+      ? `${S.fill(S.common.cs2StepDetail, { step: mpStep })}${
           mpStepProgress && mpStepProgress.done > 0
-            ? ` ${mpStepProgress.done} of ${mpStepProgress.total}`
+            ? ` ${S.fill(S.common.cs2StepCount, { done: mpStepProgress.done, total: mpStepProgress.total })}`
             : ''
         }`
       : '',
@@ -939,7 +939,7 @@
   </section>
 
   <section class="panel">
-    <h2>CS2 assets</h2>
+    <h2>{S.common.cs2DataName}</h2>
     <p class="muted">
       {S.settings.cs2AssetsNote}
     </p>
@@ -953,13 +953,14 @@
           </dd>
         </div>
         <div>
-          <dt>{S.settings.factRadarPacks}</dt>
+          <dt>{S.common.mapDataName}</dt>
           <dd class="mono">
-            {mpStatus.maps && mpStatus.maps.length ? mpStatus.maps.length : 'none'}
+            {mpStatus.maps && mpStatus.maps.length ? mpStatus.maps.length : 'none'}{#if mpStatus.maps && mpStatus.maps.length && !mpStatus.shapes}
+              — {S.settings.mapShapesMissing}{/if}
           </dd>
         </div>
         <div>
-          <dt>{S.settings.factEquipmentIcons}</dt>
+          <dt>{S.common.iconsName}</dt>
           <dd class="mono">
             {#if !iconManifest}
               …
@@ -971,7 +972,7 @@
           </dd>
         </div>
         <div>
-          <dt>{S.settings.factReplaySounds}</dt>
+          <dt>{S.common.soundsName}</dt>
           <dd class="mono">
             {#if !soundManifest}
               …
@@ -1010,7 +1011,7 @@
         </button>
         <button class="btn primary" disabled={mpBusy || !mpStatus?.found} onclick={doExtract}>
           <span class="codicon codicon-download" aria-hidden="true"></span>
-          {mpBusy ? 'Extracting…' : 'Extract all CS2 assets'}
+          {mpBusy ? S.common.mapPackExtracting : S.common.mapPackExtractAll}
         </button>
       </div>
     </div>

@@ -175,6 +175,9 @@ func TestGoldenProfileWeaponsGate(t *testing.T) {
 	if err := st.SaveExtracted(id, m); err != nil {
 		t.Fatalf("SaveExtracted: %v", err)
 	}
+	if err := st.SetMatchStatus(id, "ready", ""); err != nil {
+		t.Fatalf("SetMatchStatus: %v", err)
+	}
 	cfg := analytics.ConfigFrom(models.AnalysisConfig{
 		TradeWindowS: 5.0, EcoFullBuy: 20000, EcoForce: 10000,
 		TradeOppDistance: store.DefaultConfig.TradeOppDistance, RuleVersion: 1,

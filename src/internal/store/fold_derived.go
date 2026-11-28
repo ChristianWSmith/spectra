@@ -20,12 +20,12 @@ const playerRoundFoldsAll = `(SELECT prs.match_id, prs.round, prs.steam_id, prs.
   WHERE 1 = 1 AND e.kind = 'kill' AND e.post_match = 0
 ),
 ek AS (
-  SELECT * FROM k WHERE attacker <> '' AND attacker <> victim AND fake = 0
+  SELECT * FROM k WHERE attacker <> '' AND attacker <> victim
     AND NOT (COALESCE(a_side, '') <> '' AND a_side = v_side)
 ),
 ak AS (
   SELECT * FROM k WHERE assister <> '' AND assister <> victim AND attacker <> '' AND attacker <> victim
-    AND fake = 0 AND assisted_flash = 0
+    AND assisted_flash = 0
     AND NOT (COALESCE(a_side, '') <> '' AND a_side = v_side)
     AND NOT (COALESCE(s_side, '') <> '' AND s_side = v_side)
 ),
@@ -43,7 +43,7 @@ edmg AS (
 ),
 fold AS (
     SELECT match_id, round, attacker AS steam_id, 'kills' AS f, COUNT(*) AS n FROM ek GROUP BY match_id, round, attacker
-    UNION ALL SELECT match_id, round, victim AS steam_id, 'deaths' AS f, COUNT(*) AS n FROM k WHERE victim <> '' AND fake = 0 GROUP BY match_id, round, victim
+    UNION ALL SELECT match_id, round, victim AS steam_id, 'deaths' AS f, COUNT(*) AS n FROM k WHERE victim <> '' GROUP BY match_id, round, victim
     UNION ALL SELECT match_id, round, assister AS steam_id, 'assists' AS f, COUNT(*) AS n FROM ak GROUP BY match_id, round, assister
     UNION ALL SELECT match_id, round, attacker AS steam_id, 'dmg' AS f, SUM(capped_dmg) AS n FROM edmg GROUP BY match_id, round, attacker
     UNION ALL SELECT match_id, round, attacker AS steam_id, 'util_dmg' AS f, SUM(CASE WHEN weapon IN ('HE Grenade', 'Flashbang', 'Smoke Grenade', 'Molotov', 'Incendiary Grenade', 'Decoy Grenade') THEN capped_dmg ELSE 0 END) AS n FROM edmg GROUP BY match_id, round, attacker

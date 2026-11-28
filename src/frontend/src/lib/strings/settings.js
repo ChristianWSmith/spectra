@@ -59,16 +59,14 @@ export const settings = {
 
   // CS2 assets panel
   cs2AssetsNote:
-    'Radar images, map geometry, icons and replay sounds are all\n      read from your own Counter-Strike 2 installation on this machine —\n      nothing is uploaded, and no Valve assets ship with the app.',
+    'Map data, icons and sounds are all read from your own Counter-Strike 2\n      installation on this machine — nothing is uploaded, and no Valve\n      assets ship with the app. Import needs all three.',
   factCs2Install: 'CS2 install',
   notFound: 'not found',
   manualChip: 'manual',
-  factRadarPacks: 'Radar packs',
-  factEquipmentIcons: 'Equipment',
-  factReplaySounds: 'Replay sounds',
+  mapShapesMissing: 'map shapes missing',
   noneExtractedYet: 'none extracted yet',
   extractHint:
-    'Extracts every official-map radar, every equipment icon and the\n        replay\'s gun/utility sounds (safe to run again — re-run after a CS2\n        update to refresh).',
+    'Reads the map data for every official map, the icons and the replay\'s\n        sounds (safe to run again — re-run after a CS2 update to refresh).',
   chooseFolder: 'Choose folder…',
 
   // Appearance panel
@@ -153,7 +151,7 @@ export const settings = {
     'Footsteps volume — player footsteps and landings in the replay\n        (80 % by default — muted until you unmute in the replay volume\n        popover).',
   volFootstepsAria: 'Footsteps volume',
   soundEffectsNote:
-    'Sound effects are extracted from your local CS2 install (CS2 assets\n      above); the replay plays gun, utility, C4, announcer and footstep\n      sounds when they are available.',
+    'Sound effects are read from your local CS2 install (CS2 data\n      above); the replay plays gun, utility, C4, announcer and footstep\n      sounds when they are available.',
   voiceDecodeNote:
     'Voice is decoded as the replay plays and streamed in small pieces — no\n      extra disk space, always in sync with the replay.',
 

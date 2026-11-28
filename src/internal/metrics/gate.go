@@ -39,7 +39,13 @@ func withTable(tables []string, table string) []string {
 
 // reservedBinds are the only bind names an author statement may use; the
 // engine supplies each one when the metric runs (GateSQL's supplied set).
-var reservedBinds = map[string]bool{":match_id": true, ":steam_id": true, ":round": true}
+// The live-only binds (:window, :map, :side, :mode) are reserved names too,
+// but only a live run (RunLive) supplies them; a stored save gates against
+// allRawBinds, which excludes them.
+var reservedBinds = map[string]bool{
+	":match_id": true, ":steam_id": true, ":round": true,
+	":window": true, ":map": true, ":side": true, ":mode": true,
+}
 
 // GateError is a gate refusal: a user-facing message plus the byte offset
 // it points at (0 = the statement as a whole).
@@ -77,8 +83,8 @@ type RefLookup func(name string) (bool, error)
 // provides for this run (a subset of the reserved binds). Returns
 // (*GateError, nil) for a refusal and (nil, err) for a lookup failure.
 //
-// Bind rule: a statement may carry only the reserved binds :match_id,
-// steam_id and :round. Positional `?` and any other name are refused,
+// Bind rule: a statement may carry only the reserved binds (:match_id,
+// :steam_id, :round, :window, :map, :side, :mode). Positional `?` and any other name are refused,
 // and a reserved bind the engine does not supply is refused.
 func GateSQL(sql string, exists RefLookup, supplied map[string]bool) (Gate, *GateError, error) {
 	st, gerr := store.AnalyzeMetricSQL(sql, nil)
@@ -87,7 +93,7 @@ func GateSQL(sql string, exists RefLookup, supplied map[string]bool) (Gate, *Gat
 	}
 	for _, b := range st.Binds {
 		if !reservedBinds[b] {
-			return Gate{}, gateErr(0, "bind %s isn't available in a metric (the bind names are :match_id, :steam_id and :round)", b), nil
+			return Gate{}, gateErr(0, "bind %s isn't available in a metric (the bind names are :match_id, :steam_id, :round, :window, :map, :side and :mode)", b), nil
 		}
 		if !supplied[b] {
 			return Gate{}, gateErr(0, "bind %s isn't supplied by this metric's run", b), nil

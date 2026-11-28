@@ -117,6 +117,9 @@
   let lastProfilesHash = $state(PROFILE_FAMILY.has(firstRoute.name) ? location.hash : '');
   let lastHash = location.hash;
   let mapPackPrompt = $state(null); // MapPackPrompt instance (bind:this)
+  // The required CS2 data screen is up (MapPackPrompt binds it). While it is,
+  // the work pill is hidden: the read is foreground work shown on that screen.
+  let setupActive = $state(false);
 
   // Floating background-work indicator snapshot — TRANSIENT by State
   // placement (busy/error never restore): subscribeWork hands the pill's
@@ -411,10 +414,10 @@
     };
     window.addEventListener('hashchange', onChange);
 
-    // CS2 asset-extraction prompt: presence-driven — MapPackPrompt
-    // fetches the three asset statuses itself and opens whenever any
-    // family is missing (every launch; "Not now" is session-only).
-    // Never throws, never blocks startup.
+    // Required CS2 data screen: MapPackPrompt probes the kinds itself and
+    // opens whenever any is missing (every launch). It cannot be dismissed
+    // and stays open until the read finishes. Never throws, never blocks
+    // startup.
     mapPackPrompt?.maybePrompt();
 
     // Report the window size to Go (debounced) whenever the user resizes,
@@ -669,7 +672,7 @@
     </div>
   </main>
   <CommandPalette {nav} ctx={navCtx} />
-  <MapPackPrompt bind:this={mapPackPrompt} />
+  <MapPackPrompt bind:this={mapPackPrompt} bind:active={setupActive} />
   <!-- The help side-sheet — transient overlay state (see openDocs
        above), mounted beside the other App-level overlays. -->
   <DocsPopup open={docsOpen} section={docsSection} token={docsToken} onClose={closeDocs} />
@@ -684,7 +687,7 @@
        the INDICATOR only, never the work. Transient state (never
        restored). z-index/offsets live in style.css (.wk-pill) — the
        ladder there: cover 40 < pill 45 < probe HUD 50 < dialogs 60. -->
-  {#if work.visible}
+  {#if work.visible && !setupActive}
     <div class="wk-pill">
       {#if work.error}
         <StatusChip status="failed" />

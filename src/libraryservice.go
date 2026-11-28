@@ -57,7 +57,7 @@ func (s *LibraryService) ImportDialog() []string {
 // id comes back, no duplicate job (see library.Importer.Enqueue).
 func (s *LibraryService) ImportPaths(paths []string) ([]int64, error) {
 	if ok, missing := assetsReady(); !ok {
-		return nil, fmt.Errorf("extract the CS2 assets before importing (missing: %s)", strings.Join(missing, ", "))
+		return nil, fmt.Errorf("read the CS2 data before importing (missing: %s)", strings.Join(missing, ", "))
 	}
 	return s.imp.Enqueue(paths), nil
 }

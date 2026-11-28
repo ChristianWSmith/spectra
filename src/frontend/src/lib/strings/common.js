@@ -143,27 +143,38 @@ export const common = {
   landmarkRowTitleInfix: ' — tick ', // between the row title and its tick
   landmarkRowTickTitle: 'tick ', // the match-clock tooltip prefix
 
-  // launch asset prompt (MapPackPrompt.svelte — the presence-driven dialog)
+  // required CS2 data setup (MapPackPrompt.svelte — the first-run screen
+  // that cannot be dismissed; IMPLEMENTATION.md 5.2 and 5.5 wording)
   mapPackNotFoundTitle: 'Counter-Strike 2 not found', // not-found variant: dialog label + heading
-  mapPackExtractTitle: 'Extract CS2 assets', // found variant: dialog label
   mapPackFoundTitle: 'Found Counter-Strike 2', // found variant: heading
   mapPackInstallFallback: 'CS2 install', // the path line's fallback when no path is known yet
-  mapPackChooseFolder: 'Choose folder…', // the manual-install button label
-  mapPackNotNow: 'Not now', // the session-only dismissal button label
-  mapPackExtracting: 'Extracting…', // the extract button, busy
-  mapPackExtractAll: 'Extract all CS2 assets', // the extract button, idle
-  // Body paragraphs — the values carry the exact spacing the compiler
-  // renders the static text with (edge whitespace trimmed, the internal
-  // line breaks and their indentation preserved), so the rendered text
-  // stays byte-identical.
+  mapPackChooseFolder: 'Choose folder…', // the manual-install button label (the only action when not found)
+  mapPackRetry: 'Retry', // re-runs the CS2 probe after a probe error (not shown for not-found)
+  mapPackExtracting: 'Reading CS2 data…', // the read button, busy
+  mapPackExtractAll: 'Read CS2 data', // the read button, idle (the verb is "Read", not "Extract")
+  // the four kinds, approved plain names (5.5) — the checklist on the screen
+  cs2DataName: 'CS2 data', // all four kinds together
+  mapDataName: 'Map data', // radar images + the map shapes for sight-line checks
+  iconsName: 'Icons', // equipment and map icons
+  soundsName: 'Sounds', // gun, utility, bomb and footstep sounds for the replay
+  kindStateReady: 'Ready', // a kind that is present
+  kindStateMissing: 'Missing', // a kind that is not present yet
+  kindStateReading: 'Reading…', // the kind being read right now
+  cs2StepDetail: 'Reading {step}…', // the progress detail line, the running kind
+  cs2StepCount: '{done} of {total}', // the honest count under the step name
+  cs2SetupHeading: 'Set up CS2 data', // the Settings section heading and the screen's lead
+  chartViewAsTable: 'View as table', // the chart's table toggle (DESIGN 7.7)
+  chartHideTable: 'Hide table', // the same toggle, when the table is open
+  chartEmptyCell: '—', // a table cell with no value (the dash, Q15)
+  // Body paragraphs of the required setup screen (HINT_KEYS: tier-2 copy).
   mapPackNotFoundIntro:
-    'Spectra reads the official radar images from a local Counter-Strike 2\n        installation for authentic map backgrounds in replay and heatmaps.\n        Without one, maps render as a plain grid.',
+    'Spectra needs data from your local Counter-Strike 2 installation before it can import matches. Choose the folder where Counter-Strike 2 is installed.',
   mapPackNotFoundFine:
-    'Nothing from Counter-Strike ships with the app, and nothing is\n        uploaded — your game files are read locally and the extracted packs\n        are stored in Spectra\'s data folder on this machine.',
+    'Nothing from Counter-Strike ships with the app, and nothing is uploaded. Your game files are read locally and the data is stored in Spectra\'s data folder on this machine.',
   mapPackFoundIntro:
-    'Spectra can read the official radar images, equipment icons and replay sounds from your local Counter-Strike 2 installation — authentic map backgrounds, inventory silhouettes and in-replay audio.',
+    'Spectra reads map data (radar images and the map shapes for sight-line checks), icons and sounds from your local Counter-Strike 2 installation. Import needs all three.',
   mapPackFoundFine:
-    'Assets are read from your game files and stored in Spectra\'s data\n        folder on this machine. Nothing is uploaded, and nothing from\n        Counter-Strike ships with the app.',
+    'Data is read from your game files and stored in Spectra\'s data folder on this machine. Nothing is uploaded, and nothing from Counter-Strike ships with the app.',
 
   // match picker (MatchPicker.svelte — the Explorer/Reports match selector)
   matchPickerTriggerLabel: 'Match', // the trigger button's aria-label

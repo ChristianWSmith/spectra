@@ -1,6 +1,6 @@
 import { plural } from './fmt.js';
 // assets.js — THE shared CS2 asset-extraction driver: the three-family
-// sequence (radar map packs → equipment icons → replay sounds), the step
+// sequence (map data → icons → sounds), the step
 // labels the ONE progress widget (StatusChip) renders, the
 // spectra:asset-progress family each step's payloads carry, and the
 // aggregated outcome wording. Settings' CS2 assets section and the
@@ -25,20 +25,20 @@ import { reportWorkError } from './workstate.svelte.js';
 // shared emitter — all three emit now), which the renderers gate their
 // determinate bar on through assetFamilyForStep; `failKey` prefixes that
 // family's entry in the aggregated error; `noun` is the singular result
-// word ("3 map packs", "1 icon").
+// word ("3 maps", "1 icon").
 const ASSET_FAMILIES = [
   {
     family: 'map-packs',
-    label: 'radar map packs',
-    failKey: 'map packs',
-    noun: 'map pack',
+    label: 'map data',
+    failKey: 'map data',
+    noun: 'map',
     run: (dir) => extractMapPacks(dir),
     count: (out) => (out && out.maps ? out.maps.length : 0),
     errors: (out) => (out && out.errors) || [],
   },
   {
     family: 'icons',
-    label: 'equipment icons',
+    label: 'icons',
     failKey: 'icons',
     noun: 'icon',
     run: (dir) => extractIcons(dir),
@@ -51,7 +51,7 @@ const ASSET_FAMILIES = [
   },
   {
     family: 'sounds',
-    label: 'replay sounds',
+    label: 'sounds',
     failKey: 'sounds',
     noun: 'sound',
     run: (dir) => extractSounds(dir),
@@ -76,7 +76,7 @@ export function assetFamilyForStep(label) {
 // onStep(label) fires before each family starts (the caller clears the
 // label when the run ends), and every part is attempted even when an
 // earlier one fails. Resolves with:
-//   msg    — "Extracted 3 map packs, 120 icons, 45 sounds." ("" when
+//   msg    — "Extracted 3 maps, 120 icons, 45 sounds." ("" when
 //            nothing succeeded), and
 //   error  — the aggregated failure text ("" when every part succeeded),
 //            or "Nothing extracted." when no family reported anything.

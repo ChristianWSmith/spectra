@@ -57,7 +57,7 @@ func TestMetricValueJSONContract(t *testing.T) {
 	if err := json.Unmarshal(b, &got); err != nil {
 		t.Fatalf("unmarshal: %v", err)
 	}
-	want := []string{"metricId", "subjectKey", "dim", "value", "valueKey"}
+	want := []string{"metricId", "subjectKey", "dim", "value", "valueKey", "insufficient"} // insufficient: Q20 (2026-11-28)
 	if len(got) != len(want) {
 		t.Errorf("MetricValue JSON keys = %d, want exactly %d: %s", len(got), len(want), b)
 	}
