@@ -2,7 +2,8 @@
 // behind the player card's stats row. The rules mirror the canonical Go
 // fold (internal/analytics/rounds.go PlayerRounds): counted rounds only,
 // enemy-only kills (unknown side permissive), NO self-kill kill credit,
-// disconnect-time World self-kills excluded from every stat, cross-team
+// disconnect-time World self-kills = a DEATH for the leaver (owner ruling
+// 2026-11-28; no suicide, no kill credit), cross-team
 // non-flash assists, every death, ENEMY-ONLY damage (same-side friendly
 // fire excluded — owner ruling 2026-11-17), ADR over the counted rounds
 // STARTED at/before the playhead — for BOTH
@@ -79,23 +80,23 @@ test('assists: assister set, ≠ victim, cross-team, !assistedFlash', () => {
   assert.equal(out.get('A').a, 0);
 });
 
-// --- Disconnect-artifact parity (canonical: analytics.PlayerRounds) ----------
+// --- Disconnect self-kill parity (canonical: analytics.PlayerRounds) --------
 //
-// w38 made the STORED per-round stats honest about disconnect artifacts;
-// this fold mirrors both rules so the replay's live card never ticks up
-// on a fake row the stored stats exclude (the FEED keeps the fake rows —
-// records of what happened — only the stat fold changes).
+// Owner ruling 2026-11-28: a disconnect-time World self-kill is a REAL
+// DEATH for the leaver — it ticks the leaver's deaths, is never a
+// suicide, and gives no kill credit to anyone. This fold mirrors the
+// stored fold (PlayerRounds) exactly.
 
 const disconnect = (over = {}) => ({ kind: 'player_disconnect', tick: 200, round: 1, ...over });
 
-test('a disconnect-time World self-kill earns NO stat — no K, no D, no A', () => {
+test('a disconnect-time World self-kill is a real DEATH for the leaver — no K, no suicide', () => {
   const out = fold([
     disconnect({ attacker: 'X', tick: 200 }),
     kill({ attacker: 'X', victim: 'X', weapon: 'World', tick: 200, assister: 'C' }),
   ]);
-  assert.equal(out.get('X').d, 0, 'the fake death must not tick the live card');
-  assert.equal(out.get('X').k, 0, 'a self-kill is never kill credit anyway');
-  assert.equal(out.get('C').a, 0, 'no assister credit on an excluded row (PlayerRounds continue)');
+  assert.equal(out.get('X').d, 1, 'the leaver death ticks the live card (owner ruling 2026-11-28)');
+  assert.equal(out.get('X').k, 0, 'a self-kill is never kill credit');
+  assert.equal(out.get('C').a, 1, 'the assister on the row is credited, as PlayerRounds credits it');
 });
 
 test('a genuine world-hazard self-kill (no same-tick disconnect) still counts as a death', () => {

@@ -23,7 +23,7 @@ func TestPlayerRoundsLeaverDeathAndPresence(t *testing.T) {
 		{SteamID: "K", Name: "Kim", Side: "ct"},
 		{SteamID: "L", Name: "Lee", Side: "t"},
 	}
-	rounds := []RoundInfo{{Number: 1, Winner: "ct"}, {Number: 2, Winner: "ct"}}
+	rounds := []RoundInfo{{Number: 1, Winner: "ct", StartTick: 100}, {Number: 2, Winner: "ct", StartTick: 500}}
 	events := []models.Event{
 		ev(0, 400, 1, models.EventKill, "L", "L", withWeapon(WorldWeapon)),
 		ev(1, 400, 1, models.EventDisconnect, "L", ""),
@@ -59,5 +59,72 @@ func TestPlayerRoundsLeaverDeathAndPresence(t *testing.T) {
 		if !r.KAST {
 			t.Errorf("K round %d KAST = false, want true (survived: the self-kill is not K's death)", r.Round)
 		}
+	}
+}
+
+// TestPlayerRoundsNonLeaverKeepsRowWithoutSample pins that the presence gate
+// is leaver-only: J never disconnected, so a counted round whose freeze-end
+// sample omits J still keeps J's row (the pre-2026-11-28 behaviour).
+func TestPlayerRoundsNonLeaverKeepsRowWithoutSample(t *testing.T) {
+	players := []PlayerRef{
+		{SteamID: "K", Name: "Kim", Side: "ct"},
+		{SteamID: "J", Name: "Jo", Side: "t"},
+	}
+	rounds := []RoundInfo{{Number: 1, Winner: "ct", StartTick: 100}, {Number: 2, Winner: "ct", StartTick: 500}}
+	sides := map[int]map[string]string{
+		1: {"K": "ct", "J": "t"},
+		2: {"K": "ct"}, // J missing from a sampled round, but J never left
+	}
+	got := PlayerRounds(nil, rounds, players, testCfg, sides, nil)
+
+	var j []int
+	for _, r := range got {
+		if r.SteamID == "J" {
+			j = append(j, r.Round)
+		}
+	}
+	if len(j) != 2 || j[0] != 1 || j[1] != 2 {
+		t.Fatalf("non-leaver J rounds = %v, want [1 2] (no presence gate for non-leavers)", j)
+	}
+}
+
+// TestPlayerRoundsLeaverPresentUntilDisconnect pins partial attendance: L
+// disconnects mid-round 2 (tick 700). L keeps rows for rounds 1 and 2 (round 2
+// started before the disconnect) and has none for round 3, which starts after
+// it and has no sample for L. K is present throughout.
+func TestPlayerRoundsLeaverPresentUntilDisconnect(t *testing.T) {
+	players := []PlayerRef{
+		{SteamID: "K", Name: "Kim", Side: "ct"},
+		{SteamID: "L", Name: "Lee", Side: "t"},
+	}
+	rounds := []RoundInfo{
+		{Number: 1, Winner: "ct", StartTick: 100},
+		{Number: 2, Winner: "t", StartTick: 500},
+		{Number: 3, Winner: "ct", StartTick: 900},
+	}
+	events := []models.Event{
+		ev(0, 700, 2, models.EventDisconnect, "L", ""),
+	}
+	sides := map[int]map[string]string{
+		1: {"K": "ct", "L": "t"},
+		2: {"K": "ct", "L": "t"},
+		3: {"K": "ct"},
+	}
+	got := PlayerRounds(events, rounds, players, testCfg, sides, nil)
+
+	var l, k []int
+	for _, r := range got {
+		switch r.SteamID {
+		case "L":
+			l = append(l, r.Round)
+		case "K":
+			k = append(k, r.Round)
+		}
+	}
+	if len(l) != 2 || l[0] != 1 || l[1] != 2 {
+		t.Errorf("leaver L rounds = %v, want [1 2] (present until the disconnect, absent after)", l)
+	}
+	if len(k) != 3 {
+		t.Errorf("K rounds = %v, want [1 2 3]", k)
 	}
 }

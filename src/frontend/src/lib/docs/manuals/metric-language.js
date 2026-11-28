@@ -207,7 +207,7 @@ The built-in list grows with each release, so this chapter does not count it.`,
 | \`{{ROLLUP_HUMAN_CLOSE:col}}\` | the close of a per-match rollup, with the humans-only guard on \`col\` |
 | \`{{MATCH_ROUNDS:alias}}\` | the number of rounds in the match named \`alias\` |
 | \`{{LIVE_EVENT:alias:kind}}\` | an event of one kind that is not after the match |
-| \`{{FAKE_KILL}}\` | the flag that marks a kill row as a fake kill |
+| \`{{FAKE_KILL}}\` | a leaver's disconnect self-kill is a death, not a suicide |
 | \`{{TEAM_FREE}}\` | the rule that a kill is not a team kill |
 | \`{{FOLD_PIVOT:x}}\`, \`{{ROUND_FOLD_PIVOT:x}}\` | a per-player, or per-round, pivot of one fold column |
 | \`{{TOP_PER_MATCH:col}}\` ... \`{{TOP_PER_MATCH_CLOSE}}\` | the head and tail of a statement that keeps the top subject of each match, ranked by \`col\` |

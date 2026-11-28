@@ -23,8 +23,7 @@ import (
 // A disconnect-time World self-kill (killer == victim, weapon World, the
 // victim's player_disconnect on the same tick) is a REAL DEATH for the
 // leaver (ruling 2026-11-28): a death, never a suicide, no kill credit.
-// Presence follows the freeze-end samples: a player has rows only for the
-// rounds they were in.
+// A leaver has rows only for the rounds they were in (see the emission loop).
 //
 // DMG/UtilDmg aggregate ENEMY damage events (attacker side; util = the
 // utility set in models.IsUtilityWeapon). Same-side damage leaves both
@@ -47,10 +46,11 @@ import (
 // never a derived guess. The three props and the RoundEnd sample point
 // are characterized by extract.TestDiagRoundMoneyProps; sources in
 // CS2.md "Per-round money props".
-// Rows are emitted for every HUMAN player present in each
-// counted round — the freeze-end sample says who was in it, so a leaver has
-// rows up to the round they left (round ASC, players sorted by SteamID for
-// stable output) — bots are dropped entirely (ruling 2026-11-17: a bot's
+// Rows are emitted for every HUMAN player × every counted round, except a
+// leaver (ruling 2026-11-28: partial attendance is full attendance) who has
+// no row for a round that starts after their disconnect and carries no
+// freeze-end sample (round ASC, players sorted by SteamID for stable
+// output) — bots are dropped entirely (ruling 2026-11-17: a bot's
 // roster×round row existed in rounds it never played; every consumer of
 // player_round_stats is per-player-addressed and no surface can address
 // a bot, so presence-scoped bot rows would only ever be read by tests —
@@ -66,6 +66,17 @@ func PlayerRounds(events []models.Event, rounds []RoundInfo, players []PlayerRef
 	byRound := map[int][]models.Event{}
 	for _, e := range sortedEvents(events) {
 		byRound[e.Round] = append(byRound[e.Round], e)
+	}
+	// Leavers (ruling 2026-11-28): each player's last player_disconnect
+	// tick. Only a leaver is gated by presence; everyone else keeps a row
+	// for every counted round.
+	leftAt := map[string]int{}
+	for _, e := range events {
+		if e.Kind == models.EventDisconnect && e.Attacker != "" {
+			if t, ok := leftAt[e.Attacker]; !ok || e.Tick > t {
+				leftAt[e.Attacker] = e.Tick
+			}
+		}
 	}
 	sorted := sortedPlayerRefs(players)
 	window := cfg.ticks(cfg.TradeWindowS)
@@ -151,12 +162,13 @@ func PlayerRounds(events []models.Event, rounds []RoundInfo, players []PlayerRef
 			if p.SteamID == "" || p.IsBot {
 				continue
 			}
-			// Presence (ruling 2026-11-28): a player has a row for the
-			// rounds they were in — the freeze-end sample of the round
-			// (round_player_sides) — so a leaver is present up to the round
-			// they left and absent after it. A round with no sample at all
-			// carries no presence record and keeps every human row.
-			if len(teamR) > 0 && teamR[p.SteamID] == "" {
+			// Presence (ruling 2026-11-28): a LEAVER (a player_disconnect
+			// row) has no row for a round that starts after they
+			// disconnected and has no freeze-end sample (round_player_sides).
+			// A round starting at or before the disconnect is one they were
+			// in; a non-leaver is never gated, so a missing sample keeps the
+			// row.
+			if t, left := leftAt[p.SteamID]; left && r.StartTick > t && teamR[p.SteamID] == "" {
 				continue
 			}
 			k := kills[p.SteamID] > 0

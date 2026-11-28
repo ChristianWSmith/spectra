@@ -28,14 +28,13 @@
 //     alone would credit a victim their own kill in a round whose sides
 //     are unknown),
 //   - a disconnect-time World self-kill (killer == victim, weapon World,
-//     a player_disconnect for that identity on the SAME tick — the
-//     (player, tick) disconnect SET PlayerRounds builds) earns NO stat:
-//     no kill, no assist, no death, tested with the ONE frontend
-//     predicate lib/replay/selfkill.js isDisconnectSelfKill (imported
-//     below; its header names the three-way twin of the rule). The row
-//     stays in the feed as a record of what happened; only this stat
-//     fold skips it. A genuine world-hazard self-kill (no same-tick
-//     disconnect) still counts as a death,
+//     a player_disconnect for that identity on the SAME tick) is a REAL
+//     DEATH for the leaver (owner ruling 2026-11-28): it ticks the
+//     leaver's deaths, never a suicide, and gives no kill credit. It is
+//     folded like any other kill row (so an assister on it is credited
+//     as PlayerRounds credits it). The render surfaces (feed list, kill
+//     ticker, death marker) still suppress the row under the frontend
+//     predicate lib/replay/selfkill.js isDisconnectSelfKill,
 //   - assists: assister set, ≠ victim, cross-team, !assistedFlash,
 //   - deaths: every death of the player (no side gate),
 //   - damage: enemy damage ONLY — same-side damage (friendly fire) is
@@ -53,15 +52,12 @@
 // this playhead fold and the stored numbers state the identical
 // enemy-only rule. internal/analytics rounds.go PlayerRounds folds the
 // same rows with the same gates (enemy-only kills and damage, unknown
-// side permissive, no stat for a disconnect-time World self-kill) and
+// side permissive, a disconnect-time World self-kill is a death) and
 // internal/analytics utility.go Utility sums utility damage under that
 // same side gate, so the stored PlayerRound DMG/UtilDmg agree with the
-// ADR this fold renders. The disconnect-self-kill criterion itself has
-// three named homes, cross-referencing each other by name: Go
-// internal/analytics/rounds.go PlayerRounds (the stored fold), this
-// fold (the playhead — it imports the predicate), and lib/replay/
-// selfkill.js isDisconnectSelfKill (the render surfaces: feed list,
-// kill ticker, death marker).
+// ADR this fold renders. The disconnect-self-kill render criterion lives
+// in lib/replay/selfkill.js isDisconnectSelfKill (feed list, kill
+// ticker, death marker); the stats fold does not use it.
 //
 // Pure (no DOM, no services, no globals): node-tested by
 // src/lib/livestats.test.js. sideAt is injected so the module stays a
@@ -74,7 +70,6 @@
 //     that only folds the rows the playhead advanced past (the view's
 //     per-tick path — see the cursor section at the bottom).
 import { isCounted } from '../rounds.js';
-import { disconnectSet, isDisconnectSelfKill } from './selfkill.js';
 
 // sameSide — the JS twin of internal/analytics/rounds.go sameSide: an
 // unknown side ("") never matches anything, which is exactly what makes
@@ -82,18 +77,6 @@ import { disconnectSet, isDisconnectSelfKill } from './selfkill.js';
 function sameSide(a, b) {
   return a !== '' && a === b;
 }
-
-// disconnectSet — imported from lib/replay/selfkill.js (the ONE builder;
-// this fold used to carry its own byte-identical copy so resetCursor could
-// rebuild it beside byNumber, but the rebuild is a plain call either way —
-// folded 2026-11-18). It is the (player, tick) disconnect SET, the JS twin
-// of the map PlayerRounds builds (internal/analytics/rounds.go): every row
-// with kind player_disconnect stamps its identity (EventRow.attacker carries
-// the leaver's steam id) and its tick. A SET, not a last-tick map: a player
-// may disconnect several times and each disconnect tick must match on its
-// own. Built from ALL rows regardless of playhead/round — Go builds it from
-// the whole event list too, and a same-tick match makes a future disconnect
-// unreachable by an already-folded kill anyway.
 
 // foldEvent — THE per-row fold rule, the ONE spelling of the kill /
 // assist / death / damage accounting both entry points run (the playhead
@@ -103,8 +86,7 @@ function sameSide(a, b) {
 //   et       the row's tick, already validated finite and ≤ playhead
 //   byNumber round number → round row (counted-round gate, module header)
 //   sideAt   injected side lookup (see liveStats)
-//   disc     the (player, tick) disconnect set (disconnectSet)
-function foldEvent(e, et, byNumber, sideAt, disc, acc) {
+function foldEvent(e, et, byNumber, sideAt, acc) {
   // Counted rounds only — see the module header.
   if (!isCounted(byNumber.get(Number(e.round)))) return;
   const { kills, deaths, assists, dmg } = acc;
@@ -112,12 +94,10 @@ function foldEvent(e, et, byNumber, sideAt, disc, acc) {
     const atk = String(e.attacker || '');
     const vic = String(e.victim || '');
     const asr = String(e.assister || '');
-    // Disconnect-time World self-kill: not a death, not a kill, not an
-    // assist — no stat at all (isDisconnectSelfKill imported from
-    // selfkill.js — THE frontend predicate, the same criterion as
-    // PlayerRounds' continue; module header). The row itself stays in
-    // the feed: a record of what happened, only the stats stay honest.
-    if (isDisconnectSelfKill(e, disc)) return;
+    // A disconnect-time World self-kill falls through like any other kill
+    // row: attacker === victim gives no kill credit, and the victim's
+    // death counts (owner ruling 2026-11-28 — a real death, never a
+    // suicide). See the module header.
     const vt = vic ? side(vic, et, sideAt) : '';
     // attacker ≠ victim is UNCONDITIONAL (PlayerRounds' kill-credit
     // line): without it a self-kill in a round whose sides are unknown
@@ -250,7 +230,6 @@ export function liveStats(events, opts = {}) {
   const steamIds = Array.isArray(opts.steamIds) ? opts.steamIds : [];
 
   const { byNumber, started } = scanRounds(rounds, playhead);
-  const disc = disconnectSet(events);
   const acc = newAcc();
 
   for (const e of events || []) {
@@ -259,7 +238,7 @@ export function liveStats(events, opts = {}) {
     // A row without a usable tick cannot be placed at the playhead —
     // dropped, never guessed into the fold.
     if (!Number.isFinite(et) || et > playhead) continue;
-    foldEvent(e, et, byNumber, sideAt, disc, acc);
+    foldEvent(e, et, byNumber, sideAt, acc);
   }
 
   return emit(acc, started, steamIds);
@@ -308,7 +287,6 @@ export function createLiveStatsCursor() {
     next: 0, // index of the first row NOT yet folded
     tick: Number.NEGATIVE_INFINITY, // the playhead the counters reflect
     byNumber: new Map(),
-    disc: new Map(), // the (player, tick) disconnect set (see disconnectSet)
     started: 0, // counted rounds started at/before `tick`
     acc: newAcc(), // kills / deaths / assists / dmg counters
   };
@@ -340,10 +318,6 @@ function resetCursor(c, events, rounds, sideAt) {
   c.usable = tickSorted(events);
   c.acc = newAcc();
   c.byNumber = byNumberOf(rounds);
-  // The disconnect set is a pure function of the ROWS (rows identity is
-  // part of the reset key), rebuilt here exactly like byNumber — a
-  // refetch that changes the rows re-derives it too.
-  c.disc = disconnectSet(events);
   c.started = 0;
   c.next = 0;
   c.tick = Number.NEGATIVE_INFINITY;
@@ -366,7 +340,7 @@ function advanceCursor(c, playhead) {
         // every later row sits at or after it (the non-finite rows that
         // follow can never fold anyway).
         if (et > playhead) break;
-        foldEvent(e, et, c.byNumber, c.sideAt, c.disc, c.acc);
+        foldEvent(e, et, c.byNumber, c.sideAt, c.acc);
       }
     }
     i++;
