@@ -29,6 +29,15 @@ var metricConstants = map[string]metricConstant{
 	"UTIL_DEFAULT_TICK_RATE": {64, "tick rate assumed when a match has none recorded"},
 	"UTIL_HE_MIN":            {5, "HE detonations thrown before HE damage per HE is shown"},
 	"UTIL_FLASH_MIN":         {10, "flashes thrown before flash success rate and enemies-blinded-per-flash are shown"},
+	// Unused utility value at death (DESIGN.md 4.7): list prices ($) of the six utility
+	// items, from the CS2 game files, key m_nPrice in scripts/weapons.vdata_c. They must
+	// equal models.UtilityPrice (pinned by TestUtilityPriceConstantsMatchModels).
+	"UTIL_PRICE_FLASH":      {200, "Flashbang list price, game-file m_nPrice"},
+	"UTIL_PRICE_SMOKE":      {300, "Smoke Grenade list price, game-file m_nPrice"},
+	"UTIL_PRICE_HE":         {300, "HE Grenade list price, game-file m_nPrice"},
+	"UTIL_PRICE_MOLOTOV":    {400, "Molotov list price, game-file m_nPrice"},
+	"UTIL_PRICE_INCENDIARY": {500, "Incendiary Grenade list price, game-file m_nPrice"},
+	"UTIL_PRICE_DECOY":      {50, "Decoy Grenade list price, game-file m_nPrice"},
 }
 
 // constMacro expands `{{CONST:NAME}}` to the named constant's value. An unknown name is left

@@ -147,8 +147,8 @@ func TestBuiltinsDeriveTouchedAtOpen(t *testing.T) {
 			t.Errorf("builtin %s touched = %v, gate derives %v", m.Name, m.Touched, st.Touched)
 		}
 	}
-	if n != 165 {
-		t.Fatalf("builtins = %d, want 165 (+ 10 utility seeds, 4.7, 2026-11-28; 155 = + 6 teammate and matchup seeds, 4.11/4.12, 2026-11-28; 149 = + zone_kills and zone_deaths, 4.9, 2026-11-28; 127 + raw_player_round_deaths, ruling 41, + 18 per-match seeds, ruling 48, + match_side_dmg, ruling 49)", n)
+	if n != 166 {
+		t.Fatalf("builtins = %d, want 166 (+ unused_utility_at_death, 4.7, 2026-11-28; 165 = + 10 utility seeds, 4.7, 2026-11-28; 155 = + 6 teammate and matchup seeds, 4.11/4.12, 2026-11-28; 149 = + zone_kills and zone_deaths, 4.9, 2026-11-28; 127 + raw_player_round_deaths, ruling 41, + 18 per-match seeds, ruling 48, + match_side_dmg, ruling 49)", n)
 	}
 	tr, err := s.GetMetricByName("trade_rate")
 	if err != nil {

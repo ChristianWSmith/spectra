@@ -69,8 +69,8 @@ func TestBuiltinMetricsPreview(t *testing.T) {
 	if err != nil {
 		t.Fatalf("list builtins: %v", err)
 	}
-	if len(res.Rows) != 165 {
-		t.Fatalf("builtins = %d, want 165 (+ 10 4.7 utility seeds, 2026-11-28; 155 = + 6 4.11/4.12 teammate and matchup seeds, 2026-11-28; 149 = 109 sugar builtins + 33 raw-SQL fold seeds F2 + clutch and alive_count + 6 B7 round-grain seeds; trade_rate + the dogfooding set + the 42-row inferred set + the w13d kda row + the plan §7 M3 dmg_no_kill/kill_conversion pair + the owner Option A count addendum + the subject-axis addendum + the identity addendum + the side/map partition addendum + the M7 weapon addendum + the grammar addendum + the M7 weapon-damage flip + the view-aggregate relocation addendum — the 2026-11-17/18 re-pins, plan §8 (M8/M4 rows), §8 (M1 identity row), §8 (M5/M6 rows), §8 (M7 row), §8 (M8 rows) and the ME8 exception audit) + the 4.9 zone_kills and zone_deaths seeds (2026-11-28)", len(res.Rows))
+	if len(res.Rows) != 166 {
+		t.Fatalf("builtins = %d, want 166 (+ the 4.7 unused_utility_at_death seed, 2026-11-28; 165 = + 10 4.7 utility seeds, 2026-11-28; 155 = + 6 4.11/4.12 teammate and matchup seeds, 2026-11-28; 149 = 109 sugar builtins + 33 raw-SQL fold seeds F2 + clutch and alive_count + 6 B7 round-grain seeds; trade_rate + the dogfooding set + the 42-row inferred set + the w13d kda row + the plan §7 M3 dmg_no_kill/kill_conversion pair + the owner Option A count addendum + the subject-axis addendum + the identity addendum + the side/map partition addendum + the M7 weapon addendum + the grammar addendum + the M7 weapon-damage flip + the view-aggregate relocation addendum — the 2026-11-17/18 re-pins, plan §8 (M8/M4 rows), §8 (M1 identity row), §8 (M5/M6 rows), §8 (M7 row), §8 (M8 rows) and the ME8 exception audit) + the 4.9 zone_kills and zone_deaths seeds (2026-11-28)", len(res.Rows))
 	}
 	scopes := map[string]int{}
 	// A seed over an EMPTY primary or an empty corpus table honestly
@@ -138,8 +138,8 @@ func TestBuiltinMetricsPreview(t *testing.T) {
 	// + 33 raw fold seeds (F2), all match scope.
 	// 2026-11-28: + the 4.9 zone_kills and zone_deaths seeds, profile scope.
 	// 2026-11-28: + the 4.11 teammate_win_with/without/diff and 4.12 matchup_kills/deaths/kd seeds, profile scope.
-	if scopes["match"] != 114 || scopes["profile"] != 41 {
-		t.Errorf("scope split = %d match / %d profile, want 114 / 41 (96 + 18 per-match seeds, ruling 48; + 2 zone seeds, 4.9; + 6 teammate and matchup seeds, 4.11/4.12)", scopes["match"], scopes["profile"])
+	if scopes["match"] != 115 || scopes["profile"] != 41 {
+		t.Errorf("scope split = %d match / %d profile, want 115 / 41 (96 + 18 per-match seeds, ruling 48; + 2 zone seeds, 4.9; + 6 teammate and matchup seeds, 4.11/4.12; + unused_utility_at_death, 4.7)", scopes["match"], scopes["profile"])
 	}
 }
 

@@ -38,8 +38,8 @@ func seededStore(t *testing.T) *store.Store {
 	return st
 }
 
-// builtinSeed maps the ONE HUNDRED AND SEVENTEEN schema-seeded builtins
-// (2026-11-28: + the 4.11 teammate_win_with/without/diff and the 4.12
+// builtinSeed maps the ONE HUNDRED AND EIGHTEEN schema-seeded builtins
+// (2026-11-28: + the 4.7 unused_utility_at_death seed; + the 4.11 teammate_win_with/without/diff and the 4.12
 // matchup_kills/deaths/kd seeds; + the 4.9 zone_kills and zone_deaths seeds) (schema.sql —
 // name/expr/scope/subject/partition/format/short_name/denominator are
 // LOCKED to the baseline seed by this table) onto their hand-computed
@@ -1275,6 +1275,12 @@ var builtinSeed = []struct {
 		name: "utility_damage_per_round", expr: "WITH enr AS (SELECT ue.thrower AS steam_id, SUM(d.capped_dmg) AS dmg FROM utility_events AS ue JOIN events AS d ON d.match_id = ue.match_id AND d.round = ue.round AND d.kind = 'damage' AND d.post_match = 0 AND d.attacker = ue.thrower AND d.attacker <> d.victim AND d.tick >= ue.throw_tick AND d.tick < ue.tick AND ue.throw_tick > 0 LEFT JOIN round_player_sides sa ON sa.match_id = d.match_id AND sa.round = d.round AND sa.steam_id = d.attacker LEFT JOIN round_player_sides sv ON sv.match_id = d.match_id AND sv.round = d.round AND sv.steam_id = d.victim WHERE ue.match_id = :match_id AND NOT (COALESCE(sa.side, '') <> '' AND sa.side = sv.side) AND ((ue.kind = 'he' AND d.weapon = 'HE Grenade') OR (ue.kind = 'molotov' AND d.weapon IN ('Molotov', 'Incendiary Grenade')) OR (ue.kind = 'flash' AND d.weapon = 'Flashbang') OR (ue.kind = 'smoke' AND d.weapon = 'Smoke Grenade') OR (ue.kind = 'decoy' AND d.weapon = 'Decoy Grenade')) GROUP BY ue.thrower), pst AS (SELECT thrower AS steam_id, SUM(damage) AS dmg FROM utility_events WHERE match_id = :match_id AND kind IN ('he', 'molotov') GROUP BY thrower), rp AS (SELECT steam_id, COUNT(*) AS n FROM round_player_sides WHERE match_id = :match_id GROUP BY steam_id) SELECT ps.steam_id AS subject_key, '' AS dim, CASE WHEN COALESCE(rp.n, 0) > 0 THEN 1.0 * (COALESCE(pst.dmg, 0) + COALESCE(enr.dmg, 0)) / rp.n END AS value FROM player_stats ps LEFT JOIN rp ON rp.steam_id = ps.steam_id LEFT JOIN pst ON pst.steam_id = ps.steam_id LEFT JOIN enr ON enr.steam_id = ps.steam_id WHERE ps.match_id = :match_id AND ps.steam_id <> '' AND NOT is_bot_key(ps.steam_id)",
 		scope: "match", format: "float1", shortName: "",
 		interpretation: "HE, molotov and incendiary damage plus en-route hits ÷ rounds played",
+		rows:           0,
+	},
+	{
+		name: "unused_utility_at_death", expr: "SELECT ps.steam_id AS subject_key, '' AS dim, 1.0*COALESCE(f.util, 0) / NULLIF(COALESCE(f.deaths, 0), 0) AS value FROM player_stats ps LEFT JOIN (WITH k AS (SELECT e.match_id, e.round, e.attacker, e.victim, e.assister, e.weapon, e.headshot, e.assisted_flash, (e.victim <> '' AND e.attacker = e.victim AND e.weapon = 'World' AND dc.attacker IS NOT NULL) AS fake, sa.side AS a_side, sv.side AS v_side, ss.side AS s_side FROM events e LEFT JOIN (SELECT DISTINCT match_id, attacker, tick FROM events WHERE match_id = :match_id AND kind = 'player_disconnect') dc ON dc.match_id = e.match_id AND dc.attacker = e.victim AND dc.tick = e.tick LEFT JOIN round_player_sides sa ON sa.match_id = e.match_id AND sa.round = e.round AND sa.steam_id = e.attacker LEFT JOIN round_player_sides sv ON sv.match_id = e.match_id AND sv.round = e.round AND sv.steam_id = e.victim LEFT JOIN round_player_sides ss ON ss.match_id = e.match_id AND ss.round = e.round AND ss.steam_id = e.assister WHERE e.match_id = :match_id AND e.kind = 'kill' AND e.post_match = 0) SELECT k.match_id, k.victim AS steam_id, COUNT(*) AS deaths, SUM(COALESCE(u.price, 0)) AS util FROM k LEFT JOIN (SELECT match_id, round, steam_id, SUM(CASE item WHEN 'Flashbang' THEN 200 WHEN 'Smoke Grenade' THEN 300 WHEN 'HE Grenade' THEN 300 WHEN 'Molotov' THEN 400 WHEN 'Incendiary Grenade' THEN 500 WHEN 'Decoy Grenade' THEN 50 END) AS price FROM death_inventory WHERE match_id = :match_id AND kind = 'util' GROUP BY match_id, round, steam_id) u ON u.match_id = k.match_id AND u.round = k.round AND u.steam_id = k.victim WHERE k.victim <> '' GROUP BY k.match_id, k.victim) f ON f.match_id = ps.match_id AND f.steam_id = ps.steam_id WHERE ps.match_id = :match_id AND ps.steam_id <> '' AND NOT is_bot_key(ps.steam_id)",
+		scope: "match", format: "currency", shortName: "",
+		interpretation: "list prices of the utility items held at each death ÷ deaths; NULL with no deaths",
 		rows:           0,
 	},
 }
