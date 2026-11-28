@@ -26,6 +26,11 @@ var metricConstants = map[string]metricConstant{
 	// win rate is shown (A2). DESIGN.md says "at least 1 situation" for a size; the small-
 	// sample badge (below 10) is a display rule, not this gate.
 	"CLUTCH_MIN_SITUATIONS": {1, "clutch situations at a size (or for a team) before a clutch win rate is shown"},
+	// Per-round rates (DESIGN.md 4.1: kills, deaths and assists per round) and the eco and force
+	// win rate (4.6). Below this many rounds the value is NULL (4.1: a denominator below 3 is hidden).
+	"RATE_MIN_ROUNDS": {3, "rounds before a per-round rate (KPR, DPR, APR) or an eco and force win rate is shown"},
+	// Buy-class win rate (DESIGN.md 4.6): rounds bought with one class before its win rate is shown.
+	"BUY_CLASS_MIN_ROUNDS": {10, "rounds bought with one buy class before its round win rate is shown"},
 	// Utility metrics (DESIGN.md 4.7, 2026-11-28). Times are whole milliseconds (the table holds ints).
 	"UTIL_BLIND_FLOOR_MS":    {300, "a flash blind shorter than this is not counted as blinded (0.3 s floor)"},
 	"UTIL_BLIND_CAP_MS":      {4870, "per enemy, teammate or self, per flash: summed blind time capped at this (4.87 s)"},

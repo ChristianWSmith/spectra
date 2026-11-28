@@ -1,0 +1,307 @@
+package metrics
+
+import (
+	"database/sql"
+	"path/filepath"
+	"testing"
+
+	"github.com/ChristianWSmith/spectra/internal/store"
+)
+
+// DESIGN.md 4.1 per-round rates (KPR, DPR, APR) and 4.6 buy-class win rates fixture.
+// The subject is rateSubject (S); rateMate (M) is on S's side in every round.
+//
+//	match 1 (de_a), rounds 1-25: S and M ct in rounds 1-12, t in 13-25. Round 26 is
+//	  in the rounds table with no player rows (S was not on a team): not a round of S.
+//	  Round 25 has no winner: its buy is not counted in the buy-class rates.
+//	match 3 (de_c), rounds 1-2: S ct, O1 t. No round_side_classes rows: the buy-class
+//	  rates skip these rounds. Two rounds sit under the per-round minimum (NULL).
+//
+// Buy classes of S's side (and M's), by round:
+//
+//	pistol 1, 13 | eco 2, 3, 14, 15, 16 | force 4, 5, 6, 17 | full 7-12, 18-25.
+//	Winners: pistol 1 and 13 won. eco wins 3, 14, 16 (3 of 5). force wins 4 (1 of 4).
+//	full wins 7, 8, 9, 18, 19, 20, 21, 22 (8 of 13 counted; 25 has no winner).
+//
+// Kills, deaths and assists of S (counted, from events):
+//
+//	match 1: kills 1, 2, 4, 13, 15, 16, 18, 21, 22 (9); deaths 3, 5, 14, 17, 19, 20 (6);
+//	  assist 23 (1, on M's kill).
+//	match 3: kill 1 (1); death 2 (1).
+//	S career: 10 kills, 7 deaths, 1 assist over 27 rounds.
+//
+// M's kill is round 23 (1); M's assists are rounds 2, 15 and 22 (3). Round 18's assist
+// is a flash assist, which the assists metric does not count. M has no deaths.
+const (
+	rateSubject = "76561198000000021"
+	rateMate    = "76561198000000022"
+	rateO1      = "76561198000000023"
+	rateO2      = "76561198000000024"
+)
+
+var rateMatchIDs = []int64{1, 3}
+
+// rateWinners1 is the round winner of match 1, rounds 1-25 (index 0 is round 1).
+var rateWinners1 = []string{
+	"ct", "t", "ct", "ct", "t", "t", "ct", "ct", "ct", "t", "t", "t", "t",
+	"t", "ct", "t", "ct", "t", "t", "t", "t", "t", "ct", "ct", "",
+}
+
+// rateBuy1 is S's side buy class of match 1, rounds 1-25. M is on S's side every round.
+var rateBuy1 = []string{
+	"pistol", "eco", "eco", "force", "force", "force",
+	"full", "full", "full", "full", "full", "full",
+	"pistol", "eco", "eco", "eco", "force",
+	"full", "full", "full", "full", "full", "full", "full", "full",
+}
+
+// rateSideOf is the side a player was on in a round of match 1 or 3 ("" = not on a team).
+func rateSideOf(mid, r int, who string) string {
+	if mid == 3 {
+		switch who {
+		case rateSubject:
+			return "ct"
+		case rateO1:
+			return "t"
+		}
+		return ""
+	}
+	if r == 26 {
+		return ""
+	}
+	mine := "ct"
+	if r > 12 {
+		mine = "t"
+	}
+	other := map[string]string{"ct": "t", "t": "ct"}[mine]
+	switch who {
+	case rateSubject, rateMate:
+		return mine
+	case rateO1, rateO2:
+		return other
+	}
+	return ""
+}
+
+// seedRateFixture writes the DESIGN 4.1 and 4.6 fixture above.
+func seedRateFixture(t *testing.T, path string) {
+	t.Helper()
+	db, err := sql.Open("sqlite", path+"?_pragma=busy_timeout(5000)")
+	if err != nil {
+		t.Fatalf("open seed conn: %v", err)
+	}
+	defer func() { _ = db.Close() }()
+	exec := func(q string, args ...any) {
+		t.Helper()
+		if _, err := db.Exec(q, args...); err != nil {
+			t.Fatalf("seed %q: %v", q, err)
+		}
+	}
+	// Match 1: de_a, 26 rounds in the rounds table.
+	exec(`INSERT INTO matches (id, path, sha256, size, map, status, side_switches) VALUES (1, 'rate1.dem', 'rate-sha-1', 1024, 'de_a', 'ready', 0)`)
+	for _, who := range []string{rateSubject, rateMate, rateO1, rateO2} {
+		exec(`INSERT INTO players (match_id, steam_id, name, is_bot, side) VALUES (1, ?, ?, 0, '')`, who, who)
+		exec(`INSERT INTO player_stats (match_id, steam_id, side, name, mvps, score, entry_kills, trade_kills, map) VALUES (1, ?, '', ?, 0, 0, 0, 0, 'de_a')`, who, who)
+	}
+	for r := 1; r <= 26; r++ {
+		winner := "ct"
+		if r <= len(rateWinners1) {
+			winner = rateWinners1[r-1]
+		}
+		exec(`INSERT INTO rounds (match_id, number, winner) VALUES (1, ?, ?)`, r, winner)
+		for _, side := range []string{"ct", "t"} {
+			class := "full"
+			if r <= len(rateBuy1) && rateSideOf(1, r, rateSubject) == side {
+				class = rateBuy1[r-1]
+			}
+			if r <= 25 {
+				exec(`INSERT INTO round_side_classes (match_id, round, side, class, why, team) VALUES (1, ?, ?, ?, '', '')`, r, side, class)
+			}
+		}
+		for _, who := range []string{rateSubject, rateMate, rateO1, rateO2} {
+			side := rateSideOf(1, r, who)
+			if side == "" {
+				continue
+			}
+			exec(`INSERT INTO round_player_sides (match_id, round, steam_id, side) VALUES (1, ?, ?, ?)`, r, who, side)
+			if r <= 25 && (who == rateSubject || who == rateMate) {
+				exec(`INSERT INTO player_round_stats (match_id, round, steam_id, side) VALUES (1, ?, ?, ?)`, r, who, side)
+			}
+		}
+	}
+	// Match 3: de_c, two rounds. No buy classes.
+	exec(`INSERT INTO matches (id, path, sha256, size, map, status, side_switches) VALUES (3, 'rate3.dem', 'rate-sha-3', 1024, 'de_c', 'ready', 0)`)
+	for _, who := range []string{rateSubject, rateO1} {
+		exec(`INSERT INTO players (match_id, steam_id, name, is_bot, side) VALUES (3, ?, ?, 0, '')`, who, who)
+		exec(`INSERT INTO player_stats (match_id, steam_id, side, name, mvps, score, entry_kills, trade_kills, map) VALUES (3, ?, '', ?, 0, 0, 0, 0, 'de_c')`, who, who)
+	}
+	for r, winner := range []string{"ct", "t"} {
+		exec(`INSERT INTO rounds (match_id, number, winner) VALUES (3, ?, ?)`, r+1, winner)
+		for _, who := range []string{rateSubject, rateO1} {
+			side := rateSideOf(3, r+1, who)
+			exec(`INSERT INTO round_player_sides (match_id, round, steam_id, side) VALUES (3, ?, ?, ?)`, r+1, who, side)
+			exec(`INSERT INTO player_round_stats (match_id, round, steam_id, side) VALUES (3, ?, ?, ?)`, r+1, who, side)
+		}
+	}
+	type kill struct {
+		mid, round, tick int
+		attacker, victim string
+		assister         string
+		flash            int
+	}
+	kills := []kill{
+		{1, 1, 10, rateSubject, rateO1, "", 0},
+		{1, 2, 20, rateSubject, rateO1, rateMate, 0},
+		{1, 3, 30, rateO1, rateSubject, "", 0},
+		{1, 4, 40, rateSubject, rateO2, "", 0},
+		{1, 5, 50, rateO2, rateSubject, rateO1, 0},
+		{1, 13, 130, rateSubject, rateO1, "", 0},
+		{1, 14, 140, rateO1, rateSubject, "", 0},
+		{1, 15, 150, rateSubject, rateO2, rateMate, 0},
+		{1, 16, 160, rateSubject, rateO2, "", 0},
+		{1, 17, 170, rateO2, rateSubject, "", 0},
+		{1, 18, 180, rateSubject, rateO1, rateMate, 1}, // flash assist: not in the assists metric
+		{1, 19, 190, rateO1, rateSubject, "", 0},
+		{1, 20, 200, rateO1, rateSubject, "", 0},
+		{1, 21, 210, rateSubject, rateO2, "", 0},
+		{1, 22, 220, rateSubject, rateO2, rateMate, 0},
+		{1, 23, 230, rateMate, rateO1, rateSubject, 0},
+		{3, 1, 10, rateSubject, rateO1, "", 0},
+		{3, 2, 20, rateO1, rateSubject, "", 0},
+	}
+	for i, k := range kills {
+		exec(`INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, assister, assisted_flash) VALUES (?, ?, ?, ?, 'kill', ?, ?, ?, ?)`,
+			k.mid, i+1, k.tick, k.round, k.attacker, k.victim, k.assister, k.flash)
+	}
+}
+
+// rateRun runs one seeded builtin's stored expr for subject through the raw path. A statement
+// that reads metric() gets its per-match values stored first, as the production run does.
+func rateRun(t *testing.T, st *store.Store, name, subject string) map[string]*float64 {
+	t.Helper()
+	res, err := st.RunReadOnly(`SELECT run_expr FROM metrics WHERE name = ?`, []any{name}, 5, 5000)
+	if err != nil {
+		t.Fatalf("read %s expr: %v", name, err)
+	}
+	if len(res.Rows) != 1 {
+		t.Fatalf("%s: %d stored rows, want 1", name, len(res.Rows))
+	}
+	expr := res.Rows[0][0].(string)
+	storeMatchChain(t, st, expr, rateMatchIDs)
+	scope := store.RawScope{SteamID: subject}
+	g, gperr, err := GateSQL(expr, rawExists(st), rawSuppliedFor(scope))
+	if err != nil {
+		t.Fatalf("gate %s: %v", name, err)
+	}
+	if gperr != nil {
+		t.Fatalf("gate %s: %s", name, gperr.Message)
+	}
+	var args []any
+	for _, b := range g.Binds {
+		if b == rawBindSteam {
+			args = append(args, sql.Named("steam_id", subject))
+		}
+	}
+	cfg, err := st.GetConfig()
+	if err != nil {
+		t.Fatalf("GetConfig: %v", err)
+	}
+	out, err := st.QueryMetric(t.Context(), rewriteRawRefs(expr, g, cfg.RuleVersion), args)
+	if err != nil {
+		t.Fatalf("run %s: %v", name, err)
+	}
+	rows, err := rawResultRows(out)
+	if err != nil {
+		t.Fatalf("result %s: %v", name, err)
+	}
+	got := map[string]*float64{}
+	for _, r := range rows {
+		if _, dup := got[r.Dim]; dup {
+			t.Fatalf("%s: duplicate dim %q", name, r.Dim)
+		}
+		got[r.Dim] = r.Value
+	}
+	return got
+}
+
+func rateStore(t *testing.T) *store.Store {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "rate.db")
+	st, err := store.Open(path)
+	if err != nil {
+		t.Fatalf("store.Open: %v", err)
+	}
+	t.Cleanup(func() {
+		_ = st.CloseRO()
+		_ = st.Close()
+	})
+	seedRateFixture(t, path)
+	return st
+}
+
+// Career: S 10 kills / 27 rounds; 7 deaths; 1 assist. M 1 kill; 0 deaths; 3 assists.
+func TestRatePerRoundCareer(t *testing.T) {
+	st := rateStore(t)
+	for _, c := range []struct {
+		name string
+		want map[string]float64
+	}{
+		{"career_kpr", map[string]float64{rateSubject: 10.0 / 27.0, rateMate: 1.0 / 25.0}},
+		{"career_dpr", map[string]float64{rateSubject: 7.0 / 27.0, rateMate: 0}},
+		{"career_apr", map[string]float64{rateSubject: 1.0 / 27.0, rateMate: 3.0 / 25.0}},
+	} {
+		for subj, w := range c.want {
+			got := rateRun(t, st, c.name, subj)
+			wantTeamValues(t, c.name+"("+subj[len(subj)-2:]+")", got, map[string]*float64{"": fp(w)})
+		}
+	}
+}
+
+// Map: de_a carries all 25 rounds; de_c has 2 rounds, under the minimum, so its value is NULL.
+func TestRatePerRoundMap(t *testing.T) {
+	st := rateStore(t)
+	wantTeamValues(t, "map_kpr", rateRun(t, st, "map_kpr", rateSubject), map[string]*float64{
+		"de_a": fp(9.0 / 25.0), "de_c": nil})
+	wantTeamValues(t, "map_dpr", rateRun(t, st, "map_dpr", rateSubject), map[string]*float64{
+		"de_a": fp(6.0 / 25.0), "de_c": nil})
+	wantTeamValues(t, "map_apr", rateRun(t, st, "map_apr", rateSubject), map[string]*float64{
+		"de_a": fp(1.0 / 25.0), "de_c": nil})
+	wantTeamValues(t, "map_kpr", rateRun(t, st, "map_kpr", rateMate), map[string]*float64{
+		"de_a": fp(1.0 / 25.0)})
+	wantTeamValues(t, "map_apr", rateRun(t, st, "map_apr", rateMate), map[string]*float64{
+		"de_a": fp(3.0 / 25.0)})
+}
+
+// Side: S ct 12 + 2 rounds (14), t 13 rounds. Kills ct 4, t 6; deaths ct 3, t 4; assists t 1.
+// M ct 12 rounds (assist 2), t 13 rounds (kill 23, assists 15 and 22).
+func TestRatePerRoundSide(t *testing.T) {
+	st := rateStore(t)
+	wantTeamValues(t, "side_kpr", rateRun(t, st, "side_kpr", rateSubject), map[string]*float64{
+		"ct": fp(4.0 / 14.0), "t": fp(6.0 / 13.0)})
+	wantTeamValues(t, "side_dpr", rateRun(t, st, "side_dpr", rateSubject), map[string]*float64{
+		"ct": fp(3.0 / 14.0), "t": fp(4.0 / 13.0)})
+	wantTeamValues(t, "side_apr", rateRun(t, st, "side_apr", rateSubject), map[string]*float64{
+		"ct": fp(0), "t": fp(1.0 / 13.0)})
+	wantTeamValues(t, "side_apr", rateRun(t, st, "side_apr", rateMate), map[string]*float64{
+		"ct": fp(1.0 / 12.0), "t": fp(2.0 / 13.0)})
+	wantTeamValues(t, "side_kpr", rateRun(t, st, "side_kpr", rateMate), map[string]*float64{
+		"ct": fp(0), "t": fp(1.0 / 13.0)})
+}
+
+// Buy class (DESIGN 4.6): full 8 of 13 counted rounds. Pistol (2), eco (5) and force (4)
+// are under the 10-round minimum: NULL rows. Round 25 (no winner) and the two match 3
+// rounds (no classes) are not counted.
+func TestBuyClassWinRate(t *testing.T) {
+	st := rateStore(t)
+	want := map[string]*float64{"full": fp(8.0 / 13.0), "pistol": nil, "eco": nil, "force": nil}
+	wantTeamValues(t, "buy_class_win_rate", rateRun(t, st, "buy_class_win_rate", rateSubject), want)
+	wantTeamValues(t, "buy_class_win_rate", rateRun(t, st, "buy_class_win_rate", rateMate), want)
+}
+
+// Eco and force (DESIGN 4.6): 4 wins of 9 rounds (eco 3 of 5, force 1 of 4). Above the
+// 3-round minimum, so it is a value even though neither class alone reaches 10.
+func TestEcoForceWinRate(t *testing.T) {
+	st := rateStore(t)
+	wantTeamValues(t, "eco_force_win_rate", rateRun(t, st, "eco_force_win_rate", rateSubject), map[string]*float64{"": fp(4.0 / 9.0)})
+	wantTeamValues(t, "eco_force_win_rate", rateRun(t, st, "eco_force_win_rate", rateMate), map[string]*float64{"": fp(4.0 / 9.0)})
+}

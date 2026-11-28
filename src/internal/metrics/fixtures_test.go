@@ -1314,6 +1314,87 @@ var builtinSeed = []struct {
 		interpretation: "list prices of the utility items held at each death ÷ deaths; NULL with no deaths",
 		rows:           0,
 	},
+	{
+		name: "match_map_assists", expr: `SELECT m.subject_key AS subject_key, ps.map AS dim, m.value AS value FROM metric('assists') m JOIN player_stats ps ON ps.match_id = :match_id AND ps.steam_id = m.subject_key WHERE ps.steam_id <> '' AND NOT is_bot_key(ps.steam_id)`,
+		scope: "match", format: "int", shortName: "",
+		partition: "map",
+		rows:      0,
+	},
+	{
+		name: "match_side_assists", expr: `WITH k AS (SELECT e.match_id, e.round, e.attacker, e.victim, e.assister, e.weapon, e.headshot, e.assisted_flash, (e.victim <> '' AND e.attacker = e.victim AND e.weapon = 'World' AND dc.attacker IS NOT NULL) AS fake, sa.side AS a_side, sv.side AS v_side, ss.side AS s_side FROM events e LEFT JOIN (SELECT DISTINCT match_id, attacker, tick FROM events WHERE match_id = :match_id AND kind = 'player_disconnect') dc ON dc.match_id = e.match_id AND dc.attacker = e.victim AND dc.tick = e.tick LEFT JOIN round_player_sides sa ON sa.match_id = e.match_id AND sa.round = e.round AND sa.steam_id = e.attacker LEFT JOIN round_player_sides sv ON sv.match_id = e.match_id AND sv.round = e.round AND sv.steam_id = e.victim LEFT JOIN round_player_sides ss ON ss.match_id = e.match_id AND ss.round = e.round AND ss.steam_id = e.assister WHERE e.match_id = :match_id AND e.kind = 'kill' AND e.post_match = 0), ak AS (SELECT * FROM k WHERE assister <> '' AND assister <> victim AND attacker <> '' AND attacker <> victim AND fake = 0 AND NOT (COALESCE(a_side, '') <> '' AND a_side = v_side) AND NOT (COALESCE(s_side, '') <> '' AND s_side = v_side)) SELECT r.steam_id AS subject_key, r.side AS dim, SUM(COALESCE(f.n, 0)) AS value FROM player_round_stats r LEFT JOIN (SELECT round, assister AS steam_id, COUNT(*) AS n FROM ak WHERE assisted_flash = 0 GROUP BY round, assister) f ON f.round = r.round AND f.steam_id = r.steam_id WHERE r.match_id = :match_id AND r.steam_id <> '' AND NOT is_bot_key(r.steam_id) GROUP BY r.steam_id, r.side`,
+		scope: "match", format: "int", shortName: "",
+		partition: "side",
+		rows:      0,
+	},
+	{
+		name: "career_kpr", expr: `SELECT :steam_id AS subject_key, '' AS dim, CASE WHEN (SELECT CASE WHEN COUNT(*) = COUNT(value) THEN SUM(value) END FROM metric('match_rounds')) >= 3 THEN 1.0 * (SELECT CASE WHEN COUNT(*) = COUNT(value) THEN SUM(value) END FROM metric('kills')) / NULLIF((SELECT CASE WHEN COUNT(*) = COUNT(value) THEN SUM(value) END FROM metric('match_rounds')), 0) END AS value WHERE EXISTS (SELECT 1 FROM metric('match_rounds'))`,
+		scope: "profile", format: "float2", shortName: "KPR",
+		rows: 8, wantValues: []float64{1.0, 0.5, 0.5, 0.5, 1.0, 0.5, 0.5, 0.5},
+	},
+	{
+		name: "career_dpr", expr: `SELECT :steam_id AS subject_key, '' AS dim, CASE WHEN (SELECT CASE WHEN COUNT(*) = COUNT(value) THEN SUM(value) END FROM metric('match_rounds')) >= 3 THEN 1.0 * (SELECT CASE WHEN COUNT(*) = COUNT(value) THEN SUM(value) END FROM metric('deaths')) / NULLIF((SELECT CASE WHEN COUNT(*) = COUNT(value) THEN SUM(value) END FROM metric('match_rounds')), 0) END AS value WHERE EXISTS (SELECT 1 FROM metric('match_rounds'))`,
+		scope: "profile", format: "float2", shortName: "DPR",
+		rows: 8, wantValues: []float64{1.0, 0.5, 0.5, 0.5, 1.0, 0.5, 0.5, 0.5},
+	},
+	{
+		name: "career_apr", expr: `SELECT :steam_id AS subject_key, '' AS dim, CASE WHEN (SELECT CASE WHEN COUNT(*) = COUNT(value) THEN SUM(value) END FROM metric('match_rounds')) >= 3 THEN 1.0 * (SELECT CASE WHEN COUNT(*) = COUNT(value) THEN SUM(value) END FROM metric('assists')) / NULLIF((SELECT CASE WHEN COUNT(*) = COUNT(value) THEN SUM(value) END FROM metric('match_rounds')), 0) END AS value WHERE EXISTS (SELECT 1 FROM metric('match_rounds'))`,
+		scope: "profile", format: "float2", shortName: "APR",
+		rows: 8, wantValues: []float64{0, 0, 0, 0, 0, 0, 0, 0},
+	},
+	{
+		name: "map_kpr", expr: `SELECT :steam_id AS subject_key, n.dim AS dim, CASE WHEN n.s >= 3 THEN 1.0 * COALESCE(k.s, 0) / n.s END AS value FROM (SELECT dim, SUM(value) AS s FROM metric('match_map_rounds') GROUP BY dim) n LEFT JOIN (SELECT dim, SUM(value) AS s FROM metric('match_map_kills') GROUP BY dim) k ON k.dim = n.dim`,
+		scope: "profile", format: "float2", shortName: "",
+		partition: "map",
+		rows:      24, wantValues: []float64{1.0, 1.0, 1.0, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 1.0, 1.0, 1.0, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5},
+		wantDims: []string{"de_dust2", "de_inferno", "de_mirage", "de_dust2", "de_inferno", "de_mirage", "de_dust2", "de_inferno", "de_mirage", "de_dust2", "de_inferno", "de_mirage", "de_dust2", "de_inferno", "de_mirage", "de_dust2", "de_inferno", "de_mirage", "de_dust2", "de_inferno", "de_mirage", "de_dust2", "de_inferno", "de_mirage"},
+	},
+	{
+		name: "map_dpr", expr: `SELECT :steam_id AS subject_key, n.dim AS dim, CASE WHEN n.s >= 3 THEN 1.0 * COALESCE(k.s, 0) / n.s END AS value FROM (SELECT dim, SUM(value) AS s FROM metric('match_map_rounds') GROUP BY dim) n LEFT JOIN (SELECT dim, SUM(value) AS s FROM metric('match_map_deaths') GROUP BY dim) k ON k.dim = n.dim`,
+		scope: "profile", format: "float2", shortName: "",
+		partition: "map",
+		rows:      24, wantValues: []float64{1.0, 1.0, 1.0, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 1.0, 1.0, 1.0, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5},
+		wantDims: []string{"de_dust2", "de_inferno", "de_mirage", "de_dust2", "de_inferno", "de_mirage", "de_dust2", "de_inferno", "de_mirage", "de_dust2", "de_inferno", "de_mirage", "de_dust2", "de_inferno", "de_mirage", "de_dust2", "de_inferno", "de_mirage", "de_dust2", "de_inferno", "de_mirage", "de_dust2", "de_inferno", "de_mirage"},
+	},
+	{
+		name: "map_apr", expr: `SELECT :steam_id AS subject_key, n.dim AS dim, CASE WHEN n.s >= 3 THEN 1.0 * COALESCE(k.s, 0) / n.s END AS value FROM (SELECT dim, SUM(value) AS s FROM metric('match_map_rounds') GROUP BY dim) n LEFT JOIN (SELECT dim, SUM(value) AS s FROM metric('match_map_assists') GROUP BY dim) k ON k.dim = n.dim`,
+		scope: "profile", format: "float2", shortName: "",
+		partition: "map",
+		rows:      24, wantValues: []float64{0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+		wantDims: []string{"de_dust2", "de_inferno", "de_mirage", "de_dust2", "de_inferno", "de_mirage", "de_dust2", "de_inferno", "de_mirage", "de_dust2", "de_inferno", "de_mirage", "de_dust2", "de_inferno", "de_mirage", "de_dust2", "de_inferno", "de_mirage", "de_dust2", "de_inferno", "de_mirage", "de_dust2", "de_inferno", "de_mirage"},
+	},
+	{
+		name: "side_kpr", expr: `SELECT :steam_id AS subject_key, n.dim AS dim, CASE WHEN n.s >= 3 THEN 1.0 * COALESCE(k.s, 0) / n.s END AS value FROM (SELECT dim, SUM(value) AS s FROM metric('match_side_rounds') GROUP BY dim) n LEFT JOIN (SELECT dim, SUM(value) AS s FROM metric('match_side_kills') GROUP BY dim) k ON k.dim = n.dim`,
+		scope: "profile", format: "float2", shortName: "",
+		partition: "side",
+		rows:      8, wantValues: []float64{1.0, 0.5, 0.5, 0.5, 1.0, 0.5, 0.5, 0.5},
+		wantDims: []string{"ct", "ct", "ct", "ct", "t", "t", "t", "t"},
+	},
+	{
+		name: "side_dpr", expr: `SELECT :steam_id AS subject_key, n.dim AS dim, CASE WHEN n.s >= 3 THEN 1.0 * COALESCE(k.s, 0) / n.s END AS value FROM (SELECT dim, SUM(value) AS s FROM metric('match_side_rounds') GROUP BY dim) n LEFT JOIN (SELECT dim, SUM(value) AS s FROM metric('match_side_deaths') GROUP BY dim) k ON k.dim = n.dim`,
+		scope: "profile", format: "float2", shortName: "",
+		partition: "side",
+		rows:      8, wantValues: []float64{1.0, 0.5, 0.5, 0.5, 1.0, 0.5, 0.5, 0.5},
+		wantDims: []string{"ct", "ct", "ct", "ct", "t", "t", "t", "t"},
+	},
+	{
+		name: "side_apr", expr: `SELECT :steam_id AS subject_key, n.dim AS dim, CASE WHEN n.s >= 3 THEN 1.0 * COALESCE(k.s, 0) / n.s END AS value FROM (SELECT dim, SUM(value) AS s FROM metric('match_side_rounds') GROUP BY dim) n LEFT JOIN (SELECT dim, SUM(value) AS s FROM metric('match_side_assists') GROUP BY dim) k ON k.dim = n.dim`,
+		scope: "profile", format: "float2", shortName: "",
+		partition: "side",
+		rows:      8, wantValues: []float64{0, 0, 0, 0, 0, 0, 0, 0},
+		wantDims: []string{"ct", "ct", "ct", "ct", "t", "t", "t", "t"},
+	},
+	{
+		name: "buy_class_win_rate", expr: `WITH pr AS (SELECT rsc.class AS cls, CASE WHEN rd.winner = me.side THEN 1 ELSE 0 END AS won FROM round_player_sides AS me JOIN rounds AS rd ON rd.match_id = me.match_id AND rd.number = me.round JOIN round_side_classes AS rsc ON rsc.match_id = me.match_id AND rsc.round = me.round AND rsc.side = me.side WHERE me.steam_id = :steam_id AND me.side <> '' AND rd.winner <> '' AND rsc.class <> '') SELECT :steam_id AS subject_key, pr.cls AS dim, CASE WHEN COUNT(*) >= 10 THEN 1.0 * SUM(pr.won) / COUNT(*) END AS value FROM pr GROUP BY pr.cls`,
+		scope: "profile", format: "percent", shortName: "",
+		partition: "class",
+		rows:      8, wantValues: []float64{math.NaN(), math.NaN(), math.NaN(), math.NaN(), math.NaN(), math.NaN(), math.NaN(), math.NaN()},
+		wantDims: []string{"force", "force", "force", "force", "force", "force", "force", "force"},
+	},
+	{
+		name: "eco_force_win_rate", expr: `WITH pr AS (SELECT rsc.class AS cls, CASE WHEN rd.winner = me.side THEN 1 ELSE 0 END AS won FROM round_player_sides AS me JOIN rounds AS rd ON rd.match_id = me.match_id AND rd.number = me.round JOIN round_side_classes AS rsc ON rsc.match_id = me.match_id AND rsc.round = me.round AND rsc.side = me.side WHERE me.steam_id = :steam_id AND me.side <> '' AND rd.winner <> '' AND rsc.class <> '') SELECT :steam_id AS subject_key, '' AS dim, CASE WHEN COUNT(*) >= 3 THEN 1.0 * SUM(pr.won) / COUNT(*) END AS value FROM pr WHERE pr.cls IN ('eco', 'force')`,
+		scope: "profile", format: "percent", shortName: "",
+		rows: 8, wantValues: []float64{1.0 / 3.0, 1.0 / 3.0, 1.0 / 3.0, 1.0 / 3.0, 2.0 / 3.0, 2.0 / 3.0, 2.0 / 3.0, 2.0 / 3.0},
+	},
 }
 
 // eightLabels is the corpus roster in subject (steam_id) ASC order —

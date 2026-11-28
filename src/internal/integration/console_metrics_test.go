@@ -69,8 +69,8 @@ func TestBuiltinMetricsPreview(t *testing.T) {
 	if err != nil {
 		t.Fatalf("list builtins: %v", err)
 	}
-	if len(res.Rows) != 171 {
-		t.Fatalf("builtins = %d, want 171 (+ the 4.5 clutch_situations_by_size, clutch_win_rate_by_size, match_clutch_situations_by_size, match_clutch_wins_by_size and team_clutch_win_rate seeds, 2026-11-28; 166 = + the 4.7 unused_utility_at_death seed, 2026-11-28; 165 = + 10 4.7 utility seeds, 2026-11-28; 155 = + 6 4.11/4.12 teammate and matchup seeds, 2026-11-28; 149 = 109 sugar builtins + 33 raw-SQL fold seeds F2 + clutch and alive_count + 6 B7 round-grain seeds; trade_rate + the dogfooding set + the 42-row inferred set + the w13d kda row + the plan §7 M3 dmg_no_kill/kill_conversion pair + the owner Option A count addendum + the subject-axis addendum + the identity addendum + the side/map partition addendum + the M7 weapon addendum + the grammar addendum + the M7 weapon-damage flip + the view-aggregate relocation addendum — the 2026-11-17/18 re-pins, plan §8 (M8/M4 rows), §8 (M1 identity row), §8 (M5/M6 rows), §8 (M7 row), §8 (M8 rows) and the ME8 exception audit) + the 4.9 zone_kills and zone_deaths seeds (2026-11-28)", len(res.Rows))
+	if len(res.Rows) != 184 {
+		t.Fatalf("builtins = %d, want 184 (171 + 13 DESIGN 4.1 and 4.6 rows, 2026-11-28)", len(res.Rows))
 	}
 	scopes := map[string]int{}
 	// A seed over an EMPTY primary or an empty corpus table honestly
@@ -141,8 +141,8 @@ func TestBuiltinMetricsPreview(t *testing.T) {
 	// 2026-11-28: + the 4.7 utility rows (10 new, match scope: they bind :match_id
 	// and emit one value per player within the match; the seed-doc "addressed per
 	// player" wording describes the subject key, not the scope).
-	if scopes["match"] != 128 || scopes["profile"] != 43 {
-		t.Errorf("scope split = %d match / %d profile, want 128 / 43 (3 match + 2 profile clutch seeds, 4.5, 2026-11-28; 125 / 41 = 115 prior + 10 utility rows, 4.7; 41 profile = zone, teammate/matchup and per-player seeds)", scopes["match"], scopes["profile"])
+	if scopes["match"] != 130 || scopes["profile"] != 54 {
+		t.Errorf("scope split = %d match / %d profile, want 130 / 54 (128 / 43 + 2 match helpers and 11 profile rows, 4.1 and 4.6)", scopes["match"], scopes["profile"])
 	}
 }
 
