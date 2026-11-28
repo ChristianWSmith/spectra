@@ -31,6 +31,9 @@ var metricConstants = map[string]metricConstant{
 	"RATE_MIN_ROUNDS": {3, "rounds before a per-round rate (KPR, DPR, APR) or an eco and force win rate is shown"},
 	// Buy-class win rate (DESIGN.md 4.6): rounds bought with one class before its win rate is shown.
 	"BUY_CLASS_MIN_ROUNDS": {10, "rounds bought with one buy class before its round win rate is shown"},
+	// Opening metrics (DESIGN.md 4.3): the opening attempts a player needs before an opening
+	// success rate is shown (A2: NULL below the minimum).
+	"OPENING_MIN_ATTEMPTS": {10, "opening attempts before an opening success rate is shown"},
 	// Utility metrics (DESIGN.md 4.7, 2026-11-28). Times are whole milliseconds (the table holds ints).
 	"UTIL_BLIND_FLOOR_MS":    {300, "a flash blind shorter than this is not counted as blinded (0.3 s floor)"},
 	"UTIL_BLIND_CAP_MS":      {4870, "per enemy, teammate or self, per flash: summed blind time capped at this (4.87 s)"},

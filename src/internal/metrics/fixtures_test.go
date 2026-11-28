@@ -38,8 +38,8 @@ func seededStore(t *testing.T) *store.Store {
 	return st
 }
 
-// builtinSeed maps the ONE HUNDRED AND EIGHTEEN schema-seeded builtins
-// (2026-11-28: + the 4.7 unused_utility_at_death seed; + the 4.11 teammate_win_with/without/diff and the 4.12
+// builtinSeed maps the ONE HUNDRED AND SEVENTY-TWO schema-seeded builtins
+// (2026-11-28: + the six 4.3 opening seeds (match scope, 166 -> 172); + the 4.7 unused_utility_at_death seed; + the 4.11 teammate_win_with/without/diff and the 4.12
 // matchup_kills/deaths/kd seeds; + the 4.9 zone_kills and zone_deaths seeds) (schema.sql —
 // name/expr/scope/subject/partition/format/short_name/denominator are
 // LOCKED to the baseline seed by this table) onto their hand-computed
@@ -1237,6 +1237,48 @@ var builtinSeed = []struct {
 		rows:           0,
 	},
 	{
+		name:  "opening_attempts",
+		expr:  `WITH op AS (SELECT a_steam AS killer, b_steam AS victim FROM kill_tags WHERE kill_tags.match_id = :match_id AND kind = 'opening' AND a_steam <> '' AND b_steam <> '') SELECT ps.steam_id AS subject_key, '' AS dim, (SELECT COUNT(*) FROM op WHERE op.killer = ps.steam_id OR op.victim = ps.steam_id) AS value FROM player_stats ps WHERE ps.match_id = :match_id AND ps.steam_id <> '' AND NOT is_bot_key(ps.steam_id)`,
+		scope: "match", partition: "", format: "int", shortName: "",
+		interpretation: "per player per match: opening_attempts (see the schema row doc)",
+		rows:           0,
+	},
+	{
+		name:  "opening_attempt_rate",
+		expr:  `WITH op AS (SELECT a_steam AS killer, b_steam AS victim FROM kill_tags WHERE kill_tags.match_id = :match_id AND kind = 'opening' AND a_steam <> '' AND b_steam <> '') SELECT ps.steam_id AS subject_key, '' AS dim, 1.0 * (SELECT COUNT(*) FROM op WHERE op.killer = ps.steam_id OR op.victim = ps.steam_id) / NULLIF((SELECT COUNT(*) FROM rounds WHERE rounds.match_id = :match_id), 0) AS value FROM player_stats ps WHERE ps.match_id = :match_id AND ps.steam_id <> '' AND NOT is_bot_key(ps.steam_id)`,
+		scope: "match", partition: "", format: "percent", shortName: "",
+		interpretation: "per player per match: opening_attempt_rate (see the schema row doc)",
+		rows:           0,
+	},
+	{
+		name:  "opening_success_rate",
+		expr:  `WITH op AS (SELECT a_steam AS killer, b_steam AS victim FROM kill_tags WHERE kill_tags.match_id = :match_id AND kind = 'opening' AND a_steam <> '' AND b_steam <> '') , att AS (SELECT ps.steam_id AS sid, (SELECT COUNT(*) FROM op WHERE op.killer = ps.steam_id OR op.victim = ps.steam_id) AS n, (SELECT COUNT(*) FROM op WHERE op.killer = ps.steam_id) AS w FROM player_stats ps WHERE ps.match_id = :match_id AND ps.steam_id <> '' AND NOT is_bot_key(ps.steam_id)) SELECT sid AS subject_key, '' AS dim, CASE WHEN n >= 10 THEN 1.0 * w / n END AS value FROM att`,
+		scope: "match", partition: "", format: "percent", shortName: "",
+		interpretation: "per player per match: opening_success_rate (see the schema row doc)",
+		rows:           0,
+	},
+	{
+		name:  "opening_death_rate",
+		expr:  `WITH op AS (SELECT a_steam AS killer, b_steam AS victim FROM kill_tags WHERE kill_tags.match_id = :match_id AND kind = 'opening' AND a_steam <> '' AND b_steam <> '') , att AS (SELECT ps.steam_id AS sid, (SELECT COUNT(*) FROM op WHERE op.killer = ps.steam_id OR op.victim = ps.steam_id) AS n, (SELECT COUNT(*) FROM op WHERE op.victim = ps.steam_id) AS d FROM player_stats ps WHERE ps.match_id = :match_id AND ps.steam_id <> '' AND NOT is_bot_key(ps.steam_id)) SELECT sid AS subject_key, '' AS dim, CASE WHEN n > 0 THEN 1.0 * d / n END AS value FROM att`,
+		scope: "match", partition: "", format: "percent", shortName: "",
+		interpretation: "per player per match: opening_death_rate (see the schema row doc)",
+		rows:           0,
+	},
+	{
+		name:  "opening_most_killed",
+		expr:  `WITH op AS (SELECT a_steam AS killer, b_steam AS victim FROM kill_tags WHERE kill_tags.match_id = :match_id AND kind = 'opening' AND a_steam <> '' AND b_steam <> '') , oc AS (SELECT killer, victim AS opp, COUNT(*) AS n FROM op GROUP BY killer, victim), top AS (SELECT killer, MAX(n) AS m FROM oc GROUP BY killer) SELECT oc.killer AS subject_key, oc.opp AS dim, oc.n AS value FROM oc JOIN top ON top.killer = oc.killer AND oc.n = top.m WHERE oc.killer <> '' AND NOT is_bot_key(oc.killer)`,
+		scope: "match", partition: "opponent", format: "int", shortName: "",
+		interpretation: "per player per match: opening_most_killed (see the schema row doc)",
+		rows:           0,
+	},
+	{
+		name:  "opening_best_weapon",
+		expr:  `WITH ok AS (SELECT k.seq AS seq, k.a_steam AS killer, e.weapon AS weapon FROM kill_tags AS k JOIN events AS e ON e.match_id = k.match_id AND e.tick = k.tick AND e.attacker = k.a_steam AND e.victim = k.b_steam AND e.kind = 'kill' WHERE k.match_id = :match_id AND k.kind = 'opening' AND k.a_steam <> '' AND k.b_steam <> ''), wc AS (SELECT killer, weapon, COUNT(DISTINCT seq) AS n FROM ok WHERE weapon <> '' GROUP BY killer, weapon), top AS (SELECT killer, MAX(n) AS m FROM wc GROUP BY killer) SELECT wc.killer AS subject_key, wc.weapon AS dim, wc.n AS value FROM wc JOIN top ON top.killer = wc.killer AND wc.n = top.m WHERE wc.killer <> '' AND NOT is_bot_key(wc.killer)`,
+		scope: "match", partition: "weapon", format: "int", shortName: "",
+		interpretation: "per player per match: opening_best_weapon (see the schema row doc)",
+		rows:           0,
+	},
+	{
 		name: "match_weapon_headshots", expr: "SELECT events.attacker AS subject_key, events.weapon AS dim, SUM(CASE WHEN (((events.kind = 'kill' AND events.post_match = 0) AND (events.attacker != events.victim)) AND (events.headshot = 1)) THEN 1 ELSE 0 END) AS value FROM events WHERE events.match_id = :match_id AND events.attacker <> '' AND NOT is_bot_key(events.attacker) GROUP BY events.attacker, events.weapon",
 		scope: "match", partition: "weapon", format: "int", shortName: "",
 		interpretation: "Per player per match, dim = weapon: enemy headshot kills with that weapon.",
@@ -1546,8 +1588,13 @@ func TestBuiltinSeedMetrics(t *testing.T) {
 					storeMatchMetric(t, st, f.name, matchIDs)
 					return
 				}
+				// The gate reads the expanded statement (the run form), as the production run does.
+				runExpr, err := store.ExpandMetricMacros(f.expr)
+				if err != nil {
+					t.Fatalf("expand %q: %v", f.name, err)
+				}
 				for _, id := range matchIDs {
-					rawPreviewRows(t, st, f.expr, "match:"+itoa(id))
+					rawPreviewRows(t, st, runExpr, "match:"+itoa(id))
 				}
 				return
 			}

@@ -60,14 +60,20 @@ var schemaSeededBuiltins = map[string]struct{ scope, format, shortName string }{
 	// match scope (48) — trade_rate + the scoreboard/Combat conversions
 	// (w13d added kda, the scoreboard's KDA conversion; plan §7 M3
 	// added dmg_no_kill + kill_conversion).
-	"trade_rate":        {"match", "percent", ""},
-	"adr":               {"match", "float1", "ADR"},
-	"entry_rate":        {"match", "percent", "Entry%"},
-	"hs_pct":            {"match", "percent", "HS%"},
-	"kast":              {"match", "percent", "KAST%"},
-	"kd":                {"match", "float2", "K/D"},
-	"trade_rate_deaths": {"match", "percent", "Trade%"},
-	"kda":               {"match", "float2", "KDA"},
+	"trade_rate":           {"match", "percent", ""},
+	"opening_attempts":     {"match", "int", ""},
+	"opening_attempt_rate": {"match", "percent", ""},
+	"opening_success_rate": {"match", "percent", ""},
+	"opening_death_rate":   {"match", "percent", ""},
+	"opening_most_killed":  {"match", "int", ""},
+	"opening_best_weapon":  {"match", "int", ""},
+	"adr":                  {"match", "float1", "ADR"},
+	"entry_rate":           {"match", "percent", "Entry%"},
+	"hs_pct":               {"match", "percent", "HS%"},
+	"kast":                 {"match", "percent", "KAST%"},
+	"kd":                   {"match", "float2", "K/D"},
+	"trade_rate_deaths":    {"match", "percent", "Trade%"},
+	"kda":                  {"match", "float2", "KDA"},
 	// profile scope (13) — the career set, inert until W3 switches the
 	// profile surface to it.
 	"career_adr":                 {"profile", "float1", "ADR"},
@@ -684,12 +690,12 @@ func TestListMetricsPageWindowsTileListOrder(t *testing.T) {
 	}
 
 	ref := metricRowsRef(t, s)
-	if len(ref) != 417 {
-		t.Fatalf("reference list = %d rows, want 417 (184 builtins + 230 user + 3 plugin)", len(ref))
+	if len(ref) != 423 {
+		t.Fatalf("reference list = %d rows, want 423 (190 builtins + 230 user + 3 plugin)", len(ref))
 	}
 	sizes, got := walkMetricPage(t, s, "", "", "", 0, ListMetricsPageSize)
-	if len(sizes) != 5 || sizes[0] != 100 || sizes[1] != 100 || sizes[2] != 100 || sizes[3] != 100 || sizes[4] != 17 {
-		t.Errorf("window sizes = %v, want [100 100 100 100 17]", sizes)
+	if len(sizes) != 5 || sizes[0] != 100 || sizes[1] != 100 || sizes[2] != 100 || sizes[3] != 100 || sizes[4] != 23 {
+		t.Errorf("window sizes = %v, want [100 100 100 100 23]", sizes)
 	}
 	if !sameIDs(metricIDs(got), metricIDs(ref)) {
 		t.Errorf("paged ids diverge from the ListMetrics reference order")
@@ -788,17 +794,17 @@ func TestListMetricsPageCursorPositions(t *testing.T) {
 	}
 	ref := metricIDs(metricRowsRef(t, s)) // 184 builtins + 250 users
 
-	// Cursor at the 100th row in order → the remaining 334 (184 builtins +
-	// 250 users − 100; the window limit must clear the remainder: 400 > 334).
+	// Cursor at the 100th row in order → the remaining 340 (190 builtins +
+	// 250 users − 100; the window limit must clear the remainder: 400 > 340).
 	page, err := s.ListMetricsPage("", "", "", ref[99], 400)
 	if err != nil {
 		t.Fatalf("ListMetricsPage(mid): %v", err)
 	}
-	if len(page.Rows) != 334 || page.HasNext {
-		t.Errorf("mid cursor → %d rows, HasNext=%v; want 334, false", len(page.Rows), page.HasNext)
+	if len(page.Rows) != 340 || page.HasNext {
+		t.Errorf("mid cursor → %d rows, HasNext=%v; want 340, false", len(page.Rows), page.HasNext)
 	}
 	if !sameIDs(metricIDs(page.Rows), ref[100:]) {
-		t.Errorf("mid cursor rows = %v…, want the 321 ids after the cursor", metricIDs(page.Rows)[:3])
+		t.Errorf("mid cursor rows = %v…, want the 340 ids after the cursor", metricIDs(page.Rows)[:3])
 	}
 
 	// Cursor at the last row → an empty window, no successor.
@@ -955,9 +961,9 @@ func TestListMetricsPageOriginFilter(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("ReplacePluginMetrics: %v", err)
 	}
-	ref := metricRowsRef(t, s) // 184 builtins + 5 user + 2 plugin
-	if len(ref) != 191 {
-		t.Fatalf("reference = %d rows, want 191 (184 builtins + 5 user + 2 plugin)", len(ref))
+	ref := metricRowsRef(t, s) // 190 builtins + 5 user + 2 plugin
+	if len(ref) != 197 {
+		t.Fatalf("reference = %d rows, want 197 (190 builtins + 5 user + 2 plugin)", len(ref))
 	}
 
 	// Every filter value in ONE window: exactly its checked set, in the
