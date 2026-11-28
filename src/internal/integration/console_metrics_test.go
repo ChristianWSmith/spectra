@@ -138,8 +138,11 @@ func TestBuiltinMetricsPreview(t *testing.T) {
 	// + 33 raw fold seeds (F2), all match scope.
 	// 2026-11-28: + the 4.9 zone_kills and zone_deaths seeds, profile scope.
 	// 2026-11-28: + the 4.11 teammate_win_with/without/diff and 4.12 matchup_kills/deaths/kd seeds, profile scope.
-	if scopes["match"] != 115 || scopes["profile"] != 41 {
-		t.Errorf("scope split = %d match / %d profile, want 115 / 41 (96 + 18 per-match seeds, ruling 48; + 2 zone seeds, 4.9; + 6 teammate and matchup seeds, 4.11/4.12; + unused_utility_at_death, 4.7)", scopes["match"], scopes["profile"])
+	// 2026-11-28: + the 4.7 utility rows (10 new, match scope: they bind :match_id
+	// and emit one value per player within the match; the seed-doc "addressed per
+	// player" wording describes the subject key, not the scope).
+	if scopes["match"] != 125 || scopes["profile"] != 41 {
+		t.Errorf("scope split = %d match / %d profile, want 125 / 41 (115 prior + 10 utility rows, 4.7; 41 profile = zone, teammate/matchup and per-player seeds)", scopes["match"], scopes["profile"])
 	}
 }
 
