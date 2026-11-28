@@ -9,7 +9,7 @@ import (
 // Its value is written into the run form at seed time and at every save, so the owner
 // edits a threshold here and nowhere else.
 type metricConstant struct {
-	Value   int
+	Value   float64
 	Comment string
 }
 
@@ -38,6 +38,16 @@ var metricConstants = map[string]metricConstant{
 	"RECORD_KD_MIN_ROUNDS": {10, "rounds recorded in one match before its K/D counts toward the Highest K/D record"},
 	// Records (DESIGN.md 5.17): the opening attempts one match needs before its opening success rate counts toward Highest opening success.
 	"RECORD_OPENING_MIN_ATTEMPTS": {5, "opening attempts in one match before its opening success rate counts toward the Highest opening success record"},
+	// Counter-strafing (DESIGN.md 4.8, owner ruling 2026-11-28): a shot counts as fired
+	// while nearly stopped when its horizontal speed is below this fraction of the
+	// weapon's max run speed (weapons table). 0.34 is CS_PLAYER_SPEED_DUCK_MODIFIER
+	// (CS2.md, movement accuracy): the penalty ramp starts there. The 0.95 remap top is
+	// not a threshold and has no row.
+	"COUNTER_STRAFE_FRACTION": {0.34, "share of a weapon's max run speed below which a shot counts as fired while nearly stopped (counter-strafing)"},
+	// Counter-strafing: shots with speed data and a weapon threshold a player needs before
+	// the counter-strafing rate is shown. The spec names no minimum (DESIGN.md 4.8); 30 is a
+	// placeholder that mirrors the spray-accuracy minimum, pending an owner ruling.
+	"COUNTER_STRAFE_MIN_SHOTS": {30, "shots with speed data and a weapon threshold before a counter-strafing rate is shown"},
 	// Utility metrics (DESIGN.md 4.7, 2026-11-28). Times are whole milliseconds (the table holds ints).
 	"UTIL_BLIND_FLOOR_MS":    {300, "a flash blind shorter than this is not counted as blinded (0.3 s floor)"},
 	"UTIL_BLIND_CAP_MS":      {4870, "per enemy, teammate or self, per flash: summed blind time capped at this (4.87 s)"},
@@ -56,6 +66,13 @@ var metricConstants = map[string]metricConstant{
 	"UTIL_PRICE_DECOY":      {50, "Decoy Grenade list price, game-file m_nPrice"},
 }
 
+// MetricConstantValue returns the value of a named metric constant (the same value
+// the `{{CONST:NAME}}` macro writes into SQL). ok is false for an unknown name.
+func MetricConstantValue(name string) (float64, bool) {
+	c, ok := metricConstants[name]
+	return c.Value, ok
+}
+
 // constMacro expands `{{CONST:NAME}}` to the named constant's value. An unknown name is left
 // as the macro text, so the expander's unknown-macro check reports it.
 var constMacro = regexp.MustCompile(`\{\{CONST:(\w+)\}\}`)
@@ -67,6 +84,6 @@ func expandConstMacros(seed string) string {
 		if !ok {
 			return g[0]
 		}
-		return strconv.Itoa(c.Value)
+		return strconv.FormatFloat(c.Value, 'f', -1, 64)
 	})
 }

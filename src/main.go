@@ -220,6 +220,7 @@ func main() {
 		AfterAnalyze:   metricsSvc.sweepForJob,
 		WindowOccluder: windowOccluderFor(),
 		MapZones:       mapZonesFor(),
+		WeaponFacts:    weaponFactsFor(),
 	})
 	defer imp.Shutdown()
 
@@ -362,6 +363,7 @@ func runImport(path string) {
 		AfterAnalyze:   metricsSvc.sweepForJob,
 		WindowOccluder: windowOccluderFor(),
 		MapZones:       mapZonesFor(),
+		WeaponFacts:    weaponFactsFor(),
 	})
 	defer imp.Shutdown()
 

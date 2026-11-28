@@ -1,0 +1,68 @@
+package store
+
+import (
+	"fmt"
+	"regexp"
+	"sort"
+	"strings"
+
+	"github.com/ChristianWSmith/spectra/internal/models"
+)
+
+// WeaponFact is one row of the weapons table: a firearm's movement facts from the
+// CS2 install's weapons.json, keyed by its weapons.json key (weapon_ak47).
+type WeaponFact struct {
+	Key            string
+	MaxRunSpeed    float64
+	MoveInaccuracy float64
+}
+
+// ReplaceWeaponFacts replaces every weapons row with facts, in one transaction.
+// Called at import with the rows read from weapons.json; an empty slice leaves the
+// table empty.
+func (s *Store) ReplaceWeaponFacts(facts []WeaponFact) error {
+	tx, err := s.db.Begin()
+	if err != nil {
+		return fmt.Errorf("couldn't save the weapon facts: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	if _, err := tx.Exec(`DELETE FROM weapons`); err != nil {
+		return fmt.Errorf("couldn't save the weapon facts: %w", err)
+	}
+	stmt, err := tx.Prepare(`INSERT INTO weapons (weapon_key, max_run_speed, move_inaccuracy) VALUES (?, ?, ?)`)
+	if err != nil {
+		return fmt.Errorf("couldn't save the weapon facts: %w", err)
+	}
+	defer stmt.Close()
+	for _, f := range facts {
+		if _, err := stmt.Exec(f.Key, f.MaxRunSpeed, f.MoveInaccuracy); err != nil {
+			return fmt.Errorf("couldn't save the weapon facts: %w", err)
+		}
+	}
+	return tx.Commit()
+}
+
+// weaponKeyMacro is the display-name to weapons-key list the counter-strafing metric
+// joins through.
+var weaponKeyMacro = regexp.MustCompile(`\{\{WEAPON_KEY_VALUES\}\}`)
+
+// weaponKeyValues renders models.WeaponDataKeys as a SQL VALUES list, sorted by display
+// name. The quotes are doubled, as every seed macro's output is (it lives inside a '…'
+// literal; ExpandMetricMacros undoes the doubling for user statements the same way).
+func weaponKeyValues() string {
+	names := make([]string, 0, len(models.WeaponDataKeys))
+	for n := range models.WeaponDataKeys {
+		names = append(names, n)
+	}
+	sort.Strings(names)
+	parts := make([]string, 0, len(names))
+	for _, n := range names {
+		parts = append(parts, fmt.Sprintf("(''%s'', ''%s'')", n, models.WeaponDataKeys[n]))
+	}
+	return strings.Join(parts, ", ")
+}
+
+// expandWeaponKeyMacros applies the {{WEAPON_KEY_VALUES}} macro (see weaponKeyValues).
+func expandWeaponKeyMacros(seed string) string {
+	return expandMacro(seed, weaponKeyMacro, func([]string) string { return weaponKeyValues() })
+}

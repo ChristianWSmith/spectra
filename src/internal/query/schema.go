@@ -18,6 +18,7 @@ var tableNotes = map[string]string{
 	"round_player_money":       "per-round player money from round-end samples (start account, carried equipment, round spend)",
 	"death_inventory":          "the full inventory each victim held at a kill (one row per item; kind primary, secondary, util, knife_or_other or kit); weapon_drop events remain the inferred drops",
 	"map_zones":                "named map zones (env_cs_place entities) from the map pack: place name, display label, world origin and hull centre; zone_id keys the entity; membership is the containing hull with the nearest centre, else the nearest centre",
+	"weapons":                  "firearm movement facts from the CS2 install's weapons.json: weapon_key (weapons.json key), max_run_speed and move_inaccuracy (game units); empty until the CS2 data is read",
 	"map_zone_planes":          "the convex hull of each map zone in world space: one row per outward plane (nx, ny, nz, d); a point is in the zone iff nx*x + ny*y + nz*z <= d for all of its planes",
 	"round_economy":            "per-round per-side equipment value + money samples + spend (spent = Σ over the side's players of the freeze-time-end delta in the cumulative cash-spent counter; buy classification input) + free spawn-issued default-pistol value held at freeze end (free_pistol_value — granted pistols count inside equipment value, so net worth includes them)",
 	"events":                   "normalized game events (kill/damage/blind/bomb/…) with tick, actors, weapon flags, positions",

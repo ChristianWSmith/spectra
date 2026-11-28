@@ -243,6 +243,17 @@ CREATE TABLE IF NOT EXISTS map_zones (
 );
 CREATE INDEX IF NOT EXISTS idx_map_zones_map ON map_zones (map);
 
+-- Weapon facts (DESIGN 4.8, counter-strafing): one row per firearm from the CS2 install's
+-- weapons.json, written at import (library.Options.WeaponStats). Facts only, from the game
+-- files; no rows until the CS2 data has been read, so the counter-strafing rate is NULL.
+-- weapon_key is the weapons.json key (weapon_ak47); models.WeaponDataKeys maps the display
+-- names that events.weapon holds to it.
+CREATE TABLE IF NOT EXISTS weapons (
+	weapon_key TEXT PRIMARY KEY,
+	max_run_speed REAL NOT NULL,
+	move_inaccuracy REAL NOT NULL
+);
+
 -- The convex hull of each zone in world space: one row per outward plane,
 -- nx*x + ny*y + nz*z <= d for every plane of the zone means the point is in
 -- the zone. Zones with no rows have no volume.
@@ -2339,6 +2350,14 @@ INSERT OR IGNORE INTO metrics (name, title, short_name, expr, format, doc, origi
  'Formula: capped damage per round (value); kills, assists, deaths in row_json; dim = round; absent rounds no row; dim max = match peak. addressed per player.',
  'builtin', CURRENT_TIMESTAMP);
 
+
+-- Counter-strafing rate (DESIGN.md 4.8). A shot counts as fired while nearly stopped when its
+-- horizontal speed is below COUNTER_STRAFE_FRACTION of its weapon's max run speed (the weapons
+-- table, per owner ruling 2026-11-28). The denominator is the shots that have a sampled speed
+-- and a weapon threshold; shots with no speed (no encounter window covers the tick) are excluded.
+-- Fraction, NULL under COUNTER_STRAFE_MIN_SHOTS judged shots or with no weapons rows.
+INSERT OR IGNORE INTO metrics (name, title, short_name, expr, format, doc, origin, created_at) VALUES
+('counter_strafe_rate', 'Counter-strafing rate', '', 'WITH wk(display, weapon_key) AS (VALUES {{WEAPON_KEY_VALUES}}), ev AS (SELECT e.id AS id, e.match_id AS match_id, e.round AS round, e.tick AS tick, e.weapon AS weapon FROM events AS e WHERE e.kind = ''weapon_fire'' AND e.attacker = :steam_id AND e.post_match = 0), spd AS (SELECT ev.id AS id, ev.weapon AS weapon, MAX(CASE WHEN w.p1 = :steam_id THEN s.p1_speed ELSE s.p2_speed END) AS speed FROM ev JOIN encounter_windows AS w ON w.match_id = ev.match_id AND w.round = ev.round AND (w.p1 = :steam_id OR w.p2 = :steam_id) JOIN encounter_window_samples AS s ON s.window_id = w.id AND s.tick = ev.tick GROUP BY ev.id, ev.weapon), judged AS (SELECT spd.speed AS speed, wp.max_run_speed * {{CONST:COUNTER_STRAFE_FRACTION}} AS threshold FROM spd JOIN wk ON wk.display = spd.weapon JOIN weapons AS wp ON wp.weapon_key = wk.weapon_key WHERE spd.speed IS NOT NULL) SELECT :steam_id AS subject_key, '''' AS dim, CASE WHEN COUNT(*) >= {{CONST:COUNTER_STRAFE_MIN_SHOTS}} THEN 1.0 * SUM(CASE WHEN judged.speed < judged.threshold THEN 1 ELSE 0 END) / COUNT(*) END AS value FROM judged', 'percent', 'Formula: shots fired while horizontal speed is below 0.34 × the weapon''s max run speed ÷ shots fired with a sampled speed and a known weapon; NULL under 30 such shots. addressed per player. Denominator is shots with speed data (encounter windows), not all shots.', 'builtin', CURRENT_TIMESTAMP);
 
 -- Encounter windows: the high-fidelity span for one pair of players in one round
 -- (internal/encounter.BuildWindows). encounter_window_samples holds one row per tick

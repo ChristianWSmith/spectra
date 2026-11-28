@@ -64,13 +64,13 @@ func TestBuiltinMetricsPreview(t *testing.T) {
 	// player the statement produced).
 	res, err := st.RunReadOnly(
 		`SELECT name, run_expr, id, version FROM metrics WHERE origin = 'builtin' ORDER BY name`,
-		nil, 200, 5000,
+		nil, 400, 5000,
 	)
 	if err != nil {
 		t.Fatalf("list builtins: %v", err)
 	}
-	if len(res.Rows) != 200 {
-		t.Fatalf("builtins = %d, want 200 (199 + the DESIGN 4.15 round_events_grid row, 2026-11-28)", len(res.Rows))
+	if len(res.Rows) != 201 {
+		t.Fatalf("builtins = %d, want 201 (199 + the DESIGN 4.15 round_events_grid row and the DESIGN 4.8 counter_strafe_rate row, 2026-11-28)", len(res.Rows))
 	}
 	scopes := map[string]int{}
 	// A seed over an EMPTY primary or an empty corpus table honestly
@@ -145,8 +145,8 @@ func TestBuiltinMetricsPreview(t *testing.T) {
 	// 2026-11-28: + the 4.7 utility rows (10 new, match scope: they bind :match_id
 	// and emit one value per player within the match; the seed-doc "addressed per
 	// player" wording describes the subject key, not the scope).
-	if scopes["match"] != 141 || scopes["profile"] != 59 {
-		t.Errorf("scope split = %d match / %d profile, want 141 / 59 (140 / 59 + the 4.15 round grid row, match scope)", scopes["match"], scopes["profile"])
+	if scopes["match"] != 141 || scopes["profile"] != 60 {
+		t.Errorf("scope split = %d match / %d profile, want 141 / 60 (140 / 59 + the 4.15 round grid row (match) and counter_strafe_rate (profile))", scopes["match"], scopes["profile"])
 	}
 }
 

@@ -134,3 +134,25 @@ func IsSecondaryWeapon(weapon string) bool {
 	_, ok := secondaryWeapons[weapon]
 	return ok
 }
+
+// WeaponDataKeys maps the canonical firearm names (the events.weapon spellings,
+// demoinfocs' EquipmentType.String()) to the weapons.json key of the same
+// weapon (the CS2 weapon_ class name). It is the ONE place the two spellings
+// meet; analytics reads weapon max run speed through it. "M4A4" is weapon_m4a1
+// and "M4A1" (the silenced M4A1-S) is weapon_m4a1_silencer. Knives and grenades
+// are absent: they never fire a weapon_fire shot.
+var WeaponDataKeys = map[string]string{
+	"AK-47": "weapon_ak47", "M4A4": "weapon_m4a1", "M4A1": "weapon_m4a1_silencer",
+	"Galil AR": "weapon_galilar", "FAMAS": "weapon_famas", "SG 553": "weapon_sg556",
+	"AUG": "weapon_aug", "SSG 08": "weapon_ssg08", "AWP": "weapon_awp",
+	"SCAR-20": "weapon_scar20", "G3SG1": "weapon_g3sg1",
+	"MP7": "weapon_mp7", "MP9": "weapon_mp9", "PP-Bizon": "weapon_bizon",
+	"MAC-10": "weapon_mac10", "UMP-45": "weapon_ump45", "P90": "weapon_p90",
+	"MP5-SD":    "weapon_mp5sd",
+	"Sawed-Off": "weapon_sawedoff", "Nova": "weapon_nova", "MAG-7": "weapon_mag7",
+	"XM1014": "weapon_xm1014", "M249": "weapon_m249", "Negev": "weapon_negev",
+	"P2000": "weapon_hkp2000", "Glock-18": "weapon_glock", "P250": "weapon_p250",
+	"Desert Eagle": "weapon_deagle", "Five-SeveN": "weapon_fiveseven",
+	"Dual Berettas": "weapon_elite", "Tec-9": "weapon_tec9", "CZ75 Auto": "weapon_cz75a",
+	"USP-S": "weapon_usp_silencer", "R8 Revolver": "weapon_revolver",
+}

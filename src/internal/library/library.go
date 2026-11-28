@@ -283,6 +283,11 @@ type Options struct {
 	// pack). The import stores them in map_zones; nil or an error keeps the
 	// map's existing zone rows.
 	MapZones func(mapName string) ([]store.MapZone, error)
+	// WeaponFacts, when set, returns the weapon facts read from the CS2 install
+	// (weapons.json). The import stores them in the weapons table. A nil slice
+	// or an error keeps the table as it is; the counter-strafing rate is NULL
+	// while the table is empty.
+	WeaponFacts func() ([]store.WeaponFact, error)
 }
 
 // queueItem is one unit of work for the worker.
@@ -334,6 +339,7 @@ type Importer struct {
 	afterAnalyze   func(ctx context.Context) error                  // nil ⇒ no metrics pass (see Options.AfterAnalyze)
 	windowOccluder func(mapName string) (encounter.Occluder, error) // nil ⇒ no encounter windows
 	mapZones       func(mapName string) ([]store.MapZone, error)    // nil ⇒ no zone rows
+	weaponFacts    func() ([]store.WeaponFact, error)               // nil ⇒ no weapon rows
 
 	mu        sync.Mutex
 	cond      *sync.Cond // workers wait for work AND a free slot
@@ -375,6 +381,7 @@ func New(o Options) *Importer {
 		afterAnalyze:   o.AfterAnalyze,
 		windowOccluder: o.WindowOccluder,
 		mapZones:       o.MapZones,
+		weaponFacts:    o.WeaponFacts,
 		queued:         map[int64]queueItem{},
 		cancels:        map[int64]context.CancelFunc{},
 		cancelled:      map[int64]bool{},
@@ -1179,6 +1186,16 @@ func (im *Importer) process(item queueItem, ctx context.Context, cancel context.
 			slog.Warn("library: map zones", "map", em.Match.Map, "error", err)
 		} else if err := im.st.ReplaceMapZones(em.Match.Map, zones); err != nil {
 			slog.Error("library: map zones", "map", em.Match.Map, "error", err)
+		}
+	}
+	// Weapon facts come from the CS2 install. Derived data too: a missing
+	// weapons.json (the typed MissingWeaponDataError) or a read failure is logged,
+	// keeps the table as it is, and never fails the import.
+	if im.weaponFacts != nil {
+		if facts, err := im.weaponFacts(); err != nil {
+			slog.Warn("library: weapon data", "error", err)
+		} else if err := im.st.ReplaceWeaponFacts(facts); err != nil {
+			slog.Error("library: weapon data", "error", err)
 		}
 	}
 	if err := im.st.SettleMatchRows(matchID); err != nil {

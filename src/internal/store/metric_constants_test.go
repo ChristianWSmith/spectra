@@ -37,8 +37,8 @@ func TestUtilityPriceConstantsMatchModels(t *testing.T) {
 			t.Errorf("constant %s missing from metricConstants", constName)
 			continue
 		}
-		if want := models.UtilityPrice(item); c.Value != want {
-			t.Errorf("%s = %d, models.UtilityPrice(%q) = %d", constName, c.Value, item, want)
+		if want := models.UtilityPrice(item); c.Value != float64(want) {
+			t.Errorf("%s = %v, models.UtilityPrice(%q) = %d", constName, c.Value, item, want)
 		}
 	}
 }

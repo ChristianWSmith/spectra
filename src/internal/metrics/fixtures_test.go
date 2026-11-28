@@ -40,6 +40,7 @@ func seededStore(t *testing.T) *store.Store {
 
 // builtinSeed maps the TWO HUNDRED schema-seeded builtins
 // (2026-11-28: + the DESIGN 4.15 round_events_grid seed; + the 4.1 and 4.6 rate rows, the 4.3 opening seeds, the 4.4 trade rows,
+// (2026-11-28: + counter_strafe_rate (4.8); + the 4.1 and 4.6 rate rows, the 4.3 opening seeds, the 4.4 trade rows,
 // the 4.5 clutch rows, the 5.17 records; + the 4.7 unused_utility_at_death seed).
 // matchup_kills/deaths/kd seeds; + the 4.9 zone_kills and zone_deaths seeds) (schema.sql —
 // name/expr/scope/subject/partition/format/short_name/denominator are
@@ -1512,7 +1513,28 @@ var builtinSeed = []struct {
 		scope: "match", format: "int", shortName: "",
 		interpretation: "per player per round: capped damage (value), kills, assists and deaths in row_json; dim = round; absent rounds emit no row; dim max = the match peak (DESIGN 4.15)",
 	},
+	{
+		// Counter-strafing (DESIGN 4.8). The corpus has no weapons rows (the weapons table
+		// is filled only from a local CS2 install), so no shot has a threshold: NULL per player.
+		name: "counter_strafe_rate", expr: counterStrafeExpr,
+		scope: "profile", format: "percent", shortName: "",
+		interpretation: "shots fired below 0.34 × the weapon's max run speed ÷ shots with speed and a known weapon; NULL with no weapons rows (corpus has none)",
+		rows:           8, wantAll: math.NaN(),
+	},
 }
+
+// counterStrafeRaw is the counter_strafe_rate statement in its macro form (the schema
+// seed text, quotes undoubled); counterStrafeExpr is its expanded form, the expr the
+// seed stores.
+const counterStrafeRaw = `WITH wk(display, weapon_key) AS (VALUES {{WEAPON_KEY_VALUES}}), ev AS (SELECT e.id AS id, e.match_id AS match_id, e.round AS round, e.tick AS tick, e.weapon AS weapon FROM events AS e WHERE e.kind = 'weapon_fire' AND e.attacker = :steam_id AND e.post_match = 0), spd AS (SELECT ev.id AS id, ev.weapon AS weapon, MAX(CASE WHEN w.p1 = :steam_id THEN s.p1_speed ELSE s.p2_speed END) AS speed FROM ev JOIN encounter_windows AS w ON w.match_id = ev.match_id AND w.round = ev.round AND (w.p1 = :steam_id OR w.p2 = :steam_id) JOIN encounter_window_samples AS s ON s.window_id = w.id AND s.tick = ev.tick GROUP BY ev.id, ev.weapon), judged AS (SELECT spd.speed AS speed, wp.max_run_speed * {{CONST:COUNTER_STRAFE_FRACTION}} AS threshold FROM spd JOIN wk ON wk.display = spd.weapon JOIN weapons AS wp ON wp.weapon_key = wk.weapon_key WHERE spd.speed IS NOT NULL) SELECT :steam_id AS subject_key, '' AS dim, CASE WHEN COUNT(*) >= {{CONST:COUNTER_STRAFE_MIN_SHOTS}} THEN 1.0 * SUM(CASE WHEN judged.speed < judged.threshold THEN 1 ELSE 0 END) / COUNT(*) END AS value FROM judged`
+
+var counterStrafeExpr = func() string {
+	e, err := store.ExpandMetricMacros(counterStrafeRaw)
+	if err != nil {
+		panic(err)
+	}
+	return e
+}()
 
 // eightLabels is the corpus roster in subject (steam_id) ASC order —
 // every grouped preview's label expectation.
