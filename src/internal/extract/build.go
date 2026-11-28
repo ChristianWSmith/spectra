@@ -126,6 +126,7 @@ func (a *agg) build() *models.ExtractedMatch {
 	out.RoundSides = a.roundSides
 	out.RoundMoney = a.roundMoney
 	out.DeathInventory = a.deathInventory
+	out.DeathPositions = a.deathPositions
 	out.Events = a.events
 	out.GenericEvents = a.generic
 	out.Chat = a.chatRows

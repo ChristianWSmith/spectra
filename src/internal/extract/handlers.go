@@ -161,10 +161,10 @@ func registerHandlers(p *demoinfocs.Parser, a *agg) {
 		k.tick = gs.IngameTick()
 		k.real = realPeriod(gs)
 		k.tickRate = p.TickRate()
-		// Trade-opportunity proximity input: the victim's living
-		// teammates' positions at this death tick (config-independent —
-		// measured once here, gated later against analysis_config).
-		k.matePos = livingTeammatePos(gs, e.Killer, e.Victim)
+		// Trade-opportunity input: every living participant's position at
+		// this death tick (death_positions; analytics.Compute gates the
+		// teammates against the radius at analyze time).
+		k.alivePos = alivePositions(gs, e.Victim)
 		a.kill(k)
 	})
 
@@ -585,7 +585,7 @@ func registerHandlers(p *demoinfocs.Parser, a *agg) {
 // read runs through the controlled bot's pawn (position, death-drop
 // inventory, defuse kit — the human's own pawn is the stale
 // pre-disconnect corpse, CS2.md "Reconnect takeover"). gs-dependent
-// inputs (tick, real, tickRate, matePos) stay in the handler.
+// inputs (tick, real, tickRate, alivePos) stay in the handler.
 func killInfoFor(e events.Kill, r *remap) killInfo {
 	k := killInfo{
 		weapon:        wepName(e.Weapon),

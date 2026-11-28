@@ -24,13 +24,12 @@ type AnalysisConfig struct {
 	EcoFullBuy   int     `json:"ecoFullBuy"`
 	EcoForce     int     `json:"ecoForce"`
 	// TradeOppDistance is the trade-opportunity radius in world units
-	// (default 1000): an untraded death counts toward Combat's "Trade
-	// opportunities missed" only when a living teammate of the victim was
-	// within this distance of the KILLER at the death tick. The proximity
-	// itself is measured once at extract time (config-independent, stored
-	// on the kill event as detail_json.nearDist); this threshold is
-	// applied at ANALYZE time by analytics.Compute — the counts are
-	// stored per match in match_trade_opps, so a change bumps
+	// (default 1000, inclusive): a living teammate of the victim within
+	// this distance of the victim's death position at the death tick is a
+	// trade opportunity (DESIGN 4.4). The positions are stored at extract
+	// time (death_positions); this threshold is applied at ANALYZE time by
+	// analytics.Compute — the counts are stored per match in
+	// match_trade_opps, so a change bumps
 	// rule_version → the match goes behind → RecomputeAll rewrites them
 	// (owner, 2026-11-12: read-time thresholding of rule outputs is
 	// forbidden — AGENTS.md "Analysis-rule derived values").

@@ -61,6 +61,9 @@ var schemaSeededBuiltins = map[string]struct{ scope, format, shortName string }{
 	// (w13d added kda, the scoreboard's KDA conversion; plan §7 M3
 	// added dmg_no_kill + kill_conversion).
 	"trade_rate":           {"match", "percent", ""},
+	"trade_attempt_rate":   {"match", "percent", ""},
+	"trade_attempts":       {"match", "int", ""},
+	"traded_deaths":        {"match", "int", ""},
 	"opening_attempts":     {"match", "int", ""},
 	"opening_attempt_rate": {"match", "percent", ""},
 	"opening_success_rate": {"match", "percent", ""},
@@ -690,12 +693,12 @@ func TestListMetricsPageWindowsTileListOrder(t *testing.T) {
 	}
 
 	ref := metricRowsRef(t, s)
-	if len(ref) != 423 {
-		t.Fatalf("reference list = %d rows, want 423 (190 builtins + 230 user + 3 plugin)", len(ref))
+	if len(ref) != 426 {
+		t.Fatalf("reference list = %d rows, want 426 (193 builtins + 230 user + 3 plugin)", len(ref))
 	}
 	sizes, got := walkMetricPage(t, s, "", "", "", 0, ListMetricsPageSize)
-	if len(sizes) != 5 || sizes[0] != 100 || sizes[1] != 100 || sizes[2] != 100 || sizes[3] != 100 || sizes[4] != 23 {
-		t.Errorf("window sizes = %v, want [100 100 100 100 23]", sizes)
+	if len(sizes) != 5 || sizes[0] != 100 || sizes[1] != 100 || sizes[2] != 100 || sizes[3] != 100 || sizes[4] != 26 {
+		t.Errorf("window sizes = %v, want [100 100 100 100 26] (426 rows)", sizes)
 	}
 	if !sameIDs(metricIDs(got), metricIDs(ref)) {
 		t.Errorf("paged ids diverge from the ListMetrics reference order")
@@ -794,17 +797,17 @@ func TestListMetricsPageCursorPositions(t *testing.T) {
 	}
 	ref := metricIDs(metricRowsRef(t, s)) // 184 builtins + 250 users
 
-	// Cursor at the 100th row in order → the remaining 340 (190 builtins +
-	// 250 users − 100; the window limit must clear the remainder: 400 > 340).
+	// Cursor at the 100th row in order → the remaining 343 (193 builtins +
+	// 250 users − 100; the window limit must clear the remainder: 400 > 343).
 	page, err := s.ListMetricsPage("", "", "", ref[99], 400)
 	if err != nil {
 		t.Fatalf("ListMetricsPage(mid): %v", err)
 	}
-	if len(page.Rows) != 340 || page.HasNext {
-		t.Errorf("mid cursor → %d rows, HasNext=%v; want 340, false", len(page.Rows), page.HasNext)
+	if len(page.Rows) != 343 || page.HasNext {
+		t.Errorf("mid cursor → %d rows, HasNext=%v; want 343, false", len(page.Rows), page.HasNext)
 	}
 	if !sameIDs(metricIDs(page.Rows), ref[100:]) {
-		t.Errorf("mid cursor rows = %v…, want the 340 ids after the cursor", metricIDs(page.Rows)[:3])
+		t.Errorf("mid cursor rows = %v…, want the 343 ids after the cursor", metricIDs(page.Rows)[:3])
 	}
 
 	// Cursor at the last row → an empty window, no successor.
@@ -961,9 +964,9 @@ func TestListMetricsPageOriginFilter(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("ReplacePluginMetrics: %v", err)
 	}
-	ref := metricRowsRef(t, s) // 190 builtins + 5 user + 2 plugin
-	if len(ref) != 197 {
-		t.Fatalf("reference = %d rows, want 197 (190 builtins + 5 user + 2 plugin)", len(ref))
+	ref := metricRowsRef(t, s) // 193 builtins + 5 user + 2 plugin
+	if len(ref) != 200 {
+		t.Fatalf("reference = %d rows, want 200 (193 builtins + 5 user + 2 plugin)", len(ref))
 	}
 
 	// Every filter value in ONE window: exactly its checked set, in the
@@ -1027,17 +1030,18 @@ func TestListMetricsPageOriginFilterSearchAndCursor(t *testing.T) {
 	seedUserMetric(t, s, "adr_per_round", "ADR per round")
 	ref := metricRowsRef(t, s) // 109 builtins (incl. trade_rate + career_trade_rate) + 2 users
 
-	// "trade rate" matches TWO builtin titles and the user's title — one term spanning both sides of the
-	// partition.
+	// "trade rate" matches the builtin career_trade_rate title and the user's
+	// title — one term spanning both sides of the partition. The match-scope
+	// trade_rate is titled "Trade success rate" (DESIGN 4.4), so it is not hit.
 	hit := filterMetricRef(ref, "trade rate")
-	if len(hit) != 3 {
-		t.Fatalf(`query fixture: "trade rate" matched %d rows, want 3 (2 builtins + user)`, len(hit))
+	if len(hit) != 2 {
+		t.Fatalf(`query fixture: "trade rate" matched %d rows, want 2 (1 builtin + user)`, len(hit))
 	}
 	for _, tc := range []struct {
 		filter string
 		want   int
 	}{
-		{"", 3}, {"builtin", 2}, {"user,plugin", 1}, {"user", 1}, {"plugin", 0}, {"none", 0},
+		{"", 2}, {"builtin", 1}, {"user,plugin", 1}, {"user", 1}, {"plugin", 0}, {"none", 0},
 	} {
 		page, err := s.ListMetricsPage("trade rate", tc.filter, "", 0, 100)
 		if err != nil {

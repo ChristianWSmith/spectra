@@ -3263,29 +3263,30 @@ INSERT INTO chat (match_id, tick, round, steam_id, name, text, kind) VALUES (3, 
 INSERT INTO chat (match_id, tick, round, steam_id, name, text, kind) VALUES (3, 1250, 4, '76561198000000004', 'Dave', 'gg wp', 'all');
 
 -- match_trade_opps: per player i per match — opps = 10*i (i<=6),
--- Grace opps=0 (stored-zero), Heidi ABSENT (absent-row); missed = i
--- (Grace 0). 3 matches x 7 rows = 21. Humans-only + sparse by design.
-INSERT INTO match_trade_opps (match_id, steam_id, opps, missed) VALUES (1, '76561198000000001', 10, 1);
-INSERT INTO match_trade_opps (match_id, steam_id, opps, missed) VALUES (1, '76561198000000002', 20, 2);
-INSERT INTO match_trade_opps (match_id, steam_id, opps, missed) VALUES (1, '76561198000000003', 30, 3);
-INSERT INTO match_trade_opps (match_id, steam_id, opps, missed) VALUES (1, '76561198000000004', 40, 4);
-INSERT INTO match_trade_opps (match_id, steam_id, opps, missed) VALUES (1, '76561198000000005', 50, 5);
-INSERT INTO match_trade_opps (match_id, steam_id, opps, missed) VALUES (1, '76561198000000006', 60, 6);
-INSERT INTO match_trade_opps (match_id, steam_id, opps, missed) VALUES (1, '76561198000000007', 0, 0);
-INSERT INTO match_trade_opps (match_id, steam_id, opps, missed) VALUES (2, '76561198000000001', 10, 1);
-INSERT INTO match_trade_opps (match_id, steam_id, opps, missed) VALUES (2, '76561198000000002', 20, 2);
-INSERT INTO match_trade_opps (match_id, steam_id, opps, missed) VALUES (2, '76561198000000003', 30, 3);
-INSERT INTO match_trade_opps (match_id, steam_id, opps, missed) VALUES (2, '76561198000000004', 40, 4);
-INSERT INTO match_trade_opps (match_id, steam_id, opps, missed) VALUES (2, '76561198000000005', 50, 5);
-INSERT INTO match_trade_opps (match_id, steam_id, opps, missed) VALUES (2, '76561198000000006', 60, 6);
-INSERT INTO match_trade_opps (match_id, steam_id, opps, missed) VALUES (2, '76561198000000007', 0, 0);
-INSERT INTO match_trade_opps (match_id, steam_id, opps, missed) VALUES (3, '76561198000000001', 10, 1);
-INSERT INTO match_trade_opps (match_id, steam_id, opps, missed) VALUES (3, '76561198000000002', 20, 2);
-INSERT INTO match_trade_opps (match_id, steam_id, opps, missed) VALUES (3, '76561198000000003', 30, 3);
-INSERT INTO match_trade_opps (match_id, steam_id, opps, missed) VALUES (3, '76561198000000004', 40, 4);
-INSERT INTO match_trade_opps (match_id, steam_id, opps, missed) VALUES (3, '76561198000000005', 50, 5);
-INSERT INTO match_trade_opps (match_id, steam_id, opps, missed) VALUES (3, '76561198000000006', 60, 6);
-INSERT INTO match_trade_opps (match_id, steam_id, opps, missed) VALUES (3, '76561198000000007', 0, 0);
+-- attempts = i, traded = i, mate_deaths = 2i (Grace all 0, opps 0 =
+-- stored-zero; Heidi ABSENT, absent-row). 3 matches x 7 rows = 21.
+-- Humans-only + sparse by design.
+INSERT INTO match_trade_opps (match_id, steam_id, opps, attempts, traded, mate_deaths) VALUES (1, '76561198000000001', 10, 1, 1, 2);
+INSERT INTO match_trade_opps (match_id, steam_id, opps, attempts, traded, mate_deaths) VALUES (1, '76561198000000002', 20, 2, 2, 4);
+INSERT INTO match_trade_opps (match_id, steam_id, opps, attempts, traded, mate_deaths) VALUES (1, '76561198000000003', 30, 3, 3, 6);
+INSERT INTO match_trade_opps (match_id, steam_id, opps, attempts, traded, mate_deaths) VALUES (1, '76561198000000004', 40, 4, 4, 8);
+INSERT INTO match_trade_opps (match_id, steam_id, opps, attempts, traded, mate_deaths) VALUES (1, '76561198000000005', 50, 5, 5, 10);
+INSERT INTO match_trade_opps (match_id, steam_id, opps, attempts, traded, mate_deaths) VALUES (1, '76561198000000006', 60, 6, 6, 12);
+INSERT INTO match_trade_opps (match_id, steam_id, opps, attempts, traded, mate_deaths) VALUES (1, '76561198000000007', 0, 0, 0, 0);
+INSERT INTO match_trade_opps (match_id, steam_id, opps, attempts, traded, mate_deaths) VALUES (2, '76561198000000001', 10, 1, 1, 2);
+INSERT INTO match_trade_opps (match_id, steam_id, opps, attempts, traded, mate_deaths) VALUES (2, '76561198000000002', 20, 2, 2, 4);
+INSERT INTO match_trade_opps (match_id, steam_id, opps, attempts, traded, mate_deaths) VALUES (2, '76561198000000003', 30, 3, 3, 6);
+INSERT INTO match_trade_opps (match_id, steam_id, opps, attempts, traded, mate_deaths) VALUES (2, '76561198000000004', 40, 4, 4, 8);
+INSERT INTO match_trade_opps (match_id, steam_id, opps, attempts, traded, mate_deaths) VALUES (2, '76561198000000005', 50, 5, 5, 10);
+INSERT INTO match_trade_opps (match_id, steam_id, opps, attempts, traded, mate_deaths) VALUES (2, '76561198000000006', 60, 6, 6, 12);
+INSERT INTO match_trade_opps (match_id, steam_id, opps, attempts, traded, mate_deaths) VALUES (2, '76561198000000007', 0, 0, 0, 0);
+INSERT INTO match_trade_opps (match_id, steam_id, opps, attempts, traded, mate_deaths) VALUES (3, '76561198000000001', 10, 1, 1, 2);
+INSERT INTO match_trade_opps (match_id, steam_id, opps, attempts, traded, mate_deaths) VALUES (3, '76561198000000002', 20, 2, 2, 4);
+INSERT INTO match_trade_opps (match_id, steam_id, opps, attempts, traded, mate_deaths) VALUES (3, '76561198000000003', 30, 3, 3, 6);
+INSERT INTO match_trade_opps (match_id, steam_id, opps, attempts, traded, mate_deaths) VALUES (3, '76561198000000004', 40, 4, 4, 8);
+INSERT INTO match_trade_opps (match_id, steam_id, opps, attempts, traded, mate_deaths) VALUES (3, '76561198000000005', 50, 5, 5, 10);
+INSERT INTO match_trade_opps (match_id, steam_id, opps, attempts, traded, mate_deaths) VALUES (3, '76561198000000006', 60, 6, 6, 12);
+INSERT INTO match_trade_opps (match_id, steam_id, opps, attempts, traded, mate_deaths) VALUES (3, '76561198000000007', 0, 0, 0, 0);
 -- Subject-axis seed inputs (metrics expansion §8 M8/M4 rows,
 -- 2026-11-17): the corpus matches have NO side switches
 -- (side_switches = 0), so each side row's team IS its side — the §5

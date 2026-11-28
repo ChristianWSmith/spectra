@@ -22,8 +22,8 @@ import (
 // definitions with transparent rules). The eco thresholds are TEAM
 // equipment values at freeze-time end (a full buy for five sits around
 // $20k, a force around $10k). TradeOppDistance is the trade-opportunity
-// radius in world units (an untraded death only counts as a missed trade
-// when a living teammate of the victim was within it of the killer). The
+// radius in world units (a teammate of the victim within it of the death
+// position, alive at the death tick, is a trade opportunity). The
 // 1000 u default (~25 m) is the range in which trades actually happen:
 // teammates close that much ground inside the default 5 s trade window at
 // CS2 run speeds (215 u/s with a rifle, 250 u/s knife), and a radius
@@ -71,7 +71,7 @@ const (
 
 	playerCareerCols = `steam_id, name, matches, wins, updated_at`
 
-	matchTradeOppsCols = `steam_id, opps, missed`
+	matchTradeOppsCols = `steam_id, opps, attempts, traded, mate_deaths`
 
 	savedFilterCols = `name, scope, filter_json, created_at`
 )
@@ -308,45 +308,47 @@ func (s *Store) ReplaceTradeKills(matchID int64, counts map[string]int) error {
 	return nil
 }
 
+// TradeCounts is one player's match_trade_opps row (schema.sql documents
+// each count): opportunities, attempts, traded deaths and the deaths with a
+// teammate alive.
+type TradeCounts struct {
+	Opps       int
+	Attempts   int
+	Traded     int
+	MateDeaths int
+}
+
 // ReplaceTradeOpps swaps a match's match_trade_opps rows in one
 // transaction (canonical replaceMatchRows — delete-then-insert, so a
 // recompute under a smaller distance leaves no stale count). Rows are
-// SPARSE: a steam ID whose two counts are both ≤ 0 writes no row (reads
-// treat absence as 0 — the same rule as a missing player_stats row), and
-// a match with nothing to count ends up with no rows at all.
+// SPARSE: a steam ID whose counts are all ≤ 0 writes no row (reads treat
+// absence as 0 — the same rule as a missing player_stats row), and a match
+// with nothing to count ends up with no rows at all.
 //
 // CONTRACT: the counts arrive pre-derived from analytics.Compute — the
-// ONE writer, which applies cfg.TradeOppDistance at analyze time (see
-// AGENTS.md "Analysis-rule derived values": every rules-derived value
-// is stored at analyze time; read-time thresholding is forbidden). This
-// writer applies no rule of its own. Like the neighboring Replace*
-// functions, each table's transaction commits INDEPENDENTLY: a failed
-// pass may have already committed this table, or failed here while
-// earlier replaces committed — no cross-table rollback is attempted;
-// the pass never stamps (compute.go's RULE STAMP note), so the match
-// stays behind and the next run rewrites every table.
-func (s *Store) ReplaceTradeOpps(matchID int64, opps, missed map[string]int) error {
+// ONE writer, which applies cfg.TradeOppDistance and the trade window at
+// analyze time (see AGENTS.md "Analysis-rule derived values": every
+// rules-derived value is stored at analyze time; read-time thresholding is
+// forbidden). This writer applies no rule of its own. Like the neighboring
+// Replace* functions, each table's transaction commits INDEPENDENTLY: a
+// failed pass may have already committed this table, or failed here while
+// earlier replaces committed — no cross-table rollback is attempted; the
+// pass never stamps (compute.go's RULE STAMP note), so the match stays
+// behind and the next run rewrites every table.
+func (s *Store) ReplaceTradeOpps(matchID int64, counts map[string]TradeCounts) error {
 	const op = "couldn't save the trade opportunities"
-	set := map[string]bool{}
-	for sid, n := range opps {
-		if n > 0 {
-			set[sid] = true
+	keys := make([]string, 0, len(counts))
+	for sid, c := range counts {
+		if c.Opps > 0 || c.Attempts > 0 || c.Traded > 0 || c.MateDeaths > 0 {
+			keys = append(keys, sid)
 		}
-	}
-	for sid, n := range missed {
-		if n > 0 {
-			set[sid] = true
-		}
-	}
-	keys := make([]string, 0, len(set))
-	for sid := range set {
-		keys = append(keys, sid)
 	}
 	sort.Strings(keys) // deterministic insert order (row errors name no index, but reproducibility is free)
 	return s.replaceMatchRows(op, "match_trade_opps", "match_id, "+matchTradeOppsCols, matchID, len(keys),
 		func(stmt *sql.Stmt, i int) error {
 			sid := keys[i]
-			if _, err := stmt.Exec(matchID, scrub(sid), opps[sid], missed[sid]); err != nil {
+			c := counts[sid]
+			if _, err := stmt.Exec(matchID, scrub(sid), c.Opps, c.Attempts, c.Traded, c.MateDeaths); err != nil {
 				return fmt.Errorf("%s: %w", op, err)
 			}
 			return nil

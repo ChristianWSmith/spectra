@@ -2,7 +2,6 @@ package metrics
 
 import (
 	"fmt"
-	"math"
 	"strconv"
 	"testing"
 
@@ -81,17 +80,11 @@ func oracle(t *testing.T, st *store.Store, q string, args ...any) map[string]flo
 	return out
 }
 
-// TestMissedTradesEquivalence is the W2a acceptance oracle for the
-// Combat "Missed trades" column's seed (design §6.3): missed_trades ==
-// GetCombatStats' TradeOppMissed rule — the stored per-match counts
-// folded over the match's human roster, a missing row reading 0
-// (analytics.go: SELECT steam_id, missed FROM match_trade_opps, then
-// tradeOpp[sid] with the absent→0 fold). Originally two layers: the
-// plain-SQL spelling of the rule and the Go fold itself. Layer 2 was
-// dropped when W2b removed TradeOppMissed from models.CombatStat
-// (adoption-means-migration — the Go side no longer exists to
-// compare against); layer 1, the SQL rule, outlives the Go code and
-// remains the whole oracle.
+// TestMissedTradesEquivalence pins missed_trades to its plain-SQL rule
+// (DESIGN 4.4 era): trade opportunities that did not become a trade kill,
+// floored at 0 — MAX(COALESCE(opps, 0) - trade_kills, 0) over the human
+// roster, a missing match_trade_opps row reading opps 0. Every roster
+// player has a value (never NULL), so the preview covers the whole roster.
 func TestMissedTradesEquivalence(t *testing.T) {
 	st := seededStore(t)
 	seed := seedDef(t, st, "missed_trades")
@@ -99,14 +92,8 @@ func TestMissedTradesEquivalence(t *testing.T) {
 		scope := "match:" + itoa(matchID)
 		t.Run(scope, func(t *testing.T) {
 			got := previewAt(t, st, seed, scope)
-			// GetCombatStats' rule spelled in plain SQL: the human
-			// roster (base query's INNER players join + is_bot = 0)
-			// LEFT JOINed to the stored counts, missing → 0.
-			// A roster player with no trade-opportunity row has no data:
-			// the statement's SUM is NULL and the cell is a dash, not 0
-			// The oracle keeps that NULL.
 			res, err := st.RunReadOnly(
-				`SELECT ps.steam_id, mo.missed
+				`SELECT ps.steam_id, MAX(COALESCE(mo.opps, 0) - ps.trade_kills, 0)
 				 FROM player_stats ps
 				 JOIN players p ON p.match_id = ps.match_id AND p.steam_id = ps.steam_id
 				 LEFT JOIN match_trade_opps mo ON mo.match_id = ps.match_id AND mo.steam_id = ps.steam_id
@@ -128,14 +115,8 @@ func TestMissedTradesEquivalence(t *testing.T) {
 					t.Errorf("missed_trades: subject %s missing from the preview", sid)
 					continue
 				}
-				if r[1] == nil {
-					if !math.IsNaN(gotV) {
-						t.Errorf("missed_trades[%s] = %v, want NULL (no trade-opportunity rows)", sid, gotV)
-					}
-					continue
-				}
 				if want := toFloat(r[1]); gotV != want {
-					t.Errorf("missed_trades[%s] = %v, want GetCombatStats' TradeOppMissed rule %v", sid, gotV, want)
+					t.Errorf("missed_trades[%s] = %v, want %v", sid, gotV, want)
 				}
 			}
 		})

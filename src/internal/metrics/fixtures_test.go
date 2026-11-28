@@ -87,7 +87,8 @@ func seededStore(t *testing.T) *store.Store {
 // recomputes from total_damage with the `rounds` denominator, owner
 // rule 2026-11-16), rounds_played = 24 (map_adr's per-match divisor
 // matches it — the corpus has no absent-round player), trade_kills = i
-// per match for player i (1..8), entry_kills = i per match (the
+// per match for player i (1..8), match_trade_opps (opps = 10i, attempts = i,
+// traded = i, mate_deaths = 2i per match for i ≤ 6), entry_kills = i per match (the
 // 2026-11-18 swap that retired the identical opening_kills column —
 // same values, so every opening-duel expectation kept its number),
 // utility_damage / enemies_flashed are absent → 0, and every player has
@@ -114,13 +115,12 @@ var builtinSeed = []struct {
 	wantDims       []string // per row, ORDER BY grp, dim (nil = don't assert)
 }{
 	{
-		name:      "trade_rate",
-		expr:      "SELECT ps.steam_id AS subject_key, '' AS dim, 1.0*ps.trade_kills / NULLIF(mto.opps, 0) AS value FROM player_stats ps LEFT JOIN match_trade_opps mto ON mto.match_id = ps.match_id AND mto.steam_id = ps.steam_id WHERE ps.match_id = :match_id AND ps.steam_id <> '' AND NOT is_bot_key(ps.steam_id)",
-		scope:     "match",
-		format:    "percent",
-		shortName: "",
-		interpretation: "trade successes / total trade opportunities over the engine-derived LEFT JOIN " +
-			"(match_id, steam_id) — a ratio, not a share, so it may exceed 100% (profile TradeRate note)",
+		name:           "trade_rate",
+		expr:           "SELECT ps.steam_id AS subject_key, '' AS dim, CASE WHEN COALESCE(mto.opps, 0) >= 10 THEN 1.0*ps.trade_kills / mto.opps END AS value FROM player_stats ps LEFT JOIN match_trade_opps mto ON mto.match_id = ps.match_id AND mto.steam_id = ps.steam_id WHERE ps.match_id = :match_id AND ps.steam_id <> '' AND NOT is_bot_key(ps.steam_id)",
+		scope:          "match",
+		format:         "percent",
+		shortName:      "",
+		interpretation: "trade kills / trade opportunities, NULL below 10 opportunities (DESIGN 4.4 Trade success rate)",
 		// join_test.go TestJoinedAcceptanceRatio's seed math: ratio =
 		// 3i/30i = 0.1 for i ≤ 6; Grace's stored opps = 0 and Heidi's
 		// absent row both surface as Value 0 beside N.
@@ -191,12 +191,12 @@ var builtinSeed = []struct {
 		rows:           8, wantAll: 2, wantLabels: eightLabels,
 	},
 	{
-		// D8: sum(trade_kills)/sum(deaths) = 3i/3i = 1 (100%) — a ratio
-		// over OWN deaths, unlike trade_rate's opportunities denominator.
-		name: "trade_rate_deaths", expr: "SELECT ps.steam_id AS subject_key, '' AS dim, 1.0*ps.trade_kills / NULLIF(COALESCE(f.deaths, 0), 0) AS value FROM player_stats ps LEFT JOIN (WITH k AS (SELECT e.match_id, e.round, e.attacker, e.victim, e.assister, e.weapon, e.headshot, e.assisted_flash, (e.victim <> '' AND e.attacker = e.victim AND e.weapon = 'World' AND dc.attacker IS NOT NULL) AS fake, sa.side AS a_side, sv.side AS v_side, ss.side AS s_side FROM events e LEFT JOIN (SELECT DISTINCT match_id, attacker, tick FROM events WHERE match_id = :match_id AND kind = 'player_disconnect') dc ON dc.match_id = e.match_id AND dc.attacker = e.victim AND dc.tick = e.tick LEFT JOIN round_player_sides sa ON sa.match_id = e.match_id AND sa.round = e.round AND sa.steam_id = e.attacker LEFT JOIN round_player_sides sv ON sv.match_id = e.match_id AND sv.round = e.round AND sv.steam_id = e.victim LEFT JOIN round_player_sides ss ON ss.match_id = e.match_id AND ss.round = e.round AND ss.steam_id = e.assister WHERE e.match_id = :match_id AND e.kind = 'kill' AND e.post_match = 0) SELECT match_id, victim AS steam_id, COUNT(*) AS deaths FROM k WHERE victim <> '' GROUP BY match_id, victim) f ON f.match_id = ps.match_id AND f.steam_id = ps.steam_id WHERE ps.match_id = :match_id AND ps.steam_id <> '' AND NOT is_bot_key(ps.steam_id)",
+		// Traded-death rate: sum(traded)/sum(mate_deaths) = 3i/6i = 0.5 for
+		// i ≤ 6; Grace (mate_deaths 0) and Heidi (absent row) are NULL → 0.
+		name: "trade_rate_deaths", expr: "SELECT ps.steam_id AS subject_key, '' AS dim, 1.0*COALESCE(mto.traded, 0) / NULLIF(mto.mate_deaths, 0) AS value FROM player_stats ps LEFT JOIN match_trade_opps mto ON mto.match_id = ps.match_id AND mto.steam_id = ps.steam_id WHERE ps.match_id = :match_id AND ps.steam_id <> '' AND NOT is_bot_key(ps.steam_id)",
 		scope: "match", format: "percent", shortName: "Trade%",
-		interpretation: "trades as a share of the player's own deaths (corpus: equal → 1)",
-		rows:           8, wantAll: 1, wantLabels: eightLabels,
+		interpretation: "the player's avenged deaths / the player's deaths with a teammate alive (corpus: 0.5 for i ≤ 6)",
+		rows:           8, wantValues: []float64{0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0, 0}, wantLabels: eightLabels,
 	},
 	{
 		// D2: sum(total_damage) with the `rounds` DENOMINATOR at profile
@@ -367,13 +367,40 @@ var builtinSeed = []struct {
 		wantLabels: eightLabels,
 	},
 	{
-		// missed = i per match for i ≤ 6, Grace stored-zero, Heidi
-		// absent (LEFT JOIN → NULL → 0 beside N), exactly like
-		// TestJoinedAcceptanceRatio's opps side.
-		name: "missed_trades", expr: "SELECT ps.steam_id AS subject_key, '' AS dim, mto.missed AS value FROM player_stats ps LEFT JOIN match_trade_opps mto ON mto.match_id = ps.match_id AND mto.steam_id = ps.steam_id WHERE ps.match_id = :match_id AND ps.steam_id <> '' AND NOT is_bot_key(ps.steam_id)",
+		// Trade attempt rate: sum(attempts)/sum(opps) = 3i/30i = 0.1 for
+		// i ≤ 6 (the gate: opps ≥ 10 on every match); Grace (opps 0) and
+		// Heidi (absent row) are NULL → 0.
+		name: "trade_attempt_rate", expr: "SELECT ps.steam_id AS subject_key, '' AS dim, CASE WHEN COALESCE(mto.opps, 0) >= 10 THEN 1.0*COALESCE(mto.attempts, 0) / mto.opps END AS value FROM player_stats ps LEFT JOIN match_trade_opps mto ON mto.match_id = ps.match_id AND mto.steam_id = ps.steam_id WHERE ps.match_id = :match_id AND ps.steam_id <> '' AND NOT is_bot_key(ps.steam_id)",
+		scope: "match", format: "percent", shortName: "",
+		interpretation: "trade attempts / trade opportunities, NULL below 10 opportunities (corpus: 0.1 for i ≤ 6)",
+		rows:           8, wantValues: []float64{0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0, 0},
+		wantLabels: eightLabels,
+	},
+	{
+		// Trade attempts: sum(attempts) = 3i for i ≤ 6 (attempts = i per
+		// match); Grace 0, Heidi absent → 0.
+		name: "trade_attempts", expr: "SELECT ps.steam_id AS subject_key, '' AS dim, COALESCE(mto.attempts, 0) AS value FROM player_stats ps LEFT JOIN match_trade_opps mto ON mto.match_id = ps.match_id AND mto.steam_id = ps.steam_id WHERE ps.match_id = :match_id AND ps.steam_id <> '' AND NOT is_bot_key(ps.steam_id)",
 		scope: "match", format: "int", shortName: "",
-		interpretation: "missed trade opps over the player_stats-anchored LEFT JOIN (corpus: 3i / 0 / 0)",
+		interpretation: "trade opportunities in which the player damaged the killer (corpus: 3i for i ≤ 6)",
 		rows:           8, wantValues: []float64{3, 6, 9, 12, 15, 18, 0, 0},
+		wantLabels: eightLabels,
+	},
+	{
+		// Traded deaths: sum(traded) = 3i for i ≤ 6 (traded = i per match).
+		name: "traded_deaths", expr: "SELECT ps.steam_id AS subject_key, '' AS dim, COALESCE(mto.traded, 0) AS value FROM player_stats ps LEFT JOIN match_trade_opps mto ON mto.match_id = ps.match_id AND mto.steam_id = ps.steam_id WHERE ps.match_id = :match_id AND ps.steam_id <> '' AND NOT is_bot_key(ps.steam_id)",
+		scope: "match", format: "int", shortName: "",
+		interpretation: "the player's deaths avenged by a teammate (corpus: 3i for i ≤ 6)",
+		rows:           8, wantValues: []float64{3, 6, 9, 12, 15, 18, 0, 0},
+		wantLabels: eightLabels,
+	},
+	{
+		// missed = (10i − i) = 9i per match, summed over the three matches
+		// = 27i for i ≤ 6; Grace (opps 0) floors at 0, Heidi (absent row)
+		// reads 0 beside N.
+		name: "missed_trades", expr: "SELECT ps.steam_id AS subject_key, '' AS dim, MAX(COALESCE(mto.opps, 0) - ps.trade_kills, 0) AS value FROM player_stats ps LEFT JOIN match_trade_opps mto ON mto.match_id = ps.match_id AND mto.steam_id = ps.steam_id WHERE ps.match_id = :match_id AND ps.steam_id <> '' AND NOT is_bot_key(ps.steam_id)",
+		scope: "match", format: "int", shortName: "",
+		interpretation: "trade opportunities not converted into a trade kill (corpus: 27i for i ≤ 6, 0 / 0)",
+		rows:           8, wantValues: []float64{27, 54, 81, 108, 135, 162, 0, 0},
 		wantLabels: eightLabels,
 	},
 	{

@@ -37,7 +37,8 @@ var tableNotes = map[string]string{
 	"player_round_stats":    "per-player per-round stats: KAST components, traded/survived, damage, spend",
 	"kill_tags":             "detected kill tags (opening/trade/traded/untraded) between two players",
 	"utility_events":        "grenade throws/detonations: damage, flash ms, site",
-	"match_trade_opps":      "per-match stored trade-opportunity counts per player (opps = profile Trade-rate denominator, missed = Combat badge) — written by analytics.Compute under the match's rule version",
+	"match_trade_opps":      "per-match stored trade counts per player (opps = trade opportunities, attempts, traded = own deaths avenged, mate_deaths = own deaths with a teammate alive) — written by analytics.Compute under the match's rule version",
+	"death_positions":       "the death-tick positions: the victim (alive 0) at each death and every living participant at that tick (x, y, z NULL when unknown) — the trade-opportunity input",
 	"player_career":         "cross-match career rollup per SteamID64 (rebuilt after imports)",
 	"saved_filters":         "saved analytics filter presets",
 	"analysis_config":       "single-row analysis rule thresholds (trade window, eco, rule version)",
@@ -69,7 +70,7 @@ var columnNotes = map[string]map[string]string{
 		"assisted_flash": "kill was flash-assisted (victim blinded by the assister's flash)",
 		"headshot":       "0/1 kill flag",
 		"pos_x":          "world position when the event carried one (NULL otherwise; sidecar has full tracks)",
-		"detail_json":    "per-kind payload JSON; kill events carry nearDist = the nearest living teammate of the victim to the killer at the death tick (world units, -1 sentinel when unmeasurable) — the trade-opportunity distance gate",
+		"detail_json":    "per-kind payload JSON (kill events carry the killer, victim and assister names)",
 	},
 	"rounds": {
 		"winner": "ct|t|'' (empty = unresolved)",

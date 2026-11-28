@@ -360,69 +360,42 @@ func bombPos(gs *demoinfocs.GameState) (px, py, pz *float64) {
 	return posPtrs(gs.Bomb().Position())
 }
 
-// livingTeammatePos returns the world positions of the victim's teammates
-// who are still alive at this instant — the players who could have traded
-// the killer. The victim and the killer are excluded (a player cannot
-// trade himself; in a teamkill the killer IS a victim's teammate, so the
-// exclusion matters there too). Teammates without a known position (the
-// zero vector — same convention as posPtrs) are skipped rather than
-// guessed. A victim with no known team yields nothing.
-func livingTeammatePos(gs *demoinfocs.GameState, killer, victim *common.Player) []r3.Vector {
-	if victim == nil {
-		return nil
-	}
-	team := victim.Team
-	if team != common.TeamCounterTerrorists && team != common.TeamTerrorists {
-		return nil
-	}
+// livingPos is one living participant at a death tick: the player's key,
+// and its world position (known=false when the source had none).
+type livingPos struct {
+	key   uint64
+	pos   r3.Vector
+	known bool
+}
+
+// alivePositions returns every participant alive at this death tick, with
+// the position it stood at, for the death_positions rows (the trade
+// opportunity input: analytics.Compute tests each living teammate of the
+// victim against the victim's death position). The victim is excluded: its
+// own row is written from the kill's death position. Players with no key
+// are skipped; a zero vector is an unknown position (the posPtrs
+// convention) and is kept with known=false, so the teammate still counts as
+// alive for the traded-death denominator.
+func alivePositions(gs *demoinfocs.GameState, victim *common.Player) []livingPos {
 	if gs == nil {
 		return nil
 	}
-	var out []r3.Vector
-	for _, p := range gs.Participants().TeamMembers(team) {
-		if p == nil || !p.IsAlive() {
-			continue
+	var out []livingPos
+	for _, team := range []common.Team{common.TeamCounterTerrorists, common.TeamTerrorists} {
+		for _, p := range gs.Participants().TeamMembers(team) {
+			if p == nil || !p.IsAlive() || p == victim {
+				continue
+			}
+			key := playerKey(p)
+			if key == 0 {
+				continue
+			}
+			pos := p.Position()
+			known := !(pos.X == 0 && pos.Y == 0 && pos.Z == 0)
+			out = append(out, livingPos{key: key, pos: pos, known: known})
 		}
-		if p == victim || (killer != nil && p == killer) {
-			continue
-		}
-		pos := p.Position()
-		if pos.X == 0 && pos.Y == 0 && pos.Z == 0 {
-			continue
-		}
-		out = append(out, pos)
 	}
 	return out
-}
-
-// nearTeammateDist measures the trade-opportunity proximity of a death:
-// the shortest distance from the KILLER's position to any of the victim's
-// then-living teammates — how close someone was to actually trading the
-// killer. The zero vector means "no position known" (the posPtrs
-// convention), so an unknown killer position or teammates without
-// positions yield -1: the sentinel the trade-opportunity counts treat
-// as "not countable" (analytics.tradeOppCounts — its in-range gate in
-// tradeopps.go). Rounded to one decimal — the
-// value rides in the kill event's detail_json, which the Replay detail
-// pane renders.
-func nearTeammateDist(killer r3.Vector, mates []r3.Vector) float64 {
-	if killer.X == 0 && killer.Y == 0 && killer.Z == 0 {
-		return -1
-	}
-	best := -1.0
-	for _, m := range mates {
-		if m.X == 0 && m.Y == 0 && m.Z == 0 {
-			continue
-		}
-		d := killer.Distance(m)
-		if best < 0 || d < best {
-			best = d
-		}
-	}
-	if best < 0 {
-		return -1
-	}
-	return math.Round(best*10) / 10
 }
 
 // detailJSON marshals a compact derived detail object. Values are plain

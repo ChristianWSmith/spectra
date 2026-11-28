@@ -108,7 +108,7 @@ func TestComputeTradeKillsDefaultAndConfigurable(t *testing.T) {
 	}
 
 	base := func(window float64) Config {
-		return Config{TradeWindowS: window, EcoFullBuy: 20000, EcoForce: 10000, RuleVersion: 1}
+		return Config{TradeWindowS: window, EcoFullBuy: 20000, EcoForce: 10000, TradeOppDistance: 1000, RuleVersion: 1}
 	}
 	// Default config: recomputed == extractor's stored output.
 	if err := Compute(st, id, base(5.0)); err != nil {
@@ -189,5 +189,17 @@ func tradeFixture() *models.ExtractedMatch {
 			{Tick: 100, Round: 1, Kind: models.EventKill, Attacker: "X", Victim: "A", Weapon: "ak47"},
 			{Tick: 356, Round: 1, Kind: models.EventKill, Attacker: "B", Victim: "X", Weapon: "ak47"},
 		},
+		// The opportunity input (death_positions): at tick 100 Bob (ct) stands
+		// 100u from Alice's death, inside the radius, so he may trade; at tick
+		// 356 Xavier's death has no living teammate.
+		DeathPositions: []models.DeathPosition{
+			{Round: 1, Tick: 100, SteamID: "A", X: tradeF(0), Y: tradeF(0), Z: tradeF(0), Alive: false},
+			{Round: 1, Tick: 100, SteamID: "B", X: tradeF(100), Y: tradeF(0), Z: tradeF(0), Alive: true},
+			{Round: 1, Tick: 100, SteamID: "X", X: tradeF(500), Y: tradeF(0), Z: tradeF(0), Alive: true},
+			{Round: 1, Tick: 356, SteamID: "X", X: tradeF(500), Y: tradeF(0), Z: tradeF(0), Alive: false},
+			{Round: 1, Tick: 356, SteamID: "B", X: tradeF(100), Y: tradeF(0), Z: tradeF(0), Alive: true},
+		},
 	}
 }
+
+func tradeF(v float64) *float64 { return &v }

@@ -209,6 +209,26 @@ CREATE TABLE IF NOT EXISTS death_inventory (
 -- the zone has no hull. Membership is decided at query time in the metric's
 -- SQL: among the zones whose hull (map_zone_planes) contains the point, the
 -- one whose centroid is nearest; else the zone whose centroid is nearest.
+-- death_positions: where every living player stood at each counted death
+-- tick, and where the victim fell (the trade-opportunity input). Written at
+-- import (store.SaveExtracted from the extractor's kill handler) for the
+-- death tick ONLY, never every tick. One row per ALIVE player at that tick
+-- plus one row for the victim (alive = 0, x/y/z = the death position). x/y/z
+-- are NULL when the source had no position for that player. A player with no
+-- row at a tick was dead then (or not in the round). Rows of two deaths in the
+-- same tick collapse onto one (match_id, tick, steam_id) key.
+CREATE TABLE IF NOT EXISTS death_positions (
+	match_id INTEGER NOT NULL REFERENCES matches(id) ON DELETE CASCADE,
+	round INTEGER NOT NULL,
+	tick INTEGER NOT NULL,
+	steam_id TEXT NOT NULL,
+	x REAL,
+	y REAL,
+	z REAL,
+	alive INTEGER NOT NULL DEFAULT 1,
+	PRIMARY KEY (match_id, tick, steam_id)
+);
+
 CREATE TABLE IF NOT EXISTS map_zones (
 	map TEXT NOT NULL,
 	zone_id INTEGER NOT NULL DEFAULT 0,
@@ -480,42 +500,46 @@ CREATE TABLE IF NOT EXISTS player_round_stats (
 );
 CREATE INDEX IF NOT EXISTS idx_player_round_stats_player ON player_round_stats(match_id, steam_id);
 
--- Trade-opportunity counts: the two distance-derived per-player metrics,
--- written by analytics.Compute (store.ReplaceTradeOpps — one tx per
--- match) under the match's rule version. Owner ruling 2026-11-12: every
--- rules-derived value is STORED at analyze time (AGENTS.md
--- "Analysis-rule derived values") — the retired query-time json_extract
--- gates (the TradeOppMissed subquery formerly in GetCombatStats and
--- CountPlayerTradeOpportunities, the latter an O(library) scan per
--- profile open) survive only as reference oracles in internal/analytics'
--- equivalence test. Defined ABOVE the Tier-1 index block so its
--- steam_id-leading index can live there (library-wide convention).
+-- Trade counts per player per match, written by analytics.Compute
+-- (store.ReplaceTradeOpps — one tx per match) under the match's rule version.
+-- Every rules-derived value is STORED at analyze time (AGENTS.md
+-- "Analysis-rule derived values"). Defined ABOVE the Tier-1 index block so
+-- its steam_id-leading index can live there (library-wide convention).
 --
---   opps   per player: enemy kills in counted rounds (warmup/pregame
---          out; killer and victim both have freeze-end side samples in
---          ct/t and they differ) whose VICTIM was this player's teammate
---          that round, where the player was alive at the death tick (no
---          own death at/before it in that round) and the kill's
---          detail_json.nearDist (extract-measured, config-independent)
---          falls in [0, analysis_config.trade_opp_distance] — the
---          profile Trade-rate denominator, SUMmed library-wide.
---   missed per player: this player's 'untraded' kill_tags whose paired
---          kill event's nearDist falls in the same range — Combat's
---          "trade opportunities missed" badge (the distance-gated subset
---          of the ungated untraded count, the `untraded_deaths` metric).
+-- The trade window is analysis_config.trade_window_s; the opportunity radius
+-- is analysis_config.trade_opp_distance (1000 world units, inclusive). A
+-- TRADE OPPORTUNITY is a teammate death (an enemy kill in a counted round)
+-- for which the player was alive at the death tick (death_positions) and
+-- within the radius of the victim's death position. One opportunity per
+-- teammate death.
 --
--- HUMANS ONLY (is_bot = 0): both read surfaces drop bots, so a bot's
--- counts are not stored. SPARSE: a player with both counts at 0 writes
--- no row — reads treat "no row" as 0 (like a missing player_stats row).
--- A trade_opp_distance change bumps rule_version (SetConfig) → the
--- match is behind → RecomputeAll rewrites these rows; there is no
--- ensure/ALTER path (pre-release policy: a DB that lacks this table is
--- wiped + re-imported, never migrated).
+--   opps         opportunities (above).
+--   attempts     opportunities in which the player damaged the killer
+--                (enemy 'damage' event by the player on the killer) within
+--                the trade window after the death tick.
+--   traded       the player's own deaths answered by a teammate killing the
+--                killer within the window (the 'traded' kill_tags rows where
+--                the player is the victim). Numerator of Traded-death rate.
+--   mate_deaths  the player's deaths (kills with the player as victim) in
+--                counted rounds at which at least one teammate was alive
+--                (death_positions). Denominator of Traded-death rate.
+--
+-- The trade KILL count is not stored here: a kill by an opportunity within
+-- the window is counted into player_stats.trade_kills (analytics.Compute).
+--
+-- HUMANS ONLY (is_bot = 0): bots are not stored. SPARSE: a player with all
+-- four counts at 0 writes no row — reads treat "no row" as 0.
+-- A trade_opp_distance or trade_window_s change bumps rule_version
+-- (SetConfig) → the match is behind → RecomputeAll rewrites these rows.
+-- Pre-release policy: a DB that lacks this shape is wiped + re-imported,
+-- never migrated.
 CREATE TABLE IF NOT EXISTS match_trade_opps (
 	match_id INTEGER NOT NULL REFERENCES matches(id) ON DELETE CASCADE,
 	steam_id TEXT NOT NULL,
 	opps INTEGER NOT NULL DEFAULT 0,
-	missed INTEGER NOT NULL DEFAULT 0,
+	attempts INTEGER NOT NULL DEFAULT 0,
+	traded INTEGER NOT NULL DEFAULT 0,
+	mate_deaths INTEGER NOT NULL DEFAULT 0,
 	PRIMARY KEY (match_id, steam_id)
 );
 
@@ -1106,10 +1130,25 @@ CREATE TABLE IF NOT EXISTS builtin_overrides (
 -- player_ticks and is checked the same way: it is checked at the owner's
 -- wipe gate, not before it (ruling 24).
 INSERT OR IGNORE INTO metrics (name, title, short_name, expr, format, doc, origin, created_at) VALUES
-('trade_rate', 'Trade rate', '',
- 'SELECT ps.steam_id AS subject_key, '''' AS dim, 1.0*ps.trade_kills / NULLIF(mto.opps, 0) AS value FROM player_stats ps LEFT JOIN match_trade_opps mto ON mto.match_id = ps.match_id AND mto.steam_id = ps.steam_id WHERE ps.match_id = :match_id AND {{HUMAN:ps.steam_id}}',
+('trade_rate', 'Trade success rate', '',
+ 'SELECT ps.steam_id AS subject_key, '''' AS dim, CASE WHEN COALESCE(mto.opps, 0) >= 10 THEN 1.0*ps.trade_kills / mto.opps END AS value FROM player_stats ps LEFT JOIN match_trade_opps mto ON mto.match_id = ps.match_id AND mto.steam_id = ps.steam_id WHERE ps.match_id = :match_id AND {{HUMAN:ps.steam_id}}',
  'percent',
- 'Formula: sum(trade_kills) / sum(match_trade_opps.opps) — trade successes ÷ trade opportunities, addressed per player over the joined sources — a ratio, so it may top 100%.',
+ 'Formula: sum(trade_kills) / sum(match_trade_opps.opps) — trade kills ÷ trade opportunities, addressed per player over the joined sources. NULL below 10 opportunities (the UI shows a tilde).',
+ 'builtin', CURRENT_TIMESTAMP),
+('trade_attempt_rate', 'Trade attempt rate', '',
+ 'SELECT ps.steam_id AS subject_key, '''' AS dim, CASE WHEN COALESCE(mto.opps, 0) >= 10 THEN 1.0*COALESCE(mto.attempts, 0) / mto.opps END AS value FROM player_stats ps LEFT JOIN match_trade_opps mto ON mto.match_id = ps.match_id AND mto.steam_id = ps.steam_id WHERE ps.match_id = :match_id AND {{HUMAN:ps.steam_id}}',
+ 'percent',
+ 'Formula: sum(match_trade_opps.attempts) / sum(match_trade_opps.opps) — trade attempts ÷ trade opportunities, addressed per player. NULL below 10 opportunities.',
+ 'builtin', CURRENT_TIMESTAMP),
+('trade_attempts', 'Trade attempts', '',
+ 'SELECT ps.steam_id AS subject_key, '''' AS dim, COALESCE(mto.attempts, 0) AS value FROM player_stats ps LEFT JOIN match_trade_opps mto ON mto.match_id = ps.match_id AND mto.steam_id = ps.steam_id WHERE ps.match_id = :match_id AND {{HUMAN:ps.steam_id}}',
+ 'int',
+ 'Formula: sum(match_trade_opps.attempts) — trade opportunities in which the player damaged the killer inside the trade window, addressed per player (no partition).',
+ 'builtin', CURRENT_TIMESTAMP),
+('traded_deaths', 'Traded deaths', '',
+ 'SELECT ps.steam_id AS subject_key, '''' AS dim, COALESCE(mto.traded, 0) AS value FROM player_stats ps LEFT JOIN match_trade_opps mto ON mto.match_id = ps.match_id AND mto.steam_id = ps.steam_id WHERE ps.match_id = :match_id AND {{HUMAN:ps.steam_id}}',
+ 'int',
+ 'Formula: sum(match_trade_opps.traded) — the player''s deaths avenged by a teammate killing the killer inside the trade window, addressed per player (no partition).',
  'builtin', CURRENT_TIMESTAMP),
 -- match-scope dogfooding set (D1/D4/D5/D6/D7/D8): the four converted
 -- scoreboard columns plus the Combat Entry%/Trade% pair — recompute
@@ -1158,10 +1197,10 @@ ORDER BY p.steam_id',
  'float2',
  'Formula: sum(kills) / sum(deaths) — kills per death, addressed per player — no deaths → 0, where the scoreboard''s K/D shows the kill count.',
  'builtin', CURRENT_TIMESTAMP),
-('trade_rate_deaths', 'Trade%', 'Trade%',
- 'SELECT ps.steam_id AS subject_key, '''' AS dim, 1.0*ps.trade_kills / NULLIF(COALESCE(f.deaths, 0), 0) AS value FROM player_stats ps LEFT JOIN (WITH {{KILLS_CTE}} SELECT match_id, victim AS steam_id, COUNT(*) AS deaths FROM k WHERE victim <> '''' GROUP BY match_id, victim) f ON f.match_id = ps.match_id AND f.steam_id = ps.steam_id WHERE ps.match_id = :match_id AND {{HUMAN:ps.steam_id}}',
+('trade_rate_deaths', 'Traded-death rate', 'Trade%',
+ 'SELECT ps.steam_id AS subject_key, '''' AS dim, 1.0*COALESCE(mto.traded, 0) / NULLIF(mto.mate_deaths, 0) AS value FROM player_stats ps LEFT JOIN match_trade_opps mto ON mto.match_id = ps.match_id AND mto.steam_id = ps.steam_id WHERE ps.match_id = :match_id AND {{HUMAN:ps.steam_id}}',
  'percent',
- 'Formula: sum(trade_kills) / sum(deaths) — trade kills ÷ the player''s own deaths, addressed per player — a ratio, not a share; may top 100% (see Trade rate).',
+ 'Formula: sum(match_trade_opps.traded) / sum(match_trade_opps.mate_deaths) — the player''s deaths avenged by a teammate ÷ the player''s deaths with at least one teammate alive, addressed per player. NULL with no such deaths. No favorable direction.',
  'builtin', CURRENT_TIMESTAMP),
 -- profile-scope dogfooding set (D2/D3/D5/D6/D9/D10/D11/D12): inert
 -- until their surface converts — nothing reads a profile-scope seed yet.
@@ -1284,12 +1323,12 @@ fold AS (
 ('trade_kills', 'Trade kills', 'Trade',
  'SELECT ps.steam_id AS subject_key, '''' AS dim, ps.trade_kills AS value FROM player_stats ps WHERE ps.match_id = :match_id AND {{HUMAN:ps.steam_id}}',
  'int',
- 'Formula: sum(trade_kills) — kills that answered a teammate''s death inside the trade window, addressed per player — the Trade column and Trade rate''s numerator.',
+ 'Formula: sum(trade_kills) — kills of the killer of a teammate''s death inside the trade window by a player who was a trade opportunity for that death, addressed per player — the Trade column and Trade success rate''s numerator.',
  'builtin', CURRENT_TIMESTAMP),
 ('missed_trades', 'Missed trades', '',
- 'SELECT ps.steam_id AS subject_key, '''' AS dim, mto.missed AS value FROM player_stats ps LEFT JOIN match_trade_opps mto ON mto.match_id = ps.match_id AND mto.steam_id = ps.steam_id WHERE ps.match_id = :match_id AND {{HUMAN:ps.steam_id}}',
+ 'SELECT ps.steam_id AS subject_key, '''' AS dim, MAX(COALESCE(mto.opps, 0) - ps.trade_kills, 0) AS value FROM player_stats ps LEFT JOIN match_trade_opps mto ON mto.match_id = ps.match_id AND mto.steam_id = ps.steam_id WHERE ps.match_id = :match_id AND {{HUMAN:ps.steam_id}}',
  'int',
- 'Formula: sum(match_trade_opps.missed) — teammate deaths nobody answered inside the window, addressed per player over the joined sources — zero opportunities still shows 0.',
+ 'Formula: sum(match_trade_opps.opps) - sum(trade_kills), floored at 0 — trade opportunities that did not become a trade kill, addressed per player; zero opportunities still shows 0.',
  'builtin', CURRENT_TIMESTAMP),
 ('kill_tag_opening', 'Opening kill tags', '',
  'SELECT grp AS subject_key, '''' AS dim, v AS value FROM (SELECT match_id AS mid, a_steam AS grp, SUM(CASE WHEN (kind = ''opening'') THEN 1 ELSE 0 END) AS v FROM kill_tags WHERE kill_tags.match_id = :match_id AND ({{HUMAN:a_steam:kill_tags.a_steam}}) GROUP BY mid, grp ORDER BY mid, grp) WHERE mid = :match_id',

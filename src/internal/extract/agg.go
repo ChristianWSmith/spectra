@@ -6,7 +6,6 @@ import (
 
 	"github.com/ChristianWSmith/spectra/internal/analytics"
 	"github.com/ChristianWSmith/spectra/internal/models"
-	"github.com/golang/geo/r3"
 )
 
 // headerInfo holds the demo header fields captured from the CDemoFileHeader
@@ -258,6 +257,10 @@ type agg struct {
 	// deathInventory is the full victim inventory at each kill of a
 	// counted round (deathInventoryRows) — one row per held item.
 	deathInventory []models.DeathInventoryItem
+
+	// deathPositions are the death-tick positions (addDeathPositions): the
+	// victim's death position and every living participant's position.
+	deathPositions []models.DeathPosition
 
 	// firstMoney is each player's earliest tick sample per counted round
 	// (noteTickMoney): the source of money_start (applyFirstTickMoney).
@@ -772,11 +775,9 @@ type killInfo struct {
 	// heatmap plots where the killer was, the deaths heatmap where the
 	// victim fell.
 	attackerPosX, attackerPosY, attackerPosZ *float64
-	// matePos are the world positions of the victim's living teammates at
-	// the death tick (killer/victim excluded, unknown positions dropped):
-	// the raw input for the trade-opportunity proximity stored on the kill
-	// event as detail_json.nearDist (config-independent, measured once).
-	matePos []r3.Vector
+	// alivePos are every participant alive at the death tick (the victim
+	// excluded): the death_positions rows for this death.
+	alivePos []livingPos
 	// inv is the victim's inventory AT the kill tick (dropInventory —
 	// names + gun ammo), the input for the death-drop inference below.
 	inv []inventoryItem
@@ -787,25 +788,38 @@ type killInfo struct {
 	hasKit bool
 }
 
+// addDeathPositions records one death's tick state: the victim (alive 0)
+// at the death position, then every participant alive at that tick. Rows
+// are for the death tick only (never every tick). A row whose position is
+// unknown carries NULL coordinates. Counted rounds only: the caller's
+// discarding gate runs first.
+func (a *agg) addDeathPositions(k killInfo) {
+	round := a.evRound()
+	if victim := keyStr(k.victimKey); victim != "" {
+		a.deathPositions = append(a.deathPositions, models.DeathPosition{
+			Round: round, Tick: k.tick, SteamID: victim,
+			X: k.posX, Y: k.posY, Z: k.posZ, Alive: false,
+		})
+	}
+	for _, lp := range k.alivePos {
+		x, y, z := posPtrs(lp.pos)
+		if !lp.known {
+			x, y, z = nil, nil, nil
+		}
+		a.deathPositions = append(a.deathPositions, models.DeathPosition{
+			Round: round, Tick: k.tick, SteamID: keyStr(lp.key),
+			X: x, Y: y, Z: z, Alive: true,
+		})
+	}
+}
+
 func (a *agg) kill(k killInfo) {
 	if a.discarding {
 		// Knife/warmup/post-match round: no row, no stat — discarded at
 		// ingest (agg.roundStart).
 		return
 	}
-	// Trade-opportunity proximity (config-independent, measured once at
-	// extract time): the closest living teammate of the victim to the
-	// KILLER at this death tick, -1 when nobody is measurable. Stored on
-	// the kill event as detail_json.nearDist; analytics.Compute gates
-	// the stored "Missed trades" count on it against
-	// analysis_config.trade_opp_distance (store.match_trade_opps).
-	nearDist := -1.0
-	if k.attackerPosX != nil && k.attackerPosY != nil && k.attackerPosZ != nil {
-		nearDist = nearTeammateDist(
-			r3.Vector{X: *k.attackerPosX, Y: *k.attackerPosY, Z: *k.attackerPosZ},
-			k.matePos,
-		)
-	}
+	a.addDeathPositions(k)
 	a.addEvent(models.Event{
 		Tick:          k.tick,
 		Kind:          models.EventKill,
@@ -831,7 +845,6 @@ func (a *agg) kill(k killInfo) {
 			"killer":   k.killerName,
 			"victim":   k.victimName,
 			"assister": k.assisterName,
-			"nearDist": nearDist,
 		}),
 	}, "player_death")
 

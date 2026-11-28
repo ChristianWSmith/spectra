@@ -1,173 +1,230 @@
 package analytics
 
 import (
+	"math"
+
 	"github.com/ChristianWSmith/spectra/internal/models"
 	"github.com/ChristianWSmith/spectra/internal/store"
 )
 
-// Trade-opportunity counts: the two distance-derived per-player metrics
-// of one match, stored in match_trade_opps by Compute (owner ruling
-// 2026-11-12 — AGENTS.md "Analysis-rule derived values": every
-// rules-derived value is STORED at analyze time; read-time thresholding
-// of rule outputs is forbidden). This file is the ONE implementation of
-// both predicates; the stored numbers are read back ONLY as metric rows
+// Trade counts of one match (DESIGN 4.4), stored in match_trade_opps and
+// player_stats.trade_kills by Compute. Every rules-derived value is STORED
+// at analyze time (AGENTS.md "Analysis-rule derived values"); this file is
+// the ONE implementation of the predicates.
 //
-// Both counts replicate, exactly, the two query-time SQL derivations
-// retired on 2026-11-12 — kept verbatim as reference oracles in
-// tradeopps_equivalence_test.go, which pins stored == oracle on
-// synthetic fixtures:
+// Definitions, with cfg.TradeWindowS (window, in ticks) and
+// cfg.TradeOppDistance (radius, world units, inclusive):
 //
-//   - opps (the retired store.CountPlayerTradeOpportunities — an
-//     O(library) scan per profile open, 8.16 s @1k / 77.9 s @10k
-//     matches): for
-//     each kill d of the match where
-//       · d.kind = 'kill', attacker <> '' and attacker <> victim
-//         (world kills and suicides excluded);
-//       · d.round exists in rounds (every stored round is counted —
-//         knife/warmup rounds are discarded at ingest);
-//       · attacker AND victim both have a freeze-end side sample for
-//         that round (round_player_sides EXISTS), both in {ct,t}, and
-//         the two differ (enemy kill);
-//       · d's OWN detail_json.nearDist is within [0, distance]
-//         (HasNear && 0 <= near <= distance — BETWEEN is inclusive on
-//         both ends, 0 and the exact radius included);
-//     count d once for every HUMAN player P where
-//       · P has a side sample that round EQUAL to the victim's side
-//         (missing sample ≠ equal — a player without a sample never
-//         counts; a player on the attacker's side never counts);
-//       · P <> d.victim (the victim's own death is never his
-//         opportunity);
-//       · P was ALIVE at the death tick: no kill in THAT round has
-//         victim = P and tick <= d.tick (round-scoped, as the SQL's
-//         `pd.round = d.round` was — a death in an earlier round does
-//         not make P unavailable in this one).
+//   - A TRADE OPPORTUNITY for a death is a teammate of the victim who was
+//     alive at the death tick and within the radius of the victim's death
+//     position. The death is an enemy kill in a counted round (killer and
+//     victim both have freeze-end sides, in ct/t, and they differ). One
+//     opportunity per teammate death; humans only.
+//   - opps: the opportunities of the player.
+//   - attempts: opportunities in which the player damaged the killer within
+//     the window after the death tick ('damage' events, player → killer).
+//   - kills (player_stats.trade_kills): opportunities in which the player
+//     killed the killer within the window ('kill' events, player → killer).
+//   - traded: the player's deaths answered inside the window — a teammate of
+//     the victim killed the killer (the 'traded' kill tag, victim side), for
+//     enemy kills only.
+//   - mate_deaths: the player's deaths in counted rounds at which at least
+//     one teammate was alive at the death tick.
 //
-//   - missed (the retired store.GetCombatStats TradeOppMissed subquery
-//     — gone since W2b; its oracle is legacyMissedSQL below): for each
-//     kill tag of the match with kind = 'untraded' and b_steam <> '',
-//     find the paired kill event — same tick, attacker = a_steam,
-//     victim = b_steam, the FIRST such row in events.id order (the SQL's
-//     LIMIT 1) — and count 1 for b_steam when that kill's nearDist is
-//     within [0, distance]. Kill tags are shared input (the pass that
-//     wrote match_trade_opps' neighbors wrote them): a traded/opening
-//     death never reaches this count.
-//
-// HUMANS ONLY: rows are written for is_bot = 0 players only. The read
-// surfaces drop bots anyway (roster reads are HumansOnly; profiles are
-// human; the retired combat read's humans-only base rows — its
-// decision 5 — left with the m3 migration, plan §7 M3) — the retired
-// queries computed a
-// bot's count and then discarded it; it is simply not stored now
-// (pinned by the equivalence test's bot case).
+// Liveness is read from death_positions: a participant has a row at a
+// death tick iff it was alive then (the victim's own row is alive = 0). A
+// participant killed at that same tick is not treated as alive, even if the
+// same-tick snapshot recorded it. A row whose position is NULL is alive but
+// cannot be within the radius.
 //
 // Zero counts write no row (ReplaceTradeOpps is sparse): a match with
-// nothing to count — a zero-round match, or every gate unmet — leaves no
-// rows, and every read treats "no row" as 0.
+// nothing to count leaves no rows, and every read treats "no row" as 0.
 
-// tradeOppCounts derives opps and missed per human player of one match
-// under distance (cfg.TradeOppDistance, world units) — see the file
-// comment for the exact predicates and their retired-SQL provenance.
-// Input: the match's kills with their nearDist payloads (events.id
-// order), its rounds, the freeze-end side samples, the just-computed
-// kill tags pass, and the roster.
+// tradeOppCounts derives the per-player trade counts and the per-player trade
+// kills of one match. Inputs: the typed events (kills and damage), the
+// counted rounds, the freeze-end sides, the kill tags (for 'traded'), the
+// death positions, the roster and the config (window and radius).
 func tradeOppCounts(
-	kills []store.KillNearDist,
-	rounds []models.RoundInfo,
+	evs []models.Event,
+	rounds []RoundInfo,
 	sides map[int]map[string]string,
-	engs []models.KillTag,
-	players []models.PlayerRef,
-	distance int,
-) (opps, missed map[string]int) {
-	// The [0, distance] BETWEEN, inclusive on both ends (0 and the exact
-	// radius count; HasNear covers the NULL cases — malformed payload,
-	// missing key, non-numeric value).
-	inRange := func(near float64, has bool) bool {
-		return has && near >= 0 && near <= float64(distance)
-	}
-
+	engs []KillTag,
+	deathPos []models.DeathPosition,
+	players []PlayerRef,
+	cfg Config,
+) (counts map[string]store.TradeCounts, kills map[string]int) {
 	humans := map[string]bool{}
 	for _, p := range players {
 		if !p.IsBot && p.SteamID != "" {
 			humans[p.SteamID] = true
 		}
 	}
-
-	// Counted rounds that EXIST (the retired SQL joined rounds — a kill
-	// whose round row is absent never counted). Every stored round is
-	// counted (the extractor discards knife/warmup rounds at ingest), so
-	// the set is just the round numbers.
 	counted := map[int]bool{}
-	for _, r := range rounds {
+	for _, r := range CountedRounds(rounds) {
 		counted[r.Number] = true
 	}
+	window := cfg.ticks(cfg.TradeWindowS)
+	radius := float64(cfg.TradeOppDistance)
 
-	// Deaths per player per round (round-scoped aliveness for the
-	// `NOT EXISTS pd.tick <= d.tick` check — every kill row counts,
-	// whatever its nearDist).
-	deaths := map[string]map[int][]int{}
-	for _, k := range kills {
-		if k.Victim == "" {
+	type tickKey struct {
+		round int
+		tick  int
+	}
+	type pairKey struct {
+		round    int
+		attacker string
+		victim   string
+	}
+
+	// Death-tick snapshot: the rows of each tick, and who died at it.
+	atTick := map[tickKey][]models.DeathPosition{}
+	diedAt := map[tickKey]map[string]bool{}
+	for _, d := range deathPos {
+		k := tickKey{d.Round, d.Tick}
+		atTick[k] = append(atTick[k], d)
+	}
+	// Damage and kill ticks per (round, attacker, victim) of counted rounds.
+	damageTicks := map[pairKey][]int{}
+	killTicks := map[pairKey][]int{}
+	for _, e := range evs {
+		if !counted[e.Round] || e.Attacker == "" || e.Victim == "" || e.Attacker == e.Victim {
 			continue
 		}
-		byRound := deaths[k.Victim]
-		if byRound == nil {
-			byRound = map[int][]int{}
-			deaths[k.Victim] = byRound
+		pk := pairKey{e.Round, e.Attacker, e.Victim}
+		switch e.Kind {
+		case models.EventKill:
+			killTicks[pk] = append(killTicks[pk], e.Tick)
+			k := tickKey{e.Round, e.Tick}
+			if diedAt[k] == nil {
+				diedAt[k] = map[string]bool{}
+			}
+			diedAt[k][e.Victim] = true
+		case models.EventDamage:
+			damageTicks[pk] = append(damageTicks[pk], e.Tick)
 		}
-		byRound[k.Round] = append(byRound[k.Round], k.Tick)
 	}
-	deadAt := func(sid string, round, tick int) bool {
-		for _, t := range deaths[sid][round] {
-			if t <= tick {
+	// A victim of any kill at the same tick is not alive for that tick's
+	// teammate checks.
+	killedAtTick := func(k tickKey, sid string) bool { return diedAt[k][sid] }
+	// hasTickIn reports whether any tick of the list lies in [lo, hi].
+	hasTickIn := func(ticks []int, lo, hi int) bool {
+		for _, t := range ticks {
+			if t >= lo && t <= hi {
 				return true
 			}
 		}
 		return false
 	}
 
-	opps = map[string]int{}
-	for _, k := range kills {
-		if !counted[k.Round] || k.Attacker == "" || k.Attacker == k.Victim {
-			continue
+	counts = map[string]store.TradeCounts{}
+	kills = map[string]int{}
+	bump := func(sid string, f func(*store.TradeCounts)) {
+		if !humans[sid] {
+			return
 		}
-		ks, okKS := sides[k.Round][k.Attacker]
-		vs, okVS := sides[k.Round][k.Victim]
-		if !okKS || !okVS || (ks != "ct" && ks != "t") || (vs != "ct" && vs != "t") || ks == vs {
-			continue
-		}
-		if !inRange(k.Near, k.HasNear) {
-			continue
-		}
-		for sid := range humans {
-			if sid == k.Victim || sides[k.Round][sid] != vs || deadAt(sid, k.Round, k.Tick) {
+		c := counts[sid]
+		f(&c)
+		counts[sid] = c
+	}
+
+	// Teammates of the victim alive at the death tick, with their positions.
+	type aliveRow struct {
+		steam string
+		pos   models.DeathPosition
+	}
+	aliveMates := func(k tickKey, side string, exclude string, sd map[string]string) []aliveRow {
+		var out []aliveRow
+		for _, d := range atTick[k] {
+			if !d.Alive || d.SteamID == exclude || killedAtTick(k, d.SteamID) || sd[d.SteamID] != side {
 				continue
 			}
-			opps[sid]++
+			out = append(out, aliveRow{steam: d.SteamID, pos: d})
+		}
+		return out
+	}
+
+	// Every death of a counted round: a teammate alive at the death tick
+	// makes it a mate-death of the victim; an enemy kill feeds the
+	// opportunity rule below.
+	seenDeath := map[tickKey]map[string]bool{}
+	for _, e := range evs {
+		if e.Kind != models.EventKill || !counted[e.Round] || e.Victim == "" {
+			continue
+		}
+		vs := sides[e.Round][e.Victim]
+		if vs != "ct" && vs != "t" {
+			continue
+		}
+		k := tickKey{e.Round, e.Tick}
+		if seenDeath[k] == nil {
+			seenDeath[k] = map[string]bool{}
+		}
+		if seenDeath[k][e.Victim] {
+			continue // a duplicate kill row of the same death
+		}
+		seenDeath[k][e.Victim] = true
+		if len(aliveMates(k, vs, e.Victim, sides[e.Round])) > 0 {
+			bump(e.Victim, func(c *store.TradeCounts) { c.MateDeaths++ })
+		}
+	}
+	// 'traded' kill tags are victim-side rows of enemy kills (a = killer,
+	// b = victim); a teamkill never answers a death, so it is not counted.
+	for _, t := range engs {
+		if t.Kind != KindTraded || t.BSteam == "" {
+			continue
+		}
+		rs := sides[t.Round]
+		if ks, vs := rs[t.ASteam], rs[t.BSteam]; (ks == "ct" || ks == "t") && (vs == "ct" || vs == "t") && ks != vs {
+			bump(t.BSteam, func(c *store.TradeCounts) { c.Traded++ })
 		}
 	}
 
-	// The paired kill for an untraded kill tag: first row in events.id
-	// order per (tick, attacker, victim) — the retired subquery's LIMIT 1.
-	type killKey struct {
-		tick     int
-		attacker string
-		victim   string
-	}
-	firstKill := map[killKey]store.KillNearDist{}
-	for _, k := range kills {
-		key := killKey{k.Tick, k.Attacker, k.Victim}
-		if _, ok := firstKill[key]; !ok {
-			firstKill[key] = k
-		}
-	}
-	missed = map[string]int{}
-	for _, e := range engs {
-		if e.Kind != KindUntraded || e.BSteam == "" || !humans[e.BSteam] {
+	// Opportunities: each enemy kill of a counted round, measured against the
+	// victim's death position.
+	for _, e := range evs {
+		if e.Kind != models.EventKill || !counted[e.Round] || e.Attacker == "" || e.Victim == "" || e.Attacker == e.Victim {
 			continue
 		}
-		if k, ok := firstKill[killKey{e.Tick, e.ASteam, e.BSteam}]; ok && inRange(k.Near, k.HasNear) {
-			missed[e.BSteam]++
+		rs := sides[e.Round]
+		ks, vs := rs[e.Attacker], rs[e.Victim]
+		if (ks != "ct" && ks != "t") || (vs != "ct" && vs != "t") || ks == vs {
+			continue
+		}
+		k := tickKey{e.Round, e.Tick}
+		var victimAt *models.DeathPosition
+		for i := range atTick[k] {
+			if atTick[k][i].SteamID == e.Victim {
+				victimAt = &atTick[k][i]
+				break
+			}
+		}
+		if victimAt == nil || victimAt.X == nil || victimAt.Y == nil || victimAt.Z == nil {
+			continue // the death position is unknown: no opportunities
+		}
+		deathAt := [3]float64{*victimAt.X, *victimAt.Y, *victimAt.Z}
+		lo, hi := e.Tick, e.Tick+window
+		for _, m := range aliveMates(k, vs, e.Victim, rs) {
+			if !humans[m.steam] || m.pos.X == nil || m.pos.Y == nil || m.pos.Z == nil {
+				continue
+			}
+			if dist3(deathAt, [3]float64{*m.pos.X, *m.pos.Y, *m.pos.Z}) > radius {
+				continue
+			}
+			pk := pairKey{e.Round, m.steam, e.Attacker}
+			bump(m.steam, func(c *store.TradeCounts) { c.Opps++ })
+			if hasTickIn(damageTicks[pk], lo, hi) {
+				bump(m.steam, func(c *store.TradeCounts) { c.Attempts++ })
+			}
+			if hasTickIn(killTicks[pk], lo, hi) {
+				kills[m.steam]++
+			}
 		}
 	}
-	return opps, missed
+	return counts, kills
+}
+
+// dist3 is the Euclidean distance between two world positions.
+func dist3(a, b [3]float64) float64 {
+	dx, dy, dz := a[0]-b[0], a[1]-b[1], a[2]-b[2]
+	return math.Sqrt(dx*dx + dy*dy + dz*dz)
 }

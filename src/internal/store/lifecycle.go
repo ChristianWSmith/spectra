@@ -456,6 +456,23 @@ func (s *Store) SaveExtracted(matchID int64, em *models.ExtractedMatch) error {
 		}
 	}
 
+	deathPosStmt, err := tx.Prepare(
+		`INSERT OR IGNORE INTO death_positions (match_id, round, tick, steam_id, x, y, z, alive) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+	)
+	if err != nil {
+		return fmt.Errorf("saving the match data: %w", err)
+	}
+	defer deathPosStmt.Close()
+	for _, dp := range em.DeathPositions {
+		alive := 0
+		if dp.Alive {
+			alive = 1
+		}
+		if _, err := deathPosStmt.Exec(matchID, dp.Round, dp.Tick, scrub(dp.SteamID), dp.X, dp.Y, dp.Z, alive); err != nil {
+			return fmt.Errorf("saving the match data: %w", err)
+		}
+	}
+
 	econStmt, err := tx.Prepare(
 		`INSERT INTO round_economy (match_id, ` + roundEconomyCols + `)
 		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,

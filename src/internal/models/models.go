@@ -551,6 +551,20 @@ type RoundPlayerMoney struct {
 	Spent      int    `json:"spent"`
 }
 
+// DeathPosition is one participant's place at a death tick: the victim
+// (Alive false) at the death position, or a living participant (Alive
+// true). X/Y/Z are nil when the source had no position for that player.
+// Persisted to death_positions (store.SaveExtracted).
+type DeathPosition struct {
+	Round   int      `json:"round"`
+	Tick    int      `json:"tick"`
+	SteamID string   `json:"steamId"`
+	X       *float64 `json:"x,omitempty"`
+	Y       *float64 `json:"y,omitempty"`
+	Z       *float64 `json:"z,omitempty"`
+	Alive   bool     `json:"alive"`
+}
+
 // DeathInventoryItem is one item the victim held at the kill tick — the
 // full inventory a player carried at death, one row per item at the kill
 // grain (the inferred weapon_drop events are a separate, unchanged fact).
@@ -589,9 +603,12 @@ type ExtractedMatch struct {
 	// DeathInventory is the full inventory each victim held at the kill
 	// tick (DeathInventoryItem) — persisted to death_inventory.
 	DeathInventory []DeathInventoryItem `json:"deathInventory"`
-	Events         []Event              `json:"events"`
-	GenericEvents  []GenericEvent       `json:"genericEvents"`
-	Chat           []Chat               `json:"chat"`
+	// DeathPositions are the death-tick positions (DeathPosition) — persisted
+	// to death_positions, the trade-opportunity input.
+	DeathPositions []DeathPosition `json:"deathPositions"`
+	Events         []Event         `json:"events"`
+	GenericEvents  []GenericEvent  `json:"genericEvents"`
+	Chat           []Chat          `json:"chat"`
 	// SoundEvents are the player sounds (footsteps/lands/jumps/fall
 	// damage) read from CMsgSosStartSoundEvent — persisted to the
 	// sound_events table by SaveExtracted like every other child.

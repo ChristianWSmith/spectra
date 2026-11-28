@@ -19,12 +19,12 @@ import (
 // pass (KindTrade per killer), so the frozen extractor column (import-time
 // 5 s default) becomes cfg-aware for every consumer — the scoreboard
 // Trade column, profile trade rate and the trade_rate builtin metric —
-// without touching their SQL. match_trade_opps (the two
-// distance-derived trade-opportunity counts, tradeopps.go) and
-// round_side_classes (the per-side eco classes, classify.go) are written
-// the same way: cfg.TradeOppDistance / cfg.EcoFullBuy / cfg.EcoForce are
-// applied HERE, at analyze time, and read back by the `missed_trades` /
-// `trade_rate` metric rows and store.GetEconomy respectively.
+// without touching their SQL. match_trade_opps (the trade-opportunity
+// counts, tradeopps.go) and round_side_classes (the per-side eco classes,
+// classify.go) are written the same way: cfg.TradeOppDistance /
+// cfg.TradeWindowS / cfg.EcoFullBuy / cfg.EcoForce are applied HERE, at
+// analyze time, and read back by the trade metric rows and
+// store.GetEconomy respectively.
 //
 // RULE STAMP: a successful pass ends by writing cfg.RuleVersion to
 // matches.analyzed_rule_version (store.SetMatchRuleVersion — the one
@@ -185,46 +185,31 @@ func compute(ctx context.Context, st *store.Store, matchID int64, cfg Config, re
 	if err := st.ReplaceKillTags(matchID, engs); err != nil {
 		return err
 	}
-	// The ONE trade-window rule's output: count the same kill tags pass
-	// (KindTrade per killer) into player_stats.trade_kills — read by the
-	// scoreboard Trade column, the profile Trade rate and the trade_rate
-	// metric rows. The extractor's import-time 5 s default is the seed
-	// this overwrites.
-	tradeKills := map[string]int{}
-	for _, e := range engs {
-		if e.Kind == KindTrade {
-			tradeKills[e.ASteam]++
-		}
+	// Trade counts — the ONE writer of match_trade_opps and of the trade
+	// kills (player_stats.trade_kills). Both gate on the trade window and the
+	// opportunity radius (cfg.TradeWindowS, cfg.TradeOppDistance), so a change
+	// to either bumps rule_version (SetConfig) → the match goes behind →
+	// RecomputeAll rewrites these rows. Runs in Compute AND ComputeForBatch
+	// (shared body) and BEFORE the career rebuild like every other per-match
+	// write. The death positions are the death-tick snapshot the extractor
+	// wrote (death_positions). Each table's transaction commits independently
+	// — a failed pass never stamps (RULE STAMP note above), so the next run
+	// rewrites every table.
+	deathPos, err := st.GetDeathPositions(matchID)
+	if err != nil {
+		return fmt.Errorf("couldn't load the death positions: %w", err)
 	}
+	tradeCounts, tradeKills := tradeOppCounts(evs, rounds, sides, engs, deathPos, players, cfg)
 	if err := ctx.Err(); err != nil {
 		return err
 	}
 	if err := st.ReplaceTradeKills(matchID, tradeKills); err != nil {
 		return fmt.Errorf("couldn't save the trade kills: %w", err)
 	}
-	// Trade-opportunity counts — the ONE writer of match_trade_opps
-	// (AGENTS.md "Analysis-rule derived values": every rules-derived
-	// value is STORED at analyze time; this file's tradeopps.go is the
-	// single predicate implementation, replacing two query-time
-	// json_extract gates). Both counts gate on cfg.TradeOppDistance, so
-	// a distance change bumps rule_version (SetConfig) → the match goes
-	// behind → RecomputeAll rewrites these rows under the new radius.
-	// Runs in Compute AND ComputeForBatch (shared body) and BEFORE the
-	// career rebuild like every other per-match write. The targeted
-	// nearDist read is the narrow payload side channel (kill payloads;
-	// models.EventRow stays payload-free). Each table's transaction
-	// commits independently — a failed pass never stamps (RULE STAMP
-	// note above), so the next run rewrites every table; no cross-table
-	// rollback exists or is needed.
-	kills, err := st.GetKillNearDists(matchID)
-	if err != nil {
-		return fmt.Errorf("couldn't load the kill distances: %w", err)
-	}
-	opps, missed := tradeOppCounts(kills, rounds, sides, engs, players, cfg.TradeOppDistance)
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	if err := st.ReplaceTradeOpps(matchID, opps, missed); err != nil {
+	if err := st.ReplaceTradeOpps(matchID, tradeCounts); err != nil {
 		return fmt.Errorf("couldn't save the trade opportunities: %w", err)
 	}
 	if err := ctx.Err(); err != nil {

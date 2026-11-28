@@ -34,15 +34,12 @@
 //   - Kill tag kinds are opening|trade|traded|untraded; the entry kind
 //     is deferred (player_stats.entry_kills from the extractor already
 //     covers per-player entry attribution).
-//   - missed (match_trade_opps.missed, read as the `missed_trades`
-//     builtin) is the distance-gated subset of untraded deaths
-//     (inferred → UI badge): the kill event's detail_json.nearDist —
-//     the nearest living teammate of the victim to the killer, measured
-//     once at extract — must fall within [0, cfg.TradeOppDistance]
-//     (default 1000u). The gate runs HERE at analyze time and the counts
-//     are stored per match in match_trade_opps (tradeopps.go — AGENTS.md
-//     "Analysis-rule derived values"); the retired query-time gate lived
-//     in store.GetCombatStats (removed with the W2b conversion).
+//   - opportunities, attempts, traded deaths and mate deaths
+//     (match_trade_opps; DESIGN 4.4) are derived from the death_positions
+//     the extractor stores at each death tick, gated on
+//     cfg.TradeOppDistance (default 1000u, inclusive) and cfg.TradeWindowS.
+//     The rule runs HERE at analyze time (tradeopps.go — AGENTS.md
+//     "Analysis-rule derived values").
 //
 // Round eligibility: CountedRounds is the canonical filter and today an
 // identity — the extractor discards knife/warmup rounds at ingest, so
