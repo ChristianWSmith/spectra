@@ -99,6 +99,7 @@ func samplesFor(frames []Frame, p1, p2 uint64, start, end int) []WindowSample {
 			P1Speed: a.Speed, P2Speed: b.Speed,
 			P1Weapon: a.Weapon, P2Weapon: b.Weapon,
 			P1Pitch: a.Pitch, P2Pitch: b.Pitch,
+			P1Yaw: a.Yaw, P2Yaw: b.Yaw,
 		})
 	}
 	return out

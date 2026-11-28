@@ -76,8 +76,8 @@ func TestWindowSamplesOnePerTick(t *testing.T) {
 // own side of the window sample, and the other side keeps its own pitch.
 func TestWindowSamplesCarryPitch(t *testing.T) {
 	frames := []Frame{
-		{Tick: 100, Players: map[uint64]Pos{1: {Side: "ct", Pitch: -12.5}, 2: {X: 500, Side: "t", Pitch: 30}}},
-		{Tick: 101, Players: map[uint64]Pos{1: {Side: "ct", Pitch: -12.5}, 2: {X: 500, Side: "t", Pitch: 30}}},
+		{Tick: 100, Players: map[uint64]Pos{1: {Side: "ct", Pitch: -12.5, Yaw: 75}, 2: {X: 500, Side: "t", Pitch: 30, Yaw: -90}}},
+		{Tick: 101, Players: map[uint64]Pos{1: {Side: "ct", Pitch: -12.5, Yaw: 75}, 2: {X: 500, Side: "t", Pitch: 30, Yaw: -90}}},
 	}
 	open := func(a, b [3]float64) bool { return false }
 	encs, _ := Build(frames, []Shot{{Round: 1, Tick: 101, Shooter: 1}}, map[int]Range{1: {Start: 0, End: 200}}, open, 0)
@@ -93,5 +93,13 @@ func TestWindowSamplesCarryPitch(t *testing.T) {
 	}
 	if s.P1Pitch != wantP1 || s.P2Pitch != wantP2 {
 		t.Errorf("pitch = (%v, %v), want (%v, %v) for window %d/%d", s.P1Pitch, s.P2Pitch, wantP1, wantP2, p1, p2)
+	}
+	// Yaw follows the same side rule (the crosshair angle needs the full view direction).
+	wantY1, wantY2 := 75.0, -90.0
+	if p1 != 1 {
+		wantY1, wantY2 = -90.0, 75.0
+	}
+	if s.P1Yaw != wantY1 || s.P2Yaw != wantY2 {
+		t.Errorf("yaw = (%v, %v), want (%v, %v) for window %d/%d", s.P1Yaw, s.P2Yaw, wantY1, wantY2, p1, p2)
 	}
 }

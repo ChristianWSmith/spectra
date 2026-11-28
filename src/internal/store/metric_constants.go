@@ -64,6 +64,17 @@ var metricConstants = map[string]metricConstant{
 	"UTIL_PRICE_MOLOTOV":    {400, "Molotov list price, game-file m_nPrice"},
 	"UTIL_PRICE_INCENDIARY": {500, "Incendiary Grenade list price, game-file m_nPrice"},
 	"UTIL_PRICE_DECOY":      {50, "Decoy Grenade list price, game-file m_nPrice"},
+	// Aim metrics (DESIGN.md 4.8). Times are whole milliseconds, angles whole degrees.
+	// The engagement window: an engagement counts damage or fire only within this span of its sighting.
+	"AIM_ENGAGE_WINDOW_MS": {2000, "milliseconds after a sighting within which the player must damage or fire at the enemy for an engagement to count (2 s)"},
+	// A shot counts toward time to first shot only when its view direction is within this angle of the enemy's head.
+	"AIM_SHOT_CONE_DEG": {10, "degrees between the shot's view direction and the enemy's head within which a shot counts toward time to first shot"},
+	// Spray accuracy: a burst is a run of at least this many consecutive shots (same player, round)...
+	"BURST_MIN_SHOTS": {4, "consecutive shots by one player in one round that make a burst (spray accuracy)"},
+	// ...whose neighbouring shots are closer than this many milliseconds.
+	"BURST_GAP_MS": {1000, "maximum milliseconds between neighbouring shots inside a burst (spray accuracy)"},
+	// Spray accuracy is shown only with at least this many shots inside bursts.
+	"SPRAY_MIN_BURST_SHOTS": {30, "shots inside bursts before spray accuracy is shown"},
 }
 
 // MetricConstantValue returns the value of a named metric constant (the same value

@@ -128,6 +128,7 @@ func (c *windowCollector) build(m *models.ExtractedMatch) {
 				P1Air: sm.P1Air, P2Air: sm.P2Air, P1Speed: sm.P1Speed, P2Speed: sm.P2Speed,
 				P1Weapon: sm.P1Weapon, P2Weapon: sm.P2Weapon,
 				P1Pitch: sm.P1Pitch, P2Pitch: sm.P2Pitch,
+				P1Yaw: sm.P1Yaw, P2Yaw: sm.P2Yaw,
 			})
 		}
 	}

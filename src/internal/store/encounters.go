@@ -30,8 +30,8 @@ func (s *Store) SaveEncounterWindows(matchID int64, wins []models.EncounterWindo
 		p1_eye_x, p1_eye_y, p1_eye_z, p1_world_x, p1_world_y, p1_world_z,
 		p2_eye_x, p2_eye_y, p2_eye_z, p2_world_x, p2_world_y, p2_world_z,
 		p1_in_air, p1_speed, p1_weapon, p2_in_air, p2_speed, p2_weapon,
-		p1_pitch, p2_pitch)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+		p1_pitch, p2_pitch, p1_yaw, p2_yaw)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
 	if err != nil {
 		return fmt.Errorf("saving encounters: %w", err)
 	}
@@ -57,7 +57,7 @@ func (s *Store) SaveEncounterWindows(matchID int64, wins []models.EncounterWindo
 				sm.P2Eye[0], sm.P2Eye[1], sm.P2Eye[2], sm.P2World[0], sm.P2World[1], sm.P2World[2],
 				b2i(sm.P1Air), nullSpeed(sm.P1Speed), nullWeapon(sm.P1Weapon),
 				b2i(sm.P2Air), nullSpeed(sm.P2Speed), nullWeapon(sm.P2Weapon),
-				sm.P1Pitch, sm.P2Pitch); err != nil {
+				sm.P1Pitch, sm.P2Pitch, sm.P1Yaw, sm.P2Yaw); err != nil {
 				return fmt.Errorf("saving encounter samples: %w", err)
 			}
 		}
@@ -96,7 +96,7 @@ func (s *Store) GetEncounterWindows(matchID int64) ([]models.EncounterWindow, er
 	for _, h := range heads {
 		smp, err := s.db.Query(`SELECT tick, p1_eye_x, p1_eye_y, p1_eye_z, p1_world_x, p1_world_y, p1_world_z,
 			p2_eye_x, p2_eye_y, p2_eye_z, p2_world_x, p2_world_y, p2_world_z,
-			p1_in_air, p1_speed, p1_weapon, p2_in_air, p2_speed, p2_weapon, p1_pitch, p2_pitch
+			p1_in_air, p1_speed, p1_weapon, p2_in_air, p2_speed, p2_weapon, p1_pitch, p2_pitch, p1_yaw, p2_yaw
 			FROM encounter_window_samples WHERE window_id = ? ORDER BY tick`, h.id)
 		if err != nil {
 			return nil, fmt.Errorf("reading window samples: %w", err)
@@ -109,7 +109,7 @@ func (s *Store) GetEncounterWindows(matchID int64) ([]models.EncounterWindow, er
 			if err := smp.Scan(&sm.Tick, &sm.P1Eye[0], &sm.P1Eye[1], &sm.P1Eye[2], &sm.P1World[0], &sm.P1World[1], &sm.P1World[2],
 				&sm.P2Eye[0], &sm.P2Eye[1], &sm.P2Eye[2], &sm.P2World[0], &sm.P2World[1], &sm.P2World[2],
 				&p1Air, &p1Speed, &p1Weapon, &p2Air, &p2Speed, &p2Weapon,
-				&sm.P1Pitch, &sm.P2Pitch); err != nil {
+				&sm.P1Pitch, &sm.P2Pitch, &sm.P1Yaw, &sm.P2Yaw); err != nil {
 				smp.Close()
 				return nil, err
 			}

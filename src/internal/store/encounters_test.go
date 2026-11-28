@@ -15,7 +15,7 @@ func TestEncounterWindowPitchRoundTrip(t *testing.T) {
 	wins := []models.EncounterWindow{{
 		Round: 1, P1: "100", P2: "200", StartTick: 10, EndTick: 11,
 		Samples: []models.WindowSample{
-			{Tick: 10, P1Eye: [3]float64{1, 2, 64}, P1World: [3]float64{1, 2, 0}, P2Eye: [3]float64{3, 4, 64}, P2World: [3]float64{3, 4, 0}, P1Pitch: -12.5, P2Pitch: 30},
+			{Tick: 10, P1Eye: [3]float64{1, 2, 64}, P1World: [3]float64{1, 2, 0}, P2Eye: [3]float64{3, 4, 64}, P2World: [3]float64{3, 4, 0}, P1Pitch: -12.5, P2Pitch: 30, P1Yaw: 75, P2Yaw: -90},
 			{Tick: 11, P1Eye: [3]float64{1, 2, 64}, P1World: [3]float64{1, 2, 0}, P2Eye: [3]float64{3, 4, 64}, P2World: [3]float64{3, 4, 0}},
 		},
 	}}
@@ -31,6 +31,9 @@ func TestEncounterWindowPitchRoundTrip(t *testing.T) {
 	}
 	if sm := got[0].Samples[0]; sm.P1Pitch != -12.5 || sm.P2Pitch != 30 {
 		t.Errorf("pitch = (%v, %v), want (-12.5, 30)", sm.P1Pitch, sm.P2Pitch)
+	}
+	if sm := got[0].Samples[0]; sm.P1Yaw != 75 || sm.P2Yaw != -90 {
+		t.Errorf("yaw = (%v, %v), want (75, -90)", sm.P1Yaw, sm.P2Yaw)
 	}
 	if sm := got[0].Samples[1]; sm.P1Pitch != 0 || sm.P2Pitch != 0 {
 		t.Errorf("unset pitch = (%v, %v), want (0, 0)", sm.P1Pitch, sm.P2Pitch)
