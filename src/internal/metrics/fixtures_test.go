@@ -38,8 +38,9 @@ func seededStore(t *testing.T) *store.Store {
 	return st
 }
 
-// builtinSeed maps the ONE HUNDRED AND SEVENTY-TWO schema-seeded builtins
-// (2026-11-28: + the six 4.3 opening seeds (match scope, 166 -> 172); + the 4.7 unused_utility_at_death seed; + the 4.11 teammate_win_with/without/diff and the 4.12
+// builtinSeed maps the ONE HUNDRED AND NINETY-EIGHT schema-seeded builtins
+// (2026-11-28: + the 4.1 and 4.6 rate rows, the 4.3 opening seeds, the 4.4 trade rows,
+// the 4.5 clutch rows, the 5.17 records; + the 4.7 unused_utility_at_death seed).
 // matchup_kills/deaths/kd seeds; + the 4.9 zone_kills and zone_deaths seeds) (schema.sql —
 // name/expr/scope/subject/partition/format/short_name/denominator are
 // LOCKED to the baseline seed by this table) onto their hand-computed
@@ -1463,6 +1464,41 @@ var builtinSeed = []struct {
 		name: "eco_force_win_rate", expr: `WITH pr AS (SELECT rsc.class AS cls, CASE WHEN rd.winner = me.side THEN 1 ELSE 0 END AS won FROM round_player_sides AS me JOIN rounds AS rd ON rd.match_id = me.match_id AND rd.number = me.round JOIN round_side_classes AS rsc ON rsc.match_id = me.match_id AND rsc.round = me.round AND rsc.side = me.side WHERE me.steam_id = :steam_id AND me.side <> '' AND rd.winner <> '' AND rsc.class <> '') SELECT :steam_id AS subject_key, '' AS dim, CASE WHEN COUNT(*) >= 3 THEN 1.0 * SUM(pr.won) / COUNT(*) END AS value FROM pr WHERE pr.cls IN ('eco', 'force')`,
 		scope: "profile", format: "percent", shortName: "",
 		rows: 8, wantValues: []float64{1.0 / 3.0, 1.0 / 3.0, 1.0 / 3.0, 1.0 / 3.0, 2.0 / 3.0, 2.0 / 3.0, 2.0 / 3.0, 2.0 / 3.0},
+	},
+	{
+		name: "match_kd_gated", expr: `SELECT ps.steam_id AS subject_key, '' AS dim, CASE WHEN (SELECT COUNT(*) FROM player_round_stats r WHERE r.match_id = ps.match_id AND r.steam_id = ps.steam_id) >= 10 THEN 1.0*COALESCE(f.kills, 0) / NULLIF(COALESCE(f.deaths, 0), 0) END AS value FROM player_stats ps LEFT JOIN (WITH k AS (SELECT e.match_id, e.round, e.attacker, e.victim, e.assister, e.weapon, e.headshot, e.assisted_flash, (e.victim <> '' AND e.attacker = e.victim AND e.weapon = 'World' AND dc.attacker IS NOT NULL) AS fake, sa.side AS a_side, sv.side AS v_side, ss.side AS s_side FROM events e LEFT JOIN (SELECT DISTINCT match_id, attacker, tick FROM events WHERE match_id = :match_id AND kind = 'player_disconnect') dc ON dc.match_id = e.match_id AND dc.attacker = e.victim AND dc.tick = e.tick LEFT JOIN round_player_sides sa ON sa.match_id = e.match_id AND sa.round = e.round AND sa.steam_id = e.attacker LEFT JOIN round_player_sides sv ON sv.match_id = e.match_id AND sv.round = e.round AND sv.steam_id = e.victim LEFT JOIN round_player_sides ss ON ss.match_id = e.match_id AND ss.round = e.round AND ss.steam_id = e.assister WHERE e.match_id = :match_id AND e.kind = 'kill' AND e.post_match = 0), ek AS (SELECT * FROM k WHERE attacker <> '' AND attacker <> victim AND NOT (COALESCE(a_side, '') <> '' AND a_side = v_side)) SELECT match_id, steam_id, SUM(CASE WHEN f = 'kills' THEN n END) AS kills, SUM(CASE WHEN f = 'deaths' THEN n END) AS deaths FROM (SELECT match_id, attacker AS steam_id, 'kills' AS f, COUNT(*) AS n FROM ek GROUP BY match_id, attacker UNION ALL SELECT match_id, victim AS steam_id, 'deaths' AS f, COUNT(*) AS n FROM k WHERE victim <> '' GROUP BY match_id, victim) GROUP BY match_id, steam_id) f ON f.match_id = ps.match_id AND f.steam_id = ps.steam_id WHERE ps.match_id = :match_id AND ps.steam_id <> '' AND NOT is_bot_key(ps.steam_id)`,
+		scope: "match", format: "float2", shortName: "",
+		interpretation: "K/D per match, NULL below the record round minimum (10 rounds) and with no deaths",
+		rows:           8, wantAll: 2,
+		wantLabels: eightLabels,
+	},
+	{
+		name: "record_most_kills", expr: `SELECT :steam_id AS subject_key, '' AS dim, (SELECT MAX(value) FROM metric('kills')) AS value`,
+		scope: "profile", format: "int", shortName: "",
+		interpretation: "max kills over the player's matches (all time)",
+		rows:           8,
+		wantValues:     []float64{24, 12, 12, 12, 24, 12, 12, 12}, // per player: max of the three per-match kill counts (career kills 72/36 over 3 matches)
+	},
+	{
+		name: "record_highest_kd", expr: `SELECT :steam_id AS subject_key, '' AS dim, (SELECT MAX(value) FROM metric('match_kd_gated')) AS value`,
+		scope: "profile", format: "float2", shortName: "",
+		interpretation: "max per-match K/D over matches with at least 10 rounds (all time)",
+		rows:           8,
+		wantAll:        1, // every player: each match K/D is 1 (career K/D 1.0, all matches qualify)
+	},
+	{
+		name: "record_most_clutch_wins", expr: `SELECT :steam_id AS subject_key, '' AS dim, (SELECT MAX(value) FROM metric('match_clutch_wins')) AS value`,
+		scope: "profile", format: "int", shortName: "",
+		interpretation: "max clutches won in one match (all time)",
+		rows:           8,
+		wantValues:     []float64{math.NaN(), math.NaN(), math.NaN(), 0, math.NaN(), math.NaN(), math.NaN(), 0}, // NULL with no clutch rows; 0 where the player had clutches but won none
+	},
+	{
+		name: "record_longest_win_streak", expr: `WITH ord AS (SELECT ps.won AS won, ROW_NUMBER() OVER (ORDER BY (mt.patch_version = 0), mt.patch_version, COALESCE(mt.extracted_at, mt.imported_at), mt.id) AS rn FROM player_stats ps JOIN matches mt ON mt.id = ps.match_id WHERE ps.steam_id = :steam_id), grp AS (SELECT won, rn - ROW_NUMBER() OVER (PARTITION BY won ORDER BY rn) AS g FROM ord), st AS (SELECT COUNT(*) AS n FROM grp WHERE won = 1 GROUP BY g) SELECT :steam_id AS subject_key, '' AS dim, (SELECT MAX(n) FROM st) AS value`,
+		scope: "profile", format: "int", shortName: "",
+		interpretation: "longest run of consecutive won matches, patch then import order (all time)",
+		rows:           8,
+		wantAll:        math.NaN(), // no corpus match is won (win_pct 0 for every player), so the streak is NULL
 	},
 }
 

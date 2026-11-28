@@ -236,6 +236,12 @@ var schemaSeededBuiltins = map[string]struct{ scope, format, shortName string }{
 	"weapon_headshots": {"profile", "int", ""},
 	"zone_kills":       {"profile", "int", ""},
 	"zone_deaths":      {"profile", "int", ""},
+	// 5.17 records (2026-11-28): the match-scope K/D row the Highest K/D record maximises, and four profile record rows.
+	"match_kd_gated":            {"match", "float2", ""},
+	"record_most_kills":         {"profile", "int", ""},
+	"record_highest_kd":         {"profile", "float2", ""},
+	"record_most_clutch_wins":   {"profile", "int", ""},
+	"record_longest_win_streak": {"profile", "int", ""},
 	// 4.11 teammate and 4.12 matchup seeds (2026-11-28), profile scope.
 	"teammate_win_with":    {"profile", "percent", ""},
 	"teammate_win_without": {"profile", "percent", ""},
@@ -693,12 +699,12 @@ func TestListMetricsPageWindowsTileListOrder(t *testing.T) {
 	}
 
 	ref := metricRowsRef(t, s)
-	if len(ref) != 426 {
-		t.Fatalf("reference list = %d rows, want 426 (193 builtins + 230 user + 3 plugin)", len(ref))
+	if len(ref) != 431 {
+		t.Fatalf("reference list = %d rows, want 431 (198 builtins + 230 user + 3 plugin)", len(ref))
 	}
 	sizes, got := walkMetricPage(t, s, "", "", "", 0, ListMetricsPageSize)
-	if len(sizes) != 5 || sizes[0] != 100 || sizes[1] != 100 || sizes[2] != 100 || sizes[3] != 100 || sizes[4] != 26 {
-		t.Errorf("window sizes = %v, want [100 100 100 100 26] (426 rows)", sizes)
+	if len(sizes) != 5 || sizes[0] != 100 || sizes[1] != 100 || sizes[2] != 100 || sizes[3] != 100 || sizes[4] != 31 {
+		t.Errorf("window sizes = %v, want [100 100 100 100 31] (431 rows)", sizes)
 	}
 	if !sameIDs(metricIDs(got), metricIDs(ref)) {
 		t.Errorf("paged ids diverge from the ListMetrics reference order")
@@ -795,19 +801,19 @@ func TestListMetricsPageCursorPositions(t *testing.T) {
 	for i := range 250 {
 		seedUserMetric(t, s, fmt.Sprintf("c%03d", i), "")
 	}
-	ref := metricIDs(metricRowsRef(t, s)) // 184 builtins + 250 users
+	ref := metricIDs(metricRowsRef(t, s)) // 198 builtins + 250 users
 
-	// Cursor at the 100th row in order → the remaining 343 (193 builtins +
-	// 250 users − 100; the window limit must clear the remainder: 400 > 343).
+	// Cursor at the 100th row in order → the remaining 348 (198 builtins +
+	// 250 users − 100; the window limit must clear the remainder: 400 > 348).
 	page, err := s.ListMetricsPage("", "", "", ref[99], 400)
 	if err != nil {
 		t.Fatalf("ListMetricsPage(mid): %v", err)
 	}
-	if len(page.Rows) != 343 || page.HasNext {
-		t.Errorf("mid cursor → %d rows, HasNext=%v; want 343, false", len(page.Rows), page.HasNext)
+	if len(page.Rows) != 348 || page.HasNext {
+		t.Errorf("mid cursor → %d rows, HasNext=%v; want 348, false", len(page.Rows), page.HasNext)
 	}
 	if !sameIDs(metricIDs(page.Rows), ref[100:]) {
-		t.Errorf("mid cursor rows = %v…, want the 343 ids after the cursor", metricIDs(page.Rows)[:3])
+		t.Errorf("mid cursor rows = %v…, want the 348 ids after the cursor", metricIDs(page.Rows)[:3])
 	}
 
 	// Cursor at the last row → an empty window, no successor.
@@ -871,17 +877,18 @@ func TestListMetricsPageSearch(t *testing.T) {
 		}
 	}
 
-	// Title-only substring: "K/D" appears in no name, but in seven
+	// Title-only substring: "K/D" appears in no name, but in nine
 	// titles — the four K/D builtins (career_kd, kd, side_kd, map_kd —
 	// name-ASC), the 4.12 matchup_kd builtin ("Matchup K/D", 2026-11-28),
-	// the user's "K/D ratio" then the plugin's "Plugin K/D"
-	// (the canonical group order still holds).
+	// the 5.17 match_kd_gated ("K/D, record minimum") and record_highest_kd
+	// ("Highest K/D in a match") builtins, the user's "K/D ratio" then the
+	// plugin's "Plugin K/D" (the canonical group order still holds).
 	page, err := s.ListMetricsPage("K/D", "", "", 0, 100)
 	if err != nil {
 		t.Fatalf("ListMetricsPage(K/D): %v", err)
 	}
-	if got := metricIDs(page.Rows); len(got) != 7 || page.HasNext {
-		t.Fatalf("title query → %d rows (HasNext=%v), want 7", len(got), page.HasNext)
+	if got := metricIDs(page.Rows); len(got) != 9 || page.HasNext {
+		t.Fatalf("title query → %d rows (HasNext=%v), want 9", len(got), page.HasNext)
 	} else if want := metricIDs(filterMetricRef(ref, "K/D")); !sameIDs(got, want) {
 		t.Errorf("title query ids = %v, want %v", got, want)
 	}
@@ -964,9 +971,9 @@ func TestListMetricsPageOriginFilter(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("ReplacePluginMetrics: %v", err)
 	}
-	ref := metricRowsRef(t, s) // 193 builtins + 5 user + 2 plugin
-	if len(ref) != 200 {
-		t.Fatalf("reference = %d rows, want 200 (193 builtins + 5 user + 2 plugin)", len(ref))
+	ref := metricRowsRef(t, s) // 198 builtins + 5 user + 2 plugin
+	if len(ref) != 205 {
+		t.Fatalf("reference = %d rows, want 205 (198 builtins + 5 user + 2 plugin)", len(ref))
 	}
 
 	// Every filter value in ONE window: exactly its checked set, in the
@@ -974,7 +981,7 @@ func TestListMetricsPageOriginFilter(t *testing.T) {
 	// three boxes' eight states.
 	for _, filter := range []string{"", "builtin", "user", "plugin", "builtin,user", "builtin,plugin", "user,plugin", "none"} {
 		want := originFilterMetricRef(ref, filter)
-		page, err := s.ListMetricsPage("", filter, "", 0, 200)
+		page, err := s.ListMetricsPage("", filter, "", 0, 400) // 400: every row (205 now) fits one window
 		if err != nil {
 			t.Fatalf("ListMetricsPage(origin=%q): %v", filter, err)
 		}

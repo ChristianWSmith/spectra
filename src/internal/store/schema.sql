@@ -2295,6 +2295,33 @@ INSERT OR IGNORE INTO metrics (name, title, short_name, expr, format, doc, origi
 ('side_apr', 'Assists per round', '', 'SELECT :steam_id AS subject_key, n.dim AS dim, CASE WHEN n.s >= {{CONST:RATE_MIN_ROUNDS}} THEN 1.0 * COALESCE(k.s, 0) / n.s END AS value FROM (SELECT dim, SUM(value) AS s FROM metric(''match_side_rounds'') GROUP BY dim) n LEFT JOIN (SELECT dim, SUM(value) AS s FROM metric(''match_side_assists'') GROUP BY dim) k ON k.dim = n.dim', 'float2', 'Formula: sum(assists) / sum(rounds recorded) on that side — assists per round, addressed per player, partitioned by side; NULL below the minimum rounds.', 'builtin', CURRENT_TIMESTAMP),
 ('buy_class_win_rate', 'Round win rate by buy class', '', 'WITH {{BUY_CLASS_ROUNDS}} SELECT :steam_id AS subject_key, pr.cls AS dim, CASE WHEN COUNT(*) >= {{CONST:BUY_CLASS_MIN_ROUNDS}} THEN 1.0 * SUM(pr.won) / COUNT(*) END AS value FROM pr GROUP BY pr.cls', 'percent', 'Formula: rounds won ÷ rounds played, per buy class — rounds the player''s side bought with that class (round_side_classes), addressed per player, partitioned by buy class; NULL under 10 rounds in the class.', 'builtin', CURRENT_TIMESTAMP),
 ('eco_force_win_rate', 'Eco and force win rate', '', 'WITH {{BUY_CLASS_ROUNDS}} SELECT :steam_id AS subject_key, '''' AS dim, CASE WHEN COUNT(*) >= {{CONST:RATE_MIN_ROUNDS}} THEN 1.0 * SUM(pr.won) / COUNT(*) END AS value FROM pr WHERE pr.cls IN (''eco'', ''force'')', 'percent', 'Formula: rounds won ÷ rounds played on an eco or force side, addressed per player — the combined outcome of low-investment rounds; NULL below the minimum rounds.', 'builtin', CURRENT_TIMESTAMP);
+-- Records (DESIGN.md 5.17, owner rulings 2026-11-28). Profile scope: subject = the player
+-- (:steam_id), one value per player, ALL TIME (not windowed). Each per-match record is the
+-- MAX of a stored match row through metric('...'). match_kd_gated is the match-scope K/D
+-- for the record: NULL below RECORD_KD_MIN_ROUNDS rounds, and NULL with no deaths (a K/D
+-- is not defined there). The streak orders matches by patch (unknown patch last), then
+-- import time (COALESCE(extracted_at, imported_at)), then id. Never a played-at time.
+INSERT OR IGNORE INTO metrics (name, title, short_name, expr, format, doc, origin, created_at) VALUES
+('match_kd_gated', 'K/D, record minimum', '', 'SELECT ps.steam_id AS subject_key, '''' AS dim, CASE WHEN (SELECT COUNT(*) FROM player_round_stats r WHERE r.match_id = ps.match_id AND r.steam_id = ps.steam_id) >= {{CONST:RECORD_KD_MIN_ROUNDS}} THEN 1.0*COALESCE(f.kills, 0) / NULLIF(COALESCE(f.deaths, 0), 0) END AS value FROM player_stats ps LEFT JOIN (WITH {{KILLS_CTE}}, {{KILLS_EK}} SELECT match_id, steam_id, SUM(CASE WHEN f = ''kills'' THEN n END) AS kills, SUM(CASE WHEN f = ''deaths'' THEN n END) AS deaths FROM (SELECT match_id, attacker AS steam_id, ''kills'' AS f, COUNT(*) AS n FROM ek GROUP BY match_id, attacker UNION ALL SELECT match_id, victim AS steam_id, ''deaths'' AS f, COUNT(*) AS n FROM k WHERE victim <> '''' GROUP BY match_id, victim) GROUP BY match_id, steam_id) {{PLAYER_FOLD_JOIN}} WHERE ps.match_id = :match_id AND {{HUMAN:ps.steam_id}}',
+ 'float2',
+ 'Formula: sum(kills) / sum(deaths) — kills per death for one match, NULL below the record round minimum (rounds recorded) and when the player has no deaths; addressed per player. The match-scope input of Highest K/D.',
+ 'builtin', CURRENT_TIMESTAMP),
+('record_most_kills', 'Most kills in a match', '', '{{CAREER_HEAD}}(SELECT MAX(value) FROM metric(''kills'')) AS value',
+ 'int',
+ 'Formula: max(kills) over matches — the most kills the player got in one match, all time, addressed per player (no partition); NULL with no matches.',
+ 'builtin', CURRENT_TIMESTAMP),
+('record_highest_kd', 'Highest K/D in a match', '', '{{CAREER_HEAD}}(SELECT MAX(value) FROM metric(''match_kd_gated'')) AS value',
+ 'float2',
+ 'Formula: max(K/D) over matches with at least the record round minimum — all time, addressed per player (no partition); NULL when no match qualifies.',
+ 'builtin', CURRENT_TIMESTAMP),
+('record_most_clutch_wins', 'Most clutch wins in a match', '', '{{CAREER_HEAD}}(SELECT MAX(value) FROM metric(''match_clutch_wins'')) AS value',
+ 'int',
+ 'Formula: max(clutches won) over matches — the most 1vN clutches the player won in one match, all time, addressed per player (no partition); NULL with no matches.',
+ 'builtin', CURRENT_TIMESTAMP),
+('record_longest_win_streak', 'Longest win streak', '', 'WITH ord AS (SELECT ps.won AS won, ROW_NUMBER() OVER (ORDER BY (mt.patch_version = 0), mt.patch_version, COALESCE(mt.extracted_at, mt.imported_at), mt.id) AS rn FROM player_stats ps JOIN matches mt ON mt.id = ps.match_id WHERE ps.steam_id = :steam_id), grp AS (SELECT won, rn - ROW_NUMBER() OVER (PARTITION BY won ORDER BY rn) AS g FROM ord), st AS (SELECT COUNT(*) AS n FROM grp WHERE won = 1 GROUP BY g) SELECT :steam_id AS subject_key, '''' AS dim, (SELECT MAX(n) FROM st) AS value',
+ 'int',
+ 'Formula: longest run of consecutive won matches — all time, matches ordered by patch (unknown patch last), then import time, then id; addressed per player (no partition); NULL with no wins.',
+ 'builtin', CURRENT_TIMESTAMP);
 
 
 -- Encounter windows: the high-fidelity span for one pair of players in one round
