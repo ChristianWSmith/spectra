@@ -54,6 +54,15 @@ func runExtract(cs2Dir string) {
 		fmt.Fprintf(os.Stderr, "extract: sounds: %s\n", e)
 	}
 
+	weaponErr := false
+	n, err := mappack.ExtractWeaponData(cs2Dir, data.WeaponDataPath())
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "extract: weapon data: %v\n", err)
+		weaponErr = true
+	} else {
+		fmt.Printf("extract: weapon data %d\n", n)
+	}
+
 	for _, m := range mappack.SupportedRenderMaps() {
 		if _, n, err := mappack.ExtractRenderGeometry(cs2Dir, m, data.RenderGeometryDir()); err != nil {
 			fmt.Fprintf(os.Stderr, "extract: render geometry %s: %v\n", m, err)
@@ -62,6 +71,9 @@ func runExtract(cs2Dir string) {
 		}
 	}
 
+	if weaponErr {
+		os.Exit(1)
+	}
 	if ok, missing := assetsReady(); !ok {
 		fmt.Fprintf(os.Stderr, "extract: incomplete, missing: %v\n", missing)
 		os.Exit(1)

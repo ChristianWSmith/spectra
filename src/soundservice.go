@@ -6,6 +6,7 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/services/kvstore"
 
+	"github.com/ChristianWSmith/spectra/internal/budget"
 	"github.com/ChristianWSmith/spectra/internal/data"
 	"github.com/ChristianWSmith/spectra/internal/mappack"
 )
@@ -29,6 +30,10 @@ type SoundService struct {
 	// (assetProgressFor in mappackservice.go) — nil in tests, which
 	// simply means no emission.
 	app *application.App
+	// budget is the machine-wide work-token pool (internal/budget): the
+	// sound job takes ONE shared token for its run (mappack.WithBudget).
+	// nil (package tests) = unbudgeted no-op.
+	budget *budget.Budget
 }
 
 // SoundManifest is the one sounds contract, returned by the service AND
@@ -72,7 +77,7 @@ func (s *SoundService) GetSoundManifest() SoundManifest {
 // the frontend can render a determinate bar.
 func (s *SoundService) ExtractSounds(cs2Dir string) SoundManifest {
 	manual, _ := s.kvs.Get(prefsMapPackCS2PathKey).(string)
-	return extractSounds(cs2Dir, manual, data.SoundsDir(), assetProgressFor(s.app, assetFamilySounds))
+	return extractSounds(cs2Dir, manual, data.SoundsDir(), assetProgressFor(s.app, assetFamilySounds), mappack.WithBudget(s.budget))
 }
 
 // extractSounds is the testable core of ExtractSounds: detect the install
@@ -82,7 +87,7 @@ func (s *SoundService) ExtractSounds(cs2Dir string) SoundManifest {
 // mappack.WithProgress; the honest denominator is mappack's canonical
 // sound table — one call per canonical sound name attempted (a name's
 // variant loop finishes before its call).
-func extractSounds(cs2Dir, manual, outDir string, progress func(done, total int)) SoundManifest {
+func extractSounds(cs2Dir, manual, outDir string, progress func(done, total int), opts ...mappack.ExtractOption) SoundManifest {
 	if cs2Dir == "" {
 		cs2Dir = mappack.FindCS2(manual)
 	}
@@ -92,7 +97,7 @@ func extractSounds(cs2Dir, manual, outDir string, progress func(done, total int)
 			Note:   "Counter-Strike 2 not found (install it, or choose its folder in Settings)",
 		}
 	}
-	_, errs, err := mappack.ExtractSounds(cs2Dir, outDir, mappack.WithProgress(progress))
+	_, errs, err := mappack.ExtractSounds(cs2Dir, outDir, append([]mappack.ExtractOption{mappack.WithProgress(progress)}, opts...)...)
 	m := buildSoundManifest(outDir)
 	var notes []string
 	if err != nil {

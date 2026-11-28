@@ -367,6 +367,8 @@ func ExtractIcons(cs2Dir, outDir string, opts ...ExtractOption) (names []string,
 	for _, opt := range opts {
 		opt(&cfg)
 	}
+	release := cfg.acquireSharedToken("icons")
+	defer release()
 	pak := resolvePak(cs2Dir)
 	if pak == "" {
 		return nil, nil, fmt.Errorf("no pak01_dir.vpk under %s", cs2Dir)

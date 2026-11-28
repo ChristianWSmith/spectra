@@ -1,6 +1,8 @@
 package analytics
 
 import (
+	"strconv"
+
 	"github.com/ChristianWSmith/spectra/internal/models"
 )
 
@@ -71,11 +73,15 @@ func PlayerRounds(events []models.Event, rounds []RoundInfo, players []PlayerRef
 	// tick. Only a leaver is gated by presence; everyone else keeps a row
 	// for every counted round.
 	leftAt := map[string]int{}
+	// leaverTick holds each (leaver, tick) disconnect: a World self-kill on
+	// that exact tick is the disconnect self-kill (no assist credit).
+	leaverTick := map[string]bool{}
 	for _, e := range events {
 		if e.Kind == models.EventDisconnect && e.Attacker != "" {
 			if t, ok := leftAt[e.Attacker]; !ok || e.Tick > t {
 				leftAt[e.Attacker] = e.Tick
 			}
+			leaverTick[leaverSelfKillKey(e.Attacker, e.Tick)] = true
 		}
 	}
 	sorted := sortedPlayerRefs(players)
@@ -100,8 +106,12 @@ func PlayerRounds(events []models.Event, rounds []RoundInfo, players []PlayerRef
 				if e.Attacker != "" && e.Attacker != e.Victim && !sameSide(kt, vt) {
 					kills[e.Attacker]++
 				}
-				// Assists: cross-team, non-flash (external convention).
-				if e.Assister != "" && e.Assister != e.Victim &&
+				// Assists: cross-team, non-flash (external convention), and
+				// never on the leaver's disconnect self-kill (ruling
+				// 2026-11-28: a disconnect-caused death credits no assist).
+				leaverSelfKill := e.Attacker == e.Victim && e.Weapon == WorldWeapon &&
+					leaverTick[leaverSelfKillKey(e.Victim, e.Tick)]
+				if e.Assister != "" && e.Assister != e.Victim && !leaverSelfKill &&
 					!sameSide(vt, teamR[e.Assister]) && !e.AssistedFlash {
 					assists[e.Assister]++
 				}
@@ -198,4 +208,10 @@ func PlayerRounds(events []models.Event, rounds []RoundInfo, players []PlayerRef
 		}
 	}
 	return out
+}
+
+// leaverSelfKillKey keys a (player, tick) pair for the disconnect self-kill
+// set in PlayerRounds.
+func leaverSelfKillKey(steamID string, tick int) string {
+	return steamID + "|" + strconv.Itoa(tick)
 }

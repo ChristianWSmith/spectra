@@ -96,7 +96,7 @@ test('a disconnect-time World self-kill is a real DEATH for the leaver — no K,
   ]);
   assert.equal(out.get('X').d, 1, 'the leaver death ticks the live card (owner ruling 2026-11-28)');
   assert.equal(out.get('X').k, 0, 'a self-kill is never kill credit');
-  assert.equal(out.get('C').a, 1, 'the assister on the row is credited, as PlayerRounds credits it');
+  assert.equal(out.get('C').a, 0, 'a leaver death gives no assist credit (owner ruling 2026-11-28)');
 });
 
 test('a genuine world-hazard self-kill (no same-tick disconnect) still counts as a death', () => {

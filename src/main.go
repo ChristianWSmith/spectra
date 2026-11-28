@@ -245,8 +245,8 @@ func main() {
 	app.RegisterService(application.NewService(&ComponentService{st: st}))
 	app.RegisterService(application.NewService(&PlatformService{st: st, app: app, afterPluginOp: metricsSvc.scheduleSweep}))
 	app.RegisterService(application.NewService(&MapPackService{kvs: kvs, app: app, budget: b}))
-	app.RegisterService(application.NewService(&IconService{kvs: kvs, app: app}))
-	app.RegisterService(application.NewService(&SoundService{kvs: kvs, app: app}))
+	app.RegisterService(application.NewService(&IconService{kvs: kvs, app: app, budget: b}))
+	app.RegisterService(application.NewService(&SoundService{kvs: kvs, app: app, budget: b}))
 	// DialogService: native save dialogs + writes. SaveExport serves the
 	// app's own HTTP export/sidecar routes internally (buffered) so large
 	// downloads (library.db, voice WAVs) never ride the bindings.

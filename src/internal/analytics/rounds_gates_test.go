@@ -128,3 +128,39 @@ func TestPlayerRoundsLeaverPresentUntilDisconnect(t *testing.T) {
 		t.Errorf("K rounds = %v, want [1 2 3]", k)
 	}
 }
+
+// TestPlayerRoundsLeaverSelfKillGivesNoAssist pins owner ruling 2026-11-28:
+// the leaver's disconnect self-kill gives NO assist credit to anyone, even a
+// cross-team assister on the row. The assister A (ct) dies later in round 1
+// to E (t), so A's KAST depends only on the assist: with no assist credit A
+// has no K, A, T or S and KAST is false. (PlayerRounds feeds the assist map
+// into KAST's A component; Assists itself is a store fold.)
+func TestPlayerRoundsLeaverSelfKillGivesNoAssist(t *testing.T) {
+	players := []PlayerRef{
+		{SteamID: "A", Name: "Ava", Side: "ct"},
+		{SteamID: "E", Name: "Eve", Side: "t"},
+		{SteamID: "L", Name: "Lee", Side: "t"},
+	}
+	rounds := []RoundInfo{{Number: 1, Winner: "t", StartTick: 100}}
+	events := []models.Event{
+		ev(0, 400, 1, models.EventKill, "L", "L", withWeapon(WorldWeapon), withAssister("A")),
+		ev(1, 400, 1, models.EventDisconnect, "L", ""),
+		ev(2, 600, 1, models.EventKill, "E", "A"),
+	}
+	sides := map[int]map[string]string{1: {"A": "ct", "E": "t", "L": "t"}}
+	got := PlayerRounds(events, rounds, players, testCfg, sides, nil)
+	byID := map[string]PlayerRound{}
+	for _, r := range got {
+		byID[r.SteamID] = r
+	}
+	if a, ok := byID["A"]; !ok {
+		t.Fatalf("no row for assister A")
+	} else if a.KAST {
+		t.Errorf("assister A KAST = true, want false: the leaver's self-kill must give A no assist")
+	}
+	if l, ok := byID["L"]; !ok {
+		t.Fatalf("no row for leaver L")
+	} else if l.KAST {
+		t.Errorf("leaver L KAST = true, want false (the self-kill is their death, not survival)")
+	}
+}

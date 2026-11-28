@@ -35,7 +35,9 @@
 //     as PlayerRounds credits it). The render surfaces (feed list, kill
 //     ticker, death marker) still suppress the row under the frontend
 //     predicate lib/replay/selfkill.js isDisconnectSelfKill,
-//   - assists: assister set, ≠ victim, cross-team, !assistedFlash,
+//   - assists: assister set, ≠ victim, cross-team, !assistedFlash, and
+//     NOT on the leaver's disconnect self-kill (owner ruling 2026-11-28:
+//     a disconnect-caused death gives no assist credit to anyone),
 //   - deaths: every death of the player (no side gate),
 //   - damage: enemy damage ONLY — same-side damage (friendly fire) is
 //     skipped, gated with the same parity rule as the backend stamp
@@ -70,6 +72,7 @@
 //     that only folds the rows the playhead advanced past (the view's
 //     per-tick path — see the cursor section at the bottom).
 import { isCounted } from '../rounds.js';
+import { disconnectSet, isDisconnectSelfKill } from './selfkill.js';
 
 // sameSide — the JS twin of internal/analytics/rounds.go sameSide: an
 // unknown side ("") never matches anything, which is exactly what makes
@@ -86,7 +89,8 @@ function sameSide(a, b) {
 //   et       the row's tick, already validated finite and ≤ playhead
 //   byNumber round number → round row (counted-round gate, module header)
 //   sideAt   injected side lookup (see liveStats)
-function foldEvent(e, et, byNumber, sideAt, acc) {
+//   dc       disconnectSet of the match's player_disconnect rows (selfkill.js)
+function foldEvent(e, et, byNumber, sideAt, acc, dc) {
   // Counted rounds only — see the module header.
   if (!isCounted(byNumber.get(Number(e.round)))) return;
   const { kills, deaths, assists, dmg } = acc;
@@ -103,7 +107,10 @@ function foldEvent(e, et, byNumber, sideAt, acc) {
     // line): without it a self-kill in a round whose sides are unknown
     // credits the victim's own kill.
     if (atk && atk !== vic && !sameSide(side(atk, et, sideAt), vt)) bump(kills, atk);
-    if (asr && asr !== vic && !sameSide(vt, side(asr, et, sideAt)) && !e.assistedFlash) {
+    // A leaver's disconnect self-kill gives no assist credit (owner ruling
+    // 2026-11-28) — the same FAKE_KILL row the stored assist metrics exclude.
+    const leaverSelfKill = isDisconnectSelfKill(e, dc);
+    if (asr && asr !== vic && !sameSide(vt, side(asr, et, sideAt)) && !e.assistedFlash && !leaverSelfKill) {
       bump(assists, asr);
     }
     if (vic) bump(deaths, vic);
@@ -231,6 +238,7 @@ export function liveStats(events, opts = {}) {
 
   const { byNumber, started } = scanRounds(rounds, playhead);
   const acc = newAcc();
+  const dc = disconnectSet(events);
 
   for (const e of events || []) {
     if (!e) continue;
@@ -238,7 +246,7 @@ export function liveStats(events, opts = {}) {
     // A row without a usable tick cannot be placed at the playhead —
     // dropped, never guessed into the fold.
     if (!Number.isFinite(et) || et > playhead) continue;
-    foldEvent(e, et, byNumber, sideAt, acc);
+    foldEvent(e, et, byNumber, sideAt, acc, dc);
   }
 
   return emit(acc, started, steamIds);
@@ -287,6 +295,7 @@ export function createLiveStatsCursor() {
     next: 0, // index of the first row NOT yet folded
     tick: Number.NEGATIVE_INFINITY, // the playhead the counters reflect
     byNumber: new Map(),
+    dc: new Map(), // disconnectSet of the rows (the leaver self-kill test)
     started: 0, // counted rounds started at/before `tick`
     acc: newAcc(), // kills / deaths / assists / dmg counters
   };
@@ -318,6 +327,7 @@ function resetCursor(c, events, rounds, sideAt) {
   c.usable = tickSorted(events);
   c.acc = newAcc();
   c.byNumber = byNumberOf(rounds);
+  c.dc = disconnectSet(events); // the leaver self-kill set (foldEvent)
   c.started = 0;
   c.next = 0;
   c.tick = Number.NEGATIVE_INFINITY;
@@ -340,7 +350,7 @@ function advanceCursor(c, playhead) {
         // every later row sits at or after it (the non-finite rows that
         // follow can never fold anyway).
         if (et > playhead) break;
-        foldEvent(e, et, c.byNumber, c.sideAt, c.acc);
+        foldEvent(e, et, c.byNumber, c.sideAt, c.acc, c.dc);
       }
     }
     i++;

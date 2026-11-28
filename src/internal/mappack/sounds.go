@@ -1000,6 +1000,8 @@ func ExtractSounds(cs2Dir, outDir string, opts ...ExtractOption) (names []string
 	for _, opt := range opts {
 		opt(&cfg)
 	}
+	release := cfg.acquireSharedToken("sounds")
+	defer release()
 	pak := resolvePak(cs2Dir)
 	if pak == "" {
 		return nil, nil, fmt.Errorf("couldn't read the replay sounds in that CS2 folder (%s)", cs2Dir)

@@ -453,6 +453,28 @@ func runJobs(workers, n int, fn func(i int)) {
 // so concurrent test goroutines never race on the variable.
 var extractJobHook func(mapName string)
 
+// acquireSharedToken takes the machine-wide SHARED work token that the
+// icon and sound jobs (and, once it lands, the weapon data job) each
+// hold for their whole run (plan Part 5.3): one token from the same
+// internal/budget pool the map-pack and import jobs draw from, so the
+// side-workstream extractors never stack on top of heavy work. It is
+// taken AFTER extractMu (the cross-run serializer, same order as
+// ExtractMapPacks) and never while a compute lock is held. The returned
+// func hands the token back; callers defer it. A nil budget (no
+// WithBudget) is a no-op, and the returned func is too.
+func (c *extractConfig) acquireSharedToken(job string) (release func()) {
+	c.budget.Acquire()
+	if sharedJobHook != nil {
+		sharedJobHook(job) // test seam: observe the job while it holds the token
+	}
+	return c.budget.Release
+}
+
+// sharedJobHook, nil outside tests, is called with the job name ("icons"
+// or "sounds") right after the shared token is taken, inside the hold.
+// Same discipline as extractJobHook: set before a run, restore after.
+var sharedJobHook func(job string)
+
 // radarBase derives a map/section name from a radar path:
 // panorama/images/overheadmaps/de_mirage_radar_psd.vtex_c → de_mirage.
 // Returns "" for a path that does not sit directly under radarPrefix or

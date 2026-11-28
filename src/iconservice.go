@@ -6,6 +6,7 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/services/kvstore"
 
+	"github.com/ChristianWSmith/spectra/internal/budget"
 	"github.com/ChristianWSmith/spectra/internal/data"
 	"github.com/ChristianWSmith/spectra/internal/mappack"
 )
@@ -32,6 +33,10 @@ type IconService struct {
 	// (assetProgressFor in mappackservice.go) — nil in tests, which
 	// simply means no emission.
 	app *application.App
+	// budget is the machine-wide work-token pool (internal/budget): the
+	// icon job takes ONE shared token for its run (mappack.WithBudget).
+	// nil (package tests) = unbudgeted no-op.
+	budget *budget.Budget
 }
 
 // IconManifest is the one icons contract, returned by the service AND
@@ -83,7 +88,7 @@ func (s *IconService) GetIconManifest() IconManifest {
 // the frontend can render a determinate bar.
 func (s *IconService) ExtractIcons(cs2Dir string) IconManifest {
 	manual, _ := s.kvs.Get(prefsMapPackCS2PathKey).(string)
-	return extractIcons(cs2Dir, manual, data.IconsDir(), assetProgressFor(s.app, assetFamilyIcons))
+	return extractIcons(cs2Dir, manual, data.IconsDir(), assetProgressFor(s.app, assetFamilyIcons), mappack.WithBudget(s.budget))
 }
 
 // extractIcons is the testable core of ExtractIcons: detect the install
@@ -93,7 +98,7 @@ func (s *IconService) ExtractIcons(cs2Dir string) IconManifest {
 // mappack.WithProgress; the honest denominator is mappack's job list —
 // the canonical icon table plus the map icons the VPK carries — known
 // before the first item.
-func extractIcons(cs2Dir, manual, outDir string, progress func(done, total int)) IconManifest {
+func extractIcons(cs2Dir, manual, outDir string, progress func(done, total int), opts ...mappack.ExtractOption) IconManifest {
 	if cs2Dir == "" {
 		cs2Dir = mappack.FindCS2(manual)
 	}
@@ -103,7 +108,7 @@ func extractIcons(cs2Dir, manual, outDir string, progress func(done, total int))
 			Note:  "Counter-Strike 2 not found (install it, or choose its folder in Settings)",
 		}
 	}
-	_, errs, err := mappack.ExtractIcons(cs2Dir, outDir, mappack.WithProgress(progress))
+	_, errs, err := mappack.ExtractIcons(cs2Dir, outDir, append([]mappack.ExtractOption{mappack.WithProgress(progress)}, opts...)...)
 	m := buildIconManifest(outDir)
 	var notes []string
 	if err != nil {
