@@ -3,6 +3,7 @@ package store
 import (
 	"database/sql"
 	"fmt"
+	"math"
 	"strings"
 	"testing"
 	"time"
@@ -158,5 +159,88 @@ func TestRecordMostClutchWinsCountsPerMatch(t *testing.T) {
 	}
 	if expr := recordRunExpr(t, s, "record_most_clutch_wins"); !strings.Contains(expr, "metric('match_clutch_wins')") {
 		t.Errorf("record_most_clutch_wins does not read match_clutch_wins: %s", expr)
+	}
+}
+
+// TestRecordOpeningSuccessPerMatchGate checks Highest opening success on a known answer.
+// Each opening row is one round's first kill: a killer, a victim, and a player is
+// an attempt when on either side. The per-match rate counts only matches with at
+// least five attempts, so:
+//   - O1 match 1: 4 kills, 1 death = 5 attempts, 4 wins -> 0.8 (counts)
+//   - O1 match 2: 4 kills, 0 deaths = 4 attempts, 4 wins -> 1.0 (excluded: 4 attempts)
+//   - O1 match 3: 6 kills, 4 deaths = 10 attempts, 6 wins -> 0.6 (counts, lower)
+//     so the record is 0.8, not the excluded 1.0.
+//   - O2: one match with 4 attempts, all wins -> NULL (no match qualifies).
+//   - O3: one match with exactly 5 attempts, 2 wins -> 0.4 (the gate is inclusive).
+func TestRecordOpeningSuccessPerMatchGate(t *testing.T) {
+	s := openMem(t)
+	type opening struct{ killer, victim string }
+	addMatch := func(name string, when int, players []string, rows []opening) {
+		id, err := s.CreateMatchRow(name, "sha-"+name, 0)
+		if err != nil {
+			t.Fatalf("%s: CreateMatchRow: %v", name, err)
+		}
+		if _, err := s.db.Exec(`UPDATE matches SET extracted_at = ? WHERE id = ?`, time.Date(2026, 11, when, 0, 0, 0, 0, time.UTC), id); err != nil {
+			t.Fatalf("%s: extracted_at: %v", name, err)
+		}
+		for _, p := range players {
+			if _, err := s.db.Exec(`INSERT INTO player_stats (match_id, steam_id) VALUES (?, ?)`, id, p); err != nil {
+				t.Fatalf("%s: player_stats: %v", name, err)
+			}
+		}
+		for i, r := range rows {
+			if _, err := s.db.Exec(`INSERT INTO kill_tags (match_id, seq, kind, a_steam, b_steam) VALUES (?, ?, 'opening', ?, ?)`, id, i+1, r.killer, r.victim); err != nil {
+				t.Fatalf("%s: kill_tags: %v", name, err)
+			}
+		}
+	}
+	kills := func(killer string, n int, victim string) []opening {
+		var out []opening
+		for i := 0; i < n; i++ {
+			out = append(out, opening{killer, victim})
+		}
+		return out
+	}
+	deaths := func(victim string, n int, killer string) []opening {
+		return kills(killer, n, victim)
+	}
+	// O1 match 1: 4 wins, 1 loss.
+	addMatch("o1-m1", 1, []string{"O1", "V"}, append(kills("O1", 4, "V"), deaths("O1", 1, "V2")...))
+	// O1 match 2: 4 wins only (4 attempts, excluded).
+	addMatch("o1-m2", 2, []string{"O1", "V"}, kills("O1", 4, "V"))
+	// O1 match 3: 6 wins, 4 losses (10 attempts).
+	addMatch("o1-m3", 3, []string{"O1", "V"}, append(kills("O1", 6, "V"), deaths("O1", 4, "V2")...))
+	// O2: 4 attempts, all wins.
+	addMatch("o2-m1", 4, []string{"O2", "V"}, kills("O2", 4, "V"))
+	// O3: 5 attempts, 2 wins.
+	addMatch("o3-m1", 5, []string{"O3", "V"}, append(kills("O3", 2, "V"), deaths("O3", 3, "V2")...))
+
+	expr := recordRunExpr(t, s, "record_opening_success")
+	want := map[string]sql.NullFloat64{
+		"O1": {Float64: 0.8, Valid: true},
+		"O2": {},
+		"O3": {Float64: 0.4, Valid: true},
+	}
+	for steam, w := range want {
+		rows, err := s.db.Query(expr, sql.Named("steam_id", steam))
+		if err != nil {
+			t.Fatalf("run for %s: %v", steam, err)
+		}
+		var got []sql.NullFloat64
+		for rows.Next() {
+			var subj, dim string
+			var v sql.NullFloat64
+			if err := rows.Scan(&subj, &dim, &v); err != nil {
+				t.Fatalf("scan: %v", err)
+			}
+			if subj != steam {
+				t.Errorf("subject = %q, want %q", subj, steam)
+			}
+			got = append(got, v)
+		}
+		_ = rows.Close()
+		if len(got) != 1 || got[0].Valid != w.Valid || math.Abs(got[0].Float64-w.Float64) > 1e-9 {
+			t.Errorf("record_opening_success for %s = %+v, want %+v", steam, got, w)
+		}
 	}
 }

@@ -36,6 +36,8 @@ var metricConstants = map[string]metricConstant{
 	"OPENING_MIN_ATTEMPTS": {10, "opening attempts before an opening success rate is shown"},
 	// Records (DESIGN.md 5.17): the rounds a match needs before its K/D counts for Highest K/D.
 	"RECORD_KD_MIN_ROUNDS": {10, "rounds recorded in one match before its K/D counts toward the Highest K/D record"},
+	// Records (DESIGN.md 5.17): the opening attempts one match needs before its opening success rate counts toward Highest opening success.
+	"RECORD_OPENING_MIN_ATTEMPTS": {5, "opening attempts in one match before its opening success rate counts toward the Highest opening success record"},
 	// Utility metrics (DESIGN.md 4.7, 2026-11-28). Times are whole milliseconds (the table holds ints).
 	"UTIL_BLIND_FLOOR_MS":    {300, "a flash blind shorter than this is not counted as blinded (0.3 s floor)"},
 	"UTIL_BLIND_CAP_MS":      {4870, "per enemy, teammate or self, per flash: summed blind time capped at this (4.87 s)"},

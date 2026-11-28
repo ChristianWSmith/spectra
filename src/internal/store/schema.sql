@@ -2321,6 +2321,10 @@ INSERT OR IGNORE INTO metrics (name, title, short_name, expr, format, doc, origi
 ('record_longest_win_streak', 'Longest win streak', '', 'WITH ord AS (SELECT ps.won AS won, ROW_NUMBER() OVER (ORDER BY (mt.patch_version = 0), mt.patch_version, COALESCE(mt.extracted_at, mt.imported_at), mt.id) AS rn FROM player_stats ps JOIN matches mt ON mt.id = ps.match_id WHERE ps.steam_id = :steam_id), grp AS (SELECT won, rn - ROW_NUMBER() OVER (PARTITION BY won ORDER BY rn) AS g FROM ord), st AS (SELECT COUNT(*) AS n FROM grp WHERE won = 1 GROUP BY g) SELECT :steam_id AS subject_key, '''' AS dim, (SELECT MAX(n) FROM st) AS value',
  'int',
  'Formula: longest run of consecutive won matches — all time, matches ordered by patch (unknown patch last), then import time, then id; addressed per player (no partition); NULL with no wins.',
+ 'builtin', CURRENT_TIMESTAMP),
+('record_opening_success', 'Highest opening success in a match', '', 'WITH op AS (SELECT match_id AS mid, a_steam AS killer, b_steam AS victim FROM kill_tags WHERE kind = ''opening'' AND a_steam <> '''' AND b_steam <> ''''), pm AS (SELECT (SELECT COUNT(*) FROM op WHERE op.mid = ps.match_id AND (op.killer = ps.steam_id OR op.victim = ps.steam_id)) AS n, (SELECT COUNT(*) FROM op WHERE op.mid = ps.match_id AND op.killer = ps.steam_id) AS w FROM player_stats ps WHERE ps.steam_id = :steam_id) SELECT :steam_id AS subject_key, '''' AS dim, (SELECT MAX(1.0 * w / n) FROM pm WHERE n >= {{CONST:RECORD_OPENING_MIN_ATTEMPTS}}) AS value',
+ 'percent',
+ 'Formula: max(opening kills ÷ opening attempts) over matches with at least the record opening minimum (5) opening attempts in that match — the best per-match opening success rate, all time, addressed per player (no partition); NULL when no match qualifies.',
  'builtin', CURRENT_TIMESTAMP);
 
 

@@ -38,7 +38,7 @@ func seededStore(t *testing.T) *store.Store {
 	return st
 }
 
-// builtinSeed maps the ONE HUNDRED AND NINETY-EIGHT schema-seeded builtins
+// builtinSeed maps the ONE HUNDRED AND NINETY-NINE schema-seeded builtins
 // (2026-11-28: + the 4.1 and 4.6 rate rows, the 4.3 opening seeds, the 4.4 trade rows,
 // the 4.5 clutch rows, the 5.17 records; + the 4.7 unused_utility_at_death seed).
 // matchup_kills/deaths/kd seeds; + the 4.9 zone_kills and zone_deaths seeds) (schema.sql —
@@ -1499,6 +1499,13 @@ var builtinSeed = []struct {
 		interpretation: "longest run of consecutive won matches, patch then import order (all time)",
 		rows:           8,
 		wantAll:        math.NaN(), // no corpus match is won (win_pct 0 for every player), so the streak is NULL
+	},
+	{
+		name: "record_opening_success", expr: `WITH op AS (SELECT match_id AS mid, a_steam AS killer, b_steam AS victim FROM kill_tags WHERE kind = 'opening' AND a_steam <> '' AND b_steam <> ''), pm AS (SELECT (SELECT COUNT(*) FROM op WHERE op.mid = ps.match_id AND (op.killer = ps.steam_id OR op.victim = ps.steam_id)) AS n, (SELECT COUNT(*) FROM op WHERE op.mid = ps.match_id AND op.killer = ps.steam_id) AS w FROM player_stats ps WHERE ps.steam_id = :steam_id) SELECT :steam_id AS subject_key, '' AS dim, (SELECT MAX(1.0 * w / n) FROM pm WHERE n >= 5) AS value`,
+		scope: "profile", format: "percent", shortName: "",
+		interpretation: "max per-match opening success over matches with at least 5 opening attempts in that match (all time)",
+		rows:           8,
+		wantValues:     []float64{1, 0, 1, 0, 0, 1, 0, 1}, // per player (steam_id ASC): each has 6 openings per match, all won (1) or all lost (0), so the best match is 1 or 0; hand-checked against testdata/seed.sql
 	},
 }
 

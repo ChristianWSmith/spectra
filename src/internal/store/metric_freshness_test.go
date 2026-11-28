@@ -147,8 +147,8 @@ func TestBuiltinsDeriveTouchedAtOpen(t *testing.T) {
 			t.Errorf("builtin %s touched = %v, gate derives %v", m.Name, m.Touched, st.Touched)
 		}
 	}
-	if n != 198 {
-		t.Fatalf("builtins = %d, want 198 (193 + 5 DESIGN 5.17 records rows, 2026-11-28)", n)
+	if n != 199 {
+		t.Fatalf("builtins = %d, want 199 (193 + 6 DESIGN 5.17 records rows, 2026-11-28)", n)
 	}
 	tr, err := s.GetMetricByName("trade_rate")
 	if err != nil {
