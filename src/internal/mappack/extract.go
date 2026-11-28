@@ -588,7 +588,13 @@ func extractOne(v *vpk, mapName, radarPath, outDir string, cfg *extractConfig) e
 	// only when no bundled pack exists for the map.
 	// Zones are optional: a map whose entity lump cannot be read ships
 	// without them, and the zone metrics show no data for it.
-	if zones, zerr := EntityPlaces(cfg.cs2Dir, mapName); zerr == nil {
+	zones, zerr := EntityPlaces(cfg.cs2Dir, mapName)
+	if zerr != nil {
+		fmt.Fprintf(os.Stderr, "mappack: %s: zones not read, pack ships without them: %v\n", mapName, zerr)
+	} else if len(zones) == 0 {
+		fmt.Fprintf(os.Stderr, "mappack: %s: entity lump read, no env_cs_place entities found\n", mapName)
+	}
+	if zerr == nil {
 		hulls := PlaceHulls(cfg.cs2Dir, mapName, zones)
 		for i, z := range zones {
 			meta.Places = append(meta.Places, packPlace{
