@@ -15,6 +15,7 @@ type Pos struct {
 	Duck    bool
 	Side    string  // "ct", "t" or ""
 	Yaw     float64 // degrees; used only by the parameterized box (TargetsBox)
+	Pitch   float64 // degrees, -90..90; carried into the window samples
 	// Movement and state at this tick, carried into the window samples.
 	Air    bool
 	Speed  *float64 // horizontal units/s; nil when not derivable (first frame, round change)
@@ -53,6 +54,8 @@ type WindowSample struct {
 	P2Speed        *float64
 	P1Weapon       string // "" = not sampled
 	P2Weapon       string
+	P1Pitch        float64 // degrees, -90..90
+	P2Pitch        float64
 }
 
 // Window is the high-fidelity span for one pair of players in one round: the

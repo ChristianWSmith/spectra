@@ -43,7 +43,7 @@ func (c *windowCollector) add(tick int32, players []PositionPlayer) {
 	for _, p := range players {
 		f.Players[p.SteamID] = encounter.Pos{
 			X: float64(p.X), Y: float64(p.Y), Z: float64(p.Z),
-			Duck: p.Duck, Side: p.Side, Yaw: float64(p.Yaw),
+			Duck: p.Duck, Side: p.Side, Yaw: float64(p.Yaw), Pitch: float64(p.Pitch),
 		}
 	}
 	c.frames = append(c.frames, f)
@@ -127,6 +127,7 @@ func (c *windowCollector) build(m *models.ExtractedMatch) {
 				Tick: sm.Tick, P1Eye: sm.P1Eye, P1World: sm.P1World, P2Eye: sm.P2Eye, P2World: sm.P2World,
 				P1Air: sm.P1Air, P2Air: sm.P2Air, P1Speed: sm.P1Speed, P2Speed: sm.P2Speed,
 				P1Weapon: sm.P1Weapon, P2Weapon: sm.P2Weapon,
+				P1Pitch: sm.P1Pitch, P2Pitch: sm.P2Pitch,
 			})
 		}
 	}

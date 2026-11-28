@@ -13,32 +13,34 @@ import (
 // maxLiveRefDepth bounds how far a live statement's metric() references nest.
 const maxLiveRefDepth = 8
 
-// The live-only binds. A filtered scope (window, map, side, mode) is never
-// stored per filter combination: a metric that uses one of these binds is
+// The live-only binds. A filtered scope (window, map, side, mode, baseline) is
+// never stored per filter combination: a metric that uses one of these binds is
 // evaluated live on the read-only connection by RunLive, and is refused at
-// save (allRawBinds excludes them).
+// save (allRawBinds excludes them). The grammar of each value is in scope.go.
 const (
-	liveBindWindow = ":window"
-	liveBindMap    = ":map"
-	liveBindSide   = ":side"
-	liveBindMode   = ":mode"
+	liveBindWindow   = ":window"
+	liveBindMap      = ":map"
+	liveBindSide     = ":side"
+	liveBindMode     = ":mode"
+	liveBindBaseline = ":baseline"
 )
 
 // LiveScope is the scope of one live run. SteamID and MatchID are optional
-// (empty / zero means the bind is not supplied). Window, Map, Side and Mode
-// are always supplied: the store defaults apply when a caller leaves them
-// empty, so the statement always gets a value.
+// (empty / zero means the bind is not supplied). Window, Map, Side, Mode and
+// Baseline are always supplied, so each must be set: RunLive refuses a window
+// or baseline outside the grammar in scope.go and never invents a default.
 //
 // Map 'all' means no map filter. RunLive passes the raw string and never
 // invents a filter: the statement author decides what 'all' means, for
 // example WHERE :map = 'all' OR map = :map.
 type LiveScope struct {
-	SteamID string
-	MatchID int64
-	Window  string
-	Map     string
-	Side    string
-	Mode    string
+	SteamID  string
+	MatchID  int64
+	Window   string
+	Map      string
+	Side     string
+	Mode     string
+	Baseline string
 }
 
 // RunLive evaluates one raw statement live for scope and returns its rows.
@@ -46,6 +48,9 @@ type LiveScope struct {
 // on the read-only metric connection, and parses the reserved columns. It
 // never writes metric_values.
 func RunLive(ctx context.Context, st *store.Store, expr string, scope LiveScope) ([]store.RawMetricRow, error) {
+	if err := checkLiveScopeBinds(scope); err != nil {
+		return nil, err
+	}
 	expanded, err := expandLiveRefs(ctx, st, expr, scope, 0, map[string]bool{})
 	if err != nil {
 		return nil, err
@@ -77,6 +82,8 @@ func RunLive(ctx context.Context, st *store.Store, expr string, scope LiveScope)
 			args = append(args, sql.Named("side", scope.Side))
 		case liveBindMode:
 			args = append(args, sql.Named("mode", scope.Mode))
+		case liveBindBaseline:
+			args = append(args, sql.Named("baseline", scope.Baseline))
 		}
 	}
 	res, err := st.QueryMetric(ctx, expanded, args)
@@ -89,10 +96,11 @@ func RunLive(ctx context.Context, st *store.Store, expr string, scope LiveScope)
 // liveSupplied is the bind set a live scope supplies.
 func liveSupplied(scope LiveScope) map[string]bool {
 	supplied := map[string]bool{
-		liveBindWindow: true,
-		liveBindMap:    true,
-		liveBindSide:   true,
-		liveBindMode:   true,
+		liveBindWindow:   true,
+		liveBindMap:      true,
+		liveBindSide:     true,
+		liveBindMode:     true,
+		liveBindBaseline: true,
 	}
 	if scope.SteamID != "" {
 		supplied[rawBindSteam] = true

@@ -7,6 +7,36 @@ import (
 	"github.com/ChristianWSmith/spectra/internal/models"
 )
 
+// TestEncounterWindowPitchRoundTrip: each side's pitch is written to the
+// window samples table and read back on its own side.
+func TestEncounterWindowPitchRoundTrip(t *testing.T) {
+	s := openMem(t)
+	id := saveTestMatch(t, s, "/d/pitch.dem", "sha-pitch", time.Now())
+	wins := []models.EncounterWindow{{
+		Round: 1, P1: "100", P2: "200", StartTick: 10, EndTick: 11,
+		Samples: []models.WindowSample{
+			{Tick: 10, P1Eye: [3]float64{1, 2, 64}, P1World: [3]float64{1, 2, 0}, P2Eye: [3]float64{3, 4, 64}, P2World: [3]float64{3, 4, 0}, P1Pitch: -12.5, P2Pitch: 30},
+			{Tick: 11, P1Eye: [3]float64{1, 2, 64}, P1World: [3]float64{1, 2, 0}, P2Eye: [3]float64{3, 4, 64}, P2World: [3]float64{3, 4, 0}},
+		},
+	}}
+	if err := s.SaveEncounterWindows(id, wins); err != nil {
+		t.Fatalf("SaveEncounterWindows: %v", err)
+	}
+	got, err := s.GetEncounterWindows(id)
+	if err != nil {
+		t.Fatalf("GetEncounterWindows: %v", err)
+	}
+	if len(got) != 1 || len(got[0].Samples) != 2 {
+		t.Fatalf("windows = %+v", got)
+	}
+	if sm := got[0].Samples[0]; sm.P1Pitch != -12.5 || sm.P2Pitch != 30 {
+		t.Errorf("pitch = (%v, %v), want (-12.5, 30)", sm.P1Pitch, sm.P2Pitch)
+	}
+	if sm := got[0].Samples[1]; sm.P1Pitch != 0 || sm.P2Pitch != 0 {
+		t.Errorf("unset pitch = (%v, %v), want (0, 0)", sm.P1Pitch, sm.P2Pitch)
+	}
+}
+
 // TestEncounterWindowRoundTrip writes a mutual window (two encounters) with its
 // samples, reads it back, and checks that a second save replaces the match's rows.
 func TestEncounterWindowRoundTrip(t *testing.T) {

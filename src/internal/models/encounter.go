@@ -13,6 +13,8 @@ type WindowSample struct {
 	P2Speed        *float64
 	P1Weapon       string // "" = not sampled
 	P2Weapon       string
+	P1Pitch        float64 // degrees, -90..90
+	P2Pitch        float64
 }
 
 // EncounterWindow is the high-fidelity span for one pair of players in one round:

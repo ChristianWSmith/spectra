@@ -54,7 +54,7 @@ func TestRunLiveRefExpandsMapFilter(t *testing.T) {
 	count := func(mp string) float64 {
 		t.Helper()
 		rows, err := RunLive(context.Background(), st, expr, LiveScope{
-			SteamID: "76561198000000001", Window: "all", Map: mp, Side: "all", Mode: "all",
+			SteamID: "76561198000000001", Window: "all", Map: mp, Side: "all", Mode: "all", Baseline: "none",
 		})
 		if err != nil {
 			t.Fatalf("RunLive(%q): %v", mp, err)
@@ -77,7 +77,7 @@ func TestRunLiveRefExpandsMapFilter(t *testing.T) {
 func TestExpandLiveRefsText(t *testing.T) {
 	const inner = "SELECT :steam_id AS subject_key, '' AS dim, 1 AS value"
 	st := openLiveRefStore(t, map[string]string{"one": inner})
-	scope := LiveScope{SteamID: "76561198000000001", Window: "all", Map: "all", Side: "all", Mode: "all"}
+	scope := LiveScope{SteamID: "76561198000000001", Window: "all", Map: "all", Side: "all", Mode: "all", Baseline: "none"}
 	got, err := expandLiveRefs(context.Background(), st, "SELECT subject_key, dim, value FROM metric('one') o", scope, 0, map[string]bool{})
 	if err != nil {
 		t.Fatalf("expandLiveRefs: %v", err)
@@ -98,7 +98,7 @@ func TestRunLiveRefCycle(t *testing.T) {
 	st := openLiveRefStore(t, map[string]string{
 		"selfref": "SELECT :steam_id AS subject_key, '' AS dim, COUNT(*) AS value FROM metric('selfref')",
 	})
-	scope := LiveScope{SteamID: "76561198000000001", Window: "all", Map: "all", Side: "all", Mode: "all"}
+	scope := LiveScope{SteamID: "76561198000000001", Window: "all", Map: "all", Side: "all", Mode: "all", Baseline: "none"}
 	_, err := RunLive(context.Background(), st, "SELECT subject_key, dim, value FROM metric('selfref')", scope)
 	if err == nil || !strings.Contains(err.Error(), "a metric can't reference itself: selfref") {
 		t.Fatalf("RunLive cycle err = %v, want the self-reference error", err)

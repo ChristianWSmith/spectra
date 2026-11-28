@@ -214,12 +214,19 @@ func positionRow(t identityTarget) (PositionPlayer, bool) {
 	if yaw > 180 {
 		yaw -= 360
 	}
+	// ViewDirectionY is pitch: the demo library documents it as 270..90
+	// (270 = -90), so the same wrap maps it to -90..90.
+	pitch := t.pawn.ViewDirectionY()
+	if pitch > 180 {
+		pitch -= 360
+	}
 	return PositionPlayer{
 		SteamID: playerKey(t.identity),
 		X:       float32(pos.X),
 		Y:       float32(pos.Y),
 		Z:       float32(pos.Z),
 		Yaw:     yaw,
+		Pitch:   pitch,
 		Air:     t.pawn.IsAirborne(),
 		Duck:    t.pawn.IsDucking(),
 		Side:    sideString(t.identity.Team),

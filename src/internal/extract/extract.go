@@ -35,7 +35,8 @@ const progressEvery = 1000
 // PositionPlayer is one alive participant's sampled state at one frame —
 // the unit the sidecar writer (internal/sidecar) encodes. Coordinates are
 // world units; Yaw is ViewDirectionX (yaw) in degrees, normalized to
-// -180..180 before the sink; Air/Duck map to the q16 flags bits and Side
+// -180..180 before the sink; Pitch is ViewDirectionY (pitch) in degrees,
+// normalized to -90..90 the same way; Air/Duck map to the q16 flags bits and Side
 // ("ct"/"t"/"") to the side bits. SteamID is the ACCUMULATOR KEY
 // (extract.playerKey): the SteamID64 for humans, the synthetic
 // 0xFF-prefixed bot key for bots — the same key space as players.steam_id
@@ -45,6 +46,7 @@ type PositionPlayer struct {
 	SteamID uint64
 	X, Y, Z float32
 	Yaw     float32
+	Pitch   float32
 	Air     bool
 	Duck    bool
 	Side    string

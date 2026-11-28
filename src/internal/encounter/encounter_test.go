@@ -71,3 +71,27 @@ func TestWindowSamplesOnePerTick(t *testing.T) {
 		t.Fatalf("samples = %d, want 3 (one per tick 100, 101, 102)", len(wins[0].Samples))
 	}
 }
+
+// TestWindowSamplesCarryPitch: a participant's pitch on its Pos lands on its
+// own side of the window sample, and the other side keeps its own pitch.
+func TestWindowSamplesCarryPitch(t *testing.T) {
+	frames := []Frame{
+		{Tick: 100, Players: map[uint64]Pos{1: {Side: "ct", Pitch: -12.5}, 2: {X: 500, Side: "t", Pitch: 30}}},
+		{Tick: 101, Players: map[uint64]Pos{1: {Side: "ct", Pitch: -12.5}, 2: {X: 500, Side: "t", Pitch: 30}}},
+	}
+	open := func(a, b [3]float64) bool { return false }
+	encs, _ := Build(frames, []Shot{{Round: 1, Tick: 101, Shooter: 1}}, map[int]Range{1: {Start: 0, End: 200}}, open, 0)
+	wins, _ := BuildWindows(frames, encs)
+	if len(wins) != 1 || len(wins[0].Samples) != 2 {
+		t.Fatalf("windows = %d, samples = %d", len(wins), len(wins[0].Samples))
+	}
+	s := wins[0].Samples[1]
+	p1, p2 := wins[0].P1, wins[0].P2
+	wantP1, wantP2 := -12.5, 30.0
+	if p1 != 1 {
+		wantP1, wantP2 = 30.0, -12.5
+	}
+	if s.P1Pitch != wantP1 || s.P2Pitch != wantP2 {
+		t.Errorf("pitch = (%v, %v), want (%v, %v) for window %d/%d", s.P1Pitch, s.P2Pitch, wantP1, wantP2, p1, p2)
+	}
+}

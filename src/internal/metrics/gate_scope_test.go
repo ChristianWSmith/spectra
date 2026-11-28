@@ -40,4 +40,13 @@ func TestGateScopeBinds(t *testing.T) {
 	if err != nil || perr == nil || !strings.Contains(perr.Message, "isn't supplied") {
 		t.Fatalf("(c) want save refusal for :map, got %v %v", perr, err)
 	}
+	// (d) :baseline is a live-only bind: the save refuses it the same way.
+	_, perr, err = CheckRawSave(st, "SELECT COUNT(*) AS value, '' AS subject_key, '' AS dim FROM matches WHERE :baseline = 'none'")
+	if err != nil || perr == nil || !strings.Contains(perr.Message, "isn't supplied") {
+		t.Fatalf("(d) want save refusal for :baseline, got %v %v", perr, err)
+	}
+	// (e) the gate accepts :baseline when a live run supplies it.
+	if _, perr, err := GateSQL("SELECT COUNT(*) AS value FROM matches WHERE :baseline = 'none'", lookupOf(), map[string]bool{":baseline": true}); err != nil || perr != nil {
+		t.Fatalf("(e) live :baseline refused: %v %v", perr, err)
+	}
 }

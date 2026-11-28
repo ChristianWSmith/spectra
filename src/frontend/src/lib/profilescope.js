@@ -5,33 +5,46 @@
 // knows the query keys, their defaults and what counts as valid. Defaults are
 // never written to the URL: a clean profile URL has no query at all.
 //
-// Keys:
-//   mode      game mode, default "5v5"
-//   window    "30m" (last 30 matches), "90d" (last 90 days), "all" (all time),
-//             or "custom:<from>,<to>" with ISO dates (YYYY-MM-DD)
+// The vocabulary is the one Go reads (internal/metrics/scope.go, owner ruling
+// 2026-11-28): 'all' is always "no filter".
+//   mode      game mode, default "all"
+//   window    a positive integer N (the N most recent matches, default "30"),
+//             or "all" (no window). Durations are not valid.
 //   map       "all" (default) or a map name such as "de_mirage"
-//   side      "both" (default), "t" or "ct"
-//   baseline  "own" (default), "own-map" (own history on the same map),
-//             "none", or "previous" (the window before; not valid for "all")
+//   side      "all" (default), "t" or "ct"
+//   baseline  the comparison set, default "all_other":
+//             "all_other" (every match outside the window), "previous" (the
+//             window before it, same length; not valid for "all"), "same_map"
+//             (matches on the scope's map outside the window; not valid for
+//             map "all"), or "none"
 
 export const PROFILE_SCOPE_DEFAULTS = Object.freeze({
-  mode: '5v5',
-  window: '30m',
+  mode: 'all',
+  window: '30',
   map: 'all',
-  side: 'both',
-  baseline: 'own',
+  side: 'all',
+  baseline: 'all_other',
 });
 
-const SIDES = ['both', 't', 'ct'];
-const BASELINES = ['own', 'own-map', 'none', 'previous'];
+// WINDOW_MAX matches MaxWindow in internal/metrics/scope.go.
+export const WINDOW_MAX = 2147483647;
+
+const SIDES = ['all', 't', 'ct'];
+const BASELINES = ['all_other', 'previous', 'same_map', 'none'];
 const MODE_RE = /^[a-z0-9_-]{1,32}$/;
 const MAP_RE = /^[a-z0-9_]{1,64}$/;
-const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const WINDOW_RE = /^[1-9][0-9]*$/;
 
-function validWindow(w) {
-  if (w === '30m' || w === '90d' || w === 'all') return true;
-  const m = /^custom:(\d{4}-\d{2}-\d{2}),(\d{4}-\d{2}-\d{2})$/.exec(w);
-  return !!m && DATE_RE.test(m[1]) && DATE_RE.test(m[2]) && m[1] <= m[2];
+/**
+ * parseWindow checks a window value against the grammar: "all", or a positive
+ * integer with no sign and no leading zero, at most WINDOW_MAX. It returns the
+ * value, or null when the value is not in the grammar.
+ */
+export function parseWindow(w) {
+  if (w === 'all') return w;
+  if (typeof w !== 'string' || !WINDOW_RE.test(w)) return null;
+  const n = Number(w);
+  return Number.isSafeInteger(n) && n >= 1 && n <= WINDOW_MAX ? w : null;
 }
 
 /**
@@ -43,12 +56,16 @@ export function parseProfileScope(query) {
   const q = query || {};
   const scope = { ...PROFILE_SCOPE_DEFAULTS };
   if (typeof q.mode === 'string' && MODE_RE.test(q.mode)) scope.mode = q.mode;
-  if (typeof q.window === 'string' && validWindow(q.window)) scope.window = q.window;
+  const w = parseWindow(q.window);
+  if (w !== null) scope.window = w;
   if (typeof q.map === 'string' && (q.map === 'all' || MAP_RE.test(q.map))) scope.map = q.map;
   if (SIDES.includes(q.side)) scope.side = q.side;
   if (BASELINES.includes(q.baseline)) scope.baseline = q.baseline;
-  // "previous" has no meaning for all time; it falls back to the default.
-  if (scope.window === 'all' && scope.baseline === 'previous') scope.baseline = PROFILE_SCOPE_DEFAULTS.baseline;
+  // "previous" needs a window count and "same_map" needs a map; otherwise they
+  // fall back to the default baseline.
+  const d = PROFILE_SCOPE_DEFAULTS.baseline;
+  if (scope.window === 'all' && scope.baseline === 'previous') scope.baseline = d;
+  if (scope.map === 'all' && scope.baseline === 'same_map') scope.baseline = d;
   return scope;
 }
 
