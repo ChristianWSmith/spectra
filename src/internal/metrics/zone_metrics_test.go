@@ -279,3 +279,44 @@ func sameDims(got, want map[string]float64) bool {
 	}
 	return true
 }
+
+// TestZoneWholeMapFallback: a map with no map_zones rows is one "Whole map"
+// zone. Each positioned kill and death lands there, and an event with no
+// position stays unplaced. Its own map and subject, so no zone rows leak in.
+func TestZoneWholeMapFallback(t *testing.T) {
+	const subject = "76561198000000021"
+	path := filepath.Join(t.TempDir(), "wholemap.db")
+	st, err := store.Open(path)
+	if err != nil {
+		t.Fatalf("store.Open: %v", err)
+	}
+	t.Cleanup(func() {
+		_ = st.CloseRO()
+		_ = st.Close()
+	})
+	db, err := sql.Open("sqlite", path+"?_pragma=busy_timeout(5000)")
+	if err != nil {
+		t.Fatalf("open seed conn: %v", err)
+	}
+	defer func() { _ = db.Close() }()
+	for _, q := range []string{
+		`INSERT INTO matches (id, path, sha256, size, map, status, side_switches) VALUES (1, 'vertigo.dem', 'vertigo-sha', 1024, 'de_vertigo', 'ready', 0)`,
+		`INSERT INTO events (match_id, seq, tick, kind, attacker, victim, pos_x, pos_y, pos_z, apos_x, apos_y, apos_z) VALUES
+			(1, 1, 100, 'kill', '` + subject + `', 'V1', NULL, NULL, NULL, 10, 5, 0),
+			(1, 2, 200, 'kill', '` + subject + `', 'V2', NULL, NULL, NULL, NULL, NULL, NULL),
+			(1, 3, 300, 'kill', 'O1', '` + subject + `', 5, 0, 0, NULL, NULL, NULL),
+			(1, 4, 400, 'kill', 'O2', '` + subject + `', NULL, NULL, NULL, NULL, NULL, NULL)`,
+	} {
+		if _, err := db.Exec(q); err != nil {
+			t.Fatalf("seed %q: %v", q, err)
+		}
+	}
+	kills := runZoneSeedFor(t, st, "zone_kills", subject)
+	if want := map[string]float64{"Whole map": 1, "unplaced": 1}; !sameDims(kills, want) {
+		t.Errorf("zone_kills on a zoneless map = %v, want %v", kills, want)
+	}
+	deaths := runZoneSeedFor(t, st, "zone_deaths", subject)
+	if want := map[string]float64{"Whole map": 1, "unplaced": 1}; !sameDims(deaths, want) {
+		t.Errorf("zone_deaths on a zoneless map = %v, want %v", deaths, want)
+	}
+}
