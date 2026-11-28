@@ -14,6 +14,9 @@
   import * as S from '../strings/index.js';
   import { seed, remember } from '../viewstate.svelte.js';
   import LoadBox from '../components/LoadBox.svelte';
+  import ProfileScope from '../components/ProfileScope.svelte';
+  import { buildHash } from '../router.js';
+  import { PROFILE_SCOPE_DEFAULTS, parseProfileScope, profileScopeQuery } from '../profilescope.js';
 
   // query is the route's own (?back= origin for the return trip).
   // profileBackTarget (lib/nav.js) resolves it.
@@ -81,6 +84,14 @@
 
   // The Profile component's context: the player, no match or round.
   const profileContext = $derived({ matchId: null, steamId, round: null });
+  // The Profile's scope (DESIGN 5.2) lives in the route's query. Its keys are
+  // profilescope.js's; the rest of the query (?back=) is kept as it is.
+  const scope = $derived(parseProfileScope(query));
+  function setScope(next) {
+    const rest = { ...(query || {}) };
+    for (const key of Object.keys(PROFILE_SCOPE_DEFAULTS)) delete rest[key];
+    nav(buildHash(`/player/${steamId}`, { ...rest, ...profileScopeQuery(next) }));
+  }
   // The profile the header names: this player's, once it has loaded.
   const shownProfile = $derived(profile && profile.steamId === steamId ? profile : null);
 
@@ -132,6 +143,7 @@
   {/if}
 
   {#if steamId && !profileError}
+    <ProfileScope {scope} onchange={setScope} />
     <!-- The Profile view: the placed component(s) when the user has used one as
          their profile view, else the default Profile component. It mounts with
          the player, so the panels hold their place while the profile loads, and

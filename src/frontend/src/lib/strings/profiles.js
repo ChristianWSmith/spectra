@@ -81,4 +81,30 @@ export const profiles = {
   // Builtin panel copy.
   trendImportedTitle: "{patch} · Imported {date} · {value}",
 
+  // Scope controls (DESIGN 5.2): the row above the sections, its chips and Clear all.
+  scopeControlsAria: 'Profile scope',
+  scopeLabelMode: 'Mode',
+  scopeLabelWindow: 'Matches',
+  scopeLabelMap: 'Map',
+  scopeLabelSide: 'Side',
+  scopeLabelBaseline: 'Compare with',
+  scopeAllModes: 'All modes',
+  scopeAllMaps: 'All maps',
+  scopeWindowAll: 'All matches',
+  scopeWindowLast: 'Last {n} matches',
+  scopeSideBoth: 'Both',
+  scopeSideT: 'T',
+  scopeSideCT: 'CT',
+  scopeBaseOwn: 'Own history',
+  scopeBaseSameMap: 'Own history on this map',
+  scopeBasePrevious: 'Previous window',
+  scopeBaseNone: 'None',
+  scopeChipMode: 'Mode: {value}',
+  scopeChipMap: 'Map: {value}',
+  scopeChipSide: 'Side: {value}',
+  scopeChipBaseline: 'Compared with: {value}',
+  scopeChipsAria: 'Active profile controls',
+  scopeChipRemove: 'Remove {label}',
+  scopeClearAll: 'Clear all',
+
 };

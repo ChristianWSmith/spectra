@@ -2327,6 +2327,18 @@ INSERT OR IGNORE INTO metrics (name, title, short_name, expr, format, doc, origi
  'Formula: max(opening kills ÷ opening attempts) over matches with at least the record opening minimum (5) attempts; all time, addressed per player (no partition); NULL when no match qualifies.',
  'builtin', CURRENT_TIMESTAMP);
 
+-- Round-events grid (DESIGN.md 4.15, owner rulings 2026-11-28). Match scope: one row per present
+-- player per round (dim = the round number), value = capped damage dealt to enemies, row_json carries
+-- kills, assists (cross-side, not flash-credited, as raw_round_assists) and deaths (the leaver's
+-- disconnect self-kill counted). One extra row, subject '' dim 'max', holds the match's peak capped
+-- damage: the shading scale. A player absent from a round has no player_round_stats row and emits
+-- nothing (the grid shows a dash).
+INSERT OR IGNORE INTO metrics (name, title, short_name, expr, format, doc, origin, created_at) VALUES
+('round_events_grid', 'Round events grid', '', 'WITH {{KILLS_CTE}}, {{KILLS_EK}}, {{DAMAGE_CTE}}, kl AS (SELECT round, attacker AS steam_id, COUNT(*) AS n FROM ek GROUP BY round, attacker), ra AS (SELECT round, assister AS steam_id, COUNT(*) AS n FROM k WHERE assister <> '''' AND assister <> victim AND assisted_flash = 0 AND fake = 0 AND NOT (COALESCE(s_side, '''') <> '''' AND s_side = v_side) GROUP BY round, assister), de AS (SELECT round, victim AS steam_id, COUNT(*) AS n FROM k WHERE victim <> '''' GROUP BY round, victim), dm AS (SELECT round, attacker AS steam_id, SUM(capped_dmg) AS n FROM edmg GROUP BY round, attacker), grid AS (SELECT prs.round AS round, prs.steam_id AS steam_id, COALESCE(dm.n, 0) AS dmg, COALESCE(kl.n, 0) AS kills, COALESCE(ra.n, 0) AS assists, COALESCE(de.n, 0) AS deaths FROM player_round_stats prs {{PLAYER_ROUND_ROSTER_JOIN}} LEFT JOIN dm ON dm.round = prs.round AND dm.steam_id = prs.steam_id LEFT JOIN kl ON kl.round = prs.round AND kl.steam_id = prs.steam_id LEFT JOIN ra ON ra.round = prs.round AND ra.steam_id = prs.steam_id LEFT JOIN de ON de.round = prs.round AND de.steam_id = prs.steam_id WHERE prs.match_id = :match_id) SELECT steam_id AS subject_key, CAST(round AS TEXT) AS dim, dmg AS value, kills, assists, deaths FROM grid UNION ALL SELECT '''' AS subject_key, ''max'' AS dim, MAX(dmg) AS value, NULL AS kills, NULL AS assists, NULL AS deaths FROM grid',
+ 'int',
+ 'Formula: capped damage per round (value); kills, assists, deaths in row_json; dim = round; absent rounds no row; dim max = match peak. addressed per player.',
+ 'builtin', CURRENT_TIMESTAMP);
+
 
 -- Encounter windows: the high-fidelity span for one pair of players in one round
 -- (internal/encounter.BuildWindows). encounter_window_samples holds one row per tick
