@@ -37,3 +37,4 @@ export { default as EventPlay } from './components/EventPlay.svelte';
 export { default as ProfileLink } from './components/ProfileLink.svelte';
 export { default as Popover } from './components/Popover.svelte';
 export { default as HeatmapLayer } from './components/HeatmapLayer.svelte';
+export { default as EChart } from './components/EChart.svelte';
