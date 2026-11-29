@@ -65,6 +65,7 @@ const DEFS = [
   { id: 30, name: 'weapon_kills', title: 'Weapon kills', scope: 'profile', format: 'int', partition: 'weapon' },
   { id: 31, name: 'weapon_damage', title: 'Weapon damage', scope: 'profile', format: 'int', partition: 'weapon' },
   { id: 32, name: 'weapon_headshots', title: 'Weapon headshots', scope: 'profile', format: 'int', partition: 'weapon' },
+  { id: 33, name: 'weapon_hit_location', title: 'Weapon hit locations', scope: 'profile', format: 'percent', doc: 'hit share per weapon' },
   { id: 100, name: 'aim_engagements', title: 'Engagements', scope: 'profile', format: 'int', doc: '' },
   { id: 101, name: 'aim_ttd_ms', title: 'Time to damage', scope: 'profile', format: 'int', doc: '' },
   { id: 102, name: 'aim_ttk_ms', title: 'Time to kill', scope: 'profile', format: 'int', doc: '' },
@@ -119,6 +120,10 @@ const CAREER = [
   { metricId: 30, subjectKey: A, dim: 'awp', value: 5, valueKey: '', n: 5 },
   { metricId: 31, subjectKey: A, dim: 'awp', value: null, valueKey: '', n: 5 },
   { metricId: 32, subjectKey: A, dim: 'awp', value: 2, valueKey: '', n: 5 },
+  // Hit locations (share per weapon and group): ak47 has Head and Chest; awp has Head only.
+  { metricId: 33, subjectKey: A, dim: 'ak47 · Head', value: 0.25, valueKey: '', n: 30 },
+  { metricId: 33, subjectKey: A, dim: 'ak47 · Chest', value: 0.75, valueKey: '', n: 30 },
+  { metricId: 33, subjectKey: A, dim: 'awp · Head', value: 0.5, valueKey: '', n: 5 },
   // Aim (P8): the aim_* values for players A and B.
   { metricId: 100, subjectKey: A, dim: '', value: 12, valueKey: '', n: 12 },
   { metricId: 101, subjectKey: A, dim: '', value: 350, valueKey: '', n: 9 },
@@ -273,7 +278,11 @@ console.log('C. sides, maps and weapons: stored dim rows, zero shows as 0, NULL 
 {
   const m = await mountComponent(panels['profile-weapons'], ctx(A));
   const rows = rowsOf(m.target);
-  check('weapons sort by kills; a NULL damage is the dash, the thousands group', JSON.stringify(rows) === JSON.stringify([['ak47', '30', '4,200', '12'], ['awp', '5', '—', '2']]), JSON.stringify(rows));
+  check('weapons sort by kills; a NULL damage is the dash, the thousands group', JSON.stringify(rows.map((r) => r.slice(0, 4))) === JSON.stringify([['ak47', '30', '4,200', '12'], ['awp', '5', '—', '2']]), JSON.stringify(rows));
+  const heads = [...m.target.querySelectorAll('thead th')].map(text);
+  check('the hit-location columns are labelled from the catalog, after HS', JSON.stringify(heads.slice(4)) === JSON.stringify(['Head', 'Chest', 'Stomach', 'Left arm', 'Right arm', 'Left leg', 'Right leg', 'Generic', 'Unknown']), JSON.stringify(heads));
+  check('a hit-location cell is the stored share as a percent (ak47 Head 25%, Chest 75%)', rows[0][4] === '25%' && rows[0][5] === '75%', JSON.stringify(rows[0]));
+  check('a weapon with no row for a group is a dash (awp has Head only: Chest is —, Head is 50%)', rows[1][4] === '50%' && rows[1][5] === '—' && rows[1].slice(4).every((c, i) => i === 0 || c === '—'), JSON.stringify(rows[1]));
   m.cleanup();
 }
 
@@ -308,6 +317,7 @@ console.log('F. aim (P8): the aim_* values');
 {
   const m = await mountComponent(panels['profile-aim'], ctx(A));
   const rows = rowsOf(m.target);
+  check('the aim panel carries the one standing approximation notice', text(m.target).includes("Engagements are approximated from the game's team-shared visibility flag."), text(m.target).slice(0, 160));
   check(
     'aim rows show the stored values; a NULL is the dash',
     JSON.stringify(rows) === JSON.stringify([['Engagements', '12'], ['Time to damage', '350'], ['Time to kill', '—'], ['Time to first shot', '412'], ['Crosshair placement (median)', '3.5'], ['Accuracy', '25%'], ['Head accuracy', '40%'], ['Spray accuracy', '—']]),

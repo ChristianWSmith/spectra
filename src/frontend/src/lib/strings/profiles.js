@@ -78,6 +78,20 @@ export const profiles = {
   colKdaHead: "K/D/A",
   colKdHead: "K/D",
   colHsHead: "HS",
+  // Weapon hit-location columns: the stored hit groups in column order (the
+  // order is catalog data, comma-separated), each labelled by hit<Group>.
+  hitGroupOrder: "Head,Chest,Stomach,LeftArm,RightArm,LeftLeg,RightLeg,Generic,Unknown",
+  hitHead: "Head",
+  hitChest: "Chest",
+  hitStomach: "Stomach",
+  hitLeftArm: "Left arm",
+  hitRightArm: "Right arm",
+  hitLeftLeg: "Left leg",
+  hitRightLeg: "Right leg",
+  hitGeneric: "Generic",
+  hitUnknown: "Unknown",
+  // The aim panel's one standing method notice (a disclosure, not a data-confidence note).
+  aimApproxNotice: "Engagements are approximated from the game's team-shared visibility flag.",
   winLetter: "W",
   lossLetter: "L",
 

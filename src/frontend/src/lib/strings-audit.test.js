@@ -173,6 +173,7 @@ const PREFIX_EXEMPT = {
 // stale, the PENDING_DENYLIST liveness contract). Every entry renders as a
 // tooltip, footnote or in-place explanatory note, never as a label.
 const HINT_KEYS = {
+  'profiles.aimApproxNotice': 'standing method notice (a footnote under the Aim heading, owner-worded: the approximation disclosure), not a label',
   'match.voiceNoneTitle': 'tooltip (title=) on the no-voice badge in the Details facts panel (MatchFacts.svelte, read through a panel source)',
   'match.freeCopyTitle': 'tooltip (title=) on the Free copy button in the Details facts panel (MatchFacts.svelte, read through a panel source)',
   // builtin panel copy (ruling 46, C5i): the Economy definitions and card

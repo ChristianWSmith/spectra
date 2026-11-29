@@ -35,6 +35,7 @@
 
 <div>
   <h2>{S.profiles.aimHeading}</h2>
+  <p class="muted">{S.profiles.aimApproxNotice}</p>
   <table class="data-table">
     <thead>
       <tr>
