@@ -216,7 +216,6 @@ type Match struct {
 	SHA256         string    `json:"sha256"`
 	Size           int64     `json:"size"`
 	Map            string    `json:"map"`
-	Mode           string    `json:"mode"`
 	PatchVersion   int       `json:"patchVersion"`
 	TickRate       float64   `json:"tickRate"`
 	DurationTicks  int       `json:"durationTicks"`

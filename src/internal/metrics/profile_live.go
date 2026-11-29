@@ -22,7 +22,7 @@ import (
 // displays it.
 //
 // Ordering: the window is the N most recent of the player's matches after the
-// map, side and mode filters. "Most recent" is the reverse of the series order
+// map and side filters. "Most recent" is the reverse of the series order
 // (GetPlayerMetricSeries): known patch numbers descending, unknown patches
 // (patch_version 0) first, then extracted_at descending, then id descending.
 // A match is never in its own baseline: the baseline selects ranks outside
@@ -41,7 +41,6 @@ const profileLiveRanked = `WITH mine AS (
 	WHERE ps.steam_id = :steam_id
 		AND (:map = 'all' OR m.map = :map)
 		AND (:side = 'all' OR ps.side = :side)
-		AND (:mode = 'all' OR m.mode = :mode)
 )`
 
 // profileLiveWindowSQL is the selected window: the N most recent matches
@@ -268,9 +267,8 @@ type ProfileScopeValues struct {
 
 // RunProfileLive evaluates the P1 summary for scope.SteamID: the window set,
 // and the baseline set and their differences unless scope.Baseline is 'none'.
-// Map, side, mode and the window count apply as the scope gives them. Mode is
-// the match's stored mode (matches.mode): every live set is built from the
-// ranked CTE (profileLiveRanked), so one filter there covers every statement.
+// Map, side and the window count apply as the scope gives them; mode is 'all'
+// (no mode column exists yet) and is not read by the statements.
 func RunProfileLive(ctx context.Context, st *store.Store, scope LiveScope) (ProfileScopeValues, error) {
 	var out ProfileScopeValues
 	win, err := runProfileSet(ctx, st, profileLiveWindowSQL, scope)

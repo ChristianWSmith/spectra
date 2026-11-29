@@ -1,7 +1,6 @@
 package extract
 
 import (
-	"fmt"
 	"sort"
 	"strconv"
 
@@ -104,8 +103,6 @@ func (a *agg) build() *models.ExtractedMatch {
 		})
 	}
 
-	out.Match.Mode = matchMode(out.Players)
-
 	out.Rounds = make([]models.Round, 0, len(a.rounds))
 	for _, r := range a.rounds {
 		out.Rounds = append(out.Rounds, models.Round{
@@ -190,29 +187,4 @@ func (a *agg) renumber() {
 	for i := range a.deathInventory {
 		a.deathInventory[i].Round = remap(a.deathInventory[i].Round)
 	}
-}
-
-// matchMode reads the match mode from the roster: the larger side's count of
-// distinct non-bot players, as "NvN" (a 5v5 demo reads "5v5", a Wingman demo
-// "2v2"). The demo header carries no mode field (CS2 keeps the game rules in an
-// entity whose type is polymorphic), so the roster is the only mode data the
-// import reads. It returns "" when no player has a side.
-func matchMode(players []models.Player) string {
-	var ct, t int
-	for _, p := range players {
-		if p.IsBot {
-			continue
-		}
-		switch p.Side {
-		case "ct":
-			ct++
-		case "t":
-			t++
-		}
-	}
-	n := max(ct, t)
-	if n == 0 {
-		return ""
-	}
-	return fmt.Sprintf("%dv%d", n, n)
 }

@@ -263,12 +263,6 @@ func (s *LibraryService) ListMapNames() ([]string, error) {
 	return s.st.ListMapNames()
 }
 
-// ListModeNames returns the distinct match modes of the ready matches (the
-// Profile mode control's choices; store.ListModeNames).
-func (s *LibraryService) ListModeNames() ([]string, error) {
-	return s.st.ListModeNames()
-}
-
 // CountMatches counts the rows ListMatches(query, filter) would return —
 // the honest "N matches" behind a facet (e.g. {behind: true} → the "N
 // behind" the Settings re-run button shows next to RecomputeAll's k/N).

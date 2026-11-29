@@ -6,7 +6,7 @@
   // never written: profileScopeQuery omits them.
   import { onMount } from 'svelte';
   import Chip from './Chip.svelte';
-  import { listMapNames, listModeNames } from '../services.js';
+  import { listMapNames } from '../services.js';
   import { PROFILE_SCOPE_DEFAULTS, parseProfileScope, profileScopeQuery, profileScopeChips } from '../profilescope.js';
   import * as S from '../strings/index.js';
   import { fill } from '../strings/index.js';
@@ -18,19 +18,13 @@
   const WINDOW_PRESETS = ['10', '30', '50', '100'];
 
   let mapNames = $state([]);
-  let modeNames = $state([]);
   onMount(() => {
     listMapNames()
       .then((names) => (mapNames = names || []))
       .catch(() => (mapNames = []));
-    listModeNames()
-      .then((names) => (modeNames = names || []))
-      .catch(() => (modeNames = []));
   });
 
-  // The modes the library holds, with 'all' first. A URL mode not in the data
-  // is still shown, so a shared link keeps its value.
-  const modeOptions = $derived([...new Set(['all', ...modeNames, scope.mode])]);
+  const modeOptions = $derived([...new Set(['all', scope.mode])]);
   const mapOptions = $derived([...new Set([...mapNames, ...(scope.map === 'all' ? [] : [scope.map])])]);
   const windowOptions = $derived(
     [...new Set([...WINDOW_PRESETS, scope.window])].filter((w) => w !== 'all').sort((a, b) => Number(a) - Number(b)),

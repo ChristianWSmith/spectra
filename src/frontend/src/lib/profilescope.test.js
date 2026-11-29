@@ -26,19 +26,12 @@ test('defaults are never written back to the URL', () => {
 });
 
 test('valid values round-trip through the player route', () => {
-  const scope = { ...PROFILE_SCOPE_DEFAULTS, mode: '5v5', window: '50', map: 'de_mirage', side: 'ct', baseline: 'same_map' };
+  const scope = { ...PROFILE_SCOPE_DEFAULTS, window: '50', map: 'de_mirage', side: 'ct', baseline: 'same_map' };
   const hash = buildHash(`/player/${STEAM}`, profileScopeQuery(scope));
   const route = parseHash(hash);
   assert.equal(route.name, 'player');
   assert.equal(route.steamId, STEAM);
   assert.deepEqual(parseProfileScope(route.query), scope);
-});
-
-test('the mode is the stored match mode, or all', () => {
-  assert.equal(parseProfileScope({ mode: '2v2' }).mode, '2v2');
-  assert.equal(parseProfileScope({ mode: 'all' }).mode, 'all');
-  assert.equal(parseProfileScope({ mode: 'Bad Mode' }).mode, 'all');
-  assert.deepEqual(profileScopeQuery({ ...PROFILE_SCOPE_DEFAULTS, mode: '2v2' }), { mode: '2v2' });
 });
 
 test('invalid values fall back to their defaults', () => {

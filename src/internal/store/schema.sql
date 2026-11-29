@@ -13,10 +13,6 @@ CREATE TABLE IF NOT EXISTS matches (
 	sha256 TEXT NOT NULL UNIQUE,
 	size INTEGER NOT NULL DEFAULT 0,
 	map TEXT NOT NULL DEFAULT '',
-	-- Match mode read from the roster (extract matchMode): "NvN", the larger
-	-- non-bot side's player count. '' = the parse found no players. The
-	-- default only shows on a row no extraction has written (not ready).
-	mode TEXT NOT NULL DEFAULT '5v5',
 	patch_version INTEGER NOT NULL DEFAULT 0,
 	tick_rate REAL NOT NULL DEFAULT 0,
 	duration_ticks INTEGER NOT NULL DEFAULT 0,

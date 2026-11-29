@@ -7,7 +7,7 @@
 //
 // The vocabulary is the one Go reads (internal/metrics/scope.go, owner ruling
 // 2026-11-28): 'all' is always "no filter".
-//   mode      match mode (matches.mode, e.g. "5v5"), default "all" (no filter)
+//   mode      game mode, default "all"
 //   window    a positive integer N (the N most recent matches, default "30"),
 //             or "all" (no window). Durations are not valid.
 //   map       "all" (default) or a map name such as "de_mirage"

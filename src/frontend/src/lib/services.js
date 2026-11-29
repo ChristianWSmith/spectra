@@ -233,12 +233,6 @@ export function listMapNames() {
   return cachedRead('ListMapNames', [], () => LibraryService.ListMapNames());
 }
 
-// listModeNames returns the distinct match modes of the ready matches, sorted
-// (store.ListModeNames) — the Profile mode control's choices.
-export function listModeNames() {
-  return cachedRead('ListModeNames', [], () => LibraryService.ListModeNames());
-}
-
 // deleteMatch removes a match's extracted data; deleteDemo also removes
 // Spectra's OWN copy of the demo file (a user's original is never deleted).
 // Resolves to whether a demo file was actually removed from disk.
@@ -739,10 +733,10 @@ export function listPlayers(query) {
   return cachedRead('ListPlayers', [q], () => ProfileService.ListPlayers(q));
 }
 // getProfileScope is the Profile's window and baseline read (DESIGN 3.1, 3.2):
-// the P1 summary for the scope, computed live in Go. Mode is the scope's mode
-// ('all' or a stored match mode). A failed read rejects; the caller shows the error.
+// the P1 summary for the scope, computed live in Go. Mode is always 'all' (no
+// mode column exists yet). A failed read rejects; the caller shows the error.
 export function getProfileScope(steamId, scope) {
-  const args = [steamId, scope.window, scope.map, scope.side, scope.mode, scope.baseline];
+  const args = [steamId, scope.window, scope.map, scope.side, 'all', scope.baseline];
   return cachedRead('GetProfileScope', args, () =>
     ProfileService.GetProfileScope(...args),
   );
