@@ -80,6 +80,7 @@ func seedThrownFixture(t *testing.T, path string) {
 		}
 		for who, side := range sides {
 			exec(`INSERT INTO round_player_sides (match_id, round, steam_id, side) VALUES (1, ?, ?, ?)`, r, who, side)
+			exec(`INSERT INTO player_round_stats (match_id, round, steam_id) VALUES (1, ?, ?)`, r, who)
 		}
 	}
 

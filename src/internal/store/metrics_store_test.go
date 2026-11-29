@@ -88,6 +88,21 @@ var schemaSeededBuiltins = map[string]struct{ scope, format, shortName string }{
 	"career_kast":                {"profile", "percent", "KAST%"},
 	"career_kd":                  {"profile", "float2", "K/D"},
 	"career_trade_rate":          {"profile", "percent", "Trade%"},
+	// 4.7 utility career rows (2026-11-29): the P7 Utility panel's career set.
+	"career_flash_success_rate":         {"profile", "percent", ""},
+	"career_enemies_blinded_per_flash":  {"profile", "float2", ""},
+	"career_enemy_blind_time_per_flash": {"profile", "float2", ""},
+	"career_blind_kills":                {"profile", "int", ""},
+	"career_flash_assists":              {"profile", "int", ""},
+	"career_self_flashes":               {"profile", "int", ""},
+	"career_he_damage_per_he":           {"profile", "float1", ""},
+	"career_utility_damage_per_round":   {"profile", "float1", ""},
+	"career_unused_utility_per_round":   {"profile", "currency", ""},
+	"career_flashes_thrown":             {"profile", "int", ""},
+	"career_smokes_thrown":              {"profile", "int", ""},
+	"career_he_thrown":                  {"profile", "int", ""},
+	"career_molotovs_thrown":            {"profile", "int", ""},
+	"career_decoys_thrown":              {"profile", "int", ""},
 	// inferred set — match scope (27): the stored per-match stats; only
 	// the nine width-constrained scoreboard columns ship a short_name.
 	"assists":            {"match", "int", "A"},
@@ -311,6 +326,13 @@ var schemaSeededBuiltins = map[string]struct{ scope, format, shortName string }{
 	"unused_incendiary_at_death": {"match", "currency", ""},
 	"unused_decoy_at_death":      {"match", "currency", ""},
 	"utility_damage_per_round":   {"match", "float1", ""},
+	// 4.7 utility career inputs (2026-11-29): the per-match numerators the profile utility career rows pool.
+	"match_flash_successes":      {"match", "int", ""},
+	"match_enemies_blinded":      {"match", "int", ""},
+	"match_enemy_blind_ms":       {"match", "int", ""},
+	"match_he_damage":            {"match", "int", ""},
+	"match_utility_damage":       {"match", "int", ""},
+	"match_unused_utility_value": {"match", "currency", ""},
 	// addendum — the grammar rows (2, match) — plan §8 (M8 rows),
 	// 2026-11-17 (106 builtins / 74 match + 32 profile at that point;
 	// the 2026-11-18 M7 weapon-damage flip re-pins 107 / 74 + 33):
@@ -771,12 +793,12 @@ func TestListMetricsPageWindowsTileListOrder(t *testing.T) {
 	}
 
 	ref := metricRowsRef(t, s)
-	if len(ref) != 495 {
-		t.Fatalf("reference list = %d rows, want 495 (262 builtins + 230 user + 3 plugin)", len(ref))
+	if len(ref) != 515 {
+		t.Fatalf("reference list = %d rows, want 515 (282 builtins + 230 user + 3 plugin)", len(ref))
 	}
 	sizes, got := walkMetricPage(t, s, "", "", "", 0, ListMetricsPageSize)
-	if len(sizes) != 5 || sizes[0] != 100 || sizes[1] != 100 || sizes[2] != 100 || sizes[3] != 100 || sizes[4] != 95 {
-		t.Errorf("window sizes = %v, want [100 100 100 100 95] (495 rows; the last window starts at 400)", sizes)
+	if len(sizes) != 6 || sizes[0] != 100 || sizes[1] != 100 || sizes[2] != 100 || sizes[3] != 100 || sizes[4] != 100 || sizes[5] != 15 {
+		t.Errorf("window sizes = %v, want [100 100 100 100 100 15] (515 rows; the last window starts at 500)", sizes)
 	}
 	if !sameIDs(metricIDs(got), metricIDs(ref)) {
 		t.Errorf("paged ids diverge from the ListMetrics reference order")
@@ -875,17 +897,17 @@ func TestListMetricsPageCursorPositions(t *testing.T) {
 	}
 	ref := metricIDs(metricRowsRef(t, s)) // 255 builtins + 250 users
 
-	// Cursor at the 100th row in order → the remaining 412 (262 builtins +
-	// 250 users − 100; the window limit must clear the remainder: 500 > 412).
+	// Cursor at the 100th row in order → the remaining 432 (282 builtins +
+	// 250 users − 100; the window limit must clear the remainder: 500 > 432).
 	page, err := s.ListMetricsPage("", "", "", ref[99], 500)
 	if err != nil {
 		t.Fatalf("ListMetricsPage(mid): %v", err)
 	}
-	if len(page.Rows) != 412 || page.HasNext {
-		t.Errorf("mid cursor → %d rows, HasNext=%v; want 412, false", len(page.Rows), page.HasNext)
+	if len(page.Rows) != 432 || page.HasNext {
+		t.Errorf("mid cursor → %d rows, HasNext=%v; want 432, false", len(page.Rows), page.HasNext)
 	}
 	if !sameIDs(metricIDs(page.Rows), ref[100:]) {
-		t.Errorf("mid cursor rows = %v…, want the 412 ids after the cursor", metricIDs(page.Rows)[:3])
+		t.Errorf("mid cursor rows = %v…, want the 432 ids after the cursor", metricIDs(page.Rows)[:3])
 	}
 
 	// Cursor at the last row → an empty window, no successor.
@@ -1045,8 +1067,8 @@ func TestListMetricsPageOriginFilter(t *testing.T) {
 		t.Fatalf("ReplacePluginMetrics: %v", err)
 	}
 	ref := metricRowsRef(t, s) // 262 builtins + 5 user + 2 plugin
-	if len(ref) != 269 {
-		t.Fatalf("reference = %d rows, want 269 (262 builtins + 5 user + 2 plugin)", len(ref))
+	if len(ref) != 289 {
+		t.Fatalf("reference = %d rows, want 289 (282 builtins + 5 user + 2 plugin)", len(ref))
 	}
 
 	// Every filter value in ONE window: exactly its checked set, in the
@@ -1054,7 +1076,7 @@ func TestListMetricsPageOriginFilter(t *testing.T) {
 	// three boxes' eight states.
 	for _, filter := range []string{"", "builtin", "user", "plugin", "builtin,user", "builtin,plugin", "user,plugin", "none"} {
 		want := originFilterMetricRef(ref, filter)
-		page, err := s.ListMetricsPage("", filter, "", 0, 400) // 400: every row (269 now) fits one window
+		page, err := s.ListMetricsPage("", filter, "", 0, 400) // 400: every row (289 now) fits one window
 		if err != nil {
 			t.Fatalf("ListMetricsPage(origin=%q): %v", filter, err)
 		}

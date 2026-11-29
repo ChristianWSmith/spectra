@@ -1125,6 +1125,127 @@ var builtinSeed = []struct {
 		interpretation: "career traded opening deaths on the synthetic corpus: NULL for players 1, 3, 6 and 8 (no opening deaths), 0 for 2, 4, 5 and 7 (none answered)",
 		rows:           8, wantValues: []float64{math.NaN(), 0, math.NaN(), 0, 0, math.NaN(), 0, math.NaN()}, wantLabels: eightLabels,
 	},
+	// ---- profile utility career (2026-11-29): the P7 Utility panel's career rows and their per-match count inputs.
+	{
+		name: "match_flash_successes", expr: "WITH fl AS (SELECT u.match_id AS match_id, u.round AS round, u.seq AS fseq, u.thrower AS thrower, st.side AS t_side, u.tick AS dtick, u.tick + 5000 * COALESCE(NULLIF(m.tick_rate, 0), 64) / 1000.0 AS dend FROM utility_events AS u JOIN matches AS m ON m.id = u.match_id LEFT JOIN round_player_sides AS st ON st.match_id = u.match_id AND st.round = u.round AND st.steam_id = u.thrower WHERE u.match_id = :match_id AND u.kind = 'flash'), bn AS (SELECT e.match_id AS match_id, e.round AS round, e.tick AS tick, e.attacker AS attacker, e.victim AS victim, CASE WHEN json_valid(e.detail_json) THEN COALESCE(CAST(json_extract(e.detail_json, '$.flashDurationMs') AS INTEGER), 0) ELSE 0 END AS dur, sa.side AS a_side, sv.side AS v_side FROM events AS e LEFT JOIN round_player_sides sa ON sa.match_id = e.match_id AND sa.round = e.round AND sa.steam_id = e.attacker LEFT JOIN round_player_sides sv ON sv.match_id = e.match_id AND sv.round = e.round AND sv.steam_id = e.victim WHERE e.match_id = :match_id AND e.kind = 'blind' AND e.post_match = 0), fb AS (SELECT fl.fseq AS fseq, fl.match_id AS match_id, fl.round AS round, fl.thrower AS thrower, fl.t_side AS t_side, fl.dend AS dend, bn.victim AS victim, bn.tick AS btick, bn.dur AS dur, CASE WHEN bn.dur >= 300 THEN 1 ELSE 0 END AS floor_ok, 4870 AS cap_ms, bn.a_side AS a_side, bn.v_side AS v_side FROM fl JOIN bn ON bn.match_id = fl.match_id AND bn.round = fl.round AND bn.attacker = fl.thrower AND bn.tick >= fl.dtick AND bn.tick <= fl.dend), sc AS (SELECT thrower AS steam_id, COUNT(DISTINCT fseq) AS n FROM fb WHERE NOT (COALESCE(a_side, '') <> '' AND a_side = v_side) AND victim <> '' AND victim <> thrower AND floor_ok = 1 GROUP BY thrower) SELECT ps.steam_id AS subject_key, '' AS dim, COALESCE(sc.n, 0) AS value FROM player_stats ps LEFT JOIN sc ON sc.steam_id = ps.steam_id WHERE ps.match_id = :match_id AND ps.steam_id <> '' AND NOT is_bot_key(ps.steam_id)",
+		scope: "match", format: "int", shortName: "",
+		interpretation: "Flash successes: 2 of the 10 flashes thrown by F on the utility fixture",
+		rows:           0,
+	},
+	{
+		name: "match_enemies_blinded", expr: "WITH fl AS (SELECT u.match_id AS match_id, u.round AS round, u.seq AS fseq, u.thrower AS thrower, st.side AS t_side, u.tick AS dtick, u.tick + 5000 * COALESCE(NULLIF(m.tick_rate, 0), 64) / 1000.0 AS dend FROM utility_events AS u JOIN matches AS m ON m.id = u.match_id LEFT JOIN round_player_sides AS st ON st.match_id = u.match_id AND st.round = u.round AND st.steam_id = u.thrower WHERE u.match_id = :match_id AND u.kind = 'flash'), bn AS (SELECT e.match_id AS match_id, e.round AS round, e.tick AS tick, e.attacker AS attacker, e.victim AS victim, CASE WHEN json_valid(e.detail_json) THEN COALESCE(CAST(json_extract(e.detail_json, '$.flashDurationMs') AS INTEGER), 0) ELSE 0 END AS dur, sa.side AS a_side, sv.side AS v_side FROM events AS e LEFT JOIN round_player_sides sa ON sa.match_id = e.match_id AND sa.round = e.round AND sa.steam_id = e.attacker LEFT JOIN round_player_sides sv ON sv.match_id = e.match_id AND sv.round = e.round AND sv.steam_id = e.victim WHERE e.match_id = :match_id AND e.kind = 'blind' AND e.post_match = 0), fb AS (SELECT fl.fseq AS fseq, fl.match_id AS match_id, fl.round AS round, fl.thrower AS thrower, fl.t_side AS t_side, fl.dend AS dend, bn.victim AS victim, bn.tick AS btick, bn.dur AS dur, CASE WHEN bn.dur >= 300 THEN 1 ELSE 0 END AS floor_ok, 4870 AS cap_ms, bn.a_side AS a_side, bn.v_side AS v_side FROM fl JOIN bn ON bn.match_id = fl.match_id AND bn.round = fl.round AND bn.attacker = fl.thrower AND bn.tick >= fl.dtick AND bn.tick <= fl.dend), eb AS (SELECT steam_id, COUNT(*) AS n FROM (SELECT DISTINCT thrower AS steam_id, victim, btick FROM fb WHERE NOT (COALESCE(a_side, '') <> '' AND a_side = v_side) AND victim <> '' AND victim <> thrower AND floor_ok = 1) GROUP BY steam_id) SELECT ps.steam_id AS subject_key, '' AS dim, COALESCE(eb.n, 0) AS value FROM player_stats ps LEFT JOIN eb ON eb.steam_id = ps.steam_id WHERE ps.match_id = :match_id AND ps.steam_id <> '' AND NOT is_bot_key(ps.steam_id)",
+		scope: "match", format: "int", shortName: "",
+		interpretation: "Enemy blinds of 0.3 s or more by F on the utility fixture: 4",
+		rows:           0,
+	},
+	{
+		name: "match_enemy_blind_ms", expr: "WITH fl AS (SELECT u.match_id AS match_id, u.round AS round, u.seq AS fseq, u.thrower AS thrower, st.side AS t_side, u.tick AS dtick, u.tick + 5000 * COALESCE(NULLIF(m.tick_rate, 0), 64) / 1000.0 AS dend FROM utility_events AS u JOIN matches AS m ON m.id = u.match_id LEFT JOIN round_player_sides AS st ON st.match_id = u.match_id AND st.round = u.round AND st.steam_id = u.thrower WHERE u.match_id = :match_id AND u.kind = 'flash'), bn AS (SELECT e.match_id AS match_id, e.round AS round, e.tick AS tick, e.attacker AS attacker, e.victim AS victim, CASE WHEN json_valid(e.detail_json) THEN COALESCE(CAST(json_extract(e.detail_json, '$.flashDurationMs') AS INTEGER), 0) ELSE 0 END AS dur, sa.side AS a_side, sv.side AS v_side FROM events AS e LEFT JOIN round_player_sides sa ON sa.match_id = e.match_id AND sa.round = e.round AND sa.steam_id = e.attacker LEFT JOIN round_player_sides sv ON sv.match_id = e.match_id AND sv.round = e.round AND sv.steam_id = e.victim WHERE e.match_id = :match_id AND e.kind = 'blind' AND e.post_match = 0), fb AS (SELECT fl.fseq AS fseq, fl.match_id AS match_id, fl.round AS round, fl.thrower AS thrower, fl.t_side AS t_side, fl.dend AS dend, bn.victim AS victim, bn.tick AS btick, bn.dur AS dur, CASE WHEN bn.dur >= 300 THEN 1 ELSE 0 END AS floor_ok, 4870 AS cap_ms, bn.a_side AS a_side, bn.v_side AS v_side FROM fl JOIN bn ON bn.match_id = fl.match_id AND bn.round = fl.round AND bn.attacker = fl.thrower AND bn.tick >= fl.dtick AND bn.tick <= fl.dend), bt AS (SELECT steam_id, SUM(d) AS ms FROM (SELECT thrower AS steam_id, CASE WHEN SUM(dur) > MAX(cap_ms) THEN MAX(cap_ms) ELSE SUM(dur) END AS d FROM fb WHERE NOT (COALESCE(a_side, '') <> '' AND a_side = v_side) AND victim <> '' AND victim <> thrower GROUP BY thrower, fseq, victim) GROUP BY steam_id) SELECT ps.steam_id AS subject_key, '' AS dim, COALESCE(bt.ms, 0) AS value FROM player_stats ps LEFT JOIN bt ON bt.steam_id = ps.steam_id WHERE ps.match_id = :match_id AND ps.steam_id <> '' AND NOT is_bot_key(ps.steam_id)",
+		scope: "match", format: "int", shortName: "",
+		interpretation: "Enemy blind time by F on the utility fixture: 15270 ms",
+		rows:           0,
+	},
+	{
+		name: "match_he_damage", expr: "SELECT ps.steam_id AS subject_key, '' AS dim, COALESCE(ht.dmg, 0) AS value FROM player_stats ps LEFT JOIN (SELECT thrower AS steam_id, SUM(damage) AS dmg FROM utility_events WHERE match_id = :match_id AND kind = 'he' GROUP BY thrower) ht ON ht.steam_id = ps.steam_id WHERE ps.match_id = :match_id AND ps.steam_id <> '' AND NOT is_bot_key(ps.steam_id)",
+		scope: "match", format: "int", shortName: "",
+		interpretation: "HE damage by F on the utility fixture: 40",
+		rows:           0,
+	},
+	{
+		name: "match_utility_damage", expr: "WITH enr AS (SELECT ue.thrower AS steam_id, SUM(d.capped_dmg) AS dmg FROM utility_events AS ue JOIN events AS d ON d.match_id = ue.match_id AND d.round = ue.round AND d.kind = 'damage' AND d.post_match = 0 AND d.attacker = ue.thrower AND d.attacker <> d.victim AND d.tick >= ue.throw_tick AND d.tick < ue.tick AND ue.throw_tick > 0 LEFT JOIN round_player_sides sa ON sa.match_id = d.match_id AND sa.round = d.round AND sa.steam_id = d.attacker LEFT JOIN round_player_sides sv ON sv.match_id = d.match_id AND sv.round = d.round AND sv.steam_id = d.victim WHERE ue.match_id = :match_id AND NOT (COALESCE(sa.side, '') <> '' AND sa.side = sv.side) AND ((ue.kind = 'he' AND d.weapon = 'HE Grenade') OR (ue.kind = 'molotov' AND d.weapon IN ('Molotov', 'Incendiary Grenade')) OR (ue.kind = 'flash' AND d.weapon = 'Flashbang') OR (ue.kind = 'smoke' AND d.weapon = 'Smoke Grenade') OR (ue.kind = 'decoy' AND d.weapon = 'Decoy Grenade')) GROUP BY ue.thrower), pst AS (SELECT thrower AS steam_id, SUM(damage) AS dmg FROM utility_events WHERE match_id = :match_id AND kind IN ('he', 'molotov') GROUP BY thrower) SELECT ps.steam_id AS subject_key, '' AS dim, COALESCE(pst.dmg, 0) + COALESCE(enr.dmg, 0) AS value FROM player_stats ps LEFT JOIN pst ON pst.steam_id = ps.steam_id LEFT JOIN enr ON enr.steam_id = ps.steam_id WHERE ps.match_id = :match_id AND ps.steam_id <> '' AND NOT is_bot_key(ps.steam_id)",
+		scope: "match", format: "int", shortName: "",
+		interpretation: "Utility damage by F on the utility fixture: 41 (HE 40 + en-route 1)",
+		rows:           0,
+	},
+	{
+		name: "match_unused_utility_value", expr: "SELECT ps.steam_id AS subject_key, '' AS dim, COALESCE(f.util, 0) AS value FROM player_stats ps LEFT JOIN (WITH k AS (SELECT e.match_id, e.round, e.attacker, e.victim, e.assister, e.weapon, e.headshot, e.assisted_flash, (e.victim <> '' AND e.attacker = e.victim AND e.weapon = 'World' AND dc.attacker IS NOT NULL) AS fake, sa.side AS a_side, sv.side AS v_side, ss.side AS s_side FROM events e LEFT JOIN (SELECT DISTINCT match_id, attacker, tick FROM events WHERE match_id = :match_id AND kind = 'player_disconnect') dc ON dc.match_id = e.match_id AND dc.attacker = e.victim AND dc.tick = e.tick LEFT JOIN round_player_sides sa ON sa.match_id = e.match_id AND sa.round = e.round AND sa.steam_id = e.attacker LEFT JOIN round_player_sides sv ON sv.match_id = e.match_id AND sv.round = e.round AND sv.steam_id = e.victim LEFT JOIN round_player_sides ss ON ss.match_id = e.match_id AND ss.round = e.round AND ss.steam_id = e.assister WHERE e.match_id = :match_id AND e.kind = 'kill' AND e.post_match = 0) SELECT k.match_id, k.victim AS steam_id, SUM(COALESCE(u.price, 0)) AS util FROM k LEFT JOIN (SELECT match_id, round, steam_id, SUM(CASE item WHEN 'Flashbang' THEN 200 WHEN 'Smoke Grenade' THEN 300 WHEN 'HE Grenade' THEN 300 WHEN 'Molotov' THEN 400 WHEN 'Incendiary Grenade' THEN 500 WHEN 'Decoy Grenade' THEN 50 END) AS price FROM death_inventory WHERE match_id = :match_id AND kind = 'util' GROUP BY match_id, round, steam_id) u ON u.match_id = k.match_id AND u.round = k.round AND u.steam_id = k.victim WHERE k.victim <> '' GROUP BY k.match_id, k.victim) f ON f.match_id = ps.match_id AND f.steam_id = ps.steam_id WHERE ps.match_id = :match_id AND ps.steam_id <> '' AND NOT is_bot_key(ps.steam_id)",
+		scope: "match", format: "currency", shortName: "",
+		interpretation: "list value of utility held at each death; the thrown fixture (utility_thrown_test.go) is the known answer",
+		rows:           0,
+	},
+	{
+		name: "career_flash_success_rate", expr: "SELECT :steam_id AS subject_key, '' AS dim, 1.0 * (SELECT CASE WHEN COUNT(*) = COUNT(value) THEN SUM(value) END FROM metric('match_flash_successes')) / NULLIF((SELECT CASE WHEN COUNT(*) = COUNT(value) THEN SUM(value) END FROM metric('flashes_thrown')), 0) AS value WHERE EXISTS (SELECT 1 FROM metric('flashes_thrown'))",
+		scope: "profile", format: "percent", shortName: "",
+		interpretation: "0 for each of the eight humans",
+		rows:           8, wantAll: 0,
+	},
+	{
+		name: "career_enemies_blinded_per_flash", expr: "SELECT :steam_id AS subject_key, '' AS dim, 1.0 * (SELECT CASE WHEN COUNT(*) = COUNT(value) THEN SUM(value) END FROM metric('match_enemies_blinded')) / NULLIF((SELECT CASE WHEN COUNT(*) = COUNT(value) THEN SUM(value) END FROM metric('flashes_thrown')), 0) AS value WHERE EXISTS (SELECT 1 FROM metric('flashes_thrown'))",
+		scope: "profile", format: "float2", shortName: "",
+		interpretation: "0 for each of the eight humans",
+		rows:           8, wantAll: 0,
+	},
+	{
+		name: "career_enemy_blind_time_per_flash", expr: "SELECT :steam_id AS subject_key, '' AS dim, 1.0 * (SELECT CASE WHEN COUNT(*) = COUNT(value) THEN SUM(value) END FROM metric('match_enemy_blind_ms')) / NULLIF((SELECT CASE WHEN COUNT(*) = COUNT(value) THEN SUM(value) END FROM metric('flashes_thrown')), 0) / 1000.0 AS value WHERE EXISTS (SELECT 1 FROM metric('flashes_thrown'))",
+		scope: "profile", format: "float2", shortName: "",
+		interpretation: "0 for each of the eight humans",
+		rows:           8, wantAll: 0,
+	},
+	{
+		name: "career_blind_kills", expr: "SELECT :steam_id AS subject_key, '' AS dim, (SELECT CASE WHEN COUNT(*) = COUNT(value) THEN SUM(value) END FROM metric('blind_kills')) AS value WHERE EXISTS (SELECT 1 FROM metric('blind_kills'))",
+		scope: "profile", format: "int", shortName: "",
+		interpretation: "0 for each of the eight humans",
+		rows:           8, wantAll: 0,
+	},
+	{
+		name: "career_flash_assists", expr: "SELECT :steam_id AS subject_key, '' AS dim, (SELECT CASE WHEN COUNT(*) = COUNT(value) THEN SUM(value) END FROM metric('flash_assists')) AS value WHERE EXISTS (SELECT 1 FROM metric('flash_assists'))",
+		scope: "profile", format: "int", shortName: "",
+		interpretation: "0 for each of the eight humans",
+		rows:           8, wantAll: 0,
+	},
+	{
+		name: "career_self_flashes", expr: "SELECT :steam_id AS subject_key, '' AS dim, (SELECT CASE WHEN COUNT(*) = COUNT(value) THEN SUM(value) END FROM metric('self_flashes')) AS value WHERE EXISTS (SELECT 1 FROM metric('self_flashes'))",
+		scope: "profile", format: "int", shortName: "",
+		interpretation: "0 for each of the eight humans",
+		rows:           8, wantAll: 0,
+	},
+	{
+		name: "career_he_damage_per_he", expr: "SELECT :steam_id AS subject_key, '' AS dim, 1.0 * (SELECT CASE WHEN COUNT(*) = COUNT(value) THEN SUM(value) END FROM metric('match_he_damage')) / NULLIF((SELECT CASE WHEN COUNT(*) = COUNT(value) THEN SUM(value) END FROM metric('he_thrown')), 0) AS value WHERE EXISTS (SELECT 1 FROM metric('he_thrown'))",
+		scope: "profile", format: "float1", shortName: "",
+		interpretation: "20 damage per HE for each of the eight humans",
+		rows:           8, wantAll: 20,
+	},
+	{
+		name: "career_utility_damage_per_round", expr: "SELECT :steam_id AS subject_key, '' AS dim, 1.0 * (SELECT CASE WHEN COUNT(*) = COUNT(value) THEN SUM(value) END FROM metric('match_utility_damage')) / NULLIF((SELECT CASE WHEN COUNT(*) = COUNT(value) THEN SUM(value) END FROM metric('match_rounds')), 0) AS value WHERE EXISTS (SELECT 1 FROM metric('match_rounds'))",
+		scope: "profile", format: "float1", shortName: "",
+		interpretation: "2.5 utility damage per round for each of the eight humans",
+		rows:           8, wantAll: 2.5,
+	},
+	{
+		name: "career_unused_utility_per_round", expr: "SELECT :steam_id AS subject_key, '' AS dim, 1.0 * (SELECT CASE WHEN COUNT(*) = COUNT(value) THEN SUM(value) END FROM metric('match_unused_utility_value')) / NULLIF((SELECT CASE WHEN COUNT(*) = COUNT(value) THEN SUM(value) END FROM metric('match_rounds')), 0) AS value WHERE EXISTS (SELECT 1 FROM metric('match_rounds'))",
+		scope: "profile", format: "currency", shortName: "",
+		interpretation: "0 for each of the eight humans",
+		rows:           8, wantAll: 0,
+	},
+	{
+		name: "career_flashes_thrown", expr: "SELECT :steam_id AS subject_key, '' AS dim, (SELECT CASE WHEN COUNT(*) = COUNT(value) THEN SUM(value) END FROM metric('flashes_thrown')) AS value WHERE EXISTS (SELECT 1 FROM metric('flashes_thrown'))",
+		scope: "profile", format: "int", shortName: "",
+		interpretation: "9 flashes thrown by each of the eight humans",
+		rows:           8, wantAll: 9,
+	},
+	{
+		name: "career_smokes_thrown", expr: "SELECT :steam_id AS subject_key, '' AS dim, (SELECT CASE WHEN COUNT(*) = COUNT(value) THEN SUM(value) END FROM metric('smokes_thrown')) AS value WHERE EXISTS (SELECT 1 FROM metric('smokes_thrown'))",
+		scope: "profile", format: "int", shortName: "",
+		interpretation: "9 smokes thrown by each of the eight humans",
+		rows:           8, wantAll: 9,
+	},
+	{
+		name: "career_he_thrown", expr: "SELECT :steam_id AS subject_key, '' AS dim, (SELECT CASE WHEN COUNT(*) = COUNT(value) THEN SUM(value) END FROM metric('he_thrown')) AS value WHERE EXISTS (SELECT 1 FROM metric('he_thrown'))",
+		scope: "profile", format: "int", shortName: "",
+		interpretation: "9 HE thrown by each of the eight humans",
+		rows:           8, wantAll: 9,
+	},
+	{
+		name: "career_molotovs_thrown", expr: "SELECT :steam_id AS subject_key, '' AS dim, (SELECT CASE WHEN COUNT(*) = COUNT(value) THEN SUM(value) END FROM metric('molotovs_thrown')) AS value WHERE EXISTS (SELECT 1 FROM metric('molotovs_thrown'))",
+		scope: "profile", format: "int", shortName: "",
+		interpretation: "0 for each of the eight humans",
+		rows:           8, wantAll: 0,
+	},
+	{
+		name: "career_decoys_thrown", expr: "SELECT :steam_id AS subject_key, '' AS dim, (SELECT CASE WHEN COUNT(*) = COUNT(value) THEN SUM(value) END FROM metric('decoys_thrown')) AS value WHERE EXISTS (SELECT 1 FROM metric('decoys_thrown'))",
+		scope: "profile", format: "int", shortName: "",
+		interpretation: "0 for each of the eight humans",
+		rows:           8, wantAll: 0,
+	},
 	// ---- grammar addendum (plan §8 (M8 rows), 2026-11-17): the two
 	// M8 rows Phase 4 reported NOT expressible, now over the next()
 	// round window and the diff() row difference. Corpus math

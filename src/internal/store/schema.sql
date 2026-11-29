@@ -1926,6 +1926,59 @@ INSERT OR IGNORE INTO metrics (name, title, short_name, expr, format, doc, origi
  'Formula: list prices of utility held at each death ÷ deaths; NULL with no deaths; lower is better. addressed per player.',
  'builtin', CURRENT_TIMESTAMP);
 
+-- Profile utility career metrics (P7 Utility panel, DESIGN.md 5.11; 2026-11-29). The
+-- match inputs are the per-match numerators the career ratios pool: each copies the
+-- counting of the match metric it feeds (flash_success_rate, enemies_blinded_per_flash,
+-- enemy_blind_time_per_flash, he_damage_per_he, utility_damage_per_round,
+-- unused_utility_at_death). The career rows are sums of the stored counts over the
+-- player's matches; ratios divide by the matching stored denominator (NULL on zero).
+INSERT OR IGNORE INTO metrics (name, title, short_name, expr, format, doc, origin, created_at) VALUES
+('match_flash_successes', 'Flashes that blinded an enemy', '',
+ 'WITH {{FLASH_PAIR_CTE}}, sc AS (SELECT thrower AS steam_id, COUNT(DISTINCT fseq) AS n FROM fb WHERE NOT (COALESCE(a_side, '''') <> '''' AND a_side = v_side) AND victim <> '''' AND victim <> thrower AND floor_ok = 1 GROUP BY thrower) SELECT ps.steam_id AS subject_key, '''' AS dim, COALESCE(sc.n, 0) AS value FROM player_stats ps LEFT JOIN sc ON sc.steam_id = ps.steam_id WHERE ps.match_id = :match_id AND {{HUMAN:ps.steam_id}}',
+ 'int',
+ 'Formula: count(flashes) that blinded an enemy for 0.3 s or more — this player flashes that succeeded in this match, addressed per player — the per-match input of the career flash success rate.',
+ 'builtin', CURRENT_TIMESTAMP),
+('match_enemies_blinded', 'Enemies blinded by flashes', '',
+ 'WITH {{FLASH_PAIR_CTE}}, eb AS (SELECT steam_id, COUNT(*) AS n FROM (SELECT DISTINCT thrower AS steam_id, victim, btick FROM fb WHERE NOT (COALESCE(a_side, '''') <> '''' AND a_side = v_side) AND victim <> '''' AND victim <> thrower AND floor_ok = 1) GROUP BY steam_id) SELECT ps.steam_id AS subject_key, '''' AS dim, COALESCE(eb.n, 0) AS value FROM player_stats ps LEFT JOIN eb ON eb.steam_id = ps.steam_id WHERE ps.match_id = :match_id AND {{HUMAN:ps.steam_id}}',
+ 'int',
+ 'Formula: count(distinct enemy blinds of 0.3 s or more) by this player flashes in this match, addressed per player — the per-match input of the career enemies blinded per flash.',
+ 'builtin', CURRENT_TIMESTAMP),
+('match_enemy_blind_ms', 'Enemy blind time (ms)', '',
+ 'WITH {{FLASH_PAIR_CTE}}, bt AS (SELECT steam_id, SUM(d) AS ms FROM (SELECT thrower AS steam_id, CASE WHEN SUM(dur) > MAX(cap_ms) THEN MAX(cap_ms) ELSE SUM(dur) END AS d FROM fb WHERE NOT (COALESCE(a_side, '''') <> '''' AND a_side = v_side) AND victim <> '''' AND victim <> thrower GROUP BY thrower, fseq, victim) GROUP BY steam_id) SELECT ps.steam_id AS subject_key, '''' AS dim, COALESCE(bt.ms, 0) AS value FROM player_stats ps LEFT JOIN bt ON bt.steam_id = ps.steam_id WHERE ps.match_id = :match_id AND {{HUMAN:ps.steam_id}}',
+ 'int',
+ 'Formula: sum(blind time per enemy per flash, capped at 4.87 s) in whole ms — this player blind time in this match, addressed per player — the input of the career enemy blind time per flash.',
+ 'builtin', CURRENT_TIMESTAMP),
+('match_he_damage', 'HE damage', '',
+ 'SELECT ps.steam_id AS subject_key, '''' AS dim, COALESCE(ht.dmg, 0) AS value FROM player_stats ps LEFT JOIN (SELECT thrower AS steam_id, SUM(damage) AS dmg FROM utility_events WHERE match_id = :match_id AND kind = ''he'' GROUP BY thrower) ht ON ht.steam_id = ps.steam_id WHERE ps.match_id = :match_id AND {{HUMAN:ps.steam_id}}',
+ 'int',
+ 'Formula: sum(utility_events.damage) of kind he — damage to enemies from this player HE detonations in this match, addressed per player — the numerator of the career HE damage per HE.',
+ 'builtin', CURRENT_TIMESTAMP),
+('match_utility_damage', 'Utility damage (HE, molotov and en-route)', '',
+ 'WITH enr AS (SELECT ue.thrower AS steam_id, SUM(d.capped_dmg) AS dmg FROM utility_events AS ue JOIN events AS d ON d.match_id = ue.match_id AND d.round = ue.round AND d.kind = ''damage'' AND d.post_match = 0 AND d.attacker = ue.thrower AND d.attacker <> d.victim AND d.tick >= ue.throw_tick AND d.tick < ue.tick AND ue.throw_tick > 0 {{SIDE_JOIN:sa:d:attacker}} {{SIDE_JOIN:sv:d:victim}} WHERE ue.match_id = :match_id AND NOT (COALESCE(sa.side, '''') <> '''' AND sa.side = sv.side) AND ((ue.kind = ''he'' AND d.weapon = ''HE Grenade'') OR (ue.kind = ''molotov'' AND d.weapon IN (''Molotov'', ''Incendiary Grenade'')) OR (ue.kind = ''flash'' AND d.weapon = ''Flashbang'') OR (ue.kind = ''smoke'' AND d.weapon = ''Smoke Grenade'') OR (ue.kind = ''decoy'' AND d.weapon = ''Decoy Grenade'')) GROUP BY ue.thrower), pst AS (SELECT thrower AS steam_id, SUM(damage) AS dmg FROM utility_events WHERE match_id = :match_id AND kind IN (''he'', ''molotov'') GROUP BY thrower) SELECT ps.steam_id AS subject_key, '''' AS dim, COALESCE(pst.dmg, 0) + COALESCE(enr.dmg, 0) AS value FROM player_stats ps LEFT JOIN pst ON pst.steam_id = ps.steam_id LEFT JOIN enr ON enr.steam_id = ps.steam_id WHERE ps.match_id = :match_id AND {{HUMAN:ps.steam_id}}',
+ 'int',
+ 'Formula: HE, molotov and incendiary damage plus en-route hits — this player utility damage in this match, addressed per player — the numerator of the career utility damage per round.',
+ 'builtin', CURRENT_TIMESTAMP),
+('match_unused_utility_value', 'Unused utility value at deaths', '',
+ 'SELECT ps.steam_id AS subject_key, '''' AS dim, COALESCE(f.util, 0) AS value FROM player_stats ps LEFT JOIN (WITH {{KILLS_CTE}} SELECT k.match_id, k.victim AS steam_id, SUM(COALESCE(u.price, 0)) AS util FROM k LEFT JOIN (SELECT match_id, round, steam_id, SUM(CASE item WHEN ''Flashbang'' THEN {{CONST:UTIL_PRICE_FLASH}} WHEN ''Smoke Grenade'' THEN {{CONST:UTIL_PRICE_SMOKE}} WHEN ''HE Grenade'' THEN {{CONST:UTIL_PRICE_HE}} WHEN ''Molotov'' THEN {{CONST:UTIL_PRICE_MOLOTOV}} WHEN ''Incendiary Grenade'' THEN {{CONST:UTIL_PRICE_INCENDIARY}} WHEN ''Decoy Grenade'' THEN {{CONST:UTIL_PRICE_DECOY}} END) AS price FROM death_inventory WHERE match_id = :match_id AND kind = ''util'' GROUP BY match_id, round, steam_id) u ON u.match_id = k.match_id AND u.round = k.round AND u.steam_id = k.victim WHERE k.victim <> '''' GROUP BY k.match_id, k.victim) {{PLAYER_FOLD_JOIN}} WHERE ps.match_id = :match_id AND {{HUMAN:ps.steam_id}}',
+ 'currency',
+ 'Formula: sum of the list prices of utility held at each counted death, addressed per player — the numerator of the career unused utility per round.',
+ 'builtin', CURRENT_TIMESTAMP);
+INSERT OR IGNORE INTO metrics (name, title, short_name, expr, format, doc, origin, created_at) VALUES
+('career_flash_success_rate', 'Flash success rate', '', '{{CAREER_HEAD}}{{RATIO_STORED:match_flash_successes:flashes_thrown}} AS value {{EXISTS_STORED:flashes_thrown}}', 'percent', 'Formula: sum(flashes that blinded an enemy) / sum(flashes thrown) — the share of the career flashes that blinded an enemy for 0.3 s or more, addressed per player.', 'builtin', CURRENT_TIMESTAMP),
+('career_enemies_blinded_per_flash', 'Enemies blinded per flash', '', '{{CAREER_HEAD}}{{RATIO_STORED:match_enemies_blinded:flashes_thrown}} AS value {{EXISTS_STORED:flashes_thrown}}', 'float2', 'Formula: sum(enemies blinded) / sum(flashes thrown) — career enemy blinds of 0.3 s or more per flash thrown, addressed per player.', 'builtin', CURRENT_TIMESTAMP),
+('career_enemy_blind_time_per_flash', 'Enemy blind time per flash', '', '{{CAREER_HEAD}}{{RATIO_STORED:match_enemy_blind_ms:flashes_thrown}} / 1000.0 AS value {{EXISTS_STORED:flashes_thrown}}', 'float2', 'Formula: sum(enemy blind time in ms) / 1000 / sum(flashes thrown) — career enemy blind seconds per flash thrown, addressed per player. No 0.3 s floor on time; capped at 4.87 s per enemy per flash.', 'builtin', CURRENT_TIMESTAMP),
+('career_blind_kills', 'Blind kills', '', '{{CAREER_HEAD}}{{SUM_STORED:blind_kills}} AS value {{EXISTS_STORED:blind_kills}}', 'int', 'Formula: sum(blind kills) — career kills of enemies blinded by the flashes of the player, addressed per player.', 'builtin', CURRENT_TIMESTAMP),
+('career_flash_assists', 'Flash assists', '', '{{CAREER_HEAD}}{{SUM_STORED:flash_assists}} AS value {{EXISTS_STORED:flash_assists}}', 'int', 'Formula: sum(flash assists) — career teammate kills of enemies blinded by the flashes of the player, addressed per player.', 'builtin', CURRENT_TIMESTAMP),
+('career_self_flashes', 'Self-flashes', '', '{{CAREER_HEAD}}{{SUM_STORED:self_flashes}} AS value {{EXISTS_STORED:self_flashes}}', 'int', 'Formula: sum(self-flashes) — career blinds the flashes of the player applied to the player, addressed per player. Cost metric (lower is better).', 'builtin', CURRENT_TIMESTAMP),
+('career_he_damage_per_he', 'HE damage per HE', '', '{{CAREER_HEAD}}{{RATIO_STORED:match_he_damage:he_thrown}} AS value {{EXISTS_STORED:he_thrown}}', 'float1', 'Formula: sum(HE damage) / sum(HE thrown) — career damage to enemies per HE detonation, addressed per player.', 'builtin', CURRENT_TIMESTAMP),
+('career_utility_damage_per_round', 'Utility damage per round', '', '{{CAREER_HEAD}}{{RATIO_STORED:match_utility_damage:match_rounds}} AS value {{EXISTS_STORED:match_rounds}}', 'float1', 'Formula: sum(utility damage) / sum(rounds recorded) — career HE, molotov and incendiary damage plus en-route hits per round, addressed per player.', 'builtin', CURRENT_TIMESTAMP),
+('career_unused_utility_per_round', 'Unused utility per round', '', '{{CAREER_HEAD}}{{RATIO_STORED:match_unused_utility_value:match_rounds}} AS value {{EXISTS_STORED:match_rounds}}', 'currency', 'Formula: sum(list value of utility held at deaths) / sum(rounds recorded) — career unused utility per round, addressed per player; lower is better.', 'builtin', CURRENT_TIMESTAMP),
+('career_flashes_thrown', 'Flashes thrown', '', '{{CAREER_HEAD}}{{SUM_STORED:flashes_thrown}} AS value {{EXISTS_STORED:flashes_thrown}}', 'int', 'Formula: sum(flashes thrown) — career flash detonations thrown by the player, addressed per player.', 'builtin', CURRENT_TIMESTAMP),
+('career_smokes_thrown', 'Smokes thrown', '', '{{CAREER_HEAD}}{{SUM_STORED:smokes_thrown}} AS value {{EXISTS_STORED:smokes_thrown}}', 'int', 'Formula: sum(smokes thrown) — career smoke detonations thrown by the player, addressed per player.', 'builtin', CURRENT_TIMESTAMP),
+('career_he_thrown', 'HE thrown', '', '{{CAREER_HEAD}}{{SUM_STORED:he_thrown}} AS value {{EXISTS_STORED:he_thrown}}', 'int', 'Formula: sum(HE thrown) — career HE detonations thrown by the player, addressed per player.', 'builtin', CURRENT_TIMESTAMP),
+('career_molotovs_thrown', 'Molotovs and incendiaries thrown', '', '{{CAREER_HEAD}}{{SUM_STORED:molotovs_thrown}} AS value {{EXISTS_STORED:molotovs_thrown}}', 'int', 'Formula: sum(molotovs thrown) — career molotov and incendiary detonations thrown by the player, addressed per player.', 'builtin', CURRENT_TIMESTAMP),
+('career_decoys_thrown', 'Decoys thrown', '', '{{CAREER_HEAD}}{{SUM_STORED:decoys_thrown}} AS value {{EXISTS_STORED:decoys_thrown}}', 'int', 'Formula: sum(decoys thrown) — career decoy detonations thrown by the player, addressed per player.', 'builtin', CURRENT_TIMESTAMP);
+
 -- Grammar addendum (metrics expansion §8 M8 rows, 2026-11-17): TWO
 -- match-subject builtins — the two M8 rows the Phase 4 grammar finding
 -- reported NOT expressible (pistol_hold needed a next-round window,
