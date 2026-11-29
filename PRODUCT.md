@@ -127,10 +127,26 @@ These classes are the vocabulary for what a number is. Any derived number
 is a metric, whether one surface shows it or several. Views may sort,
 group and format rows they have fetched; they do not compute statistics.
 
-**Series exception (owner, 2026-11-28):** a chart series may be derived in
-the view from fetched metric rows (for example, a rolling mean over a
-trend line). The series must state its formula in its title or tooltip.
-Nothing else is exempt.
+**Where a number may be computed (owner, 2026-11-28).**
+
+1. **Metric (SQL, stored or live).** Any value that summarises rows (a sum,
+   mean, count, rate, maximum), or that another surface or a user would
+   quote. This is the default.
+2. **View (presentation only).** Four kinds of work, and nothing else:
+   - ordering, grouping, paging and formatting rows the view has fetched;
+   - shaping a fetched series for display: smoothing (a rolling mean),
+     bucketing, axis scaling;
+   - one pairwise operation on two displayed metric values for the same
+     subject, such as a difference or ratio (for example, window minus
+     baseline). The operands are metric values, never raw rows, and there
+     is no aggregation;
+   - labelling: the view states the formula in its tooltip or title.
+3. **Cost.** A view computation is proportional to the rows on screen. It
+   never runs SQL and never fetches again.
+
+A chart series is an instance of rule 2. A section is affected by a filter
+exactly when its metrics take that filter's bind, so "Not affected by"
+headers follow from the metric definitions.
 
 ### Defaults (violate only with strong reason)
 

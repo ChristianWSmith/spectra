@@ -485,12 +485,13 @@ After cloning, run `git lfs pull` if the golden demo is needed.
   component that shows the value. The `metrics.format` tag and the Builder's
   Format select still exist in code (`lib/metricformats.js`). Removing them
   is not yet done, and `FOLLOWUP.md` does not list it.
-- **View computation (owner, 2026-11-28):** views do not compute
-  statistics. They sort, group and format rows they have fetched. The
-  one exception is a chart series derived from fetched metric rows, which
-  must state its formula in its title or tooltip (PRODUCT.md "Series
-  exception"). A statistic another surface needs is a metric (see
-  **Shared statistics** above).
+- **View computation (owner, 2026-11-28):** the rule is in PRODUCT.md
+  ("Where a number may be computed"). A summarising value is a metric. A
+  view may order, group, page, format and label fetched rows; shape a
+  fetched series for display; and take one pairwise difference or ratio
+  of two displayed metric values for the same subject, with the formula
+  in its tooltip. A view never runs SQL, never fetches again, and does not
+  aggregate rows.
 - **Metrics are raw SQL, and stored values stay fresh:** a metric is a
   SQL expression, builtin or user-authored. Its stored expression is its
   formula and is shown wherever the metric is shown. PRODUCT.md
@@ -822,11 +823,10 @@ Canonical homes (extend these, don't fork them):
   `frontend/src/lib/strings-audit.test.js`. Adopted 2026-11-15 together with
   its sweep — statement, sweep and pin ship as one change (see "Adopting
   principles (meta)" above).
-- **View aggregates (owner, 2026-11-28):** views do not fold rows into
-  statistics. The only exception is a chart series (PRODUCT.md "Series
-  exception"), with its formula in the title or tooltip. The
-  shared-statistics rule above is the only constraint on where a
-  statistic lives.
+- **View aggregates (owner, 2026-11-28):** a view does not fold rows into
+  a statistic. The permitted view operations are listed in PRODUCT.md
+  ("Where a number may be computed", rule 2). The shared-statistics rule
+  above decides where any other statistic lives.
 - **Probing the install goes through `cs2find`** (`cmd/cs2find` +
   `internal/mappack/devtool.go`, `make cs2find ARGS='…'`): the ONE
   read-only search/decode CLI over `pak01_dir.vpk` and the canonical
