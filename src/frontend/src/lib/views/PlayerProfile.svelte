@@ -15,6 +15,7 @@
   import { seed, remember } from '../viewstate.svelte.js';
   import LoadBox from '../components/LoadBox.svelte';
   import ProfileScope from '../components/ProfileScope.svelte';
+  import ProfileComparison from '../components/ProfileComparison.svelte';
   import { buildHash } from '../router.js';
   import { PROFILE_SCOPE_DEFAULTS, parseProfileScope, profileScopeQuery } from '../profilescope.js';
 
@@ -144,6 +145,7 @@
 
   {#if steamId && !profileError}
     <ProfileScope {scope} onchange={setScope} />
+    <ProfileComparison {steamId} {scope} />
     <!-- The Profile view: the placed component(s) when the user has used one as
          their profile view, else the default Profile component. It mounts with
          the player, so the panels hold their place while the profile loads, and

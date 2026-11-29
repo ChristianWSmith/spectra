@@ -1,12 +1,14 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"sort"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 
+	"github.com/ChristianWSmith/spectra/internal/metrics"
 	"github.com/ChristianWSmith/spectra/internal/models"
 	"github.com/ChristianWSmith/spectra/internal/store"
 )
@@ -114,6 +116,24 @@ func (s *ProfileService) GetProfile(steamID string) (Profile, error) {
 	}
 	p.History = history
 	return p, nil
+}
+
+// GetProfileScope returns the P1 summary for one player over the scope: the
+// selected window and, unless baseline is 'none', the baseline set. It runs
+// on the live path (metrics.RunProfileLive), so a changed window, map or
+// baseline recalculates the numbers; nothing is read from stored rows. The
+// arguments follow the scope grammar in internal/metrics/scope.go: window is
+// a match count or 'all', map and side are 'all' or a name, mode is 'all',
+// baseline is one of its four values. An invalid value is an error.
+func (s *ProfileService) GetProfileScope(steamID, window, mapName, side, mode, baseline string) (metrics.ProfileScopeValues, error) {
+	return metrics.RunProfileLive(context.Background(), s.st, metrics.LiveScope{
+		SteamID:  steamID,
+		Window:   window,
+		Map:      mapName,
+		Side:     side,
+		Mode:     mode,
+		Baseline: baseline,
+	})
 }
 
 // mergeWeapons folds the per-match kills_by_weapon and

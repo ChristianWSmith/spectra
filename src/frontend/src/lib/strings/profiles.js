@@ -107,4 +107,19 @@ export const profiles = {
   scopeChipRemove: 'Remove {label}',
   scopeClearAll: 'Clear all',
 
+
+  // Window and baseline comparison (DESIGN 3.1, 3.2): the P1 summary's two sets.
+  compareHeading: 'Window and baseline',
+  compareWindowRow: 'Selected window',
+  compareBaselineRow: 'Baseline',
+  compareDiffRow: 'Difference',
+  compareMatches: '{n} matches',
+  compareBasisOwn: 'vs your other matches',
+  compareBasisSameMap: 'vs your other matches on this map',
+  compareBasisPrevious: 'vs the {n} matches before this window',
+  compareNoBaseline: 'no baseline yet ({n} of {min} matches)',
+  compareNoSet: 'No comparison set',
+  compareUnitPts: 'pts',
+  compareMetricWinRate: 'Win rate',
+  compareLoading: 'Loading the comparison',
 };

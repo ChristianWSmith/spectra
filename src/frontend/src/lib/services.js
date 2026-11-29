@@ -732,6 +732,15 @@ export function listPlayers(query) {
   const q = query || '';
   return cachedRead('ListPlayers', [q], () => ProfileService.ListPlayers(q));
 }
+// getProfileScope is the Profile's window and baseline read (DESIGN 3.1, 3.2):
+// the P1 summary for the scope, computed live in Go. Mode is always 'all' (no
+// mode column exists yet). A failed read rejects; the caller shows the error.
+export function getProfileScope(steamId, scope) {
+  const args = [steamId, scope.window, scope.map, scope.side, 'all', scope.baseline];
+  return cachedRead('GetProfileScope', args, () =>
+    ProfileService.GetProfileScope(...args),
+  );
+}
 export function getCareerTrend(steamId, metric) {
   return cachedRead('GetCareerTrend', [steamId, metric], () =>
     ProfileService.GetCareerTrend(steamId, metric),
