@@ -926,7 +926,7 @@ func TestListMetricsPageSearch(t *testing.T) {
 	// Title-only substring: "K/D" appears in no name, but in nine
 	// titles — the four K/D builtins (career_kd, kd, side_kd, map_kd —
 	// name-ASC), the 4.12 matchup_kd builtin ("Matchup K/D", 2026-11-28),
-	// the 5.17 match_kd_gated ("K/D, record minimum") and record_highest_kd
+	// the 5.17 match_kd_gated ("K/D") and record_highest_kd
 	// ("Highest K/D in a match") builtins, the user's "K/D ratio" then the
 	// plugin's "Plugin K/D" (the canonical group order still holds).
 	page, err := s.ListMetricsPage("K/D", "", "", 0, 100)

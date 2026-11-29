@@ -19,8 +19,10 @@
     { metric: 'most_mvps', label: S.match.cardMostMvps },
   ];
 
-  // The stage-1 match summary: the team comparison (Team 1 = the CT side key, Team 2 =
-  // the T side key, the same side-to-team mapping the scoreboard names its teams by) and
+  // The stage-1 match summary: the team comparison. The team_* metrics are keyed by team
+  // (subject_key 'ct' / 't' = the team that FINISHED on CT / T, via teamKeyAt), so Team 1
+  // and Team 2 are the two teams as the match records them, not the sides of each half; the
+  // view pairs the stored values per team key and names them from the teams table. Also
   // the top players by plus-minus, then ADR. Every number is a stored metric; this view
   // only orders, groups, pages and formats them.
   const TEAM_ROWS = [

@@ -194,10 +194,6 @@
     const roll = rollingMean(values, ROLL);
     // x is the trend's sequence (patch order), so the labels are the sequence numbers.
     const labels = pts.map((p) => String(p.seq + 1));
-    // Vertical rules where the calendar month changes (x = the point index).
-    const monthOf = (p) => String(p.extractedAt).slice(0, 7);
-    const months = [];
-    for (let i = 1; i < pts.length; i++) if (monthOf(pts[i]) !== monthOf(pts[i - 1])) months.push({ xAxis: i });
     const min = Math.min(...values);
     const max = Math.max(...values);
     const names = {
@@ -214,7 +210,6 @@
         symbol: 'circle',
         symbolSize: 6,
         lineStyle: { width: 1, color: COLOR.none, opacity: 0.5 },
-        markLine: { silent: true, symbol: 'none', label: { show: false }, lineStyle: { type: 'dotted', width: 1, color: COLOR.none }, data: months },
       },
     ];
     if (roll.some((v) => v != null)) {
