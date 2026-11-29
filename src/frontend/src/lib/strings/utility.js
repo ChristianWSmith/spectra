@@ -94,6 +94,29 @@ export const utility = {
   // Builtin panel copy.
   panelBlindUtility: "Utility blind time per round",
 
+  // M8 utility summary (UtilSummary.svelte): the column groups and the column heads.
+  sumGroupThrown: "Thrown",
+  sumGroupEffect: "Effect",
+  sumGroupWaste: "Waste at death",
+  sumFlashesThrown: "Flashes thrown",
+  sumSmokesThrown: "Smokes thrown",
+  sumHeThrown: "HE thrown",
+  sumMolotovsThrown: "Molotovs and incendiaries thrown",
+  sumDecoysThrown: "Decoys thrown",
+  sumFlashSuccess: "Flash success rate",
+  sumBlindedPerFlash: "Enemies blinded per flash",
+  sumBlindTimePerFlash: "Enemy blind time per flash (s)",
+  sumBlindKills: "Blind kills",
+  sumFlashAssists: "Flash assists",
+  sumUtilDmgPerRound: "Utility damage per round",
+  sumHeDmgPerHe: "HE damage per HE",
+  sumUnusedSmoke: "Unused smoke at death",
+  sumUnusedHe: "Unused HE at death",
+  sumUnusedMolotov: "Unused molotov at death",
+  sumUnusedIncendiary: "Unused incendiary at death",
+  sumUnusedDecoy: "Unused decoy at death",
+  sumUnusedUtility: "Unused utility at death",
+
   // Builtin panel copy.
   unitDamage: "dmg",
   unitAffected: "aff",

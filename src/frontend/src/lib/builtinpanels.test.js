@@ -94,6 +94,7 @@ test('the registry names the Profile, Reports, Match-tab, Economy and Utility co
       'match-utility-blind',
       'match-utility-damage',
       'match-utility-log',
+      'match-utility-summary',
     ].sort(),
   );
   for (const id of ids) assert.ok(isBuiltinId(id), `${id} carries the builtin prefix`);

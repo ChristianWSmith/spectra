@@ -32,6 +32,8 @@ import EconCards from './econ/EconCards.svelte';
 import EconRounds from './econ/EconRounds.svelte';
 import UtilityView from './util/Utility.svelte';
 import UtilLog from './util/UtilLog.svelte';
+// The M8 summary table: one row per player and the team footer, over the match's utility metrics.
+import UtilSummary from './util/UtilSummary.svelte';
 // One component, two panels: the measure prop tells the bars which they are.
 import UtilBars from './util/UtilBars.svelte';
 // The Match view's panels: the overview, rosters, scoreboard, rounds, details and
@@ -58,6 +60,7 @@ const ECON_CARDS_ID = 'match-economy-cards';
 const ECON_ROUNDS_ID = 'match-economy-rounds';
 const UTILITY_ID = 'match-utility';
 const UTIL_LOG_ID = 'match-utility-log';
+const UTIL_SUMMARY_ID = 'match-utility-summary';
 const UTIL_DAMAGE_ID = 'match-utility-damage';
 const UTIL_BLIND_ID = 'match-utility-blind';
 
@@ -93,6 +96,7 @@ export const BUILTIN_PANELS = Object.freeze({
   [ECON_ROUNDS_ID]: EconRounds,
   [UTILITY_ID]: UtilityView,
   [UTIL_LOG_ID]: UtilLog,
+  [UTIL_SUMMARY_ID]: UtilSummary,
   [UTIL_DAMAGE_ID]: UtilBars,
   [UTIL_BLIND_ID]: UtilBars,
   [MATCH_OVERVIEW_ID]: MatchOverview,

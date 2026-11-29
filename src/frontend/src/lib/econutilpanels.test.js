@@ -28,7 +28,7 @@ import { gateComponentSave } from './componentruntime/savegate.js';
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 
 const ECONOMY = ['match-economy', 'match-economy-curve', 'match-economy-cards', 'match-economy-rounds'];
-const UTILITY = ['match-utility', 'match-utility-log', 'match-utility-damage', 'match-utility-blind'];
+const UTILITY = ['match-utility', 'match-utility-summary', 'match-utility-log', 'match-utility-damage', 'match-utility-blind'];
 const COMPOSERS = ['match-economy', 'match-utility'];
 const PANELS = [...ECONOMY, ...UTILITY];
 
@@ -65,7 +65,7 @@ const sourceOf = (id) => builtinShippedSource(id);
 
 test('the Economy and Utility views are builtins: a composer and three or four panels each', () => {
   assert.equal(ECONOMY.length, 4, 'Economy: composer, curve, cards, rounds');
-  assert.equal(UTILITY.length, 4, 'Utility: composer, log, damage, blind');
+  assert.equal(UTILITY.length, 5, 'Utility: composer, summary, log, damage, blind');
   for (const id of PANELS) {
     assert.ok(isBuiltinId(id), `${id} is in the builtin namespace`);
     assert.ok(BUILTIN_COMPONENTS.some((b) => b.id === id), `${id} is in the builtin registry`);

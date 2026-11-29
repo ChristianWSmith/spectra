@@ -153,11 +153,29 @@ const STATS = {
   [ECHO]: { kills: 3, deaths: 4, plus_minus: -1, assists: 0, adr: 10, total_damage: 200, utility_damage: 0, mvps: 0, entry_kills: 0, entry_deaths: 0, kast: 0.2, hs_pct: 0, kd: 0.75, kda: 0.75, two_k: 0, three_k: 0, four_k: 0, five_k: 0, best_streak: 0 },
 };
 
+// The M8 utility summary's stored values (the match-scope utility metrics). Echo has no
+// flash_success_rate row (a dash), and Delta's unused values are all zero.
+const UTIL = {
+  [ALPHA]: { flashes_thrown: 5, smokes_thrown: 4, he_thrown: 1, molotovs_thrown: 2, decoys_thrown: 0, flash_success_rate: 0.6, enemies_blinded_per_flash: 1.4, enemy_blind_time_per_flash: 1.25, blind_kills: 1, flash_assists: 2, utility_damage_per_round: 12.5, he_damage_per_he: 30, unused_smoke_at_death: 0, unused_he_at_death: 300, unused_molotov_at_death: 0, unused_incendiary_at_death: 0, unused_decoy_at_death: 50, unused_utility_at_death: 350 },
+  [BRAVO]: { flashes_thrown: 7, smokes_thrown: 1, he_thrown: 3, molotovs_thrown: 0, decoys_thrown: 2, flash_success_rate: 0.3, enemies_blinded_per_flash: 0.5, enemy_blind_time_per_flash: 0.75, blind_kills: 0, flash_assists: 0, utility_damage_per_round: 20, he_damage_per_he: 45.5, unused_smoke_at_death: 300, unused_he_at_death: 0, unused_molotov_at_death: 400, unused_incendiary_at_death: 0, unused_decoy_at_death: 0, unused_utility_at_death: 700 },
+  [CHARLIE]: { flashes_thrown: 3, smokes_thrown: 2, he_thrown: 2, molotovs_thrown: 1, decoys_thrown: 1, flash_success_rate: 0.5, enemies_blinded_per_flash: 1, enemy_blind_time_per_flash: 2, blind_kills: 2, flash_assists: 1, utility_damage_per_round: 8, he_damage_per_he: 12, unused_smoke_at_death: 0, unused_he_at_death: 300, unused_molotov_at_death: 0, unused_incendiary_at_death: 500, unused_decoy_at_death: 0, unused_utility_at_death: 800 },
+  [DELTA]: { flashes_thrown: 0, smokes_thrown: 0, he_thrown: 0, molotovs_thrown: 0, decoys_thrown: 0, unused_smoke_at_death: 0, unused_he_at_death: 0, unused_molotov_at_death: 0, unused_incendiary_at_death: 0, unused_decoy_at_death: 0, unused_utility_at_death: 0 },
+  [ECHO]: { flashes_thrown: 0, smokes_thrown: 0, he_thrown: 0, molotovs_thrown: 0, decoys_thrown: 0 },
+};
+const UTIL_NAMES = [...new Set(Object.values(UTIL).flatMap((u) => Object.keys(u)))];
+// The team footer's stored values, keyed by the team that finished on each side. Team CT's stored
+// smokes (9) is not the sum of its players' (5): the footer shows the stored value.
+const UTIL_TEAMS = {
+  ct: { team_smokes_thrown: 9, team_he_thrown: 4, team_molotovs_thrown: 2, team_decoys_thrown: 2, team_flash_assists: 2, team_utility_damage_per_round: 16 },
+  t: { team_smokes_thrown: 2, team_he_thrown: 2, team_molotovs_thrown: 1, team_decoys_thrown: 1, team_flash_assists: 1, team_utility_damage_per_round: 8 },
+};
+
 // The metric catalog the read API resolves names through.
 const DEF_NAMES = [
   'kills', 'deaths', 'assists', 'adr', 'total_damage', 'utility_damage', 'mvps', 'entry_kills', 'entry_deaths',
   'kast', 'hs_pct', 'kd', 'kda', 'plus_minus', 'two_k', 'three_k', 'four_k', 'five_k', 'trade_kills', 'best_streak',
   'top_fragger', 'best_adr', 'most_util', 'entry_opens', 'most_mvps',
+  ...UTIL_NAMES, ...Object.keys(UTIL_TEAMS.ct),
 ];
 // Each metric carries its formula as its doc (the header tooltip reads it).
 const DEFS = DEF_NAMES.map((name, i) => ({ id: i + 1, name, doc: `Formula of ${name}` }));
@@ -179,6 +197,17 @@ for (const [steam, stats] of Object.entries(STATS)) {
 }
 for (const [name, { key, value }] of Object.entries(IDENTITY)) {
   VALUES.push({ matchId: 7, metricId: idOf(name), subjectKey: '', dim: '', value, valueKey: key });
+}
+
+for (const [steam, stats] of Object.entries(UTIL)) {
+  for (const [name, value] of Object.entries(stats)) {
+    VALUES.push({ matchId: 7, metricId: idOf(name), subjectKey: steam, dim: '', value, valueKey: '' });
+  }
+}
+for (const [team, stats] of Object.entries(UTIL_TEAMS)) {
+  for (const [name, value] of Object.entries(stats)) {
+    VALUES.push({ matchId: 7, metricId: idOf(name), subjectKey: team, dim: '', value, valueKey: '' });
+  }
 }
 
 const TEAMS = { 7: [['ct', 'Alpha Squad'], ['t', '']] };
@@ -487,6 +516,54 @@ check('a pure composer is not busy (no busy class, aria-busy not true) while its
   !!compRoot && !compRoot.classList.contains('load-busy') && compRoot.getAttribute('aria-busy') !== 'true');
 check('the child that reads is busy (its cards show the spinner)', !!childRoot && !!childRoot.querySelector('.stat-box.load-busy'));
 heldReads.forEach((r) => r({ columns: [], rows: [] }));
+
+// --- J. the M8 utility summary: one row per player, the team footer, the best marks -------
+console.log('J. utility summary (match 7)');
+const UTIL_SOURCE = readFileSync(resolve('src/lib/builtins/util/UtilSummary.svelte'), 'utf8');
+const fmt = await import(pathToFileURL(resolve('src/lib/fmt.js')).href);
+root = await mountPanel({ source: UTIL_SOURCE, context: MATCH, props: BACK });
+rows = tableRows(root);
+check('one row per human player: CT, then T, then the player with no side (the bot left out)',
+  rows.map((r) => r[0]).join('|') === 'Alpha|Bravo|Charlie|Delta|Echo', rows.map((r) => r[0]).join('|'));
+const UTIL_COLS = ['Flashes thrown', 'Smokes thrown', 'HE thrown', 'Molotovs and incendiaries thrown', 'Decoys thrown',
+  'Flash success rate', 'Enemies blinded per flash', 'Enemy blind time per flash (s)', 'Blind kills', 'Flash assists',
+  'Utility damage per round', 'HE damage per HE', 'Unused smoke at death', 'Unused HE at death', 'Unused molotov at death',
+  'Unused incendiary at death', 'Unused decoy at death', 'Unused utility at death'];
+const colLabels = [...root.querySelectorAll('thead tr:nth-child(2) th')].map((th) => text(th));
+check('the thrown and unused columns are in the table, in order', JSON.stringify(colLabels) === JSON.stringify(UTIL_COLS), colLabels.join('|'));
+const groupHeads = [...root.querySelectorAll('thead tr:first-child th')].map((th) => text(th));
+check('the column groups: Thrown, Effect and Waste at death', JSON.stringify(groupHeads) === JSON.stringify(['Name', 'Team', 'Thrown', 'Effect', 'Waste at death']), groupHeads.join('|'));
+const uc = (label) => UTIL_COLS.indexOf(label) + 2;
+const cellOf = (name, label) => (rows.find((r) => r[0] === name) || [])[uc(label)];
+// A footer row's cells: its first cell is the team label, which spans the name and team columns.
+const fc = (label) => uc(label) - 1;
+check('Alpha: the thrown counts are the stored counts',
+  cellOf('Alpha', 'Flashes thrown') === '5' && cellOf('Alpha', 'Smokes thrown') === '4' && cellOf('Alpha', 'Molotovs and incendiaries thrown') === '2',
+  JSON.stringify(rows[0]));
+check('Alpha: the effect values are formatted by their kind',
+  cellOf('Alpha', 'Flash success rate') === '60%' && cellOf('Alpha', 'Enemies blinded per flash') === '1.40' && cellOf('Alpha', 'Utility damage per round') === '12.5',
+  JSON.stringify(rows[0]));
+check('Alpha: the unused value is a currency value', cellOf('Alpha', 'Unused utility at death') === fmt.fmtMetric(350, 'currency'), cellOf('Alpha', 'Unused utility at death'));
+check('Echo: a missing stored value is a dash', cellOf('Echo', 'Flash success rate') === '—' && cellOf('Echo', 'Unused smoke at death') === '—', JSON.stringify(rows[4]));
+const utilFoot = [...root.querySelectorAll('tfoot tr')].map((tr) => [...tr.children].map((td) => text(td)));
+check('the footer has one row per team, named by the team', utilFoot.length === 2 && utilFoot[0][0] === 'Alpha Squad' && utilFoot[1][0] === 'team_Charlie', JSON.stringify(utilFoot));
+check('the footer shows the stored team values, not a sum of the player rows (CT smokes stored 9, players 5)',
+  utilFoot[0][fc('Smokes thrown')] === '9' && utilFoot[1][fc('Smokes thrown')] === '2',
+  JSON.stringify(utilFoot));
+check('the footer carries the stored team values for HE, molotovs, decoys, flash assists and utility damage',
+  utilFoot[0][fc('HE thrown')] === '4' && utilFoot[0][fc('Molotovs and incendiaries thrown')] === '2' && utilFoot[0][fc('Decoys thrown')] === '2'
+  && utilFoot[0][fc('Flash assists')] === '2' && utilFoot[0][fc('Utility damage per round')] === '16.0' && utilFoot[1][fc('Flash assists')] === '1',
+  JSON.stringify(utilFoot));
+check('a column with no team metric leaves its footer cell empty', utilFoot[0][fc('Flashes thrown')] === '' && utilFoot[0][fc('Unused utility at death')] === '', JSON.stringify(utilFoot[0]));
+check('the footer carries no best mark', root.querySelectorAll('tfoot td.best').length === 0);
+const bestUtil = (label) => [...root.querySelectorAll('tbody tr')]
+  .filter((tr) => tr.children[uc(label)].classList.contains('best'))
+  .map((tr) => text(tr.children[0])).join('|');
+check('Flashes thrown: the highest is marked (Bravo, 7)', bestUtil('Flashes thrown') === 'Bravo', bestUtil('Flashes thrown'));
+check('Smokes thrown: the highest is marked (Alpha, 4)', bestUtil('Smokes thrown') === 'Alpha', bestUtil('Smokes thrown'));
+check('Unused smoke at death: the lowest is marked, and the tie marks every tied row (Alpha, Charlie, Delta)', bestUtil('Unused smoke at death') === 'Alpha|Charlie|Delta', bestUtil('Unused smoke at death'));
+check('Unused utility at death: the lowest is marked (Delta, 0)', bestUtil('Unused utility at death') === 'Delta', bestUtil('Unused utility at death'));
+check('Enemy blind time per flash: the highest is marked (Charlie, 2)', bestUtil('Enemy blind time per flash (s)') === 'Charlie', bestUtil('Enemy blind time per flash (s)'));
 
 unmountAll();
 console.log(failures === 0 && escaped.length === 0 ? 'ALL PASS' : `FAILURES: ${failures}, escaped: ${escaped.length}`);

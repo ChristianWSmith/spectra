@@ -415,15 +415,16 @@ const setSel = async (el, value) => {
 };
 const panels = $$('.frame-panel:not(.frame-composer)');
 check(
-  'exactly three panels: the throw log + two summary charts',
-  panels.length === 3,
+  'four panels: the throw log, the two summary charts, and the M8 utility summary table (last)',
+  panels.length === 4,
   panels.map((p) => p.className).join(' | '),
 );
 check(
   'the consolidated throw log is the FIRST card of the view (W17 — the owner moved it)',
   panels[0]?.querySelector('.util-throwlog') &&
     panels[1]?.querySelector('.util-card-damage') &&
-    panels[2]?.querySelector('.util-card-blind'),
+    panels[2]?.querySelector('.util-card-blind') &&
+    panels[3]?.querySelector('table.utility-summary'),
   panels.map((p) => p.className).join(' | ') || 'no panels',
 );
 check(
@@ -845,9 +846,10 @@ console.log('N. failed load: the error is dismissible in place (✕ clears it, v
     !!errRoot.querySelector('.util-throwlog .util-filters'),
     errRoot.textContent.replace(/\s+/g, ' ').slice(0, 120),
   );
-  errP
-    .querySelector('button.btn.small')
-    .dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }));
+  // Each panel reports its own failed read to its frame's banner, so every ✕ is clicked.
+  for (const b of errRoot.querySelectorAll('p.error[role="alert"] button.btn.small')) {
+    b.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }));
+  }
   await sleep();
   check(
     '✕ clears the error in place (view + throw log still mounted)',
