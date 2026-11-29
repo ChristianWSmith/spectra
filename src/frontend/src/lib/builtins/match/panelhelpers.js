@@ -91,6 +91,27 @@ export function cellValue(u, key) {
   return u.state === 'fresh' && u.map.has(key) ? u.map.get(key) : null;
 }
 
+// readDimUnit is one metric read for this match, partitioned by a dim (the weapon, the
+// opponent): the read's rows keyed by subject and dim. A partitioned read is one
+// metric(), so its rows come back whole; the view orders and labels them.
+export async function readDimUnit(spectra, name) {
+  const m = (await spectra.readMetrics([name])).get(name);
+  const map = new Map();
+  for (const r of m.rows) map.set(dimKey(r.subject, r.dim), r.value);
+  return { state: m.state, error: m.error || '', doc: m.doc || '', rows: m.rows, map };
+}
+
+// dimKey is the map key of one (subject, dim) pair.
+export function dimKey(subject, dim) {
+  return subject + '\u0001' + dim;
+}
+
+// dimPres is one (subject, dim) cell's presentation: the value, the dash, or the state.
+export function dimPres(u, subject, dim) {
+  const key = dimKey(subject, dim);
+  return metricPresentation(u.state, u.map.has(key) ? { value: u.map.get(key) } : null, false);
+}
+
 // readFrameBase is the base reads of a match panel, in order: the roster, the team
 // rows and the side switches. A panel spreads it into its Promise.all.
 export function readFrameBase(spectra) {

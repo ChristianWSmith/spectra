@@ -21,7 +21,9 @@ await warm();
 //   F. a panel mounted with another match's context reads only that match;
 //   H. a metric that is calculating or failed shows its state word, never a
 //      number, and a failure carries the engine's error as its title;
-//   K. the Combat tab's trades table: one row per player, the team footer, the best marks.
+//   K. the Combat tab's trades table: one row per player, the team footer, the best marks;
+//   L. the Combat tab's weapons table: one group per weapon, the stored values per player, the best marks;
+//   M. the Combat tab's duels: the openings table, and the kill and killed-by matrices with the stored totals.
 //
 // Run (from frontend/):  node test/match-panels.dom.mjs
 // Then grep the log for FAIL and UNCAUGHT: the exit code is not the verdict.
@@ -184,6 +186,50 @@ const UTIL_TEAMS = {
   t: { team_smokes_thrown: 2, team_he_thrown: 2, team_molotovs_thrown: 1, team_decoys_thrown: 1, team_flash_assists: 1, team_utility_damage_per_round: 8 },
 };
 
+// The M10 weapons: the match-scope metrics partitioned by weapon (the dim). A player with no stored
+// value for a metric (Delta's awp hs_pct) reads as a dash. Shots tie on 40 (Alpha and Charlie, ak47).
+const WEAPON = {
+  ak47: {
+    [ALPHA]: { match_weapon_kills: 5, match_weapon_headshots: 2, match_weapon_damage: 600, match_weapon_shots: 40, match_weapon_hits: 18, match_weapon_accuracy: 0.45, match_weapon_hs_pct: 0.4, match_weapon_dpr: 40 },
+    [BRAVO]: { match_weapon_kills: 2, match_weapon_headshots: 1, match_weapon_damage: 300, match_weapon_shots: 30, match_weapon_hits: 9, match_weapon_accuracy: 0.3, match_weapon_hs_pct: 0.5, match_weapon_dpr: 20 },
+    [CHARLIE]: { match_weapon_kills: 4, match_weapon_headshots: 3, match_weapon_damage: 420, match_weapon_shots: 40, match_weapon_hits: 12, match_weapon_accuracy: 0.3, match_weapon_hs_pct: 0.75, match_weapon_dpr: 28 },
+  },
+  awp: {
+    [ALPHA]: { match_weapon_kills: 2, match_weapon_headshots: 2, match_weapon_damage: 200, match_weapon_shots: 6, match_weapon_hits: 3, match_weapon_accuracy: 0.5, match_weapon_hs_pct: 1, match_weapon_dpr: 13.5 },
+    [DELTA]: { match_weapon_kills: 1, match_weapon_headshots: 0, match_weapon_damage: 90, match_weapon_shots: 5, match_weapon_hits: 1, match_weapon_accuracy: 0.2, match_weapon_dpr: 18 },
+  },
+};
+const WEAPON_NAMES = [...new Set(Object.values(WEAPON).flatMap((w) => Object.values(w).flatMap((v) => Object.keys(v))))];
+// The M6 duels: the openings (the rates per player, the most-killed opponent and the best weapon per
+// player, both partitioned by dim) and the kill matrix. KILLS is the stored (killer, victim, count) data;
+// the killed-by matrix is its mirror. The stored kills and deaths are not the sums of these cells (a
+// partial matrix), so the totals in the panel are checked against the stored values, not the cells.
+const OPEN_RATES = {
+  [ALPHA]: { opening_attempt_rate: 0.5, opening_success_rate: 0.6, opening_death_rate: 0.25 },
+  [BRAVO]: { opening_attempt_rate: 0.25, opening_success_rate: 0, opening_death_rate: 0.5 },
+  [CHARLIE]: { opening_attempt_rate: 0.4, opening_success_rate: 0.5, opening_death_rate: 0.25 },
+};
+const OPEN_MOST_KILLED = { [ALPHA]: [[CHARLIE, 2]], [CHARLIE]: [[ALPHA, 1], [DELTA, 1]] };
+const OPEN_BEST_WEAPON = { [ALPHA]: [['ak47', 2]], [CHARLIE]: [['ak47', 1]] };
+const KILLS = {
+  [ALPHA]: { [BRAVO]: 3, [CHARLIE]: 2, [DELTA]: 4 },
+  [BRAVO]: { [ALPHA]: 1, [CHARLIE]: 5 },
+  [CHARLIE]: { [ALPHA]: 2, [BRAVO]: 6, [DELTA]: 3 },
+  [DELTA]: { [ALPHA]: 1 },
+  [ECHO]: { [ALPHA]: 3 },
+};
+const KILLED_BY = {};
+for (const [killer, row] of Object.entries(KILLS)) {
+  for (const [victim, n] of Object.entries(row)) {
+    KILLED_BY[victim] ??= {};
+    KILLED_BY[victim][killer] = n;
+  }
+}
+const DUEL_NAMES = [
+  'opening_attempt_rate', 'opening_success_rate', 'opening_death_rate', 'opening_most_killed', 'opening_best_weapon',
+  'match_kill_matrix', 'match_killed_by_matrix',
+];
+
 // The metric catalog the read API resolves names through.
 const DEF_NAMES = [
   'kills', 'deaths', 'assists', 'adr', 'total_damage', 'utility_damage', 'mvps', 'entry_kills', 'entry_deaths',
@@ -191,6 +237,7 @@ const DEF_NAMES = [
   'top_fragger', 'best_adr', 'most_util', 'entry_opens', 'most_mvps',
   ...UTIL_NAMES, ...Object.keys(UTIL_TEAMS.ct),
   ...TRADE_NAMES, ...Object.keys(TRADE_TEAMS.ct),
+  ...WEAPON_NAMES, ...DUEL_NAMES,
 ];
 // Each metric carries its formula as its doc (the header tooltip reads it).
 const DEFS = DEF_NAMES.map((name, i) => ({ id: i + 1, name, doc: `Formula of ${name}` }));
@@ -233,6 +280,32 @@ for (const [team, stats] of Object.entries(TRADE_TEAMS)) {
   for (const [name, value] of Object.entries(stats)) {
     VALUES.push({ matchId: 7, metricId: idOf(name), subjectKey: team, dim: '', value, valueKey: '' });
   }
+}
+
+// The weapon and duel values (the dim is the weapon, or the opponent or victim's steam id).
+for (const [weapon, players] of Object.entries(WEAPON)) {
+  for (const [steam, stats] of Object.entries(players)) {
+    for (const [name, value] of Object.entries(stats)) {
+      VALUES.push({ matchId: 7, metricId: idOf(name), subjectKey: steam, dim: weapon, value, valueKey: '' });
+    }
+  }
+}
+for (const [steam, stats] of Object.entries(OPEN_RATES)) {
+  for (const [name, value] of Object.entries(stats)) {
+    VALUES.push({ matchId: 7, metricId: idOf(name), subjectKey: steam, dim: '', value, valueKey: '' });
+  }
+}
+for (const [steam, list] of Object.entries(OPEN_MOST_KILLED)) {
+  for (const [victim, value] of list) VALUES.push({ matchId: 7, metricId: idOf('opening_most_killed'), subjectKey: steam, dim: victim, value, valueKey: '' });
+}
+for (const [steam, list] of Object.entries(OPEN_BEST_WEAPON)) {
+  for (const [weapon, value] of list) VALUES.push({ matchId: 7, metricId: idOf('opening_best_weapon'), subjectKey: steam, dim: weapon, value, valueKey: '' });
+}
+for (const [killer, row] of Object.entries(KILLS)) {
+  for (const [victim, n] of Object.entries(row)) VALUES.push({ matchId: 7, metricId: idOf('match_kill_matrix'), subjectKey: killer, dim: victim, value: n, valueKey: '' });
+}
+for (const [victim, row] of Object.entries(KILLED_BY)) {
+  for (const [killer, n] of Object.entries(row)) VALUES.push({ matchId: 7, metricId: idOf('match_killed_by_matrix'), subjectKey: victim, dim: killer, value: n, valueKey: '' });
 }
 
 const TEAMS = { 7: [['ct', 'Alpha Squad'], ['t', '']] };
@@ -642,6 +715,95 @@ check('the columns with no favourable direction carry no best mark (opportunitie
   ['Opportunities', 'Attempt rate', 'Traded deaths', 'Traded-death rate'].map(bestTrade).join('|'));
 check('exactly two best marks in the table', root.querySelectorAll('tbody td.best').length === 2, String(root.querySelectorAll('tbody td.best').length));
 check('the footer carries no best mark', root.querySelectorAll('tfoot td.best').length === 0);
+
+// --- L. the M10 weapons table: one group per weapon, the best marks -------------------
+console.log('L. weapons table (match 7)');
+const WEAPON_SOURCE = readFileSync(resolve('src/lib/builtins/match/CombatWeapons.svelte'), 'utf8');
+root = await mountPanel({ source: WEAPON_SOURCE, context: MATCH, props: BACK });
+const WEAPON_COLS = ['Kills', 'Headshots', 'Damage', 'Shots', 'Hits', 'Accuracy', 'HS %', 'Damage per round'];
+check('the weapon columns are in the table, in order after Name and Team',
+  JSON.stringify(headers(root)) === JSON.stringify(['Name', 'Team', ...WEAPON_COLS]), headers(root).join('|'));
+const weaponRows = tableRows(root);
+const WANT_ROWS = [
+  ['ak47'],
+  ['Alpha', 'Alpha Squad', '5', '2', '600', '40', '18', '45%', '40%', '40.0'],
+  ['Bravo', 'Alpha Squad', '2', '1', '300', '30', '9', '30%', '50%', '20.0'],
+  ['Charlie', 'team_Charlie', '4', '3', '420', '40', '12', '30%', '75%', '28.0'],
+  ['awp'],
+  ['Alpha', 'Alpha Squad', '2', '2', '200', '6', '3', '50%', '100%', '13.5'],
+  ['Delta', 'team_Charlie', '1', '0', '90', '5', '1', '20%', '—', '18.0'],
+];
+check('one group per weapon (ak47, then awp), one row per player with a stored value, the stored values formatted',
+  JSON.stringify(weaponRows) === JSON.stringify(WANT_ROWS), JSON.stringify(weaponRows));
+// The best-marked cells of one column, as 'player/weapon' (the weapon is the group header above the row).
+const weaponBest = (col) => {
+  let weapon = '';
+  const out = [];
+  for (const tr of root.querySelectorAll('tbody tr')) {
+    if (tr.children.length === 1) {
+      weapon = text(tr.children[0]);
+      continue;
+    }
+    if (tr.children[WEAPON_COLS.indexOf(col) + 2].classList.contains('best')) out.push(`${text(tr.children[0])}/${weapon}`);
+  }
+  return out.join('|');
+};
+check('Kills: the highest stored value is marked (Alpha, ak47)', weaponBest('Kills') === 'Alpha/ak47', weaponBest('Kills'));
+check('Headshots: the highest is marked (Charlie, ak47)', weaponBest('Headshots') === 'Charlie/ak47', weaponBest('Headshots'));
+check('Shots: a tie marks every tied row (Alpha and Charlie, ak47)', weaponBest('Shots') === 'Alpha/ak47|Charlie/ak47', weaponBest('Shots'));
+check('Accuracy and HS %: the highest is marked (Alpha, awp)', weaponBest('Accuracy') === 'Alpha/awp' && weaponBest('HS %') === 'Alpha/awp', weaponBest('Accuracy') + ' ' + weaponBest('HS %'));
+check('the best marks: one per column, two on the shots tie (nine marks)', root.querySelectorAll('tbody td.best').length === 9, String(root.querySelectorAll('tbody td.best').length));
+check('no total cell is summed: the group header rows carry only the weapon name', [...root.querySelectorAll('tbody tr.weapon-head')].every((tr) => tr.children.length === 1));
+
+// --- M. the M6 duels: the openings table, the kill and killed-by matrices -------------
+console.log('M. duels (match 7)');
+const DUELS_SOURCE = readFileSync(resolve('src/lib/builtins/match/CombatDuels.svelte'), 'utf8');
+root = await mountPanel({ source: DUELS_SOURCE, context: MATCH, props: BACK });
+const [openTable, killTable, killedByTable] = [...root.querySelectorAll('table')];
+check('the openings table has the stored rate and partitioned columns',
+  JSON.stringify(headers(openTable)) === JSON.stringify(['Name', 'Team', 'Attempt rate', 'Success rate', 'Death rate', 'Most killed', 'Best weapon']),
+  JSON.stringify(headers(openTable)));
+const openRows = [...openTable.querySelectorAll('tbody tr')].map((tr) => [...tr.children].map((td) => text(td)));
+check('openings: one row per human player (CT, T, no side), the stored rates and the partitioned names with counts, dashes where none',
+  JSON.stringify(openRows) === JSON.stringify([
+    ['Alpha', 'Alpha Squad', '50%', '60%', '25%', 'Charlie (2)', 'ak47 (2)'],
+    ['Bravo', 'Alpha Squad', '25%', '0%', '50%', '—', '—'],
+    ['Charlie', 'team_Charlie', '40%', '50%', '25%', 'Alpha (1), Delta (1)', 'ak47 (1)'],
+    ['Delta', 'team_Charlie', '—', '—', '—', '—', '—'],
+    ['Echo', '—', '—', '—', '—', '—', '—'],
+  ]), JSON.stringify(openRows));
+
+const matrixOf = (table) => {
+  const head = [...table.querySelectorAll('thead th')].map((th) => text(th));
+  const body = [...table.querySelectorAll('tbody tr')].map((tr) => [...tr.children].map((td) => text(td)));
+  const foot = [...table.querySelectorAll('tfoot tr')].map((tr) => [...tr.children].map((td) => text(td)));
+  return { head, body, foot, diag: table.querySelectorAll('td.diag').length };
+};
+const km = matrixOf(killTable);
+check('kill matrix: the killer-by-victim header, with the stored kills as the row total',
+  JSON.stringify(km.head) === JSON.stringify(['Killer / victim', 'Alpha', 'Bravo', 'Charlie', 'Delta', 'Echo', 'Kills']), JSON.stringify(km.head));
+check('kill matrix: the stored cells, the blank diagonal, a dash for no kills, and the stored kills per killer',
+  JSON.stringify(km.body) === JSON.stringify([
+    ['Alpha', '', '3', '2', '4', '—', '20'],
+    ['Bravo', '1', '', '5', '—', '—', '12'],
+    ['Charlie', '2', '6', '', '3', '—', '20'],
+    ['Delta', '1', '—', '—', '', '—', '5'],
+    ['Echo', '3', '—', '—', '—', '', '3'],
+  ]), JSON.stringify(km.body));
+check('kill matrix: the footer is the stored deaths per victim, not the sum of the cells', JSON.stringify(km.foot) === JSON.stringify([['Deaths', '10', '14', '15', '16', '4', '']]), JSON.stringify(km.foot));
+check('kill matrix: five diagonal cells, blank', km.diag === 5, String(km.diag));
+const kb = matrixOf(killedByTable);
+check('killed-by matrix: the victim-by-killer header, the stored counts, the stored deaths as the row total',
+  JSON.stringify(kb.head) === JSON.stringify(['Victim / killer', 'Alpha', 'Bravo', 'Charlie', 'Delta', 'Echo', 'Deaths']), JSON.stringify(kb.head));
+check('killed-by matrix: the stored cells and totals',
+  JSON.stringify(kb.body) === JSON.stringify([
+    ['Alpha', '', '1', '2', '1', '3', '10'],
+    ['Bravo', '3', '', '6', '—', '—', '14'],
+    ['Charlie', '2', '5', '', '—', '—', '15'],
+    ['Delta', '4', '—', '3', '', '—', '16'],
+    ['Echo', '—', '—', '—', '—', '', '4'],
+  ]), JSON.stringify(kb.body));
+check('killed-by matrix: the footer is the stored kills per killer', JSON.stringify(kb.foot) === JSON.stringify([['Kills', '20', '12', '20', '5', '3', '']]), JSON.stringify(kb.foot));
 
 unmountAll();
 console.log(failures === 0 && escaped.length === 0 ? 'ALL PASS' : `FAILURES: ${failures}, escaped: ${escaped.length}`);

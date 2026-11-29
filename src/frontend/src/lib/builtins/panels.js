@@ -27,6 +27,10 @@ import CombatKillTags from './match/CombatKillTags.svelte';
 import CombatClutches from './match/CombatClutches.svelte';
 // The M7 trades table: one row per player, over the match's trade metrics.
 import CombatTrades from './match/CombatTrades.svelte';
+// The M6 duels: the openings table and the kill matrices, over the match's opening and kill metrics.
+import CombatDuels from './match/CombatDuels.svelte';
+// The M10 weapons: one group per weapon, over the match's weapon metrics.
+import CombatWeapons from './match/CombatWeapons.svelte';
 import MatchTabs from './match/MatchTabs.svelte';
 // The Economy and Utility tabs: a composer and the panels it mounts. The
 // helpers they import are on the spectra/helpers surface.
@@ -57,6 +61,8 @@ export const MATCH_TABS_ID = 'match';
 const MATCH_HEATMAPS_ID = 'match-heatmaps';
 const MATCH_COMBAT_ID = 'match-combat';
 const MATCH_TRADES_ID = 'match-trades';
+const MATCH_DUELS_ID = 'match-duels';
+const MATCH_WEAPONS_ID = 'match-weapons';
 
 // The Economy and Utility tabs' ids (the Match view mounts the composers).
 const ECONOMY_ID = 'match-economy';
@@ -98,6 +104,8 @@ export const BUILTIN_PANELS = Object.freeze({
   'match-combat-kill-tags': CombatKillTags,
   'match-combat-clutches': CombatClutches,
   [MATCH_TRADES_ID]: CombatTrades,
+  [MATCH_DUELS_ID]: CombatDuels,
+  [MATCH_WEAPONS_ID]: CombatWeapons,
   [ECONOMY_ID]: EconomyView,
   [ECON_CURVE_ID]: EconCurve,
   [ECON_CARDS_ID]: EconCards,

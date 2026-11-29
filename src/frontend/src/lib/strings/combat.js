@@ -86,4 +86,35 @@ export const combat = {
   clutchWon: "won",
   clutchLost: "lost",
 
+  // Combat · Weapons (M10, DESIGN 6.12): one group per weapon, a player row under it.
+  weaponsHeading: "Weapons",
+  thWeapon: "Weapon",
+  thWeaponKills: "Kills",
+  thWeaponHeadshots: "Headshots",
+  thWeaponDamage: "Damage",
+  thWeaponShots: "Shots",
+  thWeaponHits: "Hits",
+  thWeaponAccuracy: "Accuracy",
+  thWeaponHsPct: "HS %",
+  thWeaponDpr: "Damage per round",
+  noWeapons: "No weapon stats in this match.",
+
+  // Combat · Duels (M6, DESIGN 6.8): the openings table and the kill matrices.
+  duelsHeading: "Duels",
+  openingsHeading: "Openings",
+  thOpeningAttemptRate: "Attempt rate",
+  thOpeningSuccessRate: "Success rate",
+  thOpeningDeathRate: "Death rate",
+  thMostKilled: "Most killed",
+  thBestWeapon: "Best weapon",
+  nameCount: "{name} ({n})",
+  countJoin: ", ",
+  killMatrixHeading: "Kill matrix",
+  killedByHeading: "Killed-by matrix",
+  matrixCornerKill: "Killer / victim",
+  matrixCornerKilledBy: "Victim / killer",
+  totalKills: "Kills",
+  totalDeaths: "Deaths",
+  noDuels: "No openings or kills in this match.",
+
 };

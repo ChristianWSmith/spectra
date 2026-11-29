@@ -1,7 +1,7 @@
 <script>
   // The Combat tab. It composes
-  // its three panels: the kill tags (duels), the clutches and the trades. Each panel
-  // reads the match from the context it inherits and loads its own data.
+  // its panels: the kill tags (duels), the clutches, the trades, the M6 duels and the M10
+  // weapons. Each panel reads the match from the context it inherits and loads its own data.
   let { spectra } = $props();
 </script>
 
@@ -9,4 +9,6 @@
   <spectra.Child name="match-combat-kill-tags" />
   <spectra.Child name="match-combat-clutches" />
   <spectra.Child name="match-trades" />
+  <spectra.Child name="match-duels" />
+  <spectra.Child name="match-weapons" />
 </div>
