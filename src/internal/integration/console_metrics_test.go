@@ -69,8 +69,8 @@ func TestBuiltinMetricsPreview(t *testing.T) {
 	if err != nil {
 		t.Fatalf("list builtins: %v", err)
 	}
-	if len(res.Rows) != 255 {
-		t.Fatalf("builtins = %d, want 255 (248 + the 7 match weapon and duel seeds; 235 + the 13 utility seeds; 234 + profile_window_mean_20)", len(res.Rows))
+	if len(res.Rows) != 262 {
+		t.Fatalf("builtins = %d, want 262 (255 + the 7 openings and clutch losses seeds; 248 + the 7 match weapon and duel seeds; 235 + the 13 utility seeds; 234 + profile_window_mean_20)", len(res.Rows))
 	}
 	scopes := map[string]int{}
 	// A seed over an EMPTY primary or an empty corpus table honestly
@@ -149,8 +149,8 @@ func TestBuiltinMetricsPreview(t *testing.T) {
 	// 2026-11-28: + the 4.7 utility rows (10 new, match scope: they bind :match_id
 	// and emit one value per player within the match; the seed-doc "addressed per
 	// player" wording describes the subject key, not the scope).
-	if scopes["match"] != 185 || scopes["profile"] != 70 {
-		t.Errorf("scope split = %d match / %d profile, want 185 / 70 (178 + the 7 match weapon and duel seeds; 165 + the 13 utility seeds; 69 + profile_window_mean_20)", scopes["match"], scopes["profile"])
+	if scopes["match"] != 188 || scopes["profile"] != 74 {
+		t.Errorf("scope split = %d match / %d profile, want 188 / 74 (181 + the 3 match and 4 profile openings and clutch losses seeds; 178 + the 7 match weapon and duel seeds; 165 + the 13 utility seeds; 69 + profile_window_mean_20)", scopes["match"], scopes["profile"])
 	}
 }
 

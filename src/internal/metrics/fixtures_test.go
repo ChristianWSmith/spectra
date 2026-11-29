@@ -1082,6 +1082,49 @@ var builtinSeed = []struct {
 		interpretation: "4.5 clutch win rate by size on the golden corpus: the 36 size-4 situations of players 4 and 8 were all lost",
 		rows:           2, wantAll: 0, wantDims: []string{"4", "4"},
 	},
+	// ---- openings and clutch losses (2026-11-29): the clutch losses by size and the career opening rates.
+	{
+		name: "match_clutch_losses_by_size", expr: store.ClutchCTE() + " " + `SELECT c.steam_id AS subject_key, CAST(c.size AS TEXT) AS dim, SUM(CASE WHEN c.won = 0 THEN 1 ELSE 0 END) AS value FROM clutch c WHERE c.steam_id <> '' AND NOT is_bot_key(c.steam_id) GROUP BY c.steam_id, c.size`,
+		scope: "match", partition: "size", format: "int", shortName: "",
+		interpretation: "match-scope clutch losses by size: checked per match by the synthetic clutch tests (openings_clutch_losses_test.go)",
+		rows:           0,
+	},
+	{
+		name: "clutch_losses_by_size", expr: `SELECT :steam_id AS subject_key, dim AS dim, SUM(value) AS value FROM metric('match_clutch_losses_by_size') GROUP BY dim`,
+		scope: "profile", partition: "size", format: "int", shortName: "",
+		interpretation: "clutches lost by size on the golden corpus: players 4 and 8 each lost their 36 size-4 situations",
+		rows:           2, wantValues: []float64{36, 36}, wantDims: []string{"4", "4"},
+	},
+	{
+		name: "match_opening_deaths", expr: `WITH op AS (SELECT a_steam AS killer, b_steam AS victim FROM kill_tags WHERE kill_tags.match_id = :match_id AND kind = 'opening' AND a_steam <> '' AND b_steam <> '') SELECT ps.steam_id AS subject_key, '' AS dim, (SELECT COUNT(*) FROM op WHERE op.victim = ps.steam_id) AS value FROM player_stats ps WHERE ps.match_id = :match_id AND ps.steam_id <> '' AND NOT is_bot_key(ps.steam_id)`,
+		scope: "match", partition: "", format: "int", shortName: "",
+		interpretation: "match-scope opening deaths: checked per match by the synthetic opening tests (openings_clutch_losses_test.go)",
+		rows:           0,
+	},
+	{
+		name: "match_traded_opening_deaths", expr: `WITH tod AS (SELECT o.b_steam AS victim FROM kill_tags o JOIN kill_tags t ON t.match_id = o.match_id AND t.round = o.round AND t.tick = o.tick AND t.a_steam = o.a_steam AND t.b_steam = o.b_steam AND t.kind = 'traded' WHERE o.match_id = :match_id AND o.kind = 'opening' AND o.a_steam <> '' AND o.b_steam <> '') SELECT ps.steam_id AS subject_key, '' AS dim, (SELECT COUNT(*) FROM tod WHERE tod.victim = ps.steam_id) AS value FROM player_stats ps WHERE ps.match_id = :match_id AND ps.steam_id <> '' AND NOT is_bot_key(ps.steam_id)`,
+		scope: "match", partition: "", format: "int", shortName: "",
+		interpretation: "match-scope traded opening deaths: checked per match by the synthetic opening tests (openings_clutch_losses_test.go)",
+		rows:           0,
+	},
+	{
+		name: "career_opening_attempt_rate", expr: `SELECT :steam_id AS subject_key, '' AS dim, 1.0 * (SELECT CASE WHEN COUNT(*) = COUNT(value) THEN SUM(value) END FROM metric('opening_attempts')) / NULLIF((SELECT CASE WHEN COUNT(*) = COUNT(value) THEN SUM(value) END FROM metric('match_rounds')), 0) AS value WHERE EXISTS (SELECT 1 FROM metric('match_rounds'))`,
+		scope: "profile", format: "percent", shortName: "",
+		interpretation: "career opening attempts per round on the synthetic corpus: 0.25 for each of the eight humans (one opening engagement every four rounds)",
+		rows:           8, wantAll: 0.25, wantLabels: eightLabels,
+	},
+	{
+		name: "career_opening_death_rate", expr: `SELECT :steam_id AS subject_key, '' AS dim, 1.0 * (SELECT CASE WHEN COUNT(*) = COUNT(value) THEN SUM(value) END FROM metric('match_opening_deaths')) / NULLIF((SELECT CASE WHEN COUNT(*) = COUNT(value) THEN SUM(value) END FROM metric('match_rounds')), 0) AS value WHERE EXISTS (SELECT 1 FROM metric('match_rounds'))`,
+		scope: "profile", format: "percent", shortName: "",
+		interpretation: "career opening deaths per round on the synthetic corpus: 0.25 for players 2, 4, 5 and 7 (one opening death every four rounds), 0 for 1, 3, 6 and 8",
+		rows:           8, wantValues: []float64{0, 0.25, 0, 0.25, 0.25, 0, 0.25, 0}, wantLabels: eightLabels,
+	},
+	{
+		name: "career_traded_opening_death_rate", expr: `SELECT :steam_id AS subject_key, '' AS dim, 1.0 * (SELECT CASE WHEN COUNT(*) = COUNT(value) THEN SUM(value) END FROM metric('match_traded_opening_deaths')) / NULLIF((SELECT CASE WHEN COUNT(*) = COUNT(value) THEN SUM(value) END FROM metric('match_opening_deaths')), 0) AS value WHERE EXISTS (SELECT 1 FROM metric('match_opening_deaths'))`,
+		scope: "profile", format: "percent", shortName: "",
+		interpretation: "career traded opening deaths on the synthetic corpus: NULL for players 1, 3, 6 and 8 (no opening deaths), 0 for 2, 4, 5 and 7 (none answered)",
+		rows:           8, wantValues: []float64{math.NaN(), 0, math.NaN(), 0, 0, math.NaN(), 0, math.NaN()}, wantLabels: eightLabels,
+	},
 	// ---- grammar addendum (plan §8 (M8 rows), 2026-11-17): the two
 	// M8 rows Phase 4 reported NOT expressible, now over the next()
 	// round window and the diff() row difference. Corpus math
