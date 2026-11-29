@@ -75,6 +75,18 @@ const DEFS = [
   { id: 106, name: 'aim_head_accuracy', title: 'Head accuracy', scope: 'profile', format: 'percent', doc: '' },
   { id: 107, name: 'aim_spray_accuracy', title: 'Spray accuracy', scope: 'profile', format: 'percent', doc: '' },
   { id: 110, name: 'profile_window_mean_20', title: 'Mean over last 20 matches', scope: 'profile', format: 'float2', doc: '' },
+  // P11 teammates and matchups (dim = partner or opponent steam id).
+  { id: 120, name: 'teammate_win_with', title: 'Round win rate with a teammate', scope: 'profile', format: 'percent', doc: 'with formula' },
+  { id: 121, name: 'teammate_win_without', title: 'Round win rate without a teammate', scope: 'profile', format: 'percent', doc: 'without formula' },
+  { id: 122, name: 'matchup_kills', title: 'Kills of opponent', scope: 'profile', format: 'int', doc: 'kills doc' },
+  { id: 123, name: 'matchup_deaths', title: 'Deaths to opponent', scope: 'profile', format: 'int', doc: 'deaths doc' },
+  { id: 124, name: 'matchup_kd', title: 'Matchup K/D', scope: 'profile', format: 'float2', doc: 'kd doc' },
+  // P13 records (all time, no partition; the value is the record).
+  { id: 130, name: 'record_most_kills', title: 'Most kills in a match', scope: 'profile', format: 'int', doc: '' },
+  { id: 131, name: 'record_highest_kd', title: 'Highest K/D in a match', scope: 'profile', format: 'float2', doc: '' },
+  { id: 132, name: 'record_most_clutch_wins', title: 'Most clutch wins in a match', scope: 'profile', format: 'int', doc: '' },
+  { id: 133, name: 'record_longest_win_streak', title: 'Longest win streak', scope: 'profile', format: 'int', doc: '' },
+  { id: 134, name: 'record_opening_success', title: 'Highest opening success in a match', scope: 'profile', format: 'percent', doc: '' },
 ];
 
 // Career rows (match_id 0) for both players; the panels see only the bound
@@ -176,10 +188,40 @@ const TREND_25 = Array.from({ length: 25 }, (_, i) => ({
 }));
 let trendSeries = TREND_2;
 
+// P11 and P13 rows. Partners and opponents are listed by name from ListPlayers; a
+// partner with only one side of the split has no row on the other side.
+const P_BEA = '76561198000000011';
+const P_CAL = '76561198000000012';
+const P_DEE = '76561198000000013';
+const P_ELI = '76561198000000014';
+const O_FOX = '76561198000000021';
+const O_GUS = '76561198000000022';
+const EXTRA = [
+  { metricId: 120, subjectKey: A, dim: P_BEA, value: 0.6, valueKey: '', n: 10 },
+  { metricId: 121, subjectKey: A, dim: P_BEA, value: 0.5, valueKey: '', n: 10 },
+  { metricId: 120, subjectKey: A, dim: P_CAL, value: 0.4, valueKey: '', n: 8 },
+  { metricId: 121, subjectKey: A, dim: P_CAL, value: 0.7, valueKey: '', n: 8 },
+  { metricId: 120, subjectKey: A, dim: P_DEE, value: 0.5, valueKey: '', n: 4 },
+  { metricId: 121, subjectKey: A, dim: P_ELI, value: 0.45, valueKey: '', n: 4 },
+  { metricId: 122, subjectKey: A, dim: O_FOX, value: 5, valueKey: '', n: 3 },
+  { metricId: 123, subjectKey: A, dim: O_FOX, value: 2, valueKey: '', n: 3 },
+  { metricId: 124, subjectKey: A, dim: O_FOX, value: 2.5, valueKey: '', n: 3 },
+  { metricId: 122, subjectKey: A, dim: O_GUS, value: 3, valueKey: '', n: 2 },
+  { metricId: 123, subjectKey: A, dim: O_GUS, value: 6, valueKey: '', n: 2 },
+  { metricId: 124, subjectKey: A, dim: O_GUS, value: 0.5, valueKey: '', n: 2 },
+  // Records for A; B has its own most-kills record only.
+  { metricId: 130, subjectKey: A, dim: '', value: 17, valueKey: '', n: 40 },
+  { metricId: 131, subjectKey: A, dim: '', value: 3.5, valueKey: '', n: 40 },
+  { metricId: 132, subjectKey: A, dim: '', value: 4, valueKey: '', n: 40 },
+  { metricId: 133, subjectKey: A, dim: '', value: 9, valueKey: '', n: 40 },
+  { metricId: 134, subjectKey: A, dim: '', value: 0.6, valueKey: '', n: 40 },
+  { metricId: 130, subjectKey: B, dim: '', value: 40, valueKey: '', n: 9 },
+];
+
 function script() {
   bindings.MetricsService.ListMetrics = () => Promise.resolve(DEFS);
   bindings.MetricsService.GetMetricValuesForPlayer = (steam, ids) =>
-    Promise.resolve(CAREER.filter((r) => ids.includes(r.metricId)));
+    Promise.resolve([...CAREER, ...EXTRA].filter((r) => ids.includes(r.metricId)));
   bindings.MetricsService.GetMetricValuesForMatch = (matchId, ids) =>
     Promise.resolve((MATCH_ROWS[matchId] || []).filter((r) => ids.includes(r.metricId)).map((r) => ({ ...r, matchId })));
   bindings.MetricsService.GetMetricComputeState = () => Promise.resolve(STATES);
@@ -352,6 +394,70 @@ console.log('G. P1 sparklines: each cell draws its per-match metric, the last 20
   m.cleanup();
   trendSeries = TREND_2;
   invalidate();
+}
+
+console.log('I. teammates (P11): with and without per partner, the labelled difference, names from the player list');
+{
+  bindings.ProfileService.ListPlayers = () =>
+    Promise.resolve([
+      { steamId: P_BEA, name: 'bea', matches: 10 },
+      { steamId: P_CAL, name: 'cal', matches: 8 },
+      { steamId: P_DEE, name: 'dee', matches: 4 },
+      { steamId: P_ELI, name: 'eli', matches: 4 },
+      { steamId: O_FOX, name: 'fox', matches: 3 },
+      { steamId: O_GUS, name: 'gus', matches: 2 },
+      { steamId: '76561198000000099', name: 'bot', matches: 1, isBot: true },
+    ]);
+  invalidate();
+  const m = await mountComponent(panels['profile-teammates'], ctx(A));
+  await new Promise((r) => setTimeout(r, 0));
+  const [teamTable, oppTable] = [...m.target.querySelectorAll('table')];
+  const teamRows = [...teamTable.querySelectorAll('tbody tr')].map((tr) => [...tr.children].map(text));
+  check(
+    'teammate rows: one per partner, by name; with, without and the difference, both sides shown',
+    JSON.stringify(teamRows) === JSON.stringify([
+      ['bea', '60%', '50%', '+10.0 pts'],
+      ['cal', '40%', '70%', '−30.0 pts'],
+      ['dee', '50%', '—', '—'],
+      ['eli', '—', '45%', '—'],
+    ]),
+    JSON.stringify(teamRows),
+  );
+  const diffCell = (i) => teamTable.querySelectorAll('tbody tr')[i].children[3];
+  check('the difference is labelled: its title states the formula', diffCell(0).getAttribute('title') === 'Round win % with minus without, in percentage points', diffCell(0).getAttribute('title') || '');
+  check('a positive difference is favourable, a negative one unfavourable', !!diffCell(0).querySelector('.cmp-good') && !!diffCell(1).querySelector('.cmp-bad'));
+  check('a missing side is a dash with no colour', !diffCell(2).querySelector('span'));
+  check('a partner cell carries the steam id as its title, and the bot in the list is never shown', teamTable.querySelector('tbody td[title="' + P_BEA + '"]') !== null && !text(teamTable).includes('bot'));
+  const oppRows = [...oppTable.querySelectorAll('tbody tr')].map((tr) => [...tr.children].map(text));
+  check('matchup rows: kills of opponent, deaths to opponent, K/D, by opponent name', JSON.stringify(oppRows) === JSON.stringify([['fox', '5', '2', '2.50'], ['gus', '3', '6', '0.50']]), JSON.stringify(oppRows));
+  m.cleanup();
+}
+
+console.log('J. records (P13): the five records, each with the holder and the value');
+{
+  const m = await mountComponent(panels['profile-records'], ctx(A));
+  await new Promise((r) => setTimeout(r, 0));
+  const cells = [...m.target.querySelectorAll('li.prof-record')];
+  const shown = cells.map((c) => [text(c.querySelector('.prof-record-label')), text(c.querySelector('.prof-record-value')), text(c.querySelector('.prof-record-holder'))]);
+  check(
+    'five record cards with the metric title, the value and the holder',
+    JSON.stringify(shown) === JSON.stringify([
+      ['Most kills in a match', '17', 'Held by amy'],
+      ['Highest K/D in a match', '3.50', 'Held by amy'],
+      ['Most clutch wins in a match', '4', 'Held by amy'],
+      ['Longest win streak', '9', 'Held by amy'],
+      ['Highest opening success in a match', '60%', 'Held by amy'],
+    ]),
+    JSON.stringify(shown),
+  );
+  m.cleanup();
+}
+{
+  const m = await mountComponent(panels['profile-records'], ctx(B));
+  await new Promise((r) => setTimeout(r, 0));
+  const cells = [...m.target.querySelectorAll('li.prof-record')];
+  check('another player gets their own record and holder; a missing record is the dash', text(cells[0].querySelector('.prof-record-value')) === '40' && text(cells[0].querySelector('.prof-record-holder')) === 'Held by zoe' && text(cells[1].querySelector('.prof-record-value')) === '—', JSON.stringify(cells.map(text)));
+  m.cleanup();
 }
 
 if (h.escaped.length) {

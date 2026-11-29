@@ -21,6 +21,8 @@ const PROFILE_IDS = [
   'profile-weapons',
   'profile-history',
   'profile-aim',
+  'profile-teammates',
+  'profile-records',
 ];
 
 test('every built-in id is in the reserved namespace and resolves back to itself', () => {
@@ -51,15 +53,15 @@ test('every built-in source passes the save gate under its built-in rules', asyn
 test('every registry id is listed in BUILTIN_COMPONENTS exactly once', () => {
   const listed = BUILTIN_COMPONENTS.map((b) => b.id);
   assert.equal(new Set(listed).size, listed.length, 'no id is listed twice');
-  assert.equal(REGISTRY.length, 28, 'the registry declares 28 compiled builtins');
+  assert.equal(REGISTRY.length, 30, 'the registry declares 30 compiled builtins');
   for (const id of REGISTRY) {
     assert.equal(listed.filter((x) => x === id).length, 1, `${id} is listed exactly once`);
   }
 });
 
-// (b) the Profile view and its seven panels (eight ids) are listed with labels.
+// (b) the Profile view and its nine panels (ten ids) are listed with labels.
 test('the Profile view and each of its panels is listed, labelled from the catalog', () => {
-  assert.equal(PROFILE_IDS.length, 8);
+  assert.equal(PROFILE_IDS.length, 10);
   for (const id of PROFILE_IDS) {
     const b = builtinById(id);
     assert.ok(b, `${id} is listed`);
