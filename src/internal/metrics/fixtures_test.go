@@ -1960,6 +1960,51 @@ var builtinSeed = []struct {
 		scope: "match", subject: "team", format: "float1", shortName: "",
 		interpretation: "Formula: sum(utility damage) of the team players ÷ rounds the team played (the utility_damage_per_round counting), addressed per team (no partition), over the joined sources.",
 	},
+	{
+		name: "career_trade_involvement_per_round", expr: `SELECT :steam_id AS subject_key, '' AS dim, 1.0 * ((SELECT CASE WHEN COUNT(*) = COUNT(value) THEN SUM(value) END FROM metric('trade_kills')) + (SELECT CASE WHEN COUNT(*) = COUNT(value) THEN SUM(value) END FROM metric('traded_deaths'))) / NULLIF((SELECT CASE WHEN COUNT(*) = COUNT(value) THEN SUM(value) END FROM metric('match_rounds')), 0) AS value WHERE EXISTS (SELECT 1 FROM metric('match_rounds'))`,
+		scope: "profile", format: "float2", shortName: "",
+		interpretation: "corpus: (trade kills + traded deaths) over 72 rounds per player; trade kills and traded deaths follow the seed's per-player index",
+		rows:           8, wantValues: []float64{1.0 / 12, 1.0 / 6, 1.0 / 4, 1.0 / 3, 5.0 / 12, 1.0 / 2, 7.0 / 24, 1.0 / 3},
+	},
+	{
+		name: "career_kill_after_death_share", expr: `SELECT :steam_id AS subject_key, '' AS dim, 1.0 * (SELECT CASE WHEN COUNT(*) = COUNT(value) THEN SUM(value) END FROM metric('trade_kills')) / NULLIF((SELECT CASE WHEN COUNT(*) = COUNT(value) THEN SUM(value) END FROM metric('kills')), 0) AS value WHERE EXISTS (SELECT 1 FROM metric('trade_kills'))`,
+		scope: "profile", format: "percent", shortName: "",
+		interpretation: "corpus: trade kills over kills per player (the seed run), addressed per player",
+		rows:           8, wantValues: []float64{1.0 / 24, 1.0 / 6, 1.0 / 4, 1.0 / 3, 5.0 / 24, 1.0 / 2, 7.0 / 12, 2.0 / 3},
+	},
+	{
+		name: "career_utility_enabled_kill_share", expr: `SELECT :steam_id AS subject_key, '' AS dim, 1.0 * ((SELECT CASE WHEN COUNT(*) = COUNT(value) THEN SUM(value) END FROM metric('flash_assists')) + (SELECT CASE WHEN COUNT(*) = COUNT(value) THEN SUM(value) END FROM metric('blind_kills'))) / NULLIF((SELECT CASE WHEN COUNT(*) = COUNT(value) THEN SUM(value) END FROM metric('match_team_kills')), 0) AS value WHERE EXISTS (SELECT 1 FROM metric('match_team_kills'))`,
+		scope: "profile", format: "percent", shortName: "",
+		interpretation: "corpus: the player_stats team key is unset, so every team total is NULL and the share is NULL",
+		rows:           8, wantValues: []float64{math.NaN(), math.NaN(), math.NaN(), math.NaN(), math.NaN(), math.NaN(), math.NaN(), math.NaN()},
+	},
+	{
+		name: "career_damage_share", expr: `SELECT :steam_id AS subject_key, '' AS dim, 1.0 * (SELECT CASE WHEN COUNT(*) = COUNT(value) THEN SUM(value) END FROM metric('total_damage')) / NULLIF((SELECT CASE WHEN COUNT(*) = COUNT(value) THEN SUM(value) END FROM metric('match_team_damage')), 0) AS value WHERE EXISTS (SELECT 1 FROM metric('total_damage'))`,
+		scope: "profile", format: "percent", shortName: "",
+		interpretation: "corpus: the player_stats team key is unset, so every team total is NULL and the share is NULL",
+		rows:           8, wantValues: []float64{math.NaN(), math.NaN(), math.NaN(), math.NaN(), math.NaN(), math.NaN(), math.NaN(), math.NaN()},
+	},
+	{
+		name: "career_assist_share", expr: `SELECT :steam_id AS subject_key, '' AS dim, 1.0 * (SELECT CASE WHEN COUNT(*) = COUNT(value) THEN SUM(value) END FROM metric('assists')) / NULLIF((SELECT CASE WHEN COUNT(*) = COUNT(value) THEN SUM(value) END FROM metric('match_team_assists')), 0) AS value WHERE EXISTS (SELECT 1 FROM metric('assists'))`,
+		scope: "profile", format: "percent", shortName: "",
+		interpretation: "corpus: the player_stats team key is unset, so every team total is NULL and the share is NULL",
+		rows:           8, wantValues: []float64{math.NaN(), math.NaN(), math.NaN(), math.NaN(), math.NaN(), math.NaN(), math.NaN(), math.NaN()},
+	},
+	{
+		name: "match_team_kills", expr: `WITH kv AS (SELECT m.subject_key AS steam_id, m.value AS v FROM metric('kills') AS m JOIN player_stats AS p ON p.match_id = :match_id AND p.steam_id = m.subject_key) SELECT ps.steam_id AS subject_key, '' AS dim, SUM(kv.v) AS value FROM player_stats AS ps LEFT JOIN player_stats AS t ON t.match_id = ps.match_id AND t.team = ps.team AND ps.team <> '' LEFT JOIN kv ON kv.steam_id = t.steam_id WHERE ps.match_id = :match_id AND ps.steam_id <> '' AND NOT is_bot_key(ps.steam_id) GROUP BY ps.steam_id`,
+		scope: "match", format: "int", shortName: "",
+		interpretation: "match-scope team total over the team key; the corpus has no team key, so the values are NULL and the rows are checked through the known-answer test",
+	},
+	{
+		name: "match_team_damage", expr: `WITH kv AS (SELECT m.subject_key AS steam_id, m.value AS v FROM metric('total_damage') AS m JOIN player_stats AS p ON p.match_id = :match_id AND p.steam_id = m.subject_key) SELECT ps.steam_id AS subject_key, '' AS dim, SUM(kv.v) AS value FROM player_stats AS ps LEFT JOIN player_stats AS t ON t.match_id = ps.match_id AND t.team = ps.team AND ps.team <> '' LEFT JOIN kv ON kv.steam_id = t.steam_id WHERE ps.match_id = :match_id AND ps.steam_id <> '' AND NOT is_bot_key(ps.steam_id) GROUP BY ps.steam_id`,
+		scope: "match", format: "int", shortName: "",
+		interpretation: "match-scope team total over the team key; the corpus has no team key, so the values are NULL and the rows are checked through the known-answer test",
+	},
+	{
+		name: "match_team_assists", expr: `WITH kv AS (SELECT m.subject_key AS steam_id, m.value AS v FROM metric('assists') AS m JOIN player_stats AS p ON p.match_id = :match_id AND p.steam_id = m.subject_key) SELECT ps.steam_id AS subject_key, '' AS dim, SUM(kv.v) AS value FROM player_stats AS ps LEFT JOIN player_stats AS t ON t.match_id = ps.match_id AND t.team = ps.team AND ps.team <> '' LEFT JOIN kv ON kv.steam_id = t.steam_id WHERE ps.match_id = :match_id AND ps.steam_id <> '' AND NOT is_bot_key(ps.steam_id) GROUP BY ps.steam_id`,
+		scope: "match", format: "int", shortName: "",
+		interpretation: "match-scope team total over the team key; the corpus has no team key, so the values are NULL and the rows are checked through the known-answer test",
+	},
 }
 
 // counterStrafeRaw is the counter_strafe_rate statement in its macro form (the schema

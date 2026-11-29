@@ -227,6 +227,9 @@ var schemaSeededBuiltins = map[string]struct{ scope, format, shortName string }{
 	"team_molotovs_thrown":          {"match", "int", ""},
 	"team_decoys_thrown":            {"match", "int", ""},
 	"team_adr":                      {"match", "float1", ""},
+	"match_team_kills":              {"match", "int", ""},
+	"match_team_damage":             {"match", "int", ""},
+	"match_team_assists":            {"match", "int", ""},
 	"match_kpr_z":                   {"match", "float2", ""},
 	"match_dpr_fz":                  {"match", "float2", ""},
 	"match_apr_z":                   {"match", "float2", ""},
@@ -262,17 +265,22 @@ var schemaSeededBuiltins = map[string]struct{ scope, format, shortName string }{
 	"map_kd":       {"profile", "float2", ""},
 	// 4.1 per-round rates (2026-11-28): career, map and side variants of KPR, DPR and APR,
 	// profile scope; the two match-scope assist helpers (map and side) feed the map and side APR.
-	"match_map_assists":  {"match", "int", ""},
-	"match_side_assists": {"match", "int", ""},
-	"career_kpr":         {"profile", "float2", "KPR"},
-	"career_dpr":         {"profile", "float2", "DPR"},
-	"career_apr":         {"profile", "float2", "APR"},
-	"map_kpr":            {"profile", "float2", ""},
-	"map_dpr":            {"profile", "float2", ""},
-	"map_apr":            {"profile", "float2", ""},
-	"side_kpr":           {"profile", "float2", ""},
-	"side_dpr":           {"profile", "float2", ""},
-	"side_apr":           {"profile", "float2", ""},
+	"match_map_assists":                  {"match", "int", ""},
+	"match_side_assists":                 {"match", "int", ""},
+	"career_kpr":                         {"profile", "float2", "KPR"},
+	"career_dpr":                         {"profile", "float2", "DPR"},
+	"career_apr":                         {"profile", "float2", "APR"},
+	"career_trade_involvement_per_round": {"profile", "float2", ""},
+	"career_kill_after_death_share":      {"profile", "percent", ""},
+	"career_utility_enabled_kill_share":  {"profile", "percent", ""},
+	"career_damage_share":                {"profile", "percent", ""},
+	"career_assist_share":                {"profile", "percent", ""},
+	"map_kpr":                            {"profile", "float2", ""},
+	"map_dpr":                            {"profile", "float2", ""},
+	"map_apr":                            {"profile", "float2", ""},
+	"side_kpr":                           {"profile", "float2", ""},
+	"side_dpr":                           {"profile", "float2", ""},
+	"side_apr":                           {"profile", "float2", ""},
 	// 4.6 buy-class win rates (2026-11-28): per buy class, and the eco and force rate; profile scope.
 	"buy_class_win_rate": {"profile", "percent", ""},
 	"eco_force_win_rate": {"profile", "percent", ""},
@@ -793,12 +801,12 @@ func TestListMetricsPageWindowsTileListOrder(t *testing.T) {
 	}
 
 	ref := metricRowsRef(t, s)
-	if len(ref) != 515 {
-		t.Fatalf("reference list = %d rows, want 515 (282 builtins + 230 user + 3 plugin)", len(ref))
+	if len(ref) != 523 {
+		t.Fatalf("reference list = %d rows, want 523 (290 builtins + 230 user + 3 plugin)", len(ref))
 	}
 	sizes, got := walkMetricPage(t, s, "", "", "", 0, ListMetricsPageSize)
-	if len(sizes) != 6 || sizes[0] != 100 || sizes[1] != 100 || sizes[2] != 100 || sizes[3] != 100 || sizes[4] != 100 || sizes[5] != 15 {
-		t.Errorf("window sizes = %v, want [100 100 100 100 100 15] (515 rows; the last window starts at 500)", sizes)
+	if len(sizes) != 6 || sizes[0] != 100 || sizes[1] != 100 || sizes[2] != 100 || sizes[3] != 100 || sizes[4] != 100 || sizes[5] != 23 {
+		t.Errorf("window sizes = %v, want [100 100 100 100 100 23] (523 rows; the last window starts at 500)", sizes)
 	}
 	if !sameIDs(metricIDs(got), metricIDs(ref)) {
 		t.Errorf("paged ids diverge from the ListMetrics reference order")
@@ -895,19 +903,19 @@ func TestListMetricsPageCursorPositions(t *testing.T) {
 	for i := range 250 {
 		seedUserMetric(t, s, fmt.Sprintf("c%03d", i), "")
 	}
-	ref := metricIDs(metricRowsRef(t, s)) // 255 builtins + 250 users
+	ref := metricIDs(metricRowsRef(t, s)) // 290 builtins + 250 users
 
-	// Cursor at the 100th row in order → the remaining 432 (282 builtins +
-	// 250 users − 100; the window limit must clear the remainder: 500 > 432).
+	// Cursor at the 100th row in order → the remaining 440 (290 builtins +
+	// 250 users − 100; the window limit must clear the remainder: 500 > 440).
 	page, err := s.ListMetricsPage("", "", "", ref[99], 500)
 	if err != nil {
 		t.Fatalf("ListMetricsPage(mid): %v", err)
 	}
-	if len(page.Rows) != 432 || page.HasNext {
-		t.Errorf("mid cursor → %d rows, HasNext=%v; want 432, false", len(page.Rows), page.HasNext)
+	if len(page.Rows) != 440 || page.HasNext {
+		t.Errorf("mid cursor → %d rows, HasNext=%v; want 440, false", len(page.Rows), page.HasNext)
 	}
 	if !sameIDs(metricIDs(page.Rows), ref[100:]) {
-		t.Errorf("mid cursor rows = %v…, want the 432 ids after the cursor", metricIDs(page.Rows)[:3])
+		t.Errorf("mid cursor rows = %v…, want the 440 ids after the cursor", metricIDs(page.Rows)[:3])
 	}
 
 	// Cursor at the last row → an empty window, no successor.
@@ -1067,8 +1075,8 @@ func TestListMetricsPageOriginFilter(t *testing.T) {
 		t.Fatalf("ReplacePluginMetrics: %v", err)
 	}
 	ref := metricRowsRef(t, s) // 262 builtins + 5 user + 2 plugin
-	if len(ref) != 289 {
-		t.Fatalf("reference = %d rows, want 289 (282 builtins + 5 user + 2 plugin)", len(ref))
+	if len(ref) != 297 {
+		t.Fatalf("reference = %d rows, want 297 (290 builtins + 5 user + 2 plugin)", len(ref))
 	}
 
 	// Every filter value in ONE window: exactly its checked set, in the
@@ -1076,7 +1084,7 @@ func TestListMetricsPageOriginFilter(t *testing.T) {
 	// three boxes' eight states.
 	for _, filter := range []string{"", "builtin", "user", "plugin", "builtin,user", "builtin,plugin", "user,plugin", "none"} {
 		want := originFilterMetricRef(ref, filter)
-		page, err := s.ListMetricsPage("", filter, "", 0, 400) // 400: every row (289 now) fits one window
+		page, err := s.ListMetricsPage("", filter, "", 0, 400) // 400: every row (297 now) fits one window
 		if err != nil {
 			t.Fatalf("ListMetricsPage(origin=%q): %v", filter, err)
 		}
