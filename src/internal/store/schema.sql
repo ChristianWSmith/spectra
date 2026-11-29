@@ -2689,6 +2689,44 @@ INSERT OR IGNORE INTO metrics (name, title, short_name, expr, format, doc, origi
  'Formula: hits on burst shots ÷ burst shots. A burst is 4+ consecutive shots in a round, each under 1 s after the last. Shown only with 30+ burst shots, else NULL. addressed per player (profile).',
  'builtin', CURRENT_TIMESTAMP);
 
+-- Aim and engagements, match scope (DESIGN.md 6.13, M11): subject = the player, one row per
+-- player of the match. The counting rules are the profile rows' above (the match CTEs are the
+-- same rules with the match, not the player, as the scope: see aim_sql.go). No rifle or pistol
+-- split: no metric seed carries a weapon class rule (counter-strafing reads the weapons table).
+INSERT OR IGNORE INTO metrics (name, title, short_name, expr, format, doc, origin, created_at) VALUES
+('match_aim_engagements', 'Match engagements', '', 'SELECT e.shooter AS subject_key, '''' AS dim, COUNT(*) AS value FROM encounters AS e JOIN matches AS m ON m.id = e.match_id WHERE e.match_id = :match_id AND e.shooter <> '''' AND {{HUMAN:e.shooter}} AND {{AIM_ENGAGED}} GROUP BY e.shooter',
+ 'int',
+ 'Formula: count(encounters in this match where the player damaged the enemy or fired within 2 s of the sighting). addressed per player (no partition).',
+ 'builtin', CURRENT_TIMESTAMP),
+('match_aim_ttd_ms', 'Match time to damage', '', 'WITH t AS (SELECT e.shooter AS sh, e.start_tick AS st, COALESCE(NULLIF(m.tick_rate, 0), {{CONST:UTIL_DEFAULT_TICK_RATE}}) AS rate, (SELECT MIN(d.tick) FROM events AS d WHERE d.match_id = e.match_id AND d.round = e.round AND d.kind = ''damage'' AND d.post_match = 0 AND d.attacker = e.shooter AND d.victim = e.enemy AND d.tick >= e.start_tick) AS ft FROM encounters AS e JOIN matches AS m ON m.id = e.match_id WHERE e.match_id = :match_id AND e.shooter <> '''' AND {{HUMAN:e.shooter}} AND {{AIM_ENGAGED}}) SELECT sh AS subject_key, '''' AS dim, AVG(1000.0 * (ft - st) / rate) AS value FROM t WHERE ft IS NOT NULL GROUP BY sh',
+ 'int',
+ 'Formula: mean(first damage tick minus sighting tick, in ms) over the encounters in this match where the player damaged that enemy. addressed per player (no partition). NULL with none.',
+ 'builtin', CURRENT_TIMESTAMP),
+('match_aim_ttk_ms', 'Match time to kill', '', 'WITH k AS (SELECT e.attacker AS sh, e.match_id AS mid, e.round AS rnd, e.victim AS victim, e.tick AS kt, m.tick_rate AS tr FROM events AS e JOIN matches AS m ON m.id = e.match_id {{SIDE_JOIN:sa:e:attacker}} {{SIDE_JOIN:sv:e:victim}} WHERE e.match_id = :match_id AND e.attacker <> '''' AND {{HUMAN:e.attacker}} AND e.kind = ''kill'' AND e.post_match = 0 AND e.victim <> '''' AND e.attacker <> e.victim AND NOT (COALESCE(sa.side, '''') <> '''' AND sa.side = sv.side)), t AS (SELECT k.sh AS sh, k.kt AS kt, COALESCE(NULLIF(k.tr, 0), {{CONST:UTIL_DEFAULT_TICK_RATE}}) AS rate, (SELECT MIN(d.tick) FROM events AS d WHERE d.match_id = k.mid AND d.round = k.rnd AND d.kind = ''damage'' AND d.post_match = 0 AND d.attacker = k.sh AND d.victim = k.victim AND d.tick < k.kt) AS ft FROM k) SELECT sh AS subject_key, '''' AS dim, AVG(1000.0 * (kt - ft) / rate) AS value FROM t WHERE ft IS NOT NULL GROUP BY sh',
+ 'int',
+ 'Formula: mean(kill tick minus first damage tick, in ms) over the kills this player made in this match of enemies it had damaged earlier. addressed per player (no partition). Team kills excluded.',
+ 'builtin', CURRENT_TIMESTAMP),
+('match_aim_ttfs_ms', 'Match time to first shot', '', 'WITH fs AS (SELECT e.id AS eid, e.shooter AS sh, e.start_tick AS st, COALESCE(NULLIF(m.tick_rate, 0), {{CONST:UTIL_DEFAULT_TICK_RATE}}) AS rate, MIN(f.tick) AS ft FROM encounters AS e JOIN matches AS m ON m.id = e.match_id JOIN encounter_windows AS w ON w.id = e.window_id JOIN events AS f ON f.match_id = e.match_id AND f.round = e.round AND f.kind = ''weapon_fire'' AND f.post_match = 0 AND f.attacker = e.shooter AND f.weapon NOT IN ({{UTILITY_WEAPONS}}) AND f.tick >= e.start_tick AND f.tick <= e.start_tick + {{CONST:AIM_ENGAGE_WINDOW_MS}} * COALESCE(NULLIF(m.tick_rate, 0), {{CONST:UTIL_DEFAULT_TICK_RATE}}) / 1000.0 JOIN encounter_window_samples AS s ON s.window_id = e.window_id AND s.tick = f.tick WHERE e.match_id = :match_id AND e.shooter <> '''' AND {{HUMAN:e.shooter}} AND {{AIM_ANGLE}} <= {{CONST:AIM_SHOT_CONE_DEG}} GROUP BY e.id, e.shooter, e.start_tick, m.tick_rate) SELECT sh AS subject_key, '''' AS dim, AVG(1000.0 * (ft - st) / rate) AS value FROM fs GROUP BY sh',
+ 'int',
+ 'Formula: mean(first qualifying shot tick minus sighting tick, in ms) per engagement in this match; a qualifying shot is within 2 s and 10 degrees of the head. addressed per player (no partition).',
+ 'builtin', CURRENT_TIMESTAMP),
+('match_aim_crosshair_median_deg', 'Match crosshair placement (median)', '', 'WITH {{AIM_CROSSHAIR_CTE_MATCH}}, r AS (SELECT sh, a, ROW_NUMBER() OVER (PARTITION BY sh ORDER BY a) AS rn, COUNT(*) OVER (PARTITION BY sh) AS tot FROM ca WHERE a IS NOT NULL) SELECT sh AS subject_key, '''' AS dim, AVG(a) AS value FROM r WHERE rn IN ((tot + 1) / 2, (tot + 2) / 2) AND {{HUMAN:r.sh}} GROUP BY sh',
+ 'float1',
+ 'Formula: median degrees between the player view and the enemy head at each sighting tick in this match. addressed per player (no partition). Units unverified against a demo.',
+ 'builtin', CURRENT_TIMESTAMP),
+('match_aim_accuracy', 'Match accuracy', '', 'WITH {{AIM_HITS_CTE_MATCH}}, {{AIM_SHOTS_CTE_MATCH}}, h AS (SELECT sh, COUNT(*) AS n FROM hx GROUP BY sh), s AS (SELECT sh, COUNT(*) AS n FROM sx GROUP BY sh) SELECT s.sh AS subject_key, '''' AS dim, CASE WHEN s.n > 0 THEN 1.0 * COALESCE(h.n, 0) / s.n END AS value FROM s LEFT JOIN h ON h.sh = s.sh WHERE {{HUMAN:s.sh}}',
+ 'percent',
+ 'Formula: count(counted weapon hits) divided by count(weapon shots fired) in this match, grenade throws excluded. addressed per player (no partition). NULL with no shots.',
+ 'builtin', CURRENT_TIMESTAMP),
+('match_aim_head_accuracy', 'Match head accuracy', '', 'WITH {{AIM_HITS_CTE_MATCH}}, h AS (SELECT sh, COUNT(*) AS n, SUM(CASE WHEN LOWER(hx.hitgroup) = ''head'' THEN 1 ELSE 0 END) AS hs FROM hx GROUP BY sh) SELECT sh AS subject_key, '''' AS dim, CASE WHEN n > 0 THEN 1.0 * hs / n END AS value FROM h WHERE {{HUMAN:h.sh}}',
+ 'percent',
+ 'Formula: count(headshot hits) divided by count(counted weapon hits) in this match, the headshot share of hits. addressed per player (no partition). NULL with no hits.',
+ 'builtin', CURRENT_TIMESTAMP),
+('match_aim_spray_accuracy', 'Match spray accuracy', '', 'WITH {{AIM_HITS_CTE_MATCH}}, {{AIM_SHOTS_CTE_MATCH}}, {{AIM_BURST_CTES_MATCH}}, hb AS (SELECT hx.sh AS sh, COUNT(*) AS n FROM hx JOIN sb ON sb.sh = hx.sh AND sb.match_id = hx.match_id AND sb.tick = hx.tick GROUP BY hx.sh), nb AS (SELECT sh, COUNT(*) AS n FROM sb GROUP BY sh) SELECT nb.sh AS subject_key, '''' AS dim, 1.0 * COALESCE(hb.n, 0) / nb.n AS value FROM nb LEFT JOIN hb ON hb.sh = nb.sh WHERE {{HUMAN:nb.sh}}',
+ 'percent',
+ 'Formula: hits on burst shots divided by burst shots in this match. A burst is 4 or more consecutive shots in a round, each under 1 s after the last. addressed per player (no partition).',
+ 'builtin', CURRENT_TIMESTAMP);
+
 -- Encounter windows: the high-fidelity span for one pair of players in one round
 -- (internal/encounter.BuildWindows). encounter_window_samples holds one row per tick
 -- in the window with both players present; the samples belong to the window, not to
