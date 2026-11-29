@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { withHouseStyle, FIRST_VIEW_ANIMATION_MS } from './echartstyle.js';
+import { withHouseStyle, FIRST_VIEW_ANIMATION_MS, prefersReducedMotion } from './echartstyle.js';
 
 test('animates once on first view and never on update', () => {
   const o = withHouseStyle({});
@@ -37,4 +37,19 @@ test('multiple y axes are styled, and the caller keeps its own values', () => {
 test('accessibility support is on by default, and a chart can set its own aria', () => {
   assert.equal(withHouseStyle({}).aria.enabled, true);
   assert.equal(withHouseStyle({ aria: { enabled: false } }).aria.enabled, false);
+});
+
+test('a reduced-motion viewer gets no entrance animation, even over a chart option that asks for one', () => {
+  const o = withHouseStyle({ animation: true, animationDuration: 900 }, { reducedMotion: true });
+  assert.equal(o.animation, false);
+  assert.equal(o.animationDuration, 0);
+  const normal = withHouseStyle({});
+  assert.equal(normal.animation, true);
+  assert.equal(normal.animationDuration, FIRST_VIEW_ANIMATION_MS);
+});
+
+test('prefersReducedMotion reads the media query, and is false without matchMedia', () => {
+  assert.equal(prefersReducedMotion({ matchMedia: (q) => ({ matches: q === '(prefers-reduced-motion: reduce)' }) }), true);
+  assert.equal(prefersReducedMotion({ matchMedia: () => ({ matches: false }) }), false);
+  assert.equal(prefersReducedMotion({}), false);
 });

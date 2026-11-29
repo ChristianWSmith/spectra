@@ -101,7 +101,7 @@
       {#if data.zones.length === 0}
         <p class="muted">{S.match.positionNone}</p>
       {:else}
-        <table class="data-table positioning-table">
+        <table class="data-table freeze-first positioning-table">
           <thead>
             <tr>
               <th scope="col" rowspan="3">{S.match.positionZone}</th>

@@ -1082,6 +1082,31 @@ check('share: the highest is marked (Alpha A Site, Bravo Mid, Charlie A Site, De
 check('sixteen best marks in all (no mark on Echo, no mark on an absent value)', root.querySelectorAll('tbody td.best').length === 16, String(root.querySelectorAll('tbody td.best').length));
 check('no coverage notice: the table is the only content under the heading', root.querySelectorAll('.muted').length === 0, String(root.querySelectorAll('.muted').length));
 
+// Q. Phase 5 (DESIGN 8.2, 11): the four wide Match tables opt in to the frozen first column, and every header
+//    cell in them carries a scope; the shared stylesheet holds the freeze rules and the reduced-motion rule.
+const FREEZE_SOURCES = [
+  ['trades', TRADES_SOURCE],
+  ['weapons', WEAPON_SOURCE],
+  ['duels', DUELS_SOURCE],
+  ['positioning', POSITIONING_SOURCE],
+];
+for (const [name, source] of FREEZE_SOURCES) {
+  root = await mountPanel({ source, context: MATCH, props: BACK });
+  const frozen = [...root.querySelectorAll('table.freeze-first')];
+  check(`Q ${name}: a table carries the freeze-first class`, frozen.length > 0, String(frozen.length));
+  const heads = frozen.flatMap((t) => [...t.querySelectorAll('th')]);
+  check(`Q ${name}: every header cell in those tables has a scope`,
+    heads.length > 0 && heads.every((th) => th.hasAttribute('scope')),
+    String(heads.filter((th) => !th.hasAttribute('scope')).length));
+}
+const styleCss = readFileSync(resolve('public/style.css'), 'utf8');
+const motionCss = readFileSync(resolve('public/style-m3b.css'), 'utf8');
+check('Q: the shared stylesheet freezes the first body cell and the header corner of .freeze-first tables',
+  styleCss.includes('.data-table.freeze-first > tbody > tr > :first-child:not([colspan])') &&
+  styleCss.includes('.data-table.freeze-first > thead > tr:first-child > th:first-child'));
+check('Q: the replay clip pulse is off under prefers-reduced-motion',
+  /@media \(prefers-reduced-motion: reduce\) \{\s*\.chip\.clip-state\.recording \{\s*animation: none;/.test(motionCss));
+
 unmountAll();
 console.log(failures === 0 && escaped.length === 0 ? 'ALL PASS' : `FAILURES: ${failures}, escaped: ${escaped.length}`);
 process.exit(failures === 0 && escaped.length === 0 ? 0 : 1);

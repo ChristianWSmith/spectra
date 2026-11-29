@@ -23,7 +23,7 @@
   } from 'echarts/components';
   import { SVGRenderer } from 'echarts/renderers';
   import * as S from '../strings/index.js';
-  import { withHouseStyle } from '../echartstyle.js';
+  import { withHouseStyle, prefersReducedMotion } from '../echartstyle.js';
 
   echarts.use([
     LineChart,
@@ -49,14 +49,14 @@
 
   onMount(() => {
     chart = echarts.init(host, null, { renderer: 'svg' });
-    chart.setOption(withHouseStyle(option), true);
+    chart.setOption(withHouseStyle(option, { reducedMotion: prefersReducedMotion() }), true);
     observer = new ResizeObserver(() => chart && chart.resize());
     observer.observe(host);
   });
 
   // Each new option replaces the chart's option; the update animation is off (7.7).
   $effect(() => {
-    const next = withHouseStyle(option);
+    const next = withHouseStyle(option, { reducedMotion: prefersReducedMotion() });
     if (chart) chart.setOption(next, true);
   });
 

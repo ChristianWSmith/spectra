@@ -56,7 +56,9 @@
   /* Controls */
   --input-bg: #313131; /* input.background */
   --input-border: #3b3b3b; /* input.border */
-  --focus: #0029d4; /* focusBorder #007fd4, hue-shifted to the brand indigo hue (228°), S/L preserved */
+  /* Dark focus ring is the accent (DESIGN 7.8: 2 px accent outline). The former
+     indigo #0029d4 was about 1.9:1 against the dark surfaces (WCAG 1.4.11 needs 3:1). */
+  --focus: #fbac18;
   --btn-border: rgba(255, 255, 255, 0.1); /* button.border #ffffff1a */
   --btn-bg: transparent; /* button.secondaryBackground #00000000 */
   --btn-hover-bg: #2b2b2b; /* button.secondaryHoverBackground */
@@ -1797,6 +1799,34 @@ mark {
 .scoreboard th {
   font-size: 0.85em;
   padding: 4px 7px;
+}
+
+/* Frozen first column (DESIGN 8.2, Phase 5 B16): the wide Match tables
+   opt in with .freeze-first. The first cell of each body row (player or
+   zone name) and the header corner stay pinned to the left edge while the
+   metric columns scroll. Cells with a colspan (weapon and summary group
+   rows, the positioning colgroup headers) are skipped, so a group label
+   never sticks across the table. Body cells use an opaque background and
+   the row-hover twin, as for the scoreboard freeze below. `top: auto` keeps
+   a body row header from sticking vertically (see .data-table th). */
+.data-table.freeze-first > tbody > tr > :first-child:not([colspan]) {
+  position: sticky;
+  top: auto;
+  left: 0;
+  z-index: 1;
+  background: var(--bg);
+  box-shadow: inset -1px 0 0 var(--divider);
+}
+
+.data-table.freeze-first > tbody > tr:hover > :first-child:not([colspan]) {
+  background: var(--list-hover);
+}
+
+.data-table.freeze-first > thead > tr:first-child > th:first-child {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  box-shadow: inset -1px 0 0 var(--divider);
 }
 
 /* Scoreboard — frozen player column: the NAME cell and its header stay

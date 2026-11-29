@@ -824,6 +824,12 @@ label.filt-lab {
   }
 }
 
+@media (prefers-reduced-motion: reduce) {
+  .chip.clip-state.recording {
+    animation: none;
+  }
+}
+
 /* --- Light theme (M5 §2.6) --------------------------------------------------
    VS Code Light+ derived: editor #ffffff, sidebar/list chrome #f8f8f8,
    inputs #ffffff/#cecece, terminal selection #add6ff; brand #28397F

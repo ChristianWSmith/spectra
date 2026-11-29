@@ -11,10 +11,23 @@
 export const FIRST_VIEW_ANIMATION_MS = 300;
 
 /**
- * withHouseStyle merges the house defaults under a chart's own option. The
- * caller's values win, except where a rule is absolute (no update animation).
+ * prefersReducedMotion reports the viewer's reduced-motion setting (DESIGN 11).
+ * False when there is no window or matchMedia (tests, server).
  */
-export function withHouseStyle(option = {}) {
+export function prefersReducedMotion(win = globalThis) {
+  try {
+    return typeof win.matchMedia === 'function' && win.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * withHouseStyle merges the house defaults under a chart's own option. The
+ * caller's values win, except where a rule is absolute (no update animation,
+ * and no entrance animation for a reduced-motion viewer).
+ */
+export function withHouseStyle(option = {}, { reducedMotion = false } = {}) {
   const yAxes = Array.isArray(option.yAxis) ? option.yAxis : [option.yAxis || {}];
   return {
     animation: true,
@@ -22,6 +35,7 @@ export function withHouseStyle(option = {}) {
     animationDurationUpdate: 0,
     aria: { enabled: true },
     ...option,
+    ...(reducedMotion ? { animation: false, animationDuration: 0 } : {}),
     legend: {
       top: 0,
       right: 0,

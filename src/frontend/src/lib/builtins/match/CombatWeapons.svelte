@@ -112,7 +112,7 @@
       {#if data.groups.length === 0}
         <p class="muted">{S.combat.noWeapons}</p>
       {:else}
-        <table class="data-table weapons-table">
+        <table class="data-table freeze-first weapons-table">
           <thead>
             <tr>
               <th scope="col">{S.match.colName}</th>

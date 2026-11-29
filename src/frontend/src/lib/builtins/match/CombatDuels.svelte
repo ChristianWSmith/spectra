@@ -112,7 +112,7 @@
   <h2>{S.combat.openingsHeading}</h2>
   <div class="table-scroll">
     {#if data}
-      <table class="data-table openings-table">
+      <table class="data-table freeze-first openings-table">
         <thead>
           <tr>
             <th scope="col">{S.match.colName}</th>
@@ -183,7 +183,7 @@
         {@const rowTu = g.rowTotal ? data.totalUnits.get(g.rowTotal) : null}
         {@const colTu = g.colTotal ? data.totalUnits.get(g.colTotal) : null}
         <h3 class="duel-grid-head">{g.heading}</h3>
-        <table class="data-table duel-matrix" title={u.doc || g.metric}>
+        <table class="data-table freeze-first duel-matrix" title={u.doc || g.metric}>
           <thead>
             <tr>
               <th scope="col">{g.corner}</th>
