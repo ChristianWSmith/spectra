@@ -225,9 +225,19 @@ for (const [killer, row] of Object.entries(KILLS)) {
     KILLED_BY[victim][killer] = n;
   }
 }
+// The stored M6 values the duels panel reads beyond the first set: the traded opening death rate, the
+// most-died-to opponent, the openings by side (dim = ct or t) and the pair share (subject = victim, dim = killer).
+const OPEN_TRADED = { [ALPHA]: 0.5, [BRAVO]: 0 };
+const OPEN_MOST_DIED_TO = { [ALPHA]: [[CHARLIE, 1], [DELTA, 1]], [BRAVO]: [[ALPHA, 1]], [CHARLIE]: [[BRAVO, 2]] };
+const SIDE_ATTEMPTS = { [ALPHA]: { ct: 3, t: 2 }, [BRAVO]: { ct: 1 }, [CHARLIE]: { t: 4 } };
+const SIDE_DEATHS = { [ALPHA]: { ct: 1 }, [BRAVO]: { ct: 2, t: 2 }, [CHARLIE]: { ct: 1 } };
+// The stored pair share, not derived from the killed-by counts: a victim's deaths from each killer.
+const PAIR_SHARE = { [ALPHA]: { [BRAVO]: 0.5, [CHARLIE]: 0.25 }, [BRAVO]: { [ALPHA]: 1 } };
 const DUEL_NAMES = [
   'opening_attempt_rate', 'opening_success_rate', 'opening_death_rate', 'opening_most_killed', 'opening_best_weapon',
   'match_kill_matrix', 'match_killed_by_matrix',
+  'match_opening_traded_death_rate', 'match_most_died_to_opening', 'match_opening_attempts_by_side',
+  'match_opening_deaths_by_side', 'match_pair_share',
 ];
 
 // The metric catalog the read API resolves names through.
@@ -303,6 +313,19 @@ for (const [steam, list] of Object.entries(OPEN_BEST_WEAPON)) {
 }
 for (const [killer, row] of Object.entries(KILLS)) {
   for (const [victim, n] of Object.entries(row)) VALUES.push({ matchId: 7, metricId: idOf('match_kill_matrix'), subjectKey: killer, dim: victim, value: n, valueKey: '' });
+}
+for (const [steam, value] of Object.entries(OPEN_TRADED)) VALUES.push({ matchId: 7, metricId: idOf('match_opening_traded_death_rate'), subjectKey: steam, dim: '', value, valueKey: '' });
+for (const [steam, list] of Object.entries(OPEN_MOST_DIED_TO)) {
+  for (const [killer, value] of list) VALUES.push({ matchId: 7, metricId: idOf('match_most_died_to_opening'), subjectKey: steam, dim: killer, value, valueKey: '' });
+}
+for (const [steam, sides] of Object.entries(SIDE_ATTEMPTS)) {
+  for (const [side, value] of Object.entries(sides)) VALUES.push({ matchId: 7, metricId: idOf('match_opening_attempts_by_side'), subjectKey: steam, dim: side, value, valueKey: '' });
+}
+for (const [steam, sides] of Object.entries(SIDE_DEATHS)) {
+  for (const [side, value] of Object.entries(sides)) VALUES.push({ matchId: 7, metricId: idOf('match_opening_deaths_by_side'), subjectKey: steam, dim: side, value, valueKey: '' });
+}
+for (const [victim, row] of Object.entries(PAIR_SHARE)) {
+  for (const [killer, value] of Object.entries(row)) VALUES.push({ matchId: 7, metricId: idOf('match_pair_share'), subjectKey: victim, dim: killer, value, valueKey: '' });
 }
 for (const [victim, row] of Object.entries(KILLED_BY)) {
   for (const [killer, n] of Object.entries(row)) VALUES.push({ matchId: 7, metricId: idOf('match_killed_by_matrix'), subjectKey: victim, dim: killer, value: n, valueKey: '' });
@@ -759,19 +782,31 @@ check('no total cell is summed: the group header rows carry only the weapon name
 console.log('M. duels (match 7)');
 const DUELS_SOURCE = readFileSync(resolve('src/lib/builtins/match/CombatDuels.svelte'), 'utf8');
 root = await mountPanel({ source: DUELS_SOURCE, context: MATCH, props: BACK });
-const [openTable, killTable, killedByTable] = [...root.querySelectorAll('table')];
+const [openTable, sideTable, killTable, killedByTable, shareTable] = [...root.querySelectorAll('table')];
 check('the openings table has the stored rate and partitioned columns',
-  JSON.stringify(headers(openTable)) === JSON.stringify(['Name', 'Team', 'Attempt rate', 'Success rate', 'Death rate', 'Most killed', 'Best weapon']),
+  JSON.stringify(headers(openTable)) === JSON.stringify(['Name', 'Team', 'Attempt rate', 'Success rate', 'Death rate', 'Traded death rate', 'Most killed', 'Most died to', 'Best weapon']),
   JSON.stringify(headers(openTable)));
 const openRows = [...openTable.querySelectorAll('tbody tr')].map((tr) => [...tr.children].map((td) => text(td)));
-check('openings: one row per human player (CT, T, no side), the stored rates and the partitioned names with counts, dashes where none',
+check('openings: one row per human player (CT, T, no side), the stored rates, the traded-death rate, the partitioned names with counts (most died to: a tie gives both killers), dashes where none',
   JSON.stringify(openRows) === JSON.stringify([
-    ['Alpha', 'Alpha Squad', '50%', '60%', '25%', 'Charlie (2)', 'ak47 (2)'],
-    ['Bravo', 'Alpha Squad', '25%', '0%', '50%', '—', '—'],
-    ['Charlie', 'team_Charlie', '40%', '50%', '25%', 'Alpha (1), Delta (1)', 'ak47 (1)'],
-    ['Delta', 'team_Charlie', '—', '—', '—', '—', '—'],
-    ['Echo', '—', '—', '—', '—', '—', '—'],
+    ['Alpha', 'Alpha Squad', '50%', '60%', '25%', '50%', 'Charlie (2)', 'Charlie (1), Delta (1)', 'ak47 (2)'],
+    ['Bravo', 'Alpha Squad', '25%', '0%', '50%', '0%', '—', 'Alpha (1)', '—'],
+    ['Charlie', 'team_Charlie', '40%', '50%', '25%', '—', 'Alpha (1), Delta (1)', 'Bravo (2)', 'ak47 (1)'],
+    ['Delta', 'team_Charlie', '—', '—', '—', '—', '—', '—', '—'],
+    ['Echo', '—', '—', '—', '—', '—', '—', '—', '—'],
   ]), JSON.stringify(openRows));
+
+// The openings by side: two rows per player (CT, then T), the stored attempts and deaths, a dash where absent.
+const sideRows = [...sideTable.querySelectorAll('tbody tr')].map((tr) => [...tr.children].map((td) => text(td)));
+check('openings by side: the CT and T labels, one row per side per player, the stored counts, dashes where absent',
+  JSON.stringify(headers(sideTable)) === JSON.stringify(['Name', 'Side', 'Attempts', 'Deaths']) &&
+  JSON.stringify(sideRows) === JSON.stringify([
+    ['Alpha', 'CT', '3', '1'], ['T', '2', '—'],
+    ['Bravo', 'CT', '1', '2'], ['T', '—', '2'],
+    ['Charlie', 'CT', '—', '1'], ['T', '4', '—'],
+    ['Delta', 'CT', '—', '—'], ['T', '—', '—'],
+    ['Echo', 'CT', '—', '—'], ['T', '—', '—'],
+  ]), JSON.stringify(headers(sideTable)) + ' ' + JSON.stringify(sideRows));
 
 const matrixOf = (table) => {
   const head = [...table.querySelectorAll('thead th')].map((th) => text(th));
@@ -804,6 +839,19 @@ check('killed-by matrix: the stored cells and totals',
     ['Echo', '—', '—', '—', '—', '', '4'],
   ]), JSON.stringify(kb.body));
 check('killed-by matrix: the footer is the stored kills per killer', JSON.stringify(kb.foot) === JSON.stringify([['Kills', '20', '12', '20', '5', '3', '']]), JSON.stringify(kb.foot));
+
+// The pair share: the stored share per (victim, killer) cell, with no totals row or column.
+const ps = matrixOf(shareTable);
+check('pair share: the victim-by-killer header with no totals column',
+  JSON.stringify(ps.head) === JSON.stringify(['Victim / killer', 'Alpha', 'Bravo', 'Charlie', 'Delta', 'Echo']), JSON.stringify(ps.head));
+check('pair share: each stored share as a percent per killer, a dash where absent, the diagonal blank, no footer',
+  JSON.stringify(ps.body) === JSON.stringify([
+    ['Alpha', '', '50%', '25%', '—', '—'],
+    ['Bravo', '100%', '', '—', '—', '—'],
+    ['Charlie', '—', '—', '', '—', '—'],
+    ['Delta', '—', '—', '—', '', '—'],
+    ['Echo', '—', '—', '—', '—', ''],
+  ]) && ps.foot.length === 0, JSON.stringify(ps.body) + ' foot ' + JSON.stringify(ps.foot));
 
 unmountAll();
 console.log(failures === 0 && escaped.length === 0 ? 'ALL PASS' : `FAILURES: ${failures}, escaped: ${escaped.length}`);

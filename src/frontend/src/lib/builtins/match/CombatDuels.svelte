@@ -3,51 +3,62 @@
   import { namesOf, rosterOf, whileCurrent, S, fmtMetric, sideSwitchesOf, isSteam } from 'spectra/helpers';
   import { readFrameBase, startClass, readUnit, readDimUnit, dimPres, matchPres, STATE_WORD, MetricTd, DASH } from 'spectra/helpers';
 
-  // Combat · Duels (M6, DESIGN 6.8). Two parts. The openings table: one row per player, with the
-  // stored opening attempt, success and death rates, the most-killed opponent and the best weapon in
-  // openings. The kill matrices: rows are killers and columns victims (match_kill_matrix), and the
-  // killed-by matrix is its mirror, rows victims and columns killers (match_killed_by_matrix). Each
-  // cell is the stored count; the row and column totals are the stored kills and deaths, never a sum
-  // of the cells. Every number is a stored match-scope metric; this panel orders, labels and formats.
+  // Combat · Duels (M6, DESIGN 6.8). Three parts. The openings table: one row per player, with the
+  // stored opening attempt, success, death and traded-death rates, the most-killed and most-died-to
+  // opponents, and the best weapon in openings. The openings-by-side table: two rows per player, the
+  // CT and the T side, with the stored opening attempts and deaths on each side. The duel grids: the
+  // kill matrix (rows killers, columns victims), its killed-by mirror (rows victims, columns killers,
+  // with the stored totals), and the share of each victim's deaths from each killer (match_pair_share).
+  // Every number is a stored match-scope metric; this panel orders, labels and formats.
   let { spectra, context, back = '' } = $props();
 
   const RATES = [
     { metric: 'opening_attempt_rate', label: S.combat.thOpeningAttemptRate },
     { metric: 'opening_success_rate', label: S.combat.thOpeningSuccessRate },
     { metric: 'opening_death_rate', label: S.combat.thOpeningDeathRate },
+    { metric: 'match_opening_traded_death_rate', label: S.combat.thOpeningTradedDeathRate },
   ];
   // The partitioned openings reads: the dim is an opponent (steam id) or a weapon name.
   const PARTS = [
     { metric: 'opening_most_killed', label: S.combat.thMostKilled, dim: 'player' },
+    { metric: 'match_most_died_to_opening', label: S.combat.thMostDiedTo, dim: 'player' },
     { metric: 'opening_best_weapon', label: S.combat.thBestWeapon, dim: 'weapon' },
   ];
-  // The two matrices: the kill matrix (subject = killer, dim = victim) and its mirror.
+  // The openings by side: the dim is the side ('ct' or 't'), one row per player and side.
+  const SIDE_METRICS = ['match_opening_attempts_by_side', 'match_opening_deaths_by_side'];
+  const SIDES = [
+    { key: 'ct', label: S.match.sideCt },
+    { key: 't', label: S.match.sideT },
+  ];
+  // The grids: the kill matrix (subject = killer, dim = victim), its mirror, and the pair share
+  // (subject = victim, dim = killer; a percent, so it carries no totals).
   const GRIDS = [
-    { heading: S.combat.killMatrixHeading, corner: S.combat.matrixCornerKill, metric: 'match_kill_matrix', rowTotal: 'kills', colTotal: 'deaths', rowLabel: S.combat.totalKills, colLabel: S.combat.totalDeaths },
-    { heading: S.combat.killedByHeading, corner: S.combat.matrixCornerKilledBy, metric: 'match_killed_by_matrix', rowTotal: 'deaths', colTotal: 'kills', rowLabel: S.combat.totalDeaths, colLabel: S.combat.totalKills },
+    { heading: S.combat.killMatrixHeading, corner: S.combat.matrixCornerKill, metric: 'match_kill_matrix', format: 'int', rowTotal: 'kills', colTotal: 'deaths', rowLabel: S.combat.totalKills, colLabel: S.combat.totalDeaths },
+    { heading: S.combat.killedByHeading, corner: S.combat.matrixCornerKilledBy, metric: 'match_killed_by_matrix', format: 'int', rowTotal: 'deaths', colTotal: 'kills', rowLabel: S.combat.totalDeaths, colLabel: S.combat.totalKills },
+    { heading: S.combat.pairShareHeading, corner: S.combat.matrixCornerKilledBy, metric: 'match_pair_share', format: 'percent', rowTotal: null, colTotal: null },
   ];
   const TOTALS = ['kills', 'deaths'];
   const SIDE_RANK = { ct: 0, t: 1 };
 
   let data = $state(null);
 
+  // A map of metric name to its read, for a list of names read through one reader.
+  async function readAll(names, read) {
+    const units = await Promise.all(names.map((n) => read(spectra, n)));
+    return new Map(names.map((n, i) => [n, units[i]]));
+  }
+
   async function load(matchId) {
     if (matchId == null) return null;
-    const rates = RATES.map((c) => c.metric);
-    const [roster, teamRows, switchRows, ...rest] = await Promise.all([
-      ...readFrameBase(spectra),
-      ...rates.map((n) => readUnit(spectra, n)),
-      ...PARTS.map((c) => readDimUnit(spectra, c.metric)),
-      ...GRIDS.map((g) => readDimUnit(spectra, g.metric)),
-      ...TOTALS.map((n) => readUnit(spectra, n)),
+    const [base, rates, parts, sides, grids, totals] = await Promise.all([
+      Promise.all(readFrameBase(spectra)),
+      readAll(RATES.map((c) => c.metric), readUnit),
+      readAll(PARTS.map((c) => c.metric), readDimUnit),
+      readAll(SIDE_METRICS, readDimUnit),
+      readAll(GRIDS.map((c) => c.metric), readDimUnit),
+      readAll(TOTALS, readUnit),
     ]);
-    const k = rates.length;
-    const p = PARTS.length;
-    const g = GRIDS.length;
-    const rateUnits = new Map(rates.map((n, i) => [n, rest[i]]));
-    const partUnits = new Map(PARTS.map((c, i) => [c.metric, rest[k + i]]));
-    const gridUnits = new Map(GRIDS.map((c, i) => [c.metric, rest[k + p + i]]));
-    const totalUnits = new Map(TOTALS.map((n, i) => [n, rest[k + p + g + i]]));
+    const [roster, teamRows, switchRows] = base;
     const players = rosterOf(roster.rows).map((x) => ({ steam: x.steamId, name: x.name, side: x.side }));
     const rank = (s) => (s in SIDE_RANK ? SIDE_RANK[s] : 2);
     players.sort((a, b) => rank(a.side) - rank(b.side) || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
@@ -56,10 +67,11 @@
       teams: namesOf(teamRows.rows, rosterOf(roster.rows)),
       players,
       nameOf: new Map(players.map((x) => [x.steam, x.name])),
-      rateUnits,
-      partUnits,
-      gridUnits,
-      totalUnits,
+      rateUnits: rates,
+      partUnits: parts,
+      sideUnits: sides,
+      gridUnits: grids,
+      totalUnits: totals,
     };
   }
 
@@ -139,10 +151,37 @@
         </tbody>
       </table>
 
+      <h3 class="duel-grid-head">{S.combat.openingsSideHeading}</h3>
+      <table class="data-table openings-side-table">
+        <thead>
+          <tr>
+            <th scope="col">{S.match.colName}</th>
+            <th scope="col">{S.combat.thSide}</th>
+            <th scope="col" class="num" title={data.sideUnits.get(SIDE_METRICS[0]).doc || SIDE_METRICS[0]}>{S.combat.thOpeningAttempts}</th>
+            <th scope="col" class="num" title={data.sideUnits.get(SIDE_METRICS[1]).doc || SIDE_METRICS[1]}>{S.combat.thOpeningDeaths}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {#each data.players as p (p.steam)}
+            {@const cls = startClass(p.side, data.switches)}
+            {#each SIDES as s, i (s.key)}
+              <tr class={i === 0 ? 'side-first' : ''}>
+                {#if i === 0}
+                  <td class="name-cell {cls}" rowspan={SIDES.length}>{p.name}</td>
+                {/if}
+                <td>{s.label}</td>
+                <MetricTd pres={dimPres(data.sideUnits.get(SIDE_METRICS[0]), p.steam, s.key)} format={(v) => fmtMetric(v, 'int')} words={STATE_WORD} title={data.sideUnits.get(SIDE_METRICS[0]).error} />
+                <MetricTd pres={dimPres(data.sideUnits.get(SIDE_METRICS[1]), p.steam, s.key)} format={(v) => fmtMetric(v, 'int')} words={STATE_WORD} title={data.sideUnits.get(SIDE_METRICS[1]).error} />
+              </tr>
+            {/each}
+          {/each}
+        </tbody>
+      </table>
+
       {#each GRIDS as g (g.metric)}
         {@const u = data.gridUnits.get(g.metric)}
-        {@const rowTu = data.totalUnits.get(g.rowTotal)}
-        {@const colTu = data.totalUnits.get(g.colTotal)}
+        {@const rowTu = g.rowTotal ? data.totalUnits.get(g.rowTotal) : null}
+        {@const colTu = g.colTotal ? data.totalUnits.get(g.colTotal) : null}
         <h3 class="duel-grid-head">{g.heading}</h3>
         <table class="data-table duel-matrix" title={u.doc || g.metric}>
           <thead>
@@ -151,7 +190,9 @@
               {#each data.players as c (c.steam)}
                 <th scope="col" class="num">{c.name}</th>
               {/each}
-              <th scope="col" class="num">{g.rowLabel}</th>
+              {#if rowTu}
+                <th scope="col" class="num">{g.rowLabel}</th>
+              {/if}
             </tr>
           </thead>
           <tbody>
@@ -162,22 +203,26 @@
                   {#if c.steam === r.steam}
                     <td class="num diag"></td>
                   {:else}
-                    <MetricTd pres={dimPres(u, r.steam, c.steam)} format={(v) => fmtMetric(v, 'int')} words={STATE_WORD} title={u.error} />
+                    <MetricTd pres={dimPres(u, r.steam, c.steam)} format={(v) => fmtMetric(v, g.format)} words={STATE_WORD} title={u.error} />
                   {/if}
                 {/each}
-                <MetricTd pres={matchPres(rowTu, r.steam)} format={(v) => fmtMetric(v, 'int')} words={STATE_WORD} title={rowTu.error} />
+                {#if rowTu}
+                  <MetricTd pres={matchPres(rowTu, r.steam)} format={(v) => fmtMetric(v, 'int')} words={STATE_WORD} title={rowTu.error} />
+                {/if}
               </tr>
             {/each}
           </tbody>
-          <tfoot>
-            <tr class="matrix-foot">
-              <th scope="row">{g.colLabel}</th>
-              {#each data.players as c (c.steam)}
-                <MetricTd pres={matchPres(colTu, c.steam)} format={(v) => fmtMetric(v, 'int')} words={STATE_WORD} title={colTu.error} />
-              {/each}
-              <td></td>
-            </tr>
-          </tfoot>
+          {#if colTu}
+            <tfoot>
+              <tr class="matrix-foot">
+                <th scope="row">{g.colLabel}</th>
+                {#each data.players as c (c.steam)}
+                  <MetricTd pres={matchPres(colTu, c.steam)} format={(v) => fmtMetric(v, 'int')} words={STATE_WORD} title={colTu.error} />
+                {/each}
+                <td></td>
+              </tr>
+            </tfoot>
+          {/if}
         </table>
       {/each}
     {/if}
@@ -194,5 +239,8 @@
   }
   .duel-matrix td.diag {
     background: transparent;
+  }
+  .openings-side-table tr.side-first td {
+    border-top: 1px solid var(--border, currentColor);
   }
 </style>
