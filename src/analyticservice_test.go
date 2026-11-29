@@ -429,12 +429,24 @@ func TestTradeOppDistanceChangeRecomputesStoredCounts(t *testing.T) {
 			{Round: 1, SteamID: "400", Side: "ct"},
 		},
 		Events: []models.Event{
-			// carl dies with a teammate 150u from the killer; dave dies
-			// at 500u — inside the 1000u default, outside a 200u save.
+			// carl dies with alice 150u away and dave 500u away — inside
+			// the 1000u default, alice alone inside a 200u save. dave dies
+			// with alice 500u away (outside a 200u save).
 			{Tick: 100, Round: 1, Kind: models.EventKill, Attacker: "200", Victim: "300",
 				DetailJSON: `{"nearDist":150}`},
 			{Tick: 200, Round: 1, Kind: models.EventKill, Attacker: "200", Victim: "400",
 				DetailJSON: `{"nearDist":500}`},
+		},
+		DeathPositions: []models.DeathPosition{
+			// Tick 100: carl dies at the origin; alice 150u, dave 500u.
+			dtDP(100, "300", 0, false),
+			dtDP(100, "100", 150, true),
+			dtDP(100, "400", 500, true),
+			dtDP(100, "200", 0, true),
+			// Tick 200: dave dies at 500u from alice; carl is dead (no row).
+			dtDP(200, "400", 500, false),
+			dtDP(200, "100", 0, true),
+			dtDP(200, "200", 0, true),
 		},
 	}
 	id, err := st.CreateMatchRow(em.Match.Path, em.Match.SHA256, 1)
@@ -458,7 +470,7 @@ func TestTradeOppDistanceChangeRecomputesStoredCounts(t *testing.T) {
 	missedRow := func(t *testing.T, sid string) int {
 		t.Helper()
 		res, err := st.QueryWrite(context.Background(),
-			`SELECT COALESCE(SUM(missed), 0) FROM match_trade_opps WHERE match_id = ? AND steam_id = ?`,
+			`SELECT COALESCE(SUM(v), 0) FROM (SELECT MAX(COALESCE(mto.opps, 0) - ps.trade_kills, 0) AS v FROM player_stats ps LEFT JOIN match_trade_opps mto ON mto.match_id = ps.match_id AND mto.steam_id = ps.steam_id WHERE ps.match_id = ? AND ps.steam_id = ?)`,
 			[]any{id, sid}, 1)
 		if err != nil {
 			t.Fatalf("stored missed(%s): %v", sid, err)
@@ -512,8 +524,12 @@ func TestTradeOppDistanceChangeRecomputesStoredCounts(t *testing.T) {
 		t.Fatalf("RecomputeAnalysis: %v", err)
 	}
 	drainRecompute(t, as)
-	if missedRow(t, "300") != 1 || missedRow(t, "400") != 1 {
-		t.Fatalf("missed @1000 = carl %d / dave %d, want 1/1", missedRow(t, "300"), missedRow(t, "400"))
+	// missed_trades = opps − trade_kills (floored 0); no trade kills in
+	// this fixture, so missed = opps: alice saw both deaths, dave saw
+	// carl's (500u is inside 1000u), carl saw none (dave died after him).
+	if missedRow(t, "100") != 2 || missedRow(t, "300") != 0 || missedRow(t, "400") != 1 {
+		t.Fatalf("missed @1000 = alice %d / carl %d / dave %d, want 2/0/1",
+			missedRow(t, "100"), missedRow(t, "300"), missedRow(t, "400"))
 	}
 	if n := opps(t, "100"); n != 2 {
 		t.Fatalf("alice opps @1000 = %d, want 2 (both teammate deaths)", n)
@@ -551,9 +567,11 @@ func TestTradeOppDistanceChangeRecomputesStoredCounts(t *testing.T) {
 		t.Fatalf("RecomputeAnalysis (after bump): %v", err)
 	}
 	drainRecompute(t, as)
-	if missedRow(t, "300") != 1 || missedRow(t, "400") != 0 {
-		t.Errorf("missed @200 = carl %d / dave %d, want 1/0 (500u death outside the new radius)",
-			missedRow(t, "300"), missedRow(t, "400"))
+	// alice alone sees carl's 150u death; dave's only opportunity (carl's
+	// death, 500u away) leaves the count at 200u.
+	if missedRow(t, "100") != 1 || missedRow(t, "300") != 0 || missedRow(t, "400") != 0 {
+		t.Errorf("missed @200 = alice %d / carl %d / dave %d, want 1/0/0",
+			missedRow(t, "100"), missedRow(t, "300"), missedRow(t, "400"))
 	}
 	if n := opps(t, "100"); n != 1 {
 		t.Errorf("alice opps @200 = %d, want 1 (only the 150u death)", n)
@@ -755,6 +773,17 @@ func seedReadyMatch(t *testing.T, st *store.Store, n int) int64 {
 }
 
 // drainRecompute waits until no run is queued or running.
+// dtDP is one death_positions row at the origin-line: x units from the
+// victim at tick (the victim's own row is alive = false).
+func dtDP(tick int, sid string, x float64, alive bool) models.DeathPosition {
+	return models.DeathPosition{
+		Round: 1, Tick: tick, SteamID: sid,
+		X: tradePtrF(x), Y: tradePtrF(0), Z: tradePtrF(0), Alive: alive,
+	}
+}
+
+func tradePtrF(v float64) *float64 { return &v }
+
 func drainRecompute(t *testing.T, as *AnalyticsService) {
 	t.Helper()
 	deadline := time.Now().Add(10 * time.Second)

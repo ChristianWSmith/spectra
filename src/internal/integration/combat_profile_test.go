@@ -121,7 +121,7 @@ func TestGoldenCombatProfileSurfaces(t *testing.T) {
 	// the m3 migration (plan §7 M3). The GATE meaning is
 	// unchanged — the two counts are re-pinned here as direct stored
 	// reads over the same rows the seeds read: missed =
-	// match_trade_opps.missed (analytics.Compute's analyze-time gate),
+	// missed_trades = MAX(match_trade_opps.opps − player_stats.trade_kills, 0),
 	// untraded = COUNT(*) of kind='untraded' kill tag rows grouped by
 	// the victim (b_steam — the untraded_deaths seed's source). The
 	// roster the per-player assertions walk is the scoreboard's
@@ -134,7 +134,10 @@ func TestGoldenCombatProfileSurfaces(t *testing.T) {
 		t.Fatal("no scoreboard rows")
 	}
 	missedRes, err := st.RunReadOnly(
-		`SELECT steam_id, missed FROM match_trade_opps WHERE match_id = ?`,
+		`SELECT ps.steam_id, MAX(COALESCE(mto.opps, 0) - ps.trade_kills, 0)
+		 FROM player_stats ps
+		 LEFT JOIN match_trade_opps mto ON mto.match_id = ps.match_id AND mto.steam_id = ps.steam_id
+		 WHERE ps.match_id = ?`,
 		[]any{id}, 500, 5000,
 	)
 	if err != nil {
