@@ -1,17 +1,40 @@
 package store
 
-// killsCountedCTE is the ONE copy of the counted-kill fold that the kill
-// metrics read: every kill event of a match outside post-match time, joined to
-// its killer's and victim's sides and assister's side, with the fake
-// flag (a World self kill on the disconnect tick of the player who left: a
+// matchScope is the match filter a counted-fold CTE puts on the column col:
+// the one match bound as :match_id when set is "", or the matches of the set
+// CTE named set (its match_id column). The per-match metrics and the live
+// set-form folds differ only here, so the counting rule is written once.
+func matchScope(col, set string) string {
+	if set == "" {
+		return col + " = :match_id"
+	}
+	return col + " IN (SELECT match_id FROM " + set + ")"
+}
+
+// killsCountedCTEOver is the ONE copy of the counted-kill fold that the kill
+// metrics read: every kill event of the matches in scope outside post-match
+// time, joined to its killer's and victim's sides and assister's side, with the
+// fake flag (a World self kill on the disconnect tick of the player who left: a
 // death for that player, never a suicide). Its outer filters decide which kills a metric counts, so the CTE
 // carries the full column set and a metric names only the columns it needs.
 //
 // The dc join is keyed by match and disconnect tick; the match-scoped DISTINCT
-// keeps one row per kill. schema.sql holds killsPlaceholder where the CTE goes
-// (the metric's own `WITH k AS (...)`), and applySchema splices this text in
-// with quotes doubled, so every kill metric reads the same rule.
-const killsCountedCTE = `k AS (SELECT e.match_id, e.round, e.attacker, e.victim, e.assister, e.weapon, e.headshot, e.assisted_flash, {{FAKE_KILL}}, sa.side AS a_side, sv.side AS v_side, ss.side AS s_side FROM events e LEFT JOIN (SELECT DISTINCT match_id, attacker, tick FROM events WHERE match_id = :match_id AND kind = 'player_disconnect') dc ON dc.match_id = e.match_id AND dc.attacker = e.victim AND dc.tick = e.tick {{SIDE_JOIN:sa:e:attacker}} {{SIDE_JOIN:sv:e:victim}} {{SIDE_JOIN:ss:e:assister}} WHERE e.match_id = :match_id AND e.kind = 'kill' AND e.post_match = 0)`
+// keeps one row per kill. set "" is the per-match form (:match_id); a set name
+// is the set form the live Profile cells read (see matchScope).
+func killsCountedCTEOver(set string) string {
+	return `k AS (SELECT e.match_id, e.round, e.attacker, e.victim, e.assister, e.weapon, e.headshot, e.assisted_flash, {{FAKE_KILL}}, sa.side AS a_side, sv.side AS v_side, ss.side AS s_side FROM events e LEFT JOIN (SELECT DISTINCT match_id, attacker, tick FROM events WHERE ` + matchScope("match_id", set) + ` AND kind = 'player_disconnect') dc ON dc.match_id = e.match_id AND dc.attacker = e.victim AND dc.tick = e.tick {{SIDE_JOIN:sa:e:attacker}} {{SIDE_JOIN:sv:e:victim}} {{SIDE_JOIN:ss:e:assister}} WHERE ` + matchScope("e.match_id", set) + ` AND e.kind = 'kill' AND e.post_match = 0)`
+}
+
+// killsCountedCTE is the per-match counted-kill fold (:match_id).
+var killsCountedCTE = killsCountedCTEOver("")
+
+// KillsSetFold is the counted-kill fold of the matches named by the set CTE set,
+// with the counted-kill rule (ek) after it, in macro form: a live statement
+// expands it with store.ExpandMetricMacros. The same rules as the per-match
+// kill metrics, restricted to the set.
+func KillsSetFold(set string) string {
+	return killsCountedCTEOver(set) + ", " + killsCountedEKCTE
+}
 
 // killsPlaceholder marks the counted-kill CTE inside a schema.sql metric expr.
 const killsPlaceholder = "{{KILLS_CTE}}"

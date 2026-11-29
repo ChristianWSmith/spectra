@@ -2,6 +2,7 @@ package metrics
 
 import (
 	"context"
+	"fmt"
 
 	"github.com/ChristianWSmith/spectra/internal/store"
 )
@@ -10,8 +11,10 @@ import (
 // Phase 3 item 2). The P1 summary is computed live from the player's raw match
 // rows, once for the selected window and once for the baseline set, so a
 // changed window or baseline recalculates it. Nothing here is stored: the
-// statements are Go constants, not builtin metric rows, and they read only
-// player_stats and matches (the metric-readable allowlist).
+// statements are Go constants, not builtin metric rows. The win-rate, KAST and
+// opening cells read player_stats, player_round_stats and matches; the KPR, DPR,
+// K/D, ADR and clutch cells read the set-form folds (events, rounds, round
+// sides, player_ticks) over the same match sets. All are metric-readable tables.
 //
 // The window-minus-baseline difference of win rate is a metric too: the
 // statement profileLiveWinRateDeltaSQL computes both sets in one statement and
@@ -127,18 +130,106 @@ SELECT :steam_id AS subject_key, '' AS dim,
 	(SELECT 1.0 * SUM(entry_kills) / NULLIF(SUM(entry_kills) + SUM(entry_deaths), 0) FROM window_set)
 	- (SELECT 1.0 * SUM(entry_kills) / NULLIF(SUM(entry_kills) + SUM(entry_deaths), 0) FROM baseline_set) AS value`
 
+// The set-form folds of the cells below: the counted kill rows (k, ek), the
+// counted damage rows (dmg, edmg) and the clutch rows, over the union of the
+// window and baseline matches. The rules are the per-match metrics' rules
+// (store.KillsSetFold and friends); each cell statement then reads one side at a
+// time by joining its rows to window_set or baseline_set on match_id.
+const profileLiveUnionSQL = `,
+union_set AS (SELECT match_id FROM window_set UNION SELECT match_id FROM baseline_set)`
+
+// expandProfileFold expands a store fold's macros (SIDE_JOIN, FAKE_KILL,
+// TEAM_FREE) to the SQL the per-match metrics run. A fold that does not expand
+// is a bug in the constant text, so it panics at package init.
+func expandProfileFold(sql string) string {
+	out, err := store.ExpandMetricMacros(sql)
+	if err != nil {
+		panic("profile live fold: " + err.Error())
+	}
+	return out
+}
+
+var (
+	profileKillsSetFold  = expandProfileFold(store.KillsSetFold("union_set"))
+	profileDamageSetFold = expandProfileFold(store.DamageSetFold("union_set"))
+	profileClutchSetFold = store.ClutchSetFold("union_set")
+)
+
+// setAgg is one aggregate over a set-form fold's rows of one set: expr over the
+// rows of src whose match is in the set named set, where filter holds.
+func setAgg(expr, src, set, filter string) string {
+	return fmt.Sprintf("(SELECT %s FROM %s r JOIN %s s ON s.match_id = r.match_id WHERE %s)", expr, src, set, filter)
+}
+
+// The ratio of each cell over one set, as a scalar expression. Each is the
+// career cell's rule (its stored ratio, pooled over the set's matches): KPR
+// kills over rounds, DPR deaths over rounds, K/D kills over max(deaths, 1),
+// ADR counted damage over rounds, clutch win % won over clutches. A ratio
+// with an empty denominator is NULL.
+func kprRatio(set string) string {
+	return "(SELECT 1.0 * " + setAgg("COUNT(*)", "ek", set, "r.attacker = :steam_id") +
+		" / NULLIF(" + setAgg("COUNT(*)", "player_round_stats", set, "r.steam_id = :steam_id") + ", 0))"
+}
+
+func dprRatio(set string) string {
+	return "(SELECT 1.0 * " + setAgg("COUNT(*)", "k", set, "r.victim = :steam_id") +
+		" / NULLIF(" + setAgg("COUNT(*)", "player_round_stats", set, "r.steam_id = :steam_id") + ", 0))"
+}
+
+// kdRatio is kills over MAX(deaths, 1), the career K/D's floored denominator. It
+// is NULL when the set has no matches, so an empty set never reads as a 0.
+func kdRatio(set string) string {
+	return "(SELECT CASE WHEN (SELECT COUNT(*) FROM " + set + ") = 0 THEN NULL ELSE 1.0 * " +
+		setAgg("COUNT(*)", "ek", set, "r.attacker = :steam_id") +
+		" / MAX(" + setAgg("COUNT(*)", "k", set, "r.victim = :steam_id") + ", 1) END)"
+}
+
+func adrRatio(set string) string {
+	return "(SELECT 1.0 * " + setAgg("COALESCE(SUM(r.capped_dmg), 0)", "edmg", set, "r.attacker = :steam_id") +
+		" / NULLIF(" + setAgg("COUNT(*)", "player_round_stats", set, "r.steam_id = :steam_id") + ", 0))"
+}
+
+func clutchWinRatio(set string) string {
+	return "(SELECT 1.0 * " + setAgg("COALESCE(SUM(r.won), 0)", "clutch", set, "r.steam_id = :steam_id") +
+		" / NULLIF(" + setAgg("COUNT(*)", "clutch", set, "r.steam_id = :steam_id") + ", 0))"
+}
+
+// profileSetDelta is one cell's live statement: the window set's ratio minus the
+// baseline set's, from the set CTEs (profileLiveSetsSQL) and the folds the ratio
+// reads. The same shape as profileLiveKastDeltaSQL; NULL when a side is empty.
+func profileSetDelta(folds string, ratio func(set string) string) string {
+	return profileLiveSetsSQL + profileLiveUnionSQL + ",\n" + folds + `
+SELECT :steam_id AS subject_key, '' AS dim,
+	` + ratio("window_set") + `
+	- ` + ratio("baseline_set") + ` AS value`
+}
+
+// profileLiveKPRDeltaSQL, profileLiveDPRDeltaSQL, profileLiveKDDeltaSQL,
+// profileLiveADRDeltaSQL and profileLiveClutchDeltaSQL are the live cells
+// (career_kpr, career_dpr, career_kd, career_adr, career_clutch_win_rate).
+var (
+	profileLiveKPRDeltaSQL    = profileSetDelta(profileKillsSetFold, kprRatio)
+	profileLiveDPRDeltaSQL    = profileSetDelta(profileKillsSetFold, dprRatio)
+	profileLiveKDDeltaSQL     = profileSetDelta(profileKillsSetFold, kdRatio)
+	profileLiveADRDeltaSQL    = profileSetDelta(profileDamageSetFold, adrRatio)
+	profileLiveClutchDeltaSQL = profileSetDelta(profileClutchSetFold, clutchWinRatio)
+)
+
 // profileCellDeltaSQL lists the cells whose baseline line runs live: the metric
 // name the view reads, and its window-minus-baseline statement. The win-rate
-// delta (win_pct) is profileLiveWinRateDeltaSQL. KPR, DPR, K/D, ADR and clutch
-// win % have no entry: their kill, damage and clutch folds bind :match_id,
-// which a live set run never supplies, so they are blocked (the view shows
-// "no baseline yet" for them).
+// delta (win_pct) is profileLiveWinRateDeltaSQL. The kill, damage and clutch
+// cells read the set-form folds, so they run on the same live path.
 var profileCellDeltaSQL = []struct {
 	Metric string
 	SQL    string
 }{
 	{"career_kast", profileLiveKastDeltaSQL},
 	{"career_opening_rate", profileLiveOpeningDeltaSQL},
+	{"career_kpr", profileLiveKPRDeltaSQL},
+	{"career_dpr", profileLiveDPRDeltaSQL},
+	{"career_kd", profileLiveKDDeltaSQL},
+	{"career_adr", profileLiveADRDeltaSQL},
+	{"career_clutch_win_rate", profileLiveClutchDeltaSQL},
 }
 
 // ProfileSet is one set of P1 summary values: the match count of the set and
@@ -154,7 +245,8 @@ type ProfileSet struct {
 // metric window win rate minus baseline win rate; nil when there is no
 // baseline or either rate is empty. CellDeltas holds the window-minus-baseline
 // value of each live cell by its metric name (win_pct, career_kast,
-// career_opening_rate); a cell with no entry has no live baseline.
+// career_opening_rate, career_kpr, career_dpr, career_kd, career_adr,
+// career_clutch_win_rate); a cell with no entry has no live baseline.
 type ProfileScopeValues struct {
 	Window       ProfileSet         `json:"window"`
 	Baseline     *ProfileSet        `json:"baseline"`

@@ -350,12 +350,13 @@ if (h.escaped.length) {
 }
 // H. the cell baseline lines: the live window-minus-baseline values (getProfileScope's cellDeltas)
 // draw the signed delta and the basis, coloured by the cell's declared direction; a cell with
-// no live delta (KPR and DPR) reads "no baseline yet".
+// no live delta reads "no baseline yet". The mocked deltas for the set-form cells are the
+// known answers of profile_cells_test.go (TestLiveProfileSetFoldCells).
 console.log('H. cell baselines: fetched deltas, signed, coloured by direction; no delta reads no baseline yet');
 {
   const prev = bindings.ProfileService.GetProfileScope;
   bindings.ProfileService.GetProfileScope = () =>
-    Promise.resolve({ window: { matches: 2, winRate: 0.5 }, baseline: { matches: 2, winRate: 1 }, winRateDelta: -0.5, cellDeltas: { win_pct: -0.5, career_kast: -0.16667, career_opening_rate: 0.1 } });
+    Promise.resolve({ window: { matches: 2, winRate: 0.5 }, baseline: { matches: 2, winRate: 1 }, winRateDelta: -0.5, cellDeltas: { win_pct: -0.5, career_kast: -0.16667, career_opening_rate: 0.1, career_kpr: 0.95, career_dpr: -0.1, career_kd: 3, career_adr: 0, career_clutch_win_rate: 0.1 } });
   const m = await mountComponent(panels['profile-career'], ctx(A));
   await new Promise((r) => setTimeout(r, 0));
   const cells = [...m.target.querySelectorAll('.stat-cell')];
@@ -363,7 +364,11 @@ console.log('H. cell baselines: fetched deltas, signed, coloured by direction; n
   check('win % baseline: -50 pts vs your other matches, unfavourable colour', text(base(2)) === '-50 pts vs your other matches' && !!base(2).querySelector('.cmp-bad'), text(base(2)));
   check('KAST baseline: a fall is unfavourable (-17 pts)', text(base(3)) === '-17 pts vs your other matches' && !!base(3).querySelector('.cmp-bad'), text(base(3)));
   check('opening baseline: a rise is favourable (+10 pts)', text(base(4)) === '+10 pts vs your other matches' && !!base(4).querySelector('.cmp-good'), text(base(4)));
-  check('KPR and DPR have no live delta: no baseline yet', text(base(0)) === 'no baseline yet', text(base(0)));
+  // The set-form cells (KPR, DPR, K/D, ADR, clutch win %): the deltas of the clutch
+  // fixture's known answers (profile_cells_test.go TestLiveProfileSetFoldCells).
+  check('KPR and DPR baseline: +0.95 and -0.10 (both favourable: KPR rises, DPR falls)', text(base(0)) === '+0.95 / -0.10 vs your other matches' && base(0).querySelectorAll('.cmp-good').length === 2, text(base(0)));
+  check('K/D and ADR baseline: +3.00 and 0.0', text(base(1)) === '+3.00 / 0.0 vs your other matches', text(base(1)));
+  check('clutch win % baseline: +10 pts, favourable', text(base(5)) === '+10 pts vs your other matches' && !!base(5).querySelector('.cmp-good'), text(base(5)));
   m.cleanup();
   bindings.ProfileService.GetProfileScope = prev;
 }

@@ -11,8 +11,7 @@
   // The baseline line is the cell's window-minus-baseline metric, fetched live with
   // the Profile's scope (getProfileScope's cellDeltas). The view colours it by the
   // sign and the cell's declared direction (catalog p1Better). A cell with no live
-  // baseline (KPR, DPR, K/D, ADR and clutch win %: their kill, damage and clutch
-  // folds need a match id, see profile_live.go) reads "no baseline yet".
+  // baseline (its delta is NULL or absent from cellDeltas) reads "no baseline yet".
 
   let { spectra, context } = $props();
   const steamId = $derived(context.steamId);

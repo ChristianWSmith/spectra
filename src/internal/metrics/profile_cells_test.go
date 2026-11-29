@@ -137,3 +137,89 @@ func TestLiveProfileCellBaselines(t *testing.T) {
 		t.Fatalf("cell deltas with baseline none = %v, want none", out.CellDeltas)
 	}
 }
+
+// TestLiveProfileSetFoldCells: the set-form cells on the live path (KPR, DPR,
+// K/D, ADR, clutch win %), over the clutch fixture of clutch_size_metrics_test.go.
+// The subject is clutchS in matches 1 and 2. extracted_at is set so match 2 is
+// the most recent: the window 1 is {2} and the baseline all_other is {1}.
+//
+// The subject's counted kills and deaths follow the fixture's round templates
+// (clutchKills): a win round kills five and never dies; a lose round kills 5-N
+// (N the clutch size) and dies once.
+//
+//	match 1, 10 rounds (win(1), win(1), lose(1), lose(2), lose(2), win(3),
+//	win(4), lose(4), lose(4), lose(4)): kills 5+5+4+3+3+5+5+1+1+1 = 33, deaths 6
+//	match 2, 4 rounds (win(1), lose(2), win(3), lose(1)): kills 5+3+5+4 = 17, deaths 2
+//	rounds recorded (player_round_stats): match 1 10, match 2 4
+//	clutches won / situations: match 1 4 of 10 (R1, R2, R6, R7); match 2 2 of 4
+//
+//	KPR:          window 17/4 = 4.25;  baseline 33/10 = 3.3;   delta 0.95
+//	DPR:          window 2/4 = 0.5;    baseline 6/10 = 0.6;    delta -0.1
+//	K/D:          window 17/max(2,1) = 8.5;  baseline 33/max(6,1) = 5.5;  delta 3.0
+//	clutch win %: window 2/4 = 0.5;    baseline 4/10 = 0.4;    delta 0.1
+//	ADR:          the fixture has no damage events: window 0/4, baseline 0/10, delta 0
+//
+// Window all against the empty all_other baseline: every cell delta is NULL.
+func TestLiveProfileSetFoldCells(t *testing.T) {
+	const steam = clutchS
+	path := filepath.Join(t.TempDir(), "profile_setfold.db")
+	st, err := store.Open(path)
+	if err != nil {
+		t.Fatalf("store.Open: %v", err)
+	}
+	t.Cleanup(func() {
+		_ = st.CloseRO()
+		_ = st.Close()
+	})
+	seedClutchFixture(t, path)
+
+	db, err := sql.Open("sqlite", path+"?_pragma=busy_timeout(5000)")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = db.Close() }()
+	exec := func(q string, args ...any) {
+		t.Helper()
+		if _, err := db.Exec(q, args...); err != nil {
+			t.Fatalf("seed %q: %v", q, err)
+		}
+	}
+	exec(`UPDATE matches SET extracted_at = ? WHERE id = 1`, "2026-01-01 00:00:00")
+	exec(`UPDATE matches SET extracted_at = ? WHERE id = 2`, "2026-01-02 00:00:00")
+	for _, m := range []struct {
+		id     int
+		rounds int
+	}{{1, 10}, {2, 4}} {
+		exec(`INSERT INTO player_stats (match_id, steam_id, side, won, entry_kills, entry_deaths) VALUES (?, ?, 'ct', 0, 0, 0)`, m.id, steam)
+		for r := 1; r <= m.rounds; r++ {
+			exec(`INSERT INTO player_round_stats (match_id, round, steam_id, kast, side) VALUES (?, ?, ?, 0, 'ct')`, m.id, r, steam)
+		}
+	}
+
+	out, err := RunProfileLive(context.Background(), st, LiveScope{SteamID: steam, Window: "1", Map: "all", Side: "all", Mode: "all", Baseline: "all_other"})
+	if err != nil {
+		t.Fatalf("RunProfileLive(1, all_other): %v", err)
+	}
+	check := func(name string, want float64) {
+		t.Helper()
+		got, ok := out.CellDeltas[name]
+		if !ok || math.Abs(got-want) > 1e-9 {
+			t.Fatalf("%s delta = %v (present %v), want %v", name, got, ok, want)
+		}
+	}
+	check("career_kpr", 0.95)
+	check("career_dpr", -0.1)
+	check("career_kd", 3.0)
+	check("career_adr", 0)
+	check("career_clutch_win_rate", 0.1)
+
+	out, err = RunProfileLive(context.Background(), st, LiveScope{SteamID: steam, Window: "all", Map: "all", Side: "all", Mode: "all", Baseline: "all_other"})
+	if err != nil {
+		t.Fatalf("RunProfileLive(all, all_other): %v", err)
+	}
+	for _, name := range []string{"career_kpr", "career_dpr", "career_kd", "career_adr", "career_clutch_win_rate"} {
+		if v, ok := out.CellDeltas[name]; ok {
+			t.Fatalf("%s delta over an empty baseline = %v, want NULL", name, v)
+		}
+	}
+}
