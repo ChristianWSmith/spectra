@@ -94,6 +94,11 @@ const DEFS = [
   // P5 clutches: the by-size situation count and win rate (profile, partition size).
   { id: 143, name: 'clutch_situations_by_size', title: 'Clutch situations by size', scope: 'profile', format: 'int', partition: 'size', doc: 'situations doc' },
   { id: 144, name: 'clutch_win_rate_by_size', title: 'Clutch win % by size', scope: 'profile', format: 'percent', partition: 'size', doc: 'win doc' },
+  // P4 and P5 extension: the career opening rates (profile) and the losses by size (profile, partition size).
+  { id: 145, name: 'career_opening_attempt_rate', title: 'Opening attempts per round', scope: 'profile', format: 'percent', doc: '' },
+  { id: 146, name: 'career_opening_death_rate', title: 'Opening deaths per round', scope: 'profile', format: 'percent', doc: '' },
+  { id: 147, name: 'career_traded_opening_death_rate', title: 'Traded opening death rate', scope: 'profile', format: 'percent', doc: '' },
+  { id: 148, name: 'clutch_losses_by_size', title: 'Clutches lost by size', scope: 'profile', format: 'int', partition: 'size', doc: 'losses doc' },
 ];
 
 // Career rows (match_id 0) for both players; the panels see only the bound
@@ -239,6 +244,16 @@ const EXTRA = [
   { metricId: 144, subjectKey: A, dim: '2', value: 1 / 3, valueKey: '', n: 3 },
   { metricId: 144, subjectKey: A, dim: '3', value: null, valueKey: '', n: 0 },
   { metricId: 144, subjectKey: A, dim: '4', value: 1, valueKey: '', n: 1 },
+  // The openings rates for A (1/3 is a stored fraction shown as 33.3%); the losses by size are
+  // stored values, read as they are: 1v1 has 2 losses (7 situations, 4 wins, so a derived
+  // count would read 3). 1v5 has no row.
+  { metricId: 145, subjectKey: A, dim: '', value: 0.5, valueKey: '', n: 5 },
+  { metricId: 146, subjectKey: A, dim: '', value: 0.25, valueKey: '', n: 5 },
+  { metricId: 147, subjectKey: A, dim: '', value: 1 / 3, valueKey: '', n: 3 },
+  { metricId: 148, subjectKey: A, dim: '1', value: 2, valueKey: '', n: 7 },
+  { metricId: 148, subjectKey: A, dim: '2', value: 2, valueKey: '', n: 3 },
+  { metricId: 148, subjectKey: A, dim: '3', value: 0, valueKey: '', n: 0 },
+  { metricId: 148, subjectKey: A, dim: '4', value: 0, valueKey: '', n: 1 },
 ];
 
 function script() {
@@ -493,7 +508,14 @@ console.log('K. openings (P4) and clutches (P5): headline values, per-match rate
   check('openings: the two headings, the headline first', JSON.stringify(heads) === JSON.stringify(['Openings', 'Openings by match']), JSON.stringify(heads));
   const [headline, perMatch] = [...m.target.querySelectorAll('table')];
   const headRows = [...headline.querySelectorAll('tbody tr')].map((tr) => [...tr.children].map(text));
-  check('openings headline: career opening kill tags 40%, openings 5, opener wins 2', JSON.stringify(headRows) === JSON.stringify([['Opening kill tags', '40%'], ['Openings', '5'], ['Opener wins', '2']]), JSON.stringify(headRows));
+  check(
+    'openings headline: opening kill tags 40%, openings 5, opener wins 2, attempts 50%, deaths 25%, traded deaths 33.3%',
+    JSON.stringify(headRows) === JSON.stringify([
+      ['Opening kill tags', '40%'], ['Openings', '5'], ['Opener wins', '2'],
+      ['Opening attempts per round', '50%'], ['Opening deaths per round', '25%'], ['Traded opening death rate', '33.3%'],
+    ]),
+    JSON.stringify(headRows),
+  );
   const matchRows = [...perMatch.querySelectorAll('tbody tr')].map((tr) => [...tr.children].map(text));
   check('per-match rates: each match row shows its map, attempt, success and death rate; a missing success is the dash', matchRows.length === 2 && matchRows[0].slice(1).join() === '25%,50%,25%' && matchRows[0][0].endsWith('de_mirage') && matchRows[1].slice(1).join() === '50%,—,50%' && matchRows[1][0].endsWith('de_cache'), JSON.stringify(matchRows));
   m.cleanup();
@@ -513,13 +535,13 @@ console.log('K. openings (P4) and clutches (P5): headline values, per-match rate
   check('clutches headline: career clutches (the 0 from the fixture) and the NULL win rate as a dash', JSON.stringify(headRows) === JSON.stringify([['Clutches', '0'], ['Clutch win %', '—']]), JSON.stringify(headRows));
   const sizeRows = [...bySize.querySelectorAll('tbody tr')].map((tr) => [...tr.children].map(text));
   check(
-    'by size: one row per size 1v1 to 1v5, situations and win rate from the fetched rows',
+    'by size: one row per size 1v1 to 1v5, situations, losses and win rate from the fetched rows; a size with no row is the dash',
     JSON.stringify(sizeRows) === JSON.stringify([
-      ['1v1', '7', '57.1%'],
-      ['1v2', '3', '33.3%'],
-      ['1v3', '0', 'None in this window'],
-      ['1v4', '1', '100%'],
-      ['1v5', '—', '—'],
+      ['1v1', '7', '2', '57.1%'],
+      ['1v2', '3', '2', '33.3%'],
+      ['1v3', '0', '0', 'None in this window'],
+      ['1v4', '1', '0', '100%'],
+      ['1v5', '—', '—', '—'],
     ]),
     JSON.stringify(sizeRows),
   );
@@ -530,7 +552,7 @@ console.log('K. openings (P4) and clutches (P5): headline values, per-match rate
   await new Promise((r) => setTimeout(r, 0));
   const [, bySize] = [...m.target.querySelectorAll('table')];
   const sizeRows = [...bySize.querySelectorAll('tbody tr')].map((tr) => [...tr.children].map(text));
-  check('clutches for another player: every size is the dash, never the other player’s rows', sizeRows.every((r) => r[1] === '—'), JSON.stringify(sizeRows));
+  check('clutches for another player: every size is the dash, never the other player’s rows', sizeRows.every((r) => r.slice(1).every((v) => v === '—')), JSON.stringify(sizeRows));
   m.cleanup();
 }
 

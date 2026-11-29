@@ -5,13 +5,21 @@
   // table reads the stored match-scope opening rates, one row per match of the
   // player's history. The view orders, labels and formats the fetched values; it
   // computes nothing. The M-level side toggle and the trade rates are not shown yet
-  // (their metrics are not on main).
+  // (no side-split opening metric is on main yet). The trade success and trade
+  // attempt rates of DESIGN 5.8's Trades panel are not shown yet.
 
   let { spectra, context } = $props();
   const steamId = $derived(context.steamId);
 
   // The headline rows, in DESIGN order (profile scope, one value each).
-  const HEADLINE = ['career_opening_rate', 'career_openings', 'career_opener_wins'];
+  const HEADLINE = [
+    'career_opening_rate',
+    'career_openings',
+    'career_opener_wins',
+    'career_opening_attempt_rate',
+    'career_opening_death_rate',
+    'career_traded_opening_death_rate',
+  ];
   // The per-match rates (match scope), read for each match of the history.
   const MATCH_RATES = ['opening_attempt_rate', 'opening_success_rate', 'opening_death_rate'];
 

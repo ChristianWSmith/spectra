@@ -37,6 +37,7 @@ export const profilePanels = {
   clutchSizeHeading: 'By size',
   thClutchSize: 'Size',
   thSituations: 'Situations',
+  thClutchLosses: 'Losses',
   thClutchWinRate: 'Win rate',
   clutchSizeLabel: '1v{n}',
   noClutchSituations: 'None in this window',
