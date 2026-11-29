@@ -86,6 +86,7 @@ const DEFS = [
   // P11 teammates and matchups (dim = partner or opponent steam id).
   { id: 120, name: 'teammate_win_with', title: 'Round win rate with a teammate', scope: 'profile', format: 'percent', doc: 'with formula' },
   { id: 121, name: 'teammate_win_without', title: 'Round win rate without a teammate', scope: 'profile', format: 'percent', doc: 'without formula' },
+  { id: 125, name: 'teammate_matches', title: 'Matches together with a teammate', scope: 'profile', format: 'int', doc: 'matches doc' },
   { id: 122, name: 'matchup_kills', title: 'Kills of opponent', scope: 'profile', format: 'int', doc: 'kills doc' },
   { id: 123, name: 'matchup_deaths', title: 'Deaths to opponent', scope: 'profile', format: 'int', doc: 'deaths doc' },
   { id: 124, name: 'matchup_kd', title: 'Matchup K/D', scope: 'profile', format: 'float2', doc: 'kd doc' },
@@ -295,6 +296,10 @@ const EXTRA = [
   { metricId: 121, subjectKey: A, dim: P_CAL, value: 0.7, valueKey: '', n: 8 },
   { metricId: 120, subjectKey: A, dim: P_DEE, value: 0.5, valueKey: '', n: 4 },
   { metricId: 121, subjectKey: A, dim: P_ELI, value: 0.45, valueKey: '', n: 4 },
+  { metricId: 125, subjectKey: A, dim: P_BEA, value: 10, valueKey: '', n: 10 },
+  { metricId: 125, subjectKey: A, dim: P_CAL, value: 8, valueKey: '', n: 8 },
+  { metricId: 125, subjectKey: A, dim: P_DEE, value: 4, valueKey: '', n: 4 },
+  { metricId: 125, subjectKey: A, dim: P_ELI, value: 4, valueKey: '', n: 4 },
   { metricId: 122, subjectKey: A, dim: O_FOX, value: 5, valueKey: '', n: 3 },
   { metricId: 123, subjectKey: A, dim: O_FOX, value: 2, valueKey: '', n: 3 },
   { metricId: 124, subjectKey: A, dim: O_FOX, value: 2.5, valueKey: '', n: 3 },
@@ -550,12 +555,12 @@ console.log('I. teammates (P11): with and without per partner, the labelled diff
   const [teamTable, oppTable] = [...m.target.querySelectorAll('table')];
   const teamRows = [...teamTable.querySelectorAll('tbody tr')].map((tr) => [...tr.children].map(text));
   check(
-    'teammate rows: one per partner, by name; with, without and the difference, both sides shown',
+    'teammate rows: one per partner, by name; with, without, the difference and matches together, both sides shown',
     JSON.stringify(teamRows) === JSON.stringify([
-      ['bea', '60%', '50%', '+10.0 pts'],
-      ['cal', '40%', '70%', '−30.0 pts'],
-      ['dee', '50%', '—', '—'],
-      ['eli', '—', '45%', '—'],
+      ['bea', '60%', '50%', '+10.0 pts', '10'],
+      ['cal', '40%', '70%', '−30.0 pts', '8'],
+      ['dee', '50%', '—', '—', '4'],
+      ['eli', '—', '45%', '—', '4'],
     ]),
     JSON.stringify(teamRows),
   );

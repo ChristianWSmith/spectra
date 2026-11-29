@@ -9,6 +9,7 @@ export const profilePanels = {
   thWinWith: 'Round win % with',
   thWinWithout: 'Round win % without',
   thWinDiff: 'With minus without',
+  thMatchesTogether: 'Matches together',
   diffTitle: 'Round win % with minus without, in percentage points',
   diffUnit: 'pts',
   noTeammates: 'No teammates yet.',

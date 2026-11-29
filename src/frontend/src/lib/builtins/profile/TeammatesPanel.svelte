@@ -13,10 +13,11 @@
 
   const WITH = 'teammate_win_with';
   const WITHOUT = 'teammate_win_without';
+  const TOGETHER = 'teammate_matches';
   const KILLS = 'matchup_kills';
   const DEATHS = 'matchup_deaths';
   const KD = 'matchup_kd';
-  const SEEDS = [WITH, WITHOUT, KILLS, DEATHS, KD];
+  const SEEDS = [WITH, WITHOUT, TOGETHER, KILLS, DEATHS, KD];
 
   const table = splitTable(() => ({ spectra, steamId, seeds: SEEDS }));
   const sweep = table.sweep;
@@ -43,8 +44,8 @@
   const nameOf = (sid) => names.get(sid) || '';
   const byName = (a, b) => compareAsc(nameOf(a) || a, nameOf(b) || b);
 
-  // Every teammate with a shared match (a partner in either side's read), by name.
-  const teammates = $derived(dimsOf(reads, [WITH, WITHOUT]).sort(byName));
+  // Every teammate with a shared match (a partner in any of the teammate reads), by name.
+  const teammates = $derived(dimsOf(reads, [WITH, WITHOUT, TOGETHER]).sort(byName));
   // Every opponent met, by name.
   const opponents = $derived(dimsOf(reads, [KILLS, DEATHS, KD]).sort(byName));
 
@@ -74,6 +75,7 @@
         <th scope="col" class="num" title={defs.get(WITH)?.doc}>{S.profilePanels.thWinWith}</th>
         <th scope="col" class="num" title={defs.get(WITHOUT)?.doc}>{S.profilePanels.thWinWithout}</th>
         <th scope="col" class="num" title={S.profilePanels.diffTitle}>{S.profilePanels.thWinDiff}</th>
+        <th scope="col" class="num" title={defs.get(TOGETHER)?.doc}>{S.profilePanels.thMatchesTogether}</th>
       </tr>
     </thead>
     <tbody>
@@ -86,9 +88,10 @@
           <td class="num" title={S.profilePanels.diffTitle}>
             {#if d == null}{DASH}{:else}<span class={toneOf(d)}>{signed(d)} {S.profilePanels.diffUnit}</span>{/if}
           </td>
+          <MetricTd pres={cellFor(TOGETHER, sid)} format={cellFormat(TOGETHER)} chip={sweep.chip(defs.get(TOGETHER))} />
         </tr>
       {:else}
-        <EmptyTableRow colspan={4} {empty} text={S.profilePanels.noTeammates} chip={sweep.chip(empty?.def)} />
+        <EmptyTableRow colspan={5} {empty} text={S.profilePanels.noTeammates} chip={sweep.chip(empty?.def)} />
       {/each}
     </tbody>
   </table>
