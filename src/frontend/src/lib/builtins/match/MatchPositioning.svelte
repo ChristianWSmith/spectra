@@ -166,12 +166,12 @@
     text-align: center;
     border-bottom: 1px solid var(--border, currentColor);
   }
-  .positioning-table td.best {
+  .positioning-table :global(td.best) {
     position: relative;
     padding-right: 1.1rem;
   }
   /* The best-in-column dot: 6 px, at the cell's right edge, not a border (as the Match scoreboard). */
-  .positioning-table td.best::after {
+  .positioning-table :global(td.best)::after {
     content: '';
     position: absolute;
     right: 0.35rem;
