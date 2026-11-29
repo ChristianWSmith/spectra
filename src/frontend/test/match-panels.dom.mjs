@@ -243,12 +243,20 @@ const DUEL_NAMES = [
 ];
 
 // The metric catalog the read API resolves names through.
+// The Overview's observations (DESIGN 6.4): the stored team values the sentences read. Team CT
+// wins the rounds and the clutches' count is level with the openings; team T leads the eco and
+// force win rate and the clutches. Team CT's flash assists (2 to 1) are in UTIL_TEAMS.
+const OBS_TEAMS = {
+  ct: { team_rounds_won: 9, team_eco_force_win_rate: 0.4, team_opening_kills: 3, team_clutch_wins: 1 },
+  t: { team_rounds_won: 7, team_eco_force_win_rate: 0.5, team_opening_kills: 3, team_clutch_wins: 2 },
+};
 const DEF_NAMES = [
   'kills', 'deaths', 'assists', 'adr', 'total_damage', 'utility_damage', 'mvps', 'entry_kills', 'entry_deaths',
   'kast', 'hs_pct', 'kd', 'kda', 'plus_minus', 'two_k', 'three_k', 'four_k', 'five_k', 'trade_kills', 'best_streak',
   'top_fragger', 'best_adr', 'most_util', 'entry_opens', 'most_mvps',
   ...UTIL_NAMES, ...Object.keys(UTIL_TEAMS.ct),
   ...TRADE_NAMES, ...Object.keys(TRADE_TEAMS.ct),
+  ...Object.keys(OBS_TEAMS.ct),
   ...WEAPON_NAMES, ...DUEL_NAMES,
 ];
 // Each metric carries its formula as its doc (the header tooltip reads it).
@@ -289,6 +297,11 @@ for (const [steam, stats] of Object.entries(TRADE)) {
   }
 }
 for (const [team, stats] of Object.entries(TRADE_TEAMS)) {
+  for (const [name, value] of Object.entries(stats)) {
+    VALUES.push({ matchId: 7, metricId: idOf(name), subjectKey: team, dim: '', value, valueKey: '' });
+  }
+}
+for (const [team, stats] of Object.entries(OBS_TEAMS)) {
   for (const [name, value] of Object.entries(stats)) {
     VALUES.push({ matchId: 7, metricId: idOf(name), subjectKey: team, dim: '', value, valueKey: '' });
   }
@@ -914,6 +927,47 @@ check('pair share: the first team leads the rows and the columns, then the secon
   JSON.stringify(ps.body.slice(0, 4).map((r) => r[0])) === JSON.stringify(shareTeams) &&
   JSON.stringify(ps.head.slice(1, 5)) === JSON.stringify(shareTeams),
   JSON.stringify(ps.body.map((r) => r[0])) + ' ' + JSON.stringify(ps.head));
+
+// --- N. the Overview observations: one sentence per stored team comparison, each linking to its tab ---
+console.log('N. overview observations (match 7)');
+const OBS_SENTENCES = [
+  'Alpha Squad won more rounds: 9 to 7.',
+  'team_Charlie had the higher eco and force win rate: 50% to 40%.',
+  'Both teams took 3 opening kills.',
+  'team_Charlie won more clutches: 2 to 1.',
+  'Alpha Squad made more flash assists: 2 to 1.',
+];
+const OBS_HREFS = ['#/match/7/rounds', '#/match/7/economy', '#/match/7/combat', '#/match/7/combat', '#/match/7/utility'];
+const obsLinks = (r) => [...r.querySelectorAll('.match-summary-observations li a')];
+root = await mountPanel({ source: panels.OVERVIEW_SOURCE, context: MATCH, props: BACK });
+const obsList = obsLinks(root);
+check('observations: each stored comparison renders its sentence, the leader first, in template order',
+  JSON.stringify(obsList.map((a) => text(a))) === JSON.stringify(OBS_SENTENCES), JSON.stringify(obsList.map((a) => text(a))));
+check('observations: each links to the tab it is about',
+  JSON.stringify(obsList.map((a) => a.getAttribute('href'))) === JSON.stringify(OBS_HREFS), JSON.stringify(obsList.map((a) => a.getAttribute('href'))));
+check('observations: sit under the Observations heading, above the team table',
+  text(root.querySelector('.match-summary-observations').previousElementSibling) === 'Observations' &&
+  root.querySelector('.match-summary-observations').nextElementSibling.textContent.includes('Team comparison'));
+// A metric with a stored value missing on one side is left out; the others stay.
+const noFlashT = {
+  ...reads,
+  getMetricValuesForMatch: async (matchId, ids) => VALUES.filter((v) =>
+    v.matchId === matchId && ids.includes(v.metricId) && !(v.metricId === idOf('team_flash_assists') && v.subjectKey === 't')),
+};
+root = await mountPanel({ source: panels.OVERVIEW_SOURCE, context: MATCH, props: BACK, reads: noFlashT });
+check('observations: a template with a missing stored value on one side is not shown; the rest are',
+  JSON.stringify(obsLinks(root).map((a) => a.getAttribute('href'))) === JSON.stringify(OBS_HREFS.slice(0, 4)),
+  JSON.stringify(obsLinks(root).map((a) => a.getAttribute('href'))));
+// No stored value for any template: no list and no heading.
+const OBS_METRICS = ['team_rounds_won', 'team_eco_force_win_rate', 'team_opening_kills', 'team_clutch_wins', 'team_flash_assists'];
+const noObs = {
+  ...reads,
+  getMetricValuesForMatch: async (matchId, ids) => VALUES.filter((v) =>
+    v.matchId === matchId && ids.includes(v.metricId) && !OBS_METRICS.includes(DEFS.find((d) => d.id === v.metricId).name)),
+};
+root = await mountPanel({ source: panels.OVERVIEW_SOURCE, context: MATCH, props: BACK, reads: noObs });
+check('observations: with no stored value for any template, the observations block is not shown',
+  !root.querySelector('.match-summary-observations') && !text(root).includes('Observations'), text(root).slice(0, 120));
 
 unmountAll();
 console.log(failures === 0 && escaped.length === 0 ? 'ALL PASS' : `FAILURES: ${failures}, escaped: ${escaped.length}`);

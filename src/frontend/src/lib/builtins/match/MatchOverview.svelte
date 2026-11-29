@@ -35,6 +35,17 @@
     { metric: 'team_bomb_plants', label: S.match.summaryBombPlants, format: 'int' },
     { metric: 'team_bomb_defuses', label: S.match.summaryBombDefuses, format: 'int' },
   ];
+  // The observations (DESIGN 6.4): up to five team-comparison sentences, each about one stored
+  // team metric and linking to its tab (the router's MATCH_TABS slug, lowercased). The leader is
+  // the team with the larger stored value (an ordering, no arithmetic); the numbers shown are the
+  // stored values, formatted.
+  const OBSERVATIONS = [
+    { metric: 'team_rounds_won', format: 'int', tab: 'rounds', lead: S.match.obsRoundsLead, tie: S.match.obsRoundsTie },
+    { metric: 'team_eco_force_win_rate', format: 'percent', tab: 'economy', lead: S.match.obsEcoForceLead, tie: S.match.obsEcoForceTie },
+    { metric: 'team_opening_kills', format: 'int', tab: 'combat', lead: S.match.obsOpeningLead, tie: S.match.obsOpeningTie },
+    { metric: 'team_clutch_wins', format: 'int', tab: 'combat', lead: S.match.obsClutchLead, tie: S.match.obsClutchTie },
+    { metric: 'team_flash_assists', format: 'int', tab: 'utility', lead: S.match.obsFlashLead, tie: S.match.obsFlashTie },
+  ];
   const TOP_PLAYERS = 3;
   // The top players' order: plus-minus descending, ADR descending on ties. sortRows
   // applies the stack's last entry as the primary key.
@@ -131,6 +142,7 @@
     ]);
     const names = namesOf(teamRows.rows, rosterOf(roster.rows));
     const teamUnits = units.slice(0, TEAM_ROWS.length);
+    const obsUnits = await Promise.all(OBSERVATIONS.map((o) => readUnit(spectra, o.metric)));
     const [plusMinus, adr, kills, deaths, assists] = units.slice(TEAM_ROWS.length, TEAM_ROWS.length + 5);
     const zUnits = units.slice(TEAM_ROWS.length + 5, TEAM_ROWS.length + 5 + Z_METRICS.length);
     const baseUnits = units.slice(TEAM_ROWS.length + 5 + Z_METRICS.length);
@@ -171,7 +183,29 @@
       };
     });
     const topState = plusMinus.state === 'fresh' ? DASH : cellText(plusMinus, '', 'int');
-    return { names, teams, top, topState };
+    const observations = observationsOf(matchId, names, obsUnits);
+    return { names, teams, top, topState, observations };
+  }
+
+  // observationsOf builds the sentences whose stored values both exist. A metric with a missing
+  // value on either side is left out (no notice, no dash).
+  function observationsOf(matchId, names, obsUnits) {
+    const out = [];
+    OBSERVATIONS.forEach((o, i) => {
+      const u = obsUnits[i];
+      const ct = cellValue(u, 'ct');
+      const t = cellValue(u, 't');
+      if (ct == null || t == null) return;
+      const ctText = cellText(u, 'ct', o.format);
+      const tText = cellText(u, 't', o.format);
+      const href = `#/match/${matchId}/${o.tab}`;
+      let text;
+      if (ct === t) text = S.fill(o.tie, { value: ctText });
+      else if (ct > t) text = S.fill(o.lead, { leader: names.ct || S.match.summaryTeam1, lead: ctText, trail: tText });
+      else text = S.fill(o.lead, { leader: names.t || S.match.summaryTeam2, lead: tText, trail: ctText });
+      out.push({ key: o.metric, text, href });
+    });
+    return out;
   }
 
   $effect(
@@ -233,6 +267,14 @@
   </div>
   {#if summary}
     <div class="match-summary">
+      {#if summary.observations.length}
+        <h3 class="match-summary-head">{S.match.summaryObservationsHead}</h3>
+        <ul class="match-summary-observations">
+          {#each summary.observations as o (o.key)}
+            <li><a href={o.href}>{o.text}</a></li>
+          {/each}
+        </ul>
+      {/if}
       <h3 class="match-summary-head">{S.match.summaryTeamsHead}</h3>
       <table class="match-summary-teams">
         <thead>
@@ -316,6 +358,10 @@
     display: block;
     font-weight: normal;
     font-size: 0.85em;
+  }
+  .match-summary-observations {
+    margin: 0.25rem 0 0;
+    padding-left: 1.25rem;
   }
   .match-summary-cards {
     display: grid;
