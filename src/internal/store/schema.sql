@@ -2414,6 +2414,18 @@ INSERT OR IGNORE INTO metrics (name, title, short_name, expr, format, doc, origi
  'Formula: max(opening kills ÷ opening attempts) over matches; all time, addressed per player (no partition); NULL when no match qualifies.',
  'builtin', CURRENT_TIMESTAMP);
 
+-- Mean over the last 20 matches (profile scope, owner ruling 2026-11-28): one row per sparkline metric
+-- (the eight the Profile P1 sparklines draw), the mean of the player's last 20 per-match values. Ranking is
+-- the reverse of GetPlayerMetricSeries (unknown patch first, then known patches descending, then
+-- extracted_at descending, then match id descending). NULL values and matches with no extracted_at are
+-- not ranked, so the mean covers the same points the sparkline draws. The 20 is a literal here; the window
+-- is SPARK_N in CareerPanel.svelte. AVG ignores NULL, and a metric with no ranked value gets no row.
+INSERT OR IGNORE INTO metrics (name, title, short_name, expr, format, doc, origin, created_at) VALUES
+('profile_window_mean_20', 'Mean over last 20 matches', '', 'WITH r AS (SELECT ''match_kpr'' AS name, subject_key, value, match_id, patch_version, extracted_at FROM metric(''match_kpr'') UNION ALL SELECT ''match_dpr'' AS name, subject_key, value, match_id, patch_version, extracted_at FROM metric(''match_dpr'') UNION ALL SELECT ''kd'' AS name, subject_key, value, match_id, patch_version, extracted_at FROM metric(''kd'') UNION ALL SELECT ''adr'' AS name, subject_key, value, match_id, patch_version, extracted_at FROM metric(''adr'') UNION ALL SELECT ''match_won'' AS name, subject_key, value, match_id, patch_version, extracted_at FROM metric(''match_won'') UNION ALL SELECT ''kast'' AS name, subject_key, value, match_id, patch_version, extracted_at FROM metric(''kast'') UNION ALL SELECT ''opening_success_rate'' AS name, subject_key, value, match_id, patch_version, extracted_at FROM metric(''opening_success_rate'') UNION ALL SELECT ''match_clutch_win_rate'' AS name, subject_key, value, match_id, patch_version, extracted_at FROM metric(''match_clutch_win_rate'')), ranked AS (SELECT name, value, ROW_NUMBER() OVER (PARTITION BY name ORDER BY (patch_version = 0) DESC, patch_version DESC, extracted_at DESC, match_id DESC) AS rn FROM r WHERE subject_key = :steam_id AND match_id > 0 AND value IS NOT NULL AND extracted_at IS NOT NULL) SELECT :steam_id AS subject_key, name AS dim, AVG(value) AS value FROM ranked WHERE rn <= 20 GROUP BY name',
+ 'float2',
+ 'Formula: mean of the last 20 per-match values of each sparkline metric, in patch order (newest first) - the Profile sparkline mean line, addressed per player, partitioned by metric name.',
+ 'builtin', CURRENT_TIMESTAMP);
+
 -- Round-events grid (DESIGN.md 4.15, owner rulings 2026-11-28). Match scope: one row per present
 -- player per round (dim = the round number), value = capped damage dealt to enemies, row_json carries
 -- kills, assists (cross-side, not flash-credited, as raw_round_assists) and deaths (the leaver's

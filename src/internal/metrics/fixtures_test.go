@@ -1480,6 +1480,18 @@ var builtinSeed = []struct {
 		wantAll:        math.NaN(), // no corpus match is won (win_pct 0 for every player), so the streak is NULL
 	},
 	{
+		name: "profile_window_mean_20", expr: `WITH r AS (SELECT 'match_kpr' AS name, subject_key, value, match_id, patch_version, extracted_at FROM metric('match_kpr') UNION ALL SELECT 'match_dpr' AS name, subject_key, value, match_id, patch_version, extracted_at FROM metric('match_dpr') UNION ALL SELECT 'kd' AS name, subject_key, value, match_id, patch_version, extracted_at FROM metric('kd') UNION ALL SELECT 'adr' AS name, subject_key, value, match_id, patch_version, extracted_at FROM metric('adr') UNION ALL SELECT 'match_won' AS name, subject_key, value, match_id, patch_version, extracted_at FROM metric('match_won') UNION ALL SELECT 'kast' AS name, subject_key, value, match_id, patch_version, extracted_at FROM metric('kast') UNION ALL SELECT 'opening_success_rate' AS name, subject_key, value, match_id, patch_version, extracted_at FROM metric('opening_success_rate') UNION ALL SELECT 'match_clutch_win_rate' AS name, subject_key, value, match_id, patch_version, extracted_at FROM metric('match_clutch_win_rate')), ranked AS (SELECT name, value, ROW_NUMBER() OVER (PARTITION BY name ORDER BY (patch_version = 0) DESC, patch_version DESC, extracted_at DESC, match_id DESC) AS rn FROM r WHERE subject_key = :steam_id AND match_id > 0 AND value IS NOT NULL AND extracted_at IS NOT NULL) SELECT :steam_id AS subject_key, name AS dim, AVG(value) AS value FROM ranked WHERE rn <= 20 GROUP BY name`,
+		scope: "profile", format: "float2", shortName: "",
+		interpretation: "mean of the last 20 per-match values of each sparkline metric in patch order, unranked NULLs, per player",
+		// The corpus's three matches carry identical per-match values for each
+		// player, so the mean over the window equals that value. Rows are per
+		// player (1..8), dims sorted; the clutch row exists only for players 4
+		// and 8 (the two with stored clutch rows, value 0).
+		rows:       58,
+		wantValues: []float64{97.5, 0.5, 1, 1, 1, 0, 1, 97.5, 0.5, 1, 0.5, 0.5, 0, 0, 97.5, 0.5, 1, 0.5, 0.5, 0, 1, 97.5, 0.5, 1, 0, 0.5, 0.5, 0, 0, 97.5, 0.5, 1, 1, 1, 0, 0, 97.5, 0.5, 1, 0.5, 0.5, 0, 1, 97.5, 0.5, 1, 0.5, 0.5, 0, 0, 97.5, 0.5, 1, 0, 0.5, 0.5, 0, 1},
+		wantDims:   []string{"adr", "kast", "kd", "match_dpr", "match_kpr", "match_won", "opening_success_rate", "adr", "kast", "kd", "match_dpr", "match_kpr", "match_won", "opening_success_rate", "adr", "kast", "kd", "match_dpr", "match_kpr", "match_won", "opening_success_rate", "adr", "kast", "kd", "match_clutch_win_rate", "match_dpr", "match_kpr", "match_won", "opening_success_rate", "adr", "kast", "kd", "match_dpr", "match_kpr", "match_won", "opening_success_rate", "adr", "kast", "kd", "match_dpr", "match_kpr", "match_won", "opening_success_rate", "adr", "kast", "kd", "match_dpr", "match_kpr", "match_won", "opening_success_rate", "adr", "kast", "kd", "match_clutch_win_rate", "match_dpr", "match_kpr", "match_won", "opening_success_rate"},
+	},
+	{
 		name: "record_opening_success", expr: `WITH op AS (SELECT match_id AS mid, a_steam AS killer, b_steam AS victim FROM kill_tags WHERE kind = 'opening' AND a_steam <> '' AND b_steam <> ''), pm AS (SELECT (SELECT COUNT(*) FROM op WHERE op.mid = ps.match_id AND (op.killer = ps.steam_id OR op.victim = ps.steam_id)) AS n, (SELECT COUNT(*) FROM op WHERE op.mid = ps.match_id AND op.killer = ps.steam_id) AS w FROM player_stats ps WHERE ps.steam_id = :steam_id) SELECT :steam_id AS subject_key, '' AS dim, (SELECT MAX(1.0 * w / n) FROM pm) AS value`,
 		scope: "profile", format: "percent", shortName: "",
 		interpretation: "max per-match opening success over matches with at least 5 opening attempts in that match (all time)",

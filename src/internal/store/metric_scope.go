@@ -421,6 +421,13 @@ func (s *Store) RebuildCareerForMatches(matchIDs []int64) error {
 // statement's own bind list: the reference reads the scope the statement
 // runs under, and an unbound statement reads the library-wide values. The
 // name is written as a SQL literal, so it cannot break the text.
+//
+// Besides subject_key, dim and value, the reference carries the order columns
+// of a per-match value's match: match_id, patch_version and extracted_at.
+// They are NULL on a subject-total row (match_id 0), so a statement that
+// selects only subject_key, dim and value is unaffected. A statement ranks a
+// player's per-match values with them, the way GetPlayerMetricSeries orders
+// the series.
 func MetricRefSQL(name string, binds []string, ruleVersion int) string {
 	used := map[string]bool{}
 	for _, b := range binds {
@@ -440,8 +447,14 @@ func MetricRefSQL(name string, binds []string, ruleVersion int) string {
 	}
 	fresh := strings.Replace(metricValueFreshCond, "?", fmt.Sprint(ruleVersion), 1)
 	lit := "'" + strings.ReplaceAll(name, "'", "''") + "'"
-	return "(SELECT v.subject_key AS subject_key, v.dim AS dim, CASE WHEN " + fresh + " THEN v.value END AS value" +
+	// matches is joined by primary key, one row per value (a subject-total row
+	// has match_id 0 and no match, so its order columns are NULL).
+	return "(SELECT v.subject_key AS subject_key, v.dim AS dim, CASE WHEN " + fresh + " THEN v.value END AS value," +
+		" CASE WHEN v.match_id > 0 THEN v.match_id END AS match_id," +
+		" CASE WHEN v.match_id > 0 THEN mt.patch_version END AS patch_version," +
+		" CASE WHEN v.match_id > 0 THEN mt.extracted_at END AS extracted_at" +
 		" FROM metric_values v JOIN metrics m ON m.id = v.metric_id" +
+		" LEFT JOIN matches mt ON mt.id = v.match_id" +
 		" WHERE m.name = " + lit + " AND " + scope + ")"
 }
 

@@ -73,6 +73,7 @@ const DEFS = [
   { id: 105, name: 'aim_accuracy', title: 'Accuracy', scope: 'profile', format: 'percent', doc: '' },
   { id: 106, name: 'aim_head_accuracy', title: 'Head accuracy', scope: 'profile', format: 'percent', doc: '' },
   { id: 107, name: 'aim_spray_accuracy', title: 'Spray accuracy', scope: 'profile', format: 'percent', doc: '' },
+  { id: 110, name: 'profile_window_mean_20', title: 'Mean over last 20 matches', scope: 'profile', format: 'float2', doc: '' },
 ];
 
 // Career rows (match_id 0) for both players; the panels see only the bound
@@ -128,6 +129,10 @@ const CAREER = [
   { metricId: 106, subjectKey: A, dim: '', value: 0.4, valueKey: '', n: 12 },
   { metricId: 107, subjectKey: A, dim: '', value: null, valueKey: '', n: 0 },
   { metricId: 100, subjectKey: B, dim: '', value: 3, valueKey: '', n: 3 },
+  // Window means (G): one row per sparkline metric except the clutch metric, which has none.
+  ...['match_kpr', 'match_dpr', 'kd', 'adr', 'match_won', 'kast', 'opening_success_rate'].map((dim) => ({
+    metricId: 110, subjectKey: A, dim, value: 14.5, valueKey: '', n: 20,
+  })),
 ];
 
 // Match rows for the history: player A's stored per-match values.
@@ -329,6 +334,11 @@ console.log('G. P1 sparklines: each cell draws its per-match metric, the last 20
   // minimum (y 30.00, the box's bottom) and the last is the window maximum (100.00,2.00).
   check('the window is the LAST 20: it starts at the sixth fetched value (5) and ends at 24', drawn.every((s) => pts(s)[0] === '0.00,30.00' && pts(s)[19] === '100.00,2.00'), pts(drawn[0])[0] + ' … ' + pts(drawn[0])[19]);
   check('each sparkline is 32 px tall', drawn.every((s) => s.getAttribute('viewBox') === '0 0 100 32'));
+  // The window mean (14.5) is a dashed line at its place on the window's range: the window is
+  // 5..24, so 14.5 sits at 30 - (9.5 / 19) * 28 = 16.00. Every sparkline with a mean row draws it.
+  const meanLines = (s) => [...s.querySelectorAll('line.prof-mean')];
+  check('a sparkline with a window-mean row draws one dashed line at the mean (y 16.00)', [0, 1, 2, 3, 4].every((i) => sparks[i].every((s) => meanLines(s).length === 1 && meanLines(s)[0].getAttribute('y1') === '16.00' && meanLines(s)[0].getAttribute('y2') === '16.00')) && meanLines(sparks[1][0]).length === 1 && drawn.filter((s) => meanLines(s).length === 1).length === 7, JSON.stringify(drawn.map((s) => meanLines(s).length)));
+  check('a metric with no window-mean row draws no dashed line (the clutch sparkline)', meanLines(sparks[5][0]).length === 0);
   m.cleanup();
   trendSeries = TREND_2;
   invalidate();

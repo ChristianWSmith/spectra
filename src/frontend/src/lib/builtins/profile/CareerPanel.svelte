@@ -4,8 +4,10 @@
   // each a stored career metric for the context's player. A cell shows its
   // value(s), a 32 px sparkline of the player's last SPARK_N matches (one point
   // per fetched match, the match's own stored value), a sample line from a
-  // stored count metric, and the baseline line. The view orders, labels and
-  // formats the fetched values and draws the fetched series; it computes nothing.
+  // stored count metric, and the baseline line. The window mean (the stored
+  // profile_window_mean_20 row for the metric) is a dashed line across the sparkline.
+  // The view orders, labels and formats the fetched values and draws the fetched
+  // series and means; it computes nothing.
   // No baseline metric is stored yet, so the baseline line reads "no baseline
   // yet" (the window-minus-baseline metric is not built).
 
@@ -14,6 +16,8 @@
 
   // The sparkline window: the last matches of the fetched series (the series is oldest first).
   const SPARK_N = 20;
+  // The stored window mean: one read, one row per sparkline metric (dim = the metric name).
+  const MEAN_METRIC = 'profile_window_mean_20';
 
   // The cells in DESIGN order. `label` is the spec label (strings/profiles.js).
   // `parts` are value metrics (KPR and DPR share a cell). `sample` is the count
@@ -34,13 +38,17 @@
   // The sparkline's drawing: the fetched values scaled into a 100 x 32 box
   // (x spreads the points across the width, y is the value's place in the
   // range). Only the drawing geometry is computed here, never a statistic.
-  function sparkPoints(vals) {
+  function sparkRange(vals) {
     const lo = Math.min(...vals);
-    const span = Math.max(...vals) - lo;
+    return { lo, span: Math.max(...vals) - lo };
+  }
+  function sparkY(v, { lo, span }) {
+    return span > 0 ? 30 - ((v - lo) / span) * 28 : 16;
+  }
+  function sparkPoints(vals) {
+    const range = sparkRange(vals);
     const step = vals.length > 1 ? 100 / (vals.length - 1) : 0;
-    return vals
-      .map((v, i) => `${(i * step).toFixed(2)},${(span > 0 ? 30 - ((v - lo) / span) * 28 : 16).toFixed(2)}`)
-      .join(' ');
+    return vals.map((v, i) => `${(i * step).toFixed(2)},${sparkY(v, range).toFixed(2)}`).join(' ');
   }
 
   // Opens the P2 trend section (the picker's card). The trend's metric is not
@@ -77,7 +85,7 @@
           defs = rows || [];
           wins = profile ? profile.wins : null;
           const have = new Set(defs.map((d) => d.name));
-          const names = [...new Set(CELLS.flatMap((c) => [...c.parts, c.sample]))].filter((n) => have.has(n));
+          const names = [...new Set([...CELLS.flatMap((c) => [...c.parts, c.sample]), MEAN_METRIC])].filter((n) => have.has(n));
           const next = await spectra.readMetrics(names);
           if (isCurrent()) reads = next;
           // Each sparkline's series is the match-scope series read; a failed read draws nothing.
@@ -140,10 +148,16 @@
                 });
         }
       }
-      // One sparkline per spark metric the catalog carries: the last SPARK_N fetched matches.
+      // One sparkline per spark metric the catalog carries: the last SPARK_N fetched matches,
+      // and the stored window mean as a dashed line where the fresh mean read has a row for it.
+      const meanRead = reads.get(MEAN_METRIC);
       const sparkLines = c.spark
         .filter((name) => byName.has(name))
-        .map((name) => ({ name, points: (sparks.get(name) ?? []).slice(-SPARK_N).map((p) => p.value) }))
+        .map((name) => {
+          const points = (sparks.get(name) ?? []).slice(-SPARK_N).map((p) => p.value);
+          const mean = meanRead && meanRead.state === 'fresh' ? ((meanRead.rows ?? []).find((r) => r.dim === name)?.value ?? null) : null;
+          return { name, points, meanY: mean == null || points.length === 0 ? null : sparkY(mean, sparkRange(points)).toFixed(2) };
+        })
         .filter((s) => s.points.length > 0);
       out.push({
         key: c.key,
@@ -194,6 +208,9 @@
               {:else}
                 <polyline points={sparkPoints(spark.points)} />
               {/if}
+              {#if spark.meanY != null}
+                <line class="prof-mean" x1="0" x2="100" y1={spark.meanY} y2={spark.meanY} />
+              {/if}
             </svg>
           {/each}
           <span class="prof-sample">{cell.sampleText}</span>
@@ -230,5 +247,13 @@
   .prof-spark circle {
     fill: var(--accent);
     stroke: none;
+  }
+  .prof-spark .prof-mean {
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1;
+    stroke-dasharray: 3 2;
+    opacity: 0.6;
+    vector-effect: non-scaling-stroke;
   }
 </style>
