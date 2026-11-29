@@ -45,6 +45,8 @@
       state,
       deltaText: delta === null ? DASH : formatRatePoints(delta, S.profiles.compareUnitPts),
       tone: deltaTone(delta),
+      // The stored notable flag of the difference (DESIGN 3.3): shown only with a delta.
+      notable: delta !== null && read.winRateNotable === 1,
     };
   });
   const basisText = $derived(baselineBasis(scope?.baseline, scope?.window, S.profiles));
@@ -76,7 +78,10 @@
           <td class="cmp-val">{winRate.windowText || DASH}</td>
           {#if hasBaseline}
             <td class="cmp-val">{winRate.baselineText || DASH}</td>
-            <td class="cmp-val cmp-{winRate.tone}">{winRate.deltaText}</td>
+            <td class="cmp-val cmp-{winRate.tone}">
+              {winRate.deltaText}
+              {#if winRate.notable}<span class="cmp-notable">{S.profiles.compareNotable}</span>{/if}
+            </td>
           {/if}
         </tr>
       </tbody>
@@ -106,6 +111,11 @@
   }
   .cmp-val {
     font-variant-numeric: tabular-nums;
+  }
+  .cmp-notable {
+    margin-left: 6px;
+    font-size: 11px;
+    font-weight: 600;
   }
   .cmp-good {
     color: var(--success);

@@ -140,6 +140,7 @@ export const profiles = {
   compareBasisPrevious: 'vs the {n} matches before this window',
   compareNoSet: 'No comparison set',
   compareUnitPts: 'pts',
+  compareNotable: 'notable',
   compareMetricWinRate: 'Win rate',
   compareLoading: 'Loading the comparison',
   // P1 summary cells (DESIGN 5.5). Labels are the metric titles; these are the

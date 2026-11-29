@@ -90,6 +90,39 @@ SELECT :steam_id AS subject_key, '' AS dim,
 	(SELECT 1.0 * SUM(won) / NULLIF(COUNT(*), 0) FROM window_set)
 	- (SELECT 1.0 * SUM(won) / NULLIF(COUNT(*), 0) FROM baseline_set) AS value`
 
+// profileLiveNotableWinRateSQL is the notable-difference flag of the win-rate
+// difference (DESIGN 3.3): 1 when the window's win rate differs from the
+// baseline's by at least one population standard deviation of the player's own
+// per-match win values in the baseline window, 0 otherwise. The baseline mean
+// is the baseline's win rate (each match is 0 or 1). The sd is the population
+// sd (the match z-score rule: sqrt of the mean squared deviation). NULL when the
+// baseline is empty, its sd is zero (see the 1e-9 floor the z-score metrics use),
+// or the window is empty. The 1e-9 slack keeps an exact one-sd difference from
+// failing on float rounding. One row, dim ”. Its sd is taken over the same
+// baseline set the win-rate delta reads.
+const profileLiveNotableWinRateSQL = profileLiveRanked + `,
+window_set AS (
+	SELECT won FROM mine
+	WHERE rn <= CASE WHEN :window = 'all' THEN 2147483647 ELSE CAST(:window AS INTEGER) END
+),
+baseline_set AS (
+	SELECT won FROM mine
+	WHERE CASE :baseline
+		WHEN 'all_other' THEN rn > CASE WHEN :window = 'all' THEN 2147483647 ELSE CAST(:window AS INTEGER) END
+		WHEN 'same_map' THEN rn > CASE WHEN :window = 'all' THEN 2147483647 ELSE CAST(:window AS INTEGER) END
+		WHEN 'previous' THEN rn > CAST(:window AS INTEGER) AND rn <= 2 * CAST(:window AS INTEGER)
+		ELSE 0 END
+),
+base AS (SELECT AVG(won) AS m FROM baseline_set),
+base_sd AS (SELECT SQRT(AVG((b.won - base.m) * (b.won - base.m))) AS s FROM baseline_set b, base)
+SELECT :steam_id AS subject_key, '' AS dim,
+	CASE WHEN (SELECT COUNT(*) FROM window_set) > 0
+		AND (SELECT COUNT(*) FROM baseline_set) > 0
+		AND (SELECT s FROM base_sd) > 1e-9
+		THEN CASE WHEN ABS(1.0 * (SELECT SUM(won) FROM window_set) / (SELECT COUNT(*) FROM window_set) - (SELECT m FROM base))
+			>= (SELECT s FROM base_sd) - 1e-9 THEN 1.0 ELSE 0.0 END
+	END AS value`
+
 // profileLiveSetsSQL is the window set and the baseline set as two CTEs over
 // the ranked matches: each row carries the match_id and the per-match columns
 // the cell deltas read (won, entry_kills, entry_deaths). The same rank rules as
@@ -259,10 +292,14 @@ type ProfileSet struct {
 // career_unused_utility_per_round, career_blind_kills, career_flash_assists,
 // career_self_flashes); a cell with no entry has no live baseline.
 type ProfileScopeValues struct {
-	Window       ProfileSet         `json:"window"`
-	Baseline     *ProfileSet        `json:"baseline"`
-	WinRateDelta *float64           `json:"winRateDelta"`
-	CellDeltas   map[string]float64 `json:"cellDeltas"`
+	Window       ProfileSet  `json:"window"`
+	Baseline     *ProfileSet `json:"baseline"`
+	WinRateDelta *float64    `json:"winRateDelta"`
+	// WinRateNotable is the notable-difference flag of the win-rate delta
+	// (profileLiveNotableWinRateSQL): 1 notable, 0 not, nil when there is no
+	// baseline or the flag is NULL.
+	WinRateNotable *float64           `json:"winRateNotable"`
+	CellDeltas     map[string]float64 `json:"cellDeltas"`
 }
 
 // RunProfileLive evaluates the P1 summary for scope.SteamID: the window set,
@@ -289,6 +326,11 @@ func RunProfileLive(ctx context.Context, st *store.Store, scope LiveScope) (Prof
 		return out, err
 	}
 	out.WinRateDelta = delta
+	notable, err := runProfileDelta(ctx, st, profileLiveNotableWinRateSQL, scope)
+	if err != nil {
+		return out, err
+	}
+	out.WinRateNotable = notable
 	out.CellDeltas = map[string]float64{}
 	if delta != nil {
 		out.CellDeltas["win_pct"] = *delta
