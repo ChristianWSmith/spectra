@@ -125,7 +125,7 @@ var builtinSeed = []struct {
 		scope:          "match",
 		format:         "percent",
 		shortName:      "",
-		interpretation: "trade kills / trade opportunities, NULL below 10 opportunities (DESIGN 4.4 Trade success rate)",
+		interpretation: "trade kills / trade opportunities, NULL with no opportunities (DESIGN 4.4 Trade success rate)",
 		// join_test.go TestJoinedAcceptanceRatio's seed math: ratio =
 		// 3i/30i = 0.1 for i ≤ 6; Grace's stored opps = 0 and Heidi's
 		// absent row both surface as Value 0 beside N.
@@ -377,7 +377,7 @@ var builtinSeed = []struct {
 		// Heidi (absent row) are NULL → 0.
 		name: "trade_attempt_rate", expr: "SELECT ps.steam_id AS subject_key, '' AS dim, 1.0*COALESCE(mto.attempts, 0) / mto.opps AS value FROM player_stats ps LEFT JOIN match_trade_opps mto ON mto.match_id = ps.match_id AND mto.steam_id = ps.steam_id WHERE ps.match_id = :match_id AND ps.steam_id <> '' AND NOT is_bot_key(ps.steam_id)",
 		scope: "match", format: "percent", shortName: "",
-		interpretation: "trade attempts / trade opportunities, NULL below 10 opportunities (corpus: 0.1 for i ≤ 6)",
+		interpretation: "trade attempts / trade opportunities, NULL with no opportunities (corpus: 0.1 for i ≤ 6)",
 		rows:           8, wantValues: []float64{0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0, 0},
 		wantLabels: eightLabels,
 	},
@@ -1030,7 +1030,7 @@ var builtinSeed = []struct {
 	{
 		name: "matchup_kd", expr: `WITH ek AS (SELECT e.match_id AS match_id, e.round AS round, e.attacker AS attacker, e.victim AS victim, sa.side AS a_side, sv.side AS v_side FROM events AS e LEFT JOIN round_player_sides AS sa ON sa.match_id = e.match_id AND sa.round = e.round AND sa.steam_id = e.attacker LEFT JOIN round_player_sides AS sv ON sv.match_id = e.match_id AND sv.round = e.round AND sv.steam_id = e.victim WHERE e.kind = 'kill' AND e.post_match = 0 AND e.attacker <> '' AND e.victim <> '' AND e.attacker <> e.victim), mt AS (SELECT o.steam_id AS opp, me.match_id AS mid, me.round AS rnd FROM round_player_sides AS me JOIN round_player_sides AS o ON o.match_id = me.match_id AND o.round = me.round AND o.side <> '' AND o.side <> me.side AND o.steam_id <> :steam_id JOIN players AS pl ON pl.match_id = o.match_id AND pl.steam_id = o.steam_id AND pl.is_bot = 0 WHERE me.steam_id = :steam_id AND me.side <> ''), ms AS (SELECT opp, COUNT(DISTINCT mid) AS matches, COUNT(*) AS rounds FROM mt GROUP BY opp), kc AS (SELECT ek.victim AS opp, COUNT(*) AS n FROM ek WHERE ek.attacker = :steam_id AND ek.a_side <> '' AND ek.v_side <> '' AND ek.a_side <> ek.v_side GROUP BY ek.victim), dc AS (SELECT ek.attacker AS opp, COUNT(*) AS n FROM ek WHERE ek.victim = :steam_id AND ek.a_side <> '' AND ek.v_side <> '' AND ek.a_side <> ek.v_side GROUP BY ek.attacker) SELECT :steam_id AS subject_key, ms.opp AS dim, 1.0 * COALESCE(kc.n, 0) / MAX(COALESCE(dc.n, 0), 1) AS value FROM ms LEFT JOIN kc ON kc.opp = ms.opp LEFT JOIN dc ON dc.opp = ms.opp`,
 		scope: "profile", partition: "opponent", format: "float2", shortName: "",
-		interpretation: "opponent rows per player (humans only); NULL below 3 matches or 30 meeting rounds",
+		interpretation: "opponent rows per player (humans only); NULL with no meeting rounds",
 		rows:           32, wantValues: []float64{1.0, 0, 0, 0, 0, 1.0, 0, 0, 0, 0, 1.0, 0, 0, 0, 0, 1.0, 1.0, 0, 0, 0, 0, 1.0, 0, 0, 0, 0, 1.0, 0, 0, 0, 0, 1.0},
 		wantDims: []string{"76561198000000005", "76561198000000006", "76561198000000007", "76561198000000008", "76561198000000005", "76561198000000006", "76561198000000007", "76561198000000008", "76561198000000005", "76561198000000006", "76561198000000007", "76561198000000008", "76561198000000005", "76561198000000006", "76561198000000007", "76561198000000008", "76561198000000001", "76561198000000002", "76561198000000003", "76561198000000004", "76561198000000001", "76561198000000002", "76561198000000003", "76561198000000004", "76561198000000001", "76561198000000002", "76561198000000003", "76561198000000004", "76561198000000001", "76561198000000002", "76561198000000003", "76561198000000004"},
 	},
@@ -1300,7 +1300,7 @@ var builtinSeed = []struct {
 	{
 		name: "flash_success_rate", expr: "WITH fl AS (SELECT u.match_id AS match_id, u.round AS round, u.seq AS fseq, u.thrower AS thrower, st.side AS t_side, u.tick AS dtick, u.tick + 5000 * COALESCE(NULLIF(m.tick_rate, 0), 64) / 1000.0 AS dend FROM utility_events AS u JOIN matches AS m ON m.id = u.match_id LEFT JOIN round_player_sides AS st ON st.match_id = u.match_id AND st.round = u.round AND st.steam_id = u.thrower WHERE u.match_id = :match_id AND u.kind = 'flash'), bn AS (SELECT e.match_id AS match_id, e.round AS round, e.tick AS tick, e.attacker AS attacker, e.victim AS victim, CASE WHEN json_valid(e.detail_json) THEN COALESCE(CAST(json_extract(e.detail_json, '$.flashDurationMs') AS INTEGER), 0) ELSE 0 END AS dur, sa.side AS a_side, sv.side AS v_side FROM events AS e LEFT JOIN round_player_sides sa ON sa.match_id = e.match_id AND sa.round = e.round AND sa.steam_id = e.attacker LEFT JOIN round_player_sides sv ON sv.match_id = e.match_id AND sv.round = e.round AND sv.steam_id = e.victim WHERE e.match_id = :match_id AND e.kind = 'blind' AND e.post_match = 0), fb AS (SELECT fl.fseq AS fseq, fl.match_id AS match_id, fl.round AS round, fl.thrower AS thrower, fl.t_side AS t_side, fl.dend AS dend, bn.victim AS victim, bn.tick AS btick, bn.dur AS dur, CASE WHEN bn.dur >= 300 THEN 1 ELSE 0 END AS floor_ok, 4870 AS cap_ms, bn.a_side AS a_side, bn.v_side AS v_side FROM fl JOIN bn ON bn.match_id = fl.match_id AND bn.round = fl.round AND bn.attacker = fl.thrower AND bn.tick >= fl.dtick AND bn.tick <= fl.dend), ft AS (SELECT thrower AS steam_id, COUNT(*) AS n FROM fl GROUP BY thrower), sc AS (SELECT thrower AS steam_id, COUNT(DISTINCT fseq) AS n FROM fb WHERE NOT (COALESCE(a_side, '') <> '' AND a_side = v_side) AND victim <> '' AND victim <> thrower AND floor_ok = 1 GROUP BY thrower) SELECT ps.steam_id AS subject_key, '' AS dim, 1.0 * COALESCE(sc.n, 0) / ft.n AS value FROM player_stats ps LEFT JOIN ft ON ft.steam_id = ps.steam_id LEFT JOIN sc ON sc.steam_id = ps.steam_id WHERE ps.match_id = :match_id AND ps.steam_id <> '' AND NOT is_bot_key(ps.steam_id)",
 		scope: "match", format: "percent", shortName: "",
-		interpretation: "flashes blinding an enemy for 0.3 s or more ÷ flashes thrown; NULL under 10 flashes",
+		interpretation: "flashes blinding an enemy for 0.3 s or more ÷ flashes thrown; NULL with no flashes thrown",
 		rows:           0,
 	},
 	{
@@ -1342,7 +1342,7 @@ var builtinSeed = []struct {
 	{
 		name: "he_damage_per_he", expr: "WITH ht AS (SELECT thrower AS steam_id, COUNT(*) AS n, SUM(damage) AS dmg FROM utility_events WHERE match_id = :match_id AND kind = 'he' GROUP BY thrower) SELECT ps.steam_id AS subject_key, '' AS dim, 1.0 * ht.dmg / ht.n AS value FROM player_stats ps LEFT JOIN ht ON ht.steam_id = ps.steam_id WHERE ps.match_id = :match_id AND ps.steam_id <> '' AND NOT is_bot_key(ps.steam_id)",
 		scope: "match", format: "float1", shortName: "",
-		interpretation: "HE damage to enemies ÷ HE detonations; NULL under 5 HE",
+		interpretation: "HE damage to enemies ÷ HE detonations; NULL with no HE detonations",
 		rows:           0,
 	},
 	{
@@ -1441,7 +1441,7 @@ var builtinSeed = []struct {
 	{
 		name: "match_kd_gated", expr: `SELECT ps.steam_id AS subject_key, '' AS dim, 1.0*COALESCE(f.kills, 0) / MAX(COALESCE(f.deaths, 0), 1) AS value FROM player_stats ps LEFT JOIN (WITH k AS (SELECT e.match_id, e.round, e.attacker, e.victim, e.assister, e.weapon, e.headshot, e.assisted_flash, (e.victim <> '' AND e.attacker = e.victim AND e.weapon = 'World' AND dc.attacker IS NOT NULL) AS fake, sa.side AS a_side, sv.side AS v_side, ss.side AS s_side FROM events e LEFT JOIN (SELECT DISTINCT match_id, attacker, tick FROM events WHERE match_id = :match_id AND kind = 'player_disconnect') dc ON dc.match_id = e.match_id AND dc.attacker = e.victim AND dc.tick = e.tick LEFT JOIN round_player_sides sa ON sa.match_id = e.match_id AND sa.round = e.round AND sa.steam_id = e.attacker LEFT JOIN round_player_sides sv ON sv.match_id = e.match_id AND sv.round = e.round AND sv.steam_id = e.victim LEFT JOIN round_player_sides ss ON ss.match_id = e.match_id AND ss.round = e.round AND ss.steam_id = e.assister WHERE e.match_id = :match_id AND e.kind = 'kill' AND e.post_match = 0), ek AS (SELECT * FROM k WHERE attacker <> '' AND attacker <> victim AND NOT (COALESCE(a_side, '') <> '' AND a_side = v_side)) SELECT match_id, steam_id, SUM(CASE WHEN f = 'kills' THEN n END) AS kills, SUM(CASE WHEN f = 'deaths' THEN n END) AS deaths FROM (SELECT match_id, attacker AS steam_id, 'kills' AS f, COUNT(*) AS n FROM ek GROUP BY match_id, attacker UNION ALL SELECT match_id, victim AS steam_id, 'deaths' AS f, COUNT(*) AS n FROM k WHERE victim <> '' GROUP BY match_id, victim) GROUP BY match_id, steam_id) f ON f.match_id = ps.match_id AND f.steam_id = ps.steam_id WHERE ps.match_id = :match_id AND ps.steam_id <> '' AND NOT is_bot_key(ps.steam_id)`,
 		scope: "match", format: "float2", shortName: "",
-		interpretation: "K/D per match, NULL below the record round minimum (10 rounds) and with no deaths",
+		interpretation: "K/D per match, NULL with no deaths (deaths floored at one)",
 		rows:           8, wantAll: 2,
 		wantLabels: eightLabels,
 	},
@@ -1526,7 +1526,7 @@ var builtinSeed = []struct {
 	{
 		name: "aim_spray_accuracy", expr: `WITH hx AS (SELECT e.match_id AS match_id, e.tick AS tick, e.hitgroup AS hitgroup FROM events AS e LEFT JOIN round_player_sides sa ON sa.match_id = e.match_id AND sa.round = e.round AND sa.steam_id = e.attacker LEFT JOIN round_player_sides sv ON sv.match_id = e.match_id AND sv.round = e.round AND sv.steam_id = e.victim WHERE e.attacker = :steam_id AND e.attacker <> '' AND e.kind = 'damage' AND e.post_match = 0 AND e.victim <> '' AND e.attacker <> e.victim AND e.weapon NOT IN ('HE Grenade', 'Flashbang', 'Smoke Grenade', 'Molotov', 'Incendiary Grenade', 'Decoy Grenade') AND NOT (COALESCE(sa.side, '') <> '' AND sa.side = sv.side)), sx AS (SELECT e.match_id AS match_id, e.round AS round, e.seq AS seq, e.tick AS tick, m.tick_rate AS tr FROM events AS e JOIN matches AS m ON m.id = e.match_id WHERE e.attacker = :steam_id AND e.kind = 'weapon_fire' AND e.post_match = 0 AND e.weapon NOT IN ('HE Grenade', 'Flashbang', 'Smoke Grenade', 'Molotov', 'Incendiary Grenade', 'Decoy Grenade')), gx AS (SELECT match_id, round, tick, seq, tr, CASE WHEN LAG(tick) OVER (PARTITION BY match_id, round ORDER BY tick, seq) IS NULL OR tick - LAG(tick) OVER (PARTITION BY match_id, round ORDER BY tick, seq) >= 1000 * COALESCE(NULLIF(tr, 0), 64) / 1000.0 THEN 1 ELSE 0 END AS nr FROM sx), rx AS (SELECT match_id, round, tick, seq, SUM(nr) OVER (PARTITION BY match_id, round ORDER BY tick, seq) AS rid FROM gx), bx AS (SELECT match_id, round, tick, seq, COUNT(*) OVER (PARTITION BY match_id, round, rid) AS n FROM rx), sb AS (SELECT match_id, round, tick, seq FROM bx WHERE n >= 4), hb AS (SELECT COUNT(*) AS n FROM hx JOIN sb ON sb.match_id = hx.match_id AND sb.tick = hx.tick), nb AS (SELECT COUNT(*) AS n FROM sb) SELECT :steam_id AS subject_key, '' AS dim, 1.0 * (SELECT n FROM hb) / (SELECT n FROM nb) AS value`,
 		scope: "profile", format: "percent", shortName: "",
-		interpretation: "hits ÷ shots inside bursts of at least 4 shots under 1 s apart, NULL under 30 burst shots",
+		interpretation: "hits ÷ shots inside bursts of at least 4 shots under 1 s apart, NULL with no burst shots",
 		rows:           8, wantAll: math.NaN(),
 	},
 	{

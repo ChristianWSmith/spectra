@@ -120,7 +120,6 @@ export const profiles = {
   compareBasisOwn: 'vs your other matches',
   compareBasisSameMap: 'vs your other matches on this map',
   compareBasisPrevious: 'vs the {n} matches before this window',
-  compareNoBaseline: 'no baseline yet ({n} of {min} matches)',
   compareNoSet: 'No comparison set',
   compareUnitPts: 'pts',
   compareMetricWinRate: 'Win rate',

@@ -6,21 +6,17 @@
 // (metrics.profileLiveWinRateDeltaSQL). This file only decides what to show and
 // formats the returned numbers. It subtracts nothing.
 
-/** The sample a baseline needs in the window before a delta is shown (DESIGN 3.1). */
-export const BASELINE_MIN_MATCHES = 10;
-
 /**
  * comparisonState says what a comparison cell can show.
- *   'none'  no baseline set (the scope chose 'none', or the read gave none)
- *   'thin'  the window has fewer than BASELINE_MIN_MATCHES matches: show the
- *           value and "no baseline yet", no delta
- *   'ok'    a delta can be shown (both rates present)
+ *   'none'  no comparison set: no baseline (the scope chose 'none', or the read
+ *           gave none), or the window has no matches
+ *   'ok'    a delta can be shown (both rates present, the window has matches)
  * A rate with an empty denominator is missing, so its cell is 'none'.
  */
 export function comparisonState(windowMatches, baseline, windowValue, baselineValue) {
   if (!baseline) return 'none';
   if (!Number.isFinite(windowValue) || !Number.isFinite(baselineValue)) return 'none';
-  if (!Number.isFinite(windowMatches) || windowMatches < BASELINE_MIN_MATCHES) return 'thin';
+  if (!Number.isFinite(windowMatches) || windowMatches <= 0) return 'none';
   return 'ok';
 }
 

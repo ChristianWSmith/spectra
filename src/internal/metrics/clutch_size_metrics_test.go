@@ -201,7 +201,7 @@ func clutchFixtureStore(t *testing.T) *store.Store {
 }
 
 // clutchRunExpr is the stored run form of one metric, with an optional
-// replacement applied (used to show the gate at another minimum).
+// replacement applied (the callers pass empty strings: no replacement).
 func clutchRunExpr(t *testing.T, st *store.Store, name string, old, repl string) string {
 	t.Helper()
 	def, err := st.GetMetricByName(name)

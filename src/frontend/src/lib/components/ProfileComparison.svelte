@@ -5,7 +5,7 @@
   // computed in SQL; this component only displays it.
   import { getProfileScope, errText } from '../services.js';
   import { fmtMetric, DASH } from '../fmt.js';
-  import { comparisonState, formatRatePoints, deltaTone, BASELINE_MIN_MATCHES } from '../profilecompare.js';
+  import { comparisonState, formatRatePoints, deltaTone } from '../profilecompare.js';
   import * as S from '../strings/index.js';
   import { fill } from '../strings/index.js';
 
@@ -50,7 +50,6 @@
       windowText: w ? fmtMetric(w.winRate, 'percent') : '',
       baselineText: b ? fmtMetric(b.winRate, 'percent') : '',
       state,
-      thinText: fill(S.profiles.compareNoBaseline, { n: w ? w.matches : 0, min: BASELINE_MIN_MATCHES }),
       deltaText: delta === null ? DASH : formatRatePoints(delta, S.profiles.compareUnitPts),
       tone: deltaTone(delta),
     };
@@ -83,12 +82,8 @@
           <th scope="row">{S.profiles.compareMetricWinRate}</th>
           <td class="cmp-val">{winRate.windowText || DASH}</td>
           {#if hasBaseline}
-            {#if winRate.state === 'thin'}
-              <td class="cmp-thin" colspan="2">{winRate.thinText}</td>
-            {:else}
-              <td class="cmp-val">{winRate.baselineText || DASH}</td>
-              <td class="cmp-val cmp-{winRate.tone}">{winRate.deltaText}</td>
-            {/if}
+            <td class="cmp-val">{winRate.baselineText || DASH}</td>
+            <td class="cmp-val cmp-{winRate.tone}">{winRate.deltaText}</td>
           {/if}
         </tr>
       </tbody>
@@ -124,8 +119,5 @@
   }
   .cmp-bad {
     color: var(--danger);
-  }
-  .cmp-thin {
-    opacity: 0.7;
   }
 </style>

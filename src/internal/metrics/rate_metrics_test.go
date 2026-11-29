@@ -15,7 +15,7 @@ import (
 //	  in the rounds table with no player rows (S was not on a team): not a round of S.
 //	  Round 25 has no winner: its buy is not counted in the buy-class rates.
 //	match 3 (de_c), rounds 1-2: S ct, O1 t. No round_side_classes rows: the buy-class
-//	  rates skip these rounds. Two rounds sit under the per-round minimum (NULL).
+//	  rates skip these rounds.
 //
 // Buy classes of S's side (and M's), by round:
 //
@@ -299,8 +299,8 @@ func TestBuyClassWinRate(t *testing.T) {
 	wantTeamValues(t, "buy_class_win_rate", rateRun(t, st, "buy_class_win_rate", rateMate), want)
 }
 
-// Eco and force (DESIGN 4.6): 4 wins of 9 rounds (eco 3 of 5, force 1 of 4). Above the
-// 3-round minimum, so it is a value even though neither class alone reaches 10.
+// Eco and force (DESIGN 4.6): 4 wins of 9 rounds (eco 3 of 5, force 1 of 4). It is a value
+// with no sample minimum, even though neither class alone reaches 10.
 func TestEcoForceWinRate(t *testing.T) {
 	st := rateStore(t)
 	wantTeamValues(t, "eco_force_win_rate", rateRun(t, st, "eco_force_win_rate", rateSubject), map[string]*float64{"": fp(4.0 / 9.0)})

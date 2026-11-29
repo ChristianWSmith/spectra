@@ -70,7 +70,7 @@ func clutchMetric(t *testing.T, s *Store, name string, id int64) map[string]floa
 			t.Fatalf("scan %s: %v", name, err)
 		}
 		if !v.Valid {
-			continue // NULL: no value for this subject (under its minimum)
+			continue // NULL: no value for this subject (zero denominator)
 		}
 		out[subj] = v.Float64
 	}

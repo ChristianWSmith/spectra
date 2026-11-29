@@ -5,12 +5,12 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import * as compare from './profilecompare.js';
-import { comparisonState, formatRatePoints, deltaTone, BASELINE_MIN_MATCHES } from './profilecompare.js';
+import { comparisonState, formatRatePoints, deltaTone } from './profilecompare.js';
 
-test('a baseline needs at least 10 matches in the window', () => {
-  assert.equal(BASELINE_MIN_MATCHES, 10);
+test('any window with matches and a baseline is ok; no matches or no baseline is none', () => {
   assert.equal(comparisonState(10, true, 0.5, 0.4), 'ok');
-  assert.equal(comparisonState(9, true, 0.5, 0.4), 'thin');
+  assert.equal(comparisonState(1, true, 0.5, 0.4), 'ok');
+  assert.equal(comparisonState(0, true, 0.5, 0.4), 'none');
   assert.equal(comparisonState(40, null, 0.5, 0.4), 'none');
   assert.equal(comparisonState(40, true, null, 0.4), 'none');
   assert.equal(comparisonState(40, true, 0.5, null), 'none');
