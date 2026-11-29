@@ -18,6 +18,7 @@
   import ProfileComparison from '../components/ProfileComparison.svelte';
   import { buildHash } from '../router.js';
   import { PROFILE_SCOPE_DEFAULTS, parseProfileScope, profileScopeQuery } from '../profilescope.js';
+  import { activeProfileScope } from '../profilescopeactive.svelte.js';
 
   // query is the route's own (?back= origin for the return trip).
   // profileBackTarget (lib/nav.js) resolves it.
@@ -88,6 +89,10 @@
   // The Profile's scope (DESIGN 5.2) lives in the route's query. Its keys are
   // profilescope.js's; the rest of the query (?back=) is kept as it is.
   const scope = $derived(parseProfileScope(query));
+  // The panels that show a window-versus-baseline value read the active scope (a module state, not the context).
+  $effect(() => {
+    activeProfileScope.value = scope;
+  });
   function setScope(next) {
     const rest = { ...(query || {}) };
     for (const key of Object.keys(PROFILE_SCOPE_DEFAULTS)) delete rest[key];

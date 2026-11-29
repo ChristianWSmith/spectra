@@ -128,6 +128,11 @@ export const profiles = {
   // cell's own lines and separators.
   p1PairSep: ' / ',
   p1NoBaseline: 'no baseline yet',
+  // The favourable direction of a cell's baseline line (the cell's declaration,
+  // read by CareerPanel): a rise is favourable for a 'higher' cell, a fall for a
+  // 'lower' one (DPR). The value is the direction word itself.
+  p1DirectionHigher: 'higher',
+  p1DirectionLower: 'lower',
   p1LabelRates: 'KPR and DPR',
   p1LabelKdAdr: 'K/D and ADR',
   p1LabelWin: 'Win rate',

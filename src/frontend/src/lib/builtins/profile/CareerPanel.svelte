@@ -1,5 +1,5 @@
 <script>
-  import { loadThen, whileCurrent, liveMetrics, fmtMetric, fmtInt, DASH, S, StatCard, MetricCell, loadProfile, readCell, getCareerTrend } from 'spectra/helpers';
+  import { loadThen, whileCurrent, liveMetrics, fmtMetric, fmtInt, DASH, S, StatCard, MetricCell, loadProfile, readCell, getCareerTrend, getProfileScope, activeProfileScope, baselineBasis, formatCellDelta, deltaTone, displayScale } from 'spectra/helpers';
   // Summary cells (builtin profile panel, DESIGN 5.5): the six headline rates,
   // each a stored career metric for the context's player. A cell shows its
   // value(s), a 32 px sparkline of the player's last SPARK_N matches (one point
@@ -8,8 +8,11 @@
   // profile_window_mean_20 row for the metric) is a dashed line across the sparkline.
   // The view orders, labels and formats the fetched values and draws the fetched
   // series and means; it computes nothing.
-  // No baseline metric is stored yet, so the baseline line reads "no baseline
-  // yet" (the window-minus-baseline metric is not built).
+  // The baseline line is the cell's window-minus-baseline metric, fetched live with
+  // the Profile's scope (getProfileScope's cellDeltas). The view colours it by the
+  // sign and the cell's declared direction (catalog p1Better). A cell with no live
+  // baseline (KPR, DPR, K/D, ADR and clutch win %: their kill, damage and clutch
+  // folds need a match id, see profile_live.go) reads "no baseline yet".
 
   let { spectra, context } = $props();
   const steamId = $derived(context.steamId);
@@ -26,6 +29,18 @@
   // cell whose section (P2 trend) exists: a click opens it. The sections for
   // P4 (openings), P5 (clutch) and P9 (K/D, ADR) do not exist yet, so those
   // cells are not links. A cell is left out when the catalog lacks any of its metrics.
+  // The favourable direction of each cell metric: a 'higher' cell is favourable
+  // when its baseline delta rises, a 'lower' cell (DPR) when it falls. Declared in the catalog.
+  const BETTER = {
+    career_kpr: S.profiles.p1DirectionHigher,
+    career_dpr: S.profiles.p1DirectionLower,
+    career_kd: S.profiles.p1DirectionHigher,
+    career_adr: S.profiles.p1DirectionHigher,
+    win_pct: S.profiles.p1DirectionHigher,
+    career_kast: S.profiles.p1DirectionHigher,
+    career_opening_rate: S.profiles.p1DirectionHigher,
+    career_clutch_win_rate: S.profiles.p1DirectionHigher,
+  };
   const CELLS = [
     { key: 'rates', label: 'p1LabelRates', parts: ['career_kpr', 'career_dpr'], sample: 'career_matches', line: 'matches', trend: true, spark: ['match_kpr', 'match_dpr'] },
     { key: 'kd-adr', label: 'p1LabelKdAdr', parts: ['career_kd', 'career_adr'], sample: 'career_matches', line: 'matches', trend: false, spark: ['kd', 'adr'] },
@@ -62,6 +77,8 @@
   let reads = $state(new Map());
   // The per-match series behind the sparklines, by metric name (oldest first).
   let sparks = $state(new Map());
+  // The live window-minus-baseline value per cell metric (cellDeltas of the Profile's scope read).
+  let deltas = $state({});
   const sweep = liveMetrics();
 
   // The player the shown values belong to (plain: it only gates the reset).
@@ -69,6 +86,7 @@
   $effect(() =>
     whileCurrent((isCurrent) => {
       sweep.reload;
+      const sc = activeProfileScope.value;
       const sid = steamId;
       const newPlayer = sid !== loadedFor;
       loadedFor = sid;
@@ -99,6 +117,12 @@
             ),
           );
           if (isCurrent()) sparks = new Map(sparkNames.map((n, i) => [n, series[i] || []]));
+          // The baseline values, from the Profile's scope; a failed read leaves every cell at "no baseline yet".
+          const scopeRead = await getProfileScope(sid, sc).catch((e) => {
+            spectra.report(e);
+            return null;
+          });
+          if (isCurrent()) deltas = scopeRead?.cellDeltas ?? {};
         },
         (e) => spectra.report(e),
       );
@@ -109,12 +133,14 @@
   // and the sample line, all from the fetched reads.
   const cells = $derived.by(() => {
     const byName = new Map(defs.map((d) => [d.name, d]));
+    const scope = activeProfileScope.value;
     const out = [];
     for (const c of CELLS) {
       const all = [...c.parts, c.sample];
       if (!all.every((n) => byName.has(n))) continue;
       const parts = c.parts.map((name) => {
         const def = byName.get(name);
+        const delta = deltas[name];
         return {
           name,
           doc: def.doc || name,
@@ -122,8 +148,15 @@
           pres: readCell(def, reads.get(name), sweep.progress),
           format: (v) => fmtMetric(v, def.format),
           chip: sweep.chip(def),
+          delta: Number.isFinite(delta) ? delta : null,
+          deltaText: formatCellDelta(delta, def.format, S.profiles.compareUnitPts, (v) => fmtMetric(v, def.format)),
+          tone: deltaTone(delta, BETTER[name] ?? S.profiles.p1DirectionHigher, displayScale(def.format)),
         };
       });
+      // The baseline line shows only when every part has its delta; otherwise the cell reads "no baseline yet".
+      const baseline = parts.every((p) => p.delta !== null)
+        ? { deltas: parts.map((p) => ({ name: p.name, text: p.deltaText, tone: p.tone })), basis: baselineBasis(scope.baseline, scope.window, S.profiles) }
+        : null;
       const sampleDef = byName.get(c.sample);
       const n = readCell(sampleDef, reads.get(c.sample), sweep.progress).value ?? null;
       let sampleText = DASH;
@@ -167,6 +200,7 @@
         parts,
         sampleText,
         sparkLines,
+        baseline,
         trend: c.trend,
       });
     }
@@ -214,7 +248,17 @@
             </svg>
           {/each}
           <span class="prof-sample">{cell.sampleText}</span>
-          <span class="prof-baseline muted">{S.profiles.p1NoBaseline}</span>
+          <span class="prof-baseline">
+            {#if cell.baseline}
+              {#each cell.baseline.deltas as d, i (d.name)}
+                {#if i > 0}<span class="prof-pair-sep">{S.profiles.p1PairSep}</span>{/if}
+                <span class={d.tone ? `cmp-${d.tone}` : ''}>{d.text}</span>
+              {/each}
+              <span class="muted">{cell.baseline.basis}</span>
+            {:else}
+              <span class="muted">{S.profiles.p1NoBaseline}</span>
+            {/if}
+          </span>
         {/snippet}
       </StatCard>
     {/each}
@@ -229,6 +273,12 @@
   .prof-baseline {
     display: block;
     font-size: 12px;
+  }
+  .cmp-good {
+    color: var(--success);
+  }
+  .cmp-bad {
+    color: var(--danger);
   }
   .prof-spark {
     display: block;

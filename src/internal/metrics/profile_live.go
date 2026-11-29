@@ -27,7 +27,8 @@ import (
 
 // profileLiveRanked is the player's matches, most recent first, as a CTE.
 const profileLiveRanked = `WITH mine AS (
-	SELECT ps.won AS won,
+	SELECT ps.match_id AS match_id, ps.won AS won,
+		ps.entry_kills AS entry_kills, ps.entry_deaths AS entry_deaths,
 		ROW_NUMBER() OVER (
 			ORDER BY (m.patch_version = 0) DESC, m.patch_version DESC,
 				m.extracted_at DESC, m.id DESC
@@ -86,6 +87,60 @@ SELECT :steam_id AS subject_key, '' AS dim,
 	(SELECT 1.0 * SUM(won) / NULLIF(COUNT(*), 0) FROM window_set)
 	- (SELECT 1.0 * SUM(won) / NULLIF(COUNT(*), 0) FROM baseline_set) AS value`
 
+// profileLiveSetsSQL is the window set and the baseline set as two CTEs over
+// the ranked matches: each row carries the match_id and the per-match columns
+// the cell deltas read (won, entry_kills, entry_deaths). The same rank rules as
+// the statements above; the baseline never contains a window match.
+const profileLiveSetsSQL = profileLiveRanked + `,
+window_set AS (
+	SELECT match_id, won, entry_kills, entry_deaths FROM mine
+	WHERE rn <= CASE WHEN :window = 'all' THEN 2147483647 ELSE CAST(:window AS INTEGER) END
+),
+baseline_set AS (
+	SELECT match_id, won, entry_kills, entry_deaths FROM mine
+	WHERE CASE :baseline
+		WHEN 'all_other' THEN rn > CASE WHEN :window = 'all' THEN 2147483647 ELSE CAST(:window AS INTEGER) END
+		WHEN 'same_map' THEN rn > CASE WHEN :window = 'all' THEN 2147483647 ELSE CAST(:window AS INTEGER) END
+		WHEN 'previous' THEN rn > CAST(:window AS INTEGER) AND rn <= 2 * CAST(:window AS INTEGER)
+		ELSE 0 END
+)`
+
+// profileLiveKastDeltaSQL is the KAST cell's metric (career_kast): the window's
+// KAST flags over its rounds minus the baseline's, pooled over the rounds
+// (SUM(kast) / COUNT(rounds) of player_round_stats, the career ratio's stored
+// sums). NULL when either set has no rounds.
+const profileLiveKastDeltaSQL = profileLiveSetsSQL + `
+SELECT :steam_id AS subject_key, '' AS dim,
+	(SELECT 1.0 * SUM(r.kast) / NULLIF(COUNT(*), 0)
+		FROM player_round_stats r JOIN window_set w ON w.match_id = r.match_id
+		WHERE r.steam_id = :steam_id)
+	- (SELECT 1.0 * SUM(r.kast) / NULLIF(COUNT(*), 0)
+		FROM player_round_stats r JOIN baseline_set b ON b.match_id = r.match_id
+		WHERE r.steam_id = :steam_id) AS value`
+
+// profileLiveOpeningDeltaSQL is the opening success cell's metric
+// (career_opening_rate): the window's opening kills over its opening tags minus
+// the baseline's, pooled over the matches (SUM(entry_kills) /
+// SUM(entry_kills + entry_deaths)). NULL when a set has no opening tags.
+const profileLiveOpeningDeltaSQL = profileLiveSetsSQL + `
+SELECT :steam_id AS subject_key, '' AS dim,
+	(SELECT 1.0 * SUM(entry_kills) / NULLIF(SUM(entry_kills) + SUM(entry_deaths), 0) FROM window_set)
+	- (SELECT 1.0 * SUM(entry_kills) / NULLIF(SUM(entry_kills) + SUM(entry_deaths), 0) FROM baseline_set) AS value`
+
+// profileCellDeltaSQL lists the cells whose baseline line runs live: the metric
+// name the view reads, and its window-minus-baseline statement. The win-rate
+// delta (win_pct) is profileLiveWinRateDeltaSQL. KPR, DPR, K/D, ADR and clutch
+// win % have no entry: their kill, damage and clutch folds bind :match_id,
+// which a live set run never supplies, so they are blocked (the view shows
+// "no baseline yet" for them).
+var profileCellDeltaSQL = []struct {
+	Metric string
+	SQL    string
+}{
+	{"career_kast", profileLiveKastDeltaSQL},
+	{"career_opening_rate", profileLiveOpeningDeltaSQL},
+}
+
 // ProfileSet is one set of P1 summary values: the match count of the set and
 // its win rate. A rate is nil when its denominator is empty (no data is never
 // a zero). Win rate is a fraction (0..1), the stored percent convention.
@@ -97,17 +152,20 @@ type ProfileSet struct {
 // ProfileScopeValues is the window and, when the scope selects one, the
 // baseline set. Baseline is nil for baseline 'none'. WinRateDelta is the
 // metric window win rate minus baseline win rate; nil when there is no
-// baseline or either rate is empty.
+// baseline or either rate is empty. CellDeltas holds the window-minus-baseline
+// value of each live cell by its metric name (win_pct, career_kast,
+// career_opening_rate); a cell with no entry has no live baseline.
 type ProfileScopeValues struct {
-	Window       ProfileSet  `json:"window"`
-	Baseline     *ProfileSet `json:"baseline"`
-	WinRateDelta *float64    `json:"winRateDelta"`
+	Window       ProfileSet         `json:"window"`
+	Baseline     *ProfileSet        `json:"baseline"`
+	WinRateDelta *float64           `json:"winRateDelta"`
+	CellDeltas   map[string]float64 `json:"cellDeltas"`
 }
 
 // RunProfileLive evaluates the P1 summary for scope.SteamID: the window set,
-// and the baseline set and their win-rate difference unless scope.Baseline is
-// 'none'. Map, side and the window count apply as the scope gives them; mode
-// is 'all' (no mode column exists yet) and is not read by the statements.
+// and the baseline set and their differences unless scope.Baseline is 'none'.
+// Map, side and the window count apply as the scope gives them; mode is 'all'
+// (no mode column exists yet) and is not read by the statements.
 func RunProfileLive(ctx context.Context, st *store.Store, scope LiveScope) (ProfileScopeValues, error) {
 	var out ProfileScopeValues
 	win, err := runProfileSet(ctx, st, profileLiveWindowSQL, scope)
@@ -123,11 +181,24 @@ func RunProfileLive(ctx context.Context, st *store.Store, scope LiveScope) (Prof
 		return out, err
 	}
 	out.Baseline = &base
-	delta, err := runProfileDelta(ctx, st, scope)
+	delta, err := runProfileDelta(ctx, st, profileLiveWinRateDeltaSQL, scope)
 	if err != nil {
 		return out, err
 	}
 	out.WinRateDelta = delta
+	out.CellDeltas = map[string]float64{}
+	if delta != nil {
+		out.CellDeltas["win_pct"] = *delta
+	}
+	for _, c := range profileCellDeltaSQL {
+		d, err := runProfileDelta(ctx, st, c.SQL, scope)
+		if err != nil {
+			return out, err
+		}
+		if d != nil {
+			out.CellDeltas[c.Metric] = *d
+		}
+	}
 	return out, nil
 }
 
@@ -151,10 +222,10 @@ func runProfileSet(ctx context.Context, st *store.Store, expr string, scope Live
 	return set, nil
 }
 
-// runProfileDelta runs the win-rate difference metric for scope and returns
-// its value (nil when the statement's value is NULL).
-func runProfileDelta(ctx context.Context, st *store.Store, scope LiveScope) (*float64, error) {
-	rows, err := RunLive(ctx, st, profileLiveWinRateDeltaSQL, scope)
+// runProfileDelta runs one window-minus-baseline difference statement for scope
+// and returns its value (nil when the statement's value is NULL).
+func runProfileDelta(ctx context.Context, st *store.Store, expr string, scope LiveScope) (*float64, error) {
+	rows, err := RunLive(ctx, st, expr, scope)
 	if err != nil {
 		return nil, err
 	}

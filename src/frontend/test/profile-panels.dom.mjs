@@ -231,7 +231,7 @@ console.log('A. summary cells (P1): six cells, values, sample lines, the baselin
   check('KAST renders its percent, sample line in matches', values[3] === '70%' && samples[3] === '2 matches', values[3] + ' | ' + samples[3]);
   check('opening success renders its percent, sample in openings', values[4] === '40%' && samples[4] === '5 openings', values[4] + ' | ' + samples[4]);
   check('clutch NULL is the dash, sample in clutches', values[5] === '—' && samples[5] === '0 clutches', values[5] + ' | ' + samples[5]);
-  check('every cell carries the no-baseline line (no baseline metric is stored)', cells.every((c) => text(c.querySelector('.prof-baseline')) === 'no baseline yet'));
+  check('every cell carries the no-baseline line (no live delta is fetched)', cells.every((c) => text(c.querySelector('.prof-baseline')) === 'no baseline yet'));
   m.cleanup();
 }
 {
@@ -347,6 +347,25 @@ console.log('G. P1 sparklines: each cell draws its per-match metric, the last 20
 if (h.escaped.length) {
   failures++;
   console.log('  FAIL escaped errors: ' + h.escaped.map((e) => e && e.message).join(' | '));
+}
+// H. the cell baseline lines: the live window-minus-baseline values (getProfileScope's cellDeltas)
+// draw the signed delta and the basis, coloured by the cell's declared direction; a cell with
+// no live delta (KPR and DPR) reads "no baseline yet".
+console.log('H. cell baselines: fetched deltas, signed, coloured by direction; no delta reads no baseline yet');
+{
+  const prev = bindings.ProfileService.GetProfileScope;
+  bindings.ProfileService.GetProfileScope = () =>
+    Promise.resolve({ window: { matches: 2, winRate: 0.5 }, baseline: { matches: 2, winRate: 1 }, winRateDelta: -0.5, cellDeltas: { win_pct: -0.5, career_kast: -0.16667, career_opening_rate: 0.1 } });
+  const m = await mountComponent(panels['profile-career'], ctx(A));
+  await new Promise((r) => setTimeout(r, 0));
+  const cells = [...m.target.querySelectorAll('.stat-cell')];
+  const base = (i) => cells[i].querySelector('.prof-baseline');
+  check('win % baseline: -50 pts vs your other matches, unfavourable colour', text(base(2)) === '-50 pts vs your other matches' && !!base(2).querySelector('.cmp-bad'), text(base(2)));
+  check('KAST baseline: a fall is unfavourable (-17 pts)', text(base(3)) === '-17 pts vs your other matches' && !!base(3).querySelector('.cmp-bad'), text(base(3)));
+  check('opening baseline: a rise is favourable (+10 pts)', text(base(4)) === '+10 pts vs your other matches' && !!base(4).querySelector('.cmp-good'), text(base(4)));
+  check('KPR and DPR have no live delta: no baseline yet', text(base(0)) === 'no baseline yet', text(base(0)));
+  m.cleanup();
+  bindings.ProfileService.GetProfileScope = prev;
 }
 console.log(failures ? `\n${failures} FAILURE(S)` : '\nALL PASS');
 dom.window.close();

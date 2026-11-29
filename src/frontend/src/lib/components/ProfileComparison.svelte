@@ -5,7 +5,7 @@
   // computed in SQL; this component only displays it.
   import { getProfileScope, errText } from '../services.js';
   import { fmtMetric, DASH } from '../fmt.js';
-  import { comparisonState, formatRatePoints, deltaTone } from '../profilecompare.js';
+  import { comparisonState, formatRatePoints, deltaTone, baselineBasis } from '../profilecompare.js';
   import * as S from '../strings/index.js';
   import { fill } from '../strings/index.js';
 
@@ -32,13 +32,6 @@
       });
   });
 
-  const BASIS = {
-    all_other: () => S.profiles.compareBasisOwn,
-    same_map: () => S.profiles.compareBasisSameMap,
-    previous: () => fill(S.profiles.compareBasisPrevious, { n: scope.window }),
-    none: () => S.profiles.compareNoSet,
-  };
-
   // The one measure the comparison shows: win rate (the Profile's summary).
   // Its window and baseline values and the difference are the read's fields.
   const winRate = $derived.by(() => {
@@ -54,7 +47,7 @@
       tone: deltaTone(delta),
     };
   });
-  const basisText = $derived(BASIS[scope?.baseline] ? BASIS[scope.baseline]() : '');
+  const basisText = $derived(baselineBasis(scope?.baseline, scope?.window, S.profiles));
   const hasBaseline = $derived(scope?.baseline !== 'none');
   const windowMatches = $derived(read ? read.window.matches : null);
 </script>
