@@ -1044,6 +1044,7 @@ INSERT OR IGNORE INTO components (name, source, origin, created_at, updated_at) 
 INSERT OR IGNORE INTO components (name, source, origin, created_at, updated_at) VALUES ('match-combat', '', 'builtin', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);
 INSERT OR IGNORE INTO components (name, source, origin, created_at, updated_at) VALUES ('match-combat-kill-tags', '', 'builtin', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);
 INSERT OR IGNORE INTO components (name, source, origin, created_at, updated_at) VALUES ('match-combat-clutches', '', 'builtin', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);
+INSERT OR IGNORE INTO components (name, source, origin, created_at, updated_at) VALUES ('match-trades', '', 'builtin', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);
 INSERT OR IGNORE INTO components (name, source, origin, created_at, updated_at) VALUES ('match-economy', '', 'builtin', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);
 INSERT OR IGNORE INTO components (name, source, origin, created_at, updated_at) VALUES ('match-economy-curve', '', 'builtin', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);
 INSERT OR IGNORE INTO components (name, source, origin, created_at, updated_at) VALUES ('match-economy-cards', '', 'builtin', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);
