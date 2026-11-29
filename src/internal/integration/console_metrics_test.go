@@ -69,8 +69,8 @@ func TestBuiltinMetricsPreview(t *testing.T) {
 	if err != nil {
 		t.Fatalf("list builtins: %v", err)
 	}
-	if len(res.Rows) != 248 {
-		t.Fatalf("builtins = %d, want 248 (235 + the 13 utility seeds; 234 + profile_window_mean_20)", len(res.Rows))
+	if len(res.Rows) != 255 {
+		t.Fatalf("builtins = %d, want 255 (248 + the 7 match weapon and duel seeds; 235 + the 13 utility seeds; 234 + profile_window_mean_20)", len(res.Rows))
 	}
 	scopes := map[string]int{}
 	// A seed over an EMPTY primary or an empty corpus table honestly
@@ -89,6 +89,9 @@ func TestBuiltinMetricsPreview(t *testing.T) {
 		// The corpus's kill_tags ticks do not match its event ticks, so the
 		// weapon join finds no openings. Synthetic fixture covers the rule.
 		"opening_best_weapon": true,
+		// The corpus holds no weapon_fire events, so the per-weapon shot
+		// count and the accuracy over it (hits / shots) have no rows.
+		"match_weapon_shots": true, "match_weapon_accuracy": true,
 	}
 	for _, r := range res.Rows {
 		name, expr := r[0].(string), r[1].(string)
@@ -146,8 +149,8 @@ func TestBuiltinMetricsPreview(t *testing.T) {
 	// 2026-11-28: + the 4.7 utility rows (10 new, match scope: they bind :match_id
 	// and emit one value per player within the match; the seed-doc "addressed per
 	// player" wording describes the subject key, not the scope).
-	if scopes["match"] != 178 || scopes["profile"] != 70 {
-		t.Errorf("scope split = %d match / %d profile, want 178 / 70 (165 + the 13 utility seeds; 69 + profile_window_mean_20)", scopes["match"], scopes["profile"])
+	if scopes["match"] != 185 || scopes["profile"] != 70 {
+		t.Errorf("scope split = %d match / %d profile, want 185 / 70 (178 + the 7 match weapon and duel seeds; 165 + the 13 utility seeds; 69 + profile_window_mean_20)", scopes["match"], scopes["profile"])
 	}
 }
 
