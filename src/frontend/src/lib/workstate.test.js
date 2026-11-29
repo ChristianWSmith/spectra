@@ -191,11 +191,16 @@ test('the services wrappers are wired: listDemoFiles is a wrapped scan source', 
 });
 
 test('the asset funnel wires through: extractAllAssets holds its aggregated failure on the pill', async () => {
-  bindings.handlers.ExtractMapPacks = async () => {
-    throw new Error('vpk open failed');
-  };
-  bindings.handlers.ExtractIcons = async () => ({ count: 3, note: '' });
-  bindings.handlers.ExtractSounds = async () => ({ count: 5, note: '' });
+  // assets.js makes ONE call (MapPackService.ExtractAll, commit a88c5dd) and derives the
+  // four kinds from its per-step report: the map packs step fails, the others succeed.
+  bindings.handlers.ExtractAll = async () => ({
+    steps: [
+      { name: 'map packs', count: 0, errors: ['vpk open failed'] },
+      { name: 'icons', count: 3, errors: [] },
+      { name: 'sounds', count: 5, errors: [] },
+      { name: 'weapons', count: 1, errors: [] },
+    ],
+  });
   const { extractAllAssets } = await import('./assets.js');
   const out = await extractAllAssets({ dir: '/games/cs2' });
   assert.equal(out.error, 'map data: vpk open failed.', 'assets.js still aggregates as before');

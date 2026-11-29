@@ -7,10 +7,13 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { registerHooks } from 'node:module';
 import { installEsmDirHook } from '../../test/esm-dir-hook.mjs';
+import { installRuneModuleHook } from '../../test/rune-module-hook.mjs';
 
 // reports/shared.js reads its helpers through builtinhelpers.js, which re-exports services.js: the
 // bindings directory is stood in for (as services-cache.test.js does) and resolved through the hook.
 installEsmDirHook();
+// profilescopeactive.svelte.js holds a $state rune: compile it for node (see the hook's header).
+installRuneModuleHook();
 const stub = (name) => new URL(`../../test/stubs/${name}`, import.meta.url).href;
 registerHooks({
   resolve(specifier, context, nextResolve) {

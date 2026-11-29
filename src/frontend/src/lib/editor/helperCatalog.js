@@ -58,7 +58,7 @@ export const UI_PIECES = [
   { name: 'MetricCell', detail: 'spectra.ui.MetricCell', doc: "A metric's cell. Props: pres (from metricPresentation), format, chip, words." },
   { name: 'WinnerCell', detail: 'spectra.ui.WinnerCell', doc: "A side's name, as a chip. Props: name, winner, title." },
   { name: 'StatCard', detail: 'spectra.ui.StatCard', doc: 'A labelled figure, with an optional sub-line. Props: label, labelTitle, value, sub, title, cls, subCls, badge, onclick (a card that is clicked becomes a button); slots subSlot and valueSlot.' },
-  { name: 'MetricTd', detail: 'spectra.ui.MetricTd', doc: 'A numeric table cell (td) for one stored value. Props: pres (from metricPresentation), format, chip, words, title.' },
+  { name: 'MetricTd', detail: 'spectra.ui.MetricTd', doc: 'A numeric table cell (td) for one stored value. Props: pres (from metricPresentation), format, chip, words, title, cls (a class for the cell, such as a best-in-column mark).' },
   { name: 'SortTh', detail: 'spectra.ui.SortTh', doc: 'A sortable table header cell. Props: label, cls, title, active, desc, ariaSort (the header\'s aria-sort state), onclick. The view keeps its own sort state.' },
   { name: 'StatusChip', detail: 'spectra.ui.StatusChip', doc: 'A status chip, with optional progress. Props: status, progress, stage, block, detail, title.' },
 ];
