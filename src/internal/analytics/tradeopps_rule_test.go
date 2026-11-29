@@ -20,7 +20,10 @@ package analytics
 
 import (
 	"context"
+	"fmt"
+	"math"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -248,11 +251,12 @@ func TestTradeBatchTwinWritesSameRows(t *testing.T) {
 	checkTrade(t, st, "101", wantTrade{opps: 2, attempts: 2, kills: 2, traded: 0, mate: 0})
 }
 
-// TestTradeRateGate: the stored Trade success rate builtin is NULL below 10
-// trade opportunities. Every player in the synthetic round has at most two,
-// so every value must be NULL (the UI shows a tilde). The metric runs from the
-// store's own builtin SQL, not a copy of it.
-func TestTradeRateGate(t *testing.T) {
+// TestTradeRateNoMinimum: the stored Trade success rate builtin has no sample
+// minimum (owner ruling 2026-11-28). Every player in the synthetic round has at most
+// two trade opportunities, so each one with opportunities shows trade kills ÷ opps
+// (from the stored sums, not the metric's SQL) and each one with none is NULL. The
+// metric runs from the store's own builtin SQL, not a copy of it.
+func TestTradeRateNoMinimum(t *testing.T) {
 	st, id := seedTradeRule(t)
 	if err := Compute(st, id, tradeRuleCfg(1000)); err != nil {
 		t.Fatalf("Compute: %v", err)
@@ -267,7 +271,7 @@ func TestTradeRateGate(t *testing.T) {
 	}
 	// typeof() reports the SQL storage class: the read surfaces render NULL as
 	// an empty string, so the class is the only unambiguous signal.
-	q := "SELECT subject_key, typeof(value) FROM (" + strings.ReplaceAll(expr, ":match_id", "?") + ")"
+	q := "SELECT subject_key, typeof(value), value FROM (" + strings.ReplaceAll(expr, ":match_id", "?") + ")"
 	res, err := st.QueryWrite(context.Background(), q, []any{id}, 500)
 	if err != nil {
 		t.Fatalf("run trade_rate: %v", err)
@@ -275,9 +279,28 @@ func TestTradeRateGate(t *testing.T) {
 	if len(res.Rows) == 0 {
 		t.Fatal("trade_rate returned no rows")
 	}
+	shown := 0
 	for _, row := range res.Rows {
-		if row[1] != "null" {
-			t.Errorf("trade_rate[%v] storage class = %v, want null below 10 opportunities", row[0], row[1])
+		sid := fmt.Sprint(row[0])
+		opps := storedTrade(t, st, qOpps, sid)
+		if opps == 0 {
+			if row[1] != "null" {
+				t.Errorf("trade_rate[%s] storage class = %v, want null with no opportunities", sid, row[1])
+			}
+			continue
 		}
+		shown++
+		if row[1] != "real" {
+			t.Errorf("trade_rate[%s] storage class = %v, want real (%d opportunities)", sid, row[1], opps)
+			continue
+		}
+		want := float64(storedTrade(t, st, qKills, sid)) / float64(opps)
+		got, err := strconv.ParseFloat(fmt.Sprint(row[2]), 64)
+		if err != nil || math.Abs(got-want) > 1e-9 {
+			t.Errorf("trade_rate[%s] = %v, want %v (kills ÷ %d opportunities)", sid, row[2], want, opps)
+		}
+	}
+	if shown == 0 {
+		t.Error("no player had a trade opportunity, so no value was checked")
 	}
 }

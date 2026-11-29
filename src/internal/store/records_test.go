@@ -75,9 +75,10 @@ func TestRecordLongestWinStreakAllTimeInPatchThenImportOrder(t *testing.T) {
 	}
 }
 
-// TestRecordMatchKDGateNeedsTenRounds checks the match-scope K/D the Highest K/D record
-// maximises: NULL below ten rounds recorded, and NULL with no deaths.
-func TestRecordMatchKDGateNeedsTenRounds(t *testing.T) {
+// TestRecordMatchKDCountsAnyRoundCount checks the match-scope K/D the Highest K/D record
+// maximises: no minimum round count (owner ruling 2026-11-28), and no deaths floors the
+// denominator at one.
+func TestRecordMatchKDCountsAnyRoundCount(t *testing.T) {
 	s := openMem(t)
 	cases := []struct {
 		name          string
@@ -85,7 +86,7 @@ func TestRecordMatchKDGateNeedsTenRounds(t *testing.T) {
 		kills, deaths int
 		want          sql.NullFloat64
 	}{
-		{"nine rounds is gated out", 9, 3, 1, sql.NullFloat64{}},
+		{"nine rounds counts: 3 kills / 1 death", 9, 3, 1, sql.NullFloat64{Float64: 3, Valid: true}},
 		{"ten rounds counts", 10, 6, 2, sql.NullFloat64{Float64: 3, Valid: true}},
 		{"no deaths floors the denominator at one", 12, 4, 0, sql.NullFloat64{Float64: 4, Valid: true}},
 	}
@@ -162,17 +163,17 @@ func TestRecordMostClutchWinsCountsPerMatch(t *testing.T) {
 	}
 }
 
-// TestRecordOpeningSuccessPerMatchGate checks Highest opening success on a known answer.
-// Each opening row is one round's first kill: a killer, a victim, and a player is
-// an attempt when on either side. The per-match rate counts only matches with at
-// least five attempts, so:
-//   - O1 match 1: 4 kills, 1 death = 5 attempts, 4 wins -> 0.8 (counts)
-//   - O1 match 2: 4 kills, 0 deaths = 4 attempts, 4 wins -> 1.0 (excluded: 4 attempts)
-//   - O1 match 3: 6 kills, 4 deaths = 10 attempts, 6 wins -> 0.6 (counts, lower)
-//     so the record is 0.8, not the excluded 1.0.
-//   - O2: one match with 4 attempts, all wins -> NULL (no match qualifies).
-//   - O3: one match with exactly 5 attempts, 2 wins -> 0.4 (the gate is inclusive).
-func TestRecordOpeningSuccessPerMatchGate(t *testing.T) {
+// TestRecordOpeningSuccessPerMatchNoMinimum checks Highest opening success on a known
+// answer. Each opening row is one round's first kill: a killer, a victim, and a player
+// is an attempt when on either side. Every match counts (no minimum attempts, owner
+// ruling 2026-11-28), so:
+//   - O1 match 1: 4 kills, 1 death = 5 attempts, 4 wins -> 0.8
+//   - O1 match 2: 4 kills, 0 deaths = 4 attempts, 4 wins -> 1.0 (the record)
+//   - O1 match 3: 6 kills, 4 deaths = 10 attempts, 6 wins -> 0.6
+//     so the record is 1.0.
+//   - O2: one match with 4 attempts, all wins -> 1.0.
+//   - O3: one match with 5 attempts, 2 wins -> 0.4.
+func TestRecordOpeningSuccessPerMatchNoMinimum(t *testing.T) {
 	s := openMem(t)
 	type opening struct{ killer, victim string }
 	addMatch := func(name string, when int, players []string, rows []opening) {
@@ -217,8 +218,8 @@ func TestRecordOpeningSuccessPerMatchGate(t *testing.T) {
 
 	expr := recordRunExpr(t, s, "record_opening_success")
 	want := map[string]sql.NullFloat64{
-		"O1": {Float64: 0.8, Valid: true},
-		"O2": {},
+		"O1": {Float64: 1.0, Valid: true},
+		"O2": {Float64: 1.0, Valid: true},
 		"O3": {Float64: 0.4, Valid: true},
 	}
 	for steam, w := range want {

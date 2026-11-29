@@ -7,11 +7,11 @@ import (
 )
 
 func TestExpandMetricMacrosConstants(t *testing.T) {
-	got, err := ExpandMetricMacros("SELECT {{CONST:TEAMMATE_MIN_ROUNDS}} AS a, {{CONST:MATCHUP_MIN_MATCHES}} AS b")
+	got, err := ExpandMetricMacros("SELECT {{CONST:UTIL_BLIND_FLOOR_MS}} AS a, {{CONST:BURST_MIN_SHOTS}} AS b")
 	if err != nil {
 		t.Fatalf("expand: %v", err)
 	}
-	if want := "SELECT 30 AS a, 3 AS b"; got != want {
+	if want := "SELECT 300 AS a, 4 AS b"; got != want {
 		t.Fatalf("got %q, want %q", got, want)
 	}
 	if _, err := ExpandMetricMacros("SELECT {{CONST:NO_SUCH_CONST}}"); err == nil {

@@ -300,28 +300,21 @@ func TestClutchSituationsBySize(t *testing.T) {
 }
 
 // TestClutchWinRateBySize runs the career statement over both matches: the
-// per-size rate is wins ÷ situations, shown only from CLUTCH_MIN_SITUATIONS = 10
-// situations at that size (owner ruling 2026-11-28). The fixture's career counts are
-// sizes 1..4 = 5, 3, 2, 4 situations, so every size is NULL at the real minimum.
-// Edited copies of the stored statement show the boundary: a gate of 5 shows size 1
-// (exactly 5 situations) and keeps size 4 (4 situations, one below) NULL.
+// per-size rate is wins ÷ situations, shown whenever there are situations (no sample
+// minimum, owner ruling 2026-11-28). The header's career counts are sizes 1..4 =
+// 5, 3, 2, 4 situations with 3, 0, 2, 1 won, so the rates are 3/5, 0/3, 2/2, 1/4.
 func TestClutchWinRateBySize(t *testing.T) {
 	st := clutchFixtureStore(t)
 	storeMatchChain(t, st, clutchRunExpr(t, st, "clutch_win_rate_by_size", "", ""), []int64{1, 2})
 
 	rate := clutchRunExpr(t, st, "clutch_win_rate_by_size", "", "")
 	got := clutchValues(rawPreviewSteamRows(t, st, rate, clutchS), "")
-	wantClutch(t, "clutch_win_rate_by_size (min 10)", got, clutchDims(
-		clutchS+"|1", nil, clutchS+"|2", nil, clutchS+"|3", nil, clutchS+"|4", nil))
+	wantClutch(t, "clutch_win_rate_by_size", got, clutchDims(
+		clutchS+"|1", 3.0/5.0, clutchS+"|2", 0, clutchS+"|3", 1.0, clutchS+"|4", 1.0/4.0))
 
 	sit := clutchRunExpr(t, st, "clutch_situations_by_size", "", "")
 	wantClutch(t, "clutch_situations_by_size", clutchValues(rawPreviewSteamRows(t, st, sit, clutchS), ""), clutchDims(
 		clutchS+"|1", 5, clutchS+"|2", 3, clutchS+"|3", 2, clutchS+"|4", 4))
-
-	gated := clutchRunExpr(t, st, "clutch_win_rate_by_size", "s.n >= 10 THEN", "s.n >= 5 THEN")
-	gotG := clutchValues(rawPreviewSteamRows(t, st, gated, clutchS), "")
-	wantClutch(t, "clutch_win_rate_by_size (min 5)", gotG, clutchDims(
-		clutchS+"|1", 3.0/5.0, clutchS+"|2", nil, clutchS+"|3", nil, clutchS+"|4", nil))
 }
 
 // TestTeamClutchWinRateAcrossHalves: a team is the same players across halves.
@@ -331,24 +324,23 @@ func TestTeamClutchWinRateAcrossHalves(t *testing.T) {
 	st := clutchFixtureStore(t)
 	team := clutchRunExpr(t, st, "team_clutch_win_rate", "", "")
 
-	// Situations at the 10 minimum: match 2 has t 4 and ct 3 (both NULL); match 1 has
-	// ct 10 (shown, at the minimum) and t 5 (NULL).
+	// Match 2: team t (A) won 2 of 4 situations (0.5); team ct (B) won 1 of 3 (1/3).
+	// Match 1: team ct (A) won 4 of 10 (0.4); team t (B) won 1 of 5 (0.2).
 	got2 := clutchValues(rawPreviewRows(t, st, team, "match:2"), "")
 	wantClutch(t, "team_clutch_win_rate match 2", got2, clutchDims(
-		"t|", nil, "ct|", nil))
+		"t|", 0.5, "ct|", 1.0/3.0))
 
 	got1 := clutchValues(rawPreviewRows(t, st, team, "match:1"), "")
 	wantClutch(t, "team_clutch_win_rate match 1", got1, clutchDims(
-		"ct|", 0.4, "t|", nil))
+		"ct|", 0.4, "t|", 0.2))
 }
 
-// TestTeamClutchWinRateMinimumGate: an edited copy of the statement at a gate of
-// 11 situations (one above the team's 10 in match 1) returns NULL for both teams
-// of match 1 (ct 10, t 5), so the 10-situation team is hidden only by the gate.
-func TestTeamClutchWinRateMinimumGate(t *testing.T) {
+// TestTeamClutchWinRateSmallTeamShowsValue: the team with 5 situations (t, match 1)
+// is shown, not hidden, at 1 of 5 = 0.2 (no sample minimum, owner ruling 2026-11-28).
+func TestTeamClutchWinRateSmallTeamShowsValue(t *testing.T) {
 	st := clutchFixtureStore(t)
-	gated := clutchRunExpr(t, st, "team_clutch_win_rate", "COUNT(*) >= 10 THEN", "COUNT(*) >= 11 THEN")
-	got := clutchValues(rawPreviewRows(t, st, gated, "match:1"), "")
-	wantClutch(t, "team_clutch_win_rate (min 11) match 1", got, clutchDims(
-		"ct|", nil, "t|", nil))
+	team := clutchRunExpr(t, st, "team_clutch_win_rate", "", "")
+	got := clutchValues(rawPreviewRows(t, st, team, "match:1"), "")
+	wantClutch(t, "team_clutch_win_rate match 1", got, clutchDims(
+		"ct|", 0.4, "t|", 0.2))
 }

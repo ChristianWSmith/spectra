@@ -1,7 +1,6 @@
 package models
 
 import (
-	"encoding/json"
 	"time"
 )
 
@@ -70,32 +69,6 @@ type MetricValue struct {
 	Dim        string   `json:"dim"`        // the statement's dim column ('' = unpartitioned — §6.5)
 	Value      *float64 `json:"value"`      // nil = no data (raw SQL NULL, ruling 23): a dash, never 0
 	ValueKey   string   `json:"valueKey"`   // identity winner's key (identity rows only; '' otherwise)
-	// Insufficient is true when a NULL value came from the metric's minimum-
-	// sample gate (Q20): the UI shows a tilde, not a dash. Read from the row's
-	// `insufficient` output column; false for every existing metric.
-	Insufficient bool `json:"insufficient"`
-}
-
-// RowInsufficient reports whether a stored row's JSON carries the reserved
-// `insufficient` column set (1, true or "1"). Malformed or empty JSON is
-// false: a row without the flag is a no-data row.
-func RowInsufficient(rowJSON string) bool {
-	if rowJSON == "" {
-		return false
-	}
-	var m map[string]any
-	if err := json.Unmarshal([]byte(rowJSON), &m); err != nil {
-		return false
-	}
-	switch v := m["insufficient"].(type) {
-	case bool:
-		return v
-	case float64:
-		return v == 1
-	case string:
-		return v == "1"
-	}
-	return false
 }
 
 // MetricSeriesPoint is ONE fresh stored match-grain value carrying the

@@ -69,8 +69,8 @@ func TestBuiltinMetricsPreview(t *testing.T) {
 	if err != nil {
 		t.Fatalf("list builtins: %v", err)
 	}
-	if len(res.Rows) != 209 {
-		t.Fatalf("builtins = %d, want 209 (208 with aim_window_coverage; 207 with weapon_hit_location; 205 after the four kill_tag_* rows retired; + raw_round_score_through and raw_round_kills_total, 2026-11-28; 209 less the four kill_tag_* rows, retired 2026-11-28; 209 was 210 less teammate_win_diff, a view step, 2026-11-28)", len(res.Rows))
+	if len(res.Rows) != 208 {
+		t.Fatalf("builtins = %d, want 208 (209 less aim_window_coverage, removed 2026-11-28)", len(res.Rows))
 	}
 	scopes := map[string]int{}
 	// A seed over an EMPTY primary or an empty corpus table honestly
@@ -146,8 +146,8 @@ func TestBuiltinMetricsPreview(t *testing.T) {
 	// 2026-11-28: + the 4.7 utility rows (10 new, match scope: they bind :match_id
 	// and emit one value per player within the match; the seed-doc "addressed per
 	// player" wording describes the subject key, not the scope).
-	if scopes["match"] != 139 || scopes["profile"] != 70 {
-		t.Errorf("scope split = %d match / %d profile, want 139 / 70 (69 with aim_window_coverage; 68 with weapon_hit_location; 137 + the two round-grain match rows, 2026-11-28; 141 less the four kill_tag_* rows, retired 2026-11-28)", scopes["match"], scopes["profile"])
+	if scopes["match"] != 139 || scopes["profile"] != 69 {
+		t.Errorf("scope split = %d match / %d profile, want 139 / 69 (70 less aim_window_coverage, removed 2026-11-28)", scopes["match"], scopes["profile"])
 	}
 }
 

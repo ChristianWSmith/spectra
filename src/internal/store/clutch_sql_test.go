@@ -146,8 +146,8 @@ func TestClutchRowsFixture(t *testing.T) {
 	want := map[string]map[string]float64{
 		"clutches":          {"A": 1, "B": 1},
 		"match_clutch_wins": {"A": 1, "B": 0},
-		// Both subjects have 1 clutch situation, under CLUTCH_MIN_SITUATIONS (10): NULL.
-		"clutch_win_rate":  {},
+		// Each subject has 1 clutch situation (clutches above): A won it, B lost it (no minimum).
+		"clutch_win_rate":  {"A": 1, "B": 0},
 		"clutch_avg_size":  {"A": 2, "B": 1},
 		"clutch_avg_hp":    {"A": 100, "B": 0},
 		"clutch_avg_equip": {"A": 4000, "B": 3000},

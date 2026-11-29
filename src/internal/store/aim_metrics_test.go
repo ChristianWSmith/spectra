@@ -205,7 +205,7 @@ func TestEncounterAimRowsKnownAnswers(t *testing.T) {
 	wantAim(t, s, "aim_accuracy", "100", 3.0/7)
 	// Head accuracy: 1 headshot hit of 3 hits.
 	wantAim(t, s, "aim_head_accuracy", "100", 1.0/3)
-	// Spray accuracy: no burst (no run of 4 shots), so under the 30-shot gate: NULL.
+	// Spray accuracy: no burst (no run of 4 shots), so no shots inside bursts: NULL (no denominator).
 	wantAimNull(t, s, "aim_spray_accuracy", "100")
 
 	// Pitch convention: pitch -45 (looking up) puts the 45-degree-up enemy on the crosshair.
@@ -215,9 +215,10 @@ func TestEncounterAimRowsKnownAnswers(t *testing.T) {
 	wantAim(t, s, "aim_engagements", "400", 0)
 }
 
-// TestEncounterAimSprayNeedsThirtyBurstShots: a burst of 40 shots with 30 hits gives 75%. A burst of
-// 10 shots is under the 30-shot gate and is NULL. A run of 3 shots is not a burst.
-func TestEncounterAimSprayNeedsThirtyBurstShots(t *testing.T) {
+// TestEncounterAimSprayShowsSmallBurst: a burst of 40 shots with 30 hits gives 75%. A
+// burst of 10 shots that all hit gives 100% (no minimum burst shots, owner ruling
+// 2026-11-28). A run of 3 shots is not a burst.
+func TestEncounterAimSprayShowsSmallBurst(t *testing.T) {
 	s := openMem(t)
 	var evs []aimEvent
 	// "500": round 7, 40 shots 100 ticks apart (under the 1 s gap); the first 30 hit.
@@ -233,7 +234,7 @@ func TestEncounterAimSprayNeedsThirtyBurstShots(t *testing.T) {
 		evs = append(evs, aimEvent{tk, 8, "weapon_fire", "500", "", "AK-47", ""})
 		evs = append(evs, aimEvent{tk, 8, "damage", "500", "200", "AK-47", "Chest"})
 	}
-	// "600": round 1, 10 shots all hitting: a burst, but under the 30-shot gate.
+	// "600": round 1, 10 shots all hitting: a burst of 10, all hits.
 	for i := 0; i < 10; i++ {
 		tk := 5000 + 100*i
 		evs = append(evs, aimEvent{tk, 1, "weapon_fire", "600", "", "AK-47", ""})
@@ -242,5 +243,5 @@ func TestEncounterAimSprayNeedsThirtyBurstShots(t *testing.T) {
 	seedAimMatch(t, s, nil, evs)
 
 	wantAim(t, s, "aim_spray_accuracy", "500", 30.0/40)
-	wantAimNull(t, s, "aim_spray_accuracy", "600")
+	wantAim(t, s, "aim_spray_accuracy", "600", 1)
 }

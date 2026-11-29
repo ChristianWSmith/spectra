@@ -665,7 +665,7 @@ func (s *Store) ReplaceRawMetricValues(metricID int64, metricVersion, ruleVersio
 // analysis rule version — metricValueFreshCond, prefixed with the join
 // it needs (m.version). value_key rides every row (the identity slot —
 // §3.3 — ” on numeric rows).
-var metricValueFreshSQL = `SELECT v.metric_id, v.subject_key, v.dim, v.value, v.value_key, v.row_json
+var metricValueFreshSQL = `SELECT v.metric_id, v.subject_key, v.dim, v.value, v.value_key
 	FROM metric_values v
 	JOIN metrics m ON m.id = v.metric_id
 	WHERE ` + metricValueFreshCond
@@ -692,11 +692,9 @@ func scanMetricValues(rows *sql.Rows) ([]models.MetricValue, error) {
 	for rows.Next() {
 		var v models.MetricValue
 		var value sql.NullFloat64
-		var rowJSON sql.NullString
-		if err := rows.Scan(&v.MetricID, &v.SubjectKey, &v.Dim, &value, &v.ValueKey, &rowJSON); err != nil {
+		if err := rows.Scan(&v.MetricID, &v.SubjectKey, &v.Dim, &value, &v.ValueKey); err != nil {
 			return nil, err
 		}
-		v.Insufficient = models.RowInsufficient(rowJSON.String)
 		if value.Valid {
 			x := value.Float64
 			v.Value = &x

@@ -257,15 +257,16 @@ func TestRatePerRoundCareer(t *testing.T) {
 	}
 }
 
-// Map: de_a carries all 25 rounds; de_c has 2 rounds, under the minimum, so its value is NULL.
+// Map: de_a carries all 25 rounds; de_c has 2 rounds (match 3: subject kills in
+// round 1, dies in round 2, no assists), so its values are 1/2, 1/2 and 0.
 func TestRatePerRoundMap(t *testing.T) {
 	st := rateStore(t)
 	wantTeamValues(t, "map_kpr", rateRun(t, st, "map_kpr", rateSubject), map[string]*float64{
-		"de_a": fp(9.0 / 25.0), "de_c": nil})
+		"de_a": fp(9.0 / 25.0), "de_c": fp(1.0 / 2.0)})
 	wantTeamValues(t, "map_dpr", rateRun(t, st, "map_dpr", rateSubject), map[string]*float64{
-		"de_a": fp(6.0 / 25.0), "de_c": nil})
+		"de_a": fp(6.0 / 25.0), "de_c": fp(1.0 / 2.0)})
 	wantTeamValues(t, "map_apr", rateRun(t, st, "map_apr", rateSubject), map[string]*float64{
-		"de_a": fp(1.0 / 25.0), "de_c": nil})
+		"de_a": fp(1.0 / 25.0), "de_c": fp(0)})
 	wantTeamValues(t, "map_kpr", rateRun(t, st, "map_kpr", rateMate), map[string]*float64{
 		"de_a": fp(1.0 / 25.0)})
 	wantTeamValues(t, "map_apr", rateRun(t, st, "map_apr", rateMate), map[string]*float64{
@@ -288,12 +289,12 @@ func TestRatePerRoundSide(t *testing.T) {
 		"ct": fp(0), "t": fp(1.0 / 13.0)})
 }
 
-// Buy class (DESIGN 4.6): full 8 of 13 counted rounds. Pistol (2), eco (5) and force (4)
-// are under the 10-round minimum: NULL rows. Round 25 (no winner) and the two match 3
-// rounds (no classes) are not counted.
+// Buy class (DESIGN 4.6): full 8 of 13 counted rounds. Pistol 2 of 2 (rounds 1
+// and 13 both won), eco 3 of 5 (rounds 3, 14, 16 won), force 1 of 4 (round 4 won).
+// Round 25 (no winner) and the two match 3 rounds (no classes) are not counted.
 func TestBuyClassWinRate(t *testing.T) {
 	st := rateStore(t)
-	want := map[string]*float64{"full": fp(8.0 / 13.0), "pistol": nil, "eco": nil, "force": nil}
+	want := map[string]*float64{"full": fp(8.0 / 13.0), "pistol": fp(1), "eco": fp(3.0 / 5.0), "force": fp(1.0 / 4.0)}
 	wantTeamValues(t, "buy_class_win_rate", rateRun(t, st, "buy_class_win_rate", rateSubject), want)
 	wantTeamValues(t, "buy_class_win_rate", rateRun(t, st, "buy_class_win_rate", rateMate), want)
 }

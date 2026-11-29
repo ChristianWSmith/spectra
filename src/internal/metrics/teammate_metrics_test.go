@@ -270,22 +270,25 @@ func teamFixtureStore(t *testing.T) *store.Store {
 
 func fp(v float64) *float64 { return &v }
 
-// Partner A: 35/50 with, 5/30 without. E has 10 with rounds and 70 without
-// rounds (only 10 with, so NULL). B (bot) has no row.
+// Partner A: 35/50 with. Partner E: subject and E share the ct side in match 3
+// rounds 1-10 only, so E has 10 with-rounds; ct wins rounds 1-5, so 5/10 = 0.5.
+// B (bot) has no row.
 func TestTeammateWinRateWithTeammate(t *testing.T) {
 	st := teamFixtureStore(t)
 	wantTeamValues(t, "teammate_win_with", runTeamSeed(t, st, "teammate_win_with"), map[string]*float64{
 		teamA: fp(35.0 / 50.0),
-		teamE: nil,
+		teamE: fp(5.0 / 10.0),
 	})
 }
 
 // Without A: 5/30 (round-level: match 1 rounds 31-40 and match 2 rounds 11-30).
+// Without E: the subject's 80 rounds won 40 (match 1: 20, match 2: 15, match 3:
+// 5); with E the subject won 5 of 10, so without E it won 35 of 70 = 0.5.
 func TestTeammateWinRateWithoutTeammateIsRoundLevel(t *testing.T) {
 	st := teamFixtureStore(t)
 	wantTeamValues(t, "teammate_win_without", runTeamSeed(t, st, "teammate_win_without"), map[string]*float64{
 		teamA: fp(5.0 / 30.0),
-		teamE: nil,
+		teamE: fp(35.0 / 70.0),
 	})
 }
 
@@ -309,15 +312,15 @@ func TestMatchupDeathsToOpponent(t *testing.T) {
 	})
 }
 
-// Matchup K/D: C 4/2 = 2 (3 matches, 80 meeting rounds). D is NULL (two
-// matches, below the three-match minimum). A is a meeting opponent in 30
-// rounds (match 1 rounds 31-40, match 2 rounds 11-30, when A was on the other
-// side) over two matches, so it has a NULL row too. Z (bot) has no row.
+// Matchup K/D = kills of the opponent / max(deaths to the opponent, 1):
+// C 4/2 = 2. D 3 kills / 2 deaths = 1.5 (two matches of meeting rounds). A has
+// no kills of the subject across the other side (the match 1 round 8 kill of
+// the subject is a team kill), so 0 / max(0, 1) = 0. Z (bot) has no row.
 func TestMatchupKD(t *testing.T) {
 	st := teamFixtureStore(t)
 	wantTeamValues(t, "matchup_kd", runTeamSeed(t, st, "matchup_kd"), map[string]*float64{
 		teamC: fp(2),
-		teamD: nil,
-		teamA: nil,
+		teamD: fp(3.0 / 2.0),
+		teamA: fp(0),
 	})
 }

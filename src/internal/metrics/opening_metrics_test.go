@@ -94,8 +94,9 @@ type openingWant struct {
 }
 
 // TestOpeningMetricsKnownAnswer runs every 4.3 opening builtin against the synthetic
-// match and checks each row against the hand-computed answer, including the 10-attempt
-// gate (A(2) has exactly 10 attempts and shows; C(3) with 4 shows NULL).
+// match and checks each row against the hand-computed answer. There is no minimum
+// sample: C(3) with 4 attempts shows its value (4 of 4 won, so 1), and E(5) with no
+// attempts is NULL (no denominator). Success is 1 - death rate wherever attempts > 0.
 func TestOpeningMetricsKnownAnswer(t *testing.T) {
 	st := openingStore(t)
 	nan := math.NaN()
@@ -108,7 +109,7 @@ func TestOpeningMetricsKnownAnswer(t *testing.T) {
 			{1, "", ten13}, {2, "", ten13}, {3, "", 4.0 / 13.0}, {4, "", 1.0 / 13.0}, {5, "", 0}, {6, "", 1.0 / 13.0},
 		},
 		"opening_success_rate": {
-			{1, "", 0.8}, {2, "", 0}, {3, "", nan}, {4, "", nan}, {5, "", nan}, {6, "", nan},
+			{1, "", 0.8}, {2, "", 0}, {3, "", 1}, {4, "", 0}, {5, "", nan}, {6, "", 1},
 		},
 		"opening_death_rate": {
 			{1, "", 0.2}, {2, "", 1.0}, {3, "", 0}, {4, "", 1.0}, {5, "", nan}, {6, "", 0},
@@ -153,18 +154,26 @@ func TestOpeningMetricsKnownAnswer(t *testing.T) {
 	}
 }
 
-// TestOpeningSuccessRateGateBelowMinimum pins A2: a player under the 10-attempt
-// minimum gets a NULL success rate, not a number.
-func TestOpeningSuccessRateGateBelowMinimum(t *testing.T) {
+// TestOpeningSuccessRateSmallSampleShowsValue pins the owner ruling (no sample
+// minimum): a player under 10 attempts gets its computed rate. C(3) has 4 attempts
+// and won all 4 (death rate 0), so the rate is 1.
+func TestOpeningSuccessRateSmallSampleShowsValue(t *testing.T) {
 	st := openingStore(t)
 	def, err := st.GetMetricByName("opening_success_rate")
 	if err != nil {
 		t.Fatalf("GetMetricByName: %v", err)
 	}
+	found := false
 	for _, r := range rawPreviewRows(t, st, def.RunExpr, "match:1") {
-		if r.SubjectKey == openingSteam(3) && r.Value != nil {
-			t.Errorf("C(3) has 4 attempts: success rate = %v, want NULL", *r.Value)
+		if r.SubjectKey == openingSteam(3) {
+			found = true
+			if r.Value == nil || *r.Value != 1 {
+				t.Errorf("C(3) has 4 attempts, all won: success rate = %v, want 1", r.Value)
+			}
 		}
+	}
+	if !found {
+		t.Errorf("C(3) has no opening success row")
 	}
 }
 
