@@ -187,7 +187,7 @@ console.log('A. summary cells (P1): six cells, values, sample lines, the baselin
   check('KPR and DPR share one cell, two values', values[0] === '0.75 / 0.62', values[0]);
   check('K/D and ADR share a cell; the behind K/D is a chip, ADR its value', !!cells[1].querySelector('.chip.status') && text(cells[1].querySelector('.chip.status')) === 'behind' && values[1].includes('37.2'), values[1]);
   check('the behind chip carries the design copy as the cell title', cells[1].getAttribute('title') === 'value not available yet — recompute pending', cells[1].getAttribute('title') || '');
-  check('Win % renders the stored fraction as a percent, with wins of matches', values[2] === '50%' && samples[2] === '1 wins of 2 matches', values[2] + ' | ' + samples[2]);
+  check('Win % renders the stored fraction as a percent, with wins of matches', values[2] === '50%' && samples[2] === '1 win of 2 matches', values[2] + ' | ' + samples[2]);
   check('KAST renders its percent, sample line in matches', values[3] === '70%' && samples[3] === '2 matches', values[3] + ' | ' + samples[3]);
   check('opening success renders its percent, sample in openings', values[4] === '40%' && samples[4] === '5 openings', values[4] + ' | ' + samples[4]);
   check('clutch NULL is the dash, sample in clutches', values[5] === '—' && samples[5] === '0 clutches', values[5] + ' | ' + samples[5]);

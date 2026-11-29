@@ -738,7 +738,13 @@ function stubPlayerMetrics(states = P1_FRESH, dropIds = []) {
   bindings.MetricsService.GetMetricComputeState = () => Promise.resolve(states);
 }
 const DASH_TEXT = '\u2014';
-const P1_LABELS = ['Kills per round / Deaths per round', 'K/D / ADR', 'Win %', 'KAST%', 'Opening kill tags', 'Clutch win %'];
+// A cell's label text, without its small-sample badge (the badge sits in the label span).
+const labelText = (el) => {
+  const c = el.cloneNode(true);
+  c.querySelectorAll('.prof-small').forEach((n) => n.remove());
+  return c.textContent.trim();
+};
+const P1_LABELS = ['KPR and DPR', 'K/D and ADR', 'Win rate', 'KAST', 'Opening success rate', 'Clutch win rate'];
 
 console.log('I. PlayerProfile P1 summary (DESIGN 5.5): the six cells read STORED career rows with state chips');
 {
@@ -871,7 +877,21 @@ console.log(
   });
   await sleep(140); // mount + getProfile + listMetrics + the career read
   const j1Cells = [...j1.querySelectorAll('.stat-grid.prof-stats .stat-cell')];
-  const j1Labels = j1Cells.map((c) => c.querySelector('.field-label')?.textContent.trim());
+  const j1Labels = j1Cells.map((c) => labelText(c.querySelector('.field-label')));
+  // The badge marks the cells whose count is under 10 (DESIGN 5.5): the fixture's
+  // career_matches is 7, so the four matches-counted cells carry it; openings (12) and clutches (1) do not.
+  // Cell links (DESIGN 5.5): KPR/DPR, win rate and KAST open the P2 trend; K/D-ADR (P9),
+  // openings (P4) and clutch (P5) have no section yet, so they are not buttons.
+  check(
+    'only the cells whose section exists (KPR/DPR, win, KAST → trend) are buttons',
+    JSON.stringify(j1Cells.map((c) => c.tagName === 'BUTTON')) === JSON.stringify([true, false, true, true, false, false]),
+    JSON.stringify(j1Cells.map((c) => c.tagName)),
+  );
+  check(
+    'a small-sample badge marks the cells counted under 10 (matches), never the others',
+    JSON.stringify(j1Cells.map((c) => !!c.querySelector('.prof-small'))) === JSON.stringify([true, true, true, true, false, false]),
+    JSON.stringify(j1Cells.map((c) => !!c.querySelector('.prof-small'))),
+  );
   check(
     'the six cells render in DESIGN 5.5 order (KPR/DPR, K/D/ADR, Win %, KAST, opening, clutch)',
     JSON.stringify(j1Labels) === JSON.stringify(P1_LABELS),
@@ -996,7 +1016,7 @@ console.log(
     await sleep(140); // mount + getProfile + listMetrics + the career read
     const g = el.querySelector('.stat-grid.prof-stats');
     const labels = g
-      ? [...g.querySelectorAll('.stat-cell .field-label')].map((e) => e.textContent.trim())
+      ? [...g.querySelectorAll('.stat-cell .field-label')].map((e) => labelText(e))
       : [];
     return { el, labels };
   };

@@ -1,5 +1,5 @@
 <script>
-  import { loadThen, whileCurrent, liveMetrics, fmtMetric, fmtInt, DASH, S, StatCard, MetricCell, loadProfile, readCell } from 'spectra/helpers';
+  import { loadThen, whileCurrent, liveMetrics, fmtMetric, fmtInt, DASH, S, StatCard, MetricCell, loadProfile, readCell, smallSample } from 'spectra/helpers';
   // Summary cells (builtin profile panel, DESIGN 5.5): the six headline rates,
   // each a stored career metric for the context's player. A cell shows its
   // value(s), a sample line from a stored count metric, and the baseline line.
@@ -10,17 +10,26 @@
   let { spectra, context } = $props();
   const steamId = $derived(context.steamId);
 
-  // The cells in DESIGN order. `parts` are value metrics (KPR and DPR share a
-  // cell). `sample` is the count metric behind the value; `line` picks its
-  // sample wording. A cell is left out when the catalog lacks any of its metrics.
+  // The cells in DESIGN order. `label` is the spec label (strings/profiles.js).
+  // `parts` are value metrics (KPR and DPR share a cell). `sample` is the count
+  // metric behind the value; `line` picks its sample wording. `trend` marks a
+  // cell whose section (P2 trend) exists: a click opens it. The sections for
+  // P4 (openings), P5 (clutch) and P9 (K/D, ADR) do not exist yet, so those
+  // cells are not links. A cell is left out when the catalog lacks any of its metrics.
   const CELLS = [
-    { key: 'rates', parts: ['career_kpr', 'career_dpr'], sample: 'career_matches', line: 'matches' },
-    { key: 'kd-adr', parts: ['career_kd', 'career_adr'], sample: 'career_matches', line: 'matches' },
-    { key: 'win', parts: ['win_pct'], sample: 'career_matches', line: 'win' },
-    { key: 'kast', parts: ['career_kast'], sample: 'career_matches', line: 'matches' },
-    { key: 'opening', parts: ['career_opening_rate'], sample: 'career_openings', line: 'openings' },
-    { key: 'clutch', parts: ['career_clutch_win_rate'], sample: 'career_clutches', line: 'clutches' },
+    { key: 'rates', label: 'p1LabelRates', parts: ['career_kpr', 'career_dpr'], sample: 'career_matches', line: 'matches', trend: true },
+    { key: 'kd-adr', label: 'p1LabelKdAdr', parts: ['career_kd', 'career_adr'], sample: 'career_matches', line: 'matches', trend: false },
+    { key: 'win', label: 'p1LabelWin', parts: ['win_pct'], sample: 'career_matches', line: 'win', trend: true },
+    { key: 'kast', label: 'p1LabelKast', parts: ['career_kast'], sample: 'career_matches', line: 'matches', trend: true },
+    { key: 'opening', label: 'p1LabelOpening', parts: ['career_opening_rate'], sample: 'career_openings', line: 'openings', trend: false },
+    { key: 'clutch', label: 'p1LabelClutch', parts: ['career_clutch_win_rate'], sample: 'career_clutches', line: 'clutches', trend: false },
   ];
+
+  // Opens the P2 trend section (the picker's card). The trend's metric is not
+  // set from the cell yet: the picker keeps its own pick.
+  function openTrend() {
+    document.getElementById('prof-trend')?.scrollIntoView({ block: 'center' });
+  }
 
   let defs = $state([]);
   let wins = $state(null);
@@ -77,27 +86,36 @@
       const n = readCell(sampleDef, reads.get(c.sample), sweep.progress).value ?? null;
       let sampleText = DASH;
       if (n != null) {
+        const P = S.profiles;
+        // Each wording picks its singular for one (1 match, 1 opening, 1 clutch, 1 win).
         if (c.line === 'matches') {
-          sampleText = S.fill(n === 1 ? S.profiles.p1SampleMatchOne : S.profiles.p1SampleMatches, { n: fmtInt(n) });
+          sampleText = S.fill(n === 1 ? P.p1SampleMatchOne : P.p1SampleMatches, { n: fmtInt(n) });
         } else if (c.line === 'openings') {
-          sampleText = S.fill(S.profiles.p1SampleOpenings, { n: fmtInt(n) });
+          sampleText = S.fill(n === 1 ? P.p1SampleOpeningOne : P.p1SampleOpenings, { n: fmtInt(n) });
         } else if (c.line === 'clutches') {
-          sampleText = S.fill(S.profiles.p1SampleClutches, { n: fmtInt(n) });
+          sampleText = S.fill(n === 1 ? P.p1SampleClutchOne : P.p1SampleClutches, { n: fmtInt(n) });
         } else if (c.line === 'win') {
-          const one = n === 1;
-          sampleText = S.fill(
-            wins == null ? (one ? S.profiles.p1SampleMatchOne : S.profiles.p1SampleMatches) : one ? S.profiles.p1WinSampleOne : S.profiles.p1WinSample,
-            { wins: wins == null ? '' : fmtInt(wins), n: fmtInt(n) },
-          );
+          sampleText =
+            wins == null
+              ? S.fill(n === 1 ? P.p1SampleMatchOne : P.p1SampleMatches, { n: fmtInt(n) })
+              : S.fill(P.p1WinSample, {
+                  wins: fmtInt(wins),
+                  winWord: wins === 1 ? P.p1WinWordOne : P.p1WinWordMany,
+                  n: fmtInt(n),
+                  matchWord: n === 1 ? P.p1MatchWordOne : P.p1MatchWordMany,
+                });
         }
       }
       out.push({
         key: c.key,
-        label: parts.map((p) => p.label).join(S.profiles.p1PairSep),
+        label: S.profiles[c.label],
         doc: parts.map((p) => p.doc).join(S.profiles.p1PairSep),
         title: parts[0].pres.title,
         parts,
         sampleText,
+        // The small-sample badge (DESIGN 5.5): the value stays, the badge marks it.
+        small: n != null && smallSample(n),
+        trend: c.trend,
       });
     }
     return out;
@@ -109,7 +127,13 @@
     {#each cells as cell (cell.key)}
       <!-- One tile per cell. The cell's title carries the first value's state;
            the label's title carries the metric docs. -->
-      <StatCard label={cell.label} labelTitle={cell.doc} title={cell.title}>
+      <StatCard
+        label={cell.label}
+        labelTitle={cell.doc}
+        title={cell.title}
+        badge={cell.small ? smallBadge : null}
+        onclick={cell.trend ? openTrend : null}
+      >
         {#snippet valueSlot()}
           {#each cell.parts as part, i (part.name)}
             {#if i > 0}<span class="prof-pair-sep">{S.profiles.p1PairSep}</span>{/if}
@@ -125,9 +149,22 @@
   </div>
 </div>
 
+{#snippet smallBadge()}
+  <span class="prof-small" title={S.profiles.p1SmallSampleTitle}>{S.profiles.p1SmallSample}</span>
+{/snippet}
+
 <style>
   .prof-pair-sep {
     margin: 0 4px;
+  }
+  .prof-small {
+    margin-left: 6px;
+    font-size: 10px;
+    text-transform: none;
+    border: 1px solid currentColor;
+    border-radius: 3px;
+    padding: 0 3px;
+    opacity: 0.8;
   }
   .prof-sample,
   .prof-baseline {
