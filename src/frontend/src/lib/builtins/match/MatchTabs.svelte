@@ -132,6 +132,7 @@
     style:display={warm && tab !== TAB.rounds ? null : paneDisplay(TAB.rounds)}
   >
     <spectra.Child name="match-rounds" props={roundsProps} />
+    <spectra.Child name="match-round-grid" props={panelProps} />
   </div>
 {/if}
 {#if isShown(TAB.economy)}

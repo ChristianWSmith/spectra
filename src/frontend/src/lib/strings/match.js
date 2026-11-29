@@ -237,6 +237,15 @@ export const match = {
   aimHeadAccuracy: 'Head accuracy',
   aimWeaponHeading: 'Time by weapon',
   aimNoWeapons: 'No weapon aim rows in this match.',
+  // The round-events grid (DESIGN 4.15), on the Rounds tab: one row per player, one column per round.
+  roundGridHeading: 'Round events',
+  roundGridDamageTitle: 'Damage to enemies in the round',
+  roundGridKillsShort: 'K',
+  roundGridAssistsShort: 'A',
+  roundGridDeathsShort: 'D',
+  roundGridKillsTitle: 'Kills in the round',
+  roundGridAssistsTitle: 'Assists in the round',
+  roundGridDeathsTitle: 'Deaths in the round',
   // The Positioning tab (M9, DESIGN 6.11): the per-player zone table's headings and empty state.
   positionHeading: 'Positioning',
   positionZone: 'Zone',

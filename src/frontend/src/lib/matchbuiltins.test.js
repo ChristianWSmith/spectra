@@ -59,7 +59,7 @@ function stripComments(src) {
     .join('\n');
 }
 
-const TAB_FILES = ['Heatmaps.svelte', 'HeatmapsPanel.svelte', 'CombatKillTags.svelte', 'CombatClutches.svelte', 'CombatTrades.svelte', 'CombatDuels.svelte', 'CombatWeapons.svelte', 'MatchAim.svelte', 'MatchPositioning.svelte', 'combatdata.js', 'combatmodel.js'];
+const TAB_FILES = ['Heatmaps.svelte', 'HeatmapsPanel.svelte', 'CombatKillTags.svelte', 'CombatClutches.svelte', 'CombatTrades.svelte', 'CombatDuels.svelte', 'CombatWeapons.svelte', 'MatchAim.svelte', 'MatchPositioning.svelte', 'RoundGrid.svelte', 'combatdata.js', 'combatmodel.js'];
 const registry = readFileSync(path.join(LIB, 'builtins', 'panels.js'), 'utf8');
 
 test('the registry names the Match tabs and every Match panel, in the builtin namespace', () => {
@@ -81,6 +81,7 @@ test('the registry names the Match tabs and every Match panel, in the builtin na
     'match-positioning',
     'match-reports',
     'match-rosters',
+    'match-round-grid',
     'match-rounds',
     'match-scoreboard',
     'match-trades',
@@ -93,7 +94,7 @@ test('the registry names the Match tabs and every Match panel, in the builtin na
   ]);
   for (const id of ids) assert.ok(isBuiltinId(id), `${id} carries the builtin prefix`);
   const imports = [...registry.matchAll(/from '\.\/(match\/[A-Za-z]+\.svelte)'/g)].map((m) => m[1]);
-  assert.equal(imports.length, 15, 'the registry imports the tab set, the Heatmaps tab, its panel, the Combat-panel set (kill tags, clutches, trades, duels, weapons), the Aim table, the Positioning table and the five Match panels');
+  assert.equal(imports.length, 16, 'the registry imports the tab set, the Heatmaps tab, its panel, the Combat-panel set (kill tags, clutches, trades, duels, weapons), the Aim table, the Positioning table, the round-events grid and the five Match panels');
   for (const rel of imports) assert.ok(existsSync(path.join(LIB, 'builtins', rel)), `${rel} exists`);
 });
 
@@ -129,6 +130,7 @@ test('the Match surface mounts the tabs as components, and the old views are gon
   assert.ok(tabs.includes('name="match-heatmaps"'), 'the Positioning tab mounts the Heatmaps content');
   assert.ok(!tabs.includes('TAB.heatmaps'), 'the tab set has no Heatmaps tab branch');
   assert.equal(tabs.split('name="match-positioning"').length - 1, 1, 'the positioning table mounts once');
+  assert.equal(tabs.split('name="match-round-grid"').length - 1, 1, 'the round-events grid mounts once, on the Rounds tab');
   assert.ok(tabs.includes('name="match-duels"'), 'the tab set mounts the Openings duels panel');
   assert.ok(tabs.includes('name="match-trades"'), 'the tab set mounts the Trades panel');
   assert.ok(tabs.includes('name="match-weapons"'), 'the tab set mounts the Weapons panel');

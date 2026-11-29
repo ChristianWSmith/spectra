@@ -29,6 +29,7 @@ await warm();
 //      approximation notice shown once;
 //   P. the Positioning tab's table: one row per zone, the players by team with four stored columns each, the best
 //      marks within each player's column (highest kills, K/D and share; lowest deaths), and a dash where absent;
+//   R. the Rounds tab's round-events grid: one row per player, one column per round, the stored damage and round counts, a dash where absent;
 //   N. the scoreboard's team blocks (CT, T, no side, each with its stored score) and its filters: the side
 //      and one player; a filter orders or hides fetched rows and never re-reads; the best marks are the match's.
 //
@@ -302,6 +303,7 @@ const DEF_NAMES = [
   ...TRADE_NAMES, ...Object.keys(TRADE_TEAMS.ct),
   ...Object.keys(OBS_TEAMS.ct),
   ...WEAPON_NAMES, ...DUEL_NAMES, ...AIM_NAMES, ...ZONE_NAMES,
+  'round_events_grid', 'raw_round_kills', 'raw_round_assists', 'raw_round_deaths',
 ];
 // Each metric carries its formula as its doc (the header tooltip reads it).
 const DEFS = DEF_NAMES.map((name, i) => ({ id: i + 1, name, doc: `Formula of ${name}`, format: AIM_FORMATS[name] ?? ZONE_FORMATS[name] }));
@@ -412,6 +414,29 @@ for (const [victim, row] of Object.entries(KILLED_BY)) {
 const TEAMS = { 7: [['ct', 'Alpha Squad'], ['t', '']] };
 const SWITCHES = { 7: 0 };
 // The stored team scores: the CT side's and the T side's.
+// R. the round-events grid (DESIGN 4.15): the stored grid rows (subject = player, dim = round, value = capped damage) and the
+// round-grain counts (kills, assists, deaths) per round. Delta has no grid row in round 2, and rounds 2 and 3 have no counts.
+const GRID_DMG = {
+  1: { [ALPHA]: 80, [BRAVO]: 40, [CHARLIE]: 60, [DELTA]: 0, [ECHO]: 20 },
+  2: { [ALPHA]: 50, [BRAVO]: 30, [CHARLIE]: 70, [ECHO]: 10 },
+  3: { [ALPHA]: 0, [BRAVO]: 90, [CHARLIE]: 10, [DELTA]: 30, [ECHO]: 0 },
+};
+const GRID_COUNTS = {
+  raw_round_kills: { 1: { [ALPHA]: 2, [BRAVO]: 0, [CHARLIE]: 1, [DELTA]: 0, [ECHO]: 0 } },
+  raw_round_assists: { 1: { [ALPHA]: 0, [BRAVO]: 1, [CHARLIE]: 0, [DELTA]: 0, [ECHO]: 0 } },
+  raw_round_deaths: { 1: { [ALPHA]: 1, [BRAVO]: 1, [CHARLIE]: 2, [DELTA]: 1, [ECHO]: 0 } },
+};
+for (const [round, row] of Object.entries(GRID_DMG)) {
+  for (const [steam, value] of Object.entries(row)) VALUES.push({ matchId: 7, metricId: idOf('round_events_grid'), subjectKey: steam, dim: round, value, valueKey: '' });
+}
+VALUES.push({ matchId: 7, metricId: idOf('round_events_grid'), subjectKey: '', dim: 'max', value: 90, valueKey: '' });
+const ROUND_VALUES = [];
+for (const [name, rounds] of Object.entries(GRID_COUNTS)) {
+  for (const [round, row] of Object.entries(rounds)) {
+    for (const [steam, value] of Object.entries(row)) ROUND_VALUES.push({ matchId: 7, round: Number(round), metricId: idOf(name), subjectKey: steam, dim: '', value, valueKey: '' });
+  }
+}
+
 const SCORES = { 7: [16, 9] };
 
 // The component queries the panels run, answered for the matches the
@@ -444,6 +469,7 @@ const reads = {
   listMetrics: async () => DEFS,
   getMetricValuesForMatch: async (matchId, ids) => VALUES.filter((v) => v.matchId === matchId && ids.includes(v.metricId)),
   getMetricValuesForPlayer: async () => [],
+  getMetricValuesForRound: async (matchId, round, ids) => ROUND_VALUES.filter((v) => v.matchId === matchId && v.round === round && ids.includes(v.metricId)),
   getMetricComputeState: async () => [],
   getMetricStates: async () => [],
   componentQuery: async (sql) => answer(sql),
@@ -1157,6 +1183,29 @@ check('DESIGN 11: focusable rows, interactive chips and chart points have a --fo
   /tr\.clickable:focus-visible > td \{[^}]*var\(--focus\)/.test(styleCss) &&
   /button\.chip:focus-visible \{[^}]*var\(--focus\)/.test(styleCss) &&
   /\.econ-hit:focus-visible \{[^}]*var\(--focus\)/.test(styleCss));
+
+// --- R. the round-events grid: one row per player, one column per round, the dash for a missing round ---------
+console.log('R. the round-events grid (match 7)');
+const ROUND_GRID_SOURCE = readFileSync(resolve('src/lib/builtins/match/RoundGrid.svelte'), 'utf8');
+root = await mountPanel({ source: ROUND_GRID_SOURCE, context: MATCH, props: BACK });
+const roundGridHeads = [...root.querySelectorAll('thead th')].map((th) => text(th));
+check('R: the grid heading is the round-events heading', text(root.querySelector('h2')) === 'Round events', text(root.querySelector('h2')));
+check('R: one column per round, after the name column', JSON.stringify(roundGridHeads) === JSON.stringify(['Name', '1', '2', '3']), JSON.stringify(roundGridHeads));
+const roundGridRows = [...root.querySelectorAll('tr.round-grid-row')];
+check('R: one row per player (the bot left out), in team order CT, T, no side',
+  roundGridRows.length === 5 && JSON.stringify(roundGridRows.map((tr) => text(tr.children[0]))) === JSON.stringify(['Alpha', 'Bravo', 'Charlie', 'Delta', 'Echo']),
+  JSON.stringify(roundGridRows.map((tr) => text(tr.children[0]))));
+check('R: every player row has one cell per round', roundGridRows.every((tr) => tr.children.length === 4), String(roundGridRows.map((tr) => tr.children.length)));
+check('R: the team groups are three headers (CT, T, no side)', root.querySelectorAll('tr.team-head').length === 3, String(root.querySelectorAll('tr.team-head').length));
+const roundGridCell = (player, round) => roundGridRows.find((tr) => text(tr.children[0]) === player).children[round];
+check('R: a stored damage shows as its value, with the kills, assists and deaths of that round',
+  text(roundGridCell('Alpha', 1).querySelector('.round-dmg')) === '80' && text(roundGridCell('Alpha', 1).querySelector('.round-marks')) === 'K 2 A 0 D 1',
+  text(roundGridCell('Alpha', 1).querySelector('.round-marks')));
+check('R: a missing round for a player shows the dash, not a zero (Delta, round 2)',
+  text(roundGridCell('Delta', 2).querySelector('.round-dmg')) === '—', text(roundGridCell('Delta', 2).querySelector('.round-dmg')));
+check('R: a round with no stored count shows dashes in its marks',
+  text(roundGridCell('Alpha', 2).querySelector('.round-marks')) === 'K — A — D —', text(roundGridCell('Alpha', 2).querySelector('.round-marks')));
+check('R: a stored zero shows as 0, not a dash (Delta, round 1 damage)', text(roundGridCell('Delta', 1).querySelector('.round-dmg')) === '0', text(roundGridCell('Delta', 1).querySelector('.round-dmg')));
 
 unmountAll();
 console.log(failures === 0 && escaped.length === 0 ? 'ALL PASS' : `FAILURES: ${failures}, escaped: ${escaped.length}`);

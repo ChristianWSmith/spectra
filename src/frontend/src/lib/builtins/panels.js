@@ -37,6 +37,8 @@ import CombatWeapons from './match/CombatWeapons.svelte';
 import MatchAim from './match/MatchAim.svelte';
 // The M9 positioning table: one row per zone, the players by team, over the match's zone metrics (the Positioning tab).
 import MatchPositioning from './match/MatchPositioning.svelte';
+// The round-events grid (DESIGN 4.15): one row per player, one column per round, on the Rounds tab.
+import RoundGrid from './match/RoundGrid.svelte';
 import MatchTabs from './match/MatchTabs.svelte';
 // The Economy and Utility tabs: a composer and the panels it mounts. The
 // helpers they import are on the spectra/helpers surface.
@@ -70,6 +72,7 @@ const MATCH_DUELS_ID = 'match-duels';
 const MATCH_WEAPONS_ID = 'match-weapons';
 const MATCH_AIM_ID = 'match-aim';
 const MATCH_POSITIONING_ID = 'match-positioning';
+const MATCH_ROUND_GRID_ID = 'match-round-grid';
 
 // The Economy and Utility tabs' ids (the Match view mounts the composers).
 const ECONOMY_ID = 'match-economy';
@@ -117,6 +120,7 @@ export const BUILTIN_PANELS = Object.freeze({
   [MATCH_WEAPONS_ID]: CombatWeapons,
   [MATCH_AIM_ID]: MatchAim,
   [MATCH_POSITIONING_ID]: MatchPositioning,
+  [MATCH_ROUND_GRID_ID]: RoundGrid,
   [ECONOMY_ID]: EconomyView,
   [ECON_CURVE_ID]: EconCurve,
   [ECON_CARDS_ID]: EconCards,
