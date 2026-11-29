@@ -82,6 +82,10 @@ Launch independent investigations in parallel, and launch the
 implementation worker as soon as a brief exists — do not serialize stages
 that could overlap, and do not wait for the user to prompt the next stage.
 
+### Standing order: launch unblocked work first
+
+Before any status reply, enumerate every item on the queue that is not blocked, and launch each one. Report only after they are started. Never wait for the owner to prompt you to start unblocked work, and never ask permission for it. An item is blocked only by a named owner ruling or by a named in-flight conflict; "I want to finish something else first" is not a block.
+
 ### Routing
 
 | Request | First action |
