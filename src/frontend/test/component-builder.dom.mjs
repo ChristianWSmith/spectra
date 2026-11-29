@@ -112,6 +112,7 @@ const bindings = await import('./stubs/bindings.mjs');
 const services = await import(pathToFileURL(bundle(resolve('src/lib/services.js'))).href);
 const S = await import(pathToFileURL(resolve('src/lib/strings/index.js')).href);
 const { builtinShippedSource } = await import(pathToFileURL(resolve('src/lib/componentbuiltins.js')).href);
+const { formatComponentSource } = await import(pathToFileURL(resolve('src/lib/format/format.js')).href);
 const View = (await import(pathToFileURL(viewBundle).href)).default;
 
 // --- the scripted backend -----------------------------------------------------
@@ -352,7 +353,9 @@ const careerLabel = CAREER_ID;
 await mounted();
 click(rowNamed(careerLabel, '.cb-builtins'));
 await settle();
-const careerShipped = builtinShippedSource(CAREER_ID);
+// The editor opens every component in its canonical layout (ComponentBuilder load() runs
+// formatComponentSource), so the shipped source it shows is the formatted shipped text.
+const careerShipped = await formatComponentSource(builtinShippedSource(CAREER_ID));
 check('the Career panel opens at its shipped source', q('#cb-source')?.value === careerShipped);
 await setText(q('#cb-source'), OK_EDIT_SOURCE);
 await settle(10);
