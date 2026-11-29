@@ -53,7 +53,7 @@ from Settings.`,
     blocks: `**1. The app opens on the Library.** That is your home base: the list of matches you have
 imported, the **Import…** button, and anything currently importing.
 
-**2. Set up CS2 data the first time.** Spectra reads four kinds of data from *your* Counter-Strike 2 installation: **Map data** (the radar images and the map shapes used for sight-line checks), **Icons** (equipment and map icons), and **Sounds** (the replay's gun, utility, bomb and footstep sounds). Together they are **CS2 data**. The setup screen shows each kind as Ready or Missing. It says so plainly: *nothing from Counter-Strike ships with the app, and nothing is uploaded — your game files are read locally and the data is stored in Spectra's data folder on this machine.*
+**2. Set up CS2 data the first time.** Spectra reads four kinds of data from *your* Counter-Strike 2 installation: **Map data** (the map images and the map shapes used for sight-line checks), **Icons** (equipment and map icons), and **Sounds** (the replay's gun, utility, bomb and footstep sounds). Together they are **CS2 data**. The setup screen shows each kind as Ready or Missing. It says so plainly: *nothing from Counter-Strike ships with the app, and nothing is uploaded — your game files are read locally and the data is stored in Spectra's data folder on this machine.*
 
 Setup is required. The screen cannot be dismissed: there is no "Not now", and Escape and clicking outside it do nothing. It offers these actions:
 

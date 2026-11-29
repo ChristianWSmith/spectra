@@ -64,7 +64,7 @@ export const settings = {
   notFound: 'not found',
   manualChip: 'manual',
   mapShapesMissing: 'map shapes missing',
-  noneExtractedYet: 'none extracted yet',
+  noneExtractedYet: 'nothing read yet',
   extractHint:
     'Reads the map data for every official map, the icons and the replay\'s\n        sounds (safe to run again — re-run after a CS2 update to refresh).',
   chooseFolder: 'Choose folder…',

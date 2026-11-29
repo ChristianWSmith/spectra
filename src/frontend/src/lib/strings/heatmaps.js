@@ -39,9 +39,9 @@ export const heatmaps = {
   generatePrompt: "Pick a kind and rounds, then hit Generate to draw the heatmap.",
 
   // Builtin panel copy.
-  mapNotFound: "map not found for {map} — plain grid, no radar art",
-  mapNoTransform: "map pack for {map} has no transform — plain grid, no radar art",
-  mapNoRadar: "map pack for {map} has no radar image — overlay on dark grid only",
+  mapNotFound: "map not found for {map} — overlay only, no map image",
+  mapNoTransform: "map data for {map} has no transform — overlay only, no map image",
+  mapNoRadar: "map data for {map} has no map image — overlay only",
   noEventRows: "{kind} has no event rows behind it — nothing to query, so the click did not open the replay",
   bboxLabel: "bbox ({x0}, {y0}) → ({x1}, {y1})",
 
