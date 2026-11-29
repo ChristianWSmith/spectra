@@ -6,6 +6,20 @@
 // Audit: node --test src/lib/strings-audit.test.js   (from frontend/)
 
 export const economy = {
+  // The buy-class matrix (DESIGN 6.7): rows are the buy classes, columns the two sides.
+  buyClassHeading: 'Buy-class matrix',
+  buyClassPlayer: 'Player',
+  buyClassClass: 'Buy class',
+  buyClassSummary: 'Rounds, win rate and average equipment by class and side: {name}.',
+  buyClassRounds: 'Rounds',
+  buyClassWinRate: 'Win rate',
+  buyClassAvgEquip: 'Avg equipment',
+  buyClassNoData: 'No buy-class values are stored for this match.',
+  classSave: 'Save',
+  classPistol: 'Pistol',
+  classEco: 'Eco',
+  classForce: 'Force',
+  classFull: 'Full',
   // head / alerts
   dismissError: 'Dismiss error',
   loadingDetail: 'Loading economy…',

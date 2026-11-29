@@ -181,10 +181,24 @@ const UTIL = [
 const METRIC_IDS = [
   'pistol_hold', 'team_force_wins', 'team_force_rounds', 'avg_equip_gap', 'lost_equip', 'team_lost_equip',
   'raw_player_round_deaths', 'unrelated_probe',
+  'match_buy_class_rounds', 'match_buy_class_win_rate', 'match_buy_class_avg_equip',
 ];
 const DEFS = METRIC_IDS.map((name, i) => ({ id: i + 1, name, scope: 'match' }));
 const idOf = (name) => DEFS.find((d) => d.name === name).id;
 
+// The buy-class cells (DESIGN 6.7): subject = player, dim = class|side. ALPHA has the pistol and full
+// rounds on CT and the eco rounds on T (a 0 win rate is stored); no other cell is stored for ALPHA.
+const BUY_VALUES = [
+  ['match_buy_class_rounds', ALPHA, 'pistol|ct', 1],
+  ['match_buy_class_win_rate', ALPHA, 'pistol|ct', 1],
+  ['match_buy_class_avg_equip', ALPHA, 'pistol|ct', 800],
+  ['match_buy_class_rounds', ALPHA, 'full|ct', 3],
+  ['match_buy_class_win_rate', ALPHA, 'full|ct', 0.5],
+  ['match_buy_class_avg_equip', ALPHA, 'full|ct', 4500],
+  ['match_buy_class_rounds', ALPHA, 'eco|t', 2],
+  ['match_buy_class_win_rate', ALPHA, 'eco|t', 0],
+  ['match_buy_class_avg_equip', ALPHA, 'eco|t', 1200],
+];
 const MATCH_VALUES = [
   ['pistol_hold', '', 0],
   ['team_force_wins', 'ct', 1],
@@ -231,13 +245,22 @@ const reads = {
   getMetricValuesForMatch: async (matchId, ids) =>
     matchId !== MATCH
       ? []
-      : MATCH_VALUES.filter(([name]) => ids.includes(idOf(name))).map(([name, key, value]) => ({
-          metricId: idOf(name),
-          subjectKey: key,
-          dim: '',
-          value,
-          valueKey: '',
-        })),
+      : [
+          ...MATCH_VALUES.filter(([name]) => ids.includes(idOf(name))).map(([name, key, value]) => ({
+            metricId: idOf(name),
+            subjectKey: key,
+            dim: '',
+            value,
+            valueKey: '',
+          })),
+          ...BUY_VALUES.filter(([name]) => ids.includes(idOf(name))).map(([name, key, dim, value]) => ({
+            metricId: idOf(name),
+            subjectKey: key,
+            dim,
+            value,
+            valueKey: '',
+          })),
+        ],
   getMetricValuesForRound: async (matchId, round, ids) => {
     if (matchId !== MATCH || !ids.includes(idOf('raw_player_round_deaths')) || !ROUND_DEATHS[round]) return [];
     // One row per player per round, its dim the side: ALPHA is the CT player,
@@ -314,7 +337,7 @@ const mountPanel = async ({ source, context, props = {}, reads: readsOverride = 
 };
 
 const text = (el) => (el ? el.textContent.replace(/\s+/g, ' ').trim() : '');
-const tableRows = (root) => [...root.querySelectorAll('tbody tr')].filter((tr) => !tr.classList.contains('econ-why-row')).map((tr) => [...tr.children].map((td) => text(td)));
+const tableRows = (root) => [...root.querySelectorAll('table:not(.buy-matrix) tbody tr')].filter((tr) => !tr.classList.contains('econ-why-row')).map((tr) => [...tr.children].map((td) => text(td)));
 const CTX = { matchId: MATCH, steamId: null, round: null };
 const ECON_BACK = { back: 'match/9/economy' };
 const UTIL_BACK = { back: 'match/9/utility' };
@@ -372,7 +395,7 @@ check('the winners are named by their team', rows.map((r) => r[2]).join('|') ===
 check('the buy chips show each side’s class', rows.map((r) => r[3] + '/' + r[4]).join('|') === 'full/eco|eco/full|force/force|full/full', rows.map((r) => r[3] + '/' + r[4]).join('|'));
 check('deaths come from the stored round metric; a missing value is a dash, a zero is 0',
   rows.map((r) => r[5] + '/' + r[6]).join('|') === '3/4|5/0|—/2|—/—', rows.map((r) => r[5] + '/' + r[6]).join('|'));
-const trs = [...root.querySelectorAll('tbody tr')].filter((tr) => !tr.classList.contains('econ-why-row'));
+const trs = [...root.querySelectorAll('table:not(.buy-matrix) tbody tr')].filter((tr) => !tr.classList.contains('econ-why-row'));
 const pipCount = (tr, cls) => tr.querySelectorAll(`.econ-loss-pip.${cls}`).length;
 check('loss pips: round 1 CT 2 and T 2 (the 1900 bonus)', pipCount(trs[0], 'ct') === 2 && pipCount(trs[0], 't') === 2, `${pipCount(trs[0], 'ct')}/${pipCount(trs[0], 't')}`);
 check('loss pips: round 2 CT 1 (the base 1400) and T 3 (2400)', pipCount(trs[1], 'ct') === 1 && pipCount(trs[1], 't') === 3, `${pipCount(trs[1], 'ct')}/${pipCount(trs[1], 't')}`);
@@ -400,6 +423,26 @@ check('the lost-equipment card drills to the round that lost the most equipment 
 click(trs[0].querySelector('button.econ-cls'));
 await settle(4);
 check('a buy chip opens its reason row', root.querySelectorAll('.econ-why-row').length === 1 && text(root.querySelector('.econ-why-text')) === 'full buy');
+
+// --- C2. the buy-class matrix (DESIGN 6.7) -------------------------------------------------------
+console.log('C2. buy-class matrix (match 9)');
+root = await mountPanel({ source: panels.ECONOMY_SOURCE, context: CTX, props: ECON_BACK });
+const buyBox = root.querySelector('section.econ-buy');
+const buyRows = buyBox ? [...buyBox.querySelectorAll('tbody tr')].map((tr) => [...tr.children].map((td) => text(td))) : [];
+const buyHead = buyBox ? [...buyBox.querySelectorAll('thead tr:last-child th')].map((th) => text(th)) : [];
+check('the buy-class matrix: the player picker starts at the first player in team order', buyBox && text(buyBox.querySelector('select option:checked')) === 'Alpha', buyBox ? text(buyBox.querySelector('select option:checked')) : 'no box');
+check('the buy-class matrix: columns are rounds, win rate and average equipment for each side', JSON.stringify(buyHead) === JSON.stringify(['Rounds', 'Win rate', 'Avg equipment', 'Rounds', 'Win rate', 'Avg equipment']), JSON.stringify(buyHead));
+check('the buy-class matrix: five rows in buy-class order', JSON.stringify(buyRows.map((r) => r[0])) === JSON.stringify(['Save', 'Pistol', 'Eco', 'Force', 'Full']), JSON.stringify(buyRows.map((r) => r[0])));
+const BUY_DASH = '—';
+const buyWant = [
+  [BUY_DASH, BUY_DASH, BUY_DASH, BUY_DASH, BUY_DASH, BUY_DASH],
+  ['1', '100%', '$800', BUY_DASH, BUY_DASH, BUY_DASH],
+  [BUY_DASH, BUY_DASH, BUY_DASH, '2', '0%', '$1,200'],
+  [BUY_DASH, BUY_DASH, BUY_DASH, BUY_DASH, BUY_DASH, BUY_DASH],
+  ['3', '50%', '$4,500', BUY_DASH, BUY_DASH, BUY_DASH],
+];
+check('the buy-class matrix renders the stored cells, a stored zero as 0, and a dash where none is stored',
+  JSON.stringify(buyRows.map((r) => r.slice(1))) === JSON.stringify(buyWant), JSON.stringify(buyRows.map((r) => r.slice(1))));
 
 // --- D. the Utility throw log -----------------------------------------------------------------
 console.log('D. utility throw log (match 9)');
@@ -479,7 +522,7 @@ computeStates = [];
 
 // A match with no stored rows: the view shows its empty states, not values.
 root = await mountPanel({ source: panels.ECONOMY_SOURCE, context: { matchId: 8, steamId: null, round: null }, props: ECON_BACK });
-check('a match with no economy rows shows no rounds and no curve', root.querySelectorAll('tbody tr').length === 0 && root.querySelectorAll('.econ-strip-cell').length === 0);
+check('a match with no economy rows shows no rounds and no curve', root.querySelectorAll('table:not(.buy-matrix) tbody tr').length === 0 && root.querySelectorAll('.econ-strip-cell').length === 0);
 
 unmountAll();
 console.log(failures === 0 && escaped.length === 0 ? 'ALL PASS' : `FAILURES: ${failures}, escaped: ${escaped.length}`);

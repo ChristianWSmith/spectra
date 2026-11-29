@@ -14,7 +14,9 @@ await warm();
 //   G. the separator class falls after round 12 only;
 //   H. the details panel shows the match's stored facts, a dash for NULL and
 //      0 for a stored zero;
-//   I. a panel mounted with another match's context reads only that match.
+//   I. a panel mounted with another match's context reads only that match;
+//   J. the round flow: the cumulative score per side and the kill-death lines per player, one
+//      point per fetched round, no point where a round has no stored row.
 //
 // Run (from frontend/):  node test/match-rounds.dom.mjs
 // Then grep the log for FAIL and UNCAUGHT: the exit code is not the verdict.
@@ -77,6 +79,12 @@ for (const k of [
 globalThis.window = dom.window;
 globalThis.document = dom.window.document;
 globalThis.navigator = dom.window.navigator;
+// jsdom ships no ResizeObserver: the round flow's EChart binds one on mount.
+globalThis.ResizeObserver = class {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+};
 
 const escaped = [];
 process.on('uncaughtException', (e) => {
@@ -228,9 +236,35 @@ function answer(sql) {
   return { err: 'the fixture does not answer: ' + sql };
 }
 
+// The round flow reads (DESIGN 6.6), match 7: the running round wins per side, one row per round,
+// and the running kills less deaths per player, one row per round the player has a stored value for
+// (CHARLIE has none; BRAVO has rounds 1 to 3; DELTA has round 14 only).
+const SCORE_CT_7 = [1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 8];
+const SCORE_T_7 = [0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 6];
+const DIFF_7 = {
+  [ALPHA]: { 1: 1, 2: 2, 3: 1, 4: 2, 5: 3, 6: 4, 7: 4, 8: 5, 9: 5, 10: 6, 11: 6, 12: 7, 13: 8, 14: 8 },
+  [BRAVO]: { 1: 0, 2: 1, 3: 0 },
+  [DELTA]: { 14: 0 },
+};
+const FLOW_DEFS = ['match_round_score', 'match_round_kill_diff'].map((name, i) => ({ id: 101 + i, name, doc: `Formula of ${name}`, scope: 'match' }));
+const FLOW_ID = (name) => FLOW_DEFS.find((d) => d.name === name).id;
+const flowValues = (ids) => {
+  const out = [];
+  if (ids.includes(FLOW_ID('match_round_score'))) {
+    SCORE_CT_7.forEach((v, i) => out.push({ metricId: FLOW_ID('match_round_score'), subjectKey: 'ct', dim: String(i + 1), value: v, valueKey: '' }));
+    SCORE_T_7.forEach((v, i) => out.push({ metricId: FLOW_ID('match_round_score'), subjectKey: 't', dim: String(i + 1), value: v, valueKey: '' }));
+  }
+  if (ids.includes(FLOW_ID('match_round_kill_diff'))) {
+    for (const [steam, rounds] of Object.entries(DIFF_7)) {
+      for (const [round, v] of Object.entries(rounds)) out.push({ metricId: FLOW_ID('match_round_kill_diff'), subjectKey: steam, dim: round, value: v, valueKey: '' });
+    }
+  }
+  return out;
+};
+
 const reads = {
-  listMetrics: async () => [],
-  getMetricValuesForMatch: async () => [],
+  listMetrics: async () => FLOW_DEFS,
+  getMetricValuesForMatch: async (matchId, ids) => (matchId === 7 ? flowValues(ids) : []),
   getMetricValuesForPlayer: async () => [],
   getMetricComputeState: async () => [],
   getMetricStates: async () => [],
@@ -404,6 +438,35 @@ check('a NULL fact shows a dash, and a stored zero shows 0',
   JSON.stringify(nullFacts) === JSON.stringify(['—', '—', '—', '—', '—', '—', '0', '—']), JSON.stringify(nullFacts));
 root = await mountPanel({ source: panels.ROUNDS_SOURCE, context: { matchId: 8, steamId: null, round: null }, props: BACK });
 check('a match with no stored rounds shows no rows (match 8)', rowsOf(root).length === 0);
+
+// --- J. the round flow (DESIGN 6.6) ---------------------------------------------------------------
+console.log('J. round flow (match 7)');
+root = await mountPanel({ source: panels.ROUNDS_SOURCE, context: MATCH, props: BACK });
+const flowBox = root.querySelector('section.round-flow');
+const figs = flowBox ? [...flowBox.querySelectorAll('figure.echart')] : [];
+check('the round flow has two charts: the cumulative score, then the kill-death lines', figs.length === 2, String(figs.length));
+// Each chart's table view carries the values the chart draws, one row per round.
+for (const f of figs) f.querySelector('button.table-toggle').click();
+await settle(4);
+const tableOf = (f) => f.querySelector('table.values');
+const cells = (t) => [...t.querySelectorAll('tbody tr')].map((tr) => [...tr.children].map((td) => text(td)));
+const heads = (t) => [...t.querySelectorAll('thead th')].map((th) => text(th));
+const scoreT = figs[0] && tableOf(figs[0]);
+const diffT = figs[1] && tableOf(figs[1]);
+const scoreWant = SCORE_CT_7.map((v, i) => [String(i + 1), String(v), String(SCORE_T_7[i])]);
+check('the score line has one point per round per side, from the stored rows (CT, then T)',
+  !!scoreT && JSON.stringify(heads(scoreT)) === JSON.stringify(['Round', 'CT', 'T']) && JSON.stringify(cells(scoreT)) === JSON.stringify(scoreWant),
+  scoreT ? JSON.stringify(cells(scoreT)) : 'no table');
+const dash = '—';
+const diffWant = Array.from({ length: 14 }, (_, i) => {
+  const r = i + 1;
+  const v = (steam) => (DIFF_7[steam] && r in DIFF_7[steam] ? String(DIFF_7[steam][r]) : dash);
+  return [String(r), v(ALPHA), v(BRAVO), v(CHARLIE), v(DELTA)];
+});
+check('the kill-death lines: CT players then T players, one point per stored round, a dash where none',
+  !!diffT && JSON.stringify(heads(diffT)) === JSON.stringify(['Round', 'Alpha', 'Bravo', 'Charlie', 'Delta']) && JSON.stringify(cells(diffT)) === JSON.stringify(diffWant),
+  diffT ? JSON.stringify(cells(diffT)) : 'no table');
+check('a player with no stored row (Charlie) draws no point in any round', diffT ? cells(diffT).every((row) => row[3] === dash) : false);
 
 // --- G. the registry ------------------------------------------------------------------------------------------
 console.log('G. registry');

@@ -20,7 +20,7 @@
     fmtDuration,
     roundOf,
   } from 'spectra/helpers';
-  import { WinnerCell } from 'spectra/helpers';
+  import { WinnerCell, EChart, readDimUnit, dimPres, sortRows, fmtMetric, STATE_WORD } from 'spectra/helpers';
   import { ProfileLink } from 'spectra/helpers';
   import { EmptyTableRow } from 'spectra/helpers';
   import {
@@ -77,6 +77,10 @@
     bomb_pickup: S.match.bombPickedUp,
   });
 
+  // The round flow colours (ECharts cannot read CSS variables): the team colours of the style.
+  const FLOW_COLOR = { ct: '#5aa9e6', t: '#e6a35a' };
+  const FLOW_SIDE_RANK = { ct: 0, t: 1 };
+
   let data = $state(null);
   // Per-round details, keyed by round number: 'loading', {failed: true}, or the loaded detail.
   let details = $state({});
@@ -86,11 +90,14 @@
 
   async function load(matchId) {
     if (matchId == null) return null;
-    const [rounds, roster, teamRows, switchRows] = await Promise.all([
+    // The round flow's two stored reads: one read per match, the rows keyed by subject and round.
+    const [rounds, roster, teamRows, switchRows, score, killDiff] = await Promise.all([
       spectra.query(SQL_ROUNDS),
       spectra.query(SQL_ROSTER),
       spectra.query(SQL_TEAMS),
       spectra.query(SQL_SWITCHES),
+      readDimUnit(spectra, 'match_round_score'),
+      readDimUnit(spectra, 'match_round_kill_diff'),
     ]);
     const list = rounds.rows.map(roundOf);
     return {
@@ -100,8 +107,112 @@
       roster: roster.rows,
       switches: sideSwitchesOf(switchRows),
       teams: namesOf(teamRows.rows, rosterOf(roster.rows)),
+      score,
+      killDiff,
     };
   }
+
+  // The round flow (DESIGN 6.6). The charts draw the fetched rows only: x is each counted round,
+  // and a point is drawn where a row was fetched for that subject and round (no point where none
+  // was). Nothing is summed or differenced here.
+  function flowRounds(d) {
+    return d.rounds
+      .map((r) => r.number)
+      .filter((n) => n >= 1)
+      .sort((a, b) => a - b);
+  }
+  // The fetched value of one (subject, round) cell, or null where the read holds none.
+  function flowValue(u, subject, n) {
+    const p = dimPres(u, subject, String(n));
+    return p.kind === 'value' ? Number(p.value) : null;
+  }
+  // The text of one value in a table cell: the stored value, a dash, or the read's state word.
+  function flowText(u, subject, n) {
+    const p = dimPres(u, subject, String(n));
+    if (p.kind === 'value') return fmtMetric(p.value, 'int');
+    if (p.kind === 'nodata') return DASH;
+    return STATE_WORD[p.state] || p.state;
+  }
+  // The players of the two teams in team order: the CT players, then the T players, each by name.
+  function flowPlayers(d) {
+    const players = d.roster
+      .map((r) => ({ steam: r[0], name: r[1] || r[0], side: r[2] }))
+      .filter((p) => p.side in FLOW_SIDE_RANK);
+    return sortRows(players, [{ key: 'name' }, { key: 'side' }], (key, p) =>
+      key === 'side' ? FLOW_SIDE_RANK[p.side] : p.name,
+    );
+  }
+  const sideLabel = (side) => (side === 'ct' ? S.match.sideCt : S.match.sideT);
+
+  const roundFlow = $derived.by(() => {
+    if (!data) return null;
+    const rounds = flowRounds(data);
+    const labels = rounds.map(String);
+    const scoreRows = rounds.map((n) => ({
+      round: String(n),
+      ct: flowText(data.score, 'ct', n),
+      t: flowText(data.score, 't', n),
+    }));
+    const scoreSeries = ['ct', 't'].map((side) => ({
+      name: sideLabel(side),
+      type: 'line',
+      symbol: 'circle',
+      symbolSize: 4,
+      connectNulls: false,
+      itemStyle: { color: FLOW_COLOR[side] },
+      lineStyle: { color: FLOW_COLOR[side], width: 2 },
+      data: rounds.map((n) => flowValue(data.score, side, n)),
+    }));
+    const players = flowPlayers(data);
+    const diffSeries = players.map((p) => ({
+      name: p.name,
+      type: 'line',
+      symbol: 'circle',
+      symbolSize: 4,
+      connectNulls: false,
+      itemStyle: { color: FLOW_COLOR[p.side] },
+      lineStyle: { color: FLOW_COLOR[p.side], width: 1.5 },
+      data: rounds.map((n) => flowValue(data.killDiff, p.steam, n)),
+    }));
+    const diffRows = rounds.map((n) => {
+      const row = { round: String(n) };
+      for (const p of players) row[p.steam] = flowText(data.killDiff, p.steam, n);
+      return row;
+    });
+    return {
+      scoreState: data.score.state,
+      diffState: data.killDiff.state,
+      players,
+      score: {
+        summary: S.match.roundFlowScoreSummary,
+        rows: scoreRows,
+        columns: [
+          { key: 'round', label: S.match.roundFlowRound },
+          { key: 'ct', label: S.match.sideCt },
+          { key: 't', label: S.match.sideT },
+        ],
+        option: {
+          tooltip: { trigger: 'axis' },
+          legend: { data: scoreSeries.map((x) => x.name) },
+          xAxis: { type: 'category', data: labels, name: S.match.roundFlowRound },
+          yAxis: { type: 'value', minInterval: 1 },
+          series: scoreSeries,
+        },
+      },
+      diff: {
+        summary: S.match.roundFlowKillDiffSummary,
+        rows: diffRows,
+        columns: [{ key: 'round', label: S.match.roundFlowRound }, ...players.map((p) => ({ key: p.steam, label: p.name }))],
+        option: {
+          tooltip: { trigger: 'axis' },
+          legend: { data: diffSeries.map((x) => x.name), type: 'scroll' },
+          xAxis: { type: 'category', data: labels, name: S.match.roundFlowRound },
+          yAxis: { type: 'value' },
+          series: diffSeries,
+        },
+      },
+    };
+  });
 
   $effect(() =>
     whileCurrent((isCurrent) => {
@@ -489,6 +600,25 @@
     </div>
   {/if}
 {/snippet}
+
+{#snippet flowChart(u, chart, height)}
+  {#if u.state !== 'fresh'}
+    <p class="muted">{STATE_WORD[u.state] || u.state}</p>
+  {:else if chart.rows.length === 0}
+    <EmptyNote>{S.match.roundFlowNoData}</EmptyNote>
+  {:else}
+    <EChart option={chart.option} summary={chart.summary} columns={chart.columns} rows={chart.rows} {height} />
+  {/if}
+{/snippet}
+
+{#if data && roundFlow}
+  <section class="round-flow">
+    <h2>{S.match.roundFlowScoreHeading}</h2>
+    {@render flowChart(data.score, roundFlow.score, 200)}
+    <h2>{S.match.roundFlowKillDiffHeading}</h2>
+    {@render flowChart(data.killDiff, roundFlow.diff, 220)}
+  </section>
+{/if}
 
 {#if data}
   <div class="table-scroll">
