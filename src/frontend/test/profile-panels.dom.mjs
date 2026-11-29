@@ -19,6 +19,13 @@ import { boot } from './profile-harness.mjs';
 const A = '76561198000000001';
 const B = '76561198000000002';
 
+// jsdom ships no ResizeObserver: the trend's EChart binds one on mount.
+globalThis.ResizeObserver = class {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+};
+
 const h = await boot('profile-panels');
 const { bindings, services, panels, mountComponent, dom } = h;
 const { invalidate } = services;
@@ -29,6 +36,13 @@ const DEFS = [
   { id: 83, name: 'win_pct', title: 'Win %', scope: 'profile', format: 'percent', doc: '' },
   { id: 84, name: 'career_adr', title: 'ADR', scope: 'profile', format: 'float1', doc: '' },
   { id: 85, name: 'career_kd', title: 'K/D', scope: 'profile', format: 'float2', doc: '' },
+  { id: 86, name: 'career_kpr', title: 'Kills per round', scope: 'profile', format: 'float2', doc: '' },
+  { id: 87, name: 'career_dpr', title: 'Deaths per round', scope: 'profile', format: 'float2', doc: '' },
+  { id: 88, name: 'career_kast', title: 'KAST%', scope: 'profile', format: 'percent', doc: '' },
+  { id: 89, name: 'career_opening_rate', title: 'Opening kill tags', scope: 'profile', format: 'percent', doc: '' },
+  { id: 90, name: 'career_openings', title: 'Openings', scope: 'profile', format: 'int', doc: '' },
+  { id: 91, name: 'career_clutch_win_rate', title: 'Clutch win %', scope: 'profile', format: 'percent', doc: '' },
+  { id: 92, name: 'career_clutches', title: 'Clutches', scope: 'profile', format: 'int', doc: '' },
   { id: 1, name: 'adr', title: 'ADR', scope: 'match', format: 'float1', doc: '' },
   { id: 2, name: 'kast', title: 'KAST%', scope: 'match', format: 'percent', doc: '' },
   { id: 3, name: 'kills', title: 'Kills', scope: 'match', format: 'int', doc: '' },
@@ -56,6 +70,14 @@ const CAREER = [
   { metricId: 83, subjectKey: A, dim: '', value: 0.5, valueKey: '', n: 2 },
   { metricId: 84, subjectKey: A, dim: '', value: 37.2, valueKey: '', n: 2 },
   { metricId: 84, subjectKey: B, dim: '', value: 80, valueKey: '', n: 9 },
+  // P1 cells: KPR, DPR, KAST, openings and clutches for A (clutch win rate NULL).
+  { metricId: 86, subjectKey: A, dim: '', value: 0.75, valueKey: '', n: 2 },
+  { metricId: 87, subjectKey: A, dim: '', value: 0.62, valueKey: '', n: 2 },
+  { metricId: 88, subjectKey: A, dim: '', value: 0.7, valueKey: '', n: 2 },
+  { metricId: 89, subjectKey: A, dim: '', value: 0.4, valueKey: '', n: 5 },
+  { metricId: 90, subjectKey: A, dim: '', value: 5, valueKey: '', n: 5 },
+  { metricId: 91, subjectKey: A, dim: '', value: null, valueKey: '', n: 0 },
+  { metricId: 92, subjectKey: A, dim: '', value: 0, valueKey: '', n: 0 },
   // Sides: CT has a fresh row for every seed; T has a NULL K/D (ruling 23).
   { metricId: 10, subjectKey: A, dim: 'ct', value: 10, valueKey: '', n: 10 },
   { metricId: 10, subjectKey: A, dim: 't', value: 12, valueKey: '', n: 12 },
@@ -155,35 +177,42 @@ const rowsOf = (root) => [...root.querySelectorAll('tbody tr')].map((tr) => [...
 
 script();
 
-console.log('A. career cards: the default set, formatted in the panel, a behind chip');
+console.log('A. summary cells (P1): six cells, values, sample lines, the baseline line, a behind chip');
 {
   const m = await mountComponent(panels['profile-career'], ctx(A));
   const cells = [...m.target.querySelectorAll('.stat-cell')];
   const values = cells.map((c) => text(c.children[1]));
-  check('four default cards for the bound player (the defaults the catalog carries)', cells.length === 4, JSON.stringify(cells.map(text)));
-  check('Matches played renders the stored count', values[0] === '2', values[0]);
-  check('Matches card carries the wins sub-line from the profile fact', text(cells[0]).includes('1 wins'), text(cells[0]));
-  check('Win % renders the stored fraction as a percent', values[1] === '50%', values[1]);
-  check('ADR renders one decimal', values[2] === '37.2', values[2]);
-  const chip = cells[3].querySelector('.chip.status');
-  check('K/D behind with no rows is the state chip, never a number', !!chip && text(chip) === 'behind' && !/\d/.test(text(cells[3].children[1])), text(cells[3]));
-  check('the behind chip carries the design copy as its title', cells[3].getAttribute('title') === 'value not available yet — recompute pending', cells[3].getAttribute('title') || '');
+  const samples = cells.map((c) => text(c.querySelector('.prof-sample')));
+  check('six P1 cells for the bound player', cells.length === 6, JSON.stringify(cells.map(text)));
+  check('KPR and DPR share one cell, two values', values[0] === '0.75 / 0.62', values[0]);
+  check('K/D and ADR share a cell; the behind K/D is a chip, ADR its value', !!cells[1].querySelector('.chip.status') && text(cells[1].querySelector('.chip.status')) === 'behind' && values[1].includes('37.2'), values[1]);
+  check('the behind chip carries the design copy as the cell title', cells[1].getAttribute('title') === 'value not available yet — recompute pending', cells[1].getAttribute('title') || '');
+  check('Win % renders the stored fraction as a percent, with wins of matches', values[2] === '50%' && samples[2] === '1 wins of 2 matches', values[2] + ' | ' + samples[2]);
+  check('KAST renders its percent, sample line in matches', values[3] === '70%' && samples[3] === '2 matches', values[3] + ' | ' + samples[3]);
+  check('opening success renders its percent, sample in openings', values[4] === '40%' && samples[4] === '5 openings', values[4] + ' | ' + samples[4]);
+  check('clutch NULL is the dash, sample in clutches', values[5] === '—' && samples[5] === '0 clutches', values[5] + ' | ' + samples[5]);
+  check('every cell carries the no-baseline line (no baseline metric is stored)', cells.every((c) => text(c.querySelector('.prof-baseline')) === 'no baseline yet'));
   m.cleanup();
 }
 {
   const m = await mountComponent(panels['profile-career'], ctx(B));
-  const values = [...m.target.querySelectorAll('.stat-cell')].map((c) => text(c.children[1]));
-  check('the same panel for another player shows that player (Matches 9, ADR 80.0)', values[0] === '9' && values[2] === '80.0', JSON.stringify(values));
-  check('a metric with no row for this player is the dash, never another player’s value', values[1] === '—', values[1]);
+  const cells = [...m.target.querySelectorAll('.stat-cell')];
+  const values = cells.map((c) => text(c.children[1]));
+  check('the same panel for another player shows that player (ADR 80.0, 4 wins of 9 matches)', values[1].includes('80.0') && text(cells[2].querySelector('.prof-sample')) === '4 wins of 9 matches', JSON.stringify(values));
+  check('a metric with no row for this player is the dash, never another player’s value', values[2] === '—' && values[3] === '—', JSON.stringify(values));
   m.cleanup();
 }
 
-console.log('B. trend: the sparkline caption carries the min and max');
+console.log('B. trend (P2): the chart, the outcome strip, the window line and the honest note under ten matches');
 {
   const m = await mountComponent(panels['profile-trend'], ctx(A));
-  const caption = text(m.target.querySelector('.prof-spark-cap'));
-  check('two dots, one per trend point', m.target.querySelectorAll('svg.prof-spark circle').length === 2);
-  check('the caption names the min and the max of the metric', caption.includes('35.0') && caption.includes('40.0'), caption);
+  check('the chart mounts as an EChart figure with its summary', !!m.target.querySelector('figure.echart figcaption.summary'), text(m.target).slice(0, 160));
+  const summary = text(m.target.querySelector('figcaption.summary'));
+  check('the summary names the min and the max of the metric', summary.includes('35.0') && summary.includes('40.0'), summary);
+  const strip = [...m.target.querySelectorAll('.prof-strip-cell')].map(text);
+  check('the outcome strip: one cell per match, W then L (date order of the trend)', JSON.stringify(strip) === JSON.stringify(['W', 'L']), JSON.stringify(strip));
+  check('a note says there are not enough matches for the rolling mean', text(m.target).includes('Not enough matches for a trend (2 of 10)'));
+  check('View as table is offered', [...m.target.querySelectorAll('button')].some((b) => text(b) === 'View as table'));
   m.cleanup();
 }
 

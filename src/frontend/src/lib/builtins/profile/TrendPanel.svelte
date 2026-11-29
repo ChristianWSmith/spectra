@@ -1,15 +1,31 @@
 <script>
-  import { EmptyNote } from 'spectra/helpers';
-  import { openMatch, openRow, whileCurrent, latestOnly, listMetrics, getCareerTrend, errText, inSequence, fmtMetric, fmtPercent, fmtDate, fmtPatch, seed, remember, S } from 'spectra/helpers';
-  import { ErrorBanner } from 'spectra/helpers';
-  // Career trend (builtin profile panel): one match-scope metric across the
-  // context's player's matches, as a sparkline. The picker offers every
-  // match-scope metric in the default sequence and sends the metric NAME to
-  // the series read. The picked metric is this panel's own view state.
+  import { EmptyNote, EChart, ErrorBanner, openMatch, whileCurrent, latestOnly, listMetrics, getCareerTrend, getProfile, errText, inSequence, fmtMetric, fmtPercent, fmtDate, fmtPatch, S, seed, remember } from 'spectra/helpers';
   import { SuggestInput } from 'spectra/helpers';
+  // Trend (builtin profile panel, DESIGN 5.6): one match-scope metric across the
+  // context's player's matches. The chart plots the fetched per-match series,
+  // a rolling mean of the last ROLL matches (smoothing of the fetched series),
+  // the window mean (the stored career metric of the same stat), and an outcome
+  // strip from the profile's match history. The picker sends the metric NAME to
+  // the series read; the picked metric is this panel's own view state.
 
   let { spectra, context } = $props();
   const steamId = $derived(context.steamId);
+
+  // Rolling mean window (matches), per DESIGN 5.6.
+  const ROLL = 10;
+  // Literal colours for ECharts (it cannot read CSS variables): the tokens
+  // --success, --danger, --accent and --muted in public/style.css.
+  const COLOR = { win: '#4caf7d', loss: '#e05b5b', none: '#969696', rolling: '#fbac18' };
+  // The stored career metric whose value is the window mean of a trend metric.
+  // A trend metric with no career counterpart has no window line.
+  const WINDOW_OF = new Map([
+    ['adr', 'career_adr'],
+    ['kd', 'career_kd'],
+    ['kast', 'career_kast'],
+    ['hs_pct', 'career_hs_pct'],
+    ['trade_rate', 'career_trade_rate'],
+    ['clutch_win_rate', 'career_clutch_win_rate'],
+  ]);
 
   const picked = seed('player-trend', { trend: 'adr' });
   // `metric` IS the metric NAME the series read takes.
@@ -19,6 +35,8 @@
   let trend = $state([]);
   let trendError = $state('');
   let trendDefs = $state([]);
+  let history = $state(new Map());
+  let windowRead = $state(null);
   // A plain counter (not state): the read's generation, so a stale result drops.
   const runTrend = latestOnly();
 
@@ -36,6 +54,21 @@
             spectra.report(e);
           }
         });
+    }),
+  );
+
+  // The match history carries each match's result, map and score (most recent
+  // first, the last 100 matches). The outcome strip and tooltips read it by match id.
+  $effect(() =>
+    whileCurrent((isCurrent) => {
+      const sid = steamId;
+      history = new Map();
+      if (!sid) return;
+      getProfile(sid)
+        .then((p) => {
+          if (isCurrent()) history = new Map((p?.history ?? []).map((h) => [h.matchId, h]));
+        })
+        .catch((e) => spectra.report(e));
     }),
   );
 
@@ -81,6 +114,38 @@
     loadTrend();
   });
 
+  // The window mean's read: the career counterpart of the picked metric. Only a
+  // name the catalog carries is read (a read of an unknown name fails the frame).
+  $effect(() =>
+    whileCurrent((isCurrent) => {
+      const sid = steamId;
+      const name = WINDOW_OF.get(activeMetric);
+      const known = name != null && trendDefs.some((d) => d.name === name);
+      windowRead = null;
+      if (!sid || !known) return;
+      spectra
+        .readMetrics([name])
+        .then((m) => {
+          if (isCurrent()) windowRead = m.get(name) ?? null;
+        })
+        .catch((e) => spectra.report(e));
+    }),
+  );
+
+  // The window mean on the trend's own scale. The trend serves percent metrics at
+  // display scale (0..100) and the stored career value as a fraction, so a percent
+  // career value is scaled up. A pair whose scales differ has no window line.
+  const windowValue = $derived.by(() => {
+    const name = WINDOW_OF.get(activeMetric);
+    const r = windowRead;
+    if (!name || !r || r.state !== 'fresh' || r.value == null) return null;
+    const wFormat = trendDefs.find((d) => d.name === name)?.format || '';
+    const wPct = wFormat === 'percent';
+    const tPct = trendFormat === 'percent';
+    if (wPct !== tPct) return null;
+    return wPct ? r.value * 100 : r.value;
+  });
+
   // The trend serves values at display scale already (percent 0..100), so
   // percent is the one divergence from the shared fmtMetric.
   function fmtTrendValue(v, format) {
@@ -88,54 +153,108 @@
     return fmtMetric(v, format);
   }
 
-  // Hand-rolled sparkline: x = Seq (the trend's patch order), y = Value. Each
-  // dot's tooltip carries the patch and the honest import date, read off the
-  // trend point itself.
-  const spark = $derived.by(() => {
+  // The rolling mean of the fetched series: null until ROLL matches exist.
+  function rollingMean(values, w) {
+    return values.map((_, i) => (i + 1 < w ? null : values.slice(i + 1 - w, i + 1).reduce((a, b) => a + b, 0) / w));
+  }
+
+  // Outcome of one match from the history: 'win', 'loss', or 'none' (not in the history).
+  function outcomeOf(matchId) {
+    const h = history.get(matchId);
+    if (!h) return 'none';
+    return h.win ? 'win' : 'loss';
+  }
+  const letterOf = (outcome) => (outcome === 'win' ? S.profiles.winLetter : outcome === 'loss' ? S.profiles.lossLetter : '');
+
+  // The map name comes from the match record, so the tooltip (rendered as HTML)
+  // escapes it. Numeric entities keep the escape table plain text.
+  const ESCAPES = { '&': '&#38;', '<': '&#60;', '>': '&#62;', '"': '&#34;', "'": '&#39;' };
+  function escapeHtml(s) {
+    return String(s).replace(/[&<>"']/g, (c) => ESCAPES[c]);
+  }
+
+  // The tooltip text of one point, on one line: the patch and the honest import
+  // date, the value, then the map, score and result when the history has the match.
+  function tipOf(p) {
+    const h = history.get(p.matchId);
+    const head = S.fill(S.profiles.trendImportedTitle, {
+      patch: fmtPatch(p.patch),
+      date: fmtDate(p.extractedAt),
+      value: fmtTrendValue(p.value, trendFormat),
+    });
+    if (!h) return head;
+    const score = S.fill(S.profiles.trendTip, { map: h.map, ct: h.scoreCT, t: h.scoreT, result: letterOf(outcomeOf(p.matchId)) });
+    return `${head} · ${score}`;
+  }
+
+  const chart = $derived.by(() => {
     const pts = trend;
     if (pts.length < 2) return null;
-    const W = 640;
-    const H = 130;
-    const P = 10;
-    let minX = Infinity;
-    let maxX = -Infinity;
-    let minY = Infinity;
-    let maxY = -Infinity;
-    for (const p of pts) {
-      if (p.seq < minX) minX = p.seq;
-      if (p.seq > maxX) maxX = p.seq;
-      if (p.value < minY) minY = p.value;
-      if (p.value > maxY) maxY = p.value;
+    const values = pts.map((p) => p.value);
+    const roll = rollingMean(values, ROLL);
+    // x is the trend's sequence (patch order), so the labels are the sequence numbers.
+    const labels = pts.map((p) => String(p.seq + 1));
+    // Vertical rules where the calendar month changes (x = the point index).
+    const monthOf = (p) => String(p.extractedAt).slice(0, 7);
+    const months = [];
+    for (let i = 1; i < pts.length; i++) if (monthOf(pts[i]) !== monthOf(pts[i - 1])) months.push({ xAxis: i });
+    const min = Math.min(...values);
+    const max = Math.max(...values);
+    const names = {
+      match: S.profiles.trendLegendMatch,
+      rolling: S.fill(S.profiles.trendLegendRolling, { n: ROLL }),
+      window: S.profiles.trendLegendWindow,
+    };
+    const series = [
+      {
+        name: names.match,
+        type: 'line',
+        z: 2,
+        data: pts.map((p) => ({ value: p.value, itemStyle: { color: COLOR[outcomeOf(p.matchId)] } })),
+        symbol: 'circle',
+        symbolSize: 6,
+        lineStyle: { width: 1, color: COLOR.none, opacity: 0.5 },
+        markLine: { silent: true, symbol: 'none', label: { show: false }, lineStyle: { type: 'dotted', width: 1, color: COLOR.none }, data: months },
+      },
+    ];
+    if (roll.some((v) => v != null)) {
+      series.push({ name: names.rolling, type: 'line', z: 3, data: roll, symbol: 'none', lineStyle: { width: 2, color: COLOR.rolling } });
     }
-    const spanX = maxX - minX || 1;
-    const spanY = maxY - minY || 1;
-    const X = (x) => P + ((x - minX) / spanX) * (W - 2 * P);
-    const Y = (y) => H - P - ((y - minY) / spanY) * (H - 2 * P);
+    if (windowValue != null) {
+      series.push({
+        name: names.window,
+        type: 'line',
+        z: 1,
+        data: pts.map(() => windowValue),
+        symbol: 'none',
+        lineStyle: { type: 'dashed', width: 1, color: COLOR.none },
+      });
+    }
     return {
-      W,
-      H,
-      min: minY,
-      max: maxY,
-      line: pts.map((p) => `${X(p.seq).toFixed(1)},${Y(p.value).toFixed(1)}`).join(' '),
-      dots: pts.map((p) => ({
-        x: X(p.seq),
-        y: Y(p.value),
-        value: p.value,
-        matchId: p.matchId,
-        title: S.fill(S.profiles.trendImportedTitle, {
-          patch: fmtPatch(p.patch),
-          date: fmtDate(p.extractedAt),
-          value: fmtTrendValue(p.value, trendFormat),
-        }),
+      summary: S.fill(S.profiles.trendSummary, { label: trendLabel, n: pts.length, min: fmtTrendValue(min, trendFormat), max: fmtTrendValue(max, trendFormat), win: ROLL }),
+      option: {
+        tooltip: { trigger: 'axis', formatter: (params) => escapeHtml(tipOf(pts[params[0].dataIndex])) },
+        legend: { data: series.map((s) => s.name) },
+        xAxis: { type: 'category', data: labels, boundaryGap: false, axisLabel: { hideOverlap: true } },
+        yAxis: { type: 'value', scale: true },
+        series,
+      },
+      columns: [
+        { key: 'match', label: S.profiles.trendThMatch },
+        { key: 'date', label: S.profiles.trendThDate },
+        { key: 'value', label: trendLabel },
+        { key: 'rolling', label: S.profiles.trendThRolling },
+        { key: 'result', label: S.profiles.trendThResult },
+      ],
+      rows: pts.map((p, i) => ({
+        match: p.matchId,
+        date: fmtDate(p.extractedAt),
+        value: fmtTrendValue(p.value, trendFormat),
+        rolling: roll[i] == null ? '' : fmtTrendValue(roll[i], trendFormat),
+        result: letterOf(outcomeOf(p.matchId)),
       })),
     };
   });
-  // The sparkline's caption: the point count, the min and max at display scale.
-  const sparkCaption = $derived(
-    spark
-      ? `${trend.length}${S.profiles.sparkMinLead}${fmtTrendValue(spark.min, trendFormat)}${S.profiles.sparkMaxLead}${fmtTrendValue(spark.max, trendFormat)}`
-      : '',
-  );
 </script>
 
 <div>
@@ -162,35 +281,61 @@
   </div>
   {#if trendError}
     <ErrorBanner onretry={loadTrend} retryLabel={S.profiles.retry}>{trendError}</ErrorBanner>
-  {:else if spark}
-    <svg
-      class="prof-spark"
-      viewBox="0 0 {spark.W} {spark.H}"
-      role="img"
-      aria-label="{trendLabel}{S.profiles.trendAriaLead}{trend.length}{S.profiles.trendAriaTail}"
-    >
-      <polyline points={spark.line} fill="none" stroke="var(--accent)" stroke-width="2" />
-      {#each spark.dots as d, i (i)}
-        <circle
-          cx={d.x}
-          cy={d.y}
-          r="3.5"
-          role="button"
-          tabindex="0"
-          aria-label={S.fill(S.profiles.openMatchDot, { title: d.title })}
-          {...openRow(() => d.matchId && openMatch(spectra, d.matchId))}
-        >
-          <title>{d.title}</title>
-        </circle>
+  {:else if chart}
+    {#if trend.length < ROLL}
+      <p class="muted prof-trend-note">{S.fill(S.profiles.trendNotEnough, { n: trend.length, min: ROLL })}</p>
+    {/if}
+    <EChart option={chart.option} summary={chart.summary} columns={chart.columns} rows={chart.rows} height={280} />
+    <p class="muted prof-trend-axis">{S.profiles.trendAxisNote}</p>
+    <div class="prof-strip" aria-label={S.profiles.trendStripAria}>
+      {#each trend as p (p.seq)}
+        {@const outcome = outcomeOf(p.matchId)}
+        <button
+          type="button"
+          class="prof-strip-cell {outcome}"
+          title={outcome === 'none' ? S.profiles.trendStripNoResult : tipOf(p)}
+          aria-label={S.fill(S.profiles.openMatchDot, { title: tipOf(p) })}
+          onclick={() => p.matchId && openMatch(spectra, p.matchId)}
+        >{letterOf(outcome)}</button>
       {/each}
-    </svg>
-    <p class="muted prof-spark-cap">
-      {sparkCaption}
-      {S.profiles.sparkFootnote}
-    </p>
+    </div>
   {:else if trend.length === 1}
     <EmptyNote>{S.profiles.onlyOneMatch}</EmptyNote>
   {:else}
     <EmptyNote>{S.profiles.noTrendData}</EmptyNote>
   {/if}
 </div>
+
+<style>
+  .prof-trend-note,
+  .prof-trend-axis {
+    margin: 4px 0;
+    font-size: 12px;
+  }
+  .prof-strip {
+    display: flex;
+    gap: 1px;
+    height: 40px;
+    margin-top: 4px;
+  }
+  .prof-strip-cell {
+    flex: 1 1 0;
+    min-width: 3px;
+    padding: 0;
+    border: 0;
+    font-size: 11px;
+    color: #fff;
+    background: transparent;
+    cursor: pointer;
+  }
+  .prof-strip-cell.win {
+    background: var(--success, #4caf7d);
+  }
+  .prof-strip-cell.loss {
+    background: var(--danger, #e05b5b);
+  }
+  .prof-strip-cell.none {
+    border: 1px dashed var(--muted, #969696);
+    cursor: default;
+  }
+</style>

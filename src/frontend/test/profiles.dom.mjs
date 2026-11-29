@@ -109,6 +109,12 @@ globalThis.window = dom.window;
 globalThis.document = dom.window.document;
 globalThis.navigator = dom.window.navigator;
 
+// jsdom ships no ResizeObserver: the trend's EChart binds one on mount.
+globalThis.ResizeObserver = class {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+};
 const errors = [];
 process.on('uncaughtException', (e) => {
   errors.push(e);
@@ -513,10 +519,10 @@ await sleep(100); // mount + getProfile + getCareerTrend + listPlayers
     );
   }
 
-  const dotTitles = [...pTarget.querySelectorAll('.prof-spark circle title')].map(
-    (t) => t.textContent.trim(),
-  );
-  check('the sparkline rendered its dots', dotTitles.length === 2, JSON.stringify(dotTitles));
+  // The trend's points are the outcome strip's cells; each cell's title is the
+  // point's tooltip text (the chart's tooltip is the same text).
+  const dotTitles = [...pTarget.querySelectorAll('.prof-strip-cell')].map((b) => b.getAttribute('title') || '');
+  check('the trend chart rendered its points (one strip cell per point)', pTarget.querySelectorAll('figure.echart').length === 1 && dotTitles.length === 2, JSON.stringify(dotTitles));
   check(
     'every trend tooltip leads with the patch (fmtPatch), then the honest "Imported" date',
     dotTitles.length === 2 &&
@@ -529,9 +535,9 @@ await sleep(100); // mount + getProfile + getCareerTrend + listPlayers
     dotTitles.length === 2 && dotTitles[0].includes('2025'),
     JSON.stringify(dotTitles),
   );
-  const caption = pTarget.querySelector('.prof-spark-cap')?.textContent || '';
+  const caption = pTarget.querySelector('.prof-trend-axis')?.textContent || '';
   check(
-    'the x-axis caption says patch order, with import order as the within-patch tiebreaker',
+    'the x-axis note says patch order, with import order as the within-patch tiebreaker',
     caption.includes('x = sequence (patch order → import order within a patch)'),
     caption,
   );
@@ -636,8 +642,8 @@ await sleep(100);
 check('trend error cleared in place (same root, no remount)', !g2Err(), g2Err()?.textContent);
 check(
   'trend sparkline rendered after Retry',
-  g2.querySelectorAll('.prof-spark circle').length === 2,
-  String(g2.querySelectorAll('.prof-spark circle').length),
+  g2.querySelectorAll('figure.echart').length === 1 && g2.querySelectorAll('.prof-strip-cell').length === 2,
+  String(g2.querySelectorAll('.prof-strip-cell').length),
 );
 document.body.removeChild(g2);
 
@@ -691,33 +697,60 @@ console.log('H. rung-3 loading lines render the canonical block spinner (never a
   invalidate();
 }
 
-console.log('I. PlayerProfile headline block: profile pins read STORED career rows with state chips');
+// ---------------------------------------------------------------------------
+// The P1 summary (DESIGN 5.5): six stat cells, each reading its stored career
+// metrics by name; a cell's sample line reads a count metric. The catalog holds
+// every cell part and count metric, one unpinned profile metric and one
+// match-scope metric (neither may surface). The rows are the stored career
+// values of three players; the Profiles list's ADR column reads the same rows.
+const P1_CATALOG = [
+  { id: 57, name: 'career_matches', title: 'Matches played', scope: 'profile', format: 'int', doc: 'Formula: count(player_stats) over the library', origin: 'builtin' },
+  { id: 58, name: 'win_pct', title: 'Win %', scope: 'profile', format: 'percent', doc: 'Formula: sum(player_stats.won) / count()', origin: 'builtin' },
+  { id: 61, name: 'career_adr', title: 'ADR', scope: 'profile', format: 'float1', doc: 'Formula: avg(player_stats.adr)', origin: 'builtin' },
+  { id: 63, name: 'career_kd', title: 'K/D', scope: 'profile', format: 'float2', doc: 'Formula: ratio(sum(kills), sum(deaths))', origin: 'builtin' },
+  { id: 65, name: 'career_kast', title: 'KAST%', scope: 'profile', format: 'percent', doc: 'Formula: avg(player_round_stats.kast)', origin: 'builtin' },
+  { id: 67, name: 'career_clutch_win_rate', title: 'Clutch win %', scope: 'profile', format: 'percent', doc: 'Formula: sum(clutches won) / sum(clutches)', origin: 'builtin' },
+  { id: 70, name: 'career_clutches', title: 'Clutches', scope: 'profile', format: 'int', doc: 'Formula: sum(clutches)', origin: 'builtin' },
+  { id: 71, name: 'career_opening_rate', title: 'Opening kill tags', scope: 'profile', format: 'percent', doc: 'Formula: sum(entry_kills) / sum(entry_kills + entry_deaths)', origin: 'builtin' },
+  { id: 72, name: 'career_kpr', title: 'Kills per round', scope: 'profile', format: 'float2', doc: 'Formula: kills / rounds', origin: 'builtin' },
+  { id: 73, name: 'career_dpr', title: 'Deaths per round', scope: 'profile', format: 'float2', doc: 'Formula: deaths / rounds', origin: 'builtin' },
+  { id: 74, name: 'career_openings', title: 'Openings', scope: 'profile', format: 'int', doc: 'Formula: sum(entry_kills + entry_deaths)', origin: 'builtin' },
+  { id: 60, name: 'career_bonus', title: 'Career bonus', scope: 'profile', format: 'float1', doc: 'Formula: avg(player_stats.score)', origin: 'user' },
+  { id: 59, name: 'adr', title: 'ADR', scope: 'match', format: 'float1', doc: 'Formula: ratio(sum(total_damage), sum(rounds_played))', origin: 'builtin' },
+];
+const P1_PROFILE_IDS = P1_CATALOG.filter((m) => m.scope === 'profile' && m.origin === 'builtin').map((m) => m.id);
+const P1_FRESH = P1_PROFILE_IDS.map((metricId) => ({ metricId, state: 'fresh' }));
+const P1_VALUES = { 57: 7, 58: 0.6, 61: 63.5, 63: 1.42, 65: 0.7, 67: 0.5, 70: 1, 71: 0.5, 72: 0.85, 73: 0.7, 74: 12 };
+// amy (…001) carries every value; zoe (…002) and bob (…003) carry career_adr only.
+const P1_ROWS = [
+  ...Object.entries(P1_VALUES).map(([id, value]) => ({ metricId: Number(id), subjectKey: '76561198000000001', value, n: 42 })),
+  { metricId: 60, subjectKey: '76561198000000001', value: 9.9, n: 42 },
+  { metricId: 61, subjectKey: '76561198000000002', value: 55, n: 7 },
+  { metricId: 61, subjectKey: '76561198000000003', value: 40, n: 9 },
+];
+// Stub the three metric reads for the profile under test. `states` is the compute state list.
+// A metric with no stored row reads as its compute state (a row always wins, design §5),
+// so `dropIds` removes the named metrics' rows to show a behind or absent cell.
+function stubPlayerMetrics(states = P1_FRESH, dropIds = []) {
+  const rows = P1_ROWS.filter((r) => !dropIds.includes(r.metricId));
+  bindings.MetricsService.ListMetrics = () => Promise.resolve(P1_CATALOG);
+  bindings.MetricsService.GetMetricValuesForPlayer = () => Promise.resolve(rows);
+  bindings.MetricsService.GetMetricComputeState = () => Promise.resolve(states);
+}
+const DASH_TEXT = '\u2014';
+const P1_LABELS = ['Kills per round / Deaths per round', 'K/D / ADR', 'Win %', 'KAST%', 'Opening kill tags', 'Clutch win %'];
+
+console.log('I. PlayerProfile P1 summary (DESIGN 5.5): the six cells read STORED career rows with state chips');
 {
-  // The profile-scope pin key (design §3's scope-routed pin — Builder's
-  // single button writes it) plus the stored career rows and the state
-  // read. Only amy's profile is mounted; only HER row may render even
-  // though the read is the whole career bucket (other players' rows are
-  // this unit's coverage, never displayed).
-  //
-  // w22 (2026-11-16) — DROP, NEVER MIGRATE, pinned FIRST (the reader is
-  // read-only, so this is the pure read half of the contract): an OLD
-  // id-array under the profile key reads through the SAME path as
-  // current names — the numeric entry drops at read (an id can never be
-  // a metric name), so the block selects NOTHING …
-  bindings.MetricsService.ListMetrics = () =>
-    Promise.resolve([
-      {
-        id: 51, name: 'career_kd', title: 'Career K/D', scope: 'profile',
-        format: 'float1', doc: 'Formula: kills / deaths', origin: 'user',
-      },
-    ]);
+  // The retired pin key (C5d, owner ruling 33): the panel must not read or write any
+  // pin key. Spy on the Storage methods for the mount only; a positive control proves
+  // the spy sees a pin-key access before the check is trusted.
+  stubPlayerMetrics();
   invalidate();
   const w22Target = document.createElement('div');
   document.body.appendChild(w22Target);
-  // C5d (owner ruling 33): pinning is retired, so the panel must not read or
-  // write any pin key. Spy on the Storage methods for the mount only; a
-  // positive control proves the spy sees a pin-key access before the check
-  // is trusted, and nothing is seeded, so the default set is what renders.
+  // A stale id-array under the retired key: it must be ignored (seeded before the spy).
+  localStorage.setItem('spectra:pinned-profile-metrics', '[51,52]');
   const pinTouches = [];
   const storageProto = Object.getPrototypeOf(localStorage);
   const realGet = storageProto.getItem;
@@ -744,62 +777,19 @@ console.log('I. PlayerProfile headline block: profile pins read STORED career ro
     storageProto.setItem = realSet;
     storageProto.removeItem = realRemove;
   }
+  check('w22: the spy sees a pin-key read (positive control)', w22Control === 1, `control=${w22Control}`);
+  const w22Cells = w22Target.querySelectorAll('.stat-grid.prof-stats .stat-cell');
   check(
-    'w22: the spy sees a pin-key read (positive control)',
-    w22Control === 1,
-    `control=${w22Control}`,
+    'w22: a stale id-array under the retired pins key is ignored — the six P1 cells render',
+    w22Cells.length === 6,
+    `cells=${w22Cells.length}`,
   );
-  const w22Grid = w22Target.querySelector('.stat-grid.prof-stats');
-  const w22Cells = w22Grid ? [...w22Grid.querySelectorAll('.stat-cell')] : [];
-  // …the block renders NO cards at all (the unification of 2026-11-18
-  // took the fixed pair away: every card is a pinned metric tile, an
-  // empty selection is an empty surface — never a guessed tile, never
-  // a raw pair standing in) …
-  // C5d (owner ruling 33): pinning is retired and the panel reads no pin
-  // key, so the old bytes are ignored and the DEFAULT profile set shows. The
-  // one default metric in this catalog is K/D.
-  check(
-    'w22: an old id-array under the retired pins key is ignored — the default card set renders',
-    w22Cells.length === 1 && w22Cells[0].textContent.includes('K/D'),
-    `cells=${JSON.stringify(w22Cells.map((c) => c.textContent.trim()))}`,
-  );
-  // …and the panel touches no retired pin key at all (no read, no write).
-  check(
-    'w22: the panel reads and writes no retired pin key',
-    pinTouches.length === 0,
-    pinTouches.join(' | '),
-  );
+  check('w22: the panel reads and writes no retired pin key', pinTouches.length === 0, pinTouches.join(' | '));
   document.body.removeChild(w22Target);
   localStorage.removeItem('spectra:pinned-profile-metrics');
-  // The section proper, re-pinned for the name-keyed format (w22 —
-  // old '[51,52]' → the two fixture names, ids 51/52).
-  localStorage.setItem('spectra:pinned-profile-metrics', '["career_kd","career_avg"]');
-  bindings.MetricsService.ListMetrics = () =>
-    Promise.resolve([
-      {
-        id: 51, name: 'career_kd', title: 'Career K/D', scope: 'profile',
-        format: 'float1', doc: 'Formula: kills / deaths', origin: 'user',
-      },
-      {
-        id: 52, name: 'career_adr', title: 'ADR', scope: 'profile',
-        format: '', doc: 'Formula: avg dmg', origin: 'user',
-      },
-      {
-        id: 53, name: 'match_only', title: 'Match only', scope: 'match',
-        format: '', doc: 'Formula: x', origin: 'user',
-      },
-    ]);
-  bindings.MetricsService.GetMetricValuesForPlayer = () =>
-    Promise.resolve([
-      { metricId: 51, subjectKey: '76561198000000001', value: 1.5, n: 40 },
-      { metricId: 51, subjectKey: '76561198000000002', value: 2.5, n: 99 },
-    ]);
-  bindings.MetricsService.GetMetricComputeState = () =>
-    Promise.resolve([
-      { metricId: 51, state: 'fresh' },
-      { metricId: 52, state: 'behind' },
-      { metricId: 53, state: 'fresh' },
-    ]);
+
+  // The stored values, one cell per DESIGN 5.5 cell, the sample line from the count metric.
+  stubPlayerMetrics();
   invalidate();
   const iTarget = document.createElement('div');
   document.body.appendChild(iTarget);
@@ -808,190 +798,70 @@ console.log('I. PlayerProfile headline block: profile pins read STORED career ro
     props: { steamId: '76561198000000001', nav: () => {} },
   });
   await sleep(120);
-
-  // The Career-metrics PANEL dissolved into the headline block (P1,
-  // 2026-11-16): ONE `.stat-grid.prof-stats` container holds every card
-  // as a pinned metric TILE (rendered through the canonical StatCard —
-  // children[0] the label with its own doc tooltip, children[1] the
-  // value slot running the state machine, the cell's own `title`
-  // carrying n=/state). Since the unification of 2026-11-18 there is no
-  // fixed pair ahead of them — Matches and Win% are tiles too — so the
-  // pins ARE the cells.
   const grid = iTarget.querySelector('.stat-grid.prof-stats');
-  check('the merged headline block renders the profile pins', !!grid, 'no .stat-grid.prof-stats');
-  const rows = grid ? [...grid.querySelectorAll('.stat-cell')] : [];
-  // The default profile set, in the default sequence (ADR before K/D): the two
-  // defaults this catalog carries. The match-scope metric never surfaces here.
-  check(
-    'exactly the two default profile-scope cards (a match-scope metric never surfaces here)',
-    rows.length === 2 && rows[0].textContent.includes('ADR') && rows[1].textContent.includes('K/D'),
-    JSON.stringify(rows.map((r) => r.textContent.trim())),
-  );
+  check('the P1 summary block renders', !!grid, 'no .stat-grid.prof-stats');
+  const cells = grid ? [...grid.querySelectorAll('.stat-cell')] : [];
+  check('six stat cells, one per DESIGN 5.5 cell, in order', cells.length === 6, `cells=${cells.length}`);
   {
-    const tile = rows[1];
-    const cell = tile?.children[1];
+    const kd = cells[1];
+    const value = kd?.querySelector('.stat-value');
     check(
-      'fresh renders the STORED value with its label as the tooltip (no sample size)',
-      !!cell && cell.textContent.trim() === '1.5' && !cell.querySelector('.chip.status') &&
-        (tile.getAttribute('title') || '') === 'Career K/D',
-      cell ? `${cell.textContent.trim()} title=${tile.getAttribute('title')}` : 'no cell',
-    );
-  }
-  {
-    const tile = rows[0];
-    const cell = tile?.children[1];
-    const chip = cell?.querySelector('.chip.status');
-    check(
-      'behind renders the chip with the design copy, never a number',
-      !!chip &&
-        chip.classList.contains('idle') &&
-        chip.textContent.trim() === 'behind' &&
-        tile.getAttribute('title') === 'value not available yet — recompute pending' &&
-        !/\d/.test(cell.textContent),
-      cell ? `${chip ? chip.className : 'no chip'} "${cell.textContent.trim()}"` : 'no cell',
+      'a fresh cell renders the STORED values with no state chip',
+      !!value && value.textContent.replace(/\s+/g, ' ').trim() === '1.42 / 63.5' && !value.querySelector('.chip.status'),
+      value ? value.textContent.trim() : 'no value',
     );
   }
   check(
     "another player's bucket row never renders on this profile",
-    !grid?.textContent.includes('2.5'),
+    !grid?.textContent.includes('55.0') && !grid?.textContent.includes('40.0'),
     grid?.textContent.replace(/\s+/g, ' ').slice(0, 200),
   );
   {
     const leaks = [];
     const re = /version|\bv\d+\b|\d{4}-\d{2}-\d{2}|rule stamp|computed at/i;
-    // `[title]` (was `td[title]`): the career tiles are card elements —
-    // scanning every titled element in the block, not just table cells.
     for (const el of grid ? grid.querySelectorAll('.chip, [title]') : []) {
       const tip = el.getAttribute('title') || '';
       if (re.test(tip)) leaks.push(`title: ${tip}`);
       if (re.test(el.textContent || '')) leaks.push(`text: ${el.textContent.trim()}`);
     }
+    check("no version number or timestamp appears in the summary's metric output", leaks.length === 0, leaks.join(' | '));
+  }
+  document.body.removeChild(iTarget);
+
+  // A behind metric renders the state chip (design copy) in its value, never a number.
+  stubPlayerMetrics(P1_FRESH.map((s) => (s.metricId === 58 ? { metricId: 58, state: 'behind' } : s)), [58]);
+  invalidate();
+  const bTarget = document.createElement('div');
+  document.body.appendChild(bTarget);
+  mount(profileMod.default, {
+    target: bTarget,
+    props: { steamId: '76561198000000001', nav: () => {} },
+  });
+  await sleep(120);
+  {
+    const winCell = bTarget.querySelectorAll('.stat-grid.prof-stats .stat-cell')[2];
+    const valueSlot = winCell?.querySelector('.stat-value');
+    const chip = valueSlot?.querySelector('.chip.status');
     check(
-      'no version number or timestamp appears in the headline block\'s metric output',
-      leaks.length === 0,
-      leaks.join(' | '),
+      'behind renders the state chip with the design copy, never a number',
+      !!chip &&
+        chip.classList.contains('idle') &&
+        chip.textContent.trim() === 'behind' &&
+        winCell.getAttribute('title') === 'value not available yet — recompute pending' &&
+        !/\d/.test(valueSlot.textContent),
+      valueSlot ? `${chip ? chip.className : 'no chip'} "${valueSlot.textContent.trim()}"` : 'no cell',
     );
   }
-
+  document.body.removeChild(bTarget);
   localStorage.removeItem('spectra:pinned-profile-metrics');
-  document.body.removeChild(iTarget);
 }
 
 console.log(
-  'J. inferred W3a: the merged block — 2 fixed cards + the eleven default-pinned metric tiles, and the Profiles ADR column is metric-backed',
+  'J. inferred W3a: the Profiles ADR column is metric-backed; the P1 summary cells are the stored values',
 );
 {
-  // The profile-scope catalog in REVERSE default order (plus an
-  // unpinned profile metric and a match-scope one): the rendered row
-  // order must come from metricorder's DEFAULT sequence under the
-  // ABSENT pins key — never from the catalog order, never from an id
-  // list. Titles/short_name/format mirror the real builtin seeds.
-  const CATALOG = [
-    // The unified head pair (unification, 2026-11-18): the former
-    // fixed cards as their metric entries — titles mirror the schema
-    // seeds ('Matches played' / 'Win %'), and their negative DEFAULT
-    // ranks lead the sequence exactly where the fixed pair led it.
-    {
-      id: 57, name: 'career_matches', title: 'Matches played', scope: 'profile',
-      format: 'int', doc: 'Formula: count(player_stats) over the library', origin: 'builtin',
-    },
-    {
-      id: 58, name: 'win_pct', title: 'Win %', scope: 'profile',
-      format: 'percent', doc: 'Formula: sum(player_stats.won) / count()', origin: 'builtin',
-    },
-    {
-      id: 69, name: 'career_avg_util_damage', title: 'Avg util damage', scope: 'profile',
-      format: 'float1', doc: 'Formula: avg(player_stats.utility_damage)', origin: 'builtin',
-    },
-    {
-      id: 68, name: 'career_avg_enemies_flashed', title: 'Avg enemies flashed', scope: 'profile',
-      format: 'float1', doc: 'Formula: avg(player_stats.enemies_flashed)', origin: 'builtin',
-    },
-    {
-      id: 67, name: 'career_clutch_win_rate', title: 'Clutch win %', scope: 'profile',
-      format: 'percent', doc: 'Formula: avg(clutches.won)', origin: 'builtin',
-    },
-    // W3a: the two cards that became rows — the Clutches COUNT (rank 8)
-    // and the Opening-duels rate (rank 6). Their stubs mirror the
-    // schema-seeded titles; `profile.clutches`/`profile.openingRate` left
-    // the Profile DTO with the cards.
-    {
-      id: 70, name: 'career_clutches', title: 'Clutches', scope: 'profile',
-      format: 'int', doc: 'Formula: count(clutches) over the whole library', origin: 'builtin',
-    },
-    {
-      id: 66, name: 'career_trade_rate', title: 'Trade rate', scope: 'profile',
-      format: 'percent', doc: 'Formula: ratio(sum(trade_kills), sum(opps))', origin: 'builtin',
-    },
-    {
-      id: 71, name: 'career_opening_rate', title: 'Opening kill tags', scope: 'profile',
-      format: 'percent', doc: 'Formula: ratio(sum(entry_kills), sum(entry_kills + entry_deaths))', origin: 'builtin',
-    },
-    {
-      id: 65, name: 'career_kast', title: 'KAST%', scope: 'profile',
-      format: 'percent', doc: 'Formula: avg(player_round_stats.kast)', origin: 'builtin',
-    },
-    {
-      id: 64, name: 'career_hs_pct', title: 'HS%', scope: 'profile',
-      format: 'percent', doc: 'Formula: ratio(sum(headshots), sum(kills))', origin: 'builtin',
-    },
-    {
-      id: 63, name: 'career_kd', title: 'K/D', scope: 'profile',
-      format: 'float2', doc: 'Formula: ratio(sum(kills), sum(deaths))', origin: 'builtin',
-    },
-    {
-      id: 62, name: 'career_adr_sigma', title: 'ADR σ', scope: 'profile',
-      format: 'float1', doc: 'Formula: stddev(player_stats.adr)', origin: 'builtin',
-    },
-    {
-      id: 61, name: 'career_adr', title: 'ADR', scope: 'profile',
-      format: 'float1', doc: 'Formula: avg(player_stats.adr)', origin: 'builtin',
-    },
-    // NOT in DEFAULT_PINS → an absent pins key must never render it.
-    {
-      id: 60, name: 'career_bonus', title: 'Career bonus', scope: 'profile',
-      format: 'float1', doc: 'Formula: avg(player_stats.score)', origin: 'user',
-    },
-    // Wrong scope → never on the profile surface.
-    {
-      id: 59, name: 'adr', title: 'ADR', scope: 'match',
-      format: 'float1', doc: 'Formula: ratio(sum(total_damage), sum(rounds_played))', origin: 'builtin',
-    },
-  ];
-  const ELEVEN = [69, 68, 67, 70, 66, 71, 65, 64, 63, 62, 61]; // CATALOG order
-  const HEAD = [57, 58]; // the unified head pair (career_matches / win_pct)
-  // amy's career rows for all eleven (the profile under test), plus bob's
-  // and zoe's `career_adr` for the Profiles list column — dan gets NO
-  // row, which is the honest gap that must render '—'. The head pair's
-  // rows are deliberately NOT the raw profile fields behind the DTO
-  // (matches 2 / winPct 80): the seed row is THE source.
-  const ROWS = [
-    { metricId: 57, subjectKey: '76561198000000001', value: 7, n: 42 },
-    { metricId: 58, subjectKey: '76561198000000001', value: 0.6, n: 42 },
-    { metricId: 61, subjectKey: '76561198000000001', value: 63.5, n: 42 },
-    { metricId: 61, subjectKey: '76561198000000002', value: 55, n: 7 },
-    { metricId: 61, subjectKey: '76561198000000003', value: 40, n: 9 },
-    { metricId: 62, subjectKey: '76561198000000001', value: 12.5, n: 42 },
-    { metricId: 63, subjectKey: '76561198000000001', value: 1.42, n: 42 },
-    { metricId: 64, subjectKey: '76561198000000001', value: 0.41, n: 42 },
-    { metricId: 65, subjectKey: '76561198000000001', value: 0.7, n: 42 },
-    { metricId: 66, subjectKey: '76561198000000001', value: 0.666, n: 42 },
-    { metricId: 71, subjectKey: '76561198000000001', value: 0.5, n: 42 },
-    { metricId: 67, subjectKey: '76561198000000001', value: 0.5, n: 42 },
-    { metricId: 70, subjectKey: '76561198000000001', value: 1, n: 42 },
-    { metricId: 68, subjectKey: '76561198000000001', value: 3.2, n: 42 },
-    { metricId: 69, subjectKey: '76561198000000001', value: 88.9, n: 42 },
-  ];
-  bindings.MetricsService.ListMetrics = () => Promise.resolve(CATALOG);
-  // Deliberately WIDER than asked: the real read narrows server-side,
-  // but a stub that honours the id filter would hide a view that forgot
-  // to key its rows by metric. Both views must filter to their own
-  // metric before rendering.
-  bindings.MetricsService.GetMetricValuesForPlayer = () => Promise.resolve(ROWS);
-  bindings.MetricsService.GetMetricComputeState = () =>
-    Promise.resolve([...HEAD, ...ELEVEN].map((id) => ({ metricId: id, state: 'fresh' })));
-
-  // --- J1: the profile surface = 2 fixed cards + 11 default-pinned tiles
+  // --- J1: the P1 summary: six stat cells over the stored career rows (DESIGN 5.5)
+  stubPlayerMetrics();
   invalidate(); // flush section I's stubs (same read-cache keys)
   const j1 = document.createElement('div');
   document.body.appendChild(j1);
@@ -1000,92 +870,41 @@ console.log(
     props: { steamId: '76561198000000001', nav: () => {} },
   });
   await sleep(140); // mount + getProfile + listMetrics + the career read
-
-  // P1 (2026-11-16), N4 (2026-11-16), unification (2026-11-18): every
-  // card is a pinned metric tile in ONE `.stat-grid.prof-stats` block
-  // over THE composed sequence (metricorder.composedSequence) — under
-  // the DEFAULT prefs the two unified head cards LEAD (their negative
-  // ranks held the fixed pair's slots), then the eleven
-  // metricorder-composed tiles.
-  const grid = j1.querySelector('.stat-grid.prof-stats');
-  const cardLabels = grid
-    ? [...grid.querySelectorAll('.stat-cell .field-label')].map((e) => e.textContent.trim())
-    : [];
-  const headLabels = cardLabels.slice(0, 2);
+  const j1Cells = [...j1.querySelectorAll('.stat-grid.prof-stats .stat-cell')];
+  const j1Labels = j1Cells.map((c) => c.querySelector('.field-label')?.textContent.trim());
   check(
-    'the composed sequence leads with the unified head pair (Matches played, Win % first — the pinned metric tiles follow it)',
-    JSON.stringify(headLabels) === JSON.stringify(['Matches played', 'Win %']) &&
-      cardLabels.length === 2 + 11,
-    JSON.stringify(cardLabels),
+    'the six cells render in DESIGN 5.5 order (KPR/DPR, K/D/ADR, Win %, KAST, opening, clutch)',
+    JSON.stringify(j1Labels) === JSON.stringify(P1_LABELS),
+    JSON.stringify(j1Labels),
   );
-  {
-    // The head pair reads its SEED rows, never the raw profile fields
-    // behind the DTO (matches 2 / winPct 80): a tile printing 7 or 60%
-    // is proof the seed row is the source (unification, 2026-11-18).
-    const headCells = grid
-      ? [...grid.querySelectorAll('.stat-cell')].slice(0, 2).map((c) => c.children[1]?.textContent.trim())
-      : [];
-    check(
-      'the unified head pair renders the STORED seed values (7 / 60%), never the raw profile fields',
-      headCells[0] === '7' && headCells[1] === '60%',
-      JSON.stringify(headCells),
-    );
-  }
-  {
-    // W3a's swap: the Opening duels and Clutches cards left the FIXED
-    // block — their numbers live as metric tiles (checked below), so no
-    // stat may render twice (head card AND metric tile).
-    for (const gone of [
-      'ADR ± σ', 'Trade rate', 'Avg enemies flashed', 'Avg util damage',
-      'Opening kill tags', 'Clutches',
-    ]) {
-      check(
-        `the converted card "${gone}" never renders twice (head card AND metric tile)`,
-        !headLabels.includes(gone) && cardLabels.filter((l) => l === gone).length <= 1,
-        JSON.stringify(cardLabels),
-      );
-    }
-  }
-
-  const j1Rows = grid ? [...grid.querySelectorAll('.stat-cell')].slice(2) : [];
-  const j1Titles = j1Rows.map(
-    (r) => r.children[0]?.textContent.trim(),
+  const j1Values = j1Cells.map((c) => c.querySelector('.stat-value')?.textContent.replace(/\s+/g, ' ').trim());
+  check(
+    'each cell shows its STORED values (a pair joined by " / ")',
+    JSON.stringify(j1Values) === JSON.stringify(['0.85 / 0.70', '1.42 / 63.5', '60%', '70%', '50%', '50%']),
+    JSON.stringify(j1Values),
+  );
+  const j1Samples = j1Cells.map((c) => c.querySelector('.prof-sample')?.textContent.trim());
+  check(
+    'each sample line carries its count from the stored count metric',
+    j1Samples[0] === '7 matches' &&
+      j1Samples[1] === '7 matches' &&
+      j1Samples[2].endsWith('of 7 matches') &&
+      j1Samples[3] === '7 matches' &&
+      j1Samples[4] === '12 openings' &&
+      j1Samples[5].startsWith('1 clutch'),
+    JSON.stringify(j1Samples),
   );
   check(
-    'the metric tiles render the eleven default pins in DEFAULT order (catalog order is reversed above)',
-    JSON.stringify(j1Titles) ===
-      JSON.stringify([
-        'ADR', 'ADR σ', 'K/D', 'HS%', 'KAST%', 'Opening kill tags', 'Trade rate',
-        'Clutches', 'Clutch win %', 'Avg enemies flashed', 'Avg util damage',
-      ]),
-    JSON.stringify(j1Titles),
-  );
-  check(
-    'the two converted cards render their numbers as tiles (the count and the rate)',
-    j1Rows[5]?.children[1]?.textContent.trim() === '50%' &&
-      j1Rows[7]?.children[1]?.textContent.trim() === '1',
-    JSON.stringify(j1Titles.map((t, i) => [t, j1Rows[i]?.children[1]?.textContent.trim()])),
+    'every cell carries the baseline line "no baseline yet" (no baseline metric is stored yet)',
+    [...j1.querySelectorAll('.prof-stats .prof-baseline')].length === 6 &&
+      [...j1.querySelectorAll('.prof-stats .prof-baseline')].every((b) => b.textContent.trim() === 'no baseline yet'),
+    JSON.stringify([...j1.querySelectorAll('.prof-stats .prof-baseline')].map((b) => b.textContent.trim())),
   );
   check(
     'the unpinned profile metric and the match-scope metric never render',
-    !grid?.textContent.includes('Career bonus'),
-    grid?.textContent.replace(/\s+/g, ' ').slice(0, 240) ?? 'no block',
+    !j1.querySelector('.stat-grid.prof-stats')?.textContent.includes('Career bonus'),
+    j1.querySelector('.stat-grid.prof-stats')?.textContent.replace(/\s+/g, ' ').slice(0, 240) ?? 'no block',
   );
-  {
-    const tile = j1Rows[0];
-    const cell = tile?.children[1];
-    check(
-      'the ADR tile renders amy\'s STORED value with its label as the tooltip (no sample size)',
-      !!cell && cell.textContent.trim() === '63.5' &&
-        (tile.getAttribute('title') || '') === 'ADR',
-      cell ? `${cell.textContent.trim()} title=${tile.getAttribute('title')}` : 'no cell',
-    );
-    check(
-      "another player's bucket row never renders on this profile",
-      !grid?.textContent.includes('55.0') && !grid?.textContent.includes('40.0'),
-      grid?.textContent.replace(/\s+/g, ' ').slice(0, 240) ?? 'no block',
-    );
-  }
   document.body.removeChild(j1);
 
   // --- J2: the Profiles ADR column reads the career bucket row --------
@@ -1165,28 +984,8 @@ console.log(
   }
   document.body.removeChild(j3);
 
-  // --- J4 (N4): the fixed cards are SEQUENCE entries — orderable AND hideable
-  // J1 above pins the default composition (fixed leads). These two
-  // mounts prove the prefs actually WIRE THROUGH: a stored order with
-  // Win% first reorders the fixed pair, and a stored hidden set removes
-  // the named fixed card from the VIEW (it stays listed in the ordering
-  // dialog — visibility is view-display only, never this surface's
-  // business). The metric reads go back to the full rows first, so the
-  // composition is the only thing these mounts change.
-  bindings.MetricsService.GetMetricValuesForPlayer = () => Promise.resolve(ROWS);
-  bindings.MetricsService.GetMetricComputeState = () =>
-    Promise.resolve([...HEAD, ...ELEVEN].map((id) => ({ metricId: id, state: 'fresh' })));
-  // A WHOLE stored sequence (the writer persists every entry on the
-  // first move — a partial pref would re-insert the missing entries at
-  // their default ranks). Post-unification shape: the unified head pair
-  // as metric names (win_pct deliberately BEFORE career_matches — the
-  // stored position wins over the default ranks), the eleven after it.
-  const FULL_PROFILE_ORDER = [
-    'win_pct', 'career_matches', 'career_trade_rate', 'career_adr', 'career_adr_sigma',
-    'career_kd', 'career_hs_pct', 'career_kast', 'career_opening_rate',
-    'career_clutches', 'career_clutch_win_rate', 'career_avg_enemies_flashed',
-    'career_avg_util_damage',
-  ];
+  // --- J4: the retired order and hidden prefs are ignored (C5d). The six
+  // cells keep the DESIGN order whatever the stored prefs say.
   const mountProfile = async () => {
     const el = document.createElement('div');
     document.body.appendChild(el);
@@ -1201,34 +1000,26 @@ console.log(
       : [];
     return { el, labels };
   };
-
+  stubPlayerMetrics();
   bindings.handlers.GetPref = (key) =>
-    key === 'metric_order_profile' ? FULL_PROFILE_ORDER : undefined;
+    key === 'metric_order_profile'
+      ? ['career_clutch_win_rate', 'career_kast', 'win_pct', 'career_kd', 'career_adr', 'career_matches']
+      : undefined;
   invalidate();
   const j4 = await mountProfile();
-  // C5d (owner ruling 33): the order pref is retired and no panel reads it,
-  // so the stored order is ignored — the default sequence leads.
   check(
-    'N4 (C5d): a stored order pref is ignored — the default sequence leads (Matches played, Win %), thirteen cards',
-    j4.labels[0] === 'Matches played' && j4.labels[1] === 'Win %' && j4.labels.length === 13,
+    'a stored order pref is ignored — the six cells keep the DESIGN order',
+    JSON.stringify(j4.labels) === JSON.stringify(P1_LABELS),
     JSON.stringify(j4.labels),
   );
   document.body.removeChild(j4.el);
 
-  // Since the unification the profile scope has NO fixed entries, so a
-  // stale stored hidden key marks nothing (its rows are pin-driven now)
-  // — the same by-construction drop stale '@K'-style keys get on the
-  // match scope. All thirteen cards render.
-  bindings.handlers.GetPref = (key) =>
-    key === 'metric_hidden_profile' ? ['@Matches'] : undefined;
+  bindings.handlers.GetPref = (key) => (key === 'metric_hidden_profile' ? ['K/D'] : undefined);
   invalidate();
   const j5 = await mountProfile();
   check(
-    'N4: a stale profile hidden key marks nothing — every card is pin-driven now (13 tiles, head pair intact)',
-    !j5.labels.includes('undefined') &&
-      j5.labels[0] === 'Matches played' &&
-      j5.labels.length === 13 &&
-      JSON.stringify(j5.labels.slice(2, 5)) === JSON.stringify(['ADR', 'ADR σ', 'K/D']),
+    'a stale hidden key hides nothing — all six cells render',
+    JSON.stringify(j5.labels) === JSON.stringify(P1_LABELS),
     JSON.stringify(j5.labels),
   );
   document.body.removeChild(j5.el);
@@ -1315,11 +1106,11 @@ console.log('K. PlayerProfile trend: the picker offers ANY match-scope metric an
       JSON.stringify(trendCalls),
     );
     check(
-      'the sparkline names the picked metric, not a raw name key',
-      (k.querySelector('.prof-spark')?.getAttribute('aria-label') || '').startsWith(
+      'the trend chart names the picked metric, not a raw name key',
+      (k.querySelector('.echart .plot')?.getAttribute('aria-label') || '').startsWith(
         'HS% trend across',
       ),
-      k.querySelector('.prof-spark')?.getAttribute('aria-label') ?? 'no sparkline',
+      k.querySelector('.echart .plot')?.getAttribute('aria-label') ?? 'no chart',
     );
   }
   document.body.removeChild(k);
@@ -1336,26 +1127,11 @@ console.log('K. PlayerProfile trend: the picker offers ANY match-scope metric an
 // (R4 of the unification wave: wins has no seed — a residual for the
 // docs sync), and the Win% card is the `win_pct` SEED tile now (the
 // old "no winPct seed" note here was overtaken by the count addendum).
-console.log('L. the Matches card reads the career_matches seed row (never profile.matches)');
+console.log('L. the sample line reads the career_matches seed row (never profile.matches)');
 {
-  // The card is a pinned metric tile now (unification 2026-11-18): the
-  // absent pins key resolves DEFAULT_PINS through THIS catalog, which
-  // carries career_matches (and no win_pct — the resolved selection
-  // drops the unresolvable name, the design §1.6 rule). The stale
-  // "Win% has no seed" note this section used to carry is gone: the
-  // count addendum seeded win_pct the NEXT day (schema.sql).
+  // The profile's stored matches count is 2 (the GetProfile stub); the seed row says 7.
   localStorage.removeItem('spectra:pinned-profile-metrics');
-  bindings.MetricsService.ListMetrics = () =>
-    Promise.resolve([
-      {
-        id: 81, name: 'career_matches', title: 'Matches played', scope: 'profile',
-        format: 'int', doc: 'Formula: count(player_stats) over the library', origin: 'builtin',
-      },
-    ]);
-  bindings.MetricsService.GetMetricValuesForPlayer = () =>
-    Promise.resolve([{ metricId: 81, subjectKey: '76561198000000001', value: 7, n: 7 }]);
-  bindings.MetricsService.GetMetricComputeState = () =>
-    Promise.resolve([{ metricId: 81, state: 'fresh' }]);
+  stubPlayerMetrics();
   invalidate();
   const mountProfile = async () => {
     const target = document.createElement('div');
@@ -1367,48 +1143,27 @@ console.log('L. the Matches card reads the career_matches seed row (never profil
     await sleep(140); // mount + getProfile + listMetrics + the career read
     return target;
   };
-  const cardOf = (target) =>
-    [...target.querySelectorAll('.stat-grid.prof-stats .stat-cell')].find(
-      (c) =>
-        // Since the unification the card IS the metric tile: its label
-        // is the seed's own title ('Matches played', schema — the
-        // former FIXED_BLOCK label 'Matches' retired with the entry).
-        c.querySelector('.field-label')?.textContent.trim() === 'Matches played',
-    );
+  const samplesOf = (target) =>
+    [...target.querySelectorAll('.stat-grid.prof-stats .stat-cell')].map((c) => c.querySelector('.prof-sample')?.textContent.trim());
 
   const fresh = await mountProfile();
-  const freshCard = cardOf(fresh);
-  const freshValue = freshCard?.querySelector('.stat-value');
+  const freshSamples = samplesOf(fresh);
   check(
-    'the Matches card renders the STORED career_matches value (7) — profile.matches (2) never prints',
-    !!freshValue && freshValue.textContent.trim() === '7',
-    freshValue ? freshValue.textContent.trim() : 'no Matches card',
-  );
-  check(
-    'the card carries the seed Formula on its label and its metric label on the cell',
-    (freshCard?.querySelector('.field-label')?.getAttribute('title') || '').startsWith(
-      'Formula: count(player_stats)',
-    ) &&
-      (freshCard?.getAttribute('title') || '') === 'Matches played',
-    `label=${freshCard?.querySelector('.field-label')?.getAttribute('title')} cell=${freshCard?.getAttribute('title')}`,
+    'the sample lines read the STORED career_matches value (7) — profile.matches (2) never prints',
+    freshSamples[0] === '7 matches' && !freshSamples.join('|').includes('2 match'),
+    JSON.stringify(freshSamples),
   );
   document.body.removeChild(fresh);
 
-  // No fresh row for the subject → the state, never the raw number.
-  bindings.MetricsService.GetMetricValuesForPlayer = () => Promise.resolve([]);
-  bindings.MetricsService.GetMetricComputeState = () =>
-    Promise.resolve([{ metricId: 81, state: 'behind' }]);
+  // No fresh count row for the subject: the sample line is the honest dash, never the raw number.
+  stubPlayerMetrics(P1_FRESH.map((s) => (s.metricId === 57 ? { metricId: 57, state: 'behind' } : s)), [57]);
   invalidate();
   const behind = await mountProfile();
-  const behindCard = cardOf(behind);
-  const behindChip = behindCard?.querySelector('.stat-value .chip.status');
+  const behindSamples = samplesOf(behind);
   check(
-    'NO raw fallback: without a seed row the card shows the behind chip — never profile.matches (2)',
-    !!behindChip &&
-      behindChip.classList.contains('idle') &&
-      behindChip.textContent.trim() === 'behind' &&
-      !behindCard?.querySelector('.stat-value')?.textContent.includes('2'),
-    behindCard ? behindCard.querySelector('.stat-value')?.textContent.trim() : 'no Matches card',
+    'NO raw fallback: without the count row the sample lines show the dash — never profile.matches (2)',
+    behindSamples[0] === DASH_TEXT && behindSamples[1] === DASH_TEXT && !behindSamples.join('|').includes('2 match'),
+    JSON.stringify(behindSamples),
   );
   document.body.removeChild(behind);
   localStorage.removeItem('spectra:pinned-profile-metrics');

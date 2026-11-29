@@ -167,6 +167,8 @@ export const ProfileService = {
   GetProfile: rec('GetProfile'),
   ListPlayers: rec('ListPlayers'),
   GetCareerTrend: rec('GetCareerTrend'),
+  // The Profile's window and baseline read (ProfileComparison, services.getProfileScope).
+  GetProfileScope: rec('GetProfileScope'),
 };
 export const VoiceService = {
   // Voice index reads (the read-cache tests drive these).

@@ -122,4 +122,29 @@ export const profiles = {
   compareUnitPts: 'pts',
   compareMetricWinRate: 'Win rate',
   compareLoading: 'Loading the comparison',
+  // P1 summary cells (DESIGN 5.5). Labels are the metric titles; these are the
+  // cell's own lines and separators.
+  p1PairSep: ' / ',
+  p1NoBaseline: 'no baseline yet',
+  p1SampleMatchOne: '{n} match',
+  p1SampleMatches: '{n} matches',
+  p1SampleOpenings: '{n} openings',
+  p1SampleClutches: '{n} clutches',
+  p1WinSampleOne: '{wins} wins of {n} match',
+  p1WinSample: '{wins} wins of {n} matches',
+
+  // P2 trend (DESIGN 5.6): the chart, its legend, tooltip and outcome strip.
+  trendLegendMatch: 'Match',
+  trendLegendRolling: 'Rolling mean, last {n}',
+  trendLegendWindow: 'Window mean',
+  trendNotEnough: 'Not enough matches for a trend ({n} of {min})',
+  trendSummary: '{label} trend across {n} matches: {min} to {max}',
+  trendTip: '{map} · CT {ct} – T {t} · {result}',
+  trendAxisNote: 'x = sequence (patch order → import order within a patch)',
+  trendThMatch: 'Match',
+  trendThDate: 'Date',
+  trendThResult: 'Result',
+  trendThRolling: 'Rolling mean',
+  trendStripAria: 'Outcome of each match, in trend order',
+  trendStripNoResult: 'Result not shown: older than the last 100 matches',
 };
