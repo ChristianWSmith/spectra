@@ -1512,6 +1512,12 @@ var builtinSeed = []struct {
 		rows:           8, wantAll: math.NaN(),
 	},
 	{
+		name: "aim_window_coverage", expr: `SELECT :steam_id AS subject_key, '' AS dim, CASE WHEN COUNT(*) > 0 THEN 1.0 * SUM(CASE WHEN EXISTS (SELECT 1 FROM encounter_window_samples AS s WHERE s.window_id = e.window_id) THEN 1 ELSE 0 END) / COUNT(*) END AS value FROM encounters AS e JOIN matches AS m ON m.id = e.match_id WHERE e.shooter = :steam_id AND e.shooter <> '' AND (EXISTS (SELECT 1 FROM events AS d WHERE d.match_id = e.match_id AND d.round = e.round AND d.kind = 'damage' AND d.post_match = 0 AND d.attacker = e.shooter AND d.victim = e.enemy AND d.tick >= e.start_tick AND d.tick <= e.start_tick + 2000 * COALESCE(NULLIF(m.tick_rate, 0), 64) / 1000.0) OR EXISTS (SELECT 1 FROM events AS f WHERE f.match_id = e.match_id AND f.round = e.round AND f.kind = 'weapon_fire' AND f.post_match = 0 AND f.attacker = e.shooter AND f.tick >= e.start_tick AND f.tick <= e.start_tick + 2000 * COALESCE(NULLIF(m.tick_rate, 0), 64) / 1000.0))`,
+		scope: "profile", format: "percent", shortName: "",
+		interpretation: "engagements with a sampled encounter window over all engagements",
+		rows:           8, wantAll: math.NaN(),
+	},
+	{
 		name: "aim_engagements", expr: `SELECT :steam_id AS subject_key, '' AS dim, (SELECT COUNT(*) FROM encounters AS e JOIN matches AS m ON m.id = e.match_id WHERE e.shooter = :steam_id AND e.shooter <> '' AND (EXISTS (SELECT 1 FROM events AS d WHERE d.match_id = e.match_id AND d.round = e.round AND d.kind = 'damage' AND d.post_match = 0 AND d.attacker = e.shooter AND d.victim = e.enemy AND d.tick >= e.start_tick AND d.tick <= e.start_tick + 2000 * COALESCE(NULLIF(m.tick_rate, 0), 64) / 1000.0) OR EXISTS (SELECT 1 FROM events AS f WHERE f.match_id = e.match_id AND f.round = e.round AND f.kind = 'weapon_fire' AND f.post_match = 0 AND f.attacker = e.shooter AND f.tick >= e.start_tick AND f.tick <= e.start_tick + 2000 * COALESCE(NULLIF(m.tick_rate, 0), 64) / 1000.0))) AS value`,
 		scope: "profile", format: "int", shortName: "",
 		interpretation: "encounters where the player damaged the enemy or fired within 2 s of the sighting",

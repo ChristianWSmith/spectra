@@ -13,4 +13,5 @@
   <spectra.Child name="profile-maps" />
   <spectra.Child name="profile-weapons" />
 </div>
+<spectra.Child name="profile-aim" />
 <spectra.Child name="profile-history" />

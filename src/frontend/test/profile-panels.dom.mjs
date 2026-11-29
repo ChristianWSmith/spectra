@@ -59,6 +59,15 @@ const DEFS = [
   { id: 30, name: 'weapon_kills', title: 'Weapon kills', scope: 'profile', format: 'int', partition: 'weapon' },
   { id: 31, name: 'weapon_damage', title: 'Weapon damage', scope: 'profile', format: 'int', partition: 'weapon' },
   { id: 32, name: 'weapon_headshots', title: 'Weapon headshots', scope: 'profile', format: 'int', partition: 'weapon' },
+  { id: 100, name: 'aim_engagements', title: 'Engagements', scope: 'profile', format: 'int', doc: '' },
+  { id: 101, name: 'aim_ttd_ms', title: 'Time to damage', scope: 'profile', format: 'int', doc: '' },
+  { id: 102, name: 'aim_ttk_ms', title: 'Time to kill', scope: 'profile', format: 'int', doc: '' },
+  { id: 103, name: 'aim_ttfs_ms', title: 'Time to first shot', scope: 'profile', format: 'int', doc: '' },
+  { id: 104, name: 'aim_crosshair_median_deg', title: 'Crosshair placement (median)', scope: 'profile', format: 'float1', doc: '' },
+  { id: 105, name: 'aim_accuracy', title: 'Accuracy', scope: 'profile', format: 'percent', doc: '' },
+  { id: 106, name: 'aim_head_accuracy', title: 'Head accuracy', scope: 'profile', format: 'percent', doc: '' },
+  { id: 107, name: 'aim_spray_accuracy', title: 'Spray accuracy', scope: 'profile', format: 'percent', doc: '' },
+  { id: 108, name: 'aim_window_coverage', title: 'Encounter window coverage', scope: 'profile', format: 'percent', doc: '' },
 ];
 
 // Career rows (match_id 0) for both players; the panels see only the bound
@@ -104,6 +113,18 @@ const CAREER = [
   { metricId: 30, subjectKey: A, dim: 'awp', value: 5, valueKey: '', n: 5 },
   { metricId: 31, subjectKey: A, dim: 'awp', value: null, valueKey: '', n: 5 },
   { metricId: 32, subjectKey: A, dim: 'awp', value: 2, valueKey: '', n: 5 },
+  // Aim (P8): player A has 50% encounter-window coverage (badge); B sits exactly at 90% (no badge).
+  { metricId: 100, subjectKey: A, dim: '', value: 12, valueKey: '', n: 12 },
+  { metricId: 101, subjectKey: A, dim: '', value: 350, valueKey: '', n: 9 },
+  { metricId: 102, subjectKey: A, dim: '', value: null, valueKey: '', n: 0 },
+  { metricId: 103, subjectKey: A, dim: '', value: 412, valueKey: '', n: 9 },
+  { metricId: 104, subjectKey: A, dim: '', value: 3.5, valueKey: '', n: 12 },
+  { metricId: 105, subjectKey: A, dim: '', value: 0.25, valueKey: '', n: 12 },
+  { metricId: 106, subjectKey: A, dim: '', value: 0.4, valueKey: '', n: 12 },
+  { metricId: 107, subjectKey: A, dim: '', value: null, valueKey: '', n: 0 },
+  { metricId: 108, subjectKey: A, dim: '', value: 0.5, valueKey: '', n: 12 },
+  { metricId: 100, subjectKey: B, dim: '', value: 3, valueKey: '', n: 3 },
+  { metricId: 108, subjectKey: B, dim: '', value: 0.9, valueKey: '', n: 3 },
 ];
 
 // Match rows for the history: player A's stored per-match values.
@@ -261,6 +282,25 @@ console.log('E. the context picks the player: another player gets their own rows
   // C has no rows at all: the honest empty text.
   const m = await mountComponent(panels['profile-sides'], ctx('76561198000000003'));
   check('a player with no side rows gets the honest empty text', text(m.target).includes('No CT/T breakdown yet.'), text(m.target).slice(0, 120));
+  m.cleanup();
+}
+
+console.log('F. aim (P8): the aim_* values, and the partial-coverage badge only below 90%');
+{
+  const m = await mountComponent(panels['profile-aim'], ctx(A));
+  const rows = rowsOf(m.target);
+  check(
+    'aim rows show the stored values; a NULL is the dash',
+    JSON.stringify(rows) === JSON.stringify([['Engagements', '12'], ['Time to damage', '350'], ['Time to kill', '—'], ['Time to first shot', '412'], ['Crosshair placement (median)', '3.5'], ['Accuracy', '25%'], ['Head accuracy', '40%'], ['Spray accuracy', '—']]),
+    JSON.stringify(rows),
+  );
+  const badge = m.target.querySelector('.partial-coverage');
+  check('coverage 50% (below 90%) shows the partial-coverage badge with the value', !!badge && text(badge).includes('50%'), text(badge));
+  m.cleanup();
+}
+{
+  const m = await mountComponent(panels['profile-aim'], ctx(B));
+  check('coverage exactly 90% shows no badge', m.target.querySelector('.partial-coverage') === null, text(m.target).slice(0, 120));
   m.cleanup();
 }
 

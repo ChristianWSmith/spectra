@@ -287,6 +287,7 @@ const PROFILE_BUILTINS = [
   'profile-maps',
   'profile-weapons',
   'profile-history',
+  'profile-aim',
 ];
 for (const id of PROFILE_BUILTINS) {
   const label = id;

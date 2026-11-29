@@ -12,6 +12,7 @@ import SidesPanel from './profile/SidesPanel.svelte';
 import MapsPanel from './profile/MapsPanel.svelte';
 import WeaponsPanel from './profile/WeaponsPanel.svelte';
 import HistoryPanel from './profile/HistoryPanel.svelte';
+import AimPanel from './profile/AimPanel.svelte';
 import ReportsView from './reports/ReportsView.svelte';
 // The Match view's Heatmaps and Combat tabs: each tab
 // is a composition, and its panels are mounted by the tab through Child.
@@ -73,6 +74,7 @@ export const BUILTIN_PANELS = Object.freeze({
   'profile-maps': MapsPanel,
   'profile-weapons': WeaponsPanel,
   'profile-history': HistoryPanel,
+  'profile-aim': AimPanel,
   // The Match view's Reports tab (the composed report and its panels).
   [REPORTS_VIEW_ID]: ReportsView,
   [MATCH_TABS_ID]: MatchTabs,

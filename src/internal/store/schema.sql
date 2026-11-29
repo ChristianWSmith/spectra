@@ -1034,6 +1034,7 @@ INSERT OR IGNORE INTO components (name, source, origin, created_at, updated_at) 
 INSERT OR IGNORE INTO components (name, source, origin, created_at, updated_at) VALUES ('profile-maps', '', 'builtin', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);
 INSERT OR IGNORE INTO components (name, source, origin, created_at, updated_at) VALUES ('profile-weapons', '', 'builtin', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);
 INSERT OR IGNORE INTO components (name, source, origin, created_at, updated_at) VALUES ('profile-history', '', 'builtin', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);
+INSERT OR IGNORE INTO components (name, source, origin, created_at, updated_at) VALUES ('profile-aim', '', 'builtin', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);
 INSERT OR IGNORE INTO components (name, source, origin, created_at, updated_at) VALUES ('match-reports', '', 'builtin', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);
 INSERT OR IGNORE INTO components (name, source, origin, created_at, updated_at) VALUES ('match', '', 'builtin', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);
 INSERT OR IGNORE INTO components (name, source, origin, created_at, updated_at) VALUES ('match-heatmaps', '', 'builtin', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);
@@ -2391,6 +2392,14 @@ INSERT OR IGNORE INTO metrics (name, title, short_name, expr, format, doc, origi
 ('aim_spray_accuracy', 'Spray accuracy', '', 'WITH {{AIM_HITS_CTE}}, {{AIM_SHOTS_CTE}}, {{AIM_BURST_CTES}}, hb AS (SELECT COUNT(*) AS n FROM hx JOIN sb ON sb.match_id = hx.match_id AND sb.tick = hx.tick), nb AS (SELECT COUNT(*) AS n FROM sb) SELECT :steam_id AS subject_key, '''' AS dim, CASE WHEN (SELECT n FROM nb) >= {{CONST:SPRAY_MIN_BURST_SHOTS}} THEN 1.0 * (SELECT n FROM hb) / (SELECT n FROM nb) END AS value',
  'percent',
  'Formula: hits on burst shots ÷ burst shots. A burst is 4+ consecutive shots in a round, each under 1 s after the last. Shown only with 30+ burst shots, else NULL. addressed per player (profile).',
+ 'builtin', CURRENT_TIMESTAMP);
+
+-- Aim window coverage (DESIGN.md P8): the share of the player's engagements (the same
+-- AIM_ENGAGED set as aim_engagements) that have a sampled encounter window. NULL with no engagements.
+INSERT OR IGNORE INTO metrics (name, title, short_name, expr, format, doc, origin, created_at) VALUES
+('aim_window_coverage', 'Encounter window coverage', '', 'SELECT :steam_id AS subject_key, '''' AS dim, CASE WHEN COUNT(*) > 0 THEN 1.0 * SUM(CASE WHEN EXISTS (SELECT 1 FROM encounter_window_samples AS s WHERE s.window_id = e.window_id) THEN 1 ELSE 0 END) / COUNT(*) END AS value FROM encounters AS e JOIN matches AS m ON m.id = e.match_id WHERE e.shooter = :steam_id AND e.shooter <> '''' AND {{AIM_ENGAGED}}',
+ 'percent',
+ 'Formula: engagements with a sampled encounter window ÷ all engagements, addressed per player — share of aim data present; NULL with no engagements.',
  'builtin', CURRENT_TIMESTAMP);
 
 -- Encounter windows: the high-fidelity span for one pair of players in one round
