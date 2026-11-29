@@ -4,9 +4,9 @@
   // career opening rates (profile scope) for the context's player. The per-match
   // table reads the stored match-scope opening rates, one row per match of the
   // player's history. The view orders, labels and formats the fetched values; it
-  // computes nothing. The M-level side toggle and the trade rates are not shown yet
-  // (no side-split opening metric is on main yet). The trade success and trade
-  // attempt rates of DESIGN 5.8's Trades panel are not shown yet.
+  // computes nothing. The headline also shows the career opening attempts on each side
+  // (CT and T rows). The M-level side toggle and the trade rates are not shown yet:
+  // the trade success and trade attempt rates of DESIGN 5.8's Trades panel.
 
   let { spectra, context } = $props();
   const steamId = $derived(context.steamId);
@@ -22,8 +22,14 @@
   ];
   // The per-match rates (match scope), read for each match of the history.
   const MATCH_RATES = ['opening_attempt_rate', 'opening_success_rate', 'opening_death_rate'];
+  // The career opening attempts by side (profile scope, dim = 'ct' or 't'), two rows under the headline.
+  const SIDE_METRIC = 'career_opening_attempts_by_side';
+  const SIDES = [
+    { key: 'ct', label: S.match.sideCt },
+    { key: 't', label: S.match.sideT },
+  ];
 
-  const table = splitTable(() => ({ spectra, steamId, seeds: [...HEADLINE] }));
+  const table = splitTable(() => ({ spectra, steamId, seeds: [...HEADLINE, SIDE_METRIC] }));
   const sweep = table.sweep;
   const defs = $derived(table.defs);
   const { cellFor } = table;
@@ -87,6 +93,16 @@
             pres={cellFor(name, '')}
             format={cellFormat(name)}
             chip={sweep.chip(defs.get(name))}
+          />
+        </tr>
+      {/each}
+      {#each SIDES as side (side.key)}
+        <tr>
+          <td title={defs.get(SIDE_METRIC)?.doc}>{S.fill(S.profilePanels.openingAttemptsSide, { side: side.label })}</td>
+          <MetricTd
+            pres={cellFor(SIDE_METRIC, side.key)}
+            format={cellFormat(SIDE_METRIC)}
+            chip={sweep.chip(defs.get(SIDE_METRIC))}
           />
         </tr>
       {/each}

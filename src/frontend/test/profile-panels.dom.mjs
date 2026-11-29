@@ -124,6 +124,8 @@ const DEFS = [
   { id: 166, name: 'career_utility_enabled_kill_share', title: 'Utility-enabled kill share', scope: 'profile', format: 'percent', doc: '' },
   { id: 167, name: 'career_damage_share', title: 'Damage share', scope: 'profile', format: 'percent', doc: '' },
   { id: 168, name: 'career_assist_share', title: 'Assist share', scope: 'profile', format: 'percent', doc: '' },
+  // P4 openings by side: the career opening attempts partitioned by side (dim = ct or t).
+  { id: 169, name: 'career_opening_attempts_by_side', title: 'Career opening attempts by side', scope: 'profile', format: 'int', partition: 'side', doc: 'attempts by side doc' },
 ];
 
 // Career rows (match_id 0) for both players; the panels see only the bound
@@ -285,6 +287,8 @@ const EXTRA = [
   // count would read 3). 1v5 has no row.
   { metricId: 145, subjectKey: A, dim: '', value: 0.5, valueKey: '', n: 5 },
   { metricId: 146, subjectKey: A, dim: '', value: 0.25, valueKey: '', n: 5 },
+  // The career opening attempts by side for A: CT has a row (3), T has no row (the dash).
+  { metricId: 169, subjectKey: A, dim: 'ct', value: 3, valueKey: '', n: 3 },
   { metricId: 147, subjectKey: A, dim: '', value: 1 / 3, valueKey: '', n: 3 },
   { metricId: 148, subjectKey: A, dim: '1', value: 2, valueKey: '', n: 7 },
   { metricId: 148, subjectKey: A, dim: '2', value: 2, valueKey: '', n: 3 },
@@ -560,10 +564,11 @@ console.log('K. openings (P4) and clutches (P5): headline values, per-match rate
   const [headline, perMatch] = [...m.target.querySelectorAll('table')];
   const headRows = [...headline.querySelectorAll('tbody tr')].map((tr) => [...tr.children].map(text));
   check(
-    'openings headline: opening kill tags 40%, openings 5, opener wins 2, attempts 50%, deaths 25%, traded deaths 33.3%',
+    'openings headline: opening kill tags 40%, openings 5, opener wins 2, attempts 50%, deaths 25%, traded deaths 33.3%, then the CT attempts 3 and the T attempts the dash',
     JSON.stringify(headRows) === JSON.stringify([
       ['Opening kill tags', '40%'], ['Openings', '5'], ['Opener wins', '2'],
       ['Opening attempts per round', '50%'], ['Opening deaths per round', '25%'], ['Traded opening death rate', '33.3%'],
+      ['Opening attempts, CT side', '3'], ['Opening attempts, T side', '—'],
     ]),
     JSON.stringify(headRows),
   );

@@ -24,6 +24,7 @@ export const profilePanels = {
   openingsHeading: 'Openings',
   thOpeningMetric: 'Metric',
   thOpeningValue: 'Value',
+  openingAttemptsSide: 'Opening attempts, {side} side',
   openingsByMatchHeading: 'Openings by match',
   thOpeningMatch: 'Match',
   thAttemptRate: 'Attempt rate',
