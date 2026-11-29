@@ -129,6 +129,12 @@
     const text = fmtMetric(v, format === 'signed' ? 'int' : format);
     return format === 'signed' && v > 0 ? '+' + text : text;
   }
+  // A signed column's cell is coloured by the sign of its stored value: favourable above zero,
+  // unfavourable below, neutral at zero or with no value. The class is chosen from the sign alone.
+  function signCls(format, v) {
+    if (format !== 'signed') return '';
+    return v > 0 ? 'cmp-good' : v < 0 ? 'cmp-bad' : '';
+  }
 
   const follow = (steam) => spectra.followPlayer(steam, back);
 
@@ -176,12 +182,14 @@
             </td>
             {#each COLUMNS as c (c.metric)}
               {@const u = data.byMetric.get(c.metric)}
+              {@const best = isBest(c.metric, p.steam)}
+              {@const sign = signCls(c.format, cellValue(u, p.steam))}
               <MetricTd
                 pres={matchPres(u, p.steam)}
                 format={(v) => fmtCell(c.format, v)}
                 words={STATE_WORD}
-                title={u.error || (isBest(c.metric, p.steam) ? S.match.scoreBest : '')}
-                cls={isBest(c.metric, p.steam) ? 'best' : ''}
+                title={u.error || (best ? S.match.scoreBest : '')}
+                cls={[best ? 'best' : '', sign].filter(Boolean).join(' ')}
               />
             {/each}
           </tr>
@@ -195,6 +203,13 @@
   .scoreboard td.best {
     position: relative;
     padding-right: 1.1rem;
+  }
+  /* The sign colours (the favourable and unfavourable pair the other comparisons use). */
+  .scoreboard td.cmp-good {
+    color: var(--success);
+  }
+  .scoreboard td.cmp-bad {
+    color: var(--danger);
   }
   /* The best-in-column dot: 6 px, at the cell's right edge, not a border. */
   .scoreboard td.best::after {

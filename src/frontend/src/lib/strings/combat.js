@@ -1,4 +1,4 @@
-// strings/combat.js — Combat view chrome (kill tags, clutches)
+// strings/combat.js — Combat view chrome (kill tags, clutches, trades)
 // Extracted from views/Combat.svelte (Strings Stage 3, Sweep-B); values
 // are plain strings with {arg} placeholders — compose at the call site
 // with S.fill(S.combat.slot, { arg }).
@@ -41,6 +41,13 @@ export const combat = {
   wonToggle: 'won',
   lostToggle: 'lost',
   noClutches: 'No clutches detected in this match.',
+  tradesHeading: 'Trades',
+  thTradeOpps: 'Opportunities',
+  thTradeKills: 'Trade kills',
+  thTradeRate: 'Trade success',
+  thTradeAttemptRate: 'Attempt rate',
+  thTradedDeaths: 'Traded deaths',
+  thTradedDeathRate: 'Traded-death rate',
   thSize: 'Size',
   thPlayer: 'Player',
   thOutcome: 'Outcome',

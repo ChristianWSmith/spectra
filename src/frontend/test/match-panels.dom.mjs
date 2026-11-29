@@ -10,6 +10,8 @@ await warm();
 //      where a stored value is missing, and 0 where the value is zero;
 //   D4. the plus-minus column shows a signed stub value per player, and each
 //      column's best value carries the best mark (a tie marks every tied row);
+//      a positive plus-minus is coloured favourable, a negative one unfavourable,
+//      and zero is neutral;
 //   D. a header click sorts on that column, and clicks chain: a new header
 //      sorts on top of the keys already sorted, which break its ties;
 //   D2. every sortable header, in sequence, gives the chained order;
@@ -18,7 +20,8 @@ await warm();
 //      the panel sits on;
 //   F. a panel mounted with another match's context reads only that match;
 //   H. a metric that is calculating or failed shows its state word, never a
-//      number, and a failure carries the engine's error as its title.
+//      number, and a failure carries the engine's error as its title;
+//   K. the Combat tab's trades table: one row per player, the team footer, the best marks.
 //
 // Run (from frontend/):  node test/match-panels.dom.mjs
 // Then grep the log for FAIL and UNCAUGHT: the exit code is not the verdict.
@@ -150,7 +153,7 @@ const STATS = {
   [BRAVO]: { kills: 12, deaths: 14, plus_minus: -2, assists: 1, adr: 64.2, total_damage: 1100, utility_damage: 1200, mvps: 0, entry_kills: 0, entry_deaths: 2, kast: 0.6, hs_pct: 0.25, kd: 0.86, kda: 0.93, two_k: 1, three_k: 0, four_k: 0, five_k: 0, trade_kills: 0, best_streak: 1 },
   [CHARLIE]: { kills: 20, deaths: 15, plus_minus: 5, assists: 4, adr: 80, total_damage: 1500, utility_damage: 300, mvps: 1, entry_kills: 1, entry_deaths: 3, kast: 0.7, hs_pct: 0.4, kd: 1.33, kda: 1.6, two_k: 3, three_k: 0, four_k: 0, five_k: 0, trade_kills: 1, best_streak: 2 },
   [DELTA]: { kills: 5, deaths: 16, plus_minus: -11, assists: 0, adr: 30, total_damage: 500, utility_damage: 40, mvps: 0, entry_kills: 0, entry_deaths: 1, kast: 0.4, hs_pct: 0, kd: 0.31, kda: 0.31, two_k: 0, three_k: 0, four_k: 0, five_k: 0, trade_kills: 0, best_streak: 0 },
-  [ECHO]: { kills: 3, deaths: 4, plus_minus: -1, assists: 0, adr: 10, total_damage: 200, utility_damage: 0, mvps: 0, entry_kills: 0, entry_deaths: 0, kast: 0.2, hs_pct: 0, kd: 0.75, kda: 0.75, two_k: 0, three_k: 0, four_k: 0, five_k: 0, best_streak: 0 },
+  [ECHO]: { kills: 3, deaths: 4, plus_minus: 0, assists: 0, adr: 10, total_damage: 200, utility_damage: 0, mvps: 0, entry_kills: 0, entry_deaths: 0, kast: 0.2, hs_pct: 0, kd: 0.75, kda: 0.75, two_k: 0, three_k: 0, four_k: 0, five_k: 0, best_streak: 0 },
 };
 
 // The M8 utility summary's stored values (the match-scope utility metrics). Echo has no
@@ -163,6 +166,17 @@ const UTIL = {
   [ECHO]: { flashes_thrown: 0, smokes_thrown: 0, he_thrown: 0, molotovs_thrown: 0, decoys_thrown: 0 },
 };
 const UTIL_NAMES = [...new Set(Object.values(UTIL).flatMap((u) => Object.keys(u)))];
+// The M7 trades table's stored match-scope values (trade kills are in STATS). Delta has no trade
+// opportunity, so its rates are not stored (a dash). Echo has no trade row at all (dashes).
+const TRADE = {
+  [ALPHA]: { match_trade_opps: 4, trade_rate: 0.5, trade_attempt_rate: 0.75, traded_deaths: 1, trade_rate_deaths: 0.5 },
+  [BRAVO]: { match_trade_opps: 3, trade_rate: 0, trade_attempt_rate: 0.25, traded_deaths: 0, trade_rate_deaths: 0 },
+  [CHARLIE]: { match_trade_opps: 4, trade_rate: 0.25, trade_attempt_rate: 0.5, traded_deaths: 2, trade_rate_deaths: 0.4 },
+  [DELTA]: { match_trade_opps: 0, traded_deaths: 0 },
+};
+const TRADE_NAMES = [...new Set(Object.values(TRADE).flatMap((t) => Object.keys(t)))];
+// The team footer's stored trade success rate, keyed by the team that finished on each side.
+const TRADE_TEAMS = { ct: { team_trade_rate: 0.4 }, t: { team_trade_rate: 0.3 } };
 // The team footer's stored values, keyed by the team that finished on each side. Team CT's stored
 // smokes (9) is not the sum of its players' (5): the footer shows the stored value.
 const UTIL_TEAMS = {
@@ -176,6 +190,7 @@ const DEF_NAMES = [
   'kast', 'hs_pct', 'kd', 'kda', 'plus_minus', 'two_k', 'three_k', 'four_k', 'five_k', 'trade_kills', 'best_streak',
   'top_fragger', 'best_adr', 'most_util', 'entry_opens', 'most_mvps',
   ...UTIL_NAMES, ...Object.keys(UTIL_TEAMS.ct),
+  ...TRADE_NAMES, ...Object.keys(TRADE_TEAMS.ct),
 ];
 // Each metric carries its formula as its doc (the header tooltip reads it).
 const DEFS = DEF_NAMES.map((name, i) => ({ id: i + 1, name, doc: `Formula of ${name}` }));
@@ -205,6 +220,16 @@ for (const [steam, stats] of Object.entries(UTIL)) {
   }
 }
 for (const [team, stats] of Object.entries(UTIL_TEAMS)) {
+  for (const [name, value] of Object.entries(stats)) {
+    VALUES.push({ matchId: 7, metricId: idOf(name), subjectKey: team, dim: '', value, valueKey: '' });
+  }
+}
+for (const [steam, stats] of Object.entries(TRADE)) {
+  for (const [name, value] of Object.entries(stats)) {
+    VALUES.push({ matchId: 7, metricId: idOf(name), subjectKey: steam, dim: '', value, valueKey: '' });
+  }
+}
+for (const [team, stats] of Object.entries(TRADE_TEAMS)) {
   for (const [name, value] of Object.entries(stats)) {
     VALUES.push({ matchId: 7, metricId: idOf(name), subjectKey: team, dim: '', value, valueKey: '' });
   }
@@ -398,7 +423,7 @@ const dHead = ths.find((th) => text(th) === 'D');
 check('the D header names the deaths formula', dHead && dHead.title === 'Formula of deaths', dHead && dHead.title);
 
 // --- D4. plus-minus and the best-in-column marks --------------------------------
-// Stub plus-minus: Alpha +10, Bravo -2, Charlie +5, Delta -11, Echo -1. Best marks:
+// Stub plus-minus: Alpha +10, Bravo -2, Charlie +5, Delta -11, Echo 0. Best marks:
 // K highest (Alpha and Charlie tie at 20); D lowest (Echo, 4); A highest (Charlie, 4);
 // +/- highest (Alpha); Trade highest (Alpha, 2; Echo's dash is not a value).
 console.log('D4. plus-minus column and best-in-column marks');
@@ -407,7 +432,7 @@ const colOf = (label) => headers(root).indexOf(label);
 const pmCol = colOf('+/-');
 rows = tableRows(root);
 check('plus-minus shows each stored value, signed',
-  rows.map((r) => r[0] + ':' + r[pmCol]).join('|') === 'Alpha:+10|Charlie:+5|Bravo:-2|Delta:-11|Echo:-1',
+  rows.map((r) => r[0] + ':' + r[pmCol]).join('|') === 'Alpha:+10|Charlie:+5|Bravo:-2|Delta:-11|Echo:0',
   rows.map((r) => r[0] + ':' + r[pmCol]).join('|'));
 const bestOfCol = (label) => [...root.querySelectorAll('tbody tr')]
   .filter((tr) => tr.children[colOf(label)].classList.contains('best'))
@@ -416,6 +441,19 @@ check('K: the highest is marked, and the tie marks both tied rows (Alpha, Charli
 check('D: the lowest is marked, since deaths is lower-is-better (Echo)', bestOfCol('D') === 'Echo', bestOfCol('D'));
 check('A: the highest is marked (Charlie)', bestOfCol('A') === 'Charlie', bestOfCol('A'));
 check('+/-: the highest is marked (Alpha)', bestOfCol('+/-') === 'Alpha', bestOfCol('+/-'));
+// The sign colour: a class chosen from the stored sign. Positive is favourable, negative unfavourable, zero neutral.
+const signOf = (name) => {
+  const tr = [...root.querySelectorAll('tbody tr')].find((r) => text(r.children[0]) === name);
+  const c = tr.children[pmCol];
+  return c.classList.contains('cmp-good') ? 'good' : c.classList.contains('cmp-bad') ? 'bad' : 'neutral';
+};
+check('+/-: a positive value takes the favourable colour (Alpha, Charlie)', signOf('Alpha') === 'good' && signOf('Charlie') === 'good',
+  [signOf('Alpha'), signOf('Charlie')].join('|'));
+check('+/-: a negative value takes the unfavourable colour (Bravo, Delta)', signOf('Bravo') === 'bad' && signOf('Delta') === 'bad',
+  [signOf('Bravo'), signOf('Delta')].join('|'));
+check('+/-: zero is neutral (Echo)', signOf('Echo') === 'neutral', signOf('Echo'));
+check('the sign colour is on the plus-minus column only: the kills cell carries neither colour',
+  [...root.querySelectorAll('tbody tr')].every((tr) => !tr.children[colOf('K')].classList.contains('cmp-good') && !tr.children[colOf('K')].classList.contains('cmp-bad')));
 check('Trade: the highest stored value is marked; a dash is not a value (Alpha)', bestOfCol('Trade') === 'Alpha', bestOfCol('Trade'));
 const alphaK = [...root.querySelectorAll('tbody tr')][0].children[colOf('K')];
 check('a best cell carries its mark as its tooltip', alphaK.title === 'Best in this column', alphaK.title);
@@ -564,6 +602,46 @@ check('Smokes thrown: the highest is marked (Alpha, 4)', bestUtil('Smokes thrown
 check('Unused smoke at death: the lowest is marked, and the tie marks every tied row (Alpha, Charlie, Delta)', bestUtil('Unused smoke at death') === 'Alpha|Charlie|Delta', bestUtil('Unused smoke at death'));
 check('Unused utility at death: the lowest is marked (Delta, 0)', bestUtil('Unused utility at death') === 'Delta', bestUtil('Unused utility at death'));
 check('Enemy blind time per flash: the highest is marked (Charlie, 2)', bestUtil('Enemy blind time per flash (s)') === 'Charlie', bestUtil('Enemy blind time per flash (s)'));
+
+// --- K. the M7 trades table: one row per player, the team footer, the best marks --------
+console.log('K. trades table (match 7)');
+const TRADES_SOURCE = readFileSync(resolve('src/lib/builtins/match/CombatTrades.svelte'), 'utf8');
+root = await mountPanel({ source: TRADES_SOURCE, context: MATCH, props: BACK });
+rows = tableRows(root);
+check('one row per human player: CT, then T, then the player with no side (the bot left out)',
+  rows.map((r) => r[0]).join('|') === 'Alpha|Bravo|Charlie|Delta|Echo', rows.map((r) => r[0]).join('|'));
+const TRADE_COLS = ['Opportunities', 'Trade kills', 'Trade success', 'Attempt rate', 'Traded deaths', 'Traded-death rate'];
+const tradeHeads = headers(root);
+check('the trade columns are in the table, in order after Name and Team',
+  JSON.stringify(tradeHeads) === JSON.stringify(['Name', 'Team', ...TRADE_COLS]), tradeHeads.join('|'));
+const tc = (label) => TRADE_COLS.indexOf(label) + 2;
+const tradeCell = (name, label) => (rows.find((r) => r[0] === name) || [])[tc(label)];
+check('Alpha: the stored counts and rates, formatted by their kind',
+  tradeCell('Alpha', 'Opportunities') === '4' && tradeCell('Alpha', 'Trade kills') === '2'
+  && tradeCell('Alpha', 'Trade success') === '50%' && tradeCell('Alpha', 'Attempt rate') === '75%'
+  && tradeCell('Alpha', 'Traded deaths') === '1' && tradeCell('Alpha', 'Traded-death rate') === '50%', JSON.stringify(rows[0]));
+check('Bravo: a stored zero is a value, not a dash (0 trade success, 0 traded-death rate)',
+  tradeCell('Bravo', 'Trade success') === '0%' && tradeCell('Bravo', 'Traded-death rate') === '0%' && tradeCell('Bravo', 'Trade kills') === '0',
+  JSON.stringify(rows[1]));
+check('Delta: no opportunities leaves the rates as dashes',
+  tradeCell('Delta', 'Trade success') === '—' && tradeCell('Delta', 'Attempt rate') === '—' && tradeCell('Delta', 'Traded-death rate') === '—',
+  JSON.stringify(rows[3]));
+check('Echo: no trade row at all is a dash in every trade column', TRADE_COLS.every((l) => tradeCell('Echo', l) === '—'), JSON.stringify(rows[4]));
+const tradeFoot = [...root.querySelectorAll('tfoot tr')].map((tr) => [...tr.children].map((td) => text(td)));
+check('the footer has one row per team: the stored team trade success, and nothing summed',
+  tradeFoot.length === 2 && tradeFoot[0][0] === 'Alpha Squad' && tradeFoot[1][0] === 'team_Charlie'
+  && tradeFoot[0][3] === '40%' && tradeFoot[1][3] === '30%', JSON.stringify(tradeFoot));
+check('a footer cell with no team metric is empty', tradeFoot[0][2] === '' && tradeFoot[0][4] === '' && tradeFoot[1][1] === '', JSON.stringify(tradeFoot));
+const bestTrade = (label) => [...root.querySelectorAll('tbody tr')]
+  .filter((tr) => tr.children[tc(label)].classList.contains('best'))
+  .map((tr) => text(tr.children[0])).join('|');
+check('Trade kills: the highest is marked (Alpha, 2)', bestTrade('Trade kills') === 'Alpha', bestTrade('Trade kills'));
+check('Trade success: the highest is marked (Alpha, 50%)', bestTrade('Trade success') === 'Alpha', bestTrade('Trade success'));
+check('the columns with no favourable direction carry no best mark (opportunities, attempt rate, traded deaths, traded-death rate)',
+  ['Opportunities', 'Attempt rate', 'Traded deaths', 'Traded-death rate'].every((l) => bestTrade(l) === ''),
+  ['Opportunities', 'Attempt rate', 'Traded deaths', 'Traded-death rate'].map(bestTrade).join('|'));
+check('exactly two best marks in the table', root.querySelectorAll('tbody td.best').length === 2, String(root.querySelectorAll('tbody td.best').length));
+check('the footer carries no best mark', root.querySelectorAll('tfoot td.best').length === 0);
 
 unmountAll();
 console.log(failures === 0 && escaped.length === 0 ? 'ALL PASS' : `FAILURES: ${failures}, escaped: ${escaped.length}`);
