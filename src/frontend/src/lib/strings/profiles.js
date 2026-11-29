@@ -153,6 +153,7 @@ export const profiles = {
   p1LabelKast: 'KAST',
   p1LabelOpening: 'Opening success rate',
   p1LabelClutch: 'Clutch win rate',
+  p1LabelAdrSpread: 'ADR spread',
   p1SampleMatchOne: '{n} match',
   p1SampleMatches: '{n} matches',
   p1SampleOpeningOne: '{n} opening',

@@ -49,6 +49,8 @@ const DEFS = [
   { id: 90, name: 'career_openings', title: 'Openings', scope: 'profile', format: 'int', doc: '' },
   { id: 91, name: 'career_clutch_win_rate', title: 'Clutch win %', scope: 'profile', format: 'percent', doc: '' },
   { id: 92, name: 'career_clutches', title: 'Clutches', scope: 'profile', format: 'int', doc: '' },
+  { id: 93, name: 'career_adr_sigma', title: 'ADR σ', scope: 'profile', format: 'float1', doc: '' },
+  { id: 94, name: 'career_adr_spread_share', title: 'ADR spread', scope: 'profile', format: 'percent', doc: '' },
   { id: 1, name: 'adr', title: 'ADR', scope: 'match', format: 'float1', doc: '' },
   { id: 2, name: 'kast', title: 'KAST%', scope: 'match', format: 'percent', doc: '' },
   { id: 3, name: 'kills', title: 'Kills', scope: 'match', format: 'int', doc: '' },
@@ -155,6 +157,9 @@ const CAREER = [
   { metricId: 90, subjectKey: A, dim: '', value: 5, valueKey: '', n: 5 },
   { metricId: 91, subjectKey: A, dim: '', value: null, valueKey: '', n: 0 },
   { metricId: 92, subjectKey: A, dim: '', value: 0, valueKey: '', n: 0 },
+  // ADR spread (DESIGN 4.13) for A: the stored sigma and its share of the mean.
+  { metricId: 93, subjectKey: A, dim: '', value: 2.5, valueKey: '', n: 2 },
+  { metricId: 94, subjectKey: A, dim: '', value: 0.125, valueKey: '', n: 2 },
   // Sides: CT has a fresh row for every seed; T has a NULL K/D (ruling 23).
   { metricId: 10, subjectKey: A, dim: 'ct', value: 10, valueKey: '', n: 10 },
   { metricId: 10, subjectKey: A, dim: 't', value: 12, valueKey: '', n: 12 },
@@ -380,13 +385,13 @@ const rowsOf = (root) => [...root.querySelectorAll('tbody tr')].map((tr) => [...
 
 script();
 
-console.log('A. summary cells (P1): six cells, values, sample lines, the baseline line, a behind chip');
+console.log('A. summary cells (P1): six cells and the ADR spread cell, values, sample lines, the baseline line, a behind chip');
 {
   const m = await mountComponent(panels['profile-career'], ctx(A));
   const cells = [...m.target.querySelectorAll('.stat-cell')];
   const values = cells.map((c) => text(c.children[1]));
   const samples = cells.map((c) => text(c.querySelector('.prof-sample')));
-  check('six P1 cells for the bound player', cells.length === 6, JSON.stringify(cells.map(text)));
+  check('six P1 cells and the ADR spread cell for the bound player', cells.length === 7, JSON.stringify(cells.map(text)));
   check('KPR and DPR share one cell, two values', values[0] === '0.75 / 0.62', values[0]);
   check('K/D and ADR share a cell; the behind K/D is a chip, ADR its value', !!cells[1].querySelector('.chip.status') && text(cells[1].querySelector('.chip.status')) === 'behind' && values[1].includes('37.2'), values[1]);
   check('the behind chip carries the design copy as the cell title', cells[1].getAttribute('title') === 'value not available yet — recompute pending', cells[1].getAttribute('title') || '');
@@ -491,7 +496,7 @@ console.log('G. P1 sparklines: each cell draws its per-match metric, the last 20
   const m = await mountComponent(panels['profile-career'], ctx(A));
   const cells = [...m.target.querySelectorAll('.stat-cell')];
   const sparks = cells.map((c) => [...c.querySelectorAll('svg.prof-spark')]);
-  check('six cells; the clutch cell draws one sparkline (match_clutch_win_rate)', cells.length === 6 && sparks[5].length === 1, JSON.stringify(sparks.map((s) => s.length)));
+  check('seven cells; the clutch cell draws one sparkline (match_clutch_win_rate)', cells.length === 7 && sparks[5].length === 1, JSON.stringify(sparks.map((s) => s.length)));
   check('KPR and DPR: two sparklines in the rates cell', sparks[0].length === 2, String(sparks[0].length));
   check('K/D and ADR: two sparklines in the K/D and ADR cell', sparks[1].length === 2, String(sparks[1].length));
   check('win rate, KAST and opening success: one sparkline each', [2, 3, 4].every((i) => sparks[i].length === 1), JSON.stringify([2, 3, 4].map((i) => sparks[i].length)));
@@ -861,6 +866,19 @@ console.log('H. cell baselines: fetched deltas, signed, coloured by direction; n
   check('clutch win % baseline: +10 pts, favourable', text(base(5)) === '+10 pts vs your other matches' && !!base(5).querySelector('.cmp-good'), text(base(5)));
   m.cleanup();
   bindings.ProfileService.GetProfileScope = prev;
+}
+// I. the ADR spread cell: the stored sigma and spread share render as fetched, each in its own format.
+console.log('I. ADR spread cell: career_adr_sigma and career_adr_spread_share render as fetched');
+{
+  const m = await mountComponent(panels['profile-career'], ctx(A));
+  await new Promise((r) => setTimeout(r, 0));
+  const cell = [...m.target.querySelectorAll('.stat-cell')].find((c) => text(c).includes('ADR spread'));
+  check('the ADR spread cell is drawn', !!cell, cell ? text(cell) : 'no cell');
+  const vals = cell ? [...cell.querySelectorAll('.prof-pair-sep')].length : -1;
+  check('the ADR spread cell carries the sigma and the spread share (one separator)', vals === 1, String(vals));
+  check('sigma renders as fetched in float1 (2.5)', !!cell && text(cell).includes('2.5'), cell ? text(cell) : '');
+  check('spread share renders as fetched in percent (12.5%)', !!cell && text(cell).includes('12.5%'), cell ? text(cell) : '');
+  m.cleanup();
 }
 console.log(failures ? `\n${failures} FAILURE(S)` : '\nALL PASS');
 dom.window.close();

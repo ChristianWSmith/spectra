@@ -47,6 +47,8 @@
     { key: 'kast', label: 'p1LabelKast', parts: ['career_kast'], sample: 'career_matches', line: 'matches', trend: true, spark: ['kast'] },
     { key: 'opening', label: 'p1LabelOpening', parts: ['career_opening_rate'], sample: 'career_openings', line: 'openings', trend: false, spark: ['opening_success_rate'] },
     { key: 'clutch', label: 'p1LabelClutch', parts: ['career_clutch_win_rate'], sample: 'career_clutches', line: 'clutches', trend: false, spark: ['match_clutch_win_rate'] },
+    // The ADR spread (DESIGN 4.13): the per-match standard deviation and its share of the mean, both fetched.
+    { key: 'adr-spread', label: 'p1LabelAdrSpread', parts: ['career_adr_sigma', 'career_adr_spread_share'], sample: 'career_matches', line: 'matches', trend: false, spark: [] },
   ];
 
   // The sparkline's drawing: the fetched values scaled into a 100 x 32 box
@@ -149,7 +151,8 @@
           chip: sweep.chip(def),
           delta: Number.isFinite(delta) ? delta : null,
           deltaText: formatCellDelta(delta, def.format, S.profiles.compareUnitPts, (v) => fmtMetric(v, def.format)),
-          tone: deltaTone(delta, BETTER[name] ?? S.profiles.p1DirectionHigher, displayScale(def.format)),
+          // A part with no declared direction (DESIGN 4.13: the spread has none) keeps a neutral tone.
+          tone: BETTER[name] ? deltaTone(delta, BETTER[name], displayScale(def.format)) : '',
         };
       });
       // The baseline line shows only when every part has its delta; otherwise the cell reads "no baseline yet".
