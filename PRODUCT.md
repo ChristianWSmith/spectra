@@ -123,12 +123,14 @@ belongs to one of three classes:
   event rows, chat, buy-class chips, chart series. A record never
   poses as a statistic, and a statistic never hides behind a record.
 
-These classes are the vocabulary for what a number is. The exception
-list that used to sit here is retired (owner, 2026-11-20): views may
-compute from rows they have already fetched, and the rules for doing so
-live in `AGENTS.md`. Any derived number is a metric, whether one surface
-shows it or several. Views may sort, group and format rows they have
-fetched; they do not compute statistics.
+These classes are the vocabulary for what a number is. Any derived number
+is a metric, whether one surface shows it or several. Views may sort,
+group and format rows they have fetched; they do not compute statistics.
+
+**Series exception (owner, 2026-11-28):** a chart series may be derived in
+the view from fetched metric rows (for example, a rolling mean over a
+trend line). The series must state its formula in its title or tooltip.
+Nothing else is exempt.
 
 ### Defaults (violate only with strong reason)
 
