@@ -24,6 +24,9 @@ await warm();
 //   K. the Combat tab's trades table: one row per player, the team footer, the best marks;
 //   L. the Combat tab's weapons table: one group per weapon, the stored values per player, the best marks;
 //   M. the Combat tab's duels: the openings table, and the kill and killed-by matrices with the stored totals.
+//   O. the Aim tab's table: one row per player, the stored aim values, the lower-is-better marks (lowest),
+//      the higher-is-better marks (highest), no mark on engagements, a dash where a value is absent, and the
+//      approximation notice shown once;
 //   N. the scoreboard's team blocks (CT, T, no side, each with its stored score) and its filters: the side
 //      and one player; a filter orders or hides fetched rows and never re-reads; the best marks are the match's.
 //
@@ -130,6 +133,7 @@ const panels = {
   ROUNDS_SOURCE: readPanel('MatchRounds.svelte'),
   DETAILS_SOURCE: readPanel('MatchDetails.svelte'),
 };
+const AIM_SOURCE = readPanel('MatchAim.svelte');
 const Harness = (await import(pathToFileURL(harnessBundle).href)).default;
 
 // --- the fixture: match 7 ------------------------------------------------------
@@ -178,6 +182,19 @@ const TRADE = {
   [CHARLIE]: { match_trade_opps: 4, trade_rate: 0.25, trade_attempt_rate: 0.5, traded_deaths: 2, trade_rate_deaths: 0.4 },
   [DELTA]: { match_trade_opps: 0, traded_deaths: 0 },
 };
+// The M11 aim table's stored match-scope values (the aim metrics are per player). Delta has no
+// time-to-damage row (a dash). Echo has no aim row at all (dashes in every column).
+const AIM = {
+  [ALPHA]: { match_aim_engagements: 6, match_aim_ttd_ms: 350, match_aim_ttk_ms: 900, match_aim_ttfs_ms: 400, match_aim_crosshair_median_deg: 4.5, match_aim_spray_accuracy: 0.5, match_aim_accuracy: 0.45, match_aim_head_accuracy: 0.5 },
+  [BRAVO]: { match_aim_engagements: 4, match_aim_ttd_ms: 420, match_aim_ttk_ms: 980, match_aim_ttfs_ms: 380, match_aim_crosshair_median_deg: 6, match_aim_spray_accuracy: 0.25, match_aim_accuracy: 0.3, match_aim_head_accuracy: 0.25 },
+  [CHARLIE]: { match_aim_engagements: 5, match_aim_ttd_ms: 300, match_aim_ttk_ms: 850, match_aim_ttfs_ms: 410, match_aim_crosshair_median_deg: 3.2, match_aim_spray_accuracy: 0.5, match_aim_accuracy: 0.3, match_aim_head_accuracy: 0.4 },
+  [DELTA]: { match_aim_engagements: 3, match_aim_ttk_ms: 960, match_aim_ttfs_ms: 500, match_aim_crosshair_median_deg: 8, match_aim_spray_accuracy: 0.1, match_aim_accuracy: 0.2, match_aim_head_accuracy: 0 },
+};
+const AIM_FORMATS = {
+  match_aim_engagements: 'int', match_aim_ttd_ms: 'int', match_aim_ttk_ms: 'int', match_aim_ttfs_ms: 'int',
+  match_aim_crosshair_median_deg: 'float1', match_aim_spray_accuracy: 'percent', match_aim_accuracy: 'percent', match_aim_head_accuracy: 'percent',
+};
+const AIM_NAMES = Object.keys(AIM_FORMATS);
 const TRADE_NAMES = [...new Set(Object.values(TRADE).flatMap((t) => Object.keys(t)))];
 // The team footer's stored trade success rate, keyed by the team that finished on each side.
 const TRADE_TEAMS = { ct: { team_trade_rate: 0.4 }, t: { team_trade_rate: 0.3 } };
@@ -257,10 +274,10 @@ const DEF_NAMES = [
   ...UTIL_NAMES, ...Object.keys(UTIL_TEAMS.ct),
   ...TRADE_NAMES, ...Object.keys(TRADE_TEAMS.ct),
   ...Object.keys(OBS_TEAMS.ct),
-  ...WEAPON_NAMES, ...DUEL_NAMES,
+  ...WEAPON_NAMES, ...DUEL_NAMES, ...AIM_NAMES,
 ];
 // Each metric carries its formula as its doc (the header tooltip reads it).
-const DEFS = DEF_NAMES.map((name, i) => ({ id: i + 1, name, doc: `Formula of ${name}` }));
+const DEFS = DEF_NAMES.map((name, i) => ({ id: i + 1, name, doc: `Formula of ${name}`, format: AIM_FORMATS[name] }));
 const idOf = (name) => DEFS.find((d) => d.name === name).id;
 
 const IDENTITY = {
@@ -289,6 +306,11 @@ for (const [steam, stats] of Object.entries(UTIL)) {
 for (const [team, stats] of Object.entries(UTIL_TEAMS)) {
   for (const [name, value] of Object.entries(stats)) {
     VALUES.push({ matchId: 7, metricId: idOf(name), subjectKey: team, dim: '', value, valueKey: '' });
+  }
+}
+for (const [steam, stats] of Object.entries(AIM)) {
+  for (const [name, value] of Object.entries(stats)) {
+    VALUES.push({ matchId: 7, metricId: idOf(name), subjectKey: steam, dim: '', value, valueKey: '' });
   }
 }
 for (const [steam, stats] of Object.entries(TRADE)) {
@@ -968,6 +990,37 @@ const noObs = {
 root = await mountPanel({ source: panels.OVERVIEW_SOURCE, context: MATCH, props: BACK, reads: noObs });
 check('observations: with no stored value for any template, the observations block is not shown',
   !root.querySelector('.match-summary-observations') && !text(root).includes('Observations'), text(root).slice(0, 120));
+
+// --- O. the M11 aim table: one row per player, the stored values, the marks, the one notice ----------
+console.log('O. the aim table (match 7)');
+root = await mountPanel({ source: AIM_SOURCE, context: MATCH, props: BACK });
+const AIM_COLS = ['Engagements', 'Time to damage', 'Time to kill', 'Time to first shot', 'Crosshair placement (median)', 'Spray accuracy', 'Accuracy', 'Head accuracy'];
+check('the aim columns are in the table, in order after Name and Team',
+  JSON.stringify(headers(root)) === JSON.stringify(['Name', 'Team', ...AIM_COLS]), JSON.stringify(headers(root)));
+const aimRows = tableRows(root);
+check('one row per human player: CT, then T, then the player with no side (the bot left out), each with the stored values and dashes where absent',
+  JSON.stringify(aimRows) === JSON.stringify([
+    ['Alpha', 'Alpha Squad', '6', '350', '900', '400', '4.5', '50%', '45%', '50%'],
+    ['Bravo', 'Alpha Squad', '4', '420', '980', '380', '6.0', '25%', '30%', '25%'],
+    ['Charlie', 'team_Charlie', '5', '300', '850', '410', '3.2', '50%', '30%', '40%'],
+    ['Delta', 'team_Charlie', '3', '—', '960', '500', '8.0', '10%', '20%', '0%'],
+    ['Echo', '—', '—', '—', '—', '—', '—', '—', '—', '—'],
+  ]), JSON.stringify(aimRows));
+const aimBest = (col) => {
+  const i = headers(root).indexOf(col);
+  return [...root.querySelectorAll('tbody tr')].filter((tr) => tr.children[i] && tr.children[i].classList.contains('best')).map((tr) => text(tr.children[0])).join('|');
+};
+check('time to damage is lower-is-better: the lowest is marked (Charlie, 300)', aimBest('Time to damage') === 'Charlie', aimBest('Time to damage'));
+check('time to kill is lower-is-better: the lowest is marked (Charlie, 850)', aimBest('Time to kill') === 'Charlie', aimBest('Time to kill'));
+check('time to first shot is lower-is-better: the lowest is marked (Bravo, 380)', aimBest('Time to first shot') === 'Bravo', aimBest('Time to first shot'));
+check('crosshair placement is lower-is-better: the lowest is marked (Charlie, 3.2)', aimBest('Crosshair placement (median)') === 'Charlie', aimBest('Crosshair placement (median)'));
+check('spray accuracy is higher-is-better: the highest is marked, and the tie marks both (Alpha, Charlie)', aimBest('Spray accuracy') === 'Alpha|Charlie', aimBest('Spray accuracy'));
+check('accuracy and head accuracy: the highest is marked (Alpha)', aimBest('Accuracy') === 'Alpha' && aimBest('Head accuracy') === 'Alpha', aimBest('Accuracy') + ' ' + aimBest('Head accuracy'));
+check('engagements has no favourable direction: no mark', aimBest('Engagements') === '', aimBest('Engagements'));
+check('the aim table carries eight best marks in all (two on the spray tie)', root.querySelectorAll('tbody td.best').length === 8, String(root.querySelectorAll('tbody td.best').length));
+check('the stored value formula is the header tooltip', [...root.querySelectorAll('thead th')][3].title === 'Formula of match_aim_ttd_ms', [...root.querySelectorAll('thead th')][3].title);
+check('the approximation notice is shown once, with the Profile text', text(root).split(S.profiles.aimApproxNotice).length === 2, S.profiles.aimApproxNotice);
+check('no coverage notice: the only muted note is the approximation', root.querySelectorAll('.muted').length === 1, String(root.querySelectorAll('.muted').length));
 
 unmountAll();
 console.log(failures === 0 && escaped.length === 0 ? 'ALL PASS' : `FAILURES: ${failures}, escaped: ${escaped.length}`);

@@ -225,5 +225,15 @@ export const match = {
   scoreOpenD: 'Open D',
   scoreTrade: 'Trade',
   scoreStreak: 'Streak',
+  // The Aim tab (M11, DESIGN 6.13): the table's headings. The approximation notice is the Profile's (profiles.aimApproxNotice).
+  aimHeading: 'Aim',
+  aimEngagements: 'Engagements',
+  aimTtd: 'Time to damage',
+  aimTtk: 'Time to kill',
+  aimTtfs: 'Time to first shot',
+  aimCrosshair: 'Crosshair placement (median)',
+  aimSpray: 'Spray accuracy',
+  aimAccuracy: 'Accuracy',
+  aimHeadAccuracy: 'Head accuracy',
   unitHz: ' Hz',
 };

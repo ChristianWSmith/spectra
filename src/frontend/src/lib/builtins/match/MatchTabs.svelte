@@ -67,8 +67,9 @@
     utility: MATCH_TABS[4],
     combat: MATCH_TABS[5],
     heatmaps: MATCH_TABS[6],
-    reports: MATCH_TABS[7],
-    details: MATCH_TABS[8],
+    aim: MATCH_TABS[7],
+    reports: MATCH_TABS[8],
+    details: MATCH_TABS[9],
   });
   // A pane is laid out (display: contents) only while its tab is active.
   const paneDisplay = (t) => (t === tab ? 'contents' : 'none');
@@ -165,6 +166,15 @@
     style:display={warm && tab !== TAB.combat ? null : paneDisplay(TAB.combat)}
   >
     <spectra.Child name="match-combat" />
+  </div>
+{/if}
+{#if isShown(TAB.aim)}
+  <div
+    class="tab-pane"
+    class:warm-hidden={warm && tab !== TAB.aim}
+    style:display={warm && tab !== TAB.aim ? null : paneDisplay(TAB.aim)}
+  >
+    <spectra.Child name="match-aim" props={panelProps} />
   </div>
 {/if}
 {#if isShown(TAB.reports)}
