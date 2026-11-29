@@ -489,9 +489,11 @@ After cloning, run `git lfs pull` if the golden demo is needed.
   ("Where a number may be computed"). A summarising value is a metric. A
   view may order, group, page, format and label fetched rows; shape a
   fetched series for display; and take one pairwise difference or ratio
-  of two displayed metric values for the same subject, with the formula
-  in its tooltip. A view never runs SQL, never fetches again, and does not
-  aggregate rows. The replay's playhead-bounded live values are exempt
+  of two displayed metric values, with the formula in its tooltip, ONLY
+  for a combinatorial comparison (storing every pair would explode the
+  database) that no other metric depends on (PRODUCT.md "Where a number
+  may be computed", rule 2). Minimum and maximum are ordering. A view never
+  runs SQL, never fetches again, and does not aggregate rows. The replay's playhead-bounded live values are exempt
   (PRODUCT.md "Replay exemption"), provided no other surface shows them.
 - **Metrics are raw SQL, and stored values stay fresh:** a metric is a
   SQL expression, builtin or user-authored. Its stored expression is its

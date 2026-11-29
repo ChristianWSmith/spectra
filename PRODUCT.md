@@ -137,9 +137,13 @@ group and format rows they have fetched; they do not compute statistics.
    - shaping a fetched series for display: smoothing (a rolling mean),
      bucketing, axis scaling;
    - one pairwise operation on two displayed metric values for the same
-     subject, such as a difference or ratio (for example, window minus
-     baseline). The operands are metric values, never raw rows, and there
-     is no aggregation;
+     subject, such as a difference or ratio, ONLY when both tests hold:
+     (a) the comparison is combinatorial, so storing every combination
+     would explode the database (for example, one value per teammate
+     pair); and (b) no other metric depends on the result. Anything else
+     that combines two values is a metric. The operands are metric values,
+     never raw rows, and there is no aggregation. Minimum and maximum are
+     ordering, not statistics;
    - labelling: the view states the formula in its tooltip or title.
 3. **Cost.** A view computation is proportional to the rows on screen. It
    never runs SQL and never fetches again.
