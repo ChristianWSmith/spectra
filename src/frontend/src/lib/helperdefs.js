@@ -299,7 +299,7 @@ export async function loadEconomy(spectra, matchId) {
 // Re-exports for the built-ins: a built-in takes every app helper it uses from this module.
 export { compareAsc } from './sortstate.js';
 export { latestOnly, loadForMatch, loadThen, whileCurrent } from './current.js';
-export { errText, getHeatmapKD, getCareerTrend, getProfileScope, getClutches, getEntitySummary, getHeatmap, getKillTags, getMatch, getMetricComputeState, getMetricValuesForMatch, getPlayerRefs, getProfile, getProvenance, getRounds, getScoreboard, getVoicePresence, listMetrics, listPlayers, listReportTemplates, renderReport } from './services.js';
+export { errText, getHeatmapKD, getCareerTrend, getProfileScope, getProfileClutches, getClutches, getEntitySummary, getHeatmap, getKillTags, getMatch, getMetricComputeState, getMetricValuesForMatch, getPlayerRefs, getProfile, getProvenance, getRounds, getScoreboard, getVoicePresence, listMetrics, listPlayers, listReportTemplates, renderReport } from './services.js';
 export { listedPlayers } from './players.js';
 export { matchKey, matchRecord, remember, seed } from './viewstate.svelte.js';
 export { DEFAULT_CARDS, composedSequence, inSequence, isRawId, rawItems } from './metricorder.js';

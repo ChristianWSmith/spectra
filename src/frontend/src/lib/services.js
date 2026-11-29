@@ -746,6 +746,13 @@ export function getCareerTrend(steamId, metric) {
     ProfileService.GetCareerTrend(steamId, metric),
   );
 }
+// getProfileClutches is the Profile clutch situation list (DESIGN 5.9): one row per
+// clutch across the player's extracted matches, in match order, computed in Go.
+export function getProfileClutches(steamId) {
+  return cachedRead('GetProfileClutches', [steamId], () =>
+    ProfileService.GetProfileClutches(steamId),
+  );
+}
 
 // warmProfile — ProfileLink's HOVER prefetch: fire-and-forget getProfile
 // so the click finds the entry warm (tier 1 of the loading ladder). The

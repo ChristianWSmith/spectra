@@ -142,6 +142,7 @@ export const BUILTIN_HELPERS = Object.freeze({
     errText: 'from services.js',
     getCareerTrend: 'from services.js',
     getProfileScope: 'from services.js',
+    getProfileClutches: 'from services.js',
     activeProfileScope: 'from profilescopeactive.svelte.js',
     baselineBasis: 'from profilecompare.js',
     formatCellDelta: 'from profilecompare.js',

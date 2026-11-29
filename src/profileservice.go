@@ -214,3 +214,13 @@ func (s *ProfileService) ListPlayers(query string) ([]ProfileSummary, error) {
 func (s *ProfileService) GetCareerTrend(steamID, metric string) ([]models.ProfileTrendPoint, error) {
 	return s.st.GetTrend(steamID, metric)
 }
+
+// GetProfileClutches returns one player's 1vN clutch situation list across
+// every extracted match they appear in, in match order (oldest patch first,
+// unknown patch last, then import time, match id, round, start). Each row
+// carries the match id, its import date (YYYY-MM-DD), the round, the size N,
+// the outcome (won) and the situation fields the per-match clutch list shows.
+// The rows come from the same clutch rules as GetClutches (store.ClutchRows).
+func (s *ProfileService) GetProfileClutches(steamID string) ([]models.ProfileClutch, error) {
+	return s.st.GetProfileClutches(steamID)
+}

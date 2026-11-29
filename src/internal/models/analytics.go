@@ -396,3 +396,23 @@ type ProfileWeaponJSONs struct {
 	KillsByWeapon     string `json:"killsByWeapon"`
 	HeadshotsByWeapon string `json:"headshotsByWeapon"`
 }
+
+// ProfileClutch is one clutch in a player's profile situation list
+// (store.GetProfileClutches): the Clutch fields plus the match's import date
+// (YYYY-MM-DD, the extracted_at day) for the list's date column. Rows are in
+// match order (patch, then import time, then match id), then round and start.
+type ProfileClutch struct {
+	MatchID   int64  `json:"matchId"`
+	Date      string `json:"date"`
+	Round     int    `json:"round"`
+	Size      int    `json:"size"`
+	SteamID   string `json:"steamId"`
+	Name      string `json:"name"`
+	StartTick int    `json:"startTick"`
+	EndTick   int    `json:"endTick"`
+	BombState string `json:"bombState"`
+	HPLeft    int    `json:"hpLeft"`
+	Equip     int    `json:"equip"`
+	Won       bool   `json:"won"`
+	KillTicks string `json:"killTicks"`
+}

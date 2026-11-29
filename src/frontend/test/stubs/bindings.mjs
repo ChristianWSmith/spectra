@@ -169,6 +169,8 @@ export const ProfileService = {
   GetCareerTrend: rec('GetCareerTrend'),
   // The Profile's window and baseline read (ProfileComparison, services.getProfileScope).
   GetProfileScope: rec('GetProfileScope'),
+  // The Profile clutch situation list (ClutchesPanel, services.getProfileClutches).
+  GetProfileClutches: rec('GetProfileClutches'),
 };
 export const VoiceService = {
   // Voice index reads (the read-cache tests drive these).

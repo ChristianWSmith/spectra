@@ -588,6 +588,46 @@ console.log('K. openings (P4) and clutches (P5): headline values, per-match rate
   m.cleanup();
 }
 
+// K2. clutch situation list (P5): one row per fetched clutch, in the order fetched; a
+// player with no clutches shows the catalog's empty note.
+console.log('K2. clutch situation list: one row per fetched clutch; no clutches shows the empty note');
+{
+  const prevList = bindings.ProfileService.GetProfileClutches;
+  invalidate(); // the K reads above cached the default (null) answer for these args
+  bindings.ProfileService.GetProfileClutches = (sid) =>
+    Promise.resolve(sid === A ? [
+      { matchId: 11, date: '2026-02-01', round: 3, size: 2, steamId: A, name: 'Alice', startTick: 200, endTick: 400, bombState: 'carried', hpLeft: 100, equip: 4000, won: true, killTicks: '[300,400]' },
+      { matchId: 11, date: '2026-02-01', round: 7, size: 1, steamId: A, name: 'Alice', startTick: 300, endTick: 400, bombState: 'none', hpLeft: 0, equip: 3000, won: false, killTicks: 'null' },
+      { matchId: 12, date: '2026-03-05', round: 2, size: 4, steamId: A, name: 'Alice', startTick: 50, endTick: 90, bombState: 'planted', hpLeft: 60, equip: 2500, won: true, killTicks: '[60]' },
+    ] : []);
+  const m = await mountComponent(panels['profile-clutches'], ctx(A));
+  await new Promise((r) => setTimeout(r, 0));
+  const list = m.target.querySelectorAll('table')[2];
+  const listRows = list ? rowsOf(list) : [];
+  check(
+    'clutch list: one row per fetched clutch, in fetched order: match, date, round, size, outcome',
+    JSON.stringify(listRows) === JSON.stringify([
+      ['11', '2026-02-01', '3', '1v2', 'Won'],
+      ['11', '2026-02-01', '7', '1v1', 'Lost'],
+      ['12', '2026-03-05', '2', '1v4', 'Won'],
+    ]),
+    JSON.stringify(listRows),
+  );
+  check('clutch list: the match id opens its match (a button)', !!list && list.querySelectorAll('tbody button').length === 3);
+  m.cleanup();
+
+  const none = await mountComponent(panels['profile-clutches'], ctx(B));
+  await new Promise((r) => setTimeout(r, 0));
+  check(
+    'clutch list: a player with no clutches shows the empty note, no list table',
+    none.target.querySelectorAll('table').length === 2 && none.target.textContent.includes('No clutches in this player’s matches yet.'),
+    text(none.target),
+  );
+  none.cleanup();
+  bindings.ProfileService.GetProfileClutches = prevList;
+  invalidate();
+}
+
 // L. utility (P7): the grouped career values of the context's player, each in its format.
 console.log('L. utility (P7): grouped career values, own format, the dash for a missing row');
 {
