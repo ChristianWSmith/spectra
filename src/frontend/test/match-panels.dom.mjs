@@ -8,6 +8,8 @@ await warm();
 //   B. the rosters split the players by side, with K/D/A and ADR;
 //   C. the scoreboard shows the default columns in the default order, a dash
 //      where a stored value is missing, and 0 where the value is zero;
+//   D4. the plus-minus column shows a signed stub value per player, and each
+//      column's best value carries the best mark (a tie marks every tied row);
 //   D. a header click sorts on that column, and clicks chain: a new header
 //      sorts on top of the keys already sorted, which break its ties;
 //   D2. every sortable header, in sequence, gives the chained order;
@@ -144,17 +146,17 @@ const PLAYERS = [
 
 // Per-player stored values (metric name → value). Echo has no trade_kills row.
 const STATS = {
-  [ALPHA]: { kills: 20, deaths: 10, assists: 3, adr: 90.5, total_damage: 1800, utility_damage: 150, mvps: 2, entry_kills: 4, entry_deaths: 1, kast: 0.75, hs_pct: 0.5, kd: 2, kda: 2.3, two_k: 2, three_k: 1, four_k: 0, five_k: 0, trade_kills: 2, best_streak: 3 },
-  [BRAVO]: { kills: 12, deaths: 14, assists: 1, adr: 64.2, total_damage: 1100, utility_damage: 1200, mvps: 0, entry_kills: 0, entry_deaths: 2, kast: 0.6, hs_pct: 0.25, kd: 0.86, kda: 0.93, two_k: 1, three_k: 0, four_k: 0, five_k: 0, trade_kills: 0, best_streak: 1 },
-  [CHARLIE]: { kills: 20, deaths: 15, assists: 4, adr: 80, total_damage: 1500, utility_damage: 300, mvps: 1, entry_kills: 1, entry_deaths: 3, kast: 0.7, hs_pct: 0.4, kd: 1.33, kda: 1.6, two_k: 3, three_k: 0, four_k: 0, five_k: 0, trade_kills: 1, best_streak: 2 },
-  [DELTA]: { kills: 5, deaths: 16, assists: 0, adr: 30, total_damage: 500, utility_damage: 40, mvps: 0, entry_kills: 0, entry_deaths: 1, kast: 0.4, hs_pct: 0, kd: 0.31, kda: 0.31, two_k: 0, three_k: 0, four_k: 0, five_k: 0, trade_kills: 0, best_streak: 0 },
-  [ECHO]: { kills: 3, deaths: 4, assists: 0, adr: 10, total_damage: 200, utility_damage: 0, mvps: 0, entry_kills: 0, entry_deaths: 0, kast: 0.2, hs_pct: 0, kd: 0.75, kda: 0.75, two_k: 0, three_k: 0, four_k: 0, five_k: 0, best_streak: 0 },
+  [ALPHA]: { kills: 20, deaths: 10, plus_minus: 10, assists: 3, adr: 90.5, total_damage: 1800, utility_damage: 150, mvps: 2, entry_kills: 4, entry_deaths: 1, kast: 0.75, hs_pct: 0.5, kd: 2, kda: 2.3, two_k: 2, three_k: 1, four_k: 0, five_k: 0, trade_kills: 2, best_streak: 3 },
+  [BRAVO]: { kills: 12, deaths: 14, plus_minus: -2, assists: 1, adr: 64.2, total_damage: 1100, utility_damage: 1200, mvps: 0, entry_kills: 0, entry_deaths: 2, kast: 0.6, hs_pct: 0.25, kd: 0.86, kda: 0.93, two_k: 1, three_k: 0, four_k: 0, five_k: 0, trade_kills: 0, best_streak: 1 },
+  [CHARLIE]: { kills: 20, deaths: 15, plus_minus: 5, assists: 4, adr: 80, total_damage: 1500, utility_damage: 300, mvps: 1, entry_kills: 1, entry_deaths: 3, kast: 0.7, hs_pct: 0.4, kd: 1.33, kda: 1.6, two_k: 3, three_k: 0, four_k: 0, five_k: 0, trade_kills: 1, best_streak: 2 },
+  [DELTA]: { kills: 5, deaths: 16, plus_minus: -11, assists: 0, adr: 30, total_damage: 500, utility_damage: 40, mvps: 0, entry_kills: 0, entry_deaths: 1, kast: 0.4, hs_pct: 0, kd: 0.31, kda: 0.31, two_k: 0, three_k: 0, four_k: 0, five_k: 0, trade_kills: 0, best_streak: 0 },
+  [ECHO]: { kills: 3, deaths: 4, plus_minus: -1, assists: 0, adr: 10, total_damage: 200, utility_damage: 0, mvps: 0, entry_kills: 0, entry_deaths: 0, kast: 0.2, hs_pct: 0, kd: 0.75, kda: 0.75, two_k: 0, three_k: 0, four_k: 0, five_k: 0, best_streak: 0 },
 };
 
 // The metric catalog the read API resolves names through.
 const DEF_NAMES = [
   'kills', 'deaths', 'assists', 'adr', 'total_damage', 'utility_damage', 'mvps', 'entry_kills', 'entry_deaths',
-  'kast', 'hs_pct', 'kd', 'kda', 'two_k', 'three_k', 'four_k', 'five_k', 'trade_kills', 'best_streak',
+  'kast', 'hs_pct', 'kd', 'kda', 'plus_minus', 'two_k', 'three_k', 'four_k', 'five_k', 'trade_kills', 'best_streak',
   'top_fragger', 'best_adr', 'most_util', 'entry_opens', 'most_mvps',
 ];
 // Each metric carries its formula as its doc (the header tooltip reads it).
@@ -299,7 +301,7 @@ console.log('C. scoreboard, default layout (match 7)');
 root = await mountPanel({ source: panels.SCOREBOARD_SOURCE, context: MATCH, props: BACK });
 const hs = headers(root);
 check('the default columns, in the default order',
-  JSON.stringify(hs) === JSON.stringify(['Name', 'Team', 'Score', 'K', 'D', 'DMG', 'Util', 'MVPs', 'A', 'ADR', 'KAST%', 'HS%', 'K/D', 'KDA', '2K', '3K', '4K', '5K', 'Open K', 'Open D', 'Trade', 'Streak']),
+  JSON.stringify(hs) === JSON.stringify(['Name', 'Team', 'Score', 'K', 'D', 'DMG', 'Util', 'MVPs', 'A', 'ADR', 'KAST%', 'HS%', 'K/D', 'KDA', '+/-', '2K', '3K', '4K', '5K', 'Open K', 'Open D', 'Trade', 'Streak']),
   JSON.stringify(hs));
 let rows = tableRows(root);
 check('one row per human player, kills first (name breaks the tie), the bot left out',
@@ -308,10 +310,10 @@ const alpha = rows[0];
 check('Alpha row: team, score and the stored values',
   alpha[1] === 'Alpha Squad' && alpha[2] === '31' && alpha[3] === '20' && alpha[5] === '1,800' && alpha[10] === '75%' && alpha[12] === '2.00' && alpha[13] === '2.30',
   JSON.stringify(alpha));
-check('a zero is shown as 0, not a dash (Alpha four_k)', alpha[16] === '0', alpha[16]);
+check('a zero is shown as 0, not a dash (Alpha four_k)', alpha[17] === '0', alpha[17]);
 check('Charlie is on the T side, named by the synthesized team', rows[1][1] === 'team_Charlie', rows[1][1]);
 check('Echo has no side: a dash for team, and a dash for a missing stored value (trade)',
-  rows[4][1] === '—' && rows[4][20] === '—', JSON.stringify(rows[4]));
+  rows[4][1] === '—' && rows[4][21] === '—', JSON.stringify(rows[4]));
 const teamChip = root.querySelector('tbody tr td .chip');
 check('the team chip carries the start-side class', !!teamChip && teamChip.classList.contains('team-start-ct'));
 
@@ -361,10 +363,33 @@ const ths = [...root.querySelectorAll('thead th')];
 check('Name, Team and Score say what a click does, and carry no formula', ths.slice(0, 3).every((th) => th.title.startsWith('Sort by ')), ths.slice(0, 3).map((th) => th.title).join('|'));
 const metricThs = ths.slice(3);
 check('every metric header has its formula as its tooltip',
-  metricThs.length === 19 && metricThs.every((th) => /^Formula of [a-z_]+$/.test(th.title)),
+  metricThs.length === 20 && metricThs.every((th) => /^Formula of [a-z_]+$/.test(th.title)),
   metricThs.map((th) => th.title).join('|'));
 const dHead = ths.find((th) => text(th) === 'D');
 check('the D header names the deaths formula', dHead && dHead.title === 'Formula of deaths', dHead && dHead.title);
+
+// --- D4. plus-minus and the best-in-column marks --------------------------------
+// Stub plus-minus: Alpha +10, Bravo -2, Charlie +5, Delta -11, Echo -1. Best marks:
+// K highest (Alpha and Charlie tie at 20); D lowest (Echo, 4); A highest (Charlie, 4);
+// +/- highest (Alpha); Trade highest (Alpha, 2; Echo's dash is not a value).
+console.log('D4. plus-minus column and best-in-column marks');
+root = await mountPanel({ source: panels.SCOREBOARD_SOURCE, context: MATCH, props: BACK });
+const colOf = (label) => headers(root).indexOf(label);
+const pmCol = colOf('+/-');
+rows = tableRows(root);
+check('plus-minus shows each stored value, signed',
+  rows.map((r) => r[0] + ':' + r[pmCol]).join('|') === 'Alpha:+10|Charlie:+5|Bravo:-2|Delta:-11|Echo:-1',
+  rows.map((r) => r[0] + ':' + r[pmCol]).join('|'));
+const bestOfCol = (label) => [...root.querySelectorAll('tbody tr')]
+  .filter((tr) => tr.children[colOf(label)].classList.contains('best'))
+  .map((tr) => text(tr.children[0])).join('|');
+check('K: the highest is marked, and the tie marks both tied rows (Alpha, Charlie)', bestOfCol('K') === 'Alpha|Charlie', bestOfCol('K'));
+check('D: the lowest is marked, since deaths is lower-is-better (Echo)', bestOfCol('D') === 'Echo', bestOfCol('D'));
+check('A: the highest is marked (Charlie)', bestOfCol('A') === 'Charlie', bestOfCol('A'));
+check('+/-: the highest is marked (Alpha)', bestOfCol('+/-') === 'Alpha', bestOfCol('+/-'));
+check('Trade: the highest stored value is marked; a dash is not a value (Alpha)', bestOfCol('Trade') === 'Alpha', bestOfCol('Trade'));
+const alphaK = [...root.querySelectorAll('tbody tr')][0].children[colOf('K')];
+check('a best cell carries its mark as its tooltip', alphaK.title === 'Best in this column', alphaK.title);
 
 // --- E. the row click follows the player, back to this tab -------------------------
 console.log('E. row click');

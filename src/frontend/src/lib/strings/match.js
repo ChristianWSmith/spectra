@@ -186,6 +186,8 @@ export const match = {
   scoreHs: 'HS%',
   scoreKd: 'K/D',
   scoreKda: 'KDA',
+  scorePm: '+/-',
+  scoreBest: 'Best in this column',
   score2k: '2K',
   score3k: '3K',
   score4k: '4K',

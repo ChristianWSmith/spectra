@@ -26,6 +26,7 @@
     ['hs_pct', S.match.scoreHs, 'percent'],
     ['kd', S.match.scoreKd, 'float2'],
     ['kda', S.match.scoreKda, 'float2'],
+    ['plus_minus', S.match.scorePm, 'signed'],
     ['two_k', S.match.score2k, 'int'],
     ['three_k', S.match.score3k, 'int'],
     ['four_k', S.match.score4k, 'int'],
@@ -44,6 +45,8 @@
   let { spectra, context, back = '' } = $props();
 
   const COLUMNS = SCOREBOARD_COLUMNS.map(([metric, label, format]) => ({ metric, label, format }));
+  // The columns whose DESIGN wording says lower is better: their best value is the lowest.
+  const LOWER_IS_BETTER = new Set(['deaths']);
 
   let data = $state(null);
   let sortStack = $state([{ key: 'kills', desc: true }]);
@@ -104,6 +107,29 @@
     return (u.doc || metric) + (u.error ? S.builtins.couldntCalculate + u.error : '');
   }
 
+  // The best value per column, as an ordering fact: the highest stored value,
+  // or the lowest where the column is lower-is-better. A tie marks every tied row.
+  const bestByMetric = $derived.by(() => {
+    const out = new Map();
+    if (!data) return out;
+    for (const c of COLUMNS) {
+      const u = data.byMetric.get(c.metric);
+      const vals = data.rows.map((p) => cellValue(u, p.steam)).filter((v) => Number.isFinite(v));
+      if (vals.length) out.set(c.metric, LOWER_IS_BETTER.has(c.metric) ? Math.min(...vals) : Math.max(...vals));
+    }
+    return out;
+  });
+  const isBest = (metric, steam) => {
+    const best = bestByMetric.get(metric);
+    return best !== undefined && cellValue(data.byMetric.get(metric), steam) === best;
+  };
+
+  // A signed column shows a plus sign on a positive value; the rest is fmtMetric's text.
+  function fmtCell(format, v) {
+    const text = fmtMetric(v, format === 'signed' ? 'int' : format);
+    return format === 'signed' && v > 0 ? '+' + text : text;
+  }
+
   const follow = (steam) => spectra.followPlayer(steam, back);
 
   function ariaSort(key) {
@@ -152,9 +178,10 @@
               {@const u = data.byMetric.get(c.metric)}
               <MetricTd
                 pres={matchPres(u, p.steam)}
-                format={(v) => fmtMetric(v, c.format)}
+                format={(v) => fmtCell(c.format, v)}
                 words={STATE_WORD}
-                title={u.error}
+                title={u.error || (isBest(c.metric, p.steam) ? S.match.scoreBest : '')}
+                cls={isBest(c.metric, p.steam) ? 'best' : ''}
               />
             {/each}
           </tr>
@@ -163,3 +190,22 @@
     </table>
   {/if}
 </div>
+
+<style>
+  .scoreboard td.best {
+    position: relative;
+    padding-right: 1.1rem;
+  }
+  /* The best-in-column dot: 6 px, at the cell's right edge, not a border. */
+  .scoreboard td.best::after {
+    content: '';
+    position: absolute;
+    right: 0.35rem;
+    top: 50%;
+    width: 6px;
+    height: 6px;
+    margin-top: -3px;
+    border-radius: 50%;
+    background: var(--accent);
+  }
+</style>
