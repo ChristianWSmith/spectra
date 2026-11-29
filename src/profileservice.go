@@ -123,8 +123,9 @@ func (s *ProfileService) GetProfile(steamID string) (Profile, error) {
 // on the live path (metrics.RunProfileLive), so a changed window, map or
 // baseline recalculates the numbers; nothing is read from stored rows. The
 // arguments follow the scope grammar in internal/metrics/scope.go: window is
-// a match count or 'all', map and side are 'all' or a name, mode is 'all',
-// baseline is one of its four values. An invalid value is an error.
+// a match count or 'all', map and side are 'all' or a name, mode is 'all' or
+// a stored match mode (matches.mode), baseline is one of its four values. An
+// invalid value is an error.
 func (s *ProfileService) GetProfileScope(steamID, window, mapName, side, mode, baseline string) (metrics.ProfileScopeValues, error) {
 	return metrics.RunProfileLive(context.Background(), s.st, metrics.LiveScope{
 		SteamID:  steamID,

@@ -18,7 +18,7 @@ import (
 // sample_rate/position_frames columns) so a column added
 // here cannot silently drift from the extract write.
 var matchColumns = []string{
-	"id", "path", "sha256", "size", "map", "patch_version", "tick_rate",
+	"id", "path", "sha256", "size", "map", "mode", "patch_version", "tick_rate",
 	"duration_ticks", "playback_time_s", "frames", "server_name", "client_name",
 	"game_dir", "net_proto", "is_pov", "real_rounds",
 	"score_ct", "score_t", "half_ct", "half_t", "side_switches",
@@ -609,6 +609,31 @@ func (s *Store) ListMapNames() ([]string, error) {
 	return out, nil
 }
 
+// ListModeNames returns the distinct match modes of the ready matches,
+// sorted — the choices the Profile's mode control offers. A match not yet
+// ready never carries a real mode (its row keeps the column default), so it
+// is not listed.
+func (s *Store) ListModeNames() ([]string, error) {
+	rows, err := s.db.Query(`SELECT DISTINCT mode FROM matches
+		WHERE status = 'ready' AND TRIM(mode) <> '' ORDER BY mode`)
+	if err != nil {
+		return nil, fmt.Errorf("couldn't load the mode names: %w", err)
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var m string
+		if err := rows.Scan(&m); err != nil {
+			return nil, fmt.Errorf("couldn't load the mode names: %w", err)
+		}
+		out = append(out, m)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("couldn't load the mode names: %w", err)
+	}
+	return out, nil
+}
+
 // GetMatchSummary returns ONE match's library-list row (the ListMatches
 // projection, no search/sort) — the single-match read for callers that
 // would otherwise list the whole library and filter (ErrNotFound when
@@ -666,7 +691,7 @@ func (s *Store) GetMatch(id int64) (*models.Match, error) {
 		extracted sql.NullTime
 	)
 	err := s.db.QueryRow(`SELECT `+matchColumnsSQL+` FROM matches WHERE id = ?`, id).Scan(
-		&m.ID, &m.Path, &m.SHA256, &m.Size, &m.Map, &m.PatchVersion, &m.TickRate,
+		&m.ID, &m.Path, &m.SHA256, &m.Size, &m.Map, &m.Mode, &m.PatchVersion, &m.TickRate,
 		&m.DurationTicks, &m.PlaybackTimeS, &m.Frames, &m.ServerName, &m.ClientName,
 		&m.GameDir, &m.NetProto, &m.IsPOV, &m.RealRounds, &m.ScoreCT,
 		&m.ScoreT, &m.HalfCT, &m.HalfT, &m.SideSwitches, &m.EntityClasses,
