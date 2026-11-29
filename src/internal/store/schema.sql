@@ -2611,6 +2611,30 @@ INSERT OR IGNORE INTO metrics (name, title, short_name, expr, format, doc, origi
 ('record_opening_success', 'Highest opening success in a match', '', 'WITH op AS (SELECT match_id AS mid, a_steam AS killer, b_steam AS victim FROM kill_tags WHERE kind = ''opening'' AND a_steam <> '''' AND b_steam <> ''''), pm AS (SELECT (SELECT COUNT(*) FROM op WHERE op.mid = ps.match_id AND (op.killer = ps.steam_id OR op.victim = ps.steam_id)) AS n, (SELECT COUNT(*) FROM op WHERE op.mid = ps.match_id AND op.killer = ps.steam_id) AS w FROM player_stats ps WHERE ps.steam_id = :steam_id) SELECT :steam_id AS subject_key, '''' AS dim, (SELECT MAX(1.0 * w / n) FROM pm) AS value',
  'percent',
  'Formula: max(opening kills ÷ opening attempts) over matches; all time, addressed per player (no partition); NULL when no match qualifies.',
+ 'builtin', CURRENT_TIMESTAMP),
+-- Record match companions (P13, 2026-11-29): one per record, read beside it. value = the match id of
+-- the match that sets the record (the streak: the last match of the best run). The match's import
+-- date is read from the match row by the view (getMatch), not from this metric. Ties go to the
+-- earliest match in the record order (patch, unknown last, then import time, then id).
+('record_most_kills_match', 'Match: most kills', '', 'WITH w AS (SELECT m.match_id AS mid FROM metric(''kills'') AS m JOIN matches mt ON mt.id = m.match_id WHERE m.value IS NOT NULL ORDER BY m.value DESC, (mt.patch_version = 0), mt.patch_version, COALESCE(mt.extracted_at, mt.imported_at), mt.id LIMIT 1) SELECT :steam_id AS subject_key, '''' AS dim, (SELECT mid FROM w) AS value',
+ 'int',
+ 'Formula: the match id of the match that sets record_most_kills, ties to the earliest match (patch, then import, then id); all time, addressed per player (no partition).',
+ 'builtin', CURRENT_TIMESTAMP),
+('record_highest_kd_match', 'Match: highest K/D', '', 'WITH w AS (SELECT m.match_id AS mid FROM metric(''match_kd_gated'') AS m JOIN matches mt ON mt.id = m.match_id WHERE m.value IS NOT NULL ORDER BY m.value DESC, (mt.patch_version = 0), mt.patch_version, COALESCE(mt.extracted_at, mt.imported_at), mt.id LIMIT 1) SELECT :steam_id AS subject_key, '''' AS dim, (SELECT mid FROM w) AS value',
+ 'int',
+ 'Formula: the match id of the match that sets record_highest_kd, ties to the earliest match (patch, then import, then id); all time, addressed per player (no partition).',
+ 'builtin', CURRENT_TIMESTAMP),
+('record_most_clutch_wins_match', 'Match: most clutch wins', '', 'WITH w AS (SELECT m.match_id AS mid FROM metric(''match_clutch_wins'') AS m JOIN matches mt ON mt.id = m.match_id WHERE m.value IS NOT NULL ORDER BY m.value DESC, (mt.patch_version = 0), mt.patch_version, COALESCE(mt.extracted_at, mt.imported_at), mt.id LIMIT 1) SELECT :steam_id AS subject_key, '''' AS dim, (SELECT mid FROM w) AS value',
+ 'int',
+ 'Formula: the match id of the match that sets record_most_clutch_wins, ties to the earliest match (patch, then import, then id); all time, addressed per player (no partition).',
+ 'builtin', CURRENT_TIMESTAMP),
+('record_longest_win_streak_match', 'Match: longest win streak', '', 'WITH ord AS (SELECT ps.won AS won, mt.id AS mid, ROW_NUMBER() OVER (ORDER BY (mt.patch_version = 0), mt.patch_version, COALESCE(mt.extracted_at, mt.imported_at), mt.id) AS rn FROM player_stats ps JOIN matches mt ON mt.id = ps.match_id WHERE ps.steam_id = :steam_id), grp AS (SELECT won, mid, rn, rn - ROW_NUMBER() OVER (PARTITION BY won ORDER BY rn) AS g FROM ord), st AS (SELECT g, COUNT(*) AS n, MAX(rn) AS endrn FROM grp WHERE won = 1 GROUP BY g), w AS (SELECT grp.mid AS mid FROM st JOIN grp ON grp.rn = st.endrn ORDER BY st.n DESC, st.endrn LIMIT 1) SELECT :steam_id AS subject_key, '''' AS dim, (SELECT mid FROM w) AS value',
+ 'int',
+ 'Formula: the match id of the last match of the longest win streak (earliest run on ties); all time, addressed per player (no partition).',
+ 'builtin', CURRENT_TIMESTAMP),
+('record_opening_success_match', 'Match: highest opening success', '', 'WITH op AS (SELECT match_id AS mid, a_steam AS killer, b_steam AS victim FROM kill_tags WHERE kind = ''opening'' AND a_steam <> '''' AND b_steam <> ''''), pm AS (SELECT ps.match_id AS mid, (SELECT COUNT(*) FROM op WHERE op.mid = ps.match_id AND (op.killer = ps.steam_id OR op.victim = ps.steam_id)) AS n, (SELECT COUNT(*) FROM op WHERE op.mid = ps.match_id AND op.killer = ps.steam_id) AS w FROM player_stats ps WHERE ps.steam_id = :steam_id), w AS (SELECT pm.mid AS mid FROM pm JOIN matches mt ON mt.id = pm.mid WHERE pm.n > 0 ORDER BY 1.0 * pm.w / pm.n DESC, (mt.patch_version = 0), mt.patch_version, COALESCE(mt.extracted_at, mt.imported_at), mt.id LIMIT 1) SELECT :steam_id AS subject_key, '''' AS dim, (SELECT mid FROM w) AS value',
+ 'int',
+ 'Formula: the match id of the match that sets record_opening_success, ties to the earliest match (patch, then import, then id); all time, addressed per player (no partition).',
  'builtin', CURRENT_TIMESTAMP);
 
 -- Mean over the last 20 matches (profile scope, owner ruling 2026-11-28): one row per sparkline metric

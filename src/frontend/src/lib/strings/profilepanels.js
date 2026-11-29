@@ -20,6 +20,9 @@ export const profilePanels = {
   noMatchups: 'No opponents yet.',
   recordsHeading: 'Records',
   heldBy: 'Held by {name}',
+  openRecordMatch: 'Open match {id}',
+  recordMatchTitle: 'The match that sets this record',
+  recordDateTitle: 'When the match was imported',
   // P4 openings (DESIGN 5.8): the headline table and the per-match rates.
   openingsHeading: 'Openings',
   thOpeningMetric: 'Metric',

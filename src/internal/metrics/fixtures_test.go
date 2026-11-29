@@ -1783,6 +1783,41 @@ var builtinSeed = []struct {
 		wantValues:     []float64{1, 0, 1, 0, 0, 1, 0, 1}, // per player (steam_id ASC): each has 6 openings per match, all won (1) or all lost (0), so the best match is 1 or 0; hand-checked against testdata/seed.sql
 	},
 	{
+		name: "record_most_kills_match", expr: `WITH w AS (SELECT m.match_id AS mid FROM metric('kills') AS m JOIN matches mt ON mt.id = m.match_id WHERE m.value IS NOT NULL ORDER BY m.value DESC, (mt.patch_version = 0), mt.patch_version, COALESCE(mt.extracted_at, mt.imported_at), mt.id LIMIT 1) SELECT :steam_id AS subject_key, '' AS dim, (SELECT mid FROM w) AS value`,
+		scope: "profile", format: "int", shortName: "",
+		interpretation: "the match id of the match that sets record_most_kills, ties to the earliest match (patch, then import, then id)",
+		rows:           8,
+		wantValues:     []float64{1, 1, 1, 1, 1, 1, 1, 1}, // per player: the match id of the record kills (ties to match 1, the earliest in the record order)
+	},
+	{
+		name: "record_highest_kd_match", expr: `WITH w AS (SELECT m.match_id AS mid FROM metric('match_kd_gated') AS m JOIN matches mt ON mt.id = m.match_id WHERE m.value IS NOT NULL ORDER BY m.value DESC, (mt.patch_version = 0), mt.patch_version, COALESCE(mt.extracted_at, mt.imported_at), mt.id LIMIT 1) SELECT :steam_id AS subject_key, '' AS dim, (SELECT mid FROM w) AS value`,
+		scope: "profile", format: "int", shortName: "",
+		interpretation: "the match id of the match that sets record_highest_kd, ties to the earliest match (patch, then import, then id)",
+		rows:           8,
+		wantValues:     []float64{1, 1, 1, 1, 1, 1, 1, 1}, // per player: the match id of the record K/D
+	},
+	{
+		name: "record_most_clutch_wins_match", expr: `WITH w AS (SELECT m.match_id AS mid FROM metric('match_clutch_wins') AS m JOIN matches mt ON mt.id = m.match_id WHERE m.value IS NOT NULL ORDER BY m.value DESC, (mt.patch_version = 0), mt.patch_version, COALESCE(mt.extracted_at, mt.imported_at), mt.id LIMIT 1) SELECT :steam_id AS subject_key, '' AS dim, (SELECT mid FROM w) AS value`,
+		scope: "profile", format: "int", shortName: "",
+		interpretation: "the match id of the match that sets record_most_clutch_wins, ties to the earliest match (patch, then import, then id)",
+		rows:           8,
+		wantValues:     []float64{math.NaN(), math.NaN(), math.NaN(), 1, math.NaN(), math.NaN(), math.NaN(), 1}, // NULL with no clutch rows; match 1 where the record is 0 (ties to the earliest match)
+	},
+	{
+		name: "record_longest_win_streak_match", expr: `WITH ord AS (SELECT ps.won AS won, mt.id AS mid, ROW_NUMBER() OVER (ORDER BY (mt.patch_version = 0), mt.patch_version, COALESCE(mt.extracted_at, mt.imported_at), mt.id) AS rn FROM player_stats ps JOIN matches mt ON mt.id = ps.match_id WHERE ps.steam_id = :steam_id), grp AS (SELECT won, mid, rn, rn - ROW_NUMBER() OVER (PARTITION BY won ORDER BY rn) AS g FROM ord), st AS (SELECT g, COUNT(*) AS n, MAX(rn) AS endrn FROM grp WHERE won = 1 GROUP BY g), w AS (SELECT grp.mid AS mid FROM st JOIN grp ON grp.rn = st.endrn ORDER BY st.n DESC, st.endrn LIMIT 1) SELECT :steam_id AS subject_key, '' AS dim, (SELECT mid FROM w) AS value`,
+		scope: "profile", format: "int", shortName: "",
+		interpretation: "the match id of the last match of the longest win streak (earliest run on ties)",
+		rows:           8,
+		wantAll:        math.NaN(), // NULL: no corpus match is won, so there is no run
+	},
+	{
+		name: "record_opening_success_match", expr: `WITH op AS (SELECT match_id AS mid, a_steam AS killer, b_steam AS victim FROM kill_tags WHERE kind = 'opening' AND a_steam <> '' AND b_steam <> ''), pm AS (SELECT ps.match_id AS mid, (SELECT COUNT(*) FROM op WHERE op.mid = ps.match_id AND (op.killer = ps.steam_id OR op.victim = ps.steam_id)) AS n, (SELECT COUNT(*) FROM op WHERE op.mid = ps.match_id AND op.killer = ps.steam_id) AS w FROM player_stats ps WHERE ps.steam_id = :steam_id), w AS (SELECT pm.mid AS mid FROM pm JOIN matches mt ON mt.id = pm.mid WHERE pm.n > 0 ORDER BY 1.0 * pm.w / pm.n DESC, (mt.patch_version = 0), mt.patch_version, COALESCE(mt.extracted_at, mt.imported_at), mt.id LIMIT 1) SELECT :steam_id AS subject_key, '' AS dim, (SELECT mid FROM w) AS value`,
+		scope: "profile", format: "int", shortName: "",
+		interpretation: "the match id of the match that sets record_opening_success, ties to the earliest match (patch, then import, then id)",
+		rows:           8,
+		wantValues:     []float64{1, 1, 1, 1, 1, 1, 1, 1}, // per player: the match id of the record opening success (ties to match 1)
+	},
+	{
 		name: "round_events_grid", expr: `WITH k AS (SELECT e.match_id, e.round, e.attacker, e.victim, e.assister, e.weapon, e.headshot, e.assisted_flash, (e.victim <> '' AND e.attacker = e.victim AND e.weapon = 'World' AND dc.attacker IS NOT NULL) AS fake, sa.side AS a_side, sv.side AS v_side, ss.side AS s_side FROM events e LEFT JOIN (SELECT DISTINCT match_id, attacker, tick FROM events WHERE match_id = :match_id AND kind = 'player_disconnect') dc ON dc.match_id = e.match_id AND dc.attacker = e.victim AND dc.tick = e.tick LEFT JOIN round_player_sides sa ON sa.match_id = e.match_id AND sa.round = e.round AND sa.steam_id = e.attacker LEFT JOIN round_player_sides sv ON sv.match_id = e.match_id AND sv.round = e.round AND sv.steam_id = e.victim LEFT JOIN round_player_sides ss ON ss.match_id = e.match_id AND ss.round = e.round AND ss.steam_id = e.assister WHERE e.match_id = :match_id AND e.kind = 'kill' AND e.post_match = 0), ek AS (SELECT * FROM k WHERE attacker <> '' AND attacker <> victim AND NOT (COALESCE(a_side, '') <> '' AND a_side = v_side)), dmg AS (SELECT e.match_id, e.round, e.attacker, e.victim, e.weapon, e.capped_dmg, e.detail_json, sa.side AS a_side, sv.side AS v_side FROM events e LEFT JOIN round_player_sides sa ON sa.match_id = e.match_id AND sa.round = e.round AND sa.steam_id = e.attacker LEFT JOIN round_player_sides sv ON sv.match_id = e.match_id AND sv.round = e.round AND sv.steam_id = e.victim WHERE e.match_id = :match_id AND e.kind = 'damage' AND e.post_match = 0), edmg AS (SELECT * FROM dmg WHERE attacker <> '' AND attacker <> victim AND NOT (COALESCE(a_side, '') <> '' AND a_side = v_side)), kl AS (SELECT round, attacker AS steam_id, COUNT(*) AS n FROM ek GROUP BY round, attacker), ra AS (SELECT round, assister AS steam_id, COUNT(*) AS n FROM k WHERE assister <> '' AND assister <> victim AND assisted_flash = 0 AND fake = 0 AND NOT (COALESCE(s_side, '') <> '' AND s_side = v_side) GROUP BY round, assister), de AS (SELECT round, victim AS steam_id, COUNT(*) AS n FROM k WHERE victim <> '' GROUP BY round, victim), dm AS (SELECT round, attacker AS steam_id, SUM(capped_dmg) AS n FROM edmg GROUP BY round, attacker), grid AS (SELECT prs.round AS round, prs.steam_id AS steam_id, COALESCE(dm.n, 0) AS dmg, COALESCE(kl.n, 0) AS kills, COALESCE(ra.n, 0) AS assists, COALESCE(de.n, 0) AS deaths FROM player_round_stats prs JOIN players p ON p.match_id = prs.match_id AND p.steam_id = prs.steam_id AND p.is_bot = 0 LEFT JOIN dm ON dm.round = prs.round AND dm.steam_id = prs.steam_id LEFT JOIN kl ON kl.round = prs.round AND kl.steam_id = prs.steam_id LEFT JOIN ra ON ra.round = prs.round AND ra.steam_id = prs.steam_id LEFT JOIN de ON de.round = prs.round AND de.steam_id = prs.steam_id WHERE prs.match_id = :match_id) SELECT steam_id AS subject_key, CAST(round AS TEXT) AS dim, dmg AS value, kills, assists, deaths FROM grid UNION ALL SELECT '' AS subject_key, 'max' AS dim, MAX(dmg) AS value, NULL AS kills, NULL AS assists, NULL AS deaths FROM grid`,
 		scope: "match", format: "int", shortName: "",
 		interpretation: "per player per round: capped damage (value), kills, assists and deaths in row_json; dim = round; absent rounds emit no row; dim max = the match peak (DESIGN 4.15)",

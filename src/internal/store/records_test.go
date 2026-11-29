@@ -245,3 +245,57 @@ func TestRecordOpeningSuccessPerMatchNoMinimum(t *testing.T) {
 		}
 	}
 }
+
+// TestRecordStreakMatchIsTheLastMatchOfTheBestRun reads the record_longest_win_streak_match
+// companion on the streak fixture above: the best run (six wins) ends at the unknown-patch
+// match, the last in the record order, so the companion names that match. The companion is a
+// bare match id (an empty dim): the view reads the match's import date from the match row.
+func TestRecordStreakMatchIsTheLastMatchOfTheBestRun(t *testing.T) {
+	s := openMem(t)
+	day := func(d int) time.Time { return time.Date(2026, 11, d, 12, 0, 0, 0, time.UTC) }
+	seq := []struct {
+		patch int
+		at    time.Time
+		won   int
+	}{
+		{14000, day(5), 1},
+		{14000, day(1), 0},
+		{14000, day(2), 1},
+		{14000, day(3), 1},
+		{14000, day(4), 1},
+		{14001, day(0), 1},
+		{0, day(0), 1},
+	}
+	var ids []int64
+	for i, x := range seq {
+		id := saveTestMatch(t, s, fmt.Sprintf("/d/companion-%d.dem", i), fmt.Sprintf("sha-companion-%d", i), x.at)
+		ids = append(ids, id)
+		if _, err := s.db.Exec(`UPDATE matches SET patch_version = ? WHERE id = ?`, x.patch, id); err != nil {
+			t.Fatalf("patch: %v", err)
+		}
+		if _, err := s.db.Exec(`INSERT INTO player_stats (match_id, steam_id, won) VALUES (?, 'P1', ?), (?, 'P2', ?)`,
+			id, x.won, id, 1-x.won); err != nil {
+			t.Fatalf("player_stats: %v", err)
+		}
+	}
+	expr := recordRunExpr(t, s, "record_longest_win_streak_match")
+	rows, err := s.db.Query(expr, sql.Named("steam_id", "P1"))
+	if err != nil {
+		t.Fatalf("run companion: %v", err)
+	}
+	defer rows.Close()
+	if !rows.Next() {
+		t.Fatalf("companion returned no row")
+	}
+	var subj, dim string
+	var mid sql.NullFloat64
+	if err := rows.Scan(&subj, &dim, &mid); err != nil {
+		t.Fatalf("scan: %v", err)
+	}
+	if mid.Float64 != float64(ids[6]) {
+		t.Errorf("companion match = %v, want %d (the last match of the six-win run)", mid.Float64, ids[6])
+	}
+	if dim != "" {
+		t.Errorf("companion dim = %q, want empty", dim)
+	}
+}

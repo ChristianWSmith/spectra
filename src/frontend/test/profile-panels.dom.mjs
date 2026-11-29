@@ -93,6 +93,12 @@ const DEFS = [
   { id: 132, name: 'record_most_clutch_wins', title: 'Most clutch wins in a match', scope: 'profile', format: 'int', doc: '' },
   { id: 133, name: 'record_longest_win_streak', title: 'Longest win streak', scope: 'profile', format: 'int', doc: '' },
   { id: 134, name: 'record_opening_success', title: 'Highest opening success in a match', scope: 'profile', format: 'percent', doc: '' },
+  // P13 match companions: value = the match id that sets each record (dim '').
+  { id: 135, name: 'record_most_kills_match', title: 'Match: most kills', scope: 'profile', format: 'int', doc: '' },
+  { id: 136, name: 'record_highest_kd_match', title: 'Match: highest K/D', scope: 'profile', format: 'int', doc: '' },
+  { id: 137, name: 'record_most_clutch_wins_match', title: 'Match: most clutch wins', scope: 'profile', format: 'int', doc: '' },
+  { id: 138, name: 'record_longest_win_streak_match', title: 'Match: longest win streak', scope: 'profile', format: 'int', doc: '' },
+  { id: 139, name: 'record_opening_success_match', title: 'Match: highest opening success', scope: 'profile', format: 'int', doc: '' },
   // P4 openings: the career opener wins (profile), and the match-scope attempt and death rates.
   { id: 140, name: 'career_opener_wins', title: 'Opener wins', scope: 'profile', format: 'int', doc: 'opener doc' },
   { id: 141, name: 'opening_attempt_rate', title: 'Opening attempt rate', scope: 'match', format: 'percent', doc: '' },
@@ -282,6 +288,12 @@ const EXTRA = [
   { metricId: 133, subjectKey: A, dim: '', value: 9, valueKey: '', n: 40 },
   { metricId: 134, subjectKey: A, dim: '', value: 0.6, valueKey: '', n: 40 },
   { metricId: 130, subjectKey: B, dim: '', value: 40, valueKey: '', n: 9 },
+  { metricId: 135, subjectKey: A, dim: '', value: 7, valueKey: '', n: 40 },
+  { metricId: 136, subjectKey: A, dim: '', value: 8, valueKey: '', n: 40 },
+  { metricId: 137, subjectKey: A, dim: '', value: 9, valueKey: '', n: 40 },
+  { metricId: 138, subjectKey: A, dim: '', value: 10, valueKey: '', n: 40 },
+  { metricId: 139, subjectKey: A, dim: '', value: 11, valueKey: '', n: 40 },
+  { metricId: 135, subjectKey: B, dim: '', value: 12, valueKey: '', n: 9 },
   // P4 and P5 career values for A: opener wins; situations by size (1 to 4; 5 has no row,
   // 3 has a zero count and a NULL rate); the win rates of the sizes with situations.
   { metricId: 140, subjectKey: A, dim: '', value: 2, valueKey: '', n: 5 },
@@ -537,30 +549,48 @@ console.log('I. teammates (P11): with and without per partner, the labelled diff
   m.cleanup();
 }
 
-console.log('J. records (P13): the five records, each with the holder and the value');
+console.log('J. records (P13): the five records, each with the holder, the value, the match and its import date');
+// The import date of each named match: the card's date reads the match row (getMatch).
+const MATCH_STAMPS = {
+  7: '2026-11-01T12:00:00Z', 8: '2026-11-02T12:00:00Z', 9: '2026-11-03T12:00:00Z',
+  10: '2026-11-04T12:00:00Z', 11: '2026-11-05T12:00:00Z', 12: '2026-11-12T12:00:00Z',
+};
+bindings.handlers.GetMatch = (id) => (MATCH_STAMPS[id] ? { id, extractedAt: MATCH_STAMPS[id] } : null);
+// The card's date is the locale date-time the existing formatter shows (fmtDate's options).
+const shownDate = (iso) => new Date(iso).toLocaleString(undefined, { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
 {
   const m = await mountComponent(panels['profile-records'], ctx(A));
   await new Promise((r) => setTimeout(r, 0));
+  await new Promise((r) => setTimeout(r, 0));
   const cells = [...m.target.querySelectorAll('li.prof-record')];
-  const shown = cells.map((c) => [text(c.querySelector('.prof-record-label')), text(c.querySelector('.prof-record-value')), text(c.querySelector('.prof-record-holder'))]);
+  const shown = cells.map((c) => [
+    text(c.querySelector('.prof-record-label')),
+    text(c.querySelector('.prof-record-value')),
+    text(c.querySelector('.prof-record-holder')),
+    text(c.querySelector('.prof-record-match')),
+    text(c.querySelector('.prof-record-date')),
+  ]);
   check(
-    'five record cards with the metric title, the value and the holder',
+    'five record cards: the metric title, the value, the holder, the match id and its import date',
     JSON.stringify(shown) === JSON.stringify([
-      ['Most kills in a match', '17', 'Held by amy'],
-      ['Highest K/D in a match', '3.50', 'Held by amy'],
-      ['Most clutch wins in a match', '4', 'Held by amy'],
-      ['Longest win streak', '9', 'Held by amy'],
-      ['Highest opening success in a match', '60%', 'Held by amy'],
+      ['Most kills in a match', '17', 'Held by amy', '7', shownDate(MATCH_STAMPS[7])],
+      ['Highest K/D in a match', '3.50', 'Held by amy', '8', shownDate(MATCH_STAMPS[8])],
+      ['Most clutch wins in a match', '4', 'Held by amy', '9', shownDate(MATCH_STAMPS[9])],
+      ['Longest win streak', '9', 'Held by amy', '10', shownDate(MATCH_STAMPS[10])],
+      ['Highest opening success in a match', '60%', 'Held by amy', '11', shownDate(MATCH_STAMPS[11])],
     ]),
     JSON.stringify(shown),
   );
+  const link = cells[0].querySelector('.prof-record-match button');
+  check('the match id is a button that opens that match', !!link && link.textContent === '7' && link.title === 'Open match 7', link ? link.outerHTML : 'no button');
   m.cleanup();
 }
 {
   const m = await mountComponent(panels['profile-records'], ctx(B));
   await new Promise((r) => setTimeout(r, 0));
+  await new Promise((r) => setTimeout(r, 0));
   const cells = [...m.target.querySelectorAll('li.prof-record')];
-  check('another player gets their own record and holder; a missing record is the dash', text(cells[0].querySelector('.prof-record-value')) === '40' && text(cells[0].querySelector('.prof-record-holder')) === 'Held by zoe' && text(cells[1].querySelector('.prof-record-value')) === '—', JSON.stringify(cells.map(text)));
+  check('another player gets their own record, holder, match and date; a missing record is the dash', text(cells[0].querySelector('.prof-record-value')) === '40' && text(cells[0].querySelector('.prof-record-holder')) === 'Held by zoe' && text(cells[0].querySelector('.prof-record-match')) === '12' && text(cells[0].querySelector('.prof-record-date')) === shownDate(MATCH_STAMPS[12]) && text(cells[1].querySelector('.prof-record-value')) === '—' && text(cells[1].querySelector('.prof-record-match')) === '—' && text(cells[1].querySelector('.prof-record-date')) === '—', JSON.stringify(cells.map(text)));
   m.cleanup();
 }
 
