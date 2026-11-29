@@ -61,4 +61,16 @@ export const profilePanels = {
   utilityCostGroup: 'Cost to team',
   utilityWasteGroup: 'Waste',
   utilityThrownGroup: 'Thrown',
+  // P3 style (DESIGN 5.7): the frequencies per round and the shares of a stated total.
+  styleHeading: 'Style',
+  thStyleMetric: 'Metric',
+  thStyleValue: 'Value',
+  thStyleBasis: 'Basis',
+  styleFrequencyGroup: 'Frequencies',
+  styleShareGroup: 'Shares',
+  styleBasisPerRound: 'Per round',
+  styleBasisOwnKills: 'Share of own kills',
+  styleBasisTeamKills: 'Share of team kills',
+  styleBasisTeamDamage: 'Share of team damage to enemies',
+  styleBasisTeamAssists: 'Share of team assists',
 };

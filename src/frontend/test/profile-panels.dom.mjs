@@ -12,7 +12,9 @@ import './compile-worker-node.mjs';
 //   E. the context picks the player: the same panels for another player show
 //      that player's rows, or the honest empty text, never the other's rows;
 //   L. utility (P7): the grouped career utility values, each in its format, a row
-//      with no value the dash, and another player's rows never shown.
+//      with no value the dash, and another player's rows never shown;
+//   S. style (P3): the frequency and share rows, each in its format, an absent row
+//      the dash, and another player's values never shown.
 //
 // Run (from frontend/):  node test/profile-panels.dom.mjs
 // Then grep the log for FAIL and UNCAUGHT: the exit code is not the verdict.
@@ -116,6 +118,12 @@ const DEFS = [
   { id: 161, name: 'career_he_thrown', title: 'HE thrown', scope: 'profile', format: 'int', doc: '' },
   { id: 162, name: 'career_molotovs_thrown', title: 'Molotovs and incendiaries thrown', scope: 'profile', format: 'int', doc: '' },
   { id: 163, name: 'career_decoys_thrown', title: 'Decoys thrown', scope: 'profile', format: 'int', doc: '' },
+  // P3 style: the share and frequency rows (opening attempts is id 145, read by P4).
+  { id: 164, name: 'career_trade_involvement_per_round', title: 'Trade involvement per round', scope: 'profile', format: 'float2', doc: '' },
+  { id: 165, name: 'career_kill_after_death_share', title: 'Kill-after-death share', scope: 'profile', format: 'percent', doc: '' },
+  { id: 166, name: 'career_utility_enabled_kill_share', title: 'Utility-enabled kill share', scope: 'profile', format: 'percent', doc: '' },
+  { id: 167, name: 'career_damage_share', title: 'Damage share', scope: 'profile', format: 'percent', doc: '' },
+  { id: 168, name: 'career_assist_share', title: 'Assist share', scope: 'profile', format: 'percent', doc: '' },
 ];
 
 // Career rows (match_id 0) for both players; the panels see only the bound
@@ -175,6 +183,17 @@ const CAREER = [
   { metricId: 106, subjectKey: A, dim: '', value: 0.4, valueKey: '', n: 12 },
   { metricId: 107, subjectKey: A, dim: '', value: null, valueKey: '', n: 0 },
   { metricId: 100, subjectKey: B, dim: '', value: 3, valueKey: '', n: 3 },
+  // P3 style: player A has every row but the utility-enabled share (absent: the dash), and
+  // a real zero assist share; player B has other values and no opening attempts row.
+  { metricId: 164, subjectKey: A, dim: '', value: 0.8, valueKey: '', n: 9 },
+  { metricId: 165, subjectKey: A, dim: '', value: 0.3, valueKey: '', n: 9 },
+  { metricId: 167, subjectKey: A, dim: '', value: 0.5, valueKey: '', n: 9 },
+  { metricId: 168, subjectKey: A, dim: '', value: 0, valueKey: '', n: 9 },
+  { metricId: 164, subjectKey: B, dim: '', value: 2, valueKey: '', n: 9 },
+  { metricId: 165, subjectKey: B, dim: '', value: 0.9, valueKey: '', n: 9 },
+  { metricId: 166, subjectKey: B, dim: '', value: 0.6, valueKey: '', n: 9 },
+  { metricId: 167, subjectKey: B, dim: '', value: 0.7, valueKey: '', n: 9 },
+  { metricId: 168, subjectKey: B, dim: '', value: 0.1, valueKey: '', n: 9 },
   // Window means (G): one row per sparkline metric except the clutch metric, which has none.
   ...['match_kpr', 'match_dpr', 'kd', 'adr', 'match_won', 'kast', 'opening_success_rate'].map((dim) => ({
     metricId: 110, subjectKey: A, dim, value: 14.5, valueKey: '', n: 20,
@@ -692,6 +711,41 @@ console.log('M. utility baselines: fetched deltas in the baseline column, signed
   m.cleanup();
   bindings.ProfileService.GetProfileScope = prev;
   invalidate();
+}
+
+// S. style (P3): the frequencies per round and the shares of a stated total, in their own formats.
+console.log('S. style (P3): frequencies and shares, own format, the dash for an absent row');
+{
+  const m = await mountComponent(panels['profile-style'], ctx(A));
+  await new Promise((r) => setTimeout(r, 0));
+  const table = m.target.querySelector('table');
+  const groups = [...table.querySelectorAll('th[scope="colgroup"]')].map(text);
+  check('style: the two DESIGN groups, labelled from the catalog', JSON.stringify(groups) === JSON.stringify(['Frequencies', 'Shares']), JSON.stringify(groups));
+  const rows = [...table.querySelectorAll('tbody tr')].filter((tr) => tr.querySelector('td')).map((tr) => [...tr.children].map(text));
+  check(
+    'style rows: each value in its own format; the absent utility-enabled share is the dash; a real zero shows 0%',
+    JSON.stringify(rows) === JSON.stringify([
+      ['Opening attempts per round', '50%', 'Per round'],
+      ['Trade involvement per round', '0.80', 'Per round'],
+      ['Kill-after-death share', '30%', 'Share of own kills'],
+      ['Utility-enabled kill share', '—', 'Share of team kills'],
+      ['Damage share', '50%', 'Share of team damage to enemies'],
+      ['Assist share', '0%', 'Share of team assists'],
+    ]),
+    JSON.stringify(rows),
+  );
+  m.cleanup();
+}
+{
+  const m = await mountComponent(panels['profile-style'], ctx(B));
+  await new Promise((r) => setTimeout(r, 0));
+  const rows = [...m.target.querySelectorAll('tbody tr')].filter((tr) => tr.querySelector('td')).map((tr) => [...tr.children].map(text));
+  check(
+    'style for another player: their own values, the dash where they have no row, and none of A’s values',
+    JSON.stringify(rows.map((r) => r[1])) === JSON.stringify(['—', '2.00', '90%', '60%', '70%', '10%']) && !JSON.stringify(rows).includes('50%') && !JSON.stringify(rows).includes('30%'),
+    JSON.stringify(rows),
+  );
+  m.cleanup();
 }
 
 if (h.escaped.length) {

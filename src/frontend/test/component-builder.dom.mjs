@@ -292,6 +292,7 @@ const PROFILE_BUILTINS = [
   'profile-openings',
   'profile-clutches',
   'profile-utility',
+  'profile-style',
   'profile-teammates',
   'profile-records',
 ];
