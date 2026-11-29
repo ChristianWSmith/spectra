@@ -154,7 +154,7 @@ state you get:
 
 # Problems and empty states
 
-**Recent import problems** lists recent failed or cancelled imports with their status and the
+**Recent import problems** lists the ten most recent failed or cancelled imports with their status and the
 reason. When the library is empty the panel says *No matches yet* and points at the Import button
 or a drag-and-drop — and a failed load never masquerades as an empty library; the error is shown
 instead.`,

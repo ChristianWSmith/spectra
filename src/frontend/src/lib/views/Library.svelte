@@ -64,8 +64,8 @@
     status: false,
   };
 
-  // Recent import problems age out client-side (no server-side job delete).
-  const PROBLEM_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
+  // Recent import problems: the newest PROBLEM_MAX failed or cancelled jobs
+  // (a count window, no age cutoff). Dismissal is client-side.
   const PROBLEM_MAX = 10;
 
   // Window size for the match list: one page per fetch, one more page per
@@ -441,9 +441,9 @@
         // gone and nothing was interrupted. Cancelled jobs that did run
         // stay (their parse was cut short).
         if (j.status === 'cancelled' && !j.startedAt) return false;
-        if (j.status !== 'failed' && j.status !== 'cancelled') return false;
-        const t = j.finishedAt ? new Date(j.finishedAt).getTime() : 0;
-        return t > 0 && Date.now() - t < PROBLEM_MAX_AGE_MS;
+        // No age cutoff (owner ruling 2026-11-29: windows are counts, not
+        // dates): the PROBLEM_MAX newest problems, from the newest-first list.
+        return j.status === 'failed' || j.status === 'cancelled';
       })
       .slice(0, PROBLEM_MAX),
   );
