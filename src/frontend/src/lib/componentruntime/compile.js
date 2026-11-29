@@ -28,6 +28,15 @@
 
 import * as S from '../strings/index.js';
 import { compileWork, compileRequested } from './compileclient.js';
+// The Svelte runtime modules below are already in the app bundle (the app's
+// own components import them), so they are imported statically: a dynamic
+// import of a module that is also static splits nothing. The flags modules
+// stay dynamic on purpose: evaluating one flips a runtime flag, so it must
+// run only when a compiled module imports it. The helper barrel stays dynamic
+// (helperbarrel.js) so that loading this module outside the bundler is safe.
+import * as svelteClientRuntime from 'svelte/internal/client';
+import * as svelteDiscloseVersion from 'svelte/internal/disclose-version';
+import * as svelteRoot from 'svelte';
 
 // The registry: every specifier a compiled user module may import. The
 // runes-only compile emits client and disclose-version (flags/async only
@@ -35,11 +44,11 @@ import { compileWork, compileRequested } from './compileclient.js';
 // runes output imports it. The public svelte modules are what a user's
 // own <script> may import. Anything else is refused at check time.
 const RUNTIME_MODULES = {
-  'svelte/internal/client': () => import('svelte/internal/client'),
-  'svelte/internal/disclose-version': () => import('svelte/internal/disclose-version'),
+  'svelte/internal/client': () => svelteClientRuntime,
+  'svelte/internal/disclose-version': () => svelteDiscloseVersion,
   'svelte/internal/flags/legacy': () => import('svelte/internal/flags/legacy'),
   'svelte/internal/flags/async': () => import('svelte/internal/flags/async'),
-  svelte: () => import('svelte'),
+  svelte: () => svelteRoot,
   'svelte/animate': () => import('svelte/animate'),
   'svelte/easing': () => import('svelte/easing'),
   'svelte/events': () => import('svelte/events'),
@@ -73,7 +82,7 @@ export function provideHelperModule(key, namespace) {
 const HELPERS_KEY = 'src/lib/builtinhelpers.js';
 export const BUILTIN_HELPERS = Object.freeze({
   [HELPERS_KEY]: {
-    load: () => (providedHelpers.has(HELPERS_KEY) ? Promise.resolve(providedHelpers.get(HELPERS_KEY)) : import('../builtinhelpers.js')),
+    load: () => (providedHelpers.has(HELPERS_KEY) ? Promise.resolve(providedHelpers.get(HELPERS_KEY)) : import('./helperbarrel.js')),
     names: {
     rowOf: 'one result row shaped into an object by a column spec',
     indexBy: 'a list of records keyed by one of their fields',

@@ -20,9 +20,13 @@ export default defineConfig({
   // The compile worker (src/lib/componentruntime/compile.worker.js) loads
   // svelte/compiler by dynamic import, which needs an ES-module worker.
   worker: { format: "es" },
-  // The main bundle (~540 kB, ~175 kB gzipped) is loaded eagerly on purpose:
-  // pre-warming mounts every view at startup (lib/warm.js), so splitting views
-  // into lazy chunks would not reduce what loads. The Svelte compiler (~880 kB)
-  // is already its own chunk, loaded only when a user component compiles.
-  build: { chunkSizeWarningLimit: 900 },
+  // Two chunks are legitimately over 900 kB, so the limit is raised to fit
+  // them (the Wails webview loads them from local disk). The main bundle
+  // (~3.5 MB minified, ~1 MB gzipped, ECharts included) is loaded eagerly on
+  // purpose: pre-warming mounts every view at startup (lib/warm.js), so
+  // splitting views into lazy chunks would not reduce what loads. The Monaco
+  // editor (~2.7 MB, editor.api) is already its own chunk, loaded only when a
+  // source editor opens (lib/editor/monaco.js). The Svelte compiler (~880 kB)
+  // is its own chunk, loaded only when a user component compiles.
+  build: { chunkSizeWarningLimit: 4000 },
 });
