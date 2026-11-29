@@ -10,7 +10,9 @@ import './compile-worker-node.mjs';
 //      zero shows as 0 and a NULL shows as the dash (ruling 23);
 //   D. history: K/D/A, ADR and KAST are match-bound reads of the player's rows;
 //   E. the context picks the player: the same panels for another player show
-//      that player's rows, or the honest empty text, never the other's rows.
+//      that player's rows, or the honest empty text, never the other's rows;
+//   L. utility (P7): the grouped career utility values, each in its format, a row
+//      with no value the dash, and another player's rows never shown.
 //
 // Run (from frontend/):  node test/profile-panels.dom.mjs
 // Then grep the log for FAIL and UNCAUGHT: the exit code is not the verdict.
@@ -99,6 +101,21 @@ const DEFS = [
   { id: 146, name: 'career_opening_death_rate', title: 'Opening deaths per round', scope: 'profile', format: 'percent', doc: '' },
   { id: 147, name: 'career_traded_opening_death_rate', title: 'Traded opening death rate', scope: 'profile', format: 'percent', doc: '' },
   { id: 148, name: 'clutch_losses_by_size', title: 'Clutches lost by size', scope: 'profile', format: 'int', partition: 'size', doc: 'losses doc' },
+  // P7 utility: the career utility metrics (profile scope, one value each).
+  { id: 150, name: 'career_flash_success_rate', title: 'Flash success rate', scope: 'profile', format: 'percent', doc: 'flash doc' },
+  { id: 151, name: 'career_enemies_blinded_per_flash', title: 'Enemies blinded per flash', scope: 'profile', format: 'float2', doc: '' },
+  { id: 152, name: 'career_enemy_blind_time_per_flash', title: 'Enemy blind time per flash', scope: 'profile', format: 'float2', doc: '' },
+  { id: 153, name: 'career_blind_kills', title: 'Blind kills', scope: 'profile', format: 'int', doc: '' },
+  { id: 154, name: 'career_flash_assists', title: 'Flash assists', scope: 'profile', format: 'int', doc: '' },
+  { id: 155, name: 'career_self_flashes', title: 'Self-flashes', scope: 'profile', format: 'int', doc: '' },
+  { id: 156, name: 'career_he_damage_per_he', title: 'HE damage per HE', scope: 'profile', format: 'float1', doc: '' },
+  { id: 157, name: 'career_utility_damage_per_round', title: 'Utility damage per round', scope: 'profile', format: 'float1', doc: '' },
+  { id: 158, name: 'career_unused_utility_per_round', title: 'Unused utility per round', scope: 'profile', format: 'currency', doc: '' },
+  { id: 159, name: 'career_flashes_thrown', title: 'Flashes thrown', scope: 'profile', format: 'int', doc: '' },
+  { id: 160, name: 'career_smokes_thrown', title: 'Smokes thrown', scope: 'profile', format: 'int', doc: '' },
+  { id: 161, name: 'career_he_thrown', title: 'HE thrown', scope: 'profile', format: 'int', doc: '' },
+  { id: 162, name: 'career_molotovs_thrown', title: 'Molotovs and incendiaries thrown', scope: 'profile', format: 'int', doc: '' },
+  { id: 163, name: 'career_decoys_thrown', title: 'Decoys thrown', scope: 'profile', format: 'int', doc: '' },
 ];
 
 // Career rows (match_id 0) for both players; the panels see only the bound
@@ -254,6 +271,21 @@ const EXTRA = [
   { metricId: 148, subjectKey: A, dim: '2', value: 2, valueKey: '', n: 3 },
   { metricId: 148, subjectKey: A, dim: '3', value: 0, valueKey: '', n: 0 },
   { metricId: 148, subjectKey: A, dim: '4', value: 0, valueKey: '', n: 1 },
+  // P7 utility for A: 154 (flash assists) has no row (the dash); 157 is a NULL value (the dash);
+  // 161 (HE thrown) has no row; 155 is a real zero. B has flashes thrown only (99), never shown for A.
+  { metricId: 150, subjectKey: A, dim: '', value: 0.5, valueKey: '', n: 8 },
+  { metricId: 151, subjectKey: A, dim: '', value: 1.5, valueKey: '', n: 8 },
+  { metricId: 152, subjectKey: A, dim: '', value: 0.75, valueKey: '', n: 8 },
+  { metricId: 153, subjectKey: A, dim: '', value: 2, valueKey: '', n: 8 },
+  { metricId: 155, subjectKey: A, dim: '', value: 0, valueKey: '', n: 8 },
+  { metricId: 156, subjectKey: A, dim: '', value: 12.5, valueKey: '', n: 8 },
+  { metricId: 157, subjectKey: A, dim: '', value: null, valueKey: '', n: 0 },
+  { metricId: 158, subjectKey: A, dim: '', value: 3.2, valueKey: '', n: 8 },
+  { metricId: 159, subjectKey: A, dim: '', value: 40, valueKey: '', n: 8 },
+  { metricId: 160, subjectKey: A, dim: '', value: 12, valueKey: '', n: 8 },
+  { metricId: 162, subjectKey: A, dim: '', value: 6, valueKey: '', n: 8 },
+  { metricId: 163, subjectKey: A, dim: '', value: 9, valueKey: '', n: 8 },
+  { metricId: 159, subjectKey: B, dim: '', value: 99, valueKey: '', n: 9 },
 ];
 
 function script() {
@@ -553,6 +585,46 @@ console.log('K. openings (P4) and clutches (P5): headline values, per-match rate
   const [, bySize] = [...m.target.querySelectorAll('table')];
   const sizeRows = [...bySize.querySelectorAll('tbody tr')].map((tr) => [...tr.children].map(text));
   check('clutches for another player: every size is the dash, never the other player’s rows', sizeRows.every((r) => r.slice(1).every((v) => v === '—')), JSON.stringify(sizeRows));
+  m.cleanup();
+}
+
+// L. utility (P7): the grouped career values of the context's player, each in its format.
+console.log('L. utility (P7): grouped career values, own format, the dash for a missing row');
+{
+  const m = await mountComponent(panels['profile-utility'], ctx(A));
+  await new Promise((r) => setTimeout(r, 0));
+  const table = m.target.querySelector('table');
+  const groups = [...table.querySelectorAll('th[scope="colgroup"]')].map(text);
+  check('utility: the four groups in DESIGN order, labelled from the catalog', JSON.stringify(groups) === JSON.stringify(['Effect', 'Cost to team', 'Waste', 'Thrown']), JSON.stringify(groups));
+  const rows = [...table.querySelectorAll('tbody tr')].filter((tr) => tr.querySelector('td')).map((tr) => [...tr.children].map(text));
+  check(
+    'utility rows: each value in its own format; a missing or NULL row is the dash; a real zero shows 0',
+    JSON.stringify(rows) === JSON.stringify([
+      ['Flashes thrown', '40'],
+      ['Flash success rate', '50%'],
+      ['Enemies blinded per flash', '1.50'],
+      ['Enemy blind time per flash', '0.75'],
+      ['Flash assists', '—'],
+      ['Blind kills', '2'],
+      ['Utility damage per round', '—'],
+      ['HE damage per HE', '12.5'],
+      ['Self-flashes', '0'],
+      ['Unused utility per round', '$3'],
+      ['Smokes thrown', '12'],
+      ['HE thrown', '—'],
+      ['Molotovs and incendiaries thrown', '6'],
+      ['Decoys thrown', '9'],
+    ]),
+    JSON.stringify(rows),
+  );
+  m.cleanup();
+}
+{
+  const m = await mountComponent(panels['profile-utility'], ctx(B));
+  await new Promise((r) => setTimeout(r, 0));
+  const rows = [...m.target.querySelectorAll('tbody tr')].filter((tr) => tr.querySelector('td')).map((tr) => [...tr.children].map(text));
+  const flashes = rows.find((r) => r[0] === 'Flashes thrown');
+  check('utility for another player: their own flashes thrown, and no value of A', flashes && flashes[1] === '99' && rows.filter((r) => r[1] !== '—').length === 1, JSON.stringify(rows));
   m.cleanup();
 }
 

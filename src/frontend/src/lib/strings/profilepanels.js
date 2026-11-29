@@ -41,4 +41,12 @@ export const profilePanels = {
   thClutchWinRate: 'Win rate',
   clutchSizeLabel: '1v{n}',
   noClutchSituations: 'None in this window',
+  // P7 utility (DESIGN 5.11): the grouped table of the career utility metrics.
+  utilityHeading: 'Utility',
+  thUtilityMetric: 'Metric',
+  thUtilityValue: 'Value',
+  utilityEffectGroup: 'Effect',
+  utilityCostGroup: 'Cost to team',
+  utilityWasteGroup: 'Waste',
+  utilityThrownGroup: 'Thrown',
 };

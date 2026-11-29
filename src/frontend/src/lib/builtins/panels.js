@@ -15,6 +15,7 @@ import HistoryPanel from './profile/HistoryPanel.svelte';
 import AimPanel from './profile/AimPanel.svelte';
 import OpeningsPanel from './profile/OpeningsPanel.svelte';
 import ClutchesPanel from './profile/ClutchesPanel.svelte';
+import UtilityPanel from './profile/UtilityPanel.svelte';
 import TeammatesPanel from './profile/TeammatesPanel.svelte';
 import RecordsPanel from './profile/RecordsPanel.svelte';
 import ReportsView from './reports/ReportsView.svelte';
@@ -93,6 +94,7 @@ export const BUILTIN_PANELS = Object.freeze({
   'profile-aim': AimPanel,
   'profile-openings': OpeningsPanel,
   'profile-clutches': ClutchesPanel,
+  'profile-utility': UtilityPanel,
   'profile-teammates': TeammatesPanel,
   'profile-records': RecordsPanel,
   // The Match view's Reports tab (the composed report and its panels).

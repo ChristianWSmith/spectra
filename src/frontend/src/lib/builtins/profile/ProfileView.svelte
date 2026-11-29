@@ -16,6 +16,7 @@
 <spectra.Child name="profile-aim" />
 <spectra.Child name="profile-openings" />
 <spectra.Child name="profile-clutches" />
+<spectra.Child name="profile-utility" />
 <spectra.Child name="profile-teammates" />
 <spectra.Child name="profile-records" />
 <spectra.Child name="profile-history" />
