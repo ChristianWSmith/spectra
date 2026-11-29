@@ -46,7 +46,7 @@
 
   const COLUMNS = SCOREBOARD_COLUMNS.map(([metric, label, format]) => ({ metric, label, format }));
   // The columns whose DESIGN wording says lower is better: their best value is the lowest.
-  const LOWER_IS_BETTER = new Set(['deaths']);
+  const LOWER_IS_BETTER = new Set(['deaths', 'entry_deaths']);
 
   let data = $state(null);
   let sortStack = $state([{ key: 'kills', desc: true }]);
