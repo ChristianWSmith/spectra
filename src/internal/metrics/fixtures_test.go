@@ -2041,6 +2041,42 @@ var builtinSeed = []struct {
 		interpretation: "career opening attempts by side on the synthetic corpus, observed: 18 per player, players 1-4 on ct and 5-8 on t (the side split of the run, checked against the one-side corpus)",
 		rows:           8, wantValues: []float64{18, 18, 18, 18, 18, 18, 18, 18}, wantDims: []string{"ct", "ct", "ct", "ct", "t", "t", "t", "t"},
 	},
+	{
+		name: "match_buy_class_avg_equip", expr: `WITH pc AS (SELECT rps.steam_id AS steam_id, rsc.class AS cls, rps.side AS side, CASE WHEN rd.winner = rps.side THEN 1 ELSE 0 END AS won, re.equip_value AS equip FROM round_player_sides AS rps JOIN round_side_classes AS rsc ON rsc.match_id = rps.match_id AND rsc.round = rps.round AND rsc.side = rps.side LEFT JOIN rounds AS rd ON rd.match_id = rps.match_id AND rd.number = rps.round LEFT JOIN round_economy AS re ON re.match_id = rps.match_id AND re.round = rps.round AND re.side = rps.side WHERE rps.match_id = :match_id AND rps.side <> '' AND rsc.class <> '' AND rps.steam_id <> '' AND NOT is_bot_key(rps.steam_id)) SELECT pc.steam_id AS subject_key, pc.cls || '|' || pc.side AS dim, AVG(pc.equip) AS value FROM pc GROUP BY pc.steam_id, pc.cls, pc.side`,
+		scope: "match", subject: "player", partition: "class|side", format: "currency", shortName: "",
+		interpretation: "Per player per match, dim = class|side: mean round_economy equipment, NULL with none.",
+		rows:           0,
+	},
+	{
+		name: "match_buy_class_round_wins", expr: `WITH pc AS (SELECT rps.steam_id AS steam_id, rsc.class AS cls, rps.side AS side, CASE WHEN rd.winner = rps.side THEN 1 ELSE 0 END AS won, re.equip_value AS equip FROM round_player_sides AS rps JOIN round_side_classes AS rsc ON rsc.match_id = rps.match_id AND rsc.round = rps.round AND rsc.side = rps.side LEFT JOIN rounds AS rd ON rd.match_id = rps.match_id AND rd.number = rps.round LEFT JOIN round_economy AS re ON re.match_id = rps.match_id AND re.round = rps.round AND re.side = rps.side WHERE rps.match_id = :match_id AND rps.side <> '' AND rsc.class <> '' AND rps.steam_id <> '' AND NOT is_bot_key(rps.steam_id)) SELECT pc.steam_id AS subject_key, pc.cls || '|' || pc.side AS dim, SUM(pc.won) AS value FROM pc GROUP BY pc.steam_id, pc.cls, pc.side`,
+		scope: "match", subject: "player", partition: "class|side", format: "int", shortName: "",
+		interpretation: "Per player per match, dim = class|side: those rounds the side won.",
+		rows:           0,
+	},
+	{
+		name: "match_buy_class_rounds", expr: `WITH pc AS (SELECT rps.steam_id AS steam_id, rsc.class AS cls, rps.side AS side, CASE WHEN rd.winner = rps.side THEN 1 ELSE 0 END AS won, re.equip_value AS equip FROM round_player_sides AS rps JOIN round_side_classes AS rsc ON rsc.match_id = rps.match_id AND rsc.round = rps.round AND rsc.side = rps.side LEFT JOIN rounds AS rd ON rd.match_id = rps.match_id AND rd.number = rps.round LEFT JOIN round_economy AS re ON re.match_id = rps.match_id AND re.round = rps.round AND re.side = rps.side WHERE rps.match_id = :match_id AND rps.side <> '' AND rsc.class <> '' AND rps.steam_id <> '' AND NOT is_bot_key(rps.steam_id)) SELECT pc.steam_id AS subject_key, pc.cls || '|' || pc.side AS dim, COUNT(*) AS value FROM pc GROUP BY pc.steam_id, pc.cls, pc.side`,
+		scope: "match", subject: "player", partition: "class|side", format: "int", shortName: "",
+		interpretation: "Per player per match, dim = class|side: rounds in that buy class on that side.",
+		rows:           0,
+	},
+	{
+		name: "match_buy_class_win_rate", expr: `WITH pc AS (SELECT rps.steam_id AS steam_id, rsc.class AS cls, rps.side AS side, CASE WHEN rd.winner = rps.side THEN 1 ELSE 0 END AS won, re.equip_value AS equip FROM round_player_sides AS rps JOIN round_side_classes AS rsc ON rsc.match_id = rps.match_id AND rsc.round = rps.round AND rsc.side = rps.side LEFT JOIN rounds AS rd ON rd.match_id = rps.match_id AND rd.number = rps.round LEFT JOIN round_economy AS re ON re.match_id = rps.match_id AND re.round = rps.round AND re.side = rps.side WHERE rps.match_id = :match_id AND rps.side <> '' AND rsc.class <> '' AND rps.steam_id <> '' AND NOT is_bot_key(rps.steam_id)) SELECT pc.steam_id AS subject_key, pc.cls || '|' || pc.side AS dim, 1.0 * SUM(pc.won) / NULLIF(COUNT(*), 0) AS value FROM pc GROUP BY pc.steam_id, pc.cls, pc.side`,
+		scope: "match", subject: "player", partition: "class|side", format: "percent", shortName: "",
+		interpretation: "Per player per match, dim = class|side: wins over rounds, NULL with none.",
+		rows:           0,
+	},
+	{
+		name: "match_round_kill_diff", expr: `WITH k AS (SELECT e.match_id, e.round, e.attacker, e.victim, e.assister, e.weapon, e.headshot, e.assisted_flash, (e.victim <> '' AND e.attacker = e.victim AND e.weapon = 'World' AND dc.attacker IS NOT NULL) AS fake, sa.side AS a_side, sv.side AS v_side, ss.side AS s_side FROM events e LEFT JOIN (SELECT DISTINCT match_id, attacker, tick FROM events WHERE match_id = :match_id AND kind = 'player_disconnect') dc ON dc.match_id = e.match_id AND dc.attacker = e.victim AND dc.tick = e.tick LEFT JOIN round_player_sides sa ON sa.match_id = e.match_id AND sa.round = e.round AND sa.steam_id = e.attacker LEFT JOIN round_player_sides sv ON sv.match_id = e.match_id AND sv.round = e.round AND sv.steam_id = e.victim LEFT JOIN round_player_sides ss ON ss.match_id = e.match_id AND ss.round = e.round AND ss.steam_id = e.assister WHERE e.match_id = :match_id AND e.kind = 'kill' AND e.post_match = 0), ek AS (SELECT * FROM k WHERE attacker <> '' AND attacker <> victim AND NOT (COALESCE(a_side, '') <> '' AND a_side = v_side)), kl AS (SELECT round, attacker AS steam_id, COUNT(*) AS n FROM ek GROUP BY round, attacker), de AS (SELECT round, victim AS steam_id, COUNT(*) AS n FROM k WHERE victim <> '' GROUP BY round, victim), kd AS (SELECT prs.round AS round, prs.steam_id AS steam_id, COALESCE(kl.n, 0) - COALESCE(de.n, 0) AS diff FROM player_round_stats prs JOIN players p ON p.match_id = prs.match_id AND p.steam_id = prs.steam_id AND p.is_bot = 0 LEFT JOIN kl ON kl.round = prs.round AND kl.steam_id = prs.steam_id LEFT JOIN de ON de.round = prs.round AND de.steam_id = prs.steam_id WHERE prs.match_id = :match_id) SELECT steam_id AS subject_key, CAST(round AS TEXT) AS dim, SUM(diff) OVER (PARTITION BY steam_id ORDER BY round) AS value FROM kd`,
+		scope: "match", subject: "player", partition: "round", format: "int", shortName: "",
+		interpretation: "Per player per match, dim = round: running kills less deaths.",
+		rows:           0,
+	},
+	{
+		name: "match_round_score", expr: `WITH sd AS (SELECT 'ct' AS side UNION ALL SELECT 't') SELECT sd.side AS subject_key, CAST(rd.number AS TEXT) AS dim, SUM(CASE WHEN rd.winner = sd.side THEN 1 ELSE 0 END) OVER (PARTITION BY sd.side ORDER BY rd.number) AS value FROM sd CROSS JOIN rounds AS rd WHERE rd.match_id = :match_id AND rd.number >= 1`,
+		scope: "match", subject: "match", partition: "round", format: "int", shortName: "",
+		interpretation: "Per side per match, dim = round: the side's running total of counted round wins.",
+		rows:           0,
+	},
 }
 
 // counterStrafeRaw is the counter_strafe_rate statement in its macro form (the schema

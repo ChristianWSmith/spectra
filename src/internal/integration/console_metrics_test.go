@@ -69,8 +69,8 @@ func TestBuiltinMetricsPreview(t *testing.T) {
 	if err != nil {
 		t.Fatalf("list builtins: %v", err)
 	}
-	if len(res.Rows) != 296 {
-		t.Fatalf("builtins = %d, want 296 (290 + the 6 duels and opening split seeds, 2026-11-29; 282 + the 8 P3 style seeds, 2026-11-29; 262 + the 20 utility career seeds, 2026-11-29; 255 + the 7 openings and clutch losses seeds; 248 + the 7 match weapon and duel seeds; 235 + the 13 utility seeds; 234 + profile_window_mean_20)", len(res.Rows))
+	if len(res.Rows) != 302 {
+		t.Fatalf("builtins = %d, want 302 (296 + the 6 match round score, kill difference and buy-class seeds, 2026-11-29; 290 + the 6 duels and opening split seeds, 2026-11-29; 282 + the 8 P3 style seeds, 2026-11-29; 262 + the 20 utility career seeds, 2026-11-29; 255 + the 7 openings and clutch losses seeds; 248 + the 7 match weapon and duel seeds; 235 + the 13 utility seeds; 234 + profile_window_mean_20)", len(res.Rows))
 	}
 	scopes := map[string]int{}
 	// A seed over an EMPTY primary or an empty corpus table honestly
@@ -149,8 +149,8 @@ func TestBuiltinMetricsPreview(t *testing.T) {
 	// 2026-11-28: + the 4.7 utility rows (10 new, match scope: they bind :match_id
 	// and emit one value per player within the match; the seed-doc "addressed per
 	// player" wording describes the subject key, not the scope).
-	if scopes["match"] != 202 || scopes["profile"] != 94 {
-		t.Errorf("scope split = %d match / %d profile, want 202 / 94 (197 + the 5 duels and opening split match rows, 2026-11-29; 93 + the 1 profile side row; 194 + the 3 P3 team totals; 88 + the 5 P3 career rows; 188 + the 6 match utility career inputs; 74 + the 14 profile utility career rows, 2026-11-29; 181 + the 3 match and 4 profile openings and clutch losses seeds; 178 + the 7 match weapon and duel seeds; 165 + the 13 utility seeds; 69 + profile_window_mean_20)", scopes["match"], scopes["profile"])
+	if scopes["match"] != 208 || scopes["profile"] != 94 {
+		t.Errorf("scope split = %d match / %d profile, want 208 / 94 (202 + the 6 match round score, kill difference and buy-class seeds, 2026-11-29; 197 + the 5 duels and opening split match rows, 2026-11-29; 93 + the 1 profile side row; 194 + the 3 P3 team totals; 88 + the 5 P3 career rows; 188 + the 6 match utility career inputs; 74 + the 14 profile utility career rows, 2026-11-29; 181 + the 3 match and 4 profile openings and clutch losses seeds; 178 + the 7 match weapon and duel seeds; 165 + the 13 utility seeds; 69 + profile_window_mean_20)", scopes["match"], scopes["profile"])
 	}
 }
 
