@@ -1109,7 +1109,7 @@ var builtinSeed = []struct {
 	},
 	{
 		name: "career_opening_attempt_rate", expr: `SELECT :steam_id AS subject_key, '' AS dim, 1.0 * (SELECT CASE WHEN COUNT(*) = COUNT(value) THEN SUM(value) END FROM metric('opening_attempts')) / NULLIF((SELECT CASE WHEN COUNT(*) = COUNT(value) THEN SUM(value) END FROM metric('match_rounds')), 0) AS value WHERE EXISTS (SELECT 1 FROM metric('match_rounds'))`,
-		scope: "profile", format: "percent", shortName: "",
+		scope: "profile", format: "float2", shortName: "",
 		interpretation: "career opening attempts per round on the synthetic corpus: 0.25 for each of the eight humans (one opening engagement every four rounds)",
 		rows:           8, wantAll: 0.25, wantLabels: eightLabels,
 	},
