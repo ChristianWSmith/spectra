@@ -34,6 +34,8 @@ export const SQL_ROUND_CHAT =
   'SELECT id, tick, round, steam_id, name, text, channel FROM chat ' +
   'WHERE match_id = :match_id AND round = :round ORDER BY tick, id';
 export const SQL_SWITCHES = 'SELECT side_switches FROM matches WHERE id = :match_id';
+// The stored team scores of a match: score_ct and score_t, one row.
+export const SQL_MATCH_SCORES = 'SELECT score_ct, score_t FROM matches WHERE id = :match_id';
 export const SQL_ROUNDS =
   "SELECT r.number, r.winner, r.reason, (CAST(r.end_tick - r.start_tick AS REAL) / (SELECT m.tick_rate FROM matches m WHERE m.id = r.match_id)), r.bomb_site, r.mvp, COALESCE(mp.name, ''), " +
   "r.first_kill_steam, COALESCE(fp.name, ''), r.first_death_steam, COALESCE(dp.name, ''), " +

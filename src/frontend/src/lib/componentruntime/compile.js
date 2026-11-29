@@ -224,6 +224,7 @@ export const BUILTIN_HELPERS = Object.freeze({
     SQL_FACTS: 'the stored facts read of the details panel',
     SQL_ROUNDS: 'the rounds read of the rounds panel',
     SQL_SWITCHES: 'the side-switch count read',
+    SQL_MATCH_SCORES: 'the stored team scores read of the match scoreboard',
     SQL_MATCH_TICK_RATE: 'the match tick rate read',
     SQL_ROUND_MVP_REASON: 'a round’s MVP reason read',
     SQL_ROUND_KILLS: 'a round’s kill rows read',

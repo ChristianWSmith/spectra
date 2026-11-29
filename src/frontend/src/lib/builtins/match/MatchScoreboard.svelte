@@ -2,7 +2,7 @@
   import { ProfileLink } from 'spectra/helpers';
   import { SortTh } from 'spectra/helpers';
   import { namesOf, rosterOf, openRow, CONTROL_SELECTOR, whileCurrent, S, fmtMetric, fmtInt } from 'spectra/helpers';
-  import { sideSwitchesOf } from 'spectra/helpers';
+  import { sideSwitchesOf, SQL_MATCH_SCORES } from 'spectra/helpers';
   import {
   readFrameBase,
   startClass,
@@ -37,11 +37,15 @@
     ['best_streak', S.match.scoreStreak, 'int'],
   ];
 
-  // Match scoreboard: one row per human player, the default layout. Click a
-  // header to sort on it: a new header sorts on top of the chain built so far
-  // (the newest key is primary, earlier keys break its ties); a click on the
-  // newest header reverses it. The chain starts at kills, highest first. A row
-  // opens the replay following that player.
+  // Match scoreboard: one block per team, the default layout (DESIGN 6.5). The
+  // blocks run CT, then T, then the players with no side (the duels panel's
+  // order). Click a header to sort on it: a new header sorts on top of the chain
+  // built so far (the newest key is primary, earlier keys break its ties); a
+  // click on the newest header reverses it. The chain starts at kills, highest
+  // first, and orders the rows inside each block. A row opens the replay
+  // following that player.
+  // The filters order or hide the fetched rows only: the side (both, T or CT)
+  // and one player's row. They never re-read the match.
   let { spectra, context, back = '' } = $props();
 
   const COLUMNS = SCOREBOARD_COLUMNS.map(([metric, label, format]) => ({ metric, label, format }));
@@ -50,21 +54,26 @@
 
   let data = $state(null);
   let sortStack = $state([{ key: 'kills', desc: true }]);
+  let sideFilter = $state('both');
+  let playerFilter = $state('');
   const sortKey = $derived(sortStack[sortStack.length - 1].key);
   const sortDesc = $derived(sortStack[sortStack.length - 1].desc);
 
   async function load(matchId) {
     if (matchId == null) return null;
     const names = COLUMNS.map((c) => c.metric);
-    const [roster, teamRows, switchRows, ...units] = await Promise.all([
+    const [roster, teamRows, switchRows, scoreRows, ...units] = await Promise.all([
       ...readFrameBase(spectra),
+      spectra.query(SQL_MATCH_SCORES),
       ...names.map((n) => readUnit(spectra, n)),
     ]);
     const byMetric = new Map(names.map((n, i) => [n, units[i]]));
     const rows = roster.rows.map((r) => ({ steam: r[0], name: r[1], side: r[2], score: r[3] }));
+    const [scoreCt = null, scoreT = null] = scoreRows.rows[0] || [];
     return {
       switches: sideSwitchesOf(switchRows),
       teams: namesOf(teamRows.rows, rosterOf(roster.rows)),
+      teamScores: { ct: scoreCt, t: scoreT },
       rows,
       byMetric,
     };
@@ -74,6 +83,8 @@
     whileCurrent((isCurrent) => {
       const matchId = context.matchId;
       sortStack = [{ key: 'kills', desc: true }];
+      sideFilter = 'both';
+      playerFilter = '';
       // A failed read goes to the frame banner (the default sink of spectra.loadThen).
       spectra.loadThen(isCurrent, load(matchId), (d) => {
         data = d;
@@ -91,6 +102,30 @@
   }
 
   const sorted = $derived(data ? sortRows(data.rows, sortStack, sortValueOf) : []);
+
+  // The rows the filters leave: the side, then one player. Best marks are not
+  // taken from these (they are the match's best, so a filter does not move them).
+  const visible = $derived(
+    sorted.filter(
+      (p) => (sideFilter === 'both' || p.side === sideFilter) && (playerFilter === '' || p.steam === playerFilter),
+    ),
+  );
+  // One block per team, in CT, T, no-side order. A block with no visible row is not drawn.
+  const TEAM_SIDES = ['ct', 't'];
+  const blocks = $derived(
+    data
+      ? [...TEAM_SIDES, ''].map((side) => ({
+          side,
+          rows: visible.filter((p) => (side === '' ? !TEAM_SIDES.includes(p.side) : p.side === side)),
+        })).filter((b) => b.rows.length > 0)
+      : [],
+  );
+  // A team block's name, and its stored score (a dash for the no-side block).
+  const teamName = (side) => (side === 'ct' ? data.teams.ct : side === 't' ? data.teams.t : S.match.rosterOther);
+  const teamScore = (side) => {
+    const v = side === 'ct' ? data.teamScores.ct : side === 't' ? data.teamScores.t : null;
+    return v == null ? DASH : fmtInt(Number(v));
+  };
 
   // A click on the newest key reverses it; a click on any other key pushes it
   // on top of the chain, so the keys already sorted keep ordering its ties.
@@ -146,6 +181,25 @@
 
 <div class="table-scroll">
   {#if data}
+    <div class="scoreboard-filters" role="group" aria-label={S.match.scoreFiltersAria}>
+      <label>
+        {S.match.scoreSideLabel}
+        <select bind:value={sideFilter}>
+          <option value="both">{S.match.scoreSideBoth}</option>
+          <option value="t">{S.match.scoreSideT}</option>
+          <option value="ct">{S.match.scoreSideCt}</option>
+        </select>
+      </label>
+      <label>
+        {S.match.scorePlayerLabel}
+        <select bind:value={playerFilter}>
+          <option value="">{S.match.scorePlayerAll}</option>
+          {#each data.rows as p (p.steam)}
+            <option value={p.steam}>{p.name}</option>
+          {/each}
+        </select>
+      </label>
+    </div>
     <table class="data-table scoreboard">
       <thead>
         <tr>
@@ -157,49 +211,80 @@
           {/each}
         </tr>
       </thead>
-      <tbody>
-        {#each sorted as p (p.steam)}
-          {@const cls = startClass(p.side, data.switches)}
-          <tr
-            class="clickable"
-            tabindex="0"
-            {...openRow(() => follow(p.steam), { ignore: CONTROL_SELECTOR, enterOnly: true })}
-          >
-            <td class="num name-cell {cls}">
-              {#if isSteam(p.steam)}
-                <ProfileLink steam={p.steam} name={p.name} nav={spectra.navigate} variant="name-link" stopRow cls={cls} />
-              {:else}
-                {p.name}
-              {/if}
-            </td>
-            <td class="num">
-              <span class="chip {cls}">
-                {p.side === 'ct' ? data.teams.ct : p.side === 't' ? data.teams.t : DASH}
-              </span>
-            </td>
-            <td class="num">
-              {fmtInt(Number(p.score))}
-            </td>
-            {#each COLUMNS as c (c.metric)}
-              {@const u = data.byMetric.get(c.metric)}
-              {@const best = isBest(c.metric, p.steam)}
-              {@const sign = signCls(c.format, cellValue(u, p.steam))}
-              <MetricTd
-                pres={matchPres(u, p.steam)}
-                format={(v) => fmtCell(c.format, v)}
-                words={STATE_WORD}
-                title={u.error || (best ? S.match.scoreBest : '')}
-                cls={[best ? 'best' : '', sign].filter(Boolean).join(' ')}
-              />
-            {/each}
+      {#each blocks as b (b.side)}
+        <tbody class="team-block">
+          <tr class="team-head">
+            <th scope="colgroup" colspan={COLUMNS.length + 3}>
+              <span class="team-name">{teamName(b.side)}</span>
+              <span class="team-score">{teamScore(b.side)}</span>
+            </th>
           </tr>
-        {/each}
-      </tbody>
+          {#each b.rows as p (p.steam)}
+            {@const cls = startClass(p.side, data.switches)}
+            <tr
+              class="clickable"
+              tabindex="0"
+              {...openRow(() => follow(p.steam), { ignore: CONTROL_SELECTOR, enterOnly: true })}
+            >
+              <td class="num name-cell {cls}">
+                {#if isSteam(p.steam)}
+                  <ProfileLink steam={p.steam} name={p.name} nav={spectra.navigate} variant="name-link" stopRow cls={cls} />
+                {:else}
+                  {p.name}
+                {/if}
+              </td>
+              <td class="num">
+                <span class="chip {cls}">
+                  {p.side === 'ct' ? data.teams.ct : p.side === 't' ? data.teams.t : DASH}
+                </span>
+              </td>
+              <td class="num">
+                {fmtInt(Number(p.score))}
+              </td>
+              {#each COLUMNS as c (c.metric)}
+                {@const u = data.byMetric.get(c.metric)}
+                {@const best = isBest(c.metric, p.steam)}
+                {@const sign = signCls(c.format, cellValue(u, p.steam))}
+                <MetricTd
+                  pres={matchPres(u, p.steam)}
+                  format={(v) => fmtCell(c.format, v)}
+                  words={STATE_WORD}
+                  title={u.error || (best ? S.match.scoreBest : '')}
+                  cls={[best ? 'best' : '', sign].filter(Boolean).join(' ')}
+                />
+              {/each}
+            </tr>
+          {/each}
+        </tbody>
+      {/each}
     </table>
   {/if}
 </div>
 
 <style>
+  .scoreboard-filters {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem 1.25rem;
+    margin-bottom: 0.5rem;
+  }
+  .scoreboard-filters label {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+  }
+  .scoreboard tbody.team-block + tbody.team-block td {
+    border-top: 1px solid var(--border, currentColor);
+  }
+  .scoreboard tr.team-head th {
+    text-align: left;
+    font-weight: 600;
+    padding-top: 0.6rem;
+  }
+  .scoreboard .team-score {
+    margin-left: 0.6rem;
+    font-variant-numeric: tabular-nums;
+  }
   .scoreboard td.best {
     position: relative;
     padding-right: 1.1rem;

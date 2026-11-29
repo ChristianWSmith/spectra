@@ -24,6 +24,8 @@ await warm();
 //   K. the Combat tab's trades table: one row per player, the team footer, the best marks;
 //   L. the Combat tab's weapons table: one group per weapon, the stored values per player, the best marks;
 //   M. the Combat tab's duels: the openings table, and the kill and killed-by matrices with the stored totals.
+//   N. the scoreboard's team blocks (CT, T, no side, each with its stored score) and its filters: the side
+//      and one player; a filter orders or hides fetched rows and never re-reads; the best marks are the match's.
 //
 // Run (from frontend/):  node test/match-panels.dom.mjs
 // Then grep the log for FAIL and UNCAUGHT: the exit code is not the verdict.
@@ -333,6 +335,8 @@ for (const [victim, row] of Object.entries(KILLED_BY)) {
 
 const TEAMS = { 7: [['ct', 'Alpha Squad'], ['t', '']] };
 const SWITCHES = { 7: 0 };
+// The stored team scores: the CT side's and the T side's.
+const SCORES = { 7: [16, 9] };
 
 // The component queries the panels run, answered for the matches the
 // fixture holds (a match with no rows answers no rows).
@@ -350,6 +354,10 @@ function answer(sql) {
     return { columns: ['steam_id', 'name', 'side', 'score'], rows };
   }
   if (/FROM teams/.test(sql)) return { columns: ['side', 'name'], rows: (TEAMS[matchId] || []).map((r) => [...r]) };
+  if (/score_ct, score_t FROM matches/.test(sql)) {
+    const id = Number((/ id = (\d+)/.exec(sql) || [])[1]);
+    return { columns: ['score_ct', 'score_t'], rows: id in SCORES ? [SCORES[id]] : [] };
+  }
   if (/side_switches FROM matches/.test(sql)) {
     return { columns: ['side_switches'], rows: matchId in SWITCHES ? [[SWITCHES[matchId]]] : [] };
   }
@@ -412,7 +420,7 @@ const mountPanel = async ({ source, context, props = {}, reads: readsOverride = 
 const text = (el) => (el ? el.textContent.replace(/\s+/g, ' ').trim() : '');
 // The rows of a table: each row's cell texts.
 const tableRows = (root) =>
-  [...root.querySelectorAll('tbody tr')].map((tr) => [...tr.children].map((td) => text(td)));
+  [...root.querySelectorAll('tbody tr:not(.team-head)')].map((tr) => [...tr.children].map((td) => text(td)));
 const headers = (root) => [...root.querySelectorAll('thead th')].map((th) => text(th));
 
 const MATCH = { matchId: 7, steamId: null, round: null };
@@ -454,14 +462,14 @@ check('the default columns, in the default order',
   JSON.stringify(hs) === JSON.stringify(['Name', 'Team', 'Score', 'K', 'D', 'DMG', 'Util', 'MVPs', 'A', 'ADR', 'KAST%', 'HS%', 'K/D', 'KDA', '+/-', '2K', '3K', '4K', '5K', 'Open K', 'Open D', 'Trade', 'Streak']),
   JSON.stringify(hs));
 let rows = tableRows(root);
-check('one row per human player, kills first (name breaks the tie), the bot left out',
-  rows.map((r) => r[0]).join('|') === 'Alpha|Charlie|Bravo|Delta|Echo', rows.map((r) => r[0]).join('|'));
+check('one row per human player in team blocks (CT, T, no side), kills first in a block, the bot left out',
+  rows.map((r) => r[0]).join('|') === 'Alpha|Bravo|Charlie|Delta|Echo', rows.map((r) => r[0]).join('|'));
 const alpha = rows[0];
 check('Alpha row: team, score and the stored values',
   alpha[1] === 'Alpha Squad' && alpha[2] === '31' && alpha[3] === '20' && alpha[5] === '1,800' && alpha[10] === '75%' && alpha[12] === '2.00' && alpha[13] === '2.30',
   JSON.stringify(alpha));
 check('a zero is shown as 0, not a dash (Alpha four_k)', alpha[17] === '0', alpha[17]);
-check('Charlie is on the T side, named by the synthesized team', rows[1][1] === 'team_Charlie', rows[1][1]);
+check('Charlie is on the T side, named by the synthesized team', rows[2][1] === 'team_Charlie', rows[2][1]);
 check('Echo has no side: a dash for team, and a dash for a missing stored value (trade)',
   rows[4][1] === '—' && rows[4][21] === '—', JSON.stringify(rows[4]));
 const teamChip = root.querySelector('tbody tr td .chip');
@@ -473,27 +481,28 @@ const deathsHead = [...root.querySelectorAll('thead th button')].find((b) => tex
 click(deathsHead);
 await settle(6);
 rows = tableRows(root);
-check('sorting by deaths puts the most deaths first', rows.map((r) => r[0]).join('|') === 'Delta|Charlie|Bravo|Alpha|Echo', rows.map((r) => r[0]).join('|'));
+check('sorting by deaths puts the most deaths first inside each team block', rows.map((r) => r[0]).join('|') === 'Bravo|Alpha|Delta|Charlie|Echo', rows.map((r) => r[0]).join('|'));
 click([...root.querySelectorAll('thead th button')].find((b) => text(b) === 'D'));
 await settle(6);
 rows = tableRows(root);
-check('a second click reverses the order', rows.map((r) => r[0]).join('|') === 'Echo|Alpha|Bravo|Charlie|Delta', rows.map((r) => r[0]).join('|'));
+check('a second click reverses the order inside each block (the no-side block stays last)', rows.map((r) => r[0]).join('|') === 'Alpha|Bravo|Charlie|Delta|Echo', rows.map((r) => r[0]).join('|'));
 
 // D2. the chain: each click on a new header sorts on top of the ones before it.
 // Fixture kills: Alpha 20, Charlie 20, Bravo 12, Delta 5, Echo 3 (Alpha and
 // Charlie tie); open kills: Alpha 4, Charlie 1, Bravo/Delta/Echo 0; sides:
-// Alpha/Bravo ct, Charlie/Delta t, Echo none.
+// Alpha/Bravo ct, Charlie/Delta t, Echo none. The blocks fix the team order,
+// so a Team click has no visible effect; the chain orders the rows in each block.
 console.log('D2. chained header sort');
 root = await mountPanel({ source: panels.SCOREBOARD_SOURCE, context: MATCH, props: BACK });
 const clickHeader = (label) => click([...root.querySelectorAll('thead th button')].find((b) => text(b) === label));
 const order = () => tableRows(root).map((r) => r[0]).join('|');
 const CHAIN = [
-  ['start: kills, name breaks the tie', null, 'Alpha|Charlie|Bravo|Delta|Echo'],
-  ['Team (descending)', 'Team', 'Charlie|Delta|Alpha|Bravo|Echo'],
-  ['K on top of Team: Team breaks the kills tie', 'K', 'Charlie|Alpha|Bravo|Delta|Echo'],
-  ['K again reverses the newest key only', 'K', 'Echo|Delta|Bravo|Charlie|Alpha'],
-  ['Name (descending) on top', 'Name', 'Echo|Delta|Charlie|Bravo|Alpha'],
-  ['Open K on top: Name order breaks the zero ties', 'Open K', 'Alpha|Charlie|Echo|Delta|Bravo'],
+  ['start: kills, name breaks the tie', null, 'Alpha|Bravo|Charlie|Delta|Echo'],
+  ['Team (descending): the blocks stay in team order', 'Team', 'Alpha|Bravo|Charlie|Delta|Echo'],
+  ['K on top of Team: the kills order inside each block', 'K', 'Alpha|Bravo|Charlie|Delta|Echo'],
+  ['K again reverses the newest key only', 'K', 'Bravo|Alpha|Delta|Charlie|Echo'],
+  ['Name (descending) on top', 'Name', 'Bravo|Alpha|Delta|Charlie|Echo'],
+  ['Open K on top: Name order breaks the zero ties', 'Open K', 'Alpha|Bravo|Charlie|Delta|Echo'],
 ];
 for (const [what, label, want] of CHAIN) {
   if (label) {
@@ -528,9 +537,9 @@ const colOf = (label) => headers(root).indexOf(label);
 const pmCol = colOf('+/-');
 rows = tableRows(root);
 check('plus-minus shows each stored value, signed',
-  rows.map((r) => r[0] + ':' + r[pmCol]).join('|') === 'Alpha:+10|Charlie:+5|Bravo:-2|Delta:-11|Echo:0',
+  rows.map((r) => r[0] + ':' + r[pmCol]).join('|') === 'Alpha:+10|Bravo:-2|Charlie:+5|Delta:-11|Echo:0',
   rows.map((r) => r[0] + ':' + r[pmCol]).join('|'));
-const bestOfCol = (label) => [...root.querySelectorAll('tbody tr')]
+const bestOfCol = (label) => [...root.querySelectorAll('tbody tr:not(.team-head)')]
   .filter((tr) => tr.children[colOf(label)].classList.contains('best'))
   .map((tr) => text(tr.children[0])).join('|');
 check('K: the highest is marked, and the tie marks both tied rows (Alpha, Charlie)', bestOfCol('K') === 'Alpha|Charlie', bestOfCol('K'));
@@ -539,7 +548,7 @@ check('A: the highest is marked (Charlie)', bestOfCol('A') === 'Charlie', bestOf
 check('+/-: the highest is marked (Alpha)', bestOfCol('+/-') === 'Alpha', bestOfCol('+/-'));
 // The sign colour: a class chosen from the stored sign. Positive is favourable, negative unfavourable, zero neutral.
 const signOf = (name) => {
-  const tr = [...root.querySelectorAll('tbody tr')].find((r) => text(r.children[0]) === name);
+  const tr = [...root.querySelectorAll('tbody tr:not(.team-head)')].find((r) => text(r.children[0]) === name);
   const c = tr.children[pmCol];
   return c.classList.contains('cmp-good') ? 'good' : c.classList.contains('cmp-bad') ? 'bad' : 'neutral';
 };
@@ -549,15 +558,15 @@ check('+/-: a negative value takes the unfavourable colour (Bravo, Delta)', sign
   [signOf('Bravo'), signOf('Delta')].join('|'));
 check('+/-: zero is neutral (Echo)', signOf('Echo') === 'neutral', signOf('Echo'));
 check('the sign colour is on the plus-minus column only: the kills cell carries neither colour',
-  [...root.querySelectorAll('tbody tr')].every((tr) => !tr.children[colOf('K')].classList.contains('cmp-good') && !tr.children[colOf('K')].classList.contains('cmp-bad')));
+  [...root.querySelectorAll('tbody tr:not(.team-head)')].every((tr) => !tr.children[colOf('K')].classList.contains('cmp-good') && !tr.children[colOf('K')].classList.contains('cmp-bad')));
 check('Trade: the highest stored value is marked; a dash is not a value (Alpha)', bestOfCol('Trade') === 'Alpha', bestOfCol('Trade'));
-const alphaK = [...root.querySelectorAll('tbody tr')][0].children[colOf('K')];
+const alphaK = [...root.querySelectorAll('tbody tr:not(.team-head)')][0].children[colOf('K')];
 check('a best cell carries its mark as its tooltip', alphaK.title === 'Best in this column', alphaK.title);
 
 // --- E. the row click follows the player, back to this tab -------------------------
 console.log('E. row click');
 root = await mountPanel({ source: panels.SCOREBOARD_SOURCE, context: MATCH, props: BACK });
-const firstRow = root.querySelector('tbody tr');
+const firstRow = root.querySelector('tbody tr:not(.team-head)');
 click(firstRow);
 await settle(4);
 check('a row click opens the replay following that player, back to the Scoreboard tab',
@@ -613,6 +622,53 @@ root = await mountPanel({ source: panels.SCOREBOARD_SOURCE, context: MATCH, prop
 rows = tableRows(root);
 check('the library-wide behind word does not reach this match: its stored values show',
   rows.length > 0 && rows.every((r) => r[3] !== 'Out of date' && /^\d/.test(r[3])), JSON.stringify(rows.map((r) => r[3])));
+
+// --- N. team blocks and filters (DESIGN 6.5) -------------------------------------------
+console.log('N. team blocks and filters (match 7)');
+let queryCount = 0;
+const countedReads = {
+  ...reads,
+  componentQuery: async (sql) => {
+    queryCount++;
+    return answer(sql);
+  },
+};
+root = await mountPanel({ source: panels.SCOREBOARD_SOURCE, context: MATCH, props: BACK, reads: countedReads });
+const readsAtMount = queryCount;
+const blockHeads = () => [...root.querySelectorAll('tbody.team-block tr.team-head')].map((tr) => text(tr));
+const blockRows = () => [...root.querySelectorAll('tbody.team-block')]
+  .map((tb) => [...tb.querySelectorAll('tr:not(.team-head)')].map((tr) => text(tr.children[0])).join('|'));
+const filterSelects = () => [...root.querySelectorAll('.scoreboard-filters select')];
+const choose = async (sel, value) => {
+  sel.value = value;
+  sel.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
+  await settle(6);
+};
+const markedOn = (label) => bestOfCol(label);
+check('one block per team, CT, T, then no side, each with its name and stored score',
+  JSON.stringify(blockHeads()) === JSON.stringify(['Alpha Squad 16', 'team_Charlie 9', 'Other —']), JSON.stringify(blockHeads()));
+check('each block holds its players, kills first inside the block',
+  JSON.stringify(blockRows()) === JSON.stringify(['Alpha|Bravo', 'Charlie|Delta', 'Echo']), JSON.stringify(blockRows()));
+const sideSel = () => filterSelects()[0];
+const playerSel = () => filterSelects()[1];
+await choose(sideSel(), 't');
+check('the T filter hides the CT block: one block, the T players',
+  JSON.stringify(blockRows()) === JSON.stringify(['Charlie|Delta']) && blockHeads().length === 1, JSON.stringify(blockRows()));
+check('the best marks stay the match’s under the T filter: Charlie holds the match-best kills (shown)', markedOn('K') === 'Charlie', markedOn('K'));
+await choose(sideSel(), 'ct');
+check('the CT filter shows only the CT block', JSON.stringify(blockRows()) === JSON.stringify(['Alpha|Bravo']), JSON.stringify(blockRows()));
+await choose(sideSel(), 'both');
+check('the Both filter shows every block again', JSON.stringify(blockRows()) === JSON.stringify(['Alpha|Bravo', 'Charlie|Delta', 'Echo']), JSON.stringify(blockRows()));
+await choose(playerSel(), BRAVO);
+check('the player filter shows one row, in its own team block', JSON.stringify(blockRows()) === JSON.stringify(['Bravo']) && blockHeads().length === 1, JSON.stringify(blockRows()));
+check('a player’s row without the match’s best gets no best mark (Bravo: no K mark)', markedOn('K') === '', markedOn('K'));
+await choose(playerSel(), ALPHA);
+await choose(sideSel(), 't');
+check('a side and a player that do not meet show no block', blockRows().length === 0 && blockHeads().length === 0, JSON.stringify(blockRows()));
+await choose(sideSel(), 'both');
+await choose(playerSel(), '');
+check('clearing the player filter shows every block', JSON.stringify(blockRows()) === JSON.stringify(['Alpha|Bravo', 'Charlie|Delta', 'Echo']), JSON.stringify(blockRows()));
+check('the filters never re-read the match (no query after the mount)', queryCount === readsAtMount, queryCount + ' vs ' + readsAtMount);
 
 // --- G. the strings every panel shows come from the same table --------------------
 console.log('G. panel registry');
@@ -690,7 +746,7 @@ check('the footer carries the stored team values for HE, molotovs, decoys, flash
   JSON.stringify(utilFoot));
 check('a column with no team metric leaves its footer cell empty', utilFoot[0][fc('Flashes thrown')] === '' && utilFoot[0][fc('Unused utility at death')] === '', JSON.stringify(utilFoot[0]));
 check('the footer carries no best mark', root.querySelectorAll('tfoot td.best').length === 0);
-const bestUtil = (label) => [...root.querySelectorAll('tbody tr')]
+const bestUtil = (label) => [...root.querySelectorAll('tbody tr:not(.team-head)')]
   .filter((tr) => tr.children[uc(label)].classList.contains('best'))
   .map((tr) => text(tr.children[0])).join('|');
 check('Flashes thrown: the highest is marked (Bravo, 7)', bestUtil('Flashes thrown') === 'Bravo', bestUtil('Flashes thrown'));
@@ -728,7 +784,7 @@ check('the footer has one row per team: the stored team trade success, and nothi
   tradeFoot.length === 2 && tradeFoot[0][0] === 'Alpha Squad' && tradeFoot[1][0] === 'team_Charlie'
   && tradeFoot[0][3] === '40%' && tradeFoot[1][3] === '30%', JSON.stringify(tradeFoot));
 check('a footer cell with no team metric is empty', tradeFoot[0][2] === '' && tradeFoot[0][4] === '' && tradeFoot[1][1] === '', JSON.stringify(tradeFoot));
-const bestTrade = (label) => [...root.querySelectorAll('tbody tr')]
+const bestTrade = (label) => [...root.querySelectorAll('tbody tr:not(.team-head)')]
   .filter((tr) => tr.children[tc(label)].classList.contains('best'))
   .map((tr) => text(tr.children[0])).join('|');
 check('Trade kills: the highest is marked (Alpha, 2)', bestTrade('Trade kills') === 'Alpha', bestTrade('Trade kills'));
@@ -762,7 +818,7 @@ check('one group per weapon (ak47, then awp), one row per player with a stored v
 const weaponBest = (col) => {
   let weapon = '';
   const out = [];
-  for (const tr of root.querySelectorAll('tbody tr')) {
+  for (const tr of root.querySelectorAll('tbody tr:not(.team-head)')) {
     if (tr.children.length === 1) {
       weapon = text(tr.children[0]);
       continue;
@@ -786,7 +842,7 @@ const [openTable, sideTable, killTable, killedByTable, shareTable] = [...root.qu
 check('the openings table has the stored rate and partitioned columns',
   JSON.stringify(headers(openTable)) === JSON.stringify(['Name', 'Team', 'Attempt rate', 'Success rate', 'Death rate', 'Traded death rate', 'Most killed', 'Most died to', 'Best weapon']),
   JSON.stringify(headers(openTable)));
-const openRows = [...openTable.querySelectorAll('tbody tr')].map((tr) => [...tr.children].map((td) => text(td)));
+const openRows = [...openTable.querySelectorAll('tbody tr:not(.team-head)')].map((tr) => [...tr.children].map((td) => text(td)));
 check('openings: one row per human player (CT, T, no side), the stored rates, the traded-death rate, the partitioned names with counts (most died to: a tie gives both killers), dashes where none',
   JSON.stringify(openRows) === JSON.stringify([
     ['Alpha', 'Alpha Squad', '50%', '60%', '25%', '50%', 'Charlie (2)', 'Charlie (1), Delta (1)', 'ak47 (2)'],
@@ -797,7 +853,7 @@ check('openings: one row per human player (CT, T, no side), the stored rates, th
   ]), JSON.stringify(openRows));
 
 // The openings by side: two rows per player (CT, then T), the stored attempts and deaths, a dash where absent.
-const sideRows = [...sideTable.querySelectorAll('tbody tr')].map((tr) => [...tr.children].map((td) => text(td)));
+const sideRows = [...sideTable.querySelectorAll('tbody tr:not(.team-head)')].map((tr) => [...tr.children].map((td) => text(td)));
 check('openings by side: the CT and T labels, one row per side per player, the stored counts, dashes where absent',
   JSON.stringify(headers(sideTable)) === JSON.stringify(['Name', 'Side', 'Attempts', 'Deaths']) &&
   JSON.stringify(sideRows) === JSON.stringify([
@@ -810,7 +866,7 @@ check('openings by side: the CT and T labels, one row per side per player, the s
 
 const matrixOf = (table) => {
   const head = [...table.querySelectorAll('thead th')].map((th) => text(th));
-  const body = [...table.querySelectorAll('tbody tr')].map((tr) => [...tr.children].map((td) => text(td)));
+  const body = [...table.querySelectorAll('tbody tr:not(.team-head)')].map((tr) => [...tr.children].map((td) => text(td)));
   const foot = [...table.querySelectorAll('tfoot tr')].map((tr) => [...tr.children].map((td) => text(td)));
   return { head, body, foot, diag: table.querySelectorAll('td.diag').length };
 };
