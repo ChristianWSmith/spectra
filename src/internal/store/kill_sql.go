@@ -36,6 +36,12 @@ func KillsSetFold(set string) string {
 	return killsCountedCTEOver(set) + ", " + killsCountedEKCTE
 }
 
+// KillsAssistSetFold is KillsSetFold with the counted-assist rule (ak) after it,
+// in macro form, for the set-form assist cells (the P3 assist and team totals).
+func KillsAssistSetFold(set string) string {
+	return KillsSetFold(set) + ", " + killsCountedAKCTE
+}
+
 // killsPlaceholder marks the counted-kill CTE inside a schema.sql metric expr.
 const killsPlaceholder = "{{KILLS_CTE}}"
 

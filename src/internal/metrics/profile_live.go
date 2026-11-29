@@ -226,9 +226,10 @@ type profileCellDelta struct {
 	SQL    string
 }
 
-// profileCellDeltaSQL is the P1 cells plus the P7 utility cells
-// (profileUtilityCellDeltas, profile_utility_live.go).
-var profileCellDeltaSQL = append([]profileCellDelta{
+// profileCellDeltaSQL is the P1 cells, the P7 utility cells
+// (profileUtilityCellDeltas, profile_utility_live.go) and the P3 style cells
+// (profileStyleCellDeltas, profile_style_live.go).
+var profileCellDeltaSQL = append(append([]profileCellDelta{
 	{"career_kast", profileLiveKastDeltaSQL},
 	{"career_opening_rate", profileLiveOpeningDeltaSQL},
 	{"career_kpr", profileLiveKPRDeltaSQL},
@@ -236,7 +237,7 @@ var profileCellDeltaSQL = append([]profileCellDelta{
 	{"career_kd", profileLiveKDDeltaSQL},
 	{"career_adr", profileLiveADRDeltaSQL},
 	{"career_clutch_win_rate", profileLiveClutchDeltaSQL},
-}, profileUtilityCellDeltas...)
+}, profileUtilityCellDeltas...), profileStyleCellDeltas...)
 
 // ProfileSet is one set of P1 summary values: the match count of the set and
 // its win rate. A rate is nil when its denominator is empty (no data is never

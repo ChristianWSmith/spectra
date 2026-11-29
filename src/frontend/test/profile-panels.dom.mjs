@@ -791,12 +791,12 @@ console.log('S. style (P3): frequencies and shares, own format, the dash for an 
   check(
     'style rows: each value in its own format; the absent utility-enabled share is the dash; a real zero shows 0%',
     JSON.stringify(rows) === JSON.stringify([
-      ['Opening attempts per round', '50%', 'Per round'],
-      ['Trade involvement per round', '0.80', 'Per round'],
-      ['Kill-after-death share', '30%', 'Share of own kills'],
-      ['Utility-enabled kill share', '—', 'Share of team kills'],
-      ['Damage share', '50%', 'Share of team damage to enemies'],
-      ['Assist share', '0%', 'Share of team assists'],
+      ['Opening attempts per round', '50%', 'Per round', 'no baseline yet'],
+      ['Trade involvement per round', '0.80', 'Per round', 'no baseline yet'],
+      ['Kill-after-death share', '30%', 'Share of own kills', 'no baseline yet'],
+      ['Utility-enabled kill share', '—', 'Share of team kills', 'no baseline yet'],
+      ['Damage share', '50%', 'Share of team damage to enemies', 'no baseline yet'],
+      ['Assist share', '0%', 'Share of team assists', 'no baseline yet'],
     ]),
     JSON.stringify(rows),
   );
@@ -812,6 +812,30 @@ console.log('S. style (P3): frequencies and shares, own format, the dash for an 
     JSON.stringify(rows),
   );
   m.cleanup();
+}
+
+// N. style baselines (P3): the fetched window-minus-baseline values of the style rows, signed
+// in each row's format and coloured by direction (higher is better); a row with no delta reads "no baseline yet".
+console.log('N. style baselines: fetched deltas in the baseline column, signed, coloured by direction');
+{
+  const prev = bindings.ProfileService.GetProfileScope;
+  bindings.ProfileService.GetProfileScope = () =>
+    Promise.resolve({ window: { matches: 1, winRate: null }, baseline: { matches: 1, winRate: null }, winRateDelta: null, cellDeltas: { career_opening_attempt_rate: 0.1, career_trade_involvement_per_round: -0.5, career_kill_after_death_share: 0, career_damage_share: -0.2, career_assist_share: 0.05 } });
+  invalidate();
+  const m = await mountComponent(panels['profile-style'], ctx(A));
+  await new Promise((r) => setTimeout(r, 0));
+  const table = m.target.querySelector('table');
+  const trs = [...table.querySelectorAll('tbody tr')].filter((tr) => tr.querySelector('td'));
+  const at = (title) => trs[trs.findIndex((tr) => tr.children[0].textContent === title)].children[3];
+  check('opening attempts baseline: +10 pts, favourable', text(at('Opening attempts per round')) === '+10 pts' && !!at('Opening attempts per round').querySelector('.cmp-good'), text(at('Opening attempts per round')));
+  check('trade involvement baseline: -0.50, unfavourable (higher is better)', text(at('Trade involvement per round')) === '-0.50' && !!at('Trade involvement per round').querySelector('.cmp-bad'), text(at('Trade involvement per round')));
+  check('kill-after-death baseline: a zero delta reads 0 with no colour', text(at('Kill-after-death share')) === '0' && !at('Kill-after-death share').querySelector('span[class^="cmp-"]'), text(at('Kill-after-death share')));
+  check('damage share baseline: -20 pts, unfavourable', text(at('Damage share')) === '-20 pts' && !!at('Damage share').querySelector('.cmp-bad'), text(at('Damage share')));
+  check('assist share baseline: +5 pts, favourable', text(at('Assist share')) === '+5 pts' && !!at('Assist share').querySelector('.cmp-good'), text(at('Assist share')));
+  check('utility-enabled share with no delta reads no baseline yet', text(at('Utility-enabled kill share')) === 'no baseline yet', text(at('Utility-enabled kill share')));
+  m.cleanup();
+  bindings.ProfileService.GetProfileScope = prev;
+  invalidate();
 }
 
 // P6. economy: the round win rate, rounds and average equipment by buy class, in the order save, pistol, eco, force, full.

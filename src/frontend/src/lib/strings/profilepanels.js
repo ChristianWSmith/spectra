@@ -70,6 +70,8 @@ export const profilePanels = {
   thStyleMetric: 'Metric',
   thStyleValue: 'Value',
   thStyleBasis: 'Basis',
+  thStyleBaseline: 'Minus baseline',
+  styleNoBaseline: 'no baseline yet',
   styleFrequencyGroup: 'Frequencies',
   styleShareGroup: 'Shares',
   styleBasisPerRound: 'Per round',
