@@ -81,4 +81,6 @@ export const profilePanels = {
   economyHeading: 'Round results by buy class',
   thEconClass: 'Buy class',
   thEconWinRate: 'Round win %',
+  thEconRounds: 'Rounds',
+  thEconAvgEquip: 'Average equipment',
 };

@@ -15,8 +15,8 @@ import './compile-worker-node.mjs';
 //      with no value the dash, and another player's rows never shown;
 //   S. style (P3): the frequency and share rows, each in its format, an absent row
 //      the dash, and another player's values never shown;
-//   P6. economy: the round win rate per buy class in class order, an absent class the
-//      dash, and another player's values never shown.
+//   P6. economy: the round win rate, rounds and average equipment per buy class in class
+//      order, an absent class the dash, and another player's values never shown.
 //
 // Run (from frontend/):  node test/profile-panels.dom.mjs
 // Then grep the log for FAIL and UNCAUGHT: the exit code is not the verdict.
@@ -138,6 +138,8 @@ const DEFS = [
   { id: 169, name: 'career_opening_attempts_by_side', title: 'Career opening attempts by side', scope: 'profile', format: 'int', partition: 'side', doc: 'attempts by side doc' },
   // P6 economy: the round win rate per buy class (profile scope, dim = class).
   { id: 170, name: 'buy_class_win_rate', title: 'Round win rate by buy class', scope: 'profile', format: 'percent', partition: 'class', doc: 'buy class doc' },
+  { id: 171, name: 'buy_class_rounds', title: 'Rounds by buy class', scope: 'profile', format: 'int', partition: 'class', doc: 'buy class rounds doc' },
+  { id: 172, name: 'buy_class_avg_equip', title: 'Average equipment by buy class', scope: 'profile', format: 'currency', partition: 'class', doc: 'buy class equip doc' },
 ];
 
 // Career rows (match_id 0) for both players; the panels see only the bound
@@ -218,6 +220,19 @@ const CAREER = [
   { metricId: 170, subjectKey: A, dim: 'full', value: 0.75, valueKey: '', n: 8 },
   { metricId: 170, subjectKey: B, dim: 'save', value: 0.99, valueKey: '', n: 99 },
   { metricId: 170, subjectKey: B, dim: 'force', value: 0.1, valueKey: '', n: 4 },
+  // P6 economy counts and equipment: player A's rounds per class and average equipment; B's save and force.
+  { metricId: 171, subjectKey: A, dim: 'save', value: 10, valueKey: '', n: 10 },
+  { metricId: 171, subjectKey: A, dim: 'pistol', value: 2, valueKey: '', n: 2 },
+  { metricId: 171, subjectKey: A, dim: 'eco', value: 5, valueKey: '', n: 5 },
+  { metricId: 171, subjectKey: A, dim: 'full', value: 8, valueKey: '', n: 8 },
+  { metricId: 171, subjectKey: B, dim: 'save', value: 99, valueKey: '', n: 99 },
+  { metricId: 171, subjectKey: B, dim: 'force', value: 4, valueKey: '', n: 4 },
+  { metricId: 172, subjectKey: A, dim: 'save', value: 1500, valueKey: '', n: 10 },
+  { metricId: 172, subjectKey: A, dim: 'pistol', value: 700, valueKey: '', n: 2 },
+  { metricId: 172, subjectKey: A, dim: 'eco', value: 1000, valueKey: '', n: 5 },
+  { metricId: 172, subjectKey: A, dim: 'full', value: 3000, valueKey: '', n: 8 },
+  { metricId: 172, subjectKey: B, dim: 'save', value: 800, valueKey: '', n: 99 },
+  { metricId: 172, subjectKey: B, dim: 'force', value: 2200, valueKey: '', n: 4 },
   // Window means (G): one row per sparkline metric except the clutch metric, which has none.
   ...['match_kpr', 'match_dpr', 'kd', 'adr', 'match_won', 'kast', 'opening_success_rate'].map((dim) => ({
     metricId: 110, subjectKey: A, dim, value: 14.5, valueKey: '', n: 20,
@@ -799,8 +814,8 @@ console.log('S. style (P3): frequencies and shares, own format, the dash for an 
   m.cleanup();
 }
 
-// P6. economy: the round win rate by buy class, in the order save, pistol, eco, force, full.
-console.log('P6. economy (P6): the round win rate per buy class, the dash for an absent class');
+// P6. economy: the round win rate, rounds and average equipment by buy class, in the order save, pistol, eco, force, full.
+console.log('P6. economy (P6): the win rate, rounds and average equipment per buy class, the dash for an absent class');
 {
   const m = await mountComponent(panels['profile-economy'], ctx(A));
   await new Promise((r) => setTimeout(r, 0));
@@ -809,11 +824,11 @@ console.log('P6. economy (P6): the round win rate per buy class, the dash for an
   check(
     'economy rows: save, pistol, eco, force, full in that order; the absent force row is the dash',
     JSON.stringify(rows) === JSON.stringify([
-      ['Save', '20%'],
-      ['Pistol', '50%'],
-      ['Eco', '40%'],
-      ['Force', '—'],
-      ['Full', '75%'],
+      ['Save', '20%', '10', '$1,500'],
+      ['Pistol', '50%', '2', '$700'],
+      ['Eco', '40%', '5', '$1,000'],
+      ['Force', '—', '—', '—'],
+      ['Full', '75%', '8', '$3,000'],
     ]),
     JSON.stringify(rows),
   );
@@ -827,12 +842,12 @@ console.log('P6. economy (P6): the round win rate per buy class, the dash for an
   check(
     'economy for another player: their own classes, the dash where they have none, and none of A’s values',
     JSON.stringify(rows) === JSON.stringify([
-      ['Save', '99%'],
-      ['Pistol', '—'],
-      ['Eco', '—'],
-      ['Force', '10%'],
-      ['Full', '—'],
-    ]) && !['20%', '50%', '40%', '75%'].some((v) => JSON.stringify(rows).includes(v)),
+      ['Save', '99%', '99', '$800'],
+      ['Pistol', '—', '—', '—'],
+      ['Eco', '—', '—', '—'],
+      ['Force', '10%', '4', '$2,200'],
+      ['Full', '—', '—', '—'],
+    ]) && !['20%', '50%', '40%', '75%', '$1,500', '$700', '$1,000', '$3,000'].some((v) => JSON.stringify(rows).includes(v)),
     JSON.stringify(rows),
   );
   m.cleanup();

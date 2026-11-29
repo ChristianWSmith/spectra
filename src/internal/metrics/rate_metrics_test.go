@@ -116,6 +116,8 @@ func seedRateFixture(t *testing.T, path string) {
 			}
 			if r <= 25 {
 				exec(`INSERT INTO round_side_classes (match_id, round, side, class, why, team) VALUES (1, ?, ?, ?, '', '')`, r, side, class)
+				// Equipment is 100 per round number on both sides, so a class average is hand-checkable.
+				exec(`INSERT INTO round_economy (match_id, round, side, equip_value, money_sampled_sum, money_samples) VALUES (1, ?, ?, ?, 0, 0)`, r, side, 100*r)
 			}
 		}
 		for _, who := range []string{rateSubject, rateMate, rateO1, rateO2} {
@@ -292,11 +294,25 @@ func TestRatePerRoundSide(t *testing.T) {
 // Buy class (DESIGN 4.6): full 8 of 13 counted rounds. Pistol 2 of 2 (rounds 1
 // and 13 both won), eco 3 of 5 (rounds 3, 14, 16 won), force 1 of 4 (round 4 won).
 // Round 25 (no winner) and the two match 3 rounds (no classes) are not counted.
+//
+// Rounds per class (buy_class_rounds, the same counted rounds): full 13 (7-12, 18-24),
+// pistol 2 (1, 13), eco 5 (2, 3, 14, 15, 16), force 4 (4, 5, 6, 17).
+// Average equipment (buy_class_avg_equip): equip is 100 times the round number on
+// both sides, so pistol (100 + 1300) / 2 = 700, eco 5000 / 5 = 1000, force 3200 / 4 = 800,
+// full (100 * (57 + 147)) / 13 = 20400 / 13 (round 25 is excluded, having no winner).
 func TestBuyClassWinRate(t *testing.T) {
 	st := rateStore(t)
 	want := map[string]*float64{"full": fp(8.0 / 13.0), "pistol": fp(1), "eco": fp(3.0 / 5.0), "force": fp(1.0 / 4.0)}
 	wantTeamValues(t, "buy_class_win_rate", rateRun(t, st, "buy_class_win_rate", rateSubject), want)
 	wantTeamValues(t, "buy_class_win_rate", rateRun(t, st, "buy_class_win_rate", rateMate), want)
+
+	rounds := map[string]*float64{"full": fp(13), "pistol": fp(2), "eco": fp(5), "force": fp(4)}
+	wantTeamValues(t, "buy_class_rounds", rateRun(t, st, "buy_class_rounds", rateSubject), rounds)
+	wantTeamValues(t, "buy_class_rounds", rateRun(t, st, "buy_class_rounds", rateMate), rounds)
+
+	equip := map[string]*float64{"full": fp(20400.0 / 13.0), "pistol": fp(700), "eco": fp(1000), "force": fp(800)}
+	wantTeamValues(t, "buy_class_avg_equip", rateRun(t, st, "buy_class_avg_equip", rateSubject), equip)
+	wantTeamValues(t, "buy_class_avg_equip", rateRun(t, st, "buy_class_avg_equip", rateMate), equip)
 }
 
 // Eco and force (DESIGN 4.6): 4 wins of 9 rounds (eco 3 of 5, force 1 of 4). It is a value
