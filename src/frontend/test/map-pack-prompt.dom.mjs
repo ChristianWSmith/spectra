@@ -254,9 +254,9 @@ check(
 check('found variant heading', panel()?.querySelector('.pk-title')?.textContent === 'Found Counter-Strike 2');
 check('actions: Choose folder… and Read CS2 data', actionLabels().join('|') === 'Choose folder…|Read CS2 data', actionLabels().join('|'));
 check(
-  'kind rows: CS2 data missing, Map data missing, Icons ready, Sounds ready, Weapons ready',
+  'kind rows: CS2 data missing, Map data missing, Icons ready, Sounds ready, Weapon data ready',
   JSON.stringify(kindStates()) ===
-    JSON.stringify(['CS2 data Missing', 'Map data Missing', 'Icons Ready', 'Sounds Ready', 'Weapons Ready']),
+    JSON.stringify(['CS2 data Missing', 'Map data Missing', 'Icons Ready', 'Sounds Ready', 'Weapon data Ready']),
   JSON.stringify(kindStates()),
 );
 
@@ -273,7 +273,7 @@ console.log('C2. weapon data missing keeps the screen up (weapons.json is a requ
 globalThis.__stub = withStatus({ weapons: false });
 await maybePrompt();
 check('opens with every other kind present', open());
-check('Weapons missing row', kindStates().includes('Weapons Missing'), JSON.stringify(kindStates()));
+check('Weapon data missing row', kindStates().includes('Weapon data Missing'), JSON.stringify(kindStates()));
 
 console.log('D. not found → only Choose folder…');
 globalThis.__stub = { ...allPresent(), status: { found: false, path: '', maps: [] }, icons: { extracted: false }, sounds: { extracted: false } };

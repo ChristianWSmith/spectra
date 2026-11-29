@@ -125,8 +125,11 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { registerHooks } from 'node:module';
 import { installEsmDirHook } from './esm-dir-hook.mjs';
+import { installRuneModuleHook } from './rune-module-hook.mjs';
 
 installEsmDirHook();
+// The bundle reaches helperdefs.js -> profilescopeactive.svelte.js ($state): compile rune modules on load.
+installRuneModuleHook();
 
 // Same redirection as library.dom.mjs: services.js runs against the
 // shared TEST STUBS (no live Wails backend), and 'svelte' is pinned to

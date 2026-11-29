@@ -1373,14 +1373,22 @@ check(
     help.classList.contains('btn') && !!help.querySelector('.codicon-question'),
   hdr ? [...hdr.children].map((c) => c.className || c.tagName).join(' | ') : 'no header',
 );
+// The twelve MATCH_TABS (router.js), each with its MATCH_TAB_SECTIONS target:
+// the shell tabs and Details → understanding-a-match, the analysis tabs
+// (Economy, Openings, Trades, Utility, Positioning, Weapons, Aim) →
+// match-analysis, Reports → reports. Combat, Heatmaps are gone as tabs
+// (Heatmaps is a sub-section of Positioning).
 const TAB_TARGETS = {
   Overview: 'understanding-a-match',
   Scoreboard: 'understanding-a-match',
   Rounds: 'understanding-a-match',
   Economy: 'match-analysis',
+  Openings: 'match-analysis',
+  Trades: 'match-analysis',
   Utility: 'match-analysis',
-  Combat: 'match-analysis',
-  Heatmaps: 'match-analysis',
+  Positioning: 'match-analysis',
+  Weapons: 'match-analysis',
+  Aim: 'match-analysis',
   Reports: 'reports',
   Details: 'understanding-a-match',
 };
@@ -1404,7 +1412,7 @@ for (const [t, want] of Object.entries(TAB_TARGETS)) {
   tabWalk.push(`${t}→${(globalThis.__docs || []).at(-1)}`);
 }
 check(
-  'every tab’s ? targets its OWN guide section (the per-tab map, all nine tabs)',
+  'every tab’s ? targets its OWN guide section (the per-tab map, all twelve tabs)',
   tabWalk.join(' | ') === Object.entries(TAB_TARGETS).map(([t, s]) => `${t}→${s}`).join(' | '),
   tabWalk.join(' | '),
 );
@@ -1500,7 +1508,22 @@ const dismissInPlace = async (r, needle, stillThere) => {
   const p = alertP(root, 'eco backend down');
   check('Economy failure renders its own alert', !!p, 'no Economy alert');
   check('the ✕ rides INSIDE the Economy alert', !!p?.querySelector('button.btn.small .codicon-close'), '');
-  const res = await dismissInPlace(root, 'eco backend down', (r) => !!r.querySelector('.econ-head'));
+  // Two of the Economy's child panels fail to resolve and each shows its own
+  // alert with its own ✕ (ChildFrame). Each ✕ clears its own panel in place,
+  // so dismiss every alert the failure raised, one click at a time.
+  const needle = 'eco backend down';
+  const alertCount = [...root.querySelectorAll('p.error[role="alert"]')].filter((p) => p.textContent.includes(needle)).length;
+  const results = [];
+  for (let i = 0; i < alertCount; i++) {
+    results.push(await dismissInPlace(root, needle, (r) => !!r.querySelector('.econ-head')));
+  }
+  const res = {
+    alerts: results.length,
+    gone: !alertP(root, needle),
+    mounted: results.length > 0 && results.every((x) => x.mounted),
+    noNav: results.every((x) => x.noNav),
+    detail: results.find((x) => x.detail)?.detail || '',
+  };
   check('✕ clears the Economy error in place (its head row intact)', res.gone && res.mounted && res.noNav, JSON.stringify(res));
 }
 
