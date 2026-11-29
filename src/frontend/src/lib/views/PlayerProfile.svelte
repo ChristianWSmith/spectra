@@ -4,7 +4,7 @@
   // picker) and the profile load stay hardcoded here. The body is the builtin
   // Profile component (lib/builtins/profile/ProfileView.svelte), mounted in its
   // own frame with the player as its read-only context (04 §3, ruling 34).
-  import { getProfile, listPlayers, errText } from '../services.js';
+  import { getProfile, listPlayers, onLibraryChanged, errText } from '../services.js';
   import { profileBackTarget } from '../nav.js';
   import { listedPlayers } from '../players.js';
   import ComponentFrame from '../components/ComponentFrame.svelte';
@@ -39,16 +39,28 @@
   $effect(() => remember('player', { q }));
   let players = $state([]);
 
-  $effect(() => {
-    let live = true;
+  // The list is read once on mount and again on every library-changed: the
+  // read cache marks itself stale on that event, but a read only happens when
+  // a view asks, so an import that lands while this view is open (the picker
+  // read before the import finished) would otherwise leave the list empty.
+  let playersGen = 0;
+  function loadPlayers() {
+    const my = ++playersGen;
     listPlayers('')
       .then((rows) => {
-        if (live) players = listedPlayers(rows) || [];
+        if (my === playersGen) players = listedPlayers(rows) || [];
       })
       .catch((e) => {
-        if (live) suggestError = errText(e);
+        if (my === playersGen) suggestError = errText(e);
       });
-    return () => (live = false);
+  }
+  $effect(() => {
+    loadPlayers();
+    const off = onLibraryChanged(() => loadPlayers());
+    return () => {
+      off?.();
+      playersGen++;
+    };
   });
 
   // One generation per profile read: a stale result never lands.

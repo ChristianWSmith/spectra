@@ -25,6 +25,7 @@ import { plural } from '../fmt.js';
     getMetricComputeState,
     subscribeMetricProgress,
     onMetricDone,
+    onLibraryChanged,
     errText,
   } from '../services.js';
   import {
@@ -78,8 +79,16 @@ import { plural } from '../fmt.js';
       });
   }
 
+  // Re-read on library-changed too (the read cache is stale after it, but
+  // only a fresh call refetches): an import that lands while this view is
+  // open must show its players without a restart.
   $effect(() => {
     loadPlayers();
+    const off = onLibraryChanged(() => loadPlayers());
+    return () => {
+      off?.();
+      playersGen++;
+    };
   });
 
   // --- The ADR AND Matches columns read the STORED career metric rows --

@@ -1526,5 +1526,66 @@ console.log('N. the split tables render the five-state cells — fresh numbers b
   localStorage.removeItem('spectra:pinned-profile-metrics');
 }
 
+// Z. an import that completes while a player list is open refreshes it. The
+// list is read on mount; the import lands later and emits library-changed.
+// Before the fix neither view re-read on that event, so the list stayed empty
+// until the app restarted.
+{
+  console.log('Z. the player list refreshes when an import completes (library-changed)');
+  const { fire } = await import(stub('wails-runtime.mjs'));
+  let importDone = false;
+  bindings.ProfileService.ListPlayers = () => Promise.resolve(importDone ? PLAYERS : []);
+  // Mark the read cache stale so the next mount reads the empty (pre-import) list.
+  fire('spectra:library-changed');
+
+  const pTarget = document.createElement('div');
+  document.body.appendChild(pTarget);
+  mount(profileMod.default, { target: pTarget, props: { steamId: '76561198000000001', nav: () => {} } });
+  await sleep(120);
+  focus(pTarget.querySelector('#prof-q'));
+  await sleep(20);
+  const optsOf = (root) =>
+    [...root.querySelectorAll('#prof-q-list .sg-opt')].map((b) => b.textContent.trim());
+  check(
+    'picker: empty while the import is still running',
+    optsOf(pTarget).length === 0,
+    `opts=${optsOf(pTarget).join(',')}`,
+  );
+
+  importDone = true;
+  fire('spectra:library-changed');
+  await sleep(120);
+  focus(pTarget.querySelector('#prof-q'));
+  await sleep(20);
+  check(
+    'picker: populated after library-changed (no restart needed)',
+    optsOf(pTarget).some((t) => t.includes('amy')) && optsOf(pTarget).length === 4,
+    `opts=${optsOf(pTarget).join(',')}`,
+  );
+  document.body.removeChild(pTarget);
+
+  const lTarget = document.createElement('div');
+  document.body.appendChild(lTarget);
+  importDone = false;
+  fire('spectra:library-changed');
+  mount(profilesMod.default, { target: lTarget, props: { nav: () => {} } });
+  await sleep(120);
+  check(
+    'Profiles table: no rows while the import is still running',
+    lTarget.querySelectorAll('tbody tr').length === 0,
+    `rows=${lTarget.querySelectorAll('tbody tr').length}`,
+  );
+  importDone = true;
+  fire('spectra:library-changed');
+  await sleep(120);
+  check(
+    'Profiles table: rows appear after library-changed (no restart needed)',
+    lTarget.querySelectorAll('tbody tr').length === 4,
+    `rows=${lTarget.querySelectorAll('tbody tr').length}`,
+  );
+  document.body.removeChild(lTarget);
+  check('Z: no runtime errors', errors.length === 0, errors.map((e) => e.message).join(' | '));
+}
+
 console.log(failures ? `\n${failures} FAILURE(S)` : '\nALL PASS');
 process.exit(failures || errors.length ? 1 : 0);
