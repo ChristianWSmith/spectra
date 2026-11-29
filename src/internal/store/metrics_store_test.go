@@ -227,11 +227,12 @@ var schemaSeededBuiltins = map[string]struct{ scope, format, shortName string }{
 	// proved exactly equal to the fold; the damage column escalated,
 	// then FLIPPED 2026-11-18 — the capped_dmg ingest stamp closed the
 	// gate (107 builtins / 74 match + 33 profile), so all three ship.
-	"weapon_kills":     {"profile", "int", ""},
-	"weapon_damage":    {"profile", "int", ""},
-	"weapon_headshots": {"profile", "int", ""},
-	"zone_kills":       {"profile", "int", ""},
-	"zone_deaths":      {"profile", "int", ""},
+	"weapon_kills":        {"profile", "int", ""},
+	"weapon_damage":       {"profile", "int", ""},
+	"weapon_headshots":    {"profile", "int", ""},
+	"weapon_hit_location": {"profile", "percent", ""},
+	"zone_kills":          {"profile", "int", ""},
+	"zone_deaths":         {"profile", "int", ""},
 	// 5.17 records (2026-11-28): the match-scope K/D row the Highest K/D record maximises, and four profile record rows.
 	"match_kd_gated":            {"match", "float2", ""},
 	"record_most_kills":         {"profile", "int", ""},
@@ -713,12 +714,12 @@ func TestListMetricsPageWindowsTileListOrder(t *testing.T) {
 	}
 
 	ref := metricRowsRef(t, s)
-	if len(ref) != 440 {
-		t.Fatalf("reference list = %d rows, want 440 (207 builtins + 230 user + 3 plugin)", len(ref))
+	if len(ref) != 441 {
+		t.Fatalf("reference list = %d rows, want 441 (208 builtins + 230 user + 3 plugin)", len(ref))
 	}
 	sizes, got := walkMetricPage(t, s, "", "", "", 0, ListMetricsPageSize)
 	if len(sizes) != 5 || sizes[0] != 100 || sizes[1] != 100 || sizes[2] != 100 || sizes[3] != 100 || sizes[4] != 40 {
-		t.Errorf("window sizes = %v, want [100 100 100 100 40] (440 rows)", sizes)
+		t.Errorf("window sizes = %v, want [100 100 100 100 41] (441 rows)", sizes)
 	}
 	if !sameIDs(metricIDs(got), metricIDs(ref)) {
 		t.Errorf("paged ids diverge from the ListMetrics reference order")
@@ -765,7 +766,7 @@ func TestListMetricsPageWindowBoundaries(t *testing.T) {
 		t.Fatalf("ListMetricsPage: %v", err)
 	}
 	if len(page.Rows) != 100 || !page.HasNext {
-		t.Errorf("limit 0 over 207 rows → %d rows, HasNext=%v; want 100, true", len(page.Rows), page.HasNext)
+		t.Errorf("limit 0 over 208 rows → %d rows, HasNext=%v; want 100, true", len(page.Rows), page.HasNext)
 	}
 
 	// Exactly one window: the mine partition totals 100 rows.
@@ -815,19 +816,19 @@ func TestListMetricsPageCursorPositions(t *testing.T) {
 	for i := range 250 {
 		seedUserMetric(t, s, fmt.Sprintf("c%03d", i), "")
 	}
-	ref := metricIDs(metricRowsRef(t, s)) // 207 builtins + 250 users
+	ref := metricIDs(metricRowsRef(t, s)) // 208 builtins + 250 users
 
-	// Cursor at the 100th row in order → the remaining 357 (207 builtins +
-	// 250 users − 100; the window limit must clear the remainder: 400 > 357).
+	// Cursor at the 100th row in order → the remaining 358 (208 builtins +
+	// 250 users − 100; the window limit must clear the remainder: 400 > 358).
 	page, err := s.ListMetricsPage("", "", "", ref[99], 400)
 	if err != nil {
 		t.Fatalf("ListMetricsPage(mid): %v", err)
 	}
-	if len(page.Rows) != 357 || page.HasNext {
-		t.Errorf("mid cursor → %d rows, HasNext=%v; want 357, false", len(page.Rows), page.HasNext)
+	if len(page.Rows) != 358 || page.HasNext {
+		t.Errorf("mid cursor → %d rows, HasNext=%v; want 358, false", len(page.Rows), page.HasNext)
 	}
 	if !sameIDs(metricIDs(page.Rows), ref[100:]) {
-		t.Errorf("mid cursor rows = %v…, want the 357 ids after the cursor", metricIDs(page.Rows)[:3])
+		t.Errorf("mid cursor rows = %v…, want the 358 ids after the cursor", metricIDs(page.Rows)[:3])
 	}
 
 	// Cursor at the last row → an empty window, no successor.
@@ -985,9 +986,9 @@ func TestListMetricsPageOriginFilter(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("ReplacePluginMetrics: %v", err)
 	}
-	ref := metricRowsRef(t, s) // 207 builtins + 5 user + 2 plugin
-	if len(ref) != 214 {
-		t.Fatalf("reference = %d rows, want 214 (207 builtins + 5 user + 2 plugin)", len(ref))
+	ref := metricRowsRef(t, s) // 208 builtins + 5 user + 2 plugin
+	if len(ref) != 215 {
+		t.Fatalf("reference = %d rows, want 215 (208 builtins + 5 user + 2 plugin)", len(ref))
 	}
 
 	// Every filter value in ONE window: exactly its checked set, in the

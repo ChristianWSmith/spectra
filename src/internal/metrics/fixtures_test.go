@@ -976,6 +976,12 @@ var builtinSeed = []struct {
 		rows:           24, wantValues: []float64{36.0, 0.0, 36.0, 0.0, 0.0, 0.0, 0.0, 0.0, 36.0, 0.0, 0.0, 0.0, 36.0, 0.0, 36.0, 0.0, 0.0, 0.0, 0.0, 0.0, 36.0, 0.0, 0.0, 0.0}, wantLabels: "Alice,Alice,Alice,Bob,Bob,Bob,Carol,Carol,Carol,Dave,Dave,Dave,Eve,Eve,Eve,Frank,Frank,Frank,Grace,Grace,Grace,Heidi,Heidi,Heidi",
 		wantDims: []string{"ak47", "flashbang", "usp", "ak47", "awp", "flashbang", "ak47", "flashbang", "m4a1", "ak47", "deagle", "flashbang", "ak47", "flashbang", "usp", "ak47", "awp", "flashbang", "ak47", "flashbang", "m4a1", "ak47", "deagle", "flashbang"},
 	},
+	{
+		name: "weapon_hit_location", expr: `WITH hw AS (SELECT e.weapon AS weapon, e.hitgroup AS hitgroup FROM events AS e LEFT JOIN round_player_sides sa ON sa.match_id = e.match_id AND sa.round = e.round AND sa.steam_id = e.attacker LEFT JOIN round_player_sides sv ON sv.match_id = e.match_id AND sv.round = e.round AND sv.steam_id = e.victim WHERE e.attacker = :steam_id AND e.attacker <> '' AND e.kind = 'damage' AND e.post_match = 0 AND e.victim <> '' AND e.attacker <> e.victim AND e.weapon NOT IN ('HE Grenade', 'Flashbang', 'Smoke Grenade', 'Molotov', 'Incendiary Grenade', 'Decoy Grenade') AND NOT (COALESCE(sa.side, '') <> '' AND sa.side = sv.side)), wg AS (SELECT weapon, hitgroup, COUNT(*) AS n FROM hw GROUP BY weapon, hitgroup) SELECT :steam_id AS subject_key, weapon || ' · ' || hitgroup AS dim, 1.0 * n / SUM(n) OVER (PARTITION BY weapon) AS value FROM wg`,
+		scope: "profile", format: "percent", shortName: "",
+		interpretation: "corpus damage rows carry no hitgroup, so each player has one (weapon, '') share of 1",
+		rows:           8, wantAll: 1.0,
+	},
 	// ---- M7 weapon-damage flip (plan §8 (M7 row), 2026-11-18): the
 	// third weapon column, exact after the capped_dmg ingest stamp
 	// closed the gate (Δ4509 = HP-cap 4330 + known-side team 164 +
