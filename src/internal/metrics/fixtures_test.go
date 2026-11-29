@@ -41,7 +41,7 @@ func seededStore(t *testing.T) *store.Store {
 // builtinSeed maps the TWO HUNDRED schema-seeded builtins
 // (2026-11-28: + the DESIGN 4.15 round_events_grid seed; + the 4.1 and 4.6 rate rows, the 4.3 opening seeds, the 4.4 trade rows,
 // (2026-11-28: + counter_strafe_rate (4.8); + the 4.1 and 4.6 rate rows, the 4.3 opening seeds, the 4.4 trade rows,
-// builtinSeed maps the TWO HUNDRED AND NINE schema-seeded builtins (2026-11-28: teammate_win_diff retired to a view step; + the nine 4.8 aim rows, profile scope)
+// builtinSeed maps the TWO HUNDRED AND FIVE schema-seeded builtins (2026-11-28: the four kill_tag_* rows retired; teammate_win_diff retired to a view step earlier that day; + the nine 4.8 aim rows, profile scope)
 // (2026-11-28: + the 4.1 and 4.6 rate rows, the 4.3 opening seeds, the 4.4 trade rows,
 // the 4.5 clutch rows, the 5.17 records; + the 4.7 unused_utility_at_death seed).
 // matchup_kills/deaths/kd seeds; + the 4.9 zone_kills and zone_deaths seeds) (schema.sql —
@@ -405,36 +405,6 @@ var builtinSeed = []struct {
 		scope: "match", format: "int", shortName: "",
 		interpretation: "trade opportunities not converted into a trade kill (corpus: 27i for i ≤ 6, 0 / 0)",
 		rows:           8, wantValues: []float64{27, 54, 81, 108, 135, 162, 0, 0},
-		wantLabels: eightLabels,
-	},
-	{
-		// kill tags: 1 opening + 1 trade + 1 untraded per round over
-		// 8 players; the subject's N is its own a_steam rows (36/18
-		// alternating), so N is deliberately not asserted.
-		name: "kill_tag_opening", expr: "SELECT grp AS subject_key, '' AS dim, v AS value FROM (SELECT match_id AS mid, a_steam AS grp, SUM(CASE WHEN (kind = 'opening') THEN 1 ELSE 0 END) AS v FROM kill_tags WHERE kill_tags.match_id = :match_id AND (a_steam <> '' AND NOT is_bot_key(kill_tags.a_steam)) GROUP BY mid, grp ORDER BY mid, grp) WHERE mid = :match_id",
-		scope: "match", format: "int", shortName: "",
-		interpretation: "opening duels with the subject as A-side (corpus: 18/0 alternating)",
-		rows:           8, wantValues: []float64{18, 0, 18, 0, 0, 18, 0, 18},
-		wantLabels: eightLabels,
-	},
-	{
-		name: "kill_tag_trade", expr: "SELECT grp AS subject_key, '' AS dim, v AS value FROM (SELECT match_id AS mid, a_steam AS grp, SUM(CASE WHEN (kind = 'trade') THEN 1 ELSE 0 END) AS v FROM kill_tags WHERE kill_tags.match_id = :match_id AND (a_steam <> '' AND NOT is_bot_key(kill_tags.a_steam)) GROUP BY mid, grp ORDER BY mid, grp) WHERE mid = :match_id",
-		scope: "match", format: "int", shortName: "",
-		interpretation: "strict-window trades, A-side (corpus: the opening pattern's complement)",
-		rows:           8, wantValues: []float64{0, 18, 0, 18, 18, 0, 18, 0},
-		wantLabels: eightLabels,
-	},
-	{
-		name: "kill_tag_traded", expr: "SELECT grp AS subject_key, '' AS dim, v AS value FROM (SELECT match_id AS mid, a_steam AS grp, SUM(CASE WHEN (kind = 'traded') THEN 1 ELSE 0 END) AS v FROM kill_tags WHERE kill_tags.match_id = :match_id AND (a_steam <> '' AND NOT is_bot_key(kill_tags.a_steam)) GROUP BY mid, grp ORDER BY mid, grp) WHERE mid = :match_id",
-		scope: "match", format: "int", shortName: "",
-		interpretation: "A-side kills that got answered — the corpus records NO traded rows (the traded FLAG lives on player_round_stats)",
-		rows:           8, wantAll: 0, wantLabels: eightLabels,
-	},
-	{
-		name: "kill_tag_untraded", expr: "SELECT grp AS subject_key, '' AS dim, v AS value FROM (SELECT match_id AS mid, a_steam AS grp, SUM(CASE WHEN (kind = 'untraded') THEN 1 ELSE 0 END) AS v FROM kill_tags WHERE kill_tags.match_id = :match_id AND (a_steam <> '' AND NOT is_bot_key(kill_tags.a_steam)) GROUP BY mid, grp ORDER BY mid, grp) WHERE mid = :match_id",
-		scope: "match", format: "int", shortName: "",
-		interpretation: "A-side kills nobody answered (corpus: 18/0 alternating)",
-		rows:           8, wantValues: []float64{18, 0, 18, 0, 0, 18, 0, 18},
 		wantLabels: eightLabels,
 	},
 	{
