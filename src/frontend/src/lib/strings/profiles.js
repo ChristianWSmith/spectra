@@ -52,7 +52,6 @@ export const profiles = {
   aimHeading: 'Aim',
   thAimMetric: 'Metric',
   thAimValue: 'Value',
-  aimPartialCoverage: 'Partial coverage: {pct} of engagements have an encounter window',
   thMap: 'Map',
   thWins: 'Wins',
   openMapTitle: 'Open {map} matches for this player in the Library',
@@ -147,8 +146,6 @@ export const profiles = {
   p1MatchWordOne: 'match',
   p1MatchWordMany: 'matches',
   p1WinSample: '{wins} {winWord} of {n} {matchWord}',
-  p1SmallSample: 'small sample',
-  p1SmallSampleTitle: 'Small sample: the value is shown, read it with care',
 
   // P2 trend (DESIGN 5.6): the chart, its legend, tooltip and outcome strip.
   trendLegendMatch: 'Match',

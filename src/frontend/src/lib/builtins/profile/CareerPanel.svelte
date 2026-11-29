@@ -1,5 +1,5 @@
 <script>
-  import { loadThen, whileCurrent, liveMetrics, fmtMetric, fmtInt, DASH, S, StatCard, MetricCell, loadProfile, readCell, smallSample } from 'spectra/helpers';
+  import { loadThen, whileCurrent, liveMetrics, fmtMetric, fmtInt, DASH, S, StatCard, MetricCell, loadProfile, readCell } from 'spectra/helpers';
   // Summary cells (builtin profile panel, DESIGN 5.5): the six headline rates,
   // each a stored career metric for the context's player. A cell shows its
   // value(s), a sample line from a stored count metric, and the baseline line.
@@ -113,8 +113,6 @@
         title: parts[0].pres.title,
         parts,
         sampleText,
-        // The small-sample badge (DESIGN 5.5): the value stays, the badge marks it.
-        small: n != null && smallSample(n),
         trend: c.trend,
       });
     }
@@ -131,7 +129,6 @@
         label={cell.label}
         labelTitle={cell.doc}
         title={cell.title}
-        badge={cell.small ? smallBadge : null}
         onclick={cell.trend ? openTrend : null}
       >
         {#snippet valueSlot()}
@@ -149,22 +146,9 @@
   </div>
 </div>
 
-{#snippet smallBadge()}
-  <span class="prof-small" title={S.profiles.p1SmallSampleTitle}>{S.profiles.p1SmallSample}</span>
-{/snippet}
-
 <style>
   .prof-pair-sep {
     margin: 0 4px;
-  }
-  .prof-small {
-    margin-left: 6px;
-    font-size: 10px;
-    text-transform: none;
-    border: 1px solid currentColor;
-    border-radius: 3px;
-    padding: 0 3px;
-    opacity: 0.8;
   }
   .prof-sample,
   .prof-baseline {

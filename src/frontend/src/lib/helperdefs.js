@@ -320,6 +320,6 @@ export { S };
 // Spec formatters (specformat.js, DESIGN 7.9): the Profile and Match formats. A missing value is the dash.
 export { rate, ratio, perRound, adr, ms, angle, money, count, delta, duration, date } from './specformat.js';
 // Value-cell states (displaystate.js, DESIGN 7.3). cellText is not re-exported here: panelhelpers.js already exports a cellText.
-export { INSUFFICIENT, cellState, smallSample, hatchedZone } from './displaystate.js';
+export { cellState } from './displaystate.js';
 // Profile scope controls as URL state (profilescope.js, DESIGN 5.2).
 export { PROFILE_SCOPE_DEFAULTS, parseProfileScope, profileScopeQuery, profileScopeChips } from './profilescope.js';
