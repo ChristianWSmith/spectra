@@ -98,10 +98,7 @@ writeFileSync(
 export async function getMapPackStatus() { return stub().status; }
 export async function getIconManifest() { return stub().icons; }
 export async function getSoundManifest() { return stub().sounds; }
-export async function extractMapPacks(cs2Dir) { return stub().extractMapPacks(cs2Dir); }
-export async function extractIcons(cs2Dir) { return stub().extractIcons(cs2Dir); }
-export async function extractSounds(cs2Dir) { return stub().extractSounds(cs2Dir); }
-export async function extractWeaponData(cs2Dir) { return stub().extractWeaponData(cs2Dir); }
+export async function extractAll(cs2Dir) { return stub().extractAll(cs2Dir); }
 export async function setCS2Dir(path) {
   const s = stub();
   (s.setCS2DirCalls ||= []).push(path);
@@ -220,10 +217,17 @@ const allPresent = () => ({
   sounds: { extracted: true, count: 45, sounds: {} },
   setCS2DirCalls: [],
   chooseDir: '',
-  extractMapPacks: async () => ({ maps: ['de_mirage'], errors: [] }),
-  extractIcons: async () => ({ count: 120, note: '' }),
-  extractSounds: async () => ({ count: 45, note: '' }),
-  extractWeaponData: async () => ({ count: 62, errors: [] }),
+  // One ExtractAll call runs every kind (Go's ExtractAllOutcome report).
+  extractAll: async () => ({
+    cs2Dir: '',
+    steps: [
+      { name: 'map packs', count: 1, items: ['de_mirage'], errors: [] },
+      { name: 'render geometry', count: 1, items: [], errors: [] },
+      { name: 'icons', count: 120, items: [], errors: [] },
+      { name: 'sounds', count: 45, items: [], errors: [] },
+      { name: 'weapons', count: 62, items: [], errors: [] },
+    ],
+  }),
 });
 // A stub whose status is a fresh copy, so one case cannot leak into the next.
 const withStatus = (patch, base = allPresent()) => ({
@@ -301,18 +305,22 @@ check('still open (kinds still missing)', open());
 console.log('F. reading keeps the screen up until every kind is present');
 let finish;
 globalThis.__stub = withStatus({ maps: [], shapes: false }, { ...allPresent(), icons: { extracted: false }, sounds: { extracted: false } });
-globalThis.__stub.extractMapPacks = async () => {
+globalThis.__stub.extractAll = async () => {
+  // The map data kind's read gates the run; the other kinds land after it.
   await new Promise((r) => (finish = r));
   globalThis.__stub.status = { ...globalThis.__stub.status, maps: ['de_mirage'], shapes: true };
-  return { maps: ['de_mirage'], errors: [] };
-};
-globalThis.__stub.extractIcons = async () => {
   globalThis.__stub.icons = { extracted: true, count: 10, icons: {} };
-  return { count: 10, note: '' };
-};
-globalThis.__stub.extractSounds = async () => {
   globalThis.__stub.sounds = { extracted: true, count: 5, sounds: {} };
-  return { count: 5, note: '' };
+  return {
+    cs2Dir: '',
+    steps: [
+      { name: 'map packs', count: 1, items: ['de_mirage'], errors: [] },
+      { name: 'render geometry', count: 1, items: [], errors: [] },
+      { name: 'icons', count: 10, items: [], errors: [] },
+      { name: 'sounds', count: 5, items: [], errors: [] },
+      { name: 'weapons', count: 62, items: [], errors: [] },
+    ],
+  };
 };
 await maybePrompt();
 check('opens for the read', open());
@@ -330,7 +338,7 @@ check('active is false after the read', globalThis.__active() === false);
 
 console.log('G. a failed read stays on the screen with its error');
 globalThis.__stub = withStatus({ maps: [] }, { ...allPresent(), icons: { extracted: false }, sounds: { extracted: true } });
-globalThis.__stub.extractMapPacks = async () => {
+globalThis.__stub.extractAll = async () => {
   throw new Error('vpk open failed');
 };
 await maybePrompt();

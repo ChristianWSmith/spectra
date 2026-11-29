@@ -178,7 +178,9 @@ export const VoiceService = {
   GetVoiceIndex: rec('GetVoiceIndex'),
 };
 export const MapPackService = {
-  // Radar extraction (lib/assets.test.js drives the three-family run).
+  // The one in-app extraction (lib/assets.test.js drives it), then the
+  // per-family methods the Replay/Settings wrappers still use.
+  ExtractAll: rec('ExtractAll'),
   ExtractMapPacks: rec('ExtractMapPacks'),
   ExtractWeaponData: rec('ExtractWeaponData'),
 };

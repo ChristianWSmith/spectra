@@ -41,10 +41,10 @@ const cs2NotFound = "Counter-Strike 2 not found"
 // useful (map names, icon names, sound names). Errors holds the per-item
 // and fatal problems; a non-empty Errors means the step did not fully succeed.
 type extractStep struct {
-	Name   string
-	Count  int
-	Items  []string
-	Errors []string
+	Name   string   `json:"name"`
+	Count  int      `json:"count"`
+	Items  []string `json:"items"`
+	Errors []string `json:"errors"`
 }
 
 // extractReport is the outcome of runCS2Extraction, one entry per step in

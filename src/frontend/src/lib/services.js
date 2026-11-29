@@ -1257,6 +1257,22 @@ export function setCS2Dir(path) {
 }
 export function chooseCS2Dir() { return MapPackService.ChooseCS2Dir(); }
 
+// extractAll is THE in-app CS2 extraction: one call into
+// MapPackService.ExtractAll, which runs the same runCS2Extraction the CLI
+// runs (map packs + render geometry, icons, sounds, weapons). Resolves with
+// the step report {cs2Dir, steps: [{name, count, items, errors}]}. The
+// icon and sound memos reset on success, as their own wrappers did.
+export function extractAll(cs2Dir) {
+  return runWork(
+    'assets',
+    MapPackService.ExtractAll(cs2Dir || '').then((r) => {
+      resetIconManifest();
+      resetSoundManifest();
+      return r;
+    }),
+  );
+}
+
 // extractWeaponData writes weapons.json (the weapon stats the analytics
 // read) from the same install. Part of the one in-app extraction
 // (ASSET_FAMILIES in assets.js), so the required screen waits for it.

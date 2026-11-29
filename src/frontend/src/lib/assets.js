@@ -1,74 +1,67 @@
 import { plural } from './fmt.js';
-// assets.js — THE shared CS2 asset-extraction driver: the three-family
-// sequence (map data → icons → sounds), the step
-// labels the ONE progress widget (StatusChip) renders, the
-// spectra:asset-progress family each step's payloads carry, and the
-// aggregated outcome wording. Settings' CS2 assets section and the
-// launch prompt (MapPackPrompt.svelte) both run it — one home for the
-// step order, the per-family aggregation and the result message, so the
-// two surfaces can never drift apart.
+// assets.js — THE shared CS2 asset-extraction driver: ONE call into the
+// app's single extraction entry point (MapPackService.ExtractAll, the same
+// runCS2Extraction the CLI runs), the kind labels the ONE progress widget
+// (StatusChip) renders, the spectra:asset-progress family each kind's
+// payloads carry, and the aggregated outcome wording. Settings' CS2 assets
+// section and the launch prompt (MapPackPrompt.svelte) both run it — one
+// home for the per-kind aggregation and the result message, so the two
+// surfaces can never drift apart.
 //
-// All three extractors serialize on the Go side (mappack's extractMu),
-// so a run started here simply queues behind Replay's background icon
-// auto-extract or another surface's run. Valve IP stays local — see
-// internal/mappack.
-import { extractMapPacks, extractIcons, extractSounds, extractWeaponData, errText } from './services.js';
-// The held failure line behind the floating indicator (Q2): the three
-// extractors are wrapped runWork('assets', …) inside services.js, but
-// THIS function resolves {error} instead of rejecting, so the aggregated
-// outcome is reported here — the one place it is computed.
+// The Go side serializes extraction (mappack's extractMu), so a run started
+// here simply queues behind Replay's background icon auto-extract or another
+// surface's run. Valve IP stays local — see internal/mappack.
+import { extractAll, onAssetProgress, errText } from './services.js';
+// The held failure line behind the floating indicator (Q2): extractAll is
+// wrapped runWork('assets', …) inside services.js, but THIS function resolves
+// {error} instead of rejecting, so the aggregated outcome is reported here —
+// the one place it is computed.
 import { reportWorkError } from './workstate.svelte.js';
 
-// The three families in extraction order. `label` is the step text the
-// caller shows while the family runs; `family` is the payload family
-// that step's extractor emits on spectra:asset-progress (mappackservice.go's
-// shared emitter — all three emit now), which the renderers gate their
-// determinate bar on through assetFamilyForStep; `failKey` prefixes that
-// family's entry in the aggregated error; `noun` is the singular result
-// word ("3 maps", "1 icon").
+// The four kinds in screen order. `label` is the step text the caller shows
+// while the kind runs; `family` is the payload family its progress events
+// carry (mappackservice.go's shared emitter), which the renderers gate their
+// determinate bar on through assetFamilyForStep; `failKey` prefixes the kind's
+// entry in the aggregated error; `noun` is the singular result word ("3 maps").
+// count/errors read the kind's result from the ExtractAll report, `by` being
+// the steps keyed by their Go step name (cs2extract.go stepName*).
 const ASSET_FAMILIES = [
   {
     family: 'map-packs',
     label: 'map data',
     failKey: 'map data',
     noun: 'map',
-    run: (dir) => extractMapPacks(dir),
-    count: (out) => (out && out.maps ? out.maps.length : 0),
-    errors: (out) => (out && out.errors) || [],
+    // Map data = the radar packs (the count) plus the sight-line geometry the
+    // encounter work reads, which the same kind reports on failure.
+    count: (by) => by['map packs']?.count || 0,
+    errors: (by) => [...(by['map packs']?.errors || []), ...(by['render geometry']?.errors || [])],
   },
   {
     family: 'icons',
     label: 'icons',
     failKey: 'icons',
     noun: 'icon',
-    run: (dir) => extractIcons(dir),
-    // count = the equipment + notice set PLUS the map logos (Go's
-    // IconManifest splits them: Count stays equipment-only for
-    // Settings' "Equipment" row, MapCount carries the maps), so
-    // "Extracted N icons" never under-reports what this family wrote.
-    count: (out) => ((out && out.count) || 0) + ((out && out.mapCount) || 0),
-    errors: (out) => (out && out.note ? [out.note] : []),
+    // The step's count is everything it wrote (equipment, notice and map logos).
+    count: (by) => by.icons?.count || 0,
+    errors: (by) => by.icons?.errors || [],
   },
   {
     family: 'sounds',
     label: 'sounds',
     failKey: 'sounds',
     noun: 'sound',
-    run: (dir) => extractSounds(dir),
-    count: (out) => (out && out.count) || 0,
-    errors: (out) => (out && out.note ? [out.note] : []),
+    count: (by) => by.sounds?.count || 0,
+    errors: (by) => by.sounds?.errors || [],
   },
   {
-    // The weapon stats (weapons.json) come from the same install, through
-    // the same shared extraction the CLI runs (cs2extract.go). No progress
-    // payload: the step is one read, so the renderers keep the indeterminate bar.
+    // The weapon stats (weapons.json). No progress payload: the step is one
+    // read, so the renderers keep the indeterminate bar.
     family: 'weapons',
     label: 'weapons',
     failKey: 'weapons',
     noun: 'weapon',
-    run: (dir) => extractWeaponData(dir),
-    count: (out) => (out && out.count) || 0,
-    errors: (out) => (out && out.errors) || [],
+    count: (by) => by.weapons?.count || 0,
+    errors: (by) => by.weapons?.errors || [],
   },
 ];
 
@@ -83,32 +76,53 @@ export function assetFamilyForStep(label) {
   return ASSET_FAMILIES.find((f) => f.label === label)?.family || '';
 }
 
-// extractAllAssets runs the three extractions SEQUENTIALLY (one call
-// into the shared Go lock at a time) under the caller's busy gate:
-// onStep(label) fires before each family starts (the caller clears the
-// label when the run ends), and every part is attempted even when an
-// earlier one fails. Resolves with:
+// extractAllAssets runs the ONE in-app extraction (extractAll: a single call,
+// the same steps the CLI runs) under the caller's busy gate. The call runs the
+// kinds in order, so onStep(label) fires with the kind's label when its first
+// progress payload arrives (map data is armed before the call); the caller
+// clears the label when the run ends. Every kind is reported even when an
+// earlier one fails, and a rejected call fails every kind with its error.
+// Resolves with:
 //   msg    — "Extracted 3 maps, 120 icons, 45 sounds." ("" when
 //            nothing succeeded), and
-//   error  — the aggregated failure text ("" when every part succeeded),
-//            or "Nothing extracted." when no family reported anything.
-// The caller owns the busy flag, the progress subscription and the
-// post-run refreshes — this function only sequences and aggregates.
+//   error  — the aggregated failure text ("" when every kind succeeded),
+//            or "Nothing extracted." when no kind reported anything.
+// The caller owns the busy flag, the post-run refreshes and the screen's
+// rules — this function only runs the call and aggregates.
 export async function extractAllAssets({ dir = '', onStep = () => {} } = {}) {
+  let current = '';
+  const enter = (label) => {
+    if (label === current) return;
+    current = label;
+    onStep(label);
+  };
+  enter(ASSET_FAMILIES[0].label);
+  const off = onAssetProgress((p) => {
+    const fam = ASSET_FAMILIES.find((f) => f.family === p?.family);
+    if (fam) enter(fam.label);
+  });
+  let report = null;
+  let runError = '';
+  try {
+    report = await extractAll(dir);
+  } catch (e) {
+    runError = errText(e) || 'extraction failed';
+  } finally {
+    off();
+  }
+  const by = Object.fromEntries(((report && report.steps) || []).map((s) => [s.name, s]));
   const done = [];
   const failed = [];
   for (const fam of ASSET_FAMILIES) {
-    onStep(fam.label);
-    try {
-      const out = await fam.run(dir);
-      const n = fam.count(out);
-      const errs = fam.errors(out);
-      if (n > 0) done.push(`${n} ${fam.noun}${plural(n)}`);
-      if (errs.length) failed.push(`${fam.failKey}: ${errs[0]}`);
-      else if (n === 0) failed.push(`${fam.failKey}: nothing extracted`);
-    } catch (e) {
-      failed.push(`${fam.failKey}: ${errText(e)}`);
+    if (runError) {
+      failed.push(`${fam.failKey}: ${runError}`);
+      continue;
     }
+    const n = fam.count(by);
+    const errs = fam.errors(by);
+    if (n > 0) done.push(`${n} ${fam.noun}${plural(n)}`);
+    if (errs.length) failed.push(`${fam.failKey}: ${errs[0]}`);
+    else if (n === 0) failed.push(`${fam.failKey}: nothing extracted`);
   }
   const msg = done.length ? `Extracted ${done.join(', ')}.` : '';
   const error = failed.length

@@ -3,8 +3,8 @@
 // determinate spectra:asset-progress bar on, pinned to the Go emitter's
 // payload families (mappackservice.go assetFamilyMapPacks /
 // assetFamilyIcons / assetFamilySounds — a rename on either side must
-// fail here), plus extractAllAssets' fixed step order, dir forwarding
-// and aggregated counts-only result line.
+// fail here), plus extractAllAssets' single ExtractAll call, dir
+// forwarding, the report→kind aggregation and the counts-only result line.
 //
 // services.js is loaded against TEST STUBS for its two runtime
 // dependencies (test/stubs/) — the real bindings talk to a live Wails
@@ -29,9 +29,21 @@ registerHooks({
 
 const assets = await import('./assets.js');
 const bindings = await import('../../test/stubs/bindings.mjs');
-// The weapon family runs in every full extraction; a default success keeps
-// the per-family assertions below about their own families.
-bindings.handlers.ExtractWeaponData = () => ({ count: 62, errors: [] });
+const runtime = await import('../../test/stubs/wails-runtime.mjs');
+
+// The ExtractAll report (Go's ExtractAllOutcome): one step per Go step name
+// (cs2extract.go stepName*), in run order. step(name, count, errors) builds
+// one; report(...) wraps them. Defaults are clean successes.
+const step = (name, count = 0, errors = [], items = []) => ({ name, count, items, errors });
+const report = (steps) => ({ cs2Dir: '/games/cs2', steps });
+const fullRun = () => report([
+  step('map packs', 2, [], ['de_mirage', 'de_nuke']),
+  step('render geometry', 2),
+  step('icons', 120),
+  step('sounds', 45),
+  step('weapons', 62),
+]);
+bindings.handlers.ExtractAll = () => fullRun();
 
 test('assetFamilyForStep: every step label maps to its Go-emitted payload family', () => {
   // The wire values are the Go consts in mappackservice.go — all three
@@ -47,11 +59,9 @@ test('assetFamilyForStep: every step label maps to its Go-emitted payload family
   assert.equal(assets.assetFamilyForStep('something else'), '');
 });
 
-test('extractAllAssets: fixed step order, dir forwarded, counts-only result', async () => {
+test('extractAllAssets: one ExtractAll call, dir forwarded, counts-only result', async () => {
   bindings.resetCalls();
-  bindings.handlers.ExtractMapPacks = () => ({ maps: ['de_mirage', 'de_nuke'], errors: [] });
-  bindings.handlers.ExtractIcons = () => ({ count: 120, note: '' });
-  bindings.handlers.ExtractSounds = () => ({ count: 45, note: '' });
+  bindings.handlers.ExtractAll = () => fullRun();
 
   const steps = [];
   const out = await assets.extractAllAssets({
@@ -59,24 +69,24 @@ test('extractAllAssets: fixed step order, dir forwarded, counts-only result', as
     onStep: (label) => steps.push(label),
   });
 
-  assert.deepEqual(steps, ['map data', 'icons', 'sounds', 'weapons']);
-  assert.deepEqual(
-    bindings.calls.map((c) => c.method),
-    ['ExtractMapPacks', 'ExtractIcons', 'ExtractSounds', 'ExtractWeaponData'],
-  );
-  for (const c of bindings.calls) assert.equal(c.args[0], '/games/cs2');
+  // No progress payload in this run: only the armed first kind is reported.
+  assert.deepEqual(steps, ['map data']);
+  assert.deepEqual(bindings.calls.map((c) => c.method), ['ExtractAll']);
+  assert.deepEqual(bindings.calls[0].args, ['/games/cs2']);
   assert.equal(out.msg, 'Extracted 2 maps, 120 icons, 45 sounds, 62 weapons.');
   assert.equal(out.error, '');
 });
 
-test('extractAllAssets: the icons count folds in the map logos (never under-reports)', async () => {
+test('extractAllAssets: the icons count is the step count (map logos included)', async () => {
   bindings.resetCalls();
-  bindings.handlers.ExtractMapPacks = () => ({ maps: ['de_mirage'], errors: [] });
-  // Go's IconManifest splits the family: count = equipment + notice,
-  // mapCount = the map logos. The result line reports what the run
-  // WROTE, so both halves add up.
-  bindings.handlers.ExtractIcons = () => ({ count: 55, mapCount: 26, note: '' });
-  bindings.handlers.ExtractSounds = () => ({ count: 45, note: '' });
+  // The Go icons step counts everything it wrote, map logos among them.
+  bindings.handlers.ExtractAll = () => report([
+    step('map packs', 1, [], ['de_mirage']),
+    step('render geometry', 1),
+    step('icons', 81),
+    step('sounds', 45),
+    step('weapons', 62),
+  ]);
 
   const out = await assets.extractAllAssets({ dir: '' });
 
@@ -84,18 +94,69 @@ test('extractAllAssets: the icons count folds in the map logos (never under-repo
   assert.equal(out.error, '');
 });
 
-test('extractAllAssets: a failing family is aggregated, the rest still run', async () => {
+test('extractAllAssets: a failing kind is aggregated, the rest still reported', async () => {
   bindings.resetCalls();
-  bindings.handlers.ExtractMapPacks = () => ({ maps: [], errors: ["de_mirage: decode failed"] });
-  bindings.handlers.ExtractIcons = () => ({ count: 0, note: 'VPK unreadable' });
-  bindings.handlers.ExtractSounds = () => ({ count: 5, note: '' });
+  bindings.handlers.ExtractAll = () => report([
+    step('map packs', 0, ['de_mirage: decode failed']),
+    step('render geometry', 0),
+    step('icons', 0, ['VPK unreadable']),
+    step('sounds', 5),
+    step('weapons', 62),
+  ]);
 
   const out = await assets.extractAllAssets({ dir: '' });
 
-  assert.deepEqual(
-    bindings.calls.map((c) => c.method),
-    ['ExtractMapPacks', 'ExtractIcons', 'ExtractSounds', 'ExtractWeaponData'],
-  );
+  assert.deepEqual(bindings.calls.map((c) => c.method), ['ExtractAll']);
   assert.equal(out.msg, 'Extracted 5 sounds, 62 weapons.');
   assert.equal(out.error, 'map data: de_mirage: decode failed; icons: VPK unreadable.');
+});
+
+test('extractAllAssets: sight-line failures fail the map data kind', async () => {
+  bindings.resetCalls();
+  bindings.handlers.ExtractAll = () => report([
+    step('map packs', 2),
+    step('render geometry', 1, ['de_nuke: geometry missing']),
+    step('icons', 120),
+    step('sounds', 45),
+    step('weapons', 62),
+  ]);
+
+  const out = await assets.extractAllAssets({ dir: '' });
+
+  assert.equal(out.msg, 'Extracted 2 maps, 120 icons, 45 sounds, 62 weapons.');
+  assert.equal(out.error, 'map data: de_nuke: geometry missing.');
+});
+
+test('extractAllAssets: a rejected call fails every kind with its error', async () => {
+  bindings.resetCalls();
+  bindings.handlers.ExtractAll = () => {
+    throw new Error('backend gone');
+  };
+
+  const out = await assets.extractAllAssets({ dir: '' });
+
+  assert.equal(out.msg, '');
+  assert.equal(
+    out.error,
+    'map data: backend gone; icons: backend gone; sounds: backend gone; weapons: backend gone.',
+  );
+});
+
+test('extractAllAssets: onStep follows the progress families as the run advances', async () => {
+  bindings.resetCalls();
+  bindings.handlers.ExtractAll = () => {
+    runtime.fire('spectra:asset-progress', { family: 'map-packs', stage: 'extract', done: 1, total: 2 });
+    runtime.fire('spectra:asset-progress', { family: 'map-packs', stage: 'extract', done: 2, total: 2 });
+    runtime.fire('spectra:asset-progress', { family: 'icons', stage: 'extract', done: 1, total: 3 });
+    runtime.fire('spectra:asset-progress', { family: 'sounds', stage: 'extract', done: 1, total: 3 });
+    return fullRun();
+  };
+
+  const steps = [];
+  const out = await assets.extractAllAssets({ dir: '', onStep: (label) => steps.push(label) });
+
+  // Each kind is armed once, on its first payload; the repeat map payload
+  // does not re-arm it, and weapons (no payload) is never armed.
+  assert.deepEqual(steps, ['map data', 'icons', 'sounds']);
+  assert.equal(out.error, '');
 });

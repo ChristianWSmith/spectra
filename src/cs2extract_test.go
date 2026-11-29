@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"os"
 	"slices"
 	"strings"
@@ -60,5 +61,46 @@ func TestAssetsReadyWantsWeaponData(t *testing.T) {
 	}
 	if !weaponDataReady() {
 		t.Error("weaponDataReady = false after writing weapons.json")
+	}
+}
+
+// TestExtractAllReportShape pins the ExtractAll DTO the frontend reads: one
+// step per cs2ExtractOrder entry, in order, each carrying its name, count,
+// items and errors under the wire keys assets.js relies on. With no install
+// (cs2Dir "") every step reports the not-found error and nothing is written.
+func TestExtractAllReportShape(t *testing.T) {
+	out := (&MapPackService{}).extractAll("", nil)
+	if out.CS2Dir != "" {
+		t.Errorf("CS2Dir = %q, want empty", out.CS2Dir)
+	}
+	if len(out.Steps) != len(cs2ExtractOrder) {
+		t.Fatalf("got %d steps, want %d", len(out.Steps), len(cs2ExtractOrder))
+	}
+	for i, st := range out.Steps {
+		if st.Name != cs2ExtractOrder[i] {
+			t.Errorf("step %d name = %q, want %q", i, st.Name, cs2ExtractOrder[i])
+		}
+		if st.Count != 0 || len(st.Items) != 0 || len(st.Errors) != 1 || st.Errors[0] != cs2NotFound {
+			t.Errorf("step %q = %+v, want only the not-found error", st.Name, st)
+		}
+	}
+
+	raw, err := json.Marshal(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var wire struct {
+		Steps []struct {
+			Name   string   `json:"name"`
+			Count  int      `json:"count"`
+			Items  []string `json:"items"`
+			Errors []string `json:"errors"`
+		} `json:"steps"`
+	}
+	if err := json.Unmarshal(raw, &wire); err != nil {
+		t.Fatal(err)
+	}
+	if len(wire.Steps) != len(cs2ExtractOrder) || wire.Steps[len(wire.Steps)-1].Name != stepNameWeapons {
+		t.Errorf("wire steps = %+v, want %d steps ending in weapons", wire.Steps, len(cs2ExtractOrder))
 	}
 }

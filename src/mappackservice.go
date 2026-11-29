@@ -219,6 +219,57 @@ func (s *MapPackService) ExtractWeaponData(cs2Dir string) WeaponDataOutcome {
 	return WeaponDataOutcome{Count: st.Count, Errors: st.Errors, Path: data.WeaponDataPath()}
 }
 
+// ExtractAllOutcome is returned by ExtractAll: the one in-app CS2 extraction
+// (the same runCS2Extraction the CLI calls), one entry per step in run order.
+type ExtractAllOutcome struct {
+	CS2Dir string               `json:"cs2Dir"`
+	Steps  []ExtractStepOutcome `json:"steps"`
+}
+
+// ExtractStepOutcome is one step of ExtractAll: its run-order name (the
+// CLI's labels: "map packs", "render geometry", "icons", "sounds",
+// "weapons"), what it wrote, and its errors (a non-empty Errors means the
+// step did not fully succeed).
+type ExtractStepOutcome struct {
+	Name   string   `json:"name"`
+	Count  int      `json:"count"`
+	Items  []string `json:"items"`
+	Errors []string `json:"errors"`
+}
+
+// ExtractAll runs the whole CS2 extraction in one call: the app's single
+// entry point, the same steps and budget the CLI runs (runCS2Extraction).
+// cs2Dir empty = auto-detect / manual pref. Per-item progress rides the
+// shared spectra:asset-progress emitter, one throttled callback per family.
+func (s *MapPackService) ExtractAll(cs2Dir string) ExtractAllOutcome {
+	if cs2Dir == "" {
+		manual, _ := s.kvs.Get(prefsMapPackCS2PathKey).(string)
+		cs2Dir = mappack.FindCS2(manual)
+	}
+	return s.extractAll(cs2Dir, s.app)
+}
+
+// extractAll is the testable core of ExtractAll: the caller has resolved
+// cs2Dir; app (nil in tests = no emission) feeds the progress emitters.
+func (s *MapPackService) extractAll(cs2Dir string, app *application.App) ExtractAllOutcome {
+	emit := map[string]func(done, total int){
+		assetFamilyMapPacks: assetProgressFor(app, assetFamilyMapPacks),
+		assetFamilyIcons:    assetProgressFor(app, assetFamilyIcons),
+		assetFamilySounds:   assetProgressFor(app, assetFamilySounds),
+	}
+	progress := func(family string, done, total int) {
+		if fn := emit[family]; fn != nil {
+			fn(done, total)
+		}
+	}
+	rep := runCS2Extraction(cs2Dir, progress, s.budget)
+	out := ExtractAllOutcome{CS2Dir: rep.CS2Dir}
+	for _, st := range rep.Steps {
+		out.Steps = append(out.Steps, ExtractStepOutcome(st))
+	}
+	return out
+}
+
 // bundledMapMeta returns the repo-committed meta.json for mapName out of
 // the embedded frontend build: frontend/public/maps is copied verbatim
 // into frontend/dist by Vite, and main.go embeds that dist — the very
