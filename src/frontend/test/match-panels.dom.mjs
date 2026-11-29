@@ -1106,6 +1106,13 @@ check('Q: the shared stylesheet freezes the first body cell and the header corne
   styleCss.includes('.data-table.freeze-first > thead > tr:first-child > th:first-child'));
 check('Q: the replay clip pulse is off under prefers-reduced-motion',
   /@media \(prefers-reduced-motion: reduce\) \{\s*\.chip\.clip-state\.recording \{\s*animation: none;/.test(motionCss));
+check('DESIGN 11: the spinners and the indeterminate bar slow under prefers-reduced-motion',
+  /@media \(prefers-reduced-motion: reduce\) \{\s*\.chip-bar-fill\.indeterminate \{\s*animation-duration:/.test(styleCss) &&
+  /@media \(prefers-reduced-motion: reduce\) \{\s*\.chip-spin,/.test(styleCss));
+check('DESIGN 11: focusable rows, interactive chips and chart points have a --focus :focus-visible ring',
+  /tr\.clickable:focus-visible > td \{[^}]*var\(--focus\)/.test(styleCss) &&
+  /button\.chip:focus-visible \{[^}]*var\(--focus\)/.test(styleCss) &&
+  /\.econ-hit:focus-visible \{[^}]*var\(--focus\)/.test(styleCss));
 
 unmountAll();
 console.log(failures === 0 && escaped.length === 0 ? 'ALL PASS' : `FAILURES: ${failures}, escaped: ${escaped.length}`);

@@ -34,7 +34,7 @@
   --overlay-55: rgba(0, 0, 0, 0.55);
   --overlay-60: rgba(0, 0, 0, 0.6);
   --text: #cccccc; /* terminal/default foreground */
-  --muted: #969696; /* descriptions, placeholders */
+  --muted: #989898; /* descriptions, placeholders (was #969696: 4.40:1 on input-bg #313131, now 4.51:1) */
   /* Brand pair — VS Code's #007ACC/#0078d4 substitutions */
   --brand: #28397f;
   --brand-hover: #334892; /* lightened, per button.hoverBackground dark */
@@ -544,6 +544,31 @@ textarea.mono {
 .round-cell:focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: 1px;
+}
+
+/* DESIGN 11: focusable rows, interactive chips and chart points show the same --focus ring as .btn.
+   A table row takes an inset ring on its cells (outlines on <tr> do not paint in every engine). */
+tr.clickable:focus-visible {
+  outline: none;
+}
+
+tr.clickable:focus-visible > td {
+  box-shadow:
+    inset 0 2px 0 var(--focus),
+    inset 0 -2px 0 var(--focus);
+}
+
+button.chip:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+
+.econ-hit:focus-visible {
+  outline: none;
+  stroke: var(--focus);
+  stroke-width: 2px;
+  fill: var(--focus);
+  fill-opacity: 0.15;
 }
 
 .btn.primary {
@@ -1066,6 +1091,13 @@ mark {
   }
 }
 
+/* Reduced motion: the indeterminate sweep slows to a crawl; the full-width bar stays visible. */
+@media (prefers-reduced-motion: reduce) {
+  .chip-bar-fill.indeterminate {
+    animation-duration: 4s;
+  }
+}
+
 .chip-pct {
   font-variant-numeric: tabular-nums;
 }
@@ -1122,6 +1154,15 @@ mark {
 @keyframes chip-spin {
   to {
     transform: rotate(360deg);
+  }
+}
+
+/* Reduced motion: the spinners (.chip-spin and the LoadBox busy spinner) turn at a third of the
+   speed; the ring and its accent arc stay visible. */
+@media (prefers-reduced-motion: reduce) {
+  .chip-spin,
+  .load-box.load-busy:not(:has(.load-busy))::after {
+    animation-duration: 2.7s;
   }
 }
 
