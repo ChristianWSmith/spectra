@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"math"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/ChristianWSmith/spectra/internal/store"
@@ -220,6 +221,131 @@ func TestLiveProfileSetFoldCells(t *testing.T) {
 	for _, name := range []string{"career_kpr", "career_dpr", "career_kd", "career_adr", "career_clutch_win_rate"} {
 		if v, ok := out.CellDeltas[name]; ok {
 			t.Fatalf("%s delta over an empty baseline = %v, want NULL", name, v)
+		}
+	}
+}
+
+// cloneUtilityMatch copies match 1's rows of each table into match 2 (the
+// match_id column is rewritten to 2; every other column is copied as is).
+func cloneUtilityMatch(t *testing.T, db *sql.DB, tables []string) {
+	t.Helper()
+	for _, tb := range tables {
+		info, err := db.Query(`PRAGMA table_info(` + tb + `)`)
+		if err != nil {
+			t.Fatalf("table_info %s: %v", tb, err)
+		}
+		var cols []string
+		for info.Next() {
+			var cid, notnull, pk int
+			var name, typ string
+			var dflt any
+			if err := info.Scan(&cid, &name, &typ, &notnull, &dflt, &pk); err != nil {
+				t.Fatalf("scan table_info %s: %v", tb, err)
+			}
+			cols = append(cols, name)
+		}
+		_ = info.Close()
+		var names, sel []string
+		for _, c := range cols {
+			if c == "id" {
+				continue // an autoincrement key: the copy takes new ids
+			}
+			names = append(names, c)
+			if c == "match_id" {
+				sel = append(sel, "2")
+			} else {
+				sel = append(sel, c)
+			}
+		}
+		q := `INSERT INTO ` + tb + ` (` + strings.Join(names, ", ") + `) SELECT ` + strings.Join(sel, ", ") + ` FROM ` + tb + ` WHERE match_id = 1`
+		if _, err := db.Exec(q); err != nil {
+			t.Fatalf("clone %s: %v", tb, err)
+		}
+	}
+}
+
+// TestLiveProfileUtilityBaselines: the P7 utility cells on the live path. The
+// baseline is match 1 of the utility fixture (utility_metrics_test.go header).
+// The window is match 2, a copy of match 1 with the flashes 3-10 (no blinds)
+// removed from utility_events and the teammate's kill of E3 at tick 1300
+// removed from events. Match 2 is the most recent (extracted_at), so window 1 is
+// {2} and baseline all_other is {1}.
+//
+// Match 1 (baseline) for F: flashes 10, successes 2, enemy blinds 4, blind time
+// 15270 ms, HE damage 40 over 5 HE, utility damage 41 over 4 rounds, blind kills
+// 2, flash assists 3, self-flashes 1, unused utility 0 (F is never killed).
+// Match 2 (window) for F: flashes 2 (flashes 1 and 2 only), successes 2, enemy
+// blinds 4, blind time 15270 ms, HE damage 40 over 5 HE, utility damage 41 over
+// 4 rounds, blind kills 2, flash assists 2 (the (1300, E3) kill is gone; the
+// (1100, E1) and (1400, E2) kills remain), self-flashes 1, unused 0.
+//
+//	flash success rate:          window 2/2 = 1.0;   baseline 2/10 = 0.2;   delta 0.8
+//	enemies blinded per flash:   window 4/2 = 2.0;   baseline 4/10 = 0.4;   delta 1.6
+//	enemy blind time per flash:  window 15.270/2 = 7.635; baseline 15.270/10 = 1.527; delta 6.108
+//	utility damage per round:    window 41/4 = 10.25; baseline 41/4 = 10.25; delta 0
+//	unused utility per round:    window 0/4 = 0;     baseline 0/4 = 0;      delta 0
+//	blind kills (count):         window 2;           baseline 2;            delta 0
+//	flash assists (count):       window 2;           baseline 3;            delta -1
+//	self-flashes (count):        window 1;           baseline 1;            delta 0
+func TestLiveProfileUtilityBaselines(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "profile_util.db")
+	st, err := store.Open(path)
+	if err != nil {
+		t.Fatalf("store.Open: %v", err)
+	}
+	t.Cleanup(func() {
+		_ = st.CloseRO()
+		_ = st.Close()
+	})
+	seedUtilityFixture(t, path)
+
+	db, err := sql.Open("sqlite", path+"?_pragma=busy_timeout(5000)")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = db.Close() }()
+	exec := func(q string, args ...any) {
+		t.Helper()
+		if _, err := db.Exec(q, args...); err != nil {
+			t.Fatalf("seed %q: %v", q, err)
+		}
+	}
+	exec(`INSERT INTO matches (id, path, sha256, size, map, status, side_switches, tick_rate, extracted_at) VALUES (2, 'util2.dem', 'util-sha-2', 1024, 'de_test', 'ready', 0, 64, '2026-01-02 00:00:00')`)
+	exec(`UPDATE matches SET extracted_at = '2026-01-01 00:00:00' WHERE id = 1`)
+	cloneUtilityMatch(t, db, []string{"players", "player_stats", "rounds", "round_player_sides", "player_round_stats", "utility_events", "events"})
+	exec(`DELETE FROM utility_events WHERE match_id = 2 AND kind = 'flash' AND seq > 2`)
+	exec(`DELETE FROM events WHERE match_id = 2 AND kind = 'kill' AND attacker = ? AND victim = ? AND tick = 1300`, utilMate, utilE3)
+
+	out, err := RunProfileLive(context.Background(), st, LiveScope{SteamID: utilSubject, Window: "1", Map: "all", Side: "all", Mode: "all", Baseline: "all_other"})
+	if err != nil {
+		t.Fatalf("RunProfileLive: %v", err)
+	}
+	want := map[string]float64{
+		"career_flash_success_rate":         0.8,
+		"career_enemies_blinded_per_flash":  1.6,
+		"career_enemy_blind_time_per_flash": 6.108,
+		"career_utility_damage_per_round":   0,
+		"career_unused_utility_per_round":   0,
+		"career_blind_kills":                0,
+		"career_flash_assists":              -1,
+		"career_self_flashes":               0,
+	}
+	for name, w := range want {
+		got, ok := out.CellDeltas[name]
+		if !ok || math.Abs(got-w) > 1e-9 {
+			t.Fatalf("%s delta = %v (present %v), want %v", name, got, ok, w)
+		}
+	}
+
+	// Window all against the empty baseline (match 1 and 2 are both in the window
+	// of 'all', so all_other is empty): no utility cell carries a value.
+	out, err = RunProfileLive(context.Background(), st, LiveScope{SteamID: utilSubject, Window: "all", Map: "all", Side: "all", Mode: "all", Baseline: "all_other"})
+	if err != nil {
+		t.Fatalf("RunProfileLive(all): %v", err)
+	}
+	for name := range want {
+		if _, ok := out.CellDeltas[name]; ok {
+			t.Fatalf("%s delta over an empty baseline is present, want NULL", name)
 		}
 	}
 }

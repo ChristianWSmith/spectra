@@ -45,6 +45,8 @@ export const profilePanels = {
   utilityHeading: 'Utility',
   thUtilityMetric: 'Metric',
   thUtilityValue: 'Value',
+  thUtilityBaseline: 'Minus baseline',
+  utilityNoBaseline: 'no baseline yet',
   utilityEffectGroup: 'Effect',
   utilityCostGroup: 'Cost to team',
   utilityWasteGroup: 'Waste',

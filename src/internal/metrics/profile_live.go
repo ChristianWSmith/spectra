@@ -219,10 +219,16 @@ var (
 // name the view reads, and its window-minus-baseline statement. The win-rate
 // delta (win_pct) is profileLiveWinRateDeltaSQL. The kill, damage and clutch
 // cells read the set-form folds, so they run on the same live path.
-var profileCellDeltaSQL = []struct {
+// profileCellDelta is one live cell: its metric name and window-minus-baseline
+// statement.
+type profileCellDelta struct {
 	Metric string
 	SQL    string
-}{
+}
+
+// profileCellDeltaSQL is the P1 cells plus the P7 utility cells
+// (profileUtilityCellDeltas, profile_utility_live.go).
+var profileCellDeltaSQL = append([]profileCellDelta{
 	{"career_kast", profileLiveKastDeltaSQL},
 	{"career_opening_rate", profileLiveOpeningDeltaSQL},
 	{"career_kpr", profileLiveKPRDeltaSQL},
@@ -230,7 +236,7 @@ var profileCellDeltaSQL = []struct {
 	{"career_kd", profileLiveKDDeltaSQL},
 	{"career_adr", profileLiveADRDeltaSQL},
 	{"career_clutch_win_rate", profileLiveClutchDeltaSQL},
-}
+}, profileUtilityCellDeltas...)
 
 // ProfileSet is one set of P1 summary values: the match count of the set and
 // its win rate. A rate is nil when its denominator is empty (no data is never
@@ -246,7 +252,11 @@ type ProfileSet struct {
 // baseline or either rate is empty. CellDeltas holds the window-minus-baseline
 // value of each live cell by its metric name (win_pct, career_kast,
 // career_opening_rate, career_kpr, career_dpr, career_kd, career_adr,
-// career_clutch_win_rate); a cell with no entry has no live baseline.
+// career_clutch_win_rate, and the P7 utility cells: career_flash_success_rate,
+// career_enemies_blinded_per_flash, career_enemy_blind_time_per_flash,
+// career_he_damage_per_he, career_utility_damage_per_round,
+// career_unused_utility_per_round, career_blind_kills, career_flash_assists,
+// career_self_flashes); a cell with no entry has no live baseline.
 type ProfileScopeValues struct {
 	Window       ProfileSet         `json:"window"`
 	Baseline     *ProfileSet        `json:"baseline"`
