@@ -65,11 +65,14 @@ func clutchMetric(t *testing.T, s *Store, name string, id int64) map[string]floa
 	out := map[string]float64{}
 	for rows.Next() {
 		var subj, dim string
-		var v float64
+		var v sql.NullFloat64
 		if err := rows.Scan(&subj, &dim, &v); err != nil {
 			t.Fatalf("scan %s: %v", name, err)
 		}
-		out[subj] = v
+		if !v.Valid {
+			continue // NULL: no value for this subject (under its minimum)
+		}
+		out[subj] = v.Float64
 	}
 	if err := rows.Err(); err != nil {
 		t.Fatalf("rows %s: %v", name, err)
@@ -143,10 +146,11 @@ func TestClutchRowsFixture(t *testing.T) {
 	want := map[string]map[string]float64{
 		"clutches":          {"A": 1, "B": 1},
 		"match_clutch_wins": {"A": 1, "B": 0},
-		"clutch_win_rate":   {"A": 1, "B": 0},
-		"clutch_avg_size":   {"A": 2, "B": 1},
-		"clutch_avg_hp":     {"A": 100, "B": 0},
-		"clutch_avg_equip":  {"A": 4000, "B": 3000},
+		// Both subjects have 1 clutch situation, under CLUTCH_MIN_SITUATIONS (10): NULL.
+		"clutch_win_rate":  {},
+		"clutch_avg_size":  {"A": 2, "B": 1},
+		"clutch_avg_hp":    {"A": 100, "B": 0},
+		"clutch_avg_equip": {"A": 4000, "B": 3000},
 	}
 	for name, subjects := range want {
 		gotVals := clutchMetric(t, s, name, id)

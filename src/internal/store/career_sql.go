@@ -17,10 +17,17 @@ const careerHeadPlaceholder = "{{CAREER_HEAD}}"
 // sum guarded as storedSumText defines it.
 var ratioStoredMacro = regexp.MustCompile(`\{\{RATIO_STORED:(\w+):(\w+)\}\}`)
 
+// ratioStoredFloorMacro expands `{{RATIO_STORED_FLOOR:num:den}}`: as RATIO_STORED, but the
+// denominator is floored at one (the K/D convention: a deathless subject divides by 1).
+var ratioStoredFloorMacro = regexp.MustCompile(`\{\{RATIO_STORED_FLOOR:(\w+):(\w+)\}\}`)
+
 // expandRatioMacros applies the ratio macro to a schema.sql text. It runs first
 // in seedMacroPasses, and writes its own guarded sums, so it needs no other pass.
 func expandRatioMacros(seed string) string {
-	return expandMacro(seed, ratioStoredMacro, func(g []string) string {
+	seed = expandMacro(seed, ratioStoredMacro, func(g []string) string {
 		return ratioExpr(storedSumText(g[1]), storedSumText(g[2]))
+	})
+	return expandMacro(seed, ratioStoredFloorMacro, func(g []string) string {
+		return "1.0 * " + storedSumText(g[1]) + " / MAX(" + storedSumText(g[2]) + ", 1)"
 	})
 }

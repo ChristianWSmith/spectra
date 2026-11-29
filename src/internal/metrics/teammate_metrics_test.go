@@ -289,15 +289,6 @@ func TestTeammateWinRateWithoutTeammateIsRoundLevel(t *testing.T) {
 	})
 }
 
-// Difference, percentage points: 0.70 - 1/6 = 0.5333...; E stays NULL.
-func TestTeammateWinRateDifference(t *testing.T) {
-	st := teamFixtureStore(t)
-	wantTeamValues(t, "teammate_win_diff", runTeamSeed(t, st, "teammate_win_diff"), map[string]*float64{
-		teamA: fp(35.0/50.0 - 5.0/30.0),
-		teamE: nil,
-	})
-}
-
 // Kills of opponent: C 4 (3 in match 1, 1 in match 2), D 3. The bot Z and the
 // teammate A never appear; the team kill at match 1 round 8 is not a kill.
 func TestMatchupKillsOfOpponent(t *testing.T) {

@@ -250,7 +250,6 @@ var schemaSeededBuiltins = map[string]struct{ scope, format, shortName string }{
 	// 4.11 teammate and 4.12 matchup seeds (2026-11-28), profile scope.
 	"teammate_win_with":    {"profile", "percent", ""},
 	"teammate_win_without": {"profile", "percent", ""},
-	"teammate_win_diff":    {"profile", "percent", ""},
 	"matchup_kills":        {"profile", "int", ""},
 	"matchup_deaths":       {"profile", "int", ""},
 	"matchup_kd":           {"profile", "float2", ""},
@@ -714,12 +713,12 @@ func TestListMetricsPageWindowsTileListOrder(t *testing.T) {
 	}
 
 	ref := metricRowsRef(t, s)
-	if len(ref) != 443 {
-		t.Fatalf("reference list = %d rows, want 443 (210 builtins + 230 user + 3 plugin)", len(ref))
+	if len(ref) != 442 {
+		t.Fatalf("reference list = %d rows, want 442 (209 builtins + 230 user + 3 plugin)", len(ref))
 	}
 	sizes, got := walkMetricPage(t, s, "", "", "", 0, ListMetricsPageSize)
-	if len(sizes) != 5 || sizes[0] != 100 || sizes[1] != 100 || sizes[2] != 100 || sizes[3] != 100 || sizes[4] != 43 {
-		t.Errorf("window sizes = %v, want [100 100 100 100 43] (443 rows)", sizes)
+	if len(sizes) != 5 || sizes[0] != 100 || sizes[1] != 100 || sizes[2] != 100 || sizes[3] != 100 || sizes[4] != 42 {
+		t.Errorf("window sizes = %v, want [100 100 100 100 42] (442 rows)", sizes)
 	}
 	if !sameIDs(metricIDs(got), metricIDs(ref)) {
 		t.Errorf("paged ids diverge from the ListMetrics reference order")
@@ -818,14 +817,14 @@ func TestListMetricsPageCursorPositions(t *testing.T) {
 	}
 	ref := metricIDs(metricRowsRef(t, s)) // 200 builtins + 250 users
 
-	// Cursor at the 100th row in order → the remaining 360 (210 builtins +
-	// 250 users − 100; the window limit must clear the remainder: 400 > 360).
+	// Cursor at the 100th row in order → the remaining 359 (209 builtins +
+	// 250 users − 100; the window limit must clear the remainder: 400 > 359).
 	page, err := s.ListMetricsPage("", "", "", ref[99], 400)
 	if err != nil {
 		t.Fatalf("ListMetricsPage(mid): %v", err)
 	}
-	if len(page.Rows) != 360 || page.HasNext {
-		t.Errorf("mid cursor → %d rows, HasNext=%v; want 360, false", len(page.Rows), page.HasNext)
+	if len(page.Rows) != 359 || page.HasNext {
+		t.Errorf("mid cursor → %d rows, HasNext=%v; want 359, false", len(page.Rows), page.HasNext)
 	}
 	if !sameIDs(metricIDs(page.Rows), ref[100:]) {
 		t.Errorf("mid cursor rows = %v…, want the 360 ids after the cursor", metricIDs(page.Rows)[:3])
@@ -986,9 +985,9 @@ func TestListMetricsPageOriginFilter(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("ReplacePluginMetrics: %v", err)
 	}
-	ref := metricRowsRef(t, s) // 200 builtins + 5 user + 2 plugin
-	if len(ref) != 217 {
-		t.Fatalf("reference = %d rows, want 217 (210 builtins + 5 user + 2 plugin)", len(ref))
+	ref := metricRowsRef(t, s) // 209 builtins + 5 user + 2 plugin
+	if len(ref) != 216 {
+		t.Fatalf("reference = %d rows, want 216 (209 builtins + 5 user + 2 plugin)", len(ref))
 	}
 
 	// Every filter value in ONE window: exactly its checked set, in the

@@ -16,7 +16,7 @@ type metricConstant struct {
 // metricConstants is the ONE table of constants that metric SQL substitutes. Add a row
 // here to name a new threshold; an unknown name in `{{CONST:…}}` is an error at save.
 var metricConstants = map[string]metricConstant{
-	// Teammate metrics (teammate_win_with, teammate_win_without, teammate_win_diff): the
+	// Teammate metrics (teammate_win_with, teammate_win_without; the difference is a view step): the
 	// round counts a partner-side or without-partner set needs before its rate is shown.
 	"TEAMMATE_MIN_ROUNDS": {30, "rounds with a teammate, and rounds without, before a teammate win rate is shown"},
 	// Matchup metrics (matchup_kd): the opposing-side matches and rounds an opponent needs.

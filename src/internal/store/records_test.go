@@ -87,7 +87,7 @@ func TestRecordMatchKDGateNeedsTenRounds(t *testing.T) {
 	}{
 		{"nine rounds is gated out", 9, 3, 1, sql.NullFloat64{}},
 		{"ten rounds counts", 10, 6, 2, sql.NullFloat64{Float64: 3, Valid: true}},
-		{"no deaths has no ratio", 12, 4, 0, sql.NullFloat64{}},
+		{"no deaths floors the denominator at one", 12, 4, 0, sql.NullFloat64{Float64: 4, Valid: true}},
 	}
 	expr := recordRunExpr(t, s, "match_kd_gated")
 	for i, c := range cases {
