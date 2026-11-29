@@ -4,6 +4,7 @@
   import { SQL_ROSTER, SQL_SWITCHES, STATE_WORD, readUnit, cellText, kdaText } from 'spectra/helpers';
   import { isSteam } from 'spectra/helpers';
   import { LoadBox } from 'spectra/helpers';
+  import { SQL_TEAMS, namesOf, rosterOf, cellValue, sortRows, fmtMetric, DASH } from 'spectra/helpers';
 
   // Match overview cards: the five identity metrics of the match, one card
   // each, in their default order (top fragger, best ADR, most util, entry
@@ -18,8 +19,31 @@
     { metric: 'most_mvps', label: S.match.cardMostMvps },
   ];
 
+  // The stage-1 match summary: the team comparison (Team 1 = the CT side key, Team 2 =
+  // the T side key, the same side-to-team mapping the scoreboard names its teams by) and
+  // the top players by plus-minus, then ADR. Every number is a stored metric; this view
+  // only orders, groups, pages and formats them.
+  const TEAM_ROWS = [
+    { metric: 'team_rounds_won', label: S.match.summaryRoundsWon, format: 'int' },
+    { metric: 'team_pistol_won', label: S.match.summaryPistolWon, format: 'int' },
+    { metric: 'team_force_win_rate', label: S.match.summaryForceWin, format: 'percent' },
+    { metric: 'team_eco_force_win_rate', label: S.match.summaryEcoForceWin, format: 'percent' },
+    { metric: 'team_clutch_wins', label: S.match.summaryClutchWins, format: 'int' },
+    { metric: 'team_clutch_situations', label: S.match.summaryClutchSituations, format: 'int' },
+    { metric: 'team_bomb_plants', label: S.match.summaryBombPlants, format: 'int' },
+    { metric: 'team_bomb_defuses', label: S.match.summaryBombDefuses, format: 'int' },
+  ];
+  const TOP_PLAYERS = 3;
+  // The top players' order: plus-minus descending, ADR descending on ties. sortRows
+  // applies the stack's last entry as the primary key.
+  const TOP_ORDER = [
+    { key: 'adr', desc: true },
+    { key: 'plusMinus', desc: true },
+  ];
+
   let cards = $state([]);
   let ready = $state(false);
+  let summary = $state(null);
 
   async function load(matchId) {
     if (matchId == null) return { cards: [], switches: 0 };
@@ -76,6 +100,42 @@
     return { cards: out, switches };
   }
 
+  async function loadSummary(matchId) {
+    if (matchId == null) return null;
+    const [teamRows, roster, ...units] = await Promise.all([
+      spectra.query(SQL_TEAMS),
+      spectra.query(SQL_ROSTER),
+      ...TEAM_ROWS.map((r) => readUnit(spectra, r.metric)),
+      readUnit(spectra, 'plus_minus'),
+      readUnit(spectra, 'adr'),
+    ]);
+    const names = namesOf(teamRows.rows, rosterOf(roster.rows));
+    const teamUnits = units.slice(0, TEAM_ROWS.length);
+    const [plusMinus, adr] = units.slice(TEAM_ROWS.length);
+    const teams = TEAM_ROWS.map((r, i) => ({
+      key: r.metric,
+      label: r.label,
+      one: cellText(teamUnits[i], 'ct', r.format),
+      two: cellText(teamUnits[i], 't', r.format),
+    }));
+    const candidates = rosterOf(roster.rows)
+      .map((p) => ({
+        steam: p.steamId,
+        name: p.name,
+        plusMinus: cellValue(plusMinus, p.steamId),
+        adr: cellValue(adr, p.steamId),
+      }))
+      .filter((p) => p.plusMinus != null);
+    const top = sortRows(candidates, TOP_ORDER, (k, p) => p[k]).slice(0, TOP_PLAYERS).map((p) => ({
+      steam: p.steam,
+      name: p.name,
+      plusMinus: fmtMetric(p.plusMinus, 'int'),
+      adr: cellText(adr, p.steam, 'float1'),
+    }));
+    const topState = plusMinus.state === 'fresh' ? DASH : cellText(plusMinus, '', 'int');
+    return { names, teams, top, topState };
+  }
+
   $effect(
     loadForMatch(
       () => context.matchId,
@@ -83,6 +143,17 @@
       (res) => {
         cards = res.cards;
         ready = true;
+      },
+      (e) => spectra.report(e),
+    ),
+  );
+
+  $effect(
+    loadForMatch(
+      () => context.matchId,
+      loadSummary,
+      (res) => {
+        summary = res;
       },
       (e) => spectra.report(e),
     ),
@@ -122,4 +193,80 @@
       {/each}
     {/if}
   </div>
+  {#if summary}
+    <div class="match-summary">
+      <h3 class="match-summary-head">{S.match.summaryTeamsHead}</h3>
+      <table class="match-summary-teams">
+        <thead>
+          <tr>
+            <th scope="col">{S.match.summaryMetricCol}</th>
+            <th scope="col">{S.match.summaryTeam1}<span class="match-summary-name">{summary.names.ct}</span></th>
+            <th scope="col">{S.match.summaryTeam2}<span class="match-summary-name">{summary.names.t}</span></th>
+          </tr>
+        </thead>
+        <tbody>
+          {#each summary.teams as row (row.key)}
+            <tr>
+              <th scope="row">{row.label}</th>
+              <td>{row.one}</td>
+              <td>{row.two}</td>
+            </tr>
+          {/each}
+        </tbody>
+      </table>
+      <h3 class="match-summary-head">{S.match.summaryTopHead}</h3>
+      {#if summary.top.length}
+        <ol class="match-summary-top">
+          {#each summary.top as p (p.steam)}
+            <li>
+              {#if isSteam(p.steam)}
+                <ProfileLink steam={p.steam} name={p.name} nav={spectra.navigate} variant="name-link" />
+              {:else}
+                {p.name}
+              {/if}
+              <span class="match-summary-stat">{S.match.summaryPlusMinus} {p.plusMinus}</span>
+              <span class="match-summary-stat">{S.match.summaryAdr} {p.adr}</span>
+            </li>
+          {/each}
+        </ol>
+      {:else}
+        <p class="match-summary-empty">{summary.topState}</p>
+      {/if}
+    </div>
+  {/if}
 </section>
+
+<style>
+  .match-summary {
+    margin-top: 1rem;
+  }
+  .match-summary-head {
+    margin: 0.75rem 0 0.25rem;
+    font-size: 1rem;
+  }
+  .match-summary-teams {
+    width: 100%;
+    border-collapse: collapse;
+  }
+  .match-summary-teams th,
+  .match-summary-teams td {
+    padding: 0.25rem 0.5rem;
+    text-align: right;
+  }
+  .match-summary-teams th:first-child,
+  .match-summary-teams tbody th {
+    text-align: left;
+  }
+  .match-summary-name {
+    display: block;
+    font-weight: normal;
+    font-size: 0.85em;
+  }
+  .match-summary-top {
+    margin: 0;
+    padding-left: 1.5rem;
+  }
+  .match-summary-stat {
+    margin-left: 0.75rem;
+  }
+</style>
