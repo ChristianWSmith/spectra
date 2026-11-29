@@ -157,6 +157,7 @@ export const common = {
   mapDataName: 'Map data', // radar images + the map shapes for sight-line checks
   iconsName: 'Icons', // equipment and map icons
   soundsName: 'Sounds', // gun, utility, bomb and footstep sounds for the replay
+  weaponsName: 'Weapons', // weapon stats (speed, accuracy) the analytics read
   kindStateReady: 'Ready', // a kind that is present
   kindStateMissing: 'Missing', // a kind that is not present yet
   kindStateReading: 'Reading…', // the kind being read right now

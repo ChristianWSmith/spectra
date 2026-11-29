@@ -97,16 +97,9 @@ func extractSounds(cs2Dir, manual, outDir string, progress func(done, total int)
 			Note:   "Counter-Strike 2 not found (install it, or choose its folder in Settings)",
 		}
 	}
-	_, errs, err := mappack.ExtractSounds(cs2Dir, outDir, append([]mappack.ExtractOption{mappack.WithProgress(progress)}, opts...)...)
+	st := stepSounds(cs2Dir, outDir, progress, opts...)
 	m := buildSoundManifest(outDir)
-	var notes []string
-	if err != nil {
-		notes = append(notes, err.Error())
-	}
-	if len(errs) > 0 {
-		notes = append(notes, strings.Join(errs, "; "))
-	}
-	m.Note = strings.Join(notes, " — ")
+	m.Note = strings.Join(st.Errors, " — ")
 	return m
 }
 

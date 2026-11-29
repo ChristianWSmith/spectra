@@ -27,51 +27,17 @@ func runExtract(cs2Dir string) {
 	}
 	fmt.Printf("extract: CS2 install %s\n", cs2Dir)
 
-	maps, errs, err := mappack.ExtractMapPacks(cs2Dir, data.MapsDir(), mappack.WithBundledMeta(bundledMapMeta))
-	if err != nil {
-		errs = append(errs, err.Error())
-	}
-	fmt.Printf("extract: map packs %d\n", len(maps))
-	for _, e := range errs {
-		fmt.Fprintf(os.Stderr, "extract: map packs: %s\n", e)
-	}
-
-	names, errs, err := mappack.ExtractIcons(cs2Dir, data.IconsDir())
-	if err != nil {
-		errs = append(errs, err.Error())
-	}
-	fmt.Printf("extract: icons %d\n", len(names))
-	for _, e := range errs {
-		fmt.Fprintf(os.Stderr, "extract: icons: %s\n", e)
-	}
-
-	names, errs, err = mappack.ExtractSounds(cs2Dir, data.SoundsDir())
-	if err != nil {
-		errs = append(errs, err.Error())
-	}
-	fmt.Printf("extract: sounds %d\n", len(names))
-	for _, e := range errs {
-		fmt.Fprintf(os.Stderr, "extract: sounds: %s\n", e)
-	}
-
-	weaponErr := false
-	n, err := mappack.ExtractWeaponData(cs2Dir, data.WeaponDataPath())
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "extract: weapon data: %v\n", err)
-		weaponErr = true
-	} else {
-		fmt.Printf("extract: weapon data %d\n", n)
-	}
-
-	for _, m := range mappack.SupportedRenderMaps() {
-		if _, n, err := mappack.ExtractRenderGeometry(cs2Dir, m, data.RenderGeometryDir()); err != nil {
-			fmt.Fprintf(os.Stderr, "extract: render geometry %s: %v\n", m, err)
-		} else {
-			fmt.Printf("extract: render geometry %s (%d models)\n", m, n)
+	// The same steps the app runs (cs2extract.go), in the same order. The
+	// CLI has no progress sink and no budget.
+	rep := runCS2Extraction(cs2Dir, nil, nil)
+	for _, st := range rep.Steps {
+		fmt.Printf("extract: %s %d\n", st.Name, st.Count)
+		for _, e := range st.Errors {
+			fmt.Fprintf(os.Stderr, "extract: %s: %s\n", st.Name, e)
 		}
 	}
 
-	if weaponErr {
+	if rep.Failed(stepNameWeapons) {
 		os.Exit(1)
 	}
 	if ok, missing := assetsReady(); !ok {

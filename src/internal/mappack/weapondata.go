@@ -138,8 +138,18 @@ func firstNumber(v any) (float64, bool) {
 
 // ExtractWeaponData reads the weapon stats from the CS2 install and writes them
 // to outPath as JSON, keyed by weapon name. It returns the number of weapons
-// written. The file holds only the two fields analytics reads.
-func ExtractWeaponData(cs2Dir, outPath string) (int, error) {
+// written. The file holds only the two fields analytics reads. opts.WithBudget
+// takes the shared "weapons" work token for the run, the same pool the icon
+// and sound jobs draw from (acquireSharedToken).
+func ExtractWeaponData(cs2Dir, outPath string, opts ...ExtractOption) (int, error) {
+	extractMu.Lock()
+	defer extractMu.Unlock()
+	var cfg extractConfig
+	for _, opt := range opts {
+		opt(&cfg)
+	}
+	release := cfg.acquireSharedToken("weapons")
+	defer release()
 	stats, err := ReadWeaponStats(cs2Dir)
 	if err != nil {
 		return 0, err

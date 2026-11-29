@@ -180,6 +180,7 @@ export const VoiceService = {
 export const MapPackService = {
   // Radar extraction (lib/assets.test.js drives the three-family run).
   ExtractMapPacks: rec('ExtractMapPacks'),
+  ExtractWeaponData: rec('ExtractWeaponData'),
 };
 export const IconService = {
   ExtractIcons: rec('ExtractIcons'),

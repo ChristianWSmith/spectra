@@ -29,6 +29,9 @@ registerHooks({
 
 const assets = await import('./assets.js');
 const bindings = await import('../../test/stubs/bindings.mjs');
+// The weapon family runs in every full extraction; a default success keeps
+// the per-family assertions below about their own families.
+bindings.handlers.ExtractWeaponData = () => ({ count: 62, errors: [] });
 
 test('assetFamilyForStep: every step label maps to its Go-emitted payload family', () => {
   // The wire values are the Go consts in mappackservice.go — all three
@@ -36,6 +39,7 @@ test('assetFamilyForStep: every step label maps to its Go-emitted payload family
   assert.equal(assets.assetFamilyForStep('map data'), 'map-packs');
   assert.equal(assets.assetFamilyForStep('icons'), 'icons');
   assert.equal(assets.assetFamilyForStep('sounds'), 'sounds');
+  assert.equal(assets.assetFamilyForStep('weapons'), 'weapons');
   // Unknown/empty step (before onStep fires, after the run ends) matches
   // no payload family → the renderers fall back to the indeterminate bar
   // (total 0 → StatusChip's animated bar, never a fabricated percentage).
@@ -55,13 +59,13 @@ test('extractAllAssets: fixed step order, dir forwarded, counts-only result', as
     onStep: (label) => steps.push(label),
   });
 
-  assert.deepEqual(steps, ['map data', 'icons', 'sounds']);
+  assert.deepEqual(steps, ['map data', 'icons', 'sounds', 'weapons']);
   assert.deepEqual(
     bindings.calls.map((c) => c.method),
-    ['ExtractMapPacks', 'ExtractIcons', 'ExtractSounds'],
+    ['ExtractMapPacks', 'ExtractIcons', 'ExtractSounds', 'ExtractWeaponData'],
   );
   for (const c of bindings.calls) assert.equal(c.args[0], '/games/cs2');
-  assert.equal(out.msg, 'Extracted 2 maps, 120 icons, 45 sounds.');
+  assert.equal(out.msg, 'Extracted 2 maps, 120 icons, 45 sounds, 62 weapons.');
   assert.equal(out.error, '');
 });
 
@@ -76,7 +80,7 @@ test('extractAllAssets: the icons count folds in the map logos (never under-repo
 
   const out = await assets.extractAllAssets({ dir: '' });
 
-  assert.equal(out.msg, 'Extracted 1 map, 81 icons, 45 sounds.');
+  assert.equal(out.msg, 'Extracted 1 map, 81 icons, 45 sounds, 62 weapons.');
   assert.equal(out.error, '');
 });
 
@@ -90,8 +94,8 @@ test('extractAllAssets: a failing family is aggregated, the rest still run', asy
 
   assert.deepEqual(
     bindings.calls.map((c) => c.method),
-    ['ExtractMapPacks', 'ExtractIcons', 'ExtractSounds'],
+    ['ExtractMapPacks', 'ExtractIcons', 'ExtractSounds', 'ExtractWeaponData'],
   );
-  assert.equal(out.msg, 'Extracted 5 sounds.');
+  assert.equal(out.msg, 'Extracted 5 sounds, 62 weapons.');
   assert.equal(out.error, 'map data: de_mirage: decode failed; icons: VPK unreadable.');
 });

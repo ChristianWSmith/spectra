@@ -1,6 +1,6 @@
 <script>
   // The required first-run CS2 data screen (IMPLEMENTATION.md Part 5, 5.2).
-  // It gates the library: it opens whenever any of the four kinds is
+  // It gates the library: it opens whenever any of the kinds is
   // missing, cannot be dismissed (no "Not now", no Escape, no backdrop
   // close), and stays open until reading finishes with everything present.
   // Two variants: "Counter-Strike 2 not found" (the only action is "Choose
@@ -32,16 +32,16 @@
   let notFound = $state(false); // CS2 missing → the not-found variant
   let probeFailed = $state(false); // the probe itself rejected → Retry is offered
   let status = $state(null); // MapPackStatus once loaded
-  let kinds = $state({ maps: false, icons: false, sounds: false });
+  let kinds = $state({ maps: false, icons: false, sounds: false, weapons: false });
   let busy = $state(false);
   let error = $state('');
   let pickedDir = $state(''); // manual folder override
   let step = $state(''); // assets.js step label of the kind being read
   let progress = $state(null); // last spectra:asset-progress payload
 
-  const allReady = $derived(kinds.maps && kinds.icons && kinds.sounds);
+  const allReady = $derived(kinds.maps && kinds.icons && kinds.sounds && kinds.weapons);
   // The kind a step label belongs to (assets.js labels → family → kind).
-  const KIND_OF_FAMILY = { 'map-packs': 'maps', icons: 'icons', sounds: 'sounds' };
+  const KIND_OF_FAMILY = { 'map-packs': 'maps', icons: 'icons', sounds: 'sounds', weapons: 'weapons' };
   const readingKind = $derived(KIND_OF_FAMILY[assetFamilyForStep(step)] || '');
 
   function kindText(key) {
@@ -91,7 +91,7 @@
       status = null;
       notFound = true;
       probeFailed = true;
-      kinds = { maps: false, icons: false, sounds: false };
+      kinds = { maps: false, icons: false, sounds: false, weapons: false };
       error = `Couldn’t check the CS2 data: ${errText(e)}`;
       active = true;
       return;
@@ -100,8 +100,9 @@
       maps: !!st && Array.isArray(st.maps) && st.maps.length > 0 && st.shapes === true,
       icons: !!icons && !!icons.extracted,
       sounds: !!sounds && !!sounds.extracted,
+      weapons: !!st && st.weapons === true,
     };
-    if (kinds.maps && kinds.icons && kinds.sounds) {
+    if (kinds.maps && kinds.icons && kinds.sounds && kinds.weapons) {
       active = false;
       return;
     }
@@ -199,6 +200,7 @@
       <li><span>{S.common.mapDataName}</span><span class="pk-state">{kindText('maps')}</span></li>
       <li><span>{S.common.iconsName}</span><span class="pk-state">{kindText('icons')}</span></li>
       <li><span>{S.common.soundsName}</span><span class="pk-state">{kindText('sounds')}</span></li>
+      <li><span>{S.common.weaponsName}</span><span class="pk-state">{kindText('weapons')}</span></li>
     </ul>
     {#if busy && step}
       <p class="muted" role="status">

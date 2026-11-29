@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/ChristianWSmith/spectra/internal/budget"
 	"github.com/ChristianWSmith/spectra/internal/data"
 )
 
@@ -124,4 +125,27 @@ func TestReadWeaponStatsRealInstall(t *testing.T) {
 	if !strings.Contains(string(raw), `"max_run_speed"`) || !strings.Contains(string(raw), `"move_inaccuracy"`) {
 		t.Errorf("weapons.json field names unexpected: %.200s", raw)
 	}
+}
+
+// TestExtractWeaponDataHoldsSharedToken pins that the weapon job takes the
+// shared "weapons" work token through WithBudget, the same pattern as the
+// icon and sound jobs. The run fails fast on a bogus install (no CS2 needed).
+func TestExtractWeaponDataHoldsSharedToken(t *testing.T) {
+	var jobs []string
+	prev := sharedJobHook
+	sharedJobHook = func(job string) { jobs = append(jobs, job) }
+	t.Cleanup(func() { sharedJobHook = prev })
+
+	b := budget.New(1)
+	_, err := ExtractWeaponData(filepath.Join(t.TempDir(), "no-cs2"), filepath.Join(t.TempDir(), "weapons.json"), WithBudget(b))
+	if err == nil {
+		t.Fatal("want an error for a missing install")
+	}
+	if len(jobs) != 1 || jobs[0] != "weapons" {
+		t.Errorf("shared jobs = %v, want [weapons]", jobs)
+	}
+	// The token is handed back: a second acquire on the one-token pool does
+	// not block.
+	b.Acquire()
+	b.Release()
 }

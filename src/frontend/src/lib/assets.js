@@ -12,7 +12,7 @@ import { plural } from './fmt.js';
 // so a run started here simply queues behind Replay's background icon
 // auto-extract or another surface's run. Valve IP stays local — see
 // internal/mappack.
-import { extractMapPacks, extractIcons, extractSounds, errText } from './services.js';
+import { extractMapPacks, extractIcons, extractSounds, extractWeaponData, errText } from './services.js';
 // The held failure line behind the floating indicator (Q2): the three
 // extractors are wrapped runWork('assets', …) inside services.js, but
 // THIS function resolves {error} instead of rejecting, so the aggregated
@@ -57,6 +57,18 @@ const ASSET_FAMILIES = [
     run: (dir) => extractSounds(dir),
     count: (out) => (out && out.count) || 0,
     errors: (out) => (out && out.note ? [out.note] : []),
+  },
+  {
+    // The weapon stats (weapons.json) come from the same install, through
+    // the same shared extraction the CLI runs (cs2extract.go). No progress
+    // payload: the step is one read, so the renderers keep the indeterminate bar.
+    family: 'weapons',
+    label: 'weapons',
+    failKey: 'weapons',
+    noun: 'weapon',
+    run: (dir) => extractWeaponData(dir),
+    count: (out) => (out && out.count) || 0,
+    errors: (out) => (out && out.errors) || [],
   },
 ];
 

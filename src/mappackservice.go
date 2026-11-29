@@ -141,6 +141,10 @@ type MapPackStatus struct {
 	// every supported map. "Map data" is complete only with both Maps and
 	// Shapes present.
 	Shapes bool `json:"shapes"`
+	// Weapons is true when weapons.json (the weapon stats the analytics
+	// read) is in the data dir. It is written by the weapons step of the
+	// extraction, so it gates the same required screen as the other kinds.
+	Weapons bool `json:"weapons"`
 }
 
 // ExtractOutcome is returned by ExtractMapPacks: what succeeded, what
@@ -159,11 +163,12 @@ func (s *MapPackService) GetMapPackStatus() MapPackStatus {
 	manual, _ := s.kvs.Get(prefsMapPackCS2PathKey).(string)
 	path := mappack.FindCS2(manual)
 	st := MapPackStatus{
-		Found:  path != "",
-		Path:   path,
-		Manual: manual != "" && path != "",
-		Maps:   extractedMaps(data.MapsDir()),
-		Shapes: mapShapesReady(),
+		Found:   path != "",
+		Path:    path,
+		Manual:  manual != "" && path != "",
+		Maps:    extractedMaps(data.MapsDir()),
+		Shapes:  mapShapesReady(),
+		Weapons: weaponDataReady(),
 	}
 	return st
 }
@@ -186,25 +191,32 @@ func (s *MapPackService) ExtractMapPacks(cs2Dir string) ExtractOutcome {
 	if cs2Dir == "" {
 		return ExtractOutcome{Errors: []string{"Counter-Strike 2 not found"}}
 	}
-	maps, errs, err := mappack.ExtractMapPacks(cs2Dir, data.MapsDir(),
-		mappack.WithProgress(assetProgressFor(s.app, assetFamilyMapPacks)),
-		mappack.WithBundledMeta(bundledMapMeta),
-		mappack.WithBudget(s.budget))
-	if err != nil {
-		errs = append(errs, err.Error())
+	// The shared steps (cs2extract.go): the radar packs, then the render
+	// geometry the encounter work reads, which the map-pack extraction
+	// produces too.
+	packs := stepMapPacks(cs2Dir, assetProgressFor(s.app, assetFamilyMapPacks), s.budget)
+	geo := stepRenderGeometry(cs2Dir)
+	return ExtractOutcome{Maps: packs.Items, Errors: append(packs.Errors, geo.Errors...), Dir: data.MapsDir()}
+}
+
+// WeaponDataOutcome is returned by ExtractWeaponData: how many weapons were
+// written, what failed, and the weapons.json path.
+type WeaponDataOutcome struct {
+	Count  int      `json:"count"`
+	Errors []string `json:"errors"`
+	Path   string   `json:"path"`
+}
+
+// ExtractWeaponData writes weapons.json from the CS2 install at cs2Dir (empty
+// = auto-detect / manual pref). It is the in-app weapon step of the same
+// extraction the CLI runs (cs2extract.go); it takes the shared budget token.
+func (s *MapPackService) ExtractWeaponData(cs2Dir string) WeaponDataOutcome {
+	if cs2Dir == "" {
+		manual, _ := s.kvs.Get(prefsMapPackCS2PathKey).(string)
+		cs2Dir = mappack.FindCS2(manual)
 	}
-	// Render geometry for the supported maps: the encounter work reads these
-	// caches, so the map-pack extraction produces them too.
-	for _, m := range mappack.SupportedRenderMaps() {
-		if _, _, err := mappack.ExtractRenderGeometry(cs2Dir, m, data.RenderGeometryDir()); err != nil {
-			errs = append(errs, err.Error())
-		}
-	}
-	var names []string
-	for _, m := range maps {
-		names = append(names, m.Map)
-	}
-	return ExtractOutcome{Maps: names, Errors: errs, Dir: data.MapsDir()}
+	st := stepWeapons(cs2Dir, s.budget)
+	return WeaponDataOutcome{Count: st.Count, Errors: st.Errors, Path: data.WeaponDataPath()}
 }
 
 // bundledMapMeta returns the repo-committed meta.json for mapName out of

@@ -101,6 +101,7 @@ export async function getSoundManifest() { return stub().sounds; }
 export async function extractMapPacks(cs2Dir) { return stub().extractMapPacks(cs2Dir); }
 export async function extractIcons(cs2Dir) { return stub().extractIcons(cs2Dir); }
 export async function extractSounds(cs2Dir) { return stub().extractSounds(cs2Dir); }
+export async function extractWeaponData(cs2Dir) { return stub().extractWeaponData(cs2Dir); }
 export async function setCS2Dir(path) {
   const s = stub();
   (s.setCS2DirCalls ||= []).push(path);
@@ -213,6 +214,7 @@ const allPresent = () => ({
     manual: false,
     maps: ['de_mirage', 'de_nuke'],
     shapes: true,
+    weapons: true,
   },
   icons: { extracted: true, count: 120, icons: {} },
   sounds: { extracted: true, count: 45, sounds: {} },
@@ -221,6 +223,7 @@ const allPresent = () => ({
   extractMapPacks: async () => ({ maps: ['de_mirage'], errors: [] }),
   extractIcons: async () => ({ count: 120, note: '' }),
   extractSounds: async () => ({ count: 45, note: '' }),
+  extractWeaponData: async () => ({ count: 62, errors: [] }),
 });
 // A stub whose status is a fresh copy, so one case cannot leak into the next.
 const withStatus = (patch, base = allPresent()) => ({
@@ -247,9 +250,9 @@ check(
 check('found variant heading', panel()?.querySelector('.pk-title')?.textContent === 'Found Counter-Strike 2');
 check('actions: Choose folder… and Read CS2 data', actionLabels().join('|') === 'Choose folder…|Read CS2 data', actionLabels().join('|'));
 check(
-  'kind rows: CS2 data missing, Map data missing, Icons ready, Sounds ready',
+  'kind rows: CS2 data missing, Map data missing, Icons ready, Sounds ready, Weapons ready',
   JSON.stringify(kindStates()) ===
-    JSON.stringify(['CS2 data Missing', 'Map data Missing', 'Icons Ready', 'Sounds Ready']),
+    JSON.stringify(['CS2 data Missing', 'Map data Missing', 'Icons Ready', 'Sounds Ready', 'Weapons Ready']),
   JSON.stringify(kindStates()),
 );
 
@@ -261,6 +264,12 @@ check('Escape does not close', open());
 click(backdrop());
 await sleep();
 check('backdrop click does not close', open());
+
+console.log('C2. weapon data missing keeps the screen up (weapons.json is a required kind)');
+globalThis.__stub = withStatus({ weapons: false });
+await maybePrompt();
+check('opens with every other kind present', open());
+check('Weapons missing row', kindStates().includes('Weapons Missing'), JSON.stringify(kindStates()));
 
 console.log('D. not found → only Choose folder…');
 globalThis.__stub = { ...allPresent(), status: { found: false, path: '', maps: [] }, icons: { extracted: false }, sounds: { extracted: false } };

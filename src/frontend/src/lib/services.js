@@ -1257,6 +1257,13 @@ export function setCS2Dir(path) {
 }
 export function chooseCS2Dir() { return MapPackService.ChooseCS2Dir(); }
 
+// extractWeaponData writes weapons.json (the weapon stats the analytics
+// read) from the same install. Part of the one in-app extraction
+// (ASSET_FAMILIES in assets.js), so the required screen waits for it.
+export function extractWeaponData(cs2Dir) {
+  return runWork('assets', MapPackService.ExtractWeaponData(cs2Dir || ''));
+}
+
 // --- IconService ---------------------------------------------------------------
 // Equipment-icon extraction from the same local CS2 install (weapons,
 // utility, armor, bomb → SVG silhouettes in the app data dir, served at
