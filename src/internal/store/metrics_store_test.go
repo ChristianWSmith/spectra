@@ -898,19 +898,20 @@ func TestListMetricsPageSearch(t *testing.T) {
 	ref := metricRowsRef(t, s)
 
 	// Name substring, ASCII case-insensitive: "adr" and "ADR" hit the
-	// SAME seven rows — the six builtins whose name/title carries the
+	// SAME nine rows — the eight builtins whose name/title carries the
 	// substring (adr, best_adr — the M1 identity seed — career_adr,
-	// career_adr_sigma — the dogfooding set landed with W2 — and the
-	// side_adr/map_adr partition twins — plan §8 (M5/M6 rows)) plus the
-	// user's adr_per_round — in the canonical
-	// group order (builtins name-ASC, then user).
+	// career_adr_sigma — the dogfooding set landed with W2 — the
+	// side_adr/map_adr partition twins — plan §8 (M5/M6 rows) — and
+	// match_adr_z ("Match ADR z-score") and team_adr ("Team ADR"), the
+	// match-summary builtins of 5d3dd76) plus the user's adr_per_round —
+	// in the canonical group order (builtins name-ASC, then user).
 	for _, q := range []string{"adr", "ADR"} {
 		page, err := s.ListMetricsPage(q, "", "", 0, 100)
 		if err != nil {
 			t.Fatalf("ListMetricsPage(%q): %v", q, err)
 		}
-		if len(page.Rows) != 7 || page.HasNext {
-			t.Errorf("query %q → %d rows (HasNext=%v), want 7 (6 builtins + adr_per_round)",
+		if len(page.Rows) != 9 || page.HasNext {
+			t.Errorf("query %q → %d rows (HasNext=%v), want 9 (8 builtins + adr_per_round)",
 				q, len(page.Rows), page.HasNext)
 			continue
 		}
