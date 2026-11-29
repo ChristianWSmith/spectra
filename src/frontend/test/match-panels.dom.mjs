@@ -27,6 +27,8 @@ await warm();
 //   O. the Aim tab's table: one row per player, the stored aim values, the lower-is-better marks (lowest),
 //      the higher-is-better marks (highest), no mark on engagements, a dash where a value is absent, and the
 //      approximation notice shown once;
+//   P. the Positioning tab's table: one row per zone, the players by team with four stored columns each, the best
+//      marks within each player's column (highest kills, K/D and share; lowest deaths), and a dash where absent;
 //   N. the scoreboard's team blocks (CT, T, no side, each with its stored score) and its filters: the side
 //      and one player; a filter orders or hides fetched rows and never re-reads; the best marks are the match's.
 //
@@ -195,6 +197,17 @@ const AIM_FORMATS = {
   match_aim_crosshair_median_deg: 'float1', match_aim_spray_accuracy: 'percent', match_aim_accuracy: 'percent', match_aim_head_accuracy: 'percent',
 };
 const AIM_NAMES = Object.keys(AIM_FORMATS);
+// The M9 positioning table's stored zone values: the zone metrics partitioned by zone (the dim). Each
+// player's stored (zone → kills, deaths, K/D, share); an absent entry is a dash. Alpha has no deaths in
+// Mid; Delta has no kills in B Site; Echo has no zone row at all.
+const ZONE = {
+  [ALPHA]: { 'A Site': { kills: 3, deaths: 1, kd: 3, share: 0.4 }, 'B Site': { kills: 1, deaths: 2, kd: 0.5, share: 0.2 }, Mid: { kills: 2, kd: 2, share: 0.3 } },
+  [BRAVO]: { 'A Site': { kills: 1, deaths: 3, kd: 0.33, share: 0.25 }, Mid: { kills: 2, deaths: 0, kd: 2, share: 0.5 } },
+  [CHARLIE]: { 'A Site': { kills: 2, deaths: 0, kd: 2, share: 0.6 }, 'B Site': { kills: 4, deaths: 2, kd: 2, share: 0.5 } },
+  [DELTA]: { 'B Site': { deaths: 1, kd: 0, share: 0.1 } },
+};
+const ZONE_FORMATS = { match_zone_kills: 'int', match_zone_deaths: 'int', match_zone_kd: 'float2', match_zone_share: 'percent' };
+const ZONE_NAMES = Object.keys(ZONE_FORMATS);
 const TRADE_NAMES = [...new Set(Object.values(TRADE).flatMap((t) => Object.keys(t)))];
 // The team footer's stored trade success rate, keyed by the team that finished on each side.
 const TRADE_TEAMS = { ct: { team_trade_rate: 0.4 }, t: { team_trade_rate: 0.3 } };
@@ -274,10 +287,10 @@ const DEF_NAMES = [
   ...UTIL_NAMES, ...Object.keys(UTIL_TEAMS.ct),
   ...TRADE_NAMES, ...Object.keys(TRADE_TEAMS.ct),
   ...Object.keys(OBS_TEAMS.ct),
-  ...WEAPON_NAMES, ...DUEL_NAMES, ...AIM_NAMES,
+  ...WEAPON_NAMES, ...DUEL_NAMES, ...AIM_NAMES, ...ZONE_NAMES,
 ];
 // Each metric carries its formula as its doc (the header tooltip reads it).
-const DEFS = DEF_NAMES.map((name, i) => ({ id: i + 1, name, doc: `Formula of ${name}`, format: AIM_FORMATS[name] }));
+const DEFS = DEF_NAMES.map((name, i) => ({ id: i + 1, name, doc: `Formula of ${name}`, format: AIM_FORMATS[name] ?? ZONE_FORMATS[name] }));
 const idOf = (name) => DEFS.find((d) => d.name === name).id;
 
 const IDENTITY = {
@@ -311,6 +324,13 @@ for (const [team, stats] of Object.entries(UTIL_TEAMS)) {
 for (const [steam, stats] of Object.entries(AIM)) {
   for (const [name, value] of Object.entries(stats)) {
     VALUES.push({ matchId: 7, metricId: idOf(name), subjectKey: steam, dim: '', value, valueKey: '' });
+  }
+}
+for (const [steam, zones] of Object.entries(ZONE)) {
+  for (const [zone, stats] of Object.entries(zones)) {
+    for (const [short, value] of Object.entries(stats)) {
+      VALUES.push({ matchId: 7, metricId: idOf(`match_zone_${short}`), subjectKey: steam, dim: zone, value, valueKey: '' });
+    }
   }
 }
 for (const [steam, stats] of Object.entries(TRADE)) {
@@ -1021,6 +1041,46 @@ check('the aim table carries eight best marks in all (two on the spray tie)', ro
 check('the stored value formula is the header tooltip', [...root.querySelectorAll('thead th')][3].title === 'Formula of match_aim_ttd_ms', [...root.querySelectorAll('thead th')][3].title);
 check('the approximation notice is shown once, with the Profile text', text(root).split(S.profiles.aimApproxNotice).length === 2, S.profiles.aimApproxNotice);
 check('no coverage notice: the only muted note is the approximation', root.querySelectorAll('.muted').length === 1, String(root.querySelectorAll('.muted').length));
+
+// --- P. the M9 positioning table: one row per zone, four stored columns per player, the best marks ----
+console.log('P. the positioning table (match 7)');
+const POSITIONING_SOURCE = readFileSync(resolve('src/lib/builtins/match/MatchPositioning.svelte'), 'utf8');
+root = await mountPanel({ source: POSITIONING_SOURCE, context: MATCH, props: BACK });
+const headRows = [...root.querySelectorAll('thead tr')].map((tr) => [...tr.children].map((c) => text(c)));
+check('the positioning heading is the Positioning tab', text(root.querySelector('h2')) === 'Positioning', text(root.querySelector('h2')));
+check('the head: the zone label, then the team groups (CT, T, no side), then the players, then the four metric columns',
+  JSON.stringify(headRows[0]) === JSON.stringify(['Zone', 'Alpha Squad', 'team_Charlie', '—']) &&
+  JSON.stringify(headRows[1]) === JSON.stringify(['Alpha', 'Bravo', 'Charlie', 'Delta', 'Echo']) &&
+  JSON.stringify(headRows[2]) === JSON.stringify(Array(5).fill(['Kills', 'Deaths', 'K/D', 'Share of events']).flat()),
+  JSON.stringify(headRows));
+check('each metric header carries its formula as its tooltip', root.querySelectorAll('thead tr')[2].children[1].title === 'Formula of match_zone_deaths', root.querySelectorAll('thead tr')[2].children[1].title);
+const zoneRows = tableRows(root);
+check('one row per zone label (A Site, B Site, Mid), each player with the stored values, a dash where absent',
+  JSON.stringify(zoneRows) === JSON.stringify([
+    ['A Site', '3', '1', '3.00', '40%', '1', '3', '0.33', '25%', '2', '0', '2.00', '60%', '—', '—', '—', '—', '—', '—', '—', '—'],
+    ['B Site', '1', '2', '0.50', '20%', '—', '—', '—', '—', '4', '2', '2.00', '50%', '—', '1', '0.00', '10%', '—', '—', '—', '—'],
+    ['Mid', '2', '—', '2.00', '30%', '2', '0', '2.00', '50%', '—', '—', '—', '—', '—', '—', '—', '—', '—', '—', '—', '—'],
+  ]), JSON.stringify(zoneRows));
+// The best-marked zones of one player's metric column: the player's column (kills 0, deaths 1, K/D 2, share 3).
+const PLAYER_ORDER = ['Alpha', 'Bravo', 'Charlie', 'Delta', 'Echo'];
+const zoneBest = (player, metricIndex) => {
+  const col = 1 + PLAYER_ORDER.indexOf(player) * 4 + metricIndex;
+  return [...root.querySelectorAll('tbody tr')].filter((tr) => tr.children[col].classList.contains('best')).map((tr) => text(tr.children[0])).join('|');
+};
+check('kills: the highest of a player\'s zones is marked (Alpha A Site, Bravo Mid, Charlie B Site, Delta none)',
+  [zoneBest('Alpha', 0), zoneBest('Bravo', 0), zoneBest('Charlie', 0), zoneBest('Delta', 0)].join(';') === 'A Site;Mid;B Site;',
+  [zoneBest('Alpha', 0), zoneBest('Bravo', 0), zoneBest('Charlie', 0), zoneBest('Delta', 0)].join(';'));
+check('deaths: the lowest of a player\'s zones is marked (Alpha A Site, Bravo Mid, Charlie A Site, Delta B Site)',
+  [zoneBest('Alpha', 1), zoneBest('Bravo', 1), zoneBest('Charlie', 1), zoneBest('Delta', 1)].join(';') === 'A Site;Mid;A Site;B Site',
+  [zoneBest('Alpha', 1), zoneBest('Bravo', 1), zoneBest('Charlie', 1), zoneBest('Delta', 1)].join(';'));
+check('K/D: the highest is marked, and a tie marks both zones (Charlie A Site and B Site)',
+  zoneBest('Alpha', 2) === 'A Site' && zoneBest('Bravo', 2) === 'Mid' && zoneBest('Charlie', 2) === 'A Site|B Site' && zoneBest('Delta', 2) === 'B Site',
+  [zoneBest('Alpha', 2), zoneBest('Bravo', 2), zoneBest('Charlie', 2), zoneBest('Delta', 2)].join(';'));
+check('share: the highest is marked (Alpha A Site, Bravo Mid, Charlie A Site, Delta B Site)',
+  [zoneBest('Alpha', 3), zoneBest('Bravo', 3), zoneBest('Charlie', 3), zoneBest('Delta', 3)].join(';') === 'A Site;Mid;A Site;B Site',
+  [zoneBest('Alpha', 3), zoneBest('Bravo', 3), zoneBest('Charlie', 3), zoneBest('Delta', 3)].join(';'));
+check('sixteen best marks in all (no mark on Echo, no mark on an absent value)', root.querySelectorAll('tbody td.best').length === 16, String(root.querySelectorAll('tbody td.best').length));
+check('no coverage notice: the table is the only content under the heading', root.querySelectorAll('.muted').length === 0, String(root.querySelectorAll('.muted').length));
 
 unmountAll();
 console.log(failures === 0 && escaped.length === 0 ? 'ALL PASS' : `FAILURES: ${failures}, escaped: ${escaped.length}`);

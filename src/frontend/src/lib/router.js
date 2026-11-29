@@ -74,6 +74,7 @@ export const MATCH_TABS = [
   'Combat',
   'Heatmaps',
   'Aim',
+  'Positioning',
   'Reports',
   'Details',
 ];
@@ -86,9 +87,9 @@ export const MATCH_TABS = [
 // cannot drift apart (docslockstep.test.js imports this table and
 // still pins that its keys are exactly MATCH_TABS and that every value
 // is a registered guide section). Coverage decision (lockstep
-// adoption, 2026-11-14): the five analysis tabs are deliberately
+// adoption, 2026-11-14): the six analysis tabs are deliberately
 // covered by the ONE `match-analysis` section, the match shell tabs by
-// `understanding-a-match`, and the Reports tab by `reports` (the Aim tab, M11, is an analysis tab).
+// `understanding-a-match`, and the Reports tab by `reports` (the Aim tab, M11, and the Positioning tab, M9, are analysis tabs).
 export const MATCH_TAB_SECTIONS = {
   Overview: 'understanding-a-match',
   Scoreboard: 'understanding-a-match',
@@ -98,6 +99,7 @@ export const MATCH_TAB_SECTIONS = {
   Combat: 'match-analysis',
   Heatmaps: 'match-analysis',
   Aim: 'match-analysis',
+  Positioning: 'match-analysis',
   Reports: 'reports',
   Details: 'understanding-a-match',
 };

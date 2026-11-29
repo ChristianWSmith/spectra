@@ -36,6 +36,8 @@ import CombatDuels from './match/CombatDuels.svelte';
 import CombatWeapons from './match/CombatWeapons.svelte';
 // The M11 aim table: one row per player, over the match's aim metrics (the Aim tab).
 import MatchAim from './match/MatchAim.svelte';
+// The M9 positioning table: one row per zone, the players by team, over the match's zone metrics (the Positioning tab).
+import MatchPositioning from './match/MatchPositioning.svelte';
 import MatchTabs from './match/MatchTabs.svelte';
 // The Economy and Utility tabs: a composer and the panels it mounts. The
 // helpers they import are on the spectra/helpers surface.
@@ -69,6 +71,7 @@ const MATCH_TRADES_ID = 'match-trades';
 const MATCH_DUELS_ID = 'match-duels';
 const MATCH_WEAPONS_ID = 'match-weapons';
 const MATCH_AIM_ID = 'match-aim';
+const MATCH_POSITIONING_ID = 'match-positioning';
 
 // The Economy and Utility tabs' ids (the Match view mounts the composers).
 const ECONOMY_ID = 'match-economy';
@@ -116,6 +119,7 @@ export const BUILTIN_PANELS = Object.freeze({
   [MATCH_DUELS_ID]: CombatDuels,
   [MATCH_WEAPONS_ID]: CombatWeapons,
   [MATCH_AIM_ID]: MatchAim,
+  [MATCH_POSITIONING_ID]: MatchPositioning,
   [ECONOMY_ID]: EconomyView,
   [ECON_CURVE_ID]: EconCurve,
   [ECON_CARDS_ID]: EconCards,

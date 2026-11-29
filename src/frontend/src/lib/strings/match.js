@@ -235,5 +235,13 @@ export const match = {
   aimSpray: 'Spray accuracy',
   aimAccuracy: 'Accuracy',
   aimHeadAccuracy: 'Head accuracy',
+  // The Positioning tab (M9, DESIGN 6.11): the per-player zone table's headings and empty state.
+  positionHeading: 'Positioning',
+  positionZone: 'Zone',
+  positionKills: 'Kills',
+  positionDeaths: 'Deaths',
+  positionKd: 'K/D',
+  positionShare: 'Share of events',
+  positionNone: 'No zone values in this match.',
   unitHz: ' Hz',
 };
