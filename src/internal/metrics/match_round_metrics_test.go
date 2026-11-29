@@ -28,6 +28,12 @@ INSERT INTO round_economy (match_id, round, side, equip_value) VALUES
 // matchRoundStore opens a file-backed store holding the round grid fixture plus matchRoundExtraSQL.
 func matchRoundStore(t *testing.T) *store.Store {
 	t.Helper()
+	return matchRoundStoreWith(t, "")
+}
+
+// matchRoundStoreWith is matchRoundStore with extra SQL appended after matchRoundExtraSQL.
+func matchRoundStoreWith(t *testing.T, extra string) *store.Store {
+	t.Helper()
 	path := filepath.Join(t.TempDir(), "match_round.db")
 	st, err := store.Open(path)
 	if err != nil {
@@ -42,7 +48,7 @@ func matchRoundStore(t *testing.T) *store.Store {
 		t.Fatalf("open fixture conn: %v", err)
 	}
 	defer func() { _ = db.Close() }()
-	if _, err := db.Exec(roundGridSQL + matchRoundExtraSQL); err != nil {
+	if _, err := db.Exec(roundGridSQL + matchRoundExtraSQL + extra); err != nil {
 		t.Fatalf("load match round fixture: %v", err)
 	}
 	return st
@@ -155,8 +161,20 @@ func TestMatchRoundKillDiffKnownAnswer(t *testing.T) {
 // TestMatchBuyClassKnownAnswer: rounds, wins, win rate and average equipment per player per
 // buy class and side. Ann and Cy: eco on ct in round 1 (lost), force on ct in round 2 (won)
 // for Ann and save on t in round 2 (lost) for Cy. Ben and Dee: full on t in round 1 (won).
+//
+// Round 4 has classified buys but no recorded winner (rounds.winner is empty), so it is not
+// counted (owner ruling 2026-11-29): Ann eco on ct (equip 2000) and Ben full on t (equip
+// 4500). Excluding it, the expectations are the rounds 1-2 derivation above. Counting it
+// would give Ann|eco|ct rounds 2 and avg_equip 2500, and Ben|full|t rounds 2, win rate 0.5
+// and avg_equip 4250, so those rows fail if the predicate is dropped.
 func TestMatchBuyClassKnownAnswer(t *testing.T) {
-	st := matchRoundStore(t)
+	st := matchRoundStoreWith(t, `
+INSERT INTO rounds (match_id, number, winner) VALUES (1, 4, '');
+INSERT INTO round_player_sides (match_id, round, steam_id, side, team) VALUES
+ (1, 4, '76561198000000001', 'ct', ''), (1, 4, '76561198000000002', 't', '');
+INSERT INTO round_side_classes (match_id, round, side, class) VALUES (1, 4, 'ct', 'eco'), (1, 4, 't', 'full');
+INSERT INTO round_economy (match_id, round, side, equip_value) VALUES (1, 4, 'ct', 2000), (1, 4, 't', 4500);
+`)
 	const (
 		ann = "76561198000000001"
 		ben = "76561198000000002"
