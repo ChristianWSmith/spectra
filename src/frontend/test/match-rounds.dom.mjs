@@ -247,6 +247,14 @@ const DIFF_7 = {
   [DELTA]: { 14: 0 },
 };
 const FLOW_DEFS = ['match_round_score', 'match_round_kill_diff'].map((name, i) => ({ id: 101 + i, name, doc: `Formula of ${name}`, scope: 'match' }));
+// The round detail's metric reads (MatchRounds.svelte loadDetail): spectra.metric resolves a name through
+// this catalog, so each name the expansion reads is listed (a name not listed throws "No metric named").
+const DETAIL_DEFS = [
+  ['raw_round_score_through', 'Formula: count(counted rounds 1..round with winner = side) — the side\'s cumulative round wins through this round.'],
+  ['raw_round_kills_total', 'Formula: count(kill events of the round).'],
+  ['raw_round_side_money_mean', 'Formula: money_sampled_sum / money_samples per side per round, the mean sampled money per player.'],
+].map(([name, doc], i) => ({ id: 103 + i, name, doc, scope: 'match' }));
+const CATALOG = [...FLOW_DEFS, ...DETAIL_DEFS];
 const FLOW_ID = (name) => FLOW_DEFS.find((d) => d.name === name).id;
 const flowValues = (ids) => {
   const out = [];
@@ -263,9 +271,11 @@ const flowValues = (ids) => {
 };
 
 const reads = {
-  listMetrics: async () => FLOW_DEFS,
+  listMetrics: async () => CATALOG,
   getMetricValuesForMatch: async (matchId, ids) => (matchId === 7 ? flowValues(ids) : []),
   getMetricValuesForPlayer: async () => [],
+  // The round detail's metric reads (storedRead, a bind with a round): this fixture stores no round-grain values.
+  getMetricValuesForRound: async () => [],
   getMetricComputeState: async () => [],
   getMetricStates: async () => [],
   componentQuery: async (sql) => answer(sql),
