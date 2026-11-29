@@ -852,6 +852,12 @@ check('pair share: each stored share as a percent per killer, a dash where absen
     ['Delta', '—', '—', '—', '', '—'],
     ['Echo', '—', '—', '—', '—', ''],
   ]) && ps.foot.length === 0, JSON.stringify(ps.body) + ' foot ' + JSON.stringify(ps.foot));
+// Teams stay together: the first team (CT: Alpha, Bravo) leads the rows and the columns, then the second (T: Charlie, Delta).
+const shareTeams = ['Alpha', 'Bravo', 'Charlie', 'Delta'];
+check('pair share: the first team leads the rows and the columns, then the second team',
+  JSON.stringify(ps.body.slice(0, 4).map((r) => r[0])) === JSON.stringify(shareTeams) &&
+  JSON.stringify(ps.head.slice(1, 5)) === JSON.stringify(shareTeams),
+  JSON.stringify(ps.body.map((r) => r[0])) + ' ' + JSON.stringify(ps.head));
 
 unmountAll();
 console.log(failures === 0 && escaped.length === 0 ? 'ALL PASS' : `FAILURES: ${failures}, escaped: ${escaped.length}`);
