@@ -48,6 +48,11 @@ const DEFS = [
   { id: 3, name: 'kills', title: 'Kills', scope: 'match', format: 'int', doc: '' },
   { id: 4, name: 'deaths', title: 'Deaths', scope: 'match', format: 'int', doc: '' },
   { id: 5, name: 'assists', title: 'Assists', scope: 'match', format: 'int', doc: '' },
+  { id: 6, name: 'match_kpr', title: 'Match kills per round', scope: 'match', format: 'float2', doc: '' },
+  { id: 7, name: 'match_dpr', title: 'Match deaths per round', scope: 'match', format: 'float2', doc: '' },
+  { id: 8, name: 'kd', title: 'K/D', scope: 'match', format: 'float2', doc: '' },
+  { id: 9, name: 'match_won', title: 'Match won', scope: 'match', format: 'int', doc: '' },
+  { id: 15, name: 'opening_success_rate', title: 'Opening success rate', scope: 'match', format: 'percent', doc: '' },
   { id: 10, name: 'side_rounds', title: 'Rounds', scope: 'profile', format: 'int', partition: 'side' },
   { id: 11, name: 'side_win_pct', title: 'Round win %', scope: 'profile', format: 'percent', partition: 'side' },
   { id: 12, name: 'side_adr', title: 'ADR', scope: 'profile', format: 'float1', partition: 'side' },
@@ -145,6 +150,21 @@ const MATCH_ROWS = {
 // (a behind metric with stored rows reads as fresh; no rows is the chip).
 const STATES = DEFS.map((d) => ({ metricId: d.id, state: d.id === 85 ? 'behind' : 'fresh', error: '' }));
 
+// The series read (GetCareerTrend) answers every metric with this series: the
+// P2 trend's two matches by default, and the 25-match series for section G.
+const TREND_2 = [
+  { matchId: 1, seq: 0, value: 35, patch: 14089, extractedAt: '2025-07-28T09:00:00Z' },
+  { matchId: 2, seq: 1, value: 40, patch: 14113, extractedAt: '2026-03-01T10:00:00Z' },
+];
+const TREND_25 = Array.from({ length: 25 }, (_, i) => ({
+  matchId: i + 1,
+  seq: i,
+  value: i,
+  patch: 14089,
+  extractedAt: `2026-03-${String(i + 1).padStart(2, '0')}T10:00:00Z`,
+}));
+let trendSeries = TREND_2;
+
 function script() {
   bindings.MetricsService.ListMetrics = () => Promise.resolve(DEFS);
   bindings.MetricsService.GetMetricValuesForPlayer = (steam, ids) =>
@@ -172,11 +192,7 @@ function script() {
         { matchId: 2, extractedAt: '2026-03-01T10:00:00Z', map: 'de_cache', win: false, scoreCT: 10, scoreT: 13, startSide: 't', adr: 35, kastPct: 60 },
       ],
     });
-  bindings.ProfileService.GetCareerTrend = () =>
-    Promise.resolve([
-      { matchId: 1, seq: 0, value: 35, patch: 14089, extractedAt: '2025-07-28T09:00:00Z' },
-      { matchId: 2, seq: 1, value: 40, patch: 14113, extractedAt: '2026-03-01T10:00:00Z' },
-    ]);
+  bindings.ProfileService.GetCareerTrend = () => Promise.resolve(trendSeries);
   invalidate();
 }
 
@@ -292,6 +308,29 @@ console.log('F. aim (P8): the aim_* values');
     JSON.stringify(rows),
   );
   m.cleanup();
+}
+
+console.log('G. P1 sparklines: each cell draws its per-match metric, the last 20 of 25 fetched matches');
+{
+  trendSeries = TREND_25;
+  invalidate();
+  const m = await mountComponent(panels['profile-career'], ctx(A));
+  const cells = [...m.target.querySelectorAll('.stat-cell')];
+  const sparks = cells.map((c) => [...c.querySelectorAll('svg.prof-spark')]);
+  check('six cells; the clutch cell has no sparkline (no per-match clutch win rate)', cells.length === 6 && sparks[5].length === 0, JSON.stringify(sparks.map((s) => s.length)));
+  check('KPR and DPR: two sparklines in the rates cell', sparks[0].length === 2, String(sparks[0].length));
+  check('K/D and ADR: two sparklines in the K/D and ADR cell', sparks[1].length === 2, String(sparks[1].length));
+  check('win rate, KAST and opening success: one sparkline each', [2, 3, 4].every((i) => sparks[i].length === 1), JSON.stringify([2, 3, 4].map((i) => sparks[i].length)));
+  const drawn = sparks.flat();
+  const pts = (s) => s.querySelector('polyline').getAttribute('points').trim().split(/\s+/);
+  check('every sparkline draws one point per fetched match in its window: 20 of 25', drawn.length === 7 && drawn.every((s) => pts(s).length === 20 && s.getAttribute('data-points') === '20'), JSON.stringify(drawn.map((s) => pts(s).length)));
+  // Values 0..24 in fetch order: the last 20 are 5..24, so the first drawn point is the window
+  // minimum (y 30.00, the box's bottom) and the last is the window maximum (100.00,2.00).
+  check('the window is the LAST 20: it starts at the sixth fetched value (5) and ends at 24', drawn.every((s) => pts(s)[0] === '0.00,30.00' && pts(s)[19] === '100.00,2.00'), pts(drawn[0])[0] + ' … ' + pts(drawn[0])[19]);
+  check('each sparkline is 32 px tall', drawn.every((s) => s.getAttribute('viewBox') === '0 0 100 32'));
+  m.cleanup();
+  trendSeries = TREND_2;
+  invalidate();
 }
 
 if (h.escaped.length) {

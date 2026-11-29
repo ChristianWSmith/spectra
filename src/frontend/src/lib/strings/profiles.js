@@ -145,6 +145,8 @@ export const profiles = {
   p1MatchWordOne: 'match',
   p1MatchWordMany: 'matches',
   p1WinSample: '{wins} {winWord} of {n} {matchWord}',
+  p1SparkLabel: 'Last {n} matches',
+  p1SparkLabelOne: 'Last {n} match',
 
   // P2 trend (DESIGN 5.6): the chart, its legend, tooltip and outcome strip.
   trendLegendMatch: 'Match',

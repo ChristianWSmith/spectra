@@ -1,29 +1,48 @@
 <script>
-  import { loadThen, whileCurrent, liveMetrics, fmtMetric, fmtInt, DASH, S, StatCard, MetricCell, loadProfile, readCell } from 'spectra/helpers';
+  import { loadThen, whileCurrent, liveMetrics, fmtMetric, fmtInt, DASH, S, StatCard, MetricCell, loadProfile, readCell, getCareerTrend } from 'spectra/helpers';
   // Summary cells (builtin profile panel, DESIGN 5.5): the six headline rates,
   // each a stored career metric for the context's player. A cell shows its
-  // value(s), a sample line from a stored count metric, and the baseline line.
-  // The view orders, labels and formats the fetched values; it computes nothing.
+  // value(s), a 32 px sparkline of the player's last SPARK_N matches (one point
+  // per fetched match, the match's own stored value), a sample line from a
+  // stored count metric, and the baseline line. The view orders, labels and
+  // formats the fetched values and draws the fetched series; it computes nothing.
   // No baseline metric is stored yet, so the baseline line reads "no baseline
   // yet" (the window-minus-baseline metric is not built).
 
   let { spectra, context } = $props();
   const steamId = $derived(context.steamId);
 
+  // The sparkline window: the last matches of the fetched series (the series is oldest first).
+  const SPARK_N = 20;
+
   // The cells in DESIGN order. `label` is the spec label (strings/profiles.js).
   // `parts` are value metrics (KPR and DPR share a cell). `sample` is the count
-  // metric behind the value; `line` picks its sample wording. `trend` marks a
+  // metric behind the value; `line` picks its sample wording. `spark` lists the
+  // per-match metric behind each part's sparkline, in part order (none for clutch:
+  // no per-match clutch win rate is stored). `trend` marks a
   // cell whose section (P2 trend) exists: a click opens it. The sections for
   // P4 (openings), P5 (clutch) and P9 (K/D, ADR) do not exist yet, so those
   // cells are not links. A cell is left out when the catalog lacks any of its metrics.
   const CELLS = [
-    { key: 'rates', label: 'p1LabelRates', parts: ['career_kpr', 'career_dpr'], sample: 'career_matches', line: 'matches', trend: true },
-    { key: 'kd-adr', label: 'p1LabelKdAdr', parts: ['career_kd', 'career_adr'], sample: 'career_matches', line: 'matches', trend: false },
-    { key: 'win', label: 'p1LabelWin', parts: ['win_pct'], sample: 'career_matches', line: 'win', trend: true },
-    { key: 'kast', label: 'p1LabelKast', parts: ['career_kast'], sample: 'career_matches', line: 'matches', trend: true },
-    { key: 'opening', label: 'p1LabelOpening', parts: ['career_opening_rate'], sample: 'career_openings', line: 'openings', trend: false },
-    { key: 'clutch', label: 'p1LabelClutch', parts: ['career_clutch_win_rate'], sample: 'career_clutches', line: 'clutches', trend: false },
+    { key: 'rates', label: 'p1LabelRates', parts: ['career_kpr', 'career_dpr'], sample: 'career_matches', line: 'matches', trend: true, spark: ['match_kpr', 'match_dpr'] },
+    { key: 'kd-adr', label: 'p1LabelKdAdr', parts: ['career_kd', 'career_adr'], sample: 'career_matches', line: 'matches', trend: false, spark: ['kd', 'adr'] },
+    { key: 'win', label: 'p1LabelWin', parts: ['win_pct'], sample: 'career_matches', line: 'win', trend: true, spark: ['match_won'] },
+    { key: 'kast', label: 'p1LabelKast', parts: ['career_kast'], sample: 'career_matches', line: 'matches', trend: true, spark: ['kast'] },
+    { key: 'opening', label: 'p1LabelOpening', parts: ['career_opening_rate'], sample: 'career_openings', line: 'openings', trend: false, spark: ['opening_success_rate'] },
+    { key: 'clutch', label: 'p1LabelClutch', parts: ['career_clutch_win_rate'], sample: 'career_clutches', line: 'clutches', trend: false, spark: [] },
   ];
+
+  // The sparkline's drawing: the fetched values scaled into a 100 x 32 box
+  // (x spreads the points across the width, y is the value's place in the
+  // range). Only the drawing geometry is computed here, never a statistic.
+  function sparkPoints(vals) {
+    const lo = Math.min(...vals);
+    const span = Math.max(...vals) - lo;
+    const step = vals.length > 1 ? 100 / (vals.length - 1) : 0;
+    return vals
+      .map((v, i) => `${(i * step).toFixed(2)},${(span > 0 ? 30 - ((v - lo) / span) * 28 : 16).toFixed(2)}`)
+      .join(' ');
+  }
 
   // Opens the P2 trend section (the picker's card). The trend's metric is not
   // set from the cell yet: the picker keeps its own pick.
@@ -34,6 +53,8 @@
   let defs = $state([]);
   let wins = $state(null);
   let reads = $state(new Map());
+  // The per-match series behind the sparklines, by metric name (oldest first).
+  let sparks = $state(new Map());
   const sweep = liveMetrics();
 
   // The player the shown values belong to (plain: it only gates the reset).
@@ -44,7 +65,10 @@
       const sid = steamId;
       const newPlayer = sid !== loadedFor;
       loadedFor = sid;
-      if (newPlayer) reads = new Map();
+      if (newPlayer) {
+        reads = new Map();
+        sparks = new Map();
+      }
       if (!sid) return;
       loadThen(
         isCurrent,
@@ -57,6 +81,17 @@
           const names = [...new Set(CELLS.flatMap((c) => [...c.parts, c.sample]))].filter((n) => have.has(n));
           const next = await spectra.readMetrics(names);
           if (isCurrent()) reads = next;
+          // Each sparkline's series is the match-scope series read; a failed read draws nothing.
+          const sparkNames = [...new Set(CELLS.flatMap((c) => c.spark))].filter((n) => have.has(n));
+          const series = await Promise.all(
+            sparkNames.map((n) =>
+              getCareerTrend(sid, n).catch((e) => {
+                spectra.report(e);
+                return [];
+              }),
+            ),
+          );
+          if (isCurrent()) sparks = new Map(sparkNames.map((n, i) => [n, series[i] || []]));
         },
         (e) => spectra.report(e),
       );
@@ -106,6 +141,11 @@
                 });
         }
       }
+      // One sparkline per spark metric the catalog carries: the last SPARK_N fetched matches.
+      const sparkLines = c.spark
+        .filter((name) => byName.has(name))
+        .map((name) => ({ name, points: (sparks.get(name) ?? []).slice(-SPARK_N).map((p) => p.value) }))
+        .filter((s) => s.points.length > 0);
       out.push({
         key: c.key,
         label: S.profiles[c.label],
@@ -113,6 +153,7 @@
         title: parts[0].pres.title,
         parts,
         sampleText,
+        sparkLines,
         trend: c.trend,
       });
     }
@@ -138,6 +179,24 @@
           {/each}
         {/snippet}
         {#snippet subSlot()}
+          {#each cell.sparkLines as spark (spark.name)}
+            <svg
+              class="prof-spark"
+              viewBox="0 0 100 32"
+              preserveAspectRatio="none"
+              role="img"
+              aria-label={spark.points.length === 1
+                ? S.fill(S.profiles.p1SparkLabelOne, { n: fmtInt(1) })
+                : S.fill(S.profiles.p1SparkLabel, { n: fmtInt(spark.points.length) })}
+              data-points={spark.points.length}
+            >
+              {#if spark.points.length === 1}
+                <circle cx="50" cy="16" r="2" />
+              {:else}
+                <polyline points={sparkPoints(spark.points)} />
+              {/if}
+            </svg>
+          {/each}
           <span class="prof-sample">{cell.sampleText}</span>
           <span class="prof-baseline muted">{S.profiles.p1NoBaseline}</span>
         {/snippet}
@@ -154,5 +213,23 @@
   .prof-baseline {
     display: block;
     font-size: 12px;
+  }
+  .prof-spark {
+    display: block;
+    width: 100%;
+    height: 32px;
+    margin: 4px 0;
+    overflow: visible;
+  }
+  .prof-spark polyline,
+  .prof-spark circle {
+    fill: none;
+    stroke: var(--accent);
+    stroke-width: 1.5;
+    vector-effect: non-scaling-stroke;
+  }
+  .prof-spark circle {
+    fill: var(--accent);
+    stroke: none;
   }
 </style>
