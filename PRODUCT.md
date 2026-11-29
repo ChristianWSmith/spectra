@@ -158,6 +158,14 @@ A chart series is an instance of rule 2. A section is affected by a filter
 exactly when its metrics take that filter's bind, so "Not affected by"
 headers follow from the metric definitions.
 
+**No data-confidence concepts (owner, 2026-11-28).** A metric shows its
+computed value whenever its denominator is above zero, even when the
+sample is small. The product does not badge, dash, hollow or caveat values
+for sample size or coverage, and shows no "insufficient" state. A zero
+denominator, a missing source row, and a rule about which records qualify
+(for example the K/D convention of one death as the floor) are not
+confidence concepts and stay.
+
 ### Defaults (violate only with strong reason)
 
 - **Depth governs adoption of new features, but Spectra is a cockpit
