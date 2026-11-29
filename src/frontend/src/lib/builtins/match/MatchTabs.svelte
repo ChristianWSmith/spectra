@@ -70,9 +70,8 @@
     positioning: MATCH_TABS[7],
     weapons: MATCH_TABS[8],
     aim: MATCH_TABS[9],
-    heatmaps: MATCH_TABS[10],
-    reports: MATCH_TABS[11],
-    details: MATCH_TABS[12],
+    reports: MATCH_TABS[10],
+    details: MATCH_TABS[11],
   });
   // A pane is laid out (display: contents) only while its tab is active.
   const paneDisplay = (t) => (t === tab ? 'contents' : 'none');
@@ -177,15 +176,6 @@
     <spectra.Child name="match-utility" props={utilityProps} />
   </div>
 {/if}
-{#if isShown(TAB.heatmaps)}
-  <div
-    class="tab-pane"
-    class:warm-hidden={warm && tab !== TAB.heatmaps}
-    style:display={warm && tab !== TAB.heatmaps ? null : paneDisplay(TAB.heatmaps)}
-  >
-    <spectra.Child name="match-heatmaps" />
-  </div>
-{/if}
 {#if isShown(TAB.aim)}
   <div
     class="tab-pane"
@@ -201,7 +191,13 @@
     class:warm-hidden={warm && tab !== TAB.positioning}
     style:display={warm && tab !== TAB.positioning ? null : paneDisplay(TAB.positioning)}
   >
-    <spectra.Child name="match-positioning" props={panelProps} />
+    <div class="view comb-view tab-root">
+      <spectra.Child name="match-positioning" props={panelProps} />
+      <div class="comb-sec heatmaps-sub">
+        <h2>{S.match.heatmapsHeading}</h2>
+        <spectra.Child name="match-heatmaps" />
+      </div>
+    </div>
   </div>
 {/if}
 {#if isShown(TAB.weapons)}

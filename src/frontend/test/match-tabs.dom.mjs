@@ -54,6 +54,8 @@ for (const k of [
 globalThis.window = dom.window;
 globalThis.document = dom.window.document;
 globalThis.navigator = dom.window.navigator;
+// The Heatmaps card sizes its map with a ResizeObserver, which jsdom lacks (a no-op here: no layout).
+if (!globalThis.ResizeObserver) globalThis.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} };
 
 const escaped = [];
 process.on('uncaughtException', (e) => {
@@ -211,6 +213,8 @@ console.log('A. the tab bar renders every tab from the context alone');
 let root = await mountTabs({ context: M7 });
 check('the tab bar lists every Match tab, in route order', JSON.stringify(tabTexts(root)) === JSON.stringify([...router.MATCH_TABS]),
   JSON.stringify(tabTexts(root)));
+check('the tab bar has 12 tabs, and no Heatmaps tab (it is folded into Positioning)',
+  tabTexts(root).length === 12 && !tabTexts(root).includes('Heatmaps'), JSON.stringify(tabTexts(root)));
 check('with no tab given, the Overview tab is the active one',
   root.querySelector('nav.tabs button.tab.active') && text(root.querySelector('nav.tabs button.tab.active')) === 'Overview');
 
@@ -248,6 +252,22 @@ check('an external demo shows its external line, with no Free copy button',
   text(copy8) === S.match.copyExternal && !copy8.querySelector('button'), text(copy8));
 const nullFacts8 = [...root.querySelectorAll('dl.facts > div')].map((d) => text(d.querySelector('dd')));
 check('a match with NULL stored facts shows dashes and a stored zero', nullFacts8[0] === '—' && nullFacts8[6] === '0', JSON.stringify(nullFacts8));
+
+// --- (e) the Heatmaps content renders inside the Positioning tab -----------------------------
+console.log('E. the Heatmaps content mounts in the Positioning tab, after the positioning table');
+root = await mountTabs({ context: M7, props: { tab: 'Positioning' } });
+const posPane = root.querySelector('.tab-pane:not([style*="none"])');
+const heatSub = root.querySelector('.heatmaps-sub');
+check('the Positioning tab is the active pane', !!posPane && !!posPane.querySelector('.positioning-view'));
+check('the Heatmaps sub-heading renders from the catalog, inside the Positioning pane',
+  !!heatSub && text(heatSub.querySelector('h2')) === S.match.heatmapsHeading && posPane.contains(heatSub),
+  heatSub ? text(heatSub.querySelector('h2')) : 'no sub-heading');
+const posView = posPane && posPane.querySelector('.positioning-view');
+check('the Heatmaps card mounts after the positioning table',
+  !!heatSub && !!posView && !!(posView.compareDocumentPosition(heatSub) & 4) && !!heatSub.querySelector('.heat-view'),
+  `card in sub-heading: ${!!(heatSub && heatSub.querySelector('.heat-view'))}`);
+check('the Heatmaps card is mounted once, and only in the Positioning tab', root.querySelectorAll('.heat-view').length === 1,
+  String(root.querySelectorAll('.heat-view').length));
 
 unmountAll();
 console.log(failures === 0 && escaped.length === 0 ? 'ALL PASS' : `FAILURES: ${failures}, escaped: ${escaped.length}`);

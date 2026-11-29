@@ -243,5 +243,7 @@ export const match = {
   positionKd: 'K/D',
   positionShare: 'Share of events',
   positionNone: 'No zone values in this match.',
+  // The Heatmaps content, folded into the Positioning tab under its own sub-heading.
+  heatmapsHeading: 'Heatmaps',
   unitHz: ' Hz',
 };

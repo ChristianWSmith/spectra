@@ -6,7 +6,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { parseHash, buildHash } from './router.js';
+import { parseHash, buildHash, MATCH_TABS, MATCH_TAB_SECTIONS } from './router.js';
 
 test('empty/absent hash defaults to the library', () => {
   assert.deepEqual(parseHash(''), { name: 'library' });
@@ -32,6 +32,16 @@ test('#/match/:id', () => {
   assert.equal('tab' in parseHash('#/match/42'), false);
   // and no empty query key either (query-less hashes keep their shape)
   assert.equal('query' in parseHash('#/match/42'), false);
+});
+
+test('the Match tabs are 12, with no Heatmaps tab (folded into Positioning, 2026-11-29)', () => {
+  assert.equal(MATCH_TABS.length, 12);
+  assert.ok(!MATCH_TABS.includes('Heatmaps'));
+  assert.equal('Heatmaps' in MATCH_TAB_SECTIONS, false);
+  assert.equal(parseHash('#/match/42/positioning').tab, 'Positioning');
+  // the old Heatmaps deep link lands on Positioning, the tab that now holds the heatmaps
+  assert.deepEqual(parseHash('#/match/42/heatmaps'), { name: 'match', id: 42, tab: 'Positioning' });
+  assert.deepEqual(parseHash('#/match/42/heatmaps?cat=x'), { name: 'match', id: 42, tab: 'Positioning', query: { cat: 'x' } });
 });
 
 test('#/match/:id/round/:n — a round opens on the Rounds tab, expanded (negative rounds allowed)', () => {

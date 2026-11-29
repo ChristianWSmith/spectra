@@ -125,7 +125,10 @@ test('the Match surface mounts the tabs as components, and the old views are gon
   assert.ok(match.includes("from '../builtins/match/MatchTabs.svelte'"), 'Match mounts the tab set builtin');
   // The tab set mounts its tab components by name (a built-in imports no sibling
   // file: ruling 45 — helpers only).
-  assert.ok(tabs.includes('name="match-heatmaps"'), 'the tab set mounts the Heatmaps tab component');
+  // The Heatmaps content is mounted inside the Positioning tab (folded in 2026-11-29): no Heatmaps tab branch remains.
+  assert.ok(tabs.includes('name="match-heatmaps"'), 'the Positioning tab mounts the Heatmaps content');
+  assert.ok(!tabs.includes('TAB.heatmaps'), 'the tab set has no Heatmaps tab branch');
+  assert.equal(tabs.split('name="match-positioning"').length - 1, 1, 'the positioning table mounts once');
   assert.ok(tabs.includes('name="match-duels"'), 'the tab set mounts the Openings duels panel');
   assert.ok(tabs.includes('name="match-trades"'), 'the tab set mounts the Trades panel');
   assert.ok(tabs.includes('name="match-weapons"'), 'the tab set mounts the Weapons panel');

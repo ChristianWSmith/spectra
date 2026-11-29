@@ -76,7 +76,6 @@ export const MATCH_TABS = [
   'Positioning',
   'Weapons',
   'Aim',
-  'Heatmaps',
   'Reports',
   'Details',
 ];
@@ -103,7 +102,6 @@ export const MATCH_TAB_SECTIONS = {
   Positioning: 'match-analysis',
   Weapons: 'match-analysis',
   Aim: 'match-analysis',
-  Heatmaps: 'match-analysis',
   Reports: 'reports',
   Details: 'understanding-a-match',
 };
@@ -177,6 +175,11 @@ export function parseHash(hash) {
       id: Number(m[1]),
       query: { cat: 'connects', ...(query || {}) },
     });
+
+  // The Heatmaps tab is folded into Positioning (owner decision 2026-11-29): its old
+  // #/match/:id/heatmaps link lands on Positioning, where the heatmaps now sit.
+  m = path.match(/^\/match\/(\d+)\/heatmaps$/);
+  if (m) return withQuery({ name: 'match', id: Number(m[1]), tab: 'Positioning' });
 
   // Any match tab: #/match/:id/<tab-slug>. An unknown segment (or a
   // non-tab such as "raw") is not a route — it falls through to the
