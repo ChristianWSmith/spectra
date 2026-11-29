@@ -62,6 +62,14 @@
   }
 
   const halfText = (p) => (p.kind === 'value' ? fmtInt(p.value) : DASH);
+
+  // DESIGN 5.16: 25 rows per page. The page slices the rows already fetched
+  // (no read of its own); the current page is clamped when the history shrinks.
+  const PAGE_SIZE = 25;
+  let page = $state(0);
+  const pageCount = $derived(Math.max(1, Math.ceil(history.length / PAGE_SIZE)));
+  const current = $derived(Math.min(page, pageCount - 1));
+  const shown = $derived(history.slice(current * PAGE_SIZE, (current + 1) * PAGE_SIZE));
 </script>
 
 <div>
@@ -81,7 +89,7 @@
         </tr>
       </thead>
       <tbody>
-        {#each history as h, i (i)}
+        {#each shown as h, i (i)}
           {@const k = kda(h)}
           {@const adr = stored(h, 'adr')}
           {@const kast = stored(h, 'kast')}
@@ -119,4 +127,11 @@
       </tbody>
     </table>
   </div>
+  {#if pageCount > 1}
+    <nav class="pager" aria-label={S.profiles.historyPagerAria}>
+      <button type="button" disabled={current === 0} onclick={() => (page = current - 1)}>{S.profiles.historyPrev}</button>
+      <span class="muted">{S.fill(S.profiles.historyPageOf, { n: current + 1, total: pageCount })}</span>
+      <button type="button" disabled={current >= pageCount - 1} onclick={() => (page = current + 1)}>{S.profiles.historyNext}</button>
+    </nav>
+  {/if}
 </div>

@@ -21,11 +21,10 @@ import EconomyPanel from './profile/EconomyPanel.svelte';
 import TeammatesPanel from './profile/TeammatesPanel.svelte';
 import RecordsPanel from './profile/RecordsPanel.svelte';
 import ReportsView from './reports/ReportsView.svelte';
-// The Match view's Heatmaps and Combat tabs: each tab
+// The Match view's Heatmaps tab and the Openings, Trades and Weapons tabs: each tab
 // is a composition, and its panels are mounted by the tab through Child.
 import MatchHeatmaps from './match/Heatmaps.svelte';
 import HeatmapPanel from './match/HeatmapsPanel.svelte';
-import MatchCombat from './match/Combat.svelte';
 import CombatKillTags from './match/CombatKillTags.svelte';
 import CombatClutches from './match/CombatClutches.svelte';
 // The M7 trades table: one row per player, over the match's trade metrics.
@@ -66,7 +65,6 @@ const REPORTS_VIEW_ID = 'match-reports';
 // directly, with its context).
 export const MATCH_TABS_ID = 'match';
 const MATCH_HEATMAPS_ID = 'match-heatmaps';
-const MATCH_COMBAT_ID = 'match-combat';
 const MATCH_TRADES_ID = 'match-trades';
 const MATCH_DUELS_ID = 'match-duels';
 const MATCH_WEAPONS_ID = 'match-weapons';
@@ -112,7 +110,6 @@ export const BUILTIN_PANELS = Object.freeze({
   [MATCH_TABS_ID]: MatchTabs,
   [MATCH_HEATMAPS_ID]: MatchHeatmaps,
   'match-heatmap': HeatmapPanel,
-  [MATCH_COMBAT_ID]: MatchCombat,
   'match-combat-kill-tags': CombatKillTags,
   'match-combat-clutches': CombatClutches,
   [MATCH_TRADES_ID]: CombatTrades,

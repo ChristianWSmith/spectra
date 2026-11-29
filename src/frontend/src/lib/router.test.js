@@ -84,14 +84,14 @@ test('#/profiles is a prefix route (the player directory)', () => {
 
 test('a palette jump between match tabs keeps route.name stable (no remount)', () => {
   // App.svelte switches views on route.name only, and re-seeds Match's
-  // active tab from route.tab — so "#/match/A/combat" → "#/match/B/
-  // combat" (CommandPalette's "jump to another match" path) must keep
+  // active tab from route.tab — so "#/match/A/weapons" → "#/match/B/
+  // weapons" (CommandPalette's "jump to another match" path) must keep
   // name: 'match' on both sides of the navigation.
-  const from = parseHash('#/match/42/combat');
+  const from = parseHash('#/match/42/weapons');
   const to = parseHash('#/match/7/economy');
   assert.equal(from.name, 'match');
   assert.equal(to.name, 'match');
-  assert.equal(from.tab, 'Combat');
+  assert.equal(from.tab, 'Weapons');
   assert.equal(to.tab, 'Economy');
   // and a tab jump inside one match is still name: 'match' (same view)
   assert.equal(parseHash('#/match/42/utility').name, 'match');
@@ -183,10 +183,10 @@ test('buildHash renders path + query; "/" stays readable, empties drop', () => {
   // Values still encode their own specials.
   assert.equal(buildHash('/replay/5', { bbox: 'a b&c' }), '/replay/5?bbox=a%20b%26c');
   // Round-trips through parseHash.
-  const h = buildHash('/replay/5', { cat: 'kills,chat', back: 'match/5/combat' });
+  const h = buildHash('/replay/5', { cat: 'kills,chat', back: 'match/5/weapons' });
   assert.deepEqual(parseHash('#' + h), {
     name: 'replay',
     id: 5,
-    query: { cat: 'kills,chat', back: 'match/5/combat' },
+    query: { cat: 'kills,chat', back: 'match/5/weapons' },
   });
 });

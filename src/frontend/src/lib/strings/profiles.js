@@ -73,6 +73,10 @@ export const profiles = {
   openMatchRow: 'Open match {id}',
   startSideTitle: 'Side the player started the match on',
   noHistory: 'No matches yet.',
+  historyPagerAria: 'Match history pages',
+  historyPrev: 'Previous page',
+  historyNext: 'Next page',
+  historyPageOf: 'Page {n} of {total}',
   loadingDetail: 'Loading…',
   // Builtin panel copy.
   colKdaHead: "K/D/A",

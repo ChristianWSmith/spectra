@@ -64,13 +64,15 @@
     scoreboard: MATCH_TABS[1],
     rounds: MATCH_TABS[2],
     economy: MATCH_TABS[3],
-    utility: MATCH_TABS[4],
-    combat: MATCH_TABS[5],
-    heatmaps: MATCH_TABS[6],
-    aim: MATCH_TABS[7],
-    positioning: MATCH_TABS[8],
-    reports: MATCH_TABS[9],
-    details: MATCH_TABS[10],
+    openings: MATCH_TABS[4],
+    trades: MATCH_TABS[5],
+    utility: MATCH_TABS[6],
+    positioning: MATCH_TABS[7],
+    weapons: MATCH_TABS[8],
+    aim: MATCH_TABS[9],
+    heatmaps: MATCH_TABS[10],
+    reports: MATCH_TABS[11],
+    details: MATCH_TABS[12],
   });
   // A pane is laid out (display: contents) only while its tab is active.
   const paneDisplay = (t) => (t === tab ? 'contents' : 'none');
@@ -142,6 +144,30 @@
     <spectra.Child name="match-economy" props={panelProps} />
   </div>
 {/if}
+{#if isShown(TAB.openings)}
+  <div
+    class="tab-pane"
+    class:warm-hidden={warm && tab !== TAB.openings}
+    style:display={warm && tab !== TAB.openings ? null : paneDisplay(TAB.openings)}
+  >
+    <div class="view comb-view tab-root">
+      <spectra.Child name="match-combat-kill-tags" />
+      <spectra.Child name="match-duels" />
+    </div>
+  </div>
+{/if}
+{#if isShown(TAB.trades)}
+  <div
+    class="tab-pane"
+    class:warm-hidden={warm && tab !== TAB.trades}
+    style:display={warm && tab !== TAB.trades ? null : paneDisplay(TAB.trades)}
+  >
+    <div class="view comb-view tab-root">
+      <spectra.Child name="match-trades" />
+      <spectra.Child name="match-combat-clutches" />
+    </div>
+  </div>
+{/if}
 {#if isShown(TAB.utility)}
   <div
     class="tab-pane"
@@ -160,15 +186,6 @@
     <spectra.Child name="match-heatmaps" />
   </div>
 {/if}
-{#if isShown(TAB.combat)}
-  <div
-    class="tab-pane"
-    class:warm-hidden={warm && tab !== TAB.combat}
-    style:display={warm && tab !== TAB.combat ? null : paneDisplay(TAB.combat)}
-  >
-    <spectra.Child name="match-combat" />
-  </div>
-{/if}
 {#if isShown(TAB.aim)}
   <div
     class="tab-pane"
@@ -185,6 +202,15 @@
     style:display={warm && tab !== TAB.positioning ? null : paneDisplay(TAB.positioning)}
   >
     <spectra.Child name="match-positioning" props={panelProps} />
+  </div>
+{/if}
+{#if isShown(TAB.weapons)}
+  <div
+    class="tab-pane"
+    class:warm-hidden={warm && tab !== TAB.weapons}
+    style:display={warm && tab !== TAB.weapons ? null : paneDisplay(TAB.weapons)}
+  >
+    <spectra.Child name="match-weapons" />
   </div>
 {/if}
 {#if isShown(TAB.reports)}
