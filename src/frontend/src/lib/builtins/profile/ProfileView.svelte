@@ -18,6 +18,7 @@
 <spectra.Child name="profile-clutches" />
 <spectra.Child name="profile-utility" />
 <spectra.Child name="profile-style" />
+<spectra.Child name="profile-economy" />
 <spectra.Child name="profile-teammates" />
 <spectra.Child name="profile-records" />
 <spectra.Child name="profile-history" />

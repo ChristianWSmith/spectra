@@ -14,7 +14,9 @@ import './compile-worker-node.mjs';
 //   L. utility (P7): the grouped career utility values, each in its format, a row
 //      with no value the dash, and another player's rows never shown;
 //   S. style (P3): the frequency and share rows, each in its format, an absent row
-//      the dash, and another player's values never shown.
+//      the dash, and another player's values never shown;
+//   P6. economy: the round win rate per buy class in class order, an absent class the
+//      dash, and another player's values never shown.
 //
 // Run (from frontend/):  node test/profile-panels.dom.mjs
 // Then grep the log for FAIL and UNCAUGHT: the exit code is not the verdict.
@@ -126,6 +128,8 @@ const DEFS = [
   { id: 168, name: 'career_assist_share', title: 'Assist share', scope: 'profile', format: 'percent', doc: '' },
   // P4 openings by side: the career opening attempts partitioned by side (dim = ct or t).
   { id: 169, name: 'career_opening_attempts_by_side', title: 'Career opening attempts by side', scope: 'profile', format: 'int', partition: 'side', doc: 'attempts by side doc' },
+  // P6 economy: the round win rate per buy class (profile scope, dim = class).
+  { id: 170, name: 'buy_class_win_rate', title: 'Round win rate by buy class', scope: 'profile', format: 'percent', partition: 'class', doc: 'buy class doc' },
 ];
 
 // Career rows (match_id 0) for both players; the panels see only the bound
@@ -196,6 +200,13 @@ const CAREER = [
   { metricId: 166, subjectKey: B, dim: '', value: 0.6, valueKey: '', n: 9 },
   { metricId: 167, subjectKey: B, dim: '', value: 0.7, valueKey: '', n: 9 },
   { metricId: 168, subjectKey: B, dim: '', value: 0.1, valueKey: '', n: 9 },
+  // P6 economy: player A has save, pistol, eco and full (no force row); player B has save and force.
+  { metricId: 170, subjectKey: A, dim: 'save', value: 0.2, valueKey: '', n: 10 },
+  { metricId: 170, subjectKey: A, dim: 'pistol', value: 0.5, valueKey: '', n: 2 },
+  { metricId: 170, subjectKey: A, dim: 'eco', value: 0.4, valueKey: '', n: 5 },
+  { metricId: 170, subjectKey: A, dim: 'full', value: 0.75, valueKey: '', n: 8 },
+  { metricId: 170, subjectKey: B, dim: 'save', value: 0.99, valueKey: '', n: 99 },
+  { metricId: 170, subjectKey: B, dim: 'force', value: 0.1, valueKey: '', n: 4 },
   // Window means (G): one row per sparkline metric except the clutch metric, which has none.
   ...['match_kpr', 'match_dpr', 'kd', 'adr', 'match_won', 'kast', 'opening_success_rate'].map((dim) => ({
     metricId: 110, subjectKey: A, dim, value: 14.5, valueKey: '', n: 20,
@@ -748,6 +759,45 @@ console.log('S. style (P3): frequencies and shares, own format, the dash for an 
   check(
     'style for another player: their own values, the dash where they have no row, and none of A’s values',
     JSON.stringify(rows.map((r) => r[1])) === JSON.stringify(['—', '2.00', '90%', '60%', '70%', '10%']) && !JSON.stringify(rows).includes('50%') && !JSON.stringify(rows).includes('30%'),
+    JSON.stringify(rows),
+  );
+  m.cleanup();
+}
+
+// P6. economy: the round win rate by buy class, in the order save, pistol, eco, force, full.
+console.log('P6. economy (P6): the round win rate per buy class, the dash for an absent class');
+{
+  const m = await mountComponent(panels['profile-economy'], ctx(A));
+  await new Promise((r) => setTimeout(r, 0));
+  const table = m.target.querySelector('table');
+  const rows = [...table.querySelectorAll('tbody tr')].map((tr) => [...tr.children].map(text));
+  check(
+    'economy rows: save, pistol, eco, force, full in that order; the absent force row is the dash',
+    JSON.stringify(rows) === JSON.stringify([
+      ['Save', '20%'],
+      ['Pistol', '50%'],
+      ['Eco', '40%'],
+      ['Force', '—'],
+      ['Full', '75%'],
+    ]),
+    JSON.stringify(rows),
+  );
+  check('economy: the heading is from the catalog', text(m.target.querySelector('h2')) === 'Round results by buy class', text(m.target.querySelector('h2')));
+  m.cleanup();
+}
+{
+  const m = await mountComponent(panels['profile-economy'], ctx(B));
+  await new Promise((r) => setTimeout(r, 0));
+  const rows = [...m.target.querySelectorAll('tbody tr')].map((tr) => [...tr.children].map(text));
+  check(
+    'economy for another player: their own classes, the dash where they have none, and none of A’s values',
+    JSON.stringify(rows) === JSON.stringify([
+      ['Save', '99%'],
+      ['Pistol', '—'],
+      ['Eco', '—'],
+      ['Force', '10%'],
+      ['Full', '—'],
+    ]) && !['20%', '50%', '40%', '75%'].some((v) => JSON.stringify(rows).includes(v)),
     JSON.stringify(rows),
   );
   m.cleanup();

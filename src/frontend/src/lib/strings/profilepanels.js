@@ -74,4 +74,8 @@ export const profilePanels = {
   styleBasisTeamKills: 'Share of team kills',
   styleBasisTeamDamage: 'Share of team damage to enemies',
   styleBasisTeamAssists: 'Share of team assists',
+  // P6 economy (DESIGN 5.10): the round win rate by buy class, in the class order save, pistol, eco, force, full.
+  economyHeading: 'Round results by buy class',
+  thEconClass: 'Buy class',
+  thEconWinRate: 'Round win %',
 };
