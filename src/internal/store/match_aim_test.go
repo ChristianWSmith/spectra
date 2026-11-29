@@ -28,6 +28,46 @@ import (
 //        43 shots (30 + 3 hits; 40 + 3 shots). Head accuracy 0 (every hit is Chest).
 //   600: round 1 has 10 shots 100 ticks apart, all hit (a burst of 10). Spray 10 / 10 = 1.
 //        Accuracy 1. Head accuracy 0.
+//
+// Per-weapon split (M11, TestMatchAimPerWeaponSplit), on match A with two weapon changes made
+// in that test's own copy of aimFixture (every event of the fixture is AK-47):
+//   the damage at 30300 (W2) is with an AWP, and the kill at 11200 (W1) is with an M4A1.
+//   Time to damage by weapon: the weapon of each engagement's first damage. W1 first damage
+//   10800 AK-47 (800); W2 first damage 30300 AWP (300); W4 first damage 50800 AK-47 (800).
+//   AK-47 (800 + 800) / 2 = 800; AWP 300; no row for "300" (no damage).
+//   Time to kill by weapon: the kill's weapon. The one kill at 11200 is an M4A1: M4A1 400, no AK-47 row.
+//   The weighted mean of the AK-47 and AWP time to damage rows over their engagements is the
+//   unsplit 1900/3: (800*2 + 300) / 3.
+
+// matchAimWeaponRows runs a match-scope per-weapon builtin for one match and returns each
+// subject's value per dim (the weapon name). A subject and dim pair that appears twice fails.
+func matchAimWeaponRows(t *testing.T, s *Store, name string, matchID int64) map[string]map[string]sql.NullFloat64 {
+	t.Helper()
+	rows, err := s.db.Query(recordRunExpr(t, s, name), sql.Named("match_id", matchID))
+	if err != nil {
+		t.Fatalf("run %s for match %d: %v", name, matchID, err)
+	}
+	defer rows.Close()
+	out := map[string]map[string]sql.NullFloat64{}
+	for rows.Next() {
+		var subj, dim string
+		var v sql.NullFloat64
+		if err := rows.Scan(&subj, &dim, &v); err != nil {
+			t.Fatalf("scan %s: %v", name, err)
+		}
+		if out[subj] == nil {
+			out[subj] = map[string]sql.NullFloat64{}
+		}
+		if _, dup := out[subj][dim]; dup {
+			t.Errorf("%s has two rows for %s weapon %q", name, subj, dim)
+		}
+		out[subj][dim] = v
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatalf("rows %s: %v", name, err)
+	}
+	return out
+}
 
 // matchAimRows runs a match-scope builtin for one match and returns each subject's value.
 // A subject that appears twice, or a dim that is not empty, fails the test.
@@ -205,4 +245,57 @@ func TestMatchAimSprayAndAccuracyPerShooter(t *testing.T) {
 
 	// No encounter windows in this match: no engagement, time or crosshair row.
 	wantNoMatchAim(t, matchAimRows(t, s, "match_aim_engagements", id), "match_aim_engagements", "500")
+}
+
+// TestMatchAimPerWeaponSplit checks the per-weapon time to damage and time to kill rows (M11) on
+// match A with the two weapon changes described in the header. The unsplit rows are unchanged.
+func TestMatchAimPerWeaponSplit(t *testing.T) {
+	s := openMem(t)
+	wins, evs := aimFixture()
+	for i := range evs {
+		if evs[i].tick == 30300 {
+			evs[i].weapon = "AWP"
+		}
+		if evs[i].kind == "kill" {
+			evs[i].weapon = "M4A1"
+		}
+	}
+	seedAimMatch(t, s, wins, evs)
+	id := onlyMatchID(t, s)
+
+	ttd := matchAimWeaponRows(t, s, "match_aim_ttd_ms_by_weapon", id)
+	wantMatchAimDim(t, ttd, "match_aim_ttd_ms_by_weapon", "100", "AK-47", 800)
+	wantMatchAimDim(t, ttd, "match_aim_ttd_ms_by_weapon", "100", "AWP", 300)
+	if _, ok := ttd["100"]["M4A1"]; ok {
+		t.Errorf("match_aim_ttd_ms_by_weapon has an M4A1 row for 100, want none (no M4A1 damage)")
+	}
+	if _, ok := ttd["300"]; ok {
+		t.Errorf("match_aim_ttd_ms_by_weapon has a row for 300, want none (no damage)")
+	}
+
+	ttk := matchAimWeaponRows(t, s, "match_aim_ttk_ms_by_weapon", id)
+	wantMatchAimDim(t, ttk, "match_aim_ttk_ms_by_weapon", "100", "M4A1", 400)
+	if _, ok := ttk["100"]["AK-47"]; ok {
+		t.Errorf("match_aim_ttk_ms_by_weapon has an AK-47 row for 100, want none (the only kill is an M4A1)")
+	}
+	if _, ok := ttk["300"]; ok {
+		t.Errorf("match_aim_ttk_ms_by_weapon has a row for 300, want none (no kill)")
+	}
+
+	// The unsplit rows still count the same engagements and kills (the weapon changes do not move them).
+	wantMatchAim(t, matchAimRows(t, s, "match_aim_ttd_ms", id), "match_aim_ttd_ms", "100", 1900.0/3)
+	wantMatchAim(t, matchAimRows(t, s, "match_aim_ttk_ms", id), "match_aim_ttk_ms", "100", 400)
+}
+
+// wantMatchAimDim asserts that subject has a row for dim in name with value want.
+func wantMatchAimDim(t *testing.T, got map[string]map[string]sql.NullFloat64, name, steam, dim string, want float64) {
+	t.Helper()
+	v, ok := got[steam][dim]
+	if !ok {
+		t.Errorf("%s has no row for %s weapon %q, want %v", name, steam, dim, want)
+		return
+	}
+	if !v.Valid || math.Abs(v.Float64-want) > 1e-6 {
+		t.Errorf("%s for %s weapon %q = %+v, want %v", name, steam, dim, v, want)
+	}
 }
