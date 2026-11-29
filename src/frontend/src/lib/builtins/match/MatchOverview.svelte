@@ -40,6 +40,19 @@
     { key: 'adr', desc: true },
     { key: 'plusMinus', desc: true },
   ];
+  // The player cards' favourable metrics: each z is the stored match z-score (the
+  // favourable sign is in the metric), and metric is the base value the card shows.
+  const Z_METRICS = [
+    { z: 'match_kpr_z', metric: 'match_kpr', label: S.match.summaryMetricKpr, format: 'float2' },
+    { z: 'match_dpr_fz', metric: 'match_dpr', label: S.match.summaryMetricDpr, format: 'float2' },
+    { z: 'match_apr_z', metric: 'match_apr', label: S.match.summaryMetricApr, format: 'float2' },
+    { z: 'match_adr_z', metric: 'adr', label: S.match.summaryAdr, format: 'float1' },
+    { z: 'match_kast_z', metric: 'kast', label: S.match.summaryMetricKast, format: 'percent' },
+    { z: 'match_opening_success_z', metric: 'opening_success_rate', label: S.match.summaryMetricOpening, format: 'percent' },
+    { z: 'match_trade_rate_z', metric: 'trade_rate', label: S.match.summaryMetricTrade, format: 'percent' },
+    { z: 'match_clutch_wins_z', metric: 'match_clutch_wins', label: S.match.summaryClutchWins, format: 'int' },
+  ];
+  const FAVOURABLE = 2;
 
   let cards = $state([]);
   let ready = $state(false);
@@ -108,10 +121,17 @@
       ...TEAM_ROWS.map((r) => readUnit(spectra, r.metric)),
       readUnit(spectra, 'plus_minus'),
       readUnit(spectra, 'adr'),
+      readUnit(spectra, 'kills'),
+      readUnit(spectra, 'deaths'),
+      readUnit(spectra, 'assists'),
+      ...Z_METRICS.map((c) => readUnit(spectra, c.z)),
+      ...Z_METRICS.map((c) => readUnit(spectra, c.metric)),
     ]);
     const names = namesOf(teamRows.rows, rosterOf(roster.rows));
     const teamUnits = units.slice(0, TEAM_ROWS.length);
-    const [plusMinus, adr] = units.slice(TEAM_ROWS.length);
+    const [plusMinus, adr, kills, deaths, assists] = units.slice(TEAM_ROWS.length, TEAM_ROWS.length + 5);
+    const zUnits = units.slice(TEAM_ROWS.length + 5, TEAM_ROWS.length + 5 + Z_METRICS.length);
+    const baseUnits = units.slice(TEAM_ROWS.length + 5 + Z_METRICS.length);
     const teams = TEAM_ROWS.map((r, i) => ({
       key: r.metric,
       label: r.label,
@@ -122,16 +142,32 @@
       .map((p) => ({
         steam: p.steamId,
         name: p.name,
+        side: p.side,
         plusMinus: cellValue(plusMinus, p.steamId),
         adr: cellValue(adr, p.steamId),
       }))
       .filter((p) => p.plusMinus != null);
-    const top = sortRows(candidates, TOP_ORDER, (k, p) => p[k]).slice(0, TOP_PLAYERS).map((p) => ({
-      steam: p.steam,
-      name: p.name,
-      plusMinus: fmtMetric(p.plusMinus, 'int'),
-      adr: cellText(adr, p.steam, 'float1'),
-    }));
+    const top = sortRows(candidates, TOP_ORDER, (k, p) => p[k]).slice(0, TOP_PLAYERS).map((p) => {
+      // The two favourable metrics with the largest z-score; a z of zero or below is not favourable.
+      const favs = Z_METRICS.map((c, i) => ({
+        key: c.z,
+        label: c.label,
+        z: cellValue(zUnits[i], p.steam),
+        value: cellText(baseUnits[i], p.steam, c.format),
+        zText: fmtMetric(cellValue(zUnits[i], p.steam), 'float2'),
+      }))
+        .filter((f) => f.z != null && f.z > 0);
+      return {
+        steam: p.steam,
+        name: p.name,
+        team: p.side === 'ct' ? names.ct || S.match.summaryTeam1 : names.t || S.match.summaryTeam2,
+        kills: cellText(kills, p.steam, 'int'),
+        deaths: cellText(deaths, p.steam, 'int'),
+        assists: cellText(assists, p.steam, 'int'),
+        adr: cellText(adr, p.steam, 'float1'),
+        favs: sortRows(favs, [{ key: 'z', desc: true }], (k, f) => f[k]).slice(0, FAVOURABLE),
+      };
+    });
     const topState = plusMinus.state === 'fresh' ? DASH : cellText(plusMinus, '', 'int');
     return { names, teams, top, topState };
   }
@@ -216,19 +252,36 @@
       </table>
       <h3 class="match-summary-head">{S.match.summaryTopHead}</h3>
       {#if summary.top.length}
-        <ol class="match-summary-top">
+        <div class="match-summary-cards">
           {#each summary.top as p (p.steam)}
-            <li>
-              {#if isSteam(p.steam)}
-                <ProfileLink steam={p.steam} name={p.name} nav={spectra.navigate} variant="name-link" />
-              {:else}
-                {p.name}
+            <div class="match-summary-card">
+              <div class="match-summary-card-head">
+                {#if isSteam(p.steam)}
+                  <ProfileLink steam={p.steam} name={p.name} nav={spectra.navigate} variant="name-link" />
+                {:else}
+                  {p.name}
+                {/if}
+                <span class="match-summary-team">{p.team}</span>
+              </div>
+              <div class="match-summary-card-line">
+                <span class="match-summary-stat">{S.match.summaryCardKills} {p.kills}</span>
+                <span class="match-summary-stat">{S.match.summaryCardDeaths} {p.deaths}</span>
+                <span class="match-summary-stat">{S.match.summaryCardAssists} {p.assists}</span>
+                <span class="match-summary-stat">{S.match.summaryAdr} {p.adr}</span>
+              </div>
+              {#if p.favs.length}
+                <ul class="match-summary-favs">
+                  {#each p.favs as f (f.key)}
+                    <li>
+                      <span>{f.label} {f.value}</span>
+                      <span class="match-summary-stat">{S.match.summaryCardZ} {f.zText}</span>
+                    </li>
+                  {/each}
+                </ul>
               {/if}
-              <span class="match-summary-stat">{S.match.summaryPlusMinus} {p.plusMinus}</span>
-              <span class="match-summary-stat">{S.match.summaryAdr} {p.adr}</span>
-            </li>
+            </div>
           {/each}
-        </ol>
+        </div>
       {:else}
         <p class="match-summary-empty">{summary.topState}</p>
       {/if}
@@ -262,11 +315,31 @@
     font-weight: normal;
     font-size: 0.85em;
   }
-  .match-summary-top {
-    margin: 0;
-    padding-left: 1.5rem;
+  .match-summary-cards {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
+    gap: 0.5rem;
+  }
+  .match-summary-card {
+    border: 1px solid currentColor;
+    border-radius: 0.375rem;
+    padding: 0.5rem;
+  }
+  .match-summary-card-head {
+    font-weight: 600;
+  }
+  .match-summary-team {
+    display: block;
+    font-weight: normal;
+    font-size: 0.85em;
+  }
+  .match-summary-card-line,
+  .match-summary-favs {
+    margin: 0.25rem 0 0;
+    padding: 0;
+    list-style: none;
   }
   .match-summary-stat {
-    margin-left: 0.75rem;
+    margin-right: 0.75rem;
   }
 </style>
