@@ -144,6 +144,12 @@ group and format rows they have fetched; they do not compute statistics.
 3. **Cost.** A view computation is proportional to the rows on screen. It
    never runs SQL and never fetches again.
 
+**Replay exemption (owner, 2026-11-28).** The replay's live values are
+exempt: running kills, deaths, assists and damage at the playhead, computed
+from the replay's own event stream. They are bounded by the playhead and
+never stored. A replay value that another surface also shows is not exempt;
+it must be a metric.
+
 A chart series is an instance of rule 2. A section is affected by a filter
 exactly when its metrics take that filter's bind, so "Not affected by"
 headers follow from the metric definitions.

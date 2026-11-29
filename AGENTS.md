@@ -491,7 +491,8 @@ After cloning, run `git lfs pull` if the golden demo is needed.
   fetched series for display; and take one pairwise difference or ratio
   of two displayed metric values for the same subject, with the formula
   in its tooltip. A view never runs SQL, never fetches again, and does not
-  aggregate rows.
+  aggregate rows. The replay's playhead-bounded live values are exempt
+  (PRODUCT.md "Replay exemption"), provided no other surface shows them.
 - **Metrics are raw SQL, and stored values stay fresh:** a metric is a
   SQL expression, builtin or user-authored. Its stored expression is its
   formula and is shown wherever the metric is shown. PRODUCT.md
