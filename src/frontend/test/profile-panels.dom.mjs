@@ -53,6 +53,7 @@ const DEFS = [
   { id: 8, name: 'kd', title: 'K/D', scope: 'match', format: 'float2', doc: '' },
   { id: 9, name: 'match_won', title: 'Match won', scope: 'match', format: 'int', doc: '' },
   { id: 15, name: 'opening_success_rate', title: 'Opening success rate', scope: 'match', format: 'percent', doc: '' },
+  { id: 108, name: 'match_clutch_win_rate', title: 'Clutch win % in match', scope: 'match', format: 'percent', doc: '' },
   { id: 10, name: 'side_rounds', title: 'Rounds', scope: 'profile', format: 'int', partition: 'side' },
   { id: 11, name: 'side_win_pct', title: 'Round win %', scope: 'profile', format: 'percent', partition: 'side' },
   { id: 12, name: 'side_adr', title: 'ADR', scope: 'profile', format: 'float1', partition: 'side' },
@@ -317,13 +318,13 @@ console.log('G. P1 sparklines: each cell draws its per-match metric, the last 20
   const m = await mountComponent(panels['profile-career'], ctx(A));
   const cells = [...m.target.querySelectorAll('.stat-cell')];
   const sparks = cells.map((c) => [...c.querySelectorAll('svg.prof-spark')]);
-  check('six cells; the clutch cell has no sparkline (no per-match clutch win rate)', cells.length === 6 && sparks[5].length === 0, JSON.stringify(sparks.map((s) => s.length)));
+  check('six cells; the clutch cell draws one sparkline (match_clutch_win_rate)', cells.length === 6 && sparks[5].length === 1, JSON.stringify(sparks.map((s) => s.length)));
   check('KPR and DPR: two sparklines in the rates cell', sparks[0].length === 2, String(sparks[0].length));
   check('K/D and ADR: two sparklines in the K/D and ADR cell', sparks[1].length === 2, String(sparks[1].length));
   check('win rate, KAST and opening success: one sparkline each', [2, 3, 4].every((i) => sparks[i].length === 1), JSON.stringify([2, 3, 4].map((i) => sparks[i].length)));
   const drawn = sparks.flat();
   const pts = (s) => s.querySelector('polyline').getAttribute('points').trim().split(/\s+/);
-  check('every sparkline draws one point per fetched match in its window: 20 of 25', drawn.length === 7 && drawn.every((s) => pts(s).length === 20 && s.getAttribute('data-points') === '20'), JSON.stringify(drawn.map((s) => pts(s).length)));
+  check('every sparkline draws one point per fetched match in its window: 20 of 25', drawn.length === 8 && drawn.every((s) => pts(s).length === 20 && s.getAttribute('data-points') === '20'), JSON.stringify(drawn.map((s) => pts(s).length)));
   // Values 0..24 in fetch order: the last 20 are 5..24, so the first drawn point is the window
   // minimum (y 30.00, the box's bottom) and the last is the window maximum (100.00,2.00).
   check('the window is the LAST 20: it starts at the sixth fetched value (5) and ends at 24', drawn.every((s) => pts(s)[0] === '0.00,30.00' && pts(s)[19] === '100.00,2.00'), pts(drawn[0])[0] + ' … ' + pts(drawn[0])[19]);

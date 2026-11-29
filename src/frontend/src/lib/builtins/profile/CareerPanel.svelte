@@ -18,8 +18,7 @@
   // The cells in DESIGN order. `label` is the spec label (strings/profiles.js).
   // `parts` are value metrics (KPR and DPR share a cell). `sample` is the count
   // metric behind the value; `line` picks its sample wording. `spark` lists the
-  // per-match metric behind each part's sparkline, in part order (none for clutch:
-  // no per-match clutch win rate is stored). `trend` marks a
+  // per-match metric behind each part's sparkline, in part order. `trend` marks a
   // cell whose section (P2 trend) exists: a click opens it. The sections for
   // P4 (openings), P5 (clutch) and P9 (K/D, ADR) do not exist yet, so those
   // cells are not links. A cell is left out when the catalog lacks any of its metrics.
@@ -29,7 +28,7 @@
     { key: 'win', label: 'p1LabelWin', parts: ['win_pct'], sample: 'career_matches', line: 'win', trend: true, spark: ['match_won'] },
     { key: 'kast', label: 'p1LabelKast', parts: ['career_kast'], sample: 'career_matches', line: 'matches', trend: true, spark: ['kast'] },
     { key: 'opening', label: 'p1LabelOpening', parts: ['career_opening_rate'], sample: 'career_openings', line: 'openings', trend: false, spark: ['opening_success_rate'] },
-    { key: 'clutch', label: 'p1LabelClutch', parts: ['career_clutch_win_rate'], sample: 'career_clutches', line: 'clutches', trend: false, spark: [] },
+    { key: 'clutch', label: 'p1LabelClutch', parts: ['career_clutch_win_rate'], sample: 'career_clutches', line: 'clutches', trend: false, spark: ['match_clutch_win_rate'] },
   ];
 
   // The sparkline's drawing: the fetched values scaled into a 100 x 32 box

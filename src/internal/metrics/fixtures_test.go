@@ -1154,6 +1154,12 @@ var builtinSeed = []struct {
 		rows:           0,
 	},
 	{
+		name: "match_clutch_win_rate", expr: store.ClutchCTE() + " " + `SELECT c.steam_id AS subject_key, '' AS dim, 1.0 * SUM(c.won) / NULLIF(COUNT(*), 0) AS value FROM clutch c WHERE c.steam_id <> '' AND NOT is_bot_key(c.steam_id) GROUP BY c.steam_id`,
+		scope: "match", partition: "", format: "percent", shortName: "",
+		interpretation: "Per player per match: clutches won ÷ clutch situations, NULL with none. Input of the Clutch win % sparkline on the Profile P1 cell.",
+		rows:           0,
+	},
+	{
 		name: "match_kast_flags", expr: "SELECT r.steam_id AS subject_key, '' AS dim, SUM(r.kast) AS value FROM player_round_stats r WHERE r.match_id = :match_id AND r.steam_id <> '' AND NOT is_bot_key(r.steam_id) GROUP BY r.steam_id",
 		scope: "match", partition: "", format: "int", shortName: "",
 		interpretation: "Per player per match: rounds with KAST. Numerator of career KAST%.",
