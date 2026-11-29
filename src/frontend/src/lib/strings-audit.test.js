@@ -96,7 +96,7 @@ const PENDING_DENYLIST = {};
 const DENYLIST_EXEMPT = {
   'frontend/src/lib/builtins/match/panelhelpers.js': [
     {
-      text: 'SELECT side, equip_value, money_sampled_sum, money_samples FROM round_economy ',
+      text: 'SELECT side, equip_value FROM round_economy ',
       why: 'the Rounds tab’s round economy component query (read-only SQL, scoped to the round by :match_id and :round) — not user copy',
     },
     {

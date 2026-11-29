@@ -30,7 +30,6 @@
   roundClock,
   entryLoopAround,
   roundsByNumber,
-  scoreThrough,
   sideAtRound,
   chatClock,
   chatTag,
@@ -144,7 +143,7 @@
   // The round's detail reads: the same SQL the other match tabs use, scoped to this round.
   async function loadDetail(matchId, n) {
     const bind = { match_id: matchId, round: n };
-    const [mrows, mvp, kills, bombs, econ, sides, chat] = await Promise.all([
+    const [mrows, mvp, kills, bombs, econ, sides, chat, score, killTotal, money] = await Promise.all([
       spectra.query(SQL_MATCH_TICK_RATE, { match_id: matchId }),
       spectra.query(SQL_ROUND_MVP_REASON, bind),
       spectra.query(SQL_ROUND_KILLS, bind),
@@ -152,11 +151,22 @@
       spectra.query(SQL_ROUND_ECONOMY, bind),
       spectra.query(SQL_ROUND_SIDE_CLASSES, bind),
       spectra.query(SQL_ROUND_CHAT, bind),
+      spectra.metric('raw_round_score_through', bind),
+      spectra.metric('raw_round_kills_total', bind),
+      spectra.metric('raw_round_side_money_mean', bind),
     ]);
     const classOf = new Map(sides.rows.map((r) => [r[0], { cls: r[1] || '', why: r[2] || '' }]));
+    // The round's metric values: a read that is not fresh shows a dash, never a guessed zero.
+    // A match-wide metric (no subject) passes no subject and reads its one row.
+    const valueOf = (m, subject) => {
+      const row = m && m.state === 'fresh' ? m.rows.find((x) => subject === undefined || x.subject === subject) : null;
+      return row && row.value != null ? Number(row.value) : null;
+    };
     return {
       tickRate: Number((mrows.rows[0] || [0])[0]) || 64,
       mvpReason: (mvp.rows[0] || [''])[0] || '',
+      score: { ct: valueOf(score, 'ct'), t: valueOf(score, 't') },
+      killTotal: valueOf(killTotal),
       kills: kills.rows.map((r) => ({
         id: r[0],
         tick: Number(r[1]),
@@ -178,7 +188,7 @@
       economy: econ.rows.map((r) => ({
         side: r[0],
         equip: r[1],
-        moneyAvg: Number(r[3]) > 0 ? Math.round(Number(r[2]) / Number(r[3])) : null,
+        moneyAvg: valueOf(money, r[0]),
         cls: (classOf.get(r[0]) || {}).cls || '',
         why: (classOf.get(r[0]) || {}).why || '',
       })),
@@ -277,7 +287,6 @@
   {:else}
     {@const info = data.rounds.find((x) => x.number === n)}
     {@const rbn = roundsByNumber(data.rounds)}
-    {@const score = scoreThrough(data.rounds, n)}
     {@const clock = (tick) => roundClock(tick, rbn.get(n), d.tickRate)}
     <div class="round-detail">
       <p class="muted round-detail-meta">
@@ -293,13 +302,13 @@
         {#if d.mvpReason}({d.mvpReason}){/if}
         <span class="round-detail-score" title={S.match.scoreCountedTitle}>
           {S.match.scoreLabel}
-          {#if n >= 1}<span class="ct">{score.ct}</span>–<span class="t">{score.t}</span>{:else}{DASH}{/if}
+          {#if n >= 1}<span class="ct">{d.score.ct ?? DASH}</span>–<span class="t">{d.score.t ?? DASH}</span>{:else}{DASH}{/if}
         </span>
       </p>
       <div class="round-detail-grid">
         <div class="round-detail-col">
           <section>
-            <h3>{S.match.colKills} <span class="muted">({d.kills.length})</span></h3>
+            <h3>{S.match.colKills} <span class="muted">({d.killTotal ?? DASH})</span></h3>
             {#if d.kills.length === 0}
               <EmptyNote>{S.match.noKills}</EmptyNote>
             {:else}

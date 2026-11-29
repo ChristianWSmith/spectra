@@ -2177,6 +2177,18 @@ ORDER BY sd.side',
  'currency',
  'Formula: money_sampled_sum / money_samples per side per round, the mean sampled money per player. Dash when the side has no money samples.',
  'builtin', CURRENT_TIMESTAMP),
+('raw_round_score_through', 'Round score through round (raw SQL)', '',
+ 'SELECT ''ct'' AS subject_key, '''' AS dim, COUNT(*) AS value FROM rounds WHERE match_id = :match_id AND number >= 1 AND number <= :round AND winner = ''ct''
+UNION ALL
+SELECT ''t'' AS subject_key, '''' AS dim, COUNT(*) AS value FROM rounds WHERE match_id = :match_id AND number >= 1 AND number <= :round AND winner = ''t''',
+ 'int',
+ 'Formula: count(counted rounds 1..round with winner = side) — the side''s cumulative round wins through this round, one row per side per round; ties and unknown winners count for neither.',
+ 'builtin', CURRENT_TIMESTAMP),
+('raw_round_kills_total', 'Round kills total (raw SQL)', '',
+ 'SELECT '''' AS subject_key, '''' AS dim, COUNT(*) AS value FROM events WHERE match_id = :match_id AND round = :round AND kind = ''kill''',
+ 'int',
+ 'Formula: count(events WHERE kind = ''kill'') in the round — every kill the round lists, one row per round, match-wide (no subject) — a count.',
+ 'builtin', CURRENT_TIMESTAMP),
 ('raw_round_util_summary', 'Round utility summary (raw SQL)', '',
  'WITH rd AS (SELECT 1 AS present FROM rounds WHERE match_id = :match_id AND number = :round),
 u AS (

@@ -103,6 +103,7 @@ func seededStore(t *testing.T) *store.Store {
 // so each player has exactly ONE side dim row). The corpus has NO
 // clutches and no player_round_stats surprises, which is what makes
 // the N values (COUNT(*) behind each aggregate) exact.
+// (2026-11-28: + raw_round_score_through and raw_round_kills_total, round-grain raw seeds: this table skips raw_% names, so they are locked by TestRawFoldSeeds (19 raw seeds), the metrics_store_test pins, and round_score_test.go's oracles.)
 var builtinSeed = []struct {
 	name           string
 	expr           string

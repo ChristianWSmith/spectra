@@ -26,7 +26,7 @@ export const SQL_ROUND_BOMBS =
   'WHERE e.match_id = :match_id AND e.round = :round ' +
   "AND e.kind IN ('bomb_plant', 'bomb_defuse', 'bomb_explode', 'bomb_drop', 'bomb_pickup') ORDER BY e.seq";
 export const SQL_ROUND_ECONOMY =
-  'SELECT side, equip_value, money_sampled_sum, money_samples FROM round_economy ' +
+  'SELECT side, equip_value FROM round_economy ' +
   'WHERE match_id = :match_id AND round = :round ORDER BY side';
 export const SQL_ROUND_SIDE_CLASSES =
   'SELECT side, class, why FROM round_side_classes WHERE match_id = :match_id AND round = :round';

@@ -295,7 +295,11 @@ var schemaSeededBuiltins = map[string]struct{ scope, format, shortName string }{
 	"raw_round_side_util_dmg":   {"match", "int", ""},
 	"raw_round_side_blind_ms":   {"match", "int", ""},
 	"raw_round_side_money_mean": {"match", "currency", ""},
-	"raw_round_util_summary":    {"match", "int", ""},
+	// addendum — round-grain scoreline and kill total (2026-11-28): the Match round
+	// detail reads both by round; side subject for the score, match-wide for the kills.
+	"raw_round_score_through": {"match", "int", ""},
+	"raw_round_kills_total":   {"match", "int", ""},
+	"raw_round_util_summary":  {"match", "int", ""},
 	// addendum — round-grain deaths per player:
 	// the Economy view reads it through the round read, keyed by the side.
 	"raw_player_round_deaths": {"match", "int", ""},
@@ -709,12 +713,12 @@ func TestListMetricsPageWindowsTileListOrder(t *testing.T) {
 	}
 
 	ref := metricRowsRef(t, s)
-	if len(ref) != 438 {
-		t.Fatalf("reference list = %d rows, want 438 (205 builtins + 230 user + 3 plugin)", len(ref))
+	if len(ref) != 440 {
+		t.Fatalf("reference list = %d rows, want 440 (207 builtins + 230 user + 3 plugin)", len(ref))
 	}
 	sizes, got := walkMetricPage(t, s, "", "", "", 0, ListMetricsPageSize)
-	if len(sizes) != 5 || sizes[0] != 100 || sizes[1] != 100 || sizes[2] != 100 || sizes[3] != 100 || sizes[4] != 38 {
-		t.Errorf("window sizes = %v, want [100 100 100 100 38] (438 rows)", sizes)
+	if len(sizes) != 5 || sizes[0] != 100 || sizes[1] != 100 || sizes[2] != 100 || sizes[3] != 100 || sizes[4] != 40 {
+		t.Errorf("window sizes = %v, want [100 100 100 100 40] (440 rows)", sizes)
 	}
 	if !sameIDs(metricIDs(got), metricIDs(ref)) {
 		t.Errorf("paged ids diverge from the ListMetrics reference order")
@@ -761,7 +765,7 @@ func TestListMetricsPageWindowBoundaries(t *testing.T) {
 		t.Fatalf("ListMetricsPage: %v", err)
 	}
 	if len(page.Rows) != 100 || !page.HasNext {
-		t.Errorf("limit 0 over 205 rows → %d rows, HasNext=%v; want 100, true", len(page.Rows), page.HasNext)
+		t.Errorf("limit 0 over 207 rows → %d rows, HasNext=%v; want 100, true", len(page.Rows), page.HasNext)
 	}
 
 	// Exactly one window: the mine partition totals 100 rows.
@@ -811,19 +815,19 @@ func TestListMetricsPageCursorPositions(t *testing.T) {
 	for i := range 250 {
 		seedUserMetric(t, s, fmt.Sprintf("c%03d", i), "")
 	}
-	ref := metricIDs(metricRowsRef(t, s)) // 205 builtins + 250 users
+	ref := metricIDs(metricRowsRef(t, s)) // 207 builtins + 250 users
 
-	// Cursor at the 100th row in order → the remaining 355 (205 builtins +
-	// 250 users − 100; the window limit must clear the remainder: 400 > 355).
+	// Cursor at the 100th row in order → the remaining 357 (207 builtins +
+	// 250 users − 100; the window limit must clear the remainder: 400 > 357).
 	page, err := s.ListMetricsPage("", "", "", ref[99], 400)
 	if err != nil {
 		t.Fatalf("ListMetricsPage(mid): %v", err)
 	}
-	if len(page.Rows) != 355 || page.HasNext {
-		t.Errorf("mid cursor → %d rows, HasNext=%v; want 355, false", len(page.Rows), page.HasNext)
+	if len(page.Rows) != 357 || page.HasNext {
+		t.Errorf("mid cursor → %d rows, HasNext=%v; want 357, false", len(page.Rows), page.HasNext)
 	}
 	if !sameIDs(metricIDs(page.Rows), ref[100:]) {
-		t.Errorf("mid cursor rows = %v…, want the 355 ids after the cursor", metricIDs(page.Rows)[:3])
+		t.Errorf("mid cursor rows = %v…, want the 357 ids after the cursor", metricIDs(page.Rows)[:3])
 	}
 
 	// Cursor at the last row → an empty window, no successor.
@@ -981,9 +985,9 @@ func TestListMetricsPageOriginFilter(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("ReplacePluginMetrics: %v", err)
 	}
-	ref := metricRowsRef(t, s) // 205 builtins + 5 user + 2 plugin
-	if len(ref) != 212 {
-		t.Fatalf("reference = %d rows, want 212 (205 builtins + 5 user + 2 plugin)", len(ref))
+	ref := metricRowsRef(t, s) // 207 builtins + 5 user + 2 plugin
+	if len(ref) != 214 {
+		t.Fatalf("reference = %d rows, want 214 (207 builtins + 5 user + 2 plugin)", len(ref))
 	}
 
 	// Every filter value in ONE window: exactly its checked set, in the
