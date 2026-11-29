@@ -2005,6 +2005,42 @@ var builtinSeed = []struct {
 		scope: "match", format: "int", shortName: "",
 		interpretation: "match-scope team total over the team key; the corpus has no team key, so the values are NULL and the rows are checked through the known-answer test",
 	},
+	{
+		name: "match_pair_share", expr: `SELECT m.subject_key AS subject_key, m.dim AS dim, CASE WHEN d.value > 0 THEN 1.0 * m.value / d.value END AS value FROM metric('match_killed_by_matrix') AS m JOIN metric('deaths') AS d ON d.subject_key = m.subject_key JOIN player_stats AS ps ON ps.match_id = :match_id AND ps.steam_id = m.subject_key`,
+		scope: "match", partition: "killer", format: "percent", shortName: "",
+		interpretation: "Per player per match, dim = killer steam id: this player share of deaths that came from that killer (kills by killer over deaths), NULL with no deaths.",
+		rows:           0,
+	},
+	{
+		name: "match_opening_traded_death_rate", expr: `SELECT t.subject_key AS subject_key, '' AS dim, CASE WHEN d.value > 0 THEN 1.0 * t.value / d.value END AS value FROM metric('match_traded_opening_deaths') AS t JOIN metric('match_opening_deaths') AS d ON d.subject_key = t.subject_key JOIN player_stats AS ps ON ps.match_id = :match_id AND ps.steam_id = t.subject_key`,
+		scope: "match", partition: "", format: "percent", shortName: "",
+		interpretation: "Per player per match: traded opening deaths over opening deaths, NULL with no opening deaths.",
+		rows:           0,
+	},
+	{
+		name: "match_most_died_to_opening", expr: `WITH op AS (SELECT a_steam AS killer, b_steam AS victim FROM kill_tags WHERE kill_tags.match_id = :match_id AND kind = 'opening' AND a_steam <> '' AND b_steam <> '') , oc AS (SELECT victim, killer AS opp, COUNT(*) AS n FROM op GROUP BY victim, killer), top AS (SELECT victim, MAX(n) AS m FROM oc GROUP BY victim) SELECT oc.victim AS subject_key, oc.opp AS dim, oc.n AS value FROM oc JOIN top ON top.victim = oc.victim AND oc.n = top.m WHERE oc.victim <> '' AND NOT is_bot_key(oc.victim)`,
+		scope: "match", partition: "killer", format: "int", shortName: "",
+		interpretation: "Per player per match, dim = killer steam id: the killer with the most opening deaths to this player, ties all get a row.",
+		rows:           0,
+	},
+	{
+		name: "match_opening_attempts_by_side", expr: `WITH op AS (SELECT round, a_steam AS killer, b_steam AS victim FROM kill_tags WHERE kill_tags.match_id = :match_id AND kind = 'opening' AND a_steam <> '' AND b_steam <> '') SELECT ps.steam_id AS subject_key, rps.side AS dim, COUNT(*) AS value FROM player_stats ps JOIN round_player_sides rps ON rps.match_id = ps.match_id AND rps.steam_id = ps.steam_id JOIN op ON op.round = rps.round AND (op.killer = ps.steam_id OR op.victim = ps.steam_id) WHERE ps.match_id = :match_id AND ps.steam_id <> '' AND NOT is_bot_key(ps.steam_id) GROUP BY ps.steam_id, rps.side`,
+		scope: "match", partition: "side", format: "int", shortName: "",
+		interpretation: "Per player per match, dim = side: opening attempts (killer or victim) in rounds the player was on that side.",
+		rows:           0,
+	},
+	{
+		name: "match_opening_deaths_by_side", expr: `WITH op AS (SELECT round, a_steam AS killer, b_steam AS victim FROM kill_tags WHERE kill_tags.match_id = :match_id AND kind = 'opening' AND a_steam <> '' AND b_steam <> '') SELECT ps.steam_id AS subject_key, rps.side AS dim, COUNT(*) AS value FROM player_stats ps JOIN round_player_sides rps ON rps.match_id = ps.match_id AND rps.steam_id = ps.steam_id JOIN op ON op.round = rps.round AND op.victim = ps.steam_id WHERE ps.match_id = :match_id AND ps.steam_id <> '' AND NOT is_bot_key(ps.steam_id) GROUP BY ps.steam_id, rps.side`,
+		scope: "match", partition: "side", format: "int", shortName: "",
+		interpretation: "Per player per match, dim = side: opening deaths in rounds the player was on that side.",
+		rows:           0,
+	},
+	{
+		name: "career_opening_attempts_by_side", expr: `SELECT :steam_id AS subject_key, a.dim AS dim, SUM(a.value) AS value FROM metric('match_opening_attempts_by_side') AS a GROUP BY a.dim`,
+		scope: "profile", partition: "side", format: "int", shortName: "",
+		interpretation: "career opening attempts by side on the synthetic corpus, observed: 18 per player, players 1-4 on ct and 5-8 on t (the side split of the run, checked against the one-side corpus)",
+		rows:           8, wantValues: []float64{18, 18, 18, 18, 18, 18, 18, 18}, wantDims: []string{"ct", "ct", "ct", "ct", "t", "t", "t", "t"},
+	},
 }
 
 // counterStrafeRaw is the counter_strafe_rate statement in its macro form (the schema
