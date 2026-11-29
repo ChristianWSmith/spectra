@@ -289,6 +289,8 @@ const PROFILE_BUILTINS = [
   'profile-weapons',
   'profile-history',
   'profile-aim',
+  'profile-openings',
+  'profile-clutches',
   'profile-teammates',
   'profile-records',
 ];

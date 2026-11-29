@@ -87,6 +87,13 @@ const DEFS = [
   { id: 132, name: 'record_most_clutch_wins', title: 'Most clutch wins in a match', scope: 'profile', format: 'int', doc: '' },
   { id: 133, name: 'record_longest_win_streak', title: 'Longest win streak', scope: 'profile', format: 'int', doc: '' },
   { id: 134, name: 'record_opening_success', title: 'Highest opening success in a match', scope: 'profile', format: 'percent', doc: '' },
+  // P4 openings: the career opener wins (profile), and the match-scope attempt and death rates.
+  { id: 140, name: 'career_opener_wins', title: 'Opener wins', scope: 'profile', format: 'int', doc: 'opener doc' },
+  { id: 141, name: 'opening_attempt_rate', title: 'Opening attempt rate', scope: 'match', format: 'percent', doc: '' },
+  { id: 142, name: 'opening_death_rate', title: 'Opening death rate', scope: 'match', format: 'percent', doc: '' },
+  // P5 clutches: the by-size situation count and win rate (profile, partition size).
+  { id: 143, name: 'clutch_situations_by_size', title: 'Clutch situations by size', scope: 'profile', format: 'int', partition: 'size', doc: 'situations doc' },
+  { id: 144, name: 'clutch_win_rate_by_size', title: 'Clutch win % by size', scope: 'profile', format: 'percent', partition: 'size', doc: 'win doc' },
 ];
 
 // Career rows (match_id 0) for both players; the panels see only the bound
@@ -160,12 +167,17 @@ const MATCH_ROWS = {
     { metricId: 5, subjectKey: A, dim: '', value: 2, valueKey: '', n: 1 },
     { metricId: 1, subjectKey: A, dim: '', value: 40.5, valueKey: '', n: 1 },
     { metricId: 2, subjectKey: A, dim: '', value: 0.7, valueKey: '', n: 1 },
+    { metricId: 141, subjectKey: A, dim: '', value: 0.25, valueKey: '', n: 1 },
+    { metricId: 15, subjectKey: A, dim: '', value: 0.5, valueKey: '', n: 1 },
+    { metricId: 142, subjectKey: A, dim: '', value: 0.25, valueKey: '', n: 1 },
   ],
   2: [
     { metricId: 3, subjectKey: A, dim: '', value: 3, valueKey: '', n: 1 },
     { metricId: 4, subjectKey: A, dim: '', value: 9, valueKey: '', n: 1 },
     { metricId: 1, subjectKey: A, dim: '', value: 35, valueKey: '', n: 1 },
     { metricId: 2, subjectKey: A, dim: '', value: 0.6, valueKey: '', n: 1 },
+    { metricId: 141, subjectKey: A, dim: '', value: 0.5, valueKey: '', n: 1 },
+    { metricId: 142, subjectKey: A, dim: '', value: 0.5, valueKey: '', n: 1 },
   ],
 };
 
@@ -216,6 +228,17 @@ const EXTRA = [
   { metricId: 133, subjectKey: A, dim: '', value: 9, valueKey: '', n: 40 },
   { metricId: 134, subjectKey: A, dim: '', value: 0.6, valueKey: '', n: 40 },
   { metricId: 130, subjectKey: B, dim: '', value: 40, valueKey: '', n: 9 },
+  // P4 and P5 career values for A: opener wins; situations by size (1 to 4; 5 has no row,
+  // 3 has a zero count and a NULL rate); the win rates of the sizes with situations.
+  { metricId: 140, subjectKey: A, dim: '', value: 2, valueKey: '', n: 5 },
+  { metricId: 143, subjectKey: A, dim: '1', value: 7, valueKey: '', n: 7 },
+  { metricId: 143, subjectKey: A, dim: '2', value: 3, valueKey: '', n: 3 },
+  { metricId: 143, subjectKey: A, dim: '3', value: 0, valueKey: '', n: 0 },
+  { metricId: 143, subjectKey: A, dim: '4', value: 1, valueKey: '', n: 1 },
+  { metricId: 144, subjectKey: A, dim: '1', value: 4 / 7, valueKey: '', n: 7 },
+  { metricId: 144, subjectKey: A, dim: '2', value: 1 / 3, valueKey: '', n: 3 },
+  { metricId: 144, subjectKey: A, dim: '3', value: null, valueKey: '', n: 0 },
+  { metricId: 144, subjectKey: A, dim: '4', value: 1, valueKey: '', n: 1 },
 ];
 
 function script() {
@@ -457,6 +480,57 @@ console.log('J. records (P13): the five records, each with the holder and the va
   await new Promise((r) => setTimeout(r, 0));
   const cells = [...m.target.querySelectorAll('li.prof-record')];
   check('another player gets their own record and holder; a missing record is the dash', text(cells[0].querySelector('.prof-record-value')) === '40' && text(cells[0].querySelector('.prof-record-holder')) === 'Held by zoe' && text(cells[1].querySelector('.prof-record-value')) === '—', JSON.stringify(cells.map(text)));
+  m.cleanup();
+}
+
+// K. openings (P4) and clutches (P5): the headline values, the per-match rates, and the
+// by-size rows of the context's player (stub payloads above).
+console.log('K. openings (P4) and clutches (P5): headline values, per-match rates, rows by size');
+{
+  const m = await mountComponent(panels['profile-openings'], ctx(A));
+  await new Promise((r) => setTimeout(r, 0));
+  const heads = [...m.target.querySelectorAll('h2')].map(text);
+  check('openings: the two headings, the headline first', JSON.stringify(heads) === JSON.stringify(['Openings', 'Openings by match']), JSON.stringify(heads));
+  const [headline, perMatch] = [...m.target.querySelectorAll('table')];
+  const headRows = [...headline.querySelectorAll('tbody tr')].map((tr) => [...tr.children].map(text));
+  check('openings headline: career opening kill tags 40%, openings 5, opener wins 2', JSON.stringify(headRows) === JSON.stringify([['Opening kill tags', '40%'], ['Openings', '5'], ['Opener wins', '2']]), JSON.stringify(headRows));
+  const matchRows = [...perMatch.querySelectorAll('tbody tr')].map((tr) => [...tr.children].map(text));
+  check('per-match rates: each match row shows its map, attempt, success and death rate; a missing success is the dash', matchRows.length === 2 && matchRows[0].slice(1).join() === '25%,50%,25%' && matchRows[0][0].endsWith('de_mirage') && matchRows[1].slice(1).join() === '50%,—,50%' && matchRows[1][0].endsWith('de_cache'), JSON.stringify(matchRows));
+  m.cleanup();
+}
+{
+  const m = await mountComponent(panels['profile-openings'], ctx(B));
+  await new Promise((r) => setTimeout(r, 0));
+  const headRows = [...m.target.querySelectorAll('table')[0].querySelectorAll('tbody tr')].map((tr) => text(tr.children[1]));
+  check('openings for another player: no career rows of A, the dash', headRows.every((v) => v === '—'), JSON.stringify(headRows));
+  m.cleanup();
+}
+{
+  const m = await mountComponent(panels['profile-clutches'], ctx(A));
+  await new Promise((r) => setTimeout(r, 0));
+  const [headline, bySize] = [...m.target.querySelectorAll('table')];
+  const headRows = [...headline.querySelectorAll('tbody tr')].map((tr) => [...tr.children].map(text));
+  check('clutches headline: career clutches (the 0 from the fixture) and the NULL win rate as a dash', JSON.stringify(headRows) === JSON.stringify([['Clutches', '0'], ['Clutch win %', '—']]), JSON.stringify(headRows));
+  const sizeRows = [...bySize.querySelectorAll('tbody tr')].map((tr) => [...tr.children].map(text));
+  check(
+    'by size: one row per size 1v1 to 1v5, situations and win rate from the fetched rows',
+    JSON.stringify(sizeRows) === JSON.stringify([
+      ['1v1', '7', '57.1%'],
+      ['1v2', '3', '33.3%'],
+      ['1v3', '0', 'None in this window'],
+      ['1v4', '1', '100%'],
+      ['1v5', '—', '—'],
+    ]),
+    JSON.stringify(sizeRows),
+  );
+  m.cleanup();
+}
+{
+  const m = await mountComponent(panels['profile-clutches'], ctx(B));
+  await new Promise((r) => setTimeout(r, 0));
+  const [, bySize] = [...m.target.querySelectorAll('table')];
+  const sizeRows = [...bySize.querySelectorAll('tbody tr')].map((tr) => [...tr.children].map(text));
+  check('clutches for another player: every size is the dash, never the other player’s rows', sizeRows.every((r) => r[1] === '—'), JSON.stringify(sizeRows));
   m.cleanup();
 }
 

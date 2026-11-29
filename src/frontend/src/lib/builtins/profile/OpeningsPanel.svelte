@@ -1,0 +1,117 @@
+<script>
+  import { S, DASH, fmtDate, fmtMetric, fmtPercent, indexBy, loadThen, whileCurrent, liveMetrics, splitTable, loadProfile, readCell, MetricTd, EmptyTableRow } from 'spectra/helpers';
+  // Openings (builtin profile panel, DESIGN 5.8 P4). The headline table reads the
+  // career opening rates (profile scope) for the context's player. The per-match
+  // table reads the stored match-scope opening rates, one row per match of the
+  // player's history. The view orders, labels and formats the fetched values; it
+  // computes nothing. The M-level side toggle and the trade rates are not shown yet
+  // (their metrics are not on main).
+
+  let { spectra, context } = $props();
+  const steamId = $derived(context.steamId);
+
+  // The headline rows, in DESIGN order (profile scope, one value each).
+  const HEADLINE = ['career_opening_rate', 'career_openings', 'career_opener_wins'];
+  // The per-match rates (match scope), read for each match of the history.
+  const MATCH_RATES = ['opening_attempt_rate', 'opening_success_rate', 'opening_death_rate'];
+
+  const table = splitTable(() => ({ spectra, steamId, seeds: [...HEADLINE] }));
+  const sweep = table.sweep;
+  const defs = $derived(table.defs);
+  const { cellFor } = table;
+
+  // A percent cell is already scaled (splitTable's dimValue); other formats go through fmtMetric.
+  const cellFormat = (name) => {
+    const f = defs.get(name)?.format;
+    return f === 'percent' ? fmtPercent : (v) => fmtMetric(v, f);
+  };
+
+  let history = $state([]);
+  let matchDefs = $state(new Map());
+  let matchReads = $state(new Map()); // matchId → Map(metric name → MetricRead)
+  const liveSweep = liveMetrics();
+
+  $effect(() =>
+    whileCurrent((isCurrent) => {
+      sweep.reload;
+      liveSweep.reload;
+      const sid = steamId;
+      matchReads = new Map();
+      if (!sid) return;
+      loadThen(
+        isCurrent,
+        loadProfile(spectra, sid),
+        async ([rows, profile]) => {
+          if (!isCurrent()) return;
+          const catalog = indexBy(rows || [], 'name');
+          matchDefs = catalog;
+          const list = profile ? profile.history || [] : [];
+          history = list;
+          const names = MATCH_RATES.filter((n) => catalog.has(n));
+          const byMatch = await spectra.metricsByMatch(sid, names, list.map((h) => h.matchId));
+          if (isCurrent()) matchReads = byMatch;
+        },
+        (e) => spectra.report(e),
+      );
+    }),
+  );
+
+  // One stored rate of a match: the metric's own presentation.
+  function stored(h, name) {
+    return readCell(matchDefs.get(name), matchReads.get(h.matchId)?.get(name), liveSweep.progress);
+  }
+</script>
+
+<div class="prof-openings">
+  <h2>{S.profilePanels.openingsHeading}</h2>
+  <table class="data-table">
+    <thead>
+      <tr>
+        <th scope="col">{S.profilePanels.thOpeningMetric}</th>
+        <th scope="col" class="num">{S.profilePanels.thOpeningValue}</th>
+      </tr>
+    </thead>
+    <tbody>
+      {#each HEADLINE as name (name)}
+        <tr>
+          <td title={defs.get(name)?.doc}>{defs.get(name)?.title || name}</td>
+          <MetricTd
+            pres={cellFor(name, '')}
+            format={cellFormat(name)}
+            chip={sweep.chip(defs.get(name))}
+          />
+        </tr>
+      {/each}
+    </tbody>
+  </table>
+
+  <h2>{S.profilePanels.openingsByMatchHeading}</h2>
+  <div class="table-scroll">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th scope="col">{S.profilePanels.thOpeningMatch}</th>
+          <th scope="col" class="num" title={matchDefs.get('opening_attempt_rate')?.doc}>{S.profilePanels.thAttemptRate}</th>
+          <th scope="col" class="num" title={matchDefs.get('opening_success_rate')?.doc}>{S.profilePanels.thSuccessRate}</th>
+          <th scope="col" class="num" title={matchDefs.get('opening_death_rate')?.doc}>{S.profilePanels.thDeathRate}</th>
+        </tr>
+      </thead>
+      <tbody>
+        {#each history as h, i (i)}
+          <tr>
+            <td>{fmtDate(h.extractedAt)} {h.map || DASH}</td>
+            {#each MATCH_RATES as name (name)}
+              <MetricTd
+                pres={stored(h, name)}
+                format={(v) => fmtMetric(v, 'percent')}
+                chip={liveSweep.chip(matchDefs.get(name))}
+              />
+            {/each}
+          </tr>
+        {:else}
+          <EmptyTableRow colspan={4} text={S.profilePanels.noOpenings} />
+        {/each}
+      </tbody>
+    </table>
+  </div>
+</div>
