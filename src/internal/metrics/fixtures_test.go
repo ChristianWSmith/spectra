@@ -221,8 +221,17 @@ var builtinSeed = []struct {
 	{
 		// D3: population σ over three IDENTICAL values → exactly 0
 		// (the sqrt(max(…,0)) idiom clamps float noise).
-		name: "career_adr_sigma", expr: "SELECT :steam_id AS subject_key, '' AS dim, (SELECT CASE WHEN COUNT(*) = COUNT(value) THEN SQRT(MAX(AVG(value * value) - AVG(value) * AVG(value), 0)) END FROM metric('adr')) AS value",
+		name: "career_adr_sigma", expr: "SELECT :steam_id AS subject_key, '' AS dim, (SELECT CASE WHEN COUNT(value) >= 2 THEN SQRT(MAX(AVG(value * value) - AVG(value) * AVG(value), 0)) END FROM metric('adr')) AS value",
 		scope: "profile", format: "float1", shortName: "ADR σ",
+		interpretation: "event-derived over the corpus events (the retired player_stats literal is not the truth)",
+		rows:           8, wantValues: []float64{0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0}, wantLabels: eightLabels,
+	},
+	{
+		// Spread share: σ ÷ |mean| of the same per-match ADR. The corpus
+		// repeats each player's match three times, so σ is 0 and the share
+		// is 0 (the mean is positive). The NULL cases are in spread_stability_test.go.
+		name: "career_adr_spread_share", expr: "SELECT :steam_id AS subject_key, '' AS dim, (SELECT CASE WHEN COUNT(value) >= 2 AND AVG(value) <> 0 THEN SQRT(MAX(AVG(value * value) - AVG(value) * AVG(value), 0)) / ABS(AVG(value)) END FROM metric('adr')) AS value",
+		scope: "profile", format: "percent", shortName: "ADR spread",
 		interpretation: "event-derived over the corpus events (the retired player_stats literal is not the truth)",
 		rows:           8, wantValues: []float64{0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0}, wantLabels: eightLabels,
 	},
