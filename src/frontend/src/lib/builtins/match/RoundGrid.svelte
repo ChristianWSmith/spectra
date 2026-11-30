@@ -2,8 +2,9 @@
   import { ProfileLink, namesOf, rosterOf, whileCurrent, S, fmtMetric, sideSwitchesOf, isSteam } from 'spectra/helpers';
   import { readFrameBase, readDimUnit, dimPres, teamClass, STATE_WORD, DASH } from 'spectra/helpers';
 
-  // The round-events grid (DESIGN 4.15), on the Rounds tab: one row per player (the match's human roster,
-  // grouped by team), one column per round. A cell is the stored round_events_grid row for that player and
+  // The round-events grid (DESIGN 4.15), on the Rounds tab, transposed (R-GRID): one row per round, one column
+  // per player (the match's human roster, grouped by team under a team header row), the round number as the
+  // frozen first column. A cell is the stored round_events_grid row for that player and
   // round: its value is the capped damage, shaded from zero to the match maximum (the stored 'max' row).
   // The kills, assists and deaths are the stored round-grain metrics raw_round_kills, raw_round_assists and
   // raw_round_deaths, read per round (the same counting rules as the grid's row_json; a panel cannot read
@@ -80,6 +81,7 @@
       max: max && max.value != null ? max.value : null,
       rounds,
       counts,
+      players,
       groups,
     };
   }
@@ -108,7 +110,6 @@
   }
 
   const teamName = (side) => (side === 'ct' ? data.teams.ct : side === 't' ? data.teams.t : DASH);
-  const colCount = $derived(1 + (data ? data.rounds.length : 0));
 </script>
 
 <div class="round-grid-view">
@@ -117,43 +118,43 @@
     {#if data}
       <table class="data-table freeze-first round-grid-table">
         <thead>
+          <tr class="team-head">
+            <th scope="col" rowspan="2" class="num">{S.match.colRd}</th>
+            {#each data.groups as g (g.side)}
+              <th class={teamClass(g.side)} colspan={g.players.length} scope="colgroup">{teamName(g.side)}</th>
+            {/each}
+          </tr>
           <tr>
-            <th scope="col">{S.match.colName}</th>
-            {#each data.rounds as round (round)}
-              <th scope="col" class="num">{round}</th>
+            {#each data.players as p (p.steam)}
+              {@const cls = teamClass(p.side)}
+              <th scope="col" class="name-cell {cls}">
+                {#if isSteam(p.steam)}
+                  <ProfileLink steam={p.steam} name={p.name} nav={spectra.navigate} variant="name-link" cls={cls} />
+                {:else}
+                  {p.name}
+                {/if}
+              </th>
             {/each}
           </tr>
         </thead>
         <tbody>
-          {#each data.groups as g (g.side)}
-            <tr class="team-head">
-              <th class={teamClass(g.side)} colspan={colCount} scope="rowgroup">{teamName(g.side)}</th>
-            </tr>
-            {#each g.players as p (p.steam)}
-              {@const cls = teamClass(p.side)}
-              <tr class="round-grid-row">
-                <td class="name-cell {cls}">
-                  {#if isSteam(p.steam)}
-                    <ProfileLink steam={p.steam} name={p.name} nav={spectra.navigate} variant="name-link" cls={cls} />
-                  {:else}
-                    {p.name}
-                  {/if}
+          {#each data.rounds as round (round)}
+            <tr class="round-grid-row">
+              <th scope="row" class="num">{round}</th>
+              {#each data.players as p (p.steam)}
+                {@const pres = dimPres(data.grid, p.steam, String(round))}
+                <td class="num round-cell" style:--shade={shadeOf(pres.kind === 'value' ? pres.value : 0)}>
+                  <span class="round-dmg" title={S.match.roundGridDamageTitle}>
+                    {#if pres.kind === 'value'}{fmtMetric(pres.value, 'int')}{:else if pres.kind === 'nodata'}{DASH}{:else}{STATE_WORD[pres.state] || pres.state}{/if}
+                  </span>
+                  <span class="round-marks">
+                    <span title={S.match.roundGridKillsTitle}>{S.match.roundGridKillsShort} {countText(round, 'kills', p.steam)}</span>
+                    <span title={S.match.roundGridAssistsTitle}>{S.match.roundGridAssistsShort} {countText(round, 'assists', p.steam)}</span>
+                    <span title={S.match.roundGridDeathsTitle}>{S.match.roundGridDeathsShort} {countText(round, 'deaths', p.steam)}</span>
+                  </span>
                 </td>
-                {#each data.rounds as round (round)}
-                  {@const pres = dimPres(data.grid, p.steam, String(round))}
-                  <td class="num round-cell" style:--shade={shadeOf(pres.kind === 'value' ? pres.value : 0)}>
-                    <span class="round-dmg" title={S.match.roundGridDamageTitle}>
-                      {#if pres.kind === 'value'}{fmtMetric(pres.value, 'int')}{:else if pres.kind === 'nodata'}{DASH}{:else}{STATE_WORD[pres.state] || pres.state}{/if}
-                    </span>
-                    <span class="round-marks">
-                      <span title={S.match.roundGridKillsTitle}>{S.match.roundGridKillsShort} {countText(round, 'kills', p.steam)}</span>
-                      <span title={S.match.roundGridAssistsTitle}>{S.match.roundGridAssistsShort} {countText(round, 'assists', p.steam)}</span>
-                      <span title={S.match.roundGridDeathsTitle}>{S.match.roundGridDeathsShort} {countText(round, 'deaths', p.steam)}</span>
-                    </span>
-                  </td>
-                {/each}
-              </tr>
-            {/each}
+              {/each}
+            </tr>
           {/each}
         </tbody>
       </table>
