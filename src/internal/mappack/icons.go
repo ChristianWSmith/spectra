@@ -590,12 +590,26 @@ func writeFileAtomic(path string, data []byte) error {
 	return nil
 }
 
-// ValidIconFileBase reports whether base (a "<name>.svg" filename) is a
-// safe icon filename: lowercase letters/digits/underscore plus the .svg
-// suffix, no path segments — the /api/icons route whitelist. Mirrors
-// validPackName in main.go for the map-pack route.
+// IconContentType is the Content-Type the /api/icons route serves an
+// extracted icon file with, chosen by extension: image/png for a raster
+// icon, image/svg+xml for the silhouettes and map logos. Call it only on a
+// name ValidIconFileBase accepts.
+func IconContentType(file string) string {
+	if strings.HasSuffix(file, iconRasterExt) {
+		return "image/png"
+	}
+	return "image/svg+xml"
+}
+
+// ValidIconFileBase reports whether base (a "<name>.svg" or "<name>.png"
+// filename) is a safe icon filename: lowercase letters/digits/underscore
+// plus a .svg or .png suffix, no path segments — the /api/icons route
+// whitelist. Mirrors validPackName in main.go for the map-pack route.
 func ValidIconFileBase(base string) bool {
 	name, ok := strings.CutSuffix(base, iconExt)
+	if !ok {
+		name, ok = strings.CutSuffix(base, iconRasterExt)
+	}
 	if !ok || name == "" || len(base) > 64 {
 		return false
 	}

@@ -624,6 +624,23 @@ func TestExtractRasterIconPNG(t *testing.T) {
 	}
 }
 
+// TestIconContentType pins the route's Content-Type by extension: the raster
+// skull's PNG is image/png, the silhouettes and map logos stay image/svg+xml.
+func TestIconContentType(t *testing.T) {
+	for file, want := range map[string]string{
+		"teamcounter_skull_png.png": "image/png",
+		"ak47.svg":                  "image/svg+xml",
+		"map_icon_de_mirage.svg":    "image/svg+xml",
+	} {
+		if got := IconContentType(file); got != want {
+			t.Errorf("IconContentType(%q) = %q, want %q", file, got, want)
+		}
+	}
+	if !ValidIconFileBase("teamcounter_skull_png.png") {
+		t.Error(`ValidIconFileBase("teamcounter_skull_png.png") = false, want true`)
+	}
+}
+
 func TestValidIconFileBase(t *testing.T) {
 	good := []string{
 		"ak47.svg", "armor_helmet.svg", "c4.svg", "usp_silencer.svg", "a.svg",
@@ -638,7 +655,8 @@ func TestValidIconFileBase(t *testing.T) {
 		}
 	}
 	bad := []string{
-		"", ".svg", "AK47.svg", "ak-47.svg", "ak47.png", "ak47.svg.tmp",
+		"", ".svg", ".png", "AK47.svg", "ak-47.svg", "AK47.png", "ak47.PNG",
+		"ak47.pngx", "ak47.png.svg", "ak47.svg.tmp", "ak47.png.tmp",
 		"../ak47.svg", "sub/ak47.svg", "/etc/passwd", "ak47", "..",
 		strings.Repeat("a", 61) + ".svg", // over the 64-byte cap with suffix
 	}

@@ -490,6 +490,7 @@ func validPackFile(file string) bool {
 //	/api/icons/manifest.json    the IconManifest, rebuilt from the icons
 //	                             dir on every request (never stale)
 //	/api/icons/<file>.svg       one silhouette (image/svg+xml)
+//	/api/icons/<file>.png       one raster icon (image/png)
 //
 // Filenames pass a strict whitelist (mappack.ValidIconFileBase: lowercase
 // digits/_ + .svg, no path segments — mirrors handleMapPack's rejection
@@ -513,8 +514,9 @@ func handleIcons(w http.ResponseWriter, r *http.Request, p string) {
 }
 
 // serveIconFile validates name against the icon whitelist and serves the
-// file from dir as image/svg+xml (dir is a parameter for tests; the
-// route passes data.IconsDir()).
+// file from dir with its extension's content type (image/svg+xml or
+// image/png; dir is a parameter for tests; the route passes
+// data.IconsDir()).
 func serveIconFile(w http.ResponseWriter, r *http.Request, dir, name string) {
 	if !mappack.ValidIconFileBase(name) {
 		http.NotFound(w, r)
@@ -525,7 +527,7 @@ func serveIconFile(w http.ResponseWriter, r *http.Request, dir, name string) {
 		http.NotFound(w, r)
 		return
 	}
-	w.Header().Set("Content-Type", "image/svg+xml")
+	w.Header().Set("Content-Type", mappack.IconContentType(name))
 	http.ServeFile(w, r, path)
 }
 

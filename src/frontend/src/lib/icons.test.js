@@ -72,6 +72,16 @@ test('normalizeManifest carries the maps half (string→string only, frozen, spl
   assert.ok(Object.isFrozen(m), 'the manifest itself is frozen');
 });
 
+test('a raster .png icon URL survives normalizeManifest and resolves through iconURL', () => {
+  const m = normalizeManifest({
+    extracted: true,
+    count: 1,
+    icons: { teamcounter_skull: '/api/icons/teamcounter_skull_png.png' },
+  });
+  assert.equal(m.count, 1, 'the PNG entry counts as an icon');
+  assert.equal(iconURL('teamcounter_skull', m), '/api/icons/teamcounter_skull_png.png');
+});
+
 test('normalizeManifest still returns the shared empty manifest when nothing survives', () => {
   // Both halves empty → the one fail-soft shape (a maps-only payload
   // with nothing servable is not a manifest either).
