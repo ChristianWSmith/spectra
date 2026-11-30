@@ -1,13 +1,14 @@
 <script>
   import { ProfileLink } from 'spectra/helpers';
   import { namesOf, rosterOf, whileCurrent, S, fmtMetric, sideSwitchesOf, isSteam } from 'spectra/helpers';
-  import { readFrameBase, teamClass, readUnit, cellValue, matchPres, STATE_WORD, MetricTd } from 'spectra/helpers';
+  import { readFrameBase, teamClass, readUnit, cellValue, cellText, matchPres, STATE_WORD, MetricTd } from 'spectra/helpers';
 
   // M8 utility summary: one column per player (the match's human roster), one row per metric: the grenades
   // each player threw, what each one achieved, and the utility value each one still held at death. Every
   // number is a stored metric; this panel only orders, groups, formats and labels them. Best marks are an
   // ordering fact: the highest stored value per metric row, or the lowest where the row is lower-is-better
-  // (the unused-at-death rows, DESIGN 4.7; the waste columns are match item totals, CR3-050). The team totals are not shown.
+  // (the unused-at-death rows, DESIGN 4.7; the waste columns are match item totals, CR3-050, and the per-death
+  // values sit beside them). The team footer shows the stored team rates (ADR, utility damage per round) only.
   let { spectra, context, back = '' } = $props();
 
   const THROWN = [
@@ -33,6 +34,17 @@
     { metric: 'match_unused_incendiary_total', label: S.utility.sumUnusedIncendiary, format: 'currency' },
     { metric: 'match_unused_decoy_total', label: S.utility.sumUnusedDecoy, format: 'currency' },
     { metric: 'match_unused_utility_total', label: S.utility.sumUnusedUtility, format: 'currency' },
+    { metric: 'unused_smoke_at_death', label: S.utility.sumUnusedSmokePerDeath, format: 'currency' },
+    { metric: 'unused_he_at_death', label: S.utility.sumUnusedHePerDeath, format: 'currency' },
+    { metric: 'unused_molotov_at_death', label: S.utility.sumUnusedMolotovPerDeath, format: 'currency' },
+    { metric: 'unused_incendiary_at_death', label: S.utility.sumUnusedIncendiaryPerDeath, format: 'currency' },
+    { metric: 'unused_decoy_at_death', label: S.utility.sumUnusedDecoyPerDeath, format: 'currency' },
+    { metric: 'unused_utility_at_death', label: S.utility.sumUnusedUtilityPerDeath, format: 'currency' },
+  ];
+  // The team footer: the stored team values, one per team block (keyed by the team's final side).
+  const TEAM_ROWS = [
+    { metric: 'team_adr', label: S.utility.sumTeamAdr, format: 'float1' },
+    { metric: 'team_utility_damage_per_round', label: S.utility.sumTeamUtilDmgPerRound, format: 'float1' },
   ];
   const GROUPS = [
     { label: S.utility.sumGroupThrown, cols: THROWN },
@@ -54,6 +66,7 @@
       ...names.map((n) => readUnit(spectra, n)),
     ]);
     const byMetric = new Map(names.map((n, i) => [n, units[i]]));
+    const teamUnits = await Promise.all(TEAM_ROWS.map((t) => readUnit(spectra, t.metric)));
     const players = rosterOf(roster.rows).map((p) => ({ steam: p.steamId, name: p.name, side: p.side }));
     // The player columns: CT then T, then anyone with no side; within a side, by name.
     const rank = (s) => (s in SIDE_RANK ? SIDE_RANK[s] : 2);
@@ -63,6 +76,7 @@
       teams: namesOf(teamRows.rows, rosterOf(roster.rows)),
       players,
       byMetric,
+      teamUnits: new Map(TEAM_ROWS.map((t, i) => [t.metric, teamUnits[i]])),
     };
   }
 
@@ -158,6 +172,17 @@
           {/each}
         </tbody>
       {/each}
+      <tfoot>
+        {#each TEAM_ROWS as t (t.metric)}
+          {@const tu = data.teamUnits.get(t.metric)}
+          <tr class="team-foot">
+            <th scope="row" class="metric-label" title={tu.error || tu.doc || t.metric}>{t.label}</th>
+            {#each blocks as b (b.side)}
+              <td class="num" colspan={b.rows.length}>{b.side ? cellText(tu, b.side, t.format) : ''}</td>
+            {/each}
+          </tr>
+        {/each}
+      </tfoot>
     </table>
   {/if}
 </div>

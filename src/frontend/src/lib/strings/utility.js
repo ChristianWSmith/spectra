@@ -115,6 +115,14 @@ export const utility = {
   sumUnusedIncendiary: "Unused incendiary at death",
   sumUnusedDecoy: "Unused decoy at death",
   sumUnusedUtility: "Unused utility at death",
+  sumUnusedSmokePerDeath: "Unused smoke value per death",
+  sumUnusedHePerDeath: "Unused HE value per death",
+  sumUnusedMolotovPerDeath: "Unused molotov value per death",
+  sumUnusedIncendiaryPerDeath: "Unused incendiary value per death",
+  sumUnusedDecoyPerDeath: "Unused decoy value per death",
+  sumUnusedUtilityPerDeath: "Unused utility value per death",
+  sumTeamAdr: "Team ADR",
+  sumTeamUtilDmgPerRound: "Team utility damage per round",
 
   // Builtin panel copy.
   unitDamage: "dmg",

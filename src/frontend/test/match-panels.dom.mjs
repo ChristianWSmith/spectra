@@ -181,7 +181,13 @@ const UTIL = {
   [DELTA]: { flashes_thrown: 0, smokes_thrown: 0, he_thrown: 0, molotovs_thrown: 0, decoys_thrown: 0, match_unused_smoke_total: 0, match_unused_he_total: 0, match_unused_molotov_total: 0, match_unused_incendiary_total: 0, match_unused_decoy_total: 0, match_unused_utility_total: 0 },
   [ECHO]: { flashes_thrown: 0, smokes_thrown: 0, he_thrown: 0, molotovs_thrown: 0, decoys_thrown: 0 },
 };
-const UTIL_NAMES = [...new Set(Object.values(UTIL).flatMap((u) => Object.keys(u)))];
+// The per-death unused utility values (the utility summary's per-death columns): Charlie holds no smoke at death.
+const UTIL_DEATH = {
+  [ALPHA]: { unused_smoke_at_death: 25 },
+  [BRAVO]: { unused_smoke_at_death: 50 },
+  [CHARLIE]: { unused_smoke_at_death: 0 },
+};
+const UTIL_NAMES = [...new Set([...Object.values(UTIL), ...Object.values(UTIL_DEATH)].flatMap((u) => Object.keys(u)))];
 // The M7 trades table's stored match-scope values (trade kills are in STATS). Delta has no trade
 // opportunity, so its rates are not stored (a dash). Echo has no trade row at all (dashes).
 const TRADE = {
@@ -234,8 +240,8 @@ const TRADE_TEAMS = { ct: { team_trade_rate: 0.4 }, t: { team_trade_rate: 0.3 } 
 // The team footer's stored values, keyed by the team that finished on each side. Team CT's stored
 // smokes (9) is not the sum of its players' (5): the footer shows the stored value.
 const UTIL_TEAMS = {
-  ct: { team_smokes_thrown: 9, team_he_thrown: 4, team_molotovs_thrown: 2, team_decoys_thrown: 2, team_flash_assists: 2, team_utility_damage_per_round: 16 },
-  t: { team_smokes_thrown: 2, team_he_thrown: 2, team_molotovs_thrown: 1, team_decoys_thrown: 1, team_flash_assists: 1, team_utility_damage_per_round: 8 },
+  ct: { team_smokes_thrown: 9, team_he_thrown: 4, team_molotovs_thrown: 2, team_decoys_thrown: 2, team_flash_assists: 2, team_utility_damage_per_round: 16, team_adr: 80.5 },
+  t: { team_smokes_thrown: 2, team_he_thrown: 2, team_molotovs_thrown: 1, team_decoys_thrown: 1, team_flash_assists: 1, team_utility_damage_per_round: 8, team_adr: 60 },
 };
 
 // The M10 weapons: the match-scope metrics partitioned by weapon (the dim). A player with no stored
@@ -331,6 +337,11 @@ for (const [name, { key, value }] of Object.entries(IDENTITY)) {
 }
 
 for (const [steam, stats] of Object.entries(UTIL)) {
+  for (const [name, value] of Object.entries(stats)) {
+    VALUES.push({ matchId: 7, metricId: idOf(name), subjectKey: steam, dim: '', value, valueKey: '' });
+  }
+}
+for (const [steam, stats] of Object.entries(UTIL_DEATH)) {
   for (const [name, value] of Object.entries(stats)) {
     VALUES.push({ matchId: 7, metricId: idOf(name), subjectKey: steam, dim: '', value, valueKey: '' });
   }
@@ -964,7 +975,9 @@ check('the metric groups in order: Thrown, Effect and Waste at death', JSON.stri
 const UTIL_COLS = ['Flashes thrown', 'Smokes thrown', 'HE thrown', 'Molotovs and incendiaries thrown', 'Decoys thrown',
   'Flash success rate %', 'Enemies blinded per flash', 'Enemy blind time per flash (s)', 'Blind kills', 'Flash assists',
   'Utility damage per round', 'HE damage per HE', 'Unused smoke at death', 'Unused HE at death', 'Unused molotov at death',
-  'Unused incendiary at death', 'Unused decoy at death', 'Unused utility at death'];
+  'Unused incendiary at death', 'Unused decoy at death', 'Unused utility at death',
+  'Unused smoke value per death', 'Unused HE value per death', 'Unused molotov value per death', 'Unused incendiary value per death',
+  'Unused decoy value per death', 'Unused utility value per death'];
 // Each metric row: its label in the first cell, then one cell per player column.
 const metricRows = [...root.querySelectorAll('tbody tr:not(.group-head)')];
 const metricLabels = metricRows.map((tr) => text(tr.children[0]));
@@ -983,7 +996,13 @@ check('Alpha: the effect values are formatted by their kind',
 check('Alpha: the unused value is a currency value', cellOf('Alpha', 'Unused utility at death') === fmt.fmtMetric(350, 'currency'), cellOf('Alpha', 'Unused utility at death'));
 check('Echo: a missing stored value is a dash', cellOf('Echo', 'Flash success rate %') === '—' && cellOf('Echo', 'Unused smoke at death') === '—',
   cellOf('Echo', 'Flash success rate %'));
-check('the team totals are not shown: the table has no footer', root.querySelectorAll('tfoot').length === 0);
+check('the per-death unused smoke: Alpha 25, Charlie 0 (a stored zero is a value); a missing one is a dash',
+  cellOf('Alpha', 'Unused smoke value per death') === fmt.fmtMetric(25, 'currency') && cellOf('Charlie', 'Unused smoke value per death') === fmt.fmtMetric(0, 'currency') && cellOf('Echo', 'Unused smoke value per death') === '—',
+  cellOf('Alpha', 'Unused smoke value per death'));
+// The team footer: the stored team ADR and utility damage per round, one value per team block (no side: blank).
+const footRows = [...root.querySelectorAll('tfoot tr')].map((tr) => [...tr.children].map((td) => text(td)));
+check('the team footer: the stored team ADR and utility damage per round under each team block (CT 3 players, T 2, no side blank)',
+  JSON.stringify(footRows) === JSON.stringify([['Team ADR', '80.5', '60.0', ''], ['Team utility damage per round', '16.0', '8.0', '']]), JSON.stringify(footRows));
 const bestUtil = (label) => playerHeads
   .filter((name, i) => rowOf(label).children[i + 1].classList.contains('best'))
   .join('|');
