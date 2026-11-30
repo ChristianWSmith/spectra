@@ -169,6 +169,7 @@ export const match = {
   // The Aim tab's sub-tabs (CR-090).
   aimSubEncounters: 'Encounters',
   aimSubWeapons: 'Weapons',
+  aimAccuracy: 'Accuracy %',
   aimSpray: 'Spray accuracy %',
   // CR3-081: accuracy and head accuracy within the encounter windows (the Encounters view).
   aimSpottedAccuracy: 'Spotted accuracy %',
