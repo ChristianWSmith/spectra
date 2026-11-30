@@ -244,12 +244,15 @@
   .prof-pair-sep {
     margin: 0 4px;
   }
-  /* The billboard cards: wide enough for the title and the trend line to read. */
+  /* The billboard cards: content-sized and centred (the card policy), wide enough for the
+     metric title and the trend line to read. The shared square (--prof-stat-side) is too small. */
   .prof-stats {
-    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
     gap: 12px;
   }
   .prof-stats :global(.stat-cell) {
+    width: 16rem;
+    max-width: 100%;
+    aspect-ratio: auto;
     padding: 14px 16px;
   }
   .prof-sample {
