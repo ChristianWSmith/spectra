@@ -233,8 +233,6 @@
 
 <div class="prof-career">
   <h2>{S.profiles.careerHeading}</h2>
-  <ProfileBasis scoped />
-  {#if gridSample}<p class="muted prof-grid-sample">{gridSample}</p>{/if}
   <div class="stat-grid prof-stats">
     {#each cells as cell (cell.key)}
       <!-- One tile per cell. The cell's title carries the first value's state;
@@ -291,11 +289,21 @@
       </StatCard>
     {/each}
   </div>
+  <ProfileBasis scoped />
+  {#if gridSample}<p class="muted prof-grid-sample">{gridSample}</p>{/if}
 </div>
 
 <style>
   .prof-pair-sep {
     margin: 0 4px;
+  }
+  /* The billboard cards: wide enough for the title and the trend line to read. */
+  .prof-stats {
+    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+    gap: 12px;
+  }
+  .prof-stats :global(.stat-cell) {
+    padding: 14px 16px;
   }
   .prof-sample,
   .prof-baseline {
@@ -311,8 +319,8 @@
   .prof-spark {
     display: block;
     width: 100%;
-    height: 32px;
-    margin: 4px 0;
+    height: 56px;
+    margin: 6px 0;
     overflow: visible;
   }
   .prof-spark polyline,
