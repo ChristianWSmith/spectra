@@ -324,3 +324,16 @@ func TestMatchupKD(t *testing.T) {
 		teamA: fp(0),
 	})
 }
+
+// Matches against opponent: the distinct matches in which the subject and the
+// opponent were on opposing sides in some round. C meets the subject in matches
+// 1-3; D in matches 1 and 2; A is an opponent in matches 1 (rounds 31-40) and 2
+// (rounds 11-30), and a partner in match 3. The bot Z never appears.
+func TestMatchupMatchesFacedPerOpponent(t *testing.T) {
+	st := teamFixtureStore(t)
+	wantTeamValues(t, "matchup_matches", runTeamSeed(t, st, "matchup_matches"), map[string]*float64{
+		teamA: fp(2),
+		teamC: fp(3),
+		teamD: fp(2),
+	})
+}

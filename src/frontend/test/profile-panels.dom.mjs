@@ -90,6 +90,7 @@ const DEFS = [
   { id: 122, name: 'matchup_kills', title: 'Kills of opponent', scope: 'profile', format: 'int', doc: 'kills doc' },
   { id: 123, name: 'matchup_deaths', title: 'Deaths to opponent', scope: 'profile', format: 'int', doc: 'deaths doc' },
   { id: 124, name: 'matchup_kd', title: 'Matchup K/D', scope: 'profile', format: 'float2', doc: 'kd doc' },
+  { id: 126, name: 'matchup_matches', title: 'Matches against opponent', scope: 'profile', format: 'int', doc: 'matches doc' },
   // P13 records (all time, no partition; the value is the record).
   { id: 130, name: 'record_most_kills', title: 'Most kills in a match', scope: 'profile', format: 'int', doc: '' },
   { id: 131, name: 'record_highest_kd', title: 'Highest K/D in a match', scope: 'profile', format: 'float2', doc: '' },
@@ -306,6 +307,8 @@ const EXTRA = [
   { metricId: 122, subjectKey: A, dim: O_GUS, value: 3, valueKey: '', n: 2 },
   { metricId: 123, subjectKey: A, dim: O_GUS, value: 6, valueKey: '', n: 2 },
   { metricId: 124, subjectKey: A, dim: O_GUS, value: 0.5, valueKey: '', n: 2 },
+  { metricId: 126, subjectKey: A, dim: O_FOX, value: 3, valueKey: '', n: 3 },
+  { metricId: 126, subjectKey: A, dim: O_GUS, value: 2, valueKey: '', n: 2 },
   // Records for A; B has its own most-kills record only.
   { metricId: 130, subjectKey: A, dim: '', value: 17, valueKey: '', n: 40 },
   { metricId: 131, subjectKey: A, dim: '', value: 3.5, valueKey: '', n: 40 },
@@ -614,8 +617,46 @@ console.log('I2. matchups (PF-11): kills of, deaths to and K/D by opponent, in t
   await new Promise((r) => setTimeout(r, 0));
   const oppTable = m.target.querySelector('table');
   const oppRows = [...oppTable.querySelectorAll('tbody tr')].map((tr) => [...tr.children].map(text));
-  check('matchup rows: kills of opponent, deaths to opponent, K/D, by opponent name', JSON.stringify(oppRows) === JSON.stringify([['fox', '5', '2', '2.50'], ['gus', '3', '6', '0.50']]), JSON.stringify(oppRows));
+  check('matchup rows: matches faced, kills of opponent, deaths to opponent, K/D, by opponent name', JSON.stringify(oppRows) === JSON.stringify([['fox', '3', '5', '2', '2.50'], ['gus', '2', '3', '6', '0.50']]), JSON.stringify(oppRows));
   m.cleanup();
+}
+
+console.log('I3. matchups: the top 8 opponents by matches faced, and the show-more control lists them all');
+{
+  // Ten new opponents met in 4..13 matches (o01 in four, o10 in thirteen), with fox (3) and gus (2) from
+  // the shared fixture: twelve opponents, and only the top 8 by matches faced show by default.
+  const CAP_IDS = Array.from({ length: 10 }, (_, i) => '76561198000000' + String(100 + i));
+  const prevList = bindings.ProfileService.ListPlayers;
+  const prevExtra = EXTRA.length;
+  bindings.ProfileService.ListPlayers = () =>
+    Promise.resolve([
+      ...CAP_IDS.map((sid, i) => ({ steamId: sid, name: 'o' + String(i + 1).padStart(2, '0'), matches: i + 4 })),
+      { steamId: O_FOX, name: 'fox', matches: 3 },
+      { steamId: O_GUS, name: 'gus', matches: 2 },
+    ]);
+  CAP_IDS.forEach((sid, i) => EXTRA.push({ metricId: 126, subjectKey: A, dim: sid, value: i + 4, valueKey: '', n: i + 4 }));
+  invalidate();
+  const m = await mountComponent(panels['profile-matchups'], ctx(A));
+  await new Promise((r) => setTimeout(r, 0));
+  const capTable = m.target.querySelector('table');
+  const capNames = () => [...capTable.querySelectorAll('tbody tr')].map((tr) => text(tr.children[0]));
+  const showToggle = () => m.target.querySelector('button.hit-toggle');
+  const expectTop = ['o03', 'o04', 'o05', 'o06', 'o07', 'o08', 'o09', 'o10'];
+  check('matchups cap: the default view shows 8 rows, the top eight by matches faced, in name order', JSON.stringify(capNames()) === JSON.stringify(expectTop), JSON.stringify(capNames()));
+  check('matchups cap: the show-more control names the full count and is collapsed', showToggle() !== null && text(showToggle()) === 'Show all 12 opponents' && showToggle().getAttribute('aria-expanded') === 'false', showToggle() && text(showToggle()));
+  clickEl(showToggle());
+  await tick();
+  check('matchups cap: show-more lists every opponent (12 rows) and the control flips to show top', capNames().length === 12 && text(showToggle()) === 'Show top 8' && showToggle().getAttribute('aria-expanded') === 'true', JSON.stringify(capNames()));
+  clickEl(capTable.querySelectorAll('thead th button')[1]);
+  await tick();
+  check('matchups cap: a click on matches faced sorts the shown rows descending (o10 first, then o09)', capNames()[0] === 'o10' && capNames()[1] === 'o09', JSON.stringify(capNames()));
+  clickEl(showToggle());
+  await tick();
+  check('matchups cap: collapsing again keeps the top eight by matches faced', JSON.stringify(capNames()) === JSON.stringify(['o10', 'o09', 'o08', 'o07', 'o06', 'o05', 'o04', 'o03']), JSON.stringify(capNames()));
+  m.cleanup();
+  EXTRA.splice(prevExtra);
+  bindings.ProfileService.ListPlayers = prevList;
+  invalidate();
 }
 
 console.log('J. records (P13): the five records, each with the holder, the value, the match and its import date');

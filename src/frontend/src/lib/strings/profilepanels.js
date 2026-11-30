@@ -18,6 +18,10 @@ export const profilePanels = {
   thKillsOf: 'Kills of opponent',
   thDeathsTo: 'Deaths to opponent',
   thMatchupKd: 'Matchup K/D',
+  thMatchesFaced: 'Matches faced',
+  // The opponents table is capped at the top rows by matches faced (WeaponsPanel's TOP).
+  matchupsShowAll: 'Show all {n} opponents',
+  matchupsShowTop: 'Show top {n}',
   noMatchups: 'No opponents yet.',
   recordsHeading: 'Records',
   heldBy: 'Held by {name}',
