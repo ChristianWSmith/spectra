@@ -1098,7 +1098,7 @@ check('observations: sit under the Observations heading, beside the team table (
   const teamLinks = [...root.querySelectorAll('.match-summary-teams tbody th a')].map((a) => [text(a), a.getAttribute('href')]);
   check('MA-13: force and pistol team lines link to the Economy tab, one line each',
     teamLinks.filter(([, h]) => h === '#/match/7/economy').length === 2 &&
-    teamLinks.some(([t]) => t === 'Pistol rounds won') && teamLinks.some(([t]) => t === 'Force win %'),
+    teamLinks.some(([t]) => t === 'Pistol rounds won') && teamLinks.some(([t]) => t === 'Force round win %'),
     JSON.stringify(teamLinks));
 }
 // A metric with a stored value missing on one side is left out; the others stay.
