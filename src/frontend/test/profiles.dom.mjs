@@ -925,10 +925,11 @@ console.log(
     JSON.stringify(j1Samples),
   );
   check(
-    'every cell but Win carries the baseline line "no baseline yet" (Win has no baseline line since the comparison table left the Overview, CR-110)',
-    [...j1.querySelectorAll('.prof-stats .prof-baseline')].length === 5 &&
-      [...j1.querySelectorAll('.prof-stats .prof-baseline')].every((b) => b.textContent.trim() === 'no baseline yet'),
-    JSON.stringify([...j1.querySelectorAll('.prof-stats .prof-baseline')].map((b) => b.textContent.trim())),
+    'the career cells carry no baseline line (Career is all time, CR-112) and every cell shows its value',
+    j1Cells.length > 0 &&
+      j1.querySelectorAll('.prof-stats .prof-baseline').length === 0 &&
+      j1Values.every((v) => typeof v === 'string' && v.length > 0),
+    JSON.stringify(j1Values),
   );
   check(
     'the unpinned profile metric and the match-scope metric never render',
