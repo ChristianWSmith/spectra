@@ -988,17 +988,10 @@ check('the best marks: one per weapon per column, two on the AK-47 shots (fiftee
 // --- M. the M6 duels: the openings table, the kill and killed-by matrices -------------
 console.log('M. duels (match 7)');
 const DUELS_SOURCE = readFileSync(resolve('src/lib/builtins/match/CombatDuels.svelte'), 'utf8');
-root = await mountPanel({ source: DUELS_SOURCE, context: MATCH, props: BACK });
+// The Combat tab's Openings sub-tab (sub 'openings') and its Duels sub-tab (sub 'duels') are two mounts of this file.
+root = await mountPanel({ source: DUELS_SOURCE, context: MATCH, props: { ...BACK, sub: 'openings' } });
+const openRoot = root;
 const openTable = root.querySelector('table');
-// CR-051: the kill matrix alone. No view toggle, and no killed-by or share matrix.
-const duelMatrix = () => root.querySelector('table.duel-matrix');
-check('duels: one matrix on the page (the three views are one table), in a scroll wrapper',
-  root.querySelectorAll('table.duel-matrix').length === 1 && duelMatrix().closest('.table-scroll') !== null,
-  String(root.querySelectorAll('table.duel-matrix').length));
-check('duels: no view toggle, and no killed-by or share text on the page',
-  root.querySelectorAll('.comb-kinds, .comb-kinds button, .comb-kind').length === 0 &&
-  !/Killed-by matrix|Share of deaths by killer|Victim \/ killer/.test(text(root)),
-  String(root.querySelectorAll('.comb-kinds, .comb-kind').length));
 // The rate headers show a short label; the full name is the sr-only text (and the tooltip). The visible text excludes the sr-only span.
 const visibleHeaders = (root) => [...root.querySelectorAll('thead th')].map((th) => {
   const c = th.cloneNode(true);
@@ -1033,10 +1026,20 @@ check('openings footer: each team name carries its team colour class (team-a for
   openTable.querySelector('tfoot tr:first-child th').classList.contains('team-a') && openTable.querySelector('tfoot tr:last-child th').classList.contains('team-b'),
   openTable.querySelector('tfoot').innerHTML.slice(0, 200));
 
-check('the openings table is the only table before the duel grid (the by-side table is gone)',
-  root.querySelectorAll('table.openings-table').length === 1 && !root.querySelector('.openings-side-table') &&
-  root.querySelectorAll('table.duel-matrix').length === 1,
-  String(root.querySelectorAll('table').length));
+check('the openings sub-tab holds the openings table only (the by-side table is gone)',
+  openRoot.querySelectorAll('table.openings-table').length === 1 && !openRoot.querySelector('.openings-side-table'),
+  String(openRoot.querySelectorAll('table').length));
+
+root = await mountPanel({ source: DUELS_SOURCE, context: MATCH, props: { ...BACK, sub: 'duels' } });
+// CR-051: the kill matrix alone. No view toggle, and no killed-by or share matrix.
+const duelMatrix = () => root.querySelector('table.duel-matrix');
+check('duels: one matrix on the page (the three views are one table), in a scroll wrapper',
+  root.querySelectorAll('table.duel-matrix').length === 1 && duelMatrix().closest('.table-scroll') !== null,
+  String(root.querySelectorAll('table.duel-matrix').length));
+check('duels: no view toggle, and no killed-by or share text on the page',
+  root.querySelectorAll('.comb-kinds, .comb-kinds button, .comb-kind').length === 0 &&
+  !/Killed-by matrix|Share of deaths by killer|Victim \/ killer/.test(text(root)),
+  String(root.querySelectorAll('.comb-kinds, .comb-kind').length));
 
 const matrixOf = (table) => {
   const head = [...table.querySelectorAll('thead th')].map((th) => text(th));

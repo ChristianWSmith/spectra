@@ -8,7 +8,8 @@
   // (the by-side counts), the most-killed and most-died-to opponents, and the best weapon in openings. The duel grid: the
   // kill matrix only (CR-051). Rows are killers, columns victims, with the stored kill and death totals.
   // Every number is a stored match-scope metric; this panel orders, labels and formats.
-  let { spectra, context, back = '' } = $props();
+  // `sub` picks the sub-tab on show (the Combat tab): 'openings' is the openings table, 'duels' the kill matrix.
+  let { spectra, context, back = '', sub = 'openings' } = $props();
 
   // Each rate header: its short visible label, and its full name (the tooltip and the screen-reader name).
   const RATES = [
@@ -120,6 +121,7 @@
   const teamOf = (side) => (side === 'ct' ? data.teams.ct : side === 't' ? data.teams.t : DASH);
 </script>
 
+{#if sub === 'openings'}
 <div class="comb-sec">
   <h2>{S.combat.openingsHeading}</h2>
   {#if data}
@@ -186,8 +188,12 @@
         </tfoot>
       </table>
     </div>
-
-    <h3 class="duel-grid-head">{S.combat.duelsHeading}</h3>
+  {/if}
+</div>
+{:else}
+<div class="comb-sec">
+  <h2>{S.combat.duelsHeading}</h2>
+  {#if data}
     {#if grid}
     {@const g = grid.g}
     {@const u = grid.u}
@@ -239,11 +245,9 @@
     {/if}
   {/if}
 </div>
+{/if}
 
 <style>
-  .duel-grid-head {
-    margin-top: 1rem;
-  }
   .openings-table tfoot th,
   .openings-table tfoot td {
     border-top: 1px solid var(--border, currentColor);
