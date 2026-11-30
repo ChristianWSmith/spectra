@@ -185,9 +185,9 @@ const UTIL_NAMES = [...new Set(Object.values(UTIL).flatMap((u) => Object.keys(u)
 // The M7 trades table's stored match-scope values (trade kills are in STATS). Delta has no trade
 // opportunity, so its rates are not stored (a dash). Echo has no trade row at all (dashes).
 const TRADE = {
-  [ALPHA]: { match_trade_opps: 4, trade_rate: 0.5, trade_attempt_rate: 0.75, traded_deaths: 1, trade_rate_deaths: 0.5 },
-  [BRAVO]: { match_trade_opps: 3, trade_rate: 0, trade_attempt_rate: 0.25, traded_deaths: 0, trade_rate_deaths: 0 },
-  [CHARLIE]: { match_trade_opps: 4, trade_rate: 0.25, trade_attempt_rate: 0.5, traded_deaths: 2, trade_rate_deaths: 0.4 },
+  [ALPHA]: { match_trade_opps: 4, trade_rate: 0.5, trade_attempt_rate: 0.75, traded_deaths: 1, trade_rate_deaths: 0.5, match_trade_involvement_per_round: 0.25 },
+  [BRAVO]: { match_trade_opps: 3, trade_rate: 0, trade_attempt_rate: 0.25, traded_deaths: 0, trade_rate_deaths: 0, match_trade_involvement_per_round: 0 },
+  [CHARLIE]: { match_trade_opps: 4, trade_rate: 0.25, trade_attempt_rate: 0.5, traded_deaths: 2, trade_rate_deaths: 0.4, match_trade_involvement_per_round: 0.3 },
   [DELTA]: { match_trade_opps: 0, traded_deaths: 0 },
 };
 // The M11 aim table's stored match-scope values (the aim metrics are per player). Delta has no
@@ -1001,7 +1001,7 @@ root = await mountPanel({ source: TRADES_SOURCE, context: MATCH, props: BACK });
 rows = tableRows(root);
 check('one row per human player: CT, then T, then the player with no side (the bot left out)',
   rows.map((r) => r[0]).join('|') === 'Alice|Alpha|Bravo|Charlie|Delta|Echo', rows.map((r) => r[0]).join('|'));
-const TRADE_COLS = ['Opportunities', 'Trade kills', 'Trade success %', 'Trade attempt rate %', 'Traded deaths', 'Traded death rate %'];
+const TRADE_COLS = ['Opportunities', 'Trade kills', 'Trade success %', 'Trade attempt rate %', 'Traded deaths', 'Traded death rate %', 'Trade involvement per round'];
 const tradeHeads = headers(root);
 check('the trade columns are in the table, in order after Name',
   JSON.stringify(tradeHeads) === JSON.stringify(['Name', ...TRADE_COLS]), tradeHeads.join('|'));
@@ -1010,7 +1010,8 @@ const tradeCell = (name, label) => (rows.find((r) => r[0] === name) || [])[tc(la
 check('Alpha: the stored counts and rates, formatted by their kind',
   tradeCell('Alpha', 'Opportunities') === '4' && tradeCell('Alpha', 'Trade kills') === '2'
   && tradeCell('Alpha', 'Trade success %') === '50%' && tradeCell('Alpha', 'Trade attempt rate %') === '75%'
-  && tradeCell('Alpha', 'Traded deaths') === '1' && tradeCell('Alpha', 'Traded death rate %') === '50%', JSON.stringify(rows[0]));
+  && tradeCell('Alpha', 'Traded deaths') === '1' && tradeCell('Alpha', 'Traded death rate %') === '50%'
+  && tradeCell('Alpha', 'Trade involvement per round') === '0.25', JSON.stringify(rows[0]));
 check('Bravo: a stored zero is a value, not a dash (0 trade success, 0 traded-death rate)',
   tradeCell('Bravo', 'Trade success %') === '0%' && tradeCell('Bravo', 'Traded death rate %') === '0%' && tradeCell('Bravo', 'Trade kills') === '0',
   JSON.stringify(rows[1]));
@@ -1018,6 +1019,9 @@ check('Delta: no opportunities leaves the rates as dashes',
   tradeCell('Delta', 'Trade success %') === '—' && tradeCell('Delta', 'Trade attempt rate %') === '—' && tradeCell('Delta', 'Traded death rate %') === '—',
   JSON.stringify(rows[3]));
 check('Echo: no trade row at all is a dash in every trade column', TRADE_COLS.every((l) => tradeCell('Echo', l) === '—'), JSON.stringify(rows[4]));
+check('Delta: no stored involvement is a dash; Bravo: a stored zero reads 0.00',
+  tradeCell('Delta', 'Trade involvement per round') === '—' && tradeCell('Bravo', 'Trade involvement per round') === '0.00',
+  JSON.stringify([rows[1], rows[3]]));
 check('CR-054: no team footer under the trades table',
   root.querySelectorAll('table tfoot').length === 0,
   String(root.querySelectorAll('table tfoot').length));
@@ -1027,8 +1031,8 @@ const bestTrade = (label) => [...root.querySelectorAll('tbody tr:not(.team-head)
 check('Trade kills: the highest is marked (Alpha, 2)', bestTrade('Trade kills') === 'Alpha', bestTrade('Trade kills'));
 check('Trade success: the highest is marked (Alpha, 50%)', bestTrade('Trade success %') === 'Alpha', bestTrade('Trade success %'));
 check('the columns with no favourable direction carry no best mark (opportunities, attempt rate, traded deaths, traded-death rate)',
-  ['Opportunities', 'Trade attempt rate %', 'Traded deaths', 'Traded death rate %'].every((l) => bestTrade(l) === ''),
-  ['Opportunities', 'Trade attempt rate %', 'Traded deaths', 'Traded death rate %'].map(bestTrade).join('|'));
+  ['Opportunities', 'Trade attempt rate %', 'Traded deaths', 'Traded death rate %', 'Trade involvement per round'].every((l) => bestTrade(l) === ''),
+  ['Opportunities', 'Trade attempt rate %', 'Traded deaths', 'Traded death rate %', 'Trade involvement per round'].map(bestTrade).join('|'));
 check('exactly two best marks in the table', root.querySelectorAll('tbody td.best').length === 2, String(root.querySelectorAll('tbody td.best').length));
 check('the team blocks stay: CT and T headers name the teams', root.querySelectorAll('tbody.team-block tr.team-head').length === 3, String(root.querySelectorAll('tbody.team-block tr.team-head').length));
 

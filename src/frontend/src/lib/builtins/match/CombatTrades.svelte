@@ -4,8 +4,8 @@
   import { readFrameBase, teamClass, readUnit, cellValue, matchPres, STATE_WORD, MetricTd } from 'spectra/helpers';
 
   // Combat · Trades (M7, DESIGN 6.9). One row per player (the match's human roster): the trade
-  // opportunities, trade kills, trade success rate, trade attempt rate, traded deaths and traded-death
-  // rate. Every number is a stored match-scope metric; this panel only orders, groups, formats and labels
+  // opportunities, trade kills, trade success rate, trade attempt rate, traded deaths, traded-death
+  // rate and trade involvement per round. Every number is a stored match-scope metric; this panel only orders, groups, formats and labels
   // them. There is no team footer (CR-054). Best marks are an ordering fact, the highest stored value,
   // and only on the columns whose DESIGN 4.4 direction is higher-is-better (trade kills and trade success
   // rate). The other columns have no favourable direction, so they carry no mark.
@@ -18,6 +18,7 @@
     { metric: 'trade_attempt_rate', label: S.combat.thTradeAttemptRate, format: 'percent' },
     { metric: 'traded_deaths', label: S.combat.thTradedDeaths, format: 'int' },
     { metric: 'trade_rate_deaths', label: S.combat.thTradedDeathRate, format: 'percent' },
+    { metric: 'match_trade_involvement_per_round', label: S.combat.thTradeInvolvement, format: 'float2' },
   ];
   // The columns whose DESIGN 4.4 direction is Higher: only these carry a best mark.
   const HIGHER_IS_BETTER = new Set(['trade_kills', 'trade_rate']);

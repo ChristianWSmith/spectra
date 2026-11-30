@@ -50,6 +50,7 @@ export const combat = {
   thTradeAttemptRate: 'Trade attempt rate %',
   thTradedDeaths: 'Traded deaths',
   thTradedDeathRate: 'Traded death rate %',
+  thTradeInvolvement: 'Trade involvement per round',
   thSize: 'Size',
   thPlayer: 'Player',
   thOutcome: 'Outcome',
