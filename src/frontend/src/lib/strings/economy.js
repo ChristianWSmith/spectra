@@ -26,6 +26,7 @@ export const economy = {
   cardFavoriteWinLabel: 'Favorite win rate',
   cardFavoriteWinDoc: "Formula: decided rounds (buy-class verdict) won by the favourite (the side with the higher buy class) ÷ decided rounds, over the economy rows — a percent. Even buys count in the total.",
   cardUnderdogWinLabel: 'Underdog win rate',
+  cardEcoForceLabel: 'Eco and force win rate',
   cardUnderdogWinDoc: "Formula: decided rounds (buy-class verdict) won by the underdog (the side with the lower buy class, an upset) ÷ decided rounds, over the economy rows — a percent. Even buys count in the total.",
 
   // summary stat cards (label + sub + drill tooltip formula)
