@@ -1,12 +1,12 @@
 <script>
   import { S, DASH, fmt1, fmtMetric, fmtPercent, compareAsc, listPlayers, listedPlayers, loadThen, whileCurrent, splitTable, dimsOf, EmptyTableRow, MetricTd } from 'spectra/helpers';
-  // Teammates and matchups (builtin profile panel, DESIGN 5.15 P11). Every number is a
-  // stored metric read for the context's player: the round win rate with and without
-  // each teammate (keyed by partner), and kills, deaths and K/D by opponent. The
-  // difference is the one view step PRODUCT.md allows: one subtraction of two fetched
-  // values, for a combinatorial pair (teammate by teammate), labelled in the title.
-  // Names come from the player list (listPlayers), the same name source the profile
-  // header and the Builder use.
+  // Teammates (builtin profile panel, DESIGN 5.15 P11; the matchups table moved to
+  // MatchupsPanel, PF-11). Every number is a stored metric read for the context's
+  // player: the round win rate with and without each teammate (keyed by partner).
+  // The difference is the one view step PRODUCT.md allows: one subtraction of two
+  // fetched values, for a combinatorial pair (teammate by teammate), labelled in the
+  // title. Names come from the player list (listPlayers), the same name source the
+  // profile header and the Builder use.
 
   let { spectra, context } = $props();
   const steamId = $derived(context.steamId);
@@ -14,10 +14,7 @@
   const WITH = 'teammate_win_with';
   const WITHOUT = 'teammate_win_without';
   const TOGETHER = 'teammate_matches';
-  const KILLS = 'matchup_kills';
-  const DEATHS = 'matchup_deaths';
-  const KD = 'matchup_kd';
-  const SEEDS = [WITH, WITHOUT, TOGETHER, KILLS, DEATHS, KD];
+  const SEEDS = [WITH, WITHOUT, TOGETHER];
 
   const table = splitTable(() => ({ spectra, steamId, seeds: SEEDS }));
   const sweep = table.sweep;
@@ -46,8 +43,6 @@
 
   // Every teammate with a shared match (a partner in any of the teammate reads), by name.
   const teammates = $derived(dimsOf(reads, [WITH, WITHOUT, TOGETHER]).sort(byName));
-  // Every opponent met, by name.
-  const opponents = $derived(dimsOf(reads, [KILLS, DEATHS, KD]).sort(byName));
 
   // The difference: with minus without, in percentage points. Both operands are the
   // fetched (already percent-scaled) values; a missing side is no difference.
@@ -92,30 +87,6 @@
         </tr>
       {:else}
         <EmptyTableRow colspan={5} {empty} text={S.profilePanels.noTeammates} chip={sweep.chip(empty?.def)} />
-      {/each}
-    </tbody>
-  </table>
-
-  <h2>{S.profilePanels.matchupsHeading}</h2>
-  <table class="data-table">
-    <thead>
-      <tr>
-        <th scope="col">{S.profilePanels.thOpponent}</th>
-        <th scope="col" class="num" title={defs.get(KILLS)?.doc}>{S.profilePanels.thKillsOf}</th>
-        <th scope="col" class="num" title={defs.get(DEATHS)?.doc}>{S.profilePanels.thDeathsTo}</th>
-        <th scope="col" class="num" title={defs.get(KD)?.doc}>{S.profilePanels.thMatchupKd}</th>
-      </tr>
-    </thead>
-    <tbody>
-      {#each opponents as sid (sid)}
-        <tr>
-          <td title={sid}>{nameOf(sid) || DASH}</td>
-          {#each [KILLS, DEATHS, KD] as name (name)}
-            <MetricTd pres={cellFor(name, sid)} format={cellFormat(name)} chip={sweep.chip(defs.get(name))} />
-          {/each}
-        </tr>
-      {:else}
-        <EmptyTableRow colspan={4} {empty} text={S.profilePanels.noMatchups} chip={sweep.chip(empty?.def)} />
       {/each}
     </tbody>
   </table>

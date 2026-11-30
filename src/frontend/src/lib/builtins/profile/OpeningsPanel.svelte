@@ -13,8 +13,6 @@
 
   // The headline rows, in DESIGN order (profile scope, one value each).
   const HEADLINE = [
-    'career_opening_rate',
-    'career_openings',
     'career_opener_wins',
     'career_opening_attempt_rate',
     'career_opening_death_rate',

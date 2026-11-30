@@ -90,21 +90,22 @@
       <tr>
         <th scope="col">{S.profilePanels.thStyleMetric}</th>
         <th scope="col" class="num">{S.profilePanels.thStyleValue}</th>
-        <th scope="col">{S.profilePanels.thStyleBasis}</th>
         <th scope="col" class="num">{S.profilePanels.thStyleBaseline}</th>
       </tr>
     </thead>
     <tbody>
       {#each GROUPS as group (group.key)}
         <tr class="prof-style-group">
-          <th scope="colgroup" colspan="4">{group.label}</th>
+          <th scope="colgroup" colspan="3">{group.label}</th>
         </tr>
         {#each group.rows as row (row.name)}
           {@const base = baselineOf(row.name)}
           <tr>
-            <td title={defs.get(row.name)?.doc}>{defs.get(row.name)?.title || row.name}</td>
+            <td title={defs.get(row.name)?.doc}>
+              {defs.get(row.name)?.title || row.name}
+              <span class="muted prof-style-basis">{row.basis}</span>
+            </td>
             <MetricTd pres={cellFor(row.name, '')} format={cellFormat(row.name)} />
-            <td>{row.basis}</td>
             <td class="num">
               {#if base.delta !== null}
                 <span class={base.tone ? `cmp-${base.tone}` : ''}>{base.text}</span>
@@ -126,5 +127,9 @@
   }
   .cmp-bad {
     color: var(--danger);
+  }
+  .prof-style-basis {
+    display: block;
+    font-size: 12px;
   }
 </style>

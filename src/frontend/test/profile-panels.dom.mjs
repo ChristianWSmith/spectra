@@ -416,10 +416,11 @@ console.log('A. summary cells (P1): six cells and the ADR spread cell, values, s
   check('K/D and ADR share a cell; the behind K/D is a chip, ADR its value', !!cells[1].querySelector('.chip.status') && text(cells[1].querySelector('.chip.status')) === 'behind' && values[1].includes('37.2'), values[1]);
   check('the behind chip carries the design copy as the cell title', cells[1].getAttribute('title') === 'value not available yet — recompute pending', cells[1].getAttribute('title') || '');
   check('Win % renders the stored fraction as a percent, with wins of matches', values[2] === '50%' && samples[2] === '1 win of 2 matches', values[2] + ' | ' + samples[2]);
-  check('KAST renders its percent, sample line in matches', values[3] === '70%' && samples[3] === '2 matches', values[3] + ' | ' + samples[3]);
+  check('KAST renders its percent; the match count is not repeated on the tile (PF-07)', values[3] === '70%' && !samples[3], values[3] + ' | ' + samples[3]);
+  check('the match count is shown once, in the grid header', text(m.target.querySelector('.prof-grid-sample')) === '2 matches', text(m.target.querySelector('.prof-grid-sample')));
   check('opening success renders its percent, sample in openings', values[4] === '40%' && samples[4] === '5 openings', values[4] + ' | ' + samples[4]);
   check('clutch NULL is the dash, sample in clutches', values[5] === '—' && samples[5] === '0 clutches', values[5] + ' | ' + samples[5]);
-  check('every cell carries the no-baseline line (no live delta is fetched)', cells.every((c) => text(c.querySelector('.prof-baseline')) === 'no baseline yet'));
+  check('every cell but Win carries the no-baseline line (no live delta is fetched); Win is compared in ProfileComparison (PF-07)', cells.every((c, i) => (i === 2 ? !c.querySelector('.prof-baseline') : text(c.querySelector('.prof-baseline')) === 'no baseline yet')));
   m.cleanup();
 }
 {
@@ -552,7 +553,7 @@ console.log('I. teammates (P11): with and without per partner, the labelled diff
   invalidate();
   const m = await mountComponent(panels['profile-teammates'], ctx(A));
   await new Promise((r) => setTimeout(r, 0));
-  const [teamTable, oppTable] = [...m.target.querySelectorAll('table')];
+  const teamTable = m.target.querySelector('table');
   const teamRows = [...teamTable.querySelectorAll('tbody tr')].map((tr) => [...tr.children].map(text));
   check(
     'teammate rows: one per partner, by name; with, without, the difference and matches together, both sides shown',
@@ -569,6 +570,15 @@ console.log('I. teammates (P11): with and without per partner, the labelled diff
   check('a positive difference is favourable, a negative one unfavourable', !!diffCell(0).querySelector('.cmp-good') && !!diffCell(1).querySelector('.cmp-bad'));
   check('a missing side is a dash with no colour', !diffCell(2).querySelector('span'));
   check('a partner cell carries the steam id as its title, and the bot in the list is never shown', teamTable.querySelector('tbody td[title="' + P_BEA + '"]') !== null && !text(teamTable).includes('bot'));
+  check('the teammates panel holds one table (the matchups moved to their own panel, PF-11)', m.target.querySelectorAll('table').length === 1);
+  m.cleanup();
+}
+
+console.log('I2. matchups (PF-11): kills of, deaths to and K/D by opponent, in the Combat tab');
+{
+  const m = await mountComponent(panels['profile-matchups'], ctx(A));
+  await new Promise((r) => setTimeout(r, 0));
+  const oppTable = m.target.querySelector('table');
   const oppRows = [...oppTable.querySelectorAll('tbody tr')].map((tr) => [...tr.children].map(text));
   check('matchup rows: kills of opponent, deaths to opponent, K/D, by opponent name', JSON.stringify(oppRows) === JSON.stringify([['fox', '5', '2', '2.50'], ['gus', '3', '6', '0.50']]), JSON.stringify(oppRows));
   m.cleanup();
@@ -591,21 +601,21 @@ const shownDate = (iso) => new Date(iso).toLocaleString(undefined, { year: 'nume
   const shown = cells.map((c) => [
     text(c.querySelector('.prof-record-label')),
     text(c.querySelector('.prof-record-value')),
-    text(c.querySelector('.prof-record-holder')),
     text(c.querySelector('.prof-record-match')),
     text(c.querySelector('.prof-record-date')),
   ]);
   check(
-    'five record cards: the metric title, the value, the holder, the match id and its import date',
+    'five record cards: the metric title, the value, the match id and its import date; the holder is the caption, once',
     JSON.stringify(shown) === JSON.stringify([
-      ['Most kills in a match', '17', 'Held by amy', '7', shownDate(MATCH_STAMPS[7])],
-      ['Highest K/D in a match', '3.50', 'Held by amy', '8', shownDate(MATCH_STAMPS[8])],
-      ['Most clutch wins in a match', '4', 'Held by amy', '9', shownDate(MATCH_STAMPS[9])],
-      ['Longest win streak', '9', 'Held by amy', '10', shownDate(MATCH_STAMPS[10])],
-      ['Highest opening success in a match', '60%', 'Held by amy', '11', shownDate(MATCH_STAMPS[11])],
+      ['Most kills in a match', '17', '7', shownDate(MATCH_STAMPS[7])],
+      ['Highest K/D in a match', '3.50', '8', shownDate(MATCH_STAMPS[8])],
+      ['Most clutch wins in a match', '4', '9', shownDate(MATCH_STAMPS[9])],
+      ['Longest win streak', '9', '10', shownDate(MATCH_STAMPS[10])],
+      ['Highest opening success in a match', '60%', '11', shownDate(MATCH_STAMPS[11])],
     ]),
     JSON.stringify(shown),
   );
+  check('the holder is shown once, as the Records caption', text(m.target.querySelector('.prof-records-holder')) === 'Held by amy' && !m.target.querySelector('.prof-record-holder'));
   const link = cells[0].querySelector('.prof-record-match button');
   check('the match id is a button that opens that match', !!link && link.textContent === '7' && link.title === 'Open match 7', link ? link.outerHTML : 'no button');
   m.cleanup();
@@ -615,7 +625,7 @@ const shownDate = (iso) => new Date(iso).toLocaleString(undefined, { year: 'nume
   await new Promise((r) => setTimeout(r, 0));
   await new Promise((r) => setTimeout(r, 0));
   const cells = [...m.target.querySelectorAll('li.prof-record')];
-  check('another player gets their own record, holder, match and date; a missing record is the dash', text(cells[0].querySelector('.prof-record-value')) === '40' && text(cells[0].querySelector('.prof-record-holder')) === 'Held by zoe' && text(cells[0].querySelector('.prof-record-match')) === '12' && text(cells[0].querySelector('.prof-record-date')) === shownDate(MATCH_STAMPS[12]) && text(cells[1].querySelector('.prof-record-value')) === '—' && text(cells[1].querySelector('.prof-record-match')) === '—' && text(cells[1].querySelector('.prof-record-date')) === '—', JSON.stringify(cells.map(text)));
+  check('another player gets their own record, holder, match and date; a missing record is the dash', text(cells[0].querySelector('.prof-record-value')) === '40' && text(m.target.querySelector('.prof-records-holder')) === 'Held by zoe' && text(cells[0].querySelector('.prof-record-match')) === '12' && text(cells[0].querySelector('.prof-record-date')) === shownDate(MATCH_STAMPS[12]) && text(cells[1].querySelector('.prof-record-value')) === '—' && text(cells[1].querySelector('.prof-record-match')) === '—' && text(cells[1].querySelector('.prof-record-date')) === '—', JSON.stringify(cells.map(text)));
   m.cleanup();
 }
 
@@ -630,9 +640,9 @@ console.log('K. openings (P4) and clutches (P5): headline values, per-match rate
   const [headline, perMatch] = [...m.target.querySelectorAll('table')];
   const headRows = [...headline.querySelectorAll('tbody tr')].map((tr) => [...tr.children].map(text));
   check(
-    'openings headline: opening kill tags 40%, openings 5, opener wins 2, attempts 50%, deaths 25%, traded deaths 33.3%, then the CT attempts 3 and the T attempts the dash',
+    'openings headline: opener wins 2, attempts 50%, deaths 25%, traded deaths 33.3% (the career rate and the count are the Career tiles, not repeated, PF-06), then the CT attempts 3 and the T attempts the dash',
     JSON.stringify(headRows) === JSON.stringify([
-      ['Opening kill tags', '40%'], ['Openings', '5'], ['Opener wins', '2'],
+      ['Opener wins', '2'],
       ['Opening attempts per round', '50%'], ['Opening deaths per round', '25%'], ['Traded opening death rate', '33.3%'],
       ['Opening attempts, CT side', '3'], ['Opening attempts, T side', '—'],
     ]),
@@ -652,9 +662,8 @@ console.log('K. openings (P4) and clutches (P5): headline values, per-match rate
 {
   const m = await mountComponent(panels['profile-clutches'], ctx(A));
   await new Promise((r) => setTimeout(r, 0));
-  const [headline, bySize] = [...m.target.querySelectorAll('table')];
-  const headRows = [...headline.querySelectorAll('tbody tr')].map((tr) => [...tr.children].map(text));
-  check('clutches headline: career clutches (the 0 from the fixture) and the NULL win rate as a dash', JSON.stringify(headRows) === JSON.stringify([['Clutches', '0'], ['Clutch win %', '—']]), JSON.stringify(headRows));
+  const [bySize] = [...m.target.querySelectorAll('table')];
+  check('clutches: no headline table (the career clutch count and win rate are the Career tiles, PF-06)', m.target.querySelectorAll('table').length === 1);
   const sizeRows = [...bySize.querySelectorAll('tbody tr')].map((tr) => [...tr.children].map(text));
   check(
     'by size: one row per size 1v1 to 1v5, situations, losses and win rate from the fetched rows; a size with no row is the dash',
@@ -672,7 +681,7 @@ console.log('K. openings (P4) and clutches (P5): headline values, per-match rate
 {
   const m = await mountComponent(panels['profile-clutches'], ctx(B));
   await new Promise((r) => setTimeout(r, 0));
-  const [, bySize] = [...m.target.querySelectorAll('table')];
+  const [bySize] = [...m.target.querySelectorAll('table')];
   const sizeRows = [...bySize.querySelectorAll('tbody tr')].map((tr) => [...tr.children].map(text));
   check('clutches for another player: every size is the dash, never the other player’s rows', sizeRows.every((r) => r.slice(1).every((v) => v === '—')), JSON.stringify(sizeRows));
   m.cleanup();
@@ -692,7 +701,7 @@ console.log('K2. clutch situation list: one row per fetched clutch; no clutches 
     ] : []);
   const m = await mountComponent(panels['profile-clutches'], ctx(A));
   await new Promise((r) => setTimeout(r, 0));
-  const list = m.target.querySelectorAll('table')[2];
+  const list = m.target.querySelectorAll('table')[1];
   const listRows = list ? rowsOf(list) : [];
   check(
     'clutch list: one row per fetched clutch, in fetched order: match, date, round, size, outcome',
@@ -710,7 +719,7 @@ console.log('K2. clutch situation list: one row per fetched clutch; no clutches 
   await new Promise((r) => setTimeout(r, 0));
   check(
     'clutch list: a player with no clutches shows the empty note, no list table',
-    none.target.querySelectorAll('table').length === 2 && none.target.textContent.includes('No clutches in this player’s matches yet.'),
+    none.target.querySelectorAll('table').length === 1 && none.target.textContent.includes('No clutches in this player’s matches yet.'),
     text(none.target),
   );
   none.cleanup();
@@ -796,12 +805,12 @@ console.log('S. style (P3): frequencies and shares, own format, the dash for an 
   check(
     'style rows: each value in its own format; the absent utility-enabled share is the dash; a real zero shows 0%',
     JSON.stringify(rows) === JSON.stringify([
-      ['Opening attempts per round', '50%', 'Per round', 'no baseline yet'],
-      ['Trade involvement per round', '0.80', 'Per round', 'no baseline yet'],
-      ['Kill-after-death share', '30%', 'Share of own kills', 'no baseline yet'],
-      ['Utility-enabled kill share', '—', 'Share of team kills', 'no baseline yet'],
-      ['Damage share', '50%', 'Share of team damage to enemies', 'no baseline yet'],
-      ['Assist share', '0%', 'Share of team assists', 'no baseline yet'],
+      ['Opening attempts per round Per round', '50%', 'no baseline yet'],
+      ['Trade involvement per round Per round', '0.80', 'no baseline yet'],
+      ['Kill-after-death share Share of own kills', '30%', 'no baseline yet'],
+      ['Utility-enabled kill share Share of team kills', '—', 'no baseline yet'],
+      ['Damage share Share of team damage to enemies', '50%', 'no baseline yet'],
+      ['Assist share Share of team assists', '0%', 'no baseline yet'],
     ]),
     JSON.stringify(rows),
   );
@@ -831,7 +840,8 @@ console.log('N. style baselines: fetched deltas in the baseline column, signed, 
   await new Promise((r) => setTimeout(r, 0));
   const table = m.target.querySelector('table');
   const trs = [...table.querySelectorAll('tbody tr')].filter((tr) => tr.querySelector('td'));
-  const at = (title) => trs[trs.findIndex((tr) => tr.children[0].textContent === title)].children[3];
+  // The metric cell holds the name and its basis (PF-09); the baseline is the last cell.
+  const at = (title) => trs[trs.findIndex((tr) => tr.children[0].textContent.startsWith(title))].children[2];
   check('opening attempts baseline: +10 pts, favourable', text(at('Opening attempts per round')) === '+10 pts' && !!at('Opening attempts per round').querySelector('.cmp-good'), text(at('Opening attempts per round')));
   check('trade involvement baseline: -0.50, unfavourable (higher is better)', text(at('Trade involvement per round')) === '-0.50' && !!at('Trade involvement per round').querySelector('.cmp-bad'), text(at('Trade involvement per round')));
   check('kill-after-death baseline: a zero delta reads 0 with no colour', text(at('Kill-after-death share')) === '0' && !at('Kill-after-death share').querySelector('span[class^="cmp-"]'), text(at('Kill-after-death share')));
@@ -900,7 +910,7 @@ console.log('H. cell baselines: fetched deltas, signed, coloured by direction; n
   await new Promise((r) => setTimeout(r, 0));
   const cells = [...m.target.querySelectorAll('.stat-cell')];
   const base = (i) => cells[i].querySelector('.prof-baseline');
-  check('win % baseline: -50 pts vs your other matches, unfavourable colour', text(base(2)) === '-50 pts vs your other matches' && !!base(2).querySelector('.cmp-bad'), text(base(2)));
+  check('win % tile carries no baseline line: its delta is the comparison row above (PF-07)', !base(2) || !base(2).textContent.trim(), text(base(2)));
   check('KAST baseline: a fall is unfavourable (-17 pts)', text(base(3)) === '-17 pts vs your other matches' && !!base(3).querySelector('.cmp-bad'), text(base(3)));
   check('opening baseline: a rise is favourable (+10 pts)', text(base(4)) === '+10 pts vs your other matches' && !!base(4).querySelector('.cmp-good'), text(base(4)));
   // The set-form cells (KPR, DPR, K/D, ADR, clutch win %): the deltas of the clutch

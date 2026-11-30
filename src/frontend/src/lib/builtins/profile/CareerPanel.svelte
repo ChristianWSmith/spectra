@@ -130,6 +130,15 @@
     }),
   );
 
+  // The window's match count, once for the grid (PF-07): the sample of the match-count cells.
+  const gridSample = $derived.by(() => {
+    const def = defs.find((d) => d.name === 'career_matches');
+    if (!def) return '';
+    const n = readCell(def, reads.get('career_matches'), sweep.progress).value ?? null;
+    if (n == null) return '';
+    return S.fill(n === 1 ? S.profiles.p1SampleMatchOne : S.profiles.p1SampleMatches, { n: fmtInt(n) });
+  });
+
   // The cells to draw: each part's presentation (value, dash or state chip)
   // and the sample line, all from the fetched reads.
   const cells = $derived.by(() => {
@@ -156,7 +165,8 @@
         };
       });
       // The baseline line shows only when every part has its delta; otherwise the cell reads "no baseline yet".
-      const baseline = parts.every((p) => p.delta !== null)
+      // The win tile's baseline is the comparison's win row (ProfileComparison), not repeated here (PF-07).
+      const baseline = c.key === 'win' ? null : parts.every((p) => p.delta !== null)
         ? { deltas: parts.map((p) => ({ name: p.name, text: p.deltaText, tone: p.tone })), basis: baselineBasis(scope.baseline, scope.window, S.profiles) }
         : null;
       const sampleDef = byName.get(c.sample);
@@ -165,8 +175,9 @@
       if (n != null) {
         const P = S.profiles;
         // Each wording picks its singular for one (1 match, 1 opening, 1 clutch, 1 win).
+        // The match count is shown once, in the grid header (gridSample), not on each tile (PF-07).
         if (c.line === 'matches') {
-          sampleText = S.fill(n === 1 ? P.p1SampleMatchOne : P.p1SampleMatches, { n: fmtInt(n) });
+          sampleText = null;
         } else if (c.line === 'openings') {
           sampleText = S.fill(n === 1 ? P.p1SampleOpeningOne : P.p1SampleOpenings, { n: fmtInt(n) });
         } else if (c.line === 'clutches') {
@@ -203,6 +214,7 @@
         sampleText,
         sparkLines,
         baseline,
+        baselineLine: c.key !== 'win',
         trend: c.trend,
       });
     }
@@ -211,6 +223,7 @@
 </script>
 
 <div class="prof-career">
+  {#if gridSample}<p class="muted prof-grid-sample">{gridSample}</p>{/if}
   <div class="stat-grid prof-stats">
     {#each cells as cell (cell.key)}
       <!-- One tile per cell. The cell's title carries the first value's state;
@@ -249,7 +262,8 @@
               {/if}
             </svg>
           {/each}
-          <span class="prof-sample">{cell.sampleText}</span>
+          {#if cell.sampleText}<span class="prof-sample">{cell.sampleText}</span>{/if}
+          {#if cell.baseline || cell.baselineLine}
           <span class="prof-baseline">
             {#if cell.baseline}
               {#each cell.baseline.deltas as d, i (d.name)}
@@ -261,6 +275,7 @@
               <span class="muted">{S.profiles.p1NoBaseline}</span>
             {/if}
           </span>
+          {/if}
         {/snippet}
       </StatCard>
     {/each}

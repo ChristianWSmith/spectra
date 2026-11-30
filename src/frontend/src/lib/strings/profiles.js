@@ -6,6 +6,14 @@
 
 export const profiles = {
   title: 'Profiles',
+  tabsLabel: 'Profile sections',
+  tabOverview: 'Overview',
+  tabCombat: 'Combat',
+  tabMoments: 'Key moments',
+  tabRounds: 'Rounds',
+  tabPlaystyle: 'Playstyle and team',
+  tabMatches: 'Matches',
+  tabScopeNote: 'Values on this tab follow the scope set on Overview: {basis}',
   subtitle: 'Every player in the library — click a row for their profile.',
   playerSuffix: ' player',
   retry: 'Retry',

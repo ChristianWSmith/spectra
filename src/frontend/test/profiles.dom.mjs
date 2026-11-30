@@ -473,7 +473,7 @@ const pTarget = document.createElement('div');
 document.body.appendChild(pTarget);
 mount(profileMod.default, {
   target: pTarget,
-  props: { steamId: '76561198000000001', nav: () => {} },
+  props: { steamId: '76561198000000001', nav: () => {}, query: { tab: 'matches' } },
 });
 await sleep(100); // mount + getProfile + getCareerTrend + listPlayers
 {
@@ -519,10 +519,15 @@ await sleep(100); // mount + getProfile + getCareerTrend + listPlayers
     );
   }
 
+  // The trend is on the Overview tab (PF-02), so it mounts there; the history above is on Matches.
+  const trendTarget = document.createElement('div');
+  document.body.appendChild(trendTarget);
+  mount(profileMod.default, { target: trendTarget, props: { steamId: '76561198000000001', nav: () => {} } });
+  await sleep(100);
   // The trend's points are the outcome strip's cells; each cell's title is the
   // point's tooltip text (the chart's tooltip is the same text).
-  const dotTitles = [...pTarget.querySelectorAll('.prof-strip-cell')].map((b) => b.getAttribute('title') || '');
-  check('the trend chart rendered its points (one strip cell per point)', pTarget.querySelectorAll('figure.echart').length === 1 && dotTitles.length === 2, JSON.stringify(dotTitles));
+  const dotTitles = [...trendTarget.querySelectorAll('.prof-strip-cell')].map((b) => b.getAttribute('title') || '');
+  check('the trend chart rendered its points (one strip cell per point)', trendTarget.querySelectorAll('figure.echart').length === 1 && dotTitles.length === 2, JSON.stringify(dotTitles));
   check(
     'every trend tooltip leads with the patch (fmtPatch), then the honest "Imported" date',
     dotTitles.length === 2 &&
@@ -535,7 +540,7 @@ await sleep(100); // mount + getProfile + getCareerTrend + listPlayers
     dotTitles.length === 2 && dotTitles[0].includes('2025'),
     JSON.stringify(dotTitles),
   );
-  const caption = pTarget.querySelector('.prof-trend-axis')?.textContent || '';
+  const caption = trendTarget.querySelector('.prof-trend-axis')?.textContent || '';
   check(
     'the x-axis note says patch order, with import order as the within-patch tiebreaker',
     caption.includes('x = sequence (patch order → import order within a patch)'),
@@ -894,18 +899,18 @@ console.log(
   );
   const j1Samples = j1Cells.map((c) => c.querySelector('.prof-sample')?.textContent.trim());
   check(
-    'each sample line carries its count from the stored count metric',
-    j1Samples[0] === '7 matches' &&
-      j1Samples[1] === '7 matches' &&
+    'the match count is shown once in the grid header (PF-07); the win and opening and clutch samples stay on their tiles',
+    j1.querySelector('.prof-grid-sample')?.textContent.trim() === '7 matches' &&
+      j1Samples[0] === undefined &&
       j1Samples[2].endsWith('of 7 matches') &&
-      j1Samples[3] === '7 matches' &&
+      j1Samples[3] === undefined &&
       j1Samples[4] === '12 openings' &&
       j1Samples[5].startsWith('1 clutch'),
     JSON.stringify(j1Samples),
   );
   check(
-    'every cell carries the baseline line "no baseline yet" (no baseline metric is stored yet)',
-    [...j1.querySelectorAll('.prof-stats .prof-baseline')].length === 6 &&
+    'every cell but Win carries the baseline line "no baseline yet" (Win is compared in the comparison row, PF-07)',
+    [...j1.querySelectorAll('.prof-stats .prof-baseline')].length === 5 &&
       [...j1.querySelectorAll('.prof-stats .prof-baseline')].every((b) => b.textContent.trim() === 'no baseline yet'),
     JSON.stringify([...j1.querySelectorAll('.prof-stats .prof-baseline')].map((b) => b.textContent.trim())),
   );
@@ -1154,13 +1159,14 @@ console.log('L. the sample line reads the career_matches seed row (never profile
   };
   const samplesOf = (target) =>
     [...target.querySelectorAll('.stat-grid.prof-stats .stat-cell')].map((c) => c.querySelector('.prof-sample')?.textContent.trim());
+  const gridSampleOf = (target) => target.querySelector('.prof-grid-sample')?.textContent.trim();
 
   const fresh = await mountProfile();
   const freshSamples = samplesOf(fresh);
   check(
-    'the sample lines read the STORED career_matches value (7) — profile.matches (2) never prints',
-    freshSamples[0] === '7 matches' && !freshSamples.join('|').includes('2 match'),
-    JSON.stringify(freshSamples),
+    'the grid sample reads the STORED career_matches value (7) — profile.matches (2) never prints',
+    gridSampleOf(fresh) === '7 matches',
+    String(gridSampleOf(fresh)),
   );
   document.body.removeChild(fresh);
 
@@ -1319,7 +1325,7 @@ console.log('M. the Profiles Matches column and the history K/D halves read thei
   document.body.appendChild(m2);
   mount(profileMod.default, {
     target: m2,
-    props: { steamId: '76561198000000001', nav: () => {} },
+    props: { steamId: '76561198000000001', nav: () => {}, query: { tab: 'matches' } },
   });
   await sleep(180); // mount + getProfile + catalog + the ONE series read
   const histCells = () => {
@@ -1372,7 +1378,7 @@ console.log('M. the Profiles Matches column and the history K/D halves read thei
   document.body.appendChild(m3);
   mount(profileMod.default, {
     target: m3,
-    props: { steamId: '76561198000000001', nav: () => {} },
+    props: { steamId: '76561198000000001', nav: () => {}, query: { tab: 'matches' } },
   });
   await sleep(180);
   {
@@ -1452,11 +1458,15 @@ console.log('N. the split tables render the five-state cells — fresh numbers b
   invalidate();
   const target = document.createElement('div');
   document.body.appendChild(target);
-  mount(profileMod.default, { target, props: { steamId: '76561198000000001', nav: () => {} } });
+  mount(profileMod.default, { target, props: { steamId: '76561198000000001', nav: () => {}, query: { tab: 'rounds' } } });
   await sleep(140);
 
+  const combatTarget = document.createElement('div');
+  document.body.appendChild(combatTarget);
+  mount(profileMod.default, { target: combatTarget, props: { steamId: '76561198000000001', nav: () => {}, query: { tab: 'combat' } } });
+  await sleep(140);
   const tableOf = (needle) =>
-    [...target.querySelectorAll('.prof-splits section')].find((s) =>
+    [...target.querySelectorAll('.prof-rounds section')].find((s) =>
       (s.querySelector('h2')?.textContent || '').includes(needle),
     )?.querySelector('table');
   const rowWith = (table, text) =>
@@ -1510,7 +1520,7 @@ console.log('N. the split tables render the five-state cells — fresh numbers b
     `rows=${maps?.querySelectorAll('tbody tr').length} cell=${mapsCell?.textContent.trim()}`,
   );
 
-  const weapons = tableOf('Weapons');
+  const weapons = [...combatTarget.querySelectorAll('section')].find((s) => (s.querySelector('h2')?.textContent || '').includes('Weapons'))?.querySelector('table');
   const weaponsCell = weapons?.querySelector('tbody tr td');
   check(
     'weapons: the empty branch shows FAILED (bad chip) over behind by precedence, and its title keeps the engine error',
