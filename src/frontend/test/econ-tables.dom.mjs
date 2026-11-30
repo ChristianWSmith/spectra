@@ -975,7 +975,7 @@ check(
   splitRows(table).length === 1 && roundOf(splitRows(table)[0]) === '13',
   JSON.stringify(splitRows(table).map(roundOf)),
 );
-await econSub(root, 'Economy curve');
+await econSub(root, 'Economy overview');
 check(
   'r.pistolRound still drives the strip / curve indicators',
   root.querySelectorAll('.econ-pistol-band').length === 2 &&
@@ -1048,105 +1048,35 @@ check(
 
 // Open round 12's WHY row: it must stay attached ABOVE the boundary line
 // (round row → why row → line → next round row).
-console.log("D2. Economy stat-card drill → ROUND-LEVEL loop (the round's own span, never an event pad)");
-// The four summary cards are the Economy view's watch buttons: each
-// drills to the round it names with the ROUND-LEVEL loop (the round IS
-// the sequence — owner's watch rule): tick = the round's start, loop =
-// nav.entryLoopSpan(start, end) — the SAME helper RoundDetail's "Watch
-// round" and CompareRounds' "Replay start" stamp — never an event-style
-// pad anchor and never a filter. Fixture round 1 spans 1000→2900
-// (counted(13) above).
+console.log('D2. Economy overview cards (CR-042, CR-043, CR-044): six cards, computed from the stored rows');
 globalThis.__nav = [];
-await econSub(root, 'Economy cards');
-const econCards = [...root.querySelectorAll('.econ-summary .stat-cell')];
-check('five economy stat cards render (the paired card, gap, team lost, force win %, eco and force win %)', econCards.length === 5, String(econCards.length));
-check(
-  'first card is the force and pistol drill',
-  /pistol/i.test(econCards[0]?.textContent || ''),
-  (econCards[0]?.textContent || '').slice(0, 60),
-);
-econCards[0]?.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }));
-await sleep();
-const navDrill = (globalThis.__nav || []).at(-1);
-const { entryLoopSpan } = await import('../src/lib/nav.js');
-const r1 = counted(13).find((r) => r.number === 1);
-check(
-  'card click seeks to the round start WITH the round-span loop (entryLoopSpan), no filter',
-  !!navDrill &&
-    navDrill.includes('tick=1000') &&
-    navDrill.includes('loop=' + entryLoopSpan(r1.startTick, r1.endTick)) &&
-    navDrill.includes('loop=1000,2900') &&
-    !navDrill.includes('cat=') &&
-    !navDrill.includes('roundFrom'),
-  navDrill || 'no navigation',
-);
-check(
-  // 360 was the ±10 s arithmetic (1000−640); the loop length's default
-  // 5 s would read 680 (1000−320) — neither may appear.
-  'the round span is NOT an event anchor (no event pad: 1000−320 would read loop=680,…)',
-  !!navDrill && !navDrill.includes('loop=680,'),
-  navDrill || 'no navigation',
-);
-check(
-  'the drill keeps its Economy return origin',
-  !!navDrill && navDrill.includes('back=match/3/economy'),
-  navDrill || 'no navigation',
-);
-
-// ME0 (metrics-expansion Phase 0, M8 pre-image): the four summary
-// cards' VALUES on this fixture — pistol held/won, force-win %,
-// avg equip gap (rounded), lost-equip total + per-team split, and
-// each card's drill round — pinned as the display strings the view
-// renders today (above, only the drill BEHAVIOR was pinned). All four
-// values read STORED metric rows since their migrations (pistol/gap —
-// plan §8 M8; force/lost — the view-aggregate relocation, ME8 audit);
-// the rows are the in-driver ports above, so these strings rest on
-// the same aggregate the retired view computation produced.
+await econSub(root, 'Economy overview');
 {
   const sumCards = [...root.querySelectorAll('.econ-summary .stat-cell')];
-  const val = (i) => sumCards[i]?.querySelector('.stat-value')?.textContent ?? '';
-  const sub = (i) => sumCards[i]?.querySelector('.stat-sub')?.textContent ?? '';
+  const norm = (t) => (t || '').replace(/\s+/g, ' ').trim();
+  const val = (i) => norm(sumCards[i]?.querySelector('.stat-value')?.textContent);
+  const sub = (i) => norm(sumCards[i]?.querySelector('.stat-sub')?.textContent);
   const ttl = (i) => sumCards[i]?.getAttribute('title') ?? '';
   for (const [i, c] of sumCards.entries()) {
-    console.log(`    M8 card${i}: value=${JSON.stringify(val(i))} sub=${JSON.stringify(sub(i))} title=${JSON.stringify(ttl(i))}`);
+    console.log(`    card${i}: value=${JSON.stringify(val(i))} sub=${JSON.stringify(sub(i))} title=${JSON.stringify(ttl(i).slice(0, 60))}`);
   }
-  // The ECONOMY card set migration (owner, 2026-11-18): the card SET
-  // is metricorder's economy placement pref (absent ⇒ DEFAULT_ECONOMY
-  // — the shipped six, in that array's order), one card per metric,
-  // every value ITS metric's stored row — the composed pooled-force %
-  // and lost sub retired with the migration (their inputs' equivalence
-  // stays pinned in Go, internal/metrics econ_equivalence_test).
-  check('M8: the Economy set renders five cards (force and pistol pair, gap, team lost pair, force win %, eco and force win %)',
-    sumCards.length === 5, String(sumCards.length));
-  check('M8: labels come from the metric titles and the paired card label',
-    ['Force and pistol', 'Winner equipment value advantage', 'Team lost equipment', 'Force win %', 'Eco and force win %']
-      .every((t, i) => (sumCards[i]?.querySelector('.field-label')?.textContent || '').includes(t)),
-    sumCards.map((c) => c.querySelector('.field-label')?.textContent).join(' | '));
-  // MA-13: one paired card holds both teams' force and pistol values; the match-level
-  // lost-equipment card is gone (lost equipment shows once, as the team pair).
-  // The paired card draws bars (R-FP): its value text is each team's pistol count and force wins of rounds.
-  check('M8: force and pistol card = per-team pistol rounds won and force wins of rounds (paired bars)',
-    val(0).replace(/\s+/g, ' ').trim() === 'Alpha Pistol 1 Force 0 of 6 Beta Pistol 1 Force 0 of 0', val(0));
-  check('M8: avg equip gap = $67 (round(800/12) over 12 decided rounds)', val(1) === '$67', val(1));
-  check('M8: team lost = per-team split (Alpha = era-0 loser-T 30200; Beta = era-0 loser-CT 18600 + r13 loser-T 5000)', val(2) === 'Alpha $30,200 \u00b7 Beta $23,600', val(2));
-  // The team-pair cards (team_force_win_rate, team_eco_force_win_rate): each team's stored rate, the
-  // team's name in its colour. Alpha has force rounds and none won; Beta has no force rounds, so its
-  // stored rate is NULL and shows a dash. Alpha's eco-or-force rate is 4 of 12 (round 5 is undecided
-  // and still counts in the denominator), Beta's 6 of 7.
-  check('M8: force win % = Alpha 0% · Beta — (Beta has no force rounds: a NULL rate)', val(3) === 'Alpha 0% \u00b7 Beta \u2014', val(3));
-  check('M8: eco and force win % = Alpha 33.3% · Beta 85.7% (4 of 12, 6 of 7 rounds won)', val(4) === 'Alpha 33.3% \u00b7 Beta 85.7%', val(4));
-  check('M8: the shipped stats keep their static subs (gap)',
-    sub(1) === 'avg winner \u2212 loser equip per round', sub(1));
-  check(
-    'M8: every card title carries its Formula doc',
-    sumCards.every((c) => (c.getAttribute('title') || '').includes('Formula:')),
-    sumCards.map((c) => c.getAttribute('title')).join(' || '),
-  );
-  check(
-    'M8: the inferred badge marks the loss-derived card only (team lost pair)',
-    sumCards.map((c) => !!c.querySelector('.badge-inferred')).join(',') === 'false,false,true,false,false',
-    sumCards.map((c) => !!c.querySelector('.badge-inferred')).join(','),
-  );
+  const labels = sumCards.map((c) => norm(c.querySelector('.field-label')?.textContent).replace(/computed|inferred/g, '').trim());
+  check('six overview cards: Pistol, Eco, Force, Full buy, Favorite win rate, Underdog win rate',
+    JSON.stringify(labels) === JSON.stringify(['Pistol', 'Eco', 'Force', 'Full buy', 'Favorite win rate', 'Underdog win rate']), JSON.stringify(labels));
+  // Pistol, eco and full buy have no stored team win rate: each team shows a dash.
+  check('pistol, eco and full buy: a dash for each team (no stored team win rate for those classes)',
+    [0, 1, 3].every((i) => val(i) === 'Alpha Win % — Beta Win % —'), [0, 1, 3].map(val).join(' | '));
+  // Force: the stored team_force_win_rate per team (Alpha 0%; Beta has no force rounds, a NULL rate: a dash).
+  check('force: Alpha 0% · Beta — as paired bars (the stored team win rate)',
+    val(2) === 'Alpha Win % 0% Beta Win % —' && sumCards[2]?.querySelectorAll('.pair-fill').length === 2, val(2));
+  // The decided rounds (the curve's upset logic, the verdict of each round's winner against its loser):
+  // 12 decided (round 5 has no winner). Rounds 1 and 13 are won by the higher buy (favourite); the other
+  // ten are upsets. No even buys in this fixture.
+  check('favorite win rate: 2 of 12 decided rounds (rounds 1 and 13)', val(4) === '16.7%' && sub(4) === '2 of 12 decided rounds', val(4) + ' / ' + sub(4));
+  check('underdog win rate: 10 of 12 decided rounds (the upsets)', val(5) === '83.3%' && sub(5) === '10 of 12 decided rounds', val(5) + ' / ' + sub(5));
+  check('every overview card is computed (its tooltip carries the Formula); none is inferred',
+    sumCards.every((c) => (c.getAttribute('title') || '').includes('Formula:')) && !root.querySelector('.econ-summary .badge-inferred'),
+    sumCards.map((c) => c.getAttribute('title')).join(' || '));
 }
 
 await econSub(root, 'Economy rounds');
@@ -1181,7 +1111,7 @@ check(
   ),
 );
 
-await econSub(root, 'Economy curve');
+await econSub(root, 'Economy overview');
 console.log('F. EconCurve: one path per team per MONEY era — gaps at resets, one side color each');
 const paths = [...root.querySelectorAll('.econ-line')];
 check('13 rows × one money reset → 2 teams × 2 eras = 4 paths', paths.length === 4, String(paths.length));
@@ -1192,10 +1122,8 @@ check(
   JSON.stringify(sides) === JSON.stringify(['ct', 'ct', 't', 't']),
   JSON.stringify(sides),
 );
-check(
-  'dash follows the TEAM (Beta finished T and lost 11-13 → only its two segments dash)',
-  !paths[0].classList.contains('loser') && !paths[1].classList.contains('loser') &&
-    paths[2].classList.contains('loser') && paths[3].classList.contains('loser'),
+check('both team lines are solid: no dashed (loser) stroke on any path (CR-041)',
+  paths.every((p) => !p.classList.contains('loser')),
   paths.map((p) => p.getAttribute('class')).join(' | '),
 );
 // GAP geometry: the money reset at index 12 (round 13) splits the rows
@@ -1319,9 +1247,8 @@ check(
   tokens(paths28[3]).join(' '),
 );
 check(
-  'loser dash on every segment of the losing team (4 dashed), winner solid',
-  paths28.slice(4).every((p) => p.classList.contains('loser')) &&
-    paths28.slice(0, 4).every((p) => !p.classList.contains('loser')),
+  'every segment of both teams is solid (no loser dash; team identity is the colour, CR-041)',
+  paths28.every((p) => !p.classList.contains('loser')),
   paths28.map((p) => p.getAttribute('class')).join(' | '),
 );
 
@@ -1559,7 +1486,7 @@ const dismissInPlace = async (r, needle, stillThere) => {
   const alertCount = [...root.querySelectorAll('p.error[role="alert"]')].filter((p) => p.textContent.includes(needle)).length;
   const results = [];
   for (let i = 0; i < alertCount; i++) {
-    results.push(await dismissInPlace(root, needle, (r) => !!r.querySelector('.econ-head')));
+    results.push(await dismissInPlace(root, needle, (r) => !!r.querySelector('.econ-view')));
   }
   const res = {
     alerts: results.length,

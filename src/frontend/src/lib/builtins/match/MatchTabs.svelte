@@ -86,10 +86,8 @@
       { id: 'grid', label: S.match.roundGridHeading },
     ],
     [TAB.economy]: [
-      { id: 'curve', label: S.economy.panelCurve },
-      { id: 'cards', label: S.economy.panelCards },
+      { id: 'overview', label: S.economy.panelOverview },
       { id: 'rounds', label: S.economy.panelRounds },
-      { id: 'buy', label: S.economy.buyClassHeading },
     ],
     [TAB.openings]: [
       { id: 'killTags', label: S.combat.killTagsHeading },

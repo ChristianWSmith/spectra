@@ -27,7 +27,7 @@ import { gateComponentSave } from './componentruntime/savegate.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 
-const ECONOMY = ['match-economy', 'match-economy-curve', 'match-economy-cards', 'match-economy-rounds', 'match-economy-buy'];
+const ECONOMY = ['match-economy', 'match-economy-curve', 'match-economy-cards', 'match-economy-rounds'];
 const UTILITY = ['match-utility', 'match-utility-summary', 'match-utility-log', 'match-utility-damage', 'match-utility-blind'];
 const COMPOSERS = ['match-economy', 'match-utility'];
 const PANELS = [...ECONOMY, ...UTILITY];
@@ -64,7 +64,7 @@ function stripComments(src) {
 const sourceOf = (id) => builtinShippedSource(id);
 
 test('the Economy and Utility views are builtins: a composer and three or four panels each', () => {
-  assert.equal(ECONOMY.length, 5, 'Economy: composer, curve, cards, rounds, buy classes');
+  assert.equal(ECONOMY.length, 4, 'Economy: composer, curve, cards, rounds (the overview is curve and cards)');
   assert.equal(UTILITY.length, 5, 'Utility: composer, summary, log, damage, blind');
   for (const id of PANELS) {
     assert.ok(isBuiltinId(id), `${id} is in the builtin namespace`);
@@ -76,7 +76,7 @@ test('the Economy and Utility views are builtins: a composer and three or four p
 
 test('the view files are Svelte components under builtins/econ and builtins/util', () => {
   const files = [...readdirSync(path.join(HERE, 'builtins', 'econ')), ...readdirSync(path.join(HERE, 'builtins', 'util'))];
-  for (const f of ['Economy.svelte', 'EconCurve.svelte', 'EconCards.svelte', 'EconRounds.svelte', 'EconBuyMatrix.svelte', 'Utility.svelte', 'UtilLog.svelte', 'UtilBars.svelte']) {
+  for (const f of ['Economy.svelte', 'EconCurve.svelte', 'EconCards.svelte', 'EconRounds.svelte', 'Utility.svelte', 'UtilLog.svelte', 'UtilBars.svelte']) {
     assert.ok(files.includes(f), `${f} exists`);
   }
 });
@@ -152,11 +152,13 @@ test('no panel reads the per-round deaths column (F3); deaths are the stored met
   assert.match(sourceOf('match-economy-rounds'), /metric\('raw_player_round_deaths'/, 'the rounds panel reads the stored round deaths');
 });
 
-test('the Economy cards read their stored statistics by name (one paired card, gap, team lost)', () => {
+test('the Economy overview cards read the stored force win rate by name; pistol, eco and full read none yet (dashes)', () => {
   const cards = sourceOf('match-economy-cards');
-  for (const name of ['team_pistol_won', 'team_force_wins', 'team_force_rounds', 'avg_equip_gap', 'team_lost_equip']) {
-    assert.ok(cards.includes(`'${name}'`), `cards read ${name}`);
+  assert.ok(cards.includes("'team_force_win_rate'"), 'cards read team_force_win_rate');
+  for (const name of ['avg_equip_gap', 'team_lost_equip', 'team_force_wins', 'team_pistol_won']) {
+    assert.ok(!cards.includes(`'${name}'`), `cards no longer read ${name}`);
   }
+  assert.ok(cards.includes('verdictRanks'), 'the favourite and underdog rates reuse the curve verdict (verdictRanks)');
 });
 
 test('the Economy composer owns no card set: the cards panel does', () => {

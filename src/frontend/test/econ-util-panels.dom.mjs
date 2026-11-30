@@ -5,7 +5,8 @@ await warm();
 // spectra.Child), reads through the real read API, and renders from a fixture
 // whose every value this file can compute by hand. Fixture: match 9, four
 // counted rounds (CT, T, CT, T), no side switch.
-//   A. the economy cards show the six stored statistics, drill to the round;
+//   A. the Economy overview cards: four buy-class cards (Pistol, Eco, Force, Full buy) and the
+//      favourite and underdog win rates of the decided rounds (CR-042, CR-043, CR-044);
 //   B. the economy curve has one strip cell per round, in winner colours;
 //   C. the rounds table: winners by team name, buy chips, deaths from the stored
 //      round metric (a dash where none is stored, a real 0 as 0), loss pips,
@@ -181,6 +182,7 @@ const UTIL = [
 const METRIC_IDS = [
   'team_pistol_won', 'team_force_wins', 'team_force_rounds', 'avg_equip_gap', 'team_lost_equip',
   'raw_player_round_deaths', 'unrelated_probe',
+  'team_force_win_rate',
   'match_buy_class_rounds', 'match_buy_class_win_rate', 'match_buy_class_avg_equip',
 ];
 const DEFS = METRIC_IDS.map((name, i) => ({ id: i + 1, name, scope: 'match' }));
@@ -209,6 +211,8 @@ const MATCH_VALUES = [
   ['avg_equip_gap', '', 1875],
   ['team_lost_equip', 'ct', 3000],
   ['team_lost_equip', 't', 4500],
+  ['team_force_win_rate', 'ct', 1],
+  ['team_force_win_rate', 't', 0],
 ];
 // Round deaths: round → side → value. Round 4 has no stored row (a dash).
 const ROUND_DEATHS = {
@@ -351,23 +355,22 @@ let root = await mountPanel({ source: panels.ECONOMY_SOURCE, context: CTX, props
 const labelOf = (c) => text(c.querySelector('.field-label')).replace(/computed|inferred/g, '').trim();
 const cardBy = (label) => [...root.querySelectorAll('.stat-cell')].find((c) => labelOf(c) === label);
 const cardVal = (label) => text(cardBy(label)?.querySelector('.stat-value'));
-check('three cards, in the default order (MA-13: one paired card, no match-level lost copy)',
+check('six cards, in the overview order: four buy classes, then favourite and underdog win rates',
   [...root.querySelectorAll('.stat-cell')].map(labelOf).join('|') ===
-    'Force and pistol|Winner equipment value advantage|Team lost equipment',
+    'Pistol|Eco|Force|Full buy|Favorite win rate|Underdog win rate',
   [...root.querySelectorAll('.stat-cell')].map(labelOf).join('|'));
-check('force and pistol: both teams, named by the clan and the synthesized name, one paired card',
-  cardVal('Force and pistol') === 'Alpha Squad Pistol 1 Force 1 of 1 team_Charlie Pistol 0 Force 0 of 1', cardVal('Force and pistol'));
-// R-FP: the paired card draws bars, one fill per team per kind, sized against the card's own maximum (1 here).
-check('force and pistol: four bars (pistol and force, per team), the team colour on each fill',
-  cardBy('Force and pistol')?.querySelectorAll('.pair-fill.team-a, .pair-fill.team-b').length === 4
-  && cardBy('Force and pistol')?.querySelector('.pair-fill.team-a')?.style.width === '100%',
-  cardBy('Force and pistol')?.innerHTML);
-check('winner equipment advantage: the stored currency', cardVal('Winner equipment value advantage') === '$1,875', cardVal('Winner equipment value advantage'));
-check('team lost equipment: both teams', cardVal('Team lost equipment') === 'Alpha Squad $3,000 · team_Charlie $4,500', cardVal('Team lost equipment'));
-check('the inferred badge is on the team lost equipment card only; computed is in the tooltip',
-  [...root.querySelectorAll('.stat-cell .badge-inferred')].length === 1 && root.querySelectorAll('.stat-cell .badge-computed').length === 0
-  && cardBy('Team lost equipment')?.querySelector('.badge-inferred') != null
-  && /^computed · /.test(cardBy('Force and pistol')?.getAttribute('title') || ''),
+check('pistol and eco: no stored team win rate, so both teams show a dash',
+  cardVal('Pistol') === 'Alpha Squad Win % — team_Charlie Win % —' && cardVal('Eco') === 'Alpha Squad Win % — team_Charlie Win % —', cardVal('Pistol') + ' / ' + cardVal('Eco'));
+check('force: the stored team win rate per team, in the paired-bar style (two bars, the team colour on each fill)',
+  cardVal('Force') === 'Alpha Squad Win % 100% team_Charlie Win % 0%' && cardBy('Force')?.querySelectorAll('.pair-fill.team-a, .pair-fill.team-b').length === 2
+  && cardBy('Force')?.querySelector('.pair-fill.team-a')?.style.width === '100%', cardVal('Force'));
+check('full buy: no stored team win rate, so both teams show a dash', cardVal('Full buy') === 'Alpha Squad Win % — team_Charlie Win % —', cardVal('Full buy'));
+check('favorite win rate: the favourite won 2 of the 4 decided rounds (the curve’s upset logic), with the count',
+  cardVal('Favorite win rate') === '50%' && text(cardBy('Favorite win rate')?.querySelector('.stat-sub')) === '2 of 4 decided rounds',
+  cardVal('Favorite win rate') + ' / ' + text(cardBy('Favorite win rate')?.querySelector('.stat-sub')));
+check('underdog win rate: no upset among the 4 decided rounds', cardVal('Underdog win rate') === '0%', cardVal('Underdog win rate'));
+check('the overview cards are computed (the tooltip says so); none is inferred',
+  root.querySelectorAll('.stat-cell .badge-inferred').length === 0 && /^Formula: /.test(cardBy('Favorite win rate')?.getAttribute('title') || ''),
   JSON.stringify([...root.querySelectorAll('.stat-cell')].map((c) => c.getAttribute('title'))));
 
 // --- the curve mounted alone loads its own economy (the composer is not there to hand it rows) ---
@@ -417,38 +420,15 @@ click(trs[0].querySelector('button[aria-label="Watch round 1"]'));
 check('a round’s watch button opens the replay at its start with the round span',
   navCalls.at(-1) === '/replay/9?tick=1000&loop=1000,1900&back=match/9/economy', navCalls.at(-1));
 
-// The card drill: the first pistol round's card watches round 1.
-click(cardBy('Force and pistol'));
-check('a card drills to its round: the first decided pistol round',
-  navCalls.at(-1) === '/replay/9?tick=1000&loop=1000,1900&back=match/9/economy', navCalls.at(-1));
-click(cardBy('Team lost equipment'));
-check('the team lost-equipment card drills to the round that lost the most equipment (round 3)',
-  navCalls.at(-1) === '/replay/9?tick=3000&loop=3000,3900&back=match/9/economy', navCalls.at(-1));
-
 // The why chip expands the explanation row.
 click(trs[0].querySelector('button.econ-cls'));
 await settle(4);
 check('a buy chip opens its reason row', root.querySelectorAll('.econ-why-row').length === 1 && text(root.querySelector('.econ-why-text')) === 'full buy');
 
-// --- C2. the buy-class matrix (DESIGN 6.7) -------------------------------------------------------
-console.log('C2. buy-class matrix (match 9)');
+// --- C2. the buy-class matrix is gone (CR-047): no sub-panel, no matrix table ---------------------
+console.log('C2. no buy-class matrix (match 9)');
 root = await mountPanel({ source: panels.ECONOMY_SOURCE, context: CTX, props: ECON_BACK });
-const buyBox = root.querySelector('section.econ-buy');
-const buyRows = buyBox ? [...buyBox.querySelectorAll('tbody tr')].map((tr) => [...tr.children].map((td) => text(td))) : [];
-const buyHead = buyBox ? [...buyBox.querySelectorAll('thead tr:last-child th')].map((th) => text(th)) : [];
-check('the buy-class matrix: the player picker starts at the first player in team order', buyBox && text(buyBox.querySelector('select option:checked')) === 'Alpha', buyBox ? text(buyBox.querySelector('select option:checked')) : 'no box');
-check('the buy-class matrix: columns are rounds, round win % and average equipment for each side', JSON.stringify(buyHead) === JSON.stringify(['Rounds', 'Round win %', 'Avg equipment', 'Rounds', 'Round win %', 'Avg equipment']), JSON.stringify(buyHead));
-check('the buy-class matrix: five rows in buy-class order', JSON.stringify(buyRows.map((r) => r[0])) === JSON.stringify(['Save', 'Pistol', 'Eco', 'Force', 'Full']), JSON.stringify(buyRows.map((r) => r[0])));
-const BUY_DASH = '—';
-const buyWant = [
-  [BUY_DASH, BUY_DASH, BUY_DASH, BUY_DASH, BUY_DASH, BUY_DASH],
-  ['1', '100%', '$800', BUY_DASH, BUY_DASH, BUY_DASH],
-  [BUY_DASH, BUY_DASH, BUY_DASH, '2', '0%', '$1,200'],
-  [BUY_DASH, BUY_DASH, BUY_DASH, BUY_DASH, BUY_DASH, BUY_DASH],
-  ['3', '50%', '$4,500', BUY_DASH, BUY_DASH, BUY_DASH],
-];
-check('the buy-class matrix renders the stored cells, a stored zero as 0, and a dash where none is stored',
-  JSON.stringify(buyRows.map((r) => r.slice(1))) === JSON.stringify(buyWant), JSON.stringify(buyRows.map((r) => r.slice(1))));
+check('the economy view has no buy-class matrix section', root.querySelector('section.econ-buy') == null && root.querySelector('table.buy-matrix') == null);
 
 // --- D. the Utility throw log -----------------------------------------------------------------
 console.log('D. utility throw log (match 9)');
@@ -528,10 +508,10 @@ check('a thrower’s name opens the profile', navCalls.at(-1) === '/player/' + A
 
 // --- G. a metric still calculating shows a dash -------------------------------------------------
 console.log('G. metric states (match 9)');
-computeStates = [{ metricId: idOf('team_lost_equip'), state: 'processing', error: '' }];
+computeStates = [{ metricId: idOf('team_force_win_rate'), state: 'processing', error: '' }];
 root = await mountPanel({ source: panels.ECONOMY_SOURCE, context: CTX, props: ECON_BACK });
-check('a card still calculating shows a dash, not a number', cardVal('Team lost equipment') === '—', cardVal('Team lost equipment'));
-check('the other cards keep their stored values', cardVal('Winner equipment value advantage') === '$1,875');
+check('a team win rate still calculating shows a dash, not a number', cardVal('Force') === 'Alpha Squad Win % — team_Charlie Win % —', cardVal('Force'));
+check('the rate cards keep their computed values', cardVal('Favorite win rate') === '50%');
 computeStates = [];
 
 // A match with no stored rows: the view shows its empty states, not values.
