@@ -179,7 +179,7 @@ const UTIL = [
 // The stored values the economy and utility metrics hold for this match (the
 // values a metric's SQL produces; the fixture gives them, the panels read them).
 const METRIC_IDS = [
-  'pistol_hold', 'team_force_wins', 'team_force_rounds', 'avg_equip_gap', 'lost_equip', 'team_lost_equip',
+  'team_pistol_won', 'team_force_wins', 'team_force_rounds', 'avg_equip_gap', 'team_lost_equip',
   'raw_player_round_deaths', 'unrelated_probe',
   'match_buy_class_rounds', 'match_buy_class_win_rate', 'match_buy_class_avg_equip',
 ];
@@ -200,13 +200,13 @@ const BUY_VALUES = [
   ['match_buy_class_avg_equip', ALPHA, 'eco|t', 1200],
 ];
 const MATCH_VALUES = [
-  ['pistol_hold', '', 0],
+  ['team_pistol_won', 'ct', 1],
+  ['team_pistol_won', 't', 0],
   ['team_force_wins', 'ct', 1],
   ['team_force_wins', 't', 0],
   ['team_force_rounds', 'ct', 1],
   ['team_force_rounds', 't', 1],
   ['avg_equip_gap', '', 1875],
-  ['lost_equip', '', 7500],
   ['team_lost_equip', 'ct', 3000],
   ['team_lost_equip', 't', 4500],
 ];
@@ -351,18 +351,16 @@ let root = await mountPanel({ source: panels.ECONOMY_SOURCE, context: CTX, props
 const labelOf = (c) => text(c.querySelector('.field-label')).replace(/computed|inferred/g, '').trim();
 const cardBy = (label) => [...root.querySelectorAll('.stat-cell')].find((c) => labelOf(c) === label);
 const cardVal = (label) => text(cardBy(label)?.querySelector('.stat-value'));
-check('six cards, in the default order',
+check('three cards, in the default order (MA-13: one paired card, no match-level lost copy)',
   [...root.querySelectorAll('.stat-cell')].map(labelOf).join('|') ===
-    'Pistol → next round|Force rounds won|Force rounds|Winner equipment value advantage|Lost equipment|Team lost equipment',
+    'Force and pistol|Winner equipment value advantage|Team lost equipment',
   [...root.querySelectorAll('.stat-cell')].map(labelOf).join('|'));
-check('pistol hold: the stored percent, 0 shown as 0%', cardVal('Pistol → next round') === '0%', cardVal('Pistol → next round'));
-check('force rounds won: both teams, named by the clan and the synthesized name', cardVal('Force rounds won') === 'Alpha Squad 1 · team_Charlie 0', cardVal('Force rounds won'));
-check('force rounds: both teams', cardVal('Force rounds') === 'Alpha Squad 1 · team_Charlie 1', cardVal('Force rounds'));
+check('force and pistol: both teams, named by the clan and the synthesized name, one paired card',
+  cardVal('Force and pistol') === 'Alpha Squad 1 pistol · 1 of 1 force · team_Charlie 0 pistol · 0 of 1 force', cardVal('Force and pistol'));
 check('winner equipment advantage: the stored currency', cardVal('Winner equipment value advantage') === '$1,875', cardVal('Winner equipment value advantage'));
-check('lost equipment: the stored currency', cardVal('Lost equipment') === '$7,500', cardVal('Lost equipment'));
 check('team lost equipment: both teams', cardVal('Team lost equipment') === 'Alpha Squad $3,000 · team_Charlie $4,500', cardVal('Team lost equipment'));
-check('the inferred badge is on the two lost-equipment cards only',
-  [...root.querySelectorAll('.stat-cell .badge-inferred')].length === 2 && [...root.querySelectorAll('.stat-cell .badge-computed')].length === 4);
+check('the inferred badge is on the team lost equipment card only',
+  [...root.querySelectorAll('.stat-cell .badge-inferred')].length === 1 && [...root.querySelectorAll('.stat-cell .badge-computed')].length === 2);
 
 // --- the curve mounted alone loads its own economy (the composer is not there to hand it rows) ---
 console.log('S. the economy curve mounted alone (a component preview)');
@@ -514,10 +512,10 @@ check('a thrower’s name opens the profile', navCalls.at(-1) === '/player/' + A
 
 // --- G. a metric still calculating shows a dash -------------------------------------------------
 console.log('G. metric states (match 9)');
-computeStates = [{ metricId: idOf('lost_equip'), state: 'processing', error: '' }];
+computeStates = [{ metricId: idOf('team_lost_equip'), state: 'processing', error: '' }];
 root = await mountPanel({ source: panels.ECONOMY_SOURCE, context: CTX, props: ECON_BACK });
-check('a card still calculating shows a dash, not a number', cardVal('Lost equipment') === '—', cardVal('Lost equipment'));
-check('the other cards keep their stored values', cardVal('Pistol → next round') === '0%');
+check('a card still calculating shows a dash, not a number', cardVal('Team lost equipment') === '—', cardVal('Team lost equipment'));
+check('the other cards keep their stored values', cardVal('Winner equipment value advantage') === '$1,875');
 computeStates = [];
 
 // A match with no stored rows: the view shows its empty states, not values.

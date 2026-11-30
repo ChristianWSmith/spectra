@@ -488,6 +488,11 @@ const ECON_SEED_DEFS = Object.freeze([
     doc: 'Formula: mean winner − loser freeze-end equip — addressed per match',
   },
   {
+    id: 117, name: 'team_pistol_won', title: 'Pistol rounds won', shortName: '',
+    scope: 'match', subject: 'team', format: 'int',
+    doc: 'Formula: count of that team’s pistol rounds won — addressed per team',
+  },
+  {
     id: 113, name: 'team_force_wins', title: 'Force rounds won', shortName: '',
     scope: 'match', subject: 'team', format: 'int',
     doc: 'Formula: count of that team’s force rounds won — addressed per team',
@@ -517,6 +522,7 @@ const econSeedValues = (ids, countedN, switches) => {
   // credits the team behind the loser side).
   const force = { ct: { won: 0, total: 0 }, t: { won: 0, total: 0 } };
   const lost = { ct: 0, t: 0 };
+  const pistolWon = { ct: 0, t: 0 };
   let lostTotal = 0;
   for (let i = 0; i < rows.length; i++) {
     const r = rows[i];
@@ -524,6 +530,8 @@ const econSeedValues = (ids, countedN, switches) => {
       const side = r.winner === 'ct' ? 'ct' : r.winner === 't' ? 't' : '';
       if (side) {
         won++;
+        const winKey = teamKeyAt(side, i, rows.length, switches);
+        if (winKey) pistolWon[winKey]++;
         const next = rows[i + 1];
         if (next && (side === 'ct' ? next.wonCT : next.wonT)) held++;
       }
@@ -553,6 +561,7 @@ const econSeedValues = (ids, countedN, switches) => {
     if (id === 114) for (const k of ['ct', 't']) out.push({ metricId: 114, subjectKey: k, value: force[k].total, n: rows.length });
     if (id === 115) out.push({ metricId: 115, subjectKey: '', value: lostTotal, n: rows.length * 2 });
     if (id === 116) for (const k of ['ct', 't']) out.push({ metricId: 116, subjectKey: k, value: lost[k], n: rows.length });
+    if (id === 117) for (const k of ['ct', 't']) out.push({ metricId: 117, subjectKey: k, value: pistolWon[k], n: rows.length });
   }
   return out;
 };
@@ -1009,10 +1018,10 @@ console.log("D2. Economy stat-card drill → ROUND-LEVEL loop (the round's own s
 // (counted(13) above).
 globalThis.__nav = [];
 const econCards = [...root.querySelectorAll('.econ-summary .stat-cell')];
-check('six economy stat cards render (the default set)', econCards.length === 6, String(econCards.length));
+check('three economy stat cards render (the paired card, gap, team lost)', econCards.length === 3, String(econCards.length));
 check(
-  'first card is the pistol drill',
-  /Pistol/.test(econCards[0]?.textContent || ''),
+  'first card is the force and pistol drill',
+  /pistol/i.test(econCards[0]?.textContent || ''),
   (econCards[0]?.textContent || '').slice(0, 60),
 );
 econCards[0]?.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }));
@@ -1066,46 +1075,28 @@ check(
   // every value ITS metric's stored row — the composed pooled-force %
   // and lost sub retired with the migration (their inputs' equivalence
   // stays pinned in Go, internal/metrics econ_equivalence_test).
-  check('M8: the default economy set renders six cards (pistol, force pair, gap, lost pair)',
-    sumCards.length === 6, String(sumCards.length));
-  check('M8: labels come from the metric titles',
-    ['Pistol \u2192 next round', 'Force rounds won', 'Force rounds',
-     'Winner equipment value advantage', 'Lost equipment', 'Team lost equipment']
+  check('M8: the Economy set renders three cards (force and pistol pair, gap, team lost pair)',
+    sumCards.length === 3, String(sumCards.length));
+  check('M8: labels come from the metric titles and the paired card label',
+    ['Force and pistol', 'Winner equipment value advantage', 'Team lost equipment']
       .every((t, i) => (sumCards[i]?.querySelector('.field-label')?.textContent || '').includes(t)),
     sumCards.map((c) => c.querySelector('.field-label')?.textContent).join(' | '));
-  // M8 re-pin with the card migration (2026-11-17): the pistol card
-  // reads its STORED pistol_hold row (plan §8 M8 — the seed over the
-  // next() round window) — the SAME held/won number (rounds 1+13 won,
-  // only round 1 held → 0.5, asserted exact in Go by internal/metrics'
-  // econ_equivalence_test against this fixture's ported view
-  // aggregate) rendered through the percent format every rate seed
-  // uses. The pre-migration view aggregate displayed the identical
-  // number as the fraction notation "1/2"; a stored metric value is a
-  // single number, so the card's format tag decides the notation.
-  check('M8: pistol held rate = 50% (1/2 — rounds 1+13 won, only round 1 held)', val(0) === '50%', val(0));
-  // The force pair reads its stored count rows (team_force_wins /
-  // team_force_rounds — the view-aggregate relocation, ME8 audit): six
-  // era-0 T-side force rounds attribute to Alpha (final CT), none won;
-  // Beta never force-bought. The pooled rate the old card composed
-  // from these two rows retires here — the counts are the stats.
-  check('M8: force wins = per-team stored counts (Alpha 0, Beta 0)', val(1) === 'Alpha 0 · Beta 0', val(1));
-  check('M8: force rounds = per-team stored counts (Alpha 6, Beta 0)', val(2) === 'Alpha 6 · Beta 0', val(2));
-  check('M8: avg equip gap = $67 (round(800/12) over 12 decided rounds)', val(3) === '$67', val(3));
-  // The lost pair reads lost_equip (total) + team_lost_equip (halves),
-  // each as its own card's stored row.
-  check('M8: lost-equip total = $53,800 (sum of loser freeze-end equip)', val(4) === '$53,800', val(4));
-  check('M8: team lost = per-team split (Alpha = era-0 loser-T 30200; Beta = era-0 loser-CT 18600 + r13 loser-T 5000)', val(5) === 'Alpha $30,200 · Beta $23,600', val(5));
-  check('M8: the shipped stats keep their static subs (pistol, gap)',
-    sub(0) === 'pistol wins held next round' && sub(3) === 'avg winner \u2212 loser equip per round',
-    [sub(0), sub(3)].join(' | '));
+  // MA-13: one paired card holds both teams' force and pistol values; the match-level
+  // lost-equipment card is gone (lost equipment shows once, as the team pair).
+  check('M8: force and pistol card = per-team pistol rounds won and force wins of rounds',
+    val(0) === 'Alpha 1 pistol \u00b7 0 of 6 force \u00b7 Beta 1 pistol \u00b7 0 of 0 force', val(0));
+  check('M8: avg equip gap = $67 (round(800/12) over 12 decided rounds)', val(1) === '$67', val(1));
+  check('M8: team lost = per-team split (Alpha = era-0 loser-T 30200; Beta = era-0 loser-CT 18600 + r13 loser-T 5000)', val(2) === 'Alpha $30,200 \u00b7 Beta $23,600', val(2));
+  check('M8: the shipped stats keep their static subs (gap)',
+    sub(1) === 'avg winner \u2212 loser equip per round', sub(1));
   check(
     'M8: every card title carries its Formula doc',
     sumCards.every((c) => (c.getAttribute('title') || '').includes('Formula:')),
     sumCards.map((c) => c.getAttribute('title')).join(' || '),
   );
   check(
-    'M8: the inferred badge marks the loss-derived cards only (lost pair)',
-    sumCards.map((c) => !!c.querySelector('.badge-inferred')).join(',') === 'false,false,false,false,true,true',
+    'M8: the inferred badge marks the loss-derived card only (team lost pair)',
+    sumCards.map((c) => !!c.querySelector('.badge-inferred')).join(',') === 'false,false,true',
     sumCards.map((c) => !!c.querySelector('.badge-inferred')).join(','),
   );
 }

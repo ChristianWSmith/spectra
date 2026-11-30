@@ -1083,6 +1083,14 @@ check('observations: sit under the Observations heading, beside the team table (
   root.querySelector('.match-summary-pair').children.length === 2 &&
   root.querySelector('.match-summary-pair').children[1].querySelector('.match-summary-teams') !== null &&
   root.querySelector('.match-summary-pair').children[0].contains(root.querySelector('.match-summary-observations')));
+// MA-13: force and pistol are one line each in the team table, each linking to the Economy tab.
+{
+  const teamLinks = [...root.querySelectorAll('.match-summary-teams tbody th a')].map((a) => [text(a), a.getAttribute('href')]);
+  check('MA-13: force and pistol team lines link to the Economy tab, one line each',
+    teamLinks.filter(([, h]) => h === '#/match/7/economy').length === 2 &&
+    teamLinks.some(([t]) => t === 'Pistol rounds won') && teamLinks.some(([t]) => t === 'Force win %'),
+    JSON.stringify(teamLinks));
+}
 // A metric with a stored value missing on one side is left out; the others stay.
 const noFlashT = {
   ...reads,

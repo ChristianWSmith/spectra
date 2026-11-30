@@ -152,10 +152,10 @@ test('no panel reads the per-round deaths column (F3); deaths are the stored met
   assert.match(sourceOf('match-economy-rounds'), /metric\('raw_player_round_deaths'/, 'the rounds panel reads the stored round deaths');
 });
 
-test('the Economy cards read the six default statistics by their stored names', () => {
+test('the Economy cards read their stored statistics by name (one paired card, gap, team lost)', () => {
   const cards = sourceOf('match-economy-cards');
-  for (const name of ['pistol_hold', 'team_force_wins', 'team_force_rounds', 'avg_equip_gap', 'lost_equip', 'team_lost_equip']) {
-    assert.ok(cards.includes(`metric: '${name}'`), `cards read ${name}`);
+  for (const name of ['team_pistol_won', 'team_force_wins', 'team_force_rounds', 'avg_equip_gap', 'team_lost_equip']) {
+    assert.ok(cards.includes(`'${name}'`), `cards read ${name}`);
   }
 });
 

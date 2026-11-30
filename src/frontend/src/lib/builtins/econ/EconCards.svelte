@@ -7,36 +7,19 @@
   roundEndTick,
   entryLoopSpan,
 } from 'spectra/helpers';
+  // The Economy cards: one paired card for force and pistol (the team values of both teams), the
+  // freeze-time equipment gap, and the team lost equipment pair. Lost equipment shows once, as a
+  // team pair; the Overview team comparison links here for force and pistol (MA-13).
   const ECON_CARDS = [
     {
-      metric: 'pistol_hold',
-      label: S.economy.cardPistolLabel,
-      format: 'percent',
-      subject: 'match',
+      key: 'force_pistol',
+      label: S.economy.cardPairLabel,
+      subject: 'pair',
+      metrics: ['team_pistol_won', 'team_force_wins', 'team_force_rounds'],
       drill: 'firstPistol',
-      sub: S.economy.cardPistolSub,
-      inferred: false,
-      doc: S.economy.cardPistolDoc,
-    },
-    {
-      metric: 'team_force_wins',
-      label: S.economy.cardForceWonLabel,
-      format: 'int',
-      subject: 'team',
-      drill: 'firstForce',
       sub: '',
       inferred: false,
-      doc: S.economy.cardForceWonDoc,
-    },
-    {
-      metric: 'team_force_rounds',
-      label: S.economy.cardForceLabel,
-      format: 'int',
-      subject: 'team',
-      drill: 'firstForce',
-      sub: '',
-      inferred: false,
-      doc: S.economy.cardForceDoc,
+      doc: S.economy.cardPairDoc,
     },
     {
       metric: 'avg_equip_gap',
@@ -47,16 +30,6 @@
       sub: S.economy.cardGapSub,
       inferred: false,
       doc: S.economy.cardGapDoc,
-    },
-    {
-      metric: 'lost_equip',
-      label: S.economy.cardLostLabel,
-      format: 'currency',
-      subject: 'match',
-      drill: 'lostRound',
-      sub: '',
-      inferred: true,
-      doc: S.economy.cardLostDoc,
     },
     {
       metric: 'team_lost_equip',
@@ -70,8 +43,8 @@
     },
   ];
 
-  // Economy summary cards: six stored statistics of the match, each read with
-  // metric() under the context's match. A card that is not fresh shows a dash.
+  // Economy summary cards: the stored statistics of the match, each read under the context's match.
+  // A card that is not fresh shows a dash.
   // Mounted by a composer, the economy comes from it (the props below). Mounted alone (a component preview),
   // the panel loads the match's economy itself, so it shows the real data either way.
   let { spectra, context, back = '', ...given } = $props();
@@ -147,7 +120,7 @@
     whileCurrent((isCurrent) => {
       const matchId = context.matchId;
       if (matchId == null) return;
-      spectra.readMetrics(CARDS.map((c) => c.metric)).then((res) => {
+      spectra.readMetrics(CARDS.flatMap((c) => c.metrics ?? [c.metric])).then((res) => {
         if (!isCurrent()) return;
         reads = Object.fromEntries(res);
       });
@@ -207,6 +180,34 @@
     return row ? row.value : null;
   }
 
+  // One team's stored value of a team-subject metric, or null when it is not fresh or absent.
+  function teamVal(name, team) {
+    const m = reads[name];
+    if (!m || m.state !== 'fresh') return null;
+    const row = m.rows.find((v) => v.subject === team);
+    return row ? row.value : null;
+  }
+
+  // One team's force and pistol line of the paired card, or null when a value is missing.
+  function pairLine(team) {
+    const pistol = teamVal('team_pistol_won', team);
+    const won = teamVal('team_force_wins', team);
+    const rounds = teamVal('team_force_rounds', team);
+    if (pistol == null || won == null || rounds == null) return null;
+    return S.fill(S.economy.cardPairLine, {
+      team: names[team],
+      pistol: fmtMetric(pistol, 'int'),
+      won: fmtMetric(won, 'int'),
+      rounds: fmtMetric(rounds, 'int'),
+    });
+  }
+
+  function pairValue() {
+    const ct = pairLine('ct');
+    const t = pairLine('t');
+    return ct == null || t == null ? DASH : S.fill(S.economy.cardPairJoin, { ct, t });
+  }
+
   function teamLine(name, format) {
     const m = reads[name];
     if (!m || m.state !== 'fresh') return DASH;
@@ -220,10 +221,14 @@
     CARDS.map((c) => {
       const drill = anchors[c.drill] || 0;
       return {
-        key: c.metric,
+        key: c.key ?? c.metric,
         label: c.label,
         value:
-          c.subject === 'team' ? teamLine(c.metric, c.format) : fmtMetric(matchValue(c.metric), c.format),
+          c.subject === 'pair'
+            ? pairValue()
+            : c.subject === 'team'
+              ? teamLine(c.metric, c.format)
+              : fmtMetric(matchValue(c.metric), c.format),
         sub: c.sub,
         title: c.doc,
         inferred: c.inferred,
