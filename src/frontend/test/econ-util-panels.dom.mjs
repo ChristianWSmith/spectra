@@ -513,7 +513,8 @@ check('the flash filter keeps the two flashes (the round scope stays on All roun
   `${flashRows.length} ${text(root.querySelector('.util-filters .muted'))}`);
 check('the damage card hides when the filtered throws draw no damage', !root.querySelector('.util-card-damage'));
 check('the blind card stays: blind time is drawable under the flash filter', !!root.querySelector('.util-card-blind'));
-await setKindsFor([]);
+// Reset to every kind checked (CR3-052: the default); [] would check none and hide every throw.
+await setKindsFor(['flash', 'he', 'smoke']);
 await settle(6);
 
 // The thrower filter.
