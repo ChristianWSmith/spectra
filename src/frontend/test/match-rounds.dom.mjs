@@ -243,6 +243,7 @@ const FLOW_DEFS = ['match_round_score'].map((name, i) => ({ id: 101 + i, name, d
 const DETAIL_DEFS = [
   ['raw_round_score_through', 'Formula: count(counted rounds 1..round with winner = side) — the side\'s cumulative round wins through this round.'],
   ['raw_round_kills_total', 'Formula: count(kill events of the round).'],
+  ['xvy', 'Formula: players per side still alive at each kill tick of the round (XvY).'],
   ['raw_round_side_money_mean', 'Formula: money_sampled_sum / money_samples per side per round, the mean sampled money per player.'],
 ].map(([name, doc], i) => ({ id: 103 + i, name, doc, scope: 'match' }));
 // The stored team values of the Rounds tab's team blocks (match 7): the bomb plants and defuses, and the

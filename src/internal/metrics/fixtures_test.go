@@ -2385,8 +2385,9 @@ func TestBuiltinSeedMetrics(t *testing.T) {
 	// the two phrasings).
 	res, err := st.RunReadOnly(
 		// The F2 raw fold seeds (raw_*) are locked by TestRawFoldSeeds, not this table;
-		// the clutch raw seed (PLAN item 19) is not a sugar row either.
-		`SELECT name, run_expr, doc, format, short_name FROM metrics WHERE origin = 'builtin' AND name NOT LIKE 'raw\_%' ESCAPE '\' AND name <> 'clutch' ORDER BY name`,
+		// the clutch raw seed (PLAN item 19) is not a sugar row either, and neither is the
+		// xvy raw seed (restored 2026-11-30; its known answers are TestXvYRosterRule).
+		`SELECT name, run_expr, doc, format, short_name FROM metrics WHERE origin = 'builtin' AND name NOT LIKE 'raw\_%' ESCAPE '\' AND name NOT IN ('clutch', 'xvy') ORDER BY name`,
 		nil, 400, 5000,
 	)
 	if err != nil {

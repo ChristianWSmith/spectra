@@ -143,7 +143,7 @@
   // The round's detail reads: the same SQL the other match tabs use, scoped to this round.
   async function loadDetail(matchId, n) {
     const bind = { match_id: matchId, round: n };
-    const [mrows, mvp, kills, bombs, chat, score, killTotal] = await Promise.all([
+    const [mrows, mvp, kills, bombs, chat, score, killTotal, alive] = await Promise.all([
       spectra.query(SQL_MATCH_TICK_RATE, { match_id: matchId }),
       spectra.query(SQL_ROUND_MVP_REASON, bind),
       spectra.query(SQL_ROUND_KILLS, bind),
@@ -151,7 +151,22 @@
       spectra.query(SQL_ROUND_CHAT, bind),
       spectra.metric('raw_round_score_through', bind),
       spectra.metric('raw_round_kills_total', bind),
+      // The XvY count: one row per side per kill tick. A failed read reads as dashes in the kill feed.
+      spectra.metric('xvy', bind).catch((e) => {
+        spectra.report(e);
+        return null;
+      }),
     ]);
+    // Alive per side at each kill tick: aliveAt.get(tick) = { ct, t }.
+    const aliveAt = new Map();
+    if (alive && alive.state === 'fresh') {
+      for (const x of alive.rows) {
+        if (x.value == null) continue;
+        const tick = Number(x.dim);
+        if (!aliveAt.has(tick)) aliveAt.set(tick, {});
+        aliveAt.get(tick)[x.subject] = Number(x.value);
+      }
+    }
     // The round's metric values: a read that is not fresh shows a dash, never a guessed zero.
     // A match-wide metric (no subject) passes no subject and reads its one row.
     const valueOf = (m, subject) => {
@@ -167,6 +182,7 @@
       mvpReason: (mvp.rows[0] || [''])[0] || '',
       score: { ct: valueOf(score, 'ct'), t: valueOf(score, 't') },
       killTotal: valueOf(killTotal),
+      alive: aliveAt,
       kills: kills.rows.map((r) => ({
         id: r[0],
         tick: Number(r[1]),
@@ -323,6 +339,7 @@
                       <th scope="col">{S.match.colKiller}</th>
                       <th scope="col">{S.match.colVictim}</th>
                       <th scope="col">{S.match.colWeapon}</th>
+                      <th scope="col" class="num" title={S.match.aliveTitle}>{S.match.colAlive}</th>
                       <th scope="col">{S.match.colFlags}</th>
                     </tr>
                   </thead>
@@ -359,6 +376,9 @@
                           )}
                         </td>
                         <td class="mono">{k.weapon || DASH}</td>
+                        <td class="num mono" title={S.match.aliveTitle}>
+                          <span class="ct">{d.alive.get(k.tick)?.ct ?? DASH}</span>–<span class="t">{d.alive.get(k.tick)?.t ?? DASH}</span>
+                        </td>
                         <td>
                           {#each FLAGS as [col, code, title] (code)}{#if k.flags[col]}<span
                                 class="chip flag"
