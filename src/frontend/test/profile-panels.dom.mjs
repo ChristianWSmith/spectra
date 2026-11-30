@@ -703,7 +703,7 @@ const MATCH_STAMPS = {
   7: '2026-11-01T12:00:00Z', 8: '2026-11-02T12:00:00Z', 9: '2026-11-03T12:00:00Z',
   10: '2026-11-04T12:00:00Z', 11: '2026-11-05T12:00:00Z', 12: '2026-11-12T12:00:00Z',
 };
-bindings.handlers.GetMatch = (id) => (MATCH_STAMPS[id] ? { id, extractedAt: MATCH_STAMPS[id] } : null);
+bindings.handlers.GetMatch = (id) => (MATCH_STAMPS[id] ? { id, map: 'de_dust2', extractedAt: MATCH_STAMPS[id] } : null);
 // The card's date is the locale date-time the existing formatter shows (fmtDate's options).
 const shownDate = (iso) => new Date(iso).toLocaleString(undefined, { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
 {
@@ -775,17 +775,16 @@ console.log('K. openings (P4) and clutches (P5): headline values, per-match rate
 {
   const m = await mountComponent(panels['profile-clutches'], ctx(A));
   await new Promise((r) => setTimeout(r, 0));
-  const [bySize] = [...m.target.querySelectorAll('table')];
-  check('clutches: no headline table (the career clutch count and win rate are the Career tiles, PF-06)', m.target.querySelectorAll('table').length === 1);
-  const sizeRows = [...bySize.querySelectorAll('tbody tr')].map((tr) => [...tr.children].map(text));
+  check('clutches: the sizes are cards, the situation list is its own table (the career clutch count and win rate are the Career tiles, PF-06)', m.target.querySelectorAll('.prof-cards .stat-cell').length === 5 && m.target.querySelectorAll('table').length === 0);
+  const sizeRows = [...m.target.querySelectorAll('.prof-cards .stat-cell')].map((c) => [text(c.querySelector('.field-label')), text(c.querySelector('.stat-value')), ...[...c.querySelectorAll('.prof-clutch-totals > span')].map(text)]);
   check(
     'by size: one row per size 1v1 to 1v5, situations, losses and win rate from the fetched rows; a size with no row is the dash',
     JSON.stringify(sizeRows) === JSON.stringify([
-      ['1v1', '7', '2', '57.1%'],
-      ['1v2', '3', '2', '33.3%'],
-      ['1v3', '0', '0', 'None in this window'],
-      ['1v4', '1', '0', '100%'],
-      ['1v5', '—', '—', '—'],
+      ['1v1', '57.1%', 'Situations 7', 'Losses 2'],
+      ['1v2', '33.3%', 'Situations 3', 'Losses 2'],
+      ['1v3', 'None in this window', 'Situations 0', 'Losses 0'],
+      ['1v4', '100%', 'Situations 1', 'Losses 0'],
+      ['1v5', '—', 'Situations —', 'Losses —'],
     ]),
     JSON.stringify(sizeRows),
   );
@@ -794,9 +793,8 @@ console.log('K. openings (P4) and clutches (P5): headline values, per-match rate
 {
   const m = await mountComponent(panels['profile-clutches'], ctx(B));
   await new Promise((r) => setTimeout(r, 0));
-  const [bySize] = [...m.target.querySelectorAll('table')];
-  const sizeRows = [...bySize.querySelectorAll('tbody tr')].map((tr) => [...tr.children].map(text));
-  check('clutches for another player: every size is the dash, never the other player’s rows', sizeRows.every((r) => r.slice(1).every((v) => v === '—')), JSON.stringify(sizeRows));
+  const sizeRows = [...m.target.querySelectorAll('.prof-cards .stat-cell')].map((c) => [text(c.querySelector('.stat-value')), ...[...c.querySelectorAll('.prof-clutch-totals > span')].map(text)]);
+  check('clutches for another player: every size is the dash, never the other player’s rows', sizeRows.every((r) => r.every((v) => v.endsWith('—') || v === '—')), JSON.stringify(sizeRows));
   m.cleanup();
 }
 
@@ -814,14 +812,14 @@ console.log('K2. clutch situation list: one row per fetched clutch; no clutches 
     ] : []);
   const m = await mountComponent(panels['profile-clutches'], ctx(A));
   await new Promise((r) => setTimeout(r, 0));
-  const list = m.target.querySelectorAll('table')[1];
+  const list = m.target.querySelector('table');
   const listRows = list ? rowsOf(list) : [];
   check(
     'clutch list: one row per fetched clutch, in fetched order: match, date, round, size, outcome',
     JSON.stringify(listRows) === JSON.stringify([
-      ['11', '2026-02-01', '3', '1v2', 'Won'],
-      ['11', '2026-02-01', '7', '1v1', 'Lost'],
-      ['12', '2026-03-05', '2', '1v4', 'Won'],
+      ['de_dust2', shownDate(MATCH_STAMPS[11]), '3', '1v2', 'Won'],
+      ['de_dust2', shownDate(MATCH_STAMPS[11]), '7', '1v1', 'Lost'],
+      ['de_dust2', shownDate(MATCH_STAMPS[12]), '2', '1v4', 'Won'],
     ]),
     JSON.stringify(listRows),
   );
@@ -832,7 +830,7 @@ console.log('K2. clutch situation list: one row per fetched clutch; no clutches 
   await new Promise((r) => setTimeout(r, 0));
   check(
     'clutch list: a player with no clutches shows the empty note, no list table',
-    none.target.querySelectorAll('table').length === 1 && none.target.textContent.includes('No clutches in this player’s matches yet.'),
+    none.target.querySelectorAll('table').length === 0 && none.target.textContent.includes('No clutches in this player’s matches yet.'),
     text(none.target),
   );
   none.cleanup();
