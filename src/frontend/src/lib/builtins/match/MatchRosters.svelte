@@ -46,7 +46,7 @@
 <div class="roster-grid">
   {#if data}
     {#each [data.ct, data.t] as team, ti (ti)}
-      <section class="panel">
+      <section>
         <h2 class={teamClass(ti === 0 ? 'ct' : 't')}>{team.name} {S.match.rosterSuffix}</h2>
         <table class="data-table">
           <thead>
@@ -67,7 +67,7 @@
       </section>
     {/each}
     {#if data.other.length > 0}
-      <section class="panel">
+      <section>
         <h2>{S.match.rosterOther}</h2>
         <table class="data-table">
           <tbody>
