@@ -19,6 +19,7 @@ import UtilityPanel from './profile/UtilityPanel.svelte';
 import StylePanel from './profile/StylePanel.svelte';
 import EconomyPanel from './profile/EconomyPanel.svelte';
 import TeammatesPanel from './profile/TeammatesPanel.svelte';
+import MatchupsPanel from './profile/MatchupsPanel.svelte';
 import RecordsPanel from './profile/RecordsPanel.svelte';
 import ReportsView from './reports/ReportsView.svelte';
 // The Match view's Heatmaps tab and the Openings, Trades and Weapons tabs: each tab
@@ -107,6 +108,7 @@ export const BUILTIN_PANELS = Object.freeze({
   'profile-style': StylePanel,
   'profile-economy': EconomyPanel,
   'profile-teammates': TeammatesPanel,
+  'profile-matchups': MatchupsPanel,
   'profile-records': RecordsPanel,
   // The Match view's Reports tab (the composed report and its panels).
   [REPORTS_VIEW_ID]: ReportsView,

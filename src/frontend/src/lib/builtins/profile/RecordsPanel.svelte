@@ -64,6 +64,7 @@
 
 <div>
   <h2>{S.profilePanels.recordsHeading}</h2>
+  <p class="muted prof-records-holder">{S.fill(S.profilePanels.heldBy, { name: holder || DASH })}</p>
   <ul class="prof-records">
     {#each RECORDS as name (name)}
       {@const def = defs.get(name)}
@@ -77,7 +78,6 @@
             chip={sweep.chip(def)}
           />
         </span>
-        <span class="prof-record-holder">{S.fill(S.profilePanels.heldBy, { name: holder || DASH })}</span>
         <span class="prof-record-match" title={S.profilePanels.recordMatchTitle}>
           {#if mid != null}
             <button

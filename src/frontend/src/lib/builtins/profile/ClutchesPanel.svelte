@@ -8,7 +8,6 @@
   // formats the fetched values; it computes nothing. The team clutch rate is not shown
   // (see the report).
 
-  const HEADLINE = ['career_clutches', 'career_clutch_win_rate'];
   const SITUATIONS = 'clutch_situations_by_size';
   const WIN_RATE = 'clutch_win_rate_by_size';
   const LOSSES = 'clutch_losses_by_size';
@@ -41,7 +40,7 @@
     }),
   );
 
-  const table = splitTable(() => ({ spectra, steamId, seeds: [...HEADLINE, SITUATIONS, LOSSES, WIN_RATE] }));
+  const table = splitTable(() => ({ spectra, steamId, seeds: [SITUATIONS, LOSSES, WIN_RATE] }));
   const sweep = table.sweep;
   const defs = $derived(table.defs);
   const { cellFor, rawValue } = table;
@@ -63,23 +62,6 @@
 
 <div class="prof-clutches">
   <h2>{S.profilePanels.clutchesHeading}</h2>
-  <table class="data-table">
-    <thead>
-      <tr>
-        <th scope="col">{S.profilePanels.thClutchMetric}</th>
-        <th scope="col" class="num">{S.profilePanels.thClutchValue}</th>
-      </tr>
-    </thead>
-    <tbody>
-      {#each HEADLINE as name (name)}
-        <tr>
-          <td title={defs.get(name)?.doc}>{defs.get(name)?.title || name}</td>
-          <MetricTd pres={cellFor(name, '')} format={cellFormat(name)} chip={sweep.chip(defs.get(name))} />
-        </tr>
-      {/each}
-    </tbody>
-  </table>
-
   <h2>{S.profilePanels.clutchSizeHeading}</h2>
   <table class="data-table">
     <thead>

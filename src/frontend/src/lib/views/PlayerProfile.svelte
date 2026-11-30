@@ -19,6 +19,21 @@
   import { buildHash } from '../router.js';
   import { PROFILE_SCOPE_DEFAULTS, parseProfileScope, profileScopeQuery } from '../profilescope.js';
   import { activeProfileScope } from '../profilescopeactive.svelte.js';
+  import { baselineBasis } from '../profilecompare.js';
+
+  // The six named tabs (R1, PF-02). The tab is the route's `tab` query key; an
+  // unknown or absent value is the Overview. The scope controls and the comparison
+  // live on Overview (the scoped Career panel is there); the tabs whose panels
+  // follow the scope say so in a note (PF-03, R15).
+  const PROFILE_TABS = [
+    { key: 'overview', label: S.profiles.tabOverview },
+    { key: 'combat', label: S.profiles.tabCombat },
+    { key: 'moments', label: S.profiles.tabMoments },
+    { key: 'rounds', label: S.profiles.tabRounds },
+    { key: 'playstyle', label: S.profiles.tabPlaystyle },
+    { key: 'matches', label: S.profiles.tabMatches },
+  ];
+  const SCOPED_TABS = new Set(['combat', 'playstyle']);
 
   // query is the route's own (?back= origin for the return trip).
   // profileBackTarget (lib/nav.js) resolves it.
@@ -113,6 +128,13 @@
   // The profile the header names: this player's, once it has loaded.
   const shownProfile = $derived(profile && profile.steamId === steamId ? profile : null);
 
+  // The active tab, from the route; setTab writes it back and keeps the rest of the query.
+  const tab = $derived(PROFILE_TABS.some((t) => t.key === query?.tab) ? query.tab : 'overview');
+  function setTab(key) {
+    nav(buildHash(`/player/${steamId}`, { ...(query || {}), tab: key }));
+  }
+  const scopeBasis = $derived(baselineBasis(scope.baseline, scope.window, S.profiles));
+
   // Return trip: where the button points, and how to name it (the default
   // target is the Profiles list, so the label names it; anything else is
   // simply "Back").
@@ -161,17 +183,39 @@
   {/if}
 
   {#if steamId && !profileError}
-    <ProfileScope {scope} onchange={setScope} />
-    <ProfileComparison {steamId} {scope} />
-    <!-- The Profile view: the placed component(s) when the user has used one as
-         their profile view, else the default Profile component. It mounts with
-         the player, so the panels hold their place while the profile loads, and
-         it leaves with a failed profile read (the error line stands instead). -->
-    <SurfaceView surface="profile-view" context={profileContext} {nav}>
-      {#snippet fallback()}
-        <ComponentFrame component={ProfileView} context={profileContext} {nav} />
-      {/snippet}
-    </SurfaceView>
+    <nav class="tabs" role="tablist" aria-label={S.profiles.tabsLabel}>
+      {#each PROFILE_TABS as t (t.key)}
+        <button
+          type="button"
+          role="tab"
+          id="prof-tab-{t.key}"
+          class="tab"
+          class:active={tab === t.key}
+          aria-selected={tab === t.key}
+          aria-controls="prof-tabpanel"
+          tabindex={tab === t.key ? 0 : -1}
+          onclick={() => setTab(t.key)}>{t.label}</button
+        >
+      {/each}
+    </nav>
+    {#if tab === 'overview'}
+      <ProfileScope {scope} onchange={setScope} />
+      <ProfileComparison {steamId} {scope} />
+    {:else if SCOPED_TABS.has(tab)}
+      <p class="muted">{S.fill(S.profiles.tabScopeNote, { basis: scopeBasis })}</p>
+    {/if}
+    <div class="prof-tabpanel" id="prof-tabpanel" role="tabpanel" aria-labelledby="prof-tab-{tab}">
+      <!-- The Profile view: the placed component(s) when the user has used one as
+           their profile view, else the default Profile component, mounted with the
+           active tab. It mounts with the player, so the panels hold their place while
+           the profile loads, and it leaves with a failed profile read (the error line
+           stands instead). A placed view replaces the tabs' panels. -->
+      <SurfaceView surface="profile-view" context={profileContext} {nav}>
+        {#snippet fallback()}
+          <ComponentFrame component={ProfileView} props={{ tab }} context={profileContext} {nav} />
+        {/snippet}
+      </SurfaceView>
+    </div>
   {:else if !profileError}
     <!-- No player yet: the profile's space is held and spins until one is chosen and its profile arrives. -->
     <LoadBox tag="div" class="prof-hold" busy name="profile-view" key=""></LoadBox>

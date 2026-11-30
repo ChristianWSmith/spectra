@@ -295,6 +295,7 @@ const PROFILE_BUILTINS = [
   'profile-style',
   'profile-economy',
   'profile-teammates',
+  'profile-matchups',
   'profile-records',
 ];
 for (const id of PROFILE_BUILTINS) {
