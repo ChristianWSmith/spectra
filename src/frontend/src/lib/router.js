@@ -8,6 +8,11 @@
 //   #/match/:id/<tab-slug>   any match tab — slug = tab name lowercased
 //                            (MATCH_TABS below is the canonical list;
 //                            Match.svelte's tab bar consumes it too)
+//   #/match/:id/<tab-slug>/<sub-slug>
+//                            a tab with sub-tabs (MATCH_SUBTABS below)
+//                            names its sub-tab as a third segment, e.g.
+//                            #/match/:id/aim/weapons. No segment, or an
+//                            unknown one, is the tab's default sub-tab.
 //   #/match/:id/round/:n     round numbers can be negative (a pre-
 //                            reprocess match's knife/warmup rows still
 //                            carry negative indices), so the round
@@ -100,6 +105,18 @@ export const MATCH_TAB_SECTIONS = {
   Reports: 'reports',
 };
 
+// MATCH_SUBTABS — each match tab's sub-tab ids, in display order (the first
+// is the default). A tab absent from this table has no sub-tabs. The ids
+// are the URL's third segment; MatchTabs.svelte renders the same ids.
+export const MATCH_SUBTABS = Object.freeze({
+  Scoreboard: ['scoreboard'],
+  Rounds: ['rounds', 'grid'],
+  Economy: ['overview', 'rounds'],
+  Combat: ['killTags', 'openings', 'trades', 'duels', 'clutches'],
+  Utility: ['summary', 'charts', 'log'],
+  Aim: ['encounters', 'weapons'],
+});
+
 // matchTabSlug is the URL segment for a tab; matchTabFromSlug is its
 // inverse (null for anything that is not a tab).
 export function matchTabSlug(tab) {
@@ -108,6 +125,19 @@ export function matchTabSlug(tab) {
 
 export function matchTabFromSlug(slug) {
   return MATCH_TABS.find((t) => matchTabSlug(t) === slug) || null;
+}
+
+// matchSubSlug is the URL segment for a sub-tab id (lowercased, so the
+// segment is always [a-z]+); matchSubFromSlug is its inverse for a tab: the
+// sub-tab id, or null when the tab has no such sub-tab (unknown segments
+// fall back to the default sub-tab).
+export function matchSubSlug(sub) {
+  return String(sub).toLowerCase();
+}
+
+export function matchSubFromSlug(tab, slug) {
+  const list = MATCH_SUBTABS[tab];
+  return (list && list.find((id) => matchSubSlug(id) === slug)) || null;
 }
 
 // buildHash renders a path + query object back into a hash string
@@ -188,15 +218,20 @@ export function parseHash(hash) {
   // #/match/:id/weapons link lands on the Aim tab (see legacyTabRedirect, which
   // App.svelte uses to rewrite the hash itself).
   m = path.match(/^\/match\/(\d+)\/weapons$/);
-  if (m) return withQuery({ name: 'match', id: Number(m[1]), tab: 'Aim' });
+  if (m) return withQuery({ name: 'match', id: Number(m[1]), tab: 'Aim', sub: 'weapons' });
 
-  // Any match tab: #/match/:id/<tab-slug>. An unknown segment (or a
+  // Any match tab: #/match/:id/<tab-slug>[/<sub-slug>]. An unknown tab segment (or a
   // non-tab such as "raw") is not a route — it falls through to the
-  // library default, same as any other unmatched shape.
-  m = path.match(/^\/match\/(\d+)\/([a-z]+)$/);
+  // library default, same as any other unmatched shape. A sub-tab segment
+  // that the tab does not have is dropped (the default sub-tab), never a
+  // broken route; the sub key appears only for a valid sub-tab.
+  m = path.match(/^\/match\/(\d+)\/([a-z]+)(?:\/([a-z]+))?$/);
   if (m) {
     const tab = matchTabFromSlug(m[2]);
-    if (tab) return withQuery({ name: 'match', id: Number(m[1]), tab });
+    if (tab) {
+      const sub = matchSubFromSlug(tab, m[3]);
+      return withQuery(sub ? { name: 'match', id: Number(m[1]), tab, sub } : { name: 'match', id: Number(m[1]), tab });
+    }
   }
   m = path.match(/^\/match\/(\d+)$/);
   if (m) return withQuery({ name: 'match', id: Number(m[1]) });

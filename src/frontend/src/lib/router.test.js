@@ -6,15 +6,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { parseHash, buildHash, legacyTabRedirect, MATCH_TABS, MATCH_TAB_SECTIONS } from './router.js';
+import { parseHash, buildHash, legacyTabRedirect, MATCH_TABS, MATCH_TAB_SECTIONS, MATCH_SUBTABS } from './router.js';
 
 test('the legacy Weapons link redirects to the Aim tab (CR3-070): route and hash', () => {
   // the route lands on the Aim tab, not the Library
-  assert.deepEqual(parseHash('#/match/42/weapons'), { name: 'match', id: 42, tab: 'Aim' });
+  assert.deepEqual(parseHash('#/match/42/weapons'), { name: 'match', id: 42, tab: 'Aim', sub: 'weapons' });
   assert.deepEqual(parseHash('#/match/42/weapons?back=match/42/aim'), {
     name: 'match',
     id: 42,
     tab: 'Aim',
+    sub: 'weapons',
     query: { back: 'match/42/aim' },
   });
   // App.svelte replaces the hash with the Aim tab's, keeping the query
@@ -52,6 +53,42 @@ test('#/match/:id', () => {
   assert.equal('tab' in parseHash('#/match/42'), false);
   // and no empty query key either (query-less hashes keep their shape)
   assert.equal('query' in parseHash('#/match/42'), false);
+});
+
+test('a match sub-tab rides a third path segment: aim/weapons and aim/encounters round-trip', () => {
+  assert.deepEqual(parseHash('#/match/42/aim/weapons'), { name: 'match', id: 42, tab: 'Aim', sub: 'weapons' });
+  assert.deepEqual(parseHash('#/match/42/aim/encounters'), { name: 'match', id: 42, tab: 'Aim', sub: 'encounters' });
+  assert.deepEqual(parseHash('#/match/42/aim/weapons?back=match/42/aim'), {
+    name: 'match',
+    id: 42,
+    tab: 'Aim',
+    sub: 'weapons',
+    query: { back: 'match/42/aim' },
+  });
+  // the two-segment URL keeps working: no sub key (the default sub-tab)
+  assert.deepEqual(parseHash('#/match/42/aim'), { name: 'match', id: 42, tab: 'Aim' });
+  // every tab with sub-tabs takes its own sub-tab segment
+  for (const [tab, subs] of Object.entries(MATCH_SUBTABS)) {
+    for (const sub of subs) {
+      assert.deepEqual(parseHash(`#/match/9/${tab.toLowerCase()}/${sub.toLowerCase()}`), { name: 'match', id: 9, tab, sub }, `${tab}/${sub}`);
+    }
+  }
+});
+
+test('an unknown or foreign sub-tab segment falls back to the default sub-tab, never breaks the route', () => {
+  assert.deepEqual(parseHash('#/match/42/aim/nope'), { name: 'match', id: 42, tab: 'Aim' });
+  // a sub-tab of another tab is not this tab's
+  assert.deepEqual(parseHash('#/match/42/aim/overview'), { name: 'match', id: 42, tab: 'Aim' });
+  // a tab with no sub-tabs ignores any segment
+  assert.deepEqual(parseHash('#/match/42/positioning/grid'), { name: 'match', id: 42, tab: 'Positioning' });
+  assert.deepEqual(parseHash('#/match/42/overview/x?back=match/42'), {
+    name: 'match',
+    id: 42,
+    tab: 'Overview',
+    query: { back: 'match/42' },
+  });
+  // a third segment past the sub-tab is not a route
+  assert.deepEqual(parseHash('#/match/42/aim/weapons/extra'), { name: 'library' });
 });
 
 test('the Match tabs are 9 (Weapons merged into Aim, CR3-070), with no Heatmaps tab (folded into Positioning, 2026-11-29) and no Details tab (removed, CR-101)', () => {
