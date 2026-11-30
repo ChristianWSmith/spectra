@@ -20,6 +20,22 @@
 // was smaller than the value of those granted pistols; pinned here so it
 // cannot come back. See CS2.md "Free spawn-issued default pistol".)
 
+// classRank — a buy class's rank in the buy-class verdict: full above force, and force above every
+// other class (pistol, eco, save). An unknown or missing class has no rank (null).
+const CLASS_RANK = { full: 2, force: 1 };
+export function classRank(c) {
+  if (!c || c === 'unknown') return null;
+  return CLASS_RANK[c] ?? 0;
+}
+
+// verdictRanks — a decided round's [the winner's buy rank, the loser's buy rank], or null when the
+// round has no winner. The verdict compares them: the winner's above the loser's is a favourite win,
+// below is an upset, equal is an even buy, and a null rank has no verdict.
+export function verdictRanks(r) {
+  if (!r.winner) return null;
+  return [classRank(bySide(r.winner, r.classCT, r.classT)), classRank(bySide(r.winner, r.classT, r.classCT))];
+}
+
 // columns returns both series values for one economy row and one side.
 // A missing or non-numeric sample reads 0 (the COALESCE/`|| 0` path the
 // Go side exposes for a round with no round_economy row).

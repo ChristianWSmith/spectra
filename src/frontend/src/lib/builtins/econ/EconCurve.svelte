@@ -1,12 +1,11 @@
 <script>
-  import { bySide, openRoundsTab, openRow, economySource, S } from 'spectra/helpers';
+  import { openRoundsTab, openRow, economySource, S, verdictRanks } from 'spectra/helpers';
   import { EmptyNote } from 'spectra/helpers';
   import { DASH } from 'spectra/helpers';
   import { WinnerCell } from 'spectra/helpers';
   import {
   fmtMoney,
   moneyResetIndexes,
-  flipIndexes,
   teamKeyAt,
   econColumns,
   econValue,
@@ -20,7 +19,6 @@
   const rows = $derived(src.rows);
   const names = $derived(src.names);
   const sideSwitches = $derived(src.sideSwitches);
-  const matchWinner = $derived(src.matchWinner);
 
   const W = 1000;
   const H = 220;
@@ -60,9 +58,6 @@
   const clsT = 'team-b';
   const nameCT = $derived(names.ct || S.match.sideCt);
   const nameT = $derived(names.t || S.match.sideT);
-  const winnerKnown = $derived(matchWinner === 'ct' || matchWinner === 't');
-  const loserCT = $derived(winnerKnown && matchWinner === 't');
-  const loserT = $derived(winnerKnown && matchWinner === 'ct');
 
   const hoverRow = $derived(hover >= 0 ? rows[hover] || null : null);
   const hoverPct = $derived(n > 0 && hover >= 0 ? ((hover + 0.5) / n) * 100 : 50);
@@ -84,21 +79,19 @@
     return pts.map((p, i) => (i === 0 ? 'M' : 'L') + p).join(' ');
   }
 
-  // One path per team per money era: never drawn across a money reset.
+  // One path per team per money era: never drawn across a money reset. Both lines are solid.
   const segments = $derived.by(() => {
-    const flips = flipIndexes(n, sideSwitches);
     const bounds = [0, ...moneyResetIndexes(n), n];
     const out = [];
     for (const key of ['ct', 't']) {
       const vals = key === 'ct' ? series.ct : series.tr;
-      const loser = key === 'ct' ? loserCT : loserT;
       for (let j = 0; j + 1 < bounds.length; j++) {
         const from = bounds[j];
         const to = bounds[j + 1] - 1;
         if (from > to) continue;
         const pts = [];
         for (let i = from; i <= to; i++) pts.push(vertex(vals, i));
-        out.push({ d: pathOf(pts), cls: 'econ-line ' + (key === 'ct' ? 'team-a' : 'team-b'), loser });
+        out.push({ d: pathOf(pts), cls: 'econ-line ' + (key === 'ct' ? 'team-a' : 'team-b') });
       }
     }
     return out;
@@ -107,23 +100,8 @@
   const gridLines = $derived([0, 0.25, 0.5, 0.75, 1].map((f) => yAt(series.max * f)));
 
   // The buy-class verdict: the favourite held, the upset, an even buy or no verdict.
-  const CLASS_RANK = { full: 2, force: 1 };
-
-  function classRank(c) {
-    if (!c || c === 'unknown') return null;
-    return CLASS_RANK[c] ?? 0;
-  }
-
-  function ranks(r) {
-    if (!r.winner) return null;
-    return [
-      classRank(bySide(r.winner, r.classCT, r.classT)),
-      classRank(bySide(r.winner, r.classT, r.classCT)),
-    ];
-  }
-
   function mark(r) {
-    const rr = ranks(r);
+    const rr = verdictRanks(r);
     if (!rr || rr[0] === null || rr[1] === null) return '·';
     if (rr[0] > rr[1]) return '✓';
     if (rr[0] < rr[1]) return '✗';
@@ -132,7 +110,7 @@
 
   function verdict(r) {
     if (!r.winner) return S.economy.verdictNoWinner;
-    const rr = ranks(r);
+    const rr = verdictRanks(r);
     if (rr[0] === null || rr[1] === null) return S.economy.verdictUnknown;
     if (rr[0] > rr[1]) return S.economy.verdictFavorite;
     if (rr[0] < rr[1]) return S.economy.verdictUpset;
@@ -205,11 +183,11 @@
   {:else}
     <div class="econ-legend" aria-label={S.economy.curveLegendLabel}>
       <span class="econ-legend-item {clsCT}">
-        <span class="econ-legend-line" class:loser={loserCT} aria-hidden="true"></span>
+        <span class="econ-legend-line" aria-hidden="true"></span>
         {nameCT}
       </span>
       <span class="econ-legend-item {clsT}">
-        <span class="econ-legend-line" class:loser={loserT} aria-hidden="true"></span>
+        <span class="econ-legend-line" aria-hidden="true"></span>
         {nameT}
       </span>
     </div>
@@ -232,7 +210,7 @@
           <line class="econ-grid-line" x1="0" x2={W} y1={y} y2={y} />
         {/each}
         {#each segments as s, i (i)}
-          <path class={s.cls} class:loser={s.loser} d={s.d} />
+          <path class={s.cls} d={s.d} />
         {/each}
         {#if hover >= 0}
           <line class="econ-guide" x1={xAt(hover)} x2={xAt(hover)} y1="0" y2={H} />

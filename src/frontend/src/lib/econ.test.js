@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { econColumns, econValue, lossPips } from './econ.js';
+import { econColumns, econValue, lossPips, verdictRanks } from './econ.js';
 
 // Golden-demo shaped rows: equip/money pairs straight from the stored
 // economy view, including the rows where the side's cash is smaller than
@@ -90,4 +90,13 @@ test('lossPips: out-of-ladder and unparseable values never guess a step', () => 
   // A numeric string coerces (the wire carries numbers, but a route/JSON
   // round-trip may hand one over as text).
   assert.equal(lossPips('1900'), 2);
+});
+
+// verdictRanks: the winner's buy rank against the loser's; no winner, or an unknown class, has no rank.
+test('verdictRanks ranks the winner and loser by their buy class (full > force > the rest)', () => {
+  assert.deepEqual(verdictRanks({ winner: 'ct', classCT: 'full', classT: 'force' }), [2, 1]);
+  assert.deepEqual(verdictRanks({ winner: 't', classCT: 'full', classT: 'eco' }), [0, 2]);
+  assert.deepEqual(verdictRanks({ winner: 'ct', classCT: 'pistol', classT: 'full' }), [0, 2]);
+  assert.deepEqual(verdictRanks({ winner: 'ct', classCT: 'unknown', classT: 'full' }), [null, 2]);
+  assert.equal(verdictRanks({ winner: '', classCT: 'full', classT: 'full' }), null);
 });
