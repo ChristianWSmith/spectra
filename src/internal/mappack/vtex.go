@@ -1,9 +1,12 @@
 package mappack
 
 import (
+	"bytes"
 	"encoding/binary"
 	"fmt"
 	"image"
+	"image/draw"
+	"image/png"
 
 	"github.com/klauspost/compress/zstd"
 	"github.com/pierrec/lz4/v4"
@@ -22,7 +25,11 @@ import (
 const (
 	vtexFormatDXT5     = 2
 	vtexFormatRGBA8888 = 4
-	vtexFormatBGRA8888 = 28
+	// vtexFormatPNGRGBA8888 (16) stores every mip as a complete PNG stream
+	// (VRF PNG_RGBA8888): no fixed size, decoded by readPNGMip0. The raster
+	// game icons (teamcounter_skull_png.vtex_c, 91×91, one mip) use it.
+	vtexFormatPNGRGBA8888 = 16
+	vtexFormatBGRA8888    = 28
 )
 
 // COMPRESSED_MIP_SIZE (extra data type 4) compression methods.
@@ -168,6 +175,9 @@ func decodeVTex(data []byte) (*image.NRGBA, error) {
 // readMip0 skips the smaller mips (stored first), decompresses mip 0 if
 // needed, and decodes it to NRGBA.
 func readMip0(pix []byte, w, h, format, numMips int, compressed []int, method uint32) (*image.NRGBA, error) {
+	if format == vtexFormatPNGRGBA8888 {
+		return readPNGMip0(pix, w, h, numMips)
+	}
 	bpp := pixelBPP(format)
 	if bpp == 0 {
 		return nil, fmt.Errorf("vtex: unsupported format %d", format)
@@ -222,6 +232,62 @@ func readMip0(pix []byte, w, h, format, numMips int, compressed []int, method ui
 		raw = dec
 	}
 	return decodePixels(raw, w, h, format)
+}
+
+// readPNGMip0 is readMip0 for vtexFormatPNGRGBA8888. Each mip is a whole
+// PNG file, so there is no size table to consult: the smaller mips (stored
+// first, mip numMips-1 down to 1) are skipped by walking each stream to its
+// IEND chunk, then mip 0's stream is decoded and checked against the header
+// size. Only a mip whose PNG decodes to exactly w×h is accepted.
+func readPNGMip0(pix []byte, w, h, numMips int) (*image.NRGBA, error) {
+	for m := numMips - 1; m >= 1; m-- {
+		n, err := pngStreamLen(pix)
+		if err != nil {
+			return nil, fmt.Errorf("vtex: mip %d: %w", m, err)
+		}
+		pix = pix[n:]
+	}
+	n, err := pngStreamLen(pix)
+	if err != nil {
+		return nil, fmt.Errorf("vtex: mip0: %w", err)
+	}
+	src, err := png.Decode(bytes.NewReader(pix[:n]))
+	if err != nil {
+		return nil, fmt.Errorf("vtex: mip0 png: %w", err)
+	}
+	b := src.Bounds()
+	if b.Dx() != w || b.Dy() != h {
+		return nil, fmt.Errorf("vtex: mip0 png is %dx%d, header says %dx%d", b.Dx(), b.Dy(), w, h)
+	}
+	out := image.NewNRGBA(image.Rect(0, 0, w, h))
+	draw.Draw(out, out.Bounds(), src, b.Min, draw.Src)
+	return out, nil
+}
+
+// pngStreamLen returns the byte length of the PNG file at the start of b:
+// the 8-byte signature followed by length/type/data/CRC chunks through the
+// IEND chunk. Chunk lengths are checked against the data, so a truncated
+// or non-PNG stream is an error rather than a bad slice.
+func pngStreamLen(b []byte) (int, error) {
+	const sig = "\x89PNG\r\n\x1a\n"
+	if len(b) < 8 || string(b[:8]) != sig {
+		return 0, fmt.Errorf("no PNG signature")
+	}
+	pos := uint64(8)
+	for {
+		if pos+8 > uint64(len(b)) {
+			return 0, fmt.Errorf("PNG chunk header overruns data")
+		}
+		n := uint64(binary.BigEndian.Uint32(b[pos : pos+4]))
+		typ := string(b[pos+4 : pos+8])
+		pos += 12 + n // length, type, data, CRC
+		if pos > uint64(len(b)) {
+			return 0, fmt.Errorf("PNG chunk %q overruns data", typ)
+		}
+		if typ == "IEND" {
+			return int(pos), nil
+		}
+	}
 }
 
 // zstdDecompress expands a single Zstd-compressed mip.

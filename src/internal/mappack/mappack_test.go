@@ -1,6 +1,7 @@
 package mappack
 
 import (
+	"bytes"
 	"encoding/binary"
 	"encoding/json"
 	"fmt"
@@ -29,13 +30,17 @@ import (
 // extra data), and pixel bytes after the block.
 func buildVTex(t *testing.T, w, h, format int, rawPix []byte, compress bool) []byte {
 	t.Helper()
-	bpp := pixelBPP(format)
-	if bpp == 0 {
-		t.Fatalf("bad format %d", format)
-	}
-	want := imageSize(w, h, bpp)
-	if len(rawPix) != want {
-		t.Fatalf("fixture pixels %d != expected %d", len(rawPix), want)
+	// A PNG-format mip is a whole PNG stream whose length is its own, so
+	// rawPix is that stream and carries no fixed-size check.
+	if format != vtexFormatPNGRGBA8888 {
+		bpp := pixelBPP(format)
+		if bpp == 0 {
+			t.Fatalf("bad format %d", format)
+		}
+		want := imageSize(w, h, bpp)
+		if len(rawPix) != want {
+			t.Fatalf("fixture pixels %d != expected %d", len(rawPix), want)
+		}
 	}
 
 	stored := rawPix
@@ -106,6 +111,70 @@ func buildVTex(t *testing.T, w, h, format int, rawPix []byte, compress bool) []b
 	buf = append(buf, data...)
 	buf = append(buf, stored...)
 	return buf
+}
+
+// pngBytes encodes a w×h NRGBA image as a PNG file (the mip payload of a
+// PNG-format texture).
+func pngBytes(t *testing.T, img *image.NRGBA) []byte {
+	t.Helper()
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, img); err != nil {
+		t.Fatal(err)
+	}
+	return buf.Bytes()
+}
+
+// TestDecodeVTexPNGFormat covers format 16 (PNG_RGBA8888), the encoding of
+// the raster game icons: a one-mip texture decodes to the PNG's exact
+// pixels; a multi-mip stream skips the smaller PNG mips by their own
+// lengths before decoding mip 0; a truncated or non-PNG mip is rejected.
+func TestDecodeVTexPNGFormat(t *testing.T) {
+	const w, h = 4, 3
+	src := image.NewNRGBA(image.Rect(0, 0, w, h))
+	for i := range src.Pix {
+		src.Pix[i] = byte(i * 7)
+	}
+	data := buildVTex(t, w, h, vtexFormatPNGRGBA8888, pngBytes(t, src), false)
+	img, err := decodeVTex(data)
+	if err != nil {
+		t.Fatalf("decodeVTex(png): %v", err)
+	}
+	if img.Bounds().Dx() != w || img.Bounds().Dy() != h {
+		t.Fatalf("bounds %v, want %dx%d", img.Bounds(), w, h)
+	}
+	for y := 0; y < h; y++ {
+		for x := 0; x < w; x++ {
+			if got, want := img.NRGBAAt(x, y), src.NRGBAAt(x, y); got != want {
+				t.Fatalf("pixel (%d,%d) = %v, want %v", x, y, got, want)
+			}
+		}
+	}
+
+	// Two mips, smallest stored first: the 2×1 PNG (mip 1) must be skipped
+	// by its own length, then the full-size PNG (mip 0) decodes.
+	small := image.NewNRGBA(image.Rect(0, 0, 2, 1))
+	small.Pix[0] = 1
+	mips := append(pngBytes(t, small), pngBytes(t, src)...)
+	got, err := readPNGMip0(mips, w, h, 2)
+	if err != nil {
+		t.Fatalf("readPNGMip0 two mips: %v", err)
+	}
+	if got.NRGBAAt(3, 2) != src.NRGBAAt(3, 2) {
+		t.Errorf("two-mip decode read the wrong mip")
+	}
+
+	// A truncated stream (IEND cut off) and non-PNG bytes are errors.
+	full := pngBytes(t, src)
+	if _, err := readPNGMip0(full[:len(full)-4], w, h, 1); err == nil {
+		t.Error("truncated PNG mip: want error")
+	}
+	if _, err := readPNGMip0([]byte("not a png at all, just bytes"), w, h, 1); err == nil {
+		t.Error("non-PNG mip: want error")
+	}
+	// A PNG whose size disagrees with the header is rejected.
+	if _, err := readPNGMip0(pngBytes(t, small), w, h, 1); err == nil {
+		t.Error("size mismatch: want error")
+	}
 }
 
 // bgraPix builds a BGRA8888 buffer with a per-pixel gradient.
