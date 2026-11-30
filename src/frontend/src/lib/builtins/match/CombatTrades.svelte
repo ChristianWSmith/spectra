@@ -6,10 +6,9 @@
   // Combat · Trades (M7, DESIGN 6.9). One row per player (the match's human roster): the trade
   // opportunities, trade kills, trade success rate, trade attempt rate, traded deaths and traded-death
   // rate. Every number is a stored match-scope metric; this panel only orders, groups, formats and labels
-  // them. The team footer shows the stored team_trade_rate and sums nothing; the other columns have no
-  // stored team value, so their footer cells stay empty. Best marks are an ordering fact, the highest
-  // stored value, and only on the columns whose DESIGN 4.4 direction is higher-is-better (trade kills and
-  // trade success rate). The other columns have no favourable direction, so they carry no mark.
+  // them. There is no team footer (CR-054). Best marks are an ordering fact, the highest stored value,
+  // and only on the columns whose DESIGN 4.4 direction is higher-is-better (trade kills and trade success
+  // rate). The other columns have no favourable direction, so they carry no mark.
   let { spectra, context, back = '' } = $props();
 
   const COLUMNS = [
@@ -22,15 +21,13 @@
   ];
   // The columns whose DESIGN 4.4 direction is Higher: only these carry a best mark.
   const HIGHER_IS_BETTER = new Set(['trade_kills', 'trade_rate']);
-  // The team_* metric behind each column's footer. Columns with no team metric leave their footer cell empty.
-  const TEAM_FOOT = { trade_rate: 'team_trade_rate' };
   const SIDE_RANK = { ct: 0, t: 1 };
 
   let data = $state(null);
 
   async function load(matchId) {
     if (matchId == null) return null;
-    const names = [...COLUMNS.map((c) => c.metric), ...Object.values(TEAM_FOOT)];
+    const names = COLUMNS.map((c) => c.metric);
     const [roster, teamRows, switchRows, ...units] = await Promise.all([
       ...readFrameBase(spectra),
       ...names.map((n) => readUnit(spectra, n)),
@@ -79,12 +76,6 @@
     const u = data.byMetric.get(metric);
     return (u.doc || metric) + (u.error ? S.builtins.couldntCalculate + u.error : '');
   }
-
-  // The footer for one team key ('ct' or 't'): the stored team value per column, or an empty cell.
-  const teamKeys = [
-    { key: 'ct', label: () => data.teams.ct },
-    { key: 't', label: () => data.teams.t },
-  ];
 
   // The team blocks (CT, T, no side) of the rows, each named by its team in a header row. The rows
   // arrive already in that order, so the blocks keep the table's sort.
@@ -143,26 +134,6 @@
             {/each}
           </tbody>
         {/each}
-        <tfoot>
-          {#each teamKeys as t (t.key)}
-            <tr class="team-foot">
-              <th colspan="1" scope="row">{t.label()}</th>
-              {#each COLUMNS as c (c.metric)}
-                {#if TEAM_FOOT[c.metric]}
-                  {@const tu = data.byMetric.get(TEAM_FOOT[c.metric])}
-                  <MetricTd
-                    pres={matchPres(tu, t.key)}
-                    format={(v) => fmtMetric(v, c.format)}
-                    words={STATE_WORD}
-                    title={tu.error}
-                  />
-                {:else}
-                  <td></td>
-                {/if}
-              {/each}
-            </tr>
-          {/each}
-        </tfoot>
       </table>
     {/if}
   </div>
@@ -173,10 +144,6 @@
     text-align: left;
     font-weight: 600;
     padding-top: 0.6rem;
-  }
-  .trades-table tfoot th,
-  .trades-table tfoot td {
-    border-top: 1px solid var(--border, currentColor);
   }
   .trades-table td.best {
     position: relative;

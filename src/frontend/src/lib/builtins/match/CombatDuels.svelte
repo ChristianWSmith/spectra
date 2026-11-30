@@ -5,10 +5,8 @@
 
   // Combat · Duels (M6, DESIGN 6.8). Two parts. The openings table: one row per player, with the
   // stored opening attempt, success, death and traded-death rates, the CT and T attempts and deaths
-  // (the by-side counts), the most-killed and most-died-to opponents, and the best weapon in openings. The duel grid: ONE
-  // matrix with three views (MA-11). The kill view (the default) has rows killers and columns victims;
-  // the killed-by view is its transpose, with the stored totals; the share view is the share of each
-  // victim's deaths from each killer (match_pair_share), a percent with no totals.
+  // (the by-side counts), the most-killed and most-died-to opponents, and the best weapon in openings. The duel grid: the
+  // kill matrix only (CR-051). Rows are killers, columns victims, with the stored kill and death totals.
   // Every number is a stored match-scope metric; this panel orders, labels and formats.
   let { spectra, context, back = '' } = $props();
 
@@ -36,25 +34,16 @@
   // The openings table's columns after the name and team (the rates, the by-side pairs, the partitioned names):
   // the team footer's value cell spans them.
   const FOOT_SPAN = RATES.length + SIDES.length * 2 + PARTS.length;
-  // The duel grid's views: each names its stored metric and its totals. The kill view (subject =
-  // killer, dim = victim) is the default; the killed-by view is its mirror (subject = victim, dim =
-  // killer) with the stored totals; the share view is the stored pair share (a percent, no totals).
-  const GRID_VIEWS = [
-    { key: 'kill', label: S.combat.killMatrixHeading, corner: S.combat.matrixCornerKill, metric: 'match_kill_matrix', format: 'int', rowTotal: 'kills', colTotal: 'deaths', rowLabel: S.combat.totalKills, colLabel: S.combat.totalDeaths },
-    { key: 'killedBy', label: S.combat.killedByHeading, corner: S.combat.matrixCornerKilledBy, metric: 'match_killed_by_matrix', format: 'int', rowTotal: 'deaths', colTotal: 'kills', rowLabel: S.combat.totalDeaths, colLabel: S.combat.totalKills },
-    { key: 'share', label: S.combat.pairShareHeading, corner: S.combat.matrixCornerKilledBy, metric: 'match_pair_share', format: 'percent', rowTotal: null, colTotal: null },
-  ];
+  // The duel grid: the kill matrix (subject = killer, dim = victim) with its stored kill and death totals.
+  const KILL_GRID = { metric: 'match_kill_matrix', corner: S.combat.matrixCornerKill, format: 'int', rowTotal: 'kills', colTotal: 'deaths', rowLabel: S.combat.totalKills, colLabel: S.combat.totalDeaths };
   const TOTALS = ['kills', 'deaths'];
   const SIDE_RANK = { ct: 0, t: 1 };
 
   let data = $state(null);
-  // The grid view on show. Local state only: it is not in the route.
-  let view = $state('kill');
-  const activeView = $derived(GRID_VIEWS.find((v) => v.key === view));
-  // The grid on show: its view, its stored counts and its totals (null until the data loads).
+  // The grid on show: its stored counts and its totals (null until the data loads).
   const grid = $derived.by(() => {
     if (!data) return null;
-    const g = activeView;
+    const g = KILL_GRID;
     return {
       g,
       u: data.gridUnits.get(g.metric),
@@ -76,7 +65,7 @@
       readAll(RATES.map((c) => c.metric), readUnit),
       readAll(PARTS.map((c) => c.metric), readDimUnit),
       readAll(SIDE_METRICS, readDimUnit),
-      readAll(GRID_VIEWS.map((c) => c.metric), readDimUnit),
+      readAll([KILL_GRID.metric], readDimUnit),
       readAll(TOTALS, readUnit),
       readUnit(spectra, TEAM_OPEN),
     ]);
@@ -199,19 +188,6 @@
     </div>
 
     <h3 class="duel-grid-head">{S.combat.duelsHeading}</h3>
-    <div class="comb-kinds" role="group" aria-label={S.combat.duelGridViewAria}>
-      {#each GRID_VIEWS as v (v.key)}
-        <button
-          type="button"
-          class="btn small comb-kind"
-          class:active={view === v.key}
-          aria-pressed={view === v.key}
-          onclick={() => (view = v.key)}
-        >
-          {v.label}
-        </button>
-      {/each}
-    </div>
     {#if grid}
     {@const g = grid.g}
     {@const u = grid.u}

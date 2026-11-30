@@ -21,9 +21,9 @@ await warm();
 //   F. a panel mounted with another match's context reads only that match;
 //   H. a metric that is calculating or failed shows its state word, never a
 //      number, and a failure carries the engine's error as its title;
-//   K. the Combat tab's trades table: one row per player, the team footer, the best marks;
+//   K. the Combat tab's trades table: one row per player in team blocks, the best marks, no team footer (CR-054);
 //   L. the Combat tab's weapons table: grouped by team, then player (each player a summary that expands to its weapons), the best marks within each weapon;
-//   M. the Combat tab's duels: the openings table, and the one duel matrix with its kill, killed-by and share views (the stored totals).
+//   M. the Combat tab's duels: the openings table, and the kill matrix alone (the stored totals), with no view toggle (CR-051);
 //   O. the Aim tab's table: one row per player, the stored aim values, the lower-is-better marks (lowest), the per-weapon sub-table,
 //      the higher-is-better marks (highest), no mark on engagements, a dash where a value is absent, and the
 //      approximation notice shown once;
@@ -883,7 +883,7 @@ check('Unused smoke at death: the lowest is marked, and the tie marks every tied
 check('Unused utility at death: the lowest is marked (Delta, 0)', bestUtil('Unused utility at death') === 'Delta', bestUtil('Unused utility at death'));
 check('Enemy blind time per flash: the highest is marked (Charlie, 2)', bestUtil('Enemy blind time per flash (s)') === 'Charlie', bestUtil('Enemy blind time per flash (s)'));
 
-// --- K. the M7 trades table: one row per player, the team footer, the best marks --------
+// --- K. the M7 trades table: one row per player in team blocks, the best marks, no team footer (CR-054) --------
 console.log('K. trades table (match 7)');
 const TRADES_SOURCE = readFileSync(resolve('src/lib/builtins/match/CombatTrades.svelte'), 'utf8');
 root = await mountPanel({ source: TRADES_SOURCE, context: MATCH, props: BACK });
@@ -907,11 +907,9 @@ check('Delta: no opportunities leaves the rates as dashes',
   tradeCell('Delta', 'Trade success %') === '—' && tradeCell('Delta', 'Trade attempt rate %') === '—' && tradeCell('Delta', 'Traded death rate %') === '—',
   JSON.stringify(rows[3]));
 check('Echo: no trade row at all is a dash in every trade column', TRADE_COLS.every((l) => tradeCell('Echo', l) === '—'), JSON.stringify(rows[4]));
-const tradeFoot = [...root.querySelectorAll('tfoot tr')].map((tr) => [...tr.children].map((td) => text(td)));
-check('the footer has one row per team: the stored team trade success, and nothing summed',
-  tradeFoot.length === 2 && tradeFoot[0][0] === 'Alpha Squad' && tradeFoot[1][0] === 'team_Charlie'
-  && tradeFoot[0][3] === '40%' && tradeFoot[1][3] === '30%', JSON.stringify(tradeFoot));
-check('a footer cell with no team metric is empty', tradeFoot[0][2] === '' && tradeFoot[0][4] === '' && tradeFoot[1][1] === '', JSON.stringify(tradeFoot));
+check('CR-054: no team footer under the trades table',
+  root.querySelectorAll('table tfoot').length === 0,
+  String(root.querySelectorAll('table tfoot').length));
 const bestTrade = (label) => [...root.querySelectorAll('tbody tr:not(.team-head)')]
   .filter((tr) => tr.children[tc(label)].classList.contains('best'))
   .map((tr) => text(tr.children[0])).join('|');
@@ -921,7 +919,7 @@ check('the columns with no favourable direction carry no best mark (opportunitie
   ['Opportunities', 'Trade attempt rate %', 'Traded deaths', 'Traded death rate %'].every((l) => bestTrade(l) === ''),
   ['Opportunities', 'Trade attempt rate %', 'Traded deaths', 'Traded death rate %'].map(bestTrade).join('|'));
 check('exactly two best marks in the table', root.querySelectorAll('tbody td.best').length === 2, String(root.querySelectorAll('tbody td.best').length));
-check('the footer carries no best mark', root.querySelectorAll('tfoot td.best').length === 0);
+check('the team blocks stay: CT and T headers name the teams', root.querySelectorAll('tbody.team-block tr.team-head').length === 3, String(root.querySelectorAll('tbody.team-block tr.team-head').length));
 
 // --- L. the M10 weapons table: team, then player (a summary per player that expands to its weapons), the best marks within each weapon
 console.log('L. weapons table (match 7)');
@@ -990,18 +988,15 @@ console.log('M. duels (match 7)');
 const DUELS_SOURCE = readFileSync(resolve('src/lib/builtins/match/CombatDuels.svelte'), 'utf8');
 root = await mountPanel({ source: DUELS_SOURCE, context: MATCH, props: BACK });
 const openTable = root.querySelector('table');
-// MA-11: ONE duel matrix with three views. The kill view is the default; the toggle (in tab order: kill,
-// killed-by, share) switches the matrix. Each view is read from the same table element after its click.
-const duelButtons = () => [...root.querySelectorAll('.comb-kinds button')];
+// CR-051: the kill matrix alone. No view toggle, and no killed-by or share matrix.
 const duelMatrix = () => root.querySelector('table.duel-matrix');
-const pressedView = () => duelButtons().findIndex((b) => b.getAttribute('aria-pressed') === 'true');
 check('duels: one matrix on the page (the three views are one table), in a scroll wrapper',
   root.querySelectorAll('table.duel-matrix').length === 1 && duelMatrix().closest('.table-scroll') !== null,
   String(root.querySelectorAll('table.duel-matrix').length));
-check('duels: the view toggle names the three views, the kill matrix pressed by default',
-  JSON.stringify(duelButtons().map((b) => text(b))) === JSON.stringify(['Kill matrix', 'Killed-by matrix', 'Share of deaths by killer']) &&
-  pressedView() === 0,
-  JSON.stringify(duelButtons().map((b) => text(b))) + ' pressed ' + pressedView());
+check('duels: no view toggle, and no killed-by or share text on the page',
+  root.querySelectorAll('.comb-kinds, .comb-kinds button, .comb-kind').length === 0 &&
+  !/Killed-by matrix|Share of deaths by killer|Victim \/ killer/.test(text(root)),
+  String(root.querySelectorAll('.comb-kinds, .comb-kind').length));
 // The rate headers show a short label; the full name is the sr-only text (and the tooltip). The visible text excludes the sr-only span.
 const visibleHeaders = (root) => [...root.querySelectorAll('thead th')].map((th) => {
   const c = th.cloneNode(true);
@@ -1060,43 +1055,6 @@ check('kill matrix: the stored cells, the blank diagonal, a dash for no kills, a
   ]), JSON.stringify(km.body));
 check('kill matrix: the footer is the stored deaths per victim, not the sum of the cells', JSON.stringify(km.foot) === JSON.stringify([['Deaths', '10', '14', '15', '16', '4', '']]), JSON.stringify(km.foot));
 check('kill matrix: five diagonal cells, blank', km.diag === 5, String(km.diag));
-click(duelButtons()[1]);
-await settle();
-check('duels: the killed-by toggle is pressed and the matrix is the killed-by one', pressedView() === 1 && duelMatrix().querySelector('thead th').textContent === 'Victim / killer', String(pressedView()));
-const kb = matrixOf(duelMatrix());
-check('killed-by matrix: the victim-by-killer header, the stored counts, the stored deaths as the row total',
-  JSON.stringify(kb.head) === JSON.stringify(['Victim / killer', 'Alpha', 'Bravo', 'Charlie', 'Delta', 'Echo', 'Deaths']), JSON.stringify(kb.head));
-check('killed-by matrix: the stored cells and totals',
-  JSON.stringify(kb.body) === JSON.stringify([
-    ['Alpha', '', '1', '2', '1', '3', '10'],
-    ['Bravo', '3', '', '6', '—', '—', '14'],
-    ['Charlie', '2', '5', '', '—', '—', '15'],
-    ['Delta', '4', '—', '3', '', '—', '16'],
-    ['Echo', '—', '—', '—', '—', '', '4'],
-  ]), JSON.stringify(kb.body));
-check('killed-by matrix: the footer is the stored kills per killer', JSON.stringify(kb.foot) === JSON.stringify([['Kills', '20', '12', '20', '5', '3', '']]), JSON.stringify(kb.foot));
-
-// The pair share: the stored share per (victim, killer) cell, with no totals row or column.
-click(duelButtons()[2]);
-await settle();
-check('duels: the share toggle is pressed and the matrix is the share one', pressedView() === 2, String(pressedView()));
-const ps = matrixOf(duelMatrix());
-check('pair share: the victim-by-killer header with no totals column',
-  JSON.stringify(ps.head) === JSON.stringify(['Victim / killer', 'Alpha', 'Bravo', 'Charlie', 'Delta', 'Echo']), JSON.stringify(ps.head));
-check('pair share: each stored share as a percent per killer, a dash where absent, the diagonal blank, no footer',
-  JSON.stringify(ps.body) === JSON.stringify([
-    ['Alpha', '', '50%', '25%', '—', '—'],
-    ['Bravo', '100%', '', '—', '—', '—'],
-    ['Charlie', '—', '—', '', '—', '—'],
-    ['Delta', '—', '—', '—', '', '—'],
-    ['Echo', '—', '—', '—', '—', ''],
-  ]) && ps.foot.length === 0, JSON.stringify(ps.body) + ' foot ' + JSON.stringify(ps.foot));
-// Teams stay together: the first team (CT: Alpha, Bravo) leads the rows and the columns, then the second (T: Charlie, Delta).
-const shareTeams = ['Alpha', 'Bravo', 'Charlie', 'Delta'];
-check('pair share: the first team leads the rows and the columns, then the second team',
-  JSON.stringify(ps.body.slice(0, 4).map((r) => r[0])) === JSON.stringify(shareTeams) &&
-  JSON.stringify(ps.head.slice(1, 5)) === JSON.stringify(shareTeams),
-  JSON.stringify(ps.body.map((r) => r[0])) + ' ' + JSON.stringify(ps.head));
 
 // --- N. the Overview is minimal: the identity cards and the top-player cards, no team table, no observations ---
 console.log('N. overview is minimal (match 7)');
