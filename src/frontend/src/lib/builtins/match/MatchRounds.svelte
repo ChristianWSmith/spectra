@@ -22,6 +22,7 @@
   } from 'spectra/helpers';
   import { WinnerCell, EChart, readDimUnit, dimPres, sortRows, fmtMetric, STATE_WORD } from 'spectra/helpers';
   import { ProfileLink } from 'spectra/helpers';
+  import { chartToken } from 'spectra/helpers';
   import { EmptyTableRow } from 'spectra/helpers';
   import {
   DASH,
@@ -77,8 +78,10 @@
     bomb_pickup: S.match.bombPickedUp,
   });
 
-  // The round flow colours (ECharts cannot read CSS variables): the team colours of the style.
-  const FLOW_COLOR = { ct: '#5aa9e6', t: '#e6a35a' };
+  // A team is keyed by its FINAL side (the teams table and the roster), so 'ct' and 't' name the
+  // two teams. Their chart colours are the team tokens (--team-a yellow, --team-b magenta; owner
+  // ruling R5). CT and T colours stay on side data only.
+  const TEAM_KEYS = ['ct', 't'];
   const FLOW_SIDE_RANK = { ct: 0, t: 1 };
 
   let data = $state(null);
@@ -142,36 +145,48 @@
       key === 'side' ? FLOW_SIDE_RANK[p.side] : p.name,
     );
   }
-  const sideLabel = (side) => (side === 'ct' ? S.match.sideCt : S.match.sideT);
+  // The side a team played in round n (null where the rounds do not place it).
+  const sideOfTeam = (key, n) => sideAtRound(data.rounds, data.switches, n, key);
+  // The stored score of a TEAM in round n: the score row of the side it played that round.
+  const teamScoreValue = (key, n) => {
+    const side = sideOfTeam(key, n);
+    return side ? flowValue(data.score, side, n) : null;
+  };
+  const teamScoreText = (key, n) => {
+    const side = sideOfTeam(key, n);
+    return side ? flowText(data.score, side, n) : DASH;
+  };
 
   const roundFlow = $derived.by(() => {
     if (!data) return null;
     const rounds = flowRounds(data);
     const labels = rounds.map(String);
-    const scoreRows = rounds.map((n) => ({
-      round: String(n),
-      ct: flowText(data.score, 'ct', n),
-      t: flowText(data.score, 't', n),
-    }));
-    const scoreSeries = ['ct', 't'].map((side) => ({
-      name: sideLabel(side),
+    const teamColor = (key) => chartToken(key === 'ct' ? '--team-a' : '--team-b');
+    const scoreRows = rounds.map((n) => {
+      const row = { round: String(n) };
+      for (const key of TEAM_KEYS) row[key] = teamScoreText(key, n);
+      return row;
+    });
+    const scoreSeries = TEAM_KEYS.map((key) => ({
+      name: data.teams[key],
       type: 'line',
       symbol: 'circle',
       symbolSize: 4,
       connectNulls: false,
-      itemStyle: { color: FLOW_COLOR[side] },
-      lineStyle: { color: FLOW_COLOR[side], width: 2 },
-      data: rounds.map((n) => flowValue(data.score, side, n)),
+      itemStyle: { color: teamColor(key) },
+      lineStyle: { color: teamColor(key), width: 2 },
+      data: rounds.map((n) => teamScoreValue(key, n)),
     }));
     const players = flowPlayers(data);
+    // Each player's line takes its team's colour; the legend names the team in brackets.
     const diffSeries = players.map((p) => ({
-      name: p.name,
+      name: `${p.name} (${data.teams[p.side]})`,
       type: 'line',
       symbol: 'circle',
       symbolSize: 4,
       connectNulls: false,
-      itemStyle: { color: FLOW_COLOR[p.side] },
-      lineStyle: { color: FLOW_COLOR[p.side], width: 1.5 },
+      itemStyle: { color: teamColor(p.side) },
+      lineStyle: { color: teamColor(p.side), width: 1.5 },
       data: rounds.map((n) => flowValue(data.killDiff, p.steam, n)),
     }));
     const diffRows = rounds.map((n) => {
@@ -186,11 +201,7 @@
       score: {
         summary: S.match.roundFlowScoreSummary,
         rows: scoreRows,
-        columns: [
-          { key: 'round', label: S.match.roundFlowRound },
-          { key: 'ct', label: S.match.sideCt },
-          { key: 't', label: S.match.sideT },
-        ],
+        columns: [{ key: 'round', label: S.match.roundFlowRound }, ...TEAM_KEYS.map((key) => ({ key, label: data.teams[key] }))],
         option: {
           tooltip: { trigger: 'axis' },
           legend: { data: scoreSeries.map((x) => x.name) },

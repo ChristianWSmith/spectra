@@ -112,6 +112,15 @@
   stroke: var(--t);
 }
 
+/* A TEAM's line keeps the team colour across halftime (R5); the side is in the data labels. */
+.econ-line.team-a {
+  stroke: var(--team-a);
+}
+
+.econ-line.team-b {
+  stroke: var(--team-b);
+}
+
 .econ-line.loser {
   stroke-dasharray: 7 5;
 }
@@ -541,6 +550,15 @@
   fill: var(--t);
 }
 
+/* Utility bars are per TEAM (R5): the team colour, not the side the team held that round. */
+.util-bar.team-a {
+  fill: var(--team-a);
+}
+
+.util-bar.team-b {
+  fill: var(--team-b);
+}
+
 /* PATTERN: the stripe overlay painted on the STRIPED team's bars (the
    <pattern id="util-stripe"> / id="util-stripe-blind"> pair in
    Utility.svelte — one per chart, never a shared id) — identity rides
@@ -576,6 +594,14 @@
 
 .util-dot.team-start-t {
   background: var(--team-start-t);
+}
+
+.util-dot.team-a {
+  background: var(--team-a);
+}
+
+.util-dot.team-b {
+  background: var(--team-b);
 }
 
 /* The legend twin of the SVG bar stripe: whichever team the bars stripe

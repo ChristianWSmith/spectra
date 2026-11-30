@@ -2,15 +2,12 @@
   import { groupBy, sideBySteam, S } from 'spectra/helpers';
   // Utility per-round bars, one card per measure: `measure` is 'damage' (utility
   // damage) or 'blind' (blind time). One bar per team per round, its colour the
-  // side that team held that round, one team striped. The card hides when the
+  // team (yellow or magenta, owner ruling R5), one team striped. The card hides when the
   // filtered throws have nothing to draw.
   import {
     fmtMs,
     roundIndexLabel,
     roundsByNumber,
-    teamStartClass,
-    sideAtRound,
-    sideClassOf,
   } from 'spectra/helpers';
 
   let {
@@ -52,8 +49,9 @@
 
   const rbn = $derived(roundsByNumber(rounds));
   const teamBySteam = $derived(sideBySteam(players));
-  const clsCT = $derived(teamStartClass('ct', sideSwitches));
-  const clsT = $derived(teamStartClass('t', sideSwitches));
+  // Team colours (owner ruling R5): the bars and legend are per TEAM, never per side.
+  const clsCT = 'team-a';
+  const clsT = 'team-b';
 
   function amount(r) {
     return MEASURE === 'damage' ? r.damage || 0 : r.flashMsTotal || 0;
@@ -61,10 +59,6 @@
 
   function valueText(v) {
     return MEASURE === 'damage' ? v + COPY.unit : fmtMs(v) + COPY.unit;
-  }
-
-  function barSide(roundNumber, finalSide) {
-    return sideClassOf(sideAtRound(rounds, sideSwitches, roundNumber, finalSide));
   }
 
   const groups = $derived.by(() => {
@@ -114,7 +108,7 @@
         {@const hT = (p.t / bars.max) * (barH - 4)}
         {@const ctX = x + slot * 0.08}
         {@const tX = x + slot * 0.08 + bw + 2}
-        <rect class="util-bar {barSide(p.round, 'ct')}" x={ctX} y={barH - hCt} width={bw} height={hCt}>
+        <rect class="util-bar team-a" x={ctX} y={barH - hCt} width={bw} height={hCt}>
           <title>
             {S.utility.roundPrefix}{roundIndexLabel(rbn.get(p.round) ?? p.round)} — {names.ct}{' '}{valueText(
               p.ct,
@@ -132,7 +126,7 @@
             pointer-events="none"
           />
         {/if}
-        <rect class="util-bar {barSide(p.round, 't')}" x={tX} y={barH - hT} width={bw} height={hT}>
+        <rect class="util-bar team-b" x={tX} y={barH - hT} width={bw} height={hT}>
           <title>
             {S.utility.roundPrefix}{roundIndexLabel(rbn.get(p.round) ?? p.round)} — {names.t}{' '}{valueText(
               p.t,

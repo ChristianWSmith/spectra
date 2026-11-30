@@ -303,7 +303,7 @@ const titleOf = (rect) => rect.querySelector('title')?.textContent || '';
 // SVG elements expose className as SVGAnimatedString, not a string.
 const cls = (el) => (el ? el.getAttribute('class') || '' : '');
 
-console.log('A. damage bars: COLOR = side at that round (era flip across halftime)');
+console.log('A. damage bars: COLOR = the TEAM (team-a yellow, team-b magenta; owner ruling R5)');
 // Scoped to the damage card: the blind-time chart (C8) carries its own
 // .util-bar rects and .util-dot legend, addressed in its own section.
 const bars = $$('.util-card-damage .util-bar');
@@ -314,23 +314,21 @@ const beta1 = byTitle('Round 1 — Beta');
 const alpha13 = byTitle('Round 13 — Alpha');
 const beta13 = byTitle('Round 13 — Beta');
 check('all four bars located by their titles', !!alpha1 && !!beta1 && !!alpha13 && !!beta13);
-// Era 0 (rounds 1-12): the final-CT team played T, the final-T team CT.
+// Team colour: Alpha (final CT) is team-a in both eras; the side it held does not change its colour.
 check(
-  'round 1: Alpha (final CT) hue = side-t, Beta = side-ct',
-  alpha1?.classList.contains('side-t') && !alpha1.classList.contains('side-ct') &&
-    beta1?.classList.contains('side-ct') && !beta1.classList.contains('side-t'),
+  'round 1: Alpha (final CT) = team-a, Beta = team-b',
+  alpha1?.classList.contains('team-a') && !alpha1.classList.contains('team-b') &&
+    beta1?.classList.contains('team-b') && !beta1.classList.contains('team-a'),
   `alpha1=${cls(alpha1)} beta1=${cls(beta1)}`,
 );
-// Era 1 (round 13): sides are back to the final sides — the SAME two
-// teams swapped hues, which is the era flip the color channel must show.
 check(
-  'round 13: Alpha hue = side-ct, Beta = side-t (the flip)',
-  alpha13?.classList.contains('side-ct') && beta13?.classList.contains('side-t'),
+  'round 13: Alpha = team-a, Beta = team-b (no era flip in the colour)',
+  alpha13?.classList.contains('team-a') && beta13?.classList.contains('team-b'),
   `alpha13=${cls(alpha13)} beta13=${cls(beta13)}`,
 );
 check(
-  'no team-identity class left on the bars (identity moved to the pattern)',
-  bars.every((r) => !cls(r).includes('team-start')),
+  'no side class left on the bars (CT/T are side-only)',
+  bars.every((r) => !cls(r).includes('side-')),
   bars.map(cls).join(' | '),
 );
 // The bar title is one SVG <title> text node; Svelte drops a whitespace-
@@ -373,8 +371,8 @@ console.log('C. legend: identity-colored dots, the striped team carries the stri
 const dots = $$('.util-card-damage .util-dot');
 check('two legend dots', dots.length === 2, String(dots.length));
 check(
-  'both dots keep the team-identity classes',
-  dots.every((d) => d.className.includes('team-start-')),
+  'both dots carry the team colour classes',
+  dots.every((d) => d.className.includes('team-a') || d.className.includes('team-b')),
   dots.map((d) => d.className).join(' | '),
 );
 check(
@@ -654,9 +652,9 @@ check(
   titleOf(fA1) || 'not found',
 );
 check(
-  'its bars carry the same era flip: round 1 Alpha = side-t, round 13 = side-ct',
-  !!fA1?.classList.contains('side-t') &&
-    !!fbars.find((r) => titleOf(r).includes('Round 13 — Alpha'))?.classList.contains('side-ct'),
+  'its bars carry the team colour: Alpha = team-a in round 1 and round 13',
+  !!fA1?.classList.contains('team-a') &&
+    !!fbars.find((r) => titleOf(r).includes('Round 13 — Alpha'))?.classList.contains('team-a'),
   fA1 ? cls(fA1) : 'not found',
 );
 check(
@@ -671,8 +669,8 @@ check(
 );
 const fdots = $$('.util-card-blind .util-dot');
 check(
-  'legend: two identity dots + the inferred badge',
-  fdots.length === 2 && fdots.every((d) => d.className.includes('team-start-')) &&
+  'legend: two team-colour dots + the inferred badge',
+  fdots.length === 2 && fdots.every((d) => d.className.includes('team-a') || d.className.includes('team-b')) &&
     !!$('.util-card-blind .badge-inferred'),
   fdots.map((d) => d.className).join(' | '),
 );

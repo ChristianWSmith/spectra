@@ -15,7 +15,7 @@ await warm();
 //   H. the details panel shows the match's stored facts, a dash for NULL and
 //      0 for a stored zero;
 //   I. a panel mounted with another match's context reads only that match;
-//   J. the round flow: the cumulative score per side and the kill-death lines per player, one
+//   J. the round flow: the cumulative score per team and the kill-death lines per player, one
 //      point per fetched round, no point where a round has no stored row.
 //
 // Run (from frontend/):  node test/match-rounds.dom.mjs
@@ -241,6 +241,10 @@ function answer(sql) {
 // (CHARLIE has none; BRAVO has rounds 1 to 3; DELTA has round 14 only).
 const SCORE_CT_7 = [1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 8];
 const SCORE_T_7 = [0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 6];
+// The score series are keyed by TEAM (owner ruling R4): team ct (ends on CT) played T through
+// round 12, then CT; team t the reverse. Each team's value is the stored row of the side it played.
+const TEAM_CT_7 = [...SCORE_T_7.slice(0, 12), ...SCORE_CT_7.slice(12)];
+const TEAM_T_7 = [...SCORE_CT_7.slice(0, 12), ...SCORE_T_7.slice(12)];
 const DIFF_7 = {
   [ALPHA]: { 1: 1, 2: 2, 3: 1, 4: 2, 5: 3, 6: 4, 7: 4, 8: 5, 9: 5, 10: 6, 11: 6, 12: 7, 13: 8, 14: 8 },
   [BRAVO]: { 1: 0, 2: 1, 3: 0 },
@@ -463,9 +467,10 @@ const cells = (t) => [...t.querySelectorAll('tbody tr')].map((tr) => [...tr.chil
 const heads = (t) => [...t.querySelectorAll('thead th')].map((th) => text(th));
 const scoreT = figs[0] && tableOf(figs[0]);
 const diffT = figs[1] && tableOf(figs[1]);
-const scoreWant = SCORE_CT_7.map((v, i) => [String(i + 1), String(v), String(SCORE_T_7[i])]);
-check('the score line has one point per round per side, from the stored rows (CT, then T)',
-  !!scoreT && JSON.stringify(heads(scoreT)) === JSON.stringify(['Round', 'CT', 'T']) && JSON.stringify(cells(scoreT)) === JSON.stringify(scoreWant),
+const scoreWant = TEAM_CT_7.map((v, i) => [String(i + 1), String(v), String(TEAM_T_7[i])]);
+// Team names: the clan name when recorded (Alpha Squad), else the synthesized team_<player> (team t: Charlie).
+check('the score line has one point per round per team, from the stored rows (team names as headings)',
+  !!scoreT && JSON.stringify(heads(scoreT)) === JSON.stringify(['Round', 'Alpha Squad', 'team_Charlie']) && JSON.stringify(cells(scoreT)) === JSON.stringify(scoreWant),
   scoreT ? JSON.stringify(cells(scoreT)) : 'no table');
 const dash = '—';
 const diffWant = Array.from({ length: 14 }, (_, i) => {
