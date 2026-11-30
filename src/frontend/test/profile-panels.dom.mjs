@@ -152,6 +152,37 @@ const DEFS = [
   { id: 170, name: 'buy_class_win_rate', title: 'Round win rate by buy class', scope: 'profile', format: 'percent', partition: 'class', doc: 'buy class doc' },
   { id: 171, name: 'buy_class_rounds', title: 'Rounds by buy class', scope: 'profile', format: 'int', partition: 'class', doc: 'buy class rounds doc' },
   { id: 172, name: 'buy_class_avg_equip', title: 'Average equipment by buy class', scope: 'profile', format: 'currency', partition: 'class', doc: 'buy class equip doc' },
+  // Surfaced metrics (PV-01 seeds): one definition each, the formats the stored catalog carries.
+  { id: 230, name: 'side_kpr', title: 'Kills per round', scope: 'profile', format: 'float2', partition: 'side', doc: 'side kpr doc' },
+  { id: 231, name: 'side_dpr', title: 'Deaths per round', scope: 'profile', format: 'float2', partition: 'side', doc: 'side dpr doc' },
+  { id: 232, name: 'side_apr', title: 'Assists per round', scope: 'profile', format: 'float2', partition: 'side', doc: '' },
+  { id: 233, name: 'side_plus_minus', title: 'Plus-minus by side', scope: 'profile', format: 'int', partition: 'side', doc: '' },
+  { id: 234, name: 'aim_crosshair_spread_deg', title: 'Crosshair placement (spread)', scope: 'profile', format: 'float1', doc: '' },
+  { id: 235, name: 'counter_strafe_rate', title: 'Counter-strafing rate', scope: 'profile', format: 'percent', doc: 'counter doc' },
+  { id: 236, name: 'aim_ttd_ms_by_weapon', title: 'Time to damage by weapon', scope: 'profile', format: 'int', partition: 'weapon', doc: '' },
+  { id: 237, name: 'aim_ttk_ms_by_weapon', title: 'Time to kill by weapon', scope: 'profile', format: 'int', partition: 'weapon', doc: '' },
+  { id: 238, name: 'weapon_shots', title: 'Weapon shots', scope: 'profile', format: 'int', partition: 'weapon', doc: '' },
+  { id: 239, name: 'weapon_hits', title: 'Weapon hits', scope: 'profile', format: 'int', partition: 'weapon', doc: '' },
+  { id: 240, name: 'weapon_accuracy', title: 'Weapon accuracy', scope: 'profile', format: 'percent', partition: 'weapon', doc: '' },
+  { id: 241, name: 'weapon_hs_pct', title: 'Weapon headshot %', scope: 'profile', format: 'percent', partition: 'weapon', doc: '' },
+  { id: 242, name: 'career_opening_deaths_by_side', title: 'Career opening deaths by side', scope: 'profile', format: 'int', partition: 'side', doc: '' },
+  { id: 243, name: 'career_apr', title: 'Assists per round', scope: 'profile', format: 'float2', doc: 'apr doc' },
+  { id: 244, name: 'flashed_times', title: 'Times flashed', scope: 'profile', format: 'int', doc: '' },
+  { id: 245, name: 'career_unused_utility_value_per_death', title: 'Unused utility per death', scope: 'profile', format: 'currency', doc: '' },
+  { id: 246, name: 'untraded_deaths', title: 'Untraded deaths', scope: 'profile', format: 'int', doc: '' },
+  { id: 247, name: 'kill_conversion', title: 'Kill conversion %', scope: 'profile', format: 'percent', doc: '' },
+  { id: 248, name: 'dmg_no_kill', title: 'Damage no kill', scope: 'profile', format: 'int', doc: '' },
+  { id: 249, name: 'rounds_with_assist', title: 'Assist rounds', scope: 'profile', format: 'int', doc: '' },
+  { id: 250, name: 'clutch_avg_size', title: 'Avg clutch size', scope: 'profile', format: 'float1', doc: '' },
+  { id: 251, name: 'clutch_avg_hp', title: 'Avg clutch HP', scope: 'profile', format: 'float1', doc: '' },
+  { id: 252, name: 'clutch_avg_equip', title: 'Avg clutch equip', scope: 'profile', format: 'currency', doc: '' },
+  { id: 253, name: 'map_kpr', title: 'Kills per round', scope: 'profile', format: 'float2', partition: 'map', doc: '' },
+  { id: 254, name: 'map_dpr', title: 'Deaths per round', scope: 'profile', format: 'float2', partition: 'map', doc: '' },
+  { id: 255, name: 'map_apr', title: 'Assists per round', scope: 'profile', format: 'float2', partition: 'map', doc: '' },
+  { id: 256, name: 'map_kd', title: 'K/D', scope: 'profile', format: 'float2', partition: 'map', doc: '' },
+  { id: 257, name: 'zone_kills', title: 'Zone kills', scope: 'profile', format: 'int', doc: '' },
+  { id: 258, name: 'zone_deaths', title: 'Zone deaths', scope: 'profile', format: 'int', doc: '' },
+  { id: 259, name: 'eco_force_win_rate', title: 'Eco and force win rate', scope: 'profile', format: 'percent', doc: '' },
 ];
 
 // Career rows (match_id 0) for both players; the panels see only the bound
@@ -255,6 +286,46 @@ const CAREER = [
   { metricId: 172, subjectKey: A, dim: 'full', value: 3000, valueKey: '', n: 8 },
   { metricId: 172, subjectKey: B, dim: 'save', value: 800, valueKey: '', n: 99 },
   { metricId: 172, subjectKey: B, dim: 'force', value: 2200, valueKey: '', n: 4 },
+  // Surfaced metrics: player A's stored values for the new panel cells (B has none).
+  { metricId: 230, subjectKey: A, dim: 'ct', value: 0.8, valueKey: '', n: 10 },
+  { metricId: 230, subjectKey: A, dim: 't', value: 0.6, valueKey: '', n: 12 },
+  { metricId: 231, subjectKey: A, dim: 'ct', value: 0.5, valueKey: '', n: 10 },
+  { metricId: 231, subjectKey: A, dim: 't', value: 0.7, valueKey: '', n: 12 },
+  { metricId: 232, subjectKey: A, dim: 'ct', value: 0.2, valueKey: '', n: 10 },
+  { metricId: 232, subjectKey: A, dim: 't', value: 0.1, valueKey: '', n: 12 },
+  { metricId: 233, subjectKey: A, dim: 'ct', value: 3, valueKey: '', n: 10 },
+  { metricId: 233, subjectKey: A, dim: 't', value: -2, valueKey: '', n: 12 },
+  { metricId: 234, subjectKey: A, dim: '', value: 1.8, valueKey: '', n: 12 },
+  { metricId: 235, subjectKey: A, dim: '', value: 0.6, valueKey: '', n: 40 },
+  { metricId: 236, subjectKey: A, dim: 'ak47', value: 310, valueKey: '', n: 20 },
+  { metricId: 237, subjectKey: A, dim: 'ak47', value: 420, valueKey: '', n: 20 },
+  { metricId: 238, subjectKey: A, dim: 'ak47', value: 120, valueKey: '', n: 30 },
+  { metricId: 238, subjectKey: A, dim: 'awp', value: 30, valueKey: '', n: 5 },
+  { metricId: 239, subjectKey: A, dim: 'ak47', value: 50, valueKey: '', n: 30 },
+  { metricId: 239, subjectKey: A, dim: 'awp', value: 12, valueKey: '', n: 5 },
+  { metricId: 240, subjectKey: A, dim: 'ak47', value: 0.4, valueKey: '', n: 30 },
+  { metricId: 240, subjectKey: A, dim: 'awp', value: null, valueKey: '', n: 0 },
+  { metricId: 241, subjectKey: A, dim: 'ak47', value: 0.24, valueKey: '', n: 30 },
+  { metricId: 241, subjectKey: A, dim: 'awp', value: 0.1, valueKey: '', n: 5 },
+  { metricId: 242, subjectKey: A, dim: 'ct', value: 4, valueKey: '', n: 10 },
+  { metricId: 242, subjectKey: A, dim: 't', value: 6, valueKey: '', n: 12 },
+  { metricId: 243, subjectKey: A, dim: '', value: 0.35, valueKey: '', n: 9 },
+  { metricId: 244, subjectKey: A, dim: '', value: 22, valueKey: '', n: 9 },
+  { metricId: 245, subjectKey: A, dim: '', value: 45, valueKey: '', n: 9 },
+  { metricId: 246, subjectKey: A, dim: '', value: 7, valueKey: '', n: 9 },
+  { metricId: 247, subjectKey: A, dim: '', value: 0.3, valueKey: '', n: 9 },
+  { metricId: 248, subjectKey: A, dim: '', value: 800, valueKey: '', n: 9 },
+  { metricId: 249, subjectKey: A, dim: '', value: 40, valueKey: '', n: 9 },
+  { metricId: 250, subjectKey: A, dim: '', value: 1.8, valueKey: '', n: 9 },
+  { metricId: 251, subjectKey: A, dim: '', value: 45, valueKey: '', n: 9 },
+  { metricId: 252, subjectKey: A, dim: '', value: 2100, valueKey: '', n: 9 },
+  { metricId: 253, subjectKey: A, dim: 'de_mirage', value: 0.7, valueKey: '', n: 2 },
+  { metricId: 254, subjectKey: A, dim: 'de_mirage', value: 0.6, valueKey: '', n: 2 },
+  { metricId: 255, subjectKey: A, dim: 'de_mirage', value: 0.3, valueKey: '', n: 2 },
+  { metricId: 256, subjectKey: A, dim: 'de_mirage', value: 1.2, valueKey: '', n: 2 },
+  { metricId: 257, subjectKey: A, dim: '', value: 14, valueKey: '', n: 9 },
+  { metricId: 258, subjectKey: A, dim: '', value: 9, valueKey: '', n: 9 },
+  { metricId: 259, subjectKey: A, dim: '', value: 0.3, valueKey: '', n: 4 },
   // Window means (G): one row per sparkline metric except the clutch metric, which has none.
   ...['match_kpr', 'match_dpr', 'kd', 'adr', 'match_won', 'kast', 'opening_success_rate'].map((dim) => ({
     metricId: 110, subjectKey: A, dim, value: 14.5, valueKey: '', n: 20,
@@ -491,8 +562,8 @@ console.log('C. sides, maps and weapons: stored dim rows, zero shows as 0, NULL 
 {
   const m = await mountComponent(panels['profile-sides'], ctx(A));
   const rows = rowsOf(m.target);
-  check('CT row: rounds, win %, ADR, KAST, K/D from the stored side rows', JSON.stringify(rows[0]) === JSON.stringify(['CT', '10', '25%', '41.0', '60%', '1.25']), JSON.stringify(rows[0]));
-  check('T row: a NULL K/D is the dash, never 0', rows[1] && rows[1][5] === '—', JSON.stringify(rows[1]));
+  check('CT row: rounds, win %, ADR, APR, KAST, K/D, KPR, DPR, +/- from the stored side rows', JSON.stringify(rows[0]) === JSON.stringify(['CT', '10', '25%', '41.0', '0.20', '60%', '1.25', '0.80', '0.50', '3']), JSON.stringify(rows[0]));
+  check('T row: a NULL K/D is the dash, never 0', rows[1] && rows[1][6] === '—', JSON.stringify(rows[1]));
   m.cleanup();
 }
 {
@@ -556,7 +627,7 @@ console.log('E. the context picks the player: another player gets their own rows
   // B's only side row is CT (99 rounds); A's rows (10 rounds) never show.
   const m = await mountComponent(panels['profile-sides'], ctx(B));
   const rows = rowsOf(m.target);
-  check('the same panel for player B shows B’s CT row only', JSON.stringify(rows) === JSON.stringify([['CT', '99', '—', '—', '—', '—']]), JSON.stringify(rows));
+  check('the same panel for player B shows B’s CT row only', JSON.stringify(rows) === JSON.stringify([['CT', '99', '—', '—', '—', '—', '—', '—', '—', '—']]), JSON.stringify(rows));
   m.cleanup();
 }
 {

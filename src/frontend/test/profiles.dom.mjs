@@ -1511,13 +1511,13 @@ console.log('N. the split tables render the five-state cells — fresh numbers b
       (behindCell.getAttribute('title') || '') === 'value not available yet — recompute pending',
     behindCell ? `class=${behindCell.className} title=${behindCell.getAttribute('title')}` : 'no chip in the Win% cell',
   );
-  const busyCell = ctRow?.children[5]?.querySelector('.chip.status');
+  const busyCell = ctRow?.children[6]?.querySelector('.chip.status');
   check(
     'sides: a PROCESSING seed wears the busy chip in the K/D cell (its number is withheld, never stale)',
     !!busyCell && busyCell.classList.contains('busy'),
     busyCell ? `class=${busyCell.className}` : 'no chip in the K/D cell',
   );
-  const kastChip = ctRow?.children[4]?.querySelector('.chip.status');
+  const kastChip = ctRow?.children[5]?.querySelector('.chip.status');
   check(
     'sides: every state cell carries the state title (Win% and KAST behind — both chips, no bare dashes)',
     !!kastChip && kastChip.classList.contains('idle'),
