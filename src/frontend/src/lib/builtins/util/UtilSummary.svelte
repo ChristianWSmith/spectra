@@ -1,7 +1,7 @@
 <script>
   import { ProfileLink } from 'spectra/helpers';
   import { namesOf, rosterOf, whileCurrent, S, fmtMetric, sideSwitchesOf, isSteam } from 'spectra/helpers';
-  import { readFrameBase, startClass, readUnit, cellValue, matchPres, STATE_WORD, MetricTd, DASH } from 'spectra/helpers';
+  import { readFrameBase, startClass, readUnit, cellValue, matchPres, STATE_WORD, MetricTd } from 'spectra/helpers';
 
   // M8 utility summary: one row per player (the match's human roster), the grenades each player threw,
   // what each one achieved, and the utility value each one still held at death. Every number is a stored
@@ -114,6 +114,19 @@
     { key: 'ct', label: () => data.teams.ct },
     { key: 't', label: () => data.teams.t },
   ];
+
+  // The team blocks (CT, T, no side) of the rows, each named by its team in a header row. The rows
+  // arrive already in that order, so the blocks keep the table's sort.
+  const TEAM_SIDES = ['ct', 't'];
+  const blocks = $derived(
+    data
+      ? [...TEAM_SIDES, ''].map((side) => ({
+          side,
+          rows: data.players.filter((p) => (side === '' ? !TEAM_SIDES.includes(p.side) : p.side === side)),
+        })).filter((b) => b.rows.length > 0)
+      : [],
+  );
+  const headOf = (side) => (side === 'ct' ? data.teams.ct : side === 't' ? data.teams.t : S.match.rosterOther);
 </script>
 
 <div class="table-scroll">
@@ -122,7 +135,6 @@
       <thead>
         <tr>
           <th rowspan="2">{S.match.colName}</th>
-          <th rowspan="2">{S.match.colTeam}</th>
           {#each GROUPS as g (g.label)}
             <th class="group-head" colspan={g.cols.length}>{g.label}</th>
           {/each}
@@ -133,37 +145,39 @@
           {/each}
         </tr>
       </thead>
-      <tbody>
-        {#each data.players as p (p.steam)}
-          {@const cls = startClass(p.side, data.switches)}
-          <tr>
-            <td class="name-cell {cls}">
-              {#if isSteam(p.steam)}
-                <ProfileLink steam={p.steam} name={p.name} nav={spectra.navigate} variant="name-link" cls={cls} />
-              {:else}
-                {p.name}
-              {/if}
-            </td>
-            <td>
-              <span class="chip {cls}">{p.side === 'ct' ? data.teams.ct : p.side === 't' ? data.teams.t : DASH}</span>
-            </td>
-            {#each COLUMNS as c (c.metric)}
-              {@const u = data.byMetric.get(c.metric)}
-              <MetricTd
-                pres={matchPres(u, p.steam)}
-                format={(v) => fmtMetric(v, c.format)}
-                words={STATE_WORD}
-                title={u.error || (isBest(c.metric, p.steam) ? S.match.scoreBest : '')}
-                cls={isBest(c.metric, p.steam) ? 'best' : ''}
-              />
-            {/each}
+      {#each blocks as b (b.side)}
+        <tbody class="team-block">
+          <tr class="team-head">
+            <th colspan={COLUMNS.length + 1} scope="colgroup">{headOf(b.side)}</th>
           </tr>
-        {/each}
-      </tbody>
+          {#each b.rows as p (p.steam)}
+            {@const cls = startClass(p.side, data.switches)}
+            <tr>
+              <td class="name-cell {cls}">
+                {#if isSteam(p.steam)}
+                  <ProfileLink steam={p.steam} name={p.name} nav={spectra.navigate} variant="name-link" cls={cls} />
+                {:else}
+                  {p.name}
+                {/if}
+              </td>
+              {#each COLUMNS as c (c.metric)}
+                {@const u = data.byMetric.get(c.metric)}
+                <MetricTd
+                  pres={matchPres(u, p.steam)}
+                  format={(v) => fmtMetric(v, c.format)}
+                  words={STATE_WORD}
+                  title={u.error || (isBest(c.metric, p.steam) ? S.match.scoreBest : '')}
+                  cls={isBest(c.metric, p.steam) ? 'best' : ''}
+                />
+              {/each}
+            </tr>
+          {/each}
+        </tbody>
+      {/each}
       <tfoot>
         {#each teamKeys as t (t.key)}
           <tr class="team-foot">
-            <th colspan="2" scope="row">{t.label()}</th>
+            <th colspan="1" scope="row">{t.label()}</th>
             {#each COLUMNS as c (c.metric)}
               {#if TEAM_FOOT[c.metric]}
                 {@const tu = data.byMetric.get(TEAM_FOOT[c.metric])}
@@ -185,6 +199,11 @@
 </div>
 
 <style>
+  .utility-summary tr.team-head th {
+    text-align: left;
+    font-weight: 600;
+    padding-top: 0.6rem;
+  }
   .utility-summary .group-head {
     text-align: center;
   }

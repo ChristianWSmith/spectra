@@ -1,7 +1,7 @@
 <script>
   import { ProfileLink } from 'spectra/helpers';
   import { namesOf, rosterOf, whileCurrent, S, fmtMetric, sideSwitchesOf, isSteam } from 'spectra/helpers';
-  import { readFrameBase, startClass, readUnit, cellValue, matchPres, STATE_WORD, MetricTd, DASH } from 'spectra/helpers';
+  import { readFrameBase, startClass, readUnit, cellValue, matchPres, STATE_WORD, MetricTd } from 'spectra/helpers';
 
   // Combat · Trades (M7, DESIGN 6.9). One row per player (the match's human roster): the trade
   // opportunities, trade kills, trade success rate, trade attempt rate, traded deaths and traded-death
@@ -85,6 +85,19 @@
     { key: 'ct', label: () => data.teams.ct },
     { key: 't', label: () => data.teams.t },
   ];
+
+  // The team blocks (CT, T, no side) of the rows, each named by its team in a header row. The rows
+  // arrive already in that order, so the blocks keep the table's sort.
+  const TEAM_SIDES = ['ct', 't'];
+  const blocks = $derived(
+    data
+      ? [...TEAM_SIDES, ''].map((side) => ({
+          side,
+          rows: data.players.filter((p) => (side === '' ? !TEAM_SIDES.includes(p.side) : p.side === side)),
+        })).filter((b) => b.rows.length > 0)
+      : [],
+  );
+  const headOf = (side) => (side === 'ct' ? data.teams.ct : side === 't' ? data.teams.t : S.match.rosterOther);
 </script>
 
 <div class="comb-sec">
@@ -95,44 +108,45 @@
         <thead>
           <tr>
             <th scope="col">{S.match.colName}</th>
-            <th scope="col">{S.match.colTeam}</th>
             {#each COLUMNS as c (c.metric)}
               <th scope="col" class="num" title={headerTitle(c.metric)}>{c.label}</th>
             {/each}
           </tr>
         </thead>
-        <tbody>
-          {#each data.players as p (p.steam)}
-            {@const cls = startClass(p.side, data.switches)}
-            <tr>
-              <td class="name-cell {cls}">
-                {#if isSteam(p.steam)}
-                  <ProfileLink steam={p.steam} name={p.name} nav={spectra.navigate} variant="name-link" cls={cls} />
-                {:else}
-                  {p.name}
-                {/if}
-              </td>
-              <td>
-                <span class="chip {cls}">{p.side === 'ct' ? data.teams.ct : p.side === 't' ? data.teams.t : DASH}</span>
-              </td>
-              {#each COLUMNS as c (c.metric)}
-                {@const u = data.byMetric.get(c.metric)}
-                {@const best = isBest(c.metric, p.steam)}
-                <MetricTd
-                  pres={matchPres(u, p.steam)}
-                  format={(v) => fmtMetric(v, c.format)}
-                  words={STATE_WORD}
-                  title={u.error || (best ? S.match.scoreBest : '')}
-                  cls={best ? 'best' : ''}
-                />
-              {/each}
+        {#each blocks as b (b.side)}
+          <tbody class="team-block">
+            <tr class="team-head">
+              <th colspan={COLUMNS.length + 1} scope="colgroup">{headOf(b.side)}</th>
             </tr>
-          {/each}
-        </tbody>
+            {#each b.rows as p (p.steam)}
+              {@const cls = startClass(p.side, data.switches)}
+              <tr>
+                <td class="name-cell {cls}">
+                  {#if isSteam(p.steam)}
+                    <ProfileLink steam={p.steam} name={p.name} nav={spectra.navigate} variant="name-link" cls={cls} />
+                  {:else}
+                    {p.name}
+                  {/if}
+                </td>
+                {#each COLUMNS as c (c.metric)}
+                  {@const u = data.byMetric.get(c.metric)}
+                  {@const best = isBest(c.metric, p.steam)}
+                  <MetricTd
+                    pres={matchPres(u, p.steam)}
+                    format={(v) => fmtMetric(v, c.format)}
+                    words={STATE_WORD}
+                    title={u.error || (best ? S.match.scoreBest : '')}
+                    cls={best ? 'best' : ''}
+                  />
+                {/each}
+              </tr>
+            {/each}
+          </tbody>
+        {/each}
         <tfoot>
           {#each teamKeys as t (t.key)}
             <tr class="team-foot">
-              <th colspan="2" scope="row">{t.label()}</th>
+              <th colspan="1" scope="row">{t.label()}</th>
               {#each COLUMNS as c (c.metric)}
                 {#if TEAM_FOOT[c.metric]}
                   {@const tu = data.byMetric.get(TEAM_FOOT[c.metric])}
@@ -155,6 +169,11 @@
 </div>
 
 <style>
+  .trades-table tr.team-head th {
+    text-align: left;
+    font-weight: 600;
+    padding-top: 0.6rem;
+  }
   .trades-table tfoot th,
   .trades-table tfoot td {
     border-top: 1px solid var(--border, currentColor);
