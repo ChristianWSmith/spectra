@@ -80,6 +80,57 @@ test('groupZones keeps same-name pieces apart when another name lies between the
   assert.equal(groupZones(zones).length, 3);
 });
 
+test('groupZones merges same-name pieces across a gap with no other name between', () => {
+  const zones = [
+    { name: 'Upper', label: 'Upper', cz: 0, poly: square, cx: 5, cy: 5 },
+    { name: 'Upper', label: 'Upper', cz: 0, poly: [[14, 0], [24, 0], [24, 10], [14, 10]], cx: 19, cy: 5 },
+  ];
+  const groups = groupZones(zones);
+  assert.equal(groups.length, 1);
+  assert.equal(groups[0].pieces.length, 2);
+});
+
+test('groupZones keeps the same gap apart when a piece of another name sits in it', () => {
+  const zones = [
+    { name: 'Upper', label: 'Upper', cz: 0, poly: square, cx: 5, cy: 5 },
+    { name: 'Upper', label: 'Upper', cz: 0, poly: [[14, 0], [24, 0], [24, 10], [14, 10]], cx: 19, cy: 5 },
+    { name: 'Ramp', label: 'Ramp', cz: 0, poly: [[11, 2], [13, 2], [13, 8], [11, 8]], cx: 12, cy: 5 },
+  ];
+  const groups = groupZones(zones);
+  assert.equal(groups.length, 3);
+  assert.deepEqual(groups.map((g) => g.label), ['Upper', 'Upper', 'Ramp']);
+});
+
+test('groupZones still merges same-name pieces that overlap, whatever lies beside them', () => {
+  const zones = [
+    { name: 'Mid', label: 'Mid', cz: 0, poly: square, cx: 5, cy: 5 },
+    { name: 'Mid', label: 'Mid', cz: 0, poly: [[5, 5], [15, 5], [15, 15], [5, 15]], cx: 10, cy: 10 },
+    { name: 'Pit', label: 'Pit', cz: 0, poly: [[30, 0], [40, 0], [40, 10], [30, 10]], cx: 35, cy: 5 },
+  ];
+  const groups = groupZones(zones);
+  assert.equal(groups.length, 2);
+  assert.deepEqual(groups[0].pieces.map((z) => z.label), ['Mid', 'Mid']);
+});
+
+test('groupZones gap test: a piece of another name that only touches the gap does not block', () => {
+  // The gap box spans x 10..14, y 0..10; Ramp sits at x 14..16, beside it.
+  const zones = [
+    { name: 'Upper', label: 'Upper', cz: 0, poly: square, cx: 5, cy: 5 },
+    { name: 'Upper', label: 'Upper', cz: 0, poly: [[14, 0], [24, 0], [24, 10], [14, 10]], cx: 19, cy: 5 },
+    { name: 'Ramp', label: 'Ramp', cz: 0, poly: [[14, 0], [16, 0], [16, 10], [14, 10]], cx: 15, cy: 5 },
+  ];
+  assert.equal(groupZones(zones).length, 2);
+});
+
+test('groupZones merges separated same-name pieces that are apart on both axes when nothing lies between', () => {
+  // Diagonal pieces: the gap box is the rectangle between their nearest corners (x 10..20, y 10..20).
+  const zones = [
+    { name: 'Diag', label: 'Diag', cz: 0, poly: square, cx: 5, cy: 5 },
+    { name: 'Diag', label: 'Diag', cz: 0, poly: [[20, 20], [30, 20], [30, 30], [20, 30]], cx: 25, cy: 25 },
+  ];
+  assert.equal(groupZones(zones).length, 1);
+});
+
 test('groupZones keys on the name, not the label', () => {
   const zones = [
     { name: 'A', label: 'Shared', cz: null, poly: square, cx: 0, cy: 0 },
