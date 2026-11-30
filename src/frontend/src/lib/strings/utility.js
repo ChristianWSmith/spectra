@@ -105,7 +105,7 @@ export const utility = {
   sumHeThrown: "HE thrown",
   sumMolotovsThrown: "Molotovs and incendiaries thrown",
   sumDecoysThrown: "Decoys thrown",
-  sumFlashSuccess: "Flash success rate",
+  sumFlashSuccess: "Flash success rate %",
   sumBlindedPerFlash: "Enemies blinded per flash",
   sumBlindTimePerFlash: "Enemy blind time per flash (s)",
   sumBlindKills: "Blind kills",
