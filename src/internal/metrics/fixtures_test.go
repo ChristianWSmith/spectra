@@ -284,6 +284,36 @@ var builtinSeed = []struct {
 		rows:           8, wantValues: []float64{1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0}, wantLabels: eightLabels,
 	},
 	{
+		name: "career_trade_opps", expr: "SELECT :steam_id AS subject_key, '' AS dim, (SELECT CASE WHEN COUNT(*) = COUNT(value) THEN SUM(value) END FROM metric('match_trade_opps')) AS value WHERE EXISTS (SELECT 1 FROM metric('match_trade_opps'))",
+		scope: "profile", format: "int", shortName: "",
+		interpretation: "career trade metric (corpus values pinned by the known-answer test)",
+		rows:           8, wantValues: []float64{30, 60, 90, 120, 150, 180, 0, 0}, wantLabels: eightLabels,
+	},
+	{
+		name: "career_trade_kills", expr: "SELECT :steam_id AS subject_key, '' AS dim, (SELECT CASE WHEN COUNT(*) = COUNT(value) THEN SUM(value) END FROM metric('trade_kills')) AS value WHERE EXISTS (SELECT 1 FROM metric('trade_kills'))",
+		scope: "profile", format: "int", shortName: "",
+		interpretation: "career trade metric (corpus values pinned by the known-answer test)",
+		rows:           8, wantValues: []float64{3, 6, 9, 12, 15, 18, 21, 24}, wantLabels: eightLabels,
+	},
+	{
+		name: "career_trade_attempt_rate", expr: "SELECT :steam_id AS subject_key, '' AS dim, 1.0 * (SELECT CASE WHEN COUNT(*) = COUNT(value) THEN SUM(value) END FROM metric('trade_attempts')) / NULLIF((SELECT CASE WHEN COUNT(*) = COUNT(value) THEN SUM(value) END FROM metric('match_trade_opps')), 0) AS value WHERE EXISTS (SELECT 1 FROM metric('trade_attempts'))",
+		scope: "profile", format: "percent", shortName: "",
+		interpretation: "career trade metric (corpus values pinned by the known-answer test)",
+		rows:           8, wantValues: []float64{0.1, 0.1, 0.1, 0.1, 0.1, 0.1, math.NaN(), math.NaN()}, wantLabels: eightLabels,
+	},
+	{
+		name: "career_traded_deaths", expr: "SELECT :steam_id AS subject_key, '' AS dim, (SELECT CASE WHEN COUNT(*) = COUNT(value) THEN SUM(value) END FROM metric('traded_deaths')) AS value WHERE EXISTS (SELECT 1 FROM metric('traded_deaths'))",
+		scope: "profile", format: "int", shortName: "",
+		interpretation: "career trade metric (corpus values pinned by the known-answer test)",
+		rows:           8, wantValues: []float64{3, 6, 9, 12, 15, 18, 0, 0}, wantLabels: eightLabels,
+	},
+	{
+		name: "career_trade_rate_deaths", expr: "SELECT :steam_id AS subject_key, '' AS dim, 1.0 * (SELECT CASE WHEN COUNT(*) = COUNT(value) THEN SUM(value) END FROM metric('traded_deaths')) / NULLIF((SELECT CASE WHEN COUNT(*) = COUNT(value) THEN SUM(value) END FROM metric('match_trade_mate_deaths')), 0) AS value WHERE EXISTS (SELECT 1 FROM metric('traded_deaths'))",
+		scope: "profile", format: "percent", shortName: "",
+		interpretation: "career trade metric (corpus values pinned by the known-answer test)",
+		rows:           8, wantValues: []float64{0.5, 0.5, 0.5, 0.5, 0.5, 0.5, math.NaN(), math.NaN()}, wantLabels: eightLabels,
+	},
+	{
 		// D9: byte-identical expr to trade_rate at PROFILE scope — the
 		// cross-scope ref ban forbids referencing the match seed, so the
 		// join recomputes from the sources; same numbers here.
@@ -1425,6 +1455,12 @@ var builtinSeed = []struct {
 		scope: "match", partition: "", format: "int", shortName: "",
 		interpretation: "Per player per match: won (1 win, 0 otherwise). Input of the career Win % and Matches.",
 		rows:           0,
+	},
+	{
+		name: "match_trade_mate_deaths", expr: "SELECT ps.steam_id AS subject_key, '' AS dim, COALESCE(mto.mate_deaths, 0) AS value FROM player_stats ps LEFT JOIN match_trade_opps mto ON mto.match_id = ps.match_id AND mto.steam_id = ps.steam_id WHERE ps.match_id = :match_id AND ps.steam_id <> '' AND NOT is_bot_key(ps.steam_id)",
+		scope: "match", partition: "", format: "int", shortName: "",
+		interpretation: "per player per match: the deaths with a living teammate (match_trade_opps.mate_deaths, 0 with no row)",
+		rows:           8, wantAll: 0,
 	},
 	{
 		name: "match_trade_opps", expr: "SELECT ps.steam_id AS subject_key, '' AS dim, COALESCE(mto.opps, 0) AS value FROM player_stats ps LEFT JOIN match_trade_opps mto ON mto.match_id = ps.match_id AND mto.steam_id = ps.steam_id WHERE ps.match_id = :match_id AND ps.steam_id <> '' AND NOT is_bot_key(ps.steam_id)",

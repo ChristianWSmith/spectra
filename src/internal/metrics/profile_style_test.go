@@ -253,3 +253,64 @@ func styleMatchRows(t *testing.T, st *store.Store, expr string) []store.RawMetri
 	}
 	return rows
 }
+
+// Known-answer test for the career trade rows (the match Trades table's columns,
+// career scope). It reuses the style corpus above: one match, opportunities 1 for
+// each player, trade kills P 1 Q 1 R 0 S 0, traded deaths P 0 Q 1 R 0 S 1. The style
+// fixture leaves attempts and mate deaths at 0, so this test sets them:
+//
+//	attempts      P 1  Q 1  R 0  S 0
+//	mate_deaths   P 1  Q 2  R 0  S 1
+//
+// One match, so each career sum is the match value. Expected:
+//
+//	career_trade_opps             P 1  Q 1  R 1  S 1
+//	career_trade_kills            P 1  Q 1  R 0  S 0
+//	career_trade_attempt_rate     attempts / opps: P 1.0  Q 1.0  R 0.0  S 0.0
+//	career_traded_deaths          P 0  Q 1  R 0  S 1
+//	career_trade_rate_deaths      traded / mate deaths: P 0 / 1 = 0  Q 1 / 2 = 0.5
+//	                              R NULL (no mate deaths)  S 1 / 1 = 1.0
+func TestProfileTradeCareerKnownAnswer(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "trade.db")
+	st, err := store.Open(path)
+	if err != nil {
+		t.Fatalf("store.Open: %v", err)
+	}
+	t.Cleanup(func() {
+		_ = st.CloseRO()
+		_ = st.Close()
+	})
+	seedStyleFixture(t, path)
+	db, err := sql.Open("sqlite", path+"?_pragma=busy_timeout(5000)")
+	if err != nil {
+		t.Fatalf("open seed conn: %v", err)
+	}
+	set := map[string]struct{ attempts, mate int }{
+		styleP: {1, 1}, styleQ: {1, 2}, styleR: {0, 0}, styleS: {0, 1},
+	}
+	for steam, v := range set {
+		if _, err := db.Exec(`UPDATE match_trade_opps SET attempts = ?, mate_deaths = ? WHERE match_id = 1 AND steam_id = ?`, v.attempts, v.mate, steam); err != nil {
+			t.Fatalf("seed attempts: %v", err)
+		}
+	}
+	_ = db.Close()
+	cases := []struct {
+		name string
+		want map[string]*float64
+	}{
+		{"career_trade_opps", clutchDims(styleP+"|", 1, styleQ+"|", 1, styleR+"|", 1, styleS+"|", 1)},
+		{"career_trade_kills", clutchDims(styleP+"|", 1, styleQ+"|", 1, styleR+"|", 0, styleS+"|", 0)},
+		{"career_trade_attempt_rate", clutchDims(styleP+"|", 1.0, styleQ+"|", 1.0, styleR+"|", 0.0, styleS+"|", 0.0)},
+		{"career_traded_deaths", clutchDims(styleP+"|", 0, styleQ+"|", 1, styleR+"|", 0, styleS+"|", 1)},
+		{"career_trade_rate_deaths", clutchDims(styleP+"|", 0.0, styleQ+"|", 0.5, styleR+"|", nil, styleS+"|", 1.0)},
+	}
+	for _, c := range cases {
+		expr := clutchRunExpr(t, st, c.name, "", "")
+		storeMatchChain(t, st, expr, []int64{1})
+		var rows []store.RawMetricRow
+		for _, who := range []string{styleP, styleQ, styleR, styleS} {
+			rows = append(rows, rawPreviewSteamRows(t, st, expr, who)...)
+		}
+		wantClutch(t, c.name, clutchValues(rows, ""), c.want)
+	}
+}

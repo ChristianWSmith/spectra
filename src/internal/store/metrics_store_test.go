@@ -92,6 +92,11 @@ var schemaSeededBuiltins = map[string]struct{ scope, format, shortName string }{
 	// 4.7 utility career rows (2026-11-29): the P7 Utility panel's career set.
 	"career_flash_success_rate":         {"profile", "percent", ""},
 	"career_enemies_blinded_per_flash":  {"profile", "float2", ""},
+	"career_trade_opps":                 {"profile", "int", ""},
+	"career_trade_kills":                {"profile", "int", ""},
+	"career_trade_attempt_rate":         {"profile", "percent", ""},
+	"career_traded_deaths":              {"profile", "int", ""},
+	"career_trade_rate_deaths":          {"profile", "percent", ""},
 	"career_team_flash_rate":            {"profile", "float2", ""},
 	"career_enemy_blind_time_per_flash": {"profile", "float2", ""},
 	"career_blind_kills":                {"profile", "int", ""},
@@ -418,34 +423,35 @@ var schemaSeededBuiltins = map[string]struct{ scope, format, shortName string }{
 	"raw_player_round_deaths": {"match", "int", ""},
 	// per-match inputs of the per-player profile metrics (ruling 48): one
 	// row per player per match, the splits carry the map/side/weapon dim.
-	"match_won":              {"match", "int", ""},
-	"match_trade_opps":       {"match", "int", ""},
-	"match_clutch_wins":      {"match", "int", ""},
-	"match_clutch_win_rate":  {"match", "percent", ""},
-	"match_kast_flags":       {"match", "int", ""},
-	"match_rounds":           {"match", "int", ""},
-	"match_map_won":          {"match", "int", ""},
-	"match_map_rounds":       {"match", "int", ""},
-	"match_map_damage":       {"match", "int", ""},
-	"match_map_kills":        {"match", "int", ""},
-	"match_map_deaths":       {"match", "int", ""},
-	"match_side_rounds":      {"match", "int", ""},
-	"match_side_won":         {"match", "int", ""},
-	"match_side_kast":        {"match", "int", ""},
-	"match_side_kills":       {"match", "int", ""},
-	"match_side_deaths":      {"match", "int", ""},
-	"match_side_plus_minus":  {"match", "int", ""},
-	"match_side_dmg":         {"match", "int", ""},
-	"match_weapon_kills":     {"match", "int", ""},
-	"match_weapon_headshots": {"match", "int", ""},
-	"match_weapon_damage":    {"match", "int", ""},
-	"match_weapon_shots":     {"match", "int", ""},
-	"match_weapon_hits":      {"match", "int", ""},
-	"match_weapon_accuracy":  {"match", "percent", ""},
-	"match_weapon_hs_pct":    {"match", "percent", ""},
-	"match_weapon_dpr":       {"match", "float1", ""},
-	"match_kill_matrix":      {"match", "int", ""},
-	"match_killed_by_matrix": {"match", "int", ""},
+	"match_won":               {"match", "int", ""},
+	"match_trade_opps":        {"match", "int", ""},
+	"match_trade_mate_deaths": {"match", "int", ""},
+	"match_clutch_wins":       {"match", "int", ""},
+	"match_clutch_win_rate":   {"match", "percent", ""},
+	"match_kast_flags":        {"match", "int", ""},
+	"match_rounds":            {"match", "int", ""},
+	"match_map_won":           {"match", "int", ""},
+	"match_map_rounds":        {"match", "int", ""},
+	"match_map_damage":        {"match", "int", ""},
+	"match_map_kills":         {"match", "int", ""},
+	"match_map_deaths":        {"match", "int", ""},
+	"match_side_rounds":       {"match", "int", ""},
+	"match_side_won":          {"match", "int", ""},
+	"match_side_kast":         {"match", "int", ""},
+	"match_side_kills":        {"match", "int", ""},
+	"match_side_deaths":       {"match", "int", ""},
+	"match_side_plus_minus":   {"match", "int", ""},
+	"match_side_dmg":          {"match", "int", ""},
+	"match_weapon_kills":      {"match", "int", ""},
+	"match_weapon_headshots":  {"match", "int", ""},
+	"match_weapon_damage":     {"match", "int", ""},
+	"match_weapon_shots":      {"match", "int", ""},
+	"match_weapon_hits":       {"match", "int", ""},
+	"match_weapon_accuracy":   {"match", "percent", ""},
+	"match_weapon_hs_pct":     {"match", "percent", ""},
+	"match_weapon_dpr":        {"match", "float1", ""},
+	"match_kill_matrix":       {"match", "int", ""},
+	"match_killed_by_matrix":  {"match", "int", ""},
 	// profile scope, DESIGN.md 4.8 aim rows (2026-11-28): all time, addressed per player.
 	"aim_accuracy":              {"profile", "percent", ""},
 	"aim_crosshair_median_deg":  {"profile", "float1", ""},
@@ -857,12 +863,12 @@ func TestListMetricsPageWindowsTileListOrder(t *testing.T) {
 	}
 
 	ref := metricRowsRef(t, s)
-	if len(ref) != 575 {
-		t.Fatalf("reference list = %d rows, want 575 (342 builtins + 230 user + 3 plugin)", len(ref))
+	if len(ref) != 581 {
+		t.Fatalf("reference list = %d rows, want 581 (348 builtins + 230 user + 3 plugin)", len(ref))
 	}
 	sizes, got := walkMetricPage(t, s, "", "", "", 0, ListMetricsPageSize)
-	if len(sizes) != 6 || sizes[0] != 100 || sizes[1] != 100 || sizes[2] != 100 || sizes[3] != 100 || sizes[4] != 100 || sizes[5] != 75 {
-		t.Errorf("window sizes = %v, want [100 100 100 100 100 75] (575 rows; the last window starts at 500)", sizes)
+	if len(sizes) != 6 || sizes[0] != 100 || sizes[1] != 100 || sizes[2] != 100 || sizes[3] != 100 || sizes[4] != 100 || sizes[5] != 81 {
+		t.Errorf("window sizes = %v, want [100 100 100 100 100 81] (581 rows; the last window starts at 500)", sizes)
 	}
 	if !sameIDs(metricIDs(got), metricIDs(ref)) {
 		t.Errorf("paged ids diverge from the ListMetrics reference order")
@@ -959,19 +965,19 @@ func TestListMetricsPageCursorPositions(t *testing.T) {
 	for i := range 250 {
 		seedUserMetric(t, s, fmt.Sprintf("c%03d", i), "")
 	}
-	ref := metricIDs(metricRowsRef(t, s)) // 342 builtins + 250 users
+	ref := metricIDs(metricRowsRef(t, s)) // 348 builtins + 250 users
 
-	// Cursor at the 100th row in order → the remaining 492 (342 builtins +
-	// 250 users − 100; the window limit must clear the remainder: 500 > 492).
+	// Cursor at the 100th row in order → the remaining 498 (348 builtins +
+	// 250 users − 100; the window limit must clear the remainder: 500 > 498).
 	page, err := s.ListMetricsPage("", "", "", ref[99], 500)
 	if err != nil {
 		t.Fatalf("ListMetricsPage(mid): %v", err)
 	}
-	if len(page.Rows) != 492 || page.HasNext {
-		t.Errorf("mid cursor → %d rows, HasNext=%v; want 492, false", len(page.Rows), page.HasNext)
+	if len(page.Rows) != 498 || page.HasNext {
+		t.Errorf("mid cursor → %d rows, HasNext=%v; want 498, false", len(page.Rows), page.HasNext)
 	}
 	if !sameIDs(metricIDs(page.Rows), ref[100:]) {
-		t.Errorf("mid cursor rows = %v…, want the 492 ids after the cursor", metricIDs(page.Rows)[:3])
+		t.Errorf("mid cursor rows = %v…, want the 498 ids after the cursor", metricIDs(page.Rows)[:3])
 	}
 
 	// Cursor at the last row → an empty window, no successor.
@@ -1132,9 +1138,9 @@ func TestListMetricsPageOriginFilter(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("ReplacePluginMetrics: %v", err)
 	}
-	ref := metricRowsRef(t, s) // 342 builtins + 5 user + 2 plugin
-	if len(ref) != 349 {
-		t.Fatalf("reference = %d rows, want 349 (342 builtins + 5 user + 2 plugin)", len(ref))
+	ref := metricRowsRef(t, s) // 348 builtins + 5 user + 2 plugin
+	if len(ref) != 355 {
+		t.Fatalf("reference = %d rows, want 355 (348 builtins + 5 user + 2 plugin)", len(ref))
 	}
 
 	// Every filter value in ONE window: exactly its checked set, in the
