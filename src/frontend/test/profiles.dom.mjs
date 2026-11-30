@@ -192,7 +192,7 @@ bindings.ProfileService.GetProfile = () =>
     history: [
       {
         matchId: 1, extractedAt: '2026-03-03T10:00:00Z', map: 'de_cache', win: true,
-        scoreCT: 13, scoreT: 8, startSide: 'ct', kills: 10, deaths: 5, assists: 2,
+        side: 'ct', scoreCT: 13, scoreT: 8, startSide: 'ct', kills: 10, deaths: 5, assists: 2,
         adr: 40, kastPct: 70,
       },
       {
@@ -200,7 +200,7 @@ bindings.ProfileService.GetProfile = () =>
         // triple is a stored `assists` metric row now, and this match
         // carries no fresh one (never a fabricated 0).
         matchId: 2, extractedAt: '2026-03-01T10:00:00Z', map: 'de_mirage', win: false,
-        scoreCT: 10, scoreT: 13, startSide: 't', kills: 5, deaths: 12, assists: null,
+        side: 'ct', scoreCT: 10, scoreT: 13, startSide: 't', kills: 5, deaths: 12, assists: null,
         adr: 35, kastPct: 60,
       },
     ],
