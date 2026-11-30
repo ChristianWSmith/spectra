@@ -163,7 +163,7 @@ instead.`,
     id: 'understanding-a-match',
     title: 'Understanding a match',
     blocks: `A match page opens from any Library row — or from the **Match** sidebar tab, which goes
-back to the last match you had open. It is a header, a row of tabs, and the round strip at the top of the Rounds tab.
+back to the last match you had open. It is a header and a row of tabs.
 
 # The header
 
@@ -173,32 +173,27 @@ and the match's status chip. If the import produced warnings, a dismissible **Im
 panel lists them — a very long list shows its opening entries and says how many more there are;
 when there are none it says *None — this demo imported cleanly.*
 
-# The round strip
-
-One cell per round, the first item on the Rounds tab, above its table: tinted by the side that won, with an arrow pointing at the
-team that won it (so the arrow follows the team across the halftime side switch), and separators
-at halftime, at the regulation/overtime boundary and every few overtime rounds. Click a cell to
-open that round.
-
 # The tabs
 
-**Overview · Scoreboard · Rounds · Economy · Utility · Combat · Heatmaps · Reports.**
+**Overview · Scoreboard · Rounds · Economy · Combat · Utility · Positioning · Aim · Reports.**
 The tab you are on travels with you: open a round, a comparison, the replay or a player's
 profile from a tab, go back, and you land on that same tab again.
 
-**Overview** — the headline cards (**Top fragger**, **Best ADR**, **Most util**, **Entry
-opens** and **Most MVPs**; each card names that stat's leading player beside that player's
-stored value, and a card with no one to name shows no player), the team comparison beside the
-observations about it, and the top three players by plus-minus. The rosters with K/D/A and ADR
-are on the Scoreboard tab, under the scoreboard. Clicking a card opens the replay with the camera on
-that player; clicking a player's name opens their profile.
+**Overview** — five top-player cards. Each card is one player, picked by the z-score over the
+favourable stats (kills, deaths and assists per round, ADR, KAST %, opening success, trade rate and
+clutch wins), with ADR breaking ties. The card names the player and their team, then shows the two
+favourable stats where that player's z-score is highest: each with its stored value and a small bar
+for its share of the lobby's best. A player's name opens their profile. The rosters with K/D/A and
+ADR sit under the cards. Where no player can be ranked, the cards are replaced by a line that
+states why.
 
 **Scoreboard** — one row per human player (bots never appear here). Each team is a block under a
-header that names the team and its score. The columns are name and score, then the core set:
-kills, deaths, damage, MVPs, assists, ADR, KAST%, HS% and plus-minus. The **Columns** control
-above the table shows or hides the other metrics: K/D, KDA, utility damage, the multi-kill counts
-(2K to 5K), opening kills and opening deaths, trade kills and best streak. The rosters with K/D/A
-and ADR sit under the scoreboard. It opens sorted by kills, highest first. Click a header to sort on it. A newly clicked column becomes the
+header that names the team and its score. The columns are name, then kills, deaths, assists,
+damage, utility damage, ADR, KAST%, HS%, K/D, KDA, plus-minus, the multi-kill counts (2K to 5K),
+opening kills, opening deaths, opening plus-minus, trade kills and best streak. They are always
+all shown, with no column control. The **Side** filter above the table shows both sides, T only or
+CT only; under a side, each figure is that side's own, and a player with no rounds on that side is
+hidden. It opens sorted by kills, highest first. Click a header to sort on it. A newly clicked column becomes the
 main sort, and the columns you sorted on before break its ties; clicking the main column again reverses it. The
 list starts sorted by kills, highest first. A dash is a stat with no value for that player. A word such as
 *Calculating* or *Out of date* stands in for a value that is being worked out or is stale.
@@ -240,9 +235,9 @@ out* — a dotted header or an **inferred** badge means calculated, with the rul
 - **Kill tags** — every detected kill, one row per kill, filtered through a **Kind** dropdown of checkboxes — **opening** / **trade** / **traded** / **untraded** (one kill can carry several; checked kinds combine as OR, so a kill matching any of them shows, and the closed dropdown states the current selection, reading **All kinds** whenever nothing narrows the list) and by a **Round** dropdown beside it — round 1 is selected by default, **All rounds** shows every kill, and each round option is labelled by its scoreline (**RD7 | 4-3**), with the killer and victim, distance, and a ▶ that follows the *killer*. With no kind checked — the default — no kind filter applies, so every kill of the selected round shows.
 - **Clutches** — the detected 1vN situations (found by counting who is still alive when a side drops to one player), with size, player, outcome, bomb state and HP left; **won** / **lost** toggles filter the list, and ▶ follows the lone player.
 
-# Heatmaps
+# Positioning
 
-Pick a **Kind**, choose **Floor** (on multi-floor maps), narrow by **Player**, **Side** and a
+The Positioning tab is the heatmap view. Pick a **Kind**, choose **Floor** (on multi-floor maps), narrow by **Player**, **Side** and a
 round range, then press **Generate** — heatmaps are computed on demand, and changing a control marks
 the one on screen as needing a **Regenerate**. The filter controls sit on the map card itself,
 and **Generate** waits in the card's bottom-right corner from the first open onward — beside
