@@ -1176,12 +1176,12 @@ const matrixOf = (table) => {
 const km = matrixOf(duelMatrix());
 check('kill matrix: the killer-by-victim header, with the stored kills as the row total',
   JSON.stringify(km.head) === JSON.stringify(['Killer / victim', 'Alice', 'Alpha', 'Bravo', 'Charlie', 'Delta', 'Echo', 'Kills']), JSON.stringify(km.head));
-check('kill matrix: the stored cells, the blank diagonal, a dash for no kills, and the stored kills per killer',
+check('kill matrix: the stored cells, each with the killed-by share beneath it where stored (the victim\'s deaths by that killer), the blank diagonal, a dash for no kills, and the stored kills per killer',
   JSON.stringify(km.body) === JSON.stringify([
     ['Alice', '', '—', '—', '—', '—', '—', '4'],
-    ['Alpha', '—', '', '3', '2', '4', '—', '20'],
-    ['Bravo', '—', '1', '', '5', '—', '—', '12'],
-    ['Charlie', '—', '2', '6', '', '3', '—', '20'],
+    ['Alpha', '—', '', '3 100%', '2', '4', '—', '20'],
+    ['Bravo', '—', '1 50%', '', '5', '—', '—', '12'],
+    ['Charlie', '—', '2 25%', '6', '', '3', '—', '20'],
     ['Delta', '—', '1', '—', '—', '', '—', '5'],
     ['Echo', '—', '3', '—', '—', '—', '', '3'],
   ]), JSON.stringify(km.body));
@@ -1189,7 +1189,7 @@ check('kill matrix: the footer is the stored deaths per victim, not the sum of t
 check('kill matrix: six diagonal cells, blank', km.diag === 6, String(km.diag));
 // CR3-040: the duel grid is grouped by team (a team header row per block: Alpha Squad, team_Charlie, then Other),
 // and every row and column name is a profile link (a name-link button) in its team's colour.
-const duelHeads = [...duelMatrix().querySelectorAll('tbody tr.team-head th')].map((th) => text(th) + '|' + th.className);
+const duelHeads = [...duelMatrix().querySelectorAll('tbody tr.team-head th')].map((th) => text(th) + '|' + th.className.replace(/\s*svelte-\w+/g, ''));
 check('CR3-040: the duel grid has a team block per team, named by it (Alpha Squad, team_Charlie, Other)',
   JSON.stringify(duelHeads) === JSON.stringify(['Alpha Squad|team-a', 'team_Charlie|team-b', 'Other|']), JSON.stringify(duelHeads));
 const duelRowNames = [...duelMatrix().querySelectorAll('tbody th[scope="row"]')].map((th) => [th.className, th.querySelector('button.name-link')?.className || '']);

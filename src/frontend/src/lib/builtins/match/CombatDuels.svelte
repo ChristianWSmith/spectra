@@ -1,7 +1,7 @@
 <script>
   import { ProfileLink } from 'spectra/helpers';
   import { namesOf, rosterOf, whileCurrent, S, fmtMetric, sideSwitchesOf, isSteam } from 'spectra/helpers';
-  import { readFrameBase, sideClassOf, teamClass, readUnit, readDimUnit, dimPres, matchPres, STATE_WORD, MetricTd, DASH } from 'spectra/helpers';
+  import { readFrameBase, sideClassOf, teamClass, readUnit, readDimUnit, dimPres, matchPres, STATE_WORD, MetricTd, MetricCell, DASH } from 'spectra/helpers';
 
   // Combat · Openings and Duels (M6, DESIGN 6.8; CR-052, CR-050). Two sub-tabs, one panel each. The openings
   // table: one row per player, with the stored opening attempt, success, death and traded-death rates, and the
@@ -26,6 +26,9 @@
   // The duel grid: the kill matrix (subject = killer, dim = victim) with its stored kill and death totals.
   const KILL_GRID = { metric: 'match_kill_matrix', corner: S.combat.matrixCornerKill, format: 'int', rowTotal: 'kills', colTotal: 'deaths', rowLabel: S.combat.totalKills, colLabel: S.combat.totalDeaths };
   const TOTALS = ['kills', 'deaths'];
+  // The killed-by share in each duel cell: the share of the victim's deaths the killer made (subject = victim,
+  // dim = killer), shown beneath the kill count.
+  const PAIR_SHARE = 'match_pair_share';
   const SIDE_RANK = { ct: 0, t: 1 };
 
   let data = $state(null);
@@ -36,6 +39,7 @@
     return {
       g,
       u: data.gridUnits.get(g.metric),
+      shareU: data.gridUnits.get(PAIR_SHARE),
       rowTu: g.rowTotal ? data.totalUnits.get(g.rowTotal) : null,
       colTu: g.colTotal ? data.totalUnits.get(g.colTotal) : null,
     };
@@ -53,7 +57,7 @@
       Promise.all(readFrameBase(spectra)),
       readAll(RATES.map((c) => c.metric), readUnit),
       readAll(SIDE_METRICS, readDimUnit),
-      readAll([KILL_GRID.metric], readDimUnit),
+      readAll([KILL_GRID.metric, PAIR_SHARE], readDimUnit),
       readAll(TOTALS, readUnit),
     ]);
     const [roster, teamRows, switchRows] = base;
@@ -151,6 +155,7 @@
     {#if grid}
     {@const g = grid.g}
     {@const u = grid.u}
+    {@const shareU = grid.shareU}
     {@const rowTu = grid.rowTu}
     {@const colTu = grid.colTu}
     <div class="table-scroll">
@@ -190,7 +195,10 @@
                   {#if c.steam === r.steam}
                     <td class="num diag"></td>
                   {:else}
-                    <MetricTd pres={dimPres(u, r.steam, c.steam)} format={(v) => fmtMetric(v, g.format)} words={STATE_WORD} title={u.error} />
+                    {@const sh = dimPres(shareU, c.steam, r.steam)}
+                    <td class="num" title={u.error || undefined}>
+                      <MetricCell pres={dimPres(u, r.steam, c.steam)} format={(v) => fmtMetric(v, g.format)} words={STATE_WORD} />{#if sh.kind === 'value'}<span class="duel-share" title={shareU.doc || PAIR_SHARE}>{' '}{fmtMetric(sh.value, 'percent')}</span>{/if}
+                    </td>
                   {/if}
                 {/each}
                 {#if rowTu}
@@ -225,5 +233,10 @@
   }
   .duel-matrix td.diag {
     background: transparent;
+  }
+  .duel-share {
+    display: block;
+    font-size: 0.8em;
+    opacity: 0.75;
   }
 </style>
