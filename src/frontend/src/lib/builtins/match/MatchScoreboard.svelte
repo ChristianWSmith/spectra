@@ -33,6 +33,7 @@
     ['five_k', S.match.score5k, 'int'],
     ['entry_kills', S.match.scoreOpenK, 'int'],
     ['entry_deaths', S.match.scoreOpenD, 'int'],
+    ['entry_plus_minus', S.match.scoreOpenPm, 'int'],
     ['trade_kills', S.match.scoreTrade, 'int'],
     ['best_streak', S.match.scoreStreak, 'int'],
   ];

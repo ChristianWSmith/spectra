@@ -160,11 +160,11 @@ const PLAYERS = [
 
 // Per-player stored values (metric name → value). Echo has no trade_kills row.
 const STATS = {
-  [ALPHA]: { kills: 20, deaths: 10, plus_minus: 10, assists: 3, adr: 90.5, total_damage: 1800, utility_damage: 150, mvps: 2, entry_kills: 4, entry_deaths: 1, kast: 0.75, hs_pct: 0.5, kd: 2, kda: 2.3, two_k: 2, three_k: 1, four_k: 0, five_k: 0, trade_kills: 2, best_streak: 3 },
-  [BRAVO]: { kills: 12, deaths: 14, plus_minus: -2, assists: 1, adr: 64.2, total_damage: 1100, utility_damage: 1200, mvps: 0, entry_kills: 0, entry_deaths: 2, kast: 0.6, hs_pct: 0.25, kd: 0.86, kda: 0.93, two_k: 1, three_k: 0, four_k: 0, five_k: 0, trade_kills: 0, best_streak: 1 },
-  [CHARLIE]: { kills: 20, deaths: 15, plus_minus: 5, assists: 4, adr: 80, total_damage: 1500, utility_damage: 300, mvps: 1, entry_kills: 1, entry_deaths: 3, kast: 0.7, hs_pct: 0.4, kd: 1.33, kda: 1.6, two_k: 3, three_k: 0, four_k: 0, five_k: 0, trade_kills: 1, best_streak: 2 },
-  [DELTA]: { kills: 5, deaths: 16, plus_minus: -11, assists: 0, adr: 30, total_damage: 500, utility_damage: 40, mvps: 0, entry_kills: 0, entry_deaths: 1, kast: 0.4, hs_pct: 0, kd: 0.31, kda: 0.31, two_k: 0, three_k: 0, four_k: 0, five_k: 0, trade_kills: 0, best_streak: 0 },
-  [ECHO]: { kills: 3, deaths: 4, plus_minus: 0, assists: 0, adr: 10, total_damage: 200, utility_damage: 0, mvps: 0, entry_kills: 0, entry_deaths: 0, kast: 0.2, hs_pct: 0, kd: 0.75, kda: 0.75, two_k: 0, three_k: 0, four_k: 0, five_k: 0, best_streak: 0 },
+  [ALPHA]: { kills: 20, deaths: 10, plus_minus: 10, assists: 3, adr: 90.5, total_damage: 1800, utility_damage: 150, mvps: 2, entry_kills: 4, entry_deaths: 1, entry_plus_minus: 3, kast: 0.75, hs_pct: 0.5, kd: 2, kda: 2.3, two_k: 2, three_k: 1, four_k: 0, five_k: 0, trade_kills: 2, best_streak: 3 },
+  [BRAVO]: { kills: 12, deaths: 14, plus_minus: -2, assists: 1, adr: 64.2, total_damage: 1100, utility_damage: 1200, mvps: 0, entry_kills: 0, entry_deaths: 2, entry_plus_minus: -2, kast: 0.6, hs_pct: 0.25, kd: 0.86, kda: 0.93, two_k: 1, three_k: 0, four_k: 0, five_k: 0, trade_kills: 0, best_streak: 1 },
+  [CHARLIE]: { kills: 20, deaths: 15, plus_minus: 5, assists: 4, adr: 80, total_damage: 1500, utility_damage: 300, mvps: 1, entry_kills: 1, entry_deaths: 3, entry_plus_minus: -2, kast: 0.7, hs_pct: 0.4, kd: 1.33, kda: 1.6, two_k: 3, three_k: 0, four_k: 0, five_k: 0, trade_kills: 1, best_streak: 2 },
+  [DELTA]: { kills: 5, deaths: 16, plus_minus: -11, assists: 0, adr: 30, total_damage: 500, utility_damage: 40, mvps: 0, entry_kills: 0, entry_deaths: 1, entry_plus_minus: -1, kast: 0.4, hs_pct: 0, kd: 0.31, kda: 0.31, two_k: 0, three_k: 0, four_k: 0, five_k: 0, trade_kills: 0, best_streak: 0 },
+  [ECHO]: { kills: 3, deaths: 4, plus_minus: 0, assists: 0, adr: 10, total_damage: 200, utility_damage: 0, mvps: 0, entry_kills: 0, entry_deaths: 0, entry_plus_minus: 0, kast: 0.2, hs_pct: 0, kd: 0.75, kda: 0.75, two_k: 0, three_k: 0, four_k: 0, five_k: 0, best_streak: 0 },
 };
 
 // The M8 utility summary's stored values (the match-scope utility metrics). Echo has no
@@ -293,7 +293,7 @@ const DUEL_NAMES = [
 
 // The metric catalog the read API resolves names through.
 const DEF_NAMES = [
-  'kills', 'deaths', 'assists', 'adr', 'total_damage', 'utility_damage', 'mvps', 'entry_kills', 'entry_deaths',
+  'kills', 'deaths', 'assists', 'adr', 'total_damage', 'utility_damage', 'mvps', 'entry_kills', 'entry_deaths', 'entry_plus_minus',
   'kast', 'hs_pct', 'kd', 'kda', 'plus_minus', 'two_k', 'three_k', 'four_k', 'five_k', 'trade_kills', 'best_streak',
   'top_fragger', 'best_adr', 'most_util', 'entry_opens', 'most_mvps',
   'match_kpr', 'match_kpr_z', 'match_kast_z',
@@ -585,8 +585,8 @@ console.log('C. scoreboard, default layout (match 7)');
 root = await mountPanel({ source: panels.SCOREBOARD_SOURCE, context: MATCH, props: BACK });
 const hs = headers(root);
 // No column toggles: every column is shown, in its order. The Columns control is gone.
-check('every column shown by default, in the order: name, K, D, A, DMG, Util, ADR, KAST, HS, K/D, KDA, +/-, 2K-5K, Open K, Open D, Trade, Streak',
-  JSON.stringify(hs) === JSON.stringify(['Name', 'K', 'D', 'A', 'DMG', 'Util', 'ADR', 'KAST %', 'HS %', 'K/D', 'KDA', '+/-', '2K', '3K', '4K', '5K', 'Open K', 'Open D', 'Trade', 'Streak']),
+check('every column shown by default, in the order: name, K, D, A, DMG, Util, ADR, KAST, HS, K/D, KDA, +/-, 2K-5K, Open K, Open D, Open +/-, Trade, Streak',
+  JSON.stringify(hs) === JSON.stringify(['Name', 'K', 'D', 'A', 'DMG', 'Util', 'ADR', 'KAST %', 'HS %', 'K/D', 'KDA', '+/-', '2K', '3K', '4K', '5K', 'Open K', 'Open D', 'Open +/-', 'Trade', 'Streak']),
   JSON.stringify(hs));
 check('no Columns control is drawn', root.querySelector('.scoreboard-columns') === null);
 let rows = tableRows(root);
@@ -604,6 +604,9 @@ check('no per-row team chip is drawn', root.querySelector('tbody tr td .chip') =
 check('a metric that was hidden before (K/D, KDA, 4K, Trade) is shown: a stored value, a zero, a dash for a missing one',
   rows[0][hs.indexOf('K/D')] === '2.00' && rows[0][hs.indexOf('KDA')] === '2.30' && rows[0][hs.indexOf('4K')] === '0' && rows[4][hs.indexOf('Trade')] === '—',
   JSON.stringify(rows[0]) + ' ' + JSON.stringify(rows[4]));
+
+check('Open +/-: each stored value as a plain int (no plus sign), Alpha 3, Bravo -2, Charlie -2, Delta -1, Echo 0',
+  rows.map((r) => r[hs.indexOf('Open +/-')]).join('|') === '3|-2|-2|-1|0', rows.map((r) => r[hs.indexOf('Open +/-')]).join('|'));
 
 // --- D. sorting by a header ---------------------------------------------------------
 console.log('D. header sort');
@@ -650,7 +653,7 @@ const ths = [...root.querySelectorAll('thead th')];
 check('Name says what a click does, and carries no formula', ths[0].title.startsWith('Sort by '), ths[0].title);
 const metricThs = ths.slice(1);
 check('every shown metric header has its formula as its tooltip',
-  metricThs.length === 19 && metricThs.every((th) => /^Formula of [a-z_]+$/.test(th.title)),
+  metricThs.length === 20 && metricThs.every((th) => /^Formula of [a-z_]+$/.test(th.title)),
   metricThs.map((th) => th.title).join('|'));
 const dHead = ths.find((th) => text(th) === 'D');
 check('the D header names the deaths formula', dHead && dHead.title === 'Formula of deaths', dHead && dHead.title);
