@@ -91,6 +91,11 @@
      style-m3b.css under [data-theme="light"]. */
   --team-start-ct: #93a4ec;
   --team-start-t: #ff904d;
+  /* Chart TEAM colours (owner ruling R5): yellow and magenta name the two teams. A team is
+     keyed by its FINAL side (team-a = the team that ends on CT, team-b = the team that ends on
+     T); CT and T stay SIDE-only. Dark-theme contrast on the panel (#181818): 9.6:1 and 3.8:1. */
+  --team-a: #e8b923;
+  --team-b: #c2409a;
   --success: #4caf7d;
   --danger: #e05b5b;
   /* Semantic info hue — the kill tag `traded` chip (the answered-death
@@ -265,6 +270,15 @@ textarea.mono {
 
 :root .team-start-t {
   color: var(--team-start-t);
+}
+
+/* Chart team colour for legend text (R5): the team-a / team-b tokens. */
+:root .team-a {
+  color: var(--team-a);
+}
+
+:root .team-b {
+  color: var(--team-b);
 }
 
 /* Side colors for PER-ROUND name surfaces — the side a player had in THAT

@@ -230,6 +230,7 @@ export const BUILTIN_HELPERS = Object.freeze({
     activateOnKey: 'keyboard activation of a clickable row (Enter, and Space unless enterOnly)',
     whenCurrent: 'a promise callback that runs only while its load is current',
     readMetrics: 'read several stored metrics by name, a failed read shown as its own state',
+    chartToken: 'a CSS colour token of the page, read for a chart (re-read on a theme switch)',
     SQL_FACTS: 'the stored facts read of the details panel',
     SQL_ROUNDS: 'the rounds read of the rounds panel',
     SQL_SWITCHES: 'the side-switch count read',

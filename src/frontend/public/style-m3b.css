@@ -880,6 +880,11 @@ label.filt-lab {
      white surface (≥ 5:1 contrast; the dark values are ~7:1). */
   --team-start-ct: #3d4dbf;
   --team-start-t: #b04f12;
+  /* Chart TEAM colours, light theme (R5). The dark yellow #e8b923 is 1.84:1 on white, below
+     the 3:1 graphics minimum, so the light token is darkened to #8a6d00 (4.92:1 on white,
+     4.63:1 on the panel #f8f8f8). Magenta #c2409a is 4.67:1 on white and kept as is. */
+  --team-a: #8a6d00;
+  --team-b: #c2409a;
   --success: #2e8156; /* was #2f8558: 4.28:1 on panel */
   --danger: #c94040;
   --info: #6d3fd4;
