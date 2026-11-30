@@ -1249,7 +1249,7 @@ check('the summary rows keep their values once expanded', JSON.stringify(subPlay
 check('time to damage by weapon is lower-is-better within each weapon: Alpha (AWP), Charlie (AK-47)', subBest('TTD (ms)') === 'Alpha/AWP|Charlie/AK-47', subBest('TTD (ms)'));
 check('time to kill by weapon is lower-is-better within each weapon: Alpha (AK-47), Delta (AWP)', subBest('TTK (ms)') === 'Alpha/AK-47|Delta/AWP', subBest('TTK (ms)'));
 check('the per-weapon header tooltip is the full name, then its formula', [...aimSub.querySelectorAll('thead th')][8].title === 'Time to damage (ms): Formula of match_aim_ttd_ms_by_weapon', [...aimSub.querySelectorAll('thead th')][8].title);
-check('no coverage notice: the only muted note is the approximation', root.querySelectorAll('.muted').length === 1, String(root.querySelectorAll('.muted').length));
+check('CR3-082: the Weapons sub-tab shows no approximation notice (no muted note at all)', root.querySelectorAll('.muted').length === 0 && !text(root).includes(S.profiles.aimApproxNotice), String(root.querySelectorAll('.muted').length));
 
 // --- P. the M9/MA-01 Positioning view: the radar with the zone layer, the player and metric controls, and the
 //        chosen player's zone values (one row per zone, four stored columns, the best marks within the column) ----

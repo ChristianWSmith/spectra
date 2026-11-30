@@ -227,7 +227,10 @@
 
 <div class="aim-view">
   <h2>{S.match.aimHeading}</h2>
-  <p class="muted">{S.profiles.aimApproxNotice}</p>
+  <!-- The approximation notice (CR3-082: the Weapons sub-tab shows none) -->
+  {#if sub !== 'weapons'}
+    <p class="muted">{S.profiles.aimApproxNotice}</p>
+  {/if}
   <div class="table-scroll">
     {#if data && sub === 'weapons'}
       {#if data.weaponPlayers.length === 0}
