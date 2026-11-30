@@ -177,6 +177,30 @@ func TestUtilityUnusedAtDeathByKindKnownAnswer(t *testing.T) {
 	}
 }
 
+// The match item totals (CR3-050): the value held at every counted death summed
+// over the match, not divided by the deaths. A has 2 deaths; B has none, so B's
+// total is 0 rather than NULL.
+func TestUtilityUnusedItemTotalsKnownAnswer(t *testing.T) {
+	st := thrownStore(t)
+	f := func(v float64) *float64 { return &v }
+	cases := []struct {
+		name string
+		want *float64
+	}{
+		{"match_unused_smoke_total", f(600)},
+		{"match_unused_decoy_total", f(50)},
+		{"match_unused_molotov_total", f(400)},
+		{"match_unused_he_total", f(0)},
+		{"match_unused_incendiary_total", f(0)},
+		{"match_unused_utility_total", f(1050)},
+	}
+	for _, c := range cases {
+		got := runUtilSeed(t, st, c.name)
+		wantUtil(t, got, c.name, thrownA, c.want)
+		wantUtil(t, got, c.name, thrownB, f(0))
+	}
+}
+
 func TestUtilityThrownTeamFootersKnownAnswer(t *testing.T) {
 	st := thrownStore(t)
 	f := func(v float64) *float64 { return &v }

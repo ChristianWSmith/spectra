@@ -361,12 +361,18 @@ var schemaSeededBuiltins = map[string]struct{ scope, format, shortName string }{
 	"unused_decoy_at_death":      {"match", "currency", ""},
 	"utility_damage_per_round":   {"match", "float1", ""},
 	// 4.7 utility career inputs (2026-11-29): the per-match numerators the profile utility career rows pool.
-	"match_flash_successes":      {"match", "int", ""},
-	"match_enemies_blinded":      {"match", "int", ""},
-	"match_enemy_blind_ms":       {"match", "int", ""},
-	"match_he_damage":            {"match", "int", ""},
-	"match_utility_damage":       {"match", "int", ""},
-	"match_unused_utility_value": {"match", "currency", ""},
+	"match_flash_successes":         {"match", "int", ""},
+	"match_enemies_blinded":         {"match", "int", ""},
+	"match_enemy_blind_ms":          {"match", "int", ""},
+	"match_he_damage":               {"match", "int", ""},
+	"match_utility_damage":          {"match", "int", ""},
+	"match_unused_utility_value":    {"match", "currency", ""},
+	"match_unused_smoke_total":      {"match", "currency", ""},
+	"match_unused_he_total":         {"match", "currency", ""},
+	"match_unused_molotov_total":    {"match", "currency", ""},
+	"match_unused_incendiary_total": {"match", "currency", ""},
+	"match_unused_decoy_total":      {"match", "currency", ""},
+	"match_unused_utility_total":    {"match", "currency", ""},
 	// addendum — the grammar rows (2, match) — plan §8 (M8 rows),
 	// 2026-11-17 (106 builtins / 74 match + 32 profile at that point;
 	// the 2026-11-18 M7 weapon-damage flip re-pins 107 / 74 + 33):
@@ -846,12 +852,12 @@ func TestListMetricsPageWindowsTileListOrder(t *testing.T) {
 	}
 
 	ref := metricRowsRef(t, s)
-	if len(ref) != 564 {
-		t.Fatalf("reference list = %d rows, want 564 (331 builtins + 230 user + 3 plugin)", len(ref))
+	if len(ref) != 570 {
+		t.Fatalf("reference list = %d rows, want 570 (337 builtins + 230 user + 3 plugin)", len(ref))
 	}
 	sizes, got := walkMetricPage(t, s, "", "", "", 0, ListMetricsPageSize)
-	if len(sizes) != 6 || sizes[0] != 100 || sizes[1] != 100 || sizes[2] != 100 || sizes[3] != 100 || sizes[4] != 100 || sizes[5] != 64 {
-		t.Errorf("window sizes = %v, want [100 100 100 100 100 64] (564 rows; the last window starts at 500)", sizes)
+	if len(sizes) != 6 || sizes[0] != 100 || sizes[1] != 100 || sizes[2] != 100 || sizes[3] != 100 || sizes[4] != 100 || sizes[5] != 70 {
+		t.Errorf("window sizes = %v, want [100 100 100 100 100 70] (570 rows; the last window starts at 500)", sizes)
 	}
 	if !sameIDs(metricIDs(got), metricIDs(ref)) {
 		t.Errorf("paged ids diverge from the ListMetrics reference order")
@@ -948,19 +954,19 @@ func TestListMetricsPageCursorPositions(t *testing.T) {
 	for i := range 250 {
 		seedUserMetric(t, s, fmt.Sprintf("c%03d", i), "")
 	}
-	ref := metricIDs(metricRowsRef(t, s)) // 331 builtins + 250 users
+	ref := metricIDs(metricRowsRef(t, s)) // 337 builtins + 250 users
 
-	// Cursor at the 100th row in order → the remaining 481 (331 builtins +
-	// 250 users − 100; the window limit must clear the remainder: 500 > 481).
+	// Cursor at the 100th row in order → the remaining 487 (337 builtins +
+	// 250 users − 100; the window limit must clear the remainder: 500 > 487).
 	page, err := s.ListMetricsPage("", "", "", ref[99], 500)
 	if err != nil {
 		t.Fatalf("ListMetricsPage(mid): %v", err)
 	}
-	if len(page.Rows) != 481 || page.HasNext {
-		t.Errorf("mid cursor → %d rows, HasNext=%v; want 481, false", len(page.Rows), page.HasNext)
+	if len(page.Rows) != 487 || page.HasNext {
+		t.Errorf("mid cursor → %d rows, HasNext=%v; want 487, false", len(page.Rows), page.HasNext)
 	}
 	if !sameIDs(metricIDs(page.Rows), ref[100:]) {
-		t.Errorf("mid cursor rows = %v…, want the 481 ids after the cursor", metricIDs(page.Rows)[:3])
+		t.Errorf("mid cursor rows = %v…, want the 487 ids after the cursor", metricIDs(page.Rows)[:3])
 	}
 
 	// Cursor at the last row → an empty window, no successor.
@@ -1121,9 +1127,9 @@ func TestListMetricsPageOriginFilter(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("ReplacePluginMetrics: %v", err)
 	}
-	ref := metricRowsRef(t, s) // 331 builtins + 5 user + 2 plugin
-	if len(ref) != 338 {
-		t.Fatalf("reference = %d rows, want 338 (331 builtins + 5 user + 2 plugin)", len(ref))
+	ref := metricRowsRef(t, s) // 337 builtins + 5 user + 2 plugin
+	if len(ref) != 344 {
+		t.Fatalf("reference = %d rows, want 344 (337 builtins + 5 user + 2 plugin)", len(ref))
 	}
 
 	// Every filter value in ONE window: exactly its checked set, in the

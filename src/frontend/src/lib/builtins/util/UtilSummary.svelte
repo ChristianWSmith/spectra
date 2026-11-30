@@ -7,7 +7,7 @@
   // each player threw, what each one achieved, and the utility value each one still held at death. Every
   // number is a stored metric; this panel only orders, groups, formats and labels them. Best marks are an
   // ordering fact: the highest stored value per metric row, or the lowest where the row is lower-is-better
-  // (the unused-at-death rows, DESIGN 4.7). The team totals are not shown.
+  // (the unused-at-death rows, DESIGN 4.7; the waste columns are match item totals, CR3-050). The team totals are not shown.
   let { spectra, context, back = '' } = $props();
 
   const THROWN = [
@@ -27,12 +27,12 @@
     { metric: 'he_damage_per_he', label: S.utility.sumHeDmgPerHe, format: 'float1' },
   ];
   const WASTE = [
-    { metric: 'unused_smoke_at_death', label: S.utility.sumUnusedSmoke, format: 'currency' },
-    { metric: 'unused_he_at_death', label: S.utility.sumUnusedHe, format: 'currency' },
-    { metric: 'unused_molotov_at_death', label: S.utility.sumUnusedMolotov, format: 'currency' },
-    { metric: 'unused_incendiary_at_death', label: S.utility.sumUnusedIncendiary, format: 'currency' },
-    { metric: 'unused_decoy_at_death', label: S.utility.sumUnusedDecoy, format: 'currency' },
-    { metric: 'unused_utility_at_death', label: S.utility.sumUnusedUtility, format: 'currency' },
+    { metric: 'match_unused_smoke_total', label: S.utility.sumUnusedSmoke, format: 'currency' },
+    { metric: 'match_unused_he_total', label: S.utility.sumUnusedHe, format: 'currency' },
+    { metric: 'match_unused_molotov_total', label: S.utility.sumUnusedMolotov, format: 'currency' },
+    { metric: 'match_unused_incendiary_total', label: S.utility.sumUnusedIncendiary, format: 'currency' },
+    { metric: 'match_unused_decoy_total', label: S.utility.sumUnusedDecoy, format: 'currency' },
+    { metric: 'match_unused_utility_total', label: S.utility.sumUnusedUtility, format: 'currency' },
   ];
   const GROUPS = [
     { label: S.utility.sumGroupThrown, cols: THROWN },
