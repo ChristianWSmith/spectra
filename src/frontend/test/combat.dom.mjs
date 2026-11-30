@@ -534,6 +534,11 @@ check(
   ).join(',') === 'won:true,lost:false',
   [...clutchSec.querySelectorAll('.comb-kinds .comb-kind')].map((b) => b.textContent.trim()).join(','),
 );
+// CR3-041: the won / lost toggles sit directly above the clutch table (after the pies), and the pies are centred.
+check('CR3-041: the won / lost toggles are the element directly above the clutch table',
+  clutchSec?.querySelector('.comb-kinds')?.nextElementSibling?.classList.contains('table-scroll') === true &&
+  clutchSec?.querySelector('.clutch-pies')?.compareDocumentPosition(clutchSec.querySelector('.comb-kinds')) === 4,
+  clutchSec?.innerHTML.slice(0, 200));
 
 // (B) the clutch ▶ keeps its anchor SEEK (replayAnchorTick) and follows
 // the CLUTCH's solo — but the ?loop= is the LONG-EVENT rule: the solo's
