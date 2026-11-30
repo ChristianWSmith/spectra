@@ -233,8 +233,14 @@ type EventFilter struct {
 	RoundTo   int    `json:"roundTo,omitempty"`
 	Kind      string `json:"kind"`
 	SteamID   string `json:"steamId"`
-	Offset    int    `json:"offset"`
-	Limit     int    `json:"limit"`
+	// SteamIDs is the list form of SteamID — the team drill-down passes
+	// every roster id of the selected team. nil = no list; a non-nil list
+	// restricts to its ids (empty = nobody). With SteamID also set the
+	// two AND (the heatmap's admitsPlayer rule): the player must be on the
+	// list. A one-element list is exactly the SteamID clause.
+	SteamIDs []string `json:"steamIds,omitempty"`
+	Offset   int      `json:"offset"`
+	Limit    int      `json:"limit"`
 	// Kinds is the multi-kind form of Kind — an IN filter over several
 	// event kinds at once (the Replay landmark feed fetches a category's
 	// whole kind set in one query). Non-empty Kinds takes precedence over
