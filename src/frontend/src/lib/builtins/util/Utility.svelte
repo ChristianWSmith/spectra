@@ -113,22 +113,8 @@
 </script>
 
 <div class="view util-view tab-root">
-  {#if sub === null || sub === 'log'}
-    <spectra.Child
-      name="match-utility-log"
-      props={{
-        rows: view.rows,
-        rounds: view.rounds,
-        players: view.players,
-        names: view.names,
-        sideSwitches: view.sideSwitches,
-        tickRate: view.tickRate,
-        loopSecs,
-        back,
-        filt,
-        setFilt,
-      }}
-    />
+  {#if sub === null || sub === 'summary'}
+    <spectra.Child name="match-utility-summary" props={{ back }} />
   {/if}
   {#if sub === null || sub === 'damage' || sub === 'blind'}
     <div class="util-summary">
@@ -160,7 +146,21 @@
       {/if}
     </div>
   {/if}
-  {#if sub === null || sub === 'summary'}
-    <spectra.Child name="match-utility-summary" props={{ back }} />
+  {#if sub === null || sub === 'log'}
+    <spectra.Child
+      name="match-utility-log"
+      props={{
+        rows: view.rows,
+        rounds: view.rounds,
+        players: view.players,
+        names: view.names,
+        sideSwitches: view.sideSwitches,
+        tickRate: view.tickRate,
+        loopSecs,
+        back,
+        filt,
+        setFilt,
+      }}
+    />
   {/if}
 </div>

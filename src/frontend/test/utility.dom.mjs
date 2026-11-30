@@ -394,7 +394,7 @@ check(
 // selector preselects the first round with throws (the owner's Q1
 // answer), so the driver switches it to "All rounds" before E…K read
 // every row.
-console.log('D. C7/W17 structure: throw log FIRST, charts follow, filters + round selector inside, first throwing round preselected');
+console.log('D. C7/W17 structure (MA2-01: summary, bars, then throw log LAST): filters + round selector inside, first throwing round preselected');
 // The kind filter is a popover multi-select: open its trigger, check the kinds wanted, then close it.
 const setKinds = async (kinds) => {
   const trig = $('.util-kind-host > button');
@@ -413,16 +413,16 @@ const setSel = async (el, value) => {
 };
 const panels = $$('.frame-panel:not(.frame-composer)');
 check(
-  'four panels: the throw log, the two summary charts, and the M8 utility summary table (last)',
+  'four panels: the M8 utility summary table, the two summary charts, and the throw log (last)',
   panels.length === 4,
   panels.map((p) => p.className).join(' | '),
 );
 check(
-  'the consolidated throw log is the FIRST card of the view (W17 — the owner moved it)',
-  panels[0]?.querySelector('.util-throwlog') &&
+  'the order is summary, then damage and blind bars, then the throw log (MA2-01; reverses the W17 log-first placement)',
+  panels[0]?.querySelector('table.utility-summary') &&
     panels[1]?.querySelector('.util-card-damage') &&
     panels[2]?.querySelector('.util-card-blind') &&
-    panels[3]?.querySelector('table.utility-summary'),
+    panels[3]?.querySelector('.util-throwlog'),
   panels.map((p) => p.className).join(' | ') || 'no panels',
 );
 check(
