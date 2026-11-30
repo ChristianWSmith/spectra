@@ -65,6 +65,7 @@ export const profilePanels = {
   thUtilityValue: 'Value',
   utilityEffectGroup: 'Effect',
   utilityMistakesGroup: 'Mistakes',
+  utilityThrownGroup: 'Thrown',
   // P3 style (DESIGN 5.7): the frequencies per round and the shares of a stated total.
   styleHeading: 'Style',
   styleFrequencyGroup: 'Frequencies',

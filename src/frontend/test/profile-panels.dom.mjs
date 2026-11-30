@@ -450,6 +450,11 @@ const EXTRA = [
   { metricId: 160, subjectKey: A, dim: '', value: 12, valueKey: '', n: 8 },
   { metricId: 162, subjectKey: A, dim: '', value: 6, valueKey: '', n: 8 },
   { metricId: 163, subjectKey: A, dim: '', value: 9, valueKey: '', n: 8 },
+  // Utility surfaced in P-V: the HE thrown, the self-flashes, the times flashed and the unused value per death.
+  { metricId: 161, subjectKey: A, dim: '', value: 4, valueKey: '', n: 8 },
+  { metricId: 155, subjectKey: A, dim: '', value: 3, valueKey: '', n: 8 },
+  { metricId: 244, subjectKey: A, dim: '', value: 22, valueKey: '', n: 9 },
+  { metricId: 245, subjectKey: A, dim: '', value: 45, valueKey: '', n: 9 },
   { metricId: 159, subjectKey: B, dim: '', value: 99, valueKey: '', n: 9 },
 ];
 
@@ -934,7 +939,7 @@ console.log('L. utility (P7): grouped career values as cards, own format, the da
   const m = await mountComponent(panels['profile-utility'], ctx(A));
   await new Promise((r) => setTimeout(r, 0));
   const groups = [...m.target.querySelectorAll('section.prof-utility-group h3')].map(text);
-  check('utility: two groups, Effect then Mistakes (CR3-112); no Thrown group', JSON.stringify(groups) === JSON.stringify(['Effect', 'Mistakes']), JSON.stringify(groups));
+  check('utility: three groups, Effect, Thrown, then Mistakes (the thrown counts surfaced by the user)', JSON.stringify(groups) === JSON.stringify(['Effect', 'Thrown', 'Mistakes']), JSON.stringify(groups));
   const rows = cardsOf(m.target);
   check(
     'utility cards: each value in its own format; a missing or NULL row is the dash; a real zero shows 0',
@@ -947,8 +952,15 @@ console.log('L. utility (P7): grouped career values as cards, own format, the da
       ['Blind kills', '2'],
       ['Utility damage per round', '—'],
       ['HE damage per HE', '12.5'],
+      ['Decoys thrown', '9'],
+      ['HE thrown', '4'],
+      ['Molotovs and incendiaries thrown', '6'],
+      ['Smokes thrown', '12'],
+      ['Self-flashes', '3'],
+      ['Times flashed', '22'],
       ['Team flash rate', '0.00'],
       ['Unused utility per round', '$3'],
+      ['Unused utility per death', '$45'],
     ]),
     JSON.stringify(rows),
   );
