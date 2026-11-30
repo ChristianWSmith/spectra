@@ -126,7 +126,7 @@
   const utilityProps = $derived({
     ...panelProps,
     loopSecs,
-    filters: seed(matchKey('utility', matchId), { kindF: [], throwerF: '', roundSel: '' }),
+    filters: seed(matchKey('utility', matchId), { kindOff: [], throwerF: '', roundSel: '' }),
     onfilters: (f) => remember(matchKey('utility', matchId), f),
   });
 </script>

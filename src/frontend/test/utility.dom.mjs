@@ -382,7 +382,11 @@ const setKinds = async (kinds) => {
   await sleep();
   for (const cb of $$('.util-kind-pop input[type=checkbox]')) {
     const want = kinds.includes(cb.parentElement.textContent.trim());
-    if (cb.checked !== want) cb.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true, cancelable: true }));
+    if (cb.checked !== want) {
+      cb.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true, cancelable: true }));
+      // A user's clicks land apart: let the panel re-render between two toggles.
+      await sleep();
+    }
   }
   await sleep();
 };
@@ -681,6 +685,15 @@ check(
 // HIDES the whole blind card — no placeholder line, no chart of
 // zero-height bars — while the damage chart keeps drawing (kind=he
 // carries damage, so damageBars.any stays true).
+// CR3-052: the kind filter starts with every kind checked and shown (the trigger reads All kinds).
+await setKinds(['flash', 'he', 'smoke']);
+check(
+  'CR3-052: the Kind filter starts with every kind checked (trigger: All kinds)',
+  $('.util-kind-host > button')?.textContent.trim() === 'All kinds' &&
+    $$('.util-kind-pop input[type=checkbox]').length === 3 &&
+    $$('.util-kind-pop input[type=checkbox]').every((cb) => cb.checked),
+  $('.util-kind-host > button')?.textContent.trim() || 'no trigger',
+);
 await setKinds(['he']);
 check(
   'no blind time in the filter → the blind card hides entirely (no placeholder line) while the damage chart still draws',
@@ -689,9 +702,10 @@ check(
     $$('.util-card-damage .util-bar').length > 0,
   `blind=${!!$('.util-card-blind')} damageBars=${$$('.util-card-damage .util-bar').length}`,
 );
-await setKinds([]);
+// CR3-052: every kind starts checked, so checking all of them again is the no-filter state.
+await setKinds(['flash', 'he', 'smoke']);
 check(
-  'clearing the filter brings the card back (4 bars)',
+  'clearing the filter (every kind checked again) brings the card back (4 bars)',
   !!$('.util-card-blind') && $$('.util-card-blind .util-bar').length === 4,
   String($$('.util-card-blind .util-bar').length),
 );

@@ -39,15 +39,19 @@
   const effTick = (r) => (r.throwTick > 0 ? r.throwTick : r.tick);
 
   const kindOptions = $derived([...new Set(rows.map((r) => r.kind).filter(Boolean))].sort());
-  // The kinds checked in the kind multi-select ([] = every kind).
-  const kinds = $derived(Array.isArray(filt.kindF) ? filt.kindF : filt.kindF ? [filt.kindF] : []);
-  const kindSummary = $derived(kinds.length === 0 ? S.utility.allKinds : kinds.join(', '));
+  // The kinds the kind multi-select leaves out (filt.kindOff; [] = none left out, so every kind is checked
+  // and shown). The checked kinds are the match's kinds less those.
+  const kindOff = $derived(Array.isArray(filt.kindOff) ? filt.kindOff : []);
+  const kinds = $derived(kindOptions.filter((k) => !kindOff.includes(k)));
+  const kindSummary = $derived(
+    kindOff.length === 0 ? S.utility.allKinds : kinds.length === 0 ? S.utility.noKinds : kinds.join(', '),
+  );
   // The kind popover's open state is transient, like every popover.
   let kindOpen = $state(false);
   let kindAnchor = $state(null);
   let kindTrigger = $state(null);
   function toggleKind(k) {
-    update({ kindF: kinds.includes(k) ? kinds.filter((x) => x !== k) : [...kinds, k] });
+    update({ kindOff: kindOff.includes(k) ? kindOff.filter((x) => x !== k) : [...kindOff, k] });
   }
   function closeKinds() {
     kindOpen = false;
@@ -57,7 +61,7 @@
   const filtered = $derived(
     rows.filter(
       (r) =>
-        (kinds.length === 0 || kinds.includes(r.kind)) &&
+        !kindOff.includes(r.kind) &&
         (filt.throwerF === '' || r.thrower === filt.throwerF),
     ),
   );
