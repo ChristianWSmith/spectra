@@ -5,9 +5,9 @@
   // the match: round → time into round → killer vs victim → distance in
   // metres, ONE row per KILL (the kill's kind facts share the row, both chips
   // in its Kind cell). The kind filter is a MULTI-SELECT DROPDOWN whose
-  // selections are independent/OR'd, NONE CHECKED by default = no filter; the
-  // round <select> narrows the same list (round 1 by default, "All rounds"
-  // on offer). It reads the match from `context` and nothing else but the
+  // selections are independent/OR'd; it opens on the opening kind only (R9).
+  // The round <select> narrows the same list (all rounds by default, a
+  // round on pick). It reads the match from `context` and nothing else but the
   // loop-length pref, which stays a plain pref (ruling 33).
   import { EventPlay } from 'spectra/helpers';
   import { ProfileLink } from 'spectra/helpers';
@@ -46,10 +46,11 @@
   // panel under the same key; remember merges, so each panel writes only its
   // own fields.
   const combDefaults = () => ({
-    // An ARRAY of checked kinds: [] (none checked) is the no-filter default.
-    engKinds: [],
-    // The round scope: 'all' or a round number as text. Defaults to round 1.
-    engRound: '1',
+    // An ARRAY of checked kinds. Opens on the opening kind only (R9); [] is
+    // the no-filter state a user reaches by unchecking everything.
+    engKinds: ['opening'],
+    // The round scope: 'all' or a round number as text. Opens on all rounds (R9).
+    engRound: 'all',
   });
   const combSeed = matchRecord('combat', () => id, {
     defaults: combDefaults,
@@ -70,7 +71,8 @@
   const killTagRows = $derived(groupKillTags(killTags));
 
   // The round <select> shows the recorded choice while it still exists in the
-  // option list, else the first round with a kill, else "All rounds".
+  // option list, else the first round with a kill, else "All rounds". 'all' is
+  // the default and is kept as-is (never coerced to a round).
   const engRoundOptions = $derived([...new Set(killTagRows.map((g) => g.round))].sort((a, b) => a - b));
   const engRoundValue = $derived(
     engRound === 'all'
@@ -175,7 +177,7 @@
           <th scope="col" class="num def" title={S.combat.timeTitle}>{S.combat.thTime}</th>
           <th scope="col">{S.combat.thKind}</th>
           <th scope="col">{S.combat.thKiller}</th>
-          <th scope="col"><span class="sr-only">{S.combat.thVersus}</span></th>
+          <th scope="col" class="muted">{S.combat.thVersus}</th>
           <th scope="col">{S.combat.thVictim}</th>
           <th scope="col" class="num def" title={KILL_TAG_DIST_DEF}>{S.combat.thDist}</th>
         </tr>
