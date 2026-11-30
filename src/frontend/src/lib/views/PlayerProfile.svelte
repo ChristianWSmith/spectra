@@ -14,17 +14,13 @@
   import * as S from '../strings/index.js';
   import { seed, remember } from '../viewstate.svelte.js';
   import LoadBox from '../components/LoadBox.svelte';
-  import ProfileScope from '../components/ProfileScope.svelte';
-  import ProfileComparison from '../components/ProfileComparison.svelte';
   import { buildHash } from '../router.js';
   import { PROFILE_SCOPE_DEFAULTS, parseProfileScope, profileScopeQuery } from '../profilescope.js';
   import { activeProfileScope } from '../profilescopeactive.svelte.js';
-  import { baselineBasis } from '../profilecompare.js';
 
   // The six named tabs (R1, PF-02). The tab is the route's `tab` query key; an
-  // unknown or absent value is the Overview. The scope controls and the comparison
-  // live on Overview (the scoped Career panel is there); the tabs whose panels
-  // use the scope say so in a note (PF-03, R15; R-SCOPE: only the scoped panels).
+  // unknown or absent value is the Overview. The scope controls live on the Trend
+  // panel (CR-112).
   const PROFILE_TABS = [
     { key: 'overview', label: S.profiles.tabOverview },
     { key: 'combat', label: S.profiles.tabCombat },
@@ -32,8 +28,8 @@
     { key: 'rounds', label: S.profiles.tabRounds },
     { key: 'playstyle', label: S.profiles.tabPlaystyle },
     { key: 'matches', label: S.profiles.tabMatches },
+    { key: 'reports', label: S.profiles.tabReports },
   ];
-  const SCOPED_TABS = new Set(['combat', 'playstyle']);
 
   // query is the route's own (?back= origin for the return trip).
   // profileBackTarget (lib/nav.js) resolves it.
@@ -133,7 +129,6 @@
   function setTab(key) {
     nav(buildHash(`/player/${steamId}`, { ...(query || {}), tab: key }));
   }
-  const scopeBasis = $derived(baselineBasis(scope.baseline, scope.window, S.profiles));
 
   // Return trip: where the button points, and how to name it (the default
   // target is the Profiles list, so the label names it; anything else is
@@ -198,12 +193,6 @@
         >
       {/each}
     </nav>
-    {#if tab === 'overview'}
-      <ProfileScope {scope} onchange={setScope} />
-      <ProfileComparison {steamId} {scope} />
-    {:else if SCOPED_TABS.has(tab)}
-      <p class="muted">{S.fill(S.profiles.tabScopeNote, { basis: scopeBasis })}</p>
-    {/if}
     <div class="prof-tabpanel" id="prof-tabpanel" role="tabpanel" aria-labelledby="prof-tab-{tab}">
       <!-- The Profile view: the placed component(s) when the user has used one as
            their profile view, else the default Profile component, mounted with the
@@ -212,7 +201,7 @@
            stands instead). A placed view replaces the tabs' panels. -->
       <SurfaceView surface="profile-view" context={profileContext} {nav}>
         {#snippet fallback()}
-          <ComponentFrame component={ProfileView} props={{ tab, onTab: setTab }} context={profileContext} {nav} />
+          <ComponentFrame component={ProfileView} props={{ tab, onTab: setTab, scope, onScope: setScope }} context={profileContext} {nav} />
         {/snippet}
       </SurfaceView>
     </div>

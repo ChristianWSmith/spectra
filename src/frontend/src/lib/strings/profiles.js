@@ -13,7 +13,7 @@ export const profiles = {
   tabRounds: 'Rounds',
   tabPlaystyle: 'Playstyle and team',
   tabMatches: 'Matches',
-  tabScopeNote: 'Only panels with a match window use scope. Comparison: {basis}',
+  tabReports: 'Reports',
   // Panel basis lines (R-SCOPE): stored all-time values, or the stored matches the panel lists (the count is in the panel heading).
   basisAllTime: 'All time',
   basisHistory: 'Stored matches, most recent first',

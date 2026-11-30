@@ -16,6 +16,13 @@ export function findTemplate(templates, id) {
   return (templates || []).find((t) => t.id === id) || null;
 }
 
+// profileReportTemplates: the templates a Player Profile can render (one player,
+// no match). Only the career scope qualifies: a player-scope template reads one
+// match's data, which a Profile does not have.
+export function profileReportTemplates(templates) {
+  return (templates || []).filter((t) => t.scope === 'profile');
+}
+
 // reportFilename: the save dialog's default name — the template's title
 // slugged, the target it addresses, and the extension its format dictates.
 export function reportFilename(tpl, { matchId, steamId, roundNo }) {

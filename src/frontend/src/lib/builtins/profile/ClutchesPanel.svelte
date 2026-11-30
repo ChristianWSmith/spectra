@@ -1,5 +1,4 @@
 <script>
-  import { ProfileBasis } from 'spectra/helpers';
   import { S, fmtMetric, fmtPercent, splitTable, MetricTd, EmptyNote, getProfileClutches, openMatch, openRow, loadThen, whileCurrent } from 'spectra/helpers';
   // Clutches (builtin profile panel, DESIGN 5.9 P5). One row per size, 1v1 to 1v5: the
   // situation count, the losses and the win rate of the context's player, all stored
@@ -71,7 +70,6 @@
 
 <div class="prof-clutches">
   <h2>{S.profilePanels.clutchesHeading}</h2>
-  <ProfileBasis />
   <h3>{S.profilePanels.clutchSizeHeading}</h3>
   <div class="table-scroll">
     <table class="data-table">

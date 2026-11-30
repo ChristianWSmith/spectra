@@ -1,5 +1,5 @@
 <script>
-  import { ProfileBasis } from 'spectra/helpers';
+  import { ProfileScope } from 'spectra/helpers';
   import { EmptyNote, EChart, ErrorBanner, openMatch, whileCurrent, latestOnly, listMetrics, getCareerTrend, getProfile, errText, inSequence, fmtMetric, fmtPercent, fmtDate, fmtPatch, S, seed, remember } from 'spectra/helpers';
   import { SuggestInput } from 'spectra/helpers';
   import { chartToken } from 'spectra/helpers';
@@ -10,7 +10,8 @@
   // strip from the profile's match history. The picker sends the metric NAME to
   // the series read; the picked metric is this panel's own view state.
 
-  let { spectra, context } = $props();
+  // scope / onScope: the Profile's scope controls, shown here. They control only this chart.
+  let { spectra, context, scope = null, onScope = null } = $props();
   const steamId = $derived(context.steamId);
 
   // Rolling mean window (matches), per DESIGN 5.6.
@@ -262,7 +263,6 @@
 <div>
   <div class="row-between">
     <h2>{S.profiles.trendHeading}</h2>
-    <ProfileBasis />
     <!-- The trend's metric picker: ANY match-scope metric the catalog carries,
          offered through the one suggestion dropdown. -->
     <SuggestInput
@@ -282,6 +282,9 @@
       }}
     />
   </div>
+  {#if scope}
+    <ProfileScope {scope} onchange={onScope ?? (() => {})} />
+  {/if}
   {#if trendError}
     <ErrorBanner onretry={loadTrend} retryLabel={S.profiles.retry}>{trendError}</ErrorBanner>
   {:else if chart}
