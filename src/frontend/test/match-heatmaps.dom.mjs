@@ -162,7 +162,7 @@ const harnessSrc = `<script>
 <HeatmapsPanel {spectra} {context} />`;
 compileTo(harnessSrc, 'harness.svelte', join(dir, 'harness.js'));
 
-const { mount, flushSync } = await import('svelte');
+const { mount, unmount, flushSync } = await import('svelte');
 const { default: Harness } = await import(pathToFileURL(join(dir, 'harness.js')).href);
 const viewstate = await import(pathToFileURL(join(dir, 'viewstate.svelte.js')).href);
 
@@ -375,6 +375,94 @@ console.log('F. a region drill carries the generating team roster into the arriv
 
 console.log('D. the panel navigates through the read API only');
 check('no navigation happened on mount or generate', navsBeforeDrill === 0, String(navsBeforeDrill));
+
+console.log('G. the zone table renders one row per pack zone, with the selected player\'s kd and share');
+{
+  // A second mount, with a map pack: loadMapPack reads meta.json over fetch, so the
+  // driver answers that one URL. The zone values come from the stored zone reads.
+  const META = {
+    radar: { file: 'radar.png', width: 1024, height: 1024 },
+    transform: { pos_x: -1000, pos_y: 1000, scale: 2 },
+    places: [
+      { name: 'a_site', label: 'A Site', centroid: [-500, 500, 0], footprint: [[-600, 400], [-400, 400], [-400, 600], [-600, 600]] },
+      { name: 'mid', label: 'Mid', centroid: [0, 0, 0], footprint: [[-100, -100], [100, -100], [100, 100], [-100, 100]] },
+    ],
+  };
+  const realFetch = globalThis.fetch;
+  // The layer decodes the radar image: no image decoder under jsdom here, so a fake resolves at once.
+  const realImage = globalThis.Image;
+  globalThis.Image = class {
+    set src(v) {
+      this._src = v;
+    }
+    get src() {
+      return this._src;
+    }
+    decode() {
+      return Promise.resolve(this);
+    }
+  };
+  globalThis.fetch = async (url) =>
+    String(url).endsWith('/meta.json') && String(url).includes('/zonefixture/')
+      ? { ok: true, json: async () => META }
+      : { ok: false };
+  globalThis.__heat = { ...globalThis.__heat, match: { ...globalThis.__heat.match, map: 'zonefixture' } };
+  const ALPHA = '76561198000000001';
+  const ZONE_KD = [
+    { subject: ALPHA, dim: 'a_site', value: 1.5 },
+    { subject: ALPHA, dim: 'mid', value: 0.75 },
+    { subject: '76561198000000002', dim: 'a_site', value: 3 },
+  ];
+  const ZONE_SHARE = [
+    { subject: ALPHA, dim: 'a_site', value: 0.25 },
+    { subject: ALPHA, dim: 'mid', value: 0.4 },
+    { subject: '76561198000000002', dim: 'a_site', value: 0.9 },
+  ];
+  const zoneSpectra = Object.freeze({
+    navigate: (h) => navs.push(h),
+    track: (p) => p,
+    report: (e) => errors.push(e),
+    readMetrics: async (names) =>
+      new Map(
+        names.map((n) => [
+          n,
+          { state: 'fresh', error: '', doc: '', rows: n === 'match_zone_kd' ? ZONE_KD : n === 'match_zone_share' ? ZONE_SHARE : [] },
+        ]),
+      ),
+  });
+  viewstate.resetViewState();
+  const zoneTarget = document.createElement('div');
+  document.body.appendChild(zoneTarget);
+  const zoneApp = mount(Harness, { target: zoneTarget, props: { spectra: zoneSpectra, context: { matchId: 7, steamId: null, round: null } } });
+  const settle = async (n = 20) => {
+    for (let i = 0; i < n; i++) {
+      await sleep(10);
+      flushSync();
+    }
+  };
+  await settle();
+  const rowsOf = () => [...zoneTarget.querySelectorAll('.heat-zone-table tbody tr')].map((tr) => [...tr.children].map(text));
+  const hintText = () => [...zoneTarget.querySelectorAll('.heat-hint')].map(text).join(' | ');
+  const hint = 'Choose a player to see their zone K/D and share.';
+
+  let rows = rowsOf();
+  check('one zone row per pack zone, in pack order', rows.length === 2 && rows[0][0] === 'A Site' && rows[1][0] === 'Mid', JSON.stringify(rows));
+  check('no player selected: the zone values are dashes', rows.length === 2 && rows[0][1] === '—' && rows[0][2] === '—' && rows[1][1] === '—', JSON.stringify(rows));
+  check('no player selected: the pick-a-player hint is shown', hintText().includes(hint), hintText());
+
+  const playerSel = zoneTarget.querySelector('#heat-player');
+  playerSel.value = ALPHA;
+  playerSel.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
+  await settle();
+  rows = rowsOf();
+  check('Alpha selected: A Site shows kd 1.50 and share 25%', rows[0] && rows[0][1] === '1.50' && rows[0][2] === '25%', JSON.stringify(rows));
+  check('Alpha selected: Mid shows kd 0.75 and share 40%', rows[1] && rows[1][1] === '0.75' && rows[1][2] === '40%', JSON.stringify(rows));
+  check('Alpha selected: the pick-a-player hint is gone', !hintText().includes(hint), hintText());
+
+  unmount(zoneApp);
+  globalThis.fetch = realFetch;
+  globalThis.Image = realImage;
+}
 
 viewstate.resetViewState();
 check('no uncaught error or rejection', errors.length === 0, errors.map(String).join(' | '));
