@@ -66,9 +66,8 @@
     combat: MATCH_TABS[4],
     utility: MATCH_TABS[5],
     positioning: MATCH_TABS[6],
-    weapons: MATCH_TABS[7],
-    aim: MATCH_TABS[8],
-    reports: MATCH_TABS[9],
+    aim: MATCH_TABS[7],
+    reports: MATCH_TABS[8],
   });
   // Sub-tabs (owner ruling R-SUB): a Match tab shows at most one panel, so a tab that holds more
   // has one sub-tab per panel, labelled with the panel's title. Each tab's list is its own panels
@@ -238,15 +237,6 @@
         <spectra.Child name="match-heatmap" />
       </div>
     </div>
-  </div>
-{/if}
-{#if isShown(TAB.weapons)}
-  <div
-    class="tab-pane"
-    class:warm-hidden={warm && tab !== TAB.weapons}
-    style:display={warm && tab !== TAB.weapons ? null : paneDisplay(TAB.weapons)}
-  >
-    <spectra.Child name="match-weapons" />
   </div>
 {/if}
 {#if isShown(TAB.reports)}
