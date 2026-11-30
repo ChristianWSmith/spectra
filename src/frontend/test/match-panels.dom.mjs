@@ -2,7 +2,7 @@ import { warm, compileIdle } from './compile-worker-node.mjs';
 await warm();
 // jsdom driver for the Match view's panels: each panel mounts through the real
 // ComponentFrame, compiles from its source, and reads through the real read
-// API. The read services are a fixture (one match, seven players, one bot),
+// API. The read services are a fixture (one match, six human players and one bot),
 // so every rendered value here is one this file can compute by hand:
 //   A. the overview shows the top-player cards, ranked by the summed favourable z-scores;
 //   B. the rosters split the players by side, with their K, D, A and ADR;
@@ -140,18 +140,22 @@ const AIM_SOURCE = readPanel('MatchAim.svelte');
 const Harness = (await import(pathToFileURL(harnessBundle).href)).default;
 
 // --- the fixture: match 7 ------------------------------------------------------
-// Steam ids: Alpha, Bravo (CT); Charlie, Delta (T); Echo (no side); Bot (a bot,
-// never listed). Alpha and Charlie tie on kills, so the name order decides.
+// Steam ids: Alpha, Bravo, Alice (CT); Charlie, Delta (T); Echo (no side); Bot (a bot,
+// never listed). Alpha and Charlie tie on kills, so the name order decides. Alice is on
+// team Alpha (final side CT) but switched sides at round 13: she played rounds 1 to 12 on T
+// and rounds 13 to 24 on CT, so her row sits in Alpha's block under every Side filter.
 const ALPHA = '76561190000000001';
 const BRAVO = '76561190000000002';
 const CHARLIE = '76561190000000003';
 const DELTA = '76561190000000004';
 const ECHO = '76561190000000005';
+const ALICE = '76561190000000006';
 const BOT = '76561190000000009';
 
 const PLAYERS = [
   { steam: ALPHA, name: 'Alpha', side: 'ct', score: 31, is_bot: 0 },
   { steam: BRAVO, name: 'Bravo', side: 'ct', score: 12, is_bot: 0 },
+  { steam: ALICE, name: 'Alice', side: 'ct', score: 8, is_bot: 0 },
   { steam: CHARLIE, name: 'Charlie', side: 't', score: 25, is_bot: 0 },
   { steam: DELTA, name: 'Delta', side: 't', score: 7, is_bot: 0 },
   { steam: ECHO, name: 'Echo', side: '', score: 0, is_bot: 0 },
@@ -160,7 +164,8 @@ const PLAYERS = [
 
 // Per-player stored values (metric name → value). Echo has no trade_kills row.
 const STATS = {
-  [ALPHA]: { kills: 20, deaths: 10, plus_minus: 10, assists: 3, adr: 90.5, total_damage: 1800, utility_damage: 150, mvps: 2, entry_kills: 4, entry_deaths: 1, entry_plus_minus: 3, kast: 0.75, hs_pct: 0.5, kd: 2, kda: 2.3, two_k: 2, three_k: 1, four_k: 0, five_k: 0, trade_kills: 2, best_streak: 3 },
+  [ALICE]: { kills: 4, deaths: 11, plus_minus: -1, assists: 2, adr: 18.3, total_damage: 440, utility_damage: 60, mvps: 0, entry_kills: 0, entry_deaths: 1, entry_plus_minus: -1, kast: 0.46, hs_pct: 0.25, kd: 0.36, kda: 0.55, two_k: 0, three_k: 0, four_k: 0, five_k: 0, trade_kills: 0, best_streak: 1 },
+  [ALPHA]:{ kills: 20, deaths: 10, plus_minus: 10, assists: 3, adr: 90.5, total_damage: 1800, utility_damage: 150, mvps: 2, entry_kills: 4, entry_deaths: 1, entry_plus_minus: 3, kast: 0.75, hs_pct: 0.5, kd: 2, kda: 2.3, two_k: 2, three_k: 1, four_k: 0, five_k: 0, trade_kills: 2, best_streak: 3 },
   [BRAVO]: { kills: 12, deaths: 14, plus_minus: -2, assists: 1, adr: 64.2, total_damage: 1100, utility_damage: 1200, mvps: 0, entry_kills: 0, entry_deaths: 2, entry_plus_minus: -2, kast: 0.6, hs_pct: 0.25, kd: 0.86, kda: 0.93, two_k: 1, three_k: 0, four_k: 0, five_k: 0, trade_kills: 0, best_streak: 1 },
   [CHARLIE]: { kills: 20, deaths: 15, plus_minus: 5, assists: 4, adr: 80, total_damage: 1500, utility_damage: 300, mvps: 1, entry_kills: 1, entry_deaths: 3, entry_plus_minus: -2, kast: 0.7, hs_pct: 0.4, kd: 1.33, kda: 1.6, two_k: 3, three_k: 0, four_k: 0, five_k: 0, trade_kills: 1, best_streak: 2 },
   [DELTA]: { kills: 5, deaths: 16, plus_minus: -11, assists: 0, adr: 30, total_damage: 500, utility_damage: 40, mvps: 0, entry_kills: 0, entry_deaths: 1, entry_plus_minus: -1, kast: 0.4, hs_pct: 0, kd: 0.31, kda: 0.31, two_k: 0, three_k: 0, four_k: 0, five_k: 0, trade_kills: 0, best_streak: 0 },
@@ -372,10 +377,15 @@ for (const [team, stats] of Object.entries(TRADE_TEAMS)) {
 // The per-side stored values (CR-021): each player's rounds, kills, deaths, assists, damage, KAST rounds and
 // plus-minus on the side they played (dim = ct or t). The side split is stored on its own, not the sum of the
 // match totals above. Bravo has no CT KAST row (a dash under CT). Echo has no round on either side, so the
-// Side filter does not list Echo.
+// Side filter does not list Echo. Alice switched sides: 12 rounds on T (her T values) and 12 on CT (her
+// CT values); her match totals are the sums of the two (kills 2+2, deaths 5+6, damage 200+240).
 const SIDE = {
   [ALPHA]: { ct: { match_side_rounds: 10, match_side_kills: 14, match_side_deaths: 5, match_side_assists: 2, match_side_dmg: 1000, match_side_kast: 7, match_side_plus_minus: 9 } },
   [BRAVO]: { ct: { match_side_rounds: 10, match_side_kills: 6, match_side_deaths: 10, match_side_assists: 1, match_side_dmg: 500, match_side_plus_minus: -4 } },
+  [ALICE]: {
+    t: { match_side_rounds: 12, match_side_kills: 2, match_side_deaths: 5, match_side_assists: 1, match_side_dmg: 200, match_side_kast: 5, match_side_plus_minus: -1 },
+    ct: { match_side_rounds: 12, match_side_kills: 2, match_side_deaths: 6, match_side_assists: 1, match_side_dmg: 240, match_side_kast: 6, match_side_plus_minus: 0 },
+  },
   [CHARLIE]: { t: { match_side_rounds: 8, match_side_kills: 12, match_side_deaths: 4, match_side_assists: 3, match_side_dmg: 960, match_side_kast: 6, match_side_plus_minus: 8 } },
   [DELTA]: { t: { match_side_rounds: 8, match_side_kills: 3, match_side_deaths: 12, match_side_assists: 0, match_side_dmg: 240, match_side_kast: 2, match_side_plus_minus: -9 } },
 };
@@ -602,7 +612,7 @@ check('the other players get an Other table', heads.includes('Other'), heads.joi
 const tables = [...root.querySelectorAll('table')];
 check('the roster columns: the player, then K, D, A and ADR', JSON.stringify(headers(root)) === JSON.stringify(['Player', 'K', 'D', 'A', 'ADR', 'Player', 'K', 'D', 'A', 'ADR', 'Player', 'K', 'D', 'A', 'ADR']),
   JSON.stringify(headers(root)));
-check('CT: Alpha then Bravo, with their stored K, D, A and ADR', JSON.stringify(tableRows(tables[0])) === JSON.stringify([['Alpha', '20', '10', '3', '90.5'], ['Bravo', '12', '14', '1', '64.2']]), JSON.stringify(tableRows(tables[0])));
+check('CT: Alpha, Bravo, then Alice (a side switch), with their stored K, D, A and ADR', JSON.stringify(tableRows(tables[0])) === JSON.stringify([['Alpha', '20', '10', '3', '90.5'], ['Bravo', '12', '14', '1', '64.2'], ['Alice', '4', '11', '2', '18.3']]), JSON.stringify(tableRows(tables[0])));
 check('T: Charlie then Delta, with their stored values', JSON.stringify(tableRows(tables[1])) === JSON.stringify([['Charlie', '20', '15', '4', '80.0'], ['Delta', '5', '16', '0', '30.0']]), JSON.stringify(tableRows(tables[1])));
 check('Other: Echo, and the bot is not listed', JSON.stringify(tableRows(tables[2])) === JSON.stringify([['Echo', '3', '4', '0', '10.0']]), JSON.stringify(tableRows(tables[2])));
 
@@ -617,7 +627,7 @@ check('every column shown by default, in the order: name, K, D, A, DMG, Util, AD
 check('no Columns control is drawn', root.querySelector('.scoreboard-columns') === null);
 let rows = tableRows(root);
 check('one row per human player in team blocks (CT, T, no side), kills first in a block, the bot left out',
-  rows.map((r) => r[0]).join('|') === 'Alpha|Bravo|Charlie|Delta|Echo', rows.map((r) => r[0]).join('|'));
+  rows.map((r) => r[0]).join('|') === 'Alpha|Bravo|Alice|Charlie|Delta|Echo', rows.map((r) => r[0]).join('|'));
 const alpha = rows[0];
 check('Alpha row: the stored values',
   alpha[hs.indexOf('K')] === '20' && alpha[hs.indexOf('A')] === '3' && alpha[hs.indexOf('DMG')] === '1,800' && alpha[hs.indexOf('KAST %')] === '75%',
@@ -628,11 +638,11 @@ check('the team is the block header, not a column: the T block is named by the s
 check('the name cell carries the team colour class by final side (the team colour lives on the name)', !!root.querySelector('tbody tr td.name-cell.team-a'));
 check('no per-row team chip is drawn', root.querySelector('tbody tr td .chip') === null);
 check('a metric that was hidden before (K/D, KDA, 4K, Trade) is shown: a stored value, a zero, a dash for a missing one',
-  rows[0][hs.indexOf('K/D')] === '2.00' && rows[0][hs.indexOf('KDA')] === '2.30' && rows[0][hs.indexOf('4K')] === '0' && rows[4][hs.indexOf('Trade')] === '—',
-  JSON.stringify(rows[0]) + ' ' + JSON.stringify(rows[4]));
+  rows[0][hs.indexOf('K/D')] === '2.00' && rows[0][hs.indexOf('KDA')] === '2.30' && rows[0][hs.indexOf('4K')] === '0' && rows[5][hs.indexOf('Trade')] === '—',
+  JSON.stringify(rows[0]) + ' ' + JSON.stringify(rows[5]));
 
-check('Open +/-: each stored value as a plain int (no plus sign), Alpha 3, Bravo -2, Charlie -2, Delta -1, Echo 0',
-  rows.map((r) => r[hs.indexOf('Open +/-')]).join('|') === '3|-2|-2|-1|0', rows.map((r) => r[hs.indexOf('Open +/-')]).join('|'));
+check('Open +/-: each stored value as a plain int (no plus sign), Alpha 3, Bravo -2, Alice -1, Charlie -2, Delta -1, Echo 0',
+  rows.map((r) => r[hs.indexOf('Open +/-')]).join('|') === '3|-2|-1|-2|-1|0', rows.map((r) => r[hs.indexOf('Open +/-')]).join('|'));
 
 // --- D. sorting by a header ---------------------------------------------------------
 console.log('D. header sort');
@@ -640,26 +650,26 @@ const deathsHead = [...root.querySelectorAll('thead th button')].find((b) => tex
 click(deathsHead);
 await settle(6);
 rows = tableRows(root);
-check('sorting by deaths puts the most deaths first inside each team block', rows.map((r) => r[0]).join('|') === 'Bravo|Alpha|Delta|Charlie|Echo', rows.map((r) => r[0]).join('|'));
+check('sorting by deaths puts the most deaths first inside each team block', rows.map((r) => r[0]).join('|') === 'Bravo|Alice|Alpha|Delta|Charlie|Echo', rows.map((r) => r[0]).join('|'));
 click([...root.querySelectorAll('thead th button')].find((b) => text(b) === 'D'));
 await settle(6);
 rows = tableRows(root);
-check('a second click reverses the order inside each block (the no-side block stays last)', rows.map((r) => r[0]).join('|') === 'Alpha|Bravo|Charlie|Delta|Echo', rows.map((r) => r[0]).join('|'));
+check('a second click reverses the order inside each block (the no-side block stays last)', rows.map((r) => r[0]).join('|') === 'Alpha|Alice|Bravo|Charlie|Delta|Echo', rows.map((r) => r[0]).join('|'));
 
 // D2. the chain: each click on a new header sorts on top of the ones before it.
-// Fixture kills: Alpha 20, Charlie 20, Bravo 12, Delta 5, Echo 3 (Alpha and
+// Fixture kills: Alpha 20, Charlie 20, Bravo 12, Alice 4, Delta 5, Echo 3 (Alpha and
 // Charlie tie); open kills: Alpha 4, Charlie 1, Bravo/Delta/Echo 0; sides:
-// Alpha/Bravo ct, Charlie/Delta t, Echo none. The blocks fix the team order;
+// Alpha/Bravo/Alice ct, Charlie/Delta t, Echo none. The blocks fix the team order;
 // the chain orders the rows inside each block.
 console.log('D2. chained header sort');
 root = await mountPanel({ source: panels.SCOREBOARD_SOURCE, context: MATCH, props: BACK });
 const clickHeader =(label) => click([...root.querySelectorAll('thead th button')].find((b) => text(b) === label));
 const order = () => tableRows(root).map((r) => r[0]).join('|');
 const CHAIN = [
-  ['start: kills, name breaks the tie', null, 'Alpha|Bravo|Charlie|Delta|Echo'],
-  ['Name (descending) on top', 'Name', 'Bravo|Alpha|Delta|Charlie|Echo'],
-  ['Open K on top: Name order breaks the zero ties', 'Open K', 'Alpha|Bravo|Charlie|Delta|Echo'],
-  ['Open K again reverses the newest key only', 'Open K', 'Bravo|Alpha|Delta|Charlie|Echo'],
+  ['start: kills, name breaks the tie', null, 'Alpha|Bravo|Alice|Charlie|Delta|Echo'],
+  ['Name (descending) on top', 'Name', 'Bravo|Alpha|Alice|Delta|Charlie|Echo'],
+  ['Open K on top: Name order breaks the zero ties', 'Open K', 'Alpha|Bravo|Alice|Charlie|Delta|Echo'],
+  ['Open K again reverses the newest key only', 'Open K', 'Bravo|Alice|Alpha|Delta|Charlie|Echo'],
 ];
 for (const [what, label, want] of CHAIN) {
   if (label) {
@@ -685,7 +695,7 @@ const dHead = ths.find((th) => text(th) === 'D');
 check('the D header names the deaths formula', dHead && dHead.title === 'Formula of deaths', dHead && dHead.title);
 
 // --- D4. plus-minus and the best-in-column marks --------------------------------
-// Stub plus-minus: Alpha +10, Bravo -2, Charlie +5, Delta -11, Echo 0. Best marks:
+// Stub plus-minus: Alpha +10, Bravo -2, Alice -1, Charlie +5, Delta -11, Echo 0. Best marks:
 // K highest (Alpha and Charlie tie at 20); D lowest (Echo, 4); A highest (Charlie, 4);
 // +/- highest (Alpha); Trade highest (Alpha, 2; Echo's dash is not a value).
 console.log('D4. plus-minus column and best-in-column marks');
@@ -694,7 +704,7 @@ const colOf = (label) => headers(root).indexOf(label);
 const pmCol = colOf('+/-');
 rows = tableRows(root);
 check('plus-minus shows each stored value, signed',
-  rows.map((r) => r[0] + ':' + r[pmCol]).join('|') === 'Alpha:+10|Bravo:-2|Charlie:+5|Delta:-11|Echo:0',
+  rows.map((r) => r[0] + ':' + r[pmCol]).join('|') === 'Alpha:+10|Bravo:-2|Alice:-1|Charlie:+5|Delta:-11|Echo:0',
   rows.map((r) => r[0] + ':' + r[pmCol]).join('|'));
 const bestOfCol = (label) => [...root.querySelectorAll('tbody tr:not(.team-head)')]
   .filter((tr) => tr.children[colOf(label)].classList.contains('best'))
@@ -764,7 +774,7 @@ check('a failed metric header names the failure in its tooltip',
   root.querySelectorAll('thead th')[adrIdx].title === 'Formula of adr — couldn’t calculate: adr engine error',
   root.querySelectorAll('thead th')[adrIdx].title);
 check('a failed metric shows Failed, with the engine error as its title',
-  failedCells.length === 5 && failedCells.every((td) => td.textContent.trim() === 'Failed' && td.title === 'adr engine error'),
+  failedCells.length === 6 && failedCells.every((td) => td.textContent.trim() === 'Failed' && td.title === 'adr engine error'),
   failedCells.map((td) => td.textContent.trim() + '|' + td.title).join(' '));
 
 // --- I. the match view reads its own match's state -----------------------------------
@@ -804,18 +814,18 @@ const markedOn = (label) => bestOfCol(label);
 check('one block per team, CT, T, then no side, each with its name and stored score',
   JSON.stringify(blockHeads()) === JSON.stringify(['Alpha Squad 16', 'team_Charlie 9', 'Other —']), JSON.stringify(blockHeads()));
 check('each block holds its players, kills first inside the block',
-  JSON.stringify(blockRows()) === JSON.stringify(['Alpha|Bravo', 'Charlie|Delta', 'Echo']), JSON.stringify(blockRows()));
+  JSON.stringify(blockRows()) === JSON.stringify(['Alpha|Bravo|Alice', 'Charlie|Delta', 'Echo']), JSON.stringify(blockRows()));
 const sideSel = () => filterSelects()[0];
 await choose(sideSel(), 't');
-check('the T filter hides the CT block: one block, the T players',
-  JSON.stringify(blockRows()) === JSON.stringify(['Charlie|Delta']) && blockHeads().length === 1, JSON.stringify(blockRows()));
+check('the T filter keeps both team blocks: Alice (her T rounds) in Alpha\'s block, the T players in team_Charlie\'s',
+  JSON.stringify(blockRows()) === JSON.stringify(['Alice', 'Charlie|Delta']) && blockHeads().length === 2, JSON.stringify(blockRows()));
 check('the best marks follow the shown T values: Charlie has the most T kills (12), so the mark is his', markedOn('K') === 'Charlie', markedOn('K'));
 check('the Player selector is gone: one Side filter only', filterSelects().length === 1);
 await choose(sideSel(), 'ct');
-check('the CT filter shows only the CT block', JSON.stringify(blockRows()) === JSON.stringify(['Alpha|Bravo']), JSON.stringify(blockRows()));
+check('the CT filter shows only the CT block', JSON.stringify(blockRows()) === JSON.stringify(['Alpha|Bravo|Alice']), JSON.stringify(blockRows()));
 check('the CT filter keeps the CT team block whole with its team name', JSON.stringify(blockHeads()) === JSON.stringify(['Alpha Squad 16']), JSON.stringify(blockHeads()));
 await choose(sideSel(), 'both');
-check('the Both filter shows every block again', JSON.stringify(blockRows()) === JSON.stringify(['Alpha|Bravo', 'Charlie|Delta', 'Echo']), JSON.stringify(blockRows()));
+check('the Both filter shows every block again', JSON.stringify(blockRows()) === JSON.stringify(['Alpha|Bravo|Alice', 'Charlie|Delta', 'Echo']), JSON.stringify(blockRows()));
 check('the filters never re-read the match (no query after the mount)', queryCount === readsAtMount, queryCount + ' vs ' + readsAtMount);
 
 // --- N2. the Side filter shows each player's values for that side (CR-021) -----------
@@ -827,34 +837,71 @@ const byName = (rowsArr, label) => rowsArr.map((r) => r[0] + ':' + colText(r, la
 check('the Side filter keeps its label', text(root.querySelector('.scoreboard-filters label')).startsWith('Side'), text(root.querySelector('.scoreboard-filters label')));
 await choose(sideSelN2(), 'ct');
 let sideRows = tableRows(root);
-check('CT: the rows are the players with CT rounds, Alpha and Bravo (Echo has none)', sideRows.map((r) => r[0]).join('|') === 'Alpha|Bravo', sideRows.map((r) => r[0]).join('|'));
+check('CT: the rows are the players with CT rounds, Alpha, Bravo and Alice (Echo has none)', sideRows.map((r) => r[0]).join('|') === 'Alpha|Bravo|Alice', sideRows.map((r) => r[0]).join('|'));
 check('CT: kills, deaths, assists and damage are the CT sums',
-  byName(sideRows, 'K') === 'Alpha:14|Bravo:6' && byName(sideRows, 'D') === 'Alpha:5|Bravo:10' &&
-  byName(sideRows, 'A') === 'Alpha:2|Bravo:1' && byName(sideRows, 'DMG') === 'Alpha:1,000|Bravo:500',
+  byName(sideRows, 'K') === 'Alpha:14|Bravo:6|Alice:2' && byName(sideRows, 'D') === 'Alpha:5|Bravo:10|Alice:6' &&
+  byName(sideRows, 'A') === 'Alpha:2|Bravo:1|Alice:1' && byName(sideRows, 'DMG') === 'Alpha:1,000|Bravo:500|Alice:240',
   [byName(sideRows, 'K'), byName(sideRows, 'D'), byName(sideRows, 'A'), byName(sideRows, 'DMG')].join(' / '));
 check('CT: ADR, KAST % and K/D are the CT ratios; Bravo has no CT KAST row, so a dash',
-  byName(sideRows, 'ADR') === 'Alpha:100.0|Bravo:50.0' && byName(sideRows, 'KAST %') === 'Alpha:70%|Bravo:—' && byName(sideRows, 'K/D') === 'Alpha:2.80|Bravo:0.60',
+  byName(sideRows, 'ADR') === 'Alpha:100.0|Bravo:50.0|Alice:20.0' && byName(sideRows, 'KAST %') === 'Alpha:70%|Bravo:—|Alice:50%' && byName(sideRows, 'K/D') === 'Alpha:2.80|Bravo:0.60|Alice:0.33',
   [byName(sideRows, 'ADR'), byName(sideRows, 'KAST %'), byName(sideRows, 'K/D')].join(' / '));
 check('CT: KDA and +/- are the CT values, the plus-minus signed',
-  byName(sideRows, 'KDA') === 'Alpha:3.20|Bravo:0.70' && byName(sideRows, '+/-') === 'Alpha:+9|Bravo:-4',
+  byName(sideRows, 'KDA') === 'Alpha:3.20|Bravo:0.70|Alice:0.50' && byName(sideRows, '+/-') === 'Alpha:+9|Bravo:-4|Alice:0',
   [byName(sideRows, 'KDA'), byName(sideRows, '+/-')].join(' / '));
 check('CT: the columns with no per-side metric (Util, HS %, Open K, Open +/-, Trade, Streak) are dashes',
   ['Util', 'HS %', 'Open K', 'Open +/-', 'Trade', 'Streak'].every((l) => sideRows.every((r) => colText(r, l) === '—')));
 check('CT: the best marks follow the CT values (Alpha: most kills, fewest deaths)', bestOfCol('K') === 'Alpha' && bestOfCol('D') === 'Alpha', bestOfCol('K') + ' / ' + bestOfCol('D'));
 await choose(sideSelN2(), 't');
 sideRows = tableRows(root);
-check('T: the rows are the players with T rounds, Charlie and Delta', sideRows.map((r) => r[0]).join('|') === 'Charlie|Delta', sideRows.map((r) => r[0]).join('|'));
+check('T: the rows are the players with T rounds, Alice, Charlie and Delta', sideRows.map((r) => r[0]).join('|') === 'Alice|Charlie|Delta', sideRows.map((r) => r[0]).join('|'));
 check('T: kills, deaths, damage, ADR, KAST % and K/D are the T values',
-  byName(sideRows, 'K') === 'Charlie:12|Delta:3' && byName(sideRows, 'D') === 'Charlie:4|Delta:12' && byName(sideRows, 'DMG') === 'Charlie:960|Delta:240' &&
-  byName(sideRows, 'ADR') === 'Charlie:120.0|Delta:30.0' && byName(sideRows, 'KAST %') === 'Charlie:75%|Delta:25%' && byName(sideRows, 'K/D') === 'Charlie:3.00|Delta:0.25',
+  byName(sideRows, 'K') === 'Alice:2|Charlie:12|Delta:3' && byName(sideRows, 'D') === 'Alice:5|Charlie:4|Delta:12' && byName(sideRows, 'DMG') === 'Alice:200|Charlie:960|Delta:240' &&
+  byName(sideRows, 'ADR') === 'Alice:16.7|Charlie:120.0|Delta:30.0' && byName(sideRows, 'KAST %') === 'Alice:41.7%|Charlie:75%|Delta:25%' && byName(sideRows, 'K/D') === 'Alice:0.40|Charlie:3.00|Delta:0.25',
   [byName(sideRows, 'K'), byName(sideRows, 'D'), byName(sideRows, 'ADR'), byName(sideRows, 'KAST %'), byName(sideRows, 'K/D')].join(' / '));
 check('T: KDA and +/- are the T values; Open +/- is a dash',
-  byName(sideRows, 'KDA') === 'Charlie:3.75|Delta:0.25' && byName(sideRows, '+/-') === 'Charlie:+8|Delta:-9' && sideRows.every((r) => colText(r, 'Open +/-') === '—'),
+  byName(sideRows, 'KDA') === 'Alice:0.60|Charlie:3.75|Delta:0.25' && byName(sideRows, '+/-') === 'Alice:-1|Charlie:+8|Delta:-9' && sideRows.every((r) => colText(r, 'Open +/-') === '—'),
   [byName(sideRows, 'KDA'), byName(sideRows, '+/-')].join(' / '));
 check('T: the best marks follow the T values (Charlie: most kills, fewest deaths)', bestOfCol('K') === 'Charlie' && bestOfCol('D') === 'Charlie', bestOfCol('K') + ' / ' + bestOfCol('D'));
 await choose(sideSelN2(), 'both');
-check('Both: the match totals come back (Alpha 20, Bravo 12, Charlie 20, Delta 5, Echo 3 kills)',
-  byName(tableRows(root), 'K') === 'Alpha:20|Bravo:12|Charlie:20|Delta:5|Echo:3', byName(tableRows(root), 'K'));
+check('Both: the match totals come back (Alpha 20, Bravo 12, Alice 4, Charlie 20, Delta 5, Echo 3 kills)',
+  byName(tableRows(root), 'K') === 'Alpha:20|Bravo:12|Alice:4|Charlie:20|Delta:5|Echo:3', byName(tableRows(root), 'K'));
+
+// --- N3. a player who switched sides stays in her team's block under every Side filter -------------
+// Alice is on team Alpha (final side CT) but played rounds 1 to 12 on T and rounds 13 to 24 on CT. Her row sits in
+// Alpha's block (the CT block, by the roster team) under every Side filter, with the values of the side the filter shows.
+console.log('N3. a side switch keeps the player in her team block');
+root = await mountPanel({ source: panels.SCOREBOARD_SOURCE, context: MATCH, props: BACK });
+const sideTeamBlocks = () => [...root.querySelectorAll('tbody.team-block')].map((tb) => ({
+  head: text(tb.querySelector('tr.team-head')),
+  rows: [...tb.querySelectorAll('tr:not(.team-head)')].map((tr) => [...tr.children].map((td) => text(td))),
+}));
+const blockSummary = () => sideTeamBlocks().map((b) => [b.head, b.rows.map((r) => r[0]).join('|')]);
+const aliceRow = () => sideTeamBlocks().flatMap((b) => b.rows).find((r) => r[0] === 'Alice');
+const aliceBlockHead = () => sideTeamBlocks().find((b) => b.rows.some((r) => r[0] === 'Alice'))?.head ?? '';
+const aliceValues = (labels) => labels.map((l) => l + ':' + (aliceRow() ? aliceRow()[headers(root).indexOf(l)] : 'none')).join(' ');
+const sideSelN3 = () => filterSelects()[0];
+check('Both: Alice is in Alpha\'s block, the blocks CT, T, no side, with the match totals',
+  JSON.stringify(blockSummary()) === JSON.stringify([['Alpha Squad 16', 'Alpha|Bravo|Alice'], ['team_Charlie 9', 'Charlie|Delta'], ['Other —', 'Echo']]) &&
+  aliceValues(['K', 'D', 'A', 'DMG', 'ADR', 'KAST %', 'K/D', 'KDA', '+/-']) === 'K:4 D:11 A:2 DMG:440 ADR:18.3 KAST %:46% K/D:0.36 KDA:0.55 +/-:-1',
+  JSON.stringify(blockSummary()) + ' ' + aliceValues(['K', 'D', 'A', 'DMG', 'ADR', 'KAST %', 'K/D', 'KDA', '+/-']));
+await choose(sideSelN3(), 't');
+check('T: Alice stays in Alpha\'s block (not team_Charlie\'s), and both team blocks are kept in order',
+  JSON.stringify(blockSummary()) === JSON.stringify([['Alpha Squad 16', 'Alice'], ['team_Charlie 9', 'Charlie|Delta']]),
+  JSON.stringify(blockSummary()));
+check('T: Alice\'s row is her T-round values, not her CT or match values',
+  aliceBlockHead() === 'Alpha Squad 16' && aliceValues(['K', 'D', 'A', 'DMG', 'ADR', 'KAST %', 'K/D', 'KDA', '+/-']) === 'K:2 D:5 A:1 DMG:200 ADR:16.7 KAST %:41.7% K/D:0.40 KDA:0.60 +/-:-1',
+  aliceBlockHead() + ' ' + aliceValues(['K', 'D', 'A', 'DMG', 'ADR', 'KAST %', 'K/D', 'KDA', '+/-']));
+await choose(sideSelN3(), 'ct');
+check('CT: Alice is in Alpha\'s block with her CT-round values; the T block has no CT player, so it is not drawn',
+  JSON.stringify(blockSummary()) === JSON.stringify([['Alpha Squad 16', 'Alpha|Bravo|Alice']]) && aliceBlockHead() === 'Alpha Squad 16',
+  JSON.stringify(blockSummary()));
+check('CT: Alice\'s row is her CT-round values, not her T or match values',
+  aliceValues(['K', 'D', 'A', 'DMG', 'ADR', 'KAST %', 'K/D', 'KDA', '+/-']) === 'K:2 D:6 A:1 DMG:240 ADR:20.0 KAST %:50% K/D:0.33 KDA:0.50 +/-:0',
+  aliceValues(['K', 'D', 'A', 'DMG', 'ADR', 'KAST %', 'K/D', 'KDA', '+/-']));
+await choose(sideSelN3(), 'both');
+check('Both again: the block layout and Alice\'s match totals come back',
+  JSON.stringify(blockSummary()) === JSON.stringify([['Alpha Squad 16', 'Alpha|Bravo|Alice'], ['team_Charlie 9', 'Charlie|Delta'], ['Other —', 'Echo']]) &&
+  aliceValues(['K', 'D', 'DMG']) === 'K:4 D:11 DMG:440', aliceValues(['K', 'D', 'DMG']));
 
 // --- G. the strings every panel shows come from the same table --------------------
 console.log('G. panel registry');
@@ -902,11 +949,11 @@ root = await mountPanel({ source: UTIL_SOURCE, context: MATCH, props: BACK });
 // The player columns: the second header row, after the Name column.
 const playerHeads = [...root.querySelectorAll('thead tr:nth-child(2) th')].map((th) => text(th));
 check('one column per human player: CT, then T, then the player with no side (the bot left out)',
-  playerHeads.join('|') === 'Alpha|Bravo|Charlie|Delta|Echo', playerHeads.join('|'));
+  playerHeads.join('|') === 'Alice|Alpha|Bravo|Charlie|Delta|Echo', playerHeads.join('|'));
 // The first header row: the Name column, then one block per team, each spanning its players.
 const teamHeads = [...root.querySelectorAll('thead tr:first-child th')].map((th) => [text(th), th.colSpan]);
-check('the team blocks: CT (Alpha, Bravo), T (Charlie, Delta), no side (Echo)',
-  JSON.stringify(teamHeads) === JSON.stringify([['Name', 1], ['Alpha Squad', 2], ['team_Charlie', 2], ['Other', 1]]), JSON.stringify(teamHeads));
+check('the team blocks: CT (Alice, Alpha, Bravo), T (Charlie, Delta), no side (Echo)',
+  JSON.stringify(teamHeads) === JSON.stringify([['Name', 1], ['Alpha Squad', 3], ['team_Charlie', 2], ['Other', 1]]), JSON.stringify(teamHeads));
 const groupHeads = [...root.querySelectorAll('tbody tr.group-head th')].map((th) => text(th));
 check('the metric groups in order: Thrown, Effect and Waste at death', JSON.stringify(groupHeads) === JSON.stringify(['Thrown', 'Effect', 'Waste at death']), groupHeads.join('|'));
 const UTIL_COLS = ['Flashes thrown', 'Smokes thrown', 'HE thrown', 'Molotovs and incendiaries thrown', 'Decoys thrown',
@@ -947,7 +994,7 @@ const TRADES_SOURCE = readFileSync(resolve('src/lib/builtins/match/CombatTrades.
 root = await mountPanel({ source: TRADES_SOURCE, context: MATCH, props: BACK });
 rows = tableRows(root);
 check('one row per human player: CT, then T, then the player with no side (the bot left out)',
-  rows.map((r) => r[0]).join('|') === 'Alpha|Bravo|Charlie|Delta|Echo', rows.map((r) => r[0]).join('|'));
+  rows.map((r) => r[0]).join('|') === 'Alice|Alpha|Bravo|Charlie|Delta|Echo', rows.map((r) => r[0]).join('|'));
 const TRADE_COLS = ['Opportunities', 'Trade kills', 'Trade success %', 'Trade attempt rate %', 'Traded deaths', 'Traded death rate %'];
 const tradeHeads = headers(root);
 check('the trade columns are in the table, in order after Name',
@@ -1077,6 +1124,7 @@ check('the rate headers keep their full names as the tooltip',
 const openRows = [...openTable.querySelectorAll('tbody tr:not(.team-head)')].map((tr) => [...tr.children].map((td) => text(td)));
 check('openings: one row per human player (CT, T, no side), the stored rates, the traded-death rate, the by-side counts, the partitioned names with counts (most died to: a tie gives both killers), dashes where none',
   JSON.stringify(openRows) === JSON.stringify([
+    ['Alice', '—', '—', '—', '—', '—', '—', '—', '—', '—', '—', '—'],
     ['Alpha', '50%', '60%', '25%', '50%', '3', '1', '2', '—', 'Charlie (2)', 'Charlie (1), Delta (1)', 'AK-47 (2)'],
     ['Bravo', '25%', '0%', '50%', '0%', '1', '2', '—', '2', '—', 'Alpha (1)', '—'],
     ['Charlie', '40%', '50%', '25%', '—', '—', '1', '4', '—', 'Alpha (1), Delta (1)', 'Bravo (2)', 'AK-47 (1)'],
@@ -1095,7 +1143,7 @@ check('CR-052: no team colour on the openings table (names, footer and headers);
   !openTable.querySelector('.team-a, .team-b') &&
   openTable.querySelector('thead tr:first-child th:nth-child(6)').classList.contains('side-ct') &&
   openTable.querySelector('thead tr:first-child th:nth-child(7)').classList.contains('side-t') &&
-  openTable.querySelectorAll('tbody td.side-ct').length === 10 && openTable.querySelectorAll('tbody td.side-t').length === 10,
+  openTable.querySelectorAll('tbody td.side-ct').length === 12 && openTable.querySelectorAll('tbody td.side-t').length === 12,
   openTable.querySelector('thead').innerHTML.slice(0, 300));
 
 check('the openings sub-tab holds the openings table only (the by-side table is gone)',
@@ -1121,17 +1169,18 @@ const matrixOf = (table) => {
 };
 const km = matrixOf(duelMatrix());
 check('kill matrix: the killer-by-victim header, with the stored kills as the row total',
-  JSON.stringify(km.head) === JSON.stringify(['Killer / victim', 'Alpha', 'Bravo', 'Charlie', 'Delta', 'Echo', 'Kills']), JSON.stringify(km.head));
+  JSON.stringify(km.head) === JSON.stringify(['Killer / victim', 'Alice', 'Alpha', 'Bravo', 'Charlie', 'Delta', 'Echo', 'Kills']), JSON.stringify(km.head));
 check('kill matrix: the stored cells, the blank diagonal, a dash for no kills, and the stored kills per killer',
   JSON.stringify(km.body) === JSON.stringify([
-    ['Alpha', '', '3', '2', '4', '—', '20'],
-    ['Bravo', '1', '', '5', '—', '—', '12'],
-    ['Charlie', '2', '6', '', '3', '—', '20'],
-    ['Delta', '1', '—', '—', '', '—', '5'],
-    ['Echo', '3', '—', '—', '—', '', '3'],
+    ['Alice', '', '—', '—', '—', '—', '—', '4'],
+    ['Alpha', '—', '', '3', '2', '4', '—', '20'],
+    ['Bravo', '—', '1', '', '5', '—', '—', '12'],
+    ['Charlie', '—', '2', '6', '', '3', '—', '20'],
+    ['Delta', '—', '1', '—', '—', '', '—', '5'],
+    ['Echo', '—', '3', '—', '—', '—', '', '3'],
   ]), JSON.stringify(km.body));
-check('kill matrix: the footer is the stored deaths per victim, not the sum of the cells', JSON.stringify(km.foot) === JSON.stringify([['Deaths', '10', '14', '15', '16', '4', '']]), JSON.stringify(km.foot));
-check('kill matrix: five diagonal cells, blank', km.diag === 5, String(km.diag));
+check('kill matrix: the footer is the stored deaths per victim, not the sum of the cells', JSON.stringify(km.foot) === JSON.stringify([['Deaths', '11', '10', '14', '15', '16', '4', '']]), JSON.stringify(km.foot));
+check('kill matrix: six diagonal cells, blank', km.diag === 6, String(km.diag));
 // CR3-040: the duel grid is grouped by team (a team header row per block: Alpha Squad, team_Charlie, then Other),
 // and every row and column name is a profile link (a name-link button) in its team's colour.
 const duelHeads = [...duelMatrix().querySelectorAll('tbody tr.team-head th')].map((th) => text(th) + '|' + th.className);
@@ -1141,7 +1190,7 @@ const duelRowNames = [...duelMatrix().querySelectorAll('tbody th[scope="row"]')]
 const duelColNames = [...duelMatrix().querySelectorAll('thead th button.name-link')].map((b) => b.className);
 check('CR3-040: each duel name is a profile link, coloured by its team (rows and columns)',
   duelRowNames.every(([c, b]) => b.includes('name-link') && (c.includes('team-a') ? b.includes('team-a') : c.includes('team-b') ? b.includes('team-b') : true)) &&
-  duelRowNames.length === 5 && duelColNames.length === 5,
+  duelRowNames.length === 6 && duelColNames.length === 6,
   JSON.stringify(duelRowNames));
 
 // --- N. the Overview is minimal: the identity cards and the top-player cards, no team table, no observations ---
@@ -1185,6 +1234,7 @@ check('the aim columns are in the table, in order after Name',
 const aimRows = tableRows(aimMain);
 check('one row per human player: CT, then T, then the player with no side (the bot left out), each with the stored values and dashes where absent',
   JSON.stringify(aimRows) === JSON.stringify([
+    ['Alice', '—', '—', '—', '—', '—', '—', '—', '—'],
     ['Alpha', '6', '350', '900', '400', '4.5', '50%', '45%', '50%'],
     ['Bravo', '4', '420', '980', '380', '6.0', '25%', '30%', '25%'],
     ['Charlie', '5', '300', '850', '410', '3.2', '50%', '30%', '40%'],
@@ -1280,9 +1330,13 @@ check('the header row: Zone, then the four metric columns, each with its formula
   JSON.stringify(headRow()[0]) === JSON.stringify(['Zone', 'Kills', 'Deaths', 'K/D', 'Share of events %']) &&
   root.querySelectorAll('thead th')[2].title === 'Formula of match_zone_deaths',
   JSON.stringify(headRow()));
-check('the player defaults to the first in roster order (Alpha), named in the summary heading', summaryHead() === 'Zone values: Alpha', summaryHead());
+check('the player defaults to the first in roster order (Alice), named in the summary heading', summaryHead() === 'Zone values: Alice', summaryHead());
+check('Alice (the default, a side switcher with no zone rows) shows a dash in every cell',
+  JSON.stringify(tableRows(root)) === JSON.stringify([['A Site', '—', '—', '—', '—'], ['B Site', '—', '—', '—', '—'], ['Mid', '—', '—', '—', '—']]), JSON.stringify(tableRows(root)));
+setSelect('pos-player', ALPHA);
+await settle();
 check('the player select lists every player once, grouped by team (CT, T, no side)',
-  root.querySelectorAll('#pos-player option').length === 5 && root.querySelectorAll('#pos-player optgroup').length === 3,
+  root.querySelectorAll('#pos-player option').length === 6 && root.querySelectorAll('#pos-player optgroup').length === 3,
   `${root.querySelectorAll('#pos-player option').length} options`);
 check('the metric defaults to Kills (pressed)', JSON.stringify(pressed()) === JSON.stringify(['Kills']), JSON.stringify(pressed()));
 check('no map pack in this fixture: the note says zone values only, no radar',
@@ -1370,13 +1424,13 @@ const roundGridHeadRow = [...root.querySelectorAll('thead tr:last-child th')].ma
 const roundGridTeamHeads = [...root.querySelectorAll('thead tr.team-head th[colspan]')];
 check('R: the grid heading is the round-events heading', text(root.querySelector('h2')) === 'Round events', text(root.querySelector('h2')));
 check('R: one column per player, in team order CT, T, no side (the bot left out), after the round column',
-  JSON.stringify(roundGridHeadRow) === JSON.stringify(['Alpha', 'Bravo', 'Charlie', 'Delta', 'Echo']), JSON.stringify(roundGridHeadRow));
+  JSON.stringify(roundGridHeadRow) === JSON.stringify(['Alice', 'Alpha', 'Bravo', 'Charlie', 'Delta', 'Echo']), JSON.stringify(roundGridHeadRow));
 check('R: the round column is the first header cell, labelled Round', text(root.querySelector('thead tr.team-head th')) === 'Round', text(root.querySelector('thead tr.team-head th')));
 check('R: one row per round, in round order', JSON.stringify([...root.querySelectorAll('tr.round-grid-row > th')].map((th) => text(th))) === JSON.stringify(['1', '2', '3']));
 const roundGridRows = [...root.querySelectorAll('tr.round-grid-row')];
-check('R: every round row has the round cell, then one cell per player', roundGridRows.every((tr) => tr.children.length === 6), String(roundGridRows.map((tr) => tr.children.length)));
-check('R: the team groups are three column headers (CT, T, no side), spanning the five players',
-  roundGridTeamHeads.length === 3 && roundGridTeamHeads.reduce((n, th) => n + Number(th.getAttribute('colspan')), 0) === 5,
+check('R: every round row has the round cell, then one cell per player', roundGridRows.every((tr) => tr.children.length === 7), String(roundGridRows.map((tr) => tr.children.length)));
+check('R: the team groups are three column headers (CT, T, no side), spanning the six players',
+  roundGridTeamHeads.length === 3 && roundGridTeamHeads.reduce((n, th) => n + Number(th.getAttribute('colspan')), 0) === 6,
   String(roundGridTeamHeads.map((th) => th.getAttribute('colspan'))));
 // a cell: the round's row, the player's column (the round cell is column 0, so the player index plus one)
 const roundGridCell = (player, round) => roundGridRows.find((tr) => text(tr.children[0]) === String(round)).children[roundGridHeadRow.indexOf(player) + 1];
