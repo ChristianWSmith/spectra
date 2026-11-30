@@ -850,11 +850,11 @@ const UTIL_COLS = ['Flashes thrown', 'Smokes thrown', 'HE thrown', 'Molotovs and
 const colLabels = [...root.querySelectorAll('thead tr:nth-child(2) th')].map((th) => text(th));
 check('the thrown and unused columns are in the table, in order', JSON.stringify(colLabels) === JSON.stringify(UTIL_COLS), colLabels.join('|'));
 const groupHeads = [...root.querySelectorAll('thead tr:first-child th')].map((th) => text(th));
-check('the column groups: Thrown, Effect and Waste at death', JSON.stringify(groupHeads) === JSON.stringify(['Name', 'Team', 'Thrown', 'Effect', 'Waste at death']), groupHeads.join('|'));
-const uc = (label) => UTIL_COLS.indexOf(label) + 2;
+check('the column groups: Thrown, Effect and Waste at death', JSON.stringify(groupHeads) === JSON.stringify(['Name', 'Thrown', 'Effect', 'Waste at death']), groupHeads.join('|'));
+const uc = (label) => UTIL_COLS.indexOf(label) + 1;
 const cellOf = (name, label) => (rows.find((r) => r[0] === name) || [])[uc(label)];
 // A footer row's cells: its first cell is the team label, which spans the name and team columns.
-const fc = (label) => uc(label) - 1;
+const fc = (label) => UTIL_COLS.indexOf(label) + 1;
 check('Alpha: the thrown counts are the stored counts',
   cellOf('Alpha', 'Flashes thrown') === '5' && cellOf('Alpha', 'Smokes thrown') === '4' && cellOf('Alpha', 'Molotovs and incendiaries thrown') === '2',
   JSON.stringify(rows[0]));
@@ -892,9 +892,9 @@ check('one row per human player: CT, then T, then the player with no side (the b
   rows.map((r) => r[0]).join('|') === 'Alpha|Bravo|Charlie|Delta|Echo', rows.map((r) => r[0]).join('|'));
 const TRADE_COLS = ['Opportunities', 'Trade kills', 'Trade success', 'Attempt rate', 'Traded deaths', 'Traded-death rate'];
 const tradeHeads = headers(root);
-check('the trade columns are in the table, in order after Name and Team',
-  JSON.stringify(tradeHeads) === JSON.stringify(['Name', 'Team', ...TRADE_COLS]), tradeHeads.join('|'));
-const tc = (label) => TRADE_COLS.indexOf(label) + 2;
+check('the trade columns are in the table, in order after Name',
+  JSON.stringify(tradeHeads) === JSON.stringify(['Name', ...TRADE_COLS]), tradeHeads.join('|'));
+const tc = (label) => TRADE_COLS.indexOf(label) + 1;
 const tradeCell = (name, label) => (rows.find((r) => r[0] === name) || [])[tc(label)];
 check('Alpha: the stored counts and rates, formatted by their kind',
   tradeCell('Alpha', 'Opportunities') === '4' && tradeCell('Alpha', 'Trade kills') === '2'
@@ -928,17 +928,17 @@ console.log('L. weapons table (match 7)');
 const WEAPON_SOURCE = readFileSync(resolve('src/lib/builtins/match/CombatWeapons.svelte'), 'utf8');
 root = await mountPanel({ source: WEAPON_SOURCE, context: MATCH, props: BACK });
 const WEAPON_COLS = ['Kills', 'Headshots', 'Damage', 'Shots', 'Hits', 'Accuracy', 'HS %', 'Damage per round'];
-check('the weapon columns are in the table, in order after Name and Team',
-  JSON.stringify(headers(root)) === JSON.stringify(['Name', 'Team', ...WEAPON_COLS]), headers(root).join('|'));
+check('the weapon columns are in the table, in order after Name',
+  JSON.stringify(headers(root)) === JSON.stringify(['Name', ...WEAPON_COLS]), headers(root).join('|'));
 const weaponRows = tableRows(root);
 const WANT_ROWS = [
   ['ak47'],
-  ['Alpha', 'Alpha Squad', '5', '2', '600', '40', '18', '45%', '40%', '40.0'],
-  ['Bravo', 'Alpha Squad', '2', '1', '300', '30', '9', '30%', '50%', '20.0'],
-  ['Charlie', 'team_Charlie', '4', '3', '420', '40', '12', '30%', '75%', '28.0'],
+  ['Alpha', '5', '2', '600', '40', '18', '45%', '40%', '40.0'],
+  ['Bravo', '2', '1', '300', '30', '9', '30%', '50%', '20.0'],
+  ['Charlie', '4', '3', '420', '40', '12', '30%', '75%', '28.0'],
   ['awp'],
-  ['Alpha', 'Alpha Squad', '2', '2', '200', '6', '3', '50%', '100%', '13.5'],
-  ['Delta', 'team_Charlie', '1', '0', '90', '5', '1', '20%', '—', '18.0'],
+  ['Alpha', '2', '2', '200', '6', '3', '50%', '100%', '13.5'],
+  ['Delta', '1', '0', '90', '5', '1', '20%', '—', '18.0'],
 ];
 check('one group per weapon (ak47, then awp), one row per player with a stored value, the stored values formatted',
   JSON.stringify(weaponRows) === JSON.stringify(WANT_ROWS), JSON.stringify(weaponRows));
@@ -951,7 +951,7 @@ const weaponBest = (col) => {
       weapon = text(tr.children[0]);
       continue;
     }
-    if (tr.children[WEAPON_COLS.indexOf(col) + 2].classList.contains('best')) out.push(`${text(tr.children[0])}/${weapon}`);
+    if (tr.children[WEAPON_COLS.indexOf(col) + 1].classList.contains('best')) out.push(`${text(tr.children[0])}/${weapon}`);
   }
   return out.join('|');
 };
@@ -1110,16 +1110,16 @@ root = await mountPanel({ source: AIM_SOURCE, context: MATCH, props: BACK });
 const aimMain = root.querySelector('table.aim-table');
 const aimSub = root.querySelector('table.aim-weapon-table');
 const AIM_COLS = ['Engagements', 'Time to damage', 'Time to kill', 'Time to first shot', 'Crosshair placement (median)', 'Spray accuracy', 'Accuracy', 'Head accuracy'];
-check('the aim columns are in the table, in order after Name and Team',
-  JSON.stringify(headers(aimMain)) === JSON.stringify(['Name', 'Team', ...AIM_COLS]), JSON.stringify(headers(aimMain)));
+check('the aim columns are in the table, in order after Name',
+  JSON.stringify(headers(aimMain)) === JSON.stringify(['Name', ...AIM_COLS]), JSON.stringify(headers(aimMain)));
 const aimRows = tableRows(aimMain);
 check('one row per human player: CT, then T, then the player with no side (the bot left out), each with the stored values and dashes where absent',
   JSON.stringify(aimRows) === JSON.stringify([
-    ['Alpha', 'Alpha Squad', '6', '350', '900', '400', '4.5', '50%', '45%', '50%'],
-    ['Bravo', 'Alpha Squad', '4', '420', '980', '380', '6.0', '25%', '30%', '25%'],
-    ['Charlie', 'team_Charlie', '5', '300', '850', '410', '3.2', '50%', '30%', '40%'],
-    ['Delta', 'team_Charlie', '3', '—', '960', '500', '8.0', '10%', '20%', '0%'],
-    ['Echo', '—', '—', '—', '—', '—', '—', '—', '—', '—'],
+    ['Alpha', '6', '350', '900', '400', '4.5', '50%', '45%', '50%'],
+    ['Bravo', '4', '420', '980', '380', '6.0', '25%', '30%', '25%'],
+    ['Charlie', '5', '300', '850', '410', '3.2', '50%', '30%', '40%'],
+    ['Delta', '3', '—', '960', '500', '8.0', '10%', '20%', '0%'],
+    ['Echo', '—', '—', '—', '—', '—', '—', '—', '—'],
   ]), JSON.stringify(aimRows));
 const aimBest = (col) => {
   const i = headers(aimMain).indexOf(col);
@@ -1133,29 +1133,29 @@ check('spray accuracy is higher-is-better: the highest is marked, and the tie ma
 check('accuracy and head accuracy: the highest is marked (Alpha)', aimBest('Accuracy') === 'Alpha' && aimBest('Head accuracy') === 'Alpha', aimBest('Accuracy') + ' ' + aimBest('Head accuracy'));
 check('engagements has no favourable direction: no mark', aimBest('Engagements') === '', aimBest('Engagements'));
 check('the aim table carries eight best marks in all (two on the spray tie)', aimMain.querySelectorAll('tbody td.best').length === 8, String(aimMain.querySelectorAll('tbody td.best').length));
-check('the stored value formula is the header tooltip', [...aimMain.querySelectorAll('thead th')][3].title === 'Formula of match_aim_ttd_ms', [...aimMain.querySelectorAll('thead th')][3].title);
+check('the stored value formula is the header tooltip', [...aimMain.querySelectorAll('thead th')][2].title === 'Formula of match_aim_ttd_ms', [...aimMain.querySelectorAll('thead th')][2].title);
 check('the approximation notice is shown once, with the Profile text', text(root).split(S.profiles.aimApproxNotice).length === 2, S.profiles.aimApproxNotice);
 // The per-weapon sub-table: one row per (weapon, player) under its weapon, the two time columns as stored
 // (a dash where absent), the lowest value marked in each column.
-const subRows = () => [...aimSub.querySelectorAll('tbody tr:not(.weapon-head)')].map((tr) => [...tr.children].map((td) => text(td)));
+const subRows = () => [...aimSub.querySelectorAll('tbody tr:not(.weapon-head):not(.team-head)')].map((tr) => [...tr.children].map((td) => text(td)));
 const subBest = (col) => {
   const i = headers(aimSub).indexOf(col);
-  return [...aimSub.querySelectorAll('tbody tr:not(.weapon-head)')].filter((tr) => tr.children[i] && tr.children[i].classList.contains('best')).map((tr) => text(tr.children[0])).join('|');
+  return [...aimSub.querySelectorAll('tbody tr:not(.weapon-head):not(.team-head)')].filter((tr) => tr.children[i] && tr.children[i].classList.contains('best')).map((tr) => text(tr.children[0])).join('|');
 };
-check('the per-weapon sub-table is under the player table, with the two weapon columns after Name and Team',
-  aimSub !== null && JSON.stringify(headers(aimSub)) === JSON.stringify(['Name', 'Team', 'Time to damage', 'Time to kill']), JSON.stringify(headers(aimSub)));
+check('the per-weapon sub-table is under the player table, with the two weapon columns after Name',
+  aimSub !== null && JSON.stringify(headers(aimSub)) === JSON.stringify(['Name', 'Time to damage', 'Time to kill']), JSON.stringify(headers(aimSub)));
 check('one row per (weapon, player): ak47 then awp, players in roster order, with the stored values and dashes',
   JSON.stringify(subRows()) === JSON.stringify([
-    ['Alpha', 'Alpha Squad', '300', '900'],
-    ['Bravo', 'Alpha Squad', '420', '980'],
-    ['Charlie', 'team_Charlie', '250', '—'],
-    ['Alpha', 'Alpha Squad', '500', '—'],
-    ['Delta', 'team_Charlie', '—', '700'],
+    ['Alpha', '300', '900'],
+    ['Bravo', '420', '980'],
+    ['Charlie', '250', '—'],
+    ['Alpha', '500', '—'],
+    ['Delta', '—', '700'],
   ]), JSON.stringify(subRows()));
 check('the weapon groups are headed by the weapon name (ak47, awp)', JSON.stringify([...aimSub.querySelectorAll('tr.weapon-head th')].map((th) => text(th))) === JSON.stringify(['ak47', 'awp']), JSON.stringify([...aimSub.querySelectorAll('tr.weapon-head th')].map((th) => text(th))));
 check('time to damage by weapon is lower-is-better: the lowest is marked (Charlie, 250)', subBest('Time to damage') === 'Charlie', subBest('Time to damage'));
 check('time to kill by weapon is lower-is-better: the lowest is marked (Delta, 700)', subBest('Time to kill') === 'Delta', subBest('Time to kill'));
-check('the per-weapon header tooltip is its formula', [...aimSub.querySelectorAll('thead th')][2].title === 'Formula of match_aim_ttd_ms_by_weapon', [...aimSub.querySelectorAll('thead th')][2].title);
+check('the per-weapon header tooltip is its formula', [...aimSub.querySelectorAll('thead th')][1].title === 'Formula of match_aim_ttd_ms_by_weapon', [...aimSub.querySelectorAll('thead th')][1].title);
 check('no coverage notice: the only muted note is the approximation', root.querySelectorAll('.muted').length === 1, String(root.querySelectorAll('.muted').length));
 
 // --- P. the M9 positioning table: one row per zone, four stored columns per player, the best marks ----
