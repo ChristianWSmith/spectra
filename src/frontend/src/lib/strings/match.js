@@ -201,7 +201,15 @@ export const match = {
   aimTtd: 'Time to damage (ms)',
   aimTtk: 'Time to kill (ms)',
   aimTtfs: 'Time to first shot (ms)',
-  aimCrosshair: 'Crosshair placement (median)',
+  aimCrosshair: 'Crosshair placement (median °)',
+  // The short headings of the Aim tables (CR-091); the full name above is the tooltip and the accessible name.
+  aimTtdShort: 'TTD (ms)',
+  aimTtkShort: 'TTK (ms)',
+  aimTtfsShort: 'TTFS (ms)',
+  aimCrosshairShort: 'Crosshair (median °)',
+  // The Aim tab's sub-tabs (CR-090).
+  aimSubEncounters: 'Encounters',
+  aimSubWeapons: 'Weapons',
   aimSpray: 'Spray accuracy %',
   aimAccuracy: 'Accuracy %',
   aimHeadAccuracy: 'Head accuracy %',

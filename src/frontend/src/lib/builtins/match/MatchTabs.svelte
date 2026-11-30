@@ -109,6 +109,10 @@
       { id: 'positioning', label: S.match.positionHeading },
       { id: 'heatmaps', label: S.match.heatmapsHeading },
     ],
+    [TAB.aim]: [
+      { id: 'encounters', label: S.match.aimSubEncounters },
+      { id: 'weapons', label: S.match.aimSubWeapons },
+    ],
   });
   let picked = $state({ key: '', id: '' });
   const subKey = $derived(`${tab}|${matchId}`);
@@ -246,7 +250,8 @@
     class:warm-hidden={warm && tab !== TAB.aim}
     style:display={warm && tab !== TAB.aim ? null : paneDisplay(TAB.aim)}
   >
-    <spectra.Child name="match-aim" props={panelProps} />
+    <SubTabs label={TAB.aim} items={SUBS[TAB.aim]} selected={subOf(TAB.aim)} onselect={pickSub} />
+    <spectra.Child name="match-aim" props={{ ...panelProps, sub: subOf(TAB.aim) }} />
   </div>
 {/if}
 {#if isShown(TAB.positioning)}

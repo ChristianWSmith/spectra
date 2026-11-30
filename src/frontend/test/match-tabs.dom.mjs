@@ -304,6 +304,22 @@ const econSel = [...root.querySelectorAll('.tab-pane:not([style*="none"]) [role=
 check('the Economy tab lands on the curve sub-tab',
   JSON.stringify(econSel) === JSON.stringify([S.economy.panelCurve]), JSON.stringify(econSel));
 
+// --- (h) the Aim sub-tabs: Encounters (the player table, the default) and Weapons (the per-weapon table) (CR-090) ---
+console.log('H. the Aim sub-tabs run encounters and weapons, and encounters is the default');
+root = await mountTabs({ context: M7, props: { tab: 'Aim' } });
+const aimSubs = [...root.querySelectorAll('.tab-pane:not([style*="none"]) [role="tab"]')].map((b) => text(b));
+check('the Aim sub-tabs are in the order Encounters, Weapons',
+  JSON.stringify(aimSubs) === JSON.stringify([S.match.aimSubEncounters, S.match.aimSubWeapons]), JSON.stringify(aimSubs));
+check('the Aim tab lands on Encounters: the player aim table, and no per-weapon table',
+  !!root.querySelector('.tab-pane:not([style*="none"]) table.aim-table') && !root.querySelector('table.aim-weapon-table'));
+const aimWeaponsTab = [...root.querySelectorAll('.tab-pane:not([style*="none"]) [role="tab"]')].find((b) => text(b) === S.match.aimSubWeapons);
+aimWeaponsTab?.click();
+await new Promise((r) => setTimeout(r, 60));
+// The harness has no metric catalog, so the Weapons pane's data is not read here: its sub-tab is selected and the Encounters table is gone.
+const aimSel = [...root.querySelectorAll('.tab-pane:not([style*="none"]) [role="tab"][aria-selected="true"]')].map((b) => text(b));
+check('the Weapons sub-tab is selected in the same pane, and the Encounters table is gone',
+  JSON.stringify(aimSel) === JSON.stringify([S.match.aimSubWeapons]) && !root.querySelector('table.aim-table'), JSON.stringify(aimSel));
+
 unmountAll();
 console.log(failures === 0 && escaped.length === 0 ? 'ALL PASS' : `FAILURES: ${failures}, escaped: ${escaped.length}`);
 process.exit(0);

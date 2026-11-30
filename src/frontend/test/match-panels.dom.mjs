@@ -1145,11 +1145,17 @@ check('R-RS: the overview has the rosters after the top-player cards, not inside
 
 // --- O. the M11 aim table: one row per player, the stored values, the marks, the one notice ----------
 console.log('O. the aim table (match 7)');
+// The Encounters sub-tab (the default): the player aim table only; the Weapons table is the other sub-tab (CR-090).
 root = await mountPanel({ source: AIM_SOURCE, context: MATCH, props: BACK });
 const aimMain = root.querySelector('table.aim-table');
-const aimSub = root.querySelector('table.aim-weapon-table');
+let aimSub = root.querySelector('table.aim-weapon-table');
 const AIM_TEAM_HEADS = ['Alpha Squad', 'team_Charlie'];
-const AIM_COLS = ['Engagements', 'Time to damage (ms)', 'Time to kill (ms)', 'Time to first shot (ms)', 'Crosshair placement (median)', 'Spray accuracy %', 'Accuracy %', 'Head accuracy %'];
+// The short headings (CR-091): TTD, TTK, TTFS, the crosshair in degrees; the full name is the accessible name.
+const AIM_COLS = ['Engagements', 'TTD (ms)', 'TTK (ms)', 'TTFS (ms)', 'Crosshair (median °)', 'Spray accuracy %', 'Accuracy %', 'Head accuracy %'];
+check('Encounters is the default sub-tab: the player table, and no per-weapon table', aimMain !== null && aimSub === null, String(aimSub === null));
+check('the aim headings carry the full name as their accessible name',
+  JSON.stringify([...aimMain.querySelectorAll('thead th')].slice(1).map((th) => th.getAttribute('aria-label'))) === JSON.stringify(['Engagements', 'Time to damage (ms)', 'Time to kill (ms)', 'Time to first shot (ms)', 'Crosshair placement (median °)', 'Spray accuracy %', 'Accuracy %', 'Head accuracy %']),
+  JSON.stringify([...aimMain.querySelectorAll('thead th')].map((th) => th.getAttribute('aria-label'))));
 check('the aim columns are in the table, in order after Name',
   JSON.stringify(headers(aimMain)) === JSON.stringify(['Name', ...AIM_COLS]), JSON.stringify(headers(aimMain)));
 const aimRows = tableRows(aimMain);
@@ -1165,16 +1171,20 @@ const aimBest = (col) => {
   const i = headers(aimMain).indexOf(col);
   return [...aimMain.querySelectorAll('tbody tr')].filter((tr) => tr.children[i] && tr.children[i].classList.contains('best')).map((tr) => text(tr.children[0])).join('|');
 };
-check('time to damage is lower-is-better: the lowest is marked (Charlie, 300)', aimBest('Time to damage (ms)') === 'Charlie', aimBest('Time to damage (ms)'));
-check('time to kill is lower-is-better: the lowest is marked (Charlie, 850)', aimBest('Time to kill (ms)') === 'Charlie', aimBest('Time to kill (ms)'));
-check('time to first shot is lower-is-better: the lowest is marked (Bravo, 380)', aimBest('Time to first shot (ms)') === 'Bravo', aimBest('Time to first shot (ms)'));
-check('crosshair placement is lower-is-better: the lowest is marked (Charlie, 3.2)', aimBest('Crosshair placement (median)') === 'Charlie', aimBest('Crosshair placement (median)'));
+check('time to damage is lower-is-better: the lowest is marked (Charlie, 300)', aimBest('TTD (ms)') === 'Charlie', aimBest('TTD (ms)'));
+check('time to kill is lower-is-better: the lowest is marked (Charlie, 850)', aimBest('TTK (ms)') === 'Charlie', aimBest('TTK (ms)'));
+check('time to first shot is lower-is-better: the lowest is marked (Bravo, 380)', aimBest('TTFS (ms)') === 'Bravo', aimBest('TTFS (ms)'));
+check('crosshair placement is lower-is-better: the lowest is marked (Charlie, 3.2)', aimBest('Crosshair (median °)') === 'Charlie', aimBest('Crosshair (median °)'));
 check('spray accuracy is higher-is-better: the highest is marked, and the tie marks both (Alpha, Charlie)', aimBest('Spray accuracy %') === 'Alpha|Charlie', aimBest('Spray accuracy %'));
 check('accuracy and head accuracy: the highest is marked (Alpha)', aimBest('Accuracy %') === 'Alpha' && aimBest('Head accuracy %') === 'Alpha', aimBest('Accuracy %') + ' ' + aimBest('Head accuracy %'));
 check('engagements has no favourable direction: no mark', aimBest('Engagements') === '', aimBest('Engagements'));
 check('the aim table carries eight best marks in all (two on the spray tie)', aimMain.querySelectorAll('tbody td.best').length === 8, String(aimMain.querySelectorAll('tbody td.best').length));
-check('the stored value formula is the header tooltip', [...aimMain.querySelectorAll('thead th')][2].title === 'Formula of match_aim_ttd_ms', [...aimMain.querySelectorAll('thead th')][2].title);
+check('the header tooltip is the full name, then the stored value formula', [...aimMain.querySelectorAll('thead th')][2].title === 'Time to damage (ms): Formula of match_aim_ttd_ms', [...aimMain.querySelectorAll('thead th')][2].title);
 check('the approximation notice is shown once, with the Profile text', text(root).split(S.profiles.aimApproxNotice).length === 2, S.profiles.aimApproxNotice);
+// The Weapons sub-tab (CR-090): the same panel mounted with sub 'weapons' shows the per-weapon table only.
+root = await mountPanel({ source: AIM_SOURCE, context: MATCH, props: { ...BACK, sub: 'weapons' } });
+check('Weapons sub-tab: the per-weapon table, and no player table', root.querySelector('table.aim-table') === null && root.querySelector('table.aim-weapon-table') !== null);
+aimSub = root.querySelector('table.aim-weapon-table');
 // The per-weapon sub-table (R-WEAP): grouped by team, then player. Each player line is a native disclosure
 // whose value cells are the player's existing match-scope time metrics (Time to damage, Time to kill); its
 // expansion lists that player's weapons with the stored per-weapon values. The lowest value within each
@@ -1198,7 +1208,7 @@ const subBest = (col) => {
   return subWeaponRows().filter((tr) => tr.children[i] && tr.children[i].classList.contains('best')).map((tr) => `${subOwner(tr)}/${text(tr.children[0])}`).join('|');
 };
 check('the per-weapon sub-table is under the player table, with the two weapon columns after Name',
-  aimSub !== null && JSON.stringify(headers(aimSub)) === JSON.stringify(['Name', 'Time to damage (ms)', 'Time to kill (ms)']), JSON.stringify(headers(aimSub)));
+  aimSub !== null && JSON.stringify(headers(aimSub)) === JSON.stringify(['Name', 'TTD (ms)', 'TTK (ms)']), JSON.stringify(headers(aimSub)));
 check('grouped by team, then player: one team header per side, and no weapon header rows',
   JSON.stringify([...aimSub.querySelectorAll('tr.team-head th')].map((th) => text(th))) === JSON.stringify(AIM_TEAM_HEADS) && aimSub.querySelectorAll('tr.weapon-head').length === 0,
   JSON.stringify([...aimSub.querySelectorAll('tr.team-head th')].map((th) => text(th))));
@@ -1210,7 +1220,7 @@ check('collapsed: one summary row per weapon player with the existing player val
     ['Delta', '—', '960'],
   ]) && subWeaponRows().length === 0, JSON.stringify(subPlayerRows()));
 check('the summary row marks the player-level best (Charlie, time to damage and time to kill), the existing aggregate',
-  subBest('Time to damage (ms)') === '' && [...aimSub.querySelectorAll('tbody tr.player-row td.best')].map((td) => text(td.parentElement.children[0])).join('|') === 'Charlie|Charlie',
+  subBest('TTD (ms)') === '' && [...aimSub.querySelectorAll('tbody tr.player-row td.best')].map((td) => text(td.parentElement.children[0])).join('|') === 'Charlie|Charlie',
   [...aimSub.querySelectorAll('tbody tr.player-row td.best')].map((td) => text(td.parentElement.children[0])).join('|'));
 await subSetOpen('Alpha', true);
 await subSetOpen('Bravo', true);
@@ -1230,9 +1240,9 @@ check('the summary rows keep their values once expanded', JSON.stringify(subPlay
   ['Charlie', '300', '850'],
   ['Delta', '—', '960'],
 ]), JSON.stringify(subPlayerRows()));
-check('time to damage by weapon is lower-is-better within each weapon: Alpha (AWP), Charlie (AK-47)', subBest('Time to damage (ms)') === 'Alpha/AWP|Charlie/AK-47', subBest('Time to damage (ms)'));
-check('time to kill by weapon is lower-is-better within each weapon: Alpha (AK-47), Delta (AWP)', subBest('Time to kill (ms)') === 'Alpha/AK-47|Delta/AWP', subBest('Time to kill (ms)'));
-check('the per-weapon header tooltip is its formula', [...aimSub.querySelectorAll('thead th')][1].title === 'Formula of match_aim_ttd_ms_by_weapon', [...aimSub.querySelectorAll('thead th')][1].title);
+check('time to damage by weapon is lower-is-better within each weapon: Alpha (AWP), Charlie (AK-47)', subBest('TTD (ms)') === 'Alpha/AWP|Charlie/AK-47', subBest('TTD (ms)'));
+check('time to kill by weapon is lower-is-better within each weapon: Alpha (AK-47), Delta (AWP)', subBest('TTK (ms)') === 'Alpha/AK-47|Delta/AWP', subBest('TTK (ms)'));
+check('the per-weapon header tooltip is the full name, then its formula', [...aimSub.querySelectorAll('thead th')][1].title === 'Time to damage (ms): Formula of match_aim_ttd_ms_by_weapon', [...aimSub.querySelectorAll('thead th')][1].title);
 check('no coverage notice: the only muted note is the approximation', root.querySelectorAll('.muted').length === 1, String(root.querySelectorAll('.muted').length));
 
 // --- P. the M9/MA-01 Positioning view: the radar with the zone layer, the player and metric controls, and the
