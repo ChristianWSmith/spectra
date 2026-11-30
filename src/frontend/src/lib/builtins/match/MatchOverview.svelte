@@ -255,11 +255,25 @@
       {/if}
     </div>
   {/if}
+  <!-- The rosters (R-RS): the Scoreboard tab's rosters block, mounted as-is. Its per-team sections
+       are drawn as plain blocks here, not as boxes: the Overview is one panel, so no panel in a panel. -->
+  <div class="match-overview-rosters">
+    <spectra.Child name="match-rosters" props={{ back }} />
+  </div>
 </section>
 
 <style>
   .match-summary {
     margin-top: 1rem;
+  }
+  .match-overview-rosters {
+    margin-top: 1rem;
+  }
+  .match-overview-rosters :global(.panel) {
+    background: none;
+    border: 0;
+    border-radius: 0;
+    padding: 0;
   }
   .match-summary-head {
     margin: 0.75rem 0 0.25rem;

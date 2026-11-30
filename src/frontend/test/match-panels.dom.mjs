@@ -1110,6 +1110,12 @@ check('R-Z: each favourable stat on a top-player card has a bar, each a share of
 // Alpha's kpr and kast are the lobby's largest (full bars); Charlie's kast 0.70 of the lobby's 0.75 (93.3%); Charlie's kpr z is not favourable, so no bar.
 check('R-Z: the bars are the stored value over the lobby largest: Alpha 100% and 100%, Charlie 93.3%',
   JSON.stringify(topBars.map((w) => Math.round(parseFloat(w) * 10) / 10)) === JSON.stringify([100, 100, 93.3]), JSON.stringify(topBars));
+// R-RS: the rosters sit below the standout stats and the top players, as the Scoreboard tab's rosters block (the same two team sections).
+const ovHeads = [...root.querySelectorAll('.match-overview-rosters h2')].map((h) => text(h));
+check('R-RS: the overview mounts the rosters block below the top-player cards (CT and T rosters named)',
+  ovHeads.includes('Alpha Squad roster') && ovHeads.includes('team_Charlie roster') && !!root.querySelector('.match-overview-rosters .roster-grid'), ovHeads.join('|'));
+check('R-RS: the overview has the rosters after the top-player cards, not inside a stat card',
+  !root.querySelector('.stat-box .roster-grid') && !root.querySelector('.match-summary .roster-grid'));
 
 // --- O. the M11 aim table: one row per player, the stored values, the marks, the one notice ----------
 console.log('O. the aim table (match 7)');
