@@ -70,9 +70,12 @@
   );
 
   // The template list (mount AND tplError's Retry).
+  // Embedded in a Match (CR-100), the list keeps only the templates that can report on a match: the match,
+  // round and player scopes read the match's stored data. The career (profile) scope reads career metrics only.
+  const forThisView = (all) => (embedded ? all.filter((t) => t.scope !== 'profile') : all);
   async function loadTemplates() {
     try {
-      const t = (await spectra.track(listReportTemplates())) || [];
+      const t = forThisView((await spectra.track(listReportTemplates())) || []);
       m.templates = t;
       if (t.length && !t.some((x) => x.id === m.tplId)) m.tplId = t[0].id;
       m.tplError = '';

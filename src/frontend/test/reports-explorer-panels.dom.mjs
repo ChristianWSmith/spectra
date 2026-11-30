@@ -135,6 +135,31 @@ console.log('C. Reports context: another match reads its own rows (none: a state
 }
 
 
+console.log('K. Reports in a Match: the templates that report on a match (the career template is left out)');
+{
+  const saved = bindings.PlatformService.ListReportTemplates;
+  bindings.PlatformService.ListReportTemplates = () =>
+    Promise.resolve([
+      { id: 'k-match', title: 'K match', scope: 'match', format: 'md', origin: 'builtin' },
+      { id: 'k-career', title: 'K career', scope: 'profile', format: 'md', origin: 'builtin' },
+      { id: 'k-round', title: 'K round', scope: 'round', format: 'md', origin: 'builtin' },
+      { id: 'k-player', title: 'K player', scope: 'player', format: 'md', origin: 'builtin' },
+    ]);
+  const titles = (m) => [...m.target.querySelectorAll('.rep-tpl-title')].map((e) => text(e));
+  viewstate.resetViewState();
+  const inMatch = await mountComponent(panels['match-reports'], ctx(MATCH), { embedded: true });
+  await sleep(100);
+  check('in a Match: the match, round and player templates are listed, the career one is not',
+    JSON.stringify(titles(inMatch)) === JSON.stringify(['K match', 'K round', 'K player']), JSON.stringify(titles(inMatch)));
+  inMatch.cleanup();
+  const standalone = await mountComponent(panels['match-reports'], ctx(MATCH), { embedded: false });
+  await sleep(100);
+  check('standalone: every template is listed, the career one included',
+    JSON.stringify(titles(standalone)) === JSON.stringify(['K match', 'K career', 'K round', 'K player']), JSON.stringify(titles(standalone)));
+  standalone.cleanup();
+  bindings.PlatformService.ListReportTemplates = saved;
+}
+
 console.log('D. Details: the import details and the entity summary, one panel');
 {
   viewstate.resetViewState();
