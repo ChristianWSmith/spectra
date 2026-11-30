@@ -82,7 +82,6 @@
           <th scope="col">{S.profiles.thMap}</th>
           <th scope="col">{S.profiles.thResult}</th>
           <th scope="col" class="num">{S.profiles.thScore}</th>
-          <th scope="col">{S.profiles.thStartingSide}</th>
           <th scope="col" class="num">{S.profiles.colKdaHead}</th>
           <th scope="col" class="num" title={defs.get('adr')?.doc}>{S.profiles.thAdr}</th>
           <th scope="col" class="num" title={defs.get('kast')?.doc}>{S.profiles.thKastPct}</th>
@@ -106,11 +105,13 @@
                 {h.win ? S.profiles.winLetter : S.profiles.lossLetter}
               </span>
             </td>
-            <td class="num">{h.scoreCT}–{h.scoreT}</td>
-            <td>
+            <td class="num">
+              {h.scoreCT}–{h.scoreT}
               <!-- h.startSide is already the START side (identity, not a live
                    side): teamStartClass with zero switches is the no-flip form.
-                   NEVER `.chip side` here: that paints the side-AT-TIME color. -->
+                   NEVER `.chip side` here: that paints the side-AT-TIME color.
+                   The start side sits in the score cell (PF-13) to keep the table
+                   within the default width; no value is dropped. -->
               <span class="chip {teamStartClass(h.startSide, 0)}" title={S.profiles.startSideTitle}>
                 {(h.startSide || DASH).toUpperCase()}
               </span>
@@ -122,7 +123,7 @@
             <MetricTd pres={kast} format={(v) => fmtMetric(v, 'percent')} chip={sweep.chip(defs.get('kast'))} />
           </tr>
         {:else}
-          <EmptyTableRow colspan={8} text={S.profiles.noHistory} />
+          <EmptyTableRow colspan={7} text={S.profiles.noHistory} />
         {/each}
       </tbody>
     </table>

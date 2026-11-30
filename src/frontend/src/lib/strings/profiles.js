@@ -76,7 +76,6 @@ export const profiles = {
   thImported: 'Imported',
   thResult: 'Result',
   thScore: 'Score',
-  thStartingSide: 'Starting side',
   thKastPct: 'KAST%',
   openMatchRow: 'Open match {id}',
   startSideTitle: 'Side the player started the match on',

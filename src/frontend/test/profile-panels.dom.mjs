@@ -496,10 +496,11 @@ console.log('D. match history: K/D/A, ADR and KAST are match-bound reads');
   const m = await mountComponent(panels['profile-history'], ctx(A));
   const rows = [...m.target.querySelectorAll('tbody tr')];
   const cells = rows.map((tr) => [...tr.children].map(text));
-  check('row one: K/D/A from the match reads, the missing assists is a dash', cells[0] && cells[0][5] === '17/4/2', JSON.stringify(cells[0]));
-  check('row one: ADR and KAST are the stored match values', cells[0] && cells[0][6] === '40.5' && cells[0][7] === '70%', JSON.stringify(cells[0]));
-  check('row two: no assists row is a dash, the rest are stored', cells[1] && cells[1][5] === '3/9/—' && cells[1][6] === '35.0', JSON.stringify(cells[1]));
-  check('the W/L and the start side come from the match record', cells[0] && cells[0][2] === 'W' && cells[1][2] === 'L' && cells[0][4] === 'CT', JSON.stringify(cells.map((c) => c[2])));
+  check('seven columns: the start side is in the score cell (PF-13)', cells[0] && cells[0].length === 7 && m.target.querySelectorAll('thead th').length === 7, JSON.stringify(cells[0]));
+  check('row one: K/D/A from the match reads, the missing assists is a dash', cells[0] && cells[0][4] === '17/4/2', JSON.stringify(cells[0]));
+  check('row one: ADR and KAST are the stored match values', cells[0] && cells[0][5] === '40.5' && cells[0][6] === '70%', JSON.stringify(cells[0]));
+  check('row two: no assists row is a dash, the rest are stored', cells[1] && cells[1][4] === '3/9/—' && cells[1][5] === '35.0', JSON.stringify(cells[1]));
+  check('the W/L and the start side come from the match record', cells[0] && cells[0][2] === 'W' && cells[1][2] === 'L' && cells[0][3].endsWith(' CT'), JSON.stringify(cells.map((c) => c[2])));
   m.cleanup();
 }
 
