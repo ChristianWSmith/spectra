@@ -13,7 +13,7 @@ import (
 // maxLiveRefDepth bounds how far a live statement's metric() references nest.
 const maxLiveRefDepth = 8
 
-// The live-only binds. A filtered scope (window, map, side, mode, baseline) is
+// The live-only binds. A filtered scope (window, map, side, baseline) is
 // never stored per filter combination: a metric that uses one of these binds is
 // evaluated live on the read-only connection by RunLive, and is refused at
 // save (allRawBinds excludes them). The grammar of each value is in scope.go.
@@ -21,12 +21,11 @@ const (
 	liveBindWindow   = ":window"
 	liveBindMap      = ":map"
 	liveBindSide     = ":side"
-	liveBindMode     = ":mode"
 	liveBindBaseline = ":baseline"
 )
 
 // LiveScope is the scope of one live run. SteamID and MatchID are optional
-// (empty / zero means the bind is not supplied). Window, Map, Side, Mode and
+// (empty / zero means the bind is not supplied). Window, Map, Side and
 // Baseline are always supplied, so each must be set: RunLive refuses a window
 // or baseline outside the grammar in scope.go and never invents a default.
 //
@@ -39,7 +38,6 @@ type LiveScope struct {
 	Window   string
 	Map      string
 	Side     string
-	Mode     string
 	Baseline string
 }
 
@@ -80,8 +78,6 @@ func RunLive(ctx context.Context, st *store.Store, expr string, scope LiveScope)
 			args = append(args, sql.Named("map", scope.Map))
 		case liveBindSide:
 			args = append(args, sql.Named("side", scope.Side))
-		case liveBindMode:
-			args = append(args, sql.Named("mode", scope.Mode))
 		case liveBindBaseline:
 			args = append(args, sql.Named("baseline", scope.Baseline))
 		}
@@ -99,7 +95,6 @@ func liveSupplied(scope LiveScope) map[string]bool {
 		liveBindWindow:   true,
 		liveBindMap:      true,
 		liveBindSide:     true,
-		liveBindMode:     true,
 		liveBindBaseline: true,
 	}
 	if scope.SteamID != "" {

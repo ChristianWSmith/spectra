@@ -17,7 +17,7 @@ const STEAM = '76561198012345678';
 
 test('no query gives the spec defaults', () => {
   assert.deepEqual(parseProfileScope(undefined), PROFILE_SCOPE_DEFAULTS);
-  assert.deepEqual(parseProfileScope({}), { mode: 'all', window: '30', map: 'all', side: 'all', baseline: 'all_other' });
+  assert.deepEqual(parseProfileScope({}), { window: '30', map: 'all', side: 'all', baseline: 'all_other' });
 });
 
 test('defaults are never written back to the URL', () => {
@@ -35,13 +35,13 @@ test('valid values round-trip through the player route', () => {
 });
 
 test('invalid values fall back to their defaults', () => {
-  const s = parseProfileScope({ window: 'yesterday', map: 'De Mirage!', side: 'both', baseline: 'own', mode: '' });
+  const s = parseProfileScope({ window: 'yesterday', map: 'De Mirage!', side: 'both', baseline: 'own' });
   assert.deepEqual(s, PROFILE_SCOPE_DEFAULTS);
 });
 
-test('the old vocabulary is refused: side both, mode 5v5, durations', () => {
+test('the old vocabulary is refused: side both, durations', () => {
   assert.equal(parseProfileScope({ side: 'both' }).side, 'all');
-  assert.equal(parseProfileScope({ mode: '5v5' }).mode, '5v5'); // a valid name, not a filter alias
+  assert.equal(parseProfileScope({ mode: '5v5' }).mode, undefined); // the mode concept is gone
   assert.equal(parseProfileScope({ window: '30m' }).window, '30');
   assert.equal(parseProfileScope({ window: '90d' }).window, '30');
   assert.equal(parseProfileScope({ baseline: 'own-map' }).baseline, 'all_other');

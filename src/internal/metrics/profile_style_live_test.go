@@ -82,7 +82,7 @@ func TestLiveProfileStyleBaselines(t *testing.T) {
 	}
 	_ = db.Close()
 
-	out, err := RunProfileLive(context.Background(), st, LiveScope{SteamID: styleP, Window: "1", Map: "all", Side: "all", Mode: "all", Baseline: "all_other"})
+	out, err := RunProfileLive(context.Background(), st, LiveScope{SteamID: styleP, Window: "1", Map: "all", Side: "all", Baseline: "all_other"})
 	if err != nil {
 		t.Fatalf("RunProfileLive: %v", err)
 	}
@@ -97,7 +97,7 @@ func TestLiveProfileStyleBaselines(t *testing.T) {
 	}
 
 	// An all-window scope leaves the all_other baseline empty: no style delta.
-	out, err = RunProfileLive(context.Background(), st, LiveScope{SteamID: styleP, Window: "all", Map: "all", Side: "all", Mode: "all", Baseline: "all_other"})
+	out, err = RunProfileLive(context.Background(), st, LiveScope{SteamID: styleP, Window: "all", Map: "all", Side: "all", Baseline: "all_other"})
 	if err != nil {
 		t.Fatalf("RunProfileLive (all): %v", err)
 	}

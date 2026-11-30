@@ -75,7 +75,7 @@ func TestLiveProfileNotableWinRate(t *testing.T) {
 	run := func(window, baseline string) ProfileScopeValues {
 		t.Helper()
 		out, err := RunProfileLive(context.Background(), st, LiveScope{
-			SteamID: steam, Window: window, Map: "all", Side: "all", Mode: "all", Baseline: baseline,
+			SteamID: steam, Window: window, Map: "all", Side: "all", Baseline: baseline,
 		})
 		if err != nil {
 			t.Fatalf("RunProfileLive(window %s, baseline %s): %v", window, baseline, err)

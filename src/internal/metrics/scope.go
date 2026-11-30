@@ -14,7 +14,6 @@ import (
 //	           MaxWindow. Durations such as '30m' are refused.
 //	:map       'all' (no map filter) or a map name such as 'de_mirage'.
 //	:side      'all' (no side filter), 't' or 'ct'.
-//	:mode      'all' (no mode filter) or a game-mode name.
 //	:baseline  the comparison set, one of:
 //	             'all_other' every match outside the window.
 //	             'previous'  the window before it, the same length N. Needs a
