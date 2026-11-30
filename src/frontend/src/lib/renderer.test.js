@@ -2829,7 +2829,7 @@ test('HUD: score-anchored line in colored segments, label-free clock, no tick/fr
   // string at x + HUD_PAD; the old top-left box started at HUD_TOP_X = 52)
   assert.equal(ctName.args[1], 332 + HUD_PAD);
   assert.equal(ctName.args[2], HUD_PAD + HUD_PAD); // box top + first line
-  assert.equal(ctName.fillStyle, '#5aa9e6', 'the CT team name draws in the CT side color');
+  assert.equal(ctName.fillStyle, '#e8b923', 'the CT team name draws in its TEAM colour (team-a, R5), not the CT side colour');
   const scorePart = seg(' 3 – 2 ');
   assert.ok(scorePart, 'the score + its – separator is its own segment');
   assert.equal(scorePart.args[1], 332 + HUD_PAD + 40, 'segments step by their measured widths');
@@ -2841,7 +2841,7 @@ test('HUD: score-anchored line in colored segments, label-free clock, no tick/fr
   const tName = seg('FURY');
   assert.ok(tName, 'the T team name follows the score');
   assert.equal(tName.args[1], 332 + HUD_PAD + 80);
-  assert.equal(tName.fillStyle, '#e6a35a', 'the T team name draws in the T side color');
+  assert.equal(tName.fillStyle, '#c2409a', 'the T team name draws in its TEAM colour (team-b, R5), not the T side colour');
 
   const texts = textsSince(canvas.log);
   const freeze = canvas.log.find((e) => e.op === 'fillText' && e.args[0] === 'freeze 0:10');
@@ -2872,18 +2872,19 @@ test('HUD: score-anchored line in colored segments, label-free clock, no tick/fr
     'the canvas packNote copy is gone (the DOM control-group row owns it)',
   );
 
-  // an empty team name falls back to the bare side, in the SAME colors
+  // an empty team name falls back to the neutral 'Team 1' / 'Team 2' (teams.js), in the SAME
+  // team colors (the default slots: the CT slot is team-a, the T slot is team-b)
   r.setHud({ score: { ct: 3, t: 2 }, teamNames: { ct: '', t: '' }, round, tickRate: 64 });
-  const fbCT = canvas.log.find((e) => e.op === 'fillText' && e.args[0] === 'CT' && e.fillStyle === '#5aa9e6');
-  const fbT = canvas.log.find((e) => e.op === 'fillText' && e.args[0] === 'T' && e.fillStyle === '#e6a35a');
-  assert.ok(fbCT && fbT, "'CT' / 'T' fallbacks are side-colored too");
+  const fbCT = canvas.log.find((e) => e.op === 'fillText' && e.args[0] === 'Team 1' && e.fillStyle === '#e8b923');
+  const fbT = canvas.log.find((e) => e.op === 'fillText' && e.args[0] === 'Team 2' && e.fillStyle === '#c2409a');
+  assert.ok(fbCT && fbT, "'Team 1' / 'Team 2' fallbacks are team-colored (team-a / team-b)");
 
   // after hudFor's halftime re-pairing (hudTeamNames) the payload's ct
   // slot carries the OTHER team: the renderer paints whatever name sits
-  // in the slot with that slot's color, so pairing is all it takes
+  // in the slot with that slot's TEAM color (team-a / team-b), so pairing is all it takes
   r.setHud({ score: { ct: 3, t: 2 }, teamNames: { ct: 'FURY', t: 'NAVY' }, round, tickRate: 64 });
-  const swapCT = canvas.log.find((e) => e.op === 'fillText' && e.args[0] === 'FURY' && e.fillStyle === '#5aa9e6');
-  const swapT = canvas.log.find((e) => e.op === 'fillText' && e.args[0] === 'NAVY' && e.fillStyle === '#e6a35a');
+  const swapCT = canvas.log.find((e) => e.op === 'fillText' && e.args[0] === 'FURY' && e.fillStyle === '#e8b923');
+  const swapT = canvas.log.find((e) => e.op === 'fillText' && e.args[0] === 'NAVY' && e.fillStyle === '#c2409a');
   assert.ok(swapCT && swapT, 'the swapped payload keeps the slot colors trivially correct');
 
   // a mid-round playhead: the 115 s round clock, still label-free
