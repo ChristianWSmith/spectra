@@ -2,11 +2,11 @@
   import { S, fmtMetric, fmtPercent, splitTable, StatCard, MetricCell } from 'spectra/helpers';
   // Utility (builtin profile panel, DESIGN 5.11 P7). The career utility metrics for the
   // context's player, all time (the Profile's scope does not reach this panel), in two groups:
-  // Effect, and Mistakes (self-flashes and unused utility). Each value is the stored metric,
+  // Effect, and Mistakes (team flash rate and unused utility). Each value is the stored metric,
   // formatted with its own format, in a card; an absent row is the dash. The view orders,
   // groups, labels and formats the fetched values; it computes nothing (no ratio, no sum, no
-  // difference). The thrown totals are not shown (CR3-112). The team flash rate is not shown:
-  // no profile-scope metric for team flashes on main.
+  // difference). The thrown totals are not shown (CR3-112). The Mistakes group shows the
+  // career team flash rate (lower is better) in place of self-flashes.
 
   let { spectra, context } = $props();
   const steamId = $derived(context.steamId);
@@ -32,7 +32,7 @@
       key: 'mistakes',
       label: S.profilePanels.utilityMistakesGroup,
       cls: '',
-      names: ['career_self_flashes', 'career_unused_utility_per_round'],
+      names: ['career_team_flash_rate', 'career_unused_utility_per_round'],
     },
   ];
   const SEEDS = GROUPS.flatMap((g) => g.names);
