@@ -211,7 +211,12 @@ const target = document.createElement('div');
 document.body.appendChild(target);
 const navs = [];
 // track: the generate run is wrapped by the frame's busy tracker; the stub passes the promise through.
-const spectra = Object.freeze({ navigate: (h) => navs.push(h), track: (p) => p });
+// readMetrics: the zone table's stored reads (match_zone_kd, match_zone_share); this fixture stores none.
+const spectra = Object.freeze({
+  navigate: (h) => navs.push(h),
+  track: (p) => p,
+  readMetrics: async (names) => new Map(names.map((n) => [n, { state: 'fresh', error: '', doc: '', rows: [] }])),
+});
 viewstate.resetViewState();
 mount(Harness, { target, props: { spectra, context: { matchId: 7, steamId: null, round: null } } });
 for (let i = 0; i < 10; i++) {
@@ -232,6 +237,7 @@ console.log('A. the card mounts with the fixed context (matchId 7)');
   check('the round range starts at All rounds and lists the counted rounds', !!from && from.value === '-1' && from.options.length === 3, from ? String(from.options.length) : 'none');
   const note = text(target.querySelector('[role="status"].note-amber'));
   check('no map name: the pack note says the overlay is unavailable', note.includes('map name unknown'), note);
+  check('no map pack, so no zone table (its rows come from the pack zone list)', !target.querySelector('.heat-zone-table'));
   const gen = target.querySelector('.heat-generate');
   check('Generate is offered before any raster', !!gen && text(gen) === 'Generate', gen ? text(gen) : 'none');
   // The legend row is reserved (its height holds before a raster lands), but it has no content yet.

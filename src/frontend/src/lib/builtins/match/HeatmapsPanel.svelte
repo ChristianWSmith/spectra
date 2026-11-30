@@ -1,6 +1,7 @@
 <script>
-  import { DASH, matchTab, openReplay, loadThen, whileCurrent, S, getMatch, getScoreboard, getRounds, getHeatmap, errText, getHeatmapKD, HEAT_CORE_KINDS, HEAT_GRENADE_THROW_KINDS, HEAT_GRENADE_DET_KINDS, heatKindLabel, heatRegionFilter, heatRegionTakesBBox, HEAT_STOPS, DEATH_STOPS, rampCss, signedRampCss, loadMapPack, fmt1, fmtInt, isCounted, roundScoreLabel, listedPlayers, teamNames, seed, remember, matchKey, runWork } from 'spectra/helpers';
+  import { DASH, matchTab, openReplay, loadThen, whileCurrent, S, fmtMetric, getMatch, getScoreboard, getRounds, getHeatmap, errText, getHeatmapKD, HEAT_CORE_KINDS, HEAT_GRENADE_THROW_KINDS, HEAT_GRENADE_DET_KINDS, heatKindLabel, heatRegionFilter, heatRegionTakesBBox, HEAT_STOPS, DEATH_STOPS, rampCss, signedRampCss, loadMapPack, fmt1, fmtInt, isCounted, roundScoreLabel, listedPlayers, teamNames, seed, remember, matchKey, runWork } from 'spectra/helpers';
   import { ErrorBanner } from 'spectra/helpers';
+  import { readDimUnit, dimPres, STATE_WORD } from 'spectra/helpers';
   // The signed kd raster has its own Go entry point (heatmap.go
   // GetHeatmapKD) — called on the binding directly; every other kind
   // shares getHeatmap.
@@ -139,6 +140,28 @@
   let regionChip = $state(S.heatmaps.regionFiltered);
 
   let navTimer = null;
+
+  // The zone table's stored values (per player, dim = zone): the K/D and the share of the zone's events.
+  let zoneReads = $state(null);
+  $effect(() =>
+    whileCurrent((isCurrent) => {
+      if (id == null) return;
+      Promise.all([readDimUnit(spectra, 'match_zone_kd'), readDimUnit(spectra, 'match_zone_share')]).then(
+        ([kd, share]) => {
+          if (isCurrent()) zoneReads = { kd, share };
+        },
+        (e) => spectra.report(e),
+      );
+    }),
+  );
+
+  // One zone's stored value for the selected player, as its text: the value, a dash, or the state word.
+  function zoneText(u, zone, format) {
+    if (!u) return DASH;
+    if (u.state !== 'fresh') return STATE_WORD[u.state] || u.state;
+    const p = dimPres(u, player, zone);
+    return p.kind === 'value' ? fmtMetric(p.value, format) : DASH;
+  }
 
   $effect(() =>
     whileCurrent((isCurrent) => {
@@ -543,6 +566,32 @@
 
   {#if zoneNote}
     <p class="heat-hint muted" role="status">{zoneNote}</p>
+  {/if}
+
+  {#if showZones && zoneInfo.zones.length}
+    <div class="table-scroll heat-zones">
+      <table class="data-table compact heat-zone-table">
+        <thead>
+          <tr>
+            <th scope="col">{S.match.positionZone}</th>
+            <th scope="col" class="num">{S.match.positionKd}</th>
+            <th scope="col" class="num">{S.match.positionShare}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {#each zoneInfo.zones as z (z.name)}
+            <tr>
+              <td>{z.label || z.name}</td>
+              <td class="num">{zoneText(zoneReads && zoneReads.kd, z.name, 'float2')}</td>
+              <td class="num">{zoneText(zoneReads && zoneReads.share, z.name, 'percent')}</td>
+            </tr>
+          {/each}
+        </tbody>
+      </table>
+    </div>
+    {#if !player}
+      <p class="heat-hint muted">{S.heatmaps.zonePickPlayer}</p>
+    {/if}
   {/if}
 
   {#if regionNote}
