@@ -11,7 +11,7 @@
   import { ProfileLink } from 'spectra/helpers';
   import { combatPanel } from 'spectra/helpers';
   import { clutchKillTicks } from 'spectra/helpers';
-  import { readFrameBase, readUnit, teamClass, cellValue, STATE_WORD, namesOf, rosterOf, whileCurrent } from 'spectra/helpers';
+  import { readFrameBase, readUnit, readDimUnit, teamClass, cellValue, STATE_WORD, namesOf, rosterOf, whileCurrent } from 'spectra/helpers';
 
   let { spectra, context } = $props();
   const id = $derived(context.matchId);
@@ -97,15 +97,24 @@
     { metric: 'team_clutch_wins', label: S.combat.thTeamClutchWon },
     { metric: 'team_clutch_situations', label: S.combat.thTeamClutchSituations },
   ];
+  // The per-size clutch metrics (the 1vN counts by size, dim = 1 to 5): each player's stored clutch
+  // situations and clutches won, read once each.
+  const SIZE_METRICS = { situations: 'match_clutch_situations_by_size', won: 'match_clutch_wins_by_size' };
+  const SIZES = [1, 2, 3, 4, 5];
   let teamData = $state(null);
   async function loadTeamClutches(matchId) {
     const [roster, teamRows, , ...units] = await Promise.all([
       ...readFrameBase(spectra),
       ...TEAM_CLUTCH.map((c) => readUnit(spectra, c.metric)),
+      readDimUnit(spectra, SIZE_METRICS.situations),
+      readDimUnit(spectra, SIZE_METRICS.won),
     ]);
     return {
       teams: namesOf(teamRows.rows, rosterOf(roster.rows)),
       units: new Map(TEAM_CLUTCH.map((c, i) => [c.metric, units[i]])),
+      roster: rosterOf(roster.rows),
+      situations: units[TEAM_CLUTCH.length],
+      won: units[TEAM_CLUTCH.length + 1],
     };
   }
   $effect(() =>
@@ -145,6 +154,22 @@
     const aria = vals.map((v) => `${teamData.teams[v.key] || DASH}: ${v.n}`).join(', ');
     return { slices, aria, title: u.doc || metric };
   }
+
+  // The per-size table: one row per rostered player with a clutch situation at any size, one column per size,
+  // each cell the stored clutches won over the stored situations (a dash when the player had none at that size).
+  const sizeVal = (u, steam, size) => {
+    const v = u.map.get(steam + '\u0001' + size);
+    return Number.isFinite(v) ? v : null;
+  };
+  const sizeCell = (steam, size) => {
+    const n = sizeVal(teamData.situations, steam, size);
+    return n === null ? DASH : `${sizeVal(teamData.won, steam, size) ?? 0} / ${n}`;
+  };
+  const sizeRows = $derived(
+    teamData && teamData.situations.state === 'fresh'
+      ? teamData.roster.filter((p) => SIZES.some((s) => sizeVal(teamData.situations, p.steamId, s) !== null))
+      : [],
+  );
 </script>
 
 
@@ -174,6 +199,31 @@
           {/if}
         </figure>
       {/each}
+    </div>
+  {/if}
+  {#if sizeRows.length > 0}
+    <div class="table-scroll">
+      <table class="data-table clutch-size-table">
+        <caption title={S.combat.clutchBySizeTitle}>{S.combat.clutchBySizeHeading}</caption>
+        <thead>
+          <tr>
+            <th scope="col">{S.combat.thPlayer}</th>
+            {#each SIZES as s (s)}
+              <th scope="col" class="num">{S.combat.clutchSize}{s}</th>
+            {/each}
+          </tr>
+        </thead>
+        <tbody>
+          {#each sizeRows as p (p.steamId)}
+            <tr>
+              <td class="name-cell {clutchTeamCls(p.steamId)}">{p.name || DASH}</td>
+              {#each SIZES as s (s)}
+                <td class="num">{sizeCell(p.steamId, s)}</td>
+              {/each}
+            </tr>
+          {/each}
+        </tbody>
+      </table>
     </div>
   {/if}
   <!-- Outcome TOGGLES: each flips its own boolean. Local state only, never

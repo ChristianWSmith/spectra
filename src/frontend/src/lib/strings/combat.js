@@ -75,6 +75,8 @@ export const combat = {
   clutchNoneLost: "No lost clutches in this match.",
   clutchNoneAny: "No clutches in this match.",
   clutchSize: "1v",
+  clutchBySizeHeading: 'Clutches by size',
+  clutchBySizeTitle: 'Won / situations of each player in this match, by 1vN size (1v1 to 1v5): the stored clutches won and clutch situations of each size.',
   versus: "vs",
 
   // Builtin panel copy.

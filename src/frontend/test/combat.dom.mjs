@@ -212,6 +212,11 @@ for (const name of ['CombatKillTags', 'CombatClutches']) {
 const harnessSrc = `<script>
   // The stored team clutch counts per team side, served to the clutch team pair (ct = Alpha, t = Bravo).
   const CLUTCH_TEAM = { team_clutch_wins: { ct: 3, t: 1 }, team_clutch_situations: { ct: 5, t: 4 } };
+  // The per-size clutch rows (subject, dim = size, value): carol's situations at 1v1 and 1v2, her win at 1v1.
+  const CLUTCH_SIZE = {
+    match_clutch_situations_by_size: [['carol', '1', 2], ['carol', '2', 1]],
+    match_clutch_wins_by_size: [['carol', '1', 1]],
+  };
   import KillTags from './builtins/match/CombatKillTags.js';
   import Clutches from './builtins/match/CombatClutches.js';
   const spectra = {
@@ -219,9 +224,15 @@ const harnessSrc = `<script>
     track: (p) => p,
     busy: false,
     // The clutch team pair's reads: the teams table (side, name) and the stored team clutch counts.
-    query: (sql) => Promise.resolve(/FROM teams/.test(sql) ? { columns: ['side', 'name'], rows: [['ct', 'Alpha'], ['t', 'Bravo']] } : { columns: [], rows: [] }),
+    query: (sql) =>
+      Promise.resolve(
+        /FROM teams/.test(sql) ? { columns: ['side', 'name'], rows: [['ct', 'Alpha'], ['t', 'Bravo']] }
+        : /FROM player_stats ps/.test(sql) ? { columns: ['steam_id', 'name', 'side', 'score'], rows: [['carol', 'carol', 't', 0]] }
+        : { columns: [], rows: [] }),
     readMetrics: (names) =>
-      Promise.resolve(new Map(names.map((n) => [n, { state: 'fresh', error: '', doc: '', rows: Object.entries(CLUTCH_TEAM[n] || {}).map(([subject, value]) => ({ subject, value })) }]))),
+      Promise.resolve(new Map(names.map((n) => [n, CLUTCH_SIZE[n]
+        ? { state: 'fresh', error: '', doc: '', rows: CLUTCH_SIZE[n].map(([subject, dim, value]) => ({ subject, dim, value })) }
+        : { state: 'fresh', error: '', doc: '', rows: Object.entries(CLUTCH_TEAM[n] || {}).map(([subject, value]) => ({ subject, value })) }]))),
     // The frame's banner: a failed read is reported here, not shown in the panel.
     report: (e) => (globalThis.__reported = (globalThis.__reported || []).concat(e && e.message ? e.message : String(e))),
   };
@@ -500,8 +511,18 @@ check(
     clutchSec.querySelector('h2')?.textContent.trim() === 'Clutches',
   clutchSec?.querySelector('h2')?.textContent,
 );
-// The clutch table is the section's only table (CR-055 replaced the team mini table with pies).
-const clutchRows = rows(clutchSec?.querySelector('table') || document.createElement('table'));
+// The clutch table is the section's table that is not the by-size table (CR-055 replaced the team mini table with pies).
+const clutchRows = rows(clutchSec?.querySelector('table:not(.clutch-size-table)') || document.createElement('table'));
+// The by-size table (the per-match 1vN counts): carol's situations and wins, one column per size, dashes beyond.
+{
+  const sizeTable = clutchSec?.querySelector('table.clutch-size-table');
+  const sizeRows = [...(sizeTable?.querySelectorAll('tbody tr') || [])].map((tr) => [...tr.children].map((td) => td.textContent.trim()));
+  check('by-size table: the caption, the 1v1 to 1v5 headings, and carol\'s won / situations by size',
+    sizeTable?.querySelector('caption')?.textContent.trim() === 'Clutches by size' &&
+      JSON.stringify([...(sizeTable?.querySelectorAll('thead th') || [])].map((th) => th.textContent.trim())) === JSON.stringify(['Player', '1v1', '1v2', '1v3', '1v4', '1v5']) &&
+      JSON.stringify(sizeRows) === JSON.stringify([['carol', '1 / 2', '0 / 1', '—', '—', '—']]),
+    JSON.stringify(sizeRows));
+}
 check('one clutch row (the won one)', clutchRows.length === 1, String(clutchRows.length));
 // CR-055: two pies, one for clutch wins and one for clutch situations, each split between the teams by the
 // stored values (Alpha 3 of 3+1 wins, 5 of 5+4 situations: the stored values as stored in the legend).
@@ -823,7 +844,7 @@ const outBtn = (label) =>
   [...(clutchSecG?.querySelectorAll('.comb-kinds .comb-kind') || [])].find(
     (b) => b.textContent.trim() === label,
   );
-const gTable = () => clutchSecG?.querySelector('table');
+const gTable = () => clutchSecG?.querySelector('table:not(.clutch-size-table)');
 const gRows = () => rows(gTable() || document.createElement('table'));
 const gChips = (tr) =>
   [...(tr?.querySelectorAll('td .chip.status') || [])].map((c) =>
@@ -845,7 +866,7 @@ await sleep();
 check(
   'won OFF → lost-only list',
   gRows().length === 1 && gRows()[0]?.textContent.includes('dave') &&
-    !clutchSecG?.textContent.includes('carol'),
+    !gTable()?.textContent.includes('carol'),
   JSON.stringify(gRows().map((r) => r.textContent.slice(0, 40))),
 );
 
@@ -891,7 +912,7 @@ const rootH = await render({
     { id: 4, round: 7, size: 2, steamId: 'D', name: 'dave', won: true, hpLeft: 1, bombState: 'none', replayAnchorTick: 10500, startTick: undefined, endTick: undefined, killTicks: '' },
   ],
 });
-const hRows = rows(sections(rootH, 'Clutches')[0]?.querySelector('table') || document.createElement('table'));
+const hRows = rows(sections(rootH, 'Clutches')[0]?.querySelector('table:not(.clutch-size-table)') || document.createElement('table'));
 check('both fallback clutches listed (won ON by default)', hRows.length === 2, String(hRows.length));
 click(hRows[0]?.querySelector('td button'));
 await sleep();

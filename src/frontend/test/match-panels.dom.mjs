@@ -193,14 +193,14 @@ const TRADE = {
 // The M11 aim table's stored match-scope values (the aim metrics are per player). Delta has no
 // time-to-damage row (a dash). Echo has no aim row at all (dashes in every column).
 const AIM = {
-  [ALPHA]: { match_aim_engagements: 6, match_aim_ttd_ms: 350, match_aim_ttk_ms: 900, match_aim_ttfs_ms: 400, match_aim_crosshair_median_deg: 4.5, match_aim_spray_accuracy: 0.5, match_aim_spotted_accuracy: 0.45, match_aim_spotted_head_accuracy: 0.5, match_aim_head_accuracy: 0.5 },
-  [BRAVO]: { match_aim_engagements: 4, match_aim_ttd_ms: 420, match_aim_ttk_ms: 980, match_aim_ttfs_ms: 380, match_aim_crosshair_median_deg: 6, match_aim_spray_accuracy: 0.25, match_aim_spotted_accuracy: 0.3, match_aim_spotted_head_accuracy: 0.25, match_aim_head_accuracy: 0.25 },
-  [CHARLIE]: { match_aim_engagements: 5, match_aim_ttd_ms: 300, match_aim_ttk_ms: 850, match_aim_ttfs_ms: 410, match_aim_crosshair_median_deg: 3.2, match_aim_spray_accuracy: 0.5, match_aim_spotted_accuracy: 0.3, match_aim_spotted_head_accuracy: 0.4, match_aim_head_accuracy: 0.4 },
-  [DELTA]: { match_aim_engagements: 3, match_aim_ttk_ms: 960, match_aim_ttfs_ms: 500, match_aim_crosshair_median_deg: 8, match_aim_spray_accuracy: 0.1, match_aim_spotted_accuracy: 0.2, match_aim_spotted_head_accuracy: 0, match_aim_head_accuracy: 0 },
+  [ALPHA]: { match_aim_engagements: 6, match_aim_ttd_ms: 350, match_aim_ttk_ms: 900, match_aim_ttfs_ms: 400, match_aim_crosshair_median_deg: 4.5, match_aim_accuracy: 0.4, match_aim_spray_accuracy: 0.5, match_aim_spotted_accuracy: 0.45, match_aim_spotted_head_accuracy: 0.5, match_aim_head_accuracy: 0.5 },
+  [BRAVO]: { match_aim_engagements: 4, match_aim_ttd_ms: 420, match_aim_ttk_ms: 980, match_aim_ttfs_ms: 380, match_aim_crosshair_median_deg: 6, match_aim_accuracy: 0.3, match_aim_spray_accuracy: 0.25, match_aim_spotted_accuracy: 0.3, match_aim_spotted_head_accuracy: 0.25, match_aim_head_accuracy: 0.25 },
+  [CHARLIE]: { match_aim_engagements: 5, match_aim_ttd_ms: 300, match_aim_ttk_ms: 850, match_aim_ttfs_ms: 410, match_aim_crosshair_median_deg: 3.2, match_aim_accuracy: 0.35, match_aim_spray_accuracy: 0.5, match_aim_spotted_accuracy: 0.3, match_aim_spotted_head_accuracy: 0.4, match_aim_head_accuracy: 0.4 },
+  [DELTA]: { match_aim_engagements: 3, match_aim_ttk_ms: 960, match_aim_ttfs_ms: 500, match_aim_crosshair_median_deg: 8, match_aim_accuracy: 0.1, match_aim_spray_accuracy: 0.1, match_aim_spotted_accuracy: 0.2, match_aim_spotted_head_accuracy: 0, match_aim_head_accuracy: 0 },
 };
 const AIM_FORMATS = {
   match_aim_engagements: 'int', match_aim_ttd_ms: 'int', match_aim_ttk_ms: 'int', match_aim_ttfs_ms: 'int',
-  match_aim_crosshair_median_deg: 'float1', match_aim_spray_accuracy: 'percent', match_aim_spotted_accuracy: 'percent', match_aim_spotted_head_accuracy: 'percent', match_aim_head_accuracy: 'percent',
+  match_aim_crosshair_median_deg: 'float1', match_aim_accuracy: 'percent', match_aim_spray_accuracy: 'percent', match_aim_spotted_accuracy: 'percent', match_aim_spotted_head_accuracy: 'percent', match_aim_head_accuracy: 'percent',
   match_aim_ttd_ms_by_weapon: 'int', match_aim_ttk_ms_by_weapon: 'int',
 };
 const AIM_NAMES = Object.keys(AIM_FORMATS);
@@ -306,7 +306,7 @@ const DEF_NAMES = [
   'kast', 'hs_pct', 'kd', 'kda', 'plus_minus', 'two_k', 'three_k', 'four_k', 'five_k', 'trade_kills', 'best_streak',
   'top_fragger', 'best_adr', 'most_util', 'entry_opens', 'most_mvps',
   'match_kpr', 'match_kpr_z', 'match_kast_z',
-  'match_side_kills', 'match_side_deaths', 'match_side_assists', 'match_side_dmg', 'match_side_kast', 'match_side_rounds', 'match_side_plus_minus',
+  'match_side_kills', 'match_side_deaths', 'match_side_assists', 'match_side_dmg', 'match_side_kast', 'match_side_rounds', 'match_side_plus_minus', 'match_side_won',
   ...UTIL_NAMES, ...Object.keys(UTIL_TEAMS.ct),
   ...TRADE_NAMES, ...Object.keys(TRADE_TEAMS.ct), ...Object.keys(OPEN_TEAMS.ct),
   ...WEAPON_NAMES, ...DUEL_NAMES, ...AIM_NAMES, ...ZONE_NAMES,
@@ -380,14 +380,14 @@ for (const [team, stats] of Object.entries(TRADE_TEAMS)) {
 // Side filter does not list Echo. Alice switched sides: 12 rounds on T (her T values) and 12 on CT (her
 // CT values); her match totals are the sums of the two (kills 2+2, deaths 5+6, damage 200+240).
 const SIDE = {
-  [ALPHA]: { ct: { match_side_rounds: 10, match_side_kills: 14, match_side_deaths: 5, match_side_assists: 2, match_side_dmg: 1000, match_side_kast: 7, match_side_plus_minus: 9 } },
-  [BRAVO]: { ct: { match_side_rounds: 10, match_side_kills: 6, match_side_deaths: 10, match_side_assists: 1, match_side_dmg: 500, match_side_plus_minus: -4 } },
+  [ALPHA]: { ct: { match_side_rounds: 10, match_side_won: 6, match_side_kills: 14, match_side_deaths: 5, match_side_assists: 2, match_side_dmg: 1000, match_side_kast: 7, match_side_plus_minus: 9 } },
+  [BRAVO]: { ct: { match_side_rounds: 10, match_side_won: 4, match_side_kills: 6, match_side_deaths: 10, match_side_assists: 1, match_side_dmg: 500, match_side_plus_minus: -4 } },
   [ALICE]: {
-    t: { match_side_rounds: 12, match_side_kills: 2, match_side_deaths: 5, match_side_assists: 1, match_side_dmg: 200, match_side_kast: 5, match_side_plus_minus: -1 },
-    ct: { match_side_rounds: 12, match_side_kills: 2, match_side_deaths: 6, match_side_assists: 1, match_side_dmg: 240, match_side_kast: 6, match_side_plus_minus: 0 },
+    t: { match_side_rounds: 12, match_side_won: 5, match_side_kills: 2, match_side_deaths: 5, match_side_assists: 1, match_side_dmg: 200, match_side_kast: 5, match_side_plus_minus: -1 },
+    ct: { match_side_rounds: 12, match_side_won: 7, match_side_kills: 2, match_side_deaths: 6, match_side_assists: 1, match_side_dmg: 240, match_side_kast: 6, match_side_plus_minus: 0 },
   },
-  [CHARLIE]: { t: { match_side_rounds: 8, match_side_kills: 12, match_side_deaths: 4, match_side_assists: 3, match_side_dmg: 960, match_side_kast: 6, match_side_plus_minus: 8 } },
-  [DELTA]: { t: { match_side_rounds: 8, match_side_kills: 3, match_side_deaths: 12, match_side_assists: 0, match_side_dmg: 240, match_side_kast: 2, match_side_plus_minus: -9 } },
+  [CHARLIE]: { t: { match_side_rounds: 8, match_side_won: 6, match_side_kills: 12, match_side_deaths: 4, match_side_assists: 3, match_side_dmg: 960, match_side_kast: 6, match_side_plus_minus: 8 } },
+  [DELTA]: { t: { match_side_rounds: 8, match_side_won: 2, match_side_kills: 3, match_side_deaths: 12, match_side_assists: 0, match_side_dmg: 240, match_side_kast: 2, match_side_plus_minus: -9 } },
 };
 for (const [steam, sides] of Object.entries(SIDE)) {
   for (const [side, stats] of Object.entries(sides)) {
@@ -621,8 +621,8 @@ console.log('C. scoreboard, default layout (match 7)');
 root = await mountPanel({ source: panels.SCOREBOARD_SOURCE, context: MATCH, props: BACK });
 const hs = headers(root);
 // No column toggles: every column is shown, in its order. The Columns control is gone.
-check('every column shown by default, in the order: name, K, D, A, DMG, Util, ADR, KAST, HS, K/D, KDA, +/-, 2K-5K, Open K, Open D, Open +/-, Trade, Streak',
-  JSON.stringify(hs) === JSON.stringify(['Name', 'K', 'D', 'A', 'DMG', 'Util', 'ADR', 'KAST %', 'HS %', 'K/D', 'KDA', '+/-', '2K', '3K', '4K', '5K', 'Open K', 'Open D', 'Open +/-', 'Trade', 'Streak']),
+check('every column shown by default, in the order: name, K, D, A, DMG, Util, ADR, KAST, HS, K/D, KDA, +/-, Round win %, 2K-5K, Open K, Open D, Open +/-, Trade, Streak',
+  JSON.stringify(hs) === JSON.stringify(['Name', 'K', 'D', 'A', 'DMG', 'Util', 'ADR', 'KAST %', 'HS %', 'K/D', 'KDA', '+/-', 'Round win %', '2K', '3K', '4K', '5K', 'Open K', 'Open D', 'Open +/-', 'Trade', 'Streak']),
   JSON.stringify(hs));
 check('no Columns control is drawn', root.querySelector('.scoreboard-columns') === null);
 let rows = tableRows(root);
@@ -688,8 +688,8 @@ const ths = [...root.querySelectorAll('thead th')];
 // The sort headers say what a click does (SortTh's default); a metric header adds the formula.
 check('Name says what a click does, and carries no formula', ths[0].title.startsWith('Sort by '), ths[0].title);
 const metricThs = ths.slice(1);
-check('every shown metric header has its formula as its tooltip',
-  metricThs.length === 20 && metricThs.every((th) => /^Formula of [a-z_]+$/.test(th.title)),
+check('every shown metric header has its formula as its tooltip (the side-only Round win % has its side note)',
+  metricThs.length === 21 && metricThs.every((th) => /^Formula of [a-z_]+$/.test(th.title) || th.title === 'Rounds won on that side ÷ rounds played on it. CT or T only.'),
   metricThs.map((th) => th.title).join('|'));
 const dHead = ths.find((th) => text(th) === 'D');
 check('the D header names the deaths formula', dHead && dHead.title === 'Formula of deaths', dHead && dHead.title);
@@ -850,6 +850,8 @@ check('CT: KDA and +/- are the CT values, the plus-minus signed',
   [byName(sideRows, 'KDA'), byName(sideRows, '+/-')].join(' / '));
 check('CT: the columns with no per-side metric (Util, HS %, Open K, Open +/-, Trade, Streak) are dashes',
   ['Util', 'HS %', 'Open K', 'Open +/-', 'Trade', 'Streak'].every((l) => sideRows.every((r) => colText(r, l) === '—')));
+check('CT: the round win % is the rounds won on CT over CT rounds (Alpha 6 of 10, Bravo 4 of 10, Alice 7 of 12)',
+  byName(sideRows, 'Round win %') === 'Alpha:60%|Bravo:40%|Alice:58.3%', byName(sideRows, 'Round win %'));
 check('CT: the best marks follow the CT values (Alpha: most kills, fewest deaths)', bestOfCol('K') === 'Alpha' && bestOfCol('D') === 'Alpha', bestOfCol('K') + ' / ' + bestOfCol('D'));
 await choose(sideSelN2(), 't');
 sideRows = tableRows(root);
@@ -861,8 +863,12 @@ check('T: kills, deaths, damage, ADR, KAST % and K/D are the T values',
 check('T: KDA and +/- are the T values; Open +/- is a dash',
   byName(sideRows, 'KDA') === 'Alice:0.60|Charlie:3.75|Delta:0.25' && byName(sideRows, '+/-') === 'Alice:-1|Charlie:+8|Delta:-9' && sideRows.every((r) => colText(r, 'Open +/-') === '—'),
   [byName(sideRows, 'KDA'), byName(sideRows, '+/-')].join(' / '));
+check('T: the round win % is the rounds won on T over T rounds (Alice 5 of 12, Charlie 6 of 8, Delta 2 of 8), best Charlie',
+  byName(sideRows, 'Round win %') === 'Alice:41.7%|Charlie:75%|Delta:25%' && bestOfCol('Round win %') === 'Charlie', byName(sideRows, 'Round win %') + ' ' + bestOfCol('Round win %'));
 check('T: the best marks follow the T values (Charlie: most kills, fewest deaths)', bestOfCol('K') === 'Charlie' && bestOfCol('D') === 'Charlie', bestOfCol('K') + ' / ' + bestOfCol('D'));
 await choose(sideSelN2(), 'both');
+check('Both: the round win % is a side-only value, a dash in every row (no whole-match value)',
+  tableRows(root).every((r) => colText(r, 'Round win %') === '—'), tableRows(root).map((r) => colText(r, 'Round win %')).join('|'));
 check('Both: the match totals come back (Alpha 20, Bravo 12, Alice 4, Charlie 20, Delta 5, Echo 3 kills)',
   byName(tableRows(root), 'K') === 'Alpha:20|Bravo:12|Alice:4|Charlie:20|Delta:5|Echo:3', byName(tableRows(root), 'K'));
 
@@ -1221,22 +1227,22 @@ const aimMain = root.querySelector('table.aim-table');
 let aimSub = root.querySelector('table.aim-weapon-table');
 const AIM_TEAM_HEADS = ['Alpha Squad', 'team_Charlie'];
 // The short headings (CR-091): TTD, TTK, TTFS, the crosshair in degrees; the full name is the accessible name.
-const AIM_COLS = ['Engagements', 'TTD (ms)', 'TTK (ms)', 'TTFS (ms)', 'Crosshair (median °)', 'Spray accuracy %', 'Spotted accuracy %', 'Spotted head accuracy %'];
+const AIM_COLS = ['Engagements', 'TTD (ms)', 'TTK (ms)', 'TTFS (ms)', 'Crosshair (median °)', 'Accuracy %', 'Spray accuracy %', 'Spotted accuracy %', 'Spotted head accuracy %'];
 check('Encounters is the default sub-tab: the player table, and no per-weapon table', aimMain !== null && aimSub === null, String(aimSub === null));
 check('the aim headings carry the full name as their accessible name',
-  JSON.stringify([...aimMain.querySelectorAll('thead th')].slice(1).map((th) => th.getAttribute('aria-label'))) === JSON.stringify(['Engagements', 'Time to damage (ms)', 'Time to kill (ms)', 'Time to first shot (ms)', 'Crosshair placement (median °)', 'Spray accuracy %', 'Spotted accuracy %', 'Spotted head accuracy %']),
+  JSON.stringify([...aimMain.querySelectorAll('thead th')].slice(1).map((th) => th.getAttribute('aria-label'))) === JSON.stringify(['Engagements', 'Time to damage (ms)', 'Time to kill (ms)', 'Time to first shot (ms)', 'Crosshair placement (median °)', 'Accuracy %', 'Spray accuracy %', 'Spotted accuracy %', 'Spotted head accuracy %']),
   JSON.stringify([...aimMain.querySelectorAll('thead th')].map((th) => th.getAttribute('aria-label'))));
 check('the aim columns are in the table, in order after Name',
   JSON.stringify(headers(aimMain)) === JSON.stringify(['Name', ...AIM_COLS]), JSON.stringify(headers(aimMain)));
 const aimRows = tableRows(aimMain);
 check('one row per human player: CT, then T, then the player with no side (the bot left out), each with the stored values and dashes where absent',
   JSON.stringify(aimRows) === JSON.stringify([
-    ['Alice', '—', '—', '—', '—', '—', '—', '—', '—'],
-    ['Alpha', '6', '350', '900', '400', '4.5', '50%', '45%', '50%'],
-    ['Bravo', '4', '420', '980', '380', '6.0', '25%', '30%', '25%'],
-    ['Charlie', '5', '300', '850', '410', '3.2', '50%', '30%', '40%'],
-    ['Delta', '3', '—', '960', '500', '8.0', '10%', '20%', '0%'],
-    ['Echo', '—', '—', '—', '—', '—', '—', '—', '—'],
+    ['Alice', '—', '—', '—', '—', '—', '—', '—', '—', '—'],
+    ['Alpha', '6', '350', '900', '400', '4.5', '40%', '50%', '45%', '50%'],
+    ['Bravo', '4', '420', '980', '380', '6.0', '30%', '25%', '30%', '25%'],
+    ['Charlie', '5', '300', '850', '410', '3.2', '35%', '50%', '30%', '40%'],
+    ['Delta', '3', '—', '960', '500', '8.0', '10%', '10%', '20%', '0%'],
+    ['Echo', '—', '—', '—', '—', '—', '—', '—', '—', '—'],
   ]), JSON.stringify(aimRows));
 const aimBest = (col) => {
   const i = headers(aimMain).indexOf(col);
@@ -1246,10 +1252,11 @@ check('time to damage is lower-is-better: the lowest is marked (Charlie, 300)', 
 check('time to kill is lower-is-better: the lowest is marked (Charlie, 850)', aimBest('TTK (ms)') === 'Charlie', aimBest('TTK (ms)'));
 check('time to first shot is lower-is-better: the lowest is marked (Bravo, 380)', aimBest('TTFS (ms)') === 'Bravo', aimBest('TTFS (ms)'));
 check('crosshair placement is lower-is-better: the lowest is marked (Charlie, 3.2)', aimBest('Crosshair (median °)') === 'Charlie', aimBest('Crosshair (median °)'));
+check('accuracy is higher-is-better: the highest is marked (Alpha, 40%)', aimBest('Accuracy %') === 'Alpha', aimBest('Accuracy %'));
 check('spray accuracy is higher-is-better: the highest is marked, and the tie marks both (Alpha, Charlie)', aimBest('Spray accuracy %') === 'Alpha|Charlie', aimBest('Spray accuracy %'));
 check('spotted accuracy and spotted head accuracy: the highest is marked (Alpha)', aimBest('Spotted accuracy %') === 'Alpha' && aimBest('Spotted head accuracy %') === 'Alpha', aimBest('Spotted accuracy %') + ' ' + aimBest('Spotted head accuracy %'));
 check('engagements has no favourable direction: no mark', aimBest('Engagements') === '', aimBest('Engagements'));
-check('the aim table carries eight best marks in all (two on the spray tie)', aimMain.querySelectorAll('tbody td.best').length === 8, String(aimMain.querySelectorAll('tbody td.best').length));
+check('the aim table carries nine best marks in all (two on the spray tie)', aimMain.querySelectorAll('tbody td.best').length === 9, String(aimMain.querySelectorAll('tbody td.best').length));
 check('the header tooltip is the full name, then the stored value formula', [...aimMain.querySelectorAll('thead th')][2].title === 'Time to damage (ms): Formula of match_aim_ttd_ms', [...aimMain.querySelectorAll('thead th')][2].title);
 check('the Encounters view shows no approximation notice (owner decision: removed from Match Aim)', aimMain.querySelectorAll('.muted').length === 0 && !text(root).includes("Engagements are approximated from the game's team-shared visibility flag."), String(aimMain.querySelectorAll('.muted').length));
 // The Weapons sub-tab (CR-090): the same panel mounted with sub 'weapons' shows the per-weapon table only.

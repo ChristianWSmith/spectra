@@ -143,6 +143,9 @@ export const match = {
   scoreFiltersAria: 'Scoreboard filters',
   scoreSideLabel: 'Side',
   scoreSideBoth: 'Both sides',
+  // The side win column: a side-only value, a dash under Both sides (no whole-match value of it).
+  scoreSideWon: 'Round win %',
+  scoreSideWonTitle: 'Rounds won on that side ÷ rounds played on it. CT or T only.',
   scoreSideT: 'T side',
   scoreSideCt: 'CT side',
   score2k: '2K',
@@ -169,6 +172,7 @@ export const match = {
   // The Aim tab's sub-tabs (CR-090).
   aimSubEncounters: 'Encounters',
   aimSubWeapons: 'Weapons',
+  aimAccuracy: 'Accuracy %',
   aimSpray: 'Spray accuracy %',
   // CR3-081: accuracy and head accuracy within the encounter windows (the Encounters view).
   aimSpottedAccuracy: 'Spotted accuracy %',
