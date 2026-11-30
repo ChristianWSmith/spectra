@@ -226,9 +226,9 @@ export const match = {
   // The Aim tab (M11, DESIGN 6.13): the table's headings. The approximation notice is the Profile's (profiles.aimApproxNotice).
   aimHeading: 'Aim',
   aimEngagements: 'Engagements',
-  aimTtd: 'Time to damage',
-  aimTtk: 'Time to kill',
-  aimTtfs: 'Time to first shot',
+  aimTtd: 'Time to damage (ms)',
+  aimTtk: 'Time to kill (ms)',
+  aimTtfs: 'Time to first shot (ms)',
   aimCrosshair: 'Crosshair placement (median)',
   aimSpray: 'Spray accuracy',
   aimAccuracy: 'Accuracy',

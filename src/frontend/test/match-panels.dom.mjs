@@ -1127,7 +1127,7 @@ console.log('O. the aim table (match 7)');
 root = await mountPanel({ source: AIM_SOURCE, context: MATCH, props: BACK });
 const aimMain = root.querySelector('table.aim-table');
 const aimSub = root.querySelector('table.aim-weapon-table');
-const AIM_COLS = ['Engagements', 'Time to damage', 'Time to kill', 'Time to first shot', 'Crosshair placement (median)', 'Spray accuracy', 'Accuracy', 'Head accuracy'];
+const AIM_COLS = ['Engagements', 'Time to damage (ms)', 'Time to kill (ms)', 'Time to first shot (ms)', 'Crosshair placement (median)', 'Spray accuracy', 'Accuracy', 'Head accuracy'];
 check('the aim columns are in the table, in order after Name',
   JSON.stringify(headers(aimMain)) === JSON.stringify(['Name', ...AIM_COLS]), JSON.stringify(headers(aimMain)));
 const aimRows = tableRows(aimMain);
@@ -1143,9 +1143,9 @@ const aimBest = (col) => {
   const i = headers(aimMain).indexOf(col);
   return [...aimMain.querySelectorAll('tbody tr')].filter((tr) => tr.children[i] && tr.children[i].classList.contains('best')).map((tr) => text(tr.children[0])).join('|');
 };
-check('time to damage is lower-is-better: the lowest is marked (Charlie, 300)', aimBest('Time to damage') === 'Charlie', aimBest('Time to damage'));
-check('time to kill is lower-is-better: the lowest is marked (Charlie, 850)', aimBest('Time to kill') === 'Charlie', aimBest('Time to kill'));
-check('time to first shot is lower-is-better: the lowest is marked (Bravo, 380)', aimBest('Time to first shot') === 'Bravo', aimBest('Time to first shot'));
+check('time to damage is lower-is-better: the lowest is marked (Charlie, 300)', aimBest('Time to damage (ms)') === 'Charlie', aimBest('Time to damage (ms)'));
+check('time to kill is lower-is-better: the lowest is marked (Charlie, 850)', aimBest('Time to kill (ms)') === 'Charlie', aimBest('Time to kill (ms)'));
+check('time to first shot is lower-is-better: the lowest is marked (Bravo, 380)', aimBest('Time to first shot (ms)') === 'Bravo', aimBest('Time to first shot (ms)'));
 check('crosshair placement is lower-is-better: the lowest is marked (Charlie, 3.2)', aimBest('Crosshair placement (median)') === 'Charlie', aimBest('Crosshair placement (median)'));
 check('spray accuracy is higher-is-better: the highest is marked, and the tie marks both (Alpha, Charlie)', aimBest('Spray accuracy') === 'Alpha|Charlie', aimBest('Spray accuracy'));
 check('accuracy and head accuracy: the highest is marked (Alpha)', aimBest('Accuracy') === 'Alpha' && aimBest('Head accuracy') === 'Alpha', aimBest('Accuracy') + ' ' + aimBest('Head accuracy'));
@@ -1161,7 +1161,7 @@ const subBest = (col) => {
   return [...aimSub.querySelectorAll('tbody tr:not(.weapon-head):not(.team-head)')].filter((tr) => tr.children[i] && tr.children[i].classList.contains('best')).map((tr) => text(tr.children[0])).join('|');
 };
 check('the per-weapon sub-table is under the player table, with the two weapon columns after Name',
-  aimSub !== null && JSON.stringify(headers(aimSub)) === JSON.stringify(['Name', 'Time to damage', 'Time to kill']), JSON.stringify(headers(aimSub)));
+  aimSub !== null && JSON.stringify(headers(aimSub)) === JSON.stringify(['Name', 'Time to damage (ms)', 'Time to kill (ms)']), JSON.stringify(headers(aimSub)));
 check('one row per (weapon, player): ak47 then awp, players in roster order, with the stored values and dashes',
   JSON.stringify(subRows()) === JSON.stringify([
     ['Alpha', '300', '900'],
@@ -1171,8 +1171,8 @@ check('one row per (weapon, player): ak47 then awp, players in roster order, wit
     ['Delta', '—', '700'],
   ]), JSON.stringify(subRows()));
 check('the weapon groups are headed by the weapon name (ak47, awp)', JSON.stringify([...aimSub.querySelectorAll('tr.weapon-head th')].map((th) => text(th))) === JSON.stringify(['ak47', 'awp']), JSON.stringify([...aimSub.querySelectorAll('tr.weapon-head th')].map((th) => text(th))));
-check('time to damage by weapon is lower-is-better: the lowest is marked (Charlie, 250)', subBest('Time to damage') === 'Charlie', subBest('Time to damage'));
-check('time to kill by weapon is lower-is-better: the lowest is marked (Delta, 700)', subBest('Time to kill') === 'Delta', subBest('Time to kill'));
+check('time to damage by weapon is lower-is-better: the lowest is marked (Charlie, 250)', subBest('Time to damage (ms)') === 'Charlie', subBest('Time to damage (ms)'));
+check('time to kill by weapon is lower-is-better: the lowest is marked (Delta, 700)', subBest('Time to kill (ms)') === 'Delta', subBest('Time to kill (ms)'));
 check('the per-weapon header tooltip is its formula', [...aimSub.querySelectorAll('thead th')][1].title === 'Formula of match_aim_ttd_ms_by_weapon', [...aimSub.querySelectorAll('thead th')][1].title);
 check('no coverage notice: the only muted note is the approximation', root.querySelectorAll('.muted').length === 1, String(root.querySelectorAll('.muted').length));
 
