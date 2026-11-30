@@ -79,6 +79,7 @@ export const utility = {
   colThrower: "Thrower",
   panelUtility: "Utility",
   panelSummary: "Summary",
+  panelCharts: "Charts",
   roundPrefix: "Round ",
   colRound: "Round",
   openPrefix: "Open ",

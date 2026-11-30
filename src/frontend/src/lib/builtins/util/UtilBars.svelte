@@ -2,7 +2,7 @@
   import { groupBy, sideBySteam, S } from 'spectra/helpers';
   // Utility per-round bars, one card per measure: `measure` is 'damage' (utility
   // damage) or 'blind' (blind time). One bar per team per round, its colour the
-  // team (yellow or magenta, owner ruling R5), one team striped. The card hides when the
+  // team (yellow or magenta, owner ruling R5); no pattern overlay. The card hides when the
   // filtered throws have nothing to draw.
   import {
     fmtMs,
@@ -27,7 +27,6 @@
       ? {
           heading: S.utility.panelDamage,
           aria: S.utility.damageTeamTitle,
-          stripeId: 'util-stripe',
           panelClass: 'util-card-damage',
           unit: ' damage',
           maxSuffix: S.utility.damageSub,
@@ -36,14 +35,12 @@
       : {
           heading: S.utility.panelBlind,
           aria: S.utility.blindTeamTitle,
-          stripeId: 'util-stripe-blind',
           panelClass: 'util-card-blind',
           unit: S.utility.blindSuffix,
           maxSuffix: S.utility.blindSub,
           maxTitle: S.utility.blindTotalTitle,
         },
   );
-  const STRIPED_KEY = 't';
   const barW = 1000;
   const barH = 90;
 
@@ -111,17 +108,6 @@
       >
     {/if}
     <svg class="util-bars" viewBox="0 0 {barW} {barH}" preserveAspectRatio="none" aria-label={COPY.aria}>
-      <defs>
-        <pattern
-          id={COPY.stripeId}
-          patternUnits="userSpaceOnUse"
-          width="7"
-          height="7"
-          patternTransform="rotate(45)"
-        >
-          <rect x="0" y="0" width="3" height="7" class="util-stripe-line" />
-        </pattern>
-      </defs>
       {#each bars.per as p, i (p.round)}
         {@const slot = barW / bars.per.length}
         {@const x = i * slot}
@@ -144,17 +130,6 @@
             )}
           </title>
         </rect>
-        {#if STRIPED_KEY === 't'}
-          <rect
-            class="util-bar-stripe"
-            x={tX}
-            y={barH - hT}
-            width={bw}
-            height={hT}
-            fill={'url(#' + COPY.stripeId + ')'}
-            pointer-events="none"
-          />
-        {/if}
       {/each}
     </svg>
     </div>
@@ -166,7 +141,7 @@
             {S.utility.badgeInferred}
           </span>{/if}
       </span>
-      <span><span class="util-dot {clsT}" class:striped={STRIPED_KEY === 't'}></span>{names.t}</span>
+      <span><span class="util-dot {clsT}"></span>{names.t}</span>
       <span class="muted" title={COPY.maxTitle}>{S.utility.axisMax}{maxText}{COPY.maxSuffix}</span>
     </div>
   </div>

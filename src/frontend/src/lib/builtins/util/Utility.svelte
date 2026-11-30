@@ -1,5 +1,5 @@
 <script>
-  import { SQL_ROSTER, SQL_TEAMS, SQL_ROUND_SPANS, roundsOf, rosterOf, namesOf, loadForMatch, S } from 'spectra/helpers';
+  import { SQL_ROSTER, SQL_TEAMS, SQL_ROUND_SPANS, roundsOf, rosterOf, namesOf, loadForMatch, openRoundsTab, RoundStrip, S } from 'spectra/helpers';
   const SQL_UTIL =
     'SELECT seq, tick, throw_tick, round, thrower, thrower_name, kind, throw_x, throw_y, det_x, det_y, ' +
     'damage, flash_ms, affected, site, trajectory_ref FROM utility_events WHERE match_id = :match_id ORDER BY seq ASC';
@@ -9,7 +9,7 @@
   // log and the two bar charts mount with this frame's context and the same data;
   // the charts get the rows the filters leave.
   // `sub` (owner ruling R-SUB, the Match Utility tab's sub-tab): the one panel to show, 'log',
-  // 'damage', 'blind' or 'summary'. Null shows all four.
+  // 'charts' (the damage and blind-time charts together) or 'summary'. Null shows all of them.
   let { spectra, context, back = '', loopSecs = 5, filters = null, onfilters = null, sub = null } = $props();
   const UTIL_SQL = SQL_UTIL;
   const ROUNDS_SQL = SQL_ROUND_SPANS;
@@ -116,32 +116,40 @@
   {#if sub === null || sub === 'summary'}
     <spectra.Child name="match-utility-summary" props={{ back }} />
   {/if}
-  {#if sub === null || sub === 'damage' || sub === 'blind'}
+  {#if sub === null || sub === 'charts'}
     <div class="util-summary">
-      {#if sub === null || sub === 'damage'}
-        <spectra.Child
-          name="match-utility-damage"
-          props={{
-            measure: 'damage',
-            rows: filtered,
-            rounds: view.rounds,
-            players: view.players,
-            names: view.names,
-            sideSwitches: view.sideSwitches,
-          }}
-        />
-      {/if}
-      {#if sub === null || sub === 'blind'}
-        <spectra.Child
-          name="match-utility-blind"
-          props={{
-            measure: 'blind',
-            rows: filtered,
-            rounds: view.rounds,
-            players: view.players,
-            names: view.names,
-            sideSwitches: view.sideSwitches,
-          }}
+      <spectra.Child
+        name="match-utility-damage"
+        props={{
+          measure: 'damage',
+          rows: filtered,
+          rounds: view.rounds,
+          players: view.players,
+          names: view.names,
+          sideSwitches: view.sideSwitches,
+        }}
+      />
+      <spectra.Child
+        name="match-utility-blind"
+        props={{
+          measure: 'blind',
+          rows: filtered,
+          rounds: view.rounds,
+          players: view.players,
+          names: view.names,
+          sideSwitches: view.sideSwitches,
+        }}
+      />
+      {#if view.rounds.length}
+        <!-- The round markers under the charts (owner ruling R-F): the shared RoundStrip, one cell
+             per round; a click opens that round. -->
+        <RoundStrip
+          rounds={view.rounds}
+          matchId={context.matchId}
+          teamAbove={view.names.ct}
+          teamBelow={view.names.t}
+          sideSwitches={view.sideSwitches}
+          onselect={(round) => openRoundsTab(spectra, context.matchId, round)}
         />
       {/if}
     </div>

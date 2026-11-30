@@ -1390,9 +1390,6 @@ const BUILTIN_NONCOPY = {
     { text: 'Z', why: 'the ISO 8601 UTC designator of the stored import time (date parsing), not copy' },
     { text: 'T', why: 'the ISO 8601 date-time separator of the stored import time (date parsing), not copy' },
   ],
-  'frontend/src/lib/builtins/util/UtilBars.svelte': [
-    { text: 'rotate(45)', why: 'the SVG pattern transform of the hatched bar fill — drawing syntax, not copy' },
-  ],
 };
 
 // The copy shape. Not copy: read-only SQL (SQL_LIKE, and any literal under a
