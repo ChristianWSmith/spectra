@@ -19,7 +19,9 @@
       { id: 'aim', label: S.profiles.aimHeading },
       { id: 'weapons', label: S.profiles.weaponsPrefix.trim() },
       { id: 'utility', label: S.profilePanels.utilityHeading },
-      { id: 'matchups', label: S.profilePanels.matchupsHeading },
+      { id: 'trades', label: S.combat.tradesHeading },
+      { id: 'openings', label: S.profilePanels.openingsHeading },
+      { id: 'clutches', label: S.profilePanels.clutchesHeading },
     ],
     matches: [
       { id: 'matches', label: S.profiles.tabMatches },
@@ -53,8 +55,12 @@
     <spectra.Child name="profile-weapons" />
   {:else if current?.id === 'utility'}
     <spectra.Child name="profile-utility" />
-  {:else if current?.id === 'matchups'}
-    <spectra.Child name="profile-matchups" />
+  {:else if current?.id === 'trades'}
+    <spectra.Child name="profile-trades" />
+  {:else if current?.id === 'openings'}
+    <spectra.Child name="profile-openings" />
+  {:else if current?.id === 'clutches'}
+    <spectra.Child name="profile-clutches" />
   {:else if current?.id === 'matches'}
     <spectra.Child name="profile-history" />
     <spectra.Child name="profile-maps" />
