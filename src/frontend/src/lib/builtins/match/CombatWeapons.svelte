@@ -5,9 +5,12 @@
 
   // Combat · Weapons (M10, DESIGN 6.12). Grouped by team, then player (R-WEAP). Each player line is
   // an expandable summary (a native details disclosure) that breaks down into that player's weapons,
-  // one row per weapon the player has a stored value for. Every number is a stored match-scope metric
-  // partitioned by weapon; this panel only orders, groups, formats and labels them. There is no stored
-  // player total across weapons, so the summary row's value cells are dashes (the view sums nothing).
+  // one row per weapon the player has a stored value for. Every per-weapon number is a stored match-scope
+  // metric partitioned by weapon; this panel only orders, groups, formats and labels them. The summary row
+  // totals the count metrics (kills, headshots, damage, shots, hits) over the player's weapons, summing the
+  // per-weapon values shown below it. Two rates are derived from those totals, exactly as their per-weapon
+  // formulas define them (HS % = headshot kills / kills, accuracy = hits / shots). DPR needs the rounds
+  // played, which is not on these rows, so its summary cell stays a dash.
   // Best marks are an ordering fact within each weapon: the highest stored value among the players
   // with that weapon, and a tie marks every tied row. The summary row carries no best mark.
   let { spectra, context, back = '' } = $props();
@@ -113,6 +116,60 @@
       rows: rows.filter((p) => (side === '' ? !TEAM_SIDES.includes(p.side) : p.side === side)),
     })).filter((b) => b.rows.length > 0);
   const headOf = (side) => (side === 'ct' ? data.teams.ct : side === 't' ? data.teams.t : S.match.rosterOther);
+
+  // The summary row. A count metric is the sum of the player's per-weapon values that are present (a
+  // weapon with no row for a metric has none to add). A derived rate is the ratio of the totals it is
+  // built from, over the weapons the per-weapon formula covers. Each returns null when it has no value.
+  const COUNT_METRICS = new Set(['match_weapon_kills', 'match_weapon_headshots', 'match_weapon_damage', 'match_weapon_shots', 'match_weapon_hits']);
+  const RATE_PARTS = {
+    // headshot kills over kills, over the weapons with kills (a missing headshot row is no headshot).
+    match_weapon_hs_pct: { den: 'match_weapon_kills', num: 'match_weapon_headshots', gate: 'match_weapon_kills' },
+    // hits over shots, over the weapons with shots (a missing hit row is no hit).
+    match_weapon_accuracy: { den: 'match_weapon_shots', num: 'match_weapon_hits', gate: 'match_weapon_shots' },
+  };
+  const CHIP_STATES = ['processing', 'failed', 'behind'];
+
+  function summaryValue(p, metric) {
+    const unit = (m) => data.byMetric.get(m);
+    const cell = (m, w) => {
+      const v = unit(m).map.get(p.steam + '\u0001' + w);
+      return Number.isFinite(v) ? v : null;
+    };
+    if (COUNT_METRICS.has(metric)) {
+      if (unit(metric).state !== 'fresh') return null;
+      let sum = null;
+      for (const w of p.weapons) {
+        const v = cell(metric, w);
+        if (v !== null) sum = (sum ?? 0) + v;
+      }
+      return sum;
+    }
+    const part = RATE_PARTS[metric];
+    if (!part) return null;
+    if ([part.den, part.num].some((m) => unit(m).state !== 'fresh')) return null;
+    let num = 0;
+    let den = 0;
+    for (const w of p.weapons) {
+      const d = cell(part.gate, w);
+      if (d === null || d <= 0) continue;
+      den += d;
+      num += cell(part.num, w) ?? 0;
+    }
+    return den > 0 ? num / den : null;
+  }
+
+  // One summary cell: its text and tooltip. A total or derived rate says so in its tooltip; a missing
+  // value is a dash, or the state word for a unit that is processing, failed or behind.
+  function summaryCell(p, c) {
+    const u = data.byMetric.get(c.metric);
+    const v = summaryValue(p, c.metric);
+    if (v !== null) {
+      const title = RATE_PARTS[c.metric] ? S.combat.weaponTotalRateTitle : S.combat.weaponTotalTitle;
+      return { text: fmtMetric(v, c.format), title };
+    }
+    const text = CHIP_STATES.includes(u.state) ? STATE_WORD[u.state] || u.state : DASH;
+    return { text, title: u.error || '' };
+  }
 </script>
 
 <div class="comb-sec">
@@ -151,7 +208,8 @@
                     </details>
                   </td>
                   {#each COLUMNS as c (c.metric)}
-                    <td class="num summary-cell">{DASH}</td>
+                    {@const s = summaryCell(p, c)}
+                    <td class="num summary-cell" title={s.title}>{s.text}</td>
                   {/each}
                 </tr>
                 {#if open[p.steam]}
