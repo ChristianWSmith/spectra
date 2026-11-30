@@ -211,8 +211,8 @@ console.log('A. the tab bar renders every tab from the context alone');
 let root = await mountTabs({ context: M7 });
 check('the tab bar lists every Match tab, in route order', JSON.stringify(tabTexts(root)) === JSON.stringify([...router.MATCH_TABS]),
   JSON.stringify(tabTexts(root)));
-check('the tab bar has 10 tabs, and no Heatmaps or Details tab (Heatmaps is folded into Positioning; Details is removed)',
-  tabTexts(root).length === 10 && !tabTexts(root).includes('Heatmaps') && !tabTexts(root).includes('Details'), JSON.stringify(tabTexts(root)));
+check('the tab bar has 9 tabs (Weapons merged into Aim, CR3-070), and no Heatmaps or Details tab (Heatmaps is folded into Positioning; Details is removed)',
+  tabTexts(root).length === 9 && !tabTexts(root).includes('Weapons') && !tabTexts(root).includes('Heatmaps') && !tabTexts(root).includes('Details'), JSON.stringify(tabTexts(root)));
 check('with no tab given, the Overview tab is the active one',
   root.querySelector('nav.tabs button.tab.active') && text(root.querySelector('nav.tabs button.tab.active')) === 'Overview');
 

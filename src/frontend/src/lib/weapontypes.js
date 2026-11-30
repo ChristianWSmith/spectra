@@ -1,7 +1,8 @@
 // The weapon types a player's weapons group by (the Match Weapons and Aim tabs, CR-081). A firearm is
 // listed by its canonical events.weapon spelling, the same names as lib/replay/bullets.js GUN_WEAPONS and
 // lib/components/FilterBar.svelte COMMON_WEAPONS. A name not listed (a knife, the C4, the Zeus) is 'other'.
-// The types, in display order: pistol, SMG, heavy (shotguns and machine guns), rifle, sniper, other.
+// The types, in display order (CR3-071): rifle first, pistol second to last, other last; SMG, heavy (shotguns
+// and machine guns) and sniper keep their place between them.
 
 const WEAPON_TYPE_OF = Object.freeze({
   'P2000': 'pistol', 'Glock-18': 'pistol', 'P250': 'pistol', 'Desert Eagle': 'pistol', 'Five-SeveN': 'pistol',
@@ -14,7 +15,7 @@ const WEAPON_TYPE_OF = Object.freeze({
 // The grenades: thrown utility, never a weapon of a player's expansion.
 const GRENADES = new Set(['HE Grenade', 'Flashbang', 'Smoke Grenade', 'Molotov', 'Incendiary Grenade', 'Decoy Grenade']);
 
-export const WEAPON_TYPE_ORDER = Object.freeze(['pistol', 'smg', 'heavy', 'rifle', 'sniper', 'other']);
+export const WEAPON_TYPE_ORDER = Object.freeze(['rifle', 'smg', 'heavy', 'sniper', 'pistol', 'other']);
 
 export const isGrenade = (name) => GRENADES.has(name);
 

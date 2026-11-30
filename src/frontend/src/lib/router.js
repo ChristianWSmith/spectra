@@ -73,7 +73,6 @@ export const MATCH_TABS = [
   'Combat',
   'Utility',
   'Positioning',
-  'Weapons',
   'Aim',
   'Reports',
 ];
@@ -97,7 +96,6 @@ export const MATCH_TAB_SECTIONS = {
   Combat: 'match-analysis',
   Utility: 'match-analysis',
   Positioning: 'match-analysis',
-  Weapons: 'match-analysis',
   Aim: 'match-analysis',
   Reports: 'reports',
 };
