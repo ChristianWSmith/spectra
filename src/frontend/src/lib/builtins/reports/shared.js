@@ -73,9 +73,9 @@ const HTML_APPENDIX = {
   heading: (t) => `<h3>${esc(t)}</h3>`,
   line: (l) => `<p>${esc(l)}</p>`,
   tableOpen:
-    '<table class="data-table mini"><thead><tr><th>Group</th><th>Label</th><th class="num">Value</th></tr></thead><tbody>',
+    '<div class="table-scroll"><table class="data-table mini"><thead><tr><th>Group</th><th>Label</th><th class="num">Value</th></tr></thead><tbody>',
   row: (r) => `<tr><td>${esc(r.id)}</td><td>${esc(r.label)}</td><td class="num">${fmtVal(r.value)}</td></tr>`,
-  tableClose: '</tbody></table>',
+  tableClose: '</tbody></table></div>',
   close: '</section>',
 };
 function appendixWalk(entries, w) {
