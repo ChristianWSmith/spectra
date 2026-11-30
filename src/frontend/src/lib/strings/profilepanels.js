@@ -20,6 +20,7 @@ export const profilePanels = {
   thMatchupKd: 'Matchup K/D',
   thMatchesFaced: 'Matches faced',
   // The opponents table is capped at the top rows by matches faced (WeaponsPanel's TOP).
+  loadMoreRows: 'Load {n} more',
   matchupsShowAll: 'Show all {n} opponents',
   matchupsShowTop: 'Show top {n}',
   noMatchups: 'No opponents yet.',

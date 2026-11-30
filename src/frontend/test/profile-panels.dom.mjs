@@ -590,16 +590,16 @@ console.log('I. teammates (P11): with and without per partner, the labelled diff
   const teamTable = m.target.querySelector('table');
   const teamRows = [...teamTable.querySelectorAll('tbody tr')].map((tr) => [...tr.children].map(text));
   check(
-    'teammate rows: one per partner, by name; with, without, the difference and matches together, both sides shown',
+    'teammate rows: one per partner, by name; matches together is the first column after the name, then with, without and the difference',
     JSON.stringify(teamRows) === JSON.stringify([
-      ['bea', '60%', '50%', '+10.0 pts', '10'],
-      ['cal', '40%', '70%', '−30.0 pts', '8'],
-      ['dee', '50%', '—', '—', '4'],
-      ['eli', '—', '45%', '—', '4'],
+      ['bea', '10', '60%', '50%', '+10.0 pts'],
+      ['cal', '8', '40%', '70%', '−30.0 pts'],
+      ['dee', '4', '50%', '—', '—'],
+      ['eli', '4', '—', '45%', '—'],
     ]),
     JSON.stringify(teamRows),
   );
-  const diffCell = (i) => teamTable.querySelectorAll('tbody tr')[i].children[3];
+  const diffCell = (i) => teamTable.querySelectorAll('tbody tr')[i].children[4];
   check('the difference is labelled: its title states the formula', diffCell(0).getAttribute('title') === 'Round win rate with minus without, in percentage points', diffCell(0).getAttribute('title') || '');
   check('a positive difference is favourable, a negative one unfavourable', !!diffCell(0).querySelector('.cmp-good') && !!diffCell(1).querySelector('.cmp-bad'));
   check('a missing side is a dash with no colour', !diffCell(2).querySelector('span'));
@@ -608,10 +608,28 @@ console.log('I. teammates (P11): with and without per partner, the labelled diff
   // XC-05: the default is matches together descending; a click on that header flips it.
   const partnerNames = () => [...teamTable.querySelectorAll('tbody tr')].map((tr) => text(tr.children[0]));
   check('teammates: the default order is matches together descending (bea, cal, then dee and eli)', JSON.stringify(partnerNames()) === JSON.stringify(['bea', 'cal', 'dee', 'eli']), JSON.stringify(partnerNames()));
-  clickEl(teamTable.querySelectorAll('thead th button')[4]);
+  clickEl(teamTable.querySelectorAll('thead th button')[1]);
   await tick();
   check('teammates: a click on matches together flips it to ascending (dee, eli, cal, bea)', JSON.stringify(partnerNames()) === JSON.stringify(['dee', 'eli', 'cal', 'bea']), JSON.stringify(partnerNames()));
   m.cleanup();
+}
+{
+  // Paging (CR-132): twelve more partners (16 in all) show ten at a time, the load button centred under the table.
+  const TM_IDS = Array.from({ length: 12 }, (_, i) => '76561198000000' + String(200 + i));
+  const prevExtra = EXTRA.length;
+  TM_IDS.forEach((sid, i) => EXTRA.push({ metricId: 125, subjectKey: A, dim: sid, value: i + 1, valueKey: '', n: i + 1 }));
+  invalidate();
+  const m = await mountComponent(panels['profile-teammates'], ctx(A));
+  await new Promise((r) => setTimeout(r, 0));
+  const pageRows = () => m.target.querySelectorAll('table tbody tr').length;
+  const more = () => m.target.querySelector('.prof-more button');
+  check('teammates paging: ten partners show first, with a load button naming the next ten', pageRows() === 10 && more() !== null && text(more()) === 'Load 10 more', pageRows() + ' ' + (more() && text(more())));
+  clickEl(more());
+  await tick();
+  check('teammates paging: the load button adds the rest (16 rows), then goes', pageRows() === 16 && more() === null, String(pageRows()));
+  m.cleanup();
+  EXTRA.splice(prevExtra);
+  invalidate();
 }
 
 console.log('I2. matchups (PF-11): kills of, deaths to and K/D by opponent, in the Combat tab');
