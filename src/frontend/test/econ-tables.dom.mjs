@@ -242,6 +242,11 @@ svelteCompile(harnessSrc, 'harness.svelte', harnessOut);
 const { mount, unmount } = await import('svelte');
 const mod = await import(pathToFileURL(harnessOut).href);
 
+// R-SUB: the Economy tab shows one panel per sub-tab. A section clicks the sub-tab it reads.
+const econSub = async (r, label) => {
+  [...r.querySelectorAll('[role="tab"]')].find((b) => b.textContent.trim() === label)?.click();
+  await sleep();
+};
 const sleep = async (ms = 40) => {
   await new Promise((r) => setTimeout(r, ms));
   await compileIdle();
@@ -841,6 +846,9 @@ check(
 
 console.log('D. Economy tab: per-round table — Rounds title, CT/T Deaths columns, watch column, RD header, TEAM names, loss pips');
 root = await showMatch(dataFor(13), { routeTab: 'Economy' });
+// R-SUB: the Economy tab shows one panel per sub-tab; the per-round table is the "Economy rounds" one.
+[...root.querySelectorAll('[role="tab"]')].find((b) => b.textContent.trim() === 'Economy rounds')?.click();
+await sleep();
 table = root.querySelector('.econ-table');
 check('per-round table rendered', !!table);
 check(
@@ -936,6 +944,7 @@ check(
   splitRows(table).length === 1 && roundOf(splitRows(table)[0]) === '13',
   JSON.stringify(splitRows(table).map(roundOf)),
 );
+await econSub(root, 'Economy curve');
 check(
   'r.pistolRound still drives the strip / curve indicators',
   root.querySelectorAll('.econ-pistol-band').length === 2 &&
@@ -1017,6 +1026,7 @@ console.log("D2. Economy stat-card drill → ROUND-LEVEL loop (the round's own s
 // pad anchor and never a filter. Fixture round 1 spans 1000→2900
 // (counted(13) above).
 globalThis.__nav = [];
+await econSub(root, 'Economy cards');
 const econCards = [...root.querySelectorAll('.econ-summary .stat-cell')];
 check('three economy stat cards render (the paired card, gap, team lost)', econCards.length === 3, String(econCards.length));
 check(
@@ -1101,6 +1111,8 @@ check(
   );
 }
 
+await econSub(root, 'Economy rounds');
+table = root.querySelector('.econ-table');
 console.log('E. Economy tab: an open econ-why-row stays above the split-before line');
 const whyBtn = rowsOf(table)[11].querySelector('.econ-cls');
 check('round 12 has a class chip button', !!whyBtn);
@@ -1131,6 +1143,7 @@ check(
   ),
 );
 
+await econSub(root, 'Economy curve');
 console.log('F. EconCurve: one path per team per MONEY era — gaps at resets, one side color each');
 const paths = [...root.querySelectorAll('.econ-line')];
 check('13 rows × one money reset → 2 teams × 2 eras = 4 paths', paths.length === 4, String(paths.length));
@@ -1623,6 +1636,7 @@ console.log('S. per-round death columns: no stored round rows (or NULL values) �
     ],
   ]) {
     root = await showMatch({ ...dataFor(13), getMetricValuesForRound: read }, { routeTab: 'Economy' });
+    await econSub(root, 'Economy rounds');
     const tableS = root.querySelector('.econ-table');
     const trS = tableS ? rowFor(tableS, 1) : null;
     check(

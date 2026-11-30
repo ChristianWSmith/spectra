@@ -8,7 +8,9 @@
   // Utility view: the grenades, rounds, roster and match facts, loaded once. The
   // log and the two bar charts mount with this frame's context and the same data;
   // the charts get the rows the filters leave.
-  let { spectra, context, back = '', loopSecs = 5, filters = null, onfilters = null } = $props();
+  // `sub` (owner ruling R-SUB, the Match Utility tab's sub-tab): the one panel to show, 'log',
+  // 'damage', 'blind' or 'summary'. Null shows all four.
+  let { spectra, context, back = '', loopSecs = 5, filters = null, onfilters = null, sub = null } = $props();
   const UTIL_SQL = SQL_UTIL;
   const ROUNDS_SQL = SQL_ROUND_SPANS;
   const MATCH_SQL = SQL_MATCH;
@@ -111,44 +113,54 @@
 </script>
 
 <div class="view util-view tab-root">
-  <spectra.Child
-    name="match-utility-log"
-    props={{
-      rows: view.rows,
-      rounds: view.rounds,
-      players: view.players,
-      names: view.names,
-      sideSwitches: view.sideSwitches,
-      tickRate: view.tickRate,
-      loopSecs,
-      back,
-      filt,
-      setFilt,
-    }}
-  />
-  <div class="util-summary">
+  {#if sub === null || sub === 'log'}
     <spectra.Child
-      name="match-utility-damage"
+      name="match-utility-log"
       props={{
-        measure: 'damage',
-        rows: filtered,
+        rows: view.rows,
         rounds: view.rounds,
         players: view.players,
         names: view.names,
         sideSwitches: view.sideSwitches,
+        tickRate: view.tickRate,
+        loopSecs,
+        back,
+        filt,
+        setFilt,
       }}
     />
-    <spectra.Child
-      name="match-utility-blind"
-      props={{
-        measure: 'blind',
-        rows: filtered,
-        rounds: view.rounds,
-        players: view.players,
-        names: view.names,
-        sideSwitches: view.sideSwitches,
-      }}
-    />
-  </div>
-  <spectra.Child name="match-utility-summary" props={{ back }} />
+  {/if}
+  {#if sub === null || sub === 'damage' || sub === 'blind'}
+    <div class="util-summary">
+      {#if sub === null || sub === 'damage'}
+        <spectra.Child
+          name="match-utility-damage"
+          props={{
+            measure: 'damage',
+            rows: filtered,
+            rounds: view.rounds,
+            players: view.players,
+            names: view.names,
+            sideSwitches: view.sideSwitches,
+          }}
+        />
+      {/if}
+      {#if sub === null || sub === 'blind'}
+        <spectra.Child
+          name="match-utility-blind"
+          props={{
+            measure: 'blind',
+            rows: filtered,
+            rounds: view.rounds,
+            players: view.players,
+            names: view.names,
+            sideSwitches: view.sideSwitches,
+          }}
+        />
+      {/if}
+    </div>
+  {/if}
+  {#if sub === null || sub === 'summary'}
+    <spectra.Child name="match-utility-summary" props={{ back }} />
+  {/if}
 </div>

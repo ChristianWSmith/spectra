@@ -18,7 +18,7 @@
   // the active tab with its select, `tab` and `ontab`, which only the URL can
   // supply (see the note at `tab` below).
   import { onMount } from 'svelte';
-  import { matchPath, matchTab, loadLoopSecs, S, MATCH_TABS, matchTabSlug, LOOP_SECS_DEFAULT, seed, remember, matchKey, RoundStrip } from 'spectra/helpers';
+  import { matchPath, matchTab, loadLoopSecs, S, MATCH_TABS, matchTabSlug, LOOP_SECS_DEFAULT, seed, remember, matchKey, RoundStrip, SubTabs } from 'spectra/helpers';
 
   let {
     spectra,
@@ -77,6 +77,51 @@
     reports: MATCH_TABS[10],
     details: MATCH_TABS[11],
   });
+  // Sub-tabs (owner ruling R-SUB): a Match tab shows at most one panel, so a tab that holds more
+  // has one sub-tab per panel, labelled with the panel's title. Each tab's list is its own panels
+  // in display order. The choice is kept per tab and per match: a tab or a match change shows the
+  // first sub-tab again. Only the active tab's choice is read; an inactive pane shows its first.
+  const SUBS = Object.freeze({
+    [TAB.scoreboard]: [
+      { id: 'scoreboard', label: S.match.panelScoreboardLabel },
+      { id: 'rosters', label: S.match.panelRostersLabel },
+    ],
+    [TAB.rounds]: [
+      { id: 'rounds', label: S.match.panelRoundsLabel },
+      { id: 'grid', label: S.match.roundGridHeading },
+    ],
+    [TAB.economy]: [
+      { id: 'curve', label: S.economy.panelCurve },
+      { id: 'cards', label: S.economy.panelCards },
+      { id: 'rounds', label: S.economy.panelRounds },
+    ],
+    [TAB.openings]: [
+      { id: 'killTags', label: S.combat.killTagsHeading },
+      { id: 'duels', label: S.combat.openingsHeading },
+    ],
+    [TAB.trades]: [
+      { id: 'trades', label: S.combat.tradesHeading },
+      { id: 'clutches', label: S.combat.clutchesHeading },
+    ],
+    [TAB.utility]: [
+      { id: 'log', label: S.utility.panelLog },
+      { id: 'damage', label: S.utility.panelDamage },
+      { id: 'blind', label: S.utility.panelBlind },
+      { id: 'summary', label: S.utility.panelSummary },
+    ],
+    [TAB.positioning]: [
+      { id: 'positioning', label: S.match.positionHeading },
+      { id: 'heatmaps', label: S.match.heatmapsHeading },
+    ],
+  });
+  let picked = $state({ key: '', id: '' });
+  const subKey = $derived(`${tab}|${matchId}`);
+  const subOf = (t) =>
+    t === tab && picked.key === subKey && picked.id ? picked.id : SUBS[t]?.[0]?.id;
+  function pickSub(id) {
+    picked = { key: subKey, id };
+  }
+
   // A pane is laid out (display: contents) only while its tab is active.
   const paneDisplay = (t) => (t === tab ? 'contents' : 'none');
   // Tabs that have been shown at least once stay mounted (see the panes below).
@@ -125,8 +170,12 @@
     class:warm-hidden={warm && tab !== TAB.scoreboard}
     style:display={warm && tab !== TAB.scoreboard ? null : paneDisplay(TAB.scoreboard)}
   >
-    <spectra.Child name="match-scoreboard" props={panelProps} />
-    <spectra.Child name="match-rosters" props={panelProps} />
+    <SubTabs label={TAB.scoreboard} items={SUBS[TAB.scoreboard]} selected={subOf(TAB.scoreboard)} onselect={pickSub} />
+    {#if subOf(TAB.scoreboard) === 'scoreboard'}
+      <spectra.Child name="match-scoreboard" props={panelProps} />
+    {:else}
+      <spectra.Child name="match-rosters" props={panelProps} />
+    {/if}
   </div>
 {/if}
 {#if isShown(TAB.rounds)}
@@ -145,8 +194,12 @@
         nav={strip.nav}
       />
     {/if}
-    <spectra.Child name="match-rounds" props={roundsProps} />
-    <spectra.Child name="match-round-grid" props={panelProps} />
+    <SubTabs label={TAB.rounds} items={SUBS[TAB.rounds]} selected={subOf(TAB.rounds)} onselect={pickSub} />
+    {#if subOf(TAB.rounds) === 'rounds'}
+      <spectra.Child name="match-rounds" props={roundsProps} />
+    {:else}
+      <spectra.Child name="match-round-grid" props={panelProps} />
+    {/if}
   </div>
 {/if}
 {#if isShown(TAB.economy)}
@@ -155,7 +208,8 @@
     class:warm-hidden={warm && tab !== TAB.economy}
     style:display={warm && tab !== TAB.economy ? null : paneDisplay(TAB.economy)}
   >
-    <spectra.Child name="match-economy" props={panelProps} />
+    <SubTabs label={TAB.economy} items={SUBS[TAB.economy]} selected={subOf(TAB.economy)} onselect={pickSub} />
+    <spectra.Child name="match-economy" props={{ ...panelProps, sub: subOf(TAB.economy) }} />
   </div>
 {/if}
 {#if isShown(TAB.openings)}
@@ -165,8 +219,12 @@
     style:display={warm && tab !== TAB.openings ? null : paneDisplay(TAB.openings)}
   >
     <div class="view comb-view tab-root">
-      <spectra.Child name="match-combat-kill-tags" />
-      <spectra.Child name="match-duels" />
+      <SubTabs label={TAB.openings} items={SUBS[TAB.openings]} selected={subOf(TAB.openings)} onselect={pickSub} />
+      {#if subOf(TAB.openings) === 'killTags'}
+        <spectra.Child name="match-combat-kill-tags" />
+      {:else}
+        <spectra.Child name="match-duels" />
+      {/if}
     </div>
   </div>
 {/if}
@@ -177,8 +235,12 @@
     style:display={warm && tab !== TAB.trades ? null : paneDisplay(TAB.trades)}
   >
     <div class="view comb-view tab-root">
-      <spectra.Child name="match-trades" />
-      <spectra.Child name="match-combat-clutches" />
+      <SubTabs label={TAB.trades} items={SUBS[TAB.trades]} selected={subOf(TAB.trades)} onselect={pickSub} />
+      {#if subOf(TAB.trades) === 'trades'}
+        <spectra.Child name="match-trades" />
+      {:else}
+        <spectra.Child name="match-combat-clutches" />
+      {/if}
     </div>
   </div>
 {/if}
@@ -188,7 +250,8 @@
     class:warm-hidden={warm && tab !== TAB.utility}
     style:display={warm && tab !== TAB.utility ? null : paneDisplay(TAB.utility)}
   >
-    <spectra.Child name="match-utility" props={utilityProps} />
+    <SubTabs label={TAB.utility} items={SUBS[TAB.utility]} selected={subOf(TAB.utility)} onselect={pickSub} />
+    <spectra.Child name="match-utility" props={{ ...utilityProps, sub: subOf(TAB.utility) }} />
   </div>
 {/if}
 {#if isShown(TAB.aim)}
@@ -207,11 +270,15 @@
     style:display={warm && tab !== TAB.positioning ? null : paneDisplay(TAB.positioning)}
   >
     <div class="view comb-view tab-root">
-      <spectra.Child name="match-positioning" props={panelProps} />
-      <div class="comb-sec heatmaps-sub">
-        <h2>{S.match.heatmapsHeading}</h2>
-        <spectra.Child name="match-heatmaps" />
-      </div>
+      <SubTabs label={TAB.positioning} items={SUBS[TAB.positioning]} selected={subOf(TAB.positioning)} onselect={pickSub} />
+      {#if subOf(TAB.positioning) === 'positioning'}
+        <spectra.Child name="match-positioning" props={panelProps} />
+      {:else}
+        <div class="comb-sec heatmaps-sub">
+          <h2>{S.match.heatmapsHeading}</h2>
+          <spectra.Child name="match-heatmaps" />
+        </div>
+      {/if}
     </div>
   </div>
 {/if}

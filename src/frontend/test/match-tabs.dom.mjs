@@ -265,15 +265,19 @@ check('a match with NULL stored facts shows dashes', nullFacts8[0] === '—' && 
 // --- (e) the Heatmaps content renders inside the Positioning tab -----------------------------
 console.log('E. the Heatmaps content mounts in the Positioning tab, after the positioning table');
 root = await mountTabs({ context: M7, props: { tab: 'Positioning' } });
+// R-SUB: the Positioning tab holds one panel at a time: the positioning sub-tab is the default.
 const posPane = root.querySelector('.tab-pane:not([style*="none"])');
-const heatSub = root.querySelector('.heatmaps-sub');
 check('the Positioning tab is the active pane', !!posPane && !!posPane.querySelector('.positioning-view'));
+// The Heatmaps sub-tab shows the heatmaps, in the same pane.
+const heatTab = [...root.querySelectorAll('.tab-pane:not([style*="none"]) [role="tab"]')].find((b) => text(b) === S.match.heatmapsHeading);
+heatTab?.click();
+await new Promise((r) => setTimeout(r, 60));
+const heatSub = root.querySelector('.heatmaps-sub');
 check('the Heatmaps sub-heading renders from the catalog, inside the Positioning pane',
-  !!heatSub && text(heatSub.querySelector('h2')) === S.match.heatmapsHeading && posPane.contains(heatSub),
+  !!heatSub && text(heatSub.querySelector('h2')) === S.match.heatmapsHeading && root.querySelector('.tab-pane:not([style*="none"])').contains(heatSub),
   heatSub ? text(heatSub.querySelector('h2')) : 'no sub-heading');
-const posView = posPane && posPane.querySelector('.positioning-view');
-check('the Heatmaps card mounts after the positioning table',
-  !!heatSub && !!posView && !!(posView.compareDocumentPosition(heatSub) & 4) && !!heatSub.querySelector('.heat-view'),
+check('the Heatmaps card mounts in the Heatmaps sub-tab',
+  !!heatSub && !!heatSub.querySelector('.heat-view'),
   `card in sub-heading: ${!!(heatSub && heatSub.querySelector('.heat-view'))}`);
 check('the Heatmaps card is mounted once, and only in the Positioning tab', root.querySelectorAll('.heat-view').length === 1,
   String(root.querySelectorAll('.heat-view').length));

@@ -77,6 +77,7 @@ export const utility = {
   grenadeWord: " grenade",
   colThrower: "Thrower",
   panelUtility: "Utility",
+  panelSummary: "Summary",
   roundPrefix: "Round ",
   colRound: "Round",
   openPrefix: "Open ",
