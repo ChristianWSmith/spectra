@@ -217,7 +217,7 @@ bindings.MetricsService.ListMetrics = () => Promise.resolve(METRICS);
 // subset flips read these.
 const METRICS = [
   {
-    id: 1, name: 'trade_rate', title: 'Trade rate', shortName: '',
+    id: 1, name: 'match_trade_rate', title: 'Trade rate', shortName: '',
     expr: 'from player_stats, match_trade_opps: ratio(sum(trade_kills), sum(opps))',
     scope: 'match', format: 'percent',
     doc: 'Formula: trade successes / opportunities',
@@ -733,7 +733,7 @@ check(
   // group's header reads "Custom" — the same word the Origin box uses
   // for exactly those rows — from the strings catalog.
   'the default view is unfiltered (Builtins, Custom and Plugins headers, every row)',
-  JSON.stringify(namesOf(r)) === JSON.stringify(['trade_rate', 'adr_avg', 'my_kd', 'plug_stat']) &&
+  JSON.stringify(namesOf(r)) === JSON.stringify(['match_trade_rate', 'adr_avg', 'my_kd', 'plug_stat']) &&
     JSON.stringify(headersOf(r)) === JSON.stringify(['Builtins', 'Custom', 'Plugins']),
   JSON.stringify(namesOf(r)) + ' headers=' + JSON.stringify(headersOf(r)),
 );
@@ -780,7 +780,7 @@ await sleep(DEBOUNCE);
 check(
   'Built-in checked → (query "", origin "", scope "", denominator "", format "", cursor 0, 100) — all four rows with the Builtins header',
   JSON.stringify(pageCalls[beforeOn]) === JSON.stringify(['', '', '', 0, 100]) &&
-    JSON.stringify(namesOf(r)) === JSON.stringify(['trade_rate', 'adr_avg', 'my_kd', 'plug_stat']) &&
+    JSON.stringify(namesOf(r)) === JSON.stringify(['match_trade_rate', 'adr_avg', 'my_kd', 'plug_stat']) &&
     JSON.stringify(headersOf(r)) === JSON.stringify(['Builtins', 'Custom', 'Plugins']),
   JSON.stringify(pageCalls[beforeOn]) + ' rows=' + JSON.stringify(namesOf(r)),
 );
@@ -791,7 +791,7 @@ await sleep(DEBOUNCE);
 check(
   'Custom unchecked → origin "builtin,plugin": the built-in and plugin rows render, no Custom header',
   JSON.stringify(pageCalls[0]) === JSON.stringify(['', 'builtin,plugin', '', 0, 100]) &&
-    JSON.stringify(namesOf(r)) === JSON.stringify(['trade_rate', 'plug_stat']) &&
+    JSON.stringify(namesOf(r)) === JSON.stringify(['match_trade_rate', 'plug_stat']) &&
     JSON.stringify(headersOf(r)) === JSON.stringify(['Builtins', 'Plugins']),
   JSON.stringify(pageCalls[0]) + ' rows=' + JSON.stringify(namesOf(r)),
 );
@@ -861,7 +861,7 @@ check(
 
 console.log('D. a built-in row loads with its expression editable (owner ruling 44): Save stores the edit, Restore to default brings the shipped one back, no delete');
 {
-  const bRow = rowNamed(r, 'trade_rate');
+  const bRow = rowNamed(r, 'match_trade_rate');
   const uRow = rowNamed(r, 'adr_avg');
   const pRow = rowNamed(r, 'plug_stat');
   const saveBtn = () => saveButton(r);
@@ -906,14 +906,14 @@ console.log('D. a built-in row loads with its expression editable (owner ruling 
   );
   check(
     'the builtin row has NO delete control',
-    !!bRow && !bRow.querySelector('[aria-label="Delete trade_rate"]'),
+    !!bRow && !bRow.querySelector('[aria-label="Delete match_trade_rate"]'),
     bRow ? bRow.innerHTML.slice(0, 200) : 'no row',
   );
   // A row's own control is the enable switch (a5626de replaced the row's preview button with it).
   // A built-in previews from the editor once it is loaded, as section E pins.
   check(
     'the builtin row has its enable switch, and no row preview button',
-    !!bRow && !!bRow.querySelector('[aria-label="Enabled: trade_rate"]') && !bRow.querySelector('[aria-label="Preview trade_rate"]'),
+    !!bRow && !!bRow.querySelector('[aria-label="Enabled: match_trade_rate"]') && !bRow.querySelector('[aria-label="Preview match_trade_rate"]'),
   );
   check(
     'a user row still HAS a delete control',
@@ -935,7 +935,7 @@ console.log('D. a built-in row loads with its expression editable (owner ruling 
   await sleep(60);
   check(
     'clicking the builtin row loads it into the editor',
-    heading(r) === 'Edit metric' && r.querySelector('#bld-name')?.value === 'trade_rate',
+    heading(r) === 'Edit metric' && r.querySelector('#bld-name')?.value === 'match_trade_rate',
     `heading=${heading(r)} name=${r.querySelector('#bld-name')?.value}`,
   );
   check(
@@ -1102,7 +1102,7 @@ console.log('D. a built-in row loads with its expression editable (owner ruling 
   await sleep(60);
   check(
     'the list row of the edited built-in wears the Edited chip, and no other row does',
-    listEdited(rowNamed(r, 'trade_rate')) &&
+    listEdited(rowNamed(r, 'match_trade_rate')) &&
       rowsOf(r).filter((x) => listEdited(x)).length === 1,
     `rows edited=${rowsOf(r).filter((x) => listEdited(x)).length}`,
   );
@@ -1128,9 +1128,9 @@ console.log('D. a built-in row loads with its expression editable (owner ruling 
   await sleep(60);
   check(
     'restore to default removes the Edited chip from the list row',
-    !!rowNamed(r, 'trade_rate') && !listEdited(rowNamed(r, 'trade_rate')) &&
+    !!rowNamed(r, 'match_trade_rate') && !listEdited(rowNamed(r, 'match_trade_rate')) &&
       rowsOf(r).every((x) => !listEdited(x)),
-    `row=${rowNamed(r, 'trade_rate')?.querySelector('.bld-row-sub')?.textContent}`,
+    `row=${rowNamed(r, 'match_trade_rate')?.querySelector('.bld-row-sub')?.textContent}`,
   );
   check(
     'the restored built-in is unedited again: Save disabled, no restore control',
@@ -1173,7 +1173,7 @@ console.log('D. a built-in row loads with its expression editable (owner ruling 
   await sleep(60);
   check(
     'loading the built-in again re-disables Save and brings the chip back',
-    r.querySelector('#bld-name')?.value === 'trade_rate' && !!saveBtn()?.disabled && !!chip(),
+    r.querySelector('#bld-name')?.value === 'match_trade_rate' && !!saveBtn()?.disabled && !!chip(),
     `disabled=${saveBtn()?.disabled} chip=${!!chip()}`,
   );
 
@@ -1244,7 +1244,7 @@ previewCalls.length = 0;
 storedCalls.length = 0;
 {
   // The built-in loads read-only into the editor; its Preview button previews the stored rows.
-  click(rowNamed(r, 'trade_rate').querySelector('button.bld-row-main'));
+  click(rowNamed(r, 'match_trade_rate').querySelector('button.bld-row-main'));
   await sleep(60);
   click([...r.querySelectorAll('.toolbar button')].find((b) => b.textContent.trim() === 'Preview'));
   await sleep(120);
@@ -1299,13 +1299,13 @@ storedCalls.length = 0;
   // The preview comes from the loaded built-in: the form stays as loaded (read-only, nothing edited).
   check(
     'previewing a builtin leaves its loaded form untouched (read-only, the stored name)',
-    heading(r) === 'Edit metric' && r.querySelector('#bld-name')?.value === 'trade_rate' && r.querySelector('#bld-name')?.readOnly === true,
+    heading(r) === 'Edit metric' && r.querySelector('#bld-name')?.value === 'match_trade_rate' && r.querySelector('#bld-name')?.readOnly === true,
     `heading=${heading(r)} name=${r.querySelector('#bld-name')?.value} readOnly=${r.querySelector('#bld-name')?.readOnly}`,
   );
   // The fresh state chip on the list item (the state vocabulary's
   // fifth word — the others are pinned in section I).
   {
-    const chip = rowNamed(r, 'trade_rate')?.querySelector('.bld-row-sub .chip.status');
+    const chip = rowNamed(r, 'match_trade_rate')?.querySelector('.bld-row-sub .chip.status');
     check(
       'list item: fresh renders the ok chip',
       !!chip && chip.classList.contains('ok') && chip.textContent.trim() === 'fresh',
@@ -1525,7 +1525,7 @@ console.log('G. the search composes with the filters in ONE server call');
   check(
     'the Denominator subset composes with the search in ONE call: (query "trade", denominator "rounds,none", origin "", …)',
     JSON.stringify(pageCalls[0]) === JSON.stringify(['trade', '', '', 0, 100]) &&
-      JSON.stringify(namesOf(r)) === JSON.stringify(['trade_rate']),
+      JSON.stringify(namesOf(r)) === JSON.stringify(['match_trade_rate']),
     JSON.stringify(pageCalls[0]) + ' rows=' + JSON.stringify(namesOf(r)),
   );
   services.invalidate();
@@ -1589,7 +1589,7 @@ console.log('H. the filter checks are view-local registry state (restore all ten
   );
   check(
     '…and the default view is unfiltered again',
-    JSON.stringify(namesOf(r)) === JSON.stringify(['trade_rate', 'adr_avg', 'my_kd', 'plug_stat']),
+    JSON.stringify(namesOf(r)) === JSON.stringify(['match_trade_rate', 'adr_avg', 'my_kd', 'plug_stat']),
     JSON.stringify(namesOf(r)),
   );
   // Hand a CLOSED panel to the untouched sections below.
@@ -1766,7 +1766,7 @@ console.log('K. the Type group offers Identity: an identity metric is selectable
 {
   viewstate.resetViewState();
   const IDENTITY = {
-    id: 5, name: 'top_fragger', title: 'Top fragger', shortName: '',
+    id: 5, name: 'match_top_fragger', title: 'Top fragger', shortName: '',
     expr: 'from player_stats: argmax(kills)', scope: 'match',
     format: 'identity', doc: 'Formula: argmax(player_stats.kills) — N = the pool',
     origin: 'builtin', pluginId: '', denominator: '',
@@ -1785,7 +1785,7 @@ console.log('K. the Type group offers Identity: an identity metric is selectable
       'Identity checked alone → format word "identity" in the ONE server call, and the identity metric is the window',
       JSON.stringify(pageCalls[pageCalls.length - 1]) ===
         JSON.stringify(['', '', 'identity', 0, 100]) &&
-        JSON.stringify(namesOf(r)) === JSON.stringify(['top_fragger']) &&
+        JSON.stringify(namesOf(r)) === JSON.stringify(['match_top_fragger']) &&
         JSON.stringify(headersOf(r)) === JSON.stringify(['Builtins']),
       JSON.stringify(pageCalls[pageCalls.length - 1]) +
         ' rows=' +
@@ -1795,16 +1795,16 @@ console.log('K. the Type group offers Identity: an identity metric is selectable
     );
     check(
       'the identity row wears the identity format chip and the built-in marker',
-      JSON.stringify(chipsOf(r, 'top_fragger')) === JSON.stringify(['identity', 'built-in']),
-      JSON.stringify(chipsOf(r, 'top_fragger')),
+      JSON.stringify(chipsOf(r, 'match_top_fragger')) === JSON.stringify(['identity', 'built-in']),
+      JSON.stringify(chipsOf(r, 'match_top_fragger')),
     );
-    const idChip = rowNamed(r, 'top_fragger')?.querySelector('.bld-row-sub .chip.status');
+    const idChip = rowNamed(r, 'match_top_fragger')?.querySelector('.bld-row-sub .chip.status');
     check(
       'the identity row renders the established five-state chip (behind — the library word, labelled any match behind)',
       !!idChip && (idChip.getAttribute('title') || '') === 'behind for any match — a match needs a recompute',
       idChip ? `class=${idChip.className} title=${idChip.getAttribute('title')}` : 'no status chip',
     );
-    click(rowNamed(r, 'top_fragger')?.querySelector('button.bld-row-main'));
+    click(rowNamed(r, 'match_top_fragger')?.querySelector('button.bld-row-main'));
     await sleep(60);
     const fmtSel = r.querySelector('#bld-format');
     check(

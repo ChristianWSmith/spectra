@@ -107,7 +107,7 @@ func TestLiveProfileCellBaselines(t *testing.T) {
 
 	// Window 2 against all_other.
 	out := run("2", "all", "all_other")
-	v, ok := cell(out, "win_pct")
+	v, ok := cell(out, "career_win_pct")
 	check("win_pct delta (2 vs all_other)", v, ok, -0.5)
 	v, ok = cell(out, "career_kast")
 	check("career_kast delta (2 vs all_other)", v, ok, -1.0/6.0)
@@ -116,7 +116,7 @@ func TestLiveProfileCellBaselines(t *testing.T) {
 
 	// Same-map baseline on de_dust2 with a one-match window.
 	out = run("1", "de_dust2", "same_map")
-	v, ok = cell(out, "win_pct")
+	v, ok = cell(out, "career_win_pct")
 	check("win_pct delta (dust2 1 vs same_map)", v, ok, -1.0)
 	v, ok = cell(out, "career_kast")
 	check("career_kast delta (dust2 1 vs same_map)", v, ok, -4.0/15.0)
@@ -126,7 +126,7 @@ func TestLiveProfileCellBaselines(t *testing.T) {
 	// Window all against an empty all_other baseline: every delta is NULL, so no
 	// cell carries a value.
 	out = run("all", "all", "all_other")
-	for _, name := range []string{"win_pct", "career_kast", "career_opening_rate"} {
+	for _, name := range []string{"career_win_pct", "career_kast", "career_opening_rate"} {
 		if _, ok := cell(out, name); ok {
 			t.Fatalf("%s delta over an empty baseline is present, want NULL", name)
 		}

@@ -17,8 +17,8 @@ import (
 var profileRewrittenNames = []string{
 	"career_adr", "career_clutch_win_rate", "career_clutches", "career_kast", "career_matches",
 	"career_mvps", "career_opener_wins", "career_opening_rate", "career_openings", "career_trade_rate",
-	"map_adr", "map_kd", "map_matches", "map_win_pct", "map_wins", "side_adr", "side_kast", "side_kd",
-	"side_rounds", "side_win_pct", "weapon_damage", "weapon_headshots", "weapon_kills", "win_pct",
+	"career_map_adr", "career_map_kd", "career_map_matches", "career_map_win_pct", "career_map_wins", "career_side_adr", "career_side_kast", "career_side_kd",
+	"career_side_rounds", "career_side_win_pct", "career_weapon_damage", "career_weapon_headshots", "career_weapon_kills", "career_win_pct",
 }
 
 // setBuiltinTouched gives every builtin the touched set the sweep's first pass

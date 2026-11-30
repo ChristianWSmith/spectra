@@ -78,7 +78,7 @@ test('different args miss (separate entries, one call each)', async () => {
   assert.equal(bindings.callCount('GetMatch'), 2);
 
   // per-argument freshness: sort args are part of the key
-  const [s1, s2] = [services.getScoreboard(7, 'kills', true), services.getScoreboard(7, 'adr', false)];
+  const [s1, s2] = [services.getScoreboard(7, 'match_kills', true), services.getScoreboard(7, 'match_adr', false)];
   assert.notEqual(s1, s2);
   await Promise.all([s1, s2]);
   assert.equal(bindings.callCount('GetScoreboard'), 2);
@@ -695,7 +695,7 @@ test('getProfile/getCareerTrend are read-cached (item 6: profile cache)', async 
 
   // The metric arg is part of the key (the trend stays click-driven, but
   // each metric still reads fresh).
-  await services.getCareerTrend(SID, 'adr');
+  await services.getCareerTrend(SID, 'match_adr');
   assert.equal(bindings.callCount('GetCareerTrend'), 2);
 
   fire('spectra:job-done', { jobId: 1 });

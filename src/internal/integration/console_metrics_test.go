@@ -69,8 +69,8 @@ func TestBuiltinMetricsPreview(t *testing.T) {
 	if err != nil {
 		t.Fatalf("list builtins: %v", err)
 	}
-	if len(res.Rows) != 338 {
-		t.Fatalf("builtins = %d, want 338 (337 plus xvy, restored 2026-11-30 as the XvY family name; 337 was 336 plus match_counter_strafe_rate 2026-11-30; 336 was 333 plus the 3 team buy-class seeds 2026-11-30; 333 was 358 less the 25 rows retired 2026-11-30; 358 was 348 + the 10 seeds of 2026-11-30: 9 profile and match_trade_involvement_per_round; 342 + the 5 career trade rows and match_trade_mate_deaths, 2026-11-30; career_team_flash_rate the pin read 331 at HEAD while 337 were seeded; 331 = 328 + the three team buy-class win rates, 2026-11-30; the pin was 325 while 326 were seeded; 325 + the 2 per-weapon match aim seeds, 2026-11-29; 323 + the 1 teammate_matches profile seed, 2026-11-29; 320 + the 2 buy-class seeds, 2026-11-29; 315 + the 5 record match companions, 2026-11-29; 311 + the 4 match zone seeds, 2026-11-29; 310 + career_adr_spread_share, 2026-11-29; 302 + the 8 match aim seeds, 2026-11-29; 296 + the 6 match round score, kill difference and buy-class seeds, 2026-11-29; 290 + the 6 duels and opening split seeds, 2026-11-29; 282 + the 8 P3 style seeds, 2026-11-29; 262 + the 20 utility career seeds, 2026-11-29; 255 + the 7 openings and clutch losses seeds; 248 + the 7 match weapon and duel seeds; 235 + the 13 utility seeds; 234 + profile_window_mean_20)", len(res.Rows))
+	if len(res.Rows) != 337 {
+		t.Fatalf("builtins = %d, want 337 (clutch_win_rate merged into match_clutch_win_rate 2026-11-30; 338 was 337 plus xvy, restored 2026-11-30 as the XvY family name; 337 was 336 plus match_counter_strafe_rate 2026-11-30; 336 was 333 plus the 3 team buy-class seeds 2026-11-30; 333 was 358 less the 25 rows retired 2026-11-30; 358 was 348 + the 10 seeds of 2026-11-30: 9 profile and match_trade_involvement_per_round; 342 + the 5 career trade rows and match_trade_mate_deaths, 2026-11-30; career_team_flash_rate the pin read 331 at HEAD while 337 were seeded; 331 = 328 + the three team buy-class win rates, 2026-11-30; the pin was 325 while 326 were seeded; 325 + the 2 per-weapon match aim seeds, 2026-11-29; 323 + the 1 teammate_matches profile seed, 2026-11-29; 320 + the 2 buy-class seeds, 2026-11-29; 315 + the 5 record match companions, 2026-11-29; 311 + the 4 match zone seeds, 2026-11-29; 310 + career_adr_spread_share, 2026-11-29; 302 + the 8 match aim seeds, 2026-11-29; 296 + the 6 match round score, kill difference and buy-class seeds, 2026-11-29; 290 + the 6 duels and opening split seeds, 2026-11-29; 282 + the 8 P3 style seeds, 2026-11-29; 262 + the 20 utility career seeds, 2026-11-29; 255 + the 7 openings and clutch losses seeds; 248 + the 7 match weapon and duel seeds; 235 + the 13 utility seeds; 234 + profile_window_mean_20)", len(res.Rows))
 	}
 	scopes := map[string]int{}
 	// A seed over an EMPTY primary or an empty corpus table honestly
@@ -80,8 +80,8 @@ func TestBuiltinMetricsPreview(t *testing.T) {
 	// statement over an empty table never fabricates a 0 row. Every
 	// other seed has subjects to address.
 	emptyOK := map[string]bool{
-		"clutches": true, "clutch_win_rate": true, "clutch_avg_size": true,
-		"clutch_avg_hp": true, "clutch_avg_equip": true,
+		"match_clutches": true, "match_clutch_win_rate": true, "match_clutch_avg_size": true,
+		"match_clutch_avg_hp": true, "match_clutch_avg_equip": true,
 		"career_clutches": true, "career_clutch_win_rate": true,
 		"match_clutch_wins": true,
 		// The corpus holds no encounter windows, so the match aim rows (DESIGN.md 6.13) have no
@@ -95,16 +95,16 @@ func TestBuiltinMetricsPreview(t *testing.T) {
 		"match_aim_ttd_ms_by_weapon": true, "match_aim_ttk_ms_by_weapon": true,
 		// The profile per-weapon aim rows group by weapon, so an empty corpus stores no row
 		// (the ungrouped aim_ttd_ms and aim_ttk_ms store one NULL row, which is why they pass).
-		"aim_ttd_ms_by_weapon": true, "aim_ttk_ms_by_weapon": true,
+		"career_aim_ttd_ms_by_weapon": true, "career_aim_ttk_ms_by_weapon": true,
 		// The fixture has no player_ticks or kill rounds to fold.
-		"clutch": true,
+		"raw_round_clutch": true,
 		// The corpus's kill_tags ticks do not match its event ticks, so the
 		// weapon join finds no openings. Synthetic fixture covers the rule.
-		"opening_best_weapon": true,
+		"match_opening_best_weapon": true,
 		// The corpus holds no weapon_fire events, so the per-weapon shot
 		// count and the accuracy over it (hits / shots) have no rows.
 		"match_weapon_shots": true, "match_weapon_accuracy": true,
-		"weapon_shots": true, "weapon_accuracy": true,
+		"career_weapon_shots": true, "career_weapon_accuracy": true,
 		// The match counter-strafe row groups by player and guards with HUMAN over the
 		// weapon_fire events, which the corpus lacks, so it has no subject groups. Its value
 		// is proven on a synthetic match (store weapons_test: match_counter_strafe_rate = 20/30).
@@ -167,8 +167,8 @@ func TestBuiltinMetricsPreview(t *testing.T) {
 	// 2026-11-28: + the 4.7 utility rows (10 new, match scope: they bind :match_id
 	// and emit one value per player within the match; the seed-doc "addressed per
 	// player" wording describes the subject key, not the scope).
-	if scopes["match"] != 217 || scopes["profile"] != 121 {
-		t.Errorf("scope split = %d match / %d profile, want 217 / 121 (216 plus xvy, restored 2026-11-30; 216 was 215 plus match_counter_strafe_rate 2026-11-30; 215 was 212 plus the 3 team buy-class match rows 2026-11-30; 212 was 237 less the 25 match rows retired 2026-11-30; 237 was 236 / 112 before the 10 seeds of 2026-11-30; 107 = 106 + career_team_flash_rate; + 5 career trade rows, 2026-11-30; the pin read 227 / 104 at HEAD while 233 / 104 were seeded; 227 = 222 + the five match seeds of 2026-11-30: entry_plus_minus, match_side_plus_minus and the three team buy-class win rates; the profile pin was 103 while 104 were seeded; 220 + the 2 per-weapon match aim seeds, 2026-11-29; 102 + the 1 teammate_matches profile seed, 2026-11-29; 100 + the 2 buy-class profile seeds, 2026-11-29; 95 + the 5 record match companions, 2026-11-29; 216 + the 4 match zone seeds, 2026-11-29; 94 + career_adr_spread_share, 2026-11-29; 208 + the 8 match aim seeds, 2026-11-29; 202 + the 6 match round score, kill difference and buy-class seeds, 2026-11-29; 197 + the 5 duels and opening split match rows, 2026-11-29; 93 + the 1 profile side row; 194 + the 3 P3 team totals; 88 + the 5 P3 career rows; 188 + the 6 match utility career inputs; 74 + the 14 profile utility career rows, 2026-11-29; 181 + the 3 match and 4 profile openings and clutch losses seeds; 178 + the 7 match weapon and duel seeds; 165 + the 13 utility seeds; 69 + profile_window_mean_20)", scopes["match"], scopes["profile"])
+	if scopes["match"] != 216 || scopes["profile"] != 121 {
+		t.Errorf("scope split = %d match / %d profile, want 216 / 121 (clutch_win_rate merged 2026-11-30; 217 was 216 plus xvy, restored 2026-11-30; 216 was 215 plus match_counter_strafe_rate 2026-11-30; 215 was 212 plus the 3 team buy-class match rows 2026-11-30; 212 was 237 less the 25 match rows retired 2026-11-30; 237 was 236 / 112 before the 10 seeds of 2026-11-30; 107 = 106 + career_team_flash_rate; + 5 career trade rows, 2026-11-30; the pin read 227 / 104 at HEAD while 233 / 104 were seeded; 227 = 222 + the five match seeds of 2026-11-30: entry_plus_minus, match_side_plus_minus and the three team buy-class win rates; the profile pin was 103 while 104 were seeded; 220 + the 2 per-weapon match aim seeds, 2026-11-29; 102 + the 1 teammate_matches profile seed, 2026-11-29; 100 + the 2 buy-class profile seeds, 2026-11-29; 95 + the 5 record match companions, 2026-11-29; 216 + the 4 match zone seeds, 2026-11-29; 94 + career_adr_spread_share, 2026-11-29; 208 + the 8 match aim seeds, 2026-11-29; 202 + the 6 match round score, kill difference and buy-class seeds, 2026-11-29; 197 + the 5 duels and opening split match rows, 2026-11-29; 93 + the 1 profile side row; 194 + the 3 P3 team totals; 88 + the 5 P3 career rows; 188 + the 6 match utility career inputs; 74 + the 14 profile utility career rows, 2026-11-29; 181 + the 3 match and 4 profile openings and clutch losses seeds; 178 + the 7 match weapon and duel seeds; 165 + the 13 utility seeds; 69 + profile_window_mean_20)", scopes["match"], scopes["profile"])
 	}
 }
 

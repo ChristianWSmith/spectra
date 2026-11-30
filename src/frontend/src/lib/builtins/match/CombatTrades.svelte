@@ -13,15 +13,15 @@
 
   const COLUMNS = [
     { metric: 'match_trade_opps', label: S.combat.thTradeOpps, format: 'int' },
-    { metric: 'trade_kills', label: S.combat.thTradeKills, format: 'int' },
-    { metric: 'trade_rate', label: S.combat.thTradeRate, format: 'percent' },
-    { metric: 'trade_attempt_rate', label: S.combat.thTradeAttemptRate, format: 'percent' },
-    { metric: 'traded_deaths', label: S.combat.thTradedDeaths, format: 'int' },
-    { metric: 'trade_rate_deaths', label: S.combat.thTradedDeathRate, format: 'percent' },
+    { metric: 'match_trade_kills', label: S.combat.thTradeKills, format: 'int' },
+    { metric: 'match_trade_rate', label: S.combat.thTradeRate, format: 'percent' },
+    { metric: 'match_trade_attempt_rate', label: S.combat.thTradeAttemptRate, format: 'percent' },
+    { metric: 'match_traded_deaths', label: S.combat.thTradedDeaths, format: 'int' },
+    { metric: 'match_trade_rate_deaths', label: S.combat.thTradedDeathRate, format: 'percent' },
     { metric: 'match_trade_involvement_per_round', label: S.combat.thTradeInvolvement, format: 'float2' },
   ];
   // The columns whose DESIGN 4.4 direction is Higher: only these carry a best mark.
-  const HIGHER_IS_BETTER = new Set(['trade_kills', 'trade_rate']);
+  const HIGHER_IS_BETTER = new Set(['match_trade_kills', 'match_trade_rate']);
   const SIDE_RANK = { ct: 0, t: 1 };
 
   let data = $state(null);

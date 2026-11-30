@@ -15,37 +15,37 @@ import * as M from './metricorder.js';
 const row = (name, scope = 'match') => ({ name, scope, title: name });
 
 test('the default sequence leads with the fixed entries, then rank order, then catalog order', () => {
-  const order = M.resolveOrder(['assists', 'mystery', 'adr', 'kills'], 'match');
+  const order = M.resolveOrder(['match_assists', 'mystery', 'match_adr', 'match_kills'], 'match');
   // fixed entries first (negative ranks), then ascending rank, then the unranked
   assert.deepEqual(order.slice(0, 2), ['@Name', '@Team']);
   // kills (rank -8) leads the fixed Score entry (rank -1), which leads the positive ranks
-  assert.ok(order.indexOf('kills') < order.indexOf('@Score'), 'kills (rank -8) before @Score (rank -1)');
-  assert.ok(order.indexOf('@Score') < order.indexOf('assists'), '@Score (rank -1) before assists (rank 1)');
-  assert.ok(order.indexOf('assists') < order.indexOf('adr'), 'assists (rank 1) before adr (rank 2)');
+  assert.ok(order.indexOf('match_kills') < order.indexOf('@Score'), 'kills (rank -8) before @Score (rank -1)');
+  assert.ok(order.indexOf('@Score') < order.indexOf('match_assists'), '@Score (rank -1) before assists (rank 1)');
+  assert.ok(order.indexOf('match_assists') < order.indexOf('match_adr'), 'assists (rank 1) before adr (rank 2)');
   assert.equal(order.at(-1), 'mystery', 'an unranked name appends in catalog order');
 });
 
 test('a metric name that wears a fixed key never displaces the fixed entry', () => {
-  const order = M.resolveOrder(['@Name', 'adr'], 'match');
+  const order = M.resolveOrder(['@Name', 'match_adr'], 'match');
   assert.equal(order.filter((n) => n === '@Name').length, 1);
 });
 
 test('inSequence is metric-only, scope-filtered and in default order', () => {
-  const defs = [row('adr'), row('kills'), row('pw_profile_only', 'profile'), row('kd')];
+  const defs = [row('match_adr'), row('match_kills'), row('pw_profile_only', 'profile'), row('match_kd')];
   const names = M.inSequence('match', defs).map((d) => d.name);
-  assert.deepEqual(names, ['kills', 'adr', 'kd']);
+  assert.deepEqual(names, ['match_kills', 'match_adr', 'match_kd']);
   assert.ok(!names.some((n) => n.startsWith('@')), 'fixed keys are stripped');
 });
 
 test('composedSequence merges the fixed entries and the metrics into one default-ordered list', () => {
-  const entries = M.composedSequence('match', [row('adr'), row('kills')]);
+  const entries = M.composedSequence('match', [row('match_adr'), row('match_kills')]);
   assert.deepEqual(
     entries.map((e) => e.key),
-    ['@Name', '@Team', 'kills', '@Score', 'adr'],
+    ['@Name', '@Team', 'match_kills', '@Score', 'match_adr'],
   );
   assert.equal(entries[0].kind, 'fixed');
   assert.equal(entries[2].kind, 'metric');
-  assert.equal(entries[2].def.name, 'kills');
+  assert.equal(entries[2].def.name, 'match_kills');
 });
 
 test('the raw recorded-value offers derive from the fixed block (Score only)', () => {

@@ -8,8 +8,8 @@
   // getMatch (one read per distinct match). The view orders, labels and formats the fetched
   // values; it computes nothing. The team clutch rate is not shown (see the report).
 
-  const SITUATIONS = 'clutch_situations_by_size';
-  const WIN_RATE = 'clutch_win_rate_by_size';
+  const SITUATIONS = 'career_clutch_situations_by_size';
+  const WIN_RATE = 'career_clutch_win_rate_by_size';
   const SIZES = [1, 2, 3, 4, 5];
   const PAGE = 10;
 
@@ -50,7 +50,7 @@
   );
 
   // The clutch averages (profile scope, no partition): the size, HP and equipment of a clutch.
-  const AVERAGES = ['clutch_avg_size', 'clutch_avg_hp', 'clutch_avg_equip'];
+  const AVERAGES = ['match_clutch_avg_size', 'match_clutch_avg_hp', 'match_clutch_avg_equip'];
 
   const table = splitTable(() => ({ spectra, steamId, seeds: [SITUATIONS, WIN_RATE, ...AVERAGES] }));
   const sweep = table.sweep;

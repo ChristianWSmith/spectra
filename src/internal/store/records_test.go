@@ -50,7 +50,7 @@ func TestRecordLongestWinStreakAllTimeInPatchThenImportOrder(t *testing.T) {
 			t.Fatalf("player_stats: %v", err)
 		}
 	}
-	expr := recordRunExpr(t, s, "record_longest_win_streak")
+	expr := recordRunExpr(t, s, "career_record_longest_win_streak")
 	for steam, want := range map[string]float64{"P1": 6, "P2": 1} {
 		rows, err := s.db.Query(expr, sql.Named("steam_id", steam))
 		if err != nil {
@@ -158,7 +158,7 @@ func TestRecordMostClutchWinsCountsPerMatch(t *testing.T) {
 	if none := clutchMetric(t, s, "match_clutch_wins", empty); len(none) != 0 {
 		t.Errorf("empty match clutch rows = %v, want none", none)
 	}
-	if expr := recordRunExpr(t, s, "record_most_clutch_wins"); !strings.Contains(expr, "metric('match_clutch_wins')") {
+	if expr := recordRunExpr(t, s, "career_record_most_clutch_wins"); !strings.Contains(expr, "metric('match_clutch_wins')") {
 		t.Errorf("record_most_clutch_wins does not read match_clutch_wins: %s", expr)
 	}
 }
@@ -216,7 +216,7 @@ func TestRecordOpeningSuccessPerMatchNoMinimum(t *testing.T) {
 	// O3: 5 attempts, 2 wins.
 	addMatch("o3-m1", 5, []string{"O3", "V"}, append(kills("O3", 2, "V"), deaths("O3", 3, "V2")...))
 
-	expr := recordRunExpr(t, s, "record_opening_success")
+	expr := recordRunExpr(t, s, "career_record_opening_success")
 	want := map[string]sql.NullFloat64{
 		"O1": {Float64: 1.0, Valid: true},
 		"O2": {Float64: 1.0, Valid: true},
@@ -278,7 +278,7 @@ func TestRecordStreakMatchIsTheLastMatchOfTheBestRun(t *testing.T) {
 			t.Fatalf("player_stats: %v", err)
 		}
 	}
-	expr := recordRunExpr(t, s, "record_longest_win_streak_match")
+	expr := recordRunExpr(t, s, "career_record_longest_win_streak_match")
 	rows, err := s.db.Query(expr, sql.Named("steam_id", "P1"))
 	if err != nil {
 		t.Fatalf("run companion: %v", err)

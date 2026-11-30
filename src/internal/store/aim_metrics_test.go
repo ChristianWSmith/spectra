@@ -189,30 +189,30 @@ func TestEncounterAimRowsKnownAnswers(t *testing.T) {
 	seedAimMatch(t, s, wins, evs)
 
 	// Engagements: W1 to W5 (each has damage or a shot within 2 s of its sighting); W7 has neither.
-	wantAim(t, s, "aim_engagements", "100", 5)
+	wantAim(t, s, "career_aim_engagements", "100", 5)
 	// Time to damage: W1 800, W2 300, W4 800 (W3 and W5 have no damage). Mean 1900/3.
-	wantAim(t, s, "aim_ttd_ms", "100", 1900.0/3)
+	wantAim(t, s, "career_aim_ttd_ms", "100", 1900.0/3)
 	// Time to kill: the one kill at 11200, first damage 10800 (strictly before the kill).
-	wantAim(t, s, "aim_ttk_ms", "100", 400)
+	wantAim(t, s, "career_aim_ttk_ms", "100", 400)
 	// Time to first shot: W1 500, W2 200 (the shot without a sample is skipped), W4 700.
 	// W3's shot is 15 degrees off and W5's is 20 degrees off.
-	wantAim(t, s, "aim_ttfs_ms", "100", (500.0+200.0+700.0)/3)
+	wantAim(t, s, "career_aim_ttfs_ms", "100", (500.0+200.0+700.0)/3)
 	// Crosshair angles at the sightings of the five engagements: 0, 0, 15, 30, 20.
 	// Median 15. Interquartile range: the 25th nearest rank is 0, the 75th is 20.
-	wantAim(t, s, "aim_crosshair_median_deg", "100", 15)
-	wantAim(t, s, "aim_crosshair_spread_deg", "100", 20)
+	wantAim(t, s, "career_aim_crosshair_median_deg", "100", 15)
+	wantAim(t, s, "career_aim_crosshair_spread_deg", "100", 20)
 	// Accuracy: 3 counted hits over 7 weapon shots (grenades excluded; none here).
-	wantAim(t, s, "aim_accuracy", "100", 3.0/7)
+	wantAim(t, s, "career_aim_accuracy", "100", 3.0/7)
 	// Head accuracy: 1 headshot hit of 3 hits.
-	wantAim(t, s, "aim_head_accuracy", "100", 1.0/3)
+	wantAim(t, s, "career_aim_head_accuracy", "100", 1.0/3)
 	// Spray accuracy: no burst (no run of 4 shots), so no shots inside bursts: NULL (no denominator).
-	wantAimNull(t, s, "aim_spray_accuracy", "100")
+	wantAimNull(t, s, "career_aim_spray_accuracy", "100")
 
 	// Pitch convention: pitch -45 (looking up) puts the 45-degree-up enemy on the crosshair.
-	wantAim(t, s, "aim_crosshair_median_deg", "300", 0)
-	wantAim(t, s, "aim_ttfs_ms", "300", 500)
+	wantAim(t, s, "career_aim_crosshair_median_deg", "300", 0)
+	wantAim(t, s, "career_aim_ttfs_ms", "300", 500)
 	// No encounter for "400" as shooter.
-	wantAim(t, s, "aim_engagements", "400", 0)
+	wantAim(t, s, "career_aim_engagements", "400", 0)
 }
 
 // TestEncounterAimSprayShowsSmallBurst: a burst of 40 shots with 30 hits gives 75%. A
@@ -242,8 +242,8 @@ func TestEncounterAimSprayShowsSmallBurst(t *testing.T) {
 	}
 	seedAimMatch(t, s, nil, evs)
 
-	wantAim(t, s, "aim_spray_accuracy", "500", 30.0/40)
-	wantAim(t, s, "aim_spray_accuracy", "600", 1)
+	wantAim(t, s, "career_aim_spray_accuracy", "500", 30.0/40)
+	wantAim(t, s, "career_aim_spray_accuracy", "600", 1)
 }
 
 // TestAimTTDStopsAtWindowEnd: a damage after the encounter's window end does not count toward
@@ -263,7 +263,7 @@ func TestAimTTDStopsAtWindowEnd(t *testing.T) {
 	}
 	seedAimMatch(t, s, wins, evs)
 
-	wantAim(t, s, "aim_ttd_ms", "700", 500)
+	wantAim(t, s, "career_aim_ttd_ms", "700", 500)
 	id := onlyMatchID(t, s)
 	ttd := matchAimRows(t, s, "match_aim_ttd_ms", id)
 	wantMatchAim(t, ttd, "match_aim_ttd_ms", "700", 500)
@@ -297,7 +297,7 @@ func TestAimTTKNeedsOneWindow(t *testing.T) {
 	}
 	seedAimMatch(t, s, wins, evs)
 
-	wantAim(t, s, "aim_ttk_ms", "900", 600)
+	wantAim(t, s, "career_aim_ttk_ms", "900", 600)
 	id := onlyMatchID(t, s)
 	wantMatchAim(t, matchAimRows(t, s, "match_aim_ttk_ms", id), "match_aim_ttk_ms", "900", 600)
 	wantMatchAimDim(t, matchAimWeaponRows(t, s, "match_aim_ttk_ms_by_weapon", id), "match_aim_ttk_ms_by_weapon", "900", "AK-47", 600)
@@ -323,7 +323,7 @@ func TestAimTTKKillAfterWindowEnd(t *testing.T) {
 	}
 	seedAimMatch(t, s, wins, evs)
 
-	wantAim(t, s, "aim_ttk_ms", "1200", 1000)
+	wantAim(t, s, "career_aim_ttk_ms", "1200", 1000)
 	id := onlyMatchID(t, s)
 	wantMatchAim(t, matchAimRows(t, s, "match_aim_ttk_ms", id), "match_aim_ttk_ms", "1200", 1000)
 	wantMatchAimDim(t, matchAimWeaponRows(t, s, "match_aim_ttk_ms_by_weapon", id), "match_aim_ttk_ms_by_weapon", "1200", "AK-47", 1000)
@@ -354,10 +354,10 @@ func TestAimSpottedAccuracy(t *testing.T) {
 	}
 	seedAimMatch(t, s, wins, evs)
 
-	wantAim(t, s, "aim_spotted_accuracy", "1000", 2.0/3)
-	wantAim(t, s, "aim_spotted_head_accuracy", "1000", 1.0/3)
+	wantAim(t, s, "career_aim_spotted_accuracy", "1000", 2.0/3)
+	wantAim(t, s, "career_aim_spotted_head_accuracy", "1000", 1.0/3)
 	// The enemy has no encounter as shooter: no spotted shots, NULL.
-	wantAimNull(t, s, "aim_spotted_accuracy", "1100")
+	wantAimNull(t, s, "career_aim_spotted_accuracy", "1100")
 
 	id := onlyMatchID(t, s)
 	wantMatchAim(t, matchAimRows(t, s, "match_aim_spotted_accuracy", id), "match_aim_spotted_accuracy", "1000", 2.0/3)

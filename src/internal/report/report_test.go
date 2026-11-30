@@ -383,7 +383,7 @@ func TestReportMetricReadBack(t *testing.T) {
 		}
 		return d
 	}
-	adrDef, hsDef, kdDef, kdaDef := def("adr"), def("hs_pct"), def("kd"), def("kda")
+	adrDef, hsDef, kdDef, kdaDef := def("match_adr"), def("match_hs_pct"), def("match_kd"), def("match_kda")
 
 	render := func(t *testing.T) string {
 		t.Helper()
@@ -419,7 +419,7 @@ func TestReportMetricReadBack(t *testing.T) {
 	// 2) Fresh rows → the formatted numbers: adr float1 (42.5), hs_pct
 	// percent (0.2 ×100 → 20), kd float2 (2.5 → 2.50), kda float2
 	// (1.5 → 1.50 — w13d's conversion: player.md reads the stored
-	// `kda` row where it used to printf Go's computed ratio). A
+	// `match_kda` row where it used to printf Go's computed ratio). A
 	// subject with no row keeps the dash beside them.
 	insert(adrDef, adrDef.Version, "A00", 42.5)
 	insert(hsDef, hsDef.Version, "A00", 0.2)
@@ -502,13 +502,13 @@ func TestReportCompoundCellsComposePerHalf(t *testing.T) {
 		}
 		return d
 	}
-	assistsDef := def("assists")
-	ekDef, edDef := def("entry_kills"), def("entry_deaths")
-	tradeDef := def("trade_kills")
-	streakDef, flashDef := def("best_streak"), def("enemies_flashed")
-	adrDef, hsDef, kdDef := def("adr"), def("hs_pct"), def("kd")
-	killsDef, deathsDef := def("kills"), def("deaths")
-	roundsDef, mvpsDef, utilDef := def("rounds_played"), def("mvps"), def("utility_damage")
+	assistsDef := def("match_assists")
+	ekDef, edDef := def("match_entry_kills"), def("match_entry_deaths")
+	tradeDef := def("match_trade_kills")
+	streakDef, flashDef := def("match_best_streak"), def("match_enemies_flashed")
+	adrDef, hsDef, kdDef := def("match_adr"), def("match_hs_pct"), def("match_kd")
+	killsDef, deathsDef := def("match_kills"), def("match_deaths")
+	roundsDef, mvpsDef, utilDef := def("match_rounds_played"), def("match_mvps"), def("match_utility_weapon_damage")
 
 	insert := func(d models.MetricRow, version int, steamID string, v float64) {
 		t.Helper()
@@ -579,7 +579,7 @@ func TestReportCompoundCellsComposePerHalf(t *testing.T) {
 	pout := playerDoc(t)
 	for _, want := range []string{
 		"K/D/A: **—/—/—**",
-		// w13d: the KDA half reads the stored `kda` row too — with no
+		// w13d: the KDA half reads the stored `match_kda` row too — with no
 		// rows it is the honest dash beside KD's.
 		"(KD —, KDA —)",
 		"Openings —/— · Open K/D —/— · Trades — · Best streak —",

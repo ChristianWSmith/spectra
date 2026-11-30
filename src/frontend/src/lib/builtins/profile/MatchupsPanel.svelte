@@ -12,8 +12,8 @@
   let { spectra, context } = $props();
   const steamId = $derived(context.steamId);
 
-  const MATCHES = 'matchup_matches';
-  const KD = 'matchup_kd';
+  const MATCHES = 'career_matchup_matches';
+  const KD = 'career_matchup_kd';
   const SEEDS = [MATCHES, KD];
   const PAGE = 10;
 

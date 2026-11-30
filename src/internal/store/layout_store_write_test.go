@@ -34,7 +34,7 @@ func TestSetPlacementsReplacesOneSurface(t *testing.T) {
 // Hidden and props round-trip verbatim, in position order.
 func TestSetPlacementsRoundTripsPropsAndHidden(t *testing.T) {
 	s := openMem(t)
-	rows := []PlacementRow{{Component: "builtin-a", Props: `{"order":["kd","adr"]}`, Hidden: true}, {Component: "builtin-b", Props: `{}`}}
+	rows := []PlacementRow{{Component: "builtin-a", Props: `{"order":["match_kd","match_adr"]}`, Hidden: true}, {Component: "builtin-b", Props: `{}`}}
 	if err := s.SetPlacements("match-view", rows); err != nil {
 		t.Fatalf("SetPlacements: %v", err)
 	}
@@ -45,7 +45,7 @@ func TestSetPlacementsRoundTripsPropsAndHidden(t *testing.T) {
 	if len(got) != 2 || got[0].Position != 0 || got[1].Position != 1 {
 		t.Fatalf("order/positions wrong: %+v", got)
 	}
-	if got[0].Props != `{"order":["kd","adr"]}` || !got[0].Hidden || got[1].Hidden {
+	if got[0].Props != `{"order":["match_kd","match_adr"]}` || !got[0].Hidden || got[1].Hidden {
 		t.Fatalf("props/hidden not verbatim: %+v", got)
 	}
 }

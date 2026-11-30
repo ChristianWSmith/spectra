@@ -74,7 +74,7 @@ func roundGridStore(t *testing.T) *store.Store {
 // emitting nothing, and the match maximum row.
 func TestRoundGridRows(t *testing.T) {
 	st := roundGridStore(t)
-	m, err := st.GetMetricByName("round_events_grid")
+	m, err := st.GetMetricByName("match_round_events_grid")
 	if err != nil {
 		t.Fatalf("GetMetricByName: %v", err)
 	}
@@ -132,7 +132,7 @@ func TestRoundGridRows(t *testing.T) {
 		if err := json.Unmarshal([]byte(fmt.Sprint(r[3])), &extra); err != nil {
 			t.Fatalf("%s row_json %v: %v", key, r[3], err)
 		}
-		for name, v := range map[string]float64{"kills": w.kills, "assists": w.assists, "deaths": w.deaths} {
+		for name, v := range map[string]float64{"match_kills": w.kills, "match_assists": w.assists, "match_deaths": w.deaths} {
 			if toFloat(extra[name]) != v {
 				t.Errorf("%s %s = %v, want %v", key, name, extra[name], v)
 			}

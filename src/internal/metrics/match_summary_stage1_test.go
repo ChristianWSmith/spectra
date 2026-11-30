@@ -92,12 +92,12 @@ func TestStage1TeamAndPlusMinusKnownAnswers(t *testing.T) {
 	// Player rows: plus-minus is kills minus deaths on the pinned kills and deaths
 	// seeds, and the per-round rates divide by the 24 rounds each match carries.
 	for _, mid := range []int64{m1, m2, m3} {
-		pm, pmVals := stage1Rows(t, st, "plus_minus", mid)
+		pm, pmVals := stage1Rows(t, st, "match_plus_minus", mid)
 		if len(pm) != 8 {
 			t.Fatalf("plus_minus match %d rows = %d, want 8 humans", mid, len(pm))
 		}
-		ks, kVals := stage1Rows(t, st, "kills", mid)
-		ds, dVals := stage1Rows(t, st, "deaths", mid)
+		ks, kVals := stage1Rows(t, st, "match_kills", mid)
+		ds, dVals := stage1Rows(t, st, "match_deaths", mid)
 		if len(ks) != 8 || len(ds) != 8 {
 			t.Fatalf("kills/deaths match %d rows = %d/%d, want 8", mid, len(ks), len(ds))
 		}

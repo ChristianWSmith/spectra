@@ -149,7 +149,7 @@ test('no panel reads the per-round deaths column (F3); deaths are the stored met
     assert.ok(!/player_round_stats/.test(code), `${id} reads player_round_stats`);
     assert.ok(!/\.deaths\b/.test(code), `${id} reads a per-round deaths field`);
   }
-  assert.match(sourceOf('match-economy-rounds'), /metric\('raw_player_round_deaths'/, 'the rounds panel reads the stored round deaths');
+  assert.match(sourceOf('match-economy-rounds'), /metric\('raw_round_player_round_deaths'/, 'the rounds panel reads the stored round deaths');
 });
 
 test('the Economy overview cards read the stored team-keyed buy-class metrics by name', () => {

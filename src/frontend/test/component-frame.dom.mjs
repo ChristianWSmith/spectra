@@ -100,7 +100,7 @@ svelteCompile(
     let { spectra, label } = $props();
   </script>
   <p class="builtin-ok">{label}</p>
-  {#await spectra.metric('adr', { match_id: 1, steam_id: 'a' }) then r}
+  {#await spectra.metric('match_adr', { match_id: 1, steam_id: 'a' }) then r}
     <span class="builtin-state">{r.state} {r.value}</span>
   {/await}`,
   'Builtin.svelte',
@@ -114,7 +114,7 @@ const Harness = (await import(pathToFileURL(join(dir, 'harness.js')).href)).defa
 const Builtin = (await import(pathToFileURL(join(dir, 'Builtin.js')).href)).default;
 
 const reads = {
-  listMetrics: async () => [{ id: 1, name: 'adr' }],
+  listMetrics: async () => [{ id: 1, name: 'match_adr' }],
   getMetricValuesForMatch: async () => [{ metricId: 1, subjectKey: 'a', dim: '', value: 81.5, valueKey: '', n: 20 }],
   getMetricValuesForPlayer: async () => [],
   getMetricComputeState: async () => [{ metricId: 1, state: 'fresh' }],

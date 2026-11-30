@@ -12,9 +12,9 @@
 
   // Each rate header: its plain visible label, and its full name (the tooltip).
   const RATES = [
-    { metric: 'opening_attempt_rate', label: S.combat.thOpeningAttemptRateShort, full: S.combat.thOpeningAttemptRate },
-    { metric: 'opening_success_rate', label: S.combat.thOpeningSuccessRateShort, full: S.combat.thOpeningSuccessRate },
-    { metric: 'opening_death_rate', label: S.combat.thOpeningDeathRateShort, full: S.combat.thOpeningDeathRate },
+    { metric: 'match_opening_attempt_rate', label: S.combat.thOpeningAttemptRateShort, full: S.combat.thOpeningAttemptRate },
+    { metric: 'match_opening_success_rate', label: S.combat.thOpeningSuccessRateShort, full: S.combat.thOpeningSuccessRate },
+    { metric: 'match_opening_death_rate', label: S.combat.thOpeningDeathRateShort, full: S.combat.thOpeningDeathRate },
     { metric: 'match_opening_traded_death_rate', label: S.combat.thOpeningTradedDeathRateShort, full: S.combat.thOpeningTradedDeathRate },
   ];
   // The openings by side: the dim is the side ('ct' or 't'), one row per player and side.
@@ -24,8 +24,8 @@
     { key: 't', label: S.match.sideT },
   ];
   // The duel grid: the kill matrix (subject = killer, dim = victim) with its stored kill and death totals.
-  const KILL_GRID = { metric: 'match_kill_matrix', corner: S.combat.matrixCornerKill, format: 'int', rowTotal: 'kills', colTotal: 'deaths', rowLabel: S.combat.totalKills, colLabel: S.combat.totalDeaths };
-  const TOTALS = ['kills', 'deaths'];
+  const KILL_GRID = { metric: 'match_kill_matrix', corner: S.combat.matrixCornerKill, format: 'int', rowTotal: 'match_kills', colTotal: 'match_deaths', rowLabel: S.combat.totalKills, colLabel: S.combat.totalDeaths };
+  const TOTALS = ['match_kills', 'match_deaths'];
   // The killed-by share in each duel cell: the share of the victim's deaths the killer made (subject = victim,
   // dim = killer), shown beneath the kill count.
   const PAIR_SHARE = 'match_pair_share';

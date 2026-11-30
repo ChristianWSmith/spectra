@@ -360,7 +360,7 @@ func RunProfileLive(ctx context.Context, st *store.Store, scope LiveScope) (Prof
 	out.WinRateNotable = notable
 	out.CellDeltas = map[string]float64{}
 	if delta != nil {
-		out.CellDeltas["win_pct"] = *delta
+		out.CellDeltas["career_win_pct"] = *delta
 	}
 	for _, c := range profileCellDeltaSQL {
 		d, err := runProfileDelta(ctx, st, c.SQL, scope)

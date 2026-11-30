@@ -95,7 +95,7 @@ func TestGoldenHeadlineMatchesStoredMetrics(t *testing.T) {
 	}
 
 	// The stored headline metrics, by name → definition id.
-	names := []string{"kills", "deaths", "assists", "adr", "hs_pct"}
+	names := []string{"match_kills", "match_deaths", "match_assists", "match_adr", "match_hs_pct"}
 	idByName := map[int64]string{}
 	var ids []int64
 	for _, n := range names {
@@ -130,18 +130,18 @@ func TestGoldenHeadlineMatchesStoredMetrics(t *testing.T) {
 			t.Errorf("%s (%s): no stored headline rows", want.name, want.steamID)
 			continue
 		}
-		for _, n := range []string{"kills", "deaths", "assists"} {
-			wantN := map[string]int{"kills": want.kills, "deaths": want.deaths, "assists": want.assists}[n]
+		for _, n := range []string{"match_kills", "match_deaths", "match_assists"} {
+			wantN := map[string]int{"match_kills": want.kills, "match_deaths": want.deaths, "match_assists": want.assists}[n]
 			if v, ok := got[n]; !ok || v != float64(wantN) {
 				t.Errorf("%s %s = %v (stored), want %d", want.name, n, v, wantN)
 			}
 		}
-		if v, ok := got["adr"]; !ok || headlineRound1(v) != want.adr {
+		if v, ok := got["match_adr"]; !ok || headlineRound1(v) != want.adr {
 			t.Errorf("%s adr = %v (stored, 1 dp %v), want %v", want.name, v, headlineRound1(v), want.adr)
 		}
 		// hs_pct is a 0..1 fraction in the store (percent format); the
 		// golden is 0..100.
-		if v, ok := got["hs_pct"]; !ok || headlineRound1(v*100) != want.hsPct {
+		if v, ok := got["match_hs_pct"]; !ok || headlineRound1(v*100) != want.hsPct {
 			t.Errorf("%s hs_pct = %v (stored, as %% 1 dp %v), want %v", want.name, v, headlineRound1(v*100), want.hsPct)
 		}
 	}

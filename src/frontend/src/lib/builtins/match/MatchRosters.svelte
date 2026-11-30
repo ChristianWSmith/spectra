@@ -11,10 +11,10 @@
 
   // The stat columns after the player's name: the stored value of each, as its cell text.
   const STAT_COLS = [
-    { key: 'kills', label: S.match.scoreK, format: 'int' },
-    { key: 'deaths', label: S.match.scoreD, format: 'int' },
-    { key: 'assists', label: S.match.scoreA, format: 'int' },
-    { key: 'adr', label: S.match.colAdr, format: 'float1' },
+    { key: 'match_kills', label: S.match.scoreK, format: 'int' },
+    { key: 'match_deaths', label: S.match.scoreD, format: 'int' },
+    { key: 'match_assists', label: S.match.scoreA, format: 'int' },
+    { key: 'match_adr', label: S.match.colAdr, format: 'float1' },
   ];
 
   let data = $state(null);
@@ -25,10 +25,10 @@
       spectra.query(SQL_ROSTER),
       spectra.query(SQL_TEAMS),
       spectra.query(SQL_SWITCHES),
-      readUnit(spectra, 'kills'),
-      readUnit(spectra, 'deaths'),
-      readUnit(spectra, 'assists'),
-      readUnit(spectra, 'adr'),
+      readUnit(spectra, 'match_kills'),
+      readUnit(spectra, 'match_deaths'),
+      readUnit(spectra, 'match_assists'),
+      readUnit(spectra, 'match_adr'),
     ]);
     const rows = roster.rows;
     const side = (s) => rows.filter((r) => r[2] === s);
@@ -36,7 +36,7 @@
     const mapRow = (r) => ({ steam: r[0], name: r[1], side: r[2] });
     return {
       switches: sideSwitchesOf(switchRows),
-      units: { kills, deaths, assists, adr },
+      units: { match_kills: kills, match_deaths: deaths, match_assists: assists, match_adr: adr },
       ct: { name: namesOf(teamRows.rows, rosterOf(rows)).ct, players: side('ct').map(mapRow) },
       t: { name: namesOf(teamRows.rows, rosterOf(rows)).t, players: side('t').map(mapRow) },
       other: other.map(mapRow),

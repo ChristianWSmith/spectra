@@ -34,7 +34,7 @@
     if (matchId == null) return null;
     const [roster, teamRows, switchRows, grid, roundRows] = await Promise.all([
       ...readFrameBase(spectra),
-      readDimUnit(spectra, 'round_events_grid'),
+      readDimUnit(spectra, 'match_round_events_grid'),
       spectra.query(SQL_ROUNDS),
     ]);
     // Each round's tick span, for the replay a cell opens.

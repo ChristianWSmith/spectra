@@ -167,7 +167,7 @@
     whileCurrent((isCurrent) => {
       loadThen(
         isCurrent,
-        Promise.all([getMatch(id), getScoreboard(id, 'kills', true), getRounds(id)]),
+        Promise.all([getMatch(id), getScoreboard(id, 'match_kills', true), getRounds(id)]),
         ([m, sb, rs]) => {
           map = (m && m.map) || '';
           players = listedPlayers(sb) || [];

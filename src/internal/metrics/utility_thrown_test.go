@@ -139,14 +139,14 @@ func TestUtilityThrownCountsKnownAnswer(t *testing.T) {
 		subj string
 		want *float64
 	}{
-		{"smokes_thrown", thrownA, f(3)},
-		{"smokes_thrown", thrownB, f(1)},
-		{"he_thrown", thrownA, f(2)},
-		{"he_thrown", thrownB, f(0)},
-		{"molotovs_thrown", thrownA, f(0)},
-		{"molotovs_thrown", thrownB, f(1)},
-		{"decoys_thrown", thrownA, f(1)},
-		{"decoys_thrown", thrownB, f(0)},
+		{"match_smokes_thrown", thrownA, f(3)},
+		{"match_smokes_thrown", thrownB, f(1)},
+		{"match_he_thrown", thrownA, f(2)},
+		{"match_he_thrown", thrownB, f(0)},
+		{"match_molotovs_thrown", thrownA, f(0)},
+		{"match_molotovs_thrown", thrownB, f(1)},
+		{"match_decoys_thrown", thrownA, f(1)},
+		{"match_decoys_thrown", thrownB, f(0)},
 	}
 	cache := map[string]map[string]*float64{}
 	for _, c := range cases {
@@ -164,11 +164,11 @@ func TestUtilityUnusedAtDeathByKindKnownAnswer(t *testing.T) {
 		name string
 		want *float64
 	}{
-		{"unused_smoke_at_death", f(300)},
-		{"unused_decoy_at_death", f(25)},
-		{"unused_molotov_at_death", f(200)},
-		{"unused_he_at_death", f(0)},
-		{"unused_incendiary_at_death", f(0)},
+		{"match_unused_smoke_at_death", f(300)},
+		{"match_unused_decoy_at_death", f(25)},
+		{"match_unused_molotov_at_death", f(200)},
+		{"match_unused_he_at_death", f(0)},
+		{"match_unused_incendiary_at_death", f(0)},
 	}
 	for _, c := range cases {
 		got := runUtilSeed(t, st, c.name)

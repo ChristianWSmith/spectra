@@ -434,7 +434,7 @@ func (r *tableResolver) collectCTEs(i int) *GateError {
 // token); any other argument shape is refused.
 func (r *tableResolver) metricRef(i int) *GateError {
 	if i+3 >= len(r.toks) || r.toks[i+2].kind != 's' || r.text(i+3) != ")" {
-		return &GateError{Message: "metric() takes one quoted metric name, like metric('kills')", Pos: r.pos(i)}
+		return &GateError{Message: "metric() takes one quoted metric name, like metric('match_kills')", Pos: r.pos(i)}
 	}
 	lit := r.toks[i+2].text
 	r.refs = append(r.refs, MetricSQLRef{

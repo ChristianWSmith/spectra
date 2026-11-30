@@ -275,7 +275,7 @@ func fp(v float64) *float64 { return &v }
 // B (bot) has no row.
 func TestTeammateWinRateWithTeammate(t *testing.T) {
 	st := teamFixtureStore(t)
-	wantTeamValues(t, "teammate_win_with", runTeamSeed(t, st, "teammate_win_with"), map[string]*float64{
+	wantTeamValues(t, "career_teammate_win_with", runTeamSeed(t, st, "career_teammate_win_with"), map[string]*float64{
 		teamA: fp(35.0 / 50.0),
 		teamE: fp(5.0 / 10.0),
 	})
@@ -286,7 +286,7 @@ func TestTeammateWinRateWithTeammate(t *testing.T) {
 // 5); with E the subject won 5 of 10, so without E it won 35 of 70 = 0.5.
 func TestTeammateWinRateWithoutTeammateIsRoundLevel(t *testing.T) {
 	st := teamFixtureStore(t)
-	wantTeamValues(t, "teammate_win_without", runTeamSeed(t, st, "teammate_win_without"), map[string]*float64{
+	wantTeamValues(t, "career_teammate_win_without", runTeamSeed(t, st, "career_teammate_win_without"), map[string]*float64{
 		teamA: fp(5.0 / 30.0),
 		teamE: fp(35.0 / 70.0),
 	})
@@ -296,7 +296,7 @@ func TestTeammateWinRateWithoutTeammateIsRoundLevel(t *testing.T) {
 // teammate A never appear; the team kill at match 1 round 8 is not a kill.
 func TestMatchupKillsOfOpponent(t *testing.T) {
 	st := teamFixtureStore(t)
-	wantTeamValues(t, "matchup_kills", runTeamSeed(t, st, "matchup_kills"), map[string]*float64{
+	wantTeamValues(t, "career_matchup_kills", runTeamSeed(t, st, "career_matchup_kills"), map[string]*float64{
 		teamC: fp(4),
 		teamD: fp(3),
 	})
@@ -306,7 +306,7 @@ func TestMatchupKillsOfOpponent(t *testing.T) {
 // and the team kill of A do not count.
 func TestMatchupDeathsToOpponent(t *testing.T) {
 	st := teamFixtureStore(t)
-	wantTeamValues(t, "matchup_deaths", runTeamSeed(t, st, "matchup_deaths"), map[string]*float64{
+	wantTeamValues(t, "career_matchup_deaths", runTeamSeed(t, st, "career_matchup_deaths"), map[string]*float64{
 		teamC: fp(2),
 		teamD: fp(2),
 	})
@@ -318,7 +318,7 @@ func TestMatchupDeathsToOpponent(t *testing.T) {
 // the subject is a team kill), so 0 / max(0, 1) = 0. Z (bot) has no row.
 func TestMatchupKD(t *testing.T) {
 	st := teamFixtureStore(t)
-	wantTeamValues(t, "matchup_kd", runTeamSeed(t, st, "matchup_kd"), map[string]*float64{
+	wantTeamValues(t, "career_matchup_kd", runTeamSeed(t, st, "career_matchup_kd"), map[string]*float64{
 		teamC: fp(2),
 		teamD: fp(3.0 / 2.0),
 		teamA: fp(0),
@@ -331,7 +331,7 @@ func TestMatchupKD(t *testing.T) {
 // (rounds 11-30), and a partner in match 3. The bot Z never appears.
 func TestMatchupMatchesFacedPerOpponent(t *testing.T) {
 	st := teamFixtureStore(t)
-	wantTeamValues(t, "matchup_matches", runTeamSeed(t, st, "matchup_matches"), map[string]*float64{
+	wantTeamValues(t, "career_matchup_matches", runTeamSeed(t, st, "career_matchup_matches"), map[string]*float64{
 		teamA: fp(2),
 		teamC: fp(3),
 		teamD: fp(2),

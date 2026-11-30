@@ -16,7 +16,7 @@ import (
 // have a stored row (a 0 is a real zero, never absent).
 func TestRawPlayerRoundDeathsMatchesOracle(t *testing.T) {
 	st := seededStore(t)
-	m, err := st.GetMetricByName("raw_player_round_deaths")
+	m, err := st.GetMetricByName("raw_round_player_round_deaths")
 	if err != nil {
 		t.Fatalf("GetMetricByName: %v", err)
 	}

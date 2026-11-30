@@ -110,8 +110,8 @@ var weaponCandidates = []struct {
 	name string
 	pick func(weaponFoldRow) int
 }{
-	{"weapon_kills", func(r weaponFoldRow) int { return r.kills }},
-	{"weapon_headshots", func(r weaponFoldRow) int { return r.headshots }},
+	{"career_weapon_kills", func(r weaponFoldRow) int { return r.kills }},
+	{"career_weapon_headshots", func(r weaponFoldRow) int { return r.headshots }},
 }
 
 // weaponRow is one row of a raw statement's result: the reserved columns

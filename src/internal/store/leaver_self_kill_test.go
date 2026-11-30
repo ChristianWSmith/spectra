@@ -67,9 +67,9 @@ func TestLeaverSelfKillIsDeathNotSuicide(t *testing.T) {
 		return got
 	}
 	want := map[string]map[string]int{
-		"deaths":   {"K": 0, "L": 1, "M": 1},
-		"suicides": {"K": 0, "L": 0, "M": 1},
-		"kills":    {"K": 0, "L": 0, "M": 0},
+		"match_deaths":   {"K": 0, "L": 1, "M": 1},
+		"match_suicides": {"K": 0, "L": 0, "M": 1},
+		"match_kills":    {"K": 0, "L": 0, "M": 0},
 	}
 	for name, w := range want {
 		got := counts(name)
@@ -141,10 +141,10 @@ func TestLeaverSelfKillGivesNoAssist(t *testing.T) {
 		return got
 	}
 	want := map[string]map[string]int{
-		"assists":  {"A": 0, "L": 0},
-		"deaths":   {"A": 0, "L": 1},
-		"suicides": {"A": 0, "L": 0},
-		"kills":    {"A": 0, "L": 0},
+		"match_assists":  {"A": 0, "L": 0},
+		"match_deaths":   {"A": 0, "L": 1},
+		"match_suicides": {"A": 0, "L": 0},
+		"match_kills":    {"A": 0, "L": 0},
 	}
 	for name, w := range want {
 		got := counts(name)

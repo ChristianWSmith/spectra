@@ -305,15 +305,15 @@ func TestClutchSituationsBySize(t *testing.T) {
 // 5, 3, 2, 4 situations with 3, 0, 2, 1 won, so the rates are 3/5, 0/3, 2/2, 1/4.
 func TestClutchWinRateBySize(t *testing.T) {
 	st := clutchFixtureStore(t)
-	storeMatchChain(t, st, clutchRunExpr(t, st, "clutch_win_rate_by_size", "", ""), []int64{1, 2})
+	storeMatchChain(t, st, clutchRunExpr(t, st, "career_clutch_win_rate_by_size", "", ""), []int64{1, 2})
 
-	rate := clutchRunExpr(t, st, "clutch_win_rate_by_size", "", "")
+	rate := clutchRunExpr(t, st, "career_clutch_win_rate_by_size", "", "")
 	got := clutchValues(rawPreviewSteamRows(t, st, rate, clutchS), "")
-	wantClutch(t, "clutch_win_rate_by_size", got, clutchDims(
+	wantClutch(t, "career_clutch_win_rate_by_size", got, clutchDims(
 		clutchS+"|1", 3.0/5.0, clutchS+"|2", 0, clutchS+"|3", 1.0, clutchS+"|4", 1.0/4.0))
 
-	sit := clutchRunExpr(t, st, "clutch_situations_by_size", "", "")
-	wantClutch(t, "clutch_situations_by_size", clutchValues(rawPreviewSteamRows(t, st, sit, clutchS), ""), clutchDims(
+	sit := clutchRunExpr(t, st, "career_clutch_situations_by_size", "", "")
+	wantClutch(t, "career_clutch_situations_by_size", clutchValues(rawPreviewSteamRows(t, st, sit, clutchS), ""), clutchDims(
 		clutchS+"|1", 5, clutchS+"|2", 3, clutchS+"|3", 2, clutchS+"|4", 4))
 }
 

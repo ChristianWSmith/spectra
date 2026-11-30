@@ -383,7 +383,7 @@ const roundDeathRows = (round, countedN) =>
     .map((r) => ({ metricId: DEATHS_DEF_ID, subjectKey: r.steamId, dim: r.side, value: r.deaths, valueKey: '' }));
 const DEATHS_DEF = Object.freeze({
   id: DEATHS_DEF_ID,
-  name: 'raw_player_round_deaths',
+  name: 'raw_round_player_round_deaths',
   title: 'Deaths per round by side (raw SQL)',
   shortName: '',
   scope: 'match',
@@ -437,14 +437,14 @@ const summary = { id: 3, ctName: 'Alpha', tName: 'Beta' };
 // the three card slots take 117–119. shortName/format mirror the schema
 // seeds (the metric column headers read shortName).
 const SEED_FIELDS = Object.freeze({
-  kills: ['kills', 101, 'K', 'int'],
-  deaths: ['deaths', 102, 'D', 'int'],
-  total_damage: ['totalDamage', 103, 'DMG', 'int'],
-  utility_damage: ['utilityDamage', 104, 'Util', 'int'],
-  mvps: ['mvps', 105, 'MVPs', 'int'],
-  assists: ['assists', 117, 'A', 'int'],
-  adr: ['adr', 118, 'ADR', 'float1'],
-  entry_kills: ['entryKills', 119, 'Open K', 'int'],
+  match_kills: ['kills', 101, 'K', 'int'],
+  match_deaths: ['deaths', 102, 'D', 'int'],
+  match_total_damage: ['totalDamage', 103, 'DMG', 'int'],
+  match_utility_weapon_damage: ['utilityDamage', 104, 'Util', 'int'],
+  match_mvps: ['mvps', 105, 'MVPs', 'int'],
+  match_assists: ['assists', 117, 'A', 'int'],
+  match_adr: ['adr', 118, 'ADR', 'float1'],
+  match_entry_kills: ['entryKills', 119, 'Open K', 'int'],
 });
 const SEED_DEFS = Object.entries(SEED_FIELDS).map(([name, [, id, short, format]]) => ({
   id,
@@ -504,7 +504,7 @@ const ECON_SEED_DEFS = Object.freeze([
     doc: 'Formula: count of that team’s own force rounds — addressed per team',
   },
   {
-    id: 115, name: 'lost_equip', title: 'Lost equipment', shortName: '',
+    id: 115, name: 'match_lost_equip', title: 'Lost equipment', shortName: '',
     scope: 'match', subject: 'match', format: 'currency',
     doc: 'Formula: total freeze-end equip lost across decided rounds — addressed per match',
   },
@@ -630,7 +630,7 @@ const econSeedValues = (ids, countedN, switches) => {
 // re-derives the winner from the fixture's scoreboard; the engine reads
 // the same column).
 const IDENTITY_FIELDS = Object.freeze({
-  top_fragger: 'kills',
+  match_top_fragger: 'kills',
 });
 // The five M1 IDENTITY card seeds (plan §8 identity rows): the Overview
 // top cards read these stored rows since their Phase-7 migration

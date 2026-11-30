@@ -168,7 +168,7 @@
   // Player-scoped targets: the scoreboard of the match gives the picker each
   // candidate's side (identity only); every statline half is a stored seed row
   // (the match-scope seeds, fresh rows only), so a missing half is the dash.
-  const STATLINE_SEEDS = ['kills', 'deaths', 'assists', 'adr', 'rounds_played'];
+  const STATLINE_SEEDS = ['match_kills', 'match_deaths', 'match_assists', 'match_adr', 'match_rounds_played'];
 
   $effect(() =>
     whileCurrent((isCurrent) => {

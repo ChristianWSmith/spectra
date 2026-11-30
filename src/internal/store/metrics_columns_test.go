@@ -159,7 +159,7 @@ func sqlLiterals(src string) []string {
 // is still profile, because the scope is read from its tokens and not from
 // the gate's table check (which refuses metric() without the resolver).
 func TestScopeOfExprReadsBindsThroughMetricRefs(t *testing.T) {
-	career := "SELECT :steam_id AS subject_key, '' AS dim, 1.0 * (SELECT SUM(value) FROM metric('total_damage')) AS value"
+	career := "SELECT :steam_id AS subject_key, '' AS dim, 1.0 * (SELECT SUM(value) FROM metric('match_total_damage')) AS value"
 	match := "SELECT '' AS subject_key, '' AS dim, COUNT(*) AS value FROM events WHERE match_id = :match_id"
 	library := "SELECT '' AS subject_key, '' AS dim, COUNT(*) AS value FROM events"
 	for _, c := range []struct{ name, expr, want string }{

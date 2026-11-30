@@ -174,7 +174,7 @@ func TestPluginMetricsRows(t *testing.T) {
 func TestReplacePluginMetricsRefusesBuiltinCollision(t *testing.T) {
 	s := openMem(t)
 	// Fixture sanity: trade_rate is one of the schema-seeded builtins.
-	builtin, err := s.GetMetricByName("trade_rate")
+	builtin, err := s.GetMetricByName("match_trade_rate")
 	if err != nil {
 		t.Fatalf("GetMetricByName(trade_rate): %v", err)
 	}
@@ -184,7 +184,7 @@ func TestReplacePluginMetricsRefusesBuiltinCollision(t *testing.T) {
 
 	err = s.ReplacePluginMetrics("p1", []PluginMetricDef{
 		{Name: "plug_ok", Title: "Ok", Expr: "SELECT '' AS subject_key, '' AS dim, COUNT(*) AS value FROM events WHERE match_id = :match_id"},
-		{Name: "trade_rate", Title: "Hijack", Expr: "SELECT '' AS subject_key, '' AS dim, COUNT(*) AS value FROM events WHERE match_id = :match_id"},
+		{Name: "match_trade_rate", Title: "Hijack", Expr: "SELECT '' AS subject_key, '' AS dim, COUNT(*) AS value FROM events WHERE match_id = :match_id"},
 	})
 	if err == nil {
 		t.Fatal("ReplacePluginMetrics with a builtin name succeeded, want the collision refusal")
@@ -198,7 +198,7 @@ func TestReplacePluginMetricsRefusesBuiltinCollision(t *testing.T) {
 		t.Fatalf("plugin rows after refusal = %d, %v, want 0", n, err)
 	}
 	// … and the built-in row is untouched.
-	after, err := s.GetMetricByName("trade_rate")
+	after, err := s.GetMetricByName("match_trade_rate")
 	if err != nil {
 		t.Fatalf("GetMetricByName(after refusal): %v", err)
 	}

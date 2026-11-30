@@ -11,14 +11,14 @@
   const steamId = $derived(context.steamId);
 
   const SEEDS = [
-    'side_rounds',
-    'side_win_pct',
-    'side_adr',
-    'side_apr',
-    'side_kast',
-    'side_kd',
-    'side_kpr',
-    'side_dpr',
+    'career_side_rounds',
+    'career_side_win_pct',
+    'career_side_adr',
+    'career_side_apr',
+    'career_side_kast',
+    'career_side_kd',
+    'career_side_kpr',
+    'career_side_dpr',
   ];
 
   const table = splitTable(() => ({ spectra, steamId, seeds: SEEDS }));
@@ -39,14 +39,14 @@
       <thead>
         <tr>
           <th scope="col">{S.profiles.thSide}</th>
-          <th scope="col" class="num" title={defs.get('side_rounds')?.doc}>{S.profiles.thRounds}</th>
-          <th scope="col" class="num" title={defs.get('side_win_pct')?.doc}>{S.profiles.thWinPct}</th>
-          <th scope="col" class="num" title={defs.get('side_adr')?.doc}>{S.profiles.thAdr}</th>
-          <th scope="col" class="num" title={defs.get('side_apr')?.doc}>{S.profiles.thApr}</th>
-          <th scope="col" class="num" title={defs.get('side_kast')?.doc}>{S.profiles.thKast}</th>
-          <th scope="col" class="num" title={defs.get('side_kd')?.doc}>{S.profiles.colKdHead}</th>
-          <th scope="col" class="num" title={defs.get('side_kpr')?.doc}>{S.profiles.thKpr}</th>
-          <th scope="col" class="num" title={defs.get('side_dpr')?.doc}>{S.profiles.thDpr}</th>
+          <th scope="col" class="num" title={defs.get('career_side_rounds')?.doc}>{S.profiles.thRounds}</th>
+          <th scope="col" class="num" title={defs.get('career_side_win_pct')?.doc}>{S.profiles.thWinPct}</th>
+          <th scope="col" class="num" title={defs.get('career_side_adr')?.doc}>{S.profiles.thAdr}</th>
+          <th scope="col" class="num" title={defs.get('career_side_apr')?.doc}>{S.profiles.thApr}</th>
+          <th scope="col" class="num" title={defs.get('career_side_kast')?.doc}>{S.profiles.thKast}</th>
+          <th scope="col" class="num" title={defs.get('career_side_kd')?.doc}>{S.profiles.colKdHead}</th>
+          <th scope="col" class="num" title={defs.get('career_side_kpr')?.doc}>{S.profiles.thKpr}</th>
+          <th scope="col" class="num" title={defs.get('career_side_dpr')?.doc}>{S.profiles.thDpr}</th>
         </tr>
       </thead>
       <tbody>
@@ -54,7 +54,7 @@
           {@const c = (name) => cellFor(name, side)}
           <tr>
             <td><span class="chip side {side}">{side.toUpperCase()}</span></td>
-            {#each [['side_rounds', fmtInt], ['side_win_pct', fmtPercent], ['side_adr', fmt1], ['side_apr', fmt2], ['side_kast', fmtPercent], ['side_kd', fmt2], ['side_kpr', fmt2], ['side_dpr', fmt2]] as [name, fmt] (name)}
+            {#each [['career_side_rounds', fmtInt], ['career_side_win_pct', fmtPercent], ['career_side_adr', fmt1], ['career_side_apr', fmt2], ['career_side_kast', fmtPercent], ['career_side_kd', fmt2], ['career_side_kpr', fmt2], ['career_side_dpr', fmt2]] as [name, fmt] (name)}
               {@const p = c(name)}
               <MetricTd pres={p} format={(v) => fmt(v)} chip={sweep.chip(defs.get(name))} />
             {/each}

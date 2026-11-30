@@ -181,7 +181,7 @@ const UTIL = [
 // values a metric's SQL produces; the fixture gives them, the panels read them).
 const METRIC_IDS = [
   'team_pistol_won', 'team_force_wins', 'team_force_rounds',
-  'raw_player_round_deaths', 'unrelated_probe',
+  'raw_round_player_round_deaths', 'unrelated_probe',
   'team_force_win_rate', 'team_pistol_win_rate', 'team_eco_win_rate', 'team_full_win_rate',
   'team_buy_class_win_rate', 'team_buy_class_rounds', 'team_buy_class_avg_equip',
 ];
@@ -267,12 +267,12 @@ const reads = {
           })),
         ],
   getMetricValuesForRound: async (matchId, round, ids) => {
-    if (matchId !== MATCH || !ids.includes(idOf('raw_player_round_deaths')) || !ROUND_DEATHS[round]) return [];
+    if (matchId !== MATCH || !ids.includes(idOf('raw_round_player_round_deaths')) || !ROUND_DEATHS[round]) return [];
     // One row per player per round, its dim the side: ALPHA is the CT player,
     // CHARLIE the T player (the side sums are the values in ROUND_DEATHS).
     const PLAYER_OF = { ct: ALPHA, t: CHARLIE };
     return Object.entries(ROUND_DEATHS[round]).map(([side, value]) => ({
-      metricId: idOf('raw_player_round_deaths'),
+      metricId: idOf('raw_round_player_round_deaths'),
       subjectKey: PLAYER_OF[side],
       dim: side,
       value,

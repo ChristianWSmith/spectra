@@ -225,7 +225,7 @@ const USER_METRIC = {
   shortName: '', denominator: '', pluginId: '',
 };
 const BUILTIN_METRIC = {
-  id: 1, name: 'trade_rate', title: 'Trade rate', scope: 'match',
+  id: 1, name: 'match_trade_rate', title: 'Trade rate', scope: 'match',
   format: 'percent', doc: '', origin: 'builtin', expr: 'from events: count()',
   shortName: '', denominator: '', pluginId: '',
 };

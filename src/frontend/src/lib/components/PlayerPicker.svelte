@@ -52,7 +52,7 @@
   const curRow = $derived(stats[value] || null);
 
   // --- THE statline halves (every number below is a seed row) ----------
-  const KDA_HALVES = ['kills', 'deaths', 'assists'];
+  const KDA_HALVES = ['match_kills', 'match_deaths', 'match_assists'];
   const CAREER_SEEDS = ['career_matches', 'career_adr'];
 
   // The career pair: the ONE batched bucket read (services.careerRows —
@@ -132,8 +132,8 @@
   // The rounds half keeps its "24r" shape on a value and the plain dash
   // otherwise (an "—r" would read as a unit the number never had).
   function roundsText(p) {
-    const pres = seedPres('rounds_played', p);
-    return pres.kind === 'value' ? `${seedText('rounds_played', p)}r` : DASH;
+    const pres = seedPres('match_rounds_played', p);
+    return pres.kind === 'value' ? `${seedText('match_rounds_played', p)}r` : DASH;
   }
   // The K/D/A line is the compound form (design Q2): the fresh value
   // through each seed's format tag, the dash otherwise, and the state
@@ -317,8 +317,8 @@
                        adr, roundsPlayed) are identity here and NEVER
                        render — no raw fallback. -->
                   <span class="muted num pp-kda" title={kdaTitle(p)}>{kdaText(p)}</span>
-                  <span class="num pp-adr" title={seedTitle('adr', p)}>{seedText('adr', p)}</span>
-                  <span class="muted num pp-rounds" title={seedTitle('rounds_played', p)}>{roundsText(p)}</span>
+                  <span class="num pp-adr" title={seedTitle('match_adr', p)}>{seedText('match_adr', p)}</span>
+                  <span class="muted num pp-rounds" title={seedTitle('match_rounds_played', p)}>{roundsText(p)}</span>
                 {:else}
                   <span class="muted num" title={seedTitle('career_matches', p)}
                     >{seedPres('career_matches', p).kind === 'value'

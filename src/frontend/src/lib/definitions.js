@@ -85,14 +85,14 @@ export const NETWORTH_DEF = `Net worth — ${lowerFirst(glossaryText('Net worth'
 
 // --- Tooltips with no glossary entry ----------------------------------------
 
-// Entry% (Combat scoreboard column) — the `entry_rate` metric's tooltip
+// Entry% (Combat scoreboard column) — the `match_entry_rate` metric's tooltip
 // the stored entry_kills is the extractor's first-blood
 // attribution (internal/extract/agg.go: at most one first blood exists
 // per round, so the percent stays within 0..100), NOT the kill tag
 // detector (internal/analytics/analytics.go defers the entry kind).
 // Percent scale: 0..100 — the metric stores a 0..1 fraction and the
 // column renders it ×100 (fmtPercent).
-// Trade% (Combat scoreboard column) — the `trade_rate_deaths` metric's
+// Trade% (Combat scoreboard column) — the `match_trade_rate_deaths` metric's
 // tooltip: 100 × player_stats.trade_kills / the player's
 // OWN deaths (a trade kill answers a teammate's death inside the trade
 // window; the denominator is the player's own deaths, so the rate is

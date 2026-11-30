@@ -25,23 +25,23 @@ const PLAYERS = [
 ];
 
 const STATS = {
-  [ALPHA]: { kills: 20, deaths: 10, assists: 3, adr: 90.5, total_damage: 1800, utility_damage: 150, mvps: 2, entry_kills: 4, entry_deaths: 1, kast: 0.75, hs_pct: 0.5, kd: 2, kda: 2.3, two_k: 2, three_k: 1, four_k: 0, five_k: 0, trade_kills: 2, best_streak: 3 },
-  [BRAVO]: { kills: 12, deaths: 14, assists: 1, adr: 64.2, total_damage: 1100, utility_damage: 1200, mvps: 0, entry_kills: 0, entry_deaths: 2, kast: 0.6, hs_pct: 0.25, kd: 0.86, kda: 0.93, two_k: 1, three_k: 0, four_k: 0, five_k: 0, trade_kills: 0, best_streak: 1 },
-  [CHARLIE]: { kills: 20, deaths: 15, assists: 4, adr: 80, total_damage: 1500, utility_damage: 300, mvps: 1, entry_kills: 1, entry_deaths: 3, kast: 0.7, hs_pct: 0.4, kd: 1.33, kda: 1.6, two_k: 3, three_k: 0, four_k: 0, five_k: 0, trade_kills: 1, best_streak: 2 },
-  [DELTA]: { kills: 5, deaths: 16, assists: 0, adr: 30, total_damage: 500, utility_damage: 40, mvps: 0, entry_kills: 0, entry_deaths: 1, kast: 0.4, hs_pct: 0, kd: 0.31, kda: 0.31, two_k: 0, three_k: 0, four_k: 0, five_k: 0, trade_kills: 0, best_streak: 0 },
-  [ECHO]: { kills: 3, deaths: 4, assists: 0, adr: 10, total_damage: 200, utility_damage: 0, mvps: 0, entry_kills: 0, entry_deaths: 0, kast: 0.2, hs_pct: 0, kd: 0.75, kda: 0.75, two_k: 0, three_k: 0, four_k: 0, five_k: 0, best_streak: 0 },
+  [ALPHA]: { match_kills: 20, match_deaths: 10, match_assists: 3, match_adr: 90.5, match_total_damage: 1800, match_utility_weapon_damage: 150, match_mvps: 2, match_entry_kills: 4, match_entry_deaths: 1, match_kast: 0.75, match_hs_pct: 0.5, match_kd: 2, match_kda: 2.3, match_two_k: 2, match_three_k: 1, match_four_k: 0, match_five_k: 0, match_trade_kills: 2, match_best_streak: 3 },
+  [BRAVO]: { match_kills: 12, match_deaths: 14, match_assists: 1, match_adr: 64.2, match_total_damage: 1100, match_utility_weapon_damage: 1200, match_mvps: 0, match_entry_kills: 0, match_entry_deaths: 2, match_kast: 0.6, match_hs_pct: 0.25, match_kd: 0.86, match_kda: 0.93, match_two_k: 1, match_three_k: 0, match_four_k: 0, match_five_k: 0, match_trade_kills: 0, match_best_streak: 1 },
+  [CHARLIE]: { match_kills: 20, match_deaths: 15, match_assists: 4, match_adr: 80, match_total_damage: 1500, match_utility_weapon_damage: 300, match_mvps: 1, match_entry_kills: 1, match_entry_deaths: 3, match_kast: 0.7, match_hs_pct: 0.4, match_kd: 1.33, match_kda: 1.6, match_two_k: 3, match_three_k: 0, match_four_k: 0, match_five_k: 0, match_trade_kills: 1, match_best_streak: 2 },
+  [DELTA]: { match_kills: 5, match_deaths: 16, match_assists: 0, match_adr: 30, match_total_damage: 500, match_utility_weapon_damage: 40, match_mvps: 0, match_entry_kills: 0, match_entry_deaths: 1, match_kast: 0.4, match_hs_pct: 0, match_kd: 0.31, match_kda: 0.31, match_two_k: 0, match_three_k: 0, match_four_k: 0, match_five_k: 0, match_trade_kills: 0, match_best_streak: 0 },
+  [ECHO]: { match_kills: 3, match_deaths: 4, match_assists: 0, match_adr: 10, match_total_damage: 200, match_utility_weapon_damage: 0, match_mvps: 0, match_entry_kills: 0, match_entry_deaths: 0, match_kast: 0.2, match_hs_pct: 0, match_kd: 0.75, match_kda: 0.75, match_two_k: 0, match_three_k: 0, match_four_k: 0, match_five_k: 0, match_best_streak: 0 },
 };
 
 const DEF_NAMES = [
-  'kills', 'deaths', 'assists', 'adr', 'total_damage', 'utility_damage', 'mvps', 'entry_kills', 'entry_deaths',
-  'kast', 'hs_pct', 'kd', 'kda', 'two_k', 'three_k', 'four_k', 'five_k', 'trade_kills', 'best_streak',
-  'top_fragger',
+  'match_kills', 'match_deaths', 'match_assists', 'match_adr', 'match_total_damage', 'match_utility_weapon_damage', 'match_mvps', 'match_entry_kills', 'match_entry_deaths',
+  'match_kast', 'match_hs_pct', 'match_kd', 'match_kda', 'match_two_k', 'match_three_k', 'match_four_k', 'match_five_k', 'match_trade_kills', 'match_best_streak',
+  'match_top_fragger',
 ];
 const DEFS = DEF_NAMES.map((name, i) => ({ id: i + 1, name, doc: `Formula of ${name}` }));
 const idOf = (name) => DEFS.find((d) => d.name === name).id;
 
 const IDENTITY = {
-  top_fragger: { key: ALPHA, value: 20 },
+  match_top_fragger: { key: ALPHA, value: 20 },
 };
 
 const VALUES = [];
@@ -60,7 +60,7 @@ function answer(sql) {
   const matchId = Number((/match_id = (\d+)/.exec(sql) || [])[1]);
   if (/FROM player_stats/.test(sql)) {
     const rows = PLAYERS.filter((p) => p.is_bot === 0 && matchId === MATCH_ID).map((p) => [p.steam, p.name, p.side, p.score]);
-    rows.sort((a, b) => STATS[b[0]].kills - STATS[a[0]].kills || (a[1] < b[1] ? -1 : a[1] > b[1] ? 1 : 0));
+    rows.sort((a, b) => STATS[b[0]].match_kills - STATS[a[0]].match_kills || (a[1] < b[1] ? -1 : a[1] > b[1] ? 1 : 0));
     return { columns: ['steam_id', 'name', 'side', 'score'], rows };
   }
   if (/FROM teams/.test(sql)) return { columns: ['side', 'name'], rows: matchId === MATCH_ID ? TEAMS.map((r) => [...r]) : [] };

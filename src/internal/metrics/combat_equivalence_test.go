@@ -272,8 +272,8 @@ func TestCombatDamageSeedEquivalence(t *testing.T) {
 		t.Errorf("oracle DMGConvPct = %v, want %v (60.00, the 0..100 scale)", alice.ConvPct, want)
 	}
 
-	noKill := combatPreview(t, st, seedDef(t, st, "dmg_no_kill"), "match:"+itoa(id))
-	conv := combatPreview(t, st, seedDef(t, st, "kill_conversion"), "match:"+itoa(id))
+	noKill := combatPreview(t, st, seedDef(t, st, "match_dmg_no_kill"), "match:"+itoa(id))
+	conv := combatPreview(t, st, seedDef(t, st, "match_kill_conversion"), "match:"+itoa(id))
 
 	aNoKill, ok := noKill["100"]
 	if !ok {
@@ -393,8 +393,8 @@ func TestCombatSeedActorPairAndRosterEquivalence(t *testing.T) {
 		t.Errorf("oracle lists the bot: %+v (base rows are humans only)", oracle[botSteamID])
 	}
 
-	noKill := combatPreview(t, st, seedDef(t, st, "dmg_no_kill"), "match:"+itoa(id))
-	conv := combatPreview(t, st, seedDef(t, st, "kill_conversion"), "match:"+itoa(id))
+	noKill := combatPreview(t, st, seedDef(t, st, "match_dmg_no_kill"), "match:"+itoa(id))
+	conv := combatPreview(t, st, seedDef(t, st, "match_kill_conversion"), "match:"+itoa(id))
 
 	if v := noKill["100"].Value; v != 50 {
 		t.Errorf("dmg_no_kill(zoe) = %v, want 50 (the different-attacker kill must not convert)", v)
@@ -433,7 +433,7 @@ func TestCombatSeedsSweepFresh(t *testing.T) {
 		t.Fatalf("GetConfig: %v", err)
 	}
 	res, err := st.RunReadOnly(
-		`SELECT id, name FROM metrics WHERE name IN ('dmg_no_kill', 'kill_conversion')`,
+		`SELECT id, name FROM metrics WHERE name IN ('match_dmg_no_kill', 'match_kill_conversion')`,
 		nil, 10, 5000)
 	if err != nil {
 		t.Fatalf("read seeds: %v", err)

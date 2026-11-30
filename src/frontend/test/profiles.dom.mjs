@@ -197,7 +197,7 @@ bindings.ProfileService.GetProfile = () =>
       },
       {
         // assists: null is W3a's honest gap — the A half of the K/D/A
-        // triple is a stored `assists` metric row now, and this match
+        // triple is a stored `match_assists` metric row now, and this match
         // carries no fresh one (never a fabricated 0).
         matchId: 2, extractedAt: '2026-03-01T10:00:00Z', map: 'de_mirage', win: false,
         side: 'ct', scoreCT: 10, scoreT: 13, startSide: 't', kills: 5, deaths: 12, assists: null,
@@ -438,11 +438,11 @@ const { invalidate } = await import(pathToFileURL(bundleSvelte(resolve('src/lib/
 // proof the seed row — not the stored column — is the source.
 bindings.MetricsService.ListMetrics = () =>
   Promise.resolve([
-    { id: 5, name: 'kills', title: 'Kills', scope: 'match', format: 'int',
+    { id: 5, name: 'match_kills', title: 'Kills', scope: 'match', format: 'int',
       doc: 'Formula: sum(player_stats.kills)', origin: 'builtin' },
-    { id: 6, name: 'deaths', title: 'Deaths', scope: 'match', format: 'int',
+    { id: 6, name: 'match_deaths', title: 'Deaths', scope: 'match', format: 'int',
       doc: 'Formula: sum(player_stats.deaths)', origin: 'builtin' },
-    { id: 7, name: 'assists', title: 'Assists', scope: 'match', format: 'int',
+    { id: 7, name: 'match_assists', title: 'Assists', scope: 'match', format: 'int',
       doc: 'Formula: sum(player_stats.assists)', origin: 'builtin' },
     // The profile-scope DEFAULT pins' head (unification, 2026-11-18):
     // Matches and Win% are metric entries now (career_matches /
@@ -451,7 +451,7 @@ bindings.MetricsService.ListMetrics = () =>
     // "profile content still renders" checks ride on this.
     { id: 82, name: 'career_matches', title: 'Matches played', scope: 'profile', format: 'int',
       doc: 'Formula: count(player_stats) over the library', origin: 'builtin' },
-    { id: 83, name: 'win_pct', title: 'Win %', scope: 'profile', format: 'percent',
+    { id: 83, name: 'career_win_pct', title: 'Win %', scope: 'profile', format: 'percent',
       doc: 'Formula: sum(player_stats.won) / count()', origin: 'builtin' },
   ]);
 bindings.MetricsService.GetMetricSeries = () =>
@@ -501,7 +501,7 @@ await sleep(100); // mount + getProfile + getCareerTrend + listPlayers
     // The per-half triple after the seed conversion: K and D read the
     // match-grain SERIES rows (values 17/4 and 3/9 — the raw ps.kills /
     // ps.deaths columns behind the DTO are 10/5 and 5/12 and must never
-    // print), the A half is the stored `assists` metric row — the first
+    // print), the A half is the stored `match_assists` metric row — the first
     // history row has one, the second carries none and must render the
     // honest dash (never 0).
     const kda = [...histTable.querySelectorAll('tbody tr')].map(
@@ -710,7 +710,7 @@ console.log('H. rung-3 loading lines render the canonical block spinner (never a
 // values of three players; the Profiles list's ADR column reads the same rows.
 const P1_CATALOG = [
   { id: 57, name: 'career_matches', title: 'Matches played', scope: 'profile', format: 'int', doc: 'Formula: count(player_stats) over the library', origin: 'builtin' },
-  { id: 58, name: 'win_pct', title: 'Win %', scope: 'profile', format: 'percent', doc: 'Formula: sum(player_stats.won) / count()', origin: 'builtin' },
+  { id: 58, name: 'career_win_pct', title: 'Win %', scope: 'profile', format: 'percent', doc: 'Formula: sum(player_stats.won) / count()', origin: 'builtin' },
   { id: 61, name: 'career_adr', title: 'ADR', scope: 'profile', format: 'float1', doc: 'Formula: avg(player_stats.adr)', origin: 'builtin' },
   { id: 63, name: 'career_kd', title: 'K/D', scope: 'profile', format: 'float2', doc: 'Formula: ratio(sum(kills), sum(deaths))', origin: 'builtin' },
   { id: 65, name: 'career_kast', title: 'KAST%', scope: 'profile', format: 'percent', doc: 'Formula: avg(player_round_stats.kast)', origin: 'builtin' },
@@ -721,7 +721,7 @@ const P1_CATALOG = [
   { id: 73, name: 'career_dpr', title: 'Deaths per round', scope: 'profile', format: 'float2', doc: 'Formula: deaths / rounds', origin: 'builtin' },
   { id: 74, name: 'career_openings', title: 'Openings', scope: 'profile', format: 'int', doc: 'Formula: sum(entry_kills + entry_deaths)', origin: 'builtin' },
   { id: 60, name: 'career_bonus', title: 'Career bonus', scope: 'profile', format: 'float1', doc: 'Formula: avg(player_stats.score)', origin: 'user' },
-  { id: 59, name: 'adr', title: 'ADR', scope: 'match', format: 'float1', doc: 'Formula: ratio(sum(total_damage), sum(rounds_played))', origin: 'builtin' },
+  { id: 59, name: 'match_adr', title: 'ADR', scope: 'match', format: 'float1', doc: 'Formula: ratio(sum(total_damage), sum(rounds_played))', origin: 'builtin' },
 ];
 const P1_PROFILE_IDS = P1_CATALOG.filter((m) => m.scope === 'profile' && m.origin === 'builtin').map((m) => m.id);
 const P1_FRESH = P1_PROFILE_IDS.map((metricId) => ({ metricId, state: 'fresh' }));
@@ -1034,7 +1034,7 @@ console.log(
   stubPlayerMetrics();
   bindings.handlers.GetPref = (key) =>
     key === 'metric_order_profile'
-      ? ['career_clutch_win_rate', 'career_kast', 'win_pct', 'career_kd', 'career_adr', 'career_matches']
+      ? ['career_clutch_win_rate', 'career_kast', 'career_win_pct', 'career_kd', 'career_adr', 'career_matches']
       : undefined;
   invalidate();
   const j4 = await mountProfile();
@@ -1066,15 +1066,15 @@ console.log('K. PlayerProfile trend: the picker offers ANY match-scope metric an
   bindings.MetricsService.ListMetrics = () =>
     Promise.resolve([
       {
-        id: 81, name: 'kast', title: 'KAST%', scope: 'match', format: 'percent',
+        id: 81, name: 'match_kast', title: 'KAST%', scope: 'match', format: 'percent',
         doc: 'Formula: avg(player_round_stats.kast)', origin: 'builtin',
       },
       {
-        id: 82, name: 'hs_pct', title: 'HS%', scope: 'match', format: 'percent',
+        id: 82, name: 'match_hs_pct', title: 'HS%', scope: 'match', format: 'percent',
         doc: 'Formula: ratio(sum(headshots), sum(kills))', origin: 'builtin',
       },
       {
-        id: 83, name: 'adr', title: 'ADR', scope: 'match', format: 'float1',
+        id: 83, name: 'match_adr', title: 'ADR', scope: 'match', format: 'float1',
         doc: 'Formula: ratio(sum(total_damage), sum(rounds_played))', origin: 'builtin',
       },
       {
@@ -1097,7 +1097,7 @@ console.log('K. PlayerProfile trend: the picker offers ANY match-scope metric an
   check('the trend card offers a metric dropdown in the scope row', !!input, 'no Trend metric select');
   check(
     'the mount read went out with the default metric NAME',
-    trendCalls.some(([sid, m]) => sid === '76561198000000001' && m === 'adr'),
+    trendCalls.some(([sid, m]) => sid === '76561198000000001' && m === 'match_adr'),
     JSON.stringify(trendCalls),
   );
 
@@ -1110,16 +1110,16 @@ console.log('K. PlayerProfile trend: the picker offers ANY match-scope metric an
       JSON.stringify(opts),
     );
     check('a profile-scope metric is never offered on the trend card', !opts.includes('Career K/D'), JSON.stringify(opts));
-    check('the dropdown shows the default metric ADR', input?.value === 'adr', input?.value);
+    check('the dropdown shows the default metric ADR', input?.value === 'match_adr', input?.value);
   }
   if (input) {
-    input.value = 'hs_pct';
+    input.value = 'match_hs_pct';
     input.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
     await sleep(80);
-    check('picking a metric keeps it shown in the dropdown', metricSelect()?.value === 'hs_pct', metricSelect()?.value);
+    check('picking a metric keeps it shown in the dropdown', metricSelect()?.value === 'match_hs_pct', metricSelect()?.value);
     check(
       'the series read goes out with the metric NAME (hs_pct — never the title)',
-      trendCalls.some(([, m]) => m === 'hs_pct'),
+      trendCalls.some(([, m]) => m === 'match_hs_pct'),
       JSON.stringify(trendCalls),
     );
     check(
@@ -1140,7 +1140,7 @@ console.log('K. PlayerProfile trend: the picker offers ANY match-scope metric an
 // (the fixture's profile carries matches: 2, so a raw fallback prints 2
 // where the seed says 7). The card's sub line keeps the raw wins count
 // (R4 of the unification wave: wins has no seed — a residual for the
-// docs sync), and the Win% card is the `win_pct` SEED tile now (the
+// docs sync), and the Win% card is the `career_win_pct` SEED tile now (the
 // old "no winPct seed" note here was overtaken by the count addendum).
 console.log('L. the sample line reads the career_matches seed row (never profile.matches)');
 {
@@ -1200,11 +1200,11 @@ console.log('M. the Profiles Matches column and the history K/D halves read thei
       doc: 'Formula: avg(player_stats.adr)', origin: 'builtin' },
     { id: 81, name: 'career_matches', title: 'Matches played', scope: 'profile', format: 'int',
       doc: 'Formula: count(player_stats) over the library', origin: 'builtin' },
-    { id: 5, name: 'kills', title: 'Kills', scope: 'match', format: 'int',
+    { id: 5, name: 'match_kills', title: 'Kills', scope: 'match', format: 'int',
       doc: 'Formula: sum(player_stats.kills)', origin: 'builtin' },
-    { id: 6, name: 'deaths', title: 'Deaths', scope: 'match', format: 'int',
+    { id: 6, name: 'match_deaths', title: 'Deaths', scope: 'match', format: 'int',
       doc: 'Formula: sum(player_stats.deaths)', origin: 'builtin' },
-    { id: 7, name: 'assists', title: 'Assists', scope: 'match', format: 'int',
+    { id: 7, name: 'match_assists', title: 'Assists', scope: 'match', format: 'int',
       doc: 'Formula: sum(player_stats.assists)', origin: 'builtin' },
   ];
   // amy's seed counts DIFFER from the list read's own `matches` field
@@ -1416,17 +1416,17 @@ console.log('N. the split tables render the five-state cells — fresh numbers b
     doc: `Formula: ${name} seed`, origin: 'builtin',
   });
   const CATALOG = [
-    def(201, 'side_rounds', 'int'),
-    def(202, 'side_win_pct', 'percent'),
-    def(203, 'side_adr', 'float1'),
-    def(204, 'side_kast', 'percent'),
-    def(205, 'side_kd', 'float2'),
-    def(206, 'map_matches', 'int'),
-    def(207, 'map_wins', 'int'),
-    def(208, 'map_adr', 'float1'),
-    def(209, 'weapon_kills', 'int'),
-    def(210, 'weapon_damage', 'int'),
-    def(211, 'weapon_headshots', 'int'),
+    def(201, 'career_side_rounds', 'int'),
+    def(202, 'career_side_win_pct', 'percent'),
+    def(203, 'career_side_adr', 'float1'),
+    def(204, 'career_side_kast', 'percent'),
+    def(205, 'career_side_kd', 'float2'),
+    def(206, 'career_map_matches', 'int'),
+    def(207, 'career_map_wins', 'int'),
+    def(208, 'career_map_adr', 'float1'),
+    def(209, 'career_weapon_kills', 'int'),
+    def(210, 'career_weapon_damage', 'int'),
+    def(211, 'career_weapon_headshots', 'int'),
     // CAREER_SLOTS' one fixed seed — its resolution is what makes the
     // career effect issue the compute-state read the split cells share
     // (an empty id list returns before it).

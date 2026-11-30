@@ -47,9 +47,9 @@ import './compile-worker-node.mjs';
 //      is not a metric), plus the no-version leak scan over both;
 //   H. the player picker's K/D/A triple composes per half (inferred
 //      conversion design §3.1/Q2): K and D are the raw scoreboard
-//      fields, the A half is the match-scope `assists` METRIC row
+//      fields, the A half is the match-scope `match_assists` METRIC row
 //      Reports fetches beside sbBySteam — its stored value renders
-//      (never the raw `assists` column), and with no fresh row the
+//      (never the raw `match_assists` column), and with no fresh row the
 //      half is the honest dash (`20/5/—`), never a fabricated number.
 //
 // services.js runs against the shared TEST STUBS (no live Wails
@@ -136,8 +136,8 @@ const optLabels = (opts) => opts.map((o) => o.textContent.trim());
 // (the appendix chips and the exported headings read the full name),
 // never the bare scoreboard shorts.
 // w13d (2026-11-16): KDA left with @KDA — the scoreboard's KDA column
-// is the seeded `kda` metric now, so it offers through the metric
-// catalog instead (this fixture scripts no `kda` metric).
+// is the seeded `match_kda` metric now, so it offers through the metric
+// catalog instead (this fixture scripts no `match_kda` metric).
 // UNIFICATION (owner, 2026-11-18): the five count stats left with their
 // seed metrics — Kills/Deaths/Damage/Utility damage/MVPs offer through
 // the metric catalog beside their (now merged) entity, so the raw offer
@@ -658,16 +658,16 @@ console.log('H. the player picker statline composes per half — every half is a
   // match-scope definitions for all five halves. The picker reads the
   // rows Reports fetches beside sbBySteam — the stored values render,
   // and a half with no fresh row is the dash.
-  const KILLS = { id: 1, name: 'kills', title: 'Kills', scope: 'match', format: 'int',
+  const KILLS = { id: 1, name: 'match_kills', title: 'Kills', scope: 'match', format: 'int',
     doc: 'Formula: sum(player_stats.kills)', origin: 'builtin' };
-  const DEATHS = { id: 2, name: 'deaths', title: 'Deaths', scope: 'match', format: 'int',
+  const DEATHS = { id: 2, name: 'match_deaths', title: 'Deaths', scope: 'match', format: 'int',
     doc: 'Formula: sum(player_stats.deaths)', origin: 'builtin' };
-  const ASSISTS_METRIC = { id: 4, name: 'assists', title: 'Assists', scope: 'match',
+  const ASSISTS_METRIC = { id: 4, name: 'match_assists', title: 'Assists', scope: 'match',
     format: 'int', doc: 'Formula: sum(player_stats.assists)', origin: 'builtin',
     expr: 'from player_stats: sum(assists)', shortName: 'A', denominator: '', pluginId: '' };
-  const ADR = { id: 5, name: 'adr', title: 'ADR', scope: 'match', format: 'float1',
+  const ADR = { id: 5, name: 'match_adr', title: 'ADR', scope: 'match', format: 'float1',
     doc: 'Formula: ratio(sum(total_damage), sum(rounds_played))', origin: 'builtin' };
-  const ROUNDS = { id: 6, name: 'rounds_played', title: 'Rounds played', scope: 'match',
+  const ROUNDS = { id: 6, name: 'match_rounds_played', title: 'Rounds played', scope: 'match',
     format: 'int', doc: 'Formula: sum(player_stats.rounds_played)', origin: 'builtin' };
   // The FRESH stored rows per metric id — deliberately different from
   // the raw assists column (9): the stored assists value 7 renders, the
@@ -916,12 +916,12 @@ if (inst) await unmount(inst);
 console.log('K. match-subject + identity appendix entries: offered, subject-aware meta line, identity label = the recorded winner');
 {
   const MATCH_SUBJECT_METRIC = {
-    id: 4, name: 'lost_equip', title: 'Lost equipment', scope: 'match', subject: 'match',
+    id: 4, name: 'match_lost_equip', title: 'Lost equipment', scope: 'match', subject: 'match',
     format: 'currency', doc: 'Formula: sum of lost freeze-end equipment', origin: 'builtin',
     expr: 'from round_economy: sum(equip_value)', shortName: '', denominator: '', pluginId: '',
   };
   const IDENTITY_METRIC = {
-    id: 5, name: 'top_fragger', title: 'Top fragger', scope: 'match', subject: 'match',
+    id: 5, name: 'match_top_fragger', title: 'Top fragger', scope: 'match', subject: 'match',
     format: 'identity', doc: 'Formula: argmax(player_stats.kills) — N = the pool',
     origin: 'builtin', expr: 'from player_stats: argmax(kills)',
     shortName: '', denominator: '', pluginId: '',

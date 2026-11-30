@@ -60,7 +60,7 @@ type MatchListPage struct {
 // player's final-side. SortKey addresses either table's columns (the store
 // whitelists it — never interpolate user input).
 //
-// K/D and KDA are deliberately NOT here: the stored `kd` and `kda`
+// K/D and KDA are deliberately NOT here: the stored `match_kd` and `match_kda`
 // metric rows are THE values every surface renders, so a Go-computed copy would be a second
 // presentation of the same number.
 //

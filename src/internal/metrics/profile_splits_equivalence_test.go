@@ -106,11 +106,11 @@ func corpusHumans(t *testing.T, st *store.Store) []string {
 func TestSideSplitSeedEquivalence(t *testing.T) {
 	st := seededStore(t)
 
-	rounds := profileSeedRows(t, st, "side_rounds", "side")
-	winPct := profileSeedRows(t, st, "side_win_pct", "side")
-	adr := profileSeedRows(t, st, "side_adr", "side")
-	kast := profileSeedRows(t, st, "side_kast", "side")
-	kd := profileSeedRows(t, st, "side_kd", "side")
+	rounds := profileSeedRows(t, st, "career_side_rounds", "side")
+	winPct := profileSeedRows(t, st, "career_side_win_pct", "side")
+	adr := profileSeedRows(t, st, "career_side_adr", "side")
+	kast := profileSeedRows(t, st, "career_side_kast", "side")
+	kd := profileSeedRows(t, st, "career_side_kd", "side")
 
 	for _, steamID := range corpusHumans(t, st) {
 		oracle, err := st.GetPlayerSideSplits(steamID)
@@ -173,11 +173,11 @@ func TestMapSplitSeedEquivalence(t *testing.T) {
 	st := seededStore(t)
 	storeCorpusFolds(t, st)
 
-	matches := profileSeedRows(t, st, "map_matches", "map")
-	wins := profileSeedRows(t, st, "map_wins", "map")
-	winPct := profileSeedRows(t, st, "map_win_pct", "map")
-	adr := profileSeedRows(t, st, "map_adr", "map")
-	kd := profileSeedRows(t, st, "map_kd", "map")
+	matches := profileSeedRows(t, st, "career_map_matches", "map")
+	wins := profileSeedRows(t, st, "career_map_wins", "map")
+	winPct := profileSeedRows(t, st, "career_map_win_pct", "map")
+	adr := profileSeedRows(t, st, "career_map_adr", "map")
+	kd := profileSeedRows(t, st, "career_map_kd", "map")
 
 	for _, steamID := range corpusHumans(t, st) {
 		// The retired Maps fold: group the history rows by map.
@@ -259,7 +259,7 @@ func TestMapSplitSeedEquivalence(t *testing.T) {
 // matches, through the production raw run.
 func storeCorpusFolds(t *testing.T, st *store.Store) {
 	t.Helper()
-	for _, name := range []string{"kills", "deaths", "total_damage", "assists"} {
+	for _, name := range []string{"match_kills", "match_deaths", "match_total_damage", "match_assists"} {
 		storeMatchMetric(t, st, name, []int64{1, 2, 3})
 	}
 }

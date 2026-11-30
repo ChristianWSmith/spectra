@@ -263,7 +263,7 @@ func TestGoldenCombatProfileSurfaces(t *testing.T) {
 	// player (GetTrend takes the metric NAME — the retired "hs" button
 	// name is no longer a key).
 	for _, p := range board {
-		for _, metric := range []string{"kd", "hs_pct"} {
+		for _, metric := range []string{"match_kd", "match_hs_pct"} {
 			pts, err := st.GetTrend(p.SteamID, metric)
 			if err != nil {
 				t.Fatalf("GetTrend(%s, %s): %v", p.Name, metric, err)

@@ -261,7 +261,7 @@ func TestTradeRateNoMinimum(t *testing.T) {
 	if err := Compute(st, id, tradeRuleCfg(1000)); err != nil {
 		t.Fatalf("Compute: %v", err)
 	}
-	m, err := st.GetMetricByName("trade_rate")
+	m, err := st.GetMetricByName("match_trade_rate")
 	if err != nil {
 		t.Fatalf("GetMetricByName(trade_rate): %v", err)
 	}

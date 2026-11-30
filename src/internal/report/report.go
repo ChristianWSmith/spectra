@@ -95,7 +95,7 @@ type MetricCells struct {
 	HSPct string
 	KD    string
 	// KDA is w13d's conversion: player.md rendered Go's
-	// (kills+assists)/MAX(deaths,1) here, and the stored `kda` metric
+	// (kills+assists)/MAX(deaths,1) here, and the stored `match_kda` metric
 	// row is that number now (the floored seed closes Q1's edge — a
 	// deathless subject divides by 1 on both sides).
 	KDA string
@@ -138,38 +138,38 @@ var reportMetricSeeds = []struct {
 	seed string
 	fill func(*MetricCells, string)
 }{
-	{seed: "adr", fill: func(c *MetricCells, s string) { c.ADR = s }},
-	{seed: "hs_pct", fill: func(c *MetricCells, s string) { c.HSPct = s }},
-	{seed: "kd", fill: func(c *MetricCells, s string) { c.KD = s }},
-	// w13d: player.md's KDA half — the stored `kda` metric row is the
+	{seed: "match_adr", fill: func(c *MetricCells, s string) { c.ADR = s }},
+	{seed: "match_hs_pct", fill: func(c *MetricCells, s string) { c.HSPct = s }},
+	{seed: "match_kd", fill: func(c *MetricCells, s string) { c.KD = s }},
+	// w13d: player.md's KDA half — the stored `match_kda` metric row is the
 	// number Go's (kills+assists)/MAX(deaths,1) used to print here.
-	{seed: "kda", fill: func(c *MetricCells, s string) { c.KDA = s }},
+	{seed: "match_kda", fill: func(c *MetricCells, s string) { c.KDA = s }},
 	// W3b (design §3.1/§6.1): the converting compound cells' metric
 	// halves — the scoreboard A / Openings / Trades, the player report's
 	// K/D/A A-half, both opening pairs, Trades, Best streak, Enemies
 	// flashed. entry_kills fills EVERY opening/entry K half (the
 	// opening_* twin columns retired with them, 2026-11-18),
 	// entry_deaths every D half.
-	{seed: "assists", fill: func(c *MetricCells, s string) { c.Assists = s }},
-	{seed: "entry_kills", fill: func(c *MetricCells, s string) { c.EntryKills = s }},
-	{seed: "entry_deaths", fill: func(c *MetricCells, s string) { c.EntryDeaths = s }},
-	{seed: "trade_kills", fill: func(c *MetricCells, s string) { c.TradeKills = s }},
-	{seed: "best_streak", fill: func(c *MetricCells, s string) { c.BestStreak = s }},
-	{seed: "enemies_flashed", fill: func(c *MetricCells, s string) { c.EnemiesFlashed = s }},
+	{seed: "match_assists", fill: func(c *MetricCells, s string) { c.Assists = s }},
+	{seed: "match_entry_kills", fill: func(c *MetricCells, s string) { c.EntryKills = s }},
+	{seed: "match_entry_deaths", fill: func(c *MetricCells, s string) { c.EntryDeaths = s }},
+	{seed: "match_trade_kills", fill: func(c *MetricCells, s string) { c.TradeKills = s }},
+	{seed: "match_best_streak", fill: func(c *MetricCells, s string) { c.BestStreak = s }},
+	{seed: "match_enemies_flashed", fill: func(c *MetricCells, s string) { c.EnemiesFlashed = s }},
 	// The count seeds (owner ruling, 2026-11-17): the templates' raw
 	// K / D / MVPs / Rounds / Damage / Utility / Plants / Defuses /
 	// Money reads converted to their stored rows — same canonical
 	// read, same honest dash when a subject has no fresh row.
-	{seed: "kills", fill: func(c *MetricCells, s string) { c.Kills = s }},
-	{seed: "deaths", fill: func(c *MetricCells, s string) { c.Deaths = s }},
-	{seed: "mvps", fill: func(c *MetricCells, s string) { c.MVPs = s }},
-	{seed: "rounds_played", fill: func(c *MetricCells, s string) { c.RoundsPlayed = s }},
-	{seed: "total_damage", fill: func(c *MetricCells, s string) { c.TotalDamage = s }},
-	{seed: "damage_taken", fill: func(c *MetricCells, s string) { c.DamageTaken = s }},
-	{seed: "utility_damage", fill: func(c *MetricCells, s string) { c.UtilityDamage = s }},
-	{seed: "bomb_plants", fill: func(c *MetricCells, s string) { c.BombPlants = s }},
-	{seed: "bomb_defuses", fill: func(c *MetricCells, s string) { c.BombDefuses = s }},
-	{seed: "money_spent_total", fill: func(c *MetricCells, s string) { c.MoneySpent = s }},
+	{seed: "match_kills", fill: func(c *MetricCells, s string) { c.Kills = s }},
+	{seed: "match_deaths", fill: func(c *MetricCells, s string) { c.Deaths = s }},
+	{seed: "match_mvps", fill: func(c *MetricCells, s string) { c.MVPs = s }},
+	{seed: "match_rounds_played", fill: func(c *MetricCells, s string) { c.RoundsPlayed = s }},
+	{seed: "match_total_damage", fill: func(c *MetricCells, s string) { c.TotalDamage = s }},
+	{seed: "match_damage_taken", fill: func(c *MetricCells, s string) { c.DamageTaken = s }},
+	{seed: "match_utility_weapon_damage", fill: func(c *MetricCells, s string) { c.UtilityDamage = s }},
+	{seed: "match_bomb_plants", fill: func(c *MetricCells, s string) { c.BombPlants = s }},
+	{seed: "match_bomb_defuses", fill: func(c *MetricCells, s string) { c.BombDefuses = s }},
+	{seed: "match_money_spent_total", fill: func(c *MetricCells, s string) { c.MoneySpent = s }},
 }
 
 // reportCellDash is what a cell renders when the store carries no fresh

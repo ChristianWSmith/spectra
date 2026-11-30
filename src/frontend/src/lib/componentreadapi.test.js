@@ -12,7 +12,7 @@ import { createReadApi, metricsByMatch } from './componentruntime/readapi.js';
 import * as S from './strings/index.js';
 
 const DEFS = [
-  { id: 1, name: 'adr', scope: 'match' },
+  { id: 1, name: 'match_adr', scope: 'match' },
   { id: 2, name: 'career_adr', scope: 'profile' },
 ];
 
@@ -56,7 +56,7 @@ const row = (subjectKey, value) => ({ metricId: 1, subjectKey, dim: '', value, v
 
 test('a match-grain read for one player is fresh with that player’s value', async () => {
   const { api, calls } = harness({ values: [row('7656', 81.5), row('7657', 60)], states: [{ metricId: 1, state: 'fresh' }] });
-  const r = await api.metric('adr', { match_id: 5, steam_id: '7656' });
+  const r = await api.metric('match_adr', { match_id: 5, steam_id: '7656' });
   assert.deepEqual(calls[0], ['match', 5, [1]]);
   assert.equal(r.state, 'fresh');
   assert.equal(r.value, 81.5);
@@ -87,8 +87,8 @@ test('a metric behind for match A and fresh for match B reads per match', async 
     componentQuery: async () => ({ columns: [], rows: [] }),
   };
   const api = createReadApi({ reads, report: () => {} });
-  const a = await api.metric('adr', { match_id: 5 });
-  const b = await api.metric('adr', { match_id: 6, steam_id: '7656' });
+  const a = await api.metric('match_adr', { match_id: 5 });
+  const b = await api.metric('match_adr', { match_id: 6, steam_id: '7656' });
   assert.equal(a.state, 'behind');
   assert.equal(b.state, 'fresh');
   assert.equal(b.value, 81.5);
@@ -128,7 +128,7 @@ test('a read with no bind keeps the library-wide word', async () => {
 
 test('a unit read without a subject returns every fresh row of the unit', async () => {
   const { api } = harness({ values: [row('a', 1), row('b', 2)], states: [{ metricId: 1, state: 'fresh' }] });
-  const r = await api.metric('adr', { match_id: 5 });
+  const r = await api.metric('match_adr', { match_id: 5 });
   assert.equal(r.state, 'fresh');
   assert.equal(r.value, null);
   assert.deepEqual(r.rows.map((x) => x.value), [1, 2]);
@@ -136,7 +136,7 @@ test('a unit read without a subject returns every fresh row of the unit', async 
 
 test('a player with no row in a covered unit reads no-data, never a zero', async () => {
   const { api } = harness({ values: [row('other', 3)], states: [{ metricId: 1, state: 'fresh' }] });
-  const r = await api.metric('adr', { match_id: 5, steam_id: 'missing' });
+  const r = await api.metric('match_adr', { match_id: 5, steam_id: 'missing' });
   assert.equal(r.state, 'no-data');
   assert.equal(r.value, null);
   assert.deepEqual(r.rows, []);
@@ -144,12 +144,12 @@ test('a player with no row in a covered unit reads no-data, never a zero', async
 
 test('no rows and a behind state reads behind', async () => {
   const { api } = harness({ values: [], states: [{ metricId: 1, state: 'behind' }] });
-  assert.equal((await api.metric('adr', { match_id: 5 })).state, 'behind');
+  assert.equal((await api.metric('match_adr', { match_id: 5 })).state, 'behind');
 });
 
 test('processing wins over a stored row and carries no number', async () => {
   const { api } = harness({ values: [row('a', 9)], states: [{ metricId: 1, state: 'processing' }] });
-  const r = await api.metric('adr', { match_id: 5, steam_id: 'a' });
+  const r = await api.metric('match_adr', { match_id: 5, steam_id: 'a' });
   assert.equal(r.state, 'processing');
   assert.equal(r.value, null);
   assert.deepEqual(r.rows, []);
@@ -157,7 +157,7 @@ test('processing wins over a stored row and carries no number', async () => {
 
 test('a failed metric carries the compute error text', async () => {
   const { api } = harness({ values: [], states: [{ metricId: 1, state: 'failed', error: 'no such column' }] });
-  const r = await api.metric('adr', { match_id: 5 });
+  const r = await api.metric('match_adr', { match_id: 5 });
   assert.equal(r.state, 'failed');
   assert.equal(r.error, 'no such column');
 });
@@ -180,15 +180,15 @@ test('an unknown metric rejects and is reported to the frame once', async () => 
 
 test('an unbound (library-wide) read is refused, never served career values', async () => {
   const { api, calls, reported } = harness();
-  await assert.rejects(api.metric('adr'), { message: S.components.metricLibraryUnavailable });
-  await assert.rejects(api.metric('adr', {}), { message: S.components.metricLibraryUnavailable });
+  await assert.rejects(api.metric('match_adr'), { message: S.components.metricLibraryUnavailable });
+  await assert.rejects(api.metric('match_adr', {}), { message: S.components.metricLibraryUnavailable });
   assert.deepEqual(calls, [], 'no stored read was issued');
   assert.equal(reported.length, 2);
 });
 
 test('a round-grain read takes the stored rows of that round only', async () => {
   const { api, calls } = harness({ values: [row('ct', 4)], states: [{ metricId: 1, state: 'fresh' }] });
-  const r = await api.metric('adr', { match_id: 5, round: 3 });
+  const r = await api.metric('match_adr', { match_id: 5, round: 3 });
   assert.deepEqual(calls[0], ['round', 5, 3, [1]], 'the round read, not the match read');
   assert.equal(r.state, 'fresh');
   assert.deepEqual(r.rows.map((x) => [x.subject, x.value]), [['ct', 4]]);
@@ -196,7 +196,7 @@ test('a round-grain read takes the stored rows of that round only', async () => 
 
 test('a round read without its match is refused', async () => {
   const { api, reported } = harness();
-  await assert.rejects(api.metric('adr', { round: 3 }), { message: S.fill(S.components.bindUnset, { name: 'match_id' }) });
+  await assert.rejects(api.metric('match_adr', { round: 3 }), { message: S.fill(S.components.bindUnset, { name: 'match_id' }) });
   assert.equal(reported.length, 1);
 });
 
@@ -315,8 +315,8 @@ test('two concurrent identical state reads share one backend call', async () => 
     return gate.promise;
   };
   const api = createReadApi({ reads, report: () => {} });
-  const a = api.metric('adr', { match_id: 5 });
-  const b = api.metric('adr', { match_id: 5 });
+  const a = api.metric('match_adr', { match_id: 5 });
+  const b = api.metric('match_adr', { match_id: 5 });
   gate.resolve([{ metricId: 1, state: 'fresh' }]);
   const [ra, rb] = await Promise.all([a, b]);
   assert.equal(calls.getMetricStates, 1);
@@ -327,15 +327,15 @@ test('two concurrent identical state reads share one backend call', async () => 
 test('state reads for different units do not dedupe', async () => {
   const { reads, calls } = countingReads();
   const api = createReadApi({ reads, report: () => {} });
-  await Promise.all([api.metric('adr', { match_id: 5 }), api.metric('adr', { match_id: 6 })]);
+  await Promise.all([api.metric('match_adr', { match_id: 5 }), api.metric('match_adr', { match_id: 6 })]);
   assert.equal(calls.getMetricStates, 2);
 });
 
 test('a state read is not remembered once it has settled (no TTL)', async () => {
   const { reads, calls } = countingReads();
   const api = createReadApi({ reads, report: () => {} });
-  await api.metric('adr', { match_id: 5 });
-  await api.metric('adr', { match_id: 5 });
+  await api.metric('match_adr', { match_id: 5 });
+  await api.metric('match_adr', { match_id: 5 });
   assert.equal(calls.getMetricStates, 2);
 });
 
@@ -349,8 +349,8 @@ test('a rejected state read is not cached: the next read asks the backend again'
   };
   const reported = [];
   const api = createReadApi({ reads, report: (e) => reported.push(e.message) });
-  await assert.rejects(api.metric('adr', { match_id: 5 }), { message: 'boom' });
-  const r = await api.metric('adr', { match_id: 5 });
+  await assert.rejects(api.metric('match_adr', { match_id: 5 }), { message: 'boom' });
+  const r = await api.metric('match_adr', { match_id: 5 });
   assert.equal(attempts, 2);
   assert.equal(r.state, 'no-data');
   assert.deepEqual(reported, ['boom']);
@@ -364,8 +364,8 @@ test('concurrent callers of a rejected read all see the rejection, then the entr
     return gate.promise;
   };
   const api = createReadApi({ reads, report: () => {} });
-  const a = api.metric('adr', { match_id: 5 });
-  const b = api.metric('adr', { match_id: 5 });
+  const a = api.metric('match_adr', { match_id: 5 });
+  const b = api.metric('match_adr', { match_id: 5 });
   gate.reject(new Error('down'));
   await assert.rejects(a, { message: 'down' });
   await assert.rejects(b, { message: 'down' });
@@ -379,14 +379,14 @@ test('metricsByMatch: one series read, one state read per match, no per-metric v
   ];
   const states = { 5: [{ metricId: 1, state: 'fresh' }], 6: [{ metricId: 1, state: 'fresh' }] };
   const { reads, calls } = countingReads({ series, statesOf: (scope, id) => states[id] || [] });
-  const out = await metricsByMatch(reads, '7656', ['adr'], [5, 6]);
+  const out = await metricsByMatch(reads, '7656', ['match_adr'], [5, 6]);
   assert.equal(calls.getMetricSeries, 1);
   assert.equal(calls.getMetricStates, 2);
   assert.equal(calls.getMetricValuesForMatch, undefined);
-  assert.equal(out.get(5).get('adr').value, 81.5);
-  assert.equal(out.get(6).get('adr').value, 60);
-  assert.equal(out.get(5).get('adr').state, 'fresh');
-  assert.deepEqual(out.get(5).get('adr').rows, [{ subject: '7656', dim: '', value: 81.5, valueKey: '' }]);
+  assert.equal(out.get(5).get('match_adr').value, 81.5);
+  assert.equal(out.get(6).get('match_adr').value, 60);
+  assert.equal(out.get(5).get('match_adr').state, 'fresh');
+  assert.deepEqual(out.get(5).get('match_adr').rows, [{ subject: '7656', dim: '', value: 81.5, valueKey: '' }]);
 });
 
 test('metricsByMatch states match metric(): processing, failed, behind and no-data', async () => {
@@ -398,19 +398,19 @@ test('metricsByMatch states match metric(): processing, failed, behind and no-da
     8: [{ metricId: 1, state: 'no-data' }],
   };
   const { reads } = countingReads({ series, statesOf: (scope, id) => table[id] || [] });
-  const out = await metricsByMatch(reads, '7656', ['adr'], [5, 6, 7, 8]);
-  assert.equal(out.get(5).get('adr').state, 'processing');
-  assert.equal(out.get(6).get('adr').state, 'failed');
-  assert.equal(out.get(6).get('adr').error, 'bad');
-  assert.equal(out.get(7).get('adr').state, 'behind');
-  assert.equal(out.get(8).get('adr').state, 'no-data');
-  assert.equal(out.get(8).get('adr').value, null);
+  const out = await metricsByMatch(reads, '7656', ['match_adr'], [5, 6, 7, 8]);
+  assert.equal(out.get(5).get('match_adr').state, 'processing');
+  assert.equal(out.get(6).get('match_adr').state, 'failed');
+  assert.equal(out.get(6).get('match_adr').error, 'bad');
+  assert.equal(out.get(7).get('match_adr').state, 'behind');
+  assert.equal(out.get(8).get('match_adr').state, 'no-data');
+  assert.equal(out.get(8).get('match_adr').value, null);
 });
 
 test('metricsByMatch with no metrics or no matches never calls the backend', async () => {
   const { reads, calls } = countingReads();
   const a = await metricsByMatch(reads, '7656', [], [5]);
-  const b = await metricsByMatch(reads, '7656', ['adr'], []);
+  const b = await metricsByMatch(reads, '7656', ['match_adr'], []);
   assert.equal(calls.getMetricSeries, undefined);
   assert.equal(calls.getMetricStates, undefined);
   assert.deepEqual([...a.get(5)], []);

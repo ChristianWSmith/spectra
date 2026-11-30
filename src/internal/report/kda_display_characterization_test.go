@@ -11,7 +11,7 @@ import (
 )
 
 // TestKDAZeroDeathDisplay pins the KDA cell's full display chain as a
-// Phase 0 characterization (metrics-expansion ME1): the seeded `kda`
+// Phase 0 characterization (metrics-expansion ME1): the seeded `match_kda`
 // metric as the PRODUCTION sweep computes it over seedMatch's fixture,
 // read back through MetricCells, rendered by player.md. seedMatch's
 // player A00 is the zero-death corner (10 kills + 1 assist, 0 deaths),
@@ -37,7 +37,7 @@ func TestKDAZeroDeathDisplay(t *testing.T) {
 
 	// Stored kda value for the zero-death subject, straight from the
 	// canonical read the report itself uses.
-	kdaDef, err := st.GetMetricByName("kda")
+	kdaDef, err := st.GetMetricByName("match_kda")
 	if err != nil {
 		t.Fatalf("GetMetricByName(kda): %v", err)
 	}

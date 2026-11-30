@@ -16,20 +16,20 @@
 
   // The metrics read for the weapon rows. Only the rates are shown; the counts pick the top rows.
   const SEEDS = [
-    'weapon_kills',
-    'weapon_damage',
-    'weapon_headshots',
-    'weapon_hs_pct',
-    'weapon_shots',
-    'weapon_hits',
-    'weapon_accuracy',
+    'career_weapon_kills',
+    'career_weapon_damage',
+    'career_weapon_headshots',
+    'career_weapon_hs_pct',
+    'career_weapon_shots',
+    'career_weapon_hits',
+    'career_weapon_accuracy',
   ];
-  const SHOWN = ['weapon_hs_pct', 'weapon_accuracy'];
+  const SHOWN = ['career_weapon_hs_pct', 'career_weapon_accuracy'];
   const LABEL = {
-    weapon_hs_pct: S.profiles.thHsPct,
-    weapon_accuracy: S.profiles.thAccuracy,
+    career_weapon_hs_pct: S.profiles.thHsPct,
+    career_weapon_accuracy: S.profiles.thAccuracy,
   };
-  const HIT = 'weapon_hit_location';
+  const HIT = 'career_weapon_hit_location';
   const TOP = 8;
   // The stored body hit groups as columns: [stored name, catalog label]. The Generic and
   // Unknown groups are not surfaced.
@@ -46,8 +46,8 @@
   // name asc. The stack's last entry is the primary key (see sortRows).
   const DEFAULT_SORT = [
     { key: 'weapon', desc: false },
-    { key: 'weapon_damage', desc: true },
-    { key: 'weapon_kills', desc: true },
+    { key: 'career_weapon_damage', desc: true },
+    { key: 'career_weapon_kills', desc: true },
   ];
   // The header sort the reader picked; it orders the rows already chosen.
   let sortStack = $state(DEFAULT_SORT);

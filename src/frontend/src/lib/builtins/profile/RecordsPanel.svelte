@@ -11,7 +11,7 @@
   let { spectra, context } = $props();
   const steamId = $derived(context.steamId);
 
-  const RECORDS = ['record_most_kills', 'record_highest_kd', 'record_most_clutch_wins', 'record_longest_win_streak', 'record_opening_success'];
+  const RECORDS = ['career_record_most_kills', 'career_record_highest_kd', 'career_record_most_clutch_wins', 'career_record_longest_win_streak', 'career_record_opening_success'];
   // The match companion of each record: the same name with the _match suffix.
   const MATCHES = RECORDS.map((name) => `${name}_match`);
 

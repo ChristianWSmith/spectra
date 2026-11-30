@@ -11,20 +11,20 @@
 
   // The shown rows, in DESIGN order.
   const ROWS = [
-    'aim_ttd_ms',
-    'aim_ttk_ms',
-    'aim_ttfs_ms',
-    'aim_crosshair_median_deg',
-    'aim_crosshair_spread_deg',
-    'aim_accuracy',
-    'aim_head_accuracy',
-    'aim_spray_accuracy',
-    'aim_spotted_accuracy',
-    'aim_spotted_head_accuracy',
-    'counter_strafe_rate',
+    'career_aim_ttd_ms',
+    'career_aim_ttk_ms',
+    'career_aim_ttfs_ms',
+    'career_aim_crosshair_median_deg',
+    'career_aim_crosshair_spread_deg',
+    'career_aim_accuracy',
+    'career_aim_head_accuracy',
+    'career_aim_spray_accuracy',
+    'career_aim_spotted_accuracy',
+    'career_aim_spotted_head_accuracy',
+    'career_counter_strafe_rate',
   ];
   // The by-weapon rows: one table under the cards, a row per weapon (the dim).
-  const BY_WEAPON = ['aim_ttd_ms_by_weapon', 'aim_ttk_ms_by_weapon'];
+  const BY_WEAPON = ['career_aim_ttd_ms_by_weapon', 'career_aim_ttk_ms_by_weapon'];
 
   const table = splitTable(() => ({ spectra, steamId, seeds: [...ROWS, ...BY_WEAPON] }));
   const sweep = table.sweep;
@@ -34,13 +34,13 @@
 
   // The unit each row shows after its value (the catalog titles carry none).
   const UNITS = {
-    aim_ttd_ms: ' ms',
-    aim_ttk_ms: ' ms',
-    aim_ttfs_ms: ' ms',
-    aim_crosshair_median_deg: '°',
-    aim_crosshair_spread_deg: '°',
-    aim_ttd_ms_by_weapon: ' ms',
-    aim_ttk_ms_by_weapon: ' ms',
+    career_aim_ttd_ms: ' ms',
+    career_aim_ttk_ms: ' ms',
+    career_aim_ttfs_ms: ' ms',
+    career_aim_crosshair_median_deg: '°',
+    career_aim_crosshair_spread_deg: '°',
+    career_aim_ttd_ms_by_weapon: ' ms',
+    career_aim_ttk_ms_by_weapon: ' ms',
   };
   // The weapons with a by-weapon value, by name.
   const weapons = $derived(dimsOf(reads, BY_WEAPON).sort(compareAsc));

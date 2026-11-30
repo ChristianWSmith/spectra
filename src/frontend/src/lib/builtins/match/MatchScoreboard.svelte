@@ -17,28 +17,28 @@
   import { DASH, isSteam } from 'spectra/helpers';
   // The columns, in their order, all shown (no column toggles).
   const SCOREBOARD_COLUMNS = [
-    ['kills', S.match.scoreK, 'int'],
-    ['deaths', S.match.scoreD, 'int'],
-    ['assists', S.match.scoreA, 'int'],
-    ['total_damage', S.match.scoreDmg, 'int'],
-    ['utility_damage', S.match.scoreUtil, 'int'],
-    ['adr', S.match.colAdr, 'float1'],
-    ['kast', S.match.scoreKast, 'percent'],
-    ['hs_pct', S.match.scoreHs, 'percent'],
-    ['kd', S.match.scoreKd, 'float2'],
-    ['kda', S.match.scoreKda, 'float2'],
-    ['plus_minus', S.match.scorePm, 'signed'],
+    ['match_kills', S.match.scoreK, 'int'],
+    ['match_deaths', S.match.scoreD, 'int'],
+    ['match_assists', S.match.scoreA, 'int'],
+    ['match_total_damage', S.match.scoreDmg, 'int'],
+    ['match_utility_weapon_damage', S.match.scoreUtil, 'int'],
+    ['match_adr', S.match.colAdr, 'float1'],
+    ['match_kast', S.match.scoreKast, 'percent'],
+    ['match_hs_pct', S.match.scoreHs, 'percent'],
+    ['match_kd', S.match.scoreKd, 'float2'],
+    ['match_kda', S.match.scoreKda, 'float2'],
+    ['match_plus_minus', S.match.scorePm, 'signed'],
     ['side_won_pct', S.match.scoreSideWon, 'percent'],
-    ['two_k', S.match.score2k, 'int'],
-    ['three_k', S.match.score3k, 'int'],
-    ['four_k', S.match.score4k, 'int'],
-    ['five_k', S.match.score5k, 'int'],
-    ['entry_rate', S.match.scoreEntry, 'percent'],
-    ['entry_kills', S.match.scoreOpenK, 'int'],
-    ['entry_deaths', S.match.scoreOpenD, 'int'],
-    ['entry_plus_minus', S.match.scoreOpenPm, 'int'],
-    ['trade_kills', S.match.scoreTrade, 'int'],
-    ['best_streak', S.match.scoreStreak, 'int'],
+    ['match_two_k', S.match.score2k, 'int'],
+    ['match_three_k', S.match.score3k, 'int'],
+    ['match_four_k', S.match.score4k, 'int'],
+    ['match_five_k', S.match.score5k, 'int'],
+    ['match_entry_rate', S.match.scoreEntry, 'percent'],
+    ['match_entry_kills', S.match.scoreOpenK, 'int'],
+    ['match_entry_deaths', S.match.scoreOpenD, 'int'],
+    ['match_entry_plus_minus', S.match.scoreOpenPm, 'int'],
+    ['match_trade_kills', S.match.scoreTrade, 'int'],
+    ['match_best_streak', S.match.scoreStreak, 'int'],
   ];
 
   // Match scoreboard: one block per team, the default layout (DESIGN 6.5). The
@@ -54,7 +54,7 @@
 
   const COLUMNS = SCOREBOARD_COLUMNS.map(([metric, label, format]) => ({ metric, label, format }));
   // The columns whose DESIGN wording says lower is better: their best value is the lowest.
-  const LOWER_IS_BETTER = new Set(['deaths', 'entry_deaths']);
+  const LOWER_IS_BETTER = new Set(['match_deaths', 'match_entry_deaths']);
   // A side-only column has no whole-match value: under Both sides it shows a dash, and under CT or T its
   // value is the side's own (SIDE_VALUE). It has no metric read of its own.
   const SIDE_ONLY = new Set(['side_won_pct']);
@@ -66,22 +66,22 @@
   // player's rounds on that side; K/D and KDA divide by at least one death, as the match metrics do.
   // A column with no entry has no per-side value, so under CT or T its cells are dashes.
   const SIDE_VALUE = {
-    kills: (g) => g('match_side_kills'),
-    deaths: (g) => g('match_side_deaths'),
-    assists: (g) => g('match_side_assists'),
-    total_damage: (g) => g('match_side_dmg'),
-    plus_minus: (g) => g('match_side_plus_minus'),
-    adr: (g) => ratio(g('match_side_dmg'), g('match_side_rounds')),
-    kast: (g) => ratio(g('match_side_kast'), g('match_side_rounds')),
-    kd: (g) => perDeath(g('match_side_kills'), g('match_side_deaths')),
-    kda: (g) => perDeath(sum2(g('match_side_kills'), g('match_side_assists')), g('match_side_deaths')),
+    match_kills: (g) => g('match_side_kills'),
+    match_deaths: (g) => g('match_side_deaths'),
+    match_assists: (g) => g('match_side_assists'),
+    match_total_damage: (g) => g('match_side_dmg'),
+    match_plus_minus: (g) => g('match_side_plus_minus'),
+    match_adr: (g) => ratio(g('match_side_dmg'), g('match_side_rounds')),
+    match_kast: (g) => ratio(g('match_side_kast'), g('match_side_rounds')),
+    match_kd: (g) => perDeath(g('match_side_kills'), g('match_side_deaths')),
+    match_kda: (g) => perDeath(sum2(g('match_side_kills'), g('match_side_assists')), g('match_side_deaths')),
     side_won_pct: (g) => ratio(g('match_side_won'), g('match_side_rounds')),
   };
   const SIDE_INPUTS = {
-    adr: ['match_side_dmg', 'match_side_rounds'],
-    kast: ['match_side_kast', 'match_side_rounds'],
-    kd: ['match_side_kills', 'match_side_deaths'],
-    kda: ['match_side_kills', 'match_side_assists', 'match_side_deaths'],
+    match_adr: ['match_side_dmg', 'match_side_rounds'],
+    match_kast: ['match_side_kast', 'match_side_rounds'],
+    match_kd: ['match_side_kills', 'match_side_deaths'],
+    match_kda: ['match_side_kills', 'match_side_assists', 'match_side_deaths'],
     side_won_pct: ['match_side_won', 'match_side_rounds'],
   };
   const ratio = (n, d) => (n == null || !d ? null : n / d);
@@ -89,7 +89,7 @@
   const sum2 = (a, b) => (a == null || b == null ? null : a + b);
 
   let data = $state(null);
-  let sortStack = $state([{ key: 'kills', desc: true }]);
+  let sortStack = $state([{ key: 'match_kills', desc: true }]);
   let sideFilter = $state('both');
   const sortKey = $derived(sortStack[sortStack.length - 1].key);
   const sortDesc = $derived(sortStack[sortStack.length - 1].desc);
@@ -152,7 +152,7 @@
   $effect(() =>
     whileCurrent((isCurrent) => {
       const matchId = context.matchId;
-      sortStack = [{ key: 'kills', desc: true }];
+      sortStack = [{ key: 'match_kills', desc: true }];
       sideFilter = 'both';
       // A failed read goes to the frame banner (the default sink of spectra.loadThen).
       spectra.loadThen(isCurrent, load(matchId), (d) => {

@@ -130,11 +130,11 @@ func TestZoneKillsAndDeathsByHullThenNearestOrigin(t *testing.T) {
 	seedZoneFixture(t, path)
 
 	wantKills := map[string]float64{"Bombsite A": 1, "Middle": 1, "Long Jump": 2, "unplaced": 1}
-	if got := runZoneSeed(t, st, "zone_kills"); !sameDims(got, wantKills) {
+	if got := runZoneSeed(t, st, "career_zone_kills"); !sameDims(got, wantKills) {
 		t.Errorf("zone_kills = %v, want %v", got, wantKills)
 	}
 	wantDeaths := map[string]float64{"Bombsite A": 1, "Middle": 1, "Long Jump": 1}
-	if got := runZoneSeed(t, st, "zone_deaths"); !sameDims(got, wantDeaths) {
+	if got := runZoneSeed(t, st, "career_zone_deaths"); !sameDims(got, wantDeaths) {
 		t.Errorf("zone_deaths = %v, want %v", got, wantDeaths)
 	}
 }
@@ -158,7 +158,7 @@ func TestZoneKillsUseKillerDeathsUseVictim(t *testing.T) {
 	// Seq 1 is the only kill of the subject whose killer is in the box and
 	// whose victim is near Middle; the kill metric must see Bombsite A and
 	// not Middle for it.
-	kills := runZoneSeed(t, st, "zone_kills")
+	kills := runZoneSeed(t, st, "career_zone_kills")
 	if kills["Bombsite A"] != 1 {
 		t.Errorf("zone_kills Bombsite A = %v, want 1 (killer position)", kills["Bombsite A"])
 	}
@@ -170,7 +170,7 @@ func TestZoneKillsUseKillerDeathsUseVictim(t *testing.T) {
 	// Deaths: seq 4 has the victim inside the box while its killer is
 	// elsewhere (the other player's kill); seq 5 has the victim at Middle
 	// with its killer at the origin. Only victim positions count.
-	deaths := runZoneSeed(t, st, "zone_deaths")
+	deaths := runZoneSeed(t, st, "career_zone_deaths")
 	if deaths["Bombsite A"] != 1 || deaths["Middle"] != 1 {
 		t.Errorf("zone_deaths = %v, want Bombsite A 1 and Middle 1 (victim position)", deaths)
 	}
@@ -207,7 +207,7 @@ func TestZoneNoHullFallsBackToNearestOrigin(t *testing.T) {
 			t.Fatalf("seed %q: %v", q, err)
 		}
 	}
-	got := runZoneSeedFor(t, st, "zone_kills", subject)
+	got := runZoneSeedFor(t, st, "career_zone_kills", subject)
 	want := map[string]float64{"Only": 1, "Far": 1, "unplaced": 1}
 	if !sameDims(got, want) {
 		t.Errorf("zone_kills without hulls = %v, want %v", got, want)
@@ -260,7 +260,7 @@ func TestZoneOverlapPicksNearestCentroid(t *testing.T) {
 			t.Fatalf("seed %q: %v", q, err)
 		}
 	}
-	got := runZoneSeedFor(t, st, "zone_kills", subject)
+	got := runZoneSeedFor(t, st, "career_zone_kills", subject)
 	want := map[string]float64{"Bravo": 1}
 	if !sameDims(got, want) {
 		t.Errorf("zone_kills with overlapping hulls = %v, want %v (nearest centroid, not origin)", got, want)
@@ -311,11 +311,11 @@ func TestZoneWholeMapFallback(t *testing.T) {
 			t.Fatalf("seed %q: %v", q, err)
 		}
 	}
-	kills := runZoneSeedFor(t, st, "zone_kills", subject)
+	kills := runZoneSeedFor(t, st, "career_zone_kills", subject)
 	if want := map[string]float64{"Whole map": 1, "unplaced": 1}; !sameDims(kills, want) {
 		t.Errorf("zone_kills on a zoneless map = %v, want %v", kills, want)
 	}
-	deaths := runZoneSeedFor(t, st, "zone_deaths", subject)
+	deaths := runZoneSeedFor(t, st, "career_zone_deaths", subject)
 	if want := map[string]float64{"Whole map": 1, "unplaced": 1}; !sameDims(deaths, want) {
 		t.Errorf("zone_deaths on a zoneless map = %v, want %v", deaths, want)
 	}

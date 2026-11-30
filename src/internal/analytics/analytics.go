@@ -10,7 +10,7 @@
 // with ONE stored exception: the
 // trade-opportunity counts (tradeopps.go) are derived here at analyze
 // time, stored in match_trade_opps, and read back only as metric rows
-// (`missed_trades` / `trade_rate` over that source).
+// (`missed_trades` / `match_trade_rate` over that source).
 //
 // # Documented v1 limitations (heuristics need UI badges)
 //

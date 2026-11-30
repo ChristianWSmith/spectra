@@ -231,7 +231,7 @@
   $effect(() => {
     id;
     let live = true;
-    getScoreboard(id, 'kills', true)
+    getScoreboard(id, 'match_kills', true)
       .then((sb) => {
         // The ONE place this view's roster rows enter: listedPlayers
         // (lib/players.js — the canonical client-side bot filter; the

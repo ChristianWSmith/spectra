@@ -27,14 +27,14 @@ func TestGateSQLRefusals(t *testing.T) {
 		{"table not on the allowlist", "SELECT * FROM players JOIN jobs ON 1", `metrics can't read "jobs"`},
 		{"raw payload table", "SELECT * FROM saved_queries", `metrics can't read "saved_queries"`},
 		{"sqlite table", "SELECT * FROM sqlite_master", `metrics can't read "sqlite_master"`},
-		{"metric() to a missing metric", "SELECT * FROM metric('kills') k, metric('nope') n", `unknown metric reference "nope"`},
+		{"metric() to a missing metric", "SELECT * FROM metric('match_kills') k, metric('nope') n", `unknown metric reference "nope"`},
 		{"positional bind", "SELECT * FROM players WHERE steam_id = ?", "bind ? isn't available"},
 		{"unreserved named bind", "SELECT * FROM players WHERE steam_id = :who", "bind :who isn't available"},
 		{"reserved bind not supplied", "SELECT * FROM players WHERE steam_id = :steam_id", "bind :steam_id isn't supplied"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			_, perr, err := GateSQL(c.q, lookupOf("kills"), nil)
+			_, perr, err := GateSQL(c.q, lookupOf("match_kills"), nil)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -54,8 +54,8 @@ func TestGateSQLRefusals(t *testing.T) {
 // TestGateSQLAccepts pins the accepted shape: touched tables, refs, and the
 // reserved binds the engine supplies.
 func TestGateSQLAccepts(t *testing.T) {
-	q := "WITH k AS (SELECT steam_id, kills FROM player_stats WHERE match_id = :match_id) SELECT k.steam_id, k.kills / m.value FROM k, metric('rounds_played') m, players p WHERE p.steam_id = k.steam_id"
-	g, perr, err := GateSQL(q, lookupOf("rounds_played"), map[string]bool{":match_id": true})
+	q := "WITH k AS (SELECT steam_id, kills FROM player_stats WHERE match_id = :match_id) SELECT k.steam_id, k.kills / m.value FROM k, metric('match_rounds_played') m, players p WHERE p.steam_id = k.steam_id"
+	g, perr, err := GateSQL(q, lookupOf("match_rounds_played"), map[string]bool{":match_id": true})
 	if err != nil || perr != nil {
 		t.Fatalf("refused: %v %v", perr, err)
 	}
@@ -64,7 +64,7 @@ func TestGateSQLAccepts(t *testing.T) {
 	if !reflect.DeepEqual(g.Touched, []string{"metric_values", "player_stats", "players"}) {
 		t.Fatalf("touched = %v", g.Touched)
 	}
-	if len(g.Refs) != 1 || g.Refs[0].Name != "rounds_played" {
+	if len(g.Refs) != 1 || g.Refs[0].Name != "match_rounds_played" {
 		t.Fatalf("refs = %+v", g.Refs)
 	}
 	boom := errors.New("catalog down")

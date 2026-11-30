@@ -112,7 +112,7 @@ func TestClutchRowsFixture(t *testing.T) {
 
 	// The clutch family (round-grain, binds :round) must agree with the rows.
 	var fam string
-	if err := s.db.QueryRow(`SELECT run_expr FROM metrics WHERE name = 'clutch'`).Scan(&fam); err != nil {
+	if err := s.db.QueryRow(`SELECT run_expr FROM metrics WHERE name = 'raw_round_clutch'`).Scan(&fam); err != nil {
 		t.Fatalf("clutch family: %v", err)
 	}
 	famRows, err := s.db.Query(fam, sql.Named("match_id", id), sql.Named("round", 1))
@@ -144,13 +144,13 @@ func TestClutchRowsFixture(t *testing.T) {
 
 	// The six clutch metrics (inline SQL over every round) equal the rows.
 	want := map[string]map[string]float64{
-		"clutches":          {"A": 1, "B": 1},
+		"match_clutches":    {"A": 1, "B": 1},
 		"match_clutch_wins": {"A": 1, "B": 0},
 		// Each subject has 1 clutch situation (clutches above): A won it, B lost it (no minimum).
-		"clutch_win_rate":  {"A": 1, "B": 0},
-		"clutch_avg_size":  {"A": 2, "B": 1},
-		"clutch_avg_hp":    {"A": 100, "B": 0},
-		"clutch_avg_equip": {"A": 4000, "B": 3000},
+		"match_clutch_win_rate":  {"A": 1, "B": 0},
+		"match_clutch_avg_size":  {"A": 2, "B": 1},
+		"match_clutch_avg_hp":    {"A": 100, "B": 0},
+		"match_clutch_avg_equip": {"A": 4000, "B": 3000},
 	}
 	for name, subjects := range want {
 		gotVals := clutchMetric(t, s, name, id)
@@ -213,7 +213,7 @@ func TestXvYRosterRule(t *testing.T) {
 	seedAliveRosterFixture(t, s, id)
 
 	var expr string
-	if err := s.db.QueryRow(`SELECT run_expr FROM metrics WHERE name = 'xvy'`).Scan(&expr); err != nil {
+	if err := s.db.QueryRow(`SELECT run_expr FROM metrics WHERE name = 'raw_round_xvy'`).Scan(&expr); err != nil {
 		t.Fatalf("xvy: %v", err)
 	}
 	want := map[int]map[string]int{
@@ -291,13 +291,13 @@ func TestClutchesTableGone(t *testing.T) {
 	}
 	defer func() { _ = s.Close() }()
 	var n int
-	if err := s.db.QueryRow(`SELECT COUNT(*) FROM pragma_table_info('clutches')`).Scan(&n); err != nil {
+	if err := s.db.QueryRow(`SELECT COUNT(*) FROM pragma_table_info('match_clutches')`).Scan(&n); err != nil {
 		t.Fatalf("pragma_table_info: %v", err)
 	}
 	if n != 0 {
 		t.Errorf("clutches table has %d columns, want the table dropped", n)
 	}
-	if err := s.db.QueryRow(`SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'clutches'`).Scan(&n); err != nil {
+	if err := s.db.QueryRow(`SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'match_clutches'`).Scan(&n); err != nil {
 		t.Fatalf("sqlite_master: %v", err)
 	}
 	if n != 0 {

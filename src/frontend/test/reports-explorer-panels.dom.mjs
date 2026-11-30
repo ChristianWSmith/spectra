@@ -33,8 +33,8 @@ const viewstate = await import(pathToFileURL(h.bundle(resolve('src/lib/viewstate
 
 // --- the scripted backend -----------------------------------------------------
 const DEFS = [
-  { id: 1, name: 'kills', title: 'Kills', scope: 'match', subject: 'player', format: 'int', expr: 'kills' },
-  { id: 2, name: 'top_fragger', title: 'Top fragger', scope: 'match', subject: 'player', format: 'identity', expr: 'argmax' },
+  { id: 1, name: 'match_kills', title: 'Kills', scope: 'match', subject: 'player', format: 'int', expr: 'match_kills' },
+  { id: 2, name: 'match_top_fragger', title: 'Top fragger', scope: 'match', subject: 'player', format: 'identity', expr: 'argmax' },
 ];
 const STATES = [
   { metricId: 1, state: 'fresh', error: '' },

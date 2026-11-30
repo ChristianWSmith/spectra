@@ -101,7 +101,7 @@ func TestGetPlayerSideSplits(t *testing.T) {
 // StartSide (the first counted round's freeze-end sample) — and a match
 // with no stored samples yields StartSide "" rather than a guess. It
 // also carries W3a's metric-backed A half: the K/D/A triple's assists
-// cell is a stored `assists` metric row (nil without one, the stored
+// cell is a stored `match_assists` metric row (nil without one, the stored
 // value with one), never the raw ps.assists select it replaced.
 func TestGetPlayerHistoryStartSide(t *testing.T) {
 	s := openMem(t)
@@ -140,14 +140,14 @@ func TestGetPlayerHistoryStartSide(t *testing.T) {
 	}
 
 	// W3a — the A half of the K/D/A triple is METRIC-backed: the raw
-	// ps.assists select is gone, so with no stored `assists` row the cell
+	// ps.assists select is gone, so with no stored `match_assists` row the cell
 	// is the honest nil (*float64 → the profile's "—"), never the raw
 	// integer it used to carry.
 	if rows[0].Assists != nil {
 		t.Errorf("assists = %v, want nil with no stored metric row (the profile's —)", *rows[0].Assists)
 	}
 	// …and the fill reads the stored row exactly like ADR/KAST do.
-	seedFreshMetricValue(t, s, "assists", "100", id, 4)
+	seedFreshMetricValue(t, s, "match_assists", "100", id, 4)
 	rows, err = s.GetPlayerHistory("100")
 	if err != nil {
 		t.Fatalf("GetPlayerHistory (after seeding assists): %v", err)
@@ -156,7 +156,7 @@ func TestGetPlayerHistoryStartSide(t *testing.T) {
 		t.Fatalf("history = %+v, want 1 row", rows)
 	}
 	if rows[0].Assists == nil || *rows[0].Assists != 4 {
-		t.Errorf("assists = %v, want 4 (the stored `assists` metric row)", rows[0].Assists)
+		t.Errorf("assists = %v, want 4 (the stored `match_assists` metric row)", rows[0].Assists)
 	}
 
 	// No stored samples at all → StartSide stays "" (no guess).

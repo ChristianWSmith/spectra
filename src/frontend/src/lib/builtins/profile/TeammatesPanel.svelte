@@ -13,9 +13,9 @@
   let { spectra, context } = $props();
   const steamId = $derived(context.steamId);
 
-  const WITH = 'teammate_win_with';
-  const WITHOUT = 'teammate_win_without';
-  const TOGETHER = 'teammate_matches';
+  const WITH = 'career_teammate_win_with';
+  const WITHOUT = 'career_teammate_win_without';
+  const TOGETHER = 'career_teammate_matches';
   const SEEDS = [WITH, WITHOUT, TOGETHER];
   const PAGE = 10;
 

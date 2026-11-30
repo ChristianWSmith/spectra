@@ -393,10 +393,10 @@ func TestSaveExtractedRoundtrip(t *testing.T) {
 	}
 
 	// The scoreboard fold cells read stored metric values (not player_stats columns).
-	insertSeedMetricValue(t, s, "kills", "100", id, 10, true)
-	insertSeedMetricValue(t, s, "deaths", "100", id, 0, true)
-	insertSeedMetricValue(t, s, "assists", "100", id, 2, true)
-	insertSeedMetricValue(t, s, "adr", "100", id, 60, true)
+	insertSeedMetricValue(t, s, "match_kills", "100", id, 10, true)
+	insertSeedMetricValue(t, s, "match_deaths", "100", id, 0, true)
+	insertSeedMetricValue(t, s, "match_assists", "100", id, 2, true)
+	insertSeedMetricValue(t, s, "match_adr", "100", id, 60, true)
 	board, err := s.GetScoreboard(id, "", false)
 	if err != nil {
 		t.Fatalf("GetScoreboard: %v", err)
@@ -408,7 +408,7 @@ func TestSaveExtractedRoundtrip(t *testing.T) {
 	if alice.SteamID != "100" || alice.Name != "alice" || alice.Side != "ct" || alice.IsBot {
 		t.Errorf("alice row mismatch: %+v", alice)
 	}
-	// KDA is gone from the row (w13d): the stored `kda` metric is THE
+	// KDA is gone from the row (w13d): the stored `match_kda` metric is THE
 	// KDA value — a Go-computed copy would be a second presentation of
 	// the same number (models.PlayerStatsRow's doc comment).
 	if alice.Kills != 10 || alice.Deaths != 0 || alice.Assists != 2 || alice.ADR != 60 {
@@ -886,8 +886,8 @@ func TestListMapNames(t *testing.T) {
 func TestGetScoreboardSorting(t *testing.T) {
 	s := openMem(t)
 	id := saveTestMatch(t, s, "/d/a.dem", "sha-sort", time.Now())
-	insertSeedMetricValue(t, s, "kills", "100", id, 10, true)
-	insertSeedMetricValue(t, s, "kills", "200", id, 5, true)
+	insertSeedMetricValue(t, s, "match_kills", "100", id, 10, true)
+	insertSeedMetricValue(t, s, "match_kills", "200", id, 5, true)
 
 	// Default: kills DESC → alice (10), bob (5).
 	board, err := s.GetScoreboard(id, "", false)
@@ -899,7 +899,7 @@ func TestGetScoreboardSorting(t *testing.T) {
 	}
 
 	// kills ASC → bob first.
-	board, err = s.GetScoreboard(id, "kills", false)
+	board, err = s.GetScoreboard(id, "match_kills", false)
 	if err != nil {
 		t.Fatalf("GetScoreboard kills asc: %v", err)
 	}
@@ -910,11 +910,11 @@ func TestGetScoreboardSorting(t *testing.T) {
 	// A retired raw-field key (2026-11-18): production sends no column
 	// sort through this path any more — Match folds client-side over
 	// the id-keyed seed (foldRows) and the metric columns sort through
-	// the frontend's `m:` path — so every key except `kills` is
+	// the frontend's `m:` path — so every key except `match_kills` is
 	// unknown. Formerly-valid names answer the same kills-DESC
 	// fallback as bogus input, the desc flag ignored (the unknown-key
 	// arm fixes both order and direction).
-	for _, key := range []string{"deaths", "name", "two_k"} {
+	for _, key := range []string{"match_deaths", "name", "match_two_k"} {
 		board, err = s.GetScoreboard(id, key, true)
 		if err != nil {
 			t.Fatalf("GetScoreboard retired key %q: %v", key, err)

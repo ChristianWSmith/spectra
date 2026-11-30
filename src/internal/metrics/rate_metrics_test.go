@@ -264,15 +264,15 @@ func TestRatePerRoundCareer(t *testing.T) {
 // round 1, dies in round 2, no assists), so its values are 1/2, 1/2 and 0.
 func TestRatePerRoundMap(t *testing.T) {
 	st := rateStore(t)
-	wantTeamValues(t, "map_kpr", rateRun(t, st, "map_kpr", rateSubject), map[string]*float64{
+	wantTeamValues(t, "career_map_kpr", rateRun(t, st, "career_map_kpr", rateSubject), map[string]*float64{
 		"de_a": fp(9.0 / 25.0), "de_c": fp(1.0 / 2.0)})
-	wantTeamValues(t, "map_dpr", rateRun(t, st, "map_dpr", rateSubject), map[string]*float64{
+	wantTeamValues(t, "career_map_dpr", rateRun(t, st, "career_map_dpr", rateSubject), map[string]*float64{
 		"de_a": fp(6.0 / 25.0), "de_c": fp(1.0 / 2.0)})
-	wantTeamValues(t, "map_apr", rateRun(t, st, "map_apr", rateSubject), map[string]*float64{
+	wantTeamValues(t, "career_map_apr", rateRun(t, st, "career_map_apr", rateSubject), map[string]*float64{
 		"de_a": fp(1.0 / 25.0), "de_c": fp(0)})
-	wantTeamValues(t, "map_kpr", rateRun(t, st, "map_kpr", rateMate), map[string]*float64{
+	wantTeamValues(t, "career_map_kpr", rateRun(t, st, "career_map_kpr", rateMate), map[string]*float64{
 		"de_a": fp(1.0 / 25.0)})
-	wantTeamValues(t, "map_apr", rateRun(t, st, "map_apr", rateMate), map[string]*float64{
+	wantTeamValues(t, "career_map_apr", rateRun(t, st, "career_map_apr", rateMate), map[string]*float64{
 		"de_a": fp(3.0 / 25.0)})
 }
 
@@ -280,15 +280,15 @@ func TestRatePerRoundMap(t *testing.T) {
 // M ct 12 rounds (assist 2), t 13 rounds (kill 23, assists 15 and 22).
 func TestRatePerRoundSide(t *testing.T) {
 	st := rateStore(t)
-	wantTeamValues(t, "side_kpr", rateRun(t, st, "side_kpr", rateSubject), map[string]*float64{
+	wantTeamValues(t, "career_side_kpr", rateRun(t, st, "career_side_kpr", rateSubject), map[string]*float64{
 		"ct": fp(4.0 / 14.0), "t": fp(6.0 / 13.0)})
-	wantTeamValues(t, "side_dpr", rateRun(t, st, "side_dpr", rateSubject), map[string]*float64{
+	wantTeamValues(t, "career_side_dpr", rateRun(t, st, "career_side_dpr", rateSubject), map[string]*float64{
 		"ct": fp(3.0 / 14.0), "t": fp(4.0 / 13.0)})
-	wantTeamValues(t, "side_apr", rateRun(t, st, "side_apr", rateSubject), map[string]*float64{
+	wantTeamValues(t, "career_side_apr", rateRun(t, st, "career_side_apr", rateSubject), map[string]*float64{
 		"ct": fp(0), "t": fp(1.0 / 13.0)})
-	wantTeamValues(t, "side_apr", rateRun(t, st, "side_apr", rateMate), map[string]*float64{
+	wantTeamValues(t, "career_side_apr", rateRun(t, st, "career_side_apr", rateMate), map[string]*float64{
 		"ct": fp(1.0 / 12.0), "t": fp(2.0 / 13.0)})
-	wantTeamValues(t, "side_kpr", rateRun(t, st, "side_kpr", rateMate), map[string]*float64{
+	wantTeamValues(t, "career_side_kpr", rateRun(t, st, "career_side_kpr", rateMate), map[string]*float64{
 		"ct": fp(0), "t": fp(1.0 / 13.0)})
 }
 
@@ -304,24 +304,24 @@ func TestRatePerRoundSide(t *testing.T) {
 func TestBuyClassWinRate(t *testing.T) {
 	st := rateStore(t)
 	want := map[string]*float64{"full": fp(8.0 / 13.0), "pistol": fp(1), "eco": fp(3.0 / 5.0), "force": fp(1.0 / 4.0)}
-	wantTeamValues(t, "buy_class_win_rate", rateRun(t, st, "buy_class_win_rate", rateSubject), want)
-	wantTeamValues(t, "buy_class_win_rate", rateRun(t, st, "buy_class_win_rate", rateMate), want)
+	wantTeamValues(t, "career_buy_class_win_rate", rateRun(t, st, "career_buy_class_win_rate", rateSubject), want)
+	wantTeamValues(t, "career_buy_class_win_rate", rateRun(t, st, "career_buy_class_win_rate", rateMate), want)
 
 	rounds := map[string]*float64{"full": fp(13), "pistol": fp(2), "eco": fp(5), "force": fp(4)}
-	wantTeamValues(t, "buy_class_rounds", rateRun(t, st, "buy_class_rounds", rateSubject), rounds)
-	wantTeamValues(t, "buy_class_rounds", rateRun(t, st, "buy_class_rounds", rateMate), rounds)
+	wantTeamValues(t, "career_buy_class_rounds", rateRun(t, st, "career_buy_class_rounds", rateSubject), rounds)
+	wantTeamValues(t, "career_buy_class_rounds", rateRun(t, st, "career_buy_class_rounds", rateMate), rounds)
 
 	equip := map[string]*float64{"full": fp(20400.0 / 13.0), "pistol": fp(700), "eco": fp(1000), "force": fp(800)}
-	wantTeamValues(t, "buy_class_avg_equip", rateRun(t, st, "buy_class_avg_equip", rateSubject), equip)
-	wantTeamValues(t, "buy_class_avg_equip", rateRun(t, st, "buy_class_avg_equip", rateMate), equip)
+	wantTeamValues(t, "career_buy_class_avg_equip", rateRun(t, st, "career_buy_class_avg_equip", rateSubject), equip)
+	wantTeamValues(t, "career_buy_class_avg_equip", rateRun(t, st, "career_buy_class_avg_equip", rateMate), equip)
 }
 
 // Eco and force (DESIGN 4.6): 4 wins of 9 rounds (eco 3 of 5, force 1 of 4). It is a value
 // with no sample minimum, even though neither class alone reaches 10.
 func TestEcoForceWinRate(t *testing.T) {
 	st := rateStore(t)
-	wantTeamValues(t, "eco_force_win_rate", rateRun(t, st, "eco_force_win_rate", rateSubject), map[string]*float64{"": fp(4.0 / 9.0)})
-	wantTeamValues(t, "eco_force_win_rate", rateRun(t, st, "eco_force_win_rate", rateMate), map[string]*float64{"": fp(4.0 / 9.0)})
+	wantTeamValues(t, "career_eco_force_win_rate", rateRun(t, st, "career_eco_force_win_rate", rateSubject), map[string]*float64{"": fp(4.0 / 9.0)})
+	wantTeamValues(t, "career_eco_force_win_rate", rateRun(t, st, "career_eco_force_win_rate", rateMate), map[string]*float64{"": fp(4.0 / 9.0)})
 }
 
 // TestMatchSidePlusMinusKnownAnswers pins the side-partitioned plus-minus (CR-021) on the

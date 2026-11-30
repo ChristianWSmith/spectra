@@ -14,7 +14,7 @@ import (
 func counterStrafeRun(t *testing.T, s *Store, steam string) (float64, bool) {
 	t.Helper()
 	var run string
-	if err := s.db.QueryRow(`SELECT run_expr FROM metrics WHERE name = 'counter_strafe_rate'`).Scan(&run); err != nil {
+	if err := s.db.QueryRow(`SELECT run_expr FROM metrics WHERE name = 'career_counter_strafe_rate'`).Scan(&run); err != nil {
 		t.Fatalf("read counter_strafe_rate: %v", err)
 	}
 	var v sql.NullFloat64

@@ -174,7 +174,7 @@
       return;
     }
     let live = true;
-    getScoreboard(id, 'kills', true)
+    getScoreboard(id, 'match_kills', true)
       .then((sb) => {
         if (live) players = listedPlayers(sb) || [];
       })

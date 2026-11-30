@@ -12,20 +12,20 @@
   let { spectra, context, back = '' } = $props();
 
   const THROWN = [
-    { metric: 'flashes_thrown', label: S.utility.sumFlashesThrown, format: 'int' },
-    { metric: 'smokes_thrown', label: S.utility.sumSmokesThrown, format: 'int' },
-    { metric: 'he_thrown', label: S.utility.sumHeThrown, format: 'int' },
-    { metric: 'molotovs_thrown', label: S.utility.sumMolotovsThrown, format: 'int' },
-    { metric: 'decoys_thrown', label: S.utility.sumDecoysThrown, format: 'int' },
+    { metric: 'match_flashes_thrown', label: S.utility.sumFlashesThrown, format: 'int' },
+    { metric: 'match_smokes_thrown', label: S.utility.sumSmokesThrown, format: 'int' },
+    { metric: 'match_he_thrown', label: S.utility.sumHeThrown, format: 'int' },
+    { metric: 'match_molotovs_thrown', label: S.utility.sumMolotovsThrown, format: 'int' },
+    { metric: 'match_decoys_thrown', label: S.utility.sumDecoysThrown, format: 'int' },
   ];
   const EFFECT = [
-    { metric: 'flash_success_rate', label: S.utility.sumFlashSuccess, format: 'percent' },
-    { metric: 'enemies_blinded_per_flash', label: S.utility.sumBlindedPerFlash, format: 'float2' },
-    { metric: 'enemy_blind_time_per_flash', label: S.utility.sumBlindTimePerFlash, format: 'float2' },
-    { metric: 'blind_kills', label: S.utility.sumBlindKills, format: 'int' },
-    { metric: 'flash_assists', label: S.utility.sumFlashAssists, format: 'int' },
-    { metric: 'utility_damage_per_round', label: S.utility.sumUtilDmgPerRound, format: 'float1' },
-    { metric: 'he_damage_per_he', label: S.utility.sumHeDmgPerHe, format: 'float1' },
+    { metric: 'match_flash_success_rate', label: S.utility.sumFlashSuccess, format: 'percent' },
+    { metric: 'match_enemies_blinded_per_flash', label: S.utility.sumBlindedPerFlash, format: 'float2' },
+    { metric: 'match_enemy_blind_time_per_flash', label: S.utility.sumBlindTimePerFlash, format: 'float2' },
+    { metric: 'match_blind_kills', label: S.utility.sumBlindKills, format: 'int' },
+    { metric: 'match_flash_assists', label: S.utility.sumFlashAssists, format: 'int' },
+    { metric: 'match_utility_damage_per_round', label: S.utility.sumUtilDmgPerRound, format: 'float1' },
+    { metric: 'match_he_damage_per_he', label: S.utility.sumHeDmgPerHe, format: 'float1' },
   ];
   const WASTE = [
     { metric: 'match_unused_smoke_total', label: S.utility.sumUnusedSmoke, format: 'currency' },
@@ -34,12 +34,12 @@
     { metric: 'match_unused_incendiary_total', label: S.utility.sumUnusedIncendiary, format: 'currency' },
     { metric: 'match_unused_decoy_total', label: S.utility.sumUnusedDecoy, format: 'currency' },
     { metric: 'match_unused_utility_total', label: S.utility.sumUnusedUtility, format: 'currency' },
-    { metric: 'unused_smoke_at_death', label: S.utility.sumUnusedSmokePerDeath, format: 'currency' },
-    { metric: 'unused_he_at_death', label: S.utility.sumUnusedHePerDeath, format: 'currency' },
-    { metric: 'unused_molotov_at_death', label: S.utility.sumUnusedMolotovPerDeath, format: 'currency' },
-    { metric: 'unused_incendiary_at_death', label: S.utility.sumUnusedIncendiaryPerDeath, format: 'currency' },
-    { metric: 'unused_decoy_at_death', label: S.utility.sumUnusedDecoyPerDeath, format: 'currency' },
-    { metric: 'unused_utility_at_death', label: S.utility.sumUnusedUtilityPerDeath, format: 'currency' },
+    { metric: 'match_unused_smoke_at_death', label: S.utility.sumUnusedSmokePerDeath, format: 'currency' },
+    { metric: 'match_unused_he_at_death', label: S.utility.sumUnusedHePerDeath, format: 'currency' },
+    { metric: 'match_unused_molotov_at_death', label: S.utility.sumUnusedMolotovPerDeath, format: 'currency' },
+    { metric: 'match_unused_incendiary_at_death', label: S.utility.sumUnusedIncendiaryPerDeath, format: 'currency' },
+    { metric: 'match_unused_decoy_at_death', label: S.utility.sumUnusedDecoyPerDeath, format: 'currency' },
+    { metric: 'match_unused_utility_at_death', label: S.utility.sumUnusedUtilityPerDeath, format: 'currency' },
   ];
   // The team footer: the stored team values, one per team block (keyed by the team's final side).
   const TEAM_ROWS = [

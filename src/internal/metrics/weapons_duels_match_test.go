@@ -228,7 +228,7 @@ func storeWeaponDuelsBases(t *testing.T, st *store.Store) {
 	if err != nil {
 		t.Fatalf("GetConfig: %v", err)
 	}
-	for _, name := range []string{"match_weapon_shots", "match_weapon_hits", "match_weapon_kills", "match_weapon_headshots", "match_weapon_damage", "rounds_played"} {
+	for _, name := range []string{"match_weapon_shots", "match_weapon_hits", "match_weapon_kills", "match_weapon_headshots", "match_weapon_damage", "match_rounds_played"} {
 		def, err := st.GetMetricByName(name)
 		if err != nil {
 			t.Fatalf("GetMetricByName %s: %v", name, err)

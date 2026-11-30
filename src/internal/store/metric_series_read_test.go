@@ -69,7 +69,7 @@ func insertSeedMetricValue(t *testing.T, s *Store, name, steamID string, matchID
 // TestGetPlayerHistoryReadsStoredMetricRows pins the history table's three
 // metric-backed cells (design §3.5's D13 for ADR/KAST, the inferred-
 // conversion W3a swap for the K/D/A triple's A half): Assists, ADR and
-// KAST% come from the stored match-scope `assists`/`adr`/`kast` rows —
+// KAST% come from the stored match-scope `match_assists`/`match_adr`/`match_kast` rows —
 // ADR in the metric's own units, KAST% scaled ×100 for the 0..100 cell,
 // Assists as the count it is (scale 1) — and a match with no fresh row
 // leaves the cell NIL (the profile's honest "—"), never the retired
@@ -93,11 +93,11 @@ func TestGetPlayerHistoryReadsStoredMetricRows(t *testing.T) {
 	newer := save("hist-newer", base.Add(time.Hour))
 
 	// Only the NEWER match carries fresh rows.
-	seedFreshMetricValue(t, s, "assists", "100", newer, 2)
-	seedFreshMetricValue(t, s, "adr", "100", newer, 63.5)
-	seedFreshMetricValue(t, s, "kast", "100", newer, 0.75)
-	seedFreshMetricValue(t, s, "kills", "100", newer, 10)
-	seedFreshMetricValue(t, s, "deaths", "100", newer, 0)
+	seedFreshMetricValue(t, s, "match_assists", "100", newer, 2)
+	seedFreshMetricValue(t, s, "match_adr", "100", newer, 63.5)
+	seedFreshMetricValue(t, s, "match_kast", "100", newer, 0.75)
+	seedFreshMetricValue(t, s, "match_kills", "100", newer, 10)
+	seedFreshMetricValue(t, s, "match_deaths", "100", newer, 0)
 
 	rows, err := s.GetPlayerHistory("100")
 	if err != nil {
@@ -111,10 +111,10 @@ func TestGetPlayerHistoryReadsStoredMetricRows(t *testing.T) {
 			rows[0].MatchID, rows[1].MatchID, newer, older)
 	}
 	if rows[0].Assists == nil || *rows[0].Assists != 2 {
-		t.Errorf("newer Assists = %v, want 2 (the stored `assists` row, count units)", rows[0].Assists)
+		t.Errorf("newer Assists = %v, want 2 (the stored `match_assists` row, count units)", rows[0].Assists)
 	}
 	if rows[0].ADR == nil || *rows[0].ADR != 63.5 {
-		t.Errorf("newer ADR = %v, want 63.5 (the stored `adr` row, own units)", rows[0].ADR)
+		t.Errorf("newer ADR = %v, want 63.5 (the stored `match_adr` row, own units)", rows[0].ADR)
 	}
 	if rows[0].KASTPct == nil || *rows[0].KASTPct != 75 {
 		t.Errorf("newer KASTPct = %v, want 75 (the stored 0.75 fraction ×100 for the 0..100 cell)", rows[0].KASTPct)

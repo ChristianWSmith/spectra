@@ -539,7 +539,7 @@ func TestEconomyForceLostSeedEquivalence(t *testing.T) {
 		t.Helper()
 		res, err := st.RunReadOnly(
 			`SELECT name, run_expr FROM metrics WHERE origin = 'builtin'
-			   AND name IN ('team_force_wins', 'team_force_rounds', 'lost_equip')`,
+			   AND name IN ('team_force_wins', 'team_force_rounds', 'match_lost_equip')`,
 			nil, 10, 5000,
 		)
 		if err != nil {
@@ -633,7 +633,7 @@ func TestEconomyForceLostSeedEquivalence(t *testing.T) {
 
 			// lost_equip (match subject): one row, EXACTLY the card's
 			// pooled total.
-			lostEquip := previewRowsFor(t, st, seedExpr["lost_equip"], scope)
+			lostEquip := previewRowsFor(t, st, seedExpr["match_lost_equip"], scope)
 			if len(lostEquip) != 1 {
 				t.Fatalf("lost_equip %s rows = %d, want 1", scope, len(lostEquip))
 			}

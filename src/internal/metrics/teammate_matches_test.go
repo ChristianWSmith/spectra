@@ -22,7 +22,7 @@ import "testing"
 // (they never shared a side with S), and the bot B and Z have no row.
 func TestTeammateMatchesCountsSharedMatches(t *testing.T) {
 	st := teamFixtureStore(t)
-	wantTeamValues(t, "teammate_matches", runTeamSeed(t, st, "teammate_matches"), map[string]*float64{
+	wantTeamValues(t, "career_teammate_matches", runTeamSeed(t, st, "career_teammate_matches"), map[string]*float64{
 		teamA: fp(3),
 		teamE: fp(1),
 	})

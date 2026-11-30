@@ -17,7 +17,7 @@
   // The sparkline window: the last matches of the fetched series (the series is oldest first).
   const SPARK_N = 20;
   // The stored window mean: one read, one row per sparkline metric (dim = the metric name).
-  const MEAN_METRIC = 'profile_window_mean_20';
+  const MEAN_METRIC = 'career_profile_window_mean_20';
 
   // The cells in DESIGN order. `label` is the spec label (strings/profiles.js).
   // `parts` are value metrics (KPR and DPR share a cell). `sample` is the count
@@ -31,10 +31,10 @@
     { key: 'rates', label: 'p1LabelRates', parts: ['career_kpr', 'career_dpr'], sample: 'career_matches', line: 'matches', trend: true, spark: ['match_kpr', 'match_dpr'] },
     // The assists per round: a card of its own beside the rates (the stored career_apr).
     { key: 'apr', label: 'p1LabelApr', parts: ['career_apr'], sample: 'career_matches', line: 'matches', trend: false, spark: [] },
-    { key: 'kd-adr', label: 'p1LabelKdAdr', parts: ['career_kd', 'career_adr'], sample: 'career_matches', line: 'matches', trend: false, spark: ['kd', 'adr'] },
-    { key: 'win', label: 'p1LabelWin', parts: ['win_pct'], sample: 'career_matches', line: 'matches', trend: true, spark: ['match_won'] },
-    { key: 'kast', label: 'p1LabelKast', parts: ['career_kast'], sample: 'career_matches', line: 'matches', trend: true, spark: ['kast'] },
-    { key: 'opening', label: 'p1LabelOpening', parts: ['career_opening_rate'], sample: 'career_openings', line: 'openings', trend: false, tab: 'combat', spark: ['opening_success_rate'] },
+    { key: 'kd-adr', label: 'p1LabelKdAdr', parts: ['career_kd', 'career_adr'], sample: 'career_matches', line: 'matches', trend: false, spark: ['match_kd', 'match_adr'] },
+    { key: 'win', label: 'p1LabelWin', parts: ['career_win_pct'], sample: 'career_matches', line: 'matches', trend: true, spark: ['match_won'] },
+    { key: 'match_kast', label: 'p1LabelKast', parts: ['career_kast'], sample: 'career_matches', line: 'matches', trend: true, spark: ['match_kast'] },
+    { key: 'opening', label: 'p1LabelOpening', parts: ['career_opening_rate'], sample: 'career_openings', line: 'openings', trend: false, tab: 'combat', spark: ['match_opening_success_rate'] },
     { key: 'clutch', label: 'p1LabelClutch', parts: ['career_clutch_win_rate'], sample: 'career_clutches', line: 'clutches', trend: false, tab: 'combat', spark: ['match_clutch_win_rate'] },
     // The ADR spread (DESIGN 4.13): the per-match standard deviation and its share of the mean, both fetched.
     { key: 'adr-spread', label: 'p1LabelAdrSpread', parts: ['career_adr_sigma', 'career_adr_spread_share'], sample: 'career_matches', line: 'matches', trend: false, spark: [] },

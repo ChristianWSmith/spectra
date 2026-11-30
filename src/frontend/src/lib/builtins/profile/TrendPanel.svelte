@@ -23,17 +23,17 @@
   // The stored career metric whose value is the window mean of a trend metric.
   // A trend metric with no career counterpart has no window line.
   const WINDOW_OF = new Map([
-    ['adr', 'career_adr'],
-    ['kd', 'career_kd'],
-    ['kast', 'career_kast'],
-    ['hs_pct', 'career_hs_pct'],
-    ['trade_rate', 'career_trade_rate'],
-    ['clutch_win_rate', 'career_clutch_win_rate'],
+    ['match_adr', 'career_adr'],
+    ['match_kd', 'career_kd'],
+    ['match_kast', 'career_kast'],
+    ['match_hs_pct', 'career_hs_pct'],
+    ['match_trade_rate', 'career_trade_rate'],
+    ['match_clutch_win_rate', 'career_clutch_win_rate'],
   ]);
 
-  const picked = seed('player-trend', { trend: 'adr' });
+  const picked = seed('player-trend', { trend: 'match_adr' });
   // `metric` IS the metric NAME the series read takes.
-  let metric = $state(picked.trend || 'adr');
+  let metric = $state(picked.trend || 'match_adr');
   $effect(() => remember('player-trend', { trend: metric }));
 
   let trend = $state([]);
@@ -83,13 +83,13 @@
   // catalog no longer carries a non-default pick. `metric` keeps the user's pick, so
   // a fallback is never saved over it.
   const activeMetric = $derived(
-    trendDefs.length > 0 && metric !== 'adr' && !trendItems.some((d) => d.name === metric) ? 'adr' : metric,
+    trendDefs.length > 0 && metric !== 'match_adr' && !trendItems.some((d) => d.name === metric) ? 'match_adr' : metric,
   );
 
   const trendLabel = $derived.by(() => {
     const def = trendItems.find((d) => d.name === activeMetric);
     if (def) return def.title || def.name;
-    return activeMetric === 'adr' ? S.profiles.thAdr : activeMetric;
+    return activeMetric === 'match_adr' ? S.profiles.thAdr : activeMetric;
   });
   // The metric dropdown's options: the catalog's match-scope metrics, plus the shown metric
   // when the catalog does not carry it yet (so the select always has its value).

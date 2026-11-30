@@ -633,12 +633,12 @@ func TestCareerRebuildMath(t *testing.T) {
 		t.Errorf("alice name = %q, want alice2 (latest match)", alice.Name)
 	}
 
-	// ListPlayers + trend. The trend reads the STORED match-scope `adr`
+	// ListPlayers + trend. The trend reads the STORED match-scope `match_adr`
 	// rows now, so seed the
 	// rows a completed sweep would have written — 60 for match 1, 90 for
 	// match 2.
-	seedFreshMetricValue(t, s, "adr", "100", id, 60)
-	seedFreshMetricValue(t, s, "adr", "100", id2, 90)
+	seedFreshMetricValue(t, s, "match_adr", "100", id, 60)
+	seedFreshMetricValue(t, s, "match_adr", "100", id2, 90)
 	list, err := s.ListPlayers("")
 	if err != nil || len(list) != 2 {
 		t.Fatalf("ListPlayers = %+v, %v", list, err)
@@ -649,7 +649,7 @@ func TestCareerRebuildMath(t *testing.T) {
 	if got, err := s.ListPlayers("bob"); err != nil || len(got) != 1 || got[0].SteamID != "200" {
 		t.Errorf("ListPlayers(bob) = %+v, %v", got, err)
 	}
-	trend, err := s.GetTrend("100", "adr")
+	trend, err := s.GetTrend("100", "match_adr")
 	if err != nil || len(trend) != 2 {
 		t.Fatalf("GetTrend = %+v, %v", trend, err)
 	}
@@ -706,7 +706,7 @@ func TestGetPlayerWeaponJSONsHeadshots(t *testing.T) {
 		t.Fatalf("SaveExtracted: %v", err)
 	}
 	// The kills-by-weapon JSON reads the stored raw_kills_by_weapon metric rows.
-	insertSeedMetricDim(t, s, "raw_kills_by_weapon", "100", "ak47", id, 10)
+	insertSeedMetricDim(t, s, "match_kills_by_weapon", "100", "ak47", id, 10)
 	rows, err := s.GetPlayerWeaponJSONs("100")
 	if err != nil {
 		t.Fatalf("GetPlayerWeaponJSONs: %v", err)

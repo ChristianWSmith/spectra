@@ -1333,7 +1333,7 @@ const playerHistoryFrom = `FROM player_stats ps
 // side) — the input models.WinFor uses below.
 //
 // The Assists, ADR and KAST% cells read the STORED match-scope metric
-// rows (the `assists`/`adr`/`kast` seeds — design §3.5's gated D13
+// rows (the `match_assists`/`match_adr`/`match_kast` seeds — design §3.5's gated D13
 // conversion for ADR/KAST, the inferred-conversion W3a swap for the
 // triple's A half, all through the same series read GetTrend uses),
 // never the ps.adr / ps.assists / kastPerMatchSQL query-time arithmetic
@@ -1385,23 +1385,23 @@ func (s *Store) GetPlayerHistory(steamID string) ([]models.ProfileHistoryRow, er
 	// read (the history rows are keyed by match id, so the read's trend order
 	// does not matter here). A metric definition absent from the catalog (or
 	// a match with no fresh row) leaves that cell nil, or 0 for K and D.
-	assists, assistsFound, err := s.seriesMetricFor("assists")
+	assists, assistsFound, err := s.seriesMetricFor("match_assists")
 	if err != nil {
 		return nil, fmt.Errorf("couldn't load the player history: %w", err)
 	}
-	adr, adrFound, err := s.seriesMetricFor("adr")
+	adr, adrFound, err := s.seriesMetricFor("match_adr")
 	if err != nil {
 		return nil, fmt.Errorf("couldn't load the player history: %w", err)
 	}
-	kast, kastFound, err := s.seriesMetricFor("kast")
+	kast, kastFound, err := s.seriesMetricFor("match_kast")
 	if err != nil {
 		return nil, fmt.Errorf("couldn't load the player history: %w", err)
 	}
-	kills, killsFound, err := s.seriesMetricFor("kills")
+	kills, killsFound, err := s.seriesMetricFor("match_kills")
 	if err != nil {
 		return nil, fmt.Errorf("couldn't load the player history: %w", err)
 	}
-	deaths, deathsFound, err := s.seriesMetricFor("deaths")
+	deaths, deathsFound, err := s.seriesMetricFor("match_deaths")
 	if err != nil {
 		return nil, fmt.Errorf("couldn't load the player history: %w", err)
 	}
@@ -1513,7 +1513,7 @@ func (s *Store) GetPlayerMapADR(steamID string) ([]models.ProfileMapADR, error) 
 	// Per map: the pooled damage over the map's matches divided by their
 	// counted rounds. A map with a match that has no fresh damage value, or
 	// no rounds, has no ADR (nil) — never a fabricated 0.
-	dmg, found, err := s.seriesMetricFor("total_damage")
+	dmg, found, err := s.seriesMetricFor("match_total_damage")
 	if err != nil {
 		return nil, fmt.Errorf("couldn't load the per-map ADR: %w", err)
 	}
@@ -1624,7 +1624,7 @@ func (s *Store) GetPlayerWeaponJSONs(steamID string) ([]models.ProfileWeaponJSON
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("couldn't load the weapon stats: %w", err)
 	}
-	kbw, found, err := s.seriesMetricFor("raw_kills_by_weapon")
+	kbw, found, err := s.seriesMetricFor("match_kills_by_weapon")
 	if err != nil {
 		return nil, fmt.Errorf("couldn't load the weapon stats: %w", err)
 	}

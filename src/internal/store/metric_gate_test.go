@@ -195,14 +195,14 @@ func TestMetricGateResolution(t *testing.T) {
 // quoting, position) — resolution against the catalog is the metrics
 // package's half of the gate — and that a ref adds no touched table.
 func TestMetricGateRefs(t *testing.T) {
-	q := "SELECT a.value / b.value FROM metric('kills') a JOIN metric('it''s') b ON 1"
+	q := "SELECT a.value / b.value FROM metric('match_kills') a JOIN metric('it''s') b ON 1"
 	st, gerr := AnalyzeMetricSQL(q, nil)
 	if gerr != nil {
 		t.Fatal(gerr.Message)
 	}
-	kills, its := strings.Index(q, "metric('kills')"), strings.Index(q, "metric('it''s')")
+	kills, its := strings.Index(q, "metric('match_kills')"), strings.Index(q, "metric('it''s')")
 	want := []MetricSQLRef{
-		{Name: "kills", Pos: strings.Index(q, "'kills'"), Start: kills, End: kills + len("metric('kills')")},
+		{Name: "match_kills", Pos: strings.Index(q, "'match_kills'"), Start: kills, End: kills + len("metric('match_kills')")},
 		{Name: "it's", Pos: strings.Index(q, "'it''s'"), Start: its, End: its + len("metric('it''s')")},
 	}
 	if !reflect.DeepEqual(st.Refs, want) {

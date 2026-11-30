@@ -102,24 +102,24 @@ func TestOpeningMetricsKnownAnswer(t *testing.T) {
 	nan := math.NaN()
 	ten13 := 10.0 / 13.0
 	cases := map[string][]openingWant{
-		"opening_attempts": {
+		"match_opening_attempts": {
 			{1, "", 10}, {2, "", 10}, {3, "", 4}, {4, "", 1}, {5, "", 0}, {6, "", 1},
 		},
-		"opening_attempt_rate": {
+		"match_opening_attempt_rate": {
 			{1, "", ten13}, {2, "", ten13}, {3, "", 4.0 / 13.0}, {4, "", 1.0 / 13.0}, {5, "", 0}, {6, "", 1.0 / 13.0},
 		},
-		"opening_success_rate": {
+		"match_opening_success_rate": {
 			{1, "", 0.8}, {2, "", 0}, {3, "", 1}, {4, "", 0}, {5, "", nan}, {6, "", 1},
 		},
-		"opening_death_rate": {
+		"match_opening_death_rate": {
 			{1, "", 0.2}, {2, "", 1.0}, {3, "", 0}, {4, "", 1.0}, {5, "", nan}, {6, "", 0},
 		},
-		"opening_most_killed": {
+		"match_opening_most_killed": {
 			{1, openingSteam(2), 7},
 			{3, openingSteam(1), 2}, {3, openingSteam(2), 2},
 			{6, openingSteam(2), 1},
 		},
-		"opening_best_weapon": {
+		"match_opening_best_weapon": {
 			{1, "ak47", 6},
 			{3, "ak47", 2}, {3, "awp", 2},
 			{6, "deagle", 1},
@@ -159,7 +159,7 @@ func TestOpeningMetricsKnownAnswer(t *testing.T) {
 // and won all 4 (death rate 0), so the rate is 1.
 func TestOpeningSuccessRateSmallSampleShowsValue(t *testing.T) {
 	st := openingStore(t)
-	def, err := st.GetMetricByName("opening_success_rate")
+	def, err := st.GetMetricByName("match_opening_success_rate")
 	if err != nil {
 		t.Fatalf("GetMetricByName: %v", err)
 	}
@@ -203,9 +203,9 @@ func TestEntryPlusMinusKnownAnswers(t *testing.T) {
 	}
 	for _, r := range ids.Rows {
 		mid := r[0].(int64)
-		pm, pmVals := stage1Rows(t, st, "entry_plus_minus", mid)
-		ks, kVals := stage1Rows(t, st, "entry_kills", mid)
-		ds, dVals := stage1Rows(t, st, "entry_deaths", mid)
+		pm, pmVals := stage1Rows(t, st, "match_entry_plus_minus", mid)
+		ks, kVals := stage1Rows(t, st, "match_entry_kills", mid)
+		ds, dVals := stage1Rows(t, st, "match_entry_deaths", mid)
 		if len(pm) != 8 || !equalStrings(pm, ks) || !equalStrings(pm, ds) {
 			t.Fatalf("entry_plus_minus match %d subjects = %v, entry_kills %v, entry_deaths %v; want the 8 humans in each",
 				mid, pm, ks, ds)

@@ -14,8 +14,8 @@
   const steamId = $derived(context.steamId);
 
   // The per-match metrics the row's stored cells read.
-  const HALVES = ['kills', 'deaths', 'assists'];
-  const METRICS = [...HALVES, 'adr', 'kast'];
+  const HALVES = ['match_kills', 'match_deaths', 'match_assists'];
+  const METRICS = [...HALVES, 'match_adr', 'match_kast'];
 
   let history = $state([]);
   let defs = $state(new Map());
@@ -90,16 +90,16 @@
           <th scope="col">{S.profiles.thResult}</th>
           <th scope="col" class="num">{S.profiles.thScore}</th>
           <th scope="col" class="num">{S.profiles.colKdaHead}</th>
-          <th scope="col" class="num" title={defs.get('adr')?.doc}>{S.profiles.thAdr}</th>
-          <th scope="col" class="num" title={defs.get('kast')?.doc}>{S.profiles.thKastPct}</th>
+          <th scope="col" class="num" title={defs.get('match_adr')?.doc}>{S.profiles.thAdr}</th>
+          <th scope="col" class="num" title={defs.get('match_kast')?.doc}>{S.profiles.thKastPct}</th>
         </tr>
       </thead>
       <tbody>
         {#each rows as h, i (i)}
           {@const k = kda(h)}
           {@const sc = scoreCells(h)}
-          {@const adr = stored(h, 'adr')}
-          {@const kast = stored(h, 'kast')}
+          {@const adr = stored(h, 'match_adr')}
+          {@const kast = stored(h, 'match_kast')}
           <tr
             class="clickable"
             tabindex="0"
@@ -126,8 +126,8 @@
             <td class="num" title={k.title}>
               {halfText(k.parts[0])}/{halfText(k.parts[1])}/{halfText(k.parts[2])}
             </td>
-            <MetricTd pres={adr} format={(v) => fmt1(v)} chip={sweep.chip(defs.get('adr'))} />
-            <MetricTd pres={kast} format={(v) => fmtMetric(v, 'percent')} chip={sweep.chip(defs.get('kast'))} />
+            <MetricTd pres={adr} format={(v) => fmt1(v)} chip={sweep.chip(defs.get('match_adr'))} />
+            <MetricTd pres={kast} format={(v) => fmtMetric(v, 'percent')} chip={sweep.chip(defs.get('match_kast'))} />
           </tr>
         {:else}
           <EmptyTableRow colspan={7} text={S.profiles.noHistory} />

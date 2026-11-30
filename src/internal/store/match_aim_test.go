@@ -180,14 +180,14 @@ func TestMatchAimMatchesProfileOnOneMatch(t *testing.T) {
 	id := onlyMatchID(t, s)
 
 	pairs := []struct{ profile, match string }{
-		{"aim_engagements", "match_aim_engagements"},
-		{"aim_ttd_ms", "match_aim_ttd_ms"},
-		{"aim_ttk_ms", "match_aim_ttk_ms"},
-		{"aim_ttfs_ms", "match_aim_ttfs_ms"},
-		{"aim_crosshair_median_deg", "match_aim_crosshair_median_deg"},
-		{"aim_accuracy", "match_aim_accuracy"},
-		{"aim_head_accuracy", "match_aim_head_accuracy"},
-		{"aim_spray_accuracy", "match_aim_spray_accuracy"},
+		{"career_aim_engagements", "match_aim_engagements"},
+		{"career_aim_ttd_ms", "match_aim_ttd_ms"},
+		{"career_aim_ttk_ms", "match_aim_ttk_ms"},
+		{"career_aim_ttfs_ms", "match_aim_ttfs_ms"},
+		{"career_aim_crosshair_median_deg", "match_aim_crosshair_median_deg"},
+		{"career_aim_accuracy", "match_aim_accuracy"},
+		{"career_aim_head_accuracy", "match_aim_head_accuracy"},
+		{"career_aim_spray_accuracy", "match_aim_spray_accuracy"},
 	}
 	for _, p := range pairs {
 		m := matchAimRows(t, s, p.match, id)

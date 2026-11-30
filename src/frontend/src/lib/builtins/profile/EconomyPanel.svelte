@@ -17,11 +17,11 @@
     { key: 'force', label: S.economy.classForce },
     { key: 'full', label: S.economy.classFull },
   ];
-  const WIN = 'buy_class_win_rate';
-  const ROUNDS = 'buy_class_rounds';
-  const EQUIP = 'buy_class_avg_equip';
+  const WIN = 'career_buy_class_win_rate';
+  const ROUNDS = 'career_buy_class_rounds';
+  const EQUIP = 'career_buy_class_avg_equip';
   // The eco and force round win rate: one value over both classes, in a card after the classes.
-  const ECO_FORCE = 'eco_force_win_rate';
+  const ECO_FORCE = 'career_eco_force_win_rate';
   const SEEDS = [WIN, ROUNDS, EQUIP, ECO_FORCE];
 
   const table = splitTable(() => ({ spectra, steamId, seeds: SEEDS }));

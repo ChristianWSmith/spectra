@@ -67,7 +67,7 @@ func weaponHitSteam(n int) string { return fmt.Sprintf("7656119800000000%d", n) 
 // excluded, with no denominator floor.
 func TestWeaponHitLocationKnownAnswer(t *testing.T) {
 	st := weaponHitLocationStore(t)
-	def, err := st.GetMetricByName("weapon_hit_location")
+	def, err := st.GetMetricByName("career_weapon_hit_location")
 	if err != nil {
 		t.Fatalf("GetMetricByName: %v", err)
 	}

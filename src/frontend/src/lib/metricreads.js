@@ -3,8 +3,8 @@
 // the message, never a throw, so one broken metric shows its own failed chip
 // and the rest of the panel still renders.
 //
-//   const reads = await spectra.readMetrics(['kills', 'deaths']);  // bound by the frame
-//   reads.get('kills').state   // 'fresh' | 'processing' | … | 'failed'
+//   const reads = await spectra.readMetrics(['match_kills', 'match_deaths']);  // bound by the frame
+//   reads.get('match_kills').state   // 'fresh' | 'processing' | … | 'failed'
 
 // failedRead is the read a panel holds for a metric whose read threw.
 function failedRead(e, errText) {

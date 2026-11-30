@@ -18,7 +18,7 @@
     'career_traded_opening_death_rate',
   ];
   // The per-match rates (match scope), read for each match of the history.
-  const MATCH_RATES = ['opening_attempt_rate', 'opening_success_rate', 'opening_death_rate'];
+  const MATCH_RATES = ['match_opening_attempt_rate', 'match_opening_success_rate', 'match_opening_death_rate'];
 
   const table = splitTable(() => ({ spectra, steamId, seeds: HEADLINE }));
   const sweep = table.sweep;
@@ -91,9 +91,9 @@
       <thead>
         <tr>
           <th scope="col">{S.profilePanels.thOpeningMatch}</th>
-          <th scope="col" class="num" title={matchDefs.get('opening_attempt_rate')?.doc}>{S.profilePanels.thAttemptRate}</th>
-          <th scope="col" class="num" title={matchDefs.get('opening_success_rate')?.doc}>{S.profilePanels.thSuccessRate}</th>
-          <th scope="col" class="num" title={matchDefs.get('opening_death_rate')?.doc}>{S.profilePanels.thDeathRate}</th>
+          <th scope="col" class="num" title={matchDefs.get('match_opening_attempt_rate')?.doc}>{S.profilePanels.thAttemptRate}</th>
+          <th scope="col" class="num" title={matchDefs.get('match_opening_success_rate')?.doc}>{S.profilePanels.thSuccessRate}</th>
+          <th scope="col" class="num" title={matchDefs.get('match_opening_death_rate')?.doc}>{S.profilePanels.thDeathRate}</th>
         </tr>
       </thead>
       <tbody>

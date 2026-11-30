@@ -10,7 +10,7 @@ import { DEFAULT_TICK_RATE } from './combatmodel.js';
 // panel shows it through the frame. A silent empty roster or side-switch count would
 // colour teams wrongly, so nothing here defaults a failure.
 export async function loadCombatSide(matchId) {
-  const [sb, m, rd] = await Promise.all([getScoreboard(matchId, 'kills', true), getMatch(matchId), getRounds(matchId)]);
+  const [sb, m, rd] = await Promise.all([getScoreboard(matchId, 'match_kills', true), getMatch(matchId), getRounds(matchId)]);
   return {
     players: listedPlayers(sb) || [],
     rounds: rd || [],

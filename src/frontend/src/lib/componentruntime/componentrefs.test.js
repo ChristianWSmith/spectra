@@ -8,14 +8,14 @@ import { componentRefs } from './compilecore.js';
 test('reads Child names and metric names from the template and script', () => {
   const src = `<script>
   let { spectra } = $props();
-  const k = spectra.metric('kills');
+  const k = spectra.metric('match_kills');
 </script>
 <spectra.Child name="leaf" />
 <spectra.Child name={'other'} />
-<p>{spectra.metric("deaths")} {spectra.metric('kills')}</p>`;
+<p>{spectra.metric("match_deaths")} {spectra.metric('match_kills')}</p>`;
   const out = componentRefs(parse, src);
   assert.deepEqual(out.refs.components.sort(), ['leaf', 'other']);
-  assert.deepEqual(out.refs.metrics.sort(), ['deaths', 'kills']);
+  assert.deepEqual(out.refs.metrics.sort(), ['match_deaths', 'match_kills']);
 });
 
 test('a reference in a comment or string is not a reference', () => {

@@ -47,7 +47,7 @@ func TestSpreadStabilityKnownAnswer(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetConfig: %v", err)
 	}
-	adr, err := st.GetMetricByName("adr")
+	adr, err := st.GetMetricByName("match_adr")
 	if err != nil {
 		t.Fatalf("GetMetricByName(adr): %v", err)
 	}

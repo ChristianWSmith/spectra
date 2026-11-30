@@ -24,7 +24,7 @@
     {
       key: 'rounds',
       label: S.profilePanels.styleRoundsGroup,
-      names: ['kill_conversion'],
+      names: ['match_kill_conversion'],
     },
   ];
   const SEEDS = GROUPS.flatMap((g) => g.names);

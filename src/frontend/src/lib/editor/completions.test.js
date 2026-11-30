@@ -15,11 +15,11 @@ test('a SQL statement is offered its keywords, functions, the bot filter, tables
       { name: 'deaths', note: '', columns: [{ name: 'steam_id', type: 'TEXT' }] },
     ],
     binds: METRIC_BINDS,
-    metrics: [{ name: 'kd', title: 'K/D' }],
+    metrics: [{ name: 'match_kd', title: 'K/D' }],
   });
   const l = labels(items);
   for (const k of SQL_KEYWORDS) assert.ok(l.includes(k), `keyword ${k}`);
-  for (const f of ['COUNT', 'SUM', 'NULLIF', 'is_bot_key', 'kills', 'deaths', ':match_id', ':steam_id', ':round', "metric('kd')"]) {
+  for (const f of ['COUNT', 'SUM', 'NULLIF', 'is_bot_key', 'kills', 'deaths', ':match_id', ':steam_id', ':round', "metric('match_kd')"]) {
     assert.ok(l.includes(f), `offers ${f}`);
   }
 });

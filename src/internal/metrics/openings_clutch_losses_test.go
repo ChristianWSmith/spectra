@@ -129,10 +129,10 @@ func TestClutchLossesBySize(t *testing.T) {
 	wantClutch(t, "match 2 losses", clutchValues(rawPreviewRows(t, st, lost, "match:2"), clutchS), clutchDims(
 		clutchS+"|1", 1, clutchS+"|2", 1, clutchS+"|3", 0))
 
-	career := clutchRunExpr(t, st, "clutch_losses_by_size", "", "")
+	career := clutchRunExpr(t, st, "career_clutch_losses_by_size", "", "")
 	storeMatchChain(t, st, career, []int64{1, 2})
 	got := clutchValues(rawPreviewSteamRows(t, st, career, clutchS), "")
-	wantClutch(t, "clutch_losses_by_size", got, clutchDims(
+	wantClutch(t, "career_clutch_losses_by_size", got, clutchDims(
 		clutchS+"|1", 2, clutchS+"|2", 3, clutchS+"|3", 0, clutchS+"|4", 3))
 }
 

@@ -164,39 +164,39 @@ const PLAYERS = [
 
 // Per-player stored values (metric name → value). Echo has no trade_kills row.
 const STATS = {
-  [ALICE]: { kills: 4, deaths: 11, plus_minus: -1, assists: 2, adr: 18.3, total_damage: 440, utility_damage: 60, mvps: 0, entry_rate: 0.1, entry_kills: 0, entry_deaths: 1, entry_plus_minus: -1, kast: 0.46, hs_pct: 0.25, kd: 0.36, kda: 0.55, two_k: 0, three_k: 0, four_k: 0, five_k: 0, trade_kills: 0, best_streak: 1 },
-  [ALPHA]:{ kills: 20, deaths: 10, plus_minus: 10, assists: 3, adr: 90.5, total_damage: 1800, utility_damage: 150, mvps: 2, entry_rate: 0.5, entry_kills: 4, entry_deaths: 1, entry_plus_minus: 3, kast: 0.75, hs_pct: 0.5, kd: 2, kda: 2.3, two_k: 2, three_k: 1, four_k: 0, five_k: 0, trade_kills: 2, best_streak: 3 },
-  [BRAVO]: { kills: 12, deaths: 14, plus_minus: -2, assists: 1, adr: 64.2, total_damage: 1100, utility_damage: 1200, mvps: 0, entry_rate: 0, entry_kills: 0, entry_deaths: 2, entry_plus_minus: -2, kast: 0.6, hs_pct: 0.25, kd: 0.86, kda: 0.93, two_k: 1, three_k: 0, four_k: 0, five_k: 0, trade_kills: 0, best_streak: 1 },
-  [CHARLIE]: { kills: 20, deaths: 15, plus_minus: 5, assists: 4, adr: 80, total_damage: 1500, utility_damage: 300, mvps: 1, entry_rate: 0.25, entry_kills: 1, entry_deaths: 3, entry_plus_minus: -2, kast: 0.7, hs_pct: 0.4, kd: 1.33, kda: 1.6, two_k: 3, three_k: 0, four_k: 0, five_k: 0, trade_kills: 1, best_streak: 2 },
-  [DELTA]: { kills: 5, deaths: 16, plus_minus: -11, assists: 0, adr: 30, total_damage: 500, utility_damage: 40, mvps: 0, entry_rate: 0.1, entry_kills: 0, entry_deaths: 1, entry_plus_minus: -1, kast: 0.4, hs_pct: 0, kd: 0.31, kda: 0.31, two_k: 0, three_k: 0, four_k: 0, five_k: 0, trade_kills: 0, best_streak: 0 },
-  [ECHO]: { kills: 3, deaths: 4, plus_minus: 0, assists: 0, adr: 10, total_damage: 200, utility_damage: 0, mvps: 0, entry_rate: 0, entry_kills: 0, entry_deaths: 0, entry_plus_minus: 0, kast: 0.2, hs_pct: 0, kd: 0.75, kda: 0.75, two_k: 0, three_k: 0, four_k: 0, five_k: 0, best_streak: 0 },
+  [ALICE]: { match_kills: 4, match_deaths: 11, match_plus_minus: -1, match_assists: 2, match_adr: 18.3, match_total_damage: 440, match_utility_weapon_damage: 60, match_mvps: 0, match_entry_rate: 0.1, match_entry_kills: 0, match_entry_deaths: 1, match_entry_plus_minus: -1, match_kast: 0.46, match_hs_pct: 0.25, match_kd: 0.36, match_kda: 0.55, match_two_k: 0, match_three_k: 0, match_four_k: 0, match_five_k: 0, match_trade_kills: 0, match_best_streak: 1 },
+  [ALPHA]:{ match_kills: 20, match_deaths: 10, match_plus_minus: 10, match_assists: 3, match_adr: 90.5, match_total_damage: 1800, match_utility_weapon_damage: 150, match_mvps: 2, match_entry_rate: 0.5, match_entry_kills: 4, match_entry_deaths: 1, match_entry_plus_minus: 3, match_kast: 0.75, match_hs_pct: 0.5, match_kd: 2, match_kda: 2.3, match_two_k: 2, match_three_k: 1, match_four_k: 0, match_five_k: 0, match_trade_kills: 2, match_best_streak: 3 },
+  [BRAVO]: { match_kills: 12, match_deaths: 14, match_plus_minus: -2, match_assists: 1, match_adr: 64.2, match_total_damage: 1100, match_utility_weapon_damage: 1200, match_mvps: 0, match_entry_rate: 0, match_entry_kills: 0, match_entry_deaths: 2, match_entry_plus_minus: -2, match_kast: 0.6, match_hs_pct: 0.25, match_kd: 0.86, match_kda: 0.93, match_two_k: 1, match_three_k: 0, match_four_k: 0, match_five_k: 0, match_trade_kills: 0, match_best_streak: 1 },
+  [CHARLIE]: { match_kills: 20, match_deaths: 15, match_plus_minus: 5, match_assists: 4, match_adr: 80, match_total_damage: 1500, match_utility_weapon_damage: 300, match_mvps: 1, match_entry_rate: 0.25, match_entry_kills: 1, match_entry_deaths: 3, match_entry_plus_minus: -2, match_kast: 0.7, match_hs_pct: 0.4, match_kd: 1.33, match_kda: 1.6, match_two_k: 3, match_three_k: 0, match_four_k: 0, match_five_k: 0, match_trade_kills: 1, match_best_streak: 2 },
+  [DELTA]: { match_kills: 5, match_deaths: 16, match_plus_minus: -11, match_assists: 0, match_adr: 30, match_total_damage: 500, match_utility_weapon_damage: 40, match_mvps: 0, match_entry_rate: 0.1, match_entry_kills: 0, match_entry_deaths: 1, match_entry_plus_minus: -1, match_kast: 0.4, match_hs_pct: 0, match_kd: 0.31, match_kda: 0.31, match_two_k: 0, match_three_k: 0, match_four_k: 0, match_five_k: 0, match_trade_kills: 0, match_best_streak: 0 },
+  [ECHO]: { match_kills: 3, match_deaths: 4, match_plus_minus: 0, match_assists: 0, match_adr: 10, match_total_damage: 200, match_utility_weapon_damage: 0, match_mvps: 0, match_entry_rate: 0, match_entry_kills: 0, match_entry_deaths: 0, match_entry_plus_minus: 0, match_kast: 0.2, match_hs_pct: 0, match_kd: 0.75, match_kda: 0.75, match_two_k: 0, match_three_k: 0, match_four_k: 0, match_five_k: 0, match_best_streak: 0 },
 };
 
 // The M8 utility summary's stored values (the match-scope utility metrics). Echo has no
 // flash_success_rate row (a dash), and Delta's unused values are all zero.
 const UTIL = {
-  [ALPHA]: { flashes_thrown: 5, smokes_thrown: 4, he_thrown: 1, molotovs_thrown: 2, decoys_thrown: 0, flash_success_rate: 0.6, enemies_blinded_per_flash: 1.4, enemy_blind_time_per_flash: 1.25, blind_kills: 1, flash_assists: 2, utility_damage_per_round: 12.5, he_damage_per_he: 30, match_unused_smoke_total: 0, match_unused_he_total: 300, match_unused_molotov_total: 0, match_unused_incendiary_total: 0, match_unused_decoy_total: 50, match_unused_utility_total: 350 },
-  [BRAVO]: { flashes_thrown: 7, smokes_thrown: 1, he_thrown: 3, molotovs_thrown: 0, decoys_thrown: 2, flash_success_rate: 0.3, enemies_blinded_per_flash: 0.5, enemy_blind_time_per_flash: 0.75, blind_kills: 0, flash_assists: 0, utility_damage_per_round: 20, he_damage_per_he: 45.5, match_unused_smoke_total: 300, match_unused_he_total: 0, match_unused_molotov_total: 400, match_unused_incendiary_total: 0, match_unused_decoy_total: 0, match_unused_utility_total: 700 },
-  [CHARLIE]: { flashes_thrown: 3, smokes_thrown: 2, he_thrown: 2, molotovs_thrown: 1, decoys_thrown: 1, flash_success_rate: 0.5, enemies_blinded_per_flash: 1, enemy_blind_time_per_flash: 2, blind_kills: 2, flash_assists: 1, utility_damage_per_round: 8, he_damage_per_he: 12, match_unused_smoke_total: 0, match_unused_he_total: 300, match_unused_molotov_total: 0, match_unused_incendiary_total: 500, match_unused_decoy_total: 0, match_unused_utility_total: 800 },
-  [DELTA]: { flashes_thrown: 0, smokes_thrown: 0, he_thrown: 0, molotovs_thrown: 0, decoys_thrown: 0, match_unused_smoke_total: 0, match_unused_he_total: 0, match_unused_molotov_total: 0, match_unused_incendiary_total: 0, match_unused_decoy_total: 0, match_unused_utility_total: 0 },
-  [ECHO]: { flashes_thrown: 0, smokes_thrown: 0, he_thrown: 0, molotovs_thrown: 0, decoys_thrown: 0 },
+  [ALPHA]: { match_flashes_thrown: 5, match_smokes_thrown: 4, match_he_thrown: 1, match_molotovs_thrown: 2, match_decoys_thrown: 0, match_flash_success_rate: 0.6, match_enemies_blinded_per_flash: 1.4, match_enemy_blind_time_per_flash: 1.25, match_blind_kills: 1, match_flash_assists: 2, match_utility_damage_per_round: 12.5, match_he_damage_per_he: 30, match_unused_smoke_total: 0, match_unused_he_total: 300, match_unused_molotov_total: 0, match_unused_incendiary_total: 0, match_unused_decoy_total: 50, match_unused_utility_total: 350 },
+  [BRAVO]: { match_flashes_thrown: 7, match_smokes_thrown: 1, match_he_thrown: 3, match_molotovs_thrown: 0, match_decoys_thrown: 2, match_flash_success_rate: 0.3, match_enemies_blinded_per_flash: 0.5, match_enemy_blind_time_per_flash: 0.75, match_blind_kills: 0, match_flash_assists: 0, match_utility_damage_per_round: 20, match_he_damage_per_he: 45.5, match_unused_smoke_total: 300, match_unused_he_total: 0, match_unused_molotov_total: 400, match_unused_incendiary_total: 0, match_unused_decoy_total: 0, match_unused_utility_total: 700 },
+  [CHARLIE]: { match_flashes_thrown: 3, match_smokes_thrown: 2, match_he_thrown: 2, match_molotovs_thrown: 1, match_decoys_thrown: 1, match_flash_success_rate: 0.5, match_enemies_blinded_per_flash: 1, match_enemy_blind_time_per_flash: 2, match_blind_kills: 2, match_flash_assists: 1, match_utility_damage_per_round: 8, match_he_damage_per_he: 12, match_unused_smoke_total: 0, match_unused_he_total: 300, match_unused_molotov_total: 0, match_unused_incendiary_total: 500, match_unused_decoy_total: 0, match_unused_utility_total: 800 },
+  [DELTA]: { match_flashes_thrown: 0, match_smokes_thrown: 0, match_he_thrown: 0, match_molotovs_thrown: 0, match_decoys_thrown: 0, match_unused_smoke_total: 0, match_unused_he_total: 0, match_unused_molotov_total: 0, match_unused_incendiary_total: 0, match_unused_decoy_total: 0, match_unused_utility_total: 0 },
+  [ECHO]: { match_flashes_thrown: 0, match_smokes_thrown: 0, match_he_thrown: 0, match_molotovs_thrown: 0, match_decoys_thrown: 0 },
 };
 // The stored team bomb counts (the Overview's bombs block), keyed by the team that finished on each side.
 const TEAM_BOMBS = { team_bomb_plants: { ct: 1, t: 2 }, team_bomb_defuses: { ct: 1, t: 0 } };
 // The per-death unused utility values (the utility summary's per-death columns): Charlie holds no smoke at death.
 const UTIL_DEATH = {
-  [ALPHA]: { unused_smoke_at_death: 25 },
-  [BRAVO]: { unused_smoke_at_death: 50 },
-  [CHARLIE]: { unused_smoke_at_death: 0 },
+  [ALPHA]: { match_unused_smoke_at_death: 25 },
+  [BRAVO]: { match_unused_smoke_at_death: 50 },
+  [CHARLIE]: { match_unused_smoke_at_death: 0 },
 };
 const UTIL_NAMES = [...new Set([...Object.values(UTIL), ...Object.values(UTIL_DEATH)].flatMap((u) => Object.keys(u)))];
 // The M7 trades table's stored match-scope values (trade kills are in STATS). Delta has no trade
 // opportunity, so its rates are not stored (a dash). Echo has no trade row at all (dashes).
 const TRADE = {
-  [ALPHA]: { match_trade_opps: 4, trade_rate: 0.5, trade_attempt_rate: 0.75, traded_deaths: 1, trade_rate_deaths: 0.5, match_trade_involvement_per_round: 0.25 },
-  [BRAVO]: { match_trade_opps: 3, trade_rate: 0, trade_attempt_rate: 0.25, traded_deaths: 0, trade_rate_deaths: 0, match_trade_involvement_per_round: 0 },
-  [CHARLIE]: { match_trade_opps: 4, trade_rate: 0.25, trade_attempt_rate: 0.5, traded_deaths: 2, trade_rate_deaths: 0.4, match_trade_involvement_per_round: 0.3 },
-  [DELTA]: { match_trade_opps: 0, traded_deaths: 0 },
+  [ALPHA]: { match_trade_opps: 4, match_trade_rate: 0.5, match_trade_attempt_rate: 0.75, match_traded_deaths: 1, match_trade_rate_deaths: 0.5, match_trade_involvement_per_round: 0.25 },
+  [BRAVO]: { match_trade_opps: 3, match_trade_rate: 0, match_trade_attempt_rate: 0.25, match_traded_deaths: 0, match_trade_rate_deaths: 0, match_trade_involvement_per_round: 0 },
+  [CHARLIE]: { match_trade_opps: 4, match_trade_rate: 0.25, match_trade_attempt_rate: 0.5, match_traded_deaths: 2, match_trade_rate_deaths: 0.4, match_trade_involvement_per_round: 0.3 },
+  [DELTA]: { match_trade_opps: 0, match_traded_deaths: 0 },
 };
 // The M11 aim table's stored match-scope values (the aim metrics are per player). Delta has no
 // time-to-damage row (a dash). Echo has no aim row at all (dashes in every column).
@@ -269,9 +269,9 @@ const WEAPON_NAMES = [...new Set(Object.values(WEAPON).flatMap((w) => Object.val
 // the killed-by matrix is its mirror. The stored kills and deaths are not the sums of these cells (a
 // partial matrix), so the totals in the panel are checked against the stored values, not the cells.
 const OPEN_RATES = {
-  [ALPHA]: { opening_attempt_rate: 0.5, opening_success_rate: 0.6, opening_death_rate: 0.25 },
-  [BRAVO]: { opening_attempt_rate: 0.25, opening_success_rate: 0, opening_death_rate: 0.5 },
-  [CHARLIE]: { opening_attempt_rate: 0.4, opening_success_rate: 0.5, opening_death_rate: 0.25 },
+  [ALPHA]: { match_opening_attempt_rate: 0.5, match_opening_success_rate: 0.6, match_opening_death_rate: 0.25 },
+  [BRAVO]: { match_opening_attempt_rate: 0.25, match_opening_success_rate: 0, match_opening_death_rate: 0.5 },
+  [CHARLIE]: { match_opening_attempt_rate: 0.4, match_opening_success_rate: 0.5, match_opening_death_rate: 0.25 },
 };
 const OPEN_MOST_KILLED = { [ALPHA]: [[CHARLIE, 2]], [CHARLIE]: [[ALPHA, 1], [DELTA, 1]] };
 // The openings footer's stored team_opening_kills, keyed by the team that finished on each side. The
@@ -302,7 +302,7 @@ const SIDE_DEATHS = { [ALPHA]: { ct: 1 }, [BRAVO]: { ct: 2, t: 2 }, [CHARLIE]: {
 // The stored pair share, not derived from the killed-by counts: a victim's deaths from each killer.
 const PAIR_SHARE = { [ALPHA]: { [BRAVO]: 0.5, [CHARLIE]: 0.25 }, [BRAVO]: { [ALPHA]: 1 } };
 const DUEL_NAMES = [
-  'opening_attempt_rate', 'opening_success_rate', 'opening_death_rate', 'opening_most_killed', 'opening_best_weapon',
+  'match_opening_attempt_rate', 'match_opening_success_rate', 'match_opening_death_rate', 'match_opening_most_killed', 'match_opening_best_weapon',
   'match_kill_matrix', 'match_killed_by_matrix',
   'match_opening_traded_death_rate', 'match_most_died_to_opening', 'match_opening_attempts_by_side',
   'match_opening_deaths_by_side', 'match_pair_share',
@@ -310,22 +310,22 @@ const DUEL_NAMES = [
 
 // The metric catalog the read API resolves names through.
 const DEF_NAMES = [
-  'kills', 'deaths', 'assists', 'adr', 'total_damage', 'utility_damage', 'mvps', 'entry_kills', 'entry_deaths', 'entry_plus_minus',
-  'kast', 'hs_pct', 'kd', 'kda', 'plus_minus', 'two_k', 'three_k', 'four_k', 'five_k', 'trade_kills', 'best_streak', 'entry_rate',
-  'top_fragger',
+  'match_kills', 'match_deaths', 'match_assists', 'match_adr', 'match_total_damage', 'match_utility_weapon_damage', 'match_mvps', 'match_entry_kills', 'match_entry_deaths', 'match_entry_plus_minus',
+  'match_kast', 'match_hs_pct', 'match_kd', 'match_kda', 'match_plus_minus', 'match_two_k', 'match_three_k', 'match_four_k', 'match_five_k', 'match_trade_kills', 'match_best_streak', 'match_entry_rate',
+  'match_top_fragger',
   'match_kpr', 'match_kpr_z', 'match_kast_z',
   'match_side_kills', 'match_side_deaths', 'match_side_assists', 'match_side_dmg', 'match_side_kast', 'match_side_rounds', 'match_side_plus_minus', 'match_side_won',
   ...UTIL_NAMES, ...Object.keys(UTIL_TEAMS.ct),
   ...TRADE_NAMES, ...Object.keys(TRADE_TEAMS.ct), ...Object.keys(OPEN_TEAMS.ct),
   ...WEAPON_NAMES, ...DUEL_NAMES, ...AIM_NAMES, ...ZONE_NAMES, ...Object.keys(TEAM_BOMBS),
-  'round_events_grid', 'raw_round_kills', 'raw_round_assists', 'raw_round_deaths',
+  'match_round_events_grid', 'raw_round_kills', 'raw_round_assists', 'raw_round_deaths',
 ];
 // Each metric carries its formula as its doc (the header tooltip reads it).
 const DEFS = DEF_NAMES.map((name, i) => ({ id: i + 1, name, doc: `Formula of ${name}`, format: AIM_FORMATS[name] ?? ZONE_FORMATS[name] ?? OPEN_TEAM_FORMATS[name] }));
 const idOf = (name) => DEFS.find((d) => d.name === name).id;
 
 const IDENTITY = {
-  top_fragger: { key: ALPHA, value: 20 },
+  match_top_fragger: { key: ALPHA, value: 20 },
 };
 
 const VALUES = [];
@@ -438,10 +438,10 @@ for (const [team, stats] of Object.entries(OPEN_TEAMS)) {
   }
 }
 for (const [steam, list] of Object.entries(OPEN_MOST_KILLED)) {
-  for (const [victim, value] of list) VALUES.push({ matchId: 7, metricId: idOf('opening_most_killed'), subjectKey: steam, dim: victim, value, valueKey: '' });
+  for (const [victim, value] of list) VALUES.push({ matchId: 7, metricId: idOf('match_opening_most_killed'), subjectKey: steam, dim: victim, value, valueKey: '' });
 }
 for (const [steam, list] of Object.entries(OPEN_BEST_WEAPON)) {
-  for (const [weapon, value] of list) VALUES.push({ matchId: 7, metricId: idOf('opening_best_weapon'), subjectKey: steam, dim: weapon, value, valueKey: '' });
+  for (const [weapon, value] of list) VALUES.push({ matchId: 7, metricId: idOf('match_opening_best_weapon'), subjectKey: steam, dim: weapon, value, valueKey: '' });
 }
 for (const [killer, row] of Object.entries(KILLS)) {
   for (const [victim, n] of Object.entries(row)) VALUES.push({ matchId: 7, metricId: idOf('match_kill_matrix'), subjectKey: killer, dim: victim, value: n, valueKey: '' });
@@ -479,9 +479,9 @@ const GRID_COUNTS = {
   raw_round_deaths: { 1: { [ALPHA]: 1, [BRAVO]: 1, [CHARLIE]: 2, [DELTA]: 1, [ECHO]: 0 } },
 };
 for (const [round, row] of Object.entries(GRID_DMG)) {
-  for (const [steam, value] of Object.entries(row)) VALUES.push({ matchId: 7, metricId: idOf('round_events_grid'), subjectKey: steam, dim: round, value, valueKey: '' });
+  for (const [steam, value] of Object.entries(row)) VALUES.push({ matchId: 7, metricId: idOf('match_round_events_grid'), subjectKey: steam, dim: round, value, valueKey: '' });
 }
-VALUES.push({ matchId: 7, metricId: idOf('round_events_grid'), subjectKey: '', dim: 'max', value: 90, valueKey: '' });
+VALUES.push({ matchId: 7, metricId: idOf('match_round_events_grid'), subjectKey: '', dim: 'max', value: 90, valueKey: '' });
 const ROUND_VALUES = [];
 for (const [name, rounds] of Object.entries(GRID_COUNTS)) {
   for (const [round, row] of Object.entries(rounds)) {
@@ -502,7 +502,7 @@ function answer(sql) {
       p.side,
       p.score,
     ]);
-    const kills = (steam) => STATS[steam].kills;
+    const kills = (steam) => STATS[steam].match_kills;
     rows.sort((a, b) => kills(b[0]) - kills(a[0]) || (a[1] < b[1] ? -1 : a[1] > b[1] ? 1 : 0));
     return { columns: ['steam_id', 'name', 'side', 'score'], rows };
   }
@@ -707,7 +707,7 @@ check('every shown metric header has its formula as its tooltip (the side-only R
   metricThs.length === 22 && metricThs.every((th) => /^Formula of [a-z_]+$/.test(th.title) || th.title === 'Rounds won on that side ÷ rounds played on it. CT or T only.'),
   metricThs.map((th) => th.title).join('|'));
 const dHead = ths.find((th) => text(th) === 'D');
-check('the D header names the deaths formula', dHead && dHead.title === 'Formula of deaths', dHead && dHead.title);
+check('the D header names the deaths formula', dHead && dHead.title === 'Formula of match_deaths', dHead && dHead.title);
 
 // --- D4. plus-minus and the best-in-column marks --------------------------------
 // Stub plus-minus: Alpha +10, Bravo -2, Alice -1, Charlie +5, Delta -11, Echo 0. Best marks:
@@ -770,8 +770,8 @@ check('a match with no stored values shows no cards', root.querySelectorAll('.ma
 // --- H. the metric states: calculating and failed --------------------------------------
 console.log('H. metric states (match 7)');
 const MATCH_STATES = [
-  { metricId: idOf('kills'), state: 'processing', error: '' },
-  { metricId: idOf('adr'), state: 'failed', error: 'adr engine error' },
+  { metricId: idOf('match_kills'), state: 'processing', error: '' },
+  { metricId: idOf('match_adr'), state: 'failed', error: 'adr engine error' },
 ];
 const stateReads = {
   ...reads,
@@ -786,7 +786,7 @@ check('a metric being calculated shows its state word in every row, not a number
   rows.every((r) => r[kIdx] === 'Calculating'), JSON.stringify(rows.map((r) => r[kIdx])));
 const failedCells = [...root.querySelectorAll(`tbody tr td:nth-child(${adrIdx + 1})`)];
 check('a failed metric header names the failure in its tooltip',
-  root.querySelectorAll('thead th')[adrIdx].title === 'Formula of adr — couldn’t calculate: adr engine error',
+  root.querySelectorAll('thead th')[adrIdx].title === 'Formula of match_adr — couldn’t calculate: adr engine error',
   root.querySelectorAll('thead th')[adrIdx].title);
 check('a failed metric shows Failed, with the engine error as its title',
   failedCells.length === 6 && failedCells.every((td) => td.textContent.trim() === 'Failed' && td.title === 'adr engine error'),
@@ -796,8 +796,8 @@ check('a failed metric shows Failed, with the engine error as its title',
 console.log('I. per-match state (the library word says behind, this match is fresh)');
 const perMatchReads = {
   ...reads,
-  getMetricComputeState: async () => [{ metricId: idOf('kills'), state: 'behind', error: '' }],
-  getMetricStates: async () => [{ metricId: idOf('kills'), state: 'fresh', error: '' }],
+  getMetricComputeState: async () => [{ metricId: idOf('match_kills'), state: 'behind', error: '' }],
+  getMetricStates: async () => [{ metricId: idOf('match_kills'), state: 'fresh', error: '' }],
 };
 root = await mountPanel({ source: panels.SCOREBOARD_SOURCE, context: MATCH, props: BACK, reads: perMatchReads });
 rows = tableRows(root);

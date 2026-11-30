@@ -33,7 +33,7 @@ import (
 //     deliberate divergence lives (zero deaths: ratio's NULLIF → value 0
 //     beside N, where the floor MAX(deaths, 1) → the kill count) — and
 //     the kda seed (w13d's conversion) against the FLOORED arithmetic
-//     GetScoreboard's retired `kda` alias used to serve
+//     GetScoreboard's retired `match_kda` alias used to serve
 //     ((kills+assists)/MAX(deaths, 1)). The floored seed CLOSES Q1's
 //     edge for KDA: max(sum(deaths), 1) floors the denominator exactly
 //     like that spelling, so the zero-death subject agrees on both
@@ -144,7 +144,7 @@ func TestCareerOpeningEquivalence(t *testing.T) {
 // fabricated one).
 func TestUntradedDeathsEquivalence(t *testing.T) {
 	st := seededStore(t)
-	seed := seedDef(t, st, "untraded_deaths")
+	seed := seedDef(t, st, "match_untraded_deaths")
 	for _, matchID := range []int64{1, 2, 3} {
 		scope := "match:" + itoa(matchID)
 		t.Run(scope, func(t *testing.T) {

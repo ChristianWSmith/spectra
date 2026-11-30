@@ -9,21 +9,21 @@ import (
 
 // TestGetScoreboardKDASortKeyRetired pins KDA's exit from the store
 // (w13d, owner 2026-11-16): the Go-computed KDA expression died with
-// the seeded `kda` metric (adoption means migration — GetScoreboard's
-// SELECT alias, its KDA scan field and the `kda` sort key all went with
-// it; the scoreboard's KDA column is metric-backed now), so `kda` is an
+// the seeded `match_kda` metric (adoption means migration — GetScoreboard's
+// SELECT alias, its KDA scan field and the `match_kda` sort key all went with
+// it; the scoreboard's KDA column is metric-backed now), so `match_kda` is an
 // UNKNOWN sort key and must fall back to the fixed default (kills DESC)
-// exactly like `kd` did when the report read-back retired it
+// exactly like `match_kd` did when the report read-back retired it
 // — never ordering by a ratio.
 //
 // The fixture stays RATIO-DIVERGENT so a reintroduced alias fails here:
 // kills DESC is alice(10), carl(8), bob(5), while the retired
 // (kills+assists)/max(deaths,1) order was alice(11), bob(5), carl(4) —
 // the two orders differ from the first row on for DESC and invert
-// completely for ASC. The `kd` key rides along as the W4-retired twin,
-// and `deaths` (a raw-field key the store dropped from the whitelist on
+// completely for ASC. The `match_kd` key rides along as the W4-retired twin,
+// and `match_deaths` (a raw-field key the store dropped from the whitelist on
 // 2026-11-18, when production's only reachable keys turned out to be
-// `kills` and the default — every other column sort moved to the
+// `match_kills` and the default — every other column sort moved to the
 // frontend's client-side fold / `m:` path) answers the same fallback:
 // every unknown name behaves identically. Mirrors
 // TestGetScoreboardSorting (store_test.go) with ratio-divergent data.
@@ -49,9 +49,9 @@ func TestGetScoreboardKDASortKeyRetired(t *testing.T) {
 		t.Fatalf("SaveExtracted: %v", err)
 	}
 	// The kills sort reads the stored kills metric (alice 10, carl 8, bob 5).
-	insertSeedMetricValue(t, s, "kills", "100", id, 10, true)
-	insertSeedMetricValue(t, s, "kills", "300", id, 8, true)
-	insertSeedMetricValue(t, s, "kills", "200", id, 5, true)
+	insertSeedMetricValue(t, s, "match_kills", "100", id, 10, true)
+	insertSeedMetricValue(t, s, "match_kills", "300", id, 8, true)
+	insertSeedMetricValue(t, s, "match_kills", "200", id, 5, true)
 
 	// Every retired key falls back to kills DESC — the desc flag is
 	// ignored too (the unknown-key arm fixes both order and direction),
@@ -60,10 +60,10 @@ func TestGetScoreboardKDASortKeyRetired(t *testing.T) {
 		sortKey string
 		desc    bool
 	}{
-		{"kda", true},
-		{"kda", false},
-		{"kd", true},
-		{"deaths", true}, // retired raw-field key (2026-11-18) — same fallback
+		{"match_kda", true},
+		{"match_kda", false},
+		{"match_kd", true},
+		{"match_deaths", true}, // retired raw-field key (2026-11-18) — same fallback
 	}
 	for _, c := range wantOrder {
 		board, err := s.GetScoreboard(id, c.sortKey, c.desc)

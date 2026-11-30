@@ -152,7 +152,7 @@
       spectra.metric('raw_round_score_through', bind),
       spectra.metric('raw_round_kills_total', bind),
       // The XvY count: one row per side per kill tick. A failed read reads as dashes in the kill feed.
-      spectra.metric('xvy', bind).catch((e) => {
+      spectra.metric('raw_round_xvy', bind).catch((e) => {
         spectra.report(e);
         return null;
       }),

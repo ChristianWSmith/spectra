@@ -26,7 +26,7 @@ type ProfileReport struct {
 // (metricorder.js DEFAULT_CARDS.profile). A name the catalog does not hold reads as a dash.
 var profileMetricNames = []string{
 	"career_matches",
-	"win_pct",
+	"career_win_pct",
 	"career_adr",
 	"career_adr_sigma",
 	"career_kd",

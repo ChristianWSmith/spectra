@@ -223,17 +223,17 @@ func TestUtilityFlashMetricsFixture(t *testing.T) {
 		subj string
 		want *float64
 	}{
-		{"flashes_thrown", utilSubject, f(10)},
-		{"flashes_thrown", utilMate, f(0)},
-		{"flash_success_rate", utilSubject, f(0.2)},
-		{"flash_success_rate", utilMate, nil},
-		{"enemies_blinded_per_flash", utilSubject, f(0.4)},
-		{"enemy_blind_time_per_flash", utilSubject, f(1.527)},
-		{"blind_kills", utilSubject, f(2)},
-		{"flash_assists", utilSubject, f(3)},
+		{"match_flashes_thrown", utilSubject, f(10)},
+		{"match_flashes_thrown", utilMate, f(0)},
+		{"match_flash_success_rate", utilSubject, f(0.2)},
+		{"match_flash_success_rate", utilMate, nil},
+		{"match_enemies_blinded_per_flash", utilSubject, f(0.4)},
+		{"match_enemy_blind_time_per_flash", utilSubject, f(1.527)},
+		{"match_blind_kills", utilSubject, f(2)},
+		{"match_flash_assists", utilSubject, f(3)},
 		{"team_flashes", utilSubject, f(1)},
 		{"team_flash_time", utilSubject, f(3000)},
-		{"self_flashes", utilSubject, f(1)},
+		{"match_self_flashes", utilSubject, f(1)},
 	}
 	cache := map[string]map[string]*float64{}
 	for _, c := range cases {
@@ -247,10 +247,10 @@ func TestUtilityFlashMetricsFixture(t *testing.T) {
 func TestUtilityHEAndEnRouteMetrics(t *testing.T) {
 	st := utilStore(t)
 	f := func(v float64) *float64 { return &v }
-	he := runUtilSeed(t, st, "he_damage_per_he")
-	wantUtil(t, he, "he_damage_per_he", utilSubject, f(8))
-	wantUtil(t, he, "he_damage_per_he", utilMate, nil)
-	udr := runUtilSeed(t, st, "utility_damage_per_round")
-	wantUtil(t, udr, "utility_damage_per_round", utilSubject, f(10.25))
-	wantUtil(t, udr, "utility_damage_per_round", utilMate, f(0))
+	he := runUtilSeed(t, st, "match_he_damage_per_he")
+	wantUtil(t, he, "match_he_damage_per_he", utilSubject, f(8))
+	wantUtil(t, he, "match_he_damage_per_he", utilMate, nil)
+	udr := runUtilSeed(t, st, "match_utility_damage_per_round")
+	wantUtil(t, udr, "match_utility_damage_per_round", utilSubject, f(10.25))
+	wantUtil(t, udr, "match_utility_damage_per_round", utilMate, f(0))
 }

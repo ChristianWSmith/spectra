@@ -689,14 +689,14 @@ func (s *Store) GetMatch(id int64) (*models.Match, error) {
 // scoreboardMetrics are the stored per-match metric values the scoreboard
 // cells and its sort read (the builtin fold seeds; raw_* are the rounds
 // played and the per-weapon kill counts, which have no builtin twin).
-var scoreboardMetrics = []string{"kills", "deaths", "assists", "adr", "total_damage",
-	"utility_damage", "raw_rounds_played", "raw_kills_by_weapon"}
+var scoreboardMetrics = []string{"match_kills", "match_deaths", "match_assists", "match_adr", "match_total_damage",
+	"match_utility_weapon_damage", "match_raw_rounds_played", "match_kills_by_weapon"}
 
 // GetScoreboard returns one match's roster rows (bots excluded — HumanOnly),
 // with the fold cells read from the stored metric values for the match
 // (a player with no fresh value leaves that cell at its zero). The rows are
 // sorted by the kills metric (kills DESC by default, ASC when desc is false
-// and the key is "kills"), then by name.
+// and the key is "match_kills"), then by name.
 func (s *Store) GetScoreboard(id int64, sortKey string, desc bool) ([]models.PlayerStatsRow, error) {
 	rows, err := s.db.Query(
 		`SELECT ps.steam_id, p.name, p.is_bot, p.side, p.final_state_present,
@@ -733,13 +733,13 @@ func (s *Store) GetScoreboard(id int64, sortKey string, desc bool) ([]models.Pla
 	for i := range out {
 		sid := out[i].SteamID
 		v := scalars[sid]
-		out[i].Kills = int(v["kills"])
-		out[i].Deaths = int(v["deaths"])
-		out[i].Assists = int(v["assists"])
-		out[i].ADR = v["adr"]
-		out[i].TotalDamage = int(v["total_damage"])
-		out[i].UtilityDamage = int(v["utility_damage"])
-		out[i].RoundsPlayed = int(v["raw_rounds_played"])
+		out[i].Kills = int(v["match_kills"])
+		out[i].Deaths = int(v["match_deaths"])
+		out[i].Assists = int(v["match_assists"])
+		out[i].ADR = v["match_adr"]
+		out[i].TotalDamage = int(v["match_total_damage"])
+		out[i].UtilityDamage = int(v["match_utility_weapon_damage"])
+		out[i].RoundsPlayed = int(v["match_raw_rounds_played"])
 		kb := weapons[sid]
 		if kb == nil {
 			kb = map[string]int{}
@@ -750,7 +750,7 @@ func (s *Store) GetScoreboard(id int64, sortKey string, desc bool) ([]models.Pla
 		}
 		out[i].KillsByWeapon = string(j)
 	}
-	if sortKey != "kills" {
+	if sortKey != "match_kills" {
 		desc = true
 	}
 	sort.SliceStable(out, func(i, j int) bool {
@@ -797,7 +797,7 @@ func (s *Store) scoreboardValues(matchID int64) (map[string]map[string]float64, 
 		if mv.Value == nil {
 			continue
 		}
-		if name == "raw_kills_by_weapon" {
+		if name == "match_kills_by_weapon" {
 			w := weapons[mv.SubjectKey]
 			if w == nil {
 				w = map[string]int{}

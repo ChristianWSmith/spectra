@@ -53,7 +53,7 @@
       if (matchId == null || list.length === 0) return;
       Promise.all(
         list.map((round) =>
-          spectra.metric('raw_player_round_deaths', { match_id: matchId, round }).then(
+          spectra.metric('raw_round_player_round_deaths', { match_id: matchId, round }).then(
             (m) => [round, m],
             (e) => {
               spectra.report(e);

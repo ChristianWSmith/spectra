@@ -103,7 +103,7 @@ func TestWindowMeanKnownAnswer(t *testing.T) {
 		insertMatch(int64(200-i), 1, i)
 	}
 	seed("match_kpr", func(i int) int64 { return int64(200 - i) }, plain)
-	seed("kd", func(i int) int64 { return int64(200 - i) }, nullAt)
+	seed("match_kd", func(i int) int64 { return int64(200 - i) }, nullAt)
 
 	// Set B: values 1..5 are patch 2.
 	for i := 1; i <= 25; i++ {
@@ -113,14 +113,14 @@ func TestWindowMeanKnownAnswer(t *testing.T) {
 		}
 		insertMatch(int64(300-i), patch, i)
 	}
-	seed("adr", func(i int) int64 { return int64(300 - i) }, plain)
+	seed("match_adr", func(i int) int64 { return int64(300 - i) }, plain)
 
-	def, err := st.GetMetricByName("profile_window_mean_20")
+	def, err := st.GetMetricByName("career_profile_window_mean_20")
 	if err != nil {
 		t.Fatalf("GetMetricByName: %v", err)
 	}
 	rows := rawPreviewSteamRows(t, st, def.RunExpr, steam)
-	want := map[string]float64{"adr": 14.25, "kd": 14.15, "match_kpr": 15.5}
+	want := map[string]float64{"match_adr": 14.25, "match_kd": 14.15, "match_kpr": 15.5}
 	if len(rows) != len(want) {
 		t.Fatalf("rows = %d, want %d (%+v)", len(rows), len(want), rows)
 	}

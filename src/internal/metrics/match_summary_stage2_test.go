@@ -50,7 +50,7 @@ func TestMatchZScoreKnownAnswer(t *testing.T) {
 		t.Fatalf("list matches: %v (%d rows)", err, len(ids.Rows))
 	}
 	m1 := ids.Rows[0][0].(int64)
-	humans, _ := stage1Rows(t, st, "kills", m1)
+	humans, _ := stage1Rows(t, st, "match_kills", m1)
 	if len(humans) < 5 {
 		t.Fatalf("match 1 humans = %d, want at least 5", len(humans))
 	}
@@ -62,7 +62,7 @@ func TestMatchZScoreKnownAnswer(t *testing.T) {
 		name, base string
 		want       []float64
 	}{
-		{"match_adr_z", "adr", []float64{-root2, -1 / root2, 0, 1 / root2, root2}},
+		{"match_adr_z", "match_adr", []float64{-root2, -1 / root2, 0, 1 / root2, root2}},
 		{"match_kpr_z", "match_kpr", []float64{-root2, -1 / root2, 0, 1 / root2, root2}},
 		{"match_dpr_fz", "match_dpr", []float64{root2, 1 / root2, 0, -1 / root2, -root2}},
 	}
@@ -85,7 +85,7 @@ func TestMatchZScoreKnownAnswer(t *testing.T) {
 
 	// A constant base (sd 0) gives NULL for every human, never a division by zero.
 	same := []float64{7, 7, 7, 7, 7}
-	for s, v := range zRowsOver(t, st, "match_adr_z", "adr", subs, same, m1) {
+	for s, v := range zRowsOver(t, st, "match_adr_z", "match_adr", subs, same, m1) {
 		if v != nil {
 			t.Errorf("match_adr_z constant set %s = %v, want NULL", s, *v)
 		}
@@ -102,7 +102,7 @@ func TestStage2TeamSumsMatchPlayers(t *testing.T) {
 		t.Fatalf("list matches: %v (%d rows)", err, len(ids.Rows))
 	}
 	for _, mid := range []int64{ids.Rows[1][0].(int64), ids.Rows[2][0].(int64)} {
-		for _, pair := range [][2]string{{"team_flash_assists", "flash_assists"}} {
+		for _, pair := range [][2]string{{"team_flash_assists", "match_flash_assists"}} {
 			_, teamVals := stage1Rows(t, st, pair[0], mid)
 			if len(teamVals) != 2 {
 				t.Fatalf("%s match %d rows = %d, want 2 teams", pair[0], mid, len(teamVals))

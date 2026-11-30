@@ -11,7 +11,7 @@ import assert from 'node:assert/strict';
 import { createReadApi, resolveBinds, bindQuery } from './componentruntime/readapi.js';
 import { frozenContext } from './componentruntime/frameContext.js';
 
-const DEFS = [{ id: 1, name: 'adr', scope: 'match' }];
+const DEFS = [{ id: 1, name: 'match_adr', scope: 'match' }];
 
 // A read API over recording services; `ctx` is the surface's context.
 function harness(ctx = {}) {
@@ -45,29 +45,29 @@ function harness(ctx = {}) {
 
 test('metric() with no explicit binds reads the context match', async () => {
   const { api, calls } = harness({ matchId: 5 });
-  const r = await api.metric('adr');
+  const r = await api.metric('match_adr');
   assert.deepEqual(calls[0], ['match', 5, [1]]);
   assert.equal(r.state, 'fresh');
 });
 
 test('an explicit { matchId } overrides the context match', async () => {
   const { api, calls } = harness({ matchId: 5 });
-  await api.metric('adr', { matchId: 9 });
+  await api.metric('match_adr', { matchId: 9 });
   assert.deepEqual(calls[0], ['match', 9, [1]]);
 });
 
 test('an explicit bind set replaces the context set as a whole', async () => {
   // A career read (steamId only) must not pick up the context's match.
   const { api, calls } = harness({ matchId: 5, steamId: '7656' });
-  await api.metric('adr', { steamId: '7657' });
+  await api.metric('match_adr', { steamId: '7657' });
   assert.deepEqual(calls[0], ['player', '', [1]]);
 });
 
 test('a later context change is seen by the next read', async () => {
   const { api, calls, setContext } = harness({ matchId: 5 });
-  await api.metric('adr');
+  await api.metric('match_adr');
   setContext({ matchId: 6 });
-  await api.metric('adr');
+  await api.metric('match_adr');
   assert.deepEqual(calls.map((c) => c[1]), [5, 6]);
 });
 

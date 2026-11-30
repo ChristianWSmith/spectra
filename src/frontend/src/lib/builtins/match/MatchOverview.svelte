@@ -14,10 +14,10 @@
     { z: 'match_kpr_z', metric: 'match_kpr', label: S.match.summaryMetricKpr, format: 'float2' },
     { z: 'match_dpr_fz', metric: 'match_dpr', label: S.match.summaryMetricDpr, format: 'float2' },
     { z: 'match_apr_z', metric: 'match_apr', label: S.match.summaryMetricApr, format: 'float2' },
-    { z: 'match_adr_z', metric: 'adr', label: S.match.summaryAdr, format: 'float1' },
-    { z: 'match_kast_z', metric: 'kast', label: S.match.summaryMetricKast, format: 'percent' },
-    { z: 'match_opening_success_z', metric: 'opening_success_rate', label: S.match.summaryMetricOpening, format: 'percent' },
-    { z: 'match_trade_rate_z', metric: 'trade_rate', label: S.match.summaryMetricTrade, format: 'percent' },
+    { z: 'match_adr_z', metric: 'match_adr', label: S.match.summaryAdr, format: 'float1' },
+    { z: 'match_kast_z', metric: 'match_kast', label: S.match.summaryMetricKast, format: 'percent' },
+    { z: 'match_opening_success_z', metric: 'match_opening_success_rate', label: S.match.summaryMetricOpening, format: 'percent' },
+    { z: 'match_trade_rate_z', metric: 'match_trade_rate', label: S.match.summaryMetricTrade, format: 'percent' },
     { z: 'match_clutch_wins_z', metric: 'match_clutch_wins', label: S.match.summaryClutchWins, format: 'int' },
   ];
   // The team bomb metrics (stored per team: subject = ct or t): the plants and the defuses, one line each.
@@ -29,7 +29,7 @@
   // sum is the player's z over the favourable stats); ADR breaks ties.
   const TOP_PLAYERS = 5;
   const TOP_ORDER = [
-    { key: 'adr', desc: true },
+    { key: 'match_adr', desc: true },
     { key: 'zSum', desc: true },
   ];
   // The metrics a card shows: the two favourable ones with the largest z-score.
@@ -56,7 +56,7 @@
     const [teamRows, roster, adr, ...units] = await Promise.all([
       spectra.query(SQL_TEAMS),
       spectra.query(SQL_ROSTER),
-      readUnit(spectra, 'adr'),
+      readUnit(spectra, 'match_adr'),
       ...Z_METRICS.map((c) => readUnit(spectra, c.z)),
       ...Z_METRICS.map((c) => readUnit(spectra, c.metric)),
     ]);
