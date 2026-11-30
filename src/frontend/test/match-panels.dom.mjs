@@ -5,7 +5,7 @@ await warm();
 // API. The read services are a fixture (one match, seven players, one bot),
 // so every rendered value here is one this file can compute by hand:
 //   A. the overview cards show the identity leaders and their numbers;
-//   B. the rosters split the players by side, with K/D/A and ADR;
+//   B. the rosters split the players by side, as name lists (K/D/A and ADR are on the scoreboard);
 //   C. the scoreboard shows the default columns in the default order, a dash
 //      where a stored value is missing, and 0 where the value is zero;
 //   D4. the plus-minus column shows a signed stub value per player, and each
@@ -552,9 +552,9 @@ check('the CT roster is named by the demo clan name', heads.includes('Alpha Squa
 check('the T roster is named by the synthesized team name', heads.includes('team_Charlie roster'), heads.join('|'));
 check('the other players get an Other table', heads.includes('Other'), heads.join('|'));
 const tables = [...root.querySelectorAll('table')];
-check('CT: Alpha then Bravo, with K/D/A and ADR', JSON.stringify(tableRows(tables[0])) === JSON.stringify([['Alpha', '20/10/3', '90.5'], ['Bravo', '12/14/1', '64.2']]), JSON.stringify(tableRows(tables[0])));
-check('T: Charlie then Delta', JSON.stringify(tableRows(tables[1])) === JSON.stringify([['Charlie', '20/15/4', '80.0'], ['Delta', '5/16/0', '30.0']]), JSON.stringify(tableRows(tables[1])));
-check('Other: Echo, and the bot is not listed', JSON.stringify(tableRows(tables[2])) === JSON.stringify([['Echo', '3/4/0', '10.0']]), JSON.stringify(tableRows(tables[2])));
+check('CT: Alpha then Bravo, names only', JSON.stringify(tableRows(tables[0])) === JSON.stringify([['Alpha'], ['Bravo']]), JSON.stringify(tableRows(tables[0])));
+check('T: Charlie then Delta, names only', JSON.stringify(tableRows(tables[1])) === JSON.stringify([['Charlie'], ['Delta']]), JSON.stringify(tableRows(tables[1])));
+check('Other: Echo, and the bot is not listed', JSON.stringify(tableRows(tables[2])) === JSON.stringify([['Echo']]), JSON.stringify(tableRows(tables[2])));
 
 // --- C. scoreboard: default layout -------------------------------------------------
 console.log('C. scoreboard, default layout (match 7)');

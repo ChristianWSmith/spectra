@@ -1,41 +1,28 @@
 <script>
   import { ProfileLink } from 'spectra/helpers';
-  import { namesOf, rosterOf, openRow, CONTROL_SELECTOR, loadForMatch, S, fmtMetric } from 'spectra/helpers';
+  import { namesOf, rosterOf, openRow, CONTROL_SELECTOR, loadForMatch, S } from 'spectra/helpers';
   import { sideSwitchesOf } from 'spectra/helpers';
-  import {
-  readFrameBase,
-  startClass,
-  readUnit,
-  kdaText,
-  matchPres,
-  STATE_WORD,
-} from 'spectra/helpers';
-  import { MetricTd } from 'spectra/helpers';
+  import { SQL_ROSTER, SQL_TEAMS, SQL_SWITCHES, startClass } from 'spectra/helpers';
 
-  // Match rosters: each side's players with K/D/A and ADR. Players sit in the
-  // default order (kills, then name). The "Other" table appears only when a
-  // player has no recorded side.
+  // Match rosters: each side's players, as a name list. The Scoreboard tab's
+  // table above already shows each player's K/D/A and ADR, so this block repeats
+  // neither. Players sit in the default order (kills, then name). The "Other"
+  // table appears only when a player has no recorded side.
   let { spectra, context, back = '' } = $props();
 
   let data = $state(null);
 
   async function load(matchId) {
     if (matchId == null) return null;
-    const [roster, teamRows, switchRows, kills, deaths, assists, adr] = await Promise.all([
-      ...readFrameBase(spectra),
-      readUnit(spectra, 'kills'),
-      readUnit(spectra, 'deaths'),
-      readUnit(spectra, 'assists'),
-      readUnit(spectra, 'adr'),
+    const [roster, teamRows, switchRows] = await Promise.all([
+      spectra.query(SQL_ROSTER),
+      spectra.query(SQL_TEAMS),
+      spectra.query(SQL_SWITCHES),
     ]);
     const rows = roster.rows;
     const side = (s) => rows.filter((r) => r[2] === s);
     const other = rows.filter((r) => r[2] !== 'ct' && r[2] !== 't');
-    const cell = (steam) => ({
-      kda: kdaText(kills, deaths, assists, steam),
-      adr: matchPres(adr, steam),
-    });
-    const mapRow = (r) => ({ steam: r[0], name: r[1], side: r[2], ...cell(r[0]) });
+    const mapRow = (r) => ({ steam: r[0], name: r[1], side: r[2] });
     return {
       switches: sideSwitchesOf(switchRows),
       ct: { name: namesOf(teamRows.rows, rosterOf(rows)).ct, players: side('ct').map(mapRow) },
@@ -65,8 +52,6 @@
           <thead>
             <tr>
               <th scope="col">{S.match.colPlayer}</th>
-              <th scope="col" class="num">{S.match.rosterKdaHead}</th>
-              <th scope="col" class="num">{S.match.colAdr}</th>
             </tr>
           </thead>
           <tbody>
@@ -75,8 +60,6 @@
                 <td class={startClass(p.side, data.switches)}>
                   <ProfileLink steam={p.steam} name={p.name} nav={spectra.navigate} variant="name-link" stopRow cls={startClass(p.side, data.switches)} />
                 </td>
-                <td class="num">{p.kda}</td>
-                <MetricTd pres={p.adr} format={(v) => fmtMetric(v, 'float1')} words={STATE_WORD} />
               </tr>
             {/each}
           </tbody>
@@ -91,8 +74,6 @@
             {#each data.other as p (p.steam)}
               <tr class="clickable" tabindex="0" {...openRow(() => follow(p.steam), { ignore: CONTROL_SELECTOR, enterOnly: true })}>
                 <td>{p.name}</td>
-                <td class="num">{p.kda}</td>
-                <MetricTd pres={p.adr} format={(v) => fmtMetric(v, 'float1')} words={STATE_WORD} />
               </tr>
             {/each}
           </tbody>
