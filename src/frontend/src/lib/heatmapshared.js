@@ -1,0 +1,90 @@
+// The heatmap card's shared logic: pure functions and constants with no DOM, so the
+// Match Heatmaps panel and the Profile career heatmap read one definition. The card
+// (components/HeatmapCard.svelte) owns the state; these functions only compute from it.
+import * as S from './strings/index.js';
+import { DASH, fmtMetric } from './fmt.js';
+import { STATE_WORD, dimPres } from './builtins/match/panelhelpers.js';
+import { HEAT_CORE_KINDS, HEAT_GRENADE_DET_KINDS, HEAT_GRENADE_THROW_KINDS, heatRegionFilter } from './heatkinds.js';
+
+// The kind registry groups (lib/heatkinds.js, pinned to Go's grenadeHeatmapKinds by its
+// test): core kinds, then one option per grenade type in each flavor.
+export const KIND_GROUPS = [
+  { label: S.heatmaps.kindOverview, kinds: HEAT_CORE_KINDS },
+  { label: S.heatmaps.kindGrenadeThrown, kinds: HEAT_GRENADE_THROW_KINDS },
+  { label: S.heatmaps.kindGrenadeDetonation, kinds: HEAT_GRENADE_DET_KINDS },
+];
+
+// The control defaults a heatmap card starts from (and restores to on a key change).
+// `gen` is the generating settings stored WITH the raster; null until the first Generate.
+export function heatDefaults() {
+  return {
+    kind: 'presence',
+    player: '',
+    team: '',
+    finalTeam: '',
+    roundFrom: -1,
+    roundTo: -1,
+    layer: 0,
+    grid: null,
+    gridLayer: 0,
+    lastKey: '',
+    gen: null,
+  };
+}
+
+// The key the raster's controls are compared under (dirty / stale gate).
+export function filterKey(k, p, t, ft, from, to, l) {
+  return `${k}|${p}|${t}|${ft}|${from}|${to}|${l}`;
+}
+
+// The steamIds of the roster rows on a chosen FINAL side (bots included). Undefined when no
+// team is picked, so the wire omits the key.
+export function teamIdsFor(roster, finalTeam) {
+  return finalTeam ? roster.filter((p) => p.side === finalTeam).map((p) => p.steamId) : undefined;
+}
+
+// The fetch filter for one Generate. `band` is the pack's own z band for the selected floor
+// (zMin/zMax, half-open [zMin, zMax) — the convention layerIndexForZ applies, lib/replay/layers.js);
+// `sel` is the floor index. A missing Z belongs to the default layer (index 0), hence
+// includeUnknownZ only for layer 0.
+export function fetchFilter(ctl, band, sel) {
+  return {
+    roundFrom: ctl.roundFrom,
+    roundTo: ctl.roundTo,
+    steamId: ctl.player,
+    team: ctl.team,
+    steamIds: ctl.steamIds,
+    zMin: band ? band.zMin : null,
+    zMax: band ? band.zMax : null,
+    includeUnknownZ: sel === 0,
+  };
+}
+
+// The region drill's arrival filter from the raster's generating settings `src` and the
+// clicked value. Returns the filter (the heatmap settings mirrored, see heatRegionFilter) and
+// the pad the drill's bbox expands by. Only a 'cell' emission is padded; a drag is queried
+// verbatim. A grid without a pad expands by 0.
+export function regionFilter(src, value, source, grid) {
+  const filter = heatRegionFilter(src.kind, {
+    player: src.player,
+    side: src.team,
+    roundFrom: src.roundFrom,
+    roundTo: src.roundTo,
+    steamIds: src.steamIds,
+  });
+  // KD is signed: the emitted value picks the endpoint (value > 0 kills, < 0 deaths, 0 either).
+  if (src.kind === 'kd') {
+    const v = Number(value);
+    filter.cats = Number.isFinite(v) && v !== 0 ? (v > 0 ? ['kills'] : ['deaths']) : ['kills', 'deaths'];
+  }
+  const pad = source === 'cell' && grid && Number.isFinite(grid.pad) ? grid.pad : 0;
+  return { filter, pad };
+}
+
+// One zone's stored value for a player, as its text: the value, a dash, or the state word.
+export function zoneText(u, zone, format, player) {
+  if (!u) return DASH;
+  if (u.state !== 'fresh') return STATE_WORD[u.state] || u.state;
+  const p = dimPres(u, player, zone);
+  return p.kind === 'value' ? fmtMetric(p.value, format) : DASH;
+}

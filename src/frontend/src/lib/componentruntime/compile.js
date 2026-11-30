@@ -301,6 +301,7 @@ export const BUILTIN_HELPERS = Object.freeze({
     Popover: 'a popover (a component)',
     HeatmapLayer: 'a heatmap layer (a component)',
     zoneOutlines: 'the zone outlines of a map pack’s meta: a status and the drawable zones',
+    HeatmapCard: 'the heatmap card: controls, zone table, radar and region drill (a component)',
     EChart: 'a chart over ECharts (a component)',
     RoundStrip: 'the round progression strip, one cell per round (a component)',
     SubTabs: 'the second-level tab bar of a view: its items, the selected id and onselect (a component)',
