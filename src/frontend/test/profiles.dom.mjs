@@ -478,7 +478,7 @@ mount(profileMod.default, {
 await sleep(100); // mount + getProfile + getCareerTrend + listPlayers
 {
   const histTable = [...pTarget.querySelectorAll('table.data-table')].find((t) =>
-    t.textContent.includes('KAST%'),
+    t.textContent.includes('KAST %'),
   );
   const head = [...histTable.querySelectorAll('thead th')].map((th) => th.textContent.trim());
   check(
@@ -1346,7 +1346,7 @@ console.log('M. the Profiles Matches column and the history K/D halves read thei
   await sleep(180); // mount + getProfile + catalog + the ONE series read
   const histCells = () => {
     const table = [...m2.querySelectorAll('table.data-table')].find((t) =>
-      t.textContent.includes('KAST%'),
+      t.textContent.includes('KAST %'),
     );
     return table ? [...table.querySelectorAll('tbody tr')].map((tr) => tr.children[4]) : [];
   };
@@ -1399,7 +1399,7 @@ console.log('M. the Profiles Matches column and the history K/D halves read thei
   await sleep(180);
   {
     const cells = [...m3.querySelectorAll('table.data-table')]
-      .find((t) => t.textContent.includes('KAST%'))
+      .find((t) => t.textContent.includes('KAST %'))
       ?.querySelectorAll('tbody tr');
     const first = cells ? cells[0]?.children[4] : null;
     check(
