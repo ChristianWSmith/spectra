@@ -478,32 +478,16 @@ const seedValues = (matchID, ids) => {
   return out;
 };
 
-// The four ECONOMY card seed families' rows (plan §8 M8 rows + the
-// view-aggregate relocation, ME8 audit): the card values are stored
-// metric rows since their migrations — pistol_hold (percent — the held
-// ÷ won RATE the card used to render as "1/2"), avg_equip_gap
-// (currency — the mean decided-round winner gap), the force card's
-// team_force_wins / team_force_rounds count pairs (its headline
-// percent pools them) and the lost card's lost_equip total +
-// team_lost_equip halves. The driver computes each value with the SAME
-// view aggregate the cards used before the migration (an independent
-// in-driver port over economyRows below — the real teamKeyAt for the
-// per-team keys) and serves it as the STORED row; exact equivalence
-// of the SEEDED expressions to this oracle is pinned in Go
-// (internal/metrics econ_equivalence_test.go), the rendered strings in
-// section M8. Match-subject rows carry subjectKey ''; team rows the
-// team key.
+// The ECONOMY card seed families' rows (plan §8 M8 rows + the view-aggregate
+// relocation, ME8 audit): the force card's team_force_wins / team_force_rounds
+// count pairs (its headline percent pools them) and the lost card's lost_equip
+// total. The driver computes each value with the SAME view aggregate the cards
+// used before the migration (an independent in-driver port over economyRows
+// below — the real teamKeyAt for the per-team keys) and serves it as the STORED
+// row; exact equivalence of the SEEDED expressions to this oracle is pinned in
+// Go (internal/metrics econ_equivalence_test.go), the rendered strings in
+// section M8. Match-subject rows carry subjectKey ''; team rows the team key.
 const ECON_SEED_DEFS = Object.freeze([
-  {
-    id: 106, name: 'pistol_hold', title: 'Pistol \u2192 next round', shortName: '',
-    scope: 'match', subject: 'match', format: 'percent',
-    doc: 'Formula: pistol rounds held ÷ pistol rounds won — addressed per match',
-  },
-  {
-    id: 107, name: 'avg_equip_gap', title: 'Winner equipment value advantage', shortName: '',
-    scope: 'match', subject: 'match', format: 'currency',
-    doc: 'Formula: mean winner − loser freeze-end equip — addressed per match',
-  },
   {
     id: 117, name: 'team_pistol_won', title: 'Pistol rounds won', shortName: '',
     scope: 'match', subject: 'team', format: 'int',
@@ -523,11 +507,6 @@ const ECON_SEED_DEFS = Object.freeze([
     id: 115, name: 'lost_equip', title: 'Lost equipment', shortName: '',
     scope: 'match', subject: 'match', format: 'currency',
     doc: 'Formula: total freeze-end equip lost across decided rounds — addressed per match',
-  },
-  {
-    id: 116, name: 'team_lost_equip', title: 'Team lost equipment', shortName: '',
-    scope: 'match', subject: 'team', format: 'currency',
-    doc: 'Formula: freeze-end equip that team lost — addressed per team',
   },
   {
     id: 118, name: 'team_force_win_rate', title: 'Force win %', shortName: '',
@@ -620,10 +599,6 @@ const econSeedValues = (ids, countedN, switches) => {
 // the same column).
 const IDENTITY_FIELDS = Object.freeze({
   top_fragger: 'kills',
-  best_adr: 'adr',
-  most_util: 'utilityDamage',
-  entry_opens: 'entryKills',
-  most_mvps: 'mvps',
 });
 // The five M1 IDENTITY card seeds (plan §8 identity rows): the Overview
 // top cards read these stored rows since their Phase-7 migration
@@ -634,10 +609,6 @@ const IDENTITY_FIELDS = Object.freeze({
 // 100-series.
 const IDENTITY_TITLES = Object.freeze({
   top_fragger: 'Top fragger',
-  best_adr: 'Best ADR',
-  most_util: 'Most util',
-  entry_opens: 'Entry opens',
-  most_mvps: 'Most MVPs',
 });
 const IDENTITY_SEED_DEFS = Object.freeze(
   Object.entries(IDENTITY_FIELDS).map(([name, field], i) => ({

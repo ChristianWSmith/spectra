@@ -304,7 +304,7 @@ const DUEL_NAMES = [
 const DEF_NAMES = [
   'kills', 'deaths', 'assists', 'adr', 'total_damage', 'utility_damage', 'mvps', 'entry_kills', 'entry_deaths', 'entry_plus_minus',
   'kast', 'hs_pct', 'kd', 'kda', 'plus_minus', 'two_k', 'three_k', 'four_k', 'five_k', 'trade_kills', 'best_streak',
-  'top_fragger', 'best_adr', 'most_util', 'entry_opens', 'most_mvps',
+  'top_fragger',
   'match_kpr', 'match_kpr_z', 'match_kast_z',
   'match_side_kills', 'match_side_deaths', 'match_side_assists', 'match_side_dmg', 'match_side_kast', 'match_side_rounds', 'match_side_plus_minus', 'match_side_won',
   ...UTIL_NAMES, ...Object.keys(UTIL_TEAMS.ct),
@@ -318,10 +318,6 @@ const idOf = (name) => DEFS.find((d) => d.name === name).id;
 
 const IDENTITY = {
   top_fragger: { key: ALPHA, value: 20 },
-  best_adr: { key: ALPHA, value: 90.5 },
-  most_util: { key: BRAVO, value: 1200 },
-  entry_opens: { key: ALPHA, value: 4 },
-  most_mvps: { key: ALPHA, value: 2 },
 };
 
 const VALUES = [];

@@ -1354,20 +1354,10 @@ fold AS (
  'int',
  'Formula: count(player_round_stats rows WHERE assists > 0) — the player''s rounds with ≥1 assist: the KAST A component as a count of rounds, addressed per player.',
  'builtin', CURRENT_TIMESTAMP),
-('rounds_traded', 'Traded rounds', '',
- 'SELECT grp AS subject_key, '''' AS dim, v AS value FROM (SELECT match_id AS mid, steam_id AS grp, SUM(traded) AS v FROM player_round_stats WHERE player_round_stats.match_id = :match_id AND ({{HUMAN:steam_id:player_round_stats.steam_id}}) GROUP BY mid, grp ORDER BY mid, grp) WHERE mid = :match_id',
- 'int',
- 'Formula: sum(traded) — rounds where this player''s own death was answered inside the trade window: the KAST T component, addressed per player.',
- 'builtin', CURRENT_TIMESTAMP),
 ('trade_kills', 'Trade kills', 'Trade',
  'SELECT ps.steam_id AS subject_key, '''' AS dim, ps.trade_kills AS value FROM player_stats ps WHERE ps.match_id = :match_id AND {{HUMAN:ps.steam_id}}',
  'int',
  'Formula: sum(trade_kills) — kills of the killer of a teammate''s death inside the trade window by a player who was a trade opportunity for that death, addressed per player — the Trade column and Trade success rate''s numerator.',
- 'builtin', CURRENT_TIMESTAMP),
-('missed_trades', 'Missed trades', '',
- 'SELECT ps.steam_id AS subject_key, '''' AS dim, MAX(COALESCE(mto.opps, 0) - ps.trade_kills, 0) AS value FROM player_stats ps LEFT JOIN match_trade_opps mto ON mto.match_id = ps.match_id AND mto.steam_id = ps.steam_id WHERE ps.match_id = :match_id AND {{HUMAN:ps.steam_id}}',
- 'int',
- 'Formula: sum(match_trade_opps.opps) - sum(trade_kills), floored at 0 — trade opportunities that did not become a trade kill, addressed per player; zero opportunities still shows 0.',
  'builtin', CURRENT_TIMESTAMP),
 ('clutches', 'Clutches', '',
  '{{CLUTCH_CTE}} SELECT c.steam_id AS subject_key, '''' AS dim, COUNT(*) AS value FROM clutch c WHERE {{HUMAN:c.steam_id:c.steam_id}} GROUP BY c.steam_id',
@@ -1419,56 +1409,6 @@ fold AS (
 -- ---- inferred set, T2 (10 rows): counts over the stored analysis-rule
 -- outputs — a round label and a per-side buy class are round-grain
 -- text, so a metric counts them per player and never renders them.
-('round_label_eco', 'Rounds labeled eco', '',
- '{{ROUND_LABEL_COUNT:eco}}',
- 'int',
- 'Formula: count(player_round_stats rows joined to round_classifications ON (match_id, round) WHERE label = ''eco'') — rounds played with the label eco, addressed per player over the joined sources.',
- 'builtin', CURRENT_TIMESTAMP),
-('round_label_force', 'Rounds labeled force', '',
- '{{ROUND_LABEL_COUNT:force}}',
- 'int',
- 'Formula: count(player_round_stats rows joined to round_classifications ON (match_id, round) WHERE label = ''force'') — rounds played with the label force, addressed per player over the joined sources.',
- 'builtin', CURRENT_TIMESTAMP),
-('round_label_full', 'Rounds labeled full', '',
- '{{ROUND_LABEL_COUNT:full}}',
- 'int',
- 'Formula: count(player_round_stats rows joined to round_classifications ON (match_id, round) WHERE label = ''full'') — rounds played with the label full, addressed per player over the joined sources.',
- 'builtin', CURRENT_TIMESTAMP),
-('round_label_save', 'Rounds labeled save', '',
- '{{ROUND_LABEL_COUNT:save}}',
- 'int',
- 'Formula: count(player_round_stats rows joined to round_classifications ON (match_id, round) WHERE label = ''save'') — rounds played with the label save, addressed per player over the joined sources.',
- 'builtin', CURRENT_TIMESTAMP),
-('pistol_rounds', 'Pistol rounds', '',
- '{{ROUND_LABEL_COUNT:pistol}}',
- 'int',
- 'Formula: count(player_round_stats rows joined to round_classifications ON (match_id, round) WHERE label = ''pistol'') — rounds played with the label pistol, addressed per player over the joined sources.',
- 'builtin', CURRENT_TIMESTAMP),
-('side_class_eco', 'Rounds on eco side', '',
- '{{SIDE_CLASS_COUNT:eco}}',
- 'int',
- 'Formula: count(round_player_sides rows joined to round_side_classes ON (match_id, round, side) WHERE class = ''eco'') — rounds played on an eco side, addressed per player over the joined sources.',
- 'builtin', CURRENT_TIMESTAMP),
-('side_class_force', 'Rounds on force side', '',
- '{{SIDE_CLASS_COUNT:force}}',
- 'int',
- 'Formula: count(round_player_sides rows joined to round_side_classes ON (match_id, round, side) WHERE class = ''force'') — rounds played on a force side, addressed per player over the joined sources.',
- 'builtin', CURRENT_TIMESTAMP),
-('side_class_full', 'Rounds on full-buy side', '',
- '{{SIDE_CLASS_COUNT:full}}',
- 'int',
- 'Formula: count(round_player_sides rows joined to round_side_classes ON (match_id, round, side) WHERE class = ''full'') — rounds played on a full-buy side, addressed per player over the joined sources.',
- 'builtin', CURRENT_TIMESTAMP),
-('side_class_save', 'Rounds on save side', '',
- '{{SIDE_CLASS_COUNT:save}}',
- 'int',
- 'Formula: count(round_player_sides rows joined to round_side_classes ON (match_id, round, side) WHERE class = ''save'') — rounds played on a save side, addressed per player over the joined sources.',
- 'builtin', CURRENT_TIMESTAMP),
-('side_class_pistol', 'Rounds on pistol side', '',
- '{{SIDE_CLASS_COUNT:pistol}}',
- 'int',
- 'Formula: count(round_player_sides rows joined to round_side_classes ON (match_id, round, side) WHERE class = ''pistol'') — rounds played on a pistol side, addressed per player over the joined sources.',
- 'builtin', CURRENT_TIMESTAMP),
 -- ---- addendum: the victim-side duel count (1 row) — the kill_tags
 -- table read through its curated victim-side source (whitelist.go
 -- kill_tags_victim).
@@ -1723,11 +1663,6 @@ INSERT OR IGNORE INTO metrics (name, title, short_name, expr, format, doc, origi
  'percent',
  'Formula: full-buy rounds won ÷ that team''s own full-buy rounds — per-team full buy win rate, addressed per team (no partition), over the joined sources — a percent.',
  'builtin', CURRENT_TIMESTAMP),
-('team_lost_equip', 'Team lost equipment', '',
- '{{ROLLUP_OPEN}}round_economy.match_id AS mid, round_economy.team AS grp, SUM(CASE WHEN (((rounds.winner != '''') AND (round_economy.side != rounds.winner)) AND (round_economy.team != '''')) THEN round_economy.equip_value END) AS v FROM round_economy LEFT JOIN rounds ON round_economy.match_id = rounds.match_id AND round_economy.round = rounds.number WHERE round_economy.match_id = :match_id AND (round_economy.team <> '''') {{ROLLUP_CLOSE}}',
- 'currency',
- 'Formula: sum(round_economy.equip_value) of that team''s losing rounds — freeze-end money the team lost, addressed per team (no partition), over the joined sources — a total.',
- 'builtin', CURRENT_TIMESTAMP),
 ('win_pct', 'Win %', '', '{{CAREER_HEAD}}1.0 * {{SUM_STORED:match_won}} / NULLIF((SELECT COUNT(*) FROM metric(''match_won'')), 0) AS value {{EXISTS_STORED:match_won}}', 'percent', 'Formula: sum(won) / count(matches) — match wins ÷ matches played over a career, addressed per player (no partition) — a percent; ties count as no wins.', 'builtin', CURRENT_TIMESTAMP);
 
 -- Identity addendum (metrics expansion §6.4/§8 M1 identity row,
@@ -1755,40 +1690,6 @@ fold AS (
   WHERE ps.match_id = :match_id) player_stats WHERE player_stats.match_id = :match_id AND ({{HUMAN:player_stats.steam_id}}){{TOP_PER_MATCH_CLOSE}}',
  'identity',
  'Formula: argmax(kills) — the player with the most kills in the match, addressed per match (no partition) — an empty pool shows a dash.',
- 'builtin', CURRENT_TIMESTAMP),
-('best_adr', 'Best ADR', '',
- '{{TOP_PER_MATCH:adr}}{{PLAYER_STATS_COLS}} CAST(COALESCE(f.total_damage, 0) AS REAL) / NULLIF({{MATCH_ROUNDS:ps}}, 0) AS adr
-  FROM player_stats ps
-  LEFT JOIN (WITH {{DAMAGE_CTE}},
-fold AS (
-    SELECT match_id, attacker AS steam_id, ''total_damage'' AS f, SUM(capped_dmg) AS n FROM edmg GROUP BY match_id, attacker
-  )
-  {{FOLD_PIVOT:total_damage}}) {{PLAYER_FOLD_JOIN}}
-  WHERE ps.match_id = :match_id) player_stats WHERE player_stats.match_id = :match_id AND ({{HUMAN:player_stats.steam_id}}){{TOP_PER_MATCH_CLOSE}}',
- 'identity',
- 'Formula: argmax(adr) — the match''s highest-ADR player, addressed per match (no partition) — an empty pool shows a dash.',
- 'builtin', CURRENT_TIMESTAMP),
-('most_util', 'Most util', '',
- '{{TOP_PER_MATCH:utility_damage}}{{PLAYER_STATS_COLS}} COALESCE(f.utility_damage, 0) AS utility_damage
-  FROM player_stats ps
-  LEFT JOIN (WITH {{DAMAGE_CTE}},
-fold AS (
-    SELECT match_id, attacker AS steam_id, ''utility_damage'' AS f, SUM(CASE WHEN weapon IN ({{UTILITY_WEAPONS}}) THEN capped_dmg ELSE 0 END) AS n FROM edmg GROUP BY match_id, attacker
-  )
-  {{FOLD_PIVOT:utility_damage}}) {{PLAYER_FOLD_JOIN}}
-  WHERE ps.match_id = :match_id) player_stats WHERE player_stats.match_id = :match_id AND ({{HUMAN:player_stats.steam_id}}){{TOP_PER_MATCH_CLOSE}}',
- 'identity',
- 'Formula: argmax(utility_damage) — the match''s leading utility-damage player, addressed per match (no partition) — an empty pool shows a dash.',
- 'builtin', CURRENT_TIMESTAMP),
-('entry_opens', 'Entry opens', '',
- 'SELECT '''' AS subject_key, '''' AS dim, v AS value, idkey AS idkey FROM (SELECT mid, grp, idkey, v FROM (SELECT match_id AS mid, match_id AS grp, steam_id AS idkey, entry_kills AS v, ROW_NUMBER() OVER (PARTITION BY match_id ORDER BY entry_kills DESC, steam_id ASC) AS rn FROM player_stats WHERE player_stats.match_id = :match_id AND ({{HUMAN:player_stats.steam_id}})) WHERE rn = 1 ORDER BY mid, grp) WHERE mid = :match_id',
- 'identity',
- 'Formula: argmax(entry_kills) — the player with the most round-opening first bloods, addressed per match (no partition) — an empty pool shows a dash.',
- 'builtin', CURRENT_TIMESTAMP),
-('most_mvps', 'Most MVPs', '',
- 'SELECT '''' AS subject_key, '''' AS dim, v AS value, idkey AS idkey FROM (SELECT mid, grp, idkey, v FROM (SELECT match_id AS mid, match_id AS grp, steam_id AS idkey, mvps AS v, ROW_NUMBER() OVER (PARTITION BY match_id ORDER BY mvps DESC, steam_id ASC) AS rn FROM player_stats WHERE player_stats.match_id = :match_id AND ({{HUMAN:player_stats.steam_id}})) WHERE rn = 1 ORDER BY mid, grp) WHERE mid = :match_id',
- 'identity',
- 'Formula: argmax(mvps) — the match''s MVP-award leader, addressed per match (no partition) — an empty pool shows a dash.',
  'builtin', CURRENT_TIMESTAMP);
 
 -- Partition addendum (metrics expansion §8 M5/M6 rows, 2026-11-17):
@@ -2076,35 +1977,6 @@ INSERT OR IGNORE INTO metrics (name, title, short_name, expr, format, doc, origi
 ('career_molotovs_thrown', 'Molotovs and incendiaries thrown', '', '{{CAREER_HEAD}}{{SUM_STORED:molotovs_thrown}} AS value {{EXISTS_STORED:molotovs_thrown}}', 'int', 'Formula: sum(molotovs thrown) — career molotov and incendiary detonations thrown by the player, addressed per player.', 'builtin', CURRENT_TIMESTAMP),
 ('career_decoys_thrown', 'Decoys thrown', '', '{{CAREER_HEAD}}{{SUM_STORED:decoys_thrown}} AS value {{EXISTS_STORED:decoys_thrown}}', 'int', 'Formula: sum(decoys thrown) — career decoy detonations thrown by the player, addressed per player.', 'builtin', CURRENT_TIMESTAMP);
 
--- Grammar addendum (metrics expansion §8 M8 rows, 2026-11-17): TWO
--- match-subject builtins — the two M8 rows the Phase 4 grammar finding
--- reported NOT expressible (pistol_hold needed a next-round window,
--- avg_equip_gap a per-row winner-minus-loser subtraction), now seeded
--- over the grammar constructs that landed for them (internal/metrics
--- doc.go "Round window (next())" and "Row difference (diff())").
--- Same INSERT OR IGNORE add-on path (keyed on the UNIQUE name),
--- addressing written explicitly: subject=match, no partition, no
--- denominator (the value IS the per-match aggregate). Equivalence with
--- the characterization-pinned Economy cards: pistol_hold restates the
--- card's held ÷ won (Formula title in lib/strings/economy.js; the card
--- numbers are pinned by the economy tables DOM tests) and
--- avg_equip_gap the card's average winner-minus-loser freeze-end gap —
--- exact equivalence pinned in internal/metrics' econ equivalence test
--- against the view computation's retired oracle. Every doc is
--- Formula-first, states subject + partition and stays inside the
--- tier-2 doc limit (AGENTS doc rule; no doc hard-codes a count).
-INSERT OR IGNORE INTO metrics (name, title, short_name, expr, format, doc, origin, created_at) VALUES
-('pistol_hold', 'Pistol → next round', '',
- '{{ROLLUP_MATCH_OPEN}}rounds.match_id AS mid, rounds.match_id AS grp, 1.0*(SUM(CASE WHEN (((round_classifications.label = ''pistol'') AND (rounds.winner != '''')) AND ((SELECT nx0.winner FROM rounds AS nx0 WHERE nx0.match_id = rounds.match_id AND nx0.number > rounds.number ORDER BY nx0.number LIMIT 1) = rounds.winner)) THEN 1 ELSE 0 END)) / NULLIF((SUM(CASE WHEN ((round_classifications.label = ''pistol'') AND (rounds.winner != '''')) THEN 1 ELSE 0 END)), 0) AS v FROM rounds LEFT JOIN round_classifications ON rounds.match_id = round_classifications.match_id AND rounds.number = round_classifications.round WHERE rounds.match_id = :match_id {{ROLLUP_CLOSE}}',
- 'percent',
- 'Formula: pistol rounds won where that side also won the following round ÷ pistol rounds won — the held-pistol rate, addressed per match (no partition), over the joined sources.',
- 'builtin', CURRENT_TIMESTAMP),
-('avg_equip_gap', 'Winner equipment value advantage', '',
- '{{ROLLUP_MATCH_OPEN}}match_id AS mid, match_id AS grp, AVG(CASE WHEN (winner != '''') THEN (CASE WHEN (winner = ''ct'') THEN (equip_ct - equip_t) ELSE (equip_t - equip_ct) END) END) AS v FROM rounds WHERE rounds.match_id = :match_id {{ROLLUP_CLOSE}}',
- 'currency',
- 'Formula: average across decided rounds of (winner equipment value − loser equipment value) at freeze time — addressed per match (no partition).',
- 'builtin', CURRENT_TIMESTAMP);
-
 -- View-aggregate relocation addendum (ME8 exception audit, 2026-11-18):
 -- TWO team-subject count builtins — the force card's per-team won /
 -- total pairs, the last piece of that card's numbers still computed in
@@ -2137,11 +2009,6 @@ INSERT OR IGNORE INTO metrics (name, title, short_name, expr, format, doc, origi
 -- rows key on round_side_classes.team (the same players across halves); player rows
 -- reuse the kills, deaths and assists counting of the kills, deaths and assists seeds.
 INSERT OR IGNORE INTO metrics (name, title, short_name, expr, format, doc, origin, created_at) VALUES
-('team_rounds_won', 'Team rounds won', '',
- '{{ROLLUP_OPEN}}round_side_classes.match_id AS mid, round_side_classes.team AS grp, SUM(CASE WHEN (rounds.winner = round_side_classes.side) THEN 1 ELSE 0 END) AS v FROM round_side_classes LEFT JOIN rounds ON round_side_classes.match_id = rounds.match_id AND round_side_classes.round = rounds.number WHERE round_side_classes.match_id = :match_id AND (round_side_classes.team <> '''') {{ROLLUP_CLOSE}}',
- 'int',
- 'Formula: count(round_side_classes rows joined to rounds WHERE winner = side) — rounds that team won, addressed per team (no partition), over the joined sources.',
- 'builtin', CURRENT_TIMESTAMP),
 ('team_pistol_won', 'Team pistol rounds won', '',
  '{{ROLLUP_OPEN}}round_side_classes.match_id AS mid, round_side_classes.team AS grp, SUM(CASE WHEN ((round_side_classes.class = ''pistol'') AND (rounds.winner = round_side_classes.side)) THEN 1 ELSE 0 END) AS v FROM round_side_classes LEFT JOIN rounds ON round_side_classes.match_id = rounds.match_id AND round_side_classes.round = rounds.number WHERE round_side_classes.match_id = :match_id AND (round_side_classes.team <> '''') {{ROLLUP_CLOSE}}',
  'int',
@@ -2395,11 +2262,6 @@ WHERE ro.match_id = :match_id AND ro.number = :round',
 -- (183 of 183, every field, on the snapshot via a player_ticks proxy). The six clutch metrics
 -- below compute the same logic over every round through the clutch CTE that clutch_sql.go splices in.
 INSERT OR IGNORE INTO metrics (name, title, short_name, expr, format, doc, origin, created_at) VALUES
-('alive_count', 'Alive count (raw SQL)', '',
- 'WITH kt AS (SELECT DISTINCT tick FROM events WHERE match_id = :match_id AND round = :round AND kind = ''kill'' AND victim <> ''''), {{SIDE_DOMAIN}} SELECT sd.side AS subject_key, CAST(kt.tick AS TEXT) AS dim, (SELECT COUNT(*) FROM round_player_sides rs WHERE rs.match_id = :match_id AND rs.round = :round AND rs.side = sd.side AND NOT EXISTS (SELECT 1 FROM events k WHERE k.match_id = :match_id AND k.round = :round AND k.kind = ''kill'' AND k.victim = rs.steam_id AND k.tick <= kt.tick) AND NOT EXISTS (SELECT 1 FROM events dc JOIN rounds ro ON ro.match_id = :match_id AND ro.number = :round WHERE dc.match_id = :match_id AND dc.kind = ''player_disconnect'' AND dc.attacker = rs.steam_id AND dc.tick >= ro.start_tick AND dc.tick <= kt.tick)) AS value FROM kt CROSS JOIN sd ORDER BY kt.tick, sd.side',
- 'int',
- 'Formula: roster (round_player_sides) players per side at each kill tick, minus those killed in the round by that tick or disconnected since round start. Per side and kill tick.',
- 'builtin', CURRENT_TIMESTAMP),
 ('clutch', 'Clutch (raw SQL)', '',
  'WITH kt AS (SELECT DISTINCT tick FROM events WHERE match_id = :match_id AND round = :round AND kind = ''kill'' AND victim <> ''''), {{SIDE_DOMAIN}}, alv AS (SELECT kt.tick AS tick, rs.side AS side, rs.steam_id AS steam_id FROM kt CROSS JOIN round_player_sides rs LEFT JOIN rounds ro ON ro.match_id = :match_id AND ro.number = :round WHERE rs.match_id = :match_id AND rs.round = :round AND NOT EXISTS (SELECT 1 FROM events k WHERE k.match_id = :match_id AND k.round = :round AND k.kind = ''kill'' AND k.victim = rs.steam_id AND k.tick <= kt.tick) AND NOT EXISTS (SELECT 1 FROM events dc WHERE dc.match_id = :match_id AND dc.kind = ''player_disconnect'' AND dc.attacker = rs.steam_id AND dc.tick >= ro.start_tick AND dc.tick <= kt.tick)), cnt AS (SELECT kt.tick AS tick, sd.side AS side, (SELECT COUNT(*) FROM alv WHERE alv.tick = kt.tick AND alv.side = sd.side) AS n FROM kt CROSS JOIN sd), cand AS (SELECT a.tick AS tick, a.side AS side, b.n AS opp, (SELECT al.steam_id FROM alv al WHERE al.tick = a.tick AND al.side = a.side) AS solo FROM cnt a JOIN cnt b ON b.tick = a.tick AND b.side <> a.side WHERE a.n = 1 AND b.n >= 1), starts AS (SELECT solo, side, MIN(tick) AS start_tick, opp AS size FROM cand GROUP BY solo, side), deaths AS (SELECT victim AS solo, MIN(tick) AS dtick FROM events WHERE match_id = :match_id AND round = :round AND kind = ''kill'' AND victim <> '''' GROUP BY victim), wont AS (SELECT s.solo AS solo, MIN(z.tick) AS wtick FROM starts s JOIN cnt z ON z.side <> s.side AND z.n = 0 AND z.tick > s.start_tick GROUP BY s.solo), ended AS (SELECT s.solo AS solo, s.side AS side, s.start_tick AS start_tick, s.size AS size, CASE WHEN d.dtick IS NOT NULL AND (w.wtick IS NULL OR d.dtick <= w.wtick) THEN ''lost'' WHEN w.wtick IS NOT NULL THEN ''won'' ELSE ''round'' END AS how, CASE WHEN d.dtick IS NOT NULL AND (w.wtick IS NULL OR d.dtick <= w.wtick) THEN d.dtick WHEN w.wtick IS NOT NULL THEN w.wtick ELSE r.end_tick END AS end_tick, r.winner AS winner, r.equip_ct AS equip_ct, r.equip_t AS equip_t FROM starts s LEFT JOIN deaths d ON d.solo = s.solo LEFT JOIN wont w ON w.solo = s.solo JOIN rounds r ON r.match_id = :match_id AND r.number = :round), clutch AS (SELECT e.solo AS steam_id, e.side AS side, e.start_tick AS start_tick, e.end_tick AS end_tick, e.size AS size, e.how AS how, CASE WHEN e.how = ''won'' THEN 1 WHEN e.how = ''lost'' THEN 0 WHEN e.winner = e.side THEN 1 ELSE 0 END AS won, CASE WHEN e.side = ''ct'' THEN e.equip_ct ELSE e.equip_t END AS equip FROM ended e) SELECT c.steam_id AS subject_key, '''' AS dim, c.size AS value, :round AS round, c.size AS size, c.start_tick AS start_tick, c.end_tick AS end_tick, c.won AS won, CASE WHEN c.how = ''lost'' THEN 0 WHEN EXISTS (SELECT 1 FROM events hv WHERE hv.match_id = :match_id AND hv.round = :round AND hv.kind = ''damage'' AND hv.victim = c.steam_id AND hv.tick <= c.end_tick AND json_extract(hv.detail_json, ''$.health'') IS NOT NULL) THEN MIN(100, MAX(1, (SELECT pt.hp FROM player_ticks pt WHERE pt.match_id = :match_id AND pt.round = :round AND pt.steam_id = c.steam_id AND pt.tick <= c.end_tick ORDER BY pt.tick DESC LIMIT 1))) ELSE MIN(100, MAX(1, 100 - COALESCE((SELECT SUM(dh.dmg) FROM events dh WHERE dh.match_id = :match_id AND dh.round = :round AND dh.kind = ''damage'' AND dh.victim = c.steam_id AND dh.tick > c.start_tick AND (c.how = ''round'' OR dh.tick <= c.end_tick)), 0))) END AS hp_left, (SELECT CASE WHEN bs.p >= 0 THEN CASE WHEN bs.en < 0 THEN ''planted'' ELSE ''none'' END WHEN bs.dr >= 0 AND bs.dr > bs.pu THEN ''dropped'' ELSE ''carried'' END FROM (SELECT COALESCE(MAX(CASE WHEN kind = ''bomb_plant'' THEN tick END), -1) AS p, COALESCE(MAX(CASE WHEN kind IN (''bomb_explode'', ''bomb_defuse'') THEN tick END), -1) AS en, COALESCE(MAX(CASE WHEN kind = ''bomb_drop'' THEN tick END), -1) AS dr, COALESCE(MAX(CASE WHEN kind = ''bomb_pickup'' THEN tick END), -1) AS pu FROM events WHERE match_id = :match_id AND round = :round AND kind IN (''bomb_plant'', ''bomb_explode'', ''bomb_defuse'', ''bomb_drop'', ''bomb_pickup'') AND tick <= c.start_tick) bs) AS bomb_state, c.equip AS equip, (SELECT CASE WHEN COUNT(*) = 0 THEN ''null'' ELSE ''['' || group_concat(k.tick, '','') || '']'' END FROM (SELECT ev.tick AS tick FROM events ev WHERE ev.match_id = :match_id AND ev.round = :round AND ev.kind = ''kill'' AND ev.attacker = c.steam_id AND ev.victim <> '''' AND ev.tick > c.start_tick AND (ev.tick < c.end_tick OR (c.how <> ''lost'' AND ev.tick <= c.end_tick)) ORDER BY ev.tick) k) AS kill_ticks, (SELECT p.name FROM players p WHERE p.match_id = :match_id AND p.steam_id = c.steam_id LIMIT 1) AS name, c.start_tick AS replay_anchor FROM clutch c ORDER BY c.start_tick',
  'int',
@@ -2759,11 +2621,7 @@ INSERT OR IGNORE INTO metrics (name, title, short_name, expr, format, doc, origi
 -- share one fold; the win rate and the average equipment read the same fold.
 INSERT OR IGNORE INTO metrics (name, title, short_name, expr, format, doc, origin, created_at) VALUES
 ('match_round_score', 'Round score by round', '', 'WITH sd AS (SELECT ''ct'' AS side UNION ALL SELECT ''t'') SELECT sd.side AS subject_key, CAST(rd.number AS TEXT) AS dim, SUM(CASE WHEN rd.winner = sd.side THEN 1 ELSE 0 END) OVER (PARTITION BY sd.side ORDER BY rd.number) AS value FROM sd CROSS JOIN rounds AS rd WHERE rd.match_id = :match_id AND rd.number >= 1', 'int', 'Formula: running sum of counted round wins by side through each round, sum(winner = side) over rounds 1 up to the round, addressed per match, dim = round, subject = side.', 'builtin', CURRENT_TIMESTAMP),
-('match_round_kill_diff', 'Kill difference by round', '', 'WITH {{KILLS_CTE}}, {{KILLS_EK}}, kl AS (SELECT round, attacker AS steam_id, COUNT(*) AS n FROM ek GROUP BY round, attacker), de AS (SELECT round, victim AS steam_id, COUNT(*) AS n FROM k WHERE victim <> '''' GROUP BY round, victim), kd AS (SELECT prs.round AS round, prs.steam_id AS steam_id, COALESCE(kl.n, 0) - COALESCE(de.n, 0) AS diff FROM player_round_stats prs {{PLAYER_ROUND_ROSTER_JOIN}} LEFT JOIN kl ON kl.round = prs.round AND kl.steam_id = prs.steam_id LEFT JOIN de ON de.round = prs.round AND de.steam_id = prs.steam_id WHERE prs.match_id = :match_id) SELECT steam_id AS subject_key, CAST(round AS TEXT) AS dim, SUM(diff) OVER (PARTITION BY steam_id ORDER BY round) AS value FROM kd', 'int', 'Formula: running sum of kills less deaths through each round, addressed per player, dim = round. Kills and deaths follow round_events_grid.', 'builtin', CURRENT_TIMESTAMP),
-('match_buy_class_rounds', 'Rounds by buy class', '', 'WITH pc AS (SELECT rps.steam_id AS steam_id, rsc.class AS cls, rps.side AS side, CASE WHEN rd.winner = rps.side THEN 1 ELSE 0 END AS won, re.equip_value AS equip FROM round_player_sides AS rps JOIN round_side_classes AS rsc ON rsc.match_id = rps.match_id AND rsc.round = rps.round AND rsc.side = rps.side LEFT JOIN rounds AS rd ON rd.match_id = rps.match_id AND rd.number = rps.round LEFT JOIN round_economy AS re ON re.match_id = rps.match_id AND re.round = rps.round AND re.side = rps.side WHERE rps.match_id = :match_id AND rps.side <> '''' AND rsc.class <> '''' AND rd.winner <> '''' AND {{HUMAN:rps.steam_id}}) SELECT pc.steam_id AS subject_key, pc.cls || ''|'' || pc.side AS dim, COUNT(*) AS value FROM pc GROUP BY pc.steam_id, pc.cls, pc.side', 'int', 'Formula: count(round_player_sides joined to round_side_classes) by buy class and side, dim = class|side — rounds this player played in that class and side with a recorded winner, addressed per player.', 'builtin', CURRENT_TIMESTAMP),
-('match_buy_class_round_wins', 'Round wins by buy class', '', 'WITH pc AS (SELECT rps.steam_id AS steam_id, rsc.class AS cls, rps.side AS side, CASE WHEN rd.winner = rps.side THEN 1 ELSE 0 END AS won, re.equip_value AS equip FROM round_player_sides AS rps JOIN round_side_classes AS rsc ON rsc.match_id = rps.match_id AND rsc.round = rps.round AND rsc.side = rps.side LEFT JOIN rounds AS rd ON rd.match_id = rps.match_id AND rd.number = rps.round LEFT JOIN round_economy AS re ON re.match_id = rps.match_id AND re.round = rps.round AND re.side = rps.side WHERE rps.match_id = :match_id AND rps.side <> '''' AND rsc.class <> '''' AND rd.winner <> '''' AND {{HUMAN:rps.steam_id}}) SELECT pc.steam_id AS subject_key, pc.cls || ''|'' || pc.side AS dim, SUM(pc.won) AS value FROM pc GROUP BY pc.steam_id, pc.cls, pc.side', 'int', 'Formula: sum(won) partitioned by buy class and side, dim = class|side — rounds with a recorded winner in that buy class on that side which the side won, addressed per player.', 'builtin', CURRENT_TIMESTAMP),
-('match_buy_class_win_rate', 'Match round win rate by buy class', '', 'WITH pc AS (SELECT rps.steam_id AS steam_id, rsc.class AS cls, rps.side AS side, CASE WHEN rd.winner = rps.side THEN 1 ELSE 0 END AS won, re.equip_value AS equip FROM round_player_sides AS rps JOIN round_side_classes AS rsc ON rsc.match_id = rps.match_id AND rsc.round = rps.round AND rsc.side = rps.side LEFT JOIN rounds AS rd ON rd.match_id = rps.match_id AND rd.number = rps.round LEFT JOIN round_economy AS re ON re.match_id = rps.match_id AND re.round = rps.round AND re.side = rps.side WHERE rps.match_id = :match_id AND rps.side <> '''' AND rsc.class <> '''' AND rd.winner <> '''' AND {{HUMAN:rps.steam_id}}) SELECT pc.steam_id AS subject_key, pc.cls || ''|'' || pc.side AS dim, 1.0 * SUM(pc.won) / NULLIF(COUNT(*), 0) AS value FROM pc GROUP BY pc.steam_id, pc.cls, pc.side', 'percent', 'Formula: sum(won) / count() partitioned by buy class and side, dim = class|side — the share of those rounds (with a recorded winner) the side won, NULL with none, addressed per player. A percent.', 'builtin', CURRENT_TIMESTAMP),
-('match_buy_class_avg_equip', 'Average equipment by buy class', '', 'WITH pc AS (SELECT rps.steam_id AS steam_id, rsc.class AS cls, rps.side AS side, CASE WHEN rd.winner = rps.side THEN 1 ELSE 0 END AS won, re.equip_value AS equip FROM round_player_sides AS rps JOIN round_side_classes AS rsc ON rsc.match_id = rps.match_id AND rsc.round = rps.round AND rsc.side = rps.side LEFT JOIN rounds AS rd ON rd.match_id = rps.match_id AND rd.number = rps.round LEFT JOIN round_economy AS re ON re.match_id = rps.match_id AND re.round = rps.round AND re.side = rps.side WHERE rps.match_id = :match_id AND rps.side <> '''' AND rsc.class <> '''' AND rd.winner <> '''' AND {{HUMAN:rps.steam_id}}) SELECT pc.steam_id AS subject_key, pc.cls || ''|'' || pc.side AS dim, AVG(pc.equip) AS value FROM pc GROUP BY pc.steam_id, pc.cls, pc.side', 'currency', 'Formula: avg(round_economy.equip_value) by buy class and side, dim = class|side — mean equipment of that side in those rounds (with a recorded winner), NULL with none, addressed per player.', 'builtin', CURRENT_TIMESTAMP);
+('match_round_kill_diff', 'Kill difference by round', '', 'WITH {{KILLS_CTE}}, {{KILLS_EK}}, kl AS (SELECT round, attacker AS steam_id, COUNT(*) AS n FROM ek GROUP BY round, attacker), de AS (SELECT round, victim AS steam_id, COUNT(*) AS n FROM k WHERE victim <> '''' GROUP BY round, victim), kd AS (SELECT prs.round AS round, prs.steam_id AS steam_id, COALESCE(kl.n, 0) - COALESCE(de.n, 0) AS diff FROM player_round_stats prs {{PLAYER_ROUND_ROSTER_JOIN}} LEFT JOIN kl ON kl.round = prs.round AND kl.steam_id = prs.steam_id LEFT JOIN de ON de.round = prs.round AND de.steam_id = prs.steam_id WHERE prs.match_id = :match_id) SELECT steam_id AS subject_key, CAST(round AS TEXT) AS dim, SUM(diff) OVER (PARTITION BY steam_id ORDER BY round) AS value FROM kd', 'int', 'Formula: running sum of kills less deaths through each round, addressed per player, dim = round. Kills and deaths follow round_events_grid.', 'builtin', CURRENT_TIMESTAMP);
 
 
 -- Counter-strafing rate (DESIGN.md 4.8). A shot counts as fired while nearly stopped when its

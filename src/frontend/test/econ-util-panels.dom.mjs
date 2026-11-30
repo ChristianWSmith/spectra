@@ -180,27 +180,16 @@ const UTIL = [
 // The stored values the economy and utility metrics hold for this match (the
 // values a metric's SQL produces; the fixture gives them, the panels read them).
 const METRIC_IDS = [
-  'team_pistol_won', 'team_force_wins', 'team_force_rounds', 'avg_equip_gap', 'team_lost_equip',
+  'team_pistol_won', 'team_force_wins', 'team_force_rounds',
   'raw_player_round_deaths', 'unrelated_probe',
   'team_force_win_rate', 'team_pistol_win_rate', 'team_eco_win_rate', 'team_full_win_rate',
-  'match_buy_class_rounds', 'match_buy_class_win_rate', 'match_buy_class_avg_equip',
 ];
 const DEFS = METRIC_IDS.map((name, i) => ({ id: i + 1, name, scope: 'match' }));
 const idOf = (name) => DEFS.find((d) => d.name === name).id;
 
 // The buy-class cells (DESIGN 6.7): subject = player, dim = class|side. ALPHA has the pistol and full
 // rounds on CT and the eco rounds on T (a 0 win rate is stored); no other cell is stored for ALPHA.
-const BUY_VALUES = [
-  ['match_buy_class_rounds', ALPHA, 'pistol|ct', 1],
-  ['match_buy_class_win_rate', ALPHA, 'pistol|ct', 1],
-  ['match_buy_class_avg_equip', ALPHA, 'pistol|ct', 800],
-  ['match_buy_class_rounds', ALPHA, 'full|ct', 3],
-  ['match_buy_class_win_rate', ALPHA, 'full|ct', 0.5],
-  ['match_buy_class_avg_equip', ALPHA, 'full|ct', 4500],
-  ['match_buy_class_rounds', ALPHA, 'eco|t', 2],
-  ['match_buy_class_win_rate', ALPHA, 'eco|t', 0],
-  ['match_buy_class_avg_equip', ALPHA, 'eco|t', 1200],
-];
+const BUY_VALUES = [];
 const MATCH_VALUES = [
   ['team_pistol_won', 'ct', 1],
   ['team_pistol_won', 't', 0],
@@ -208,9 +197,6 @@ const MATCH_VALUES = [
   ['team_force_wins', 't', 0],
   ['team_force_rounds', 'ct', 1],
   ['team_force_rounds', 't', 1],
-  ['avg_equip_gap', '', 1875],
-  ['team_lost_equip', 'ct', 3000],
-  ['team_lost_equip', 't', 4500],
   ['team_force_win_rate', 'ct', 1],
   ['team_force_win_rate', 't', 0],
   ['team_pistol_win_rate', 'ct', 1],

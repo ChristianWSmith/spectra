@@ -59,11 +59,7 @@ func TestStage1TeamAndPlusMinusKnownAnswers(t *testing.T) {
 
 	// Team comparison: one row per team (ct, t) on the classified matches; match 1 has none.
 	for _, mid := range []int64{m2, m3} {
-		subs, vals := stage1Rows(t, st, "team_rounds_won", mid)
-		if len(subs) != 2 || subs[0] != "ct" || subs[1] != "t" || vals[0] != 1 || vals[1] != 2 {
-			t.Errorf("team_rounds_won match %d = %v %v, want ct 1, t 2", mid, subs, vals)
-		}
-		subs, vals = stage1Rows(t, st, "team_eco_force_win_rate", mid)
+		subs, vals := stage1Rows(t, st, "team_eco_force_win_rate", mid)
 		if len(subs) != 2 || math.Abs(vals[0]-1.0/3) > 1e-9 || math.Abs(vals[1]-2.0/3) > 1e-9 {
 			t.Errorf("team_eco_force_win_rate match %d = %v %v, want ct 1/3, t 2/3", mid, subs, vals)
 		}
@@ -74,7 +70,7 @@ func TestStage1TeamAndPlusMinusKnownAnswers(t *testing.T) {
 			}
 		}
 	}
-	for _, name := range []string{"team_rounds_won", "team_eco_force_win_rate"} {
+	for _, name := range []string{"team_eco_force_win_rate"} {
 		if subs, _ := stage1Rows(t, st, name, m1); len(subs) != 0 {
 			t.Errorf("%s match 1 rows = %v, want none (no classification rows)", name, subs)
 		}

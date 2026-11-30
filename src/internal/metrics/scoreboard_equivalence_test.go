@@ -80,50 +80,6 @@ func oracle(t *testing.T, st *store.Store, q string, args ...any) map[string]flo
 	return out
 }
 
-// TestMissedTradesEquivalence pins missed_trades to its plain-SQL rule
-// (DESIGN 4.4 era): trade opportunities that did not become a trade kill,
-// floored at 0 — MAX(COALESCE(opps, 0) - trade_kills, 0) over the human
-// roster, a missing match_trade_opps row reading opps 0. Every roster
-// player has a value (never NULL), so the preview covers the whole roster.
-func TestMissedTradesEquivalence(t *testing.T) {
-	st := seededStore(t)
-	seed := seedDef(t, st, "missed_trades")
-	for _, matchID := range []int64{1, 2, 3} {
-		scope := "match:" + itoa(matchID)
-		t.Run(scope, func(t *testing.T) {
-			got := previewAt(t, st, seed, scope)
-			res, err := st.RunReadOnly(
-				`SELECT ps.steam_id, MAX(COALESCE(mo.opps, 0) - ps.trade_kills, 0)
-				 FROM player_stats ps
-				 JOIN players p ON p.match_id = ps.match_id AND p.steam_id = ps.steam_id
-				 LEFT JOIN match_trade_opps mo ON mo.match_id = ps.match_id AND mo.steam_id = ps.steam_id
-				 WHERE ps.match_id = ? AND p.is_bot = 0`,
-				[]any{matchID}, 500, 5000)
-			if err != nil {
-				t.Fatalf("oracle: %v", err)
-			}
-			if len(res.Rows) == 0 {
-				t.Fatal("oracle returned no roster rows")
-			}
-			if len(got) != len(res.Rows) {
-				t.Errorf("preview rows = %d, roster rows = %d", len(got), len(res.Rows))
-			}
-			for _, r := range res.Rows {
-				sid := r[0].(string)
-				gotV, ok := got[sid]
-				if !ok {
-					t.Errorf("missed_trades: subject %s missing from the preview", sid)
-					continue
-				}
-				if want := toFloat(r[1]); gotV != want {
-					t.Errorf("missed_trades[%s] = %v, want %v", sid, gotV, want)
-				}
-			}
-		})
-	}
-}
-
-// itoa formats a match id for a scope string.
 func itoa(v int64) string { return strconv.FormatInt(v, 10) }
 
 // TestCareerOpeningEquivalence is the opening-duel trio's acceptance

@@ -250,10 +250,8 @@ const DETAIL_DEFS = [
 const TEAM_DEFS = [
   ['team_bomb_plants', 'Formula: count(events WHERE kind = bomb_plant, attacker on that side) — addressed per team'],
   ['team_bomb_defuses', 'Formula: count(events WHERE kind = bomb_defuse, attacker on that side) — addressed per team'],
-  ['team_rounds_won', 'Formula: count(rounds WHERE winner = side) — rounds that team won, addressed per team'],
 ].map(([name, doc], i) => ({ id: 110 + i, name, doc, scope: 'match' }));
-// team_rounds_won matches the round flow's final score (ct ends on 8, t on 6).
-const TEAM_STORED = { team_bomb_plants: { ct: 1, t: 2 }, team_bomb_defuses: { ct: 1, t: 0 }, team_rounds_won: { ct: 8, t: 6 } };
+const TEAM_STORED = { team_bomb_plants: { ct: 1, t: 2 }, team_bomb_defuses: { ct: 1, t: 0 } };
 const teamValues = (ids) =>
   TEAM_DEFS.filter((d) => ids.includes(d.id)).flatMap((d) =>
     Object.entries(TEAM_STORED[d.name]).map(([subjectKey, value]) => ({ metricId: d.id, subjectKey, dim: '', value, valueKey: '' })),
