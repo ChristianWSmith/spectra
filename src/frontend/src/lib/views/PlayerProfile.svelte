@@ -111,7 +111,8 @@
   // The Profile's scope (DESIGN 5.2) lives in the route's query. Its keys are
   // profilescope.js's; the rest of the query (?back=) is kept as it is.
   const scope = $derived(parseProfileScope(query));
-  // The panels that show a window-versus-baseline value read the active scope (a module state, not the context).
+  // Only the Trend panel follows the Profile scope (ProfileView passes it down); the other panels are all time.
+  // The active scope is also kept in a module state (not the context) for the component runtime.
   $effect(() => {
     activeProfileScope.value = scope;
   });
