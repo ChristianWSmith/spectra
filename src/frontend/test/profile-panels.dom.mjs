@@ -946,7 +946,7 @@ console.log('L. utility (P7): grouped career values as cards, own format, the da
   const m = await mountComponent(panels['profile-utility'], ctx(A));
   await new Promise((r) => setTimeout(r, 0));
   const groups = [...m.target.querySelectorAll('section.prof-utility-group h3')].map(text);
-  check('utility: three groups, Effect, Thrown, then Mistakes (the thrown counts surfaced by the user)', JSON.stringify(groups) === JSON.stringify(['Effect', 'Thrown', 'Mistakes']), JSON.stringify(groups));
+  check('utility: two groups, Effect then Mistakes; no Thrown group (CR3-112)', JSON.stringify(groups) === JSON.stringify(['Effect', 'Mistakes']), JSON.stringify(groups));
   const rows = cardsOf(m.target);
   check(
     'utility cards: each value in its own format; a missing or NULL row is the dash; a real zero shows 0',
@@ -959,10 +959,6 @@ console.log('L. utility (P7): grouped career values as cards, own format, the da
       ['Blind kills', '2'],
       ['Utility damage per round', '—'],
       ['HE damage per HE', '12.5'],
-      ['Decoys thrown', '9'],
-      ['HE thrown', '4'],
-      ['Molotovs and incendiaries thrown', '6'],
-      ['Smokes thrown', '12'],
       ['Self-flashes', '3'],
       ['Times flashed', '22'],
       ['Team flash rate', '0.00'],

@@ -2,11 +2,10 @@
   import { S, fmtMetric, fmtPercent, splitTable, StatCard, MetricCell } from 'spectra/helpers';
   // Utility (builtin profile panel, DESIGN 5.11 P7). The career utility metrics for the
   // context's player, all time (the Profile's scope does not reach this panel), in two groups:
-  // Effect, Thrown (the career grenade counts), and Mistakes (self-flashes, times flashed, team
-  // flash rate and the unused utility per round and per death). Each value is the stored metric,
-  // formatted with its own format, in a card; an absent row is the dash. The view orders,
-  // groups, labels and formats the fetched values; it computes nothing (no ratio, no sum, no
-  // difference). The Thrown group shows the career grenade counts as stored.
+  // Effect and Mistakes (self-flashes, times flashed, team flash rate and the unused utility per
+  // round and per death). Each value is the stored metric, formatted with its own format, in a
+  // card; an absent row is the dash. The view orders, groups, labels and formats the fetched
+  // values; it computes nothing (no ratio, no sum, no difference). No Thrown group (CR3-112).
 
   let { spectra, context } = $props();
   const steamId = $derived(context.steamId);
@@ -27,12 +26,6 @@
         'career_utility_damage_per_round',
         'career_he_damage_per_he',
       ],
-    },
-    {
-      key: 'thrown',
-      label: S.profilePanels.utilityThrownGroup,
-      cls: '',
-      names: ['career_decoys_thrown', 'career_he_thrown', 'career_molotovs_thrown', 'career_smokes_thrown'],
     },
     {
       key: 'mistakes',
