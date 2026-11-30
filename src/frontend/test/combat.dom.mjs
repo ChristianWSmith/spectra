@@ -211,7 +211,7 @@ for (const name of ['CombatKillTags', 'CombatClutches']) {
 // read API whose navigate records the routes (the Combat view's old nav).
 const harnessSrc = `<script>
   // The stored team clutch counts per team side, served to the clutch team pair (ct = Alpha, t = Bravo).
-  const CLUTCH_TEAM = { team_clutch_wins: { ct: 3, t: 1 }, team_clutch_situations: { ct: 5, t: 4 } };
+  const CLUTCH_TEAM = { team_clutch_wins: { ct: 3, t: 1 }, team_clutch_situations: { ct: 5, t: 4 }, team_clutch_win_rate: { ct: 0.75, t: 0.2 } };
   // The per-size clutch rows (subject, dim = size, value): carol's situations at 1v1 and 1v2, her win at 1v1.
   const CLUTCH_SIZE = {
     match_clutch_situations_by_size: [['carol', '1', 2], ['carol', '2', 1]],
@@ -534,6 +534,9 @@ check('one clutch row (the won one)', clutchRows.length === 1, String(clutchRows
   const legends = pies.map((f) => [...f.querySelectorAll('.clutch-pie-legend li')].map((li) => li.textContent.trim()).join('|'));
   check('clutch pies: the legend names each team with its stored value (Alpha 3 and Bravo 1; Alpha 5 and Bravo 4)',
     JSON.stringify(legends) === JSON.stringify(['Alpha: 3|Bravo: 1', 'Alpha: 5|Bravo: 4']), JSON.stringify(legends));
+  const rateLines = [...(clutchSec?.querySelectorAll('figure.clutch-rate .clutch-rate-list li') || [])].map((li) => li.textContent.trim());
+  check('clutch win rate: beside the pies, one stored rate per team (Alpha 75%, Bravo 20%), not a pie',
+    JSON.stringify(rateLines) === JSON.stringify(['Alpha: 75%', 'Bravo: 20%']) && pies.length === 2, JSON.stringify(rateLines));
   check('clutch pies: each pie has a team-a and a team-b slice, and an accessible name with the values',
     pies.every((f) => !!f.querySelector('svg.clutch-pie-svg[role="img"] .pie-slice.team-a') && !!f.querySelector('svg .pie-slice.team-b')) &&
     /Alpha: 3, Bravo: 1/.test(pies[0]?.querySelector('svg')?.getAttribute('aria-label') || ''),

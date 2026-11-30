@@ -39,6 +39,7 @@ export const combat = {
   clutchesHeading: 'Clutches',
   thTeamClutchWon: 'Clutches won',
   thTeamClutchSituations: 'Clutch situations',
+  thTeamClutchRate: 'Clutch win rate',
   filterClutchesLabel: 'Filter clutches by outcome',
   wonToggle: 'won',
   lostToggle: 'lost',

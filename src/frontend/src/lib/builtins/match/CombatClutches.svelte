@@ -1,6 +1,6 @@
 <script>
   import { EmptyNote } from 'spectra/helpers';
-  import { DASH, S, getClutches, entryLoopSpanAround, matchRecord } from 'spectra/helpers';
+  import { DASH, S, getClutches, entryLoopSpanAround, matchRecord, cellText } from 'spectra/helpers';
   import { EmptyTableRow } from 'spectra/helpers';
   // Combat · Clutches. The detected 1vN
   // situations of the match (size, player, outcome, bomb state, HP left).
@@ -97,6 +97,8 @@
     { metric: 'team_clutch_wins', label: S.combat.thTeamClutchWon },
     { metric: 'team_clutch_situations', label: S.combat.thTeamClutchSituations },
   ];
+  // The stored team clutch win rate (subject = ct or t), shown beside the clutch counts as a rate per team.
+  const TEAM_CLUTCH_RATE = 'team_clutch_win_rate';
   // The per-size clutch metrics (the 1vN counts by size, dim = 1 to 5): each player's stored clutch
   // situations and clutches won, read once each.
   const SIZE_METRICS = { situations: 'match_clutch_situations_by_size', won: 'match_clutch_wins_by_size' };
@@ -108,6 +110,7 @@
       ...TEAM_CLUTCH.map((c) => readUnit(spectra, c.metric)),
       readDimUnit(spectra, SIZE_METRICS.situations),
       readDimUnit(spectra, SIZE_METRICS.won),
+      readUnit(spectra, TEAM_CLUTCH_RATE),
     ]);
     return {
       teams: namesOf(teamRows.rows, rosterOf(roster.rows)),
@@ -115,6 +118,7 @@
       roster: rosterOf(roster.rows),
       situations: units[TEAM_CLUTCH.length],
       won: units[TEAM_CLUTCH.length + 1],
+      rate: units[TEAM_CLUTCH.length + 2],
     };
   }
   $effect(() =>
@@ -199,6 +203,14 @@
           {/if}
         </figure>
       {/each}
+      <figure class="clutch-rate">
+        <figcaption>{S.combat.thTeamClutchRate}</figcaption>
+        <ul class="clutch-rate-list">
+          {#each ['ct', 't'] as side (side)}
+            <li><span class="pie-swatch {teamClass(side)}" aria-hidden="true"></span>{teamData.teams[side] || DASH}: {cellText(teamData.rate, side, 'percent')}</li>
+          {/each}
+        </ul>
+      </figure>
     </div>
   {/if}
   {#if sizeRows.length > 0}
@@ -343,6 +355,11 @@
     height: 8rem;
     display: block;
     margin: 0 auto;
+  }
+  .clutch-rate-list {
+    margin: 0;
+    padding: 0;
+    list-style: none;
   }
   .pie-slice.team-a {
     stroke: var(--team-a);
