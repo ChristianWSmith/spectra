@@ -1,5 +1,4 @@
 <script>
-  import { ProfileBasis } from 'spectra/helpers';
   import { S, DASH, fmtDate, fmtMetric, fmtPercent, indexBy, loadThen, whileCurrent, liveMetrics, splitTable, loadProfile, readCell, MetricTd, EmptyTableRow, openMatch, openRow } from 'spectra/helpers';
   // Openings (builtin profile panel, DESIGN 5.8 P4). The headline table reads the
   // career opening rates (profile scope) for the context's player. The per-match
@@ -86,7 +85,6 @@
 
 <div class="prof-openings">
   <h2>{S.profilePanels.openingsHeading}</h2>
-  <ProfileBasis />
   <div class="table-scroll">
     <table class="data-table">
       <thead>
