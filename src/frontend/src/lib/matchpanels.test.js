@@ -121,3 +121,15 @@ test('the Match view reads no retired preference either (grep)', () => {
     assert.ok(!view.includes(key), `views/Match.svelte still names ${key}`);
   }
 });
+
+// CR3-071: a player's weapon groups run rifle first, pistol second to last, other last; the types between
+// keep their order; each group is sorted by kills (grenades are left out).
+test('the weapon groups run rifle first, pistol second to last, other last, each sorted by kills', async () => {
+  const { groupWeapons } = await import('./weapontypes.js');
+  const kills = new Map([['AK-47', 5], ['M4A4', 9], ['AWP', 3], ['Glock-18', 2], ['Desert Eagle', 7], ['MP7', 4], ['Mystery', 1], ['HE Grenade', 8]]);
+  const groups = groupWeapons([...kills.keys()], (w) => kills.get(w));
+  assert.deepEqual(groups.map((g) => g.type), ['rifle', 'smg', 'sniper', 'pistol', 'other']);
+  assert.deepEqual(groups[0].weapons, ['M4A4', 'AK-47']);
+  assert.deepEqual(groups[3].weapons, ['Desert Eagle', 'Glock-18']);
+  assert.deepEqual(groups[4].weapons, ['Mystery']);
+});
