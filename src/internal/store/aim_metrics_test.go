@@ -245,3 +245,60 @@ func TestEncounterAimSprayShowsSmallBurst(t *testing.T) {
 	wantAim(t, s, "aim_spray_accuracy", "500", 30.0/40)
 	wantAim(t, s, "aim_spray_accuracy", "600", 1)
 }
+
+// TestAimTTDStopsAtWindowEnd: a damage after the encounter's window end does not count toward
+// time to damage (CR3-080). Shooter "700": round 1 (window 1000 to 2000) has damage at 1500,
+// 500 ms in. Round 2 (window 5000 to 6000) has damage only at 6500, after the window end, so its
+// encounter has no time to damage. The mean is 500, not 1000 (the unbounded search).
+func TestAimTTDStopsAtWindowEnd(t *testing.T) {
+	s := openMem(t)
+	flat := [3]float64{100, 0, 64}
+	wins := []aimWindow{
+		{round: 1, p1: "700", p2: "800", shooter: "700", enemy: "800", start: 1000, end: 2000, enemyEye: flat, yaw: constYaw(0)},
+		{round: 2, p1: "700", p2: "800", shooter: "700", enemy: "800", start: 5000, end: 6000, enemyEye: flat, yaw: constYaw(0)},
+	}
+	evs := []aimEvent{
+		{1500, 1, "damage", "700", "800", "AK-47", "Chest"},
+		{6500, 2, "damage", "700", "800", "AK-47", "Chest"},
+	}
+	seedAimMatch(t, s, wins, evs)
+
+	wantAim(t, s, "aim_ttd_ms", "700", 500)
+	id := onlyMatchID(t, s)
+	ttd := matchAimRows(t, s, "match_aim_ttd_ms", id)
+	wantMatchAim(t, ttd, "match_aim_ttd_ms", "700", 500)
+	byWeapon := matchAimWeaponRows(t, s, "match_aim_ttd_ms_by_weapon", id)
+	wantMatchAimDim(t, byWeapon, "match_aim_ttd_ms_by_weapon", "700", "AK-47", 500)
+}
+
+// TestAimTTKNeedsOneWindow: a kill counts toward time to kill only when its first damage and the
+// kill fall in the same encounter window (owner revision, SPRINT.md). Shooter "900" against "950":
+// round 1 has damage at 1200 and the kill at 1800 in one window, so 600 ms. Round 2 has a tag at
+// 3100 in one window and the kill at 5400 in another (excluded). Round 3 has a kill outside any
+// encounter (excluded). The mean is 600.
+func TestAimTTKNeedsOneWindow(t *testing.T) {
+	s := openMem(t)
+	flat := [3]float64{100, 0, 64}
+	win := func(round, start, end int) aimWindow {
+		return aimWindow{round: round, p1: "900", p2: "950", shooter: "900", enemy: "950", start: start, end: end, enemyEye: flat, yaw: constYaw(0)}
+	}
+	wins := []aimWindow{
+		win(1, 1000, 2000),
+		win(2, 3000, 3500), // the tag
+		win(2, 5000, 5500), // the kill, a different window
+	}
+	evs := []aimEvent{
+		{1200, 1, "damage", "900", "950", "AK-47", "Chest"},
+		{1800, 1, "kill", "900", "950", "AK-47", ""},
+		{3100, 2, "damage", "900", "950", "AK-47", "Chest"},
+		{5400, 2, "kill", "900", "950", "AK-47", ""},
+		{6900, 3, "damage", "900", "950", "AK-47", "Chest"},
+		{7000, 3, "kill", "900", "950", "AK-47", ""},
+	}
+	seedAimMatch(t, s, wins, evs)
+
+	wantAim(t, s, "aim_ttk_ms", "900", 600)
+	id := onlyMatchID(t, s)
+	wantMatchAim(t, matchAimRows(t, s, "match_aim_ttk_ms", id), "match_aim_ttk_ms", "900", 600)
+	wantMatchAimDim(t, matchAimWeaponRows(t, s, "match_aim_ttk_ms_by_weapon", id), "match_aim_ttk_ms_by_weapon", "900", "AK-47", 600)
+}
