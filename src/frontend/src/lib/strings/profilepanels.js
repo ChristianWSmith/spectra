@@ -76,4 +76,5 @@ export const profilePanels = {
   thEconClass: 'Buy class',
   thEconWinRate: 'Round win %',
   thEconRounds: 'Rounds',
+  thEconEquip: 'Avg equipment',
 };
