@@ -83,7 +83,7 @@ export const profilePanels = {
   // P6 economy (DESIGN 5.10): the round win rate by buy class, in the class order save, pistol, eco, force, full.
   economyHeading: 'Round results by buy class',
   thEconClass: 'Buy class',
-  thEconWinRate: 'Round win rate',
+  thEconWinRate: 'Round win %',
   thEconRounds: 'Rounds',
   thEconAvgEquip: 'Average equipment',
 };
