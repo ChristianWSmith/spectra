@@ -293,6 +293,7 @@ const DEF_NAMES = [
   'kills', 'deaths', 'assists', 'adr', 'total_damage', 'utility_damage', 'mvps', 'entry_kills', 'entry_deaths',
   'kast', 'hs_pct', 'kd', 'kda', 'plus_minus', 'two_k', 'three_k', 'four_k', 'five_k', 'trade_kills', 'best_streak',
   'top_fragger', 'best_adr', 'most_util', 'entry_opens', 'most_mvps',
+  'match_kpr', 'match_kpr_z', 'match_kast_z',
   ...UTIL_NAMES, ...Object.keys(UTIL_TEAMS.ct),
   ...TRADE_NAMES, ...Object.keys(TRADE_TEAMS.ct),
   ...WEAPON_NAMES, ...DUEL_NAMES, ...AIM_NAMES, ...ZONE_NAMES,
@@ -357,6 +358,18 @@ for (const [steam, stats] of Object.entries(TRADE)) {
 for (const [team, stats] of Object.entries(TRADE_TEAMS)) {
   for (const [name, value] of Object.entries(stats)) {
     VALUES.push({ matchId: 7, metricId: idOf(name), subjectKey: team, dim: '', value, valueKey: '' });
+  }
+}
+
+// The top-player cards' stored values (R-Z): the kpr and kast the favourable z-scores are on, for the bar's lobby scale.
+const TOP_STATS = {
+  [ALPHA]: { match_kpr: 0.9, match_kpr_z: 1.5, match_kast_z: 0.5 },
+  [BRAVO]: { match_kpr: 0.4, match_kpr_z: -0.8 },
+  [CHARLIE]: { match_kpr: 0.6, match_kpr_z: -0.3, match_kast_z: 1.0 },
+};
+for (const [steam, stats] of Object.entries(TOP_STATS)) {
+  for (const [name, value] of Object.entries(stats)) {
+    VALUES.push({ matchId: 7, metricId: idOf(name), subjectKey: steam, dim: '', value, valueKey: '' });
   }
 }
 
@@ -1059,6 +1072,14 @@ check('overview: no team comparison table and no observations block',
   text(root).slice(0, 160));
 check('overview: the top-player cards remain under the Top players heading',
   text(root.querySelector('.match-summary-head')) === 'Top players' && root.querySelectorAll('.match-summary-card').length > 0);
+// R-Z: a top-player card shows the stored value and a bar, not the z-score. Each bar is a share (0 to 100%) of the lobby's largest value.
+const topBars = [...root.querySelectorAll('.match-summary-card .match-summary-bar > span')].map((s) => s.style.width);
+check('R-Z: the top-player cards show no z-score', !text(root).includes('z-score'));
+check('R-Z: each favourable stat on a top-player card has a bar, each a share of the lobby (0 to 100%)',
+  topBars.every((w) => /^\d+(\.\d+)?%$/.test(w) && parseFloat(w) >= 0 && parseFloat(w) <= 100), JSON.stringify(topBars));
+// Alpha's kpr and kast are the lobby's largest (full bars); Charlie's kast 0.70 of the lobby's 0.75 (93.3%); Charlie's kpr z is not favourable, so no bar.
+check('R-Z: the bars are the stored value over the lobby largest: Alpha 100% and 100%, Charlie 93.3%',
+  JSON.stringify(topBars.map((w) => Math.round(parseFloat(w) * 10) / 10)) === JSON.stringify([100, 100, 93.3]), JSON.stringify(topBars));
 
 // --- O. the M11 aim table: one row per player, the stored values, the marks, the one notice ----------
 console.log('O. the aim table (match 7)');

@@ -4,7 +4,7 @@
   import { SQL_ROSTER, SQL_SWITCHES, STATE_WORD, readUnit, cellText, kdaText } from 'spectra/helpers';
   import { isSteam } from 'spectra/helpers';
   import { LoadBox } from 'spectra/helpers';
-  import { SQL_TEAMS, namesOf, rosterOf, cellValue, sortRows, fmtMetric, DASH, teamClass } from 'spectra/helpers';
+  import { SQL_TEAMS, namesOf, rosterOf, cellValue, sortRows, DASH, teamClass } from 'spectra/helpers';
 
   // Match overview cards: the five identity metrics of the match, one card
   // each, in their default order (top fragger, best ADR, most util, entry
@@ -101,6 +101,18 @@
     return { cards: out, switches };
   }
 
+  // The lobby's largest stored value of one base metric (the bar's full length); null when the
+  // read is not fresh or holds no number.
+  function lobbyMaxOf(u) {
+    if (u.state !== 'fresh') return null;
+    let max = null;
+    for (const v of u.map.values()) {
+      const n = Number(v);
+      if (Number.isFinite(n) && (max == null || n > max)) max = n;
+    }
+    return max;
+  }
+
   async function loadSummary(matchId) {
     if (matchId == null) return null;
     const [teamRows, roster, plusMinus, adr, ...units] = await Promise.all([
@@ -123,15 +135,21 @@
         adr: cellValue(adr, p.steamId),
       }))
       .filter((p) => p.plusMinus != null);
+    const lobbyMax = baseUnits.map(lobbyMaxOf);
     const top = sortRows(candidates, TOP_ORDER, (k, p) => p[k]).slice(0, TOP_PLAYERS).map((p) => {
       // The two favourable metrics with the largest z-score; a z of zero or below is not favourable.
-      const favs = Z_METRICS.map((c, i) => ({
-        key: c.z,
-        label: c.label,
-        z: cellValue(zUnits[i], p.steam),
-        value: cellText(baseUnits[i], p.steam, c.format),
-        zText: fmtMetric(cellValue(zUnits[i], p.steam), 'float2'),
-      }))
+      // Each shows its stored value with a bar: the value's share of the lobby's largest one.
+      const favs = Z_METRICS.map((c, i) => {
+        const v = cellValue(baseUnits[i], p.steam);
+        const max = lobbyMax[i];
+        return {
+          key: c.z,
+          label: c.label,
+          z: cellValue(zUnits[i], p.steam),
+          value: cellText(baseUnits[i], p.steam, c.format),
+          pct: v != null && max > 0 ? Math.min(100, Math.max(0, (v / max) * 100)) : null,
+        };
+      })
         .filter((f) => f.z != null && f.z > 0);
       return {
         steam: p.steam,
@@ -222,7 +240,9 @@
                   {#each p.favs as f (f.key)}
                     <li>
                       <span>{f.label} {f.value}</span>
-                      <span class="match-summary-stat">{S.match.summaryCardZ} {f.zText}</span>
+                      {#if f.pct != null}
+                        <span class="match-summary-bar" aria-hidden="true"><span style="width: {f.pct}%"></span></span>
+                      {/if}
                     </li>
                   {/each}
                 </ul>
@@ -268,7 +288,17 @@
     padding: 0;
     list-style: none;
   }
-  .match-summary-stat {
-    margin-right: 0.75rem;
+  .match-summary-bar {
+    display: block;
+    height: 0.3rem;
+    margin: 0.15rem 0 0.35rem;
+    border-radius: 0.15rem;
+    background: color-mix(in srgb, currentColor 15%, transparent);
+  }
+  .match-summary-bar > span {
+    display: block;
+    height: 100%;
+    border-radius: inherit;
+    background: currentColor;
   }
 </style>
