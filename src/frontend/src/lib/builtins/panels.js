@@ -23,9 +23,8 @@ import TeammatesPanel from './profile/TeammatesPanel.svelte';
 import MatchupsPanel from './profile/MatchupsPanel.svelte';
 import RecordsPanel from './profile/RecordsPanel.svelte';
 import ReportsView from './reports/ReportsView.svelte';
-// The Match view's Heatmaps tab and the Openings, Trades and Weapons tabs: each tab
+// The Match view's Heatmaps content (the Positioning tab's heatmap panel) and the Openings, Trades and Weapons tabs: each tab
 // is a composition, and its panels are mounted by the tab through Child.
-import MatchHeatmaps from './match/Heatmaps.svelte';
 import HeatmapPanel from './match/HeatmapsPanel.svelte';
 import CombatKillTags from './match/CombatKillTags.svelte';
 import CombatClutches from './match/CombatClutches.svelte';
@@ -35,8 +34,6 @@ import CombatTrades from './match/CombatTrades.svelte';
 import CombatDuels from './match/CombatDuels.svelte';
 // The M11 aim table: one row per player, over the match's aim metrics (the Aim tab).
 import MatchAim from './match/MatchAim.svelte';
-// The M9 positioning table: one row per zone, the players by team, over the match's zone metrics (the Positioning tab).
-import MatchPositioning from './match/MatchPositioning.svelte';
 // The round-events grid (DESIGN 4.15): one row per player, one column per round, on the Rounds tab.
 import RoundGrid from './match/RoundGrid.svelte';
 import MatchTabs from './match/MatchTabs.svelte';
@@ -65,11 +62,9 @@ const REPORTS_VIEW_ID = 'match-reports';
 // The Match tabs' component ids (the Match view mounts the tab components
 // directly, with its context).
 export const MATCH_TABS_ID = 'match';
-const MATCH_HEATMAPS_ID = 'match-heatmaps';
 const MATCH_TRADES_ID = 'match-trades';
 const MATCH_DUELS_ID = 'match-duels';
 const MATCH_AIM_ID = 'match-aim';
-const MATCH_POSITIONING_ID = 'match-positioning';
 const MATCH_ROUND_GRID_ID = 'match-round-grid';
 
 // The Economy and Utility tabs' ids (the Match view mounts the composers).
@@ -110,14 +105,12 @@ export const BUILTIN_PANELS = Object.freeze({
   // The Match view's Reports tab (the composed report and its panels).
   [REPORTS_VIEW_ID]: ReportsView,
   [MATCH_TABS_ID]: MatchTabs,
-  [MATCH_HEATMAPS_ID]: MatchHeatmaps,
   'match-heatmap': HeatmapPanel,
   'match-combat-kill-tags': CombatKillTags,
   'match-combat-clutches': CombatClutches,
   [MATCH_TRADES_ID]: CombatTrades,
   [MATCH_DUELS_ID]: CombatDuels,
   [MATCH_AIM_ID]: MatchAim,
-  [MATCH_POSITIONING_ID]: MatchPositioning,
   [MATCH_ROUND_GRID_ID]: RoundGrid,
   [ECONOMY_ID]: EconomyView,
   [ECON_CURVE_ID]: EconCurve,

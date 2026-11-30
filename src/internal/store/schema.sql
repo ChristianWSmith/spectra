@@ -1046,7 +1046,6 @@ INSERT OR IGNORE INTO components (name, source, origin, created_at, updated_at) 
 INSERT OR IGNORE INTO components (name, source, origin, created_at, updated_at) VALUES ('profile-economy', '', 'builtin', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);
 INSERT OR IGNORE INTO components (name, source, origin, created_at, updated_at) VALUES ('match-reports', '', 'builtin', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);
 INSERT OR IGNORE INTO components (name, source, origin, created_at, updated_at) VALUES ('match', '', 'builtin', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);
-INSERT OR IGNORE INTO components (name, source, origin, created_at, updated_at) VALUES ('match-heatmaps', '', 'builtin', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);
 INSERT OR IGNORE INTO components (name, source, origin, created_at, updated_at) VALUES ('match-heatmap', '', 'builtin', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);
 INSERT OR IGNORE INTO components (name, source, origin, created_at, updated_at) VALUES ('match-combat-kill-tags', '', 'builtin', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);
 INSERT OR IGNORE INTO components (name, source, origin, created_at, updated_at) VALUES ('match-combat-clutches', '', 'builtin', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);
@@ -1054,7 +1053,6 @@ INSERT OR IGNORE INTO components (name, source, origin, created_at, updated_at) 
 INSERT OR IGNORE INTO components (name, source, origin, created_at, updated_at) VALUES ('match-duels', '', 'builtin', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);
 INSERT OR IGNORE INTO components (name, source, origin, created_at, updated_at) VALUES ('match-weapons', '', 'builtin', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);
 INSERT OR IGNORE INTO components (name, source, origin, created_at, updated_at) VALUES ('match-aim', '', 'builtin', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);
-INSERT OR IGNORE INTO components (name, source, origin, created_at, updated_at) VALUES ('match-positioning', '', 'builtin', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);
 -- The round-events grid panel (DESIGN 4.15), on the Rounds tab: a new panel id, beside the match-* rows.
 INSERT OR IGNORE INTO components (name, source, origin, created_at, updated_at) VALUES ('match-round-grid', '', 'builtin', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);
 INSERT OR IGNORE INTO components (name, source, origin, created_at, updated_at) VALUES ('match-economy', '', 'builtin', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);

@@ -1309,87 +1309,11 @@ check('time to kill by weapon is lower-is-better within each weapon: Alpha (AK-4
 check('the per-weapon header tooltip is the full name, then its formula', [...aimSub.querySelectorAll('thead th')][8].title === 'Time to damage (ms): Formula of match_aim_ttd_ms_by_weapon', [...aimSub.querySelectorAll('thead th')][8].title);
 check('CR3-082: the Weapons sub-tab shows no approximation notice (no muted note at all)', root.querySelectorAll('.muted').length === 0 && !text(root).includes("Engagements are approximated from the game's team-shared visibility flag."), String(root.querySelectorAll('.muted').length));
 
-// --- P. the M9/MA-01 Positioning view: the radar with the zone layer, the player and metric controls, and the
-//        chosen player's zone values (one row per zone, four stored columns, the best marks within the column) ----
-console.log('P. the positioning view (match 7)');
-const POSITIONING_SOURCE = readFileSync(resolve('src/lib/builtins/match/MatchPositioning.svelte'), 'utf8');
-root = await mountPanel({ source: POSITIONING_SOURCE, context: MATCH, props: BACK });
-const setSelect = (id, value) => {
-  const el = root.querySelector('#' + id);
-  el.value = value;
-  el.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
-};
-const pressed = () => [...root.querySelectorAll('.positioning-view [aria-pressed="true"]')].map((b) => text(b));
-const summaryHead = () => text(root.querySelector('.pos-summary-head'));
-const headRow = () => [...root.querySelectorAll('thead tr')].map((tr) => [...tr.children].map((c) => text(c)));
-check('the positioning heading is the Positioning tab', text(root.querySelector('h2')) === 'Positioning', text(root.querySelector('h2')));
-check('one table, five columns (zone, four metrics)',
-  root.querySelectorAll('table').length === 1 && root.querySelectorAll('thead th').length === 5,
-  String(root.querySelectorAll('thead th').length));
-check('the header row: Zone, then the four metric columns, each with its formula as tooltip',
-  JSON.stringify(headRow()[0]) === JSON.stringify(['Zone', 'Kills', 'Deaths', 'K/D', 'Share of events %']) &&
-  root.querySelectorAll('thead th')[2].title === 'Formula of match_zone_deaths',
-  JSON.stringify(headRow()));
-check('the player defaults to the first in roster order (Alice), named in the summary heading', summaryHead() === 'Zone values: Alice', summaryHead());
-check('Alice (the default, a side switcher with no zone rows) shows a dash in every cell',
-  JSON.stringify(tableRows(root)) === JSON.stringify([['A Site', '—', '—', '—', '—'], ['B Site', '—', '—', '—', '—'], ['Mid', '—', '—', '—', '—']]), JSON.stringify(tableRows(root)));
-setSelect('pos-player', ALPHA);
-await settle();
-check('the player select lists every player once, grouped by team (CT, T, no side)',
-  root.querySelectorAll('#pos-player option').length === 6 && root.querySelectorAll('#pos-player optgroup').length === 3,
-  `${root.querySelectorAll('#pos-player option').length} options`);
-check('the metric defaults to Kills (pressed)', JSON.stringify(pressed()) === JSON.stringify(['Kills']), JSON.stringify(pressed()));
-check('no map pack in this fixture: the note says zone values only, no radar',
-  text(root.querySelector('[role="status"]')) === 'No map pack for this match: zone values only, no radar.', text(root.querySelector('[role="status"]')));
-let zoneRows = tableRows(root);
-check('Alpha: one row per zone (A Site, B Site, Mid), the stored values, a dash where absent',
-  JSON.stringify(zoneRows) === JSON.stringify([
-    ['A Site', '3', '1', '3.00', '40%'],
-    ['B Site', '1', '2', '0.50', '20%'],
-    ['Mid', '2', '—', '2.00', '30%'],
-  ]), JSON.stringify(zoneRows));
-// The best-marked zone of each column for the chosen player: the highest kills, K/D and share, the lowest deaths.
-const bestZones = () => [...root.querySelectorAll('tbody tr')].map((tr) => [...tr.children].slice(1).map((td) => td.classList.contains('best') ? 'x' : '.').join(''));
-check('Alpha: the best marks sit on A Site in every column (kills, deaths, K/D, share)',
-  JSON.stringify(bestZones()) === JSON.stringify(['xxxx', '....', '....']), JSON.stringify(bestZones()));
-check('four best marks in all for Alpha', root.querySelectorAll('tbody td.best').length === 4, String(root.querySelectorAll('tbody td.best').length));
-setSelect('pos-player', CHARLIE);
-await settle();
-check('choosing Charlie shows Charlie\'s zone values', summaryHead() === 'Zone values: Charlie', summaryHead());
-zoneRows = tableRows(root);
-check('Charlie: A Site, B Site, and a dash for Mid',
-  JSON.stringify(zoneRows) === JSON.stringify([
-    ['A Site', '2', '0', '2.00', '60%'],
-    ['B Site', '4', '2', '2.00', '50%'],
-    ['Mid', '—', '—', '—', '—'],
-  ]), JSON.stringify(zoneRows));
-check('Charlie: kills mark B Site, deaths mark A Site, K/D ties A Site and B Site, share marks A Site',
-  JSON.stringify(bestZones()) === JSON.stringify(['.xxx', 'x.x.', '....']), JSON.stringify(bestZones()));
-setSelect('pos-player', ECHO);
-await settle();
-check('Echo (no side, no zone rows) shows a dash in every cell and no best mark',
-  JSON.stringify(tableRows(root)) === JSON.stringify([['A Site', '—', '—', '—', '—'], ['B Site', '—', '—', '—', '—'], ['Mid', '—', '—', '—', '—']]) &&
-  root.querySelectorAll('tbody td.best').length === 0, JSON.stringify(tableRows(root)));
-setSelect('pos-player', DELTA);
-await settle();
-check('Delta: B Site, the only zone with stored values, carries the deaths, K/D and share marks (its lone values)', JSON.stringify(bestZones()) === JSON.stringify(['....', '.xxx', '....']),
-  String(root.querySelectorAll('tbody td.best').length));
-// A metric button changes the metric on the zone outlines and the pressed state; the summary keeps all four.
-const kdBtn = [...root.querySelectorAll('.positioning-view button')].find((b) => text(b) === 'K/D');
-kdBtn.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true, cancelable: true }));
-await settle();
-check('the K/D button is pressed alone', JSON.stringify(pressed()) === JSON.stringify(['K/D']), JSON.stringify(pressed()));
-check('the summary still shows all four metric columns after a metric change', tableRows(root).length === 3 && root.querySelectorAll('thead th').length === 5);
-check('the table carries the freeze-first class; the pack note is the only status line',
-  root.querySelectorAll('table.freeze-first').length === 1 && root.querySelectorAll('[role="status"]').length === 1,
-  String(root.querySelectorAll('.muted').length));
-
-// Q. Phase 5 (DESIGN 8.2, 11): the four wide Match tables opt in to the frozen first column, and every header
+// Q. Phase 5 (DESIGN 8.2, 11): the three wide Match tables opt in to the frozen first column, and every header
 //    cell in them carries a scope; the shared stylesheet holds the freeze rules and the reduced-motion rule.
 const FREEZE_SOURCES = [
   ['trades', TRADES_SOURCE],
   ['duels', DUELS_SOURCE],
-  ['positioning', POSITIONING_SOURCE],
   ['weapons', AIM_SOURCE, { ...BACK, sub: 'weapons' }],
 ];
 for (const [name, source, props = BACK] of FREEZE_SOURCES) {
