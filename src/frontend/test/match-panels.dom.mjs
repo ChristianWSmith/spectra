@@ -181,6 +181,8 @@ const UTIL = {
   [DELTA]: { flashes_thrown: 0, smokes_thrown: 0, he_thrown: 0, molotovs_thrown: 0, decoys_thrown: 0, match_unused_smoke_total: 0, match_unused_he_total: 0, match_unused_molotov_total: 0, match_unused_incendiary_total: 0, match_unused_decoy_total: 0, match_unused_utility_total: 0 },
   [ECHO]: { flashes_thrown: 0, smokes_thrown: 0, he_thrown: 0, molotovs_thrown: 0, decoys_thrown: 0 },
 };
+// The stored team bomb counts (the Overview's bombs block), keyed by the team that finished on each side.
+const TEAM_BOMBS = { team_bomb_plants: { ct: 1, t: 2 }, team_bomb_defuses: { ct: 1, t: 0 } };
 // The per-death unused utility values (the utility summary's per-death columns): Charlie holds no smoke at death.
 const UTIL_DEATH = {
   [ALPHA]: { unused_smoke_at_death: 25 },
@@ -315,7 +317,7 @@ const DEF_NAMES = [
   'match_side_kills', 'match_side_deaths', 'match_side_assists', 'match_side_dmg', 'match_side_kast', 'match_side_rounds', 'match_side_plus_minus', 'match_side_won',
   ...UTIL_NAMES, ...Object.keys(UTIL_TEAMS.ct),
   ...TRADE_NAMES, ...Object.keys(TRADE_TEAMS.ct), ...Object.keys(OPEN_TEAMS.ct),
-  ...WEAPON_NAMES, ...DUEL_NAMES, ...AIM_NAMES, ...ZONE_NAMES,
+  ...WEAPON_NAMES, ...DUEL_NAMES, ...AIM_NAMES, ...ZONE_NAMES, ...Object.keys(TEAM_BOMBS),
   'round_events_grid', 'raw_round_kills', 'raw_round_assists', 'raw_round_deaths',
 ];
 // Each metric carries its formula as its doc (the header tooltip reads it).
@@ -345,6 +347,9 @@ for (const [steam, stats] of Object.entries(UTIL_DEATH)) {
   for (const [name, value] of Object.entries(stats)) {
     VALUES.push({ matchId: 7, metricId: idOf(name), subjectKey: steam, dim: '', value, valueKey: '' });
   }
+}
+for (const [name, teams] of Object.entries(TEAM_BOMBS)) {
+  for (const [team, value] of Object.entries(teams)) VALUES.push({ matchId: 7, metricId: idOf(name), subjectKey: team, dim: '', value, valueKey: '' });
 }
 for (const [team, stats] of Object.entries(UTIL_TEAMS)) {
   for (const [name, value] of Object.entries(stats)) {
@@ -1224,6 +1229,11 @@ root = await mountPanel({ source: panels.OVERVIEW_SOURCE, context: MATCH, props:
 check('overview: no team comparison table and no observations block',
   !root.querySelector('.match-summary-teams') && !root.querySelector('.match-summary-observations') && !text(root).includes('Team comparison') && !text(root).includes('Observations'),
   text(root).slice(0, 160));
+// The team bombs block: the stored plants and defuses per team, in the team's name (the block is a list, not a table).
+const bombLines = [...root.querySelectorAll('.match-team-bomb-list li')].map((li) => text(li));
+check('overview: the team bombs block lists the stored plants and defuses per team (CT, then T)',
+  text(root.querySelector('.match-team-bombs .match-summary-head')) === 'Bombs' && JSON.stringify(bombLines) === JSON.stringify(['Plants Alpha Squad 1 team_Charlie 2', 'Defuses Alpha Squad 1 team_Charlie 0']) && root.querySelectorAll('.match-team-bombs table').length === 0,
+  JSON.stringify(bombLines));
 check('overview: the top-player cards remain under the Top players heading',
   text(root.querySelector('.match-summary-head')) === 'Top players' && root.querySelectorAll('.match-summary-card').length > 0);
 // R-Z: a top-player card shows the stored value and a bar, not the z-score. Each bar is a share (0 to 100%) of the lobby's largest value.
