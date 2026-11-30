@@ -1,16 +1,17 @@
 <script>
   import { ProfileLink } from 'spectra/helpers';
   import { namesOf, rosterOf, whileCurrent, S, fmtMetric, sideSwitchesOf, isSteam } from 'spectra/helpers';
-  import { readFrameBase, teamClass, readUnit, readDimUnit, dimPres, matchPres, cellText, STATE_WORD, MetricTd, DASH } from 'spectra/helpers';
+  import { readFrameBase, sideClassOf, readUnit, readDimUnit, dimPres, matchPres, cellText, STATE_WORD, MetricTd, DASH } from 'spectra/helpers';
 
-  // Combat · Duels (M6, DESIGN 6.8). Two parts. The openings table: one row per player, with the
-  // stored opening attempt, success, death and traded-death rates, the CT and T attempts and deaths
-  // (the by-side counts), the most-killed and most-died-to opponents, and the best weapon in openings. The duel grid: the
-  // kill matrix only (CR-051). Rows are killers, columns victims, with the stored kill and death totals.
-  // Every number is a stored match-scope metric; this panel orders, labels and formats.
-  let { spectra, context, back = '' } = $props();
+  // Combat · Openings and Duels (M6, DESIGN 6.8; CR-052, CR-050). Two sub-tabs, one panel each. The openings
+  // table: one row per player, with the stored opening attempt, success, death and traded-death rates, the
+  // CT and T attempts and deaths (side colours), the most-killed and most-died-to opponents, and the best weapon
+  // in openings. The duels: the kill matrix only (CR-051). Rows are killers, columns victims, with the stored
+  // kill and death totals. Every number is a stored match-scope metric; this panel orders, labels and formats.
+  // `sub` picks the sub-tab on show (the Combat tab): 'openings' is the openings table, 'duels' the kill matrix.
+  let { spectra, context, back = '', sub = 'openings' } = $props();
 
-  // Each rate header: its short visible label, and its full name (the tooltip and the screen-reader name).
+  // Each rate header: its plain visible label, and its full name (the tooltip).
   const RATES = [
     { metric: 'opening_attempt_rate', label: S.combat.thOpeningAttemptRateShort, full: S.combat.thOpeningAttemptRate },
     { metric: 'opening_success_rate', label: S.combat.thOpeningSuccessRateShort, full: S.combat.thOpeningSuccessRate },
@@ -23,7 +24,7 @@
     { metric: 'match_most_died_to_opening', label: S.combat.thMostDiedTo, dim: 'player' },
     { metric: 'opening_best_weapon', label: S.combat.thBestWeapon, dim: 'weapon' },
   ];
-  // The stored team_opening_kills per team: a footer row under the openings table, one per team.
+  // The stored team_opening_kills per team: a footer row under the openings table, one per team (no team colour).
   const TEAM_OPEN = 'team_opening_kills';
   // The openings by side: the dim is the side ('ct' or 't'), one row per player and side.
   const SIDE_METRICS = ['match_opening_attempts_by_side', 'match_opening_deaths_by_side'];
@@ -31,7 +32,7 @@
     { key: 'ct', label: S.match.sideCt },
     { key: 't', label: S.match.sideT },
   ];
-  // The openings table's columns after the name and team (the rates, the by-side pairs, the partitioned names):
+  // The openings table's columns after the name (the rates, the by-side pairs, the partitioned names):
   // the team footer's value cell spans them.
   const FOOT_SPAN = RATES.length + SIDES.length * 2 + PARTS.length;
   // The duel grid: the kill matrix (subject = killer, dim = victim) with its stored kill and death totals.
@@ -120,6 +121,7 @@
   const teamOf = (side) => (side === 'ct' ? data.teams.ct : side === 't' ? data.teams.t : DASH);
 </script>
 
+{#if sub === 'openings'}
 <div class="comb-sec">
   <h2>{S.combat.openingsHeading}</h2>
   {#if data}
@@ -128,12 +130,11 @@
         <thead>
           <tr>
             <th scope="col" rowspan="2">{S.match.colName}</th>
-            <th scope="col" rowspan="2">{S.match.colTeam}</th>
             {#each RATES as c (c.metric)}
-              <th scope="col" rowspan="2" class="num" title={[c.full, data.rateUnits.get(c.metric).doc].filter(Boolean).join('\n')}><span aria-hidden="true">{c.label}</span><span class="sr-only">{c.full}</span></th>
+              <th scope="col" rowspan="2" class="num" title={[c.full, data.rateUnits.get(c.metric).doc].filter(Boolean).join('\n')}>{c.label}</th>
             {/each}
             {#each SIDES as s (s.key)}
-              <th scope="colgroup" colspan="2" class="num {teamClass(s.key)}">{s.label}</th>
+              <th scope="colgroup" colspan="2" class="num {sideClassOf(s.key)}">{s.label}</th>
             {/each}
             {#each PARTS as c (c.metric)}
               <th scope="col" rowspan="2" title={data.partUnits.get(c.metric).doc || c.metric}>{c.label}</th>
@@ -141,32 +142,28 @@
           </tr>
           <tr>
             {#each SIDES as s (s.key)}
-              <th scope="col" class="num" title={data.sideUnits.get(SIDE_METRICS[0]).doc || SIDE_METRICS[0]}>{S.combat.thAttempts}</th>
-              <th scope="col" class="num" title={data.sideUnits.get(SIDE_METRICS[1]).doc || SIDE_METRICS[1]}>{S.combat.thDeaths}</th>
+              <th scope="col" class="num {sideClassOf(s.key)}" title={data.sideUnits.get(SIDE_METRICS[0]).doc || SIDE_METRICS[0]}>{S.combat.thAttempts}</th>
+              <th scope="col" class="num {sideClassOf(s.key)}" title={data.sideUnits.get(SIDE_METRICS[1]).doc || SIDE_METRICS[1]}>{S.combat.thDeaths}</th>
             {/each}
           </tr>
         </thead>
         <tbody>
           {#each data.players as p (p.steam)}
-            {@const cls = teamClass(p.side)}
             <tr>
-              <td class="name-cell {cls}">
+              <td class="name-cell">
                 {#if isSteam(p.steam)}
-                  <ProfileLink steam={p.steam} name={p.name} nav={spectra.navigate} variant="name-link" cls={cls} />
+                  <ProfileLink steam={p.steam} name={p.name} nav={spectra.navigate} variant="name-link" />
                 {:else}
                   {p.name}
                 {/if}
-              </td>
-              <td>
-                <span class="chip {cls}">{teamOf(p.side)}</span>
               </td>
               {#each RATES as c (c.metric)}
                 {@const u = data.rateUnits.get(c.metric)}
                 <MetricTd pres={matchPres(u, p.steam)} format={(v) => fmtMetric(v, 'percent')} words={STATE_WORD} title={u.error} />
               {/each}
               {#each SIDES as s (s.key)}
-                <MetricTd pres={dimPres(data.sideUnits.get(SIDE_METRICS[0]), p.steam, s.key)} format={(v) => fmtMetric(v, 'int')} words={STATE_WORD} title={data.sideUnits.get(SIDE_METRICS[0]).error} />
-                <MetricTd pres={dimPres(data.sideUnits.get(SIDE_METRICS[1]), p.steam, s.key)} format={(v) => fmtMetric(v, 'int')} words={STATE_WORD} title={data.sideUnits.get(SIDE_METRICS[1]).error} />
+                <MetricTd cls={sideClassOf(s.key)} pres={dimPres(data.sideUnits.get(SIDE_METRICS[0]), p.steam, s.key)} format={(v) => fmtMetric(v, 'int')} words={STATE_WORD} title={data.sideUnits.get(SIDE_METRICS[0]).error} />
+                <MetricTd cls={sideClassOf(s.key)} pres={dimPres(data.sideUnits.get(SIDE_METRICS[1]), p.steam, s.key)} format={(v) => fmtMetric(v, 'int')} words={STATE_WORD} title={data.sideUnits.get(SIDE_METRICS[1]).error} />
               {/each}
               {#each PARTS as c (c.metric)}
                 <td>{partText(c.metric, p.steam)}</td>
@@ -177,7 +174,7 @@
         <tfoot>
           {#each SIDES as s (s.key)}
             <tr class="team-foot">
-              <th scope="row" colspan="2" class={teamClass(s.key)}>{teamOf(s.key)}</th>
+              <th scope="row">{teamOf(s.key)}</th>
               <td class="openings-team-kills" colspan={FOOT_SPAN} title={data.teamOpen.error || data.teamOpen.doc || undefined}>
                 {S.combat.teamOpeningKills}: {cellText(data.teamOpen, s.key, 'int')}
               </td>
@@ -186,8 +183,12 @@
         </tfoot>
       </table>
     </div>
-
-    <h3 class="duel-grid-head">{S.combat.duelsHeading}</h3>
+  {/if}
+</div>
+{:else}
+<div class="comb-sec">
+  <h2>{S.combat.duelsHeading}</h2>
+  {#if data}
     {#if grid}
     {@const g = grid.g}
     {@const u = grid.u}
@@ -239,11 +240,9 @@
     {/if}
   {/if}
 </div>
+{/if}
 
 <style>
-  .duel-grid-head {
-    margin-top: 1rem;
-  }
   .openings-table tfoot th,
   .openings-table tfoot td {
     border-top: 1px solid var(--border, currentColor);

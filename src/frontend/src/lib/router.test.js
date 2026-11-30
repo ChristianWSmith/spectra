@@ -34,8 +34,8 @@ test('#/match/:id', () => {
   assert.equal('query' in parseHash('#/match/42'), false);
 });
 
-test('the Match tabs are 11, with no Heatmaps tab (folded into Positioning, 2026-11-29) and no Details tab (removed, CR-101)', () => {
-  assert.equal(MATCH_TABS.length, 11);
+test('the Match tabs are 10, with no Heatmaps tab (folded into Positioning, 2026-11-29) and no Details tab (removed, CR-101)', () => {
+  assert.equal(MATCH_TABS.length, 10);
   assert.ok(!MATCH_TABS.includes('Heatmaps'));
   assert.ok(!MATCH_TABS.includes('Details'));
   assert.equal('Details' in MATCH_TAB_SECTIONS, false);
