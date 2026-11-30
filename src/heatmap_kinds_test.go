@@ -236,6 +236,31 @@ func TestHeatmapKDPlayerFilter(t *testing.T) {
 	}
 }
 
+// TestHeatmapKDSteamIDsFilter: the team filter's player list admits exactly
+// its players (the same population as the single-player selector when the
+// list is just that player), and an empty list admits nobody — it is not
+// "no filter".
+func TestHeatmapKDSteamIDsFilter(t *testing.T) {
+	st, id := seedHeatmapMatch(t, twoKills())
+	as := &AnalyticsService{st: st}
+	kd := func(f HeatmapFilter) HeatmapGrid {
+		t.Helper()
+		g, err := as.GetHeatmapKD(id, f)
+		if err != nil {
+			t.Fatalf("GetHeatmapKD: %v", err)
+		}
+		return g
+	}
+	byList := kd(HeatmapFilter{RoundFrom: -1, RoundTo: -1, SteamIDs: []string{"100"}})
+	bySteam := kd(HeatmapFilter{RoundFrom: -1, RoundTo: -1, SteamID: "100"})
+	if byList.Samples != bySteam.Samples || byList.Samples != 2 {
+		t.Errorf("steamIds [100] samples = %d, want %d (same as steamId 100)", byList.Samples, bySteam.Samples)
+	}
+	if none := kd(HeatmapFilter{RoundFrom: -1, RoundTo: -1, SteamIDs: []string{}}); none.Samples != 0 {
+		t.Errorf("empty steamIds list samples = %d, want 0", none.Samples)
+	}
+}
+
 // TestHeatmapKDEmpty: a match with no kill events yields an empty signed
 // raster (zero bounds, no signal) rather than an error.
 func TestHeatmapKDEmpty(t *testing.T) {

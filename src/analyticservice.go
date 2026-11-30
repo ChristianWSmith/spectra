@@ -103,13 +103,27 @@ type UtilityRow struct {
 // layer (index 0)" rule. A finite Z outside the band is dropped whether
 // or not the flag is set.
 type HeatmapFilter struct {
-	RoundFrom       int      `json:"roundFrom"`       // <0 = all
-	RoundTo         int      `json:"roundTo"`         // <0 = all
-	SteamID         string   `json:"steamId"`         // "" = all players
-	Team            string   `json:"team"`            // "" | ct | t
+	RoundFrom int    `json:"roundFrom"` // <0 = all
+	RoundTo   int    `json:"roundTo"`   // <0 = all
+	SteamID   string `json:"steamId"`   // "" = all players
+	Team      string `json:"team"`      // "" | ct | t
+	// SteamIDs restricts the population to a list of players (nil = no
+	// list; an empty non-nil list admits nobody). The team filter sends the
+	// roster of one FINAL side here: a team is keyed by its final side, so
+	// the team means the same players whatever side they played at a round.
+	SteamIDs        []string `json:"steamIds"`
 	ZMin            *float64 `json:"zMin"`            // band low bound, inclusive (nil = open)
 	ZMax            *float64 `json:"zMax"`            // band high bound, exclusive (nil = open)
 	IncludeUnknownZ bool     `json:"includeUnknownZ"` // count samples with a missing/non-finite Z
+}
+
+// admitsPlayer reports whether a sample of steamID belongs to the player
+// list (SteamID is the single-player selector, SteamIDs the team list).
+func (f HeatmapFilter) admitsPlayer(steamID string) bool {
+	if f.SteamID != "" && steamID != f.SteamID {
+		return false
+	}
+	return f.SteamIDs == nil || slices.Contains(f.SteamIDs, steamID)
 }
 
 // zInBand reports whether a sample with world Z z belongs to the
@@ -987,7 +1001,7 @@ func (s *AnalyticsService) heatmapPresence(matchID int64, f HeatmapFilter, round
 	dt := 1.0 / float64(sampleRate)
 
 	keep := func(steamID string, round int) bool {
-		if f.SteamID != "" && steamID != f.SteamID {
+		if !f.admitsPlayer(steamID) {
 			return false
 		}
 		if f.Team != "" && sideAt(steamID, round) != f.Team {
@@ -1122,7 +1136,7 @@ func (s *AnalyticsService) heatmapEvents(matchID int64, kind string, f HeatmapFi
 		if kind == "kills" || utilKind != "" {
 			party = e.Attacker // grenades: both flavors filter on the thrower
 		}
-		if f.SteamID != "" && party != f.SteamID {
+		if !f.admitsPlayer(party) {
 			continue
 		}
 		if f.Team != "" && sideAt(party, e.Round) != f.Team {

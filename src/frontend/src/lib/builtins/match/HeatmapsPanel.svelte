@@ -1,5 +1,5 @@
 <script>
-  import { DASH, matchTab, openReplay, loadThen, whileCurrent, S, getMatch, getScoreboard, getRounds, getHeatmap, errText, getHeatmapKD, HEAT_CORE_KINDS, HEAT_GRENADE_THROW_KINDS, HEAT_GRENADE_DET_KINDS, heatKindLabel, heatRegionFilter, heatRegionTakesBBox, HEAT_STOPS, DEATH_STOPS, rampCss, signedRampCss, loadMapPack, fmt1, fmtInt, isCounted, roundScoreLabel, listedPlayers, seed, remember, matchKey, runWork } from 'spectra/helpers';
+  import { DASH, matchTab, openReplay, loadThen, whileCurrent, S, getMatch, getScoreboard, getRounds, getHeatmap, errText, getHeatmapKD, HEAT_CORE_KINDS, HEAT_GRENADE_THROW_KINDS, HEAT_GRENADE_DET_KINDS, heatKindLabel, heatRegionFilter, heatRegionTakesBBox, HEAT_STOPS, DEATH_STOPS, rampCss, signedRampCss, loadMapPack, fmt1, fmtInt, isCounted, roundScoreLabel, listedPlayers, teamNames, seed, remember, matchKey, runWork } from 'spectra/helpers';
   import { ErrorBanner } from 'spectra/helpers';
   // The signed kd raster has its own Go entry point (heatmap.go
   // GetHeatmapKD) — called on the binding directly; every other kind
@@ -34,6 +34,7 @@
     kind: 'presence',
     player: '',
     team: '',
+    finalTeam: '',
     roundFrom: -1,
     roundTo: -1,
     layer: 0,
@@ -66,6 +67,10 @@
   let kind = $state(heatSeed.kind);
   let player = $state(heatSeed.player); // steamId, '' = all
   let team = $state(heatSeed.team); // '' | ct | t — SIDE at the round (the selector's label says Side; the generate payload's wire key stays `team`)
+  // '' | ct | t — the TEAM filter, keyed by FINAL side (the teams table and
+  // roster). Unlike `team` (side at round) it selects the same players on
+  // either side of the halftime switch: the fetch sends their steamIds.
+  let finalTeam = $state(heatSeed.finalTeam);
   let roundFrom = $state(heatSeed.roundFrom); // <0 = all
   let roundTo = $state(heatSeed.roundTo); // <0 = all
 
@@ -117,6 +122,9 @@
   let loading = $state(false);
   let error = $state('');
   let players = $state([]);
+  // The whole scoreboard (bots included): the team filter's membership.
+  // `players` stays humans-only for the Player picker.
+  let roster = $state([]);
   let rounds = $state([]);
   let map = $state('');
   let pack = $state(null);
@@ -140,6 +148,7 @@
         ([m, sb, rs]) => {
           map = (m && m.map) || '';
           players = listedPlayers(sb) || [];
+          roster = Array.isArray(sb) ? sb : [];
           rounds = rs || [];
           matchLoaded = true;
         },
@@ -244,7 +253,10 @@
   );
   const maxLabel = $derived(grid ? (unitKind === 'presence' ? fmt1(grid.max) : fmtInt(grid.max)) : DASH);
 
-  const filterKey = (k, p, t, from, to, l) => `${k}|${p}|${t}|${from}|${to}|${l}`;
+  // The team names the selector shows: the roster's own names, else the
+  // neutral Team 1 / Team 2 (teamNames; lib/teams.js).
+  const teamLabels = $derived(teamNames({ players }));
+  const filterKey = (k, p, t, ft, from, to, l) => `${k}|${p}|${t}|${ft}|${from}|${to}|${l}`;
   let lastKey = $state(heatSeed.lastKey);
   // The layer is part of the key: switching floors changes the band the
   // NEXT raster is fetched with, so the pending raster is stale until
@@ -254,7 +266,7 @@
   // raster must not be drawn over the newly selected floor's image —
   // only a floor mismatch clears the overlay, every other pending
   // control keeps it visible under this banner.
-  const dirty = $derived(!!grid && lastKey !== filterKey(kind, player, team, roundFrom, roundTo, layer));
+  const dirty = $derived(!!grid && lastKey !== filterKey(kind, player, team, finalTeam, roundFrom, roundTo, layer));
 
   // Combined re-seed + write-through (viewstate.svelte.js): App's {#if}
   // chain reuses this component when only the id changes (no remount),
@@ -278,6 +290,7 @@
       kind = s.kind;
       player = s.player;
       team = s.team;
+      finalTeam = s.finalTeam;
       roundFrom = s.roundFrom;
       roundTo = s.roundTo;
       layer = s.layer;
@@ -287,7 +300,7 @@
       gen = s.gen;
       return;
     }
-    remember(k, { kind, player, team, roundFrom, roundTo, layer, grid, gridLayer, lastKey, gen });
+    remember(k, { kind, player, team, finalTeam, roundFrom, roundTo, layer, grid, gridLayer, lastKey, gen });
   });
 
   // The heavy GetHeatmap call fires only on Generate — never on control
@@ -319,6 +332,9 @@
     // live values the fetch sends) so `gen` always describes exactly the
     // raster that lands — never a control the user touched mid-flight.
     const genSel = { kind, player, team, roundFrom, roundTo };
+    // The team filter's population: every roster row (bots too) on the
+    // chosen FINAL side. Absent when no team is picked (the wire omits it).
+    const teamIds = finalTeam ? roster.filter((p) => p.side === finalTeam).map((p) => p.steamId) : undefined;
     try {
       // The pack's own z band for the selected floor — half-open
       // [zMin, zMax), the convention layerIndexForZ applies
@@ -330,6 +346,7 @@
         roundTo,
         steamId: player,
         team,
+        steamIds: teamIds,
         zMin: l ? l.zMin : null,
         zMax: l ? l.zMax : null,
         includeUnknownZ: sel === 0,
@@ -342,7 +359,7 @@
         kind === 'kd' ? getHeatmapKD(id, filter) : getHeatmap(id, kind, filter),
       );
       gridLayer = sel;
-      lastKey = filterKey(kind, player, team, roundFrom, roundTo, sel);
+      lastKey = filterKey(kind, player, team, finalTeam, roundFrom, roundTo, sel);
       // …and the population that fetch selected travels WITH the raster
       // (the record keeps grid/gridLayer/lastKey/gen together).
       gen = genSel;
@@ -584,6 +601,18 @@
           {#each players as p (p.steamId)}
             <option value={p.steamId}>{p.name}</option>
           {/each}
+        </select>
+      </div>
+      <div class="heat-field">
+        <!-- The TEAM filter (CR-072): a team is its FINAL side, whatever
+             side the players held at a round. Independent of Side and
+             Player: it restricts the population, Side still filters the
+             side at the round. Values are the final side keys ct/t. -->
+        <label class="field-label" for="heat-team">{S.heatmaps.teamLabel}</label>
+        <select class="input" id="heat-team" bind:value={finalTeam}>
+          <option value="">{S.heatmaps.allTeams}</option>
+          <option value="ct">{teamLabels.ct}</option>
+          <option value="t">{teamLabels.t}</option>
         </select>
       </div>
       <div class="heat-field">

@@ -210,7 +210,8 @@ globalThis.__heat = {
 const target = document.createElement('div');
 document.body.appendChild(target);
 const navs = [];
-const spectra = Object.freeze({ navigate: (h) => navs.push(h) });
+// track: the generate run is wrapped by the frame's busy tracker; the stub passes the promise through.
+const spectra = Object.freeze({ navigate: (h) => navs.push(h), track: (p) => p });
 viewstate.resetViewState();
 mount(Harness, { target, props: { spectra, context: { matchId: 7, steamId: null, round: null } } });
 for (let i = 0; i < 10; i++) {
@@ -267,6 +268,58 @@ console.log('C. a control change marks the raster stale; no read fires until Reg
   }
   check('the stale banner shows after a control change', !!target.querySelector('.heat-stale'));
   check('a control change alone reads no heatmap', globalThis.__calls.filter((c) => c.name === 'getHeatmap').length === 0);
+}
+
+console.log('E. the team filter: final-side teams, independent of Side and Player');
+{
+  const teamSel = target.querySelector('#heat-team');
+  const opts = teamSel ? [...teamSel.options].map((o) => [o.value, o.textContent.trim()]) : [];
+  check('the team selector lists All teams and the two roster team names', opts.map((o) => o[1]).join('|') === 'All teams|team_Alpha|team_Bravo', JSON.stringify(opts));
+  check('the team selector defaults to All teams', !!teamSel && teamSel.value === '');
+  const setSel = (el, v) => {
+    el.value = v;
+    el.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
+  };
+  const generate = async () => {
+    globalThis.__calls.length = 0;
+    click(target.querySelector('.heat-generate'));
+    for (let i = 0; i < 10; i++) {
+      await sleep(10);
+      flushSync();
+    }
+    return globalThis.__calls.filter((c) => c.name === 'getHeatmap').map((c) => c.args[2]);
+  };
+  // CT team: the final-side CT roster (Alpha); Side stays at Both and the
+  // generate payload keeps the side key empty.
+  setSel(teamSel, 'ct');
+  let [f] = await generate();
+  check('team CT sends the steamIds of its final-side roster (Alpha only)', !!f && JSON.stringify(f.steamIds) === '["76561198000000001"]', f ? JSON.stringify(f.steamIds) : 'no read');
+  check('team CT leaves the side-at-round key empty', !!f && f.team === '');
+  // T team: the roster on final side T includes the bot (the team's presence is not humans-only).
+  setSel(teamSel, 't');
+  [f] = await generate();
+  check('team T includes the bot on its final side', !!f && JSON.stringify(f.steamIds) === '["76561198000000002","BOT-1"]', f ? JSON.stringify(f.steamIds) : 'no read');
+  // Side and Team are independent: Side CT restricts rounds, the team still sends its roster.
+  setSel(target.querySelector('#heat-side'), 'ct');
+  [f] = await generate();
+  check('Side and Team compose: side key CT and team roster both sent', !!f && f.team === 'ct' && JSON.stringify(f.steamIds) === '["76561198000000002","BOT-1"]', f ? JSON.stringify(f) : 'no read');
+  setSel(target.querySelector('#heat-side'), '');
+  // Player still applies alongside the team filter.
+  setSel(target.querySelector('#heat-player'), '76561198000000002');
+  [f] = await generate();
+  check('Player is still sent next to the team list', !!f && f.steamId === '76561198000000002' && JSON.stringify(f.steamIds) === '["76561198000000002","BOT-1"]', f ? JSON.stringify(f) : 'no read');
+  setSel(target.querySelector('#heat-player'), '');
+  // All teams: no list on the wire.
+  setSel(teamSel, '');
+  [f] = await generate();
+  check('All teams sends no steamIds list', !!f && f.steamIds === undefined && f.steamId === '', f ? JSON.stringify(f) : 'no read');
+  // A team change is a pending control: the stale banner shows until Regenerate.
+  setSel(teamSel, 'ct');
+  for (let i = 0; i < 4; i++) {
+    await sleep(10);
+    flushSync();
+  }
+  check('a team change marks the raster stale', !!target.querySelector('.heat-stale'));
 }
 
 console.log('D. the panel navigates through the read API only');
