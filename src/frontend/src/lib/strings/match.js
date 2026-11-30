@@ -143,6 +143,9 @@ export const match = {
   scoreFiltersAria: 'Scoreboard filters',
   scoreSideLabel: 'Side',
   scoreSideBoth: 'Both sides',
+  // The side win column: a side-only value, a dash under Both sides (no whole-match value of it).
+  scoreSideWon: 'Round win %',
+  scoreSideWonTitle: 'Rounds won on that side ÷ rounds played on it. CT or T only.',
   scoreSideT: 'T side',
   scoreSideCt: 'CT side',
   score2k: '2K',
