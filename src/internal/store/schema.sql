@@ -2836,6 +2836,32 @@ INSERT OR IGNORE INTO metrics (name, title, short_name, expr, format, doc, origi
  'Formula: hits on burst shots divided by burst shots in this match. A burst is 4 or more consecutive shots in a round, each under 1 s after the last. addressed per player (no partition).',
  'builtin', CURRENT_TIMESTAMP);
 
+-- Spotted accuracy (CR3-081, owner definition): hits over shots, restricted to the shooter's
+-- encounter windows. A hit or a shot counts when an encounter of the same shooter, match and round
+-- covers its tick (EXISTS, so overlapping encounters do not double count). Scoped by shooter, not
+-- by enemy. The head variant counts headshot hits over the same shot denominator.
+INSERT OR IGNORE INTO metrics (name, title, short_name, expr, format, doc, origin, created_at) VALUES
+('aim_spotted_accuracy', 'Spotted accuracy', '', 'WITH {{AIM_SPOTTED_HITS_CTE}}, {{AIM_SPOTTED_SHOTS_CTE}}, h AS (SELECT COUNT(*) AS n FROM sph), s AS (SELECT COUNT(*) AS n FROM sps) SELECT :steam_id AS subject_key, '''' AS dim, CASE WHEN (SELECT n FROM s) > 0 THEN 1.0 * (SELECT n FROM h) / (SELECT n FROM s) END AS value',
+ 'percent',
+ 'Formula: count(counted weapon hits inside an encounter window) ÷ count(weapon shots fired inside an encounter window), grenade throws excluded. addressed per player (profile). NULL with no spotted shots.',
+ 'builtin', CURRENT_TIMESTAMP),
+('aim_spotted_head_accuracy', 'Spotted head accuracy', '', 'WITH {{AIM_SPOTTED_HITS_CTE}}, {{AIM_SPOTTED_SHOTS_CTE}}, h AS (SELECT SUM(CASE WHEN LOWER(sph.hitgroup) = ''head'' THEN 1 ELSE 0 END) AS hs FROM sph), s AS (SELECT COUNT(*) AS n FROM sps) SELECT :steam_id AS subject_key, '''' AS dim, CASE WHEN (SELECT n FROM s) > 0 THEN 1.0 * COALESCE((SELECT hs FROM h), 0) / (SELECT n FROM s) END AS value',
+ 'percent',
+ 'Formula: count(headshot hits inside an encounter window) ÷ count(weapon shots fired inside an encounter window), grenade throws excluded. addressed per player (profile). NULL with no spotted shots.',
+ 'builtin', CURRENT_TIMESTAMP);
+
+-- Spotted accuracy and spotted head accuracy, match scope: the profile rows above per player
+-- of the match (no partition). HUMANS ONLY through the subject guard.
+INSERT OR IGNORE INTO metrics (name, title, short_name, expr, format, doc, origin, created_at) VALUES
+('match_aim_spotted_accuracy', 'Match spotted accuracy', '', 'WITH {{AIM_SPOTTED_HITS_CTE_MATCH}}, {{AIM_SPOTTED_SHOTS_CTE_MATCH}}, h AS (SELECT sh, COUNT(*) AS n FROM sph GROUP BY sh), s AS (SELECT sh, COUNT(*) AS n FROM sps GROUP BY sh) SELECT s.sh AS subject_key, '''' AS dim, CASE WHEN s.n > 0 THEN 1.0 * COALESCE(h.n, 0) / s.n END AS value FROM s LEFT JOIN h ON h.sh = s.sh WHERE {{HUMAN:s.sh}}',
+ 'percent',
+ 'Formula: count(counted weapon hits inside an encounter window) divided by count(weapon shots fired inside an encounter window) in this match, grenade throws excluded. addressed per player (no partition). NULL with no spotted shots.',
+ 'builtin', CURRENT_TIMESTAMP),
+('match_aim_spotted_head_accuracy', 'Match spotted head accuracy', '', 'WITH {{AIM_SPOTTED_HITS_CTE_MATCH}}, {{AIM_SPOTTED_SHOTS_CTE_MATCH}}, h AS (SELECT sh, SUM(CASE WHEN LOWER(sph.hitgroup) = ''head'' THEN 1 ELSE 0 END) AS hs FROM sph GROUP BY sh), s AS (SELECT sh, COUNT(*) AS n FROM sps GROUP BY sh) SELECT s.sh AS subject_key, '''' AS dim, CASE WHEN s.n > 0 THEN 1.0 * COALESCE(h.hs, 0) / s.n END AS value FROM s LEFT JOIN h ON h.sh = s.sh WHERE {{HUMAN:s.sh}}',
+ 'percent',
+ 'Formula: count(headshot hits inside an encounter window) divided by count(weapon shots fired inside an encounter window) in this match, grenade throws excluded. addressed per player (no partition). NULL with no spotted shots.',
+ 'builtin', CURRENT_TIMESTAMP);
+
 -- Encounter windows: the high-fidelity span for one pair of players in one round
 -- (internal/encounter.BuildWindows). encounter_window_samples holds one row per tick
 -- in the window with both players present; the samples belong to the window, not to

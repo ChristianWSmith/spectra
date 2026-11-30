@@ -96,6 +96,28 @@ func aimBurstBody(key string) string {
 var aimBurstCTEs = aimBurstBody("")
 var aimBurstCTEsMatch = aimBurstBody("sh")
 
+// aimSpottedCover is the spotted rule: an encounter of the same shooter, match and round
+// covers the event's tick. EXISTS, not a join, so overlapping encounters count an event once.
+const aimSpottedCover = "EXISTS (SELECT 1 FROM encounters AS en WHERE en.match_id = e.match_id AND en.round = e.round AND en.shooter = e.attacker AND e.tick BETWEEN en.start_tick AND en.end_tick)"
+
+// aimSpottedHitsBody is the counted hits inside encounter windows as sph(match_id, tick,
+// hitgroup), plus sh for the match rows. The hit rule is aimHitRule.
+func aimSpottedHitsBody(sel, scope string) string {
+	return "sph AS (SELECT " + sel + "e.match_id AS match_id, e.tick AS tick, e.hitgroup AS hitgroup FROM events AS e {{SIDE_JOIN:sa:e:attacker}} {{SIDE_JOIN:sv:e:victim}} WHERE " + scope + aimHitRule + " AND " + aimSpottedCover + ")"
+}
+
+// aimSpottedShotsBody is the fired shots inside encounter windows as sps(match_id), plus sh
+// for the match rows. The shot rule is aimShotRule.
+func aimSpottedShotsBody(sel, scope string) string {
+	return "sps AS (SELECT " + sel + "e.match_id AS match_id FROM events AS e WHERE " + scope + aimShotRule + " AND " + aimSpottedCover + ")"
+}
+
+// Profile and match twins of the spotted CTEs (the scope is the shooter, never the enemy).
+var aimSpottedHitsCTE = aimSpottedHitsBody("", "e.attacker = :steam_id AND ")
+var aimSpottedShotsCTE = aimSpottedShotsBody("", "e.attacker = :steam_id AND ")
+var aimSpottedHitsCTEMatch = aimSpottedHitsBody("e.attacker AS sh, ", "e.match_id = :match_id AND ")
+var aimSpottedShotsCTEMatch = aimSpottedShotsBody("e.attacker AS sh, ", "e.match_id = :match_id AND ")
+
 // aimFragments are spliced by schemaFragments. They hold SQL text only: the macros they
 // contain ({{SIDE_JOIN}}, {{CONST:...}}) expand with the rest of the seed.
 var aimFragments = []struct {
@@ -112,6 +134,10 @@ var aimFragments = []struct {
 	{"{{AIM_HITS_CTE_MATCH}}", aimHitsCTEMatch},
 	{"{{AIM_SHOTS_CTE_MATCH}}", aimShotsCTEMatch},
 	{"{{AIM_BURST_CTES_MATCH}}", aimBurstCTEsMatch},
+	{"{{AIM_SPOTTED_HITS_CTE}}", aimSpottedHitsCTE},
+	{"{{AIM_SPOTTED_SHOTS_CTE}}", aimSpottedShotsCTE},
+	{"{{AIM_SPOTTED_HITS_CTE_MATCH}}", aimSpottedHitsCTEMatch},
+	{"{{AIM_SPOTTED_SHOTS_CTE_MATCH}}", aimSpottedShotsCTEMatch},
 }
 
 // spliceAimFragments is called by spliceFragments (schema.go) after the shared list.
