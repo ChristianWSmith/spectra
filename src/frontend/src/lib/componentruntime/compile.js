@@ -297,6 +297,7 @@ export const BUILTIN_HELPERS = Object.freeze({
     zoneOutlines: 'the zone outlines of a map pack’s meta: a status and the drawable zones',
     EChart: 'a chart over ECharts (a component)',
     RoundStrip: 'the round progression strip, one cell per round (a component)',
+    SubTabs: 'the second-level tab bar of a view: its items, the selected id and onselect (a component)',
     rate: 'a 0..1 fraction as an integer percent (one decimal below a denominator of 20)',
     ratio: 'K/D as a ratio with two decimals',
     perRound: 'a per-round value (KPR, DPR, APR) with two decimals',

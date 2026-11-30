@@ -7,34 +7,69 @@
   // own read API. The header, the player picker and the profile load stay hardcoded
   // in the surface (PlayerProfile.svelte).
   // onTab: the surface's tab setter (PlayerProfile), handed to the Career panel.
+  //
+  // Owner ruling R-SUB: a profile tab shows at most two panels. A tab with more
+  // (Combat, Matches) holds sub-tabs, each with at most two panels. The selection is local and resets to the tab's first sub-tab when the tab changes.
+  import { SubTabs, S } from 'spectra/helpers';
+
   let { spectra, tab = 'overview', onTab = null } = $props();
+
+  const SUBS = {
+    combat: [
+      { id: 'aim', label: S.profiles.aimHeading },
+      { id: 'weapons', label: S.profiles.weaponsPrefix.trim() },
+      { id: 'utility', label: S.profilePanels.utilityHeading },
+      { id: 'matchups', label: S.profilePanels.matchupsHeading },
+    ],
+    matches: [
+      { id: 'matches', label: S.profiles.tabMatches },
+      { id: 'records', label: S.profilePanels.recordsHeading },
+    ],
+  };
+
+  // The sub-tab choice, keyed by the tab it was made on: a choice made on another tab
+  // does not apply here, so the first sub-tab shows again when the tab changes.
+  let picked = $state({ tab: '', id: '' });
+  const subItems = $derived(SUBS[tab] || []);
+  const sub = $derived(picked.tab === tab && picked.id ? picked.id : subItems[0]?.id);
+  const current = $derived(subItems.find((s) => s.id === sub) || subItems[0]);
+  function pickSub(id) {
+    picked = { tab, id };
+  }
 </script>
 
 {#if tab === 'overview'}
   <spectra.Child name="profile-career" props={{ onTab }} />
   <spectra.Child name="profile-trend" />
-{:else if tab === 'combat'}
-  <spectra.Child name="profile-aim" />
-  <spectra.Child name="profile-weapons" />
-  <spectra.Child name="profile-utility" />
-  <spectra.Child name="profile-matchups" />
 {:else if tab === 'moments'}
   <spectra.Child name="profile-openings" />
   <spectra.Child name="profile-clutches" />
+{:else if tab === 'playstyle'}
+  <spectra.Child name="profile-style" />
+  <spectra.Child name="profile-teammates" />
+{:else if tab === 'combat' || tab === 'matches'}
+  <SubTabs label={tab === 'combat' ? S.profiles.tabCombat : S.profiles.tabMatches} items={subItems} selected={current?.id} onselect={pickSub} />
+  {#if current?.id === 'aim'}
+    <spectra.Child name="profile-aim" />
+  {:else if current?.id === 'weapons'}
+    <spectra.Child name="profile-weapons" />
+  {:else if current?.id === 'utility'}
+    <spectra.Child name="profile-utility" />
+  {:else if current?.id === 'matchups'}
+    <spectra.Child name="profile-matchups" />
+  {:else if current?.id === 'matches'}
+    <spectra.Child name="profile-history" />
+    <spectra.Child name="profile-maps" />
+  {:else if current?.id === 'records'}
+    <spectra.Child name="profile-records" />
+  {/if}
 {:else if tab === 'rounds'}
   <div class="prof-rounds">
     <div class="prof-rounds-pair">
       <spectra.Child name="profile-sides" />
       <spectra.Child name="profile-economy" />
     </div>
-    <spectra.Child name="profile-maps" />
   </div>
-{:else if tab === 'playstyle'}
-  <spectra.Child name="profile-style" />
-  <spectra.Child name="profile-teammates" />
-{:else}
-  <spectra.Child name="profile-history" />
-  <spectra.Child name="profile-records" />
 {/if}
 
 <style>

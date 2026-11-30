@@ -1481,8 +1481,18 @@ console.log('N. the split tables render the five-state cells — fresh numbers b
   document.body.appendChild(combatTarget);
   mount(profileMod.default, { target: combatTarget, props: { steamId: '76561198000000001', nav: () => {}, query: { tab: 'combat' } } });
   await sleep(140);
+  // R-SUB: a profile tab shows two panels at most. Combat and Matches hold sub-tabs; Maps sits
+  // with History on the Matches sub-tab (the default one), so it mounts on the Matches tab.
+  const matchesTarget = document.createElement('div');
+  document.body.appendChild(matchesTarget);
+  mount(profileMod.default, { target: matchesTarget, props: { steamId: '76561198000000001', nav: () => {}, query: { tab: 'matches' } } });
+  await sleep(140);
+  const clickSub = async (root, label) => {
+    [...root.querySelectorAll('[role="tab"]')].find((b) => b.textContent.trim() === label)?.click();
+    await sleep(60);
+  };
   const tableOf = (needle) =>
-    [...target.querySelectorAll('.prof-rounds section')].find((s) =>
+    [...target.querySelectorAll('section')].find((s) =>
       (s.querySelector('h2')?.textContent || '').includes(needle),
     )?.querySelector('table');
   const rowWith = (table, text) =>
@@ -1526,7 +1536,7 @@ console.log('N. the split tables render the five-state cells — fresh numbers b
     kastChip ? `class=${kastChip.className}` : 'no chip in the KAST cell',
   );
 
-  const maps = tableOf('Maps');
+  const maps = [...matchesTarget.querySelectorAll('section')].find((s) => (s.querySelector('h2')?.textContent || '').includes('Maps'))?.querySelector('table');
   const mapsCell = maps?.querySelector('tbody tr td');
   check(
     'maps: with nothing stored anywhere the empty branch carries the BEHIND chip — the plain empty text stays for the up-to-date case only',
@@ -1536,6 +1546,7 @@ console.log('N. the split tables render the five-state cells — fresh numbers b
     `rows=${maps?.querySelectorAll('tbody tr').length} cell=${mapsCell?.textContent.trim()}`,
   );
 
+  await clickSub(combatTarget, 'Weapons');
   const weapons = [...combatTarget.querySelectorAll('section')].find((s) => (s.querySelector('h2')?.textContent || '').includes('Weapons'))?.querySelector('table');
   const weaponsCell = weapons?.querySelector('tbody tr td');
   check(
@@ -1547,6 +1558,7 @@ console.log('N. the split tables render the five-state cells — fresh numbers b
   );
 
   document.body.removeChild(target);
+  document.body.removeChild(matchesTarget);
   // Leave the shared stubs for any later section (this is the last):
   bindings.MetricsService.GetMetricComputeState = () => Promise.resolve([]);
   localStorage.removeItem('spectra:pinned-profile-metrics');
