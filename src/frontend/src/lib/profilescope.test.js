@@ -26,7 +26,7 @@ test('defaults are never written back to the URL', () => {
 });
 
 test('valid values round-trip through the player route', () => {
-  const scope = { ...PROFILE_SCOPE_DEFAULTS, window: '50', map: 'de_mirage', side: 'ct', baseline: 'same_map' };
+  const scope = { ...PROFILE_SCOPE_DEFAULTS, window: '50', map: 'de_mirage', side: 'ct' };
   const hash = buildHash(`/player/${STEAM}`, profileScopeQuery(scope));
   const route = parseHash(hash);
   assert.equal(route.name, 'player');
@@ -35,7 +35,7 @@ test('valid values round-trip through the player route', () => {
 });
 
 test('invalid values fall back to their defaults', () => {
-  const s = parseProfileScope({ window: 'yesterday', map: 'De Mirage!', side: 'both', baseline: 'own' });
+  const s = parseProfileScope({ window: 'yesterday', map: 'De Mirage!', side: 'both' });
   assert.deepEqual(s, PROFILE_SCOPE_DEFAULTS);
 });
 
@@ -44,7 +44,6 @@ test('the old vocabulary is refused: side both, durations', () => {
   assert.equal(parseProfileScope({ mode: '5v5' }).mode, undefined); // the mode concept is gone
   assert.equal(parseProfileScope({ window: '30m' }).window, '30');
   assert.equal(parseProfileScope({ window: '90d' }).window, '30');
-  assert.equal(parseProfileScope({ baseline: 'own-map' }).baseline, 'all_other');
 });
 
 test('window accepts a positive integer or all, nothing else', () => {
@@ -56,17 +55,11 @@ test('window accepts a positive integer or all, nothing else', () => {
   assert.equal(parseProfileScope({ window: '2147483648' }).window, '30');
 });
 
-test('previous baseline is refused for all matches', () => {
-  const s = parseProfileScope({ window: 'all', baseline: 'previous' });
-  assert.equal(s.window, 'all');
-  assert.equal(s.baseline, 'all_other');
-  assert.equal(parseProfileScope({ window: '90', baseline: 'previous' }).baseline, 'previous');
-});
-
-test('same_map baseline is refused with map all', () => {
-  assert.equal(parseProfileScope({ map: 'all', baseline: 'same_map' }).baseline, 'all_other');
-  assert.equal(parseProfileScope({ map: 'de_mirage', baseline: 'same_map' }).baseline, 'same_map');
-  assert.equal(parseProfileScope({ baseline: 'none' }).baseline, 'none');
+test('the baseline is not a URL key: every query keeps the default', () => {
+  assert.equal(parseProfileScope({ window: 'all', baseline: 'previous' }).baseline, 'all_other');
+  assert.equal(parseProfileScope({ window: '90', baseline: 'previous' }).baseline, 'all_other');
+  assert.equal(parseProfileScope({ map: 'de_mirage', baseline: 'same_map' }).baseline, 'all_other');
+  assert.equal(parseProfileScope({ baseline: 'none' }).baseline, 'all_other');
 });
 
 test('chips list only the active controls, in key order', () => {
