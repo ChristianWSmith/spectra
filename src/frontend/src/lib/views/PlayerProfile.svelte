@@ -15,7 +15,6 @@
   import { seed, remember } from '../viewstate.svelte.js';
   import LoadBox from '../components/LoadBox.svelte';
   import ProfileScope from '../components/ProfileScope.svelte';
-  import ProfileComparison from '../components/ProfileComparison.svelte';
   import { buildHash } from '../router.js';
   import { PROFILE_SCOPE_DEFAULTS, parseProfileScope, profileScopeQuery } from '../profilescope.js';
   import { activeProfileScope } from '../profilescopeactive.svelte.js';
@@ -200,7 +199,6 @@
     </nav>
     {#if tab === 'overview'}
       <ProfileScope {scope} onchange={setScope} />
-      <ProfileComparison {steamId} {scope} />
     {:else if SCOPED_TABS.has(tab)}
       <p class="muted">{S.fill(S.profiles.tabScopeNote, { basis: scopeBasis })}</p>
     {/if}
