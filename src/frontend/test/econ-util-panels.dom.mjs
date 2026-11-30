@@ -432,7 +432,7 @@ const buyBox = root.querySelector('section.econ-buy');
 const buyRows = buyBox ? [...buyBox.querySelectorAll('tbody tr')].map((tr) => [...tr.children].map((td) => text(td))) : [];
 const buyHead = buyBox ? [...buyBox.querySelectorAll('thead tr:last-child th')].map((th) => text(th)) : [];
 check('the buy-class matrix: the player picker starts at the first player in team order', buyBox && text(buyBox.querySelector('select option:checked')) === 'Alpha', buyBox ? text(buyBox.querySelector('select option:checked')) : 'no box');
-check('the buy-class matrix: columns are rounds, win rate and average equipment for each side', JSON.stringify(buyHead) === JSON.stringify(['Rounds', 'Win rate', 'Avg equipment', 'Rounds', 'Win rate', 'Avg equipment']), JSON.stringify(buyHead));
+check('the buy-class matrix: columns are rounds, round win % and average equipment for each side', JSON.stringify(buyHead) === JSON.stringify(['Rounds', 'Round win %', 'Avg equipment', 'Rounds', 'Round win %', 'Avg equipment']), JSON.stringify(buyHead));
 check('the buy-class matrix: five rows in buy-class order', JSON.stringify(buyRows.map((r) => r[0])) === JSON.stringify(['Save', 'Pistol', 'Eco', 'Force', 'Full']), JSON.stringify(buyRows.map((r) => r[0])));
 const BUY_DASH = '—';
 const buyWant = [
