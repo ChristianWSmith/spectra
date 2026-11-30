@@ -295,6 +295,13 @@ async function show() {
   return target;
 }
 
+// jsdom ships no ResizeObserver: the charts' EChart binds one on mount.
+globalThis.ResizeObserver = class {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+};
+
 const root = await show();
 const $ = (sel) => root.querySelector(sel);
 const $$ = (sel) => [...root.querySelectorAll(sel)];
@@ -305,40 +312,35 @@ const cls = (el) => (el ? el.getAttribute('class') || '' : '');
 console.log('A. damage bars: COLOR = the TEAM (team-a yellow, team-b magenta; owner ruling R5)');
 // Scoped to the damage card: the blind-time chart (C8) carries its own
 // .util-bar rects and .util-dot legend, addressed in its own section.
-const bars = $$('.util-card-damage .util-bar');
-check('two rounds × two team bars = 4 rects', bars.length === 4, String(bars.length));
-const byTitle = (needle) => bars.find((r) => titleOf(r).includes(needle));
-const alpha1 = byTitle('Round 1 — Alpha');
-const beta1 = byTitle('Round 1 — Beta');
-const alpha13 = byTitle('Round 13 — Alpha');
-const beta13 = byTitle('Round 13 — Beta');
-check('all four bars located by their titles', !!alpha1 && !!beta1 && !!alpha13 && !!beta13);
-// Team colour: Alpha (final CT) is team-a in both eras; the side it held does not change its colour.
-check(
-  'round 1: Alpha (final CT) = team-a, Beta = team-b',
-  alpha1?.classList.contains('team-a') && !alpha1.classList.contains('team-b') &&
-    beta1?.classList.contains('team-b') && !beta1.classList.contains('team-a'),
-  `alpha1=${cls(alpha1)} beta1=${cls(beta1)}`,
-);
-check(
-  'round 13: Alpha = team-a, Beta = team-b (no era flip in the colour)',
-  alpha13?.classList.contains('team-a') && beta13?.classList.contains('team-b'),
-  `alpha13=${cls(alpha13)} beta13=${cls(beta13)}`,
-);
-check(
-  'no side class left on the bars (CT/T are side-only)',
-  bars.every((r) => !cls(r).includes('side-')),
-  bars.map(cls).join(' | '),
-);
-// The bar title is one SVG <title> text node; Svelte drops a whitespace-
-// only text node between expressions inside SVG, so the team↔value space
-// is expression-borne ({" "}) — without it the tooltip reads "Alpha40".
-check(
-  'bar titles keep the team↔value space ("Round 1 — Alpha 40 damage")',
-  titleOf(alpha1) === 'Round 1 — Alpha 40 damage' &&
-    titleOf(beta13) === 'Round 13 — Beta 30 damage',
-  `${titleOf(alpha1)} | ${titleOf(beta13)}`,
-);
+// The bars are an EChart (drawn by ECharts, no per-bar DOM): the per-round totals are read
+// through the chart's "View as table" control, which lists the same values the bars draw.
+const tableOf = (card) => {
+  const btn = card?.querySelector('.table-toggle');
+  if (btn && btn.getAttribute('aria-expanded') !== 'true') {
+    btn.click();
+    flushSync();
+  }
+  const head = [...(card?.querySelectorAll('table.values thead th') || [])].map((th) => th.textContent.trim());
+  const rows = [...(card?.querySelectorAll('table.values tbody tr') || [])].map((tr) =>
+    [...tr.querySelectorAll('td')].map((td) => td.textContent.trim()),
+  );
+  return { head, rows };
+};
+const dmgCard = $('.util-card-damage');
+check('the damage chart is an EChart (its plot carries the one-sentence summary as its name)',
+  dmgCard?.querySelector('.plot[role="img"]')?.getAttribute('aria-label') === 'Team utility damage per round');
+const dmg = tableOf(dmgCard);
+check('the table heads are Round, Alpha (CT) and Beta (T)', dmg.head.join('|') === 'Round|Alpha|Beta', dmg.head.join('|'));
+const dmgRow = (round) => dmg.rows.find((r) => r[0] === round);
+check('round 1: Alpha (final CT) holds 40 damage in its column', dmgRow('1')?.[1] === '40 damage', JSON.stringify(dmgRow('1')));
+check('round 13: Beta holds 30 damage in its column (no era flip in the team columns)', dmgRow('13')?.[2] === '30 damage', JSON.stringify(dmgRow('13')));
+check('the damage chart has a row for each of rounds 1 and 13 (the rounds with throws)',
+  !!dmgRow('1') && !!dmgRow('13'), JSON.stringify(dmg.rows));
+// Team colour: the legend dot names each team's colour (Alpha = team-a, Beta = team-b), in both eras.
+const legendDot = (card, name) =>
+  [...(card?.querySelectorAll('.util-legend > span') || [])].find((s) => s.textContent.includes(name))?.querySelector('.util-dot');
+check('round 1 and 13: Alpha = team-a, Beta = team-b (the legend dots; no era flip in the colour)',
+  legendDot(dmgCard, 'Alpha')?.classList.contains('team-a') && legendDot(dmgCard, 'Beta')?.classList.contains('team-b'));
 
 console.log('B. damage bars: no pattern overlay (owner ruling R-F: team colour only, no stripes)');
 check('no SVG pattern def in the damage chart', !$('.util-card-damage pattern'));
@@ -361,9 +363,12 @@ check(
   !$('.util-card-damage .util-legend').querySelector('u, s, strike, del'),
 );
 
-console.log('M. CR3-051: the charts carry no round strip');
-check('CR3-051: no round strip under the charts (the strip is removed)', $$('.round-strip').length === 0, String($$('.round-strip').length));
-check('CR3-051: the two charts remain', !!$('.util-card-damage') && !!$('.util-card-blind'));
+console.log('M. the round strip under the charts (owner, 2026-11-30)');
+const strip = $('.util-summary .round-strip');
+check('the round strip sits under the two charts, in the charts container', !!strip && !!$('.util-summary .util-card-blind') && !!strip.closest('.util-summary'));
+const stripLabels = strip ? [...strip.querySelectorAll('.round-cell')].map((c) => c.textContent.trim()) : [];
+check('the strip has a round cell for round 13, labelled by its round', stripLabels.includes('13'), stripLabels.join(',') || 'no strip');
+check('the two charts remain', !!$('.util-card-damage') && !!$('.util-card-blind'));
 
 // --- C7 as revised by W17: the consolidation ----------------------------
 // The throw-log card (filters, count, ONE round selector) now LEADS the
@@ -638,23 +643,21 @@ check(
   !!blindCard && blindCard.querySelector('h2')?.textContent.trim() === 'Blind time per round',
   blindCard ? blindCard.querySelector('h2')?.textContent.trim() : 'no card',
 );
-const fbars = $$('.util-card-blind .util-bar');
+const fTable = tableOf(blindCard);
 check(
-  'one bar pair per round (4), every title carrying "blind time"',
-  fbars.length === 4 && fbars.every((b) => titleOf(b).endsWith('blind time')),
-  fbars.map((b) => titleOf(b)).join(' | '),
+  'the blind-time chart is an EChart named by its summary',
+  blindCard?.querySelector('.plot[role="img"]')?.getAttribute('aria-label') === 'Team blind time per round',
 );
-const fA1 = fbars.find((r) => titleOf(r).includes('Round 1 — Alpha'));
+check('the blind table heads are Round, Alpha and Beta', fTable.head.join('|') === 'Round|Alpha|Beta', fTable.head.join('|'));
+const fRow1 = fTable.rows.find((r) => r[0] === '1');
 check(
-  'the recorded flash renders its real duration (Round 1 — Alpha 1.5s blind time)',
-  titleOf(fA1) === 'Round 1 — Alpha 1.5s blind time',
-  titleOf(fA1) || 'not found',
+  'the recorded flash renders its real duration (round 1, Alpha 1.5s blind time)',
+  fRow1?.[1] === '1.5s blind time',
+  JSON.stringify(fRow1 || null),
 );
 check(
-  'its bars carry the team colour: Alpha = team-a in round 1 and round 13',
-  !!fA1?.classList.contains('team-a') &&
-    !!fbars.find((r) => titleOf(r).includes('Round 13 — Alpha'))?.classList.contains('team-a'),
-  fA1 ? cls(fA1) : 'not found',
+  'the blind chart colours: Alpha = team-a and Beta = team-b in round 1 and round 13 (legend dots)',
+  legendDot(blindCard, 'Alpha')?.classList.contains('team-a') && legendDot(blindCard, 'Beta')?.classList.contains('team-b'),
 );
 check(
   'no stripe overlay in the blind-time chart either',
@@ -667,19 +670,16 @@ check(
     !!$('.util-card-blind .badge-inferred'),
   fdots.map((d) => d.className).join(' | '),
 );
-const fmax = $('.util-card-blind .util-legend .muted');
+// Owner 2026-11-30: the helper text under the charts is gone; the legend is the only text under them.
 check(
-  'the legend states the honest label with its formula tooltip',
-  (fmax?.getAttribute('title') || '').includes('total blind time from this team') &&
-    (fmax?.textContent || '').includes('axis max 1.5s blind time (tallest team-round)'),
-  `${fmax?.getAttribute('title')} :: ${fmax?.textContent}`,
+  'the blind legend carries no helper text (no axis-max line)',
+  !!$('.util-card-blind .util-legend') && !$('.util-card-blind .util-legend .muted'),
+  $('.util-card-blind .util-legend')?.textContent.trim() || 'no legend',
 );
-// MA2-04: the max bar carries its value as a label over the bar (not only in the legend).
-const maxLabelEl = $('.util-card-blind span[style*="translateX"]');
 check(
-  'the blind chart labels its max bar with the max value',
-  (maxLabelEl?.textContent || '').trim() === '1.5s blind time',
-  maxLabelEl?.textContent || 'no label',
+  'the damage legend carries no helper text either',
+  !!$('.util-card-damage .util-legend') && !$('.util-card-damage .util-legend .muted'),
+  $('.util-card-damage .util-legend')?.textContent.trim() || 'no legend',
 );
 // Empty state (W17, owner 2026-11-16): a filter with no blind time
 // HIDES the whole blind card — no placeholder line, no chart of
@@ -699,15 +699,15 @@ check(
   'no blind time in the filter → the blind card hides entirely (no placeholder line) while the damage chart still draws',
   !$('.util-card-blind') &&
     !root.textContent.includes('No blind time in this selection.') &&
-    $$('.util-card-damage .util-bar').length > 0,
-  `blind=${!!$('.util-card-blind')} damageBars=${$$('.util-card-damage .util-bar').length}`,
+    !!$('.util-card-damage'),
+  `blind=${!!$('.util-card-blind')} damage=${!!$('.util-card-damage')}`,
 );
 // CR3-052: every kind starts checked, so checking all of them again is the no-filter state.
 await setKinds(['flash', 'he', 'smoke']);
 check(
-  'clearing the filter (every kind checked again) brings the card back (4 bars)',
-  !!$('.util-card-blind') && $$('.util-card-blind .util-bar').length === 4,
-  String($$('.util-card-blind .util-bar').length),
+  'clearing the filter (every kind checked again) brings the card back with its rounds',
+  !!$('.util-card-blind') && tableOf($('.util-card-blind')).rows.find((r) => r[0] === '13') !== undefined,
+  String(tableOf($('.util-card-blind')).rows.length),
 );
 
 // --- C7, the lists half --------------------------------------------------

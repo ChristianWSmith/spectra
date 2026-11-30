@@ -10,6 +10,7 @@
   //   columns  [{ key, label }] for the table view
   //   rows     the underlying values, one object per row, keyed by column key
   //   height   pixel height of the plot (default 280, the 7.7 standard)
+  //   captionHidden  true keeps the summary for screen readers only (no visible caption)
   import { onMount, onDestroy } from 'svelte';
   import * as echarts from 'echarts/core';
   import { LineChart, BarChart, ScatterChart, HeatmapChart, CustomChart } from 'echarts/charts';
@@ -40,7 +41,7 @@
     SVGRenderer,
   ]);
 
-  let { option = {}, summary = '', columns = [], rows = [], height = 280 } = $props();
+  let { option = {}, summary = '', columns = [], rows = [], height = 280, captionHidden = false } = $props();
 
   let showTable = $state(false);
   let host = $state(null);
@@ -70,7 +71,7 @@
 <figure class="echart">
   <div class="plot" style:height="{height}px" role="img" aria-label={summary} bind:this={host}></div>
   {#if summary}
-    <figcaption class="summary">{summary}</figcaption>
+    <figcaption class="summary" class:sr-only={captionHidden}>{summary}</figcaption>
   {/if}
   <button type="button" class="table-toggle" aria-expanded={showTable} onclick={() => (showTable = !showTable)}>
     {showTable ? S.common.chartHideTable : S.common.chartViewAsTable}

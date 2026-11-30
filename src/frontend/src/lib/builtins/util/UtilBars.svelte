@@ -1,9 +1,10 @@
 <script>
-  import { groupBy, sideBySteam, S } from 'spectra/helpers';
+  import { groupBy, sideBySteam, S, EChart, chartToken } from 'spectra/helpers';
   // Utility per-round bars, one card per measure: `measure` is 'damage' (utility
   // damage) or 'blind' (blind time). One bar per team per round, its colour the
   // team (yellow or magenta, owner ruling R5); no pattern overlay. The card hides when the
-  // filtered throws have nothing to draw.
+  // filtered throws have nothing to draw. The bars are an EChart over every round of the
+  // match, so the round strip under the charts (Utility.svelte) shares their round axis.
   import {
     fmtMs,
     roundIndexLabel,
@@ -29,26 +30,28 @@
           aria: S.utility.damageTeamTitle,
           panelClass: 'util-card-damage',
           unit: ' damage',
-          maxSuffix: S.utility.damageSub,
-          maxTitle: S.utility.damageTotalTitle,
         }
       : {
           heading: S.utility.panelBlind,
           aria: S.utility.blindTeamTitle,
           panelClass: 'util-card-blind',
           unit: S.utility.blindSuffix,
-          maxSuffix: S.utility.blindSub,
-          maxTitle: S.utility.blindTotalTitle,
         },
   );
-  const barW = 1000;
-  const barH = 90;
 
   const rbn = $derived(roundsByNumber(rounds));
   const teamBySteam = $derived(sideBySteam(players));
   // Team colours (owner ruling R5): the bars and legend are per TEAM, never per side.
   const clsCT = 'team-a';
   const clsT = 'team-b';
+
+  // ECharts cannot read CSS variables: the team colours come from the page tokens, re-read on a
+  // theme switch (chartToken is reactive, so the option below re-derives in light and dark).
+  const COLOR = $derived({
+    ct: chartToken('--team-a', '#8a6d00'),
+    t: chartToken('--team-b', '#c2409a'),
+    muted: chartToken('--muted', '#888888'),
+  });
 
   function amount(r) {
     return MEASURE === 'damage' ? r.damage || 0 : r.flashMsTotal || 0;
@@ -58,9 +61,25 @@
     return MEASURE === 'damage' ? v + COPY.unit : fmtMs(v) + COPY.unit;
   }
 
+  function escapeHtml(s) {
+    return String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
+  }
+
+  function roundLabel(round) {
+    return roundIndexLabel(rbn.get(round) ?? round);
+  }
+
   const groups = $derived.by(() => {
     const m = groupBy(rows, (r) => r.round);
     return [...m.entries()].sort((a, b) => a[0] - b[0]);
+  });
+
+  // Every round of the match, in order: the round strip's axis. A round with no throws in the
+  // filter keeps its slot with empty bars.
+  const roundNumbers = $derived.by(() => {
+    const set = new Set(rounds.map((r) => r.number));
+    for (const [round] of groups) set.add(round);
+    return [...set].sort((a, b) => a - b);
   });
 
   const bars = $derived.by(() => {
@@ -79,60 +98,81 @@
     return { per, max: max || 1, any: max > 0 };
   });
 
-  const maxText = $derived(MEASURE === 'damage' ? String(bars.max) : fmtMs(bars.max));
-  // The max bar's value label, placed over the centre of the first bar that reaches the max
-  // (left as a percentage of the plot width). Null when nothing draws.
-  const maxLabel = $derived.by(() => {
-    if (!bars.any) return null;
-    const slot = barW / bars.per.length;
-    const bw = Math.max(2, slot * 0.32);
-    for (let i = 0; i < bars.per.length; i++) {
-      const p = bars.per[i];
-      const x = i * slot;
-      if (p.ct === bars.max) return { pct: ((x + slot * 0.08 + bw / 2) / barW) * 100, text: valueText(p.ct) };
-      if (p.t === bars.max) return { pct: ((x + slot * 0.08 + bw + 2 + bw / 2) / barW) * 100, text: valueText(p.t) };
+  // The per-round team totals on the shared axis (0 where a round has no throws).
+  const series = $derived.by(() => {
+    const byRound = new Map(bars.per.map((p) => [p.round, p]));
+    const cts = [];
+    const ts = [];
+    for (const round of roundNumbers) {
+      const p = byRound.get(round);
+      cts.push(p ? p.ct : 0);
+      ts.push(p ? p.t : 0);
     }
-    return null;
+    // The max bar carries its value label: the first team bar that reaches the max, as before.
+    let maxAt = null;
+    for (let i = 0; i < roundNumbers.length && maxAt === null; i++) {
+      if (cts[i] === bars.max) maxAt = { team: 'ct', i };
+      else if (ts[i] === bars.max) maxAt = { team: 't', i };
+    }
+    const item = (vals, team) =>
+      vals.map((v, i) => {
+        const isMax = maxAt && maxAt.team === team && maxAt.i === i;
+        return isMax
+          ? { value: v, label: { show: true, position: 'top', formatter: valueText(v), color: COLOR.muted, fontSize: 12 } }
+          : { value: v };
+      });
+    return { cts: item(cts, 'ct'), ts: item(ts, 't') };
   });
+
+  const option = $derived({
+    grid: { left: 0, right: 0, top: 18, bottom: 0 },
+    xAxis: {
+      type: 'category',
+      data: roundNumbers.map((n) => roundLabel(n)),
+      show: false,
+    },
+    yAxis: { type: 'value', show: false, splitLine: { show: false }, min: 0, max: bars.max },
+    tooltip: {
+      trigger: 'item',
+      formatter: (p) =>
+        escapeHtml(`${S.utility.roundPrefix}${p.name} — ${p.seriesName} ${valueText(p.value)}`),
+    },
+    barCategoryGap: '24%',
+    barGap: '8%',
+    series: [
+      { name: names.ct, type: 'bar', data: series.cts, itemStyle: { color: COLOR.ct }, z: 2 },
+      { name: names.t, type: 'bar', data: series.ts, itemStyle: { color: COLOR.t }, z: 2 },
+    ],
+  });
+
+  const chartColumns = $derived([
+    { key: 'round', label: S.utility.roundLabel },
+    { key: 'ct', label: names.ct },
+    { key: 't', label: names.t },
+  ]);
+  const chartRows = $derived(
+    roundNumbers.map((round) => {
+      const p = bars.per.find((q) => q.round === round);
+      return {
+        round: roundLabel(round),
+        ct: valueText(p ? p.ct : 0),
+        t: valueText(p ? p.t : 0),
+      };
+    }),
+  );
 </script>
 
 {#if bars.any}
   <div class={COPY.panelClass}>
     <h2>{COPY.heading}</h2>
-    <div style="position: relative; padding-top: 1.1rem">
-    {#if maxLabel}
-      <span
-        class="muted"
-        style="position: absolute; top: 0; left: {maxLabel.pct}%; transform: translateX(-50%); font-size: 0.75rem; white-space: nowrap"
-        >{maxLabel.text}</span
-      >
-    {/if}
-    <svg class="util-bars" viewBox="0 0 {barW} {barH}" preserveAspectRatio="none" aria-label={COPY.aria}>
-      {#each bars.per as p, i (p.round)}
-        {@const slot = barW / bars.per.length}
-        {@const x = i * slot}
-        {@const bw = Math.max(2, slot * 0.32)}
-        {@const hCt = (p.ct / bars.max) * (barH - 4)}
-        {@const hT = (p.t / bars.max) * (barH - 4)}
-        {@const ctX = x + slot * 0.08}
-        {@const tX = x + slot * 0.08 + bw + 2}
-        <rect class="util-bar team-a" x={ctX} y={barH - hCt} width={bw} height={hCt}>
-          <title>
-            {S.utility.roundPrefix}{roundIndexLabel(rbn.get(p.round) ?? p.round)} — {names.ct}{' '}{valueText(
-              p.ct,
-            )}
-          </title>
-        </rect>
-        <rect class="util-bar team-b" x={tX} y={barH - hT} width={bw} height={hT}>
-          <title>
-            {S.utility.roundPrefix}{roundIndexLabel(rbn.get(p.round) ?? p.round)} — {names.t}{' '}{valueText(
-              p.t,
-            )}
-          </title>
-        </rect>
-      {/each}
-    </svg>
-    </div>
+    <EChart
+      {option}
+      summary={COPY.aria}
+      captionHidden={true}
+      columns={chartColumns}
+      rows={chartRows}
+      height={110}
+    />
     <div class="util-legend">
       <span>
         <span class="util-dot {clsCT}"></span>{names.ct}{#if MEASURE === 'damage'}
@@ -142,7 +182,6 @@
           </span>{/if}
       </span>
       <span><span class="util-dot {clsT}"></span>{names.t}</span>
-      <span class="muted" title={COPY.maxTitle}>{S.utility.axisMax}{maxText}{COPY.maxSuffix}</span>
     </div>
   </div>
 {/if}

@@ -55,13 +55,9 @@ export const utility = {
   // unpaired row, whose origin was never observed, dashes instead.
   coordTitle: 'throw world coordinates',
   // Builtin panel copy: read by builtins/panels.
-  blindTotalTitle: "total blind time from this team's flashes, by thrower team",
   titleAffected: "affected players (blinded or damaged by this throw)",
-  damageTotalTitle: "total damage in the current filter, by thrower team",
-  blindSub: " blind time (tallest team-round) · bars: per-round team totals",
   titleComputedBlind: "calculated from the demo's blind events",
   noMatch: "No grenades match the current filters.",
-  damageSub: " damage (tallest team-round) · bars: per-round team totals",
   watchThrowTitle: "Watch this throw in the replay",
   damageTeamTitle: "Team utility damage per round",
   watchThrowFollow: "Watch this throw — follow ",
@@ -93,7 +89,6 @@ export const utility = {
   colAffected: "Aff.",
   colPosition: "Position",
   ofSeparator: " of ",
-  axisMax: "axis max ",
 
   // Builtin panel copy.
   panelBlindUtility: "Utility blind time per round",
