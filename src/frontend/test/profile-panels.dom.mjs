@@ -644,9 +644,12 @@ console.log('F. aim (P8): the aim_* values');
   check('the aim panel has no approximation notice and no All time text (CR3-110, CR3-161)', !text(m.target).includes("Engagements are approximated") && !/All time/.test(text(m.target)), text(m.target).slice(0, 160));
   check(
     'aim values show as cards: the stored value; a NULL is the dash',
-    JSON.stringify(rows) === JSON.stringify([['Engagements', '12'], ['Time to damage', '350 ms'], ['Time to kill', '—'], ['Time to first shot', '412 ms'], ['Crosshair placement (median)', '3.5°'], ['Accuracy', '25%'], ['Head accuracy', '40%'], ['Spray accuracy', '—'], ['Spotted accuracy', '20%'], ['Spotted head accuracy', '10%']]),
+    JSON.stringify(rows) === JSON.stringify([['Engagements', '12'], ['Time to damage', '350 ms'], ['Time to kill', '—'], ['Time to first shot', '412 ms'], ['Crosshair placement (median)', '3.5°'], ['Crosshair placement (spread)', '1.8°'], ['Accuracy', '25%'], ['Head accuracy', '40%'], ['Spray accuracy', '—'], ['Spotted accuracy', '20%'], ['Spotted head accuracy', '10%'], ['Counter-strafing rate', '60%']]),
     JSON.stringify(rows),
   );
+  // The by-weapon values: one row per weapon that has a time (awp has none, so no row); the cells carry the unit.
+  const byWeapon = [...m.target.querySelectorAll('table.prof-aim-weapons tbody tr')].map((tr) => [...tr.children].map(text));
+  check('aim by weapon: one row per weapon with a time (ak47: 310 ms to damage, 420 ms to kill)', JSON.stringify(byWeapon) === JSON.stringify([['ak47', '310 ms', '420 ms']]), JSON.stringify(byWeapon));
   m.cleanup();
 }
 
