@@ -989,9 +989,19 @@ check('duels: the view toggle names the three views, the kill matrix pressed by 
   JSON.stringify(duelButtons().map((b) => text(b))) === JSON.stringify(['Kill matrix', 'Killed-by matrix', 'Share of deaths by killer']) &&
   pressedView() === 0,
   JSON.stringify(duelButtons().map((b) => text(b))) + ' pressed ' + pressedView());
+// The rate headers show a short label; the full name is the sr-only text (and the tooltip). The visible text excludes the sr-only span.
+const visibleHeaders = (root) => [...root.querySelectorAll('thead th')].map((th) => {
+  const c = th.cloneNode(true);
+  c.querySelectorAll('.sr-only').forEach((e) => e.remove());
+  return text(c);
+});
 check('the openings table has the stored rate and partitioned columns (CT and T group the by-side attempts and deaths in a second header row)',
-  JSON.stringify(headers(openTable)) === JSON.stringify(['Name', 'Team', 'Opening attempt rate', 'Success rate', 'Death rate', 'Opening traded death rate', 'CT', 'T', 'Most killed', 'Most died to', 'Best weapon', 'attempts', 'deaths', 'attempts', 'deaths']),
-  JSON.stringify(headers(openTable)));
+  JSON.stringify(visibleHeaders(openTable)) === JSON.stringify(['Name', 'Team', 'Opening rate', 'Opening win', 'Death rate', 'Traded share', 'CT', 'T', 'Most killed', 'Most died to', 'Best weapon', 'attempts', 'deaths', 'attempts', 'deaths']),
+  JSON.stringify(visibleHeaders(openTable)));
+check('the rate headers keep their full names as sr-only text and as the tooltip',
+  JSON.stringify([...openTable.querySelectorAll('thead tr:first-child th.num .sr-only')].map((e) => text(e))) === JSON.stringify(['Opening attempt rate', 'Opening success rate', 'Opening death rate', 'Opening traded death rate']) &&
+  [...openTable.querySelectorAll('thead tr:first-child th.num')].slice(0, 4).every((th) => (th.getAttribute('title') || '').startsWith(text(th.querySelector('.sr-only')))),
+  JSON.stringify([...openTable.querySelectorAll('thead tr:first-child th.num')].map((th) => th.getAttribute('title'))));
 const openRows = [...openTable.querySelectorAll('tbody tr:not(.team-head)')].map((tr) => [...tr.children].map((td) => text(td)));
 check('openings: one row per human player (CT, T, no side), the stored rates, the traded-death rate, the partitioned names with counts (most died to: a tie gives both killers), dashes where none',
   JSON.stringify(openRows) === JSON.stringify([

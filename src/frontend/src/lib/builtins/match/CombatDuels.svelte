@@ -12,11 +12,12 @@
   // Every number is a stored match-scope metric; this panel orders, labels and formats.
   let { spectra, context, back = '' } = $props();
 
+  // Each rate header: its short visible label, and its full name (the tooltip and the screen-reader name).
   const RATES = [
-    { metric: 'opening_attempt_rate', label: S.combat.thOpeningAttemptRate },
-    { metric: 'opening_success_rate', label: S.combat.thOpeningSuccessRate },
-    { metric: 'opening_death_rate', label: S.combat.thOpeningDeathRate },
-    { metric: 'match_opening_traded_death_rate', label: S.combat.thOpeningTradedDeathRate },
+    { metric: 'opening_attempt_rate', label: S.combat.thOpeningAttemptRateShort, full: S.combat.thOpeningAttemptRate },
+    { metric: 'opening_success_rate', label: S.combat.thOpeningSuccessRateShort, full: S.combat.thOpeningSuccessRate },
+    { metric: 'opening_death_rate', label: S.combat.thOpeningDeathRateShort, full: S.combat.thOpeningDeathRate },
+    { metric: 'match_opening_traded_death_rate', label: S.combat.thOpeningTradedDeathRateShort, full: S.combat.thOpeningTradedDeathRate },
   ];
   // The partitioned openings reads: the dim is an opponent (steam id) or a weapon name.
   const PARTS = [
@@ -133,7 +134,7 @@
             <th scope="col" rowspan="2">{S.match.colName}</th>
             <th scope="col" rowspan="2">{S.match.colTeam}</th>
             {#each RATES as c (c.metric)}
-              <th scope="col" rowspan="2" class="num" title={data.rateUnits.get(c.metric).doc || c.metric}>{c.label}</th>
+              <th scope="col" rowspan="2" class="num" title={[c.full, data.rateUnits.get(c.metric).doc].filter(Boolean).join('\n')}><span aria-hidden="true">{c.label}</span><span class="sr-only">{c.full}</span></th>
             {/each}
             {#each SIDES as s (s.key)}
               <th scope="colgroup" colspan="2" class="num {teamClass(s.key)}">{s.label}</th>
