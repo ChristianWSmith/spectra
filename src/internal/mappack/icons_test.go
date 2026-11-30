@@ -1,8 +1,10 @@
 package mappack
 
 import (
+	"bytes"
 	"encoding/binary"
 	"hash/crc32"
+	"image/png"
 	"os"
 	"path/filepath"
 	"strings"
@@ -144,6 +146,8 @@ func TestNoticeIconTable(t *testing.T) {
 		"suicide":      noticePrefix + "icon_suicide" + iconSuffix,
 		"explosion":    hudPrefix + "kill_pip_blast" + iconSuffix,
 		"disconnect":   iconPrefix + "disconnect" + iconSuffix,
+		// the raster skull: a .vtex_c under the teamcounter dir
+		"teamcounter_skull": teamcounterPrefix + "teamcounter_skull_png" + iconRasterSuffix,
 	}
 	if len(noticeIconTable) != len(wantPaths) {
 		t.Errorf("noticeIconTable has %d entries, want %d", len(noticeIconTable), len(wantPaths))
@@ -201,6 +205,42 @@ func TestNoticeIconTable(t *testing.T) {
 	// …and the equipment-dir disconnect symbol (the feed's glyph+name line).
 	if got := iconFileToName["disconnect.svg"]; got != "disconnect" {
 		t.Errorf(`iconFileToName["disconnect.svg"] = %q, want "disconnect"`, got)
+	}
+}
+
+// TestRasterIconKey pins the teamcounter_skull raster key end to end at
+// the resolver level: the exact VPK path is the .vtex_c under the
+// teamcounter dir, the extracted file is the basename plus .png (the
+// SVG convention with the raster extension), the reverse index resolves
+// that file back to the key, and the key is marked raster. An SVG key
+// keeps the .vsvg_c / .svg defaults.
+func TestRasterIconKey(t *testing.T) {
+	const key = "teamcounter_skull"
+	const wantPath = "panorama/images/hud/teamcounter/teamcounter_skull_png.vtex_c"
+	if got := iconVPKPath(key); got != wantPath {
+		t.Errorf("iconVPKPath(%q) = %q, want %q", key, got, wantPath)
+	}
+	if !rasterIconKeys[key] {
+		t.Errorf("rasterIconKeys[%q] = false, want true", key)
+	}
+	if got := iconSourceSuffix(key); got != ".vtex_c" {
+		t.Errorf("iconSourceSuffix(%q) = %q, want .vtex_c", key, got)
+	}
+	if got := iconFileExt(key); got != ".png" {
+		t.Errorf("iconFileExt(%q) = %q, want .png", key, got)
+	}
+	if got := extractTable[key] + iconFileExt(key); got != "teamcounter_skull_png.png" {
+		t.Errorf("extracted file for %q = %q, want teamcounter_skull_png.png", key, got)
+	}
+	if got := iconFileToName["teamcounter_skull_png.png"]; got != key {
+		t.Errorf(`iconFileToName["teamcounter_skull_png.png"] = %q, want %q`, got, key)
+	}
+	// The SVG keys are untouched by the raster branch.
+	if got := iconSourceSuffix("AK-47"); got != ".vsvg_c" {
+		t.Errorf(`iconSourceSuffix("AK-47") = %q, want .vsvg_c`, got)
+	}
+	if got := iconFileExt("AK-47"); got != ".svg" {
+		t.Errorf(`iconFileExt("AK-47") = %q, want .svg`, got)
 	}
 }
 
@@ -520,6 +560,87 @@ func TestExtractMapIconGuards(t *testing.T) {
 	}
 }
 
+// TestExtractRasterIconPNG drives the RASTER job path of extractIcon on a
+// synthetic .vtex_c: the texture decodes through decodeVTex and lands as a
+// PNG at native size whose pixels equal the decoded texture. A corrupt
+// texture and a missing one are reported (never written), so the caller
+// skips that icon without failing the run.
+func TestExtractRasterIconPNG(t *testing.T) {
+	const w, h = 4, 3
+	good := buildVTex(t, w, h, vtexFormatBGRA8888, bgraPix(w, h), false)
+	want, err := decodeVTex(good)
+	if err != nil {
+		t.Fatalf("decodeVTex fixture: %v", err)
+	}
+	const goodPath = "panorama/images/hud/teamcounter/synthetic_png.vtex_c"
+	const badPath = "panorama/images/hud/teamcounter/broken_png.vtex_c"
+	pak := buildVPK(t, t.TempDir(), map[string][]byte{
+		goodPath: good,
+		badPath:  []byte("not a texture"),
+	})
+	v, err := openVPK(pak)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer v.close()
+
+	out := t.TempDir()
+	ok := iconJob{name: "synthetic", file: "synthetic_png.png", vpkPath: goodPath, raster: true}
+	if msg := extractIcon(v, out, ok); msg != "" {
+		t.Fatalf("extractIcon(raster) = %q, want success", msg)
+	}
+	data, err := os.ReadFile(filepath.Join(out, "synthetic_png.png"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	img, err := png.Decode(bytes.NewReader(data))
+	if err != nil {
+		t.Fatalf("written file is not a PNG: %v", err)
+	}
+	if img.Bounds() != want.Bounds() {
+		t.Fatalf("bounds = %v, want %v (native size, no upscale)", img.Bounds(), want.Bounds())
+	}
+	for y := 0; y < h; y++ {
+		for x := 0; x < w; x++ {
+			r1, g1, b1, a1 := img.At(x, y).RGBA()
+			r2, g2, b2, a2 := want.At(x, y).RGBA()
+			if r1 != r2 || g1 != g2 || b1 != b2 || a1 != a2 {
+				t.Fatalf("pixel (%d,%d) = %v, want %v", x, y, img.At(x, y), want.At(x, y))
+			}
+		}
+	}
+
+	bad := iconJob{name: "broken", file: "broken_png.png", vpkPath: badPath, raster: true}
+	if msg := extractIcon(v, out, bad); msg == "" {
+		t.Error("corrupt raster: extractIcon succeeded, want a reported error")
+	}
+	if _, err := os.Stat(filepath.Join(out, "broken_png.png")); err == nil {
+		t.Error("corrupt raster was written to disk")
+	}
+
+	missing := iconJob{name: "absent", file: "absent_png.png", vpkPath: "panorama/images/hud/nope.vtex_c", raster: true}
+	if msg := extractIcon(v, out, missing); !strings.Contains(msg, "not in VPK") {
+		t.Errorf("missing raster: msg = %q, want a not-in-VPK report", msg)
+	}
+}
+
+// TestIconContentType pins the route's Content-Type by extension: the raster
+// skull's PNG is image/png, the silhouettes and map logos stay image/svg+xml.
+func TestIconContentType(t *testing.T) {
+	for file, want := range map[string]string{
+		"teamcounter_skull_png.png": "image/png",
+		"ak47.svg":                  "image/svg+xml",
+		"map_icon_de_mirage.svg":    "image/svg+xml",
+	} {
+		if got := IconContentType(file); got != want {
+			t.Errorf("IconContentType(%q) = %q, want %q", file, got, want)
+		}
+	}
+	if !ValidIconFileBase("teamcounter_skull_png.png") {
+		t.Error(`ValidIconFileBase("teamcounter_skull_png.png") = false, want true`)
+	}
+}
+
 func TestValidIconFileBase(t *testing.T) {
 	good := []string{
 		"ak47.svg", "armor_helmet.svg", "c4.svg", "usp_silencer.svg", "a.svg",
@@ -534,7 +655,8 @@ func TestValidIconFileBase(t *testing.T) {
 		}
 	}
 	bad := []string{
-		"", ".svg", "AK47.svg", "ak-47.svg", "ak47.png", "ak47.svg.tmp",
+		"", ".svg", ".png", "AK47.svg", "ak-47.svg", "AK47.png", "ak47.PNG",
+		"ak47.pngx", "ak47.png.svg", "ak47.svg.tmp", "ak47.png.tmp",
 		"../ak47.svg", "sub/ak47.svg", "/etc/passwd", "ak47", "..",
 		strings.Repeat("a", 61) + ".svg", // over the 64-byte cap with suffix
 	}

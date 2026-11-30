@@ -100,10 +100,11 @@ func TestBuildIconManifest(t *testing.T) {
 	}
 }
 
-// TestServeIconFile exercises the /api/icons/<file>.svg whitelist: valid
-// names serve with the SVG content type, every traversal/case/extension
-// variant 404s (mirror of the map-pack route's rejection style). The map
-// logos ride the SAME whitelist — their namespaced stem is why they pass.
+// TestServeIconFile exercises the /api/icons/<file> whitelist: valid
+// names serve with their extension's content type (SVG silhouettes,
+// the PNG raster skull), every traversal/case/extension variant 404s
+// (mirror of the map-pack route's rejection style). The map logos ride
+// the SAME whitelist — their namespaced stem is why they pass.
 func TestServeIconFile(t *testing.T) {
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, "c4.svg"), []byte(`<svg/>`), 0o644); err != nil {
@@ -112,26 +113,34 @@ func TestServeIconFile(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "map_icon_de_mirage.svg"), []byte(`<svg/>`), 0o644); err != nil {
 		t.Fatal(err)
 	}
+	if err := os.WriteFile(filepath.Join(dir, "teamcounter_skull_png.png"), []byte("\x89PNG\r\n\x1a\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	get := func(name string) *httptest.ResponseRecorder {
 		rec := httptest.NewRecorder()
 		serveIconFile(rec, httptest.NewRequest("GET", "/api/icons/"+name, nil), dir, name)
 		return rec
 	}
 
-	for _, name := range []string{"c4.svg", "map_icon_de_mirage.svg"} {
+	for name, wantCT := range map[string]string{
+		"c4.svg":                    "image/svg+xml",
+		"map_icon_de_mirage.svg":    "image/svg+xml",
+		"teamcounter_skull_png.png": "image/png",
+	} {
 		rec := get(name)
 		if rec.Code != 200 {
 			t.Errorf("valid icon %q status = %d, want 200", name, rec.Code)
 		}
-		if ct := rec.Header().Get("Content-Type"); ct != "image/svg+xml" {
-			t.Errorf("%q Content-Type = %q, want image/svg+xml", name, ct)
+		if ct := rec.Header().Get("Content-Type"); ct != wantCT {
+			t.Errorf("%q Content-Type = %q, want %q", name, ct, wantCT)
 		}
 	}
 
 	for _, name := range []string{
-		"missing.svg", "../c4.svg", "sub/c4.svg", "/etc/passwd",
+		"missing.svg", "missing.png", "../c4.svg", "sub/c4.svg", "/etc/passwd",
 		"C4.svg", "c4.png", "c4", "", "manifest.json", "..",
 		"map_icon_de_mirage.png", "map_icon_../de_mirage.svg", "Map_Icon_De_Mirage.svg",
+		"teamcounter_skull_png.PNG", "teamcounter_skull_png.png.svg",
 	} {
 		if code := get(name).Code; code != 404 {
 			t.Errorf("%q served with %d, want 404", name, code)

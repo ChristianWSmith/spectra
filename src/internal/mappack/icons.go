@@ -5,6 +5,7 @@ import (
 	"encoding/binary"
 	"fmt"
 	"hash/crc32"
+	"image/png"
 	"os"
 	"path/filepath"
 	"sort"
@@ -44,9 +45,19 @@ const (
 	// hudPrefix is the death-notice glyphs' PARENT dir — one glyph
 	// (kill_pip_blast) lives there instead of inside deathnotice/; see
 	// noticePrefixes.
-	hudPrefix  = "panorama/images/hud/"
-	iconSuffix = ".vsvg_c"
-	iconExt    = ".svg"
+	hudPrefix = "panorama/images/hud/"
+	// teamcounterPrefix is the team-counter HUD's dir: the skull glyph
+	// (teamcounter_skull) is a raster texture here, see noticePrefixes.
+	teamcounterPrefix = "panorama/images/hud/teamcounter/"
+	iconSuffix        = ".vsvg_c"
+	iconExt           = ".svg"
+
+	// The RASTER family's source and output: a .vtex_c texture (decoded by
+	// decodeVTex, the path the map radars take) written as a native-size
+	// .png. Only keys in rasterIconKeys use these; the SVG constants above
+	// stay the default for every other key.
+	iconRasterSuffix = ".vtex_c"
+	iconRasterExt    = ".png"
 	// mapIconPrefix is the THIRD family's dir: the game's per-map square
 	// logos at panorama/images/map_icons/map_icon_<map>.vsvg_c — 26 files
 	// in the 2026-11-16 probe of pak01_dir.vpk, square (32×32, two night
@@ -168,6 +179,17 @@ var noticeIconTable = map[string]string{
 	"suicide":      "icon_suicide",   // panorama/images/hud/deathnotice/icon_suicide.vsvg_c
 	"explosion":    "kill_pip_blast", // panorama/images/hud/kill_pip_blast.vsvg_c (see noticePrefixes)
 	"disconnect":   "disconnect",     // panorama/images/icons/equipment/disconnect.vsvg_c (see noticePrefixes)
+	// The team-counter skull: a RASTER .vtex_c (rasterIconKeys), so the
+	// entry is the .vtex_c basename and the extracted file is
+	// teamcounter_skull_png.png. Owner decision 2026-11-30: a permanent
+	// part of "Extract all CS2 assets".
+	"teamcounter_skull": "teamcounter_skull_png", // panorama/images/hud/teamcounter/teamcounter_skull_png.vtex_c
+}
+
+// rasterIconKeys marks the noticeIconTable/iconTable keys extracted as PNG
+// from a raster .vtex_c instead of SVG from a .vsvg_c (see iconJob.raster).
+var rasterIconKeys = map[string]bool{
+	"teamcounter_skull": true,
 }
 
 // noticePrefixes overrides the VPK directory for noticeIconTable keys that
@@ -191,8 +213,9 @@ var noticeIconTable = map[string]string{
 //     panoramas/icons/{ui/,}disconnect.vsvg_c, likely a settings glyph —
 //     deliberately NOT extracted (one glyph, one key).
 var noticePrefixes = map[string]string{
-	"explosion":  hudPrefix,
-	"disconnect": iconPrefix,
+	"explosion":         hudPrefix,
+	"disconnect":        iconPrefix,
+	"teamcounter_skull": teamcounterPrefix,
 }
 
 // extractTable is BOTH families merged — the one map ExtractIcons walks
@@ -222,6 +245,22 @@ var extractTableNames = func() []string {
 	return keys
 }()
 
+// iconSourceSuffix is the VPK suffix of a manifest key's source file.
+func iconSourceSuffix(name string) string {
+	if rasterIconKeys[name] {
+		return iconRasterSuffix
+	}
+	return iconSuffix
+}
+
+// iconFileExt is the extension of a manifest key's extracted file.
+func iconFileExt(name string) string {
+	if rasterIconKeys[name] {
+		return iconRasterExt
+	}
+	return iconExt
+}
+
 // iconFileToName is the reverse index for manifest building: extracted
 // filename ("ak47.svg") → manifest key ("AK-47"; "blind_kill.svg" →
 // "blind_kill"). Built once from extractTable so BOTH families resolve
@@ -230,7 +269,7 @@ var extractTableNames = func() []string {
 var iconFileToName = func() map[string]string {
 	m := make(map[string]string, len(extractTable))
 	for name, base := range extractTable {
-		m[base+iconExt] = name
+		m[base+iconFileExt(name)] = name
 	}
 	return m
 }()
@@ -245,9 +284,9 @@ func iconVPKPath(name string) string {
 		if d, ok := noticePrefixes[name]; ok {
 			dir = d
 		}
-		return dir + base + iconSuffix
+		return dir + base + iconSourceSuffix(name)
 	}
-	return iconPrefix + iconTable[name] + iconSuffix
+	return iconPrefix + iconTable[name] + iconSourceSuffix(name)
 }
 
 // mapIconFile is the extracted file name for a map icon key: the VPK
@@ -344,8 +383,9 @@ func IsMapIconFile(file string) bool {
 // (v.names is sorted too).
 type iconJob struct {
 	name    string // manifest key
-	file    string // extracted file name (<base>.svg)
+	file    string // extracted file name (<base>.svg, or <base>.png for a raster key)
 	vpkPath string // full VPK path to read
+	raster  bool   // source is a .vtex_c texture decoded to PNG, not a .vsvg_c
 }
 
 // ExtractIcons extracts every icon the manifest serves — the static
@@ -391,8 +431,9 @@ func ExtractIcons(cs2Dir, outDir string, opts ...ExtractOption) (names []string,
 	for _, name := range extractTableNames {
 		jobs = append(jobs, iconJob{
 			name:    name,
-			file:    extractTable[name] + iconExt,
+			file:    extractTable[name] + iconFileExt(name),
 			vpkPath: iconVPKPath(name),
+			raster:  rasterIconKeys[name],
 		})
 	}
 	for _, path := range v.names(mapIconPrefix, iconSuffix) {
@@ -426,8 +467,11 @@ func ExtractIcons(cs2Dir, outDir string, opts ...ExtractOption) (names []string,
 // extractIcon does ONE job's read → decode → write — the body of the
 // ExtractIcons loop, split out so the loop can report progress after
 // EVERY item (the failure paths are returns here, not `continue`s,
-// which would skip it). Returns the message to record in errs, or "" when
-// the icon was written.
+// which would skip it). A raster job (job.raster) decodes its .vtex_c to
+// PNG; every other job decodes its .vsvg_c to SVG. Returns the message to
+// record in errs, or "" when the icon was written. A decode failure is a
+// per-icon message like any other: the caller skips that icon and the run
+// continues.
 func extractIcon(v *vpk, outDir string, job iconJob) string {
 	raw, found, rerr := v.read(job.vpkPath)
 	if rerr != nil {
@@ -436,14 +480,36 @@ func extractIcon(v *vpk, outDir string, job iconJob) string {
 	if !found {
 		return fmt.Sprintf("%s: %s not in VPK", job.name, filepath.Base(job.vpkPath))
 	}
-	svg, derr := decodeVSVG(raw)
+	var out []byte
+	var derr error
+	if job.raster {
+		out, derr = encodeRasterPNG(raw)
+	} else {
+		out, derr = decodeVSVG(raw)
+	}
 	if derr != nil {
 		return fmt.Sprintf("%s: %v", job.name, derr)
 	}
-	if werr := writeFileAtomic(filepath.Join(outDir, job.file), svg); werr != nil {
+	if werr := writeFileAtomic(filepath.Join(outDir, job.file), out); werr != nil {
 		return fmt.Sprintf("%s: %v", job.name, werr)
 	}
 	return ""
+}
+
+// encodeRasterPNG decodes a raster .vtex_c icon with decodeVTex (the same
+// texture path the map radars use) and re-encodes it as PNG at its native
+// size. Unlike the radar pack it is NOT upscaled: the icon is drawn at its
+// own size.
+func encodeRasterPNG(data []byte) ([]byte, error) {
+	img, err := decodeVTex(data)
+	if err != nil {
+		return nil, err
+	}
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, img); err != nil {
+		return nil, err
+	}
+	return buf.Bytes(), nil
 }
 
 // IconFiles lists the extracted icons in dir: manifest key → filename
@@ -524,12 +590,26 @@ func writeFileAtomic(path string, data []byte) error {
 	return nil
 }
 
-// ValidIconFileBase reports whether base (a "<name>.svg" filename) is a
-// safe icon filename: lowercase letters/digits/underscore plus the .svg
-// suffix, no path segments — the /api/icons route whitelist. Mirrors
-// validPackName in main.go for the map-pack route.
+// IconContentType is the Content-Type the /api/icons route serves an
+// extracted icon file with, chosen by extension: image/png for a raster
+// icon, image/svg+xml for the silhouettes and map logos. Call it only on a
+// name ValidIconFileBase accepts.
+func IconContentType(file string) string {
+	if strings.HasSuffix(file, iconRasterExt) {
+		return "image/png"
+	}
+	return "image/svg+xml"
+}
+
+// ValidIconFileBase reports whether base (a "<name>.svg" or "<name>.png"
+// filename) is a safe icon filename: lowercase letters/digits/underscore
+// plus a .svg or .png suffix, no path segments — the /api/icons route
+// whitelist. Mirrors validPackName in main.go for the map-pack route.
 func ValidIconFileBase(base string) bool {
 	name, ok := strings.CutSuffix(base, iconExt)
+	if !ok {
+		name, ok = strings.CutSuffix(base, iconRasterExt)
+	}
 	if !ok || name == "" || len(base) > 64 {
 		return false
 	}
