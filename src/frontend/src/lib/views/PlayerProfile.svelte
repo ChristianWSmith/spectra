@@ -28,6 +28,7 @@
     { key: 'rounds', label: S.profiles.tabRounds },
     { key: 'playstyle', label: S.profiles.tabPlaystyle },
     { key: 'matches', label: S.profiles.tabMatches },
+    { key: 'reports', label: S.profiles.tabReports },
   ];
 
   // query is the route's own (?back= origin for the return trip).
@@ -192,8 +193,6 @@
         >
       {/each}
     </nav>
-    {#if tab === 'overview'}
-    {/if}
     <div class="prof-tabpanel" id="prof-tabpanel" role="tabpanel" aria-labelledby="prof-tab-{tab}">
       <!-- The Profile view: the placed component(s) when the user has used one as
            their profile view, else the default Profile component, mounted with the

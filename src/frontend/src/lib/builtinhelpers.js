@@ -20,7 +20,7 @@ export { SQL_FACTS, SQL_ROUNDS, SQL_SWITCHES, SQL_MATCH_SCORES, SQL_MATCH_TICK_R
 export { loadCombatSide } from './builtins/match/combatdata.js';
 export { KILL_TAG_KINDS, groupKillTags, clutchKillTicks } from './builtins/match/combatmodel.js';
 export { cell, dimValue, dimsOf, emptyChip, readCell, loadSeeds, loadSplit, loadProfile, defaultCardDefs } from './builtins/profile/shared.js';
-export { findTemplate, reportFilename, targetReady, compositeText } from './builtins/reports/shared.js';
+export { findTemplate, profileReportTemplates, reportFilename, targetReady, compositeText } from './builtins/reports/shared.js';
 export { default as StatusChip } from './components/StatusChip.svelte';
 export { default as LoadBox } from './components/LoadBox.svelte';
 export { default as MetricCell } from './components/MetricCell.svelte';

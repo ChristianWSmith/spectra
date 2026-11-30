@@ -63,6 +63,8 @@
   {:else if current?.id === 'records'}
     <spectra.Child name="profile-records" />
   {/if}
+{:else if tab === 'reports'}
+  <spectra.Child name="match-reports" props={{ profile: true }} />
 {:else if tab === 'rounds'}
   <div class="prof-rounds">
     <div class="prof-rounds-pair">

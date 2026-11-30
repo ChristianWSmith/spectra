@@ -4,7 +4,7 @@
   import { DASH } from 'spectra/helpers';
   import { ErrorBanner } from 'spectra/helpers';
   import { PlayerPicker } from 'spectra/helpers';
-  import { findTemplate, reportFilename, targetReady, compositeText } from 'spectra/helpers';
+  import { findTemplate, profileReportTemplates, reportFilename, targetReady, compositeText } from 'spectra/helpers';
   import { TokenSelect } from 'spectra/helpers';
   import { StatusChip } from 'spectra/helpers';
 
@@ -21,7 +21,10 @@
   // document and busy/error stay transient and never restore.
   // (getScoreboard is read by the template panel's player picker, not here.)
 
-  let { spectra, context, embedded = false } = $props();
+  // profile: the Player Profile's Reports tab. The target is the Profile's player
+  // (context.steamId), the templates are the career scope only, and the match-only
+  // parts (the match target, the stats appendix) are not shown.
+  let { spectra, context, embedded = false, profile = false } = $props();
 
   const repSeed = seed('reports', {
     tplId: '',
@@ -59,22 +62,33 @@
   // re-reads the rounds below.
   const matchId = $derived(context.matchId || 0);
 
-  $effect(() =>
+  // The Profile's tab keeps its own player and template: it does not write the
+  // match Reports' saved selection.
+  $effect(() => {
+    if (profile) return;
     remember('reports', {
       tplId: m.tplId,
       steamId: m.steamId,
       roundNo: m.roundNo,
       stats: m.stats,
       rawStats: m.rawStats,
-    }),
-  );
+    });
+  });
+
+  // The templates offered: the match Reports offers them all; the Profile's tab offers the career scope.
+  const offered = $derived(profile ? profileReportTemplates(m.templates) : m.templates);
+  // On the Profile, the target is the Profile's player.
+  $effect(() => {
+    if (profile) m.steamId = context.steamId || '';
+  });
 
   // The template list (mount AND tplError's Retry).
   async function loadTemplates() {
     try {
       const t = (await spectra.track(listReportTemplates())) || [];
       m.templates = t;
-      if (t.length && !t.some((x) => x.id === m.tplId)) m.tplId = t[0].id;
+      const list = profile ? profileReportTemplates(t) : t;
+      if (list.length && !list.some((x) => x.id === m.tplId)) m.tplId = list[0].id;
       m.tplError = '';
     } catch (e) {
       m.tplError = errText(e);
@@ -99,6 +113,7 @@
   $effect(() => {
     loadTemplates();
     loadMetricsList();
+    if (profile) return;
     listPlayers('')
       .then((rows) => {
         m.players = listedPlayers(rows) || [];
@@ -144,7 +159,7 @@
   // and the save. The match is the context's; the Match tab shows it as the
   // target, and the standalone route picks it above this panel.
 
-  const tpl = $derived(findTemplate(m.templates, m.tplId));
+  const tpl = $derived(findTemplate(offered, m.tplId));
   const maxRound = $derived(m.rounds.reduce((x, r) => Math.max(x, r.number), 0));
 
   // Player-scoped targets: the scoreboard of the match gives the picker each
@@ -433,7 +448,7 @@
     <ErrorBanner onretry={() => m.actions.loadTemplates()} retryLabel={S.reports.retry}>{m.tplError}</ErrorBanner>
   {/if}
   <div class="rep-tpl-grid">
-    {#each m.templates as t (t.id)}
+    {#each offered as t (t.id)}
       <button
         class="rep-tpl"
         class:active={m.tplId === t.id}
@@ -457,7 +472,7 @@
       {/if}
     {/each}
   </div>
-  {#if tpl}
+  {#if tpl && !profile}
     <div class="rep-targets">
       {#if embedded}
         <EmptyNote>{S.reports.targetThisMatch}</EmptyNote>
@@ -498,8 +513,18 @@
   <ErrorBanner onretry={() => m.actions.loadMetricsList()} retryLabel={S.reports.retry}>{m.metricsError}</ErrorBanner>
 {/if}
 
+{#snippet generate()}
+  <button class="btn primary" disabled={m.rendering || !canSave} onclick={render}>
+    {#if m.rendering}{S.reports.rendering}{:else}<span class="codicon codicon-save" aria-hidden="true"
+      ></span>
+      {S.reports.generateReport}{/if}
+  </button>
+{/snippet}
+
 <div>
-  {#if tpl}
+  {#if tpl && profile}
+    <div>{@render generate()}</div>
+  {:else if tpl}
     <h2>{S.reports.statsAppendix}</h2>
     <p class="muted">{S.reports.appendixHint}</p>
     {#if matchMetrics.length === 0 && !m.metricsError}
@@ -519,11 +544,7 @@
         onselect={addStat}
         onremove={removeStat}
       />
-      <button class="btn primary" disabled={m.rendering || !canSave} onclick={render}>
-        {#if m.rendering}{S.reports.rendering}{:else}<span class="codicon codicon-save" aria-hidden="true"
-          ></span>
-          {S.reports.generateReport}{/if}
-      </button>
+      {@render generate()}
     </div>
     {#each picked as x (x.id)}
       <div class="rep-metric">

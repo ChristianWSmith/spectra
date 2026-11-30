@@ -273,6 +273,7 @@ export const BUILTIN_HELPERS = Object.freeze({
     loadProfile: 'the metric catalog and one player’s profile, read together',
     defaultCardDefs: 'the profile-scope definitions of the default career cards',
     findTemplate: 'find a report template by id',
+    profileReportTemplates: 'the report templates a Player Profile can render (the career scope only)',
     reportFilename: 'the file name of a report export',
     targetReady: 'whether a report target is ready to render',
     compositeText: 'the text of a composed report',
