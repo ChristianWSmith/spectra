@@ -407,6 +407,8 @@ const text = (el) => (el ? el.textContent.replace(/\s+/g, ' ').trim() : '');
 const clickEl = (el) => el.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true, cancelable: true }));
 const tick = () => new Promise((r) => setTimeout(r, 0));
 const rowsOf = (root) => [...root.querySelectorAll('tbody tr')].map((tr) => [...tr.children].map(text));
+// A card panel's rows: each stat cell's label and value (the stat-grid pattern).
+const cardsOf = (root) => [...root.querySelectorAll('.stat-cell')].map((c) => [text(c.querySelector('.field-label')), text(c.querySelector('.stat-value'))]);
 
 script();
 
@@ -531,10 +533,10 @@ console.log('E. the context picks the player: another player gets their own rows
 console.log('F. aim (P8): the aim_* values');
 {
   const m = await mountComponent(panels['profile-aim'], ctx(A));
-  const rows = rowsOf(m.target);
+  const rows = cardsOf(m.target);
   check('the aim panel carries the one standing approximation notice', text(m.target).includes("Engagements are approximated from the game's team-shared visibility flag."), text(m.target).slice(0, 160));
   check(
-    'aim rows show the stored values; a NULL is the dash',
+    'aim values show as cards: the stored value; a NULL is the dash',
     JSON.stringify(rows) === JSON.stringify([['Engagements', '12'], ['Time to damage', '350'], ['Time to kill', '—'], ['Time to first shot', '412'], ['Crosshair placement (median)', '3.5'], ['Accuracy', '25%'], ['Head accuracy', '40%'], ['Spray accuracy', '—']]),
     JSON.stringify(rows),
   );
