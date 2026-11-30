@@ -943,14 +943,19 @@ check('the weapon columns are in the table, in order after Name',
 const weaponTeamHeads = () => [...root.querySelectorAll('tbody.team-block tr.team-head')].map((tr) => text(tr));
 const summaryRows = () => [...root.querySelectorAll('tbody tr.player-row')].map((tr) => [...tr.children].map((td) => text(td)));
 const weaponRowsAll = () => [...root.querySelectorAll('tbody tr.weapon-row')];
-const DASHES = Array(WEAPON_COLS.length).fill('—');
 check('one team block per side, each headed by its team name (Alpha Squad, then team_Charlie)',
   JSON.stringify(weaponTeamHeads()) === JSON.stringify(['Alpha Squad', 'team_Charlie']), JSON.stringify(weaponTeamHeads()));
 // Each player line is a native disclosure whose summary is the name; collapsed by default, so no weapon rows.
-check('collapsed by default: one summary row per player, the name then a dash in every value cell, and no weapon rows',
-  JSON.stringify(summaryRows()) === JSON.stringify([
-    ['Alpha', ...DASHES], ['Bravo', ...DASHES], ['Charlie', ...DASHES], ['Delta', ...DASHES],
-  ]) && weaponRowsAll().length === 0, JSON.stringify(summaryRows()));
+// The summary totals the counts over the player's weapons (the per-weapon rows below) and derives HS % and
+// accuracy from those totals; DPR needs the rounds played, so it stays a dash.
+const SUMMARY = [
+  ['Alpha', '7', '4', '800', '46', '21', '45.7%', '57.1%', '—'],
+  ['Bravo', '2', '1', '300', '30', '9', '30%', '50%', '—'],
+  ['Charlie', '4', '3', '420', '40', '12', '30%', '75%', '—'],
+  ['Delta', '1', '0', '90', '5', '1', '20%', '0%', '—'],
+];
+check('collapsed by default: one summary row per player, the name then the totals (DPR a dash), and no weapon rows',
+  JSON.stringify(summaryRows()) === JSON.stringify(SUMMARY) && weaponRowsAll().length === 0, JSON.stringify(summaryRows()));
 check('the summary rows carry no best mark', root.querySelectorAll('tr.player-row td.best').length === 0);
 const detailsOf = (name) => [...root.querySelectorAll('tbody tr.player-row details')].find((d) => text(d.querySelector('summary')) === name);
 const setOpen = async (name, open) => {
@@ -974,10 +979,8 @@ check('expanded: the player shows one row per weapon (ak47, awp), the stored val
 await setOpen('Bravo', true);
 await setOpen('Charlie', true);
 await setOpen('Delta', true);
-check('the summary stays in place when expanded: the name leads each player line, the dashes stay',
-  JSON.stringify(summaryRows()) === JSON.stringify([
-    ['Alpha', ...DASHES], ['Bravo', ...DASHES], ['Charlie', ...DASHES], ['Delta', ...DASHES],
-  ]), JSON.stringify(summaryRows()));
+check('the summary stays in place when expanded: the name leads each player line, the totals stay',
+  JSON.stringify(summaryRows()) === JSON.stringify(SUMMARY), JSON.stringify(summaryRows()));
 // The best marks are within each weapon: the highest value among the rows of one weapon, as 'player/weapon'.
 const weaponBestOf = (col) => {
   const idx = WEAPON_COLS.indexOf(col) + 1;
