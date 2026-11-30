@@ -311,6 +311,7 @@ export { CONTROL_SELECTOR, openRow } from './keys.js';
 export { HEAT_CORE_KINDS, HEAT_GRENADE_DET_KINDS, HEAT_GRENADE_THROW_KINDS, heatKindLabel, heatRegionFilter, heatRegionTakesBBox } from './heatkinds.js';
 export { DEATH_STOPS, HEAT_STOPS, rampCss, signedRampCss } from './heatramp.js';
 export { loadMapPack } from './components/mapxform.js';
+export { zoneOutlines } from './components/zonefootprint.js';
 export { runWork } from './workstate.svelte.js';
 export { loadLoopSecs } from './loopsecs.js';
 export { LOOP_SECS_DEFAULT, entryLoopSpanAround } from './nav.js';

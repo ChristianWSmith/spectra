@@ -252,6 +252,13 @@ export const match = {
   positionKd: 'K/D',
   positionShare: 'Share of events',
   positionNone: 'No zone values in this match.',
+  positionPlayer: 'Player',
+  positionFloor: 'Floor',
+  positionMetric: 'Zone metric',
+  positionSummary: 'Zone values',
+  positionNoPack: 'No map pack for this match: zone values only, no radar.',
+  positionZonesMissing: 'zones not extracted for {map}: radar and zone values still show',
+  positionZonesReextract: 'zone outlines for {map} need the map pack re-extracted',
   // The Heatmaps content, folded into the Positioning tab under its own sub-heading.
   heatmapsHeading: 'Heatmaps',
   unitHz: ' Hz',

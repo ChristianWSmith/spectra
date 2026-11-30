@@ -209,6 +209,7 @@ export const BUILTIN_HELPERS = Object.freeze({
     rampCss: 'from heatramp.js',
     signedRampCss: 'from heatramp.js',
     loadMapPack: 'from components/mapxform.js',
+    zoneOutlines: 'from components/zonefootprint.js (the zone outlines of a map pack, by label)',
     runWork: 'from workstate.svelte.js',
     loadLoopSecs: 'from loopsecs.js',
     LOOP_SECS_DEFAULT: 'from nav.js',

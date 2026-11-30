@@ -27,8 +27,9 @@ await warm();
 //   O. the Aim tab's table: one row per player, the stored aim values, the lower-is-better marks (lowest), the per-weapon sub-table,
 //      the higher-is-better marks (highest), no mark on engagements, a dash where a value is absent, and the
 //      approximation notice shown once;
-//   P. the Positioning tab's table: one row per zone, the players by team with four stored columns each, the best
-//      marks within each player's column (highest kills, K/D and share; lowest deaths), and a dash where absent;
+//   P. the Positioning view: the player and metric controls, the chosen player's zone values (one row per zone, four
+//      stored columns, the best marks within the column: highest kills, K/D and share; lowest deaths; a dash where absent),
+//      and the no-pack note;
 //   R. the Rounds tab's round-events grid: one row per player, one column per round, the stored damage and round counts, a dash where absent;
 //   N. the scoreboard's team blocks (CT, T, no side, each with its stored score) and its filters: the side
 //      and one player; a filter orders or hides fetched rows and never re-reads; the best marks are the match's.
@@ -473,6 +474,15 @@ const reads = {
   getMetricComputeState: async () => [],
   getMetricStates: async () => [],
   componentQuery: async (sql) => answer(sql),
+};
+
+// jsdom ships no ResizeObserver: the Positioning radar (HeatmapLayer, through the stage) may bind one on mount.
+// The radar layer paints on a canvas; jsdom has none, so a null context (its draw path skips the paint).
+dom.window.HTMLCanvasElement.prototype.getContext = () => null;
+globalThis.ResizeObserver = class {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
 };
 
 // --- helpers -------------------------------------------------------------------
@@ -1166,45 +1176,76 @@ check('time to kill by weapon is lower-is-better: the lowest is marked (Delta, 7
 check('the per-weapon header tooltip is its formula', [...aimSub.querySelectorAll('thead th')][1].title === 'Formula of match_aim_ttd_ms_by_weapon', [...aimSub.querySelectorAll('thead th')][1].title);
 check('no coverage notice: the only muted note is the approximation', root.querySelectorAll('.muted').length === 1, String(root.querySelectorAll('.muted').length));
 
-// --- P. the M9 positioning table: one row per zone, four stored columns per player, the best marks ----
-console.log('P. the positioning table (match 7)');
+// --- P. the M9/MA-01 Positioning view: the radar with the zone layer, the player and metric controls, and the
+//        chosen player's zone values (one row per zone, four stored columns, the best marks within the column) ----
+console.log('P. the positioning view (match 7)');
 const POSITIONING_SOURCE = readFileSync(resolve('src/lib/builtins/match/MatchPositioning.svelte'), 'utf8');
 root = await mountPanel({ source: POSITIONING_SOURCE, context: MATCH, props: BACK });
-const headRows = [...root.querySelectorAll('thead tr')].map((tr) => [...tr.children].map((c) => text(c)));
-check('the positioning heading is the Positioning tab', text(root.querySelector('h2')) === 'Positioning', text(root.querySelector('h2')));
-check('the head: the zone label, then the team groups (CT, T, no side), then the players, then the four metric columns',
-  JSON.stringify(headRows[0]) === JSON.stringify(['Zone', 'Alpha Squad', 'team_Charlie', '—']) &&
-  JSON.stringify(headRows[1]) === JSON.stringify(['Alpha', 'Bravo', 'Charlie', 'Delta', 'Echo']) &&
-  JSON.stringify(headRows[2]) === JSON.stringify(Array(5).fill(['Kills', 'Deaths', 'K/D', 'Share of events']).flat()),
-  JSON.stringify(headRows));
-check('each metric header carries its formula as its tooltip', root.querySelectorAll('thead tr')[2].children[1].title === 'Formula of match_zone_deaths', root.querySelectorAll('thead tr')[2].children[1].title);
-const zoneRows = tableRows(root);
-check('one row per zone label (A Site, B Site, Mid), each player with the stored values, a dash where absent',
-  JSON.stringify(zoneRows) === JSON.stringify([
-    ['A Site', '3', '1', '3.00', '40%', '1', '3', '0.33', '25%', '2', '0', '2.00', '60%', '—', '—', '—', '—', '—', '—', '—', '—'],
-    ['B Site', '1', '2', '0.50', '20%', '—', '—', '—', '—', '4', '2', '2.00', '50%', '—', '1', '0.00', '10%', '—', '—', '—', '—'],
-    ['Mid', '2', '—', '2.00', '30%', '2', '0', '2.00', '50%', '—', '—', '—', '—', '—', '—', '—', '—', '—', '—', '—', '—'],
-  ]), JSON.stringify(zoneRows));
-// The best-marked zones of one player's metric column: the player's column (kills 0, deaths 1, K/D 2, share 3).
-const PLAYER_ORDER = ['Alpha', 'Bravo', 'Charlie', 'Delta', 'Echo'];
-const zoneBest = (player, metricIndex) => {
-  const col = 1 + PLAYER_ORDER.indexOf(player) * 4 + metricIndex;
-  return [...root.querySelectorAll('tbody tr')].filter((tr) => tr.children[col].classList.contains('best')).map((tr) => text(tr.children[0])).join('|');
+const setSelect = (id, value) => {
+  const el = root.querySelector('#' + id);
+  el.value = value;
+  el.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
 };
-check('kills: the highest of a player\'s zones is marked (Alpha A Site, Bravo Mid, Charlie B Site, Delta none)',
-  [zoneBest('Alpha', 0), zoneBest('Bravo', 0), zoneBest('Charlie', 0), zoneBest('Delta', 0)].join(';') === 'A Site;Mid;B Site;',
-  [zoneBest('Alpha', 0), zoneBest('Bravo', 0), zoneBest('Charlie', 0), zoneBest('Delta', 0)].join(';'));
-check('deaths: the lowest of a player\'s zones is marked (Alpha A Site, Bravo Mid, Charlie A Site, Delta B Site)',
-  [zoneBest('Alpha', 1), zoneBest('Bravo', 1), zoneBest('Charlie', 1), zoneBest('Delta', 1)].join(';') === 'A Site;Mid;A Site;B Site',
-  [zoneBest('Alpha', 1), zoneBest('Bravo', 1), zoneBest('Charlie', 1), zoneBest('Delta', 1)].join(';'));
-check('K/D: the highest is marked, and a tie marks both zones (Charlie A Site and B Site)',
-  zoneBest('Alpha', 2) === 'A Site' && zoneBest('Bravo', 2) === 'Mid' && zoneBest('Charlie', 2) === 'A Site|B Site' && zoneBest('Delta', 2) === 'B Site',
-  [zoneBest('Alpha', 2), zoneBest('Bravo', 2), zoneBest('Charlie', 2), zoneBest('Delta', 2)].join(';'));
-check('share: the highest is marked (Alpha A Site, Bravo Mid, Charlie A Site, Delta B Site)',
-  [zoneBest('Alpha', 3), zoneBest('Bravo', 3), zoneBest('Charlie', 3), zoneBest('Delta', 3)].join(';') === 'A Site;Mid;A Site;B Site',
-  [zoneBest('Alpha', 3), zoneBest('Bravo', 3), zoneBest('Charlie', 3), zoneBest('Delta', 3)].join(';'));
-check('sixteen best marks in all (no mark on Echo, no mark on an absent value)', root.querySelectorAll('tbody td.best').length === 16, String(root.querySelectorAll('tbody td.best').length));
-check('no coverage notice: the table is the only content under the heading', root.querySelectorAll('.muted').length === 0, String(root.querySelectorAll('.muted').length));
+const pressed = () => [...root.querySelectorAll('.positioning-view [aria-pressed="true"]')].map((b) => text(b));
+const summaryHead = () => text(root.querySelector('.pos-summary-head'));
+const headRow = () => [...root.querySelectorAll('thead tr')].map((tr) => [...tr.children].map((c) => text(c)));
+check('the positioning heading is the Positioning tab', text(root.querySelector('h2')) === 'Positioning', text(root.querySelector('h2')));
+check('one table, five columns (zone, four metrics)',
+  root.querySelectorAll('table').length === 1 && root.querySelectorAll('thead th').length === 5,
+  String(root.querySelectorAll('thead th').length));
+check('the header row: Zone, then the four metric columns, each with its formula as tooltip',
+  JSON.stringify(headRow()[0]) === JSON.stringify(['Zone', 'Kills', 'Deaths', 'K/D', 'Share of events']) &&
+  root.querySelectorAll('thead th')[2].title === 'Formula of match_zone_deaths',
+  JSON.stringify(headRow()));
+check('the player defaults to the first in roster order (Alpha), named in the summary heading', summaryHead() === 'Zone values: Alpha', summaryHead());
+check('the player select lists every player once, grouped by team (CT, T, no side)',
+  root.querySelectorAll('#pos-player option').length === 5 && root.querySelectorAll('#pos-player optgroup').length === 3,
+  `${root.querySelectorAll('#pos-player option').length} options`);
+check('the metric defaults to Kills (pressed)', JSON.stringify(pressed()) === JSON.stringify(['Kills']), JSON.stringify(pressed()));
+check('no map pack in this fixture: the note says zone values only, no radar',
+  text(root.querySelector('[role="status"]')) === 'No map pack for this match: zone values only, no radar.', text(root.querySelector('[role="status"]')));
+let zoneRows = tableRows(root);
+check('Alpha: one row per zone (A Site, B Site, Mid), the stored values, a dash where absent',
+  JSON.stringify(zoneRows) === JSON.stringify([
+    ['A Site', '3', '1', '3.00', '40%'],
+    ['B Site', '1', '2', '0.50', '20%'],
+    ['Mid', '2', '—', '2.00', '30%'],
+  ]), JSON.stringify(zoneRows));
+// The best-marked zone of each column for the chosen player: the highest kills, K/D and share, the lowest deaths.
+const bestZones = () => [...root.querySelectorAll('tbody tr')].map((tr) => [...tr.children].slice(1).map((td) => td.classList.contains('best') ? 'x' : '.').join(''));
+check('Alpha: the best marks sit on A Site in every column (kills, deaths, K/D, share)',
+  JSON.stringify(bestZones()) === JSON.stringify(['xxxx', '....', '....']), JSON.stringify(bestZones()));
+check('four best marks in all for Alpha', root.querySelectorAll('tbody td.best').length === 4, String(root.querySelectorAll('tbody td.best').length));
+setSelect('pos-player', CHARLIE);
+await settle();
+check('choosing Charlie shows Charlie\'s zone values', summaryHead() === 'Zone values: Charlie', summaryHead());
+zoneRows = tableRows(root);
+check('Charlie: A Site, B Site, and a dash for Mid',
+  JSON.stringify(zoneRows) === JSON.stringify([
+    ['A Site', '2', '0', '2.00', '60%'],
+    ['B Site', '4', '2', '2.00', '50%'],
+    ['Mid', '—', '—', '—', '—'],
+  ]), JSON.stringify(zoneRows));
+check('Charlie: kills mark B Site, deaths mark A Site, K/D ties A Site and B Site, share marks A Site',
+  JSON.stringify(bestZones()) === JSON.stringify(['.xxx', 'x.x.', '....']), JSON.stringify(bestZones()));
+setSelect('pos-player', ECHO);
+await settle();
+check('Echo (no side, no zone rows) shows a dash in every cell and no best mark',
+  JSON.stringify(tableRows(root)) === JSON.stringify([['A Site', '—', '—', '—', '—'], ['B Site', '—', '—', '—', '—'], ['Mid', '—', '—', '—', '—']]) &&
+  root.querySelectorAll('tbody td.best').length === 0, JSON.stringify(tableRows(root)));
+setSelect('pos-player', DELTA);
+await settle();
+check('Delta: B Site, the only zone with stored values, carries the deaths, K/D and share marks (its lone values)', JSON.stringify(bestZones()) === JSON.stringify(['....', '.xxx', '....']),
+  String(root.querySelectorAll('tbody td.best').length));
+// A metric button changes the metric on the zone outlines and the pressed state; the summary keeps all four.
+const kdBtn = [...root.querySelectorAll('.positioning-view button')].find((b) => text(b) === 'K/D');
+kdBtn.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true, cancelable: true }));
+await settle();
+check('the K/D button is pressed alone', JSON.stringify(pressed()) === JSON.stringify(['K/D']), JSON.stringify(pressed()));
+check('the summary still shows all four metric columns after a metric change', tableRows(root).length === 3 && root.querySelectorAll('thead th').length === 5);
+check('the table carries the freeze-first class; the pack note is the only status line',
+  root.querySelectorAll('table.freeze-first').length === 1 && root.querySelectorAll('[role="status"]').length === 1,
+  String(root.querySelectorAll('.muted').length));
 
 // Q. Phase 5 (DESIGN 8.2, 11): the four wide Match tables opt in to the frozen first column, and every header
 //    cell in them carries a scope; the shared stylesheet holds the freeze rules and the reduced-motion rule.
