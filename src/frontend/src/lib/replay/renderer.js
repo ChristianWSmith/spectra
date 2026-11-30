@@ -70,6 +70,7 @@ import { ROUND_POLICY, entityEndTick, sameRoundEndTick, nextRoundStartTick } fro
 // fmt.js itself; the renderer no longer owns any clock text.
 import { chatTag } from '../fmt.js';
 import { chartToken } from '../chartcolors.svelte.js';
+import { teamNames } from '../teams.js';
 
 // Side colours (CT, T) are SIDE data (R5), read from the --ct / --t tokens. The draw loop asks
 // for a side colour per entity, so the tokens are read once per theme (data-theme) and kept.
@@ -83,6 +84,19 @@ function sideTone() {
     sideTonesTheme = theme;
   }
   return sideTones;
+}
+// Team identity colours (owner ruling R5): the team-a (yellow, the team that finished on CT)
+// and team-b (magenta) tokens, read per theme exactly like the side tones above.
+const TEAM_FALLBACK = { a: '#e8b923', b: '#c2409a' };
+let teamTones = null;
+let teamTonesTheme = null;
+function teamTone() {
+  const theme = typeof document === 'undefined' ? '' : document.documentElement.getAttribute('data-theme') || '';
+  if (!teamTones || theme !== teamTonesTheme) {
+    teamTones = { a: chartToken('--team-a', TEAM_FALLBACK.a), b: chartToken('--team-b', TEAM_FALLBACK.b) };
+    teamTonesTheme = theme;
+  }
+  return teamTones;
 }
 const OTHER_COLOR = '#9aa4b5';
 // SECONDARY_TEXT — the canvas's neutral secondary-text tone: every HUD
@@ -957,6 +971,16 @@ export function hudTeamNames(names, leftSide, rightSide) {
   // only the OTHER column carries a side (two teams: right ct ⇒ left t)
   const leftOnT = leftSide === 't' || rightSide === 'ct';
   return leftOnT ? { ct: right, t: left } : { ct: left, t: right };
+}
+
+// hudTeamSlots — which TEAM each HUD slot holds at the playhead, by team identity: 'a' is the
+// team that finished on CT (team-a), 'b' the one that finished on T (team-b). Same pairing as
+// hudTeamNames (the left column is the team that finished CT), so a slot's name and its team
+// colour always belong to the same team. The HUD colours the names by this, never by the side.
+export function hudTeamSlots(leftSide, rightSide) {
+  const leftOnT = leftSide === 't' || rightSide === 'ct';
+  const ct = leftOnT ? 'b' : 'a';
+  return { ct, t: ct === 'a' ? 'b' : 'a' };
 }
 
 // defaultPanel — one radar PANEL (see the panels state in
@@ -4053,10 +4077,11 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
 
     // top-center: team score + round clock, centered on the stage (only
     // once a view supplied the HUD payload — without it there is no
-    // score line). The payload's teamNames are ALREADY resolved to the
-    // sides at the playhead (hudFor → hudTeamNames), so the renderer
-    // colors each slot with ITS side color — the bare CT / T is the
-    // empty-name fallback — with the score + separator between them in
+    // score line). The payload's teamNames are ALREADY paired to the
+    // columns at the playhead (hudFor → hudTeamNames), and teamSlots says
+    // which team (team-a / team-b) each slot holds, so the renderer colours
+    // each name by its TEAM (R5), never by the side; the neutral Team 1 /
+    // Team 2 is the empty-name fallback (teams.js teamNames), with the score + separator between them in
     // white, SCORE-ANCHORED (scoreAnchor): the score segment sits
     // dead-center of the box and unequal names pad the shorter side, so
     // the score never drifts off the box's center. The clock line keeps
@@ -4066,12 +4091,15 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
       const top = [];
       if (hud.score) {
         const tn = hud.teamNames || {};
+        const slots = hud.teamSlots || { ct: 'a', t: 'b' };
+        const fallback = teamNames();
+        const tone = teamTone();
         top.push({
           scoreAnchor: true, // center the SCORE segment, not the block
           segs: [
-            { text: tn.ct || 'CT', color: sideTone().ct },
+            { text: tn.ct || (slots.ct === 'b' ? fallback.t : fallback.ct), color: tone[slots.ct] },
             { text: ` ${hud.score.ct} – ${hud.score.t} `, color: '#ffffff' },
-            { text: tn.t || 'T', color: sideTone().t },
+            { text: tn.t || (slots.t === 'b' ? fallback.t : fallback.ct), color: tone[slots.t] },
           ],
         });
       }

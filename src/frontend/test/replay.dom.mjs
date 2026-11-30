@@ -845,6 +845,11 @@ export function hudTeamNames(names, leftSide, rightSide) {
   const leftOnT = leftSide === 't' || rightSide === 'ct';
   return leftOnT ? { ct: right, t: left } : { ct: left, t: right };
 }
+// …and the team identity per HUD slot (a: the team that finished CT, b: T).
+export function hudTeamSlots(leftSide, rightSide) {
+  const ct = leftSide === 't' || rightSide === 'ct' ? 'b' : 'a';
+  return { ct, t: ct === 'a' ? 'b' : 'a' };
+}
 `,
 );
 
@@ -2332,9 +2337,11 @@ check(
   leftCol.querySelector('.tc-name')?.textContent + ' / ' + rightCol.querySelector('.tc-name')?.textContent,
 );
 check(
-  'team names tinted by the side at the playhead (final-side fallback: the stub store carries no frame bits)',
-  leftCol.querySelector('.tc-name')?.classList.contains('side-ct') &&
-    rightCol.querySelector('.tc-name')?.classList.contains('side-t'),
+  'team names carry their TEAM colour by final side (finished-ct team-a left, finished-t team-b right; R5, no side tint)',
+  leftCol.querySelector('.tc-name')?.classList.contains('team-a') &&
+    !leftCol.querySelector('.tc-name')?.classList.contains('side-ct') &&
+    rightCol.querySelector('.tc-name')?.classList.contains('team-b') &&
+    !rightCol.querySelector('.tc-name')?.classList.contains('side-t'),
 );
 check(
   'per-team mute button beside each team name',

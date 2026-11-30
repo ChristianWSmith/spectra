@@ -1,5 +1,6 @@
 <script>
   import { DASH } from '../fmt.js';
+  import { teamClass } from '../teams.js';
   // Winner cell — the shared "who won this round" chip for the match
   // details tables (Match's Rounds tab, Economy's buy-types table). The
   // markup is the EXISTING side chip (`.chip.side {winner}` — already
@@ -15,12 +16,16 @@
   // bare chip — never a guessed team name.
   //
   //   name    — resolved team display name ('' → fall back to the side)
-  //   winner  — 'ct' | 't' | '' (the round's winner side, for the chip
-  //             color/class; '' → the neutral 'none' chip with '—')
+  //   team    — 'ct' | 't' | '': the winning TEAM's final side (winnerTeamKey).
+  //             A resolved name is the team, so it takes the team colour
+  //             (team-a / team-b, R5), never the side tint.
+  //   winner  — 'ct' | 't' | '' (the round's winner side, for the bare side
+  //             chip; '' → the neutral 'none' chip with '—')
   //   title   — optional hover title on the chip
-  let { name = '', winner = '', title = undefined } = $props();
+  let { name = '', team = '', winner = '', title = undefined } = $props();
+  const teamed = $derived(!!name && !!teamClass(team));
 </script>
 
-<span class="chip side {winner || 'none'}" {title}>
+<span class="chip {teamed ? teamClass(team) : `side ${winner || 'none'}`}" {title}>
   {name || (winner ? winner.toUpperCase() : DASH)}
 </span>

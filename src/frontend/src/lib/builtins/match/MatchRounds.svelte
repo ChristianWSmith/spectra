@@ -20,7 +20,7 @@
     fmtDuration,
     roundOf,
   } from 'spectra/helpers';
-  import { WinnerCell, EChart, readDimUnit, dimPres, sortRows, fmtMetric, STATE_WORD } from 'spectra/helpers';
+  import { WinnerCell, EChart, readDimUnit, dimPres, sortRows, fmtMetric, STATE_WORD, winnerTeamKey } from 'spectra/helpers';
   import { ProfileLink } from 'spectra/helpers';
   import { chartToken } from 'spectra/helpers';
   import { EmptyTableRow } from 'spectra/helpers';
@@ -365,6 +365,10 @@
   function winnerName(d, r) {
     return roundWinnerName(d.rounds, d.switches, r.number, r.winner, d.teams);
   }
+  // The winning team's final side (its team colour), '' when the round cannot place it.
+  function winnerTeam(d, r) {
+    return winnerTeamKey(d.rounds, d.switches, r.number, r.winner) || '';
+  }
 
   // The replay at the round's start, its span looped, back to this tab.
   function watchRound(n) {
@@ -378,12 +382,6 @@
   // round, the clock of an event, and the replay entry an event links to.
   function playerCls(n, steam, name) {
     return playerRoundCls(n, steam, name);
-  }
-  function teamForSide(n, side) {
-    for (const k of ['ct', 't']) {
-      if (sideAtRound(data.rounds, data.switches, n, k) === side) return data.teams[k] || side.toUpperCase();
-    }
-    return side.toUpperCase();
   }
   function watchEvent(tickRate, tick, follow) {
     openReplay(spectra, data.id, {
@@ -566,7 +564,7 @@
               <tbody>
                 {#each d.economy as e (e.side)}
                   <tr>
-                    <td><span class="chip side {e.side}">{teamForSide(n, e.side)}</span></td>
+                    <td><span class="chip side {e.side}">{e.side.toUpperCase()}</span></td>
                     <td>
                       <span
                         class="chip cmp-class {e.cls || 'unknown'}"
@@ -671,7 +669,7 @@
               </button>
             </td>
             <td class="num">{roundLabel(r.number)}</td>
-            <td><WinnerCell name={winnerName(data, r)} winner={r.winner} /></td>
+            <td><WinnerCell name={winnerName(data, r)} team={winnerTeam(data, r)} winner={r.winner} /></td>
             <td>{r.reason || DASH}</td>
             <td class="num">{fmtDuration(r.durationS)}</td>
             <td>{r.bombSite || DASH}</td>
