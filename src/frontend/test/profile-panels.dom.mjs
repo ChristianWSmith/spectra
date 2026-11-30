@@ -70,6 +70,7 @@ const DEFS = [
   { id: 20, name: 'map_matches', title: 'Matches', scope: 'profile', format: 'int', partition: 'map' },
   { id: 21, name: 'map_wins', title: 'Wins', scope: 'profile', format: 'int', partition: 'map' },
   { id: 22, name: 'map_adr', title: 'ADR', scope: 'profile', format: 'float1', partition: 'map' },
+  { id: 23, name: 'map_win_pct', title: 'Win %', scope: 'profile', format: 'percent', partition: 'map' },
   { id: 30, name: 'weapon_kills', title: 'Weapon kills', scope: 'profile', format: 'int', partition: 'weapon' },
   { id: 31, name: 'weapon_damage', title: 'Weapon damage', scope: 'profile', format: 'int', partition: 'weapon' },
   { id: 32, name: 'weapon_headshots', title: 'Weapon headshots', scope: 'profile', format: 'int', partition: 'weapon' },
@@ -183,6 +184,8 @@ const CAREER = [
   { metricId: 21, subjectKey: A, dim: 'de_cache', value: 0, valueKey: '', n: 1 },
   { metricId: 22, subjectKey: A, dim: 'de_mirage', value: 38.5, valueKey: '', n: 2 },
   { metricId: 22, subjectKey: A, dim: 'de_cache', value: 0, valueKey: '', n: 1 },
+  { metricId: 23, subjectKey: A, dim: 'de_mirage', value: 0.5, valueKey: '', n: 2 },
+  { metricId: 23, subjectKey: A, dim: 'de_cache', value: 0, valueKey: '', n: 1 },
   // Weapons: the AWP's damage is NULL (a dash), its kills are 5.
   { metricId: 30, subjectKey: A, dim: 'ak47', value: 30, valueKey: '', n: 30 },
   { metricId: 31, subjectKey: A, dim: 'ak47', value: 4200, valueKey: '', n: 30 },
@@ -407,6 +410,8 @@ const text = (el) => (el ? el.textContent.replace(/\s+/g, ' ').trim() : '');
 const clickEl = (el) => el.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true, cancelable: true }));
 const tick = () => new Promise((r) => setTimeout(r, 0));
 const rowsOf = (root) => [...root.querySelectorAll('tbody tr')].map((tr) => [...tr.children].map(text));
+// A card panel's rows: each stat cell's label and value (the stat-grid pattern).
+const cardsOf = (root) => [...root.querySelectorAll('.stat-cell')].map((c) => [text(c.querySelector('.field-label')), text(c.querySelector('.stat-value'))]);
 
 script();
 
@@ -461,24 +466,25 @@ console.log('C. sides, maps and weapons: stored dim rows, zero shows as 0, NULL 
 {
   const m = await mountComponent(panels['profile-maps'], ctx(A));
   const rows = rowsOf(m.target);
-  check('maps sort by matches (de_mirage first) and show their stored cells', JSON.stringify(rows) === JSON.stringify([['de_mirage', '2', '1', '38.5'], ['de_cache', '1', '0', '0.0']]), JSON.stringify(rows));
+  check('maps sort by matches (de_mirage first) and show their stored cells: the stored win rate, not a win count', JSON.stringify(rows) === JSON.stringify([['de_mirage', '2', '50%', '38.5'], ['de_cache', '1', '0%', '0.0']]), JSON.stringify(rows));
   m.cleanup();
 }
 {
   const m = await mountComponent(panels['profile-weapons'], ctx(A));
-  const rows = rowsOf(m.target);
+  // A hit-location cell is a pie: its share is the svg's aria-label ("Head: 25%"); other cells are text.
+  const pieOf = (td) => {
+    const svg = td.querySelector('svg.prof-pie');
+    return svg ? svg.getAttribute('aria-label').split(': ')[1] : text(td);
+  };
+  const weaponRows = (root) => [...root.querySelectorAll('tbody tr')].map((tr) => [...tr.children].map(pieOf));
+  const rows = weaponRows(m.target);
   check('weapons sort by kills; a NULL damage is the dash, the thousands group', JSON.stringify(rows.map((r) => r.slice(0, 4))) === JSON.stringify([['ak47', '30', '4,200', '12'], ['awp', '5', '—', '2']]), JSON.stringify(rows));
   const heads = [...m.target.querySelectorAll('thead th')].map(text);
-  check('the default columns: the hit-location groups from the catalog, after HS; Generic and Unknown hidden (PF-01)', JSON.stringify(heads.slice(4)) === JSON.stringify(['Head', 'Chest', 'Stomach', 'Left arm', 'Right arm', 'Left leg', 'Right leg']), JSON.stringify(heads));
-  const toggle = m.target.querySelector('button.hit-toggle');
-  check('a toggle shows the two hidden groups, and the rows keep their cells', toggle && toggle.getAttribute('aria-expanded') === 'false' && text(toggle) === 'Show Generic and Unknown', text(toggle));
-  clickEl(toggle);
-  await tick();
-  const allHeads = [...m.target.querySelectorAll('thead th')].map(text);
-  check('the toggle shows all nine hit-location columns', JSON.stringify(allHeads.slice(4)) === JSON.stringify(['Head', 'Chest', 'Stomach', 'Left arm', 'Right arm', 'Left leg', 'Right leg', 'Generic', 'Unknown']) && m.target.querySelector('button.hit-toggle').getAttribute('aria-expanded') === 'true', JSON.stringify(allHeads));
-  check('when shown, every row has all 13 cells (weapon, three metrics, nine groups)', rowsOf(m.target)[0].length === 13, JSON.stringify(rowsOf(m.target)[0]));
-  clickEl(m.target.querySelector('button.hit-toggle'));
-  await tick();
+  check('the hit-location groups from the catalog after HS: the body groups only, no Generic or Unknown', JSON.stringify(heads.slice(4)) === JSON.stringify(['Head', 'Chest', 'Stomach', 'Left arm', 'Right arm', 'Left leg', 'Right leg']), JSON.stringify(heads));
+  check('no Generic or Unknown toggle is offered (the groups are not surfaced)', m.target.querySelector('button.hit-toggle') === null, String(m.target.querySelector('button.hit-toggle')));
+  check('every row has eleven cells (weapon, three metrics, seven groups)', rows.every((r) => r.length === 11), JSON.stringify(rows[0]));
+  check('every hit-location share is a pie: one svg per share (the percent cells), its ring drawn', m.target.querySelectorAll('tbody svg.prof-pie').length === rows.flat().filter((v) => v.endsWith('%')).length && m.target.querySelectorAll('tbody svg.prof-pie').length > 0 && m.target.querySelector('tbody svg.prof-pie circle.prof-pie-slice[stroke-dasharray]') !== null);
+
   check('a hit-location cell is the stored share as a percent (ak47 Head 25%, Chest 75%)', rows[0][4] === '25%' && rows[0][5] === '75%', JSON.stringify(rows[0]));
   check('a weapon with no row for a group is a dash (awp has Head only: Chest is —, Head is 50%)', rows[1][4] === '50%' && rows[1][5] === '—' && rows[1].slice(4).every((c, i) => i === 0 || c === '—'), JSON.stringify(rows[1]));
   // XC-05: the header sort orders the chosen rows (headers: Weapon, Kills, Damage, HS, then the hit groups).
@@ -531,10 +537,10 @@ console.log('E. the context picks the player: another player gets their own rows
 console.log('F. aim (P8): the aim_* values');
 {
   const m = await mountComponent(panels['profile-aim'], ctx(A));
-  const rows = rowsOf(m.target);
+  const rows = cardsOf(m.target);
   check('the aim panel carries the one standing approximation notice', text(m.target).includes("Engagements are approximated from the game's team-shared visibility flag."), text(m.target).slice(0, 160));
   check(
-    'aim rows show the stored values; a NULL is the dash',
+    'aim values show as cards: the stored value; a NULL is the dash',
     JSON.stringify(rows) === JSON.stringify([['Engagements', '12'], ['Time to damage', '350'], ['Time to kill', '—'], ['Time to first shot', '412'], ['Crosshair placement (median)', '3.5'], ['Accuracy', '25%'], ['Head accuracy', '40%'], ['Spray accuracy', '—']]),
     JSON.stringify(rows),
   );
@@ -587,16 +593,16 @@ console.log('I. teammates (P11): with and without per partner, the labelled diff
   const teamTable = m.target.querySelector('table');
   const teamRows = [...teamTable.querySelectorAll('tbody tr')].map((tr) => [...tr.children].map(text));
   check(
-    'teammate rows: one per partner, by name; with, without, the difference and matches together, both sides shown',
+    'teammate rows: one per partner, by name; matches together is the first column after the name, then with, without and the difference',
     JSON.stringify(teamRows) === JSON.stringify([
-      ['bea', '60%', '50%', '+10.0 pts', '10'],
-      ['cal', '40%', '70%', '−30.0 pts', '8'],
-      ['dee', '50%', '—', '—', '4'],
-      ['eli', '—', '45%', '—', '4'],
+      ['bea', '10', '60%', '50%', '+10.0 pts'],
+      ['cal', '8', '40%', '70%', '−30.0 pts'],
+      ['dee', '4', '50%', '—', '—'],
+      ['eli', '4', '—', '45%', '—'],
     ]),
     JSON.stringify(teamRows),
   );
-  const diffCell = (i) => teamTable.querySelectorAll('tbody tr')[i].children[3];
+  const diffCell = (i) => teamTable.querySelectorAll('tbody tr')[i].children[4];
   check('the difference is labelled: its title states the formula', diffCell(0).getAttribute('title') === 'Round win rate with minus without, in percentage points', diffCell(0).getAttribute('title') || '');
   check('a positive difference is favourable, a negative one unfavourable', !!diffCell(0).querySelector('.cmp-good') && !!diffCell(1).querySelector('.cmp-bad'));
   check('a missing side is a dash with no colour', !diffCell(2).querySelector('span'));
@@ -605,10 +611,28 @@ console.log('I. teammates (P11): with and without per partner, the labelled diff
   // XC-05: the default is matches together descending; a click on that header flips it.
   const partnerNames = () => [...teamTable.querySelectorAll('tbody tr')].map((tr) => text(tr.children[0]));
   check('teammates: the default order is matches together descending (bea, cal, then dee and eli)', JSON.stringify(partnerNames()) === JSON.stringify(['bea', 'cal', 'dee', 'eli']), JSON.stringify(partnerNames()));
-  clickEl(teamTable.querySelectorAll('thead th button')[4]);
+  clickEl(teamTable.querySelectorAll('thead th button')[1]);
   await tick();
   check('teammates: a click on matches together flips it to ascending (dee, eli, cal, bea)', JSON.stringify(partnerNames()) === JSON.stringify(['dee', 'eli', 'cal', 'bea']), JSON.stringify(partnerNames()));
   m.cleanup();
+}
+{
+  // Paging (CR-132): twelve more partners (16 in all) show ten at a time, the load button centred under the table.
+  const TM_IDS = Array.from({ length: 12 }, (_, i) => '76561198000000' + String(200 + i));
+  const prevExtra = EXTRA.length;
+  TM_IDS.forEach((sid, i) => EXTRA.push({ metricId: 125, subjectKey: A, dim: sid, value: i + 1, valueKey: '', n: i + 1 }));
+  invalidate();
+  const m = await mountComponent(panels['profile-teammates'], ctx(A));
+  await new Promise((r) => setTimeout(r, 0));
+  const pageRows = () => m.target.querySelectorAll('table tbody tr').length;
+  const more = () => m.target.querySelector('.prof-more button');
+  check('teammates paging: ten partners show first, with a load button naming the next ten', pageRows() === 10 && more() !== null && text(more()) === 'Load 10 more', pageRows() + ' ' + (more() && text(more())));
+  clickEl(more());
+  await tick();
+  check('teammates paging: the load button adds the rest (16 rows), then goes', pageRows() === 16 && more() === null, String(pageRows()));
+  m.cleanup();
+  EXTRA.splice(prevExtra);
+  invalidate();
 }
 
 console.log('I2. matchups (PF-11): kills of, deaths to and K/D by opponent, in the Combat tab');
@@ -624,7 +648,7 @@ console.log('I2. matchups (PF-11): kills of, deaths to and K/D by opponent, in t
 console.log('I3. matchups: the top 8 opponents by matches faced, and the show-more control lists them all');
 {
   // Ten new opponents met in 4..13 matches (o01 in four, o10 in thirteen), with fox (3) and gus (2) from
-  // the shared fixture: twelve opponents, and only the top 8 by matches faced show by default.
+  // the shared fixture: twelve opponents. The table pages ten, most matches faced first (CR-133).
   const CAP_IDS = Array.from({ length: 10 }, (_, i) => '76561198000000' + String(100 + i));
   const prevList = bindings.ProfileService.ListPlayers;
   const prevExtra = EXTRA.length;
@@ -640,19 +664,16 @@ console.log('I3. matchups: the top 8 opponents by matches faced, and the show-mo
   await new Promise((r) => setTimeout(r, 0));
   const capTable = m.target.querySelector('table');
   const capNames = () => [...capTable.querySelectorAll('tbody tr')].map((tr) => text(tr.children[0]));
-  const showToggle = () => m.target.querySelector('button.hit-toggle');
-  const expectTop = ['o03', 'o04', 'o05', 'o06', 'o07', 'o08', 'o09', 'o10'];
-  check('matchups cap: the default view shows 8 rows, the top eight by matches faced, in name order', JSON.stringify(capNames()) === JSON.stringify(expectTop), JSON.stringify(capNames()));
-  check('matchups cap: the show-more control names the full count and is collapsed', showToggle() !== null && text(showToggle()) === 'Show all 12 opponents' && showToggle().getAttribute('aria-expanded') === 'false', showToggle() && text(showToggle()));
-  clickEl(showToggle());
+  const loadMore = () => m.target.querySelector('.prof-more button');
+  const expectFirst = ['o10', 'o09', 'o08', 'o07', 'o06', 'o05', 'o04', 'o03', 'o02', 'o01'];
+  check('matchups: the default order is matches faced, most first, and the first page is ten', JSON.stringify(capNames()) === JSON.stringify(expectFirst), JSON.stringify(capNames()));
+  check('matchups: the button loads ten more, centred under the table, while opponents remain', loadMore() !== null && text(loadMore()) === 'Load 10 more' && m.target.querySelector('.prof-more').contains(loadMore()), loadMore() && text(loadMore()));
+  clickEl(loadMore());
   await tick();
-  check('matchups cap: show-more lists every opponent (12 rows) and the control flips to show top', capNames().length === 12 && text(showToggle()) === 'Show top 8' && showToggle().getAttribute('aria-expanded') === 'true', JSON.stringify(capNames()));
+  check('matchups: a click lists the rest (12 rows) and the button goes', capNames().length === 12 && loadMore() === null, JSON.stringify(capNames()));
   clickEl(capTable.querySelectorAll('thead th button')[1]);
   await tick();
-  check('matchups cap: a click on matches faced sorts the shown rows descending (o10 first, then o09)', capNames()[0] === 'o10' && capNames()[1] === 'o09', JSON.stringify(capNames()));
-  clickEl(showToggle());
-  await tick();
-  check('matchups cap: collapsing again keeps the top eight by matches faced', JSON.stringify(capNames()) === JSON.stringify(['o10', 'o09', 'o08', 'o07', 'o06', 'o05', 'o04', 'o03']), JSON.stringify(capNames()));
+  check('matchups: a click on matches faced flips the rows shown to ascending (fox and gus last)', capNames()[0] === 'gus' && capNames()[1] === 'fox', JSON.stringify(capNames()));
   m.cleanup();
   EXTRA.splice(prevExtra);
   bindings.ProfileService.ListPlayers = prevList;
@@ -672,10 +693,10 @@ const shownDate = (iso) => new Date(iso).toLocaleString(undefined, { year: 'nume
   const m = await mountComponent(panels['profile-records'], ctx(A));
   await new Promise((r) => setTimeout(r, 0));
   await new Promise((r) => setTimeout(r, 0));
-  const cells = [...m.target.querySelectorAll('li.prof-record')];
+  const cells = [...m.target.querySelectorAll('.prof-records .stat-cell')];
   const shown = cells.map((c) => [
-    text(c.querySelector('.prof-record-label')),
-    text(c.querySelector('.prof-record-value')),
+    text(c.querySelector('.field-label')),
+    text(c.querySelector('.stat-value')),
     text(c.querySelector('.prof-record-match')),
     text(c.querySelector('.prof-record-date')),
   ]);
@@ -699,8 +720,8 @@ const shownDate = (iso) => new Date(iso).toLocaleString(undefined, { year: 'nume
   const m = await mountComponent(panels['profile-records'], ctx(B));
   await new Promise((r) => setTimeout(r, 0));
   await new Promise((r) => setTimeout(r, 0));
-  const cells = [...m.target.querySelectorAll('li.prof-record')];
-  check('another player gets their own record, holder, match and date; a missing record is the dash', text(cells[0].querySelector('.prof-record-value')) === '40' && text(m.target.querySelector('.prof-records-holder')) === 'Held by zoe' && text(cells[0].querySelector('.prof-record-match')) === '12' && text(cells[0].querySelector('.prof-record-date')) === shownDate(MATCH_STAMPS[12]) && text(cells[1].querySelector('.prof-record-value')) === '—' && text(cells[1].querySelector('.prof-record-match')) === '—' && text(cells[1].querySelector('.prof-record-date')) === '—', JSON.stringify(cells.map(text)));
+  const cells = [...m.target.querySelectorAll('.prof-records .stat-cell')];
+  check('another player gets their own record, holder, match and date; a missing record is the dash', text(cells[0].querySelector('.stat-value')) === '40' && text(m.target.querySelector('.prof-records-holder')) === 'Held by zoe' && text(cells[0].querySelector('.prof-record-match')) === '12' && text(cells[0].querySelector('.prof-record-date')) === shownDate(MATCH_STAMPS[12]) && text(cells[1].querySelector('.stat-value')) === '—' && text(cells[1].querySelector('.prof-record-match')) === '—' && text(cells[1].querySelector('.prof-record-date')) === '—', JSON.stringify(cells.map(text)));
   m.cleanup();
 }
 
@@ -803,69 +824,43 @@ console.log('K2. clutch situation list: one row per fetched clutch; no clutches 
 }
 
 // L. utility (P7): the grouped career values of the context's player, each in its format.
-console.log('L. utility (P7): grouped career values, own format, the dash for a missing row');
+console.log('L. utility (P7): grouped career values as cards, own format, the dash for a missing row, all time');
 {
   const m = await mountComponent(panels['profile-utility'], ctx(A));
   await new Promise((r) => setTimeout(r, 0));
-  const table = m.target.querySelector('table');
-  const groups = [...table.querySelectorAll('th[scope="colgroup"]')].map(text);
+  const groups = [...m.target.querySelectorAll('section.prof-utility-group h3')].map(text);
   check('utility: the four groups in DESIGN order, labelled from the catalog', JSON.stringify(groups) === JSON.stringify(['Effect', 'Cost to team', 'Waste', 'Thrown']), JSON.stringify(groups));
-  const rows = [...table.querySelectorAll('tbody tr')].filter((tr) => tr.querySelector('td')).map((tr) => [...tr.children].map(text));
+  const rows = cardsOf(m.target);
   check(
-    'utility rows: each value in its own format; a missing or NULL row is the dash; a real zero shows 0; no live delta reads no baseline yet',
+    'utility cards: each value in its own format; a missing or NULL row is the dash; a real zero shows 0',
     JSON.stringify(rows) === JSON.stringify([
-      ['Flashes thrown', '40', 'no baseline yet'],
-      ['Flash success rate', '50%', 'no baseline yet'],
-      ['Enemies blinded per flash', '1.50', 'no baseline yet'],
-      ['Enemy blind time per flash', '0.75', 'no baseline yet'],
-      ['Flash assists', '—', 'no baseline yet'],
-      ['Blind kills', '2', 'no baseline yet'],
-      ['Utility damage per round', '—', 'no baseline yet'],
-      ['HE damage per HE', '12.5', 'no baseline yet'],
-      ['Self-flashes', '0', 'no baseline yet'],
-      ['Unused utility per round', '$3', 'no baseline yet'],
-      ['Smokes thrown', '12', 'no baseline yet'],
-      ['HE thrown', '—', 'no baseline yet'],
-      ['Molotovs and incendiaries thrown', '6', 'no baseline yet'],
-      ['Decoys thrown', '9', 'no baseline yet'],
+      ['Flashes thrown', '40'],
+      ['Flash success rate', '50%'],
+      ['Enemies blinded per flash', '1.50'],
+      ['Enemy blind time per flash', '0.75'],
+      ['Flash assists', '—'],
+      ['Blind kills', '2'],
+      ['Utility damage per round', '—'],
+      ['HE damage per HE', '12.5'],
+      ['Self-flashes', '0'],
+      ['Unused utility per round', '$3'],
+      ['Smokes thrown', '12'],
+      ['HE thrown', '—'],
+      ['Molotovs and incendiaries thrown', '6'],
+      ['Decoys thrown', '9'],
     ]),
     JSON.stringify(rows),
   );
+  check('utility is all time: no baseline column, no baseline text', !/baseline/i.test(text(m.target)) && text(m.target).includes('All time'), text(m.target).slice(0, 120));
   m.cleanup();
 }
 {
   const m = await mountComponent(panels['profile-utility'], ctx(B));
   await new Promise((r) => setTimeout(r, 0));
-  const rows = [...m.target.querySelectorAll('tbody tr')].filter((tr) => tr.querySelector('td')).map((tr) => [...tr.children].map(text));
+  const rows = cardsOf(m.target);
   const flashes = rows.find((r) => r[0] === 'Flashes thrown');
   check('utility for another player: their own flashes thrown, and no value of A', flashes && flashes[1] === '99' && rows.filter((r) => r[1] !== '—').length === 1, JSON.stringify(rows));
   m.cleanup();
-}
-
-// M. utility baselines (P7): the fetched window-minus-baseline values of the utility rows, signed
-// in each row's format and coloured by its direction; a row with no delta reads "no baseline yet".
-console.log('M. utility baselines: fetched deltas in the baseline column, signed, coloured by direction');
-{
-  const prev = bindings.ProfileService.GetProfileScope;
-  bindings.ProfileService.GetProfileScope = () =>
-    Promise.resolve({ window: { matches: 1, winRate: null }, baseline: { matches: 1, winRate: null }, winRateDelta: null, cellDeltas: { career_flash_success_rate: 0.8, career_enemies_blinded_per_flash: 1.6, career_enemy_blind_time_per_flash: 6.108, career_utility_damage_per_round: 0, career_flash_assists: -1, career_blind_kills: 0, career_self_flashes: 0 } });
-  invalidate();
-  const m = await mountComponent(panels['profile-utility'], ctx(A));
-  await new Promise((r) => setTimeout(r, 0));
-  const table = m.target.querySelector('table');
-  const rows = [...table.querySelectorAll('tbody tr')].filter((tr) => tr.querySelector('td')).map((tr) => tr.children[tr.children.length - 1]);
-  const at = (title) => rows[[...table.querySelectorAll('tbody tr')].filter((tr) => tr.querySelector('td')).findIndex((tr) => tr.children[0].textContent === title)];
-  check('flash success rate baseline: +80 pts, favourable', text(at('Flash success rate')) === '+80 pts' && !!at('Flash success rate').querySelector('.cmp-good'), text(at('Flash success rate')));
-  check('enemies blinded per flash baseline: +1.60, favourable', text(at('Enemies blinded per flash')) === '+1.60' && !!at('Enemies blinded per flash').querySelector('.cmp-good'), text(at('Enemies blinded per flash')));
-  check('enemy blind time per flash baseline: +6.11 (two decimals)', text(at('Enemy blind time per flash')) === '+6.11', text(at('Enemy blind time per flash')));
-  check('flash assists baseline: -1, unfavourable (higher is better)', text(at('Flash assists')) === '-1' && !!at('Flash assists').querySelector('.cmp-bad'), text(at('Flash assists')));
-  check('utility damage per round: a zero delta reads 0.0 with no colour', text(at('Utility damage per round')) === '0.0' && !at('Utility damage per round').querySelector('span[class^="cmp-"]'), text(at('Utility damage per round')));
-  check('blind kills: a zero delta reads 0 with no colour', text(at('Blind kills')) === '0' && !at('Blind kills').querySelector('span[class^="cmp-"]'), text(at('Blind kills')));
-  check('a row with no delta (HE damage per HE) reads no baseline yet', text(at('HE damage per HE')) === 'no baseline yet', text(at('HE damage per HE')));
-  check('a thrown count (no P7 delta) reads no baseline yet', text(at('Smokes thrown')) === 'no baseline yet', text(at('Smokes thrown')));
-  m.cleanup();
-  bindings.ProfileService.GetProfileScope = prev;
-  invalidate();
 }
 
 // S. style (P3): the frequencies per round and the shares of a stated total, in their own formats.
@@ -878,14 +873,14 @@ console.log('S. style (P3): frequencies and shares, own format, the dash for an 
   check('style: the two DESIGN groups, labelled from the catalog', JSON.stringify(groups) === JSON.stringify(['Frequencies', 'Shares']), JSON.stringify(groups));
   const rows = [...table.querySelectorAll('tbody tr')].filter((tr) => tr.querySelector('td')).map((tr) => [...tr.children].map(text));
   check(
-    'style rows: each value in its own format; the absent utility-enabled share is the dash; a real zero shows 0%',
+    'style rows (all time, no basis column): each value in its own format; the absent utility-enabled share is the dash; a real zero shows 0%',
     JSON.stringify(rows) === JSON.stringify([
-      ['Opening attempts per round Per round', '50%', 'no baseline yet'],
-      ['Trade involvement per round Per round', '0.80', 'no baseline yet'],
-      ['Kill-after-death share Share of own kills', '30%', 'no baseline yet'],
-      ['Utility-enabled kill share Share of team kills', '—', 'no baseline yet'],
-      ['Damage share Share of team damage to enemies', '50%', 'no baseline yet'],
-      ['Assist share Share of team assists', '0%', 'no baseline yet'],
+      ['Opening attempts per round', '50%'],
+      ['Trade involvement per round', '0.80'],
+      ['Kill-after-death share', '30%'],
+      ['Utility-enabled kill share', '—'],
+      ['Damage share', '50%'],
+      ['Assist share', '0%'],
     ]),
     JSON.stringify(rows),
   );
@@ -903,29 +898,14 @@ console.log('S. style (P3): frequencies and shares, own format, the dash for an 
   m.cleanup();
 }
 
-// N. style baselines (P3): the fetched window-minus-baseline values of the style rows, signed
-// in each row's format and coloured by direction (higher is better); a row with no delta reads "no baseline yet".
-console.log('N. style baselines: fetched deltas in the baseline column, signed, coloured by direction');
+// N. style is all time (CR-131): no scope fetch, no baseline column; the panel reads the stored values only.
+console.log('N. style all time: no baseline column, no basis text, the stored values only');
 {
-  const prev = bindings.ProfileService.GetProfileScope;
-  bindings.ProfileService.GetProfileScope = () =>
-    Promise.resolve({ window: { matches: 1, winRate: null }, baseline: { matches: 1, winRate: null }, winRateDelta: null, cellDeltas: { career_opening_attempt_rate: 0.1, career_trade_involvement_per_round: -0.5, career_kill_after_death_share: 0, career_damage_share: -0.2, career_assist_share: 0.05 } });
-  invalidate();
   const m = await mountComponent(panels['profile-style'], ctx(A));
   await new Promise((r) => setTimeout(r, 0));
-  const table = m.target.querySelector('table');
-  const trs = [...table.querySelectorAll('tbody tr')].filter((tr) => tr.querySelector('td'));
-  // The metric cell holds the name and its basis (PF-09); the baseline is the last cell.
-  const at = (title) => trs[trs.findIndex((tr) => tr.children[0].textContent.startsWith(title))].children[2];
-  check('opening attempts baseline: +10 pts, favourable', text(at('Opening attempts per round')) === '+10 pts' && !!at('Opening attempts per round').querySelector('.cmp-good'), text(at('Opening attempts per round')));
-  check('trade involvement baseline: -0.50, unfavourable (higher is better)', text(at('Trade involvement per round')) === '-0.50' && !!at('Trade involvement per round').querySelector('.cmp-bad'), text(at('Trade involvement per round')));
-  check('kill-after-death baseline: a zero delta reads 0 with no colour', text(at('Kill-after-death share')) === '0' && !at('Kill-after-death share').querySelector('span[class^="cmp-"]'), text(at('Kill-after-death share')));
-  check('damage share baseline: -20 pts, unfavourable', text(at('Damage share')) === '-20 pts' && !!at('Damage share').querySelector('.cmp-bad'), text(at('Damage share')));
-  check('assist share baseline: +5 pts, favourable', text(at('Assist share')) === '+5 pts' && !!at('Assist share').querySelector('.cmp-good'), text(at('Assist share')));
-  check('utility-enabled share with no delta reads no baseline yet', text(at('Utility-enabled kill share')) === 'no baseline yet', text(at('Utility-enabled kill share')));
+  check('style all time: no baseline or basis text, and the All time line', !/baseline|Per round|Share of own|Share of team/.test(text(m.target)) && text(m.target).includes('All time'), text(m.target).slice(0, 160));
+  check('style all time: three columns are gone; the table has metric and value only', m.target.querySelectorAll('thead th').length === 2, String(m.target.querySelectorAll('thead th').length));
   m.cleanup();
-  bindings.ProfileService.GetProfileScope = prev;
-  invalidate();
 }
 
 // P6. economy: the round win rate, rounds and average equipment by buy class, in the order save, pistol, eco, force, full.

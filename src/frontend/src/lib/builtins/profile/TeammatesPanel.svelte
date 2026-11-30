@@ -1,13 +1,14 @@
 <script>
   import { ProfileBasis } from 'spectra/helpers';
-  import { S, DASH, fmt1, fmtMetric, fmtPercent, listPlayers, listedPlayers, loadThen, whileCurrent, splitTable, dimsOf, sortRows, toggleSortStack, SortTh, EmptyTableRow, MetricTd } from 'spectra/helpers';
+  import { S, DASH, fill, fmt1, fmtMetric, fmtPercent, listPlayers, listedPlayers, loadThen, whileCurrent, splitTable, dimsOf, sortRows, toggleSortStack, SortTh, EmptyTableRow, MetricTd } from 'spectra/helpers';
   // Teammates (builtin profile panel, DESIGN 5.15 P11; the matchups table moved to
   // MatchupsPanel, PF-11). Every number is a stored metric read for the context's
   // player: the round win rate with and without each teammate (keyed by partner).
   // The difference is the one view step PRODUCT.md allows: one subtraction of two
   // fetched values, for a combinatorial pair (teammate by teammate), labelled in the
   // title. Names come from the player list (listPlayers), the same name source the
-  // profile header and the Builder use.
+  // profile header and the Builder use. The table pages PAGE teammates at a time, the
+  // most-played partners first; the header sort orders the rows shown.
 
   let { spectra, context } = $props();
   const steamId = $derived(context.steamId);
@@ -16,6 +17,7 @@
   const WITHOUT = 'teammate_win_without';
   const TOGETHER = 'teammate_matches';
   const SEEDS = [WITH, WITHOUT, TOGETHER];
+  const PAGE = 10;
 
   const table = splitTable(() => ({ spectra, steamId, seeds: SEEDS }));
   const sweep = table.sweep;
@@ -70,8 +72,11 @@
     return rawValue(key, sid);
   }
 
-  // Every teammate with a shared match (a partner in any of the teammate reads).
-  const teammates = $derived(sortRows(dimsOf(reads, [WITH, WITHOUT, TOGETHER]), sortStack, valueOf));
+  // Every teammate with a shared match, ranked by the default rule; the page shows the
+  // first `shown` of them, and the header sort orders the rows shown.
+  const ranked = $derived(sortRows(dimsOf(reads, SEEDS), DEFAULT_SORT, valueOf));
+  let shown = $state(PAGE);
+  const teammates = $derived(sortRows(ranked.slice(0, shown), sortStack, valueOf));
   const signed = (v) => (v > 0 ? '+' : v < 0 ? '−' : '') + fmt1(Math.abs(v));
   const toneOf = (d) => (d == null || d === 0 ? '' : d > 0 ? 'cmp-good' : 'cmp-bad');
 
@@ -90,10 +95,10 @@
       <thead>
         <tr>
           <SortTh label={S.profilePanels.thTeammate} ariaSort={ariaSort('name')} active={sortKey === 'name'} desc={sortDesc} onclick={() => onSort('name')} />
+          <SortTh label={S.profilePanels.thMatchesTogether} cls="num" title={defs.get(TOGETHER)?.doc} ariaSort={ariaSort(TOGETHER)} active={sortKey === TOGETHER} desc={sortDesc} onclick={() => onSort(TOGETHER)} />
           <SortTh label={S.profilePanels.thWinWith} cls="num" title={defs.get(WITH)?.doc} ariaSort={ariaSort(WITH)} active={sortKey === WITH} desc={sortDesc} onclick={() => onSort(WITH)} />
           <SortTh label={S.profilePanels.thWinWithout} cls="num" title={defs.get(WITHOUT)?.doc} ariaSort={ariaSort(WITHOUT)} active={sortKey === WITHOUT} desc={sortDesc} onclick={() => onSort(WITHOUT)} />
           <SortTh label={S.profilePanels.thWinDiff} cls="num" title={S.profilePanels.diffTitle} ariaSort={ariaSort('diff')} active={sortKey === 'diff'} desc={sortDesc} onclick={() => onSort('diff')} />
-          <SortTh label={S.profilePanels.thMatchesTogether} cls="num" title={defs.get(TOGETHER)?.doc} ariaSort={ariaSort(TOGETHER)} active={sortKey === TOGETHER} desc={sortDesc} onclick={() => onSort(TOGETHER)} />
         </tr>
       </thead>
       <tbody>
@@ -101,12 +106,12 @@
           {@const d = diffOf(sid)}
           <tr>
             <td title={sid}>{nameOf(sid) || DASH}</td>
+            <MetricTd pres={cellFor(TOGETHER, sid)} format={cellFormat(TOGETHER)} chip={sweep.chip(defs.get(TOGETHER))} />
             <MetricTd pres={cellFor(WITH, sid)} format={cellFormat(WITH)} chip={sweep.chip(defs.get(WITH))} />
             <MetricTd pres={cellFor(WITHOUT, sid)} format={cellFormat(WITHOUT)} chip={sweep.chip(defs.get(WITHOUT))} />
             <td class="num" title={S.profilePanels.diffTitle}>
               {#if d == null}{DASH}{:else}<span class={toneOf(d)}>{signed(d)} {S.profilePanels.diffUnit}</span>{/if}
             </td>
-            <MetricTd pres={cellFor(TOGETHER, sid)} format={cellFormat(TOGETHER)} chip={sweep.chip(defs.get(TOGETHER))} />
           </tr>
         {:else}
           <EmptyTableRow colspan={5} {empty} text={S.profilePanels.noTeammates} chip={sweep.chip(empty?.def)} />
@@ -114,4 +119,17 @@
       </tbody>
     </table>
   </div>
+  {#if ranked.length > shown}
+    <div class="prof-more">
+      <button type="button" class="btn small" onclick={() => (shown += PAGE)}>{fill(S.profilePanels.loadMoreRows, { n: PAGE })}</button>
+    </div>
+  {/if}
 </div>
+
+<style>
+  .prof-more {
+    display: flex;
+    justify-content: center;
+    margin-top: 8px;
+  }
+</style>
