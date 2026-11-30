@@ -976,7 +976,7 @@ check('no total cell is summed: the group header rows carry only the weapon name
 console.log('M. duels (match 7)');
 const DUELS_SOURCE = readFileSync(resolve('src/lib/builtins/match/CombatDuels.svelte'), 'utf8');
 root = await mountPanel({ source: DUELS_SOURCE, context: MATCH, props: BACK });
-const [openTable, sideTable] = [...root.querySelectorAll('table')];
+const openTable = root.querySelector('table');
 // MA-11: ONE duel matrix with three views. The kill view is the default; the toggle (in tab order: kill,
 // killed-by, share) switches the matrix. Each view is read from the same table element after its click.
 const duelButtons = () => [...root.querySelectorAll('.comb-kinds button')];
@@ -1002,17 +1002,10 @@ check('openings: one row per human player (CT, T, no side), the stored rates, th
     ['Echo', '—', '—', '—', '—', '—', '—', '—', '—', '—', '—', '—', '—'],
   ]), JSON.stringify(openRows));
 
-// The openings by side: two rows per player (CT, then T), the stored attempts and deaths, a dash where absent.
-const sideRows = [...sideTable.querySelectorAll('tbody tr:not(.team-head)')].map((tr) => [...tr.children].map((td) => text(td)));
-check('openings by side: the CT and T labels, one row per side per player, the stored counts, dashes where absent',
-  JSON.stringify(headers(sideTable)) === JSON.stringify(['Name', 'Side', 'Attempts', 'Deaths']) &&
-  JSON.stringify(sideRows) === JSON.stringify([
-    ['Alpha', 'CT', '3', '1'], ['T', '2', '—'],
-    ['Bravo', 'CT', '1', '2'], ['T', '—', '2'],
-    ['Charlie', 'CT', '—', '1'], ['T', '4', '—'],
-    ['Delta', 'CT', '—', '—'], ['T', '—', '—'],
-    ['Echo', 'CT', '—', '—'], ['T', '—', '—'],
-  ]), JSON.stringify(headers(sideTable)) + ' ' + JSON.stringify(sideRows));
+check('the openings table is the only table before the duel grid (the by-side table is gone)',
+  root.querySelectorAll('table.openings-table').length === 1 && !root.querySelector('.openings-side-table') &&
+  root.querySelectorAll('table.duel-matrix').length === 1,
+  String(root.querySelectorAll('table').length));
 
 const matrixOf = (table) => {
   const head = [...table.querySelectorAll('thead th')].map((th) => text(th));
