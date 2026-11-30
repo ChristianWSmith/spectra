@@ -328,6 +328,13 @@ var builtinSeed = []struct {
 		rows:           8, wantAll: 0, wantLabels: eightLabels,
 	},
 	{
+		// Open +/-: the corpus's opening deaths are 0, so it equals the opening kills (3i).
+		name: "entry_plus_minus", expr: "SELECT ps.steam_id AS subject_key, '' AS dim, ps.entry_kills - ps.entry_deaths AS value FROM player_stats ps WHERE ps.match_id = :match_id AND ps.steam_id <> '' AND NOT is_bot_key(ps.steam_id)",
+		scope: "match", format: "int", shortName: "Open +/-",
+		interpretation: "Formula: sum(entry_kills) minus sum(entry_deaths) — opening kills minus opening deaths, addressed per player (no partition) — the scoreboard's Open +/- column, beside Open D.",
+		rows:           8, wantValues: []float64{3, 6, 9, 12, 15, 18, 21, 24}, wantLabels: eightLabels,
+	},
+	{
 		name: "best_streak", expr: "SELECT player_stats.steam_id AS subject_key, '' AS dim, player_stats.best_streak AS value FROM player_stats WHERE player_stats.match_id = :match_id AND player_stats.steam_id <> '' AND NOT is_bot_key(player_stats.steam_id)",
 		scope: "match", format: "int", shortName: "Streak",
 		interpretation: "longest streak (column absent → 0); one player_stats row per subject-match, so max == the stored value",
