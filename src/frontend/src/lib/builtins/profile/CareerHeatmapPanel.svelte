@@ -1,0 +1,60 @@
+<script>
+  import { S, HeatmapCard, getCareerHeatmap, listMapNames, whileCurrent } from 'spectra/helpers';
+  // Positioning (builtin profile panel): the context's player's career heatmap on ONE map,
+  // drawn by the shared heatmap card (components/HeatmapCard.svelte) that the Match Heatmaps
+  // tab also uses. The panel owns its map control: the profile scope (Matches, Map, Side)
+  // does not reach it, and its window and side are fixed to 'all' on the read. The map is
+  // required, so Generate stays disabled until one is picked. No region drill in v1.
+
+  let { spectra, context } = $props();
+  const steamId = $derived(context.steamId);
+
+  // The kinds the career raster's Go entry point takes (presence is out of scope for v1).
+  const KIND_GROUPS = [{ label: S.heatmaps.kindOverview, kinds: ['kills', 'deaths', 'damage'] }];
+
+  // The map names the profile's own map control lists (the same source as the scope's map).
+  let maps = $state([]);
+  let mapPick = $state('all');
+  $effect(() =>
+    whileCurrent((isCurrent) => {
+      listMapNames().then(
+        (names) => {
+          if (isCurrent()) maps = names || [];
+        },
+        (e) => spectra.report(e),
+      );
+    }),
+  );
+
+  // 'all' is the unpicked state: the card gets no map and Generate is blocked.
+  const map = $derived(mapPick === 'all' ? '' : mapPick);
+  const blockedHint = $derived(map ? '' : S.profiles.careerHeatmapNeedsMap);
+  // The viewstate key carries the map, so a raster drawn on one map never restores under another.
+  const key = $derived(`profile:${steamId}:positioning:${map}`);
+  const generate = (kind, filter) => getCareerHeatmap(steamId, 'all', map, 'all', kind, filter);
+</script>
+
+<div class="prof-positioning">
+  <h2>{S.profiles.positioningHeading}</h2>
+  <div class="toolbar prof-positioning-map">
+    <label class="field-label" for="prof-pos-map">{S.profiles.careerHeatmapMapLabel}</label>
+    <select class="input" id="prof-pos-map" bind:value={mapPick}>
+      <option value="all">{S.profiles.careerHeatmapMapPick}</option>
+      {#each maps as name (name)}
+        <option value={name}>{name}</option>
+      {/each}
+    </select>
+  </div>
+  <HeatmapCard
+    {spectra}
+    {map}
+    registryKey={key}
+    {generate}
+    showMap={!!map}
+    showTeam={false}
+    showPlayer={false}
+    kindGroups={KIND_GROUPS}
+    defaultKind="kills"
+    {blockedHint}
+  />
+</div>

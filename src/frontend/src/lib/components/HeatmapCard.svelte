@@ -30,6 +30,10 @@
   //   onRegion      (bbox, value, source, filter) => void, optional
   //   showMap       the radar, the floor selector, the zone table and the pack note
   //   showTeam      the team selector; showPlayer the player selector
+  //   kindGroups    the kind selector's groups (default: every kind; the Profile
+  //                 career raster passes only the kinds its Go entry point takes)
+  //   defaultKind   the kind a card starts on when it has no record
+  //   blockedHint   non-empty: Generate is disabled and this text says why
   let {
     spectra,
     map = '',
@@ -45,6 +49,9 @@
     showMap = false,
     showTeam = true,
     showPlayer = true,
+    kindGroups = KIND_GROUPS,
+    defaultKind = 'presence',
+    blockedHint = '',
   } = $props();
 
   // View-local controls AND the generated raster restore per registry key (the
@@ -56,7 +63,8 @@
   const heatKey = $derived(registryKey);
   // Deliberate ONE-TIME init capture (Svelte's state_referenced_locally fix): the
   // combined reseed/write-through $effect below owns every later key change.
-  const heatInit = () => ({ ...seed(registryKey, heatDefaults()), key: registryKey });
+  const cardDefaults = () => ({ ...heatDefaults(), kind: defaultKind });
+  const heatInit = () => ({ ...seed(registryKey, cardDefaults()), key: registryKey });
   const heatSeed = heatInit();
 
   let kind = $state(heatSeed.kind);
@@ -227,7 +235,7 @@
       // what was applied, so the old match's raster/controls can never
       // land under the new key.
       heatLastKey = k;
-      const s = seed(k, heatDefaults());
+      const s = seed(k, cardDefaults());
       kind = s.kind;
       player = s.player;
       team = s.team;
@@ -247,6 +255,7 @@
   // The heavy fetch fires only on Generate — never on control changes.
   // The generate run is a load the frame counts (spectra.track): the busy state is the frame's.
   function generateClick() {
+    if (blockedHint) return;
     return spectra.track(runGenerate());
   }
 
@@ -410,7 +419,7 @@
       <div class="heat-field">
         <label class="field-label" for="heat-kind">{S.heatmaps.kindLabel}</label>
         <select class="input" id="heat-kind" bind:value={kind}>
-          {#each KIND_GROUPS as group (group.label)}
+          {#each kindGroups as group (group.label)}
             <optgroup label={group.label}>
               {#each group.kinds as k (k)}
                 <option value={k}>{heatKindLabel(k)}</option>
@@ -529,7 +538,7 @@
         </span>
       {:else}
         <!-- Before the first run the reserved row says what to do, so the panel is not blank. -->
-        <span class="muted">{S.heatmaps.generatePrompt}</span>
+        <span class="muted">{blockedHint || S.heatmaps.generatePrompt}</span>
       {/if}
     </div>
 
@@ -564,7 +573,7 @@
           {S.heatmaps.saveImage}
         </button>
       {/if}
-      <button class="btn primary heat-generate" disabled={loading} onclick={generateClick}>
+      <button class="btn primary heat-generate" disabled={loading || !!blockedHint} onclick={generateClick}>
         <span class="codicon codicon-play" aria-hidden="true"></span>
         {loading ? S.heatmaps.generating : grid ? S.heatmaps.regenerate : S.heatmaps.generate}
       </button>

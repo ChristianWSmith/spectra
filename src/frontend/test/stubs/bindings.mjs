@@ -171,6 +171,8 @@ export const ProfileService = {
   GetProfileScope: rec('GetProfileScope'),
   // The Profile clutch situation list (ClutchesPanel, services.getProfileClutches).
   GetProfileClutches: rec('GetProfileClutches'),
+  // The Profile's Positioning raster (services.getCareerHeatmap).
+  GetCareerHeatmap: rec('GetCareerHeatmap'),
 };
 export const VoiceService = {
   // Voice index reads (the read-cache tests drive these).

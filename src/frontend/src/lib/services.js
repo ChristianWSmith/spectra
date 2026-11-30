@@ -678,6 +678,12 @@ export function getUtility(matchId) {
 }
 export function getHeatmap(matchId, kind, filter) { return AnalyticsService.GetHeatmap(matchId, kind, filter || {}); }
 export function getHeatmapKD(matchId, filter) { return AnalyticsService.GetHeatmapKD(matchId, filter); }
+// getCareerHeatmap is the Profile's Positioning raster: one player's events over the
+// career on ONE map (ProfileService.GetCareerHeatmap). Wrapped in runWork('heatmap') as
+// the match generate is (the heatmap source is busy while it runs). map must be a map name.
+export function getCareerHeatmap(steamId, window, map, side, kind, filter) {
+  return runWork('heatmap', ProfileService.GetCareerHeatmap(steamId, window, map, side, kind, filter || {}));
+}
 export function listSavedFilters() { return AnalyticsService.ListSavedFilters(); }
 export function saveFilter(name, scope, filterJson) { return AnalyticsService.SaveFilter(name, scope, filterJson); }
 export function deleteSavedFilter(id) { return AnalyticsService.DeleteSavedFilter(id); }
