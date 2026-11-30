@@ -1,33 +1,13 @@
 <script>
   import { ProfileLink } from 'spectra/helpers';
-  import { sideSwitchesOf, openRow, CONTROL_SELECTOR, loadForMatch, S } from 'spectra/helpers';
-  import { SQL_ROSTER, SQL_SWITCHES, STATE_WORD, readUnit, cellText, kdaText } from 'spectra/helpers';
-  import { isSteam } from 'spectra/helpers';
+  import { loadForMatch, S, SQL_ROSTER, readUnit, STATE_WORD, isSteam } from 'spectra/helpers';
+  import { SQL_TEAMS, namesOf, rosterOf, cellValue, cellText, sortRows, DASH, teamClass } from 'spectra/helpers';
   import { LoadBox } from 'spectra/helpers';
-  import { SQL_TEAMS, namesOf, rosterOf, cellValue, sortRows, DASH, teamClass } from 'spectra/helpers';
 
-  // Match overview cards: the five identity metrics of the match, one card
-  // each, in their default order (top fragger, best ADR, most util, entry
-  // opens, most MVPs). A card with no pool shows nothing (never a name).
+  // The Overview: the big picture of the match. Its one block of stats is the top players, each
+  // card a player picked by the z-score over the favourable stats below, then the rosters.
   let { spectra, context, back = '' } = $props();
 
-  const CARDS = [
-    { metric: 'top_fragger', label: S.match.cardTopFragger },
-    { metric: 'best_adr', label: S.match.cardBestAdr },
-    { metric: 'most_util', label: S.match.cardMostUtil },
-    { metric: 'entry_opens', label: S.match.cardEntryOpens },
-    { metric: 'most_mvps', label: S.match.cardMostMvps },
-  ];
-
-  // The stage-1 match summary: the top players by plus-minus, then ADR. Every number is a
-  // stored metric; this view only orders, groups, pages and formats them.
-  const TOP_PLAYERS = 3;
-  // The top players' order: plus-minus descending, ADR descending on ties. sortRows
-  // applies the stack's last entry as the primary key.
-  const TOP_ORDER = [
-    { key: 'adr', desc: true },
-    { key: 'plusMinus', desc: true },
-  ];
   // The player cards' favourable metrics: each z is the stored match z-score (the
   // favourable sign is in the metric), and metric is the base value the card shows.
   const Z_METRICS = [
@@ -40,66 +20,19 @@
     { z: 'match_trade_rate_z', metric: 'trade_rate', label: S.match.summaryMetricTrade, format: 'percent' },
     { z: 'match_clutch_wins_z', metric: 'match_clutch_wins', label: S.match.summaryClutchWins, format: 'int' },
   ];
+  // The top players: five cards, ranked by the sum of their stored favourable z-scores (the
+  // sum is the player's z over the favourable stats); ADR breaks ties.
+  const TOP_PLAYERS = 5;
+  const TOP_ORDER = [
+    { key: 'adr', desc: true },
+    { key: 'zSum', desc: true },
+  ];
+  // The metrics a card shows: the two favourable ones with the largest z-score.
   const FAVOURABLE = 2;
+  // Before the data: one held, spinning card per top-player slot, so the row already has its space.
+  const HELD = Array.from({ length: TOP_PLAYERS }, (_, i) => i);
 
-  let cards = $state([]);
-  let ready = $state(false);
   let summary = $state(null);
-
-  async function load(matchId) {
-    if (matchId == null) return { cards: [], switches: 0 };
-    const [roster, switchRows, kills, deaths, assists, adr, util, opens, mvps] = await Promise.all([
-      spectra.query(SQL_ROSTER),
-      spectra.query(SQL_SWITCHES),
-      readUnit(spectra, 'kills'),
-      readUnit(spectra, 'deaths'),
-      readUnit(spectra, 'assists'),
-      readUnit(spectra, 'adr'),
-      readUnit(spectra, 'utility_damage'),
-      readUnit(spectra, 'entry_kills'),
-      readUnit(spectra, 'mvps'),
-    ]);
-    const switches = sideSwitchesOf(switchRows);
-    const who = new Map(roster.rows.map((r) => [r[0], { name: r[1], side: r[2] }]));
-    const out = [];
-    const reads = await spectra.readMetrics(CARDS.map((c) => c.metric));
-    for (const card of CARDS) {
-      const m = reads.get(card.metric);
-      if (m.state === 'no-data') continue;
-      let steam = null;
-      let value = '';
-      if (m.state === 'fresh') {
-        const row = m.rows[0];
-        if (!row || !who.has(row.valueKey)) continue;
-        steam = row.valueKey;
-        if (card.metric === 'top_fragger') {
-          value = kdaText(kills, deaths, assists, steam);
-        } else if (card.metric === 'best_adr') {
-          value = cellText(adr, steam, 'float1');
-        } else if (card.metric === 'most_util') {
-          value = cellText(util, steam, 'int');
-        } else if (card.metric === 'entry_opens') {
-          value = cellText(opens, steam, 'int');
-        } else {
-          value = cellText(mvps, steam, 'int');
-        }
-      } else {
-        value = STATE_WORD[m.state] || m.state;
-      }
-      const person = steam ? who.get(steam) : null;
-      out.push({
-        key: card.metric,
-        label: card.label,
-        value,
-        steam,
-        name: person ? person.name : '',
-        side: person ? person.side : '',
-        state: m.state,
-        title: m.error || '',
-      });
-    }
-    return { cards: out, switches };
-  }
 
   // The lobby's largest stored value of one base metric (the bar's full length); null when the
   // read is not fresh or holds no number.
@@ -115,10 +48,9 @@
 
   async function loadSummary(matchId) {
     if (matchId == null) return null;
-    const [teamRows, roster, plusMinus, adr, ...units] = await Promise.all([
+    const [teamRows, roster, adr, ...units] = await Promise.all([
       spectra.query(SQL_TEAMS),
       spectra.query(SQL_ROSTER),
-      readUnit(spectra, 'plus_minus'),
       readUnit(spectra, 'adr'),
       ...Z_METRICS.map((c) => readUnit(spectra, c.z)),
       ...Z_METRICS.map((c) => readUnit(spectra, c.metric)),
@@ -127,14 +59,17 @@
     const zUnits = units.slice(0, Z_METRICS.length);
     const baseUnits = units.slice(Z_METRICS.length);
     const candidates = rosterOf(roster.rows)
-      .map((p) => ({
-        steam: p.steamId,
-        name: p.name,
-        side: p.side,
-        plusMinus: cellValue(plusMinus, p.steamId),
-        adr: cellValue(adr, p.steamId),
-      }))
-      .filter((p) => p.plusMinus != null);
+      .map((p) => {
+        const zs = zUnits.map((u) => cellValue(u, p.steamId)).filter((z) => z != null);
+        return {
+          steam: p.steamId,
+          name: p.name,
+          side: p.side,
+          zSum: zs.length ? zs.reduce((a, b) => a + b, 0) : null,
+          adr: cellValue(adr, p.steamId),
+        };
+      })
+      .filter((p) => p.zSum != null);
     const lobbyMax = baseUnits.map(lobbyMaxOf);
     const top = sortRows(candidates, TOP_ORDER, (k, p) => p[k]).slice(0, TOP_PLAYERS).map((p) => {
       // The two favourable metrics with the largest z-score; a z of zero or below is not favourable.
@@ -149,31 +84,22 @@
           value: cellText(baseUnits[i], p.steam, c.format),
           pct: v != null && max > 0 ? Math.min(100, Math.max(0, (v / max) * 100)) : null,
         };
-      })
-        .filter((f) => f.z != null && f.z > 0);
+      }).filter((f) => f.z != null && f.z > 0);
+      const ranked = sortRows(favs, [{ key: 'z', desc: true }], (k, f) => f[k]).slice(0, FAVOURABLE);
       return {
         steam: p.steam,
         name: p.name,
         side: p.side,
         team: p.side === 'ct' ? names.ct || S.match.summaryTeam1 : names.t || S.match.summaryTeam2,
-        favs: sortRows(favs, [{ key: 'z', desc: true }], (k, f) => f[k]).slice(0, FAVOURABLE),
+        // Every card shows the same number of metric rows: a missing one is an empty row.
+        favs: Array.from({ length: FAVOURABLE }, (_, i) => ranked[i] ?? null),
       };
     });
-    const topState = plusMinus.state === 'fresh' ? DASH : cellText(plusMinus, '', 'int');
+    // The text when no card shows: the state of the first z-score read that is not fresh, else a dash.
+    const bad = zUnits.find((u) => u.state !== 'fresh');
+    const topState = bad ? STATE_WORD[bad.state] || bad.state : DASH;
     return { top, topState };
   }
-
-  $effect(
-    loadForMatch(
-      () => context.matchId,
-      load,
-      (res) => {
-        cards = res.cards;
-        ready = true;
-      },
-      (e) => spectra.report(e),
-    ),
-  );
 
   $effect(
     loadForMatch(
@@ -185,42 +111,19 @@
       (e) => spectra.report(e),
     ),
   );
-
-  const follow = (steam) => spectra.followPlayer(steam, back);
 </script>
 
 <section class="match-overview">
-  <div class="stat-grid">
-    {#if ready}
-      {#each cards as c (c.key)}
-        <LoadBox tag="div" class="stat-box" busy={spectra.busy} name="match-overview-card" key={c.key}>
-          <div
-            class="stat-cell"
-            role="button"
-            tabindex="0"
-            title={c.title || undefined}
-            {...openRow(() => c.steam && follow(c.steam), { ignore: CONTROL_SELECTOR, enterOnly: true })}
-          >
-            <span class="field-label">{c.label}</span>
-            <span class="stat-value">{c.value}</span>
-            <span class="stat-sub">
-              {#if c.steam && isSteam(c.steam)}
-                <ProfileLink steam={c.steam} name={c.name} nav={spectra.navigate} variant="name-link" stopRow />
-              {:else}
-                {c.name}
-              {/if}
-            </span>
-          </div>
-        </LoadBox>
-      {/each}
-    {:else}
-      <!-- Before the data: one held, spinning card per identity metric, so the grid already has its space. -->
-      {#each CARDS as card (card.metric)}
-        <LoadBox tag="div" class="stat-box" busy name="match-overview-card" key=""></LoadBox>
-      {/each}
-    {/if}
-  </div>
-  {#if summary}
+  {#if !summary}
+    <div class="match-summary">
+      <h3 class="match-summary-head">{S.match.summaryTopHead}</h3>
+      <div class="match-summary-cards">
+        {#each HELD as i (i)}
+          <LoadBox tag="div" class="match-summary-card" busy name="match-overview-card" key=""></LoadBox>
+        {/each}
+      </div>
+    </div>
+  {:else}
     <div class="match-summary">
       <h3 class="match-summary-head">{S.match.summaryTopHead}</h3>
       {#if summary.top.length}
@@ -235,18 +138,20 @@
                 {/if}
                 <span class="match-summary-team {teamClass(p.side)}">{p.team}</span>
               </div>
-              {#if p.favs.length}
-                <ul class="match-summary-favs">
-                  {#each p.favs as f (f.key)}
-                    <li>
+              <ul class="match-summary-favs">
+                {#each p.favs as f, i (i)}
+                  <li>
+                    {#if f}
                       <span>{f.label} {f.value}</span>
                       {#if f.pct != null}
                         <span class="match-summary-bar" aria-hidden="true"><span style="width: {f.pct}%"></span></span>
                       {/if}
-                    </li>
-                  {/each}
-                </ul>
-              {/if}
+                    {:else}
+                      <span>&nbsp;</span>
+                    {/if}
+                  </li>
+                {/each}
+              </ul>
             </div>
           {/each}
         </div>
@@ -279,18 +184,31 @@
     margin: 0.75rem 0 0.25rem;
     font-size: 1rem;
   }
+  /* Five equal cards in one row; two to a row on a phone. */
   .match-summary-cards {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
+    grid-template-columns: repeat(5, minmax(0, 1fr));
     gap: 0.5rem;
   }
+  @media (max-width: 640px) {
+    .match-summary-cards {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
   .match-summary-card {
-    border: 1px solid currentColor;
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    box-sizing: border-box;
+    min-width: 0;
+    border: 1px solid var(--border);
     border-radius: 0.375rem;
     padding: 0.5rem;
+    background: var(--panel);
   }
   .match-summary-card-head {
     font-weight: 600;
+    overflow-wrap: anywhere;
   }
   .match-summary-team {
     display: block;
@@ -298,9 +216,12 @@
     font-size: 0.85em;
   }
   .match-summary-favs {
-    margin: 0.25rem 0 0;
+    margin: 0.35rem 0 0;
     padding: 0;
     list-style: none;
+  }
+  .match-summary-favs li {
+    min-height: 2.6rem;
   }
   .match-summary-bar {
     display: block;
