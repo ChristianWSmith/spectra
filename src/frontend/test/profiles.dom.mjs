@@ -879,12 +879,28 @@ console.log(
   await sleep(140); // mount + getProfile + listMetrics + the career read
   const j1Cells = [...j1.querySelectorAll('.stat-grid.prof-stats .stat-cell')];
   const j1Labels = j1Cells.map((c) => labelText(c.querySelector('.field-label')));
-  // Cell links (DESIGN 5.5): KPR/DPR, win rate and KAST open the P2 trend; K/D-ADR (P9),
-  // openings (P4) and clutch (P5) have no section yet, so they are not buttons.
+  // Cell links (DESIGN 5.5): KPR/DPR, win rate and KAST open the P2 trend; openings and
+  // clutch switch to Key moments (PF-03); K/D-ADR (P9) has no section yet, so it is not a button.
   check(
-    'only the cells whose section exists (KPR/DPR, win, KAST → trend) are buttons',
-    JSON.stringify(j1Cells.map((c) => c.tagName === 'BUTTON')) === JSON.stringify([true, false, true, true, false, false]),
+    'only the cells whose section exists (KPR/DPR, win, KAST → trend; openings, clutch → moments) are buttons',
+    JSON.stringify(j1Cells.map((c) => c.tagName === 'BUTTON')) === JSON.stringify([true, false, true, true, true, true]),
     JSON.stringify(j1Cells.map((c) => c.tagName)),
+  );
+  // PF-03: the clutch tile switches the surface to the Key moments tab through the tab setter.
+  const navCalls = [];
+  const jTabTarget = document.createElement('div');
+  document.body.appendChild(jTabTarget);
+  mount(profileMod.default, {
+    target: jTabTarget,
+    props: { steamId: '76561198000000001', nav: (h) => navCalls.push(String(h)) },
+  });
+  await sleep(140);
+  const j2Clutch = [...jTabTarget.querySelectorAll('.stat-grid.prof-stats .stat-cell')].find((c) => c.querySelector('.field-label')?.textContent.includes(P1_LABELS[5]));
+  j2Clutch?.click();
+  check(
+    'the clutch tile switches the surface to the Key moments tab (tab=moments)',
+    navCalls.some((h) => /[?&]tab=moments\b/.test(h)),
+    JSON.stringify(navCalls),
   );
   check(
     'the six cells render in DESIGN 5.5 order (KPR/DPR, K/D/ADR, Win %, KAST, opening, clutch)',

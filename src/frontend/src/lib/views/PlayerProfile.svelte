@@ -212,7 +212,7 @@
            stands instead). A placed view replaces the tabs' panels. -->
       <SurfaceView surface="profile-view" context={profileContext} {nav}>
         {#snippet fallback()}
-          <ComponentFrame component={ProfileView} props={{ tab }} context={profileContext} {nav} />
+          <ComponentFrame component={ProfileView} props={{ tab, onTab: setTab }} context={profileContext} {nav} />
         {/snippet}
       </SurfaceView>
     </div>

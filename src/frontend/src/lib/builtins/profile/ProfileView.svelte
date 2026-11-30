@@ -6,11 +6,12 @@
   // nothing itself: each panel reads the context it inherits (steamId) through its
   // own read API. The header, the player picker and the profile load stay hardcoded
   // in the surface (PlayerProfile.svelte).
-  let { spectra, tab = 'overview' } = $props();
+  // onTab: the surface's tab setter (PlayerProfile), handed to the Career panel.
+  let { spectra, tab = 'overview', onTab = null } = $props();
 </script>
 
 {#if tab === 'overview'}
-  <spectra.Child name="profile-career" />
+  <spectra.Child name="profile-career" props={{ onTab }} />
   <spectra.Child name="profile-trend" />
 {:else if tab === 'combat'}
   <spectra.Child name="profile-aim" />

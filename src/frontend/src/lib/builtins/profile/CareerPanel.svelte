@@ -13,7 +13,9 @@
   // sign and the cell's declared direction (catalog p1Better). A cell with no live
   // baseline (its delta is NULL or absent from cellDeltas) reads "no baseline yet".
 
-  let { spectra, context } = $props();
+  // onTab (ProfileView, via PlayerProfile's setTab): switches the surface's tab. The
+  // Opening and Clutch cells use it to open Key moments; without it they draw no link.
+  let { spectra, context, onTab = null } = $props();
   const steamId = $derived(context.steamId);
 
   // The sparkline window: the last matches of the fetched series (the series is oldest first).
@@ -25,9 +27,10 @@
   // `parts` are value metrics (KPR and DPR share a cell). `sample` is the count
   // metric behind the value; `line` picks its sample wording. `spark` lists the
   // per-match metric behind each part's sparkline, in part order. `trend` marks a
-  // cell whose section (P2 trend) exists: a click opens it. The sections for
-  // P4 (openings), P5 (clutch) and P9 (K/D, ADR) do not exist yet, so those
-  // cells are not links. A cell is left out when the catalog lacks any of its metrics.
+  // cell whose section (P2 trend) exists: a click opens it. `tab` marks a cell whose
+  // section sits on another tab (Opening and Clutch on Key moments): a click switches
+  // to it. The section for P9 (K/D, ADR) does not exist yet, so that cell is not a link.
+  // A cell is left out when the catalog lacks any of its metrics.
   // The favourable direction of each cell metric: a 'higher' cell is favourable
   // when its baseline delta rises, a 'lower' cell (DPR) when it falls. Declared in the catalog.
   const BETTER = {
@@ -45,8 +48,8 @@
     { key: 'kd-adr', label: 'p1LabelKdAdr', parts: ['career_kd', 'career_adr'], sample: 'career_matches', line: 'matches', trend: false, spark: ['kd', 'adr'] },
     { key: 'win', label: 'p1LabelWin', parts: ['win_pct'], sample: 'career_matches', line: 'win', trend: true, spark: ['match_won'] },
     { key: 'kast', label: 'p1LabelKast', parts: ['career_kast'], sample: 'career_matches', line: 'matches', trend: true, spark: ['kast'] },
-    { key: 'opening', label: 'p1LabelOpening', parts: ['career_opening_rate'], sample: 'career_openings', line: 'openings', trend: false, spark: ['opening_success_rate'] },
-    { key: 'clutch', label: 'p1LabelClutch', parts: ['career_clutch_win_rate'], sample: 'career_clutches', line: 'clutches', trend: false, spark: ['match_clutch_win_rate'] },
+    { key: 'opening', label: 'p1LabelOpening', parts: ['career_opening_rate'], sample: 'career_openings', line: 'openings', trend: false, tab: 'moments', spark: ['opening_success_rate'] },
+    { key: 'clutch', label: 'p1LabelClutch', parts: ['career_clutch_win_rate'], sample: 'career_clutches', line: 'clutches', trend: false, tab: 'moments', spark: ['match_clutch_win_rate'] },
     // The ADR spread (DESIGN 4.13): the per-match standard deviation and its share of the mean, both fetched.
     { key: 'adr-spread', label: 'p1LabelAdrSpread', parts: ['career_adr_sigma', 'career_adr_spread_share'], sample: 'career_matches', line: 'matches', trend: false, spark: [] },
   ];
@@ -71,6 +74,10 @@
   // set from the cell yet: the picker keeps its own pick.
   function openTrend() {
     document.getElementById('prof-trend')?.scrollIntoView({ block: 'center' });
+  }
+  // Switches the surface to the tab that holds a cell's section.
+  function openTab(key) {
+    onTab?.(key);
   }
 
   let defs = $state([]);
@@ -216,6 +223,7 @@
         baseline,
         baselineLine: c.key !== 'win',
         trend: c.trend,
+        tab: c.tab ?? null,
       });
     }
     return out;
@@ -232,7 +240,7 @@
         label={cell.label}
         labelTitle={cell.doc}
         title={cell.title}
-        onclick={cell.trend ? openTrend : null}
+        onclick={cell.tab ? () => openTab(cell.tab) : cell.trend ? openTrend : null}
       >
         {#snippet valueSlot()}
           {#each cell.parts as part, i (part.name)}
