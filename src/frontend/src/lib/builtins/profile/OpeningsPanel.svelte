@@ -1,5 +1,5 @@
 <script>
-  import { S, DASH, fmtDate, fmtMetric, fmtPercent, indexBy, loadThen, whileCurrent, liveMetrics, splitTable, loadProfile, readCell, MetricTd, EmptyTableRow, openMatch, openRow } from 'spectra/helpers';
+  import { S, DASH, fill, fmtDate, fmtMetric, fmtPercent, indexBy, loadThen, whileCurrent, liveMetrics, splitTable, loadProfile, readCell, MetricCell, MetricTd, StatCard, EmptyTableRow, openMatch, openRow } from 'spectra/helpers';
   // Openings (builtin profile panel, DESIGN 5.8 P4). The headline table reads the
   // career opening rates (profile scope) for the context's player. The per-match
   // table reads the stored match-scope opening rates, one row per match of the
@@ -73,49 +73,30 @@
     return readCell(matchDefs.get(name), matchReads.get(h.matchId)?.get(name), liveSweep.progress);
   }
 
-  // DESIGN 5.16: 25 rows per page, the same pager as History. The page slices the
-  // rows already fetched (no read of its own); the current page is clamped when the
-  // list shrinks.
-  const PAGE_SIZE = 25;
-  let page = $state(0);
-  const pageCount = $derived(Math.max(1, Math.ceil(history.length / PAGE_SIZE)));
-  const current = $derived(Math.min(page, pageCount - 1));
-  const shown = $derived(history.slice(current * PAGE_SIZE, (current + 1) * PAGE_SIZE));
+  // The per-match table pages PAGE matches at a time (the load button adds the next
+  // PAGE). The rows are already fetched; the page only slices them.
+  const PAGE = 10;
+  let shown = $state(PAGE);
+  const rows = $derived(history.slice(0, shown));
 </script>
 
 <div class="prof-openings">
   <h2>{S.profilePanels.openingsHeading}</h2>
-  <div class="table-scroll">
-    <table class="data-table">
-      <thead>
-        <tr>
-          <th scope="col">{S.profilePanels.thOpeningMetric}</th>
-          <th scope="col" class="num">{S.profilePanels.thOpeningValue}</th>
-        </tr>
-      </thead>
-      <tbody>
-        {#each HEADLINE as name (name)}
-          <tr>
-            <td title={defs.get(name)?.doc}>{defs.get(name)?.title || name}</td>
-            <MetricTd
-              pres={cellFor(name, '')}
-              format={cellFormat(name)}
-              chip={sweep.chip(defs.get(name))}
-            />
-          </tr>
-        {/each}
-        {#each SIDES as side (side.key)}
-          <tr>
-            <td title={defs.get(SIDE_METRIC)?.doc}>{S.fill(S.profilePanels.openingAttemptsSide, { side: side.label })}</td>
-            <MetricTd
-              pres={cellFor(SIDE_METRIC, side.key)}
-              format={cellFormat(SIDE_METRIC)}
-              chip={sweep.chip(defs.get(SIDE_METRIC))}
-            />
-          </tr>
-        {/each}
-      </tbody>
-    </table>
+  <div class="prof-cards">
+    {#each HEADLINE as name (name)}
+      <StatCard label={defs.get(name)?.title || name} labelTitle={defs.get(name)?.doc} title={defs.get(name)?.doc}>
+        {#snippet valueSlot()}
+          <MetricCell pres={cellFor(name, '')} format={cellFormat(name)} chip={sweep.chip(defs.get(name))} />
+        {/snippet}
+      </StatCard>
+    {/each}
+    {#each SIDES as side (side.key)}
+      <StatCard label={fill(S.profilePanels.openingAttemptsSide, { side: side.label })} labelTitle={defs.get(SIDE_METRIC)?.doc} title={defs.get(SIDE_METRIC)?.doc}>
+        {#snippet valueSlot()}
+          <MetricCell pres={cellFor(SIDE_METRIC, side.key)} format={cellFormat(SIDE_METRIC)} chip={sweep.chip(defs.get(SIDE_METRIC))} />
+        {/snippet}
+      </StatCard>
+    {/each}
   </div>
 
   <h2>{S.profilePanels.openingsByMatchHeading}</h2>
@@ -130,7 +111,7 @@
         </tr>
       </thead>
       <tbody>
-        {#each shown as h, i (i)}
+        {#each rows as h, i (i)}
           <tr
             class="clickable"
             tabindex="0"
@@ -152,11 +133,27 @@
       </tbody>
     </table>
   </div>
-  {#if pageCount > 1}
-    <nav class="pager" aria-label={S.profiles.historyPagerAria}>
-      <button type="button" disabled={current === 0} onclick={() => (page = current - 1)}>{S.profiles.historyPrev}</button>
-      <span class="muted">{S.fill(S.profiles.historyPageOf, { n: current + 1, total: pageCount })}</span>
-      <button type="button" disabled={current >= pageCount - 1} onclick={() => (page = current + 1)}>{S.profiles.historyNext}</button>
-    </nav>
+  {#if history.length > shown}
+    <div class="prof-more">
+      <button type="button" class="btn small" onclick={() => (shown += PAGE)}>{fill(S.profilePanels.loadMoreRows, { n: PAGE })}</button>
+    </div>
   {/if}
 </div>
+
+<style>
+  .prof-cards {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 10px;
+  }
+  .prof-cards :global(.stat-cell) {
+    flex: 0 1 auto;
+    min-width: 150px;
+  }
+  .prof-more {
+    display: flex;
+    justify-content: center;
+    margin-top: 8px;
+  }
+</style>

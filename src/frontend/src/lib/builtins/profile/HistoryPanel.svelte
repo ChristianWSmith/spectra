@@ -1,6 +1,5 @@
 <script>
-  import { ProfileBasis } from 'spectra/helpers';
-  import { openMatch, indexBy, DASH, loadThen, whileCurrent, openRow, liveMetrics, fmt1, fmtDate, fmtInt, fmtMetric, S } from 'spectra/helpers';
+  import { fill, openMatch, indexBy, DASH, loadThen, whileCurrent, openRow, liveMetrics, fmt1, fmtDate, fmtInt, fmtMetric, S } from 'spectra/helpers';
   // Match history (builtin profile panel), most recent first. The match rows
   // (import date, map, result, score, starting side) are the player's recorded
   // history. The K/D/A, ADR and KAST cells are stored match-scope metrics read
@@ -73,18 +72,15 @@
     return { first: h.scoreCT, second: h.scoreT, title: '' };
   }
 
-  // DESIGN 5.16: 25 rows per page. The page slices the rows already fetched
-  // (no read of its own); the current page is clamped when the history shrinks.
-  const PAGE_SIZE = 25;
-  let page = $state(0);
-  const pageCount = $derived(Math.max(1, Math.ceil(history.length / PAGE_SIZE)));
-  const current = $derived(Math.min(page, pageCount - 1));
-  const shown = $derived(history.slice(current * PAGE_SIZE, (current + 1) * PAGE_SIZE));
+  // The table pages PAGE matches at a time (the load button adds the next PAGE). The
+  // rows are already fetched; the page only slices them.
+  const PAGE = 10;
+  let shown = $state(PAGE);
+  const rows = $derived(history.slice(0, shown));
 </script>
 
 <div>
-  <h2>{S.profiles.matchHistoryPrefix}<span class="muted">{S.profiles.historyWindow}</span></h2>
-  <ProfileBasis text={S.profiles.basisHistory} />
+  <h2>{S.profiles.matchHistoryHeading}</h2>
   <div class="table-scroll">
     <table class="data-table">
       <thead>
@@ -99,7 +95,7 @@
         </tr>
       </thead>
       <tbody>
-        {#each shown as h, i (i)}
+        {#each rows as h, i (i)}
           {@const k = kda(h)}
           {@const sc = scoreCells(h)}
           {@const adr = stored(h, 'adr')}
@@ -139,11 +135,17 @@
       </tbody>
     </table>
   </div>
-  {#if pageCount > 1}
-    <nav class="pager" aria-label={S.profiles.historyPagerAria}>
-      <button type="button" disabled={current === 0} onclick={() => (page = current - 1)}>{S.profiles.historyPrev}</button>
-      <span class="muted">{S.fill(S.profiles.historyPageOf, { n: current + 1, total: pageCount })}</span>
-      <button type="button" disabled={current >= pageCount - 1} onclick={() => (page = current + 1)}>{S.profiles.historyNext}</button>
-    </nav>
+  {#if history.length > shown}
+    <div class="prof-more">
+      <button type="button" class="btn small" onclick={() => (shown += PAGE)}>{fill(S.profilePanels.loadMoreRows, { n: PAGE })}</button>
+    </div>
   {/if}
 </div>
+
+<style>
+  .prof-more {
+    display: flex;
+    justify-content: center;
+    margin-top: 8px;
+  }
+</style>

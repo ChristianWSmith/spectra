@@ -703,7 +703,7 @@ const MATCH_STAMPS = {
   7: '2026-11-01T12:00:00Z', 8: '2026-11-02T12:00:00Z', 9: '2026-11-03T12:00:00Z',
   10: '2026-11-04T12:00:00Z', 11: '2026-11-05T12:00:00Z', 12: '2026-11-12T12:00:00Z',
 };
-bindings.handlers.GetMatch = (id) => (MATCH_STAMPS[id] ? { id, extractedAt: MATCH_STAMPS[id] } : null);
+bindings.handlers.GetMatch = (id) => (MATCH_STAMPS[id] ? { id, map: 'de_dust2', extractedAt: MATCH_STAMPS[id] } : null);
 // The card's date is the locale date-time the existing formatter shows (fmtDate's options).
 const shownDate = (iso) => new Date(iso).toLocaleString(undefined, { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
 {
@@ -718,19 +718,19 @@ const shownDate = (iso) => new Date(iso).toLocaleString(undefined, { year: 'nume
     text(c.querySelector('.prof-record-date')),
   ]);
   check(
-    'five record cards: the metric title, the value, the match id and its import date; the holder is the caption, once',
+    'five record cards: the metric title, the value, the match map and its import date',
     JSON.stringify(shown) === JSON.stringify([
-      ['Most kills in a match', '17', '7', shownDate(MATCH_STAMPS[7])],
-      ['Highest K/D in a match', '3.50', '8', shownDate(MATCH_STAMPS[8])],
-      ['Most clutch wins in a match', '4', '9', shownDate(MATCH_STAMPS[9])],
-      ['Longest win streak', '9', '10', shownDate(MATCH_STAMPS[10])],
-      ['Highest opening success in a match', '60%', '11', shownDate(MATCH_STAMPS[11])],
+      ['Most kills in a match', '17', 'de_dust2', shownDate(MATCH_STAMPS[7])],
+      ['Highest K/D in a match', '3.50', 'de_dust2', shownDate(MATCH_STAMPS[8])],
+      ['Most clutch wins in a match', '4', 'de_dust2', shownDate(MATCH_STAMPS[9])],
+      ['Longest win streak', '9', 'de_dust2', shownDate(MATCH_STAMPS[10])],
+      ['Highest opening success in a match', '60%', 'de_dust2', shownDate(MATCH_STAMPS[11])],
     ]),
     JSON.stringify(shown),
   );
-  check('the holder is shown once, as the Records caption', text(m.target.querySelector('.prof-records-holder')) === 'Held by amy' && !m.target.querySelector('.prof-record-holder'));
+  check('no holder caption and no all-time basis line on Records', !/Held by|All time/.test(text(m.target)) && !m.target.querySelector('.prof-basis'), text(m.target).slice(0, 120));
   const link = cells[0].querySelector('.prof-record-match button');
-  check('the match id is a button that opens that match', !!link && link.textContent === '7' && link.title === 'Open match 7', link ? link.outerHTML : 'no button');
+  check('the match map is a button that opens that match (the match id is its tooltip)', !!link && link.textContent === 'de_dust2' && link.title === 'Open match 7', link ? link.outerHTML : 'no button');
   m.cleanup();
 }
 {
@@ -738,7 +738,7 @@ const shownDate = (iso) => new Date(iso).toLocaleString(undefined, { year: 'nume
   await new Promise((r) => setTimeout(r, 0));
   await new Promise((r) => setTimeout(r, 0));
   const cells = [...m.target.querySelectorAll('.prof-records .stat-cell')];
-  check('another player gets their own record, holder, match and date; a missing record is the dash', text(cells[0].querySelector('.stat-value')) === '40' && text(m.target.querySelector('.prof-records-holder')) === 'Held by zoe' && text(cells[0].querySelector('.prof-record-match')) === '12' && text(cells[0].querySelector('.prof-record-date')) === shownDate(MATCH_STAMPS[12]) && text(cells[1].querySelector('.stat-value')) === '—' && text(cells[1].querySelector('.prof-record-match')) === '—' && text(cells[1].querySelector('.prof-record-date')) === '—', JSON.stringify(cells.map(text)));
+  check('another player gets their own record, match and date; a missing record is the dash', text(cells[0].querySelector('.stat-value')) === '40' && !/Held by/.test(text(m.target)) && text(cells[0].querySelector('.prof-record-match')) === 'de_dust2' && text(cells[0].querySelector('.prof-record-date')) === shownDate(MATCH_STAMPS[12]) && text(cells[1].querySelector('.stat-value')) === '—' && text(cells[1].querySelector('.prof-record-match')) === '—' && text(cells[1].querySelector('.prof-record-date')) === '—', JSON.stringify(cells.map(text)));
   m.cleanup();
 }
 
@@ -750,8 +750,8 @@ console.log('K. openings (P4) and clutches (P5): headline values, per-match rate
   await new Promise((r) => setTimeout(r, 0));
   const heads = [...m.target.querySelectorAll('h2')].map(text);
   check('openings: the two headings, the headline first', JSON.stringify(heads) === JSON.stringify(['Openings', 'Openings by match']), JSON.stringify(heads));
-  const [headline, perMatch] = [...m.target.querySelectorAll('table')];
-  const headRows = [...headline.querySelectorAll('tbody tr')].map((tr) => [...tr.children].map(text));
+  const perMatch = m.target.querySelector('table');
+  const headRows = [...m.target.querySelectorAll('.prof-cards .stat-cell')].map((c) => [text(c.querySelector('.field-label')), text(c.querySelector('.stat-value'))]);
   check(
     'openings headline: opener wins 2, attempts 50%, deaths 25%, traded deaths 33.3% (the career rate and the count are the Career tiles, not repeated, PF-06), then the CT attempts 3 and the T attempts the dash',
     JSON.stringify(headRows) === JSON.stringify([
@@ -768,24 +768,23 @@ console.log('K. openings (P4) and clutches (P5): headline values, per-match rate
 {
   const m = await mountComponent(panels['profile-openings'], ctx(B));
   await new Promise((r) => setTimeout(r, 0));
-  const headRows = [...m.target.querySelectorAll('table')[0].querySelectorAll('tbody tr')].map((tr) => text(tr.children[1]));
+  const headRows = [...m.target.querySelectorAll('.prof-cards .stat-cell .stat-value')].map((v) => text(v));
   check('openings for another player: no career rows of A, the dash', headRows.every((v) => v === '—'), JSON.stringify(headRows));
   m.cleanup();
 }
 {
   const m = await mountComponent(panels['profile-clutches'], ctx(A));
   await new Promise((r) => setTimeout(r, 0));
-  const [bySize] = [...m.target.querySelectorAll('table')];
-  check('clutches: no headline table (the career clutch count and win rate are the Career tiles, PF-06)', m.target.querySelectorAll('table').length === 1);
-  const sizeRows = [...bySize.querySelectorAll('tbody tr')].map((tr) => [...tr.children].map(text));
+  check('clutches: the sizes are cards, the situation list is its own table (the career clutch count and win rate are the Career tiles, PF-06)', m.target.querySelectorAll('.prof-cards .stat-cell').length === 5 && m.target.querySelectorAll('table').length === 0);
+  const sizeRows = [...m.target.querySelectorAll('.prof-cards .stat-cell')].map((c) => [text(c.querySelector('.field-label')), text(c.querySelector('.stat-value')), ...[...c.querySelectorAll('.prof-clutch-totals > span')].map(text)]);
   check(
     'by size: one row per size 1v1 to 1v5, situations, losses and win rate from the fetched rows; a size with no row is the dash',
     JSON.stringify(sizeRows) === JSON.stringify([
-      ['1v1', '7', '2', '57.1%'],
-      ['1v2', '3', '2', '33.3%'],
-      ['1v3', '0', '0', 'None in this window'],
-      ['1v4', '1', '0', '100%'],
-      ['1v5', '—', '—', '—'],
+      ['1v1', '57.1%', 'Situations 7', 'Losses 2'],
+      ['1v2', '33.3%', 'Situations 3', 'Losses 2'],
+      ['1v3', 'None in this window', 'Situations 0', 'Losses 0'],
+      ['1v4', '100%', 'Situations 1', 'Losses 0'],
+      ['1v5', '—', 'Situations —', 'Losses —'],
     ]),
     JSON.stringify(sizeRows),
   );
@@ -794,9 +793,8 @@ console.log('K. openings (P4) and clutches (P5): headline values, per-match rate
 {
   const m = await mountComponent(panels['profile-clutches'], ctx(B));
   await new Promise((r) => setTimeout(r, 0));
-  const [bySize] = [...m.target.querySelectorAll('table')];
-  const sizeRows = [...bySize.querySelectorAll('tbody tr')].map((tr) => [...tr.children].map(text));
-  check('clutches for another player: every size is the dash, never the other player’s rows', sizeRows.every((r) => r.slice(1).every((v) => v === '—')), JSON.stringify(sizeRows));
+  const sizeRows = [...m.target.querySelectorAll('.prof-cards .stat-cell')].map((c) => [text(c.querySelector('.stat-value')), ...[...c.querySelectorAll('.prof-clutch-totals > span')].map(text)]);
+  check('clutches for another player: every size is the dash, never the other player’s rows', sizeRows.every((r) => r.every((v) => v.endsWith('—') || v === '—')), JSON.stringify(sizeRows));
   m.cleanup();
 }
 
@@ -814,14 +812,14 @@ console.log('K2. clutch situation list: one row per fetched clutch; no clutches 
     ] : []);
   const m = await mountComponent(panels['profile-clutches'], ctx(A));
   await new Promise((r) => setTimeout(r, 0));
-  const list = m.target.querySelectorAll('table')[1];
+  const list = m.target.querySelector('table');
   const listRows = list ? rowsOf(list) : [];
   check(
     'clutch list: one row per fetched clutch, in fetched order: match, date, round, size, outcome',
     JSON.stringify(listRows) === JSON.stringify([
-      ['11', '2026-02-01', '3', '1v2', 'Won'],
-      ['11', '2026-02-01', '7', '1v1', 'Lost'],
-      ['12', '2026-03-05', '2', '1v4', 'Won'],
+      ['de_dust2', shownDate(MATCH_STAMPS[11]), '3', '1v2', 'Won'],
+      ['de_dust2', shownDate(MATCH_STAMPS[11]), '7', '1v1', 'Lost'],
+      ['de_dust2', shownDate(MATCH_STAMPS[12]), '2', '1v4', 'Won'],
     ]),
     JSON.stringify(listRows),
   );
@@ -832,7 +830,7 @@ console.log('K2. clutch situation list: one row per fetched clutch; no clutches 
   await new Promise((r) => setTimeout(r, 0));
   check(
     'clutch list: a player with no clutches shows the empty note, no list table',
-    none.target.querySelectorAll('table').length === 1 && none.target.textContent.includes('No clutches in this player’s matches yet.'),
+    none.target.querySelectorAll('table').length === 0 && none.target.textContent.includes('No clutches in this player’s matches yet.'),
     text(none.target),
   );
   none.cleanup();
@@ -895,16 +893,14 @@ console.log('S. style (P3): frequencies and shares, own format, the dash for an 
 {
   const m = await mountComponent(panels['profile-style'], ctx(A));
   await new Promise((r) => setTimeout(r, 0));
-  const table = m.target.querySelector('table');
-  const groups = [...table.querySelectorAll('th[scope="colgroup"]')].map(text);
+  const groups = [...m.target.querySelectorAll('.prof-style-group h3')].map(text);
   check('style: the two DESIGN groups, labelled from the catalog', JSON.stringify(groups) === JSON.stringify(['Frequencies', 'Shares']), JSON.stringify(groups));
-  const rows = [...table.querySelectorAll('tbody tr')].filter((tr) => tr.querySelector('td')).map((tr) => [...tr.children].map(text));
+  const rows = [...m.target.querySelectorAll('.prof-cards .stat-cell')].map((c) => [text(c.querySelector('.field-label')), text(c.querySelector('.stat-value'))]);
   check(
     'style rows (all time, no basis column): each value in its own format; the absent utility-enabled share is the dash; a real zero shows 0%',
     JSON.stringify(rows) === JSON.stringify([
       ['Opening attempts per round', '50%'],
       ['Trade involvement per round', '0.80'],
-      ['Kill-after-death share', '30%'],
       ['Utility-enabled kill share', '—'],
       ['Damage share', '50%'],
       ['Assist share', '0%'],
@@ -916,10 +912,10 @@ console.log('S. style (P3): frequencies and shares, own format, the dash for an 
 {
   const m = await mountComponent(panels['profile-style'], ctx(B));
   await new Promise((r) => setTimeout(r, 0));
-  const rows = [...m.target.querySelectorAll('tbody tr')].filter((tr) => tr.querySelector('td')).map((tr) => [...tr.children].map(text));
+  const rows = [...m.target.querySelectorAll('.prof-cards .stat-cell')].map((c) => [text(c.querySelector('.field-label')), text(c.querySelector('.stat-value'))]);
   check(
     'style for another player: their own values, the dash where they have no row, and none of A’s values',
-    JSON.stringify(rows.map((r) => r[1])) === JSON.stringify(['—', '2.00', '90%', '60%', '70%', '10%']) && !JSON.stringify(rows).includes('50%') && !JSON.stringify(rows).includes('30%'),
+    JSON.stringify(rows.map((r) => r[1])) === JSON.stringify(['—', '2.00', '60%', '70%', '10%']) && !JSON.stringify(rows).includes('50%') && !JSON.stringify(rows).includes('30%'),
     JSON.stringify(rows),
   );
   m.cleanup();
@@ -931,7 +927,7 @@ console.log('N. style all time: no baseline column, no basis text, the stored va
   const m = await mountComponent(panels['profile-style'], ctx(A));
   await new Promise((r) => setTimeout(r, 0));
   check('style all time: no baseline or basis text and no basis line (the stored values only)', !/baseline|Per round|Share of own|Share of team/.test(text(m.target)) && !/All time/.test(text(m.target)) && !m.target.querySelector('.prof-basis'), text(m.target).slice(0, 160));
-  check('style all time: three columns are gone; the table has metric and value only', m.target.querySelectorAll('thead th').length === 2, String(m.target.querySelectorAll('thead th').length));
+  check('style is cards, not a table: no table, five cards (the kill-after-death share is gone)', m.target.querySelectorAll('table').length === 0 && m.target.querySelectorAll('.prof-cards .stat-cell').length === 5 && !/Kill-after-death/.test(text(m.target)), String(m.target.querySelectorAll('.prof-cards .stat-cell').length));
   m.cleanup();
 }
 
@@ -940,16 +936,16 @@ console.log('P6. economy (P6): the win rate, rounds and average equipment per bu
 {
   const m = await mountComponent(panels['profile-economy'], ctx(A));
   await new Promise((r) => setTimeout(r, 0));
-  const table = m.target.querySelector('table');
-  const rows = [...table.querySelectorAll('tbody tr')].map((tr) => [...tr.children].map(text));
+  check('economy is cards, no table and no equipment value', m.target.querySelectorAll('table').length === 0 && !/equipment|\$1,500/i.test(text(m.target)) && !/All time/.test(text(m.target)), text(m.target).slice(0, 160));
+  const rows = [...m.target.querySelectorAll('.prof-cards .stat-cell')].map((c) => [text(c.querySelector('.field-label')), text(c.querySelector('.stat-value')), text(c.querySelector('.prof-clutch-totals'))]);
   check(
-    'economy rows: save, pistol, eco, force, full in that order; the absent force row is the dash',
+    'economy cards: save, pistol, eco, force, full in that order; the win rate ring and the rounds; the absent force card is the dash',
     JSON.stringify(rows) === JSON.stringify([
-      ['Save', '20%', '10', '$1,500'],
-      ['Pistol', '50%', '2', '$700'],
-      ['Eco', '40%', '5', '$1,000'],
-      ['Force', '—', '—', '—'],
-      ['Full', '75%', '8', '$3,000'],
+      ['Save', '20%', 'Rounds 10'],
+      ['Pistol', '50%', 'Rounds 2'],
+      ['Eco', '40%', 'Rounds 5'],
+      ['Force', '—', 'Rounds —'],
+      ['Full', '75%', 'Rounds 8'],
     ]),
     JSON.stringify(rows),
   );
@@ -959,16 +955,16 @@ console.log('P6. economy (P6): the win rate, rounds and average equipment per bu
 {
   const m = await mountComponent(panels['profile-economy'], ctx(B));
   await new Promise((r) => setTimeout(r, 0));
-  const rows = [...m.target.querySelectorAll('tbody tr')].map((tr) => [...tr.children].map(text));
+  const rows = [...m.target.querySelectorAll('.prof-cards .stat-cell')].map((c) => [text(c.querySelector('.field-label')), text(c.querySelector('.stat-value')), text(c.querySelector('.prof-clutch-totals'))]);
   check(
     'economy for another player: their own classes, the dash where they have none, and none of A’s values',
     JSON.stringify(rows) === JSON.stringify([
-      ['Save', '99%', '99', '$800'],
-      ['Pistol', '—', '—', '—'],
-      ['Eco', '—', '—', '—'],
-      ['Force', '10%', '4', '$2,200'],
-      ['Full', '—', '—', '—'],
-    ]) && !['20%', '50%', '40%', '75%', '$1,500', '$700', '$1,000', '$3,000'].some((v) => JSON.stringify(rows).includes(v)),
+      ['Save', '99%', 'Rounds 99'],
+      ['Pistol', '—', 'Rounds —'],
+      ['Eco', '—', 'Rounds —'],
+      ['Force', '10%', 'Rounds 4'],
+      ['Full', '—', 'Rounds —'],
+    ]) && !['20%', '50%', '40%', '75%'].some((v) => JSON.stringify(rows).includes(v)),
     JSON.stringify(rows),
   );
   m.cleanup();
