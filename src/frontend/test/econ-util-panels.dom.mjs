@@ -410,7 +410,8 @@ check('the scale runs to the largest equip value (4500), as money', text(root.qu
 console.log('C. economy rounds (match 9)');
 const rows = tableRows(root);
 check('four rounds, numbered 1-4', rows.map((r) => r[1]).join(',') === '1,2,3,4', rows.map((r) => r[1]).join(','));
-check('the winners are named by their team', rows.map((r) => r[2]).join('|') === 'Alpha Squad|team_Charlie|Alpha Squad|team_Charlie', rows.map((r) => r[2]).join('|'));
+check('the winners are named by their team, each with the CT or T chip of the side that team held (CR3-031)',
+  rows.map((r) => r[2]).join('|') === 'Alpha Squad CT|team_Charlie T|Alpha Squad CT|team_Charlie T', rows.map((r) => r[2]).join('|'));
 check('the buy chips show each side’s class', rows.map((r) => r[3] + '/' + r[4]).join('|') === 'full/eco|eco/full|force/force|full/full', rows.map((r) => r[3] + '/' + r[4]).join('|'));
 check('deaths come from the stored round metric; a missing value is a dash, a zero is 0',
   rows.map((r) => r[5] + '/' + r[6]).join('|') === '3/4|5/0|—/2|—/—', rows.map((r) => r[5] + '/' + r[6]).join('|'));
