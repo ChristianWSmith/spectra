@@ -1,4 +1,5 @@
 <script>
+  import { ProfileBasis } from 'spectra/helpers';
   import { EmptyTableRow } from 'spectra/helpers';
   import { DASH, compareAsc, openRow, fmt1, S } from 'spectra/helpers';
   import { splitTable } from 'spectra/helpers';
@@ -37,6 +38,7 @@
 
 <div>
   <h2>{S.profiles.mapsHeading}</h2>
+  <ProfileBasis />
   <div class="table-scroll">
     <table class="data-table">
       <thead>

@@ -1,4 +1,5 @@
 <script>
+  import { ProfileBasis } from 'spectra/helpers';
   import { S, fmtMetric, fmtPercent, splitTable, MetricTd, loadThen, whileCurrent, getProfileScope, activeProfileScope, formatCellDelta, deltaTone, displayScale } from 'spectra/helpers';
   // Utility (builtin profile panel, DESIGN 5.11 P7). The career utility metrics (profile
   // scope) for the context's player, in the DESIGN's groups: effect, cost to team, waste,
@@ -107,6 +108,7 @@
 
 <div class="prof-utility">
   <h2>{S.profilePanels.utilityHeading}</h2>
+  <ProfileBasis scoped />
   <div class="table-scroll">
     <table class="data-table">
       <thead>

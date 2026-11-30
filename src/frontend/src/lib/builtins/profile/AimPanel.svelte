@@ -1,4 +1,5 @@
 <script>
+  import { ProfileBasis } from 'spectra/helpers';
   import { S, fmtMetric, fmtPercent } from 'spectra/helpers';
   import { splitTable } from 'spectra/helpers';
   // Aim and engagements (builtin profile panel, DESIGN 5.12 P8): the aim_* values for
@@ -35,6 +36,7 @@
 
 <div>
   <h2>{S.profiles.aimHeading}</h2>
+  <ProfileBasis />
   <p class="muted">{S.profiles.aimApproxNotice}</p>
   <div class="table-scroll">
     <table class="data-table">

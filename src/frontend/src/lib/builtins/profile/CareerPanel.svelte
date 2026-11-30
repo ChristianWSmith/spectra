@@ -1,4 +1,5 @@
 <script>
+  import { ProfileBasis } from 'spectra/helpers';
   import { loadThen, whileCurrent, liveMetrics, fmtMetric, fmtInt, DASH, S, StatCard, MetricCell, loadProfile, readCell, getCareerTrend, getProfileScope, activeProfileScope, baselineBasis, formatCellDelta, deltaTone, displayScale } from 'spectra/helpers';
   // Summary cells (builtin profile panel, DESIGN 5.5): the seven headline rates,
   // each a stored career metric for the context's player. A cell shows its
@@ -232,6 +233,7 @@
 
 <div class="prof-career">
   <h2>{S.profiles.careerHeading}</h2>
+  <ProfileBasis scoped />
   {#if gridSample}<p class="muted prof-grid-sample">{gridSample}</p>{/if}
   <div class="stat-grid prof-stats">
     {#each cells as cell (cell.key)}

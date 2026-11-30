@@ -1,4 +1,5 @@
 <script>
+  import { ProfileBasis } from 'spectra/helpers';
   import { EmptyNote, EChart, ErrorBanner, openMatch, whileCurrent, latestOnly, listMetrics, getCareerTrend, getProfile, errText, inSequence, fmtMetric, fmtPercent, fmtDate, fmtPatch, S, seed, remember } from 'spectra/helpers';
   import { SuggestInput } from 'spectra/helpers';
   import { chartToken } from 'spectra/helpers';
@@ -261,6 +262,7 @@
 <div>
   <div class="row-between">
     <h2>{S.profiles.trendHeading}</h2>
+    <ProfileBasis />
     <!-- The trend's metric picker: ANY match-scope metric the catalog carries,
          offered through the one suggestion dropdown. -->
     <SuggestInput
