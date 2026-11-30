@@ -225,7 +225,7 @@
         </div>
       </details>
     </div>
-    <table class="data-table scoreboard">
+    <table class="data-table freeze-first scoreboard">
       <thead>
         <tr>
           <SortTh label={S.match.colName} cls="num" ariaSort={ariaSort('name')} active={sortKey === 'name'} desc={sortDesc} onclick={() => toggleSort('name')} />
