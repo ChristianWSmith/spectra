@@ -30,13 +30,22 @@
       { id: 'openings', label: S.profilePanels.openingsHeading },
       { id: 'clutches', label: S.profilePanels.clutchesHeading },
     ],
+    others: [
+      { id: 'teammates', label: S.profilePanels.teammatesHeading },
+      { id: 'opponents', label: S.profilePanels.opponentsLabel },
+    ],
     matches: [
       { id: 'matches', label: S.profiles.tabMatches },
       { id: 'records', label: S.profilePanels.recordsHeading },
     ],
   };
 
-  const TAB_NAMES = { combat: S.profiles.tabCombat, playstyle: S.profiles.tabPlaystyle, matches: S.profiles.tabMatches };
+  const TAB_NAMES = {
+    combat: S.profiles.tabCombat,
+    playstyle: S.profiles.tabPlaystyle,
+    others: S.profiles.tabOthers,
+    matches: S.profiles.tabMatches,
+  };
 
   // The sub-tab choice, keyed by the tab it was made on: a choice made on another tab
   // does not apply here, so the first sub-tab shows again when the tab changes.
@@ -52,8 +61,6 @@
 {#if tab === 'overview'}
   <spectra.Child name="profile-career" props={{ onTab }} />
   <spectra.Child name="profile-trend" props={{ scope, onScope }} />
-{:else if tab === 'others'}
-  <spectra.Child name="profile-teammates" />
 {:else if subItems.length}
   <SubTabs label={TAB_NAMES[tab]} items={subItems} selected={current?.id} onselect={pickSub} />
   {#if current?.id === 'style'}
@@ -74,6 +81,10 @@
     <spectra.Child name="profile-openings" />
   {:else if current?.id === 'clutches'}
     <spectra.Child name="profile-clutches" />
+  {:else if current?.id === 'teammates'}
+    <spectra.Child name="profile-teammates" />
+  {:else if current?.id === 'opponents'}
+    <spectra.Child name="profile-matchups" />
   {:else if current?.id === 'matches'}
     <spectra.Child name="profile-history" />
     <spectra.Child name="profile-maps" />
