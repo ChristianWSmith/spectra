@@ -323,8 +323,10 @@ const CAREER = [
   { metricId: 254, subjectKey: A, dim: 'de_mirage', value: 0.6, valueKey: '', n: 2 },
   { metricId: 255, subjectKey: A, dim: 'de_mirage', value: 0.3, valueKey: '', n: 2 },
   { metricId: 256, subjectKey: A, dim: 'de_mirage', value: 1.2, valueKey: '', n: 2 },
-  { metricId: 257, subjectKey: A, dim: '', value: 14, valueKey: '', n: 9 },
-  { metricId: 258, subjectKey: A, dim: '', value: 9, valueKey: '', n: 9 },
+  { metricId: 257, subjectKey: A, dim: 'A site', value: 14, valueKey: '', n: 9 },
+  { metricId: 257, subjectKey: A, dim: 'B site', value: 6, valueKey: '', n: 9 },
+  { metricId: 258, subjectKey: A, dim: 'A site', value: 9, valueKey: '', n: 9 },
+  { metricId: 258, subjectKey: A, dim: 'B site', value: 2, valueKey: '', n: 9 },
   { metricId: 259, subjectKey: A, dim: '', value: 0.3, valueKey: '', n: 4 },
   // Window means (G): one row per sparkline metric except the clutch metric, which has none.
   ...['match_kpr', 'match_dpr', 'kd', 'adr', 'match_won', 'kast', 'opening_success_rate'].map((dim) => ({
@@ -574,7 +576,10 @@ console.log('C. sides, maps and weapons: stored dim rows, zero shows as 0, NULL 
 {
   const m = await mountComponent(panels['profile-maps'], ctx(A));
   const rows = rowsOf(m.target);
-  check('maps sort by matches (de_mirage first) and show their stored cells: the stored win rate, not a win count', JSON.stringify(rows) === JSON.stringify([['de_mirage', '2', '50%', '38.5'], ['de_cache', '1', '0%', '0.0']]), JSON.stringify(rows));
+  check('maps sort by matches (de_mirage first) and show their stored cells: the stored win rate, not a win count', JSON.stringify(rows) === JSON.stringify([['de_mirage', '2', '1', '50%', '38.5', '0.70', '0.60', '0.30', '1.20'], ['de_cache', '1', '0', '0%', '0.0', '—', '—', '—', '—']]), JSON.stringify(rows));
+  // The zone cards: one per stored zone dim, its kills as the value and its deaths underneath.
+  const zoneCards = [...m.target.querySelectorAll('.prof-zones .stat-cell')].map((c) => [text(c.querySelector('.field-label')), text(c.querySelector('.stat-value')), text(c.querySelector('.prof-zone-deaths'))]);
+  check('zones: one card per stored zone, kills as the value and deaths beneath', JSON.stringify(zoneCards) === JSON.stringify([['A site', '14', 'Deaths 9'], ['B site', '6', 'Deaths 2']]), JSON.stringify(zoneCards));
   m.cleanup();
 }
 {
