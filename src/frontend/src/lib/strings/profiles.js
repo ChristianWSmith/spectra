@@ -75,7 +75,8 @@ export const profiles = {
   thDamage: 'Damage',
   noWeapons: 'No weapon rows.',
   matchHistoryPrefix: 'Match history ',
-  mostRecentFirst: '(most recent first)',
+  // The history table is capped at the last 100 matches (store GetPlayerHistory, LIMIT 100).
+  historyWindow: '(last 100 matches, most recent first)',
   importedTitle: 'Import date of the demo — CS2 demos record no played time',
   thImported: 'Imported',
   thResult: 'Result',

@@ -478,9 +478,9 @@ check('all rounds shows all five throws', root.querySelectorAll('.util-nade').le
 // The damage and blind charts: one bar per round, the legend's maxima.
 const legends = [...root.querySelectorAll('.util-legend .muted')].map((el) => text(el));
 check('the damage chart: the largest team total is 45 damage',
-  legends.some((t) => t === 'max 45 dmg/round · totals of recorded damage'), legends.join(' || '));
+  legends.some((t) => t === 'axis max 45 damage (tallest team-round) · bars: per-round team totals'), legends.join(' || '));
 check('the blind chart: the largest team total is 2.5s',
-  legends.some((t) => t === 'max 2.5s blind/round · totals of recorded blind time'), legends.join(' || '));
+  legends.some((t) => t === 'axis max 2.5s blind time (tallest team-round) · bars: per-round team totals'), legends.join(' || '));
 check('both charts show; bars for the three rounds with damage or blind time',
   root.querySelectorAll('.util-card-damage .util-bar').length === 2 * 3 && root.querySelectorAll('.util-card-blind .util-bar').length === 2 * 3,
   `${root.querySelectorAll('.util-card-damage .util-bar').length}/${root.querySelectorAll('.util-card-blind .util-bar').length}`);

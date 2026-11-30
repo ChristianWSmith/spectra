@@ -83,11 +83,33 @@
   });
 
   const maxText = $derived(MEASURE === 'damage' ? String(bars.max) : fmtMs(bars.max));
+  // The max bar's value label, placed over the centre of the first bar that reaches the max
+  // (left as a percentage of the plot width). Null when nothing draws.
+  const maxLabel = $derived.by(() => {
+    if (!bars.any) return null;
+    const slot = barW / bars.per.length;
+    const bw = Math.max(2, slot * 0.32);
+    for (let i = 0; i < bars.per.length; i++) {
+      const p = bars.per[i];
+      const x = i * slot;
+      if (p.ct === bars.max) return { pct: ((x + slot * 0.08 + bw / 2) / barW) * 100, text: valueText(p.ct) };
+      if (p.t === bars.max) return { pct: ((x + slot * 0.08 + bw + 2 + bw / 2) / barW) * 100, text: valueText(p.t) };
+    }
+    return null;
+  });
 </script>
 
 {#if bars.any}
   <div class={COPY.panelClass}>
     <h2>{COPY.heading}</h2>
+    <div style="position: relative; padding-top: 1.1rem">
+    {#if maxLabel}
+      <span
+        class="muted"
+        style="position: absolute; top: 0; left: {maxLabel.pct}%; transform: translateX(-50%); font-size: 0.75rem; white-space: nowrap"
+        >{maxLabel.text}</span
+      >
+    {/if}
     <svg class="util-bars" viewBox="0 0 {barW} {barH}" preserveAspectRatio="none" aria-label={COPY.aria}>
       <defs>
         <pattern
@@ -115,17 +137,6 @@
             )}
           </title>
         </rect>
-        {#if STRIPED_KEY === 'ct'}
-          <rect
-            class="util-bar-stripe"
-            x={ctX}
-            y={barH - hCt}
-            width={bw}
-            height={hCt}
-            fill={'url(#' + COPY.stripeId + ')'}
-            pointer-events="none"
-          />
-        {/if}
         <rect class="util-bar team-b" x={tX} y={barH - hT} width={bw} height={hT}>
           <title>
             {S.utility.roundPrefix}{roundIndexLabel(rbn.get(p.round) ?? p.round)} — {names.t}{' '}{valueText(
@@ -146,10 +157,10 @@
         {/if}
       {/each}
     </svg>
+    </div>
     <div class="util-legend">
       <span>
-        <span class="util-dot {clsCT}" class:striped={STRIPED_KEY === 'ct'}
-        ></span>{names.ct}{#if MEASURE === 'damage'}
+        <span class="util-dot {clsCT}"></span>{names.ct}{#if MEASURE === 'damage'}
           <span class="chip badge-computed">{S.utility.badgeComputed}</span>{:else}
           <span class="chip badge-inferred" title={S.utility.titleComputedBlind}>
             {S.utility.badgeInferred}

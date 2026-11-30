@@ -678,8 +678,15 @@ const fmax = $('.util-card-blind .util-legend .muted');
 check(
   'the legend states the honest label with its formula tooltip',
   (fmax?.getAttribute('title') || '').includes('total blind time from this team') &&
-    (fmax?.textContent || '').includes('max 1.5s blind/round'),
+    (fmax?.textContent || '').includes('axis max 1.5s blind time (tallest team-round)'),
   `${fmax?.getAttribute('title')} :: ${fmax?.textContent}`,
+);
+// MA2-04: the max bar carries its value as a label over the bar (not only in the legend).
+const maxLabelEl = $('.util-card-blind span[style*="translateX"]');
+check(
+  'the blind chart labels its max bar with the max value',
+  (maxLabelEl?.textContent || '').trim() === '1.5s blind time',
+  maxLabelEl?.textContent || 'no label',
 );
 // Empty state (W17, owner 2026-11-16): a filter with no blind time
 // HIDES the whole blind card — no placeholder line, no chart of
