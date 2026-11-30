@@ -1,5 +1,5 @@
 <script>
-  import { S, DASH, fmtDate, fmtMetric, fmtPercent, indexBy, loadThen, whileCurrent, liveMetrics, splitTable, loadProfile, readCell, MetricTd, EmptyTableRow } from 'spectra/helpers';
+  import { S, DASH, fmtDate, fmtMetric, fmtPercent, indexBy, loadThen, whileCurrent, liveMetrics, splitTable, loadProfile, readCell, MetricTd, EmptyTableRow, openMatch, openRow } from 'spectra/helpers';
   // Openings (builtin profile panel, DESIGN 5.8 P4). The headline table reads the
   // career opening rates (profile scope) for the context's player. The per-match
   // table reads the stored match-scope opening rates, one row per match of the
@@ -131,7 +131,12 @@
       </thead>
       <tbody>
         {#each shown as h, i (i)}
-          <tr>
+          <tr
+            class="clickable"
+            tabindex="0"
+            title={S.fill(S.profiles.openMatchRow, { id: h.matchId })}
+            {...openRow(() => openMatch(spectra, h.matchId))}
+          >
             <td>{fmtDate(h.extractedAt)} {h.map || DASH}</td>
             {#each MATCH_RATES as name (name)}
               <MetricTd
