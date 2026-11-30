@@ -468,10 +468,29 @@ textarea.mono {
   justify-content: center;
 }
 
-/* CR-072: the controls are one bar across the top right of the card
-   (the legend and the radar keep their centering). */
+/* The controls float at the card's top right (style-m3a.css .heat-controls):
+   the legend keeps its centering. On a phone width they leave the float
+   and stack as a full-width block above the radar — the only case where
+   they reserve space. */
 .heat-view .heat-controls {
   justify-content: flex-end;
+}
+
+@media (max-width: 640px) {
+  .heat-view .heat-controls {
+    position: static;
+    max-width: none;
+    width: 100%;
+    padding: 0;
+    background: none;
+    border: 0;
+    box-shadow: none;
+    align-items: stretch;
+  }
+
+  .heat-view .heat-row {
+    justify-content: flex-start;
+  }
 }
 
 /* The hint row centers under the radar; its max-width keeps the centered
@@ -484,8 +503,11 @@ textarea.mono {
   margin-inline: auto;
 }
 
+/* The radar sits at the left of the card, from the top down; the controls
+   float over its top-right corner (style-m3a.css .heat-controls) rather
+   than pushing it down. */
 .heat-view .heat-canvas-wrap {
-  margin-inline: auto;
+  margin-inline: 0;
 }
 
 .view-header {
