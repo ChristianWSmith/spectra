@@ -72,40 +72,51 @@
   function stored(h, name) {
     return readCell(matchDefs.get(name), matchReads.get(h.matchId)?.get(name), liveSweep.progress);
   }
+
+  // DESIGN 5.16: 25 rows per page, the same pager as History. The page slices the
+  // rows already fetched (no read of its own); the current page is clamped when the
+  // list shrinks.
+  const PAGE_SIZE = 25;
+  let page = $state(0);
+  const pageCount = $derived(Math.max(1, Math.ceil(history.length / PAGE_SIZE)));
+  const current = $derived(Math.min(page, pageCount - 1));
+  const shown = $derived(history.slice(current * PAGE_SIZE, (current + 1) * PAGE_SIZE));
 </script>
 
 <div class="prof-openings">
   <h2>{S.profilePanels.openingsHeading}</h2>
-  <table class="data-table">
-    <thead>
-      <tr>
-        <th scope="col">{S.profilePanels.thOpeningMetric}</th>
-        <th scope="col" class="num">{S.profilePanels.thOpeningValue}</th>
-      </tr>
-    </thead>
-    <tbody>
-      {#each HEADLINE as name (name)}
+  <div class="table-scroll">
+    <table class="data-table">
+      <thead>
         <tr>
-          <td title={defs.get(name)?.doc}>{defs.get(name)?.title || name}</td>
-          <MetricTd
-            pres={cellFor(name, '')}
-            format={cellFormat(name)}
-            chip={sweep.chip(defs.get(name))}
-          />
+          <th scope="col">{S.profilePanels.thOpeningMetric}</th>
+          <th scope="col" class="num">{S.profilePanels.thOpeningValue}</th>
         </tr>
-      {/each}
-      {#each SIDES as side (side.key)}
-        <tr>
-          <td title={defs.get(SIDE_METRIC)?.doc}>{S.fill(S.profilePanels.openingAttemptsSide, { side: side.label })}</td>
-          <MetricTd
-            pres={cellFor(SIDE_METRIC, side.key)}
-            format={cellFormat(SIDE_METRIC)}
-            chip={sweep.chip(defs.get(SIDE_METRIC))}
-          />
-        </tr>
-      {/each}
-    </tbody>
-  </table>
+      </thead>
+      <tbody>
+        {#each HEADLINE as name (name)}
+          <tr>
+            <td title={defs.get(name)?.doc}>{defs.get(name)?.title || name}</td>
+            <MetricTd
+              pres={cellFor(name, '')}
+              format={cellFormat(name)}
+              chip={sweep.chip(defs.get(name))}
+            />
+          </tr>
+        {/each}
+        {#each SIDES as side (side.key)}
+          <tr>
+            <td title={defs.get(SIDE_METRIC)?.doc}>{S.fill(S.profilePanels.openingAttemptsSide, { side: side.label })}</td>
+            <MetricTd
+              pres={cellFor(SIDE_METRIC, side.key)}
+              format={cellFormat(SIDE_METRIC)}
+              chip={sweep.chip(defs.get(SIDE_METRIC))}
+            />
+          </tr>
+        {/each}
+      </tbody>
+    </table>
+  </div>
 
   <h2>{S.profilePanels.openingsByMatchHeading}</h2>
   <div class="table-scroll">
@@ -119,7 +130,7 @@
         </tr>
       </thead>
       <tbody>
-        {#each history as h, i (i)}
+        {#each shown as h, i (i)}
           <tr>
             <td>{fmtDate(h.extractedAt)} {h.map || DASH}</td>
             {#each MATCH_RATES as name (name)}
@@ -136,4 +147,11 @@
       </tbody>
     </table>
   </div>
+  {#if pageCount > 1}
+    <nav class="pager" aria-label={S.profiles.historyPagerAria}>
+      <button type="button" disabled={current === 0} onclick={() => (page = current - 1)}>{S.profiles.historyPrev}</button>
+      <span class="muted">{S.fill(S.profiles.historyPageOf, { n: current + 1, total: pageCount })}</span>
+      <button type="button" disabled={current >= pageCount - 1} onclick={() => (page = current + 1)}>{S.profiles.historyNext}</button>
+    </nav>
+  {/if}
 </div>
