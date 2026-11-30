@@ -21,7 +21,7 @@ await warm();
 //   F. a panel mounted with another match's context reads only that match;
 //   H. a metric that is calculating or failed shows its state word, never a
 //      number, and a failure carries the engine's error as its title;
-//   K. the Combat tab's trades table: one row per player, the team footer, the best marks;
+//   K. the Combat tab's trades table: one row per player in team blocks, the best marks, no team footer (CR-054);
 //   L. the Combat tab's weapons table: grouped by team, then player (each player a summary that expands to its weapons), the best marks within each weapon;
 //   M. the Combat tab's duels: the openings table, and the kill matrix alone (the stored totals), with no view toggle (CR-051);
 //   O. the Aim tab's table: one row per player, the stored aim values, the lower-is-better marks (lowest), the per-weapon sub-table,
@@ -883,7 +883,7 @@ check('Unused smoke at death: the lowest is marked, and the tie marks every tied
 check('Unused utility at death: the lowest is marked (Delta, 0)', bestUtil('Unused utility at death') === 'Delta', bestUtil('Unused utility at death'));
 check('Enemy blind time per flash: the highest is marked (Charlie, 2)', bestUtil('Enemy blind time per flash (s)') === 'Charlie', bestUtil('Enemy blind time per flash (s)'));
 
-// --- K. the M7 trades table: one row per player, the team footer, the best marks --------
+// --- K. the M7 trades table: one row per player in team blocks, the best marks, no team footer (CR-054) --------
 console.log('K. trades table (match 7)');
 const TRADES_SOURCE = readFileSync(resolve('src/lib/builtins/match/CombatTrades.svelte'), 'utf8');
 root = await mountPanel({ source: TRADES_SOURCE, context: MATCH, props: BACK });
@@ -907,11 +907,9 @@ check('Delta: no opportunities leaves the rates as dashes',
   tradeCell('Delta', 'Trade success %') === '—' && tradeCell('Delta', 'Trade attempt rate %') === '—' && tradeCell('Delta', 'Traded death rate %') === '—',
   JSON.stringify(rows[3]));
 check('Echo: no trade row at all is a dash in every trade column', TRADE_COLS.every((l) => tradeCell('Echo', l) === '—'), JSON.stringify(rows[4]));
-const tradeFoot = [...root.querySelectorAll('tfoot tr')].map((tr) => [...tr.children].map((td) => text(td)));
-check('the footer has one row per team: the stored team trade success, and nothing summed',
-  tradeFoot.length === 2 && tradeFoot[0][0] === 'Alpha Squad' && tradeFoot[1][0] === 'team_Charlie'
-  && tradeFoot[0][3] === '40%' && tradeFoot[1][3] === '30%', JSON.stringify(tradeFoot));
-check('a footer cell with no team metric is empty', tradeFoot[0][2] === '' && tradeFoot[0][4] === '' && tradeFoot[1][1] === '', JSON.stringify(tradeFoot));
+check('CR-054: no team footer under the trades table',
+  root.querySelectorAll('table tfoot').length === 0,
+  String(root.querySelectorAll('table tfoot').length));
 const bestTrade = (label) => [...root.querySelectorAll('tbody tr:not(.team-head)')]
   .filter((tr) => tr.children[tc(label)].classList.contains('best'))
   .map((tr) => text(tr.children[0])).join('|');
@@ -921,7 +919,7 @@ check('the columns with no favourable direction carry no best mark (opportunitie
   ['Opportunities', 'Trade attempt rate %', 'Traded deaths', 'Traded death rate %'].every((l) => bestTrade(l) === ''),
   ['Opportunities', 'Trade attempt rate %', 'Traded deaths', 'Traded death rate %'].map(bestTrade).join('|'));
 check('exactly two best marks in the table', root.querySelectorAll('tbody td.best').length === 2, String(root.querySelectorAll('tbody td.best').length));
-check('the footer carries no best mark', root.querySelectorAll('tfoot td.best').length === 0);
+check('the team blocks stay: CT and T headers name the teams', root.querySelectorAll('tbody.team-block tr.team-head').length === 3, String(root.querySelectorAll('tbody.team-block tr.team-head').length));
 
 // --- L. the M10 weapons table: team, then player (a summary per player that expands to its weapons), the best marks within each weapon
 console.log('L. weapons table (match 7)');
