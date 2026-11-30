@@ -1107,18 +1107,42 @@ func (s *AnalyticsService) heatmapPresence(matchID int64, f HeatmapFilter, round
 // applied before the sample is appended, so both the sample count and the
 // bounds the raster is built from describe the kept population only.
 func (s *AnalyticsService) heatmapEvents(matchID int64, kind string, f HeatmapFilter, sideAt func(string, int) string) (HeatmapGrid, error) {
-	eventKind := map[string]string{"kills": models.EventKill, "deaths": models.EventKill, "damage": models.EventDamage}[kind]
-	utilKind := ""
-	if g, ok := grenadeHeatmapKinds[kind]; ok {
-		eventKind, utilKind = g.eventKind, g.utilKind
-	}
+	eventKind, _ := eventHeatmapKind(kind)
 	rows, err := s.st.GetEvents(models.EventFilter{MatchID: matchID, Kind: eventKind, Limit: store.DefaultEventLimit})
 	if err != nil {
 		return HeatmapGrid{}, err
 	}
+	tagged := make([]store.MatchEventRow, len(rows))
+	for i, r := range rows {
+		tagged[i] = store.MatchEventRow{MatchID: matchID, Row: r}
+	}
+	return rasterEventRows(tagged, kind, f, func(_ int64, steamID string, round int) string {
+		return sideAt(steamID, round)
+	}), nil
+}
+
+// eventHeatmapKind maps an event heatmap kind to the store event kind it
+// reads and, for the grenade kinds, the canonical utility kind its weapon
+// must normalize to ("" for kills/deaths/damage).
+func eventHeatmapKind(kind string) (eventKind, utilKind string) {
+	eventKind = map[string]string{"kills": models.EventKill, "deaths": models.EventKill, "damage": models.EventDamage}[kind]
+	if g, ok := grenadeHeatmapKinds[kind]; ok {
+		eventKind, utilKind = g.eventKind, g.utilKind
+	}
+	return eventKind, utilKind
+}
+
+// rasterEventRows is the event-kind sample loop plus ONE shared raster,
+// shared by the match heatmap (heatmapEvents) and the career heatmap
+// (GetCareerHeatmap). rows are already read by the caller; sideAt resolves
+// a party's side in the row's own match (a team filter drops a party with
+// no stored side, so sides are never guessed).
+func rasterEventRows(rows []store.MatchEventRow, kind string, f HeatmapFilter, sideAt func(matchID int64, steamID string, round int) string) HeatmapGrid {
+	_, utilKind := eventHeatmapKind(kind)
 	type sample struct{ x, y float64 }
 	var samples []sample
-	for _, e := range rows {
+	for _, mr := range rows {
+		e := mr.Row
 		if f.RoundFrom >= 0 && e.Round < f.RoundFrom {
 			continue
 		}
@@ -1139,7 +1163,7 @@ func (s *AnalyticsService) heatmapEvents(matchID int64, kind string, f HeatmapFi
 		if !f.admitsPlayer(party) {
 			continue
 		}
-		if f.Team != "" && sideAt(party, e.Round) != f.Team {
+		if f.Team != "" && sideAt(mr.MatchID, party, e.Round) != f.Team {
 			continue
 		}
 		x, y := e.PosX, e.PosY
@@ -1162,7 +1186,7 @@ func (s *AnalyticsService) heatmapEvents(matchID int64, kind string, f HeatmapFi
 	}
 	if len(samples) == 0 {
 		return HeatmapGrid{Kind: kind, W: heatmapGridSide, H: heatmapGridSide,
-			Pad: heatmapPad, Cells: make([]float64, heatmapGridSide*heatmapGridSide)}, nil
+			Pad: heatmapPad, Cells: make([]float64, heatmapGridSide*heatmapGridSide)}
 	}
 	minX, minY := math.Inf(1), math.Inf(1)
 	maxX, maxY := math.Inf(-1), math.Inf(-1)
@@ -1176,7 +1200,7 @@ func (s *AnalyticsService) heatmapEvents(matchID int64, kind string, f HeatmapFi
 	for _, sm := range samples {
 		g.add(sm.x, sm.y, 1)
 	}
-	return g.grid(kind, len(samples)), nil
+	return g.grid(kind, len(samples))
 }
 
 // Saved filters.

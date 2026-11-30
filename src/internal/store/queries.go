@@ -1268,6 +1268,94 @@ func (s *Store) queryEvents(f models.EventFilter, exactRound *int) ([]models.Eve
 	return out, nil
 }
 
+// careerMatchChunk bounds the match-id list of one IN query in
+// GetEventsForMatches, so a wide scope never builds an unbounded
+// placeholder list (SQLite's bound-parameter ceiling).
+const careerMatchChunk = 500
+
+// MatchEventRow is one typed event row tagged with the match it came from
+// (EventRow carries no match id; a multi-match read needs it to resolve
+// per-match round sides).
+type MatchEventRow struct {
+	MatchID int64
+	Row     models.EventRow
+}
+
+// GetEventsForMatches returns the typed event rows of several matches under
+// one filter — the career heatmap's read. f.MatchID is ignored; every other
+// EventFilter clause applies exactly as in GetEvents (eventWhere, the one
+// matcher). The ids are read in chunks of careerMatchChunk. limit must be
+// > 0 and caps the TOTAL rows returned, so a caller that asks for
+// cap+1 can detect a cap hit (len > cap) instead of silently truncating.
+// Ordering is per chunk by seq; callers that need one order sort.
+func (s *Store) GetEventsForMatches(f models.EventFilter, matchIDs []int64, limit int) ([]MatchEventRow, error) {
+	if limit <= 0 {
+		return nil, fmt.Errorf("GetEventsForMatches needs a positive limit")
+	}
+	var out []MatchEventRow
+	for start := 0; start < len(matchIDs) && len(out) < limit; start += careerMatchChunk {
+		end := min(start+careerMatchChunk, len(matchIDs))
+		rows, err := s.queryEventsForMatches(f, matchIDs[start:end], limit-len(out))
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, rows...)
+	}
+	return out, nil
+}
+
+// matchIDPrefixScan reads the leading e.match_id column of a
+// queryEventsForMatches row into mid and hands the remaining columns to
+// scanEventRow, so the row projection stays the one scanEventRow owns.
+type matchIDPrefixScan struct {
+	rows interface{ Scan(...any) error }
+	mid  *int64
+}
+
+func (m matchIDPrefixScan) Scan(dest ...any) error {
+	return m.rows.Scan(append([]any{m.mid}, dest...)...)
+}
+
+// queryEventsForMatches is one chunk of GetEventsForMatches: the shared
+// eventWhere clause set with e.match_id IN (...) and a row cap.
+func (s *Store) queryEventsForMatches(f models.EventFilter, matchIDs []int64, limit int) ([]MatchEventRow, error) {
+	if len(matchIDs) == 0 {
+		return nil, nil
+	}
+	w, err := s.eventWhere(f, nil)
+	if err != nil {
+		return nil, err
+	}
+	placeholders := strings.TrimSuffix(strings.Repeat("?,", len(matchIDs)), ",")
+	q := `SELECT e.match_id, ` + eventRowCols + eventRowFrom +
+		` WHERE e.match_id IN (` + placeholders + `)` + w.sql() + ` ORDER BY e.seq LIMIT ?`
+	args := make([]any, 0, len(matchIDs)+len(w.args)+1)
+	for _, id := range matchIDs {
+		args = append(args, id)
+	}
+	args = append(args, w.bound()...)
+	args = append(args, limit)
+
+	rows, err := s.db.Query(q, args...)
+	if err != nil {
+		return nil, fmt.Errorf("couldn't load the events: %w", err)
+	}
+	defer rows.Close()
+	var out []MatchEventRow
+	for rows.Next() {
+		var mid int64
+		er, err := scanEventRow(matchIDPrefixScan{rows: rows, mid: &mid})
+		if err != nil {
+			return nil, fmt.Errorf("couldn't load the events: %w", err)
+		}
+		out = append(out, MatchEventRow{MatchID: mid, Row: er})
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("couldn't load the events: %w", err)
+	}
+	return out, nil
+}
+
 // GetEventKeys returns the IDENTITY/TICK/KIND of EVERY event matching
 // the filter — the scrubber-marker answer (the replay asks "which world
 // rows does the LIST contain?" per filter change). It shares eventWhere
