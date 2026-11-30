@@ -297,6 +297,7 @@ const DEF_NAMES = [
   'kast', 'hs_pct', 'kd', 'kda', 'plus_minus', 'two_k', 'three_k', 'four_k', 'five_k', 'trade_kills', 'best_streak',
   'top_fragger', 'best_adr', 'most_util', 'entry_opens', 'most_mvps',
   'match_kpr', 'match_kpr_z', 'match_kast_z',
+  'match_side_kills', 'match_side_deaths', 'match_side_assists', 'match_side_dmg', 'match_side_kast', 'match_side_rounds', 'match_side_plus_minus',
   ...UTIL_NAMES, ...Object.keys(UTIL_TEAMS.ct),
   ...TRADE_NAMES, ...Object.keys(TRADE_TEAMS.ct), ...Object.keys(OPEN_TEAMS.ct),
   ...WEAPON_NAMES, ...DUEL_NAMES, ...AIM_NAMES, ...ZONE_NAMES,
@@ -361,6 +362,22 @@ for (const [steam, stats] of Object.entries(TRADE)) {
 for (const [team, stats] of Object.entries(TRADE_TEAMS)) {
   for (const [name, value] of Object.entries(stats)) {
     VALUES.push({ matchId: 7, metricId: idOf(name), subjectKey: team, dim: '', value, valueKey: '' });
+  }
+}
+
+// The per-side stored values (CR-021): each player's rounds, kills, deaths, assists, damage, KAST rounds and
+// plus-minus on the side they played (dim = ct or t). The side split is stored on its own, not the sum of the
+// match totals above. Bravo has no CT KAST row (a dash under CT). Echo has no round on either side, so the
+// Side filter does not list Echo.
+const SIDE = {
+  [ALPHA]: { ct: { match_side_rounds: 10, match_side_kills: 14, match_side_deaths: 5, match_side_assists: 2, match_side_dmg: 1000, match_side_kast: 7, match_side_plus_minus: 9 } },
+  [BRAVO]: { ct: { match_side_rounds: 10, match_side_kills: 6, match_side_deaths: 10, match_side_assists: 1, match_side_dmg: 500, match_side_plus_minus: -4 } },
+  [CHARLIE]: { t: { match_side_rounds: 8, match_side_kills: 12, match_side_deaths: 4, match_side_assists: 3, match_side_dmg: 960, match_side_kast: 6, match_side_plus_minus: 8 } },
+  [DELTA]: { t: { match_side_rounds: 8, match_side_kills: 3, match_side_deaths: 12, match_side_assists: 0, match_side_dmg: 240, match_side_kast: 2, match_side_plus_minus: -9 } },
+};
+for (const [steam, sides] of Object.entries(SIDE)) {
+  for (const [side, stats] of Object.entries(sides)) {
+    for (const [name, value] of Object.entries(stats)) VALUES.push({ matchId: 7, metricId: idOf(name), subjectKey: steam, dim: side, value, valueKey: '' });
   }
 }
 
@@ -784,7 +801,7 @@ const playerSel = () => filterSelects()[1];
 await choose(sideSel(), 't');
 check('the T filter hides the CT block: one block, the T players',
   JSON.stringify(blockRows()) === JSON.stringify(['Charlie|Delta']) && blockHeads().length === 1, JSON.stringify(blockRows()));
-check('the best marks stay the match’s under the T filter: Charlie holds the match-best kills (shown)', markedOn('K') === 'Charlie', markedOn('K'));
+check('the best marks follow the shown T values: Charlie has the most T kills (12), so the mark is his', markedOn('K') === 'Charlie', markedOn('K'));
 await choose(sideSel(), 'ct');
 check('the CT filter shows only the CT block', JSON.stringify(blockRows()) === JSON.stringify(['Alpha|Bravo']), JSON.stringify(blockRows()));
 await choose(sideSel(), 'both');

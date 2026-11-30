@@ -7,6 +7,7 @@
   readFrameBase,
   teamClass,
   readUnit,
+  readDimUnit,
   cellValue,
   matchPres,
   STATE_WORD,
@@ -45,14 +46,39 @@
   // click on the newest header reverses it. The chain starts at kills, highest
   // first, and orders the rows inside each block. A row opens the replay
   // following that player.
-  // The filters order or hide the fetched rows only: the side (both, T or CT)
-  // and one player's row. They never re-read the match.
+  // The filters never re-read the match: the Side filter (both, T or CT) shows each player's
+  // values for that side from the side reads fetched with the table, and the player filter hides rows.
   let { spectra, context, back = '' } = $props();
 
   const COLUMNS = SCOREBOARD_COLUMNS.map(([metric, label, format]) => ({ metric, label, format }));
   // The columns whose DESIGN wording says lower is better: their best value is the lowest.
   const LOWER_IS_BETTER = new Set(['deaths', 'entry_deaths']);
   // The team is the group header of each block, so it has no column.
+  // The per-side reads (CR-021): the dim is the player's round side ('ct' or 't'), one row per player and side.
+  const SIDE_METRICS = ['match_side_kills', 'match_side_deaths', 'match_side_assists', 'match_side_dmg', 'match_side_kast', 'match_side_rounds', 'match_side_plus_minus'];
+  // A column's per-side value, from the stored side inputs g(name) of one player. A ratio is over the
+  // player's rounds on that side; K/D and KDA divide by at least one death, as the match metrics do.
+  // A column with no entry has no per-side value, so under CT or T its cells are dashes.
+  const SIDE_VALUE = {
+    kills: (g) => g('match_side_kills'),
+    deaths: (g) => g('match_side_deaths'),
+    assists: (g) => g('match_side_assists'),
+    total_damage: (g) => g('match_side_dmg'),
+    plus_minus: (g) => g('match_side_plus_minus'),
+    adr: (g) => ratio(g('match_side_dmg'), g('match_side_rounds')),
+    kast: (g) => ratio(g('match_side_kast'), g('match_side_rounds')),
+    kd: (g) => perDeath(g('match_side_kills'), g('match_side_deaths')),
+    kda: (g) => perDeath(sum2(g('match_side_kills'), g('match_side_assists')), g('match_side_deaths')),
+  };
+  const SIDE_INPUTS = {
+    adr: ['match_side_dmg', 'match_side_rounds'],
+    kast: ['match_side_kast', 'match_side_rounds'],
+    kd: ['match_side_kills', 'match_side_deaths'],
+    kda: ['match_side_kills', 'match_side_assists', 'match_side_deaths'],
+  };
+  const ratio = (n, d) => (n == null || !d ? null : n / d);
+  const perDeath = (n, d) => (n == null || d == null ? null : n / Math.max(d, 1));
+  const sum2 = (a, b) => (a == null || b == null ? null : a + b);
 
   let data = $state(null);
   let sortStack = $state([{ key: 'kills', desc: true }]);
@@ -60,6 +86,19 @@
   let playerFilter = $state('');
   const sortKey = $derived(sortStack[sortStack.length - 1].key);
   const sortDesc = $derived(sortStack[sortStack.length - 1].desc);
+  // The unit each column shows: the match total, or under CT or T the side's own value.
+  const shown = $derived.by(() => {
+    const out = new Map();
+    if (!data) return out;
+    for (const c of COLUMNS) out.set(c.metric, sideFilter === 'both' ? data.byMetric.get(c.metric) : sideUnit(c.metric, sideFilter));
+    return out;
+  });
+  // The players with rounds on the filtered side (none under Both).
+  const sideSteams = $derived(
+    data && sideFilter !== 'both'
+      ? new Set(data.sideByMetric.get('match_side_rounds').rows.filter((r) => r.dim === sideFilter).map((r) => r.subject))
+      : null,
+  );
 
   async function load(matchId) {
     if (matchId == null) return null;
@@ -68,8 +107,10 @@
       ...readFrameBase(spectra),
       spectra.query(SQL_MATCH_SCORES),
       ...names.map((n) => readUnit(spectra, n)),
+      ...SIDE_METRICS.map((n) => readDimUnit(spectra, n)),
     ]);
     const byMetric = new Map(names.map((n, i) => [n, units[i]]));
+    const sideByMetric = new Map(SIDE_METRICS.map((n, i) => [n, units[names.length + i]]));
     const rows = roster.rows.map((r) => ({ steam: r[0], name: r[1], side: r[2] }));
     const [scoreCt = null, scoreT = null] = scoreRows.rows[0] || [];
     return {
@@ -78,7 +119,24 @@
       teamScores: { ct: scoreCt, t: scoreT },
       rows,
       byMetric,
+      sideByMetric,
     };
+  }
+
+  // One column's unit for one side: each player's value from the side inputs read for that side. The
+  // unit takes the first input that is not fresh as its state, so a calculating or failed input shows its word.
+  function sideUnit(metric, side) {
+    const inputs = (SIDE_INPUTS[metric] ?? []).map((n) => data.sideByMetric.get(n));
+    const bad = inputs.find((u) => u.state !== 'fresh');
+    const cols = new Map(
+      SIDE_METRICS.map((n) => [n, new Map(data.sideByMetric.get(n).rows.filter((r) => r.dim === side).map((r) => [r.subject, r.value]))]),
+    );
+    const map = new Map();
+    for (const p of data.rows) {
+      const v = SIDE_VALUE[metric]?.((n) => cols.get(n).get(p.steam) ?? null);
+      if (v != null) map.set(p.steam, v);
+    }
+    return { state: bad ? bad.state : 'fresh', error: bad ? bad.error : '', doc: data.byMetric.get(metric).doc, map };
   }
 
   $effect(() =>
@@ -97,27 +155,31 @@
   // The value a row sorts on for one key: the name, or a stored value.
   function sortValueOf(key, p) {
     if (key === 'name') return p.name;
-    return cellValue(data.byMetric.get(key), p.steam);
+    return cellValue(shown.get(key), p.steam);
   }
 
   const sorted = $derived(data ? sortRows(data.rows, sortStack, sortValueOf) : []);
 
-  // The rows the filters leave: the side, then one player. Best marks are not
-  // taken from these (they are the match's best, so a filter does not move them).
+  // The rows the filters leave: the side (its players, on their rounds there), then one player.
   const visible = $derived(
     sorted.filter(
-      (p) => (sideFilter === 'both' || p.side === sideFilter) && (playerFilter === '' || p.steam === playerFilter),
+      (p) => (sideSteams === null || sideSteams.has(p.steam)) && (playerFilter === '' || p.steam === playerFilter),
     ),
   );
-  // One block per team, in CT, T, no-side order. A block with no visible row is not drawn.
+  // One block per team, in CT, T, no-side order. A block with no visible row is not drawn. Under a
+  // side the rows are that side's players, so they form one block of that side.
   const TEAM_SIDES = ['ct', 't'];
   const blocks = $derived(
-    data
-      ? [...TEAM_SIDES, ''].map((side) => ({
-          side,
-          rows: visible.filter((p) => (side === '' ? !TEAM_SIDES.includes(p.side) : p.side === side)),
-        })).filter((b) => b.rows.length > 0)
-      : [],
+    !data
+      ? []
+      : sideFilter !== 'both'
+        ? visible.length > 0
+          ? [{ side: sideFilter, rows: visible }]
+          : []
+        : [...TEAM_SIDES, ''].map((side) => ({
+            side,
+            rows: visible.filter((p) => (side === '' ? !TEAM_SIDES.includes(p.side) : p.side === side)),
+          })).filter((b) => b.rows.length > 0),
   );
   // A team block's name, and its stored score (a dash for the no-side block).
   const teamName = (side) => (side === 'ct' ? data.teams.ct : side === 't' ? data.teams.t : S.match.rosterOther);
@@ -141,13 +203,14 @@
     return (u.doc || metric) + (u.error ? S.builtins.couldntCalculate + u.error : '');
   }
 
-  // The best value per column, as an ordering fact: the highest stored value,
-  // or the lowest where the column is lower-is-better. A tie marks every tied row.
+  // The best value per column, as an ordering fact: the highest shown value,
+  // or the lowest where the column is lower-is-better. A tie marks every tied row. It is taken over
+  // every player, so the player filter does not move it; the Side filter swaps the shown values, so it does.
   const bestByMetric = $derived.by(() => {
     const out = new Map();
     if (!data) return out;
     for (const c of COLUMNS) {
-      const u = data.byMetric.get(c.metric);
+      const u = shown.get(c.metric);
       const vals = data.rows.map((p) => cellValue(u, p.steam)).filter((v) => Number.isFinite(v));
       if (vals.length) out.set(c.metric, LOWER_IS_BETTER.has(c.metric) ? Math.min(...vals) : Math.max(...vals));
     }
@@ -155,7 +218,7 @@
   });
   const isBest = (metric, steam) => {
     const best = bestByMetric.get(metric);
-    return best !== undefined && cellValue(data.byMetric.get(metric), steam) === best;
+    return best !== undefined && cellValue(shown.get(metric), steam) === best;
   };
 
   // A signed column shows a plus sign on a positive value; the rest is fmtMetric's text.
@@ -231,7 +294,7 @@
                 {/if}
               </td>
               {#each COLUMNS as c (c.metric)}
-                {@const u = data.byMetric.get(c.metric)}
+                {@const u = shown.get(c.metric)}
                 {@const best = isBest(c.metric, p.steam)}
                 {@const sign = signCls(c.format, cellValue(u, p.steam))}
                 <MetricTd
