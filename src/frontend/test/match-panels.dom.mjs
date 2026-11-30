@@ -998,21 +998,20 @@ const visibleHeaders = (root) => [...root.querySelectorAll('thead th')].map((th)
   c.querySelectorAll('.sr-only').forEach((e) => e.remove());
   return text(c);
 });
-check('the openings table has the stored rate and partitioned columns (CT and T group the by-side attempts and deaths in a second header row)',
-  JSON.stringify(visibleHeaders(openTable)) === JSON.stringify(['Name', 'Team', 'Opening rate %', 'Opening win %', 'Death rate %', 'Traded share %', 'CT', 'T', 'Most killed', 'Most died to', 'Best weapon', 'attempts', 'deaths', 'attempts', 'deaths']),
+check('CR-052: the openings table has one row per player, with plain headers (no team column; CT and T group the attempts and deaths in a second header row)',
+  JSON.stringify(visibleHeaders(openTable)) === JSON.stringify(['Name', 'Attempt rate %', 'Success rate %', 'Death rate %', 'Traded death rate %', 'CT', 'T', 'Most killed', 'Most died to', 'Best weapon', 'Attempts', 'Deaths', 'Attempts', 'Deaths']),
   JSON.stringify(visibleHeaders(openTable)));
-check('the rate headers keep their full names as sr-only text and as the tooltip',
-  JSON.stringify([...openTable.querySelectorAll('thead tr:first-child th.num .sr-only')].map((e) => text(e))) === JSON.stringify(['Opening attempt rate %', 'Opening success rate %', 'Opening death rate %', 'Opening traded death rate %']) &&
-  [...openTable.querySelectorAll('thead tr:first-child th.num')].slice(0, 4).every((th) => (th.getAttribute('title') || '').startsWith(text(th.querySelector('.sr-only')))),
+check('the rate headers keep their full names as the tooltip',
+  JSON.stringify([...openTable.querySelectorAll('thead tr:first-child th.num')].slice(0, 4).map((th) => (th.getAttribute('title') || '').split('\n')[0])) === JSON.stringify(['Opening attempt rate %', 'Opening success rate %', 'Opening death rate %', 'Opening traded death rate %']),
   JSON.stringify([...openTable.querySelectorAll('thead tr:first-child th.num')].map((th) => th.getAttribute('title'))));
 const openRows = [...openTable.querySelectorAll('tbody tr:not(.team-head)')].map((tr) => [...tr.children].map((td) => text(td)));
-check('openings: one row per human player (CT, T, no side), the stored rates, the traded-death rate, the partitioned names with counts (most died to: a tie gives both killers), dashes where none',
+check('openings: one row per human player (CT, T, no side), the stored rates, the traded-death rate, the by-side counts, the partitioned names with counts (most died to: a tie gives both killers), dashes where none',
   JSON.stringify(openRows) === JSON.stringify([
-    ['Alpha', 'Alpha Squad', '50%', '60%', '25%', '50%', '3', '1', '2', '—', 'Charlie (2)', 'Charlie (1), Delta (1)', 'AK-47 (2)'],
-    ['Bravo', 'Alpha Squad', '25%', '0%', '50%', '0%', '1', '2', '—', '2', '—', 'Alpha (1)', '—'],
-    ['Charlie', 'team_Charlie', '40%', '50%', '25%', '—', '—', '1', '4', '—', 'Alpha (1), Delta (1)', 'Bravo (2)', 'AK-47 (1)'],
-    ['Delta', 'team_Charlie', '—', '—', '—', '—', '—', '—', '—', '—', '—', '—', '—'],
-    ['Echo', '—', '—', '—', '—', '—', '—', '—', '—', '—', '—', '—', '—'],
+    ['Alpha', '50%', '60%', '25%', '50%', '3', '1', '2', '—', 'Charlie (2)', 'Charlie (1), Delta (1)', 'AK-47 (2)'],
+    ['Bravo', '25%', '0%', '50%', '0%', '1', '2', '—', '2', '—', 'Alpha (1)', '—'],
+    ['Charlie', '40%', '50%', '25%', '—', '—', '1', '4', '—', 'Alpha (1), Delta (1)', 'Bravo (2)', 'AK-47 (1)'],
+    ['Delta', '—', '—', '—', '—', '—', '—', '—', '—', '—', '—', '—'],
+    ['Echo', '—', '—', '—', '—', '—', '—', '—', '—', '—', '—', '—'],
   ]), JSON.stringify(openRows));
 
 // The team footer: one row per team, named by the team, with its stored opening kills in one cell that spans the columns.
@@ -1022,9 +1021,12 @@ check('openings footer: one row per team, named by the team, with its stored tea
 check('openings footer: the value cell spans every column after the name and team',
   [...openTable.querySelectorAll('tfoot tr td.openings-team-kills')].every((td) => td.getAttribute('colspan') === '11'),
   [...openTable.querySelectorAll('tfoot tr td.openings-team-kills')].map((td) => td.getAttribute('colspan')).join(','));
-check('openings footer: each team name carries its team colour class (team-a for CT, team-b for T)',
-  openTable.querySelector('tfoot tr:first-child th').classList.contains('team-a') && openTable.querySelector('tfoot tr:last-child th').classList.contains('team-b'),
-  openTable.querySelector('tfoot').innerHTML.slice(0, 200));
+check('CR-052: no team colour on the openings table (names, footer and headers); the CT and T columns carry the side classes',
+  !openTable.querySelector('.team-a, .team-b') &&
+  openTable.querySelector('thead tr:first-child th:nth-child(6)').classList.contains('side-ct') &&
+  openTable.querySelector('thead tr:first-child th:nth-child(7)').classList.contains('side-t') &&
+  openTable.querySelectorAll('tbody td.side-ct').length === 10 && openTable.querySelectorAll('tbody td.side-t').length === 10,
+  openTable.querySelector('thead').innerHTML.slice(0, 300));
 
 check('the openings sub-tab holds the openings table only (the by-side table is gone)',
   openRoot.querySelectorAll('table.openings-table').length === 1 && !openRoot.querySelector('.openings-side-table'),
