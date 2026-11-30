@@ -18,9 +18,8 @@
     fmtDuration,
     roundOf,
   } from 'spectra/helpers';
-  import { WinnerCell, EChart, readDimUnit, readUnit, dimPres, fmtMetric, cellText, STATE_WORD, winnerTeamKey, teamClass } from 'spectra/helpers';
+  import { WinnerCell, winnerTeamKey } from 'spectra/helpers';
   import { ProfileLink } from 'spectra/helpers';
-  import { chartToken } from 'spectra/helpers';
   import {
   DASH,
   separatorFlags,
@@ -28,7 +27,6 @@
   roundClock,
   entryLoopAround,
   roundsByNumber,
-  sideAtRound,
   chatClock,
   chatTag,
 } from 'spectra/helpers';
@@ -74,11 +72,6 @@
     bomb_pickup: S.match.bombPickedUp,
   });
 
-  // A team is keyed by its FINAL side (the teams table and the roster), so 'ct' and 't' name the
-  // two teams. Their chart colours are the team tokens (--team-a yellow, --team-b magenta; owner
-  // ruling R5). CT and T colours stay on side data only.
-  const TEAM_KEYS = ['ct', 't'];
-
   let data = $state(null);
   // Per-round details, keyed by round number: 'loading', {failed: true}, or the loaded detail.
   let details = $state({});
@@ -89,15 +82,11 @@
   async function load(matchId) {
     if (matchId == null) return null;
     // The round flow's stored read: one read per match, the rows keyed by subject and round.
-    const [rounds, roster, teamRows, switchRows, score, bombPlants, bombDefuses, teamWins] = await Promise.all([
+    const [rounds, roster, teamRows, switchRows] = await Promise.all([
       spectra.query(SQL_ROUNDS),
       spectra.query(SQL_ROSTER),
       spectra.query(SQL_TEAMS),
       spectra.query(SQL_SWITCHES),
-      readDimUnit(spectra, 'match_round_score'),
-      readUnit(spectra, 'team_bomb_plants'),
-      readUnit(spectra, 'team_bomb_defuses'),
-      readUnit(spectra, 'team_rounds_won'),
     ]);
     const list = rounds.rows.map(roundOf);
     return {
@@ -107,81 +96,8 @@
       roster: roster.rows,
       switches: sideSwitchesOf(switchRows),
       teams: namesOf(teamRows.rows, rosterOf(roster.rows)),
-      score,
-      teamBomb: { plants: bombPlants, defuses: bombDefuses },
-      teamWins,
     };
   }
-
-  // The round flow (DESIGN 6.6). The charts draw the fetched rows only: x is each counted round,
-  // and a point is drawn where a row was fetched for that subject and round (no point where none
-  // was). Nothing is summed or differenced here.
-  function flowRounds(d) {
-    return d.rounds
-      .map((r) => r.number)
-      .filter((n) => n >= 1)
-      .sort((a, b) => a - b);
-  }
-  // The fetched value of one (subject, round) cell, or null where the read holds none.
-  function flowValue(u, subject, n) {
-    const p = dimPres(u, subject, String(n));
-    return p.kind === 'value' ? Number(p.value) : null;
-  }
-  // The text of one value in a table cell: the stored value, a dash, or the read's state word.
-  function flowText(u, subject, n) {
-    const p = dimPres(u, subject, String(n));
-    if (p.kind === 'value') return fmtMetric(p.value, 'int');
-    if (p.kind === 'nodata') return DASH;
-    return STATE_WORD[p.state] || p.state;
-  }
-  // The side a team played in round n (null where the rounds do not place it).
-  const sideOfTeam = (key, n) => sideAtRound(data.rounds, data.switches, n, key);
-  // The stored score of a TEAM in round n: the score row of the side it played that round.
-  const teamScoreValue = (key, n) => {
-    const side = sideOfTeam(key, n);
-    return side ? flowValue(data.score, side, n) : null;
-  };
-  const teamScoreText = (key, n) => {
-    const side = sideOfTeam(key, n);
-    return side ? flowText(data.score, side, n) : DASH;
-  };
-
-  const roundFlow = $derived.by(() => {
-    if (!data) return null;
-    const rounds = flowRounds(data);
-    const labels = rounds.map(String);
-    const teamColor = (key) => chartToken(key === 'ct' ? '--team-a' : '--team-b');
-    const scoreRows = rounds.map((n) => {
-      const row = { round: String(n) };
-      for (const key of TEAM_KEYS) row[key] = teamScoreText(key, n);
-      return row;
-    });
-    const scoreSeries = TEAM_KEYS.map((key) => ({
-      name: data.teams[key],
-      type: 'line',
-      symbol: 'circle',
-      symbolSize: 4,
-      connectNulls: false,
-      itemStyle: { color: teamColor(key) },
-      lineStyle: { color: teamColor(key), width: 2 },
-      data: rounds.map((n) => teamScoreValue(key, n)),
-    }));
-    return {
-      scoreState: data.score.state,
-      score: {
-        summary: S.match.roundFlowScoreSummary,
-        rows: scoreRows,
-        columns: [{ key: 'round', label: S.match.roundFlowRound }, ...TEAM_KEYS.map((key) => ({ key, label: data.teams[key] }))],
-        option: {
-          tooltip: { trigger: 'axis' },
-          legend: { data: scoreSeries.map((x) => x.name) },
-          xAxis: { type: 'category', data: labels, name: S.match.roundFlowRound },
-          yAxis: { type: 'value', minInterval: 1 },
-          series: scoreSeries,
-        },
-      },
-    };
-  });
 
   $effect(() =>
     whileCurrent((isCurrent) => {
@@ -533,73 +449,6 @@
     </div>
   {/if}
 {/snippet}
-
-{#snippet flowChart(u, chart, height)}
-  {#if u.state !== 'fresh'}
-    <p class="muted">{STATE_WORD[u.state] || u.state}</p>
-  {:else if chart.rows.length === 0}
-    <EmptyNote>{S.match.roundFlowNoData}</EmptyNote>
-  {:else}
-    <EChart option={chart.option} summary={chart.summary} columns={chart.columns} rows={chart.rows} {height} />
-  {/if}
-{/snippet}
-
-{#if data && roundFlow}
-  <section class="round-flow">
-    <h2>{S.match.roundFlowScoreHeading}</h2>
-    {@render flowChart(data.score, roundFlow.score, 200)}
-  </section>
-{/if}
-
-{#if data}
-  <section class="team-rounds">
-    <h2>{S.match.teamRoundsHeading}</h2>
-    <div class="table-scroll">
-      <table class="data-table team-pair-table">
-        <thead>
-          <tr>
-            <th scope="col">{S.match.colTeam}</th>
-            <th scope="col" class="num" title={data.teamWins.doc || 'team_rounds_won'}>{S.match.teamRoundsWon}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {#each TEAM_KEYS as key (key)}
-            <tr>
-              <th scope="row" class={teamClass(key)}>{data.teams[key]}</th>
-              <td class="num">{cellText(data.teamWins, key, 'int')}</td>
-            </tr>
-          {/each}
-        </tbody>
-      </table>
-    </div>
-  </section>
-{/if}
-
-{#if data}
-  <section class="team-bombs">
-    <h2>{S.match.teamBombHeading}</h2>
-    <div class="table-scroll">
-      <table class="data-table team-pair-table">
-        <thead>
-          <tr>
-            <th scope="col">{S.match.colTeam}</th>
-            <th scope="col" class="num" title={data.teamBomb.plants.doc || 'team_bomb_plants'}>{S.match.teamBombPlants}</th>
-            <th scope="col" class="num" title={data.teamBomb.defuses.doc || 'team_bomb_defuses'}>{S.match.teamBombDefuses}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {#each TEAM_KEYS as key (key)}
-            <tr>
-              <th scope="row" class={teamClass(key)}>{data.teams[key]}</th>
-              <td class="num">{cellText(data.teamBomb.plants, key, 'int')}</td>
-              <td class="num">{cellText(data.teamBomb.defuses, key, 'int')}</td>
-            </tr>
-          {/each}
-        </tbody>
-      </table>
-    </div>
-  </section>
-{/if}
 
 {#if data}
   <div class="table-scroll">
