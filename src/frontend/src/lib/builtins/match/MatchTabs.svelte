@@ -31,6 +31,9 @@
     nav = () => {},
     // The round the URL asks open on the Rounds tab (?round=N).
     expandRound = null,
+    // The sub-tab the URL names for the active tab (#/match/:id/<tab>/<sub>), '' when
+    // the URL names none. A sub-tab the user picks is written back into the hash (replaceState).
+    sub = '',
     // A warm mount (lib/warm.js): every tab mounts at once, its inactive panes laid out hidden at the real
     // width, so each panel loads and measures before the user opens its tab.
     warm = false,
@@ -100,12 +103,34 @@
       { id: 'weapons', label: S.match.aimSubWeapons },
     ],
   });
+  // The URL's sub-tab wins when the user has not picked one since the URL last changed. A pick
+  // is kept only for the tab and match it was made on; a new route sub (or tab, or match) clears it.
   let picked = $state({ key: '', id: '' });
+  $effect(() => {
+    void sub;
+    picked = { key: '', id: '' };
+  });
   const subKey = $derived(`${tab}|${matchId}`);
-  const subOf = (t) =>
-    t === tab && picked.key === subKey && picked.id ? picked.id : SUBS[t]?.[0]?.id;
+  const subOf = (t) => {
+    if (t !== tab) return SUBS[t]?.[0]?.id;
+    if (picked.key === subKey && picked.id) return picked.id;
+    if (sub && SUBS[t]?.some((s) => s.id === sub)) return sub;
+    return SUBS[t]?.[0]?.id;
+  };
+  // Writes the picked sub-tab into the hash, keeping the query, with no new history entry. Only
+  // when the hash is this match's route (a warm, off-route mount never rewrites another route).
+  function writeSubHash(id) {
+    const hash = window.location.hash;
+    const [, route, routeId] = hash.replace(/^#/, '').split(/[/?]/);
+    if (matchId == null || route !== 'match' || routeId !== String(matchId)) return;
+    const q = hash.indexOf('?');
+    const query = q >= 0 ? hash.slice(q) : '';
+    const path = ['', 'match', matchId, matchTabSlug(tab), id.toLowerCase()].join('/');
+    window.history.replaceState(window.history.state, '', `#${path}${query}`);
+  }
   function pickSub(id) {
     picked = { key: subKey, id };
+    writeSubHash(id);
   }
 
   // A pane is laid out (display: contents) only while its tab is active.

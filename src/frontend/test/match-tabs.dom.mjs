@@ -292,6 +292,33 @@ const aimSel = [...root.querySelectorAll('.tab-pane:not([style*="none"]) [role="
 check('the Weapons sub-tab is selected in the same pane, and the Encounters table is gone',
   JSON.stringify(aimSel) === JSON.stringify([S.match.aimSubWeapons]) && !root.querySelector('table.aim-table'), JSON.stringify(aimSel));
 
+// --- (i) the sub-tab rides the URL: a pick writes the hash, and a URL sub-tab selects its sub-tab ---
+console.log('I. a sub-tab pick writes the hash (replaceState), and a URL sub-tab (aim/weapons) selects its sub-tab');
+const selectedSubs = (r) => [...r.querySelectorAll('.tab-pane:not([style*="none"]) [role="tab"][aria-selected="true"]')].map((b) => text(b));
+const subTabNamed = (r, label) => [...r.querySelectorAll('.tab-pane:not([style*="none"]) [role="tab"]')].find((b) => text(b) === label);
+window.history.replaceState(null, '', '#/match/7/aim');
+root = await mountTabs({ context: M7, props: { tab: 'Aim' } });
+subTabNamed(root, S.match.aimSubWeapons)?.click();
+await settle(20);
+check('picking Weapons writes #/match/7/aim/weapons into the hash',
+  window.location.hash === '#/match/7/aim/weapons', window.location.hash);
+check('picking Weapons selects it in the pane', JSON.stringify(selectedSubs(root)) === JSON.stringify([S.match.aimSubWeapons]), JSON.stringify(selectedSubs(root)));
+check('the pick is no navigation (no nav call)', navCalls.length === 0, JSON.stringify(navCalls));
+window.history.replaceState(null, '', '#/match/7/rounds');
+root = await mountTabs({ context: M7, props: { tab: 'Rounds' } });
+subTabNamed(root, S.match.roundGridHeading)?.click();
+await settle(20);
+check('picking the Round grid sub-tab keeps the URL form and writes #/match/7/rounds/grid',
+  window.location.hash === '#/match/7/rounds/grid', window.location.hash);
+window.history.replaceState(null, '', '#/match/7/aim/weapons');
+root = await mountTabs({ context: M7, props: { tab: 'Aim', sub: 'weapons' } });
+check('loading aim/weapons selects the Weapons sub-tab',
+  JSON.stringify(selectedSubs(root)) === JSON.stringify([S.match.aimSubWeapons]), JSON.stringify(selectedSubs(root)));
+root = await mountTabs({ context: M7, props: { tab: 'Aim', sub: 'nope' } });
+check('an unknown URL sub-tab falls back to Encounters',
+  JSON.stringify(selectedSubs(root)) === JSON.stringify([S.match.aimSubEncounters]), JSON.stringify(selectedSubs(root)));
+window.history.replaceState(null, '', '#/library');
+
 unmountAll();
 console.log(failures === 0 && escaped.length === 0 ? 'ALL PASS' : `FAILURES: ${failures}, escaped: ${escaped.length}`);
 process.exit(0);

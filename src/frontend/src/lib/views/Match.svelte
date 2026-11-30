@@ -33,8 +33,9 @@
   // running instance (filter/loop/selection/playhead intact) instead of
   // minting a fresh entry hash. Null while no instance is alive → the
   // fresh-entry replayHash below, exactly as before.
+  // routeSub: the sub-tab the URL names for the active tab (#/match/:id/<tab>/<sub>); '' for none.
   // routeRound: the round the URL asks open on the Rounds tab (?round=N, from the economy and compare links).
-  let { id = 0, nav = () => {}, routeTab = '', routeRound = null, expandReplay = null, openDocs = () => {}, warm = false } = $props();
+  let { id = 0, nav = () => {}, routeTab = '', routeSub = '', routeRound = null, expandReplay = null, openDocs = () => {}, warm = false } = $props();
 
   // The tab set and its panels read through this context (ruling 34): the
   // match, and nothing else. The tab set reads its own data from it, so the
@@ -43,6 +44,7 @@
   const tabsProps = $derived({
     tab,
     ontab: selectTab,
+    sub: routeSub,
     expandRound: routeRound,
     warm,
   });
