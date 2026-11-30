@@ -11,20 +11,6 @@ export const library = {
   retry: 'Retry',
   noMatches: 'No matches',
   noMatchesHint: 'Import a demo in the Library first.',
-  importDetails: 'Import details',
-  dtParserVersion: 'Parser version',
-  dtImported: 'Imported',
-  dtParseTime: 'Parse time',
-  dtVoiceSampleRate: 'Voice sample rate',
-  dtVoiceChunks: 'Voice chunks',
-  dtWarnings: 'Warnings',
-  dtStatus: 'Status',
-  noteChipTitle: 'Note',
-  advancedDiagnostics: 'Advanced diagnostics',
-  dtEntityTypes: 'Entity types',
-  dtEntitiesAtEnd: 'Entities at end',
-  dtGenericEventTypes: 'Generic event types',
-  dtGenericEventsTotal: 'Generic events total',
   networkMessages: 'Network messages',
   protobufTypes: ' protobuf network-message types exist in CS2;',
   goldenDemoShare: ' of them fire in the golden demo (1,965,413 messages total).',
@@ -108,16 +94,11 @@ export const library = {
   deleteDemoFileTitle: 'Delete this demo file from disk',
   deleteFromDisk: 'Delete from disk',
   // Builtin panel copy.
-  msSuffix: " ms",
-  provPresenceNote: "Spectra records presence, not content",
-  provNotesPrefix: " · key/provenance notes: ",
-  provNoDecrypt: " · no decrypt-key status recorded",
   refUserCommands: "UserCommands dominate: 1,367,690 of 1,965,413 total messages (POV input history).",
   refVoiceData: "CSVCMsg_VoiceData fires 123,507 times — the Opus chunks voice playback decodes.",
   refSosSounds: "CMsgSosStartSoundEvent 25,266 / legacy game events 21,029 — sound + pre-S2 event layers.",
   refBallistics: "Ballistics-adjacent: CMsgTEFireBullets 3,302 + CMsgPlaceDecalEvent 1,514.",
 
   // Builtin panel copy.
-  encryptedNote: "{n} encrypted network message(s) present in this demo — ",
 
 };

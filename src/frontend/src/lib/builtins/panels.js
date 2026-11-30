@@ -60,7 +60,6 @@ import MatchOverview from './match/MatchOverview.svelte';
 import MatchRosters from './match/MatchRosters.svelte';
 import MatchScoreboard from './match/MatchScoreboard.svelte';
 import MatchRounds from './match/MatchRounds.svelte';
-import MatchDetails from './match/MatchDetails.svelte';
 
 export const PROFILE_VIEW_ID = 'profile';
 const REPORTS_VIEW_ID = 'match-reports';
@@ -93,7 +92,6 @@ const MATCH_OVERVIEW_ID = 'match-overview';
 const MATCH_ROSTERS_ID = 'match-rosters';
 const MATCH_SCOREBOARD_ID = 'match-scoreboard';
 const MATCH_ROUNDS_ID = 'match-rounds';
-const MATCH_DETAILS_ID = 'match-details';
 
 export const BUILTIN_PANELS = Object.freeze({
   [PROFILE_VIEW_ID]: ProfileView,
@@ -139,7 +137,6 @@ export const BUILTIN_PANELS = Object.freeze({
   [MATCH_ROSTERS_ID]: MatchRosters,
   [MATCH_SCOREBOARD_ID]: MatchScoreboard,
   [MATCH_ROUNDS_ID]: MatchRounds,
-  [MATCH_DETAILS_ID]: MatchDetails,
 });
 
 // builtinPanelById is the compiled component of a panel id, or null.

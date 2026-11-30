@@ -29,14 +29,12 @@
 // tables are the record of these):
 //   - Match's four analysis tabs (Economy/Utility/Combat/Heatmaps) are
 //     deliberately covered by the ONE `match-analysis` section; the match
-//     shell tabs (Overview/Scoreboard/Rounds/Details) by
+//     shell tabs (Overview/Scoreboard/Rounds) by
 //     `understanding-a-match`; the Reports tab by `reports`. (That table
 //     now lives in lib/router.js as MATCH_TAB_SECTIONS — Match's header
 //     `?` consumes it, so there is one spelling; see the note there.)
-//   - Explorer renders as the Details tab's diagnostics block:
-//     `understanding-a-match`'s Details paragraph documents all three of
-//     its panels (Import details / Advanced diagnostics / Network
-//     messages); its standalone route is not a nav destination.
+//   - Explorer is not a Match tab (the Details tab was removed, CR-101);
+//     its standalone route is not a nav destination.
 //   - The sidebar's Help button opens the guide itself — `introduction`
 //     documents it.
 //   - Settings panels are covered INSIDE `settings`: the census

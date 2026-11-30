@@ -337,8 +337,8 @@
              still reads as the primary action without costing a line of
              its own. It launches at NO tick — a plain fresh entry (or the
              keep-alive expand), via openReplay below. Tickrate, voice
-             presence and parser version live in the Details tab (Key
-             facts); only the encrypted-chat key state stays up here. -->
+             presence and parser version were in the Details tab, now removed;
+             only the encrypted-chat key state stays up here. -->
         <p class="muted match-sub">
           <button
             class="btn primary match-replay"

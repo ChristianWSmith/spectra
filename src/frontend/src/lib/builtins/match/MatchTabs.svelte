@@ -70,7 +70,6 @@
     weapons: MATCH_TABS[8],
     aim: MATCH_TABS[9],
     reports: MATCH_TABS[10],
-    details: MATCH_TABS[11],
   });
   // Sub-tabs (owner ruling R-SUB): a Match tab shows at most one panel, so a tab that holds more
   // has one sub-tab per panel, labelled with the panel's title. Each tab's list is its own panels
@@ -289,20 +288,5 @@
     style:display={warm && tab !== TAB.reports ? null : paneDisplay(TAB.reports)}
   >
     <spectra.Child name="match-reports" props={{ embedded: true }} />
-  </div>
-{/if}
-{#if isShown(TAB.details)}
-  <!-- Details = technicals ONLY (owner ruling, 2026-11-15): the Key
-       facts panel (server, tickrate, frames, size, import, parser,
-       warnings, source), the voice and demo-copy facts, and Explorer's
-       diagnostics (import details, advanced diagnostics), embedded and fixed
-       to THIS match. Gameplay-derived facts (the first blood) live on the
-       Rounds tab. Map/Duration live in the match header. -->
-  <div
-    class="tab-pane"
-    class:warm-hidden={warm && tab !== TAB.details}
-    style:display={warm && tab !== TAB.details ? null : paneDisplay(TAB.details)}
-  >
-    <spectra.Child name="match-details" />
   </div>
 {/if}

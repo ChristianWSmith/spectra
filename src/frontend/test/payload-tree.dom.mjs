@@ -231,9 +231,6 @@ console.log(
 check('100 instances render their root level', nodes >= 800, String(nodes));
 
 console.log('G. original crash probe: bare {node(...)} is gone');
-const explorer = ['builtins/match/MatchDetails.svelte']
-  .map((f) => readFileSync(`src/lib/${f}`, 'utf8'))
-  .join('\n');
 const tree = readFileSync('src/lib/components/PayloadTree.svelte', 'utf8');
 // Ignore comment lines — the component's header comment documents the bug.
 const codeOnly = (s) =>
@@ -241,7 +238,6 @@ const codeOnly = (s) =>
     .split('\n')
     .filter((l) => !l.trim().startsWith('//'))
     .join('\n');
-check('Explorer has no bare snippet calls', !/\{node\(/.test(codeOnly(explorer)));
 check('PayloadTree has no bare snippet calls', !/\{node\(/.test(codeOnly(tree)));
 check('PayloadTree invokes snippets with {@render', tree.includes('{@render node('));
 

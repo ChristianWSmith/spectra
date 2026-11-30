@@ -2,12 +2,9 @@ import { warm, compileIdle } from './compile-worker-node.mjs';
 await warm();
 // jsdom driver for the Match tab set. The tab set mounts through the real
 // ComponentFrame with only its context (and the tab the URL owns). Its data is
-// its own: the panels read the fixture below through the real read API, and the
-// facts panel reads the match services through the bindings stub.
+// its own: the panels read the fixture below through the real read API.
 //   (a) the tab bar renders every Match tab from the context alone;
-//   (b) the Rounds and Details tabs render their panels from the context;
-//   (d) the Details facts (stored facts, voice, demo copy and Free copy) read
-//       the same as before, for a copied, an external and an unvoiced match.
+//   (b) the Rounds tab renders its panels from the context;
 //
 // Run (from frontend/):  node test/match-tabs.dom.mjs
 // Then grep the log for FAIL and UNCAUGHT: the exit code is not the verdict.
@@ -214,13 +211,13 @@ console.log('A. the tab bar renders every tab from the context alone');
 let root = await mountTabs({ context: M7 });
 check('the tab bar lists every Match tab, in route order', JSON.stringify(tabTexts(root)) === JSON.stringify([...router.MATCH_TABS]),
   JSON.stringify(tabTexts(root)));
-check('the tab bar has 12 tabs, and no Heatmaps tab (it is folded into Positioning)',
-  tabTexts(root).length === 12 && !tabTexts(root).includes('Heatmaps'), JSON.stringify(tabTexts(root)));
+check('the tab bar has 11 tabs, and no Heatmaps or Details tab (Heatmaps is folded into Positioning; Details is removed)',
+  tabTexts(root).length === 11 && !tabTexts(root).includes('Heatmaps') && !tabTexts(root).includes('Details'), JSON.stringify(tabTexts(root)));
 check('with no tab given, the Overview tab is the active one',
   root.querySelector('nav.tabs button.tab.active') && text(root.querySelector('nav.tabs button.tab.active')) === 'Overview');
 
-// --- (b) the Rounds and Details tabs render from the context --------------------------------
-console.log('B. the Rounds and Details tabs render their panels from the context');
+// --- (b) the Rounds tab renders from the context --------------------------------
+console.log('B. the Rounds tab renders its panels from the context');
 root = await mountTabs({ context: M7, props: { tab: 'Rounds' } });
 check('the Rounds tab shows the rounds of its match (14 rows)', rowsOf(root).length === 14, String(rowsOf(root).length));
 check('the active tab is Rounds', text(root.querySelector('nav.tabs button.tab.active')) === 'Rounds');
@@ -232,35 +229,6 @@ const roundsPaneEl = root.querySelector('.tab-pane:not([style*="none"])');
 check('the Rounds pane draws no round strip; its first item is the Rounds | Round grid sub-tabs',
   root.querySelectorAll('.round-strip').length === 0 && !!roundsPaneEl && roundsPaneEl.firstElementChild?.matches('.subtabs, [role="tablist"], .sub-tabs, nav') === true,
   `${root.querySelectorAll('.round-strip').length} strip / first=${roundsPaneEl?.firstElementChild?.className}`);
-
-// --- (d) the Details facts ----------------------------------------------------------------------------
-console.log('D. details: stored facts, voice and demo copy (matches 7 and 8)');
-root = await mountTabs({ context: M7, props: { tab: 'Details' } });
-const facts = [...root.querySelectorAll('dl.facts > div')].map((d) => [text(d.querySelector('dt')), text(d.querySelector('dd'))]);
-check('the key facts render (server, tickrate, size, source); imported, parser and warnings sit in Import details only',
-  facts.length === 7 && facts[0][1] === 'Test Server' && facts[1][1] === '64.0 Hz' && facts[3][1] === '173.4 MB' && facts[4][1] === '/demos/de_mirage.dem.zst',
-  JSON.stringify(facts));
-const voiceRow = facts.find((f) => f[0] === S.match.factVoice);
-check('voice: a recorded match names its players', !!voiceRow && voiceRow[1] === S.fill(S.match.voiceRecordedBadge, { n: 3 }), JSON.stringify(voiceRow));
-const copyRow = root.querySelectorAll('dl.facts')[0].lastElementChild;
-check('demo copy: a copied demo shows its size and the Free copy button',
-  text(copyRow.querySelector('dd span')) === `${S.match.copyPrefix} 1.0 MB` && text(copyRow.querySelector('dd button')) === S.match.freeCopy,
-  text(copyRow));
-const freeBtn = copyRow.querySelector('dd button');
-click(freeBtn);
-await settle(8);
-check('Free copy frees match 7’s copy through the service', evicted.length === 1 && evicted[0] === 7, JSON.stringify(evicted));
-const copyAfter = root.querySelectorAll('dl.facts')[0].lastElementChild.querySelector('dd');
-check('after Free copy the state line re-derives: the demo is missing', text(copyAfter) === S.match.copyMissing, text(copyAfter));
-
-root = await mountTabs({ context: { matchId: 8, steamId: null, round: null }, props: { tab: 'Details' } });
-const voice8 = [...root.querySelectorAll('dl.facts > div')].find((d) => text(d.querySelector('dt')) === S.match.factVoice);
-check('an unvoiced match shows the no-voice badge', text(voice8.querySelector('dd')) === S.match.voiceNoneBadge, text(voice8.querySelector('dd')));
-const copy8 = root.querySelectorAll('dl.facts')[0].lastElementChild.querySelector('dd');
-check('an external demo shows its external line, with no Free copy button',
-  text(copy8) === S.match.copyExternal && !copy8.querySelector('button'), text(copy8));
-const nullFacts8 = [...root.querySelectorAll('dl.facts > div')].map((d) => text(d.querySelector('dd')));
-check('a match with NULL stored facts shows dashes', nullFacts8[0] === '—' && nullFacts8[4] === '—', JSON.stringify(nullFacts8));
 
 // --- (e) the Heatmaps content renders inside the Positioning tab -----------------------------
 console.log('E. the Heatmaps content mounts in the Positioning tab, after the positioning table');

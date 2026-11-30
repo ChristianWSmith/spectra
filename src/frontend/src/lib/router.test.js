@@ -34,9 +34,11 @@ test('#/match/:id', () => {
   assert.equal('query' in parseHash('#/match/42'), false);
 });
 
-test('the Match tabs are 12, with no Heatmaps tab (folded into Positioning, 2026-11-29)', () => {
-  assert.equal(MATCH_TABS.length, 12);
+test('the Match tabs are 11, with no Heatmaps tab (folded into Positioning, 2026-11-29) and no Details tab (removed, CR-101)', () => {
+  assert.equal(MATCH_TABS.length, 11);
   assert.ok(!MATCH_TABS.includes('Heatmaps'));
+  assert.ok(!MATCH_TABS.includes('Details'));
+  assert.equal('Details' in MATCH_TAB_SECTIONS, false);
   assert.equal('Heatmaps' in MATCH_TAB_SECTIONS, false);
   assert.equal(parseHash('#/match/42/positioning').tab, 'Positioning');
   // the old Heatmaps deep link lands on Positioning, the tab that now holds the heatmaps

@@ -77,28 +77,6 @@ export const match = {
   sideT: 'T',
   killedVerb: 'killed',
 
-  // Details tab — key facts
-  keyFacts: 'Key facts',
-  factServer: 'Server',
-  factTickrate: 'Tickrate',
-  factFrames: 'Frames',
-  factSize: 'Size',
-  factImported: 'Imported',
-  factParser: 'Parser',
-  factVoice: 'Voice',
-  voiceRecordedTitle: 'Voice recorded for {n} players — Opus, played back live',
-  voiceRecordedBadge: '{n} players · voice recorded',
-  voiceNoneTitle: 'This demo source does not record voice (e.g. Valve MM) — normal, not broken',
-  voiceNoneBadge: 'no voice',
-  factWarnings: 'Warnings',
-  factSource: 'Source',
-  factDemoCopy: 'Demo copy',
-  copyPrefix: 'copy ·',
-  freeCopyTitle: 'Free the disk space Spectra’s copy uses — your original file is not touched',
-  freeing: 'Freeing…',
-  freeCopy: 'Free copy',
-  copyExternal: 'no copy — using your file',
-  copyMissing: 'file not found',
 
   // The Rounds tab's round detail (builtins/match/MatchRounds.svelte — shares this area file)
   backBtn: 'Back',
@@ -248,5 +226,4 @@ export const match = {
   positionZonesReextract: 'zone outlines for {map} need the map pack re-extracted',
   // The Heatmaps content, folded into the Positioning tab under its own sub-heading.
   heatmapsHeading: 'Heatmaps',
-  unitHz: ' Hz',
 };

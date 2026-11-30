@@ -113,7 +113,7 @@ duplicated, but Re-parse then needs that file to still exist.
 
 Copies are evictable at any time:
 
-- **Free copy** on a Library row (or in a match's Details tab) deletes just that match's copy — the match keeps everything it saved, including the replay.
+- **Free copy** on a Library row deletes just that match's copy — the match keeps everything it saved, including the replay.
 - **Settings → Data → Free all demo copies** reclaims the whole folder at once.`,
   },
   {
@@ -182,7 +182,7 @@ open that round.
 
 # The tabs
 
-**Overview · Scoreboard · Rounds · Economy · Utility · Combat · Heatmaps · Reports · Details.**
+**Overview · Scoreboard · Rounds · Economy · Utility · Combat · Heatmaps · Reports.**
 The tab you are on travels with you: open a round, a comparison, the replay or a player's
 profile from a tab, go back, and you land on that same tab again.
 
@@ -214,13 +214,7 @@ the round's chat, with the scoreline and the MVP's reason in its header. The kil
 timeline each start with a ▶ that watches that event. A dash is a round fact the demo does not
 record, such as a round with no bomb site. The rounds table is a component like the scoreboard:
 to change its columns or its layout, open it in the Component builder and edit it.
-
-**Details** — *Key facts* (server, tickrate, frame count, file size, import date, voice presence,
-warning count, the source file and whether a managed copy exists)
-followed by the demo's import diagnostics: import details (parse time, notes) and advanced
-diagnostics. The stored facts (server, tickrate, frame count, file size, import date, parser,
-warning count and source file) are a component, so you can edit them in the Component
-builder. Voice presence and the managed-copy line stay as they are.`,
+`,
   },
   {
     id: 'match-analysis',
@@ -310,8 +304,7 @@ shows dropped guns, utility and defuse kits on the map (off by default).
 The volume popover carries six faders — **voice, guns, utility, C4, announcer, footsteps** — each
 with its own mute (footsteps ship muted). The same faders live in Settings → Audio & voice and
 survive restarts. Sound effects come from your own CS2 install; voice is decoded as the replay
-plays and stays in sync, with no extra disk space. Some demo sources record no voice at all — the
-match's Details tab tells you whether this one does.
+plays and stays in sync, with no extra disk space. Some demo sources record no voice at all.
 
 # Capturing
 

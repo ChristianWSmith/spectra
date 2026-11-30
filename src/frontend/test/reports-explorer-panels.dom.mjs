@@ -160,33 +160,5 @@ console.log('K. Reports in a Match: the templates that report on a match (the ca
   bindings.PlatformService.ListReportTemplates = saved;
 }
 
-console.log('D. Details: the import details and the entity summary, one panel');
-{
-  viewstate.resetViewState();
-  const m = await mountComponent(panels['match-details'], ctx(MATCH), { embedded: true });
-  await sleep(400);
-  const facts = [...m.target.querySelectorAll('dl.facts > div')].map((d) => [text(d.querySelector('dt')), text(d.querySelector('dd'))]);
-  const rate = facts.find((f) => f[0] !== '' && f[1] === '—');
-  check('the parser version renders', facts.some((f) => f[1] === 'p-2026.11'), JSON.stringify(facts));
-  check('a zero sample rate is the dash, never 0 Hz', !!rate, JSON.stringify(facts));
-  check('the entity summary renders its counts', text(m.target).includes('42') && text(m.target).includes('900'));
-  m.cleanup();
-}
-
-console.log('E. Details failure isolation: a failed provenance read stays in its section');
-{
-  const original = bindings.PlatformService.GetProvenance;
-  bindings.PlatformService.GetProvenance = () => Promise.reject(new Error('provenance down'));
-  services.invalidate();
-  const m = await mountComponent(panels['match-details'], ctx(MATCH), { embedded: true });
-  await sleep(120);
-  const alerts = [...m.target.querySelectorAll('[role="alert"]')].map(text);
-  check('the provenance error is shown', alerts.some((t) => t.includes('provenance down')), JSON.stringify(alerts));
-  check('the diagnostics section still renders', text(m.target).includes('42'));
-  m.cleanup();
-  bindings.PlatformService.GetProvenance = original;
-  services.invalidate();
-}
-
 console.log(failures ? `FAILED: ${failures}` : 'ALL PASSED');
 process.exit(failures ? 1 : 0);
