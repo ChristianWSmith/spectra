@@ -847,7 +847,7 @@ console.log('K. openings (P4) and clutches (P5): headline values, per-match rate
     JSON.stringify(headRows) === JSON.stringify([
       ['Opener wins', '2'],
       ['Opening attempts per round', '50%'], ['Opening deaths per round', '25%'], ['Traded opening death rate', '33.3%'],
-      ['Opening attempts, CT side', '3'], ['Opening attempts, T side', '—'],
+      ['Opening attempts, CT side', '3'], ['Opening deaths, CT side', '4'], ['Opening attempts, T side', '—'], ['Opening deaths, T side', '6'],
     ]),
     JSON.stringify(headRows),
   );

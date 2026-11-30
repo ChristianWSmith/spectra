@@ -31,6 +31,7 @@ export const profilePanels = {
   // P4 openings (DESIGN 5.8): the headline table and the per-match rates.
   openingsHeading: 'Openings',
   openingAttemptsSide: 'Opening attempts, {side} side',
+  openingDeathsSide: 'Opening deaths, {side} side',
   openingsByMatchHeading: 'Openings by match',
   thOpeningMatch: 'Match',
   thAttemptRate: 'Attempt rate %',
