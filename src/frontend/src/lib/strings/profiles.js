@@ -9,9 +9,8 @@ export const profiles = {
   tabsLabel: 'Profile sections',
   tabOverview: 'Overview',
   tabCombat: 'Combat',
-  tabMoments: 'Key moments',
-  tabRounds: 'Rounds',
-  tabPlaystyle: 'Playstyle and team',
+  tabPlaystyle: 'Playstyle',
+  tabOthers: 'Others',
   tabMatches: 'Matches',
   tabReports: 'Reports',
   // Panel basis lines (R-SCOPE): stored all-time values, or the stored matches the panel lists (the count is in the panel heading).

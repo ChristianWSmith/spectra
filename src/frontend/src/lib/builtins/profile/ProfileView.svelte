@@ -41,11 +41,9 @@
 {#if tab === 'overview'}
   <spectra.Child name="profile-career" props={{ onTab }} />
   <spectra.Child name="profile-trend" props={{ scope, onScope }} />
-{:else if tab === 'moments'}
-  <spectra.Child name="profile-openings" />
-  <spectra.Child name="profile-clutches" />
 {:else if tab === 'playstyle'}
   <spectra.Child name="profile-style" />
+{:else if tab === 'others'}
   <spectra.Child name="profile-teammates" />
 {:else if tab === 'combat' || tab === 'matches'}
   <SubTabs label={tab === 'combat' ? S.profiles.tabCombat : S.profiles.tabMatches} items={subItems} selected={current?.id} onselect={pickSub} />
@@ -65,20 +63,4 @@
   {/if}
 {:else if tab === 'reports'}
   <spectra.Child name="match-reports" props={{ profile: true }} />
-{:else if tab === 'rounds'}
-  <div class="prof-rounds">
-    <div class="prof-rounds-pair">
-      <spectra.Child name="profile-sides" />
-      <spectra.Child name="profile-economy" />
-    </div>
-  </div>
 {/if}
-
-<style>
-  .prof-rounds-pair {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
-    gap: 16px;
-    align-items: start;
-  }
-</style>

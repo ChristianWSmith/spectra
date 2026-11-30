@@ -880,13 +880,13 @@ console.log(
   const j1Cells = [...j1.querySelectorAll('.stat-grid.prof-stats .stat-cell')];
   const j1Labels = j1Cells.map((c) => labelText(c.querySelector('.field-label')));
   // Cell links (DESIGN 5.5): KPR/DPR, win rate and KAST open the P2 trend; openings and
-  // clutch switch to Key moments (PF-03); K/D-ADR (P9) has no section yet, so it is not a button.
+  // clutch switch to the Combat tab (R-G: Openings and Clutches moved there); K/D-ADR (P9) has no section yet, so it is not a button.
   check(
-    'only the cells whose section exists (KPR/DPR, win, KAST → trend; openings, clutch → moments) are buttons',
+    'only the cells whose section exists (KPR/DPR, win, KAST → trend; openings, clutch → combat) are buttons',
     JSON.stringify(j1Cells.map((c) => c.tagName === 'BUTTON')) === JSON.stringify([true, false, true, true, true, true]),
     JSON.stringify(j1Cells.map((c) => c.tagName)),
   );
-  // PF-03: the clutch tile switches the surface to the Key moments tab through the tab setter.
+  // PF-03: the clutch tile switches the surface to the Combat tab through the tab setter.
   const navCalls = [];
   const jTabTarget = document.createElement('div');
   document.body.appendChild(jTabTarget);
@@ -898,8 +898,8 @@ console.log(
   const j2Clutch = [...jTabTarget.querySelectorAll('.stat-grid.prof-stats .stat-cell')].find((c) => c.querySelector('.field-label')?.textContent.includes(P1_LABELS[5]));
   j2Clutch?.click();
   check(
-    'the clutch tile switches the surface to the Key moments tab (tab=moments)',
-    navCalls.some((h) => /[?&]tab=moments\b/.test(h)),
+    'the clutch tile switches the surface to the Combat tab (tab=combat)',
+    navCalls.some((h) => /[?&]tab=combat\b/.test(h)),
     JSON.stringify(navCalls),
   );
   check(
