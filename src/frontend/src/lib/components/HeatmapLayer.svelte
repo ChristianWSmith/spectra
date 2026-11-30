@@ -55,6 +55,10 @@
     // over the radar, filtered to the live floor's Z band. Off by default,
     // so every other user of this layer paints exactly as before.
     showZones = false,
+    // Zone values (MA-01, Positioning): (label) → { t, text } | null. t in [0, 1]
+    // sets the hull's tint, text is the value shown with the label. Null (the
+    // default) keeps the plain outline and name, so the heatmap is unchanged.
+    zoneMark = null,
     // Region drill callback: (bbox, value, source) — `source` is 'drag'
     // (the drawn world rect, queried as-is) or 'cell' (the clicked cell,
     // which the view expands by grid.pad). See Heatmaps.onRegion.
@@ -236,6 +240,10 @@
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     for (const z of zones) {
+      // A zone value (zoneMark) tints the hull by its strength and adds the
+      // value to the label; no mark leaves the plain outline and name.
+      const mark = zoneMark ? zoneMark(z.label) : null;
+      ctx.fillStyle = mark ? `rgba(240, 242, 246, ${0.07 + 0.45 * mark.t})` : 'rgba(240, 242, 246, 0.07)';
       ctx.beginPath();
       z.poly.forEach(([x, y], i) => {
         const [px, py] = at(x, y);
@@ -245,11 +253,11 @@
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
-      if (z.label) {
+      const text = mark ? (z.label ? `${z.label}: ${mark.text}` : mark.text) : z.label;
+      if (text) {
         const [lx, ly] = at(z.cx, z.cy);
         ctx.fillStyle = 'rgba(240, 242, 246, 0.9)';
-        ctx.fillText(z.label, lx, ly);
-        ctx.fillStyle = 'rgba(240, 242, 246, 0.07)';
+        ctx.fillText(text, lx, ly);
       }
     }
     ctx.restore();

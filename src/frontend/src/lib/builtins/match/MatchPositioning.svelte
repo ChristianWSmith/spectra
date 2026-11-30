@@ -1,17 +1,17 @@
 <script>
-  import { ProfileLink } from 'spectra/helpers';
-  import { namesOf, rosterOf, whileCurrent, S, fmtMetric, sideSwitchesOf, isSteam } from 'spectra/helpers';
-  import { readFrameBase, startClass, readDimUnit, dimPres, STATE_WORD, MetricTd, DASH } from 'spectra/helpers';
+  import { namesOf, rosterOf, whileCurrent, S, fmtMetric, getMatch, loadMapPack, HeatmapLayer, readFrameBase, readDimUnit, dimPres, STATE_WORD, MetricTd, DASH, zoneOutlines } from 'spectra/helpers';
 
-  // Combat · Positioning (M9, DESIGN 6.11): a per-player table by zone. The rows are the zone labels
-  // (the dim of the zone metrics, sorted by name); the columns are the players, grouped by team, and
-  // each player has four columns: kills, deaths, K/D and share of events, as the stored zone metrics
-  // give them. Every number is a stored match-scope metric partitioned by zone; this panel only
-  // orders, groups, formats and labels them, and computes nothing. Best marks are an ordering fact,
-  // within one player's column across the zones: the highest stored value for kills, K/D and share,
-  // and the lowest for deaths. A tie marks every tied zone. Not built here: the zone colour against
-  // the map baseline (a difference of two values, outside the pairwise step) and the density over
-  // positions (a view computation over raw rows).
+  // Combat · Positioning (M9, DESIGN 6.11; MA-01 redesign, R16 approach A): the radar of the match's
+  // map with each zone's outline drawn over it (HeatmapLayer's zone layer), and a summary table of the
+  // chosen player's zone values. The viewing controls pick the player (every player's values are one
+  // choice away), the metric shown on the zone outlines, and the floor on a multi-floor map. The
+  // numbers are the stored match-scope zone metrics (match_zone_kills, _deaths, _kd, _share), partitioned
+  // by zone; this view only orders, formats, tints and labels them and computes nothing. Best marks are
+  // an ordering fact within the chosen player's column across the zones: the highest for kills, K/D and
+  // share, the lowest for deaths; a tie marks every tied zone. The tint is the value's share of that
+  // player's largest value for the metric, so it is a shading, not a score. Not built here: the zone
+  // colour against the map baseline (a difference of two values, outside the pairwise step) and the
+  // density over positions (a view computation over raw rows).
   let { spectra, context, back = '' } = $props();
 
   const METRICS = [
@@ -23,14 +23,21 @@
   const SIDE_RANK = { ct: 0, t: 1 };
 
   let data = $state(null);
+  // Viewing controls (transient: they reset when the match changes).
+  let steam = $state(''); // the chosen player's steamId; '' = the first player
+  let metric = $state(METRICS[0].metric); // the metric the zone outlines show
+  let floor = $state(0); // the pack's floor (layer) index
 
   async function load(matchId) {
     if (matchId == null) return null;
     const names = METRICS.map((c) => c.metric);
-    const [roster, teamRows, switchRows, ...units] = await Promise.all([
+    const [roster, teamRows, , match, ...units] = await Promise.all([
       ...readFrameBase(spectra),
+      Promise.resolve().then(() => getMatch(matchId)).catch(() => null),
       ...names.map((n) => readDimUnit(spectra, n)),
     ]);
+    const map = (match && match.map) || '';
+    const pack = map ? await loadMapPack(map).catch(() => null) : null;
     const byMetric = new Map(names.map((n, i) => [n, units[i]]));
     const players = rosterOf(roster.rows).map((p) => ({ steam: p.steamId, name: p.name, side: p.side }));
     // The players: CT, then T, then anyone with no side; within a side, by name.
@@ -47,7 +54,7 @@
     const zones = [...new Set(units.flatMap((u) => u.rows.map((r) => r.dim)).filter(Boolean))].sort((a, b) =>
       a < b ? -1 : a > b ? 1 : 0,
     );
-    return { switches: sideSwitchesOf(switchRows), groups, players, zones, byMetric };
+    return { map, pack, groups, players, zones, byMetric };
   }
 
   $effect(() =>
@@ -59,6 +66,27 @@
     }),
   );
 
+  // The player on view: the chosen one, else the first in the roster order.
+  const sel = $derived.by(() => {
+    if (!data || !data.players.length) return null;
+    return data.players.find((p) => p.steam === steam) || data.players[0];
+  });
+
+  // The floors of a multi-floor pack (the same reader as the heatmap's: pack.transform.layers).
+  const layers = $derived(data && data.pack && data.pack.transform && Array.isArray(data.pack.transform.layers) ? data.pack.transform.layers : []);
+  const showFloors = $derived(layers.length >= 2);
+  const floorIndex = $derived(floor < layers.length ? floor : 0);
+
+  // The zone notes: the pack's zone geometry state (zonefootprint.js), stated, never invented.
+  const zoneInfo = $derived(data ? zoneOutlines(data.pack && data.pack.meta) : null);
+  const zoneNote = $derived.by(() => {
+    if (!data) return '';
+    if (!data.pack) return S.match.positionNoPack;
+    if (zoneInfo.status === 'reextract') return S.fill(S.match.positionZonesReextract, { map: data.map });
+    if (zoneInfo.status === 'missing') return S.fill(S.match.positionZonesMissing, { map: data.map });
+    return '';
+  });
+
   // The stored value of one (player, zone) cell, when it is fresh; null otherwise.
   // The unit's map is keyed by subject and dim, joined by a \u0001 separator (readDimUnit's key).
   const valueOf = (u, steam, zone) => {
@@ -66,70 +94,113 @@
     return u.state === 'fresh' && u.map.has(key) ? u.map.get(key) : null;
   };
 
-  // The best value per (metric, player) column: the highest, or the lowest for deaths, across that
-  // player's zones. A column with no stored value has no best.
-  const bestByColumn = $derived.by(() => {
+  // The best value per metric across the chosen player's zones (highest, or lowest for deaths).
+  const bestByMetric = $derived.by(() => {
     const out = new Map();
-    if (!data) return out;
+    if (!data || !sel) return out;
     for (const c of METRICS) {
       const u = data.byMetric.get(c.metric);
-      for (const g of data.groups) {
-        for (const p of g.players) {
-          const vals = data.zones.map((z) => valueOf(u, p.steam, z)).filter((v) => Number.isFinite(v));
-          if (vals.length) out.set(c.metric + '\u0001' + p.steam, c.mark === 'lower' ? Math.min(...vals) : Math.max(...vals));
-        }
-      }
+      const vals = data.zones.map((z) => valueOf(u, sel.steam, z)).filter((v) => Number.isFinite(v));
+      if (vals.length) out.set(c.metric, c.mark === 'lower' ? Math.min(...vals) : Math.max(...vals));
     }
     return out;
   });
-  const isBest = (metric, steam, zone) => {
-    const best = bestByColumn.get(metric + '\u0001' + steam);
-    return best !== undefined && valueOf(data.byMetric.get(metric), steam, zone) === best;
+  const isBest = (m, zone) => {
+    const best = bestByMetric.get(m);
+    return best !== undefined && valueOf(data.byMetric.get(m), sel.steam, zone) === best;
   };
 
-  // A metric header's tooltip: its formula (the catalog's doc, else the metric name), plus the engine's error.
-  function headerTitle(metric) {
+  // The zone outlines' value for the chosen player and metric: the tint is the share of that player's
+  // largest value, and the label carries the formatted value. A zone with no stored value gets no mark.
+  const zoneMark = $derived.by(() => {
+    if (!data || !sel) return null;
+    const c = METRICS.find((m) => m.metric === metric);
     const u = data.byMetric.get(metric);
-    return (u.doc || metric) + (u.error ? S.builtins.couldntCalculate + u.error : '');
+    const top = data.zones.reduce((acc, z) => {
+      const v = valueOf(u, sel.steam, z);
+      return Number.isFinite(v) && v > acc ? v : acc;
+    }, 0);
+    return (label) => {
+      const v = valueOf(u, sel.steam, label);
+      if (!Number.isFinite(v)) return null;
+      return { t: top > 0 ? Math.max(0, v) / top : 0, text: fmtMetric(v, c.format) };
+    };
+  });
+
+  // A metric header's tooltip: its formula (the catalog's doc, else the metric name), plus the engine's error.
+  function headerTitle(m) {
+    const u = data.byMetric.get(m);
+    return (u.doc || m) + (u.error ? S.builtins.couldntCalculate + u.error : '');
   }
 </script>
 
 <div class="comb-sec positioning-view">
   <h2>{S.match.positionHeading}</h2>
+  {#if data && sel}
+    <div class="pos-controls">
+      <div class="pos-field">
+        <label class="field-label" for="pos-player">{S.match.positionPlayer}</label>
+        <select class="input" id="pos-player" bind:value={steam}>
+          {#each data.groups as g (g.side)}
+            <optgroup label={g.name}>
+              {#each g.players as p (p.steam)}
+                <option value={p.steam}>{p.name}</option>
+              {/each}
+            </optgroup>
+          {/each}
+        </select>
+      </div>
+      {#if showFloors}
+        <div class="pos-field">
+          <label class="field-label" for="pos-floor">{S.match.positionFloor}</label>
+          <select class="input" id="pos-floor" bind:value={floor}>
+            {#each layers as l, i (i)}
+              <option value={i}>{l.name || l.id}</option>
+            {/each}
+          </select>
+        </div>
+      {/if}
+      <div class="comb-kinds" role="group" aria-label={S.match.positionMetric}>
+        {#each METRICS as c (c.metric)}
+          <button
+            type="button"
+            class="btn small comb-kind"
+            class:active={metric === c.metric}
+            aria-pressed={metric === c.metric}
+            onclick={() => (metric = c.metric)}
+          >
+            {c.label}
+          </button>
+        {/each}
+      </div>
+    </div>
+  {/if}
+
+  <HeatmapLayer
+    map={data ? data.map : ''}
+    pack={data ? data.pack : null}
+    layer={floorIndex}
+    gridLayer={floorIndex}
+    kind="presence"
+    showZones={true}
+    {zoneMark}
+  />
+  {#if zoneNote}
+    <p class="muted" role="status">{zoneNote}</p>
+  {/if}
+
   <div class="table-scroll">
     {#if data}
       {#if data.zones.length === 0}
         <p class="muted">{S.match.positionNone}</p>
-      {:else}
+      {:else if sel}
+        <h3 class="pos-summary-head">{S.match.positionSummary}: {sel.name}</h3>
         <table class="data-table freeze-first positioning-table">
           <thead>
             <tr>
-              <th scope="col" rowspan="3">{S.match.positionZone}</th>
-              {#each data.groups as g (g.side)}
-                <th scope="colgroup" colspan={g.players.length * METRICS.length} class="team-head">{g.name}</th>
-              {/each}
-            </tr>
-            <tr>
-              {#each data.groups as g (g.side)}
-                {#each g.players as p (p.steam)}
-                  {@const cls = startClass(p.side, data.switches)}
-                  <th scope="colgroup" colspan={METRICS.length} class="name-cell {cls}">
-                    {#if isSteam(p.steam)}
-                      <ProfileLink steam={p.steam} name={p.name} nav={spectra.navigate} variant="name-link" cls={cls} />
-                    {:else}
-                      {p.name}
-                    {/if}
-                  </th>
-                {/each}
-              {/each}
-            </tr>
-            <tr>
-              {#each data.groups as g (g.side)}
-                {#each g.players as p (p.steam)}
-                  {#each METRICS as c (c.metric)}
-                    <th scope="col" class="num" title={headerTitle(c.metric)}>{c.label}</th>
-                  {/each}
-                {/each}
+              <th scope="col">{S.match.positionZone}</th>
+              {#each METRICS as c (c.metric)}
+                <th scope="col" class="num" title={headerTitle(c.metric)}>{c.label}</th>
               {/each}
             </tr>
           </thead>
@@ -137,20 +208,15 @@
             {#each data.zones as z (z)}
               <tr>
                 <th scope="row">{z}</th>
-                {#each data.groups as g (g.side)}
-                  {#each g.players as p (p.steam)}
-                    {#each METRICS as c (c.metric)}
-                      {@const u = data.byMetric.get(c.metric)}
-                      {@const best = isBest(c.metric, p.steam, z)}
-                      <MetricTd
-                        pres={dimPres(u, p.steam, z)}
-                        format={(v) => fmtMetric(v, c.format)}
-                        words={STATE_WORD}
-                        title={u.error || (best ? S.match.scoreBest : '')}
-                        cls={best ? 'best' : ''}
-                      />
-                    {/each}
-                  {/each}
+                {#each METRICS as c (c.metric)}
+                  {@const u = data.byMetric.get(c.metric)}
+                  <MetricTd
+                    pres={dimPres(u, sel.steam, z)}
+                    format={(v) => fmtMetric(v, c.format)}
+                    words={STATE_WORD}
+                    title={u.error || (isBest(c.metric, z) ? S.match.scoreBest : '')}
+                    cls={isBest(c.metric, z) ? 'best' : ''}
+                  />
                 {/each}
               </tr>
             {/each}
@@ -162,9 +228,20 @@
 </div>
 
 <style>
-  .positioning-table th.team-head {
-    text-align: center;
-    border-bottom: 1px solid var(--border, currentColor);
+  .pos-controls {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    align-items: flex-end;
+    margin-bottom: 0.5rem;
+  }
+  .pos-field {
+    display: flex;
+    flex-direction: column;
+    gap: 0.2rem;
+  }
+  .pos-summary-head {
+    margin: 0.75rem 0 0.25rem;
   }
   .positioning-table :global(td.best) {
     position: relative;
