@@ -1,5 +1,5 @@
 <script>
-  import { S, fmtInt, fmtPercent, splitTable, MetricCell, StatCard } from 'spectra/helpers';
+  import { S, fmtInt, fmtMetric, fmtPercent, splitTable, MetricCell, StatCard } from 'spectra/helpers';
   // Economy (builtin profile panel, DESIGN 5.10 P6). Per buy class for the context's player,
   // in the class order save, pistol, eco, force, full: one card each, with the round win rate
   // (buy_class_win_rate) as a percent ring and the round count (buy_class_rounds) underneath.
@@ -19,7 +19,10 @@
   ];
   const WIN = 'buy_class_win_rate';
   const ROUNDS = 'buy_class_rounds';
-  const SEEDS = [WIN, ROUNDS];
+  const EQUIP = 'buy_class_avg_equip';
+  // The eco and force round win rate: one value over both classes, in a card after the classes.
+  const ECO_FORCE = 'eco_force_win_rate';
+  const SEEDS = [WIN, ROUNDS, EQUIP, ECO_FORCE];
 
   const table = splitTable(() => ({ spectra, steamId, seeds: SEEDS }));
   const sweep = table.sweep;
@@ -49,10 +52,16 @@
         {#snippet subSlot()}
           <span class="prof-clutch-totals">
             <span>{S.profilePanels.thEconRounds} <MetricCell pres={cellFor(ROUNDS, cls.key)} format={fmtInt} chip={sweep.chip(defs.get(ROUNDS))} /></span>
+            <span>{S.profilePanels.thEconEquip} <MetricCell pres={cellFor(EQUIP, cls.key)} format={(v) => fmtMetric(v, 'currency')} chip={sweep.chip(defs.get(EQUIP))} /></span>
           </span>
         {/snippet}
       </StatCard>
     {/each}
+    <StatCard label={defs.get(ECO_FORCE)?.title || ECO_FORCE} labelTitle={defs.get(ECO_FORCE)?.doc} title={defs.get(ECO_FORCE)?.doc}>
+      {#snippet valueSlot()}
+        <MetricCell pres={cellFor(ECO_FORCE, '')} format={fmtPercent} chip={sweep.chip(defs.get(ECO_FORCE))} />
+      {/snippet}
+    </StatCard>
   </div>
 </div>
 

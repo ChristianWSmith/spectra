@@ -50,7 +50,10 @@
     }),
   );
 
-  const table = splitTable(() => ({ spectra, steamId, seeds: [SITUATIONS, LOSSES, WIN_RATE] }));
+  // The clutch averages (profile scope, no partition): the size, HP and equipment of a clutch.
+  const AVERAGES = ['clutch_avg_size', 'clutch_avg_hp', 'clutch_avg_equip'];
+
+  const table = splitTable(() => ({ spectra, steamId, seeds: [SITUATIONS, LOSSES, WIN_RATE, ...AVERAGES] }));
   const sweep = table.sweep;
   const defs = $derived(table.defs);
   const { cellFor, rawValue } = table;
@@ -79,6 +82,15 @@
 
 <div class="prof-clutches">
   <h2>{S.profilePanels.clutchesHeading}</h2>
+  <div class="stat-grid prof-clutch-avg">
+    {#each AVERAGES as name (name)}
+      <StatCard label={defs.get(name)?.title || name} labelTitle={defs.get(name)?.doc} title={defs.get(name)?.doc}>
+        {#snippet valueSlot()}
+          <MetricCell pres={cellFor(name, '')} format={cellFormat(name)} chip={sweep.chip(defs.get(name))} />
+        {/snippet}
+      </StatCard>
+    {/each}
+  </div>
   <h3>{S.profilePanels.clutchSizeHeading}</h3>
   <div class="prof-cards">
     {#each sizes as row (row.dim)}
@@ -159,6 +171,17 @@
 </div>
 
 <style>
+  .prof-clutch-avg {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+  .prof-clutch-avg :global(.stat-cell) {
+    flex: 0 1 auto;
+    min-width: 10rem;
+    text-align: center;
+    align-items: center;
+  }
   .prof-cards {
     display: flex;
     flex-wrap: wrap;

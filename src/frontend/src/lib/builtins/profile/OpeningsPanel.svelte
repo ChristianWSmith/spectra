@@ -22,12 +22,14 @@
   const MATCH_RATES = ['opening_attempt_rate', 'opening_success_rate', 'opening_death_rate'];
   // The career opening attempts by side (profile scope, dim = 'ct' or 't'), two rows under the headline.
   const SIDE_METRIC = 'career_opening_attempts_by_side';
+  // The career opening deaths on each side (profile scope, dim = 'ct' or 't'): one card beside each side's attempts.
+  const SIDE_DEATHS = 'career_opening_deaths_by_side';
   const SIDES = [
     { key: 'ct', label: S.match.sideCt },
     { key: 't', label: S.match.sideT },
   ];
 
-  const table = splitTable(() => ({ spectra, steamId, seeds: [...HEADLINE, SIDE_METRIC] }));
+  const table = splitTable(() => ({ spectra, steamId, seeds: [...HEADLINE, SIDE_METRIC, SIDE_DEATHS] }));
   const sweep = table.sweep;
   const defs = $derived(table.defs);
   const { cellFor } = table;
@@ -94,6 +96,11 @@
       <StatCard label={fill(S.profilePanels.openingAttemptsSide, { side: side.label })} labelTitle={defs.get(SIDE_METRIC)?.doc} title={defs.get(SIDE_METRIC)?.doc}>
         {#snippet valueSlot()}
           <MetricCell pres={cellFor(SIDE_METRIC, side.key)} format={cellFormat(SIDE_METRIC)} chip={sweep.chip(defs.get(SIDE_METRIC))} />
+        {/snippet}
+      </StatCard>
+      <StatCard label={fill(S.profilePanels.openingDeathsSide, { side: side.label })} labelTitle={defs.get(SIDE_DEATHS)?.doc} title={defs.get(SIDE_DEATHS)?.doc}>
+        {#snippet valueSlot()}
+          <MetricCell pres={cellFor(SIDE_DEATHS, side.key)} format={cellFormat(SIDE_DEATHS)} chip={sweep.chip(defs.get(SIDE_DEATHS))} />
         {/snippet}
       </StatCard>
     {/each}

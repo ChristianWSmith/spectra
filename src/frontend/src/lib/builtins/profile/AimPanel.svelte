@@ -1,5 +1,5 @@
 <script>
-  import { S, fmtMetric, fmtPercent } from 'spectra/helpers';
+  import { S, fmtMetric, fmtPercent, compareAsc, dimsOf, MetricTd } from 'spectra/helpers';
   import { splitTable } from 'spectra/helpers';
   // Aim and engagements (builtin profile panel, DESIGN 5.12 P8): the aim_* values for
   // the context's player, all time. The view orders, labels and formats the fetched
@@ -16,16 +16,21 @@
     'aim_ttk_ms',
     'aim_ttfs_ms',
     'aim_crosshair_median_deg',
+    'aim_crosshair_spread_deg',
     'aim_accuracy',
     'aim_head_accuracy',
     'aim_spray_accuracy',
     'aim_spotted_accuracy',
     'aim_spotted_head_accuracy',
+    'counter_strafe_rate',
   ];
+  // The by-weapon rows: one table under the cards, a row per weapon (the dim).
+  const BY_WEAPON = ['aim_ttd_ms_by_weapon', 'aim_ttk_ms_by_weapon'];
 
-  const table = splitTable(() => ({ spectra, steamId, seeds: [...ROWS] }));
+  const table = splitTable(() => ({ spectra, steamId, seeds: [...ROWS, ...BY_WEAPON] }));
   const sweep = table.sweep;
   const defs = $derived(table.defs);
+  const reads = $derived(table.reads);
   const { cellFor } = table;
 
   // The unit each row shows after its value (the catalog titles carry none).
@@ -34,7 +39,12 @@
     aim_ttk_ms: ' ms',
     aim_ttfs_ms: ' ms',
     aim_crosshair_median_deg: '°',
+    aim_crosshair_spread_deg: '°',
+    aim_ttd_ms_by_weapon: ' ms',
+    aim_ttk_ms_by_weapon: ' ms',
   };
+  // The weapons with a by-weapon value, by name.
+  const weapons = $derived(dimsOf(reads, BY_WEAPON).sort(compareAsc));
 
   // A card formats the percent-scaled value (fmtPercent); other formats go through fmtMetric.
   const cellFormat = (name) => {
@@ -59,6 +69,30 @@
       </StatCard>
     {/each}
   </div>
+  {#if weapons.length}
+    <h3>{S.profiles.aimByWeaponHeading}</h3>
+    <div class="table-scroll">
+      <table class="data-table prof-aim-weapons">
+        <thead>
+          <tr>
+            <th scope="col">{S.profiles.thWeapon}</th>
+            <th scope="col" class="num" title={defs.get(BY_WEAPON[0])?.doc}>{S.profiles.thTimeToDamage}</th>
+            <th scope="col" class="num" title={defs.get(BY_WEAPON[1])?.doc}>{S.profiles.thTimeToKill}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {#each weapons as w (w)}
+            <tr>
+              <td class="mono">{w}</td>
+              {#each BY_WEAPON as name (name)}
+                <MetricTd pres={cellFor(name, w)} format={cellFormat(name)} chip={sweep.chip(defs.get(name))} />
+              {/each}
+            </tr>
+          {/each}
+        </tbody>
+      </table>
+    </div>
+  {/if}
 </div>
 
 <style>

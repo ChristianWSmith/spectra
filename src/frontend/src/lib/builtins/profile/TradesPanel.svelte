@@ -20,6 +20,7 @@
     'career_trade_kills',
     'career_trade_attempt_rate',
     'career_traded_deaths',
+    'untraded_deaths',
     'career_trade_rate_deaths',
   ];
 

@@ -152,6 +152,37 @@ const DEFS = [
   { id: 170, name: 'buy_class_win_rate', title: 'Round win rate by buy class', scope: 'profile', format: 'percent', partition: 'class', doc: 'buy class doc' },
   { id: 171, name: 'buy_class_rounds', title: 'Rounds by buy class', scope: 'profile', format: 'int', partition: 'class', doc: 'buy class rounds doc' },
   { id: 172, name: 'buy_class_avg_equip', title: 'Average equipment by buy class', scope: 'profile', format: 'currency', partition: 'class', doc: 'buy class equip doc' },
+  // Surfaced metrics (PV-01 seeds): one definition each, the formats the stored catalog carries.
+  { id: 230, name: 'side_kpr', title: 'Kills per round', scope: 'profile', format: 'float2', partition: 'side', doc: 'side kpr doc' },
+  { id: 231, name: 'side_dpr', title: 'Deaths per round', scope: 'profile', format: 'float2', partition: 'side', doc: 'side dpr doc' },
+  { id: 232, name: 'side_apr', title: 'Assists per round', scope: 'profile', format: 'float2', partition: 'side', doc: '' },
+  { id: 233, name: 'side_plus_minus', title: 'Plus-minus by side', scope: 'profile', format: 'int', partition: 'side', doc: '' },
+  { id: 234, name: 'aim_crosshair_spread_deg', title: 'Crosshair placement (spread)', scope: 'profile', format: 'float1', doc: '' },
+  { id: 235, name: 'counter_strafe_rate', title: 'Counter-strafing rate', scope: 'profile', format: 'percent', doc: 'counter doc' },
+  { id: 236, name: 'aim_ttd_ms_by_weapon', title: 'Time to damage by weapon', scope: 'profile', format: 'int', partition: 'weapon', doc: '' },
+  { id: 237, name: 'aim_ttk_ms_by_weapon', title: 'Time to kill by weapon', scope: 'profile', format: 'int', partition: 'weapon', doc: '' },
+  { id: 238, name: 'weapon_shots', title: 'Weapon shots', scope: 'profile', format: 'int', partition: 'weapon', doc: '' },
+  { id: 239, name: 'weapon_hits', title: 'Weapon hits', scope: 'profile', format: 'int', partition: 'weapon', doc: '' },
+  { id: 240, name: 'weapon_accuracy', title: 'Weapon accuracy', scope: 'profile', format: 'percent', partition: 'weapon', doc: '' },
+  { id: 241, name: 'weapon_hs_pct', title: 'Weapon headshot %', scope: 'profile', format: 'percent', partition: 'weapon', doc: '' },
+  { id: 242, name: 'career_opening_deaths_by_side', title: 'Career opening deaths by side', scope: 'profile', format: 'int', partition: 'side', doc: '' },
+  { id: 243, name: 'career_apr', title: 'Assists per round', scope: 'profile', format: 'float2', doc: 'apr doc' },
+  { id: 244, name: 'flashed_times', title: 'Times flashed', scope: 'profile', format: 'int', doc: '' },
+  { id: 245, name: 'career_unused_utility_value_per_death', title: 'Unused utility per death', scope: 'profile', format: 'currency', doc: '' },
+  { id: 246, name: 'untraded_deaths', title: 'Untraded deaths', scope: 'profile', format: 'int', doc: '' },
+  { id: 247, name: 'kill_conversion', title: 'Kill conversion %', scope: 'profile', format: 'percent', doc: '' },
+  { id: 248, name: 'dmg_no_kill', title: 'Damage no kill', scope: 'profile', format: 'int', doc: '' },
+  { id: 249, name: 'rounds_with_assist', title: 'Assist rounds', scope: 'profile', format: 'int', doc: '' },
+  { id: 250, name: 'clutch_avg_size', title: 'Avg clutch size', scope: 'profile', format: 'float1', doc: '' },
+  { id: 251, name: 'clutch_avg_hp', title: 'Avg clutch HP', scope: 'profile', format: 'float1', doc: '' },
+  { id: 252, name: 'clutch_avg_equip', title: 'Avg clutch equip', scope: 'profile', format: 'currency', doc: '' },
+  { id: 253, name: 'map_kpr', title: 'Kills per round', scope: 'profile', format: 'float2', partition: 'map', doc: '' },
+  { id: 254, name: 'map_dpr', title: 'Deaths per round', scope: 'profile', format: 'float2', partition: 'map', doc: '' },
+  { id: 255, name: 'map_apr', title: 'Assists per round', scope: 'profile', format: 'float2', partition: 'map', doc: '' },
+  { id: 256, name: 'map_kd', title: 'K/D', scope: 'profile', format: 'float2', partition: 'map', doc: '' },
+  { id: 257, name: 'zone_kills', title: 'Zone kills', scope: 'profile', format: 'int', doc: '' },
+  { id: 258, name: 'zone_deaths', title: 'Zone deaths', scope: 'profile', format: 'int', doc: '' },
+  { id: 259, name: 'eco_force_win_rate', title: 'Eco and force win rate', scope: 'profile', format: 'percent', doc: '' },
 ];
 
 // Career rows (match_id 0) for both players; the panels see only the bound
@@ -255,6 +286,48 @@ const CAREER = [
   { metricId: 172, subjectKey: A, dim: 'full', value: 3000, valueKey: '', n: 8 },
   { metricId: 172, subjectKey: B, dim: 'save', value: 800, valueKey: '', n: 99 },
   { metricId: 172, subjectKey: B, dim: 'force', value: 2200, valueKey: '', n: 4 },
+  // Surfaced metrics: player A's stored values for the new panel cells (B has none).
+  { metricId: 230, subjectKey: A, dim: 'ct', value: 0.8, valueKey: '', n: 10 },
+  { metricId: 230, subjectKey: A, dim: 't', value: 0.6, valueKey: '', n: 12 },
+  { metricId: 231, subjectKey: A, dim: 'ct', value: 0.5, valueKey: '', n: 10 },
+  { metricId: 231, subjectKey: A, dim: 't', value: 0.7, valueKey: '', n: 12 },
+  { metricId: 232, subjectKey: A, dim: 'ct', value: 0.2, valueKey: '', n: 10 },
+  { metricId: 232, subjectKey: A, dim: 't', value: 0.1, valueKey: '', n: 12 },
+  { metricId: 233, subjectKey: A, dim: 'ct', value: 3, valueKey: '', n: 10 },
+  { metricId: 233, subjectKey: A, dim: 't', value: -2, valueKey: '', n: 12 },
+  { metricId: 234, subjectKey: A, dim: '', value: 1.8, valueKey: '', n: 12 },
+  { metricId: 235, subjectKey: A, dim: '', value: 0.6, valueKey: '', n: 40 },
+  { metricId: 236, subjectKey: A, dim: 'ak47', value: 310, valueKey: '', n: 20 },
+  { metricId: 237, subjectKey: A, dim: 'ak47', value: 420, valueKey: '', n: 20 },
+  { metricId: 238, subjectKey: A, dim: 'ak47', value: 120, valueKey: '', n: 30 },
+  { metricId: 238, subjectKey: A, dim: 'awp', value: 30, valueKey: '', n: 5 },
+  { metricId: 239, subjectKey: A, dim: 'ak47', value: 50, valueKey: '', n: 30 },
+  { metricId: 239, subjectKey: A, dim: 'awp', value: 12, valueKey: '', n: 5 },
+  { metricId: 240, subjectKey: A, dim: 'ak47', value: 0.4, valueKey: '', n: 30 },
+  { metricId: 240, subjectKey: A, dim: 'awp', value: null, valueKey: '', n: 0 },
+  { metricId: 241, subjectKey: A, dim: 'ak47', value: 0.24, valueKey: '', n: 30 },
+  { metricId: 241, subjectKey: A, dim: 'awp', value: 0.1, valueKey: '', n: 5 },
+  { metricId: 242, subjectKey: A, dim: 'ct', value: 4, valueKey: '', n: 10 },
+  { metricId: 242, subjectKey: A, dim: 't', value: 6, valueKey: '', n: 12 },
+  { metricId: 243, subjectKey: A, dim: '', value: 0.35, valueKey: '', n: 9 },
+  { metricId: 244, subjectKey: A, dim: '', value: 22, valueKey: '', n: 9 },
+  { metricId: 245, subjectKey: A, dim: '', value: 45, valueKey: '', n: 9 },
+  { metricId: 246, subjectKey: A, dim: '', value: 7, valueKey: '', n: 9 },
+  { metricId: 247, subjectKey: A, dim: '', value: 0.3, valueKey: '', n: 9 },
+  { metricId: 248, subjectKey: A, dim: '', value: 800, valueKey: '', n: 9 },
+  { metricId: 249, subjectKey: A, dim: '', value: 40, valueKey: '', n: 9 },
+  { metricId: 250, subjectKey: A, dim: '', value: 1.8, valueKey: '', n: 9 },
+  { metricId: 251, subjectKey: A, dim: '', value: 45, valueKey: '', n: 9 },
+  { metricId: 252, subjectKey: A, dim: '', value: 2100, valueKey: '', n: 9 },
+  { metricId: 253, subjectKey: A, dim: 'de_mirage', value: 0.7, valueKey: '', n: 2 },
+  { metricId: 254, subjectKey: A, dim: 'de_mirage', value: 0.6, valueKey: '', n: 2 },
+  { metricId: 255, subjectKey: A, dim: 'de_mirage', value: 0.3, valueKey: '', n: 2 },
+  { metricId: 256, subjectKey: A, dim: 'de_mirage', value: 1.2, valueKey: '', n: 2 },
+  { metricId: 257, subjectKey: A, dim: 'A site', value: 14, valueKey: '', n: 9 },
+  { metricId: 257, subjectKey: A, dim: 'B site', value: 6, valueKey: '', n: 9 },
+  { metricId: 258, subjectKey: A, dim: 'A site', value: 9, valueKey: '', n: 9 },
+  { metricId: 258, subjectKey: A, dim: 'B site', value: 2, valueKey: '', n: 9 },
+  { metricId: 259, subjectKey: A, dim: '', value: 0.3, valueKey: '', n: 4 },
   // Window means (G): one row per sparkline metric except the clutch metric, which has none.
   ...['match_kpr', 'match_dpr', 'kd', 'adr', 'match_won', 'kast', 'opening_success_rate'].map((dim) => ({
     metricId: 110, subjectKey: A, dim, value: 14.5, valueKey: '', n: 20,
@@ -379,6 +452,11 @@ const EXTRA = [
   { metricId: 160, subjectKey: A, dim: '', value: 12, valueKey: '', n: 8 },
   { metricId: 162, subjectKey: A, dim: '', value: 6, valueKey: '', n: 8 },
   { metricId: 163, subjectKey: A, dim: '', value: 9, valueKey: '', n: 8 },
+  // Utility surfaced in P-V: the HE thrown, the self-flashes, the times flashed and the unused value per death.
+  { metricId: 161, subjectKey: A, dim: '', value: 4, valueKey: '', n: 8 },
+  { metricId: 155, subjectKey: A, dim: '', value: 3, valueKey: '', n: 8 },
+  { metricId: 244, subjectKey: A, dim: '', value: 22, valueKey: '', n: 9 },
+  { metricId: 245, subjectKey: A, dim: '', value: 45, valueKey: '', n: 9 },
   { metricId: 159, subjectKey: B, dim: '', value: 99, valueKey: '', n: 9 },
 ];
 
@@ -438,15 +516,15 @@ console.log('A. summary cells (P1): six cells and the ADR spread cell, values, s
   const cells = [...m.target.querySelectorAll('.stat-cell')];
   const values = cells.map((c) => text(c.children[1]));
   const samples = cells.map((c) => text(c.querySelector('.prof-sample')));
-  check('six P1 cells and the ADR spread cell for the bound player', cells.length === 7, JSON.stringify(cells.map(text)));
+  check('eight P1 cells: the APR card beside the rates, and the ADR spread cell for the bound player', cells.length === 8, JSON.stringify(cells.map(text)));
   check('KPR and DPR share one cell, two values', values[0] === '0.75 / 0.62', values[0]);
-  check('K/D and ADR share a cell; the behind K/D is a chip, ADR its value', !!cells[1].querySelector('.chip.status') && text(cells[1].querySelector('.chip.status')) === 'behind' && values[1].includes('37.2'), values[1]);
-  check('the behind chip carries the design copy as the cell title', cells[1].getAttribute('title') === 'value not available yet — recompute pending', cells[1].getAttribute('title') || '');
-  check('Win % renders the stored fraction as a percent, with wins of matches', values[2] === '50%' && samples[2] === '1 win of 2 matches', values[2] + ' | ' + samples[2]);
-  check('KAST renders its percent; the match count is not repeated on the tile (PF-07)', values[3] === '70%' && !samples[3], values[3] + ' | ' + samples[3]);
+  check('APR is its own card; K/D and ADR share a cell; the behind K/D is a chip, ADR its value', values[1] === '0.35' && !!cells[2].querySelector('.chip.status') && text(cells[2].querySelector('.chip.status')) === 'behind' && values[2].includes('37.2'), values[1]);
+  check('the behind chip carries the design copy as the cell title', cells[2].getAttribute('title') === 'value not available yet — recompute pending', cells[2].getAttribute('title') || '');
+  check('Win % renders the stored fraction as a percent, with wins of matches', values[3] === '50%' && samples[3] === '1 win of 2 matches', values[3] + ' | ' + samples[3]);
+  check('KAST renders its percent; the match count is not repeated on the tile (PF-07)', values[4] === '70%' && !samples[4], values[4] + ' | ' + samples[4]);
   check('the match count is shown once, in the grid header', text(m.target.querySelector('.prof-grid-sample')) === '2 matches', text(m.target.querySelector('.prof-grid-sample')));
-  check('opening success renders its percent, sample in openings', values[4] === '40%' && samples[4] === '5 openings', values[4] + ' | ' + samples[4]);
-  check('clutch NULL is the dash, sample in clutches', values[5] === '—' && samples[5] === '0 clutches', values[5] + ' | ' + samples[5]);
+  check('opening success renders its percent, sample in openings', values[5] === '40%' && samples[5] === '5 openings', values[5] + ' | ' + samples[5]);
+  check('clutch NULL is the dash, sample in clutches', values[6] === '—' && samples[6] === '0 clutches', values[6] + ' | ' + samples[6]);
   check('Career is all time (CR-112): no cell carries a baseline line and the panel has no basis line', m.target.querySelectorAll('.prof-baseline').length === 0 && !m.target.querySelector('.prof-basis'), text(m.target).slice(0, 160));
   m.cleanup();
 }
@@ -454,8 +532,8 @@ console.log('A. summary cells (P1): six cells and the ADR spread cell, values, s
   const m = await mountComponent(panels['profile-career'], ctx(B));
   const cells = [...m.target.querySelectorAll('.stat-cell')];
   const values = cells.map((c) => text(c.children[1]));
-  check('the same panel for another player shows that player (ADR 80.0, 4 wins of 9 matches)', values[1].includes('80.0') && text(cells[2].querySelector('.prof-sample')) === '4 wins of 9 matches', JSON.stringify(values));
-  check('a metric with no row for this player is the dash, never another player’s value', values[2] === '—' && values[3] === '—', JSON.stringify(values));
+  check('the same panel for another player shows that player (ADR 80.0, 4 wins of 9 matches)', values[2].includes('80.0') && text(cells[3].querySelector('.prof-sample')) === '4 wins of 9 matches', JSON.stringify(values));
+  check('a metric with no row for this player is the dash, never another player’s value', values[3] === '—' && values[4] === '—', JSON.stringify(values));
   m.cleanup();
 }
 
@@ -491,14 +569,17 @@ console.log('C. sides, maps and weapons: stored dim rows, zero shows as 0, NULL 
 {
   const m = await mountComponent(panels['profile-sides'], ctx(A));
   const rows = rowsOf(m.target);
-  check('CT row: rounds, win %, ADR, KAST, K/D from the stored side rows', JSON.stringify(rows[0]) === JSON.stringify(['CT', '10', '25%', '41.0', '60%', '1.25']), JSON.stringify(rows[0]));
-  check('T row: a NULL K/D is the dash, never 0', rows[1] && rows[1][5] === '—', JSON.stringify(rows[1]));
+  check('CT row: rounds, win %, ADR, APR, KAST, K/D, KPR, DPR, +/- from the stored side rows', JSON.stringify(rows[0]) === JSON.stringify(['CT', '10', '25%', '41.0', '0.20', '60%', '1.25', '0.80', '0.50', '3']), JSON.stringify(rows[0]));
+  check('T row: a NULL K/D is the dash, never 0', rows[1] && rows[1][6] === '—', JSON.stringify(rows[1]));
   m.cleanup();
 }
 {
   const m = await mountComponent(panels['profile-maps'], ctx(A));
   const rows = rowsOf(m.target);
-  check('maps sort by matches (de_mirage first) and show their stored cells: the stored win rate, not a win count', JSON.stringify(rows) === JSON.stringify([['de_mirage', '2', '50%', '38.5'], ['de_cache', '1', '0%', '0.0']]), JSON.stringify(rows));
+  check('maps sort by matches (de_mirage first) and show their stored cells: the stored win rate, not a win count', JSON.stringify(rows) === JSON.stringify([['de_mirage', '2', '1', '50%', '38.5', '0.70', '0.60', '0.30', '1.20'], ['de_cache', '1', '0', '0%', '0.0', '—', '—', '—', '—']]), JSON.stringify(rows));
+  // The zone cards: one per stored zone dim, its kills as the value and its deaths underneath.
+  const zoneCards = [...m.target.querySelectorAll('.prof-zones .stat-cell')].map((c) => [text(c.querySelector('.field-label')), text(c.querySelector('.stat-value')), text(c.querySelector('.prof-zone-deaths'))]);
+  check('zones: one card per stored zone, kills as the value and deaths beneath', JSON.stringify(zoneCards) === JSON.stringify([['A site', '14', 'Deaths 9'], ['B site', '6', 'Deaths 2']]), JSON.stringify(zoneCards));
   m.cleanup();
 }
 {
@@ -512,13 +593,14 @@ console.log('C. sides, maps and weapons: stored dim rows, zero shows as 0, NULL 
   const rows = weaponRows(m.target);
   check('weapons sort by kills; a NULL damage is the dash, the thousands group', JSON.stringify(rows.map((r) => r.slice(0, 4))) === JSON.stringify([['ak47', '30', '4,200', '12'], ['awp', '5', '—', '2']]), JSON.stringify(rows));
   const heads = [...m.target.querySelectorAll('thead th')].map(text);
-  check('the hit-location groups from the catalog after HS: the body groups only, no Generic or Unknown', JSON.stringify(heads.slice(4)) === JSON.stringify(['Head', 'Chest', 'Stomach', 'Left arm', 'Right arm', 'Left leg', 'Right leg']), JSON.stringify(heads));
+  check('the hit-location groups from the catalog after HS: the body groups only, no Generic or Unknown', JSON.stringify(heads.slice(8)) === JSON.stringify(['Head', 'Chest', 'Stomach', 'Left arm', 'Right arm', 'Left leg', 'Right leg']), JSON.stringify(heads));
   check('no Generic or Unknown toggle is offered (the groups are not surfaced)', m.target.querySelector('button.hit-toggle') === null, String(m.target.querySelector('button.hit-toggle')));
-  check('every row has eleven cells (weapon, three metrics, seven groups)', rows.every((r) => r.length === 11), JSON.stringify(rows[0]));
-  check('every hit-location share is a pie: one svg per share (the percent cells), its ring drawn', m.target.querySelectorAll('tbody svg.prof-pie').length === rows.flat().filter((v) => v.endsWith('%')).length && m.target.querySelectorAll('tbody svg.prof-pie').length > 0 && m.target.querySelector('tbody svg.prof-pie circle.prof-pie-slice[stroke-dasharray]') !== null);
+  check('every row has fifteen cells (weapon, seven metrics, seven groups)', rows.every((r) => r.length === 15), JSON.stringify(rows[0]));
+  check('the shot columns: HS % and shots, hits and accuracy (ak47 24%, 120, 50, 40%; awp accuracy NULL is the dash)', JSON.stringify(rows[0].slice(3, 8)) === JSON.stringify(['12', '24%', '120', '50', '40%']) && JSON.stringify(rows[1].slice(3, 8)) === JSON.stringify(['2', '10%', '30', '12', '—']), JSON.stringify(rows.map((r) => r.slice(3, 8))));
+  check('every hit-location share is a pie: one svg per share (the percent cells), its ring drawn', m.target.querySelectorAll('tbody svg.prof-pie').length === rows.flatMap((r) => r.slice(8)).filter((v) => v.endsWith('%')).length && m.target.querySelectorAll('tbody svg.prof-pie').length > 0 && m.target.querySelector('tbody svg.prof-pie circle.prof-pie-slice[stroke-dasharray]') !== null);
 
-  check('a hit-location cell is the stored share as a percent (ak47 Head 25%, Chest 75%)', rows[0][4] === '25%' && rows[0][5] === '75%', JSON.stringify(rows[0]));
-  check('a weapon with no row for a group is an empty circle, 0% (CR3-111: no dash for zeroes; awp has Head only: Head is 50%)', rows[1][4] === '50%' && rows[1].slice(5).every((c) => c === '0%'), JSON.stringify(rows[1]));
+  check('a hit-location cell is the stored share as a percent (ak47 Head 25%, Chest 75%)', rows[0][8] === '25%' && rows[0][9] === '75%', JSON.stringify(rows[0]));
+  check('a weapon with no row for a group is an empty circle, 0% (CR3-111: no dash for zeroes; awp has Head only: Head is 50%)', rows[1][8] === '50%' && rows[1].slice(9).every((c) => c === '0%'), JSON.stringify(rows[1]));
   // XC-05: the header sort orders the chosen rows (headers: Weapon, Kills, Damage, HS, then the hit groups).
   const weaponNames = () => rowsOf(m.target).map((r) => r[0]);
   const headSort = (i) => m.target.querySelectorAll('thead th')[i].getAttribute('aria-sort');
@@ -556,7 +638,7 @@ console.log('E. the context picks the player: another player gets their own rows
   // B's only side row is CT (99 rounds); A's rows (10 rounds) never show.
   const m = await mountComponent(panels['profile-sides'], ctx(B));
   const rows = rowsOf(m.target);
-  check('the same panel for player B shows B’s CT row only', JSON.stringify(rows) === JSON.stringify([['CT', '99', '—', '—', '—', '—']]), JSON.stringify(rows));
+  check('the same panel for player B shows B’s CT row only', JSON.stringify(rows) === JSON.stringify([['CT', '99', '—', '—', '—', '—', '—', '—', '—', '—']]), JSON.stringify(rows));
   m.cleanup();
 }
 {
@@ -573,9 +655,12 @@ console.log('F. aim (P8): the aim_* values');
   check('the aim panel has no approximation notice and no All time text (CR3-110, CR3-161)', !text(m.target).includes("Engagements are approximated") && !/All time/.test(text(m.target)), text(m.target).slice(0, 160));
   check(
     'aim values show as cards: the stored value; a NULL is the dash',
-    JSON.stringify(rows) === JSON.stringify([['Engagements', '12'], ['Time to damage', '350 ms'], ['Time to kill', '—'], ['Time to first shot', '412 ms'], ['Crosshair placement (median)', '3.5°'], ['Accuracy', '25%'], ['Head accuracy', '40%'], ['Spray accuracy', '—'], ['Spotted accuracy', '20%'], ['Spotted head accuracy', '10%']]),
+    JSON.stringify(rows) === JSON.stringify([['Engagements', '12'], ['Time to damage', '350 ms'], ['Time to kill', '—'], ['Time to first shot', '412 ms'], ['Crosshair placement (median)', '3.5°'], ['Crosshair placement (spread)', '1.8°'], ['Accuracy', '25%'], ['Head accuracy', '40%'], ['Spray accuracy', '—'], ['Spotted accuracy', '20%'], ['Spotted head accuracy', '10%'], ['Counter-strafing rate', '60%']]),
     JSON.stringify(rows),
   );
+  // The by-weapon values: one row per weapon that has a time (awp has none, so no row); the cells carry the unit.
+  const byWeapon = [...m.target.querySelectorAll('table.prof-aim-weapons tbody tr')].map((tr) => [...tr.children].map(text));
+  check('aim by weapon: one row per weapon with a time (ak47: 310 ms to damage, 420 ms to kill)', JSON.stringify(byWeapon) === JSON.stringify([['ak47', '310 ms', '420 ms']]), JSON.stringify(byWeapon));
   m.cleanup();
 }
 
@@ -586,10 +671,10 @@ console.log('G. P1 sparklines: each cell draws its per-match metric, the last 20
   const m = await mountComponent(panels['profile-career'], ctx(A));
   const cells = [...m.target.querySelectorAll('.stat-cell')];
   const sparks = cells.map((c) => [...c.querySelectorAll('svg.prof-spark')]);
-  check('seven cells; the clutch cell draws one sparkline (match_clutch_win_rate)', cells.length === 7 && sparks[5].length === 1, JSON.stringify(sparks.map((s) => s.length)));
+  check('eight cells; the clutch cell draws one sparkline (match_clutch_win_rate)', cells.length === 8 && sparks[6].length === 1, JSON.stringify(sparks.map((s) => s.length)));
   check('KPR and DPR: two sparklines in the rates cell', sparks[0].length === 2, String(sparks[0].length));
-  check('K/D and ADR: two sparklines in the K/D and ADR cell', sparks[1].length === 2, String(sparks[1].length));
-  check('win rate, KAST and opening success: one sparkline each', [2, 3, 4].every((i) => sparks[i].length === 1), JSON.stringify([2, 3, 4].map((i) => sparks[i].length)));
+  check('K/D and ADR: two sparklines in the K/D and ADR cell', sparks[2].length === 2, String(sparks[2].length));
+  check('win rate, KAST and opening success: one sparkline each', [3, 4, 5].every((i) => sparks[i].length === 1), JSON.stringify([3, 4, 5].map((i) => sparks[i].length)));
   const drawn = sparks.flat();
   const pts = (s) => s.querySelector('polyline').getAttribute('points').trim().split(/\s+/);
   check('every sparkline draws one point per fetched match in its window: 20 of 25', drawn.length === 8 && drawn.every((s) => pts(s).length === 20 && s.getAttribute('data-points') === '20'), JSON.stringify(drawn.map((s) => pts(s).length)));
@@ -600,8 +685,8 @@ console.log('G. P1 sparklines: each cell draws its per-match metric, the last 20
   // The window mean (14.5) is a dashed line at its place on the window's range: the window is
   // 5..24, so 14.5 sits at 30 - (9.5 / 19) * 28 = 16.00. Every sparkline with a mean row draws it.
   const meanLines = (s) => [...s.querySelectorAll('line.prof-mean')];
-  check('a sparkline with a window-mean row draws one dashed line at the mean (y 16.00)', [0, 1, 2, 3, 4].every((i) => sparks[i].every((s) => meanLines(s).length === 1 && meanLines(s)[0].getAttribute('y1') === '16.00' && meanLines(s)[0].getAttribute('y2') === '16.00')) && meanLines(sparks[1][0]).length === 1 && drawn.filter((s) => meanLines(s).length === 1).length === 7, JSON.stringify(drawn.map((s) => meanLines(s).length)));
-  check('a metric with no window-mean row draws no dashed line (the clutch sparkline)', meanLines(sparks[5][0]).length === 0);
+  check('a sparkline with a window-mean row draws one dashed line at the mean (y 16.00)', [0, 2, 3, 4, 5].every((i) => sparks[i].every((s) => meanLines(s).length === 1 && meanLines(s)[0].getAttribute('y1') === '16.00' && meanLines(s)[0].getAttribute('y2') === '16.00')) && meanLines(sparks[2][0]).length === 1 && drawn.filter((s) => meanLines(s).length === 1).length === 7, JSON.stringify(drawn.map((s) => meanLines(s).length)));
+  check('a metric with no window-mean row draws no dashed line (the clutch sparkline)', meanLines(sparks[6][0]).length === 0);
   m.cleanup();
   trendSeries = TREND_2;
   invalidate();
@@ -772,7 +857,7 @@ console.log('K. openings (P4) and clutches (P5): headline values, per-match rate
     JSON.stringify(headRows) === JSON.stringify([
       ['Opener wins', '2'],
       ['Opening attempts per round', '50%'], ['Opening deaths per round', '25%'], ['Traded opening death rate', '33.3%'],
-      ['Opening attempts, CT side', '3'], ['Opening attempts, T side', '—'],
+      ['Opening attempts, CT side', '3'], ['Opening deaths, CT side', '4'], ['Opening attempts, T side', '—'], ['Opening deaths, T side', '6'],
     ]),
     JSON.stringify(headRows),
   );
@@ -790,6 +875,8 @@ console.log('K. openings (P4) and clutches (P5): headline values, per-match rate
 {
   const m = await mountComponent(panels['profile-clutches'], ctx(A));
   await new Promise((r) => setTimeout(r, 0));
+  const avgRows = [...m.target.querySelectorAll('.prof-clutch-avg .stat-cell')].map((c) => [text(c.querySelector('.field-label')), text(c.querySelector('.stat-value'))]);
+  check('clutch averages: size, HP and equipment as cards above the by-size cards, each in its own format', JSON.stringify(avgRows) === JSON.stringify([['Avg clutch size', '1.8'], ['Avg clutch HP', '45.0'], ['Avg clutch equip', '$2,100']]), JSON.stringify(avgRows));
   check('clutches: the sizes are cards, the situation list is its own table (the career clutch count and win rate are the Career tiles, PF-06)', m.target.querySelectorAll('.prof-cards .stat-cell').length === 5 && m.target.querySelectorAll('table').length === 0);
   const sizeRows = [...m.target.querySelectorAll('.prof-cards .stat-cell')].map((c) => [text(c.querySelector('.field-label')), text(c.querySelector('.stat-value')), ...[...c.querySelectorAll('.prof-clutch-totals > span')].map(text)]);
   check(
@@ -859,7 +946,7 @@ console.log('L. utility (P7): grouped career values as cards, own format, the da
   const m = await mountComponent(panels['profile-utility'], ctx(A));
   await new Promise((r) => setTimeout(r, 0));
   const groups = [...m.target.querySelectorAll('section.prof-utility-group h3')].map(text);
-  check('utility: two groups, Effect then Mistakes (CR3-112); no Thrown group', JSON.stringify(groups) === JSON.stringify(['Effect', 'Mistakes']), JSON.stringify(groups));
+  check('utility: three groups, Effect, Thrown, then Mistakes (the thrown counts surfaced by the user)', JSON.stringify(groups) === JSON.stringify(['Effect', 'Thrown', 'Mistakes']), JSON.stringify(groups));
   const rows = cardsOf(m.target);
   check(
     'utility cards: each value in its own format; a missing or NULL row is the dash; a real zero shows 0',
@@ -872,8 +959,15 @@ console.log('L. utility (P7): grouped career values as cards, own format, the da
       ['Blind kills', '2'],
       ['Utility damage per round', '—'],
       ['HE damage per HE', '12.5'],
+      ['Decoys thrown', '9'],
+      ['HE thrown', '4'],
+      ['Molotovs and incendiaries thrown', '6'],
+      ['Smokes thrown', '12'],
+      ['Self-flashes', '3'],
+      ['Times flashed', '22'],
       ['Team flash rate', '0.00'],
       ['Unused utility per round', '$3'],
+      ['Unused utility per death', '$45'],
     ]),
     JSON.stringify(rows),
   );
@@ -904,6 +998,7 @@ console.log('T. trades (CR-121): the career trade rate and involvement as cards,
       ['Trade kills', '12'],
       ['Trade attempt rate', '60%'],
       ['Traded deaths', '5'],
+      ['Untraded deaths', '7'],
       ['Traded-death rate', '—'],
     ]),
     JSON.stringify(cardsOf(m.target)),
@@ -917,7 +1012,7 @@ console.log('S. style (P3): frequencies and shares, own format, the dash for an 
   const m = await mountComponent(panels['profile-style'], ctx(A));
   await new Promise((r) => setTimeout(r, 0));
   const groups = [...m.target.querySelectorAll('.prof-style-group h3')].map(text);
-  check('style: the two DESIGN groups, labelled from the catalog', JSON.stringify(groups) === JSON.stringify(['Frequencies', 'Shares']), JSON.stringify(groups));
+  check('style: the three groups, Frequencies, Shares, then Conversion and assists', JSON.stringify(groups) === JSON.stringify(['Frequencies', 'Shares', 'Conversion and assists']), JSON.stringify(groups));
   const rows = [...m.target.querySelectorAll('.prof-cards .stat-cell')].map((c) => [text(c.querySelector('.field-label')), text(c.querySelector('.stat-value'))]);
   check(
     'style rows (all time, no basis column): each value in its own format; the absent utility-enabled share is the dash; a real zero shows 0%',
@@ -927,6 +1022,9 @@ console.log('S. style (P3): frequencies and shares, own format, the dash for an 
       ['Utility-enabled kill share', '—'],
       ['Damage share', '50%'],
       ['Assist share', '0%'],
+      ['Kill conversion %', '30%'],
+      ['Damage no kill', '800'],
+      ['Assist rounds', '40'],
     ]),
     JSON.stringify(rows),
   );
@@ -938,7 +1036,7 @@ console.log('S. style (P3): frequencies and shares, own format, the dash for an 
   const rows = [...m.target.querySelectorAll('.prof-cards .stat-cell')].map((c) => [text(c.querySelector('.field-label')), text(c.querySelector('.stat-value'))]);
   check(
     'style for another player: their own values, the dash where they have no row, and none of A’s values',
-    JSON.stringify(rows.map((r) => r[1])) === JSON.stringify(['—', '2.00', '60%', '70%', '10%']) && !JSON.stringify(rows).includes('50%') && !JSON.stringify(rows).includes('30%'),
+    JSON.stringify(rows.map((r) => r[1])) === JSON.stringify(['—', '2.00', '60%', '70%', '10%', '—', '—', '—']) && !JSON.stringify(rows).includes('50%') && !JSON.stringify(rows).includes('30%'),
     JSON.stringify(rows),
   );
   m.cleanup();
@@ -950,7 +1048,7 @@ console.log('N. style all time: no baseline column, no basis text, the stored va
   const m = await mountComponent(panels['profile-style'], ctx(A));
   await new Promise((r) => setTimeout(r, 0));
   check('style all time: no baseline or basis text and no basis line (the stored values only)', !/baseline|Per round|Share of own|Share of team/.test(text(m.target)) && !/All time/.test(text(m.target)) && !m.target.querySelector('.prof-basis'), text(m.target).slice(0, 160));
-  check('style is cards, not a table: no table, five cards (the kill-after-death share is gone)', m.target.querySelectorAll('table').length === 0 && m.target.querySelectorAll('.prof-cards .stat-cell').length === 5 && !/Kill-after-death/.test(text(m.target)), String(m.target.querySelectorAll('.prof-cards .stat-cell').length));
+  check('style is cards, not a table: no table, eight cards (the kill-after-death share is gone)', m.target.querySelectorAll('table').length === 0 && m.target.querySelectorAll('.prof-cards .stat-cell').length === 8 && !/Kill-after-death/.test(text(m.target)), String(m.target.querySelectorAll('.prof-cards .stat-cell').length));
   m.cleanup();
 }
 
@@ -959,16 +1057,17 @@ console.log('P6. economy (P6): the win rate, rounds and average equipment per bu
 {
   const m = await mountComponent(panels['profile-economy'], ctx(A));
   await new Promise((r) => setTimeout(r, 0));
-  check('economy is cards, no table and no equipment value', m.target.querySelectorAll('table').length === 0 && !/equipment|\$1,500/i.test(text(m.target)) && !/All time/.test(text(m.target)), text(m.target).slice(0, 160));
+  check('economy is cards, no table; the average equipment is each class’s line, in currency', m.target.querySelectorAll('table').length === 0 && text(m.target).includes('Avg equipment $1,500') && !/All time/.test(text(m.target)), text(m.target).slice(0, 160));
   const rows = [...m.target.querySelectorAll('.prof-cards .stat-cell')].map((c) => [text(c.querySelector('.field-label')), text(c.querySelector('.stat-value')), text(c.querySelector('.prof-clutch-totals'))]);
   check(
     'economy cards: save, pistol, eco, force, full in that order; the win rate ring and the rounds; the absent force card is the dash',
     JSON.stringify(rows) === JSON.stringify([
-      ['Save', '20%', 'Rounds 10'],
-      ['Pistol', '50%', 'Rounds 2'],
-      ['Eco', '40%', 'Rounds 5'],
-      ['Force', '—', 'Rounds —'],
-      ['Full', '75%', 'Rounds 8'],
+      ['Save', '20%', 'Rounds 10 Avg equipment $1,500'],
+      ['Pistol', '50%', 'Rounds 2 Avg equipment $700'],
+      ['Eco', '40%', 'Rounds 5 Avg equipment $1,000'],
+      ['Force', '—', 'Rounds — Avg equipment —'],
+      ['Full', '75%', 'Rounds 8 Avg equipment $3,000'],
+      ['Eco and force win rate', '30%', ''],
     ]),
     JSON.stringify(rows),
   );
@@ -982,12 +1081,13 @@ console.log('P6. economy (P6): the win rate, rounds and average equipment per bu
   check(
     'economy for another player: their own classes, the dash where they have none, and none of A’s values',
     JSON.stringify(rows) === JSON.stringify([
-      ['Save', '99%', 'Rounds 99'],
-      ['Pistol', '—', 'Rounds —'],
-      ['Eco', '—', 'Rounds —'],
-      ['Force', '10%', 'Rounds 4'],
-      ['Full', '—', 'Rounds —'],
-    ]) && !['20%', '50%', '40%', '75%'].some((v) => JSON.stringify(rows).includes(v)),
+      ['Save', '99%', 'Rounds 99 Avg equipment $800'],
+      ['Pistol', '—', 'Rounds — Avg equipment —'],
+      ['Eco', '—', 'Rounds — Avg equipment —'],
+      ['Force', '10%', 'Rounds 4 Avg equipment $2,200'],
+      ['Full', '—', 'Rounds — Avg equipment —'],
+      ['Eco and force win rate', '—', ''],
+    ]) && !['20%', '50%', '40%', '75%', '30%'].some((v) => JSON.stringify(rows).includes(v)),
     JSON.stringify(rows),
   );
   m.cleanup();

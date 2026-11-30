@@ -14,7 +14,27 @@
   let { spectra, context } = $props();
   const steamId = $derived(context.steamId);
 
-  const SEEDS = ['weapon_kills', 'weapon_damage', 'weapon_headshots'];
+  // The count and share columns, in column order; the percent ones are already scaled.
+  const SEEDS = [
+    'weapon_kills',
+    'weapon_damage',
+    'weapon_headshots',
+    'weapon_hs_pct',
+    'weapon_shots',
+    'weapon_hits',
+    'weapon_accuracy',
+  ];
+  const PERCENT = new Set(['weapon_hs_pct', 'weapon_accuracy']);
+  const LABEL = {
+    weapon_kills: S.profiles.thKills,
+    weapon_damage: S.profiles.thDamage,
+    weapon_headshots: S.profiles.colHsHead,
+    weapon_hs_pct: S.profiles.thHsPct,
+    weapon_shots: S.profiles.thShots,
+    weapon_hits: S.profiles.thHits,
+    weapon_accuracy: S.profiles.thAccuracy,
+  };
+  const cellFormat = (name) => (PERCENT.has(name) ? fmtPercent : fmtInt);
   const HIT = 'weapon_hit_location';
   const TOP = 8;
   // The stored body hit groups as columns: [stored name, catalog label]. The Generic and
@@ -96,9 +116,9 @@
       <thead>
         <tr>
           <SortTh label={S.profiles.thWeapon} ariaSort={ariaSort('weapon')} active={sortKey === 'weapon'} desc={sortDesc} onclick={() => onSort('weapon')} />
-          <SortTh label={S.profiles.thKills} cls="num" title={defs.get('weapon_kills')?.doc} ariaSort={ariaSort('weapon_kills')} active={sortKey === 'weapon_kills'} desc={sortDesc} onclick={() => onSort('weapon_kills')} />
-          <SortTh label={S.profiles.thDamage} cls="num" title={defs.get('weapon_damage')?.doc} ariaSort={ariaSort('weapon_damage')} active={sortKey === 'weapon_damage'} desc={sortDesc} onclick={() => onSort('weapon_damage')} />
-          <SortTh label={S.profiles.colHsHead} cls="num" title={defs.get('weapon_headshots')?.doc} ariaSort={ariaSort('weapon_headshots')} active={sortKey === 'weapon_headshots'} desc={sortDesc} onclick={() => onSort('weapon_headshots')} />
+          {#each SEEDS as name (name)}
+            <SortTh label={LABEL[name]} cls="num" title={defs.get(name)?.doc} ariaSort={ariaSort(name)} active={sortKey === name} desc={sortDesc} onclick={() => onSort(name)} />
+          {/each}
           {#each HIT_GROUPS as [group, label] (group)}
             <SortTh label={label} cls="num" title={defs.get(HIT)?.doc} ariaSort={ariaSort(`hit:${group}`)} active={sortKey === `hit:${group}`} desc={sortDesc} onclick={() => onSort(`hit:${group}`)} />
           {/each}
@@ -110,7 +130,7 @@
             <td class="mono">{w}</td>
             {#each SEEDS as name (name)}
               {@const p = cellFor(name, w)}
-              <MetricTd pres={p} format={(v) => fmtInt(v)} chip={sweep.chip(defs.get(name))} />
+              <MetricTd pres={p} format={cellFormat(name)} chip={sweep.chip(defs.get(name))} />
             {/each}
             {#each HIT_GROUPS as [group, label] (group)}
               {@const dim = hitDims.get(w)?.get(group) ?? ''}
