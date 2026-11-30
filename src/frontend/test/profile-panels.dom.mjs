@@ -555,10 +555,10 @@ console.log('F. aim (P8): the aim_* values');
 {
   const m = await mountComponent(panels['profile-aim'], ctx(A));
   const rows = cardsOf(m.target);
-  check('the aim panel carries the one standing approximation notice', text(m.target).includes("Engagements are approximated from the game's team-shared visibility flag."), text(m.target).slice(0, 160));
+  check('the aim panel has no approximation notice and no All time text (CR3-110, CR3-161)', !text(m.target).includes("Engagements are approximated") && !/All time/.test(text(m.target)), text(m.target).slice(0, 160));
   check(
     'aim values show as cards: the stored value; a NULL is the dash',
-    JSON.stringify(rows) === JSON.stringify([['Engagements', '12'], ['Time to damage', '350'], ['Time to kill', '—'], ['Time to first shot', '412'], ['Crosshair placement (median)', '3.5'], ['Accuracy', '25%'], ['Head accuracy', '40%'], ['Spray accuracy', '—']]),
+    JSON.stringify(rows) === JSON.stringify([['Engagements', '12'], ['Time to damage', '350 ms'], ['Time to kill', '—'], ['Time to first shot', '412 ms'], ['Crosshair placement (median)', '3.5°'], ['Accuracy', '25%'], ['Head accuracy', '40%'], ['Spray accuracy', '—']]),
     JSON.stringify(rows),
   );
   m.cleanup();
@@ -885,7 +885,7 @@ console.log('T. trades (CR-121): the career trade rate and involvement as cards,
 {
   const m = await mountComponent(panels['profile-trades'], ctx(A));
   await new Promise((r) => setTimeout(r, 0));
-  check('trades: the heading is Trades, with the all-time basis', m.target.querySelector('h2')?.textContent.trim() === 'Trades' && text(m.target).includes('All time'), text(m.target).slice(0, 80));
+  check('trades: the heading is Trades, with no All time text (CR3-161)', m.target.querySelector('h2')?.textContent.trim() === 'Trades' && !/All time/.test(text(m.target)), text(m.target).slice(0, 80));
   check(
     'trades cards: the career trade rate (a percent) and the involvement per round, the stored values',
     JSON.stringify(cardsOf(m.target)) === JSON.stringify([['Trade rate', '50%'], ['Trade involvement per round', '0.80']]),

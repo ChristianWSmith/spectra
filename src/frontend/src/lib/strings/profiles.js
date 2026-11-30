@@ -14,7 +14,6 @@ export const profiles = {
   tabMatches: 'Matches',
   tabReports: 'Reports',
   // Panel basis lines (R-SCOPE): stored all-time values, or the stored matches the panel lists (the count is in the panel heading).
-  basisAllTime: 'All time',
   basisHistory: 'Stored matches, most recent first',
   subtitle: 'Every player in the library — click a row for their profile.',
   playerSuffix: ' player',
