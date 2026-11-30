@@ -505,7 +505,7 @@ await sleep(100); // mount + getProfile + getCareerTrend + listPlayers
     // history row has one, the second carries none and must render the
     // honest dash (never 0).
     const kda = [...histTable.querySelectorAll('tbody tr')].map(
-      (tr) => tr.querySelectorAll('td')[5]?.textContent.trim(),
+      (tr) => tr.querySelectorAll('td')[4]?.textContent.trim(),
     );
     check(
       'the K/D/A cell renders the stored SERIES K/D with the metric-backed assists value (never the raw columns)',
@@ -1332,7 +1332,7 @@ console.log('M. the Profiles Matches column and the history K/D halves read thei
     const table = [...m2.querySelectorAll('table.data-table')].find((t) =>
       t.textContent.includes('KAST%'),
     );
-    return table ? [...table.querySelectorAll('tbody tr')].map((tr) => tr.children[5]) : [];
+    return table ? [...table.querySelectorAll('tbody tr')].map((tr) => tr.children[4]) : [];
   };
   {
     const cells = histCells();
@@ -1385,7 +1385,7 @@ console.log('M. the Profiles Matches column and the history K/D halves read thei
     const cells = [...m3.querySelectorAll('table.data-table')]
       .find((t) => t.textContent.includes('KAST%'))
       ?.querySelectorAll('tbody tr');
-    const first = cells ? cells[0]?.children[5] : null;
+    const first = cells ? cells[0]?.children[4] : null;
     check(
       'a BEHIND K/D seed renders the state word in the title and a dash — never the raw 10/5',
       !!first &&
