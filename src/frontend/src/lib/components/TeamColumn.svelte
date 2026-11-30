@@ -6,9 +6,12 @@
   // Prop contract — the caller precomputes everything; this component
   // only lays it out:
   //   teamName        display name (teams.teamNames — demo clan name,
-  //                   synthesized name, or the bare side)
+  //                   synthesized name, or the neutral Team 1 / Team 2)
+  //   finalSide       'ct' | 't' | '' — the side the TEAM finished on: the
+  //                   name takes its team colour (team-a / team-b, R5), which
+  //                   never flips at halftime; '' = neutral, no guessed colour
   //   side            'ct' | 't' | '' — CURRENT side at the playhead →
-  //                   the name's color and every card's tint; '' = //                   unknown → neutral, never a guessed color
+  //                   every card's side tint; '' = unknown → neutral
   //   players         one entry per player = PlayerCard's props EXCEPT
   //                   `side` (the column owns it and overrides), e.g.
   //                   {player, playerColor, speaking, muted, dead, follow,
@@ -31,10 +34,12 @@
   // (a rewrap cascade is exactly the card jitter this stack must not
   // have).
   import PlayerCard from './PlayerCard.svelte';
+  import { teamClass } from '../teams.js';
   import * as S from '../strings/index.js'; // chrome copy (strings-audit Check B)
 
   let {
     teamName = '',
+    finalSide = '',
     side = '',
     players = [],
     teamMuted = false,
@@ -49,9 +54,7 @@
 <div class="tc-col">
   <div class="tc-head">
     <span
-      class="tc-name"
-      class:side-ct={side === 'ct'}
-      class:side-t={side === 't'}
+      class="tc-name {teamClass(finalSide)}"
       title={teamName}>{teamName}</span
     >
     <button
@@ -72,10 +75,9 @@
 </div>
 
 <style>
-  /* tc- = TeamColumn's one prefix (AGENTS.md CSS rule). The team NAME
-     takes the shared side classes (.side-ct/.side-t → --ct/--t) — the
-     same vocabulary as the cards below it, so name and tint can never
-     disagree. */
+  /* tc- = TeamColumn's one prefix (AGENTS.md CSS rule). The team NAME takes
+     the team identity class (.team-a / .team-b, keyed by the final side);
+     the cards below it keep the live side tint. */
   .tc-col {
     display: flex;
     flex-direction: column;

@@ -1,5 +1,5 @@
 <script>
-  import { openMatch, indexBy, DASH, loadThen, whileCurrent, openRow, liveMetrics, fmt1, fmtDate, fmtInt, fmtMetric, teamStartClass, S } from 'spectra/helpers';
+  import { openMatch, indexBy, DASH, loadThen, whileCurrent, openRow, liveMetrics, fmt1, fmtDate, fmtInt, fmtMetric, S } from 'spectra/helpers';
   // Match history (builtin profile panel), most recent first. The match rows
   // (import date, map, result, score, starting side) are the player's recorded
   // history. The K/D/A, ADR and KAST cells are stored match-scope metrics read
@@ -107,12 +107,11 @@
             </td>
             <td class="num">
               {h.scoreCT}–{h.scoreT}
-              <!-- h.startSide is already the START side (identity, not a live
-                   side): teamStartClass with zero switches is the no-flip form.
-                   NEVER `.chip side` here: that paints the side-AT-TIME color.
-                   The start side sits in the score cell (PF-13) to keep the table
-                   within the default width; no value is dropped. -->
-              <span class="chip {teamStartClass(h.startSide, 0)}" title={S.profiles.startSideTitle}>
+              <!-- h.startSide is the START side: side data, so it takes the
+                   side colour (side-ct / side-t), never a team colour. The start
+                   side sits in the score cell (PF-13) to keep the table within
+                   the default width; no value is dropped. -->
+              <span class="chip {h.startSide === 'ct' ? 'side-ct' : h.startSide === 't' ? 'side-t' : ''}" title={S.profiles.startSideTitle}>
                 {(h.startSide || DASH).toUpperCase()}
               </span>
             </td>

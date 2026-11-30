@@ -56,7 +56,7 @@ export const UI_PIECES = [
   { name: 'LoadBox', detail: 'spectra.ui.LoadBox', doc: 'The loading shell: holds its height while a load runs and shows a spinner over the content. Props: busy, name, key, tag, class; children.' },
   { name: 'RetryButton', detail: 'spectra.ui.RetryButton', doc: 'The button beside a failed read, to load it again. Props: onretry, label.' },
   { name: 'MetricCell', detail: 'spectra.ui.MetricCell', doc: "A metric's cell. Props: pres (from metricPresentation), format, chip, words." },
-  { name: 'WinnerCell', detail: 'spectra.ui.WinnerCell', doc: "A side's name, as a chip. Props: name, winner, title." },
+  { name: 'WinnerCell', detail: 'spectra.ui.WinnerCell', doc: "A round's winning team, as a chip (team colour). Props: name, team, winner, title." },
   { name: 'StatCard', detail: 'spectra.ui.StatCard', doc: 'A labelled figure, with an optional sub-line. Props: label, labelTitle, value, sub, title, cls, subCls, badge, onclick (a card that is clicked becomes a button); slots subSlot and valueSlot.' },
   { name: 'MetricTd', detail: 'spectra.ui.MetricTd', doc: 'A numeric table cell (td) for one stored value. Props: pres (from metricPresentation), format, chip, words, title, cls (a class for the cell, such as a best-in-column mark).' },
   { name: 'SortTh', detail: 'spectra.ui.SortTh', doc: 'A sortable table header cell. Props: label, cls, title, active, desc, ariaSort (the header\'s aria-sort state), onclick. The view keeps its own sort state.' },

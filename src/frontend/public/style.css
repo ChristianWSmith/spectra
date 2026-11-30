@@ -82,15 +82,6 @@
   /* Game-domain semantics */
   --ct: #5aa9e6;
   --t: #e6a35a;
-  /* Team identity colors: a TEAM is colored by the side it played in
-     the FIRST half — started CT → indigo, started T → orange —
-     independent of the live side (sides swap at halftime).
-     Indigo shares the brand hue (228°) of --brand/#28397f; both read on
-     the dark surface at ≥ 6.8:1. Distinct from --ct/--t, which stay SIDE
-     colors (round chips, econ columns, side chips). Light values live in
-     style-m3b.css under [data-theme="light"]. */
-  --team-start-ct: #93a4ec;
-  --team-start-t: #ff904d;
   /* Chart TEAM colours (owner ruling R5): yellow and magenta name the two teams. A team is
      keyed by its FINAL side (team-a = the team that ends on CT, team-b = the team that ends on
      T); CT and T stay SIDE-only. Dark-theme contrast on the panel (#181818): 9.6:1 and 3.8:1. */
@@ -255,24 +246,14 @@ textarea.mono {
   color: var(--t);
 }
 
-/* Team identity colors for NAMES: the team that
-   started the first half on CT is indigo (.team-start-ct), on T orange
-   (.team-start-t) — derived by lib/teams.js teamStartClass /
-   playerStartClass from lib/sideparity.js startSideFor, so never paint
-   these by hand from the live side. The :root prefix raises specificity
-   over same-class component rules that also set color (.stat-sub here,
-   .name-link / .comb-name-btn in style-m3b.css) exactly like the codicon
-   block above outranks the package stylesheet — hover states still win
-   (they add a pseudo-class). For SIDE semantics keep .ct/.t/.side-*. */
-:root .team-start-ct {
-  color: var(--team-start-ct);
-}
-
-:root .team-start-t {
-  color: var(--team-start-t);
-}
-
-/* Chart team colour for legend text (R5): the team-a / team-b tokens. */
+/* Team identity colours for NAMES, headers and chips (R5): the team that
+   finished on CT is team-a (yellow), the team that finished on T is team-b
+   (magenta). Derived by lib/teams.js teamClass from the team's FINAL side,
+   so the colour never flips at halftime; never paint these by hand from the
+   live side. The :root prefix raises specificity over same-class component
+   rules that also set color (.stat-sub here, .name-link / .comb-name-btn in
+   style-m3b.css) — hover states still win (they add a pseudo-class). CT and T
+   stay SIDE colours (.ct/.t/.side-*), never team identity. */
 :root .team-a {
   color: var(--team-a);
 }
@@ -1008,17 +989,17 @@ mark {
   border-color: color-mix(in srgb, var(--t) 50%, transparent);
 }
 
-/* Chip border twin of the TEAM-IDENTITY pair (the :root .team-start-*
-   rules above set only `color`): an identity-colored CHIP — the
-   PlayerProfile start-side chip — needs its border here to read like its
-   `.chip.side` cousins. Spelled ONCE, no synonym class; color-mix
-   follows the token into the light theme. */
-.chip.team-start-ct {
-  border-color: color-mix(in srgb, var(--team-start-ct) 50%, transparent);
+/* Chip border twin of the TEAM-IDENTITY pair (the :root .team-a / .team-b
+   rules set only `color`): an identity-coloured CHIP — a team's name in a
+   chip — needs its border here to read like its `.chip.side` cousins.
+   Spelled ONCE, no synonym class; color-mix follows the token into the
+   light theme. */
+.chip.team-a {
+  border-color: color-mix(in srgb, var(--team-a) 50%, transparent);
 }
 
-.chip.team-start-t {
-  border-color: color-mix(in srgb, var(--team-start-t) 50%, transparent);
+.chip.team-b {
+  border-color: color-mix(in srgb, var(--team-b) 50%, transparent);
 }
 
 .chip.side.none,
@@ -1709,18 +1690,18 @@ mark {
   border-top: 4px solid currentColor;
 }
 
-.round-cell.ct {
-  /* side-color twins follow the tokens (color-mix) for light-theme
-     correctness — the old rgba literals pinned the dark-theme values */
-  background: color-mix(in srgb, var(--ct) 18%, transparent);
-  border-color: color-mix(in srgb, var(--ct) 45%, transparent);
-  color: var(--ct);
+.round-cell.team-a {
+  /* the round's winning TEAM (R5): team-a yellow, tokens via color-mix so the
+     light theme follows --team-a */
+  background: color-mix(in srgb, var(--team-a) 18%, transparent);
+  border-color: color-mix(in srgb, var(--team-a) 45%, transparent);
+  color: var(--team-a);
 }
 
-.round-cell.t {
-  background: color-mix(in srgb, var(--t) 18%, transparent);
-  border-color: color-mix(in srgb, var(--t) 45%, transparent);
-  color: var(--t);
+.round-cell.team-b {
+  background: color-mix(in srgb, var(--team-b) 18%, transparent);
+  border-color: color-mix(in srgb, var(--team-b) 45%, transparent);
+  color: var(--team-b);
 }
 
 .round-cell.warmup {

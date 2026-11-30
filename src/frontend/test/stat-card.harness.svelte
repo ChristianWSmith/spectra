@@ -14,7 +14,7 @@
     label="Top fragger"
     value="20/10/3"
     sub="donk"
-    subCls="team-start-t"
+    subCls="team-b"
     title="Open the replay following donk"
     onclick={() => globalThis.__drill++}
   >
@@ -23,7 +23,7 @@
         steam="76561198012345678"
         name="donk"
         {nav}
-        cls="team-start-t"
+        cls="team-b"
         title="Open donk profile"
       />
     {/snippet}

@@ -26,7 +26,7 @@ registerHooks({
 const copies = await import('./helperdefs.js');
 import { fmtMs, fmtClock, fmtMoney, fmtInt, roundClock, fmtZeroDash, chatClock, chatTag } from './fmt.js';
 import { roundIndexLabel, roundScoreLabel, separatorFlags, moneyResetIndexes, roundStartTick, roundEndTick, isCounted } from './rounds.js';
-import { teamNames, playerSideClassAt, teamStartClass } from './teams.js';
+import { teamNames, playerSideClassAt, teamClass } from './teams.js';
 import { sideAtRound, winnerTeamKey, teamKeyAt, flipIndexes } from './sideparity.js';
 import { econValue, lossPips } from './econ.js';
 import { entryLoopAround, entryLoopSpan } from './nav.js';
@@ -107,7 +107,7 @@ test('the side and team helpers match sideparity.js and teams.js', () => {
       assert.deepEqual(copies.flipIndexes(n, sw), flipIndexes(n, sw), `flipIndexes(${n}, ${sw})`);
     }
     for (const side of ['ct', 't', '']) {
-      assert.equal(copies.teamStartClass(side, sw), teamStartClass(side, sw), `teamStartClass(${side}, ${sw})`);
+      assert.equal(copies.teamClass(side), teamClass(side), `teamClass(${side})`);
       for (let i = 0; i < 30; i += 7) {
         assert.equal(copies.teamKeyAt(side, i, 30, sw), teamKeyAt(side, i, 30, sw), `teamKeyAt(${side}, ${i}, 30, ${sw})`);
       }

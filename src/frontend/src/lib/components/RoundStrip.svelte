@@ -11,19 +11,20 @@
 // order (the team that finished CT on top, the team that finished T
 // below); both labels are centered horizontally over the range of round
 // buttons (the wrap hugs the strip — .round-strip-wrap / .round-strip-team
-// in public/style.css) and colored by the side each team played in the
-// FIRST half (the team-identity classes from lib/teams.js), while each
-// cell points an arrow toward the team that WON that round — ▲ toward the
-// team above, ▼ toward the team below — so the arrow
-// follows the TEAM across the halftime side switch while the cell tint
-// keeps following the SIDE. Separators split the row after counted round
-// 12 (the MR12 halftime), after 24 (the regulation/OT boundary) and
+// in public/style.css) and coloured by the team's FINAL side (team-a above,
+// team-b below; lib/teams.js teamClass, owner ruling R5). Each cell is tinted
+// by the TEAM that won that round (team-a when the team above won, team-b
+// otherwise) and points an arrow toward that team — ▲ toward the team above,
+// ▼ toward the team below. The labels and the tints share the same two
+// colours, so the strip needs no separate key; CT and T never colour a
+// cell. Separators split the row after counted round 12 (the MR12
+// halftime), after 24 (the regulation/OT boundary) and
 // every 3 OT rounds after that (27, 30, 33, …) — and only while another
 // counted round follows, so a match ending on a boundary cell gets no
 // dangling marker (the gating lives in ../rounds.js separatorFlags).
   import { DASH, roundsTabHash } from '../helperdefs.js';
 import { sideAtRound } from '../sideparity.js';
-import { teamStartClass } from '../teams.js';
+import { teamClass } from '../teams.js';
 import { roundIndexLabel, separatorFlags } from '../rounds.js';
 import * as S from '../strings/index.js'; // chrome copy (strings-audit Check B)
 
@@ -68,6 +69,9 @@ const cells = $derived.by(() => {
     // canonical derivation (../sideparity.js sideAtRound → sideInEra —
     // the same one startSideFor feeds the team-identity name colors with).
     const aboveSide = sideAtRound(rounds, sideSwitches, r.number, 'ct');
+    // The winning TEAM (not the side): team-a is the team above, which
+    // played aboveSide this round, so it won when the winner side matches.
+    const winnerTeam = !r.winner ? '' : r.winner === aboveSide ? 'a' : 'b';
     const after = flags[i];
     // Display label from the ONE canonical formatter (../rounds.js
     // roundIndexLabel): counted rounds show their number, negative ingest
@@ -78,25 +82,23 @@ const cells = $derived.by(() => {
     // second formatter.
     const kind =
       label === 'K' ? 'Knife round' : label === 'W' ? 'Warmup round' : `Round ${label}`;
-    return { r, after, aboveSide, label, kind };
+    return { r, after, aboveSide, winnerTeam, label, kind };
   });
 });
 </script>
 
 <div class="round-strip-wrap">
   {#if teamAbove}
-    <!-- Label colors follow the FIRST-half side: both
-         call sites (Match header, RoundDetail) pass teams.ct above and
-         teams.t below — the teams' final sides — and teamStartClass
-         flips them to their start sides. -->
-    <div class="round-strip-team above {teamStartClass('ct', sideSwitches)}">{teamAbove}</div>
+    <!-- Label colours follow the team's FINAL side (teamClass): both call
+         sites pass teams.ct above and teams.t below. -->
+    <div class="round-strip-team above {teamClass('ct')}">{teamAbove}</div>
   {/if}
   <div class="round-strip" aria-label={S.common.roundStripLabel}>
-    {#each cells as { r, after, aboveSide, label, kind } (r.number)}
+    {#each cells as { r, after, aboveSide, winnerTeam, label, kind } (r.number)}
       <button
         class="round-cell"
-        class:ct={r.winner === 'ct'}
-        class:t={r.winner === 't'}
+        class:team-a={winnerTeam === 'a'}
+        class:team-b={winnerTeam === 'b'}
         class:warmup={r.winner === ''}
         class:current={current === r.number}
         class:point-up={r.winner !== '' && r.winner === aboveSide}
@@ -117,6 +119,6 @@ const cells = $derived.by(() => {
     {/each}
   </div>
   {#if teamBelow}
-    <div class="round-strip-team below {teamStartClass('t', sideSwitches)}">{teamBelow}</div>
+    <div class="round-strip-team below {teamClass('t')}">{teamBelow}</div>
   {/if}
 </div>

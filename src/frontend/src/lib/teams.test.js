@@ -7,7 +7,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { synthTeamName, teamNames, teamStartClass, playerStartClass, playerSideAt, playerSideClassAt, displayHalfScore } from './teams.js';
+import { synthTeamName, teamNames, teamClass, playerTeamClass, playerSideAt, playerSideClassAt, displayHalfScore } from './teams.js';
 
 // Round rows for the per-round helper: a warmup (-1) plus 24 counted
 // rounds (MR12 regulation, one side switch — the same shape as the
@@ -72,30 +72,27 @@ test('teamNames: clan name wins, then synthesized, then the bare side', () => {
   assert.deepEqual(teamNames(), { ct: 'Team 1', t: 'Team 2' });
 });
 
-test('teamStartClass: start-side identity colors', () => {
-  // Regulation (one switch): the team that FINISHED CT started the first
-  // half on T → orange; the team that finished T started on CT → indigo.
-  assert.equal(teamStartClass('ct', 1), 'team-start-t');
-  assert.equal(teamStartClass('t', 1), 'team-start-ct');
-  // No switch recorded → they started on the side they ended on.
-  assert.equal(teamStartClass('ct', 0), 'team-start-ct');
-  assert.equal(teamStartClass('t', 0), 'team-start-t');
-  // Unknown side → no color (never a guessed fallback).
-  assert.equal(teamStartClass('', 1), '');
-  assert.equal(teamStartClass('ct2', 1), '');
+test('teamClass: team identity colour by FINAL side (R5)', () => {
+  // The team that FINISHED on CT is team-a (yellow), the one that finished on
+  // T is team-b (magenta), whatever the switch count: the colour never flips.
+  assert.equal(teamClass('ct'), 'team-a');
+  assert.equal(teamClass('t'), 'team-b');
+  // Unknown side → no colour (never a guessed fallback).
+  assert.equal(teamClass(''), '');
+  assert.equal(teamClass('ct2'), '');
 });
 
-test('playerStartClass: steam-id lookup first, exact-name fallback, else no color', () => {
+test('playerTeamClass: steam-id lookup first, exact-name fallback, else no color', () => {
   // Steam id wins when the row carries one (scoreboard/round rows).
-  assert.equal(playerStartClass(SB, 1, 'A00', 'zed'), 'team-start-t'); // A00 finished ct
-  assert.equal(playerStartClass(SB, 1, 'B00', 'kRaSnaL'), 'team-start-ct'); // B00 finished t
+  assert.equal(playerTeamClass(SB, 'A00', 'zed'), 'team-a'); // A00 finished ct
+  assert.equal(playerTeamClass(SB, 'B00', 'kRaSnaL'), 'team-b'); // B00 finished t
   // Exact-name fallback when the id is unknown or absent (kill feed,
   // chat, first-blood names).
-  assert.equal(playerStartClass(SB, 1, '', 'lowix'), 'team-start-t');
+  assert.equal(playerTeamClass(SB, '', 'lowix'), 'team-a');
   // Unresolvable player or a player with no recorded side → ''.
-  assert.equal(playerStartClass(SB, 1, 'missing', 'nobody'), '');
-  assert.equal(playerStartClass(SB, 1, 'missing', 'sideless'), '');
-  assert.equal(playerStartClass(null, 1, 'A00', 'kRaSnaL'), '');
+  assert.equal(playerTeamClass(SB, 'missing', 'nobody'), '');
+  assert.equal(playerTeamClass(SB, 'missing', 'sideless'), '');
+  assert.equal(playerTeamClass(null, 'A00', 'kRaSnaL'), '');
 });
 
 test('displayHalfScore orders the half score by the teams’ display order', () => {
@@ -126,12 +123,12 @@ test('displayHalfScore orders the half score by the teams’ display order', () 
   });
 });
 
-test('playerSideClassAt: the SIDE the player had in that round, not the team start side', () => {
-  // A00 finished CT → the aggregate color is the team's start side (T =
-  // orange .team-start-t), but in round 13 (second half) they were CT, so
+test('playerSideClassAt: the SIDE the player had in that round, not the team colour', () => {
+  // A00 finished CT → the aggregate colour is the team (team-a, yellow),
+  // but in round 13 (second half) they were CT, so
   // the round-scoped color is the CT side color (.side-ct). This is the
   // golden demo's FREELOOK-on-round-13 case in one assertion pair.
-  assert.equal(playerStartClass(SB, 1, 'A00', ''), 'team-start-t');
+  assert.equal(playerTeamClass(SB, 'A00', ''), 'team-a');
   assert.equal(playerSideClassAt(SB, 1, ROUNDS, 13, 'A00', ''), 'side-ct');
   // First half flips it back: round 1 is still the opening-half side.
   assert.equal(playerSideClassAt(SB, 1, ROUNDS, 1, 'A00', ''), 'side-t');
@@ -140,17 +137,17 @@ test('playerSideClassAt: the SIDE the player had in that round, not the team sta
   assert.equal(playerSideClassAt(SB, 1, ROUNDS, 1, 'B00', ''), 'side-ct');
   assert.equal(playerSideClassAt(SB, 1, ROUNDS, 24, 'B00', ''), 'side-t');
   // Steam-id lookup first, exact-name fallback — the same resolution
-  // playerStartClass uses (round/chat rows may carry only a name).
+  // playerTeamClass uses (round/chat rows may carry only a name).
   assert.equal(playerSideClassAt(SB, 1, ROUNDS, 13, '', 'lowix'), 'side-ct');
   assert.equal(playerSideClassAt(SB, 1, ROUNDS, 13, '', 'zed'), 'side-t');
 });
 
 test('playerSideClassAt: unresolvable inputs fall back to the aggregate color, never a guess', () => {
-  // No rounds list (not fetched / fetch failed) → the per-MATCH start-side
-  // color, exactly what the surface rendered before the round was known.
-  assert.equal(playerSideClassAt(SB, 1, [], 13, 'A00', ''), 'team-start-t');
+  // No rounds list (not fetched / fetch failed) → the per-MATCH team
+  // colour, exactly what the surface rendered before the round was known.
+  assert.equal(playerSideClassAt(SB, 1, [], 13, 'A00', ''), 'team-a');
   // Round not in the list → same aggregate fallback.
-  assert.equal(playerSideClassAt(SB, 1, ROUNDS, 99, 'A00', ''), 'team-start-t');
+  assert.equal(playerSideClassAt(SB, 1, ROUNDS, 99, 'A00', ''), 'team-a');
   // Unknown player or a player with no recorded side → no color at all.
   assert.equal(playerSideClassAt(SB, 1, ROUNDS, 13, 'missing', 'nobody'), '');
   assert.equal(playerSideClassAt(SB, 1, ROUNDS, 13, 'C00', 'sideless'), '');

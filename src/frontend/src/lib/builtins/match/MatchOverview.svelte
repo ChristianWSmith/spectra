@@ -4,7 +4,7 @@
   import { SQL_ROSTER, SQL_SWITCHES, STATE_WORD, readUnit, cellText, kdaText } from 'spectra/helpers';
   import { isSteam } from 'spectra/helpers';
   import { LoadBox } from 'spectra/helpers';
-  import { SQL_TEAMS, namesOf, rosterOf, cellValue, sortRows, fmtMetric, DASH, matchTab } from 'spectra/helpers';
+  import { SQL_TEAMS, namesOf, rosterOf, cellValue, sortRows, fmtMetric, DASH, matchTab, teamClass } from 'spectra/helpers';
 
   // Match overview cards: the five identity metrics of the match, one card
   // each, in their default order (top fragger, best ADR, most util, entry
@@ -173,6 +173,7 @@
       return {
         steam: p.steam,
         name: p.name,
+        side: p.side,
         team: p.side === 'ct' ? names.ct || S.match.summaryTeam1 : names.t || S.match.summaryTeam2,
         favs: sortRows(favs, [{ key: 'z', desc: true }], (k, f) => f[k]).slice(0, FAVOURABLE),
       };
@@ -280,8 +281,8 @@
         <thead>
           <tr>
             <th scope="col">{S.match.summaryMetricCol}</th>
-            <th scope="col"><span class="match-summary-name">{summary.names.ct}</span></th>
-            <th scope="col"><span class="match-summary-name">{summary.names.t}</span></th>
+            <th scope="col"><span class="match-summary-name {teamClass('ct')}">{summary.names.ct}</span></th>
+            <th scope="col"><span class="match-summary-name {teamClass('t')}">{summary.names.t}</span></th>
           </tr>
         </thead>
         <tbody>
@@ -307,7 +308,7 @@
                 {:else}
                   {p.name}
                 {/if}
-                <span class="match-summary-team">{p.team}</span>
+                <span class="match-summary-team {teamClass(p.side)}">{p.team}</span>
               </div>
               {#if p.favs.length}
                 <ul class="match-summary-favs">

@@ -308,13 +308,11 @@
        Player/Weapon. Side = the side AT the event's round (swaps at
        halftime): the COLOR follows the side at that moment — the
        .side-ct/.side-t spellings (style.css: "For SIDE semantics keep
-       .ct/.t/.side-*"). Team = the START-side IDENTITY (constant across
-       halftime): the .team-start-* classes lib/teams.js teamStartClass
-       derives (started CT → indigo, started T → orange); the team NAMES
-       are not in this component's context, so the options spell the
-       identity out ("Started CT"/"Started T") rather than guessing a
-       name — never pattern text, and an unresolvable identity stays
-       neutral. Both carry the exact ct/t wire values only
+       .ct/.t/.side-*"). Team = the start side the team played (constant
+       across halftime); the team NAMES are not in this component's
+       context, so the options spell it out ("Started CT"/"Started T")
+       as side data (R5: CT/T colours stay side colours) rather than
+       guessing a name — never pattern text. Both carry the exact ct/t wire values only
        (landmarks.sideVal); both are plain filter state (they never
        position the replay — only ?tick= does). -->
   {#if fields.side}
@@ -333,8 +331,8 @@
     <span class="filt-ctl">
       <select class="input" id="filt-team" value={f.team} onchange={(e) => set('team', e.currentTarget.value)}>
         <option value="">{S.common.filterBarAll}</option>
-        <option value="ct" class="team-start-ct">{S.common.filterBarStartedCt}</option>
-        <option value="t" class="team-start-t">{S.common.filterBarStartedT}</option>
+        <option value="ct" class="side-ct">{S.common.filterBarStartedCt}</option>
+        <option value="t" class="side-t">{S.common.filterBarStartedT}</option>
       </select>
     </span>
   {/if}

@@ -742,7 +742,7 @@ const headerTexts = (table) =>
 const winnerChips = (table, winnerCol) =>
   rowsOf(table)
     .filter((tr) => !tr.classList.contains('econ-why-row'))
-    .map((tr) => tr.querySelector(`td:nth-child(${winnerCol}) .chip.side`));
+    .map((tr) => tr.querySelector(`td:nth-child(${winnerCol}) .chip`));
 const splitRows = (table) =>
   rowsOf(table).filter((tr) => tr.classList.contains('split-before'));
 // Round number of a round row (its first .econ-rd button, else the RD
@@ -850,13 +850,13 @@ check(
 );
 const chips = winnerChips(table, 3);
 check(
-  'economy round 1 winner = Beta (side-ct chip, era 0)',
-  chips[0].classList.contains('ct') && chips[0].textContent.trim() === 'Beta',
+  'economy round 1 winner = Beta (its TEAM colour, team-b: Beta finished T; R5), era 0',
+  chips[0].classList.contains('team-b') && !chips[0].classList.contains('side') && chips[0].textContent.trim() === 'Beta',
   chips[0].className + ' "' + chips[0].textContent.trim() + '"',
 );
 check(
-  'economy round 13 winner = Alpha (side-ct chip)',
-  chips[12].classList.contains('ct') && chips[12].textContent.trim() === 'Alpha',
+  'economy round 13 winner = Alpha (its TEAM colour, team-a: Alpha finished CT; R5)',
+  chips[12].classList.contains('team-a') && !chips[12].classList.contains('side') && chips[12].textContent.trim() === 'Alpha',
   chips[12].className + ' "' + chips[12].textContent.trim() + '"',
 );
 check(

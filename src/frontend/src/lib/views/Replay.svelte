@@ -35,7 +35,7 @@
     errText,
   } from '../services.js';
   import { createEngine, SPEEDS } from '../replay/engine.js';
-  import { createRenderer, sideFromFlags, hudTeamNames } from '../replay/renderer.js';
+  import { createRenderer, sideFromFlags, hudTeamNames, hudTeamSlots } from '../replay/renderer.js';
   import {
     CATEGORIES,
     categoryById,
@@ -107,7 +107,7 @@
   import { downloadBlob, downloadText } from '../download.js';
   import { toCSV } from '../csv.js';
   import { chatClock, chatTag, prettyJson, fmtClock, parseClock, tickSeconds, normTickRate, fmtBytes } from '../fmt.js';
-  import { playerSideAt } from '../teams.js';
+  import { playerSideAt, teamNames as neutralTeamNames } from '../teams.js';
   import { isCounted, roundStartTick, roundIndexLabel, scoreThrough } from '../rounds.js';
   import { isSteam, entrySeed, entrySeedPlan, LOOP_SECS_DEFAULT, prefLoopSecs } from '../nav.js';
   // Keep-alive resume rule (the mini-player dock): THE one predicate for
@@ -1199,6 +1199,7 @@
     return {
       score: rounds.length ? scoreThrough(rounds, ended) : null,
       teamNames: hudTeamNames(teamNames, leftSide, rightSide),
+      teamSlots: hudTeamSlots(leftSide, rightSide),
       round: r
         ? {
             number: r.number,
@@ -1353,10 +1354,10 @@
 
   const leftSide = $derived(columnSideAt(cardGroups.left, uiFrame));
   const rightSide = $derived(columnSideAt(cardGroups.right, uiFrame));
-  // Team names: getTeamNames' clan/synthesized names; a missing name
-  // falls back to the bare side (TeamColumn's documented fallback).
-  const leftTeamName = $derived((teamNames && teamNames.ct) || 'CT');
-  const rightTeamName = $derived((teamNames && teamNames.t) || 'T');
+  // Team names: getTeamNames' clan/synthesized names; a missing name falls
+  // back to the neutral Team 1 / Team 2 (teams.js teamNames), never to a side.
+  const leftTeamName = $derived((teamNames && teamNames.ct) || neutralTeamNames().ct);
+  const rightTeamName = $derived((teamNames && teamNames.t) || neutralTeamNames().t);
 
   // Player colors (spec 21, corrected): the CS2 TEAMMATE color out of
   // the sidecar's slot table (meta.players[].color → playercolor.colorHexOf),
@@ -3434,6 +3435,7 @@
         {#if active}
         <TeamColumn
           teamName={leftTeamName}
+          finalSide="ct"
           side={leftSide}
           players={cardColumns.left}
           teamMuted={teamMuted.left}
@@ -3506,6 +3508,7 @@
         {#if active}
         <TeamColumn
           teamName={rightTeamName}
+          finalSide="t"
           side={rightSide}
           players={cardColumns.right}
           teamMuted={teamMuted.right}

@@ -2,7 +2,7 @@
   import { ProfileLink } from 'spectra/helpers';
   import { namesOf, rosterOf, openRow, CONTROL_SELECTOR, loadForMatch, S } from 'spectra/helpers';
   import { sideSwitchesOf } from 'spectra/helpers';
-  import { SQL_ROSTER, SQL_TEAMS, SQL_SWITCHES, startClass } from 'spectra/helpers';
+  import { SQL_ROSTER, SQL_TEAMS, SQL_SWITCHES, teamClass } from 'spectra/helpers';
 
   // Match rosters: each side's players, as a name list. The Scoreboard tab's
   // table above already shows each player's K/D/A and ADR, so this block repeats
@@ -47,7 +47,7 @@
   {#if data}
     {#each [data.ct, data.t] as team, ti (ti)}
       <section class="panel">
-        <h2 class={startClass(ti === 0 ? 'ct' : 't', data.switches)}>{team.name} {S.match.rosterSuffix}</h2>
+        <h2 class={teamClass(ti === 0 ? 'ct' : 't')}>{team.name} {S.match.rosterSuffix}</h2>
         <table class="data-table">
           <thead>
             <tr>
@@ -57,8 +57,8 @@
           <tbody>
             {#each team.players as p (p.steam)}
               <tr class="clickable" tabindex="0" {...openRow(() => follow(p.steam), { ignore: CONTROL_SELECTOR, enterOnly: true })}>
-                <td class={startClass(p.side, data.switches)}>
-                  <ProfileLink steam={p.steam} name={p.name} nav={spectra.navigate} variant="name-link" stopRow cls={startClass(p.side, data.switches)} />
+                <td class={teamClass(p.side)}>
+                  <ProfileLink steam={p.steam} name={p.name} nav={spectra.navigate} variant="name-link" stopRow cls={teamClass(p.side)} />
                 </td>
               </tr>
             {/each}

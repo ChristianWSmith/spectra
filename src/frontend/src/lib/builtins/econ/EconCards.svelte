@@ -1,5 +1,5 @@
 <script>
-  import { openReplay, matchTab, economySource, whileCurrent, S, fmtMetric, readDimUnit, dimPres, sortRows, SQL_ROSTER, STATE_WORD } from 'spectra/helpers';
+  import { openReplay, matchTab, economySource, whileCurrent, S, fmtMetric, readDimUnit, dimPres, sortRows, SQL_ROSTER, STATE_WORD, teamClass } from 'spectra/helpers';
   import { StatCard, EmptyNote } from 'spectra/helpers';
   import {
   DASH,
@@ -208,26 +208,30 @@
     return ct == null || t == null ? DASH : S.fill(S.economy.cardPairJoin, { ct, t });
   }
 
-  function teamLine(name, format) {
+  // The two teams' values of a team metric, or null when one is missing. The
+  // card renders the team names in their team colour (teamClass by final side).
+  function teamPair(name, format) {
     const m = reads[name];
-    if (!m || m.state !== 'fresh') return DASH;
+    if (!m || m.state !== 'fresh') return null;
     const by = {};
     for (const v of m.rows) by[v.subject] = v.value;
-    if (!('ct' in by) || !('t' in by)) return DASH;
-    return names.ct + ' ' + fmtMetric(by.ct, format) + ' · ' + names.t + ' ' + fmtMetric(by.t, format);
+    if (!('ct' in by) || !('t' in by)) return null;
+    return { ct: fmtMetric(by.ct, format), t: fmtMetric(by.t, format) };
   }
 
   const cards = $derived(
     CARDS.map((c) => {
       const drill = anchors[c.drill] || 0;
+      const team = c.subject === 'team' ? teamPair(c.metric, c.format) : null;
       return {
         key: c.key ?? c.metric,
         label: c.label,
+        team,
         value:
           c.subject === 'pair'
             ? pairValue()
             : c.subject === 'team'
-              ? teamLine(c.metric, c.format)
+              ? (team ? '' : DASH)
               : fmtMetric(matchValue(c.metric), c.format),
         sub: c.sub,
         title: c.inferred ? c.doc : `${BADGE_COMPUTED} · ${c.doc}`,
@@ -256,9 +260,13 @@
   {/snippet}
   {#each cards as c (c.key)}
     <!-- Only the lost-equipment card is inferred; the others are computed, which the tooltip states. -->
+    {#snippet teamValue()}
+      <span class={teamClass('ct')}>{names.ct}</span> {c.team.ct} · <span class={teamClass('t')}>{names.t}</span> {c.team.t}
+    {/snippet}
     <StatCard
       label={c.label}
       value={c.value}
+      valueSlot={c.team ? teamValue : null}
       sub={c.sub}
       title={c.title}
       cls={c.drill ? '' : 'no-drill'}

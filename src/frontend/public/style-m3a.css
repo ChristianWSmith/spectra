@@ -588,14 +588,6 @@
 /* The legend dots keep the team-IDENTITY colors (they name teams — the
    EconCurve swatch precedent: identity context in the legend, side color
    in the data). */
-.util-dot.team-start-ct {
-  background: var(--team-start-ct);
-}
-
-.util-dot.team-start-t {
-  background: var(--team-start-t);
-}
-
 .util-dot.team-a {
   background: var(--team-a);
 }

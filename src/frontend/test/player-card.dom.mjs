@@ -650,6 +650,7 @@ const players = [1, 2, 3, 4, 5].map((n) => ({
 }));
 const team = {
   teamName: 'Alpha',
+  finalSide: 'ct',
   side: 'ct',
   players,
   teamMuted: false,
@@ -657,7 +658,7 @@ const team = {
 };
 const rootG = await show({ team });
 check('team name rendered', q(rootG, '.tc-name').textContent === 'Alpha');
-check('team name colored by the column side', q(rootG, '.tc-name').classList.contains('side-ct'));
+check('team name coloured by the team (final side ct = team-a; no side tint)', q(rootG, '.tc-name').classList.contains('team-a') && !q(rootG, '.tc-name').classList.contains('side-ct'));
 check('team mute button label + pressed', q(rootG, '.tc-mute').getAttribute('aria-label') === 'Mute Alpha voice' && q(rootG, '.tc-mute').getAttribute('aria-pressed') === 'false');
 click(q(rootG, '.tc-mute'));
 check('onToggleTeamMute fired', JSON.stringify(globalThis.__teamMutes) === '["Alpha"]', JSON.stringify(globalThis.__teamMutes));

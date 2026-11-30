@@ -1,7 +1,7 @@
 <script>
   import { ProfileLink } from 'spectra/helpers';
   import { namesOf, rosterOf, whileCurrent, S, fmtMetric, sideSwitchesOf, isSteam } from 'spectra/helpers';
-  import { readFrameBase, startClass, readDimUnit, dimPres, STATE_WORD, MetricTd } from 'spectra/helpers';
+  import { readFrameBase, teamClass, readDimUnit, dimPres, STATE_WORD, MetricTd } from 'spectra/helpers';
 
   // Combat · Weapons (M10, DESIGN 6.12). One group per weapon (the weapon dim), with one row per
   // player who has a stored value for it under the group. Every number is a stored match-scope
@@ -136,10 +136,10 @@
               </tr>
               {#each teamBlocks(g.rows) as b (b.side)}
                 <tr class="team-head">
-                  <th colspan={1 + COLUMNS.length} scope="colgroup">{headOf(b.side)}</th>
+                  <th class={teamClass(b.side)} colspan={1 + COLUMNS.length} scope="colgroup">{headOf(b.side)}</th>
                 </tr>
                 {#each b.rows as p (p.steam)}
-                  {@const cls = startClass(p.side, data.switches)}
+                  {@const cls = teamClass(p.side)}
                   <tr>
                     <td class="name-cell {cls}">
                       {#if isSteam(p.steam)}
