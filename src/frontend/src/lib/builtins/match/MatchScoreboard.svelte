@@ -5,7 +5,7 @@
   import { sideSwitchesOf, SQL_MATCH_SCORES } from 'spectra/helpers';
   import {
   readFrameBase,
-  startClass,
+  teamClass,
   readUnit,
   cellValue,
   matchPres,
@@ -238,13 +238,13 @@
       {#each blocks as b (b.side)}
         <tbody class="team-block">
           <tr class="team-head">
-            <th scope="colgroup" colspan={shownColumns.length + 2}>
+            <th class={teamClass(b.side)} scope="colgroup" colspan={shownColumns.length + 2}>
               <span class="team-name">{teamName(b.side)}</span>
               <span class="team-score">{teamScore(b.side)}</span>
             </th>
           </tr>
           {#each b.rows as p (p.steam)}
-            {@const cls = startClass(p.side, data.switches)}
+            {@const cls = teamClass(p.side)}
             <tr
               class="clickable"
               tabindex="0"

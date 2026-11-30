@@ -750,9 +750,9 @@ Canonical homes (extend these, don't fork them):
   `teams.playerSideClassAt`, canvas via `renderer.js` `sideFromFlags`);
   PATTERN = team identity wherever the medium carries one (solid vs
   dashed series lines, solid vs striped bars/swatches, position like the
-  round-strip arrow); no pattern possible → fall back to the side the
-  team STARTED as (`--team-start-*` via `teams.teamStartClass` /
-  `playerStartClass`); never pattern TEXT (no underline/strikethrough
+  round-strip arrow); no pattern possible → the team's colour by its
+  FINAL side (`--team-a` / `--team-b` via `teams.teamClass` /
+  `playerTeamClass`, R5); never pattern TEXT (no underline/strikethrough
   differentiation); never hard-code the hexes outside `renderer.js`'s
   documented `CT_COLOR`/`T_COLOR`; an unresolvable side stays
   `''`/neutral, never a guessed color. The dashed vocabulary is scoped:

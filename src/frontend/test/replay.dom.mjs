@@ -3087,10 +3087,10 @@ check('headshot toggle kept (its own labeled row)', !!bar8?.querySelector('#filt
 
 // Side + Team — the heatmap-mirror keys, carrying the design-language
 // classes: Side's options are SIDE colors (.side-ct/.side-t — the side
-// AT that moment, swaps at halftime), Team's are IDENTITY colors
-// (.team-start-ct/.team-start-t — the start side, constant; the team
-// names are not in FilterBar's context, so the options spell the
-// identity out — never pattern text).
+// AT that moment, swaps at halftime), and Team's options are labelled
+// with the start side, so they are side data too (.side-ct/.side-t; R5:
+// CT/T colours stay side colours). The team names are not in FilterBar's
+// context, so the options spell the side out — never pattern text.
 const sideSel8 = bar8?.querySelector('#filt-side');
 const teamSel8 = bar8?.querySelector('#filt-team');
 check(
@@ -3109,9 +3109,9 @@ check(
   [...(sideSel8?.options || [])].map((o) => `${o.value}:${o.className}`).join(', '),
 );
 check(
-  'Team options carry the identity classes and spell the identity out',
-  teamSel8?.querySelector('option[value="ct"]')?.classList.contains('team-start-ct') &&
-    teamSel8?.querySelector('option[value="t"]')?.classList.contains('team-start-t') &&
+  'Team options carry the side classes and spell the start side out',
+  teamSel8?.querySelector('option[value="ct"]')?.classList.contains('side-ct') &&
+    teamSel8?.querySelector('option[value="t"]')?.classList.contains('side-t') &&
     teamSel8?.querySelector('option[value="ct"]')?.textContent === 'Started CT' &&
     teamSel8?.querySelector('option[value="t"]')?.textContent === 'Started T',
   [...(teamSel8?.options || [])].map((o) => `${o.value}:${o.textContent}`).join(', '),

@@ -1,7 +1,7 @@
 <script>
   import { ProfileLink } from 'spectra/helpers';
   import { namesOf, rosterOf, whileCurrent, S, fmtMetric, sideSwitchesOf, isSteam } from 'spectra/helpers';
-  import { readFrameBase, startClass, readUnit, readDimUnit, dimPres, matchPres, STATE_WORD, MetricTd, DASH } from 'spectra/helpers';
+  import { readFrameBase, teamClass, readUnit, readDimUnit, dimPres, matchPres, STATE_WORD, MetricTd, DASH } from 'spectra/helpers';
 
   // Combat · Duels (M6, DESIGN 6.8). Three parts. The openings table: one row per player, with the
   // stored opening attempt, success, death and traded-death rates, the most-killed and most-died-to
@@ -143,7 +143,7 @@
         </thead>
         <tbody>
           {#each data.players as p (p.steam)}
-            {@const cls = startClass(p.side, data.switches)}
+            {@const cls = teamClass(p.side)}
             <tr>
               <td class="name-cell {cls}">
                 {#if isSteam(p.steam)}
@@ -181,7 +181,7 @@
         </thead>
         <tbody>
           {#each data.players as p (p.steam)}
-            {@const cls = startClass(p.side, data.switches)}
+            {@const cls = teamClass(p.side)}
             {#each SIDES as s, i (s.key)}
               <tr class={i === 0 ? 'side-first' : ''}>
                 {#if i === 0}

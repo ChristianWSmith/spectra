@@ -1,7 +1,7 @@
 <script>
   import { ProfileLink } from 'spectra/helpers';
   import { namesOf, rosterOf, whileCurrent, S, fmtMetric, sideSwitchesOf, isSteam } from 'spectra/helpers';
-  import { readFrameBase, startClass, readUnit, cellValue, matchPres, STATE_WORD, MetricTd } from 'spectra/helpers';
+  import { readFrameBase, teamClass, readUnit, cellValue, matchPres, STATE_WORD, MetricTd } from 'spectra/helpers';
 
   // Combat · Trades (M7, DESIGN 6.9). One row per player (the match's human roster): the trade
   // opportunities, trade kills, trade success rate, trade attempt rate, traded deaths and traded-death
@@ -116,10 +116,10 @@
         {#each blocks as b (b.side)}
           <tbody class="team-block">
             <tr class="team-head">
-              <th colspan={COLUMNS.length + 1} scope="colgroup">{headOf(b.side)}</th>
+              <th class={teamClass(b.side)} colspan={COLUMNS.length + 1} scope="colgroup">{headOf(b.side)}</th>
             </tr>
             {#each b.rows as p (p.steam)}
-              {@const cls = startClass(p.side, data.switches)}
+              {@const cls = teamClass(p.side)}
               <tr>
                 <td class="name-cell {cls}">
                   {#if isSteam(p.steam)}

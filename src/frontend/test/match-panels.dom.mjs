@@ -590,7 +590,7 @@ check('Alpha row: score and the stored values',
 check('the team is the block header, not a column: the T block is named by the synthesized team',
   [...root.querySelectorAll('tbody.team-block tr.team-head')].map((tr) => text(tr))[1].startsWith('team_Charlie'),
   [...root.querySelectorAll('tbody.team-block tr.team-head')].map((tr) => text(tr)).join('|'));
-check('the name cell carries the start-side class (the team colour lives on the name)', !!root.querySelector('tbody tr td.name-cell.team-start-ct'));
+check('the name cell carries the team colour class by final side (the team colour lives on the name)', !!root.querySelector('tbody tr td.name-cell.team-a'));
 check('no per-row team chip is drawn', root.querySelector('tbody tr td .chip') === null);
 // Hidden-by-default metrics: shown through the Columns control, then checked.
 await toggleColumn(root, 'K/D', true);

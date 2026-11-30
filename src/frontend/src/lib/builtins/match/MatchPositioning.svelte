@@ -1,5 +1,5 @@
 <script>
-  import { namesOf, rosterOf, whileCurrent, S, fmtMetric, getMatch, loadMapPack, HeatmapLayer, readFrameBase, readDimUnit, dimPres, STATE_WORD, MetricTd, DASH, zoneOutlines } from 'spectra/helpers';
+  import { namesOf, rosterOf, whileCurrent, S, fmtMetric, getMatch, loadMapPack, HeatmapLayer, readFrameBase, readDimUnit, dimPres, STATE_WORD, MetricTd, DASH, zoneOutlines, teamClass } from 'spectra/helpers';
 
   // Combat · Positioning (M9, DESIGN 6.11; MA-01 redesign, R16 approach A): the radar of the match's
   // map with each zone's outline drawn over it (HeatmapLayer's zone layer), and a summary table of the
@@ -142,7 +142,7 @@
         <label class="field-label" for="pos-player">{S.match.positionPlayer}</label>
         <select class="input" id="pos-player" bind:value={steam}>
           {#each data.groups as g (g.side)}
-            <optgroup label={g.name}>
+            <optgroup label={g.name} class={teamClass(g.side)}>
               {#each g.players as p (p.steam)}
                 <option value={p.steam}>{p.name}</option>
               {/each}

@@ -79,19 +79,17 @@ export function displayHalfScore(match) {
 }
 
 // --- Team identity colors ----------------------------------------------------
-// A TEAM's color comes from the side it played in the FIRST half: started
-// CT → indigo (.team-start-ct), started T → orange (.team-start-t) —
-// never the live side, which swaps at halftime. The start side comes from
-// the canonical side-parity helper (sideparity.startSideFor), so the
-// colors can't drift from the strip's own side derivation; the classes
-// live in public/style.css next to the side colors they complement.
+// A TEAM is coloured by the side it FINISHED on (owner ruling R5): the team
+// whose final side is CT is team-a (yellow, --team-a), the team whose final
+// side is T is team-b (magenta, --team-b). The same rule colours the chart
+// series (teamKeyAt). Side swaps at halftime never move a team's colour, and
+// CT / T colours stay side data only (side-ct / side-t, sideClassOf below).
+// The classes live in public/style.css beside the tokens.
 
-// teamStartClass maps a team's FINAL side ('ct' | 't') to its identity
-// color class; an unknown side yields '' — missing data never gets a
-// guessed color.
-export function teamStartClass(finalSide, sideSwitches) {
-  const start = startSideFor(finalSide, sideSwitches);
-  return start === 'ct' ? 'team-start-ct' : start === 't' ? 'team-start-t' : '';
+// teamClass maps a team's FINAL side ('ct' | 't') to its identity class;
+// an unknown side yields '' — missing data never gets a guessed colour.
+export function teamClass(finalSide) {
+  return finalSide === 'ct' ? 'team-a' : finalSide === 't' ? 'team-b' : '';
 }
 
 // resolveSide is the ONE name → final-side lookup shared by the two name
@@ -111,12 +109,11 @@ export function resolveSide(players, steamId, name) {
   return side;
 }
 
-// playerStartClass resolves ONE PER-MATCH name surface (a scoreboard row,
-// a roster, a top-stat card) to its team's color class: the player's
-// FINAL side through teamStartClass — the team's START side, which never
-// changes mid-match. Unresolvable → '' — best effort, no guessing.
-export function playerStartClass(players, sideSwitches, steamId, name) {
-  return teamStartClass(resolveSide(players, steamId, name), sideSwitches);
+// playerTeamClass resolves ONE PER-MATCH name surface (a scoreboard row,
+// a roster, a top-stat card) to its team's colour class: the player's
+// FINAL side through teamClass. Unresolvable → '' — best effort, no guessing.
+export function playerTeamClass(players, steamId, name) {
+  return teamClass(resolveSide(players, steamId, name));
 }
 
 // sideClassOf maps a side to the canonical SIDE color class (style.css
@@ -146,7 +143,7 @@ export function playerSideAt(players, sideSwitches, rounds, roundNumber, steamId
 // built on the same side VALUE as playerSideAt: same name lookup, then
 // sideparity.sideAtRound maps the round number through the counted-round
 // eras. When the round cannot be resolved (no rounds list yet) it falls
-// back to the per-MATCH start-side color — the aggregate color, never a
+// back to the per-MATCH team colour — the aggregate color, never a
 // guessed side for this round; an unresolvable player yields ''. The
 // classes are the side spellings (`.side-ct` / `.side-t`), so they read
 // against the side chips in the same row rather than against a team's
@@ -158,5 +155,5 @@ export function playerSideClassAt(players, sideSwitches, rounds, roundNumber, st
   // Round resolved → this round's SIDE color; otherwise the per-MATCH
   // start-side color (the surface's aggregate look — still never a guess
   // of this round's side); unknown player → ''.
-  return sideClassOf(at) || teamStartClass(resolveSide(players, steamId, name), sideSwitches);
+  return sideClassOf(at) || teamClass(resolveSide(players, steamId, name));
 }

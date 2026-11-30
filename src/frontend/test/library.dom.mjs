@@ -607,8 +607,7 @@ await sleep(350); // past the 250 ms debounce
   // in the TEAM colour of the side that team STARTED on (the row rule
   // for this whole table: matchup names and both score cells alike),
   // never the side at match end. This fixture records no side switches,
-  // so start side == final side: winner indigo .team-start-ct, loser
-  // orange .team-start-t.
+  // so start side == final side: winner team-a (finished CT), loser team-b.
   {
     const heads = [...document.querySelectorAll('.dropzone .data-table thead th')].map(
       (th) => th.textContent.trim(),
@@ -623,27 +622,26 @@ await sleep(350); // past the 250 ms debounce
     const wSpan = scoreTr.children[2].querySelector('span');
     const lSpan = scoreTr.children[3].querySelector('span');
     check(
-      'RE-PIN: cell 13–9 → W 13 (winner start side) + L 9 (loser start side)',
+      'RE-PIN: cell 13–9 → W 13 (winner team, team-a) + L 9 (loser team, team-b)',
       scoreCells[2] === '13' &&
         scoreCells[3] === '9' &&
         !!wSpan &&
-        wSpan.classList.contains('team-start-ct') &&
-        !wSpan.classList.contains('team-start-t') &&
+        wSpan.classList.contains('team-a') &&
+        !wSpan.classList.contains('team-b') &&
         !!lSpan &&
-        lSpan.classList.contains('team-start-t') &&
-        !lSpan.classList.contains('team-start-ct'),
+        lSpan.classList.contains('team-b') &&
+        !lSpan.classList.contains('team-a'),
       `${JSON.stringify(scoreCells)} / w=${wSpan && wSpan.className} / l=${lSpan && lSpan.className}`,
     );
     // The same rule on the Matchup cell: first name = the team that
-    // finished CT, second = the team that finished T, each coloured by
-    // the side that team STARTED on.
+    // finished CT (team-a), second = the team that finished T (team-b).
     const nameSpans = [...scoreTr.children[1].querySelectorAll('span')];
     check(
-      'RE-PIN: matchup team names carry their own start-side colours',
+      'RE-PIN: matchup team names carry their own team colours',
       scoreTr.children[1].textContent.trim() === 'Alpha vs Beta' &&
         nameSpans.length === 2 &&
-        nameSpans[0].classList.contains('team-start-ct') &&
-        nameSpans[1].classList.contains('team-start-t'),
+        nameSpans[0].classList.contains('team-a') &&
+        nameSpans[1].classList.contains('team-b'),
       scoreTr.children[1].innerHTML,
     );
   }
@@ -2451,16 +2449,16 @@ console.log('K. view-state registry: sort restores across a remount; URL facets 
     const kW = kTr && kTr.children[2].querySelector('span');
     const kL = kTr && kTr.children[3].querySelector('span');
     check(
-      'ready row split: W 13 + L 11, each in its team’s start-side colour (odd switches)',
+      'ready row split: W 13 + L 11, each in its team colour by final side (odd switches: W = team-a, L = team-b)',
       !!kCells &&
         kCells[2] === '13' &&
         kCells[3] === '11' &&
         !!kW &&
-        kW.classList.contains('team-start-t') &&
-        !kW.classList.contains('team-start-ct') &&
+        kW.classList.contains('team-a') &&
+        !kW.classList.contains('team-b') &&
         !!kL &&
-        kL.classList.contains('team-start-ct') &&
-        !kL.classList.contains('team-start-t'),
+        kL.classList.contains('team-b') &&
+        !kL.classList.contains('team-a'),
       `w=${kW && kW.className} / l=${kL && kL.className} / ${JSON.stringify(kCells)}`,
     );
 
@@ -2474,17 +2472,16 @@ console.log('K. view-state registry: sort restores across a remount; URL facets 
         dCells[2] === '12' &&
         dCells[3] === '12' &&
         !!dW &&
-        !dW.classList.contains('team-start-ct') &&
-        !dW.classList.contains('team-start-t') &&
+        !dW.classList.contains('team-a') &&
+        !dW.classList.contains('team-b') &&
         !!dL &&
-        !dL.classList.contains('team-start-ct') &&
-        !dL.classList.contains('team-start-t'),
+        !dL.classList.contains('team-a') &&
+        !dL.classList.contains('team-b'),
       `w=${dW && dW.className} / l=${dL && dL.className} / ${JSON.stringify(dCells)}`,
     );
 
     // The Matchup cell follows the same rule on BOTH rows: first name =
-    // the team that finished CT, second = the team that finished T,
-    // each coloured by the side it STARTED on (odd switches → flipped).
+    // the team that finished CT (team-a), second = the team that finished T (team-b).
     const nameClasses = (txt) => {
       const tr = rowByText(txt);
       if (!tr) return null;
@@ -2497,13 +2494,13 @@ console.log('K. view-state registry: sort restores across a remount; URL facets 
     const kNames = nameClasses('K1 vs K2');
     const dNames = nameClasses('D1 vs D2');
     check(
-      'matchup names carry their start-side colours (both rows, odd switches)',
+      'matchup names carry their team colours (both rows, odd switches)',
       !!kNames &&
         kNames.text === 'K1 vs K2' &&
-        kNames.spans.join('|') === 'team-start-t|team-start-ct' &&
+        kNames.spans.join('|') === 'team-a|team-b' &&
         !!dNames &&
         dNames.text === 'D1 vs D2' &&
-        dNames.spans.join('|') === 'team-start-t|team-start-ct',
+        dNames.spans.join('|') === 'team-a|team-b',
       JSON.stringify({ kNames, dNames }),
     );
   }

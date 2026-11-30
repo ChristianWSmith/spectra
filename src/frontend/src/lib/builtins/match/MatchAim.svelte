@@ -1,7 +1,7 @@
 <script>
   import { ProfileLink } from 'spectra/helpers';
   import { namesOf, rosterOf, whileCurrent, S, fmtMetric, sideSwitchesOf, isSteam } from 'spectra/helpers';
-  import { readFrameBase, startClass, readUnit, readDimUnit, dimPres, cellValue, matchPres, STATE_WORD, MetricTd } from 'spectra/helpers';
+  import { readFrameBase, teamClass, readUnit, readDimUnit, dimPres, cellValue, matchPres, STATE_WORD, MetricTd } from 'spectra/helpers';
 
   // M11 aim (DESIGN 6.13): one row per player (the match's human roster), grouped by team, with the
   // match-scope aim metrics. Every number is a stored metric; this panel only orders, groups, formats
@@ -159,10 +159,10 @@
         {#each teamBlocks(data.players) as b (b.side)}
           <tbody class="team-block">
             <tr class="team-head">
-              <th colspan={COLUMNS.length + 1} scope="colgroup">{headOf(b.side)}</th>
+              <th class={teamClass(b.side)} colspan={COLUMNS.length + 1} scope="colgroup">{headOf(b.side)}</th>
             </tr>
             {#each b.rows as p (p.steam)}
-              {@const cls = startClass(p.side, data.switches)}
+              {@const cls = teamClass(p.side)}
               <tr>
                 <td class="name-cell {cls}">
                   {#if isSteam(p.steam)}
@@ -207,10 +207,10 @@
               </tr>
               {#each teamBlocks(g.rows) as b (b.side)}
                 <tr class="team-head">
-                  <th colspan={1 + WEAPON_COLUMNS.length} scope="colgroup">{headOf(b.side)}</th>
+                  <th class={teamClass(b.side)} colspan={1 + WEAPON_COLUMNS.length} scope="colgroup">{headOf(b.side)}</th>
                 </tr>
                 {#each b.rows as p (p.steam)}
-                  {@const cls = startClass(p.side, data.switches)}
+                  {@const cls = teamClass(p.side)}
                   <tr>
                     <td class="name-cell {cls}">
                       {#if isSteam(p.steam)}

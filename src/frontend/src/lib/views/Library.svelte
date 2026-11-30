@@ -30,7 +30,7 @@
   import * as S from '../strings/index.js';
   import { fmtBytes, fmtDuration, fmtDate, basename, neverExtracted } from '../fmt.js';
   import { listedPlayers } from '../players.js';
-  import { teamNames, teamStartClass } from '../teams.js';
+  import { teamNames, teamClass } from '../teams.js';
   import { loadIconManifest, mapIconURL } from '../replay/icons.js';
   import { seed, remember } from '../viewstate.svelte.js';
   import StatusChip from '../components/StatusChip.svelte';
@@ -1161,7 +1161,7 @@
               {@const neverExt = neverExtracted(m.extractedAt)}
               <!-- The Matchup cell's names and both score cells share ONE
                    colour rule: every colour on this row is the side that
-                   team STARTED on (teamStartClass over the row's stored
+                   team STARTED on (teamClass over the row's stored
                    sideSwitches — the team identity colour), never the side
                    at match end. Sides switch at halftime, so the name's
                    final side only picks WHICH start side it reads. -->
@@ -1198,7 +1198,7 @@
                          the Matchup column while the row parses. -->
                     <span class="mono lib-demo-name" title={m.path}>{basename(m.path)}</span>
                   {:else if matchNames}
-                    <span class={teamStartClass('ct', m.sideSwitches)}>{matchNames.ct}</span> vs <span class={teamStartClass('t', m.sideSwitches)}>{matchNames.t}</span>
+                    <span class={teamClass('ct')}>{matchNames.ct}</span> vs <span class={teamClass('t')}>{matchNames.t}</span>
                   {:else}
                     —
                   {/if}
@@ -1209,7 +1209,7 @@
                      loser_score in matchListSort). Colour is the row rule
                      stated above: BOTH cells carry the side that team
                      STARTED on (the winner's / the loser's start side
-                     through teamStartClass), not the side at match end —
+                     through teamClass), not the side at match end —
                      the ruling that supersedes the W cell's old end-side
                      rule. A draw has no winner or loser, so both cells
                      stay neutral, and a never-extracted row shows "—" in
@@ -1218,14 +1218,14 @@
                   {#if neverExt}
                     —
                   {:else}
-                    <span class={teamStartClass(winnerSide, m.sideSwitches)}>{Math.max(m.scoreCT, m.scoreT)}</span>
+                    <span class={teamClass(winnerSide)}>{Math.max(m.scoreCT, m.scoreT)}</span>
                   {/if}
                 </td>
                 <td class="num">
                   {#if neverExt}
                     —
                   {:else}
-                    <span class={teamStartClass(loserSide, m.sideSwitches)}>{Math.min(m.scoreCT, m.scoreT)}</span>
+                    <span class={teamClass(loserSide)}>{Math.min(m.scoreCT, m.scoreT)}</span>
                   {/if}
                 </td>
                 <td class="num">{neverExt ? '—' : m.realRounds}</td>

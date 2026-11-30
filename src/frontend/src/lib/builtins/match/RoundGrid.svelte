@@ -1,6 +1,6 @@
 <script>
   import { ProfileLink, namesOf, rosterOf, whileCurrent, S, fmtMetric, sideSwitchesOf, isSteam } from 'spectra/helpers';
-  import { readFrameBase, readDimUnit, dimPres, startClass, STATE_WORD, DASH } from 'spectra/helpers';
+  import { readFrameBase, readDimUnit, dimPres, teamClass, STATE_WORD, DASH } from 'spectra/helpers';
 
   // The round-events grid (DESIGN 4.15), on the Rounds tab: one row per player (the match's human roster,
   // grouped by team), one column per round. A cell is the stored round_events_grid row for that player and
@@ -127,10 +127,10 @@
         <tbody>
           {#each data.groups as g (g.side)}
             <tr class="team-head">
-              <th colspan={colCount} scope="rowgroup">{teamName(g.side)}</th>
+              <th class={teamClass(g.side)} colspan={colCount} scope="rowgroup">{teamName(g.side)}</th>
             </tr>
             {#each g.players as p (p.steam)}
-              {@const cls = startClass(p.side, data.switches)}
+              {@const cls = teamClass(p.side)}
               <tr class="round-grid-row">
                 <td class="name-cell {cls}">
                   {#if isSteam(p.steam)}

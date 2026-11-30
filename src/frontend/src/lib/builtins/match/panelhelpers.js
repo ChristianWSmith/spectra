@@ -3,8 +3,10 @@
 // registry lists which names a panel may take. Formatting follows lib/fmt.js,
 // lib/teams.js and lib/rounds.js (the rules the panels always showed); a
 // missing or NULL stored value is a dash, never a zero (ruling 23).
-  import { DASH, SQL_ROSTER, SQL_TEAMS, asTick, rowOf, S, teamStartClass, fmtMetric, fmtBytes, fmtDate, fmtDuration, metricPresentation, compareAsc } from '../../helperdefs.js';
+  import { DASH, SQL_ROSTER, SQL_TEAMS, asTick, rowOf, S, fmtMetric, fmtBytes, fmtDate, fmtDuration, metricPresentation, compareAsc } from '../../helperdefs.js';
 export { fmtBytes, fmtDate, fmtDuration };
+// The team colour class of a team by its final side (lib/teams.js teamClass).
+export { teamClass } from '../../helperdefs.js';
 
 // The read-only SQL the panels run is defined once, in helperdefs.js.
 export { SQL_ROSTER, SQL_TEAMS } from '../../helperdefs.js';
@@ -49,10 +51,6 @@ export const SQL_FACTS =
   'SELECT server_name, tick_rate, frames, size, extracted_at, parser_version, path, warnings_count ' +
   'FROM matches WHERE id = :match_id';
 
-// HELPERS
-
-// The team colour class of a side at the start of the match (lib/teams.js teamStartClass).
-export const startClass = teamStartClass;
 
 // One stored value as its text (lib/fmt.js fmtMetric's rules).
 export const STATE_WORD = {

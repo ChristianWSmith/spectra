@@ -6,7 +6,7 @@
   import { listedPlayers } from '../players.js';
   import { getMatch, getScoreboard, getRounds, getWarnings, getRoundClasses, getClutches, getKillTags, getVoicePresence, getMatchSummary, subscribeJobProgress, errText } from '../services.js';
   import { fmtDuration, fmtInt, fmtPatch } from '../fmt.js';
-  import { teamNames, teamStartClass } from '../teams.js';
+  import { teamNames, teamClass } from '../teams.js';
   import { MATCH_TAB_SECTIONS, matchTabSlug } from '../router.js';
   import ComponentFrame from '../components/ComponentFrame.svelte';
   import SurfaceView from '../components/SurfaceView.svelte';
@@ -308,7 +308,7 @@
   );
 
   function teamCls(finalSide) {
-    return teamStartClass(finalSide, match?.sideSwitches || 0);
+    return teamClass(finalSide);
   }
 
 </script>
