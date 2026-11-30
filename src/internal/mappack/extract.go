@@ -117,6 +117,10 @@ type packPlace struct {
 	// breaks ties between overlapping hulls. It is the origin when the zone
 	// has no hull.
 	Centroid [3]float64 `json:"centroid"`
+	// Footprint is the zone's XY outline: the convex hull of its planes'
+	// corners projected onto the radar plane (PlaneFootprint), counter-
+	// clockwise. Absent when the zone has no volume or no area in XY.
+	Footprint [][2]float64 `json:"footprint,omitempty"`
 }
 
 // packLayer is one radar layer (panel) in a multi-floor pack.
@@ -620,11 +624,12 @@ func extractOne(v *vpk, mapName, radarPath, outDir string, cfg *extractConfig) e
 		hulls := PlaceHulls(cfg.cs2Dir, mapName, zones)
 		for i, z := range zones {
 			meta.Places = append(meta.Places, packPlace{
-				Name:     z.PlaceName,
-				Label:    DisplayPlaceName(z.PlaceName, cfg.placeNames),
-				Origin:   z.Origin,
-				Planes:   hulls[i].Planes,
-				Centroid: hulls[i].Centroid,
+				Name:      z.PlaceName,
+				Label:     DisplayPlaceName(z.PlaceName, cfg.placeNames),
+				Origin:    z.Origin,
+				Planes:    hulls[i].Planes,
+				Centroid:  hulls[i].Centroid,
+				Footprint: PlaneFootprint(hulls[i].Planes),
 			})
 		}
 	}
@@ -953,11 +958,12 @@ func writePNGAtomic(path string, img *image.NRGBA) error {
 // PackPlace is one named zone read back from a map pack's meta.json (see
 // packMeta.Places). Name is the raw place_name; Label is the display name.
 type PackPlace struct {
-	Name     string
-	Label    string
-	Origin   [3]float64
-	Planes   [][4]float64
-	Centroid [3]float64
+	Name      string
+	Label     string
+	Origin    [3]float64
+	Planes    [][4]float64
+	Centroid  [3]float64
+	Footprint [][2]float64
 }
 
 // ReadPackPlaces returns the zones of one extracted map pack under mapsDir
