@@ -426,8 +426,8 @@ check(
   panels.map((p) => p.className).join(' | ') || 'no panels',
 );
 check(
-  'the kind, thrower AND round selectors moved INTO the card',
-  !!$('.util-throwlog .util-kind-host') && !!$('.util-throwlog #util-thrower') && !!$('.util-throwlog #util-round'),
+  'the kind AND thrower selectors sit INSIDE the card (CR-062: the round selector is gone)',
+  !!$('.util-throwlog .util-kind-host') && !!$('.util-throwlog #util-thrower') && !$('#util-round'),
 );
 check(
   'the live count rides with them (one .util-filters, inside the card)',
@@ -437,18 +437,11 @@ check(
   'the per-round group cards are gone (no .util-group / .util-groups)',
   !$('.util-group') && !$('.util-groups'),
 );
-const roundSel = $('#util-round');
+// CR-062: the round selector is removed; every round is always listed.
 check(
-  'the round selector offers "All rounds" plus one option per round with throws, in the canonical RD | score labels',
-  !!roundSel &&
-    [...roundSel.options].map((o) => o.textContent.trim()).join(',') ===
-      'All rounds,RD1 | 1-0,RD13 | 13-0',
-  roundSel ? [...roundSel.options].map((o) => o.textContent.trim()).join(',') : 'no #util-round',
-);
-check(
-  'no round is preselected: the selector reads "All rounds" (R-UTL)',
-  roundSel?.value === 'all',
-  roundSel?.value || 'missing',
+  'no round selector: the throw log has no #util-round and lists every round',
+  !$('#util-round') && $$('.util-round-head').length === 2,
+  `${$$('.util-round-head').length} heads`,
 );
 // R-UTL: one summary row per round, collapsed by default. Each row reads its
 // round label, its throw count and the kind mix (kinds present only, in order).
@@ -480,7 +473,6 @@ async function expandAll() {
     }
   }
 }
-await setSel(roundSel, 'all');
 await expandAll();
 check(
   'All rounds, expanded → every throw in two lists (4 rows), each list under its round',
@@ -737,21 +729,6 @@ check(
   $$('.util-lists ul.util-nades').length === 2 && $$('.util-nade').length === 4,
   `${$$('.util-lists ul.util-nades').length} lists / ${$$('.util-nade').length} rows`,
 );
-await setSel(roundSel, '13');
-await expandAll();
-check(
-  'round 13 selected → only its list (one row) and the control reads the choice back',
-  $$('.util-lists ul.util-nades').length === 1 &&
-    $$('.util-nade').length === 1 &&
-    roundSel.value === '13',
-  `${$$('.util-lists ul.util-nades').length} lists / ${$$('.util-nade').length} rows / value=${roundSel.value}`,
-);
-await setSel(roundSel, '1');
-check(
-  'round 1 selected → its summary row only, expanded: its three rows',
-  $$('.util-lists ul.util-nades').length === 1 && $$('.util-nade').length === 3,
-  `${$$('.util-lists ul.util-nades').length} lists / ${$$('.util-nade').length} rows`,
-);
 // The ONE empty state: a filter matching nothing. The "turn on a round"
 // line died with the per-round toggle row (owner answer Q1) — the
 // selector's own option list only ever carries throwing rounds, so no
@@ -776,13 +753,9 @@ throwerSel.value = '';
 throwerSel.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
 await sleep();
 check(
-  'clearing the filter restores the selector’s options AND both summary cards (data is back)',
-  !!roundSel &&
-    [...roundSel.options].length === 3 &&
-    roundSel.value === '1' &&
-    !!$('.util-card-damage') &&
-    !!$('.util-card-blind'),
-  roundSel ? `${[...roundSel.options].length} options / value=${roundSel.value}` : 'missing',
+  'clearing the filter restores both summary cards (data is back)',
+  !!$('.util-card-damage') && !!$('.util-card-blind'),
+  `${!!$('.util-card-damage')} / ${!!$('.util-card-blind')}`,
 );
 
 console.log('M. stylesheet pins (jsdom has no layout — the rules are the pins)');

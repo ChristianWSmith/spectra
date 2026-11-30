@@ -16,7 +16,7 @@
   entryLoopAround,
 } from 'spectra/helpers';
 
-  // Utility throw log: the kind, thrower and round filters, the count, and one
+  // Utility throw log: the kind and thrower filters, the count, and one
   // summary row per round (throw count and kind mix). A round expands on click
   // to its throws. The filter state lives in the composer (filt / setFilt).
   let {
@@ -66,22 +66,6 @@
     const m = groupBy(filtered, (r) => r.round);
     return [...m.entries()].sort((a, b) => a[0] - b[0]);
   });
-
-  const roundOptions = $derived(groups.map(([round]) => round));
-
-  // What the round select shows: the recorded choice while it still exists, else
-  // "All rounds" (no round is preselected).
-  const roundValue = $derived(
-    filt.roundSel !== '' &&
-      filt.roundSel !== 'all' &&
-      roundOptions.some((n) => String(n) === filt.roundSel)
-      ? filt.roundSel
-      : 'all',
-  );
-
-  const shownGroups = $derived(
-    roundValue === 'all' ? groups : groups.filter(([round]) => String(round) === roundValue),
-  );
 
   // The kind mix of a round: counts per kind, the kinds present only, in the
   // order of KIND_ORDER (unknown kinds after, by name).
@@ -179,20 +163,6 @@
         {/each}
       </select>
     </label>
-    <label class="util-field" for="util-round">
-      <span class="field-label">{S.utility.colRound}</span>
-      <select
-        class="input"
-        id="util-round"
-        value={roundValue}
-        onchange={(e) => update({ roundSel: e.currentTarget.value })}
-      >
-        <option value="all">{S.utility.allRounds}</option>
-        {#each roundOptions as n (n)}
-          <option value={String(n)}>{roundScoreLabel(rounds, n)}</option>
-        {/each}
-      </select>
-    </label>
     <span class="muted">
       {filtered.length}{S.utility.ofSeparator}{rows.length}{S.utility.grenadeWord}{plural(rows.length)}
     </span>
@@ -202,7 +172,7 @@
   {:else}
     <div class="util-table">
       <div class="util-lists">
-        {#each shownGroups as [round, list] (round)}
+        {#each groups as [round, list] (round)}
           {@const open = !!openRounds[round]}
           <div class="util-round" class:open>
             <button

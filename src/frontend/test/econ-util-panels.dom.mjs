@@ -476,12 +476,8 @@ check('row 1: the flash by Alpha, into round 1 at 0:10, blind 2.5s, 2 affected, 
 check('row 2: the unpaired throw falls back to its detonation tick (0:03), 45 damage, no coordinate',
   JSON.stringify(nadeCells(nades[1])) === JSON.stringify({ kind: 'he', name: 'Charlie', clock: '0:03', damage: '45 dmg', blind: '—', aff: '—', coord: '—' }),
   JSON.stringify(nadeCells(nades[1])));
-// Round select: all rounds.
-const roundSelect = root.querySelector('#util-round');
-check('the round select offers the rounds with throws, scored', [...roundSelect.options].map((o) => o.textContent).join('|') === 'All rounds|RD1 | 1-0|RD2 | 1-1|RD3 | 2-1',
-  [...roundSelect.options].map((o) => o.textContent).join('|'));
-change(roundSelect, 'all');
-await settle(6);
+// CR-062: no round select; every round is listed. Expand them all.
+check('no round select in the throw log', !root.querySelector('#util-round'));
 for (const h of root.querySelectorAll('.util-round-head')) if (h.getAttribute('aria-expanded') !== 'true') click(h);
 await settle(6);
 check('all rounds, expanded, shows all five throws', root.querySelectorAll('.util-nade').length === 5, String(root.querySelectorAll('.util-nade').length));
