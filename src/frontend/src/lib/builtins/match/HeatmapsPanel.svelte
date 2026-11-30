@@ -544,7 +544,7 @@
        precedent) is what this reverses; only the transient status rows
        above — error, pack note, region/stale notes — still ride outside
        the card. -->
-  <section class="panel">
+  <section>
     <div class="toolbar heat-controls">
       <div class="heat-field">
         <label class="field-label" for="heat-kind">{S.heatmaps.kindLabel}</label>

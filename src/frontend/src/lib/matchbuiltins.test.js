@@ -127,7 +127,8 @@ test('the Match surface mounts the tabs as components, and the old views are gon
   // The tab set mounts its tab components by name (a built-in imports no sibling
   // file: ruling 45 — helpers only).
   // The Heatmaps content is mounted inside the Positioning tab (folded in 2026-11-29): no Heatmaps tab branch remains.
-  assert.ok(tabs.includes('name="match-heatmaps"'), 'the Positioning tab mounts the Heatmaps content');
+  assert.ok(tabs.includes('name="match-heatmap"'), 'the Positioning tab mounts the heatmap builtin directly');
+  assert.ok(!tabs.includes('name="match-heatmaps"'), 'the Positioning tab no longer mounts the one-child Heatmaps composer');
   assert.ok(!tabs.includes('TAB.heatmaps'), 'the tab set has no Heatmaps tab branch');
   assert.equal(tabs.split('name="match-positioning"').length - 1, 1, 'the positioning table mounts once');
   assert.equal(tabs.split('name="match-round-grid"').length - 1, 1, 'the round-events grid mounts once, on the Rounds tab');
