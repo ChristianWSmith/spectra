@@ -190,3 +190,37 @@ func openingRowsByKey(rows []store.RawMetricRow) map[string]float64 {
 	}
 	return out
 }
+
+// TestEntryPlusMinusKnownAnswers pins the Open +/- metric (open kills minus open
+// deaths, the stored entry_kills and entry_deaths) on the synthetic corpus: every
+// human's value is its entry_kills minus its entry_deaths in each match, and the
+// corpus opens kills, so the metric is not all zero.
+func TestEntryPlusMinusKnownAnswers(t *testing.T) {
+	st := seededStore(t)
+	ids, err := st.RunReadOnly(`SELECT id FROM matches ORDER BY id`, nil, 10, 5000)
+	if err != nil {
+		t.Fatalf("list matches: %v", err)
+	}
+	for _, r := range ids.Rows {
+		mid := r[0].(int64)
+		pm, pmVals := stage1Rows(t, st, "entry_plus_minus", mid)
+		ks, kVals := stage1Rows(t, st, "entry_kills", mid)
+		ds, dVals := stage1Rows(t, st, "entry_deaths", mid)
+		if len(pm) != 8 || !equalStrings(pm, ks) || !equalStrings(pm, ds) {
+			t.Fatalf("entry_plus_minus match %d subjects = %v, entry_kills %v, entry_deaths %v; want the 8 humans in each",
+				mid, pm, ks, ds)
+		}
+		nonzero := false
+		for i := range pm {
+			if want := kVals[i] - dVals[i]; pmVals[i] != want {
+				t.Errorf("entry_plus_minus match %d %s = %v, want opening kills-deaths %v", mid, pm[i], pmVals[i], want)
+			}
+			if pmVals[i] != 0 {
+				nonzero = true
+			}
+		}
+		if !nonzero {
+			t.Errorf("entry_plus_minus match %d is all zero; the corpus has opening kills", mid)
+		}
+	}
+}

@@ -328,6 +328,13 @@ var builtinSeed = []struct {
 		rows:           8, wantAll: 0, wantLabels: eightLabels,
 	},
 	{
+		// Open +/-: the corpus's opening deaths are 0, so it equals the opening kills (3i).
+		name: "entry_plus_minus", expr: "SELECT ps.steam_id AS subject_key, '' AS dim, ps.entry_kills - ps.entry_deaths AS value FROM player_stats ps WHERE ps.match_id = :match_id AND ps.steam_id <> '' AND NOT is_bot_key(ps.steam_id)",
+		scope: "match", format: "int", shortName: "Open +/-",
+		interpretation: "Formula: sum(entry_kills) minus sum(entry_deaths) — opening kills minus opening deaths, addressed per player (no partition) — the scoreboard's Open +/- column, beside Open D.",
+		rows:           8, wantValues: []float64{3, 6, 9, 12, 15, 18, 21, 24}, wantLabels: eightLabels,
+	},
+	{
 		name: "best_streak", expr: "SELECT player_stats.steam_id AS subject_key, '' AS dim, player_stats.best_streak AS value FROM player_stats WHERE player_stats.match_id = :match_id AND player_stats.steam_id <> '' AND NOT is_bot_key(player_stats.steam_id)",
 		scope: "match", format: "int", shortName: "Streak",
 		interpretation: "longest streak (column absent → 0); one player_stats row per subject-match, so max == the stored value",
@@ -806,6 +813,30 @@ var builtinSeed = []struct {
 		scope: "match", subject: "team", format: "percent", shortName: "",
 		interpretation: "force-buy rounds won ÷ that team's own force rounds — the card's per-team force rate (over the joined sources)",
 		rows:           4, wantValues: []float64{1.0 / 3, 2.0 / 3, 1.0 / 3, 2.0 / 3}, wantLabels: "ct,t,ct,t",
+	},
+	{
+		// Buy-class team win rate (CR-043): the team_force_win_rate definition for the pistol class.
+		name:  "team_pistol_win_rate",
+		expr:  "SELECT grp AS subject_key, '' AS dim, v AS value FROM (SELECT round_side_classes.match_id AS mid, round_side_classes.team AS grp, 1.0*(SUM(CASE WHEN ((round_side_classes.class = 'pistol') AND (rounds.winner = round_side_classes.side)) THEN 1 ELSE 0 END)) / NULLIF((SUM(CASE WHEN (round_side_classes.class = 'pistol') THEN 1 ELSE 0 END)), 0) AS v FROM round_side_classes LEFT JOIN rounds ON round_side_classes.match_id = rounds.match_id AND round_side_classes.round = rounds.number WHERE round_side_classes.match_id = :match_id AND (round_side_classes.team <> '') GROUP BY mid, grp ORDER BY mid, grp) WHERE mid = :match_id",
+		scope: "match", subject: "team", format: "percent", shortName: "",
+		interpretation: "pistol-buy rounds won ÷ that team's own pistol-buy rounds — per-team pistol win rate (over the joined sources)",
+		rows:           0,
+	},
+	{
+		// Buy-class team win rate (CR-043): the team_force_win_rate definition for the eco class.
+		name:  "team_eco_win_rate",
+		expr:  "SELECT grp AS subject_key, '' AS dim, v AS value FROM (SELECT round_side_classes.match_id AS mid, round_side_classes.team AS grp, 1.0*(SUM(CASE WHEN ((round_side_classes.class = 'eco') AND (rounds.winner = round_side_classes.side)) THEN 1 ELSE 0 END)) / NULLIF((SUM(CASE WHEN (round_side_classes.class = 'eco') THEN 1 ELSE 0 END)), 0) AS v FROM round_side_classes LEFT JOIN rounds ON round_side_classes.match_id = rounds.match_id AND round_side_classes.round = rounds.number WHERE round_side_classes.match_id = :match_id AND (round_side_classes.team <> '') GROUP BY mid, grp ORDER BY mid, grp) WHERE mid = :match_id",
+		scope: "match", subject: "team", format: "percent", shortName: "",
+		interpretation: "eco-buy rounds won ÷ that team's own eco-buy rounds — per-team eco win rate (over the joined sources)",
+		rows:           0,
+	},
+	{
+		// Buy-class team win rate (CR-043): the team_force_win_rate definition for the full class.
+		name:  "team_full_win_rate",
+		expr:  "SELECT grp AS subject_key, '' AS dim, v AS value FROM (SELECT round_side_classes.match_id AS mid, round_side_classes.team AS grp, 1.0*(SUM(CASE WHEN ((round_side_classes.class = 'full') AND (rounds.winner = round_side_classes.side)) THEN 1 ELSE 0 END)) / NULLIF((SUM(CASE WHEN (round_side_classes.class = 'full') THEN 1 ELSE 0 END)), 0) AS v FROM round_side_classes LEFT JOIN rounds ON round_side_classes.match_id = rounds.match_id AND round_side_classes.round = rounds.number WHERE round_side_classes.match_id = :match_id AND (round_side_classes.team <> '') GROUP BY mid, grp ORDER BY mid, grp) WHERE mid = :match_id",
+		scope: "match", subject: "team", format: "percent", shortName: "",
+		interpretation: "full-buy rounds won ÷ that team's own full-buy rounds — per-team full buy win rate (over the joined sources)",
+		rows:           0,
 	},
 	{
 		// The Economy card's per-team lost-equip split: the loser row's
@@ -1435,6 +1466,13 @@ var builtinSeed = []struct {
 		name: "match_side_kills", expr: "WITH k AS (SELECT e.match_id, e.round, e.attacker, e.victim, e.assister, e.weapon, e.headshot, e.assisted_flash, (e.victim <> '' AND e.attacker = e.victim AND e.weapon = 'World' AND dc.attacker IS NOT NULL) AS fake, sa.side AS a_side, sv.side AS v_side, ss.side AS s_side FROM events e LEFT JOIN (SELECT DISTINCT match_id, attacker, tick FROM events WHERE match_id = :match_id AND kind = 'player_disconnect') dc ON dc.match_id = e.match_id AND dc.attacker = e.victim AND dc.tick = e.tick LEFT JOIN round_player_sides sa ON sa.match_id = e.match_id AND sa.round = e.round AND sa.steam_id = e.attacker LEFT JOIN round_player_sides sv ON sv.match_id = e.match_id AND sv.round = e.round AND sv.steam_id = e.victim LEFT JOIN round_player_sides ss ON ss.match_id = e.match_id AND ss.round = e.round AND ss.steam_id = e.assister WHERE e.match_id = :match_id AND e.kind = 'kill' AND e.post_match = 0) SELECT r.steam_id AS subject_key, r.side AS dim, SUM(COALESCE(f.n, 0)) AS value FROM player_round_stats r LEFT JOIN (SELECT round, attacker AS steam_id, COUNT(*) AS n FROM k WHERE attacker <> '' AND attacker <> victim AND NOT (COALESCE(a_side, '') <> '' AND a_side = v_side) GROUP BY round, attacker) f ON f.round = r.round AND f.steam_id = r.steam_id WHERE r.match_id = :match_id AND r.steam_id <> '' AND NOT is_bot_key(r.steam_id) GROUP BY r.steam_id, r.side",
 		scope: "match", partition: "side", format: "int", shortName: "",
 		interpretation: "Per player per match, dim = side: enemy kills in the rounds played on that side.",
+		rows:           0,
+	},
+	{
+		// Plus-minus by side: kills minus deaths in the rounds the player played on each side.
+		name: "match_side_plus_minus", expr: "WITH k AS (SELECT e.match_id, e.round, e.attacker, e.victim, e.assister, e.weapon, e.headshot, e.assisted_flash, (e.victim <> '' AND e.attacker = e.victim AND e.weapon = 'World' AND dc.attacker IS NOT NULL) AS fake, sa.side AS a_side, sv.side AS v_side, ss.side AS s_side FROM events e LEFT JOIN (SELECT DISTINCT match_id, attacker, tick FROM events WHERE match_id = :match_id AND kind = 'player_disconnect') dc ON dc.match_id = e.match_id AND dc.attacker = e.victim AND dc.tick = e.tick LEFT JOIN round_player_sides sa ON sa.match_id = e.match_id AND sa.round = e.round AND sa.steam_id = e.attacker LEFT JOIN round_player_sides sv ON sv.match_id = e.match_id AND sv.round = e.round AND sv.steam_id = e.victim LEFT JOIN round_player_sides ss ON ss.match_id = e.match_id AND ss.round = e.round AND ss.steam_id = e.assister WHERE e.match_id = :match_id AND e.kind = 'kill' AND e.post_match = 0), kd AS (SELECT round, attacker AS steam_id, 1 AS s FROM k WHERE attacker <> '' AND attacker <> victim AND NOT (COALESCE(a_side, '') <> '' AND a_side = v_side) UNION ALL SELECT round, victim AS steam_id, -1 AS s FROM k WHERE victim <> '') SELECT r.steam_id AS subject_key, r.side AS dim, SUM(COALESCE(f.s, 0)) AS value FROM player_round_stats r LEFT JOIN (SELECT round, steam_id, SUM(s) AS s FROM kd GROUP BY round, steam_id) f ON f.round = r.round AND f.steam_id = r.steam_id WHERE r.match_id = :match_id AND r.steam_id <> '' AND NOT is_bot_key(r.steam_id) GROUP BY r.steam_id, r.side",
+		scope: "match", partition: "side", format: "int", shortName: "",
+		interpretation: "Per player per match, dim = side: kills minus deaths in the rounds played on that side.",
 		rows:           0,
 	},
 	{

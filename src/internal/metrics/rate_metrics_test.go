@@ -2,6 +2,7 @@ package metrics
 
 import (
 	"database/sql"
+	"math"
 	"path/filepath"
 	"testing"
 
@@ -321,4 +322,101 @@ func TestEcoForceWinRate(t *testing.T) {
 	st := rateStore(t)
 	wantTeamValues(t, "eco_force_win_rate", rateRun(t, st, "eco_force_win_rate", rateSubject), map[string]*float64{"": fp(4.0 / 9.0)})
 	wantTeamValues(t, "eco_force_win_rate", rateRun(t, st, "eco_force_win_rate", rateMate), map[string]*float64{"": fp(4.0 / 9.0)})
+}
+
+// TestMatchSidePlusMinusKnownAnswers pins the side-partitioned plus-minus (CR-021) on the
+// rate fixture's kills and deaths. Match 1: S has 3 kills and 2 deaths on ct (rounds 1-12)
+// and 6 kills and 4 deaths on t (rounds 13-25); M has 1 kill on t (round 23) and none on
+// ct. Match 3: S has 1 kill and 1 death on ct. Each row is dim = side, with the player's
+// kills minus deaths on that side. The per-side rows sum to the player's plus_minus.
+func TestMatchSidePlusMinusKnownAnswers(t *testing.T) {
+	st := rateStore(t)
+	expr := stage1Expr(t, "match_side_plus_minus")
+	want := map[string]float64{
+		openingKey(rateSubject, "ct"): 1,
+		openingKey(rateSubject, "t"):  2,
+		openingKey(rateMate, "ct"):    0,
+		openingKey(rateMate, "t"):     1,
+	}
+	got := openingRowsByKey(rawPreviewRows(t, st, expr, "match:1"))
+	if len(got) != len(want) {
+		t.Errorf("match 1 rows = %v, want %d rows", got, len(want))
+	}
+	for k, wv := range want {
+		if gv, ok := got[k]; !ok || gv != wv {
+			t.Errorf("match 1 %s = %v (present %v), want %v", k, gv, ok, wv)
+		}
+	}
+	if gv, ok := openingRowsByKey(rawPreviewRows(t, st, expr, "match:3"))[openingKey(rateSubject, "ct")]; !ok || gv != 0 {
+		t.Errorf("match 3 S ct = %v (present %v), want 0", gv, ok)
+	}
+}
+
+// teamBuyClassStore is a one-match library whose round_side_classes rows carry the team
+// (the rate fixture leaves team empty, so the team rates would see no rows). Rounds 1-2
+// are pistol, 3-5 eco, 6-10 full; both teams hold the same class each round, so the
+// winners set each team's rate: ct wins pistol 1 and 2, eco 3 and 5, full 6, 7 and 8;
+// t wins eco 4, full 9 and 10.
+func teamBuyClassStore(t *testing.T) *store.Store {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "teambuy.db")
+	st, err := store.Open(path)
+	if err != nil {
+		t.Fatalf("store.Open: %v", err)
+	}
+	t.Cleanup(func() {
+		_ = st.CloseRO()
+		_ = st.Close()
+	})
+	db, err := sql.Open("sqlite", path+"?_pragma=busy_timeout(5000)")
+	if err != nil {
+		t.Fatalf("open seed conn: %v", err)
+	}
+	defer func() { _ = db.Close() }()
+	exec := func(q string, args ...any) {
+		t.Helper()
+		if _, err := db.Exec(q, args...); err != nil {
+			t.Fatalf("seed %q: %v", q, err)
+		}
+	}
+	exec(`INSERT INTO matches (id, path, sha256, size, map, status, side_switches) VALUES (1, 'teambuy1.dem', 'teambuy-sha-1', 1024, 'de_a', 'ready', 0)`)
+	classes := []string{"pistol", "pistol", "eco", "eco", "eco", "full", "full", "full", "full", "full"}
+	winners := []string{"ct", "ct", "ct", "t", "ct", "ct", "ct", "ct", "t", "t"}
+	for i, class := range classes {
+		r := i + 1
+		exec(`INSERT INTO rounds (match_id, number, winner) VALUES (1, ?, ?)`, r, winners[i])
+		for _, side := range []string{"ct", "t"} {
+			exec(`INSERT INTO round_side_classes (match_id, round, side, class, why, team) VALUES (1, ?, ?, ?, '', ?)`, r, side, class, side)
+		}
+	}
+	return st
+}
+
+// TestTeamBuyClassWinRates pins the team buy-class win rates (CR-043) on teamBuyClassStore:
+// pistol ct 2 of 2 and t 0 of 2; eco ct 2 of 3 and t 1 of 3; full ct 3 of 5 and t 2 of 5.
+func TestTeamBuyClassWinRates(t *testing.T) {
+	st := teamBuyClassStore(t)
+	cases := []struct {
+		name string
+		ct   float64
+		tt   float64
+	}{
+		{"team_pistol_win_rate", 1, 0},
+		{"team_eco_win_rate", 2.0 / 3, 1.0 / 3},
+		{"team_full_win_rate", 3.0 / 5, 2.0 / 5},
+	}
+	for _, c := range cases {
+		rows := rawPreviewRows(t, st, stage1Expr(t, c.name), "match:1")
+		got := map[string]float64{}
+		for _, r := range rows {
+			got[r.SubjectKey] = rawValue(r)
+		}
+		if len(got) != 2 {
+			t.Errorf("%s rows = %v, want ct and t", c.name, got)
+			continue
+		}
+		if math.Abs(got["ct"]-c.ct) > 1e-9 || math.Abs(got["t"]-c.tt) > 1e-9 {
+			t.Errorf("%s = ct %v, t %v; want ct %v, t %v", c.name, got["ct"], got["t"], c.ct, c.tt)
+		}
+	}
 }
