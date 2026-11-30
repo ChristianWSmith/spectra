@@ -9,8 +9,10 @@
   // the Profile's aim panel) is shown once, above the table. Best marks are an ordering fact: the
   // highest stored value, or the lowest where DESIGN 4.8 gives the column a Lower direction (time to
   // damage, time to kill, time to first shot, crosshair placement). Engagements has no favourable
-  // direction, so it carries no mark. The per-weapon sub-table (M11 Q19) is one row per (weapon, player)
-  // with the two per-weapon time columns; its marks are the lowest value per column, as above. The
+  // direction, so it carries no mark. The per-weapon sub-table (M11 Q19) is grouped by team, then player
+  // (R-WEAP): each player line is an expandable summary (a native disclosure) whose value cells are the
+  // player's existing match-scope time metrics, and whose expansion lists that player's weapons with the
+  // stored per-weapon values. Its marks are the lowest value per column within each weapon. The
   // counter-strafing column has no metric yet.
   let { spectra, context, back = '' } = $props();
 
@@ -27,14 +29,17 @@
     { metric: 'match_aim_head_accuracy', label: S.match.aimHeadAccuracy, format: 'percent', mark: 'higher' },
   ];
   // The per-weapon time columns: match-scope metrics partitioned by weapon (the dim). Each is read
-  // with readDimUnit; the rows are the (weapon, player) pairs either column carries.
+  // with readDimUnit. The summary value of a player's line is the player's existing match-scope metric
+  // of the same measure (summary), read from the main table; no per-weapon total is computed.
   const WEAPON_COLUMNS = [
-    { metric: 'match_aim_ttd_ms_by_weapon', label: S.match.aimTtd, format: 'int', mark: 'lower' },
-    { metric: 'match_aim_ttk_ms_by_weapon', label: S.match.aimTtk, format: 'int', mark: 'lower' },
+    { metric: 'match_aim_ttd_ms_by_weapon', summary: 'match_aim_ttd_ms', label: S.match.aimTtd, format: 'int', mark: 'lower' },
+    { metric: 'match_aim_ttk_ms_by_weapon', summary: 'match_aim_ttk_ms', label: S.match.aimTtk, format: 'int', mark: 'lower' },
   ];
   const SIDE_RANK = { ct: 0, t: 1 };
 
   let data = $state(null);
+  // The open state of each player's weapon disclosure, keyed by steam id.
+  let open = $state({});
 
   async function load(matchId) {
     if (matchId == null) return null;
@@ -50,34 +55,30 @@
     players.sort((a, b) => rank(a.side) - rank(b.side) || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
     const weaponUnits = await Promise.all(WEAPON_COLUMNS.map((c) => readDimUnit(spectra, c.metric)));
     const byWeapon = new Map(WEAPON_COLUMNS.map((c, i) => [c.metric, weaponUnits[i]]));
-    // The groups: every (weapon, player) pair either column carries, grouped by weapon in name order,
-    // then players in roster order.
-    const pairs = new Map();
+    // Each player's weapons: every weapon either column carries for that player, in name order.
+    const weaponsOf = new Map();
     for (const u of weaponUnits) {
       for (const r of u.rows) {
         if (!r.dim) continue;
-        pairs.set(r.dim + '\u0001' + r.subject, { weapon: r.dim, steam: r.subject });
+        if (!weaponsOf.has(r.subject)) weaponsOf.set(r.subject, new Set());
+        weaponsOf.get(r.subject).add(r.dim);
       }
     }
-    const order = new Map(players.map((p, i) => [p.steam, i]));
-    const sorted = [...pairs.values()].sort((a, b) => {
-      if (a.weapon !== b.weapon) return a.weapon < b.weapon ? -1 : 1;
-      return (order.get(a.steam) ?? players.length) - (order.get(b.steam) ?? players.length);
-    });
-    const groups = [];
-    for (const row of sorted) {
-      const last = groups[groups.length - 1];
-      const p = players.find((x) => x.steam === row.steam) || { steam: row.steam, name: row.steam, side: '' };
-      if (last && last.weapon === row.weapon) last.rows.push(p);
-      else groups.push({ weapon: row.weapon, rows: [p] });
-    }
+    // Rostered players with a weapon, in roster order; then any stored subject not on the roster.
+    const known = new Set(players.map((p) => p.steam));
+    const weaponPlayers = [
+      ...players,
+      ...[...weaponsOf.keys()].filter((s) => !known.has(s)).sort().map((s) => ({ steam: s, name: s, side: '' })),
+    ]
+      .filter((p) => weaponsOf.has(p.steam))
+      .map((p) => ({ ...p, weapons: [...weaponsOf.get(p.steam)].sort() }));
     return {
       switches: sideSwitchesOf(switchRows),
       teams: namesOf(teamRows.rows, rosterOf(roster.rows)),
       players,
       byMetric,
       byWeapon,
-      groups,
+      weaponPlayers,
     };
   }
 
@@ -85,6 +86,7 @@
     whileCurrent((isCurrent) => {
       const matchId = context.matchId;
       spectra.loadThen(isCurrent, load(matchId), (d) => {
+        open = {};
         data = d;
       });
     }),
@@ -108,20 +110,25 @@
     return best !== undefined && cellValue(data.byMetric.get(metric), steam) === best;
   };
 
-  // The per-weapon columns' best marks, over every (weapon, player) row of each column (a tie marks
-  // every tied row), as the Combat weapons table marks its columns.
+  // The per-weapon columns' best marks, within each weapon: over the (weapon, player) rows of one
+  // weapon, the lowest (or highest) stored value. A tie marks every tied row.
   const bestByWeapon = $derived.by(() => {
     const out = new Map();
     if (!data) return out;
     for (const c of WEAPON_COLUMNS) {
       const u = data.byWeapon.get(c.metric);
-      const vals = [...u.map.values()].filter((v) => Number.isFinite(v));
-      if (u.state === 'fresh' && vals.length) out.set(c.metric, c.mark === 'lower' ? Math.min(...vals) : Math.max(...vals));
+      if (u.state !== 'fresh') continue;
+      for (const r of u.rows) {
+        if (!r.dim || !Number.isFinite(r.value)) continue;
+        const k = c.metric + '\u0002' + r.dim;
+        const cur = out.get(k);
+        if (cur === undefined || (c.mark === 'lower' ? r.value < cur : r.value > cur)) out.set(k, r.value);
+      }
     }
     return out;
   });
   const isBestWeapon = (metric, weapon, steam) => {
-    const best = bestByWeapon.get(metric);
+    const best = bestByWeapon.get(metric + '\u0002' + weapon);
     return best !== undefined && data.byWeapon.get(metric).map.get(steam + '\u0001' + weapon) === best;
   };
 
@@ -187,7 +194,7 @@
           </tbody>
         {/each}
       </table>
-      {#if data.groups.length === 0}
+      {#if data.weaponPlayers.length === 0}
         <p class="muted">{S.match.aimNoWeapons}</p>
       {:else}
         <h3>{S.match.aimWeaponHeading}</h3>
@@ -200,41 +207,58 @@
               {/each}
             </tr>
           </thead>
-          <tbody>
-            {#each data.groups as g (g.weapon)}
-              <tr class="weapon-head">
-                <th colspan={1 + WEAPON_COLUMNS.length} scope="rowgroup">{g.weapon}</th>
+          {#each teamBlocks(data.weaponPlayers) as b (b.side)}
+            <tbody class="weapon-team-block">
+              <tr class="team-head">
+                <th class={teamClass(b.side)} colspan={1 + WEAPON_COLUMNS.length} scope="colgroup">{headOf(b.side)}</th>
               </tr>
-              {#each teamBlocks(g.rows) as b (b.side)}
-                <tr class="team-head">
-                  <th class={teamClass(b.side)} colspan={1 + WEAPON_COLUMNS.length} scope="colgroup">{headOf(b.side)}</th>
+              {#each b.rows as p (p.steam)}
+                {@const cls = teamClass(p.side)}
+                <tr class="player-row">
+                  <td class="name-cell {cls}">
+                    <details class="player-disclosure" bind:open={open[p.steam]}>
+                      <summary>
+                        {#if isSteam(p.steam)}
+                          <ProfileLink steam={p.steam} name={p.name} nav={spectra.navigate} variant="name-link" cls={cls} />
+                        {:else}
+                          {p.name}
+                        {/if}
+                      </summary>
+                    </details>
+                  </td>
+                  {#each WEAPON_COLUMNS as c (c.metric)}
+                    {@const u = data.byMetric.get(c.summary)}
+                    {@const best = isBest(c.summary, p.steam)}
+                    <MetricTd
+                      pres={matchPres(u, p.steam)}
+                      format={(v) => fmtMetric(v, c.format)}
+                      words={STATE_WORD}
+                      title={u.error || (best ? S.match.scoreBest : '')}
+                      cls={best ? 'best' : ''}
+                    />
+                  {/each}
                 </tr>
-                {#each b.rows as p (p.steam)}
-                  {@const cls = teamClass(p.side)}
-                  <tr>
-                    <td class="name-cell {cls}">
-                      {#if isSteam(p.steam)}
-                        <ProfileLink steam={p.steam} name={p.name} nav={spectra.navigate} variant="name-link" cls={cls} />
-                      {:else}
-                        {p.name}
-                      {/if}
-                    </td>
-                    {#each WEAPON_COLUMNS as c (c.metric)}
-                      {@const u = data.byWeapon.get(c.metric)}
-                      {@const best = isBestWeapon(c.metric, g.weapon, p.steam)}
-                      <MetricTd
-                        pres={dimPres(u, p.steam, g.weapon)}
-                        format={(v) => fmtMetric(v, c.format)}
-                        words={STATE_WORD}
-                        title={u.error || (best ? S.match.scoreBest : '')}
-                        cls={best ? 'best' : ''}
-                      />
-                    {/each}
-                  </tr>
-                {/each}
+                {#if open[p.steam]}
+                  {#each p.weapons as w (w)}
+                    <tr class="weapon-row">
+                      <td class="weapon-cell">{w}</td>
+                      {#each WEAPON_COLUMNS as c (c.metric)}
+                        {@const u = data.byWeapon.get(c.metric)}
+                        {@const best = isBestWeapon(c.metric, w, p.steam)}
+                        <MetricTd
+                          pres={dimPres(u, p.steam, w)}
+                          format={(v) => fmtMetric(v, c.format)}
+                          words={STATE_WORD}
+                          title={u.error || (best ? S.match.scoreBest : '')}
+                          cls={best ? 'best' : ''}
+                        />
+                      {/each}
+                    </tr>
+                  {/each}
+                {/if}
               {/each}
-            {/each}
-          </tbody>
+            </tbody>
+          {/each}
         </table>
       {/if}
     {/if}
@@ -252,9 +276,11 @@
     text-align: left;
     font-weight: 600;
   }
-  .aim-weapon-table tr.weapon-head th {
-    text-align: left;
-    border-top: 1px solid var(--border, currentColor);
+  .aim-weapon-table tr.player-row td.name-cell summary {
+    cursor: pointer;
+  }
+  .aim-weapon-table td.weapon-cell {
+    padding-left: 1.25rem;
   }
   /* The best-in-column dot: 6 px, at the cell's right edge, not a border (as the Match scoreboard). */
   .aim-table td.best::after,
