@@ -7,10 +7,7 @@
   fmtMoney,
   moneyResetIndexes,
   flipIndexes,
-  eraOf,
-  sideInEra,
   teamKeyAt,
-  teamStartClass,
   econColumns,
   econValue,
 } from 'spectra/helpers';
@@ -57,8 +54,10 @@
     return { ct, tr, max };
   });
 
-  const clsCT = $derived(teamStartClass('ct', sideSwitches));
-  const clsT = $derived(teamStartClass('t', sideSwitches));
+  // The team colours (owner ruling R5): each line and legend entry is its TEAM, keyed by
+  // the team's final side; the side it held is not the colour.
+  const clsCT = 'team-a';
+  const clsT = 'team-b';
   const nameCT = $derived(names.ct || S.match.sideCt);
   const nameT = $derived(names.t || S.match.sideT);
   const winnerKnown = $derived(matchWinner === 'ct' || matchWinner === 't');
@@ -97,10 +96,9 @@
         const from = bounds[j];
         const to = bounds[j + 1] - 1;
         if (from > to) continue;
-        const side = sideInEra(key, sideSwitches, eraOf(from, flips));
         const pts = [];
         for (let i = from; i <= to; i++) pts.push(vertex(vals, i));
-        out.push({ d: pathOf(pts), cls: 'econ-line ' + (side === 'ct' ? 'side-ct' : 'side-t'), loser });
+        out.push({ d: pathOf(pts), cls: 'econ-line ' + (key === 'ct' ? 'team-a' : 'team-b'), loser });
       }
     }
     return out;

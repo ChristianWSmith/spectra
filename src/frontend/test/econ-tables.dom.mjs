@@ -1143,10 +1143,11 @@ check(
 console.log('F. EconCurve: one path per team per MONEY era — gaps at resets, one side color each');
 const paths = [...root.querySelectorAll('.econ-line')];
 check('13 rows × one money reset → 2 teams × 2 eras = 4 paths', paths.length === 4, String(paths.length));
-const sides = paths.map((p) => (p.classList.contains('side-ct') ? 'ct' : p.classList.contains('side-t') ? 't' : '?'));
+// The stroke is the TEAM colour (owner ruling R5): team-ct (team-a) keeps one colour across both eras.
+const sides = paths.map((p) => (p.classList.contains('team-a') ? 'ct' : p.classList.contains('team-b') ? 't' : '?'));
 check(
-  'stroke side classes: team-ct era0 side-t → era1 side-ct; team-t era0 side-ct → era1 side-t',
-  JSON.stringify(sides) === JSON.stringify(['t', 'ct', 'ct', 't']),
+  'stroke team classes: team-ct is team-a in both eras; team-t is team-b in both eras',
+  JSON.stringify(sides) === JSON.stringify(['ct', 'ct', 't', 't']),
   JSON.stringify(sides),
 );
 check(
@@ -1237,21 +1238,22 @@ console.log('F2. EconCurve n=28 (golden nuke shape, sideSwitches=2): resets-only
 root = await showMatch(dataFor(28, 2), { routeTab: 'Economy' });
 const paths28 = [...root.querySelectorAll('.econ-line')];
 check('28 rows × 4 money resets → 2 teams × 4 eras = 8 paths', paths28.length === 8, String(paths28.length));
-const cls28 = (p) => (p.classList.contains('side-ct') ? 'ct' : p.classList.contains('side-t') ? 't' : '?');
+// The team colour (owner ruling R5): each team keeps one colour in every money era, sides ignored.
+const cls28 = (p) => (p.classList.contains('team-a') ? 'ct' : p.classList.contains('team-b') ? 't' : '?');
 const classes28 = paths28.map(cls28);
 check(
-  "side classes: team-ct ['ct','t','t','ct'], team-t ['t','ct','ct','t'] — one color per money era",
-  JSON.stringify(classes28) === JSON.stringify(['ct', 't', 't', 'ct', 't', 'ct', 'ct', 't']),
+  "team classes: team-ct ×4 eras = team-a, team-t ×4 eras = team-b",
+  JSON.stringify(classes28) === JSON.stringify(['ct', 'ct', 'ct', 'ct', 't', 't', 't', 't']),
   JSON.stringify(classes28),
 );
 check(
-  'round-25 boundary: SAME class on both sides (resets ⊋ flips — no switch at OT start)',
+  'round-25 boundary: SAME class on both sides (the gap is a reset only)',
   classes28[1] === classes28[2],
   `${classes28[1]} vs ${classes28[2]}`,
 );
 check(
-  'round-28 boundary: the class CHANGES (a side switch, which is also a reset)',
-  classes28[2] !== classes28[3],
+  'round-28 boundary: the class stays the team colour across the side switch (the gap is the reset)',
+  classes28[2] === classes28[3],
   `${classes28[2]} vs ${classes28[3]}`,
 );
 const counts28 = paths28.slice(0, 4).map((p) => tokens(p).length);
