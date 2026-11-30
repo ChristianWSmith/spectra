@@ -193,7 +193,7 @@ export const match = {
   colName: 'Name',
   colTeam: 'Team',
   colScore: 'Score',
-  colRd: 'RD',
+  colRd: 'Round',
   scoreK: 'K',
   scoreD: 'D',
   scoreDmg: 'DMG',

@@ -765,8 +765,8 @@ let root = await showMatch(dataFor(13), { routeTab: 'Rounds' });
 let table = root.querySelector('.data-table');
 check('rounds table rendered', !!table);
 check(
-  'round-number header is RD (the standardized prefix — matches Economy)',
-  headerTexts(table).includes('RD') && !headerTexts(table).includes('№'),
+  'round-number header is Round (RD spelled out; matches Economy)',
+  headerTexts(table).includes('Round') && !headerTexts(table).includes('№'),
   JSON.stringify(headerTexts(table)),
 );
 // The far-left watch column, the ▶ nav, the Winner chips and the separator
@@ -844,8 +844,8 @@ root = await showMatch(dataFor(13), { routeTab: 'Economy' });
 table = root.querySelector('.econ-table');
 check('per-round table rendered', !!table);
 check(
-  'economy header still reads Rd',
-  headerTexts(table).includes('RD'),
+  'economy header reads Round',
+  headerTexts(table).includes('Round'),
   JSON.stringify(headerTexts(table)),
 );
 const chips = winnerChips(table, 3);

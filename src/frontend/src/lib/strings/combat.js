@@ -21,7 +21,7 @@ export const combat = {
   roundFilterLabel: 'Round',
   allRounds: 'All rounds',
   thReplay: 'Replay',
-  thRound: 'RD',
+  thRound: 'Round',
   thTime: 'Time',
   timeTitle: 'Time into the round — how far past the round\'s start tick the kill happened (exact tick in the tooltip)',
   thKind: 'Kind',
