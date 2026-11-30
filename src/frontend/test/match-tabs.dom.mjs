@@ -263,20 +263,16 @@ const nullFacts8 = [...root.querySelectorAll('dl.facts > div')].map((d) => text(
 check('a match with NULL stored facts shows dashes', nullFacts8[0] === '—' && nullFacts8[4] === '—', JSON.stringify(nullFacts8));
 
 // --- (e) the Heatmaps content renders inside the Positioning tab -----------------------------
-console.log('E. the Heatmaps content mounts in the Positioning tab, after the positioning table');
+console.log('E. the Positioning tab shows the Heatmaps panel alone (CR-071: no sub-tabs, no zone table)');
 root = await mountTabs({ context: M7, props: { tab: 'Positioning' } });
-// R-SUB: the Positioning tab holds one panel at a time: the positioning sub-tab is the default.
 const posPane = root.querySelector('.tab-pane:not([style*="none"])');
-check('the Positioning tab is the active pane', !!posPane && !!posPane.querySelector('.positioning-view'));
-// The Heatmaps sub-tab shows the heatmaps, in the same pane.
-const heatTab = [...root.querySelectorAll('.tab-pane:not([style*="none"]) [role="tab"]')].find((b) => text(b) === S.match.heatmapsHeading);
-heatTab?.click();
-await new Promise((r) => setTimeout(r, 60));
+check('the Positioning tab is the active pane, with no sub-tabs', !!posPane && posPane.querySelectorAll('[role="tab"]').length === 0);
+check('the zone table (.positioning-view) is gone', !root.querySelector('.positioning-view'));
 const heatSub = root.querySelector('.heatmaps-sub');
 check('the Heatmaps sub-heading renders from the catalog, inside the Positioning pane',
-  !!heatSub && text(heatSub.querySelector('h2')) === S.match.heatmapsHeading && root.querySelector('.tab-pane:not([style*="none"])').contains(heatSub),
+  !!heatSub && text(heatSub.querySelector('h2')) === S.match.heatmapsHeading && posPane.contains(heatSub),
   heatSub ? text(heatSub.querySelector('h2')) : 'no sub-heading');
-check('the Heatmaps card mounts in the Heatmaps sub-tab',
+check('the Heatmaps card mounts in the Positioning tab',
   !!heatSub && !!heatSub.querySelector('.heat-view'),
   `card in sub-heading: ${!!(heatSub && heatSub.querySelector('.heat-view'))}`);
 check('the Heatmaps card is mounted once, and only in the Positioning tab', root.querySelectorAll('.heat-view').length === 1,

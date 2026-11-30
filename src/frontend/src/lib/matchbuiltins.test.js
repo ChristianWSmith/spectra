@@ -131,7 +131,7 @@ test('the Match surface mounts the tabs as components, and the old views are gon
   assert.ok(tabs.includes('name="match-heatmap"'), 'the Positioning tab mounts the heatmap builtin directly');
   assert.ok(!tabs.includes('name="match-heatmaps"'), 'the Positioning tab no longer mounts the one-child Heatmaps composer');
   assert.ok(!tabs.includes('TAB.heatmaps'), 'the tab set has no Heatmaps tab branch');
-  assert.equal(tabs.split('name="match-positioning"').length - 1, 1, 'the positioning table mounts once');
+  assert.ok(!tabs.includes('name="match-positioning"'), 'the Positioning tab no longer mounts the zone table (CR-071)');
   assert.equal(tabs.split('name="match-round-grid"').length - 1, 1, 'the round-events grid mounts once, on the Rounds tab');
   assert.ok(tabs.includes('name="match-duels"'), 'the tab set mounts the Openings duels panel');
   assert.ok(tabs.includes('name="match-trades"'), 'the tab set mounts the Trades panel');

@@ -105,10 +105,6 @@
       { id: 'blind', label: S.utility.panelBlind },
       { id: 'log', label: S.utility.panelLog },
     ],
-    [TAB.positioning]: [
-      { id: 'positioning', label: S.match.positionHeading },
-      { id: 'heatmaps', label: S.match.heatmapsHeading },
-    ],
   });
   let picked = $state({ key: '', id: '' });
   const subKey = $derived(`${tab}|${matchId}`);
@@ -256,15 +252,10 @@
     style:display={warm && tab !== TAB.positioning ? null : paneDisplay(TAB.positioning)}
   >
     <div class="view comb-view tab-root">
-      <SubTabs label={TAB.positioning} items={SUBS[TAB.positioning]} selected={subOf(TAB.positioning)} onselect={pickSub} />
-      {#if subOf(TAB.positioning) === 'positioning'}
-        <spectra.Child name="match-positioning" props={panelProps} />
-      {:else}
-        <div class="comb-sec heatmaps-sub">
-          <h2>{S.match.heatmapsHeading}</h2>
-          <spectra.Child name="match-heatmap" />
-        </div>
-      {/if}
+      <div class="comb-sec heatmaps-sub">
+        <h2>{S.match.heatmapsHeading}</h2>
+        <spectra.Child name="match-heatmap" />
+      </div>
     </div>
   </div>
 {/if}
