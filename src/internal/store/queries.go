@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 
@@ -1015,6 +1016,43 @@ func (s *Store) GetEvents(f models.EventFilter) ([]models.EventRow, error) {
 	return s.queryEvents(f, nil)
 }
 
+// playerScope is the player restriction of an event filter. restricted
+// false = no player clause. restricted with an empty ids = nobody.
+// SteamIDs (non-nil) is the list form; SteamID the single selector; when
+// both are set they AND (the intersection), the heatmap raster's rule
+// (analytics admitsPlayer). Blank and NUL-bearing ids are dropped.
+func playerScope(f models.EventFilter) (ids []string, restricted bool) {
+	single := scrub(f.SteamID)
+	if f.SteamIDs != nil {
+		restricted = true
+		for _, id := range f.SteamIDs {
+			if id = scrub(id); id != "" {
+				ids = append(ids, id)
+			}
+		}
+	}
+	if single == "" {
+		return ids, restricted
+	}
+	if !restricted {
+		return []string{single}, true
+	}
+	var both []string
+	if slices.Contains(ids, single) {
+		both = []string{single}
+	}
+	return both, true
+}
+
+// inList renders a `?,?,…` placeholder list and its args for an IN clause.
+func inList(ids []string) (string, []any) {
+	args := make([]any, len(ids))
+	for i, id := range ids {
+		args[i] = id
+	}
+	return strings.TrimSuffix(strings.Repeat("?,", len(ids)), ","), args
+}
+
 // eventWhere builds THE one typed-event filter → whereClause: every
 // optional filter ANDs into the shared builder (no bound empty-string
 // parameter, no placeholder-count drift). BOTH typed-event reads share
@@ -1053,8 +1091,13 @@ func (s *Store) eventWhere(f models.EventFilter, exactRound *int) (whereClause, 
 		placeholders := strings.TrimSuffix(strings.Repeat("?,", len(kinds)), ",")
 		w.add("e.kind IN ("+placeholders+")", kindsToAny(kinds)...)
 	}
-	if sid := scrub(f.SteamID); sid != "" {
-		w.add("(e.attacker = ? OR e.victim = ?)", sid, sid)
+	if ids, restricted := playerScope(f); restricted {
+		if len(ids) == 0 {
+			w.add("1 = 0")
+		} else {
+			in, args := inList(ids)
+			w.add("(e.attacker IN ("+in+") OR e.victim IN ("+in+"))", append(append([]any{}, args...), args...)...)
+		}
 	}
 	// Kill-role clause (EventFilter.KillRole — the FE's killRoleFor(cats)
 	// derivation over the CATEGORY ids): Kills-only means "X's kills"
@@ -1069,12 +1112,13 @@ func (s *Store) eventWhere(f models.EventFilter, exactRound *int) (whereClause, 
 	// between this block and the bbox. The kind literal rides a
 	// placeholder (models.EventKill), so the clause can never drift from
 	// the stored spelling.
-	if sid := scrub(f.SteamID); sid != "" {
+	if ids, _ := playerScope(f); len(ids) > 0 {
+		in, args := inList(ids)
 		switch scrub(f.KillRole) {
 		case "attacker":
-			w.add("(e.kind != ? OR e.attacker = ?)", models.EventKill, sid)
+			w.add("(e.kind != ? OR e.attacker IN ("+in+"))", append([]any{models.EventKill}, args...)...)
 		case "victim":
-			w.add("(e.kind != ? OR e.victim = ?)", models.EventKill, sid)
+			w.add("(e.kind != ? OR e.victim IN ("+in+"))", append([]any{models.EventKill}, args...)...)
 		}
 	}
 	// Side/Team clauses (EventFilter.Side / EventFilter.Team — the FE's

@@ -115,6 +115,9 @@ export function buildFeedQuery(matchId, filter) {
     roundFrom: f.roundFrom,
     roundTo: f.roundTo,
     steamId: f.steamId,
+    // The team list (EventFilter.SteamIDs) rides only when set; absent =
+    // no list. ANDed with steamId by the store, as the raster does.
+    ...(f.steamIds && f.steamIds.length ? { steamIds: f.steamIds } : {}),
     killRole: killRoleFor(f.cats),
     side: f.side,
     team: f.team,
@@ -254,6 +257,7 @@ const soundSource = {
             roundFrom: filter.roundFrom,
             roundTo: filter.roundTo,
             steamId: filter.steamId,
+            steamIds: filter.steamIds && filter.steamIds.length ? filter.steamIds : undefined,
           },
         ]
       : [];
@@ -268,6 +272,7 @@ const soundSource = {
     if (job.roundFrom !== 0 && row.round < job.roundFrom) return null;
     if (job.roundTo !== 0 && row.round > job.roundTo) return null;
     if (job.steamId && row.steamId !== job.steamId) return null;
+    if (job.steamIds && !job.steamIds.includes(row.steamId)) return null;
     return {
       ...row,
       // SoundEvent carries NO id: the page index is the row's key within

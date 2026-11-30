@@ -529,13 +529,13 @@ check(
 );
 check(
   'onRegion composes every arrival key from src (never the live controls)',
-  /heatRegionFilter\(src\.kind, \{ player: src\.player, side: src\.team, roundFrom: src\.roundFrom, roundTo: src\.roundTo,? \}\)/.test(
+  /heatRegionFilter\(src\.kind, \{ player: src\.player, side: src\.team, roundFrom: src\.roundFrom, roundTo: src\.roundTo, steamIds: src\.steamIds,? \}\)/.test(
     onRegionSrc.replace(/\s+/g, ' '),
   ) && !/heatRegionFilter\(kind,/.test(onRegionSrc),
 );
 check(
   'the generating settings are captured with the fetch and stored with the raster',
-  /const genSel = \{ kind, player, team, roundFrom, roundTo \}/.test(norm) &&
+  /const genSel = \{ kind, player, team, roundFrom, roundTo, steamIds: teamIds \}/.test(norm) &&
     norm.includes('gen = genSel;') &&
     norm.includes('gen = null;') &&
     /remember\(k, \{[^}]*gen \}\)/.test(norm) &&

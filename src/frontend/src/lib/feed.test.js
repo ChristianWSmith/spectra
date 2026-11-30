@@ -583,3 +583,18 @@ test('no second composer: only feed.js maps a filter onto query params', () => {
     }
   }
 });
+
+test('the team list rides the event read and the sound job, ANDed with a single player', () => {
+  const ids = ['76561198000000001', '76561198000000002'];
+  const f = parseLandmarkFilter({ cat: 'kills,footsteps', players: ids.join(','), player: ids[0] });
+  const q = buildFeedQuery(9, f);
+  assert.deepEqual(q.steamIds, ids);
+  assert.equal(q.steamId, ids[0]);
+  assert.equal(buildFeedQuery(9, parseLandmarkFilter({ cat: 'kills' })).steamIds, undefined, 'no list = no key');
+  const sound = soundSource.jobs(f).find((j) => j.key === 'sound');
+  assert.deepEqual(sound.steamIds, ids);
+  const rowOf = (sid) => ({ ...SOUND_ROW, round: 3, steamId: sid });
+  // The single-player scope also applies; the list keeps only team members.
+  assert.ok(soundSource.normalize(rowOf(ids[0]), sound, {}, 0));
+  assert.equal(soundSource.normalize(rowOf('76561198000000009'), sound, {}, 0), null);
+});

@@ -151,6 +151,12 @@ export function heatRegionFilter(kind, settings = {}) {
   if (cats) f.cats = cats;
   const player = settings.player == null ? '' : String(settings.player);
   if (player) f.steamId = player;
+  // The team drill's roster list (the raster's SteamIDs population): absent
+  // or empty = no list, so an All-teams drill keeps the single-player shape.
+  const ids = Array.isArray(settings.steamIds)
+    ? settings.steamIds.filter((v) => v != null && v !== '').map(String)
+    : [];
+  if (ids.length) f.steamIds = ids;
   const side = sideVal(settings.side);
   if (side) f.side = side;
   for (const key of ['roundFrom', 'roundTo']) {

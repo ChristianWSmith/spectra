@@ -1161,3 +1161,27 @@ test('side/team keys: exact ct/t only, ride the URL round-trip, absent = open', 
   assert.equal(parseLandmarkFilter({ side: 'ct', team: 't' }).team, '');
   assert.deepEqual(serializeLandmarkFilter({ ...defaultFilter(), side: 'ct' }), {});
 });
+
+test('steamIds (the team drill list): round-trips the players key, absent = no list', () => {
+  const ids = ['76561198000000001', '76561198000000002'];
+  const f = { ...defaultFilter(), cats: ['kills'], steamIds: ids };
+  const q = serializeLandmarkFilter(f);
+  assert.equal(q.players, ids.join(','));
+  assert.equal(q.player, undefined, 'the list does not emit the single-player key');
+  const back = parseLandmarkFilter(q);
+  assert.deepEqual(back.steamIds, ids);
+  assert.ok(filtersEqual(f, back));
+  // A single player and a team list coexist; both survive the round trip.
+  const both = parseLandmarkFilter({ cat: 'kills', player: ids[0], players: ids.join(',') });
+  assert.equal(both.steamId, ids[0]);
+  assert.deepEqual(both.steamIds, ids);
+  // No list = nothing serialized, parsed back as the empty list.
+  assert.deepEqual(serializeLandmarkFilter(defaultFilter()), {});
+  assert.equal(parseLandmarkFilter({}).steamIds, undefined);
+  assert.equal(parseLandmarkFilter({ players: ',,' }).steamIds, undefined);
+  // A list is a player scope: it drops with the player key when no
+  // applicable category carries players (round_wins is playerless).
+  const cleared = parseLandmarkFilter({ cat: 'round_wins', players: ids.join(',') });
+  assert.equal(cleared.steamIds, undefined);
+  assert.equal(serializeLandmarkFilter({ ...defaultFilter(), cats: ['round_wins'], steamIds: ids }).players, undefined);
+});
