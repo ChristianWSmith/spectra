@@ -10,6 +10,8 @@ export const heatmaps = {
   floorLabel: 'Floor', // field label + the floor group's aria-label
   playerLabel: 'Player',
   allPlayers: 'All players',
+  teamLabel: 'Team', // the team filter: final side, regardless of side at round
+  allTeams: 'All teams',
   sideLabel: 'Side at round',
   bothSides: 'Both',
   roundsFrom: 'Rounds from',
