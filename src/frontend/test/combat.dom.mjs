@@ -246,11 +246,27 @@ function check(name, cond, detail = '') {
 }
 const click = (el) => el.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }));
 
+// R9 (2026-11-29): the component now OPENS on the opening kind only, all
+// rounds. The scenarios below were written against the old none-checked /
+// round-1 baseline, so render() seeds the legacy NO-FILTER state (no kind
+// checked, all rounds) into the registry by default; renderDefault() mounts
+// the real default with nothing seeded (section A0 pins it).
+const LEGACY_NO_FILTER = { engKinds: [], engRound: 'all' };
 // mount renders into a fresh target; scenario C remounts after replacing
 // the scripted data, so each scenario gets its own root.
-async function render(data) {
+async function renderDefault(data) {
   globalThis.__combatData = data;
   viewstate.resetViewState();
+  const target = document.createElement('div');
+  document.body.appendChild(target);
+  mount(mod.default, { target });
+  await sleep();
+  return target;
+}
+async function render(data, seed = LEGACY_NO_FILTER) {
+  globalThis.__combatData = data;
+  viewstate.resetViewState();
+  if (seed) viewstate.remember(viewstate.matchKey('combat', 3), seed);
   const target = document.createElement('div');
   document.body.appendChild(target);
   mount(mod.default, { target });
@@ -311,6 +327,42 @@ const base = {
   ],
 };
 
+// A0 (R9): the kill tags DEFAULT. Opens on the opening kind only, all
+// rounds: one row (the opening kill), the kind trigger reads "opening",
+// the round select reads "all", and only the opening box is checked.
+console.log('A0. R9 default: opening kind only, all rounds');
+{
+  const rootDef = await renderDefault(base);
+  const engDef = sections(rootDef, 'Kill tags')[0];
+  const defTable = engDef?.querySelector('table');
+  const defRows = rows(defTable);
+  check(
+    'default kind trigger reads "opening" (the opening kind only)',
+    kindTriggerOf(engDef)?.textContent.trim() === 'opening',
+    kindTriggerOf(engDef)?.textContent.trim() || 'no trigger',
+  );
+  check(
+    'default round select reads "all" (all rounds, not round 1)',
+    engDef?.querySelector('#comb-round-filter')?.value === 'all',
+    engDef?.querySelector('#comb-round-filter')?.value || 'no select',
+  );
+  check(
+    'default shows ONE row: the opening kill (the untraded pair is hidden)',
+    defRows.length === 1 && defRows[0].querySelectorAll('td')[3]?.textContent.includes('opening'),
+    `${defRows.length} rows`,
+  );
+  const popDef = await openKinds(engDef);
+  check(
+    'default kind panel: opening checked, trade/traded/untraded unchecked',
+    !!popDef &&
+      kindCheck(engDef, 'opening')?.checked === true &&
+      ['trade', 'traded', 'untraded'].every((k) => kindCheck(engDef, k)?.checked === false),
+    popDef ? 'panel open' : 'no panel',
+  );
+  document.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  await sleep();
+}
+
 console.log('A. kill tag columns: round → time into round → killer vs victim → dist (m)');
 const root = await render(base);
 const eng = sections(root, 'Kill tags')[0];
@@ -369,13 +421,13 @@ check(
     : 'no .comb-kind-host',
 );
 check(
-  'closed state at the default reads "All kinds" and the panel is shut',
+  'closed state with NO kind checked (legacy no-filter seed) reads "All kinds" and the panel is shut',
   /All kinds/.test(kindTrigA?.textContent || '') && !eng.querySelector('#comb-kind-pop'),
   kindTrigA?.textContent.trim() || 'no trigger',
 );
 const kindPopA = await openKinds(eng);
 check(
-  'opening offers one checkbox per kind, ALL unchecked (the all-off default)',
+  'opening offers one checkbox per kind, ALL unchecked (the legacy no-filter seed; the R9 default is A0)',
   !!kindPopA &&
     [...kindPopA.querySelectorAll('.filt-check')].map((l) => l.textContent.trim()).join(',') ===
       'opening,trade,traded,untraded' &&
@@ -389,11 +441,11 @@ check(
       )
     : 'no #comb-kind-pop',
 );
-// The all-off verdict made mechanical: a FRESH mount applies NO kind
-// filter — every kill tag row renders (none-checked = all rows, never
-// an empty default card).
+// The all-off verdict made mechanical: with NO kind checked the mount
+// applies NO kind filter — every kill tag row renders (none-checked = all
+// rows, never an empty card). Seeded through the legacy no-filter state.
 check(
-  'fresh mount: none checked → NO filter — every kill tag row shows',
+  'no kind checked (legacy seed): NO filter — every kill tag row shows',
   rows(engTable).length === 2,
   String(rows(engTable).length),
 );
@@ -1009,11 +1061,11 @@ console.log('M. the view never reads the retired combat-stats / metric-slot data
 // Section N: the Kill tags ROUND scope (owner, 2026-11-18): the chip
 // input became a dropdown mirroring the Utility tab's round selector —
 // a visible "Round" field label over ONE <select>, options "All rounds"
-// + the canonical `RD<n> | <ct>-<t>` labels (roundScoreLabel), DEFAULT
-// ROUND 1 (the pre-dropdown default was the empty multi-select set = no
-// filter — the owner narrowed the default), and the Clutches card
-// carries none.
-console.log('N. kill tags round scope: round dropdown, default round 1, kill tags only');
+// + the canonical `RD<n> | <ct>-<t>` labels (roundScoreLabel), and the
+// Clutches card carries none. R9: the round default is now ALL ROUNDS (was
+// round 1); the scenario runs from the legacy no-filter seed, so its row
+// counts are the all-rounds, no-kind-filter view. Section A0 pins the default.
+console.log('N. kill tags round scope: round dropdown, all rounds by default, kill tags only');
 {
   const rootN = await render({
     ...base,
@@ -1056,9 +1108,9 @@ console.log('N. kill tags round scope: round dropdown, default round 1, kill tag
     optsOf().join(','),
   );
   check(
-    'the default selection is ROUND 1 — only round 1’s kill shows (never every row)',
-    selN?.value === '1' &&
-      rows(tableN).length === 1 &&
+    'the round scope from the no-filter seed is ALL ROUNDS — every round’s kills show (the R9 default round, not round 1)',
+    selN?.value === 'all' &&
+      rows(tableN).length === 4 &&
       roundCellOf(rows(tableN)[0]) === 'tick 1500',
     `${selN?.value} / ${rows(tableN).length} rows / ${roundCellOf(rows(tableN)[0])}`,
   );
