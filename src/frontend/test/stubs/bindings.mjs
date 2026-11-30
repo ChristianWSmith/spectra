@@ -167,7 +167,7 @@ export const ProfileService = {
   GetProfile: rec('GetProfile'),
   ListPlayers: rec('ListPlayers'),
   GetCareerTrend: rec('GetCareerTrend'),
-  // The Profile's window and baseline read (ProfileComparison, services.getProfileScope).
+  // The Profile's window and baseline read (services.getProfileScope).
   GetProfileScope: rec('GetProfileScope'),
   // The Profile clutch situation list (ClutchesPanel, services.getProfileClutches).
   GetProfileClutches: rec('GetProfileClutches'),
