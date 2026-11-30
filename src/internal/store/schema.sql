@@ -1069,7 +1069,6 @@ INSERT OR IGNORE INTO components (name, source, origin, created_at, updated_at) 
 INSERT OR IGNORE INTO components (name, source, origin, created_at, updated_at) VALUES ('match-rosters', '', 'builtin', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);
 INSERT OR IGNORE INTO components (name, source, origin, created_at, updated_at) VALUES ('match-scoreboard', '', 'builtin', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);
 INSERT OR IGNORE INTO components (name, source, origin, created_at, updated_at) VALUES ('match-rounds', '', 'builtin', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);
-INSERT OR IGNORE INTO components (name, source, origin, created_at, updated_at) VALUES ('match-details', '', 'builtin', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);
 
 CREATE TABLE IF NOT EXISTS layout_placements (
 	surface TEXT NOT NULL,
