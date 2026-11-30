@@ -575,7 +575,7 @@
       <div class="heat-field">
         <!-- The selector is SIDE-AT-ROUND (the exact freeze-end sample via
              GetRoundPlayerSides) — the old "Team" label was the misnomer
-             the audit found; relabelled to Side. The option VALUES stay
+             the audit found; relabelled to Side at round (R3). The option VALUES stay
              ct/t and the generate payload keeps its `team` key
              (HeatmapFilter.Team — the wire is unchanged); only this label
              (and the arrival filter's `side` key — heatRegionFilter) name

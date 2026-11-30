@@ -10,7 +10,7 @@ export const heatmaps = {
   floorLabel: 'Floor', // field label + the floor group's aria-label
   playerLabel: 'Player',
   allPlayers: 'All players',
-  sideLabel: 'Side',
+  sideLabel: 'Side at round',
   bothSides: 'Both',
   roundsFrom: 'Rounds from',
   roundsTo: 'Rounds to',

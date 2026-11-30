@@ -7,7 +7,8 @@
 // synthesize a name after one of its players, in the golden demo's style:
 // `team_<playerName>` (e.g. team_kRaSnaL). Only when no player on a side
 // has a recorded side at all (a known data-quality gap) do we fall back to
-// the bare side as a last resort.
+// the neutral 'Team 1' / 'Team 2' fallback (strings/match.js) as a last resort:
+// a side label never names a team (owner ruling R2).
 //
 // CROSS-LAYER TWIN: Go's report.synthTeamNames (internal/report/report.go)
 // implements the same synthesis for surfaces with store access, and the
@@ -17,6 +18,7 @@
 // tie-break. Keep the three in sync or the labels diverge per surface.
 
 import { sideAtRound, startSideFor } from './sideparity.js';
+import { match as matchStrings } from './strings/index.js';
 
 // pickPlayer chooses the player used to name one side's team: the lowest
 // SteamID on that side (then name). Deterministic by design — callers pass
@@ -46,12 +48,12 @@ export function synthTeamName(players, side) {
 
 // teamNames resolves the display names of a match's two teams from a
 // summary row (demo clan names, may be empty) plus the scoreboard rows:
-// demo name → synthesized player-derived name → bare side, per side.
+// demo name → synthesized player-derived name → neutral Team 1/Team 2, per side.
 // Returns { ct, t } — both always non-empty.
 export function teamNames({ ctName = '', tName = '', players = [] } = {}) {
   return {
-    ct: ctName || synthTeamName(players, 'ct') || 'CT',
-    t: tName || synthTeamName(players, 't') || 'T',
+    ct: ctName || synthTeamName(players, 'ct') || matchStrings.summaryTeam1,
+    t: tName || synthTeamName(players, 't') || matchStrings.summaryTeam2,
   };
 }
 

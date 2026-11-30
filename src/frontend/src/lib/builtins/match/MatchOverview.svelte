@@ -280,8 +280,8 @@
         <thead>
           <tr>
             <th scope="col">{S.match.summaryMetricCol}</th>
-            <th scope="col">{S.match.summaryTeam1}<span class="match-summary-name">{summary.names.ct}</span></th>
-            <th scope="col">{S.match.summaryTeam2}<span class="match-summary-name">{summary.names.t}</span></th>
+            <th scope="col"><span class="match-summary-name">{summary.names.ct}</span></th>
+            <th scope="col"><span class="match-summary-name">{summary.names.t}</span></th>
           </tr>
         </thead>
         <tbody>
