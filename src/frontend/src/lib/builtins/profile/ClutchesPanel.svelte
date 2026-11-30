@@ -1,9 +1,8 @@
 <script>
   import { S, fmtMetric, fmtPercent, splitTable, MetricTd, EmptyNote, getProfileClutches, openMatch, openRow, loadThen, whileCurrent } from 'spectra/helpers';
-  // Clutches (builtin profile panel, DESIGN 5.9 P5). The career clutch count and win
-  // rate (profile scope), then one row per size, 1v1 to 1v5: the situation count, the
-  // losses and the win rate of the context's player, all stored profile-scope reads
-  // partitioned by size. Under them, the situation list: one row per clutch across the
+  // Clutches (builtin profile panel, DESIGN 5.9 P5). One row per size, 1v1 to 1v5: the
+  // situation count, the losses and the win rate of the context's player, all stored
+  // profile-scope reads partitioned by size. Under them, the situation list: one row per clutch across the
   // player's matches (GetProfileClutches, in match order). The view orders, labels and
   // formats the fetched values; it computes nothing. The team clutch rate is not shown
   // (see the report).
@@ -71,7 +70,7 @@
 
 <div class="prof-clutches">
   <h2>{S.profilePanels.clutchesHeading}</h2>
-  <h2>{S.profilePanels.clutchSizeHeading}</h2>
+  <h3>{S.profilePanels.clutchSizeHeading}</h3>
   <div class="table-scroll">
     <table class="data-table">
       <thead>
