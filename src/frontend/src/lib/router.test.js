@@ -6,7 +6,27 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { parseHash, buildHash, MATCH_TABS, MATCH_TAB_SECTIONS } from './router.js';
+import { parseHash, buildHash, legacyTabRedirect, MATCH_TABS, MATCH_TAB_SECTIONS } from './router.js';
+
+test('the legacy Weapons link redirects to the Aim tab (CR3-070): route and hash', () => {
+  // the route lands on the Aim tab, not the Library
+  assert.deepEqual(parseHash('#/match/42/weapons'), { name: 'match', id: 42, tab: 'Aim' });
+  assert.deepEqual(parseHash('#/match/42/weapons?back=match/42/aim'), {
+    name: 'match',
+    id: 42,
+    tab: 'Aim',
+    query: { back: 'match/42/aim' },
+  });
+  // App.svelte replaces the hash with the Aim tab's, keeping the query
+  assert.equal(legacyTabRedirect('#/match/42/weapons'), '#/match/42/aim');
+  assert.equal(legacyTabRedirect('#/match/42/weapons?back=match/42/aim'), '#/match/42/aim?back=match/42/aim');
+  // a non-legacy hash is left alone
+  assert.equal(legacyTabRedirect('#/match/42/aim'), null);
+  assert.equal(legacyTabRedirect('#/match/42/economy'), null);
+  assert.equal(legacyTabRedirect('#/library'), null);
+  // an unknown tab still falls through to the Library
+  assert.deepEqual(parseHash('#/match/42/nope'), { name: 'library' });
+});
 
 test('empty/absent hash defaults to the library', () => {
   assert.deepEqual(parseHash(''), { name: 'library' });

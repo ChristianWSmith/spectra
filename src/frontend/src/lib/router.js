@@ -128,6 +128,15 @@ export function buildHash(path, query) {
   return parts.length ? `${path}?${parts.join('&')}` : path;
 }
 
+// legacyTabRedirect: the canonical hash for a legacy Weapons link, or null.
+// The Weapons tab was merged into Aim's Weapons sub-tab (CR3-070), so
+// #/match/:id/weapons[?query] becomes #/match/:id/aim[?query]. App.svelte
+// replaces the hash with it (no history entry) before it parses the route.
+export function legacyTabRedirect(hash) {
+  const m = String(hash).replace(/^#/, '').match(/^(\/match\/\d+)\/weapons(\?.*)?$/);
+  return m ? `#${m[1]}/aim${m[2] || ''}` : null;
+}
+
 export function parseHash(hash) {
   const raw = hash.replace(/^#/, '') || '/library';
   // Split "path?query": only the query-carrying routes attach a `query`
@@ -174,6 +183,12 @@ export function parseHash(hash) {
   // #/match/:id/heatmaps link lands on Positioning, where the heatmaps now sit.
   m = path.match(/^\/match\/(\d+)\/heatmaps$/);
   if (m) return withQuery({ name: 'match', id: Number(m[1]), tab: 'Positioning' });
+
+  // The Weapons tab is merged into Aim's Weapons sub-tab (CR3-070): its old
+  // #/match/:id/weapons link lands on the Aim tab (see legacyTabRedirect, which
+  // App.svelte uses to rewrite the hash itself).
+  m = path.match(/^\/match\/(\d+)\/weapons$/);
+  if (m) return withQuery({ name: 'match', id: Number(m[1]), tab: 'Aim' });
 
   // Any match tab: #/match/:id/<tab-slug>. An unknown segment (or a
   // non-tab such as "raw") is not a route — it falls through to the

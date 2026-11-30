@@ -24,7 +24,7 @@
   // (never a second bar), rendered here in its inline mode.
   import StatusChip from './lib/components/StatusChip.svelte';
   import PlayerProfile from './lib/views/PlayerProfile.svelte';
-  import { parseHash } from './lib/router.js';
+  import { parseHash, legacyTabRedirect } from './lib/router.js';
   import {
     NAV_ACTIONS,
     MATCH_FAMILY,
@@ -51,6 +51,9 @@
   // lib/router.js with its own tests; this component owns the hashchange
   // wiring and the view switch. The initial parse is a plain const so
   // both seeds below read it once (no state_referenced_locally noise).
+  // A legacy Weapons link is rewritten to the Aim tab first (replace, no history entry).
+  const legacyBoot = legacyTabRedirect(location.hash);
+  if (legacyBoot) location.replace(legacyBoot);
   const firstRoute = parseHash(location.hash);
 
   // Boot-warm the Library's first paint — the loading ladder's rung 1
@@ -384,6 +387,13 @@
 
   onMount(() => {
     const onChange = () => {
+      // A legacy Weapons link: replace the hash with the Aim tab's (no history entry); the
+      // replaced hash fires its own hashchange, which routes it.
+      const legacy = legacyTabRedirect(location.hash);
+      if (legacy) {
+        location.replace(legacy);
+        return;
+      }
       originHash = lastHash;
       lastHash = location.hash;
       const next = parseHash(location.hash);
