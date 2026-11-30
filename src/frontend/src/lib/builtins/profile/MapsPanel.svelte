@@ -37,32 +37,34 @@
 
 <div>
   <h2>{S.profiles.mapsHeading}</h2>
-  <table class="data-table">
-    <thead>
-      <tr>
-        <th scope="col">{S.profiles.thMap}</th>
-        <th scope="col" class="num" title={defs.get('map_matches')?.doc}>{S.profiles.thMatches}</th>
-        <th scope="col" class="num" title={defs.get('map_wins')?.doc}>{S.profiles.thWins}</th>
-        <th scope="col" class="num" title={defs.get('map_adr')?.doc}>{S.profiles.thAdr}</th>
-      </tr>
-    </thead>
-    <tbody>
-      {#each maps as m (m.map)}
-        <tr
-          class="clickable"
-          tabindex="0"
-          title={S.fill(S.profiles.openMapTitle, { map: m.map || DASH })}
-          {...openRow(() => openMapInLibrary(m.map))}
-        >
-          <td>{m.map || DASH}</td>
-          {#each [['map_matches', (v) => v], ['map_wins', (v) => v], ['map_adr', fmt1]] as [name, fmt] (name)}
-            {@const p = cellFor(name, m.map)}
-            <MetricTd pres={p} format={(v) => fmt(v)} chip={sweep.chip(defs.get(name))} />
-          {/each}
+  <div class="table-scroll">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th scope="col">{S.profiles.thMap}</th>
+          <th scope="col" class="num" title={defs.get('map_matches')?.doc}>{S.profiles.thMatches}</th>
+          <th scope="col" class="num" title={defs.get('map_wins')?.doc}>{S.profiles.thWins}</th>
+          <th scope="col" class="num" title={defs.get('map_adr')?.doc}>{S.profiles.thAdr}</th>
         </tr>
-      {:else}
-        <EmptyTableRow colspan={4} {empty} text={S.profiles.noMaps} chip={sweep.chip(empty?.def)} />
-      {/each}
-    </tbody>
-  </table>
+      </thead>
+      <tbody>
+        {#each maps as m (m.map)}
+          <tr
+            class="clickable"
+            tabindex="0"
+            title={S.fill(S.profiles.openMapTitle, { map: m.map || DASH })}
+            {...openRow(() => openMapInLibrary(m.map))}
+          >
+            <td>{m.map || DASH}</td>
+            {#each [['map_matches', (v) => v], ['map_wins', (v) => v], ['map_adr', fmt1]] as [name, fmt] (name)}
+              {@const p = cellFor(name, m.map)}
+              <MetricTd pres={p} format={(v) => fmt(v)} chip={sweep.chip(defs.get(name))} />
+            {/each}
+          </tr>
+        {:else}
+          <EmptyTableRow colspan={4} {empty} text={S.profiles.noMaps} chip={sweep.chip(empty?.def)} />
+        {/each}
+      </tbody>
+    </table>
+  </div>
 </div>

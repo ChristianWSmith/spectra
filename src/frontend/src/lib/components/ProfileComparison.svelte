@@ -60,32 +60,34 @@
   {:else if !read}
     <p class="muted">{S.profiles.compareLoading}…</p>
   {:else}
-    <table class="cmp-table">
-      <caption class="sr-only">{S.profiles.compareHeading}</caption>
-      <thead>
-        <tr>
-          <th scope="col"></th>
-          <th scope="col">{S.profiles.compareWindowRow}<span class="cmp-sub">{fill(S.profiles.compareMatches, { n: windowMatches })}</span></th>
-          {#if hasBaseline}
-            <th scope="col">{S.profiles.compareBaselineRow}<span class="cmp-sub">{basisText}</span></th>
-            <th scope="col">{S.profiles.compareDiffRow}</th>
-          {/if}
-        </tr>
-      </thead>
-      <tbody>
-        <tr>
-          <th scope="row">{S.profiles.compareMetricWinRate}</th>
-          <td class="cmp-val">{winRate.windowText || DASH}</td>
-          {#if hasBaseline}
-            <td class="cmp-val">{winRate.baselineText || DASH}</td>
-            <td class="cmp-val cmp-{winRate.tone}">
-              {winRate.deltaText}
-              {#if winRate.notable}<span class="cmp-notable">{S.profiles.compareNotable}</span>{/if}
-            </td>
-          {/if}
-        </tr>
-      </tbody>
-    </table>
+    <div class="table-scroll">
+      <table class="cmp-table">
+        <caption class="sr-only">{S.profiles.compareHeading}</caption>
+        <thead>
+          <tr>
+            <th scope="col"></th>
+            <th scope="col">{S.profiles.compareWindowRow}<span class="cmp-sub">{fill(S.profiles.compareMatches, { n: windowMatches })}</span></th>
+            {#if hasBaseline}
+              <th scope="col">{S.profiles.compareBaselineRow}<span class="cmp-sub">{basisText}</span></th>
+              <th scope="col">{S.profiles.compareDiffRow}</th>
+            {/if}
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <th scope="row">{S.profiles.compareMetricWinRate}</th>
+            <td class="cmp-val">{winRate.windowText || DASH}</td>
+            {#if hasBaseline}
+              <td class="cmp-val">{winRate.baselineText || DASH}</td>
+              <td class="cmp-val cmp-{winRate.tone}">
+                {winRate.deltaText}
+                {#if winRate.notable}<span class="cmp-notable">{S.profiles.compareNotable}</span>{/if}
+              </td>
+            {/if}
+          </tr>
+        </tbody>
+      </table>
+    </div>
   {/if}
 </section>
 

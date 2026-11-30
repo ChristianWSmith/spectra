@@ -63,31 +63,33 @@
 
 <div>
   <h2>{S.profilePanels.teammatesHeading}</h2>
-  <table class="data-table">
-    <thead>
-      <tr>
-        <th scope="col">{S.profilePanels.thTeammate}</th>
-        <th scope="col" class="num" title={defs.get(WITH)?.doc}>{S.profilePanels.thWinWith}</th>
-        <th scope="col" class="num" title={defs.get(WITHOUT)?.doc}>{S.profilePanels.thWinWithout}</th>
-        <th scope="col" class="num" title={S.profilePanels.diffTitle}>{S.profilePanels.thWinDiff}</th>
-        <th scope="col" class="num" title={defs.get(TOGETHER)?.doc}>{S.profilePanels.thMatchesTogether}</th>
-      </tr>
-    </thead>
-    <tbody>
-      {#each teammates as sid (sid)}
-        {@const d = diffOf(sid)}
+  <div class="table-scroll">
+    <table class="data-table">
+      <thead>
         <tr>
-          <td title={sid}>{nameOf(sid) || DASH}</td>
-          <MetricTd pres={cellFor(WITH, sid)} format={cellFormat(WITH)} chip={sweep.chip(defs.get(WITH))} />
-          <MetricTd pres={cellFor(WITHOUT, sid)} format={cellFormat(WITHOUT)} chip={sweep.chip(defs.get(WITHOUT))} />
-          <td class="num" title={S.profilePanels.diffTitle}>
-            {#if d == null}{DASH}{:else}<span class={toneOf(d)}>{signed(d)} {S.profilePanels.diffUnit}</span>{/if}
-          </td>
-          <MetricTd pres={cellFor(TOGETHER, sid)} format={cellFormat(TOGETHER)} chip={sweep.chip(defs.get(TOGETHER))} />
+          <th scope="col">{S.profilePanels.thTeammate}</th>
+          <th scope="col" class="num" title={defs.get(WITH)?.doc}>{S.profilePanels.thWinWith}</th>
+          <th scope="col" class="num" title={defs.get(WITHOUT)?.doc}>{S.profilePanels.thWinWithout}</th>
+          <th scope="col" class="num" title={S.profilePanels.diffTitle}>{S.profilePanels.thWinDiff}</th>
+          <th scope="col" class="num" title={defs.get(TOGETHER)?.doc}>{S.profilePanels.thMatchesTogether}</th>
         </tr>
-      {:else}
-        <EmptyTableRow colspan={5} {empty} text={S.profilePanels.noTeammates} chip={sweep.chip(empty?.def)} />
-      {/each}
-    </tbody>
-  </table>
+      </thead>
+      <tbody>
+        {#each teammates as sid (sid)}
+          {@const d = diffOf(sid)}
+          <tr>
+            <td title={sid}>{nameOf(sid) || DASH}</td>
+            <MetricTd pres={cellFor(WITH, sid)} format={cellFormat(WITH)} chip={sweep.chip(defs.get(WITH))} />
+            <MetricTd pres={cellFor(WITHOUT, sid)} format={cellFormat(WITHOUT)} chip={sweep.chip(defs.get(WITHOUT))} />
+            <td class="num" title={S.profilePanels.diffTitle}>
+              {#if d == null}{DASH}{:else}<span class={toneOf(d)}>{signed(d)} {S.profilePanels.diffUnit}</span>{/if}
+            </td>
+            <MetricTd pres={cellFor(TOGETHER, sid)} format={cellFormat(TOGETHER)} chip={sweep.chip(defs.get(TOGETHER))} />
+          </tr>
+        {:else}
+          <EmptyTableRow colspan={5} {empty} text={S.profilePanels.noTeammates} chip={sweep.chip(empty?.def)} />
+        {/each}
+      </tbody>
+    </table>
+  </div>
 </div>

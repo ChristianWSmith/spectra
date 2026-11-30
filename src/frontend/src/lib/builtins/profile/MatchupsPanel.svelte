@@ -50,26 +50,28 @@
 
 <div>
   <h2>{S.profilePanels.matchupsHeading}</h2>
-  <table class="data-table">
-    <thead>
-      <tr>
-        <th scope="col">{S.profilePanels.thOpponent}</th>
-        <th scope="col" class="num" title={defs.get(KILLS)?.doc}>{S.profilePanels.thKillsOf}</th>
-        <th scope="col" class="num" title={defs.get(DEATHS)?.doc}>{S.profilePanels.thDeathsTo}</th>
-        <th scope="col" class="num" title={defs.get(KD)?.doc}>{S.profilePanels.thMatchupKd}</th>
-      </tr>
-    </thead>
-    <tbody>
-      {#each opponents as sid (sid)}
+  <div class="table-scroll">
+    <table class="data-table">
+      <thead>
         <tr>
-          <td title={sid}>{nameOf(sid) || DASH}</td>
-          {#each SEEDS as name (name)}
-            <MetricTd pres={cellFor(name, sid)} format={cellFormat(name)} chip={sweep.chip(defs.get(name))} />
-          {/each}
+          <th scope="col">{S.profilePanels.thOpponent}</th>
+          <th scope="col" class="num" title={defs.get(KILLS)?.doc}>{S.profilePanels.thKillsOf}</th>
+          <th scope="col" class="num" title={defs.get(DEATHS)?.doc}>{S.profilePanels.thDeathsTo}</th>
+          <th scope="col" class="num" title={defs.get(KD)?.doc}>{S.profilePanels.thMatchupKd}</th>
         </tr>
-      {:else}
-        <EmptyTableRow colspan={4} {empty} text={S.profilePanels.noMatchups} chip={sweep.chip(empty?.def)} />
-      {/each}
-    </tbody>
-  </table>
+      </thead>
+      <tbody>
+        {#each opponents as sid (sid)}
+          <tr>
+            <td title={sid}>{nameOf(sid) || DASH}</td>
+            {#each SEEDS as name (name)}
+              <MetricTd pres={cellFor(name, sid)} format={cellFormat(name)} chip={sweep.chip(defs.get(name))} />
+            {/each}
+          </tr>
+        {:else}
+          <EmptyTableRow colspan={4} {empty} text={S.profilePanels.noMatchups} chip={sweep.chip(empty?.def)} />
+        {/each}
+      </tbody>
+    </table>
+  </div>
 </div>

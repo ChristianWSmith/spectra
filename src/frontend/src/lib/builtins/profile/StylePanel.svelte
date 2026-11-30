@@ -85,39 +85,41 @@
 
 <div class="prof-style">
   <h2>{S.profilePanels.styleHeading}</h2>
-  <table class="data-table">
-    <thead>
-      <tr>
-        <th scope="col">{S.profilePanels.thStyleMetric}</th>
-        <th scope="col" class="num">{S.profilePanels.thStyleValue}</th>
-        <th scope="col" class="num">{S.profilePanels.thStyleBaseline}</th>
-      </tr>
-    </thead>
-    <tbody>
-      {#each GROUPS as group (group.key)}
-        <tr class="prof-style-group">
-          <th scope="colgroup" colspan="3">{group.label}</th>
+  <div class="table-scroll">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th scope="col">{S.profilePanels.thStyleMetric}</th>
+          <th scope="col" class="num">{S.profilePanels.thStyleValue}</th>
+          <th scope="col" class="num">{S.profilePanels.thStyleBaseline}</th>
         </tr>
-        {#each group.rows as row (row.name)}
-          {@const base = baselineOf(row.name)}
-          <tr>
-            <td title={defs.get(row.name)?.doc}>
-              {defs.get(row.name)?.title || row.name}
-              <span class="muted prof-style-basis">{row.basis}</span>
-            </td>
-            <MetricTd pres={cellFor(row.name, '')} format={cellFormat(row.name)} />
-            <td class="num">
-              {#if base.delta !== null}
-                <span class={base.tone ? `cmp-${base.tone}` : ''}>{base.text}</span>
-              {:else}
-                <span class="muted">{S.profilePanels.styleNoBaseline}</span>
-              {/if}
-            </td>
+      </thead>
+      <tbody>
+        {#each GROUPS as group (group.key)}
+          <tr class="prof-style-group">
+            <th scope="colgroup" colspan="3">{group.label}</th>
           </tr>
+          {#each group.rows as row (row.name)}
+            {@const base = baselineOf(row.name)}
+            <tr>
+              <td title={defs.get(row.name)?.doc}>
+                {defs.get(row.name)?.title || row.name}
+                <span class="muted prof-style-basis">{row.basis}</span>
+              </td>
+              <MetricTd pres={cellFor(row.name, '')} format={cellFormat(row.name)} />
+              <td class="num">
+                {#if base.delta !== null}
+                  <span class={base.tone ? `cmp-${base.tone}` : ''}>{base.text}</span>
+                {:else}
+                  <span class="muted">{S.profilePanels.styleNoBaseline}</span>
+                {/if}
+              </td>
+            </tr>
+          {/each}
         {/each}
-      {/each}
-    </tbody>
-  </table>
+      </tbody>
+    </table>
+  </div>
   <p class="muted">{basisText}</p>
 </div>
 

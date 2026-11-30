@@ -66,34 +66,36 @@
 
 <div>
   <h2>{S.profiles.weaponsPrefix}<span class="muted">{S.profiles.topPrefix}{weapons.length})</span></h2>
-  <table class="data-table">
-    <thead>
-      <tr>
-        <th scope="col">{S.profiles.thWeapon}</th>
-        <th scope="col" class="num" title={defs.get('weapon_kills')?.doc}>{S.profiles.thKills}</th>
-        <th scope="col" class="num" title={defs.get('weapon_damage')?.doc}>{S.profiles.thDamage}</th>
-        <th scope="col" class="num" title={defs.get('weapon_headshots')?.doc}>{S.profiles.colHsHead}</th>
-        {#each HIT_GROUPS as [, label] (label)}
-          <th scope="col" class="num" title={defs.get(HIT)?.doc}>{label}</th>
-        {/each}
-      </tr>
-    </thead>
-    <tbody>
-      {#each weapons as w (w.weapon)}
+  <div class="table-scroll">
+    <table class="data-table">
+      <thead>
         <tr>
-          <td class="mono">{w.weapon}</td>
-          {#each SEEDS as name (name)}
-            {@const p = cellFor(name, w.weapon)}
-            <MetricTd pres={p} format={(v) => fmtInt(v)} chip={sweep.chip(defs.get(name))} />
-          {/each}
-          {#each HIT_GROUPS as [group] (group)}
-            {@const dim = hitDims.get(w.weapon)?.get(group) ?? ''}
-            <MetricTd pres={cellFor(HIT, dim)} format={fmtPercent} chip={sweep.chip(defs.get(HIT))} />
+          <th scope="col">{S.profiles.thWeapon}</th>
+          <th scope="col" class="num" title={defs.get('weapon_kills')?.doc}>{S.profiles.thKills}</th>
+          <th scope="col" class="num" title={defs.get('weapon_damage')?.doc}>{S.profiles.thDamage}</th>
+          <th scope="col" class="num" title={defs.get('weapon_headshots')?.doc}>{S.profiles.colHsHead}</th>
+          {#each HIT_GROUPS as [, label] (label)}
+            <th scope="col" class="num" title={defs.get(HIT)?.doc}>{label}</th>
           {/each}
         </tr>
-      {:else}
-        <EmptyTableRow colspan={COLSPAN} {empty} text={S.profiles.noWeapons} chip={sweep.chip(empty?.def)} />
-      {/each}
-    </tbody>
-  </table>
+      </thead>
+      <tbody>
+        {#each weapons as w (w.weapon)}
+          <tr>
+            <td class="mono">{w.weapon}</td>
+            {#each SEEDS as name (name)}
+              {@const p = cellFor(name, w.weapon)}
+              <MetricTd pres={p} format={(v) => fmtInt(v)} chip={sweep.chip(defs.get(name))} />
+            {/each}
+            {#each HIT_GROUPS as [group] (group)}
+              {@const dim = hitDims.get(w.weapon)?.get(group) ?? ''}
+              <MetricTd pres={cellFor(HIT, dim)} format={fmtPercent} chip={sweep.chip(defs.get(HIT))} />
+            {/each}
+          </tr>
+        {:else}
+          <EmptyTableRow colspan={COLSPAN} {empty} text={S.profiles.noWeapons} chip={sweep.chip(empty?.def)} />
+        {/each}
+      </tbody>
+    </table>
+  </div>
 </div>
