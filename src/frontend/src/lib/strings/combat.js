@@ -105,6 +105,7 @@ export const combat = {
   duelsHeading: "Duels",
   duelGridViewAria: "Duel grid view",
   openingsHeading: "Openings",
+  teamOpeningKills: "Opening kills",
   thOpeningAttemptRate: "Opening attempt rate %",
   thOpeningAttemptRateShort: "Opening rate %",
   thOpeningSuccessRate: "Opening success rate %",
