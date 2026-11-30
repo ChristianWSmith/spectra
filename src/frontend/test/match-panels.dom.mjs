@@ -1279,20 +1279,24 @@ check('DESIGN 11: focusable rows, interactive chips and chart points have a --fo
   /button\.chip:focus-visible \{[^}]*var\(--focus\)/.test(styleCss) &&
   /\.econ-hit:focus-visible \{[^}]*var\(--focus\)/.test(styleCss));
 
-// --- R. the round-events grid: one row per player, one column per round, the dash for a missing round ---------
+// --- R. the round-events grid (transposed, R-GRID): one row per round, one column per player, the dash for a missing round ---
 console.log('R. the round-events grid (match 7)');
 const ROUND_GRID_SOURCE = readFileSync(resolve('src/lib/builtins/match/RoundGrid.svelte'), 'utf8');
 root = await mountPanel({ source: ROUND_GRID_SOURCE, context: MATCH, props: BACK });
-const roundGridHeads = [...root.querySelectorAll('thead th')].map((th) => text(th));
+const roundGridHeadRow = [...root.querySelectorAll('thead tr:last-child th')].map((th) => text(th));
+const roundGridTeamHeads = [...root.querySelectorAll('thead tr.team-head th[colspan]')];
 check('R: the grid heading is the round-events heading', text(root.querySelector('h2')) === 'Round events', text(root.querySelector('h2')));
-check('R: one column per round, after the name column', JSON.stringify(roundGridHeads) === JSON.stringify(['Name', '1', '2', '3']), JSON.stringify(roundGridHeads));
+check('R: one column per player, in team order CT, T, no side (the bot left out), after the round column',
+  JSON.stringify(roundGridHeadRow) === JSON.stringify(['Alpha', 'Bravo', 'Charlie', 'Delta', 'Echo']), JSON.stringify(roundGridHeadRow));
+check('R: the round column is the first header cell, labelled Round', text(root.querySelector('thead tr.team-head th')) === 'Round', text(root.querySelector('thead tr.team-head th')));
+check('R: one row per round, in round order', JSON.stringify([...root.querySelectorAll('tr.round-grid-row > th')].map((th) => text(th))) === JSON.stringify(['1', '2', '3']));
 const roundGridRows = [...root.querySelectorAll('tr.round-grid-row')];
-check('R: one row per player (the bot left out), in team order CT, T, no side',
-  roundGridRows.length === 5 && JSON.stringify(roundGridRows.map((tr) => text(tr.children[0]))) === JSON.stringify(['Alpha', 'Bravo', 'Charlie', 'Delta', 'Echo']),
-  JSON.stringify(roundGridRows.map((tr) => text(tr.children[0]))));
-check('R: every player row has one cell per round', roundGridRows.every((tr) => tr.children.length === 4), String(roundGridRows.map((tr) => tr.children.length)));
-check('R: the team groups are three headers (CT, T, no side)', root.querySelectorAll('tr.team-head').length === 3, String(root.querySelectorAll('tr.team-head').length));
-const roundGridCell = (player, round) => roundGridRows.find((tr) => text(tr.children[0]) === player).children[round];
+check('R: every round row has the round cell, then one cell per player', roundGridRows.every((tr) => tr.children.length === 6), String(roundGridRows.map((tr) => tr.children.length)));
+check('R: the team groups are three column headers (CT, T, no side), spanning the five players',
+  roundGridTeamHeads.length === 3 && roundGridTeamHeads.reduce((n, th) => n + Number(th.getAttribute('colspan')), 0) === 5,
+  String(roundGridTeamHeads.map((th) => th.getAttribute('colspan'))));
+// a cell: the round's row, the player's column (the round cell is column 0, so the player index plus one)
+const roundGridCell = (player, round) => roundGridRows.find((tr) => text(tr.children[0]) === String(round)).children[roundGridHeadRow.indexOf(player) + 1];
 check('R: a stored damage shows as its value, with the kills, assists and deaths of that round',
   text(roundGridCell('Alpha', 1).querySelector('.round-dmg')) === '80' && text(roundGridCell('Alpha', 1).querySelector('.round-marks')) === 'K 2 A 0 D 1',
   text(roundGridCell('Alpha', 1).querySelector('.round-marks')));
