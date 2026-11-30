@@ -1284,6 +1284,12 @@ var builtinSeed = []struct {
 		rows:           8, wantAll: 0,
 	},
 	{
+		name: "career_team_flash_rate", expr: "SELECT :steam_id AS subject_key, '' AS dim, 1.0 * (SELECT CASE WHEN COUNT(*) = COUNT(value) THEN SUM(value) END FROM metric('team_flashes')) / NULLIF((SELECT CASE WHEN COUNT(*) = COUNT(value) THEN SUM(value) END FROM metric('flashes_thrown')), 0) AS value WHERE EXISTS (SELECT 1 FROM metric('flashes_thrown'))",
+		scope: "profile", format: "float2", shortName: "",
+		interpretation: "0 for each of the eight humans",
+		rows:           8, wantAll: 0,
+	},
+	{
 		name: "career_enemies_blinded_per_flash", expr: "SELECT :steam_id AS subject_key, '' AS dim, 1.0 * (SELECT CASE WHEN COUNT(*) = COUNT(value) THEN SUM(value) END FROM metric('match_enemies_blinded')) / NULLIF((SELECT CASE WHEN COUNT(*) = COUNT(value) THEN SUM(value) END FROM metric('flashes_thrown')), 0) AS value WHERE EXISTS (SELECT 1 FROM metric('flashes_thrown'))",
 		scope: "profile", format: "float2", shortName: "",
 		interpretation: "0 for each of the eight humans",
