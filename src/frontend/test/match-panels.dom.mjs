@@ -578,14 +578,14 @@ const toggleColumn = async (r, label, on) => {
   await settle(6);
 };
 check('the default columns, in the default order: name, score, the core metrics; no team column',
-  JSON.stringify(hs) === JSON.stringify(['Name', 'Player score', 'K', 'D', 'DMG', 'MVPs', 'A', 'ADR', 'KAST%', 'HS%', '+/-']),
+  JSON.stringify(hs) === JSON.stringify(['Name', 'Player score', 'K', 'D', 'DMG', 'MVPs', 'A', 'ADR', 'KAST %', 'HS %', '+/-']),
   JSON.stringify(hs));
 let rows = tableRows(root);
 check('one row per human player in team blocks (CT, T, no side), kills first in a block, the bot left out',
   rows.map((r) => r[0]).join('|') === 'Alpha|Bravo|Charlie|Delta|Echo', rows.map((r) => r[0]).join('|'));
 const alpha = rows[0];
 check('Alpha row: score and the stored values',
-  alpha[hs.indexOf('Player score')] === '31' && alpha[hs.indexOf('K')] === '20' && alpha[hs.indexOf('DMG')] === '1,800' && alpha[hs.indexOf('KAST%')] === '75%',
+  alpha[hs.indexOf('Player score')] === '31' && alpha[hs.indexOf('K')] === '20' && alpha[hs.indexOf('DMG')] === '1,800' && alpha[hs.indexOf('KAST %')] === '75%',
   JSON.stringify(alpha));
 check('the team is the block header, not a column: the T block is named by the synthesized team',
   [...root.querySelectorAll('tbody.team-block tr.team-head')].map((tr) => text(tr))[1].startsWith('team_Charlie'),
@@ -600,7 +600,7 @@ await toggleColumn(root, 'Trade', true);
 const hs2 = headers(root);
 rows = tableRows(root);
 check('the Columns control shows the metric it names, in its place in the order',
-  JSON.stringify(hs2) === JSON.stringify(['Name', 'Player score', 'K', 'D', 'DMG', 'MVPs', 'A', 'ADR', 'KAST%', 'HS%', 'K/D', 'KDA', '+/-', '4K', 'Trade']),
+  JSON.stringify(hs2) === JSON.stringify(['Name', 'Player score', 'K', 'D', 'DMG', 'MVPs', 'A', 'ADR', 'KAST %', 'HS %', 'K/D', 'KDA', '+/-', '4K', 'Trade']),
   JSON.stringify(hs2));
 check('a shown column keeps its stored value: Alpha K/D and KDA', rows[0][hs2.indexOf('K/D')] === '2.00' && rows[0][hs2.indexOf('KDA')] === '2.30', JSON.stringify(rows[0]));
 check('a zero is shown as 0, not a dash (Alpha four_k)', rows[0][hs2.indexOf('4K')] === '0', rows[0][hs2.indexOf('4K')]);
@@ -609,7 +609,7 @@ await toggleColumn(root, 'K/D', false);
 await toggleColumn(root, 'KDA', false);
 await toggleColumn(root, '4K', false);
 await toggleColumn(root, 'Trade', false);
-check('unticking a column hides it again', JSON.stringify(headers(root)) === JSON.stringify(['Name', 'Player score', 'K', 'D', 'DMG', 'MVPs', 'A', 'ADR', 'KAST%', 'HS%', '+/-']), JSON.stringify(headers(root)));
+check('unticking a column hides it again', JSON.stringify(headers(root)) === JSON.stringify(['Name', 'Player score', 'K', 'D', 'DMG', 'MVPs', 'A', 'ADR', 'KAST %', 'HS %', '+/-']), JSON.stringify(headers(root)));
 
 // --- D. sorting by a header ---------------------------------------------------------
 console.log('D. header sort');
@@ -1123,7 +1123,7 @@ root = await mountPanel({ source: AIM_SOURCE, context: MATCH, props: BACK });
 const aimMain = root.querySelector('table.aim-table');
 const aimSub = root.querySelector('table.aim-weapon-table');
 const AIM_TEAM_HEADS = ['Alpha Squad', 'team_Charlie'];
-const AIM_COLS = ['Engagements', 'Time to damage (ms)', 'Time to kill (ms)', 'Time to first shot (ms)', 'Crosshair placement (median)', 'Spray accuracy', 'Accuracy', 'Head accuracy'];
+const AIM_COLS = ['Engagements', 'Time to damage (ms)', 'Time to kill (ms)', 'Time to first shot (ms)', 'Crosshair placement (median)', 'Spray accuracy %', 'Accuracy %', 'Head accuracy %'];
 check('the aim columns are in the table, in order after Name',
   JSON.stringify(headers(aimMain)) === JSON.stringify(['Name', ...AIM_COLS]), JSON.stringify(headers(aimMain)));
 const aimRows = tableRows(aimMain);
@@ -1143,8 +1143,8 @@ check('time to damage is lower-is-better: the lowest is marked (Charlie, 300)', 
 check('time to kill is lower-is-better: the lowest is marked (Charlie, 850)', aimBest('Time to kill (ms)') === 'Charlie', aimBest('Time to kill (ms)'));
 check('time to first shot is lower-is-better: the lowest is marked (Bravo, 380)', aimBest('Time to first shot (ms)') === 'Bravo', aimBest('Time to first shot (ms)'));
 check('crosshair placement is lower-is-better: the lowest is marked (Charlie, 3.2)', aimBest('Crosshair placement (median)') === 'Charlie', aimBest('Crosshair placement (median)'));
-check('spray accuracy is higher-is-better: the highest is marked, and the tie marks both (Alpha, Charlie)', aimBest('Spray accuracy') === 'Alpha|Charlie', aimBest('Spray accuracy'));
-check('accuracy and head accuracy: the highest is marked (Alpha)', aimBest('Accuracy') === 'Alpha' && aimBest('Head accuracy') === 'Alpha', aimBest('Accuracy') + ' ' + aimBest('Head accuracy'));
+check('spray accuracy is higher-is-better: the highest is marked, and the tie marks both (Alpha, Charlie)', aimBest('Spray accuracy %') === 'Alpha|Charlie', aimBest('Spray accuracy %'));
+check('accuracy and head accuracy: the highest is marked (Alpha)', aimBest('Accuracy %') === 'Alpha' && aimBest('Head accuracy %') === 'Alpha', aimBest('Accuracy %') + ' ' + aimBest('Head accuracy %'));
 check('engagements has no favourable direction: no mark', aimBest('Engagements') === '', aimBest('Engagements'));
 check('the aim table carries eight best marks in all (two on the spray tie)', aimMain.querySelectorAll('tbody td.best').length === 8, String(aimMain.querySelectorAll('tbody td.best').length));
 check('the stored value formula is the header tooltip', [...aimMain.querySelectorAll('thead th')][2].title === 'Formula of match_aim_ttd_ms', [...aimMain.querySelectorAll('thead th')][2].title);
@@ -1227,7 +1227,7 @@ check('one table, five columns (zone, four metrics)',
   root.querySelectorAll('table').length === 1 && root.querySelectorAll('thead th').length === 5,
   String(root.querySelectorAll('thead th').length));
 check('the header row: Zone, then the four metric columns, each with its formula as tooltip',
-  JSON.stringify(headRow()[0]) === JSON.stringify(['Zone', 'Kills', 'Deaths', 'K/D', 'Share of events']) &&
+  JSON.stringify(headRow()[0]) === JSON.stringify(['Zone', 'Kills', 'Deaths', 'K/D', 'Share of events %']) &&
   root.querySelectorAll('thead th')[2].title === 'Formula of match_zone_deaths',
   JSON.stringify(headRow()));
 check('the player defaults to the first in roster order (Alpha), named in the summary heading', summaryHead() === 'Zone values: Alpha', summaryHead());
