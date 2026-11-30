@@ -1632,7 +1632,7 @@ console.log('N. the split tables render the five-state cells — fresh numbers b
     mount(profileMod.default, { target: host, props: { steamId: '76561198000000001', nav: () => {}, query: { tab } } });
     await sleep(140);
     const labelsOf = (sel) => [...host.querySelectorAll(sel)].map((b) => b.textContent.trim());
-    const top = labelsOf('nav.tabs [role="tab"]');
+    const top = labelsOf('div.tabs [role="tab"]');
     const subs = labelsOf('.subtabs [role="tab"]');
     document.body.removeChild(host);
     return { top, subs };

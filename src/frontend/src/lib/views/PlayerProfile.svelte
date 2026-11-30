@@ -177,7 +177,7 @@
   {/if}
 
   {#if steamId && !profileError}
-    <nav class="tabs" role="tablist" aria-label={S.profiles.tabsLabel}>
+    <div class="tabs" role="tablist" aria-label={S.profiles.tabsLabel}>
       {#each PROFILE_TABS as t (t.key)}
         <button
           type="button"
@@ -191,7 +191,7 @@
           onclick={() => setTab(t.key)}>{t.label}</button
         >
       {/each}
-    </nav>
+    </div>
     <div class="prof-tabpanel" id="prof-tabpanel" role="tabpanel" aria-labelledby="prof-tab-{tab}">
       <!-- The Profile view: the placed component(s) when the user has used one as
            their profile view, else the default Profile component, mounted with the
