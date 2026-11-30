@@ -990,16 +990,16 @@ check('duels: the view toggle names the three views, the kill matrix pressed by 
   pressedView() === 0,
   JSON.stringify(duelButtons().map((b) => text(b))) + ' pressed ' + pressedView());
 check('the openings table has the stored rate and partitioned columns',
-  JSON.stringify(headers(openTable)) === JSON.stringify(['Name', 'Team', 'Opening attempt rate', 'Success rate', 'Death rate', 'Opening traded death rate', 'Most killed', 'Most died to', 'Best weapon']),
+  JSON.stringify(headers(openTable)) === JSON.stringify(['Name', 'Team', 'Opening attempt rate', 'Success rate', 'Death rate', 'Opening traded death rate', 'CT attempts', 'CT deaths', 'T attempts', 'T deaths', 'Most killed', 'Most died to', 'Best weapon']),
   JSON.stringify(headers(openTable)));
 const openRows = [...openTable.querySelectorAll('tbody tr:not(.team-head)')].map((tr) => [...tr.children].map((td) => text(td)));
 check('openings: one row per human player (CT, T, no side), the stored rates, the traded-death rate, the partitioned names with counts (most died to: a tie gives both killers), dashes where none',
   JSON.stringify(openRows) === JSON.stringify([
-    ['Alpha', 'Alpha Squad', '50%', '60%', '25%', '50%', 'Charlie (2)', 'Charlie (1), Delta (1)', 'ak47 (2)'],
-    ['Bravo', 'Alpha Squad', '25%', '0%', '50%', '0%', '—', 'Alpha (1)', '—'],
-    ['Charlie', 'team_Charlie', '40%', '50%', '25%', '—', 'Alpha (1), Delta (1)', 'Bravo (2)', 'ak47 (1)'],
-    ['Delta', 'team_Charlie', '—', '—', '—', '—', '—', '—', '—'],
-    ['Echo', '—', '—', '—', '—', '—', '—', '—', '—'],
+    ['Alpha', 'Alpha Squad', '50%', '60%', '25%', '50%', '3', '1', '2', '—', 'Charlie (2)', 'Charlie (1), Delta (1)', 'ak47 (2)'],
+    ['Bravo', 'Alpha Squad', '25%', '0%', '50%', '0%', '1', '2', '—', '2', '—', 'Alpha (1)', '—'],
+    ['Charlie', 'team_Charlie', '40%', '50%', '25%', '—', '—', '1', '4', '—', 'Alpha (1), Delta (1)', 'Bravo (2)', 'ak47 (1)'],
+    ['Delta', 'team_Charlie', '—', '—', '—', '—', '—', '—', '—', '—', '—', '—', '—'],
+    ['Echo', '—', '—', '—', '—', '—', '—', '—', '—', '—', '—', '—', '—'],
   ]), JSON.stringify(openRows));
 
 // The openings by side: two rows per player (CT, then T), the stored attempts and deaths, a dash where absent.

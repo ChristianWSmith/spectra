@@ -114,6 +114,8 @@ export const combat = {
   thSide: "Side",
   thOpeningAttempts: "Attempts",
   thOpeningDeaths: "Deaths",
+  thSideAttempts: "{side} attempts",
+  thSideDeaths: "{side} deaths",
   pairShareHeading: "Share of deaths by killer",
   nameCount: "{name} ({n})",
   countJoin: ", ",

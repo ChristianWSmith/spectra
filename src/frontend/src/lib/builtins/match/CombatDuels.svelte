@@ -136,6 +136,10 @@
             {#each RATES as c (c.metric)}
               <th scope="col" class="num" title={data.rateUnits.get(c.metric).doc || c.metric}>{c.label}</th>
             {/each}
+            {#each SIDES as s (s.key)}
+              <th scope="col" class="num" title={data.sideUnits.get(SIDE_METRICS[0]).doc || SIDE_METRICS[0]}>{S.fill(S.combat.thSideAttempts, { side: s.label })}</th>
+              <th scope="col" class="num" title={data.sideUnits.get(SIDE_METRICS[1]).doc || SIDE_METRICS[1]}>{S.fill(S.combat.thSideDeaths, { side: s.label })}</th>
+            {/each}
             {#each PARTS as c (c.metric)}
               <th scope="col" title={data.partUnits.get(c.metric).doc || c.metric}>{c.label}</th>
             {/each}
@@ -158,6 +162,10 @@
               {#each RATES as c (c.metric)}
                 {@const u = data.rateUnits.get(c.metric)}
                 <MetricTd pres={matchPres(u, p.steam)} format={(v) => fmtMetric(v, 'percent')} words={STATE_WORD} title={u.error} />
+              {/each}
+              {#each SIDES as s (s.key)}
+                <MetricTd pres={dimPres(data.sideUnits.get(SIDE_METRICS[0]), p.steam, s.key)} format={(v) => fmtMetric(v, 'int')} words={STATE_WORD} title={data.sideUnits.get(SIDE_METRICS[0]).error} />
+                <MetricTd pres={dimPres(data.sideUnits.get(SIDE_METRICS[1]), p.steam, s.key)} format={(v) => fmtMetric(v, 'int')} words={STATE_WORD} title={data.sideUnits.get(SIDE_METRICS[1]).error} />
               {/each}
               {#each PARTS as c (c.metric)}
                 <td>{partText(c.metric, p.steam)}</td>
