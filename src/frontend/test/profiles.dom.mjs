@@ -1469,8 +1469,8 @@ console.log('N. the split tables render the five-state cells — fresh numbers b
   document.body.appendChild(combatTarget);
   mount(profileMod.default, { target: combatTarget, props: { steamId: '76561198000000001', nav: () => {}, query: { tab: 'combat' } } });
   await sleep(140);
-  // R-SUB: a profile tab shows two panels at most. Combat and Matches hold sub-tabs; Maps sits
-  // with History on the Matches sub-tab (the default one), so it mounts on the Matches tab.
+  // R-SUB: a profile tab shows one panel per sub-tab. Matches holds History, Maps and Records;
+  // History is the default, so Maps mounts only once its own sub-tab is selected.
   const matchesTarget = document.createElement('div');
   document.body.appendChild(matchesTarget);
   mount(profileMod.default, { target: matchesTarget, props: { steamId: '76561198000000001', nav: () => {}, query: { tab: 'matches' } } });
@@ -1524,6 +1524,18 @@ console.log('N. the split tables render the five-state cells — fresh numbers b
     kastChip ? `class=${kastChip.className}` : 'no chip in the KAST cell',
   );
 
+  const headingsOf = (root) => [...root.querySelectorAll('section h2')].map((h) => h.textContent.trim());
+  check(
+    'matches: the default History sub-tab does not mount the Maps panel (Maps is its own sub-tab)',
+    !headingsOf(matchesTarget).includes('Maps'),
+    JSON.stringify(headingsOf(matchesTarget)),
+  );
+  await clickSub(matchesTarget, 'Maps');
+  check(
+    'matches: selecting the Maps sub-tab mounts the Maps panel',
+    headingsOf(matchesTarget).includes('Maps'),
+    JSON.stringify(headingsOf(matchesTarget)),
+  );
   const maps = [...matchesTarget.querySelectorAll('section')].find((s) => (s.querySelector('h2')?.textContent || '').includes('Maps'))?.querySelector('table');
   const mapsCell = maps?.querySelector('tbody tr td');
   check(
@@ -1630,7 +1642,7 @@ console.log('N. the split tables render the five-state cells — fresh numbers b
     combat: ['Aim', 'Weapons', 'Utility', 'Trades', 'Openings', 'Clutches'],
     playstyle: ['Style', 'Sides', 'Economy'],
     others: ['Teammates', 'Opponents'],
-    matches: ['History', 'Records'],
+    matches: ['History', 'Maps', 'Records'],
   };
   const topOk = JSON.stringify((await treeOf('overview')).top) === JSON.stringify(TOP);
   check('the Profile tab strip is Overview, Combat, Playstyle, Others, Matches, Reports (R-G)', topOk, JSON.stringify((await treeOf('overview')).top));
