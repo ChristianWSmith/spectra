@@ -197,6 +197,11 @@ writeFileSync(
   join(dir, 'components', 'zonefootprint.js'),
   readFileSync('src/lib/components/zonefootprint.js', 'utf8'),
 );
+// zoneunion.js: the union outline HeatmapLayer draws for a merged zone group.
+writeFileSync(
+  join(dir, 'components', 'zoneunion.js'),
+  readFileSync('src/lib/components/zoneunion.js', 'utf8'),
+);
 // heatkinds.js is HeatmapLayer's drill predicate (heatRegionTakesBBox);
 // heatselect.js is its pointer/selection math — both plain ESM with no
 // further app imports beyond heatkinds' own chain (replay/landmarks.js →

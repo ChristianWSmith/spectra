@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { zoneOutlines, zonesInBand } from './zonefootprint.js';
+import { zoneOutlines, zonesInBand, groupZones, polyArea } from './zonefootprint.js';
 
 const square = [[0, 0], [10, 0], [10, 10], [0, 10]];
 
@@ -51,4 +51,72 @@ test('zonesInBand keeps zones on the floor band and zones without a Z', () => {
   ];
   assert.deepEqual(zonesInBand(zones, 100, 500).map((z) => z.label), ['upper', 'noz']);
   assert.equal(zonesInBand(zones, null, null).length, 3);
+});
+
+test('zoneOutlines carries the place name apart from the label', () => {
+  const out = zoneOutlines({ places: [{ name: 'T Start', label: 'T Spawn', planes: [[1, 0, 0, 1]], footprint: square, centroid: [5, 5, 0] }] });
+  assert.equal(out.zones[0].name, 'T Start');
+  assert.equal(out.zones[0].label, 'T Spawn');
+});
+
+test('groupZones merges same-name pieces that touch, across floors, in first-seen order', () => {
+  const zones = [
+    { name: 'T Start', label: 'T Start', cz: 0, poly: square, cx: 5, cy: 5 },
+    { name: 'Pit', label: 'Pit', cz: 0, poly: [[30, 30], [40, 30], [40, 40], [30, 40]], cx: 35, cy: 35 },
+    { name: 'T Start', label: 'T Start 2', cz: 300, poly: [[10, 0], [20, 0], [20, 10], [10, 10]], cx: 15, cy: 5 },
+  ];
+  const groups = groupZones(zones);
+  assert.equal(groups.length, 2);
+  assert.deepEqual(groups[0].pieces.map((z) => z.label), ['T Start', 'T Start 2']);
+  assert.deepEqual(groups[1].pieces.map((z) => z.label), ['Pit']);
+});
+
+test('groupZones keeps same-name pieces that do not meet as separate groups', () => {
+  const zones = [
+    { name: 'Mid', label: 'Mid', cz: 0, poly: square, cx: 5, cy: 5 },
+    { name: 'Mid', label: 'Mid', cz: 0, poly: [[50, 50], [60, 50], [60, 60], [50, 60]], cx: 55, cy: 55 },
+  ];
+  assert.equal(groupZones(zones).length, 2);
+});
+
+test('groupZones keys on the name, not the label', () => {
+  const zones = [
+    { name: 'A', label: 'Shared', cz: null, poly: square, cx: 0, cy: 0 },
+    { name: 'B', label: 'Shared', cz: null, poly: square, cx: 0, cy: 0 },
+  ];
+  assert.equal(groupZones(zones).length, 2);
+});
+
+test('groupZones keeps a zone without a name as a group of its own', () => {
+  const zones = [
+    { name: '', label: 'x', cz: null, poly: square, cx: 0, cy: 0 },
+    { name: '', label: 'x', cz: null, poly: square, cx: 0, cy: 0 },
+  ];
+  assert.equal(groupZones(zones).length, 2);
+});
+
+test('a group is tinted and labelled by its first in-band piece', () => {
+  const zones = [
+    { name: 'T Start', label: 'T Start', cz: 0, poly: square, cx: 5, cy: 5 },
+    { name: 'T Start', label: 'T Start (upper)', cz: 300, poly: square, cx: 6, cy: 6 },
+  ];
+  const [g] = groupZones(zones);
+  assert.equal(g.label, 'T Start');
+});
+
+test('a group is anchored at the centroid of its largest piece by area', () => {
+  const small = [[20, 10], [22, 10], [22, 12], [20, 12]];
+  const big = [[10, 10], [20, 10], [20, 20], [10, 20]];
+  const zones = [
+    { name: 'Mid', label: 'Mid', cz: 0, poly: small, cx: 21, cy: 11 },
+    { name: 'Mid', label: 'Mid', cz: 0, poly: big, cx: 15, cy: 15 },
+  ];
+  const [g] = groupZones(zones);
+  assert.deepEqual([g.cx, g.cy], [15, 15]);
+});
+
+test('polyArea is the absolute area of an outline', () => {
+  assert.equal(polyArea(square), 100);
+  assert.equal(polyArea([[0, 0], [0, 10], [10, 10], [10, 0]]), 100);
+  assert.equal(polyArea([[0, 0], [4, 0], [0, 3]]), 6);
 });

@@ -1,6 +1,7 @@
 <script>
   import { makeTransform } from './mapxform.js';
-  import { zoneOutlines, zonesInBand } from './zonefootprint.js';
+  import { zoneOutlines, zonesInBand, groupZones } from './zonefootprint.js';
+  import { unionRects } from './zoneunion.js';
   import { renderHeatField } from '../heatramp.js';
   import { heatRegionTakesBBox } from '../heatkinds.js';
   import {
@@ -218,6 +219,9 @@
   // transform (the same world→image mapping as the radar), filled faintly
   // and outlined, with its label at the centroid. Neutral colours only:
   // CT/T colours are reserved for side data (owner ruling R5).
+  // In-band zones that share a place name are one group (groupZones): drawn
+  // as the union outline (zoneunion.js), with one label. A group whose
+  // pieces are not rectangles is drawn piece by piece.
   function drawZones(ctx) {
     if (!baseTf) return;
     const zones = zonesInBand(
@@ -239,23 +243,31 @@
     ctx.font = `${Math.round(11 * dpr)}px sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    for (const z of zones) {
-      // A zone value (zoneMark) tints the hull by its strength and adds the
-      // value to the label; no mark leaves the plain outline and name.
-      const mark = zoneMark ? zoneMark(z.label) : null;
-      ctx.fillStyle = mark ? `rgba(240, 242, 246, ${0.07 + 0.45 * mark.t})` : 'rgba(240, 242, 246, 0.07)';
+    const paint = (loops) => {
       ctx.beginPath();
-      z.poly.forEach(([x, y], i) => {
-        const [px, py] = at(x, y);
-        if (i === 0) ctx.moveTo(px, py);
-        else ctx.lineTo(px, py);
-      });
-      ctx.closePath();
+      for (const loop of loops) {
+        loop.forEach(([x, y], i) => {
+          const [px, py] = at(x, y);
+          if (i === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        });
+        ctx.closePath();
+      }
       ctx.fill();
       ctx.stroke();
-      const text = mark ? (z.label ? `${z.label}: ${mark.text}` : mark.text) : z.label;
+    };
+    for (const g of groupZones(zones)) {
+      // A zone value (zoneMark) tints the shape by its strength and adds the
+      // value to the label; no mark leaves the plain outline and name. The
+      // tint key is the group's label (its first in-band piece's label).
+      const mark = zoneMark ? zoneMark(g.label) : null;
+      ctx.fillStyle = mark ? `rgba(240, 242, 246, ${0.07 + 0.45 * mark.t})` : 'rgba(240, 242, 246, 0.07)';
+      const union = g.pieces.length > 1 ? unionRects(g.pieces.map((z) => z.poly)) : null;
+      if (union && union.length) paint(union);
+      else for (const z of g.pieces) paint([z.poly]);
+      const text = mark ? (g.label ? `${g.label}: ${mark.text}` : mark.text) : g.label;
       if (text) {
-        const [lx, ly] = at(z.cx, z.cy);
+        const [lx, ly] = at(g.cx, g.cy);
         ctx.fillStyle = 'rgba(240, 242, 246, 0.9)';
         ctx.fillText(text, lx, ly);
       }
