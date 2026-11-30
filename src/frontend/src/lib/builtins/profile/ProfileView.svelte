@@ -12,7 +12,7 @@
   // (Combat, Matches) holds sub-tabs, each with at most two panels. The selection is local and resets to the tab's first sub-tab when the tab changes.
   import { SubTabs, S } from 'spectra/helpers';
 
-  let { spectra, tab = 'overview', onTab = null } = $props();
+  let { spectra, tab = 'overview', onTab = null, scope = null, onScope = null } = $props();
 
   const SUBS = {
     combat: [
@@ -40,7 +40,7 @@
 
 {#if tab === 'overview'}
   <spectra.Child name="profile-career" props={{ onTab }} />
-  <spectra.Child name="profile-trend" />
+  <spectra.Child name="profile-trend" props={{ scope, onScope }} />
 {:else if tab === 'moments'}
   <spectra.Child name="profile-openings" />
   <spectra.Child name="profile-clutches" />

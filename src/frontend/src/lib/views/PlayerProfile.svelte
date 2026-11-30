@@ -14,7 +14,6 @@
   import * as S from '../strings/index.js';
   import { seed, remember } from '../viewstate.svelte.js';
   import LoadBox from '../components/LoadBox.svelte';
-  import ProfileScope from '../components/ProfileScope.svelte';
   import { buildHash } from '../router.js';
   import { PROFILE_SCOPE_DEFAULTS, parseProfileScope, profileScopeQuery } from '../profilescope.js';
   import { activeProfileScope } from '../profilescopeactive.svelte.js';
@@ -198,7 +197,6 @@
       {/each}
     </nav>
     {#if tab === 'overview'}
-      <ProfileScope {scope} onchange={setScope} />
     {:else if SCOPED_TABS.has(tab)}
       <p class="muted">{S.fill(S.profiles.tabScopeNote, { basis: scopeBasis })}</p>
     {/if}
@@ -210,7 +208,7 @@
            stands instead). A placed view replaces the tabs' panels. -->
       <SurfaceView surface="profile-view" context={profileContext} {nav}>
         {#snippet fallback()}
-          <ComponentFrame component={ProfileView} props={{ tab, onTab: setTab }} context={profileContext} {nav} />
+          <ComponentFrame component={ProfileView} props={{ tab, onTab: setTab, scope, onScope: setScope }} context={profileContext} {nav} />
         {/snippet}
       </SurfaceView>
     </div>
