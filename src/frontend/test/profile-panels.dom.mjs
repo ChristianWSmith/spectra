@@ -583,13 +583,14 @@ console.log('C. sides, maps and weapons: stored dim rows, zero shows as 0, NULL 
   const rows = weaponRows(m.target);
   check('weapons sort by kills; a NULL damage is the dash, the thousands group', JSON.stringify(rows.map((r) => r.slice(0, 4))) === JSON.stringify([['ak47', '30', '4,200', '12'], ['awp', '5', '—', '2']]), JSON.stringify(rows));
   const heads = [...m.target.querySelectorAll('thead th')].map(text);
-  check('the hit-location groups from the catalog after HS: the body groups only, no Generic or Unknown', JSON.stringify(heads.slice(4)) === JSON.stringify(['Head', 'Chest', 'Stomach', 'Left arm', 'Right arm', 'Left leg', 'Right leg']), JSON.stringify(heads));
+  check('the hit-location groups from the catalog after HS: the body groups only, no Generic or Unknown', JSON.stringify(heads.slice(8)) === JSON.stringify(['Head', 'Chest', 'Stomach', 'Left arm', 'Right arm', 'Left leg', 'Right leg']), JSON.stringify(heads));
   check('no Generic or Unknown toggle is offered (the groups are not surfaced)', m.target.querySelector('button.hit-toggle') === null, String(m.target.querySelector('button.hit-toggle')));
-  check('every row has eleven cells (weapon, three metrics, seven groups)', rows.every((r) => r.length === 11), JSON.stringify(rows[0]));
-  check('every hit-location share is a pie: one svg per share (the percent cells), its ring drawn', m.target.querySelectorAll('tbody svg.prof-pie').length === rows.flat().filter((v) => v.endsWith('%')).length && m.target.querySelectorAll('tbody svg.prof-pie').length > 0 && m.target.querySelector('tbody svg.prof-pie circle.prof-pie-slice[stroke-dasharray]') !== null);
+  check('every row has fifteen cells (weapon, seven metrics, seven groups)', rows.every((r) => r.length === 15), JSON.stringify(rows[0]));
+  check('the shot columns: HS % and shots, hits and accuracy (ak47 24%, 120, 50, 40%; awp accuracy NULL is the dash)', JSON.stringify(rows[0].slice(3, 8)) === JSON.stringify(['12', '24%', '120', '50', '40%']) && JSON.stringify(rows[1].slice(3, 8)) === JSON.stringify(['2', '10%', '30', '12', '—']), JSON.stringify(rows.map((r) => r.slice(3, 8))));
+  check('every hit-location share is a pie: one svg per share (the percent cells), its ring drawn', m.target.querySelectorAll('tbody svg.prof-pie').length === rows.flatMap((r) => r.slice(8)).filter((v) => v.endsWith('%')).length && m.target.querySelectorAll('tbody svg.prof-pie').length > 0 && m.target.querySelector('tbody svg.prof-pie circle.prof-pie-slice[stroke-dasharray]') !== null);
 
-  check('a hit-location cell is the stored share as a percent (ak47 Head 25%, Chest 75%)', rows[0][4] === '25%' && rows[0][5] === '75%', JSON.stringify(rows[0]));
-  check('a weapon with no row for a group is an empty circle, 0% (CR3-111: no dash for zeroes; awp has Head only: Head is 50%)', rows[1][4] === '50%' && rows[1].slice(5).every((c) => c === '0%'), JSON.stringify(rows[1]));
+  check('a hit-location cell is the stored share as a percent (ak47 Head 25%, Chest 75%)', rows[0][8] === '25%' && rows[0][9] === '75%', JSON.stringify(rows[0]));
+  check('a weapon with no row for a group is an empty circle, 0% (CR3-111: no dash for zeroes; awp has Head only: Head is 50%)', rows[1][8] === '50%' && rows[1].slice(9).every((c) => c === '0%'), JSON.stringify(rows[1]));
   // XC-05: the header sort orders the chosen rows (headers: Weapon, Kills, Damage, HS, then the hit groups).
   const weaponNames = () => rowsOf(m.target).map((r) => r[0]);
   const headSort = (i) => m.target.querySelectorAll('thead th')[i].getAttribute('aria-sort');
