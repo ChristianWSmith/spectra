@@ -75,7 +75,7 @@
 
 <div>
   <h2>{S.profiles.matchHistoryPrefix}<span class="muted">{S.profiles.historyWindow}</span></h2>
-  <ProfileBasis text={S.profiles.basisRecent} />
+  <ProfileBasis text={S.profiles.basisHistory} />
   <div class="table-scroll">
     <table class="data-table">
       <thead>

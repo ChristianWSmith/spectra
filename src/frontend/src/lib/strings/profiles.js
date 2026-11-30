@@ -14,9 +14,9 @@ export const profiles = {
   tabPlaystyle: 'Playstyle and team',
   tabMatches: 'Matches',
   tabScopeNote: 'Only panels with a match window use scope. Comparison: {basis}',
-  // Panel basis lines (R-SCOPE): stored all-time values, or the most recent matches the panel lists.
+  // Panel basis lines (R-SCOPE): stored all-time values, or the stored matches the panel lists (the count is in the panel heading).
   basisAllTime: 'All time',
-  basisRecent: 'Most recent 100 matches',
+  basisHistory: 'Stored matches, most recent first',
   subtitle: 'Every player in the library — click a row for their profile.',
   playerSuffix: ' player',
   retry: 'Retry',
