@@ -1,5 +1,7 @@
 <script>
-  // ProfileScope: the Profile's scope controls row (DESIGN 5.2) and its chips.
+  // ProfileScope: the Profile's scope controls row (DESIGN 5.2), the applied filters as plain
+  // labels, and Clear all at the row's right end. The optional metric dropdown (`metrics`,
+  // `metric`, `onmetric`) sits first in the row when the host passes its options (the Trend).
   // The controls hold no state of their own: the scope is the URL's (the
   // surface parses it), and every change goes back through `onchange` with a
   // normalized scope, which the surface writes to the route. Defaults are
@@ -11,7 +13,8 @@
   import * as S from '../strings/index.js';
   import { fill } from '../strings/index.js';
 
-  let { scope, onchange = () => {} } = $props();
+  // metrics: [{ name, label }] for the metric dropdown; metric: the picked name.
+  let { scope, onchange = () => {}, metrics = null, metric = '', onmetric = () => {} } = $props();
 
   // The window presets the controls offer. A URL count outside them is still
   // shown, so a shared link never loses its value to the select.
@@ -50,11 +53,8 @@
     onchange({ ...PROFILE_SCOPE_DEFAULTS });
   }
 
-  const chips = $derived(
-    profileScopeChips(scope).map((c) => {
-      const text = chipText(c.key, c.value);
-      return { key: c.key, text };
-    }),
+  const applied = $derived(
+    profileScopeChips(scope).map((c) => ({ key: c.key, text: chipText(c.key, c.value) })),
   );
 
   function chipText(key, value) {
@@ -75,6 +75,16 @@
 
 <div class="scope">
   <div class="scope-row" role="group" aria-label={S.profiles.scopeControlsAria}>
+    {#if metrics}
+      <label class="scope-field">
+        <span class="scope-name">{S.profiles.trendMetricAria}</span>
+        <select value={metric} onchange={(e) => onmetric(e.currentTarget.value)}>
+          {#each metrics as m (m.name)}
+            <option value={m.name}>{m.label}</option>
+          {/each}
+        </select>
+      </label>
+    {/if}
     <label class="scope-field">
       <span class="scope-name">{S.profiles.scopeLabelWindow}</span>
       <select value={scope.window} onchange={(e) => patch({ window: e.currentTarget.value })}>
@@ -120,25 +130,14 @@
         {/each}
       </select>
     </label>
-  </div>
 
-  {#if chips.length}
-    <div class="scope-chips" role="group" aria-label={S.profiles.scopeChipsAria}>
-      {#each chips as c (c.key)}
-        <Chip>
-          {c.text}
-          <button
-            type="button"
-            class="scope-chip-x"
-            aria-label={fill(S.profiles.scopeChipRemove, { label: c.text })}
-            title={fill(S.profiles.scopeChipRemove, { label: c.text })}
-            onclick={() => patch({ [c.key]: PROFILE_SCOPE_DEFAULTS[c.key] })}
-          ><span class="codicon codicon-close" aria-hidden="true"></span></button>
-        </Chip>
-      {/each}
-      <button type="button" class="btn small ghost" onclick={clearAll}>{S.profiles.scopeClearAll}</button>
-    </div>
-  {/if}
+    {#if applied.length}
+      <div class="scope-applied">
+        {#each applied as c, i (c.key)}{#if i > 0}<span class="scope-sep" aria-hidden="true">·</span>{/if}<span>{c.text}</span>{/each}
+      </div>
+      <button type="button" class="btn small ghost scope-clear" onclick={clearAll}>{S.profiles.scopeClearAll}</button>
+    {/if}
+  </div>
 </div>
 
 <style>
@@ -148,12 +147,24 @@
     gap: 8px;
     margin: 8px 0 12px;
   }
-  .scope-row,
-  .scope-chips {
+  .scope-row {
     display: flex;
     flex-wrap: wrap;
     align-items: flex-end;
     gap: 12px;
+  }
+  .scope-applied {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    align-items: center;
+    font-size: 12px;
+    color: var(--muted);
+    align-self: center;
+  }
+  .scope-clear {
+    margin-left: auto;
+    align-self: flex-end;
   }
   .scope-field {
     display: flex;
@@ -172,12 +183,5 @@
   .scope-seg button[aria-pressed='true'] {
     font-weight: 600;
     text-decoration: underline;
-  }
-  .scope-chip-x {
-    border: none;
-    background: none;
-    padding: 0 0 0 4px;
-    cursor: pointer;
-    color: inherit;
   }
 </style>

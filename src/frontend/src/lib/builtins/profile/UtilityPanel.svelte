@@ -1,11 +1,12 @@
 <script>
   import { S, fmtMetric, fmtPercent, splitTable, StatCard, MetricCell } from 'spectra/helpers';
   // Utility (builtin profile panel, DESIGN 5.11 P7). The career utility metrics for the
-  // context's player, all time (the Profile's scope does not reach this panel), in the DESIGN's groups: effect, cost to team, waste, and
-  // the thrown counts. Each value is the stored metric, formatted with its own format, in a
-  // card; an absent row is the dash. The view orders, groups, labels and formats the fetched
-  // values; it computes nothing (no ratio, no sum, no difference). The team flash count and
-  // team flash time are not shown (no profile-scope metric for them on main).
+  // context's player, all time (the Profile's scope does not reach this panel), in two groups:
+  // Effect, and Mistakes (self-flashes and unused utility). Each value is the stored metric,
+  // formatted with its own format, in a card; an absent row is the dash. The view orders,
+  // groups, labels and formats the fetched values; it computes nothing (no ratio, no sum, no
+  // difference). The thrown totals are not shown (CR3-112). The team flash rate is not shown:
+  // no profile-scope metric for team flashes on main.
 
   let { spectra, context } = $props();
   const steamId = $derived(context.steamId);
@@ -28,22 +29,10 @@
       ],
     },
     {
-      key: 'cost',
-      label: S.profilePanels.utilityCostGroup,
-      cls: 'muted',
-      names: ['career_self_flashes'],
-    },
-    {
-      key: 'waste',
-      label: S.profilePanels.utilityWasteGroup,
+      key: 'mistakes',
+      label: S.profilePanels.utilityMistakesGroup,
       cls: '',
-      names: ['career_unused_utility_per_round'],
-    },
-    {
-      key: 'thrown',
-      label: S.profilePanels.utilityThrownGroup,
-      cls: '',
-      names: ['career_smokes_thrown', 'career_he_thrown', 'career_molotovs_thrown', 'career_decoys_thrown'],
+      names: ['career_self_flashes', 'career_unused_utility_per_round'],
     },
   ];
   const SEEDS = GROUPS.flatMap((g) => g.names);
@@ -65,7 +54,7 @@
   {#each GROUPS as group (group.key)}
     <section class="prof-utility-group {group.cls}">
       <h3>{group.label}</h3>
-      <div class="stat-grid">
+      <div class="stat-grid prof-utility-cards">
         {#each group.names as name (name)}
           <StatCard label={defs.get(name)?.title || name} labelTitle={defs.get(name)?.doc} title={defs.get(name)?.doc}>
             {#snippet valueSlot()}
@@ -77,3 +66,18 @@
     </section>
   {/each}
 </div>
+
+<style>
+  /* Cards compact to their content and centred (the card policy). */
+  .prof-utility-cards {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+  .prof-utility-cards :global(.stat-cell) {
+    flex: 0 1 auto;
+    min-width: 10rem;
+    text-align: center;
+    align-items: center;
+  }
+</style>

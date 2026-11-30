@@ -14,7 +14,6 @@ export const profiles = {
   tabMatches: 'Matches',
   tabReports: 'Reports',
   // Panel basis lines (R-SCOPE): stored all-time values, or the stored matches the panel lists (the count is in the panel heading).
-  basisAllTime: 'All time',
   basisHistory: 'Stored matches, most recent first',
   subtitle: 'Every player in the library — click a row for their profile.',
   playerSuffix: ' player',
@@ -42,7 +41,6 @@ export const profiles = {
   trendHeading: 'Trend',
   // The trend card's metric picker (the shared SuggestInput): the one
   // place a metric NAME is chosen for the sparkline.
-  trendMetricSearch: 'Search metrics…',
   trendMetricAria: 'Trend metric',
   trendAriaLead: ' trend across ',
   trendAriaTail: ' matches',
@@ -132,8 +130,6 @@ export const profiles = {
   scopeChipMap: 'Map: {value}',
   scopeChipSide: 'Side: {value}',
   scopeChipBaseline: 'Compared with: {value}',
-  scopeChipsAria: 'Active profile controls',
-  scopeChipRemove: 'Remove {label}',
   scopeClearAll: 'Clear all',
 
 
