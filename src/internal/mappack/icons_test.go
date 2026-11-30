@@ -1,8 +1,10 @@
 package mappack
 
 import (
+	"bytes"
 	"encoding/binary"
 	"hash/crc32"
+	"image/png"
 	"os"
 	"path/filepath"
 	"strings"
@@ -517,6 +519,70 @@ func TestExtractMapIconGuards(t *testing.T) {
 	}
 	if files["de_mirage"] != mapIconFilePrefix+"de_mirage.svg" {
 		t.Errorf(`IconFiles["de_mirage"] = %q, want the well-formed map icon`, files["de_mirage"])
+	}
+}
+
+// TestExtractRasterIconPNG drives the RASTER job path of extractIcon on a
+// synthetic .vtex_c: the texture decodes through decodeVTex and lands as a
+// PNG at native size whose pixels equal the decoded texture. A corrupt
+// texture and a missing one are reported (never written), so the caller
+// skips that icon without failing the run.
+func TestExtractRasterIconPNG(t *testing.T) {
+	const w, h = 4, 3
+	good := buildVTex(t, w, h, vtexFormatBGRA8888, bgraPix(w, h), false)
+	want, err := decodeVTex(good)
+	if err != nil {
+		t.Fatalf("decodeVTex fixture: %v", err)
+	}
+	const goodPath = "panorama/images/hud/teamcounter/synthetic_png.vtex_c"
+	const badPath = "panorama/images/hud/teamcounter/broken_png.vtex_c"
+	pak := buildVPK(t, t.TempDir(), map[string][]byte{
+		goodPath: good,
+		badPath:  []byte("not a texture"),
+	})
+	v, err := openVPK(pak)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer v.close()
+
+	out := t.TempDir()
+	ok := iconJob{name: "synthetic", file: "synthetic_png.png", vpkPath: goodPath, raster: true}
+	if msg := extractIcon(v, out, ok); msg != "" {
+		t.Fatalf("extractIcon(raster) = %q, want success", msg)
+	}
+	data, err := os.ReadFile(filepath.Join(out, "synthetic_png.png"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	img, err := png.Decode(bytes.NewReader(data))
+	if err != nil {
+		t.Fatalf("written file is not a PNG: %v", err)
+	}
+	if img.Bounds() != want.Bounds() {
+		t.Fatalf("bounds = %v, want %v (native size, no upscale)", img.Bounds(), want.Bounds())
+	}
+	for y := 0; y < h; y++ {
+		for x := 0; x < w; x++ {
+			r1, g1, b1, a1 := img.At(x, y).RGBA()
+			r2, g2, b2, a2 := want.At(x, y).RGBA()
+			if r1 != r2 || g1 != g2 || b1 != b2 || a1 != a2 {
+				t.Fatalf("pixel (%d,%d) = %v, want %v", x, y, img.At(x, y), want.At(x, y))
+			}
+		}
+	}
+
+	bad := iconJob{name: "broken", file: "broken_png.png", vpkPath: badPath, raster: true}
+	if msg := extractIcon(v, out, bad); msg == "" {
+		t.Error("corrupt raster: extractIcon succeeded, want a reported error")
+	}
+	if _, err := os.Stat(filepath.Join(out, "broken_png.png")); err == nil {
+		t.Error("corrupt raster was written to disk")
+	}
+
+	missing := iconJob{name: "absent", file: "absent_png.png", vpkPath: "panorama/images/hud/nope.vtex_c", raster: true}
+	if msg := extractIcon(v, out, missing); !strings.Contains(msg, "not in VPK") {
+		t.Errorf("missing raster: msg = %q, want a not-in-VPK report", msg)
 	}
 }
 

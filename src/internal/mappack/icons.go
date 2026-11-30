@@ -5,6 +5,7 @@ import (
 	"encoding/binary"
 	"fmt"
 	"hash/crc32"
+	"image/png"
 	"os"
 	"path/filepath"
 	"sort"
@@ -47,6 +48,13 @@ const (
 	hudPrefix  = "panorama/images/hud/"
 	iconSuffix = ".vsvg_c"
 	iconExt    = ".svg"
+
+	// The RASTER family's source and output: a .vtex_c texture (decoded by
+	// decodeVTex, the path the map radars take) written as a native-size
+	// .png. Only keys in rasterIconKeys use these; the SVG constants above
+	// stay the default for every other key.
+	iconRasterSuffix = ".vtex_c"
+	iconRasterExt    = ".png"
 	// mapIconPrefix is the THIRD family's dir: the game's per-map square
 	// logos at panorama/images/map_icons/map_icon_<map>.vsvg_c — 26 files
 	// in the 2026-11-16 probe of pak01_dir.vpk, square (32×32, two night
@@ -222,6 +230,29 @@ var extractTableNames = func() []string {
 	return keys
 }()
 
+// rasterIconKeys is the set of manifest keys whose game source is a
+// raster .vtex_c texture instead of a .vsvg_c silhouette. Such a key is
+// decoded with decodeVTex and written as a PNG (iconRasterExt). Its table
+// entry is the VPK basename, the same convention as the SVG entries, so the
+// output file is that basename plus .png.
+var rasterIconKeys = map[string]bool{}
+
+// iconSourceSuffix is the VPK suffix of a manifest key's source file.
+func iconSourceSuffix(name string) string {
+	if rasterIconKeys[name] {
+		return iconRasterSuffix
+	}
+	return iconSuffix
+}
+
+// iconFileExt is the extension of a manifest key's extracted file.
+func iconFileExt(name string) string {
+	if rasterIconKeys[name] {
+		return iconRasterExt
+	}
+	return iconExt
+}
+
 // iconFileToName is the reverse index for manifest building: extracted
 // filename ("ak47.svg") → manifest key ("AK-47"; "blind_kill.svg" →
 // "blind_kill"). Built once from extractTable so BOTH families resolve
@@ -230,7 +261,7 @@ var extractTableNames = func() []string {
 var iconFileToName = func() map[string]string {
 	m := make(map[string]string, len(extractTable))
 	for name, base := range extractTable {
-		m[base+iconExt] = name
+		m[base+iconFileExt(name)] = name
 	}
 	return m
 }()
@@ -245,9 +276,9 @@ func iconVPKPath(name string) string {
 		if d, ok := noticePrefixes[name]; ok {
 			dir = d
 		}
-		return dir + base + iconSuffix
+		return dir + base + iconSourceSuffix(name)
 	}
-	return iconPrefix + iconTable[name] + iconSuffix
+	return iconPrefix + iconTable[name] + iconSourceSuffix(name)
 }
 
 // mapIconFile is the extracted file name for a map icon key: the VPK
@@ -344,8 +375,9 @@ func IsMapIconFile(file string) bool {
 // (v.names is sorted too).
 type iconJob struct {
 	name    string // manifest key
-	file    string // extracted file name (<base>.svg)
+	file    string // extracted file name (<base>.svg, or <base>.png for a raster key)
 	vpkPath string // full VPK path to read
+	raster  bool   // source is a .vtex_c texture decoded to PNG, not a .vsvg_c
 }
 
 // ExtractIcons extracts every icon the manifest serves — the static
@@ -391,8 +423,9 @@ func ExtractIcons(cs2Dir, outDir string, opts ...ExtractOption) (names []string,
 	for _, name := range extractTableNames {
 		jobs = append(jobs, iconJob{
 			name:    name,
-			file:    extractTable[name] + iconExt,
+			file:    extractTable[name] + iconFileExt(name),
 			vpkPath: iconVPKPath(name),
+			raster:  rasterIconKeys[name],
 		})
 	}
 	for _, path := range v.names(mapIconPrefix, iconSuffix) {
@@ -426,8 +459,11 @@ func ExtractIcons(cs2Dir, outDir string, opts ...ExtractOption) (names []string,
 // extractIcon does ONE job's read → decode → write — the body of the
 // ExtractIcons loop, split out so the loop can report progress after
 // EVERY item (the failure paths are returns here, not `continue`s,
-// which would skip it). Returns the message to record in errs, or "" when
-// the icon was written.
+// which would skip it). A raster job (job.raster) decodes its .vtex_c to
+// PNG; every other job decodes its .vsvg_c to SVG. Returns the message to
+// record in errs, or "" when the icon was written. A decode failure is a
+// per-icon message like any other: the caller skips that icon and the run
+// continues.
 func extractIcon(v *vpk, outDir string, job iconJob) string {
 	raw, found, rerr := v.read(job.vpkPath)
 	if rerr != nil {
@@ -436,14 +472,36 @@ func extractIcon(v *vpk, outDir string, job iconJob) string {
 	if !found {
 		return fmt.Sprintf("%s: %s not in VPK", job.name, filepath.Base(job.vpkPath))
 	}
-	svg, derr := decodeVSVG(raw)
+	var out []byte
+	var derr error
+	if job.raster {
+		out, derr = encodeRasterPNG(raw)
+	} else {
+		out, derr = decodeVSVG(raw)
+	}
 	if derr != nil {
 		return fmt.Sprintf("%s: %v", job.name, derr)
 	}
-	if werr := writeFileAtomic(filepath.Join(outDir, job.file), svg); werr != nil {
+	if werr := writeFileAtomic(filepath.Join(outDir, job.file), out); werr != nil {
 		return fmt.Sprintf("%s: %v", job.name, werr)
 	}
 	return ""
+}
+
+// encodeRasterPNG decodes a raster .vtex_c icon with decodeVTex (the same
+// texture path the map radars use) and re-encodes it as PNG at its native
+// size. Unlike the radar pack it is NOT upscaled: the icon is drawn at its
+// own size.
+func encodeRasterPNG(data []byte) ([]byte, error) {
+	img, err := decodeVTex(data)
+	if err != nil {
+		return nil, err
+	}
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, img); err != nil {
+		return nil, err
+	}
+	return buf.Bytes(), nil
 }
 
 // IconFiles lists the extracted icons in dir: manifest key → filename
