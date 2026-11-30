@@ -750,8 +750,8 @@ console.log('K. openings (P4) and clutches (P5): headline values, per-match rate
   await new Promise((r) => setTimeout(r, 0));
   const heads = [...m.target.querySelectorAll('h2')].map(text);
   check('openings: the two headings, the headline first', JSON.stringify(heads) === JSON.stringify(['Openings', 'Openings by match']), JSON.stringify(heads));
-  const [headline, perMatch] = [...m.target.querySelectorAll('table')];
-  const headRows = [...headline.querySelectorAll('tbody tr')].map((tr) => [...tr.children].map(text));
+  const perMatch = m.target.querySelector('table');
+  const headRows = [...m.target.querySelectorAll('.prof-cards .stat-cell')].map((c) => [text(c.querySelector('.field-label')), text(c.querySelector('.stat-value'))]);
   check(
     'openings headline: opener wins 2, attempts 50%, deaths 25%, traded deaths 33.3% (the career rate and the count are the Career tiles, not repeated, PF-06), then the CT attempts 3 and the T attempts the dash',
     JSON.stringify(headRows) === JSON.stringify([
@@ -768,7 +768,7 @@ console.log('K. openings (P4) and clutches (P5): headline values, per-match rate
 {
   const m = await mountComponent(panels['profile-openings'], ctx(B));
   await new Promise((r) => setTimeout(r, 0));
-  const headRows = [...m.target.querySelectorAll('table')[0].querySelectorAll('tbody tr')].map((tr) => text(tr.children[1]));
+  const headRows = [...m.target.querySelectorAll('.prof-cards .stat-cell .stat-value')].map((v) => text(v));
   check('openings for another player: no career rows of A, the dash', headRows.every((v) => v === '—'), JSON.stringify(headRows));
   m.cleanup();
 }
