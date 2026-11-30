@@ -901,7 +901,10 @@ export function sideVal(v) {
 //     value is a default value, so it falls out naturally).
 export function clearInapplicableFields(f, catIds) {
   const on = applicableFilterFields(catIds);
-  if (!on.player) f.steamId = '';
+  if (!on.player) {
+    f.steamId = '';
+    delete f.steamIds;
+  }
   if (!on.side) f.side = '';
   if (!on.team) f.team = '';
   if (!on.weapon) f.weapon = '';
@@ -951,6 +954,10 @@ export function parseLandmarkFilter(query) {
   f.roundFrom = roundNum(q.roundFrom);
   f.roundTo = roundNum(q.roundTo);
   f.steamId = q.player || q.steamId || '';
+  // steamIds (URL key `players`): the team drill's roster list, a
+  // comma-separated set. Absent/blank = no list (the key stays absent).
+  const list = typeof q.players === 'string' ? q.players.split(',').filter(Boolean) : [];
+  if (list.length) f.steamIds = list;
   f.weapon = q.weapon || '';
   f.distMin = num(q.distMin);
   f.distMax = num(q.distMax);
@@ -986,6 +993,7 @@ export function serializeLandmarkFilter(filter) {
   if (f.roundFrom) q.roundFrom = String(f.roundFrom);
   if (f.roundTo) q.roundTo = String(f.roundTo);
   if (f.steamId) q.player = f.steamId;
+  if (f.steamIds && f.steamIds.length) q.players = f.steamIds.join(',');
   if (f.weapon) q.weapon = f.weapon;
   if (f.distMin) q.distMin = String(f.distMin);
   if (f.distMax) q.distMax = String(f.distMax);
