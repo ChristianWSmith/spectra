@@ -425,7 +425,7 @@ console.log('A. summary cells (P1): six cells and the ADR spread cell, values, s
   check('the match count is shown once, in the grid header', text(m.target.querySelector('.prof-grid-sample')) === '2 matches', text(m.target.querySelector('.prof-grid-sample')));
   check('opening success renders its percent, sample in openings', values[4] === '40%' && samples[4] === '5 openings', values[4] + ' | ' + samples[4]);
   check('clutch NULL is the dash, sample in clutches', values[5] === '—' && samples[5] === '0 clutches', values[5] + ' | ' + samples[5]);
-  check('every cell but Win carries the no-baseline line (no live delta is fetched); Win is compared in ProfileComparison (PF-07)', cells.every((c, i) => (i === 2 ? !c.querySelector('.prof-baseline') : text(c.querySelector('.prof-baseline')) === 'no baseline yet')));
+  check('every cell but Win carries the no-baseline line (no live delta is fetched); Win has no baseline line since the comparison table left the Overview (CR-110)', cells.every((c, i) => (i === 2 ? !c.querySelector('.prof-baseline') : text(c.querySelector('.prof-baseline')) === 'no baseline yet')));
   m.cleanup();
 }
 {

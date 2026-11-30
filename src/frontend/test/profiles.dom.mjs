@@ -925,7 +925,7 @@ console.log(
     JSON.stringify(j1Samples),
   );
   check(
-    'every cell but Win carries the baseline line "no baseline yet" (Win is compared in the comparison row, PF-07)',
+    'every cell but Win carries the baseline line "no baseline yet" (Win has no baseline line since the comparison table left the Overview, CR-110)',
     [...j1.querySelectorAll('.prof-stats .prof-baseline')].length === 5 &&
       [...j1.querySelectorAll('.prof-stats .prof-baseline')].every((b) => b.textContent.trim() === 'no baseline yet'),
     JSON.stringify([...j1.querySelectorAll('.prof-stats .prof-baseline')].map((b) => b.textContent.trim())),
