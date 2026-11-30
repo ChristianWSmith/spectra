@@ -137,6 +137,11 @@ const DEFS = [
   // P3 style: the share and frequency rows (opening attempts is id 145, read by P4).
   { id: 164, name: 'career_trade_involvement_per_round', title: 'Trade involvement per round', scope: 'profile', format: 'float2', doc: '' },
   { id: 173, name: 'career_trade_rate', title: 'Trade rate', scope: 'profile', format: 'percent', doc: '' },
+  { id: 177, name: 'career_trade_opps', title: 'Trade opportunities', scope: 'profile', format: 'int', doc: '' },
+  { id: 178, name: 'career_trade_kills', title: 'Trade kills', scope: 'profile', format: 'int', doc: '' },
+  { id: 179, name: 'career_trade_attempt_rate', title: 'Trade attempt rate', scope: 'profile', format: 'percent', doc: '' },
+  { id: 180, name: 'career_traded_deaths', title: 'Traded deaths', scope: 'profile', format: 'int', doc: '' },
+  { id: 181, name: 'career_trade_rate_deaths', title: 'Traded-death rate', scope: 'profile', format: 'percent', doc: '' },
   { id: 165, name: 'career_kill_after_death_share', title: 'Kill-after-death share', scope: 'profile', format: 'percent', doc: '' },
   { id: 166, name: 'career_utility_enabled_kill_share', title: 'Utility-enabled kill share', scope: 'profile', format: 'percent', doc: '' },
   { id: 167, name: 'career_damage_share', title: 'Damage share', scope: 'profile', format: 'percent', doc: '' },
@@ -217,6 +222,11 @@ const CAREER = [
   // a real zero assist share; player B has other values and no opening attempts row.
   { metricId: 164, subjectKey: A, dim: '', value: 0.8, valueKey: '', n: 9 },
   { metricId: 173, subjectKey: A, dim: '', value: 0.5, valueKey: '', n: 9 },
+  { metricId: 177, subjectKey: A, dim: '', value: 40, valueKey: '', n: 9 },
+  { metricId: 178, subjectKey: A, dim: '', value: 12, valueKey: '', n: 9 },
+  { metricId: 179, subjectKey: A, dim: '', value: 0.6, valueKey: '', n: 9 },
+  { metricId: 180, subjectKey: A, dim: '', value: 5, valueKey: '', n: 9 },
+  { metricId: 181, subjectKey: A, dim: '', value: null, valueKey: '', n: 0 },
   { metricId: 165, subjectKey: A, dim: '', value: 0.3, valueKey: '', n: 9 },
   { metricId: 167, subjectKey: A, dim: '', value: 0.5, valueKey: '', n: 9 },
   { metricId: 168, subjectKey: A, dim: '', value: 0, valueKey: '', n: 9 },
@@ -886,8 +896,16 @@ console.log('T. trades (CR-121): the career trade rate and involvement as cards,
   await new Promise((r) => setTimeout(r, 0));
   check('trades: the heading is Trades, with no All time text (CR3-161)', m.target.querySelector('h2')?.textContent.trim() === 'Trades' && !/All time/.test(text(m.target)), text(m.target).slice(0, 80));
   check(
-    'trades cards: the career trade rate (a percent) and the involvement per round, the stored values',
-    JSON.stringify(cardsOf(m.target)) === JSON.stringify([['Trade rate', '50%'], ['Trade involvement per round', '0.80']]),
+    'trades cards: the career trade rate, involvement, and the career trade counts and rates, the stored values; a NULL rate is the dash',
+    JSON.stringify(cardsOf(m.target)) === JSON.stringify([
+      ['Trade rate', '50%'],
+      ['Trade involvement per round', '0.80'],
+      ['Trade opportunities', '40'],
+      ['Trade kills', '12'],
+      ['Trade attempt rate', '60%'],
+      ['Traded deaths', '5'],
+      ['Traded-death rate', '—'],
+    ]),
     JSON.stringify(cardsOf(m.target)),
   );
   m.cleanup();
