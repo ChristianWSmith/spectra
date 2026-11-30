@@ -99,8 +99,9 @@ export const combat = {
   thWeaponDpr: "Damage per round",
   noWeapons: "No weapon stats in this match.",
 
-  // Combat · Duels (M6, DESIGN 6.8): the openings table and the kill matrices.
+  // Combat · Duels (M6, DESIGN 6.8): the openings table and the duel grid (one matrix, three views).
   duelsHeading: "Duels",
+  duelGridViewAria: "Duel grid view",
   openingsHeading: "Openings",
   thOpeningAttemptRate: "Attempt rate",
   thOpeningSuccessRate: "Success rate",
