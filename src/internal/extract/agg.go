@@ -260,6 +260,8 @@ type agg struct {
 
 	// deathPositions are the death-tick positions (addDeathPositions): the
 	// victim's death position and every living participant's position.
+	// Stamped with the chronological round like every other row and
+	// renumbered onto the dense 1..N with them (build.renumber).
 	deathPositions []models.DeathPosition
 
 	// firstMoney is each player's earliest tick sample per counted round

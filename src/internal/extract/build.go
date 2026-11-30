@@ -187,4 +187,7 @@ func (a *agg) renumber() {
 	for i := range a.deathInventory {
 		a.deathInventory[i].Round = remap(a.deathInventory[i].Round)
 	}
+	for i := range a.deathPositions {
+		a.deathPositions[i].Round = remap(a.deathPositions[i].Round)
+	}
 }
