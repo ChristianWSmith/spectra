@@ -49,7 +49,12 @@
   const hitDims = $derived.by(() => {
     const byWeapon = new Map();
     for (const r of reads.get(HIT)?.rows ?? []) {
-      const [weapon, group] = String(r.dim).split(' · ');
+      // Split at the last separator: a weapon name may itself contain ' · '.
+      const dim = String(r.dim);
+      const at = dim.lastIndexOf(' · ');
+      if (at < 0) continue;
+      const weapon = dim.slice(0, at);
+      const group = dim.slice(at + 3);
       if (!group) continue;
       if (!byWeapon.has(weapon)) byWeapon.set(weapon, new Map());
       byWeapon.get(weapon).set(group, r.dim);
