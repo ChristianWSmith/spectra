@@ -64,9 +64,6 @@ export const match = {
 
   // Rounds tab
   colWinner: 'Winner',
-  buyClassTitle:
-    'Buy type per side (pistol/anti-eco/eco/force/full/bonus/save) with the rule text and rules version — hover a chip',
-  colClass: 'Class',
   colReason: 'Reason',
   colDuration: 'Duration',
   colSite: 'Site',
@@ -130,11 +127,7 @@ export const match = {
   bombHeading: 'Bomb',
   noBombEvents: 'No bomb events this round.',
   colEvent: 'Event',
-  economyHeading: 'Economy',
-  colSide: 'Side',
-  colEquip: 'Equip',
-  colMoney: 'Money',
-  noEconomySamples: 'No economy samples.',
+  economyLinkLabel: 'Round {n}: buy class and equipment on the Economy tab',
   roundChatHeading: 'Round chat',
   noChat: 'No chat this round.',
   prevRoundLabel: 'Previous round',
