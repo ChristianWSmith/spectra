@@ -46,6 +46,8 @@
     border-bottom: 1px solid var(--border);
     padding: 0 4px;
     margin-bottom: 8px;
+    /* Centered, as the top tab bar is (CR-001). */
+    justify-content: center;
   }
   .subtabs :global(.tab) {
     font-size: 0.92em;
