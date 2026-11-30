@@ -105,6 +105,10 @@ func TestBuiltinMetricsPreview(t *testing.T) {
 		// count and the accuracy over it (hits / shots) have no rows.
 		"match_weapon_shots": true, "match_weapon_accuracy": true,
 		"weapon_shots": true, "weapon_accuracy": true,
+		// The match counter-strafe row groups by player and guards with HUMAN over the
+		// weapon_fire events, which the corpus lacks, so it has no subject groups. Its value
+		// is proven on a synthetic match (store weapons_test: match_counter_strafe_rate = 20/30).
+		"match_counter_strafe_rate": true,
 	}
 	for _, r := range res.Rows {
 		name, expr := r[0].(string), r[1].(string)
