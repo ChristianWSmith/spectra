@@ -274,6 +274,10 @@
       return row && row.value != null ? Number(row.value) : null;
     };
     return {
+      // Fallback to 64 (CS2's fixed simulation rate), kept by owner ruling R11 and documented here.
+      // It applies only when the demo has no stored tickrate: the stored value is 0 (the parser found
+      // no ServerInfo and no playback time), or the match row is missing. It is not a guess for 128-tick
+      // demos. A stored -1 is truthy and passes through unchanged. Display code normalises <= 0 to 64 too.
       tickRate: Number((mrows.rows[0] || [0])[0]) || 64,
       mvpReason: (mvp.rows[0] || [''])[0] || '',
       score: { ct: valueOf(score, 'ct'), t: valueOf(score, 't') },
