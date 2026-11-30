@@ -1087,11 +1087,14 @@ await econSub(root, 'Economy overview');
   // Force: the stored team_force_win_rate per team (Alpha 0%; Beta has no force rounds, a NULL rate: a dash).
   check('force: Alpha 0% · Beta — as paired bars (the stored team win rate)',
     val(2) === 'Alpha Win % 0% Beta Win % —' && sumCards[2]?.querySelectorAll('.pair-fill').length === 2, val(2));
-  // The decided rounds (the curve's upset logic, the verdict of each round's winner against its loser):
-  // 12 decided (round 5 has no winner). Rounds 1 and 13 are won by the higher buy (favourite); the other
-  // ten are upsets. No even buys in this fixture.
-  check('favorite win rate: 2 of 12 decided rounds (rounds 1 and 13)', val(4) === '16.7%' && sub(4) === '2 of 12 decided rounds', val(4) + ' / ' + sub(4));
-  check('underdog win rate: 10 of 12 decided rounds (the upsets)', val(5) === '83.3%' && sub(5) === '10 of 12 decided rounds', val(5) + ' / ' + sub(5));
+  // The favourite and underdog rates are split per team (CR3-030): each team's wins in the role over its
+  // rounds in the role. Round 1 and 13 are full-buy CT rounds; the halftime switch (sideSwitches=1) puts
+  // Beta on the CT side in rounds 1-12 and Alpha in round 13. Round 5 has no winner.
+  // Favourite: Alpha won 1 of its 7 (round 13), Beta won 1 of its 5 (round 1). Underdog: Alpha won 4 of 5, Beta 6 of 7.
+  check('favorite win rate: each team’s wins as favourite over its favourite rounds (Alpha 1 of 7, Beta 1 of 5)',
+    val(4) === 'Alpha Win % 14.3% Beta Win % 20%', val(4) + ' / ' + sub(4));
+  check('underdog win rate: each team’s wins as underdog over its underdog rounds (Alpha 4 of 5, Beta 6 of 7)',
+    val(5) === 'Alpha Win % 80% Beta Win % 85.7%', val(5) + ' / ' + sub(5));
   check('every overview card is computed (its tooltip carries the Formula); none is inferred',
     sumCards.every((c) => (c.getAttribute('title') || '').includes('Formula:')) && !root.querySelector('.econ-summary .badge-inferred'),
     sumCards.map((c) => c.getAttribute('title')).join(' || '));

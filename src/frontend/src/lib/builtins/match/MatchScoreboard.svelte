@@ -46,8 +46,8 @@
   // click on the newest header reverses it. The chain starts at kills, highest
   // first, and orders the rows inside each block. A row opens the replay
   // following that player.
-  // The filters never re-read the match: the Side filter (both, T or CT) shows each player's
-  // values for that side from the side reads fetched with the table, and the player filter hides rows.
+  // The Side filter (both, T or CT) never re-reads the match: it shows each player's values for that
+  // side from the side reads fetched with the table, and hides the players who had no rounds on that side.
   let { spectra, context, back = '' } = $props();
 
   const COLUMNS = SCOREBOARD_COLUMNS.map(([metric, label, format]) => ({ metric, label, format }));
@@ -83,7 +83,6 @@
   let data = $state(null);
   let sortStack = $state([{ key: 'kills', desc: true }]);
   let sideFilter = $state('both');
-  let playerFilter = $state('');
   const sortKey = $derived(sortStack[sortStack.length - 1].key);
   const sortDesc = $derived(sortStack[sortStack.length - 1].desc);
   // The unit each column shows: the match total, or under CT or T the side's own value.
@@ -144,7 +143,6 @@
       const matchId = context.matchId;
       sortStack = [{ key: 'kills', desc: true }];
       sideFilter = 'both';
-      playerFilter = '';
       // A failed read goes to the frame banner (the default sink of spectra.loadThen).
       spectra.loadThen(isCurrent, load(matchId), (d) => {
         data = d;
@@ -160,26 +158,18 @@
 
   const sorted = $derived(data ? sortRows(data.rows, sortStack, sortValueOf) : []);
 
-  // The rows the filters leave: the side (its players, on their rounds there), then one player.
-  const visible = $derived(
-    sorted.filter(
-      (p) => (sideSteams === null || sideSteams.has(p.steam)) && (playerFilter === '' || p.steam === playerFilter),
-    ),
-  );
-  // One block per team, in CT, T, no-side order. A block with no visible row is not drawn. Under a
-  // side the rows are that side's players, so they form one block of that side.
+  // The rows the Side filter leaves: the players with rounds on that side (all under Both).
+  const visible = $derived(sorted.filter((p) => sideSteams === null || sideSteams.has(p.steam)));
+  // One block per team (the roster side), in CT, T, no-side order, under every side filter. A player's
+  // team is not their round side, so a side never regroups them. A block with no visible row is not drawn.
   const TEAM_SIDES = ['ct', 't'];
   const blocks = $derived(
     !data
       ? []
-      : sideFilter !== 'both'
-        ? visible.length > 0
-          ? [{ side: sideFilter, rows: visible }]
-          : []
-        : [...TEAM_SIDES, ''].map((side) => ({
-            side,
-            rows: visible.filter((p) => (side === '' ? !TEAM_SIDES.includes(p.side) : p.side === side)),
-          })).filter((b) => b.rows.length > 0),
+      : [...TEAM_SIDES, ''].map((side) => ({
+          side,
+          rows: visible.filter((p) => (side === '' ? !TEAM_SIDES.includes(p.side) : p.side === side)),
+        })).filter((b) => b.rows.length > 0),
   );
   // A team block's name, and its stored score (a dash for the no-side block).
   const teamName = (side) => (side === 'ct' ? data.teams.ct : side === 't' ? data.teams.t : S.match.rosterOther);
@@ -205,7 +195,7 @@
 
   // The best value per column, as an ordering fact: the highest shown value,
   // or the lowest where the column is lower-is-better. A tie marks every tied row. It is taken over
-  // every player, so the player filter does not move it; the Side filter swaps the shown values, so it does.
+  // every player, so the Side filter's hidden players do not move it; the Side filter swaps the shown values, so it does.
   const bestByMetric = $derived.by(() => {
     const out = new Map();
     if (!data) return out;
@@ -250,15 +240,6 @@
           <option value="both">{S.match.scoreSideBoth}</option>
           <option value="t">{S.match.scoreSideT}</option>
           <option value="ct">{S.match.scoreSideCt}</option>
-        </select>
-      </label>
-      <label>
-        {S.match.scorePlayerLabel}
-        <select bind:value={playerFilter}>
-          <option value="">{S.match.scorePlayerAll}</option>
-          {#each data.rows as p (p.steam)}
-            <option value={p.steam}>{p.name}</option>
-          {/each}
         </select>
       </label>
     </div>

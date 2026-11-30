@@ -1,7 +1,7 @@
 <script>
   import { bySide, openReplay, matchTab, openRoundsTab, economySource, whileCurrent, S } from 'spectra/helpers';
   import { EmptyNote } from 'spectra/helpers';
-  import { WinnerCell, winnerTeamKey } from 'spectra/helpers';
+  import { WinnerCell, winnerTeamKey, sideAtRound } from 'spectra/helpers';
   import {
   DASH,
   fmtInt,
@@ -101,6 +101,12 @@
     return winnerTeamKey(rounds, sideSwitches, r.round, r.winner) || '';
   }
 
+  // The side the winning team held that round (CR3-031), 'ct' | 't' | '' when the round cannot place it.
+  function winnerSide(r) {
+    const team = winnerTeam(r);
+    return team ? sideAtRound(rounds, sideSwitches, r.round, team) || '' : '';
+  }
+
   function classChip(side, r) {
     const cls = bySide(side, r.classCT, r.classT);
     const why = bySide(side, r.classWhyCT, r.classWhyT);
@@ -178,6 +184,9 @@
               </td>
               <td>
                 <WinnerCell name={winnerName(r)} team={winnerTeam(r)} winner={r.winner} />
+                {#if winnerSide(r)}
+                  <span class="chip side {winnerSide(r)}">{winnerSide(r).toUpperCase()}</span>
+                {/if}
               </td>
               <td>
                 <button

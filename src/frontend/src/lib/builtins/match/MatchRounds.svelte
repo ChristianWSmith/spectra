@@ -2,7 +2,7 @@
   import { openReplay, matchPath, matchTab, entryLoopSpan, openRow, CONTROL_SELECTOR, whileCurrent, S } from 'spectra/helpers';
   import { sideSwitchesOf } from 'spectra/helpers';
   import { EmptyNote } from 'spectra/helpers';
-  import { roundSideClassOf, namesOf, rosterOf } from 'spectra/helpers';
+  import { roundSideClassOf, teamClass, namesOf, rosterOf } from 'spectra/helpers';
   import {
     SQL_ROSTER,
     SQL_TEAMS,
@@ -241,10 +241,12 @@
     openReplay(spectra, data.id, { tick: start, loop: entryLoopSpan(start, end), back: backTo() });
   }
 
-  // Round-detail helpers: a name's side colour in this round, the team behind a side of this
+  // A player's name is coloured by their team (the final side, CR3-020), not the side of the round.
+  // Round-detail helpers: the team colour of a name, the team behind a side of this
   // round, the clock of an event, and the replay entry an event links to.
-  function playerCls(n, steam, name) {
-    return playerRoundCls(n, steam, name);
+  function playerCls(steam, name) {
+    const row = data.roster.find((r) => (steam && r[0] === steam) || (!steam && name && r[1] === name));
+    return teamClass(row ? row[2] : '');
   }
   function watchEvent(tickRate, tick, follow) {
     openReplay(spectra, data.id, {
@@ -256,7 +258,7 @@
   }
   // The side a chat speaker held this round (team chat tags it); '' when unknown.
   function sideOfSpeaker(n, c) {
-    const k = playerCls(n, c.steamId, c.name);
+    const k = playerRoundCls(n, c.steamId, c.name);
     return k === 'side-ct' ? 'ct' : k === 'side-t' ? 't' : '';
   }
 </script>
@@ -282,7 +284,7 @@
         {info.bombSite || DASH}
         {S.match.mvpMeta}
         {#if info.mvpName}
-          {@render playerLink(info.mvp, info.mvpName, playerCls(n, info.mvp, info.mvpName))}
+          {@render playerLink(info.mvp, info.mvpName, playerCls(info.mvp, info.mvpName))}
         {:else}
           {DASH}
         {/if}
@@ -333,14 +335,14 @@
                           {@render playerLink(
                             k.attacker,
                             k.attackerName || k.attacker,
-                            playerCls(n, k.attacker, k.attackerName),
+                            playerCls(k.attacker, k.attackerName),
                           )}
                         </td>
                         <td>
                           {@render playerLink(
                             k.victim,
                             k.victimName || k.victim,
-                            playerCls(n, k.victim, k.victimName),
+                            playerCls(k.victim, k.victimName),
                           )}
                         </td>
                         <td class="mono">{k.weapon || DASH}</td>
@@ -399,7 +401,7 @@
                           {@render playerLink(
                             b.attacker,
                             b.attackerName || b.attacker,
-                            playerCls(n, b.attacker, b.attackerName),
+                            playerCls(b.attacker, b.attackerName),
                           )}
                         </td>
                         <td>{b.site || DASH}</td>
@@ -435,7 +437,7 @@
                       {@render playerLink(
                         c.steamId,
                         c.name,
-                        playerCls(n, c.steamId, c.name),
+                        playerCls(c.steamId, c.name),
                       )}{#if chatTag(c.channel, side)}{' '}{chatTag(c.channel, side)}{/if}
                     </strong>
                     <span>: {c.text}</span>
@@ -492,7 +494,7 @@
             <td>{r.bombSite || DASH}</td>
             <td>
               {#if r.mvpName}
-                {@render playerLink(r.mvp, r.mvpName, playerCls(r.number, r.mvp, r.mvpName))}
+                {@render playerLink(r.mvp, r.mvpName, playerCls(r.mvp, r.mvpName))}
               {:else}
                 {DASH}
               {/if}
@@ -502,13 +504,13 @@
                 {@render playerLink(
                   r.firstKillSteam,
                   r.firstKillName,
-                  playerRoundCls(r.number, r.firstKillSteam, r.firstKillName),
+                  playerCls(r.firstKillSteam, r.firstKillName),
                 )}
                 {COPY.killedVerb}
                 {@render playerLink(
                   r.firstDeathSteam,
                   r.firstDeathName,
-                  playerRoundCls(r.number, r.firstDeathSteam, r.firstDeathName),
+                  playerCls(r.firstDeathSteam, r.firstDeathName),
                 )}
               {:else}
                 {DASH}

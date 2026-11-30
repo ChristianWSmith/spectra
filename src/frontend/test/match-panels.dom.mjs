@@ -489,6 +489,11 @@ function answer(sql) {
     const id = Number((/ id = (\d+)/.exec(sql) || [])[1]);
     return { columns: ['score_ct', 'score_t'], rows: id in SCORES ? [SCORES[id]] : [] };
   }
+  // The rounds read (SQL_ROUNDS): number, winner, reason, duration, site, mvp, names, kills, start and end tick.
+  if (/FROM rounds r/.test(sql)) {
+    const span = (n) => [n, 'A', 'Bomb defused', 1, 'B', '', '', '', '', '', '', 0, 1000 * n, 1000 * n + 500];
+    return { columns: [], rows: matchId === 7 ? [1, 2, 3].map(span) : [] };
+  }
   if (/side_switches FROM matches/.test(sql)) {
     return { columns: ['side_switches'], rows: matchId in SWITCHES ? [[SWITCHES[matchId]]] : [] };
   }
@@ -801,24 +806,16 @@ check('one block per team, CT, T, then no side, each with its name and stored sc
 check('each block holds its players, kills first inside the block',
   JSON.stringify(blockRows()) === JSON.stringify(['Alpha|Bravo', 'Charlie|Delta', 'Echo']), JSON.stringify(blockRows()));
 const sideSel = () => filterSelects()[0];
-const playerSel = () => filterSelects()[1];
 await choose(sideSel(), 't');
 check('the T filter hides the CT block: one block, the T players',
   JSON.stringify(blockRows()) === JSON.stringify(['Charlie|Delta']) && blockHeads().length === 1, JSON.stringify(blockRows()));
 check('the best marks follow the shown T values: Charlie has the most T kills (12), so the mark is his', markedOn('K') === 'Charlie', markedOn('K'));
+check('the Player selector is gone: one Side filter only', filterSelects().length === 1);
 await choose(sideSel(), 'ct');
 check('the CT filter shows only the CT block', JSON.stringify(blockRows()) === JSON.stringify(['Alpha|Bravo']), JSON.stringify(blockRows()));
+check('the CT filter keeps the CT team block whole with its team name', JSON.stringify(blockHeads()) === JSON.stringify(['Alpha Squad 16']), JSON.stringify(blockHeads()));
 await choose(sideSel(), 'both');
 check('the Both filter shows every block again', JSON.stringify(blockRows()) === JSON.stringify(['Alpha|Bravo', 'Charlie|Delta', 'Echo']), JSON.stringify(blockRows()));
-await choose(playerSel(), BRAVO);
-check('the player filter shows one row, in its own team block', JSON.stringify(blockRows()) === JSON.stringify(['Bravo']) && blockHeads().length === 1, JSON.stringify(blockRows()));
-check('a player’s row without the match’s best gets no best mark (Bravo: no K mark)', markedOn('K') === '', markedOn('K'));
-await choose(playerSel(), ALPHA);
-await choose(sideSel(), 't');
-check('a side and a player that do not meet show no block', blockRows().length === 0 && blockHeads().length === 0, JSON.stringify(blockRows()));
-await choose(sideSel(), 'both');
-await choose(playerSel(), '');
-check('clearing the player filter shows every block', JSON.stringify(blockRows()) === JSON.stringify(['Alpha|Bravo', 'Charlie|Delta', 'Echo']), JSON.stringify(blockRows()));
 check('the filters never re-read the match (no query after the mount)', queryCount === readsAtMount, queryCount + ' vs ' + readsAtMount);
 
 // --- N2. the Side filter shows each player's values for that side (CR-021) -----------
@@ -1391,6 +1388,12 @@ check('R: a missing round for a player shows the dash, not a zero (Delta, round 
 check('R: a round with no stored count shows dashes in its marks',
   text(roundGridCell('Alpha', 2).querySelector('.round-marks')) === 'K — A — D —', text(roundGridCell('Alpha', 2).querySelector('.round-marks')));
 check('R: a stored zero shows as 0, not a dash (Delta, round 1 damage)', text(roundGridCell('Delta', 1).querySelector('.round-dmg')) === '0', text(roundGridCell('Delta', 1).querySelector('.round-dmg')));
+// a cell click opens the replay at the round's start, following that player, back to the panel's back tab (CR3-021)
+navCalls.length = 0;
+roundGridCell('Alpha', 2).click();
+check('R: a cell click opens the replay at round 2 following that player',
+  navCalls.length === 1 && navCalls[0].startsWith('/replay/7?') && navCalls[0].includes('tick=2000') && navCalls[0].includes('follow=' + ALPHA) && navCalls[0].includes('back=' + BACK.back),
+  navCalls.join(' | '));
 
 unmountAll();
 console.log(failures === 0 && escaped.length === 0 ? 'ALL PASS' : `FAILURES: ${failures}, escaped: ${escaped.length}`);

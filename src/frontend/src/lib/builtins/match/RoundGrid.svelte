@@ -1,6 +1,7 @@
 <script>
   import { ProfileLink, namesOf, rosterOf, whileCurrent, S, fmtMetric, sideSwitchesOf, isSteam } from 'spectra/helpers';
   import { readFrameBase, readDimUnit, dimPres, teamClass, STATE_WORD, DASH } from 'spectra/helpers';
+  import { openReplay, matchPath, entryLoopSpan, openRow, SQL_ROUNDS, roundOf, fill } from 'spectra/helpers';
 
   // The round-events grid (DESIGN 4.15), on the Rounds tab, transposed (R-GRID): one row per round, one column
   // per player (the match's human roster, grouped by team under a team header row), the round number as the
@@ -11,6 +12,7 @@
   // row_json). A missing value is a dash, never a zero. The view orders, groups, formats and labels; it
   // sums nothing. The shade is a presentation scale of the stored value, not a number shown.
   let { spectra, context, back = '' } = $props();
+  // A cell opens the replay following that player at that round (CR3-021).
 
   // The round-grain counts, read per round with the round bound (EconRounds reads the same way). The
   // keys are the order of the three reads in load().
@@ -30,10 +32,13 @@
 
   async function load(matchId) {
     if (matchId == null) return null;
-    const [roster, teamRows, switchRows, grid] = await Promise.all([
+    const [roster, teamRows, switchRows, grid, roundRows] = await Promise.all([
       ...readFrameBase(spectra),
       readDimUnit(spectra, 'round_events_grid'),
+      spectra.query(SQL_ROUNDS),
     ]);
+    // Each round's tick span, for the replay a cell opens.
+    const spans = new Map(roundRows.rows.map(roundOf).map((r) => [r.number, { start: r.startTick, end: r.endTick }]));
     const players = rosterOf(roster.rows).map((p) => ({ steam: p.steamId, name: p.name, side: p.side }));
     // The rows: CT, then T, then anyone with no side; within a side, by name.
     const rank = (s) => (s in SIDE_RANK ? SIDE_RANK[s] : 2);
@@ -75,6 +80,8 @@
       else groups.push({ side: p.side, players: [p] });
     }
     return {
+      id: matchId,
+      spans,
       switches: sideSwitchesOf(switchRows),
       teams: namesOf(teamRows.rows, rosterOf(roster.rows)),
       grid,
@@ -107,6 +114,19 @@
   function shadeOf(value) {
     if (!(data.max > 0) || !(value > 0)) return 0;
     return Math.min(1, Math.sqrt(value / data.max));
+  }
+
+  // The replay at the round, its span looped, following the player; back to this tab.
+  function watchPlayerRound(steam, round) {
+    const r = data.spans.get(round);
+    const start = r && Number.isFinite(r.start) ? r.start : null;
+    const end = r && Number.isFinite(r.end) ? r.end : null;
+    openReplay(spectra, data.id, {
+      tick: start,
+      loop: entryLoopSpan(start, end),
+      follow: steam,
+      back: back || matchPath(data.id),
+    });
   }
 
   const teamName = (side) => (side === 'ct' ? data.teams.ct : side === 't' ? data.teams.t : DASH);
@@ -143,7 +163,13 @@
               <th scope="row" class="num round-col">{round}</th>
               {#each data.players as p (p.steam)}
                 {@const pres = dimPres(data.grid, p.steam, String(round))}
-                <td class="num round-cell" style:--shade={shadeOf(pres.kind === 'value' ? pres.value : 0)}>
+                <td
+                  class="num round-cell clickable"
+                  tabindex="0"
+                  title={fill(S.match.watchRoundFollow, { name: p.name })}
+                  style:--shade={shadeOf(pres.kind === 'value' ? pres.value : 0)}
+                  {...openRow(() => watchPlayerRound(p.steam, round), { enterOnly: true })}
+                >
                   <span class="round-dmg" title={S.match.roundGridDamageTitle}>
                     {#if pres.kind === 'value'}{fmtMetric(pres.value, 'int')}{:else if pres.kind === 'nodata'}{DASH}{:else}{STATE_WORD[pres.state] || pres.state}{/if}
                   </span>
