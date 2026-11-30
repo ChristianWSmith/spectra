@@ -519,17 +519,8 @@
   display: block;
 }
 
-/* --- Bars (damage + blind time): COLOR = side at that round, PATTERN = team identity ---
-   (the derivation lives in Utility.svelte: barSide / STRIPED_KEY) */
-
-/* The stripe token — ONE spelling shared by the SVG <pattern> overlay
-   (.util-stripe-line) and the legend dot's CSS twin (.util-dot.striped)
-   so the two media can never drift apart. A neutral dark overlay: it
-   reads over both side colors and both themes, and it is NOT a side
-   color (the renderer.js CT_COLOR/T_COLOR hex lock does not apply). */
-.util-view {
-  --util-stripe: rgba(14, 17, 22, 0.45);
-}
+/* --- Bars (damage + blind time): COLOR = the team (R5), no pattern overlay ---
+   (the bars are drawn in UtilBars.svelte) */
 
 /* COLOR: a bar's hue is the side its team held IN THAT ROUND
    (lib/sideparity.js sideAtRound → Utility.svelte barSide), swapping at
@@ -559,14 +550,6 @@
   fill: var(--team-b);
 }
 
-/* PATTERN: the stripe overlay painted on the STRIPED team's bars (the
-   <pattern id="util-stripe"> / id="util-stripe-blind"> pair in
-   Utility.svelte — one per chart, never a shared id) — identity rides
-   the stripe, the hue underneath stays the side color. */
-.util-stripe-line {
-  fill: var(--util-stripe);
-}
-
 .util-legend {
   display: flex;
   gap: 14px;
@@ -594,17 +577,6 @@
 
 .util-dot.team-b {
   background: var(--team-b);
-}
-
-/* The legend twin of the SVG bar stripe: whichever team the bars stripe
-   (STRIPED_KEY) repeats the same neutral diagonal over its identity
-   color; labels stay plain text (never patterned text). */
-.util-dot.striped {
-  background-image: repeating-linear-gradient(
-    45deg,
-    var(--util-stripe) 0 2px,
-    transparent 2px 5px
-  );
 }
 
 /* --- The consolidated throw log (C7, owner 2026-11-15; round scope,

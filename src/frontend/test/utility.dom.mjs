@@ -3,8 +3,7 @@ await warm();
 // jsdom driver for Utility: the damage bars' design-language channels
 // (COLOR = the side each team held IN THAT round via sideparity.sideAtRound,
 // with the era flip visible across the halftime switch; PATTERN = team
-// identity — one team's rects carry the SVG stripe overlay and its legend
-// dot the CSS twin), the blind-time chart's TWIN channels and its honest
+// identity: retired by owner ruling R-F, team colour only, no stripe overlay), the blind-time chart's TWIN channels and its honest
 // label (C8), the owner's zero → em-dash rule (damage / affected / blind
 // time read "—" at 0 while the throw-log count stays numeric), the
 // coordinate carve-out over the THROW origin (dashes only when BOTH
@@ -341,33 +340,10 @@ check(
   `${titleOf(alpha1)} | ${titleOf(beta13)}`,
 );
 
-console.log('B. damage bars: PATTERN = team identity (stripe overlay + defs)');
-const pattern = $('.util-card-damage #util-stripe');
-check('the SVG <pattern> def exists', !!pattern);
-check(
-  'patternUnits="userSpaceOnUse" (tile in bar units despite the viewBox stretch)',
-  pattern?.getAttribute('patternUnits') === 'userSpaceOnUse',
-  pattern?.getAttribute('patternUnits') || 'missing',
-);
-const stripes = $$('.util-card-damage .util-bar-stripe');
-check('the striped team (final T) gets one overlay per slot = 2', stripes.length === 2, String(stripes.length));
-check(
-  'every overlay fills url(#util-stripe)',
-  stripes.every((s) => s.getAttribute('fill') === 'url(#util-stripe)'),
-  stripes.map((s) => s.getAttribute('fill')).join(','),
-);
-check(
-  "each overlay sits exactly on the Beta (final-T) bar of its slot",
-  stripes.every((s, i) => s.getAttribute('x') === [beta1, beta13][i]?.getAttribute('x') &&
-    s.getAttribute('width') === [beta1, beta13][i]?.getAttribute('width')),
-  stripes.map((s) => s.getAttribute('x')).join(',') + ' vs ' + [beta1, beta13].map((b) => b?.getAttribute('x')).join(','),
-);
-check(
-  'overlays are click-through (the bar <title> tooltip stays reachable)',
-  stripes.every((s) => s.getAttribute('pointer-events') === 'none'),
-);
-
-console.log('C. legend: identity-colored dots, the striped team carries the stripe');
+console.log('B. damage bars: no pattern overlay (owner ruling R-F: team colour only, no stripes)');
+check('no SVG pattern def in the damage chart', !$('.util-card-damage pattern'));
+check('no stripe overlay rects in the damage chart', $$('.util-card-damage .util-bar-stripe').length === 0);
+console.log('C. legend: team-colour dots only, no striped dot');
 const dots = $$('.util-card-damage .util-dot');
 check('two legend dots', dots.length === 2, String(dots.length));
 check(
@@ -376,8 +352,8 @@ check(
   dots.map((d) => d.className).join(' | '),
 );
 check(
-  'Alpha (solid) not striped, Beta (striped team) striped',
-  dots[0] && !dots[0].classList.contains('striped') && dots[1]?.classList.contains('striped'),
+  'no legend dot is striped',
+  dots.every((d) => !d.classList.contains('striped')),
   dots.map((d) => d.className).join(' | '),
 );
 check(
@@ -673,19 +649,13 @@ check(
   fA1 ? cls(fA1) : 'not found',
 );
 check(
-  'its own pattern id — never a shared one',
-  !!$('.util-card-blind #util-stripe-blind') && !!$('.util-card-damage #util-stripe'),
-);
-const fstripes = $$('.util-card-blind .util-bar-stripe');
-check(
-  'the striped team gets one overlay per slot = 2, filling ITS pattern',
-  fstripes.length === 2 && fstripes.every((s) => s.getAttribute('fill') === 'url(#util-stripe-blind)'),
-  fstripes.map((s) => s.getAttribute('fill')).join(','),
+  'no stripe overlay in the blind-time chart either',
+  $$('.util-card-blind .util-bar-stripe').length === 0 && !$('.util-card-blind pattern'),
 );
 const fdots = $$('.util-card-blind .util-dot');
 check(
-  'legend: two team-colour dots + the inferred badge',
-  fdots.length === 2 && fdots.every((d) => d.className.includes('team-a') || d.className.includes('team-b')) &&
+  'legend: two team-colour dots (none striped) + the inferred badge',
+  fdots.length === 2 && fdots.every((d) => (d.className.includes('team-a') || d.className.includes('team-b')) && !d.classList.contains('striped')) &&
     !!$('.util-card-blind .badge-inferred'),
   fdots.map((d) => d.className).join(' | '),
 );
@@ -780,11 +750,9 @@ check(
   'neutral fallback missing',
 );
 check(
-  'the legend stripe is the CSS twin of the SVG pattern (shared token)',
-  /repeating-linear-gradient/.test(ruleBody('.util-dot.striped {') || '') &&
-    /--util-stripe/.test(ruleBody('.util-dot.striped {') || '') &&
-    /--util-stripe:\s*rgba\(14, 17, 22, 0\.45\)/.test(ruleBody('.util-view {') || ''),
-  'stripe twin / token missing',
+  'the stripe token and the striped legend rule are gone (team colour only)',
+  !css.includes('--util-stripe') && !css.includes('.util-dot.striped') && !css.includes('.util-stripe-line'),
+  'stripe CSS still present',
 );
 check(
   'the .util-site rule and the 44px grid track are gone',
