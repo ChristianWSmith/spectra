@@ -298,6 +298,7 @@ export const BUILTIN_HELPERS = Object.freeze({
     EChart: 'a chart over ECharts (a component)',
     RoundStrip: 'the round progression strip, one cell per round (a component)',
     SubTabs: 'the second-level tab bar of a view: its items, the selected id and onselect (a component)',
+    ProfileBasis: 'the basis line of a Profile panel: All time, or its own text, or the scope’s window and baseline (a component)',
     rate: 'a 0..1 fraction as an integer percent (one decimal below a denominator of 20)',
     ratio: 'K/D as a ratio with two decimals',
     perRound: 'a per-round value (KPR, DPR, APR) with two decimals',
