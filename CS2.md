@@ -124,8 +124,8 @@ at the end of the section.
   INCLUDES flash assists (`AssistedFlash` on player_death); external
   boards (HLTV/Leetify/scoreboard sites) exclude them and track
   "flashbang assists" separately (HLTV api field `flashAssists`).
-  spectra convention: `assists` excludes AssistedFlash,
-  `flash_assists` column keeps them. **Source** — golden-demo
+  spectra convention: `match_assists` excludes AssistedFlash,
+  `match_flash_assists` metric keeps them. **Source** — golden-demo
   scoreboard dump (adamS entity 4 = 3 + 1 flash);
   https://www.hltv.org/news/34796/using-flashbang-statistics-effectively;
   https://leetify.com/blog/leetify-stats-glossary/ (2026-11-01).
@@ -138,7 +138,7 @@ at the end of the section.
   attacker is cross-team reproduces the scoreboard stat; team and self
   blinds don't count. Leetify's per-flashbang variant additionally drops
   half-blinds shorter than 1.1 s — spectra counts every enemy blind (no
-  heuristic threshold). Distinct from `flashed_times` (victim side, any
+  heuristic threshold). Distinct from `match_flashed_times` (victim side, any
   blind) and from flashbang detonations. **Source** —
   https://cs2.poggu.me/dumped-data/game-events/ (player_blind fields);
   https://leetify.com/blog/leetify-stats-glossary/ (Enemies Flashed per
@@ -228,7 +228,7 @@ at the end of the section.
   at each RoundEnd. The counter includes knife-round MVPs, but since
   2026-11-12 spectra discards knife rounds at ingest and ABSORBS that
   delta — the knife MVP is never credited (owner-accepted: spectra'
-  scoreboard `mvps` runs 1 below the game's counter on demos with a
+  scoreboard `match_mvps` runs 1 below the game's counter on demos with a
   knife round). **Source** — golden-demo diag;
   roundtable src/replay/README.md (2026-11-01); discard change
   (2026-11-12).
@@ -510,7 +510,7 @@ at the end of the section.
   decided: kills/drops/detonations land AFTER their round's `round_end`
   (golden demo round 2: `bomb_explode` == `round_end` at 14930, the C4
   kill + deagle drop at 14963, next `round_start` 15378; dev pool of 7
-  demos: 28 kills, 29 weapon_drops, 19 grenade dets, 2 bomb_plants, 2
+  demos: 28 kills, 29 match_weapon_drops, 19 grenade dets, 2 match_bomb_plants, 2
   bomb_explodes post-`end_tick`), so round-scoped consumers MUST fall
   back to the next `round_start` or the row outlives the round forever
   (the render-side rule: `frontend/src/lib/replay/roundcut.js`
@@ -889,7 +889,7 @@ at the end of the section.
   the killer, −1 = nobody measurable) gated by the configured
   trade-opportunity distance — see `analytics.tradeOppCounts` (the
   stored-count predicate; its counts are stored in `match_trade_opps`
-  and read as the `missed_trades` / `trade_rate` metric rows).
+  and read as the `match_trade_rate` metric row; the former `missed_trades` row was removed).
   **Source** — https://leetify.com/blog/leetify-stats-glossary (2026-11-05).
 - **`weapon_fire` game-event payload (CS2)** — what each shot event
   carries (acceptance cross-check for sampled attack-button state):
