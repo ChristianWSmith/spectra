@@ -245,6 +245,10 @@ const WEAPON = {
     [ALPHA]: { match_weapon_kills: 2, match_weapon_headshots: 2, match_weapon_damage: 200, match_weapon_shots: 6, match_weapon_hits: 3, match_weapon_accuracy: 0.5, match_weapon_hs_pct: 1, match_weapon_dpr: 13.5 },
     [DELTA]: { match_weapon_kills: 1, match_weapon_headshots: 0, match_weapon_damage: 90, match_weapon_shots: 5, match_weapon_hits: 1, match_weapon_accuracy: 0.2, match_weapon_dpr: 18 },
   },
+  // CR3-072: a weapon with only zeros for the player (no shots, kills or damage) is a blank row, left out of the expansion.
+  'Desert Eagle': {
+    [DELTA]: { match_weapon_kills: 0, match_weapon_headshots: 0, match_weapon_damage: 0, match_weapon_shots: 0, match_weapon_hits: 0 },
+  },
 };
 const WEAPON_NAMES = [...new Set(Object.values(WEAPON).flatMap((w) => Object.values(w).flatMap((v) => Object.keys(v))))];
 // The M6 duels: the openings (the rates per player, the most-killed opponent and the best weapon per
@@ -1033,6 +1037,9 @@ check('expanded: the weapons are grouped by type, rifle (AK-47) then sniper (AWP
 await setOpen('Bravo', true);
 await setOpen('Charlie', true);
 await setOpen('Delta', true);
+check('CR3-072: the blank Desert Eagle row (zeros only) is left out; Delta shows its AWP alone',
+  JSON.stringify(weaponRowsAll().filter((tr) => ownerOf(tr) === 'Delta').map((tr) => text(tr.children[0]))) === JSON.stringify(['AWP']),
+  JSON.stringify(weaponRowsAll().filter((tr) => ownerOf(tr) === 'Delta').map((tr) => text(tr.children[0]))));
 check('the summary stays in place when expanded: the name leads each player line, the totals stay',
   JSON.stringify(summaryRows()) === JSON.stringify(SUMMARY), JSON.stringify(summaryRows()));
 // The best marks are within each weapon: the highest value among the rows of one weapon, as 'player/weapon'.

@@ -166,6 +166,15 @@
     return u.state === 'fresh' ? dimVal('match_weapon_kills', steam, weapon) : null;
   };
 
+  // A weapon row has activity (CR3-072) when one of its stored values is a number other than zero. A weapon
+  // with only blanks and zeros for the player (no shots, no kills, no time) is left out of the expansion; a
+  // row with any real number stays. The summary totals are unaffected (a zero adds nothing).
+  const hasActivity = (steam, weapon) =>
+    WEAPON_COLUMNS.some((c) => {
+      const v = dimVal(c.metric, steam, weapon);
+      return v !== null && v !== 0;
+    });
+
   // The summary value of a count or rate column: the sum of the player's per-weapon values that are present,
   // or the ratio of the totals a rate is built from, over the weapons its formula covers. Null when none.
   function summaryValue(p, metric) {
@@ -267,7 +276,7 @@
                   {/each}
                 </tr>
                 {#if open[p.steam]}
-                  {#each groupWeapons(p.weapons, (w) => killsOf(p.steam, w)) as g (g.type)}
+                  {#each groupWeapons(p.weapons.filter((w) => hasActivity(p.steam, w)), (w) => killsOf(p.steam, w)) as g (g.type)}
                     <tr class="weapon-type-head">
                       <th colspan={1 + WEAPON_COLUMNS.length} scope="colgroup">{weaponTypeLabel(g.type)}</th>
                     </tr>
