@@ -4,8 +4,8 @@ await warm();
 // ComponentFrame, compiles from its source, and reads through the real read
 // API. The read services are a fixture (one match, seven players, one bot),
 // so every rendered value here is one this file can compute by hand:
-//   A. the overview cards show the identity leaders and their numbers;
-//   B. the rosters split the players by side, as name lists (K/D/A and ADR are on the scoreboard);
+//   A. the overview shows the top-player cards, ranked by the summed favourable z-scores;
+//   B. the rosters split the players by side, with their K, D, A and ADR;
 //   C. the scoreboard shows the default columns in the default order, a dash
 //      where a stored value is missing, and 0 where the value is zero;
 //   D4. the plus-minus column shows a signed stub value per player, and each
@@ -550,18 +550,22 @@ const BACK = { back: 'match/7/scoreboard' };
 // --- A. the overview cards -------------------------------------------------------
 console.log('A. overview cards (match 7)');
 let root = await mountPanel({ source: panels.OVERVIEW_SOURCE, context: MATCH, props: BACK });
-const cards = [...root.querySelectorAll('.stat-cell')];
-const cardIn = (r, label) => [...r.querySelectorAll('.stat-cell')].find((c) => text(c.querySelector('.field-label')) === label);
-const card = (label) => cardIn(root, label);
-check('five identity cards, in the default order',
-  cards.map((c) => text(c.querySelector('.field-label'))).join('|') === 'Top fragger|Best ADR|Most util|Entry opens|Most MVPs',
-  cards.map((c) => text(c.querySelector('.field-label'))).join('|'));
-check('top fragger: the leader, and K/D/A from the stored rows',
-  text(card('Top fragger')?.querySelector('.stat-value')) === '20/10/3' && text(card('Top fragger')?.querySelector('.stat-sub')) === 'Alpha',
-  text(card('Top fragger')));
-check('best ADR: one decimal', text(card('Best ADR')?.querySelector('.stat-value')) === '90.5');
-check('most util: thousands separated', text(card('Most util')?.querySelector('.stat-value')) === '1,200' && text(card('Most util')?.querySelector('.stat-sub')) === 'Bravo');
-check('entry opens and most MVPs name their leader', text(card('Entry opens')?.querySelector('.stat-sub')) === 'Alpha' && text(card('Most MVPs')?.querySelector('.stat-value')) === '2');
+const cardName = (c) => {
+  const head = c.querySelector('.match-summary-card-head');
+  return text(head).replace(text(head.querySelector('.match-summary-team')), '').trim();
+};
+const favsOf = (c) => [...c.querySelectorAll('.match-summary-favs li')].map((li) => text(li));
+const cards = [...root.querySelectorAll('.match-summary-card')];
+check('five top-player cards: the players with a z-score, ranked by the sum of their favourable z-scores (Alpha 2.0, Charlie 0.7, Bravo -0.8)',
+  cards.map(cardName).join('|') === 'Alpha|Charlie|Bravo', cards.map(cardName).join('|'));
+check('every card has the same two metric rows (a missing one is an empty row)',
+  cards.every((c) => c.querySelectorAll('.match-summary-favs li').length === 2), cards.map((c) => favsOf(c).length).join('|'));
+check('Alpha: the two favourable metrics with the largest z, with their stored values',
+  favsOf(cards[0])[0].endsWith('0.90') && favsOf(cards[0])[1].endsWith('75%'), JSON.stringify(favsOf(cards[0])));
+check('Charlie: one favourable metric; the second row is empty (kpr z -0.3 is not favourable)',
+  favsOf(cards[1])[0].endsWith('70%') && favsOf(cards[1])[1] === '', JSON.stringify(favsOf(cards[1])));
+check('Bravo: no favourable metric, so both rows are empty', favsOf(cards[2]).every((t) => t === ''), JSON.stringify(favsOf(cards[2])));
+check('the old standout stat cards are gone', root.querySelectorAll('.stat-cell').length === 0);
 
 // --- B. rosters -----------------------------------------------------------------
 console.log('B. rosters (match 7)');
@@ -571,54 +575,36 @@ check('the CT roster is named by the demo clan name', heads.includes('Alpha Squa
 check('the T roster is named by the synthesized team name', heads.includes('team_Charlie roster'), heads.join('|'));
 check('the other players get an Other table', heads.includes('Other'), heads.join('|'));
 const tables = [...root.querySelectorAll('table')];
-check('CT: Alpha then Bravo, names only', JSON.stringify(tableRows(tables[0])) === JSON.stringify([['Alpha'], ['Bravo']]), JSON.stringify(tableRows(tables[0])));
-check('T: Charlie then Delta, names only', JSON.stringify(tableRows(tables[1])) === JSON.stringify([['Charlie'], ['Delta']]), JSON.stringify(tableRows(tables[1])));
-check('Other: Echo, and the bot is not listed', JSON.stringify(tableRows(tables[2])) === JSON.stringify([['Echo']]), JSON.stringify(tableRows(tables[2])));
+check('the roster columns: the player, then K, D, A and ADR', JSON.stringify(headers(root)) === JSON.stringify(['Player', 'K', 'D', 'A', 'ADR', 'Player', 'K', 'D', 'A', 'ADR', 'Player', 'K', 'D', 'A', 'ADR']),
+  JSON.stringify(headers(root)));
+check('CT: Alpha then Bravo, with their stored K, D, A and ADR', JSON.stringify(tableRows(tables[0])) === JSON.stringify([['Alpha', '20', '10', '3', '90.5'], ['Bravo', '12', '14', '1', '64.2']]), JSON.stringify(tableRows(tables[0])));
+check('T: Charlie then Delta, with their stored values', JSON.stringify(tableRows(tables[1])) === JSON.stringify([['Charlie', '20', '15', '4', '80.0'], ['Delta', '5', '16', '0', '30.0']]), JSON.stringify(tableRows(tables[1])));
+check('Other: Echo, and the bot is not listed', JSON.stringify(tableRows(tables[2])) === JSON.stringify([['Echo', '3', '4', '0', '10.0']]), JSON.stringify(tableRows(tables[2])));
 
 // --- C. scoreboard: default layout -------------------------------------------------
 console.log('C. scoreboard, default layout (match 7)');
 root = await mountPanel({ source: panels.SCOREBOARD_SOURCE, context: MATCH, props: BACK });
 const hs = headers(root);
-// The Columns control: a checkbox per metric, labelled by the header it shows; a change re-renders the table.
-const toggleColumn = async (r, label, on) => {
-  const box = [...r.querySelectorAll('.scoreboard-columns-list label')].find((l) => text(l) === label)?.querySelector('input');
-  box.checked = on;
-  box.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
-  await settle(6);
-};
-check('the default columns, in the default order: name, score, the core metrics; no team column',
-  JSON.stringify(hs) === JSON.stringify(['Name', 'Player score', 'K', 'D', 'DMG', 'MVPs', 'A', 'ADR', 'KAST %', 'HS %', '+/-']),
+// No column toggles: every column is shown, in its order. The Columns control is gone.
+check('every column shown by default, in the order: name, K, D, A, DMG, Util, ADR, KAST, HS, K/D, KDA, +/-, 2K-5K, Open K, Open D, Trade, Streak',
+  JSON.stringify(hs) === JSON.stringify(['Name', 'K', 'D', 'A', 'DMG', 'Util', 'ADR', 'KAST %', 'HS %', 'K/D', 'KDA', '+/-', '2K', '3K', '4K', '5K', 'Open K', 'Open D', 'Trade', 'Streak']),
   JSON.stringify(hs));
+check('no Columns control is drawn', root.querySelector('.scoreboard-columns') === null);
 let rows = tableRows(root);
 check('one row per human player in team blocks (CT, T, no side), kills first in a block, the bot left out',
   rows.map((r) => r[0]).join('|') === 'Alpha|Bravo|Charlie|Delta|Echo', rows.map((r) => r[0]).join('|'));
 const alpha = rows[0];
-check('Alpha row: score and the stored values',
-  alpha[hs.indexOf('Player score')] === '31' && alpha[hs.indexOf('K')] === '20' && alpha[hs.indexOf('DMG')] === '1,800' && alpha[hs.indexOf('KAST %')] === '75%',
+check('Alpha row: the stored values',
+  alpha[hs.indexOf('K')] === '20' && alpha[hs.indexOf('A')] === '3' && alpha[hs.indexOf('DMG')] === '1,800' && alpha[hs.indexOf('KAST %')] === '75%',
   JSON.stringify(alpha));
 check('the team is the block header, not a column: the T block is named by the synthesized team',
   [...root.querySelectorAll('tbody.team-block tr.team-head')].map((tr) => text(tr))[1].startsWith('team_Charlie'),
   [...root.querySelectorAll('tbody.team-block tr.team-head')].map((tr) => text(tr)).join('|'));
 check('the name cell carries the team colour class by final side (the team colour lives on the name)', !!root.querySelector('tbody tr td.name-cell.team-a'));
 check('no per-row team chip is drawn', root.querySelector('tbody tr td .chip') === null);
-// Hidden-by-default metrics: shown through the Columns control, then checked.
-await toggleColumn(root, 'K/D', true);
-await toggleColumn(root, 'KDA', true);
-await toggleColumn(root, '4K', true);
-await toggleColumn(root, 'Trade', true);
-const hs2 = headers(root);
-rows = tableRows(root);
-check('the Columns control shows the metric it names, in its place in the order',
-  JSON.stringify(hs2) === JSON.stringify(['Name', 'Player score', 'K', 'D', 'DMG', 'MVPs', 'A', 'ADR', 'KAST %', 'HS %', 'K/D', 'KDA', '+/-', '4K', 'Trade']),
-  JSON.stringify(hs2));
-check('a shown column keeps its stored value: Alpha K/D and KDA', rows[0][hs2.indexOf('K/D')] === '2.00' && rows[0][hs2.indexOf('KDA')] === '2.30', JSON.stringify(rows[0]));
-check('a zero is shown as 0, not a dash (Alpha four_k)', rows[0][hs2.indexOf('4K')] === '0', rows[0][hs2.indexOf('4K')]);
-check('Echo: a dash for a missing stored value (trade)', rows[4][hs2.indexOf('Trade')] === '—', JSON.stringify(rows[4]));
-await toggleColumn(root, 'K/D', false);
-await toggleColumn(root, 'KDA', false);
-await toggleColumn(root, '4K', false);
-await toggleColumn(root, 'Trade', false);
-check('unticking a column hides it again', JSON.stringify(headers(root)) === JSON.stringify(['Name', 'Player score', 'K', 'D', 'DMG', 'MVPs', 'A', 'ADR', 'KAST %', 'HS %', '+/-']), JSON.stringify(headers(root)));
+check('a metric that was hidden before (K/D, KDA, 4K, Trade) is shown: a stored value, a zero, a dash for a missing one',
+  rows[0][hs.indexOf('K/D')] === '2.00' && rows[0][hs.indexOf('KDA')] === '2.30' && rows[0][hs.indexOf('4K')] === '0' && rows[4][hs.indexOf('Trade')] === '—',
+  JSON.stringify(rows[0]) + ' ' + JSON.stringify(rows[4]));
 
 // --- D. sorting by a header ---------------------------------------------------------
 console.log('D. header sort');
@@ -639,7 +625,6 @@ check('a second click reverses the order inside each block (the no-side block st
 // the chain orders the rows inside each block.
 console.log('D2. chained header sort');
 root = await mountPanel({ source: panels.SCOREBOARD_SOURCE, context: MATCH, props: BACK });
-await toggleColumn(root, 'Open K', true);
 const clickHeader =(label) => click([...root.querySelectorAll('thead th button')].find((b) => text(b) === label));
 const order = () => tableRows(root).map((r) => r[0]).join('|');
 const CHAIN = [
@@ -663,10 +648,10 @@ console.log('D3. header formula tooltips');
 root = await mountPanel({ source: panels.SCOREBOARD_SOURCE, context: MATCH, props: BACK });
 const ths = [...root.querySelectorAll('thead th')];
 // The sort headers say what a click does (SortTh's default); a metric header adds the formula.
-check('Name and Score say what a click does, and carry no formula', ths.slice(0, 2).every((th) => th.title.startsWith('Sort by ')), ths.slice(0, 2).map((th) => th.title).join('|'));
-const metricThs = ths.slice(2);
+check('Name says what a click does, and carries no formula', ths[0].title.startsWith('Sort by '), ths[0].title);
+const metricThs = ths.slice(1);
 check('every shown metric header has its formula as its tooltip',
-  metricThs.length === 9 && metricThs.every((th) => /^Formula of [a-z_]+$/.test(th.title)),
+  metricThs.length === 19 && metricThs.every((th) => /^Formula of [a-z_]+$/.test(th.title)),
   metricThs.map((th) => th.title).join('|'));
 const dHead = ths.find((th) => text(th) === 'D');
 check('the D header names the deaths formula', dHead && dHead.title === 'Formula of deaths', dHead && dHead.title);
@@ -703,7 +688,6 @@ check('+/-: a negative value takes the unfavourable colour (Bravo, Delta)', sign
 check('+/-: zero is neutral (Echo)', signOf('Echo') === 'neutral', signOf('Echo'));
 check('the sign colour is on the plus-minus column only: the kills cell carries neither colour',
   [...root.querySelectorAll('tbody tr:not(.team-head)')].every((tr) => !tr.children[colOf('K')].classList.contains('cmp-good') && !tr.children[colOf('K')].classList.contains('cmp-bad')));
-await toggleColumn(root, 'Trade', true);
 check('Trade: the highest stored value is marked; a dash is not a value (Alpha)', bestOfCol('Trade') === 'Alpha', bestOfCol('Trade'));
 const alphaK = [...root.querySelectorAll('tbody tr:not(.team-head)')][0].children[colOf('K')];
 check('a best cell carries its mark as its tooltip', alphaK.title === 'Best in this column', alphaK.title);
@@ -728,7 +712,7 @@ console.log('F. context binds the match');
 root = await mountPanel({ source: panels.SCOREBOARD_SOURCE, context: { matchId: 8, steamId: null, round: null }, props: BACK });
 check('a match with no stored rows shows no rows', tableRows(root).length === 0, JSON.stringify(tableRows(root)));
 root = await mountPanel({ source: panels.OVERVIEW_SOURCE, context: { matchId: 8, steamId: null, round: null }, props: BACK });
-check('a match with no stored values shows no cards', root.querySelectorAll('.stat-cell').length === 0);
+check('a match with no stored values shows no cards', root.querySelectorAll('.match-summary-card').length === 0);
 
 // --- H. the metric states: calculating and failed --------------------------------------
 console.log('H. metric states (match 7)');
@@ -754,9 +738,6 @@ check('a failed metric header names the failure in its tooltip',
 check('a failed metric shows Failed, with the engine error as its title',
   failedCells.length === 5 && failedCells.every((td) => td.textContent.trim() === 'Failed' && td.title === 'adr engine error'),
   failedCells.map((td) => td.textContent.trim() + '|' + td.title).join(' '));
-root = await mountPanel({ source: panels.OVERVIEW_SOURCE, context: MATCH, props: BACK, reads: stateReads });
-check('a card whose number is still calculating names no number for that part',
-  text(cardIn(root, 'Top fragger')?.querySelector('.stat-value')) === 'Calculating/10/3', text(cardIn(root, 'Top fragger')?.querySelector('.stat-value')));
 
 // --- I. the match view reads its own match's state -----------------------------------
 console.log('I. per-match state (the library word says behind, this match is fresh)');
@@ -829,7 +810,7 @@ const pendingReads = { ...reads, componentQuery: () => new Promise((r) => held.p
 root = await mountPanel({ source: panels.OVERVIEW_SOURCE, context: MATCH, props: BACK, reads: pendingReads });
 // The panel holds its cards (each a loading shell): the cards are the containers that show the spinner,
 // the frame around them does not.
-const busyCard = root.querySelector('.stat-box');
+const busyCard = root.querySelector('.match-summary-card.load-busy');
 check('while the read is in flight, a card is busy (its throbber is drawn in CSS)',
   !!busyCard && busyCard.classList.contains('load-busy') && busyCard.getAttribute('aria-busy') === 'true');
 held.forEach((r) => r({ columns: [], rows: [] }));
@@ -851,7 +832,7 @@ const compRoot = root.querySelector('.frame-panel');
 const childRoot = root.querySelector('.match-overview').closest('.frame-panel');
 check('a pure composer is not busy (no busy class, aria-busy not true) while its child reads',
   !!compRoot && !compRoot.classList.contains('load-busy') && compRoot.getAttribute('aria-busy') !== 'true');
-check('the child that reads is busy (its cards show the spinner)', !!childRoot && !!childRoot.querySelector('.stat-box.load-busy'));
+check('the child that reads is busy (its cards show the spinner)', !!childRoot && !!childRoot.querySelector('.match-summary-card.load-busy'));
 heldReads.forEach((r) => r({ columns: [], rows: [] }));
 
 // --- J. the M8 utility summary: one row per player, the team footer, the best marks -------
@@ -1133,12 +1114,12 @@ check('R-Z: each favourable stat on a top-player card has a bar, each a share of
 // Alpha's kpr and kast are the lobby's largest (full bars); Charlie's kast 0.70 of the lobby's 0.75 (93.3%); Charlie's kpr z is not favourable, so no bar.
 check('R-Z: the bars are the stored value over the lobby largest: Alpha 100% and 100%, Charlie 93.3%',
   JSON.stringify(topBars.map((w) => Math.round(parseFloat(w) * 10) / 10)) === JSON.stringify([100, 100, 93.3]), JSON.stringify(topBars));
-// R-RS: the rosters sit below the standout stats and the top players, as the Scoreboard tab's rosters block (the same two team sections).
+// R-RS: the rosters sit below the top-player cards (the same two team sections).
 const ovHeads = [...root.querySelectorAll('.match-overview-rosters h2')].map((h) => text(h));
 check('R-RS: the overview mounts the rosters block below the top-player cards (CT and T rosters named)',
   ovHeads.includes('Alpha Squad roster') && ovHeads.includes('team_Charlie roster') && !!root.querySelector('.match-overview-rosters .roster-grid'), ovHeads.join('|'));
-check('R-RS: the overview has the rosters after the top-player cards, not inside a stat card',
-  !root.querySelector('.stat-box .roster-grid') && !root.querySelector('.match-summary .roster-grid'));
+check('R-RS: the overview has the rosters after the top-player cards, not inside a card',
+  !root.querySelector('.match-summary-card .roster-grid'));
 
 // --- O. the M11 aim table: one row per player, the stored values, the marks, the one notice ----------
 console.log('O. the aim table (match 7)');

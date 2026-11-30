@@ -14,13 +14,13 @@
 } from 'spectra/helpers';
   import { MetricTd } from 'spectra/helpers';
   import { DASH, isSteam } from 'spectra/helpers';
+  // The columns, in their order, all shown (no column toggles).
   const SCOREBOARD_COLUMNS = [
     ['kills', S.match.scoreK, 'int'],
     ['deaths', S.match.scoreD, 'int'],
+    ['assists', S.match.scoreA, 'int'],
     ['total_damage', S.match.scoreDmg, 'int'],
     ['utility_damage', S.match.scoreUtil, 'int'],
-    ['mvps', S.match.scoreMvps, 'int'],
-    ['assists', S.match.scoreA, 'int'],
     ['adr', S.match.colAdr, 'float1'],
     ['kast', S.match.scoreKast, 'percent'],
     ['hs_pct', S.match.scoreHs, 'percent'],
@@ -51,17 +51,12 @@
   const COLUMNS = SCOREBOARD_COLUMNS.map(([metric, label, format]) => ({ metric, label, format }));
   // The columns whose DESIGN wording says lower is better: their best value is the lowest.
   const LOWER_IS_BETTER = new Set(['deaths', 'entry_deaths']);
-  // The default visible metric columns (owner ruling R10: a core set of about eight). The team is the
-  // group header of each block, so it has no column. Every other metric stays one click away in the
-  // Columns control; sorting and the best marks read all of them either way.
-  const CORE_COLUMNS = new Set(['kills', 'deaths', 'total_damage', 'mvps', 'assists', 'adr', 'kast', 'hs_pct', 'plus_minus']);
+  // The team is the group header of each block, so it has no column.
 
   let data = $state(null);
   let sortStack = $state([{ key: 'kills', desc: true }]);
   let sideFilter = $state('both');
   let playerFilter = $state('');
-  let shown = $state(new Set(CORE_COLUMNS));
-  const shownColumns = $derived(COLUMNS.filter((c) => shown.has(c.metric)));
   const sortKey = $derived(sortStack[sortStack.length - 1].key);
   const sortDesc = $derived(sortStack[sortStack.length - 1].desc);
 
@@ -74,7 +69,7 @@
       ...names.map((n) => readUnit(spectra, n)),
     ]);
     const byMetric = new Map(names.map((n, i) => [n, units[i]]));
-    const rows = roster.rows.map((r) => ({ steam: r[0], name: r[1], side: r[2], score: r[3] }));
+    const rows = roster.rows.map((r) => ({ steam: r[0], name: r[1], side: r[2] }));
     const [scoreCt = null, scoreT = null] = scoreRows.rows[0] || [];
     return {
       switches: sideSwitchesOf(switchRows),
@@ -91,7 +86,6 @@
       sortStack = [{ key: 'kills', desc: true }];
       sideFilter = 'both';
       playerFilter = '';
-      shown = new Set(CORE_COLUMNS);
       // A failed read goes to the frame banner (the default sink of spectra.loadThen).
       spectra.loadThen(isCurrent, load(matchId), (d) => {
         data = d;
@@ -99,11 +93,9 @@
     }),
   );
 
-  // The value a row sorts on for one key: the name, the side code, the score,
-  // or a stored value.
+  // The value a row sorts on for one key: the name, or a stored value.
   function sortValueOf(key, p) {
     if (key === 'name') return p.name;
-    if (key === 'score') return p.score;
     return cellValue(data.byMetric.get(key), p.steam);
   }
 
@@ -139,14 +131,6 @@
     const last = sortStack[sortStack.length - 1];
     if (last.key === key) sortStack = [...sortStack.slice(0, -1), { key, desc: !last.desc }];
     else sortStack = [...sortStack, { key, desc: true }];
-  }
-
-  // The Columns control: one metric shown or hidden. The sort stack and the best marks do not move.
-  function setColumn(metric, on) {
-    const next = new Set(shown);
-    if (on) next.add(metric);
-    else next.delete(metric);
-    shown = next;
   }
 
   // A metric header's tooltip: its formula (the catalog's doc, else the metric
@@ -213,24 +197,12 @@
           {/each}
         </select>
       </label>
-      <details class="scoreboard-columns">
-        <summary>{S.match.scoreColumnsLabel}</summary>
-        <div class="scoreboard-columns-list" role="group" aria-label={S.match.scoreColumnsLabel}>
-          {#each COLUMNS as c (c.metric)}
-            <label>
-              <input type="checkbox" checked={shown.has(c.metric)} onchange={(e) => setColumn(c.metric, e.currentTarget.checked)} />
-              {c.label}
-            </label>
-          {/each}
-        </div>
-      </details>
     </div>
     <table class="data-table freeze-first scoreboard">
       <thead>
         <tr>
           <SortTh label={S.match.colName} cls="num" ariaSort={ariaSort('name')} active={sortKey === 'name'} desc={sortDesc} onclick={() => toggleSort('name')} />
-          <SortTh label={S.match.colScore} cls="num" ariaSort={ariaSort('score')} active={sortKey === 'score'} desc={sortDesc} onclick={() => toggleSort('score')} />
-          {#each shownColumns as c (c.metric)}
+          {#each COLUMNS as c (c.metric)}
             <SortTh label={c.label} cls="num" title={headerTitle(c.metric)} ariaSort={ariaSort(c.metric)} active={sortKey === c.metric} desc={sortDesc} onclick={() => toggleSort(c.metric)} />
           {/each}
         </tr>
@@ -238,7 +210,7 @@
       {#each blocks as b (b.side)}
         <tbody class="team-block">
           <tr class="team-head">
-            <th class={teamClass(b.side)} scope="colgroup" colspan={shownColumns.length + 2}>
+            <th class={teamClass(b.side)} scope="colgroup" colspan={COLUMNS.length + 1}>
               <span class="team-name">{teamName(b.side)}</span>
               <span class="team-score">{teamScore(b.side)}</span>
             </th>
@@ -257,10 +229,7 @@
                   {p.name}
                 {/if}
               </td>
-              <td class="num">
-                {fmtInt(Number(p.score))}
-              </td>
-              {#each shownColumns as c (c.metric)}
+              {#each COLUMNS as c (c.metric)}
                 {@const u = data.byMetric.get(c.metric)}
                 {@const best = isBest(c.metric, p.steam)}
                 {@const sign = signCls(c.format, cellValue(u, p.steam))}
@@ -291,12 +260,6 @@
     display: inline-flex;
     align-items: center;
     gap: 0.4rem;
-  }
-  .scoreboard-columns-list {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.35rem 1rem;
-    margin-top: 0.4rem;
   }
   .scoreboard tbody.team-block + tbody.team-block td {
     border-top: 1px solid var(--border, currentColor);
