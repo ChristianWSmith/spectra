@@ -693,10 +693,10 @@ const shownDate = (iso) => new Date(iso).toLocaleString(undefined, { year: 'nume
   const m = await mountComponent(panels['profile-records'], ctx(A));
   await new Promise((r) => setTimeout(r, 0));
   await new Promise((r) => setTimeout(r, 0));
-  const cells = [...m.target.querySelectorAll('li.prof-record')];
+  const cells = [...m.target.querySelectorAll('.prof-records .stat-cell')];
   const shown = cells.map((c) => [
-    text(c.querySelector('.prof-record-label')),
-    text(c.querySelector('.prof-record-value')),
+    text(c.querySelector('.field-label')),
+    text(c.querySelector('.stat-value')),
     text(c.querySelector('.prof-record-match')),
     text(c.querySelector('.prof-record-date')),
   ]);
@@ -720,8 +720,8 @@ const shownDate = (iso) => new Date(iso).toLocaleString(undefined, { year: 'nume
   const m = await mountComponent(panels['profile-records'], ctx(B));
   await new Promise((r) => setTimeout(r, 0));
   await new Promise((r) => setTimeout(r, 0));
-  const cells = [...m.target.querySelectorAll('li.prof-record')];
-  check('another player gets their own record, holder, match and date; a missing record is the dash', text(cells[0].querySelector('.prof-record-value')) === '40' && text(m.target.querySelector('.prof-records-holder')) === 'Held by zoe' && text(cells[0].querySelector('.prof-record-match')) === '12' && text(cells[0].querySelector('.prof-record-date')) === shownDate(MATCH_STAMPS[12]) && text(cells[1].querySelector('.prof-record-value')) === '—' && text(cells[1].querySelector('.prof-record-match')) === '—' && text(cells[1].querySelector('.prof-record-date')) === '—', JSON.stringify(cells.map(text)));
+  const cells = [...m.target.querySelectorAll('.prof-records .stat-cell')];
+  check('another player gets their own record, holder, match and date; a missing record is the dash', text(cells[0].querySelector('.stat-value')) === '40' && text(m.target.querySelector('.prof-records-holder')) === 'Held by zoe' && text(cells[0].querySelector('.prof-record-match')) === '12' && text(cells[0].querySelector('.prof-record-date')) === shownDate(MATCH_STAMPS[12]) && text(cells[1].querySelector('.stat-value')) === '—' && text(cells[1].querySelector('.prof-record-match')) === '—' && text(cells[1].querySelector('.prof-record-date')) === '—', JSON.stringify(cells.map(text)));
   m.cleanup();
 }
 

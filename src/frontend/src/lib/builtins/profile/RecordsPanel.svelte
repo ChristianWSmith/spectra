@@ -1,11 +1,12 @@
 <script>
   import { ProfileBasis } from 'spectra/helpers';
-  import { S, DASH, fmtDate, fmtMetric, MetricCell, getMatch, loadProfile, loadThen, whileCurrent, splitTable, readCell, openMatch } from 'spectra/helpers';
+  import { S, DASH, fmtDate, fmtMetric, MetricCell, StatCard, getMatch, loadProfile, loadThen, whileCurrent, splitTable, readCell, openMatch } from 'spectra/helpers';
   // Records (builtin profile panel, DESIGN 5.17 P13): the five all-time record metrics
   // for the context's player, one card each. The holder is the player the profile
   // shows; the value is the stored record read. Each card also shows the match that sets
   // the record (its stored companion metric, value = the match id) and that match's
   // import date (the match row, read through getMatch). The view orders and formats only.
+  // Each record is a stat card (the stat-grid pattern).
   // The observations part is a separate item and is not shown here.
 
   let { spectra, context } = $props();
@@ -67,33 +68,34 @@
   <h2>{S.profilePanels.recordsHeading}</h2>
   <ProfileBasis />
   <p class="muted prof-records-holder">{S.fill(S.profilePanels.heldBy, { name: holder || DASH })}</p>
-  <ul class="prof-records">
+  <div class="stat-grid prof-records">
     {#each RECORDS as name (name)}
       {@const def = defs.get(name)}
       {@const mid = matchOf(name)}
-      <li class="prof-record" title={def?.doc || undefined}>
-        <span class="prof-record-label" title={def?.doc || name}>{def?.title || name}</span>
-        <span class="prof-record-value">
+      <StatCard label={def?.title || name} labelTitle={def?.doc || name} title={def?.doc || undefined}>
+        {#snippet valueSlot()}
           <MetricCell
             pres={readCell(def, reads.get(name), sweep.progress)}
             format={(v) => fmtMetric(v, def?.format)}
             chip={sweep.chip(def)}
           />
-        </span>
-        <span class="prof-record-match" title={S.profilePanels.recordMatchTitle}>
-          {#if mid != null}
-            <button
-              type="button"
-              class="btn small"
-              title={S.fill(S.profilePanels.openRecordMatch, { id: mid })}
-              onclick={() => openMatch(spectra, mid)}>{mid}</button
-            >
-          {:else}
-            {DASH}
-          {/if}
-        </span>
-        <span class="prof-record-date" title={S.profilePanels.recordDateTitle}>{fmtDate(stamps.get(mid))}</span>
-      </li>
+        {/snippet}
+        {#snippet subSlot()}
+          <span class="prof-record-match" title={S.profilePanels.recordMatchTitle}>
+            {#if mid != null}
+              <button
+                type="button"
+                class="btn small"
+                title={S.fill(S.profilePanels.openRecordMatch, { id: mid })}
+                onclick={() => openMatch(spectra, mid)}>{mid}</button
+              >
+            {:else}
+              {DASH}
+            {/if}
+          </span>
+          <span class="prof-record-date" title={S.profilePanels.recordDateTitle}>{fmtDate(stamps.get(mid))}</span>
+        {/snippet}
+      </StatCard>
     {/each}
-  </ul>
+  </div>
 </div>
