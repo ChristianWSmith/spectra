@@ -817,6 +817,44 @@ await choose(playerSel(), '');
 check('clearing the player filter shows every block', JSON.stringify(blockRows()) === JSON.stringify(['Alpha|Bravo', 'Charlie|Delta', 'Echo']), JSON.stringify(blockRows()));
 check('the filters never re-read the match (no query after the mount)', queryCount === readsAtMount, queryCount + ' vs ' + readsAtMount);
 
+// --- N2. the Side filter shows each player's values for that side (CR-021) -----------
+console.log('N2. the Side filter reads the per-side values');
+root = await mountPanel({ source: panels.SCOREBOARD_SOURCE, context: MATCH, props: BACK });
+const sideSelN2 = () => filterSelects()[0];
+const colText = (r, label) => r[headers(root).indexOf(label)];
+const byName = (rowsArr, label) => rowsArr.map((r) => r[0] + ':' + colText(r, label)).join('|');
+check('the Side filter keeps its label', text(root.querySelector('.scoreboard-filters label')).startsWith('Side'), text(root.querySelector('.scoreboard-filters label')));
+await choose(sideSelN2(), 'ct');
+let sideRows = tableRows(root);
+check('CT: the rows are the players with CT rounds, Alpha and Bravo (Echo has none)', sideRows.map((r) => r[0]).join('|') === 'Alpha|Bravo', sideRows.map((r) => r[0]).join('|'));
+check('CT: kills, deaths, assists and damage are the CT sums',
+  byName(sideRows, 'K') === 'Alpha:14|Bravo:6' && byName(sideRows, 'D') === 'Alpha:5|Bravo:10' &&
+  byName(sideRows, 'A') === 'Alpha:2|Bravo:1' && byName(sideRows, 'DMG') === 'Alpha:1,000|Bravo:500',
+  [byName(sideRows, 'K'), byName(sideRows, 'D'), byName(sideRows, 'A'), byName(sideRows, 'DMG')].join(' / '));
+check('CT: ADR, KAST % and K/D are the CT ratios; Bravo has no CT KAST row, so a dash',
+  byName(sideRows, 'ADR') === 'Alpha:100.0|Bravo:50.0' && byName(sideRows, 'KAST %') === 'Alpha:70%|Bravo:—' && byName(sideRows, 'K/D') === 'Alpha:2.80|Bravo:0.60',
+  [byName(sideRows, 'ADR'), byName(sideRows, 'KAST %'), byName(sideRows, 'K/D')].join(' / '));
+check('CT: KDA and +/- are the CT values, the plus-minus signed',
+  byName(sideRows, 'KDA') === 'Alpha:3.20|Bravo:0.70' && byName(sideRows, '+/-') === 'Alpha:+9|Bravo:-4',
+  [byName(sideRows, 'KDA'), byName(sideRows, '+/-')].join(' / '));
+check('CT: the columns with no per-side metric (Util, HS %, Open K, Open +/-, Trade, Streak) are dashes',
+  ['Util', 'HS %', 'Open K', 'Open +/-', 'Trade', 'Streak'].every((l) => sideRows.every((r) => colText(r, l) === '—')));
+check('CT: the best marks follow the CT values (Alpha: most kills, fewest deaths)', bestOfCol('K') === 'Alpha' && bestOfCol('D') === 'Alpha', bestOfCol('K') + ' / ' + bestOfCol('D'));
+await choose(sideSelN2(), 't');
+sideRows = tableRows(root);
+check('T: the rows are the players with T rounds, Charlie and Delta', sideRows.map((r) => r[0]).join('|') === 'Charlie|Delta', sideRows.map((r) => r[0]).join('|'));
+check('T: kills, deaths, damage, ADR, KAST % and K/D are the T values',
+  byName(sideRows, 'K') === 'Charlie:12|Delta:3' && byName(sideRows, 'D') === 'Charlie:4|Delta:12' && byName(sideRows, 'DMG') === 'Charlie:960|Delta:240' &&
+  byName(sideRows, 'ADR') === 'Charlie:120.0|Delta:30.0' && byName(sideRows, 'KAST %') === 'Charlie:75%|Delta:25%' && byName(sideRows, 'K/D') === 'Charlie:3.00|Delta:0.25',
+  [byName(sideRows, 'K'), byName(sideRows, 'D'), byName(sideRows, 'ADR'), byName(sideRows, 'KAST %'), byName(sideRows, 'K/D')].join(' / '));
+check('T: KDA and +/- are the T values; Open +/- is a dash',
+  byName(sideRows, 'KDA') === 'Charlie:3.75|Delta:0.25' && byName(sideRows, '+/-') === 'Charlie:+8|Delta:-9' && sideRows.every((r) => colText(r, 'Open +/-') === '—'),
+  [byName(sideRows, 'KDA'), byName(sideRows, '+/-')].join(' / '));
+check('T: the best marks follow the T values (Charlie: most kills, fewest deaths)', bestOfCol('K') === 'Charlie' && bestOfCol('D') === 'Charlie', bestOfCol('K') + ' / ' + bestOfCol('D'));
+await choose(sideSelN2(), 'both');
+check('Both: the match totals come back (Alpha 20, Bravo 12, Charlie 20, Delta 5, Echo 3 kills)',
+  byName(tableRows(root), 'K') === 'Alpha:20|Bravo:12|Charlie:20|Delta:5|Echo:3', byName(tableRows(root), 'K'));
+
 // --- G. the strings every panel shows come from the same table --------------------
 console.log('G. panel registry');
 check('the four panels are Svelte builtins in builtins/match', Object.keys(panels).length === 4 && ['MatchOverview', 'MatchRosters', 'MatchScoreboard', 'MatchRounds'].every((n) => existsSync(resolve(MATCH_DIR, n + '.svelte'))));
