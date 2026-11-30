@@ -69,9 +69,21 @@ import { ROUND_POLICY, entityEndTick, sameRoundEndTick, nextRoundStartTick } fro
 // (Replay.svelte .rp-ctrl-list), which formats the SAME times through
 // fmt.js itself; the renderer no longer owns any clock text.
 import { chatTag } from '../fmt.js';
+import { chartToken } from '../chartcolors.svelte.js';
 
-const CT_COLOR = '#5aa9e6';
-const T_COLOR = '#e6a35a';
+// Side colours (CT, T) are SIDE data (R5), read from the --ct / --t tokens. The draw loop asks
+// for a side colour per entity, so the tokens are read once per theme (data-theme) and kept.
+const SIDE_FALLBACK = { ct: '#5aa9e6', t: '#e6a35a' };
+let sideTones = null;
+let sideTonesTheme = null;
+function sideTone() {
+  const theme = typeof document === 'undefined' ? '' : document.documentElement.getAttribute('data-theme') || '';
+  if (!sideTones || theme !== sideTonesTheme) {
+    sideTones = { ct: chartToken('--ct', SIDE_FALLBACK.ct), t: chartToken('--t', SIDE_FALLBACK.t) };
+    sideTonesTheme = theme;
+  }
+  return sideTones;
+}
 const OTHER_COLOR = '#9aa4b5';
 // SECONDARY_TEXT — the canvas's neutral secondary-text tone: every HUD
 // line after the first (hudBox), the kill feed's arrow fallback and the
@@ -388,8 +400,8 @@ const CHAT_MAX_W = 0.4; // share of cssW one entry may span before the
 //                        message text is cut with an ellipsis
 
 function teamColor(side) {
-  if (side === 'ct') return CT_COLOR;
-  if (side === 't') return T_COLOR;
+  if (side === 'ct') return sideTone().ct;
+  if (side === 't') return sideTone().t;
   return OTHER_COLOR;
 }
 
@@ -4057,9 +4069,9 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
         top.push({
           scoreAnchor: true, // center the SCORE segment, not the block
           segs: [
-            { text: tn.ct || 'CT', color: CT_COLOR },
+            { text: tn.ct || 'CT', color: sideTone().ct },
             { text: ` ${hud.score.ct} – ${hud.score.t} `, color: '#ffffff' },
-            { text: tn.t || 'T', color: T_COLOR },
+            { text: tn.t || 'T', color: sideTone().t },
           ],
         });
       }
