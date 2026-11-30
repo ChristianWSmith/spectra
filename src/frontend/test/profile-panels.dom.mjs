@@ -401,6 +401,8 @@ function check(name, cond, detail = '') {
 }
 const ctx = (steamId) => ({ matchId: null, steamId, round: null });
 const text = (el) => (el ? el.textContent.replace(/\s+/g, ' ').trim() : '');
+const clickEl = (el) => el.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true, cancelable: true }));
+const tick = () => new Promise((r) => setTimeout(r, 0));
 const rowsOf = (root) => [...root.querySelectorAll('tbody tr')].map((tr) => [...tr.children].map(text));
 
 script();
@@ -467,6 +469,16 @@ console.log('C. sides, maps and weapons: stored dim rows, zero shows as 0, NULL 
   check('the hit-location columns are labelled from the catalog, after HS', JSON.stringify(heads.slice(4)) === JSON.stringify(['Head', 'Chest', 'Stomach', 'Left arm', 'Right arm', 'Left leg', 'Right leg', 'Generic', 'Unknown']), JSON.stringify(heads));
   check('a hit-location cell is the stored share as a percent (ak47 Head 25%, Chest 75%)', rows[0][4] === '25%' && rows[0][5] === '75%', JSON.stringify(rows[0]));
   check('a weapon with no row for a group is a dash (awp has Head only: Chest is —, Head is 50%)', rows[1][4] === '50%' && rows[1][5] === '—' && rows[1].slice(4).every((c, i) => i === 0 || c === '—'), JSON.stringify(rows[1]));
+  // XC-05: the header sort orders the chosen rows (headers: Weapon, Kills, Damage, HS, then the hit groups).
+  const weaponNames = () => rowsOf(m.target).map((r) => r[0]);
+  const headSort = (i) => m.target.querySelectorAll('thead th')[i].getAttribute('aria-sort');
+  check('weapons: the default order is kills descending, and the Kills header says so', JSON.stringify(weaponNames()) === JSON.stringify(['ak47', 'awp']) && headSort(1) === 'descending' && headSort(0) === 'none');
+  clickEl(m.target.querySelectorAll('thead th button')[1]);
+  await tick();
+  check('weapons: a click on Kills flips it to ascending (awp, 5 kills, before ak47)', JSON.stringify(weaponNames()) === JSON.stringify(['awp', 'ak47']) && headSort(1) === 'ascending', JSON.stringify(weaponNames()));
+  clickEl(m.target.querySelectorAll('thead th button')[0]);
+  await tick();
+  check('weapons: a click on Weapon sorts the names descending (awp before ak47)', JSON.stringify(weaponNames()) === JSON.stringify(['awp', 'ak47']) && headSort(0) === 'descending', JSON.stringify(weaponNames()));
   m.cleanup();
 }
 
@@ -571,6 +583,12 @@ console.log('I. teammates (P11): with and without per partner, the labelled diff
   check('a missing side is a dash with no colour', !diffCell(2).querySelector('span'));
   check('a partner cell carries the steam id as its title, and the bot in the list is never shown', teamTable.querySelector('tbody td[title="' + P_BEA + '"]') !== null && !text(teamTable).includes('bot'));
   check('the teammates panel holds one table (the matchups moved to their own panel, PF-11)', m.target.querySelectorAll('table').length === 1);
+  // XC-05: the default is matches together descending; a click on that header flips it.
+  const partnerNames = () => [...teamTable.querySelectorAll('tbody tr')].map((tr) => text(tr.children[0]));
+  check('teammates: the default order is matches together descending (bea, cal, then dee and eli)', JSON.stringify(partnerNames()) === JSON.stringify(['bea', 'cal', 'dee', 'eli']), JSON.stringify(partnerNames()));
+  clickEl(teamTable.querySelectorAll('thead th button')[4]);
+  await tick();
+  check('teammates: a click on matches together flips it to ascending (dee, eli, cal, bea)', JSON.stringify(partnerNames()) === JSON.stringify(['dee', 'eli', 'cal', 'bea']), JSON.stringify(partnerNames()));
   m.cleanup();
 }
 

@@ -1,12 +1,14 @@
 <script>
-  import { compareAsc, fmtInt, fmtPercent, S } from 'spectra/helpers';
+  import { fmtInt, fmtPercent, S } from 'spectra/helpers';
   import { EmptyTableRow } from 'spectra/helpers';
-  import { splitTable } from 'spectra/helpers';
+  import { splitTable, sortRows, toggleSortStack, SortTh } from 'spectra/helpers';
   // Weapons (builtin profile panel): kills, damage, headshots and the hit-location
   // share per weapon, each cell one stored partitioned read for the context's player
-  // (the dim is the weapon; the hit-location dim is "weapon · hitgroup"). Top rows by
-  // kills, then damage, then name. Weapon damage is a tick-join builtin (ruling 24).
-  // The view computes nothing: every value is a fetched metric cell.
+  // (the dim is the weapon; the hit-location dim is "weapon · hitgroup"). The top
+  // rows are chosen by kills, then damage, then name (DEFAULT_SORT); the header
+  // sort (the shared rule, toggleSortStack) orders those rows. Weapon damage is a
+  // tick-join builtin (ruling 24). The view computes nothing: every value is a
+  // fetched metric cell.
   import { MetricTd } from 'spectra/helpers';
   import { dimsOf } from 'spectra/helpers';
 
@@ -26,24 +28,21 @@
   const reads = $derived(table.reads);
   const { cellFor, rawValue } = table;
 
+  // The rule that picks the top rows: kills desc, then damage desc, then weapon
+  // name asc. The stack's last entry is the primary key (see sortRows).
+  const DEFAULT_SORT = [
+    { key: 'weapon', desc: false },
+    { key: 'weapon_damage', desc: true },
+    { key: 'weapon_kills', desc: true },
+  ];
+  // The header sort the reader picked; it orders the rows already chosen.
+  let sortStack = $state(DEFAULT_SORT);
+  const sortKey = $derived(sortStack[sortStack.length - 1].key);
+  const sortDesc = $derived(sortStack[sortStack.length - 1].desc);
+  const ariaSort = (key) => (sortKey !== key ? 'none' : sortDesc ? 'descending' : 'ascending');
+
   // The weapon rows come from the three weapon seeds only (the hit-location dims
-  // are "weapon · hitgroup", not weapons). Kills desc, then damage desc, then
-  // weapon name asc; the top rows only.
-  const weapons = $derived(
-    dimsOf(reads, SEEDS)
-      .map((weapon) => ({
-        weapon,
-        kills: rawValue('weapon_kills', weapon),
-        damage: rawValue('weapon_damage', weapon),
-      }))
-      .sort(
-        (a, b) =>
-          (b.kills ?? -1) - (a.kills ?? -1) ||
-          (b.damage ?? -1) - (a.damage ?? -1) ||
-          compareAsc(a.weapon, b.weapon),
-      )
-      .slice(0, TOP),
-  );
+  // are "weapon · hitgroup", not weapons).
   // Pair each weapon with its hit-location row dims: weapon -> (hitgroup -> dim).
   // A weapon with no row for a group has no entry, and its cell is the dash.
   const hitDims = $derived.by(() => {
@@ -61,7 +60,25 @@
     }
     return byWeapon;
   });
+  // The sort value of one weapon for a key: the name, a weapon metric, or a hit
+  // group ("hit:Head"). A missing value sorts last (sortRows).
+  function valueOf(key, weapon) {
+    if (key === 'weapon') return weapon;
+    if (key.startsWith('hit:')) {
+      const dim = hitDims.get(weapon)?.get(key.slice(4));
+      return dim == null ? null : rawValue(HIT, dim);
+    }
+    return rawValue(key, weapon);
+  }
+  // The top rows are chosen by the default rule; the reader's header sort orders them.
+  const weapons = $derived(
+    sortRows(sortRows(dimsOf(reads, SEEDS), DEFAULT_SORT, valueOf).slice(0, TOP), sortStack, valueOf),
+  );
   const empty = $derived(table.empty);
+
+  function onSort(key) {
+    sortStack = toggleSortStack(sortStack, key);
+  }
 </script>
 
 <div>
@@ -70,25 +87,25 @@
     <table class="data-table">
       <thead>
         <tr>
-          <th scope="col">{S.profiles.thWeapon}</th>
-          <th scope="col" class="num" title={defs.get('weapon_kills')?.doc}>{S.profiles.thKills}</th>
-          <th scope="col" class="num" title={defs.get('weapon_damage')?.doc}>{S.profiles.thDamage}</th>
-          <th scope="col" class="num" title={defs.get('weapon_headshots')?.doc}>{S.profiles.colHsHead}</th>
-          {#each HIT_GROUPS as [, label] (label)}
-            <th scope="col" class="num" title={defs.get(HIT)?.doc}>{label}</th>
+          <SortTh label={S.profiles.thWeapon} ariaSort={ariaSort('weapon')} active={sortKey === 'weapon'} desc={sortDesc} onclick={() => onSort('weapon')} />
+          <SortTh label={S.profiles.thKills} cls="num" title={defs.get('weapon_kills')?.doc} ariaSort={ariaSort('weapon_kills')} active={sortKey === 'weapon_kills'} desc={sortDesc} onclick={() => onSort('weapon_kills')} />
+          <SortTh label={S.profiles.thDamage} cls="num" title={defs.get('weapon_damage')?.doc} ariaSort={ariaSort('weapon_damage')} active={sortKey === 'weapon_damage'} desc={sortDesc} onclick={() => onSort('weapon_damage')} />
+          <SortTh label={S.profiles.colHsHead} cls="num" title={defs.get('weapon_headshots')?.doc} ariaSort={ariaSort('weapon_headshots')} active={sortKey === 'weapon_headshots'} desc={sortDesc} onclick={() => onSort('weapon_headshots')} />
+          {#each HIT_GROUPS as [group, label] (label)}
+            <SortTh label={label} cls="num" title={defs.get(HIT)?.doc} ariaSort={ariaSort(`hit:${group}`)} active={sortKey === `hit:${group}`} desc={sortDesc} onclick={() => onSort(`hit:${group}`)} />
           {/each}
         </tr>
       </thead>
       <tbody>
-        {#each weapons as w (w.weapon)}
+        {#each weapons as w (w)}
           <tr>
-            <td class="mono">{w.weapon}</td>
+            <td class="mono">{w}</td>
             {#each SEEDS as name (name)}
-              {@const p = cellFor(name, w.weapon)}
+              {@const p = cellFor(name, w)}
               <MetricTd pres={p} format={(v) => fmtInt(v)} chip={sweep.chip(defs.get(name))} />
             {/each}
             {#each HIT_GROUPS as [group] (group)}
-              {@const dim = hitDims.get(w.weapon)?.get(group) ?? ''}
+              {@const dim = hitDims.get(w)?.get(group) ?? ''}
               <MetricTd pres={cellFor(HIT, dim)} format={fmtPercent} chip={sweep.chip(defs.get(HIT))} />
             {/each}
           </tr>

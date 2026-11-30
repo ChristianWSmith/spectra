@@ -1,5 +1,5 @@
 <script>
-  import { S, DASH, fmt1, fmtMetric, fmtPercent, compareAsc, listPlayers, listedPlayers, loadThen, whileCurrent, splitTable, dimsOf, EmptyTableRow, MetricTd } from 'spectra/helpers';
+  import { S, DASH, fmt1, fmtMetric, fmtPercent, listPlayers, listedPlayers, loadThen, whileCurrent, splitTable, dimsOf, sortRows, toggleSortStack, SortTh, EmptyTableRow, MetricTd } from 'spectra/helpers';
   // Teammates (builtin profile panel, DESIGN 5.15 P11; the matchups table moved to
   // MatchupsPanel, PF-11). Every number is a stored metric read for the context's
   // player: the round win rate with and without each teammate (keyed by partner).
@@ -39,10 +39,6 @@
   );
 
   const nameOf = (sid) => names.get(sid) || '';
-  const byName = (a, b) => compareAsc(nameOf(a) || a, nameOf(b) || b);
-
-  // Every teammate with a shared match (a partner in any of the teammate reads), by name.
-  const teammates = $derived(dimsOf(reads, [WITH, WITHOUT, TOGETHER]).sort(byName));
 
   // The difference: with minus without, in percentage points. Both operands are the
   // fetched (already percent-scaled) values; a missing side is no difference.
@@ -51,6 +47,30 @@
     const wo = rawValue(WITHOUT, sid);
     return w == null || wo == null ? null : w - wo;
   }
+
+  // The default order: matches together desc (most-played partner first), names
+  // asc breaking ties. The header sort (the shared rule, toggleSortStack) replaces
+  // the primary key; the stack's last entry is the primary (see sortRows).
+  const DEFAULT_SORT = [
+    { key: 'name', desc: false },
+    { key: TOGETHER, desc: true },
+  ];
+  let sortStack = $state(DEFAULT_SORT);
+  const sortKey = $derived(sortStack[sortStack.length - 1].key);
+  const sortDesc = $derived(sortStack[sortStack.length - 1].desc);
+  const ariaSort = (key) => (sortKey !== key ? 'none' : sortDesc ? 'descending' : 'ascending');
+  function onSort(key) {
+    sortStack = toggleSortStack(sortStack, key);
+  }
+  // One partner's sort value for a key: the name, the diff, or a stored metric.
+  function valueOf(key, sid) {
+    if (key === 'name') return nameOf(sid) || sid;
+    if (key === 'diff') return diffOf(sid);
+    return rawValue(key, sid);
+  }
+
+  // Every teammate with a shared match (a partner in any of the teammate reads).
+  const teammates = $derived(sortRows(dimsOf(reads, [WITH, WITHOUT, TOGETHER]), sortStack, valueOf));
   const signed = (v) => (v > 0 ? '+' : v < 0 ? '−' : '') + fmt1(Math.abs(v));
   const toneOf = (d) => (d == null || d === 0 ? '' : d > 0 ? 'cmp-good' : 'cmp-bad');
 
@@ -67,11 +87,11 @@
     <table class="data-table">
       <thead>
         <tr>
-          <th scope="col">{S.profilePanels.thTeammate}</th>
-          <th scope="col" class="num" title={defs.get(WITH)?.doc}>{S.profilePanels.thWinWith}</th>
-          <th scope="col" class="num" title={defs.get(WITHOUT)?.doc}>{S.profilePanels.thWinWithout}</th>
-          <th scope="col" class="num" title={S.profilePanels.diffTitle}>{S.profilePanels.thWinDiff}</th>
-          <th scope="col" class="num" title={defs.get(TOGETHER)?.doc}>{S.profilePanels.thMatchesTogether}</th>
+          <SortTh label={S.profilePanels.thTeammate} ariaSort={ariaSort('name')} active={sortKey === 'name'} desc={sortDesc} onclick={() => onSort('name')} />
+          <SortTh label={S.profilePanels.thWinWith} cls="num" title={defs.get(WITH)?.doc} ariaSort={ariaSort(WITH)} active={sortKey === WITH} desc={sortDesc} onclick={() => onSort(WITH)} />
+          <SortTh label={S.profilePanels.thWinWithout} cls="num" title={defs.get(WITHOUT)?.doc} ariaSort={ariaSort(WITHOUT)} active={sortKey === WITHOUT} desc={sortDesc} onclick={() => onSort(WITHOUT)} />
+          <SortTh label={S.profilePanels.thWinDiff} cls="num" title={S.profilePanels.diffTitle} ariaSort={ariaSort('diff')} active={sortKey === 'diff'} desc={sortDesc} onclick={() => onSort('diff')} />
+          <SortTh label={S.profilePanels.thMatchesTogether} cls="num" title={defs.get(TOGETHER)?.doc} ariaSort={ariaSort(TOGETHER)} active={sortKey === TOGETHER} desc={sortDesc} onclick={() => onSort(TOGETHER)} />
         </tr>
       </thead>
       <tbody>

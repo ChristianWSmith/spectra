@@ -257,6 +257,7 @@ export const BUILTIN_HELPERS = Object.freeze({
     roundLabel: 'a round’s number label',
     roundOf: 'one stored round row, shaped for the panel',
     sortRows: 'the chained sort of the scoreboard',
+    toggleSortStack: 'the header sort rule: a header flips the primary key, or becomes it',
     startClass: 'the team colour class of a side at the start',
     loadCombatSide: 'one side’s combat rows for a match (read)',
     KILL_TAG_KINDS: 'the kill tag kinds',

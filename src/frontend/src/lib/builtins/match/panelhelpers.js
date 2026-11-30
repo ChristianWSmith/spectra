@@ -147,6 +147,16 @@ export function sortRows(rows, stack, valueOf) {
   return out;
 }
 
+// The one header-sort rule for the sortable tables (the profile tables and the
+// Scoreboard): a header on the primary key flips its direction; any other header
+// becomes the new primary key, sorted descending first. Earlier entries of the
+// stack keep ordering the ties (see sortRows).
+export function toggleSortStack(stack, key) {
+  const last = stack[stack.length - 1];
+  if (last.key === key) return [...stack.slice(0, -1), { key, desc: !last.desc }];
+  return [...stack, { key, desc: true }];
+}
+
 // {placeholder} fill for catalog copy: the strings catalog's fill.
 export const fill = S.fill;
 
