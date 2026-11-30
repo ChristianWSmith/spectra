@@ -22,7 +22,7 @@ await warm();
 //   H. a metric that is calculating or failed shows its state word, never a
 //      number, and a failure carries the engine's error as its title;
 //   K. the Combat tab's trades table: one row per player, the team footer, the best marks;
-//   L. the Combat tab's weapons table: one group per weapon, the stored values per player, the best marks;
+//   L. the Combat tab's weapons table: grouped by team, then player (each player a summary that expands to its weapons), the best marks within each weapon;
 //   M. the Combat tab's duels: the openings table, and the one duel matrix with its kill, killed-by and share views (the stored totals).
 //   O. the Aim tab's table: one row per player, the stored aim values, the lower-is-better marks (lowest), the per-weapon sub-table,
 //      the higher-is-better marks (highest), no mark on engagements, a dash where a value is absent, and the
@@ -933,44 +933,64 @@ check('the columns with no favourable direction carry no best mark (opportunitie
 check('exactly two best marks in the table', root.querySelectorAll('tbody td.best').length === 2, String(root.querySelectorAll('tbody td.best').length));
 check('the footer carries no best mark', root.querySelectorAll('tfoot td.best').length === 0);
 
-// --- L. the M10 weapons table: one group per weapon, the best marks -------------------
+// --- L. the M10 weapons table: team, then player (a summary per player that expands to its weapons), the best marks within each weapon
 console.log('L. weapons table (match 7)');
 const WEAPON_SOURCE = readFileSync(resolve('src/lib/builtins/match/CombatWeapons.svelte'), 'utf8');
 root = await mountPanel({ source: WEAPON_SOURCE, context: MATCH, props: BACK });
 const WEAPON_COLS = ['Kills', 'Headshots', 'Damage', 'Shots', 'Hits', 'Accuracy', 'HS %', 'Damage per round'];
 check('the weapon columns are in the table, in order after Name',
   JSON.stringify(headers(root)) === JSON.stringify(['Name', ...WEAPON_COLS]), headers(root).join('|'));
-const weaponRows = tableRows(root);
-const WANT_ROWS = [
-  ['ak47'],
-  ['Alpha', '5', '2', '600', '40', '18', '45%', '40%', '40.0'],
-  ['Bravo', '2', '1', '300', '30', '9', '30%', '50%', '20.0'],
-  ['Charlie', '4', '3', '420', '40', '12', '30%', '75%', '28.0'],
-  ['awp'],
-  ['Alpha', '2', '2', '200', '6', '3', '50%', '100%', '13.5'],
-  ['Delta', '1', '0', '90', '5', '1', '20%', '—', '18.0'],
-];
-check('one group per weapon (ak47, then awp), one row per player with a stored value, the stored values formatted',
-  JSON.stringify(weaponRows) === JSON.stringify(WANT_ROWS), JSON.stringify(weaponRows));
-// The best-marked cells of one column, as 'player/weapon' (the weapon is the group header above the row).
-const weaponBest = (col) => {
-  let weapon = '';
-  const out = [];
-  for (const tr of root.querySelectorAll('tbody tr:not(.team-head)')) {
-    if (tr.children.length === 1) {
-      weapon = text(tr.children[0]);
-      continue;
-    }
-    if (tr.children[WEAPON_COLS.indexOf(col) + 1].classList.contains('best')) out.push(`${text(tr.children[0])}/${weapon}`);
-  }
-  return out.join('|');
+const weaponTeamHeads = () => [...root.querySelectorAll('tbody.team-block tr.team-head')].map((tr) => text(tr));
+const summaryRows = () => [...root.querySelectorAll('tbody tr.player-row')].map((tr) => [...tr.children].map((td) => text(td)));
+const weaponRowsAll = () => [...root.querySelectorAll('tbody tr.weapon-row')];
+const DASHES = Array(WEAPON_COLS.length).fill('—');
+check('one team block per side, each headed by its team name (Alpha Squad, then team_Charlie)',
+  JSON.stringify(weaponTeamHeads()) === JSON.stringify(['Alpha Squad', 'team_Charlie']), JSON.stringify(weaponTeamHeads()));
+// Each player line is a native disclosure whose summary is the name; collapsed by default, so no weapon rows.
+check('collapsed by default: one summary row per player, the name then a dash in every value cell, and no weapon rows',
+  JSON.stringify(summaryRows()) === JSON.stringify([
+    ['Alpha', ...DASHES], ['Bravo', ...DASHES], ['Charlie', ...DASHES], ['Delta', ...DASHES],
+  ]) && weaponRowsAll().length === 0, JSON.stringify(summaryRows()));
+check('the summary rows carry no best mark', root.querySelectorAll('tr.player-row td.best').length === 0);
+const detailsOf = (name) => [...root.querySelectorAll('tbody tr.player-row details')].find((d) => text(d.querySelector('summary')) === name);
+const setOpen = async (name, open) => {
+  const d = detailsOf(name);
+  d.open = open;
+  d.dispatchEvent(new Event('toggle'));
+  await settle(4);
 };
-check('Kills: the highest stored value is marked (Alpha, ak47)', weaponBest('Kills') === 'Alpha/ak47', weaponBest('Kills'));
-check('Headshots: the highest is marked (Charlie, ak47)', weaponBest('Headshots') === 'Charlie/ak47', weaponBest('Headshots'));
-check('Shots: a tie marks every tied row (Alpha and Charlie, ak47)', weaponBest('Shots') === 'Alpha/ak47|Charlie/ak47', weaponBest('Shots'));
-check('Accuracy and HS %: the highest is marked (Alpha, awp)', weaponBest('Accuracy') === 'Alpha/awp' && weaponBest('HS %') === 'Alpha/awp', weaponBest('Accuracy') + ' ' + weaponBest('HS %'));
-check('the best marks: one per column, two on the shots tie (nine marks)', root.querySelectorAll('tbody td.best').length === 9, String(root.querySelectorAll('tbody td.best').length));
-check('no total cell is summed: the group header rows carry only the weapon name', [...root.querySelectorAll('tbody tr.weapon-head')].every((tr) => tr.children.length === 1));
+// The player an expanded weapon row belongs to: the nearest summary row above it.
+const ownerOf = (tr) => {
+  let p = tr.previousElementSibling;
+  while (p && !p.classList.contains('player-row')) p = p.previousElementSibling;
+  return text(p.children[0]);
+};
+await setOpen('Alpha', true);
+check('expanded: the player shows one row per weapon (ak47, awp), the stored values formatted',
+  JSON.stringify(weaponRowsAll().map((tr) => [...tr.children].map((td) => text(td)))) === JSON.stringify([
+    ['ak47', '5', '2', '600', '40', '18', '45%', '40%', '40.0'],
+    ['awp', '2', '2', '200', '6', '3', '50%', '100%', '13.5'],
+  ]), JSON.stringify(weaponRowsAll().map((tr) => [...tr.children].map((td) => text(td)))));
+await setOpen('Bravo', true);
+await setOpen('Charlie', true);
+await setOpen('Delta', true);
+check('the summary stays in place when expanded: the name leads each player line, the dashes stay',
+  JSON.stringify(summaryRows()) === JSON.stringify([
+    ['Alpha', ...DASHES], ['Bravo', ...DASHES], ['Charlie', ...DASHES], ['Delta', ...DASHES],
+  ]), JSON.stringify(summaryRows()));
+// The best marks are within each weapon: the highest value among the rows of one weapon, as 'player/weapon'.
+const weaponBestOf = (col) => {
+  const idx = WEAPON_COLS.indexOf(col) + 1;
+  return weaponRowsAll().filter((tr) => tr.children[idx].classList.contains('best'))
+    .map((tr) => `${ownerOf(tr)}/${text(tr.children[0])}`).join('|');
+};
+check('Kills: the highest within each weapon is marked (Alpha, ak47 and Alpha, awp)', weaponBestOf('Kills') === 'Alpha/ak47|Alpha/awp', weaponBestOf('Kills'));
+check('Headshots: the highest within each weapon (Charlie, ak47; Alpha, awp)', weaponBestOf('Headshots') === 'Alpha/awp|Charlie/ak47', weaponBestOf('Headshots'));
+check('Shots: a tie within ak47 marks both tied rows (Alpha and Charlie), awp is Alpha', weaponBestOf('Shots') === 'Alpha/ak47|Alpha/awp|Charlie/ak47', weaponBestOf('Shots'));
+check('Accuracy: the highest within each weapon (Alpha, ak47; Alpha, awp)', weaponBestOf('Accuracy') === 'Alpha/ak47|Alpha/awp', weaponBestOf('Accuracy'));
+check('HS %: the highest within each weapon (Charlie, ak47; Alpha, awp)', weaponBestOf('HS %') === 'Alpha/awp|Charlie/ak47', weaponBestOf('HS %'));
+check('Damage per round: the highest within each weapon (Alpha, ak47; Delta, awp)', weaponBestOf('Damage per round') === 'Alpha/ak47|Delta/awp', weaponBestOf('Damage per round'));
+check('the best marks: one per weapon per column, two on the ak47 and awp shots (seventeen marks)', root.querySelectorAll('tbody td.best').length === 17, String(root.querySelectorAll('tbody td.best').length));
 
 // --- M. the M6 duels: the openings table, the kill and killed-by matrices -------------
 console.log('M. duels (match 7)');
@@ -1128,6 +1148,7 @@ console.log('O. the aim table (match 7)');
 root = await mountPanel({ source: AIM_SOURCE, context: MATCH, props: BACK });
 const aimMain = root.querySelector('table.aim-table');
 const aimSub = root.querySelector('table.aim-weapon-table');
+const AIM_TEAM_HEADS = ['Alpha Squad', 'team_Charlie'];
 const AIM_COLS = ['Engagements', 'Time to damage (ms)', 'Time to kill (ms)', 'Time to first shot (ms)', 'Crosshair placement (median)', 'Spray accuracy', 'Accuracy', 'Head accuracy'];
 check('the aim columns are in the table, in order after Name',
   JSON.stringify(headers(aimMain)) === JSON.stringify(['Name', ...AIM_COLS]), JSON.stringify(headers(aimMain)));
@@ -1154,26 +1175,63 @@ check('engagements has no favourable direction: no mark', aimBest('Engagements')
 check('the aim table carries eight best marks in all (two on the spray tie)', aimMain.querySelectorAll('tbody td.best').length === 8, String(aimMain.querySelectorAll('tbody td.best').length));
 check('the stored value formula is the header tooltip', [...aimMain.querySelectorAll('thead th')][2].title === 'Formula of match_aim_ttd_ms', [...aimMain.querySelectorAll('thead th')][2].title);
 check('the approximation notice is shown once, with the Profile text', text(root).split(S.profiles.aimApproxNotice).length === 2, S.profiles.aimApproxNotice);
-// The per-weapon sub-table: one row per (weapon, player) under its weapon, the two time columns as stored
-// (a dash where absent), the lowest value marked in each column.
-const subRows = () => [...aimSub.querySelectorAll('tbody tr:not(.weapon-head):not(.team-head)')].map((tr) => [...tr.children].map((td) => text(td)));
+// The per-weapon sub-table (R-WEAP): grouped by team, then player. Each player line is a native disclosure
+// whose value cells are the player's existing match-scope time metrics (Time to damage, Time to kill); its
+// expansion lists that player's weapons with the stored per-weapon values. The lowest value within each
+// weapon is marked.
+const subPlayerRows = () => [...aimSub.querySelectorAll('tbody tr.player-row')].map((tr) => [...tr.children].map((td) => text(td)));
+const subWeaponRows = () => [...aimSub.querySelectorAll('tbody tr.weapon-row')];
+const subDetails = (name) => [...aimSub.querySelectorAll('tbody tr.player-row details')].find((d) => text(d.querySelector('summary')) === name);
+const subSetOpen = async (name, open) => {
+  const d = subDetails(name);
+  d.open = open;
+  d.dispatchEvent(new Event('toggle'));
+  await settle(4);
+};
+const subOwner = (tr) => {
+  let p = tr.previousElementSibling;
+  while (p && !p.classList.contains('player-row')) p = p.previousElementSibling;
+  return text(p.children[0]);
+};
 const subBest = (col) => {
   const i = headers(aimSub).indexOf(col);
-  return [...aimSub.querySelectorAll('tbody tr:not(.weapon-head):not(.team-head)')].filter((tr) => tr.children[i] && tr.children[i].classList.contains('best')).map((tr) => text(tr.children[0])).join('|');
+  return subWeaponRows().filter((tr) => tr.children[i] && tr.children[i].classList.contains('best')).map((tr) => `${subOwner(tr)}/${text(tr.children[0])}`).join('|');
 };
 check('the per-weapon sub-table is under the player table, with the two weapon columns after Name',
   aimSub !== null && JSON.stringify(headers(aimSub)) === JSON.stringify(['Name', 'Time to damage (ms)', 'Time to kill (ms)']), JSON.stringify(headers(aimSub)));
-check('one row per (weapon, player): ak47 then awp, players in roster order, with the stored values and dashes',
-  JSON.stringify(subRows()) === JSON.stringify([
-    ['Alpha', '300', '900'],
+check('grouped by team, then player: one team header per side, and no weapon header rows',
+  JSON.stringify([...aimSub.querySelectorAll('tr.team-head th')].map((th) => text(th))) === JSON.stringify(AIM_TEAM_HEADS) && aimSub.querySelectorAll('tr.weapon-head').length === 0,
+  JSON.stringify([...aimSub.querySelectorAll('tr.team-head th')].map((th) => text(th))));
+check('collapsed: one summary row per weapon player with the existing player values (dashes where absent), and no weapon rows',
+  JSON.stringify(subPlayerRows()) === JSON.stringify([
+    ['Alpha', '350', '900'],
     ['Bravo', '420', '980'],
-    ['Charlie', '250', '—'],
-    ['Alpha', '500', '—'],
-    ['Delta', '—', '700'],
-  ]), JSON.stringify(subRows()));
-check('the weapon groups are headed by the weapon name (ak47, awp)', JSON.stringify([...aimSub.querySelectorAll('tr.weapon-head th')].map((th) => text(th))) === JSON.stringify(['ak47', 'awp']), JSON.stringify([...aimSub.querySelectorAll('tr.weapon-head th')].map((th) => text(th))));
-check('time to damage by weapon is lower-is-better: the lowest is marked (Charlie, 250)', subBest('Time to damage (ms)') === 'Charlie', subBest('Time to damage (ms)'));
-check('time to kill by weapon is lower-is-better: the lowest is marked (Delta, 700)', subBest('Time to kill (ms)') === 'Delta', subBest('Time to kill (ms)'));
+    ['Charlie', '300', '850'],
+    ['Delta', '—', '960'],
+  ]) && subWeaponRows().length === 0, JSON.stringify(subPlayerRows()));
+check('the summary row marks the player-level best (Charlie, time to damage and time to kill), the existing aggregate',
+  subBest('Time to damage (ms)') === '' && [...aimSub.querySelectorAll('tbody tr.player-row td.best')].map((td) => text(td.parentElement.children[0])).join('|') === 'Charlie|Charlie',
+  [...aimSub.querySelectorAll('tbody tr.player-row td.best')].map((td) => text(td.parentElement.children[0])).join('|'));
+await subSetOpen('Alpha', true);
+await subSetOpen('Bravo', true);
+await subSetOpen('Charlie', true);
+await subSetOpen('Delta', true);
+check('expanded: one row per (player, weapon) under each player, with the stored values and dashes',
+  JSON.stringify(subWeaponRows().map((tr) => [...tr.children].map((td) => text(td)))) === JSON.stringify([
+    ['ak47', '300', '900'],
+    ['awp', '500', '—'],
+    ['ak47', '420', '980'],
+    ['ak47', '250', '—'],
+    ['awp', '—', '700'],
+  ]), JSON.stringify(subWeaponRows().map((tr) => [...tr.children].map((td) => text(td)))));
+check('the summary rows keep their values once expanded', JSON.stringify(subPlayerRows()) === JSON.stringify([
+  ['Alpha', '350', '900'],
+  ['Bravo', '420', '980'],
+  ['Charlie', '300', '850'],
+  ['Delta', '—', '960'],
+]), JSON.stringify(subPlayerRows()));
+check('time to damage by weapon is lower-is-better within each weapon: Alpha (awp), Charlie (ak47)', subBest('Time to damage (ms)') === 'Alpha/awp|Charlie/ak47', subBest('Time to damage (ms)'));
+check('time to kill by weapon is lower-is-better within each weapon: Alpha (ak47), Delta (awp)', subBest('Time to kill (ms)') === 'Alpha/ak47|Delta/awp', subBest('Time to kill (ms)'));
 check('the per-weapon header tooltip is its formula', [...aimSub.querySelectorAll('thead th')][1].title === 'Formula of match_aim_ttd_ms_by_weapon', [...aimSub.querySelectorAll('thead th')][1].title);
 check('no coverage notice: the only muted note is the approximation', root.querySelectorAll('.muted').length === 1, String(root.querySelectorAll('.muted').length));
 

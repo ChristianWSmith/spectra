@@ -1,14 +1,15 @@
 <script>
   import { ProfileLink } from 'spectra/helpers';
-  import { namesOf, rosterOf, whileCurrent, S, fmtMetric, sideSwitchesOf, isSteam } from 'spectra/helpers';
+  import { namesOf, rosterOf, whileCurrent, S, fmtMetric, sideSwitchesOf, isSteam, DASH } from 'spectra/helpers';
   import { readFrameBase, teamClass, readDimUnit, dimPres, STATE_WORD, MetricTd } from 'spectra/helpers';
 
-  // Combat · Weapons (M10, DESIGN 6.12). One group per weapon (the weapon dim), with one row per
-  // player who has a stored value for it under the group. Every number is a stored match-scope
-  // metric partitioned by weapon; this panel only orders, groups, formats and labels them. Each
-  // weapon's group header carries its name and no total: there is no stored weapon-total metric,
-  // so the view sums nothing. Best marks are an ordering fact: the highest stored value in each
-  // column, across every row, and a tie marks every tied row.
+  // Combat · Weapons (M10, DESIGN 6.12). Grouped by team, then player (R-WEAP). Each player line is
+  // an expandable summary (a native details disclosure) that breaks down into that player's weapons,
+  // one row per weapon the player has a stored value for. Every number is a stored match-scope metric
+  // partitioned by weapon; this panel only orders, groups, formats and labels them. There is no stored
+  // player total across weapons, so the summary row's value cells are dashes (the view sums nothing).
+  // Best marks are an ordering fact within each weapon: the highest stored value among the players
+  // with that weapon, and a tie marks every tied row. The summary row carries no best mark.
   let { spectra, context, back = '' } = $props();
 
   const COLUMNS = [
@@ -24,6 +25,8 @@
   const SIDE_RANK = { ct: 0, t: 1 };
 
   let data = $state(null);
+  // The open state of each player's disclosure, keyed by steam id.
+  let open = $state({});
 
   async function load(matchId) {
     if (matchId == null) return null;
@@ -37,32 +40,27 @@
     // The players: CT, then T, then anyone with no side; within a side, by name.
     const rank = (s) => (s in SIDE_RANK ? SIDE_RANK[s] : 2);
     players.sort((a, b) => rank(a.side) - rank(b.side) || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
-    const byName = new Map(players.map((p) => [p.steam, p]));
-    // The groups: every (weapon, player) pair any column carries, grouped by weapon in name
-    // order, then players in roster order.
-    const pairs = new Map();
+    // Each player's weapons: every weapon any column carries for that player, in name order.
+    const weaponsOf = new Map();
     for (const u of units) {
       for (const r of u.rows) {
         if (!r.dim) continue;
-        pairs.set(r.dim + '\u0001' + r.subject, { weapon: r.dim, steam: r.subject });
+        if (!weaponsOf.has(r.subject)) weaponsOf.set(r.subject, new Set());
+        weaponsOf.get(r.subject).add(r.dim);
       }
     }
-    const order = new Map(players.map((p, i) => [p.steam, i]));
-    const sorted = [...pairs.values()].sort((a, b) => {
-      if (a.weapon !== b.weapon) return a.weapon < b.weapon ? -1 : 1;
-      return (order.get(a.steam) ?? players.length) - (order.get(b.steam) ?? players.length);
-    });
-    const groups = [];
-    for (const row of sorted) {
-      const last = groups[groups.length - 1];
-      const p = byName.get(row.steam) || { steam: row.steam, name: row.steam, side: '' };
-      if (last && last.weapon === row.weapon) last.rows.push(p);
-      else groups.push({ weapon: row.weapon, rows: [p] });
-    }
+    // Rostered players with a weapon, in roster order; then any stored subject not on the roster.
+    const known = new Set(players.map((p) => p.steam));
+    const rows = [
+      ...players,
+      ...[...weaponsOf.keys()].filter((s) => !known.has(s)).sort().map((s) => ({ steam: s, name: s, side: '' })),
+    ]
+      .filter((p) => weaponsOf.has(p.steam))
+      .map((p) => ({ ...p, weapons: [...weaponsOf.get(p.steam)].sort() }));
     return {
       switches: sideSwitchesOf(switchRows),
       teams: namesOf(teamRows.rows, rosterOf(roster.rows)),
-      groups,
+      players: rows,
       byMetric,
     };
   }
@@ -71,28 +69,33 @@
     whileCurrent((isCurrent) => {
       const matchId = context.matchId;
       spectra.loadThen(isCurrent, load(matchId), (d) => {
+        open = {};
         data = d;
       });
     }),
   );
 
-  // The best value per column: the highest fresh stored value across the rows. A tie marks every tied row.
-  const bestByMetric = $derived.by(() => {
+  // The best value per column within each weapon: the highest fresh stored value among the
+  // (weapon, player) rows of that weapon. A tie marks every tied row.
+  const bestByWeapon = $derived.by(() => {
     const out = new Map();
     if (!data) return out;
     for (const c of COLUMNS) {
       const u = data.byMetric.get(c.metric);
-      const vals = [...u.map.entries()].filter(([, v]) => Number.isFinite(v)).map(([, v]) => v);
-      if (u.state === 'fresh' && vals.length) out.set(c.metric, Math.max(...vals));
+      if (u.state !== 'fresh') continue;
+      for (const r of u.rows) {
+        if (!r.dim || !Number.isFinite(r.value)) continue;
+        const k = c.metric + '\u0002' + r.dim;
+        if (!out.has(k) || r.value > out.get(k)) out.set(k, r.value);
+      }
     }
     return out;
   });
-  // A cell is the best when its stored value is the column's highest. The unit's map is keyed by
-  // subject and dim, the same key readDimUnit writes (subject, then a \u0001 separator, then dim).
+  // A weapon cell is the best when its stored value is the highest within its weapon. The unit's map
+  // is keyed by subject and dim (readDimUnit's dimKey: subject, a \u0001 separator, then dim).
   const isBest = (metric, weapon, steam) => {
-    const best = bestByMetric.get(metric);
-    const u = data.byMetric.get(metric);
-    return best !== undefined && u.map.get(steam + '\u0001' + weapon) === best;
+    const best = bestByWeapon.get(metric + '\u0002' + weapon);
+    return best !== undefined && data.byMetric.get(metric).map.get(steam + '\u0001' + weapon) === best;
   };
 
   // A metric header's tooltip: its formula (the catalog's doc, else the metric name), plus the engine's error.
@@ -101,8 +104,7 @@
     return (u.doc || metric) + (u.error ? S.builtins.couldntCalculate + u.error : '');
   }
 
-  // The team name of a side, or a dash for a player with no side.
-  // The team blocks (CT, T, no side) of a weapon's rows, each named by its team in a header row. The
+  // The team blocks (CT, T, no side) of the player rows, each named by its team in a header row. The
   // rows arrive in that order already, so the blocks keep the table's sort.
   const TEAM_SIDES = ['ct', 't'];
   const teamBlocks = (rows) =>
@@ -117,7 +119,7 @@
   <h2>{S.combat.weaponsHeading}</h2>
   <div class="table-scroll">
     {#if data}
-      {#if data.groups.length === 0}
+      {#if data.players.length === 0}
         <p class="muted">{S.combat.noWeapons}</p>
       {:else}
         <table class="data-table freeze-first weapons-table">
@@ -129,41 +131,50 @@
               {/each}
             </tr>
           </thead>
-          <tbody>
-            {#each data.groups as g (g.weapon)}
-              <tr class="weapon-head">
-                <th colspan={1 + COLUMNS.length} scope="rowgroup">{g.weapon}</th>
+          {#each teamBlocks(data.players) as b (b.side)}
+            <tbody class="team-block">
+              <tr class="team-head">
+                <th class={teamClass(b.side)} colspan={1 + COLUMNS.length} scope="colgroup">{headOf(b.side)}</th>
               </tr>
-              {#each teamBlocks(g.rows) as b (b.side)}
-                <tr class="team-head">
-                  <th class={teamClass(b.side)} colspan={1 + COLUMNS.length} scope="colgroup">{headOf(b.side)}</th>
+              {#each b.rows as p (p.steam)}
+                {@const cls = teamClass(p.side)}
+                <tr class="player-row">
+                  <td class="name-cell {cls}">
+                    <details class="player-disclosure" bind:open={open[p.steam]}>
+                      <summary>
+                        {#if isSteam(p.steam)}
+                          <ProfileLink steam={p.steam} name={p.name} nav={spectra.navigate} variant="name-link" cls={cls} />
+                        {:else}
+                          {p.name}
+                        {/if}
+                      </summary>
+                    </details>
+                  </td>
+                  {#each COLUMNS as c (c.metric)}
+                    <td class="num summary-cell">{DASH}</td>
+                  {/each}
                 </tr>
-                {#each b.rows as p (p.steam)}
-                  {@const cls = teamClass(p.side)}
-                  <tr>
-                    <td class="name-cell {cls}">
-                      {#if isSteam(p.steam)}
-                        <ProfileLink steam={p.steam} name={p.name} nav={spectra.navigate} variant="name-link" cls={cls} />
-                      {:else}
-                        {p.name}
-                      {/if}
-                    </td>
-                    {#each COLUMNS as c (c.metric)}
-                      {@const u = data.byMetric.get(c.metric)}
-                      {@const best = isBest(c.metric, g.weapon, p.steam)}
-                      <MetricTd
-                        pres={dimPres(u, p.steam, g.weapon)}
-                        format={(v) => fmtMetric(v, c.format)}
-                        words={STATE_WORD}
-                        title={u.error || (best ? S.match.scoreBest : '')}
-                        cls={best ? 'best' : ''}
-                      />
-                    {/each}
-                  </tr>
-                {/each}
+                {#if open[p.steam]}
+                  {#each p.weapons as w (w)}
+                    <tr class="weapon-row">
+                      <td class="weapon-cell">{w}</td>
+                      {#each COLUMNS as c (c.metric)}
+                        {@const u = data.byMetric.get(c.metric)}
+                        {@const best = isBest(c.metric, w, p.steam)}
+                        <MetricTd
+                          pres={dimPres(u, p.steam, w)}
+                          format={(v) => fmtMetric(v, c.format)}
+                          words={STATE_WORD}
+                          title={u.error || (best ? S.match.scoreBest : '')}
+                          cls={best ? 'best' : ''}
+                        />
+                      {/each}
+                    </tr>
+                  {/each}
+                {/if}
               {/each}
-            {/each}
-          </tbody>
+            </tbody>
+          {/each}
         </table>
       {/if}
     {/if}
@@ -175,9 +186,14 @@
     text-align: left;
     font-weight: 600;
   }
-  .weapons-table tr.weapon-head th {
-    text-align: left;
-    border-top: 1px solid var(--border, currentColor);
+  .weapons-table tr.player-row td.name-cell summary {
+    cursor: pointer;
+  }
+  .weapons-table tr.weapon-row td.weapon-cell {
+    padding-left: 1.25rem;
+  }
+  .weapons-table td.summary-cell {
+    color: var(--muted, currentColor);
   }
   .weapons-table td.best {
     position: relative;
