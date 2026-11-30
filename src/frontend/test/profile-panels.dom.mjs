@@ -415,7 +415,7 @@ const cardsOf = (root) => [...root.querySelectorAll('.stat-cell')].map((c) => [t
 
 script();
 
-console.log('A. summary cells (P1): six cells and the ADR spread cell, values, sample lines, the baseline line, a behind chip');
+console.log('A. summary cells (P1): six cells and the ADR spread cell, values, sample lines, all time, a behind chip');
 {
   const m = await mountComponent(panels['profile-career'], ctx(A));
   const cells = [...m.target.querySelectorAll('.stat-cell')];
@@ -430,7 +430,7 @@ console.log('A. summary cells (P1): six cells and the ADR spread cell, values, s
   check('the match count is shown once, in the grid header', text(m.target.querySelector('.prof-grid-sample')) === '2 matches', text(m.target.querySelector('.prof-grid-sample')));
   check('opening success renders its percent, sample in openings', values[4] === '40%' && samples[4] === '5 openings', values[4] + ' | ' + samples[4]);
   check('clutch NULL is the dash, sample in clutches', values[5] === '—' && samples[5] === '0 clutches', values[5] + ' | ' + samples[5]);
-  check('every cell but Win carries the no-baseline line (no live delta is fetched); Win has no baseline line since the comparison table left the Overview (CR-110)', cells.every((c, i) => (i === 2 ? !c.querySelector('.prof-baseline') : text(c.querySelector('.prof-baseline')) === 'no baseline yet')));
+  check('Career is all time (CR-112): no cell carries a baseline line and the panel has no basis line', m.target.querySelectorAll('.prof-baseline').length === 0 && !m.target.querySelector('.prof-basis'), text(m.target).slice(0, 160));
   m.cleanup();
 }
 {
@@ -455,6 +455,21 @@ console.log('B. trend (P2): the chart, the outcome strip, the window line and th
   m.cleanup();
 }
 
+console.log('B2. trend scope (CR-112): the series read takes the Profile scope window, map and side');
+{
+  const prev = bindings.ProfileService.GetCareerTrend;
+  const calls = [];
+  bindings.ProfileService.GetCareerTrend = (...args) => {
+    calls.push(args);
+    return Promise.resolve(trendSeries);
+  };
+  invalidate();
+  const m = await mountComponent(panels['profile-trend'], ctx(A), { scope: { window: '2', map: 'all', side: 'all', baseline: 'all_other' } });
+  await tick();
+  check('the trend read takes the scope window, map and side', calls.some((a) => a[1] === 'adr' && a[2] === '2' && a[3] === 'all' && a[4] === 'all'), JSON.stringify(calls));
+  m.cleanup();
+  bindings.ProfileService.GetCareerTrend = prev;
+}
 console.log('C. sides, maps and weapons: stored dim rows, zero shows as 0, NULL as the dash');
 {
   const m = await mountComponent(panels['profile-sides'], ctx(A));
@@ -851,7 +866,7 @@ console.log('L. utility (P7): grouped career values as cards, own format, the da
     ]),
     JSON.stringify(rows),
   );
-  check('utility is all time: no baseline column, no baseline text', !/baseline/i.test(text(m.target)) && text(m.target).includes('All time'), text(m.target).slice(0, 120));
+  check('utility is all time: no baseline column, no baseline text, no basis line (the stored values only)', !/baseline/i.test(text(m.target)) && !/All time/.test(text(m.target)) && !m.target.querySelector('.prof-basis'), text(m.target).slice(0, 120));
   m.cleanup();
 }
 {
@@ -903,7 +918,7 @@ console.log('N. style all time: no baseline column, no basis text, the stored va
 {
   const m = await mountComponent(panels['profile-style'], ctx(A));
   await new Promise((r) => setTimeout(r, 0));
-  check('style all time: no baseline or basis text, and the All time line', !/baseline|Per round|Share of own|Share of team/.test(text(m.target)) && text(m.target).includes('All time'), text(m.target).slice(0, 160));
+  check('style all time: no baseline or basis text and no basis line (the stored values only)', !/baseline|Per round|Share of own|Share of team/.test(text(m.target)) && !/All time/.test(text(m.target)) && !m.target.querySelector('.prof-basis'), text(m.target).slice(0, 160));
   check('style all time: three columns are gone; the table has metric and value only', m.target.querySelectorAll('thead th').length === 2, String(m.target.querySelectorAll('thead th').length));
   m.cleanup();
 }
@@ -951,11 +966,9 @@ if (h.escaped.length) {
   failures++;
   console.log('  FAIL escaped errors: ' + h.escaped.map((e) => e && e.message).join(' | '));
 }
-// H. the cell baseline lines: the live window-minus-baseline values (getProfileScope's cellDeltas)
-// draw the signed delta and the basis, coloured by the cell's declared direction; a cell with
-// no live delta reads "no baseline yet". The mocked deltas for the set-form cells are the
-// known answers of profile_cells_test.go (TestLiveProfileSetFoldCells).
-console.log('H. cell baselines: fetched deltas, signed, coloured by direction; no delta reads no baseline yet');
+// H. career is all time (CR-112): the live window-minus-baseline deltas are not drawn, even when served.
+// The Trend is the only Profile panel that follows the scope.
+console.log('H. career all time: served deltas are not drawn, no baseline or basis text');
 {
   const prev = bindings.ProfileService.GetProfileScope;
   bindings.ProfileService.GetProfileScope = () =>
@@ -963,16 +976,7 @@ console.log('H. cell baselines: fetched deltas, signed, coloured by direction; n
   invalidate();
   const m = await mountComponent(panels['profile-career'], ctx(A));
   await new Promise((r) => setTimeout(r, 0));
-  const cells = [...m.target.querySelectorAll('.stat-cell')];
-  const base = (i) => cells[i].querySelector('.prof-baseline');
-  check('win % tile carries no baseline line: its delta is the comparison row above (PF-07)', !base(2) || !base(2).textContent.trim(), text(base(2)));
-  check('KAST baseline: a fall is unfavourable (-17 pts)', text(base(3)) === '-17 pts vs your other matches' && !!base(3).querySelector('.cmp-bad'), text(base(3)));
-  check('opening baseline: a rise is favourable (+10 pts)', text(base(4)) === '+10 pts vs your other matches' && !!base(4).querySelector('.cmp-good'), text(base(4)));
-  // The set-form cells (KPR, DPR, K/D, ADR, clutch win %): the deltas of the clutch
-  // fixture's known answers (profile_cells_test.go TestLiveProfileSetFoldCells).
-  check('KPR and DPR baseline: +0.95 and -0.10 (both favourable: KPR rises, DPR falls)', text(base(0)) === '+0.95 / -0.10 vs your other matches' && base(0).querySelectorAll('.cmp-good').length === 2, text(base(0)));
-  check('K/D and ADR baseline: +3.00 and 0.0', text(base(1)) === '+3.00 / 0.0 vs your other matches', text(base(1)));
-  check('clutch win % baseline: +10 pts, favourable', text(base(5)) === '+10 pts vs your other matches' && !!base(5).querySelector('.cmp-good'), text(base(5)));
+  check('career draws no baseline line and no basis line for the served deltas', m.target.querySelectorAll('.prof-baseline').length === 0 && !m.target.querySelector('.prof-basis') && !/vs your other matches|no baseline yet/.test(text(m.target)), text(m.target).slice(0, 200));
   m.cleanup();
   bindings.ProfileService.GetProfileScope = prev;
 }

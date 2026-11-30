@@ -3,6 +3,7 @@ package metrics
 import (
 	"context"
 	"fmt"
+	"strconv"
 
 	"github.com/ChristianWSmith/spectra/internal/store"
 )
@@ -51,6 +52,33 @@ FROM mine WHERE rn <= CASE WHEN :window = 'all' THEN 2147483647 ELSE CAST(:windo
 UNION ALL
 SELECT :steam_id, 'win_rate', 1.0 * SUM(won) / NULLIF(COUNT(*), 0)
 FROM mine WHERE rn <= CASE WHEN :window = 'all' THEN 2147483647 ELSE CAST(:window AS INTEGER) END`
+
+// profileLiveMatchesSQL is the selected window's match ids: the same rows
+// profileLiveWindowSQL counts, one row per match with the id as its dim (a
+// live read takes each subject and dim once). The trend series keeps only these.
+const profileLiveMatchesSQL = profileLiveRanked + `
+SELECT :steam_id AS subject_key, CAST(match_id AS TEXT) AS dim, 1.0 AS value
+FROM mine WHERE rn <= CASE WHEN :window = 'all' THEN 2147483647 ELSE CAST(:window AS INTEGER) END`
+
+// ProfileScopeMatchIDs returns the ids of the matches the scope's window
+// selects, after its map and side filters. The baseline is ignored (the window
+// set is the only one read). It runs on the live path, like RunProfileLive.
+func ProfileScopeMatchIDs(ctx context.Context, st *store.Store, scope LiveScope) (map[int64]bool, error) {
+	scope.Baseline = BaselineNone
+	rows, err := RunLive(ctx, st, profileLiveMatchesSQL, scope)
+	if err != nil {
+		return nil, err
+	}
+	ids := map[int64]bool{}
+	for _, r := range rows {
+		id, err := strconv.ParseInt(r.Dim, 10, 64)
+		if err != nil {
+			return nil, fmt.Errorf("couldn't read the scope's match ids: %w", err)
+		}
+		ids[id] = true
+	}
+	return ids, nil
+}
 
 // profileLiveBaselineSQL is the baseline set for :baseline: all_other and
 // same_map are the matches outside the window (same_map already carries the

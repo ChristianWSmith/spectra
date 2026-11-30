@@ -1,8 +1,7 @@
 <script>
-  import { ProfileBasis } from 'spectra/helpers';
   import { S, fmtMetric, fmtPercent, splitTable, StatCard, MetricCell } from 'spectra/helpers';
   // Utility (builtin profile panel, DESIGN 5.11 P7). The career utility metrics for the
-  // context's player, all time, in the DESIGN's groups: effect, cost to team, waste, and
+  // context's player, all time (the Profile's scope does not reach this panel), in the DESIGN's groups: effect, cost to team, waste, and
   // the thrown counts. Each value is the stored metric, formatted with its own format, in a
   // card; an absent row is the dash. The view orders, groups, labels and formats the fetched
   // values; it computes nothing (no ratio, no sum, no difference). The team flash count and
@@ -63,7 +62,6 @@
 
 <div class="prof-utility">
   <h2>{S.profilePanels.utilityHeading}</h2>
-  <ProfileBasis />
   {#each GROUPS as group (group.key)}
     <section class="prof-utility-group {group.cls}">
       <h3>{group.label}</h3>
