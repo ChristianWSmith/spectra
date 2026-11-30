@@ -10,6 +10,7 @@ export const utility = {
   loadingDetail: 'Loading utility events…',
   kindLabel: 'Kind',
   allKinds: 'All kinds',
+  noKinds: 'No kind checked',
   throwerLabel: 'Thrower',
   allPlayers: 'All players',
   grenadeSuffix: ' grenade',

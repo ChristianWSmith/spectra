@@ -126,7 +126,7 @@
   const utilityProps = $derived({
     ...panelProps,
     loopSecs,
-    filters: seed(matchKey('utility', matchId), { kindF: [], throwerF: '', roundSel: '' }),
+    filters: seed(matchKey('utility', matchId), { kindOff: [], throwerF: '', roundSel: '' }),
     onfilters: (f) => remember(matchKey('utility', matchId), f),
   });
 </script>
@@ -234,7 +234,6 @@
   >
     <div class="view comb-view tab-root">
       <div class="comb-sec heatmaps-sub">
-        <h2>{S.match.heatmapsHeading}</h2>
         <spectra.Child name="match-heatmap" />
       </div>
     </div>

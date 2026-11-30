@@ -993,7 +993,7 @@ console.log('P. Heatmaps view: floor <select>, controls+content card, floating G
     gateAt > 0 &&
       gateAt < floorAt &&
       heatSrc.indexOf('{/if}', floorAt) > 0 &&
-      heatSrc.indexOf('{/if}', floorAt) < heatSrc.indexOf('id="heat-player"'),
+      heatSrc.indexOf('{/if}', floorAt) < heatSrc.indexOf('id="heat-zones"'),
     `gate@${gateAt} select@${floorAt}`,
   );
 
@@ -1061,6 +1061,24 @@ console.log('P. Heatmaps view: floor <select>, controls+content card, floating G
       /\.heat-view \.heat-legend \{ justify-content: center; \}/.test(cssNorm),
     '',
   );
+  // CR3-060: the title sits inside the card, and the controls float top right in four rows:
+  // (1) Kind, Side; (2) Team, Player; (3) Rounds from, Rounds to; (4) Floor (multi-floor packs), Zones.
+  {
+    const at = (s) => heatSrc.indexOf(s);
+    const cardAt = at('<section>');
+    const h2At = at('<h2>{S.match.heatmapsHeading}</h2>');
+    const rowAts = [...heatSrc.matchAll(/class="heat-row"/g)].map((m) => m.index);
+    const order = [
+      cardAt, h2At, at('<div class="toolbar heat-controls">'), rowAts[0], at('for="heat-kind"'), at('for="heat-side"'),
+      rowAts[1], at('for="heat-team"'), at('for="heat-player"'), rowAts[2], at('for="heat-from"'), at('for="heat-to"'),
+      rowAts[3], at('for="heat-floor"'), at('for="heat-zones"'),
+    ];
+    check(
+      'CR3-060: the title sits inside the card, and the controls are four rows: Kind and Side; Team and Player; Rounds from and to; Floor and Zones',
+      rowAts.length === 4 && order.every((v, i) => v >= 0 && (i === 0 || v > order[i - 1])),
+      JSON.stringify(order),
+    );
+  }
   check(
     'centering: the hint row hugs its content and takes auto margins (the empty-state twin rule is gone), capped clear of the floating Save',
     /\.heat-view \.heat-hint \{ width: fit-content; max-width: calc\(100% - 240px\); margin-inline: auto; \}/.test(

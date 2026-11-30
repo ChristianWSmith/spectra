@@ -569,7 +569,10 @@
        above — error, pack note, region/stale notes — still ride outside
        the card. -->
   <section>
-    <div class="toolbar heat-controls">
+    <div class="heat-head">
+      <h2>{S.match.heatmapsHeading}</h2>
+      <div class="toolbar heat-controls">
+        <div class="heat-row">
       <div class="heat-field">
         <label class="field-label" for="heat-kind">{S.heatmaps.kindLabel}</label>
         <select class="input" id="heat-kind" bind:value={kind}>
@@ -580,46 +583,6 @@
               {/each}
             </optgroup>
           {/each}
-        </select>
-      </div>
-      {#if showLayers}
-        <!-- Multi-floor pack only (see showLayers): the pack's own panels,
-             default first, named as the pack names them — ONE native
-             select (the kind selector's shape, the round-range selects'
-             numeric binding) instead of the old button group: floorLabel
-             labels it through for/id, no aria-label group of its own.
-             Switching flips the RADAR immediately AND clears the raster
-             (HeatmapLayer's floor-mismatch gate — the new floor has no data
-             yet); it is drawn again on Regenerate, and layer being in
-             filterKey keeps the stale banner on the pending controls. -->
-        <div class="heat-field">
-          <label class="field-label" for="heat-floor">{S.heatmaps.floorLabel}</label>
-          <select class="input" id="heat-floor" bind:value={layer}>
-            {#each layers as l, i (i)}
-              <option value={i}>{l.name || l.id}</option>
-            {/each}
-          </select>
-        </div>
-      {/if}
-      <div class="heat-field">
-        <label class="field-label" for="heat-player">{S.heatmaps.playerLabel}</label>
-        <select class="input" id="heat-player" bind:value={player}>
-          <option value="">{S.heatmaps.allPlayers}</option>
-          {#each players as p (p.steamId)}
-            <option value={p.steamId}>{p.name}</option>
-          {/each}
-        </select>
-      </div>
-      <div class="heat-field">
-        <!-- The TEAM filter (CR-072): a team is its FINAL side, whatever
-             side the players held at a round. Independent of Side and
-             Player: it restricts the population, Side still filters the
-             side at the round. Values are the final side keys ct/t. -->
-        <label class="field-label" for="heat-team">{S.heatmaps.teamLabel}</label>
-        <select class="input" id="heat-team" bind:value={finalTeam}>
-          <option value="">{S.heatmaps.allTeams}</option>
-          <option value="ct">{teamLabels.ct}</option>
-          <option value="t">{teamLabels.t}</option>
         </select>
       </div>
       <div class="heat-field">
@@ -637,6 +600,31 @@
           <option value="t">{S.match.sideT}</option>
         </select>
       </div>
+        </div>
+        <div class="heat-row">
+      <div class="heat-field">
+        <!-- The TEAM filter (CR-072): a team is its FINAL side, whatever
+             side the players held at a round. Independent of Side and
+             Player: it restricts the population, Side still filters the
+             side at the round. Values are the final side keys ct/t. -->
+        <label class="field-label" for="heat-team">{S.heatmaps.teamLabel}</label>
+        <select class="input" id="heat-team" bind:value={finalTeam}>
+          <option value="">{S.heatmaps.allTeams}</option>
+          <option value="ct">{teamLabels.ct}</option>
+          <option value="t">{teamLabels.t}</option>
+        </select>
+      </div>
+      <div class="heat-field">
+        <label class="field-label" for="heat-player">{S.heatmaps.playerLabel}</label>
+        <select class="input" id="heat-player" bind:value={player}>
+          <option value="">{S.heatmaps.allPlayers}</option>
+          {#each players as p (p.steamId)}
+            <option value={p.steamId}>{p.name}</option>
+          {/each}
+        </select>
+      </div>
+        </div>
+        <div class="heat-row">
       <div class="heat-field">
         <label class="field-label" for="heat-from">{S.heatmaps.roundsFrom}</label>
         <select class="input" id="heat-from" bind:value={roundFrom}>
@@ -657,9 +645,32 @@
           {/each}
         </select>
       </div>
+        </div>
+        <div class="heat-row">
+      {#if showLayers}
+        <!-- Multi-floor pack only (see showLayers): the pack's own panels,
+             default first, named as the pack names them — ONE native
+             select (the kind selector's shape, the round-range selects'
+             numeric binding) instead of the old button group: floorLabel
+             labels it through for/id, no aria-label group of its own.
+             Switching flips the RADAR immediately AND clears the raster
+             (HeatmapLayer's floor-mismatch gate — the new floor has no data
+             yet); it is drawn again on Regenerate, and layer being in
+             filterKey keeps the stale banner on the pending controls. -->
+        <div class="heat-field">
+          <label class="field-label" for="heat-floor">{S.heatmaps.floorLabel}</label>
+          <select class="input" id="heat-floor" bind:value={layer}>
+            {#each layers as l, i (i)}
+              <option value={i}>{l.name || l.id}</option>
+            {/each}
+          </select>
+        </div>
+      {/if}
       <div class="heat-field">
         <label class="field-label" for="heat-zones">{S.heatmaps.zonesToggle}</label>
         <input class="input" id="heat-zones" type="checkbox" bind:checked={showZones} />
+      </div>
+        </div>
       </div>
       <!-- W17 (owner, 2026-11-16): Generate is NOT a toolbar control —
            it moved out to the floating bottom-right cluster with Save

@@ -1,5 +1,5 @@
 <script>
-  import { SQL_ROSTER, SQL_TEAMS, SQL_ROUND_SPANS, roundsOf, rosterOf, namesOf, loadForMatch, openRoundsTab, RoundStrip, S } from 'spectra/helpers';
+  import { SQL_ROSTER, SQL_TEAMS, SQL_ROUND_SPANS, roundsOf, rosterOf, namesOf, loadForMatch, S } from 'spectra/helpers';
   const SQL_UTIL =
     'SELECT seq, tick, throw_tick, round, thrower, thrower_name, kind, throw_x, throw_y, det_x, det_y, ' +
     'damage, flash_ms, affected, site, trajectory_ref FROM utility_events WHERE match_id = :match_id ORDER BY seq ASC';
@@ -17,8 +17,8 @@
   const TEAMS_SQL = SQL_TEAMS;
   const ROSTER_SQL = SQL_ROSTER;
 
-  // The kinds checked in the kind multi-select: a list; [] is the no-filter default. An older
-  // record that held one kind as a string reads as a one-kind list.
+  // The kinds the kind multi-select leaves out: a list; [] (the default) leaves none out, so every kind
+  // is checked and shown. A single kind held as a string reads as a one-kind list.
   function kindList(v) {
     return Array.isArray(v) ? v : v ? [v] : [];
   }
@@ -39,7 +39,7 @@
   // after that the panel owns them (setFilt writes back through onfilters).
   // svelte-ignore state_referenced_locally
   let filt = $state({
-    kindF: kindList(filters && filters.kindF),
+    kindOff: kindList(filters && filters.kindOff),
     throwerF: (filters && filters.throwerF) || '',
     roundSel: (filters && filters.roundSel) || '',
   });
@@ -105,7 +105,7 @@
     data
       ? data.rows.filter(
           (r) =>
-            (filt.kindF.length === 0 || filt.kindF.includes(r.kind)) &&
+            !filt.kindOff.includes(r.kind) &&
             (filt.throwerF === '' || r.thrower === filt.throwerF),
         )
       : [],
@@ -140,18 +140,6 @@
           sideSwitches: view.sideSwitches,
         }}
       />
-      {#if view.rounds.length}
-        <!-- The round markers under the charts (owner ruling R-F): the shared RoundStrip, one cell
-             per round; a click opens that round. -->
-        <RoundStrip
-          rounds={view.rounds}
-          matchId={context.matchId}
-          teamAbove={view.names.ct}
-          teamBelow={view.names.t}
-          sideSwitches={view.sideSwitches}
-          onselect={(round) => openRoundsTab(spectra, context.matchId, round)}
-        />
-      {/if}
     </div>
   {/if}
   {#if sub === null || sub === 'log'}

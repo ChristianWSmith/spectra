@@ -361,31 +361,9 @@ check(
   !$('.util-card-damage .util-legend').querySelector('u, s, strike, del'),
 );
 
-console.log('M. the round strip (owner ruling R-F): one cell per round, under both charts, a click opens the round');
-const strip = $('.util-summary .round-strip');
-check('one round strip, inside the charts block', !!strip && $$('.round-strip').length === 1);
-check(
-  'one cell per counted round (13)',
-  strip ? strip.querySelectorAll('.round-cell').length === 13 : false,
-  String(strip ? strip.querySelectorAll('.round-cell').length : 'no strip'),
-);
-check(
-  'the strip sits under the blind-time chart, the last block of the charts',
-  !!strip && !!$('.util-card-blind') && !!($('.util-card-blind').compareDocumentPosition(strip) & 4),
-);
-check(
-  'both teams label the strip (above and below)',
-  !!$('.round-strip-team.above') && !!$('.round-strip-team.below') && $('.round-strip-team.above').textContent.trim() !== '',
-);
-globalThis.__nav = [];
-strip?.querySelectorAll('.round-cell')[4]?.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }));
-await sleep();
-const lastNav = (globalThis.__nav || []).at(-1) || '';
-check(
-  'clicking round 5 opens that round on the match rounds tab',
-  /rounds/.test(lastNav) && /round=5\b/.test(lastNav),
-  lastNav,
-);
+console.log('M. CR3-051: the charts carry no round strip');
+check('CR3-051: no round strip under the charts (the strip is removed)', $$('.round-strip').length === 0, String($$('.round-strip').length));
+check('CR3-051: the two charts remain', !!$('.util-card-damage') && !!$('.util-card-blind'));
 
 // --- C7 as revised by W17: the consolidation ----------------------------
 // The throw-log card (filters, count, ONE round selector) now LEADS the
@@ -404,7 +382,11 @@ const setKinds = async (kinds) => {
   await sleep();
   for (const cb of $$('.util-kind-pop input[type=checkbox]')) {
     const want = kinds.includes(cb.parentElement.textContent.trim());
-    if (cb.checked !== want) cb.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true, cancelable: true }));
+    if (cb.checked !== want) {
+      cb.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true, cancelable: true }));
+      // A user's clicks land apart: let the panel re-render between two toggles.
+      await sleep();
+    }
   }
   await sleep();
 };
@@ -703,6 +685,15 @@ check(
 // HIDES the whole blind card — no placeholder line, no chart of
 // zero-height bars — while the damage chart keeps drawing (kind=he
 // carries damage, so damageBars.any stays true).
+// CR3-052: the kind filter starts with every kind checked and shown (the trigger reads All kinds).
+await setKinds(['flash', 'he', 'smoke']);
+check(
+  'CR3-052: the Kind filter starts with every kind checked (trigger: All kinds)',
+  $('.util-kind-host > button')?.textContent.trim() === 'All kinds' &&
+    $$('.util-kind-pop input[type=checkbox]').length === 3 &&
+    $$('.util-kind-pop input[type=checkbox]').every((cb) => cb.checked),
+  $('.util-kind-host > button')?.textContent.trim() || 'no trigger',
+);
 await setKinds(['he']);
 check(
   'no blind time in the filter → the blind card hides entirely (no placeholder line) while the damage chart still draws',
@@ -711,9 +702,10 @@ check(
     $$('.util-card-damage .util-bar').length > 0,
   `blind=${!!$('.util-card-blind')} damageBars=${$$('.util-card-damage .util-bar').length}`,
 );
-await setKinds([]);
+// CR3-052: every kind starts checked, so checking all of them again is the no-filter state.
+await setKinds(['flash', 'he', 'smoke']);
 check(
-  'clearing the filter brings the card back (4 bars)',
+  'clearing the filter (every kind checked again) brings the card back (4 bars)',
   !!$('.util-card-blind') && $$('.util-card-blind .util-bar').length === 4,
   String($$('.util-card-blind .util-bar').length),
 );

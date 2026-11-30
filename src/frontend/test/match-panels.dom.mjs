@@ -1120,6 +1120,17 @@ check('kill matrix: the stored cells, the blank diagonal, a dash for no kills, a
   ]), JSON.stringify(km.body));
 check('kill matrix: the footer is the stored deaths per victim, not the sum of the cells', JSON.stringify(km.foot) === JSON.stringify([['Deaths', '10', '14', '15', '16', '4', '']]), JSON.stringify(km.foot));
 check('kill matrix: five diagonal cells, blank', km.diag === 5, String(km.diag));
+// CR3-040: the duel grid is grouped by team (a team header row per block: Alpha Squad, team_Charlie, then Other),
+// and every row and column name is a profile link (a name-link button) in its team's colour.
+const duelHeads = [...duelMatrix().querySelectorAll('tbody tr.team-head th')].map((th) => text(th) + '|' + th.className);
+check('CR3-040: the duel grid has a team block per team, named by it (Alpha Squad, team_Charlie, Other)',
+  JSON.stringify(duelHeads) === JSON.stringify(['Alpha Squad|team-a', 'team_Charlie|team-b', 'Other|']), JSON.stringify(duelHeads));
+const duelRowNames = [...duelMatrix().querySelectorAll('tbody th[scope="row"]')].map((th) => [th.className, th.querySelector('button.name-link')?.className || '']);
+const duelColNames = [...duelMatrix().querySelectorAll('thead th button.name-link')].map((b) => b.className);
+check('CR3-040: each duel name is a profile link, coloured by its team (rows and columns)',
+  duelRowNames.every(([c, b]) => b.includes('name-link') && (c.includes('team-a') ? b.includes('team-a') : c.includes('team-b') ? b.includes('team-b') : true)) &&
+  duelRowNames.length === 5 && duelColNames.length === 5,
+  JSON.stringify(duelRowNames));
 
 // --- N. the Overview is minimal: the identity cards and the top-player cards, no team table, no observations ---
 console.log('N. overview is minimal (match 7)');

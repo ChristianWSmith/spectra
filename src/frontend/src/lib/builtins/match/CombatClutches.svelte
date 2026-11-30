@@ -150,26 +150,6 @@
 
 <div class="comb-sec">
   <h2>{S.combat.clutchesHeading}</h2>
-  <!-- Outcome TOGGLES: each flips its own boolean. Local state only, never
-         route-query state. -->
-  <div class="comb-kinds" role="group" aria-label={S.combat.filterClutchesLabel}>
-    <button
-      class="btn small comb-kind"
-      class:active={clutchWon}
-      aria-pressed={clutchWon}
-      onclick={() => (clutchWon = !clutchWon)}
-    >
-      {S.combat.wonToggle}
-    </button>
-    <button
-      class="btn small comb-kind"
-      class:active={clutchLost}
-      aria-pressed={clutchLost}
-      onclick={() => (clutchLost = !clutchLost)}
-    >
-      {S.combat.lostToggle}
-    </button>
-  </div>
   {#if teamData}
     <div class="clutch-pies">
       {#each TEAM_CLUTCH as c (c.metric)}
@@ -196,6 +176,26 @@
       {/each}
     </div>
   {/if}
+  <!-- Outcome TOGGLES: each flips its own boolean. Local state only, never
+         route-query state. -->
+  <div class="comb-kinds" role="group" aria-label={S.combat.filterClutchesLabel}>
+    <button
+      class="btn small comb-kind"
+      class:active={clutchWon}
+      aria-pressed={clutchWon}
+      onclick={() => (clutchWon = !clutchWon)}
+    >
+      {S.combat.wonToggle}
+    </button>
+    <button
+      class="btn small comb-kind"
+      class:active={clutchLost}
+      aria-pressed={clutchLost}
+      onclick={() => (clutchLost = !clutchLost)}
+    >
+      {S.combat.lostToggle}
+    </button>
+  </div>
   {#if clutches.length === 0 && error}
     <EmptyNote>{S.combat.clutchesUnavailable}</EmptyNote>
   {:else if clutches.length === 0}
@@ -275,12 +275,14 @@
   .clutch-pies {
     display: flex;
     flex-wrap: wrap;
+    justify-content: center;
     gap: 1.5rem;
     margin-bottom: 0.75rem;
   }
   .clutch-pie {
     margin: 0;
     min-width: 9rem;
+    text-align: center;
   }
   .clutch-pie figcaption {
     font-weight: 600;
@@ -290,6 +292,7 @@
     width: 8rem;
     height: 8rem;
     display: block;
+    margin: 0 auto;
   }
   .pie-slice.team-a {
     stroke: var(--team-a);
