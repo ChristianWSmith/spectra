@@ -37,6 +37,8 @@ export const combat = {
   clutchesUnavailable: 'Clutches unavailable.',
   noKillTags: 'No kill tags match this filter.',
   clutchesHeading: 'Clutches',
+  thTeamClutchWon: 'Clutches won',
+  thTeamClutchSituations: 'Clutch situations',
   filterClutchesLabel: 'Filter clutches by outcome',
   wonToggle: 'won',
   lostToggle: 'lost',
