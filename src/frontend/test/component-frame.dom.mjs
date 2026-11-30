@@ -86,7 +86,7 @@ copyClosure({
   skip: new Map([
     ['componentruntime/compileclient.js', `export * from '${compileClientUrl}';\n`],
     ['componentruntime/reads.js', 'export const serviceReads = {};\nexport const serviceWrites = {};\n'],
-    ['builtins/panels.js', 'export function builtinPanelById() { return null; }\n'],
+    ['builtins/panels.js', 'export function builtinPanelById() { return null; }\nexport function builtinChromeById() { return \'panel\'; }\n'],
   ]),
 });
 const svelteCompile = (src, filename, out) =>
