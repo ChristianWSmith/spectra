@@ -182,7 +182,7 @@ const UTIL = [
 const METRIC_IDS = [
   'team_pistol_won', 'team_force_wins', 'team_force_rounds', 'avg_equip_gap', 'team_lost_equip',
   'raw_player_round_deaths', 'unrelated_probe',
-  'team_force_win_rate',
+  'team_force_win_rate', 'team_pistol_win_rate', 'team_eco_win_rate', 'team_full_win_rate',
   'match_buy_class_rounds', 'match_buy_class_win_rate', 'match_buy_class_avg_equip',
 ];
 const DEFS = METRIC_IDS.map((name, i) => ({ id: i + 1, name, scope: 'match' }));
@@ -213,6 +213,12 @@ const MATCH_VALUES = [
   ['team_lost_equip', 't', 4500],
   ['team_force_win_rate', 'ct', 1],
   ['team_force_win_rate', 't', 0],
+  ['team_pistol_win_rate', 'ct', 1],
+  ['team_pistol_win_rate', 't', 0],
+  // Eco: Beta has no stored eco rate (a dash for that team).
+  ['team_eco_win_rate', 'ct', 0.5],
+  ['team_full_win_rate', 'ct', 0.25],
+  ['team_full_win_rate', 't', 0.75],
 ];
 // Round deaths: round → side → value. Round 4 has no stored row (a dash).
 const ROUND_DEATHS = {
@@ -359,12 +365,14 @@ check('six cards, in the overview order: four buy classes, then favourite and un
   [...root.querySelectorAll('.stat-cell')].map(labelOf).join('|') ===
     'Pistol|Eco|Force|Full buy|Favorite win rate|Underdog win rate',
   [...root.querySelectorAll('.stat-cell')].map(labelOf).join('|'));
-check('pistol and eco: no stored team win rate, so both teams show a dash',
-  cardVal('Pistol') === 'Alpha Squad Win % — team_Charlie Win % —' && cardVal('Eco') === 'Alpha Squad Win % — team_Charlie Win % —', cardVal('Pistol') + ' / ' + cardVal('Eco'));
+check('pistol: the stored team win rate per team (Alpha 100%, Charlie 0%)',
+  cardVal('Pistol') === 'Alpha Squad Win % 100% team_Charlie Win % 0%', cardVal('Pistol'));
+check('eco: Alpha 50% stored, Charlie has no stored rate, so a dash',
+  cardVal('Eco') === 'Alpha Squad Win % 50% team_Charlie Win % —', cardVal('Eco'));
 check('force: the stored team win rate per team, in the paired-bar style (two bars, the team colour on each fill)',
   cardVal('Force') === 'Alpha Squad Win % 100% team_Charlie Win % 0%' && cardBy('Force')?.querySelectorAll('.pair-fill.team-a, .pair-fill.team-b').length === 2
   && cardBy('Force')?.querySelector('.pair-fill.team-a')?.style.width === '100%', cardVal('Force'));
-check('full buy: no stored team win rate, so both teams show a dash', cardVal('Full buy') === 'Alpha Squad Win % — team_Charlie Win % —', cardVal('Full buy'));
+check('full buy: the stored team win rate per team (Alpha 25%, Charlie 75%)', cardVal('Full buy') === 'Alpha Squad Win % 25% team_Charlie Win % 75%', cardVal('Full buy'));
 check('favorite win rate: the favourite won 2 of the 4 decided rounds (the curve’s upset logic), with the count',
   cardVal('Favorite win rate') === '50%' && text(cardBy('Favorite win rate')?.querySelector('.stat-sub')) === '2 of 4 decided rounds',
   cardVal('Favorite win rate') + ' / ' + text(cardBy('Favorite win rate')?.querySelector('.stat-sub')));

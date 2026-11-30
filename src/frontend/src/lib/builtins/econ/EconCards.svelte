@@ -8,10 +8,10 @@
   // class; a class with no stored value shows a dash for each team. The favourite and underdog rates
   // are computed from the economy rows with the curve's own upset logic (verdictRanks in econ.js).
   const BUY_CARDS = [
-    { key: 'pistol', label: S.economy.classPistol, metric: null },
-    { key: 'eco', label: S.economy.classEco, metric: null },
+    { key: 'pistol', label: S.economy.classPistol, metric: 'team_pistol_win_rate' },
+    { key: 'eco', label: S.economy.classEco, metric: 'team_eco_win_rate' },
     { key: 'force', label: S.economy.classForce, metric: 'team_force_win_rate' },
-    { key: 'full', label: S.economy.cardFullBuyLabel, metric: null },
+    { key: 'full', label: S.economy.cardFullBuyLabel, metric: 'team_full_win_rate' },
   ];
   const BUY_METRICS = BUY_CARDS.flatMap((c) => (c.metric ? [c.metric] : []));
 
