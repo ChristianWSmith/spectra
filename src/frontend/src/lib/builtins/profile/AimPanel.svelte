@@ -36,24 +36,26 @@
 <div>
   <h2>{S.profiles.aimHeading}</h2>
   <p class="muted">{S.profiles.aimApproxNotice}</p>
-  <table class="data-table">
-    <thead>
-      <tr>
-        <th scope="col">{S.profiles.thAimMetric}</th>
-        <th scope="col" class="num">{S.profiles.thAimValue}</th>
-      </tr>
-    </thead>
-    <tbody>
-      {#each ROWS as name (name)}
+  <div class="table-scroll">
+    <table class="data-table">
+      <thead>
         <tr>
-          <td title={defs.get(name)?.doc}>{defs.get(name)?.title || name}</td>
-          <MetricTd
-            pres={cellFor(name, '')}
-            format={cellFormat(name)}
-            chip={sweep.chip(defs.get(name))}
-          />
+          <th scope="col">{S.profiles.thAimMetric}</th>
+          <th scope="col" class="num">{S.profiles.thAimValue}</th>
         </tr>
-      {/each}
-    </tbody>
-  </table>
+      </thead>
+      <tbody>
+        {#each ROWS as name (name)}
+          <tr>
+            <td title={defs.get(name)?.doc}>{defs.get(name)?.title || name}</td>
+            <MetricTd
+              pres={cellFor(name, '')}
+              format={cellFormat(name)}
+              chip={sweep.chip(defs.get(name))}
+            />
+          </tr>
+        {/each}
+      </tbody>
+    </table>
+  </div>
 </div>

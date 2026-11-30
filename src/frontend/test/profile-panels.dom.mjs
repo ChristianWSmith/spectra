@@ -566,7 +566,7 @@ console.log('I. teammates (P11): with and without per partner, the labelled diff
     JSON.stringify(teamRows),
   );
   const diffCell = (i) => teamTable.querySelectorAll('tbody tr')[i].children[3];
-  check('the difference is labelled: its title states the formula', diffCell(0).getAttribute('title') === 'Round win % with minus without, in percentage points', diffCell(0).getAttribute('title') || '');
+  check('the difference is labelled: its title states the formula', diffCell(0).getAttribute('title') === 'Round win rate with minus without, in percentage points', diffCell(0).getAttribute('title') || '');
   check('a positive difference is favourable, a negative one unfavourable', !!diffCell(0).querySelector('.cmp-good') && !!diffCell(1).querySelector('.cmp-bad'));
   check('a missing side is a dash with no colour', !diffCell(2).querySelector('span'));
   check('a partner cell carries the steam id as its title, and the bot in the list is never shown', teamTable.querySelector('tbody td[title="' + P_BEA + '"]') !== null && !text(teamTable).includes('bot'));

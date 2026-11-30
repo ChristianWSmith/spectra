@@ -88,7 +88,7 @@ func TestLiveProfileCellBaselines(t *testing.T) {
 
 	run := func(window, mp, baseline string) ProfileScopeValues {
 		t.Helper()
-		out, err := RunProfileLive(context.Background(), st, LiveScope{SteamID: steam, Window: window, Map: mp, Side: "all", Mode: "all", Baseline: baseline})
+		out, err := RunProfileLive(context.Background(), st, LiveScope{SteamID: steam, Window: window, Map: mp, Side: "all", Baseline: baseline})
 		if err != nil {
 			t.Fatalf("RunProfileLive(%s, %s, %s): %v", window, mp, baseline, err)
 		}
@@ -197,7 +197,7 @@ func TestLiveProfileSetFoldCells(t *testing.T) {
 		}
 	}
 
-	out, err := RunProfileLive(context.Background(), st, LiveScope{SteamID: steam, Window: "1", Map: "all", Side: "all", Mode: "all", Baseline: "all_other"})
+	out, err := RunProfileLive(context.Background(), st, LiveScope{SteamID: steam, Window: "1", Map: "all", Side: "all", Baseline: "all_other"})
 	if err != nil {
 		t.Fatalf("RunProfileLive(1, all_other): %v", err)
 	}
@@ -214,7 +214,7 @@ func TestLiveProfileSetFoldCells(t *testing.T) {
 	check("career_adr", 0)
 	check("career_clutch_win_rate", 0.1)
 
-	out, err = RunProfileLive(context.Background(), st, LiveScope{SteamID: steam, Window: "all", Map: "all", Side: "all", Mode: "all", Baseline: "all_other"})
+	out, err = RunProfileLive(context.Background(), st, LiveScope{SteamID: steam, Window: "all", Map: "all", Side: "all", Baseline: "all_other"})
 	if err != nil {
 		t.Fatalf("RunProfileLive(all, all_other): %v", err)
 	}
@@ -316,7 +316,7 @@ func TestLiveProfileUtilityBaselines(t *testing.T) {
 	exec(`DELETE FROM utility_events WHERE match_id = 2 AND kind = 'flash' AND seq > 2`)
 	exec(`DELETE FROM events WHERE match_id = 2 AND kind = 'kill' AND attacker = ? AND victim = ? AND tick = 1300`, utilMate, utilE3)
 
-	out, err := RunProfileLive(context.Background(), st, LiveScope{SteamID: utilSubject, Window: "1", Map: "all", Side: "all", Mode: "all", Baseline: "all_other"})
+	out, err := RunProfileLive(context.Background(), st, LiveScope{SteamID: utilSubject, Window: "1", Map: "all", Side: "all", Baseline: "all_other"})
 	if err != nil {
 		t.Fatalf("RunProfileLive: %v", err)
 	}
@@ -339,7 +339,7 @@ func TestLiveProfileUtilityBaselines(t *testing.T) {
 
 	// Window all against the empty baseline (match 1 and 2 are both in the window
 	// of 'all', so all_other is empty): no utility cell carries a value.
-	out, err = RunProfileLive(context.Background(), st, LiveScope{SteamID: utilSubject, Window: "all", Map: "all", Side: "all", Mode: "all", Baseline: "all_other"})
+	out, err = RunProfileLive(context.Background(), st, LiveScope{SteamID: utilSubject, Window: "all", Map: "all", Side: "all", Baseline: "all_other"})
 	if err != nil {
 		t.Fatalf("RunProfileLive(all): %v", err)
 	}

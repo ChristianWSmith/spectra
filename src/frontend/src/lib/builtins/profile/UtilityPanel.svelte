@@ -107,36 +107,38 @@
 
 <div class="prof-utility">
   <h2>{S.profilePanels.utilityHeading}</h2>
-  <table class="data-table">
-    <thead>
-      <tr>
-        <th scope="col">{S.profilePanels.thUtilityMetric}</th>
-        <th scope="col" class="num">{S.profilePanels.thUtilityValue}</th>
-        <th scope="col" class="num">{S.profilePanels.thUtilityBaseline}</th>
-      </tr>
-    </thead>
-    <tbody>
-      {#each GROUPS as group (group.key)}
-        <tr class="prof-utility-group {group.cls}">
-          <th scope="colgroup" colspan="3">{group.label}</th>
+  <div class="table-scroll">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th scope="col">{S.profilePanels.thUtilityMetric}</th>
+          <th scope="col" class="num">{S.profilePanels.thUtilityValue}</th>
+          <th scope="col" class="num">{S.profilePanels.thUtilityBaseline}</th>
         </tr>
-        {#each group.names as name (name)}
-          {@const base = baselineOf(name)}
-          <tr>
-            <td title={defs.get(name)?.doc}>{defs.get(name)?.title || name}</td>
-            <MetricTd pres={cellFor(name, '')} format={cellFormat(name)} chip={sweep.chip(defs.get(name))} />
-            <td class="num">
-              {#if base.delta !== null}
-                <span class={base.tone ? `cmp-${base.tone}` : ''}>{base.text}</span>
-              {:else}
-                <span class="muted">{S.profilePanels.utilityNoBaseline}</span>
-              {/if}
-            </td>
+      </thead>
+      <tbody>
+        {#each GROUPS as group (group.key)}
+          <tr class="prof-utility-group {group.cls}">
+            <th scope="colgroup" colspan="3">{group.label}</th>
           </tr>
+          {#each group.names as name (name)}
+            {@const base = baselineOf(name)}
+            <tr>
+              <td title={defs.get(name)?.doc}>{defs.get(name)?.title || name}</td>
+              <MetricTd pres={cellFor(name, '')} format={cellFormat(name)} chip={sweep.chip(defs.get(name))} />
+              <td class="num">
+                {#if base.delta !== null}
+                  <span class={base.tone ? `cmp-${base.tone}` : ''}>{base.text}</span>
+                {:else}
+                  <span class="muted">{S.profilePanels.utilityNoBaseline}</span>
+                {/if}
+              </td>
+            </tr>
+          {/each}
         {/each}
-      {/each}
-    </tbody>
-  </table>
+      </tbody>
+    </table>
+  </div>
 </div>
 
 <style>

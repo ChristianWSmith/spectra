@@ -28,7 +28,7 @@ const (
 
 // allRawBinds is what a save gates against: every stored-scope bind is
 // nameable, and the shape rule below decides which combinations may run. The
-// live-only scope binds (:window, :map, :side, :mode, :baseline) are left out,
+// live-only scope binds (:window, :map, :side, :baseline) are left out,
 // so CheckRawSave refuses a statement that uses one: a stored row is not keyed
 // by them. Making them storable is a later change.
 var allRawBinds = map[string]bool{rawBindMatch: true, rawBindSteam: true, rawBindRound: true}

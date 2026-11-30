@@ -42,7 +42,7 @@ func TestRunLiveMapBind(t *testing.T) {
 	count := func(mp string) float64 {
 		t.Helper()
 		rows, err := RunLive(context.Background(), st, expr, LiveScope{
-			SteamID: "76561198000000001", Window: "all", Map: mp, Side: "all", Mode: "all", Baseline: "none",
+			SteamID: "76561198000000001", Window: "all", Map: mp, Side: "all", Baseline: "none",
 		})
 		if err != nil {
 			t.Fatalf("RunLive(%q): %v", mp, err)
@@ -102,7 +102,7 @@ func TestLiveBaselineBind(t *testing.T) {
 		}
 		return *rows[0].Value
 	}
-	base := LiveScope{Window: "2", Map: "all", Side: "all", Mode: "all", Baseline: "all_other"}
+	base := LiveScope{Window: "2", Map: "all", Side: "all", Baseline: "all_other"}
 	if got := run(base); got != 1 {
 		t.Fatalf("window 2, all_other = %v, want 1 (the match before the last two)", got)
 	}
@@ -117,10 +117,10 @@ func TestLiveBaselineBind(t *testing.T) {
 		t.Fatalf("window all = %v, want 0", got)
 	}
 	for _, bad := range []LiveScope{
-		{Window: "30m", Map: "all", Side: "all", Mode: "all", Baseline: "none"},
-		{Window: "2", Map: "all", Side: "all", Mode: "all", Baseline: ""},
-		{Window: "all", Map: "all", Side: "all", Mode: "all", Baseline: "previous"},
-		{Window: "2", Map: "all", Side: "all", Mode: "all", Baseline: "same_map"},
+		{Window: "30m", Map: "all", Side: "all", Baseline: "none"},
+		{Window: "2", Map: "all", Side: "all", Baseline: ""},
+		{Window: "all", Map: "all", Side: "all", Baseline: "previous"},
+		{Window: "2", Map: "all", Side: "all", Baseline: "same_map"},
 	} {
 		if _, err := RunLive(context.Background(), st, expr, bad); err == nil {
 			t.Fatalf("RunLive(%+v) accepted; want a refusal", bad)

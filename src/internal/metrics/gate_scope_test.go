@@ -10,8 +10,8 @@ import (
 // TestGateScopeBinds: the live-only binds pass the gate when supplied,
 // refuse as unsupplied otherwise, and are refused at save.
 func TestGateScopeBinds(t *testing.T) {
-	q := "SELECT :steam_id AS subject_key, '' AS dim, COUNT(*) AS value FROM matches WHERE :map = 'all' OR map = :map AND :window = 'all' AND :side = :side AND :mode = :mode"
-	supplied := map[string]bool{":steam_id": true, ":map": true, ":window": true, ":side": true, ":mode": true}
+	q := "SELECT :steam_id AS subject_key, '' AS dim, COUNT(*) AS value FROM matches WHERE :map = 'all' OR map = :map AND :window = 'all' AND :side = :side"
+	supplied := map[string]bool{":steam_id": true, ":map": true, ":window": true, ":side": true}
 	g, perr, err := GateSQL(q, lookupOf(), supplied)
 	if err != nil || perr != nil {
 		t.Fatalf("(a) refused: %v %v", perr, err)
@@ -26,7 +26,7 @@ func TestGateScopeBinds(t *testing.T) {
 		}
 	}
 
-	_, perr, err = GateSQL(q, lookupOf(), map[string]bool{":steam_id": true, ":window": true, ":side": true, ":mode": true})
+	_, perr, err = GateSQL(q, lookupOf(), map[string]bool{":steam_id": true, ":window": true, ":side": true})
 	if err != nil || perr == nil || !strings.Contains(perr.Message, "isn't supplied") {
 		t.Fatalf("(b) want unsupplied refusal, got %v %v", perr, err)
 	}

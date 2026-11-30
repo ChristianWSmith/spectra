@@ -55,7 +55,7 @@ func TestLiveProfileWindowBaseline(t *testing.T) {
 	_ = db.Close()
 
 	scope := func(window, mp, baseline string) LiveScope {
-		return LiveScope{SteamID: steam, Window: window, Map: mp, Side: "all", Mode: "all", Baseline: baseline}
+		return LiveScope{SteamID: steam, Window: window, Map: mp, Side: "all", Baseline: baseline}
 	}
 	check := func(name string, got *float64, want float64) {
 		t.Helper()

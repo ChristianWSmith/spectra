@@ -304,8 +304,7 @@ type ProfileScopeValues struct {
 
 // RunProfileLive evaluates the P1 summary for scope.SteamID: the window set,
 // and the baseline set and their differences unless scope.Baseline is 'none'.
-// Map, side and the window count apply as the scope gives them; mode is 'all'
-// (no mode column exists yet) and is not read by the statements.
+// Map, side and the window count apply as the scope gives them.
 func RunProfileLive(ctx context.Context, st *store.Store, scope LiveScope) (ProfileScopeValues, error) {
 	var out ProfileScopeValues
 	win, err := runProfileSet(ctx, st, profileLiveWindowSQL, scope)

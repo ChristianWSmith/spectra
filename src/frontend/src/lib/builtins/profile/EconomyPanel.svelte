@@ -28,24 +28,26 @@
 
 <div class="prof-economy">
   <h2>{S.profilePanels.economyHeading}</h2>
-  <table class="data-table">
-    <thead>
-      <tr>
-        <th scope="col">{S.profilePanels.thEconClass}</th>
-        <th scope="col" class="num" title={defs.get('buy_class_win_rate')?.doc}>{S.profilePanels.thEconWinRate}</th>
-        <th scope="col" class="num" title={defs.get('buy_class_rounds')?.doc}>{S.profilePanels.thEconRounds}</th>
-        <th scope="col" class="num" title={defs.get('buy_class_avg_equip')?.doc}>{S.profilePanels.thEconAvgEquip}</th>
-      </tr>
-    </thead>
-    <tbody>
-      {#each CLASSES as cls (cls.key)}
+  <div class="table-scroll">
+    <table class="data-table">
+      <thead>
         <tr>
-          <td>{cls.label}</td>
-          <MetricTd pres={cellFor('buy_class_win_rate', cls.key)} format={fmtPercent} chip={sweep.chip(defs.get('buy_class_win_rate'))} />
-          <MetricTd pres={cellFor('buy_class_rounds', cls.key)} format={fmtInt} chip={sweep.chip(defs.get('buy_class_rounds'))} />
-          <MetricTd pres={cellFor('buy_class_avg_equip', cls.key)} format={fmtMoney} chip={sweep.chip(defs.get('buy_class_avg_equip'))} />
+          <th scope="col">{S.profilePanels.thEconClass}</th>
+          <th scope="col" class="num" title={defs.get('buy_class_win_rate')?.doc}>{S.profilePanels.thEconWinRate}</th>
+          <th scope="col" class="num" title={defs.get('buy_class_rounds')?.doc}>{S.profilePanels.thEconRounds}</th>
+          <th scope="col" class="num" title={defs.get('buy_class_avg_equip')?.doc}>{S.profilePanels.thEconAvgEquip}</th>
         </tr>
-      {/each}
-    </tbody>
-  </table>
+      </thead>
+      <tbody>
+        {#each CLASSES as cls (cls.key)}
+          <tr>
+            <td>{cls.label}</td>
+            <MetricTd pres={cellFor('buy_class_win_rate', cls.key)} format={fmtPercent} chip={sweep.chip(defs.get('buy_class_win_rate'))} />
+            <MetricTd pres={cellFor('buy_class_rounds', cls.key)} format={fmtInt} chip={sweep.chip(defs.get('buy_class_rounds'))} />
+            <MetricTd pres={cellFor('buy_class_avg_equip', cls.key)} format={fmtMoney} chip={sweep.chip(defs.get('buy_class_avg_equip'))} />
+          </tr>
+        {/each}
+      </tbody>
+    </table>
+  </div>
 </div>

@@ -24,7 +24,6 @@
       .catch(() => (mapNames = []));
   });
 
-  const modeOptions = $derived([...new Set(['all', scope.mode])]);
   const mapOptions = $derived([...new Set([...mapNames, ...(scope.map === 'all' ? [] : [scope.map])])]);
   const windowOptions = $derived(
     [...new Set([...WINDOW_PRESETS, scope.window])].filter((w) => w !== 'all').sort((a, b) => Number(a) - Number(b)),
@@ -60,8 +59,6 @@
 
   function chipText(key, value) {
     switch (key) {
-      case 'mode':
-        return fill(S.profiles.scopeChipMode, { value: value });
       case 'window':
         return value === 'all' ? S.profiles.scopeWindowAll : fill(S.profiles.scopeWindowLast, { n: value });
       case 'map':
@@ -78,15 +75,6 @@
 
 <div class="scope">
   <div class="scope-row" role="group" aria-label={S.profiles.scopeControlsAria}>
-    <label class="scope-field">
-      <span class="scope-name">{S.profiles.scopeLabelMode}</span>
-      <select value={scope.mode} onchange={(e) => patch({ mode: e.currentTarget.value })}>
-        {#each modeOptions as m (m)}
-          <option value={m}>{m === 'all' ? S.profiles.scopeAllModes : m}</option>
-        {/each}
-      </select>
-    </label>
-
     <label class="scope-field">
       <span class="scope-name">{S.profiles.scopeLabelWindow}</span>
       <select value={scope.window} onchange={(e) => patch({ window: e.currentTarget.value })}>

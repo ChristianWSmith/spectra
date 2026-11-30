@@ -25,30 +25,32 @@
 
 <div class="prof-sides">
   <h2>{S.profiles.sidesHeading}</h2>
-  <table class="data-table">
-    <thead>
-      <tr>
-        <th scope="col">{S.profiles.thSide}</th>
-        <th scope="col" class="num" title={defs.get('side_rounds')?.doc}>{S.profiles.thRounds}</th>
-        <th scope="col" class="num" title={defs.get('side_win_pct')?.doc}>{S.profiles.thWinPct}</th>
-        <th scope="col" class="num" title={defs.get('side_adr')?.doc}>{S.profiles.thAdr}</th>
-        <th scope="col" class="num" title={defs.get('side_kast')?.doc}>{S.profiles.thKast}</th>
-        <th scope="col" class="num" title={defs.get('side_kd')?.doc}>{S.profiles.colKdHead}</th>
-      </tr>
-    </thead>
-    <tbody>
-      {#each sideRows as side (side)}
-        {@const c = (name) => cellFor(name, side)}
+  <div class="table-scroll">
+    <table class="data-table">
+      <thead>
         <tr>
-          <td><span class="chip side {side}">{side.toUpperCase()}</span></td>
-          {#each [['side_rounds', fmtInt],['side_win_pct', fmtPercent], ['side_adr', fmt1], ['side_kast', fmtPercent], ['side_kd', fmt2]] as [name, fmt] (name)}
-            {@const p = c(name)}
-            <MetricTd pres={p} format={(v) => fmt(v)} chip={sweep.chip(defs.get(name))} />
-          {/each}
+          <th scope="col">{S.profiles.thSide}</th>
+          <th scope="col" class="num" title={defs.get('side_rounds')?.doc}>{S.profiles.thRounds}</th>
+          <th scope="col" class="num" title={defs.get('side_win_pct')?.doc}>{S.profiles.thWinPct}</th>
+          <th scope="col" class="num" title={defs.get('side_adr')?.doc}>{S.profiles.thAdr}</th>
+          <th scope="col" class="num" title={defs.get('side_kast')?.doc}>{S.profiles.thKast}</th>
+          <th scope="col" class="num" title={defs.get('side_kd')?.doc}>{S.profiles.colKdHead}</th>
         </tr>
-      {:else}
-        <EmptyTableRow colspan={6} {empty} text={S.profiles.noSides} chip={sweep.chip(empty?.def)} />
-      {/each}
-    </tbody>
-  </table>
+      </thead>
+      <tbody>
+        {#each sideRows as side (side)}
+          {@const c = (name) => cellFor(name, side)}
+          <tr>
+            <td><span class="chip side {side}">{side.toUpperCase()}</span></td>
+            {#each [['side_rounds', fmtInt],['side_win_pct', fmtPercent], ['side_adr', fmt1], ['side_kast', fmtPercent], ['side_kd', fmt2]] as [name, fmt] (name)}
+              {@const p = c(name)}
+              <MetricTd pres={p} format={(v) => fmt(v)} chip={sweep.chip(defs.get(name))} />
+            {/each}
+          </tr>
+        {:else}
+          <EmptyTableRow colspan={6} {empty} text={S.profiles.noSides} chip={sweep.chip(empty?.def)} />
+        {/each}
+      </tbody>
+    </table>
+  </div>
 </div>

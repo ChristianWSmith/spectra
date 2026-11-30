@@ -37,7 +37,7 @@ func TestParseBaseline(t *testing.T) {
 // TestScopeBindCombinations: previous needs a window count, same_map needs a
 // map, and the other pairings are fine.
 func TestScopeBindCombinations(t *testing.T) {
-	base := LiveScope{Window: "30", Map: "de_mirage", Side: "all", Mode: "all", Baseline: "previous"}
+	base := LiveScope{Window: "30", Map: "de_mirage", Side: "all", Baseline: "previous"}
 	if err := checkLiveScopeBinds(base); err != nil {
 		t.Fatalf("previous after 30: %v", err)
 	}
@@ -46,7 +46,7 @@ func TestScopeBindCombinations(t *testing.T) {
 	if err := checkLiveScopeBinds(w); err == nil {
 		t.Fatal("previous after all accepted")
 	}
-	m := LiveScope{Window: "all", Map: "all", Side: "all", Mode: "all", Baseline: "same_map"}
+	m := LiveScope{Window: "all", Map: "all", Side: "all", Baseline: "same_map"}
 	if err := checkLiveScopeBinds(m); err == nil {
 		t.Fatal("same_map with map all accepted")
 	}
