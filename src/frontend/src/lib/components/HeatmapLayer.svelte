@@ -220,8 +220,9 @@
   // and outlined, with its label at the centroid. Neutral colours only:
   // CT/T colours are reserved for side data (owner ruling R5).
   // In-band zones that share a place name are one group (groupZones): drawn
-  // as the union outline (zoneunion.js), with one label. A group whose
-  // pieces are not rectangles is drawn piece by piece.
+  // as the union outline (zoneunion.js) of its outlines (gap-bridged pieces
+  // stretched to touch), with one label. A group whose outlines are not
+  // rectangles is drawn piece by piece.
   function drawZones(ctx) {
     if (!baseTf) return;
     const zones = zonesInBand(
@@ -262,9 +263,9 @@
       // tint key is the group's label (its first in-band piece's label).
       const mark = zoneMark ? zoneMark(g.label) : null;
       ctx.fillStyle = mark ? `rgba(240, 242, 246, ${0.07 + 0.45 * mark.t})` : 'rgba(240, 242, 246, 0.07)';
-      const union = g.pieces.length > 1 ? unionRects(g.pieces.map((z) => z.poly)) : null;
+      const union = g.pieces.length > 1 ? unionRects(g.outlines) : null;
       if (union && union.length) paint(union);
-      else for (const z of g.pieces) paint([z.poly]);
+      else for (const o of g.outlines) paint([o]);
       const text = mark ? (g.label ? `${g.label}: ${mark.text}` : mark.text) : g.label;
       if (text) {
         const [lx, ly] = at(g.cx, g.cy);

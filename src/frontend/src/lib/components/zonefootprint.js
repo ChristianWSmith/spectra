@@ -64,7 +64,9 @@ export function zonesInBand(zones, zMin, zMax) {
 // one floor. Groups keep the order of first appearance. A group's label is its
 // first piece's label (the key a zone value tints by); its anchor (cx, cy) is
 // the centroid of the largest piece by footprint area, where the label is
-// drawn once. A zone without a name is a group of its own.
+// drawn once. A group's outlines are the pieces' drawn outlines: a gap-bridged
+// piece is stretched so the group is one shape (see stretchPieces). A zone
+// without a name is a group of its own.
 export function groupZones(zones) {
   const boxes = new Map(zones.map((z) => [z, boxOf(z.poly)]));
   const buckets = [];
@@ -84,15 +86,109 @@ export function groupZones(zones) {
   }
   const groups = [];
   for (const b of buckets) {
-    for (const pieces of clusters(b, zones, boxes)) groups.push(makeGroup(pieces));
+    for (const pieces of clusters(b, zones, boxes)) groups.push(makeGroup(pieces, zones, boxes));
   }
   return groups;
 }
 
-function makeGroup(pieces) {
+// makeGroup: outlines[i] is the drawn outline of pieces[i]: its own poly, or a
+// stretched rectangle when the piece was bridged across a gap (see stretchPieces).
+function makeGroup(pieces, all, boxes) {
   let big = pieces[0];
   for (const z of pieces) if (polyArea(z.poly) > polyArea(big.poly)) big = z;
-  return { pieces, label: pieces[0].label, cx: big.cx, cy: big.cy };
+  return {
+    pieces,
+    outlines: stretchPieces(pieces, all, boxes),
+    label: pieces[0].label,
+    cx: big.cx,
+    cy: big.cy,
+  };
+}
+
+// stretchPieces: a same-name group bridged by a gap is one shape, so the
+// smaller piece of each gap-bridged pair is stretched toward the bigger one
+// until the two touch (the bigger piece is never changed). A pair that already
+// touches is left alone. The stretch widens or lengthens the smaller piece
+// along the gap axis to the bigger piece's near edge; when the pieces are apart
+// on both axes, it reaches the bigger piece's near corner on each axis. The
+// strip it adds must not overlap a zone of a different name; if it does, the
+// pair stays apart. Non-rectangular pieces are never stretched.
+function stretchPieces(pieces, all, boxes) {
+  const name = pieces[0].name;
+  const cur = pieces.map((z) => ({ box: boxOf(z.poly), area: polyArea(z.poly), rect: rectOf(z.poly), changed: false }));
+  for (let i = 0; i < pieces.length; i++) {
+    for (let j = i + 1; j < pieces.length; j++) {
+      const a = cur[i];
+      const b = cur[j];
+      if (!a.rect || !b.rect || touching(a.box, b.box)) continue;
+      if (!linked(boxes.get(pieces[i]), boxes.get(pieces[j]), name, all, boxes)) continue;
+      const [small, big] = a.area <= b.area ? [a, b] : [b, a];
+      const stretched = stretchBox(small.box, big.box, name, all, boxes);
+      if (stretched) {
+        small.box = stretched;
+        small.changed = true;
+      }
+    }
+  }
+  return pieces.map((z, i) => (cur[i].changed ? rectPoly(cur[i].box) : z.poly));
+}
+
+// stretchBox returns the small box extended toward the big box, or null when a
+// strip it would add overlaps a zone of another name.
+function stretchBox(s, b, name, all, boxes) {
+  const n = { ...s };
+  const strips = [];
+  const sharesX = s.x0 <= b.x1 && b.x0 <= s.x1;
+  const sharesY = s.y0 <= b.y1 && b.y0 <= s.y1;
+  const extendX = () => {
+    const old = { ...n };
+    if (n.x1 < b.x0) n.x1 = b.x0;
+    else if (b.x1 < n.x0) n.x0 = b.x1;
+    strips.push({ x0: Math.min(old.x0, n.x0), x1: Math.max(old.x1, n.x1), y0: n.y0, y1: n.y1 });
+  };
+  const extendY = () => {
+    const old = { ...n };
+    if (n.y1 < b.y0) n.y1 = b.y0;
+    else if (b.y1 < n.y0) n.y0 = b.y1;
+    strips.push({ x0: n.x0, x1: n.x1, y0: Math.min(old.y0, n.y0), y1: Math.max(old.y1, n.y1) });
+  };
+  if (sharesY && !sharesX) extendX();
+  else if (sharesX && !sharesY) extendY();
+  else {
+    const gapX = Math.max(0, Math.max(s.x0, b.x0) - Math.min(s.x1, b.x1));
+    const gapY = Math.max(0, Math.max(s.y0, b.y0) - Math.min(s.y1, b.y1));
+    if (gapX <= gapY) {
+      extendX();
+      extendY();
+    } else {
+      extendY();
+      extendX();
+    }
+  }
+  for (const k of strips) {
+    for (const c of all) {
+      if (c.name === name) continue;
+      const o = boxes.get(c);
+      if (o.x0 < k.x1 && k.x0 < o.x1 && o.y0 < k.y1 && k.y0 < o.y1) return null;
+    }
+  }
+  return n;
+}
+
+function touching(a, b) {
+  return a.x0 <= b.x1 && b.x0 <= a.x1 && a.y0 <= b.y1 && b.y0 <= a.y1;
+}
+
+// rectOf is the box of a four-corner axis-aligned outline, or null.
+function rectOf(poly) {
+  const b = boxOf(poly);
+  const corners = poly.length === 4 && poly.every(([x, y]) => (x === b.x0 || x === b.x1) && (y === b.y0 || y === b.y1));
+  const distinct = new Set(poly.map((p) => p[0] + ',' + p[1])).size === 4;
+  return corners && distinct && b.x1 > b.x0 && b.y1 > b.y0 ? b : null;
+}
+
+function rectPoly(b) {
+  return [[b.x0, b.y0], [b.x1, b.y0], [b.x1, b.y1], [b.x0, b.y1]];
 }
 
 function boxOf(poly) {

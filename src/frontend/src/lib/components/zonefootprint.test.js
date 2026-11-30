@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { zoneOutlines, zonesInBand, groupZones, polyArea } from './zonefootprint.js';
+import { unionRects } from './zoneunion.js';
 
 const square = [[0, 0], [10, 0], [10, 10], [0, 10]];
 
@@ -171,4 +172,51 @@ test('polyArea is the absolute area of an outline', () => {
   assert.equal(polyArea(square), 100);
   assert.equal(polyArea([[0, 0], [0, 10], [10, 10], [10, 0]]), 100);
   assert.equal(polyArea([[0, 0], [4, 0], [0, 3]]), 6);
+});
+
+const rect = (x0, y0, x1, y1) => [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
+
+test('groupZones stretches the smaller of a gap-bridged pair until it touches the bigger, drawn as one loop', () => {
+  // Small piece first in the list; the gap is x 100..110, the small piece spans y 40..50.
+  const zones = [
+    { name: 'Long', label: 'Long', cz: 0, poly: rect(110, 40, 120, 50), cx: 115, cy: 45 },
+    { name: 'Long', label: 'Long', cz: 0, poly: rect(0, 0, 100, 100), cx: 50, cy: 50 },
+  ];
+  const [g] = groupZones(zones);
+  assert.equal(g.pieces.length, 2);
+  assert.deepEqual(g.outlines[0], rect(100, 40, 120, 50));
+  const loops = unionRects(g.outlines);
+  assert.equal(loops.length, 1, 'the stretched group is one outline');
+  assert.equal(polyArea(loops[0]), 100 * 100 + 20 * 10);
+});
+
+test('groupZones leaves the bigger piece of a gap-bridged pair unchanged', () => {
+  const zones = [
+    { name: 'Long', label: 'Long', cz: 0, poly: rect(0, 0, 100, 100), cx: 50, cy: 50 },
+    { name: 'Long', label: 'Long', cz: 0, poly: rect(110, 40, 120, 50), cx: 115, cy: 45 },
+  ];
+  const [g] = groupZones(zones);
+  assert.deepEqual(g.outlines[0], zones[0].poly);
+  assert.deepEqual(g.outlines[1], rect(100, 40, 120, 50));
+  assert.deepEqual(g.cx, 50);
+  assert.deepEqual(g.cy, 50);
+});
+
+test('groupZones does not stretch a gap-bridged piece when another name lies in the stretch', () => {
+  // The gap box (x 100..110) is free, but the stretch strip (x 100..120) would cover Ramp at x 112..115.
+  const zones = [
+    { name: 'Long', label: 'Long', cz: 0, poly: rect(0, 0, 100, 100), cx: 50, cy: 50 },
+    { name: 'Long', label: 'Long', cz: 0, poly: rect(110, 40, 120, 50), cx: 115, cy: 45 },
+    { name: 'Ramp', label: 'Ramp', cz: 0, poly: rect(112, 42, 115, 48), cx: 113, cy: 45 },
+  ];
+  const groups = groupZones(zones);
+  const long = groups.find((g) => g.label === 'Long');
+  assert.deepEqual(long.outlines, [zones[0].poly, zones[1].poly]);
+  assert.equal(groups.length, 2);
+});
+
+test('groupZones leaves a single piece unchanged', () => {
+  const zones = [{ name: 'Solo', label: 'Solo', cz: 0, poly: rect(0, 0, 10, 10), cx: 5, cy: 5 }];
+  const [g] = groupZones(zones);
+  assert.deepEqual(g.outlines, [zones[0].poly]);
 });
