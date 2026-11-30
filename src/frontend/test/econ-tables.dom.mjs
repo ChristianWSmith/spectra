@@ -1093,8 +1093,9 @@ check(
     sumCards.map((c) => c.querySelector('.field-label')?.textContent).join(' | '));
   // MA-13: one paired card holds both teams' force and pistol values; the match-level
   // lost-equipment card is gone (lost equipment shows once, as the team pair).
-  check('M8: force and pistol card = per-team pistol rounds won and force wins of rounds',
-    val(0) === 'Alpha 1 pistol \u00b7 0 of 6 force \u00b7 Beta 1 pistol \u00b7 0 of 0 force', val(0));
+  // The paired card draws bars (R-FP): its value text is each team's pistol count and force wins of rounds.
+  check('M8: force and pistol card = per-team pistol rounds won and force wins of rounds (paired bars)',
+    val(0).replace(/\s+/g, ' ').trim() === 'Alpha Pistol 1 Force 0 of 6 Beta Pistol 1 Force 0 of 0', val(0));
   check('M8: avg equip gap = $67 (round(800/12) over 12 decided rounds)', val(1) === '$67', val(1));
   check('M8: team lost = per-team split (Alpha = era-0 loser-T 30200; Beta = era-0 loser-CT 18600 + r13 loser-T 5000)', val(2) === 'Alpha $30,200 \u00b7 Beta $23,600', val(2));
   check('M8: the shipped stats keep their static subs (gap)',

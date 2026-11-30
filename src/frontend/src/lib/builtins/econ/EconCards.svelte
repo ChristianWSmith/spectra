@@ -188,24 +188,28 @@
     return row ? row.value : null;
   }
 
-  // One team's force and pistol line of the paired card, or null when a value is missing.
-  function pairLine(team) {
-    const pistol = teamVal('team_pistol_won', team);
-    const won = teamVal('team_force_wins', team);
-    const rounds = teamVal('team_force_rounds', team);
-    if (pistol == null || won == null || rounds == null) return null;
-    return S.fill(S.economy.cardPairLine, {
-      team: names[team],
-      pistol: fmtMetric(pistol, 'int'),
-      won: fmtMetric(won, 'int'),
-      rounds: fmtMetric(rounds, 'int'),
-    });
-  }
-
-  function pairValue() {
-    const ct = pairLine('ct');
-    const t = pairLine('t');
-    return ct == null || t == null ? DASH : S.fill(S.economy.cardPairJoin, { ct, t });
+  // The paired card's bars: per team, the pistol rounds won and the force wins (of the team's force
+  // rounds). Every bar is scaled to the card's own maximum, the largest of the four values, so the
+  // bars compare. Null when a value is missing for either team (the card then shows a dash).
+  function pairBars() {
+    const vals = [];
+    for (const team of ['ct', 't']) {
+      const pistol = teamVal('team_pistol_won', team);
+      const won = teamVal('team_force_wins', team);
+      const rounds = teamVal('team_force_rounds', team);
+      if (pistol == null || won == null || rounds == null) return null;
+      vals.push({ team, pistol, won, rounds });
+    }
+    const max = Math.max(1, ...vals.flatMap((v) => [v.pistol, v.won]));
+    const width = (n) => `${(n / max) * 100}%`;
+    return vals.map((v) => ({
+      team: v.team,
+      pistol: { text: fmtMetric(v.pistol, 'int'), width: width(v.pistol) },
+      force: {
+        text: S.fill(S.economy.cardPairForceOf, { won: fmtMetric(v.won, 'int'), rounds: fmtMetric(v.rounds, 'int') }),
+        width: width(v.won),
+      },
+    }));
   }
 
   // The two teams' values of a team metric, or null when one is missing. The
@@ -223,13 +227,15 @@
     CARDS.map((c) => {
       const drill = anchors[c.drill] || 0;
       const team = c.subject === 'team' ? teamPair(c.metric, c.format) : null;
+      const pair = c.subject === 'pair' ? pairBars() : null;
       return {
         key: c.key ?? c.metric,
         label: c.label,
         team,
+        pair,
         value:
           c.subject === 'pair'
-            ? pairValue()
+            ? (pair ? '' : DASH)
             : c.subject === 'team'
               ? (team ? '' : DASH)
               : fmtMetric(matchValue(c.metric), c.format),
@@ -263,10 +269,29 @@
     {#snippet teamValue()}
       <span class={teamClass('ct')}>{names.ct}</span> {c.team.ct} · <span class={teamClass('t')}>{names.t}</span> {c.team.t}
     {/snippet}
+    {#snippet pairValue()}
+      <span class="pair-bars">
+        {#each c.pair as t (t.team)}{' '}
+          <span class="pair-team">
+            <span class="pair-name {teamClass(t.team)}">{names[t.team]}</span>
+            <span class="pair-row">
+              <span class="pair-kind">{S.economy.cardPairPistol}</span>
+              <span class="pair-track"><span class="pair-fill {teamClass(t.team)}" style:width={t.pistol.width}></span></span>
+              <span class="pair-num">{t.pistol.text}</span>
+            </span>
+            <span class="pair-row">
+              <span class="pair-kind">{S.economy.cardPairForce}</span>
+              <span class="pair-track"><span class="pair-fill {teamClass(t.team)}" style:width={t.force.width}></span></span>
+              <span class="pair-num">{t.force.text}</span>
+            </span>
+          </span>
+        {/each}
+      </span>
+    {/snippet}
     <StatCard
       label={c.label}
       value={c.value}
-      valueSlot={c.team ? teamValue : null}
+      valueSlot={c.pair ? pairValue : c.team ? teamValue : null}
       sub={c.sub}
       title={c.title}
       cls={c.drill ? '' : 'no-drill'}
@@ -325,3 +350,45 @@
     {/if}
   </section>
 {/if}
+
+<style>
+  /* The paired card: one block per team, each with a pistol bar and a force bar. Each bar is a
+     track with a fill in the team's colour (team-a yellow, team-b magenta). */
+  .pair-bars {
+    display: grid;
+    gap: 0.4rem;
+    text-align: left;
+    font-weight: normal;
+  }
+  .pair-name {
+    font-weight: 600;
+  }
+  .pair-row {
+    display: grid;
+    grid-template-columns: 3.2rem 1fr auto;
+    align-items: center;
+    gap: 0.4rem;
+    font-size: 0.85em;
+  }
+  .pair-track {
+    height: 0.5rem;
+    background: color-mix(in srgb, currentColor 12%, transparent);
+    border-radius: 2px;
+    overflow: hidden;
+  }
+  .pair-fill {
+    display: block;
+    height: 100%;
+    background: currentColor;
+  }
+  .pair-fill.team-a {
+    background: var(--team-a);
+  }
+  .pair-fill.team-b {
+    background: var(--team-b);
+  }
+  .pair-num {
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+</style>

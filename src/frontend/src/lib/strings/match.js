@@ -6,11 +6,9 @@
 // Audit: node --test src/lib/strings-audit.test.js   (from frontend/)
 
 export const match = {
-  // The Rounds tab's round flow charts (DESIGN 6.6): the cumulative score and the kill-death lines.
+  // The Rounds tab's round flow chart (DESIGN 6.6): the cumulative score per team.
   roundFlowScoreHeading: 'Cumulative score',
   roundFlowScoreSummary: 'Rounds won by each team, one point per round with a stored value.',
-  roundFlowKillDiffHeading: 'Kill-death difference',
-  roundFlowKillDiffSummary: 'Kills less deaths per player, one point per round with a stored value.',
   roundFlowNoData: 'Round values are not available for this match.',
   roundFlowRound: 'Round',
   // The Rounds tab's per-round details (the row expands in place).

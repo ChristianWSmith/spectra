@@ -356,7 +356,12 @@ check('three cards, in the default order (MA-13: one paired card, no match-level
     'Force and pistol|Winner equipment value advantage|Team lost equipment',
   [...root.querySelectorAll('.stat-cell')].map(labelOf).join('|'));
 check('force and pistol: both teams, named by the clan and the synthesized name, one paired card',
-  cardVal('Force and pistol') === 'Alpha Squad 1 pistol · 1 of 1 force · team_Charlie 0 pistol · 0 of 1 force', cardVal('Force and pistol'));
+  cardVal('Force and pistol') === 'Alpha Squad Pistol 1 Force 1 of 1 team_Charlie Pistol 0 Force 0 of 1', cardVal('Force and pistol'));
+// R-FP: the paired card draws bars, one fill per team per kind, sized against the card's own maximum (1 here).
+check('force and pistol: four bars (pistol and force, per team), the team colour on each fill',
+  cardBy('Force and pistol')?.querySelectorAll('.pair-fill.team-a, .pair-fill.team-b').length === 4
+  && cardBy('Force and pistol')?.querySelector('.pair-fill.team-a')?.style.width === '100%',
+  cardBy('Force and pistol')?.innerHTML);
 check('winner equipment advantage: the stored currency', cardVal('Winner equipment value advantage') === '$1,875', cardVal('Winner equipment value advantage'));
 check('team lost equipment: both teams', cardVal('Team lost equipment') === 'Alpha Squad $3,000 · team_Charlie $4,500', cardVal('Team lost equipment'));
 check('the inferred badge is on the team lost equipment card only; computed is in the tooltip',
