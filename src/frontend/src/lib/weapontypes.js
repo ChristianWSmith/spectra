@@ -1,0 +1,38 @@
+// The weapon types a player's weapons group by (the Match Weapons and Aim tabs, CR-081). A firearm is
+// listed by its canonical events.weapon spelling, the same names as lib/replay/bullets.js GUN_WEAPONS and
+// lib/components/FilterBar.svelte COMMON_WEAPONS. A name not listed (a knife, the C4, the Zeus) is 'other'.
+// The types, in display order: pistol, SMG, heavy (shotguns and machine guns), rifle, sniper, other.
+
+const WEAPON_TYPE_OF = Object.freeze({
+  'P2000': 'pistol', 'Glock-18': 'pistol', 'P250': 'pistol', 'Desert Eagle': 'pistol', 'Five-SeveN': 'pistol',
+  'Dual Berettas': 'pistol', 'Tec-9': 'pistol', 'CZ75 Auto': 'pistol', 'USP-S': 'pistol', 'R8 Revolver': 'pistol',
+  'MP7': 'smg', 'MP9': 'smg', 'PP-Bizon': 'smg', 'MAC-10': 'smg', 'UMP-45': 'smg', 'P90': 'smg', 'MP5-SD': 'smg',
+  'Sawed-Off': 'heavy', 'Nova': 'heavy', 'MAG-7': 'heavy', 'XM1014': 'heavy', 'M249': 'heavy', 'Negev': 'heavy',
+  'Galil AR': 'rifle', 'FAMAS': 'rifle', 'AK-47': 'rifle', 'M4A4': 'rifle', 'M4A1': 'rifle', 'SG 553': 'rifle', 'AUG': 'rifle',
+  'SSG 08': 'sniper', 'AWP': 'sniper', 'SCAR-20': 'sniper', 'G3SG1': 'sniper',
+});
+// The grenades: thrown utility, never a weapon of a player's expansion.
+const GRENADES = new Set(['HE Grenade', 'Flashbang', 'Smoke Grenade', 'Molotov', 'Incendiary Grenade', 'Decoy Grenade']);
+
+export const WEAPON_TYPE_ORDER = Object.freeze(['pistol', 'smg', 'heavy', 'rifle', 'sniper', 'other']);
+
+export const isGrenade = (name) => GRENADES.has(name);
+
+// groupWeapons: a player's weapons grouped by type, in WEAPON_TYPE_ORDER, as [{type, weapons}]. Grenades are
+// left out. Each group is sorted by kills, highest first (killsOf(weapon) is the stored kills; a missing one
+// sorts last), then by name. A type with no weapon is not returned.
+export function groupWeapons(weapons, killsOf) {
+  const kills = (w) => {
+    const k = killsOf(w);
+    return Number.isFinite(k) ? k : -1;
+  };
+  const groups = new Map(WEAPON_TYPE_ORDER.map((t) => [t, []]));
+  for (const w of weapons) {
+    if (isGrenade(w)) continue;
+    groups.get(WEAPON_TYPE_OF[w] ?? 'other').push(w);
+  }
+  return WEAPON_TYPE_ORDER.map((type) => ({
+    type,
+    weapons: groups.get(type).sort((a, b) => kills(b) - kills(a) || (a < b ? -1 : a > b ? 1 : 0)),
+  })).filter((g) => g.weapons.length > 0);
+}

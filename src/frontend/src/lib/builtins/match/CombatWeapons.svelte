@@ -1,29 +1,30 @@
 <script>
   import { ProfileLink } from 'spectra/helpers';
   import { namesOf, rosterOf, whileCurrent, S, fmtMetric, sideSwitchesOf, isSteam, DASH } from 'spectra/helpers';
-  import { readFrameBase, teamClass, readDimUnit, dimPres, STATE_WORD, MetricTd } from 'spectra/helpers';
+  import { readFrameBase, teamClass, readDimUnit, dimPres, STATE_WORD, MetricTd, groupWeapons, weaponTypeLabel } from 'spectra/helpers';
 
   // Combat · Weapons (M10, DESIGN 6.12). Grouped by team, then player (R-WEAP). Each player line is
   // an expandable summary (a native details disclosure) that breaks down into that player's weapons,
   // one row per weapon the player has a stored value for. Every per-weapon number is a stored match-scope
   // metric partitioned by weapon; this panel only orders, groups, formats and labels them. The summary row
-  // totals the count metrics (kills, headshots, damage, shots, hits) over the player's weapons, summing the
+  // totals the count metrics (damage, kills, headshots, shots, hits) over the player's weapons, summing the
   // per-weapon values shown below it. Two rates are derived from those totals, exactly as their per-weapon
-  // formulas define them (HS % = headshot kills / kills, accuracy = hits / shots). DPR needs the rounds
-  // played, which is not on these rows, so its summary cell stays a dash.
+  // formulas define them (HS % = headshot kills / kills, accuracy = hits / shots). Damage per round is not
+  // shown: it needs the rounds played, which is not on these rows.
+  // An expanded player's weapons are grouped by weapon type (rifle, pistol, and so on), each group sorted by
+  // kills, and the grenades left out (CR-081). The summary row still totals every weapon the player has.
   // Best marks are an ordering fact within each weapon: the highest stored value among the players
   // with that weapon, and a tie marks every tied row. The summary row carries no best mark.
   let { spectra, context, back = '' } = $props();
 
   const COLUMNS = [
+    { metric: 'match_weapon_damage', label: S.combat.thWeaponDamage, format: 'int' },
     { metric: 'match_weapon_kills', label: S.combat.thWeaponKills, format: 'int' },
     { metric: 'match_weapon_headshots', label: S.combat.thWeaponHeadshots, format: 'int' },
-    { metric: 'match_weapon_damage', label: S.combat.thWeaponDamage, format: 'int' },
+    { metric: 'match_weapon_hs_pct', label: S.combat.thWeaponHsPct, format: 'percent' },
     { metric: 'match_weapon_shots', label: S.combat.thWeaponShots, format: 'int' },
     { metric: 'match_weapon_hits', label: S.combat.thWeaponHits, format: 'int' },
     { metric: 'match_weapon_accuracy', label: S.combat.thWeaponAccuracy, format: 'percent' },
-    { metric: 'match_weapon_hs_pct', label: S.combat.thWeaponHsPct, format: 'percent' },
-    { metric: 'match_weapon_dpr', label: S.combat.thWeaponDpr, format: 'float1' },
   ];
   const SIDE_RANK = { ct: 0, t: 1 };
 
@@ -94,6 +95,11 @@
     }
     return out;
   });
+  // A player's stored kills with one weapon, the sort key of its type group (null when not fresh or absent).
+  const killsOf = (steam, weapon) => {
+    const u = data.byMetric.get('match_weapon_kills');
+    return u.state === 'fresh' ? u.map.get(steam + '\u0001' + weapon) ?? null : null;
+  };
   // A weapon cell is the best when its stored value is the highest within its weapon. The unit's map
   // is keyed by subject and dim (readDimUnit's dimKey: subject, a \u0001 separator, then dim).
   const isBest = (metric, weapon, steam) => {
@@ -213,7 +219,11 @@
                   {/each}
                 </tr>
                 {#if open[p.steam]}
-                  {#each p.weapons as w (w)}
+                  {#each groupWeapons(p.weapons, (w) => killsOf(p.steam, w)) as g (g.type)}
+                    <tr class="weapon-type-head">
+                      <th colspan={1 + COLUMNS.length} scope="colgroup">{weaponTypeLabel(g.type)}</th>
+                    </tr>
+                    {#each g.weapons as w (w)}
                     <tr class="weapon-row">
                       <td class="weapon-cell">{w}</td>
                       {#each COLUMNS as c (c.metric)}
@@ -228,6 +238,7 @@
                         />
                       {/each}
                     </tr>
+                    {/each}
                   {/each}
                 {/if}
               {/each}
@@ -246,6 +257,10 @@
   }
   .weapons-table tr.player-row td.name-cell summary {
     cursor: pointer;
+  }
+  .weapons-table tr.weapon-type-head th {
+    text-align: left;
+    font-weight: 600;
   }
   .weapons-table tr.weapon-row td.weapon-cell {
     padding-left: 1.25rem;

@@ -200,3 +200,14 @@ export function parseStamp(s) {
   const d = new Date(m[1] + 'T' + m[2] + ms + off);
   return Number.isNaN(d.getTime()) ? null : d;
 }
+
+// The display label of a weapon type (weapontypes.js groups a player's weapons by type, CR-081).
+const WEAPON_TYPE_LABEL = Object.freeze({
+  pistol: S.match.weaponTypePistol,
+  smg: S.match.weaponTypeSmg,
+  heavy: S.match.weaponTypeHeavy,
+  rifle: S.match.weaponTypeRifle,
+  sniper: S.match.weaponTypeSniper,
+  other: S.match.weaponTypeOther,
+});
+export const weaponTypeLabel = (type) => WEAPON_TYPE_LABEL[type] ?? WEAPON_TYPE_LABEL.other;

@@ -135,32 +135,29 @@ console.log('C. Reports context: another match reads its own rows (none: a state
 }
 
 
-console.log('D. Details: the import details and the entity summary, one panel');
+console.log('K. Reports in a Match: the templates that report on a match (the career template is left out)');
 {
+  const saved = bindings.PlatformService.ListReportTemplates;
+  bindings.PlatformService.ListReportTemplates = () =>
+    Promise.resolve([
+      { id: 'k-match', title: 'K match', scope: 'match', format: 'md', origin: 'builtin' },
+      { id: 'k-career', title: 'K career', scope: 'profile', format: 'md', origin: 'builtin' },
+      { id: 'k-round', title: 'K round', scope: 'round', format: 'md', origin: 'builtin' },
+      { id: 'k-player', title: 'K player', scope: 'player', format: 'md', origin: 'builtin' },
+    ]);
+  const titles = (m) => [...m.target.querySelectorAll('.rep-tpl-title')].map((e) => text(e));
   viewstate.resetViewState();
-  const m = await mountComponent(panels['match-details'], ctx(MATCH), { embedded: true });
-  await sleep(400);
-  const facts = [...m.target.querySelectorAll('dl.facts > div')].map((d) => [text(d.querySelector('dt')), text(d.querySelector('dd'))]);
-  const rate = facts.find((f) => f[0] !== '' && f[1] === '—');
-  check('the parser version renders', facts.some((f) => f[1] === 'p-2026.11'), JSON.stringify(facts));
-  check('a zero sample rate is the dash, never 0 Hz', !!rate, JSON.stringify(facts));
-  check('the entity summary renders its counts', text(m.target).includes('42') && text(m.target).includes('900'));
-  m.cleanup();
-}
-
-console.log('E. Details failure isolation: a failed provenance read stays in its section');
-{
-  const original = bindings.PlatformService.GetProvenance;
-  bindings.PlatformService.GetProvenance = () => Promise.reject(new Error('provenance down'));
-  services.invalidate();
-  const m = await mountComponent(panels['match-details'], ctx(MATCH), { embedded: true });
-  await sleep(120);
-  const alerts = [...m.target.querySelectorAll('[role="alert"]')].map(text);
-  check('the provenance error is shown', alerts.some((t) => t.includes('provenance down')), JSON.stringify(alerts));
-  check('the diagnostics section still renders', text(m.target).includes('42'));
-  m.cleanup();
-  bindings.PlatformService.GetProvenance = original;
-  services.invalidate();
+  const inMatch = await mountComponent(panels['match-reports'], ctx(MATCH), { embedded: true });
+  await sleep(100);
+  check('in a Match: the match, round and player templates are listed, the career one is not',
+    JSON.stringify(titles(inMatch)) === JSON.stringify(['K match', 'K round', 'K player']), JSON.stringify(titles(inMatch)));
+  inMatch.cleanup();
+  const standalone = await mountComponent(panels['match-reports'], ctx(MATCH), { embedded: false });
+  await sleep(100);
+  check('standalone: every template is listed, the career one included',
+    JSON.stringify(titles(standalone)) === JSON.stringify(['K match', 'K career', 'K round', 'K player']), JSON.stringify(titles(standalone)));
+  standalone.cleanup();
+  bindings.PlatformService.ListReportTemplates = saved;
 }
 
 console.log(failures ? `FAILED: ${failures}` : 'ALL PASSED');

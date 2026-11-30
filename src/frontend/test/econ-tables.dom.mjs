@@ -824,12 +824,6 @@ check('no split-before row exists', splitRows(table).length === 0, JSON.stringif
 // The shared .cmp-class PALETTE itself STAYS: RoundDetail's Economy card
 // and CompareRounds still render it, and the cascade checks below pin it
 // exactly as before.
-// The Details tab is technicals-only now (owner ruling, 2026-11-15): the
-// First blood fact (gameplay-derived) left Key facts. Absence pin, flipped
-// IN PLACE (same check count → driver-liveness's 116 stays): no First blood
-// term, while two surviving technical facts still render beside it.
-// The Key facts list (no First blood term) is pinned by match-rounds.dom.mjs
-// (its Details section compares the eight stored facts in order).
 // jsdom has no cascade — the rules are the pins (same idiom as the
 // stylesheet pins below). The palette must live ONCE, cover every key
 // through `.cmp-class.<key>`, and leave m3b with no per-class value.
@@ -1344,8 +1338,8 @@ check(
     help.classList.contains('btn') && !!help.querySelector('.codicon-question'),
   hdr ? [...hdr.children].map((c) => c.className || c.tagName).join(' | ') : 'no header',
 );
-// The twelve MATCH_TABS (router.js), each with its MATCH_TAB_SECTIONS target:
-// the shell tabs and Details → understanding-a-match, the analysis tabs
+// The eleven MATCH_TABS (router.js), each with its MATCH_TAB_SECTIONS target:
+// the shell tabs → understanding-a-match, the analysis tabs
 // (Economy, Openings, Trades, Utility, Positioning, Weapons, Aim) →
 // match-analysis, Reports → reports. Combat, Heatmaps are gone as tabs
 // (Heatmaps is a sub-section of Positioning).
@@ -1361,7 +1355,6 @@ const TAB_TARGETS = {
   Weapons: 'match-analysis',
   Aim: 'match-analysis',
   Reports: 'reports',
-  Details: 'understanding-a-match',
 };
 const docsBefore = (globalThis.__docs || []).length;
 const tabWalk = [];

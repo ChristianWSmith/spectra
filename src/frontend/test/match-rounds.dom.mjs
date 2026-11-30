@@ -1,6 +1,6 @@
 import { warm, compileIdle } from './compile-worker-node.mjs';
 await warm();
-// jsdom driver for the Match view's rounds and details panels. Each panel mounts through the real
+// jsdom driver for the Match view's rounds panel. Each panel mounts through the real
 // ComponentFrame, compiles from its source and reads through the real read API.
 // The read services are a fixture, so every rendered value is one this file
 // computes by hand:
@@ -12,8 +12,6 @@ await warm();
 //   E. a round row opens that round's page, back to the tab;
 //   F. the compare box reports its pick, and the compare button appears at two;
 //   G. the separator class falls after round 12 only;
-//   H. the details panel shows the match's stored facts, a dash for NULL and
-//      0 for a stored zero;
 //   I. a panel mounted with another match's context reads only that match;
 //   I2. the Rounds tab shows only the round table (CR-030): no score chart and no team blocks.
 //
@@ -136,7 +134,6 @@ const panels = {
   ROSTERS_SOURCE: readPanel('MatchRosters.svelte'),
   SCOREBOARD_SOURCE: readPanel('MatchScoreboard.svelte'),
   ROUNDS_SOURCE: readPanel('MatchRounds.svelte'),
-  DETAILS_SOURCE: readPanel('MatchDetails.svelte'),
 };
 const nav = await import(pathToFileURL(resolve('src/lib/nav.js')).href);
 const Harness = (await import(pathToFileURL(harnessBundle).href)).default;
@@ -425,26 +422,6 @@ const splits9 = r9.map((tr, i) => (tr.classList.contains('split-before') ? i + 1
 check('match 9: the boundary rides round 13 (1-based row 15), not shifted by the pre-match rows',
   JSON.stringify(splits9) === '[15]', JSON.stringify(splits9));
 
-// --- H. the details panel -----------------------------------------------------------------------------
-console.log('H. details: stored facts (match 7)');
-root = await mountPanel({ source: panels.DETAILS_SOURCE, context: MATCH, props: BACK });
-const facts = [...root.querySelectorAll('dl.facts > div')].map((d) => [text(d.querySelector('dt')), text(d.querySelector('dd'))]);
-const factWant = [
-  ['Server', 'Test Server'],
-  ['Tickrate', '64.0 Hz'],
-  ['Frames', '125,742'],
-  ['Size', '173.4 MB'],
-  ['Source', '/demos/de_mirage.dem.zst'],
-];
-check('the five key facts, in order, with the app’s formats (imported, parser and warnings sit in Import details)', JSON.stringify(facts) === JSON.stringify(factWant), JSON.stringify(facts));
-check('the key facts heading', text(root.querySelector('h2')) === 'Key facts', root.textContent.slice(0, 300));
-
-// --- I. another match's context; NULL facts ---------------------------------------------------------------
-console.log('I. context binds the match; NULL facts');
-root = await mountPanel({ source: panels.DETAILS_SOURCE, context: { matchId: 8, steamId: null, round: null }, props: BACK });
-const nullFacts = [...root.querySelectorAll('dl.facts > div')].map((d) => text(d.querySelector('dd')));
-check('a NULL fact shows a dash',
-  JSON.stringify(nullFacts) === JSON.stringify(['—', '—', '—', '—', '—']), JSON.stringify(nullFacts));
 root = await mountPanel({ source: panels.ROUNDS_SOURCE, context: { matchId: 8, steamId: null, round: null }, props: BACK });
 check('a match with no stored rounds shows no rows (match 8)', rowsOf(root).length === 0);
 
@@ -464,8 +441,7 @@ check('a match with no stored rounds shows no rows (match 8)', rowsOf(root).leng
 
 // --- G. the registry ------------------------------------------------------------------------------------------
 console.log('G. registry');
-check('the rounds and details panels are Svelte builtins in builtins/match',
-  existsSync(resolve(MATCH_DIR, 'MatchRounds.svelte')) && existsSync(resolve(MATCH_DIR, 'MatchDetails.svelte')));
+check('the rounds panel is a Svelte builtin in builtins/match', existsSync(resolve(MATCH_DIR, 'MatchRounds.svelte')));
 
 unmountAll();
 console.log(failures === 0 && escaped.length === 0 ? 'ALL PASS' : `FAILURES: ${failures}, escaped: ${escaped.length}`);

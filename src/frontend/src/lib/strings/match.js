@@ -72,28 +72,6 @@ export const match = {
   sideT: 'T',
   killedVerb: 'killed',
 
-  // Details tab — key facts
-  keyFacts: 'Key facts',
-  factServer: 'Server',
-  factTickrate: 'Tickrate',
-  factFrames: 'Frames',
-  factSize: 'Size',
-  factImported: 'Imported',
-  factParser: 'Parser',
-  factVoice: 'Voice',
-  voiceRecordedTitle: 'Voice recorded for {n} players — Opus, played back live',
-  voiceRecordedBadge: '{n} players · voice recorded',
-  voiceNoneTitle: 'This demo source does not record voice (e.g. Valve MM) — normal, not broken',
-  voiceNoneBadge: 'no voice',
-  factWarnings: 'Warnings',
-  factSource: 'Source',
-  factDemoCopy: 'Demo copy',
-  copyPrefix: 'copy ·',
-  freeCopyTitle: 'Free the disk space Spectra’s copy uses — your original file is not touched',
-  freeing: 'Freeing…',
-  freeCopy: 'Free copy',
-  copyExternal: 'no copy — using your file',
-  copyMissing: 'file not found',
 
   // The Rounds tab's round detail (builtins/match/MatchRounds.svelte — shares this area file)
   backBtn: 'Back',
@@ -188,11 +166,26 @@ export const match = {
   aimTtd: 'Time to damage (ms)',
   aimTtk: 'Time to kill (ms)',
   aimTtfs: 'Time to first shot (ms)',
-  aimCrosshair: 'Crosshair placement (median)',
+  aimCrosshair: 'Crosshair placement (median °)',
+  // The short headings of the Aim tables (CR-091); the full name above is the tooltip and the accessible name.
+  aimTtdShort: 'TTD (ms)',
+  aimTtkShort: 'TTK (ms)',
+  aimTtfsShort: 'TTFS (ms)',
+  aimCrosshairShort: 'Crosshair (median °)',
+  // The Aim tab's sub-tabs (CR-090).
+  aimSubEncounters: 'Encounters',
+  aimSubWeapons: 'Weapons',
   aimSpray: 'Spray accuracy %',
   aimAccuracy: 'Accuracy %',
   aimHeadAccuracy: 'Head accuracy %',
   aimWeaponHeading: 'Time by weapon',
+  // The weapon-type groups of a player's weapons (CR-081): the group headings.
+  weaponTypePistol: 'Pistols',
+  weaponTypeSmg: 'SMGs',
+  weaponTypeHeavy: 'Heavy',
+  weaponTypeRifle: 'Rifles',
+  weaponTypeSniper: 'Snipers',
+  weaponTypeOther: 'Other',
   aimNoWeapons: 'No weapon aim rows in this match.',
   // The round-events grid (DESIGN 4.15), on the Rounds tab: one row per player, one column per round.
   roundGridHeading: 'Round events',
@@ -220,5 +213,4 @@ export const match = {
   positionZonesReextract: 'zone outlines for {map} need the map pack re-extracted',
   // The Heatmaps content, folded into the Positioning tab under its own sub-heading.
   heatmapsHeading: 'Heatmaps',
-  unitHz: ' Hz',
 };

@@ -564,7 +564,7 @@ const EXPECTED = {
   // econ-tables 198 → 106 (2026-11-21, C5c follow-up): the C5c rewrite
   // deleted the Economy view these sections drove (its panels now run in
   // econ-util-panels.dom.mjs); the measured count is the pin.
-  'econ-tables.dom.mjs': 106,
+  'econ-tables.dom.mjs': 105,
   // heatmap-layer 49 → 71 (2026-11-15, heatmap drag area-select): +22 in
   // the new section O — the rubber-band gesture's two shapes: the overlay
   // while held (presence + CSS-px geometry) with nothing emitted until the
@@ -720,7 +720,7 @@ const EXPECTED = {
   // over a reopen-mid-run (same shapes, same counts); A–E/H untouched.
   'map-pack-prompt.dom.mjs': 43,
   'match-picker.dom.mjs': 43,
-  'payload-tree.dom.mjs': 21,
+  'payload-tree.dom.mjs': 20,
   'player-card.dom.mjs': 174,
   'player-search-hint.dom.mjs': 21,
   // profiles 45 → 51 (section I — PlayerProfile's Career metrics panel),
@@ -763,12 +763,10 @@ const EXPECTED = {
   // probe run — the floor had lagged the sections the drivers gained
   // since the last re-pin.
   'profiles.dom.mjs': 103,
-  // progress-presentation 19 → 19 (2026-11-17, w29 — close-on-extract):
-  // the count is UNCHANGED; the byte-identity pin (Settings mpDetail vs
-  // MapPackPrompt stepDetail) flipped IN PLACE to the absence form —
-  // the prompt has no stepDetail copy left (its progress moved to the
-  // floating indicator) while Settings keeps its own derived.
-  'progress-presentation.dom.mjs': 19,
+  // progress-presentation 19 → 17 (2026-11-30, CR-101 — the Details tab
+  // is removed): its two Explorer checks (the loading lines and the
+  // rules-version absence pin) went with MatchDetails.svelte.
+  'progress-presentation.dom.mjs': 17,
   // replay 450 → 452 (2026-11-15, help-buttons): +2 section A (the
   // header `?` rides the top bar right of the ribbon — immediately
   // left of the rail toggle — with the shared labels + glyph, and
@@ -1142,7 +1140,7 @@ const EXPECTED = {
   'match-rounds.dom.mjs': 36,
   'match-tabs.dom.mjs': 17,
   'profile-panels.dom.mjs': 21,
-  'reports-explorer-panels.dom.mjs': 15,
+  'reports-explorer-panels.dom.mjs': 10,
 };
 
 const driverFiles = () =>

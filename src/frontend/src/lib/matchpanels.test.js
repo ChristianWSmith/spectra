@@ -42,11 +42,10 @@ const PANELS = {
   'match-rosters': 'MatchRosters.svelte',
   'match-scoreboard': 'MatchScoreboard.svelte',
   'match-rounds': 'MatchRounds.svelte',
-  'match-details': 'MatchDetails.svelte',
 };
 
-test('the Match view has its five panels, each a builtin under the builtin namespace', () => {
-  assert.equal(Object.keys(PANELS).length, 5);
+test('the Match view has its four panels, each a builtin under the builtin namespace', () => {
+  assert.equal(Object.keys(PANELS).length, 4);
   for (const id of Object.keys(PANELS)) {
     assert.ok(isBuiltinId(id), `${id} is in the builtin namespace`);
     assert.ok(

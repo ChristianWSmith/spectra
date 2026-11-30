@@ -77,7 +77,6 @@ export const MATCH_TABS = [
   'Weapons',
   'Aim',
   'Reports',
-  'Details',
 ];
 
 // MATCH_TAB_SECTIONS — the match tab → user-guide section mapping (the
@@ -103,7 +102,6 @@ export const MATCH_TAB_SECTIONS = {
   Weapons: 'match-analysis',
   Aim: 'match-analysis',
   Reports: 'reports',
-  Details: 'understanding-a-match',
 };
 
 // matchTabSlug is the URL segment for a tab; matchTabFromSlug is its

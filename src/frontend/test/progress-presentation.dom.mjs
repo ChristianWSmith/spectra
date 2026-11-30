@@ -180,26 +180,6 @@ console.log('D. Settings + Explorer: the follow-up sites (block mode, copy prese
     !/behindLoading|behindTotal|behindRows/.test(sett),
     '',
   );
-
-  // The two Loading lines moved into the Explorer builtin's panels (C5c).
-  const expl = src('builtins/match/MatchDetails.svelte');
-  check(
-    'Details: the three loading lines (facts, import details, diagnostics) are shells, none left as chips or raw <p>',
-    (expl.match(/<StatusChip block detail=\{S\.library\.loadingDetail\} \/>/g) || []).length === 0 &&
-      (expl.match(/<LoadBox [^>]*name="match-details-/g) || []).length === 3 &&
-      !/role="status">Loading…<\/p>/.test(expl),
-    String((expl.match(/<StatusChip block detail=\{S\.library\.loadingDetail\} \/>/g) || []).length),
-  );
-  // The two borderline provenance cells (Rules version / Trade window)
-  // left Explorer with the details-technicals rework (owner ruling,
-  // 2026-11-15): this check flipped IN PLACE from a copy-preservation pin
-  // to an ABSENCE pin — same check count, so EXPECTED stays 19.
-  check(
-    'Explorer: the rules-version / trade-window facts are gone (technicals only)',
-    !expl.includes('<dt>Rules version (match stamp)</dt>') &&
-      !expl.includes('<dt>Trade window (current rules)</dt>'),
-    '',
-  );
 }
 
 console.log(failures ? `\n${failures} FAILURE(S)` : '\nALL PASS');
