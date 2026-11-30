@@ -256,6 +256,14 @@ check('the Utility sub-tabs are in the order summary, charts, log',
 const utilSel = [...root.querySelectorAll('.tab-pane:not([style*="none"]) [role="tab"][aria-selected="true"]')].map((b) => text(b));
 check('the Utility tab lands on the summary sub-tab',
   JSON.stringify(utilSel) === JSON.stringify([S.utility.panelSummary]), JSON.stringify(utilSel));
+// The Charts sub-tab (owner ruling R-F) holds the damage and blind charts and the round strip, and no throw log.
+const chartsTab = [...root.querySelectorAll('.tab-pane:not([style*="none"]) [role="tab"]')].find((b) => text(b) === S.utility.panelCharts);
+chartsTab?.click();
+await new Promise((r) => setTimeout(r, 60));
+const chartsSel = [...root.querySelectorAll('.tab-pane:not([style*="none"]) [role="tab"][aria-selected="true"]')].map((b) => text(b));
+check('the Charts sub-tab is selected, and the throw log is not mounted under it',
+  JSON.stringify(chartsSel) === JSON.stringify([S.utility.panelCharts]) && !root.querySelector('.tab-pane:not([style*="none"]) .util-throwlog'),
+  JSON.stringify(chartsSel));
 
 // --- (g) the Economy sub-tabs: overview (the curve and the overview cards), rounds; overview is the default ---
 console.log('G. the Economy sub-tabs run overview, rounds, and the overview sub-tab is the default');

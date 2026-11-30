@@ -646,7 +646,7 @@ check('no .util-hint element is left', !$('.util-hint'));
 // --- C8: the blind-time chart ------------------------------------------
 // The flash-effectiveness totals card is gone; its replacement is the
 // damage chart's comparative twin over the stored per-throw blind
-// milliseconds — same geometry, same color/stripe channels, and an
+// milliseconds — same geometry, same colour channel (team colour, no stripe), and an
 // honest label (total blind time from this team's flashes, NOT an
 // enemy-only figure).
 console.log('K. C8: the blind-time chart replaces the flash-effectiveness card');
