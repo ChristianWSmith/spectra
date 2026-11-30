@@ -1087,8 +1087,15 @@ console.log('P. Heatmaps view: floor <select>, controls+content card, floating G
     '',
   );
   check(
-    'centering: the radar block centers on auto margins alone — no width/padding change (box ≡ canvas)',
-    /\.heat-view \.heat-canvas-wrap \{ margin-inline: auto; \}/.test(cssNorm),
+    'layout: the radar sits at the left of the card (margin-inline 0), no width/padding change (box ≡ canvas)',
+    /\.heat-view \.heat-canvas-wrap \{ margin-inline: 0; \}/.test(cssNorm),
+    '',
+  );
+  check(
+    'layout: the controls FLOAT — absolute at the head’s top right, reserving no row (opaque panel bg)',
+    /\.heat-head \{\s*position: relative;/.test(m3a) &&
+      /\.heat-controls \{\s*position: absolute;\s*top: 0;\s*right: 0;/.test(m3a) &&
+      /max-width: min\(380px, 100%\);/.test(m3a),
     '',
   );
 
