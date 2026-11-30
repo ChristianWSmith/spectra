@@ -466,7 +466,16 @@ console.log('C. sides, maps and weapons: stored dim rows, zero shows as 0, NULL 
   const rows = rowsOf(m.target);
   check('weapons sort by kills; a NULL damage is the dash, the thousands group', JSON.stringify(rows.map((r) => r.slice(0, 4))) === JSON.stringify([['ak47', '30', '4,200', '12'], ['awp', '5', '—', '2']]), JSON.stringify(rows));
   const heads = [...m.target.querySelectorAll('thead th')].map(text);
-  check('the hit-location columns are labelled from the catalog, after HS', JSON.stringify(heads.slice(4)) === JSON.stringify(['Head', 'Chest', 'Stomach', 'Left arm', 'Right arm', 'Left leg', 'Right leg', 'Generic', 'Unknown']), JSON.stringify(heads));
+  check('the default columns: the hit-location groups from the catalog, after HS; Generic and Unknown hidden (PF-01)', JSON.stringify(heads.slice(4)) === JSON.stringify(['Head', 'Chest', 'Stomach', 'Left arm', 'Right arm', 'Left leg', 'Right leg']), JSON.stringify(heads));
+  const toggle = m.target.querySelector('button.hit-toggle');
+  check('a toggle shows the two hidden groups, and the rows keep their cells', toggle && toggle.getAttribute('aria-expanded') === 'false' && text(toggle) === 'Show Generic and Unknown', text(toggle));
+  clickEl(toggle);
+  await tick();
+  const allHeads = [...m.target.querySelectorAll('thead th')].map(text);
+  check('the toggle shows all nine hit-location columns', JSON.stringify(allHeads.slice(4)) === JSON.stringify(['Head', 'Chest', 'Stomach', 'Left arm', 'Right arm', 'Left leg', 'Right leg', 'Generic', 'Unknown']) && m.target.querySelector('button.hit-toggle').getAttribute('aria-expanded') === 'true', JSON.stringify(allHeads));
+  check('when shown, every row has all 13 cells (weapon, three metrics, nine groups)', rowsOf(m.target)[0].length === 13, JSON.stringify(rowsOf(m.target)[0]));
+  clickEl(m.target.querySelector('button.hit-toggle'));
+  await tick();
   check('a hit-location cell is the stored share as a percent (ak47 Head 25%, Chest 75%)', rows[0][4] === '25%' && rows[0][5] === '75%', JSON.stringify(rows[0]));
   check('a weapon with no row for a group is a dash (awp has Head only: Chest is —, Head is 50%)', rows[1][4] === '50%' && rows[1][5] === '—' && rows[1].slice(4).every((c, i) => i === 0 || c === '—'), JSON.stringify(rows[1]));
   // XC-05: the header sort orders the chosen rows (headers: Weapon, Kills, Damage, HS, then the hit groups).

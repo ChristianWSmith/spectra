@@ -102,6 +102,10 @@ export const profiles = {
   hitRightLeg: "Right leg",
   hitGeneric: "Generic",
   hitUnknown: "Unknown",
+  // The Weapons toggle for the two hit groups hidden by default (PF-01): a reader sees all nine.
+  hitSecondaryGroups: "Generic,Unknown",
+  weaponsShowSecondary: "Show Generic and Unknown",
+  weaponsHideSecondary: "Hide Generic and Unknown",
   // The aim panel's one standing method notice (a disclosure, not a data-confidence note).
   aimApproxNotice: "Engagements are approximated from the game's team-shared visibility flag.",
   winLetter: "W",
