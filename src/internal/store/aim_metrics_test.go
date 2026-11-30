@@ -271,3 +271,34 @@ func TestAimTTDStopsAtWindowEnd(t *testing.T) {
 	wantMatchAimDim(t, byWeapon, "match_aim_ttd_ms_by_weapon", "700", "AK-47", 500)
 }
 
+// TestAimTTKNeedsOneWindow: a kill counts toward time to kill only when its first damage and the
+// kill fall in the same encounter window (owner revision, SPRINT.md). Shooter "900" against "950":
+// round 1 has damage at 1200 and the kill at 1800 in one window, so 600 ms. Round 2 has a tag at
+// 3100 in one window and the kill at 5400 in another (excluded). Round 3 has a kill outside any
+// encounter (excluded). The mean is 600.
+func TestAimTTKNeedsOneWindow(t *testing.T) {
+	s := openMem(t)
+	flat := [3]float64{100, 0, 64}
+	win := func(round, start, end int) aimWindow {
+		return aimWindow{round: round, p1: "900", p2: "950", shooter: "900", enemy: "950", start: start, end: end, enemyEye: flat, yaw: constYaw(0)}
+	}
+	wins := []aimWindow{
+		win(1, 1000, 2000),
+		win(2, 3000, 3500), // the tag
+		win(2, 5000, 5500), // the kill, a different window
+	}
+	evs := []aimEvent{
+		{1200, 1, "damage", "900", "950", "AK-47", "Chest"},
+		{1800, 1, "kill", "900", "950", "AK-47", ""},
+		{3100, 2, "damage", "900", "950", "AK-47", "Chest"},
+		{5400, 2, "kill", "900", "950", "AK-47", ""},
+		{6900, 3, "damage", "900", "950", "AK-47", "Chest"},
+		{7000, 3, "kill", "900", "950", "AK-47", ""},
+	}
+	seedAimMatch(t, s, wins, evs)
+
+	wantAim(t, s, "aim_ttk_ms", "900", 600)
+	id := onlyMatchID(t, s)
+	wantMatchAim(t, matchAimRows(t, s, "match_aim_ttk_ms", id), "match_aim_ttk_ms", "900", 600)
+	wantMatchAimDim(t, matchAimWeaponRows(t, s, "match_aim_ttk_ms_by_weapon", id), "match_aim_ttk_ms_by_weapon", "900", "AK-47", 600)
+}
