@@ -69,7 +69,7 @@ import { ROUND_POLICY, entityEndTick, sameRoundEndTick, nextRoundStartTick } fro
 // (Replay.svelte .rp-ctrl-list), which formats the SAME times through
 // fmt.js itself; the renderer no longer owns any clock text.
 import { chatTag } from '../fmt.js';
-import { chartToken } from '../chartcolors.svelte.js';
+import { chartToken } from '../chartcolors.js';
 import { teamNames } from '../teams.js';
 
 // Side colours (CT, T) are SIDE data (R5), read from the --ct / --t tokens. The draw loop asks
@@ -78,7 +78,7 @@ const SIDE_FALLBACK = { ct: '#5aa9e6', t: '#e6a35a' };
 let sideTones = null;
 let sideTonesTheme = null;
 function sideTone() {
-  const theme = typeof document === 'undefined' ? '' : document.documentElement.getAttribute('data-theme') || '';
+  const theme = typeof document === 'undefined' ? '' : document.documentElement?.getAttribute?.('data-theme') || '';
   if (!sideTones || theme !== sideTonesTheme) {
     sideTones = { ct: chartToken('--ct', SIDE_FALLBACK.ct), t: chartToken('--t', SIDE_FALLBACK.t) };
     sideTonesTheme = theme;
@@ -91,7 +91,7 @@ const TEAM_FALLBACK = { a: '#e8b923', b: '#c2409a' };
 let teamTones = null;
 let teamTonesTheme = null;
 function teamTone() {
-  const theme = typeof document === 'undefined' ? '' : document.documentElement.getAttribute('data-theme') || '';
+  const theme = typeof document === 'undefined' ? '' : document.documentElement?.getAttribute?.('data-theme') || '';
   if (!teamTones || theme !== teamTonesTheme) {
     teamTones = { a: chartToken('--team-a', TEAM_FALLBACK.a), b: chartToken('--team-b', TEAM_FALLBACK.b) };
     teamTonesTheme = theme;
