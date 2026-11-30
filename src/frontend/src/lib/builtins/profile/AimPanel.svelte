@@ -19,6 +19,8 @@
     'aim_accuracy',
     'aim_head_accuracy',
     'aim_spray_accuracy',
+    'aim_spotted_accuracy',
+    'aim_spotted_head_accuracy',
   ];
 
   const table = splitTable(() => ({ spectra, steamId, seeds: [...ROWS] }));

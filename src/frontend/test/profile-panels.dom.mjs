@@ -83,6 +83,8 @@ const DEFS = [
   { id: 105, name: 'aim_accuracy', title: 'Accuracy', scope: 'profile', format: 'percent', doc: '' },
   { id: 106, name: 'aim_head_accuracy', title: 'Head accuracy', scope: 'profile', format: 'percent', doc: '' },
   { id: 107, name: 'aim_spray_accuracy', title: 'Spray accuracy', scope: 'profile', format: 'percent', doc: '' },
+  { id: 175, name: 'aim_spotted_accuracy', title: 'Spotted accuracy', scope: 'profile', format: 'percent', doc: '' },
+  { id: 176, name: 'aim_spotted_head_accuracy', title: 'Spotted head accuracy', scope: 'profile', format: 'percent', doc: '' },
   { id: 110, name: 'profile_window_mean_20', title: 'Mean over last 20 matches', scope: 'profile', format: 'float2', doc: '' },
   // P11 teammates and matchups (dim = partner or opponent steam id).
   { id: 120, name: 'teammate_win_with', title: 'Round win rate with a teammate', scope: 'profile', format: 'percent', doc: 'with formula' },
@@ -123,6 +125,7 @@ const DEFS = [
   { id: 153, name: 'career_blind_kills', title: 'Blind kills', scope: 'profile', format: 'int', doc: '' },
   { id: 154, name: 'career_flash_assists', title: 'Flash assists', scope: 'profile', format: 'int', doc: '' },
   { id: 155, name: 'career_self_flashes', title: 'Self-flashes', scope: 'profile', format: 'int', doc: '' },
+  { id: 182, name: 'career_team_flash_rate', title: 'Team flash rate', scope: 'profile', format: 'float2', doc: '' },
   { id: 156, name: 'career_he_damage_per_he', title: 'HE damage per HE', scope: 'profile', format: 'float1', doc: '' },
   { id: 157, name: 'career_utility_damage_per_round', title: 'Utility damage per round', scope: 'profile', format: 'float1', doc: '' },
   { id: 158, name: 'career_unused_utility_per_round', title: 'Unused utility per round', scope: 'profile', format: 'currency', doc: '' },
@@ -134,6 +137,11 @@ const DEFS = [
   // P3 style: the share and frequency rows (opening attempts is id 145, read by P4).
   { id: 164, name: 'career_trade_involvement_per_round', title: 'Trade involvement per round', scope: 'profile', format: 'float2', doc: '' },
   { id: 173, name: 'career_trade_rate', title: 'Trade rate', scope: 'profile', format: 'percent', doc: '' },
+  { id: 177, name: 'career_trade_opps', title: 'Trade opportunities', scope: 'profile', format: 'int', doc: '' },
+  { id: 178, name: 'career_trade_kills', title: 'Trade kills', scope: 'profile', format: 'int', doc: '' },
+  { id: 179, name: 'career_trade_attempt_rate', title: 'Trade attempt rate', scope: 'profile', format: 'percent', doc: '' },
+  { id: 180, name: 'career_traded_deaths', title: 'Traded deaths', scope: 'profile', format: 'int', doc: '' },
+  { id: 181, name: 'career_trade_rate_deaths', title: 'Traded-death rate', scope: 'profile', format: 'percent', doc: '' },
   { id: 165, name: 'career_kill_after_death_share', title: 'Kill-after-death share', scope: 'profile', format: 'percent', doc: '' },
   { id: 166, name: 'career_utility_enabled_kill_share', title: 'Utility-enabled kill share', scope: 'profile', format: 'percent', doc: '' },
   { id: 167, name: 'career_damage_share', title: 'Damage share', scope: 'profile', format: 'percent', doc: '' },
@@ -207,11 +215,18 @@ const CAREER = [
   { metricId: 105, subjectKey: A, dim: '', value: 0.25, valueKey: '', n: 12 },
   { metricId: 106, subjectKey: A, dim: '', value: 0.4, valueKey: '', n: 12 },
   { metricId: 107, subjectKey: A, dim: '', value: null, valueKey: '', n: 0 },
+  { metricId: 175, subjectKey: A, dim: '', value: 0.2, valueKey: '', n: 10 },
+  { metricId: 176, subjectKey: A, dim: '', value: 0.1, valueKey: '', n: 10 },
   { metricId: 100, subjectKey: B, dim: '', value: 3, valueKey: '', n: 3 },
   // P3 style: player A has every row but the utility-enabled share (absent: the dash), and
   // a real zero assist share; player B has other values and no opening attempts row.
   { metricId: 164, subjectKey: A, dim: '', value: 0.8, valueKey: '', n: 9 },
   { metricId: 173, subjectKey: A, dim: '', value: 0.5, valueKey: '', n: 9 },
+  { metricId: 177, subjectKey: A, dim: '', value: 40, valueKey: '', n: 9 },
+  { metricId: 178, subjectKey: A, dim: '', value: 12, valueKey: '', n: 9 },
+  { metricId: 179, subjectKey: A, dim: '', value: 0.6, valueKey: '', n: 9 },
+  { metricId: 180, subjectKey: A, dim: '', value: 5, valueKey: '', n: 9 },
+  { metricId: 181, subjectKey: A, dim: '', value: null, valueKey: '', n: 0 },
   { metricId: 165, subjectKey: A, dim: '', value: 0.3, valueKey: '', n: 9 },
   { metricId: 167, subjectKey: A, dim: '', value: 0.5, valueKey: '', n: 9 },
   { metricId: 168, subjectKey: A, dim: '', value: 0, valueKey: '', n: 9 },
@@ -356,7 +371,7 @@ const EXTRA = [
   { metricId: 151, subjectKey: A, dim: '', value: 1.5, valueKey: '', n: 8 },
   { metricId: 152, subjectKey: A, dim: '', value: 0.75, valueKey: '', n: 8 },
   { metricId: 153, subjectKey: A, dim: '', value: 2, valueKey: '', n: 8 },
-  { metricId: 155, subjectKey: A, dim: '', value: 0, valueKey: '', n: 8 },
+  { metricId: 182, subjectKey: A, dim: '', value: 0, valueKey: '', n: 8 },
   { metricId: 156, subjectKey: A, dim: '', value: 12.5, valueKey: '', n: 8 },
   { metricId: 157, subjectKey: A, dim: '', value: null, valueKey: '', n: 0 },
   { metricId: 158, subjectKey: A, dim: '', value: 3.2, valueKey: '', n: 8 },
@@ -558,7 +573,7 @@ console.log('F. aim (P8): the aim_* values');
   check('the aim panel has no approximation notice and no All time text (CR3-110, CR3-161)', !text(m.target).includes("Engagements are approximated") && !/All time/.test(text(m.target)), text(m.target).slice(0, 160));
   check(
     'aim values show as cards: the stored value; a NULL is the dash',
-    JSON.stringify(rows) === JSON.stringify([['Engagements', '12'], ['Time to damage', '350 ms'], ['Time to kill', '—'], ['Time to first shot', '412 ms'], ['Crosshair placement (median)', '3.5°'], ['Accuracy', '25%'], ['Head accuracy', '40%'], ['Spray accuracy', '—']]),
+    JSON.stringify(rows) === JSON.stringify([['Engagements', '12'], ['Time to damage', '350 ms'], ['Time to kill', '—'], ['Time to first shot', '412 ms'], ['Crosshair placement (median)', '3.5°'], ['Accuracy', '25%'], ['Head accuracy', '40%'], ['Spray accuracy', '—'], ['Spotted accuracy', '20%'], ['Spotted head accuracy', '10%']]),
     JSON.stringify(rows),
   );
   m.cleanup();
@@ -857,7 +872,7 @@ console.log('L. utility (P7): grouped career values as cards, own format, the da
       ['Blind kills', '2'],
       ['Utility damage per round', '—'],
       ['HE damage per HE', '12.5'],
-      ['Self-flashes', '0'],
+      ['Team flash rate', '0.00'],
       ['Unused utility per round', '$3'],
     ]),
     JSON.stringify(rows),
@@ -881,8 +896,16 @@ console.log('T. trades (CR-121): the career trade rate and involvement as cards,
   await new Promise((r) => setTimeout(r, 0));
   check('trades: the heading is Trades, with no All time text (CR3-161)', m.target.querySelector('h2')?.textContent.trim() === 'Trades' && !/All time/.test(text(m.target)), text(m.target).slice(0, 80));
   check(
-    'trades cards: the career trade rate (a percent) and the involvement per round, the stored values',
-    JSON.stringify(cardsOf(m.target)) === JSON.stringify([['Trade rate', '50%'], ['Trade involvement per round', '0.80']]),
+    'trades cards: the career trade rate, involvement, and the career trade counts and rates, the stored values; a NULL rate is the dash',
+    JSON.stringify(cardsOf(m.target)) === JSON.stringify([
+      ['Trade rate', '50%'],
+      ['Trade involvement per round', '0.80'],
+      ['Trade opportunities', '40'],
+      ['Trade kills', '12'],
+      ['Trade attempt rate', '60%'],
+      ['Traded deaths', '5'],
+      ['Traded-death rate', '—'],
+    ]),
     JSON.stringify(cardsOf(m.target)),
   );
   m.cleanup();

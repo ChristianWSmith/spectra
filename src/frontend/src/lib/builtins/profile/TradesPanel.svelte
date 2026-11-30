@@ -3,16 +3,25 @@
   import { splitTable } from 'spectra/helpers';
   // Trades (builtin profile panel, the Combat tab's Trades sub-tab, CR-121): the career trade
   // metrics for the context's player, all time. The profile stores two trade metrics: the career
-  // trade rate (trade kills over trade opportunities) and the trade involvement per round. The
-  // match Trades table's other columns (attempts, attempt rate, traded deaths, traded-death rate,
-  // trade kills, missed trades) have no career metric in the catalog, so they are not shown. The view orders, labels and formats the fetched values; it computes nothing.
+  // trade rate (trade kills over trade opportunities) and the trade involvement per round, plus
+  // the career trade counts and rates that match the match Trades view (opportunities, kills,
+  // attempt rate, traded deaths, traded-death rate). The view orders, labels and formats the
+  // fetched values; it computes nothing.
   import { StatCard, MetricCell } from 'spectra/helpers';
 
   let { spectra, context } = $props();
   const steamId = $derived(context.steamId);
 
   // The shown rows, in DESIGN order.
-  const ROWS = ['career_trade_rate', 'career_trade_involvement_per_round'];
+  const ROWS = [
+    'career_trade_rate',
+    'career_trade_involvement_per_round',
+    'career_trade_opps',
+    'career_trade_kills',
+    'career_trade_attempt_rate',
+    'career_traded_deaths',
+    'career_trade_rate_deaths',
+  ];
 
   const table = splitTable(() => ({ spectra, steamId, seeds: [...ROWS] }));
   const sweep = table.sweep;
