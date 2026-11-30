@@ -15,8 +15,7 @@ await warm();
 //   H. the details panel shows the match's stored facts, a dash for NULL and
 //      0 for a stored zero;
 //   I. a panel mounted with another match's context reads only that match;
-//   J. the round flow: the cumulative score per team, one point per fetched round; no
-//      kill-difference chart (R-KD).
+//   I2. the Rounds tab shows only the round table (CR-030): no score chart and no team blocks.
 //
 // Run (from frontend/):  node test/match-rounds.dom.mjs
 // Then grep the log for FAIL and UNCAUGHT: the exit code is not the verdict.
@@ -241,8 +240,6 @@ const SCORE_CT_7 = [1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 8];
 const SCORE_T_7 = [0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 6];
 // The score series are keyed by TEAM (owner ruling R4): team ct (ends on CT) played T through
 // round 12, then CT; team t the reverse. Each team's value is the stored row of the side it played.
-const TEAM_CT_7 = [...SCORE_T_7.slice(0, 12), ...SCORE_CT_7.slice(12)];
-const TEAM_T_7 = [...SCORE_CT_7.slice(0, 12), ...SCORE_T_7.slice(12)];
 const FLOW_DEFS = ['match_round_score'].map((name, i) => ({ id: 101 + i, name, doc: `Formula of ${name}`, scope: 'match' }));
 // The round detail's metric reads (MatchRounds.svelte loadDetail): spectra.metric resolves a name through
 // this catalog, so each name the expansion reads is listed (a name not listed throws "No metric named").
@@ -451,53 +448,19 @@ check('a NULL fact shows a dash',
 root = await mountPanel({ source: panels.ROUNDS_SOURCE, context: { matchId: 8, steamId: null, round: null }, props: BACK });
 check('a match with no stored rounds shows no rows (match 8)', rowsOf(root).length === 0);
 
-// --- I2. the team bomb block (match 7): the stored plants and defuses per team, above the rounds table ---
+// --- I2. the Rounds tab shows only the round table (CR-030): no score chart, no team blocks (match 7) ---
 {
   root = await mountPanel({ source: panels.ROUNDS_SOURCE, context: MATCH, props: BACK });
-  const bombTable = root.querySelector('section.team-bombs table.team-pair-table');
-  const bombHead = bombTable ? [...bombTable.querySelectorAll('thead th')].map((th) => text(th)) : [];
-  const bombRows = bombTable ? [...bombTable.querySelectorAll('tbody tr')].map((tr) => [...tr.children].map((c) => text(c))) : [];
-  check('team bombs: a block above the rounds table, headed Team, Bomb plants, Bomb defuses',
-    JSON.stringify(bombHead) === JSON.stringify(['Team', 'Bomb plants', 'Bomb defuses']) && !!root.querySelector('section.team-bombs h2'), JSON.stringify(bombHead));
-  check('team bombs: Alpha Squad 1 plant, 1 defuse; team_Charlie 2 plants, 0 defuses (the stored team values)',
-    JSON.stringify(bombRows) === JSON.stringify([['Alpha Squad', '1', '1'], ['team_Charlie', '2', '0']]), JSON.stringify(bombRows));
-  check('team bombs: each team name carries its team colour class (team-a, team-b)',
-    !!bombTable?.querySelector('tbody tr:first-child th.team-a') && !!bombTable?.querySelector('tbody tr:last-child th.team-b'),
-    bombTable?.innerHTML.slice(0, 160) || 'no table');
+  check('CR-030: no cumulative score chart, no team rounds won, no team bombs block',
+    !root.querySelector('section.round-flow') && !root.querySelector('section.team-rounds') && !root.querySelector('section.team-bombs')
+      && !root.querySelector('figure.echart') && !root.querySelector('table.team-pair-table'),
+    String(root.querySelectorAll('section').length));
+  const tables = [...root.querySelectorAll('table')];
+  check('CR-030: the only table is the round table, headed Rd, Winner, Reason, Duration, Site, MVP, First kill, Kills',
+    tables.length === 1 && rowsOf(root).length > 0 && tables[0].querySelectorAll('thead th').length === 9, String(tables.length));
 }
 
-// --- I3. the team rounds won block (match 7): beside the round flow, the stored round wins per team ---
-{
-  const winTable = root.querySelector('section.team-rounds table.team-pair-table');
-  const winHead = winTable ? [...winTable.querySelectorAll('thead th')].map((th) => text(th)) : [];
-  const winRows = winTable ? [...winTable.querySelectorAll('tbody tr')].map((tr) => [...tr.children].map((c) => text(c))) : [];
-  check('team rounds won: a block headed Team team rounds won, the column Rounds won',
-    JSON.stringify(winHead) === JSON.stringify(['Team', 'Rounds won']) && text(root.querySelector('section.team-rounds h2')) === 'Team rounds won', JSON.stringify(winHead));
-  check('team rounds won: Alpha Squad 8, team_Charlie 6 (the stored team values, the round flow ends on the same score)',
-    JSON.stringify(winRows) === JSON.stringify([['Alpha Squad', '8'], ['team_Charlie', '6']]), JSON.stringify(winRows));
-  check('team rounds won: each team name carries its team colour class (team-a, team-b)',
-    !!winTable?.querySelector('tbody tr:first-child th.team-a') && !!winTable?.querySelector('tbody tr:last-child th.team-b'),
-    winTable?.innerHTML.slice(0, 160) || 'no table');
-}
-
-// --- J. the round flow (DESIGN 6.6) ---------------------------------------------------------------
-console.log('J. round flow (match 7)');
-root = await mountPanel({ source: panels.ROUNDS_SOURCE, context: MATCH, props: BACK });
-const flowBox = root.querySelector('section.round-flow');
-const figs = flowBox ? [...flowBox.querySelectorAll('figure.echart')] : [];
-check('the round flow has one chart: the cumulative score (no kill-difference chart, R-KD)', figs.length === 1 && !flowBox.textContent.includes('Kill-death'), String(figs.length));
-// The chart's table view carries the values the chart draws, one row per round.
-for (const f of figs) f.querySelector('button.table-toggle').click();
-await settle(4);
-const tableOf = (f) => f.querySelector('table.values');
-const cells = (t) => [...t.querySelectorAll('tbody tr')].map((tr) => [...tr.children].map((td) => text(td)));
-const heads = (t) => [...t.querySelectorAll('thead th')].map((th) => text(th));
-const scoreT = figs[0] && tableOf(figs[0]);
-const scoreWant = TEAM_CT_7.map((v, i) => [String(i + 1), String(v), String(TEAM_T_7[i])]);
-// Team names: the clan name when recorded (Alpha Squad), else the synthesized team_<player> (team t: Charlie).
-check('the score line has one point per round per team, from the stored rows (team names as headings)',
-  !!scoreT && JSON.stringify(heads(scoreT)) === JSON.stringify(['Round', 'Alpha Squad', 'team_Charlie']) && JSON.stringify(cells(scoreT)) === JSON.stringify(scoreWant),
-  scoreT ? JSON.stringify(cells(scoreT)) : 'no table');
+// --- J. (removed with the round flow, CR-030): the Rounds tab has no chart; see I2 ---
 
 // --- G. the registry ------------------------------------------------------------------------------------------
 console.log('G. registry');

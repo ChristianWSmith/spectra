@@ -72,7 +72,6 @@ test('the registry names the Match tabs and every Match panel, in the builtin na
     'match-details',
     'match-duels',
     'match-economy',
-    'match-economy-buy',
     'match-economy-cards',
     'match-economy-curve',
     'match-economy-rounds',

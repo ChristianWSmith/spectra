@@ -119,7 +119,7 @@
       <table class="data-table freeze-first round-grid-table">
         <thead>
           <tr class="team-head">
-            <th scope="col" rowspan="2" class="num">{S.match.colRd}</th>
+            <th scope="col" rowspan="2" class="num round-col">{S.match.colRd}</th>
             {#each data.groups as g (g.side)}
               <th class={teamClass(g.side)} colspan={g.players.length} scope="colgroup">{teamName(g.side)}</th>
             {/each}
@@ -127,7 +127,7 @@
           <tr>
             {#each data.players as p (p.steam)}
               {@const cls = teamClass(p.side)}
-              <th scope="col" class="name-cell {cls}">
+              <th scope="col" class="name-cell {cls}" style:width={`${100 / data.players.length}%`}>
                 {#if isSteam(p.steam)}
                   <ProfileLink steam={p.steam} name={p.name} nav={spectra.navigate} variant="name-link" cls={cls} />
                 {:else}
@@ -140,7 +140,7 @@
         <tbody>
           {#each data.rounds as round (round)}
             <tr class="round-grid-row">
-              <th scope="row" class="num">{round}</th>
+              <th scope="row" class="num round-col">{round}</th>
               {#each data.players as p (p.steam)}
                 {@const pres = dimPres(data.grid, p.steam, String(round))}
                 <td class="num round-cell" style:--shade={shadeOf(pres.kind === 'value' ? pres.value : 0)}>
@@ -174,6 +174,12 @@
   }
   .round-marks > span {
     margin-left: 0.25rem;
+  }
+  /* The round column shrinks to its content; the player columns take the rest, equal shares (the
+     width on each player header cell). */
+  .round-grid-table .round-col {
+    width: 1%;
+    white-space: nowrap;
   }
   .round-grid-table tr.team-head th {
     text-align: left;

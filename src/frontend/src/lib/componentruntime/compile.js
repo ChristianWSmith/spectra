@@ -87,6 +87,7 @@ export const BUILTIN_HELPERS = Object.freeze({
     rowOf: 'one result row shaped into an object by a column spec',
     indexBy: 'a list of records keyed by one of their fields',
     bySide: 'a value of a pair, by side (ct or t)',
+    verdictRanks: 'the buy-class ranks of a decided round: the winner’s and the loser’s',
     groupBy: 'a list grouped into a Map by a key function, in list order',
     sideBySteam: 'each roster steam id to its side',
     matchPath: 'the route of a match',
