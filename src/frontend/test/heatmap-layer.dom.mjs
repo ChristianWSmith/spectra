@@ -999,7 +999,7 @@ console.log('P. Heatmaps view: floor <select>, controls+content card, floating G
   // over the same offsets). The empty-state hint line is gone (V8c), so
   // the content order is toolbar, progress, legend, radar, hint.
   const toolbarAt = heatSrc.indexOf('<div class="toolbar heat-controls">');
-    const panelAt = heatSrc.indexOf('<section class="panel">');
+    const panelAt = heatSrc.indexOf('<section>');
   const panelEnd = heatSrc.indexOf('</section>', panelAt);
   const legendAt = heatSrc.indexOf('class="heat-legend"', panelAt);
   const radarAt = heatSrc.indexOf('<HeatmapLayer', panelAt);
@@ -1011,8 +1011,8 @@ console.log('P. Heatmaps view: floor <select>, controls+content card, floating G
     `${panelAt} ${toolbarAt} ${panelEnd}`,
   );
   check(
-    'exactly one section.panel wraps controls + content in order — toolbar, legend, radar, hint',
-    (heatSrc.match(/<section class="panel">/g) || []).length === 1 &&
+    'exactly one section (the card) wraps controls + content in order — toolbar, legend, radar, hint',
+    (heatSrc.match(/<section>/g) || []).length === 1 &&
       panelAt > 0 &&
       panelEnd > panelAt &&
       legendAt > toolbarAt &&
