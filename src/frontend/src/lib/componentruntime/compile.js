@@ -294,6 +294,7 @@ export const BUILTIN_HELPERS = Object.freeze({
     ProfileLink: 'a link to a player’s profile (a component)',
     Popover: 'a popover (a component)',
     HeatmapLayer: 'a heatmap layer (a component)',
+    zoneOutlines: 'the zone outlines of a map pack’s meta: a status and the drawable zones',
     EChart: 'a chart over ECharts (a component)',
     RoundStrip: 'the round progression strip, one cell per round (a component)',
     rate: 'a 0..1 fraction as an integer percent (one decimal below a denominator of 20)',

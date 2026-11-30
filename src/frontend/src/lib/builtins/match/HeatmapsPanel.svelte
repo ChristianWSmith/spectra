@@ -4,8 +4,7 @@
   // The signed kd raster has its own Go entry point (heatmap.go
   // GetHeatmapKD) — called on the binding directly; every other kind
   // shares getHeatmap.
-  import { HeatmapLayer } from 'spectra/helpers';
-  import { zoneOutlines } from '../../components/zonefootprint.js';
+  import { HeatmapLayer, zoneOutlines } from 'spectra/helpers';
   // The ONE background-work wrapper (lib/workstate.svelte.js): generate
   // is heavy work the floating indicator shows — wrapping the call site
   // covers BOTH binding paths (GetHeatmap below and GetHeatmapKD) in one
