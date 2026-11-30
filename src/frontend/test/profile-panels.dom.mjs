@@ -83,6 +83,8 @@ const DEFS = [
   { id: 105, name: 'aim_accuracy', title: 'Accuracy', scope: 'profile', format: 'percent', doc: '' },
   { id: 106, name: 'aim_head_accuracy', title: 'Head accuracy', scope: 'profile', format: 'percent', doc: '' },
   { id: 107, name: 'aim_spray_accuracy', title: 'Spray accuracy', scope: 'profile', format: 'percent', doc: '' },
+  { id: 175, name: 'aim_spotted_accuracy', title: 'Spotted accuracy', scope: 'profile', format: 'percent', doc: '' },
+  { id: 176, name: 'aim_spotted_head_accuracy', title: 'Spotted head accuracy', scope: 'profile', format: 'percent', doc: '' },
   { id: 110, name: 'profile_window_mean_20', title: 'Mean over last 20 matches', scope: 'profile', format: 'float2', doc: '' },
   // P11 teammates and matchups (dim = partner or opponent steam id).
   { id: 120, name: 'teammate_win_with', title: 'Round win rate with a teammate', scope: 'profile', format: 'percent', doc: 'with formula' },
@@ -207,6 +209,8 @@ const CAREER = [
   { metricId: 105, subjectKey: A, dim: '', value: 0.25, valueKey: '', n: 12 },
   { metricId: 106, subjectKey: A, dim: '', value: 0.4, valueKey: '', n: 12 },
   { metricId: 107, subjectKey: A, dim: '', value: null, valueKey: '', n: 0 },
+  { metricId: 175, subjectKey: A, dim: '', value: 0.2, valueKey: '', n: 10 },
+  { metricId: 176, subjectKey: A, dim: '', value: 0.1, valueKey: '', n: 10 },
   { metricId: 100, subjectKey: B, dim: '', value: 3, valueKey: '', n: 3 },
   // P3 style: player A has every row but the utility-enabled share (absent: the dash), and
   // a real zero assist share; player B has other values and no opening attempts row.
@@ -558,7 +562,7 @@ console.log('F. aim (P8): the aim_* values');
   check('the aim panel has no approximation notice and no All time text (CR3-110, CR3-161)', !text(m.target).includes("Engagements are approximated") && !/All time/.test(text(m.target)), text(m.target).slice(0, 160));
   check(
     'aim values show as cards: the stored value; a NULL is the dash',
-    JSON.stringify(rows) === JSON.stringify([['Engagements', '12'], ['Time to damage', '350 ms'], ['Time to kill', '—'], ['Time to first shot', '412 ms'], ['Crosshair placement (median)', '3.5°'], ['Accuracy', '25%'], ['Head accuracy', '40%'], ['Spray accuracy', '—']]),
+    JSON.stringify(rows) === JSON.stringify([['Engagements', '12'], ['Time to damage', '350 ms'], ['Time to kill', '—'], ['Time to first shot', '412 ms'], ['Crosshair placement (median)', '3.5°'], ['Accuracy', '25%'], ['Head accuracy', '40%'], ['Spray accuracy', '—'], ['Spotted accuracy', '20%'], ['Spotted head accuracy', '10%']]),
     JSON.stringify(rows),
   );
   m.cleanup();
