@@ -158,14 +158,8 @@ export const match = {
   // that holds the larger stored value, {lead} and {trail} are its stored value and the other's
   // (formatted by the metric), {value} is the shared value when the two are level.
   summaryObservationsHead: 'Observations',
-  obsRoundsLead: '{leader} won more rounds: {lead} to {trail}.',
-  obsRoundsTie: 'Both teams won {value} rounds.',
-  obsEcoForceLead: '{leader} had the higher eco and force win rate: {lead} to {trail}.',
-  obsEcoForceTie: 'Both teams had an eco and force win rate of {value}.',
   obsOpeningLead: '{leader} took more opening kills: {lead} to {trail}.',
   obsOpeningTie: 'Both teams took {value} opening kills.',
-  obsClutchLead: '{leader} won more clutches: {lead} to {trail}.',
-  obsClutchTie: 'Both teams won {value} clutches.',
   obsFlashLead: '{leader} made more flash assists: {lead} to {trail}.',
   obsFlashTie: 'Both teams made {value} flash assists.',
   summaryTeamsHead: 'Team comparison',
@@ -192,7 +186,7 @@ export const match = {
   rosterKdaHead: 'K/D/A',
   colName: 'Name',
   colTeam: 'Team',
-  colScore: 'Score',
+  colScore: 'Player score',
   colRd: 'Round',
   scoreK: 'K',
   scoreD: 'D',
