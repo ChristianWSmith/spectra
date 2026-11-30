@@ -854,7 +854,7 @@ rows = tableRows(root);
 check('one row per human player: CT, then T, then the player with no side (the bot left out)',
   rows.map((r) => r[0]).join('|') === 'Alpha|Bravo|Charlie|Delta|Echo', rows.map((r) => r[0]).join('|'));
 const UTIL_COLS = ['Flashes thrown', 'Smokes thrown', 'HE thrown', 'Molotovs and incendiaries thrown', 'Decoys thrown',
-  'Flash success rate', 'Enemies blinded per flash', 'Enemy blind time per flash (s)', 'Blind kills', 'Flash assists',
+  'Flash success rate %', 'Enemies blinded per flash', 'Enemy blind time per flash (s)', 'Blind kills', 'Flash assists',
   'Utility damage per round', 'HE damage per HE', 'Unused smoke at death', 'Unused HE at death', 'Unused molotov at death',
   'Unused incendiary at death', 'Unused decoy at death', 'Unused utility at death'];
 const colLabels = [...root.querySelectorAll('thead tr:nth-child(2) th')].map((th) => text(th));
@@ -869,10 +869,10 @@ check('Alpha: the thrown counts are the stored counts',
   cellOf('Alpha', 'Flashes thrown') === '5' && cellOf('Alpha', 'Smokes thrown') === '4' && cellOf('Alpha', 'Molotovs and incendiaries thrown') === '2',
   JSON.stringify(rows[0]));
 check('Alpha: the effect values are formatted by their kind',
-  cellOf('Alpha', 'Flash success rate') === '60%' && cellOf('Alpha', 'Enemies blinded per flash') === '1.40' && cellOf('Alpha', 'Utility damage per round') === '12.5',
+  cellOf('Alpha', 'Flash success rate %') === '60%' && cellOf('Alpha', 'Enemies blinded per flash') === '1.40' && cellOf('Alpha', 'Utility damage per round') === '12.5',
   JSON.stringify(rows[0]));
 check('Alpha: the unused value is a currency value', cellOf('Alpha', 'Unused utility at death') === fmt.fmtMetric(350, 'currency'), cellOf('Alpha', 'Unused utility at death'));
-check('Echo: a missing stored value is a dash', cellOf('Echo', 'Flash success rate') === '—' && cellOf('Echo', 'Unused smoke at death') === '—', JSON.stringify(rows[4]));
+check('Echo: a missing stored value is a dash', cellOf('Echo', 'Flash success rate %') === '—' && cellOf('Echo', 'Unused smoke at death') === '—', JSON.stringify(rows[4]));
 const utilFoot = [...root.querySelectorAll('tfoot tr')].map((tr) => [...tr.children].map((td) => text(td)));
 check('the footer has one row per team, named by the team', utilFoot.length === 2 && utilFoot[0][0] === 'Alpha Squad' && utilFoot[1][0] === 'team_Charlie', JSON.stringify(utilFoot));
 check('the footer shows the stored team values, not a sum of the player rows (CT smokes stored 9, players 5)',
