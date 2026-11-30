@@ -324,7 +324,9 @@ console.log('H. Heatmaps view: the round-range <option> labels use roundScoreLab
 // components/HeatmapLayer.js), so this is a source pin over the view —
 // mounting it would drag in the whole service surface for two <option>
 // strings.
-const heatSrc = readFileSync('src/lib/builtins/match/HeatmapsPanel.svelte', 'utf8');
+// The view's markup and controls live in the card; the panel is the thin wrapper that owns the match reads.
+const heatSrc = readFileSync('src/lib/components/HeatmapCard.svelte', 'utf8');
+const panelSrc = readFileSync('src/lib/builtins/match/HeatmapsPanel.svelte', 'utf8');
 // The shared heatmap logic (pad, arrival filter, kd polarity, default gen) lives in heatmapshared.js.
 const sharedSrc = readFileSync('src/lib/heatmapshared.js', 'utf8');
 const scoreLabelCalls = (heatSrc.match(/roundScoreLabel\(rounds, r\.number\)/g) || []).length;
@@ -339,8 +341,8 @@ check(
   '',
 );
 check(
-  'roundScoreLabel comes through spectra/helpers (the one module a built-in takes its helpers from)',
-  /import \{[^}]*\broundScoreLabel\b[^}]*\} from 'spectra\/helpers'/.test(heatSrc),
+  'roundScoreLabel comes from lib/rounds.js (the card imports it directly; components use module paths)',
+  /import \{[^}]*\broundScoreLabel\b[^}]*\} from '\.\.\/rounds\.js'/.test(heatSrc),
   '',
 );
 
@@ -483,7 +485,7 @@ console.log('J. Heatmaps.onRegion source pins: cell-only pad expansion + the no-
 // No driver mounts the Heatmaps VIEW (mounting it would drag in the whole
 // service surface), so its region composition is source-pinned here — the
 // same precedent as section H.
-const onRegionSrc = /function onRegion\([^)]*\)\s*\{([\s\S]*?)\n  \}/.exec(heatSrc)?.[1] || '';
+const onRegionSrc = /function onRegionClick\([^)]*\)\s*\{([\s\S]*?)\n  \}/.exec(heatSrc)?.[1] || '';
 check('onRegion body located in Heatmaps.svelte', onRegionSrc.length > 200, String(onRegionSrc.length));
 check(
   'the gate reads heatRegionTakesBBox(src.kind) — generic, never a kind name',
@@ -493,8 +495,8 @@ check(
   'bbox-less kinds return BEFORE replayHash (no navigation)',
   onRegionSrc.includes('!carries') &&
     onRegionSrc.indexOf('return;') >= 0 &&
-    onRegionSrc.indexOf('return;') < onRegionSrc.indexOf('openReplay('),
-  `return@${onRegionSrc.indexOf('return;')} openReplay@${onRegionSrc.indexOf('openReplay(')}`,
+    onRegionSrc.indexOf('return;') < onRegionSrc.indexOf('onRegion('),
+  `return@${onRegionSrc.indexOf('return;')} onRegion@${onRegionSrc.indexOf('onRegion(')}`,
 );
 check(
   'the cell bbox expands by grid.pad on all four sides — ONLY for a cell emission',
@@ -604,7 +606,7 @@ const onRegionNorm = onRegionSrc.replace(/\s+/g, ' ');
 const sharedNorm = sharedSrc.replace(/\s+/g, ' ');
 check(
   'onRegion receives the cell value AND the gesture source',
-  /function onRegion\(\w+, value, source\)/.test(heatSrc),
+  /function onRegionClick\(\w+, value, source\)/.test(heatSrc),
 );
 check(
   'kd maps value > 0 → cats kills, value < 0 → cats deaths',
