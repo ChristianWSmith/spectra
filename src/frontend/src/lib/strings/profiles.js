@@ -65,7 +65,7 @@ export const profiles = {
   thAimMetric: 'Metric',
   thAimValue: 'Value',
   thMap: 'Map',
-  thWins: 'Maps won',
+  thWinRate: 'Win rate',
   openMapTitle: 'Open {map} matches for this player in the Library',
   noMaps: 'No per-map breakdown yet.',
   weaponsPrefix: 'Weapons ',

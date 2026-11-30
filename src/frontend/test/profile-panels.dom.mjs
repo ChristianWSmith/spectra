@@ -70,6 +70,7 @@ const DEFS = [
   { id: 20, name: 'map_matches', title: 'Matches', scope: 'profile', format: 'int', partition: 'map' },
   { id: 21, name: 'map_wins', title: 'Wins', scope: 'profile', format: 'int', partition: 'map' },
   { id: 22, name: 'map_adr', title: 'ADR', scope: 'profile', format: 'float1', partition: 'map' },
+  { id: 23, name: 'map_win_pct', title: 'Win %', scope: 'profile', format: 'percent', partition: 'map' },
   { id: 30, name: 'weapon_kills', title: 'Weapon kills', scope: 'profile', format: 'int', partition: 'weapon' },
   { id: 31, name: 'weapon_damage', title: 'Weapon damage', scope: 'profile', format: 'int', partition: 'weapon' },
   { id: 32, name: 'weapon_headshots', title: 'Weapon headshots', scope: 'profile', format: 'int', partition: 'weapon' },
@@ -183,6 +184,8 @@ const CAREER = [
   { metricId: 21, subjectKey: A, dim: 'de_cache', value: 0, valueKey: '', n: 1 },
   { metricId: 22, subjectKey: A, dim: 'de_mirage', value: 38.5, valueKey: '', n: 2 },
   { metricId: 22, subjectKey: A, dim: 'de_cache', value: 0, valueKey: '', n: 1 },
+  { metricId: 23, subjectKey: A, dim: 'de_mirage', value: 0.5, valueKey: '', n: 2 },
+  { metricId: 23, subjectKey: A, dim: 'de_cache', value: 0, valueKey: '', n: 1 },
   // Weapons: the AWP's damage is NULL (a dash), its kills are 5.
   { metricId: 30, subjectKey: A, dim: 'ak47', value: 30, valueKey: '', n: 30 },
   { metricId: 31, subjectKey: A, dim: 'ak47', value: 4200, valueKey: '', n: 30 },
@@ -463,7 +466,7 @@ console.log('C. sides, maps and weapons: stored dim rows, zero shows as 0, NULL 
 {
   const m = await mountComponent(panels['profile-maps'], ctx(A));
   const rows = rowsOf(m.target);
-  check('maps sort by matches (de_mirage first) and show their stored cells', JSON.stringify(rows) === JSON.stringify([['de_mirage', '2', '1', '38.5'], ['de_cache', '1', '0', '0.0']]), JSON.stringify(rows));
+  check('maps sort by matches (de_mirage first) and show their stored cells: the stored win rate, not a win count', JSON.stringify(rows) === JSON.stringify([['de_mirage', '2', '50%', '38.5'], ['de_cache', '1', '0%', '0.0']]), JSON.stringify(rows));
   m.cleanup();
 }
 {
