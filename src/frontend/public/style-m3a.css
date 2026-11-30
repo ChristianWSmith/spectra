@@ -660,6 +660,43 @@
   margin-top: 10px;
 }
 
+/* One summary row per round (R-UTL): the head button opens the round's throws. */
+.util-round-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 6px 12px;
+  background: none;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.util-round-head:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+
+.util-round-label {
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.util-round-count {
+  white-space: nowrap;
+}
+
+.util-mix {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-left: auto;
+}
+
 /* The kind popover floats below its trigger, like the combat kind popover. */
 .util-kind-host {
   position: relative;
