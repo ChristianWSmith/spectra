@@ -1,7 +1,7 @@
 <script>
   import { S, fill, fmtDate, fmtMetric, fmtPercent, DASH, splitTable, MetricCell, StatCard, EmptyNote, getProfileClutches, getMatch, openMatch, openRow, loadThen, whileCurrent } from 'spectra/helpers';
   // Clutches (builtin profile panel, DESIGN 5.9 P5). One card per size, 1v1 to 1v5: the
-  // win rate as a percent ring, with the situation count and the losses underneath. All are
+  // win rate as a percent ring, with the situation count (its denominator) underneath. All are
   // stored profile-scope reads partitioned by size, for the context's player. Under them, the
   // situation list: one row per clutch across the player's matches (GetProfileClutches, in
   // match order). Each row names its match by the match's map and imported date, read through
@@ -10,7 +10,6 @@
 
   const SITUATIONS = 'clutch_situations_by_size';
   const WIN_RATE = 'clutch_win_rate_by_size';
-  const LOSSES = 'clutch_losses_by_size';
   const SIZES = [1, 2, 3, 4, 5];
   const PAGE = 10;
 
@@ -53,7 +52,7 @@
   // The clutch averages (profile scope, no partition): the size, HP and equipment of a clutch.
   const AVERAGES = ['clutch_avg_size', 'clutch_avg_hp', 'clutch_avg_equip'];
 
-  const table = splitTable(() => ({ spectra, steamId, seeds: [SITUATIONS, LOSSES, WIN_RATE, ...AVERAGES] }));
+  const table = splitTable(() => ({ spectra, steamId, seeds: [SITUATIONS, WIN_RATE, ...AVERAGES] }));
   const sweep = table.sweep;
   const defs = $derived(table.defs);
   const { cellFor, rawValue } = table;
@@ -114,7 +113,6 @@
         {#snippet subSlot()}
           <span class="prof-clutch-totals">
             <span>{S.profilePanels.thSituations} <MetricCell pres={cellFor(SITUATIONS, row.dim)} format={cellFormat(SITUATIONS)} chip={sweep.chip(defs.get(SITUATIONS))} /></span>
-            <span>{S.profilePanels.thClutchLosses} <MetricCell pres={cellFor(LOSSES, row.dim)} format={cellFormat(LOSSES)} chip={sweep.chip(defs.get(LOSSES))} /></span>
           </span>
         {/snippet}
       </StatCard>

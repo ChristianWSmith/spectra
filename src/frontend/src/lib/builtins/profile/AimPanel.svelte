@@ -11,7 +11,6 @@
 
   // The shown rows, in DESIGN order.
   const ROWS = [
-    'aim_engagements',
     'aim_ttd_ms',
     'aim_ttk_ms',
     'aim_ttfs_ms',

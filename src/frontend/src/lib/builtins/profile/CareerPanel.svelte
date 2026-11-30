@@ -32,7 +32,7 @@
     // The assists per round: a card of its own beside the rates (the stored career_apr).
     { key: 'apr', label: 'p1LabelApr', parts: ['career_apr'], sample: 'career_matches', line: 'matches', trend: false, spark: [] },
     { key: 'kd-adr', label: 'p1LabelKdAdr', parts: ['career_kd', 'career_adr'], sample: 'career_matches', line: 'matches', trend: false, spark: ['kd', 'adr'] },
-    { key: 'win', label: 'p1LabelWin', parts: ['win_pct'], sample: 'career_matches', line: 'win', trend: true, spark: ['match_won'] },
+    { key: 'win', label: 'p1LabelWin', parts: ['win_pct'], sample: 'career_matches', line: 'matches', trend: true, spark: ['match_won'] },
     { key: 'kast', label: 'p1LabelKast', parts: ['career_kast'], sample: 'career_matches', line: 'matches', trend: true, spark: ['kast'] },
     { key: 'opening', label: 'p1LabelOpening', parts: ['career_opening_rate'], sample: 'career_openings', line: 'openings', trend: false, tab: 'combat', spark: ['opening_success_rate'] },
     { key: 'clutch', label: 'p1LabelClutch', parts: ['career_clutch_win_rate'], sample: 'career_clutches', line: 'clutches', trend: false, tab: 'combat', spark: ['match_clutch_win_rate'] },
@@ -67,7 +67,6 @@
   }
 
   let defs = $state([]);
-  let wins = $state(null);
   let reads = $state(new Map());
   // The per-match series behind the sparklines, by metric name (oldest first).
   let sparks = $state(new Map());
@@ -89,10 +88,9 @@
       loadThen(
         isCurrent,
         loadProfile(spectra, sid),
-        async ([rows, profile]) => {
+        async ([rows]) => {
           if (!isCurrent()) return;
           defs = rows || [];
-          wins = profile ? profile.wins : null;
           const have = new Set(defs.map((d) => d.name));
           const names = [...new Set([...CELLS.flatMap((c) => [...c.parts, c.sample]), MEAN_METRIC])].filter((n) => have.has(n));
           const next = await spectra.readMetrics(names);
@@ -155,16 +153,6 @@
           sampleText = S.fill(n === 1 ? P.p1SampleOpeningOne : P.p1SampleOpenings, { n: fmtInt(n) });
         } else if (c.line === 'clutches') {
           sampleText = S.fill(n === 1 ? P.p1SampleClutchOne : P.p1SampleClutches, { n: fmtInt(n) });
-        } else if (c.line === 'win') {
-          sampleText =
-            wins == null
-              ? S.fill(n === 1 ? P.p1SampleMatchOne : P.p1SampleMatches, { n: fmtInt(n) })
-              : S.fill(P.p1WinSample, {
-                  wins: fmtInt(wins),
-                  winWord: wins === 1 ? P.p1WinWordOne : P.p1WinWordMany,
-                  n: fmtInt(n),
-                  matchWord: n === 1 ? P.p1MatchWordOne : P.p1MatchWordMany,
-                });
         }
       }
       // One sparkline per spark metric the catalog carries: the last SPARK_N fetched matches,

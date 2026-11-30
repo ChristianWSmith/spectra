@@ -915,10 +915,10 @@ console.log(
   );
   const j1Samples = j1Cells.map((c) => c.querySelector('.prof-sample')?.textContent.trim());
   check(
-    'the match count is shown once in the grid header (PF-07); the win and opening and clutch samples stay on their tiles',
+    'the match count is shown once in the grid header (PF-07); the win tile shows no sample; the opening and clutch samples stay on their tiles',
     j1.querySelector('.prof-grid-sample')?.textContent.trim() === '7 matches' &&
       j1Samples[0] === undefined &&
-      j1Samples[2].endsWith('of 7 matches') &&
+      j1Samples[2] === undefined &&
       j1Samples[3] === undefined &&
       j1Samples[4] === '12 openings' &&
       j1Samples[5].startsWith('1 clutch'),

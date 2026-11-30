@@ -17,8 +17,6 @@ export const profilePanels = {
   // The Others tab's Opponents sub-tab, which holds the Matchups panel (CR-130).
   opponentsLabel: 'Opponents',
   thOpponent: 'Opponent',
-  thKillsOf: 'Kills of opponent',
-  thDeathsTo: 'Deaths to opponent',
   thMatchupKd: 'Matchup K/D',
   thMatchesFaced: 'Matches faced',
   // The opponents table is capped at the top rows by matches faced (WeaponsPanel's TOP).
@@ -30,8 +28,6 @@ export const profilePanels = {
   recordDateTitle: 'When the match was imported',
   // P4 openings (DESIGN 5.8): the headline table and the per-match rates.
   openingsHeading: 'Openings',
-  openingAttemptsSide: 'Opening attempts, {side} side',
-  openingDeathsSide: 'Opening deaths, {side} side',
   openingsByMatchHeading: 'Openings by match',
   thOpeningMatch: 'Match',
   thAttemptRate: 'Attempt rate %',
@@ -45,7 +41,6 @@ export const profilePanels = {
   clutchSizeHeading: 'By size',
   thClutchSize: 'Size',
   thSituations: 'Situations',
-  thClutchLosses: 'Losses',
   thClutchWinRate: 'Win rate %',
   clutchSizeLabel: '1v{n}',
   noClutchSituations: 'None in this window',

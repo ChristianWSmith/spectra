@@ -2,7 +2,7 @@
   import { ProfileBasis } from 'spectra/helpers';
   import { S, DASH, fill, fmtMetric, fmtPercent, listPlayers, listedPlayers, loadThen, whileCurrent, splitTable, dimsOf, EmptyTableRow, MetricTd, sortRows, toggleSortStack, SortTh } from 'spectra/helpers';
   // Matchups (builtin profile panel, DESIGN 5.15 P11, split from the Teammates panel
-  // by PF-11): matches faced, kills, deaths and K/D by opponent. Every number is a stored
+  // by PF-11): matches faced and K/D by opponent (kills and deaths are totals, not shown). Every number is a stored
   // metric read for the context's player. Names come from the player list (listPlayers),
   // the same name source the profile header and the Builder use. Sits in the Combat tab.
   // The table pages PAGE opponents at a time, most matches faced first (the Weapons
@@ -13,10 +13,8 @@
   const steamId = $derived(context.steamId);
 
   const MATCHES = 'matchup_matches';
-  const KILLS = 'matchup_kills';
-  const DEATHS = 'matchup_deaths';
   const KD = 'matchup_kd';
-  const SEEDS = [MATCHES, KILLS, DEATHS, KD];
+  const SEEDS = [MATCHES, KD];
   const PAGE = 10;
 
   const table = splitTable(() => ({ spectra, steamId, seeds: SEEDS }));
@@ -87,8 +85,6 @@
         <tr>
           <SortTh label={S.profilePanels.thOpponent} ariaSort={ariaSort('opponent')} active={sortKey === 'opponent'} desc={sortDesc} onclick={() => onSort('opponent')} />
           <SortTh label={S.profilePanels.thMatchesFaced} cls="num" title={defs.get(MATCHES)?.doc} ariaSort={ariaSort(MATCHES)} active={sortKey === MATCHES} desc={sortDesc} onclick={() => onSort(MATCHES)} />
-          <SortTh label={S.profilePanels.thKillsOf} cls="num" title={defs.get(KILLS)?.doc} ariaSort={ariaSort(KILLS)} active={sortKey === KILLS} desc={sortDesc} onclick={() => onSort(KILLS)} />
-          <SortTh label={S.profilePanels.thDeathsTo} cls="num" title={defs.get(DEATHS)?.doc} ariaSort={ariaSort(DEATHS)} active={sortKey === DEATHS} desc={sortDesc} onclick={() => onSort(DEATHS)} />
           <SortTh label={S.profilePanels.thMatchupKd} cls="num" title={defs.get(KD)?.doc} ariaSort={ariaSort(KD)} active={sortKey === KD} desc={sortDesc} onclick={() => onSort(KD)} />
         </tr>
       </thead>

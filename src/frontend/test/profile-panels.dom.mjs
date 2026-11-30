@@ -520,7 +520,7 @@ console.log('A. summary cells (P1): six cells and the ADR spread cell, values, s
   check('KPR and DPR share one cell, two values', values[0] === '0.75 / 0.62', values[0]);
   check('APR is its own card; K/D and ADR share a cell; the behind K/D is a chip, ADR its value', values[1] === '0.35' && !!cells[2].querySelector('.chip.status') && text(cells[2].querySelector('.chip.status')) === 'behind' && values[2].includes('37.2'), values[1]);
   check('the behind chip carries the design copy as the cell title', cells[2].getAttribute('title') === 'value not available yet — recompute pending', cells[2].getAttribute('title') || '');
-  check('Win % renders the stored fraction as a percent, with wins of matches', values[3] === '50%' && samples[3] === '1 win of 2 matches', values[3] + ' | ' + samples[3]);
+  check('Win % renders the stored fraction as a percent, with no wins count (rates only)', values[3] === '50%' && !samples[3], values[3] + ' | ' + samples[3]);
   check('KAST renders its percent; the match count is not repeated on the tile (PF-07)', values[4] === '70%' && !samples[4], values[4] + ' | ' + samples[4]);
   check('the match count is shown once, in the grid header', text(m.target.querySelector('.prof-grid-sample')) === '2 matches', text(m.target.querySelector('.prof-grid-sample')));
   check('opening success renders its percent, sample in openings', values[5] === '40%' && samples[5] === '5 openings', values[5] + ' | ' + samples[5]);
@@ -532,7 +532,7 @@ console.log('A. summary cells (P1): six cells and the ADR spread cell, values, s
   const m = await mountComponent(panels['profile-career'], ctx(B));
   const cells = [...m.target.querySelectorAll('.stat-cell')];
   const values = cells.map((c) => text(c.children[1]));
-  check('the same panel for another player shows that player (ADR 80.0, 4 wins of 9 matches)', values[2].includes('80.0') && text(cells[3].querySelector('.prof-sample')) === '4 wins of 9 matches', JSON.stringify(values));
+  check('the same panel for another player shows that player (ADR 80.0, no wins count)', values[2].includes('80.0') && !cells[3].querySelector('.prof-sample'), JSON.stringify(values));
   check('a metric with no row for this player is the dash, never another player’s value', values[3] === '—' && values[4] === '—', JSON.stringify(values));
   m.cleanup();
 }
@@ -569,17 +569,16 @@ console.log('C. sides, maps and weapons: stored dim rows, zero shows as 0, NULL 
 {
   const m = await mountComponent(panels['profile-sides'], ctx(A));
   const rows = rowsOf(m.target);
-  check('CT row: rounds, win %, ADR, APR, KAST, K/D, KPR, DPR, +/- from the stored side rows', JSON.stringify(rows[0]) === JSON.stringify(['CT', '10', '25%', '41.0', '0.20', '60%', '1.25', '0.80', '0.50', '3']), JSON.stringify(rows[0]));
+  check('CT row: rounds, win %, ADR, APR, KAST, K/D, KPR, DPR from the stored side rows (no +/-)', JSON.stringify(rows[0]) === JSON.stringify(['CT', '10', '25%', '41.0', '0.20', '60%', '1.25', '0.80', '0.50']), JSON.stringify(rows[0]));
   check('T row: a NULL K/D is the dash, never 0', rows[1] && rows[1][6] === '—', JSON.stringify(rows[1]));
   m.cleanup();
 }
 {
   const m = await mountComponent(panels['profile-maps'], ctx(A));
   const rows = rowsOf(m.target);
-  check('maps sort by matches (de_mirage first) and show their stored cells: the stored win rate, not a win count', JSON.stringify(rows) === JSON.stringify([['de_mirage', '2', '1', '50%', '38.5', '0.70', '0.60', '0.30', '1.20'], ['de_cache', '1', '0', '0%', '0.0', '—', '—', '—', '—']]), JSON.stringify(rows));
-  // The zone cards: one per stored zone dim, its kills as the value and its deaths underneath.
-  const zoneCards = [...m.target.querySelectorAll('.prof-zones .stat-cell')].map((c) => [text(c.querySelector('.field-label')), text(c.querySelector('.stat-value')), text(c.querySelector('.prof-zone-deaths'))]);
-  check('zones: one card per stored zone, kills as the value and deaths beneath', JSON.stringify(zoneCards) === JSON.stringify([['A site', '14', 'Deaths 9'], ['B site', '6', 'Deaths 2']]), JSON.stringify(zoneCards));
+  check('maps sort by matches (de_mirage first) and show their stored cells: the stored win rate, no win count', JSON.stringify(rows) === JSON.stringify([['de_mirage', '2', '50%', '38.5', '0.70', '0.60', '0.30', '1.20'], ['de_cache', '1', '0%', '0.0', '—', '—', '—', '—']]), JSON.stringify(rows));
+  // The zone kills and deaths are counts: no zone cards.
+  check('no zone cards: the zone kills and deaths are counts and are not shown', m.target.querySelector('.prof-zones') === null && !/Zones/.test(text(m.target)), text(m.target).slice(0, 80));
   m.cleanup();
 }
 {
@@ -591,23 +590,24 @@ console.log('C. sides, maps and weapons: stored dim rows, zero shows as 0, NULL 
   };
   const weaponRows = (root) => [...root.querySelectorAll('tbody tr')].map((tr) => [...tr.children].map(pieOf));
   const rows = weaponRows(m.target);
-  check('weapons sort by kills; a NULL damage is the dash, the thousands group', JSON.stringify(rows.map((r) => r.slice(0, 4))) === JSON.stringify([['ak47', '30', '4,200', '12'], ['awp', '5', '—', '2']]), JSON.stringify(rows));
+  check('weapons: the top rows by the stored counts, showing the HS % and accuracy rates (a NULL accuracy is the dash)', JSON.stringify(rows.map((r) => r.slice(0, 3))) === JSON.stringify([['ak47', '24%', '40%'], ['awp', '10%', '—']]), JSON.stringify(rows.map((r) => r.slice(0, 3))));
   const heads = [...m.target.querySelectorAll('thead th')].map(text);
-  check('the hit-location groups from the catalog after HS: the body groups only, no Generic or Unknown', JSON.stringify(heads.slice(8)) === JSON.stringify(['Head', 'Chest', 'Stomach', 'Left arm', 'Right arm', 'Left leg', 'Right leg']), JSON.stringify(heads));
+  check('the hit-location groups from the catalog after HS %, Accuracy %: the body groups only, no Generic or Unknown', JSON.stringify(heads.slice(3)) === JSON.stringify(['Head', 'Chest', 'Stomach', 'Left arm', 'Right arm', 'Left leg', 'Right leg']), JSON.stringify(heads));
   check('no Generic or Unknown toggle is offered (the groups are not surfaced)', m.target.querySelector('button.hit-toggle') === null, String(m.target.querySelector('button.hit-toggle')));
-  check('every row has fifteen cells (weapon, seven metrics, seven groups)', rows.every((r) => r.length === 15), JSON.stringify(rows[0]));
-  check('the shot columns: HS % and shots, hits and accuracy (ak47 24%, 120, 50, 40%; awp accuracy NULL is the dash)', JSON.stringify(rows[0].slice(3, 8)) === JSON.stringify(['12', '24%', '120', '50', '40%']) && JSON.stringify(rows[1].slice(3, 8)) === JSON.stringify(['2', '10%', '30', '12', '—']), JSON.stringify(rows.map((r) => r.slice(3, 8))));
-  check('every hit-location share is a pie: one svg per share (the percent cells), its ring drawn', m.target.querySelectorAll('tbody svg.prof-pie').length === rows.flatMap((r) => r.slice(8)).filter((v) => v.endsWith('%')).length && m.target.querySelectorAll('tbody svg.prof-pie').length > 0 && m.target.querySelector('tbody svg.prof-pie circle.prof-pie-slice[stroke-dasharray]') !== null);
-
-  check('a hit-location cell is the stored share as a percent (ak47 Head 25%, Chest 75%)', rows[0][8] === '25%' && rows[0][9] === '75%', JSON.stringify(rows[0]));
-  check('a weapon with no row for a group is an empty circle, 0% (CR3-111: no dash for zeroes; awp has Head only: Head is 50%)', rows[1][8] === '50%' && rows[1].slice(9).every((c) => c === '0%'), JSON.stringify(rows[1]));
-  // XC-05: the header sort orders the chosen rows (headers: Weapon, Kills, Damage, HS, then the hit groups).
+  check('every row has ten cells (weapon, two rates, seven groups)', rows.every((r) => r.length === 10), JSON.stringify(rows[0]));
+  check('every hit-location share is a pie: one svg per share (the group cells), its ring drawn', m.target.querySelectorAll('tbody svg.prof-pie').length === rows.flatMap((r) => r.slice(3)).filter((v) => v.endsWith('%')).length && m.target.querySelectorAll('tbody svg.prof-pie').length > 0 && m.target.querySelector('tbody svg.prof-pie circle.prof-pie-slice[stroke-dasharray]') !== null);
+  check('a hit-location cell is the stored share as a percent (ak47 Head 25%, Chest 75%)', rows[0][3] === '25%' && rows[0][4] === '75%', JSON.stringify(rows[0]));
+  check('a weapon with no row for a group is an empty circle, 0% (CR3-111: no dash for zeroes; awp has Head only: Head is 50%)', rows[1][3] === '50%' && rows[1].slice(4).every((c) => c === '0%'), JSON.stringify(rows[1]));
+  // XC-05: the header sort orders the chosen rows (headers: Weapon, HS %, Accuracy %, then the hit groups).
   const weaponNames = () => rowsOf(m.target).map((r) => r[0]);
   const headSort = (i) => m.target.querySelectorAll('thead th')[i].getAttribute('aria-sort');
-  check('weapons: the default order is kills descending, and the Kills header says so', JSON.stringify(weaponNames()) === JSON.stringify(['ak47', 'awp']) && headSort(1) === 'descending' && headSort(0) === 'none');
+  check('weapons: the default order is the top-rows rule (kills descending, the counts are not shown), no header marked', JSON.stringify(weaponNames()) === JSON.stringify(['ak47', 'awp']) && headSort(0) === 'none' && headSort(1) === 'none');
   clickEl(m.target.querySelectorAll('thead th button')[1]);
   await tick();
-  check('weapons: a click on Kills flips it to ascending (awp, 5 kills, before ak47)', JSON.stringify(weaponNames()) === JSON.stringify(['awp', 'ak47']) && headSort(1) === 'ascending', JSON.stringify(weaponNames()));
+  check('weapons: a click on HS % sorts it descending (ak47 24% before awp 10%)', JSON.stringify(weaponNames()) === JSON.stringify(['ak47', 'awp']) && headSort(1) === 'descending', JSON.stringify(weaponNames()));
+  clickEl(m.target.querySelectorAll('thead th button')[1]);
+  await tick();
+  check('weapons: a second click on HS % flips it to ascending (awp before ak47)', JSON.stringify(weaponNames()) === JSON.stringify(['awp', 'ak47']) && headSort(1) === 'ascending', JSON.stringify(weaponNames()));
   clickEl(m.target.querySelectorAll('thead th button')[0]);
   await tick();
   check('weapons: a click on Weapon sorts the names descending (awp before ak47)', JSON.stringify(weaponNames()) === JSON.stringify(['awp', 'ak47']) && headSort(0) === 'descending', JSON.stringify(weaponNames()));
@@ -638,7 +638,7 @@ console.log('E. the context picks the player: another player gets their own rows
   // B's only side row is CT (99 rounds); A's rows (10 rounds) never show.
   const m = await mountComponent(panels['profile-sides'], ctx(B));
   const rows = rowsOf(m.target);
-  check('the same panel for player B shows B’s CT row only', JSON.stringify(rows) === JSON.stringify([['CT', '99', '—', '—', '—', '—', '—', '—', '—', '—']]), JSON.stringify(rows));
+  check('the same panel for player B shows B’s CT row only', JSON.stringify(rows) === JSON.stringify([['CT', '99', '—', '—', '—', '—', '—', '—', '—']]), JSON.stringify(rows));
   m.cleanup();
 }
 {
@@ -655,7 +655,7 @@ console.log('F. aim (P8): the aim_* values');
   check('the aim panel has no approximation notice and no All time text (CR3-110, CR3-161)', !text(m.target).includes("Engagements are approximated") && !/All time/.test(text(m.target)), text(m.target).slice(0, 160));
   check(
     'aim values show as cards: the stored value; a NULL is the dash',
-    JSON.stringify(rows) === JSON.stringify([['Engagements', '12'], ['Time to damage', '350 ms'], ['Time to kill', '—'], ['Time to first shot', '412 ms'], ['Crosshair placement (median)', '3.5°'], ['Crosshair placement (spread)', '1.8°'], ['Accuracy', '25%'], ['Head accuracy', '40%'], ['Spray accuracy', '—'], ['Spotted accuracy', '20%'], ['Spotted head accuracy', '10%'], ['Counter-strafing rate', '60%']]),
+    JSON.stringify(rows) === JSON.stringify([['Time to damage', '350 ms'], ['Time to kill', '—'], ['Time to first shot', '412 ms'], ['Crosshair placement (median)', '3.5°'], ['Crosshair placement (spread)', '1.8°'], ['Accuracy', '25%'], ['Head accuracy', '40%'], ['Spray accuracy', '—'], ['Spotted accuracy', '20%'], ['Spotted head accuracy', '10%'], ['Counter-strafing rate', '60%']]),
     JSON.stringify(rows),
   );
   // The by-weapon values: one row per weapon that has a time (awp has none, so no row); the cells carry the unit.
@@ -758,7 +758,7 @@ console.log('I2. matchups (PF-11): kills of, deaths to and K/D by opponent, on t
   await new Promise((r) => setTimeout(r, 0));
   const oppTable = m.target.querySelector('table');
   const oppRows = [...oppTable.querySelectorAll('tbody tr')].map((tr) => [...tr.children].map(text));
-  check('matchup rows: matches faced, kills of opponent, deaths to opponent, K/D, by opponent name', JSON.stringify(oppRows) === JSON.stringify([['fox', '3', '5', '2', '2.50'], ['gus', '2', '3', '6', '0.50']]), JSON.stringify(oppRows));
+  check('matchup rows: matches faced and K/D, by opponent name (the kill and death totals are not shown)', JSON.stringify(oppRows) === JSON.stringify([['fox', '3', '2.50'], ['gus', '2', '0.50']]), JSON.stringify(oppRows));
   m.cleanup();
 }
 
@@ -853,11 +853,9 @@ console.log('K. openings (P4) and clutches (P5): headline values, per-match rate
   const perMatch = m.target.querySelector('table');
   const headRows = [...m.target.querySelectorAll('.prof-cards .stat-cell')].map((c) => [text(c.querySelector('.field-label')), text(c.querySelector('.stat-value'))]);
   check(
-    'openings headline: opener wins 2, attempts 50%, deaths 25%, traded deaths 33.3% (the career rate and the count are the Career tiles, not repeated, PF-06), then the CT attempts 3 and the T attempts the dash',
+    'openings headline: the rates only, attempts 50%, deaths 25%, traded deaths 33.3% (the opener wins and the side counts are totals, not shown)',
     JSON.stringify(headRows) === JSON.stringify([
-      ['Opener wins', '2'],
       ['Opening attempts per round', '50%'], ['Opening deaths per round', '25%'], ['Traded opening death rate', '33.3%'],
-      ['Opening attempts, CT side', '3'], ['Opening deaths, CT side', '4'], ['Opening attempts, T side', '—'], ['Opening deaths, T side', '6'],
     ]),
     JSON.stringify(headRows),
   );
@@ -880,13 +878,13 @@ console.log('K. openings (P4) and clutches (P5): headline values, per-match rate
   check('clutches: the sizes are cards, the situation list is its own table (the career clutch count and win rate are the Career tiles, PF-06)', m.target.querySelectorAll('.prof-cards .stat-cell').length === 5 && m.target.querySelectorAll('table').length === 0);
   const sizeRows = [...m.target.querySelectorAll('.prof-cards .stat-cell')].map((c) => [text(c.querySelector('.field-label')), text(c.querySelector('.stat-value')), ...[...c.querySelectorAll('.prof-clutch-totals > span')].map(text)]);
   check(
-    'by size: one row per size 1v1 to 1v5, situations, losses and win rate from the fetched rows; a size with no row is the dash',
+    'by size: one row per size 1v1 to 1v5, the win rate and its situations (the denominator) from the fetched rows; a size with no row is the dash; no losses total',
     JSON.stringify(sizeRows) === JSON.stringify([
-      ['1v1', '57.1%', 'Situations 7', 'Losses 2'],
-      ['1v2', '33.3%', 'Situations 3', 'Losses 2'],
-      ['1v3', 'None in this window', 'Situations 0', 'Losses 0'],
-      ['1v4', '100%', 'Situations 1', 'Losses 0'],
-      ['1v5', '—', 'Situations —', 'Losses —'],
+      ['1v1', '57.1%', 'Situations 7'],
+      ['1v2', '33.3%', 'Situations 3'],
+      ['1v3', 'None in this window', 'Situations 0'],
+      ['1v4', '100%', 'Situations 1'],
+      ['1v5', '—', 'Situations —'],
     ]),
     JSON.stringify(sizeRows),
   );
@@ -949,18 +947,13 @@ console.log('L. utility (P7): grouped career values as cards, own format, the da
   check('utility: two groups, Effect then Mistakes; no Thrown group (CR3-112)', JSON.stringify(groups) === JSON.stringify(['Effect', 'Mistakes']), JSON.stringify(groups));
   const rows = cardsOf(m.target);
   check(
-    'utility cards: each value in its own format; a missing or NULL row is the dash; a real zero shows 0',
+    'utility cards: the rates and per-round values, each in its own format; a missing or NULL row is the dash; a real zero shows 0; no counts',
     JSON.stringify(rows) === JSON.stringify([
-      ['Flashes thrown', '40'],
       ['Flash success rate', '50%'],
       ['Enemies blinded per flash', '1.50'],
       ['Enemy blind time per flash', '0.75'],
-      ['Flash assists', '—'],
-      ['Blind kills', '2'],
       ['Utility damage per round', '—'],
       ['HE damage per HE', '12.5'],
-      ['Self-flashes', '3'],
-      ['Times flashed', '22'],
       ['Team flash rate', '0.00'],
       ['Unused utility per round', '$3'],
       ['Unused utility per death', '$45'],
@@ -974,8 +967,7 @@ console.log('L. utility (P7): grouped career values as cards, own format, the da
   const m = await mountComponent(panels['profile-utility'], ctx(B));
   await new Promise((r) => setTimeout(r, 0));
   const rows = cardsOf(m.target);
-  const flashes = rows.find((r) => r[0] === 'Flashes thrown');
-  check('utility for another player: their own flashes thrown, and no value of A', flashes && flashes[1] === '99' && rows.filter((r) => r[1] !== '—').length === 1, JSON.stringify(rows));
+  check('utility for another player: the rates are the dash (B has only a count, which is not shown), and no value of A', rows.length === 8 && rows.every((r) => r[1] === '—'), JSON.stringify(rows));
   m.cleanup();
 }
 
@@ -986,15 +978,12 @@ console.log('T. trades (CR-121): the career trade rate and involvement as cards,
   await new Promise((r) => setTimeout(r, 0));
   check('trades: the heading is Trades, with no All time text (CR3-161)', m.target.querySelector('h2')?.textContent.trim() === 'Trades' && !/All time/.test(text(m.target)), text(m.target).slice(0, 80));
   check(
-    'trades cards: the career trade rate, involvement, and the career trade counts and rates, the stored values; a NULL rate is the dash',
+    'trades cards: the career trade rates and involvement, the trade opportunities as the denominator; the counts are not shown; a NULL rate is the dash',
     JSON.stringify(cardsOf(m.target)) === JSON.stringify([
       ['Trade rate', '50%'],
       ['Trade involvement per round', '0.80'],
       ['Trade opportunities', '40'],
-      ['Trade kills', '12'],
       ['Trade attempt rate', '60%'],
-      ['Traded deaths', '5'],
-      ['Untraded deaths', '7'],
       ['Traded-death rate', '—'],
     ]),
     JSON.stringify(cardsOf(m.target)),
@@ -1019,8 +1008,6 @@ console.log('S. style (P3): frequencies and shares, own format, the dash for an 
       ['Damage share', '50%'],
       ['Assist share', '0%'],
       ['Kill conversion %', '30%'],
-      ['Damage no kill', '800'],
-      ['Assist rounds', '40'],
     ]),
     JSON.stringify(rows),
   );
@@ -1032,7 +1019,7 @@ console.log('S. style (P3): frequencies and shares, own format, the dash for an 
   const rows = [...m.target.querySelectorAll('.prof-cards .stat-cell')].map((c) => [text(c.querySelector('.field-label')), text(c.querySelector('.stat-value'))]);
   check(
     'style for another player: their own values, the dash where they have no row, and none of A’s values',
-    JSON.stringify(rows.map((r) => r[1])) === JSON.stringify(['—', '2.00', '60%', '70%', '10%', '—', '—', '—']) && !JSON.stringify(rows).includes('50%') && !JSON.stringify(rows).includes('30%'),
+    JSON.stringify(rows.map((r) => r[1])) === JSON.stringify(['—', '2.00', '60%', '70%', '10%', '—']) && !JSON.stringify(rows).includes('50%') && !JSON.stringify(rows).includes('30%'),
     JSON.stringify(rows),
   );
   m.cleanup();
@@ -1044,7 +1031,7 @@ console.log('N. style all time: no baseline column, no basis text, the stored va
   const m = await mountComponent(panels['profile-style'], ctx(A));
   await new Promise((r) => setTimeout(r, 0));
   check('style all time: no baseline or basis text and no basis line (the stored values only)', !/baseline|Per round|Share of own|Share of team/.test(text(m.target)) && !/All time/.test(text(m.target)) && !m.target.querySelector('.prof-basis'), text(m.target).slice(0, 160));
-  check('style is cards, not a table: no table, eight cards (the kill-after-death share is gone)', m.target.querySelectorAll('table').length === 0 && m.target.querySelectorAll('.prof-cards .stat-cell').length === 8 && !/Kill-after-death/.test(text(m.target)), String(m.target.querySelectorAll('.prof-cards .stat-cell').length));
+  check('style is cards, not a table: no table, six cards (no damage or assist-round totals)', m.target.querySelectorAll('table').length === 0 && m.target.querySelectorAll('.prof-cards .stat-cell').length === 6 && !/Kill-after-death/.test(text(m.target)), String(m.target.querySelectorAll('.prof-cards .stat-cell').length));
   m.cleanup();
 }
 

@@ -1,9 +1,9 @@
 <script>
-  import { fmtInt, fmtPercent, S } from 'spectra/helpers';
+  import { fmtPercent, S } from 'spectra/helpers';
   import { EmptyTableRow, MetricCell, MetricTd } from 'spectra/helpers';
   import { splitTable, sortRows, toggleSortStack, SortTh } from 'spectra/helpers';
-  // Weapons (builtin profile panel): kills, damage, headshots and the hit-location
-  // share per weapon, each cell one stored partitioned read for the context's player
+  // Weapons (builtin profile panel): the headshot and accuracy rates and the hit-location
+  // share per weapon (the kill, damage, shot and hit counts pick the top rows and are not shown), each cell one stored partitioned read for the context's player
   // (the dim is the weapon; the hit-location dim is "weapon · hitgroup"). The top
   // rows are chosen by kills, then damage, then name (DEFAULT_SORT); the header
   // sort (the shared rule, toggleSortStack) orders those rows. Weapon damage is a
@@ -14,7 +14,7 @@
   let { spectra, context } = $props();
   const steamId = $derived(context.steamId);
 
-  // The count and share columns, in column order; the percent ones are already scaled.
+  // The metrics read for the weapon rows. Only the rates are shown; the counts pick the top rows.
   const SEEDS = [
     'weapon_kills',
     'weapon_damage',
@@ -24,23 +24,17 @@
     'weapon_hits',
     'weapon_accuracy',
   ];
-  const PERCENT = new Set(['weapon_hs_pct', 'weapon_accuracy']);
+  const SHOWN = ['weapon_hs_pct', 'weapon_accuracy'];
   const LABEL = {
-    weapon_kills: S.profiles.thKills,
-    weapon_damage: S.profiles.thDamage,
-    weapon_headshots: S.profiles.colHsHead,
     weapon_hs_pct: S.profiles.thHsPct,
-    weapon_shots: S.profiles.thShots,
-    weapon_hits: S.profiles.thHits,
     weapon_accuracy: S.profiles.thAccuracy,
   };
-  const cellFormat = (name) => (PERCENT.has(name) ? fmtPercent : fmtInt);
   const HIT = 'weapon_hit_location';
   const TOP = 8;
   // The stored body hit groups as columns: [stored name, catalog label]. The Generic and
   // Unknown groups are not surfaced.
   const HIT_GROUPS = S.profiles.hitGroupOrder.split(',').map((g) => [g, S.profiles[`hit${g}`]]);
-  const COLSPAN = 1 + SEEDS.length + HIT_GROUPS.length;
+  const COLSPAN = 1 + SHOWN.length + HIT_GROUPS.length;
 
   const table = splitTable(() => ({ spectra, steamId, seeds: [...SEEDS, HIT] }));
   const sweep = table.sweep;
@@ -116,7 +110,7 @@
       <thead>
         <tr>
           <SortTh label={S.profiles.thWeapon} ariaSort={ariaSort('weapon')} active={sortKey === 'weapon'} desc={sortDesc} onclick={() => onSort('weapon')} />
-          {#each SEEDS as name (name)}
+          {#each SHOWN as name (name)}
             <SortTh label={LABEL[name]} cls="num" title={defs.get(name)?.doc} ariaSort={ariaSort(name)} active={sortKey === name} desc={sortDesc} onclick={() => onSort(name)} />
           {/each}
           {#each HIT_GROUPS as [group, label] (group)}
@@ -128,9 +122,9 @@
         {#each weapons as w (w)}
           <tr>
             <td class="mono">{w}</td>
-            {#each SEEDS as name (name)}
+            {#each SHOWN as name (name)}
               {@const p = cellFor(name, w)}
-              <MetricTd pres={p} format={cellFormat(name)} chip={sweep.chip(defs.get(name))} />
+              <MetricTd pres={p} format={fmtPercent} chip={sweep.chip(defs.get(name))} />
             {/each}
             {#each HIT_GROUPS as [group, label] (group)}
               {@const dim = hitDims.get(w)?.get(group) ?? ''}
