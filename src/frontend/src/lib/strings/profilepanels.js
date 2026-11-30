@@ -30,8 +30,6 @@ export const profilePanels = {
   recordDateTitle: 'When the match was imported',
   // P4 openings (DESIGN 5.8): the headline table and the per-match rates.
   openingsHeading: 'Openings',
-  thOpeningMetric: 'Metric',
-  thOpeningValue: 'Value',
   openingAttemptsSide: 'Opening attempts, {side} side',
   openingsByMatchHeading: 'Openings by match',
   thOpeningMatch: 'Match',
@@ -68,9 +66,6 @@ export const profilePanels = {
   utilityMistakesGroup: 'Mistakes',
   // P3 style (DESIGN 5.7): the frequencies per round and the shares of a stated total.
   styleHeading: 'Style',
-  thStyleMetric: 'Metric',
-  thStyleValue: 'Value',
-  thStyleBasis: 'Basis',
   styleFrequencyGroup: 'Frequencies',
   styleShareGroup: 'Shares',
   // P6 economy (DESIGN 5.10): the round win rate by buy class, in the class order save, pistol, eco, force, full.
@@ -78,5 +73,4 @@ export const profilePanels = {
   thEconClass: 'Buy class',
   thEconWinRate: 'Round win %',
   thEconRounds: 'Rounds',
-  thEconAvgEquip: 'Average equipment',
 };

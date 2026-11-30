@@ -108,16 +108,10 @@ export const match = {
   // Builtin Match panels (builtins/match/Match*.svelte, ruling 46): the panel names the
   // builtin list shows, the overview's identity cards, the rosters, the
   // scoreboard's column heads and the rounds table's round column.
-  panelOverviewLabel: 'Match overview cards',
   panelScoreboardLabel: 'Match scoreboard',
   panelRoundsLabel: 'Match rounds',
   panelDetailsLabel: 'Match details',
   panelFactsLabel: 'Match voice and demo copy',
-  cardTopFragger: 'Top fragger',
-  cardBestAdr: 'Best ADR',
-  cardMostUtil: 'Most util',
-  cardEntryOpens: 'Entry opens',
-  cardMostMvps: 'Most MVPs',
   summaryTopHead: 'Top players',
   summaryTeam1: 'Team 1',
   summaryTeam2: 'Team 2',
