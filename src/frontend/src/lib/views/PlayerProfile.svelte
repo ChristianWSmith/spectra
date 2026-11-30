@@ -24,7 +24,7 @@
   // The six named tabs (R1, PF-02). The tab is the route's `tab` query key; an
   // unknown or absent value is the Overview. The scope controls and the comparison
   // live on Overview (the scoped Career panel is there); the tabs whose panels
-  // follow the scope say so in a note (PF-03, R15).
+  // use the scope say so in a note (PF-03, R15; R-SCOPE: only the scoped panels).
   const PROFILE_TABS = [
     { key: 'overview', label: S.profiles.tabOverview },
     { key: 'combat', label: S.profiles.tabCombat },

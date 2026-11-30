@@ -104,10 +104,10 @@
       { id: 'clutches', label: S.combat.clutchesHeading },
     ],
     [TAB.utility]: [
-      { id: 'log', label: S.utility.panelLog },
+      { id: 'summary', label: S.utility.panelSummary },
       { id: 'damage', label: S.utility.panelDamage },
       { id: 'blind', label: S.utility.panelBlind },
-      { id: 'summary', label: S.utility.panelSummary },
+      { id: 'log', label: S.utility.panelLog },
     ],
     [TAB.positioning]: [
       { id: 'positioning', label: S.match.positionHeading },

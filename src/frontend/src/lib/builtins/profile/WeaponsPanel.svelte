@@ -1,4 +1,5 @@
 <script>
+  import { ProfileBasis } from 'spectra/helpers';
   import { fmtInt, fmtPercent, S } from 'spectra/helpers';
   import { EmptyTableRow } from 'spectra/helpers';
   import { splitTable, sortRows, toggleSortStack, SortTh } from 'spectra/helpers';
@@ -94,6 +95,7 @@
 
 <div>
   <h2>{S.profiles.weaponsPrefix}<span class="muted">{S.profiles.topPrefix}{weapons.length})</span></h2>
+  <ProfileBasis />
   <div class="table-scroll">
     <table class="data-table">
       <thead>

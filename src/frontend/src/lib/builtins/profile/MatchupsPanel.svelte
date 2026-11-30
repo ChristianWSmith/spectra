@@ -1,4 +1,5 @@
 <script>
+  import { ProfileBasis } from 'spectra/helpers';
   import { S, DASH, fmtMetric, fmtPercent, compareAsc, listPlayers, listedPlayers, loadThen, whileCurrent, splitTable, dimsOf, EmptyTableRow, MetricTd } from 'spectra/helpers';
   // Matchups (builtin profile panel, DESIGN 5.15 P11, split from the Teammates panel
   // by PF-11): kills, deaths and K/D by opponent. Every number is a stored metric read
@@ -50,6 +51,7 @@
 
 <div>
   <h2>{S.profilePanels.matchupsHeading}</h2>
+  <ProfileBasis />
   <div class="table-scroll">
     <table class="data-table">
       <thead>

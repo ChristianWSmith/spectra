@@ -1,4 +1,5 @@
 <script>
+  import { ProfileBasis } from 'spectra/helpers';
   import { S, fmtInt, fmtMoney, fmtPercent, splitTable, MetricTd } from 'spectra/helpers';
   // Economy (builtin profile panel, DESIGN 5.10 P6). Per buy class for the context's player,
   // in the class order save, pistol, eco, force, full: the round win rate (buy_class_win_rate),
@@ -28,6 +29,7 @@
 
 <div class="prof-economy">
   <h2>{S.profilePanels.economyHeading}</h2>
+  <ProfileBasis />
   <div class="table-scroll">
     <table class="data-table">
       <thead>

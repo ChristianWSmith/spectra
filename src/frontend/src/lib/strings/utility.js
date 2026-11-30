@@ -35,7 +35,8 @@ export const utility = {
   flashTitle: 'total blind time from this team\'s flashes, by thrower team',
   inferredTitle: 'calculated from the demo\'s blind events',
   badgeInferred: 'inferred',
-  // The consolidated throw log (C7): ONE card at the bottom carrying the
+  // The consolidated throw log (C7): ONE card, last in the Utility view (after the
+  // summary and the damage and blind bars; the sub-tab order follows it), carrying the
   // filters, the live count and the ONE round selector. The selector
   // PRESELECTS the first round with throws (the owner's Q1 answer — the
   // log opens compact, C7's spirit) and also offers "All rounds".

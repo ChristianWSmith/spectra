@@ -1,4 +1,5 @@
 <script>
+  import { ProfileBasis } from 'spectra/helpers';
   import { S, fmtMetric, fmtPercent, splitTable, MetricTd, loadThen, whileCurrent, getProfileScope, activeProfileScope, baselineBasis, formatCellDelta, deltaTone, displayScale } from 'spectra/helpers';
   // Style (builtin profile panel, DESIGN 5.7 P3). The career style metrics (profile scope)
   // for the context's player, in the DESIGN's two groups: frequencies per round, and shares
@@ -85,6 +86,7 @@
 
 <div class="prof-style">
   <h2>{S.profilePanels.styleHeading}</h2>
+  <ProfileBasis scoped />
   <div class="table-scroll">
     <table class="data-table">
       <thead>

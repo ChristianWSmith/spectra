@@ -1,4 +1,5 @@
 <script>
+  import { ProfileBasis } from 'spectra/helpers';
   import { S, DASH, fmtDate, fmtMetric, MetricCell, getMatch, loadProfile, loadThen, whileCurrent, splitTable, readCell, openMatch } from 'spectra/helpers';
   // Records (builtin profile panel, DESIGN 5.17 P13): the five all-time record metrics
   // for the context's player, one card each. The holder is the player the profile
@@ -64,6 +65,7 @@
 
 <div>
   <h2>{S.profilePanels.recordsHeading}</h2>
+  <ProfileBasis />
   <p class="muted prof-records-holder">{S.fill(S.profilePanels.heldBy, { name: holder || DASH })}</p>
   <ul class="prof-records">
     {#each RECORDS as name (name)}

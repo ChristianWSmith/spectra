@@ -13,7 +13,10 @@ export const profiles = {
   tabRounds: 'Rounds',
   tabPlaystyle: 'Playstyle and team',
   tabMatches: 'Matches',
-  tabScopeNote: 'Values on this tab follow the scope set on Overview: {basis}',
+  tabScopeNote: 'Only panels with a match window use scope. Comparison: {basis}',
+  // Panel basis lines (R-SCOPE): stored all-time values, or the most recent matches the panel lists.
+  basisAllTime: 'All time',
+  basisRecent: 'Most recent 100 matches',
   subtitle: 'Every player in the library — click a row for their profile.',
   playerSuffix: ' player',
   retry: 'Retry',
