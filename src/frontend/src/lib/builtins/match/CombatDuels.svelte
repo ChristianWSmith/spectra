@@ -1,7 +1,7 @@
 <script>
   import { ProfileLink } from 'spectra/helpers';
   import { namesOf, rosterOf, whileCurrent, S, fmtMetric, sideSwitchesOf, isSteam } from 'spectra/helpers';
-  import { readFrameBase, sideClassOf, readUnit, readDimUnit, dimPres, matchPres, cellText, STATE_WORD, MetricTd, DASH } from 'spectra/helpers';
+  import { readFrameBase, sideClassOf, teamClass, readUnit, readDimUnit, dimPres, matchPres, cellText, STATE_WORD, MetricTd, DASH } from 'spectra/helpers';
 
   // Combat · Openings and Duels (M6, DESIGN 6.8; CR-052, CR-050). Two sub-tabs, one panel each. The openings
   // table: one row per player, with the stored opening attempt, success, death and traded-death rates, the
@@ -119,6 +119,18 @@
 
   // The team name of a side, or a dash for a player with no side.
   const teamOf = (side) => (side === 'ct' ? data.teams.ct : side === 't' ? data.teams.t : DASH);
+
+  // The duel grid's team blocks (CT, T, no side), each named by its team in a header row, as the Trades
+  // table. Rows and columns keep the players' order, which is already by side then name.
+  const TEAM_SIDES = ['ct', 't'];
+  const blocks = $derived(
+    data
+      ? [...TEAM_SIDES, ''].map((side) => ({
+          side,
+          rows: data.players.filter((p) => (side === '' ? !TEAM_SIDES.includes(p.side) : p.side === side)),
+        })).filter((b) => b.rows.length > 0)
+      : [],
+  );
 </script>
 
 {#if sub === 'openings'}
@@ -200,30 +212,47 @@
           <tr>
             <th scope="col">{g.corner}</th>
             {#each data.players as c (c.steam)}
-              <th scope="col" class="num">{c.name}</th>
+              <th scope="col" class={teamClass(c.side)}>
+                {#if isSteam(c.steam)}
+                  <ProfileLink steam={c.steam} name={c.name} nav={spectra.navigate} variant="name-link" cls={teamClass(c.side)} />
+                {:else}
+                  {c.name}
+                {/if}
+              </th>
             {/each}
             {#if rowTu}
               <th scope="col" class="num">{g.rowLabel}</th>
             {/if}
           </tr>
         </thead>
-        <tbody>
-          {#each data.players as r (r.steam)}
-            <tr>
-              <th scope="row">{r.name}</th>
-              {#each data.players as c (c.steam)}
-                {#if c.steam === r.steam}
-                  <td class="num diag"></td>
-                {:else}
-                  <MetricTd pres={dimPres(u, r.steam, c.steam)} format={(v) => fmtMetric(v, g.format)} words={STATE_WORD} title={u.error} />
-                {/if}
-              {/each}
-              {#if rowTu}
-                <MetricTd pres={matchPres(rowTu, r.steam)} format={(v) => fmtMetric(v, 'int')} words={STATE_WORD} title={rowTu.error} />
-              {/if}
+        {#each blocks as b (b.side)}
+          <tbody class="team-block">
+            <tr class="team-head">
+              <th class={teamClass(b.side)} colspan={data.players.length + 1 + (rowTu ? 1 : 0)} scope="colgroup">{b.side === '' ? S.match.rosterOther : teamOf(b.side)}</th>
             </tr>
-          {/each}
-        </tbody>
+            {#each b.rows as r (r.steam)}
+              <tr>
+                <th scope="row" class="name-cell {teamClass(r.side)}">
+                  {#if isSteam(r.steam)}
+                    <ProfileLink steam={r.steam} name={r.name} nav={spectra.navigate} variant="name-link" cls={teamClass(r.side)} />
+                  {:else}
+                    {r.name}
+                  {/if}
+                </th>
+                {#each data.players as c (c.steam)}
+                  {#if c.steam === r.steam}
+                    <td class="num diag"></td>
+                  {:else}
+                    <MetricTd pres={dimPres(u, r.steam, c.steam)} format={(v) => fmtMetric(v, g.format)} words={STATE_WORD} title={u.error} />
+                  {/if}
+                {/each}
+                {#if rowTu}
+                  <MetricTd pres={matchPres(rowTu, r.steam)} format={(v) => fmtMetric(v, 'int')} words={STATE_WORD} title={rowTu.error} />
+                {/if}
+              </tr>
+            {/each}
+          </tbody>
+        {/each}
         {#if colTu}
           <tfoot>
             <tr class="matrix-foot">
