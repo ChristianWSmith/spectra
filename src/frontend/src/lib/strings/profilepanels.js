@@ -6,11 +6,11 @@
 export const profilePanels = {
   teammatesHeading: 'Teammates',
   thTeammate: 'Teammate',
-  thWinWith: 'Round win % with',
-  thWinWithout: 'Round win % without',
+  thWinWith: 'Round win rate with',
+  thWinWithout: 'Round win rate without',
   thWinDiff: 'With minus without',
   thMatchesTogether: 'Matches together',
-  diffTitle: 'Round win % with minus without, in percentage points',
+  diffTitle: 'Round win rate with minus without, in percentage points',
   diffUnit: 'pts',
   noTeammates: 'No teammates yet.',
   matchupsHeading: 'Matchups',
@@ -83,7 +83,7 @@ export const profilePanels = {
   // P6 economy (DESIGN 5.10): the round win rate by buy class, in the class order save, pistol, eco, force, full.
   economyHeading: 'Round results by buy class',
   thEconClass: 'Buy class',
-  thEconWinRate: 'Round win %',
+  thEconWinRate: 'Round win rate',
   thEconRounds: 'Rounds',
   thEconAvgEquip: 'Average equipment',
 };

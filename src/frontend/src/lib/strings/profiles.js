@@ -53,7 +53,7 @@ export const profiles = {
   sidesHeading: 'Sides',
   thSide: 'Side',
   thRounds: 'Rounds',
-  thWinPct: 'Win%',
+  thWinPct: 'Win rate',
   thKast: 'KAST',
   noSides: 'No CT/T breakdown yet.',
   mapsHeading: 'Maps',
