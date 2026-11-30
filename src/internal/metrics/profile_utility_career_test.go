@@ -20,6 +20,7 @@ import (
 //
 //	career_flash_success_rate          F 2 / 10 = 0.2     M NULL (no flashes)
 //	career_enemies_blinded_per_flash   F 4 / 10 = 0.4     M NULL
+//	career_team_flash_rate             F 1 / 10 = 0.1     M NULL
 //	career_enemy_blind_time_per_flash  F 15270 ms / 1000 / 10 = 1.527   M NULL
 //	career_blind_kills                 F 2               M 0
 //	career_flash_assists               F 3               M 0
@@ -53,6 +54,8 @@ func TestProfileUtilityCareerKnownAnswer(t *testing.T) {
 			utilSubject+"|", 0.2, utilMate+"|", nil)},
 		{"career_enemies_blinded_per_flash", clutchDims(
 			utilSubject+"|", 0.4, utilMate+"|", nil)},
+		{"career_team_flash_rate", clutchDims(
+			utilSubject+"|", 0.1, utilMate+"|", nil)},
 		{"career_enemy_blind_time_per_flash", clutchDims(
 			utilSubject+"|", 1.527, utilMate+"|", nil)},
 		{"career_blind_kills", clutchDims(utilSubject+"|", 2, utilMate+"|", 0)},

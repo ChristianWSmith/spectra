@@ -284,6 +284,36 @@ var builtinSeed = []struct {
 		rows:           8, wantValues: []float64{1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0}, wantLabels: eightLabels,
 	},
 	{
+		name: "career_trade_opps", expr: "SELECT :steam_id AS subject_key, '' AS dim, (SELECT CASE WHEN COUNT(*) = COUNT(value) THEN SUM(value) END FROM metric('match_trade_opps')) AS value WHERE EXISTS (SELECT 1 FROM metric('match_trade_opps'))",
+		scope: "profile", format: "int", shortName: "",
+		interpretation: "career trade metric (corpus values pinned by the known-answer test)",
+		rows:           8, wantValues: []float64{30, 60, 90, 120, 150, 180, 0, 0}, wantLabels: eightLabels,
+	},
+	{
+		name: "career_trade_kills", expr: "SELECT :steam_id AS subject_key, '' AS dim, (SELECT CASE WHEN COUNT(*) = COUNT(value) THEN SUM(value) END FROM metric('trade_kills')) AS value WHERE EXISTS (SELECT 1 FROM metric('trade_kills'))",
+		scope: "profile", format: "int", shortName: "",
+		interpretation: "career trade metric (corpus values pinned by the known-answer test)",
+		rows:           8, wantValues: []float64{3, 6, 9, 12, 15, 18, 21, 24}, wantLabels: eightLabels,
+	},
+	{
+		name: "career_trade_attempt_rate", expr: "SELECT :steam_id AS subject_key, '' AS dim, 1.0 * (SELECT CASE WHEN COUNT(*) = COUNT(value) THEN SUM(value) END FROM metric('trade_attempts')) / NULLIF((SELECT CASE WHEN COUNT(*) = COUNT(value) THEN SUM(value) END FROM metric('match_trade_opps')), 0) AS value WHERE EXISTS (SELECT 1 FROM metric('trade_attempts'))",
+		scope: "profile", format: "percent", shortName: "",
+		interpretation: "career trade metric (corpus values pinned by the known-answer test)",
+		rows:           8, wantValues: []float64{0.1, 0.1, 0.1, 0.1, 0.1, 0.1, math.NaN(), math.NaN()}, wantLabels: eightLabels,
+	},
+	{
+		name: "career_traded_deaths", expr: "SELECT :steam_id AS subject_key, '' AS dim, (SELECT CASE WHEN COUNT(*) = COUNT(value) THEN SUM(value) END FROM metric('traded_deaths')) AS value WHERE EXISTS (SELECT 1 FROM metric('traded_deaths'))",
+		scope: "profile", format: "int", shortName: "",
+		interpretation: "career trade metric (corpus values pinned by the known-answer test)",
+		rows:           8, wantValues: []float64{3, 6, 9, 12, 15, 18, 0, 0}, wantLabels: eightLabels,
+	},
+	{
+		name: "career_trade_rate_deaths", expr: "SELECT :steam_id AS subject_key, '' AS dim, 1.0 * (SELECT CASE WHEN COUNT(*) = COUNT(value) THEN SUM(value) END FROM metric('traded_deaths')) / NULLIF((SELECT CASE WHEN COUNT(*) = COUNT(value) THEN SUM(value) END FROM metric('match_trade_mate_deaths')), 0) AS value WHERE EXISTS (SELECT 1 FROM metric('traded_deaths'))",
+		scope: "profile", format: "percent", shortName: "",
+		interpretation: "career trade metric (corpus values pinned by the known-answer test)",
+		rows:           8, wantValues: []float64{0.5, 0.5, 0.5, 0.5, 0.5, 0.5, math.NaN(), math.NaN()}, wantLabels: eightLabels,
+	},
+	{
 		// D9: byte-identical expr to trade_rate at PROFILE scope — the
 		// cross-scope ref ban forbids referencing the match seed, so the
 		// join recomputes from the sources; same numbers here.
@@ -1284,6 +1314,12 @@ var builtinSeed = []struct {
 		rows:           8, wantAll: 0,
 	},
 	{
+		name: "career_team_flash_rate", expr: "SELECT :steam_id AS subject_key, '' AS dim, 1.0 * (SELECT CASE WHEN COUNT(*) = COUNT(value) THEN SUM(value) END FROM metric('team_flashes')) / NULLIF((SELECT CASE WHEN COUNT(*) = COUNT(value) THEN SUM(value) END FROM metric('flashes_thrown')), 0) AS value WHERE EXISTS (SELECT 1 FROM metric('flashes_thrown'))",
+		scope: "profile", format: "float2", shortName: "",
+		interpretation: "0 for each of the eight humans",
+		rows:           8, wantAll: 0,
+	},
+	{
 		name: "career_enemies_blinded_per_flash", expr: "SELECT :steam_id AS subject_key, '' AS dim, 1.0 * (SELECT CASE WHEN COUNT(*) = COUNT(value) THEN SUM(value) END FROM metric('match_enemies_blinded')) / NULLIF((SELECT CASE WHEN COUNT(*) = COUNT(value) THEN SUM(value) END FROM metric('flashes_thrown')), 0) AS value WHERE EXISTS (SELECT 1 FROM metric('flashes_thrown'))",
 		scope: "profile", format: "float2", shortName: "",
 		interpretation: "0 for each of the eight humans",
@@ -1419,6 +1455,12 @@ var builtinSeed = []struct {
 		scope: "match", partition: "", format: "int", shortName: "",
 		interpretation: "Per player per match: won (1 win, 0 otherwise). Input of the career Win % and Matches.",
 		rows:           0,
+	},
+	{
+		name: "match_trade_mate_deaths", expr: "SELECT ps.steam_id AS subject_key, '' AS dim, COALESCE(mto.mate_deaths, 0) AS value FROM player_stats ps LEFT JOIN match_trade_opps mto ON mto.match_id = ps.match_id AND mto.steam_id = ps.steam_id WHERE ps.match_id = :match_id AND ps.steam_id <> '' AND NOT is_bot_key(ps.steam_id)",
+		scope: "match", partition: "", format: "int", shortName: "",
+		interpretation: "per player per match: the deaths with a living teammate (match_trade_opps.mate_deaths, 0 with no row)",
+		rows:           8, wantAll: 0,
 	},
 	{
 		name: "match_trade_opps", expr: "SELECT ps.steam_id AS subject_key, '' AS dim, COALESCE(mto.opps, 0) AS value FROM player_stats ps LEFT JOIN match_trade_opps mto ON mto.match_id = ps.match_id AND mto.steam_id = ps.steam_id WHERE ps.match_id = :match_id AND ps.steam_id <> '' AND NOT is_bot_key(ps.steam_id)",
@@ -1970,6 +2012,28 @@ var builtinSeed = []struct {
 		scope: "profile", format: "percent", shortName: "",
 		interpretation: "hits ÷ shots inside bursts of at least 4 shots under 1 s apart, NULL with no burst shots",
 		rows:           8, wantAll: math.NaN(),
+	},
+	{
+		name: "aim_spotted_accuracy", expr: `WITH sph AS (SELECT e.match_id AS match_id, e.tick AS tick, e.hitgroup AS hitgroup FROM events AS e LEFT JOIN round_player_sides sa ON sa.match_id = e.match_id AND sa.round = e.round AND sa.steam_id = e.attacker LEFT JOIN round_player_sides sv ON sv.match_id = e.match_id AND sv.round = e.round AND sv.steam_id = e.victim WHERE e.attacker = :steam_id AND e.attacker <> '' AND e.kind = 'damage' AND e.post_match = 0 AND e.victim <> '' AND e.attacker <> e.victim AND e.weapon NOT IN ('HE Grenade', 'Flashbang', 'Smoke Grenade', 'Molotov', 'Incendiary Grenade', 'Decoy Grenade') AND NOT (COALESCE(sa.side, '') <> '' AND sa.side = sv.side) AND EXISTS (SELECT 1 FROM encounters AS en WHERE en.match_id = e.match_id AND en.round = e.round AND en.shooter = e.attacker AND e.tick BETWEEN en.start_tick AND en.end_tick)), sps AS (SELECT e.match_id AS match_id FROM events AS e WHERE e.attacker = :steam_id AND e.kind = 'weapon_fire' AND e.post_match = 0 AND e.weapon NOT IN ('HE Grenade', 'Flashbang', 'Smoke Grenade', 'Molotov', 'Incendiary Grenade', 'Decoy Grenade') AND EXISTS (SELECT 1 FROM encounters AS en WHERE en.match_id = e.match_id AND en.round = e.round AND en.shooter = e.attacker AND e.tick BETWEEN en.start_tick AND en.end_tick)), h AS (SELECT COUNT(*) AS n FROM sph), s AS (SELECT COUNT(*) AS n FROM sps) SELECT :steam_id AS subject_key, '' AS dim, CASE WHEN (SELECT n FROM s) > 0 THEN 1.0 * (SELECT n FROM h) / (SELECT n FROM s) END AS value`,
+		scope: "profile", format: "percent", shortName: "",
+		interpretation: "Spotted accuracy: counted weapon hits inside the player's encounter windows over weapon shots fired inside them, per player",
+		rows:           8, wantAll: math.NaN(),
+	},
+	{
+		name: "aim_spotted_head_accuracy", expr: `WITH sph AS (SELECT e.match_id AS match_id, e.tick AS tick, e.hitgroup AS hitgroup FROM events AS e LEFT JOIN round_player_sides sa ON sa.match_id = e.match_id AND sa.round = e.round AND sa.steam_id = e.attacker LEFT JOIN round_player_sides sv ON sv.match_id = e.match_id AND sv.round = e.round AND sv.steam_id = e.victim WHERE e.attacker = :steam_id AND e.attacker <> '' AND e.kind = 'damage' AND e.post_match = 0 AND e.victim <> '' AND e.attacker <> e.victim AND e.weapon NOT IN ('HE Grenade', 'Flashbang', 'Smoke Grenade', 'Molotov', 'Incendiary Grenade', 'Decoy Grenade') AND NOT (COALESCE(sa.side, '') <> '' AND sa.side = sv.side) AND EXISTS (SELECT 1 FROM encounters AS en WHERE en.match_id = e.match_id AND en.round = e.round AND en.shooter = e.attacker AND e.tick BETWEEN en.start_tick AND en.end_tick)), sps AS (SELECT e.match_id AS match_id FROM events AS e WHERE e.attacker = :steam_id AND e.kind = 'weapon_fire' AND e.post_match = 0 AND e.weapon NOT IN ('HE Grenade', 'Flashbang', 'Smoke Grenade', 'Molotov', 'Incendiary Grenade', 'Decoy Grenade') AND EXISTS (SELECT 1 FROM encounters AS en WHERE en.match_id = e.match_id AND en.round = e.round AND en.shooter = e.attacker AND e.tick BETWEEN en.start_tick AND en.end_tick)), h AS (SELECT SUM(CASE WHEN LOWER(sph.hitgroup) = 'head' THEN 1 ELSE 0 END) AS hs FROM sph), s AS (SELECT COUNT(*) AS n FROM sps) SELECT :steam_id AS subject_key, '' AS dim, CASE WHEN (SELECT n FROM s) > 0 THEN 1.0 * COALESCE((SELECT hs FROM h), 0) / (SELECT n FROM s) END AS value`,
+		scope: "profile", format: "percent", shortName: "",
+		interpretation: "Spotted head accuracy: headshot hits inside the player's encounter windows over weapon shots fired inside them, per player",
+		rows:           8, wantAll: math.NaN(),
+	},
+	{
+		name: "match_aim_spotted_accuracy", expr: `WITH sph AS (SELECT e.attacker AS sh, e.match_id AS match_id, e.tick AS tick, e.hitgroup AS hitgroup FROM events AS e LEFT JOIN round_player_sides sa ON sa.match_id = e.match_id AND sa.round = e.round AND sa.steam_id = e.attacker LEFT JOIN round_player_sides sv ON sv.match_id = e.match_id AND sv.round = e.round AND sv.steam_id = e.victim WHERE e.match_id = :match_id AND e.attacker <> '' AND e.kind = 'damage' AND e.post_match = 0 AND e.victim <> '' AND e.attacker <> e.victim AND e.weapon NOT IN ('HE Grenade', 'Flashbang', 'Smoke Grenade', 'Molotov', 'Incendiary Grenade', 'Decoy Grenade') AND NOT (COALESCE(sa.side, '') <> '' AND sa.side = sv.side) AND EXISTS (SELECT 1 FROM encounters AS en WHERE en.match_id = e.match_id AND en.round = e.round AND en.shooter = e.attacker AND e.tick BETWEEN en.start_tick AND en.end_tick)), sps AS (SELECT e.attacker AS sh, e.match_id AS match_id FROM events AS e WHERE e.match_id = :match_id AND e.kind = 'weapon_fire' AND e.post_match = 0 AND e.weapon NOT IN ('HE Grenade', 'Flashbang', 'Smoke Grenade', 'Molotov', 'Incendiary Grenade', 'Decoy Grenade') AND EXISTS (SELECT 1 FROM encounters AS en WHERE en.match_id = e.match_id AND en.round = e.round AND en.shooter = e.attacker AND e.tick BETWEEN en.start_tick AND en.end_tick)), h AS (SELECT sh, COUNT(*) AS n FROM sph GROUP BY sh), s AS (SELECT sh, COUNT(*) AS n FROM sps GROUP BY sh) SELECT s.sh AS subject_key, '' AS dim, CASE WHEN s.n > 0 THEN 1.0 * COALESCE(h.n, 0) / s.n END AS value FROM s LEFT JOIN h ON h.sh = s.sh WHERE s.sh <> '' AND NOT is_bot_key(s.sh)`,
+		scope: "match", format: "percent", shortName: "",
+		interpretation: "counted weapon hits inside encounter windows over weapon shots fired inside them, in this match, per player",
+	},
+	{
+		name: "match_aim_spotted_head_accuracy", expr: `WITH sph AS (SELECT e.attacker AS sh, e.match_id AS match_id, e.tick AS tick, e.hitgroup AS hitgroup FROM events AS e LEFT JOIN round_player_sides sa ON sa.match_id = e.match_id AND sa.round = e.round AND sa.steam_id = e.attacker LEFT JOIN round_player_sides sv ON sv.match_id = e.match_id AND sv.round = e.round AND sv.steam_id = e.victim WHERE e.match_id = :match_id AND e.attacker <> '' AND e.kind = 'damage' AND e.post_match = 0 AND e.victim <> '' AND e.attacker <> e.victim AND e.weapon NOT IN ('HE Grenade', 'Flashbang', 'Smoke Grenade', 'Molotov', 'Incendiary Grenade', 'Decoy Grenade') AND NOT (COALESCE(sa.side, '') <> '' AND sa.side = sv.side) AND EXISTS (SELECT 1 FROM encounters AS en WHERE en.match_id = e.match_id AND en.round = e.round AND en.shooter = e.attacker AND e.tick BETWEEN en.start_tick AND en.end_tick)), sps AS (SELECT e.attacker AS sh, e.match_id AS match_id FROM events AS e WHERE e.match_id = :match_id AND e.kind = 'weapon_fire' AND e.post_match = 0 AND e.weapon NOT IN ('HE Grenade', 'Flashbang', 'Smoke Grenade', 'Molotov', 'Incendiary Grenade', 'Decoy Grenade') AND EXISTS (SELECT 1 FROM encounters AS en WHERE en.match_id = e.match_id AND en.round = e.round AND en.shooter = e.attacker AND e.tick BETWEEN en.start_tick AND en.end_tick)), h AS (SELECT sh, SUM(CASE WHEN LOWER(sph.hitgroup) = 'head' THEN 1 ELSE 0 END) AS hs FROM sph GROUP BY sh), s AS (SELECT sh, COUNT(*) AS n FROM sps GROUP BY sh) SELECT s.sh AS subject_key, '' AS dim, CASE WHEN s.n > 0 THEN 1.0 * COALESCE(h.hs, 0) / s.n END AS value FROM s LEFT JOIN h ON h.sh = s.sh WHERE s.sh <> '' AND NOT is_bot_key(s.sh)`,
+		scope: "match", format: "percent", shortName: "",
+		interpretation: "headshot hits inside encounter windows over weapon shots fired inside them, in this match, per player",
 	},
 	{
 		name: "aim_ttd_ms", expr: `WITH t AS (SELECT e.start_tick AS st, COALESCE(NULLIF(m.tick_rate, 0), 64) AS rate, (SELECT MIN(d.tick) FROM events AS d WHERE d.match_id = e.match_id AND d.round = e.round AND d.kind = 'damage' AND d.post_match = 0 AND d.attacker = e.shooter AND d.victim = e.enemy AND d.tick >= e.start_tick AND d.tick <= e.end_tick) AS ft FROM encounters AS e JOIN matches AS m ON m.id = e.match_id WHERE e.shooter = :steam_id AND e.shooter <> '' AND (EXISTS (SELECT 1 FROM events AS d WHERE d.match_id = e.match_id AND d.round = e.round AND d.kind = 'damage' AND d.post_match = 0 AND d.attacker = e.shooter AND d.victim = e.enemy AND d.tick >= e.start_tick AND d.tick <= e.start_tick + 2000 * COALESCE(NULLIF(m.tick_rate, 0), 64) / 1000.0) OR EXISTS (SELECT 1 FROM events AS f WHERE f.match_id = e.match_id AND f.round = e.round AND f.kind = 'weapon_fire' AND f.post_match = 0 AND f.attacker = e.shooter AND f.tick >= e.start_tick AND f.tick <= e.start_tick + 2000 * COALESCE(NULLIF(m.tick_rate, 0), 64) / 1000.0))) SELECT :steam_id AS subject_key, '' AS dim, AVG(1000.0 * (ft - st) / rate) AS value FROM t WHERE ft IS NOT NULL`,

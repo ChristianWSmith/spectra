@@ -1265,6 +1265,11 @@ ORDER BY p.steam_id',
  'Formula: sum(kills) / max(sum(deaths), 1) — kills per death pooled over the player''s career, addressed per player; the denominator is floored at one.',
  'builtin', CURRENT_TIMESTAMP),
 ('career_trade_rate', 'Trade rate', 'Trade%', '{{CAREER_HEAD}}{{RATIO_STORED:trade_kills:match_trade_opps}} AS value {{EXISTS_STORED:trade_kills}}', 'percent', 'Formula: sum(trade_kills) / sum(trade opportunities) — trade kills ÷ trade opportunities over the career, addressed per player — a ratio; may top 100%.', 'builtin', CURRENT_TIMESTAMP),
+('career_trade_opps', 'Trade opportunities', '', '{{CAREER_HEAD}}{{SUM_STORED:match_trade_opps}} AS value {{EXISTS_STORED:match_trade_opps}}', 'int', 'Formula: sum(match_trade_opps.opps) — career trade opportunities, addressed per player.', 'builtin', CURRENT_TIMESTAMP),
+('career_trade_kills', 'Trade kills', '', '{{CAREER_HEAD}}{{SUM_STORED:trade_kills}} AS value {{EXISTS_STORED:trade_kills}}', 'int', 'Formula: sum(trade_kills) — career kills that avenged a teammate inside the trade window, addressed per player.', 'builtin', CURRENT_TIMESTAMP),
+('career_trade_attempt_rate', 'Trade attempt rate', '', '{{CAREER_HEAD}}{{RATIO_STORED:trade_attempts:match_trade_opps}} AS value {{EXISTS_STORED:trade_attempts}}', 'percent', 'Formula: sum(match_trade_opps.attempts) / sum(match_trade_opps.opps) — career trade attempts over trade opportunities, addressed per player.', 'builtin', CURRENT_TIMESTAMP),
+('career_traded_deaths', 'Traded deaths', '', '{{CAREER_HEAD}}{{SUM_STORED:traded_deaths}} AS value {{EXISTS_STORED:traded_deaths}}', 'int', 'Formula: sum(match_trade_opps.traded) — career deaths avenged by a teammate inside the trade window, addressed per player.', 'builtin', CURRENT_TIMESTAMP),
+('career_trade_rate_deaths', 'Traded-death rate', '', '{{CAREER_HEAD}}{{RATIO_STORED:traded_deaths:match_trade_mate_deaths}} AS value {{EXISTS_STORED:traded_deaths}}', 'percent', 'Formula: sum(traded deaths) / sum(match_trade_mate_deaths) — career deaths avenged by a teammate over career deaths with at least one teammate alive, addressed per player. NULL with no such deaths. No favorable direction.', 'builtin', CURRENT_TIMESTAMP),
 -- ---- inferred set, match scope (27 rows): per-match restatements of
 -- the stored player, round, duel, clutch, grenade and drop facts — one
 -- metric, one number; every row LIST they count stays source data.
@@ -2042,6 +2047,7 @@ INSERT OR IGNORE INTO metrics (name, title, short_name, expr, format, doc, origi
 ('career_flash_success_rate', 'Flash success rate', '', '{{CAREER_HEAD}}{{RATIO_STORED:match_flash_successes:flashes_thrown}} AS value {{EXISTS_STORED:flashes_thrown}}', 'percent', 'Formula: sum(flashes that blinded an enemy) / sum(flashes thrown) — the share of the career flashes that blinded an enemy for 0.3 s or more, addressed per player.', 'builtin', CURRENT_TIMESTAMP),
 ('career_enemies_blinded_per_flash', 'Enemies blinded per flash', '', '{{CAREER_HEAD}}{{RATIO_STORED:match_enemies_blinded:flashes_thrown}} AS value {{EXISTS_STORED:flashes_thrown}}', 'float2', 'Formula: sum(enemies blinded) / sum(flashes thrown) — career enemy blinds of 0.3 s or more per flash thrown, addressed per player.', 'builtin', CURRENT_TIMESTAMP),
 ('career_enemy_blind_time_per_flash', 'Enemy blind time per flash', '', '{{CAREER_HEAD}}{{RATIO_STORED:match_enemy_blind_ms:flashes_thrown}} / 1000.0 AS value {{EXISTS_STORED:flashes_thrown}}', 'float2', 'Formula: sum(enemy blind time in ms) / 1000 / sum(flashes thrown) — career enemy blind seconds per flash thrown, addressed per player. No 0.3 s floor on time; capped at 4.87 s per enemy per flash.', 'builtin', CURRENT_TIMESTAMP),
+('career_team_flash_rate', 'Team flash rate', '', '{{CAREER_HEAD}}{{RATIO_STORED:team_flashes:flashes_thrown}} AS value {{EXISTS_STORED:flashes_thrown}}', 'float2', 'Formula: sum(team flashes) / sum(flashes thrown) — career teammate blinds of 0.3 s or more caused by the player''s flashes per flash thrown, addressed per player. Lower is better; NULL with no flashes thrown.', 'builtin', CURRENT_TIMESTAMP),
 ('career_blind_kills', 'Blind kills', '', '{{CAREER_HEAD}}{{SUM_STORED:blind_kills}} AS value {{EXISTS_STORED:blind_kills}}', 'int', 'Formula: sum(blind kills) — career kills of enemies blinded by the flashes of the player, addressed per player.', 'builtin', CURRENT_TIMESTAMP),
 ('career_flash_assists', 'Flash assists', '', '{{CAREER_HEAD}}{{SUM_STORED:flash_assists}} AS value {{EXISTS_STORED:flash_assists}}', 'int', 'Formula: sum(flash assists) — career teammate kills of enemies blinded by the flashes of the player, addressed per player.', 'builtin', CURRENT_TIMESTAMP),
 ('career_self_flashes', 'Self-flashes', '', '{{CAREER_HEAD}}{{SUM_STORED:self_flashes}} AS value {{EXISTS_STORED:self_flashes}}', 'int', 'Formula: sum(self-flashes) — career blinds the flashes of the player applied to the player, addressed per player. Cost metric (lower is better).', 'builtin', CURRENT_TIMESTAMP),
@@ -2555,6 +2561,7 @@ CREATE TABLE IF NOT EXISTS plugins (
 INSERT OR IGNORE INTO metrics (name, title, short_name, expr, format, doc, origin, created_at) VALUES
 ('match_won', 'Match won', '', 'SELECT ps.steam_id AS subject_key, '''' AS dim, ps.won AS value FROM player_stats ps WHERE ps.match_id = :match_id AND {{HUMAN:ps.steam_id}}', 'int', 'Formula: won — 1 when the player won this match, 0 otherwise, addressed per player (no partition) — the per-match input of Win % and Matches.', 'builtin', CURRENT_TIMESTAMP),
 ('match_trade_opps', 'Trade opportunities', '', 'SELECT ps.steam_id AS subject_key, '''' AS dim, COALESCE(mto.opps, 0) AS value FROM player_stats ps LEFT JOIN match_trade_opps mto ON mto.match_id = ps.match_id AND mto.steam_id = ps.steam_id WHERE ps.match_id = :match_id AND {{HUMAN:ps.steam_id}}', 'int', 'Formula: match_trade_opps.opps — trade opportunities this player had in this match, addressed per player (no partition); a player with no row counts 0.', 'builtin', CURRENT_TIMESTAMP),
+('match_trade_mate_deaths', 'Trade mate deaths', '', 'SELECT ps.steam_id AS subject_key, '''' AS dim, COALESCE(mto.mate_deaths, 0) AS value FROM player_stats ps LEFT JOIN match_trade_opps mto ON mto.match_id = ps.match_id AND mto.steam_id = ps.steam_id WHERE ps.match_id = :match_id AND {{HUMAN:ps.steam_id}}', 'int', 'Formula: sum(match_trade_opps.mate_deaths) — the player''s deaths with at least one teammate alive, addressed per player (no partition); the denominator of the traded-death rate. A player with no row counts 0.', 'builtin', CURRENT_TIMESTAMP),
 ('match_clutch_wins', 'Clutches won', '', '{{CLUTCH_CTE}} {{CLUTCH_STAT:SUM(c.won)}}', 'int', 'Formula: sum(clutches.won) — clutches this player won in this match, addressed per player (no partition) — the numerator of the career Clutch win %.', 'builtin', CURRENT_TIMESTAMP),
 ('match_clutch_win_rate', 'Clutch win % in match', '', '{{CLUTCH_CTE}} SELECT c.steam_id AS subject_key, '''' AS dim, 1.0 * SUM(c.won) / NULLIF(COUNT(*), 0) AS value FROM clutch c WHERE {{HUMAN:c.steam_id:c.steam_id}} GROUP BY c.steam_id', 'percent', 'Formula: clutches won ÷ clutch situations — the share of clutch situations this player won in this match, NULL with none, addressed per player (no partition). A percent.', 'builtin', CURRENT_TIMESTAMP),
 ('match_kast_flags', 'KAST flags', '', 'SELECT r.steam_id AS subject_key, '''' AS dim, SUM(r.kast) AS value FROM player_round_stats r WHERE r.match_id = :match_id AND {{HUMAN:r.steam_id}} GROUP BY r.steam_id', 'int', 'Formula: sum(player_round_stats.kast) — rounds with a K, A, T or S this player had in this match, addressed per player (no partition) — the numerator of career KAST%.', 'builtin', CURRENT_TIMESTAMP),
@@ -2834,6 +2841,32 @@ INSERT OR IGNORE INTO metrics (name, title, short_name, expr, format, doc, origi
 ('match_aim_spray_accuracy', 'Match spray accuracy', '', 'WITH {{AIM_HITS_CTE_MATCH}}, {{AIM_SHOTS_CTE_MATCH}}, {{AIM_BURST_CTES_MATCH}}, hb AS (SELECT hx.sh AS sh, COUNT(*) AS n FROM hx JOIN sb ON sb.sh = hx.sh AND sb.match_id = hx.match_id AND sb.tick = hx.tick GROUP BY hx.sh), nb AS (SELECT sh, COUNT(*) AS n FROM sb GROUP BY sh) SELECT nb.sh AS subject_key, '''' AS dim, 1.0 * COALESCE(hb.n, 0) / nb.n AS value FROM nb LEFT JOIN hb ON hb.sh = nb.sh WHERE {{HUMAN:nb.sh}}',
  'percent',
  'Formula: hits on burst shots divided by burst shots in this match. A burst is 4 or more consecutive shots in a round, each under 1 s after the last. addressed per player (no partition).',
+ 'builtin', CURRENT_TIMESTAMP);
+
+-- Spotted accuracy (CR3-081, owner definition): hits over shots, restricted to the shooter's
+-- encounter windows. A hit or a shot counts when an encounter of the same shooter, match and round
+-- covers its tick (EXISTS, so overlapping encounters do not double count). Scoped by shooter, not
+-- by enemy. The head variant counts headshot hits over the same shot denominator.
+INSERT OR IGNORE INTO metrics (name, title, short_name, expr, format, doc, origin, created_at) VALUES
+('aim_spotted_accuracy', 'Spotted accuracy', '', 'WITH {{AIM_SPOTTED_HITS_CTE}}, {{AIM_SPOTTED_SHOTS_CTE}}, h AS (SELECT COUNT(*) AS n FROM sph), s AS (SELECT COUNT(*) AS n FROM sps) SELECT :steam_id AS subject_key, '''' AS dim, CASE WHEN (SELECT n FROM s) > 0 THEN 1.0 * (SELECT n FROM h) / (SELECT n FROM s) END AS value',
+ 'percent',
+ 'Formula: count(counted weapon hits inside an encounter window) ÷ count(weapon shots fired inside an encounter window), grenade throws excluded. addressed per player (profile). NULL with no spotted shots.',
+ 'builtin', CURRENT_TIMESTAMP),
+('aim_spotted_head_accuracy', 'Spotted head accuracy', '', 'WITH {{AIM_SPOTTED_HITS_CTE}}, {{AIM_SPOTTED_SHOTS_CTE}}, h AS (SELECT SUM(CASE WHEN LOWER(sph.hitgroup) = ''head'' THEN 1 ELSE 0 END) AS hs FROM sph), s AS (SELECT COUNT(*) AS n FROM sps) SELECT :steam_id AS subject_key, '''' AS dim, CASE WHEN (SELECT n FROM s) > 0 THEN 1.0 * COALESCE((SELECT hs FROM h), 0) / (SELECT n FROM s) END AS value',
+ 'percent',
+ 'Formula: count(headshot hits inside an encounter window) ÷ count(weapon shots fired inside an encounter window), grenade throws excluded. addressed per player (profile). NULL with no spotted shots.',
+ 'builtin', CURRENT_TIMESTAMP);
+
+-- Spotted accuracy and spotted head accuracy, match scope: the profile rows above per player
+-- of the match (no partition). HUMANS ONLY through the subject guard.
+INSERT OR IGNORE INTO metrics (name, title, short_name, expr, format, doc, origin, created_at) VALUES
+('match_aim_spotted_accuracy', 'Match spotted accuracy', '', 'WITH {{AIM_SPOTTED_HITS_CTE_MATCH}}, {{AIM_SPOTTED_SHOTS_CTE_MATCH}}, h AS (SELECT sh, COUNT(*) AS n FROM sph GROUP BY sh), s AS (SELECT sh, COUNT(*) AS n FROM sps GROUP BY sh) SELECT s.sh AS subject_key, '''' AS dim, CASE WHEN s.n > 0 THEN 1.0 * COALESCE(h.n, 0) / s.n END AS value FROM s LEFT JOIN h ON h.sh = s.sh WHERE {{HUMAN:s.sh}}',
+ 'percent',
+ 'Formula: count(counted weapon hits inside an encounter window) divided by count(weapon shots fired inside an encounter window) in this match, grenade throws excluded. addressed per player (no partition). NULL with no spotted shots.',
+ 'builtin', CURRENT_TIMESTAMP),
+('match_aim_spotted_head_accuracy', 'Match spotted head accuracy', '', 'WITH {{AIM_SPOTTED_HITS_CTE_MATCH}}, {{AIM_SPOTTED_SHOTS_CTE_MATCH}}, h AS (SELECT sh, SUM(CASE WHEN LOWER(sph.hitgroup) = ''head'' THEN 1 ELSE 0 END) AS hs FROM sph GROUP BY sh), s AS (SELECT sh, COUNT(*) AS n FROM sps GROUP BY sh) SELECT s.sh AS subject_key, '''' AS dim, CASE WHEN s.n > 0 THEN 1.0 * COALESCE(h.hs, 0) / s.n END AS value FROM s LEFT JOIN h ON h.sh = s.sh WHERE {{HUMAN:s.sh}}',
+ 'percent',
+ 'Formula: count(headshot hits inside an encounter window) divided by count(weapon shots fired inside an encounter window) in this match, grenade throws excluded. addressed per player (no partition). NULL with no spotted shots.',
  'builtin', CURRENT_TIMESTAMP);
 
 -- Encounter windows: the high-fidelity span for one pair of players in one round

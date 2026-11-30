@@ -302,3 +302,38 @@ func TestAimTTKNeedsOneWindow(t *testing.T) {
 	wantMatchAim(t, matchAimRows(t, s, "match_aim_ttk_ms", id), "match_aim_ttk_ms", "900", 600)
 	wantMatchAimDim(t, matchAimWeaponRows(t, s, "match_aim_ttk_ms_by_weapon", id), "match_aim_ttk_ms_by_weapon", "900", "AK-47", 600)
 }
+
+// TestAimSpottedAccuracy: spotted accuracy is hits over shots, counted only inside the shooter's
+// encounter windows (CR3-081, owner definition). Shooter "1000" against "1100" in round 1 has two
+// overlapping windows (1000 to 2000 and 1200 to 1800). Inside them: shots at 1100, 1300 and 1500
+// (the utility throw at 1400 is not a shot), hits at 1300 (head) and 1500 (chest). The hit at 1300
+// is inside both windows and counts once. Outside them, a shot at 2500 and a head hit at 2600 do
+// not count. Spotted accuracy 2/3, spotted head accuracy 1/3 (one head hit over three shots).
+func TestAimSpottedAccuracy(t *testing.T) {
+	s := openMem(t)
+	flat := [3]float64{100, 0, 64}
+	wins := []aimWindow{
+		{round: 1, p1: "1000", p2: "1100", shooter: "1000", enemy: "1100", start: 1000, end: 2000, enemyEye: flat, yaw: constYaw(0)},
+		{round: 1, p1: "1000", p2: "1100", shooter: "1000", enemy: "1100", start: 1200, end: 1800, enemyEye: flat, yaw: constYaw(0)},
+	}
+	evs := []aimEvent{
+		{1100, 1, "weapon_fire", "1000", "", "AK-47", ""},
+		{1300, 1, "weapon_fire", "1000", "", "AK-47", ""},
+		{1300, 1, "damage", "1000", "1100", "AK-47", "Head"},
+		{1400, 1, "weapon_fire", "1000", "", "HE Grenade", ""},
+		{1500, 1, "weapon_fire", "1000", "", "AK-47", ""},
+		{1500, 1, "damage", "1000", "1100", "AK-47", "Chest"},
+		{2500, 1, "weapon_fire", "1000", "", "AK-47", ""},
+		{2600, 1, "damage", "1000", "1100", "AK-47", "Head"},
+	}
+	seedAimMatch(t, s, wins, evs)
+
+	wantAim(t, s, "aim_spotted_accuracy", "1000", 2.0/3)
+	wantAim(t, s, "aim_spotted_head_accuracy", "1000", 1.0/3)
+	// The enemy has no encounter as shooter: no spotted shots, NULL.
+	wantAimNull(t, s, "aim_spotted_accuracy", "1100")
+
+	id := onlyMatchID(t, s)
+	wantMatchAim(t, matchAimRows(t, s, "match_aim_spotted_accuracy", id), "match_aim_spotted_accuracy", "1000", 2.0/3)
+	wantMatchAim(t, matchAimRows(t, s, "match_aim_spotted_head_accuracy", id), "match_aim_spotted_head_accuracy", "1000", 1.0/3)
+}
