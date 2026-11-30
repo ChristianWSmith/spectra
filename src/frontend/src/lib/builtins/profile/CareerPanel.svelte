@@ -1,6 +1,6 @@
 <script>
   import { loadThen, whileCurrent, liveMetrics, fmtMetric, fmtInt, DASH, S, StatCard, MetricCell, loadProfile, readCell, getCareerTrend, getProfileScope, activeProfileScope, baselineBasis, formatCellDelta, deltaTone, displayScale } from 'spectra/helpers';
-  // Summary cells (builtin profile panel, DESIGN 5.5): the six headline rates,
+  // Summary cells (builtin profile panel, DESIGN 5.5): the seven headline rates,
   // each a stored career metric for the context's player. A cell shows its
   // value(s), a 32 px sparkline of the player's last SPARK_N matches (one point
   // per fetched match, the match's own stored value), a sample line from a
