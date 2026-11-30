@@ -798,7 +798,7 @@ const rowFor = (table, n) =>
 
 console.log('A. Rounds tab: far-left watch column, RD header, side-colored TEAM winner names, split-before');
 let root = await showMatch(dataFor(13), { routeTab: 'Rounds' });
-let table = root.querySelector('.data-table');
+let table = root.querySelector('.data-table:not(.team-pair-table)');
 check('rounds table rendered', !!table);
 check(
   'round-number header is Round (RD spelled out; matches Economy)',
@@ -811,11 +811,11 @@ check(
 // winners, split after round 12 on match 9). Dropped here as stale.
 console.log('B. legacy rows never shift the boundary (the retired pref is gone — no kv scenario)');
 root = await showMatch(dataFor(13), { routeTab: 'Rounds' });
-table = root.querySelector('.data-table');
+table = root.querySelector('.data-table:not(.team-pair-table)');
 
 console.log('C. Rounds tab: 12 counted rounds → trailing suppression (no line at all)');
 root = await showMatch(dataFor(12), { routeTab: 'Rounds' });
-table = root.querySelector('.data-table');
+table = root.querySelector('.data-table:not(.team-pair-table)');
 check('no split-before row exists', splitRows(table).length === 0, JSON.stringify(splitRows(table).map(roundOf)));
 
 // C2 (W3a): the Rounds tab's Class column and its per-side chip pins

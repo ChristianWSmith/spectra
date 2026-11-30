@@ -202,7 +202,8 @@ const mountTabs = async ({ context, props = {} }) => {
 
 const text = (el) => (el ? el.textContent.replace(/\s+/g, ' ').trim() : '');
 const tabTexts = (root) => [...root.querySelectorAll('nav.tabs button.tab')].map((b) => text(b));
-const rowsOf = (root) => [...root.querySelectorAll('tbody tr')];
+// The table rows of the tab, not the team pair blocks' (table.team-pair-table on the Rounds tab).
+const rowsOf = (root) => [...root.querySelectorAll('table:not(.team-pair-table) tbody tr')];
 const M7 = { matchId: 7, steamId: null, round: null };
 
 // The view state is process-scoped: each section starts from a clean registry.

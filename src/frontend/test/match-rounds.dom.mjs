@@ -251,13 +251,15 @@ const DETAIL_DEFS = [
   ['raw_round_kills_total', 'Formula: count(kill events of the round).'],
   ['raw_round_side_money_mean', 'Formula: money_sampled_sum / money_samples per side per round, the mean sampled money per player.'],
 ].map(([name, doc], i) => ({ id: 103 + i, name, doc, scope: 'match' }));
-// The stored team values of the Rounds tab's team blocks (match 7): the bomb plants and defuses per team
-// (ct = Alpha Squad, t = team_Charlie). Each is shown as stored, not summed from the round rows.
+// The stored team values of the Rounds tab's team blocks (match 7): the bomb plants and defuses, and the
+// rounds won, per team (ct = Alpha Squad, t = team_Charlie). Each is shown as stored, not summed from the round rows.
 const TEAM_DEFS = [
   ['team_bomb_plants', 'Formula: count(events WHERE kind = bomb_plant, attacker on that side) — addressed per team'],
   ['team_bomb_defuses', 'Formula: count(events WHERE kind = bomb_defuse, attacker on that side) — addressed per team'],
+  ['team_rounds_won', 'Formula: count(rounds WHERE winner = side) — rounds that team won, addressed per team'],
 ].map(([name, doc], i) => ({ id: 110 + i, name, doc, scope: 'match' }));
-const TEAM_STORED = { team_bomb_plants: { ct: 1, t: 2 }, team_bomb_defuses: { ct: 1, t: 0 } };
+// team_rounds_won matches the round flow's final score (ct ends on 8, t on 6).
+const TEAM_STORED = { team_bomb_plants: { ct: 1, t: 2 }, team_bomb_defuses: { ct: 1, t: 0 }, team_rounds_won: { ct: 8, t: 6 } };
 const teamValues = (ids) =>
   TEAM_DEFS.filter((d) => ids.includes(d.id)).flatMap((d) =>
     Object.entries(TEAM_STORED[d.name]).map(([subjectKey, value]) => ({ metricId: d.id, subjectKey, dim: '', value, valueKey: '' })),
@@ -462,6 +464,20 @@ check('a match with no stored rounds shows no rows (match 8)', rowsOf(root).leng
   check('team bombs: each team name carries its team colour class (team-a, team-b)',
     !!bombTable?.querySelector('tbody tr:first-child th.team-a') && !!bombTable?.querySelector('tbody tr:last-child th.team-b'),
     bombTable?.innerHTML.slice(0, 160) || 'no table');
+}
+
+// --- I3. the team rounds won block (match 7): beside the round flow, the stored round wins per team ---
+{
+  const winTable = root.querySelector('section.team-rounds table.team-pair-table');
+  const winHead = winTable ? [...winTable.querySelectorAll('thead th')].map((th) => text(th)) : [];
+  const winRows = winTable ? [...winTable.querySelectorAll('tbody tr')].map((tr) => [...tr.children].map((c) => text(c))) : [];
+  check('team rounds won: a block headed Team team rounds won, the column Rounds won',
+    JSON.stringify(winHead) === JSON.stringify(['Team', 'Rounds won']) && text(root.querySelector('section.team-rounds h2')) === 'Team rounds won', JSON.stringify(winHead));
+  check('team rounds won: Alpha Squad 8, team_Charlie 6 (the stored team values, the round flow ends on the same score)',
+    JSON.stringify(winRows) === JSON.stringify([['Alpha Squad', '8'], ['team_Charlie', '6']]), JSON.stringify(winRows));
+  check('team rounds won: each team name carries its team colour class (team-a, team-b)',
+    !!winTable?.querySelector('tbody tr:first-child th.team-a') && !!winTable?.querySelector('tbody tr:last-child th.team-b'),
+    winTable?.innerHTML.slice(0, 160) || 'no table');
 }
 
 // --- J. the round flow (DESIGN 6.6) ---------------------------------------------------------------
