@@ -292,6 +292,17 @@ const utilSel = [...root.querySelectorAll('.tab-pane:not([style*="none"]) [role=
 check('the Utility tab lands on the summary sub-tab',
   JSON.stringify(utilSel) === JSON.stringify([S.utility.panelSummary]), JSON.stringify(utilSel));
 
+// --- (g) the Economy sub-tabs: curve, cards, rounds, buy classes (R-MX); curve is the default ---
+console.log('G. the Economy sub-tabs run curve, cards, rounds, buy classes, and the curve sub-tab is the default');
+root = await mountTabs({ context: M7, props: { tab: 'Economy' } });
+const econSubs = [...root.querySelectorAll('.tab-pane:not([style*="none"]) [role="tab"]')].map((b) => text(b));
+check('the Economy sub-tabs are in the order curve, cards, rounds, buy classes',
+  JSON.stringify(econSubs) === JSON.stringify([S.economy.panelCurve, S.economy.panelCards, S.economy.panelRounds, S.economy.buyClassHeading]),
+  JSON.stringify(econSubs));
+const econSel = [...root.querySelectorAll('.tab-pane:not([style*="none"]) [role="tab"][aria-selected="true"]')].map((b) => text(b));
+check('the Economy tab lands on the curve sub-tab',
+  JSON.stringify(econSel) === JSON.stringify([S.economy.panelCurve]), JSON.stringify(econSel));
+
 unmountAll();
 console.log(failures === 0 && escaped.length === 0 ? 'ALL PASS' : `FAILURES: ${failures}, escaped: ${escaped.length}`);
 process.exit(0);
