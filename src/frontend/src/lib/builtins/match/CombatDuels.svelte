@@ -3,10 +3,9 @@
   import { namesOf, rosterOf, whileCurrent, S, fmtMetric, sideSwitchesOf, isSteam } from 'spectra/helpers';
   import { readFrameBase, teamClass, readUnit, readDimUnit, dimPres, matchPres, STATE_WORD, MetricTd, DASH } from 'spectra/helpers';
 
-  // Combat · Duels (M6, DESIGN 6.8). Three parts. The openings table: one row per player, with the
-  // stored opening attempt, success, death and traded-death rates, the most-killed and most-died-to
-  // opponents, and the best weapon in openings. The openings-by-side table: two rows per player, the
-  // CT and the T side, with the stored opening attempts and deaths on each side. The duel grid: ONE
+  // Combat · Duels (M6, DESIGN 6.8). Two parts. The openings table: one row per player, with the
+  // stored opening attempt, success, death and traded-death rates, the CT and T attempts and deaths
+  // (the by-side counts), the most-killed and most-died-to opponents, and the best weapon in openings. The duel grid: ONE
   // matrix with three views (MA-11). The kill view (the default) has rows killers and columns victims;
   // the killed-by view is its transpose, with the stored totals; the share view is the share of each
   // victim's deaths from each killer (match_pair_share), a percent with no totals.
@@ -136,6 +135,10 @@
             {#each RATES as c (c.metric)}
               <th scope="col" class="num" title={data.rateUnits.get(c.metric).doc || c.metric}>{c.label}</th>
             {/each}
+            {#each SIDES as s (s.key)}
+              <th scope="col" class="num" title={data.sideUnits.get(SIDE_METRICS[0]).doc || SIDE_METRICS[0]}>{S.fill(S.combat.thSideAttempts, { side: s.label })}</th>
+              <th scope="col" class="num" title={data.sideUnits.get(SIDE_METRICS[1]).doc || SIDE_METRICS[1]}>{S.fill(S.combat.thSideDeaths, { side: s.label })}</th>
+            {/each}
             {#each PARTS as c (c.metric)}
               <th scope="col" title={data.partUnits.get(c.metric).doc || c.metric}>{c.label}</th>
             {/each}
@@ -159,39 +162,14 @@
                 {@const u = data.rateUnits.get(c.metric)}
                 <MetricTd pres={matchPres(u, p.steam)} format={(v) => fmtMetric(v, 'percent')} words={STATE_WORD} title={u.error} />
               {/each}
+              {#each SIDES as s (s.key)}
+                <MetricTd pres={dimPres(data.sideUnits.get(SIDE_METRICS[0]), p.steam, s.key)} format={(v) => fmtMetric(v, 'int')} words={STATE_WORD} title={data.sideUnits.get(SIDE_METRICS[0]).error} />
+                <MetricTd pres={dimPres(data.sideUnits.get(SIDE_METRICS[1]), p.steam, s.key)} format={(v) => fmtMetric(v, 'int')} words={STATE_WORD} title={data.sideUnits.get(SIDE_METRICS[1]).error} />
+              {/each}
               {#each PARTS as c (c.metric)}
                 <td>{partText(c.metric, p.steam)}</td>
               {/each}
             </tr>
-          {/each}
-        </tbody>
-      </table>
-    </div>
-
-    <h3 class="duel-grid-head">{S.combat.openingsSideHeading}</h3>
-    <div class="table-scroll">
-      <table class="data-table openings-side-table">
-        <thead>
-          <tr>
-            <th scope="col">{S.match.colName}</th>
-            <th scope="col">{S.combat.thSide}</th>
-            <th scope="col" class="num" title={data.sideUnits.get(SIDE_METRICS[0]).doc || SIDE_METRICS[0]}>{S.combat.thOpeningAttempts}</th>
-            <th scope="col" class="num" title={data.sideUnits.get(SIDE_METRICS[1]).doc || SIDE_METRICS[1]}>{S.combat.thOpeningDeaths}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {#each data.players as p (p.steam)}
-            {@const cls = teamClass(p.side)}
-            {#each SIDES as s, i (s.key)}
-              <tr class={i === 0 ? 'side-first' : ''}>
-                {#if i === 0}
-                  <td class="name-cell {cls}" rowspan={SIDES.length}>{p.name}</td>
-                {/if}
-                <td>{s.label}</td>
-                <MetricTd pres={dimPres(data.sideUnits.get(SIDE_METRICS[0]), p.steam, s.key)} format={(v) => fmtMetric(v, 'int')} words={STATE_WORD} title={data.sideUnits.get(SIDE_METRICS[0]).error} />
-                <MetricTd pres={dimPres(data.sideUnits.get(SIDE_METRICS[1]), p.steam, s.key)} format={(v) => fmtMetric(v, 'int')} words={STATE_WORD} title={data.sideUnits.get(SIDE_METRICS[1]).error} />
-              </tr>
-            {/each}
           {/each}
         </tbody>
       </table>
@@ -273,8 +251,5 @@
   }
   .duel-matrix td.diag {
     background: transparent;
-  }
-  .openings-side-table tr.side-first td {
-    border-top: 1px solid var(--border, currentColor);
   }
 </style>
