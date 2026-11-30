@@ -870,6 +870,8 @@ console.log('K. openings (P4) and clutches (P5): headline values, per-match rate
 {
   const m = await mountComponent(panels['profile-clutches'], ctx(A));
   await new Promise((r) => setTimeout(r, 0));
+  const avgRows = [...m.target.querySelectorAll('.prof-clutch-avg .stat-cell')].map((c) => [text(c.querySelector('.field-label')), text(c.querySelector('.stat-value'))]);
+  check('clutch averages: size, HP and equipment as cards above the by-size cards, each in its own format', JSON.stringify(avgRows) === JSON.stringify([['Avg clutch size', '1.8'], ['Avg clutch HP', '45.0'], ['Avg clutch equip', '$2,100']]), JSON.stringify(avgRows));
   check('clutches: the sizes are cards, the situation list is its own table (the career clutch count and win rate are the Career tiles, PF-06)', m.target.querySelectorAll('.prof-cards .stat-cell').length === 5 && m.target.querySelectorAll('table').length === 0);
   const sizeRows = [...m.target.querySelectorAll('.prof-cards .stat-cell')].map((c) => [text(c.querySelector('.field-label')), text(c.querySelector('.stat-value')), ...[...c.querySelectorAll('.prof-clutch-totals > span')].map(text)]);
   check(
