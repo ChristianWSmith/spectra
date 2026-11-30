@@ -177,7 +177,6 @@
           <th scope="col" class="num def" title={S.combat.timeTitle}>{S.combat.thTime}</th>
           <th scope="col">{S.combat.thKind}</th>
           <th scope="col">{S.combat.thKiller}</th>
-          <th scope="col" class="muted">{S.combat.thVersus}</th>
           <th scope="col">{S.combat.thVictim}</th>
           <th scope="col" class="num def" title={KILL_TAG_DIST_DEF}>{S.combat.thDist}</th>
         </tr>
@@ -226,7 +225,6 @@
                 title={S.fill(S.combat.openProfileName, { name: g.aName })}
               />
             </td>
-            <td class="muted">{S.combat.versus}</td>
             <td>
               <ProfileLink
                 steam={g.bSteam}
@@ -240,7 +238,7 @@
             <td class="num" title={KILL_TAG_DIST_DEF}>{g.distance ? Math.round(g.distance) : DASH}</td>
           </tr>
         {:else}
-          <EmptyTableRow colspan={8} text={error ? S.combat.killTagsUnavailable : S.combat.noKillTags} />
+          <EmptyTableRow colspan={7} text={error ? S.combat.killTagsUnavailable : S.combat.noKillTags} />
         {/each}
       </tbody>
     </table>

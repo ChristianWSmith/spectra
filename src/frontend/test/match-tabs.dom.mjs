@@ -237,8 +237,8 @@ check('the round strip is not drawn on the Overview tab', root.querySelector('.r
 console.log('D. details: stored facts, voice and demo copy (matches 7 and 8)');
 root = await mountTabs({ context: M7, props: { tab: 'Details' } });
 const facts = [...root.querySelectorAll('dl.facts > div')].map((d) => [text(d.querySelector('dt')), text(d.querySelector('dd'))]);
-check('the stored facts render as before (server, tickrate, size, parser, warnings, source)',
-  facts.length === 10 && facts[0][1] === 'Test Server' && facts[1][1] === '64.0 Hz' && facts[3][1] === '173.4 MB' && facts[6][1] === '2' && facts[7][1] === '/demos/de_mirage.dem.zst',
+check('the key facts render (server, tickrate, size, source); imported, parser and warnings sit in Import details only',
+  facts.length === 7 && facts[0][1] === 'Test Server' && facts[1][1] === '64.0 Hz' && facts[3][1] === '173.4 MB' && facts[4][1] === '/demos/de_mirage.dem.zst',
   JSON.stringify(facts));
 const voiceRow = facts.find((f) => f[0] === S.match.factVoice);
 check('voice: a recorded match names its players', !!voiceRow && voiceRow[1] === S.fill(S.match.voiceRecordedBadge, { n: 3 }), JSON.stringify(voiceRow));
@@ -260,7 +260,7 @@ const copy8 = root.querySelectorAll('dl.facts')[0].lastElementChild.querySelecto
 check('an external demo shows its external line, with no Free copy button',
   text(copy8) === S.match.copyExternal && !copy8.querySelector('button'), text(copy8));
 const nullFacts8 = [...root.querySelectorAll('dl.facts > div')].map((d) => text(d.querySelector('dd')));
-check('a match with NULL stored facts shows dashes and a stored zero', nullFacts8[0] === '—' && nullFacts8[6] === '0', JSON.stringify(nullFacts8));
+check('a match with NULL stored facts shows dashes', nullFacts8[0] === '—' && nullFacts8[4] === '—', JSON.stringify(nullFacts8));
 
 // --- (e) the Heatmaps content renders inside the Positioning tab -----------------------------
 console.log('E. the Heatmaps content mounts in the Positioning tab, after the positioning table');

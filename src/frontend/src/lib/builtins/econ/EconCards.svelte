@@ -230,7 +230,7 @@
               ? teamLine(c.metric, c.format)
               : fmtMetric(matchValue(c.metric), c.format),
         sub: c.sub,
-        title: c.doc,
+        title: c.inferred ? c.doc : `${BADGE_COMPUTED} · ${c.doc}`,
         inferred: c.inferred,
         drill,
       };
@@ -251,20 +251,18 @@
 </script>
 
 <div class="econ-summary stat-grid">
-  {#snippet badge(c)}
-    <span class="chip {c.inferred ? 'badge-inferred' : 'badge-computed'}">
-      {c.inferred ? BADGE_INFERRED : BADGE_COMPUTED}
-    </span>
+  {#snippet badge()}
+    <span class="chip badge-inferred">{BADGE_INFERRED}</span>
   {/snippet}
   {#each cards as c (c.key)}
-    {#snippet cardBadge()}{@render badge(c)}{/snippet}
+    <!-- Only the lost-equipment card is inferred; the others are computed, which the tooltip states. -->
     <StatCard
       label={c.label}
       value={c.value}
       sub={c.sub}
       title={c.title}
       cls={c.drill ? '' : 'no-drill'}
-      badge={cardBadge}
+      badge={c.inferred ? badge : null}
       onclick={c.drill ? () => drill(c.drill) : null}
     />
   {/each}

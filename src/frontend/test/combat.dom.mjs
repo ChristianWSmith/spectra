@@ -371,7 +371,7 @@ check('kill tags table rendered', !!engTable);
 check(
   'header order',
   JSON.stringify(headerTexts(engTable)) ===
-    JSON.stringify(['Replay', 'RD', 'Time', 'Kind', 'Killer', 'versus', 'Victim', 'Dist (m)']),
+    JSON.stringify(['Replay', 'Round', 'Time', 'Kind', 'Killer', 'Victim', 'Dist (m)']),
   JSON.stringify(headerTexts(engTable)),
 );
 const engRows = rows(engTable);
@@ -397,10 +397,10 @@ check('time cell is time INTO the round', first[2]?.textContent.trim() === '0:10
 check('raw tick kept in the cell title', first[2]?.getAttribute('title') === 'tick 10640', first[2]?.getAttribute('title'));
 check('kind chip intact', first[3]?.textContent.includes('opening'), first[3]?.textContent);
 check('killer column holds the killer', first[4]?.textContent.includes('alice'), first[4]?.textContent);
-check('victim column holds the victim', first[6]?.textContent.includes('bob'), first[6]?.textContent);
-check('distance rounded in metres', first[7]?.textContent.trim() === '19', first[7]?.textContent);
+check('victim column holds the victim', first[5]?.textContent.includes('bob'), first[5]?.textContent);
+check('distance rounded in metres', first[6]?.textContent.trim() === '19', first[6]?.textContent);
 const second = engRows[1]?.querySelectorAll('td') || [];
-check('missing distance renders an em dash', second[7]?.textContent.trim() === '—', second[7]?.textContent);
+check('missing distance renders an em dash', second[6]?.textContent.trim() === '—', second[6]?.textContent);
 // The kind filter is ONE multi-select DROPDOWN (owner, 2026-11-18): the
 // four toggle buttons are gone — a visible "Kind" field label over a
 // trigger whose CLOSED state states the effective filter ("All kinds" at
@@ -594,8 +594,8 @@ check('TWO fetched rows render as ONE', dRows.length === 1, String(dRows.length)
 const dCells = dRows[0]?.querySelectorAll('td') || [];
 check(
   'one distance cell — the shared 7.888 rounds to 8 m exactly once',
-  dCells.length === 8 && dCells[7]?.textContent.trim() === '8',
-  `${dCells.length} cells / dist="${dCells[7]?.textContent}"`,
+  dCells.length === 7 && dCells[6]?.textContent.trim() === '8',
+  `${dCells.length} cells / dist="${dCells[6]?.textContent}"`,
 );
 const dChips = [...(dRows[0]?.querySelectorAll('.comb-kind-chip') || [])];
 check(

@@ -131,7 +131,7 @@
 
 <div class="table-scroll">
   {#if data}
-    <table class="data-table utility-summary">
+    <table class="data-table freeze-first utility-summary">
       <thead>
         <tr>
           <th rowspan="2">{S.match.colName}</th>

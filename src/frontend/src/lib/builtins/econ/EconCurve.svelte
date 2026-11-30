@@ -307,11 +307,11 @@
     </div>
     <p class="econ-strip-note muted">
       <span class="econ-strip-swatch pistol" aria-hidden="true"></span>
-      {S.economy.stripPistol} <span class="codicon codicon-check"></span>
-      {S.economy.stripFavorite} <span class="codicon codicon-error"></span>
-      {S.economy.stripUpset} <span class="codicon codicon-grabber"></span>
-      {S.economy.stripEven} <span class="codicon codicon-circle-small"></span>
-      {S.economy.stripNoVerdict}
+      {S.economy.stripPistol}
+      <span class="econ-strip-key"><span class="codicon codicon-check"></span> {S.economy.stripFavorite}</span>
+      <span class="econ-strip-key"><span class="codicon codicon-error"></span> {S.economy.stripUpset}</span>
+      <span class="econ-strip-key"><span class="codicon codicon-grabber"></span> {S.economy.stripEven}</span>
+      <span class="econ-strip-key"><span class="codicon codicon-circle-small"></span> {S.economy.stripNoVerdict}</span>
     </p>
   {/if}
 </div>

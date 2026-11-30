@@ -57,6 +57,8 @@
   // The listed clutches: the outcome toggles select them. A lost 1vN is listed
   // with its outcome chip rather than dropped.
   const shownClutches = $derived(clutches.filter((c) => (c.won ? clutchWon : clutchLost)));
+  // The Bomb column shows only when a shown row carries a bomb state.
+  const showBomb = $derived(shownClutches.some((c) => c.bombState && c.bombState !== 'none'));
 
   // Filter-aware empty state: names what the toggles asked for.
   const clutchEmptyText = $derived(
@@ -126,7 +128,7 @@
             <th scope="col">{S.combat.thSize}</th>
             <th scope="col">{S.combat.thPlayer}</th>
             <th scope="col">{S.combat.thOutcome}</th>
-            <th scope="col">{S.combat.thBomb}</th>
+            {#if showBomb}<th scope="col">{S.combat.thBomb}</th>{/if}
             <th scope="col" class="num def" title={S.combat.hpTitle}>{S.combat.thHpLeft}</th>
           </tr>
         </thead>
@@ -165,17 +167,19 @@
                   {c.won ? S.combat.clutchWon : S.combat.clutchLost}
                 </span>
               </td>
-              <td>
-                {#if c.bombState && c.bombState !== 'none'}
-                  <span class="chip">{S.combat.bombPrefix}{c.bombState}</span>
-                {:else}
-                  <span class="muted">{DASH}</span>
-                {/if}
-              </td>
+              {#if showBomb}
+                <td>
+                  {#if c.bombState && c.bombState !== 'none'}
+                    <span class="chip">{S.combat.bombPrefix}{c.bombState}</span>
+                  {:else}
+                    <span class="muted">{DASH}</span>
+                  {/if}
+                </td>
+              {/if}
               <td class="num">{c.hpLeft}</td>
             </tr>
           {:else}
-            <EmptyTableRow colspan={7} text={clutchEmptyText} />
+            <EmptyTableRow colspan={showBomb ? 7 : 6} text={clutchEmptyText} />
           {/each}
         </tbody>
       </table>

@@ -428,28 +428,22 @@ check('match 9: the boundary rides round 13 (1-based row 15), not shifted by the
 console.log('H. details: stored facts (match 7)');
 root = await mountPanel({ source: panels.DETAILS_SOURCE, context: MATCH, props: BACK });
 const facts = [...root.querySelectorAll('dl.facts > div')].map((d) => [text(d.querySelector('dt')), text(d.querySelector('dd'))]);
-const dateWant = new Date('2026-11-18T21:00:15.014Z').toLocaleString(undefined, {
-  year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit',
-});
 const factWant = [
   ['Server', 'Test Server'],
   ['Tickrate', '64.0 Hz'],
   ['Frames', '125,742'],
   ['Size', '173.4 MB'],
-  ['Imported', dateWant],
-  ['Parser', 'demoinfocs/v6'],
-  ['Warnings', '2'],
   ['Source', '/demos/de_mirage.dem.zst'],
 ];
-check('the eight stored facts, in order, with the app’s formats', JSON.stringify(facts) === JSON.stringify(factWant), JSON.stringify(facts));
+check('the five key facts, in order, with the app’s formats (imported, parser and warnings sit in Import details)', JSON.stringify(facts) === JSON.stringify(factWant), JSON.stringify(facts));
 check('the key facts heading', text(root.querySelector('h2')) === 'Key facts', root.textContent.slice(0, 300));
 
 // --- I. another match's context; NULL facts ---------------------------------------------------------------
 console.log('I. context binds the match; NULL facts');
 root = await mountPanel({ source: panels.DETAILS_SOURCE, context: { matchId: 8, steamId: null, round: null }, props: BACK });
 const nullFacts = [...root.querySelectorAll('dl.facts > div')].map((d) => text(d.querySelector('dd')));
-check('a NULL fact shows a dash, and a stored zero shows 0',
-  JSON.stringify(nullFacts) === JSON.stringify(['—', '—', '—', '—', '—', '—', '0', '—']), JSON.stringify(nullFacts));
+check('a NULL fact shows a dash',
+  JSON.stringify(nullFacts) === JSON.stringify(['—', '—', '—', '—', '—']), JSON.stringify(nullFacts));
 root = await mountPanel({ source: panels.ROUNDS_SOURCE, context: { matchId: 8, steamId: null, round: null }, props: BACK });
 check('a match with no stored rounds shows no rows (match 8)', rowsOf(root).length === 0);
 

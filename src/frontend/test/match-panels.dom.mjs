@@ -900,7 +900,7 @@ root = await mountPanel({ source: TRADES_SOURCE, context: MATCH, props: BACK });
 rows = tableRows(root);
 check('one row per human player: CT, then T, then the player with no side (the bot left out)',
   rows.map((r) => r[0]).join('|') === 'Alpha|Bravo|Charlie|Delta|Echo', rows.map((r) => r[0]).join('|'));
-const TRADE_COLS = ['Opportunities', 'Trade kills', 'Trade success', 'Attempt rate', 'Traded deaths', 'Traded-death rate'];
+const TRADE_COLS = ['Opportunities', 'Trade kills', 'Trade success', 'Trade attempt rate', 'Traded deaths', 'Traded death rate'];
 const tradeHeads = headers(root);
 check('the trade columns are in the table, in order after Name',
   JSON.stringify(tradeHeads) === JSON.stringify(['Name', ...TRADE_COLS]), tradeHeads.join('|'));
@@ -908,13 +908,13 @@ const tc = (label) => TRADE_COLS.indexOf(label) + 1;
 const tradeCell = (name, label) => (rows.find((r) => r[0] === name) || [])[tc(label)];
 check('Alpha: the stored counts and rates, formatted by their kind',
   tradeCell('Alpha', 'Opportunities') === '4' && tradeCell('Alpha', 'Trade kills') === '2'
-  && tradeCell('Alpha', 'Trade success') === '50%' && tradeCell('Alpha', 'Attempt rate') === '75%'
-  && tradeCell('Alpha', 'Traded deaths') === '1' && tradeCell('Alpha', 'Traded-death rate') === '50%', JSON.stringify(rows[0]));
+  && tradeCell('Alpha', 'Trade success') === '50%' && tradeCell('Alpha', 'Trade attempt rate') === '75%'
+  && tradeCell('Alpha', 'Traded deaths') === '1' && tradeCell('Alpha', 'Traded death rate') === '50%', JSON.stringify(rows[0]));
 check('Bravo: a stored zero is a value, not a dash (0 trade success, 0 traded-death rate)',
-  tradeCell('Bravo', 'Trade success') === '0%' && tradeCell('Bravo', 'Traded-death rate') === '0%' && tradeCell('Bravo', 'Trade kills') === '0',
+  tradeCell('Bravo', 'Trade success') === '0%' && tradeCell('Bravo', 'Traded death rate') === '0%' && tradeCell('Bravo', 'Trade kills') === '0',
   JSON.stringify(rows[1]));
 check('Delta: no opportunities leaves the rates as dashes',
-  tradeCell('Delta', 'Trade success') === '—' && tradeCell('Delta', 'Attempt rate') === '—' && tradeCell('Delta', 'Traded-death rate') === '—',
+  tradeCell('Delta', 'Trade success') === '—' && tradeCell('Delta', 'Trade attempt rate') === '—' && tradeCell('Delta', 'Traded death rate') === '—',
   JSON.stringify(rows[3]));
 check('Echo: no trade row at all is a dash in every trade column', TRADE_COLS.every((l) => tradeCell('Echo', l) === '—'), JSON.stringify(rows[4]));
 const tradeFoot = [...root.querySelectorAll('tfoot tr')].map((tr) => [...tr.children].map((td) => text(td)));
@@ -928,8 +928,8 @@ const bestTrade = (label) => [...root.querySelectorAll('tbody tr:not(.team-head)
 check('Trade kills: the highest is marked (Alpha, 2)', bestTrade('Trade kills') === 'Alpha', bestTrade('Trade kills'));
 check('Trade success: the highest is marked (Alpha, 50%)', bestTrade('Trade success') === 'Alpha', bestTrade('Trade success'));
 check('the columns with no favourable direction carry no best mark (opportunities, attempt rate, traded deaths, traded-death rate)',
-  ['Opportunities', 'Attempt rate', 'Traded deaths', 'Traded-death rate'].every((l) => bestTrade(l) === ''),
-  ['Opportunities', 'Attempt rate', 'Traded deaths', 'Traded-death rate'].map(bestTrade).join('|'));
+  ['Opportunities', 'Trade attempt rate', 'Traded deaths', 'Traded death rate'].every((l) => bestTrade(l) === ''),
+  ['Opportunities', 'Trade attempt rate', 'Traded deaths', 'Traded death rate'].map(bestTrade).join('|'));
 check('exactly two best marks in the table', root.querySelectorAll('tbody td.best').length === 2, String(root.querySelectorAll('tbody td.best').length));
 check('the footer carries no best mark', root.querySelectorAll('tfoot td.best').length === 0);
 
@@ -990,7 +990,7 @@ check('duels: the view toggle names the three views, the kill matrix pressed by 
   pressedView() === 0,
   JSON.stringify(duelButtons().map((b) => text(b))) + ' pressed ' + pressedView());
 check('the openings table has the stored rate and partitioned columns',
-  JSON.stringify(headers(openTable)) === JSON.stringify(['Name', 'Team', 'Attempt rate', 'Success rate', 'Death rate', 'Traded death rate', 'Most killed', 'Most died to', 'Best weapon']),
+  JSON.stringify(headers(openTable)) === JSON.stringify(['Name', 'Team', 'Opening attempt rate', 'Success rate', 'Death rate', 'Opening traded death rate', 'Most killed', 'Most died to', 'Best weapon']),
   JSON.stringify(headers(openTable)));
 const openRows = [...openTable.querySelectorAll('tbody tr:not(.team-head)')].map((tr) => [...tr.children].map((td) => text(td)));
 check('openings: one row per human player (CT, T, no side), the stored rates, the traded-death rate, the partitioned names with counts (most died to: a tie gives both killers), dashes where none',
@@ -1127,7 +1127,7 @@ console.log('O. the aim table (match 7)');
 root = await mountPanel({ source: AIM_SOURCE, context: MATCH, props: BACK });
 const aimMain = root.querySelector('table.aim-table');
 const aimSub = root.querySelector('table.aim-weapon-table');
-const AIM_COLS = ['Engagements', 'Time to damage', 'Time to kill', 'Time to first shot', 'Crosshair placement (median)', 'Spray accuracy', 'Accuracy', 'Head accuracy'];
+const AIM_COLS = ['Engagements', 'Time to damage (ms)', 'Time to kill (ms)', 'Time to first shot (ms)', 'Crosshair placement (median)', 'Spray accuracy', 'Accuracy', 'Head accuracy'];
 check('the aim columns are in the table, in order after Name',
   JSON.stringify(headers(aimMain)) === JSON.stringify(['Name', ...AIM_COLS]), JSON.stringify(headers(aimMain)));
 const aimRows = tableRows(aimMain);
@@ -1143,9 +1143,9 @@ const aimBest = (col) => {
   const i = headers(aimMain).indexOf(col);
   return [...aimMain.querySelectorAll('tbody tr')].filter((tr) => tr.children[i] && tr.children[i].classList.contains('best')).map((tr) => text(tr.children[0])).join('|');
 };
-check('time to damage is lower-is-better: the lowest is marked (Charlie, 300)', aimBest('Time to damage') === 'Charlie', aimBest('Time to damage'));
-check('time to kill is lower-is-better: the lowest is marked (Charlie, 850)', aimBest('Time to kill') === 'Charlie', aimBest('Time to kill'));
-check('time to first shot is lower-is-better: the lowest is marked (Bravo, 380)', aimBest('Time to first shot') === 'Bravo', aimBest('Time to first shot'));
+check('time to damage is lower-is-better: the lowest is marked (Charlie, 300)', aimBest('Time to damage (ms)') === 'Charlie', aimBest('Time to damage (ms)'));
+check('time to kill is lower-is-better: the lowest is marked (Charlie, 850)', aimBest('Time to kill (ms)') === 'Charlie', aimBest('Time to kill (ms)'));
+check('time to first shot is lower-is-better: the lowest is marked (Bravo, 380)', aimBest('Time to first shot (ms)') === 'Bravo', aimBest('Time to first shot (ms)'));
 check('crosshair placement is lower-is-better: the lowest is marked (Charlie, 3.2)', aimBest('Crosshair placement (median)') === 'Charlie', aimBest('Crosshair placement (median)'));
 check('spray accuracy is higher-is-better: the highest is marked, and the tie marks both (Alpha, Charlie)', aimBest('Spray accuracy') === 'Alpha|Charlie', aimBest('Spray accuracy'));
 check('accuracy and head accuracy: the highest is marked (Alpha)', aimBest('Accuracy') === 'Alpha' && aimBest('Head accuracy') === 'Alpha', aimBest('Accuracy') + ' ' + aimBest('Head accuracy'));
@@ -1161,7 +1161,7 @@ const subBest = (col) => {
   return [...aimSub.querySelectorAll('tbody tr:not(.weapon-head):not(.team-head)')].filter((tr) => tr.children[i] && tr.children[i].classList.contains('best')).map((tr) => text(tr.children[0])).join('|');
 };
 check('the per-weapon sub-table is under the player table, with the two weapon columns after Name',
-  aimSub !== null && JSON.stringify(headers(aimSub)) === JSON.stringify(['Name', 'Time to damage', 'Time to kill']), JSON.stringify(headers(aimSub)));
+  aimSub !== null && JSON.stringify(headers(aimSub)) === JSON.stringify(['Name', 'Time to damage (ms)', 'Time to kill (ms)']), JSON.stringify(headers(aimSub)));
 check('one row per (weapon, player): ak47 then awp, players in roster order, with the stored values and dashes',
   JSON.stringify(subRows()) === JSON.stringify([
     ['Alpha', '300', '900'],
@@ -1171,8 +1171,8 @@ check('one row per (weapon, player): ak47 then awp, players in roster order, wit
     ['Delta', '—', '700'],
   ]), JSON.stringify(subRows()));
 check('the weapon groups are headed by the weapon name (ak47, awp)', JSON.stringify([...aimSub.querySelectorAll('tr.weapon-head th')].map((th) => text(th))) === JSON.stringify(['ak47', 'awp']), JSON.stringify([...aimSub.querySelectorAll('tr.weapon-head th')].map((th) => text(th))));
-check('time to damage by weapon is lower-is-better: the lowest is marked (Charlie, 250)', subBest('Time to damage') === 'Charlie', subBest('Time to damage'));
-check('time to kill by weapon is lower-is-better: the lowest is marked (Delta, 700)', subBest('Time to kill') === 'Delta', subBest('Time to kill'));
+check('time to damage by weapon is lower-is-better: the lowest is marked (Charlie, 250)', subBest('Time to damage (ms)') === 'Charlie', subBest('Time to damage (ms)'));
+check('time to kill by weapon is lower-is-better: the lowest is marked (Delta, 700)', subBest('Time to kill (ms)') === 'Delta', subBest('Time to kill (ms)'));
 check('the per-weapon header tooltip is its formula', [...aimSub.querySelectorAll('thead th')][1].title === 'Formula of match_aim_ttd_ms_by_weapon', [...aimSub.querySelectorAll('thead th')][1].title);
 check('no coverage notice: the only muted note is the approximation', root.querySelectorAll('.muted').length === 1, String(root.querySelectorAll('.muted').length));
 

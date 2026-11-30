@@ -2,9 +2,10 @@
   import { ErrorBanner } from 'spectra/helpers';
   import { LoadBox } from 'spectra/helpers';
   // Match details: one panel with the match's facts. The key facts (server, tickrate,
-  // frames, size, import time, parser, warnings, source file) and the voice and demo
-  // copy state come first; then the import details (the reproducibility facts and the
-  // encrypted-message note) and the advanced diagnostics (the entity summary). A NULL or
+  // frames, size, source file) and the voice and demo copy state come first; then the
+  // import details (the reproducibility facts: import time, parser, warnings, and the
+  // encrypted-message note) and the advanced diagnostics (the entity summary, behind a
+  // disclosure). A NULL or
   // missing stored value shows a dash. Every read is through this frame's context.
   import { SQL_FACTS, numOf, fmtBytes, parseStamp, fmtDate, fill } from 'spectra/helpers';
   import { DASH, fmtInt, fmt1, loadThen, whileCurrent, latestOnly, S, getMatch, getVoicePresence, getProvenance, getEntitySummary, errText } from 'spectra/helpers';
@@ -16,9 +17,6 @@
     factTickrate: S.match.factTickrate,
     factFrames: S.match.factFrames,
     factSize: S.match.factSize,
-    factImported: S.match.factImported,
-    factParser: S.match.factParser,
-    factWarnings: S.match.factWarnings,
     factSource: S.match.factSource,
     factVoice: S.match.factVoice,
     factDemoCopy: S.match.factDemoCopy,
@@ -166,18 +164,6 @@
           <dt>{COPY.factSize}</dt>
           <dd>{fmtBytes(facts.size)}</dd>
         </div>
-        <div>
-          <dt>{COPY.factImported}</dt>
-          <dd>{fmtDate(facts.extractedAt)}</dd>
-        </div>
-        <div>
-          <dt>{COPY.factParser}</dt>
-          <dd class="mono">{facts.parser || DASH}</dd>
-        </div>
-        <div>
-          <dt>{COPY.factWarnings}</dt>
-          <dd>{Number.isFinite(facts.warnings) ? facts.warnings : DASH}</dd>
-        </div>
         <div class="fact-wide">
           <dt>{COPY.factSource}</dt>
           <dd class="mono">{facts.path || DASH}</dd>
@@ -279,12 +265,15 @@
   </section>
 
   <section class="md-sec">
-    <h2 class="md-head">{S.library.advancedDiagnostics}</h2>
     {#if entError}
+      <h2 class="md-head">{S.library.advancedDiagnostics}</h2>
       <ErrorBanner onretry={() => loadEnt(context.matchId)} retryLabel={S.library.retry}>{entError}</ErrorBanner>
     {:else if !ent}
+      <h2 class="md-head">{S.library.advancedDiagnostics}</h2>
       <LoadBox tag="div" class="md-hold" busy name="match-details-diagnostics" key=""></LoadBox>
     {:else}
+      <details class="md-diag">
+        <summary class="md-head">{S.library.advancedDiagnostics}</summary>
       <dl class="facts">
         <div>
           <dt>{S.library.dtEntityTypes}</dt>
@@ -303,6 +292,7 @@
           <dd class="num">{fmtInt(ent.genericTotal)}</dd>
         </div>
       </dl>
+      </details>
     {/if}
   </section>
 </div>
