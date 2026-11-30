@@ -1,16 +1,15 @@
 <script>
   import { ProfileBasis } from 'spectra/helpers';
   import { fmtInt, fmtPercent, S } from 'spectra/helpers';
-  import { EmptyTableRow } from 'spectra/helpers';
+  import { EmptyTableRow, MetricCell, MetricTd } from 'spectra/helpers';
   import { splitTable, sortRows, toggleSortStack, SortTh } from 'spectra/helpers';
   // Weapons (builtin profile panel): kills, damage, headshots and the hit-location
   // share per weapon, each cell one stored partitioned read for the context's player
   // (the dim is the weapon; the hit-location dim is "weapon · hitgroup"). The top
   // rows are chosen by kills, then damage, then name (DEFAULT_SORT); the header
   // sort (the shared rule, toggleSortStack) orders those rows. Weapon damage is a
-  // tick-join builtin (ruling 24). The view computes nothing: every value is a
-  // fetched metric cell.
-  import { MetricTd } from 'spectra/helpers';
+  // tick-join builtin (ruling 24). The hit shares are drawn as pie (donut) charts; the
+  // view computes nothing: every value is a fetched metric cell.
   import { dimsOf } from 'spectra/helpers';
 
   let { spectra, context } = $props();
@@ -19,15 +18,10 @@
   const SEEDS = ['weapon_kills', 'weapon_damage', 'weapon_headshots'];
   const HIT = 'weapon_hit_location';
   const TOP = 8;
-  // The stored hit groups as columns: [stored name, catalog label].
+  // The stored body hit groups as columns: [stored name, catalog label]. The Generic and
+  // Unknown groups are not surfaced.
   const HIT_GROUPS = S.profiles.hitGroupOrder.split(',').map((g) => [g, S.profiles[`hit${g}`]]);
-  // The two groups hidden by default (PF-01): a reader sees the rest, and the toggle
-  // below shows these two. Nothing is dropped; the default set keeps the table within
-  // the default width.
-  const SECONDARY = S.profiles.hitSecondaryGroups.split(',');
-  let showSecondary = $state(false);
-  const hitCols = $derived(showSecondary ? HIT_GROUPS : HIT_GROUPS.filter(([g]) => !SECONDARY.includes(g)));
-  const COLSPAN = $derived(1 + SEEDS.length + hitCols.length);
+  const COLSPAN = 1 + SEEDS.length + HIT_GROUPS.length;
 
   const table = splitTable(() => ({ spectra, steamId, seeds: [...SEEDS, HIT] }));
   const sweep = table.sweep;
@@ -86,25 +80,20 @@
   function onSort(key) {
     sortStack = toggleSortStack(sortStack, key);
   }
-  // Hiding the secondary groups also drops a header sort on one of them (it has no header left).
-  function toggleSecondary() {
-    showSecondary = !showSecondary;
-    if (!showSecondary && sortStack.some((e) => SECONDARY.some((g) => e.key === `hit:${g}`))) sortStack = DEFAULT_SORT;
-  }
 </script>
 
 <div>
   <h2>{S.profiles.weaponsPrefix}<span class="muted">{S.profiles.topPrefix}{weapons.length})</span></h2>
   <ProfileBasis />
   <div class="table-scroll">
-    <table class="data-table">
+    <table class="data-table prof-weapons">
       <thead>
         <tr>
           <SortTh label={S.profiles.thWeapon} ariaSort={ariaSort('weapon')} active={sortKey === 'weapon'} desc={sortDesc} onclick={() => onSort('weapon')} />
           <SortTh label={S.profiles.thKills} cls="num" title={defs.get('weapon_kills')?.doc} ariaSort={ariaSort('weapon_kills')} active={sortKey === 'weapon_kills'} desc={sortDesc} onclick={() => onSort('weapon_kills')} />
           <SortTh label={S.profiles.thDamage} cls="num" title={defs.get('weapon_damage')?.doc} ariaSort={ariaSort('weapon_damage')} active={sortKey === 'weapon_damage'} desc={sortDesc} onclick={() => onSort('weapon_damage')} />
           <SortTh label={S.profiles.colHsHead} cls="num" title={defs.get('weapon_headshots')?.doc} ariaSort={ariaSort('weapon_headshots')} active={sortKey === 'weapon_headshots'} desc={sortDesc} onclick={() => onSort('weapon_headshots')} />
-          {#each hitCols as [group, label] (label)}
+          {#each HIT_GROUPS as [group, label] (group)}
             <SortTh label={label} cls="num" title={defs.get(HIT)?.doc} ariaSort={ariaSort(`hit:${group}`)} active={sortKey === `hit:${group}`} desc={sortDesc} onclick={() => onSort(`hit:${group}`)} />
           {/each}
         </tr>
@@ -117,9 +106,20 @@
               {@const p = cellFor(name, w)}
               <MetricTd pres={p} format={(v) => fmtInt(v)} chip={sweep.chip(defs.get(name))} />
             {/each}
-            {#each hitCols as [group] (group)}
+            {#each HIT_GROUPS as [group, label] (group)}
               {@const dim = hitDims.get(w)?.get(group) ?? ''}
-              <MetricTd pres={cellFor(HIT, dim)} format={fmtPercent} chip={sweep.chip(defs.get(HIT))} />
+              {@const pres = cellFor(HIT, dim)}
+              <td class="num">
+                {#if pres.kind === 'value'}
+                  <svg class="prof-pie" viewBox="0 0 36 36" role="img" aria-label="{label}: {fmtPercent(pres.value)}">
+                    <title>{label}: {fmtPercent(pres.value)}</title>
+                    <circle class="prof-pie-track" cx="18" cy="18" r="15.915" />
+                    <circle class="prof-pie-slice" cx="18" cy="18" r="15.915" pathLength="100" stroke-dasharray="{pres.value} 100" transform="rotate(-90 18 18)" />
+                  </svg>
+                {:else}
+                  <MetricCell {pres} format={fmtPercent} chip={sweep.chip(defs.get(HIT))} />
+                {/if}
+              </td>
             {/each}
           </tr>
         {:else}
@@ -128,7 +128,24 @@
       </tbody>
     </table>
   </div>
-  <button type="button" class="hit-toggle" aria-expanded={showSecondary} onclick={toggleSecondary}>
-    {showSecondary ? S.profiles.weaponsHideSecondary : S.profiles.weaponsShowSecondary}
-  </button>
 </div>
+
+<style>
+  .prof-pie {
+    width: 28px;
+    height: 28px;
+    display: inline-block;
+    vertical-align: middle;
+  }
+  .prof-pie-track,
+  .prof-pie-slice {
+    fill: none;
+    stroke-width: 6;
+  }
+  .prof-pie-track {
+    stroke: var(--border);
+  }
+  .prof-pie-slice {
+    stroke: var(--accent);
+  }
+</style>
