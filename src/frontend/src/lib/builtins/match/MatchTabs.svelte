@@ -89,6 +89,7 @@
       { id: 'curve', label: S.economy.panelCurve },
       { id: 'cards', label: S.economy.panelCards },
       { id: 'rounds', label: S.economy.panelRounds },
+      { id: 'buy', label: S.economy.buyClassHeading },
     ],
     [TAB.openings]: [
       { id: 'killTags', label: S.combat.killTagsHeading },

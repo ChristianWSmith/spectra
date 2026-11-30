@@ -47,6 +47,7 @@ import EconomyView from './econ/Economy.svelte';
 import EconCurve from './econ/EconCurve.svelte';
 import EconCards from './econ/EconCards.svelte';
 import EconRounds from './econ/EconRounds.svelte';
+import EconBuyMatrix from './econ/EconBuyMatrix.svelte';
 import UtilityView from './util/Utility.svelte';
 import UtilLog from './util/UtilLog.svelte';
 // The M8 summary table: one row per player and the team footer, over the match's utility metrics.
@@ -80,6 +81,7 @@ const ECONOMY_ID = 'match-economy';
 const ECON_CURVE_ID = 'match-economy-curve';
 const ECON_CARDS_ID = 'match-economy-cards';
 const ECON_ROUNDS_ID = 'match-economy-rounds';
+const ECON_BUY_ID = 'match-economy-buy';
 const UTILITY_ID = 'match-utility';
 const UTIL_LOG_ID = 'match-utility-log';
 const UTIL_SUMMARY_ID = 'match-utility-summary';
@@ -127,6 +129,7 @@ export const BUILTIN_PANELS = Object.freeze({
   [ECON_CURVE_ID]: EconCurve,
   [ECON_CARDS_ID]: EconCards,
   [ECON_ROUNDS_ID]: EconRounds,
+  [ECON_BUY_ID]: EconBuyMatrix,
   [UTILITY_ID]: UtilityView,
   [UTIL_LOG_ID]: UtilLog,
   [UTIL_SUMMARY_ID]: UtilSummary,

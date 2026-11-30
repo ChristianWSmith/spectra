@@ -27,7 +27,7 @@ import { gateComponentSave } from './componentruntime/savegate.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 
-const ECONOMY = ['match-economy', 'match-economy-curve', 'match-economy-cards', 'match-economy-rounds'];
+const ECONOMY = ['match-economy', 'match-economy-curve', 'match-economy-cards', 'match-economy-rounds', 'match-economy-buy'];
 const UTILITY = ['match-utility', 'match-utility-summary', 'match-utility-log', 'match-utility-damage', 'match-utility-blind'];
 const COMPOSERS = ['match-economy', 'match-utility'];
 const PANELS = [...ECONOMY, ...UTILITY];
@@ -64,7 +64,7 @@ function stripComments(src) {
 const sourceOf = (id) => builtinShippedSource(id);
 
 test('the Economy and Utility views are builtins: a composer and three or four panels each', () => {
-  assert.equal(ECONOMY.length, 4, 'Economy: composer, curve, cards, rounds');
+  assert.equal(ECONOMY.length, 5, 'Economy: composer, curve, cards, rounds, buy classes');
   assert.equal(UTILITY.length, 5, 'Utility: composer, summary, log, damage, blind');
   for (const id of PANELS) {
     assert.ok(isBuiltinId(id), `${id} is in the builtin namespace`);
@@ -76,7 +76,7 @@ test('the Economy and Utility views are builtins: a composer and three or four p
 
 test('the view files are Svelte components under builtins/econ and builtins/util', () => {
   const files = [...readdirSync(path.join(HERE, 'builtins', 'econ')), ...readdirSync(path.join(HERE, 'builtins', 'util'))];
-  for (const f of ['Economy.svelte', 'EconCurve.svelte', 'EconCards.svelte', 'EconRounds.svelte', 'Utility.svelte', 'UtilLog.svelte', 'UtilBars.svelte']) {
+  for (const f of ['Economy.svelte', 'EconCurve.svelte', 'EconCards.svelte', 'EconRounds.svelte', 'EconBuyMatrix.svelte', 'Utility.svelte', 'UtilLog.svelte', 'UtilBars.svelte']) {
     assert.ok(files.includes(f), `${f} exists`);
   }
 });
