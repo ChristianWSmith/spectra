@@ -42,8 +42,8 @@
   const OBSERVATIONS = [
     { metric: 'team_rounds_won', format: 'int', tab: 'rounds', lead: S.match.obsRoundsLead, tie: S.match.obsRoundsTie },
     { metric: 'team_eco_force_win_rate', format: 'percent', tab: 'economy', lead: S.match.obsEcoForceLead, tie: S.match.obsEcoForceTie },
-    { metric: 'team_opening_kills', format: 'int', tab: 'combat', lead: S.match.obsOpeningLead, tie: S.match.obsOpeningTie },
-    { metric: 'team_clutch_wins', format: 'int', tab: 'combat', lead: S.match.obsClutchLead, tie: S.match.obsClutchTie },
+    { metric: 'team_opening_kills', format: 'int', tab: 'openings', lead: S.match.obsOpeningLead, tie: S.match.obsOpeningTie },
+    { metric: 'team_clutch_wins', format: 'int', tab: 'trades', lead: S.match.obsClutchLead, tie: S.match.obsClutchTie },
     { metric: 'team_flash_assists', format: 'int', tab: 'utility', lead: S.match.obsFlashLead, tie: S.match.obsFlashTie },
   ];
   const TOP_PLAYERS = 3;
