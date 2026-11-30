@@ -12,8 +12,7 @@
   // team, then player (R-WEAP): each player line is an expandable summary (a native disclosure) whose value
   // cells are the player's existing match-scope time metrics, and whose expansion lists that player's
   // weapons grouped by weapon type and sorted by kills, grenades left out (CR-081, groupWeapons). Its marks
-  // are the best value per column within each weapon (the lowest for the time columns). The counter-strafing
-  // column has no metric yet.
+  // are the best value per column within each weapon (the lowest for the time columns).
   //
   // `sub` is the sub-tab picked in MatchTabs: 'encounters' (the default) or 'weapons'.
   let { spectra, context, back = '', sub = 'encounters' } = $props();
@@ -28,6 +27,7 @@
     { metric: 'match_aim_ttfs_ms', label: S.match.aimTtfs, short: S.match.aimTtfsShort, format: 'int', mark: 'lower' },
     { metric: 'match_aim_crosshair_median_deg', label: S.match.aimCrosshair, short: S.match.aimCrosshairShort, format: 'float1', mark: 'lower' },
     { metric: 'match_aim_accuracy', label: S.match.aimAccuracy, short: S.match.aimAccuracy, format: 'percent', mark: 'higher' },
+    { metric: 'match_counter_strafe_rate', label: S.match.aimCounterStrafe, short: S.match.aimCounterStrafe, format: 'percent', mark: 'higher' },
     { metric: 'match_aim_spray_accuracy', label: S.match.aimSpray, short: S.match.aimSpray, format: 'percent', mark: 'higher' },
     { metric: 'match_aim_spotted_accuracy', label: S.match.aimSpottedAccuracy, short: S.match.aimSpottedAccuracy, format: 'percent', mark: 'higher' },
     { metric: 'match_aim_spotted_head_accuracy', label: S.match.aimSpottedHeadAccuracy, short: S.match.aimSpottedHeadAccuracy, format: 'percent', mark: 'higher' },

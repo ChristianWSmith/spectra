@@ -193,15 +193,15 @@ const TRADE = {
 // The M11 aim table's stored match-scope values (the aim metrics are per player). Delta has no
 // time-to-damage row (a dash). Echo has no aim row at all (dashes in every column).
 const AIM = {
-  [ALPHA]: { match_aim_engagements: 6, match_aim_ttd_ms: 350, match_aim_ttk_ms: 900, match_aim_ttfs_ms: 400, match_aim_crosshair_median_deg: 4.5, match_aim_accuracy: 0.4, match_aim_spray_accuracy: 0.5, match_aim_spotted_accuracy: 0.45, match_aim_spotted_head_accuracy: 0.5, match_aim_head_accuracy: 0.5 },
-  [BRAVO]: { match_aim_engagements: 4, match_aim_ttd_ms: 420, match_aim_ttk_ms: 980, match_aim_ttfs_ms: 380, match_aim_crosshair_median_deg: 6, match_aim_accuracy: 0.3, match_aim_spray_accuracy: 0.25, match_aim_spotted_accuracy: 0.3, match_aim_spotted_head_accuracy: 0.25, match_aim_head_accuracy: 0.25 },
-  [CHARLIE]: { match_aim_engagements: 5, match_aim_ttd_ms: 300, match_aim_ttk_ms: 850, match_aim_ttfs_ms: 410, match_aim_crosshair_median_deg: 3.2, match_aim_accuracy: 0.35, match_aim_spray_accuracy: 0.5, match_aim_spotted_accuracy: 0.3, match_aim_spotted_head_accuracy: 0.4, match_aim_head_accuracy: 0.4 },
-  [DELTA]: { match_aim_engagements: 3, match_aim_ttk_ms: 960, match_aim_ttfs_ms: 500, match_aim_crosshair_median_deg: 8, match_aim_accuracy: 0.1, match_aim_spray_accuracy: 0.1, match_aim_spotted_accuracy: 0.2, match_aim_spotted_head_accuracy: 0, match_aim_head_accuracy: 0 },
+  [ALPHA]: { match_aim_engagements: 6, match_aim_ttd_ms: 350, match_aim_ttk_ms: 900, match_aim_ttfs_ms: 400, match_aim_crosshair_median_deg: 4.5, match_counter_strafe_rate: 0.6, match_aim_accuracy: 0.4, match_aim_spray_accuracy: 0.5, match_aim_spotted_accuracy: 0.45, match_aim_spotted_head_accuracy: 0.5, match_aim_head_accuracy: 0.5 },
+  [BRAVO]: { match_aim_engagements: 4, match_aim_ttd_ms: 420, match_aim_ttk_ms: 980, match_aim_ttfs_ms: 380, match_aim_crosshair_median_deg: 6, match_counter_strafe_rate: 0.5, match_aim_accuracy: 0.3, match_aim_spray_accuracy: 0.25, match_aim_spotted_accuracy: 0.3, match_aim_spotted_head_accuracy: 0.25, match_aim_head_accuracy: 0.25 },
+  [CHARLIE]: { match_aim_engagements: 5, match_aim_ttd_ms: 300, match_aim_ttk_ms: 850, match_aim_ttfs_ms: 410, match_aim_crosshair_median_deg: 3.2, match_counter_strafe_rate: 0.45, match_aim_accuracy: 0.35, match_aim_spray_accuracy: 0.5, match_aim_spotted_accuracy: 0.3, match_aim_spotted_head_accuracy: 0.4, match_aim_head_accuracy: 0.4 },
+  [DELTA]: { match_aim_engagements: 3, match_aim_ttk_ms: 960, match_aim_ttfs_ms: 500, match_aim_crosshair_median_deg: 8, match_counter_strafe_rate: 0.2, match_aim_accuracy: 0.1, match_aim_spray_accuracy: 0.1, match_aim_spotted_accuracy: 0.2, match_aim_spotted_head_accuracy: 0, match_aim_head_accuracy: 0 },
 };
 const AIM_FORMATS = {
   match_aim_engagements: 'int', match_aim_ttd_ms: 'int', match_aim_ttk_ms: 'int', match_aim_ttfs_ms: 'int',
   match_aim_crosshair_median_deg: 'float1', match_aim_accuracy: 'percent', match_aim_spray_accuracy: 'percent', match_aim_spotted_accuracy: 'percent', match_aim_spotted_head_accuracy: 'percent', match_aim_head_accuracy: 'percent',
-  match_aim_ttd_ms_by_weapon: 'int', match_aim_ttk_ms_by_weapon: 'int',
+  match_aim_ttd_ms_by_weapon: 'int', match_aim_ttk_ms_by_weapon: 'int', match_counter_strafe_rate: 'percent',
 };
 const AIM_NAMES = Object.keys(AIM_FORMATS);
 // The M11 per-weapon time columns (the dim is the weapon). A (weapon, player) with no stored value is a dash;
@@ -304,7 +304,7 @@ const DUEL_NAMES = [
 const DEF_NAMES = [
   'kills', 'deaths', 'assists', 'adr', 'total_damage', 'utility_damage', 'mvps', 'entry_kills', 'entry_deaths', 'entry_plus_minus',
   'kast', 'hs_pct', 'kd', 'kda', 'plus_minus', 'two_k', 'three_k', 'four_k', 'five_k', 'trade_kills', 'best_streak',
-  'top_fragger', 'best_adr', 'most_util', 'entry_opens', 'most_mvps',
+  'top_fragger',
   'match_kpr', 'match_kpr_z', 'match_kast_z',
   'match_side_kills', 'match_side_deaths', 'match_side_assists', 'match_side_dmg', 'match_side_kast', 'match_side_rounds', 'match_side_plus_minus', 'match_side_won',
   ...UTIL_NAMES, ...Object.keys(UTIL_TEAMS.ct),
@@ -318,10 +318,6 @@ const idOf = (name) => DEFS.find((d) => d.name === name).id;
 
 const IDENTITY = {
   top_fragger: { key: ALPHA, value: 20 },
-  best_adr: { key: ALPHA, value: 90.5 },
-  most_util: { key: BRAVO, value: 1200 },
-  entry_opens: { key: ALPHA, value: 4 },
-  most_mvps: { key: ALPHA, value: 2 },
 };
 
 const VALUES = [];
@@ -1231,22 +1227,22 @@ const aimMain = root.querySelector('table.aim-table');
 let aimSub = root.querySelector('table.aim-weapon-table');
 const AIM_TEAM_HEADS = ['Alpha Squad', 'team_Charlie'];
 // The short headings (CR-091): TTD, TTK, TTFS, the crosshair in degrees; the full name is the accessible name.
-const AIM_COLS = ['Engagements', 'TTD (ms)', 'TTK (ms)', 'TTFS (ms)', 'Crosshair (median °)', 'Accuracy %', 'Spray accuracy %', 'Spotted accuracy %', 'Spotted head accuracy %'];
+const AIM_COLS = ['Engagements', 'TTD (ms)', 'TTK (ms)', 'TTFS (ms)', 'Crosshair (median °)', 'Accuracy %', 'Counter-strafe %', 'Spray accuracy %', 'Spotted accuracy %', 'Spotted head accuracy %'];
 check('Encounters is the default sub-tab: the player table, and no per-weapon table', aimMain !== null && aimSub === null, String(aimSub === null));
 check('the aim headings carry the full name as their accessible name',
-  JSON.stringify([...aimMain.querySelectorAll('thead th')].slice(1).map((th) => th.getAttribute('aria-label'))) === JSON.stringify(['Engagements', 'Time to damage (ms)', 'Time to kill (ms)', 'Time to first shot (ms)', 'Crosshair placement (median °)', 'Accuracy %', 'Spray accuracy %', 'Spotted accuracy %', 'Spotted head accuracy %']),
+  JSON.stringify([...aimMain.querySelectorAll('thead th')].slice(1).map((th) => th.getAttribute('aria-label'))) === JSON.stringify(['Engagements', 'Time to damage (ms)', 'Time to kill (ms)', 'Time to first shot (ms)', 'Crosshair placement (median °)', 'Accuracy %', 'Counter-strafe %', 'Spray accuracy %', 'Spotted accuracy %', 'Spotted head accuracy %']),
   JSON.stringify([...aimMain.querySelectorAll('thead th')].map((th) => th.getAttribute('aria-label'))));
 check('the aim columns are in the table, in order after Name',
   JSON.stringify(headers(aimMain)) === JSON.stringify(['Name', ...AIM_COLS]), JSON.stringify(headers(aimMain)));
 const aimRows = tableRows(aimMain);
 check('one row per human player: CT, then T, then the player with no side (the bot left out), each with the stored values and dashes where absent',
   JSON.stringify(aimRows) === JSON.stringify([
-    ['Alice', '—', '—', '—', '—', '—', '—', '—', '—', '—'],
-    ['Alpha', '6', '350', '900', '400', '4.5', '40%', '50%', '45%', '50%'],
-    ['Bravo', '4', '420', '980', '380', '6.0', '30%', '25%', '30%', '25%'],
-    ['Charlie', '5', '300', '850', '410', '3.2', '35%', '50%', '30%', '40%'],
-    ['Delta', '3', '—', '960', '500', '8.0', '10%', '10%', '20%', '0%'],
-    ['Echo', '—', '—', '—', '—', '—', '—', '—', '—', '—'],
+    ['Alice', '—', '—', '—', '—', '—', '—', '—', '—', '—', '—'],
+    ['Alpha', '6', '350', '900', '400', '4.5', '40%', '60%', '50%', '45%', '50%'],
+    ['Bravo', '4', '420', '980', '380', '6.0', '30%', '50%', '25%', '30%', '25%'],
+    ['Charlie', '5', '300', '850', '410', '3.2', '35%', '45%', '50%', '30%', '40%'],
+    ['Delta', '3', '—', '960', '500', '8.0', '10%', '20%', '10%', '20%', '0%'],
+    ['Echo', '—', '—', '—', '—', '—', '—', '—', '—', '—', '—'],
   ]), JSON.stringify(aimRows));
 const aimBest = (col) => {
   const i = headers(aimMain).indexOf(col);
@@ -1260,7 +1256,7 @@ check('accuracy is higher-is-better: the highest is marked (Alpha, 40%)', aimBes
 check('spray accuracy is higher-is-better: the highest is marked, and the tie marks both (Alpha, Charlie)', aimBest('Spray accuracy %') === 'Alpha|Charlie', aimBest('Spray accuracy %'));
 check('spotted accuracy and spotted head accuracy: the highest is marked (Alpha)', aimBest('Spotted accuracy %') === 'Alpha' && aimBest('Spotted head accuracy %') === 'Alpha', aimBest('Spotted accuracy %') + ' ' + aimBest('Spotted head accuracy %'));
 check('engagements has no favourable direction: no mark', aimBest('Engagements') === '', aimBest('Engagements'));
-check('the aim table carries nine best marks in all (two on the spray tie)', aimMain.querySelectorAll('tbody td.best').length === 9, String(aimMain.querySelectorAll('tbody td.best').length));
+check('the aim table carries ten best marks in all (two on the spray tie)', aimMain.querySelectorAll('tbody td.best').length === 10, String(aimMain.querySelectorAll('tbody td.best').length));
 check('the header tooltip is the full name, then the stored value formula', [...aimMain.querySelectorAll('thead th')][2].title === 'Time to damage (ms): Formula of match_aim_ttd_ms', [...aimMain.querySelectorAll('thead th')][2].title);
 check('the Encounters view shows no approximation notice (owner decision: removed from Match Aim)', aimMain.querySelectorAll('.muted').length === 0 && !text(root).includes("Engagements are approximated from the game's team-shared visibility flag."), String(aimMain.querySelectorAll('.muted').length));
 // The Weapons sub-tab (CR-090): the same panel mounted with sub 'weapons' shows the per-weapon table only.

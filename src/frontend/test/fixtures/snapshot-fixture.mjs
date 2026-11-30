@@ -35,17 +35,13 @@ const STATS = {
 const DEF_NAMES = [
   'kills', 'deaths', 'assists', 'adr', 'total_damage', 'utility_damage', 'mvps', 'entry_kills', 'entry_deaths',
   'kast', 'hs_pct', 'kd', 'kda', 'two_k', 'three_k', 'four_k', 'five_k', 'trade_kills', 'best_streak',
-  'top_fragger', 'best_adr', 'most_util', 'entry_opens', 'most_mvps',
+  'top_fragger',
 ];
 const DEFS = DEF_NAMES.map((name, i) => ({ id: i + 1, name, doc: `Formula of ${name}` }));
 const idOf = (name) => DEFS.find((d) => d.name === name).id;
 
 const IDENTITY = {
   top_fragger: { key: ALPHA, value: 20 },
-  best_adr: { key: ALPHA, value: 90.5 },
-  most_util: { key: BRAVO, value: 1200 },
-  entry_opens: { key: ALPHA, value: 4 },
-  most_mvps: { key: ALPHA, value: 2 },
 };
 
 const VALUES = [];

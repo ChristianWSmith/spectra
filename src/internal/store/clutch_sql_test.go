@@ -197,10 +197,10 @@ func seedAliveRosterFixture(t *testing.T, s *Store, id int64) {
 		  (?, 5, 2500, 2, 'kill', 'Z', 'X')`, id, id, id, id, id)
 }
 
-// TestAliveCountRosterRule pins the inclusive kill-tick rule and the
-// disconnect-within-round rule of the alive_count metric and of the clutch
-// CTE's alive count (both read the roster, not player_ticks).
-func TestAliveCountRosterRule(t *testing.T) {
+// TestClutchRosterRule pins the inclusive kill-tick rule and the
+// disconnect-within-round rule of the clutch CTE's alive count (it reads the
+// roster, not player_ticks).
+func TestClutchRosterRule(t *testing.T) {
 	s, err := Open(":memory:")
 	if err != nil {
 		t.Fatalf("Open: %v", err)
@@ -211,39 +211,6 @@ func TestAliveCountRosterRule(t *testing.T) {
 		t.Fatalf("CreateMatchRow: %v", err)
 	}
 	seedAliveRosterFixture(t, s, id)
-
-	var expr string
-	if err := s.db.QueryRow(`SELECT run_expr FROM metrics WHERE name = 'alive_count'`).Scan(&expr); err != nil {
-		t.Fatalf("alive_count: %v", err)
-	}
-	want := map[int]map[string]int{
-		1: {"ct@1000": 1, "t@1000": 2},
-		2: {"ct@2500": 1, "t@2500": 1},
-	}
-	for round, w := range want {
-		rows, err := s.db.Query(expr, sql.Named("match_id", id), sql.Named("round", round))
-		if err != nil {
-			t.Fatalf("run alive_count round %d: %v", round, err)
-		}
-		got := map[string]int{}
-		for rows.Next() {
-			var subj, dim string
-			var v int
-			if err := rows.Scan(&subj, &dim, &v); err != nil {
-				t.Fatalf("scan alive_count: %v", err)
-			}
-			got[subj+"@"+dim] = v
-		}
-		_ = rows.Close()
-		if len(got) != len(w) {
-			t.Errorf("round %d alive_count = %v, want %v", round, got, w)
-		}
-		for k, v := range w {
-			if got[k] != v {
-				t.Errorf("round %d alive_count[%s] = %d, want %d (all %v)", round, k, got[k], v, got)
-			}
-		}
-	}
 
 	// The clutch CTE's alive count is the same rule: round 1 at tick 1000 has
 	// CT 1 alive (A) against T 2, so A is the 1v2 that starts at the kill tick.

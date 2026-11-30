@@ -158,51 +158,27 @@ func TestMatchRoundKillDiffKnownAnswer(t *testing.T) {
 	})
 }
 
-// TestMatchBuyClassKnownAnswer: rounds, wins, win rate and average equipment per player per
-// buy class and side. Ann and Cy: eco on ct in round 1 (lost), force on ct in round 2 (won)
-// for Ann and save on t in round 2 (lost) for Cy. Ben and Dee: full on t in round 1 (won).
-//
-// Round 4 has classified buys but no recorded winner (rounds.winner is empty), so it is not
-// counted (owner ruling 2026-11-29): Ann eco on ct (equip 2000) and Ben full on t (equip
-// 4500). Excluding it, the expectations are the rounds 1-2 derivation above. Counting it
-// would give Ann|eco|ct rounds 2 and avg_equip 2500, and Ben|full|t rounds 2, win rate 0.5
-// and avg_equip 4250, so those rows fail if the predicate is dropped.
-func TestMatchBuyClassKnownAnswer(t *testing.T) {
+// TestTeamBuyClassKnownAnswer: rounds, win rate and average equipment per team (subject) and buy
+// class (dim). Team = side here. Round 4 has classified buys but no recorded winner, so it is not
+// counted (owner ruling 2026-11-29): ct eco (equip 2000) would otherwise move ct|eco to 2 rounds
+// and an average of 2500.
+func TestTeamBuyClassKnownAnswer(t *testing.T) {
 	st := matchRoundStoreWith(t, `
+UPDATE round_side_classes SET team = side WHERE match_id = 1;
 INSERT INTO rounds (match_id, number, winner) VALUES (1, 4, '');
-INSERT INTO round_player_sides (match_id, round, steam_id, side, team) VALUES
- (1, 4, '76561198000000001', 'ct', ''), (1, 4, '76561198000000002', 't', '');
-INSERT INTO round_side_classes (match_id, round, side, class) VALUES (1, 4, 'ct', 'eco'), (1, 4, 't', 'full');
-INSERT INTO round_economy (match_id, round, side, equip_value) VALUES (1, 4, 'ct', 2000), (1, 4, 't', 4500);
+INSERT INTO round_side_classes (match_id, round, side, class, team) VALUES (1, 4, 'ct', 'eco', 'ct');
+INSERT INTO round_economy (match_id, round, side, equip_value) VALUES (1, 4, 'ct', 2000);
 `)
-	const (
-		ann = "76561198000000001"
-		ben = "76561198000000002"
-		cy  = "76561198000000003"
-		dee = "76561198000000004"
-	)
-	rounds := runMatchRoundMetric(t, st, "match_buy_class_rounds")
-	checkMatchRoundValues(t, "match_buy_class_rounds", rounds, map[string]any{
-		ann + "|eco|ct": 1.0, ann + "|force|ct": 1.0,
-		cy + "|eco|ct": 1.0, cy + "|save|t": 1.0,
-		ben + "|full|t": 1.0, dee + "|full|t": 1.0,
+	rounds := runMatchRoundMetric(t, st, "team_buy_class_rounds")
+	checkMatchRoundValues(t, "team_buy_class_rounds", rounds, map[string]any{
+		"ct|eco": 1.0, "ct|force": 1.0, "t|full": 1.0, "t|save": 1.0,
 	})
-	wins := runMatchRoundMetric(t, st, "match_buy_class_round_wins")
-	checkMatchRoundValues(t, "match_buy_class_round_wins", wins, map[string]any{
-		ann + "|eco|ct": 0.0, ann + "|force|ct": 1.0,
-		cy + "|eco|ct": 0.0, cy + "|save|t": 0.0,
-		ben + "|full|t": 1.0, dee + "|full|t": 1.0,
+	rate := runMatchRoundMetric(t, st, "team_buy_class_win_rate")
+	checkMatchRoundValues(t, "team_buy_class_win_rate", rate, map[string]any{
+		"ct|eco": 0.0, "ct|force": 1.0, "t|full": 1.0, "t|save": 0.0,
 	})
-	rate := runMatchRoundMetric(t, st, "match_buy_class_win_rate")
-	checkMatchRoundValues(t, "match_buy_class_win_rate", rate, map[string]any{
-		ann + "|eco|ct": 0.0, ann + "|force|ct": 1.0,
-		cy + "|eco|ct": 0.0, cy + "|save|t": 0.0,
-		ben + "|full|t": 1.0, dee + "|full|t": 1.0,
-	})
-	equip := runMatchRoundMetric(t, st, "match_buy_class_avg_equip")
-	checkMatchRoundValues(t, "match_buy_class_avg_equip", equip, map[string]any{
-		ann + "|eco|ct": 3000.0, ann + "|force|ct": 2500.0,
-		cy + "|eco|ct": 3000.0, cy + "|save|t": 1000.0,
-		ben + "|full|t": 4000.0, dee + "|full|t": 4000.0,
+	equip := runMatchRoundMetric(t, st, "team_buy_class_avg_equip")
+	checkMatchRoundValues(t, "team_buy_class_avg_equip", equip, map[string]any{
+		"ct|eco": 3000.0, "ct|force": 2500.0, "t|full": 4000.0, "t|save": 1000.0,
 	})
 }

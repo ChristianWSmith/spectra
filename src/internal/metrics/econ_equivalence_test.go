@@ -11,16 +11,11 @@ import (
 	"github.com/ChristianWSmith/spectra/internal/store"
 )
 
-// The Economy-card seed equivalence (plan §8 (M8 rows)): pistol_hold
-// and avg_equip_gap must be EXACTLY the numbers the Economy summary
-// cards' view aggregate computed before the migration — no-exceptions
-// equality, not an approximation. The oracle below is that view
-// computation PORTED VERBATIM from frontend/src/lib/views/Economy.svelte
-// (summary $derived: the pistol held/won loop and the decided-round
-// gap loop), retired from production by the card migration and
-// surviving ONLY here (M3/ME6 retirement precedent — the card numbers
-// stay characterized by the economy tables DOM driver, section M8:
-// pistol "1/2", gap "$67" = round(800/12)).
+// The Economy-card seed equivalence for the force and lost cards (ME8):
+// the stored seeds must be EXACTLY the numbers the Economy summary cards'
+// view aggregate computed before the migration. The pistol-hold and
+// equipment-gap seeds were retired (no card reads them), so the pins
+// below cover the force and lost seeds only.
 //
 // Two matches carry the fixture (a dedicated corpus — the shared
 // testdata/seed.sql cannot host this variety: its winners strictly
@@ -58,52 +53,6 @@ type econCardRow struct {
 	pistol  bool
 	classCT string
 	classT  string
-}
-
-// econCardSummary is the VIEW aggregate, ported verbatim from
-// views/Economy.svelte's summary $derived — THE oracle:
-//
-//	pistol: per pistol round with a decided winner, held iff the
-//	        IMMEDIATELY FOLLOWING row's winner is the same side (no
-//	        following row ⇒ not held);
-//	gap:    per DECIDED round, gap = winner equip − loser equip
-//	        ((win || 0) − (lose || 0)); avgGap = Math.round(sum/n) is
-//	        the card's DISPLAY rounding — the pre-round mean
-//	        sum/gapN is what the seed stores (fmtMoney rounds the
-//	        same way at render).
-func econCardSummary(rows []econCardRow) (held, won int, gapSum, gapN float64) {
-	for i := range rows {
-		r := rows[i]
-		if !r.pistol {
-			continue
-		}
-		side := r.winner
-		if side != "ct" && side != "t" {
-			continue
-		}
-		won++
-		if i+1 < len(rows) {
-			nx := rows[i+1] // immediately following row in display order
-			if (side == "ct" && nx.winner == "ct") || (side == "t" && nx.winner == "t") {
-				held++
-			}
-		}
-	}
-	for i := range rows {
-		r := rows[i]
-		var win, lose int
-		switch r.winner {
-		case "ct":
-			win, lose = r.equipCT, r.equipT
-		case "t":
-			win, lose = r.equipT, r.equipCT
-		default:
-			continue
-		}
-		gapSum += float64(win - lose)
-		gapN++
-	}
-	return held, won, gapSum, gapN
 }
 
 // --- side parity (the per-team key) --------------------------------------
@@ -524,104 +473,6 @@ func econFixtureStore(t *testing.T) *store.Store {
 	return st
 }
 
-// TestEconomyCardSeedEquivalence is THE no-exceptions pin: the two
-// seeded expressions' stored values are EXACTLY the card view
-// aggregate's numbers (the ported oracle), and the oracle itself is
-// exactly the economy tables driver's characterized card values for
-// the mirrored fixture (pistol 1/2, gap 800/12 → round 67 = "$67").
-func TestEconomyCardSeedEquivalence(t *testing.T) {
-	st := econFixtureStore(t)
-
-	// The SEEDED expressions — read from the catalog, so the
-	// equivalence pins what production computes, not a copy here.
-	seedExpr := map[string]string{}
-	res, err := st.RunReadOnly(
-		`SELECT name, run_expr FROM metrics WHERE origin = 'builtin' AND name IN ('pistol_hold', 'avg_equip_gap')`,
-		nil, 10, 5000,
-	)
-	if err != nil {
-		t.Fatalf("read seeds: %v", err)
-	}
-	for _, r := range res.Rows {
-		seedExpr[r[0].(string)] = r[1].(string)
-	}
-	if len(seedExpr) != 2 {
-		t.Fatalf("seeded rows = %d, want 2 (pistol_hold, avg_equip_gap)", len(seedExpr))
-	}
-
-	cases := []struct {
-		matchID         int
-		wantRows        int     // the match's rounds — the group's N behind both seeds
-		wantDecided     float64 // the oracle's gapN (decided rounds only)
-		wantWon         int
-		wantHeld        int
-		wantSum         float64
-		wantPistolValue float64
-		wantGapValue    float64
-	}{
-		// The DOM driver's fixture mirrored: the card numbers pinned by
-		// econ-tables.dom.mjs M8 ("1/2", "$67" = round(800/12)).
-		{1, 13, 12, 2, 1, 800, 0.5, 800.0 / 12.0},
-		// The variety match: 2 of 3 pistols held (the last can never
-		// hold), gapSum −1900 over 5 decided rounds → −380 exactly.
-		{2, 5, 5, 3, 2, -1900, 2.0 / 3.0, -380},
-	}
-	for _, c := range cases {
-		rows := econFixtureRows(t, st, c.matchID)
-		if len(rows) != c.wantRows {
-			t.Fatalf("match %d fixture rows = %d, want %d", c.matchID, len(rows), c.wantRows)
-		}
-		held, won, gapSum, gapN := econCardSummary(rows)
-		// The ORACLE against the hand-stated card numbers — exact.
-		if won != c.wantWon || held != c.wantHeld {
-			t.Errorf("oracle match %d pistol = %d/%d, want hand-computed %d/%d",
-				c.matchID, held, won, c.wantHeld, c.wantWon)
-		}
-		if gapSum != c.wantSum || gapN != c.wantDecided {
-			t.Errorf("oracle match %d gap = %v/%v, want hand-computed %v/%v",
-				c.matchID, gapSum, gapN, c.wantSum, c.wantDecided)
-		}
-		oraclePistol := float64(held) / float64(won)
-		oracleGap := gapSum / gapN
-		if oraclePistol != c.wantPistolValue {
-			t.Errorf("oracle match %d pistol value = %v, want hand-computed %v", c.matchID, oraclePistol, c.wantPistolValue)
-		}
-		if oracleGap != c.wantGapValue {
-			t.Errorf("oracle match %d gap value = %v, want hand-computed %v", c.matchID, oracleGap, c.wantGapValue)
-		}
-
-		// The seed's stored value vs the oracle — EXACT.
-		scope := "match:" + strconv.Itoa(c.matchID)
-		for _, tc := range []struct {
-			name, expr string
-			want       float64
-		}{
-			{"pistol_hold", seedExpr["pistol_hold"], oraclePistol},
-			{"avg_equip_gap", seedExpr["avg_equip_gap"], oracleGap},
-		} {
-			rows := previewRowsFor(t, st, tc.expr, scope)
-			if len(rows) != 1 {
-				t.Fatalf("%s %s rows = %d, want 1", tc.name, scope, len(rows))
-			}
-			got := rows[0].Value
-			if got != tc.want {
-				t.Errorf("%s %s value = %v, want EXACT %v (the card view aggregate)",
-					tc.name, scope, got, tc.want)
-			}
-		}
-	}
-
-	// The driver's DISPLAY hand-pins rest on the oracle: the card's
-	// Math.round(800/12) is the "$67" the DOM driver checks, and the
-	// held/won pair renders "1/2" — both asserted here against the
-	// mirror's oracle so a fixture edit that breaks the card numbers
-	// fails even before the seed runs.
-	_, _, sum1, n1 := econCardSummary(econFixtureRows(t, st, 1))
-	if int(math.Round(sum1/n1)) != 67 {
-		t.Errorf("mirrored fixture gap round = %d, want 67 (the card's $67)", int(math.Round(sum1/n1)))
-	}
-}
-
 // forceLostCase is one match's hand-stated force/lost pins (the numbers
 // BOTH the oracle and the seeds must reproduce exactly).
 type forceLostCase struct {
@@ -688,7 +539,7 @@ func TestEconomyForceLostSeedEquivalence(t *testing.T) {
 		t.Helper()
 		res, err := st.RunReadOnly(
 			`SELECT name, run_expr FROM metrics WHERE origin = 'builtin'
-			   AND name IN ('team_force_wins', 'team_force_rounds', 'lost_equip', 'team_lost_equip')`,
+			   AND name IN ('team_force_wins', 'team_force_rounds', 'lost_equip')`,
 			nil, 10, 5000,
 		)
 		if err != nil {
@@ -698,8 +549,8 @@ func TestEconomyForceLostSeedEquivalence(t *testing.T) {
 		for _, r := range res.Rows {
 			out[r[0].(string)] = r[1].(string)
 		}
-		if len(out) != 4 {
-			t.Fatalf("seeded rows = %d, want 4 (team_force_wins, team_force_rounds, lost_equip, team_lost_equip)", len(out))
+		if len(out) != 3 {
+			t.Fatalf("seeded rows = %d, want 3 (team_force_wins, team_force_rounds, lost_equip)", len(out))
 		}
 		return out
 	}
@@ -788,22 +639,6 @@ func TestEconomyForceLostSeedEquivalence(t *testing.T) {
 			}
 			if got := lostEquip[0].Value; got != float64(c.wantTot) {
 				t.Errorf("lost_equip %s value = %v, want EXACT %d (the card's headline total)", scope, got, c.wantTot)
-			}
-
-			// team_lost_equip: per team, EXACTLY the oracle's halves.
-			// (The retired N column is not asserted: raw statements store
-			// no N.)
-			lostRows := teamRows(t, "team_lost_equip")
-			for _, key := range []string{"ct", "t"} {
-				row, ok := lostRows[key]
-				if !ok {
-					t.Errorf("team_lost_equip match %d missing team %q row (%+v)", c.matchID, key, lostRows)
-					continue
-				}
-				if want := float64(c.wantLost[key]); row.Value != want {
-					t.Errorf("team_lost_equip match %d team %s value = %v, want EXACT %v (the card's sub-line half)",
-						c.matchID, key, row.Value, want)
-				}
 			}
 		}
 	}

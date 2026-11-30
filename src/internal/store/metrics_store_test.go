@@ -125,9 +125,7 @@ var schemaSeededBuiltins = map[string]struct{ scope, format, shortName string }{
 	"four_k":             {"match", "int", "4K"},
 	"five_k":             {"match", "int", "5K"},
 	"rounds_with_assist": {"match", "int", ""},
-	"rounds_traded":      {"match", "int", ""},
 	"trade_kills":        {"match", "int", "Trade"},
-	"missed_trades":      {"match", "int", ""},
 	"clutches":           {"match", "int", ""},
 	"clutch_win_rate":    {"match", "percent", ""},
 	"clutch_avg_size":    {"match", "float1", ""},
@@ -153,16 +151,6 @@ var schemaSeededBuiltins = map[string]struct{ scope, format, shortName string }{
 	// inferred set — profile scope (1).
 	"career_clutches": {"profile", "int", ""},
 	// inferred set — T2 (10): counts over the stored round/side labels.
-	"round_label_eco":   {"match", "int", ""},
-	"round_label_force": {"match", "int", ""},
-	"round_label_full":  {"match", "int", ""},
-	"round_label_save":  {"match", "int", ""},
-	"pistol_rounds":     {"match", "int", ""},
-	"side_class_eco":    {"match", "int", ""},
-	"side_class_force":  {"match", "int", ""},
-	"side_class_full":   {"match", "int", ""},
-	"side_class_save":   {"match", "int", ""},
-	"side_class_pistol": {"match", "int", ""},
 	// addendum — the victim-side duel count (1, match) and the
 	// opening-duel trio (3, profile).
 	"untraded_deaths":     {"match", "int", ""},
@@ -209,14 +197,16 @@ var schemaSeededBuiltins = map[string]struct{ scope, format, shortName string }{
 	// 20 profile). The plan's other two M8 rows (pistol_hold,
 	// avg_equip_gap) were reported NOT expressible in the grammar
 	// here; they land in the grammar addendum below.
-	"lost_equip":           {"match", "currency", ""},
-	"team_force_win_rate":  {"match", "percent", ""},
-	"team_pistol_win_rate": {"match", "percent", ""},
-	"team_eco_win_rate":    {"match", "percent", ""},
-	"team_full_win_rate":   {"match", "percent", ""},
-	"team_lost_equip":      {"match", "currency", ""},
+	"lost_equip":                {"match", "currency", ""},
+	"team_force_win_rate":       {"match", "percent", ""},
+	"team_pistol_win_rate":      {"match", "percent", ""},
+	"team_eco_win_rate":         {"match", "percent", ""},
+	"team_full_win_rate":        {"match", "percent", ""},
+	"team_buy_class_win_rate":   {"match", "percent", ""},
+	"team_buy_class_rounds":     {"match", "int", ""},
+	"team_buy_class_avg_equip":  {"match", "currency", ""},
+	"match_counter_strafe_rate": {"match", "percent", ""},
 	// stage 1 of the Match Summary (2026-11-28): team comparison + plus-minus rows.
-	"team_rounds_won":         {"match", "int", ""},
 	"team_pistol_won":         {"match", "int", ""},
 	"team_eco_force_win_rate": {"match", "percent", ""},
 	"team_clutch_wins":        {"match", "int", ""},
@@ -256,10 +246,6 @@ var schemaSeededBuiltins = map[string]struct{ scope, format, shortName string }{
 	// 20 profile): argmax over the M1 stat, subject pinned by
 	// nonPlayerSubjects below.
 	"top_fragger": {"match", "identity", ""},
-	"best_adr":    {"match", "identity", ""},
-	"most_util":   {"match", "identity", ""},
-	"entry_opens": {"match", "identity", ""},
-	"most_mvps":   {"match", "identity", ""},
 	// addendum — the partition rows (10 + 2, profile, partition written
 	// explicitly) — plan §8 (M5/M6 rows) and §8 (M7 row) behind the M7
 	// gate, 2026-11-17 (104 builtins / 72 match + 32 profile): the
@@ -329,13 +315,9 @@ var schemaSeededBuiltins = map[string]struct{ scope, format, shortName string }{
 	"record_opening_success_match":    {"profile", "int", ""},
 	"profile_window_mean_20":          {"profile", "float2", ""},
 	// 4.15 round-events grid (2026-11-28), match scope: one row per player-round plus the max row.
-	"round_events_grid":          {"match", "int", ""},
-	"match_round_score":          {"match", "int", ""},
-	"match_round_kill_diff":      {"match", "int", ""},
-	"match_buy_class_rounds":     {"match", "int", ""},
-	"match_buy_class_round_wins": {"match", "int", ""},
-	"match_buy_class_win_rate":   {"match", "percent", ""},
-	"match_buy_class_avg_equip":  {"match", "currency", ""},
+	"round_events_grid":     {"match", "int", ""},
+	"match_round_score":     {"match", "int", ""},
+	"match_round_kill_diff": {"match", "int", ""},
 	// profile (DESIGN 4.8 counter-strafing; reads the weapons table, NULL until the CS2 data is read)
 	"counter_strafe_rate": {"profile", "percent", ""},
 	// 4.11 teammate and 4.12 matchup seeds (2026-11-28), profile scope.
@@ -386,8 +368,6 @@ var schemaSeededBuiltins = map[string]struct{ scope, format, shortName string }{
 	// the two M8
 	// rows Phase 4 deferred as inexpressible, over the next() round
 	// window and the diff() row difference.
-	"pistol_hold":   {"match", "percent", ""},
-	"avg_equip_gap": {"match", "currency", ""},
 	// addendum — the view-aggregate relocation rows (2, match scope,
 	// subject=team) — ME8 exception audit, 2026-11-18 (109 builtins /
 	// 76 match + 33 profile): the force card's per-team won/total
@@ -407,7 +387,6 @@ var schemaSeededBuiltins = map[string]struct{ scope, format, shortName string }{
 	"raw_round_util_dmg":        {"match", "int", ""},
 	"raw_round_won":             {"match", "int", ""},
 	"raw_round_duration_s":      {"match", "float2", ""},
-	"alive_count":               {"match", "int", ""},
 	"clutch":                    {"match", "int", ""},
 	"raw_round_econ_series":     {"match", "currency", ""},
 	"raw_round_side_deaths":     {"match", "int", ""},
@@ -873,12 +852,12 @@ func TestListMetricsPageWindowsTileListOrder(t *testing.T) {
 	}
 
 	ref := metricRowsRef(t, s)
-	if len(ref) != 591 {
-		t.Fatalf("reference list = %d rows, want 591 (358 builtins + 230 user + 3 plugin)", len(ref))
+	if len(ref) != 570 {
+		t.Fatalf("reference list = %d rows, want 570 (337 builtins + 230 user + 3 plugin)", len(ref))
 	}
 	sizes, got := walkMetricPage(t, s, "", "", "", 0, ListMetricsPageSize)
-	if len(sizes) != 6 || sizes[0] != 100 || sizes[1] != 100 || sizes[2] != 100 || sizes[3] != 100 || sizes[4] != 100 || sizes[5] != 91 {
-		t.Errorf("window sizes = %v, want [100 100 100 100 100 91] (591 rows; the last window starts at 500)", sizes)
+	if len(sizes) != 6 || sizes[0] != 100 || sizes[1] != 100 || sizes[2] != 100 || sizes[3] != 100 || sizes[4] != 100 || sizes[5] != 70 {
+		t.Errorf("window sizes = %v, want [100 100 100 100 100 70] (570 rows; the last window starts at 500)", sizes)
 	}
 	if !sameIDs(metricIDs(got), metricIDs(ref)) {
 		t.Errorf("paged ids diverge from the ListMetrics reference order")
@@ -925,7 +904,7 @@ func TestListMetricsPageWindowBoundaries(t *testing.T) {
 		t.Fatalf("ListMetricsPage: %v", err)
 	}
 	if len(page.Rows) != 100 || !page.HasNext {
-		t.Errorf("limit 0 over 334 rows → %d rows, HasNext=%v; want 100, true", len(page.Rows), page.HasNext)
+		t.Errorf("limit 0 over 338 rows → %d rows, HasNext=%v; want 100, true", len(page.Rows), page.HasNext)
 	}
 
 	// Exactly one window: the mine partition totals 100 rows.
@@ -975,19 +954,19 @@ func TestListMetricsPageCursorPositions(t *testing.T) {
 	for i := range 250 {
 		seedUserMetric(t, s, fmt.Sprintf("c%03d", i), "")
 	}
-	ref := metricIDs(metricRowsRef(t, s)) // 358 builtins + 250 users
+	ref := metricIDs(metricRowsRef(t, s)) // 337 builtins + 250 users
 
-	// Cursor at the 110th row in order → the remaining 498 (358 builtins +
-	// 250 users − 110; the window limit must clear the remainder: 500 > 498).
+	// Cursor at the 110th row in order → the remaining 477 (337 builtins +
+	// 250 users − 110; the window limit must clear the remainder: 500 > 477).
 	page, err := s.ListMetricsPage("", "", "", ref[109], 500)
 	if err != nil {
 		t.Fatalf("ListMetricsPage(mid): %v", err)
 	}
-	if len(page.Rows) != 498 || page.HasNext {
-		t.Errorf("mid cursor → %d rows, HasNext=%v; want 498, false", len(page.Rows), page.HasNext)
+	if len(page.Rows) != 477 || page.HasNext {
+		t.Errorf("mid cursor → %d rows, HasNext=%v; want 477, false", len(page.Rows), page.HasNext)
 	}
 	if !sameIDs(metricIDs(page.Rows), ref[110:]) {
-		t.Errorf("mid cursor rows = %v…, want the 498 ids after the cursor", metricIDs(page.Rows)[:3])
+		t.Errorf("mid cursor rows = %v…, want the 477 ids after the cursor", metricIDs(page.Rows)[:3])
 	}
 
 	// Cursor at the last row → an empty window, no successor.
@@ -1027,8 +1006,8 @@ func TestListMetricsPageSearch(t *testing.T) {
 	ref := metricRowsRef(t, s)
 
 	// Name substring, ASCII case-insensitive: "adr" and "ADR" hit the
-	// SAME nine rows — the nine builtins whose name/title carries the
-	// substring (adr, best_adr — the M1 identity seed — career_adr,
+	// SAME eight rows — the eight builtins whose name/title carries the
+	// substring (adr, career_adr,
 	// career_adr_sigma — the dogfooding set landed with W2 — the
 	// side_adr/map_adr partition twins — plan §8 (M5/M6 rows) — and
 	// match_adr_z ("Match ADR z-score") and team_adr ("Team ADR"), the
@@ -1039,8 +1018,8 @@ func TestListMetricsPageSearch(t *testing.T) {
 		if err != nil {
 			t.Fatalf("ListMetricsPage(%q): %v", q, err)
 		}
-		if len(page.Rows) != 10 || page.HasNext {
-			t.Errorf("query %q → %d rows (HasNext=%v), want 10 (9 builtins + adr_per_round)",
+		if len(page.Rows) != 9 || page.HasNext {
+			t.Errorf("query %q → %d rows (HasNext=%v), want 9 (8 builtins + adr_per_round)",
 				q, len(page.Rows), page.HasNext)
 			continue
 		}
@@ -1148,9 +1127,9 @@ func TestListMetricsPageOriginFilter(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("ReplacePluginMetrics: %v", err)
 	}
-	ref := metricRowsRef(t, s) // 358 builtins + 5 user + 2 plugin
-	if len(ref) != 365 {
-		t.Fatalf("reference = %d rows, want 365 (358 builtins + 5 user + 2 plugin)", len(ref))
+	ref := metricRowsRef(t, s) // 337 builtins + 5 user + 2 plugin
+	if len(ref) != 344 {
+		t.Fatalf("reference = %d rows, want 344 (337 builtins + 5 user + 2 plugin)", len(ref))
 	}
 
 	// Every filter value in ONE window: exactly its checked set, in the
