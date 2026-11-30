@@ -327,7 +327,7 @@
   {/if}
 
   {#if fields.team}
-    <label class="filt-lab" for="filt-team">{S.common.filterBarTeam}</label>
+    <label class="filt-lab" for="filt-team">{S.common.filterBarStartSide}</label>
     <span class="filt-ctl">
       <select class="input" id="filt-team" value={f.team} onchange={(e) => set('team', e.currentTarget.value)}>
         <option value="">{S.common.filterBarAll}</option>

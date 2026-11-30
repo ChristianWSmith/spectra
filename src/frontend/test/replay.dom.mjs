@@ -3045,9 +3045,9 @@ check(
   bar8?.querySelector('#filt-player')?.value ?? 'no select',
 );
 check(
-  'the field rows read ROUND · PLAYER · SIDE · TEAM · WEAPON · DIST · HEADSHOTS ONLY · POSITION (one label style)',
+  'the field rows read ROUND · PLAYER · SIDE · START SIDE · WEAPON · DIST · HEADSHOTS ONLY · POSITION (one label style)',
   (bar8 ? [...bar8.children].filter((el, i) => i % 2 === 0).map((el) => el.textContent.trim()) : []).join(' · ') ===
-    'Round · Player · Side · Team · Weapon · Dist · Headshots only · Position',
+    'Round · Player · Side · Start side · Weapon · Dist · Headshots only · Position',
   (bar8 ? [...bar8.children].map((el) => el.textContent.trim()) : []).join(' · '),
 );
 
@@ -3105,7 +3105,7 @@ check(
   !!sideSel8 && !!teamSel8 &&
     sideSel8.closest('.filt-ctl') && teamSel8.closest('.filt-ctl') &&
     labOf8(sideSel8.closest('.filt-ctl'))?.textContent.trim() === 'Side' &&
-    labOf8(teamSel8.closest('.filt-ctl'))?.textContent.trim() === 'Team',
+    labOf8(teamSel8.closest('.filt-ctl'))?.textContent.trim() === 'Start side',
   `${sideSel8?.id} | ${teamSel8?.id}`,
 );
 check(

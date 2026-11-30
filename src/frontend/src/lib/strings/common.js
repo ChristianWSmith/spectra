@@ -106,7 +106,7 @@ export const common = {
   filterBarPlayer: 'Player', // the player facet's label cell
   filterBarAll: 'All', // every unconstrained <select>'s option text
   filterBarSide: 'Side', // the side facet's label cell
-  filterBarTeam: 'Team', // the team facet's label cell
+  filterBarStartSide: 'Start side', // the start-side facet's label cell (the options are sides, not teams)
   filterBarStartedCt: 'Started CT', // team option — the start-side identity spelled out
   filterBarStartedT: 'Started T', // team option — the start-side identity spelled out
   filterBarWeapon: 'Weapon', // the weapon facet's label cell
