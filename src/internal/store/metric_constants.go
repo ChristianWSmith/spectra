@@ -41,6 +41,9 @@ var metricConstants = map[string]metricConstant{
 	"AIM_ENGAGE_WINDOW_MS": {2000, "milliseconds after a sighting within which the player must damage or fire at the enemy for an engagement to count (2 s)"},
 	// A shot counts toward time to first shot only when its view direction is within this angle of the enemy's head.
 	"AIM_SHOT_CONE_DEG": {10, "degrees between the shot's view direction and the enemy's head within which a shot counts toward time to first shot"},
+	// A kill ends its encounter: the victim has no frame at the kill tick, so the window ends at the last
+	// visible tick before it. Time to kill accepts a kill up to this many milliseconds after the window end.
+	"AIM_TTK_KILL_GRACE_MS": {250, "milliseconds after an encounter's last visible tick within which a kill still counts as inside that encounter (time to kill)"},
 	// Spray accuracy: a burst is a run of at least this many consecutive shots (same player, round)...
 	"BURST_MIN_SHOTS": {4, "consecutive shots by one player in one round that make a burst (spray accuracy)"},
 	// ...whose neighbouring shots are closer than this many milliseconds.

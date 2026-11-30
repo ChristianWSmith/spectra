@@ -303,6 +303,32 @@ func TestAimTTKNeedsOneWindow(t *testing.T) {
 	wantMatchAimDim(t, matchAimWeaponRows(t, s, "match_aim_ttk_ms_by_weapon", id), "match_aim_ttk_ms_by_weapon", "900", "AK-47", 600)
 }
 
+// TestAimTTKKillAfterWindowEnd: a kill ends its fight, so the window closes at the last visible
+// tick before the death (the victim has no frame at the kill tick). Shooter "1200" against "1250".
+// Round 1: damage at 1200, the window ends at 2000 and the kill is at 2200, 200 ms later (within the
+// 250 ms kill grace), so the kill counts: 1000 ms. Round 2: damage at 3100, the window ends at 4000
+// and the kill is at 4400, 400 ms later (beyond the grace), so it is excluded. The mean is 1000.
+func TestAimTTKKillAfterWindowEnd(t *testing.T) {
+	s := openMem(t)
+	flat := [3]float64{100, 0, 64}
+	wins := []aimWindow{
+		{round: 1, p1: "1200", p2: "1250", shooter: "1200", enemy: "1250", start: 1000, end: 2000, enemyEye: flat, yaw: constYaw(0)},
+		{round: 2, p1: "1200", p2: "1250", shooter: "1200", enemy: "1250", start: 3000, end: 4000, enemyEye: flat, yaw: constYaw(0)},
+	}
+	evs := []aimEvent{
+		{1200, 1, "damage", "1200", "1250", "AK-47", "Chest"},
+		{2200, 1, "kill", "1200", "1250", "AK-47", ""},
+		{3100, 2, "damage", "1200", "1250", "AK-47", "Chest"},
+		{4400, 2, "kill", "1200", "1250", "AK-47", ""},
+	}
+	seedAimMatch(t, s, wins, evs)
+
+	wantAim(t, s, "aim_ttk_ms", "1200", 1000)
+	id := onlyMatchID(t, s)
+	wantMatchAim(t, matchAimRows(t, s, "match_aim_ttk_ms", id), "match_aim_ttk_ms", "1200", 1000)
+	wantMatchAimDim(t, matchAimWeaponRows(t, s, "match_aim_ttk_ms_by_weapon", id), "match_aim_ttk_ms_by_weapon", "1200", "AK-47", 1000)
+}
+
 // TestAimSpottedAccuracy: spotted accuracy is hits over shots, counted only inside the shooter's
 // encounter windows (CR3-081, owner definition). Shooter "1000" against "1100" in round 1 has two
 // overlapping windows (1000 to 2000 and 1200 to 1800). Inside them: shots at 1100, 1300 and 1500
