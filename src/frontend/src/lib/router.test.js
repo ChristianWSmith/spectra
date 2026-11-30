@@ -19,8 +19,10 @@ test('the legacy Weapons link redirects to the Aim tab (CR3-070): route and hash
     query: { back: 'match/42/aim' },
   });
   // App.svelte replaces the hash with the Aim tab's, keeping the query
-  assert.equal(legacyTabRedirect('#/match/42/weapons'), '#/match/42/aim');
-  assert.equal(legacyTabRedirect('#/match/42/weapons?back=match/42/aim'), '#/match/42/aim?back=match/42/aim');
+  assert.equal(legacyTabRedirect('#/match/42/weapons'), '#/match/42/aim/weapons');
+  assert.equal(legacyTabRedirect('#/match/42/weapons?back=match/42/aim'), '#/match/42/aim/weapons?back=match/42/aim');
+  // the redirect lands on the route that selects Aim's Weapons sub-tab
+  assert.deepEqual(parseHash(legacyTabRedirect('#/match/42/weapons')), { name: 'match', id: 42, tab: 'Aim', sub: 'weapons' });
   // a non-legacy hash is left alone
   assert.equal(legacyTabRedirect('#/match/42/aim'), null);
   assert.equal(legacyTabRedirect('#/match/42/economy'), null);

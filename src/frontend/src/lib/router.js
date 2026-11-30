@@ -160,11 +160,12 @@ export function buildHash(path, query) {
 
 // legacyTabRedirect: the canonical hash for a legacy Weapons link, or null.
 // The Weapons tab was merged into Aim's Weapons sub-tab (CR3-070), so
-// #/match/:id/weapons[?query] becomes #/match/:id/aim[?query]. App.svelte
-// replaces the hash with it (no history entry) before it parses the route.
+// #/match/:id/weapons[?query] becomes #/match/:id/aim/weapons[?query], which
+// opens Aim with its Weapons sub-tab selected. App.svelte replaces the hash
+// with it (no history entry) before it parses the route.
 export function legacyTabRedirect(hash) {
   const m = String(hash).replace(/^#/, '').match(/^(\/match\/\d+)\/weapons(\?.*)?$/);
-  return m ? `#${m[1]}/aim${m[2] || ''}` : null;
+  return m ? `#${m[1]}/aim/weapons${m[2] || ''}` : null;
 }
 
 export function parseHash(hash) {

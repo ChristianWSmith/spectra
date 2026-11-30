@@ -51,7 +51,7 @@
   // lib/router.js with its own tests; this component owns the hashchange
   // wiring and the view switch. The initial parse is a plain const so
   // both seeds below read it once (no state_referenced_locally noise).
-  // A legacy Weapons link is rewritten to the Aim tab first (replace, no history entry).
+  // A legacy Weapons link is rewritten to Aim's Weapons sub-tab first (replace, no history entry).
   const legacyBoot = legacyTabRedirect(location.hash);
   if (legacyBoot) location.replace(legacyBoot);
   const firstRoute = parseHash(location.hash);
@@ -387,7 +387,7 @@
 
   onMount(() => {
     const onChange = () => {
-      // A legacy Weapons link: replace the hash with the Aim tab's (no history entry); the
+      // A legacy Weapons link: replace the hash with Aim's Weapons sub-tab (no history entry); the
       // replaced hash fires its own hashchange, which routes it.
       const legacy = legacyTabRedirect(location.hash);
       if (legacy) {
