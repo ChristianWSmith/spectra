@@ -1088,59 +1088,43 @@ console.log('K. PlayerProfile trend: the picker offers ANY match-scope metric an
   mount(profileMod.default, { target: k, props: { steamId: '76561198000000001', nav: () => {} } });
   await sleep(160); // mount + getProfile + listMetrics + getCareerTrend
 
-  const input = k.querySelector('#prof-trend');
-  check('the trend card offers a metric picker', !!input, 'no #prof-trend input');
-  check(
-    'the picker wears THE verb hint (Search metrics…) and its aria label',
-    input?.placeholder === 'Search metrics…' && input?.getAttribute('aria-label') === 'Trend metric',
-    `${input?.placeholder} / ${input?.getAttribute('aria-label')}`,
-  );
+  // The metric dropdown sits in the scope row (labelled "Trend metric"), not a search input.
+  const metricSelect = () =>
+    [...k.querySelectorAll('.scope-field')]
+      .find((f) => f.textContent.includes('Trend metric'))
+      ?.querySelector('select');
+  const input = metricSelect();
+  check('the trend card offers a metric dropdown in the scope row', !!input, 'no Trend metric select');
   check(
     'the mount read went out with the default metric NAME',
     trendCalls.some(([sid, m]) => sid === '76561198000000001' && m === 'adr'),
     JSON.stringify(trendCalls),
   );
 
-  // An empty field lists the WHOLE sequence (a non-empty value filters
-  // the suggestions down to the substring matches).
-  type(input, '');
-  await sleep(40);
+  // The options are the match-scope metrics in metricorder sequence (a profile-scope metric never).
   {
-    const opts = [...k.querySelectorAll('#prof-trend-list .sg-opt')].map((b) =>
-      b.textContent.trim(),
-    );
+    const opts = [...(input?.querySelectorAll('option') ?? [])].map((o) => o.textContent.trim());
     check(
-      'suggestions list the match-scope metrics in metricorder sequence (absent pref ⇒ default)',
+      'the dropdown lists the match-scope metrics in metricorder sequence (absent pref => default)',
       JSON.stringify(opts) === JSON.stringify(['ADR', 'KAST%', 'HS%']),
       JSON.stringify(opts),
     );
-    check(
-      'a profile-scope metric is never offered on the trend card',
-      !k.querySelector('#prof-trend-list')?.textContent.includes('Career K/D'),
-      k.querySelector('#prof-trend-list')?.textContent ?? 'no list',
-    );
+    check('a profile-scope metric is never offered on the trend card', !opts.includes('Career K/D'), JSON.stringify(opts));
+    check('the dropdown shows the default metric ADR', input?.value === 'adr', input?.value);
   }
-  {
-    const hs = [...k.querySelectorAll('#prof-trend-list .sg-opt')].find(
-      (b) => b.textContent.trim() === 'HS%',
-    );
-    if (hs) click(hs);
+  if (input) {
+    input.value = 'hs_pct';
+    input.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
     await sleep(80);
+    check('picking a metric keeps it shown in the dropdown', metricSelect()?.value === 'hs_pct', metricSelect()?.value);
     check(
-      'picking a metric puts its TITLE in the field',
-      k.querySelector('#prof-trend')?.value === 'HS%',
-      k.querySelector('#prof-trend')?.value,
-    );
-    check(
-      'the series read goes out with the metric NAME (hs_pct — never the title, never a button key)',
+      'the series read goes out with the metric NAME (hs_pct — never the title)',
       trendCalls.some(([, m]) => m === 'hs_pct'),
       JSON.stringify(trendCalls),
     );
     check(
       'the trend chart names the picked metric, not a raw name key',
-      (k.querySelector('.echart .plot')?.getAttribute('aria-label') || '').startsWith(
-        'HS% trend across',
-      ),
+      (k.querySelector('.echart .plot')?.getAttribute('aria-label') || '').startsWith('HS% trend across'),
       k.querySelector('.echart .plot')?.getAttribute('aria-label') ?? 'no chart',
     );
   }

@@ -1,7 +1,6 @@
 <script>
   import { ProfileScope } from 'spectra/helpers';
   import { EmptyNote, EChart, ErrorBanner, openMatch, whileCurrent, latestOnly, listMetrics, getCareerTrend, getProfile, errText, inSequence, fmtMetric, fmtPercent, fmtDate, fmtPatch, S, seed, remember } from 'spectra/helpers';
-  import { SuggestInput } from 'spectra/helpers';
   import { chartToken } from 'spectra/helpers';
   // Trend (builtin profile panel, DESIGN 5.6): one match-scope metric across the
   // context's player's matches in the Profile's scope window (CR-112). The chart plots the fetched per-match series,
@@ -92,8 +91,12 @@
     if (def) return def.title || def.name;
     return activeMetric === 'adr' ? S.profiles.thAdr : activeMetric;
   });
-  // The picker's text: the label of the picked metric, until the user types (a writable derived).
-  let trendText = $derived(trendLabel);
+  // The metric dropdown's options: the catalog's match-scope metrics, plus the shown metric
+  // when the catalog does not carry it yet (so the select always has its value).
+  const metricOptions = $derived.by(() => {
+    const opts = trendItems.map((d) => ({ name: d.name, label: d.title || d.name }));
+    return opts.some((o) => o.name === activeMetric) ? opts : [{ name: activeMetric, label: trendLabel }, ...opts];
+  });
 
   // The picked metric's format tag: the trend formatter's input.
   const trendFormat = $derived(trendItems.find((d) => d.name === activeMetric)?.format || '');
@@ -266,29 +269,15 @@
 </script>
 
 <div>
-  <div class="row-between">
-    <h2>{S.profiles.trendHeading}</h2>
-    <!-- The trend's metric picker: ANY match-scope metric the catalog carries,
-         offered through the one suggestion dropdown. -->
-    <SuggestInput
-      id="prof-trend"
-      onerror={(e) => spectra.report(e)}
-      wrapClass="prof-trend-pick"
-      kind="text"
-      items={trendItems}
-      text={(d) => d.title || d.name}
-      placeholder={S.profiles.trendMetricSearch}
-      ariaLabel={S.profiles.trendMetricAria}
-      align="end"
-      bind:value={trendText}
-      onselect={(d) => {
-        metric = d.name;
-        trendText = d.title || d.name;
-      }}
-    />
-  </div>
+  <h2>{S.profiles.trendHeading}</h2>
   {#if scope}
-    <ProfileScope {scope} onchange={onScope ?? (() => {})} />
+    <ProfileScope
+      {scope}
+      onchange={onScope ?? (() => {})}
+      metrics={metricOptions}
+      metric={activeMetric}
+      onmetric={(name) => (metric = name)}
+    />
   {/if}
   {#if trendError}
     <ErrorBanner onretry={loadTrend} retryLabel={S.profiles.retry}>{trendError}</ErrorBanner>
