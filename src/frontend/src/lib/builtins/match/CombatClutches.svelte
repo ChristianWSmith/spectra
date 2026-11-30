@@ -11,6 +11,7 @@
   import { ProfileLink } from 'spectra/helpers';
   import { combatPanel } from 'spectra/helpers';
   import { clutchKillTicks } from 'spectra/helpers';
+  import { readFrameBase, readUnit, teamClass, matchPres, STATE_WORD, MetricTd, namesOf, rosterOf, whileCurrent, fmtMetric } from 'spectra/helpers';
 
   let { spectra, context } = $props();
   const id = $derived(context.matchId);
@@ -87,6 +88,37 @@
   // Deep link into the replay at a tick. `follow` is the clutch's solo: never a
   // filter.
   const replay = combat.replay;
+
+  // The team pair above the clutch table: the stored team clutch counts, one row per team (the team
+  // name in its colour). Each value is the stored team metric, shown as stored.
+  const TEAM_CLUTCH = [
+    { metric: 'team_clutch_wins', label: S.combat.thTeamClutchWon },
+    { metric: 'team_clutch_situations', label: S.combat.thTeamClutchSituations },
+  ];
+  const TEAM_SIDES = ['ct', 't'];
+  let teamData = $state(null);
+  async function loadTeamClutches(matchId) {
+    const [roster, teamRows, , ...units] = await Promise.all([
+      ...readFrameBase(spectra),
+      ...TEAM_CLUTCH.map((c) => readUnit(spectra, c.metric)),
+    ]);
+    return {
+      teams: namesOf(teamRows.rows, rosterOf(roster.rows)),
+      units: new Map(TEAM_CLUTCH.map((c, i) => [c.metric, units[i]])),
+    };
+  }
+  $effect(() =>
+    whileCurrent((isCurrent) => {
+      const matchId = context.matchId;
+      if (matchId == null) return;
+      loadTeamClutches(matchId).then(
+        (d) => {
+          if (isCurrent()) teamData = d;
+        },
+        (e) => spectra.report(e),
+      );
+    }),
+  );
 </script>
 
 
@@ -112,6 +144,31 @@
       {S.combat.lostToggle}
     </button>
   </div>
+  {#if teamData}
+    <div class="table-scroll">
+      <table class="data-table clutch-team-table">
+        <thead>
+          <tr>
+            <th scope="col">{S.match.colTeam}</th>
+            {#each TEAM_CLUTCH as c (c.metric)}
+              <th scope="col" class="num" title={teamData.units.get(c.metric).doc || c.metric}>{c.label}</th>
+            {/each}
+          </tr>
+        </thead>
+        <tbody>
+          {#each TEAM_SIDES as side (side)}
+            <tr>
+              <th scope="row" class={teamClass(side)}>{teamData.teams[side]}</th>
+              {#each TEAM_CLUTCH as c (c.metric)}
+                {@const u = teamData.units.get(c.metric)}
+                <MetricTd pres={matchPres(u, side)} format={(v) => fmtMetric(v, 'int')} words={STATE_WORD} title={u.error} />
+              {/each}
+            </tr>
+          {/each}
+        </tbody>
+      </table>
+    </div>
+  {/if}
   {#if clutches.length === 0 && error}
     <EmptyNote>{S.combat.clutchesUnavailable}</EmptyNote>
   {:else if clutches.length === 0}
@@ -186,3 +243,9 @@
     </div>
   {/if}
 </div>
+
+<style>
+  .clutch-team-table {
+    margin-bottom: 0.75rem;
+  }
+</style>

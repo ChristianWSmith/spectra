@@ -18,7 +18,7 @@
     fmtDuration,
     roundOf,
   } from 'spectra/helpers';
-  import { WinnerCell, EChart, readDimUnit, dimPres, fmtMetric, STATE_WORD, winnerTeamKey } from 'spectra/helpers';
+  import { WinnerCell, EChart, readDimUnit, readUnit, dimPres, fmtMetric, cellText, STATE_WORD, winnerTeamKey, teamClass } from 'spectra/helpers';
   import { ProfileLink } from 'spectra/helpers';
   import { chartToken } from 'spectra/helpers';
   import {
@@ -89,12 +89,15 @@
   async function load(matchId) {
     if (matchId == null) return null;
     // The round flow's stored read: one read per match, the rows keyed by subject and round.
-    const [rounds, roster, teamRows, switchRows, score] = await Promise.all([
+    const [rounds, roster, teamRows, switchRows, score, bombPlants, bombDefuses, teamWins] = await Promise.all([
       spectra.query(SQL_ROUNDS),
       spectra.query(SQL_ROSTER),
       spectra.query(SQL_TEAMS),
       spectra.query(SQL_SWITCHES),
       readDimUnit(spectra, 'match_round_score'),
+      readUnit(spectra, 'team_bomb_plants'),
+      readUnit(spectra, 'team_bomb_defuses'),
+      readUnit(spectra, 'team_rounds_won'),
     ]);
     const list = rounds.rows.map(roundOf);
     return {
@@ -105,6 +108,8 @@
       switches: sideSwitchesOf(switchRows),
       teams: namesOf(teamRows.rows, rosterOf(roster.rows)),
       score,
+      teamBomb: { plants: bombPlants, defuses: bombDefuses },
+      teamWins,
     };
   }
 
@@ -543,6 +548,56 @@
   <section class="round-flow">
     <h2>{S.match.roundFlowScoreHeading}</h2>
     {@render flowChart(data.score, roundFlow.score, 200)}
+  </section>
+{/if}
+
+{#if data}
+  <section class="team-rounds">
+    <h2>{S.match.teamRoundsHeading}</h2>
+    <div class="table-scroll">
+      <table class="data-table team-pair-table">
+        <thead>
+          <tr>
+            <th scope="col">{S.match.colTeam}</th>
+            <th scope="col" class="num" title={data.teamWins.doc || 'team_rounds_won'}>{S.match.teamRoundsWon}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {#each TEAM_KEYS as key (key)}
+            <tr>
+              <th scope="row" class={teamClass(key)}>{data.teams[key]}</th>
+              <td class="num">{cellText(data.teamWins, key, 'int')}</td>
+            </tr>
+          {/each}
+        </tbody>
+      </table>
+    </div>
+  </section>
+{/if}
+
+{#if data}
+  <section class="team-bombs">
+    <h2>{S.match.teamBombHeading}</h2>
+    <div class="table-scroll">
+      <table class="data-table team-pair-table">
+        <thead>
+          <tr>
+            <th scope="col">{S.match.colTeam}</th>
+            <th scope="col" class="num" title={data.teamBomb.plants.doc || 'team_bomb_plants'}>{S.match.teamBombPlants}</th>
+            <th scope="col" class="num" title={data.teamBomb.defuses.doc || 'team_bomb_defuses'}>{S.match.teamBombDefuses}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {#each TEAM_KEYS as key (key)}
+            <tr>
+              <th scope="row" class={teamClass(key)}>{data.teams[key]}</th>
+              <td class="num">{cellText(data.teamBomb.plants, key, 'int')}</td>
+              <td class="num">{cellText(data.teamBomb.defuses, key, 'int')}</td>
+            </tr>
+          {/each}
+        </tbody>
+      </table>
+    </div>
   </section>
 {/if}
 

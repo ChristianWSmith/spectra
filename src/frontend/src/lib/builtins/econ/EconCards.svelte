@@ -8,8 +8,9 @@
   entryLoopSpan,
 } from 'spectra/helpers';
   // The Economy cards: one paired card for force and pistol (the team values of both teams), the
-  // freeze-time equipment gap, and the team lost equipment pair. Lost equipment shows once, as a
-  // team pair; the Overview team comparison links here for force and pistol (MA-13).
+  // freeze-time equipment gap, the team lost equipment pair, and the two team rate pairs (force win %,
+  // eco and force win %). Lost equipment shows once, as a team pair; the Overview team comparison links
+  // here for force and pistol (MA-13).
   const ECON_CARDS = [
     {
       key: 'force_pistol',
@@ -40,6 +41,26 @@
       sub: '',
       inferred: true,
       doc: S.economy.cardTeamLostDoc,
+    },
+    {
+      metric: 'team_force_win_rate',
+      label: S.economy.cardTeamForceWinLabel,
+      format: 'percent',
+      subject: 'team',
+      drill: '',
+      sub: '',
+      inferred: false,
+      doc: S.economy.cardTeamForceWinDoc,
+    },
+    {
+      metric: 'team_eco_force_win_rate',
+      label: S.economy.cardTeamEcoForceLabel,
+      format: 'percent',
+      subject: 'team',
+      drill: '',
+      sub: '',
+      inferred: false,
+      doc: S.economy.cardTeamEcoForceDoc,
     },
   ];
 

@@ -517,6 +517,16 @@ const ECON_SEED_DEFS = Object.freeze([
     scope: 'match', subject: 'team', format: 'currency',
     doc: 'Formula: freeze-end equip that team lost — addressed per team',
   },
+  {
+    id: 118, name: 'team_force_win_rate', title: 'Force win %', shortName: '',
+    scope: 'match', subject: 'team', format: 'percent',
+    doc: 'Formula: force-buy rounds won ÷ that team’s force-buy rounds — addressed per team',
+  },
+  {
+    id: 119, name: 'team_eco_force_win_rate', title: 'Team eco and force win %', shortName: '',
+    scope: 'match', subject: 'team', format: 'percent',
+    doc: 'Formula: rounds won on eco or force sides ÷ rounds played on them — addressed per team',
+  },
 ]);
 const econSeedValues = (ids, countedN, switches) => {
   const rows = economyRows(countedN);
@@ -528,6 +538,8 @@ const econSeedValues = (ids, countedN, switches) => {
   const force = { ct: { won: 0, total: 0 }, t: { won: 0, total: 0 } };
   const lost = { ct: 0, t: 0 };
   const pistolWon = { ct: 0, t: 0 };
+  const ecoForce = { ct: { won: 0, total: 0 }, t: { won: 0, total: 0 } };
+  const forceOnly = { ct: { won: 0, total: 0 }, t: { won: 0, total: 0 } };
   let lostTotal = 0;
   for (let i = 0; i < rows.length; i++) {
     const r = rows[i];
@@ -539,6 +551,22 @@ const econSeedValues = (ids, countedN, switches) => {
         if (winKey) pistolWon[winKey]++;
         const next = rows[i + 1];
         if (next && (side === 'ct' ? next.wonCT : next.wonT)) held++;
+      }
+    }
+    // The eco-or-force and force tallies (team_eco_force_win_rate, team_force_win_rate): the SQL's
+    // denominator counts every eco / force row, decided or not (LEFT JOIN rounds), so this runs
+    // before the undecided-round skip below.
+    for (const side of ['ct', 't']) {
+      const cls = side === 'ct' ? r.classCT : r.classT;
+      if (cls !== 'eco' && cls !== 'force') continue;
+      const key = teamKeyAt(side, i, rows.length, switches);
+      if (!key) continue;
+      const won = side === 'ct' ? r.wonCT : r.wonT;
+      ecoForce[key].total++;
+      if (won) ecoForce[key].won++;
+      if (cls === 'force') {
+        forceOnly[key].total++;
+        if (won) forceOnly[key].won++;
       }
     }
     let win, lose;
@@ -567,6 +595,9 @@ const econSeedValues = (ids, countedN, switches) => {
     if (id === 115) out.push({ metricId: 115, subjectKey: '', value: lostTotal, n: rows.length * 2 });
     if (id === 116) for (const k of ['ct', 't']) out.push({ metricId: 116, subjectKey: k, value: lost[k], n: rows.length });
     if (id === 117) for (const k of ['ct', 't']) out.push({ metricId: 117, subjectKey: k, value: pistolWon[k], n: rows.length });
+    // A team with no force rounds (or no eco/force rounds) stores a NULL rate, as the SQL NULLIF does.
+    if (id === 118) for (const k of ['ct', 't']) out.push({ metricId: 118, subjectKey: k, value: forceOnly[k].total ? forceOnly[k].won / forceOnly[k].total : null, n: forceOnly[k].total });
+    if (id === 119) for (const k of ['ct', 't']) out.push({ metricId: 119, subjectKey: k, value: ecoForce[k].total ? ecoForce[k].won / ecoForce[k].total : null, n: ecoForce[k].total });
   }
   return out;
 };
@@ -767,7 +798,7 @@ const rowFor = (table, n) =>
 
 console.log('A. Rounds tab: far-left watch column, RD header, side-colored TEAM winner names, split-before');
 let root = await showMatch(dataFor(13), { routeTab: 'Rounds' });
-let table = root.querySelector('.data-table');
+let table = root.querySelector('.data-table:not(.team-pair-table)');
 check('rounds table rendered', !!table);
 check(
   'round-number header is Round (RD spelled out; matches Economy)',
@@ -780,11 +811,11 @@ check(
 // winners, split after round 12 on match 9). Dropped here as stale.
 console.log('B. legacy rows never shift the boundary (the retired pref is gone — no kv scenario)');
 root = await showMatch(dataFor(13), { routeTab: 'Rounds' });
-table = root.querySelector('.data-table');
+table = root.querySelector('.data-table:not(.team-pair-table)');
 
 console.log('C. Rounds tab: 12 counted rounds → trailing suppression (no line at all)');
 root = await showMatch(dataFor(12), { routeTab: 'Rounds' });
-table = root.querySelector('.data-table');
+table = root.querySelector('.data-table:not(.team-pair-table)');
 check('no split-before row exists', splitRows(table).length === 0, JSON.stringify(splitRows(table).map(roundOf)));
 
 // C2 (W3a): the Rounds tab's Class column and its per-side chip pins
@@ -1028,7 +1059,7 @@ console.log("D2. Economy stat-card drill → ROUND-LEVEL loop (the round's own s
 globalThis.__nav = [];
 await econSub(root, 'Economy cards');
 const econCards = [...root.querySelectorAll('.econ-summary .stat-cell')];
-check('three economy stat cards render (the paired card, gap, team lost)', econCards.length === 3, String(econCards.length));
+check('five economy stat cards render (the paired card, gap, team lost, force win %, eco and force win %)', econCards.length === 5, String(econCards.length));
 check(
   'first card is the force and pistol drill',
   /pistol/i.test(econCards[0]?.textContent || ''),
@@ -1085,10 +1116,10 @@ check(
   // every value ITS metric's stored row — the composed pooled-force %
   // and lost sub retired with the migration (their inputs' equivalence
   // stays pinned in Go, internal/metrics econ_equivalence_test).
-  check('M8: the Economy set renders three cards (force and pistol pair, gap, team lost pair)',
-    sumCards.length === 3, String(sumCards.length));
+  check('M8: the Economy set renders five cards (force and pistol pair, gap, team lost pair, force win %, eco and force win %)',
+    sumCards.length === 5, String(sumCards.length));
   check('M8: labels come from the metric titles and the paired card label',
-    ['Force and pistol', 'Winner equipment value advantage', 'Team lost equipment']
+    ['Force and pistol', 'Winner equipment value advantage', 'Team lost equipment', 'Force win %', 'Eco and force win %']
       .every((t, i) => (sumCards[i]?.querySelector('.field-label')?.textContent || '').includes(t)),
     sumCards.map((c) => c.querySelector('.field-label')?.textContent).join(' | '));
   // MA-13: one paired card holds both teams' force and pistol values; the match-level
@@ -1098,6 +1129,12 @@ check(
     val(0).replace(/\s+/g, ' ').trim() === 'Alpha Pistol 1 Force 0 of 6 Beta Pistol 1 Force 0 of 0', val(0));
   check('M8: avg equip gap = $67 (round(800/12) over 12 decided rounds)', val(1) === '$67', val(1));
   check('M8: team lost = per-team split (Alpha = era-0 loser-T 30200; Beta = era-0 loser-CT 18600 + r13 loser-T 5000)', val(2) === 'Alpha $30,200 \u00b7 Beta $23,600', val(2));
+  // The team-pair cards (team_force_win_rate, team_eco_force_win_rate): each team's stored rate, the
+  // team's name in its colour. Alpha has force rounds and none won; Beta has no force rounds, so its
+  // stored rate is NULL and shows a dash. Alpha's eco-or-force rate is 4 of 12 (round 5 is undecided
+  // and still counts in the denominator), Beta's 6 of 7.
+  check('M8: force win % = Alpha 0% · Beta — (Beta has no force rounds: a NULL rate)', val(3) === 'Alpha 0% \u00b7 Beta \u2014', val(3));
+  check('M8: eco and force win % = Alpha 33.3% · Beta 85.7% (4 of 12, 6 of 7 rounds won)', val(4) === 'Alpha 33.3% \u00b7 Beta 85.7%', val(4));
   check('M8: the shipped stats keep their static subs (gap)',
     sub(1) === 'avg winner \u2212 loser equip per round', sub(1));
   check(
@@ -1107,7 +1144,7 @@ check(
   );
   check(
     'M8: the inferred badge marks the loss-derived card only (team lost pair)',
-    sumCards.map((c) => !!c.querySelector('.badge-inferred')).join(',') === 'false,false,true',
+    sumCards.map((c) => !!c.querySelector('.badge-inferred')).join(',') === 'false,false,true,false,false',
     sumCards.map((c) => !!c.querySelector('.badge-inferred')).join(','),
   );
 }

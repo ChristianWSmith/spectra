@@ -1,7 +1,7 @@
 <script>
   import { ProfileLink } from 'spectra/helpers';
   import { namesOf, rosterOf, whileCurrent, S, fmtMetric, sideSwitchesOf, isSteam } from 'spectra/helpers';
-  import { readFrameBase, teamClass, readUnit, readDimUnit, dimPres, matchPres, STATE_WORD, MetricTd, DASH } from 'spectra/helpers';
+  import { readFrameBase, teamClass, readUnit, readDimUnit, dimPres, matchPres, cellText, STATE_WORD, MetricTd, DASH } from 'spectra/helpers';
 
   // Combat · Duels (M6, DESIGN 6.8). Two parts. The openings table: one row per player, with the
   // stored opening attempt, success, death and traded-death rates, the CT and T attempts and deaths
@@ -25,12 +25,17 @@
     { metric: 'match_most_died_to_opening', label: S.combat.thMostDiedTo, dim: 'player' },
     { metric: 'opening_best_weapon', label: S.combat.thBestWeapon, dim: 'weapon' },
   ];
+  // The stored team_opening_kills per team: a footer row under the openings table, one per team.
+  const TEAM_OPEN = 'team_opening_kills';
   // The openings by side: the dim is the side ('ct' or 't'), one row per player and side.
   const SIDE_METRICS = ['match_opening_attempts_by_side', 'match_opening_deaths_by_side'];
   const SIDES = [
     { key: 'ct', label: S.match.sideCt },
     { key: 't', label: S.match.sideT },
   ];
+  // The openings table's columns after the name and team (the rates, the by-side pairs, the partitioned names):
+  // the team footer's value cell spans them.
+  const FOOT_SPAN = RATES.length + SIDES.length * 2 + PARTS.length;
   // The duel grid's views: each names its stored metric and its totals. The kill view (subject =
   // killer, dim = victim) is the default; the killed-by view is its mirror (subject = victim, dim =
   // killer) with the stored totals; the share view is the stored pair share (a percent, no totals).
@@ -66,13 +71,14 @@
 
   async function load(matchId) {
     if (matchId == null) return null;
-    const [base, rates, parts, sides, grids, totals] = await Promise.all([
+    const [base, rates, parts, sides, grids, totals, teamOpen] = await Promise.all([
       Promise.all(readFrameBase(spectra)),
       readAll(RATES.map((c) => c.metric), readUnit),
       readAll(PARTS.map((c) => c.metric), readDimUnit),
       readAll(SIDE_METRICS, readDimUnit),
       readAll(GRID_VIEWS.map((c) => c.metric), readDimUnit),
       readAll(TOTALS, readUnit),
+      readUnit(spectra, TEAM_OPEN),
     ]);
     const [roster, teamRows, switchRows] = base;
     const players = rosterOf(roster.rows).map((x) => ({ steam: x.steamId, name: x.name, side: x.side }));
@@ -88,6 +94,7 @@
       sideUnits: sides,
       gridUnits: grids,
       totalUnits: totals,
+      teamOpen,
     };
   }
 
@@ -178,6 +185,16 @@
             </tr>
           {/each}
         </tbody>
+        <tfoot>
+          {#each SIDES as s (s.key)}
+            <tr class="team-foot">
+              <th scope="row" colspan="2" class={teamClass(s.key)}>{teamOf(s.key)}</th>
+              <td class="openings-team-kills" colspan={FOOT_SPAN} title={data.teamOpen.error || data.teamOpen.doc || undefined}>
+                {S.combat.teamOpeningKills}: {cellText(data.teamOpen, s.key, 'int')}
+              </td>
+            </tr>
+          {/each}
+        </tfoot>
       </table>
     </div>
 
@@ -250,6 +267,10 @@
 <style>
   .duel-grid-head {
     margin-top: 1rem;
+  }
+  .openings-table tfoot th,
+  .openings-table tfoot td {
+    border-top: 1px solid var(--border, currentColor);
   }
   .duel-matrix tfoot th,
   .duel-matrix tfoot td {

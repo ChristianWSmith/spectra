@@ -210,12 +210,18 @@ for (const name of ['CombatKillTags', 'CombatClutches']) {
 // The harness mounts both panels with the match as their context and a stub
 // read API whose navigate records the routes (the Combat view's old nav).
 const harnessSrc = `<script>
+  // The stored team clutch counts per team side, served to the clutch team pair (ct = Alpha, t = Bravo).
+  const CLUTCH_TEAM = { team_clutch_wins: { ct: 3, t: 1 }, team_clutch_situations: { ct: 5, t: 4 } };
   import KillTags from './builtins/match/CombatKillTags.js';
   import Clutches from './builtins/match/CombatClutches.js';
   const spectra = {
     navigate: (h) => (globalThis.__nav = (globalThis.__nav || []).concat(h)),
     track: (p) => p,
     busy: false,
+    // The clutch team pair's reads: the teams table (side, name) and the stored team clutch counts.
+    query: (sql) => Promise.resolve(/FROM teams/.test(sql) ? { columns: ['side', 'name'], rows: [['ct', 'Alpha'], ['t', 'Bravo']] } : { columns: [], rows: [] }),
+    readMetrics: (names) =>
+      Promise.resolve(new Map(names.map((n) => [n, { state: 'fresh', error: '', doc: '', rows: Object.entries(CLUTCH_TEAM[n] || {}).map(([subject, value]) => ({ subject, value })) }]))),
     // The frame's banner: a failed read is reported here, not shown in the panel.
     report: (e) => (globalThis.__reported = (globalThis.__reported || []).concat(e && e.message ? e.message : String(e))),
   };
@@ -493,8 +499,23 @@ check(
     clutchSec.querySelector('h2')?.textContent.trim() === 'Clutches',
   clutchSec?.querySelector('h2')?.textContent,
 );
-const clutchRows = rows(clutchSec?.querySelector('table') || document.createElement('table'));
+// The clutch table is the section's table that is not the team pair above it (clutch-team-table).
+const clutchRows = rows(clutchSec?.querySelector('table:not(.clutch-team-table)') || document.createElement('table'));
 check('one clutch row (the won one)', clutchRows.length === 1, String(clutchRows.length));
+// The team pair above the clutch table: each team's stored clutch counts (team_clutch_wins,
+// team_clutch_situations: Alpha 3 of 5, Bravo 1 of 4), the team name in its colour class.
+{
+  const pair = clutchSec?.querySelector('table.clutch-team-table');
+  const pairHead = pair ? [...pair.querySelectorAll('thead th')].map((th) => th.textContent.trim()) : [];
+  const pairRows = pair ? [...pair.querySelectorAll('tbody tr')].map((tr) => [...tr.children].map((c) => c.textContent.trim())) : [];
+  check('clutch team pair: one table above the clutch table, headed Team, Clutches won, Clutch situations',
+    JSON.stringify(pairHead) === JSON.stringify(['Team', 'Clutches won', 'Clutch situations']), JSON.stringify(pairHead));
+  check('clutch team pair: Alpha 3 of 5 and Bravo 1 of 4 (the stored team values as stored)',
+    JSON.stringify(pairRows) === JSON.stringify([['Alpha', '3', '5'], ['Bravo', '1', '4']]), JSON.stringify(pairRows));
+  check('clutch team pair: CT is named in team-a and T in team-b',
+    !!pair?.querySelector('tbody tr:first-child th.team-a') && !!pair?.querySelector('tbody tr:last-child th.team-b'),
+    pair?.innerHTML.slice(0, 200) || 'no pair');
+}
 check('won clutch shown', clutchSec?.textContent.includes('carol'), '');
 check('lost clutch dropped by default', !clutchSec?.textContent.includes('dave'), '');
 check('lost clutch HP-left (1) gone with it', !clutchRows.some((r) => r.textContent.includes('1v2')), '');
@@ -790,7 +811,7 @@ const outBtn = (label) =>
   [...(clutchSecG?.querySelectorAll('.comb-kinds .comb-kind') || [])].find(
     (b) => b.textContent.trim() === label,
   );
-const gTable = () => clutchSecG?.querySelector('table');
+const gTable = () => clutchSecG?.querySelector('table:not(.clutch-team-table)');
 const gRows = () => rows(gTable() || document.createElement('table'));
 const gChips = (tr) =>
   [...(tr?.querySelectorAll('td .chip.status') || [])].map((c) =>
@@ -858,7 +879,7 @@ const rootH = await render({
     { id: 4, round: 7, size: 2, steamId: 'D', name: 'dave', won: true, hpLeft: 1, bombState: 'none', replayAnchorTick: 10500, startTick: undefined, endTick: undefined, killTicks: '' },
   ],
 });
-const hRows = rows(sections(rootH, 'Clutches')[0]?.querySelector('table') || document.createElement('table'));
+const hRows = rows(sections(rootH, 'Clutches')[0]?.querySelector('table:not(.clutch-team-table)') || document.createElement('table'));
 check('both fallback clutches listed (won ON by default)', hRows.length === 2, String(hRows.length));
 click(hRows[0]?.querySelector('td button'));
 await sleep();

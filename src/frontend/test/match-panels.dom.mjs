@@ -258,6 +258,10 @@ const OPEN_RATES = {
   [CHARLIE]: { opening_attempt_rate: 0.4, opening_success_rate: 0.5, opening_death_rate: 0.25 },
 };
 const OPEN_MOST_KILLED = { [ALPHA]: [[CHARLIE, 2]], [CHARLIE]: [[ALPHA, 1], [DELTA, 1]] };
+// The openings footer's stored team_opening_kills, keyed by the team that finished on each side. The
+// footer shows the stored value (CT's 3 is not the sum of its players' opening kills).
+const OPEN_TEAMS = { ct: { team_opening_kills: 3 }, t: { team_opening_kills: 2 } };
+const OPEN_TEAM_FORMATS = { team_opening_kills: 'int' };
 const OPEN_BEST_WEAPON = { [ALPHA]: [['ak47', 2]], [CHARLIE]: [['ak47', 1]] };
 const KILLS = {
   [ALPHA]: { [BRAVO]: 3, [CHARLIE]: 2, [DELTA]: 4 },
@@ -295,12 +299,12 @@ const DEF_NAMES = [
   'top_fragger', 'best_adr', 'most_util', 'entry_opens', 'most_mvps',
   'match_kpr', 'match_kpr_z', 'match_kast_z',
   ...UTIL_NAMES, ...Object.keys(UTIL_TEAMS.ct),
-  ...TRADE_NAMES, ...Object.keys(TRADE_TEAMS.ct),
+  ...TRADE_NAMES, ...Object.keys(TRADE_TEAMS.ct), ...Object.keys(OPEN_TEAMS.ct),
   ...WEAPON_NAMES, ...DUEL_NAMES, ...AIM_NAMES, ...ZONE_NAMES,
   'round_events_grid', 'raw_round_kills', 'raw_round_assists', 'raw_round_deaths',
 ];
 // Each metric carries its formula as its doc (the header tooltip reads it).
-const DEFS = DEF_NAMES.map((name, i) => ({ id: i + 1, name, doc: `Formula of ${name}`, format: AIM_FORMATS[name] ?? ZONE_FORMATS[name] }));
+const DEFS = DEF_NAMES.map((name, i) => ({ id: i + 1, name, doc: `Formula of ${name}`, format: AIM_FORMATS[name] ?? ZONE_FORMATS[name] ?? OPEN_TEAM_FORMATS[name] }));
 const idOf = (name) => DEFS.find((d) => d.name === name).id;
 
 const IDENTITY = {
@@ -384,6 +388,11 @@ for (const [weapon, players] of Object.entries(WEAPON)) {
 for (const [steam, stats] of Object.entries(OPEN_RATES)) {
   for (const [name, value] of Object.entries(stats)) {
     VALUES.push({ matchId: 7, metricId: idOf(name), subjectKey: steam, dim: '', value, valueKey: '' });
+  }
+}
+for (const [team, stats] of Object.entries(OPEN_TEAMS)) {
+  for (const [name, value] of Object.entries(stats)) {
+    VALUES.push({ matchId: 7, metricId: idOf(name), subjectKey: team, dim: '', value, valueKey: '' });
   }
 }
 for (const [steam, list] of Object.entries(OPEN_MOST_KILLED)) {
@@ -1034,6 +1043,17 @@ check('openings: one row per human player (CT, T, no side), the stored rates, th
     ['Delta', 'team_Charlie', '—', '—', '—', '—', '—', '—', '—', '—', '—', '—', '—'],
     ['Echo', '—', '—', '—', '—', '—', '—', '—', '—', '—', '—', '—', '—'],
   ]), JSON.stringify(openRows));
+
+// The team footer: one row per team, named by the team, with its stored opening kills in one cell that spans the columns.
+const openFoot = [...openTable.querySelectorAll('tfoot tr')].map((tr) => [...tr.children].map((td) => text(td)));
+check('openings footer: one row per team, named by the team, with its stored team opening kills (3 and 2)',
+  JSON.stringify(openFoot) === JSON.stringify([['Alpha Squad', 'Opening kills: 3'], ['team_Charlie', 'Opening kills: 2']]), JSON.stringify(openFoot));
+check('openings footer: the value cell spans every column after the name and team',
+  [...openTable.querySelectorAll('tfoot tr td.openings-team-kills')].every((td) => td.getAttribute('colspan') === '11'),
+  [...openTable.querySelectorAll('tfoot tr td.openings-team-kills')].map((td) => td.getAttribute('colspan')).join(','));
+check('openings footer: each team name carries its team colour class (team-a for CT, team-b for T)',
+  openTable.querySelector('tfoot tr:first-child th').classList.contains('team-a') && openTable.querySelector('tfoot tr:last-child th').classList.contains('team-b'),
+  openTable.querySelector('tfoot').innerHTML.slice(0, 200));
 
 check('the openings table is the only table before the duel grid (the by-side table is gone)',
   root.querySelectorAll('table.openings-table').length === 1 && !root.querySelector('.openings-side-table') &&
