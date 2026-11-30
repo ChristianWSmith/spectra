@@ -1051,6 +1051,14 @@ var builtinSeed = []struct {
 		wantDims: []string{"76561198000000005", "76561198000000006", "76561198000000007", "76561198000000008", "76561198000000005", "76561198000000006", "76561198000000007", "76561198000000008", "76561198000000005", "76561198000000006", "76561198000000007", "76561198000000008", "76561198000000005", "76561198000000006", "76561198000000007", "76561198000000008", "76561198000000001", "76561198000000002", "76561198000000003", "76561198000000004", "76561198000000001", "76561198000000002", "76561198000000003", "76561198000000004", "76561198000000001", "76561198000000002", "76561198000000003", "76561198000000004", "76561198000000001", "76561198000000002", "76561198000000003", "76561198000000004"},
 	},
 	{
+		// 4.12 matches faced: the distinct matches in which the opponent was on the other side of the subject in some round.
+		name: "matchup_matches", expr: `WITH mt AS (SELECT o.steam_id AS opp, me.match_id AS mid FROM round_player_sides AS me JOIN round_player_sides AS o ON o.match_id = me.match_id AND o.round = me.round AND o.side <> '' AND o.side <> me.side AND o.steam_id <> :steam_id JOIN players AS pl ON pl.match_id = o.match_id AND pl.steam_id = o.steam_id AND pl.is_bot = 0 WHERE me.steam_id = :steam_id AND me.side <> '') SELECT :steam_id AS subject_key, opp AS dim, COUNT(DISTINCT mid) AS value FROM mt GROUP BY opp`,
+		scope: "profile", partition: "opponent", format: "int", shortName: "",
+		interpretation: "opponent rows per player (humans only); one row per opponent met in a round on opposing sides",
+		rows:           32, wantValues: []float64{3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0},
+		wantDims: []string{"76561198000000005", "76561198000000006", "76561198000000007", "76561198000000008", "76561198000000005", "76561198000000006", "76561198000000007", "76561198000000008", "76561198000000005", "76561198000000006", "76561198000000007", "76561198000000008", "76561198000000005", "76561198000000006", "76561198000000007", "76561198000000008", "76561198000000001", "76561198000000002", "76561198000000003", "76561198000000004", "76561198000000001", "76561198000000002", "76561198000000003", "76561198000000004", "76561198000000001", "76561198000000002", "76561198000000003", "76561198000000004", "76561198000000001", "76561198000000002", "76561198000000003", "76561198000000004"},
+	},
+	{
 		// 4.9 zone seeds: the corpus has no map_zones rows and no event
 		// position (every kill has pos_x NULL), so each human's kills
 		// (attacker) and deaths (victim) land in the single 'unplaced' dim.
