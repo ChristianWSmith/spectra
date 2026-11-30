@@ -11,7 +11,7 @@
   import { ProfileLink } from 'spectra/helpers';
   import { combatPanel } from 'spectra/helpers';
   import { clutchKillTicks } from 'spectra/helpers';
-  import { readFrameBase, readUnit, teamClass, matchPres, STATE_WORD, MetricTd, namesOf, rosterOf, whileCurrent, fmtMetric } from 'spectra/helpers';
+  import { readFrameBase, readUnit, teamClass, cellValue, STATE_WORD, namesOf, rosterOf, whileCurrent } from 'spectra/helpers';
 
   let { spectra, context } = $props();
   const id = $derived(context.matchId);
@@ -34,7 +34,9 @@
   const rounds = $derived(combat.rounds);
   const tickRate = $derived(combat.tickRate);
   const loopSecs = $derived(combat.loopSecs);
-  const playerRoundCls = combat.playerRoundCls;
+  // CR-056: a player's name takes its team's colour (the final side's team class), not the side of the round.
+  const teamCls = $derived(new Map(players.map((p) => [p.steamId, teamClass(p.side)])));
+  const clutchTeamCls = (steam) => teamCls.get(steam) || '';
 
   // The outcome toggles restore per match through the same registry record
   // as the Kill tags panel (remember merges, so each writes its own fields).
@@ -95,7 +97,6 @@
     { metric: 'team_clutch_wins', label: S.combat.thTeamClutchWon },
     { metric: 'team_clutch_situations', label: S.combat.thTeamClutchSituations },
   ];
-  const TEAM_SIDES = ['ct', 't'];
   let teamData = $state(null);
   async function loadTeamClutches(matchId) {
     const [roster, teamRows, , ...units] = await Promise.all([
@@ -119,6 +120,31 @@
       );
     }),
   );
+
+  // CR-055: two pies, one for clutch wins and one for clutch situations, each split between the two
+  // teams by the stored team value (ct and t). A pie is drawn only when both stored values are present.
+  // A pie is a circle stroked wide enough to fill its disk (radius 25, stroke 50); each slice is one
+  // dash of that ring, so the arc lengths are the stored shares of the circumference.
+  const PIE_RING = 25;
+  const PIE_C = 2 * Math.PI * PIE_RING;
+  const PIE_SIDES = ['ct', 't'];
+  // One pie's data: its slices (team, stored count, dash length and offset), or the state word when not fresh.
+  function pieOf(metric) {
+    const u = teamData.units.get(metric);
+    if (u.state !== 'fresh') return { word: STATE_WORD[u.state] || u.state, title: u.error || '' };
+    const vals = PIE_SIDES.map((k) => ({ key: k, n: cellValue(u, k) }));
+    if (!vals.every((v) => Number.isFinite(v.n)) || vals[0].n + vals[1].n <= 0) return { word: DASH, title: '' };
+    const total = vals[0].n + vals[1].n;
+    let acc = 0;
+    const slices = vals.map((v) => {
+      const frac = v.n / total;
+      const s = { key: v.key, n: v.n, cls: teamClass(v.key), name: teamData.teams[v.key] || DASH, len: frac * PIE_C, off: -acc * PIE_C };
+      acc += frac;
+      return s;
+    });
+    const aria = vals.map((v) => `${teamData.teams[v.key] || DASH}: ${v.n}`).join(', ');
+    return { slices, aria, title: u.doc || metric };
+  }
 </script>
 
 
@@ -145,28 +171,29 @@
     </button>
   </div>
   {#if teamData}
-    <div class="table-scroll">
-      <table class="data-table clutch-team-table">
-        <thead>
-          <tr>
-            <th scope="col">{S.match.colTeam}</th>
-            {#each TEAM_CLUTCH as c (c.metric)}
-              <th scope="col" class="num" title={teamData.units.get(c.metric).doc || c.metric}>{c.label}</th>
-            {/each}
-          </tr>
-        </thead>
-        <tbody>
-          {#each TEAM_SIDES as side (side)}
-            <tr>
-              <th scope="row" class={teamClass(side)}>{teamData.teams[side]}</th>
-              {#each TEAM_CLUTCH as c (c.metric)}
-                {@const u = teamData.units.get(c.metric)}
-                <MetricTd pres={matchPres(u, side)} format={(v) => fmtMetric(v, 'int')} words={STATE_WORD} title={u.error} />
+    <div class="clutch-pies">
+      {#each TEAM_CLUTCH as c (c.metric)}
+        {@const pie = pieOf(c.metric)}
+        <figure class="clutch-pie" title={pie.title}>
+          <figcaption>{c.label}</figcaption>
+          {#if pie.slices}
+            <svg class="clutch-pie-svg" viewBox="0 0 100 100" role="img" aria-label={`${c.label}: ${pie.aria}`}>
+              <g transform="rotate(-90 50 50)">
+                {#each pie.slices as s (s.key)}
+                  <circle class="pie-slice {s.cls}" cx="50" cy="50" r={PIE_RING} fill="none" stroke-width="50" stroke-dasharray="{s.len} {PIE_C}" stroke-dashoffset={s.off} />
+                {/each}
+              </g>
+            </svg>
+            <ul class="clutch-pie-legend">
+              {#each pie.slices as s (s.key)}
+                <li><span class="pie-swatch {s.cls}" aria-hidden="true"></span>{s.name}: {s.n}</li>
               {/each}
-            </tr>
-          {/each}
-        </tbody>
-      </table>
+            </ul>
+          {:else}
+            <p class="muted">{pie.word}</p>
+          {/if}
+        </figure>
+      {/each}
     </div>
   {/if}
   {#if clutches.length === 0 && error}
@@ -215,7 +242,7 @@
                   name={c.name || DASH}
                   nav={spectra.navigate}
                   variant="name-link"
-                  cls={playerRoundCls(c.round, c.steamId, c.name)}
+                  cls={clutchTeamCls(c.steamId)}
                   title={S.combat.openPlayerProfile}
                 />
               </td>
@@ -245,7 +272,48 @@
 </div>
 
 <style>
-  .clutch-team-table {
+  .clutch-pies {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1.5rem;
     margin-bottom: 0.75rem;
+  }
+  .clutch-pie {
+    margin: 0;
+    min-width: 9rem;
+  }
+  .clutch-pie figcaption {
+    font-weight: 600;
+    margin-bottom: 0.25rem;
+  }
+  .clutch-pie-svg {
+    width: 8rem;
+    height: 8rem;
+    display: block;
+  }
+  .pie-slice.team-a {
+    stroke: var(--team-a);
+  }
+  .pie-slice.team-b {
+    stroke: var(--team-b);
+  }
+  .clutch-pie-legend {
+    list-style: none;
+    margin: 0.25rem 0 0;
+    padding: 0;
+    font-size: 0.9em;
+  }
+  .pie-swatch {
+    display: inline-block;
+    width: 0.7rem;
+    height: 0.7rem;
+    margin-right: 0.35rem;
+    border-radius: 2px;
+  }
+  .pie-swatch.team-a {
+    background: var(--team-a);
+  }
+  .pie-swatch.team-b {
+    background: var(--team-b);
   }
 </style>

@@ -316,6 +316,7 @@ const base = {
   scoreboard: [
     { steamId: 'A', name: 'alice', side: 'ct' },
     { steamId: 'B', name: 'bob', side: 't' },
+    { steamId: 'C', name: 'carol', side: 't' },
   ],
   killTags: [
     { tick: 10640, round: 7, kind: 'opening', aSteam: 'A', aName: 'alice', bSteam: 'B', bName: 'bob', distance: 19.4, wonBy: 'ct' },
@@ -499,23 +500,29 @@ check(
     clutchSec.querySelector('h2')?.textContent.trim() === 'Clutches',
   clutchSec?.querySelector('h2')?.textContent,
 );
-// The clutch table is the section's table that is not the team pair above it (clutch-team-table).
-const clutchRows = rows(clutchSec?.querySelector('table:not(.clutch-team-table)') || document.createElement('table'));
+// The clutch table is the section's only table (CR-055 replaced the team mini table with pies).
+const clutchRows = rows(clutchSec?.querySelector('table') || document.createElement('table'));
 check('one clutch row (the won one)', clutchRows.length === 1, String(clutchRows.length));
-// The team pair above the clutch table: each team's stored clutch counts (team_clutch_wins,
-// team_clutch_situations: Alpha 3 of 5, Bravo 1 of 4), the team name in its colour class.
+// CR-055: two pies, one for clutch wins and one for clutch situations, each split between the teams by the
+// stored values (Alpha 3 of 3+1 wins, 5 of 5+4 situations: the stored values as stored in the legend).
 {
-  const pair = clutchSec?.querySelector('table.clutch-team-table');
-  const pairHead = pair ? [...pair.querySelectorAll('thead th')].map((th) => th.textContent.trim()) : [];
-  const pairRows = pair ? [...pair.querySelectorAll('tbody tr')].map((tr) => [...tr.children].map((c) => c.textContent.trim())) : [];
-  check('clutch team pair: one table above the clutch table, headed Team, Clutches won, Clutch situations',
-    JSON.stringify(pairHead) === JSON.stringify(['Team', 'Clutches won', 'Clutch situations']), JSON.stringify(pairHead));
-  check('clutch team pair: Alpha 3 of 5 and Bravo 1 of 4 (the stored team values as stored)',
-    JSON.stringify(pairRows) === JSON.stringify([['Alpha', '3', '5'], ['Bravo', '1', '4']]), JSON.stringify(pairRows));
-  check('clutch team pair: CT is named in team-a and T in team-b',
-    !!pair?.querySelector('tbody tr:first-child th.team-a') && !!pair?.querySelector('tbody tr:last-child th.team-b'),
-    pair?.innerHTML.slice(0, 200) || 'no pair');
+  const pies = [...(clutchSec?.querySelectorAll('figure.clutch-pie') || [])];
+  check('clutch pies: two pies above the clutch table, captioned Clutches won and Clutch situations',
+    pies.length === 2 && JSON.stringify(pies.map((f) => f.querySelector('figcaption')?.textContent.trim())) === JSON.stringify(['Clutches won', 'Clutch situations']),
+    String(pies.length));
+  const legends = pies.map((f) => [...f.querySelectorAll('.clutch-pie-legend li')].map((li) => li.textContent.trim()).join('|'));
+  check('clutch pies: the legend names each team with its stored value (Alpha 3 and Bravo 1; Alpha 5 and Bravo 4)',
+    JSON.stringify(legends) === JSON.stringify(['Alpha: 3|Bravo: 1', 'Alpha: 5|Bravo: 4']), JSON.stringify(legends));
+  check('clutch pies: each pie has a team-a and a team-b slice, and an accessible name with the values',
+    pies.every((f) => !!f.querySelector('svg.clutch-pie-svg[role="img"] .pie-slice.team-a') && !!f.querySelector('svg .pie-slice.team-b')) &&
+    /Alpha: 3, Bravo: 1/.test(pies[0]?.querySelector('svg')?.getAttribute('aria-label') || ''),
+    pies.map((f) => f.querySelector('svg')?.getAttribute('aria-label')).join(' / '));
+  check('clutch pies: the old two-row team table is gone', !clutchSec?.querySelector('table.clutch-team-table'), '');
 }
+// CR-056: a clutch player's name takes the team colour of the player's side (carol is T, so team-b), not a side class.
+check('CR-056: the clutch name cell is coloured by team (carol, T: team-b; no side class)',
+  !!clutchRows[0]?.querySelector('td a.team-b, td .team-b') && !clutchRows[0]?.querySelector('[class*="side-"]'),
+  clutchRows[0]?.innerHTML.slice(0, 240) || 'no row');
 check('won clutch shown', clutchSec?.textContent.includes('carol'), '');
 check('lost clutch dropped by default', !clutchSec?.textContent.includes('dave'), '');
 check('lost clutch HP-left (1) gone with it', !clutchRows.some((r) => r.textContent.includes('1v2')), '');
@@ -811,7 +818,7 @@ const outBtn = (label) =>
   [...(clutchSecG?.querySelectorAll('.comb-kinds .comb-kind') || [])].find(
     (b) => b.textContent.trim() === label,
   );
-const gTable = () => clutchSecG?.querySelector('table:not(.clutch-team-table)');
+const gTable = () => clutchSecG?.querySelector('table');
 const gRows = () => rows(gTable() || document.createElement('table'));
 const gChips = (tr) =>
   [...(tr?.querySelectorAll('td .chip.status') || [])].map((c) =>
@@ -879,7 +886,7 @@ const rootH = await render({
     { id: 4, round: 7, size: 2, steamId: 'D', name: 'dave', won: true, hpLeft: 1, bombState: 'none', replayAnchorTick: 10500, startTick: undefined, endTick: undefined, killTicks: '' },
   ],
 });
-const hRows = rows(sections(rootH, 'Clutches')[0]?.querySelector('table:not(.clutch-team-table)') || document.createElement('table'));
+const hRows = rows(sections(rootH, 'Clutches')[0]?.querySelector('table') || document.createElement('table'));
 check('both fallback clutches listed (won ON by default)', hRows.length === 2, String(hRows.length));
 click(hRows[0]?.querySelector('td button'));
 await sleep();
