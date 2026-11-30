@@ -752,7 +752,7 @@ console.log('I. teammates (P11): with and without per partner, the labelled diff
   invalidate();
 }
 
-console.log('I2. matchups (PF-11): kills of, deaths to and K/D by opponent, on the Others tab (Opponents sub-tab)');
+console.log('I2. matchups (PF-11): kills of, deaths to and K/D by opponent, on the Combat tab (Duels sub-tab)');
 {
   const m = await mountComponent(panels['profile-matchups'], ctx(A));
   await new Promise((r) => setTimeout(r, 0));

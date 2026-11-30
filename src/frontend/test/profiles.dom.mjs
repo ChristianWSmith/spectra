@@ -1459,15 +1459,16 @@ console.log('N. the split tables render the five-state cells — fresh numbers b
   invalidate();
   const target = document.createElement('div');
   document.body.appendChild(target);
-  mount(profileMod.default, { target, props: { steamId: '76561198000000001', nav: () => {}, query: { tab: 'playstyle' } } });
+  mount(profileMod.default, { target, props: { steamId: '76561198000000001', nav: () => {}, query: { tab: 'overview' } } });
   await sleep(140);
-  // R-G: Sides is a Playstyle sub-tab (Style is the first one shown).
+  // R-G: Sides is an Overview sub-tab (Career and Trend are the first one shown).
   [...target.querySelectorAll('[role="tab"]')].find((b) => b.textContent.trim() === 'Sides')?.click();
   await sleep(60);
 
-  const combatTarget = document.createElement('div');
-  document.body.appendChild(combatTarget);
-  mount(profileMod.default, { target: combatTarget, props: { steamId: '76561198000000001', nav: () => {}, query: { tab: 'combat' } } });
+  // The Weapons panel is an Aim sub-tab (R-G: it moved out of Combat).
+  const aimTarget = document.createElement('div');
+  document.body.appendChild(aimTarget);
+  mount(profileMod.default, { target: aimTarget, props: { steamId: '76561198000000001', nav: () => {}, query: { tab: 'aim' } } });
   await sleep(140);
   // R-SUB: a profile tab shows one panel per sub-tab. Matches holds History, Maps and Records;
   // History is the default, so Maps mounts only once its own sub-tab is selected.
@@ -1546,8 +1547,8 @@ console.log('N. the split tables render the five-state cells — fresh numbers b
     `rows=${maps?.querySelectorAll('tbody tr').length} cell=${mapsCell?.textContent.trim()}`,
   );
 
-  await clickSub(combatTarget, 'Weapons');
-  const weapons = [...combatTarget.querySelectorAll('section')].find((s) => (s.querySelector('h2')?.textContent || '').includes('Weapons'))?.querySelector('table');
+  await clickSub(aimTarget, 'Weapons');
+  const weapons = [...aimTarget.querySelectorAll('section')].find((s) => (s.querySelector('h2')?.textContent || '').includes('Weapons'))?.querySelector('table');
   const weaponsCell = weapons?.querySelector('tbody tr td');
   check(
     'weapons: the empty branch shows FAILED (bad chip) over behind by precedence, and its title keeps the engine error',
@@ -1622,8 +1623,8 @@ console.log('N. the split tables render the five-state cells — fresh numbers b
     `rows=${lTarget.querySelectorAll('tbody tr').length}`,
   );
   document.body.removeChild(lTarget);
-  // R-G and R-SUB pins: the Profile tab strip is Overview, Combat, Playstyle, Others, Matches,
-  // Reports; each tab with more than one panel shows its sub-tabs in order.
+  // R-G and R-SUB pins: the Profile tab strip is Overview, Aim, Utility, Combat, Economy,
+  // Playstyle, Matches, Reports; each tab with more than one panel shows its sub-tabs in order.
   stubPlayerMetrics();
   invalidate();
   const treeOf = async (tab) => {
@@ -1637,20 +1638,21 @@ console.log('N. the split tables render the five-state cells — fresh numbers b
     document.body.removeChild(host);
     return { top, subs };
   };
-  const TOP = ['Overview', 'Combat', 'Playstyle', 'Others', 'Matches', 'Reports'];
+  const TOP = ['Overview', 'Aim', 'Utility', 'Combat', 'Economy', 'Playstyle', 'Matches', 'Reports'];
   const SUBS_OF = {
-    combat: ['Aim', 'Weapons', 'Utility', 'Trades', 'Openings', 'Clutches'],
-    playstyle: ['Style', 'Sides', 'Economy'],
-    others: ['Teammates', 'Opponents'],
+    overview: ['Career', 'Sides'],
+    aim: ['Encounters', 'Weapons'],
+    combat: ['Openings', 'Trades', 'Duels', 'Clutches'],
+    playstyle: ['Style', 'Teammates'],
     matches: ['History', 'Maps', 'Records'],
   };
   const topOk = JSON.stringify((await treeOf('overview')).top) === JSON.stringify(TOP);
-  check('the Profile tab strip is Overview, Combat, Playstyle, Others, Matches, Reports (R-G)', topOk, JSON.stringify((await treeOf('overview')).top));
+  check('the Profile tab strip is Overview, Aim, Utility, Combat, Economy, Playstyle, Matches, Reports (R-G)', topOk, JSON.stringify((await treeOf('overview')).top));
   for (const [tab, want] of Object.entries(SUBS_OF)) {
     const got = (await treeOf(tab)).subs;
     check(`the ${tab} tab shows its sub-tabs in order: ${want.join(', ')}`, JSON.stringify(got) === JSON.stringify(want), JSON.stringify(got));
   }
-  check('the overview and reports tabs have no sub-tabs', (await treeOf('overview')).subs.length === 0 && (await treeOf('reports')).subs.length === 0);
+  check('the utility, economy and reports tabs have no sub-tabs', (await treeOf('utility')).subs.length === 0 && (await treeOf('economy')).subs.length === 0 && (await treeOf('reports')).subs.length === 0);
 
   check('Z: no runtime errors', errors.length === 0, errors.map((e) => e.message).join(' | '));
 }
