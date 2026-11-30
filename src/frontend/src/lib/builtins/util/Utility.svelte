@@ -28,7 +28,7 @@
       rows: [],
       rounds: [],
       players: [],
-      names: { ct: S.match.sideCt, t: S.match.sideT },
+      names: { ct: S.match.summaryTeam1, t: S.match.summaryTeam2 },
       tickRate: 64,
       sideSwitches: 0,
     },
@@ -90,7 +90,7 @@
           rows: [],
           rounds: [],
           players: [],
-          names: { ct: S.match.sideCt, t: S.match.sideT },
+          names: { ct: S.match.summaryTeam1, t: S.match.summaryTeam2 },
           tickRate: 64,
           sideSwitches: 0,
         };

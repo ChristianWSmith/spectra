@@ -20,7 +20,7 @@
     rows = [],
     rounds = [],
     players = [],
-    names = { ct: S.match.sideCt, t: S.match.sideT },
+    names = { ct: S.match.summaryTeam1, t: S.match.summaryTeam2 },
     sideSwitches = 0,
   } = $props();
 

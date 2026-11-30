@@ -31,7 +31,7 @@ test('synthTeamNames picks the lowest SteamID per side (Go fixture)', () => {
   // Go: ct, tn := synthTeamNames(sb) → team_kRaSnaL / team_zed
   assert.equal(synthTeamName(SB, 'ct'), 'team_kRaSnaL');
   assert.equal(synthTeamName(SB, 't'), 'team_zed');
-  // Sides without a player yield '' (teamNames falls back to CT/T).
+  // Sides without a player yield '' (teamNames falls back to Team 1/Team 2).
   assert.equal(synthTeamName(null, 'ct'), '');
   assert.equal(synthTeamName(SB, 'ct2'), '');
 });
@@ -65,11 +65,11 @@ test('teamNames: clan name wins, then synthesized, then the bare side', () => {
     t: 'team_zed',
   });
   assert.deepEqual(teamNames({ ctName: '', tName: '', players: [] }), {
-    ct: 'CT',
-    t: 'T',
+    ct: 'Team 1',
+    t: 'Team 2',
   });
   // no-argument call stays total (both labels non-empty)
-  assert.deepEqual(teamNames(), { ct: 'CT', t: 'T' });
+  assert.deepEqual(teamNames(), { ct: 'Team 1', t: 'Team 2' });
 });
 
 test('teamStartClass: start-side identity colors', () => {
