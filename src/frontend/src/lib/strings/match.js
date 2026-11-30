@@ -206,6 +206,13 @@ export const match = {
   aimAccuracy: 'Accuracy %',
   aimHeadAccuracy: 'Head accuracy %',
   aimWeaponHeading: 'Time by weapon',
+  // The weapon-type groups of a player's weapons (CR-081): the group headings.
+  weaponTypePistol: 'Pistols',
+  weaponTypeSmg: 'SMGs',
+  weaponTypeHeavy: 'Heavy',
+  weaponTypeRifle: 'Rifles',
+  weaponTypeSniper: 'Snipers',
+  weaponTypeOther: 'Other',
   aimNoWeapons: 'No weapon aim rows in this match.',
   // The round-events grid (DESIGN 4.15), on the Rounds tab: one row per player, one column per round.
   roundGridHeading: 'Round events',
