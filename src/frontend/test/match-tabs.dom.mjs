@@ -223,15 +223,14 @@ console.log('B. the Rounds and Details tabs render their panels from the context
 root = await mountTabs({ context: M7, props: { tab: 'Rounds' } });
 check('the Rounds tab shows the rounds of its match (14 rows)', rowsOf(root).length === 14, String(rowsOf(root).length));
 check('the active tab is Rounds', text(root.querySelector('nav.tabs button.tab.active')) === 'Rounds');
-// The round strip (owner ruling R12): drawn on the Rounds tab only, as the first item in its pane.
-const STRIP = { rounds: [], matchId: 7, teamAbove: 'Alpha', teamBelow: 'Bravo', sideSwitches: 0, nav: () => {} };
-root = await mountTabs({ context: M7, props: { tab: 'Rounds', strip: STRIP } });
+// The round strip is off the Rounds tab (owner amendment to R12, 2026-11-30): the Rounds table
+// already shows the same information, so no tab draws the strip. The Rounds pane opens on its
+// sub-tabs, with no strip above them.
+root = await mountTabs({ context: M7, props: { tab: 'Rounds' } });
 const roundsPaneEl = root.querySelector('.tab-pane:not([style*="none"])');
-check('the round strip is the first item of the Rounds pane, below the tab bar',
-  root.querySelectorAll('.round-strip').length === 1 && !!roundsPaneEl && roundsPaneEl.firstElementChild?.querySelector('.round-strip') != null,
-  String(root.querySelectorAll('.round-strip').length));
-root = await mountTabs({ context: M7, props: { tab: 'Overview', strip: STRIP } });
-check('the round strip is not drawn on the Overview tab', root.querySelector('.round-strip') === null);
+check('the Rounds pane draws no round strip; its first item is the Rounds | Round grid sub-tabs',
+  root.querySelectorAll('.round-strip').length === 0 && !!roundsPaneEl && roundsPaneEl.firstElementChild?.matches('.subtabs, [role="tablist"], .sub-tabs, nav') === true,
+  `${root.querySelectorAll('.round-strip').length} strip / first=${roundsPaneEl?.firstElementChild?.className}`);
 
 // --- (d) the Details facts ----------------------------------------------------------------------------
 console.log('D. details: stored facts, voice and demo copy (matches 7 and 8)');
