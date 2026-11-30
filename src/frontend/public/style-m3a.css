@@ -805,8 +805,32 @@
   gap: 14px;
 }
 
-/* Local delta: the filter fields bottom-align under their labels. */
+/* The card head: the title on the left inside the panel, the controls floating at the top right. */
+.heat-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.heat-head > h2 {
+  margin: 0;
+}
+
+/* Local delta: the filter fields bottom-align under their labels. The controls stack in four rows
+   (kind and side; team and player; rounds from and to; floor and zones), each row right-aligned. */
 .heat-controls {
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+  margin-left: auto;
+}
+
+.heat-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   align-items: flex-end;
   gap: 10px;
 }

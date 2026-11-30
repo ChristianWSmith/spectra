@@ -234,7 +234,6 @@
   >
     <div class="view comb-view tab-root">
       <div class="comb-sec heatmaps-sub">
-        <h2>{S.match.heatmapsHeading}</h2>
         <spectra.Child name="match-heatmap" />
       </div>
     </div>
