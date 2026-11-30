@@ -348,6 +348,7 @@ check('round 1: RD, reason, duration, site and kills',
   JSON.stringify(r1));
 check('round 1: the winner is the team that played the other side in round 1 (team_Charlie)', r1[2] === 'team_Charlie', r1[2]);
 check('round 1: no MVP shows a dash', r1[6] === '—', r1[6]);
+check('round 1: the running score is CT–T through the round (1–0), the round table column (match_round_score)', r1[9] === '1–0' && tableRows(root)[13][9] === '8–6', JSON.stringify([r1[9], tableRows(root)[13][9]]));
 check('round 1: first blood names the killer and the victim', r1[7] === 'Alpha killed Charlie', r1[7]);
 const r2 = tableRows(root)[1];
 check('round 2: a NULL duration shows a dash, never a zero', r2[4] === '—' && r2[5] === '—', JSON.stringify(r2));
@@ -431,8 +432,8 @@ check('a match with no stored rounds shows no rows (match 8)', rowsOf(root).leng
       && !root.querySelector('figure.echart') && !root.querySelector('table.team-pair-table'),
     String(root.querySelectorAll('section').length));
   const tables = [...root.querySelectorAll('table')];
-  check('CR-030: the only table is the round table, headed Rd, Winner, Reason, Duration, Site, MVP, First kill, Kills',
-    tables.length === 1 && rowsOf(root).length > 0 && tables[0].querySelectorAll('thead th').length === 9, String(tables.length));
+  check('CR-030: the only table is the round table, headed Rd, Winner, Reason, Duration, Site, MVP, First kill, Kills, Score',
+    tables.length === 1 && rowsOf(root).length > 0 && tables[0].querySelectorAll('thead th').length === 10, String(tables.length));
 }
 
 // --- J. (removed with the round flow, CR-030): the Rounds tab has no chart; see I2 ---

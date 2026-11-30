@@ -19,6 +19,7 @@
     roundOf,
   } from 'spectra/helpers';
   import { WinnerCell, winnerTeamKey } from 'spectra/helpers';
+  import { readDimUnit, dimPres, fmtMetric, STATE_WORD } from 'spectra/helpers';
   import { ProfileLink } from 'spectra/helpers';
   import {
   DASH,
@@ -40,6 +41,7 @@
     colMvp: S.match.colMvp,
     firstBloodLabel: S.match.firstBloodLabel,
     colKills: S.match.colKills,
+    colRoundScore: S.match.colRoundScore,
     watchRoundTitle: S.match.watchRoundTitle,
     watchRoundAria: S.match.watchRoundAria,
     killedVerb: S.match.killedVerb,
@@ -82,11 +84,12 @@
   async function load(matchId) {
     if (matchId == null) return null;
     // The round flow's stored read: one read per match, the rows keyed by subject and round.
-    const [rounds, roster, teamRows, switchRows] = await Promise.all([
+    const [rounds, roster, teamRows, switchRows, score] = await Promise.all([
       spectra.query(SQL_ROUNDS),
       spectra.query(SQL_ROSTER),
       spectra.query(SQL_TEAMS),
       spectra.query(SQL_SWITCHES),
+      readDimUnit(spectra, 'match_round_score'),
     ]);
     const list = rounds.rows.map(roundOf);
     return {
@@ -96,6 +99,7 @@
       roster: roster.rows,
       switches: sideSwitchesOf(switchRows),
       teams: namesOf(teamRows.rows, rosterOf(roster.rows)),
+      score,
     };
   }
 
@@ -227,6 +231,15 @@
   }));
   function winnerName(d, r) {
     return roundWinnerName(d.rounds, d.switches, r.number, r.winner, d.teams);
+  }
+  // The running round score of a round, 'CT–T' (the stored match_round_score per side and round), or the
+  // state word while the metric is not fresh, or a dash where a side has no stored value.
+  function scoreText(d, n) {
+    if (d.score.state !== 'fresh') return STATE_WORD[d.score.state] || d.score.state;
+    const ct = dimPres(d.score, 'ct', String(n));
+    const t = dimPres(d.score, 't', String(n));
+    if (ct.kind !== 'value' || t.kind !== 'value') return DASH;
+    return `${fmtMetric(ct.value, 'int')}–${fmtMetric(t.value, 'int')}`;
   }
   // The winning team's final side (its team colour), '' when the round cannot place it.
   function winnerTeam(d, r) {
@@ -466,6 +479,7 @@
           <th scope="col">{COPY.colMvp}</th>
           <th scope="col">{COPY.firstBloodLabel}</th>
           <th scope="col" class="num">{COPY.colKills}</th>
+          <th scope="col" class="num">{COPY.colRoundScore}</th>
         </tr>
       </thead>
       <tbody>
@@ -517,10 +531,11 @@
               {/if}
             </td>
             <td class="num">{r.kills}</td>
+            <td class="num">{scoreText(data, r.number)}</td>
           </tr>
           {#if open.includes(r.number)}
             <tr class="round-expand">
-              <td colspan="9">{@render roundDetail(r.number)}</td>
+              <td colspan="10">{@render roundDetail(r.number)}</td>
             </tr>
           {/if}
         {/each}
