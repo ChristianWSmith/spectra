@@ -64,6 +64,15 @@
 
   const halfText = (p) => (p.kind === 'value' ? fmtInt(p.value) : DASH);
 
+  // R-SCORE (XT-05): the score reads your team first. The row's final side
+  // (h.side, the win flag's side) is your team; a row with no known side keeps
+  // the recorded CT-first order and carries no side tooltip.
+  function scoreCells(h) {
+    if (h.side === 'ct') return { first: h.scoreCT, second: h.scoreT, title: S.profiles.scoreFinishedCt };
+    if (h.side === 't') return { first: h.scoreT, second: h.scoreCT, title: S.profiles.scoreFinishedT };
+    return { first: h.scoreCT, second: h.scoreT, title: '' };
+  }
+
   // DESIGN 5.16: 25 rows per page. The page slices the rows already fetched
   // (no read of its own); the current page is clamped when the history shrinks.
   const PAGE_SIZE = 25;
@@ -92,6 +101,7 @@
       <tbody>
         {#each shown as h, i (i)}
           {@const k = kda(h)}
+          {@const sc = scoreCells(h)}
           {@const adr = stored(h, 'adr')}
           {@const kast = stored(h, 'kast')}
           <tr
@@ -107,8 +117,8 @@
                 {h.win ? S.profiles.winLetter : S.profiles.lossLetter}
               </span>
             </td>
-            <td class="num">
-              {h.scoreCT}–{h.scoreT}
+            <td class="num" title={sc.title}>
+              {sc.first}–{sc.second}
               <!-- h.startSide is the START side: side data, so it takes the
                    side colour (side-ct / side-t), never a team colour. The start
                    side sits in the score cell (PF-13) to keep the table within

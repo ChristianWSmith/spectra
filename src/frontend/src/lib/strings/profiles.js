@@ -84,6 +84,8 @@ export const profiles = {
   thKastPct: 'KAST%',
   openMatchRow: 'Open match {id}',
   startSideTitle: 'Side the player started the match on',
+  scoreFinishedCt: 'Your team first: finished on CT',
+  scoreFinishedT: 'Your team first: finished on T',
   noHistory: 'No matches yet.',
   historyPagerAria: 'Match history pages',
   historyPrev: 'Previous page',

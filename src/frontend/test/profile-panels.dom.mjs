@@ -382,8 +382,8 @@ function script() {
       name: sid === A ? 'amy' : 'zoe',
       wins: sid === A ? 1 : 4,
       history: [
-        { matchId: 1, extractedAt: '2026-03-03T10:00:00Z', map: 'de_mirage', win: true, scoreCT: 13, scoreT: 8, startSide: 'ct', adr: 40, kastPct: 70 },
-        { matchId: 2, extractedAt: '2026-03-01T10:00:00Z', map: 'de_cache', win: false, scoreCT: 10, scoreT: 13, startSide: 't', adr: 35, kastPct: 60 },
+        { matchId: 1, extractedAt: '2026-03-03T10:00:00Z', map: 'de_mirage', win: true, side: 'ct', scoreCT: 13, scoreT: 8, startSide: 'ct', adr: 40, kastPct: 70 },
+        { matchId: 2, extractedAt: '2026-03-01T10:00:00Z', map: 'de_cache', win: false, side: 't', scoreCT: 13, scoreT: 10, startSide: 't', adr: 35, kastPct: 60 },
       ],
     });
   bindings.ProfileService.GetCareerTrend = () => Promise.resolve(trendSeries);
@@ -501,6 +501,12 @@ console.log('D. match history: K/D/A, ADR and KAST are match-bound reads');
   check('row one: ADR and KAST are the stored match values', cells[0] && cells[0][5] === '40.5' && cells[0][6] === '70%', JSON.stringify(cells[0]));
   check('row two: no assists row is a dash, the rest are stored', cells[1] && cells[1][4] === '3/9/—' && cells[1][5] === '35.0', JSON.stringify(cells[1]));
   check('the W/L and the start side come from the match record', cells[0] && cells[0][2] === 'W' && cells[1][2] === 'L' && cells[0][3].endsWith(' CT'), JSON.stringify(cells.map((c) => c[2])));
+  // R-SCORE (XT-05): the score reads the player's team first, and the cell's
+  // tooltip names the side the player finished on.
+  const scoreTd = (i) => rows[i] && rows[i].children[3];
+  check('R-SCORE: a T-finishing row reads the player team score first (10–13)', cells[1] && cells[1][3].startsWith('10–13'), JSON.stringify(cells[1]));
+  check('R-SCORE: a CT-finishing row keeps the CT score first (13–8)', cells[0] && cells[0][3].startsWith('13–8'), JSON.stringify(cells[0]));
+  check('R-SCORE: the score tooltip says the side the player finished on', scoreTd(0)?.title === 'Your team first: finished on CT' && scoreTd(1)?.title === 'Your team first: finished on T', JSON.stringify([scoreTd(0)?.title, scoreTd(1)?.title]));
   m.cleanup();
 }
 
