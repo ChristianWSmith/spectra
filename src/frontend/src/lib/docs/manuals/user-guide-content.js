@@ -163,7 +163,7 @@ instead.`,
     id: 'understanding-a-match',
     title: 'Understanding a match',
     blocks: `A match page opens from any Library row — or from the **Match** sidebar tab, which goes
-back to the last match you had open. It is a header, a round strip, and a row of tabs.
+back to the last match you had open. It is a header, a row of tabs, and the round strip at the top of the Rounds tab.
 
 # The header
 
@@ -175,7 +175,7 @@ when there are none it says *None — this demo imported cleanly.*
 
 # The round strip
 
-One cell per round under the header: tinted by the side that won, with an arrow pointing at the
+One cell per round, the first item on the Rounds tab, above its table: tinted by the side that won, with an arrow pointing at the
 team that won it (so the arrow follows the team across the halftime side switch), and separators
 at halftime, at the regulation/overtime boundary and every few overtime rounds. Click a cell to
 open that round.
@@ -562,7 +562,7 @@ uses can't be deleted until that view stops using it; the message names the view
 **Use as my…** sets a view to one component. The menu lists **Match View** and **Profile View**, and marks the view the
 open component already shows. Choosing a view writes it. Choosing the view the component already shows removes it, and the
 view goes back to its default. **Match View** replaces the tabs below the match header, and **Profile View** replaces the
-profile's panels. The header, the warnings and the round strip stay where they are. A component you have not saved yet
+profile's panels. The header and the warnings stay where they are. A component you have not saved yet
 can't be used as a view; a built-in can.
 
 What a component can use, its \`spectra\` helpers and display pieces, is listed in [Component helpers](#component-helpers).`,
