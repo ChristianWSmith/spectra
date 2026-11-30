@@ -322,3 +322,31 @@ func TestEcoForceWinRate(t *testing.T) {
 	wantTeamValues(t, "eco_force_win_rate", rateRun(t, st, "eco_force_win_rate", rateSubject), map[string]*float64{"": fp(4.0 / 9.0)})
 	wantTeamValues(t, "eco_force_win_rate", rateRun(t, st, "eco_force_win_rate", rateMate), map[string]*float64{"": fp(4.0 / 9.0)})
 }
+
+// TestMatchSidePlusMinusKnownAnswers pins the side-partitioned plus-minus (CR-021) on the
+// rate fixture's kills and deaths. Match 1: S has 3 kills and 2 deaths on ct (rounds 1-12)
+// and 6 kills and 4 deaths on t (rounds 13-25); M has 1 kill on t (round 23) and none on
+// ct. Match 3: S has 1 kill and 1 death on ct. Each row is dim = side, with the player's
+// kills minus deaths on that side. The per-side rows sum to the player's plus_minus.
+func TestMatchSidePlusMinusKnownAnswers(t *testing.T) {
+	st := rateStore(t)
+	expr := stage1Expr(t, "match_side_plus_minus")
+	want := map[string]float64{
+		openingKey(rateSubject, "ct"): 1,
+		openingKey(rateSubject, "t"):  2,
+		openingKey(rateMate, "ct"):    0,
+		openingKey(rateMate, "t"):     1,
+	}
+	got := openingRowsByKey(rawPreviewRows(t, st, expr, "match:1"))
+	if len(got) != len(want) {
+		t.Errorf("match 1 rows = %v, want %d rows", got, len(want))
+	}
+	for k, wv := range want {
+		if gv, ok := got[k]; !ok || gv != wv {
+			t.Errorf("match 1 %s = %v (present %v), want %v", k, gv, ok, wv)
+		}
+	}
+	if gv, ok := openingRowsByKey(rawPreviewRows(t, st, expr, "match:3"))[openingKey(rateSubject, "ct")]; !ok || gv != 0 {
+		t.Errorf("match 3 S ct = %v (present %v), want 0", gv, ok)
+	}
+}
