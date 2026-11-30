@@ -74,7 +74,7 @@
 </script>
 
 <div>
-  <h2>{S.profiles.matchHistoryPrefix}<span class="muted">{S.profiles.mostRecentFirst}</span></h2>
+  <h2>{S.profiles.matchHistoryPrefix}<span class="muted">{S.profiles.historyWindow}</span></h2>
   <ProfileBasis text={S.profiles.basisRecent} />
   <div class="table-scroll">
     <table class="data-table">
