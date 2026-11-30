@@ -940,16 +940,16 @@ console.log('P6. economy (P6): the win rate, rounds and average equipment per bu
 {
   const m = await mountComponent(panels['profile-economy'], ctx(A));
   await new Promise((r) => setTimeout(r, 0));
-  const table = m.target.querySelector('table');
-  const rows = [...table.querySelectorAll('tbody tr')].map((tr) => [...tr.children].map(text));
+  check('economy is cards, no table and no equipment value', m.target.querySelectorAll('table').length === 0 && !/equipment|\$1,500/i.test(text(m.target)) && !/All time/.test(text(m.target)), text(m.target).slice(0, 160));
+  const rows = [...m.target.querySelectorAll('.prof-cards .stat-cell')].map((c) => [text(c.querySelector('.field-label')), text(c.querySelector('.stat-value')), text(c.querySelector('.prof-clutch-totals'))]);
   check(
-    'economy rows: save, pistol, eco, force, full in that order; the absent force row is the dash',
+    'economy cards: save, pistol, eco, force, full in that order; the win rate ring and the rounds; the absent force card is the dash',
     JSON.stringify(rows) === JSON.stringify([
-      ['Save', '20%', '10', '$1,500'],
-      ['Pistol', '50%', '2', '$700'],
-      ['Eco', '40%', '5', '$1,000'],
-      ['Force', '—', '—', '—'],
-      ['Full', '75%', '8', '$3,000'],
+      ['Save', '20%', 'Rounds 10'],
+      ['Pistol', '50%', 'Rounds 2'],
+      ['Eco', '40%', 'Rounds 5'],
+      ['Force', '—', 'Rounds —'],
+      ['Full', '75%', 'Rounds 8'],
     ]),
     JSON.stringify(rows),
   );
@@ -959,16 +959,16 @@ console.log('P6. economy (P6): the win rate, rounds and average equipment per bu
 {
   const m = await mountComponent(panels['profile-economy'], ctx(B));
   await new Promise((r) => setTimeout(r, 0));
-  const rows = [...m.target.querySelectorAll('tbody tr')].map((tr) => [...tr.children].map(text));
+  const rows = [...m.target.querySelectorAll('.prof-cards .stat-cell')].map((c) => [text(c.querySelector('.field-label')), text(c.querySelector('.stat-value')), text(c.querySelector('.prof-clutch-totals'))]);
   check(
     'economy for another player: their own classes, the dash where they have none, and none of A’s values',
     JSON.stringify(rows) === JSON.stringify([
-      ['Save', '99%', '99', '$800'],
-      ['Pistol', '—', '—', '—'],
-      ['Eco', '—', '—', '—'],
-      ['Force', '10%', '4', '$2,200'],
-      ['Full', '—', '—', '—'],
-    ]) && !['20%', '50%', '40%', '75%', '$1,500', '$700', '$1,000', '$3,000'].some((v) => JSON.stringify(rows).includes(v)),
+      ['Save', '99%', 'Rounds 99'],
+      ['Pistol', '—', 'Rounds —'],
+      ['Eco', '—', 'Rounds —'],
+      ['Force', '10%', 'Rounds 4'],
+      ['Full', '—', 'Rounds —'],
+    ]) && !['20%', '50%', '40%', '75%'].some((v) => JSON.stringify(rows).includes(v)),
     JSON.stringify(rows),
   );
   m.cleanup();
