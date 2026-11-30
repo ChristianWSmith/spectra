@@ -503,7 +503,7 @@ console.log('C. sides, maps and weapons: stored dim rows, zero shows as 0, NULL 
   check('every hit-location share is a pie: one svg per share (the percent cells), its ring drawn', m.target.querySelectorAll('tbody svg.prof-pie').length === rows.flat().filter((v) => v.endsWith('%')).length && m.target.querySelectorAll('tbody svg.prof-pie').length > 0 && m.target.querySelector('tbody svg.prof-pie circle.prof-pie-slice[stroke-dasharray]') !== null);
 
   check('a hit-location cell is the stored share as a percent (ak47 Head 25%, Chest 75%)', rows[0][4] === '25%' && rows[0][5] === '75%', JSON.stringify(rows[0]));
-  check('a weapon with no row for a group is a dash (awp has Head only: Chest is —, Head is 50%)', rows[1][4] === '50%' && rows[1][5] === '—' && rows[1].slice(4).every((c, i) => i === 0 || c === '—'), JSON.stringify(rows[1]));
+  check('a weapon with no row for a group is an empty circle, 0% (CR3-111: no dash for zeroes; awp has Head only: Head is 50%)', rows[1][4] === '50%' && rows[1].slice(5).every((c) => c === '0%'), JSON.stringify(rows[1]));
   // XC-05: the header sort orders the chosen rows (headers: Weapon, Kills, Damage, HS, then the hit groups).
   const weaponNames = () => rowsOf(m.target).map((r) => r[0]);
   const headSort = (i) => m.target.querySelectorAll('thead th')[i].getAttribute('aria-sort');

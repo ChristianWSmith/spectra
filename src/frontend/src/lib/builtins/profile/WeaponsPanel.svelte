@@ -1,5 +1,4 @@
 <script>
-  import { ProfileBasis } from 'spectra/helpers';
   import { fmtInt, fmtPercent, S } from 'spectra/helpers';
   import { EmptyTableRow, MetricCell, MetricTd } from 'spectra/helpers';
   import { splitTable, sortRows, toggleSortStack, SortTh } from 'spectra/helpers';
@@ -45,7 +44,7 @@
   // The weapon rows come from the three weapon seeds only (the hit-location dims
   // are "weapon · hitgroup", not weapons).
   // Pair each weapon with its hit-location row dims: weapon -> (hitgroup -> dim).
-  // A weapon with no row for a group has no entry, and its cell is the dash.
+  // A weapon with no row for a group has no entry; that group has no hits, so its circle is empty.
   const hitDims = $derived.by(() => {
     const byWeapon = new Map();
     for (const r of reads.get(HIT)?.rows ?? []) {
@@ -77,6 +76,14 @@
   );
   const empty = $derived(table.empty);
 
+  // The circle's share: a stored value, or 0 for a group with no hit row (an empty circle,
+  // not a dash). Any other state (a chip) is not drawn as a circle.
+  function pieValue(pres) {
+    if (pres.kind === 'value') return pres.value;
+    if (pres.kind === 'nodata') return 0;
+    return null;
+  }
+
   function onSort(key) {
     sortStack = toggleSortStack(sortStack, key);
   }
@@ -84,7 +91,6 @@
 
 <div>
   <h2>{S.profiles.weaponsPrefix}<span class="muted">{S.profiles.topPrefix}{weapons.length})</span></h2>
-  <ProfileBasis />
   <div class="table-scroll">
     <table class="data-table prof-weapons">
       <thead>
@@ -109,12 +115,13 @@
             {#each HIT_GROUPS as [group, label] (group)}
               {@const dim = hitDims.get(w)?.get(group) ?? ''}
               {@const pres = cellFor(HIT, dim)}
+              {@const pie = pieValue(pres)}
               <td class="num">
-                {#if pres.kind === 'value'}
-                  <svg class="prof-pie" viewBox="0 0 36 36" role="img" aria-label="{label}: {fmtPercent(pres.value)}">
-                    <title>{label}: {fmtPercent(pres.value)}</title>
+                {#if pie != null}
+                  <svg class="prof-pie" viewBox="0 0 36 36" role="img" aria-label="{label}: {fmtPercent(pie)}">
+                    <title>{label}: {fmtPercent(pie)}</title>
                     <circle class="prof-pie-track" cx="18" cy="18" r="15.915" />
-                    <circle class="prof-pie-slice" cx="18" cy="18" r="15.915" pathLength="100" stroke-dasharray="{pres.value} 100" transform="rotate(-90 18 18)" />
+                    <circle class="prof-pie-slice" cx="18" cy="18" r="15.915" pathLength="100" stroke-dasharray="{pie} 100" transform="rotate(-90 18 18)" />
                   </svg>
                 {:else}
                   <MetricCell {pres} format={fmtPercent} chip={sweep.chip(defs.get(HIT))} />
@@ -132,8 +139,8 @@
 
 <style>
   .prof-pie {
-    width: 28px;
-    height: 28px;
+    width: 24px;
+    height: 24px;
     display: inline-block;
     vertical-align: middle;
   }
