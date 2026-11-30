@@ -21,6 +21,11 @@
       label: S.profilePanels.styleShareGroup,
       names: ['career_utility_enabled_kill_share', 'career_damage_share', 'career_assist_share'],
     },
+    {
+      key: 'rounds',
+      label: S.profilePanels.styleRoundsGroup,
+      names: ['kill_conversion', 'dmg_no_kill', 'rounds_with_assist'],
+    },
   ];
   const SEEDS = GROUPS.flatMap((g) => g.names);
 

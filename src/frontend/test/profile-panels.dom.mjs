@@ -1005,7 +1005,7 @@ console.log('S. style (P3): frequencies and shares, own format, the dash for an 
   const m = await mountComponent(panels['profile-style'], ctx(A));
   await new Promise((r) => setTimeout(r, 0));
   const groups = [...m.target.querySelectorAll('.prof-style-group h3')].map(text);
-  check('style: the two DESIGN groups, labelled from the catalog', JSON.stringify(groups) === JSON.stringify(['Frequencies', 'Shares']), JSON.stringify(groups));
+  check('style: the three groups, Frequencies, Shares, then Conversion and assists', JSON.stringify(groups) === JSON.stringify(['Frequencies', 'Shares', 'Conversion and assists']), JSON.stringify(groups));
   const rows = [...m.target.querySelectorAll('.prof-cards .stat-cell')].map((c) => [text(c.querySelector('.field-label')), text(c.querySelector('.stat-value'))]);
   check(
     'style rows (all time, no basis column): each value in its own format; the absent utility-enabled share is the dash; a real zero shows 0%',
@@ -1015,6 +1015,9 @@ console.log('S. style (P3): frequencies and shares, own format, the dash for an 
       ['Utility-enabled kill share', '—'],
       ['Damage share', '50%'],
       ['Assist share', '0%'],
+      ['Kill conversion %', '30%'],
+      ['Damage no kill', '800'],
+      ['Assist rounds', '40'],
     ]),
     JSON.stringify(rows),
   );
@@ -1026,7 +1029,7 @@ console.log('S. style (P3): frequencies and shares, own format, the dash for an 
   const rows = [...m.target.querySelectorAll('.prof-cards .stat-cell')].map((c) => [text(c.querySelector('.field-label')), text(c.querySelector('.stat-value'))]);
   check(
     'style for another player: their own values, the dash where they have no row, and none of A’s values',
-    JSON.stringify(rows.map((r) => r[1])) === JSON.stringify(['—', '2.00', '60%', '70%', '10%']) && !JSON.stringify(rows).includes('50%') && !JSON.stringify(rows).includes('30%'),
+    JSON.stringify(rows.map((r) => r[1])) === JSON.stringify(['—', '2.00', '60%', '70%', '10%', '—', '—', '—']) && !JSON.stringify(rows).includes('50%') && !JSON.stringify(rows).includes('30%'),
     JSON.stringify(rows),
   );
   m.cleanup();
@@ -1038,7 +1041,7 @@ console.log('N. style all time: no baseline column, no basis text, the stored va
   const m = await mountComponent(panels['profile-style'], ctx(A));
   await new Promise((r) => setTimeout(r, 0));
   check('style all time: no baseline or basis text and no basis line (the stored values only)', !/baseline|Per round|Share of own|Share of team/.test(text(m.target)) && !/All time/.test(text(m.target)) && !m.target.querySelector('.prof-basis'), text(m.target).slice(0, 160));
-  check('style is cards, not a table: no table, five cards (the kill-after-death share is gone)', m.target.querySelectorAll('table').length === 0 && m.target.querySelectorAll('.prof-cards .stat-cell').length === 5 && !/Kill-after-death/.test(text(m.target)), String(m.target.querySelectorAll('.prof-cards .stat-cell').length));
+  check('style is cards, not a table: no table, eight cards (the kill-after-death share is gone)', m.target.querySelectorAll('table').length === 0 && m.target.querySelectorAll('.prof-cards .stat-cell').length === 8 && !/Kill-after-death/.test(text(m.target)), String(m.target.querySelectorAll('.prof-cards .stat-cell').length));
   m.cleanup();
 }
 
