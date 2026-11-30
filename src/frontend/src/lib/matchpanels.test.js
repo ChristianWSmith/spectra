@@ -72,12 +72,18 @@ test('every panel passes the save-time check (runes, valid syntax)', async () =>
   }
 });
 
-test('every panel reads through context and mounts nothing else', () => {
+// The children each panel mounts. Overview mounts the rosters below the standout stats (R-RS, presentation/RULINGS.md, Round 3).
+const CHILDREN = { 'match-overview': ['match-rosters'] };
+
+test('every panel reads through context and mounts only the children it declares', () => {
   for (const id of Object.keys(PANELS)) {
     const src = builtinShippedSource(id);
     assert.match(src, /let \{[\s\S]*?\bcontext\b[\s\S]*?\} = \$props\(\);/, `${id} takes context as a prop`);
     assert.match(src, /spectra\.metric\(|spectra\.query\(|readUnit\(spectra|getMatch\(|getProvenance\(/, `${id} reads metrics or facts`);
-    assert.doesNotMatch(src, /spectra\.Child/, `${id} mounts no child`);
+    const tags = src.match(/spectra\.Child\b/g)?.length ?? 0;
+    const mounts = [...src.matchAll(/spectra\.Child\s+name="([^"]+)"/g)].map((m) => m[1]);
+    assert.equal(mounts.length, tags, `${id} mounts a child without a name`);
+    assert.deepEqual(mounts, CHILDREN[id] ?? [], `${id} mounts a child it does not declare`);
   }
 });
 
