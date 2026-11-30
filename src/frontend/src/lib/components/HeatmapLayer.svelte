@@ -1,5 +1,6 @@
 <script>
   import { makeTransform } from './mapxform.js';
+  import { zoneOutlines, zonesInBand } from './zonefootprint.js';
   import { renderHeatField } from '../heatramp.js';
   import { heatRegionTakesBBox } from '../heatkinds.js';
   import {
@@ -50,6 +51,10 @@
     layer = 0,
     gridLayer = 0,
     kind = '',
+    // Zone outlines (MA-01, approach A): the pack's zone footprints drawn
+    // over the radar, filtered to the live floor's Z band. Off by default,
+    // so every other user of this layer paints exactly as before.
+    showZones = false,
     // Region drill callback: (bbox, value, source) — `source` is 'drag'
     // (the drawn world rect, queried as-is) or 'cell' (the clicked cell,
     // which the view expands by grid.pad). See Heatmaps.onRegion.
@@ -113,6 +118,9 @@
     });
   });
   const eff = $derived(xf || fb);
+  // The pack's zone footprints (zonefootprint.js reads them; it derives
+  // nothing). Empty for a pack with no zone geometry.
+  const zoneSet = $derived(zoneOutlines(pack && pack.meta));
   // Image space (canvas W/H + the image + click mapping) follows the LIVE
   // floor — and so does the overlay's transform, because drawOverlay only
   // lets the raster through when the fetched floor IS the live one
@@ -199,6 +207,52 @@
       drawPlainGrid(ctx);
     }
     drawOverlay(ctx);
+    if (showZones) drawZones(ctx);
+  }
+
+  // Zone outlines: each zone's XY footprint through the LIVE floor's
+  // transform (the same world→image mapping as the radar), filled faintly
+  // and outlined, with its label at the centroid. Neutral colours only:
+  // CT/T colours are reserved for side data (owner ruling R5).
+  function drawZones(ctx) {
+    if (!baseTf) return;
+    const zones = zonesInBand(
+      zoneSet.zones,
+      liveLayer ? liveLayer.zMin : null,
+      liveLayer ? liveLayer.zMax : null,
+    );
+    if (!zones.length) return;
+    const sx = bw / W;
+    const sy = bh / H;
+    const at = (x, y) => {
+      const p = baseTf.toImage(x, y);
+      return [p.x * sx, p.y * sy];
+    };
+    ctx.save();
+    ctx.lineWidth = Math.max(1, dpr);
+    ctx.strokeStyle = 'rgba(240, 242, 246, 0.7)';
+    ctx.fillStyle = 'rgba(240, 242, 246, 0.07)';
+    ctx.font = `${Math.round(11 * dpr)}px sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    for (const z of zones) {
+      ctx.beginPath();
+      z.poly.forEach(([x, y], i) => {
+        const [px, py] = at(x, y);
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      });
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      if (z.label) {
+        const [lx, ly] = at(z.cx, z.cy);
+        ctx.fillStyle = 'rgba(240, 242, 246, 0.9)';
+        ctx.fillText(z.label, lx, ly);
+        ctx.fillStyle = 'rgba(240, 242, 246, 0.07)';
+      }
+    }
+    ctx.restore();
   }
 
   // Plain grid drawn straight in device pixels (the 64-image-px step of

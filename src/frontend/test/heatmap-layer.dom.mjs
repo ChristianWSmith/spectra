@@ -192,6 +192,11 @@ writeFileSync(
   join(dir, 'components', 'mapxform.js'),
   readFileSync('src/lib/components/mapxform.js', 'utf8'),
 );
+// zonefootprint.js: HeatmapLayer's zone-outline reader (plain ESM, no imports).
+writeFileSync(
+  join(dir, 'components', 'zonefootprint.js'),
+  readFileSync('src/lib/components/zonefootprint.js', 'utf8'),
+);
 // heatkinds.js is HeatmapLayer's drill predicate (heatRegionTakesBBox);
 // heatselect.js is its pointer/selection math — both plain ESM with no
 // further app imports beyond heatkinds' own chain (replay/landmarks.js →

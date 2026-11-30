@@ -5,6 +5,7 @@
   // GetHeatmapKD) — called on the binding directly; every other kind
   // shares getHeatmap.
   import { HeatmapLayer } from 'spectra/helpers';
+  import { zoneOutlines } from '../../components/zonefootprint.js';
   // The ONE background-work wrapper (lib/workstate.svelte.js): generate
   // is heavy work the floating indicator shows — wrapping the call site
   // covers BOTH binding paths (GetHeatmap below and GetHeatmapKD) in one
@@ -91,6 +92,16 @@
   // (only a floor mismatch hides it).
   let layer = $state(heatSeed.layer);
   let gridLayer = $state(heatSeed.gridLayer);
+  // Zone outlines over the radar (MA-01): a viewing control only, never part
+  // of the fetch. Missing zone geometry is stated by zoneNote below.
+  let showZones = $state(true);
+  const zoneInfo = $derived(zoneOutlines(pack && pack.meta));
+  const zoneNote = $derived.by(() => {
+    if (!showZones || !pack || !pack.meta) return '';
+    if (zoneInfo.status === 'reextract') return S.fill(S.heatmaps.zonesReextract, { map });
+    if (zoneInfo.status === 'missing') return S.fill(S.heatmaps.zonesMissing, { map });
+    return '';
+  });
   // V8e — the floating Save needs the composite canvas (radar + overlay,
   // exactly what HeatmapLayer's draw() paints). That canvas is private to
   // the layer; it reaches this view only through the explicit onCanvas
@@ -507,6 +518,10 @@
     <p class="note-amber" role="status">{packNote}</p>
   {/if}
 
+  {#if zoneNote}
+    <p class="heat-hint muted" role="status">{zoneNote}</p>
+  {/if}
+
   {#if regionNote}
     <p class="heat-region-note" role="status">
       <span class="chip heat-region">{regionChip}</span>
@@ -607,6 +622,10 @@
           {/each}
         </select>
       </div>
+      <div class="heat-field">
+        <label class="field-label" for="heat-zones">{S.heatmaps.zonesToggle}</label>
+        <input class="input" id="heat-zones" type="checkbox" bind:checked={showZones} />
+      </div>
       <!-- W17 (owner, 2026-11-16): Generate is NOT a toolbar control —
            it moved out to the floating bottom-right cluster with Save
            image (see .heat-float at the card's end), visible from the
@@ -656,6 +675,7 @@
       {layer}
       {gridLayer}
       kind={src.kind}
+      showZones={showZones}
       onCanvas={onHeatCanvas}
     />
 

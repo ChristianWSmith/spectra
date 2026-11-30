@@ -42,6 +42,9 @@ export const heatmaps = {
   mapNotFound: "map not found for {map} — overlay only, no map image",
   mapNoTransform: "map data for {map} has no transform — overlay only, no map image",
   mapNoRadar: "map data for {map} has no map image — overlay only",
+  zonesToggle: "Zones",
+  zonesMissing: "zones not extracted for {map} — the radar and heatmap still work",
+  zonesReextract: "zone outlines for {map} need the map pack re-extracted",
   noEventRows: "{kind} has no event rows behind it — nothing to query, so the click did not open the replay",
   bboxLabel: "bbox ({x0}, {y0}) → ({x1}, {y1})",
 
