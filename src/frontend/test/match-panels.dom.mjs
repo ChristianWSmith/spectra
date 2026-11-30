@@ -989,8 +989,8 @@ check('duels: the view toggle names the three views, the kill matrix pressed by 
   JSON.stringify(duelButtons().map((b) => text(b))) === JSON.stringify(['Kill matrix', 'Killed-by matrix', 'Share of deaths by killer']) &&
   pressedView() === 0,
   JSON.stringify(duelButtons().map((b) => text(b))) + ' pressed ' + pressedView());
-check('the openings table has the stored rate and partitioned columns',
-  JSON.stringify(headers(openTable)) === JSON.stringify(['Name', 'Team', 'Opening attempt rate', 'Success rate', 'Death rate', 'Opening traded death rate', 'CT attempts', 'CT deaths', 'T attempts', 'T deaths', 'Most killed', 'Most died to', 'Best weapon']),
+check('the openings table has the stored rate and partitioned columns (CT and T group the by-side attempts and deaths in a second header row)',
+  JSON.stringify(headers(openTable)) === JSON.stringify(['Name', 'Team', 'Opening attempt rate', 'Success rate', 'Death rate', 'Opening traded death rate', 'CT', 'T', 'Most killed', 'Most died to', 'Best weapon', 'attempts', 'deaths', 'attempts', 'deaths']),
   JSON.stringify(headers(openTable)));
 const openRows = [...openTable.querySelectorAll('tbody tr:not(.team-head)')].map((tr) => [...tr.children].map((td) => text(td)));
 check('openings: one row per human player (CT, T, no side), the stored rates, the traded-death rate, the partitioned names with counts (most died to: a tie gives both killers), dashes where none',

@@ -130,17 +130,22 @@
       <table class="data-table freeze-first openings-table">
         <thead>
           <tr>
-            <th scope="col">{S.match.colName}</th>
-            <th scope="col">{S.match.colTeam}</th>
+            <th scope="col" rowspan="2">{S.match.colName}</th>
+            <th scope="col" rowspan="2">{S.match.colTeam}</th>
             {#each RATES as c (c.metric)}
-              <th scope="col" class="num" title={data.rateUnits.get(c.metric).doc || c.metric}>{c.label}</th>
+              <th scope="col" rowspan="2" class="num" title={data.rateUnits.get(c.metric).doc || c.metric}>{c.label}</th>
             {/each}
             {#each SIDES as s (s.key)}
-              <th scope="col" class="num" title={data.sideUnits.get(SIDE_METRICS[0]).doc || SIDE_METRICS[0]}>{S.fill(S.combat.thSideAttempts, { side: s.label })}</th>
-              <th scope="col" class="num" title={data.sideUnits.get(SIDE_METRICS[1]).doc || SIDE_METRICS[1]}>{S.fill(S.combat.thSideDeaths, { side: s.label })}</th>
+              <th scope="colgroup" colspan="2" class="num {teamClass(s.key)}">{s.label}</th>
             {/each}
             {#each PARTS as c (c.metric)}
-              <th scope="col" title={data.partUnits.get(c.metric).doc || c.metric}>{c.label}</th>
+              <th scope="col" rowspan="2" title={data.partUnits.get(c.metric).doc || c.metric}>{c.label}</th>
+            {/each}
+          </tr>
+          <tr>
+            {#each SIDES as s (s.key)}
+              <th scope="col" class="num" title={data.sideUnits.get(SIDE_METRICS[0]).doc || SIDE_METRICS[0]}>{S.combat.thAttempts}</th>
+              <th scope="col" class="num" title={data.sideUnits.get(SIDE_METRICS[1]).doc || SIDE_METRICS[1]}>{S.combat.thDeaths}</th>
             {/each}
           </tr>
         </thead>
