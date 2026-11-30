@@ -231,6 +231,7 @@
 </script>
 
 <div class="prof-career">
+  <h2>{S.profiles.careerHeading}</h2>
   {#if gridSample}<p class="muted prof-grid-sample">{gridSample}</p>{/if}
   <div class="stat-grid prof-stats">
     {#each cells as cell (cell.key)}

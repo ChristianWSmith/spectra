@@ -58,6 +58,7 @@ export const profiles = {
   noSides: 'No CT/T breakdown yet.',
   mapsHeading: 'Maps',
   aimHeading: 'Aim',
+  careerHeading: 'Career',
   thAimMetric: 'Metric',
   thAimValue: 'Value',
   thMap: 'Map',
