@@ -164,12 +164,12 @@ const PLAYERS = [
 
 // Per-player stored values (metric name → value). Echo has no trade_kills row.
 const STATS = {
-  [ALICE]: { kills: 4, deaths: 11, plus_minus: -1, assists: 2, adr: 18.3, total_damage: 440, utility_damage: 60, mvps: 0, entry_kills: 0, entry_deaths: 1, entry_plus_minus: -1, kast: 0.46, hs_pct: 0.25, kd: 0.36, kda: 0.55, two_k: 0, three_k: 0, four_k: 0, five_k: 0, trade_kills: 0, best_streak: 1 },
-  [ALPHA]:{ kills: 20, deaths: 10, plus_minus: 10, assists: 3, adr: 90.5, total_damage: 1800, utility_damage: 150, mvps: 2, entry_kills: 4, entry_deaths: 1, entry_plus_minus: 3, kast: 0.75, hs_pct: 0.5, kd: 2, kda: 2.3, two_k: 2, three_k: 1, four_k: 0, five_k: 0, trade_kills: 2, best_streak: 3 },
-  [BRAVO]: { kills: 12, deaths: 14, plus_minus: -2, assists: 1, adr: 64.2, total_damage: 1100, utility_damage: 1200, mvps: 0, entry_kills: 0, entry_deaths: 2, entry_plus_minus: -2, kast: 0.6, hs_pct: 0.25, kd: 0.86, kda: 0.93, two_k: 1, three_k: 0, four_k: 0, five_k: 0, trade_kills: 0, best_streak: 1 },
-  [CHARLIE]: { kills: 20, deaths: 15, plus_minus: 5, assists: 4, adr: 80, total_damage: 1500, utility_damage: 300, mvps: 1, entry_kills: 1, entry_deaths: 3, entry_plus_minus: -2, kast: 0.7, hs_pct: 0.4, kd: 1.33, kda: 1.6, two_k: 3, three_k: 0, four_k: 0, five_k: 0, trade_kills: 1, best_streak: 2 },
-  [DELTA]: { kills: 5, deaths: 16, plus_minus: -11, assists: 0, adr: 30, total_damage: 500, utility_damage: 40, mvps: 0, entry_kills: 0, entry_deaths: 1, entry_plus_minus: -1, kast: 0.4, hs_pct: 0, kd: 0.31, kda: 0.31, two_k: 0, three_k: 0, four_k: 0, five_k: 0, trade_kills: 0, best_streak: 0 },
-  [ECHO]: { kills: 3, deaths: 4, plus_minus: 0, assists: 0, adr: 10, total_damage: 200, utility_damage: 0, mvps: 0, entry_kills: 0, entry_deaths: 0, entry_plus_minus: 0, kast: 0.2, hs_pct: 0, kd: 0.75, kda: 0.75, two_k: 0, three_k: 0, four_k: 0, five_k: 0, best_streak: 0 },
+  [ALICE]: { kills: 4, deaths: 11, plus_minus: -1, assists: 2, adr: 18.3, total_damage: 440, utility_damage: 60, mvps: 0, entry_rate: 0.1, entry_kills: 0, entry_deaths: 1, entry_plus_minus: -1, kast: 0.46, hs_pct: 0.25, kd: 0.36, kda: 0.55, two_k: 0, three_k: 0, four_k: 0, five_k: 0, trade_kills: 0, best_streak: 1 },
+  [ALPHA]:{ kills: 20, deaths: 10, plus_minus: 10, assists: 3, adr: 90.5, total_damage: 1800, utility_damage: 150, mvps: 2, entry_rate: 0.5, entry_kills: 4, entry_deaths: 1, entry_plus_minus: 3, kast: 0.75, hs_pct: 0.5, kd: 2, kda: 2.3, two_k: 2, three_k: 1, four_k: 0, five_k: 0, trade_kills: 2, best_streak: 3 },
+  [BRAVO]: { kills: 12, deaths: 14, plus_minus: -2, assists: 1, adr: 64.2, total_damage: 1100, utility_damage: 1200, mvps: 0, entry_rate: 0, entry_kills: 0, entry_deaths: 2, entry_plus_minus: -2, kast: 0.6, hs_pct: 0.25, kd: 0.86, kda: 0.93, two_k: 1, three_k: 0, four_k: 0, five_k: 0, trade_kills: 0, best_streak: 1 },
+  [CHARLIE]: { kills: 20, deaths: 15, plus_minus: 5, assists: 4, adr: 80, total_damage: 1500, utility_damage: 300, mvps: 1, entry_rate: 0.25, entry_kills: 1, entry_deaths: 3, entry_plus_minus: -2, kast: 0.7, hs_pct: 0.4, kd: 1.33, kda: 1.6, two_k: 3, three_k: 0, four_k: 0, five_k: 0, trade_kills: 1, best_streak: 2 },
+  [DELTA]: { kills: 5, deaths: 16, plus_minus: -11, assists: 0, adr: 30, total_damage: 500, utility_damage: 40, mvps: 0, entry_rate: 0.1, entry_kills: 0, entry_deaths: 1, entry_plus_minus: -1, kast: 0.4, hs_pct: 0, kd: 0.31, kda: 0.31, two_k: 0, three_k: 0, four_k: 0, five_k: 0, trade_kills: 0, best_streak: 0 },
+  [ECHO]: { kills: 3, deaths: 4, plus_minus: 0, assists: 0, adr: 10, total_damage: 200, utility_damage: 0, mvps: 0, entry_rate: 0, entry_kills: 0, entry_deaths: 0, entry_plus_minus: 0, kast: 0.2, hs_pct: 0, kd: 0.75, kda: 0.75, two_k: 0, three_k: 0, four_k: 0, five_k: 0, best_streak: 0 },
 };
 
 // The M8 utility summary's stored values (the match-scope utility metrics). Echo has no
@@ -303,7 +303,7 @@ const DUEL_NAMES = [
 // The metric catalog the read API resolves names through.
 const DEF_NAMES = [
   'kills', 'deaths', 'assists', 'adr', 'total_damage', 'utility_damage', 'mvps', 'entry_kills', 'entry_deaths', 'entry_plus_minus',
-  'kast', 'hs_pct', 'kd', 'kda', 'plus_minus', 'two_k', 'three_k', 'four_k', 'five_k', 'trade_kills', 'best_streak',
+  'kast', 'hs_pct', 'kd', 'kda', 'plus_minus', 'two_k', 'three_k', 'four_k', 'five_k', 'trade_kills', 'best_streak', 'entry_rate',
   'top_fragger',
   'match_kpr', 'match_kpr_z', 'match_kast_z',
   'match_side_kills', 'match_side_deaths', 'match_side_assists', 'match_side_dmg', 'match_side_kast', 'match_side_rounds', 'match_side_plus_minus', 'match_side_won',
@@ -617,11 +617,14 @@ console.log('C. scoreboard, default layout (match 7)');
 root = await mountPanel({ source: panels.SCOREBOARD_SOURCE, context: MATCH, props: BACK });
 const hs = headers(root);
 // No column toggles: every column is shown, in its order. The Columns control is gone.
-check('every column shown by default, in the order: name, K, D, A, DMG, Util, ADR, KAST, HS, K/D, KDA, +/-, Round win %, 2K-5K, Open K, Open D, Open +/-, Trade, Streak',
-  JSON.stringify(hs) === JSON.stringify(['Name', 'K', 'D', 'A', 'DMG', 'Util', 'ADR', 'KAST %', 'HS %', 'K/D', 'KDA', '+/-', 'Round win %', '2K', '3K', '4K', '5K', 'Open K', 'Open D', 'Open +/-', 'Trade', 'Streak']),
+check('every column shown by default, in the order: name, K, D, A, DMG, Util, ADR, KAST, HS, K/D, KDA, +/-, Round win %, 2K-5K, Entry%, Open K, Open D, Open +/-, Trade, Streak',
+  JSON.stringify(hs) === JSON.stringify(['Name', 'K', 'D', 'A', 'DMG', 'Util', 'ADR', 'KAST %', 'HS %', 'K/D', 'KDA', '+/-', 'Round win %', '2K', '3K', '4K', '5K', 'Entry%', 'Open K', 'Open D', 'Open +/-', 'Trade', 'Streak']),
   JSON.stringify(hs));
 check('no Columns control is drawn', root.querySelector('.scoreboard-columns') === null);
 let rows = tableRows(root);
+check('Entry%: the stored entry rate as a percent, a zero is a value (Alpha 50%, Bravo 0%), in the column after 5K',
+  rows.find((r) => r[0] === 'Alpha')[hs.indexOf('Entry%')] === '50%' && rows.find((r) => r[0] === 'Bravo')[hs.indexOf('Entry%')] === '0%' && hs.indexOf('Entry%') === 17,
+  JSON.stringify(rows.find((r) => r[0] === 'Alpha')));
 check('one row per human player in team blocks (CT, T, no side), kills first in a block, the bot left out',
   rows.map((r) => r[0]).join('|') === 'Alpha|Bravo|Alice|Charlie|Delta|Echo', rows.map((r) => r[0]).join('|'));
 const alpha = rows[0];
@@ -685,7 +688,7 @@ const ths = [...root.querySelectorAll('thead th')];
 check('Name says what a click does, and carries no formula', ths[0].title.startsWith('Sort by '), ths[0].title);
 const metricThs = ths.slice(1);
 check('every shown metric header has its formula as its tooltip (the side-only Round win % has its side note)',
-  metricThs.length === 21 && metricThs.every((th) => /^Formula of [a-z_]+$/.test(th.title) || th.title === 'Rounds won on that side ÷ rounds played on it. CT or T only.'),
+  metricThs.length === 22 && metricThs.every((th) => /^Formula of [a-z_]+$/.test(th.title) || th.title === 'Rounds won on that side ÷ rounds played on it. CT or T only.'),
   metricThs.map((th) => th.title).join('|'));
 const dHead = ths.find((th) => text(th) === 'D');
 check('the D header names the deaths formula', dHead && dHead.title === 'Formula of deaths', dHead && dHead.title);

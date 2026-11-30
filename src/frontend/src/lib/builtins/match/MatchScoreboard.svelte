@@ -33,6 +33,7 @@
     ['three_k', S.match.score3k, 'int'],
     ['four_k', S.match.score4k, 'int'],
     ['five_k', S.match.score5k, 'int'],
+    ['entry_rate', S.match.scoreEntry, 'percent'],
     ['entry_kills', S.match.scoreOpenK, 'int'],
     ['entry_deaths', S.match.scoreOpenD, 'int'],
     ['entry_plus_minus', S.match.scoreOpenPm, 'int'],

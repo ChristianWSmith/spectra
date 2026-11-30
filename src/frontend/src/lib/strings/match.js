@@ -153,6 +153,7 @@ export const match = {
   score3k: '3K',
   score4k: '4K',
   score5k: '5K',
+  scoreEntry: 'Entry%',
   scoreOpenK: 'Open K',
   scoreOpenD: 'Open D',
   scoreOpenPm: 'Open +/-',
