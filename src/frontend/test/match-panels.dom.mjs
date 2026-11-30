@@ -900,7 +900,7 @@ root = await mountPanel({ source: TRADES_SOURCE, context: MATCH, props: BACK });
 rows = tableRows(root);
 check('one row per human player: CT, then T, then the player with no side (the bot left out)',
   rows.map((r) => r[0]).join('|') === 'Alpha|Bravo|Charlie|Delta|Echo', rows.map((r) => r[0]).join('|'));
-const TRADE_COLS = ['Opportunities', 'Trade kills', 'Trade success', 'Trade attempt rate', 'Traded deaths', 'Traded death rate'];
+const TRADE_COLS = ['Opportunities', 'Trade kills', 'Trade success %', 'Trade attempt rate %', 'Traded deaths', 'Traded death rate %'];
 const tradeHeads = headers(root);
 check('the trade columns are in the table, in order after Name',
   JSON.stringify(tradeHeads) === JSON.stringify(['Name', ...TRADE_COLS]), tradeHeads.join('|'));
@@ -908,13 +908,13 @@ const tc = (label) => TRADE_COLS.indexOf(label) + 1;
 const tradeCell = (name, label) => (rows.find((r) => r[0] === name) || [])[tc(label)];
 check('Alpha: the stored counts and rates, formatted by their kind',
   tradeCell('Alpha', 'Opportunities') === '4' && tradeCell('Alpha', 'Trade kills') === '2'
-  && tradeCell('Alpha', 'Trade success') === '50%' && tradeCell('Alpha', 'Trade attempt rate') === '75%'
-  && tradeCell('Alpha', 'Traded deaths') === '1' && tradeCell('Alpha', 'Traded death rate') === '50%', JSON.stringify(rows[0]));
+  && tradeCell('Alpha', 'Trade success %') === '50%' && tradeCell('Alpha', 'Trade attempt rate %') === '75%'
+  && tradeCell('Alpha', 'Traded deaths') === '1' && tradeCell('Alpha', 'Traded death rate %') === '50%', JSON.stringify(rows[0]));
 check('Bravo: a stored zero is a value, not a dash (0 trade success, 0 traded-death rate)',
-  tradeCell('Bravo', 'Trade success') === '0%' && tradeCell('Bravo', 'Traded death rate') === '0%' && tradeCell('Bravo', 'Trade kills') === '0',
+  tradeCell('Bravo', 'Trade success %') === '0%' && tradeCell('Bravo', 'Traded death rate %') === '0%' && tradeCell('Bravo', 'Trade kills') === '0',
   JSON.stringify(rows[1]));
 check('Delta: no opportunities leaves the rates as dashes',
-  tradeCell('Delta', 'Trade success') === '—' && tradeCell('Delta', 'Trade attempt rate') === '—' && tradeCell('Delta', 'Traded death rate') === '—',
+  tradeCell('Delta', 'Trade success %') === '—' && tradeCell('Delta', 'Trade attempt rate %') === '—' && tradeCell('Delta', 'Traded death rate %') === '—',
   JSON.stringify(rows[3]));
 check('Echo: no trade row at all is a dash in every trade column', TRADE_COLS.every((l) => tradeCell('Echo', l) === '—'), JSON.stringify(rows[4]));
 const tradeFoot = [...root.querySelectorAll('tfoot tr')].map((tr) => [...tr.children].map((td) => text(td)));
@@ -926,10 +926,10 @@ const bestTrade = (label) => [...root.querySelectorAll('tbody tr:not(.team-head)
   .filter((tr) => tr.children[tc(label)].classList.contains('best'))
   .map((tr) => text(tr.children[0])).join('|');
 check('Trade kills: the highest is marked (Alpha, 2)', bestTrade('Trade kills') === 'Alpha', bestTrade('Trade kills'));
-check('Trade success: the highest is marked (Alpha, 50%)', bestTrade('Trade success') === 'Alpha', bestTrade('Trade success'));
+check('Trade success: the highest is marked (Alpha, 50%)', bestTrade('Trade success %') === 'Alpha', bestTrade('Trade success %'));
 check('the columns with no favourable direction carry no best mark (opportunities, attempt rate, traded deaths, traded-death rate)',
-  ['Opportunities', 'Trade attempt rate', 'Traded deaths', 'Traded death rate'].every((l) => bestTrade(l) === ''),
-  ['Opportunities', 'Trade attempt rate', 'Traded deaths', 'Traded death rate'].map(bestTrade).join('|'));
+  ['Opportunities', 'Trade attempt rate %', 'Traded deaths', 'Traded death rate %'].every((l) => bestTrade(l) === ''),
+  ['Opportunities', 'Trade attempt rate %', 'Traded deaths', 'Traded death rate %'].map(bestTrade).join('|'));
 check('exactly two best marks in the table', root.querySelectorAll('tbody td.best').length === 2, String(root.querySelectorAll('tbody td.best').length));
 check('the footer carries no best mark', root.querySelectorAll('tfoot td.best').length === 0);
 
@@ -937,7 +937,7 @@ check('the footer carries no best mark', root.querySelectorAll('tfoot td.best').
 console.log('L. weapons table (match 7)');
 const WEAPON_SOURCE = readFileSync(resolve('src/lib/builtins/match/CombatWeapons.svelte'), 'utf8');
 root = await mountPanel({ source: WEAPON_SOURCE, context: MATCH, props: BACK });
-const WEAPON_COLS = ['Kills', 'Headshots', 'Damage', 'Shots', 'Hits', 'Accuracy', 'HS %', 'Damage per round'];
+const WEAPON_COLS = ['Kills', 'Headshots', 'Damage', 'Shots', 'Hits', 'Accuracy %', 'HS %', 'Damage per round'];
 check('the weapon columns are in the table, in order after Name',
   JSON.stringify(headers(root)) === JSON.stringify(['Name', ...WEAPON_COLS]), headers(root).join('|'));
 const weaponTeamHeads = () => [...root.querySelectorAll('tbody.team-block tr.team-head')].map((tr) => text(tr));
@@ -987,7 +987,7 @@ const weaponBestOf = (col) => {
 check('Kills: the highest within each weapon is marked (Alpha, ak47 and Alpha, awp)', weaponBestOf('Kills') === 'Alpha/ak47|Alpha/awp', weaponBestOf('Kills'));
 check('Headshots: the highest within each weapon (Charlie, ak47; Alpha, awp)', weaponBestOf('Headshots') === 'Alpha/awp|Charlie/ak47', weaponBestOf('Headshots'));
 check('Shots: a tie within ak47 marks both tied rows (Alpha and Charlie), awp is Alpha', weaponBestOf('Shots') === 'Alpha/ak47|Alpha/awp|Charlie/ak47', weaponBestOf('Shots'));
-check('Accuracy: the highest within each weapon (Alpha, ak47; Alpha, awp)', weaponBestOf('Accuracy') === 'Alpha/ak47|Alpha/awp', weaponBestOf('Accuracy'));
+check('Accuracy: the highest within each weapon (Alpha, ak47; Alpha, awp)', weaponBestOf('Accuracy %') === 'Alpha/ak47|Alpha/awp', weaponBestOf('Accuracy %'));
 check('HS %: the highest within each weapon (Charlie, ak47; Alpha, awp)', weaponBestOf('HS %') === 'Alpha/awp|Charlie/ak47', weaponBestOf('HS %'));
 check('Damage per round: the highest within each weapon (Alpha, ak47; Delta, awp)', weaponBestOf('Damage per round') === 'Alpha/ak47|Delta/awp', weaponBestOf('Damage per round'));
 check('the best marks: one per weapon per column, two on the ak47 and awp shots (seventeen marks)', root.querySelectorAll('tbody td.best').length === 17, String(root.querySelectorAll('tbody td.best').length));
@@ -1016,10 +1016,10 @@ const visibleHeaders = (root) => [...root.querySelectorAll('thead th')].map((th)
   return text(c);
 });
 check('the openings table has the stored rate and partitioned columns (CT and T group the by-side attempts and deaths in a second header row)',
-  JSON.stringify(visibleHeaders(openTable)) === JSON.stringify(['Name', 'Team', 'Opening rate', 'Opening win', 'Death rate', 'Traded share', 'CT', 'T', 'Most killed', 'Most died to', 'Best weapon', 'attempts', 'deaths', 'attempts', 'deaths']),
+  JSON.stringify(visibleHeaders(openTable)) === JSON.stringify(['Name', 'Team', 'Opening rate %', 'Opening win %', 'Death rate %', 'Traded share %', 'CT', 'T', 'Most killed', 'Most died to', 'Best weapon', 'attempts', 'deaths', 'attempts', 'deaths']),
   JSON.stringify(visibleHeaders(openTable)));
 check('the rate headers keep their full names as sr-only text and as the tooltip',
-  JSON.stringify([...openTable.querySelectorAll('thead tr:first-child th.num .sr-only')].map((e) => text(e))) === JSON.stringify(['Opening attempt rate', 'Opening success rate', 'Opening death rate', 'Opening traded death rate']) &&
+  JSON.stringify([...openTable.querySelectorAll('thead tr:first-child th.num .sr-only')].map((e) => text(e))) === JSON.stringify(['Opening attempt rate %', 'Opening success rate %', 'Opening death rate %', 'Opening traded death rate %']) &&
   [...openTable.querySelectorAll('thead tr:first-child th.num')].slice(0, 4).every((th) => (th.getAttribute('title') || '').startsWith(text(th.querySelector('.sr-only')))),
   JSON.stringify([...openTable.querySelectorAll('thead tr:first-child th.num')].map((th) => th.getAttribute('title'))));
 const openRows = [...openTable.querySelectorAll('tbody tr:not(.team-head)')].map((tr) => [...tr.children].map((td) => text(td)));
