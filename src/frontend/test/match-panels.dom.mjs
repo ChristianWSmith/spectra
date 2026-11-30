@@ -485,6 +485,11 @@ function answer(sql) {
     const id = Number((/ id = (\d+)/.exec(sql) || [])[1]);
     return { columns: ['score_ct', 'score_t'], rows: id in SCORES ? [SCORES[id]] : [] };
   }
+  // The rounds read (SQL_ROUNDS): number, winner, reason, duration, site, mvp, names, kills, start and end tick.
+  if (/FROM rounds r/.test(sql)) {
+    const span = (n) => [n, 'A', 'Bomb defused', 1, 'B', '', '', '', '', '', '', 0, 1000 * n, 1000 * n + 500];
+    return { columns: [], rows: matchId === 7 ? [1, 2, 3].map(span) : [] };
+  }
   if (/side_switches FROM matches/.test(sql)) {
     return { columns: ['side_switches'], rows: matchId in SWITCHES ? [[SWITCHES[matchId]]] : [] };
   }
@@ -1367,6 +1372,12 @@ check('R: a missing round for a player shows the dash, not a zero (Delta, round 
 check('R: a round with no stored count shows dashes in its marks',
   text(roundGridCell('Alpha', 2).querySelector('.round-marks')) === 'K — A — D —', text(roundGridCell('Alpha', 2).querySelector('.round-marks')));
 check('R: a stored zero shows as 0, not a dash (Delta, round 1 damage)', text(roundGridCell('Delta', 1).querySelector('.round-dmg')) === '0', text(roundGridCell('Delta', 1).querySelector('.round-dmg')));
+// a cell click opens the replay at the round's start, following that player, back to the panel's back tab (CR3-021)
+navCalls.length = 0;
+roundGridCell('Alpha', 2).click();
+check('R: a cell click opens the replay at round 2 following that player',
+  navCalls.length === 1 && navCalls[0].startsWith('/replay/7?') && navCalls[0].includes('tick=2000') && navCalls[0].includes('follow=' + ALPHA) && navCalls[0].includes('back=' + BACK.back),
+  navCalls.join(' | '));
 
 unmountAll();
 console.log(failures === 0 && escaped.length === 0 ? 'ALL PASS' : `FAILURES: ${failures}, escaped: ${escaped.length}`);

@@ -24,6 +24,7 @@ export const match = {
   bombPickedUp: 'Picked up',
   watchKillFollow: 'Watch this kill — follow {name}',
   watchBombFollow: 'Watch this bomb event — follow {name}',
+  watchRoundFollow: 'Watch this round — follow {name}',
   // header + meta line (watch action, patch/status, chat-key badge)
   dismissError: 'Dismiss error',
   replayReturnTitle: 'Return to the replay (resumes where you left it)',
