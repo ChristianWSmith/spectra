@@ -741,9 +741,14 @@ export function getProfileScope(steamId, scope) {
     ProfileService.GetProfileScope(...args),
   );
 }
-export function getCareerTrend(steamId, metric) {
-  return cachedRead('GetCareerTrend', [steamId, metric], () =>
-    ProfileService.GetCareerTrend(steamId, metric),
+// getCareerTrend is the Profile trend's series read. scope is the Profile's scope
+// (window, map, side): the series keeps the matches the scope selects. Without a
+// scope (the Career sparklines) it is the all-time series.
+export function getCareerTrend(steamId, metric, scope = null) {
+  const sc = scope ?? { window: 'all', map: 'all', side: 'all' };
+  const args = [steamId, metric, sc.window, sc.map, sc.side];
+  return cachedRead('GetCareerTrend', args, () =>
+    ProfileService.GetCareerTrend(...args),
   );
 }
 // getProfileClutches is the Profile clutch situation list (DESIGN 5.9): one row per

@@ -4,7 +4,7 @@
   import { SuggestInput } from 'spectra/helpers';
   import { chartToken } from 'spectra/helpers';
   // Trend (builtin profile panel, DESIGN 5.6): one match-scope metric across the
-  // context's player's matches. The chart plots the fetched per-match series,
+  // context's player's matches in the Profile's scope window (CR-112). The chart plots the fetched per-match series,
   // a rolling mean of the last ROLL matches (smoothing of the fetched series),
   // the window mean (the stored career metric of the same stat), and an outcome
   // strip from the profile's match history. The picker sends the metric NAME to
@@ -13,6 +13,11 @@
   // scope / onScope: the Profile's scope controls, shown here. They control only this chart.
   let { spectra, context, scope = null, onScope = null } = $props();
   const steamId = $derived(context.steamId);
+
+  // The scope filters the series (the matches the window selects, after the map and
+  // side filters); null is the all-time series. The window line below is the stored
+  // all-time career value, so it is drawn only when the series is all time.
+  const scopeFiltered = $derived(!!scope && (scope.window !== 'all' || scope.map !== 'all' || scope.side !== 'all'));
 
   // Rolling mean window (matches), per DESIGN 5.6.
   const ROLL = 10;
@@ -101,7 +106,7 @@
     trendError = '';
     if (!sid) return;
     runTrend(
-      getCareerTrend(sid, m),
+      getCareerTrend(sid, m, scope),
       (rows) => {
         trend = rows || [];
         trendError = '';
@@ -223,7 +228,7 @@
     if (roll.some((v) => v != null)) {
       series.push({ name: names.rolling, type: 'line', z: 3, data: roll, symbol: 'none', lineStyle: { width: 2, color: COLOR.rolling } });
     }
-    if (windowValue != null) {
+    if (windowValue != null && !scopeFiltered) {
       series.push({
         name: names.window,
         type: 'line',

@@ -205,13 +205,36 @@ func (s *ProfileService) ListPlayers(query string) ([]ProfileSummary, error) {
 }
 
 // GetCareerTrend returns a metric series across matches (oldest → newest).
-// metric is the metric NAME — any match-scoped definition the trend
-// picker can offer (an unknown name is an error; a profile-scope name
-// resolves to an empty series, since the series is match-grain). Values
-// are served at full precision — the frontend's fmt1/fmt2/round1 do the
-// display rounding.
-func (s *ProfileService) GetCareerTrend(steamID, metric string) ([]models.ProfileTrendPoint, error) {
-	return s.st.GetTrend(steamID, metric)
+// window, mapName and side are the Profile's scope (the scope grammar in
+// internal/metrics/scope.go): the series keeps only the matches the scope
+// selects (the N most recent after the map and side filters). All three at
+// 'all' is the all-time series. metric is the metric NAME — any match-scoped
+// definition the trend picker can offer (an unknown name is an error; a
+// profile-scope name resolves to an empty series, since the series is
+// match-grain). Values are served at full precision — the frontend's
+// fmt1/fmt2/round1 do the display rounding.
+func (s *ProfileService) GetCareerTrend(steamID, metric, window, mapName, side string) ([]models.ProfileTrendPoint, error) {
+	points, err := s.st.GetTrend(steamID, metric)
+	if err != nil {
+		return nil, err
+	}
+	scope := metrics.LiveScope{SteamID: steamID, Window: window, Map: mapName, Side: side, Baseline: metrics.BaselineNone}
+	if window == metrics.WindowAll && mapName == "all" && side == "all" {
+		return points, nil
+	}
+	ids, err := metrics.ProfileScopeMatchIDs(context.Background(), s.st, scope)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]models.ProfileTrendPoint, 0, len(points))
+	for _, p := range points {
+		if !ids[p.MatchID] {
+			continue
+		}
+		p.Seq = len(out) // re-sequenced over the kept points (oldest = 0)
+		out = append(out, p)
+	}
+	return out, nil
 }
 
 // GetProfileClutches returns one player's 1vN clutch situation list across

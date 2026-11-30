@@ -455,6 +455,21 @@ console.log('B. trend (P2): the chart, the outcome strip, the window line and th
   m.cleanup();
 }
 
+console.log('B2. trend scope (CR-112): the series read takes the Profile scope window, map and side');
+{
+  const prev = bindings.ProfileService.GetCareerTrend;
+  const calls = [];
+  bindings.ProfileService.GetCareerTrend = (...args) => {
+    calls.push(args);
+    return Promise.resolve(trendSeries);
+  };
+  invalidate();
+  const m = await mountComponent(panels['profile-trend'], ctx(A), { scope: { window: '2', map: 'all', side: 'all', baseline: 'all_other' } });
+  await tick();
+  check('the trend read takes the scope window, map and side', calls.some((a) => a[1] === 'adr' && a[2] === '2' && a[3] === 'all' && a[4] === 'all'), JSON.stringify(calls));
+  m.cleanup();
+  bindings.ProfileService.GetCareerTrend = prev;
+}
 console.log('C. sides, maps and weapons: stored dim rows, zero shows as 0, NULL as the dash');
 {
   const m = await mountComponent(panels['profile-sides'], ctx(A));
