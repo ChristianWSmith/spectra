@@ -120,6 +120,66 @@ var builtinSeed = []struct {
 	wantDims       []string // per row, ORDER BY grp, dim (nil = don't assert)
 }{
 	{
+		name: "weapon_shots", expr: `SELECT :steam_id AS subject_key, dim AS dim, CASE WHEN COUNT(*) = COUNT(value) THEN SUM(value) END AS value FROM metric('match_weapon_shots') GROUP BY dim`,
+		scope: "profile", partition: "weapon", format: "int", shortName: "",
+		interpretation: "TODO",
+		rows:           0,
+	},
+	{
+		name: "weapon_hits", expr: `SELECT :steam_id AS subject_key, dim AS dim, CASE WHEN COUNT(*) = COUNT(value) THEN SUM(value) END AS value FROM metric('match_weapon_hits') GROUP BY dim`,
+		scope: "profile", partition: "weapon", format: "int", shortName: "",
+		interpretation: "corpus: 180 counted AK-47 hits per player, one row each (no other weapon hits on the corpus)",
+		rows:           8, wantAll: 180,
+	},
+	{
+		name: "weapon_accuracy", expr: `WITH s AS (SELECT dim, SUM(value) AS value FROM metric('match_weapon_shots') GROUP BY dim), h AS (SELECT dim, SUM(value) AS value FROM metric('match_weapon_hits') GROUP BY dim) SELECT :steam_id AS subject_key, s.dim AS dim, CASE WHEN s.value > 0 THEN 1.0 * COALESCE(h.value, 0) / s.value END AS value FROM s LEFT JOIN h ON h.dim = s.dim`,
+		scope: "profile", partition: "weapon", format: "percent", shortName: "",
+		interpretation: "TODO",
+		rows:           0,
+	},
+	{
+		name: "weapon_hs_pct", expr: `WITH k AS (SELECT dim, SUM(value) AS value FROM metric('match_weapon_kills') GROUP BY dim), hs AS (SELECT dim, SUM(value) AS value FROM metric('match_weapon_headshots') GROUP BY dim) SELECT :steam_id AS subject_key, k.dim AS dim, CASE WHEN k.value > 0 THEN 1.0 * COALESCE(hs.value, 0) / k.value END AS value FROM k LEFT JOIN hs ON hs.dim = k.dim`,
+		scope: "profile", partition: "weapon", format: "percent", shortName: "",
+		interpretation: "corpus: headshot share per weapon per player, NaN where the player has no kills with that weapon",
+		rows:           24, wantValues: []float64{1, math.NaN(), 1, math.NaN(), 0, math.NaN(), math.NaN(), math.NaN(), 1, math.NaN(), 0, math.NaN(), 1, math.NaN(), 1, math.NaN(), 0, math.NaN(), math.NaN(), math.NaN(), 1, math.NaN(), 0, math.NaN()},
+	},
+	{
+		name: "aim_ttd_ms_by_weapon", expr: `WITH t AS (SELECT e.shooter AS sh, e.start_tick AS st, COALESCE(NULLIF(m.tick_rate, 0), 64) AS rate, (SELECT MIN(d.tick) FROM events AS d WHERE d.match_id = e.match_id AND d.round = e.round AND d.kind = 'damage' AND d.post_match = 0 AND d.attacker = e.shooter AND d.victim = e.enemy AND d.tick >= e.start_tick AND d.tick <= e.end_tick) AS ft, (SELECT d.weapon FROM events AS d WHERE d.match_id = e.match_id AND d.round = e.round AND d.kind = 'damage' AND d.post_match = 0 AND d.attacker = e.shooter AND d.victim = e.enemy AND d.tick >= e.start_tick AND d.tick <= e.end_tick ORDER BY d.tick, d.seq LIMIT 1) AS fw FROM encounters AS e JOIN matches AS m ON m.id = e.match_id WHERE e.shooter = :steam_id AND e.shooter <> '' AND (EXISTS (SELECT 1 FROM events AS d WHERE d.match_id = e.match_id AND d.round = e.round AND d.kind = 'damage' AND d.post_match = 0 AND d.attacker = e.shooter AND d.victim = e.enemy AND d.tick >= e.start_tick AND d.tick <= e.start_tick + 2000 * COALESCE(NULLIF(m.tick_rate, 0), 64) / 1000.0) OR EXISTS (SELECT 1 FROM events AS f WHERE f.match_id = e.match_id AND f.round = e.round AND f.kind = 'weapon_fire' AND f.post_match = 0 AND f.attacker = e.shooter AND f.tick >= e.start_tick AND f.tick <= e.start_tick + 2000 * COALESCE(NULLIF(m.tick_rate, 0), 64) / 1000.0))) SELECT :steam_id AS subject_key, fw AS dim, AVG(1000.0 * (ft - st) / rate) AS value FROM t WHERE ft IS NOT NULL GROUP BY fw`,
+		scope: "profile", partition: "weapon", format: "int", shortName: "",
+		interpretation: "TODO",
+		rows:           0,
+	},
+	{
+		name: "aim_ttk_ms_by_weapon", expr: `WITH k AS (SELECT e.attacker AS sh, e.match_id AS mid, e.round AS rnd, e.victim AS victim, e.tick AS kt, e.weapon AS wp, m.tick_rate AS tr FROM events AS e JOIN matches AS m ON m.id = e.match_id LEFT JOIN round_player_sides sa ON sa.match_id = e.match_id AND sa.round = e.round AND sa.steam_id = e.attacker LEFT JOIN round_player_sides sv ON sv.match_id = e.match_id AND sv.round = e.round AND sv.steam_id = e.victim WHERE e.attacker = :steam_id AND e.attacker <> '' AND e.kind = 'kill' AND e.post_match = 0 AND e.victim <> '' AND e.attacker <> e.victim AND NOT (COALESCE(sa.side, '') <> '' AND sa.side = sv.side)), t AS (SELECT k.sh AS sh, k.mid AS mid, k.rnd AS rnd, k.victim AS victim, k.kt AS kt, k.wp AS wp, COALESCE(NULLIF(k.tr, 0), 64) AS rate, (SELECT MIN(d.tick) FROM events AS d WHERE d.match_id = k.mid AND d.round = k.rnd AND d.kind = 'damage' AND d.post_match = 0 AND d.attacker = k.sh AND d.victim = k.victim AND d.tick < k.kt) AS ft FROM k), c AS (SELECT t.sh AS sh, t.wp AS wp, t.kt AS kt, t.rate AS rate, t.ft AS ft FROM t WHERE t.ft IS NOT NULL AND EXISTS (SELECT 1 FROM encounters AS en WHERE en.match_id = t.mid AND en.round = t.rnd AND en.shooter = t.sh AND en.enemy = t.victim AND en.start_tick <= t.ft AND en.end_tick + 250 * t.rate / 1000.0 >= t.kt)) SELECT :steam_id AS subject_key, wp AS dim, AVG(1000.0 * (kt - ft) / rate) AS value FROM c GROUP BY wp`,
+		scope: "profile", partition: "weapon", format: "int", shortName: "",
+		interpretation: "TODO",
+		rows:           0,
+	},
+	{
+		name: "career_opening_deaths_by_side", expr: `SELECT :steam_id AS subject_key, d.dim AS dim, SUM(d.value) AS value FROM metric('match_opening_deaths_by_side') AS d GROUP BY d.dim`,
+		scope: "profile", partition: "side", format: "int", shortName: "",
+		interpretation: "corpus: 18 opening deaths on each side, one row per side and player with deaths",
+		rows:           4, wantAll: 18,
+	},
+	{
+		name: "match_trade_involvement_per_round", expr: `SELECT t.subject_key AS subject_key, '' AS dim, CASE WHEN r.value > 0 THEN 1.0 * (t.value + d.value) / r.value END AS value FROM metric('trade_kills') AS t JOIN metric('traded_deaths') AS d ON d.subject_key = t.subject_key JOIN metric('match_rounds') AS r ON r.subject_key = t.subject_key JOIN player_stats AS ps ON ps.match_id = :match_id AND ps.steam_id = t.subject_key`,
+		scope: "match", partition: "", format: "float2", shortName: "",
+		interpretation: "TODO",
+		rows:           0,
+	},
+	{
+		name: "side_plus_minus", expr: `SELECT :steam_id AS subject_key, dim AS dim, CASE WHEN COUNT(*) = COUNT(value) THEN SUM(value) END AS value FROM metric('match_side_plus_minus') GROUP BY dim`,
+		scope: "profile", partition: "side", format: "int", shortName: "",
+		interpretation: "corpus: kills minus deaths is 0 on each side for each of the eight humans",
+		rows:           8, wantAll: 0,
+	},
+	{
+		name: "career_unused_utility_value_per_death", expr: `SELECT :steam_id AS subject_key, '' AS dim, 1.0 * (SELECT CASE WHEN COUNT(*) = COUNT(value) THEN SUM(value) END FROM metric('match_unused_utility_value')) / NULLIF((SELECT CASE WHEN COUNT(*) = COUNT(value) THEN SUM(value) END FROM metric('deaths')), 0) AS value WHERE EXISTS (SELECT 1 FROM metric('match_unused_utility_value'))`,
+		scope: "profile", partition: "", format: "currency", shortName: "",
+		interpretation: "corpus: 0 for each of the eight humans, no unused utility at deaths",
+		rows:           8, wantAll: 0,
+	},
+	{
 		name:           "trade_rate",
 		expr:           "SELECT ps.steam_id AS subject_key, '' AS dim, 1.0*ps.trade_kills / mto.opps AS value FROM player_stats ps LEFT JOIN match_trade_opps mto ON mto.match_id = ps.match_id AND mto.steam_id = ps.steam_id WHERE ps.match_id = :match_id AND ps.steam_id <> '' AND NOT is_bot_key(ps.steam_id)",
 		scope:          "match",

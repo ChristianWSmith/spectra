@@ -142,7 +142,7 @@ const DEFS = [
   { id: 179, name: 'career_trade_attempt_rate', title: 'Trade attempt rate', scope: 'profile', format: 'percent', doc: '' },
   { id: 180, name: 'career_traded_deaths', title: 'Traded deaths', scope: 'profile', format: 'int', doc: '' },
   { id: 181, name: 'career_trade_rate_deaths', title: 'Traded-death rate', scope: 'profile', format: 'percent', doc: '' },
-  { id: 165, name: 'career_kill_after_death_share', title: 'Kill-after-death share', scope: 'profile', format: 'percent', doc: '' },
+  { id: 165, name: 'career_kill_after_death_share', title: 'Trade-kill share', scope: 'profile', format: 'percent', doc: '' },
   { id: 166, name: 'career_utility_enabled_kill_share', title: 'Utility-enabled kill share', scope: 'profile', format: 'percent', doc: '' },
   { id: 167, name: 'career_damage_share', title: 'Damage share', scope: 'profile', format: 'percent', doc: '' },
   { id: 168, name: 'career_assist_share', title: 'Assist share', scope: 'profile', format: 'percent', doc: '' },
