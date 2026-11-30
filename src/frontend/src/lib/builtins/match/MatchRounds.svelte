@@ -18,7 +18,7 @@
     fmtDuration,
     roundOf,
   } from 'spectra/helpers';
-  import { WinnerCell, EChart, readDimUnit, dimPres, sortRows, fmtMetric, STATE_WORD, winnerTeamKey } from 'spectra/helpers';
+  import { WinnerCell, EChart, readDimUnit, dimPres, fmtMetric, STATE_WORD, winnerTeamKey } from 'spectra/helpers';
   import { ProfileLink } from 'spectra/helpers';
   import { chartToken } from 'spectra/helpers';
   import {
@@ -78,7 +78,6 @@
   // two teams. Their chart colours are the team tokens (--team-a yellow, --team-b magenta; owner
   // ruling R5). CT and T colours stay on side data only.
   const TEAM_KEYS = ['ct', 't'];
-  const FLOW_SIDE_RANK = { ct: 0, t: 1 };
 
   let data = $state(null);
   // Per-round details, keyed by round number: 'loading', {failed: true}, or the loaded detail.
@@ -89,14 +88,13 @@
 
   async function load(matchId) {
     if (matchId == null) return null;
-    // The round flow's two stored reads: one read per match, the rows keyed by subject and round.
-    const [rounds, roster, teamRows, switchRows, score, killDiff] = await Promise.all([
+    // The round flow's stored read: one read per match, the rows keyed by subject and round.
+    const [rounds, roster, teamRows, switchRows, score] = await Promise.all([
       spectra.query(SQL_ROUNDS),
       spectra.query(SQL_ROSTER),
       spectra.query(SQL_TEAMS),
       spectra.query(SQL_SWITCHES),
       readDimUnit(spectra, 'match_round_score'),
-      readDimUnit(spectra, 'match_round_kill_diff'),
     ]);
     const list = rounds.rows.map(roundOf);
     return {
@@ -107,7 +105,6 @@
       switches: sideSwitchesOf(switchRows),
       teams: namesOf(teamRows.rows, rosterOf(roster.rows)),
       score,
-      killDiff,
     };
   }
 
@@ -131,15 +128,6 @@
     if (p.kind === 'value') return fmtMetric(p.value, 'int');
     if (p.kind === 'nodata') return DASH;
     return STATE_WORD[p.state] || p.state;
-  }
-  // The players of the two teams in team order: the CT players, then the T players, each by name.
-  function flowPlayers(d) {
-    const players = d.roster
-      .map((r) => ({ steam: r[0], name: r[1] || r[0], side: r[2] }))
-      .filter((p) => p.side in FLOW_SIDE_RANK);
-    return sortRows(players, [{ key: 'name' }, { key: 'side' }], (key, p) =>
-      key === 'side' ? FLOW_SIDE_RANK[p.side] : p.name,
-    );
   }
   // The side a team played in round n (null where the rounds do not place it).
   const sideOfTeam = (key, n) => sideAtRound(data.rounds, data.switches, n, key);
@@ -173,27 +161,8 @@
       lineStyle: { color: teamColor(key), width: 2 },
       data: rounds.map((n) => teamScoreValue(key, n)),
     }));
-    const players = flowPlayers(data);
-    // Each player's line takes its team's colour; the legend names the team in brackets.
-    const diffSeries = players.map((p) => ({
-      name: `${p.name} (${data.teams[p.side]})`,
-      type: 'line',
-      symbol: 'circle',
-      symbolSize: 4,
-      connectNulls: false,
-      itemStyle: { color: teamColor(p.side) },
-      lineStyle: { color: teamColor(p.side), width: 1.5 },
-      data: rounds.map((n) => flowValue(data.killDiff, p.steam, n)),
-    }));
-    const diffRows = rounds.map((n) => {
-      const row = { round: String(n) };
-      for (const p of players) row[p.steam] = flowText(data.killDiff, p.steam, n);
-      return row;
-    });
     return {
       scoreState: data.score.state,
-      diffState: data.killDiff.state,
-      players,
       score: {
         summary: S.match.roundFlowScoreSummary,
         rows: scoreRows,
@@ -204,18 +173,6 @@
           xAxis: { type: 'category', data: labels, name: S.match.roundFlowRound },
           yAxis: { type: 'value', minInterval: 1 },
           series: scoreSeries,
-        },
-      },
-      diff: {
-        summary: S.match.roundFlowKillDiffSummary,
-        rows: diffRows,
-        columns: [{ key: 'round', label: S.match.roundFlowRound }, ...players.map((p) => ({ key: p.steam, label: p.name }))],
-        option: {
-          tooltip: { trigger: 'axis' },
-          legend: { data: diffSeries.map((x) => x.name), type: 'scroll' },
-          xAxis: { type: 'category', data: labels, name: S.match.roundFlowRound },
-          yAxis: { type: 'value' },
-          series: diffSeries,
         },
       },
     };
@@ -586,8 +543,6 @@
   <section class="round-flow">
     <h2>{S.match.roundFlowScoreHeading}</h2>
     {@render flowChart(data.score, roundFlow.score, 200)}
-    <h2>{S.match.roundFlowKillDiffHeading}</h2>
-    {@render flowChart(data.killDiff, roundFlow.diff, 220)}
   </section>
 {/if}
 
