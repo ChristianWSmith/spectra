@@ -8,10 +8,14 @@ export const profiles = {
   title: 'Profiles',
   tabsLabel: 'Profile sections',
   tabOverview: 'Overview',
+  tabAim: 'Aim',
+  tabUtility: 'Utility',
   tabCombat: 'Combat',
+  tabEconomy: 'Economy',
   tabPlaystyle: 'Playstyle',
-  tabOthers: 'Others',
   tabMatches: 'Matches',
+  // The Aim tab's player-encounter sub-tab (the Aim panel).
+  subEncounters: 'Encounters',
   // The Matches tab's history sub-tab (the match rows; Maps sits beside it).
   tabHistory: 'History',
   tabReports: 'Reports',

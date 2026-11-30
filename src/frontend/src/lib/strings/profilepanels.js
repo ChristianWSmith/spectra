@@ -14,8 +14,8 @@ export const profilePanels = {
   diffUnit: 'pts',
   noTeammates: 'No teammates yet.',
   matchupsHeading: 'Matchups',
-  // The Others tab's Opponents sub-tab, which holds the Matchups panel (CR-130).
-  opponentsLabel: 'Opponents',
+  // The Combat tab's Duels sub-tab, which holds the Matchups panel (CR-130).
+  duelsLabel: 'Duels',
   thOpponent: 'Opponent',
   thMatchupKd: 'Matchup K/D',
   thMatchesFaced: 'Matches faced',
