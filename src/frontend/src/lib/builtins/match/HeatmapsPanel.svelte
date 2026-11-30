@@ -1,6 +1,7 @@
 <script>
-  import { DASH, matchTab, openReplay, loadThen, whileCurrent, S, fmtMetric, getMatch, getScoreboard, getRounds, getHeatmap, errText, getHeatmapKD, HEAT_CORE_KINDS, HEAT_GRENADE_THROW_KINDS, HEAT_GRENADE_DET_KINDS, heatKindLabel, heatRegionFilter, heatRegionTakesBBox, HEAT_STOPS, DEATH_STOPS, rampCss, signedRampCss, loadMapPack, fmt1, fmtInt, isCounted, roundScoreLabel, listedPlayers, teamNames, seed, remember, matchKey, runWork } from 'spectra/helpers';
+  import { DASH, matchTab, openReplay, loadThen, whileCurrent, S, fmtMetric, getMatch, getScoreboard, getRounds, getHeatmap, errText, getHeatmapKD, HEAT_CORE_KINDS, HEAT_GRENADE_THROW_KINDS, HEAT_GRENADE_DET_KINDS, heatKindLabel, heatRegionTakesBBox, HEAT_STOPS, DEATH_STOPS, rampCss, signedRampCss, loadMapPack, fmt1, fmtInt, isCounted, roundScoreLabel, listedPlayers, teamNames, seed, remember, matchKey, runWork } from 'spectra/helpers';
   import { ErrorBanner } from 'spectra/helpers';
+  import { KIND_GROUPS, heatDefaults, filterKey, teamIdsFor, fetchFilter, regionFilter, zoneText } from 'spectra/helpers';
   import { readDimUnit, dimPres, STATE_WORD } from 'spectra/helpers';
   // The signed kd raster has its own Go entry point (heatmap.go
   // GetHeatmapKD) — called on the binding directly; every other kind
@@ -31,22 +32,6 @@
   // the population it depicts (gen — the region drill's source while the
   // raster is stale). Loading, error, region notes, pack/match data stay
   // transient.
-  const heatDefaults = () => ({
-    kind: 'presence',
-    player: '',
-    team: '',
-    finalTeam: '',
-    roundFrom: -1,
-    roundTo: -1,
-    layer: 0,
-    grid: null,
-    gridLayer: 0,
-    lastKey: '',
-    // The generating settings: captured with the fetch that produced
-    // `grid` (same moment the payload is built) and stored WITH it — see
-    // `src` below. null until the first successful Generate.
-    gen: null,
-  });
   const heatKey = $derived(matchKey('heatmaps', id));
   // Deliberate ONE-TIME init capture: the derived is read inside a closure
   // (Svelte's documented state_referenced_locally fix); the snapshot carries
@@ -56,14 +41,6 @@
   const heatInit = () => ({ ...seed(heatKey, heatDefaults()), key: heatKey });
   const heatSeed = heatInit();
 
-  // The kind registry lives in lib/heatkinds.js (pinned to Go's
-  // grenadeHeatmapKinds by its test) — core kinds, then one option per
-  // grenade type in each flavor (thrown origins / detonations).
-  const KIND_GROUPS = [
-    { label: S.heatmaps.kindOverview, kinds: HEAT_CORE_KINDS },
-    { label: S.heatmaps.kindGrenadeThrown, kinds: HEAT_GRENADE_THROW_KINDS },
-    { label: S.heatmaps.kindGrenadeDetonation, kinds: HEAT_GRENADE_DET_KINDS },
-  ];
 
   let kind = $state(heatSeed.kind);
   let player = $state(heatSeed.player); // steamId, '' = all
@@ -155,13 +132,6 @@
     }),
   );
 
-  // One zone's stored value for the selected player, as its text: the value, a dash, or the state word.
-  function zoneText(u, zone, format) {
-    if (!u) return DASH;
-    if (u.state !== 'fresh') return STATE_WORD[u.state] || u.state;
-    const p = dimPres(u, player, zone);
-    return p.kind === 'value' ? fmtMetric(p.value, format) : DASH;
-  }
 
   $effect(() =>
     whileCurrent((isCurrent) => {
@@ -279,8 +249,7 @@
   // The team names the selector shows: the roster's own names, else the
   // neutral Team 1 / Team 2 (teamNames; lib/teams.js).
   const teamLabels = $derived(teamNames({ players }));
-  const filterKey = (k, p, t, ft, from, to, l) => `${k}|${p}|${t}|${ft}|${from}|${to}|${l}`;
-  let lastKey = $state(heatSeed.lastKey);
+    let lastKey = $state(heatSeed.lastKey);
   // The layer is part of the key: switching floors changes the band the
   // NEXT raster is fetched with, so the pending raster is stale until
   // Regenerate — the same dirty/stale gate as kind and the other controls.
@@ -356,7 +325,7 @@
     // raster that lands — never a control the user touched mid-flight.
     // The team filter's population: every roster row (bots too) on the
     // chosen FINAL side. Absent when no team is picked (the wire omits it).
-    const teamIds = finalTeam ? roster.filter((p) => p.side === finalTeam).map((p) => p.steamId) : undefined;
+    const teamIds = teamIdsFor(roster, finalTeam);
     // steamIds rides the generating snapshot too: the region drill reads
     // the SAME team population the raster was fetched for (onRegion).
     const genSel = { kind, player, team, roundFrom, roundTo, steamIds: teamIds };
@@ -366,16 +335,7 @@
       // (lib/replay/layers.js) — so the raster holds only that floor's
       // samples. A missing Z belongs to the default layer (index 0) there,
       // hence includeUnknownZ only for layer 0.
-      const filter = {
-        roundFrom,
-        roundTo,
-        steamId: player,
-        team,
-        steamIds: teamIds,
-        zMin: l ? l.zMin : null,
-        zMax: l ? l.zMax : null,
-        includeUnknownZ: sel === 0,
-      };
+      const filter = fetchFilter({ roundFrom, roundTo, player, team, steamIds: teamIds }, l, sel);
       // kd is the signed kills−deaths raster (heatmap.go GetHeatmapKD);
       // every other kind shares GetHeatmap. One runWork around the whole
       // fetch so EITHER path marks the heatmap source busy.
@@ -488,13 +448,7 @@
     // the same way: with a Team set the drill is the team's population,
     // ANDed with the player selector exactly as the raster is; All teams
     // leaves it absent (the single-player shape).
-    const filter = heatRegionFilter(src.kind, {
-      player: src.player,
-      side: src.team,
-      roundFrom: src.roundFrom,
-      roundTo: src.roundTo,
-      steamIds: src.steamIds,
-    });
+    const { filter, pad } = regionFilter(src, value, source, grid);
     // KD IS SIGNED — the emitted VALUE picks the endpoint the arrival
     // asks for (the clicked cell's own value for a bare press, the drag's
     // anchor cell's value for a rubber band — HeatmapLayer; the sign
@@ -519,10 +473,6 @@
     //                ['kills','deaths'] = either endpoint: killRoleFor
     //                returns 'any', which the store renders as the
     //                either-endpoint predicate — no invented pick.
-    if (src.kind === 'kd') {
-      const v = Number(value);
-      filter.cats = Number.isFinite(v) && v !== 0 ? (v > 0 ? ['kills'] : ['deaths']) : ['kills', 'deaths'];
-    }
     // Cell ± pad = the events whose splat can reach the clicked cell
     // (the kernel is windowed to zero AT pad, so a sample a touch beyond
     // the expanded edge contributes nothing — at most one cell of index
@@ -533,7 +483,6 @@
     // also stays unpadded — fail honest, never pad what was not a clicked
     // cell. A grid without a pad (none exist today) expands by 0 rather
     // than inventing a reach.
-    const pad = source === 'cell' && grid && Number.isFinite(grid.pad) ? grid.pad : 0;
     const applied = {
       minX: bbox.minX - pad,
       minY: bbox.minY - pad,
@@ -582,8 +531,8 @@
           {#each zoneInfo.zones as z (z.name)}
             <tr>
               <td>{z.label || z.name}</td>
-              <td class="num">{zoneText(zoneReads && zoneReads.kd, z.name, 'float2')}</td>
-              <td class="num">{zoneText(zoneReads && zoneReads.share, z.name, 'percent')}</td>
+              <td class="num">{zoneText(zoneReads && zoneReads.kd, z.name, 'float2', player)}</td>
+              <td class="num">{zoneText(zoneReads && zoneReads.share, z.name, 'percent', player)}</td>
             </tr>
           {/each}
         </tbody>

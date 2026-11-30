@@ -16,6 +16,7 @@ export { whenCurrent } from './current.js';
 export { readMetrics } from './metricreads.js';
 export { chartToken } from './chartcolors.svelte.js';
 export { zoneOutlines } from './components/zonefootprint.js';
+export { KIND_GROUPS, heatDefaults, filterKey, teamIdsFor, fetchFilter, regionFilter, zoneText } from './heatmapshared.js';
 export { SQL_FACTS, SQL_ROUNDS, SQL_SWITCHES, SQL_MATCH_SCORES, SQL_MATCH_TICK_RATE, SQL_ROUND_MVP_REASON, SQL_ROUND_KILLS, SQL_ROUND_BOMBS, SQL_ROUND_ECONOMY, SQL_ROUND_SIDE_CLASSES, SQL_ROUND_CHAT, STATE_WORD, cellText, readFrameBase, kdaText, matchPres, cellValue, fill, numOf, parseStamp, readUnit, readDimUnit, dimPres, roundLabel, roundOf, sortRows, toggleSortStack, teamClass, weaponTypeLabel } from './builtins/match/panelhelpers.js';
 export { groupWeapons } from './weapontypes.js';
 export { loadCombatSide } from './builtins/match/combatdata.js';
