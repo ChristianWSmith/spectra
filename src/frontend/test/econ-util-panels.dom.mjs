@@ -359,8 +359,11 @@ check('force and pistol: both teams, named by the clan and the synthesized name,
   cardVal('Force and pistol') === 'Alpha Squad 1 pistol · 1 of 1 force · team_Charlie 0 pistol · 0 of 1 force', cardVal('Force and pistol'));
 check('winner equipment advantage: the stored currency', cardVal('Winner equipment value advantage') === '$1,875', cardVal('Winner equipment value advantage'));
 check('team lost equipment: both teams', cardVal('Team lost equipment') === 'Alpha Squad $3,000 · team_Charlie $4,500', cardVal('Team lost equipment'));
-check('the inferred badge is on the team lost equipment card only',
-  [...root.querySelectorAll('.stat-cell .badge-inferred')].length === 1 && [...root.querySelectorAll('.stat-cell .badge-computed')].length === 2);
+check('the inferred badge is on the team lost equipment card only; computed is in the tooltip',
+  [...root.querySelectorAll('.stat-cell .badge-inferred')].length === 1 && root.querySelectorAll('.stat-cell .badge-computed').length === 0
+  && cardBy('Team lost equipment')?.querySelector('.badge-inferred') != null
+  && /^computed · /.test(cardBy('Force and pistol')?.getAttribute('title') || ''),
+  JSON.stringify([...root.querySelectorAll('.stat-cell')].map((c) => c.getAttribute('title'))));
 
 // --- the curve mounted alone loads its own economy (the composer is not there to hand it rows) ---
 console.log('S. the economy curve mounted alone (a component preview)');
