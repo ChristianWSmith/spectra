@@ -450,7 +450,11 @@ console.log('D. utility throw log (match 9)');
 root = await mountPanel({ source: upanels.UTILITY_SOURCE, context: CTX, props: { ...UTIL_BACK, loopSecs: 5 }, builtinDir: UTIL_DIR });
 const count = text(root.querySelector('.util-filters .muted'));
 check('the count reads five of five grenades', count === '5 of 5 grenades', count);
-check('the round scope preselects round 1, the first round with throws', root.querySelectorAll('.util-nade').length === 2, String(root.querySelectorAll('.util-nade').length));
+// R-UTL: no round is preselected; each round is one summary row, collapsed until clicked.
+check('no round is preselected: three collapsed round summaries (RD1 to RD3) and no throw rows', root.querySelectorAll('.util-round-head').length === 3 && root.querySelectorAll('.util-nade').length === 0, String(root.querySelectorAll('.util-nade').length));
+click(root.querySelector('.util-round-head'));
+await settle(6);
+check('expanding round 1 shows its two throws', root.querySelectorAll('.util-nade').length === 2, String(root.querySelectorAll('.util-nade').length));
 const nades = [...root.querySelectorAll('.util-nade')];
 const nadeCells = (li) => ({
   kind: text(li.querySelector('.util-kind')),
@@ -473,7 +477,9 @@ check('the round select offers the rounds with throws, scored', [...roundSelect.
   [...roundSelect.options].map((o) => o.textContent).join('|'));
 change(roundSelect, 'all');
 await settle(6);
-check('all rounds shows all five throws', root.querySelectorAll('.util-nade').length === 5, String(root.querySelectorAll('.util-nade').length));
+for (const h of root.querySelectorAll('.util-round-head')) if (h.getAttribute('aria-expanded') !== 'true') click(h);
+await settle(6);
+check('all rounds, expanded, shows all five throws', root.querySelectorAll('.util-nade').length === 5, String(root.querySelectorAll('.util-nade').length));
 
 // The damage and blind charts: one bar per round, the legend's maxima.
 const legends = [...root.querySelectorAll('.util-legend .muted')].map((el) => text(el));
@@ -507,6 +513,8 @@ await settle(6);
 // --- F. a throw's ▶ watches it with its thrower followed -----------------------------------------
 console.log('F. watch a throw');
 root = await mountPanel({ source: upanels.UTILITY_SOURCE, context: CTX, props: { ...UTIL_BACK, loopSecs: 5 }, builtinDir: UTIL_DIR });
+click(root.querySelector('.util-round-head'));
+await settle(6);
 click(root.querySelector('.util-nade button.btn'));
 check('a throw’s ▶ opens the replay at the throw, its loop, the thrower followed, back to the tab',
   navCalls.at(-1) === `/replay/9?tick=1640&loop=1320,1960&follow=${ALPHA}&back=match/9/utility`, navCalls.at(-1));

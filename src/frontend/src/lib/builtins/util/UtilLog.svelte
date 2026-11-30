@@ -17,7 +17,8 @@
 } from 'spectra/helpers';
 
   // Utility throw log: the kind, thrower and round filters, the count, and one
-  // row per throw. The filter state lives in the composer (filt / setFilt).
+  // summary row per round (throw count and kind mix). A round expands on click
+  // to its throws. The filter state lives in the composer (filt / setFilt).
   let {
     spectra,
     context,
@@ -69,20 +70,37 @@
   const roundOptions = $derived(groups.map(([round]) => round));
 
   // What the round select shows: the recorded choice while it still exists, else
-  // the first round with throws, else "All rounds".
+  // "All rounds" (no round is preselected).
   const roundValue = $derived(
-    filt.roundSel === 'all'
-      ? 'all'
-      : filt.roundSel !== '' && roundOptions.some((n) => String(n) === filt.roundSel)
-        ? filt.roundSel
-        : roundOptions.length
-          ? String(roundOptions[0])
-          : 'all',
+    filt.roundSel !== '' &&
+      filt.roundSel !== 'all' &&
+      roundOptions.some((n) => String(n) === filt.roundSel)
+      ? filt.roundSel
+      : 'all',
   );
 
   const shownGroups = $derived(
     roundValue === 'all' ? groups : groups.filter(([round]) => String(round) === roundValue),
   );
+
+  // The kind mix of a round: counts per kind, the kinds present only, in the
+  // order of KIND_ORDER (unknown kinds after, by name).
+  const KIND_ORDER = ['smoke', 'molotov', 'flash', 'he', 'decoy', 'incendiary'];
+  const kindRank = (k) => (KIND_ORDER.indexOf(k) < 0 ? KIND_ORDER.length : KIND_ORDER.indexOf(k));
+  function kindMix(list) {
+    const counts = new Map();
+    for (const r of list) if (r.kind) counts.set(r.kind, (counts.get(r.kind) || 0) + 1);
+    return [...counts.entries()].sort(
+      (a, b) => kindRank(a[0]) - kindRank(b[0]) || a[0].localeCompare(b[0]),
+    );
+  }
+
+  // The rounds whose throws are expanded, by round number. Transient, like the
+  // kind popover: a round starts collapsed.
+  let openRounds = $state({});
+  function toggleRound(round) {
+    openRounds = { ...openRounds, [round]: !openRounds[round] };
+  }
 
   function update(patch) {
     setFilt({ ...filt, ...patch });
@@ -183,18 +201,38 @@
     <EmptyNote>{S.utility.noMatch}</EmptyNote>
   {:else}
     <div class="util-table">
-      <div class="util-cols">
-        <span>{S.utility.colPlay}</span>
-        <span>{S.utility.colKind}</span>
-        <span>{S.utility.colThrower}</span>
-        <span>{S.utility.colTime}</span>
-        <span>{S.utility.colDamage}</span>
-        <span>{S.utility.colBlind}</span>
-        <span>{S.utility.colAffected}</span>
-        <span>{S.utility.colPosition}</span>
-      </div>
       <div class="util-lists">
         {#each shownGroups as [round, list] (round)}
+          {@const open = !!openRounds[round]}
+          <div class="util-round" class:open>
+            <button
+              type="button"
+              class="util-round-head"
+              aria-expanded={open}
+              onclick={() => toggleRound(round)}
+            >
+              <span class="codicon {open ? 'codicon-chevron-down' : 'codicon-chevron-right'}" aria-hidden="true"></span>
+              <span class="util-round-label">{roundScoreLabel(rounds, round)}</span>
+              <span class="util-round-count muted">
+                {list.length}{S.utility.grenadeWord}{plural(list.length)}
+              </span>
+              <span class="util-mix">
+                {#each kindMix(list) as [k, n] (k)}
+                  <span class="chip util-kind {k}">{k} {n}</span>
+                {/each}
+              </span>
+            </button>
+          {#if open}
+          <div class="util-cols">
+            <span>{S.utility.colPlay}</span>
+            <span>{S.utility.colKind}</span>
+            <span>{S.utility.colThrower}</span>
+            <span>{S.utility.colTime}</span>
+            <span>{S.utility.colDamage}</span>
+            <span>{S.utility.colBlind}</span>
+            <span>{S.utility.colAffected}</span>
+            <span>{S.utility.colPosition}</span>
+          </div>
           <ul class="util-nades">
             {#each list as r, i (r.tick + ':' + i)}
               {@const name = r.throwerName || r.thrower}
@@ -240,6 +278,8 @@
               </li>
             {/each}
           </ul>
+          {/if}
+          </div>
         {/each}
       </div>
     </div>

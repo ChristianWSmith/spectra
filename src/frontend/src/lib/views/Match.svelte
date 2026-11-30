@@ -11,8 +11,8 @@
   import ComponentFrame from '../components/ComponentFrame.svelte';
   import SurfaceView from '../components/SurfaceView.svelte';
   // The tab bar and the tab set are one builtin component:
-  // Match.svelte keeps the header, the warnings, the round strip and the
-  // tab state; the tabs and their content are MatchTabs.
+  // Match.svelte keeps the header, the warnings and the tab state; the tabs
+  // and their content are MatchTabs.
   import MatchTabs from '../builtins/match/MatchTabs.svelte';
   import StatusChip from '../components/StatusChip.svelte';
   import SortTh from '../components/SortTh.svelte';
@@ -40,22 +40,11 @@
   // match, and nothing else. The tab set reads its own data from it, so the
   // view passes nothing else but the active tab and its select.
   const panelContext = $derived({ matchId: id });
-  // The round strip belongs to the Rounds tab (owner ruling R12): the tab set draws it there, from these fields.
   const tabsProps = $derived({
     tab,
     ontab: selectTab,
     expandRound: routeRound,
     warm,
-    strip: match
-      ? {
-          rounds,
-          matchId: id,
-          teamAbove: teams.ct,
-          teamBelow: teams.t,
-          sideSwitches: match.sideSwitches || 0,
-          nav,
-        }
-      : null,
   });
 
   // The header `?` targets the ACTIVE tab's guide section — the ONE

@@ -446,21 +446,44 @@ check(
   roundSel ? [...roundSel.options].map((o) => o.textContent.trim()).join(',') : 'no #util-round',
 );
 check(
-  'it PRESELECTS the first round with throws (round 1 — the owner’s Q1 default)',
-  roundSel?.value === '1',
+  'no round is preselected: the selector reads "All rounds" (R-UTL)',
+  roundSel?.value === 'all',
   roundSel?.value || 'missing',
 );
+// R-UTL: one summary row per round, collapsed by default. Each row reads its
+// round label, its throw count and the kind mix (kinds present only, in order).
+const heads = $$('.util-round-head');
 check(
-  'the preselected round’s throws render (round 1 only: one list, three rows)',
-  $$('.util-lists ul.util-nades').length === 1 && $$('.util-nade').length === 3,
-  `${$$('.util-lists ul.util-nades').length} lists / ${$$('.util-nade').length} rows`,
+  'All rounds → one summary row per round, both collapsed, no throw rows drawn',
+  heads.length === 2 && heads.every((h) => h.getAttribute('aria-expanded') === 'false') && $$('.util-nade').length === 0,
+  `${heads.length} heads / ${$$('.util-nade').length} rows`,
 );
-// Preamble: switch to "All rounds" so the row-level checks below (E…K)
-// have every row to read — the state the old always-open cards shipped
-// with.
-await setSel(roundSel, 'all');
+const mixOf = (h) => [...h.querySelectorAll('.util-mix .util-kind')].map((c) => c.textContent.trim()).join(',');
 check(
-  '"All rounds" renders every throw (4 rows across 2 lists)',
+  'the round 1 summary: "RD1 | 1-0", 3 grenades, kind mix flash 1, he 2',
+  heads[0]?.querySelector('.util-round-label')?.textContent.trim() === 'RD1 | 1-0' &&
+    heads[0]?.querySelector('.util-round-count')?.textContent.trim() === '3 grenades' &&
+    mixOf(heads[0]) === 'flash 1,he 2',
+  heads[0] ? `${heads[0].textContent.replace(/\s+/g, ' ')} / ${mixOf(heads[0])}` : 'no head',
+);
+check(
+  'the round 13 summary: 1 grenade, kind mix smoke 1',
+  heads[1]?.querySelector('.util-round-count')?.textContent.trim() === '1 grenade' && mixOf(heads[1]) === 'smoke 1',
+  heads[1] ? mixOf(heads[1]) : 'no head',
+);
+// Expand every round so the row-level checks below (E…K) have every row to read.
+async function expandAll() {
+  for (const h of $$('.util-round-head')) {
+    if (h.getAttribute('aria-expanded') !== 'true') {
+      h.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true, cancelable: true }));
+      await sleep();
+    }
+  }
+}
+await setSel(roundSel, 'all');
+await expandAll();
+check(
+  'All rounds, expanded → every throw in two lists (4 rows), each list under its round',
   $$('.util-lists ul.util-nades').length === 2 && $$('.util-nade').length === 4,
   `${$$('.util-lists ul.util-nades').length} lists / ${$$('.util-nade').length} rows`,
 );
@@ -715,6 +738,7 @@ check(
   `${$$('.util-lists ul.util-nades').length} lists / ${$$('.util-nade').length} rows`,
 );
 await setSel(roundSel, '13');
+await expandAll();
 check(
   'round 13 selected → only its list (one row) and the control reads the choice back',
   $$('.util-lists ul.util-nades').length === 1 &&
@@ -724,7 +748,7 @@ check(
 );
 await setSel(roundSel, '1');
 check(
-  'round 1 selected → its three rows',
+  'round 1 selected → its summary row only, expanded: its three rows',
   $$('.util-lists ul.util-nades').length === 1 && $$('.util-nade').length === 3,
   `${$$('.util-lists ul.util-nades').length} lists / ${$$('.util-nade').length} rows`,
 );

@@ -1,7 +1,6 @@
 <script>
   // The Match view's tab bar and its tab set. Match.svelte keeps the hardcoded header, the warnings and the
-  // URL, which owns the active tab (routeTab and selectTab live there). The round strip is this set's, on the
-  // Rounds tab only. Everything from the tab bar down is this component: the bar, and
+  // URL, which owns the active tab (routeTab and selectTab live there). Everything from the tab bar down is this component: the bar, and
   // the content of the active tab. Each tab's content is a composer: a panel
   // source or a builtin component. A tab with one panel mounts that panel
   // directly, with no content wrapper.
@@ -18,7 +17,7 @@
   // the active tab with its select, `tab` and `ontab`, which only the URL can
   // supply (see the note at `tab` below).
   import { onMount } from 'svelte';
-  import { matchPath, matchTab, loadLoopSecs, S, MATCH_TABS, matchTabSlug, LOOP_SECS_DEFAULT, seed, remember, matchKey, RoundStrip, SubTabs } from 'spectra/helpers';
+  import { matchPath, matchTab, loadLoopSecs, S, MATCH_TABS, matchTabSlug, LOOP_SECS_DEFAULT, seed, remember, matchKey, SubTabs } from 'spectra/helpers';
 
   let {
     spectra,
@@ -32,10 +31,6 @@
     nav = () => {},
     // The round the URL asks open on the Rounds tab (?round=N).
     expandRound = null,
-    // The round strip (owner ruling R12): shown only on the Rounds tab, as its first item. Null
-    // draws none. Its fields are the host's: rounds, matchId, the team labels above and below,
-    // sideSwitches and the navigation a cell click uses.
-    strip = null,
     // A warm mount (lib/warm.js): every tab mounts at once, its inactive panes laid out hidden at the real
     // width, so each panel loads and measures before the user opens its tab.
     warm = false,
@@ -184,16 +179,6 @@
     class:warm-hidden={warm && tab !== TAB.rounds}
     style:display={warm && tab !== TAB.rounds ? null : paneDisplay(TAB.rounds)}
   >
-    {#if strip}
-      <RoundStrip
-        rounds={strip.rounds}
-        matchId={strip.matchId}
-        teamAbove={strip.teamAbove}
-        teamBelow={strip.teamBelow}
-        sideSwitches={strip.sideSwitches}
-        nav={strip.nav}
-      />
-    {/if}
     <SubTabs label={TAB.rounds} items={SUBS[TAB.rounds]} selected={subOf(TAB.rounds)} onselect={pickSub} />
     {#if subOf(TAB.rounds) === 'rounds'}
       <spectra.Child name="match-rounds" props={roundsProps} />

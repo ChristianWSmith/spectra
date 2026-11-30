@@ -38,8 +38,8 @@ export const utility = {
   // The consolidated throw log (C7): ONE card, last in the Utility view (after the
   // summary and the damage and blind bars; the sub-tab order follows it), carrying the
   // filters, the live count and the ONE round selector. The selector
-  // PRESELECTS the first round with throws (the owner's Q1 answer — the
-  // log opens compact, C7's spirit) and also offers "All rounds".
+  // opens on "All rounds" (R-UTL: no round is preselected). The log is one summary
+  // row per round, expanding to its throws (R-UTL, 2026-11-30).
   throwLogHeading: 'Throw log',
   roundLabel: 'Round',
   allRounds: 'All rounds',
