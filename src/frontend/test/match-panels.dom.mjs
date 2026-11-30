@@ -892,48 +892,48 @@ check('a pure composer is not busy (no busy class, aria-busy not true) while its
 check('the child that reads is busy (its cards show the spinner)', !!childRoot && !!childRoot.querySelector('.match-summary-card.load-busy'));
 heldReads.forEach((r) => r({ columns: [], rows: [] }));
 
-// --- J. the M8 utility summary: one row per player, the team footer, the best marks -------
+// --- J. the M8 utility summary: one column per player (CT, then T, then no side), one row per metric,
+// the best marks, and no team totals (UtilSummary.svelte's own comment) -------
 console.log('J. utility summary (match 7)');
 const UTIL_SOURCE = readFileSync(resolve('src/lib/builtins/util/UtilSummary.svelte'), 'utf8');
 const fmt = await import(pathToFileURL(resolve('src/lib/fmt.js')).href);
 root = await mountPanel({ source: UTIL_SOURCE, context: MATCH, props: BACK });
-rows = tableRows(root);
-check('one row per human player: CT, then T, then the player with no side (the bot left out)',
-  rows.map((r) => r[0]).join('|') === 'Alpha|Bravo|Charlie|Delta|Echo', rows.map((r) => r[0]).join('|'));
+// The player columns: the second header row, after the Name column.
+const playerHeads = [...root.querySelectorAll('thead tr:nth-child(2) th')].map((th) => text(th));
+check('one column per human player: CT, then T, then the player with no side (the bot left out)',
+  playerHeads.join('|') === 'Alpha|Bravo|Charlie|Delta|Echo', playerHeads.join('|'));
+// The first header row: the Name column, then one block per team, each spanning its players.
+const teamHeads = [...root.querySelectorAll('thead tr:first-child th')].map((th) => [text(th), th.colSpan]);
+check('the team blocks: CT (Alpha, Bravo), T (Charlie, Delta), no side (Echo)',
+  JSON.stringify(teamHeads) === JSON.stringify([['Name', 1], ['Alpha Squad', 2], ['team_Charlie', 2], ['Other', 1]]), JSON.stringify(teamHeads));
+const groupHeads = [...root.querySelectorAll('tbody tr.group-head th')].map((th) => text(th));
+check('the metric groups in order: Thrown, Effect and Waste at death', JSON.stringify(groupHeads) === JSON.stringify(['Thrown', 'Effect', 'Waste at death']), groupHeads.join('|'));
 const UTIL_COLS = ['Flashes thrown', 'Smokes thrown', 'HE thrown', 'Molotovs and incendiaries thrown', 'Decoys thrown',
   'Flash success rate %', 'Enemies blinded per flash', 'Enemy blind time per flash (s)', 'Blind kills', 'Flash assists',
   'Utility damage per round', 'HE damage per HE', 'Unused smoke at death', 'Unused HE at death', 'Unused molotov at death',
   'Unused incendiary at death', 'Unused decoy at death', 'Unused utility at death'];
-const colLabels = [...root.querySelectorAll('thead tr:nth-child(2) th')].map((th) => text(th));
-check('the thrown and unused columns are in the table, in order', JSON.stringify(colLabels) === JSON.stringify(UTIL_COLS), colLabels.join('|'));
-const groupHeads = [...root.querySelectorAll('thead tr:first-child th')].map((th) => text(th));
-check('the column groups: Thrown, Effect and Waste at death', JSON.stringify(groupHeads) === JSON.stringify(['Name', 'Thrown', 'Effect', 'Waste at death']), groupHeads.join('|'));
-const uc = (label) => UTIL_COLS.indexOf(label) + 1;
-const cellOf = (name, label) => (rows.find((r) => r[0] === name) || [])[uc(label)];
-// A footer row's cells: its first cell is the team label, which spans the name and team columns.
-const fc = (label) => UTIL_COLS.indexOf(label) + 1;
+// Each metric row: its label in the first cell, then one cell per player column.
+const metricRows = [...root.querySelectorAll('tbody tr:not(.group-head)')];
+const metricLabels = metricRows.map((tr) => text(tr.children[0]));
+check('the thrown, effect and waste rows are in the table, in order', JSON.stringify(metricLabels) === JSON.stringify(UTIL_COLS), metricLabels.join('|'));
+const rowOf = (label) => metricRows.find((tr) => text(tr.children[0]) === label);
+const cellOf = (name, label) => {
+  const tr = rowOf(label);
+  return tr ? text(tr.children[playerHeads.indexOf(name) + 1]) : undefined;
+};
 check('Alpha: the thrown counts are the stored counts',
   cellOf('Alpha', 'Flashes thrown') === '5' && cellOf('Alpha', 'Smokes thrown') === '4' && cellOf('Alpha', 'Molotovs and incendiaries thrown') === '2',
-  JSON.stringify(rows[0]));
+  JSON.stringify(cellOf('Alpha', 'Flashes thrown')));
 check('Alpha: the effect values are formatted by their kind',
   cellOf('Alpha', 'Flash success rate %') === '60%' && cellOf('Alpha', 'Enemies blinded per flash') === '1.40' && cellOf('Alpha', 'Utility damage per round') === '12.5',
-  JSON.stringify(rows[0]));
+  cellOf('Alpha', 'Flash success rate %'));
 check('Alpha: the unused value is a currency value', cellOf('Alpha', 'Unused utility at death') === fmt.fmtMetric(350, 'currency'), cellOf('Alpha', 'Unused utility at death'));
-check('Echo: a missing stored value is a dash', cellOf('Echo', 'Flash success rate %') === '—' && cellOf('Echo', 'Unused smoke at death') === '—', JSON.stringify(rows[4]));
-const utilFoot = [...root.querySelectorAll('tfoot tr')].map((tr) => [...tr.children].map((td) => text(td)));
-check('the footer has one row per team, named by the team', utilFoot.length === 2 && utilFoot[0][0] === 'Alpha Squad' && utilFoot[1][0] === 'team_Charlie', JSON.stringify(utilFoot));
-check('the footer shows the stored team values, not a sum of the player rows (CT smokes stored 9, players 5)',
-  utilFoot[0][fc('Smokes thrown')] === '9' && utilFoot[1][fc('Smokes thrown')] === '2',
-  JSON.stringify(utilFoot));
-check('the footer carries the stored team values for HE, molotovs, decoys, flash assists and utility damage',
-  utilFoot[0][fc('HE thrown')] === '4' && utilFoot[0][fc('Molotovs and incendiaries thrown')] === '2' && utilFoot[0][fc('Decoys thrown')] === '2'
-  && utilFoot[0][fc('Flash assists')] === '2' && utilFoot[0][fc('Utility damage per round')] === '16.0' && utilFoot[1][fc('Flash assists')] === '1',
-  JSON.stringify(utilFoot));
-check('a column with no team metric leaves its footer cell empty', utilFoot[0][fc('Flashes thrown')] === '' && utilFoot[0][fc('Unused utility at death')] === '', JSON.stringify(utilFoot[0]));
-check('the footer carries no best mark', root.querySelectorAll('tfoot td.best').length === 0);
-const bestUtil = (label) => [...root.querySelectorAll('tbody tr:not(.team-head)')]
-  .filter((tr) => tr.children[uc(label)].classList.contains('best'))
-  .map((tr) => text(tr.children[0])).join('|');
+check('Echo: a missing stored value is a dash', cellOf('Echo', 'Flash success rate %') === '—' && cellOf('Echo', 'Unused smoke at death') === '—',
+  cellOf('Echo', 'Flash success rate %'));
+check('the team totals are not shown: the table has no footer', root.querySelectorAll('tfoot').length === 0);
+const bestUtil = (label) => playerHeads
+  .filter((name, i) => rowOf(label).children[i + 1].classList.contains('best'))
+  .join('|');
 check('Flashes thrown: the highest is marked (Bravo, 7)', bestUtil('Flashes thrown') === 'Bravo', bestUtil('Flashes thrown'));
 check('Smokes thrown: the highest is marked (Alpha, 4)', bestUtil('Smokes thrown') === 'Alpha', bestUtil('Smokes thrown'));
 check('Unused smoke at death: the lowest is marked, and the tie marks every tied row (Alpha, Charlie, Delta)', bestUtil('Unused smoke at death') === 'Alpha|Charlie|Delta', bestUtil('Unused smoke at death'));
