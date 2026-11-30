@@ -71,12 +71,13 @@ test('groupZones merges same-name pieces that touch, across floors, in first-see
   assert.deepEqual(groups[1].pieces.map((z) => z.label), ['Pit']);
 });
 
-test('groupZones keeps same-name pieces that do not meet as separate groups', () => {
+test('groupZones keeps same-name pieces apart when another name lies between them', () => {
   const zones = [
     { name: 'Mid', label: 'Mid', cz: 0, poly: square, cx: 5, cy: 5 },
-    { name: 'Mid', label: 'Mid', cz: 0, poly: [[50, 50], [60, 50], [60, 60], [50, 60]], cx: 55, cy: 55 },
+    { name: 'Mid', label: 'Mid', cz: 0, poly: [[50, 0], [60, 0], [60, 10], [50, 10]], cx: 55, cy: 5 },
+    { name: 'Pit', label: 'Pit', cz: 0, poly: [[20, 0], [40, 0], [40, 10], [20, 10]], cx: 30, cy: 5 },
   ];
-  assert.equal(groupZones(zones).length, 2);
+  assert.equal(groupZones(zones).length, 3);
 });
 
 test('groupZones keys on the name, not the label', () => {

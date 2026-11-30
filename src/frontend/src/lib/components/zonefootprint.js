@@ -55,14 +55,18 @@ export function zonesInBand(zones, zMin, zMax) {
 }
 
 // groupZones groups zones by place name, then splits each name into clusters
-// of pieces that overlap or touch in plan view (XY, from above). Zones of the
-// same name merge across floors too, when their footprints meet: the caller
-// passes the in-band zones only. Same-name pieces that do not meet stay
-// separate groups. Groups keep the order of first appearance. A group's
-// label is its first piece's label (the key a zone value tints by); its anchor
-// (cx, cy) is the centroid of the largest piece by footprint area, where the
-// label is drawn once. A zone without a name is a group of its own.
+// of pieces that are linked. Two same-name pieces are linked when their plan
+// boxes overlap or touch, or when the gap between them is free: the gap box
+// is the rectangle bridging their nearest edges (per axis, the span between
+// the two pieces, or their shared span when they overlap on that axis), and
+// no zone of a DIFFERENT name overlaps it. Same-name pieces need not touch.
+// The caller passes the zones of the floor in view only, so the gap test sees
+// one floor. Groups keep the order of first appearance. A group's label is its
+// first piece's label (the key a zone value tints by); its anchor (cx, cy) is
+// the centroid of the largest piece by footprint area, where the label is
+// drawn once. A zone without a name is a group of its own.
 export function groupZones(zones) {
+  const boxes = new Map(zones.map((z) => [z, boxOf(z.poly)]));
   const buckets = [];
   const byName = new Map();
   for (const z of zones) {
@@ -80,7 +84,7 @@ export function groupZones(zones) {
   }
   const groups = [];
   for (const b of buckets) {
-    for (const pieces of touchClusters(b)) groups.push(makeGroup(pieces));
+    for (const pieces of clusters(b, zones, boxes)) groups.push(makeGroup(pieces));
   }
   return groups;
 }
@@ -91,30 +95,54 @@ function makeGroup(pieces) {
   return { pieces, label: pieces[0].label, cx: big.cx, cy: big.cy };
 }
 
-// touchClusters splits pieces into connected clusters: two pieces are linked
-// when their bounding boxes overlap or touch. Clusters keep first-piece order.
-function touchClusters(list) {
-  const box = list.map((z) => {
-    const xs = z.poly.map((p) => p[0]);
-    const ys = z.poly.map((p) => p[1]);
-    return { x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys) };
-  });
+function boxOf(poly) {
+  const xs = poly.map((p) => p[0]);
+  const ys = poly.map((p) => p[1]);
+  return { x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys) };
+}
+
+// clusters splits one name's pieces into connected clusters (see linked).
+// Clusters keep first-piece order. all and boxes hold every in-view zone, so a
+// gap can be checked against the zones of other names.
+function clusters(list, all, boxes) {
   const parent = list.map((_, i) => i);
   const find = (i) => (parent[i] === i ? i : (parent[i] = find(parent[i])));
   for (let i = 0; i < list.length; i++) {
     for (let j = i + 1; j < list.length; j++) {
-      const a = box[i];
-      const b = box[j];
-      if (a.x0 <= b.x1 && b.x0 <= a.x1 && a.y0 <= b.y1 && b.y0 <= a.y1) parent[find(j)] = find(i);
+      if (linked(boxes.get(list[i]), boxes.get(list[j]), list[i].name, all, boxes)) parent[find(j)] = find(i);
     }
   }
-  const clusters = new Map();
+  const out = new Map();
   list.forEach((z, i) => {
     const r = find(i);
-    if (!clusters.has(r)) clusters.set(r, []);
-    clusters.get(r).push(z);
+    if (!out.has(r)) out.set(r, []);
+    out.get(r).push(z);
   });
-  return [...clusters.values()];
+  return [...out.values()];
+}
+
+// linked: two same-name pieces (boxes a, b) join when they overlap or touch,
+// or when the gap box between them overlaps no zone of another name. The gap
+// box bridges the nearest edges: on each axis, the span between the two
+// pieces when they are apart there, else their shared span.
+function linked(a, b, name, all, boxes) {
+  if (a.x0 <= b.x1 && b.x0 <= a.x1 && a.y0 <= b.y1 && b.y0 <= a.y1) return true;
+  const [gx0, gx1] = axisGap(a.x0, a.x1, b.x0, b.x1);
+  const [gy0, gy1] = axisGap(a.y0, a.y1, b.y0, b.y1);
+  for (const c of all) {
+    if (c.name === name) continue;
+    const k = boxes.get(c);
+    if (k.x0 < gx1 && gx0 < k.x1 && k.y0 < gy1 && gy0 < k.y1) return false;
+  }
+  return true;
+}
+
+// axisGap returns the interval bridging two intervals on one axis: the span
+// between them when apart, else their overlap.
+function axisGap(a0, a1, b0, b1) {
+  if (a1 < b0) return [a1, b0];
+  if (b1 < a0) return [b1, a0];
+  return [Math.max(a0, b0), Math.min(a1, b1)];
 }
 
 // polyArea is the absolute shoelace area of a [x, y] outline.
