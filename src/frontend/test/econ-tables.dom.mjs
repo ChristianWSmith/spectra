@@ -1,6 +1,18 @@
 import { aliasHelpers } from './helpers-alias.mjs';
 import { warm, compileIdle } from './compile-worker-node.mjs';
 await warm();
+// The death cells draw one skull per death from the icon manifest (teamcounter_skull).
+// Serve a manifest with that key so the icon path runs; every other fetch passes through.
+const passFetch = globalThis.fetch;
+globalThis.fetch = (url, opts) =>
+  String(url).endsWith('/api/icons/manifest.json')
+    ? Promise.resolve(
+        new Response(
+          JSON.stringify({ extracted: true, count: 1, icons: { teamcounter_skull: '/api/icons/teamcounter_skull_png.png' } }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        ),
+      )
+    : passFetch(url, opts);
 // jsdom driver for the match-details table consistency pass: the Rounds
 // tab table and the Economy buy-types table (the far-left watch columns
 // and their round-level ▶ stamping, side-colored TEAM names in the
@@ -1013,20 +1025,32 @@ check(
       !panel?.textContent.includes('five rungs from $1400'),
     panel?.querySelector('.econ-table-note')?.textContent || 'no footer',
   );
+  // Each death cell: its sr-only number (the value, the same text as the title), and
+  // one skull icon per death (aria-hidden, so the number alone is what a screen reader reads).
   const deathCells = (n) => {
     const tr = rowFor(table, n);
-    return tr ? [tr.children[5]?.textContent.trim(), tr.children[6]?.textContent.trim()] : null;
+    if (!tr) return null;
+    return [tr.children[5], tr.children[6]].map((td) => ({
+      text: td?.querySelector('.sr-only')?.textContent.trim() ?? null,
+      title: td?.getAttribute('title') ?? null,
+      skulls: td?.querySelectorAll('.econ-skulls img.econ-skull').length ?? 0,
+    }));
   };
   const d1 = deathCells(1);
   check(
-    'round 1 deaths: CT 2 · T 1 (hand-computed from the per-round player rows)',
-    !!d1 && d1[0] === '2' && d1[1] === '1',
+    'round 1 deaths: CT 2 · T 1 as sr-only numbers and titles (hand-computed from the per-round player rows)',
+    !!d1 && d1[0].text === '2' && d1[0].title === '2' && d1[1].text === '1' && d1[1].title === '1',
+    JSON.stringify(d1),
+  );
+  check(
+    'round 1 deaths draw one skull per death: CT 2 skulls, T 1 skull',
+    !!d1 && d1[0].skulls === 2 && d1[1].skulls === 1,
     JSON.stringify(d1),
   );
   const d13 = deathCells(13);
   check(
     'round 13 deaths: CT 1 · T 2 (side-keyed — the halftime switch swaps the columns, not the players)',
-    !!d13 && d13[0] === '1' && d13[1] === '2',
+    !!d13 && d13[0].text === '1' && d13[1].text === '2' && d13[0].skulls === 1 && d13[1].skulls === 2,
     JSON.stringify(d13),
   );
   const deathTitles = [...table.querySelectorAll('thead th')].filter((th) =>

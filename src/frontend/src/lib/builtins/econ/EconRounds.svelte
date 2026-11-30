@@ -9,6 +9,8 @@
   separatorFlags,
   roundStartTick,
   roundEndTick,
+  iconURL,
+  loadIconManifest,
   roundWinnerName,
   lossPips,
   entryLoopSpan,
@@ -31,6 +33,17 @@
 
   let whyOpen = $state('');
   let deaths = $state(new Map());
+  // The icon manifest (null until it loads). The death cells draw one skull per
+  // death from teamcounter_skull; a missing icon (not extracted yet) keeps the number.
+  let icons = $state(null);
+  $effect(() =>
+    whileCurrent((isCurrent) => {
+      loadIconManifest().then((m) => {
+        if (isCurrent()) icons = m;
+      });
+    }),
+  );
+  const skullSrc = $derived(iconURL('teamcounter_skull', icons));
 
   $effect(() =>
     whileCurrent((isCurrent) => {
@@ -70,10 +83,12 @@
     }),
   );
 
-  function deathText(round, side) {
+  // One side's deaths in a round: n is the count (null when nothing is stored),
+  // text is the same number as shown, kept for the title and the screen reader.
+  function deathCell(round, side) {
     const by = deaths.get(round);
-    if (!by || by[side] == null || by[side] === null) return DASH;
-    return fmtInt(by[side]);
+    const n = !by || by[side] == null ? null : by[side];
+    return { n, text: n == null ? DASH : fmtInt(n) };
   }
 
   const sepFlags = $derived(separatorFlags(rows.map((r) => ({ number: r.round }))));
@@ -139,6 +154,8 @@
           {#each rows as r, ri (r.round)}
             {@const ctc = classChip('ct', r)}
             {@const tc = classChip('t', r)}
+            {@const dCT = deathCell(r.round, 'ct')}
+            {@const dT = deathCell(r.round, 't')}
             <tr class:split-before={ri > 0 && sepFlags[ri - 1]}>
               <td>
                 <button
@@ -182,8 +199,30 @@
                   {tc.cls}
                 </button>
               </td>
-              <td class="num">{deathText(r.round, 'ct')}</td>
-              <td class="num">{deathText(r.round, 't')}</td>
+              <td class="num" title={dCT.text}>
+                {#if dCT.n > 0 && skullSrc}
+                  <span class="econ-skulls" aria-hidden="true">
+                    {#each Array.from({ length: dCT.n }, (_, i) => i) as i (i)}
+                      <img class="econ-skull" src={skullSrc} alt="" />
+                    {/each}
+                  </span>
+                  <span class="sr-only">{dCT.text}</span>
+                {:else}
+                  {dCT.text}
+                {/if}
+              </td>
+              <td class="num" title={dT.text}>
+                {#if dT.n > 0 && skullSrc}
+                  <span class="econ-skulls" aria-hidden="true">
+                    {#each Array.from({ length: dT.n }, (_, i) => i) as i (i)}
+                      <img class="econ-skull" src={skullSrc} alt="" />
+                    {/each}
+                  </span>
+                  <span class="sr-only">{dT.text}</span>
+                {:else}
+                  {dT.text}
+                {/if}
+              </td>
               <td class="num econ-loss" title={fmtMoney(r.lossBonusCT)}>
                 {#each PIP_SLOTS as pip (pip)}
                   <span class="econ-loss-pip" class:ct={pip <= lossPips(r.lossBonusCT)}></span>
@@ -224,3 +263,18 @@
     </div>
   {/if}
 </div>
+
+<style>
+  .econ-skulls {
+    white-space: nowrap;
+  }
+  /* Sized like the icon rule in PlayerCard (.pc-weapon .pc-ico): height in em, width auto,
+     so a skull fits the table's text line and the row height does not grow. */
+  .econ-skull {
+    height: 1em;
+    width: auto;
+    object-fit: contain;
+    vertical-align: middle;
+    margin-right: 1px;
+  }
+</style>
