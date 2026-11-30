@@ -4,7 +4,7 @@
   import { SQL_ROSTER, SQL_SWITCHES, STATE_WORD, readUnit, cellText, kdaText } from 'spectra/helpers';
   import { isSteam } from 'spectra/helpers';
   import { LoadBox } from 'spectra/helpers';
-  import { SQL_TEAMS, namesOf, rosterOf, cellValue, sortRows, fmtMetric, DASH, matchTab, teamClass } from 'spectra/helpers';
+  import { SQL_TEAMS, namesOf, rosterOf, cellValue, sortRows, DASH, teamClass } from 'spectra/helpers';
 
   // Match overview cards: the five identity metrics of the match, one card
   // each, in their default order (top fragger, best ADR, most util, entry
@@ -19,32 +19,8 @@
     { metric: 'most_mvps', label: S.match.cardMostMvps },
   ];
 
-  // The stage-1 match summary: the team comparison. The team_* metrics are keyed by team
-  // (subject_key 'ct' / 't' = the team that FINISHED on CT / T, via teamKeyAt), so Team 1
-  // and Team 2 are the two teams as the match records them, not the sides of each half; the
-  // view pairs the stored values per team key and names them from the teams table. Also
-  // the top players by plus-minus, then ADR. Every number is a stored metric; this view
-  // only orders, groups, pages and formats them.
-  const TEAM_ROWS = [
-    { metric: 'team_rounds_won', label: S.match.summaryRoundsWon, format: 'int' },
-    // Force and pistol are one line each and link to the Economy tab, where their paired card sits (MA-13).
-    { metric: 'team_pistol_won', label: S.match.summaryPistolWon, format: 'int', tab: 'economy' },
-    { metric: 'team_force_win_rate', label: S.match.summaryForceWin, format: 'percent', tab: 'economy' },
-    { metric: 'team_eco_force_win_rate', label: S.match.summaryEcoForceWin, format: 'percent' },
-    { metric: 'team_clutch_wins', label: S.match.summaryClutchWins, format: 'int' },
-    { metric: 'team_clutch_situations', label: S.match.summaryClutchSituations, format: 'int' },
-    { metric: 'team_bomb_plants', label: S.match.summaryBombPlants, format: 'int' },
-    { metric: 'team_bomb_defuses', label: S.match.summaryBombDefuses, format: 'int' },
-  ];
-  // The observations (DESIGN 6.4): team-comparison sentences for the metrics the team table does not
-  // show (a metric in the table is not repeated here), each about one stored
-  // team metric and linking to its tab (the router's MATCH_TABS slug, lowercased). The leader is
-  // the team with the larger stored value (an ordering, no arithmetic); the numbers shown are the
-  // stored values, formatted.
-  const OBSERVATIONS = [
-    { metric: 'team_opening_kills', format: 'int', tab: 'openings', lead: S.match.obsOpeningLead, tie: S.match.obsOpeningTie },
-    { metric: 'team_flash_assists', format: 'int', tab: 'utility', lead: S.match.obsFlashLead, tie: S.match.obsFlashTie },
-  ];
+  // The stage-1 match summary: the top players by plus-minus, then ADR. Every number is a
+  // stored metric; this view only orders, groups, pages and formats them.
   const TOP_PLAYERS = 3;
   // The top players' order: plus-minus descending, ADR descending on ties. sortRows
   // applies the stack's last entry as the primary key.
@@ -125,30 +101,31 @@
     return { cards: out, switches };
   }
 
+  // The lobby's largest stored value of one base metric (the bar's full length); null when the
+  // read is not fresh or holds no number.
+  function lobbyMaxOf(u) {
+    if (u.state !== 'fresh') return null;
+    let max = null;
+    for (const v of u.map.values()) {
+      const n = Number(v);
+      if (Number.isFinite(n) && (max == null || n > max)) max = n;
+    }
+    return max;
+  }
+
   async function loadSummary(matchId) {
     if (matchId == null) return null;
-    const [teamRows, roster, ...units] = await Promise.all([
+    const [teamRows, roster, plusMinus, adr, ...units] = await Promise.all([
       spectra.query(SQL_TEAMS),
       spectra.query(SQL_ROSTER),
-      ...TEAM_ROWS.map((r) => readUnit(spectra, r.metric)),
       readUnit(spectra, 'plus_minus'),
       readUnit(spectra, 'adr'),
       ...Z_METRICS.map((c) => readUnit(spectra, c.z)),
       ...Z_METRICS.map((c) => readUnit(spectra, c.metric)),
     ]);
     const names = namesOf(teamRows.rows, rosterOf(roster.rows));
-    const teamUnits = units.slice(0, TEAM_ROWS.length);
-    const obsUnits = await Promise.all(OBSERVATIONS.map((o) => readUnit(spectra, o.metric)));
-    const [plusMinus, adr] = units.slice(TEAM_ROWS.length, TEAM_ROWS.length + 2);
-    const zUnits = units.slice(TEAM_ROWS.length + 2, TEAM_ROWS.length + 2 + Z_METRICS.length);
-    const baseUnits = units.slice(TEAM_ROWS.length + 2 + Z_METRICS.length);
-    const teams = TEAM_ROWS.map((r, i) => ({
-      key: r.metric,
-      label: r.label,
-      href: r.tab ? '#/' + matchTab(matchId, r.tab) : null,
-      one: cellText(teamUnits[i], 'ct', r.format),
-      two: cellText(teamUnits[i], 't', r.format),
-    }));
+    const zUnits = units.slice(0, Z_METRICS.length);
+    const baseUnits = units.slice(Z_METRICS.length);
     const candidates = rosterOf(roster.rows)
       .map((p) => ({
         steam: p.steamId,
@@ -158,15 +135,21 @@
         adr: cellValue(adr, p.steamId),
       }))
       .filter((p) => p.plusMinus != null);
+    const lobbyMax = baseUnits.map(lobbyMaxOf);
     const top = sortRows(candidates, TOP_ORDER, (k, p) => p[k]).slice(0, TOP_PLAYERS).map((p) => {
       // The two favourable metrics with the largest z-score; a z of zero or below is not favourable.
-      const favs = Z_METRICS.map((c, i) => ({
-        key: c.z,
-        label: c.label,
-        z: cellValue(zUnits[i], p.steam),
-        value: cellText(baseUnits[i], p.steam, c.format),
-        zText: fmtMetric(cellValue(zUnits[i], p.steam), 'float2'),
-      }))
+      // Each shows its stored value with a bar: the value's share of the lobby's largest one.
+      const favs = Z_METRICS.map((c, i) => {
+        const v = cellValue(baseUnits[i], p.steam);
+        const max = lobbyMax[i];
+        return {
+          key: c.z,
+          label: c.label,
+          z: cellValue(zUnits[i], p.steam),
+          value: cellText(baseUnits[i], p.steam, c.format),
+          pct: v != null && max > 0 ? Math.min(100, Math.max(0, (v / max) * 100)) : null,
+        };
+      })
         .filter((f) => f.z != null && f.z > 0);
       return {
         steam: p.steam,
@@ -177,29 +160,7 @@
       };
     });
     const topState = plusMinus.state === 'fresh' ? DASH : cellText(plusMinus, '', 'int');
-    const observations = observationsOf(matchId, names, obsUnits);
-    return { names, teams, top, topState, observations };
-  }
-
-  // observationsOf builds the sentences whose stored values both exist. A metric with a missing
-  // value on either side is left out (no notice, no dash).
-  function observationsOf(matchId, names, obsUnits) {
-    const out = [];
-    OBSERVATIONS.forEach((o, i) => {
-      const u = obsUnits[i];
-      const ct = cellValue(u, 'ct');
-      const t = cellValue(u, 't');
-      if (ct == null || t == null) return;
-      const ctText = cellText(u, 'ct', o.format);
-      const tText = cellText(u, 't', o.format);
-      const href = `#/match/${matchId}/${o.tab}`;
-      let text;
-      if (ct === t) text = S.fill(o.tie, { value: ctText });
-      else if (ct > t) text = S.fill(o.lead, { leader: names.ct || S.match.summaryTeam1, lead: ctText, trail: tText });
-      else text = S.fill(o.lead, { leader: names.t || S.match.summaryTeam2, lead: tText, trail: ctText });
-      out.push({ key: o.metric, text, href });
-    });
-    return out;
+    return { top, topState };
   }
 
   $effect(
@@ -261,40 +222,6 @@
   </div>
   {#if summary}
     <div class="match-summary">
-      <!-- The team summary sits side by side: the observations on the left, the team table on the right. -->
-      <div class="match-summary-pair">
-      <div class="match-summary-block">
-      {#if summary.observations.length}
-        <h3 class="match-summary-head">{S.match.summaryObservationsHead}</h3>
-        <ul class="match-summary-observations">
-          {#each summary.observations as o (o.key)}
-            <li><a href={o.href}>{o.text}</a></li>
-          {/each}
-        </ul>
-      {/if}
-      </div>
-      <div class="match-summary-block">
-      <h3 class="match-summary-head">{S.match.summaryTeamsHead}</h3>
-      <table class="match-summary-teams">
-        <thead>
-          <tr>
-            <th scope="col">{S.match.summaryMetricCol}</th>
-            <th scope="col"><span class="match-summary-name {teamClass('ct')}">{summary.names.ct}</span></th>
-            <th scope="col"><span class="match-summary-name {teamClass('t')}">{summary.names.t}</span></th>
-          </tr>
-        </thead>
-        <tbody>
-          {#each summary.teams as row (row.key)}
-            <tr>
-              <th scope="row">{#if row.href}<a href={row.href}>{row.label}</a>{:else}{row.label}{/if}</th>
-              <td>{row.one}</td>
-              <td>{row.two}</td>
-            </tr>
-          {/each}
-        </tbody>
-      </table>
-      </div>
-      </div>
       <h3 class="match-summary-head">{S.match.summaryTopHead}</h3>
       {#if summary.top.length}
         <div class="match-summary-cards">
@@ -313,7 +240,9 @@
                   {#each p.favs as f (f.key)}
                     <li>
                       <span>{f.label} {f.value}</span>
-                      <span class="match-summary-stat">{S.match.summaryCardZ} {f.zText}</span>
+                      {#if f.pct != null}
+                        <span class="match-summary-bar" aria-hidden="true"><span style="width: {f.pct}%"></span></span>
+                      {/if}
                     </li>
                   {/each}
                 </ul>
@@ -335,34 +264,6 @@
   .match-summary-head {
     margin: 0.75rem 0 0.25rem;
     font-size: 1rem;
-  }
-  .match-summary-teams {
-    width: 100%;
-    border-collapse: collapse;
-  }
-  .match-summary-teams th,
-  .match-summary-teams td {
-    padding: 0.25rem 0.5rem;
-    text-align: right;
-  }
-  .match-summary-teams th:first-child,
-  .match-summary-teams tbody th {
-    text-align: left;
-  }
-  .match-summary-name {
-    display: block;
-    font-weight: normal;
-    font-size: 0.85em;
-  }
-  .match-summary-observations {
-    margin: 0.25rem 0 0;
-    padding-left: 1.25rem;
-  }
-  .match-summary-pair {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr));
-    gap: 0 1.5rem;
-    align-items: start;
   }
   .match-summary-cards {
     display: grid;
@@ -387,7 +288,17 @@
     padding: 0;
     list-style: none;
   }
-  .match-summary-stat {
-    margin-right: 0.75rem;
+  .match-summary-bar {
+    display: block;
+    height: 0.3rem;
+    margin: 0.15rem 0 0.35rem;
+    border-radius: 0.15rem;
+    background: color-mix(in srgb, currentColor 15%, transparent);
+  }
+  .match-summary-bar > span {
+    display: block;
+    height: 100%;
+    border-radius: inherit;
+    background: currentColor;
   }
 </style>
