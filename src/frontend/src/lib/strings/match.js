@@ -160,7 +160,7 @@ export const match = {
   scoreOpenPm: 'Open +/-',
   scoreTrade: 'Trade',
   scoreStreak: 'Streak',
-  // The Aim tab (M11, DESIGN 6.13): the table's headings. The approximation notice is the Profile's (profiles.aimApproxNotice).
+  // The Aim tab (M11, DESIGN 6.13): the table's headings.
   aimHeading: 'Aim',
   aimEngagements: 'Engagements',
   aimTtd: 'Time to damage (ms)',

@@ -6,9 +6,7 @@
   // M11 aim (DESIGN 6.13), in two sub-tabs (CR-090): Encounters, the player aim table (one row per player,
   // grouped by team, with the match-scope aim metrics); and Weapons, the per-weapon table (CR3-070: the old
   // Weapons tab merged in, so its hit and damage columns sit beside the per-weapon time columns). Every number
-  // is a stored metric; this panel only orders, groups, formats and labels them, and computes nothing. The
-  // one approximation notice (DESIGN 4.8, the same text as the Profile's aim panel) is shown once, above the
-  // content. Best marks are an ordering fact: the highest stored value, or the lowest where DESIGN 4.8 gives
+  // is a stored metric; this panel only orders, groups, formats and labels them, and computes nothing. Best marks are an ordering fact: the highest stored value, or the lowest where DESIGN 4.8 gives
   // the column a Lower direction (time to damage, time to kill, time to first shot, crosshair placement).
   // Engagements has no favourable direction, so it carries no mark. The Weapons sub-table is grouped by
   // team, then player (R-WEAP): each player line is an expandable summary (a native disclosure) whose value
@@ -227,10 +225,6 @@
 
 <div class="aim-view">
   <h2>{S.match.aimHeading}</h2>
-  <!-- The approximation notice (CR3-082: the Weapons sub-tab shows none) -->
-  {#if sub !== 'weapons'}
-    <p class="muted">{S.profiles.aimApproxNotice}</p>
-  {/if}
   <div class="table-scroll">
     {#if data && sub === 'weapons'}
       {#if data.weaponPlayers.length === 0}

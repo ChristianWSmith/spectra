@@ -173,7 +173,6 @@ const PREFIX_EXEMPT = {
 // stale, the PENDING_DENYLIST liveness contract). Every entry renders as a
 // tooltip, footnote or in-place explanatory note, never as a label.
 const HINT_KEYS = {
-  'profiles.aimApproxNotice': 'standing method notice (a footnote under the Aim heading, owner-worded: the approximation disclosure), not a label',
   // builtin panel copy (ruling 46, C5i): the Economy definitions and card
   // formulas are tooltips (a title or a card's hover text), and the Explorer
   // reference notes and the heatmap's no-rows note are footnotes — hints, not

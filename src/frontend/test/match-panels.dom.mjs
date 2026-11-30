@@ -1204,7 +1204,7 @@ check('accuracy and head accuracy: the highest is marked (Alpha)', aimBest('Accu
 check('engagements has no favourable direction: no mark', aimBest('Engagements') === '', aimBest('Engagements'));
 check('the aim table carries eight best marks in all (two on the spray tie)', aimMain.querySelectorAll('tbody td.best').length === 8, String(aimMain.querySelectorAll('tbody td.best').length));
 check('the header tooltip is the full name, then the stored value formula', [...aimMain.querySelectorAll('thead th')][2].title === 'Time to damage (ms): Formula of match_aim_ttd_ms', [...aimMain.querySelectorAll('thead th')][2].title);
-check('the approximation notice is shown once, with the Profile text', text(root).split(S.profiles.aimApproxNotice).length === 2, S.profiles.aimApproxNotice);
+check('the Encounters view shows no approximation notice (owner decision: removed from Match Aim)', aimMain.querySelectorAll('.muted').length === 0 && !text(root).includes("Engagements are approximated from the game's team-shared visibility flag."), String(aimMain.querySelectorAll('.muted').length));
 // The Weapons sub-tab (CR-090): the same panel mounted with sub 'weapons' shows the per-weapon table only.
 root = await mountPanel({ source: AIM_SOURCE, context: MATCH, props: { ...BACK, sub: 'weapons' } });
 check('Weapons sub-tab: the per-weapon table, and no player table', root.querySelector('table.aim-table') === null && root.querySelector('table.aim-weapon-table') !== null);
@@ -1257,7 +1257,7 @@ check('the summary rows keep their values once expanded', JSON.stringify(subPlay
 check('time to damage by weapon is lower-is-better within each weapon: Alpha (AWP), Charlie (AK-47)', subBest('TTD (ms)') === 'Alpha/AWP|Charlie/AK-47', subBest('TTD (ms)'));
 check('time to kill by weapon is lower-is-better within each weapon: Alpha (AK-47), Delta (AWP)', subBest('TTK (ms)') === 'Alpha/AK-47|Delta/AWP', subBest('TTK (ms)'));
 check('the per-weapon header tooltip is the full name, then its formula', [...aimSub.querySelectorAll('thead th')][8].title === 'Time to damage (ms): Formula of match_aim_ttd_ms_by_weapon', [...aimSub.querySelectorAll('thead th')][8].title);
-check('CR3-082: the Weapons sub-tab shows no approximation notice (no muted note at all)', root.querySelectorAll('.muted').length === 0 && !text(root).includes(S.profiles.aimApproxNotice), String(root.querySelectorAll('.muted').length));
+check('CR3-082: the Weapons sub-tab shows no approximation notice (no muted note at all)', root.querySelectorAll('.muted').length === 0 && !text(root).includes("Engagements are approximated from the game's team-shared visibility flag."), String(root.querySelectorAll('.muted').length));
 
 // --- P. the M9/MA-01 Positioning view: the radar with the zone layer, the player and metric controls, and the
 //        chosen player's zone values (one row per zone, four stored columns, the best marks within the column) ----

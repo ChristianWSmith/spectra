@@ -98,8 +98,6 @@ export const profiles = {
   hitRightArm: "Right arm",
   hitLeftLeg: "Left leg",
   hitRightLeg: "Right leg",
-  // The aim panel's one standing method notice (a disclosure, not a data-confidence note).
-  aimApproxNotice: "Engagements are approximated from the game's team-shared visibility flag.",
   winLetter: "W",
   lossLetter: "L",
 
