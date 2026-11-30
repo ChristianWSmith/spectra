@@ -188,10 +188,10 @@ profile from a tab, go back, and you land on that same tab again.
 
 **Overview** — the headline cards (**Top fragger**, **Best ADR**, **Most util**, **Entry
 opens** and **Most MVPs**; each card names that stat's leading player beside that player's
-stored value, and a card with no one to name shows no player) and both rosters with K/D/A and
-ADR: the Counter-Terrorist roster, then the Terrorist roster, then any player with no side on
-record. Clicking a card or a roster row opens the replay with the camera on that player;
-clicking a player's name opens their profile.
+stored value, and a card with no one to name shows no player), the team comparison beside the
+observations about it, and the top three players by plus-minus. The rosters with K/D/A and ADR
+are on the Scoreboard tab, under the scoreboard. Clicking a card opens the replay with the camera on
+that player; clicking a player's name opens their profile.
 
 **Scoreboard** — one row per human player (bots never appear here). The columns are name, team
 and score, then kills, deaths, damage, utility damage, MVPs, assists, ADR, KAST%, HS%, K/D, KDA,

@@ -1034,9 +1034,11 @@ check('observations: each stored comparison renders its sentence, the leader fir
   JSON.stringify(obsList.map((a) => text(a))) === JSON.stringify(OBS_SENTENCES), JSON.stringify(obsList.map((a) => text(a))));
 check('observations: each links to the tab it is about',
   JSON.stringify(obsList.map((a) => a.getAttribute('href'))) === JSON.stringify(OBS_HREFS), JSON.stringify(obsList.map((a) => a.getAttribute('href'))));
-check('observations: sit under the Observations heading, above the team table',
+check('observations: sit under the Observations heading, beside the team table (two blocks side by side)',
   text(root.querySelector('.match-summary-observations').previousElementSibling) === 'Observations' &&
-  root.querySelector('.match-summary-observations').nextElementSibling.textContent.includes('Team comparison'));
+  root.querySelector('.match-summary-pair').children.length === 2 &&
+  root.querySelector('.match-summary-pair').children[1].querySelector('.match-summary-teams') !== null &&
+  root.querySelector('.match-summary-pair').children[0].contains(root.querySelector('.match-summary-observations')));
 // A metric with a stored value missing on one side is left out; the others stay.
 const noFlashT = {
   ...reads,

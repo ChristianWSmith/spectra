@@ -113,7 +113,6 @@
     style:display={warm && tab !== TAB.overview ? null : paneDisplay(TAB.overview)}
   >
     <spectra.Child name="match-overview" props={panelProps} />
-    <spectra.Child name="match-rosters" props={panelProps} />
   </div>
 {/if}
 {#if isShown(TAB.scoreboard)}
@@ -123,6 +122,7 @@
     style:display={warm && tab !== TAB.scoreboard ? null : paneDisplay(TAB.scoreboard)}
   >
     <spectra.Child name="match-scoreboard" props={panelProps} />
+    <spectra.Child name="match-rosters" props={panelProps} />
   </div>
 {/if}
 {#if isShown(TAB.rounds)}
