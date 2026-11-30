@@ -21,7 +21,7 @@ export const economy = {
   cardFullBuyLabel: 'Full buy',
   cardBuyWinKind: 'Win %',
   cardBuyDoc: "Formula: that team's round win rate for the buy class, addressed per team (no partition) over the joined sources — a percent. A dash where no team value is stored for the class.",
-  cardVerdictOf: '{won} of {rounds} decided rounds',
+  cardVerdictOf: '{won} of {rounds} rounds in that role',
   cardFavoriteWinLabel: 'Favorite win rate',
   cardFavoriteWinDoc: "Formula: decided rounds (buy-class verdict) won by the favourite (the side with the higher buy class) ÷ decided rounds, over the economy rows — a percent. Even buys count in the total.",
   cardUnderdogWinLabel: 'Underdog win rate',

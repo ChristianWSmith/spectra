@@ -29,7 +29,7 @@
     />
     <spectra.Child
       name="match-economy-cards"
-      props={{ rows: view.rows, rounds: view.rounds, names: view.names, back }}
+      props={{ rows: view.rows, rounds: view.rounds, names: view.names, sideSwitches: view.sideSwitches, back }}
     />
   {/if}
   {#if sub === null || sub === 'rounds'}
