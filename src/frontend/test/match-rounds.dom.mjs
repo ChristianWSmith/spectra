@@ -360,9 +360,9 @@ const r13 = tableRows(root)[12];
 check('round 13: after the switch the winner is the team on the CT side (Alpha Squad)', r13[2] === 'Alpha Squad', r13[2]);
 
 // --- B. the side switch -----------------------------------------------------------------------
-console.log('B. side class of the MVP after the switch');
+console.log('B. team colour of the MVP after the switch');
 const mvpBravo = rowsOf(root)[1].children[6].querySelector('button');
-check('round 2: Bravo (CT final) is shown in the T colour, as he played T that round', !!mvpBravo && mvpBravo.classList.contains('side-t'), mvpBravo ? mvpBravo.className : 'no button');
+check('round 2: Bravo (CT final) is shown in his team colour (team-a), not the T side colour (CR3-020)', !!mvpBravo && mvpBravo.classList.contains('team-a') && !mvpBravo.classList.contains('side-t'), mvpBravo ? mvpBravo.className : 'no button');
 
 // --- C. the separator ----------------------------------------------------------------------------
 console.log('C. separator after round 12');
