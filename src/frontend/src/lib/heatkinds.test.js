@@ -226,3 +226,13 @@ test('heatRegionFilter output round-trips through the URL (feed reveal keys)', (
   assert.deepEqual(deathsBack.cats, ['deaths']);
   assert.equal(killRoleFor(deathsBack.cats), 'victim');
 });
+
+test('heatRegionFilter: the team roster list rides only when given (All teams keeps the single-player shape)', () => {
+  const ids = ['76561198000000001', '76561198000000002'];
+  const team = heatRegionFilter('kills', { player: '', steamIds: ids });
+  assert.deepEqual(team.steamIds, ids);
+  assert.equal(team.steamId, undefined);
+  assert.equal(heatRegionFilter('kills', { player: '76561198000000001' }).steamIds, undefined);
+  assert.equal(heatRegionFilter('kills', { player: '', steamIds: [] }).steamIds, undefined);
+  assert.equal(heatRegionFilter('kills', { steamIds: ['', null] }).steamIds, undefined, 'blanks drop');
+});

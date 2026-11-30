@@ -322,8 +322,53 @@ console.log('E. the team filter: final-side teams, independent of Side and Playe
   check('a team change marks the raster stale', !!target.querySelector('.heat-stale'));
 }
 
+// The navigation count before the drill section: mount and generate must not navigate.
+const navsBeforeDrill = navs.length;
+
+console.log('F. a region drill carries the generating team roster into the arrival filter');
+{
+  // Give the canvas a box so the press maps to world space (jsdom lays nothing out).
+  dom.window.HTMLCanvasElement.prototype.getBoundingClientRect = () => ({
+    left: 0, top: 0, right: 200, bottom: 200, width: 200, height: 200, x: 0, y: 0,
+  });
+  const teamSel = target.querySelector('#heat-team');
+  teamSel.value = 'ct';
+  teamSel.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
+  click(target.querySelector('.heat-generate'));
+  for (let i = 0; i < 10; i++) {
+    await sleep(10);
+    flushSync();
+  }
+  const canvas = target.querySelector('canvas.heat-canvas');
+  const press = (type) => canvas.dispatchEvent(new dom.window.MouseEvent(type, { bubbles: true, clientX: 60, clientY: 60 }));
+  press('pointerdown');
+  press('pointerup');
+  await sleep(500);
+  flushSync();
+  const hash = navs[navs.length - 1] || '';
+  const q = new URLSearchParams(hash.split('?')[1] || '');
+  check('the drill navigates to the replay', hash.includes('/replay/7'), hash);
+  check('the drill carries the CT roster as the players list', q.get('players') === '76561198000000001', hash);
+  check('the drill keeps the single-player key absent for All players', q.get('player') === null, hash);
+  // All teams: a fresh raster with no team list drills without the players key.
+  teamSel.value = '';
+  teamSel.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
+  click(target.querySelector('.heat-generate'));
+  for (let i = 0; i < 10; i++) {
+    await sleep(10);
+    flushSync();
+  }
+  press('pointerdown');
+  press('pointerup');
+  await sleep(500);
+  flushSync();
+  const allHash = navs[navs.length - 1] || '';
+  const aq = new URLSearchParams(allHash.split('?')[1] || '');
+  check('All teams drill carries no players list', allHash.includes('/replay/7') && aq.get('players') === null, allHash);
+}
+
 console.log('D. the panel navigates through the read API only');
-check('no navigation happened on mount or generate', navs.length === 0, String(navs.length));
+check('no navigation happened on mount or generate', navsBeforeDrill === 0, String(navsBeforeDrill));
 
 viewstate.resetViewState();
 check('no uncaught error or rejection', errors.length === 0, errors.map(String).join(' | '));

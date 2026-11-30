@@ -331,10 +331,12 @@
     // The generating settings, captured WITH the payload below (the same
     // live values the fetch sends) so `gen` always describes exactly the
     // raster that lands — never a control the user touched mid-flight.
-    const genSel = { kind, player, team, roundFrom, roundTo };
     // The team filter's population: every roster row (bots too) on the
     // chosen FINAL side. Absent when no team is picked (the wire omits it).
     const teamIds = finalTeam ? roster.filter((p) => p.side === finalTeam).map((p) => p.steamId) : undefined;
+    // steamIds rides the generating snapshot too: the region drill reads
+    // the SAME team population the raster was fetched for (onRegion).
+    const genSel = { kind, player, team, roundFrom, roundTo, steamIds: teamIds };
     try {
       // The pack's own z band for the selected floor — half-open
       // [zMin, zMax), the convention layerIndexForZ applies
@@ -459,11 +461,16 @@
     // side-AT-ROUND (its old "Team" label was the misnomer — relabelled),
     // so it mirrors into the filter's `side` key; the `team` (identity)
     // key never rides this selector — identity is not a heatmap setting.
+    // The team list (src.steamIds: the raster's FINAL-side roster) rides
+    // the same way: with a Team set the drill is the team's population,
+    // ANDed with the player selector exactly as the raster is; All teams
+    // leaves it absent (the single-player shape).
     const filter = heatRegionFilter(src.kind, {
       player: src.player,
       side: src.team,
       roundFrom: src.roundFrom,
       roundTo: src.roundTo,
+      steamIds: src.steamIds,
     });
     // KD IS SIGNED — the emitted VALUE picks the endpoint the arrival
     // asks for (the clicked cell's own value for a bare press, the drag's
