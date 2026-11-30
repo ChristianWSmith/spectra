@@ -295,6 +295,13 @@ const sleep = async (ms = 30) => {
   await new Promise((r) => setTimeout(r, ms));
   await compileIdle();
 };
+// jsdom ships no ResizeObserver: the charts' EChart binds one on mount.
+globalThis.ResizeObserver = class {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+};
+
 const settle = async (rounds = 12) => {
   for (let i = 0; i < rounds; i++) {
     await sleep(25);
@@ -473,15 +480,29 @@ for (const h of root.querySelectorAll('.util-round-head')) if (h.getAttribute('a
 await settle(6);
 check('all rounds, expanded, shows all five throws', root.querySelectorAll('.util-nade').length === 5, String(root.querySelectorAll('.util-nade').length));
 
-// The damage and blind charts: one bar per round, the legend's maxima.
-const legends = [...root.querySelectorAll('.util-legend .muted')].map((el) => text(el));
-check('the damage chart: the largest team total is 45 damage',
-  legends.some((t) => t === 'axis max 45 damage (tallest team-round) · bars: per-round team totals'), legends.join(' || '));
-check('the blind chart: the largest team total is 2.5s',
-  legends.some((t) => t === 'axis max 2.5s blind time (tallest team-round) · bars: per-round team totals'), legends.join(' || '));
-check('both charts show; bars for the three rounds with damage or blind time',
-  root.querySelectorAll('.util-card-damage .util-bar').length === 2 * 3 && root.querySelectorAll('.util-card-blind .util-bar').length === 2 * 3,
-  `${root.querySelectorAll('.util-card-damage .util-bar').length}/${root.querySelectorAll('.util-card-blind .util-bar').length}`);
+// The damage and blind charts are EChart: their per-round totals are read through the chart's
+// "View as table" control (the bars themselves are drawn by ECharts, with no per-bar DOM).
+const openTable = (card) => {
+  const btn = card?.querySelector('.table-toggle');
+  if (btn && btn.getAttribute('aria-expanded') !== 'true') click(btn);
+};
+const chartTable = (card) => {
+  if (!card) return { cells: [], rows: 0 };
+  const trs = [...card.querySelectorAll('table.values tbody tr')];
+  return { cells: trs.flatMap((tr) => [...tr.querySelectorAll('td')].map((td) => text(td))), rows: trs.length };
+};
+openTable(root.querySelector('.util-card-damage'));
+openTable(root.querySelector('.util-card-blind'));
+await settle(6);
+const dmgTable = chartTable(root.querySelector('.util-card-damage'));
+const blindTable = chartTable(root.querySelector('.util-card-blind'));
+check('the damage chart: the largest team total is 45 damage', dmgTable.cells.includes('45 damage'), dmgTable.cells.join(' | '));
+check('the blind chart: the largest team total is 2.5s', blindTable.cells.includes('2.5s blind time'), blindTable.cells.join(' | '));
+check('both charts show; a row per round of the match, for the three rounds with damage or blind time',
+  dmgTable.rows >= 3 && blindTable.rows >= 3, `${dmgTable.rows}/${blindTable.rows}`);
+// Owner 2026-11-30: no helper text under the charts; the legend is the only text left there.
+check('the damage legend has no helper text (no axis-max line)',
+  !root.querySelector('.util-card-damage .util-legend .muted'));
 
 // --- E. the kind filter narrows the log and the damage bars ------------------------------------
 console.log('E. filters');
