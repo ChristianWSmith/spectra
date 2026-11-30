@@ -306,6 +306,7 @@ export { DEFAULT_CARDS, composedSequence, inSequence, isRawId, rawItems } from '
 export { liveMetricState, metricPresentation, metricStateTitle } from './metricstate.js';
 export { liveMetrics } from './metricslive.svelte.js';
 export { economySource } from './economysource.svelte.js';
+export { iconURL, loadIconManifest } from './replay/icons.js';
 export { fmtBytes, fmtDate, fmtDuration, fmtMetric, fmtPatch, fmtPercent, plural } from './fmt.js';
 export { CONTROL_SELECTOR, openRow } from './keys.js';
 export { HEAT_CORE_KINDS, HEAT_GRENADE_DET_KINDS, HEAT_GRENADE_THROW_KINDS, heatKindLabel, heatRegionFilter, heatRegionTakesBBox } from './heatkinds.js';

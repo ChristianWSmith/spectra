@@ -190,6 +190,8 @@ export const BUILTIN_HELPERS = Object.freeze({
     metricStateTitle: 'from metricstate.js',
     liveMetrics: 'from metricslive.svelte.js',
     economySource: 'from economysource.svelte.js',
+    loadIconManifest: 'the equipment and map icon manifest (one fetch per page load; resolves to an empty manifest when icons are not extracted)',
+    iconURL: 'the icon URL for a canonical equipment name from a loaded manifest, or null (show the text instead)',
     fmtBytes: 'from fmt.js',
     fmtDate: 'from fmt.js',
     fmtDuration: 'from fmt.js',
