@@ -1474,8 +1474,11 @@ console.log('N. the split tables render the five-state cells — fresh numbers b
   invalidate();
   const target = document.createElement('div');
   document.body.appendChild(target);
-  mount(profileMod.default, { target, props: { steamId: '76561198000000001', nav: () => {}, query: { tab: 'rounds' } } });
+  mount(profileMod.default, { target, props: { steamId: '76561198000000001', nav: () => {}, query: { tab: 'playstyle' } } });
   await sleep(140);
+  // R-G: Sides is a Playstyle sub-tab (Style is the first one shown).
+  [...target.querySelectorAll('[role="tab"]')].find((b) => b.textContent.trim() === 'Sides')?.click();
+  await sleep(60);
 
   const combatTarget = document.createElement('div');
   document.body.appendChild(combatTarget);

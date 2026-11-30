@@ -14,7 +14,14 @@
 
   let { spectra, tab = 'overview', onTab = null, scope = null, onScope = null } = $props();
 
+  // The sub-tabs of a tab that holds more than one panel (R-SUB). Playstyle holds three panels
+  // (Style, Sides, Economy), so each is a sub-tab of one panel.
   const SUBS = {
+    playstyle: [
+      { id: 'style', label: S.profilePanels.styleHeading },
+      { id: 'sides', label: S.profiles.sidesHeading },
+      { id: 'economy', label: S.economy.panelEconomy },
+    ],
     combat: [
       { id: 'aim', label: S.profiles.aimHeading },
       { id: 'weapons', label: S.profiles.weaponsPrefix.trim() },
@@ -28,6 +35,8 @@
       { id: 'records', label: S.profilePanels.recordsHeading },
     ],
   };
+
+  const TAB_NAMES = { combat: S.profiles.tabCombat, playstyle: S.profiles.tabPlaystyle, matches: S.profiles.tabMatches };
 
   // The sub-tab choice, keyed by the tab it was made on: a choice made on another tab
   // does not apply here, so the first sub-tab shows again when the tab changes.
@@ -43,13 +52,17 @@
 {#if tab === 'overview'}
   <spectra.Child name="profile-career" props={{ onTab }} />
   <spectra.Child name="profile-trend" props={{ scope, onScope }} />
-{:else if tab === 'playstyle'}
-  <spectra.Child name="profile-style" />
 {:else if tab === 'others'}
   <spectra.Child name="profile-teammates" />
-{:else if tab === 'combat' || tab === 'matches'}
-  <SubTabs label={tab === 'combat' ? S.profiles.tabCombat : S.profiles.tabMatches} items={subItems} selected={current?.id} onselect={pickSub} />
-  {#if current?.id === 'aim'}
+{:else if subItems.length}
+  <SubTabs label={TAB_NAMES[tab]} items={subItems} selected={current?.id} onselect={pickSub} />
+  {#if current?.id === 'style'}
+    <spectra.Child name="profile-style" />
+  {:else if current?.id === 'sides'}
+    <spectra.Child name="profile-sides" />
+  {:else if current?.id === 'economy'}
+    <spectra.Child name="profile-economy" />
+  {:else if current?.id === 'aim'}
     <spectra.Child name="profile-aim" />
   {:else if current?.id === 'weapons'}
     <spectra.Child name="profile-weapons" />
