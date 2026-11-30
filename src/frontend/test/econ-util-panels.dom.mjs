@@ -410,11 +410,11 @@ check('a round’s watch button opens the replay at its start with the round spa
   navCalls.at(-1) === '/replay/9?tick=1000&loop=1000,1900&back=match/9/economy', navCalls.at(-1));
 
 // The card drill: the first pistol round's card watches round 1.
-click(cardBy('Pistol → next round'));
+click(cardBy('Force and pistol'));
 check('a card drills to its round: the first decided pistol round',
   navCalls.at(-1) === '/replay/9?tick=1000&loop=1000,1900&back=match/9/economy', navCalls.at(-1));
-click(cardBy('Lost equipment'));
-check('the lost-equipment card drills to the round that lost the most equipment (round 3)',
+click(cardBy('Team lost equipment'));
+check('the team lost-equipment card drills to the round that lost the most equipment (round 3)',
   navCalls.at(-1) === '/replay/9?tick=3000&loop=3000,3900&back=match/9/economy', navCalls.at(-1));
 
 // The why chip expands the explanation row.
