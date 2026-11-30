@@ -179,6 +179,8 @@ export const match = {
   // CR3-081: accuracy and head accuracy within the encounter windows (the Encounters view).
   aimSpottedAccuracy: 'Spotted accuracy %',
   aimSpottedHeadAccuracy: 'Spotted head accuracy %',
+  // CR3-081: the head accuracy moved to the last column of the Weapons table.
+  aimHeadAccuracy: 'Head accuracy %',
   aimWeaponHeading: 'Time by weapon',
   // The weapon-type groups of a player's weapons (CR-081): the group headings.
   weaponTypePistol: 'Pistols',

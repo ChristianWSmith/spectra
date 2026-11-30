@@ -45,7 +45,12 @@
     { metric: 'match_weapon_accuracy', label: S.combat.thWeaponAccuracy, short: S.combat.thWeaponAccuracy, format: 'percent', mark: 'higher', rate: true },
     { metric: 'match_aim_ttd_ms_by_weapon', summary: 'match_aim_ttd_ms', label: S.match.aimTtd, short: S.match.aimTtdShort, format: 'int', mark: 'lower' },
     { metric: 'match_aim_ttk_ms_by_weapon', summary: 'match_aim_ttk_ms', label: S.match.aimTtk, short: S.match.aimTtkShort, format: 'int', mark: 'lower' },
+    // CR3-081: the match head accuracy, moved here from the Encounters table. A match-scope value with no per-weapon
+    // rows: its summary cell is the player's value, and its weapon rows are blank.
+    { metric: 'match_aim_head_accuracy', summary: 'match_aim_head_accuracy', summaryOnly: true, label: S.match.aimHeadAccuracy, short: S.match.aimHeadAccuracy, format: 'percent', mark: 'higher' },
   ];
+  // The per-weapon columns (those with a by-weapon read); the summary-only columns carry no read of their own.
+  const DIM_COLUMNS = WEAPON_COLUMNS.filter((c) => !c.summaryOnly);
   // The count columns sum to the player's summary; the rate columns are the ratio of the totals they are built from.
   const COUNT_METRICS = new Set(['match_weapon_kills', 'match_weapon_headshots', 'match_weapon_damage', 'match_weapon_shots', 'match_weapon_hits']);
   const RATE_PARTS = {
@@ -63,7 +68,7 @@
 
   async function load(matchId) {
     if (matchId == null) return null;
-    const names = COLUMNS.map((c) => c.metric);
+    const names = [...COLUMNS, ...WEAPON_COLUMNS.filter((c) => c.summaryOnly)].map((c) => c.metric);
     const [roster, teamRows, switchRows, ...units] = await Promise.all([
       ...readFrameBase(spectra),
       ...names.map((n) => readUnit(spectra, n)),
@@ -74,8 +79,8 @@
     const rank = (s) => (s in SIDE_RANK ? SIDE_RANK[s] : 2);
     players.sort((a, b) => rank(a.side) - rank(b.side) || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
     // The per-weapon metrics, read once each: the weapon columns (the dim is the weapon).
-    const weaponUnits = await Promise.all(WEAPON_COLUMNS.map((c) => readDimUnit(spectra, c.metric)));
-    const byWeapon = new Map(WEAPON_COLUMNS.map((c, i) => [c.metric, weaponUnits[i]]));
+    const weaponUnits = await Promise.all(DIM_COLUMNS.map((c) => readDimUnit(spectra, c.metric)));
+    const byWeapon = new Map(DIM_COLUMNS.map((c, i) => [c.metric, weaponUnits[i]]));
     // Each player's weapons: every weapon any weapon column carries for that player, in name order.
     const weaponsOf = new Map();
     for (const u of weaponUnits) {
@@ -118,7 +123,7 @@
   const bestByMetric = $derived.by(() => {
     const out = new Map();
     if (!data) return out;
-    for (const c of COLUMNS) {
+    for (const c of [...COLUMNS, ...WEAPON_COLUMNS.filter((w) => w.summaryOnly)]) {
       if (!c.mark) continue;
       const u = data.byMetric.get(c.metric);
       const vals = data.players.map((p) => cellValue(u, p.steam)).filter((v) => Number.isFinite(v));
@@ -136,7 +141,7 @@
   const bestByWeapon = $derived.by(() => {
     const out = new Map();
     if (!data) return out;
-    for (const c of WEAPON_COLUMNS) {
+    for (const c of DIM_COLUMNS) {
       const u = data.byWeapon.get(c.metric);
       if (u.state !== 'fresh') continue;
       for (const r of u.rows) {
@@ -168,7 +173,7 @@
   // with only blanks and zeros for the player (no shots, no kills, no time) is left out of the expansion; a
   // row with any real number stays. The summary totals are unaffected (a zero adds nothing).
   const hasActivity = (steam, weapon) =>
-    WEAPON_COLUMNS.some((c) => {
+    DIM_COLUMNS.some((c) => {
       const v = dimVal(c.metric, steam, weapon);
       return v !== null && v !== 0;
     });
@@ -236,7 +241,7 @@
             <tr>
               <th scope="col">{S.match.colName}</th>
               {#each WEAPON_COLUMNS as c (c.metric)}
-                <th scope="col" class="num" aria-label={c.label} title={headerTitle(c.label, c.metric, data.byWeapon.get(c.metric))}>{c.short}</th>
+                <th scope="col" class="num" aria-label={c.label} title={headerTitle(c.label, c.metric, c.summaryOnly ? data.byMetric.get(c.metric) : data.byWeapon.get(c.metric))}>{c.short}</th>
               {/each}
             </tr>
           </thead>
@@ -281,15 +286,19 @@
                       <tr class="weapon-row">
                         <td class="weapon-cell">{w}</td>
                         {#each WEAPON_COLUMNS as c (c.metric)}
-                          {@const u = data.byWeapon.get(c.metric)}
-                          {@const best = isBestWeapon(c.metric, w, p.steam)}
-                          <MetricTd
-                            pres={dimPres(u, p.steam, w)}
-                            format={(v) => fmtMetric(v, c.format)}
-                            words={STATE_WORD}
-                            title={u.error || (best ? S.match.scoreBest : '')}
-                            cls={best ? 'best' : ''}
-                          />
+                          {#if c.summaryOnly}
+                            <td class="num"></td>
+                          {:else}
+                            {@const u = data.byWeapon.get(c.metric)}
+                            {@const best = isBestWeapon(c.metric, w, p.steam)}
+                            <MetricTd
+                              pres={dimPres(u, p.steam, w)}
+                              format={(v) => fmtMetric(v, c.format)}
+                              words={STATE_WORD}
+                              title={u.error || (best ? S.match.scoreBest : '')}
+                              cls={best ? 'best' : ''}
+                            />
+                          {/if}
                         {/each}
                       </tr>
                     {/each}
