@@ -105,7 +105,6 @@ export const economy = {
   curveAriaNetWorth: "net worth",
   colCtDeaths: "CT Deaths",
   colTDeaths: "T Deaths",
-  panelEconomy: "Economy",
   colCtLoss: "Loss CT",
   cellRound: "Round ",
   colRounds: "Rounds",
