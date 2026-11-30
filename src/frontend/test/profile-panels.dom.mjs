@@ -806,69 +806,43 @@ console.log('K2. clutch situation list: one row per fetched clutch; no clutches 
 }
 
 // L. utility (P7): the grouped career values of the context's player, each in its format.
-console.log('L. utility (P7): grouped career values, own format, the dash for a missing row');
+console.log('L. utility (P7): grouped career values as cards, own format, the dash for a missing row, all time');
 {
   const m = await mountComponent(panels['profile-utility'], ctx(A));
   await new Promise((r) => setTimeout(r, 0));
-  const table = m.target.querySelector('table');
-  const groups = [...table.querySelectorAll('th[scope="colgroup"]')].map(text);
+  const groups = [...m.target.querySelectorAll('section.prof-utility-group h3')].map(text);
   check('utility: the four groups in DESIGN order, labelled from the catalog', JSON.stringify(groups) === JSON.stringify(['Effect', 'Cost to team', 'Waste', 'Thrown']), JSON.stringify(groups));
-  const rows = [...table.querySelectorAll('tbody tr')].filter((tr) => tr.querySelector('td')).map((tr) => [...tr.children].map(text));
+  const rows = cardsOf(m.target);
   check(
-    'utility rows: each value in its own format; a missing or NULL row is the dash; a real zero shows 0; no live delta reads no baseline yet',
+    'utility cards: each value in its own format; a missing or NULL row is the dash; a real zero shows 0',
     JSON.stringify(rows) === JSON.stringify([
-      ['Flashes thrown', '40', 'no baseline yet'],
-      ['Flash success rate', '50%', 'no baseline yet'],
-      ['Enemies blinded per flash', '1.50', 'no baseline yet'],
-      ['Enemy blind time per flash', '0.75', 'no baseline yet'],
-      ['Flash assists', '—', 'no baseline yet'],
-      ['Blind kills', '2', 'no baseline yet'],
-      ['Utility damage per round', '—', 'no baseline yet'],
-      ['HE damage per HE', '12.5', 'no baseline yet'],
-      ['Self-flashes', '0', 'no baseline yet'],
-      ['Unused utility per round', '$3', 'no baseline yet'],
-      ['Smokes thrown', '12', 'no baseline yet'],
-      ['HE thrown', '—', 'no baseline yet'],
-      ['Molotovs and incendiaries thrown', '6', 'no baseline yet'],
-      ['Decoys thrown', '9', 'no baseline yet'],
+      ['Flashes thrown', '40'],
+      ['Flash success rate', '50%'],
+      ['Enemies blinded per flash', '1.50'],
+      ['Enemy blind time per flash', '0.75'],
+      ['Flash assists', '—'],
+      ['Blind kills', '2'],
+      ['Utility damage per round', '—'],
+      ['HE damage per HE', '12.5'],
+      ['Self-flashes', '0'],
+      ['Unused utility per round', '$3'],
+      ['Smokes thrown', '12'],
+      ['HE thrown', '—'],
+      ['Molotovs and incendiaries thrown', '6'],
+      ['Decoys thrown', '9'],
     ]),
     JSON.stringify(rows),
   );
+  check('utility is all time: no baseline column, no baseline text', !/baseline/i.test(text(m.target)) && text(m.target).includes('All time'), text(m.target).slice(0, 120));
   m.cleanup();
 }
 {
   const m = await mountComponent(panels['profile-utility'], ctx(B));
   await new Promise((r) => setTimeout(r, 0));
-  const rows = [...m.target.querySelectorAll('tbody tr')].filter((tr) => tr.querySelector('td')).map((tr) => [...tr.children].map(text));
+  const rows = cardsOf(m.target);
   const flashes = rows.find((r) => r[0] === 'Flashes thrown');
   check('utility for another player: their own flashes thrown, and no value of A', flashes && flashes[1] === '99' && rows.filter((r) => r[1] !== '—').length === 1, JSON.stringify(rows));
   m.cleanup();
-}
-
-// M. utility baselines (P7): the fetched window-minus-baseline values of the utility rows, signed
-// in each row's format and coloured by its direction; a row with no delta reads "no baseline yet".
-console.log('M. utility baselines: fetched deltas in the baseline column, signed, coloured by direction');
-{
-  const prev = bindings.ProfileService.GetProfileScope;
-  bindings.ProfileService.GetProfileScope = () =>
-    Promise.resolve({ window: { matches: 1, winRate: null }, baseline: { matches: 1, winRate: null }, winRateDelta: null, cellDeltas: { career_flash_success_rate: 0.8, career_enemies_blinded_per_flash: 1.6, career_enemy_blind_time_per_flash: 6.108, career_utility_damage_per_round: 0, career_flash_assists: -1, career_blind_kills: 0, career_self_flashes: 0 } });
-  invalidate();
-  const m = await mountComponent(panels['profile-utility'], ctx(A));
-  await new Promise((r) => setTimeout(r, 0));
-  const table = m.target.querySelector('table');
-  const rows = [...table.querySelectorAll('tbody tr')].filter((tr) => tr.querySelector('td')).map((tr) => tr.children[tr.children.length - 1]);
-  const at = (title) => rows[[...table.querySelectorAll('tbody tr')].filter((tr) => tr.querySelector('td')).findIndex((tr) => tr.children[0].textContent === title)];
-  check('flash success rate baseline: +80 pts, favourable', text(at('Flash success rate')) === '+80 pts' && !!at('Flash success rate').querySelector('.cmp-good'), text(at('Flash success rate')));
-  check('enemies blinded per flash baseline: +1.60, favourable', text(at('Enemies blinded per flash')) === '+1.60' && !!at('Enemies blinded per flash').querySelector('.cmp-good'), text(at('Enemies blinded per flash')));
-  check('enemy blind time per flash baseline: +6.11 (two decimals)', text(at('Enemy blind time per flash')) === '+6.11', text(at('Enemy blind time per flash')));
-  check('flash assists baseline: -1, unfavourable (higher is better)', text(at('Flash assists')) === '-1' && !!at('Flash assists').querySelector('.cmp-bad'), text(at('Flash assists')));
-  check('utility damage per round: a zero delta reads 0.0 with no colour', text(at('Utility damage per round')) === '0.0' && !at('Utility damage per round').querySelector('span[class^="cmp-"]'), text(at('Utility damage per round')));
-  check('blind kills: a zero delta reads 0 with no colour', text(at('Blind kills')) === '0' && !at('Blind kills').querySelector('span[class^="cmp-"]'), text(at('Blind kills')));
-  check('a row with no delta (HE damage per HE) reads no baseline yet', text(at('HE damage per HE')) === 'no baseline yet', text(at('HE damage per HE')));
-  check('a thrown count (no P7 delta) reads no baseline yet', text(at('Smokes thrown')) === 'no baseline yet', text(at('Smokes thrown')));
-  m.cleanup();
-  bindings.ProfileService.GetProfileScope = prev;
-  invalidate();
 }
 
 // S. style (P3): the frequencies per round and the shares of a stated total, in their own formats.
