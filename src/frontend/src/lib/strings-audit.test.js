@@ -188,6 +188,7 @@ const HINT_KEYS = {
   'economy.cardGapDoc': 'a card formula tooltip — the economy card’s definition on hover',
   'economy.cardLostDoc': 'a card formula tooltip — the economy card’s definition on hover',
   'economy.cardTeamLostDoc': 'a card formula tooltip — the economy card’s definition on hover',
+  'economy.cardPairDoc': 'a card formula tooltip — the economy card’s definition on hover',
   'heatmaps.noEventRows': 'an in-panel footnote explaining why a click opened no replay',
   'library.refUserCommands': 'a reference footnote under the Explorer’s message list — explains a count',
   'library.refVoiceData': 'a reference footnote under the Explorer’s message list — explains a count',

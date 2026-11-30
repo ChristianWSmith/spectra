@@ -4,7 +4,7 @@
   import { SQL_ROSTER, SQL_SWITCHES, STATE_WORD, readUnit, cellText, kdaText } from 'spectra/helpers';
   import { isSteam } from 'spectra/helpers';
   import { LoadBox } from 'spectra/helpers';
-  import { SQL_TEAMS, namesOf, rosterOf, cellValue, sortRows, fmtMetric, DASH } from 'spectra/helpers';
+  import { SQL_TEAMS, namesOf, rosterOf, cellValue, sortRows, fmtMetric, DASH, matchTab } from 'spectra/helpers';
 
   // Match overview cards: the five identity metrics of the match, one card
   // each, in their default order (top fragger, best ADR, most util, entry
@@ -27,8 +27,9 @@
   // only orders, groups, pages and formats them.
   const TEAM_ROWS = [
     { metric: 'team_rounds_won', label: S.match.summaryRoundsWon, format: 'int' },
-    { metric: 'team_pistol_won', label: S.match.summaryPistolWon, format: 'int' },
-    { metric: 'team_force_win_rate', label: S.match.summaryForceWin, format: 'percent' },
+    // Force and pistol are one line each and link to the Economy tab, where their paired card sits (MA-13).
+    { metric: 'team_pistol_won', label: S.match.summaryPistolWon, format: 'int', tab: 'economy' },
+    { metric: 'team_force_win_rate', label: S.match.summaryForceWin, format: 'percent', tab: 'economy' },
     { metric: 'team_eco_force_win_rate', label: S.match.summaryEcoForceWin, format: 'percent' },
     { metric: 'team_clutch_wins', label: S.match.summaryClutchWins, format: 'int' },
     { metric: 'team_clutch_situations', label: S.match.summaryClutchSituations, format: 'int' },
@@ -146,6 +147,7 @@
     const teams = TEAM_ROWS.map((r, i) => ({
       key: r.metric,
       label: r.label,
+      href: r.tab ? '#/' + matchTab(matchId, r.tab) : null,
       one: cellText(teamUnits[i], 'ct', r.format),
       two: cellText(teamUnits[i], 't', r.format),
     }));
@@ -285,7 +287,7 @@
         <tbody>
           {#each summary.teams as row (row.key)}
             <tr>
-              <th scope="row">{row.label}</th>
+              <th scope="row">{#if row.href}<a href={row.href}>{row.label}</a>{:else}{row.label}{/if}</th>
               <td>{row.one}</td>
               <td>{row.two}</td>
             </tr>
