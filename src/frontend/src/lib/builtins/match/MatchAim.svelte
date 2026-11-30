@@ -28,8 +28,8 @@
     { metric: 'match_aim_ttfs_ms', label: S.match.aimTtfs, short: S.match.aimTtfsShort, format: 'int', mark: 'lower' },
     { metric: 'match_aim_crosshair_median_deg', label: S.match.aimCrosshair, short: S.match.aimCrosshairShort, format: 'float1', mark: 'lower' },
     { metric: 'match_aim_spray_accuracy', label: S.match.aimSpray, short: S.match.aimSpray, format: 'percent', mark: 'higher' },
-    { metric: 'match_aim_accuracy', label: S.match.aimAccuracy, short: S.match.aimAccuracy, format: 'percent', mark: 'higher' },
-    { metric: 'match_aim_head_accuracy', label: S.match.aimHeadAccuracy, short: S.match.aimHeadAccuracy, format: 'percent', mark: 'higher' },
+    { metric: 'match_aim_spotted_accuracy', label: S.match.aimSpottedAccuracy, short: S.match.aimSpottedAccuracy, format: 'percent', mark: 'higher' },
+    { metric: 'match_aim_spotted_head_accuracy', label: S.match.aimSpottedHeadAccuracy, short: S.match.aimSpottedHeadAccuracy, format: 'percent', mark: 'higher' },
   ];
   // The weapon columns (the merged Weapons tab, CR3-070): the per-weapon hit and damage columns, each a
   // match-scope metric partitioned by weapon (the dim), then the per-weapon time columns. A time column's

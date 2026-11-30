@@ -176,8 +176,9 @@ export const match = {
   aimSubEncounters: 'Encounters',
   aimSubWeapons: 'Weapons',
   aimSpray: 'Spray accuracy %',
-  aimAccuracy: 'Accuracy %',
-  aimHeadAccuracy: 'Head accuracy %',
+  // CR3-081: accuracy and head accuracy within the encounter windows (the Encounters view).
+  aimSpottedAccuracy: 'Spotted accuracy %',
+  aimSpottedHeadAccuracy: 'Spotted head accuracy %',
   aimWeaponHeading: 'Time by weapon',
   // The weapon-type groups of a player's weapons (CR-081): the group headings.
   weaponTypePistol: 'Pistols',
