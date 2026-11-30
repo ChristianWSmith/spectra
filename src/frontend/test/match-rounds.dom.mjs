@@ -251,7 +251,18 @@ const DETAIL_DEFS = [
   ['raw_round_kills_total', 'Formula: count(kill events of the round).'],
   ['raw_round_side_money_mean', 'Formula: money_sampled_sum / money_samples per side per round, the mean sampled money per player.'],
 ].map(([name, doc], i) => ({ id: 103 + i, name, doc, scope: 'match' }));
-const CATALOG = [...FLOW_DEFS, ...DETAIL_DEFS];
+// The stored team values of the Rounds tab's team blocks (match 7): the bomb plants and defuses per team
+// (ct = Alpha Squad, t = team_Charlie). Each is shown as stored, not summed from the round rows.
+const TEAM_DEFS = [
+  ['team_bomb_plants', 'Formula: count(events WHERE kind = bomb_plant, attacker on that side) — addressed per team'],
+  ['team_bomb_defuses', 'Formula: count(events WHERE kind = bomb_defuse, attacker on that side) — addressed per team'],
+].map(([name, doc], i) => ({ id: 110 + i, name, doc, scope: 'match' }));
+const TEAM_STORED = { team_bomb_plants: { ct: 1, t: 2 }, team_bomb_defuses: { ct: 1, t: 0 } };
+const teamValues = (ids) =>
+  TEAM_DEFS.filter((d) => ids.includes(d.id)).flatMap((d) =>
+    Object.entries(TEAM_STORED[d.name]).map(([subjectKey, value]) => ({ metricId: d.id, subjectKey, dim: '', value, valueKey: '' })),
+  );
+const CATALOG = [...FLOW_DEFS, ...TEAM_DEFS, ...DETAIL_DEFS];
 const FLOW_ID = (name) => FLOW_DEFS.find((d) => d.name === name).id;
 const flowValues = (ids) => {
   const out = [];
@@ -264,7 +275,7 @@ const flowValues = (ids) => {
 
 const reads = {
   listMetrics: async () => CATALOG,
-  getMetricValuesForMatch: async (matchId, ids) => (matchId === 7 ? flowValues(ids) : []),
+  getMetricValuesForMatch: async (matchId, ids) => (matchId === 7 ? [...flowValues(ids), ...teamValues(ids)] : []),
   getMetricValuesForPlayer: async () => [],
   // The round detail's metric reads (storedRead, a bind with a round): this fixture stores no round-grain values.
   getMetricValuesForRound: async () => [],
@@ -320,8 +331,9 @@ const mountPanel = async ({ source, context, props = {} }) => {
 
 const text = (el) => (el ? el.textContent.replace(/\s+/g, ' ').trim() : '');
 const tableRows = (root) =>
-  [...root.querySelectorAll('tbody tr')].map((tr) => [...tr.children].map((td) => text(td)));
-const rowsOf = (root) => [...root.querySelectorAll('tbody tr')];
+  [...root.querySelectorAll('table:not(.team-pair-table) tbody tr')].map((tr) => [...tr.children].map((td) => text(td)));
+// The rounds rows: every table's rows but the team pair blocks' (table.team-pair-table).
+const rowsOf = (root) => [...root.querySelectorAll('table:not(.team-pair-table) tbody tr')];
 const MATCH = { matchId: 7, steamId: null, round: null };
 const BACK = { back: 'match/7/rounds' };
 const rounds = (root) => rowsOf(root);
@@ -436,6 +448,21 @@ check('a NULL fact shows a dash',
   JSON.stringify(nullFacts) === JSON.stringify(['—', '—', '—', '—', '—']), JSON.stringify(nullFacts));
 root = await mountPanel({ source: panels.ROUNDS_SOURCE, context: { matchId: 8, steamId: null, round: null }, props: BACK });
 check('a match with no stored rounds shows no rows (match 8)', rowsOf(root).length === 0);
+
+// --- I2. the team bomb block (match 7): the stored plants and defuses per team, above the rounds table ---
+{
+  root = await mountPanel({ source: panels.ROUNDS_SOURCE, context: MATCH, props: BACK });
+  const bombTable = root.querySelector('section.team-bombs table.team-pair-table');
+  const bombHead = bombTable ? [...bombTable.querySelectorAll('thead th')].map((th) => text(th)) : [];
+  const bombRows = bombTable ? [...bombTable.querySelectorAll('tbody tr')].map((tr) => [...tr.children].map((c) => text(c))) : [];
+  check('team bombs: a block above the rounds table, headed Team, Bomb plants, Bomb defuses',
+    JSON.stringify(bombHead) === JSON.stringify(['Team', 'Bomb plants', 'Bomb defuses']) && !!root.querySelector('section.team-bombs h2'), JSON.stringify(bombHead));
+  check('team bombs: Alpha Squad 1 plant, 1 defuse; team_Charlie 2 plants, 0 defuses (the stored team values)',
+    JSON.stringify(bombRows) === JSON.stringify([['Alpha Squad', '1', '1'], ['team_Charlie', '2', '0']]), JSON.stringify(bombRows));
+  check('team bombs: each team name carries its team colour class (team-a, team-b)',
+    !!bombTable?.querySelector('tbody tr:first-child th.team-a') && !!bombTable?.querySelector('tbody tr:last-child th.team-b'),
+    bombTable?.innerHTML.slice(0, 160) || 'no table');
+}
 
 // --- J. the round flow (DESIGN 6.6) ---------------------------------------------------------------
 console.log('J. round flow (match 7)');
