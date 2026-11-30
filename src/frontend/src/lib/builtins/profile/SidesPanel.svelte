@@ -1,5 +1,5 @@
 <script>
-  import { fmt1, fmt2, fmtPercent, S } from 'spectra/helpers';
+  import { fmt1, fmt2, fmtInt, fmtPercent, S } from 'spectra/helpers';
   import { EmptyTableRow } from 'spectra/helpers';
   import { splitTable } from 'spectra/helpers';
   // CT / T breakdown (builtin profile panel): rounds, round win %, ADR, KAST %
@@ -41,7 +41,7 @@
         {@const c = (name) => cellFor(name, side)}
         <tr>
           <td><span class="chip side {side}">{side.toUpperCase()}</span></td>
-          {#each [['side_rounds', (v) => v], ['side_win_pct', fmtPercent], ['side_adr', fmt1], ['side_kast', fmtPercent], ['side_kd', fmt2]] as [name, fmt] (name)}
+          {#each [['side_rounds', fmtInt],['side_win_pct', fmtPercent], ['side_adr', fmt1], ['side_kast', fmtPercent], ['side_kd', fmt2]] as [name, fmt] (name)}
             {@const p = c(name)}
             <MetricTd pres={p} format={(v) => fmt(v)} chip={sweep.chip(defs.get(name))} />
           {/each}
