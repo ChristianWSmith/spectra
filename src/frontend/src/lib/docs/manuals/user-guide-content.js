@@ -163,7 +163,7 @@ instead.`,
     id: 'understanding-a-match',
     title: 'Understanding a match',
     blocks: `A match page opens from any Library row — or from the **Match** sidebar tab, which goes
-back to the last match you had open. It is a header, a round strip, and a row of tabs.
+back to the last match you had open. It is a header, a row of tabs, and the round strip at the top of the Rounds tab.
 
 # The header
 
@@ -175,7 +175,7 @@ when there are none it says *None — this demo imported cleanly.*
 
 # The round strip
 
-One cell per round under the header: tinted by the side that won, with an arrow pointing at the
+One cell per round, the first item on the Rounds tab, above its table: tinted by the side that won, with an arrow pointing at the
 team that won it (so the arrow follows the team across the halftime side switch), and separators
 at halftime, at the regulation/overtime boundary and every few overtime rounds. Click a cell to
 open that round.
@@ -188,15 +188,17 @@ profile from a tab, go back, and you land on that same tab again.
 
 **Overview** — the headline cards (**Top fragger**, **Best ADR**, **Most util**, **Entry
 opens** and **Most MVPs**; each card names that stat's leading player beside that player's
-stored value, and a card with no one to name shows no player) and both rosters with K/D/A and
-ADR: the Counter-Terrorist roster, then the Terrorist roster, then any player with no side on
-record. Clicking a card or a roster row opens the replay with the camera on that player;
-clicking a player's name opens their profile.
+stored value, and a card with no one to name shows no player), the team comparison beside the
+observations about it, and the top three players by plus-minus. The rosters with K/D/A and ADR
+are on the Scoreboard tab, under the scoreboard. Clicking a card opens the replay with the camera on
+that player; clicking a player's name opens their profile.
 
-**Scoreboard** — one row per human player (bots never appear here). The columns are name, team
-and score, then kills, deaths, damage, utility damage, MVPs, assists, ADR, KAST%, HS%, K/D, KDA,
-the multi-kill counts (2K to 5K), opening kills and opening deaths, trade kills and best streak.
-It opens sorted by kills, highest first. Click a header to sort on it. A newly clicked column becomes the
+**Scoreboard** — one row per human player (bots never appear here). Each team is a block under a
+header that names the team and its score. The columns are name and score, then the core set:
+kills, deaths, damage, MVPs, assists, ADR, KAST%, HS% and plus-minus. The **Columns** control
+above the table shows or hides the other metrics: K/D, KDA, utility damage, the multi-kill counts
+(2K to 5K), opening kills and opening deaths, trade kills and best streak. The rosters with K/D/A
+and ADR sit under the scoreboard. It opens sorted by kills, highest first. Click a header to sort on it. A newly clicked column becomes the
 main sort, and the columns you sorted on before break its ties; clicking the main column again reverses it. The
 list starts sorted by kills, highest first. A dash is a stat with no value for that player. A word such as
 *Calculating* or *Out of date* stands in for a value that is being worked out or is stale.
@@ -560,7 +562,7 @@ uses can't be deleted until that view stops using it; the message names the view
 **Use as my…** sets a view to one component. The menu lists **Match View** and **Profile View**, and marks the view the
 open component already shows. Choosing a view writes it. Choosing the view the component already shows removes it, and the
 view goes back to its default. **Match View** replaces the tabs below the match header, and **Profile View** replaces the
-profile's panels. The header, the warnings and the round strip stay where they are. A component you have not saved yet
+profile's panels. The header and the warnings stay where they are. A component you have not saved yet
 can't be used as a view; a built-in can.
 
 What a component can use, its \`spectra\` helpers and display pieces, is listed in [Component helpers](#component-helpers).`,

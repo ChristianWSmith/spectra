@@ -182,9 +182,6 @@ export const match = {
   summaryBombPlants: 'Bomb plants',
   summaryBombDefuses: 'Bomb defuses',
   summaryAdr: 'ADR',
-  summaryCardKills: 'K',
-  summaryCardDeaths: 'D',
-  summaryCardAssists: 'A',
   summaryCardZ: 'z-score',
   summaryMetricKpr: 'KPR',
   summaryMetricDpr: 'DPR',
@@ -212,6 +209,7 @@ export const match = {
   // The scoreboard's team blocks and filters (DESIGN 6.5). A filter only orders or hides fetched rows.
   scoreFiltersAria: 'Scoreboard filters',
   scoreSideLabel: 'Side',
+  scoreColumnsLabel: 'Columns',
   scoreSideBoth: 'Both sides',
   scoreSideT: 'T side',
   scoreSideCt: 'CT side',

@@ -294,6 +294,7 @@ export const BUILTIN_HELPERS = Object.freeze({
     Popover: 'a popover (a component)',
     HeatmapLayer: 'a heatmap layer (a component)',
     EChart: 'a chart over ECharts (a component)',
+    RoundStrip: 'the round progression strip, one cell per round (a component)',
     rate: 'a 0..1 fraction as an integer percent (one decimal below a denominator of 20)',
     ratio: 'K/D as a ratio with two decimals',
     perRound: 'a per-round value (KPR, DPR, APR) with two decimals',

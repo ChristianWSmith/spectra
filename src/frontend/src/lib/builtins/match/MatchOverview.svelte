@@ -134,18 +134,15 @@
       ...TEAM_ROWS.map((r) => readUnit(spectra, r.metric)),
       readUnit(spectra, 'plus_minus'),
       readUnit(spectra, 'adr'),
-      readUnit(spectra, 'kills'),
-      readUnit(spectra, 'deaths'),
-      readUnit(spectra, 'assists'),
       ...Z_METRICS.map((c) => readUnit(spectra, c.z)),
       ...Z_METRICS.map((c) => readUnit(spectra, c.metric)),
     ]);
     const names = namesOf(teamRows.rows, rosterOf(roster.rows));
     const teamUnits = units.slice(0, TEAM_ROWS.length);
     const obsUnits = await Promise.all(OBSERVATIONS.map((o) => readUnit(spectra, o.metric)));
-    const [plusMinus, adr, kills, deaths, assists] = units.slice(TEAM_ROWS.length, TEAM_ROWS.length + 5);
-    const zUnits = units.slice(TEAM_ROWS.length + 5, TEAM_ROWS.length + 5 + Z_METRICS.length);
-    const baseUnits = units.slice(TEAM_ROWS.length + 5 + Z_METRICS.length);
+    const [plusMinus, adr] = units.slice(TEAM_ROWS.length, TEAM_ROWS.length + 2);
+    const zUnits = units.slice(TEAM_ROWS.length + 2, TEAM_ROWS.length + 2 + Z_METRICS.length);
+    const baseUnits = units.slice(TEAM_ROWS.length + 2 + Z_METRICS.length);
     const teams = TEAM_ROWS.map((r, i) => ({
       key: r.metric,
       label: r.label,
@@ -175,10 +172,6 @@
         steam: p.steam,
         name: p.name,
         team: p.side === 'ct' ? names.ct || S.match.summaryTeam1 : names.t || S.match.summaryTeam2,
-        kills: cellText(kills, p.steam, 'int'),
-        deaths: cellText(deaths, p.steam, 'int'),
-        assists: cellText(assists, p.steam, 'int'),
-        adr: cellText(adr, p.steam, 'float1'),
         favs: sortRows(favs, [{ key: 'z', desc: true }], (k, f) => f[k]).slice(0, FAVOURABLE),
       };
     });
@@ -267,6 +260,9 @@
   </div>
   {#if summary}
     <div class="match-summary">
+      <!-- The team summary sits side by side: the observations on the left, the team table on the right. -->
+      <div class="match-summary-pair">
+      <div class="match-summary-block">
       {#if summary.observations.length}
         <h3 class="match-summary-head">{S.match.summaryObservationsHead}</h3>
         <ul class="match-summary-observations">
@@ -275,6 +271,8 @@
           {/each}
         </ul>
       {/if}
+      </div>
+      <div class="match-summary-block">
       <h3 class="match-summary-head">{S.match.summaryTeamsHead}</h3>
       <table class="match-summary-teams">
         <thead>
@@ -294,6 +292,8 @@
           {/each}
         </tbody>
       </table>
+      </div>
+      </div>
       <h3 class="match-summary-head">{S.match.summaryTopHead}</h3>
       {#if summary.top.length}
         <div class="match-summary-cards">
@@ -306,12 +306,6 @@
                   {p.name}
                 {/if}
                 <span class="match-summary-team">{p.team}</span>
-              </div>
-              <div class="match-summary-card-line">
-                <span class="match-summary-stat">{S.match.summaryCardKills} {p.kills}</span>
-                <span class="match-summary-stat">{S.match.summaryCardDeaths} {p.deaths}</span>
-                <span class="match-summary-stat">{S.match.summaryCardAssists} {p.assists}</span>
-                <span class="match-summary-stat">{S.match.summaryAdr} {p.adr}</span>
               </div>
               {#if p.favs.length}
                 <ul class="match-summary-favs">
@@ -363,6 +357,12 @@
     margin: 0.25rem 0 0;
     padding-left: 1.25rem;
   }
+  .match-summary-pair {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr));
+    gap: 0 1.5rem;
+    align-items: start;
+  }
   .match-summary-cards {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
@@ -381,7 +381,6 @@
     font-weight: normal;
     font-size: 0.85em;
   }
-  .match-summary-card-line,
   .match-summary-favs {
     margin: 0.25rem 0 0;
     padding: 0;

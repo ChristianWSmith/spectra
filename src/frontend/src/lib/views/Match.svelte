@@ -8,7 +8,6 @@
   import { fmtDuration, fmtInt, fmtPatch } from '../fmt.js';
   import { teamNames, teamStartClass } from '../teams.js';
   import { MATCH_TAB_SECTIONS, matchTabSlug } from '../router.js';
-  import RoundStrip from '../components/RoundStrip.svelte';
   import ComponentFrame from '../components/ComponentFrame.svelte';
   import SurfaceView from '../components/SurfaceView.svelte';
   // The tab bar and the tab set are one builtin component:
@@ -41,7 +40,23 @@
   // match, and nothing else. The tab set reads its own data from it, so the
   // view passes nothing else but the active tab and its select.
   const panelContext = $derived({ matchId: id });
-  const tabsProps = $derived({ tab, ontab: selectTab, expandRound: routeRound, warm });
+  // The round strip belongs to the Rounds tab (owner ruling R12): the tab set draws it there, from these fields.
+  const tabsProps = $derived({
+    tab,
+    ontab: selectTab,
+    expandRound: routeRound,
+    warm,
+    strip: match
+      ? {
+          rounds,
+          matchId: id,
+          teamAbove: teams.ct,
+          teamBelow: teams.t,
+          sideSwitches: match.sideSwitches || 0,
+          nav,
+        }
+      : null,
+  });
 
   // The header `?` targets the ACTIVE tab's guide section — the ONE
   // per-tab help button (Part 8's per-tab ruling): one button in the
@@ -391,15 +406,6 @@
         {/if}
       </div>
     {/if}
-
-    <RoundStrip
-      {rounds}
-      matchId={id}
-      teamAbove={teams.ct}
-      teamBelow={teams.t}
-      sideSwitches={match.sideSwitches || 0}
-      {nav}
-    />
 
     <!-- The Match view's area below the header: the placed component(s) when
          the user has used one as their view, else the default tab set. -->

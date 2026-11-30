@@ -223,6 +223,15 @@ console.log('B. the Rounds and Details tabs render their panels from the context
 root = await mountTabs({ context: M7, props: { tab: 'Rounds' } });
 check('the Rounds tab shows the rounds of its match (14 rows)', rowsOf(root).length === 14, String(rowsOf(root).length));
 check('the active tab is Rounds', text(root.querySelector('nav.tabs button.tab.active')) === 'Rounds');
+// The round strip (owner ruling R12): drawn on the Rounds tab only, as the first item in its pane.
+const STRIP = { rounds: [], matchId: 7, teamAbove: 'Alpha', teamBelow: 'Bravo', sideSwitches: 0, nav: () => {} };
+root = await mountTabs({ context: M7, props: { tab: 'Rounds', strip: STRIP } });
+const roundsPaneEl = root.querySelector('.tab-pane:not([style*="none"])');
+check('the round strip is the first item of the Rounds pane, below the tab bar',
+  root.querySelectorAll('.round-strip').length === 1 && !!roundsPaneEl && roundsPaneEl.firstElementChild?.querySelector('.round-strip') != null,
+  String(root.querySelectorAll('.round-strip').length));
+root = await mountTabs({ context: M7, props: { tab: 'Overview', strip: STRIP } });
+check('the round strip is not drawn on the Overview tab', root.querySelector('.round-strip') === null);
 
 // --- (d) the Details facts ----------------------------------------------------------------------------
 console.log('D. details: stored facts, voice and demo copy (matches 7 and 8)');

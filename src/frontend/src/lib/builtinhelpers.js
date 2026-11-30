@@ -39,3 +39,4 @@ export { default as ProfileLink } from './components/ProfileLink.svelte';
 export { default as Popover } from './components/Popover.svelte';
 export { default as HeatmapLayer } from './components/HeatmapLayer.svelte';
 export { default as EChart } from './components/EChart.svelte';
+export { default as RoundStrip } from './components/RoundStrip.svelte';
