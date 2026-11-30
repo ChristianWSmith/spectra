@@ -578,14 +578,14 @@ const toggleColumn = async (r, label, on) => {
   await settle(6);
 };
 check('the default columns, in the default order: name, score, the core metrics; no team column',
-  JSON.stringify(hs) === JSON.stringify(['Name', 'Score', 'K', 'D', 'DMG', 'MVPs', 'A', 'ADR', 'KAST%', 'HS%', '+/-']),
+  JSON.stringify(hs) === JSON.stringify(['Name', 'Player score', 'K', 'D', 'DMG', 'MVPs', 'A', 'ADR', 'KAST%', 'HS%', '+/-']),
   JSON.stringify(hs));
 let rows = tableRows(root);
 check('one row per human player in team blocks (CT, T, no side), kills first in a block, the bot left out',
   rows.map((r) => r[0]).join('|') === 'Alpha|Bravo|Charlie|Delta|Echo', rows.map((r) => r[0]).join('|'));
 const alpha = rows[0];
 check('Alpha row: score and the stored values',
-  alpha[hs.indexOf('Score')] === '31' && alpha[hs.indexOf('K')] === '20' && alpha[hs.indexOf('DMG')] === '1,800' && alpha[hs.indexOf('KAST%')] === '75%',
+  alpha[hs.indexOf('Player score')] === '31' && alpha[hs.indexOf('K')] === '20' && alpha[hs.indexOf('DMG')] === '1,800' && alpha[hs.indexOf('KAST%')] === '75%',
   JSON.stringify(alpha));
 check('the team is the block header, not a column: the T block is named by the synthesized team',
   [...root.querySelectorAll('tbody.team-block tr.team-head')].map((tr) => text(tr))[1].startsWith('team_Charlie'),
@@ -600,7 +600,7 @@ await toggleColumn(root, 'Trade', true);
 const hs2 = headers(root);
 rows = tableRows(root);
 check('the Columns control shows the metric it names, in its place in the order',
-  JSON.stringify(hs2) === JSON.stringify(['Name', 'Score', 'K', 'D', 'DMG', 'MVPs', 'A', 'ADR', 'KAST%', 'HS%', 'K/D', 'KDA', '+/-', '4K', 'Trade']),
+  JSON.stringify(hs2) === JSON.stringify(['Name', 'Player score', 'K', 'D', 'DMG', 'MVPs', 'A', 'ADR', 'KAST%', 'HS%', 'K/D', 'KDA', '+/-', '4K', 'Trade']),
   JSON.stringify(hs2));
 check('a shown column keeps its stored value: Alpha K/D and KDA', rows[0][hs2.indexOf('K/D')] === '2.00' && rows[0][hs2.indexOf('KDA')] === '2.30', JSON.stringify(rows[0]));
 check('a zero is shown as 0, not a dash (Alpha four_k)', rows[0][hs2.indexOf('4K')] === '0', rows[0][hs2.indexOf('4K')]);
@@ -609,7 +609,7 @@ await toggleColumn(root, 'K/D', false);
 await toggleColumn(root, 'KDA', false);
 await toggleColumn(root, '4K', false);
 await toggleColumn(root, 'Trade', false);
-check('unticking a column hides it again', JSON.stringify(headers(root)) === JSON.stringify(['Name', 'Score', 'K', 'D', 'DMG', 'MVPs', 'A', 'ADR', 'KAST%', 'HS%', '+/-']), JSON.stringify(headers(root)));
+check('unticking a column hides it again', JSON.stringify(headers(root)) === JSON.stringify(['Name', 'Player score', 'K', 'D', 'DMG', 'MVPs', 'A', 'ADR', 'KAST%', 'HS%', '+/-']), JSON.stringify(headers(root)));
 
 // --- D. sorting by a header ---------------------------------------------------------
 console.log('D. header sort');
@@ -1073,14 +1073,12 @@ check('pair share: the first team leads the rows and the columns, then the secon
 
 // --- N. the Overview observations: one sentence per stored team comparison, each linking to its tab ---
 console.log('N. overview observations (match 7)');
+// Rounds, eco and force, and clutches repeat team table rows, so only the metrics the table lacks are observed.
 const OBS_SENTENCES = [
-  'Alpha Squad won more rounds: 9 to 7.',
-  'team_Charlie had the higher eco and force win rate: 50% to 40%.',
   'Both teams took 3 opening kills.',
-  'team_Charlie won more clutches: 2 to 1.',
   'Alpha Squad made more flash assists: 2 to 1.',
 ];
-const OBS_HREFS = ['#/match/7/rounds', '#/match/7/economy', '#/match/7/openings', '#/match/7/trades', '#/match/7/utility'];
+const OBS_HREFS = ['#/match/7/openings', '#/match/7/utility'];
 const obsLinks = (r) => [...r.querySelectorAll('.match-summary-observations li a')];
 root = await mountPanel({ source: panels.OVERVIEW_SOURCE, context: MATCH, props: BACK });
 const obsList = obsLinks(root);
@@ -1109,7 +1107,7 @@ const noFlashT = {
 };
 root = await mountPanel({ source: panels.OVERVIEW_SOURCE, context: MATCH, props: BACK, reads: noFlashT });
 check('observations: a template with a missing stored value on one side is not shown; the rest are',
-  JSON.stringify(obsLinks(root).map((a) => a.getAttribute('href'))) === JSON.stringify(OBS_HREFS.slice(0, 4)),
+  JSON.stringify(obsLinks(root).map((a) => a.getAttribute('href'))) === JSON.stringify(OBS_HREFS.slice(0, 1)),
   JSON.stringify(obsLinks(root).map((a) => a.getAttribute('href'))));
 // No stored value for any template: no list and no heading.
 const OBS_METRICS = ['team_rounds_won', 'team_eco_force_win_rate', 'team_opening_kills', 'team_clutch_wins', 'team_flash_assists'];
