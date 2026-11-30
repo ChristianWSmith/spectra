@@ -361,6 +361,32 @@ check(
   !$('.util-card-damage .util-legend').querySelector('u, s, strike, del'),
 );
 
+console.log('M. the round strip (owner ruling R-F): one cell per round, under both charts, a click opens the round');
+const strip = $('.util-summary .round-strip');
+check('one round strip, inside the charts block', !!strip && $$('.round-strip').length === 1);
+check(
+  'one cell per counted round (13)',
+  strip ? strip.querySelectorAll('.round-cell').length === 13 : false,
+  String(strip ? strip.querySelectorAll('.round-cell').length : 'no strip'),
+);
+check(
+  'the strip sits under the blind-time chart, the last block of the charts',
+  !!strip && !!$('.util-card-blind') && !!($('.util-card-blind').compareDocumentPosition(strip) & 4),
+);
+check(
+  'both teams label the strip (above and below)',
+  !!$('.round-strip-team.above') && !!$('.round-strip-team.below') && $('.round-strip-team.above').textContent.trim() !== '',
+);
+globalThis.__nav = [];
+strip?.querySelectorAll('.round-cell')[4]?.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }));
+await sleep();
+const lastNav = (globalThis.__nav || []).at(-1) || '';
+check(
+  'clicking round 5 opens that round on the match rounds tab',
+  /rounds/.test(lastNav) && /round=5\b/.test(lastNav),
+  lastNav,
+);
+
 // --- C7 as revised by W17: the consolidation ----------------------------
 // The throw-log card (filters, count, ONE round selector) now LEADS the
 // view — owner, 2026-11-16, reversing the 2026-11-15 C7 bottom-card
