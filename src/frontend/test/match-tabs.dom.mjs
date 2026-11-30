@@ -246,12 +246,12 @@ check('the Heatmaps card mounts in the Positioning tab',
 check('the Heatmaps card is mounted once, and only in the Positioning tab', root.querySelectorAll('.heat-view').length === 1,
   String(root.querySelectorAll('.heat-view').length));
 
-// --- (f) the Utility sub-tabs: summary, damage, blind, log (MA2-01); summary is the default ---
-console.log('F. the Utility sub-tabs run summary, damage, blind, log, and the summary sub-tab is the default');
+// --- (f) the Utility sub-tabs: summary, charts, log (the damage and blind charts share one sub-tab); summary is the default ---
+console.log('F. the Utility sub-tabs run summary, charts, log, and the summary sub-tab is the default');
 root = await mountTabs({ context: M7, props: { tab: 'Utility' } });
 const utilSubs = [...root.querySelectorAll('.tab-pane:not([style*="none"]) [role="tab"]')].map((b) => text(b));
-check('the Utility sub-tabs are in the order summary, damage, blind, log',
-  JSON.stringify(utilSubs) === JSON.stringify([S.utility.panelSummary, S.utility.panelDamage, S.utility.panelBlind, S.utility.panelLog]),
+check('the Utility sub-tabs are in the order summary, charts, log',
+  JSON.stringify(utilSubs) === JSON.stringify([S.utility.panelSummary, S.utility.panelCharts, S.utility.panelLog]),
   JSON.stringify(utilSubs));
 const utilSel = [...root.querySelectorAll('.tab-pane:not([style*="none"]) [role="tab"][aria-selected="true"]')].map((b) => text(b));
 check('the Utility tab lands on the summary sub-tab',

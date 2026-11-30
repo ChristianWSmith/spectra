@@ -9,7 +9,7 @@
   // log and the two bar charts mount with this frame's context and the same data;
   // the charts get the rows the filters leave.
   // `sub` (owner ruling R-SUB, the Match Utility tab's sub-tab): the one panel to show, 'log',
-  // 'damage', 'blind' or 'summary'. Null shows all four.
+  // 'charts' (the damage and blind-time charts together) or 'summary'. Null shows all of them.
   let { spectra, context, back = '', loopSecs = 5, filters = null, onfilters = null, sub = null } = $props();
   const UTIL_SQL = SQL_UTIL;
   const ROUNDS_SQL = SQL_ROUND_SPANS;
@@ -116,34 +116,30 @@
   {#if sub === null || sub === 'summary'}
     <spectra.Child name="match-utility-summary" props={{ back }} />
   {/if}
-  {#if sub === null || sub === 'damage' || sub === 'blind'}
+  {#if sub === null || sub === 'charts'}
     <div class="util-summary">
-      {#if sub === null || sub === 'damage'}
-        <spectra.Child
-          name="match-utility-damage"
-          props={{
-            measure: 'damage',
-            rows: filtered,
-            rounds: view.rounds,
-            players: view.players,
-            names: view.names,
-            sideSwitches: view.sideSwitches,
-          }}
-        />
-      {/if}
-      {#if sub === null || sub === 'blind'}
-        <spectra.Child
-          name="match-utility-blind"
-          props={{
-            measure: 'blind',
-            rows: filtered,
-            rounds: view.rounds,
-            players: view.players,
-            names: view.names,
-            sideSwitches: view.sideSwitches,
-          }}
-        />
-      {/if}
+      <spectra.Child
+        name="match-utility-damage"
+        props={{
+          measure: 'damage',
+          rows: filtered,
+          rounds: view.rounds,
+          players: view.players,
+          names: view.names,
+          sideSwitches: view.sideSwitches,
+        }}
+      />
+      <spectra.Child
+        name="match-utility-blind"
+        props={{
+          measure: 'blind',
+          rows: filtered,
+          rounds: view.rounds,
+          players: view.players,
+          names: view.names,
+          sideSwitches: view.sideSwitches,
+        }}
+      />
     </div>
   {/if}
   {#if sub === null || sub === 'log'}

@@ -95,8 +95,7 @@
     ],
     [TAB.utility]: [
       { id: 'summary', label: S.utility.panelSummary },
-      { id: 'damage', label: S.utility.panelDamage },
-      { id: 'blind', label: S.utility.panelBlind },
+      { id: 'charts', label: S.utility.panelCharts },
       { id: 'log', label: S.utility.panelLog },
     ],
     [TAB.aim]: [
