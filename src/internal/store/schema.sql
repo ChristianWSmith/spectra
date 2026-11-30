@@ -1663,6 +1663,21 @@ INSERT OR IGNORE INTO metrics (name, title, short_name, expr, format, doc, origi
  'percent',
  'Formula: full-buy rounds won ÷ that team''s own full-buy rounds — per-team full buy win rate, addressed per team (no partition), over the joined sources — a percent.',
  'builtin', CURRENT_TIMESTAMP),
+('team_buy_class_win_rate', 'Buy class win %', '',
+ 'WITH pc AS (SELECT rsc.team AS team, rsc.class AS cls, CASE WHEN rd.winner = rsc.side THEN 1 ELSE 0 END AS won, re.equip_value AS equip FROM round_side_classes AS rsc JOIN rounds AS rd ON rd.match_id = rsc.match_id AND rd.number = rsc.round LEFT JOIN round_economy AS re ON re.match_id = rsc.match_id AND re.round = rsc.round AND re.side = rsc.side WHERE rsc.match_id = :match_id AND rsc.side <> '''' AND rsc.class <> '''' AND rsc.team <> '''' AND rd.winner <> '''') SELECT pc.team AS subject_key, pc.cls AS dim, 1.0 * SUM(pc.won) / COUNT(*) AS value FROM pc GROUP BY pc.team, pc.cls',
+ 'percent',
+ 'Formula: rounds won ÷ rounds played in each buy class by that team, dim = class, addressed per team, over the joined sources — a percent.',
+ 'builtin', CURRENT_TIMESTAMP),
+('team_buy_class_rounds', 'Rounds by buy class', '',
+ 'WITH pc AS (SELECT rsc.team AS team, rsc.class AS cls, CASE WHEN rd.winner = rsc.side THEN 1 ELSE 0 END AS won, re.equip_value AS equip FROM round_side_classes AS rsc JOIN rounds AS rd ON rd.match_id = rsc.match_id AND rd.number = rsc.round LEFT JOIN round_economy AS re ON re.match_id = rsc.match_id AND re.round = rsc.round AND re.side = rsc.side WHERE rsc.match_id = :match_id AND rsc.side <> '''' AND rsc.class <> '''' AND rsc.team <> '''' AND rd.winner <> '''') SELECT pc.team AS subject_key, pc.cls AS dim, COUNT(*) AS value FROM pc GROUP BY pc.team, pc.cls',
+ 'int',
+ 'Formula: count(rounds with a recorded winner) that team played in each buy class, dim = class, addressed per team, over the joined sources — a count.',
+ 'builtin', CURRENT_TIMESTAMP),
+('team_buy_class_avg_equip', 'Average equipment by buy class', '',
+ 'WITH pc AS (SELECT rsc.team AS team, rsc.class AS cls, CASE WHEN rd.winner = rsc.side THEN 1 ELSE 0 END AS won, re.equip_value AS equip FROM round_side_classes AS rsc JOIN rounds AS rd ON rd.match_id = rsc.match_id AND rd.number = rsc.round LEFT JOIN round_economy AS re ON re.match_id = rsc.match_id AND re.round = rsc.round AND re.side = rsc.side WHERE rsc.match_id = :match_id AND rsc.side <> '''' AND rsc.class <> '''' AND rsc.team <> '''' AND rd.winner <> '''') SELECT pc.team AS subject_key, pc.cls AS dim, AVG(pc.equip) AS value FROM pc GROUP BY pc.team, pc.cls',
+ 'currency',
+ 'Formula: mean round_economy equipment of that team''s side in each buy class, dim = class, addressed per team, over the joined sources — NULL with none.',
+ 'builtin', CURRENT_TIMESTAMP),
 ('win_pct', 'Win %', '', '{{CAREER_HEAD}}1.0 * {{SUM_STORED:match_won}} / NULLIF((SELECT COUNT(*) FROM metric(''match_won'')), 0) AS value {{EXISTS_STORED:match_won}}', 'percent', 'Formula: sum(won) / count(matches) — match wins ÷ matches played over a career, addressed per player (no partition) — a percent; ties count as no wins.', 'builtin', CURRENT_TIMESTAMP);
 
 -- Identity addendum (metrics expansion §6.4/§8 M1 identity row,
@@ -2616,9 +2631,9 @@ INSERT OR IGNORE INTO metrics (name, title, short_name, expr, format, doc, origi
 -- round wins (the raw_round_score_through rule, as a window over the rounds table).
 -- match_round_kill_diff: subject = player, dim = round, running kills less deaths (the
 -- round_events_grid counting rules, as a window over the grid rows).
--- match_buy_class_*: subject = player, dim = class|side. The rounds are the side-class rule
--- (round_player_sides joined to round_side_classes), so the rounds count and the round wins
--- share one fold; the win rate and the average equipment read the same fold.
+-- team_buy_class_*: subject = team, dim = class. The rounds are the side-class rule
+-- (round_side_classes joined to rounds, with a recorded winner); the rounds count, the win
+-- rate and the average equipment (round_economy) share one fold per team and class.
 INSERT OR IGNORE INTO metrics (name, title, short_name, expr, format, doc, origin, created_at) VALUES
 ('match_round_score', 'Round score by round', '', 'WITH sd AS (SELECT ''ct'' AS side UNION ALL SELECT ''t'') SELECT sd.side AS subject_key, CAST(rd.number AS TEXT) AS dim, SUM(CASE WHEN rd.winner = sd.side THEN 1 ELSE 0 END) OVER (PARTITION BY sd.side ORDER BY rd.number) AS value FROM sd CROSS JOIN rounds AS rd WHERE rd.match_id = :match_id AND rd.number >= 1', 'int', 'Formula: running sum of counted round wins by side through each round, sum(winner = side) over rounds 1 up to the round, addressed per match, dim = round, subject = side.', 'builtin', CURRENT_TIMESTAMP),
 ('match_round_kill_diff', 'Kill difference by round', '', 'WITH {{KILLS_CTE}}, {{KILLS_EK}}, kl AS (SELECT round, attacker AS steam_id, COUNT(*) AS n FROM ek GROUP BY round, attacker), de AS (SELECT round, victim AS steam_id, COUNT(*) AS n FROM k WHERE victim <> '''' GROUP BY round, victim), kd AS (SELECT prs.round AS round, prs.steam_id AS steam_id, COALESCE(kl.n, 0) - COALESCE(de.n, 0) AS diff FROM player_round_stats prs {{PLAYER_ROUND_ROSTER_JOIN}} LEFT JOIN kl ON kl.round = prs.round AND kl.steam_id = prs.steam_id LEFT JOIN de ON de.round = prs.round AND de.steam_id = prs.steam_id WHERE prs.match_id = :match_id) SELECT steam_id AS subject_key, CAST(round AS TEXT) AS dim, SUM(diff) OVER (PARTITION BY steam_id ORDER BY round) AS value FROM kd', 'int', 'Formula: running sum of kills less deaths through each round, addressed per player, dim = round. Kills and deaths follow round_events_grid.', 'builtin', CURRENT_TIMESTAMP);

@@ -4,17 +4,18 @@
   import { DASH, verdictRanks, winnerTeamKey } from 'spectra/helpers';
   // The Economy overview cards (the Economy overview sub-tab, under the curve): one paired card per buy
   // class (Pistol, Eco, Force, Full buy), each with a win-rate bar per team, then the favourite and
-  // underdog win rates of the decided rounds. The buy-class bars read the stored team win rate of that
-  // class; a class with no stored value shows a dash for each team. The favourite and underdog rates
+  // underdog win rates of the decided rounds. The buy-class values read the stored team-keyed buy-class
+  // metrics (team_buy_class_*, dim = class): the bar is the team's win rate in that class, with its
+  // rounds and average equipment beneath. A class with no stored value shows a dash for each team. The favourite and underdog rates
   // are split per team (CR3-030): each team's wins as favourite (or underdog) over its rounds as favourite
   // (or underdog), from the economy rows with the curve's own upset logic (verdictRanks in econ.js).
   const BUY_CARDS = [
-    { key: 'pistol', label: S.economy.classPistol, metric: 'team_pistol_win_rate' },
-    { key: 'eco', label: S.economy.classEco, metric: 'team_eco_win_rate' },
-    { key: 'force', label: S.economy.classForce, metric: 'team_force_win_rate' },
-    { key: 'full', label: S.economy.cardFullBuyLabel, metric: 'team_full_win_rate' },
+    { key: 'pistol', label: S.economy.classPistol, dim: 'pistol' },
+    { key: 'eco', label: S.economy.classEco, dim: 'eco' },
+    { key: 'force', label: S.economy.classForce, dim: 'force' },
+    { key: 'full', label: S.economy.cardFullBuyLabel, dim: 'full' },
   ];
-  const BUY_METRICS = BUY_CARDS.flatMap((c) => (c.metric ? [c.metric] : []));
+  const BUY_METRICS = ['team_buy_class_win_rate', 'team_buy_class_rounds', 'team_buy_class_avg_equip'];
 
   let { spectra, context, back = '', ...given } = $props();
   const src = economySource(() => ({ spectra, context, given }));
@@ -34,23 +35,33 @@
     }),
   );
 
-  // One team's stored value of a team metric, or null when it is not fresh or absent.
-  function teamVal(name, team) {
+  // One team's stored value of a team metric in one dim (the buy class; '' for an undimmed row), or null
+  // when it is not fresh or absent.
+  function teamVal(name, team, dim = '') {
     const m = reads[name];
     if (!m || m.state !== 'fresh') return null;
-    const row = m.rows.find((v) => v.subject === team);
+    const row = m.rows.find((v) => v.subject === team && (v.dim ?? '') === dim);
     return row && row.value != null ? Number(row.value) : null;
   }
 
-  // A buy-class card's bars: one row per team, the team's stored win rate scaled to the full bar. A
-  // missing rate shows a dash and an empty bar.
-  function buyBars(metric) {
+  // A buy-class card's bars: one row per team, the team's stored win rate in the class scaled to the full
+  // bar, and its rounds and average equipment beneath. A missing rate shows a dash and an empty bar.
+  function buyBars(dim) {
     return ['ct', 't'].map((team) => {
-      const v = metric ? teamVal(metric, team) : null;
+      const v = teamVal('team_buy_class_win_rate', team, dim);
+      const rounds = teamVal('team_buy_class_rounds', team, dim);
+      const equip = teamVal('team_buy_class_avg_equip', team, dim);
       return {
         team,
         text: v == null ? DASH : fmtMetric(v, 'percent'),
         width: v == null ? '0%' : `${Math.min(100, Math.max(0, v * 100))}%`,
+        detail:
+          rounds == null
+            ? ''
+            : S.fill(S.economy.cardBuyDetail, {
+                rounds: fmtMetric(rounds, 'int'),
+                equip: equip == null ? DASH : fmtMetric(equip, 'currency'),
+              }),
       };
     });
   }
@@ -100,7 +111,7 @@
     BUY_CARDS.map((c) => ({
       key: c.key,
       label: c.label,
-      bars: buyBars(c.metric),
+      bars: buyBars(c.dim),
       title: S.economy.cardBuyDoc,
     })),
   );
@@ -123,6 +134,7 @@
               <span class="pair-track"><span class="pair-fill {teamClass(t.team)}" style:width={t.width}></span></span>
               <span class="pair-num">{t.text}</span>
             </span>
+            {#if t.detail}<span class="pair-detail">{t.detail}</span>{/if}
           </span>
         {/each}
       </span>
@@ -142,6 +154,12 @@
   }
   .pair-name {
     font-weight: 600;
+  }
+  .pair-detail {
+    display: block;
+    padding-left: 3.6rem;
+    font-size: 0.8em;
+    opacity: 0.75;
   }
   .pair-row {
     display: grid;

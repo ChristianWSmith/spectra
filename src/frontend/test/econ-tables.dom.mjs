@@ -514,6 +514,21 @@ const ECON_SEED_DEFS = Object.freeze([
     doc: 'Formula: force-buy rounds won ÷ that team’s force-buy rounds — addressed per team',
   },
   {
+    id: 120, name: 'team_buy_class_win_rate', title: 'Buy class win %', shortName: '',
+    scope: 'match', subject: 'team', format: 'percent',
+    doc: 'Formula: rounds won ÷ rounds played in each buy class by that team, dim = class — addressed per team',
+  },
+  {
+    id: 121, name: 'team_buy_class_rounds', title: 'Rounds by buy class', shortName: '',
+    scope: 'match', subject: 'team', format: 'int',
+    doc: 'Formula: count of rounds that team played in each buy class, dim = class — addressed per team',
+  },
+  {
+    id: 122, name: 'team_buy_class_avg_equip', title: 'Average equipment by buy class', shortName: '',
+    scope: 'match', subject: 'team', format: 'currency',
+    doc: 'Formula: mean equipment of that team side in each buy class, dim = class — addressed per team',
+  },
+  {
     id: 119, name: 'team_eco_force_win_rate', title: 'Team eco and force win %', shortName: '',
     scope: 'match', subject: 'team', format: 'percent',
     doc: 'Formula: rounds won on eco or force sides ÷ rounds played on them — addressed per team',
@@ -532,6 +547,8 @@ const econSeedValues = (ids, countedN, switches) => {
   const ecoForce = { ct: { won: 0, total: 0 }, t: { won: 0, total: 0 } };
   const forceOnly = { ct: { won: 0, total: 0 }, t: { won: 0, total: 0 } };
   let lostTotal = 0;
+  // The team-keyed buy-class tallies (team_buy_class_*, dim = class): decided rounds only, per team and class.
+  const buyClass = {};
   for (let i = 0; i < rows.length; i++) {
     const r = rows[i];
     if (r.pistolRound) {
@@ -564,6 +581,16 @@ const econSeedValues = (ids, countedN, switches) => {
     if (r.winner === 'ct') { win = r.equipCT; lose = r.equipT; }
     else if (r.winner === 't') { win = r.equipT; lose = r.equipCT; }
     else continue;
+    for (const side of ['ct', 't']) {
+      const cls = side === 'ct' ? r.classCT : r.classT;
+      const key = cls ? teamKeyAt(side, i, rows.length, switches) : null;
+      if (!key) continue;
+      const bc = (buyClass[`${key}|${cls}`] ??= { team: key, dim: cls, rounds: 0, won: 0, equip: 0, equipN: 0 });
+      bc.rounds++;
+      if (r.winner === side) bc.won++;
+      const e = side === 'ct' ? r.equipCT : r.equipT;
+      if (e != null) { bc.equip += e; bc.equipN++; }
+    }
     sum += (win || 0) - (lose || 0);
     n++;
     for (const side of [r.classCT === 'force' ? 'ct' : '', r.classT === 'force' ? 't' : ''].filter(Boolean)) {
@@ -589,6 +616,11 @@ const econSeedValues = (ids, countedN, switches) => {
     // A team with no force rounds (or no eco/force rounds) stores a NULL rate, as the SQL NULLIF does.
     if (id === 118) for (const k of ['ct', 't']) out.push({ metricId: 118, subjectKey: k, value: forceOnly[k].total ? forceOnly[k].won / forceOnly[k].total : null, n: forceOnly[k].total });
     if (id === 119) for (const k of ['ct', 't']) out.push({ metricId: 119, subjectKey: k, value: ecoForce[k].total ? ecoForce[k].won / ecoForce[k].total : null, n: ecoForce[k].total });
+    for (const bc of Object.values(buyClass)) {
+      if (id === 120) out.push({ metricId: 120, subjectKey: bc.team, dim: bc.dim, value: bc.won / bc.rounds, n: bc.rounds });
+      if (id === 121) out.push({ metricId: 121, subjectKey: bc.team, dim: bc.dim, value: bc.rounds, n: bc.rounds });
+      if (id === 122) out.push({ metricId: 122, subjectKey: bc.team, dim: bc.dim, value: bc.equipN ? bc.equip / bc.equipN : null, n: bc.equipN });
+    }
   }
   return out;
 };
@@ -1052,12 +1084,17 @@ await econSub(root, 'Economy overview');
   const labels = sumCards.map((c) => norm(c.querySelector('.field-label')?.textContent).replace(/computed|inferred/g, '').trim());
   check('six overview cards: Pistol, Eco, Force, Full buy, Favorite win rate, Underdog win rate',
     JSON.stringify(labels) === JSON.stringify(['Pistol', 'Eco', 'Force', 'Full buy', 'Favorite win rate', 'Underdog win rate']), JSON.stringify(labels));
-  // Pistol, eco and full buy have no stored team win rate: each team shows a dash.
-  check('pistol, eco and full buy: a dash for each team (no stored team win rate for those classes)',
-    [0, 1, 3].every((i) => val(i) === 'Alpha Win % — Beta Win % —'), [0, 1, 3].map(val).join(' | '));
-  // Force: the stored team_force_win_rate per team (Alpha 0%; Beta has no force rounds, a NULL rate: a dash).
-  check('force: Alpha 0% · Beta — as paired bars (the stored team win rate)',
-    val(2) === 'Alpha Win % 0% Beta Win % —' && sumCards[2]?.querySelectorAll('.pair-fill').length === 2, val(2));
+  // The buy-class cards read the stored team_buy_class_* rows (dim = class). The fixture has no pistol-class
+  // round, so the Pistol card shows a dash for each team; eco, full and force carry the team values.
+  check('pistol: a dash for each team (no stored pistol-class rows in this fixture)',
+    val(0) === 'Alpha Win % — Beta Win % —', val(0));
+  check('eco: Alpha 4 of 5 rounds (80%), Beta 6 of 7 (85.7%), each with its rounds and average equipment',
+    val(1) === 'Alpha Win % 80% rounds 5 · avg equip $4,320 Beta Win % 85.7% rounds 7 · avg equip $4,657', val(1));
+  check('full buy: Alpha 1 of 1 (100%), Beta 1 of 5 (20%), each with its rounds and average equipment',
+    val(3) === 'Alpha Win % 100% rounds 1 · avg equip $5,200 Beta Win % 20% rounds 5 · avg equip $4,520', val(3));
+  // Force: the stored team_buy_class_win_rate per team (Alpha 0%; Beta has no force rounds, a NULL rate: a dash).
+  check('force: Alpha 0% · Beta — as paired bars (the stored team win rate in the class)',
+    val(2) === 'Alpha Win % 0% rounds 6 · avg equip $4,400 Beta Win % —' && sumCards[2]?.querySelectorAll('.pair-fill').length === 2, val(2));
   // The favourite and underdog rates are split per team (CR3-030): each team's wins in the role over its
   // rounds in the role. Round 1 and 13 are full-buy CT rounds; the halftime switch (sideSwitches=1) puts
   // Beta on the CT side in rounds 1-12 and Alpha in round 13. Round 5 has no winner.

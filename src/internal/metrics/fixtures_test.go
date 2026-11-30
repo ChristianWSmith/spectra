@@ -846,6 +846,24 @@ var builtinSeed = []struct {
 		rows:           0,
 	},
 	{
+		name: "team_buy_class_win_rate", expr: `WITH pc AS (SELECT rsc.team AS team, rsc.class AS cls, CASE WHEN rd.winner = rsc.side THEN 1 ELSE 0 END AS won, re.equip_value AS equip FROM round_side_classes AS rsc JOIN rounds AS rd ON rd.match_id = rsc.match_id AND rd.number = rsc.round LEFT JOIN round_economy AS re ON re.match_id = rsc.match_id AND re.round = rsc.round AND re.side = rsc.side WHERE rsc.match_id = :match_id AND rsc.side <> '' AND rsc.class <> '' AND rsc.team <> '' AND rd.winner <> '') SELECT pc.team AS subject_key, pc.cls AS dim, 1.0 * SUM(pc.won) / COUNT(*) AS value FROM pc GROUP BY pc.team, pc.cls`,
+		scope: "match", subject: "team", partition: "class", format: "percent", shortName: "",
+		interpretation: "Buy class win % — rounds won ÷ rounds played in each buy class by that team (dim = class), over the joined sources.",
+		rows:           0,
+	},
+	{
+		name: "team_buy_class_rounds", expr: `WITH pc AS (SELECT rsc.team AS team, rsc.class AS cls, CASE WHEN rd.winner = rsc.side THEN 1 ELSE 0 END AS won, re.equip_value AS equip FROM round_side_classes AS rsc JOIN rounds AS rd ON rd.match_id = rsc.match_id AND rd.number = rsc.round LEFT JOIN round_economy AS re ON re.match_id = rsc.match_id AND re.round = rsc.round AND re.side = rsc.side WHERE rsc.match_id = :match_id AND rsc.side <> '' AND rsc.class <> '' AND rsc.team <> '' AND rd.winner <> '') SELECT pc.team AS subject_key, pc.cls AS dim, COUNT(*) AS value FROM pc GROUP BY pc.team, pc.cls`,
+		scope: "match", subject: "team", partition: "class", format: "int", shortName: "",
+		interpretation: "Rounds by buy class — rounds with a recorded winner that team played in each class (dim = class), over the joined sources.",
+		rows:           0,
+	},
+	{
+		name: "team_buy_class_avg_equip", expr: `WITH pc AS (SELECT rsc.team AS team, rsc.class AS cls, CASE WHEN rd.winner = rsc.side THEN 1 ELSE 0 END AS won, re.equip_value AS equip FROM round_side_classes AS rsc JOIN rounds AS rd ON rd.match_id = rsc.match_id AND rd.number = rsc.round LEFT JOIN round_economy AS re ON re.match_id = rsc.match_id AND re.round = rsc.round AND re.side = rsc.side WHERE rsc.match_id = :match_id AND rsc.side <> '' AND rsc.class <> '' AND rsc.team <> '' AND rd.winner <> '') SELECT pc.team AS subject_key, pc.cls AS dim, AVG(pc.equip) AS value FROM pc GROUP BY pc.team, pc.cls`,
+		scope: "match", subject: "team", partition: "class", format: "currency", shortName: "",
+		interpretation: "Average equipment by buy class — the mean round_economy equipment of that team side in each class (dim = class), over the joined sources.",
+		rows:           0,
+	},
+	{
 		// The profile Win% card's ratio over the won stamp: the corpus
 		// matches are all 12-12 ties (won = 0 — a tie is not a win,
 		// models.WinFor), so every career row is 0/3.
