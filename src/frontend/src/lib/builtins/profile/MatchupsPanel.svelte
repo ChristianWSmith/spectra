@@ -5,8 +5,9 @@
   // by PF-11): matches faced, kills, deaths and K/D by opponent. Every number is a stored
   // metric read for the context's player. Names come from the player list (listPlayers),
   // the same name source the profile header and the Builder use. Sits in the Combat tab.
-  // The table shows the TOP opponents by matches faced (the Weapons pattern); the
-  // show-more control lists every opponent. The header sort orders the rows shown.
+  // The table pages PAGE opponents at a time, most matches faced first (the Weapons
+  // pattern picks the rows, then the header sort orders the rows shown). The load
+  // button adds the next page.
 
   let { spectra, context } = $props();
   const steamId = $derived(context.steamId);
@@ -16,7 +17,7 @@
   const DEATHS = 'matchup_deaths';
   const KD = 'matchup_kd';
   const SEEDS = [MATCHES, KILLS, DEATHS, KD];
-  const TOP = 8;
+  const PAGE = 10;
 
   const table = splitTable(() => ({ spectra, steamId, seeds: SEEDS }));
   const sweep = table.sweep;
@@ -48,8 +49,8 @@
     { key: 'opponent', desc: false },
     { key: MATCHES, desc: true },
   ];
-  // The header sort the reader picked; it orders the rows shown. Default: by name.
-  let sortStack = $state([{ key: 'opponent', desc: false }]);
+  // The header sort the reader picked; it orders the rows shown. Default: matches faced, most first.
+  let sortStack = $state(PICK_RULE);
   const sortKey = $derived(sortStack[sortStack.length - 1].key);
   const sortDesc = $derived(sortStack[sortStack.length - 1].desc);
   const ariaSort = (key) => (sortKey !== key ? 'none' : sortDesc ? 'descending' : 'ascending');
@@ -61,11 +62,10 @@
     return rawValue(key, sid);
   }
 
-  // Every opponent met, ranked by the pick rule; the default view shows the top TOP.
+  // Every opponent met, ranked by the pick rule; the table shows the first `shown` of them.
   const ranked = $derived(sortRows(dimsOf(reads, SEEDS), PICK_RULE, valueOf));
-  let showAll = $state(false);
-  const capped = $derived(ranked.length > TOP);
-  const opponents = $derived(sortRows(showAll || !capped ? ranked : ranked.slice(0, TOP), sortStack, valueOf));
+  let shown = $state(PAGE);
+  const opponents = $derived(sortRows(ranked.slice(0, shown), sortStack, valueOf));
 
   function onSort(key) {
     sortStack = toggleSortStack(sortStack, key);
@@ -106,9 +106,17 @@
       </tbody>
     </table>
   </div>
-  {#if capped}
-    <button type="button" class="hit-toggle" aria-expanded={showAll} onclick={() => (showAll = !showAll)}>
-      {showAll ? fill(S.profilePanels.matchupsShowTop, { n: TOP }) : fill(S.profilePanels.matchupsShowAll, { n: ranked.length })}
-    </button>
+  {#if ranked.length > shown}
+    <div class="prof-more">
+      <button type="button" class="btn small" onclick={() => (shown += PAGE)}>{fill(S.profilePanels.loadMoreRows, { n: PAGE })}</button>
+    </div>
   {/if}
 </div>
+
+<style>
+  .prof-more {
+    display: flex;
+    justify-content: center;
+    margin-top: 8px;
+  }
+</style>

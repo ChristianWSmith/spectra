@@ -645,7 +645,7 @@ console.log('I2. matchups (PF-11): kills of, deaths to and K/D by opponent, in t
 console.log('I3. matchups: the top 8 opponents by matches faced, and the show-more control lists them all');
 {
   // Ten new opponents met in 4..13 matches (o01 in four, o10 in thirteen), with fox (3) and gus (2) from
-  // the shared fixture: twelve opponents, and only the top 8 by matches faced show by default.
+  // the shared fixture: twelve opponents. The table pages ten, most matches faced first (CR-133).
   const CAP_IDS = Array.from({ length: 10 }, (_, i) => '76561198000000' + String(100 + i));
   const prevList = bindings.ProfileService.ListPlayers;
   const prevExtra = EXTRA.length;
@@ -661,19 +661,16 @@ console.log('I3. matchups: the top 8 opponents by matches faced, and the show-mo
   await new Promise((r) => setTimeout(r, 0));
   const capTable = m.target.querySelector('table');
   const capNames = () => [...capTable.querySelectorAll('tbody tr')].map((tr) => text(tr.children[0]));
-  const showToggle = () => m.target.querySelector('button.hit-toggle');
-  const expectTop = ['o03', 'o04', 'o05', 'o06', 'o07', 'o08', 'o09', 'o10'];
-  check('matchups cap: the default view shows 8 rows, the top eight by matches faced, in name order', JSON.stringify(capNames()) === JSON.stringify(expectTop), JSON.stringify(capNames()));
-  check('matchups cap: the show-more control names the full count and is collapsed', showToggle() !== null && text(showToggle()) === 'Show all 12 opponents' && showToggle().getAttribute('aria-expanded') === 'false', showToggle() && text(showToggle()));
-  clickEl(showToggle());
+  const loadMore = () => m.target.querySelector('.prof-more button');
+  const expectFirst = ['o10', 'o09', 'o08', 'o07', 'o06', 'o05', 'o04', 'o03', 'o02', 'o01'];
+  check('matchups: the default order is matches faced, most first, and the first page is ten', JSON.stringify(capNames()) === JSON.stringify(expectFirst), JSON.stringify(capNames()));
+  check('matchups: the button loads ten more, centred under the table, while opponents remain', loadMore() !== null && text(loadMore()) === 'Load 10 more' && m.target.querySelector('.prof-more').contains(loadMore()), loadMore() && text(loadMore()));
+  clickEl(loadMore());
   await tick();
-  check('matchups cap: show-more lists every opponent (12 rows) and the control flips to show top', capNames().length === 12 && text(showToggle()) === 'Show top 8' && showToggle().getAttribute('aria-expanded') === 'true', JSON.stringify(capNames()));
+  check('matchups: a click lists the rest (12 rows) and the button goes', capNames().length === 12 && loadMore() === null, JSON.stringify(capNames()));
   clickEl(capTable.querySelectorAll('thead th button')[1]);
   await tick();
-  check('matchups cap: a click on matches faced sorts the shown rows descending (o10 first, then o09)', capNames()[0] === 'o10' && capNames()[1] === 'o09', JSON.stringify(capNames()));
-  clickEl(showToggle());
-  await tick();
-  check('matchups cap: collapsing again keeps the top eight by matches faced', JSON.stringify(capNames()) === JSON.stringify(['o10', 'o09', 'o08', 'o07', 'o06', 'o05', 'o04', 'o03']), JSON.stringify(capNames()));
+  check('matchups: a click on matches faced flips the rows shown to ascending (fox and gus last)', capNames()[0] === 'gus' && capNames()[1] === 'fox', JSON.stringify(capNames()));
   m.cleanup();
   EXTRA.splice(prevExtra);
   bindings.ProfileService.ListPlayers = prevList;
