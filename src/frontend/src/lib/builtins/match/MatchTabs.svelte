@@ -77,10 +77,7 @@
   // in display order. The choice is kept per tab and per match: a tab or a match change shows the
   // first sub-tab again. Only the active tab's choice is read; an inactive pane shows its first.
   const SUBS = Object.freeze({
-    [TAB.scoreboard]: [
-      { id: 'scoreboard', label: S.match.panelScoreboardLabel },
-      { id: 'rosters', label: S.match.panelRostersLabel },
-    ],
+    [TAB.scoreboard]: [{ id: 'scoreboard', label: S.match.panelScoreboardLabel }],
     [TAB.rounds]: [
       { id: 'rounds', label: S.match.panelRoundsLabel },
       { id: 'grid', label: S.match.roundGridHeading },
@@ -166,12 +163,7 @@
     class:warm-hidden={warm && tab !== TAB.scoreboard}
     style:display={warm && tab !== TAB.scoreboard ? null : paneDisplay(TAB.scoreboard)}
   >
-    <SubTabs label={TAB.scoreboard} items={SUBS[TAB.scoreboard]} selected={subOf(TAB.scoreboard)} onselect={pickSub} />
-    {#if subOf(TAB.scoreboard) === 'scoreboard'}
-      <spectra.Child name="match-scoreboard" props={panelProps} />
-    {:else}
-      <spectra.Child name="match-rosters" props={panelProps} />
-    {/if}
+    <spectra.Child name="match-scoreboard" props={panelProps} />
   </div>
 {/if}
 {#if isShown(TAB.rounds)}
