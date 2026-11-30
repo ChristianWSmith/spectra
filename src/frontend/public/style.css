@@ -464,9 +464,14 @@ textarea.mono {
    math. The transient rows (error, pack note, region/stale notes) keep
    their start alignment: they are exception states riding above the
    card, not the layout. */
-.heat-view .heat-controls,
 .heat-view .heat-legend {
   justify-content: center;
+}
+
+/* CR-072: the controls are one bar across the top right of the card
+   (the legend and the radar keep their centering). */
+.heat-view .heat-controls {
+  justify-content: flex-end;
 }
 
 /* The hint row centers under the radar; its max-width keeps the centered

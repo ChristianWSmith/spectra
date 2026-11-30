@@ -1051,10 +1051,9 @@ console.log('P. Heatmaps view: floor <select>, controls+content card, floating G
     heatSrc.includes('style="--heat-aspect: {heatAspect}"'),
   );
   check(
-    'centering: the controls row (now a card descendant) and the legend justify their contents to the middle (scoped .heat-view)',
-    /\.heat-view \.heat-controls, \.heat-view \.heat-legend \{ justify-content: center; \}/.test(
-      cssNorm,
-    ),
+    'CR-072: the controls bar sits at the top right (flex-end) and the legend stays centered (scoped .heat-view)',
+    /\.heat-view \.heat-controls \{ justify-content: flex-end; \}/.test(cssNorm) &&
+      /\.heat-view \.heat-legend \{ justify-content: center; \}/.test(cssNorm),
     '',
   );
   check(
