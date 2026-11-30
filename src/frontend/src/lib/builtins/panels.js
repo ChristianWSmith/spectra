@@ -16,6 +16,7 @@ import AimPanel from './profile/AimPanel.svelte';
 import OpeningsPanel from './profile/OpeningsPanel.svelte';
 import ClutchesPanel from './profile/ClutchesPanel.svelte';
 import UtilityPanel from './profile/UtilityPanel.svelte';
+import TradesPanel from './profile/TradesPanel.svelte';
 import StylePanel from './profile/StylePanel.svelte';
 import EconomyPanel from './profile/EconomyPanel.svelte';
 import TeammatesPanel from './profile/TeammatesPanel.svelte';
@@ -103,6 +104,7 @@ export const BUILTIN_PANELS = Object.freeze({
   'profile-openings': OpeningsPanel,
   'profile-clutches': ClutchesPanel,
   'profile-utility': UtilityPanel,
+  'profile-trades': TradesPanel,
   'profile-style': StylePanel,
   'profile-economy': EconomyPanel,
   'profile-teammates': TeammatesPanel,

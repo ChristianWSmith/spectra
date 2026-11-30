@@ -32,8 +32,8 @@
     { key: 'kd-adr', label: 'p1LabelKdAdr', parts: ['career_kd', 'career_adr'], sample: 'career_matches', line: 'matches', trend: false, spark: ['kd', 'adr'] },
     { key: 'win', label: 'p1LabelWin', parts: ['win_pct'], sample: 'career_matches', line: 'win', trend: true, spark: ['match_won'] },
     { key: 'kast', label: 'p1LabelKast', parts: ['career_kast'], sample: 'career_matches', line: 'matches', trend: true, spark: ['kast'] },
-    { key: 'opening', label: 'p1LabelOpening', parts: ['career_opening_rate'], sample: 'career_openings', line: 'openings', trend: false, tab: 'moments', spark: ['opening_success_rate'] },
-    { key: 'clutch', label: 'p1LabelClutch', parts: ['career_clutch_win_rate'], sample: 'career_clutches', line: 'clutches', trend: false, tab: 'moments', spark: ['match_clutch_win_rate'] },
+    { key: 'opening', label: 'p1LabelOpening', parts: ['career_opening_rate'], sample: 'career_openings', line: 'openings', trend: false, tab: 'combat', spark: ['opening_success_rate'] },
+    { key: 'clutch', label: 'p1LabelClutch', parts: ['career_clutch_win_rate'], sample: 'career_clutches', line: 'clutches', trend: false, tab: 'combat', spark: ['match_clutch_win_rate'] },
     // The ADR spread (DESIGN 4.13): the per-match standard deviation and its share of the mean, both fetched.
     { key: 'adr-spread', label: 'p1LabelAdrSpread', parts: ['career_adr_sigma', 'career_adr_spread_share'], sample: 'career_matches', line: 'matches', trend: false, spark: [] },
   ];

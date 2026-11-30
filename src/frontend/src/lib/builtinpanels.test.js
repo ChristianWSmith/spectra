@@ -91,6 +91,7 @@ test('the registry names the Profile, Reports, Match-tab, Economy and Utility co
       'profile-openings',
       'profile-clutches',
       'profile-utility',
+      'profile-trades',
       'profile-style',
       'profile-economy',
       'profile-teammates',
@@ -114,7 +115,7 @@ test('the registry names the Profile, Reports, Match-tab, Economy and Utility co
 
 test('every panel component the registry imports exists', () => {
   const imports = [...registry.matchAll(/from '\.\/(profile\/[A-Za-z]+\.svelte)'/g)].map((m) => m[1]);
-  assert.equal(imports.length, 16, 'the registry imports the view and its fifteen panels');
+  assert.equal(imports.length, 17, 'the registry imports the view and its sixteen panels');
   for (const rel of imports) assert.ok(existsSync(path.join(LIB, 'builtins', rel)), `${rel} exists`);
 });
 

@@ -880,13 +880,13 @@ console.log(
   const j1Cells = [...j1.querySelectorAll('.stat-grid.prof-stats .stat-cell')];
   const j1Labels = j1Cells.map((c) => labelText(c.querySelector('.field-label')));
   // Cell links (DESIGN 5.5): KPR/DPR, win rate and KAST open the P2 trend; openings and
-  // clutch switch to Key moments (PF-03); K/D-ADR (P9) has no section yet, so it is not a button.
+  // clutch switch to the Combat tab (R-G: Openings and Clutches moved there); K/D-ADR (P9) has no section yet, so it is not a button.
   check(
-    'only the cells whose section exists (KPR/DPR, win, KAST → trend; openings, clutch → moments) are buttons',
+    'only the cells whose section exists (KPR/DPR, win, KAST → trend; openings, clutch → combat) are buttons',
     JSON.stringify(j1Cells.map((c) => c.tagName === 'BUTTON')) === JSON.stringify([true, false, true, true, true, true]),
     JSON.stringify(j1Cells.map((c) => c.tagName)),
   );
-  // PF-03: the clutch tile switches the surface to the Key moments tab through the tab setter.
+  // PF-03: the clutch tile switches the surface to the Combat tab through the tab setter.
   const navCalls = [];
   const jTabTarget = document.createElement('div');
   document.body.appendChild(jTabTarget);
@@ -898,8 +898,8 @@ console.log(
   const j2Clutch = [...jTabTarget.querySelectorAll('.stat-grid.prof-stats .stat-cell')].find((c) => c.querySelector('.field-label')?.textContent.includes(P1_LABELS[5]));
   j2Clutch?.click();
   check(
-    'the clutch tile switches the surface to the Key moments tab (tab=moments)',
-    navCalls.some((h) => /[?&]tab=moments\b/.test(h)),
+    'the clutch tile switches the surface to the Combat tab (tab=combat)',
+    navCalls.some((h) => /[?&]tab=combat\b/.test(h)),
     JSON.stringify(navCalls),
   );
   check(
@@ -1474,8 +1474,11 @@ console.log('N. the split tables render the five-state cells — fresh numbers b
   invalidate();
   const target = document.createElement('div');
   document.body.appendChild(target);
-  mount(profileMod.default, { target, props: { steamId: '76561198000000001', nav: () => {}, query: { tab: 'rounds' } } });
+  mount(profileMod.default, { target, props: { steamId: '76561198000000001', nav: () => {}, query: { tab: 'playstyle' } } });
   await sleep(140);
+  // R-G: Sides is a Playstyle sub-tab (Style is the first one shown).
+  [...target.querySelectorAll('[role="tab"]')].find((b) => b.textContent.trim() === 'Sides')?.click();
+  await sleep(60);
 
   const combatTarget = document.createElement('div');
   document.body.appendChild(combatTarget);
@@ -1622,6 +1625,36 @@ console.log('N. the split tables render the five-state cells — fresh numbers b
     `rows=${lTarget.querySelectorAll('tbody tr').length}`,
   );
   document.body.removeChild(lTarget);
+  // R-G and R-SUB pins: the Profile tab strip is Overview, Combat, Playstyle, Others, Matches,
+  // Reports; each tab with more than one panel shows its sub-tabs in order.
+  stubPlayerMetrics();
+  invalidate();
+  const treeOf = async (tab) => {
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    mount(profileMod.default, { target: host, props: { steamId: '76561198000000001', nav: () => {}, query: { tab } } });
+    await sleep(140);
+    const labelsOf = (sel) => [...host.querySelectorAll(sel)].map((b) => b.textContent.trim());
+    const top = labelsOf('nav.tabs [role="tab"]');
+    const subs = labelsOf('.subtabs [role="tab"]');
+    document.body.removeChild(host);
+    return { top, subs };
+  };
+  const TOP = ['Overview', 'Combat', 'Playstyle', 'Others', 'Matches', 'Reports'];
+  const SUBS_OF = {
+    combat: ['Aim', 'Weapons', 'Utility', 'Trades', 'Openings', 'Clutches'],
+    playstyle: ['Style', 'Sides', 'Economy'],
+    others: ['Teammates', 'Opponents'],
+    matches: ['Matches', 'Records'],
+  };
+  const topOk = JSON.stringify((await treeOf('overview')).top) === JSON.stringify(TOP);
+  check('the Profile tab strip is Overview, Combat, Playstyle, Others, Matches, Reports (R-G)', topOk, JSON.stringify((await treeOf('overview')).top));
+  for (const [tab, want] of Object.entries(SUBS_OF)) {
+    const got = (await treeOf(tab)).subs;
+    check(`the ${tab} tab shows its sub-tabs in order: ${want.join(', ')}`, JSON.stringify(got) === JSON.stringify(want), JSON.stringify(got));
+  }
+  check('the overview and reports tabs have no sub-tabs', (await treeOf('overview')).subs.length === 0 && (await treeOf('reports')).subs.length === 0);
+
   check('Z: no runtime errors', errors.length === 0, errors.map((e) => e.message).join(' | '));
 }
 

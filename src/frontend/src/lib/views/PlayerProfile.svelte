@@ -18,15 +18,14 @@
   import { PROFILE_SCOPE_DEFAULTS, parseProfileScope, profileScopeQuery } from '../profilescope.js';
   import { activeProfileScope } from '../profilescopeactive.svelte.js';
 
-  // The six named tabs (R1, PF-02). The tab is the route's `tab` query key; an
-  // unknown or absent value is the Overview. The scope controls live on the Trend
-  // panel (CR-112).
+  // The six named tabs (R-G): Overview, Combat, Playstyle, Others, Matches, Reports. The
+  // tab is the route's `tab` query key; an unknown or absent value is the Overview. The
+  // scope controls live on the Trend panel (CR-112).
   const PROFILE_TABS = [
     { key: 'overview', label: S.profiles.tabOverview },
     { key: 'combat', label: S.profiles.tabCombat },
-    { key: 'moments', label: S.profiles.tabMoments },
-    { key: 'rounds', label: S.profiles.tabRounds },
     { key: 'playstyle', label: S.profiles.tabPlaystyle },
+    { key: 'others', label: S.profiles.tabOthers },
     { key: 'matches', label: S.profiles.tabMatches },
     { key: 'reports', label: S.profiles.tabReports },
   ];
