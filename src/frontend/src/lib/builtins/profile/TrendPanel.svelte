@@ -1,6 +1,7 @@
 <script>
   import { EmptyNote, EChart, ErrorBanner, openMatch, whileCurrent, latestOnly, listMetrics, getCareerTrend, getProfile, errText, inSequence, fmtMetric, fmtPercent, fmtDate, fmtPatch, S, seed, remember } from 'spectra/helpers';
   import { SuggestInput } from 'spectra/helpers';
+  import { chartToken } from 'spectra/helpers';
   // Trend (builtin profile panel, DESIGN 5.6): one match-scope metric across the
   // context's player's matches. The chart plots the fetched per-match series,
   // a rolling mean of the last ROLL matches (smoothing of the fetched series),
@@ -13,9 +14,6 @@
 
   // Rolling mean window (matches), per DESIGN 5.6.
   const ROLL = 10;
-  // Literal colours for ECharts (it cannot read CSS variables): the tokens
-  // --success, --danger, --accent and --muted in public/style.css.
-  const COLOR = { win: '#4caf7d', loss: '#e05b5b', none: '#969696', rolling: '#fbac18' };
   // The stored career metric whose value is the window mean of a trend metric.
   // A trend metric with no career counterpart has no window line.
   const WINDOW_OF = new Map([
@@ -190,6 +188,14 @@
   const chart = $derived.by(() => {
     const pts = trend;
     if (pts.length < 2) return null;
+    // ECharts cannot read CSS variables: the palette is read from the page tokens (XC-02), so a
+    // theme switch re-reads it through this derivation.
+    const COLOR = {
+      win: chartToken('--success'),
+      loss: chartToken('--danger'),
+      none: chartToken('--muted'),
+      rolling: chartToken('--accent'),
+    };
     const values = pts.map((p) => p.value);
     const roll = rollingMean(values, ROLL);
     // x is the trend's sequence (patch order), so the labels are the sequence numbers.
