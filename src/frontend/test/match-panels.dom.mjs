@@ -797,24 +797,16 @@ check('one block per team, CT, T, then no side, each with its name and stored sc
 check('each block holds its players, kills first inside the block',
   JSON.stringify(blockRows()) === JSON.stringify(['Alpha|Bravo', 'Charlie|Delta', 'Echo']), JSON.stringify(blockRows()));
 const sideSel = () => filterSelects()[0];
-const playerSel = () => filterSelects()[1];
 await choose(sideSel(), 't');
 check('the T filter hides the CT block: one block, the T players',
   JSON.stringify(blockRows()) === JSON.stringify(['Charlie|Delta']) && blockHeads().length === 1, JSON.stringify(blockRows()));
 check('the best marks follow the shown T values: Charlie has the most T kills (12), so the mark is his', markedOn('K') === 'Charlie', markedOn('K'));
+check('the Player selector is gone: one Side filter only', filterSelects().length === 1);
 await choose(sideSel(), 'ct');
 check('the CT filter shows only the CT block', JSON.stringify(blockRows()) === JSON.stringify(['Alpha|Bravo']), JSON.stringify(blockRows()));
+check('the CT filter keeps the CT team block whole with its team name', JSON.stringify(blockHeads()) === JSON.stringify(['Alpha Squad 16']), JSON.stringify(blockHeads()));
 await choose(sideSel(), 'both');
 check('the Both filter shows every block again', JSON.stringify(blockRows()) === JSON.stringify(['Alpha|Bravo', 'Charlie|Delta', 'Echo']), JSON.stringify(blockRows()));
-await choose(playerSel(), BRAVO);
-check('the player filter shows one row, in its own team block', JSON.stringify(blockRows()) === JSON.stringify(['Bravo']) && blockHeads().length === 1, JSON.stringify(blockRows()));
-check('a player’s row without the match’s best gets no best mark (Bravo: no K mark)', markedOn('K') === '', markedOn('K'));
-await choose(playerSel(), ALPHA);
-await choose(sideSel(), 't');
-check('a side and a player that do not meet show no block', blockRows().length === 0 && blockHeads().length === 0, JSON.stringify(blockRows()));
-await choose(sideSel(), 'both');
-await choose(playerSel(), '');
-check('clearing the player filter shows every block', JSON.stringify(blockRows()) === JSON.stringify(['Alpha|Bravo', 'Charlie|Delta', 'Echo']), JSON.stringify(blockRows()));
 check('the filters never re-read the match (no query after the mount)', queryCount === readsAtMount, queryCount + ' vs ' + readsAtMount);
 
 // --- N2. the Side filter shows each player's values for that side (CR-021) -----------
