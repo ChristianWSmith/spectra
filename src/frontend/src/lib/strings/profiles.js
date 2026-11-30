@@ -149,6 +149,7 @@ export const profiles = {
   p1DirectionHigher: 'higher',
   p1DirectionLower: 'lower',
   p1LabelRates: 'KPR and DPR',
+  p1LabelApr: 'Assists per round',
   p1LabelKdAdr: 'K/D and ADR',
   p1LabelWin: 'Win rate',
   p1LabelKast: 'KAST',

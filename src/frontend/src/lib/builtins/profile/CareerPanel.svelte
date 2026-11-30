@@ -29,6 +29,8 @@
   // A cell is left out when the catalog lacks any of its metrics.
   const CELLS = [
     { key: 'rates', label: 'p1LabelRates', parts: ['career_kpr', 'career_dpr'], sample: 'career_matches', line: 'matches', trend: true, spark: ['match_kpr', 'match_dpr'] },
+    // The assists per round: a card of its own beside the rates (the stored career_apr).
+    { key: 'apr', label: 'p1LabelApr', parts: ['career_apr'], sample: 'career_matches', line: 'matches', trend: false, spark: [] },
     { key: 'kd-adr', label: 'p1LabelKdAdr', parts: ['career_kd', 'career_adr'], sample: 'career_matches', line: 'matches', trend: false, spark: ['kd', 'adr'] },
     { key: 'win', label: 'p1LabelWin', parts: ['win_pct'], sample: 'career_matches', line: 'win', trend: true, spark: ['match_won'] },
     { key: 'kast', label: 'p1LabelKast', parts: ['career_kast'], sample: 'career_matches', line: 'matches', trend: true, spark: ['kast'] },

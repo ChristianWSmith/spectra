@@ -509,15 +509,15 @@ console.log('A. summary cells (P1): six cells and the ADR spread cell, values, s
   const cells = [...m.target.querySelectorAll('.stat-cell')];
   const values = cells.map((c) => text(c.children[1]));
   const samples = cells.map((c) => text(c.querySelector('.prof-sample')));
-  check('six P1 cells and the ADR spread cell for the bound player', cells.length === 7, JSON.stringify(cells.map(text)));
+  check('eight P1 cells: the APR card beside the rates, and the ADR spread cell for the bound player', cells.length === 8, JSON.stringify(cells.map(text)));
   check('KPR and DPR share one cell, two values', values[0] === '0.75 / 0.62', values[0]);
-  check('K/D and ADR share a cell; the behind K/D is a chip, ADR its value', !!cells[1].querySelector('.chip.status') && text(cells[1].querySelector('.chip.status')) === 'behind' && values[1].includes('37.2'), values[1]);
-  check('the behind chip carries the design copy as the cell title', cells[1].getAttribute('title') === 'value not available yet — recompute pending', cells[1].getAttribute('title') || '');
-  check('Win % renders the stored fraction as a percent, with wins of matches', values[2] === '50%' && samples[2] === '1 win of 2 matches', values[2] + ' | ' + samples[2]);
-  check('KAST renders its percent; the match count is not repeated on the tile (PF-07)', values[3] === '70%' && !samples[3], values[3] + ' | ' + samples[3]);
+  check('APR is its own card; K/D and ADR share a cell; the behind K/D is a chip, ADR its value', values[1] === '0.35' && !!cells[2].querySelector('.chip.status') && text(cells[2].querySelector('.chip.status')) === 'behind' && values[2].includes('37.2'), values[1]);
+  check('the behind chip carries the design copy as the cell title', cells[2].getAttribute('title') === 'value not available yet — recompute pending', cells[2].getAttribute('title') || '');
+  check('Win % renders the stored fraction as a percent, with wins of matches', values[3] === '50%' && samples[3] === '1 win of 2 matches', values[3] + ' | ' + samples[3]);
+  check('KAST renders its percent; the match count is not repeated on the tile (PF-07)', values[4] === '70%' && !samples[4], values[4] + ' | ' + samples[4]);
   check('the match count is shown once, in the grid header', text(m.target.querySelector('.prof-grid-sample')) === '2 matches', text(m.target.querySelector('.prof-grid-sample')));
-  check('opening success renders its percent, sample in openings', values[4] === '40%' && samples[4] === '5 openings', values[4] + ' | ' + samples[4]);
-  check('clutch NULL is the dash, sample in clutches', values[5] === '—' && samples[5] === '0 clutches', values[5] + ' | ' + samples[5]);
+  check('opening success renders its percent, sample in openings', values[5] === '40%' && samples[5] === '5 openings', values[5] + ' | ' + samples[5]);
+  check('clutch NULL is the dash, sample in clutches', values[6] === '—' && samples[6] === '0 clutches', values[6] + ' | ' + samples[6]);
   check('Career is all time (CR-112): no cell carries a baseline line and the panel has no basis line', m.target.querySelectorAll('.prof-baseline').length === 0 && !m.target.querySelector('.prof-basis'), text(m.target).slice(0, 160));
   m.cleanup();
 }
@@ -525,8 +525,8 @@ console.log('A. summary cells (P1): six cells and the ADR spread cell, values, s
   const m = await mountComponent(panels['profile-career'], ctx(B));
   const cells = [...m.target.querySelectorAll('.stat-cell')];
   const values = cells.map((c) => text(c.children[1]));
-  check('the same panel for another player shows that player (ADR 80.0, 4 wins of 9 matches)', values[1].includes('80.0') && text(cells[2].querySelector('.prof-sample')) === '4 wins of 9 matches', JSON.stringify(values));
-  check('a metric with no row for this player is the dash, never another player’s value', values[2] === '—' && values[3] === '—', JSON.stringify(values));
+  check('the same panel for another player shows that player (ADR 80.0, 4 wins of 9 matches)', values[2].includes('80.0') && text(cells[3].querySelector('.prof-sample')) === '4 wins of 9 matches', JSON.stringify(values));
+  check('a metric with no row for this player is the dash, never another player’s value', values[3] === '—' && values[4] === '—', JSON.stringify(values));
   m.cleanup();
 }
 
@@ -661,10 +661,10 @@ console.log('G. P1 sparklines: each cell draws its per-match metric, the last 20
   const m = await mountComponent(panels['profile-career'], ctx(A));
   const cells = [...m.target.querySelectorAll('.stat-cell')];
   const sparks = cells.map((c) => [...c.querySelectorAll('svg.prof-spark')]);
-  check('seven cells; the clutch cell draws one sparkline (match_clutch_win_rate)', cells.length === 7 && sparks[5].length === 1, JSON.stringify(sparks.map((s) => s.length)));
+  check('eight cells; the clutch cell draws one sparkline (match_clutch_win_rate)', cells.length === 8 && sparks[6].length === 1, JSON.stringify(sparks.map((s) => s.length)));
   check('KPR and DPR: two sparklines in the rates cell', sparks[0].length === 2, String(sparks[0].length));
-  check('K/D and ADR: two sparklines in the K/D and ADR cell', sparks[1].length === 2, String(sparks[1].length));
-  check('win rate, KAST and opening success: one sparkline each', [2, 3, 4].every((i) => sparks[i].length === 1), JSON.stringify([2, 3, 4].map((i) => sparks[i].length)));
+  check('K/D and ADR: two sparklines in the K/D and ADR cell', sparks[2].length === 2, String(sparks[2].length));
+  check('win rate, KAST and opening success: one sparkline each', [3, 4, 5].every((i) => sparks[i].length === 1), JSON.stringify([3, 4, 5].map((i) => sparks[i].length)));
   const drawn = sparks.flat();
   const pts = (s) => s.querySelector('polyline').getAttribute('points').trim().split(/\s+/);
   check('every sparkline draws one point per fetched match in its window: 20 of 25', drawn.length === 8 && drawn.every((s) => pts(s).length === 20 && s.getAttribute('data-points') === '20'), JSON.stringify(drawn.map((s) => pts(s).length)));
@@ -675,8 +675,8 @@ console.log('G. P1 sparklines: each cell draws its per-match metric, the last 20
   // The window mean (14.5) is a dashed line at its place on the window's range: the window is
   // 5..24, so 14.5 sits at 30 - (9.5 / 19) * 28 = 16.00. Every sparkline with a mean row draws it.
   const meanLines = (s) => [...s.querySelectorAll('line.prof-mean')];
-  check('a sparkline with a window-mean row draws one dashed line at the mean (y 16.00)', [0, 1, 2, 3, 4].every((i) => sparks[i].every((s) => meanLines(s).length === 1 && meanLines(s)[0].getAttribute('y1') === '16.00' && meanLines(s)[0].getAttribute('y2') === '16.00')) && meanLines(sparks[1][0]).length === 1 && drawn.filter((s) => meanLines(s).length === 1).length === 7, JSON.stringify(drawn.map((s) => meanLines(s).length)));
-  check('a metric with no window-mean row draws no dashed line (the clutch sparkline)', meanLines(sparks[5][0]).length === 0);
+  check('a sparkline with a window-mean row draws one dashed line at the mean (y 16.00)', [0, 2, 3, 4, 5].every((i) => sparks[i].every((s) => meanLines(s).length === 1 && meanLines(s)[0].getAttribute('y1') === '16.00' && meanLines(s)[0].getAttribute('y2') === '16.00')) && meanLines(sparks[2][0]).length === 1 && drawn.filter((s) => meanLines(s).length === 1).length === 7, JSON.stringify(drawn.map((s) => meanLines(s).length)));
+  check('a metric with no window-mean row draws no dashed line (the clutch sparkline)', meanLines(sparks[6][0]).length === 0);
   m.cleanup();
   trendSeries = TREND_2;
   invalidate();
