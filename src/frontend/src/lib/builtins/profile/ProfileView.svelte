@@ -15,7 +15,8 @@
   let { spectra, tab = 'overview', onTab = null, scope = null, onScope = null } = $props();
 
   // The sub-tabs of a tab that holds more than one panel (R-SUB). Playstyle holds three panels
-  // (Style, Sides, Economy), so each is a sub-tab of one panel.
+  // (Style, Sides, Economy), so each is a sub-tab of one panel. Matches holds three
+  // (History, Maps, Records), one panel each.
   const SUBS = {
     playstyle: [
       { id: 'style', label: S.profilePanels.styleHeading },
@@ -36,6 +37,7 @@
     ],
     matches: [
       { id: 'matches', label: S.profiles.tabHistory },
+      { id: 'maps', label: S.profiles.mapsHeading },
       { id: 'records', label: S.profilePanels.recordsHeading },
     ],
   };
@@ -87,6 +89,7 @@
     <spectra.Child name="profile-matchups" />
   {:else if current?.id === 'matches'}
     <spectra.Child name="profile-history" />
+  {:else if current?.id === 'maps'}
     <spectra.Child name="profile-maps" />
   {:else if current?.id === 'records'}
     <spectra.Child name="profile-records" />
