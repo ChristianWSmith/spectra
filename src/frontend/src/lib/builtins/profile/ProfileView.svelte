@@ -35,7 +35,7 @@
       { id: 'opponents', label: S.profilePanels.opponentsLabel },
     ],
     matches: [
-      { id: 'matches', label: S.profiles.tabMatches },
+      { id: 'matches', label: S.profiles.tabHistory },
       { id: 'records', label: S.profilePanels.recordsHeading },
     ],
   };

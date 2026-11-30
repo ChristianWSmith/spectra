@@ -12,10 +12,11 @@ export const profiles = {
   tabPlaystyle: 'Playstyle',
   tabOthers: 'Others',
   tabMatches: 'Matches',
+  // The Matches tab's history sub-tab (the match rows; Maps sits beside it).
+  tabHistory: 'History',
   tabReports: 'Reports',
   // Panel basis lines (R-SCOPE): stored all-time values, or the stored matches the panel lists (the count is in the panel heading).
   basisAllTime: 'All time',
-  basisHistory: 'Stored matches, most recent first',
   subtitle: 'Every player in the library — click a row for their profile.',
   playerSuffix: ' player',
   retry: 'Retry',
@@ -73,9 +74,7 @@ export const profiles = {
   thKills: 'Kills',
   thDamage: 'Damage',
   noWeapons: 'No weapon rows.',
-  matchHistoryPrefix: 'Match history ',
-  // The history table is capped at the last 100 matches (store GetPlayerHistory, LIMIT 100).
-  historyWindow: '(last 100 matches, most recent first)',
+  matchHistoryHeading: 'Match history',
   importedTitle: 'Import date of the demo — CS2 demos record no played time',
   thImported: 'Imported',
   thResult: 'Result',
@@ -86,10 +85,6 @@ export const profiles = {
   scoreFinishedCt: 'Your team first: finished on CT',
   scoreFinishedT: 'Your team first: finished on T',
   noHistory: 'No matches yet.',
-  historyPagerAria: 'Match history pages',
-  historyPrev: 'Previous page',
-  historyNext: 'Next page',
-  historyPageOf: 'Page {n} of {total}',
   loadingDetail: 'Loading…',
   // Builtin panel copy.
   colKdaHead: "K/D/A",

@@ -1646,7 +1646,7 @@ console.log('N. the split tables render the five-state cells — fresh numbers b
     combat: ['Aim', 'Weapons', 'Utility', 'Trades', 'Openings', 'Clutches'],
     playstyle: ['Style', 'Sides', 'Economy'],
     others: ['Teammates', 'Opponents'],
-    matches: ['Matches', 'Records'],
+    matches: ['History', 'Records'],
   };
   const topOk = JSON.stringify((await treeOf('overview')).top) === JSON.stringify(TOP);
   check('the Profile tab strip is Overview, Combat, Playstyle, Others, Matches, Reports (R-G)', topOk, JSON.stringify((await treeOf('overview')).top));
