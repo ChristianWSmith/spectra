@@ -1,5 +1,5 @@
 <script>
-  import { openReplay, matchPath, entryLoopSpan, openRow, CONTROL_SELECTOR, whileCurrent, S } from 'spectra/helpers';
+  import { openReplay, matchPath, matchTab, entryLoopSpan, openRow, CONTROL_SELECTOR, whileCurrent, S } from 'spectra/helpers';
   import { sideSwitchesOf } from 'spectra/helpers';
   import { EmptyNote } from 'spectra/helpers';
   import { roundSideClassOf, namesOf, rosterOf } from 'spectra/helpers';
@@ -12,8 +12,6 @@
     SQL_ROUND_MVP_REASON,
     SQL_ROUND_KILLS,
     SQL_ROUND_BOMBS,
-    SQL_ROUND_ECONOMY,
-    SQL_ROUND_SIDE_CLASSES,
     SQL_ROUND_CHAT,
     fill,
     roundLabel,
@@ -23,7 +21,6 @@
   import { WinnerCell, EChart, readDimUnit, dimPres, sortRows, fmtMetric, STATE_WORD, winnerTeamKey } from 'spectra/helpers';
   import { ProfileLink } from 'spectra/helpers';
   import { chartToken } from 'spectra/helpers';
-  import { EmptyTableRow } from 'spectra/helpers';
   import {
   DASH,
   separatorFlags,
@@ -34,7 +31,6 @@
   sideAtRound,
   chatClock,
   chatTag,
-  fmtInt,
 } from 'spectra/helpers';
 
   const COPY = Object.freeze({
@@ -56,8 +52,8 @@
   // Match rounds: one row per round, in round order. The ▶ watches the round in the replay
   // from its own start, its span looped, back to this tab. A click on the row (or Enter or
   // Space on it) expands it in place to the round's details: the kill feed, the bomb
-  // timeline, the economy by side and the round's chat. The details of every round are read
-  // in the background once the rounds are, so an expansion opens without a loading flash.
+  // timeline, a link to the round's economy on the Economy tab and the round's chat. The details of
+  // every round are read in the background once the rounds are, so an expansion opens without a loading flash.
   // expandRound: the round the URL asks open (?round=N), from the economy links.
   // loopSecs: the loop length a replay entry stamps (Settings → Replay, read by the tabs).
   let { spectra, context, back = '', expandRound = null, loopSecs = 5 } = $props();
@@ -265,19 +261,15 @@
   // The round's detail reads: the same SQL the other match tabs use, scoped to this round.
   async function loadDetail(matchId, n) {
     const bind = { match_id: matchId, round: n };
-    const [mrows, mvp, kills, bombs, econ, sides, chat, score, killTotal, money] = await Promise.all([
+    const [mrows, mvp, kills, bombs, chat, score, killTotal] = await Promise.all([
       spectra.query(SQL_MATCH_TICK_RATE, { match_id: matchId }),
       spectra.query(SQL_ROUND_MVP_REASON, bind),
       spectra.query(SQL_ROUND_KILLS, bind),
       spectra.query(SQL_ROUND_BOMBS, bind),
-      spectra.query(SQL_ROUND_ECONOMY, bind),
-      spectra.query(SQL_ROUND_SIDE_CLASSES, bind),
       spectra.query(SQL_ROUND_CHAT, bind),
       spectra.metric('raw_round_score_through', bind),
       spectra.metric('raw_round_kills_total', bind),
-      spectra.metric('raw_round_side_money_mean', bind),
     ]);
-    const classOf = new Map(sides.rows.map((r) => [r[0], { cls: r[1] || '', why: r[2] || '' }]));
     // The round's metric values: a read that is not fresh shows a dash, never a guessed zero.
     // A match-wide metric (no subject) passes no subject and reads its one row.
     const valueOf = (m, subject) => {
@@ -310,13 +302,6 @@
         attacker: r[3] || '',
         attackerName: r[4] || '',
         site: r[5] || '',
-      })),
-      economy: econ.rows.map((r) => ({
-        side: r[0],
-        equip: r[1],
-        moneyAvg: valueOf(money, r[0]),
-        cls: (classOf.get(r[0]) || {}).cls || '',
-        why: (classOf.get(r[0]) || {}).why || '',
       })),
       chat: chat.rows.map((r) => ({
         id: r[0],
@@ -551,36 +536,9 @@
 
         <div class="round-detail-col">
           <section>
-            <h3>{S.match.economyHeading}</h3>
-            <table class="data-table">
-              <thead>
-                <tr>
-                  <th scope="col">{S.match.colSide}</th>
-                  <th scope="col" title={S.match.buyClassTitle}>{S.match.colClass}</th>
-                  <th scope="col" class="num">{S.match.colEquip}</th>
-                  <th scope="col" class="num">{S.match.colMoney}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {#each d.economy as e (e.side)}
-                  <tr>
-                    <td><span class="chip side {e.side}">{e.side.toUpperCase()}</span></td>
-                    <td>
-                      <span
-                        class="chip cmp-class {e.cls || 'unknown'}"
-                        title={e.why || S.economy.noExplanation}
-                      >
-                        {e.cls || 'unknown'}
-                      </span>
-                    </td>
-                    <td class="num">{fmtInt(e.equip)}</td>
-                    <td class="num">{fmtInt(e.moneyAvg)}</td>
-                  </tr>
-                {:else}
-                  <EmptyTableRow colspan={4} text={S.match.noEconomySamples} />
-                {/each}
-              </tbody>
-            </table>
+            <p class="round-economy-link">
+              <a href={'#/' + matchTab(data.id, 'economy')}>{fill(S.match.economyLinkLabel, { n: n })}</a>
+            </p>
           </section>
 
           <section>

@@ -36,15 +36,13 @@
     { metric: 'team_bomb_plants', label: S.match.summaryBombPlants, format: 'int' },
     { metric: 'team_bomb_defuses', label: S.match.summaryBombDefuses, format: 'int' },
   ];
-  // The observations (DESIGN 6.4): up to five team-comparison sentences, each about one stored
+  // The observations (DESIGN 6.4): team-comparison sentences for the metrics the team table does not
+  // show (a metric in the table is not repeated here), each about one stored
   // team metric and linking to its tab (the router's MATCH_TABS slug, lowercased). The leader is
   // the team with the larger stored value (an ordering, no arithmetic); the numbers shown are the
   // stored values, formatted.
   const OBSERVATIONS = [
-    { metric: 'team_rounds_won', format: 'int', tab: 'rounds', lead: S.match.obsRoundsLead, tie: S.match.obsRoundsTie },
-    { metric: 'team_eco_force_win_rate', format: 'percent', tab: 'economy', lead: S.match.obsEcoForceLead, tie: S.match.obsEcoForceTie },
     { metric: 'team_opening_kills', format: 'int', tab: 'openings', lead: S.match.obsOpeningLead, tie: S.match.obsOpeningTie },
-    { metric: 'team_clutch_wins', format: 'int', tab: 'trades', lead: S.match.obsClutchLead, tie: S.match.obsClutchTie },
     { metric: 'team_flash_assists', format: 'int', tab: 'utility', lead: S.match.obsFlashLead, tie: S.match.obsFlashTie },
   ];
   const TOP_PLAYERS = 3;

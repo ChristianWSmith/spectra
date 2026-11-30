@@ -208,13 +208,12 @@ const TEAMS = { 7: [['ct', 'Alpha Squad'], ['t', '']], 8: [], 9: [['ct', 'Alpha 
 function answer(sql) {
   const m = /\b(?:match_id|id) = (\d+)/.exec(sql);
   const matchId = m ? Number(m[1]) : NaN;
-  // The round detail's reads (the expansion): a 64-tick match, no MVP reason, and no kill, bomb, economy or chat rows.
+  // The round detail's reads (the expansion): a 64-tick match, no MVP reason, and no kill, bomb or chat rows.
   if (/SELECT tick_rate FROM matches/.test(sql)) return { columns: [], rows: [[64]] };
   if (/SELECT mvp_reason FROM rounds/.test(sql)) return { columns: [], rows: [['']] };
   // Round 4 carries one row of each detail part, so the expansion's column mapping is pinned.
+  // The economy is not read here: the expansion links to the Economy tab instead.
   if (/e\.round = 4 AND e\.kind = 'kill'/.test(sql)) return { columns: [], rows: [[1, 1200, '76561198000000001', 'Alpha', '76561198000000002', 'Bravo', 'ak47', 1, 0, 0, 0, 0, 0]] };
-  if (/FROM round_economy .*round = 4/.test(sql)) return { columns: [], rows: [['ct', 4200, 8000, 2, 0, 0]].map((r) => r.slice(0, 4)) };
-  if (/FROM round_side_classes .*round = 4/.test(sql)) return { columns: [], rows: [['ct', 'full', 'bought a full buy']] };
   if (/FROM chat .*round = 4/.test(sql)) return { columns: [], rows: [[1, 1300, 4, '76561198000000001', 'Alpha', 'gg', 'all']] };
   if (/^SELECT (e\.id|id, tick|side, equip_value|side, class)/.test(sql)) return { columns: [], rows: [] };
   if (/FROM rounds r/.test(sql)) {
@@ -396,8 +395,10 @@ await settle(4);
 // The row expands in place: no navigation, the round's detail mounts below it, and the chevron folds it.
 const open4 = () => rowsOf(root)[4] && rowsOf(root)[4].classList.contains('round-expand');
 check('a click on the row expands that round in place, with no navigation', navCalls.length === 0 && open4(), JSON.stringify(navCalls));
-check('round 4 expansion renders the kill, the economy, the side class and the chat', open4() && rowsOf(root)[4].textContent.includes('ak47') && rowsOf(root)[4].textContent.includes('gg') && rowsOf(root)[4].textContent.includes('full') && rowsOf(root)[4].textContent.includes('HS'), open4() ? rowsOf(root)[4].textContent.slice(0, 200) : 'no expansion');
-check('the expanded row carries the four detail parts', open4() && rowsOf(root)[4].querySelectorAll('h3').length === 4, open4() ? String(rowsOf(root)[4].querySelectorAll('h3').length) + ' :: ' + rowsOf(root)[4].textContent.slice(0, 160) : 'no expansion');
+check('round 4 expansion renders the kill, the chat and the HS flag', open4() && rowsOf(root)[4].textContent.includes('ak47') && rowsOf(root)[4].textContent.includes('gg') && rowsOf(root)[4].textContent.includes('HS'), open4() ? rowsOf(root)[4].textContent.slice(0, 200) : 'no expansion');
+check('the expanded row carries the three detail parts (kills, bomb, chat) and no economy table', open4() && rowsOf(root)[4].querySelectorAll('h3').length === 3 && ![...rowsOf(root)[4].querySelectorAll('th')].some((th) => /Side|Equip|Money|Class/.test(th.textContent)), open4() ? String(rowsOf(root)[4].querySelectorAll('h3').length) + ' :: ' + rowsOf(root)[4].textContent.slice(0, 160) : 'no expansion');
+const econLink = open4() ? rowsOf(root)[4].querySelector('.round-economy-link a') : null;
+check('the expansion links to the round on the Economy tab, with the round number in the link', !!econLink && econLink.getAttribute('href') === '#/match/7/economy' && text(econLink).startsWith('Round 4:'), econLink ? econLink.getAttribute('href') + ' "' + text(econLink) + '"' : 'no link');
 click(rowsOf(root)[3].children[3]);
 await settle(2);
 check('a second click on the row folds the round again', !open4(), String(rowsOf(root).length));
