@@ -98,7 +98,6 @@ export const combat = {
   thWeaponHits: "Hits",
   thWeaponAccuracy: "Accuracy %",
   thWeaponHsPct: "HS %",
-  thWeaponDpr: "Damage per round",
   noWeapons: "No weapon stats in this match.",
   weaponTotalTitle: "Total across this player’s weapons (the sum of the weapon rows below)",
   weaponTotalRateTitle: "Derived from this player’s totals across their weapons",

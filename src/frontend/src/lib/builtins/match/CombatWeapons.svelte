@@ -7,23 +7,22 @@
   // an expandable summary (a native details disclosure) that breaks down into that player's weapons,
   // one row per weapon the player has a stored value for. Every per-weapon number is a stored match-scope
   // metric partitioned by weapon; this panel only orders, groups, formats and labels them. The summary row
-  // totals the count metrics (kills, headshots, damage, shots, hits) over the player's weapons, summing the
+  // totals the count metrics (damage, kills, headshots, shots, hits) over the player's weapons, summing the
   // per-weapon values shown below it. Two rates are derived from those totals, exactly as their per-weapon
-  // formulas define them (HS % = headshot kills / kills, accuracy = hits / shots). DPR needs the rounds
-  // played, which is not on these rows, so its summary cell stays a dash.
+  // formulas define them (HS % = headshot kills / kills, accuracy = hits / shots). Damage per round is not
+  // shown: it needs the rounds played, which is not on these rows.
   // Best marks are an ordering fact within each weapon: the highest stored value among the players
   // with that weapon, and a tie marks every tied row. The summary row carries no best mark.
   let { spectra, context, back = '' } = $props();
 
   const COLUMNS = [
+    { metric: 'match_weapon_damage', label: S.combat.thWeaponDamage, format: 'int' },
     { metric: 'match_weapon_kills', label: S.combat.thWeaponKills, format: 'int' },
     { metric: 'match_weapon_headshots', label: S.combat.thWeaponHeadshots, format: 'int' },
-    { metric: 'match_weapon_damage', label: S.combat.thWeaponDamage, format: 'int' },
+    { metric: 'match_weapon_hs_pct', label: S.combat.thWeaponHsPct, format: 'percent' },
     { metric: 'match_weapon_shots', label: S.combat.thWeaponShots, format: 'int' },
     { metric: 'match_weapon_hits', label: S.combat.thWeaponHits, format: 'int' },
     { metric: 'match_weapon_accuracy', label: S.combat.thWeaponAccuracy, format: 'percent' },
-    { metric: 'match_weapon_hs_pct', label: S.combat.thWeaponHsPct, format: 'percent' },
-    { metric: 'match_weapon_dpr', label: S.combat.thWeaponDpr, format: 'float1' },
   ];
   const SIDE_RANK = { ct: 0, t: 1 };
 

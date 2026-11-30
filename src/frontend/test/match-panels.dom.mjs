@@ -946,7 +946,7 @@ check('the footer carries no best mark', root.querySelectorAll('tfoot td.best').
 console.log('L. weapons table (match 7)');
 const WEAPON_SOURCE = readFileSync(resolve('src/lib/builtins/match/CombatWeapons.svelte'), 'utf8');
 root = await mountPanel({ source: WEAPON_SOURCE, context: MATCH, props: BACK });
-const WEAPON_COLS = ['Kills', 'Headshots', 'Damage', 'Shots', 'Hits', 'Accuracy %', 'HS %', 'Damage per round'];
+const WEAPON_COLS = ['Damage', 'Kills', 'Headshots', 'HS %', 'Shots', 'Hits', 'Accuracy %'];
 check('the weapon columns are in the table, in order after Name',
   JSON.stringify(headers(root)) === JSON.stringify(['Name', ...WEAPON_COLS]), headers(root).join('|'));
 const weaponTeamHeads = () => [...root.querySelectorAll('tbody.team-block tr.team-head')].map((tr) => text(tr));
@@ -956,14 +956,14 @@ check('one team block per side, each headed by its team name (Alpha Squad, then 
   JSON.stringify(weaponTeamHeads()) === JSON.stringify(['Alpha Squad', 'team_Charlie']), JSON.stringify(weaponTeamHeads()));
 // Each player line is a native disclosure whose summary is the name; collapsed by default, so no weapon rows.
 // The summary totals the counts over the player's weapons (the per-weapon rows below) and derives HS % and
-// accuracy from those totals; DPR needs the rounds played, so it stays a dash.
+// accuracy from those totals. Damage per round is no longer a column.
 const SUMMARY = [
-  ['Alpha', '7', '4', '800', '46', '21', '45.7%', '57.1%', '—'],
-  ['Bravo', '2', '1', '300', '30', '9', '30%', '50%', '—'],
-  ['Charlie', '4', '3', '420', '40', '12', '30%', '75%', '—'],
-  ['Delta', '1', '0', '90', '5', '1', '20%', '0%', '—'],
+  ['Alpha', '800', '7', '4', '57.1%', '46', '21', '45.7%'],
+  ['Bravo', '300', '2', '1', '50%', '30', '9', '30%'],
+  ['Charlie', '420', '4', '3', '75%', '40', '12', '30%'],
+  ['Delta', '90', '1', '0', '0%', '5', '1', '20%'],
 ];
-check('collapsed by default: one summary row per player, the name then the totals (DPR a dash), and no weapon rows',
+check('collapsed by default: one summary row per player, the name then the totals, and no weapon rows',
   JSON.stringify(summaryRows()) === JSON.stringify(SUMMARY) && weaponRowsAll().length === 0, JSON.stringify(summaryRows()));
 check('the summary rows carry no best mark', root.querySelectorAll('tr.player-row td.best').length === 0);
 const detailsOf = (name) => [...root.querySelectorAll('tbody tr.player-row details')].find((d) => text(d.querySelector('summary')) === name);
@@ -982,8 +982,8 @@ const ownerOf = (tr) => {
 await setOpen('Alpha', true);
 check('expanded: the player shows one row per weapon (ak47, awp), the stored values formatted',
   JSON.stringify(weaponRowsAll().map((tr) => [...tr.children].map((td) => text(td)))) === JSON.stringify([
-    ['ak47', '5', '2', '600', '40', '18', '45%', '40%', '40.0'],
-    ['awp', '2', '2', '200', '6', '3', '50%', '100%', '13.5'],
+    ['ak47', '600', '5', '2', '40%', '40', '18', '45%'],
+    ['awp', '200', '2', '2', '100%', '6', '3', '50%'],
   ]), JSON.stringify(weaponRowsAll().map((tr) => [...tr.children].map((td) => text(td)))));
 await setOpen('Bravo', true);
 await setOpen('Charlie', true);
@@ -1001,8 +1001,8 @@ check('Headshots: the highest within each weapon (Charlie, ak47; Alpha, awp)', w
 check('Shots: a tie within ak47 marks both tied rows (Alpha and Charlie), awp is Alpha', weaponBestOf('Shots') === 'Alpha/ak47|Alpha/awp|Charlie/ak47', weaponBestOf('Shots'));
 check('Accuracy: the highest within each weapon (Alpha, ak47; Alpha, awp)', weaponBestOf('Accuracy %') === 'Alpha/ak47|Alpha/awp', weaponBestOf('Accuracy %'));
 check('HS %: the highest within each weapon (Charlie, ak47; Alpha, awp)', weaponBestOf('HS %') === 'Alpha/awp|Charlie/ak47', weaponBestOf('HS %'));
-check('Damage per round: the highest within each weapon (Alpha, ak47; Delta, awp)', weaponBestOf('Damage per round') === 'Alpha/ak47|Delta/awp', weaponBestOf('Damage per round'));
-check('the best marks: one per weapon per column, two on the ak47 and awp shots (seventeen marks)', root.querySelectorAll('tbody td.best').length === 17, String(root.querySelectorAll('tbody td.best').length));
+check('Damage: the highest within each weapon (Alpha, ak47; Alpha, awp)', weaponBestOf('Damage') === 'Alpha/ak47|Alpha/awp', weaponBestOf('Damage'));
+check('the best marks: one per weapon per column, two on the ak47 shots (fifteen marks)', root.querySelectorAll('tbody td.best').length === 15, String(root.querySelectorAll('tbody td.best').length));
 
 // --- M. the M6 duels: the openings table, the kill and killed-by matrices -------------
 console.log('M. duels (match 7)');
