@@ -135,7 +135,6 @@ export const match = {
   // builtin list shows, the overview's identity cards, the rosters, the
   // scoreboard's column heads and the rounds table's round column.
   panelOverviewLabel: 'Match overview cards',
-  panelRostersLabel: 'Match rosters',
   panelScoreboardLabel: 'Match scoreboard',
   panelRoundsLabel: 'Match rounds',
   panelDetailsLabel: 'Match details',
@@ -164,13 +163,11 @@ export const match = {
   teamBombHeading: 'Team bombs',
   teamBombPlants: 'Bomb plants',
   teamBombDefuses: 'Bomb defuses',
-  colScore: 'Player score',
   colRd: 'Round',
   scoreK: 'K',
   scoreD: 'D',
   scoreDmg: 'DMG',
   scoreUtil: 'Util',
-  scoreMvps: 'MVPs',
   scoreA: 'A',
   scoreKast: 'KAST %',
   scoreHs: 'HS %',
@@ -181,7 +178,6 @@ export const match = {
   // The scoreboard's team blocks and filters (DESIGN 6.5). A filter only orders or hides fetched rows.
   scoreFiltersAria: 'Scoreboard filters',
   scoreSideLabel: 'Side',
-  scoreColumnsLabel: 'Columns',
   scoreSideBoth: 'Both sides',
   scoreSideT: 'T side',
   scoreSideCt: 'CT side',
