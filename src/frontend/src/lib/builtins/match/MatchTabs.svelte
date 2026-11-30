@@ -261,7 +261,7 @@
       {:else}
         <div class="comb-sec heatmaps-sub">
           <h2>{S.match.heatmapsHeading}</h2>
-          <spectra.Child name="match-heatmaps" />
+          <spectra.Child name="match-heatmap" />
         </div>
       {/if}
     </div>
