@@ -173,6 +173,7 @@ export const match = {
   aimSubEncounters: 'Encounters',
   aimSubWeapons: 'Weapons',
   aimAccuracy: 'Accuracy %',
+  aimCounterStrafe: 'Counter-strafe %',
   aimSpray: 'Spray accuracy %',
   // CR3-081: accuracy and head accuracy within the encounter windows (the Encounters view).
   aimSpottedAccuracy: 'Spotted accuracy %',

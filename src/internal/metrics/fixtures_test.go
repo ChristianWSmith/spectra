@@ -864,6 +864,12 @@ var builtinSeed = []struct {
 		rows:           0,
 	},
 	{
+		name: "match_counter_strafe_rate", expr: matchCounterStrafeExpr,
+		scope: "match", format: "percent", shortName: "",
+		interpretation: "Per player per match: shots fired below the counter-strafe threshold over shots fired with a sampled speed and a known weapon (over the joined sources).",
+		rows:           0,
+	},
+	{
 		// The profile Win% card's ratio over the won stamp: the corpus
 		// matches are all 12-12 ties (won = 0 — a tie is not a win,
 		// models.WinFor), so every career row is 0/3.
@@ -2289,6 +2295,18 @@ var builtinSeed = []struct {
 // seed text, quotes undoubled); counterStrafeExpr is its expanded form, the expr the
 // seed stores.
 const counterStrafeRaw = `WITH wk(display, weapon_key) AS (VALUES {{WEAPON_KEY_VALUES}}), ev AS (SELECT e.id AS id, e.match_id AS match_id, e.round AS round, e.tick AS tick, e.weapon AS weapon FROM events AS e WHERE e.kind = 'weapon_fire' AND e.attacker = :steam_id AND e.post_match = 0), spd AS (SELECT ev.id AS id, ev.weapon AS weapon, MAX(CASE WHEN w.p1 = :steam_id THEN s.p1_speed ELSE s.p2_speed END) AS speed FROM ev JOIN encounter_windows AS w ON w.match_id = ev.match_id AND w.round = ev.round AND (w.p1 = :steam_id OR w.p2 = :steam_id) JOIN encounter_window_samples AS s ON s.window_id = w.id AND s.tick = ev.tick GROUP BY ev.id, ev.weapon), judged AS (SELECT spd.speed AS speed, wp.max_run_speed * {{CONST:COUNTER_STRAFE_FRACTION}} AS threshold FROM spd JOIN wk ON wk.display = spd.weapon JOIN weapons AS wp ON wp.weapon_key = wk.weapon_key WHERE spd.speed IS NOT NULL) SELECT :steam_id AS subject_key, '' AS dim, 1.0 * SUM(CASE WHEN judged.speed < judged.threshold THEN 1 ELSE 0 END) / COUNT(*) AS value FROM judged`
+
+// matchCounterStrafeRaw is the match_counter_strafe_rate statement in its macro form (the schema seed text,
+// quotes undoubled); matchCounterStrafeExpr is its expanded form, the run_expr the seed stores.
+const matchCounterStrafeRaw = `WITH wk(display, weapon_key) AS (VALUES {{WEAPON_KEY_VALUES}}), ev AS (SELECT e.id AS id, e.match_id AS match_id, e.round AS round, e.tick AS tick, e.weapon AS weapon, e.attacker AS steam_id FROM events AS e WHERE e.kind = 'weapon_fire' AND e.match_id = :match_id AND e.post_match = 0), spd AS (SELECT ev.id AS id, ev.steam_id AS steam_id, ev.weapon AS weapon, MAX(CASE WHEN w.p1 = ev.steam_id THEN s.p1_speed ELSE s.p2_speed END) AS speed FROM ev JOIN encounter_windows AS w ON w.match_id = ev.match_id AND w.round = ev.round AND (w.p1 = ev.steam_id OR w.p2 = ev.steam_id) JOIN encounter_window_samples AS s ON s.window_id = w.id AND s.tick = ev.tick GROUP BY ev.id, ev.steam_id, ev.weapon), judged AS (SELECT spd.steam_id AS steam_id, spd.speed AS speed, wp.max_run_speed * {{CONST:COUNTER_STRAFE_FRACTION}} AS threshold FROM spd JOIN wk ON wk.display = spd.weapon JOIN weapons AS wp ON wp.weapon_key = wk.weapon_key WHERE spd.speed IS NOT NULL) SELECT judged.steam_id AS subject_key, '' AS dim, 1.0 * SUM(CASE WHEN judged.speed < judged.threshold THEN 1 ELSE 0 END) / COUNT(*) AS value FROM judged WHERE {{HUMAN:judged.steam_id}} GROUP BY judged.steam_id`
+
+var matchCounterStrafeExpr = func() string {
+	e, err := store.ExpandMetricMacros(matchCounterStrafeRaw)
+	if err != nil {
+		panic(err)
+	}
+	return e
+}()
 
 var counterStrafeExpr = func() string {
 	e, err := store.ExpandMetricMacros(counterStrafeRaw)
