@@ -560,22 +560,46 @@ check('Other: Echo, and the bot is not listed', JSON.stringify(tableRows(tables[
 console.log('C. scoreboard, default layout (match 7)');
 root = await mountPanel({ source: panels.SCOREBOARD_SOURCE, context: MATCH, props: BACK });
 const hs = headers(root);
-check('the default columns, in the default order',
-  JSON.stringify(hs) === JSON.stringify(['Name', 'Team', 'Score', 'K', 'D', 'DMG', 'Util', 'MVPs', 'A', 'ADR', 'KAST%', 'HS%', 'K/D', 'KDA', '+/-', '2K', '3K', '4K', '5K', 'Open K', 'Open D', 'Trade', 'Streak']),
+// The Columns control: a checkbox per metric, labelled by the header it shows; a change re-renders the table.
+const toggleColumn = async (r, label, on) => {
+  const box = [...r.querySelectorAll('.scoreboard-columns-list label')].find((l) => text(l) === label)?.querySelector('input');
+  box.checked = on;
+  box.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
+  await settle(6);
+};
+check('the default columns, in the default order: name, score, the core metrics; no team column',
+  JSON.stringify(hs) === JSON.stringify(['Name', 'Score', 'K', 'D', 'DMG', 'MVPs', 'A', 'ADR', 'KAST%', 'HS%', '+/-']),
   JSON.stringify(hs));
 let rows = tableRows(root);
 check('one row per human player in team blocks (CT, T, no side), kills first in a block, the bot left out',
   rows.map((r) => r[0]).join('|') === 'Alpha|Bravo|Charlie|Delta|Echo', rows.map((r) => r[0]).join('|'));
 const alpha = rows[0];
-check('Alpha row: team, score and the stored values',
-  alpha[1] === 'Alpha Squad' && alpha[2] === '31' && alpha[3] === '20' && alpha[5] === '1,800' && alpha[10] === '75%' && alpha[12] === '2.00' && alpha[13] === '2.30',
+check('Alpha row: score and the stored values',
+  alpha[hs.indexOf('Score')] === '31' && alpha[hs.indexOf('K')] === '20' && alpha[hs.indexOf('DMG')] === '1,800' && alpha[hs.indexOf('KAST%')] === '75%',
   JSON.stringify(alpha));
-check('a zero is shown as 0, not a dash (Alpha four_k)', alpha[17] === '0', alpha[17]);
-check('Charlie is on the T side, named by the synthesized team', rows[2][1] === 'team_Charlie', rows[2][1]);
-check('Echo has no side: a dash for team, and a dash for a missing stored value (trade)',
-  rows[4][1] === '—' && rows[4][21] === '—', JSON.stringify(rows[4]));
-const teamChip = root.querySelector('tbody tr td .chip');
-check('the team chip carries the start-side class', !!teamChip && teamChip.classList.contains('team-start-ct'));
+check('the team is the block header, not a column: the T block is named by the synthesized team',
+  [...root.querySelectorAll('tbody.team-block tr.team-head')].map((tr) => text(tr))[1].startsWith('team_Charlie'),
+  [...root.querySelectorAll('tbody.team-block tr.team-head')].map((tr) => text(tr)).join('|'));
+check('the name cell carries the start-side class (the team colour lives on the name)', !!root.querySelector('tbody tr td.name-cell.team-start-ct'));
+check('no per-row team chip is drawn', root.querySelector('tbody tr td .chip') === null);
+// Hidden-by-default metrics: shown through the Columns control, then checked.
+await toggleColumn(root, 'K/D', true);
+await toggleColumn(root, 'KDA', true);
+await toggleColumn(root, '4K', true);
+await toggleColumn(root, 'Trade', true);
+const hs2 = headers(root);
+rows = tableRows(root);
+check('the Columns control shows the metric it names, in its place in the order',
+  JSON.stringify(hs2) === JSON.stringify(['Name', 'Score', 'K', 'D', 'DMG', 'MVPs', 'A', 'ADR', 'KAST%', 'HS%', 'K/D', 'KDA', '+/-', '4K', 'Trade']),
+  JSON.stringify(hs2));
+check('a shown column keeps its stored value: Alpha K/D and KDA', rows[0][hs2.indexOf('K/D')] === '2.00' && rows[0][hs2.indexOf('KDA')] === '2.30', JSON.stringify(rows[0]));
+check('a zero is shown as 0, not a dash (Alpha four_k)', rows[0][hs2.indexOf('4K')] === '0', rows[0][hs2.indexOf('4K')]);
+check('Echo: a dash for a missing stored value (trade)', rows[4][hs2.indexOf('Trade')] === '—', JSON.stringify(rows[4]));
+await toggleColumn(root, 'K/D', false);
+await toggleColumn(root, 'KDA', false);
+await toggleColumn(root, '4K', false);
+await toggleColumn(root, 'Trade', false);
+check('unticking a column hides it again', JSON.stringify(headers(root)) === JSON.stringify(['Name', 'Score', 'K', 'D', 'DMG', 'MVPs', 'A', 'ADR', 'KAST%', 'HS%', '+/-']), JSON.stringify(headers(root)));
 
 // --- D. sorting by a header ---------------------------------------------------------
 console.log('D. header sort');
@@ -592,19 +616,18 @@ check('a second click reverses the order inside each block (the no-side block st
 // D2. the chain: each click on a new header sorts on top of the ones before it.
 // Fixture kills: Alpha 20, Charlie 20, Bravo 12, Delta 5, Echo 3 (Alpha and
 // Charlie tie); open kills: Alpha 4, Charlie 1, Bravo/Delta/Echo 0; sides:
-// Alpha/Bravo ct, Charlie/Delta t, Echo none. The blocks fix the team order,
-// so a Team click has no visible effect; the chain orders the rows in each block.
+// Alpha/Bravo ct, Charlie/Delta t, Echo none. The blocks fix the team order;
+// the chain orders the rows inside each block.
 console.log('D2. chained header sort');
 root = await mountPanel({ source: panels.SCOREBOARD_SOURCE, context: MATCH, props: BACK });
-const clickHeader = (label) => click([...root.querySelectorAll('thead th button')].find((b) => text(b) === label));
+await toggleColumn(root, 'Open K', true);
+const clickHeader =(label) => click([...root.querySelectorAll('thead th button')].find((b) => text(b) === label));
 const order = () => tableRows(root).map((r) => r[0]).join('|');
 const CHAIN = [
   ['start: kills, name breaks the tie', null, 'Alpha|Bravo|Charlie|Delta|Echo'],
-  ['Team (descending): the blocks stay in team order', 'Team', 'Alpha|Bravo|Charlie|Delta|Echo'],
-  ['K on top of Team: the kills order inside each block', 'K', 'Alpha|Bravo|Charlie|Delta|Echo'],
-  ['K again reverses the newest key only', 'K', 'Bravo|Alpha|Delta|Charlie|Echo'],
   ['Name (descending) on top', 'Name', 'Bravo|Alpha|Delta|Charlie|Echo'],
   ['Open K on top: Name order breaks the zero ties', 'Open K', 'Alpha|Bravo|Charlie|Delta|Echo'],
+  ['Open K again reverses the newest key only', 'Open K', 'Bravo|Alpha|Delta|Charlie|Echo'],
 ];
 for (const [what, label, want] of CHAIN) {
   if (label) {
@@ -621,10 +644,10 @@ console.log('D3. header formula tooltips');
 root = await mountPanel({ source: panels.SCOREBOARD_SOURCE, context: MATCH, props: BACK });
 const ths = [...root.querySelectorAll('thead th')];
 // The sort headers say what a click does (SortTh's default); a metric header adds the formula.
-check('Name, Team and Score say what a click does, and carry no formula', ths.slice(0, 3).every((th) => th.title.startsWith('Sort by ')), ths.slice(0, 3).map((th) => th.title).join('|'));
-const metricThs = ths.slice(3);
-check('every metric header has its formula as its tooltip',
-  metricThs.length === 20 && metricThs.every((th) => /^Formula of [a-z_]+$/.test(th.title)),
+check('Name and Score say what a click does, and carry no formula', ths.slice(0, 2).every((th) => th.title.startsWith('Sort by ')), ths.slice(0, 2).map((th) => th.title).join('|'));
+const metricThs = ths.slice(2);
+check('every shown metric header has its formula as its tooltip',
+  metricThs.length === 9 && metricThs.every((th) => /^Formula of [a-z_]+$/.test(th.title)),
   metricThs.map((th) => th.title).join('|'));
 const dHead = ths.find((th) => text(th) === 'D');
 check('the D header names the deaths formula', dHead && dHead.title === 'Formula of deaths', dHead && dHead.title);
@@ -661,6 +684,7 @@ check('+/-: a negative value takes the unfavourable colour (Bravo, Delta)', sign
 check('+/-: zero is neutral (Echo)', signOf('Echo') === 'neutral', signOf('Echo'));
 check('the sign colour is on the plus-minus column only: the kills cell carries neither colour',
   [...root.querySelectorAll('tbody tr:not(.team-head)')].every((tr) => !tr.children[colOf('K')].classList.contains('cmp-good') && !tr.children[colOf('K')].classList.contains('cmp-bad')));
+await toggleColumn(root, 'Trade', true);
 check('Trade: the highest stored value is marked; a dash is not a value (Alpha)', bestOfCol('Trade') === 'Alpha', bestOfCol('Trade'));
 const alphaK = [...root.querySelectorAll('tbody tr:not(.team-head)')][0].children[colOf('K')];
 check('a best cell carries its mark as its tooltip', alphaK.title === 'Best in this column', alphaK.title);
@@ -700,12 +724,14 @@ const stateReads = {
 };
 root = await mountPanel({ source: panels.SCOREBOARD_SOURCE, context: MATCH, props: BACK, reads: stateReads });
 rows = tableRows(root);
+const kIdx = headers(root).indexOf('K');
+const adrIdx = headers(root).indexOf('ADR');
 check('a metric being calculated shows its state word in every row, not a number',
-  rows.every((r) => r[3] === 'Calculating'), JSON.stringify(rows.map((r) => r[3])));
-const failedCells = [...root.querySelectorAll('tbody tr td:nth-child(10)')];
+  rows.every((r) => r[kIdx] === 'Calculating'), JSON.stringify(rows.map((r) => r[kIdx])));
+const failedCells = [...root.querySelectorAll(`tbody tr td:nth-child(${adrIdx + 1})`)];
 check('a failed metric header names the failure in its tooltip',
-  root.querySelectorAll('thead th')[9].title === 'Formula of adr — couldn’t calculate: adr engine error',
-  root.querySelectorAll('thead th')[9].title);
+  root.querySelectorAll('thead th')[adrIdx].title === 'Formula of adr — couldn’t calculate: adr engine error',
+  root.querySelectorAll('thead th')[adrIdx].title);
 check('a failed metric shows Failed, with the engine error as its title',
   failedCells.length === 5 && failedCells.every((td) => td.textContent.trim() === 'Failed' && td.title === 'adr engine error'),
   failedCells.map((td) => td.textContent.trim() + '|' + td.title).join(' '));

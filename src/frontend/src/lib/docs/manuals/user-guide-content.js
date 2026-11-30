@@ -193,10 +193,12 @@ observations about it, and the top three players by plus-minus. The rosters with
 are on the Scoreboard tab, under the scoreboard. Clicking a card opens the replay with the camera on
 that player; clicking a player's name opens their profile.
 
-**Scoreboard** — one row per human player (bots never appear here). The columns are name, team
-and score, then kills, deaths, damage, utility damage, MVPs, assists, ADR, KAST%, HS%, K/D, KDA,
-the multi-kill counts (2K to 5K), opening kills and opening deaths, trade kills and best streak.
-It opens sorted by kills, highest first. Click a header to sort on it. A newly clicked column becomes the
+**Scoreboard** — one row per human player (bots never appear here). Each team is a block under a
+header that names the team and its score. The columns are name and score, then the core set:
+kills, deaths, damage, MVPs, assists, ADR, KAST%, HS% and plus-minus. The **Columns** control
+above the table shows or hides the other metrics: K/D, KDA, utility damage, the multi-kill counts
+(2K to 5K), opening kills and opening deaths, trade kills and best streak. The rosters with K/D/A
+and ADR sit under the scoreboard. It opens sorted by kills, highest first. Click a header to sort on it. A newly clicked column becomes the
 main sort, and the columns you sorted on before break its ties; clicking the main column again reverses it. The
 list starts sorted by kills, highest first. A dash is a stat with no value for that player. A word such as
 *Calculating* or *Out of date* stands in for a value that is being worked out or is stale.

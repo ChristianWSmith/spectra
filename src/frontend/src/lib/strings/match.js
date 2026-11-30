@@ -209,6 +209,7 @@ export const match = {
   // The scoreboard's team blocks and filters (DESIGN 6.5). A filter only orders or hides fetched rows.
   scoreFiltersAria: 'Scoreboard filters',
   scoreSideLabel: 'Side',
+  scoreColumnsLabel: 'Columns',
   scoreSideBoth: 'Both sides',
   scoreSideT: 'T side',
   scoreSideCt: 'CT side',
