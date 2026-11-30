@@ -1052,7 +1052,7 @@ const OBS_SENTENCES = [
   'team_Charlie won more clutches: 2 to 1.',
   'Alpha Squad made more flash assists: 2 to 1.',
 ];
-const OBS_HREFS = ['#/match/7/rounds', '#/match/7/economy', '#/match/7/combat', '#/match/7/combat', '#/match/7/utility'];
+const OBS_HREFS = ['#/match/7/rounds', '#/match/7/economy', '#/match/7/openings', '#/match/7/trades', '#/match/7/utility'];
 const obsLinks = (r) => [...r.querySelectorAll('.match-summary-observations li a')];
 root = await mountPanel({ source: panels.OVERVIEW_SOURCE, context: MATCH, props: BACK });
 const obsList = obsLinks(root);
