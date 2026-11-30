@@ -66,6 +66,9 @@
     nav = undefined,
     context = null,
     builtinDir = null,
+    // The builtin's declared chrome (builtins/panels.js BUILTIN_CHROME): 'panel' draws the panel box,
+    // 'bare' draws none and the component's own cards are the boxes.
+    chrome = 'panel',
   } = $props();
 
   const ctx = $derived(frozenContext(context));
@@ -241,7 +244,7 @@
          panels included), with the spinner over it, so the real content replaces it in the same space. -->
     <LoadBox tag="section" class="panel frame-panel" busy name={name} key=""></LoadBox>
   {:else}
-    <LoadBox tag="section" class={'panel frame-panel' + (childCount > 0 ? ' frame-composer' : '')} busy={busy} name={name} key={contentKey}>
+    <LoadBox tag="section" class={'panel frame-panel' + (chrome === 'bare' ? ' frame-chrome-bare' : '') + (childCount > 0 ? ' frame-composer' : '')} busy={busy} name={name} key={contentKey}>
       <svelte:boundary>
         <Comp {...props} {spectra} context={ctx} />
         {#snippet failed(error, reset)}

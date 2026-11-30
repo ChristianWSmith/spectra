@@ -94,7 +94,7 @@ process.on('unhandledRejection', (e) => {
 const cacheDir = join('node_modules', '.cache', 'spectra-dom-tests', 'econ-util-panels');
 mkdirSync(cacheDir, { recursive: true });
 const panelStub = join(cacheDir, 'panels-stub.js');
-writeFileSync(panelStub, 'export function builtinPanelById() { return null; }\n');
+writeFileSync(panelStub, 'export function builtinPanelById() { return null; }\nexport function builtinChromeById() { return \'panel\'; }\n');
 const compiled = new Map();
 let seq = 0;
 function bundle(absPath) {

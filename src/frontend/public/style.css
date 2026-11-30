@@ -1179,14 +1179,18 @@ mark {
   visibility: visible;
 }
 
-/* A frame panel draws its card for a leaf component only. A composer (nested frames)
-   and a component that holds cards of its own (inner panels, stat cells) get a
-   transparent frame panel: the inner cards are the boxes, not panels in a panel. */
 /* A frame that holds other frames (a composer, loading or loaded) is a container, not a card: no panel in a panel. */
 .frame-panel.frame-composer,
 .frame-panel:has(.frame-panel),
-.frame-panel:has(.panel:not(.frame-panel)),
-.frame-panel:has(.stat-cell) {
+.frame-panel:has(.panel:not(.frame-panel)) {
+  background: none;
+  border-color: transparent;
+  padding: 0;
+}
+
+/* A builtin declared 'bare' (builtins/panels.js BUILTIN_CHROME) draws no panel box: its own
+   cards are the boxes. The panel's column layout and gap stay, so the spacing does not change. */
+.frame-panel.frame-chrome-bare {
   background: none;
   border-color: transparent;
   padding: 0;

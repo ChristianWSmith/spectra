@@ -29,6 +29,7 @@
   let source = $state(null);
   let component = $state(null);
   let builtinDir = $state(null); // a built-in's source directory (null for yours)
+  let chrome = $state('panel'); // a built-in's declared frame chrome ('panel' or 'bare')
   let resolved = $state(false);
   let failure = $state('');
   let dismissed = $state(false);
@@ -48,6 +49,7 @@
           source = hit ? hit.source : null;
           component = hit ? hit.component : null;
           builtinDir = hit ? hit.dir : null;
+          chrome = hit ? hit.chrome : 'panel';
           resolved = true;
         }
       },
@@ -96,6 +98,7 @@
     {source}
     {component}
     {builtinDir}
+    {chrome}
     {props}
     {name}
     reads={parent ? parent.reads : null}

@@ -60,7 +60,9 @@ const panelFiles = readdirSync(PANEL_DIR).filter((f) => f.endsWith('.svelte') ||
 const registry = readFileSync(path.join(LIB, 'builtins', 'panels.js'), 'utf8');
 
 test('the registry names the Profile, Reports, Match-tab, Economy and Utility components and their panels, all in the builtin namespace', () => {
-  const ids = [...registry.matchAll(/'([a-z][a-z0-9-]*)'/g)].map((m) => m[1]);
+  // The ids are the BUILTIN_PANELS keys: the BUILTIN_CHROME comment and values (bare, panel) are not ids.
+  const panelsOnly = registry.split('// BUILTIN_CHROME declares')[0];
+  const ids = [...panelsOnly.matchAll(/'([a-z][a-z0-9-]*)'/g)].map((m) => m[1]);
   assert.deepEqual(
     [...new Set(ids)].sort(),
     [

@@ -143,3 +143,19 @@ export const BUILTIN_PANELS = Object.freeze({
 export function builtinPanelById(id) {
   return Object.hasOwn(BUILTIN_PANELS, id) ? BUILTIN_PANELS[id] : null;
 }
+
+// BUILTIN_CHROME declares the chrome a builtin's frame draws around it (the `chrome`
+// prop of ComponentFrame, which the frame turns into a class):
+//   'panel' (the default, not listed) the frame draws the panel box;
+//   'bare'  no outer box: the component supplies its own cards or sections, and each card is the box.
+// Only the builtins that are not 'panel' are listed. The key is the builtin id.
+export const BUILTIN_CHROME = Object.freeze({
+  'profile-career': 'bare',
+  [ECON_CARDS_ID]: 'bare',
+  [MATCH_OVERVIEW_ID]: 'bare',
+});
+
+// builtinChromeById is the declared chrome of a builtin id: 'panel' or 'bare'.
+export function builtinChromeById(id) {
+  return Object.hasOwn(BUILTIN_CHROME, id) ? BUILTIN_CHROME[id] : 'panel';
+}
