@@ -851,7 +851,7 @@ console.log('L. utility (P7): grouped career values as cards, own format, the da
     ]),
     JSON.stringify(rows),
   );
-  check('utility is all time: no baseline column, no baseline text', !/baseline/i.test(text(m.target)) && text(m.target).includes('All time'), text(m.target).slice(0, 120));
+  check('utility is all time: no baseline column, no baseline text, no basis line (the stored values only)', !/baseline/i.test(text(m.target)) && !/All time/.test(text(m.target)) && !m.target.querySelector('.prof-basis'), text(m.target).slice(0, 120));
   m.cleanup();
 }
 {
@@ -903,7 +903,7 @@ console.log('N. style all time: no baseline column, no basis text, the stored va
 {
   const m = await mountComponent(panels['profile-style'], ctx(A));
   await new Promise((r) => setTimeout(r, 0));
-  check('style all time: no baseline or basis text, and the All time line', !/baseline|Per round|Share of own|Share of team/.test(text(m.target)) && text(m.target).includes('All time'), text(m.target).slice(0, 160));
+  check('style all time: no baseline or basis text and no basis line (the stored values only)', !/baseline|Per round|Share of own|Share of team/.test(text(m.target)) && !/All time/.test(text(m.target)) && !m.target.querySelector('.prof-basis'), text(m.target).slice(0, 160));
   check('style all time: three columns are gone; the table has metric and value only', m.target.querySelectorAll('thead th').length === 2, String(m.target.querySelectorAll('thead th').length));
   m.cleanup();
 }

@@ -1,8 +1,7 @@
 <script>
-  import { ProfileBasis } from 'spectra/helpers';
   import { S, fmtMetric, fmtPercent, splitTable, MetricTd } from 'spectra/helpers';
   // Style (builtin profile panel, DESIGN 5.7 P3). The career style metrics for the
-  // context's player, all time, in the DESIGN's two groups: frequencies per round, and
+  // context's player, all time (the Profile's scope does not reach this panel), in the DESIGN's two groups: frequencies per round, and
   // shares of a stated total. Each value is the stored metric, formatted with its own
   // format; an absent row is the dash. The view orders, groups, labels and formats the
   // fetched values; it computes nothing (no ratio, no sum, no difference).
@@ -38,7 +37,6 @@
 
 <div class="prof-style">
   <h2>{S.profilePanels.styleHeading}</h2>
-  <ProfileBasis />
   <div class="table-scroll">
     <table class="data-table">
       <thead>
