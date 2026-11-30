@@ -197,6 +197,56 @@ func seedAliveRosterFixture(t *testing.T, s *Store, id int64) {
 		  (?, 5, 2500, 2, 'kill', 'Z', 'X')`, id, id, id, id, id)
 }
 
+// TestXvYRosterRule pins the inclusive kill-tick rule and the
+// disconnect-within-round rule of the xvy metric (both read the roster, not
+// player_ticks).
+func TestXvYRosterRule(t *testing.T) {
+	s, err := Open(":memory:")
+	if err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	defer func() { _ = s.Close() }()
+	id, err := s.CreateMatchRow("alive-roster-fixture", "sha-alive-roster-fixture", 0)
+	if err != nil {
+		t.Fatalf("CreateMatchRow: %v", err)
+	}
+	seedAliveRosterFixture(t, s, id)
+
+	var expr string
+	if err := s.db.QueryRow(`SELECT run_expr FROM metrics WHERE name = 'xvy'`).Scan(&expr); err != nil {
+		t.Fatalf("xvy: %v", err)
+	}
+	want := map[int]map[string]int{
+		1: {"ct@1000": 1, "t@1000": 2},
+		2: {"ct@2500": 1, "t@2500": 1},
+	}
+	for round, w := range want {
+		rows, err := s.db.Query(expr, sql.Named("match_id", id), sql.Named("round", round))
+		if err != nil {
+			t.Fatalf("run xvy round %d: %v", round, err)
+		}
+		got := map[string]int{}
+		for rows.Next() {
+			var subj, dim string
+			var v int
+			if err := rows.Scan(&subj, &dim, &v); err != nil {
+				t.Fatalf("scan xvy: %v", err)
+			}
+			got[subj+"@"+dim] = v
+		}
+		_ = rows.Close()
+		if len(got) != len(w) {
+			t.Errorf("round %d xvy = %v, want %v", round, got, w)
+		}
+		for k, v := range w {
+			if got[k] != v {
+				t.Errorf("round %d xvy[%s] = %d, want %d (all %v)", round, k, got[k], v, got)
+			}
+		}
+	}
+
+}
+
 // TestClutchRosterRule pins the inclusive kill-tick rule and the
 // disconnect-within-round rule of the clutch CTE's alive count (it reads the
 // roster, not player_ticks).

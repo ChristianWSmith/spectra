@@ -93,6 +93,8 @@ export const match = {
   colKiller: 'Killer',
   colVictim: 'Victim',
   colFlags: 'Flags',
+  colAlive: 'Alive',
+  aliveTitle: 'Players still alive on each side at this kill (XvY)',
   colWatch: 'Watch',
   tickTitle: 'tick {n}',
   watchKillIdle: 'Watch from this kill in the replay',
