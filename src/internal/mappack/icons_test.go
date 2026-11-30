@@ -146,6 +146,8 @@ func TestNoticeIconTable(t *testing.T) {
 		"suicide":      noticePrefix + "icon_suicide" + iconSuffix,
 		"explosion":    hudPrefix + "kill_pip_blast" + iconSuffix,
 		"disconnect":   iconPrefix + "disconnect" + iconSuffix,
+		// the raster skull: a .vtex_c under the teamcounter dir
+		"teamcounter_skull": teamcounterPrefix + "teamcounter_skull_png" + iconRasterSuffix,
 	}
 	if len(noticeIconTable) != len(wantPaths) {
 		t.Errorf("noticeIconTable has %d entries, want %d", len(noticeIconTable), len(wantPaths))
@@ -203,6 +205,42 @@ func TestNoticeIconTable(t *testing.T) {
 	// …and the equipment-dir disconnect symbol (the feed's glyph+name line).
 	if got := iconFileToName["disconnect.svg"]; got != "disconnect" {
 		t.Errorf(`iconFileToName["disconnect.svg"] = %q, want "disconnect"`, got)
+	}
+}
+
+// TestRasterIconKey pins the teamcounter_skull raster key end to end at
+// the resolver level: the exact VPK path is the .vtex_c under the
+// teamcounter dir, the extracted file is the basename plus .png (the
+// SVG convention with the raster extension), the reverse index resolves
+// that file back to the key, and the key is marked raster. An SVG key
+// keeps the .vsvg_c / .svg defaults.
+func TestRasterIconKey(t *testing.T) {
+	const key = "teamcounter_skull"
+	const wantPath = "panorama/images/hud/teamcounter/teamcounter_skull_png.vtex_c"
+	if got := iconVPKPath(key); got != wantPath {
+		t.Errorf("iconVPKPath(%q) = %q, want %q", key, got, wantPath)
+	}
+	if !rasterIconKeys[key] {
+		t.Errorf("rasterIconKeys[%q] = false, want true", key)
+	}
+	if got := iconSourceSuffix(key); got != ".vtex_c" {
+		t.Errorf("iconSourceSuffix(%q) = %q, want .vtex_c", key, got)
+	}
+	if got := iconFileExt(key); got != ".png" {
+		t.Errorf("iconFileExt(%q) = %q, want .png", key, got)
+	}
+	if got := extractTable[key] + iconFileExt(key); got != "teamcounter_skull_png.png" {
+		t.Errorf("extracted file for %q = %q, want teamcounter_skull_png.png", key, got)
+	}
+	if got := iconFileToName["teamcounter_skull_png.png"]; got != key {
+		t.Errorf(`iconFileToName["teamcounter_skull_png.png"] = %q, want %q`, got, key)
+	}
+	// The SVG keys are untouched by the raster branch.
+	if got := iconSourceSuffix("AK-47"); got != ".vsvg_c" {
+		t.Errorf(`iconSourceSuffix("AK-47") = %q, want .vsvg_c`, got)
+	}
+	if got := iconFileExt("AK-47"); got != ".svg" {
+		t.Errorf(`iconFileExt("AK-47") = %q, want .svg`, got)
 	}
 }
 

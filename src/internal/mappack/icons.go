@@ -45,9 +45,12 @@ const (
 	// hudPrefix is the death-notice glyphs' PARENT dir — one glyph
 	// (kill_pip_blast) lives there instead of inside deathnotice/; see
 	// noticePrefixes.
-	hudPrefix  = "panorama/images/hud/"
-	iconSuffix = ".vsvg_c"
-	iconExt    = ".svg"
+	hudPrefix = "panorama/images/hud/"
+	// teamcounterPrefix is the team-counter HUD's dir: the skull glyph
+	// (teamcounter_skull) is a raster texture here, see noticePrefixes.
+	teamcounterPrefix = "panorama/images/hud/teamcounter/"
+	iconSuffix        = ".vsvg_c"
+	iconExt           = ".svg"
 
 	// The RASTER family's source and output: a .vtex_c texture (decoded by
 	// decodeVTex, the path the map radars take) written as a native-size
@@ -176,6 +179,17 @@ var noticeIconTable = map[string]string{
 	"suicide":      "icon_suicide",   // panorama/images/hud/deathnotice/icon_suicide.vsvg_c
 	"explosion":    "kill_pip_blast", // panorama/images/hud/kill_pip_blast.vsvg_c (see noticePrefixes)
 	"disconnect":   "disconnect",     // panorama/images/icons/equipment/disconnect.vsvg_c (see noticePrefixes)
+	// The team-counter skull: a RASTER .vtex_c (rasterIconKeys), so the
+	// entry is the .vtex_c basename and the extracted file is
+	// teamcounter_skull_png.png. Owner decision 2026-11-30: a permanent
+	// part of "Extract all CS2 assets".
+	"teamcounter_skull": "teamcounter_skull_png", // panorama/images/hud/teamcounter/teamcounter_skull_png.vtex_c
+}
+
+// rasterIconKeys marks the noticeIconTable/iconTable keys extracted as PNG
+// from a raster .vtex_c instead of SVG from a .vsvg_c (see iconJob.raster).
+var rasterIconKeys = map[string]bool{
+	"teamcounter_skull": true,
 }
 
 // noticePrefixes overrides the VPK directory for noticeIconTable keys that
@@ -199,8 +213,9 @@ var noticeIconTable = map[string]string{
 //     panoramas/icons/{ui/,}disconnect.vsvg_c, likely a settings glyph —
 //     deliberately NOT extracted (one glyph, one key).
 var noticePrefixes = map[string]string{
-	"explosion":  hudPrefix,
-	"disconnect": iconPrefix,
+	"explosion":         hudPrefix,
+	"disconnect":        iconPrefix,
+	"teamcounter_skull": teamcounterPrefix,
 }
 
 // extractTable is BOTH families merged — the one map ExtractIcons walks
@@ -229,13 +244,6 @@ var extractTableNames = func() []string {
 	sort.Strings(keys)
 	return keys
 }()
-
-// rasterIconKeys is the set of manifest keys whose game source is a
-// raster .vtex_c texture instead of a .vsvg_c silhouette. Such a key is
-// decoded with decodeVTex and written as a PNG (iconRasterExt). Its table
-// entry is the VPK basename, the same convention as the SVG entries, so the
-// output file is that basename plus .png.
-var rasterIconKeys = map[string]bool{}
 
 // iconSourceSuffix is the VPK suffix of a manifest key's source file.
 func iconSourceSuffix(name string) string {
