@@ -815,6 +815,30 @@ var builtinSeed = []struct {
 		rows:           4, wantValues: []float64{1.0 / 3, 2.0 / 3, 1.0 / 3, 2.0 / 3}, wantLabels: "ct,t,ct,t",
 	},
 	{
+		// Buy-class team win rate (CR-043): the team_force_win_rate definition for the pistol class.
+		name:  "team_pistol_win_rate",
+		expr:  "SELECT grp AS subject_key, '' AS dim, v AS value FROM (SELECT round_side_classes.match_id AS mid, round_side_classes.team AS grp, 1.0*(SUM(CASE WHEN ((round_side_classes.class = 'pistol') AND (rounds.winner = round_side_classes.side)) THEN 1 ELSE 0 END)) / NULLIF((SUM(CASE WHEN (round_side_classes.class = 'pistol') THEN 1 ELSE 0 END)), 0) AS v FROM round_side_classes LEFT JOIN rounds ON round_side_classes.match_id = rounds.match_id AND round_side_classes.round = rounds.number WHERE round_side_classes.match_id = :match_id AND (round_side_classes.team <> '') GROUP BY mid, grp ORDER BY mid, grp) WHERE mid = :match_id",
+		scope: "match", subject: "team", format: "percent", shortName: "",
+		interpretation: "pistol-buy rounds won ÷ that team's own pistol-buy rounds — per-team pistol win rate (over the joined sources)",
+		rows:           0,
+	},
+	{
+		// Buy-class team win rate (CR-043): the team_force_win_rate definition for the eco class.
+		name:  "team_eco_win_rate",
+		expr:  "SELECT grp AS subject_key, '' AS dim, v AS value FROM (SELECT round_side_classes.match_id AS mid, round_side_classes.team AS grp, 1.0*(SUM(CASE WHEN ((round_side_classes.class = 'eco') AND (rounds.winner = round_side_classes.side)) THEN 1 ELSE 0 END)) / NULLIF((SUM(CASE WHEN (round_side_classes.class = 'eco') THEN 1 ELSE 0 END)), 0) AS v FROM round_side_classes LEFT JOIN rounds ON round_side_classes.match_id = rounds.match_id AND round_side_classes.round = rounds.number WHERE round_side_classes.match_id = :match_id AND (round_side_classes.team <> '') GROUP BY mid, grp ORDER BY mid, grp) WHERE mid = :match_id",
+		scope: "match", subject: "team", format: "percent", shortName: "",
+		interpretation: "eco-buy rounds won ÷ that team's own eco-buy rounds — per-team eco win rate (over the joined sources)",
+		rows:           0,
+	},
+	{
+		// Buy-class team win rate (CR-043): the team_force_win_rate definition for the full class.
+		name:  "team_full_win_rate",
+		expr:  "SELECT grp AS subject_key, '' AS dim, v AS value FROM (SELECT round_side_classes.match_id AS mid, round_side_classes.team AS grp, 1.0*(SUM(CASE WHEN ((round_side_classes.class = 'full') AND (rounds.winner = round_side_classes.side)) THEN 1 ELSE 0 END)) / NULLIF((SUM(CASE WHEN (round_side_classes.class = 'full') THEN 1 ELSE 0 END)), 0) AS v FROM round_side_classes LEFT JOIN rounds ON round_side_classes.match_id = rounds.match_id AND round_side_classes.round = rounds.number WHERE round_side_classes.match_id = :match_id AND (round_side_classes.team <> '') GROUP BY mid, grp ORDER BY mid, grp) WHERE mid = :match_id",
+		scope: "match", subject: "team", format: "percent", shortName: "",
+		interpretation: "full-buy rounds won ÷ that team's own full-buy rounds — per-team full buy win rate (over the joined sources)",
+		rows:           0,
+	},
+	{
 		// The Economy card's per-team lost-equip split: the loser row's
 		// team takes the money — ct loses the 12 even rounds at 2500
 		// (30000), t the 12 odd rounds at 2000 (24000), per match; N is
