@@ -1080,19 +1080,26 @@ if (h.escaped.length) {
   failures++;
   console.log('  FAIL escaped errors: ' + h.escaped.map((e) => e && e.message).join(' | '));
 }
-// H. career is all time (CR-112): the live window-minus-baseline deltas are not drawn, even when served.
-// The Trend is the only Profile panel that follows the scope.
-console.log('H. career all time: served deltas are not drawn, no baseline or basis text');
+// H. career is all time (CR-112): its text is the same under the default Profile scope and a non-default
+// one (window, map, side), while the Trend, the only Profile panel that follows the scope, changes.
+console.log('H. career all time: same text under the default and a non-default scope; the trend text differs');
 {
-  const prev = bindings.ProfileService.GetProfileScope;
-  bindings.ProfileService.GetProfileScope = () =>
-    Promise.resolve({ window: { matches: 2, winRate: 0.5 }, baseline: { matches: 2, winRate: 1 }, winRateDelta: -0.5, cellDeltas: { career_win_pct: -0.5, career_kast: -0.16667, career_opening_rate: 0.1, career_kpr: 0.95, career_dpr: -0.1, career_kd: 3, career_adr: 0, career_clutch_win_rate: 0.1 } });
-  invalidate();
-  const m = await mountComponent(panels['profile-career'], ctx(A));
-  await new Promise((r) => setTimeout(r, 0));
-  check('career draws no baseline line and no basis line for the served deltas', m.target.querySelectorAll('.prof-baseline').length === 0 && !m.target.querySelector('.prof-basis') && !/vs your other matches|no baseline yet/.test(text(m.target)), text(m.target).slice(0, 200));
-  m.cleanup();
-  bindings.ProfileService.GetProfileScope = prev;
+  const defaultScope = { window: '30', map: 'all', side: 'all' };
+  const urlScope = { window: '10', map: 'de_mirage', side: 't' };
+  const textAt = async (name, scope) => {
+    const m = await mountComponent(panels[name], ctx(A), { scope });
+    await tick();
+    const t = text(m.target);
+    m.cleanup();
+    return t;
+  };
+  const careerDefault = await textAt('profile-career', defaultScope);
+  const careerUrl = await textAt('profile-career', urlScope);
+  check('career text is drawn (the comparison is not of empty output)', careerDefault.length > 0, careerDefault.slice(0, 120));
+  check('career text is the same under the default and the non-default scope', careerDefault === careerUrl, careerUrl.slice(0, 160));
+  const trendDefault = await textAt('profile-trend', defaultScope);
+  const trendUrl = await textAt('profile-trend', urlScope);
+  check('trend text differs under the non-default scope (it follows the scope)', trendDefault !== trendUrl, trendUrl.slice(0, 160));
 }
 // I. the ADR spread cell: the stored sigma and spread share render as fetched, each in its own format.
 console.log('I. ADR spread cell: career_adr_sigma and career_adr_spread_share render as fetched');
