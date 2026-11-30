@@ -466,7 +466,7 @@ console.log('B2. trend scope (CR-112): the series read takes the Profile scope w
     return Promise.resolve(trendSeries);
   };
   invalidate();
-  const m = await mountComponent(panels['profile-trend'], ctx(A), { scope: { window: '2', map: 'all', side: 'all', baseline: 'all_other' } });
+  const m = await mountComponent(panels['profile-trend'], ctx(A), { scope: { window: '2', map: 'all', side: 'all' } });
   await tick();
   check('the trend read takes the scope window, map and side', calls.some((a) => a[1] === 'adr' && a[2] === '2' && a[3] === 'all' && a[4] === 'all'), JSON.stringify(calls));
   m.cleanup();

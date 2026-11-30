@@ -11,11 +11,10 @@
 //             or "all" (no window). Durations are not valid.
 //   map       "all" (default) or a map name such as "de_mirage"
 //   side      "all" (default), "t" or "ct"
-//   baseline  the comparison set, default "all_other":
-//             "all_other" (every match outside the window), "previous" (the
-//             window before it, same length; not valid for "all"), "same_map"
-//             (matches on the scope's map outside the window; not valid for
-//             map "all"), or "none"
+//   baseline  the comparison set. Not a URL key: no control writes it (CR3-102
+//             removed the Compare-with control), so it is always "all_other"
+//             (every match outside the window). The other values stay in the
+//             Go vocabulary for the panels that still read the scope.
 
 export const PROFILE_SCOPE_DEFAULTS = Object.freeze({
   window: '30',
@@ -28,7 +27,6 @@ export const PROFILE_SCOPE_DEFAULTS = Object.freeze({
 export const WINDOW_MAX = 2147483647;
 
 const SIDES = ['all', 't', 'ct'];
-const BASELINES = ['all_other', 'previous', 'same_map', 'none'];
 const MAP_RE = /^[a-z0-9_]{1,64}$/;
 const WINDOW_RE = /^[1-9][0-9]*$/;
 
@@ -56,12 +54,7 @@ export function parseProfileScope(query) {
   if (w !== null) scope.window = w;
   if (typeof q.map === 'string' && (q.map === 'all' || MAP_RE.test(q.map))) scope.map = q.map;
   if (SIDES.includes(q.side)) scope.side = q.side;
-  if (BASELINES.includes(q.baseline)) scope.baseline = q.baseline;
-  // "previous" needs a window count and "same_map" needs a map; otherwise they
-  // fall back to the default baseline.
-  const d = PROFILE_SCOPE_DEFAULTS.baseline;
-  if (scope.window === 'all' && scope.baseline === 'previous') scope.baseline = d;
-  if (scope.map === 'all' && scope.baseline === 'same_map') scope.baseline = d;
+  // baseline is not read from the query (CR3-102): it stays the default.
   return scope;
 }
 

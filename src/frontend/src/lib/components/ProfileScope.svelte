@@ -31,17 +31,8 @@
 
   const SIDE_LABEL = { all: S.profiles.scopeSideBoth, t: S.profiles.scopeSideT, ct: S.profiles.scopeSideCT };
   const SIDES = ['all', 't', 'ct'];
-  const BASELINE_LABEL = {
-    all_other: S.profiles.scopeBaseOwn,
-    same_map: S.profiles.scopeBaseSameMap,
-    previous: S.profiles.scopeBasePrevious,
-    none: S.profiles.scopeBaseNone,
-  };
-  const BASELINES = ['all_other', 'same_map', 'previous', 'none'];
 
-  // patch applies a change and hands the surface the normalized scope:
-  // parsing the query form drops a baseline the window or map cannot carry
-  // ("previous" with all matches, "same_map" with all maps).
+  // patch applies a change and hands the surface the normalized scope.
   function patch(change) {
     onchange(parseProfileScope(profileScopeQuery({ ...scope, ...change })));
   }
@@ -65,8 +56,6 @@
         return fill(S.profiles.scopeChipMap, { value: value });
       case 'side':
         return fill(S.profiles.scopeChipSide, { value: SIDE_LABEL[value] });
-      case 'baseline':
-        return fill(S.profiles.scopeChipBaseline, { value: BASELINE_LABEL[value] });
       default:
         return '';
     }
@@ -108,18 +97,6 @@
         {/each}
       </div>
     </div>
-
-    <label class="scope-field">
-      <span class="scope-name">{S.profiles.scopeLabelBaseline}</span>
-      <select value={scope.baseline} onchange={(e) => patch({ baseline: e.currentTarget.value })}>
-        {#each BASELINES as b (b)}
-          <option
-            value={b}
-            disabled={(b === 'previous' && scope.window === 'all') || (b === 'same_map' && scope.map === 'all')}
-          >{BASELINE_LABEL[b]}</option>
-        {/each}
-      </select>
-    </label>
   </div>
 
   {#if chips.length}
