@@ -25,7 +25,6 @@ export const profilePanels = {
   loadMoreRows: 'Load {n} more',
   noMatchups: 'No opponents yet.',
   recordsHeading: 'Records',
-  heldBy: 'Held by {name}',
   openRecordMatch: 'Open match {id}',
   recordMatchTitle: 'The match that sets this record',
   recordDateTitle: 'When the match was imported',

@@ -1,5 +1,4 @@
 <script>
-  import { ProfileBasis } from 'spectra/helpers';
   import { fmt1, fmt2, fmtInt, fmtPercent, S } from 'spectra/helpers';
   import { EmptyTableRow } from 'spectra/helpers';
   import { splitTable } from 'spectra/helpers';
@@ -26,7 +25,6 @@
 
 <div class="prof-sides">
   <h2>{S.profiles.sidesHeading}</h2>
-  <ProfileBasis />
   <div class="table-scroll">
     <table class="data-table">
       <thead>

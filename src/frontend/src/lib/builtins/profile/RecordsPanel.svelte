@@ -1,6 +1,5 @@
 <script>
-  import { ProfileBasis } from 'spectra/helpers';
-  import { S, DASH, fmtDate, fmtMetric, MetricCell, StatCard, getMatch, loadProfile, loadThen, whileCurrent, splitTable, readCell, openMatch } from 'spectra/helpers';
+  import { S, DASH, fmtDate, fmtMetric, MetricCell, StatCard, getMatch, loadThen, whileCurrent, splitTable, readCell, openMatch } from 'spectra/helpers';
   // Records (builtin profile panel, DESIGN 5.17 P13): the five all-time record metrics
   // for the context's player, one card each. The holder is the player the profile
   // shows; the value is the stored record read. Each card also shows the match that sets
@@ -27,36 +26,18 @@
     return read && read.state === 'fresh' && read.value != null ? read.value : null;
   }
 
-  // Each named match's row (its import time), keyed by match id.
-  let stamps = $state(new Map());
+  // Each named match's row (its map, the title, and its import time), keyed by match id.
+  let matchRows = $state(new Map());
   $effect(() =>
     whileCurrent((isCurrent) => {
       const ids = [...new Set(RECORDS.map(matchOf).filter((id) => id != null))];
-      stamps = new Map();
+      matchRows = new Map();
       if (ids.length === 0) return;
       loadThen(
         isCurrent,
         Promise.all(ids.map((id) => getMatch(id))),
-        (matches) => {
-          stamps = new Map(ids.map((id, i) => [id, matches[i]?.extractedAt]));
-        },
-        (e) => spectra.report(e),
-      );
-    }),
-  );
-
-  // The holder's name: the profile's own name (the header reads the same profile).
-  let holder = $state('');
-  $effect(() =>
-    whileCurrent((isCurrent) => {
-      const sid = steamId;
-      holder = '';
-      if (!sid) return;
-      loadThen(
-        isCurrent,
-        loadProfile(spectra, sid),
-        ([, profile]) => {
-          holder = profile?.name || '';
+        (found) => {
+          matchRows = new Map(ids.map((id, i) => [id, found[i]]));
         },
         (e) => spectra.report(e),
       );
@@ -66,8 +47,6 @@
 
 <div>
   <h2>{S.profilePanels.recordsHeading}</h2>
-  <ProfileBasis />
-  <p class="muted prof-records-holder">{S.fill(S.profilePanels.heldBy, { name: holder || DASH })}</p>
   <div class="stat-grid prof-records">
     {#each RECORDS as name (name)}
       {@const def = defs.get(name)}
@@ -87,13 +66,13 @@
                 type="button"
                 class="btn small"
                 title={S.fill(S.profilePanels.openRecordMatch, { id: mid })}
-                onclick={() => openMatch(spectra, mid)}>{mid}</button
+                onclick={() => openMatch(spectra, mid)}>{matchRows.get(mid)?.map || DASH}</button
               >
             {:else}
               {DASH}
             {/if}
           </span>
-          <span class="prof-record-date" title={S.profilePanels.recordDateTitle}>{fmtDate(stamps.get(mid))}</span>
+          <span class="prof-record-date" title={S.profilePanels.recordDateTitle}>{mid != null ? fmtDate(matchRows.get(mid)?.extractedAt) : DASH}</span>
         {/snippet}
       </StatCard>
     {/each}

@@ -718,19 +718,19 @@ const shownDate = (iso) => new Date(iso).toLocaleString(undefined, { year: 'nume
     text(c.querySelector('.prof-record-date')),
   ]);
   check(
-    'five record cards: the metric title, the value, the match id and its import date; the holder is the caption, once',
+    'five record cards: the metric title, the value, the match map and its import date',
     JSON.stringify(shown) === JSON.stringify([
-      ['Most kills in a match', '17', '7', shownDate(MATCH_STAMPS[7])],
-      ['Highest K/D in a match', '3.50', '8', shownDate(MATCH_STAMPS[8])],
-      ['Most clutch wins in a match', '4', '9', shownDate(MATCH_STAMPS[9])],
-      ['Longest win streak', '9', '10', shownDate(MATCH_STAMPS[10])],
-      ['Highest opening success in a match', '60%', '11', shownDate(MATCH_STAMPS[11])],
+      ['Most kills in a match', '17', 'de_dust2', shownDate(MATCH_STAMPS[7])],
+      ['Highest K/D in a match', '3.50', 'de_dust2', shownDate(MATCH_STAMPS[8])],
+      ['Most clutch wins in a match', '4', 'de_dust2', shownDate(MATCH_STAMPS[9])],
+      ['Longest win streak', '9', 'de_dust2', shownDate(MATCH_STAMPS[10])],
+      ['Highest opening success in a match', '60%', 'de_dust2', shownDate(MATCH_STAMPS[11])],
     ]),
     JSON.stringify(shown),
   );
-  check('the holder is shown once, as the Records caption', text(m.target.querySelector('.prof-records-holder')) === 'Held by amy' && !m.target.querySelector('.prof-record-holder'));
+  check('no holder caption and no all-time basis line on Records', !/Held by|All time/.test(text(m.target)) && !m.target.querySelector('.prof-basis'), text(m.target).slice(0, 120));
   const link = cells[0].querySelector('.prof-record-match button');
-  check('the match id is a button that opens that match', !!link && link.textContent === '7' && link.title === 'Open match 7', link ? link.outerHTML : 'no button');
+  check('the match map is a button that opens that match (the match id is its tooltip)', !!link && link.textContent === 'de_dust2' && link.title === 'Open match 7', link ? link.outerHTML : 'no button');
   m.cleanup();
 }
 {
@@ -738,7 +738,7 @@ const shownDate = (iso) => new Date(iso).toLocaleString(undefined, { year: 'nume
   await new Promise((r) => setTimeout(r, 0));
   await new Promise((r) => setTimeout(r, 0));
   const cells = [...m.target.querySelectorAll('.prof-records .stat-cell')];
-  check('another player gets their own record, holder, match and date; a missing record is the dash', text(cells[0].querySelector('.stat-value')) === '40' && text(m.target.querySelector('.prof-records-holder')) === 'Held by zoe' && text(cells[0].querySelector('.prof-record-match')) === '12' && text(cells[0].querySelector('.prof-record-date')) === shownDate(MATCH_STAMPS[12]) && text(cells[1].querySelector('.stat-value')) === '—' && text(cells[1].querySelector('.prof-record-match')) === '—' && text(cells[1].querySelector('.prof-record-date')) === '—', JSON.stringify(cells.map(text)));
+  check('another player gets their own record, match and date; a missing record is the dash', text(cells[0].querySelector('.stat-value')) === '40' && !/Held by/.test(text(m.target)) && text(cells[0].querySelector('.prof-record-match')) === 'de_dust2' && text(cells[0].querySelector('.prof-record-date')) === shownDate(MATCH_STAMPS[12]) && text(cells[1].querySelector('.stat-value')) === '—' && text(cells[1].querySelector('.prof-record-match')) === '—' && text(cells[1].querySelector('.prof-record-date')) === '—', JSON.stringify(cells.map(text)));
   m.cleanup();
 }
 
