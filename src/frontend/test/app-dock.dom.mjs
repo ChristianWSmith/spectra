@@ -781,11 +781,12 @@ check(
 );
 
 console.log('J. the power-user folder: collapsed by default, the code button reveals the four builder/console tabs in order');
-// The folder's own button is the only direct child of .rail-folder that
-// is a .nav-item; the four entries mount only while expanded.
-const folderBtn = () => document.querySelector('.rail-folder > .nav-item');
+// The folder's own button is the LAST direct child of .rail-folder (the
+// toggle sits at the bottom of the group); the four entries mount only
+// while expanded and stack ABOVE it, so they are every .nav-item but the last.
+const folderBtn = () => document.querySelector('.rail-folder > .nav-item:last-child');
 const folderEntries = () =>
-  [...document.querySelectorAll('.rail-folder .nav-item')].slice(1).map((b) => b.getAttribute('aria-label'));
+  [...document.querySelectorAll('.rail-folder .nav-item')].slice(0, -1).map((b) => b.getAttribute('aria-label'));
 const POWER_ORDER = ['Reports builder', 'Component builder', 'Metric builder', 'SQL console'];
 {
   await go('#/library');
@@ -820,6 +821,20 @@ const POWER_ORDER = ['Reports builder', 'Component builder', 'Metric builder', '
     'expanded: the four entries appear in the order Reports builder, Component builder, Metric builder, SQL console',
     JSON.stringify(folderEntries()) === JSON.stringify(POWER_ORDER),
     JSON.stringify(folderEntries()),
+  );
+  check(
+    'expanded: the toggle is the last child of the folder group, and the four entries are its first four children in order',
+    (() => {
+      const kids = [...document.querySelector('.rail-folder').children];
+      const last = kids[kids.length - 1];
+      return (
+        last === folderBtn() &&
+        last?.querySelector('.codicon.codicon-code') !== null &&
+        JSON.stringify(kids.slice(0, 4).map((b) => b.getAttribute('aria-label'))) === JSON.stringify(POWER_ORDER) &&
+        kids.length === 5
+      );
+    })(),
+    JSON.stringify([...document.querySelector('.rail-folder').children].map((b) => b.getAttribute('aria-label'))),
   );
   // Each folder entry is the SAME nav entry: it navigates to its own
   // route and lights up exactly its own action.
