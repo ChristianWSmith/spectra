@@ -103,7 +103,7 @@ process.on('unhandledRejection', (e) => {
 });
 
 // --- bundling (as component-context.dom.mjs) --------------------------------
-const cacheDir = join('node_modules', '.cache', 'spectra-dom-tests', 'match-panels');
+const cacheDir = join('.dom-cache', 'match-panels');
 mkdirSync(cacheDir, { recursive: true });
 const compiled = new Map();
 let seq = 0;

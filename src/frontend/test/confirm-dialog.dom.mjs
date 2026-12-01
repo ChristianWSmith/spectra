@@ -70,7 +70,7 @@ process.on('unhandledRejection', (e) => {
   console.error('REJECTION: ' + (e && e.stack ? e.stack : e));
 });
 
-const dir = join('node_modules', '.cache', 'spectra-dom-tests', 'confirm-dialog');
+const dir = join('.dom-cache', 'confirm-dialog');
 mkdirSync(dir, { recursive: true });
 
 const svelteCompile = (src, filename, out) => {

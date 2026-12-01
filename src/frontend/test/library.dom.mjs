@@ -272,7 +272,7 @@ let rowsForFacet = (f) =>
 bindings.handlers.ListMatchesPage = (q, sk, d, after, limit, f) =>
   pageOf(rowsForFacet(f), after, limit);
 
-const dir = join('node_modules', '.cache', 'spectra-dom-tests', 'library');
+const dir = join('.dom-cache', 'library');
 // The modules the components reach are copied by closure (test/copy-closure.mjs). The harness's own
 // compiles below overwrite the entries it customizes, so its rewrites still win.
 copyClosure({

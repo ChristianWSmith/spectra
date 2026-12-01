@@ -178,7 +178,7 @@ process.on('unhandledRejection', (e) => {
   console.error('REJECTION: ' + (e && e.stack ? e.stack : e));
 });
 
-const dir = join('node_modules', '.cache', 'spectra-dom-tests', 'heatmap-layer');
+const dir = join('.dom-cache', 'heatmap-layer');
 mkdirSync(join(dir, 'components'), { recursive: true });
 const compileTo = (src, filename, out) =>
   writeFileSync(out, compile(src, { filename, generate: 'client' }).js.code);

@@ -222,7 +222,7 @@ bindings.ProfileService.GetCareerTrend = (sid, metric) => {
   ]);
 };
 
-const dir = join('node_modules', '.cache', 'spectra-dom-tests', 'profiles');
+const dir = join('.dom-cache', 'profiles');
 mkdirSync(dir, { recursive: true });
 const fileURL = (p) => pathToFileURL(p).href;
 const svelteCompile = (src, filename, out) => {

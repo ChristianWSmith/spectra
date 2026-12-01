@@ -92,7 +92,7 @@ process.on('unhandledRejection', (e) => {
 });
 
 // --- bundling (as match-panels.dom.mjs) ---------------------------------------
-const cacheDir = join('node_modules', '.cache', 'spectra-dom-tests', 'econ-util-panels');
+const cacheDir = join('.dom-cache', 'econ-util-panels');
 mkdirSync(cacheDir, { recursive: true });
 const panelStub = join(cacheDir, 'panels-stub.js');
 writeFileSync(panelStub, 'export function builtinPanelById() { return null; }\nexport function builtinChromeById() { return \'panel\'; }\n');

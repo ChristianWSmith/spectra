@@ -31,3 +31,4 @@ public/THIRD_PARTY_LICENSES.txt
 
 # Generated builtin panel sources (scripts/gen-builtin-sources.mjs, run by the build)
 src/lib/builtins/generated/
+.dom-cache/

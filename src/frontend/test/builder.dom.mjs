@@ -341,7 +341,7 @@ bindings.handlers.GetMetricComputeState = () => {
   return computeStates;
 };
 
-const dir = join('node_modules', '.cache', 'spectra-dom-tests', 'builder');
+const dir = join('.dom-cache', 'builder');
 // The modules the components reach are copied by closure (test/copy-closure.mjs). The harness's own
 // compiles below overwrite the entries it customizes, so its rewrites still win.
 copyClosure({
