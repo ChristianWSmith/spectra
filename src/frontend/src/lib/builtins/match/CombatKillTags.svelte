@@ -11,9 +11,8 @@
   // loop-length pref, which stays a plain pref (ruling 33).
   import { EventPlay } from 'spectra/helpers';
   import { ProfileLink } from 'spectra/helpers';
-  import { Popover } from 'spectra/helpers';
   import { combatPanel } from 'spectra/helpers';
-  import { KILL_TAG_KINDS, groupKillTags } from 'spectra/helpers';
+  import { KindFilter, KILL_TAG_KINDS, groupKillTags } from 'spectra/helpers';
 
   let { spectra, context } = $props();
   const id = $derived(context.matchId);
@@ -61,10 +60,6 @@
     },
   });
   let engKinds = $state(combSeed.engKinds);
-  // The kind dropdown's OPEN state is transient, like every popover.
-  let kindOpen = $state(false);
-  let kindAnchor = $state(null);
-  let kindTrigger = $state(null);
   let engRound = $state(combSeed.engRound);
 
   // One row per kill (see combatdata.js groupKillTags).
@@ -97,16 +92,6 @@
     engKinds = engKinds.includes(k) ? engKinds.filter((x) => x !== k) : [...engKinds, k];
   }
 
-  // The kind dropdown's dismissal: Escape closes and returns focus to the
-  // trigger; an outside pointerdown closes without stealing it.
-  function closeKinds() {
-    kindOpen = false;
-    kindTrigger?.focus();
-  }
-  function closeKindsOutside() {
-    kindOpen = false;
-  }
-
   // The closed state's wording: the EFFECTIVE filter. No checked kind and all
   // four checked both read "All kinds".
   const kindSummary = $derived(
@@ -124,32 +109,18 @@
 <div class="comb-sec">
   <h2>{S.combat.killTagsHeading}</h2>
   <div class="comb-kinds" role="group" aria-label={S.combat.filterKillTagsLabel}>
-    <span class="comb-kind-host" bind:this={kindAnchor}>
-      <span class="comb-field">
-        <span class="field-label">{S.combat.kindFilterLabel}</span>
-        <button
-          type="button"
-          class="input multi-trigger"
-          class:multi-open={kindOpen}
-          bind:this={kindTrigger}
-          aria-haspopup="true"
-          aria-expanded={kindOpen}
-          aria-controls={kindOpen ? 'comb-kind-pop' : null}
-          onclick={() => (kindOpen = !kindOpen)}
-        >
-          {kindSummary}
-        </button>
-      </span>
-      <Popover open={kindOpen} anchor={kindAnchor} onClose={closeKinds} onOutside={closeKindsOutside}>
-        <div class="comb-kind-pop" id="comb-kind-pop" role="group" aria-label={S.combat.kindFilterLabel}>
-          {#each KILL_TAG_KINDS as k (k)}
-            <label class="filt-check">
-              <input type="checkbox" checked={engKinds.includes(k)} onchange={() => toggleEngKind(k)} />
-              {k}
-            </label>
-          {/each}
-        </div>
-      </Popover>
+    <span class="comb-field">
+      <span class="field-label">{S.combat.kindFilterLabel}</span>
+      <KindFilter
+        options={KILL_TAG_KINDS}
+        checked={engKinds}
+        summary={kindSummary}
+        label={S.combat.kindFilterLabel}
+        ontoggle={toggleEngKind}
+        hostClass="comb-kind-host"
+        panelClass="comb-kind-pop"
+        popId="comb-kind-pop"
+      />
     </span>
     <div class="comb-round-filter">
       <label class="comb-field" for="comb-round-filter">
