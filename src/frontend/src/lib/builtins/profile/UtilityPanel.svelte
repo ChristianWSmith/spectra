@@ -21,6 +21,7 @@
         'career_flash_success_rate',
         'career_enemies_blinded_per_flash',
         'career_enemy_blind_time_per_flash',
+        'career_avg_enemies_flashed',
         'career_utility_damage_per_round',
         'career_he_damage_per_he',
       ],
