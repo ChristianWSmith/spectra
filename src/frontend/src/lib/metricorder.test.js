@@ -94,3 +94,9 @@ test('the retired pinning, ordering and hiding surface is gone (ruling 33)', () 
     assert.ok(!(gone in M), `${gone} must not be exported`);
   }
 });
+
+test('a metric names its sigma; a metric with no sigma names none', () => {
+  assert.equal(M.sigmaOf('career_adr'), 'career_adr_sigma');
+  assert.equal(M.sigmaOf('career_kd'), null);
+  assert.equal(M.sigmaOf('career_adr_sigma'), null);
+});
