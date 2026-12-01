@@ -1,5 +1,7 @@
 <script>
-  import { S, fill, fmtDate, fmtMetric, fmtPercent, DASH, splitTable, MetricCell, StatCard, EmptyNote, getProfileClutches, getMatch, openMatch, openRow, loadThen, whileCurrent } from 'spectra/helpers';
+  import LoadMore from './LoadMore.svelte';
+  import { createPager } from './paging.svelte.js';
+  import { S, fmtDate, fmtMetric, fmtPercent, DASH, splitTable, MetricCell, StatCard, EmptyNote, getProfileClutches, getMatch, openMatch, openRow, loadThen, whileCurrent } from 'spectra/helpers';
   // Clutches (builtin profile panel, DESIGN 5.9 P5). One card per size, 1v1 to 1v5: the
   // win rate as a percent ring, with the situation count (its denominator) underneath. All are
   // stored profile-scope reads partitioned by size, for the context's player. Under them, the
@@ -11,7 +13,6 @@
   const SITUATIONS = 'career_clutch_situations_by_size';
   const WIN_RATE = 'career_clutch_win_rate_by_size';
   const SIZES = [1, 2, 3, 4, 5];
-  const PAGE = 10;
 
   let { spectra, context } = $props();
   const steamId = $derived(context.steamId);
@@ -75,8 +76,8 @@
   const matchOf = (c) => matches.get(c.matchId) || null;
 
   // The situation list pages PAGE rows at a time; the load button adds the next PAGE.
-  let shown = $state(PAGE);
-  const rows = $derived(clutchList.slice(0, shown));
+  const pager = createPager();
+  const rows = $derived(pager.take(clutchList));
 </script>
 
 <div class="prof-clutches">
@@ -160,11 +161,7 @@
         </tbody>
       </table>
     </div>
-    {#if clutchList.length > shown}
-      <div class="prof-more">
-        <button type="button" class="btn small" onclick={() => (shown += PAGE)}>{fill(S.profilePanels.loadMoreRows, { n: PAGE })}</button>
-      </div>
-    {/if}
+    <LoadMore {pager} total={clutchList.length} />
   {/if}
 </div>
 
@@ -224,10 +221,5 @@
     flex-wrap: wrap;
     justify-content: center;
     gap: 8px;
-  }
-  .prof-more {
-    display: flex;
-    justify-content: center;
-    margin-top: 8px;
   }
 </style>

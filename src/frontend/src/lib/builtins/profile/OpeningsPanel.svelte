@@ -1,5 +1,7 @@
 <script>
-  import { S, DASH, fill, fmtDate, fmtMetric, fmtPercent, indexBy, loadThen, whileCurrent, liveMetrics, splitTable, loadProfile, readCell, MetricCell, MetricTd, StatCard, EmptyTableRow, openMatch, openRow } from 'spectra/helpers';
+  import LoadMore from './LoadMore.svelte';
+  import { createPager } from './paging.svelte.js';
+  import { S, DASH, fmtDate, fmtMetric, fmtPercent, indexBy, loadThen, whileCurrent, liveMetrics, splitTable, loadProfile, readCell, MetricCell, MetricTd, StatCard, EmptyTableRow, openMatch, openRow } from 'spectra/helpers';
   // Openings (builtin profile panel, DESIGN 5.8 P4). The headline table reads the
   // career opening rates (profile scope) for the context's player. The per-match
   // table reads the stored match-scope opening rates, one row per match of the
@@ -68,9 +70,8 @@
 
   // The per-match table pages PAGE matches at a time (the load button adds the next
   // PAGE). The rows are already fetched; the page only slices them.
-  const PAGE = 10;
-  let shown = $state(PAGE);
-  const rows = $derived(history.slice(0, shown));
+  const pager = createPager();
+  const rows = $derived(pager.take(history));
 </script>
 
 <div class="prof-openings">
@@ -119,11 +120,7 @@
       </tbody>
     </table>
   </div>
-  {#if history.length > shown}
-    <div class="prof-more">
-      <button type="button" class="btn small" onclick={() => (shown += PAGE)}>{fill(S.profilePanels.loadMoreRows, { n: PAGE })}</button>
-    </div>
-  {/if}
+  <LoadMore {pager} total={history.length} />
 </div>
 
 <style>
@@ -136,10 +133,5 @@
   .prof-cards :global(.stat-cell) {
     flex: 0 1 auto;
     min-width: 150px;
-  }
-  .prof-more {
-    display: flex;
-    justify-content: center;
-    margin-top: 8px;
   }
 </style>
