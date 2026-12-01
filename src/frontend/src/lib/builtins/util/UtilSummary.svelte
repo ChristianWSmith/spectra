@@ -1,5 +1,6 @@
 <script>
   import { ProfileLink } from 'spectra/helpers';
+  import { bestMarks, isBestMark } from 'spectra/helpers';
   import { teamBlocks } from 'spectra/helpers';
   import { namesOf, rosterOf, whileCurrent, S, fmtMetric, sideSwitchesOf, isSteam } from 'spectra/helpers';
   import { readFrameBase, teamClass, readUnit, cellValue, cellText, matchPres, STATE_WORD, MetricTd } from 'spectra/helpers';
@@ -104,20 +105,10 @@
 
   // The best value per metric row: the highest stored value, or the lowest where the row is
   // lower-is-better. A tie marks every tied player.
-  const bestByMetric = $derived.by(() => {
-    const out = new Map();
-    if (!data) return out;
-    for (const c of ROWS) {
-      const u = data.byMetric.get(c.metric);
-      const vals = data.players.map((p) => cellValue(u, p.steam)).filter((v) => Number.isFinite(v));
-      if (vals.length) out.set(c.metric, LOWER_IS_BETTER.has(c.metric) ? Math.min(...vals) : Math.max(...vals));
-    }
-    return out;
-  });
-  const isBest = (metric, steam) => {
-    const best = bestByMetric.get(metric);
-    return best !== undefined && cellValue(data.byMetric.get(metric), steam) === best;
-  };
+  const bestByMetric = $derived(
+    data ? bestMarks(ROWS.map((c) => c.metric), data.players, (m) => data.byMetric.get(m), LOWER_IS_BETTER) : new Map(),
+  );
+  const isBest = (metric, steam) => isBestMark(bestByMetric, metric, data.byMetric.get(metric), steam);
 
   // A metric row's tooltip: its formula (the catalog's doc, else the metric name), plus the engine's error.
   function headerTitle(metric) {

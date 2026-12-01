@@ -1,5 +1,6 @@
 <script>
   import { ProfileLink } from 'spectra/helpers';
+  import { bestMarks, isBestMark } from 'spectra/helpers';
   import { teamBlocks } from 'spectra/helpers';
   import { namesOf, rosterOf, whileCurrent, S, fmtMetric, sideSwitchesOf, isSteam, groupWeapons, weaponTypeLabel } from 'spectra/helpers';
   import { readFrameBase, teamClass, readUnit, readDimUnit, dimPres, cellValue, matchPres, STATE_WORD, MetricTd } from 'spectra/helpers';
@@ -125,21 +126,18 @@
 
   // The best value per marked column: the highest stored value, or the lowest where the column is
   // lower-is-better. A tie marks every tied row.
-  const bestByMetric = $derived.by(() => {
-    const out = new Map();
-    if (!data) return out;
-    for (const c of [...COLUMNS, ...WEAPON_COLUMNS.filter((w) => w.summaryOnly)]) {
-      if (!c.mark) continue;
-      const u = data.byMetric.get(c.metric);
-      const vals = data.players.map((p) => cellValue(u, p.steam)).filter((v) => Number.isFinite(v));
-      if (vals.length) out.set(c.metric, c.mark === 'lower' ? Math.min(...vals) : Math.max(...vals));
-    }
-    return out;
-  });
-  const isBest = (metric, steam) => {
-    const best = bestByMetric.get(metric);
-    return best !== undefined && cellValue(data.byMetric.get(metric), steam) === best;
-  };
+  const MARKED = [...COLUMNS, ...WEAPON_COLUMNS.filter((w) => w.summaryOnly)].filter((c) => c.mark);
+  const bestByMetric = $derived(
+    data
+      ? bestMarks(
+          MARKED.map((c) => c.metric),
+          data.players,
+          (m) => data.byMetric.get(m),
+          new Set(MARKED.filter((c) => c.mark === 'lower').map((c) => c.metric)),
+        )
+      : new Map(),
+  );
+  const isBest = (metric, steam) => isBestMark(bestByMetric, metric, data.byMetric.get(metric), steam);
 
   // The per-weapon columns' best marks, within each weapon: over the (weapon, player) rows of one
   // weapon, the lowest (or highest) stored value. A tie marks every tied row.

@@ -129,6 +129,25 @@ export function teamBlocks(rows) {
   })).filter((b) => b.rows.length > 0);
 }
 
+// bestMarks is the best stored value of each metric over a player list: the lowest where the
+// metric is lower-is-better (a Set of metric names), else the highest. unitOf(metric) is the
+// metric's read. A metric with no finite value has no best.
+export function bestMarks(metrics, players, unitOf, lowerIsBetter) {
+  const out = new Map();
+  for (const metric of metrics) {
+    const u = unitOf(metric);
+    const vals = players.map((p) => cellValue(u, p.steam)).filter((v) => Number.isFinite(v));
+    if (vals.length) out.set(metric, lowerIsBetter.has(metric) ? Math.min(...vals) : Math.max(...vals));
+  }
+  return out;
+}
+
+// isBestMark: a player's cell is the best when its stored value is its metric's best (a tie marks every tied cell).
+export function isBestMark(bests, metric, u, steam) {
+  const best = bests.get(metric);
+  return best !== undefined && cellValue(u, steam) === best;
+}
+
 // The chained sort: each stack entry is applied
 // to the sequence the earlier entries produced, so the newest key is the
 // primary and the earlier keys break its ties. Every step breaks ties on
