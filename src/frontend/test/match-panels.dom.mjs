@@ -635,8 +635,8 @@ console.log('C. scoreboard, default layout (match 7)');
 root = await mountPanel({ source: panels.SCOREBOARD_SOURCE, context: MATCH, props: BACK });
 const hs = headers(root);
 // No column toggles: every column is shown, in its order. The Columns control is gone.
-check('every column shown by default, in the order: name, K, D, A, DMG, Util, ADR, KAST, HS, K/D, KDA, +/-, Round win %, 2K-5K, Entry%, Open K, Open D, Open +/-, Trade, Streak, DMG no kill, Suicides, Team kills, Assist rounds, Untraded deaths, Damage taken, Money spent, Plants, Defuses',
-  JSON.stringify(hs) === JSON.stringify(['Name', 'K', 'D', 'A', 'DMG', 'Util', 'ADR', 'KAST %', 'HS %', 'K/D', 'KDA', '+/-', 'Round win %', '2K', '3K', '4K', '5K', 'Entry%', 'Open K', 'Open D', 'Open +/-', 'Trade', 'Streak', 'DMG no kill', 'Suicides', 'Team kills', 'Assist rounds', 'Untraded deaths', 'Damage taken', 'Money spent', 'Plants', 'Defuses']),
+check('every column shown by default, in the order: name, K, D, A, DMG, Util, ADR, KAST, HS, K/D, KDA, +/-, Round win %, 2K-5K, Entry%, Open K, Open D, Open +/-, Trade, Streak',
+  JSON.stringify(hs) === JSON.stringify(['Name', 'K', 'D', 'A', 'DMG', 'Util', 'ADR', 'KAST %', 'HS %', 'K/D', 'KDA', '+/-', 'Round win %', '2K', '3K', '4K', '5K', 'Entry%', 'Open K', 'Open D', 'Open +/-', 'Trade', 'Streak']),
   JSON.stringify(hs));
 check('no Columns control is drawn', root.querySelector('.scoreboard-columns') === null);
 let rows = tableRows(root);
@@ -706,7 +706,7 @@ const ths = [...root.querySelectorAll('thead th')];
 check('Name says what a click does, and carries no formula', ths[0].title.startsWith('Sort by '), ths[0].title);
 const metricThs = ths.slice(1);
 check('every shown metric header has its formula as its tooltip (the side-only Round win % has its side note)',
-  metricThs.length === 31 && metricThs.every((th) => /^Formula of [a-z_]+$/.test(th.title) || th.title === 'Rounds won on that side ÷ rounds played on it. CT or T only.'),
+  metricThs.length === 22 && metricThs.every((th) => /^Formula of [a-z_]+$/.test(th.title) || th.title === 'Rounds won on that side ÷ rounds played on it. CT or T only.'),
   metricThs.map((th) => th.title).join('|'));
 const dHead = ths.find((th) => text(th) === 'D');
 check('the D header names the deaths formula', dHead && dHead.title === 'Formula of match_deaths', dHead && dHead.title);
