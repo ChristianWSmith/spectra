@@ -1388,7 +1388,6 @@ console.log('N. the split tables render the five-state cells — fresh numbers b
     def(204, 'career_side_kast', 'percent'),
     def(205, 'career_side_kd', 'float2'),
     def(206, 'career_map_matches', 'int'),
-    def(207, 'career_map_wins', 'int'),
     def(208, 'career_map_adr', 'float1'),
     def(209, 'career_weapon_kills', 'int'),
     def(210, 'career_weapon_damage', 'int'),
