@@ -97,7 +97,6 @@ export const utility = {
   sumGroupThrown: "Thrown",
   sumGroupEffect: "Effect",
   sumGroupWaste: "Waste at death",
-  sumTotalThrown: "Total",
   sumFlashesThrown: "Flashes thrown",
   sumSmokesThrown: "Smokes thrown",
   sumHeThrown: "HE thrown",
@@ -119,9 +118,8 @@ export const utility = {
   sumUtilDmgDealt: "Utility damage dealt",
   sumBlindTimeMs: "Blind time (ms)",
   sumTimesFlashed: "Times flashed",
-  sumTeamFlashes: "Team flashes",
-  sumTeamFlashTime: "Team flash time (ms)",
-  sumTeamFlashAssists: "Team flash assists",
+  sumTeammatesBlinded: "Teammates blinded",
+  sumTeammateBlindTimeMs: "Teammate blind time (ms)",
 
   // Builtin panel copy.
   unitDamage: "dmg",
