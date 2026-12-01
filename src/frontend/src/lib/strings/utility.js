@@ -123,6 +123,17 @@ export const utility = {
   sumUnusedUtilityPerDeath: "Unused utility value per death",
   sumTeamAdr: "Team ADR",
   sumTeamUtilDmgPerRound: "Team utility damage per round",
+  sumGrenadesThrown: "Grenades thrown",
+  sumUtilDmgDealt: "Utility damage dealt",
+  sumBlindTimeMs: "Blind time (ms)",
+  sumTimesFlashed: "Times flashed",
+  sumTeamFlashes: "Team flashes",
+  sumTeamFlashTime: "Team flash time (ms)",
+  sumTeamFlashAssists: "Team flash assists",
+  sumTeamHeThrown: "Team HE thrown",
+  sumTeamSmokesThrown: "Team smokes thrown",
+  sumTeamMolotovsThrown: "Team molotovs and incendiaries thrown",
+  sumTeamDecoysThrown: "Team decoys thrown",
 
   // Builtin panel copy.
   unitDamage: "dmg",

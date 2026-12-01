@@ -39,6 +39,15 @@
     ['match_entry_plus_minus', S.match.scoreOpenPm, 'int'],
     ['match_trade_kills', S.match.scoreTrade, 'int'],
     ['match_best_streak', S.match.scoreStreak, 'int'],
+    ['match_dmg_no_kill', S.match.scoreDmgNoKill, 'int'],
+    ['match_suicides', S.match.scoreSuicides, 'int'],
+    ['match_teamkills', S.match.scoreTeamKills, 'int'],
+    ['match_rounds_with_assist', S.match.scoreAssistRounds, 'int'],
+    ['match_untraded_deaths', S.match.scoreUntradedDeaths, 'int'],
+    ['match_damage_taken', S.match.scoreDamageTaken, 'int'],
+    ['match_money_spent_total', S.match.scoreMoneySpent, 'int'],
+    ['match_bomb_plants', S.match.scoreBombPlants, 'int'],
+    ['match_bomb_defuses', S.match.scoreBombDefuses, 'int'],
   ];
 
   // Match scoreboard: one block per team, the default layout (DESIGN 6.5). The
@@ -54,7 +63,7 @@
 
   const COLUMNS = SCOREBOARD_COLUMNS.map(([metric, label, format]) => ({ metric, label, format }));
   // The columns whose DESIGN wording says lower is better: their best value is the lowest.
-  const LOWER_IS_BETTER = new Set(['match_deaths', 'match_entry_deaths']);
+  const LOWER_IS_BETTER = new Set(['match_deaths', 'match_entry_deaths', 'match_suicides', 'match_teamkills', 'match_untraded_deaths', 'match_damage_taken']);
   // A side-only column has no whole-match value: under Both sides it shows a dash, and under CT or T its
   // value is the side's own (SIDE_VALUE). It has no metric read of its own.
   const SIDE_ONLY = new Set(['side_won_pct']);

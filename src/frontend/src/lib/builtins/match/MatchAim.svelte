@@ -38,6 +38,9 @@
   // table. The count and rate columns' summary is derived from the per-weapon values (summaryValue).
   const WEAPON_COLUMNS = [
     { metric: 'match_weapon_damage', label: S.combat.thWeaponDamage, short: S.combat.thWeaponDamage, format: 'int', mark: 'higher' },
+    // The per-weapon damage per round (dim = weapon). Its summary cell is blank: the stored value is per weapon, and
+    // no player total of it is stored, so the cell is not summed from the weapon rows.
+    { metric: 'match_weapon_dpr', label: S.combat.thWeaponDpr, short: S.combat.thWeaponDpr, format: 'float1', mark: 'higher', noSummary: true },
     { metric: 'match_weapon_kills', label: S.combat.thWeaponKills, short: S.combat.thWeaponKills, format: 'int', mark: 'higher' },
     { metric: 'match_weapon_headshots', label: S.combat.thWeaponHeadshots, short: S.combat.thWeaponHeadshots, format: 'int', mark: 'higher' },
     { metric: 'match_weapon_hs_pct', label: S.combat.thWeaponHsPct, short: S.combat.thWeaponHsPct, format: 'percent', mark: 'higher', rate: true },
@@ -266,16 +269,20 @@
                     </details>
                   </td>
                   {#each WEAPON_COLUMNS as c (c.metric)}
-                    {@const u = c.summary ? data.byMetric.get(c.summary) : data.byWeapon.get(c.metric)}
-                    {@const best = c.summary ? isBest(c.summary, p.steam) : false}
-                    {@const total = c.summary ? '' : c.rate ? S.combat.weaponTotalRateTitle : S.combat.weaponTotalTitle}
-                    <MetricTd
-                      pres={summaryPres(p, c)}
-                      format={(v) => fmtMetric(v, c.format)}
-                      words={STATE_WORD}
-                      title={u.error || total || (best ? S.match.scoreBest : '')}
-                      cls={best ? 'best' : ''}
-                    />
+                    {#if c.noSummary}
+                      <td class="num"></td>
+                    {:else}
+                      {@const u = c.summary ? data.byMetric.get(c.summary) : data.byWeapon.get(c.metric)}
+                      {@const best = c.summary ? isBest(c.summary, p.steam) : false}
+                      {@const total = c.summary ? '' : c.rate ? S.combat.weaponTotalRateTitle : S.combat.weaponTotalTitle}
+                      <MetricTd
+                        pres={summaryPres(p, c)}
+                        format={(v) => fmtMetric(v, c.format)}
+                        words={STATE_WORD}
+                        title={u.error || total || (best ? S.match.scoreBest : '')}
+                        cls={best ? 'best' : ''}
+                      />
+                    {/if}
                   {/each}
                 </tr>
                 {#if open[p.steam]}
