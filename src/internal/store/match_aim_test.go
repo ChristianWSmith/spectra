@@ -14,8 +14,9 @@ import (
 // Match A (aimFixture, one match):
 //   100: engagements 5 (W1 to W5). Time to damage (800+300+800)/3 = 1900/3. Time to kill 400.
 //        Time to first shot (500+200+700)/3 = 1400/3. Crosshair median 15 (angles 0,0,15,20,30).
-//        Accuracy 3 hits / 7 shots = 3/7 (hits at 10800, 30300, 50800; shots at 10500, 30050,
-//        30200, 40000, 50400, 50700, 60500). Head accuracy 1 headshot / 3 hits = 1/3.
+//        Accuracy 3 hit shots / 10 shots = 3/10 (hit shots at 10800, 30300, 50800; shots at 10500,
+//        10800, 30050, 30200, 30300, 40000, 50400, 50700, 50800, 60500). Head accuracy 1 head
+//        shot / 3 hit shots = 1/3.
 //        Spray: no burst of 4 shots, so no row.
 //   300: engagements 1 (W6: the shot at 70500 is within 2 s of the sighting at 70000).
 //        Time to first shot 500. Crosshair median 0. Accuracy 0 / 1 (one shot, no hit).
@@ -159,7 +160,7 @@ func TestMatchAimKnownAnswers(t *testing.T) {
 	wantMatchAim(t, cross, "match_aim_crosshair_median_deg", "300", 0)
 
 	acc := matchAimRows(t, s, "match_aim_accuracy", id)
-	wantMatchAim(t, acc, "match_aim_accuracy", "100", 3.0/7)
+	wantMatchAim(t, acc, "match_aim_accuracy", "100", 3.0/10)
 	wantMatchAim(t, acc, "match_aim_accuracy", "300", 0)
 
 	head := matchAimRows(t, s, "match_aim_head_accuracy", id)

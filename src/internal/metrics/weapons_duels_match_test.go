@@ -91,19 +91,32 @@ func seedWeaponDuelsFixture(t *testing.T, path string) {
 	}
 
 	seq := 0
-	ev := func(round int, kind, attacker, victim, weapon string, headshot, capped int) {
+	// insert writes one event at tick (the caller's); seq is its row order.
+	insert := func(tick, round int, kind, attacker, victim, weapon string, headshot, capped int) {
 		seq++
 		exec(`INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, headshot, capped_dmg) VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-			seq, seq*10, round, kind, attacker, victim, weapon, headshot, capped)
+			seq, tick, round, kind, attacker, victim, weapon, headshot, capped)
 	}
+	// fireTicks holds, per shooter and weapon, the ticks of its fire rows not yet matched by a hit.
+	// A counted hit shares its shot's tick (the shot-to-hit join), so each hit takes the next one.
+	fireTicks := map[string][]int{}
 	fire := func(who, weapon string, n int) {
 		for i := 0; i < n; i++ {
-			ev(1, "weapon_fire", who, "", weapon, 0, 0)
+			tick := (seq + 1) * 10
+			insert(tick, 1, "weapon_fire", who, "", weapon, 0, 0)
+			k := who + "|" + weapon
+			fireTicks[k] = append(fireTicks[k], tick)
 		}
 	}
 	dmg := func(who, victim, weapon string, capped, n int) {
+		k := who + "|" + weapon
 		for i := 0; i < n; i++ {
-			ev(1, "damage", who, victim, weapon, 0, capped)
+			q := fireTicks[k]
+			if len(q) == 0 {
+				t.Fatalf("damage %s -> %s with %s: no unmatched fire row left", who, victim, weapon)
+			}
+			fireTicks[k] = q[1:]
+			insert(q[0], 1, "damage", who, victim, weapon, 0, capped)
 		}
 	}
 	fire(wdA, "AK-47", 5)
