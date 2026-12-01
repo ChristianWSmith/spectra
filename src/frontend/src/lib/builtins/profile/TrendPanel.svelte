@@ -286,7 +286,6 @@
       <p class="muted prof-trend-note">{S.profiles.trendNotEnough}</p>
     {/if}
     <EChart option={chart.option} summary={chart.summary} columns={chart.columns} rows={chart.rows} height={280} />
-    <p class="muted prof-trend-axis">{S.profiles.trendAxisNote}</p>
     <div class="prof-strip" aria-label={S.profiles.trendStripAria}>
       {#each trend as p (p.seq)}
         {@const outcome = outcomeOf(p.matchId)}
@@ -307,8 +306,7 @@
 </div>
 
 <style>
-  .prof-trend-note,
-  .prof-trend-axis {
+  .prof-trend-note {
     margin: 4px 0;
     font-size: 12px;
   }

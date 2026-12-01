@@ -13,7 +13,7 @@ export const profiles = {
   tabPositioning: 'Positioning',
   tabCombat: 'Combat',
   tabEconomy: 'Economy',
-  tabPlaystyle: 'Playstyle',
+  tabPlaystyle: 'others',
   tabMatches: 'Matches',
   // The Aim tab's player-encounter sub-tab (the Aim panel).
   subEncounters: 'Encounters',
@@ -175,7 +175,6 @@ export const profiles = {
   trendNotEnough: 'Not enough matches for a trend yet',
   trendSummary: '{label} trend: {min} to {max}',
   trendTip: '{map} · CT {ct} – T {t} · {result}',
-  trendAxisNote: 'x = sequence (patch order → import order within a patch)',
   trendThMatch: 'Match',
   trendThDate: 'Date',
   trendThResult: 'Result',
