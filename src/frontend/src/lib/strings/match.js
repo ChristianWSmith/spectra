@@ -184,15 +184,17 @@ export const match = {
   aimTtdShort: 'TTD (ms)',
   aimTtkShort: 'TTK (ms)',
   aimTtfsShort: 'TTFS (ms)',
-  aimCrosshairShort: 'Crosshair (median °)',
+  aimCrosshairShort: 'Crosshair median',
   // The Aim tab's sub-tabs (CR-090).
   aimSubEncounters: 'Encounters',
   aimSubWeapons: 'Weapons',
   aimAccuracy: 'Accuracy %',
+  aimAccuracyShort: 'ACC. %',
   aimCounterStrafe: 'Counter-strafe %',
   aimSpray: 'Spray accuracy %',
   // CR3-081: accuracy and head accuracy within the encounter windows (the Encounters view).
   aimSpottedAccuracy: 'Spotted accuracy %',
+  aimSpottedAccuracyShort: 'SP. ACC. %',
   aimSpottedHeadAccuracy: 'Spotted head accuracy %',
   // CR3-081: the head accuracy moved to the last column of the Weapons table.
   aimHeadAccuracy: 'Head accuracy %',
