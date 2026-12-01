@@ -279,6 +279,7 @@ export const BUILTIN_HELPERS = Object.freeze({
     loadSplit: 'load a breakdown’s catalog and its values for the player (read)',
     loadProfile: 'the metric catalog and one player’s profile, read together',
     defaultCardDefs: 'the profile-scope definitions of the default career cards',
+    BUY_CLASSES: 'the buy classes in display order (pistol, eco, force, full)',
     cellFormat: 'the formatter of a metric value cell, by its catalog format (percent scaled, else fmtMetric)',
     sortHeaders: 'a table’s header sort: the sort stack, its primary key and direction, aria-sort, and the header click (a column’s default direction on a new column)',
     findTemplate: 'find a report template by id',

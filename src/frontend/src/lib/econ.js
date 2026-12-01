@@ -20,6 +20,9 @@
 // was smaller than the value of those granted pistols; pinned here so it
 // cannot come back. See CS2.md "Free spawn-issued default pistol".)
 
+// BUY_CLASSES — the buy classes in display order (pistol, eco, force, full). Semi-eco is not a buy class.
+export const BUY_CLASSES = ['pistol', 'eco', 'force', 'full'];
+
 // classRank — a buy class's rank in the buy-class verdict: full above force, and force above every
 // other class (pistol, eco). An unknown or missing class has no rank (null).
 const CLASS_RANK = { full: 2, force: 1 };

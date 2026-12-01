@@ -1,5 +1,5 @@
 <script>
-  import { S, fmtInt, splitTable, MetricCell, StatCard, RateRing } from 'spectra/helpers';
+  import { S, fmtInt, splitTable, MetricCell, StatCard, RateRing, BUY_CLASSES } from 'spectra/helpers';
   // Economy (builtin profile panel, DESIGN 5.10 P6). Per buy class for the context's player,
   // in the class order pistol, eco, force, full: one card each, with the round win rate
   // (buy_class_win_rate) as a percent ring and the round count (buy_class_rounds) underneath.
@@ -10,12 +10,14 @@
   let { spectra, context } = $props();
   const steamId = $derived(context.steamId);
 
-  const CLASSES = [
-    { key: 'pistol', label: S.economy.classPistol },
-    { key: 'eco', label: S.economy.classEco },
-    { key: 'force', label: S.economy.classForce },
-    { key: 'full', label: S.economy.classFull },
-  ];
+  // The class order is the shared list (econ.js BUY_CLASSES); this panel names each class.
+  const CLASS_LABEL = {
+    pistol: S.economy.classPistol,
+    eco: S.economy.classEco,
+    force: S.economy.classForce,
+    full: S.economy.classFull,
+  };
+  const CLASSES = BUY_CLASSES.map((key) => ({ key, label: CLASS_LABEL[key] }));
   const WIN = 'career_buy_class_win_rate';
   const ROUNDS = 'career_buy_class_rounds';
   const SEEDS = [WIN, ROUNDS];
