@@ -544,15 +544,21 @@ func (r *tableResolver) skipAlias(i int) int {
 	return i
 }
 
-// componentStoredTables are the stored-value tables a component's query(sql)
+// componentStoredTables are the stored metric tables a component's query(sql)
 // may not name. metric_values holds the derived rows a metric wrote, and a
 // direct SELECT reads them with no freshness check; only metric('…') reads
-// them through the freshness path. sqlite_dbpage exposes the raw database
-// pages, which include the same rows, so it is refused as well.
+// them through the freshness path. metric_runs (run records stamped with
+// versions) and metric_deps (the dependency edges) are the same kind of
+// stored state, so they are refused with the same message.
 var componentStoredTables = map[string]bool{
 	"metric_values": true,
-	"sqlite_dbpage": true,
+	"metric_runs":   true,
+	"metric_deps":   true,
 }
+
+// componentSqliteDbpage is refused as a raw-page read: it exposes the same
+// stored rows as the tables above, outside any table name.
+const componentSqliteDbpage = "sqlite_dbpage"
 
 // componentValuesRefusal is the refusal's replacement clause, shared by
 // tests and the message so the wording cannot drift.
@@ -579,9 +585,9 @@ func ValidateComponentReadSQL(q string) error {
 		}
 		name := strings.ToLower(strings.Trim(t.text, `"'`))
 		switch {
-		case name == "metric_values":
-			return fmt.Errorf("components cannot read stored metric values directly; %s", componentValuesRefusal)
 		case componentStoredTables[name]:
+			return fmt.Errorf("components cannot read stored metric values directly; %s", componentValuesRefusal)
+		case name == componentSqliteDbpage:
 			return fmt.Errorf("components cannot read raw database pages; %s", componentValuesRefusal)
 		}
 	}

@@ -29,6 +29,16 @@ func TestComponentQueryRefusesMetricValuesMetricRefReadsFresh(t *testing.T) {
 		t.Fatalf("Err = %q, want a refusal naming stored metric values and the metric(...) replacement", res.Err)
 	}
 
+	for _, table := range []string{"metric_runs", "metric_deps"} {
+		res, err := qs.ComponentQuery(fmt.Sprintf(`SELECT COUNT(*) FROM %s`, table))
+		if err != nil {
+			t.Fatalf("ComponentQuery(%s) transport error: %v", table, err)
+		}
+		if !strings.Contains(res.Err, "stored metric values") || !strings.Contains(res.Err, "use metric(...) so stale rows are excluded") {
+			t.Fatalf("%s Err = %q, want the same refusal as metric_values", table, res.Err)
+		}
+	}
+
 	raw, err := qs.ComponentQuery(`SELECT COUNT(*) AS n FROM events`)
 	if err != nil || raw.Err != "" {
 		t.Fatalf("raw-table component read refused: err=%v res.Err=%q", err, raw.Err)

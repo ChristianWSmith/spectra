@@ -57,6 +57,54 @@ func TestComponentReadRefusesStoredMetricValues(t *testing.T) {
 	}
 }
 
+// TestComponentReadRefusesMetricStoredTables: a component's query(sql) may not
+// name metric_runs or metric_deps (or metric_values) in any spelling, and each
+// refusal uses the same error style and names the metric(...) replacement.
+func TestComponentReadRefusesMetricStoredTables(t *testing.T) {
+	s := openROFileStore(t)
+	seedROData(t, s)
+	want := "use metric(...) so stale rows are excluded"
+	for _, table := range []string{"metric_values", "metric_runs", "metric_deps"} {
+		for _, q := range []string{
+			`SELECT * FROM ` + table,
+			`SELECT COUNT(*) FROM "` + table + `"`,
+			`SELECT COUNT(*) FROM main.` + table,
+			`SELECT COUNT(*) FROM [` + strings.ToUpper(table) + `]`,
+			`SELECT * FROM '` + table + `'`,
+			`WITH v AS (SELECT * FROM ` + table + `) SELECT * FROM v`,
+			`SELECT * FROM events WHERE id IN (SELECT id FROM ` + table + `)`,
+		} {
+			_, err := s.ReadUnbounded(q, nil)
+			if err == nil {
+				t.Errorf("ReadUnbounded(%q) accepted a read of %s", q, table)
+				continue
+			}
+			if !strings.Contains(err.Error(), "stored metric values") || !strings.Contains(err.Error(), want) {
+				t.Errorf("ReadUnbounded(%q) error = %v, want a refusal naming stored metric values and %q", q, err, want)
+			}
+		}
+	}
+}
+
+// TestComponentGateAcceptsFactsAndMetricTables: the component gate's pass
+// side. Raw fact tables and ordinary identifiers validate, and a statement
+// that names none of the stored tables is not refused. metric('…') is a
+// component-runtime call (spectra.metric), not SQL, so it never reaches this
+// gate; its freshness path is covered by the root package test.
+func TestComponentGateAcceptsFactsAndMetricTables(t *testing.T) {
+	for _, q := range []string{
+		`SELECT COUNT(*) FROM events`,
+		`SELECT round_id, COUNT(*) FROM rounds GROUP BY round_id`,
+		`WITH k AS (SELECT * FROM kill_tags) SELECT COUNT(*) FROM k`,
+		`SELECT name FROM metrics`,
+		`SELECT 'events' AS note`,
+	} {
+		if err := ValidateComponentReadSQL(q); err != nil {
+			t.Errorf("ValidateComponentReadSQL(%q) refused a fact read: %v", q, err)
+		}
+	}
+}
+
 // TestComponentReadRawTablesStillRun: the metric_values gate leaves raw
 // tables readable (events here), with no row cap.
 func TestComponentReadRawTablesStillRun(t *testing.T) {
