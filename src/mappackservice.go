@@ -191,12 +191,11 @@ func (s *MapPackService) ExtractMapPacks(cs2Dir string) ExtractOutcome {
 	if cs2Dir == "" {
 		return ExtractOutcome{Errors: []string{"Counter-Strike 2 not found"}}
 	}
-	// The shared steps (cs2extract.go): the radar packs, then the render
-	// geometry the encounter work reads, which the map-pack extraction
-	// produces too.
-	packs := stepMapPacks(cs2Dir, assetProgressFor(s.app, assetFamilyMapPacks), s.budget)
-	geo := stepRenderGeometry(cs2Dir)
-	return ExtractOutcome{Maps: packs.Items, Errors: append(packs.Errors, geo.Errors...), Dir: data.MapsDir()}
+	// The shared step (cs2extract.go): the radar packs and the render
+	// geometry the encounter work reads, both produced by the one map-pack
+	// run (each map's geometry under that map's budget token).
+	packs, render := stepMapPacks(cs2Dir, assetProgressFor(s.app, assetFamilyMapPacks), s.budget)
+	return ExtractOutcome{Maps: packs.Items, Errors: append(packs.Errors, render.Errors...), Dir: data.MapsDir()}
 }
 
 // WeaponDataOutcome is returned by ExtractWeaponData: how many weapons were

@@ -227,6 +227,17 @@ type extractConfig struct {
 	// included); production wires ONE shared budget from main through
 	// WithBudget.
 	budget *budget.Budget
+	// geometryDir, when non-empty, is where each supported map's render
+	// geometry (<map>.render) is written by ExtractRenderGeometry, under
+	// the map's own job and token (WithRenderGeometry). Empty = no geometry.
+	geometryDir string
+}
+
+// WithRenderGeometry makes every supported map's render geometry part of its
+// map job: ExtractRenderGeometry writes outDir/<map>.render under the same
+// work token as the map's pack (see ExtractMapPacksAndGeometry).
+func WithRenderGeometry(outDir string) ExtractOption {
+	return func(c *extractConfig) { c.geometryDir = outDir }
 }
 
 // WithProgress supplies the per-item progress callback
@@ -288,48 +299,94 @@ var extractMu sync.Mutex
 // committed frontend/public/maps copies the source of the
 // hand-authored elevation_regions that ride into every fresh meta.json.
 func ExtractMapPacks(cs2Dir, outDir string, opts ...ExtractOption) (maps []ExtractResult, errs []string, err error) {
+	maps, _, errs, err = ExtractMapPacksAndGeometry(cs2Dir, outDir, opts...)
+	return maps, errs, err
+}
+
+// GeometryOutcome is the render-geometry half of ExtractMapPacksAndGeometry:
+// the supported maps whose .render was written (Maps) and the per-map
+// failures (Errors, "<map>: <err>"), both in SupportedRenderMaps order.
+type GeometryOutcome struct {
+	Maps   []string
+	Errors []string
+}
+
+// ExtractMapPacksAndGeometry runs ExtractMapPacks and, when WithRenderGeometry
+// is set, each supported map's render geometry (ExtractRenderGeometry) under
+// the SAME per-map job and work token: a map's job takes one token and does
+// its pack and its geometry before releasing it. Geometry is keyed by map
+// name (it reads maps/<map>.vpk and writes <dir>/<map>.render), so it needs
+// no ordering against the other maps. A supported map with no radar pack in
+// the install still gets a geometry-only job. Geometry failures are reported
+// in the returned GeometryOutcome, not in errs, so callers can attribute them
+// to the render-geometry step. Without WithRenderGeometry the geometry
+// outcome is empty and the run is exactly the map-pack run.
+func ExtractMapPacksAndGeometry(cs2Dir, outDir string, opts ...ExtractOption) (maps []ExtractResult, geo GeometryOutcome, errs []string, err error) {
 	extractMu.Lock()
 	defer extractMu.Unlock()
 	var cfg extractConfig
 	for _, opt := range opts {
 		opt(&cfg)
 	}
-	pak := resolvePak(cs2Dir)
-	if pak == "" {
-		return nil, nil, fmt.Errorf("couldn't read the radar files in that CS2 folder (%s)", cs2Dir)
+	// A missing or unreadable radar pak is fatal for the PACKS only: the
+	// geometry jobs below read the per-map VPKs and still run, as they
+	// always have. openErr is returned once the jobs have drained.
+	var v *vpk
+	var openErr error
+	if pak := resolvePak(cs2Dir); pak == "" {
+		openErr = fmt.Errorf("couldn't read the radar files in that CS2 folder (%s)", cs2Dir)
+	} else {
+		v, openErr = openVPK(pak)
 	}
-	v, err := openVPK(pak)
-	if err != nil {
-		return nil, nil, err
+	if v != nil {
+		defer v.close()
+		// Zone labels are optional: a failed read leaves the raw names in place.
+		if names, nerr := PlaceNames(cs2Dir); nerr == nil {
+			cfg.placeNames = names
+		}
 	}
-	defer v.close()
-	// Zone labels are optional: a failed read leaves the raw names in place.
 	cfg.cs2Dir = cs2Dir
-	if names, nerr := PlaceNames(cs2Dir); nerr == nil {
-		cfg.placeNames = names
-	}
 
 	// The pack candidates are collected first: progress reports against
 	// the number of maps this run will ATTEMPT, and non-map stems or
 	// section radars (never packs — see sectionRadar) must not inflate
 	// that total into a bar that jumps.
-	type packJob struct{ radarPath, mapName string }
-	var jobs []packJob
-	for _, radarPath := range v.names(radarPrefix, radarSuffix) {
-		base := radarBase(radarPath)
-		if base == "" || !supportedMaps[base] {
-			// Only the competitive-pool maps are supported (keep list).
-			continue
+	type mapJob struct {
+		radarPath, mapName string
+		geometry           bool
+	}
+	var jobs []mapJob
+	if v != nil {
+		for _, radarPath := range v.names(radarPrefix, radarSuffix) {
+			base := radarBase(radarPath)
+			if base == "" || !supportedMaps[base] {
+				// Only the competitive-pool maps are supported (keep list).
+				continue
+			}
+			// Section radars (<map>_<section>_radar) are LAYERS of another
+			// map's pack, extracted by extractOne from that map's
+			// verticalsections — never packs of their own. The check is
+			// data-driven (the overview declares which suffixes are
+			// sections), so a section name is never hardcoded here.
+			if _, _, isSection := sectionRadar(v, base); isSection {
+				continue
+			}
+			jobs = append(jobs, mapJob{radarPath: radarPath, mapName: base})
 		}
-		// Section radars (<map>_<section>_radar) are LAYERS of another
-		// map's pack, extracted by extractOne from that map's
-		// verticalsections — never packs of their own. The check is
-		// data-driven (the overview declares which suffixes are
-		// sections), so a section name is never hardcoded here.
-		if _, _, isSection := sectionRadar(v, base); isSection {
-			continue
+	}
+	packTotal := len(jobs)
+	geoMaps := SupportedRenderMaps()
+	if cfg.geometryDir != "" {
+		havePack := make(map[string]bool, len(jobs))
+		for i := range jobs {
+			jobs[i].geometry = true
+			havePack[jobs[i].mapName] = true
 		}
-		jobs = append(jobs, packJob{radarPath: radarPath, mapName: base})
+		for _, m := range geoMaps {
+			if !havePack[m] {
+				jobs = append(jobs, mapJob{mapName: m, geometry: true})
+			}
+		}
 	}
 
 	// Per-map worker pool (the owner's parallelization direction,
@@ -346,11 +403,13 @@ func ExtractMapPacks(cs2Dir, outDir string, opts ...ExtractOption) (maps []Extra
 	// Results are collected per job INDEX and merged in job order after
 	// the pool drains, so maps/errs land in exactly the serial order
 	// (jobs is v.names' sorted order) — deterministic run to run.
-	results := make([]error, len(jobs)) // nil = the map extracted
+	packErr := make([]error, len(jobs)) // nil = the map extracted
+	geoErr := make([]error, len(jobs))  // nil = the geometry was written
 	//
 	// Progress stays on the pre-existing contract: one call per
 	// COMPLETED map (a failed map counts), done strictly increasing
-	// 1..len(jobs), total known before the first map. progMu does two
+	// 1..packTotal, total known before the first map. Geometry-only jobs
+	// are not map packs and report no progress. progMu does two
 	// jobs: it serializes the counter increment and it HOLDS across the
 	// cfg.progress call, so callbacks never overlap — the consumer sees
 	// the same one-at-a-time stream the serial loop had (this is also
@@ -360,29 +419,38 @@ func ExtractMapPacks(cs2Dir, outDir string, opts ...ExtractOption) (maps []Extra
 	done := 0
 	runJobs(poolSize(), len(jobs), func(i int) {
 		job := jobs[i]
-		// Machine-wide work token BEFORE the CPU-bound extractOne
-		// (internal/budget): one token per map job, held for the whole
-		// decode+upscale+write. Plain blocking Acquire — asset
+		// Machine-wide work token BEFORE the CPU-bound work (internal/budget):
+		// one token per map job, held for the whole decode+upscale+write AND
+		// the map's render geometry. Plain blocking Acquire — asset
 		// extraction has no cancellation, so a map job parked while a
 		// full import batch holds every token waits for the next job
 		// boundary (the accepted tradeoff: an honest, unquantifiable
 		// wait). nil budget (no WithBudget) = no-op, unchanged.
 		cfg.budget.Acquire()
-		if extractJobHook != nil {
-			extractJobHook(job.mapName) // test seam: observe in-flight maps (inside the token)
+		if job.radarPath != "" {
+			if extractJobHook != nil {
+				extractJobHook(job.mapName) // test seam: observe in-flight maps (inside the token)
+			}
+			packErr[i] = extractOne(v, job.mapName, job.radarPath, outDir, &cfg)
 		}
-		err := extractOne(v, job.mapName, job.radarPath, outDir, &cfg)
+		if job.geometry {
+			_, _, geoErr[i] = ExtractRenderGeometry(cs2Dir, job.mapName, cfg.geometryDir)
+		}
 		cfg.budget.Release()
-		progMu.Lock()
-		done++
-		if cfg.progress != nil {
-			cfg.progress(done, len(jobs))
+		if job.radarPath != "" {
+			progMu.Lock()
+			done++
+			if cfg.progress != nil {
+				cfg.progress(done, packTotal)
+			}
+			progMu.Unlock()
 		}
-		progMu.Unlock()
-		results[i] = err
 	})
 	for i, job := range jobs {
-		if err := results[i]; err != nil {
+		if job.radarPath == "" {
+			continue
+		}
+		if err := packErr[i]; err != nil {
 			errs = append(errs, fmt.Sprintf("%s: %v", job.mapName, err))
 		} else {
 			maps = append(maps, ExtractResult{
@@ -391,10 +459,28 @@ func ExtractMapPacks(cs2Dir, outDir string, opts ...ExtractOption) (maps []Extra
 			})
 		}
 	}
-	if len(maps) == 0 && len(errs) > 0 {
-		return nil, errs, fmt.Errorf("couldn't read the radar files in that CS2 folder (%d errors)", len(errs))
+	if cfg.geometryDir != "" {
+		failed := make(map[string]error, len(jobs))
+		for i, job := range jobs {
+			if job.geometry && geoErr[i] != nil {
+				failed[job.mapName] = geoErr[i]
+			}
+		}
+		for _, m := range geoMaps {
+			if e, bad := failed[m]; bad {
+				geo.Errors = append(geo.Errors, fmt.Sprintf("%s: %v", m, e))
+			} else {
+				geo.Maps = append(geo.Maps, m)
+			}
+		}
 	}
-	return maps, errs, nil
+	if openErr != nil {
+		return nil, geo, nil, openErr
+	}
+	if len(maps) == 0 && len(errs) > 0 {
+		return nil, geo, errs, fmt.Errorf("couldn't read the radar files in that CS2 folder (%d errors)", len(errs))
+	}
+	return maps, geo, errs, nil
 }
 
 // poolSize is the per-map worker count for ExtractMapPacks' pool —
