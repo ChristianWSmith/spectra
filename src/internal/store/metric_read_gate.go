@@ -25,17 +25,26 @@ const (
 	GrainPlayer
 	// GrainSeries is GetPlayerMetricSeries: one player's per-match rows.
 	GrainSeries
+	// GrainLive is one profile's live-scope read (LAZY-METRICS-PLAN phase 4):
+	// the metrics that bind :window, :map, :side or :baseline, for one player
+	// under one window, map, side and baseline. Its unit is that whole scope.
+	GrainLive
 )
 
 // ValueReadRequest describes one value read to the gate. Its fields are the
 // same binds the read itself runs with, so the gate computes the units the
-// read will then serve.
+// read will then serve. Window, Map, Side and Baseline are the live-scope
+// binds (GrainLive only); the other grains leave them empty.
 type ValueReadRequest struct {
 	Grain     ValueReadGrain
 	MatchID   int64
 	Round     int64
 	SteamID   string
 	MetricIDs []int64
+	Window    string
+	Map       string
+	Side      string
+	Baseline  string
 }
 
 // ValueReadGate computes what a value read needs before it serves rows. It

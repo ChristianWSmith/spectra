@@ -61,6 +61,12 @@ type unitFlightKey struct {
 	matchID  int64
 	steamID  string
 	round    int
+	// The live-scope binds (phase 4): two windows are two units, so they never
+	// share a flight.
+	window   string
+	mapName  string
+	side     string
+	baseline string
 }
 
 type unitFlight struct {
@@ -203,7 +209,7 @@ func (g *ReadGate) plan(rc *readRun, m models.MetricRow) (*unitPlan, error) {
 	if p, ok := rc.plans[m.ID]; ok {
 		return p, nil
 	}
-	gt, perr, err := GateSQL(m.RunExpr, rawExists(g.st), allRawBinds)
+	gt, perr, err := GateSQL(m.RunExpr, rawExists(g.st), engineRawBinds)
 	if err == nil && perr != nil {
 		err = errors.New(perr.Message)
 	}
@@ -229,6 +235,35 @@ func (g *ReadGate) scopesFor(req store.ValueReadRequest, binds []string) ([]stor
 	used := map[string]bool{}
 	for _, b := range binds {
 		used[b] = true
+	}
+	// A live-scope metric (it binds a window bind) has units only on a live
+	// read, one per player and window. No other grain reads it, and a live
+	// read reads nothing else.
+	liveShape := usesLiveBinds(used)
+	if req.Grain == store.GrainLive {
+		if !liveShape || req.SteamID == "" {
+			return nil, nil
+		}
+		// A unit carries only the live binds the statement reads (the scope
+		// tags of an unused bind stay ''), so one statement has one unit per
+		// value of the binds it reads, not per value of every bind.
+		sc := store.RawScope{SteamID: req.SteamID}
+		if used[rawBindWindow] {
+			sc.Window = req.Window
+		}
+		if used[rawBindMap] {
+			sc.Map = req.Map
+		}
+		if used[rawBindSide] {
+			sc.Side = req.Side
+		}
+		if used[rawBindBaseline] {
+			sc.Baseline = req.Baseline
+		}
+		return []store.RawScope{sc}, nil
+	}
+	if liveShape {
+		return nil, nil
 	}
 	matchShape := used[rawBindMatch] && !used[rawBindRound] && !used[rawBindSteam]
 	roundShape := used[rawBindMatch] && used[rawBindRound] && !used[rawBindSteam]
@@ -349,7 +384,8 @@ func (g *ReadGate) upstreamUnits(up *unitPlan, sc store.RawScope) ([]store.RawSc
 // A unit already settled in this read returns its recorded result; a unit on
 // the current dependency chain is a cycle.
 func (g *ReadGate) ensureUnit(rc *readRun, p *unitPlan, sc store.RawScope) error {
-	key := unitFlightKey{metricID: p.row.ID, matchID: sc.MatchID, steamID: sc.SteamID, round: sc.Round}
+	key := unitFlightKey{metricID: p.row.ID, matchID: sc.MatchID, steamID: sc.SteamID, round: sc.Round,
+		window: sc.Window, mapName: sc.Map, side: sc.Side, baseline: sc.Baseline}
 	if err, ok := rc.done[key]; ok {
 		return err
 	}

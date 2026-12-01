@@ -504,6 +504,18 @@ func freshValueSQL(r freshRead) (string, []any) {
 	case scopeRef:
 		scope = refScopeSQL(r.binds)
 	}
+	// The live-scope tags (phase 4): a read names the window, map, side and
+	// baseline it wants, and every other read names '' for each, so a live
+	// row never reads as a unit of a non-live scope or of another window.
+	for _, t := range []struct{ col, bind string }{
+		{"window", "window"}, {"map", "map"}, {"side", "side"}, {"baseline", "baseline"},
+	} {
+		if v, ok := r.binds[t.bind]; ok {
+			scope += " AND v.scope_" + t.col + " = " + spell(v)
+		} else {
+			scope += " AND v.scope_" + t.col + " = ''"
+		}
+	}
 
 	if r.scope == scopeRef {
 		// The reference's column shape: a per-match value's order columns

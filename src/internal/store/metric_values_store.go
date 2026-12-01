@@ -406,8 +406,11 @@ func (s *Store) UnitFresh(metricID int64, version int, touched []string, liveRul
 	if err := s.db.QueryRow(
 		`SELECT COUNT(*) FROM metric_runs r
 		 WHERE r.metric_id = ? AND r.match_id = ? AND r.scope_steam_id = ? AND r.scope_round = ?
+		   AND r.scope_window = ? AND r.scope_map = ? AND r.scope_side = ? AND r.scope_baseline = ?
 		   AND r.metric_version >= ? AND r.rule_version >= ?`,
-		metricID, scope.MatchID, scrub(scope.SteamID), scope.Round, version, liveRuleVersion,
+		metricID, scope.MatchID, scrub(scope.SteamID), scope.Round,
+		scrub(scope.Window), scrub(scope.Map), scrub(scope.Side), scrub(scope.Baseline),
+		version, liveRuleVersion,
 	).Scan(&n); err != nil {
 		return false, fmt.Errorf("couldn't read the metric's unit: %w", err)
 	}
@@ -498,12 +501,13 @@ func (s *Store) ClearMetricUnits(metricID int64, scopes []RawScope) error {
 	}
 	defer func() { _ = tx.Rollback() }()
 	for _, sc := range scopes {
-		if _, err := tx.Exec(`DELETE FROM metric_values WHERE metric_id = ? AND match_id = ? AND scope_steam_id = ? AND scope_round = ?`,
-			metricID, sc.MatchID, scrub(sc.SteamID), sc.Round); err != nil {
+		unit := append([]any{metricID, sc.MatchID}, scopeUnitArgs(sc)...)
+		if _, err := tx.Exec(`DELETE FROM metric_values WHERE metric_id = ? AND match_id = ? AND scope_steam_id = ? AND scope_round = ?
+			AND scope_window = ? AND scope_map = ? AND scope_side = ? AND scope_baseline = ?`, unit...); err != nil {
 			return fmt.Errorf("couldn't clear the metric values: %w", err)
 		}
-		if _, err := tx.Exec(`DELETE FROM metric_runs WHERE metric_id = ? AND match_id = ? AND scope_steam_id = ? AND scope_round = ?`,
-			metricID, sc.MatchID, scrub(sc.SteamID), sc.Round); err != nil {
+		if _, err := tx.Exec(`DELETE FROM metric_runs WHERE metric_id = ? AND match_id = ? AND scope_steam_id = ? AND scope_round = ?
+			AND scope_window = ? AND scope_map = ? AND scope_side = ? AND scope_baseline = ?`, unit...); err != nil {
 			return fmt.Errorf("couldn't clear the metric values: %w", err)
 		}
 	}
@@ -555,11 +559,24 @@ func (s *Store) InsertMetricValues(metricID int64, metricVersion, ruleVersion in
 
 // RawScope is the reserved-bind scope of one raw-SQL run (03-QUERIES.md
 // §5): MatchID for :match_id (and :round), SteamID for :steam_id, Round
-// for :round. The zero value is the unbound, library-wide run.
+// for :round. Window, Map, Side and Baseline are the live-scope binds
+// (phase 4): set together for a live run and ” otherwise. The zero value is
+// the unbound, library-wide run.
 type RawScope struct {
-	MatchID int64
-	SteamID string
-	Round   int
+	MatchID  int64
+	SteamID  string
+	Round    int
+	Window   string
+	Map      string
+	Side     string
+	Baseline string
+}
+
+// scopeUnitArgs is a unit's scope tags in the column order every metric_values
+// and metric_runs statement uses: steam id, round, window, map, side, baseline.
+func scopeUnitArgs(scope RawScope) []any {
+	return []any{scrub(scope.SteamID), scope.Round, scrub(scope.Window), scrub(scope.Map),
+		scrub(scope.Side), scrub(scope.Baseline)}
 }
 
 // RawMetricRow is one row of a raw statement's result after the engine has
@@ -585,9 +602,11 @@ func (s *Store) ReplaceRawMetricValues(metricID int64, metricVersion, ruleVersio
 		return fmt.Errorf("couldn't save the metric values: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
+	unit := scopeUnitArgs(scope)
 	if _, err := tx.Exec(
-		`DELETE FROM metric_values WHERE metric_id = ? AND match_id = ? AND scope_steam_id = ? AND scope_round = ?`,
-		metricID, scope.MatchID, scrub(scope.SteamID), scope.Round,
+		`DELETE FROM metric_values WHERE metric_id = ? AND match_id = ? AND scope_steam_id = ? AND scope_round = ?
+		 AND scope_window = ? AND scope_map = ? AND scope_side = ? AND scope_baseline = ?`,
+		append([]any{metricID, scope.MatchID}, unit...)...,
 	); err != nil {
 		return fmt.Errorf("couldn't save the metric values: %w", err)
 	}
@@ -595,21 +614,22 @@ func (s *Store) ReplaceRawMetricValues(metricID int64, metricVersion, ruleVersio
 	// rows still gets one, so "computed, zero rows" is distinguishable from
 	// "never computed" (rawBehind).
 	if _, err := tx.Exec(
-		`DELETE FROM metric_runs WHERE metric_id = ? AND match_id = ? AND scope_steam_id = ? AND scope_round = ?`,
-		metricID, scope.MatchID, scrub(scope.SteamID), scope.Round,
+		`DELETE FROM metric_runs WHERE metric_id = ? AND match_id = ? AND scope_steam_id = ? AND scope_round = ?
+		 AND scope_window = ? AND scope_map = ? AND scope_side = ? AND scope_baseline = ?`,
+		append([]any{metricID, scope.MatchID}, unit...)...,
 	); err != nil {
 		return fmt.Errorf("couldn't save the metric values: %w", err)
 	}
 	if _, err := tx.Exec(
-		`INSERT INTO metric_runs (metric_id, match_id, scope_steam_id, scope_round, metric_version, rule_version, computed_at)
-		 VALUES (?, ?, ?, ?, ?, ?, ?)`,
-		metricID, scope.MatchID, scrub(scope.SteamID), scope.Round, metricVersion, ruleVersion, time.Now(),
+		`INSERT INTO metric_runs (metric_id, match_id, scope_steam_id, scope_round, scope_window, scope_map, scope_side, scope_baseline, metric_version, rule_version, computed_at)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		append(append([]any{metricID, scope.MatchID}, unit...), metricVersion, ruleVersion, time.Now())...,
 	); err != nil {
 		return fmt.Errorf("couldn't save the metric values: %w", err)
 	}
 	stmt, err := tx.Prepare(
-		`INSERT INTO metric_values (metric_id, match_id, subject_key, dim, value, value_key, metric_version, rule_version, computed_at, scope_steam_id, scope_round, row_json)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		`INSERT INTO metric_values (metric_id, match_id, subject_key, dim, value, value_key, metric_version, rule_version, computed_at, scope_steam_id, scope_round, scope_window, scope_map, scope_side, scope_baseline, row_json)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 	)
 	if err != nil {
 		return fmt.Errorf("couldn't save the metric values: %w", err)
@@ -621,8 +641,10 @@ func (s *Store) ReplaceRawMetricValues(metricID int64, metricVersion, ruleVersio
 		if r.Value != nil {
 			value = *r.Value
 		}
-		if _, err := stmt.Exec(metricID, scope.MatchID, scrub(r.SubjectKey), scrub(r.Dim), value, scrub(r.ValueKey),
-			metricVersion, ruleVersion, now, scrub(scope.SteamID), scope.Round, scrub(r.RowJSON)); err != nil {
+		args := []any{metricID, scope.MatchID, scrub(r.SubjectKey), scrub(r.Dim), value, scrub(r.ValueKey),
+			metricVersion, ruleVersion, now}
+		args = append(args, unit...)
+		if _, err := stmt.Exec(append(args, scrub(r.RowJSON))...); err != nil {
 			return fmt.Errorf("couldn't save the metric values: %w", err)
 		}
 	}
