@@ -129,6 +129,7 @@ const DEFS = [
   { id: 155, name: 'career_self_flashes', title: 'Self-flashes', scope: 'profile', format: 'int', doc: '' },
   { id: 182, name: 'career_team_flash_rate', title: 'Team flash rate', scope: 'profile', format: 'float2', doc: '' },
   { id: 292, name: 'career_avg_enemies_flashed', title: 'Avg enemies flashed', scope: 'profile', format: 'float1', doc: '' },
+  { id: 300, name: 'career_avg_flash_assists', title: 'Average flash assists', scope: 'profile', format: 'float1', doc: '' },
   { id: 293, name: 'career_avg_util_damage', title: 'Avg util damage', scope: 'profile', format: 'float1', doc: '' },
   { id: 156, name: 'career_he_damage_per_he', title: 'HE damage per HE', scope: 'profile', format: 'float1', doc: '' },
   { id: 157, name: 'career_utility_damage_per_round', title: 'Utility damage per round', scope: 'profile', format: 'float1', doc: '' },
@@ -451,6 +452,7 @@ const EXTRA = [
   { metricId: 153, subjectKey: A, dim: '', value: 2, valueKey: '', n: 8 },
   { metricId: 182, subjectKey: A, dim: '', value: 0, valueKey: '', n: 8 },
   { metricId: 292, subjectKey: A, dim: '', value: 1.5, valueKey: '', n: 8 },
+  { metricId: 300, subjectKey: A, dim: '', value: 2.5, valueKey: '', n: 8 },
   { metricId: 293, subjectKey: A, dim: '', value: 22.5, valueKey: '', n: 8 },
   { metricId: 156, subjectKey: A, dim: '', value: 12.5, valueKey: '', n: 8 },
   { metricId: 157, subjectKey: A, dim: '', value: null, valueKey: '', n: 0 },
@@ -917,13 +919,25 @@ console.log('K2. clutch situation list: one row per fetched clutch; no clutches 
   check(
     'clutch list: one row per fetched clutch, in fetched order: match, date, round, size, outcome',
     JSON.stringify(listRows) === JSON.stringify([
-      ['de_dust2', shownDate(MATCH_STAMPS[11]), '3', '1v2', 'Won'],
-      ['de_dust2', shownDate(MATCH_STAMPS[11]), '7', '1v1', 'Lost'],
-      ['de_dust2', shownDate(MATCH_STAMPS[12]), '2', '1v4', 'Won'],
+      ['de_dust2', shownDate(MATCH_STAMPS[11]), '3', '1v2', 'won'],
+      ['de_dust2', shownDate(MATCH_STAMPS[12]), '2', '1v4', 'won'],
     ]),
     JSON.stringify(listRows),
   );
-  check('clutch list: the match id opens its match (a button)', !!list && list.querySelectorAll('tbody button').length === 3);
+  check('clutch list: the default filter is won only (the lost clutch is hidden until the lost toggle is on)', [...m.target.querySelectorAll('.comb-kind')].map((b) => b.getAttribute('aria-pressed')).join() === 'true,false', JSON.stringify([...m.target.querySelectorAll('.comb-kind')].map((b) => b.getAttribute('aria-pressed'))));
+  check('clutch list: the match id opens its match (a button)', !!list && list.querySelectorAll('tbody button').length === 2);
+  m.target.querySelectorAll('.comb-kind')[1].click();
+  await new Promise((r) => setTimeout(r, 0));
+  const bothRows = m.target.querySelector('table') ? rowsOf(m.target.querySelector('table')) : [];
+  check(
+    'clutch list: the lost toggle lists the lost clutch too, in fetched order, with the lost chip',
+    JSON.stringify(bothRows) === JSON.stringify([
+      ['de_dust2', shownDate(MATCH_STAMPS[11]), '3', '1v2', 'won'],
+      ['de_dust2', shownDate(MATCH_STAMPS[11]), '7', '1v1', 'lost'],
+      ['de_dust2', shownDate(MATCH_STAMPS[12]), '2', '1v4', 'won'],
+    ]),
+    JSON.stringify(bothRows),
+  );
   m.cleanup();
 
   const none = await mountComponent(panels['profile-clutches'], ctx(B));
@@ -953,6 +967,7 @@ console.log('L. utility (P7): grouped career values as cards, own format, the da
       ['Enemies blinded per flash', '1.50'],
       ['Enemy blind time per flash', '0.75'],
       ['Avg enemies flashed', '1.5'],
+      ['Average flash assists', '2.5'],
       ['Avg util damage', '22.5'],
       ['Utility damage per round', '—'],
       ['HE damage per HE', '12.5'],
@@ -970,7 +985,7 @@ console.log('L. utility (P7): grouped career values as cards, own format, the da
   const m = await mountComponent(panels['profile-utility'], ctx(B));
   await new Promise((r) => setTimeout(r, 0));
   const rows = cardsOf(m.target);
-  check('utility for another player: the rates are the dash (B has only a count, which is not shown), B’s own utility-enabled kill share is 60%, and no value of A', rows.length === 11 && rows.every((r) => r[0] === 'Utility-enabled kill share' ? r[1] === '60%' : r[1] === '—'), JSON.stringify(rows));
+  check('utility for another player: the rates are the dash (B has only a count, which is not shown), B’s own utility-enabled kill share is 60%, and no value of A', rows.length === 12 && rows.every((r) => r[0] === 'Utility-enabled kill share' ? r[1] === '60%' : r[1] === '—'), JSON.stringify(rows));
   m.cleanup();
 }
 
@@ -1068,9 +1083,10 @@ console.log('I. ADR spread card: career_adr_spread_share renders as fetched, no 
   check('no separate ADR σ card', !cells.some((c) => text(c.querySelector('.field-label')).includes('σ')));
   m.cleanup();
 }
-// Q. positioning (career): the zone table shows the selected map's zones with the bound player's
-// pooled zone K/D and share, and another player's rows are never shown.
-console.log('Q. positioning: the career zone table rows (kd and share per zone) for the bound player');
+// Q. positioning (career): T52, the Profile card draws the zones on the radar like the Match card
+// (no zone table). The zone K/D is painted on the canvas, so the DOM check is the absence of the table.
+// T53: the map select is the first field of the card's control group. T54: the radar frame is reserved.
+console.log('Q. positioning: no zone table (zones on the radar), the map select in the control group, the radar frame reserved');
 {
   const META = {
     radar: { file: 'radar.png', width: 1024, height: 1024 },
@@ -1105,17 +1121,14 @@ console.log('Q. positioning: the career zone table rows (kd and share per zone) 
     sel.value = name;
     sel.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
     for (let i = 0; i < 30; i++) await new Promise((r) => setTimeout(r, 10));
-    return [...m.target.querySelectorAll('.heat-zone-table tbody tr')].map((tr) => [...tr.children].map(text));
   };
-  const zoneRows = await pickMap('de_mirage');
-  check('Q: one zone row per zone of the selected map, in map order', zoneRows.length === 2 && zoneRows[0][0] === 'A Site' && zoneRows[1][0] === 'Mid', JSON.stringify(zoneRows));
-  check('Q: one zone row per zone name (two A Site pieces give one row), in map order', zoneRows.length === 2 && zoneRows[0][0] === 'A Site' && zoneRows[1][0] === 'Mid', JSON.stringify(zoneRows));
-  check('Q: A Site shows the bound player kd 1.50 and share 25%', zoneRows[0] && zoneRows[0][1] === '1.50' && zoneRows[0][2] === '25%', JSON.stringify(zoneRows));
-  check('Q: Mid shows kd 0.75 and share 40%, never player B\'s rows', zoneRows[1] && zoneRows[1][1] === '0.75' && zoneRows[1][2] === '40%', JSON.stringify(zoneRows));
-  // The other map's 'A Site' (kd 0.50, share 60%) is shown under de_dust2 only; Mid has no de_dust2 row.
-  const dust2Rows = await pickMap('de_dust2');
-  check('Q: under de_dust2 the A Site row shows that map\'s value (kd 0.50, share 60%), not de_mirage\'s 1.50', dust2Rows[0] && dust2Rows[0][1] === '0.50' && dust2Rows[0][2] === '60%', JSON.stringify(dust2Rows));
-  check('Q: under de_dust2 the Mid row has no value (de_mirage\'s 0.75 never shows)', dust2Rows[1] && dust2Rows[1][1] !== '0.75' && dust2Rows[1][2] !== '40%', JSON.stringify(dust2Rows));
+  check('Q: T54: before a map is picked the radar frame is already drawn (reserved)', !!m.target.querySelector('.heat-radar-reserve'), text(m.target).slice(0, 160));
+  check('Q: T53: the map select sits in the heatmap control group', !!m.target.querySelector('.heat-controls #prof-pos-map'));
+  await pickMap('de_mirage');
+  check('Q: T52: no zone table on the Profile card (zones are on the radar)', !m.target.querySelector('.heat-zone-table'));
+  check('Q: T54: the reserved frame is replaced by the radar once a map is picked', !m.target.querySelector('.heat-radar-reserve') && !!m.target.querySelector('.heat-canvas-wrap'));
+  await pickMap('de_dust2');
+  check('Q: T52: still no zone table under de_dust2', !m.target.querySelector('.heat-zone-table'));
   check('Q: no pick-a-player hint on the Profile (the bound player is the zone subject)', !/Choose a player/.test(text(m.target)), text(m.target).slice(0, 120));
   m.cleanup();
   globalThis.fetch = realFetch;

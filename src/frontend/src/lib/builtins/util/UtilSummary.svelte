@@ -9,8 +9,9 @@
   // each player threw, what each one achieved, and the utility value each one still held at death. Every
   // number is a stored metric; this panel only orders, groups, formats and labels them. Best marks are an
   // ordering fact: the highest stored value per metric row, or the lowest where the row is lower-is-better
-  // (the unused-at-death totals, DESIGN 4.7; the waste rows are match item totals, CR3-050). The team footer
-  // shows the stored team values (ADR and the team's grenade counts) only.
+  // (the unused-at-death totals, DESIGN 4.7; the waste rows are match item totals, CR3-050). A group's team
+  // total rows (the team's grenade total under Thrown; its flash totals under Effect) show the stored team
+  // values, one per team block.
   let { spectra, context, back = '' } = $props();
 
   const THROWN = [
@@ -40,23 +41,21 @@
     { metric: 'match_unused_decoy_total', label: S.utility.sumUnusedDecoy, format: 'currency' },
     { metric: 'match_unused_utility_total', label: S.utility.sumUnusedUtility, format: 'currency' },
   ];
-  // The team footer: the stored team values, one per team block (keyed by the team's final side).
-  const TEAM_ROWS = [
-    { metric: 'team_adr', label: S.utility.sumTeamAdr, format: 'float1' },
+  // The team total rows: the stored team values, one per team block (keyed by the team's final side). Each
+  // sits at the foot of its group, after the player rows, and spans the block's player columns.
+  const THROWN_TOTAL = [{ metric: 'team_util_nades', label: S.utility.sumTotalThrown, format: 'int' }];
+  const EFFECT_TOTALS = [
     { metric: 'team_flashes', label: S.utility.sumTeamFlashes, format: 'int' },
     { metric: 'team_flash_time', label: S.utility.sumTeamFlashTime, format: 'int' },
     { metric: 'team_flash_assists', label: S.utility.sumTeamFlashAssists, format: 'int' },
-    { metric: 'team_he_thrown', label: S.utility.sumTeamHeThrown, format: 'int' },
-    { metric: 'team_smokes_thrown', label: S.utility.sumTeamSmokesThrown, format: 'int' },
-    { metric: 'team_molotovs_thrown', label: S.utility.sumTeamMolotovsThrown, format: 'int' },
-    { metric: 'team_decoys_thrown', label: S.utility.sumTeamDecoysThrown, format: 'int' },
   ];
   const GROUPS = [
-    { label: S.utility.sumGroupThrown, cols: THROWN },
-    { label: S.utility.sumGroupEffect, cols: EFFECT },
-    { label: S.utility.sumGroupWaste, cols: WASTE },
+    { label: S.utility.sumGroupThrown, cols: THROWN, totals: THROWN_TOTAL },
+    { label: S.utility.sumGroupEffect, cols: EFFECT, totals: EFFECT_TOTALS },
+    { label: S.utility.sumGroupWaste, cols: WASTE, totals: [] },
   ];
   const ROWS = GROUPS.flatMap((g) => g.cols);
+  const TEAM_METRICS = GROUPS.flatMap((g) => g.totals);
   // The unused-at-death rows are lower-is-better (DESIGN 4.7: "Unused utility value at death ... Lower"), and so
   // is the count of times a player was flashed.
   const LOWER_IS_BETTER = new Set([...WASTE.map((c) => c.metric), 'match_flashed_times']);
@@ -72,7 +71,7 @@
       ...names.map((n) => readUnit(spectra, n)),
     ]);
     const byMetric = new Map(names.map((n, i) => [n, units[i]]));
-    const teamUnits = await Promise.all(TEAM_ROWS.map((t) => readUnit(spectra, t.metric)));
+    const teamUnits = await Promise.all(TEAM_METRICS.map((t) => readUnit(spectra, t.metric)));
     const players = rosterOf(roster.rows).map((p) => ({ steam: p.steamId, name: p.name, side: p.side }));
     // The player columns: CT then T, then anyone with no side; within a side, by name.
     const rank = (s) => (s in SIDE_RANK ? SIDE_RANK[s] : 2);
@@ -82,7 +81,7 @@
       teams: namesOf(teamRows.rows, rosterOf(roster.rows)),
       players,
       byMetric,
-      teamUnits: new Map(TEAM_ROWS.map((t, i) => [t.metric, teamUnits[i]])),
+      teamUnits: new Map(TEAM_METRICS.map((t, i) => [t.metric, teamUnits[i]])),
     };
   }
 
@@ -158,19 +157,17 @@
               {/each}
             </tr>
           {/each}
+          {#each g.totals as t (t.metric)}
+            {@const tu = data.teamUnits.get(t.metric)}
+            <tr class="team-total">
+              <th scope="row" class="metric-label" title={tu.error || tu.doc || t.metric}>{t.label}</th>
+              {#each blocks as b (b.side)}
+                <td class="num" colspan={b.rows.length}>{b.side ? cellText(tu, b.side, t.format) : ''}</td>
+              {/each}
+            </tr>
+          {/each}
         </tbody>
       {/each}
-      <tfoot>
-        {#each TEAM_ROWS as t (t.metric)}
-          {@const tu = data.teamUnits.get(t.metric)}
-          <tr class="team-foot">
-            <th scope="row" class="metric-label" title={tu.error || tu.doc || t.metric}>{t.label}</th>
-            {#each blocks as b (b.side)}
-              <td class="num" colspan={b.rows.length}>{b.side ? cellText(tu, b.side, t.format) : ''}</td>
-            {/each}
-          </tr>
-        {/each}
-      </tfoot>
     </table>
   {/if}
 </div>

@@ -11,7 +11,7 @@
   import { ProfileLink } from 'spectra/helpers';
   import { combatPanel } from 'spectra/helpers';
   import { clutchKillTicks } from 'spectra/helpers';
-  import { readFrameBase, readUnit, readDimUnit, teamClass, cellValue, STATE_WORD, namesOf, rosterOf, whileCurrent } from 'spectra/helpers';
+  import { readFrameBase, readUnit, teamClass, cellValue, STATE_WORD, namesOf, rosterOf, whileCurrent } from 'spectra/helpers';
 
   let { spectra, context } = $props();
   const id = $derived(context.matchId);
@@ -99,26 +99,17 @@
   ];
   // The stored team clutch win rate (subject = ct or t), shown beside the clutch counts as a rate per team.
   const TEAM_CLUTCH_RATE = 'team_clutch_win_rate';
-  // The per-size clutch metrics (the 1vN counts by size, dim = 1 to 5): each player's stored clutch
-  // situations and clutches won, read once each.
-  const SIZE_METRICS = { situations: 'match_clutch_situations_by_size', won: 'match_clutch_wins_by_size' };
-  const SIZES = [1, 2, 3, 4, 5];
   let teamData = $state(null);
   async function loadTeamClutches(matchId) {
     const [roster, teamRows, , ...units] = await Promise.all([
       ...readFrameBase(spectra),
       ...TEAM_CLUTCH.map((c) => readUnit(spectra, c.metric)),
-      readDimUnit(spectra, SIZE_METRICS.situations),
-      readDimUnit(spectra, SIZE_METRICS.won),
       readUnit(spectra, TEAM_CLUTCH_RATE),
     ]);
     return {
       teams: namesOf(teamRows.rows, rosterOf(roster.rows)),
       units: new Map(TEAM_CLUTCH.map((c, i) => [c.metric, units[i]])),
-      roster: rosterOf(roster.rows),
-      situations: units[TEAM_CLUTCH.length],
-      won: units[TEAM_CLUTCH.length + 1],
-      rate: units[TEAM_CLUTCH.length + 2],
+      rate: units[TEAM_CLUTCH.length],
     };
   }
   $effect(() =>
@@ -159,27 +150,32 @@
     return { slices, aria, title: u.doc || metric };
   }
 
-  // The per-size table: one row per rostered player with a clutch situation at any size, one column per size,
-  // each cell the stored clutches won over the stored situations (a dash when the player had none at that size).
-  const sizeVal = (u, steam, size) => {
-    const v = u.map.get(steam + '\u0001' + size);
-    return Number.isFinite(v) ? v : null;
-  };
-  const sizeCell = (steam, size) => {
-    const n = sizeVal(teamData.situations, steam, size);
-    return n === null ? DASH : `${sizeVal(teamData.won, steam, size) ?? 0} / ${n}`;
-  };
-  const sizeRows = $derived(
-    teamData && teamData.situations.state === 'fresh'
-      ? teamData.roster.filter((p) => SIZES.some((s) => sizeVal(teamData.situations, p.steamId, s) !== null))
-      : [],
-  );
+  // T13: the clutch win rate as concentric team-coloured rings. The team with the higher stored rate
+  // (ct on a tie) is the winner and takes the outer ring. Each ring is a stroked circle whose dash is its
+  // stored rate of its own circumference, so a ring reads as a percentage of a full turn.
+  const RING_RADII = [42, 26];
+  const RING_WIDTH = 8;
+  function rateRingsOf() {
+    const u = teamData.rate;
+    if (u.state !== 'fresh') return { word: STATE_WORD[u.state] || u.state, title: u.error || '' };
+    const vals = PIE_SIDES.map((k) => ({ key: k, r: cellValue(u, k) }));
+    if (!vals.every((v) => Number.isFinite(v.r) && v.r >= 0 && v.r <= 1)) return { word: DASH, title: '' };
+    const ranked = [...vals].sort((a, b) => b.r - a.r);
+    const rings = ranked.map((v, i) => {
+      const r = RING_RADII[i];
+      const c = 2 * Math.PI * r;
+      return { key: v.key, cls: teamClass(v.key), r, c, len: v.r * c };
+    });
+    const aria = PIE_SIDES.map((k) => `${teamData.teams[k] || DASH}: ${cellText(u, k, 'percent')}`).join(', ');
+    return { rings, aria, title: u.doc || TEAM_CLUTCH_RATE };
+  }
 </script>
 
 
 <div class="comb-sec">
   <h2>{S.combat.clutchesHeading}</h2>
   {#if teamData}
+    {@const rings = rateRingsOf()}
     <div class="clutch-pies">
       {#each TEAM_CLUTCH as c (c.metric)}
         {@const pie = pieOf(c.metric)}
@@ -203,39 +199,26 @@
           {/if}
         </figure>
       {/each}
-      <figure class="clutch-rate">
+      <figure class="clutch-rate" title={rings.title}>
         <figcaption>{S.combat.thTeamClutchRate}</figcaption>
+        {#if rings.rings}
+          <svg class="clutch-pie-svg" viewBox="0 0 100 100" role="img" aria-label={`${S.combat.thTeamClutchRate}: ${rings.aria}`}>
+            <g transform="rotate(-90 50 50)">
+              {#each rings.rings as g, i (g.key)}
+                <circle class="ring-track {g.cls}" cx="50" cy="50" r={g.r} fill="none" stroke-width={RING_WIDTH} />
+                <circle class="ring-fill {g.cls}" cx="50" cy="50" r={g.r} fill="none" stroke-width={RING_WIDTH} stroke-dasharray="{g.len} {g.c}" data-ring={i === 0 ? 'outer' : 'inner'} />
+              {/each}
+            </g>
+          </svg>
+        {:else}
+          <p class="muted">{rings.word}</p>
+        {/if}
         <ul class="clutch-rate-list">
-          {#each ['ct', 't'] as side (side)}
+          {#each PIE_SIDES as side (side)}
             <li><span class="pie-swatch {teamClass(side)}" aria-hidden="true"></span>{teamData.teams[side] || DASH}: {cellText(teamData.rate, side, 'percent')}</li>
           {/each}
         </ul>
       </figure>
-    </div>
-  {/if}
-  {#if sizeRows.length > 0}
-    <div class="table-scroll">
-      <table class="data-table clutch-size-table">
-        <caption title={S.combat.clutchBySizeTitle}>{S.combat.clutchBySizeHeading}</caption>
-        <thead>
-          <tr>
-            <th scope="col">{S.combat.thPlayer}</th>
-            {#each SIZES as s (s)}
-              <th scope="col" class="num">{S.combat.clutchSize}{s}</th>
-            {/each}
-          </tr>
-        </thead>
-        <tbody>
-          {#each sizeRows as p (p.steamId)}
-            <tr>
-              <td class="name-cell {clutchTeamCls(p.steamId)}">{p.name || DASH}</td>
-              {#each SIZES as s (s)}
-                <td class="num">{sizeCell(p.steamId, s)}</td>
-              {/each}
-            </tr>
-          {/each}
-        </tbody>
-      </table>
     </div>
   {/if}
   <!-- Outcome TOGGLES: each flips its own boolean. Local state only, never
@@ -356,10 +339,30 @@
     display: block;
     margin: 0 auto;
   }
+  .clutch-rate {
+    margin: 0;
+    min-width: 9rem;
+    text-align: center;
+  }
+  .clutch-rate figcaption {
+    font-weight: 600;
+    margin-bottom: 0.25rem;
+  }
   .clutch-rate-list {
     margin: 0;
     padding: 0;
     list-style: none;
+  }
+  .ring-track {
+    opacity: 0.2;
+  }
+  .ring-track.team-a,
+  .ring-fill.team-a {
+    stroke: var(--team-a);
+  }
+  .ring-track.team-b,
+  .ring-fill.team-b {
+    stroke: var(--team-b);
   }
   .pie-slice.team-a {
     stroke: var(--team-a);

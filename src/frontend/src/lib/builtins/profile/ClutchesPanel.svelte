@@ -75,9 +75,22 @@
   // The match a clutch names: its map (the title) and its import time.
   const matchOf = (c) => matches.get(c.matchId) || null;
 
+  // The won / lost toggles select which outcomes are listed (the Match view's clutch filter):
+  // won ON and lost OFF by default. Independent booleans, so both OFF is the empty state.
+  let clutchWon = $state(true);
+  let clutchLost = $state(false);
+  const shownList = $derived(clutchList.filter((c) => (c.won ? clutchWon : clutchLost)));
+  const clutchEmptyText = $derived(
+    !clutchWon && !clutchLost
+      ? S.profilePanels.clutchNoneSelected
+      : clutchWon
+        ? S.profilePanels.clutchNoneWon
+        : S.profilePanels.clutchNoneLost,
+  );
+
   // The situation list pages PAGE rows at a time; the load button adds the next PAGE.
   const pager = createPager();
-  const rows = $derived(pager.take(clutchList));
+  const rows = $derived(pager.take(shownList));
 </script>
 
 <div class="prof-clutches">
@@ -91,7 +104,7 @@
       </StatCard>
     {/each}
   </div>
-  <h3>{S.profilePanels.clutchSizeHeading}</h3>
+  <h2>{S.profilePanels.clutchSizeHeading}</h2>
   <div class="prof-cards">
     {#each sizes as row (row.dim)}
       {@const win = cellFor(WIN_RATE, row.dim)}
@@ -120,6 +133,17 @@
   {:else if clutchList.length === 0}
     <EmptyNote>{S.profilePanels.noClutchList}</EmptyNote>
   {:else}
+    <div class="comb-kinds" role="group" aria-label={S.combat.filterClutchesLabel}>
+      <button type="button" class="btn small comb-kind" class:active={clutchWon} aria-pressed={clutchWon} onclick={() => (clutchWon = !clutchWon)}>
+        {S.combat.wonToggle}
+      </button>
+      <button type="button" class="btn small comb-kind" class:active={clutchLost} aria-pressed={clutchLost} onclick={() => (clutchLost = !clutchLost)}>
+        {S.combat.lostToggle}
+      </button>
+    </div>
+    {#if shownList.length === 0}
+      <EmptyNote>{clutchEmptyText}</EmptyNote>
+    {:else}
     <div class="table-scroll">
       <table class="data-table">
         <thead>
@@ -149,13 +173,18 @@
               <td>{m ? fmtDate(m.extractedAt) : DASH}</td>
               <td class="num">{c.round}</td>
               <td>{S.fill(S.profilePanels.clutchSizeLabel, { n: c.size })}</td>
-              <td>{c.won ? S.profilePanels.clutchWonLabel : S.profilePanels.clutchLostLabel}</td>
+              <td>
+                <span class="chip status {c.won ? 'ok' : 'bad'}">
+                  {c.won ? S.combat.clutchWon : S.combat.clutchLost}
+                </span>
+              </td>
             </tr>
           {/each}
         </tbody>
       </table>
     </div>
-    <LoadMore {pager} total={clutchList.length} />
+    <LoadMore {pager} total={shownList.length} />
+    {/if}
   {/if}
 </div>
 
