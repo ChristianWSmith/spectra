@@ -1,5 +1,5 @@
 <script>
-  import { LoadMore, createPager, S, fmtDate, fmtMetric, fmtPercent, DASH, splitTable, MetricCell, StatCard, EmptyNote, getProfileClutches, getMatch, openMatch, openRow, loadThen, whileCurrent } from 'spectra/helpers';
+  import { LoadMore, createPager, S, fmtDate, fmtMetric, fmtPercent, DASH, splitTable, MetricCell, StatCard, Donut, EmptyNote, getProfileClutches, getMatch, openMatch, openRow, loadThen, whileCurrent } from 'spectra/helpers';
   // Clutches (builtin profile panel, DESIGN 5.9 P5). One card per size, 1v1 to 1v5: the
   // win rate as a percent ring, with the situation count (its denominator) underneath. All are
   // stored profile-scope reads partitioned by size, for the context's player. Under them, the
@@ -98,13 +98,7 @@
           {#if row.situations === 0}
             <span class="muted">{S.profilePanels.noClutchSituations}</span>
           {:else if win.kind === 'value'}
-            <span class="prof-ring" role="img" aria-label="{fmtPercent(win.value)}">
-              <svg viewBox="0 0 36 36" aria-hidden="true">
-                <circle class="prof-ring-track" cx="18" cy="18" r="15.915" />
-                <circle class="prof-ring-slice" cx="18" cy="18" r="15.915" pathLength="100" stroke-dasharray="{win.value} 100" transform="rotate(-90 18 18)" />
-              </svg>
-              <span class="prof-ring-value">{fmtPercent(win.value)}</span>
-            </span>
+            <Donut value={win.value} label={fmtPercent(win.value)} text={fmtPercent(win.value)} />
           {:else}
             <MetricCell pres={win} format={cellFormat(WIN_RATE)} chip={sweep.chip(defs.get(WIN_RATE))} />
           {/if}
@@ -186,33 +180,6 @@
     min-width: 150px;
     align-items: center;
     text-align: center;
-  }
-  .prof-ring {
-    position: relative;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 64px;
-    height: 64px;
-  }
-  .prof-ring svg {
-    width: 100%;
-    height: 100%;
-  }
-  .prof-ring-track,
-  .prof-ring-slice {
-    fill: none;
-    stroke-width: 4;
-  }
-  .prof-ring-track {
-    stroke: var(--border);
-  }
-  .prof-ring-slice {
-    stroke: var(--accent);
-  }
-  .prof-ring-value {
-    position: absolute;
-    font-size: 0.85em;
   }
   .prof-clutch-totals {
     display: flex;

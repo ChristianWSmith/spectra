@@ -300,6 +300,7 @@ export const BUILTIN_HELPERS = Object.freeze({
     EventPlay: 'a replay play control for one event (a component)',
     ProfileLink: 'a link to a player’s profile (a component)',
     LoadMore: 'the load-more button under a paged table (a component)',
+    Donut: 'a percent donut ring with its centre figure (a component)',
     Popover: 'a popover (a component)',
     HeatmapLayer: 'a heatmap layer (a component)',
     zoneOutlines: 'the zone outlines of a map pack’s meta: a status and the drawable zones',

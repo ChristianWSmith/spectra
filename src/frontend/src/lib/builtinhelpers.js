@@ -36,6 +36,7 @@ export { default as EmptyTableRow } from './components/EmptyTableRow.svelte';
 export { default as EmptyNote } from './components/EmptyNote.svelte';
 export { default as ErrorBanner } from './components/ErrorBanner.svelte';
 export { default as StatCard } from './components/StatCard.svelte';
+export { default as Donut } from './components/Donut.svelte';
 export { default as SuggestInput } from './components/SuggestInput.svelte';
 export { default as PlayerPicker } from './components/PlayerPicker.svelte';
 export { default as TokenSelect } from './components/TokenSelect.svelte';
