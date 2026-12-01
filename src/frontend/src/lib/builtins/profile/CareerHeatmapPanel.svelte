@@ -33,8 +33,8 @@
   const key = $derived(`profile:${steamId}:positioning:${map}`);
   const generate = (kind, filter) => getCareerHeatmap(steamId, 'all', map, 'all', kind, filter);
 
-  // The zone table's stored values for this player: the career zone K/D and share, pooled over
-  // the player's matches, one row per map and zone (dim = 'map|zone'). The table shows the
+  // The zone overlay's stored values for this player: the career zone K/D and share, pooled over
+  // the player's matches, one row per map and zone (dim = 'map|zone'). The radar shows the
   // selected map's zones only, so the card gets the rows of that map, keyed by zone name.
   let zoneRaw = $state(null);
   const zoneReads = $derived(zoneRaw && map ? { kd: zoneForMap(zoneRaw.kd, map), share: zoneForMap(zoneRaw.share, map) } : null);
@@ -51,9 +51,9 @@
   );
 </script>
 
-<div class="prof-positioning">
-  <h2>{S.profiles.positioningHeading}</h2>
-  <div class="toolbar prof-positioning-map">
+<!-- T53: the map select is the first field of the card's control group (Profile only). -->
+{#snippet mapSelect()}
+  <div class="heat-field">
     <label class="field-label" for="prof-pos-map">{S.profiles.careerHeatmapMapLabel}</label>
     <select class="input" id="prof-pos-map" bind:value={mapPick}>
       <option value="all">{S.profiles.careerHeatmapMapPick}</option>
@@ -62,12 +62,17 @@
       {/each}
     </select>
   </div>
+{/snippet}
+
+<div class="prof-positioning">
+  <h2>{S.profiles.positioningHeading}</h2>
   <HeatmapCard
     {spectra}
     {map}
     registryKey={key}
     {zoneReads}
     zoneSubject={steamId}
+    zoneOverlay={true}
     {generate}
     showMap={!!map}
     showTeam={false}
@@ -75,5 +80,7 @@
     kindGroups={KIND_GROUPS}
     defaultKind="kills"
     {blockedHint}
+    extraControls={mapSelect}
+    reserveRadar={true}
   />
 </div>

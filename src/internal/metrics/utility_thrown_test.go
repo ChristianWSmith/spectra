@@ -48,6 +48,7 @@ import (
 //	team_he_thrown        Alpha 2, Bravo 0
 //	team_molotovs_thrown  Alpha 0, Bravo 1
 //	team_decoys_thrown    Alpha 1, Bravo 0
+//	team_util_nades       Alpha 6, Bravo 2 (every kind: smokes, HE, molotovs, decoys)
 const (
 	thrownA = "76561198000000201"
 	thrownB = "76561198000000202"
@@ -213,6 +214,7 @@ func TestUtilityThrownTeamFootersKnownAnswer(t *testing.T) {
 		{"team_he_thrown", 2, 0},
 		{"team_molotovs_thrown", 0, 1},
 		{"team_decoys_thrown", 1, 0},
+		{"team_util_nades", 6, 2},
 	}
 	for _, c := range cases {
 		got := runUtilSeed(t, st, c.name)

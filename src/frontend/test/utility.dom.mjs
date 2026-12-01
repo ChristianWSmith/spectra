@@ -317,38 +317,26 @@ console.log('A. damage bars: COLOR = the TEAM (team-a yellow, team-b magenta; ow
 const dmgCard = $('.util-card-damage');
 check('the damage chart is an EChart (its plot carries the one-sentence summary as its name)',
   dmgCard?.querySelector('.plot[role="img"]')?.getAttribute('aria-label') === 'Team utility damage per round');
-// Team colour: the legend dot names each team's colour (Alpha = team-a, Beta = team-b), in both eras.
-const legendDot = (card, name) =>
-  [...(card?.querySelectorAll('.util-legend > span') || [])].find((s) => s.textContent.includes(name))?.querySelector('.util-dot');
-check('round 1 and 13: Alpha = team-a, Beta = team-b (the legend dots; no era flip in the colour)',
-  legendDot(dmgCard, 'Alpha')?.classList.contains('team-a') && legendDot(dmgCard, 'Beta')?.classList.contains('team-b'));
+// Team colour (T19): the round ribbon under the chart tints each round by the team that won it:
+// team-a or team-b, never the side class. The legend is gone (T21), so the ribbon carries the colour.
+const ribbonCells = (card) => [...(card?.querySelectorAll('.util-ribbon-cell') || [])];
+check('damage ribbon: one cell per round, each tinted team-a or team-b (or untinted for no winner), never a side class',
+  ribbonCells(dmgCard).length > 0 &&
+    ribbonCells(dmgCard).every((c) => !c.classList.contains('ct') && !c.classList.contains('t')) &&
+    ribbonCells(dmgCard).some((c) => c.classList.contains('team-a') || c.classList.contains('team-b')),
+  ribbonCells(dmgCard).map((c) => c.className).join(' | ') || 'no ribbon');
 
 console.log('B. damage bars: no pattern overlay (owner ruling R-F: team colour only, no stripes)');
 check('no SVG pattern def in the damage chart', !$('.util-card-damage pattern'));
 check('no stripe overlay rects in the damage chart', $$('.util-card-damage .util-bar-stripe').length === 0);
-console.log('C. legend: team-colour dots only, no striped dot');
-const dots = $$('.util-card-damage .util-dot');
-check('two legend dots', dots.length === 2, String(dots.length));
-check(
-  'both dots carry the team colour classes',
-  dots.every((d) => d.className.includes('team-a') || d.className.includes('team-b')),
-  dots.map((d) => d.className).join(' | '),
-);
-check(
-  'no legend dot is striped',
-  dots.every((d) => !d.classList.contains('striped')),
-  dots.map((d) => d.className).join(' | '),
-);
-check(
-  'legend labels stay plain text (no patterned text)',
-  !$('.util-card-damage .util-legend').querySelector('u, s, strike, del'),
-);
+console.log('C. legend removed under the damage chart (T21); the chart keeps its own EChart legend');
+check('no separate legend under the damage chart', !$('.util-card-damage .util-legend') && !$('.util-card-damage .util-dot'));
+check('no striped legend dot anywhere in the damage card', !$('.util-card-damage .striped'));
 
-console.log('M. the round strip under the charts (owner, 2026-11-30)');
-const strip = $('.util-summary .round-strip');
-check('the round strip sits under the two charts, in the charts container', !!strip && !!$('.util-summary .util-card-blind') && !!strip.closest('.util-summary'));
-const stripLabels = strip ? [...strip.querySelectorAll('.round-cell')].map((c) => c.textContent.trim()) : [];
-check('the strip has a round cell for round 13, labelled by its round', stripLabels.includes('13'), stripLabels.join(',') || 'no strip');
+console.log('M. the round strip under the charts is gone (T26); each chart carries its own round ribbon (T19/T23)');
+check('no shared round strip under the charts', !$('.util-summary .round-strip'));
+const dmgLabels = ribbonCells(dmgCard).map((c) => c.textContent.trim());
+check('the damage ribbon has a cell for round 13, labelled by its round', dmgLabels.includes('13'), dmgLabels.join(',') || 'no ribbon');
 check('the two charts remain', !!$('.util-card-damage') && !!$('.util-card-blind'));
 
 // --- C7 as revised by W17: the consolidation ----------------------------
@@ -629,31 +617,19 @@ check(
   blindCard?.querySelector('.plot[role="img"]')?.getAttribute('aria-label') === 'Team blind time per round',
 );
 check(
-  'the blind chart colours: Alpha = team-a and Beta = team-b in round 1 and round 13 (legend dots)',
-  legendDot(blindCard, 'Alpha')?.classList.contains('team-a') && legendDot(blindCard, 'Beta')?.classList.contains('team-b'),
+  'the blind ribbon: each round tinted team-a or team-b (T23), never a side class',
+  ribbonCells(blindCard).length > 0 &&
+    ribbonCells(blindCard).every((c) => !c.classList.contains('ct') && !c.classList.contains('t')) &&
+    ribbonCells(blindCard).some((c) => c.classList.contains('team-a') || c.classList.contains('team-b')),
+  ribbonCells(blindCard).map((c) => c.className).join(' | ') || 'no ribbon',
 );
 check(
   'no stripe overlay in the blind-time chart either',
   $$('.util-card-blind .util-bar-stripe').length === 0 && !$('.util-card-blind pattern'),
 );
-const fdots = $$('.util-card-blind .util-dot');
-check(
-  'legend: two team-colour dots (none striped) + the inferred badge',
-  fdots.length === 2 && fdots.every((d) => (d.className.includes('team-a') || d.className.includes('team-b')) && !d.classList.contains('striped')) &&
-    !!$('.util-card-blind .badge-inferred'),
-  fdots.map((d) => d.className).join(' | '),
-);
-// Owner 2026-11-30: the helper text under the charts is gone; the legend is the only text under them.
-check(
-  'the blind legend carries no helper text (no axis-max line)',
-  !!$('.util-card-blind .util-legend') && !$('.util-card-blind .util-legend .muted'),
-  $('.util-card-blind .util-legend')?.textContent.trim() || 'no legend',
-);
-check(
-  'the damage legend carries no helper text either',
-  !!$('.util-card-damage .util-legend') && !$('.util-card-damage .util-legend .muted'),
-  $('.util-card-damage .util-legend')?.textContent.trim() || 'no legend',
-);
+// T22 / T25: the INFERRED chip and the legend under the blind-time chart are removed.
+check('blind time: no INFERRED chip and no legend under the chart', !$('.util-card-blind .badge-inferred') && !$('.util-card-blind .util-legend') && !$('.util-card-blind .util-dot'));
+check('damage: no COMPUTED chip under the chart (T18)', !$('.util-card-damage .badge-computed'));
 // Empty state (W17, owner 2026-11-16): a filter with no blind time
 // HIDES the whole blind card — no placeholder line, no chart of
 // zero-height bars — while the damage chart keeps drawing (kind=he

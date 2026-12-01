@@ -513,16 +513,10 @@ check(
 );
 // The clutch table is the section's table that is not the by-size table (CR-055 replaced the team mini table with pies).
 const clutchRows = rows(clutchSec?.querySelector('table:not(.clutch-size-table)') || document.createElement('table'));
-// The by-size table (the per-match 1vN counts): carol's situations and wins, one column per size, dashes beyond.
-{
-  const sizeTable = clutchSec?.querySelector('table.clutch-size-table');
-  const sizeRows = [...(sizeTable?.querySelectorAll('tbody tr') || [])].map((tr) => [...tr.children].map((td) => td.textContent.trim()));
-  check('by-size table: the caption, the 1v1 to 1v5 headings, and carol\'s won / situations by size',
-    sizeTable?.querySelector('caption')?.textContent.trim() === 'Clutches by size' &&
-      JSON.stringify([...(sizeTable?.querySelectorAll('thead th') || [])].map((th) => th.textContent.trim())) === JSON.stringify(['Player', '1v1', '1v2', '1v3', '1v4', '1v5']) &&
-      JSON.stringify(sizeRows) === JSON.stringify([['carol', '1 / 2', '0 / 1', '—', '—', '—']]),
-    JSON.stringify(sizeRows));
-}
+// T12: the "Clutches by size" caption and its table are removed from the Clutches section.
+check('by-size table: gone (T12), no "Clutches by size" caption in the section',
+  !clutchSec?.querySelector('table.clutch-size-table') && !clutchSec?.textContent.includes('Clutches by size'),
+  String(clutchSec?.querySelectorAll('table').length));
 check('one clutch row (the won one)', clutchRows.length === 1, String(clutchRows.length));
 // CR-055: two pies, one for clutch wins and one for clutch situations, each split between the teams by the
 // stored values (Alpha 3 of 3+1 wins, 5 of 5+4 situations: the stored values as stored in the legend).
@@ -541,7 +535,21 @@ check('one clutch row (the won one)', clutchRows.length === 1, String(clutchRows
     pies.every((f) => !!f.querySelector('svg.clutch-pie-svg[role="img"] .pie-slice.team-a') && !!f.querySelector('svg .pie-slice.team-b')) &&
     /Alpha: 3, Bravo: 1/.test(pies[0]?.querySelector('svg')?.getAttribute('aria-label') || ''),
     pies.map((f) => f.querySelector('svg')?.getAttribute('aria-label')).join(' / '));
-  check('clutch pies: the old two-row team table is gone', !clutchSec?.querySelector('table.clutch-team-table'), '');
+  // T13: the win rate is concentric team-coloured rings in an 8rem svg; Alpha (0.75) is the winner, so its ring is the outer one.
+  {
+    const rateSvg = clutchSec?.querySelector('figure.clutch-rate svg.clutch-pie-svg');
+    const fills = [...(rateSvg?.querySelectorAll('circle.ring-fill') || [])];
+    const outer = fills.find((c) => c.dataset.ring === 'outer');
+    check('clutch win rate rings: two team rings, the winner (Alpha, team-a) outer, each dash at its stored rate',
+      fills.length === 2 && !!outer?.classList.contains('team-a') && !!fills[1]?.classList.contains('team-b') &&
+        Math.abs(parseFloat(outer.getAttribute('stroke-dasharray')) / (2 * Math.PI * 42) - 0.75) < 0.01 &&
+        Math.abs(parseFloat(fills[1].getAttribute('stroke-dasharray')) / (2 * Math.PI * 26) - 0.2) < 0.01,
+      fills.map((c) => c.outerHTML).join(' '));
+    check('clutch win rate rings: the svg is the same 8rem class as the pies, with the aria-label naming both rates',
+      !!rateSvg && /Alpha: 75%, Bravo: 20%/.test(rateSvg.getAttribute('aria-label') || ''),
+      rateSvg?.getAttribute('aria-label') || 'no svg');
+  }
+  check('clutch pies: the old two-row team table is gone',!clutchSec?.querySelector('table.clutch-team-table'), '');
 }
 // CR-056: a clutch player's name takes the team colour of the player's side (carol is T, so team-b), not a side class.
 check('CR-056: the clutch name cell is coloured by team (carol, T: team-b; no side class)',
