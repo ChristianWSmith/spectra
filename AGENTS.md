@@ -611,8 +611,8 @@ Canonical homes (extend these, don't fork them):
   `round_classifications` and per side in `round_side_classes`; the
   retired read-time fill `EconomyRows` survives only as the oracle in
   `internal/analytics/eco_equivalence_test.go`);
-  the combat damage conversions live as the `dmg_no_kill` /
-  `kill_conversion` builtin seeds (raw SQL after the SQL port; owner,
+  the combat damage conversions live as the `match_dmg_no_kill` /
+  `match_kill_conversion` builtin seeds (raw SQL after the SQL port; owner,
   2026-11-17); the retired `store.GetCombatStats` SQL survives only as
   the reference oracle in `internal/metrics/combat_equivalence_test.go`;
   counted
