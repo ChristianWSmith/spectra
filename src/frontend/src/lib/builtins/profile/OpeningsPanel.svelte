@@ -1,7 +1,5 @@
 <script>
-  import LoadMore from './LoadMore.svelte';
-  import { createPager } from './paging.svelte.js';
-  import { S, DASH, fmtDate, fmtMetric, fmtPercent, indexBy, loadThen, whileCurrent, liveMetrics, splitTable, loadProfile, readCell, MetricCell, MetricTd, StatCard, EmptyTableRow, openMatch, openRow } from 'spectra/helpers';
+  import { LoadMore, createPager, S, DASH, fmtDate, fmtMetric, fmtPercent, indexBy, loadThen, whileCurrent, liveMetrics, splitTable, loadProfile, readCell, MetricCell, MetricTd, StatCard, EmptyTableRow, openMatch, openRow } from 'spectra/helpers';
   // Openings (builtin profile panel, DESIGN 5.8 P4). The headline table reads the
   // career opening rates (profile scope) for the context's player. The per-match
   // table reads the stored match-scope opening rates, one row per match of the

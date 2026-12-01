@@ -1,7 +1,5 @@
 <script>
-  import LoadMore from './LoadMore.svelte';
-  import { createPager } from './paging.svelte.js';
-  import { ProfileBasis } from 'spectra/helpers';
+  import { LoadMore, createPager, ProfileBasis } from 'spectra/helpers';
   import { S, DASH, fmt1, fmtMetric, fmtPercent, listPlayers, listedPlayers, loadThen, whileCurrent, splitTable, dimsOf, sortRows, toggleSortStack, SortTh, EmptyTableRow, MetricTd } from 'spectra/helpers';
   // Teammates (builtin profile panel, DESIGN 5.15 P11; the matchups table moved to
   // MatchupsPanel, PF-11). Every number is a stored metric read for the context's

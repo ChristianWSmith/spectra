@@ -1,7 +1,5 @@
 <script>
-  import LoadMore from './LoadMore.svelte';
-  import { createPager } from './paging.svelte.js';
-  import { openMatch, indexBy, DASH, loadThen, whileCurrent, openRow, liveMetrics, fmt1, fmtDate, fmtMetric, S } from 'spectra/helpers';
+  import { LoadMore, createPager, openMatch, indexBy, DASH, loadThen, whileCurrent, openRow, liveMetrics, fmt1, fmtDate, fmtMetric, S } from 'spectra/helpers';
   // Match history (builtin profile panel), most recent first. The match rows
   // (import date, map, result, score, starting side) are the player's recorded
   // history. The K/D, ADR and KAST cells are stored match-scope rates read

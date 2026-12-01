@@ -1,7 +1,5 @@
 <script>
-  import LoadMore from './LoadMore.svelte';
-  import { createPager } from './paging.svelte.js';
-  import { S, fmtDate, fmtMetric, fmtPercent, DASH, splitTable, MetricCell, StatCard, EmptyNote, getProfileClutches, getMatch, openMatch, openRow, loadThen, whileCurrent } from 'spectra/helpers';
+  import { LoadMore, createPager, S, fmtDate, fmtMetric, fmtPercent, DASH, splitTable, MetricCell, StatCard, EmptyNote, getProfileClutches, getMatch, openMatch, openRow, loadThen, whileCurrent } from 'spectra/helpers';
   // Clutches (builtin profile panel, DESIGN 5.9 P5). One card per size, 1v1 to 1v5: the
   // win rate as a percent ring, with the situation count (its denominator) underneath. All are
   // stored profile-scope reads partitioned by size, for the context's player. Under them, the

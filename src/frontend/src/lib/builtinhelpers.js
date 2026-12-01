@@ -11,6 +11,8 @@ export { metricsByMatch } from './componentruntime/reads.js';
 export { replayHash } from './nav.js';
 export { combatPanel } from './builtins/match/combatpanel.svelte.js';
 export { splitTable } from './builtins/profile/splittable.svelte.js';
+export { createPager } from './builtins/profile/paging.svelte.js';
+export { default as LoadMore } from './builtins/profile/LoadMore.svelte';
 export { activateOnKey } from './keys.js';
 export { whenCurrent } from './current.js';
 export { readMetrics } from './metricreads.js';
