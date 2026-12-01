@@ -1,12 +1,12 @@
 <script>
   import { fmtPercent, S } from 'spectra/helpers';
   import { EmptyTableRow, MetricCell, MetricTd } from 'spectra/helpers';
-  import { splitTable, sortRows, toggleSortStack, SortTh } from 'spectra/helpers';
+  import { splitTable, sortRows, sortHeaders, SortTh } from 'spectra/helpers';
   // Weapons (builtin profile panel): the headshot and accuracy rates and the hit-location
   // share per weapon (the kill, damage, shot and hit counts pick the top rows and are not shown), each cell one stored partitioned read for the context's player
   // (the dim is the weapon; the hit-location dim is "weapon · hitgroup"). The top
   // rows are chosen by kills, then damage, then name (DEFAULT_SORT); the header
-  // sort (the shared rule, toggleSortStack) orders those rows. Weapon damage is a
+  // sort (sortHeaders: a column's default direction, then the flip) orders those rows. Weapon damage is a
   // tick-join builtin (ruling 24). The hit shares are drawn as pie (donut) charts; the
   // view computes nothing: every value is a fetched metric cell.
   import { dimsOf } from 'spectra/helpers';
@@ -50,10 +50,7 @@
     { key: 'career_weapon_kills', desc: true },
   ];
   // The header sort the reader picked; it orders the rows already chosen.
-  let sortStack = $state(DEFAULT_SORT);
-  const sortKey = $derived(sortStack[sortStack.length - 1].key);
-  const sortDesc = $derived(sortStack[sortStack.length - 1].desc);
-  const ariaSort = (key) => (sortKey !== key ? 'none' : sortDesc ? 'descending' : 'ascending');
+  const head = sortHeaders(DEFAULT_SORT, { weapon: false });
 
   // The weapon rows come from the three weapon seeds only (the hit-location dims
   // are "weapon · hitgroup", not weapons).
@@ -86,7 +83,7 @@
   }
   // The top rows are chosen by the default rule; the reader's header sort orders them.
   const weapons = $derived(
-    sortRows(sortRows(dimsOf(reads, SEEDS), DEFAULT_SORT, valueOf).slice(0, TOP), sortStack, valueOf),
+    sortRows(sortRows(dimsOf(reads, SEEDS), DEFAULT_SORT, valueOf).slice(0, TOP), head.stack, valueOf),
   );
   const empty = $derived(table.empty);
 
@@ -98,9 +95,6 @@
     return null;
   }
 
-  function onSort(key) {
-    sortStack = toggleSortStack(sortStack, key);
-  }
 </script>
 
 <div>
@@ -109,12 +103,12 @@
     <table class="data-table prof-weapons">
       <thead>
         <tr>
-          <SortTh label={S.profiles.thWeapon} ariaSort={ariaSort('weapon')} active={sortKey === 'weapon'} desc={sortDesc} onclick={() => onSort('weapon')} />
+          <SortTh label={S.profiles.thWeapon} ariaSort={head.ariaSort('weapon')} active={head.key === 'weapon'} desc={head.desc} onclick={() => head.onSort('weapon')} />
           {#each SHOWN as name (name)}
-            <SortTh label={LABEL[name]} cls="num" title={defs.get(name)?.doc} ariaSort={ariaSort(name)} active={sortKey === name} desc={sortDesc} onclick={() => onSort(name)} />
+            <SortTh label={LABEL[name]} cls="num" title={defs.get(name)?.doc} ariaSort={head.ariaSort(name)} active={head.key === name} desc={head.desc} onclick={() => head.onSort(name)} />
           {/each}
           {#each HIT_GROUPS as [group, label] (group)}
-            <SortTh label={label} cls="num" title={defs.get(HIT)?.doc} ariaSort={ariaSort(`hit:${group}`)} active={sortKey === `hit:${group}`} desc={sortDesc} onclick={() => onSort(`hit:${group}`)} />
+            <SortTh label={label} cls="num" title={defs.get(HIT)?.doc} ariaSort={head.ariaSort(`hit:${group}`)} active={head.key === `hit:${group}`} desc={head.desc} onclick={() => head.onSort(`hit:${group}`)} />
           {/each}
         </tr>
       </thead>

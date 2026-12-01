@@ -632,7 +632,7 @@ console.log('C. sides, maps and weapons: stored dim rows, zero shows as 0, NULL 
   check('weapons: a second click on HS % flips it to ascending (awp before ak47)', JSON.stringify(weaponNames()) === JSON.stringify(['awp', 'ak47']) && headSort(1) === 'ascending', JSON.stringify(weaponNames()));
   clickEl(m.target.querySelectorAll('thead th button')[0]);
   await tick();
-  check('weapons: a click on Weapon sorts the names descending (awp before ak47)', JSON.stringify(weaponNames()) === JSON.stringify(['awp', 'ak47']) && headSort(0) === 'descending', JSON.stringify(weaponNames()));
+  check('weapons: a click on Weapon sorts the names ascending, the column default (ak47 before awp)', JSON.stringify(weaponNames()) === JSON.stringify(['ak47', 'awp']) && headSort(0) === 'ascending', JSON.stringify(weaponNames()));
   m.cleanup();
 }
 

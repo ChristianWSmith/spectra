@@ -24,6 +24,7 @@ export { groupWeapons } from './weapontypes.js';
 export { loadCombatSide } from './builtins/match/combatdata.js';
 export { KILL_TAG_KINDS, groupKillTags, clutchKillTicks } from './builtins/match/combatmodel.js';
 export { cell, cellFormat, dimValue, dimsOf, emptyChip, readCell, loadSeeds, loadSplit, loadProfile, defaultCardDefs } from './builtins/profile/shared.js';
+export { sortHeaders } from './builtins/profile/sortheaders.svelte.js';
 export { findTemplate, profileReportTemplates, reportFilename, targetReady, compositeText } from './builtins/reports/shared.js';
 export { default as StatusChip } from './components/StatusChip.svelte';
 export { default as LoadBox } from './components/LoadBox.svelte';

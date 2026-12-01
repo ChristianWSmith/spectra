@@ -1,6 +1,6 @@
 <script>
   import { LoadMore, createPager, ProfileBasis } from 'spectra/helpers';
-  import { S, DASH, fmt1, cellFormat, listPlayers, listedPlayers, loadThen, whileCurrent, splitTable, dimsOf, EmptyTableRow, MetricTd, sortRows, toggleSortStack, SortTh } from 'spectra/helpers';
+  import { S, DASH, fmt1, cellFormat, listPlayers, listedPlayers, loadThen, whileCurrent, splitTable, dimsOf, EmptyTableRow, MetricTd, sortRows, sortHeaders, SortTh } from 'spectra/helpers';
   // Opponents (builtin profile panel, the Playstyle tab, analogous to the Teammates panel): the
   // players faced, with the matchup K/D and the round win rate with and without each opponent.
   // Every number is a stored metric read for the context's player (the opponent-scope metrics
@@ -53,10 +53,7 @@
     { key: MATCHES, desc: true },
   ];
   // The header sort the reader picked; it orders the rows shown. Default: matches faced, most first.
-  let sortStack = $state(PICK_RULE);
-  const sortKey = $derived(sortStack[sortStack.length - 1].key);
-  const sortDesc = $derived(sortStack[sortStack.length - 1].desc);
-  const ariaSort = (key) => (sortKey !== key ? 'none' : sortDesc ? 'descending' : 'ascending');
+  const head = sortHeaders(PICK_RULE, { opponent: false });
 
   // The difference: with minus without, in percentage points. Both operands are the
   // fetched (already percent-scaled) values; a missing side is no difference.
@@ -77,11 +74,7 @@
   // Every opponent met, ranked by the pick rule; the table shows the rows the pager lets through.
   const ranked = $derived(sortRows(dimsOf(reads, SEEDS), PICK_RULE, valueOf));
   const pager = createPager();
-  const opponents = $derived(sortRows(pager.take(ranked), sortStack, valueOf));
-
-  function onSort(key) {
-    sortStack = toggleSortStack(sortStack, key);
-  }
+  const opponents = $derived(sortRows(pager.take(ranked), head.stack, valueOf));
 
   const signed = (v) => (v > 0 ? '+' : v < 0 ? '−' : '') + fmt1(Math.abs(v));
   const toneOf = (d) => (d == null || d === 0 ? '' : d > 0 ? 'cmp-good' : 'cmp-bad');
@@ -94,11 +87,11 @@
     <table class="data-table">
       <thead>
         <tr>
-          <SortTh label={S.profilePanels.thOpponent} ariaSort={ariaSort('opponent')} active={sortKey === 'opponent'} desc={sortDesc} onclick={() => onSort('opponent')} />
-          <SortTh label={S.profilePanels.thMatchupKd} cls="num" title={defs.get(KD)?.doc} ariaSort={ariaSort(KD)} active={sortKey === KD} desc={sortDesc} onclick={() => onSort(KD)} />
-          <SortTh label={S.profilePanels.thOpponentWinWith} cls="num" title={defs.get(WITH)?.doc} ariaSort={ariaSort(WITH)} active={sortKey === WITH} desc={sortDesc} onclick={() => onSort(WITH)} />
-          <SortTh label={S.profilePanels.thWinWithout} cls="num" title={defs.get(WITHOUT)?.doc} ariaSort={ariaSort(WITHOUT)} active={sortKey === WITHOUT} desc={sortDesc} onclick={() => onSort(WITHOUT)} />
-          <SortTh label={S.profilePanels.thWinDiff} cls="num" title={S.profilePanels.diffTitle} ariaSort={ariaSort('diff')} active={sortKey === 'diff'} desc={sortDesc} onclick={() => onSort('diff')} />
+          <SortTh label={S.profilePanels.thOpponent} ariaSort={head.ariaSort('opponent')} active={head.key === 'opponent'} desc={head.desc} onclick={() => head.onSort('opponent')} />
+          <SortTh label={S.profilePanels.thMatchupKd} cls="num" title={defs.get(KD)?.doc} ariaSort={head.ariaSort(KD)} active={head.key === KD} desc={head.desc} onclick={() => head.onSort(KD)} />
+          <SortTh label={S.profilePanels.thOpponentWinWith} cls="num" title={defs.get(WITH)?.doc} ariaSort={head.ariaSort(WITH)} active={head.key === WITH} desc={head.desc} onclick={() => head.onSort(WITH)} />
+          <SortTh label={S.profilePanels.thWinWithout} cls="num" title={defs.get(WITHOUT)?.doc} ariaSort={head.ariaSort(WITHOUT)} active={head.key === WITHOUT} desc={head.desc} onclick={() => head.onSort(WITHOUT)} />
+          <SortTh label={S.profilePanels.thWinDiff} cls="num" title={S.profilePanels.diffTitle} ariaSort={head.ariaSort('diff')} active={head.key === 'diff'} desc={head.desc} onclick={() => head.onSort('diff')} />
         </tr>
       </thead>
       <tbody>

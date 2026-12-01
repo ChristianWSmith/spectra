@@ -1,6 +1,6 @@
 <script>
   import { LoadMore, createPager, ProfileBasis } from 'spectra/helpers';
-  import { S, DASH, fmt1, cellFormat, listPlayers, listedPlayers, loadThen, whileCurrent, splitTable, dimsOf, sortRows, toggleSortStack, SortTh, EmptyTableRow, MetricTd } from 'spectra/helpers';
+  import { S, DASH, fmt1, cellFormat, listPlayers, listedPlayers, loadThen, whileCurrent, splitTable, dimsOf, sortRows, sortHeaders, SortTh, EmptyTableRow, MetricTd } from 'spectra/helpers';
   // Teammates (builtin profile panel, DESIGN 5.15 P11; the matchups table moved to
   // MatchupsPanel, PF-11). Every number is a stored metric read for the context's
   // player: the round win rate with and without each teammate (keyed by partner).
@@ -52,19 +52,13 @@
   }
 
   // The default order: matches together desc (most-played partner first), names
-  // asc breaking ties. The header sort (the shared rule, toggleSortStack) replaces
-  // the primary key; the stack's last entry is the primary (see sortRows).
+  // asc breaking ties. The header sort (sortHeaders) replaces the primary key, in the
+  // column's default direction (names ascending, the rest descending).
   const DEFAULT_SORT = [
     { key: 'name', desc: false },
     { key: TOGETHER, desc: true },
   ];
-  let sortStack = $state(DEFAULT_SORT);
-  const sortKey = $derived(sortStack[sortStack.length - 1].key);
-  const sortDesc = $derived(sortStack[sortStack.length - 1].desc);
-  const ariaSort = (key) => (sortKey !== key ? 'none' : sortDesc ? 'descending' : 'ascending');
-  function onSort(key) {
-    sortStack = toggleSortStack(sortStack, key);
-  }
+  const head = sortHeaders(DEFAULT_SORT, { name: false });
   // One partner's sort value for a key: the name, the diff, or a stored metric.
   function valueOf(key, sid) {
     if (key === 'name') return nameOf(sid) || sid;
@@ -76,7 +70,7 @@
   // rows the pager lets through, and the header sort orders the rows shown.
   const ranked = $derived(sortRows(dimsOf(reads, SEEDS), DEFAULT_SORT, valueOf));
   const pager = createPager();
-  const teammates = $derived(sortRows(pager.take(ranked), sortStack, valueOf));
+  const teammates = $derived(sortRows(pager.take(ranked), head.stack, valueOf));
   const signed = (v) => (v > 0 ? '+' : v < 0 ? '−' : '') + fmt1(Math.abs(v));
   const toneOf = (d) => (d == null || d === 0 ? '' : d > 0 ? 'cmp-good' : 'cmp-bad');
 
@@ -89,10 +83,10 @@
     <table class="data-table">
       <thead>
         <tr>
-          <SortTh label={S.profilePanels.thTeammate} ariaSort={ariaSort('name')} active={sortKey === 'name'} desc={sortDesc} onclick={() => onSort('name')} />
-          <SortTh label={S.profilePanels.thWinWith} cls="num" title={defs.get(WITH)?.doc} ariaSort={ariaSort(WITH)} active={sortKey === WITH} desc={sortDesc} onclick={() => onSort(WITH)} />
-          <SortTh label={S.profilePanels.thWinWithout} cls="num" title={defs.get(WITHOUT)?.doc} ariaSort={ariaSort(WITHOUT)} active={sortKey === WITHOUT} desc={sortDesc} onclick={() => onSort(WITHOUT)} />
-          <SortTh label={S.profilePanels.thWinDiff} cls="num" title={S.profilePanels.diffTitle} ariaSort={ariaSort('diff')} active={sortKey === 'diff'} desc={sortDesc} onclick={() => onSort('diff')} />
+          <SortTh label={S.profilePanels.thTeammate} ariaSort={head.ariaSort('name')} active={head.key === 'name'} desc={head.desc} onclick={() => head.onSort('name')} />
+          <SortTh label={S.profilePanels.thWinWith} cls="num" title={defs.get(WITH)?.doc} ariaSort={head.ariaSort(WITH)} active={head.key === WITH} desc={head.desc} onclick={() => head.onSort(WITH)} />
+          <SortTh label={S.profilePanels.thWinWithout} cls="num" title={defs.get(WITHOUT)?.doc} ariaSort={head.ariaSort(WITHOUT)} active={head.key === WITHOUT} desc={head.desc} onclick={() => head.onSort(WITHOUT)} />
+          <SortTh label={S.profilePanels.thWinDiff} cls="num" title={S.profilePanels.diffTitle} ariaSort={head.ariaSort('diff')} active={head.key === 'diff'} desc={head.desc} onclick={() => head.onSort('diff')} />
         </tr>
       </thead>
       <tbody>

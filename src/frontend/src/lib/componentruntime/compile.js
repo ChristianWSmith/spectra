@@ -280,6 +280,7 @@ export const BUILTIN_HELPERS = Object.freeze({
     loadProfile: 'the metric catalog and one player’s profile, read together',
     defaultCardDefs: 'the profile-scope definitions of the default career cards',
     cellFormat: 'the formatter of a metric value cell, by its catalog format (percent scaled, else fmtMetric)',
+    sortHeaders: 'a table’s header sort: the sort stack, its primary key and direction, aria-sort, and the header click (a column’s default direction on a new column)',
     findTemplate: 'find a report template by id',
     profileReportTemplates: 'the report templates a Player Profile can render (the career scope only)',
     reportFilename: 'the file name of a report export',
