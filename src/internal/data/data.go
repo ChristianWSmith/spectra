@@ -104,6 +104,19 @@ func IconsDir() string {
 	return dir
 }
 
+// AvatarsDir returns the player profile-picture root
+// ($XDG_DATA_HOME/spectra/avatars), creating it if needed. One file per
+// player, named <steam_id>.jpg or <steam_id>.png (the real extension of the
+// downloaded picture), fetched from the player's Steam profile after an
+// import (internal/avatars). Never committed; the app's own cache.
+func AvatarsDir() string {
+	dir := filepath.Join(xdg.DataHome, appName, "avatars")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return dir
+	}
+	return dir
+}
+
 // SoundsDir returns the extracted sound-file root
 // ($XDG_DATA_HOME/spectra/sounds), creating it if needed. Flat directory
 // of <name>.wav / <name>.mp3 files (one per extracted sound variant)

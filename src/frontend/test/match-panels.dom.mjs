@@ -1260,6 +1260,31 @@ check('R-RS: the overview mounts the rosters block below the top-player cards (C
 check('R-RS: the overview has the rosters after the top-player cards, not inside a card',
   !root.querySelector('.match-summary-card .roster-grid'));
 
+// --- AV. the player's picture on a top-player card: a circle when the manifest has the player, nothing when not ---
+console.log('AV. profile pictures on the top-player cards (match 7)');
+const AV = await import(pathToFileURL(bundle(resolve('src/lib/avatars.svelte.js'))).href);
+const realFetchAv = globalThis.fetch;
+const manifestFetch = (manifest) => async (url) =>
+  String(url).endsWith('/api/avatars/manifest.json') ? { ok: true, json: async () => manifest } : { ok: false };
+globalThis.fetch = manifestFetch({ [ALPHA]: `/api/avatars/${ALPHA}.jpg` });
+await AV.refreshAvatars();
+root = await mountPanel({ source: panels.OVERVIEW_SOURCE, context: MATCH, props: BACK });
+const avImgs = [...root.querySelectorAll('img.player-avatar')];
+check('AV: one top-player card has a stored picture, and it is an img with the circle class',
+  avImgs.length === 1, String(avImgs.length));
+check('AV: the picture is the manifest URL of that player, and sits in the card head beside the name',
+  avImgs.length === 1 && avImgs[0].getAttribute('src') === `/api/avatars/${ALPHA}.jpg` &&
+  !!avImgs[0].closest('.match-summary-card-head') && text(avImgs[0].closest('.match-summary-card')).includes('Alpha'),
+  avImgs.map((i) => i.getAttribute('src')).join('|'));
+check('AV: the other top-player cards render no picture (fail-soft, no broken image)',
+  [...root.querySelectorAll('.match-summary-card')].filter((c) => !c.querySelector('img')).length >= 1);
+globalThis.fetch = manifestFetch({});
+await AV.refreshAvatars();
+root = await mountPanel({ source: panels.OVERVIEW_SOURCE, context: MATCH, props: BACK });
+check('AV: with no manifest entry the card renders no img and the cards still show',
+  root.querySelectorAll('img.player-avatar').length === 0 && root.querySelectorAll('.match-summary-card').length > 0);
+globalThis.fetch = realFetchAv;
+
 // --- O. the M11 aim table: one row per player, the stored values, the marks, the one notice ----------
 console.log('O. the aim table (match 7)');
 // The Encounters sub-tab (the default): the player aim table only; the Weapons table is the other sub-tab (CR-090).
