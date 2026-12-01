@@ -1,5 +1,6 @@
 <script>
   import StatusChip from './StatusChip.svelte';
+  import ErrorBanner from './ErrorBanner.svelte';
   // ChildFrame — a named component mounted in a frame. Inside a component, `<spectra.Child>` mounts a
   // child: its own frame, its failures in its own frame, the parent's context
   // and read services inherited. At a surface (no parent frame, see
@@ -69,30 +70,15 @@
 {#if dismissed}
   <!-- dismissed: the slot stays empty until a new mount -->
 {:else if tooDeep}
-  <p class="error" role="alert">
-    {S.fill(S.components.childDepth, { depth: MAX_NEST_DEPTH })}
-    <button class="btn small" aria-label={S.components.frameDismiss} onclick={() => (dismissed = true)}>
-      <span class="codicon codicon-close"></span>
-    </button>
-  </p>
+  <ErrorBanner ondismiss={() => (dismissed = true)} dismissLabel={S.components.frameDismiss}>{S.fill(S.components.childDepth, { depth: MAX_NEST_DEPTH })}</ErrorBanner>
 {:else if failure}
-  <p class="error" role="alert">
-    {S.fill(S.components.frameFailed, { err: failure })}
-    <button class="btn small" aria-label={S.components.frameDismiss} onclick={() => (dismissed = true)}>
-      <span class="codicon codicon-close"></span>
-    </button>
-  </p>
+  <ErrorBanner ondismiss={() => (dismissed = true)} dismissLabel={S.components.frameDismiss}>{S.fill(S.components.frameFailed, { err: failure })}</ErrorBanner>
 {:else if !resolved}
   <!-- Resolving: this slot is a panel-sized shell that holds the child's remembered height and spins on
        its own, so a composer's panels each take their space before their component arrives. -->
   <LoadBox tag="section" class="panel frame-panel" busy {name} key=""></LoadBox>
 {:else if source == null && component == null}
-  <p class="error" role="alert">
-    {S.fill(S.components.childNotFound, { name })}
-    <button class="btn small" aria-label={S.components.frameDismiss} onclick={() => (dismissed = true)}>
-      <span class="codicon codicon-close"></span>
-    </button>
-  </p>
+  <ErrorBanner ondismiss={() => (dismissed = true)} dismissLabel={S.components.frameDismiss}>{S.fill(S.components.childNotFound, { name })}</ErrorBanner>
 {:else}
   <ComponentFrame
     {source}

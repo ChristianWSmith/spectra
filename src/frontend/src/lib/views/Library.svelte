@@ -1,4 +1,5 @@
 <script>
+  import DataTable from '../components/DataTable.svelte';
   import { nextSort } from '../sortstate.js';
   import { createLoadState } from '../loadstate.svelte.js';
   import LoadBox from '../components/LoadBox.svelte';
@@ -1088,244 +1089,242 @@
         </p>
       </div>
     {:else}
-      <div class="table-scroll">
-        <table class="data-table lib-table">
-          <thead>
-            <tr>
-              <SortTh label={S.library.thMap} active={sortKey === 'map'} {desc} onclick={() => toggleSort('map')} />
-              <th scope="col">{S.library.thMatchup}</th>
-              <SortTh label={S.library.thWScore} cls="num" active={sortKey === 'winner_score'} {desc} onclick={() => toggleSort('winner_score')} />
-              <SortTh label={S.library.thLScore} cls="num" active={sortKey === 'loser_score'} {desc} onclick={() => toggleSort('loser_score')} />
-              <SortTh label={S.library.thRounds} cls="num" active={sortKey === 'rounds'} {desc} onclick={() => toggleSort('rounds')} />
-              <SortTh label={S.library.thDuration} cls="num" active={sortKey === 'duration'} {desc} onclick={() => toggleSort('duration')} />
-              <SortTh label={S.library.thSize} cls="num" active={sortKey === 'size'} {desc} onclick={() => toggleSort('size')} />
-              <SortTh label={S.library.thImported} active={sortKey === 'extracted_at'} {desc} onclick={() => toggleSort('extracted_at')} />
-              <!-- Status is a reserved-width column (lib-status-col): its chip
-                   carries a live progress bar + stage text whose length changes
-                   on every parse stage, and an auto table would resize the whole
-                   row each time — the column reserves its widest content instead
-                   (style.css, "Library: reserved column widths"). -->
-              <SortTh label={S.library.thStatus} cls="lib-status-col" active={sortKey === 'status'} {desc} onclick={() => toggleSort('status')} />
-              <th scope="col"><span class="sr-only">{S.library.thActions}</span></th>
+      <DataTable class="lib-table">
+        {#snippet thead()}
+          <tr>
+            <SortTh label={S.library.thMap} active={sortKey === 'map'} {desc} onclick={() => toggleSort('map')} />
+            <th scope="col">{S.library.thMatchup}</th>
+            <SortTh label={S.library.thWScore} cls="num" active={sortKey === 'winner_score'} {desc} onclick={() => toggleSort('winner_score')} />
+            <SortTh label={S.library.thLScore} cls="num" active={sortKey === 'loser_score'} {desc} onclick={() => toggleSort('loser_score')} />
+            <SortTh label={S.library.thRounds} cls="num" active={sortKey === 'rounds'} {desc} onclick={() => toggleSort('rounds')} />
+            <SortTh label={S.library.thDuration} cls="num" active={sortKey === 'duration'} {desc} onclick={() => toggleSort('duration')} />
+            <SortTh label={S.library.thSize} cls="num" active={sortKey === 'size'} {desc} onclick={() => toggleSort('size')} />
+            <SortTh label={S.library.thImported} active={sortKey === 'extracted_at'} {desc} onclick={() => toggleSort('extracted_at')} />
+            <!-- Status is a reserved-width column (lib-status-col): its chip
+                 carries a live progress bar + stage text whose length changes
+                 on every parse stage, and an auto table would resize the whole
+                 row each time — the column reserves its widest content instead
+                 (style.css, "Library: reserved column widths"). -->
+            <SortTh label={S.library.thStatus} cls="lib-status-col" active={sortKey === 'status'} {desc} onclick={() => toggleSort('status')} />
+            <th scope="col"><span class="sr-only">{S.library.thActions}</span></th>
+          </tr>
+        {/snippet}
+        {#snippet tbody()}
+          <!-- Queued/early imports: jobs with no match row yet (see
+               pendingImports) rendered as their own rows, ahead of the
+               match list — the visible half of the queue. -->
+          {#each pendingImports as job (job.id)}
+            <tr data-pending-import>
+              <td>—</td>
+              <!-- The importing demo's file name rides the SAME truncation
+                   every other demo name in this view uses (lib-demo-name,
+                   the 170px cap): an unbounded basename here is what used to
+                   inflate the Matchup column while the job ran, then collapse
+                   it the moment the match row landed. -->
+              <td><span class="mono lib-demo-name" title={job.path}>{basename(job.path)}</span></td>
+              <td class="num">—</td>
+              <td class="num">—</td>
+              <td class="num">—</td>
+              <td class="num">—</td>
+              <td class="num">—</td>
+              <td>—</td>
+              <td class="lib-status-col">
+                <StatusChip
+                  status={job.status}
+                  progress={job.progress}
+                  stage={job.stage}
+                  title={job.error || ''}
+                />
+              </td>
+              <td class="row-actions" onclick={(e) => e.stopPropagation()}>
+                <button
+                  class="btn small"
+                  title={cancelTitle(job.status)}
+                  aria-label={cancelLabel(job.status)}
+                  onclick={(e) => onCancelJob(job.id, e)}
+                >
+                  <span class="codicon codicon-close" aria-hidden="true"></span>
+                </button>
+              </td>
             </tr>
-          </thead>
-          <tbody>
-            <!-- Queued/early imports: jobs with no match row yet (see
-                 pendingImports) rendered as their own rows, ahead of the
-                 match list — the visible half of the queue. -->
-            {#each pendingImports as job (job.id)}
-              <tr data-pending-import>
-                <td>—</td>
-                <!-- The importing demo's file name rides the SAME truncation
-                     every other demo name in this view uses (lib-demo-name,
-                     the 170px cap): an unbounded basename here is what used to
-                     inflate the Matchup column while the job ran, then collapse
-                     it the moment the match row landed. -->
-                <td><span class="mono lib-demo-name" title={job.path}>{basename(job.path)}</span></td>
-                <td class="num">—</td>
-                <td class="num">—</td>
-                <td class="num">—</td>
-                <td class="num">—</td>
-                <td class="num">—</td>
-                <td>—</td>
-                <td class="lib-status-col">
+          {/each}
+          {#each displayMatches as m (m.id)}
+            <!-- Never-extracted presentation gate — the extracted_at
+                 stamp (fmt.js neverExtracted), NEVER the status: a
+                 reprocess keeps its old stamp (and values) mid-parse,
+                 while a fresh queued/parsing/failed row was never
+                 stamped by SaveExtracted. Such a row presents like the
+                 synthetic queued rows above: the demo's file name in
+                 Matchup and "—" wherever no value has ever been
+                 computed (no 0–0/0/0s). Size keeps its real value — it
+                 is known, and hiding real data would be a downgrade. -->
+            {@const neverExt = neverExtracted(m.extractedAt)}
+            <!-- The Matchup cell's names and both score cells share ONE
+                 colour rule: every colour on this row is the side that
+                 team STARTED on (teamClass over the row's stored
+                 sideSwitches — the team identity colour), never the side
+                 at match end. Sides switch at halftime, so the name's
+                 final side only picks WHICH start side it reads. -->
+            {@const matchNames = matchupTeams(m)}
+            <!-- The split score columns' sides, by FINAL side: the
+                 winner finished CT iff scoreCT > scoreT, the loser
+                 finished CT iff scoreCT < scoreT; a draw has neither, so
+                 both stay '' → no colour. -->
+            {@const winnerSide = m.scoreCT > m.scoreT ? 'ct' : m.scoreT > m.scoreCT ? 't' : ''}
+            {@const loserSide = m.scoreCT < m.scoreT ? 'ct' : m.scoreT < m.scoreCT ? 't' : ''}
+            <!-- The Map cell's logo: the map's own square icon when the
+                 icons family has extracted it (mapIconURL misses → no
+                 <img>, the bare name renders — the fail-soft contract).
+                 alt="" keeps the cell's textContent byte-identical to
+                 the map name, so every textContent pin stays true, and
+                 it adds no user-facing copy. -->
+            {@const mapIcon = mapIconURL(m.map, iconManifest)}
+            <tr
+              class:clickable={isViewable(m)}
+              onclick={() => openMatch(m)}
+              onkeydown={(e) =>
+                e.key === 'Enter' && e.target === e.currentTarget && openMatch(m)}
+              onmouseenter={() => {
+                if (isViewable(m)) warmMatchHeader(m.id);
+              }}
+              tabindex={isViewable(m) ? 0 : undefined}
+            >
+              <td class="lib-map-cell">{#if mapIcon}<img class="lib-map-icon" src={mapIcon} alt="" aria-hidden="true" />{/if}{m.map || '—'}</td>
+              <td>
+                {#if neverExt && m.path}
+                  <!-- The file name rides the SAME truncation every other
+                       demo name in this view uses (lib-demo-name, the
+                       170px cap) — an unbounded basename would inflate
+                       the Matchup column while the row parses. -->
+                  <span class="mono lib-demo-name" title={m.path}>{basename(m.path)}</span>
+                {:else if matchNames}
+                  <span class={teamClass('ct')}>{matchNames.ct}</span> vs <span class={teamClass('t')}>{matchNames.t}</span>
+                {:else}
+                  —
+                {/if}
+              </td>
+              <!-- Split score columns: W = max(scoreCT, scoreT), L =
+                   min() — the composite "13–9" line had no meaningful
+                   single sort order, each axis does (winner_score /
+                   loser_score in matchListSort). Colour is the row rule
+                   stated above: BOTH cells carry the side that team
+                   STARTED on (the winner's / the loser's start side
+                   through teamClass), not the side at match end —
+                   the ruling that supersedes the W cell's old end-side
+                   rule. A draw has no winner or loser, so both cells
+                   stay neutral, and a never-extracted row shows "—" in
+                   both (the extracted_at gate above). -->
+              <td class="num">
+                {#if neverExt}
+                  —
+                {:else}
+                  <span class={teamClass(winnerSide)}>{Math.max(m.scoreCT, m.scoreT)}</span>
+                {/if}
+              </td>
+              <td class="num">
+                {#if neverExt}
+                  —
+                {:else}
+                  <span class={teamClass(loserSide)}>{Math.min(m.scoreCT, m.scoreT)}</span>
+                {/if}
+              </td>
+              <td class="num">{neverExt ? '—' : m.realRounds}</td>
+              <td class="num">{neverExt ? '—' : fmtDuration(m.durationS)}</td>
+              <td class="num">{fmtBytes(m.size)}</td>
+              <!-- fmtDate owns the placeholder: a row that has not been
+                   extracted yet (NULL extracted_at → Go zero time) renders
+                   "—", never a year-0001 date. -->
+              <td>{fmtDate(m.extractedAt)}</td>
+              <td class="lib-status-col">
+                {#if m.status === 'parsing' || m.status === 'queued'}
                   <StatusChip
-                    status={job.status}
-                    progress={job.progress}
-                    stage={job.stage}
-                    title={job.error || ''}
+                    status={m.status === 'parsing' ? 'parsing' : 'queued'}
+                    progress={m.status === 'parsing' ? (progressByMatch.get(m.id)?.progress ?? null) : null}
+                    stage={m.status === 'parsing' ? (progressByMatch.get(m.id)?.stage ?? '') : ''}
+                    title={m.error || ''}
                   />
-                </td>
-                <td class="row-actions" onclick={(e) => e.stopPropagation()}>
+                {:else if m.status === 'failed'}
+                  <StatusChip status="failed" title={m.error || S.library.importFailed} />
+                {:else if m.metricsPending}
+                  <!-- Imported and ready, but its metric values are still being
+                       computed (the sweep is behind for this match). -->
+                  <StatusChip status="calculating" title={S.library.calculatingMetrics} />
+                {:else}
+                  <StatusChip status="ready" />
+                {/if}
+              </td>
+              <td class="row-actions" onclick={(e) => e.stopPropagation()}>
+                <!-- Cancel/Remove exists only while a job owns this row
+                     (a queued reprocess, a running parse) — the one
+                     control that unlocks it again. -->
+                {#if progressByMatch.has(m.id)}
                   <button
                     class="btn small"
-                    title={cancelTitle(job.status)}
-                    aria-label={cancelLabel(job.status)}
-                    onclick={(e) => onCancelJob(job.id, e)}
+                    title={cancelTitle(progressByMatch.get(m.id).status)}
+                    aria-label={cancelLabel(progressByMatch.get(m.id).status)}
+                    onclick={(e) => onCancelJob(progressByMatch.get(m.id).id, e)}
                   >
                     <span class="codicon codicon-close" aria-hidden="true"></span>
                   </button>
-                </td>
-              </tr>
-            {/each}
-            {#each displayMatches as m (m.id)}
-              <!-- Never-extracted presentation gate — the extracted_at
-                   stamp (fmt.js neverExtracted), NEVER the status: a
-                   reprocess keeps its old stamp (and values) mid-parse,
-                   while a fresh queued/parsing/failed row was never
-                   stamped by SaveExtracted. Such a row presents like the
-                   synthetic queued rows above: the demo's file name in
-                   Matchup and "—" wherever no value has ever been
-                   computed (no 0–0/0/0s). Size keeps its real value — it
-                   is known, and hiding real data would be a downgrade. -->
-              {@const neverExt = neverExtracted(m.extractedAt)}
-              <!-- The Matchup cell's names and both score cells share ONE
-                   colour rule: every colour on this row is the side that
-                   team STARTED on (teamClass over the row's stored
-                   sideSwitches — the team identity colour), never the side
-                   at match end. Sides switch at halftime, so the name's
-                   final side only picks WHICH start side it reads. -->
-              {@const matchNames = matchupTeams(m)}
-              <!-- The split score columns' sides, by FINAL side: the
-                   winner finished CT iff scoreCT > scoreT, the loser
-                   finished CT iff scoreCT < scoreT; a draw has neither, so
-                   both stay '' → no colour. -->
-              {@const winnerSide = m.scoreCT > m.scoreT ? 'ct' : m.scoreT > m.scoreCT ? 't' : ''}
-              {@const loserSide = m.scoreCT < m.scoreT ? 'ct' : m.scoreT < m.scoreCT ? 't' : ''}
-              <!-- The Map cell's logo: the map's own square icon when the
-                   icons family has extracted it (mapIconURL misses → no
-                   <img>, the bare name renders — the fail-soft contract).
-                   alt="" keeps the cell's textContent byte-identical to
-                   the map name, so every textContent pin stays true, and
-                   it adds no user-facing copy. -->
-              {@const mapIcon = mapIconURL(m.map, iconManifest)}
-              <tr
-                class:clickable={isViewable(m)}
-                onclick={() => openMatch(m)}
-                onkeydown={(e) =>
-                  e.key === 'Enter' && e.target === e.currentTarget && openMatch(m)}
-                onmouseenter={() => {
-                  if (isViewable(m)) warmMatchHeader(m.id);
-                }}
-                tabindex={isViewable(m) ? 0 : undefined}
-              >
-                <td class="lib-map-cell">{#if mapIcon}<img class="lib-map-icon" src={mapIcon} alt="" aria-hidden="true" />{/if}{m.map || '—'}</td>
-                <td>
-                  {#if neverExt && m.path}
-                    <!-- The file name rides the SAME truncation every other
-                         demo name in this view uses (lib-demo-name, the
-                         170px cap) — an unbounded basename would inflate
-                         the Matchup column while the row parses. -->
-                    <span class="mono lib-demo-name" title={m.path}>{basename(m.path)}</span>
-                  {:else if matchNames}
-                    <span class={teamClass('ct')}>{matchNames.ct}</span> vs <span class={teamClass('t')}>{matchNames.t}</span>
-                  {:else}
-                    —
-                  {/if}
-                </td>
-                <!-- Split score columns: W = max(scoreCT, scoreT), L =
-                     min() — the composite "13–9" line had no meaningful
-                     single sort order, each axis does (winner_score /
-                     loser_score in matchListSort). Colour is the row rule
-                     stated above: BOTH cells carry the side that team
-                     STARTED on (the winner's / the loser's start side
-                     through teamClass), not the side at match end —
-                     the ruling that supersedes the W cell's old end-side
-                     rule. A draw has no winner or loser, so both cells
-                     stay neutral, and a never-extracted row shows "—" in
-                     both (the extracted_at gate above). -->
-                <td class="num">
-                  {#if neverExt}
-                    —
-                  {:else}
-                    <span class={teamClass(winnerSide)}>{Math.max(m.scoreCT, m.scoreT)}</span>
-                  {/if}
-                </td>
-                <td class="num">
-                  {#if neverExt}
-                    —
-                  {:else}
-                    <span class={teamClass(loserSide)}>{Math.min(m.scoreCT, m.scoreT)}</span>
-                  {/if}
-                </td>
-                <td class="num">{neverExt ? '—' : m.realRounds}</td>
-                <td class="num">{neverExt ? '—' : fmtDuration(m.durationS)}</td>
-                <td class="num">{fmtBytes(m.size)}</td>
-                <!-- fmtDate owns the placeholder: a row that has not been
-                     extracted yet (NULL extracted_at → Go zero time) renders
-                     "—", never a year-0001 date. -->
-                <td>{fmtDate(m.extractedAt)}</td>
-                <td class="lib-status-col">
-                  {#if m.status === 'parsing' || m.status === 'queued'}
-                    <StatusChip
-                      status={m.status === 'parsing' ? 'parsing' : 'queued'}
-                      progress={m.status === 'parsing' ? (progressByMatch.get(m.id)?.progress ?? null) : null}
-                      stage={m.status === 'parsing' ? (progressByMatch.get(m.id)?.stage ?? '') : ''}
-                      title={m.error || ''}
-                    />
-                  {:else if m.status === 'failed'}
-                    <StatusChip status="failed" title={m.error || S.library.importFailed} />
-                  {:else if m.metricsPending}
-                    <!-- Imported and ready, but its metric values are still being
-                         computed (the sweep is behind for this match). -->
-                    <StatusChip status="calculating" title={S.library.calculatingMetrics} />
-                  {:else}
-                    <StatusChip status="ready" />
-                  {/if}
-                </td>
-                <td class="row-actions" onclick={(e) => e.stopPropagation()}>
-                  <!-- Cancel/Remove exists only while a job owns this row
-                       (a queued reprocess, a running parse) — the one
-                       control that unlocks it again. -->
-                  {#if progressByMatch.has(m.id)}
+                {/if}
+                <!-- Re-parse/Free copy/Delete render ONLY while the row
+                     is openable (ready/failed) — a parsing/queued row is
+                     mid-job, so all three would be disabled, and the
+                     disabled pair is exactly what made such a row read as
+                     dead beside the synthetic queued row (owner ruling,
+                     2026-11-16: hide them, keep ONLY the cancel control
+                     above — or none at all when no job in the jobs
+                     snapshot owns the row; a row no job owns is not
+                     actionable). Never-extracted FAILED rows stay
+                     openable, so the pair keeps rendering live there
+                     (retry) — the extracted_at gate still owns the
+                     row's CELLS. The buttons keep their own
+                     disabled/why-title form as the guard this gate now
+                     carries. -->
+                {#if isOpenable(m)}
+                  <button
+                    class="btn small"
+                    disabled={!isOpenable(m)}
+                    title={!isOpenable(m)
+                      ? S.library.availableAfterParse
+                      : S.library.reparseTitle}
+                    aria-label={S.library.reparseLabel}
+                    onclick={(e) => onReprocess(m.id, e)}
+                  >
+                    <span class="codicon codicon-sync" aria-hidden="true"></span>
+                  </button>
+                  <!-- Free copy: rendered only while the fs-derived state
+                       says a managed copy exists — the openable gate
+                       above already keeps it off every parsing/queued
+                       row (its openable conjunct used to live here too,
+                       folded into that one gate 2026-11-16). -->
+                  {#if m.copyState === 'copied'}
                     <button
                       class="btn small"
-                      title={cancelTitle(progressByMatch.get(m.id).status)}
-                      aria-label={cancelLabel(progressByMatch.get(m.id).status)}
-                      onclick={(e) => onCancelJob(progressByMatch.get(m.id).id, e)}
+                      title={S.library.freeCopyTitle}
+                      aria-label={S.library.freeCopy}
+                      onclick={(e) => onFreeCopy(m, e)}
                     >
-                      <span class="codicon codicon-close" aria-hidden="true"></span>
+                      <span class="codicon codicon-discard" aria-hidden="true"></span>
                     </button>
                   {/if}
-                  <!-- Re-parse/Free copy/Delete render ONLY while the row
-                       is openable (ready/failed) — a parsing/queued row is
-                       mid-job, so all three would be disabled, and the
-                       disabled pair is exactly what made such a row read as
-                       dead beside the synthetic queued row (owner ruling,
-                       2026-11-16: hide them, keep ONLY the cancel control
-                       above — or none at all when no job in the jobs
-                       snapshot owns the row; a row no job owns is not
-                       actionable). Never-extracted FAILED rows stay
-                       openable, so the pair keeps rendering live there
-                       (retry) — the extracted_at gate still owns the
-                       row's CELLS. The buttons keep their own
-                       disabled/why-title form as the guard this gate now
-                       carries. -->
-                  {#if isOpenable(m)}
-                    <button
-                      class="btn small"
-                      disabled={!isOpenable(m)}
-                      title={!isOpenable(m)
-                        ? S.library.availableAfterParse
-                        : S.library.reparseTitle}
-                      aria-label={S.library.reparseLabel}
-                      onclick={(e) => onReprocess(m.id, e)}
-                    >
-                      <span class="codicon codicon-sync" aria-hidden="true"></span>
-                    </button>
-                    <!-- Free copy: rendered only while the fs-derived state
-                         says a managed copy exists — the openable gate
-                         above already keeps it off every parsing/queued
-                         row (its openable conjunct used to live here too,
-                         folded into that one gate 2026-11-16). -->
-                    {#if m.copyState === 'copied'}
-                      <button
-                        class="btn small"
-                        title={S.library.freeCopyTitle}
-                        aria-label={S.library.freeCopy}
-                        onclick={(e) => onFreeCopy(m, e)}
-                      >
-                        <span class="codicon codicon-discard" aria-hidden="true"></span>
-                      </button>
-                    {/if}
-                    <button
-                      class="btn small danger"
-                      disabled={!isOpenable(m)}
-                      title={!isOpenable(m)
-                        ? S.library.availableAfterParse
-                        : S.library.deleteMatchTitle}
-                      aria-label={S.library.deleteLabel}
-                      onclick={(e) => onDelete(m, e)}
-                    >
-                      <span class="codicon codicon-trash" aria-hidden="true"></span>
-                    </button>
-                  {/if}
-                </td>
-              </tr>
-            {/each}
-          </tbody>
-        </table>
-      </div>
+                  <button
+                    class="btn small danger"
+                    disabled={!isOpenable(m)}
+                    title={!isOpenable(m)
+                      ? S.library.availableAfterParse
+                      : S.library.deleteMatchTitle}
+                    aria-label={S.library.deleteLabel}
+                    onclick={(e) => onDelete(m, e)}
+                  >
+                    <span class="codicon codicon-trash" aria-hidden="true"></span>
+                  </button>
+                {/if}
+              </td>
+            </tr>
+          {/each}
+        {/snippet}
+      </DataTable>
       <!-- Honesty gate (twin of the dropzone's above): while the failure
            is on screen, no empty claim may stand in for it — the error IS
            why the table has no rows. -->
@@ -1402,71 +1401,69 @@
         {S.library.noDemosFound}
       </p>
     {:else}
-      <div class="table-scroll">
-        <table class="data-table lib-table">
-          <thead>
+      <DataTable class="lib-table">
+        {#snippet thead()}
+          <tr>
+            <th scope="col">{S.library.thDemo}</th>
+            <th scope="col">{S.library.thFolder}</th>
+            <th scope="col" class="num">{S.library.thSize}</th>
+            <th scope="col">{S.library.thModified}</th>
+            <!-- The import-dir table's status column is the SAME reserved
+                 column as the match table's (lib-status-col). -->
+            <th scope="col" class="lib-status-col">{S.library.thLibrary}</th>
+            <th scope="col"><span class="sr-only">{S.library.thActions}</span></th>
+          </tr>
+        {/snippet}
+        {#snippet tbody()}
+          {#each demoRows as f (f.path)}
+            <!-- A live import job for this path never renders here
+                 (demoRows filters claimedImportPaths) — the file shows
+                 only as its job above (the synthetic row until its match
+                 row lands), so it is never on both tables
+                 (owner, 2026-11-17; was: an in-place flip to the job
+                 chip). -->
             <tr>
-              <th scope="col">{S.library.thDemo}</th>
-              <th scope="col">{S.library.thFolder}</th>
-              <th scope="col" class="num">{S.library.thSize}</th>
-              <th scope="col">{S.library.thModified}</th>
-              <!-- The import-dir table's status column is the SAME reserved
-                   column as the match table's (lib-status-col). -->
-              <th scope="col" class="lib-status-col">{S.library.thLibrary}</th>
-              <th scope="col"><span class="sr-only">{S.library.thActions}</span></th>
+              <td>
+                <span class="mono lib-demo-name" title={f.path}>{basename(f.path)}</span>
+              </td>
+              <td>
+                <span class="mono lib-demo-root" title={f.root}
+                  >{basename(f.root) || f.root}</span
+                >
+              </td>
+              <td class="num">{fmtBytes(f.size)}</td>
+              <td>{fmtDate(f.modTime)}</td>
+              <td class="lib-status-col">
+                <span
+                  class="chip idle"
+                  title={f.hashed
+                    ? S.library.notInLibrary
+                    : S.library.notComparedTitle}
+                  >{S.library.notImported}</span
+                >
+              </td>
+              <td class="row-actions" onclick={(e) => e.stopPropagation()}>
+                <button
+                  class="btn small primary"
+                  title={S.library.importRowTitle}
+                  aria-label={S.library.importRow}
+                  onclick={(e) => doImportFile(f, e)}
+                >
+                  <span class="codicon codicon-file-add" aria-hidden="true"></span>
+                </button>
+                <button
+                  class="btn small danger"
+                  title={S.library.deleteDemoFileTitle}
+                  aria-label={S.library.deleteFromDisk}
+                  onclick={(e) => onDeleteFile(f, e)}
+                >
+                  <span class="codicon codicon-trash" aria-hidden="true"></span>
+                </button>
+              </td>
             </tr>
-          </thead>
-          <tbody>
-            {#each demoRows as f (f.path)}
-              <!-- A live import job for this path never renders here
-                   (demoRows filters claimedImportPaths) — the file shows
-                   only as its job above (the synthetic row until its match
-                   row lands), so it is never on both tables
-                   (owner, 2026-11-17; was: an in-place flip to the job
-                   chip). -->
-              <tr>
-                <td>
-                  <span class="mono lib-demo-name" title={f.path}>{basename(f.path)}</span>
-                </td>
-                <td>
-                  <span class="mono lib-demo-root" title={f.root}
-                    >{basename(f.root) || f.root}</span
-                  >
-                </td>
-                <td class="num">{fmtBytes(f.size)}</td>
-                <td>{fmtDate(f.modTime)}</td>
-                <td class="lib-status-col">
-                  <span
-                    class="chip idle"
-                    title={f.hashed
-                      ? S.library.notInLibrary
-                      : S.library.notComparedTitle}
-                    >{S.library.notImported}</span
-                  >
-                </td>
-                <td class="row-actions" onclick={(e) => e.stopPropagation()}>
-                  <button
-                    class="btn small primary"
-                    title={S.library.importRowTitle}
-                    aria-label={S.library.importRow}
-                    onclick={(e) => doImportFile(f, e)}
-                  >
-                    <span class="codicon codicon-file-add" aria-hidden="true"></span>
-                  </button>
-                  <button
-                    class="btn small danger"
-                    title={S.library.deleteDemoFileTitle}
-                    aria-label={S.library.deleteFromDisk}
-                    onclick={(e) => onDeleteFile(f, e)}
-                  >
-                    <span class="codicon codicon-trash" aria-hidden="true"></span>
-                  </button>
-                </td>
-              </tr>
-            {/each}
-          </tbody>
-        </table>
-      </div>
+          {/each}
+        {/snippet}
+      </DataTable>
     {/if}
   </section>
 

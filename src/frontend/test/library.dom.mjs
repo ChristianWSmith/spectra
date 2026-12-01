@@ -304,6 +304,7 @@ for (const [name, out] of [
   ['SortTh', 'sortth.js'],
   ['Dialog', 'dialog.js'],
   ['Popover', 'popover.js'],
+  ['DataTable', 'datatable.js'],
 ]) {
   svelteCompile(
     // plumbing (Strings Stage 3): SortTh imports the strings catalog —
@@ -376,6 +377,7 @@ const libSrc = readFileSync('src/lib/views/Library.svelte', 'utf8')
   .replace("from '../components/ConfirmDialog.svelte'", "from './confirmdialog.js'")
   .replace("from '../components/SuggestInput.svelte'", "from './suggestinput.js'")
   .replace("from '../components/HelpButton.svelte'", "from './helpbutton.js'")
+  .replace("from '../components/DataTable.svelte'", "from './datatable.js'")
   // plumbing (Strings Stage 3): the view imports the strings catalog —
   // resolve it from the real tree, like every other ../ module above.
   .replace("from '../strings/index.js'", `from '${fileURL('src/lib/strings/index.js')}'`);

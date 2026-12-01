@@ -1,4 +1,5 @@
 <script>
+  import { DataTable } from 'spectra/helpers';
   import { EmptyNote } from 'spectra/helpers';
   import { DASH, S, getClutches, entryLoopSpanAround, matchRecord, cellText } from 'spectra/helpers';
   import { EmptyTableRow } from 'spectra/helpers';
@@ -267,71 +268,69 @@
   {:else if shownClutches.length === 0}
     <EmptyNote>{clutchEmptyText}</EmptyNote>
   {:else}
-    <div class="table-scroll">
-      <table class="data-table">
-        <thead>
+    <DataTable>
+      {#snippet thead()}
+        <tr>
+          <th scope="col"><span class="sr-only">{S.combat.thReplay}</span></th>
+          <th scope="col" class="num">{S.combat.thRound}</th>
+          <th scope="col">{S.combat.thSize}</th>
+          <th scope="col">{S.combat.thPlayer}</th>
+          <th scope="col">{S.combat.thOutcome}</th>
+          {#if showBomb}<th scope="col">{S.combat.thBomb}</th>{/if}
+          <th scope="col" class="num def" title={S.combat.hpTitle}>{S.combat.thHpLeft}</th>
+        </tr>
+      {/snippet}
+      {#snippet tbody()}
+        {#each shownClutches as c (c.id)}
           <tr>
-            <th scope="col"><span class="sr-only">{S.combat.thReplay}</span></th>
-            <th scope="col" class="num">{S.combat.thRound}</th>
-            <th scope="col">{S.combat.thSize}</th>
-            <th scope="col">{S.combat.thPlayer}</th>
-            <th scope="col">{S.combat.thOutcome}</th>
-            {#if showBomb}<th scope="col">{S.combat.thBomb}</th>{/if}
-            <th scope="col" class="num def" title={S.combat.hpTitle}>{S.combat.thHpLeft}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {#each shownClutches as c (c.id)}
-            <tr>
+            <td>
+              {#if c.replayAnchorTick > 0}
+                <!-- Row ▶ follows the CLUTCH's solo; the loop is the kill span. -->
+                <EventPlay
+                  tick={c.replayAnchorTick}
+                  title={c.steamId
+                    ? S.fill(S.combat.watchClutchFollow, { name: c.name || c.steamId })
+                    : S.combat.watchClutch}
+                  label={c.steamId
+                    ? S.fill(S.combat.watchClutchRoundFollow, { round: c.round, name: c.name || c.steamId })
+                    : S.fill(S.combat.watchClutchRoundReplay, { round: c.round })}
+                  onclick={() => replay(c.replayAnchorTick, clutchLoop(c), c.steamId)}
+                />
+              {/if}
+            </td>
+            <td class="num">{c.round}</td>
+            <td><strong>{S.combat.clutchSize}{c.size}</strong></td>
+            <td>
+              <ProfileLink
+                steam={c.steamId}
+                name={c.name || DASH}
+                nav={spectra.navigate}
+                variant="name-link"
+                cls={clutchTeamCls(c.steamId)}
+                title={S.combat.openPlayerProfile}
+              />
+            </td>
+            <td>
+              <span class="chip status {c.won ? 'ok' : 'bad'}">
+                {c.won ? S.combat.clutchWon : S.combat.clutchLost}
+              </span>
+            </td>
+            {#if showBomb}
               <td>
-                {#if c.replayAnchorTick > 0}
-                  <!-- Row ▶ follows the CLUTCH's solo; the loop is the kill span. -->
-                  <EventPlay
-                    tick={c.replayAnchorTick}
-                    title={c.steamId
-                      ? S.fill(S.combat.watchClutchFollow, { name: c.name || c.steamId })
-                      : S.combat.watchClutch}
-                    label={c.steamId
-                      ? S.fill(S.combat.watchClutchRoundFollow, { round: c.round, name: c.name || c.steamId })
-                      : S.fill(S.combat.watchClutchRoundReplay, { round: c.round })}
-                    onclick={() => replay(c.replayAnchorTick, clutchLoop(c), c.steamId)}
-                  />
+                {#if c.bombState && c.bombState !== 'none'}
+                  <span class="chip">{S.combat.bombPrefix}{c.bombState}</span>
+                {:else}
+                  <span class="muted">{DASH}</span>
                 {/if}
               </td>
-              <td class="num">{c.round}</td>
-              <td><strong>{S.combat.clutchSize}{c.size}</strong></td>
-              <td>
-                <ProfileLink
-                  steam={c.steamId}
-                  name={c.name || DASH}
-                  nav={spectra.navigate}
-                  variant="name-link"
-                  cls={clutchTeamCls(c.steamId)}
-                  title={S.combat.openPlayerProfile}
-                />
-              </td>
-              <td>
-                <span class="chip status {c.won ? 'ok' : 'bad'}">
-                  {c.won ? S.combat.clutchWon : S.combat.clutchLost}
-                </span>
-              </td>
-              {#if showBomb}
-                <td>
-                  {#if c.bombState && c.bombState !== 'none'}
-                    <span class="chip">{S.combat.bombPrefix}{c.bombState}</span>
-                  {:else}
-                    <span class="muted">{DASH}</span>
-                  {/if}
-                </td>
-              {/if}
-              <td class="num">{c.hpLeft}</td>
-            </tr>
-          {:else}
-            <EmptyTableRow colspan={showBomb ? 7 : 6} text={clutchEmptyText} />
-          {/each}
-        </tbody>
-      </table>
-    </div>
+            {/if}
+            <td class="num">{c.hpLeft}</td>
+          </tr>
+        {:else}
+          <EmptyTableRow colspan={showBomb ? 7 : 6} text={clutchEmptyText} />
+        {/each}
+      {/snippet}
+    </DataTable>
   {/if}
 </div>
 

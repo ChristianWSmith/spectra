@@ -1,5 +1,5 @@
 <script>
-  import { Popover } from 'spectra/helpers';
+  import { KindFilter } from 'spectra/helpers';
   import { ProfileLink } from 'spectra/helpers';
   import { groupBy, openReplay, sideBySteam, plural, S } from 'spectra/helpers';
   import { matchTab } from 'spectra/helpers';
@@ -46,16 +46,8 @@
   const kindSummary = $derived(
     kindOff.length === 0 ? S.utility.allKinds : kinds.length === 0 ? S.utility.noKinds : kinds.join(', '),
   );
-  // The kind popover's open state is transient, like every popover.
-  let kindOpen = $state(false);
-  let kindAnchor = $state(null);
-  let kindTrigger = $state(null);
   function toggleKind(k) {
     update({ kindOff: kindOff.includes(k) ? kindOff.filter((x) => x !== k) : [...kindOff, k] });
-  }
-  function closeKinds() {
-    kindOpen = false;
-    kindTrigger?.focus();
   }
 
   const filtered = $derived(
@@ -129,29 +121,17 @@
 <div class="util-throwlog">
   <h2>{S.utility.throwLogHead}</h2>
   <div class="util-filters toolbar">
-    <span class="util-field util-kind-host" bind:this={kindAnchor}>
+    <span class="util-field">
       <span class="field-label">{S.utility.colKind}</span>
-      <button
-        type="button"
-        class="input multi-trigger"
-        class:multi-open={kindOpen}
-        bind:this={kindTrigger}
-        aria-haspopup="true"
-        aria-expanded={kindOpen}
-        onclick={() => (kindOpen = !kindOpen)}
-      >
-        {kindSummary}
-      </button>
-      <Popover open={kindOpen} anchor={kindAnchor} onClose={closeKinds} onOutside={() => (kindOpen = false)}>
-        <div class="util-kind-pop" role="group" aria-label={S.utility.colKind}>
-          {#each kindOptions as k (k)}
-            <label class="filt-check">
-              <input type="checkbox" checked={kinds.includes(k)} onchange={() => toggleKind(k)} />
-              {k}
-            </label>
-          {/each}
-        </div>
-      </Popover>
+      <KindFilter
+        options={kindOptions}
+        checked={kinds}
+        summary={kindSummary}
+        label={S.utility.colKind}
+        ontoggle={toggleKind}
+        hostClass="util-kind-host"
+        panelClass="util-kind-pop"
+      />
     </span>
     <label class="util-field" for="util-thrower">
       <span class="field-label">{S.utility.colThrower}</span>

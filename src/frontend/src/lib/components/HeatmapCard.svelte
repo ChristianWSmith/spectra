@@ -1,4 +1,5 @@
 <script>
+  import DataTable from './DataTable.svelte';
   import * as S from '../strings/index.js';
   import { DASH, fmt1, fmtInt, fmtMetric } from '../fmt.js';
   import { dimPres } from '../builtins/match/panelhelpers.js';
@@ -432,26 +433,24 @@
   {/if}
 
   {#if showMap && showZones && zoneRows.length && !zoneOverlay}
-    <div class="table-scroll heat-zones">
-      <table class="data-table compact heat-zone-table">
-        <thead>
+    <DataTable class="compact heat-zone-table" wrapClass="heat-zones">
+      {#snippet thead()}
+        <tr>
+          <th scope="col">{S.match.positionZone}</th>
+          <th scope="col" class="num">{S.match.positionKd}</th>
+          <th scope="col" class="num">{S.match.positionShare}</th>
+        </tr>
+      {/snippet}
+      {#snippet tbody()}
+        {#each zoneRows as z, i (i)}
           <tr>
-            <th scope="col">{S.match.positionZone}</th>
-            <th scope="col" class="num">{S.match.positionKd}</th>
-            <th scope="col" class="num">{S.match.positionShare}</th>
+            <td>{z.label || z.name}</td>
+            <td class="num">{zoneText(zoneReads && zoneReads.kd, z.label || z.name, 'float2', zoneWho)}</td>
+            <td class="num">{zoneText(zoneReads && zoneReads.share, z.label || z.name, 'percent', zoneWho)}</td>
           </tr>
-        </thead>
-        <tbody>
-          {#each zoneRows as z, i (i)}
-            <tr>
-              <td>{z.label || z.name}</td>
-              <td class="num">{zoneText(zoneReads && zoneReads.kd, z.label || z.name, 'float2', zoneWho)}</td>
-              <td class="num">{zoneText(zoneReads && zoneReads.share, z.label || z.name, 'percent', zoneWho)}</td>
-            </tr>
-          {/each}
-        </tbody>
-      </table>
-    </div>
+        {/each}
+      {/snippet}
+    </DataTable>
   {/if}
 
   {#if regionNote}

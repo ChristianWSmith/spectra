@@ -1,5 +1,5 @@
 <script>
-  import { stepActive, onListKey, scrollActive } from '../listnav.js';
+  import { stepActive, onListKey, scrollActive, popOpensAbove } from '../listnav.js';
   // Compact match selector for view headers — the Explorer's native
   // <select> ("expl-match") replacement. The trigger button shows the
   // current selection; clicking it opens a popover listing matches the
@@ -17,9 +17,6 @@
   import Popover from './Popover.svelte';
 
   let { matches = [], value = 0, onselect = () => {}, id = '', placeholder = 'Select match…' } = $props();
-
-  // The list's height budget: below this much room under the trigger, it opens above.
-  const POP_ROOM = 340;
 
   let open = $state(false);
   let query = $state('');
@@ -66,11 +63,7 @@
   }
 
   function openPop() {
-    const r = triggerEl?.getBoundingClientRect();
-    if (r) {
-      const below = window.innerHeight - r.bottom;
-      above = below < POP_ROOM && r.top > below;
-    }
+    above = popOpensAbove(triggerEl);
     open = true;
     query = '';
     // Highlight the selected match when it is INSIDE the rendered cap;

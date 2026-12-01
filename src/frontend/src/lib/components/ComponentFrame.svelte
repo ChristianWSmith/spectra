@@ -216,29 +216,14 @@
 
 <div class="cframe" bind:this={el}>
   {#if routed}
-    <p class="error" role="alert">
-      {S.fill(S.components.frameFailed, { err: routed })}
-      <button class="btn small" aria-label={S.components.frameDismiss} onclick={() => (routed = '')}>
-        <span class="codicon codicon-close"></span>
-      </button>
-    </p>
+    <ErrorBanner ondismiss={() => (routed = '')} dismissLabel={S.components.frameDismiss}>{S.fill(S.components.frameFailed, { err: routed })}</ErrorBanner>
   {/if}
   {#if dismissed}
     <!-- dismissed: the slot stays empty until a new mount -->
   {:else if missing}
-    <p class="error" role="alert">
-      {S.fill(S.components.frameMissing, { name })}
-      <button class="btn small" aria-label={S.components.frameDismiss} onclick={() => (dismissed = true)}>
-        <span class="codicon codicon-close"></span>
-      </button>
-    </p>
+    <ErrorBanner ondismiss={() => (dismissed = true)} dismissLabel={S.components.frameDismiss}>{S.fill(S.components.frameMissing, { name })}</ErrorBanner>
   {:else if loadError}
-    <p class="error" role="alert">
-      {S.fill(S.components.frameFailed, { err: loadError })}
-      <button class="btn small" aria-label={S.components.frameDismiss} onclick={() => (dismissed = true)}>
-        <span class="codicon codicon-close"></span>
-      </button>
-    </p>
+    <ErrorBanner ondismiss={() => (dismissed = true)} dismissLabel={S.components.frameDismiss}>{S.fill(S.components.frameFailed, { err: loadError })}</ErrorBanner>
   {:else if !Comp}
     <!-- Compiling: the placeholder holds the component's remembered height (its whole block, a composer's
          panels included), with the spinner over it, so the real content replaces it in the same space. -->
@@ -248,13 +233,7 @@
       <svelte:boundary>
         <Comp {...props} {spectra} context={ctx} />
         {#snippet failed(error, reset)}
-          <p class="error" role="alert">
-            {S.fill(S.components.frameFailed, { err: errText(error) })}
-            <button class="btn small" onclick={reset}>{S.components.frameRetry}</button>
-            <button class="btn small" aria-label={S.components.frameDismiss} onclick={() => (dismissed = true)}>
-              <span class="codicon codicon-close"></span>
-            </button>
-          </p>
+          <ErrorBanner onretry={reset} retryLabel={S.components.frameRetry} ondismiss={() => (dismissed = true)} dismissLabel={S.components.frameDismiss}>{S.fill(S.components.frameFailed, { err: errText(error) })}</ErrorBanner>
         {/snippet}
       </svelte:boundary>
     </LoadBox>

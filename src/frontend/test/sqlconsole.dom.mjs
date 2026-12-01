@@ -226,7 +226,8 @@ svelteCompile(readFileSync('src/lib/components/LoadBox.svelte', 'utf8').replace(
 // The expand state the cards share (a runes module), compiled beside the view.
 writeFileSync(join(dir, 'expandable.svelte.js'), compileModule(readFileSync('src/lib/expandable.svelte.js', 'utf8').replace("from './strings/index.js'", `from '${fileURL('src/lib/strings/index.js')}'`), { filename: 'expandable.svelte.js', generate: 'client' }).js.code);
 sqlSrc = sqlSrc.replace("from '../expandable.svelte.js'", `from '${fileURL(join(dir, 'expandable.svelte.js'))}'`);
-sqlSrc = sqlSrc.replace("from '../loadstate.svelte.js'", `from '${fileURL(join(dir, 'loadstate.svelte.js'))}'`).replace("from '../components/LoadBox.svelte'", "from './loadbox.js'");
+sqlSrc = sqlSrc.replace("from '../loadstate.svelte.js'", `from '${fileURL(join(dir, 'loadstate.svelte.js'))}'`).replace("from '../components/LoadBox.svelte'", "from './loadbox.js'").replace("from '../components/DataTable.svelte'", "from './datatable.js'");
+svelteCompile(readFileSync('src/lib/components/DataTable.svelte', 'utf8'), 'DataTable.svelte', join(dir, 'datatable.js'));
 svelteCompile(sqlSrc, 'SqlConsole.svelte', join(dir, 'sqlconsole-bundle.js'));
 
 const { mount, unmount } = await import('svelte');
