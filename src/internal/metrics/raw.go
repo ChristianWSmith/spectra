@@ -33,15 +33,43 @@ const (
 // by them. Making them storable is a later change.
 var allRawBinds = map[string]bool{rawBindMatch: true, rawBindSteam: true, rawBindRound: true}
 
+// The live-scope binds (LAZY-METRICS-PLAN phase 4). A profile statement that
+// binds them is a live-scope metric: it is computed on read, one unit per
+// (player, window, map, side, baseline), and it is never swept. Only the
+// engine's own gate accepts them (engineRawBinds); a save does not (allRawBinds
+// stays as it was), so no user metric can become a live-scope metric.
+const (
+	rawBindWindow   = ":window"
+	rawBindMap      = ":map"
+	rawBindSide     = ":side"
+	rawBindBaseline = ":baseline"
+)
+
+// engineRawBinds is what the engine's own paths gate against: the stored
+// scope binds plus the live-scope binds. A live bind is accepted only by
+// checkRawShape's live rule, and a run supplies it only for a live scope.
+var engineRawBinds = map[string]bool{
+	rawBindMatch: true, rawBindSteam: true, rawBindRound: true,
+	rawBindWindow: true, rawBindMap: true, rawBindSide: true, rawBindBaseline: true,
+}
+
+// usesLiveBinds reports whether a statement binds any live-scope bind.
+func usesLiveBinds(used map[string]bool) bool {
+	return used[rawBindWindow] || used[rawBindMap] || used[rawBindSide] || used[rawBindBaseline]
+}
+
 // checkRawShape enforces the scope shapes a raw metric may take: none
 // (library-wide), :match_id, :steam_id, or :match_id with :round (round
-// grain). Anything else cannot be stored under a scope.
+// grain), and for live scope, :steam_id with the live binds and no match or
+// round. Anything else cannot be stored under a scope.
 func checkRawShape(binds []string) error {
 	used := map[string]bool{}
 	for _, b := range binds {
 		used[b] = true
 	}
 	switch {
+	case usesLiveBinds(used) && (!used[rawBindSteam] || used[rawBindMatch] || used[rawBindRound]):
+		return errors.New("a live metric reads :steam_id with its window binds, and can't also bind :match_id or :round")
 	case used[rawBindSteam] && (used[rawBindMatch] || used[rawBindRound]):
 		return errors.New("a metric that reads :steam_id is career-scoped and can't also bind :match_id or :round")
 	case used[rawBindRound] && !used[rawBindMatch]:
@@ -51,7 +79,8 @@ func checkRawShape(binds []string) error {
 }
 
 // rawSuppliedFor is what a run with this scope supplies: the binds it
-// carries. A bind outside this set is refused by GateSQL, never NULL.
+// carries. A bind outside this set is refused by GateSQL, never NULL. A live
+// bind is supplied by its scope value.
 func rawSuppliedFor(scope store.RawScope) map[string]bool {
 	supplied := map[string]bool{}
 	switch {
@@ -62,6 +91,20 @@ func rawSuppliedFor(scope store.RawScope) map[string]bool {
 		supplied[rawBindRound] = true
 	case scope.MatchID > 0:
 		supplied[rawBindMatch] = true
+	}
+	// A live bind is supplied when the scope carries its value. A statement
+	// reads only the live binds it names, and a unit carries only those.
+	if scope.Window != "" {
+		supplied[rawBindWindow] = true
+	}
+	if scope.Map != "" {
+		supplied[rawBindMap] = true
+	}
+	if scope.Side != "" {
+		supplied[rawBindSide] = true
+	}
+	if scope.Baseline != "" {
+		supplied[rawBindBaseline] = true
 	}
 	return supplied
 }
@@ -158,6 +201,11 @@ func RawScopes(st *store.Store, binds []string) ([]store.RawScope, error) {
 	for _, b := range binds {
 		used[b] = true
 	}
+	// A live-scope metric has no swept units: its units are the windows a
+	// read asks for, so it must not fall through to the library-wide unit.
+	if usesLiveBinds(used) {
+		return nil, nil
+	}
 	switch {
 	case used[rawBindSteam]:
 		ids, err := st.ReadyHumanSteamIDs()
@@ -218,6 +266,14 @@ func RunRaw(ctx context.Context, st *store.Store, metricID int64, version, ruleV
 			args = append(args, sql.Named("steam_id", scope.SteamID))
 		case rawBindRound:
 			args = append(args, sql.Named("round", int64(scope.Round)))
+		case rawBindWindow:
+			args = append(args, sql.Named("window", scope.Window))
+		case rawBindMap:
+			args = append(args, sql.Named("map", scope.Map))
+		case rawBindSide:
+			args = append(args, sql.Named("side", scope.Side))
+		case rawBindBaseline:
+			args = append(args, sql.Named("baseline", scope.Baseline))
 		}
 	}
 	res, err := st.QueryMetric(ctx, rewriteRawRefs(expr, g, ruleVersion), args)
@@ -316,7 +372,7 @@ func rawKeyText(v any) string {
 // replaces only its own unit's rows). A gate or scope-read error means the
 // metric cannot run at all, so the caller fails it as a whole.
 func SweepUnits(st *store.Store, m models.MetricRow, ruleVersion int) ([]store.RawScope, error) {
-	g, perr, err := GateSQL(m.RunExpr, rawExists(st), allRawBinds)
+	g, perr, err := GateSQL(m.RunExpr, rawExists(st), engineRawBinds)
 	if err != nil {
 		return nil, err
 	}

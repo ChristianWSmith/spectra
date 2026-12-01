@@ -594,10 +594,20 @@ CREATE TABLE IF NOT EXISTS metric_values (
 	-- every sugar row. A run replaces the rows carrying its own tags.
 	scope_steam_id  TEXT    NOT NULL DEFAULT '',
 	scope_round     INTEGER NOT NULL DEFAULT 0,
+	-- Live-scope tags (LAZY-METRICS-PLAN phase 4): the window, map, side and
+	-- baseline a profile statement was run under. '' when the statement uses
+	-- none of those binds, so every other row keeps '' in all four.
+	-- scope_window is 'all' or a decimal N; scope_map is 'all' or a map name;
+	-- scope_side is 'all', 't' or 'ct'; scope_baseline is all_other, previous,
+	-- same_map or none.
+	scope_window    TEXT    NOT NULL DEFAULT '',
+	scope_map       TEXT    NOT NULL DEFAULT '',
+	scope_side      TEXT    NOT NULL DEFAULT '',
+	scope_baseline  TEXT    NOT NULL DEFAULT '',
 	-- Raw-SQL result columns other than subject_key, dim and value, as one
 	-- JSON object. Opaque to the engine. '' for every sugar row.
 	row_json        TEXT    NOT NULL DEFAULT '',
-	PRIMARY KEY (metric_id, match_id, subject_key, dim, scope_steam_id, scope_round),
+	PRIMARY KEY (metric_id, match_id, subject_key, dim, scope_steam_id, scope_round, scope_window, scope_map, scope_side, scope_baseline),
 	CHECK (match_id >= 0)
 );
 
@@ -612,10 +622,14 @@ CREATE TABLE IF NOT EXISTS metric_runs (
 	match_id       INTEGER NOT NULL DEFAULT 0,
 	scope_steam_id TEXT    NOT NULL DEFAULT '',
 	scope_round    INTEGER NOT NULL DEFAULT 0,
+	scope_window   TEXT    NOT NULL DEFAULT '',
+	scope_map      TEXT    NOT NULL DEFAULT '',
+	scope_side     TEXT    NOT NULL DEFAULT '',
+	scope_baseline TEXT    NOT NULL DEFAULT '',
 	metric_version INTEGER NOT NULL DEFAULT 0,
 	rule_version   INTEGER NOT NULL DEFAULT 0,
 	computed_at    DATETIME,
-	PRIMARY KEY (metric_id, match_id, scope_steam_id, scope_round)
+	PRIMARY KEY (metric_id, match_id, scope_steam_id, scope_round, scope_window, scope_map, scope_side, scope_baseline)
 );
 
 -- Metric→metric dependencies (owner ruling 6): extracted from expr at save
@@ -1690,6 +1704,15 @@ INSERT OR IGNORE INTO metrics (name, title, short_name, expr, format, doc, origi
  'Formula: mean round_economy equipment of that team''s side in each buy class, dim = class, addressed per team, over the joined sources — NULL with none.',
  'builtin', CURRENT_TIMESTAMP),
 ('career_win_pct', 'Win %', '', '{{CAREER_HEAD}}1.0 * {{SUM_STORED:match_won}} / NULLIF((SELECT COUNT(*) FROM metric(''match_won'')), 0) AS value {{EXISTS_STORED:match_won}}', 'percent', 'Formula: sum(won) / count(matches) — match wins ÷ matches played over a career, addressed per player (no partition) — a percent; ties count as no wins.', 'builtin', CURRENT_TIMESTAMP);
+
+-- The profile window as a metric (LAZY-METRICS-PLAN phase 4, step 2): the same
+-- statement as profileLiveWindowSQL (metrics/profile_live.go), keyed by
+-- :steam_id, :window, :map and :side. Its rows carry those binds as scope tags,
+-- so each window is its own unit. Never swept: it computes on read.
+INSERT OR IGNORE INTO metrics (name, title, short_name, expr, format, doc, origin, created_at) VALUES
+('profile_window_winrate', 'Profile window matches and win rate', '',
+ 'WITH mine AS (SELECT ps.match_id AS match_id, ps.won AS won, ROW_NUMBER() OVER (ORDER BY (m.patch_version = 0) DESC, m.patch_version DESC, m.extracted_at DESC, m.id DESC) AS rn FROM player_stats ps JOIN matches m ON m.id = ps.match_id WHERE ps.steam_id = :steam_id AND (:map = ''all'' OR m.map = :map) AND (:side = ''all'' OR ps.side = :side)) SELECT :steam_id AS subject_key, ''matches'' AS dim, 1.0 * COUNT(*) AS value FROM mine WHERE rn <= CASE WHEN :window = ''all'' THEN 2147483647 ELSE CAST(:window AS INTEGER) END UNION ALL SELECT :steam_id, ''win_rate'', 1.0 * SUM(won) / NULLIF(COUNT(*), 0) FROM mine WHERE rn <= CASE WHEN :window = ''all'' THEN 2147483647 ELSE CAST(:window AS INTEGER) END',
+ 'auto', 'The selected profile window: dim matches is the number of the player''s most recent matches in the window (after the map and side filters); dim win_rate is their win fraction (NULL with no matches). Ranking matches profileLiveWindowSQL: patch known descending, unknown patches first, then extracted_at and id descending.', 'builtin', CURRENT_TIMESTAMP);
 
 -- Identity addendum (metrics expansion §6.4/§8 M1 identity row,
 -- 2026-11-17): FIVE match-subject builtins whose value is a KEY — the
