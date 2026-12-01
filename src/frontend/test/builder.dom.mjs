@@ -1605,13 +1605,14 @@ console.log('I. compute-state surface: list chips, editor card, k/N progress, dr
       b.textContent.includes('Preview'),
     );
 
-  // Every list item wears its state chip (the scripted states: 2
-  // behind, 3 failed, 4 processing — and 1 fresh, checked in E).
+  // A list item wears its state chip, except behind, processing and no-data
+  // (owner ruling, lazy metrics: no chip). The scripted states: 2 behind,
+  // 3 failed, 4 processing.
   {
     const chip = chipOf('adr_avg');
     check(
-      'list item: behind renders the idle chip',
-      !!chip && chip.classList.contains('idle') && chip.textContent.trim() === 'behind',
+      'list item: behind draws no chip',
+      !chip,
       chip ? `${chip.className} "${chip.textContent.trim()}"` : 'no chip',
     );
   }
@@ -1629,8 +1630,8 @@ console.log('I. compute-state surface: list chips, editor card, k/N progress, dr
   {
     const chip = chipOf('plug_stat');
     check(
-      'list item: processing renders the busy chip',
-      !!chip && chip.classList.contains('busy') && chip.textContent.includes('processing'),
+      'list item: processing draws no chip',
+      !chip,
       chip ? `${chip.className} "${chip.textContent.trim()}"` : 'no chip',
     );
   }
@@ -1641,8 +1642,8 @@ console.log('I. compute-state surface: list chips, editor card, k/N progress, dr
   {
     const chip = editorPanel()?.querySelector('.chip.status');
     check(
-      'editor card: the loaded metric shows its state chip (behind)',
-      !!chip && chip.classList.contains('idle') && chip.textContent.trim() === 'behind',
+      'editor card: the loaded behind metric draws no state chip',
+      !chip,
       chip ? `${chip.className} "${chip.textContent.trim()}"` : 'no chip',
     );
     check(
@@ -1676,12 +1677,8 @@ console.log('I. compute-state surface: list chips, editor card, k/N progress, dr
     );
     const chip = chipOf('adr_avg');
     check(
-      'list item: the same metric quantifies with the inline k/N bar',
-      !!chip &&
-        chip.classList.contains('busy') &&
-        chip.textContent.includes('processing') &&
-        !!chip.querySelector('.chip-bar') &&
-        chip.textContent.includes('40%'),
+      'list item: the processing metric draws no inline chip (the editor block carries the k/N)',
+      !chip,
       chip ? chip.textContent.replace(/\s+/g, ' ') : 'no chip',
     );
   }
@@ -1695,10 +1692,8 @@ console.log('I. compute-state surface: list chips, editor card, k/N progress, dr
     check('metric-done refetches GetMetricComputeState', stateReads > before, `${before} -> ${stateReads}`);
     const chip = editorPanel()?.querySelector('.chip.status');
     check(
-      'the feed cleared: the editor is back to the refetched behind chip',
-      !editorPanel()?.querySelector('.bld-card-prog') &&
-        !!chip &&
-        chip.classList.contains('idle'),
+      'the feed cleared: the editor is back to the refetched behind state, which draws no chip',
+      !editorPanel()?.querySelector('.bld-card-prog') && !chip,
       chip ? `${chip.className} "${chip.textContent.trim()}"` : 'no chip',
     );
   }
@@ -1800,8 +1795,8 @@ console.log('K. the Type group offers Identity: an identity metric is selectable
     );
     const idChip = rowNamed(r, 'match_top_fragger')?.querySelector('.bld-row-sub .chip.status');
     check(
-      'the identity row renders the established five-state chip (behind — the library word, labelled any match behind)',
-      !!idChip && (idChip.getAttribute('title') || '') === 'behind for any match — a match needs a recompute',
+      'the identity row draws no state chip for behind (owner ruling, lazy metrics)',
+      !idChip,
       idChip ? `class=${idChip.className} title=${idChip.getAttribute('title')}` : 'no status chip',
     );
     click(rowNamed(r, 'match_top_fragger')?.querySelector('button.bld-row-main'));

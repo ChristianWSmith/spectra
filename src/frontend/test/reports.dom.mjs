@@ -21,12 +21,13 @@ import './compile-worker-node.mjs';
 //      · match #id" and the displayed rows ride the file — never "group
 //      by …", never a `· N ms` timing line, never a stamp;
 //   D. the field offers only the stats you do not hold (no duplicate
-//      can form), a non-fresh stat renders its STATE chip in its
-//      readout line and an honest "value not computed — <state>" line
-//      in the saved file (no table, no fabricated number), and the
-//      chip's ✕ removes it;
-//   E. the live feed flips a picked stat to processing and metric-done
-//      refetches the stored rows (the cache flushed);
+//      can form), a non-fresh stat renders the plain dash in its
+//      readout line (only a failed stat draws its chip) and an honest
+//      "value not computed — <state>" line in the saved file (no table,
+//      no fabricated number), and the chip's ✕ removes it;
+//   E. the live feed does not draw a busy chip on a picked stat that
+//      has stored rows, and metric-done refetches the stored rows (the
+//      cache flushed);
 //   F. the no-version pin over every rendered metric output (the
 //      readout chips/lines AND the saved file);
 //   G. the field follows the match ORDER pref
@@ -389,8 +390,8 @@ console.log('D. the field offers only the free stats; a non-fresh stat renders i
   const line = readout(r, 'Behind stat');
   const chip = line && line.querySelector('.chip.status');
   check(
-    'the behind stat shows the idle chip, never a row count',
-    !!chip && chip.classList.contains('idle') && chip.textContent.trim() === 'behind',
+    'the behind stat draws no chip: the readout line is the plain dash, never a row count (owner ruling)',
+    !!line && !chip && line.textContent.replace(/\s+/g, ' ').includes('—'),
     line ? line.textContent.replace(/\s+/g, ' ') : 'no readout line',
   );
   const dl = await saveReport(r);
@@ -420,11 +421,11 @@ console.log('E. the live feed flips to processing; metric-done refetches the sto
   const line = readout(r, 'Match stat');
   fire('spectra:metric-progress', { metricId: 1, stage: 'compute', done: 2, total: 5 });
   await sleep(60);
-  const chip = line.querySelector('.chip.status');
+  const busy = line.querySelector('.chip.status.busy');
+  const rowsChip = [...line.querySelectorAll('.chip')].find((c) => /rows$/.test(c.textContent.trim()));
   check(
-    'metric-progress flips the picked stat to the busy chip with its k/N bar',
-    !!chip && chip.classList.contains('busy') && chip.textContent.includes('processing') &&
-      !!chip.querySelector('.chip-bar'),
+    'metric-progress draws no busy chip: the picked stat keeps its stored row count (owner ruling)',
+    !busy && !!rowsChip,
     line.textContent.replace(/\s+/g, ' '),
   );
   const before = storedCalls.length;
@@ -749,7 +750,7 @@ console.log('H. the player picker statline composes per half — every half is a
     kda2 ? kda2.textContent : 'no triple cell',
   );
   check(
-    'the dash half carries the no-data copy in the title (the state lives in the tooltip, never a chip in a compound cell)',
+    'the dash half carries the no-data copy in the title (never a chip in a compound cell)',
     kda2?.getAttribute('title') === 'no data for this player',
     kda2?.getAttribute('title') ?? '',
   );
@@ -786,10 +787,10 @@ console.log('H. the player picker statline composes per half — every half is a
   const r7 = await mountReports();
   const kda4 = await openTriple(r7);
   check(
-    'a BEHIND K seed renders the state word in the title and a dash — never the raw 20',
+    'a BEHIND K seed renders a dash — never the raw 20, and no state chip',
     !!kda4 &&
       kda4.textContent.startsWith('—/') &&
-      kda4.getAttribute('title') === 'value not available yet — recompute pending',
+      !kda4.querySelector('.chip.status'),
     kda4 ? `${kda4.textContent} title=${kda4.getAttribute('title')}` : 'no triple cell',
   );
 }

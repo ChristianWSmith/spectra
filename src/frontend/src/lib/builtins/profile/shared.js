@@ -2,8 +2,8 @@
 // shared.js — the presentation rules the Profile panels share. A panel reads
 // its values through `spectra.metric()` (a MetricRead: state, value, rows),
 // and this module maps one read onto what a cell shows: a value, the honest
-// dash, or a state chip. NULL is a dash, never a zero (owner ruling 23); a
-// live sweep on a metric shows as processing (lib/metricstate.js precedence).
+// dash, or a state chip. NULL is a dash, never a zero (owner ruling 23); only
+// a failed metric draws a chip (lib/metricstate.js: processing and behind show the dash).
 
 // defaultCardDefs: the profile-scope metric definitions of the default selection
 // (DEFAULT_CARDS.profile), in the default sequence. The Career cards and their
@@ -56,17 +56,15 @@ export function percentCell(def, read, progress) {
   return def?.format === 'percent' && pres.kind === 'value' ? { ...pres, value: pres.value * 100 } : pres;
 }
 
-// emptyChip: a table with no rows shows the chip of the winning live state
-// across its own metrics (processing, then failed, then behind). Null keeps
-// the up-to-date empty text. `defs` and `reads` are Maps by metric name.
+// emptyChip: a table with no rows shows the chip of a failed metric across its
+// own metrics. Only failed draws a chip; null keeps the empty text (a processing
+// or behind table shows it too). `defs` and `reads` are Maps by metric name.
 export function emptyChip(defs, reads, progress, names) {
-  for (const state of ['processing', 'failed', 'behind']) {
-    for (const n of names) {
-      const def = defs.get(n);
-      const read = reads.get(n);
-      if (!def && !read) continue;
-      if (liveState(def, read, progress) === state) return { state, def, read };
-    }
+  for (const n of names) {
+    const def = defs.get(n);
+    const read = reads.get(n);
+    if (!def && !read) continue;
+    if (liveState(def, read, progress) === 'failed') return { state: 'failed', def, read };
   }
   return null;
 }

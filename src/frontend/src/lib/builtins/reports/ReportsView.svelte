@@ -1,5 +1,5 @@
 <script>
-  import { indexBy, groupBy, compareAsc, latestOnly, whileCurrent, listReportTemplates, listPlayers, getRounds, listMetrics, getMetricComputeState, errText, getScoreboard, getMetricValuesForMatch, renderReport, getPlayerRefs, listedPlayers, seed, remember, S, inSequence, composedSequence, rawItems, isRawId, metricPresentation, metricStateTitle, liveMetricState, liveMetrics } from 'spectra/helpers';
+  import { indexBy, groupBy, compareAsc, latestOnly, whileCurrent, listReportTemplates, listPlayers, getRounds, listMetrics, getMetricComputeState, errText, getScoreboard, getMetricValuesForMatch, renderReport, getPlayerRefs, listedPlayers, seed, remember, S, inSequence, composedSequence, rawItems, isRawId, metricPresentation, metricStateWord, metricStateTitle, liveMetricState, liveMetrics } from 'spectra/helpers';
   import { EmptyNote } from 'spectra/helpers';
   import { DASH } from 'spectra/helpers';
   import { ErrorBanner } from 'spectra/helpers';
@@ -350,7 +350,9 @@
     const key = Number(id);
     const st = liveMetricState(sweep.progress, m.metricStates, key);
     const row = a.rows && a.rows.length ? a.rows[0] : null;
-    return metricPresentation(st, row, a.unitHasRows);
+    // word: the five-state word, which the export line names (a behind or
+    // processing entry is text there, never a chip).
+    return { ...metricPresentation(st, row, a.unitHasRows), word: metricStateWord(st, row, a.unitHasRows) };
   }
 
   function appendixChip(id) {
@@ -358,9 +360,10 @@
     if (!pres) return null;
     if (pres.kind === 'raw') return { kind: 'recorded' };
     if (pres.kind === 'value') return { kind: 'rows', n: appendix[id].rows.length };
-    const state = pres.kind === 'nodata' ? 'no-data' : pres.state;
+    // Only a failed entry draws a chip; no data is the plain dash.
+    if (pres.kind === 'nodata') return { kind: 'dash' };
     const st = m.metricStates.get(id);
-    return { kind: 'state', state, title: metricStateTitle(state, st && st.error) };
+    return { kind: 'state', state: pres.state, title: metricStateTitle(pres.state, st && st.error) };
   }
 
   // The appendix entries the export walks, in the composed sequence's order.
@@ -396,7 +399,7 @@
             : S.reports.unitPerPlayer;
       return S.fill(S.reports.rowsMatch, { unit, n: a.rows.length, id: matchId });
     }
-    const word = pres && pres.kind === 'chip' ? pres.state : 'no-data';
+    const word = pres && pres.word ? pres.word : 'no-data';
     return S.fill(S.reports.valueNotComputed, { word });
   }
 
@@ -565,6 +568,8 @@
           {@const chip = appendixChip(x.id)}
           {#if chip && chip.kind === 'rows'}
             <span class="chip">{chip.n}{S.reports.rowsSuffix}</span>
+          {:else if chip && chip.kind === 'dash'}
+            {DASH}
           {:else if chip}
             <StatusChip status={chip.state} title={chip.title} {...sweep.chip(x)} />
           {/if}

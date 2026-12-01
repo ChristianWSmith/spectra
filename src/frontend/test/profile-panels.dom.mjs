@@ -530,7 +530,7 @@ const cardsOf = (root) => [...root.querySelectorAll('.stat-cell')].map((c) => [t
 
 script();
 
-console.log('A. summary cells (P1): eight cells, the ADR sigma and spread on the ADR card, values, sample lines, all time, a behind chip');
+console.log('A. summary cells (P1): eight cells, the ADR sigma and spread on the ADR card, values, sample lines, all time, a behind dash');
 {
   const m = await mountComponent(panels['profile-career'], ctx(A));
   const cells = [...m.target.querySelectorAll('.stat-cell')];
@@ -538,10 +538,10 @@ console.log('A. summary cells (P1): eight cells, the ADR sigma and spread on the
   const samples = cells.map((c) => text(c.querySelector('.prof-sample')));
   check('eight P1 cards: KPR, DPR, K/D, ADR (with its spread), win, KAST, opening, clutch', cells.length === 8, JSON.stringify(cells.map(text)));
   check('KPR and DPR are separate cards, one value each', values[0] === '0.75' && values[1] === '0.62', values.slice(0, 2).join(' | '));
-  check('K/D is its own card: the behind K/D is a chip', !!cells[2].querySelector('.chip.status') && text(cells[2].querySelector('.chip.status')) === 'behind', values[2]);
+  check('K/D is its own card: the behind K/D is the dash, no chip (owner ruling)', !cells[2].querySelector('.chip.status') && values[2] === '—', values[2]);
   check('the card is titled with the metric name only', text(cells[3].querySelector('.field-label')) === 'ADR', text(cells[3].querySelector('.field-label')));
   check('ADR shows its value, the sigma symbol, then the sigma value, then the spread share on the same card', values[3] === '37.2 σ 2.5 / 12.5%', values[3]);
-  check('the behind chip carries the design copy as the cell title', cells[2].getAttribute('title') === 'value not available yet — recompute pending', cells[2].getAttribute('title') || '');
+  check('the behind dash carries the no-data copy as the cell title', cells[2].getAttribute('title') === 'no data for this player', cells[2].getAttribute('title') || '');
   check('Win % renders the stored fraction as a percent, with no wins count (rates only)', values[4] === '50%' && !samples[4], values[4] + ' | ' + samples[4]);
   check('KAST renders its percent; the match count is not repeated on the tile (PF-07)', values[5] === '70%' && !samples[5], values[5] + ' | ' + samples[5]);
   check('no match count in the grid header (R1: a count is not shown)', !m.target.querySelector('.prof-grid-sample'), text(m.target.querySelector('.prof-grid-sample')));
