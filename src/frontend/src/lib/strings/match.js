@@ -169,6 +169,10 @@ export const match = {
   scoreTeamKills: 'Team kills',
   scoreAssistRounds: 'Assist rounds',
   scoreUntradedDeaths: 'Untraded deaths',
+  scoreDamageTaken: 'Damage taken',
+  scoreMoneySpent: 'Money spent',
+  scoreBombPlants: 'Plants',
+  scoreBombDefuses: 'Defuses',
   // The Aim tab (M11, DESIGN 6.13): the table's headings.
   aimHeading: 'Aim',
   aimEngagements: 'Engagements',
