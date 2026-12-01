@@ -51,9 +51,21 @@
     // 'text' renders text(item); 'player' renders the one player row
     // (name · matches · ADR) every player suggestion shows.
     kind = 'text',
+    // The filter: what the user typed. Only typing sets it.
     value = $bindable(''),
+    // null → the box shows its typed filter (the free-text search). A
+    // string → the box shows that text (a selected value, e.g. the
+    // picked metric's label) while nothing is typed; typing replaces it
+    // with the filter, and any dismissal (pick, Esc, focus leaving)
+    // drops the filter back to the shown value.
+    display = null,
     onselect = () => {},
   } = $props();
+
+  // Whether the user is typing in this box (a display box shows its
+  // value until then).
+  let typing = $state(false);
+  const shownText = $derived(display == null || typing ? value : display);
 
   const listId = $derived(id ? `${id}-list` : 'sg-list');
 
@@ -120,6 +132,10 @@
   function dismiss() {
     open = false;
     active = 0;
+    if (display != null) {
+      typing = false;
+      value = '';
+    }
   }
 
   function pick(item) {
@@ -167,8 +183,12 @@
     aria-controls={shown ? listId : null}
     aria-activedescendant={shown ? activeId : null}
     aria-autocomplete="list"
-    bind:value
-    oninput={() => (open = true)}
+    value={shownText}
+    oninput={(e) => {
+      value = e.currentTarget.value;
+      typing = true;
+      open = true;
+    }}
     onfocus={() => (open = true)}
     onkeydown={onKey}
     onfocusout={onFocusOut}
