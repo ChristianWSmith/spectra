@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/ChristianWSmith/spectra/internal/metrics"
 	"github.com/ChristianWSmith/spectra/internal/models"
@@ -66,19 +65,6 @@ func storedRows(t *testing.T, st *store.Store, metricID int64) int {
 	}
 	n, _ := res.Rows[0][0].(int64)
 	return int(n)
-}
-
-// waitFor polls cond until it holds or the timeout expires.
-func waitFor(t *testing.T, what string, cond func() bool) {
-	t.Helper()
-	deadline := time.Now().Add(15 * time.Second)
-	for time.Now().Before(deadline) {
-		if cond() {
-			return
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
-	t.Fatalf("timed out waiting for %s", what)
 }
 
 // TestBehindPredicateCycle is the behind-predicate PAIR (design §4,

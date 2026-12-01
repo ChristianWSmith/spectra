@@ -2,12 +2,10 @@ package main
 
 import (
 	"strconv"
-	"strings"
 	"testing"
 	"time"
 
 	"github.com/ChristianWSmith/spectra/internal/models"
-	"github.com/ChristianWSmith/spectra/internal/store"
 )
 
 // saveImportedMatch stores one more ready match the way an import does: the
@@ -75,23 +73,6 @@ func TestImportLeavesFirstMatchFresh(t *testing.T) {
 			t.Errorf("metric %q: first match was fresh, now %q", metricsByID[s.MetricID], s.State)
 		}
 	}
-}
-
-// matchScopedMetricIDs returns the metrics whose expression binds :match_id and
-// no other unit (the per-match units the match-scope read answers for).
-func matchScopedMetricIDs(t *testing.T, st *store.Store) map[int64]bool {
-	t.Helper()
-	list, err := st.ListMetrics()
-	if err != nil {
-		t.Fatalf("ListMetrics: %v", err)
-	}
-	out := map[int64]bool{}
-	for _, m := range list {
-		if strings.Contains(m.Expr, ":match_id") && !strings.Contains(m.Expr, ":steam_id") && !strings.Contains(m.Expr, ":round") {
-			out[m.ID] = true
-		}
-	}
-	return out
 }
 
 func scopedStatesOf(t *testing.T, svc *MetricsService, scope, id string) []MetricComputeState {

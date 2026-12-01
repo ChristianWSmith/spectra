@@ -83,7 +83,6 @@ type MetricsService struct {
 	st  *store.Store
 	app *application.App
 
-	mu sync.Mutex
 	// runsMu guards the run registry (CancelMetric / ListRunningMetrics).
 	// Its own lock: never held across a statement.
 	runsMu sync.Mutex

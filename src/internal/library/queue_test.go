@@ -784,10 +784,10 @@ func TestImportEmitsBoundaryStages(t *testing.T) {
 	}
 	parseAt, buildAt, storeAt := idx(models.StageParse), idx(models.StageBuild), idx(models.StageStore)
 	waitAt, analyzeAt := idx(models.StageAnalyzeWait), idx(models.StageAnalyze)
-	if parseAt < 0 || buildAt < 0 || storeAt < 0 || !(parseAt < buildAt && buildAt < storeAt) {
+	if parseAt < 0 || buildAt < 0 || storeAt < 0 || (parseAt >= buildAt || buildAt >= storeAt) {
 		t.Errorf("stage order = %v; want parse, then build, then store", stages)
 	}
-	if waitAt < 0 || analyzeAt < 0 || !(waitAt < analyzeAt) {
+	if waitAt < 0 || analyzeAt < 0 || waitAt >= analyzeAt {
 		t.Errorf("stage order = %v; want analyze_wait before analyze", stages)
 	}
 }
