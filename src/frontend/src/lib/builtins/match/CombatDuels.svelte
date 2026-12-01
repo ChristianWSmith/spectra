@@ -116,27 +116,32 @@
             {/each}
           </tr>
         </thead>
-        <tbody>
-          {#each data.players as p (p.steam)}
-            <tr>
-              <td class="name-cell">
-                {#if isSteam(p.steam)}
-                  <ProfileLink steam={p.steam} name={p.name} nav={spectra.navigate} variant="name-link" />
-                {:else}
-                  {p.name}
-                {/if}
-              </td>
-              {#each RATES as c (c.metric)}
-                {@const u = data.rateUnits.get(c.metric)}
-                <MetricTd pres={matchPres(u, p.steam)} format={(v) => fmtMetric(v, 'percent')} words={STATE_WORD} title={u.error} />
-              {/each}
-              {#each SIDES as s (s.key)}
-                <MetricTd cls={sideClassOf(s.key)} pres={dimPres(data.sideUnits.get(SIDE_METRICS[0]), p.steam, s.key)} format={(v) => fmtMetric(v, 'int')} words={STATE_WORD} title={data.sideUnits.get(SIDE_METRICS[0]).error} />
-                <MetricTd cls={sideClassOf(s.key)} pres={dimPres(data.sideUnits.get(SIDE_METRICS[1]), p.steam, s.key)} format={(v) => fmtMetric(v, 'int')} words={STATE_WORD} title={data.sideUnits.get(SIDE_METRICS[1]).error} />
-              {/each}
+        {#each blocks as b (b.side)}
+          <tbody class="team-block">
+            <tr class="team-head">
+              <th class={teamClass(b.side)} colspan={1 + RATES.length + SIDES.length * 2} scope="colgroup">{b.side === '' ? S.match.rosterOther : teamOf(b.side)}</th>
             </tr>
-          {/each}
-        </tbody>
+            {#each b.rows as p (p.steam)}
+              <tr>
+                <td class="name-cell {teamClass(p.side)}">
+                  {#if isSteam(p.steam)}
+                    <ProfileLink steam={p.steam} name={p.name} nav={spectra.navigate} variant="name-link" cls={teamClass(p.side)} />
+                  {:else}
+                    {p.name}
+                  {/if}
+                </td>
+                {#each RATES as c (c.metric)}
+                  {@const u = data.rateUnits.get(c.metric)}
+                  <MetricTd pres={matchPres(u, p.steam)} format={(v) => fmtMetric(v, 'percent')} words={STATE_WORD} title={u.error} />
+                {/each}
+                {#each SIDES as s (s.key)}
+                  <MetricTd cls={sideClassOf(s.key)} pres={dimPres(data.sideUnits.get(SIDE_METRICS[0]), p.steam, s.key)} format={(v) => fmtMetric(v, 'int')} words={STATE_WORD} title={data.sideUnits.get(SIDE_METRICS[0]).error} />
+                  <MetricTd cls={sideClassOf(s.key)} pres={dimPres(data.sideUnits.get(SIDE_METRICS[1]), p.steam, s.key)} format={(v) => fmtMetric(v, 'int')} words={STATE_WORD} title={data.sideUnits.get(SIDE_METRICS[1]).error} />
+                {/each}
+              </tr>
+            {/each}
+          </tbody>
+        {/each}
       </table>
     </div>
   {/if}
@@ -223,6 +228,14 @@
   .duel-matrix tfoot th,
   .duel-matrix tfoot td {
     border-top: 1px solid var(--border, currentColor);
+  }
+  .openings-table tbody.team-block + tbody.team-block td {
+    border-top: 1px solid var(--border, currentColor);
+  }
+  .openings-table tr.team-head th {
+    text-align: left;
+    font-weight: 600;
+    padding-top: 0.6rem;
   }
   .duel-matrix td.diag {
     background: transparent;

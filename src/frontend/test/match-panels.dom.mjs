@@ -1175,8 +1175,17 @@ check('openings: one row per human player (CT, T, no side), the stored rates, th
 check('openings: no footer row (the team opening kills are not shown)',
   openTable.querySelector('tfoot') === null && !openRoot.textContent.includes('Opening kills'),
   String(openTable.querySelectorAll('tfoot tr').length));
-check('CR-052: no team colour on the openings table (names, footer and headers); the CT and T columns carry the side classes',
-  !openTable.querySelector('.team-a, .team-b') &&
+// T10: the openings rows are grouped by team (CT, T, then no side), each block under a team-head row, as the scoreboard.
+check('T10: the openings table has three team blocks (CT, T, no side), each with a team-head row, the rows in the table order',
+  openTable.querySelectorAll('tbody.team-block').length === 3 &&
+  JSON.stringify([...openTable.querySelectorAll('tbody.team-block')].map((tb) => [...tb.querySelectorAll('tr.team-head th')].length + ':' + [...tb.querySelectorAll('tr:not(.team-head) td.name-cell')].map((td) => text(td)).join(','))) ===
+    JSON.stringify(['1:Alice,Alpha,Bravo', '1:Charlie,Delta', '1:Echo']),
+  JSON.stringify([...openTable.querySelectorAll('tbody.team-block')].map((tb) => tb.innerHTML.slice(0, 120))));
+// T11: the openings names are team-coloured by side (team-a for CT, team-b for T, none for no side); the CT and T columns keep the side classes.
+check('T11: the openings names carry the team colour by side (CT team-a, T team-b, no side none); the header keeps no team colour; the CT and T columns carry the side classes',
+  JSON.stringify([...openTable.querySelectorAll('tbody td.name-cell')].map((td) => (td.classList.contains('team-a') ? 'team-a' : td.classList.contains('team-b') ? 'team-b' : '-'))) ===
+    JSON.stringify(['team-a', 'team-a', 'team-a', 'team-b', 'team-b', '-']) &&
+  !openTable.querySelector('thead .team-a, thead .team-b') &&
   openTable.querySelector('thead tr:first-child th:nth-child(6)').classList.contains('side-ct') &&
   openTable.querySelector('thead tr:first-child th:nth-child(7)').classList.contains('side-t') &&
   openTable.querySelectorAll('tbody td.side-ct').length === 12 && openTable.querySelectorAll('tbody td.side-t').length === 12,
