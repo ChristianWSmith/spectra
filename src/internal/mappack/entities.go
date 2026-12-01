@@ -27,29 +27,9 @@ type Place struct {
 	Scales    [3]float64
 }
 
-// EntityOrigins reads the map's entity lump (maps/<map>/entities/*.vents_c) and
-// returns every entity's classname and origin. Used for analysis (doors and other
-// interactable geometry), not for collision.
-func EntityOrigins(cs2, mapName string) ([]EntityPoint, error) {
-	vals, err := entityValues(cs2, mapName)
-	if err != nil {
-		return nil, err
-	}
-	var out []EntityPoint
-	for _, vs := range vals {
-		class, _ := vs["classname"].(string)
-		o, ok := vec3Value(vs["origin"])
-		if !ok {
-			continue
-		}
-		out = append(out, EntityPoint{Class: class, Origin: o})
-	}
-	return out, nil
-}
-
 // EntityPlaces returns every env_cs_place entity of the map in lump order,
 // with its place_name and origin. Entities without a valid origin are
-// skipped, matching EntityOrigins. A map with no zones yields a nil slice.
+// skipped. A map with no zones yields a nil slice.
 func EntityPlaces(cs2, mapName string) ([]Place, error) {
 	vals, err := entityValues(cs2, mapName)
 	if err != nil {

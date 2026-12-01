@@ -1259,13 +1259,6 @@ export function buildPluginBundle(name, version, metricIDs, templateIDs, compone
 // local — see internal/mappack). Packs load through loadMapPack().
 
 export function getMapPackStatus() { return MapPackService.GetMapPackStatus(); }
-// The three extractors wrap with runWork('assets', …) — the ONE source
-// wrapper (lib/workstate.svelte.js): extraction is background work the
-// floating indicator shows, so this covers EVERY caller (extractAllAssets
-// behind the prompt/Settings AND Replay's direct auto-extract of icons).
-export function extractMapPacks(cs2Dir) {
-  return runWork('assets', MapPackService.ExtractMapPacks(cs2Dir || ''));
-}
 // setCS2Dir validates + persists a manually chosen CS2 folder — the
 // second half of chooseCS2Dir, used by both "Choose folder…" buttons.
 // (The old setMapPackPromptState(state, path) is gone with the retired

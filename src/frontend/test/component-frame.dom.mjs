@@ -12,7 +12,6 @@ import { registerHooks } from 'node:module';
 import { JSDOM } from 'jsdom';
 import { compile } from 'svelte/compiler';
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
-import { aliasHelpers } from './helpers-alias.mjs';
 import { copyClosure } from './copy-closure.mjs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';

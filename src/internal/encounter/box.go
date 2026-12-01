@@ -2,7 +2,7 @@ package encounter
 
 import "math"
 
-// Box parameterizes the enemy sample box. The production rule is ProductionBox.
+// Box parameterizes the enemy sample box.
 // Heights are absolute, above the enemy's origin (feet). Lat and Fwd shift the
 // centre along the enemy's right and forward directions (from their yaw).
 type Box struct {
@@ -13,10 +13,6 @@ type Box struct {
 	Lat, Fwd  float64
 	Grid      bool // dense 5x5 grid at four heights, not the 8 corners
 }
-
-// ProductionBox is the rule in production: 16 half-width, top at eye + 8 (72
-// standing, 54 crouching), mid at half the top, no shift, corners.
-var ProductionBox = Box{HalfWidth: 16, TopStand: 72, TopCrouch: 54, Frac: 0.5}
 
 // TargetsBox returns the enemy's sample points for a box.
 func TargetsBox(p Pos, b Box) [][3]float64 {
@@ -49,14 +45,4 @@ func TargetsBox(p Pos, b Box) [][3]float64 {
 		}
 	}
 	return out
-}
-
-// AnyClearBox reports whether the eye reaches any of the box's sample points.
-func AnyClearBox(from [3]float64, p Pos, b Box, occ Occluder) bool {
-	for _, t := range TargetsBox(p, b) {
-		if !occ(from, t) {
-			return true
-		}
-	}
-	return false
 }

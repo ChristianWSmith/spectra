@@ -58,11 +58,6 @@ const (
 	StageStore      = "store"
 	// StageAnalyze is the post-import analytics pass (M3, library worker).
 	StageAnalyze = "analyze"
-	// StageMetrics is the post-import metric compute pass (stored-metrics
-	// design §4): the sweep of stored metric values, riding the job's
-	// held work token. Emitted only when library.Options.AfterAnalyze is
-	// wired (production); a metric failure never fails the job.
-	StageMetrics = "metrics"
 	StageDone    = "done"
 )
 
