@@ -5,18 +5,21 @@
   // Aim and engagements (builtin profile panel, DESIGN 5.12 P8): the aim_* values for
   // the context's player, all time. The view orders, labels and formats the fetched
   // values; it computes nothing. Each value is a card (the stat-grid pattern), with its unit.
-  import { MetricStatCard, CardPile } from 'spectra/helpers';
+  import { MetricStatCard, StatCard, MetricCell, CardPile } from 'spectra/helpers';
 
   let { spectra, context } = $props();
   const steamId = $derived(context.steamId);
 
-  // The shown rows, in DESIGN order.
+  // The crosshair placement card: the median and the spread, two values on one card (the
+  // Career ADR card's pattern: the values in a row, a separator between them).
+  const CROSSHAIR = ['career_aim_crosshair_median_deg', 'career_aim_crosshair_spread_deg'];
+  // The shown cards, in DESIGN order. A string is one metric's card; an array is a
+  // multi-value card, one value per name.
   const ROWS = [
     'career_aim_ttd_ms',
     'career_aim_ttk_ms',
     'career_aim_ttfs_ms',
-    'career_aim_crosshair_median_deg',
-    'career_aim_crosshair_spread_deg',
+    CROSSHAIR,
     'career_aim_accuracy',
     'career_aim_head_accuracy',
     'career_aim_spray_accuracy',
@@ -27,7 +30,7 @@
   // The by-weapon rows: one table under the cards, a row per weapon (the dim).
   const BY_WEAPON = ['career_aim_ttd_ms_by_weapon', 'career_aim_ttk_ms_by_weapon'];
 
-  const table = splitTable(() => ({ spectra, steamId, seeds: [...ROWS, ...BY_WEAPON] }));
+  const table = splitTable(() => ({ spectra, steamId, seeds: [...ROWS.flat(), ...BY_WEAPON] }));
   const sweep = table.sweep;
 
   // The icon manifest, loaded once for the view: the weapon cells draw the gun icon, or the name
@@ -67,8 +70,19 @@
 
 <div>
   <CardPile cls="prof-aim" label={S.profiles.aimHeading}>
-    {#each ROWS as name (name)}
-      <MetricStatCard name={name} {defs} pres={cellFor(name, '')} chip={sweep.chip(defs.get(name))} format={cellFormat(name)} />
+    {#each ROWS as row (Array.isArray(row) ? row[0] : row)}
+      {#if Array.isArray(row)}
+        <StatCard label={S.profiles.aimCrosshairHeading} labelTitle={defs.get(row[0])?.doc} title={defs.get(row[0])?.doc}>
+          {#snippet valueSlot()}
+            {#each row as name, i (name)}
+              {#if i > 0}<span class="prof-pair-sep">{S.profiles.p1PairSep}</span>{/if}
+              <MetricCell pres={cellFor(name, '')} format={cellFormat(name)} chip={sweep.chip(defs.get(name))} />
+            {/each}
+          {/snippet}
+        </StatCard>
+      {:else}
+        <MetricStatCard name={row} {defs} pres={cellFor(row, '')} chip={sweep.chip(defs.get(row))} format={cellFormat(row)} />
+      {/if}
     {/each}
   </CardPile>
   {#if weapons.length}
@@ -98,4 +112,7 @@
 </div>
 
 <style>
+  .prof-pair-sep {
+    margin: 0 4px;
+  }
 </style>

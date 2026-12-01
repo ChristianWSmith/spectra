@@ -530,17 +530,17 @@ const cardsOf = (root) => [...root.querySelectorAll('.stat-cell')].map((c) => [t
 
 script();
 
-console.log('A. summary cells (P1): nine cells, the ADR sigma on the ADR card, values, sample lines, all time, a behind chip');
+console.log('A. summary cells (P1): eight cells, the ADR sigma and spread on the ADR card, values, sample lines, all time, a behind chip');
 {
   const m = await mountComponent(panels['profile-career'], ctx(A));
   const cells = [...m.target.querySelectorAll('.stat-cell')];
   const values = cells.map((c) => text(c.children[1]));
   const samples = cells.map((c) => text(c.querySelector('.prof-sample')));
-  check('nine P1 cards: KPR, DPR, K/D, ADR, win, KAST, opening, clutch, and the ADR spread', cells.length === 9, JSON.stringify(cells.map(text)));
+  check('eight P1 cards: KPR, DPR, K/D, ADR (with its spread), win, KAST, opening, clutch', cells.length === 8, JSON.stringify(cells.map(text)));
   check('KPR and DPR are separate cards, one value each', values[0] === '0.75' && values[1] === '0.62', values.slice(0, 2).join(' | '));
   check('K/D is its own card: the behind K/D is a chip', !!cells[2].querySelector('.chip.status') && text(cells[2].querySelector('.chip.status')) === 'behind', values[2]);
   check('the card is titled with the metric name only', text(cells[3].querySelector('.field-label')) === 'ADR', text(cells[3].querySelector('.field-label')));
-  check('ADR shows its value, the sigma symbol, then the sigma value', values[3] === '37.2 σ 2.5', values[3]);
+  check('ADR shows its value, the sigma symbol, then the sigma value, then the spread share on the same card', values[3] === '37.2 σ 2.5 / 12.5%', values[3]);
   check('the behind chip carries the design copy as the cell title', cells[2].getAttribute('title') === 'value not available yet — recompute pending', cells[2].getAttribute('title') || '');
   check('Win % renders the stored fraction as a percent, with no wins count (rates only)', values[4] === '50%' && !samples[4], values[4] + ' | ' + samples[4]);
   check('KAST renders its percent; the match count is not repeated on the tile (PF-07)', values[5] === '70%' && !samples[5], values[5] + ' | ' + samples[5]);
@@ -554,7 +554,7 @@ console.log('A. summary cells (P1): nine cells, the ADR sigma on the ADR card, v
   const m = await mountComponent(panels['profile-career'], ctx(B));
   const cells = [...m.target.querySelectorAll('.stat-cell')];
   const values = cells.map((c) => text(c.children[1]));
-  check('the same panel for another player shows that player (ADR 80.0, no wins count)', values[3] === '80.0' && !cells[4].querySelector('.prof-sample'), JSON.stringify(values));
+  check('the same panel for another player shows that player (ADR 80.0, its spread the dash, no wins count)', values[3] === '80.0 / —' && !cells[4].querySelector('.prof-sample'), JSON.stringify(values));
   check('a metric with no row for this player is the dash, never another player’s value', values[4] === '—' && values[5] === '—', JSON.stringify(values));
   check('a sigma with no row for this player is omitted: ADR shows no sigma symbol', !cells[3].querySelector('.prof-sigma-sep'), text(cells[3]));
   m.cleanup();
@@ -678,7 +678,7 @@ console.log('F. aim (P8): the aim_* values');
   check('the aim panel has no approximation notice and no All time text (CR3-110, CR3-161)', !text(m.target).includes("Engagements are approximated") && !/All time/.test(text(m.target)), text(m.target).slice(0, 160));
   check(
     'aim values show as cards: the stored value; a NULL is the dash',
-    JSON.stringify(rows) === JSON.stringify([['Time to damage', '350 ms'], ['Time to kill', '—'], ['Time to first shot', '412 ms'], ['Crosshair placement (median)', '3.5°'], ['Crosshair placement (spread)', '1.8°'], ['Accuracy', '25%'], ['Head accuracy', '40%'], ['Spray accuracy', '—'], ['Spotted accuracy', '20%'], ['Spotted head accuracy', '10%'], ['Counter-strafing %', '60%']]),
+    JSON.stringify(rows) === JSON.stringify([['Time to damage', '350 ms'], ['Time to kill', '—'], ['Time to first shot', '412 ms'], ['Crosshair placement', '3.5° / 1.8°'], ['Accuracy', '25%'], ['Head accuracy', '40%'], ['Spray accuracy', '—'], ['Spotted accuracy', '20%'], ['Spotted head accuracy', '10%'], ['Counter-strafing %', '60%']]),
     JSON.stringify(rows),
   );
   // The by-weapon values: one row per weapon that has a time (awp has none, so no row); the cells carry the unit.
@@ -690,7 +690,7 @@ console.log('F. aim (P8): the aim_* values');
 console.log('G. P1 cards draw no sparklines');
 {
   const m = await mountComponent(panels['profile-career'], ctx(A));
-  check('nine cards and no sparkline in any card', m.target.querySelectorAll('.stat-cell').length === 9 && m.target.querySelectorAll('svg.prof-spark').length === 0, String(m.target.querySelectorAll('svg').length));
+  check('eight cards and no sparkline in any card', m.target.querySelectorAll('.stat-cell').length === 8 &&m.target.querySelectorAll('svg.prof-spark').length === 0, String(m.target.querySelectorAll('svg').length));
   m.cleanup();
 }
 
@@ -1072,15 +1072,16 @@ console.log('H. career all time: same text under the default and a non-default s
   const trendUrl = await textAt('profile-trend', urlScope);
   check('trend text differs under the non-default scope (it follows the scope)', trendDefault !== trendUrl, trendUrl.slice(0, 160));
 }
-// I. the ADR spread card: the spread share alone (the sigma sits on the ADR card, see A).
-console.log('I. ADR spread card: career_adr_spread_share renders as fetched, no sigma');
+// I. the ADR spread: the spread share is a part of the ADR card (one card, see A), with no sigma of its own.
+console.log('I. ADR spread: career_adr_spread_share renders on the ADR card as fetched, no sigma of its own');
 {
   const m = await mountComponent(panels['profile-career'], ctx(A));
   await new Promise((r) => setTimeout(r, 0));
   const cells = [...m.target.querySelectorAll('.stat-cell')];
-  const spread = cells.find((c) => text(c.querySelector('.field-label')) === 'ADR spread');
-  check('the ADR spread card is drawn', !!spread, cells.map(text).join(' || '));
-  check('spread share renders as fetched in percent (12.5%), with no sigma', !!spread && text(spread.querySelector('.stat-value')) === '12.5%' && !spread.querySelector('.prof-sigma-sep'), spread ? text(spread) : '');
+  const adr = cells.find((c) => text(c.querySelector('.field-label')) === 'ADR');
+  check('no separate ADR spread card', !cells.some((c) => text(c.querySelector('.field-label')) === 'ADR spread'), cells.map(text).join(' || '));
+  check('the ADR card carries the spread share as fetched in percent (12.5%)', !!adr && text(adr.querySelector('.stat-value')).endsWith('/ 12.5%'), adr ? text(adr) : '');
+  check('the ADR card has one sigma symbol (ADR σ), none for the spread share', !!adr && adr.querySelectorAll('.prof-sigma-sep').length === 1, adr ? text(adr) : '');
   check('no separate ADR σ card', !cells.some((c) => text(c.querySelector('.field-label')).includes('σ')));
   m.cleanup();
 }
