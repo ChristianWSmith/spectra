@@ -346,7 +346,7 @@ A player page opens with a back button (to wherever you came from), the player's
 id, and a player search box to jump to someone else. Then:
 
 - **Headline and career cards** — one block of square name/value cards, the same set in the
-  same order for every player: Matches played (with its wins sub-line), Win %, ADR, ADR σ, K/D, HS %,
+  same order for every player: Matches played (with its wins sub-line), Win %, ADR with its σ, K/D, HS %,
   KAST %, opening kill tags, trade rate, clutches, clutch win %, average enemies flashed and average
   utility damage. Each card shows a number, a dash when there is no data for this player, or a
   state chip while a value is recomputing. The cards wrap outward from the center.

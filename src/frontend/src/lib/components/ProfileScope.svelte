@@ -1,6 +1,6 @@
 <script>
   // ProfileScope: the Profile's scope controls row (DESIGN 5.2), the applied filters as plain
-  // labels, and Clear all at the row's right end. The optional metric dropdown (`metrics`,
+  // labels, and Clear all right after them. The optional metric dropdown (`metrics`,
   // `metric`, `onmetric`) sits first in the row when the host passes its options (the Trend).
   // The controls hold no state of their own: the scope is the URL's (the
   // surface parses it), and every change goes back through `onchange` with a
@@ -94,19 +94,14 @@
       </select>
     </label>
 
-    <div class="scope-field">
+    <label class="scope-field">
       <span class="scope-name">{S.profiles.scopeLabelSide}</span>
-      <div class="scope-seg">
+      <select value={scope.side} onchange={(e) => patch({ side: e.currentTarget.value })}>
         {#each SIDES as s (s)}
-          <button
-            type="button"
-            class="btn small"
-            aria-pressed={scope.side === s}
-            onclick={() => patch({ side: s })}
-          >{SIDE_LABEL[s]}</button>
+          <option value={s}>{SIDE_LABEL[s]}</option>
         {/each}
-      </div>
-    </div>
+      </select>
+    </label>
 
     {#if applied.length}
       <div class="scope-applied">
@@ -140,7 +135,6 @@
     align-self: center;
   }
   .scope-clear {
-    margin-left: auto;
     align-self: flex-end;
   }
   .scope-field {
@@ -152,13 +146,5 @@
   .scope-name {
     text-transform: uppercase;
     opacity: 0.7;
-  }
-  .scope-seg {
-    display: flex;
-    gap: 4px;
-  }
-  .scope-seg button[aria-pressed='true'] {
-    font-weight: 600;
-    text-decoration: underline;
   }
 </style>

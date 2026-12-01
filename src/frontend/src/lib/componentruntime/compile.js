@@ -181,6 +181,7 @@ export const BUILTIN_HELPERS = Object.freeze({
     inSequence: 'from metricorder.js',
     isRawId: 'from metricorder.js',
     rawItems: 'from metricorder.js',
+    sigmaOf: 'from metricorder.js',
     liveMetricState: 'from metricstate.js',
     metricPresentation: 'from metricstate.js',
     metricStateTitle: 'from metricstate.js',

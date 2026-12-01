@@ -1091,13 +1091,13 @@ await econSub(root, 'Economy overview');
   // round, so the Pistol card shows a dash for each team; eco, full and force carry the team values.
   check('pistol: a dash for each team (no stored pistol-class rows in this fixture)',
     val(0) === 'Alpha Win % — Beta Win % —', val(0));
-  check('eco: Alpha 4 of 5 rounds (80%), Beta 6 of 7 (85.7%), each with its rounds and average equipment',
-    val(1) === 'Alpha Win % 80% rounds 5 · avg equip $4,320 Beta Win % 85.7% rounds 7 · avg equip $4,657', val(1));
-  check('full buy: Alpha 1 of 1 (100%), Beta 1 of 5 (20%), each with its rounds and average equipment',
-    val(3) === 'Alpha Win % 100% rounds 1 · avg equip $5,200 Beta Win % 20% rounds 5 · avg equip $4,520', val(3));
+  check('eco: Alpha 4 of 5 rounds (80%), Beta 6 of 7 (85.7%)',
+    val(1) === 'Alpha Win % 80% Beta Win % 85.7%', val(1));
+  check('full buy: Alpha 1 of 1 (100%), Beta 1 of 5 (20%)',
+    val(3) === 'Alpha Win % 100% Beta Win % 20%', val(3));
   // Force: the stored team_buy_class_win_rate per team (Alpha 0%; Beta has no force rounds, a NULL rate: a dash).
   check('force: Alpha 0% · Beta — as paired bars (the stored team win rate in the class)',
-    val(2) === 'Alpha Win % 0% rounds 6 · avg equip $4,400 Beta Win % —' && sumCards[2]?.querySelectorAll('.pair-fill').length === 2, val(2));
+    val(2) === 'Alpha Win % 0% Beta Win % —' && sumCards[2]?.querySelectorAll('.pair-fill').length === 2, val(2));
   // The favourite and underdog rates are split per team (CR3-030): each team's wins in the role over its
   // rounds in the role. Round 1 and 13 are full-buy CT rounds; the halftime switch (sideSwitches=1) puts
   // Beta on the CT side in rounds 1-12 and Alpha in round 13. Round 5 has no winner.

@@ -175,8 +175,8 @@
                   </span>
                   <span class="round-marks">
                     <span title={S.match.roundGridKillsTitle}>{S.match.roundGridKillsShort} {countText(round, 'kills', p.steam)}</span>
-                    <span title={S.match.roundGridAssistsTitle}>{S.match.roundGridAssistsShort} {countText(round, 'assists', p.steam)}</span>
                     <span title={S.match.roundGridDeathsTitle}>{S.match.roundGridDeathsShort} {countText(round, 'deaths', p.steam)}</span>
+                    <span title={S.match.roundGridAssistsTitle}>{S.match.roundGridAssistsShort} {countText(round, 'assists', p.steam)}</span>
                   </span>
                 </td>
               {/each}

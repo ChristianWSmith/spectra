@@ -251,6 +251,19 @@ export function defaultRanker(scope) {
 }
 
 
+// SIGMA_OF — a metric's sigma: the per-match standard deviation of the same
+// value, keyed by the metric's name. A Career card shows the metric, then the
+// sigma symbol, then the sigma value (ADR, σ, ADR σ). A metric with no entry
+// here has no sigma; a sigma with no stored value is omitted by the card.
+export const SIGMA_OF = Object.freeze({
+  career_adr: 'career_adr_sigma',
+});
+
+// sigmaOf(name) — the sigma metric's name for a metric, or null when it has none.
+export function sigmaOf(name) {
+  return SIGMA_OF[name] ?? null;
+}
+
 // DEFAULT_CARDS — the Profile career panel's shipped card set: the metric
 // names the career panel shows, in default rank order. It is a fixed list of
 // the component, not a selection the user can change (ruling 33).

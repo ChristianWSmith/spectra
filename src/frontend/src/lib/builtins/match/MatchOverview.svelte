@@ -20,11 +20,6 @@
     { z: 'match_trade_rate_z', metric: 'match_trade_rate', label: S.match.summaryMetricTrade, format: 'percent' },
     { z: 'match_clutch_wins_z', metric: 'match_clutch_wins', label: S.match.summaryClutchWins, format: 'int' },
   ];
-  // The team bomb metrics (stored per team: subject = ct or t): the plants and the defuses, one line each.
-  const TEAM_BOMBS = [
-    { metric: 'team_bomb_plants', label: S.match.teamBombPlants },
-    { metric: 'team_bomb_defuses', label: S.match.teamBombDefuses },
-  ];
   // The top players: five cards, ranked by the sum of their stored favourable z-scores (the
   // sum is the player's z over the favourable stats); ADR breaks ties.
   const TOP_PLAYERS = 5;
@@ -61,15 +56,6 @@
       ...Z_METRICS.map((c) => readUnit(spectra, c.metric)),
     ]);
     const names = namesOf(teamRows.rows, rosterOf(roster.rows));
-    const bombUnits = await Promise.all(TEAM_BOMBS.map((c) => readUnit(spectra, c.metric)));
-    const bombs = TEAM_BOMBS.map((c, i) => ({
-      key: c.metric,
-      label: c.label,
-      teams: [
-        { side: 'ct', name: names.ct || S.match.summaryTeam1 },
-        { side: 't', name: names.t || S.match.summaryTeam2 },
-      ].map((t) => ({ ...t, text: cellText(bombUnits[i], t.side, 'int') })),
-    }));
     const zUnits = units.slice(0, Z_METRICS.length);
     const baseUnits = units.slice(Z_METRICS.length);
     const candidates = rosterOf(roster.rows)
@@ -112,7 +98,7 @@
     // The text when no card shows: the state of the first z-score read that is not fresh, else a dash.
     const bad = zUnits.find((u) => u.state !== 'fresh');
     const topState = bad ? STATE_WORD[bad.state] || bad.state : DASH;
-    return { top, topState, bombs };
+    return { top, topState };
   }
 
   $effect(
@@ -174,21 +160,6 @@
       {/if}
     </div>
   {/if}
-  {#if summary && summary.bombs}
-    <div class="match-team-bombs">
-      <h3 class="match-summary-head">{S.match.teamBombsHead}</h3>
-      <ul class="match-team-bomb-list">
-        {#each summary.bombs as b (b.key)}
-          <li>
-            <span class="match-team-bomb-label">{b.label}</span>
-            {#each b.teams as t (t.side)}
-              {' '}<span class="match-team-bomb-value {teamClass(t.side)}">{t.name} {t.text}</span>
-            {/each}
-          </li>
-        {/each}
-      </ul>
-    </div>
-  {/if}
   <!-- The rosters (R-RS): the Scoreboard tab's rosters block, mounted as-is. Its per-team sections
        are drawn as plain blocks here, not as boxes: the Overview is one panel, so no panel in a panel. -->
   <div class="match-overview-rosters">
@@ -199,24 +170,6 @@
 <style>
   .match-summary {
     margin-top: 1rem;
-  }
-  .match-team-bombs {
-    margin-top: 1rem;
-  }
-  .match-team-bomb-list {
-    margin: 0;
-    padding: 0;
-    list-style: none;
-  }
-  .match-team-bomb-list li {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.25rem 1rem;
-    padding: 0.15rem 0;
-  }
-  .match-team-bomb-label {
-    min-width: 9rem;
-    font-weight: 600;
   }
   .match-overview-rosters {
     margin-top: 1rem;

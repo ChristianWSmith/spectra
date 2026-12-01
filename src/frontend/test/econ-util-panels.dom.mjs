@@ -367,15 +367,14 @@ check('seven cards, in the overview order: four buy classes, favourite and under
   [...root.querySelectorAll('.stat-cell')].map(labelOf).join('|') ===
     'Pistol|Eco|Force|Full buy|Favorite win rate|Underdog win rate|Eco and force win rate',
   [...root.querySelectorAll('.stat-cell')].map(labelOf).join('|'));
-check('pistol: the stored team win rate per team in the class (Alpha 100%, Charlie 0%), with its rounds beneath',
-  cardVal('Pistol').startsWith('Alpha Squad Win % 100%') && cardVal('Pistol').includes('team_Charlie Win % 0%')
-  && cardVal('Pistol').includes('rounds 1 · avg equip $800') && cardVal('Pistol').includes('rounds 1 · avg equip $1,200'), cardVal('Pistol'));
+check('pistol: the stored team win rate per team in the class (Alpha 100%, Charlie 0%)',
+  cardVal('Pistol').startsWith('Alpha Squad Win % 100%') && cardVal('Pistol').includes('team_Charlie Win % 0%'), cardVal('Pistol'));
 check('eco: Alpha 50% stored, Charlie has no stored rate, so a dash',
-  cardVal('Eco') === 'Alpha Squad Win % 50% rounds 2 · avg equip $1,000 team_Charlie Win % —', cardVal('Eco'));
+  cardVal('Eco') === 'Alpha Squad Win % 50% team_Charlie Win % —', cardVal('Eco'));
 check('force: the stored team win rate per team, in the paired-bar style (two bars, the team colour on each fill)',
-  cardVal('Force') === 'Alpha Squad Win % 100% rounds 1 · avg equip $2,500 team_Charlie Win % 0% rounds 1 · avg equip $1,000' && cardBy('Force')?.querySelectorAll('.pair-fill.team-a, .pair-fill.team-b').length === 2
+  cardVal('Force') === 'Alpha Squad Win % 100% team_Charlie Win % 0%' && cardBy('Force')?.querySelectorAll('.pair-fill.team-a, .pair-fill.team-b').length === 2
   && cardBy('Force')?.querySelector('.pair-fill.team-a')?.style.width === '100%', cardVal('Force'));
-check('full buy: the stored team win rate per team (Alpha 25%, Charlie 75%)', cardVal('Full buy') === 'Alpha Squad Win % 25% rounds 4 · avg equip $4,000 team_Charlie Win % 75% rounds 4 · avg equip $4,200', cardVal('Full buy'));
+check('full buy: the stored team win rate per team (Alpha 25%, Charlie 75%)', cardVal('Full buy') === 'Alpha Squad Win % 25% team_Charlie Win % 75%', cardVal('Full buy'));
 // The rates are split per team (CR3-030): round 1 is a CT favourite that won, round 2 a T favourite that won;
 // rounds 3 and 4 are even buys. Each team was favourite once and won it (100%); underdog once and lost (0%).
 check('favorite win rate: each team’s wins as favourite over its favourite rounds (Alpha 1 of 1, Charlie 1 of 1)',
@@ -523,7 +522,7 @@ check('a thrower’s name opens the profile', navCalls.at(-1) === '/player/' + A
 console.log('G. metric states (match 9)');
 computeStates = [{ metricId: idOf('team_buy_class_win_rate'), state: 'processing', error: '' }];
 root = await mountPanel({ source: panels.ECONOMY_SOURCE, context: CTX, props: ECON_BACK });
-check('a team win rate still calculating shows a dash, not a number', cardVal('Force') === 'Alpha Squad Win % — rounds 1 · avg equip $2,500 team_Charlie Win % — rounds 1 · avg equip $1,000', cardVal('Force'));
+check('a team win rate still calculating shows a dash, not a number', cardVal('Force') === 'Alpha Squad Win % — team_Charlie Win % —', cardVal('Force'));
 check('the rate cards keep their computed values', cardVal('Favorite win rate') === 'Alpha Squad Win % 100% team_Charlie Win % 100%');
 computeStates = [];
 

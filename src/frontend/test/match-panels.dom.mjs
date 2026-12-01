@@ -635,8 +635,8 @@ console.log('C. scoreboard, default layout (match 7)');
 root = await mountPanel({ source: panels.SCOREBOARD_SOURCE, context: MATCH, props: BACK });
 const hs = headers(root);
 // No column toggles: every column is shown, in its order. The Columns control is gone.
-check('every column shown by default, in the order: name, K, D, A, DMG, Util, ADR, KAST, HS, K/D, KDA, +/-, Round win %, 2K-5K, Entry%, Open K, Open D, Open +/-, Trade, Streak, DMG no kill, Suicides, Team kills, Assist rounds, Untraded deaths, Damage taken, Money spent, Plants, Defuses',
-  JSON.stringify(hs) === JSON.stringify(['Name', 'K', 'D', 'A', 'DMG', 'Util', 'ADR', 'KAST %', 'HS %', 'K/D', 'KDA', '+/-', 'Round win %', '2K', '3K', '4K', '5K', 'Entry%', 'Open K', 'Open D', 'Open +/-', 'Trade', 'Streak', 'DMG no kill', 'Suicides', 'Team kills', 'Assist rounds', 'Untraded deaths', 'Damage taken', 'Money spent', 'Plants', 'Defuses']),
+check('every column shown by default, in the order: name, K, D, A, DMG, Util, ADR, KAST, HS, K/D, KDA, +/-, Round win %, 2K-5K, Entry%, Open K, Open D, Open +/-, Trade, Streak',
+  JSON.stringify(hs) === JSON.stringify(['Name', 'K', 'D', 'A', 'DMG', 'Util', 'ADR', 'KAST %', 'HS %', 'K/D', 'KDA', '+/-', 'Round win %', '2K', '3K', '4K', '5K', 'Entry%', 'Open K', 'Open D', 'Open +/-', 'Trade', 'Streak']),
   JSON.stringify(hs));
 check('no Columns control is drawn', root.querySelector('.scoreboard-columns') === null);
 let rows = tableRows(root);
@@ -706,7 +706,7 @@ const ths = [...root.querySelectorAll('thead th')];
 check('Name says what a click does, and carries no formula', ths[0].title.startsWith('Sort by '), ths[0].title);
 const metricThs = ths.slice(1);
 check('every shown metric header has its formula as its tooltip (the side-only Round win % has its side note)',
-  metricThs.length === 31 && metricThs.every((th) => /^Formula of [a-z_]+$/.test(th.title) || th.title === 'Rounds won on that side ÷ rounds played on it. CT or T only.'),
+  metricThs.length === 22 && metricThs.every((th) => /^Formula of [a-z_]+$/.test(th.title) || th.title === 'Rounds won on that side ÷ rounds played on it. CT or T only.'),
   metricThs.map((th) => th.title).join('|'));
 const dHead = ths.find((th) => text(th) === 'D');
 check('the D header names the deaths formula', dHead && dHead.title === 'Formula of match_deaths', dHead && dHead.title);
@@ -981,10 +981,8 @@ const groupHeads = [...root.querySelectorAll('tbody tr.group-head th')].map((th)
 check('the metric groups in order: Thrown, Effect and Waste at death', JSON.stringify(groupHeads) === JSON.stringify(['Thrown', 'Effect', 'Waste at death']), groupHeads.join('|'));
 const UTIL_COLS = ['Flashes thrown', 'Smokes thrown', 'HE thrown', 'Molotovs and incendiaries thrown', 'Decoys thrown', 'Grenades thrown',
   'Flash success rate %', 'Enemies blinded per flash', 'Enemy blind time per flash (s)', 'Blind kills', 'Flash assists',
-  'Utility damage per round', 'HE damage per HE', 'Utility damage dealt', 'Blind time (ms)', 'Times flashed', 'Unused smoke at death', 'Unused HE at death', 'Unused molotov at death',
-  'Unused incendiary at death', 'Unused decoy at death', 'Unused utility at death',
-  'Unused smoke value per death', 'Unused HE value per death', 'Unused molotov value per death', 'Unused incendiary value per death',
-  'Unused decoy value per death', 'Unused utility value per death'];
+  'HE damage per HE', 'Utility damage dealt', 'Blind time (ms)', 'Times flashed', 'Unused smoke at death', 'Unused HE at death', 'Unused molotov at death',
+  'Unused incendiary at death', 'Unused decoy at death', 'Unused utility at death'];
 // Each metric row: its label in the first cell, then one cell per player column.
 const metricRows = [...root.querySelectorAll('tbody tr:not(.group-head)')];
 const metricLabels = metricRows.map((tr) => text(tr.children[0]));
@@ -998,19 +996,19 @@ check('Alpha: the thrown counts are the stored counts',
   cellOf('Alpha', 'Flashes thrown') === '5' && cellOf('Alpha', 'Smokes thrown') === '4' && cellOf('Alpha', 'Molotovs and incendiaries thrown') === '2',
   JSON.stringify(cellOf('Alpha', 'Flashes thrown')));
 check('Alpha: the effect values are formatted by their kind',
-  cellOf('Alpha', 'Flash success rate %') === '60%' && cellOf('Alpha', 'Enemies blinded per flash') === '1.40' && cellOf('Alpha', 'Utility damage per round') === '12.5',
+  cellOf('Alpha', 'Flash success rate %') === '60%' && cellOf('Alpha', 'Enemies blinded per flash') === '1.40',
   cellOf('Alpha', 'Flash success rate %'));
 check('Alpha: the unused value is a currency value', cellOf('Alpha', 'Unused utility at death') === fmt.fmtMetric(350, 'currency'), cellOf('Alpha', 'Unused utility at death'));
 check('Echo: a missing stored value is a dash', cellOf('Echo', 'Flash success rate %') === '—' && cellOf('Echo', 'Unused smoke at death') === '—',
   cellOf('Echo', 'Flash success rate %'));
-check('the per-death unused smoke: Alpha 25, Charlie 0 (a stored zero is a value); a missing one is a dash',
-  cellOf('Alpha', 'Unused smoke value per death') === fmt.fmtMetric(25, 'currency') && cellOf('Charlie', 'Unused smoke value per death') === fmt.fmtMetric(0, 'currency') && cellOf('Echo', 'Unused smoke value per death') === '—',
-  cellOf('Alpha', 'Unused smoke value per death'));
-// The team footer: the stored team ADR and utility damage per round, one value per team block (no side: blank).
+check('the per-death unused rows are removed: no "value per death" row in the table',
+  metricLabels.every((l) => !/value per death$/.test(l)),
+  metricLabels.filter((l) => /value per death$/.test(l)).join('|'));
+// The team footer: the stored team ADR and grenade counts, one value per team block (no side: blank).
 const footRows = [...root.querySelectorAll('tfoot tr')].map((tr) => [...tr.children].map((td) => text(td)));
-check('the team footer: the stored team ADR, utility damage per round and grenade counts under each team block (CT 3 players, T 2, no side blank)',
+check('the team footer: the stored team ADR and grenade counts under each team block (CT 3 players, T 2, no side blank)',
   JSON.stringify(footRows) === JSON.stringify([
-    ['Team ADR', '80.5', '60.0', ''], ['Team utility damage per round', '16.0', '8.0', ''],
+    ['Team ADR', '80.5', '60.0', ''],
     ['Team flashes', '11', '3', ''], ['Team flash time (ms)', '950', '420', ''], ['Team flash assists', '2', '1', ''],
     ['Team HE thrown', '4', '2', ''], ['Team smokes thrown', '9', '2', ''],
     ['Team molotovs and incendiaries thrown', '2', '1', ''], ['Team decoys thrown', '2', '1', ''],
@@ -1237,11 +1235,10 @@ root = await mountPanel({ source: panels.OVERVIEW_SOURCE, context: MATCH, props:
 check('overview: no team comparison table and no observations block',
   !root.querySelector('.match-summary-teams') && !root.querySelector('.match-summary-observations') && !text(root).includes('Team comparison') && !text(root).includes('Observations'),
   text(root).slice(0, 160));
-// The team bombs block: the stored plants and defuses per team, in the team's name (the block is a list, not a table).
-const bombLines = [...root.querySelectorAll('.match-team-bomb-list li')].map((li) => text(li));
-check('overview: the team bombs block lists the stored plants and defuses per team (CT, then T)',
-  text(root.querySelector('.match-team-bombs .match-summary-head')) === 'Bombs' && JSON.stringify(bombLines) === JSON.stringify(['Plants Alpha Squad 1 team_Charlie 2', 'Defuses Alpha Squad 1 team_Charlie 0']) && root.querySelectorAll('.match-team-bombs table').length === 0,
-  JSON.stringify(bombLines));
+// The Bombs panel is removed from the Overview: no bombs block and no Bombs heading.
+check('overview: no Bombs panel or heading (removed)',
+  !root.querySelector('.match-team-bombs') && !root.querySelector('.match-team-bomb-list') && !text(root).includes('Bombs'),
+  text(root).slice(0, 160));
 check('overview: the top-player cards remain under the Top players heading',
   text(root.querySelector('.match-summary-head')) === 'Top players' && root.querySelectorAll('.match-summary-card').length > 0);
 // R-Z: a top-player card shows the stored value and a bar, not the z-score. Each bar is a share (0 to 100%) of the lobby's largest value.
@@ -1402,13 +1399,13 @@ check('R: the team groups are three column headers (CT, T, no side), spanning th
   String(roundGridTeamHeads.map((th) => th.getAttribute('colspan'))));
 // a cell: the round's row, the player's column (the round cell is column 0, so the player index plus one)
 const roundGridCell = (player, round) => roundGridRows.find((tr) => text(tr.children[0]) === String(round)).children[roundGridHeadRow.indexOf(player) + 1];
-check('R: a stored damage shows as its value, with the kills, assists and deaths of that round',
-  text(roundGridCell('Alpha', 1).querySelector('.round-dmg')) === '80' && text(roundGridCell('Alpha', 1).querySelector('.round-marks')) === 'K 2 A 0 D 1',
+check('R: a stored damage shows as its value, with the kills, deaths and assists of that round',
+  text(roundGridCell('Alpha', 1).querySelector('.round-dmg')) === '80' && text(roundGridCell('Alpha', 1).querySelector('.round-marks')) === 'K 2 D 1 A 0',
   text(roundGridCell('Alpha', 1).querySelector('.round-marks')));
 check('R: a missing round for a player shows the dash, not a zero (Delta, round 2)',
   text(roundGridCell('Delta', 2).querySelector('.round-dmg')) === '—', text(roundGridCell('Delta', 2).querySelector('.round-dmg')));
 check('R: a round with no stored count shows dashes in its marks',
-  text(roundGridCell('Alpha', 2).querySelector('.round-marks')) === 'K — A — D —', text(roundGridCell('Alpha', 2).querySelector('.round-marks')));
+  text(roundGridCell('Alpha', 2).querySelector('.round-marks')) === 'K — D — A —',text(roundGridCell('Alpha', 2).querySelector('.round-marks')));
 check('R: a stored zero shows as 0, not a dash (Delta, round 1 damage)', text(roundGridCell('Delta', 1).querySelector('.round-dmg')) === '0', text(roundGridCell('Delta', 1).querySelector('.round-dmg')));
 // a cell click opens the replay at the round's start, following that player, back to the panel's back tab (CR3-021)
 navCalls.length = 0;

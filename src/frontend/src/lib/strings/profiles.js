@@ -13,7 +13,7 @@ export const profiles = {
   tabPositioning: 'Positioning',
   tabCombat: 'Combat',
   tabEconomy: 'Economy',
-  tabPlaystyle: 'Playstyle',
+  tabPlaystyle: 'others',
   tabMatches: 'Matches',
   // The Aim tab's player-encounter sub-tab (the Aim panel).
   subEncounters: 'Encounters',
@@ -70,7 +70,6 @@ export const profiles = {
   aimByWeaponHeading: 'By weapon',
   thTimeToDamage: 'Time to damage',
   thTimeToKill: 'Time to kill',
-  careerHeading: 'Career',
   thAimMetric: 'Metric',
   thAimValue: 'Value',
   thMap: 'Map',
@@ -147,15 +146,17 @@ export const profiles = {
   // P1 summary cells (DESIGN 5.5). Labels are the metric titles; these are the
   // cell's own lines and separators.
   p1PairSep: ' / ',
+  p1SigmaSymbol: 'σ',
   p1NoBaseline: 'no baseline yet',
   // The favourable direction of a cell's baseline line (the cell's declaration,
   // read by CareerPanel): a rise is favourable for a 'higher' cell, a fall for a
   // 'lower' one (DPR). The value is the direction word itself.
   p1DirectionHigher: 'higher',
   p1DirectionLower: 'lower',
-  p1LabelRates: 'KPR and DPR',
-  p1LabelApr: 'Assists per round',
-  p1LabelKdAdr: 'K/D and ADR',
+  p1LabelKpr: 'Kills per round',
+  p1LabelDpr: 'Deaths per round',
+  p1LabelKd: 'K/D',
+  p1LabelAdr: 'ADR',
   p1LabelWin: 'Win rate',
   p1LabelKast: 'KAST',
   p1LabelOpening: 'Opening success rate',
@@ -175,7 +176,6 @@ export const profiles = {
   trendNotEnough: 'Not enough matches for a trend yet',
   trendSummary: '{label} trend: {min} to {max}',
   trendTip: '{map} · CT {ct} – T {t} · {result}',
-  trendAxisNote: 'x = sequence (patch order → import order within a patch)',
   trendStripAria: 'Outcome of each match, in trend order',
   trendStripNoResult: 'Result not shown: older than the last 100 matches',
 };
