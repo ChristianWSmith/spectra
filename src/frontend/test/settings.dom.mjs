@@ -256,10 +256,14 @@ bindings.DialogService.WriteFile = (path, data) => {
   bindings.calls.push({ method: 'WriteFile', args: [path, data] });
   return Promise.resolve();
 };
-bindings.MapPackService.GetMapPackStatus = () =>
-  Promise.resolve({ found: false, path: '', manual: false, maps: [] });
-bindings.IconService.GetIconManifest = () => Promise.resolve({ count: 0, note: '' });
-bindings.SoundService.GetSoundManifest = () => Promise.resolve({ count: 0, note: '' });
+// The three manifests are mutable so section L can change what the Go side
+// reports after an extraction (the re-read on a closing asset-progress payload).
+let mpStatusMock = { found: false, path: '', manual: false, maps: [] };
+let iconManifestMock = { count: 0, note: '' };
+let soundManifestMock = { count: 0, note: '' };
+bindings.MapPackService.GetMapPackStatus = () => Promise.resolve(mpStatusMock);
+bindings.IconService.GetIconManifest = () => Promise.resolve(iconManifestMock);
+bindings.SoundService.GetSoundManifest = () => Promise.resolve(soundManifestMock);
 
 // --- Scripted rules + the background-recompute submission --------------
 const RULES = {
@@ -1173,6 +1177,49 @@ console.log('K. Build plugin… (w23): the trigger, anatomy, user-only offer; th
   click(closeBtn);
   await sleep(40);
   check('the head ✕ closes the dialog', !document.querySelector('[role="dialog"]'));
+}
+
+console.log('L. CS2 data re-reads when an extraction closes, whichever surface started it (no remount, no timer)');
+{
+  // The CS2 facts list: [install, map data, icons, sounds] dd values.
+  const cs2Panel = () =>
+    $('section.panel').find((s) => s.querySelector('h2')?.textContent.includes('CS2 data'));
+  const ddVals = () =>
+    [...(cs2Panel()?.querySelectorAll('dl.facts dd') || [])].map((d) => d.textContent.replace(/\s+/g, ' ').trim());
+  const dlBefore = cs2Panel()?.querySelector('dl.facts');
+  const before = ddVals();
+  check(
+    'L: before any payload the icons and sounds rows read "nothing read yet"',
+    before.length === 4 && before[2] === 'nothing read yet' && before[3] === 'nothing read yet',
+    JSON.stringify(before),
+  );
+  // The Go side now holds finished data: map 1 pack, 2 map logos (no
+  // equipment icons), 5 sounds.
+  mpStatusMock = { found: true, path: '/cs2', manual: false, maps: ['de_mirage'], shapes: true };
+  iconManifestMock = { extracted: true, count: 0, mapCount: 2, icons: {}, maps: { a: '', b: '' }, note: '' };
+  soundManifestMock = { count: 5, note: '' };
+  // A non-closing payload (done < total) must not re-read anything.
+  fire('spectra:asset-progress', { family: 'sounds', stage: 'extract', done: 2, total: 5 });
+  await sleep(40);
+  const partial = ddVals();
+  check(
+    'L: a partial payload (done < total) re-reads nothing',
+    partial[1] === 'none' && partial[2] === 'nothing read yet' && partial[3] === 'nothing read yet',
+    JSON.stringify(partial),
+  );
+  // The closing payload of ONE family (icons, here) re-reads all three.
+  fire('spectra:asset-progress', { family: 'icons', stage: 'extract', done: 3, total: 3 });
+  await sleep(40);
+  const after = ddVals();
+  check(
+    'L: the closing payload re-reads all three manifests (map data 1, icons from mapCount 2, sounds 5)',
+    after[1] === '1' && after[2] === '2' && after[3] === '5',
+    JSON.stringify(after),
+  );
+  check(
+    'L: the view was not remounted (the same CS2 list node is still connected)',
+    !!dlBefore && dlBefore.isConnected && cs2Panel()?.querySelector('dl.facts') === dlBefore,
+  );
 }
 
 check('no runtime errors', errors.length === 0, errors.map((e) => e.message).join(' | '));
