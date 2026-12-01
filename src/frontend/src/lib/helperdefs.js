@@ -319,7 +319,9 @@ export { LOOP_SECS_DEFAULT, entryLoopSpanAround } from './nav.js';
 export { KILL_TAG_DIST_DEF, KILL_TAG_KIND_TITLES } from './definitions.js';
 export { MATCH_TABS, matchTabSlug } from './router.js';
 export { S };
-// Spec formatters (specformat.js, DESIGN 7.9): the Profile and Match formats. A missing value is the dash.
-export { rate, ratio, perRound, adr, ms, angle, money, count, delta, duration, date } from './specformat.js';
+// Spec formatters (DESIGN 7.9). The money, count, adr, ms and duration names are the fmt.js
+// functions (lib/fmt.js owns those formats); the rest are specformat.js's. A missing value is the dash.
+export { fmtMoney as money, fmtInt as count, fmtInt as adr, fmtMs as ms, fmtClock as duration } from './fmt.js';
+export { rate, ratio, perRound, angle, delta, date } from './specformat.js';
 // Value-cell states (displaystate.js, DESIGN 7.3). cellText is not re-exported here: panelhelpers.js already exports a cellText.
 export { cellState } from './displaystate.js';
