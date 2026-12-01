@@ -544,15 +544,21 @@ func (r *tableResolver) skipAlias(i int) int {
 	return i
 }
 
-// componentStoredTables are the stored-value tables a component's query(sql)
+// componentStoredTables are the stored metric tables a component's query(sql)
 // may not name. metric_values holds the derived rows a metric wrote, and a
 // direct SELECT reads them with no freshness check; only metric('…') reads
-// them through the freshness path. sqlite_dbpage exposes the raw database
-// pages, which include the same rows, so it is refused as well.
+// them through the freshness path. metric_runs (run records stamped with
+// versions) and metric_deps (the dependency edges) are the same kind of
+// stored state, so they are refused with the same message.
 var componentStoredTables = map[string]bool{
 	"metric_values": true,
-	"sqlite_dbpage": true,
+	"metric_runs":   true,
+	"metric_deps":   true,
 }
+
+// componentSqliteDbpage is refused as a raw-page read: it exposes the same
+// stored rows as the tables above, outside any table name.
+const componentSqliteDbpage = "sqlite_dbpage"
 
 // componentValuesRefusal is the refusal's replacement clause, shared by
 // tests and the message so the wording cannot drift.
@@ -566,6 +572,22 @@ const componentValuesRefusal = "use metric(...) so stale rows are excluded"
 // It is deliberately over-strict on a string literal: a component has no
 // reason to spell the table name as data.
 func ValidateComponentReadSQL(q string) error {
+	return validateStoredValueRead(q, "components")
+}
+
+// ValidateConsoleReadSQL is the SQL console's read gate (Session.Run): the
+// same table check as ValidateComponentReadSQL, so the stored-value rule
+// lives in one place. The console reads metric values only through
+// metric('name'), which the metric path resolves on demand.
+func ValidateConsoleReadSQL(q string) error {
+	return validateStoredValueRead(q, "the console")
+}
+
+// validateStoredValueRead is the shared body of both read gates: the
+// console statement policy, then a refusal naming who asked (subject) for
+// any stored-value table or raw page. Errors carry subject so each surface
+// words its own refusal; the replacement clause is shared.
+func validateStoredValueRead(q, subject string) error {
 	if err := ValidateReadOnlySQL(q); err != nil {
 		return err
 	}
@@ -579,10 +601,10 @@ func ValidateComponentReadSQL(q string) error {
 		}
 		name := strings.ToLower(strings.Trim(t.text, `"'`))
 		switch {
-		case name == "metric_values":
-			return fmt.Errorf("components cannot read stored metric values directly; %s", componentValuesRefusal)
 		case componentStoredTables[name]:
-			return fmt.Errorf("components cannot read raw database pages; %s", componentValuesRefusal)
+			return fmt.Errorf("%s cannot read stored metric values directly; %s", subject, componentValuesRefusal)
+		case name == componentSqliteDbpage:
+			return fmt.Errorf("%s cannot read raw database pages; %s", subject, componentValuesRefusal)
 		}
 	}
 	return nil
