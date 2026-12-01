@@ -96,7 +96,6 @@ export const profiles = {
   noHistory: 'No matches yet.',
   loadingDetail: 'Loading…',
   // Builtin panel copy.
-  colKdaHead: "K/D/A",
   colKdHead: "K/D",
   // Weapon hit-location columns: the stored body hit groups in column order (the
   // order is catalog data, comma-separated), each labelled by hit<Group>.
@@ -162,8 +161,6 @@ export const profiles = {
   p1LabelOpening: 'Opening success rate',
   p1LabelClutch: 'Clutch win rate',
   p1LabelAdrSpread: 'ADR spread',
-  p1SampleMatchOne: '{n} match',
-  p1SampleMatches: '{n} matches',
   p1SampleOpeningOne: '{n} opening',
   p1SampleOpenings: '{n} openings',
   p1SampleClutchOne: '{n} clutch',
@@ -176,7 +173,7 @@ export const profiles = {
   trendLegendRolling: 'Rolling mean, last {n}',
   trendLegendWindow: 'Window mean',
   trendNotEnough: 'Not enough matches for a trend ({n} of {min})',
-  trendSummary: '{label} trend across {n} matches: {min} to {max}',
+  trendSummary: '{label} trend: {min} to {max}',
   trendTip: '{map} · CT {ct} – T {t} · {result}',
   trendAxisNote: 'x = sequence (patch order → import order within a patch)',
   trendThMatch: 'Match',

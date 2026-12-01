@@ -2,8 +2,8 @@
   import { ProfileBasis } from 'spectra/helpers';
   import { S, DASH, fill, fmtMetric, fmtPercent, listPlayers, listedPlayers, loadThen, whileCurrent, splitTable, dimsOf, EmptyTableRow, MetricTd, sortRows, toggleSortStack, SortTh } from 'spectra/helpers';
   // Matchups (builtin profile panel, DESIGN 5.15 P11, split from the Teammates panel
-  // by PF-11): matches faced and K/D by opponent (kills and deaths are totals, not shown). Every number is a stored
-  // metric read for the context's player. Names come from the player list (listPlayers),
+  // by PF-11): K/D by opponent. Every number is a stored metric read for the context's
+  // player. The matches faced order the list but are not shown (a count). Names come from the player list (listPlayers),
   // the same name source the profile header and the Builder use. Sits in the Combat tab.
   // The table pages PAGE opponents at a time, most matches faced first (the Weapons
   // pattern picks the rows, then the header sort orders the rows shown). The load
@@ -84,7 +84,6 @@
       <thead>
         <tr>
           <SortTh label={S.profilePanels.thOpponent} ariaSort={ariaSort('opponent')} active={sortKey === 'opponent'} desc={sortDesc} onclick={() => onSort('opponent')} />
-          <SortTh label={S.profilePanels.thMatchesFaced} cls="num" title={defs.get(MATCHES)?.doc} ariaSort={ariaSort(MATCHES)} active={sortKey === MATCHES} desc={sortDesc} onclick={() => onSort(MATCHES)} />
           <SortTh label={S.profilePanels.thMatchupKd} cls="num" title={defs.get(KD)?.doc} ariaSort={ariaSort(KD)} active={sortKey === KD} desc={sortDesc} onclick={() => onSort(KD)} />
         </tr>
       </thead>
@@ -92,12 +91,10 @@
         {#each opponents as sid (sid)}
           <tr>
             <td title={sid}>{nameOf(sid) || DASH}</td>
-            {#each SEEDS as name (name)}
-              <MetricTd pres={cellFor(name, sid)} format={cellFormat(name)} chip={sweep.chip(defs.get(name))} />
-            {/each}
+            <MetricTd pres={cellFor(KD, sid)} format={cellFormat(KD)} chip={sweep.chip(defs.get(KD))} />
           </tr>
         {:else}
-          <EmptyTableRow colspan={SEEDS.length + 1} {empty} text={S.profilePanels.noMatchups} chip={sweep.chip(empty?.def)} />
+          <EmptyTableRow colspan={2} {empty} text={S.profilePanels.noMatchups} chip={sweep.chip(empty?.def)} />
         {/each}
       </tbody>
     </table>

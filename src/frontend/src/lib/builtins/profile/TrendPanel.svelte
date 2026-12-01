@@ -242,7 +242,7 @@
       });
     }
     return {
-      summary: S.fill(S.profiles.trendSummary, { label: trendLabel, n: pts.length, min: fmtTrendValue(min, trendFormat), max: fmtTrendValue(max, trendFormat), win: ROLL }),
+      summary: S.fill(S.profiles.trendSummary, { label: trendLabel, min: fmtTrendValue(min, trendFormat), max: fmtTrendValue(max, trendFormat), win: ROLL }),
       option: {
         tooltip: { trigger: 'axis', formatter: (params) => escapeHtml(tipOf(pts[params[0].dataIndex])) },
         legend: { data: series.map((s) => s.name) },

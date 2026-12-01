@@ -112,15 +112,6 @@
     }),
   );
 
-  // The window's match count, once for the grid (PF-07): the sample of the match-count cells.
-  const gridSample = $derived.by(() => {
-    const def = defs.find((d) => d.name === 'career_matches');
-    if (!def) return '';
-    const n = readCell(def, reads.get('career_matches'), sweep.progress).value ?? null;
-    if (n == null) return '';
-    return S.fill(n === 1 ? S.profiles.p1SampleMatchOne : S.profiles.p1SampleMatches, { n: fmtInt(n) });
-  });
-
   // The cells to draw: each part's presentation (value, dash or state chip)
   // and the sample line, all from the fetched reads.
   const cells = $derived.by(() => {
@@ -146,7 +137,6 @@
       if (n != null) {
         const P = S.profiles;
         // Each wording picks its singular for one (1 match, 1 opening, 1 clutch, 1 win).
-        // The match count is shown once, in the grid header (gridSample), not on each tile (PF-07).
         if (c.line === 'matches') {
           sampleText = null;
         } else if (c.line === 'openings') {
@@ -227,7 +217,6 @@
       </StatCard>
     {/each}
   </div>
-  {#if gridSample}<p class="muted prof-grid-sample">{gridSample}</p>{/if}
 </div>
 
 <style>

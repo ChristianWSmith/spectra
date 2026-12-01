@@ -9,7 +9,6 @@ export const profilePanels = {
   thWinWith: 'Round win rate with %',
   thWinWithout: 'Round win rate without %',
   thWinDiff: 'With minus without',
-  thMatchesTogether: 'Matches together',
   diffTitle: 'Round win rate with minus without, in percentage points',
   diffUnit: 'pts',
   noTeammates: 'No teammates yet.',
@@ -18,7 +17,6 @@ export const profilePanels = {
   duelsLabel: 'Duels',
   thOpponent: 'Opponent',
   thMatchupKd: 'Matchup K/D',
-  thMatchesFaced: 'Matches faced',
   // The opponents table is capped at the top rows by matches faced (WeaponsPanel's TOP).
   loadMoreRows: 'Load {n} more',
   noMatchups: 'No opponents yet.',

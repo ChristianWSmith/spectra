@@ -8,7 +8,7 @@ import './compile-worker-node.mjs';
 //   B. trend: the sparkline caption carries the trend's min and max;
 //   C. sides, maps and weapons: each cell is the player's stored dim row, a
 //      zero shows as 0 and a NULL shows as the dash (ruling 23);
-//   D. history: K/D/A, ADR and KAST are match-bound reads of the player's rows;
+//   D. history: K/D, ADR and KAST are match-bound reads of the player's rows;
 //   E. the context picks the player: the same panels for another player show
 //      that player's rows, or the honest empty text, never the other's rows;
 //   L. utility (P7): the grouped career utility values, each in its format, a row
@@ -341,6 +341,7 @@ const MATCH_ROWS = {
     { metricId: 4, subjectKey: A, dim: '', value: 4, valueKey: '', n: 1 },
     { metricId: 5, subjectKey: A, dim: '', value: 2, valueKey: '', n: 1 },
     { metricId: 1, subjectKey: A, dim: '', value: 40.5, valueKey: '', n: 1 },
+    { metricId: 8, subjectKey: A, dim: '', value: 4.25, valueKey: '', n: 1 },
     { metricId: 2, subjectKey: A, dim: '', value: 0.7, valueKey: '', n: 1 },
     { metricId: 141, subjectKey: A, dim: '', value: 0.25, valueKey: '', n: 1 },
     { metricId: 15, subjectKey: A, dim: '', value: 0.5, valueKey: '', n: 1 },
@@ -522,7 +523,7 @@ console.log('A. summary cells (P1): six cells and the ADR spread cell, values, s
   check('the behind chip carries the design copy as the cell title', cells[2].getAttribute('title') === 'value not available yet — recompute pending', cells[2].getAttribute('title') || '');
   check('Win % renders the stored fraction as a percent, with no wins count (rates only)', values[3] === '50%' && !samples[3], values[3] + ' | ' + samples[3]);
   check('KAST renders its percent; the match count is not repeated on the tile (PF-07)', values[4] === '70%' && !samples[4], values[4] + ' | ' + samples[4]);
-  check('the match count is shown once, in the grid header', text(m.target.querySelector('.prof-grid-sample')) === '2 matches', text(m.target.querySelector('.prof-grid-sample')));
+  check('no match count in the grid header (R1: a count is not shown)', !m.target.querySelector('.prof-grid-sample'), text(m.target.querySelector('.prof-grid-sample')));
   check('opening success renders its percent, sample in openings', values[5] === '40%' && samples[5] === '5 openings', values[5] + ' | ' + samples[5]);
   check('clutch NULL is the dash, sample in clutches', values[6] === '—' && samples[6] === '0 clutches', values[6] + ' | ' + samples[6]);
   check('Career is all time (CR-112): no cell carries a baseline line and the panel has no basis line', m.target.querySelectorAll('.prof-baseline').length === 0 && !m.target.querySelector('.prof-basis'), text(m.target).slice(0, 160));
@@ -620,9 +621,9 @@ console.log('D. match history: K/D/A, ADR and KAST are match-bound reads');
   const rows = [...m.target.querySelectorAll('tbody tr')];
   const cells = rows.map((tr) => [...tr.children].map(text));
   check('seven columns: the start side is in the score cell (PF-13)', cells[0] && cells[0].length === 7 && m.target.querySelectorAll('thead th').length === 7, JSON.stringify(cells[0]));
-  check('row one: K/D/A from the match reads, the missing assists is a dash', cells[0] && cells[0][4] === '17/4/2', JSON.stringify(cells[0]));
+  check('row one: K/D is the stored match_kd rate (no kills, deaths or assists halves)', cells[0] && cells[0][4] === '4.25', JSON.stringify(cells[0]));
   check('row one: ADR and KAST are the stored match values', cells[0] && cells[0][5] === '40.5' && cells[0][6] === '70%', JSON.stringify(cells[0]));
-  check('row two: no assists row is a dash, the rest are stored', cells[1] && cells[1][4] === '3/9/—' && cells[1][5] === '35.0', JSON.stringify(cells[1]));
+  check('row two: no match_kd row is a dash, the rest are stored', cells[1] && cells[1][4] === '—' && cells[1][5] === '35.0', JSON.stringify(cells[1]));
   check('the W/L and the start side come from the match record', cells[0] && cells[0][2] === 'W' && cells[1][2] === 'L' && cells[0][3].endsWith(' CT'), JSON.stringify(cells.map((c) => c[2])));
   // R-SCORE (XT-05): the score reads the player's team first, and the cell's
   // tooltip names the side the player finished on.
@@ -710,16 +711,16 @@ console.log('I. teammates (P11): with and without per partner, the labelled diff
   const teamTable = m.target.querySelector('table');
   const teamRows = [...teamTable.querySelectorAll('tbody tr')].map((tr) => [...tr.children].map(text));
   check(
-    'teammate rows: one per partner, by name; matches together is the first column after the name, then with, without and the difference',
+    'teammate rows: one per partner, by name, then with, without and the difference (no matches-together count)',
     JSON.stringify(teamRows) === JSON.stringify([
-      ['bea', '10', '60%', '50%', '+10.0 pts'],
-      ['cal', '8', '40%', '70%', '−30.0 pts'],
-      ['dee', '4', '50%', '—', '—'],
-      ['eli', '4', '—', '45%', '—'],
+      ['bea', '60%', '50%', '+10.0 pts'],
+      ['cal', '40%', '70%', '−30.0 pts'],
+      ['dee', '50%', '—', '—'],
+      ['eli', '—', '45%', '—'],
     ]),
     JSON.stringify(teamRows),
   );
-  const diffCell = (i) => teamTable.querySelectorAll('tbody tr')[i].children[4];
+  const diffCell = (i) => teamTable.querySelectorAll('tbody tr')[i].children[3];
   check('the difference is labelled: its title states the formula', diffCell(0).getAttribute('title') === 'Round win rate with minus without, in percentage points', diffCell(0).getAttribute('title') || '');
   check('a positive difference is favourable, a negative one unfavourable', !!diffCell(0).querySelector('.cmp-good') && !!diffCell(1).querySelector('.cmp-bad'));
   check('a missing side is a dash with no colour', !diffCell(2).querySelector('span'));
@@ -730,7 +731,7 @@ console.log('I. teammates (P11): with and without per partner, the labelled diff
   check('teammates: the default order is matches together descending (bea, cal, then dee and eli)', JSON.stringify(partnerNames()) === JSON.stringify(['bea', 'cal', 'dee', 'eli']), JSON.stringify(partnerNames()));
   clickEl(teamTable.querySelectorAll('thead th button')[1]);
   await tick();
-  check('teammates: a click on matches together flips it to ascending (dee, eli, cal, bea)', JSON.stringify(partnerNames()) === JSON.stringify(['dee', 'eli', 'cal', 'bea']), JSON.stringify(partnerNames()));
+  check('teammates: a click on the with column sorts the partners by it, highest first (bea 60%, dee 50%, cal 40%, eli last)', JSON.stringify(partnerNames()) === JSON.stringify(['bea', 'dee', 'cal', 'eli']), JSON.stringify(partnerNames()));
   m.cleanup();
 }
 {
@@ -758,7 +759,7 @@ console.log('I2. matchups (PF-11): kills of, deaths to and K/D by opponent, on t
   await new Promise((r) => setTimeout(r, 0));
   const oppTable = m.target.querySelector('table');
   const oppRows = [...oppTable.querySelectorAll('tbody tr')].map((tr) => [...tr.children].map(text));
-  check('matchup rows: matches faced and K/D, by opponent name (the kill and death totals are not shown)', JSON.stringify(oppRows) === JSON.stringify([['fox', '3', '2.50'], ['gus', '2', '0.50']]), JSON.stringify(oppRows));
+  check('matchup rows: K/D by opponent name (the matches faced and the kill and death totals are not shown)', JSON.stringify(oppRows) === JSON.stringify([['fox', '2.50'], ['gus', '0.50']]), JSON.stringify(oppRows));
   m.cleanup();
 }
 
@@ -790,7 +791,7 @@ console.log('I3. matchups: the top 8 opponents by matches faced, and the show-mo
   check('matchups: a click lists the rest (12 rows) and the button goes', capNames().length === 12 && loadMore() === null, JSON.stringify(capNames()));
   clickEl(capTable.querySelectorAll('thead th button')[1]);
   await tick();
-  check('matchups: a click on matches faced flips the rows shown to ascending (fox and gus last)', capNames()[0] === 'gus' && capNames()[1] === 'fox', JSON.stringify(capNames()));
+  check('matchups: a click on the opponent column sorts the rows shown by name (fox, gus, then the rest)', capNames()[0] === 'fox' && capNames()[1] === 'gus', JSON.stringify(capNames()));
   m.cleanup();
   EXTRA.splice(prevExtra);
   bindings.ProfileService.ListPlayers = prevList;
@@ -978,11 +979,10 @@ console.log('T. trades (CR-121): the career trade rate and involvement as cards,
   await new Promise((r) => setTimeout(r, 0));
   check('trades: the heading is Trades, with no All time text (CR3-161)', m.target.querySelector('h2')?.textContent.trim() === 'Trades' && !/All time/.test(text(m.target)), text(m.target).slice(0, 80));
   check(
-    'trades cards: the career trade rates and involvement, the trade opportunities as the denominator; the counts are not shown; a NULL rate is the dash',
+    'trades cards: the four career trade rates, no trade opportunities card (a count, not on the trade rate card); a NULL rate is the dash',
     JSON.stringify(cardsOf(m.target)) === JSON.stringify([
       ['Trade rate', '50%'],
       ['Trade involvement per round', '0.80'],
-      ['Trade opportunities', '40'],
       ['Trade attempt rate', '60%'],
       ['Traded-death rate', '—'],
     ]),

@@ -4,6 +4,7 @@
   // Teammates (builtin profile panel, DESIGN 5.15 P11; the matchups table moved to
   // MatchupsPanel, PF-11). Every number is a stored metric read for the context's
   // player: the round win rate with and without each teammate (keyed by partner).
+  // The shared match count orders the default list but is not shown (a count).
   // The difference is the one view step PRODUCT.md allows: one subtraction of two
   // fetched values, for a combinatorial pair (teammate by teammate), labelled in the
   // title. Names come from the player list (listPlayers), the same name source the
@@ -95,7 +96,6 @@
       <thead>
         <tr>
           <SortTh label={S.profilePanels.thTeammate} ariaSort={ariaSort('name')} active={sortKey === 'name'} desc={sortDesc} onclick={() => onSort('name')} />
-          <SortTh label={S.profilePanels.thMatchesTogether} cls="num" title={defs.get(TOGETHER)?.doc} ariaSort={ariaSort(TOGETHER)} active={sortKey === TOGETHER} desc={sortDesc} onclick={() => onSort(TOGETHER)} />
           <SortTh label={S.profilePanels.thWinWith} cls="num" title={defs.get(WITH)?.doc} ariaSort={ariaSort(WITH)} active={sortKey === WITH} desc={sortDesc} onclick={() => onSort(WITH)} />
           <SortTh label={S.profilePanels.thWinWithout} cls="num" title={defs.get(WITHOUT)?.doc} ariaSort={ariaSort(WITHOUT)} active={sortKey === WITHOUT} desc={sortDesc} onclick={() => onSort(WITHOUT)} />
           <SortTh label={S.profilePanels.thWinDiff} cls="num" title={S.profilePanels.diffTitle} ariaSort={ariaSort('diff')} active={sortKey === 'diff'} desc={sortDesc} onclick={() => onSort('diff')} />
@@ -106,7 +106,6 @@
           {@const d = diffOf(sid)}
           <tr>
             <td title={sid}>{nameOf(sid) || DASH}</td>
-            <MetricTd pres={cellFor(TOGETHER, sid)} format={cellFormat(TOGETHER)} chip={sweep.chip(defs.get(TOGETHER))} />
             <MetricTd pres={cellFor(WITH, sid)} format={cellFormat(WITH)} chip={sweep.chip(defs.get(WITH))} />
             <MetricTd pres={cellFor(WITHOUT, sid)} format={cellFormat(WITHOUT)} chip={sweep.chip(defs.get(WITHOUT))} />
             <td class="num" title={S.profilePanels.diffTitle}>
@@ -114,7 +113,7 @@
             </td>
           </tr>
         {:else}
-          <EmptyTableRow colspan={5} {empty} text={S.profilePanels.noTeammates} chip={sweep.chip(empty?.def)} />
+          <EmptyTableRow colspan={4} {empty} text={S.profilePanels.noTeammates} chip={sweep.chip(empty?.def)} />
         {/each}
       </tbody>
     </table>

@@ -436,8 +436,9 @@ const { invalidate } = await import(pathToFileURL(bundleSvelte(resolve('src/lib/
 // The series values are deliberately NOT the raw ps.kills / ps.deaths
 // columns behind the DTO (10/5 and 5/12): a cell that prints 17/4 is
 // proof the seed row — not the stored column — is the source.
-bindings.MetricsService.ListMetrics = () =>
-  Promise.resolve([
+// The catalog the later sections keep (no match_kd row: a catalog row would make the
+// Career sparks read match_kd and fail the G section's trend read).
+const dCatalogBase = [
     { id: 5, name: 'match_kills', title: 'Kills', scope: 'match', format: 'int',
       doc: 'Formula: sum(player_stats.kills)', origin: 'builtin' },
     { id: 6, name: 'match_deaths', title: 'Deaths', scope: 'match', format: 'int',
@@ -453,12 +454,17 @@ bindings.MetricsService.ListMetrics = () =>
       doc: 'Formula: count(player_stats) over the library', origin: 'builtin' },
     { id: 83, name: 'career_win_pct', title: 'Win %', scope: 'profile', format: 'percent',
       doc: 'Formula: sum(player_stats.won) / count()', origin: 'builtin' },
-  ]);
+];
+// Section D alone also carries the match_kd row (the history K/D cell reads it).
+bindings.MetricsService.ListMetrics = () =>
+  Promise.resolve([...dCatalogBase, { id: 84, name: 'match_kd', title: 'K/D', scope: 'match', format: 'float2',
+    doc: 'Formula: kills / deaths', origin: 'builtin' }]);
 bindings.MetricsService.GetMetricSeries = () =>
   Promise.resolve([
     { metricId: 5, matchId: 1, value: 17, n: 24 },
     { metricId: 6, matchId: 1, value: 4, n: 24 },
     { metricId: 7, matchId: 1, value: 2, n: 24 },
+    { metricId: 84, matchId: 1, value: 4.25, n: 24 },
     { metricId: 5, matchId: 2, value: 3, n: 22 },
     { metricId: 6, matchId: 2, value: 9, n: 22 },
   ]);
@@ -467,6 +473,7 @@ bindings.MetricsService.GetMetricComputeState = () =>
     { metricId: 5, state: 'fresh' },
     { metricId: 6, state: 'fresh' },
     { metricId: 7, state: 'fresh' },
+    { metricId: 84, state: 'fresh' },
   ]);
 invalidate();
 const pTarget = document.createElement('div');
@@ -498,24 +505,22 @@ await sleep(100); // mount + getProfile + getCareerTrend + listPlayers
     histTable.querySelector('tbody tr td').textContent,
   );
   {
-    // The per-half triple after the seed conversion: K and D read the
-    // match-grain SERIES rows (values 17/4 and 3/9 — the raw ps.kills /
-    // ps.deaths columns behind the DTO are 10/5 and 5/12 and must never
-    // print), the A half is the stored `match_assists` metric row — the first
-    // history row has one, the second carries none and must render the
-    // honest dash (never 0).
-    const kda = [...histTable.querySelectorAll('tbody tr')].map(
+    // The K/D cell is the stored match_kd rate read from the match-grain SERIES
+    // (4.25 — the raw ps.kills / ps.deaths columns behind the DTO are 10/5, 2.0,
+    // and must never print). The second match has no fresh match_kd row and
+    // must render the honest dash (never 0).
+    const kd = [...histTable.querySelectorAll('tbody tr')].map(
       (tr) => tr.querySelectorAll('td')[4]?.textContent.trim(),
     );
     check(
-      'the K/D/A cell renders the stored SERIES K/D with the metric-backed assists value (never the raw columns)',
-      kda[0] === '17/4/2',
-      JSON.stringify(kda),
+      'the K/D cell renders the stored SERIES match_kd rate (never the raw kills / deaths)',
+      kd[0] === '4.25',
+      JSON.stringify(kd),
     );
     check(
-      'a match with no fresh assists row renders the honest dash, never a 0 (the series K/D still renders)',
-      kda[1] === '3/9/—',
-      JSON.stringify(kda),
+      'a match with no fresh match_kd row renders the honest dash, never a 0',
+      kd[1] === '—',
+      JSON.stringify(kd),
     );
   }
 
@@ -550,6 +555,8 @@ await sleep(100); // mount + getProfile + getCareerTrend + listPlayers
 
 console.log('F. Profiles: a failed list read gates the empty state and Retries in place');
 document.body.removeChild(pTarget);
+bindings.MetricsService.ListMetrics = () => Promise.resolve(dCatalogBase);
+invalidate();
 // Fail the read: the alert must stand INSTEAD of "No players yet" (the
 // empty copy is gated on the error), and Retry must actually re-fetch.
 // listPlayers is read-cached (services.js cachedRead) — flush first or
@@ -915,8 +922,8 @@ console.log(
   );
   const j1Samples = j1Cells.map((c) => c.querySelector('.prof-sample')?.textContent.trim());
   check(
-    'the match count is shown once in the grid header (PF-07); the win tile shows no sample; the opening and clutch samples stay on their tiles',
-    j1.querySelector('.prof-grid-sample')?.textContent.trim() === '7 matches' &&
+    'no match count in the grid header (R1: a count is not shown); the win tile shows no sample; the opening and clutch samples stay on their tiles',
+    !j1.querySelector('.prof-grid-sample') &&
       j1Samples[0] === undefined &&
       j1Samples[2] === undefined &&
       j1Samples[3] === undefined &&
@@ -1124,7 +1131,7 @@ console.log('K. PlayerProfile trend: the picker offers ANY match-scope metric an
     );
     check(
       'the trend chart names the picked metric, not a raw name key',
-      (k.querySelector('.echart .plot')?.getAttribute('aria-label') || '').startsWith('HS% trend across'),
+      (k.querySelector('.echart .plot')?.getAttribute('aria-label') || '').startsWith('HS% trend:'),
       k.querySelector('.echart .plot')?.getAttribute('aria-label') ?? 'no chart',
     );
   }
@@ -1165,8 +1172,8 @@ console.log('L. the sample line reads the career_matches seed row (never profile
   const fresh = await mountProfile();
   const freshSamples = samplesOf(fresh);
   check(
-    'the grid sample reads the STORED career_matches value (7) — profile.matches (2) never prints',
-    gridSampleOf(fresh) === '7 matches',
+    'no grid header count (R1): the stored career_matches value (7) and profile.matches (2) never print',
+    gridSampleOf(fresh) === undefined,
     String(gridSampleOf(fresh)),
   );
   document.body.removeChild(fresh);
@@ -1206,6 +1213,8 @@ console.log('M. the Profiles Matches column and the history K/D halves read thei
       doc: 'Formula: sum(player_stats.deaths)', origin: 'builtin' },
     { id: 7, name: 'match_assists', title: 'Assists', scope: 'match', format: 'int',
       doc: 'Formula: sum(player_stats.assists)', origin: 'builtin' },
+    { id: 8, name: 'match_kd', title: 'K/D', scope: 'match', format: 'float2',
+      doc: 'Formula: kills / deaths', origin: 'builtin' },
   ];
   // amy's seed counts DIFFER from the list read's own `matches` field
   // (amy: seed 7 vs list 1) so a raw fallback prints the wrong number;
@@ -1229,17 +1238,12 @@ console.log('M. the Profiles Matches column and the history K/D halves read thei
     Promise.resolve([
       { metricId: 61, state: 'fresh' },
       { metricId: 81, state: 'fresh' },
-      { metricId: 5, state: 'fresh' },
-      { metricId: 6, state: 'fresh' },
-      { metricId: 7, state: 'fresh' },
+      { metricId: 8, state: 'fresh' },
     ]);
   let seriesReads = [];
   bindings.MetricsService.GetMetricSeries = (steam, ids) => {
     seriesReads.push([steam, ids]);
-    return Promise.resolve([
-      { metricId: 5, matchId: 1, value: 17, n: 24 },
-      { metricId: 6, matchId: 1, value: 4, n: 24 },
-    ]);
+    return Promise.resolve([{ metricId: 8, matchId: 1, value: 4.25, n: 24 }]);
   };
   invalidate(); // flush sections A–L's stubs (same read-cache keys)
 
@@ -1310,14 +1314,12 @@ console.log('M. the Profiles Matches column and the history K/D halves read thei
   document.body.removeChild(m1b);
   document.body.removeChild(m1);
 
-  // --- M2: the history table's K/D halves read the SERIES read ---------
+  // --- M2: the history table's K/D cell reads the SERIES read ----------
   bindings.MetricsService.GetMetricValuesForPlayer = () => Promise.resolve(CAREER_ROWS);
   bindings.MetricsService.GetMetricComputeState = () =>
     Promise.resolve([
       { metricId: 81, state: 'fresh' },
-      { metricId: 5, state: 'fresh' },
-      { metricId: 6, state: 'fresh' },
-      { metricId: 7, state: 'fresh' },
+      { metricId: 8, state: 'fresh' },
     ]);
   seriesReads = [];
   matchValueReads.length = 0;
@@ -1338,24 +1340,24 @@ console.log('M. the Profiles Matches column and the history K/D halves read thei
   {
     const cells = histCells();
     // S13: the history's stored cells are ONE batched series read for all its
-    // matches (metricsByMatch), asking for the kills, deaths and assists seeds.
+    // matches (metricsByMatch), asking for the match_kd seed id.
     check(
-      'the history reads the seed ids for all its matches in one batched series read (kills, deaths, assists)',
-      seriesReads.some(([, ids]) => [5, 6, 7].every((x) => ids.includes(x))),
+      'the history reads the match_kd seed id for all its matches in one batched series read',
+      seriesReads.some(([, ids]) => ids.includes(8)),
       JSON.stringify(seriesReads),
     );
     check(
-      'the history K/D halves render the stored values (raw ps.kills/ps.deaths 10/5 never prints); no assists row is a dash',
-      cells[0]?.textContent.trim() === '17/4/—',
+      'the history K/D cell renders the stored match_kd value (4.25), never the raw kills / deaths',
+      cells[0]?.textContent.trim() === '4.25',
       cells[0]?.textContent.trim(),
     );
     check(
-      'a match with no fresh series row renders the honest dash for both halves (raw 5/12 never prints)',
-      cells[1]?.textContent.trim() === '—/—/—',
+      'a match with no fresh series row renders the honest dash (raw 5/12 never prints)',
+      cells[1]?.textContent.trim() === '—',
       cells[1]?.textContent.trim(),
     );
     check(
-      'a dash half carries the no-data copy in the title (the state lives in the tooltip, never a chip in a compound cell)',
+      'a dash cell carries the no-data copy in the title (the state lives in the tooltip)',
       cells[1]?.getAttribute('title') === 'no data for this player',
       cells[1]?.getAttribute('title') ?? '',
     );
@@ -1365,14 +1367,12 @@ console.log('M. the Profiles Matches column and the history K/D halves read thei
   // A BEHIND K/D seed: the state word reaches the cell through the
   // title — the raw columns behind the DTO never surface.
   seriesReads = [];
-  // Only the assists row is stored; kills and deaths are behind.
-  bindings.MetricsService.GetMetricSeries = () => Promise.resolve([{ metricId: 7, matchId: 1, value: 2, n: 24 }]);
+  // The match_kd row is behind: no series row is stored for it.
+  bindings.MetricsService.GetMetricSeries = () => Promise.resolve([]);
   bindings.MetricsService.GetMetricComputeState = () =>
     Promise.resolve([
       { metricId: 81, state: 'fresh' },
-      { metricId: 5, state: 'behind' },
-      { metricId: 6, state: 'behind' },
-      { metricId: 7, state: 'fresh' },
+      { metricId: 8, state: 'behind' },
     ]);
   invalidate();
   const m3 = document.createElement('div');
@@ -1388,9 +1388,9 @@ console.log('M. the Profiles Matches column and the history K/D halves read thei
       ?.querySelectorAll('tbody tr');
     const first = cells ? cells[0]?.children[4] : null;
     check(
-      'a BEHIND K/D seed renders the state word in the title and a dash — never the raw 10/5',
+      'a BEHIND K/D seed renders the state word (never the raw 10/5), its title carrying the recompute copy',
       !!first &&
-        first.textContent.trim() === '—/—/2' &&
+        first.textContent.trim() === 'behind' &&
         first.getAttribute('title') === 'value not available yet — recompute pending',
       first ? `${first.textContent.trim()} title=${first.getAttribute('title')}` : 'no cell',
     );
