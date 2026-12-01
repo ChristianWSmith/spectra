@@ -182,6 +182,8 @@ const DEFS = [
   { id: 256, name: 'career_map_kd', title: 'K/D', scope: 'profile', format: 'float2', partition: 'map', doc: '' },
   { id: 257, name: 'career_zone_kills', title: 'Zone kills', scope: 'profile', format: 'int', doc: '' },
   { id: 258, name: 'career_zone_deaths', title: 'Zone deaths', scope: 'profile', format: 'int', doc: '' },
+  { id: 290, name: 'career_zone_kd', title: 'Zone K/D', scope: 'profile', format: 'float2', doc: '' },
+  { id: 291, name: 'career_zone_share', title: 'Zone share of events', scope: 'profile', format: 'percent', doc: '' },
   { id: 259, name: 'career_eco_force_win_rate', title: 'Eco and force win rate', scope: 'profile', format: 'percent', doc: '' },
 ];
 
@@ -458,6 +460,12 @@ const EXTRA = [
   { metricId: 244, subjectKey: A, dim: '', value: 22, valueKey: '', n: 9 },
   { metricId: 245, subjectKey: A, dim: '', value: 45, valueKey: '', n: 9 },
   { metricId: 159, subjectKey: B, dim: '', value: 99, valueKey: '', n: 9 },
+  { metricId: 290, subjectKey: A, dim: 'a_site', value: 1.5, valueKey: '', n: 4 },
+  { metricId: 290, subjectKey: A, dim: 'mid', value: 0.75, valueKey: '', n: 4 },
+  { metricId: 290, subjectKey: B, dim: 'a_site', value: 3, valueKey: '', n: 4 },
+  { metricId: 291, subjectKey: A, dim: 'a_site', value: 0.25, valueKey: '', n: 4 },
+  { metricId: 291, subjectKey: A, dim: 'mid', value: 0.4, valueKey: '', n: 4 },
+  { metricId: 291, subjectKey: B, dim: 'a_site', value: 0.9, valueKey: '', n: 4 },
 ];
 
 function script() {
@@ -1114,6 +1122,51 @@ console.log('I. ADR spread cell: career_adr_sigma and career_adr_spread_share re
   check('spread share renders as fetched in percent (12.5%)', !!cell && text(cell).includes('12.5%'), cell ? text(cell) : '');
   m.cleanup();
 }
+// Q. positioning (career): the zone table shows the selected map's zones with the bound player's
+// pooled zone K/D and share, and another player's rows are never shown.
+console.log('Q. positioning: the career zone table rows (kd and share per zone) for the bound player');
+{
+  const META = {
+    radar: { file: 'radar.png', width: 1024, height: 1024 },
+    transform: { pos_x: -1000, pos_y: 1000, scale: 2 },
+    places: [
+      { name: 'a_site', label: 'A Site', centroid: [-500, 500, 0], footprint: [[-600, 400], [-400, 400], [-400, 600], [-600, 600]] },
+      { name: 'mid', label: 'Mid', centroid: [0, 0, 0], footprint: [[-100, -100], [100, -100], [100, 100], [-100, 100]] },
+    ],
+  };
+  const realFetch = globalThis.fetch;
+  const realImage = globalThis.Image;
+  globalThis.Image = class {
+    set src(v) {
+      this._src = v;
+    }
+    get src() {
+      return this._src;
+    }
+    decode() {
+      return Promise.resolve(this);
+    }
+  };
+  globalThis.fetch = async (url) =>
+    String(url).endsWith('/meta.json') && String(url).includes('de_mirage') ? { ok: true, json: async () => META } : { ok: false };
+  bindings.handlers.ListMapNames = () => ['de_dust2', 'de_mirage'];
+  invalidate();
+  const m = await mountComponent(panels['profile-positioning'], ctx(A));
+  for (let i = 0; i < 30 && !m.target.querySelector('#prof-pos-map option[value="de_mirage"]'); i++) await new Promise((r) => setTimeout(r, 10));
+  const mapSel = m.target.querySelector('#prof-pos-map');
+  mapSel.value = 'de_mirage';
+  mapSel.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
+  for (let i = 0; i < 30; i++) await new Promise((r) => setTimeout(r, 10));
+  const zoneRows = [...m.target.querySelectorAll('.heat-zone-table tbody tr')].map((tr) => [...tr.children].map(text));
+  check('Q: one zone row per zone of the selected map, in map order', zoneRows.length === 2 && zoneRows[0][0] === 'A Site' && zoneRows[1][0] === 'Mid', JSON.stringify(zoneRows));
+  check('Q: A Site shows the bound player kd 1.50 and share 25%', zoneRows[0] && zoneRows[0][1] === '1.50' && zoneRows[0][2] === '25%', JSON.stringify(zoneRows));
+  check('Q: Mid shows kd 0.75 and share 40%, never player B\'s rows', zoneRows[1] && zoneRows[1][1] === '0.75' && zoneRows[1][2] === '40%', JSON.stringify(zoneRows));
+  check('Q: no pick-a-player hint on the Profile (the bound player is the zone subject)', !/Choose a player/.test(text(m.target)), text(m.target).slice(0, 120));
+  m.cleanup();
+  globalThis.fetch = realFetch;
+  globalThis.Image = realImage;
+}
+
 console.log(failures ? `\n${failures} FAILURE(S)` : '\nALL PASS');
 dom.window.close();
 process.exit(failures || h.escaped.length ? 1 : 0);
