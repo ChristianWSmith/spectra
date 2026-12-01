@@ -19,7 +19,7 @@
     errText,
     onAssetProgress,
   } from '../services.js';
-  import { extractAllAssets, assetFamilyForStep } from '../assets.js';
+  import { extractAllAssets, assetFamilyForStep, FINISHING_LABEL } from '../assets.js';
   import * as S from '../strings/index.js'; // chrome copy (strings-audit Check B)
   import Dialog from './Dialog.svelte';
   import StatusChip from './StatusChip.svelte';
@@ -52,14 +52,18 @@
   );
 
   // Progress line: the running kind's own numbers only (same gate as
-  // Settings: a stale or concurrent family's payload never drives it).
+  // Settings: a stale or concurrent family's payload never drives it). The
+  // count shows from the step's zero call (0 of total) on; the finishing
+  // label names no family and carries no count.
   const stepDetail = $derived.by(() => {
     if (!step) return '';
+    if (step === FINISHING_LABEL) return S.common.cs2Finishing;
     const p = progress && progress.family === assetFamilyForStep(step) ? progress : null;
     const base = S.fill(S.common.cs2StepDetail, { step });
-    return p && p.done > 0 ? `${base} ${S.fill(S.common.cs2StepCount, { done: p.done, total: p.total })}` : base;
+    return p && p.total > 0 ? `${base} ${S.fill(S.common.cs2StepCount, { done: p.done, total: p.total })}` : base;
   });
   const stepPct = $derived.by(() => {
+    if (step === FINISHING_LABEL) return 0;
     const p = progress && progress.family === assetFamilyForStep(step) ? progress : null;
     return p && p.total > 0 ? Math.min(1, p.done / p.total) : 0;
   });

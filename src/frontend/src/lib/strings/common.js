@@ -163,6 +163,7 @@ export const common = {
   kindStateReading: 'Reading…', // the kind being read right now
   cs2StepDetail: 'Reading {step}…', // the progress detail line, the running kind
   cs2StepCount: '{done} of {total}', // the honest count under the step name
+  cs2Finishing: 'Finishing…', // after the last family closes, while the run is applied (no count, no family)
   cs2SetupHeading: 'Set up CS2 data', // the Settings section heading and the screen's lead
   // Body paragraphs of the required setup screen (HINT_KEYS: tier-2 copy).
   mapPackNotFoundIntro:
