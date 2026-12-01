@@ -2,7 +2,8 @@
   import { createLoadState } from '../loadstate.svelte.js';
   import LoadBox from '../components/LoadBox.svelte';
   import * as S from '../strings/index.js';
-  import { onMount } from 'svelte';
+  import { onMount, onDestroy } from 'svelte';
+  import SourceEditor from '../components/SourceEditor.svelte';
   import {
     getVersion,
     getDataInfo,
@@ -41,6 +42,13 @@
   import { fmtBytes } from '../fmt.js';
   import { getTheme, applyTheme } from '../theme.js';
   import { getFontSize, applyFontSize, reconcileFontSize, FONT_SIZES } from '../fontsize.js';
+  import { replaceBlock, insertText, resetText } from '../cssoverrides.js';
+  import {
+    getCachedOverrides,
+    applyOverrideCSS,
+    reconcileOverrides,
+    createOverrideSaver,
+  } from '../cssoverrides-apply.js';
   // The loop-length pref's ONE home (default + coercer) — Settings is a
   // consumer like the replay transport and the event ▶ links.
   import { LOOP_SECS_DEFAULT, prefLoopSecs } from '../nav.js';
@@ -98,6 +106,40 @@
   }
 
   const FONT_LABELS = { small: 'Small', medium: 'Medium', large: 'Large' };
+
+  // CSS overrides: a stylesheet layered on the base theme and size. The text is
+  // the source of truth for the editor; the <style id="spectra-overrides"> element
+  // mirrors it (debounced), and the kvstore copy is written debounced on change.
+  // `persisted` is the last text applied or saved, so a plain mount writes nothing.
+  let overrides = $state(getCachedOverrides());
+  let persisted = overrides;
+  let overrideEditor = null;
+  const overrideSaver = createOverrideSaver((e) => (error = errText(e)));
+  $effect(() => {
+    const text = overrides;
+    if (text === persisted) return;
+    persisted = text;
+    overrideSaver.change(text);
+  });
+  onDestroy(() => overrideSaver.flush());
+
+  // insertOverride: a light/dark or size button sets the base as well (the same
+  // setters the command palette and the size control use), then inserts its rule.
+  // A rule already in the text is replaced in place, so a second click never
+  // duplicates it; otherwise the rule goes in at the cursor (or the end).
+  function insertOverride(key) {
+    error = ''; // clears-on-retry
+    if (key === 'light' || key === 'dark') setTheme(key);
+    else setFontSize(key);
+    const next = replaceBlock(overrides, key);
+    if (next !== null) overrides = next;
+    else overrideEditor?.insert(insertText(key));
+  }
+
+  function resetOverrides() {
+    overrides = resetText();
+    applyOverrideCSS(overrides); // clear the live element now, not after the debounce
+  }
 
   // Replay-audio faders (Audio & voice): the SAME kvstore keys and
   // defaults as Replay's volume popover (voice_volume / guns_volume /
@@ -682,6 +724,17 @@
     reconcileFontSize()
       .then((v) => (fontSize = v))
       .catch(() => {});
+    // CSS overrides: the kvstore copy wins over the cache. Applied only if the
+    // user has not typed into the editor while the read was in flight.
+    const seenOverrides = overrides;
+    reconcileOverrides()
+      .then((v) => {
+        if (overrides === seenOverrides) {
+          overrides = v;
+          persisted = v;
+        }
+      })
+      .catch(() => {});
     // Replay-audio faders + the loop length: read the persisted values
     // back (the boot-time pass may still be in flight for a deep-linked
     // Settings); never-set/corrupt falls to each key's OWN default — the
@@ -1043,13 +1096,13 @@
           class="btn"
           class:primary={theme === 'dark'}
           aria-pressed={theme === 'dark'}
-          onclick={() => setTheme('dark')}>{S.settings.themeDark}</button
+          onclick={() => insertOverride('dark')}>{S.settings.themeDark}</button
         >
         <button
           class="btn"
           class:primary={theme === 'light'}
           aria-pressed={theme === 'light'}
-          onclick={() => setTheme('light')}>{S.settings.themeLight}</button
+          onclick={() => insertOverride('light')}>{S.settings.themeLight}</button
         >
       </div>
     </div>
@@ -1062,11 +1115,25 @@
             class="btn"
             class:primary={fontSize === sz}
             aria-pressed={fontSize === sz}
-            onclick={() => setFontSize(sz)}>{FONT_LABELS[sz]}</button
+            onclick={() => insertOverride(sz)}>{FONT_LABELS[sz]}</button
           >
         {/each}
       </div>
     </div>
+    <div class="row-between">
+      <span class="muted">{S.settings.overridesHint}</span>
+      <button class="btn" onclick={resetOverrides}>{S.settings.overridesReset}</button>
+    </div>
+    <SourceEditor
+      bind:this={overrideEditor}
+      bind:value={overrides}
+      language="css"
+      id="css-overrides"
+      ariaLabel={S.settings.overridesAria}
+      rows={10}
+      expandable={false}
+    />
+    <span class="muted">{S.settings.overridesNote}</span>
   </section>
 
   <section class="panel">

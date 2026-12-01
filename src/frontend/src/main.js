@@ -5,6 +5,7 @@ import '@vscode/codicons/dist/codicon.css'
 import App from './App.svelte'
 import { applyTheme, getTheme } from './lib/theme.js'
 import { applyFontSize, getFontSize, reconcileFontSize } from './lib/fontsize.js'
+import { applyStoredOverrides, reconcileOverrides } from './lib/cssoverrides-apply.js'
 
 // Theme boot (M5 §2.6): resolve + apply before first paint so the dark
 // default never flashes when light is persisted.
@@ -16,8 +17,13 @@ applyTheme(getTheme())
 // mount (never-set / corrupt → "medium").
 applyFontSize(getFontSize())
 
+// CSS overrides: the cached text is applied before first paint, on top of the
+// base theme and size. The kvstore copy reconciles after mount.
+applyStoredOverrides()
+
 mount(App, { target: document.getElementById("app") })
 
 // Rejections are already handled inside reconcileFontSize; the catch keeps
 // the boot path free of unhandled-rejection noise.
 reconcileFontSize().catch(() => {})
+reconcileOverrides().catch(() => {})

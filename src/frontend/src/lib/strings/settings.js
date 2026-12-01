@@ -70,14 +70,16 @@ export const settings = {
   chooseFolder: 'Choose folder…',
 
   // Appearance panel
-  themeHint:
-    'Theme — dark ships as the default. The choice is remembered and\n        applied at startup.',
+  themeHint: 'Theme — sets the base. The button also inserts its colour rule.',
   themeAria: 'Theme',
   themeDark: 'Dark',
   themeLight: 'Light',
-  fontSizeHint:
-    'Font size — scales the whole UI (13 / 15 / 17 px); applied instantly\n        and remembered across restarts. Medium is the default.',
-  fontSizeAria: 'Font size',
+  fontSizeHint: 'Text size — sets the base. The button also inserts a size rule.',
+  fontSizeAria: 'Text size',
+  overridesHint: 'CSS overrides — layered on the base theme and text size.',
+  overridesAria: 'CSS overrides',
+  overridesNote: 'Clicking a button again replaces its rule. Edits apply as you type.',
+  overridesReset: 'Reset overrides',
 
   // Plugins panel
   pluginsNoteLead: 'Declarative bundles: a single',

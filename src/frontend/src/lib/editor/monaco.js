@@ -96,6 +96,7 @@ export function loadMonaco() {
         import('monaco-editor/editor/editor.api.js'),
         import('monaco-editor/languages/definitions/sql/register.js'),
         import('monaco-editor/languages/definitions/javascript/register.js'),
+        import('monaco-editor/languages/definitions/css/register.js'),
       ]);
       mon = ns;
       mon.languages.register({ id: 'gotemplate', extensions: ['.tmpl'], aliases: ['Go template'] });
@@ -120,7 +121,7 @@ export function loadMonaco() {
 // modelUri is a unique in-memory address for one editor's document, so each
 // editor's completions stay its own.
 export function modelUri(stem, language) {
-  const ext = { sql: 'sql', javascript: 'js', gotemplate: 'tmpl' }[language] || 'txt';
+  const ext = { sql: 'sql', javascript: 'js', gotemplate: 'tmpl', css: 'css' }[language] || 'txt';
   return mon.Uri.parse(`inmemory://spectra/${stem}.${ext}`);
 }
 

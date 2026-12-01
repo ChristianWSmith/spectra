@@ -14,11 +14,13 @@
 // today's exact density, 15 is a comfortable step up, 17 is the large
 // step — ±2px around the default so each step is clearly perceptible.
 import { getPref } from './services.js';
+import { FONT_SIZE_PX } from './cssoverrides.js';
 
 const KEY = 'spectra:font-size'; // localStorage cache: 'small' | 'medium' | 'large'
 const PREF = 'font_size'; // kvstore key (prefs.go prefsFontSizeKey)
 
-const SIZES = { small: '13px', medium: '15px', large: '17px' };
+// The px values live in cssoverrides.js so the override buttons insert the same sizes.
+const SIZES = FONT_SIZE_PX;
 
 export const FONT_SIZES = ['small', 'medium', 'large'];
 

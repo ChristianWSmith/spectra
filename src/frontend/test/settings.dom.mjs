@@ -374,11 +374,22 @@ const rewrite = (src, from, to) => src.split(`from '${from}'`).join(`from '${to}
 let settSrc = readFileSync('src/lib/views/Settings.svelte', 'utf8');
 for (const rel of [
   'services.js', 'assets.js', 'fmt.js', 'definitions.js', 'theme.js', 'fontsize.js',
+  'cssoverrides.js', 'cssoverrides-apply.js',
   'replay/audio.js', 'replay/sfx.js', 'strings/index.js', 'nav.js',
 ]) {
   settSrc = rewrite(settSrc, `../${rel}`, fileURL(`src/lib/${rel}`));
 }
 settSrc = rewrite(settSrc, '../components/StatusChip.svelte', './statuschip.js');
+// The CSS override editor: SourceEditor with Monaco swapped for its textarea fallback
+// (Monaco does not load under jsdom; the id and bound value are the same either way).
+svelteCompile(
+  readFileSync('src/lib/components/SourceEditor.svelte', 'utf8')
+    .replace("from '../editor/monaco.js'", `from '${fileURL('src/lib/editor/monaco.js')}'`)
+    .replace("from '../strings/index.js'", `from '${fileURL('src/lib/strings/index.js')}'`),
+  'SourceEditor.svelte',
+  join(dir, 'sourceeditor.js'),
+);
+settSrc = rewrite(settSrc, '../components/SourceEditor.svelte', './sourceeditor.js');
 settSrc = rewrite(settSrc, '../components/ConfirmDialog.svelte', './confirmdialog.js');
 settSrc = rewrite(settSrc, '../components/HelpButton.svelte', './helpbutton.js');
 settSrc = rewrite(settSrc, '../components/PluginBuildDialog.svelte', './plugindialog.js');
@@ -1222,6 +1233,75 @@ console.log('L. CS2 data re-reads when an extraction closes, whichever surface s
   check(
     'L: the view was not remounted (the same CS2 list node is still connected)',
     !!dlBefore && dlBefore.isConnected && cs2Panel()?.querySelector('dl.facts') === dlBefore,
+  );
+}
+
+// M. CSS overrides (the Appearance panel): the Light/Dark/Small/Medium/Large
+//    buttons set the base as before and insert their rule into the override
+//    editor (a second click replaces it, never duplicates it); the
+//    <style id="spectra-overrides"> element follows the text (debounced); a
+//    malformed text does not throw; Reset clears the text and the element at
+//    once; the text reaches the kvstore once, debounced, with the last value.
+console.log('M. CSS overrides: the Appearance buttons insert their rules; the style element and kvstore follow');
+{
+  const appearance = () => [...document.querySelectorAll('section.panel')].find((s) => s.querySelector('h2')?.textContent === 'Appearance');
+  const abtn = (label) => [...(appearance()?.querySelectorAll('button') ?? [])].find((b) => b.textContent.trim() === label);
+  const ta = () => document.getElementById('css-overrides');
+  const styleEl = () => document.getElementById('spectra-overrides');
+  const occurrences = (hay, needle) => (hay ? hay.split(needle).length - 1 : -1);
+  const overrideSets = () => bindings.calls.filter((c) => c.method === 'SetPref' && c.args[0] === 'css_overrides');
+  const LIGHT = '/* Spectra override: Light */';
+  const SMALL = '/* Spectra override: Small */';
+  await sleep(30);
+  check(
+    'the Appearance panel carries the Dark, Light, Small, Medium and Large buttons',
+    ['Dark', 'Light', 'Small', 'Medium', 'Large'].every((l) => !!abtn(l)),
+    ['Dark', 'Light', 'Small', 'Medium', 'Large'].filter((l) => !abtn(l)).join(','),
+  );
+  check('the override editor is present (its textarea fallback under jsdom)', !!ta() && ta().tagName === 'TEXTAREA');
+  check('the override text starts empty on a plain mount', !!ta() && ta().value === '', JSON.stringify(ta() && ta().value));
+  check('no css_overrides write on a plain mount', overrideSets().length === 0, String(overrideSets().length));
+
+  abtn('Light').click();
+  await sleep(20);
+  check('Light sets the base theme (data-theme light)', document.documentElement.dataset.theme === 'light', document.documentElement.dataset.theme);
+  check('Light inserts its colour block once', occurrences(ta().value, LIGHT) === 1 && ta().value.includes(':root[data-theme="light"] {'), ta().value);
+  abtn('Light').click();
+  await sleep(20);
+  check(
+    'a second Light click replaces the block (still one copy, one --bg rule)',
+    occurrences(ta().value, LIGHT) === 1 && occurrences(ta().value, '--bg: #ffffff;') === 1,
+    ta().value,
+  );
+  await sleep(250);
+  check('the style element follows the text (debounced)', !!styleEl() && styleEl().textContent === ta().value, styleEl() && styleEl().textContent);
+
+  abtn('Small').click();
+  await sleep(20);
+  check('Small sets the base size to 13px (the base still applies)', document.documentElement.style.fontSize === '13px', document.documentElement.style.fontSize);
+  check('Small inserts its root font-size block once', occurrences(ta().value, SMALL) === 1 && ta().value.includes('font-size: 13px !important;'), ta().value);
+  check('the Light block stays beside the Small block', occurrences(ta().value, LIGHT) === 1);
+  await sleep(250);
+  check('the style element carries the size rule', !!styleEl() && styleEl().textContent.includes('font-size: 13px !important;'));
+
+  // A malformed override is just text: the element takes it, nothing throws.
+  type(ta(), 'p { color: ; } }}} {{{ not css');
+  await sleep(250);
+  check('malformed override text reaches the style element without throwing', !!styleEl() && styleEl().textContent === 'p { color: ; } }}} {{{ not css');
+
+  const resetBtn = [...(appearance()?.querySelectorAll('button') ?? [])].find((b) => b.textContent.trim() === 'Reset overrides');
+  check('the Reset overrides button is present', !!resetBtn);
+  resetBtn?.click();
+  await sleep(20);
+  check('Reset clears the editor text', !!ta() && ta().value === '', JSON.stringify(ta() && ta().value));
+  check('Reset clears the style element at once', !!styleEl() && styleEl().textContent === '', styleEl() && styleEl().textContent);
+  check('Reset leaves the base theme and size as they were', document.documentElement.dataset.theme === 'light' && document.documentElement.style.fontSize === '13px');
+
+  await sleep(500);
+  check(
+    'the override text is written to the kvstore once, debounced, as its last value (empty after reset)',
+    overrideSets().length === 1 && overrideSets()[0].args[1] === '',
+    JSON.stringify(overrideSets().map((c) => c.args)),
   );
 }
 
