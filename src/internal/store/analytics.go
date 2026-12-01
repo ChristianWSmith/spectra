@@ -1381,7 +1381,7 @@ func (s *Store) GetPlayerHistory(steamID string) ([]models.ProfileHistoryRow, er
 		return out, nil
 	}
 
-	// The metric-backed cells (K, D, A, ADR, KAST%), filled from ONE series
+	// The metric-backed cells (K, D, A, ADR, KAST%, KD), filled from ONE series
 	// read (the history rows are keyed by match id, so the read's trend order
 	// does not matter here). A metric definition absent from the catalog (or
 	// a match with no fresh row) leaves that cell nil, or 0 for K and D.
@@ -1397,6 +1397,10 @@ func (s *Store) GetPlayerHistory(steamID string) ([]models.ProfileHistoryRow, er
 	if err != nil {
 		return nil, fmt.Errorf("couldn't load the player history: %w", err)
 	}
+	kd, kdFound, err := s.seriesMetricFor("match_kd")
+	if err != nil {
+		return nil, fmt.Errorf("couldn't load the player history: %w", err)
+	}
 	kills, killsFound, err := s.seriesMetricFor("match_kills")
 	if err != nil {
 		return nil, fmt.Errorf("couldn't load the player history: %w", err)
@@ -1405,7 +1409,7 @@ func (s *Store) GetPlayerHistory(steamID string) ([]models.ProfileHistoryRow, er
 	if err != nil {
 		return nil, fmt.Errorf("couldn't load the player history: %w", err)
 	}
-	ids := make([]int64, 0, 5)
+	ids := make([]int64, 0, 6)
 	if killsFound {
 		ids = append(ids, kills.id)
 	}
@@ -1420,6 +1424,9 @@ func (s *Store) GetPlayerHistory(steamID string) ([]models.ProfileHistoryRow, er
 	}
 	if kastFound {
 		ids = append(ids, kast.id)
+	}
+	if kdFound {
+		ids = append(ids, kd.id)
 	}
 	if len(ids) == 0 {
 		return out, nil
@@ -1468,6 +1475,12 @@ func (s *Store) GetPlayerHistory(steamID string) ([]models.ProfileHistoryRow, er
 			if v, ok := m[kast.id]; ok {
 				scaled := v * kast.scale
 				out[i].KASTPct = &scaled
+			}
+		}
+		if kdFound {
+			if v, ok := m[kd.id]; ok {
+				scaled := v * kd.scale
+				out[i].KD = &scaled
 			}
 		}
 	}
