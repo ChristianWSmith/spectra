@@ -323,7 +323,3 @@ export { S };
 export { rate, ratio, perRound, adr, ms, angle, money, count, delta, duration, date } from './specformat.js';
 // Value-cell states (displaystate.js, DESIGN 7.3). cellText is not re-exported here: panelhelpers.js already exports a cellText.
 export { cellState } from './displaystate.js';
-// Profile scope controls as URL state (profilescope.js, DESIGN 5.2).
-export { PROFILE_SCOPE_DEFAULTS, parseProfileScope, profileScopeQuery, profileScopeChips } from './profilescope.js';
-// The cell baseline helpers (profilecompare.js).
-export { baselineBasis, formatCellDelta, deltaTone, displayScale } from './profilecompare.js';
