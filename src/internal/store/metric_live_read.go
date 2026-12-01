@@ -12,19 +12,22 @@ import (
 // and stores before the rows are served. The rows are the same freshValueSQL
 // rows every fresh read serves, keyed by the live scope tags.
 func (s *Store) ReadLiveMetricRows(name string, scope RawScope) ([]RawMetricRow, error) {
-	if err := s.gateValueRead(ValueReadRequest{
-		Grain:    GrainLive,
-		SteamID:  scrub(scope.SteamID),
-		Window:   scrub(scope.Window),
-		Map:      scrub(scope.Map),
-		Side:     scrub(scope.Side),
-		Baseline: scrub(scope.Baseline),
-	}); err != nil {
-		return nil, err
-	}
 	m, err := s.GetMetricByName(name)
 	if err != nil {
 		return nil, fmt.Errorf("couldn't read the metric %q: %w", name, err)
+	}
+	// Only the named metric is gated: a live read of one statement must not
+	// compute every other live metric with this scope.
+	if err := s.gateValueRead(ValueReadRequest{
+		Grain:     GrainLive,
+		MetricIDs: []int64{m.ID},
+		SteamID:   scrub(scope.SteamID),
+		Window:    scrub(scope.Window),
+		Map:       scrub(scope.Map),
+		Side:      scrub(scope.Side),
+		Baseline:  scrub(scope.Baseline),
+	}); err != nil {
+		return nil, err
 	}
 	cfg, err := s.GetConfig()
 	if err != nil {

@@ -324,6 +324,9 @@ var schemaSeededBuiltins = map[string]struct{ scope, format, shortName string }{
 	"career_profile_window_mean_20":          {"profile", "float2", ""},
 	// Lazy metrics phase 4 step 2: the profile window as a live-scope metric (scope profile, binds :steam_id).
 	"profile_window_winrate": {"profile", "auto", ""},
+	// Lazy metrics phase 4 steps 3-4: the profile window match set and the baseline set as live-scope metrics (scope profile, binds :steam_id, :window, :map, :side; the baseline also :baseline).
+	"profile_window_matches":   {"profile", "auto", ""},
+	"profile_baseline_winrate": {"profile", "auto", ""},
 	// 4.15 round-events grid (2026-11-28), match scope: one row per player-round plus the max row.
 	"match_round_events_grid": {"match", "int", ""},
 	"match_round_score":       {"match", "int", ""},
@@ -865,12 +868,12 @@ func TestListMetricsPageWindowsTileListOrder(t *testing.T) {
 	}
 
 	ref := metricRowsRef(t, s)
-	if len(ref) != 578 {
-		t.Fatalf("reference list = %d rows, want 578 (345 builtins + 230 user + 3 plugin, 345 = 344 + profile_window_winrate (phase 4 step 2); after the 2026-12-01 truly-unused removal of career_mvps, career_map_wins, match_suicides, team_adr, raw_round_duration_s; 349 builtins before; +2 career_opponent_win_with and career_opponent_win_without 2026-12-01; +2 career_zone_kd/career_zone_share 2026-11-30; +1 career_avg_flash_assists; +1 team_util_nades 2026-12-01; 344 builtins at main 136901e6)", len(ref))
+	if len(ref) != 580 {
+		t.Fatalf("reference list = %d rows, want 580 (347 builtins + 230 user + 3 plugin, 347 = 345 + profile_window_matches and profile_baseline_winrate (phase 4 steps 3-4); 345 = 344 + profile_window_winrate (phase 4 step 2); after the 2026-12-01 truly-unused removal of career_mvps, career_map_wins, match_suicides, team_adr, raw_round_duration_s; 349 builtins before; +2 career_opponent_win_with and career_opponent_win_without 2026-12-01; +2 career_zone_kd/career_zone_share 2026-11-30; +1 career_avg_flash_assists; +1 team_util_nades 2026-12-01; 344 builtins at main 136901e6)", len(ref))
 	}
 	sizes, got := walkMetricPage(t, s, "", "", "", 0, ListMetricsPageSize)
-	if len(sizes) != 6 || sizes[0] != 100 || sizes[1] != 100 || sizes[2] != 100 || sizes[3] != 100 || sizes[4] != 100 || sizes[5] != 78 {
-		t.Errorf("window sizes = %v, want [100 100 100 100 100 78] (578 rows; the last window starts at 500)", sizes)
+	if len(sizes) != 6 || sizes[0] != 100 || sizes[1] != 100 || sizes[2] != 100 || sizes[3] != 100 || sizes[4] != 100 || sizes[5] != 80 {
+		t.Errorf("window sizes = %v, want [100 100 100 100 100 80] (580 rows; the last window starts at 500)", sizes)
 	}
 	if !sameIDs(metricIDs(got), metricIDs(ref)) {
 		t.Errorf("paged ids diverge from the ListMetrics reference order")
@@ -967,19 +970,19 @@ func TestListMetricsPageCursorPositions(t *testing.T) {
 	for i := range 250 {
 		seedUserMetric(t, s, fmt.Sprintf("c%03d", i), "")
 	}
-	ref := metricIDs(metricRowsRef(t, s)) // 345 builtins + 250 users
+	ref := metricIDs(metricRowsRef(t, s)) // 347 builtins + 250 users
 
-	// Cursor at the 110th row in order → the remaining 485 (345 builtins +
-	// 250 users − 110; the window limit must clear the remainder: 500 > 484).
+	// Cursor at the 110th row in order → the remaining 487 (347 builtins +
+	// 250 users − 110; the window limit must clear the remainder: 500 > 486).
 	page, err := s.ListMetricsPage("", "", "", ref[109], 500)
 	if err != nil {
 		t.Fatalf("ListMetricsPage(mid): %v", err)
 	}
-	if len(page.Rows) != 485 || page.HasNext {
-		t.Errorf("mid cursor → %d rows, HasNext=%v; want 485, false", len(page.Rows), page.HasNext)
+	if len(page.Rows) != 487 || page.HasNext {
+		t.Errorf("mid cursor → %d rows, HasNext=%v; want 487, false", len(page.Rows), page.HasNext)
 	}
 	if !sameIDs(metricIDs(page.Rows), ref[110:]) {
-		t.Errorf("mid cursor rows = %v…, want the 484 ids after the cursor", metricIDs(page.Rows)[:3])
+		t.Errorf("mid cursor rows = %v…, want the 486 ids after the cursor", metricIDs(page.Rows)[:3])
 	}
 
 	// Cursor at the last row → an empty window, no successor.
@@ -1143,9 +1146,9 @@ func TestListMetricsPageOriginFilter(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("ReplacePluginMetrics: %v", err)
 	}
-	ref := metricRowsRef(t, s) // 345 builtins + 5 user + 2 plugin
-	if len(ref) != 352 {
-		t.Fatalf("reference = %d rows, want 352 (345 builtins + 5 user + 2 plugin)", len(ref))
+	ref := metricRowsRef(t, s) // 347 builtins + 5 user + 2 plugin
+	if len(ref) != 354 {
+		t.Fatalf("reference = %d rows, want 354 (347 builtins + 5 user + 2 plugin)", len(ref))
 	}
 
 	// Every filter value in ONE window: exactly its checked set, in the

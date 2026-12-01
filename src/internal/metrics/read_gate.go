@@ -244,6 +244,12 @@ func (g *ReadGate) scopesFor(req store.ValueReadRequest, binds []string) ([]stor
 		if !liveShape || req.SteamID == "" {
 			return nil, nil
 		}
+		// A live bind the statement reads and the request does not carry is
+		// not supplied (rawSuppliedFor), so there is no unit to compute.
+		if (used[rawBindWindow] && req.Window == "") || (used[rawBindMap] && req.Map == "") ||
+			(used[rawBindSide] && req.Side == "") || (used[rawBindBaseline] && req.Baseline == "") {
+			return nil, nil
+		}
 		// A unit carries only the live binds the statement reads (the scope
 		// tags of an unused bind stay ''), so one statement has one unit per
 		// value of the binds it reads, not per value of every bind.

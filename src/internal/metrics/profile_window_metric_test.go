@@ -12,6 +12,9 @@ import (
 	"github.com/ChristianWSmith/spectra/internal/store"
 )
 
+// otherSteam is the second player seeded by seedProfileWindow (match 7 only).
+const otherSteam = "76561198000000002"
+
 // seedProfileWindow opens a store with the six matches of the P1 known answer
 // (TestLiveProfileWindowBaseline): one player, ranked most recent first 6..1.
 // It returns the store and installs the read gate on it.
@@ -49,6 +52,22 @@ func seedProfileWindow(t *testing.T, steam string) (*store.Store, *ReadGate) {
 		if _, err := db.Exec(`INSERT INTO player_stats (match_id, steam_id, side, won, entry_kills, entry_deaths) VALUES (?, ?, ?, ?, ?, ?)`, s.id, steam, s.side, s.won, s.ek, s.ed); err != nil {
 			t.Fatalf("seed player_stats: %v", err)
 		}
+		// The player row: a write to the match reaches the player through it
+		// (playerIDsOf reads players).
+		if _, err := db.Exec(`INSERT INTO players (match_id, steam_id, side) VALUES (?, ?, ?)`, s.id, steam, s.side); err != nil {
+			t.Fatalf("seed players: %v", err)
+		}
+	}
+	// A second player's match. A write to it must leave the first player's
+	// window units fresh (TestWindowUnitNotBehindForOtherPlayer).
+	if _, err := db.Exec(`INSERT INTO matches (id, path, sha256, size, map, status, side_switches) VALUES (7, 'pw-7.dem', 'pw-sha-7', 1024, 'de_mirage', 'ready', 0)`); err != nil {
+		t.Fatalf("seed other match: %v", err)
+	}
+	if _, err := db.Exec(`INSERT INTO player_stats (match_id, steam_id, side, won, entry_kills, entry_deaths) VALUES (7, ?, 'ct', 1, 0, 0)`, otherSteam); err != nil {
+		t.Fatalf("seed other player_stats: %v", err)
+	}
+	if _, err := db.Exec(`INSERT INTO players (match_id, steam_id, side) VALUES (7, ?, 'ct')`, otherSteam); err != nil {
+		t.Fatalf("seed other players: %v", err)
 	}
 	_ = db.Close()
 	return st, InstallReadGate(st)
@@ -58,9 +77,16 @@ func seedProfileWindow(t *testing.T, steam string) (*store.Store, *ReadGate) {
 // its matches count and win rate (nil when the rate is NULL).
 func profileWindowRows(t *testing.T, st *store.Store, sc store.RawScope) (float64, *float64) {
 	t.Helper()
-	rows, err := st.ReadLiveMetricRows("profile_window_winrate", sc)
+	return profileSetRows(t, st, "profile_window_winrate", sc)
+}
+
+// profileSetRows reads a stored set metric (matches and win_rate rows) for one
+// scope, the same way profileWindowRows does.
+func profileSetRows(t *testing.T, st *store.Store, name string, sc store.RawScope) (float64, *float64) {
+	t.Helper()
+	rows, err := st.ReadLiveMetricRows(name, sc)
 	if err != nil {
-		t.Fatalf("ReadLiveMetricRows(%+v): %v", sc, err)
+		t.Fatalf("ReadLiveMetricRows(%s, %+v): %v", name, sc, err)
 	}
 	if len(rows) != 2 {
 		t.Fatalf("ReadLiveMetricRows(%+v) = %d rows, want 2 (matches, win_rate)", sc, len(rows))
