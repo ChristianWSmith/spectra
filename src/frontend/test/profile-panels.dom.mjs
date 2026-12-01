@@ -1131,6 +1131,7 @@ console.log('Q. positioning: the career zone table rows (kd and share per zone) 
     transform: { pos_x: -1000, pos_y: 1000, scale: 2 },
     places: [
       { name: 'a_site', label: 'A Site', centroid: [-500, 500, 0], footprint: [[-600, 400], [-400, 400], [-400, 600], [-600, 600]] },
+      { name: 'a_site', label: 'A Site', centroid: [-300, 500, 0], footprint: [[-320, 400], [-280, 400], [-280, 600], [-320, 600]] },
       { name: 'mid', label: 'Mid', centroid: [0, 0, 0], footprint: [[-100, -100], [100, -100], [100, 100], [-100, 100]] },
     ],
   };
@@ -1158,7 +1159,7 @@ console.log('Q. positioning: the career zone table rows (kd and share per zone) 
   mapSel.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
   for (let i = 0; i < 30; i++) await new Promise((r) => setTimeout(r, 10));
   const zoneRows = [...m.target.querySelectorAll('.heat-zone-table tbody tr')].map((tr) => [...tr.children].map(text));
-  check('Q: one zone row per zone of the selected map, in map order', zoneRows.length === 2 && zoneRows[0][0] === 'A Site' && zoneRows[1][0] === 'Mid', JSON.stringify(zoneRows));
+  check('Q: one zone row per zone name (two A Site pieces give one row), in map order', zoneRows.length === 2 && zoneRows[0][0] === 'A Site' && zoneRows[1][0] === 'Mid', JSON.stringify(zoneRows));
   check('Q: A Site shows the bound player kd 1.50 and share 25%', zoneRows[0] && zoneRows[0][1] === '1.50' && zoneRows[0][2] === '25%', JSON.stringify(zoneRows));
   check('Q: Mid shows kd 0.75 and share 40%, never player B\'s rows', zoneRows[1] && zoneRows[1][1] === '0.75' && zoneRows[1][2] === '40%', JSON.stringify(zoneRows));
   check('Q: no pick-a-player hint on the Profile (the bound player is the zone subject)', !/Choose a player/.test(text(m.target)), text(m.target).slice(0, 120));

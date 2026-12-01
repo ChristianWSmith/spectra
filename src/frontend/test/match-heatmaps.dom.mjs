@@ -385,6 +385,7 @@ console.log('G. the zone table renders one row per pack zone, with the selected 
     transform: { pos_x: -1000, pos_y: 1000, scale: 2 },
     places: [
       { name: 'a_site', label: 'A Site', centroid: [-500, 500, 0], footprint: [[-600, 400], [-400, 400], [-400, 600], [-600, 600]] },
+      { name: 'a_site', label: 'A Site', centroid: [-300, 500, 0], footprint: [[-320, 400], [-280, 400], [-280, 600], [-320, 600]] },
       { name: 'mid', label: 'Mid', centroid: [0, 0, 0], footprint: [[-100, -100], [100, -100], [100, 100], [-100, 100]] },
     ],
   };
@@ -446,7 +447,7 @@ console.log('G. the zone table renders one row per pack zone, with the selected 
   const hint = 'Choose a player to see their zone K/D and share.';
 
   let rows = rowsOf();
-  check('one zone row per pack zone, in pack order', rows.length === 2 && rows[0][0] === 'A Site' && rows[1][0] === 'Mid', JSON.stringify(rows));
+  check('one zone row per zone name (two A Site pieces give one row), in pack order', rows.length === 2 && rows[0][0] === 'A Site' && rows[1][0] === 'Mid', JSON.stringify(rows));
   check('no player selected: the zone values are dashes', rows.length === 2 && rows[0][1] === '—' && rows[0][2] === '—' && rows[1][1] === '—', JSON.stringify(rows));
   check('no player selected: the pick-a-player hint is shown', hintText().includes(hint), hintText());
 

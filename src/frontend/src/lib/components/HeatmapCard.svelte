@@ -105,6 +105,19 @@
   let pack = $state(null);
   let packTried = $state(false); // pack load attempt finished (ok or failed)
   const zoneInfo = $derived(zoneOutlines(pack && pack.meta));
+  // The zone table has one row per zone: a zone with several pieces (a map's
+  // volumes that share a name) is one row, read by the same key the row's values
+  // use (label, else name). The first piece is kept. Unnamed zones are kept as they are.
+  const zoneRows = $derived.by(() => {
+    const seen = new Set();
+    return zoneInfo.zones.filter((z) => {
+      const key = z.label || z.name;
+      if (!key) return true;
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+  });
   // The steamId the zone table's values are read for.
   const zoneWho = $derived(zoneSubject ?? player);
   const zoneNote = $derived.by(() => {
@@ -377,7 +390,7 @@
     <p class="heat-hint muted" role="status">{zoneNote}</p>
   {/if}
 
-  {#if showMap && showZones && zoneInfo.zones.length}
+  {#if showMap && showZones && zoneRows.length}
     <div class="table-scroll heat-zones">
       <table class="data-table compact heat-zone-table">
         <thead>
@@ -388,7 +401,7 @@
           </tr>
         </thead>
         <tbody>
-          {#each zoneInfo.zones as z (z.name)}
+          {#each zoneRows as z, i (i)}
             <tr>
               <td>{z.label || z.name}</td>
               <td class="num">{zoneText(zoneReads && zoneReads.kd, z.label || z.name, 'float2', zoneWho)}</td>
