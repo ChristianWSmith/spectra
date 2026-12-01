@@ -393,5 +393,11 @@ check('Retry calls the probe again', probes > probesBeforeRetry, `${probesBefore
 check('healthy retry with everything present → closed', !open());
 
 if (errors.length) failures += errors.length;
+console.log('I. the dev-only skip flag hides the prompt for this launch; the kinds stay honest');
+globalThis.__stub = withStatus({ packs: false, icons: false, skipFirstRunPrompt: true });
+await maybePrompt();
+check('closed with -skip-first-run-prompt', !open());
+check('active is false with -skip-first-run-prompt', globalThis.__active() === false);
+
 console.log(failures === 0 ? '\nALL PASS' : `\n${failures} FAILURE(S)`);
 process.exit(failures === 0 ? 0 : 1);

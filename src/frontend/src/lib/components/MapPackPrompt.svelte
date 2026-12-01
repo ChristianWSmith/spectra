@@ -97,7 +97,10 @@
       sounds: !!st && st.sounds === true,
       weapons: !!st && st.weapons === true,
     };
-    if (!!st && st.complete === true) {
+    // skipFirstRunPrompt is the developer-only -skip-first-run-prompt flag
+    // (MapPackStatus): it hides the prompt for this launch only. The kinds
+    // above still report the true state, and nothing is extracted or stored.
+    if (!!st && (st.complete === true || st.skipFirstRunPrompt === true)) {
       active = false;
       return;
     }

@@ -94,3 +94,39 @@ func TestInitialURL(t *testing.T) {
 		})
 	}
 }
+
+// TestSkipFirstRunPromptFlagParses pins the developer-only
+// -skip-first-run-prompt flag: it is off by default (the first-run prompt
+// still blocks), it parses alongside the existing flags, and it is the only
+// option it sets.
+func TestSkipFirstRunPromptFlagParses(t *testing.T) {
+	def, err := parseCLIArgs(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if def.skipFirstRunPrompt {
+		t.Error("skipFirstRunPrompt is true without the flag; the first-run prompt must still block by default")
+	}
+
+	on, err := parseCLIArgs([]string{"-skip-first-run-prompt"})
+	if err != nil {
+		t.Fatalf("parse -skip-first-run-prompt: %v", err)
+	}
+	if !on.skipFirstRunPrompt {
+		t.Error("-skip-first-run-prompt did not set skipFirstRunPrompt")
+	}
+	if on.doExtract || on.importPath != "" || on.cs2Dir != "" {
+		t.Errorf("-skip-first-run-prompt set other options: %+v", on)
+	}
+
+	both, err := parseCLIArgs([]string{"-skip-first-run-prompt", "-extract", "-cs2", "/x"})
+	if err != nil {
+		t.Fatalf("parse combined flags: %v", err)
+	}
+	if !both.skipFirstRunPrompt || !both.doExtract || both.cs2Dir != "/x" {
+		t.Errorf("combined flags = %+v, want skip, extract and cs2=/x", both)
+	}
+	if _, err := parseCLIArgs([]string{"-no-such-flag"}); err == nil {
+		t.Error("an unknown flag parsed without error")
+	}
+}

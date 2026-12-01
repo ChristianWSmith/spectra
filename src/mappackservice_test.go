@@ -5,6 +5,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"testing"
 	"time"
@@ -248,4 +249,31 @@ func assertAssetProgressRun(t *testing.T, family string, seen []AssetProgressEve
 	}
 	t.Logf("%s: %d emissions, first %+v, last %+v", family, len(seen), first, last)
 	return last
+}
+
+// TestSkipFirstRunPromptLeavesGateUnchanged pins the developer-only flag's
+// reach: with -skip-first-run-prompt the status reports SkipFirstRunPrompt
+// and nothing else changes. Completeness stays honest (Complete and every
+// family flag match the flag-less status), so Settings and the import gate
+// read the same answer either way. Without the flag the field is false.
+func TestSkipFirstRunPromptLeavesGateUnchanged(t *testing.T) {
+	prevDataHome := xdg.DataHome
+	xdg.DataHome = t.TempDir()
+	t.Cleanup(func() { xdg.DataHome = prevDataHome })
+
+	plain := (&MapPackService{kvs: kvstore.New()}).GetMapPackStatus()
+	if plain.SkipFirstRunPrompt {
+		t.Error("SkipFirstRunPrompt = true without the flag")
+	}
+	skipped := (&MapPackService{kvs: kvstore.New(), skipFirstRunPrompt: true}).GetMapPackStatus()
+	if !skipped.SkipFirstRunPrompt {
+		t.Error("SkipFirstRunPrompt = false with the flag set")
+	}
+	if skipped.Complete {
+		t.Error("the flag made Complete true; the completeness answer must stay honest")
+	}
+	skipped.SkipFirstRunPrompt = false
+	if !reflect.DeepEqual(plain, skipped) {
+		t.Errorf("the flag changed more than SkipFirstRunPrompt:\nplain   %+v\nskipped %+v", plain, skipped)
+	}
 }

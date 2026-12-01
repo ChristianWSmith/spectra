@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/ChristianWSmith/spectra/internal/budget"
 	"github.com/ChristianWSmith/spectra/internal/mappack"
@@ -137,13 +138,15 @@ func stepMapPacks(cs2Dir string, d extractDirs, progress func(done, total int), 
 	if cs2Dir == "" {
 		return notFoundStep(stepNameMapPacks), notFoundStep(stepNameRender)
 	}
-	maps, geo, errs, err := mappack.ExtractMapPacksAndGeometry(cs2Dir, d.Maps,
+	maps, geo, errs, err := extractMapPacks(cs2Dir, d.Maps,
 		mappack.WithProgress(progress),
 		mappack.WithBundledMeta(bundledMapMeta),
 		mappack.WithBudget(b),
 		mappack.WithRenderGeometry(d.Render))
 	if err != nil {
 		errs = append(errs, err.Error())
+	} else {
+		errs = append(errs, missingPackErrors(maps, errs)...)
 	}
 	packs = extractStep{Name: stepNameMapPacks, Count: len(maps), Errors: errs}
 	for _, m := range maps {
@@ -151,6 +154,35 @@ func stepMapPacks(cs2Dir string, d extractDirs, progress func(done, total int), 
 	}
 	render = extractStep{Name: stepNameRender, Count: len(geo.Maps), Items: geo.Maps, Errors: geo.Errors}
 	return packs, render
+}
+
+// extractMapPacks is the map-pack entry the step calls. A variable so a test
+// can hand the step an install with a supported map's radar pack missing,
+// which needs no real VPK fixture.
+var extractMapPacks = mappack.ExtractMapPacksAndGeometry
+
+// missingPackErrors reports every supported map that has no radar pack in the
+// install: one "<map>: ..." error per map that the pack step neither wrote nor
+// already reported as a failure. A supported map with no pack is a failed
+// step (the run is not promoted), never a silent skip. The caller passes the
+// step's written maps and its per-map errors.
+func missingPackErrors(maps []mappack.ExtractResult, errs []string) []string {
+	have := make(map[string]bool, len(maps)+len(errs))
+	for _, m := range maps {
+		have[m.Map] = true
+	}
+	for _, e := range errs {
+		if name, _, ok := strings.Cut(e, ": "); ok {
+			have[name] = true
+		}
+	}
+	var out []string
+	for _, m := range mappack.SupportedRenderMaps() {
+		if !have[m] {
+			out = append(out, fmt.Sprintf("%s: no radar pack in the CS2 install", m))
+		}
+	}
+	return out
 }
 
 // stepIcons extracts the equipment and map icons into outDir. opts carry the

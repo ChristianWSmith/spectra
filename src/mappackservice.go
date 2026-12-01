@@ -125,6 +125,10 @@ type MapPackService struct {
 	// wires ONE shared budget in — hand-wired like every other service
 	// dependency; nil (package tests) = unbudgeted no-op.
 	budget *budget.Budget
+	// skipFirstRunPrompt is the developer-only -skip-first-run-prompt flag
+	// (main.go). It is reported through GetMapPackStatus so the frontend can
+	// hide the first-run prompt; it changes no data and no other field.
+	skipFirstRunPrompt bool
 }
 
 // MapPackStatus reports what the frontend needs to decide whether to
@@ -156,6 +160,10 @@ type MapPackStatus struct {
 	// family above is complete (assetsComplete). The frontend reads this
 	// field and does not recompute completeness from the file listing.
 	Complete bool `json:"complete"`
+	// SkipFirstRunPrompt is true when the developer-only
+	// -skip-first-run-prompt flag was given. The frontend hides the
+	// first-run prompt for it; Complete and every other field stay honest.
+	SkipFirstRunPrompt bool `json:"skipFirstRunPrompt"`
 }
 
 // ExtractOutcome is returned by ExtractMapPacks: what succeeded, what
@@ -175,16 +183,17 @@ func (s *MapPackService) GetMapPackStatus() MapPackStatus {
 	path := mappack.FindCS2(manual)
 	c := checkAssets()
 	return MapPackStatus{
-		Found:    path != "",
-		Path:     path,
-		Manual:   manual != "" && path != "",
-		Maps:     extractedMaps(data.MapsDir()),
-		Shapes:   c.Shapes,
-		Weapons:  c.Weapons,
-		Packs:    c.Packs,
-		Icons:    c.Icons,
-		Sounds:   c.Sounds,
-		Complete: c.complete(),
+		Found:              path != "",
+		Path:               path,
+		Manual:             manual != "" && path != "",
+		Maps:               extractedMaps(data.MapsDir()),
+		Shapes:             c.Shapes,
+		Weapons:            c.Weapons,
+		Packs:              c.Packs,
+		Icons:              c.Icons,
+		Sounds:             c.Sounds,
+		Complete:           c.complete(),
+		SkipFirstRunPrompt: s.skipFirstRunPrompt,
 	}
 }
 

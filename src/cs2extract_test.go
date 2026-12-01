@@ -3,11 +3,13 @@ package main
 import (
 	"encoding/json"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 
 	"github.com/ChristianWSmith/spectra/internal/data"
+	"github.com/ChristianWSmith/spectra/internal/mappack"
 )
 
 // TestCS2ExtractStepOrderIncludesWeapons pins the shared extraction's step
@@ -102,5 +104,59 @@ func TestExtractAllReportShape(t *testing.T) {
 	}
 	if len(wire.Steps) != len(cs2ExtractOrder) || wire.Steps[len(wire.Steps)-1].Name != stepNameWeapons {
 		t.Errorf("wire steps = %+v, want %d steps ending in weapons", wire.Steps, len(cs2ExtractOrder))
+	}
+}
+
+// TestMissingRadarPackFailsTheRun pins ruling 1: a supported map with no radar
+// pack in the install is an error in the pack step's report, the run is not
+// promoted, and the live data is left exactly as it was. The map-pack entry is
+// replaced by a stub that writes every supported map except de_mirage, which is
+// the install gap under test (no real VPK fixture needed).
+func TestMissingRadarPackFailsTheRun(t *testing.T) {
+	useTempXDG(t)
+	if err := data.EnsureDirs(); err != nil {
+		t.Fatal(err)
+	}
+	live := dirsUnder(data.RootDir())
+	seedLiveFamilies(t, live, "old")
+
+	const gap = "de_mirage"
+	prev := extractMapPacks
+	extractMapPacks = func(cs2Dir, outDir string, opts ...mappack.ExtractOption) ([]mappack.ExtractResult, mappack.GeometryOutcome, []string, error) {
+		var maps []mappack.ExtractResult
+		for _, m := range mappack.SupportedRenderMaps() {
+			if m != gap {
+				maps = append(maps, mappack.ExtractResult{Map: m})
+			}
+		}
+		return maps, mappack.GeometryOutcome{}, nil, nil
+	}
+	t.Cleanup(func() { extractMapPacks = prev })
+
+	rep := runCS2Extraction(t.TempDir(), nil, nil)
+	if !rep.Failed(stepNameMapPacks) {
+		t.Fatalf("map packs step did not fail with %s missing: %+v", gap, rep.Steps)
+	}
+	var packs extractStep
+	for _, st := range rep.Steps {
+		if st.Name == stepNameMapPacks {
+			packs = st
+		}
+	}
+	want := gap + ": no radar pack in the CS2 install"
+	if !slices.Contains(packs.Errors, want) {
+		t.Errorf("map packs errors = %v, want %q", packs.Errors, want)
+	}
+	if rep.PromoteError != "" {
+		t.Errorf("PromoteError = %q, want none (the run must not promote)", rep.PromoteError)
+	}
+	if got := readStagingTestFile(t, filepath.Join(live.Maps, "de_dust2", "meta.json")); got != "maps old" {
+		t.Errorf("live map pack = %q after a run with a missing pack, want the previous data", got)
+	}
+	if got := readStagingTestFile(t, filepath.Join(live.Render, "de_dust2.render")); got != "render old" {
+		t.Errorf("live render geometry = %q after a run with a missing pack, want the previous data", got)
+	}
+	if left := stagingRoots(t, data.RootDir()); len(left) != 0 {
+		t.Errorf("staging roots left after a run with a missing pack: %v", left)
 	}
 }
