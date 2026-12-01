@@ -15,12 +15,12 @@ import (
 // table, the buy classes and the round economy that the M4 round flow and the M5 economy
 // view read. Round 1 is a t win, round 2 a ct win, round 3 a t win (no player rows), so
 // the stored scores are ct 1 and t 2. Round 1: Ann and Cy on ct (eco), Ben and Dee on t
-// (full). Round 2: Ann on ct (force), Cy on t (save).
+// (full). Round 2: Ann on ct (force), Cy on t (eco).
 const matchRoundExtraSQL = `
 INSERT INTO rounds (match_id, number, winner) VALUES (1, 1, 't'), (1, 2, 'ct'), (1, 3, 't');
 UPDATE matches SET score_ct = 1, score_t = 2 WHERE id = 1;
 INSERT INTO round_side_classes (match_id, round, side, class) VALUES
- (1, 1, 'ct', 'eco'), (1, 1, 't', 'full'), (1, 2, 'ct', 'force'), (1, 2, 't', 'save');
+ (1, 1, 'ct', 'eco'), (1, 1, 't', 'full'), (1, 2, 'ct', 'force'), (1, 2, 't', 'eco');
 INSERT INTO round_economy (match_id, round, side, equip_value) VALUES
  (1, 1, 'ct', 3000), (1, 1, 't', 4000), (1, 2, 'ct', 2500), (1, 2, 't', 1000);
 `
@@ -171,14 +171,14 @@ INSERT INTO round_economy (match_id, round, side, equip_value) VALUES (1, 4, 'ct
 `)
 	rounds := runMatchRoundMetric(t, st, "team_buy_class_rounds")
 	checkMatchRoundValues(t, "team_buy_class_rounds", rounds, map[string]any{
-		"ct|eco": 1.0, "ct|force": 1.0, "t|full": 1.0, "t|save": 1.0,
+		"ct|eco": 1.0, "ct|force": 1.0, "t|full": 1.0, "t|eco": 1.0,
 	})
 	rate := runMatchRoundMetric(t, st, "team_buy_class_win_rate")
 	checkMatchRoundValues(t, "team_buy_class_win_rate", rate, map[string]any{
-		"ct|eco": 0.0, "ct|force": 1.0, "t|full": 1.0, "t|save": 0.0,
+		"ct|eco": 0.0, "ct|force": 1.0, "t|full": 1.0, "t|eco": 0.0,
 	})
 	equip := runMatchRoundMetric(t, st, "team_buy_class_avg_equip")
 	checkMatchRoundValues(t, "team_buy_class_avg_equip", equip, map[string]any{
-		"ct|eco": 3000.0, "ct|force": 2500.0, "t|full": 4000.0, "t|save": 1000.0,
+		"ct|eco": 3000.0, "ct|force": 2500.0, "t|full": 4000.0, "t|eco": 1000.0,
 	})
 }

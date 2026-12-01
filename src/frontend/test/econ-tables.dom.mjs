@@ -856,7 +856,6 @@ const PALETTE = {
   full: 'var(--accent)',
   force: '#e8833a',
   eco: 'var(--success)',
-  save: 'var(--muted)',
   pistol: '#f2c94c',
   'anti-eco': '#4cc9c0',
   bonus: '#b48ce8',
@@ -878,7 +877,7 @@ check(
 );
 check(
   'cascade: the palette selectors are compound (0,2,0) over m3b flat .cmp-class (0,1,0) — palette wins, load order irrelevant',
-  /\.cmp-class\.(full|force|eco|save|pistol|anti-eco|bonus|unknown)\s*\{/.test(m3a) &&
+  /\.cmp-class\.(full|force|eco|pistol|anti-eco|bonus|unknown)\s*\{/.test(m3a) &&
     /\.cmp-class\s*\{/.test(m3b) &&
     !/\.cmp-class\.[a-z]/.test(m3b),
   'm3a palette selector or m3b flat rule missing/overridden',

@@ -377,7 +377,7 @@
    shows. The flat rule stays as the no-class-key fallback.
    The class key is the value itself (models.RoundClassification.label
    and models.EconomyRow.classCT/ClassT are the palette keys:
-   pistol|eco|force|full|save, empty → `unknown` — no label mapping). */
+   pistol|eco|force|full, empty → `unknown` — no label mapping). */
 .econ-cls.full,
 .cmp-class.full {
   color: var(--accent);
@@ -392,19 +392,13 @@
 
 /* eco is a BUY CLASS, not a side — it wore var(--ct) (side vocabulary on
    a non-side value). The buy-class palette is full=--accent,
-   force=#e8833a, save=--muted, pistol=#f2c94c; eco takes --success (a
+   force=#e8833a, pistol=#f2c94c; eco takes --success (a
    non-side token): green reads "saving money", stays clear of the CT/T
    pair, and the border follows the token (color-mix, the same 55%). */
 .econ-cls.eco,
 .cmp-class.eco {
   color: var(--success);
   border-color: color-mix(in srgb, var(--success) 55%, transparent);
-}
-
-.econ-cls.save,
-.cmp-class.save {
-  color: var(--muted);
-  border-color: rgba(139, 148, 167, 0.5);
 }
 
 .econ-cls.pistol,

@@ -21,7 +21,7 @@
 // cannot come back. See CS2.md "Free spawn-issued default pistol".)
 
 // classRank — a buy class's rank in the buy-class verdict: full above force, and force above every
-// other class (pistol, eco, save). An unknown or missing class has no rank (null).
+// other class (pistol, eco). An unknown or missing class has no rank (null).
 const CLASS_RANK = { full: 2, force: 1 };
 export function classRank(c) {
   if (!c || c === 'unknown') return null;

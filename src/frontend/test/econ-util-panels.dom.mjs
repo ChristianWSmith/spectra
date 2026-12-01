@@ -160,7 +160,7 @@ const ROUNDS = [
 // SQL_ECON): number, winner, equip ct/t, money ct/t, spent ct/t, free pistol
 // ct/t, label, explanation, rule version, class ct/why, class t/why.
 const ECON = [
-  [1, 'ct', 4000, 2000, 500, 300, 0, 0, 0, 0, 'pistol', 'pistol round', 3, 'full', 'full buy', 'eco', 'eco save'],
+  [1, 'ct', 4000, 2000, 500, 300, 0, 0, 0, 0, 'pistol', 'pistol round', 3, 'full', 'full buy', 'eco', 'eco below force'],
   [2, 't', 1000, 3000, 200, 100, 0, 0, 0, 0, '', '', 3, 'eco', '', 'full', ''],
   [3, 'ct', 3500, 2500, 0, 0, 0, 0, 0, 0, '', '', 3, 'force', '', 'force', ''],
   [4, 't', 2000, 4500, 0, 0, 0, 0, 0, 0, '', '', 3, 'full', '', 'full', ''],

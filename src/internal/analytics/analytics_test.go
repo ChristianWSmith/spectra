@@ -51,30 +51,26 @@ func withAssister(a string) func(*models.Event) {
 func TestBuyClassThresholds(t *testing.T) {
 	cfg := Config{EcoFullBuy: 4000, EcoForce: 2000}
 	cases := []struct {
-		name      string
-		equip     int
-		prevWon   bool
-		prevEquip int
-		pistol    bool
-		want      string
+		name   string
+		equip  int
+		pistol bool
+		want   string
 	}{
-		{"pistol overrides", 800, false, 0, true, "pistol"},
-		{"full at threshold", 4000, false, 0, false, "full"},
-		{"full above", 5200, false, 0, false, "full"},
-		{"force at threshold", 2000, false, 0, false, "force"},
-		{"force below full", 3999, false, 0, false, "force"},
-		{"eco below force", 1999, true, 4500, false, "eco"},
-		{"save after lost full", 1500, false, 4500, false, "save"},
-		{"eco after lost force", 1500, false, 3000, false, "eco"},
-		{"eco after win", 1500, true, 4500, false, "eco"},
-		{"eco first round", 1200, false, 0, false, "eco"},
+		{"pistol overrides", 800, true, "pistol"},
+		{"full at threshold", 4000, false, "full"},
+		{"full above", 5200, false, "full"},
+		{"force at threshold", 2000, false, "force"},
+		{"force below full", 3999, false, "force"},
+		{"eco below force", 1999, false, "eco"},
+		{"eco after lost full", 1500, false, "eco"},
+		{"eco first round", 1200, false, "eco"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			got, why := buyClass(tc.equip, tc.prevWon, tc.prevEquip, cfg, tc.pistol)
+			got, why := buyClass(tc.equip, cfg, tc.pistol)
 			if got != tc.want {
-				t.Errorf("buyClass(%d, prevWon=%v, prevEquip=%d, pistol=%v) = %q, want %q",
-					tc.equip, tc.prevWon, tc.prevEquip, tc.pistol, got, tc.want)
+				t.Errorf("buyClass(%d, pistol=%v) = %q, want %q",
+					tc.equip, tc.pistol, got, tc.want)
 			}
 			if why == "" {
 				t.Error("explanation string is REQUIRED (transparent rules)")
@@ -145,8 +141,7 @@ func TestClassifyPistolStride12(t *testing.T) {
 	if got[0].Label != "pistol" || got[12].Label != "pistol" {
 		t.Errorf("pistols at idx 0/12: got %q / %q", got[0].Label, got[12].Label)
 	}
-	// idx 1: T equip 4500 ≥ full threshold → "full" (no save path: the
-	// current buy itself clears the full-buy line).
+	// idx 1: T equip 4500 ≥ full threshold → "full".
 	if got[1].Label != "full" {
 		t.Errorf("idx 1 label = %q, want full (T 4500 ≥ 4000)", got[1].Label)
 	}
@@ -554,7 +549,7 @@ func TestUtilKindUsesModelsUtilitySet(t *testing.T) {
 // reference oracle (the reader retired with the m3 migration,
 // 2026-11-17 — plan §7 M3).
 
-// Per-side buy classes (pistol/full/force/eco/save + the REQUIRED why
+// Per-side buy classes (pistol/full/force/eco + the REQUIRED why
 // strings) are pinned in eco_equivalence_test.go: the STORED
 // round_side_classes rows against the retired read-time fill
 // (analytics.EconomyRows) kept there as a reference oracle — the read

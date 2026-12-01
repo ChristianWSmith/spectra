@@ -200,9 +200,9 @@ const pistolEvery = 12
 
 // buyClassAllSides classifies both sides of one round via buyClass,
 // returning (ctLabel, ctWhy, tLabel, tWhy).
-func buyClassAllSides(equipCT, equipT int, prevWonCT, prevWonT bool, prevEquipCT, prevEquipT int, cfg Config, pistol bool) (string, string, string, string) {
-	ct, ctWhy := buyClass(equipCT, prevWonCT, prevEquipCT, cfg, pistol)
-	t, tWhy := buyClass(equipT, prevWonT, prevEquipT, cfg, pistol)
+func buyClassAllSides(equipCT, equipT int, cfg Config, pistol bool) (string, string, string, string) {
+	ct, ctWhy := buyClass(equipCT, cfg, pistol)
+	t, tWhy := buyClass(equipT, cfg, pistol)
 	return ct, ctWhy, t, tWhy
 }
 

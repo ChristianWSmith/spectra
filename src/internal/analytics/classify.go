@@ -11,11 +11,8 @@ import (
 //	pistol (by half position) → "pistol"
 //	equip ≥ EcoFullBuy        → "full"
 //	equip ≥ EcoForce          → "force"
-//	lost last round && last round was a full buy → "save"
 //	else                      → "eco"
 //
-// prevWon/prevEquip describe this side's PREVIOUS non-warmup round (prevWon
-// false + prevEquip 0 for the first round of a half/match → eco, not save).
 // Anti-eco and bonus classes are deferred: v1 keeps the rule
 // set minimal and documented.
 //
@@ -23,7 +20,7 @@ import (
 // analyze-time pass (Classify → store.ReplaceRoundSideClasses /
 // ReplaceRoundClassifications) and has NO read-time caller — the retired
 // read-time fill (EconomyRows) survives as a test-only reference oracle.
-func buyClass(equip int, prevWon bool, prevEquip int, cfg Config, pistol bool) (label, why string) {
+func buyClass(equip int, cfg Config, pistol bool) (label, why string) {
 	if pistol {
 		return "pistol", fmt.Sprintf("half-start pistol round (equip %d)", equip)
 	}
@@ -32,9 +29,6 @@ func buyClass(equip int, prevWon bool, prevEquip int, cfg Config, pistol bool) (
 	}
 	if equip >= cfg.EcoForce {
 		return "force", fmt.Sprintf("equip %d ≥ force threshold %d → force buy", equip, cfg.EcoForce)
-	}
-	if !prevWon && prevEquip >= cfg.EcoFullBuy {
-		return "save", fmt.Sprintf("equip %d < force threshold %d after a lost full buy (prev equip %d) → save", equip, cfg.EcoForce, prevEquip)
 	}
 	return "eco", fmt.Sprintf("equip %d < force threshold %d → eco", equip, cfg.EcoForce)
 }
@@ -78,20 +72,7 @@ func Classify(eco []RoundEconomyView, rounds []RoundInfo, cfg Config) ([]Classif
 		}
 		pistol := idx%pistolEvery == 0
 
-		var prevWonCT, prevWonT bool
-		var prevEquipCT, prevEquipT int
-		if idx > 0 {
-			p := real[idx-1]
-			prevWonCT, prevWonT = p.Winner == "ct", p.Winner == "t"
-			prevEquipCT, prevEquipT = p.EquipCT, p.EquipT
-			if prevEquipCT == 0 {
-				prevEquipCT = equipCT[p.Number]
-			}
-			if prevEquipT == 0 {
-				prevEquipT = equipT[p.Number]
-			}
-		}
-		ct, ctWhy, t, tWhy := buyClassAllSides(ctEquip, tEquip, prevWonCT, prevWonT, prevEquipCT, prevEquipT, cfg, pistol)
+		ct, ctWhy, t, tWhy := buyClassAllSides(ctEquip, tEquip, cfg, pistol)
 		label := ct
 		if tEquip < ctEquip {
 			label = t

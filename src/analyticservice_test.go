@@ -317,7 +317,7 @@ func TestSetConfigBumpsOnlyOnChange(t *testing.T) {
 
 	// 2026-11-18: seeded rule version moved 1 → 2 (the enemy-damage
 	// folds — store.DefaultConfig.RuleVersion, owner ruling 2026-11-17).
-	cur, err := as.GetConfig() // seeds the defaults (rule v2)
+	cur, err := as.GetConfig() // seeds the defaults
 	if err != nil {
 		t.Fatalf("GetConfig: %v", err)
 	}
@@ -821,8 +821,8 @@ func TestRecomputeAllResolvesBehindSet(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateMatchRow(queued): %v", err)
 	}
-	// Current: stamped at the live version (defaults = rule v2 —
-	// 2026-11-18 enemy-damage bump; stamping the old v1 would make this
+	// Current: stamped at the live version (defaults = the current rule
+	// version after the 2026-11-18 enemy-damage bump; stamping the old one would make this
 	// match behind and grow the set).
 	idCurrent := seedReadyMatch(t, st, 4)
 	if err := st.SetMatchRuleVersion(idCurrent, 2); err != nil {

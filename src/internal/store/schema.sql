@@ -806,7 +806,7 @@ CREATE TABLE IF NOT EXISTS saved_filters (
 
 -- Single-row rules config (plan M3 §3): id is pinned to 1 by CHECK; the
 -- Go GetConfig seeds DefaultConfig on first use (trade 5s / full 20000 /
--- force 10000 / trade-opp 1000u / rule v2 — the 2026-11-18 bump of
+-- force 10000 / trade-opp 1000u — the 2026-11-18 bump of
 -- store.DefaultConfig.RuleVersion 1 → 2: the enemy-damage folds in
 -- analytics.rounds.go / analytics.utility.go (owner ruling
 -- 2026-11-17) changed stored analysis outputs).

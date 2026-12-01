@@ -50,7 +50,7 @@
 //     the playhead; 0 rounds → adr is null (rendered "—", never 0).
 //
 // ONE RULE, NO DRIFT (owner ruling 2026-11-17; the analytics enemy
-// folds landed as rule version 2 — store.DefaultConfig.RuleVersion):
+// folds landed in the 2026-11-18 rule version bump — store.DefaultConfig.RuleVersion):
 // this playhead fold and the stored numbers state the identical
 // enemy-only rule. internal/analytics rounds.go PlayerRounds folds the
 // same rows with the same gates (enemy-only kills and damage, unknown

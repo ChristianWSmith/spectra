@@ -25,11 +25,10 @@ package analytics
 //     pistol flag — classify.go's index stride and the stored label are
 //     the same computation, which is exactly why they cannot disagree);
 //   - full at/above EcoFullBuy, force at/above EcoForce but below full,
-//     eco below force, save after a lost FULL buy (prev-round dependency),
+//     eco below force, eco after a lost FULL buy (no prev-round class),
 //     eco after a WIN and after a lost non-full round;
 //   - exact-boundary values (equip == threshold on both the full and the
-//     force line) and the save/force precedence when the current buy
-//     itself clears the force line;
+//     force line);
 //   - a 0-equip round (no freeze-end samples at all);
 //   - knife/warmup rounds never reach this pass at all — the extractor
 //     discards them at ingest (extract.agg.roundStart), so the fixture
@@ -67,15 +66,8 @@ func legacyEconomyRows(rows []models.EconomyRow, cfg Config) []models.EconomyRow
 		r := &out[i]
 		pistol := r.Label == "pistol"
 		r.PistolRound = pistol
-		var prevWonCT, prevWonT bool
-		var prevEquipCT, prevEquipT int
-		if i > 0 {
-			p := out[i-1]
-			prevWonCT, prevWonT = p.WonCT, p.WonT
-			prevEquipCT, prevEquipT = p.EquipCT, p.EquipT
-		}
 		r.ClassCT, r.ClassWhyCT, r.ClassT, r.ClassWhyT =
-			buyClassAllSides(r.EquipCT, r.EquipT, prevWonCT, prevWonT, prevEquipCT, prevEquipT, cfg, pistol)
+			buyClassAllSides(r.EquipCT, r.EquipT, cfg, pistol)
 	}
 	return out
 }
@@ -102,18 +94,14 @@ func clearStoredClasses(rows []models.EconomyRow) []models.EconomyRow {
 // rows went away with the warmup/pregame columns).
 //
 // Counted-round matrix at the seeded thresholds (20000 full / 10000
-// force), winner chosen per round to exercise the prev-round rule:
+// force):
 //
 //	round 2 (idx0, pistol): CT 4000 / T 3600, winner ct → pistol/pistol
-//	round 3: CT 24000 / T 3000, winner t → CT full, T eco (lost the
-//	         pistol with prev equip 3600 < full → eco, NOT save)
+//	round 3: CT 24000 / T 3000, winner t → CT full, T eco
 //	round 4: CT 10000 / T 20000, winner ct → CT force (EXACT force
-//	         boundary; would be save (lost full) but the current buy
-//	         clears the force line first), T full (EXACT full boundary)
-//	round 5: CT 5000 / T 8000, winner ct → CT eco (won the previous
-//	         round), T SAVE (lost round 4 with prev equip 20000 ≥ full)
-//	round 6: CT 12000 / T 6000, winner t → CT force, T eco (lost a
-//	         non-full round → eco, not save)
+//	         boundary), T full (EXACT full boundary)
+//	round 5: CT 5000 / T 8000, winner ct → CT eco, T eco (T lost round 4)
+//	round 6: CT 12000 / T 6000, winner t → CT force, T eco
 //	round 7: CT 0 / T 0, winner "" → eco/eco (no freeze-end samples;
 //	         rounds.equip_ct and round_economy.equip_value both 0)
 func ecoFixture() *models.ExtractedMatch {
@@ -242,9 +230,9 @@ func TestEcoStoredMatchesLegacyReadTimeClassification(t *testing.T) {
 
 // TestEcoClassMatrixPins pins the stored classes by hand for the seeded
 // thresholds (the equivalence above could pass if both sides shared a
-// bug): every branch of buyClass, both exact boundaries, the
-// save/force precedence (the counted-rounds filter itself retired with
-// the discard — every stored round is counted).
+// bug): every branch of buyClass and both exact boundaries (the
+// counted-rounds filter itself retired with the discard — every stored
+// round is counted).
 func TestEcoClassMatrixPins(t *testing.T) {
 	cfg := models.AnalysisConfig{
 		TradeWindowS: 5, EcoFullBuy: 20000, EcoForce: 10000,
@@ -268,7 +256,7 @@ func TestEcoClassMatrixPins(t *testing.T) {
 		{2, "pistol", "pistol", "pistol", true},
 		{3, "full", "eco", "eco", false},
 		{4, "force", "full", "force", false},
-		{5, "eco", "save", "eco", false},
+		{5, "eco", "eco", "eco", false},
 		{6, "force", "eco", "eco", false},
 		{7, "eco", "eco", "eco", false},
 	}
@@ -298,7 +286,7 @@ func TestEcoClassMatrixPins(t *testing.T) {
 		t.Errorf("economy rows = %d, want 6 (rounds 2..7)", len(rows))
 	}
 	// Why strings name the thresholds (transparent rules) — spot pins on
-	// the boundary rows and the save's prev-round dependency.
+	// the boundary rows.
 	if !strings.Contains(byRound[3].ClassWhyCT, "equip 24000 ≥ full-buy threshold 20000 → full buy") {
 		t.Errorf("round 3 CT why = %q", byRound[3].ClassWhyCT)
 	}
@@ -308,15 +296,10 @@ func TestEcoClassMatrixPins(t *testing.T) {
 	if !strings.Contains(byRound[4].ClassWhyT, "equip 20000 ≥ full-buy threshold 20000 → full buy") {
 		t.Errorf("round 4 T why (exact full boundary) = %q", byRound[4].ClassWhyT)
 	}
-	if !strings.Contains(byRound[5].ClassWhyT, "after a lost full buy (prev equip 20000) → save") {
-		t.Errorf("round 5 T why (prev-round save dependency) = %q", byRound[5].ClassWhyT)
+	if !strings.Contains(byRound[5].ClassWhyT, "equip 8000 < force threshold 10000 → eco") {
+		t.Errorf("round 5 T why (eco after a lost full buy) = %q", byRound[5].ClassWhyT)
 	}
 	if !strings.Contains(byRound[3].ClassWhyT, "< force threshold 10000 → eco") {
 		t.Errorf("round 3 T why (eco after a lost pistol) = %q", byRound[3].ClassWhyT)
-	}
-	// Round 4 CT lost round 3 (a full-ish 24000 buy) but its OWN buy
-	// clears the force line: force wins over save (precedence pin).
-	if !strings.Contains(byRound[4].ClassWhyCT, "force buy") {
-		t.Errorf("round 4 CT why must take the force branch over save: %q", byRound[4].ClassWhyCT)
 	}
 }

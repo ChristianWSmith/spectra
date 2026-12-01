@@ -572,7 +572,7 @@ func runGoldenAnalytics(t *testing.T, m *models.ExtractedMatch, st *store.Store,
 	if err != nil {
 		t.Fatalf("GetRoundClasses: %v", err)
 	}
-	classCounts := map[string]int{"full": 0, "force": 0, "eco": 0, "save": 0, "pistol": 0}
+	classCounts := map[string]int{"full": 0, "force": 0, "eco": 0, "pistol": 0}
 	for _, c := range classes {
 		if _, ok := classCounts[c.Label]; !ok {
 			t.Errorf("unexpected classification label %q (round %d: %s)", c.Label, c.Round, c.Explanation)
@@ -677,7 +677,7 @@ func compareAnalyticsGolden(t *testing.T, got, want *analyticsFixture) {
 	cmpInt(t, "analytics.clutches", got.Clutches, want.Clutches)
 	cmpInt(t, "analytics.clutchWins", got.ClutchWins, want.ClutchWins)
 	cmpFloat(t, "analytics.kastPctAvg", got.KASTPctAvg, want.KASTPctAvg, 0.01)
-	for _, k := range []string{"full", "force", "eco", "save", "pistol"} {
+	for _, k := range []string{"full", "force", "eco", "pistol"} {
 		cmpInt(t, "analytics.classCounts."+k, got.ClassCounts[k], want.ClassCounts[k])
 	}
 	for _, k := range []string{"opening", "trade", "traded", "untraded"} {

@@ -1,7 +1,7 @@
 <script>
   import { S, fmtInt, fmtMetric, fmtPercent, splitTable, MetricCell, StatCard, Donut } from 'spectra/helpers';
   // Economy (builtin profile panel, DESIGN 5.10 P6). Per buy class for the context's player,
-  // in the class order save, pistol, eco, force, full: one card each, with the round win rate
+  // in the class order pistol, eco, force, full: one card each, with the round win rate
   // (buy_class_win_rate) as a percent ring and the round count (buy_class_rounds) underneath.
   // Both are profile-scope reads partitioned by class. A class with no row for this player is
   // the dash. The view orders, labels and formats the fetched values; it computes nothing (no
@@ -11,7 +11,6 @@
   const steamId = $derived(context.steamId);
 
   const CLASSES = [
-    { key: 'save', label: S.economy.classSave },
     { key: 'pistol', label: S.economy.classPistol },
     { key: 'eco', label: S.economy.classEco },
     { key: 'force', label: S.economy.classForce },

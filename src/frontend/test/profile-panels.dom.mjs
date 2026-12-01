@@ -270,25 +270,19 @@ const CAREER = [
   { metricId: 166, subjectKey: B, dim: '', value: 0.6, valueKey: '', n: 9 },
   { metricId: 167, subjectKey: B, dim: '', value: 0.7, valueKey: '', n: 9 },
   { metricId: 168, subjectKey: B, dim: '', value: 0.1, valueKey: '', n: 9 },
-  // P6 economy: player A has save, pistol, eco and full (no force row); player B has save and force.
-  { metricId: 170, subjectKey: A, dim: 'save', value: 0.2, valueKey: '', n: 10 },
+  // P6 economy: player A has pistol, eco and full (no force row); player B has force.
   { metricId: 170, subjectKey: A, dim: 'pistol', value: 0.5, valueKey: '', n: 2 },
   { metricId: 170, subjectKey: A, dim: 'eco', value: 0.4, valueKey: '', n: 5 },
   { metricId: 170, subjectKey: A, dim: 'full', value: 0.75, valueKey: '', n: 8 },
-  { metricId: 170, subjectKey: B, dim: 'save', value: 0.99, valueKey: '', n: 99 },
   { metricId: 170, subjectKey: B, dim: 'force', value: 0.1, valueKey: '', n: 4 },
-  // P6 economy counts and equipment: player A's rounds per class and average equipment; B's save and force.
-  { metricId: 171, subjectKey: A, dim: 'save', value: 10, valueKey: '', n: 10 },
+  // P6 economy counts and equipment: player A's rounds per class and average equipment; B's force.
   { metricId: 171, subjectKey: A, dim: 'pistol', value: 2, valueKey: '', n: 2 },
   { metricId: 171, subjectKey: A, dim: 'eco', value: 5, valueKey: '', n: 5 },
   { metricId: 171, subjectKey: A, dim: 'full', value: 8, valueKey: '', n: 8 },
-  { metricId: 171, subjectKey: B, dim: 'save', value: 99, valueKey: '', n: 99 },
   { metricId: 171, subjectKey: B, dim: 'force', value: 4, valueKey: '', n: 4 },
-  { metricId: 172, subjectKey: A, dim: 'save', value: 1500, valueKey: '', n: 10 },
   { metricId: 172, subjectKey: A, dim: 'pistol', value: 700, valueKey: '', n: 2 },
   { metricId: 172, subjectKey: A, dim: 'eco', value: 1000, valueKey: '', n: 5 },
   { metricId: 172, subjectKey: A, dim: 'full', value: 3000, valueKey: '', n: 8 },
-  { metricId: 172, subjectKey: B, dim: 'save', value: 800, valueKey: '', n: 99 },
   { metricId: 172, subjectKey: B, dim: 'force', value: 2200, valueKey: '', n: 4 },
   // Surfaced metrics: player A's stored values for the new panel cells (B has none).
   { metricId: 230, subjectKey: A, dim: 'ct', value: 0.8, valueKey: '', n: 10 },
@@ -1054,17 +1048,16 @@ console.log('N. style all time: no baseline column, no basis text, the stored va
   m.cleanup();
 }
 
-// P6. economy: the round win rate, rounds and average equipment by buy class, in the order save, pistol, eco, force, full.
+// P6. economy: the round win rate, rounds and average equipment by buy class, in the order pistol, eco, force, full.
 console.log('P6. economy (P6): the win rate, rounds and average equipment per buy class, the dash for an absent class');
 {
   const m = await mountComponent(panels['profile-economy'], ctx(A));
   await new Promise((r) => setTimeout(r, 0));
-  check('economy is cards, no table; the average equipment is each class’s line, in currency', m.target.querySelectorAll('table').length === 0 && text(m.target).includes('Avg equipment $1,500') && !/All time/.test(text(m.target)), text(m.target).slice(0, 160));
+  check('economy is cards, no table; the average equipment is each class’s line, in currency', m.target.querySelectorAll('table').length === 0 && text(m.target).includes('Avg equipment $3,000') && !/All time/.test(text(m.target)), text(m.target).slice(0, 160));
   const rows = [...m.target.querySelectorAll('.prof-cards .stat-cell')].map((c) => [text(c.querySelector('.field-label')), text(c.querySelector('.stat-value')), text(c.querySelector('.prof-clutch-totals'))]);
   check(
-    'economy cards: save, pistol, eco, force, full in that order; the win rate ring and the rounds; the absent force card is the dash',
+    'economy cards: pistol, eco, force, full in that order; the win rate ring and the rounds; the absent force card is the dash',
     JSON.stringify(rows) === JSON.stringify([
-      ['Save', '20%', 'Rounds 10 Avg equipment $1,500'],
       ['Pistol', '50%', 'Rounds 2 Avg equipment $700'],
       ['Eco', '40%', 'Rounds 5 Avg equipment $1,000'],
       ['Force', '—', 'Rounds — Avg equipment —'],
@@ -1083,13 +1076,12 @@ console.log('P6. economy (P6): the win rate, rounds and average equipment per bu
   check(
     'economy for another player: their own classes, the dash where they have none, and none of A’s values',
     JSON.stringify(rows) === JSON.stringify([
-      ['Save', '99%', 'Rounds 99 Avg equipment $800'],
       ['Pistol', '—', 'Rounds — Avg equipment —'],
       ['Eco', '—', 'Rounds — Avg equipment —'],
       ['Force', '10%', 'Rounds 4 Avg equipment $2,200'],
       ['Full', '—', 'Rounds — Avg equipment —'],
       ['Eco and force win rate', '—', ''],
-    ]) && !['20%', '50%', '40%', '75%', '30%'].some((v) => JSON.stringify(rows).includes(v)),
+    ]) && !['50%', '40%', '75%', '30%'].some((v) => JSON.stringify(rows).includes(v)),
     JSON.stringify(rows),
   );
   m.cleanup();

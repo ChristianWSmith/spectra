@@ -3,11 +3,10 @@
   "clutchWins": 4,
   "kastPctAvg": 73.04,
   "classCounts": {
-    "eco": 3,
+    "eco": 5,
     "force": 5,
     "full": 11,
-    "pistol": 2,
-    "save": 2
+    "pistol": 2
   },
   "killTagsByKind": {
     "opening": 23,

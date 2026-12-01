@@ -9,7 +9,6 @@ export const economy = {
   classPistol: 'Pistol',
   classEco: 'Eco',
   classForce: 'Force',
-  classSave: 'Save',
   classFull: 'Full',
   // head / alerts
   dismissError: 'Dismiss error',
