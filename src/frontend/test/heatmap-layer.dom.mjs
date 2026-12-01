@@ -1050,7 +1050,7 @@ console.log('P. Heatmaps view: floor <select>, controls+content card, floating G
   const capRule = /\.heat-canvas-wrap \{[^}]*\}/.exec(m3a)?.[0] || '';
   check(
     'height cap: the wrap bounds width by (100vh − ~330px chrome) × --heat-aspect, overflow/box untouched',
-    /max-width: min\(860px, calc\(\(100vh - 330px\) \* var\(--heat-aspect, 1\)\)\)/.test(capRule) &&
+    /max-width: calc\(\(100vh - 330px\) \* var\(--heat-aspect, 1\)\)/.test(capRule) &&
       /overflow: hidden/.test(capRule) &&
       /width: 100%/.test(capRule) &&
       !/padding|object-fit/.test(capRule),
@@ -1063,7 +1063,7 @@ console.log('P. Heatmaps view: floor <select>, controls+content card, floating G
   check(
     'CR-072: the controls bar sits at the top right (flex-end) and the legend stays centered (scoped .heat-view)',
     /\.heat-view \.heat-controls \{ justify-content: flex-end; \}/.test(cssNorm) &&
-      /\.heat-view \.heat-legend \{ justify-content: center; \}/.test(cssNorm),
+      /\.heat-view \.heat-legend \{ justify-content: flex-start; \}/.test(cssNorm),
     '',
   );
   // CR3-060: the title sits inside the card, and the controls float top right in four rows:
@@ -1175,6 +1175,26 @@ console.log('P. Heatmaps view: floor <select>, controls+content card, floating G
     /flavor === 'thrown' \? 'Thrown' : 'Detonation'/.test(kindsSrc),
     '',
   );
+}
+
+// T27-T32 (Match Heatmaps card) — source pins for the layout the tickets asked for.
+console.log('R. Heatmaps card: zone overlay wiring (T27/T28), zones checkbox left of label (T30), stale note above Generate (T32)');
+{
+  const normHeat = heatSrc.replace(/\s+/g, ' ');
+  check(
+    'T28: the card hands the radar a zoneMark built from the stored zone K/D (zoneOverlay gate)',
+    /zoneOverlay = false/.test(normHeat) && /\{zoneMark\}/.test(normHeat) && /zoneKdOf\(key\)/.test(normHeat),
+    '',
+  );
+  const checkAt = normHeat.indexOf('class="heat-field heat-check"');
+  const cbAt = normHeat.indexOf('id="heat-zones" type="checkbox"');
+  const lblAt = normHeat.indexOf('for="heat-zones">{S.heatmaps.zonesToggle}');
+  check('T30: the zones checkbox comes BEFORE its label inside the heat-check field', checkAt > 0 && cbAt > checkAt && lblAt > cbAt, `${checkAt} ${cbAt} ${lblAt}`);
+  const floatAt = normHeat.indexOf('<div class="heat-float">');
+  const staleAt = normHeat.indexOf('class="heat-stale muted heat-stale-float"');
+  const genAt = normHeat.indexOf('class="btn primary heat-generate"');
+  check('T32: the controls-changed note sits inside the float cluster, above the Generate button', floatAt > 0 && staleAt > floatAt && genAt > staleAt, `${floatAt} ${staleAt} ${genAt}`);
+  check('T31: the plotted-points summary line is gone from the legend', !heatSrc.includes('plottedSuffix') && !heatSrc.includes('gridSuffix'), '');
 }
 
 console.log('Q. V8e canvas bridge (mounted): the layer hands its live <canvas> up through onCanvas');

@@ -255,7 +255,8 @@ console.log('B. Generate fires one heatmap read for the context match and draws 
   const reads = globalThis.__calls.filter((c) => c.name === 'getHeatmap');
   check('exactly one heatmap read, for match 7 and the presence kind', reads.length === 1 && reads[0].args[0] === 7 && reads[0].args[1] === 'presence', JSON.stringify(reads.map((c) => c.args.slice(0, 2))));
   const legend = text(target.querySelector('.heat-legend'));
-  check('the legend shows the stored sample count and the 4×4 grid', legend.includes('100') && legend.includes('4×4'), legend);
+  // T31: the "N plotted points · WxH grid · scale" summary is gone from the legend.
+  check('the legend no longer carries the plotted-points summary', !legend.includes('plotted points') && !legend.includes('4×4'), legend);
   check('the legend maximum is the stored maximum, one decimal for presence', legend.includes('5.0'), legend);
   const gen = target.querySelector('.heat-generate');
   check('Generate becomes Regenerate once a raster exists', !!gen && text(gen) === 'Regenerate', gen ? text(gen) : 'none');
@@ -442,23 +443,19 @@ console.log('G. the zone table renders one row per pack zone, with the selected 
     }
   };
   await settle();
+  // T27/T28: the Match panel has NO zone table; its zone K/D is drawn on the radar.
   const rowsOf = () => [...zoneTarget.querySelectorAll('.heat-zone-table tbody tr')].map((tr) => [...tr.children].map(text));
   const hintText = () => [...zoneTarget.querySelectorAll('.heat-hint')].map(text).join(' | ');
   const hint = 'Choose a player to see their zone K/D and share.';
 
-  let rows = rowsOf();
-  check('one zone row per zone name (two A Site pieces give one row), in pack order', rows.length === 2 && rows[0][0] === 'A Site' && rows[1][0] === 'Mid', JSON.stringify(rows));
-  check('no player selected: the zone values are dashes', rows.length === 2 && rows[0][1] === '—' && rows[0][2] === '—' && rows[1][1] === '—', JSON.stringify(rows));
-  check('no player selected: the pick-a-player hint is shown', hintText().includes(hint), hintText());
-
+  check('T27: the Match zone table is gone (no .heat-zone-table, zones are on the radar)', rowsOf().length === 0 && !zoneTarget.querySelector('.heat-zone-table'), JSON.stringify(rowsOf()));
+  check('T28: no player selected: the pick-a-player hint is shown', hintText().includes(hint), hintText());
   const playerSel = zoneTarget.querySelector('#heat-player');
   playerSel.value = ALPHA;
   playerSel.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
   await settle();
-  rows = rowsOf();
-  check('Alpha selected: A Site shows kd 1.50 and share 25%', rows[0] && rows[0][1] === '1.50' && rows[0][2] === '25%', JSON.stringify(rows));
-  check('Alpha selected: Mid shows kd 0.75 and share 40%', rows[1] && rows[1][1] === '0.75' && rows[1][2] === '40%', JSON.stringify(rows));
-  check('Alpha selected: the pick-a-player hint is gone', !hintText().includes(hint), hintText());
+  check('T28: Alpha selected: the pick-a-player hint is gone', !hintText().includes(hint), hintText());
+  check('T27: Alpha selected: still no zone table', !zoneTarget.querySelector('.heat-zone-table'), JSON.stringify(rowsOf()));
 
   unmount(zoneApp);
   globalThis.fetch = realFetch;

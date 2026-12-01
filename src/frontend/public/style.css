@@ -465,7 +465,7 @@ textarea.mono {
    their start alignment: they are exception states riding above the
    card, not the layout. */
 .heat-view .heat-legend {
-  justify-content: center;
+  justify-content: flex-start;
 }
 
 /* The controls float at the card's top right (style-m3a.css .heat-controls):

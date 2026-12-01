@@ -1,6 +1,7 @@
 <script>
   import * as S from '../strings/index.js';
-  import { DASH, fmt1, fmtInt } from '../fmt.js';
+  import { DASH, fmt1, fmtInt, fmtMetric } from '../fmt.js';
+  import { dimPres } from '../builtins/match/panelhelpers.js';
   import { heatKindLabel, heatRegionTakesBBox } from '../heatkinds.js';
   import { HEAT_STOPS, DEATH_STOPS, rampCss, signedRampCss } from '../heatramp.js';
   import { isCounted, roundScoreLabel } from '../rounds.js';
@@ -25,8 +26,12 @@
   //   players       the picker's humans; roster the whole scoreboard (team membership)
   //   rounds        the match's rounds; teamLabels the team names the selector shows
   //   zoneReads     the stored zone values { kd, share } or null
-  //   zoneSubject   the steamId the zone table reads; null reads the card's player
+  //   zoneSubject   the steamId the zone values read; null reads the card's player
   //                 (the Profile Positioning card has no player picker, so it passes its player)
+  //   zoneOverlay   true: the zones are drawn on the radar coloured by K/D (red below
+  //                 break-even, green above) and no zone table is shown (the Match
+  //                 Heatmaps panel, T27/T28). false: the zone table (the Profile card,
+  //                 until its own ticket T52 moves it)
   //   loaded        the host's match read has landed (the pack note waits for it)
   //   generate      (kind, filter) => grid promise
   //   onRegion      (bbox, value, source, filter) => void, optional
@@ -46,6 +51,7 @@
     teamLabels,
     zoneReads = null,
     zoneSubject = null,
+    zoneOverlay = false,
     loaded = true,
     generate,
     onRegion,
@@ -120,6 +126,32 @@
   });
   // The steamId the zone table's values are read for.
   const zoneWho = $derived(zoneSubject ?? player);
+  // T28 — the zone K/D on the radar. Break-even is K/D 1 (kills equal deaths):
+  // above it the zone tints green, below it red, and the strength is the
+  // distance from 1, capped at 1. Read from the stored zone K/D (the same values
+  // the table read), per the zone's label, for the zone subject.
+  const ZONE_GREEN = '74, 200, 120';
+  const ZONE_RED = '224, 91, 91';
+  const zoneKdOf = (label) => {
+    const u = zoneReads && zoneReads.kd;
+    if (!u || u.state !== 'fresh' || !zoneWho) return null;
+    const p = dimPres(u, zoneWho, label);
+    return p.kind === 'value' && Number.isFinite(p.value) ? p.value : null;
+  };
+  const zoneMarks = $derived.by(() => {
+    if (!zoneOverlay) return null;
+    const m = new Map();
+    for (const z of zoneRows) {
+      const key = z.label || z.name;
+      const v = zoneKdOf(key);
+      if (v === null) continue;
+      const s = Math.max(-1, Math.min(1, v - 1));
+      m.set(key, { t: Math.abs(s), rgb: s >= 0 ? ZONE_GREEN : ZONE_RED, text: `K/D ${fmtMetric(v, 'float2')}` });
+    }
+    return m;
+  });
+  // A stable function (HeatmapLayer's draw effect reads the prop): new only when the marks change.
+  const zoneMark = $derived(zoneMarks ? (label) => zoneMarks.get(label) ?? null : null);
   const zoneNote = $derived.by(() => {
     if (!showZones || !pack || !pack.meta) return '';
     if (zoneInfo.status === 'reextract') return S.fill(S.heatmaps.zonesReextract, { map });
@@ -390,7 +422,7 @@
     <p class="heat-hint muted" role="status">{zoneNote}</p>
   {/if}
 
-  {#if showMap && showZones && zoneRows.length}
+  {#if showMap && showZones && zoneRows.length && !zoneOverlay}
     <div class="table-scroll heat-zones">
       <table class="data-table compact heat-zone-table">
         <thead>
@@ -416,16 +448,14 @@
     {/if}
   {/if}
 
+  {#if showMap && showZones && zoneOverlay && zoneRows.length && !zoneWho}
+    <p class="heat-hint muted">{S.heatmaps.zonePickPlayer}</p>
+  {/if}
+
   {#if regionNote}
     <p class="heat-region-note" role="status">
       <span class="chip heat-region">{regionChip}</span>
       <span class="mono muted">{regionNote}</span>
-    </p>
-  {/if}
-
-  {#if dirty}
-    <p class="heat-stale muted" role="status">
-      {S.heatmaps.controlsChanged}
     </p>
   {/if}
 
@@ -524,9 +554,10 @@
         </div>
       {/if}
       {#if showMap}
-      <div class="heat-field">
-        <label class="field-label" for="heat-zones">{S.heatmaps.zonesToggle}</label>
+      <!-- T30: the checkbox sits LEFT of its label, on one line. -->
+      <div class="heat-field heat-check">
         <input class="input" id="heat-zones" type="checkbox" bind:checked={showZones} />
+        <label class="field-label" for="heat-zones">{S.heatmaps.zonesToggle}</label>
       </div>
       {/if}
         </div>
@@ -551,9 +582,6 @@
           <span class="mono heat-legend-label">{maxLabel}</span>
         {/if}
         <span class="chip heat-unit">{unit}</span>
-        <span class="muted">
-          {fmtInt(grid.samples)}{S.heatmaps.plottedSuffix}{grid.w}×{grid.h}{S.heatmaps.gridSuffix}
-        </span>
       {:else}
         <!-- Before the first run the reserved row says what to do, so the panel is not blank. -->
         <span class="muted">{blockedHint || S.heatmaps.generatePrompt}</span>
@@ -570,6 +598,7 @@
       {gridLayer}
       kind={src.kind}
       showZones={showZones}
+      {zoneMark}
       onCanvas={onHeatCanvas}
     />
     {/if}
@@ -585,16 +614,24 @@
     </p>
 
     <div class="heat-float">
-      {#if grid && heatCanvas}
-        <button class="btn heat-save" onclick={saveRaster}>
-          <span class="codicon codicon-save" aria-hidden="true"></span>
-          {S.heatmaps.saveImage}
-        </button>
+      <!-- T32: the "controls changed" note sits ABOVE the Generate button (same text). -->
+      {#if dirty}
+        <p class="heat-stale muted heat-stale-float" role="status">
+          {S.heatmaps.controlsChanged}
+        </p>
       {/if}
-      <button class="btn primary heat-generate" disabled={loading || !!blockedHint} onclick={generateClick}>
-        <span class="codicon codicon-play" aria-hidden="true"></span>
-        {loading ? S.heatmaps.generating : grid ? S.heatmaps.regenerate : S.heatmaps.generate}
-      </button>
+      <div class="heat-float-row">
+        {#if grid && heatCanvas}
+          <button class="btn heat-save" onclick={saveRaster}>
+            <span class="codicon codicon-save" aria-hidden="true"></span>
+            {S.heatmaps.saveImage}
+          </button>
+        {/if}
+        <button class="btn primary heat-generate" disabled={loading || !!blockedHint} onclick={generateClick}>
+          <span class="codicon codicon-play" aria-hidden="true"></span>
+          {loading ? S.heatmaps.generating : grid ? S.heatmaps.regenerate : S.heatmaps.generate}
+        </button>
+      </div>
     </div>
   </section>
 </div>

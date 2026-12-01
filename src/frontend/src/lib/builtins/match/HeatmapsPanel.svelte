@@ -84,4 +84,5 @@
   {generate}
   {onRegion}
   showMap={true}
+  zoneOverlay={true}
 />
