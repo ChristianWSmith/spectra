@@ -987,9 +987,10 @@ console.log('T. trades (CR-121): the career trade rate and involvement as cards,
   await new Promise((r) => setTimeout(r, 0));
   check('trades: the heading is Trades, with no All time text (CR3-161)', m.target.querySelector('h2')?.textContent.trim() === 'Trades' && !/All time/.test(text(m.target)), text(m.target).slice(0, 80));
   check(
-    'trades cards: the four career trade rates, no trade opportunities card (a count, not on the trade rate card); a NULL rate is the dash',
+    'trades cards: the five career trade rates (trade-kill share beside the trade rate), no trade opportunities card (a count, not on the trade rate card); a NULL rate is the dash',
     JSON.stringify(cardsOf(m.target)) === JSON.stringify([
       ['Trade rate', '50%'],
+      ['Trade-kill share', '30%'],
       ['Trade involvement per round', '0.80'],
       ['Trade attempt rate', '60%'],
       ['Traded-death rate', '—'],
