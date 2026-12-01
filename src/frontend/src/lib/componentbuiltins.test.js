@@ -29,6 +29,7 @@ const PROFILE_IDS = [
   'profile-teammates',
   'profile-opponents',
   'profile-records',
+  'profile-positioning',
 ];
 
 test('every built-in id is in the reserved namespace and resolves back to itself', () => {
@@ -59,7 +60,7 @@ test('every built-in source passes the save gate under its built-in rules', asyn
 test('every registry id is listed in BUILTIN_COMPONENTS exactly once', () => {
   const listed = BUILTIN_COMPONENTS.map((b) => b.id);
   assert.equal(new Set(listed).size, listed.length, 'no id is listed twice');
-  assert.equal(REGISTRY.length, 40, 'the registry declares 40 compiled builtins');
+  assert.equal(REGISTRY.length, 39, 'the registry declares 39 compiled builtins');
   assert.equal(listed.length, REGISTRY.length, 'the list has one entry per registry id, no more and no fewer');
   for (const id of REGISTRY) {
     assert.equal(listed.filter((x) => x === id).length, 1, `${id} is listed exactly once`);
