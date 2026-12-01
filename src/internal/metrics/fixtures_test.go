@@ -1838,7 +1838,7 @@ var builtinSeed = []struct {
 		wantValues:     []float64{24, 12, 12, 12, 24, 12, 12, 12}, // per player: max of the three per-match kill counts (career kills 72/36 over 3 matches)
 	},
 	{
-		name: "career_record_highest_kd", expr: `SELECT :steam_id AS subject_key, '' AS dim, (SELECT MAX(value) FROM metric('match_kd_gated')) AS value`,
+		name: "career_record_highest_kd", expr: `SELECT :steam_id AS subject_key, '' AS dim, (SELECT MAX(value) FROM metric('match_kd')) AS value`,
 		scope: "profile", format: "float2", shortName: "",
 		interpretation: "max per-match K/D over matches with at least 10 rounds (all time)",
 		rows:           8,
@@ -1885,7 +1885,7 @@ var builtinSeed = []struct {
 		wantValues:     []float64{1, 1, 1, 1, 1, 1, 1, 1}, // per player: the match id of the record kills (ties to match 1, the earliest in the record order)
 	},
 	{
-		name: "career_record_highest_kd_match", expr: `WITH w AS (SELECT m.match_id AS mid FROM metric('match_kd_gated') AS m JOIN matches mt ON mt.id = m.match_id WHERE m.value IS NOT NULL ORDER BY m.value DESC, (mt.patch_version = 0), mt.patch_version, COALESCE(mt.extracted_at, mt.imported_at), mt.id LIMIT 1) SELECT :steam_id AS subject_key, '' AS dim, (SELECT mid FROM w) AS value`,
+		name: "career_record_highest_kd_match", expr: `WITH w AS (SELECT m.match_id AS mid FROM metric('match_kd') AS m JOIN matches mt ON mt.id = m.match_id WHERE m.value IS NOT NULL ORDER BY m.value DESC, (mt.patch_version = 0), mt.patch_version, COALESCE(mt.extracted_at, mt.imported_at), mt.id LIMIT 1) SELECT :steam_id AS subject_key, '' AS dim, (SELECT mid FROM w) AS value`,
 		scope: "profile", format: "int", shortName: "",
 		interpretation: "the match id of the match that sets record_highest_kd, ties to the earliest match (patch, then import, then id)",
 		rows:           8,
