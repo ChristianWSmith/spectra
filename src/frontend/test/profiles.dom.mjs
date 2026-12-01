@@ -738,7 +738,7 @@ function stubPlayerMetrics(states = P1_FRESH, dropIds = []) {
 const DASH_TEXT = '\u2014';
 // A cell's label text.
 const labelText = (el) => el.textContent.trim();
-const P1_LABELS = ['KPR and DPR', 'K/D and ADR', 'Win rate', 'KAST', 'Opening success rate', 'Clutch win rate'];
+const P1_LABELS = ['Kills per round', 'Deaths per round', 'K/D', 'ADR', 'Win rate', 'KAST', 'Opening success rate', 'Clutch win rate'];
 
 console.log('I. PlayerProfile P1 summary (DESIGN 5.5): the six cells read STORED career rows with state chips');
 {
@@ -780,8 +780,8 @@ console.log('I. PlayerProfile P1 summary (DESIGN 5.5): the six cells read STORED
   check('w22: the spy sees a pin-key read (positive control)', w22Control === 1, `control=${w22Control}`);
   const w22Cells = w22Target.querySelectorAll('.stat-grid.prof-stats .stat-cell');
   check(
-    'w22: a stale id-array under the retired pins key is ignored — the six P1 cells render',
-    w22Cells.length === 6,
+    'w22: a stale id-array under the retired pins key is ignored — the eight P1 cards render',
+    w22Cells.length === 8,
     `cells=${w22Cells.length}`,
   );
   check('w22: the panel reads and writes no retired pin key', pinTouches.length === 0, pinTouches.join(' | '));
@@ -801,13 +801,13 @@ console.log('I. PlayerProfile P1 summary (DESIGN 5.5): the six cells read STORED
   const grid = iTarget.querySelector('.stat-grid.prof-stats');
   check('the P1 summary block renders', !!grid, 'no .stat-grid.prof-stats');
   const cells = grid ? [...grid.querySelectorAll('.stat-cell')] : [];
-  check('six stat cells, one per DESIGN 5.5 cell, in order', cells.length === 6, `cells=${cells.length}`);
+  check('eight stat cards, one per DESIGN 5.5 card, in order', cells.length === 8, `cells=${cells.length}`);
   {
-    const kd = cells[1];
+    const kd = cells[2];
     const value = kd?.querySelector('.stat-value');
     check(
-      'a fresh cell renders the STORED values with no state chip',
-      !!value && value.textContent.replace(/\s+/g, ' ').trim() === '1.42 / 63.5' && !value.querySelector('.chip.status'),
+      'a fresh card renders the STORED value with no state chip',
+      !!value && value.textContent.replace(/\s+/g, ' ').trim() === '1.42' && !value.querySelector('.chip.status'),
       value ? value.textContent.trim() : 'no value',
     );
   }
@@ -839,7 +839,7 @@ console.log('I. PlayerProfile P1 summary (DESIGN 5.5): the six cells read STORED
   });
   await sleep(120);
   {
-    const winCell = bTarget.querySelectorAll('.stat-grid.prof-stats .stat-cell')[2];
+    const winCell = bTarget.querySelectorAll('.stat-grid.prof-stats .stat-cell')[4];
     const valueSlot = winCell?.querySelector('.stat-value');
     const chip = valueSlot?.querySelector('.chip.status');
     check(
@@ -872,11 +872,11 @@ console.log(
   await sleep(140); // mount + getProfile + listMetrics + the career read
   const j1Cells = [...j1.querySelectorAll('.stat-grid.prof-stats .stat-cell')];
   const j1Labels = j1Cells.map((c) => labelText(c.querySelector('.field-label')));
-  // Cell links (DESIGN 5.5): KPR/DPR, win rate and KAST open the P2 trend; openings and
-  // clutch switch to the Combat tab (R-G: Openings and Clutches moved there); K/D-ADR (P9) has no section yet, so it is not a button.
+  // Card links (DESIGN 5.5): KPR, DPR, win rate and KAST open the P2 trend; openings and
+  // clutch switch to the Combat tab (R-G: Openings and Clutches moved there); K/D and ADR (P9) have no section yet, so they are not buttons.
   check(
-    'only the cells whose section exists (KPR/DPR, win, KAST → trend; openings, clutch → combat) are buttons',
-    JSON.stringify(j1Cells.map((c) => c.tagName === 'BUTTON')) === JSON.stringify([true, false, true, true, true, true]),
+    'only the cards whose section exists (KPR, DPR, win, KAST → trend; openings, clutch → combat) are buttons',
+    JSON.stringify(j1Cells.map((c) => c.tagName === 'BUTTON')) === JSON.stringify([true, true, false, false, true, true, true, true]),
     JSON.stringify(j1Cells.map((c) => c.tagName)),
   );
   // PF-03: the clutch tile switches the surface to the Combat tab through the tab setter.
@@ -888,7 +888,7 @@ console.log(
     props: { steamId: '76561198000000001', nav: (h) => navCalls.push(String(h)) },
   });
   await sleep(140);
-  const j2Clutch = [...jTabTarget.querySelectorAll('.stat-grid.prof-stats .stat-cell')].find((c) => c.querySelector('.field-label')?.textContent.includes(P1_LABELS[5]));
+  const j2Clutch = [...jTabTarget.querySelectorAll('.stat-grid.prof-stats .stat-cell')].find((c) => c.querySelector('.field-label')?.textContent.includes(P1_LABELS[7]));
   j2Clutch?.click();
   check(
     'the clutch tile switches the surface to the Combat tab (tab=combat)',
@@ -896,25 +896,23 @@ console.log(
     JSON.stringify(navCalls),
   );
   check(
-    'the six cells render in DESIGN 5.5 order (KPR/DPR, K/D/ADR, Win %, KAST, opening, clutch)',
+    'the eight cards render in DESIGN 5.5 order (KPR, DPR, K/D, ADR, Win %, KAST, opening, clutch)',
     JSON.stringify(j1Labels) === JSON.stringify(P1_LABELS),
     JSON.stringify(j1Labels),
   );
   const j1Values = j1Cells.map((c) => c.querySelector('.stat-value')?.textContent.replace(/\s+/g, ' ').trim());
   check(
-    'each cell shows its STORED values (a pair joined by " / ")',
-    JSON.stringify(j1Values) === JSON.stringify(['0.85 / 0.70', '1.42 / 63.5', '60%', '70%', '50%', '50%']),
+    'each card shows its STORED value (ADR with its sigma)',
+    JSON.stringify(j1Values) === JSON.stringify(['0.85', '0.70', '1.42', '63.5', '60%', '70%', '50%', '50%']),
     JSON.stringify(j1Values),
   );
   const j1Samples = j1Cells.map((c) => c.querySelector('.prof-sample')?.textContent.trim());
   check(
-    'no match count in the grid header (R1: a count is not shown); the win tile shows no sample; the opening and clutch samples stay on their tiles',
+    'no match count in the grid header (R1: a count is not shown); the rate cards show no sample; the opening and clutch samples stay on their cards',
     !j1.querySelector('.prof-grid-sample') &&
-      j1Samples[0] === undefined &&
-      j1Samples[2] === undefined &&
-      j1Samples[3] === undefined &&
-      j1Samples[4] === '12 openings' &&
-      j1Samples[5].startsWith('1 clutch'),
+      j1Samples.slice(0, 6).every((x) => x === undefined) &&
+      j1Samples[6] === '12 openings' &&
+      j1Samples[7].startsWith('1 clutch'),
     JSON.stringify(j1Samples),
   );
   check(
@@ -1032,7 +1030,7 @@ console.log(
   invalidate();
   const j4 = await mountProfile();
   check(
-    'a stored order pref is ignored — the six cells keep the DESIGN order',
+    'a stored order pref is ignored — the eight cards keep the DESIGN order',
     JSON.stringify(j4.labels) === JSON.stringify(P1_LABELS),
     JSON.stringify(j4.labels),
   );
@@ -1042,7 +1040,7 @@ console.log(
   invalidate();
   const j5 = await mountProfile();
   check(
-    'a stale hidden key hides nothing — all six cells render',
+    'a stale hidden key hides nothing — all eight cards render',
     JSON.stringify(j5.labels) === JSON.stringify(P1_LABELS),
     JSON.stringify(j5.labels),
   );

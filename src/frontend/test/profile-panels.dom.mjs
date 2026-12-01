@@ -521,21 +521,23 @@ const cardsOf = (root) => [...root.querySelectorAll('.stat-cell')].map((c) => [t
 
 script();
 
-console.log('A. summary cells (P1): six cells and the ADR spread cell, values, sample lines, all time, a behind chip');
+console.log('A. summary cells (P1): nine cells, the ADR sigma on the ADR card, values, sample lines, all time, a behind chip');
 {
   const m = await mountComponent(panels['profile-career'], ctx(A));
   const cells = [...m.target.querySelectorAll('.stat-cell')];
   const values = cells.map((c) => text(c.children[1]));
   const samples = cells.map((c) => text(c.querySelector('.prof-sample')));
-  check('eight P1 cells: the APR card beside the rates, and the ADR spread cell for the bound player', cells.length === 8, JSON.stringify(cells.map(text)));
-  check('KPR and DPR share one cell, two values', values[0] === '0.75 / 0.62', values[0]);
-  check('APR is its own card; K/D and ADR share a cell; the behind K/D is a chip, ADR its value', values[1] === '0.35' && !!cells[2].querySelector('.chip.status') && text(cells[2].querySelector('.chip.status')) === 'behind' && values[2].includes('37.2'), values[1]);
+  check('nine P1 cards: KPR, DPR, K/D, ADR, win, KAST, opening, clutch, and the ADR spread', cells.length === 9, JSON.stringify(cells.map(text)));
+  check('KPR and DPR are separate cards, one value each', values[0] === '0.75' && values[1] === '0.62', values.slice(0, 2).join(' | '));
+  check('K/D is its own card: the behind K/D is a chip', !!cells[2].querySelector('.chip.status') && text(cells[2].querySelector('.chip.status')) === 'behind', values[2]);
+  check('the card is titled with the metric name only', text(cells[3].querySelector('.field-label')) === 'ADR', text(cells[3].querySelector('.field-label')));
+  check('ADR shows its value, the sigma symbol, then the sigma value', values[3] === '37.2 σ 2.5', values[3]);
   check('the behind chip carries the design copy as the cell title', cells[2].getAttribute('title') === 'value not available yet — recompute pending', cells[2].getAttribute('title') || '');
-  check('Win % renders the stored fraction as a percent, with no wins count (rates only)', values[3] === '50%' && !samples[3], values[3] + ' | ' + samples[3]);
-  check('KAST renders its percent; the match count is not repeated on the tile (PF-07)', values[4] === '70%' && !samples[4], values[4] + ' | ' + samples[4]);
+  check('Win % renders the stored fraction as a percent, with no wins count (rates only)', values[4] === '50%' && !samples[4], values[4] + ' | ' + samples[4]);
+  check('KAST renders its percent; the match count is not repeated on the tile (PF-07)', values[5] === '70%' && !samples[5], values[5] + ' | ' + samples[5]);
   check('no match count in the grid header (R1: a count is not shown)', !m.target.querySelector('.prof-grid-sample'), text(m.target.querySelector('.prof-grid-sample')));
-  check('opening success renders its percent, sample in openings', values[5] === '40%' && samples[5] === '5 openings', values[5] + ' | ' + samples[5]);
-  check('clutch NULL is the dash, sample in clutches', values[6] === '—' && samples[6] === '0 clutches', values[6] + ' | ' + samples[6]);
+  check('opening success renders its percent, sample in openings', values[6] === '40%' && samples[6] === '5 openings', values[6] + ' | ' + samples[6]);
+  check('clutch NULL is the dash, sample in clutches', values[7] === '—' && samples[7] === '0 clutches', values[7] + ' | ' + samples[7]);
   check('Career is all time (CR-112): no cell carries a baseline line and the panel has no basis line', m.target.querySelectorAll('.prof-baseline').length === 0 && !m.target.querySelector('.prof-basis'), text(m.target).slice(0, 160));
   m.cleanup();
 }
@@ -543,8 +545,9 @@ console.log('A. summary cells (P1): six cells and the ADR spread cell, values, s
   const m = await mountComponent(panels['profile-career'], ctx(B));
   const cells = [...m.target.querySelectorAll('.stat-cell')];
   const values = cells.map((c) => text(c.children[1]));
-  check('the same panel for another player shows that player (ADR 80.0, no wins count)', values[2].includes('80.0') && !cells[3].querySelector('.prof-sample'), JSON.stringify(values));
-  check('a metric with no row for this player is the dash, never another player’s value', values[3] === '—' && values[4] === '—', JSON.stringify(values));
+  check('the same panel for another player shows that player (ADR 80.0, no wins count)', values[3] === '80.0' && !cells[4].querySelector('.prof-sample'), JSON.stringify(values));
+  check('a metric with no row for this player is the dash, never another player’s value', values[4] === '—' && values[5] === '—', JSON.stringify(values));
+  check('a sigma with no row for this player is omitted: ADR shows no sigma symbol', !cells[3].querySelector('.prof-sigma-sep'), text(cells[3]));
   m.cleanup();
 }
 
@@ -675,32 +678,11 @@ console.log('F. aim (P8): the aim_* values');
   m.cleanup();
 }
 
-console.log('G. P1 sparklines: each cell draws its per-match metric, the last 20 of 25 fetched matches');
+console.log('G. P1 cards draw no sparklines');
 {
-  trendSeries = TREND_25;
-  invalidate();
   const m = await mountComponent(panels['profile-career'], ctx(A));
-  const cells = [...m.target.querySelectorAll('.stat-cell')];
-  const sparks = cells.map((c) => [...c.querySelectorAll('svg.prof-spark')]);
-  check('eight cells; the clutch cell draws one sparkline (match_clutch_win_rate)', cells.length === 8 && sparks[6].length === 1, JSON.stringify(sparks.map((s) => s.length)));
-  check('KPR and DPR: two sparklines in the rates cell', sparks[0].length === 2, String(sparks[0].length));
-  check('K/D and ADR: two sparklines in the K/D and ADR cell', sparks[2].length === 2, String(sparks[2].length));
-  check('win rate, KAST and opening success: one sparkline each', [3, 4, 5].every((i) => sparks[i].length === 1), JSON.stringify([3, 4, 5].map((i) => sparks[i].length)));
-  const drawn = sparks.flat();
-  const pts = (s) => s.querySelector('polyline').getAttribute('points').trim().split(/\s+/);
-  check('every sparkline draws one point per fetched match in its window: 20 of 25', drawn.length === 8 && drawn.every((s) => pts(s).length === 20 && s.getAttribute('data-points') === '20'), JSON.stringify(drawn.map((s) => pts(s).length)));
-  // Values 0..24 in fetch order: the last 20 are 5..24, so the first drawn point is the window
-  // minimum (y 30.00, the box's bottom) and the last is the window maximum (100.00,2.00).
-  check('the window is the LAST 20: it starts at the sixth fetched value (5) and ends at 24', drawn.every((s) => pts(s)[0] === '0.00,30.00' && pts(s)[19] === '100.00,2.00'), pts(drawn[0])[0] + ' … ' + pts(drawn[0])[19]);
-  check('each sparkline is 32 px tall', drawn.every((s) => s.getAttribute('viewBox') === '0 0 100 32'));
-  // The window mean (14.5) is a dashed line at its place on the window's range: the window is
-  // 5..24, so 14.5 sits at 30 - (9.5 / 19) * 28 = 16.00. Every sparkline with a mean row draws it.
-  const meanLines = (s) => [...s.querySelectorAll('line.prof-mean')];
-  check('a sparkline with a window-mean row draws one dashed line at the mean (y 16.00)', [0, 2, 3, 4, 5].every((i) => sparks[i].every((s) => meanLines(s).length === 1 && meanLines(s)[0].getAttribute('y1') === '16.00' && meanLines(s)[0].getAttribute('y2') === '16.00')) && meanLines(sparks[2][0]).length === 1 && drawn.filter((s) => meanLines(s).length === 1).length === 7, JSON.stringify(drawn.map((s) => meanLines(s).length)));
-  check('a metric with no window-mean row draws no dashed line (the clutch sparkline)', meanLines(sparks[6][0]).length === 0);
+  check('nine cards and no sparkline in any card', m.target.querySelectorAll('.stat-cell').length === 9 && m.target.querySelectorAll('svg.prof-spark').length === 0, String(m.target.querySelectorAll('svg').length));
   m.cleanup();
-  trendSeries = TREND_2;
-  invalidate();
 }
 
 console.log('I. teammates (P11): with and without per partner, the labelled difference, names from the player list');
@@ -1112,17 +1094,16 @@ console.log('H. career all time: same text under the default and a non-default s
   const trendUrl = await textAt('profile-trend', urlScope);
   check('trend text differs under the non-default scope (it follows the scope)', trendDefault !== trendUrl, trendUrl.slice(0, 160));
 }
-// I. the ADR spread cell: the stored sigma and spread share render as fetched, each in its own format.
-console.log('I. ADR spread cell: career_adr_sigma and career_adr_spread_share render as fetched');
+// I. the ADR spread card: the spread share alone (the sigma sits on the ADR card, see A).
+console.log('I. ADR spread card: career_adr_spread_share renders as fetched, no sigma');
 {
   const m = await mountComponent(panels['profile-career'], ctx(A));
   await new Promise((r) => setTimeout(r, 0));
-  const cell = [...m.target.querySelectorAll('.stat-cell')].find((c) => text(c).includes('ADR spread'));
-  check('the ADR spread cell is drawn', !!cell, cell ? text(cell) : 'no cell');
-  const vals = cell ? [...cell.querySelectorAll('.prof-pair-sep')].length : -1;
-  check('the ADR spread cell carries the sigma and the spread share (one separator)', vals === 1, String(vals));
-  check('sigma renders as fetched in float1 (2.5)', !!cell && text(cell).includes('2.5'), cell ? text(cell) : '');
-  check('spread share renders as fetched in percent (12.5%)', !!cell && text(cell).includes('12.5%'), cell ? text(cell) : '');
+  const cells = [...m.target.querySelectorAll('.stat-cell')];
+  const spread = cells.find((c) => text(c.querySelector('.field-label')) === 'ADR spread');
+  check('the ADR spread card is drawn', !!spread, cells.map(text).join(' || '));
+  check('spread share renders as fetched in percent (12.5%), with no sigma', !!spread && text(spread.querySelector('.stat-value')) === '12.5%' && !spread.querySelector('.prof-sigma-sep'), spread ? text(spread) : '');
+  check('no separate ADR σ card', !cells.some((c) => text(c.querySelector('.field-label')).includes('σ')));
   m.cleanup();
 }
 // Q. positioning (career): the zone table shows the selected map's zones with the bound player's
