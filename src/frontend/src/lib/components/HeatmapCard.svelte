@@ -25,6 +25,8 @@
   //   players       the picker's humans; roster the whole scoreboard (team membership)
   //   rounds        the match's rounds; teamLabels the team names the selector shows
   //   zoneReads     the stored zone values { kd, share } or null
+  //   zoneSubject   the steamId the zone table reads; null reads the card's player
+  //                 (the Profile Positioning card has no player picker, so it passes its player)
   //   loaded        the host's match read has landed (the pack note waits for it)
   //   generate      (kind, filter) => grid promise
   //   onRegion      (bbox, value, source, filter) => void, optional
@@ -43,6 +45,7 @@
     rounds = [],
     teamLabels,
     zoneReads = null,
+    zoneSubject = null,
     loaded = true,
     generate,
     onRegion,
@@ -102,6 +105,8 @@
   let pack = $state(null);
   let packTried = $state(false); // pack load attempt finished (ok or failed)
   const zoneInfo = $derived(zoneOutlines(pack && pack.meta));
+  // The steamId the zone table's values are read for.
+  const zoneWho = $derived(zoneSubject ?? player);
   const zoneNote = $derived.by(() => {
     if (!showZones || !pack || !pack.meta) return '';
     if (zoneInfo.status === 'reextract') return S.fill(S.heatmaps.zonesReextract, { map });
@@ -386,14 +391,14 @@
           {#each zoneInfo.zones as z (z.name)}
             <tr>
               <td>{z.label || z.name}</td>
-              <td class="num">{zoneText(zoneReads && zoneReads.kd, z.name, 'float2', player)}</td>
-              <td class="num">{zoneText(zoneReads && zoneReads.share, z.name, 'percent', player)}</td>
+              <td class="num">{zoneText(zoneReads && zoneReads.kd, z.name, 'float2', zoneWho)}</td>
+              <td class="num">{zoneText(zoneReads && zoneReads.share, z.name, 'percent', zoneWho)}</td>
             </tr>
           {/each}
         </tbody>
       </table>
     </div>
-    {#if !player}
+    {#if !zoneWho}
       <p class="heat-hint muted">{S.heatmaps.zonePickPlayer}</p>
     {/if}
   {/if}

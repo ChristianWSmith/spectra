@@ -1097,6 +1097,18 @@ var builtinSeed = []struct {
 		wantDims: []string{"unplaced", "unplaced", "unplaced", "unplaced", "unplaced", "unplaced", "unplaced", "unplaced"},
 	},
 	{
+		name: "career_zone_kd", expr: `WITH k AS (SELECT dim, SUM(value) AS value FROM metric('match_zone_kills') GROUP BY dim), d AS (SELECT dim, SUM(value) AS value FROM metric('match_zone_deaths') GROUP BY dim), dims AS (SELECT dim FROM k UNION SELECT dim FROM d) SELECT :steam_id AS subject_key, dims.dim AS dim, CASE WHEN COALESCE(k.value, 0) = 0 AND COALESCE(d.value, 0) = 0 THEN NULL ELSE 1.0 * COALESCE(k.value, 0) / MAX(COALESCE(d.value, 0), 1) END AS value FROM dims LEFT JOIN k ON k.dim = dims.dim LEFT JOIN d ON d.dim = dims.dim`,
+		scope: "profile", partition: "zone", format: "float2", shortName: "",
+		interpretation: "corpus: pooled career zone rates per player, dim = zone; every corpus zone kill and death sits in one zone, so kills equal deaths per player and the value is 1",
+		rows:           8, wantAll: 1,
+	},
+	{
+		name: "career_zone_share", expr: `WITH k AS (SELECT dim, SUM(value) AS value FROM metric('match_zone_kills') GROUP BY dim), d AS (SELECT dim, SUM(value) AS value FROM metric('match_zone_deaths') GROUP BY dim), dims AS (SELECT dim FROM k UNION SELECT dim FROM d), tot AS (SELECT SUM(value) AS t FROM (SELECT value FROM k UNION ALL SELECT value FROM d)) SELECT :steam_id AS subject_key, dims.dim AS dim, CASE WHEN tot.t > 0 THEN 1.0 * (COALESCE(k.value, 0) + COALESCE(d.value, 0)) / tot.t END AS value FROM dims LEFT JOIN k ON k.dim = dims.dim LEFT JOIN d ON d.dim = dims.dim CROSS JOIN tot`,
+		scope: "profile", partition: "zone", format: "percent", shortName: "",
+		interpretation: "corpus: pooled career zone rates per player, dim = zone; every corpus zone kill and death sits in one zone, so kills equal deaths per player and the value is 1",
+		rows:           8, wantAll: 1,
+	},
+	{
 		name: "match_zone_kills", expr: "WITH ev AS (SELECT e.id AS id, e.attacker AS who, e.apos_x AS x, e.apos_y AS y, e.apos_z AS z, m.map AS map FROM events AS e JOIN matches AS m ON m.id = e.match_id WHERE e.kind = 'kill' AND e.match_id = :match_id AND e.attacker <> '' AND NOT is_bot_key(e.attacker)), placed AS (SELECT ev.id AS id, CASE WHEN NOT EXISTS (SELECT 1 FROM map_zones AS z WHERE z.map = ev.map) THEN 'Whole map' ELSE COALESCE((SELECT z.label FROM map_zones AS z WHERE z.map = ev.map AND EXISTS (SELECT 1 FROM map_zone_planes AS p WHERE p.map = z.map AND p.zone_id = z.zone_id) AND NOT EXISTS (SELECT 1 FROM map_zone_planes AS p WHERE p.map = z.map AND p.zone_id = z.zone_id AND p.nx * ev.x + p.ny * ev.y + p.nz * ev.z > p.d) ORDER BY (z.cx - ev.x) * (z.cx - ev.x) + (z.cy - ev.y) * (z.cy - ev.y) + (z.cz - ev.z) * (z.cz - ev.z), z.zone_id LIMIT 1), (SELECT z.label FROM map_zones AS z WHERE z.map = ev.map ORDER BY (z.cx - ev.x) * (z.cx - ev.x) + (z.cy - ev.y) * (z.cy - ev.y) + (z.cz - ev.z) * (z.cz - ev.z), z.zone_id LIMIT 1)) END AS zone FROM ev WHERE ev.x IS NOT NULL) SELECT ev.who AS subject_key, COALESCE(placed.zone, 'unplaced') AS dim, COUNT(*) AS value FROM ev LEFT JOIN placed ON placed.id = ev.id GROUP BY ev.who, dim",
 		scope: "match", partition: "zone", format: "int", shortName: "",
 		interpretation: "Per player per match, dim = zone: the player's counted kills placed in that zone.",
