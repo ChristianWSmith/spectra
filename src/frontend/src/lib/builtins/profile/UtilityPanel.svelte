@@ -22,6 +22,7 @@
         'career_enemies_blinded_per_flash',
         'career_enemy_blind_time_per_flash',
         'career_avg_enemies_flashed',
+        'career_avg_flash_assists',
         'career_avg_util_damage',
         'career_utility_damage_per_round',
         'career_he_damage_per_he',
