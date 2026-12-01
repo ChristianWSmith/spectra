@@ -1,5 +1,6 @@
 <script>
   import { ProfileLink } from 'spectra/helpers';
+  import { teamBlocks } from 'spectra/helpers';
   import { namesOf, rosterOf, whileCurrent, S, fmtMetric, sideSwitchesOf, isSteam } from 'spectra/helpers';
   import { readFrameBase, sideClassOf, teamClass, readUnit, readDimUnit, dimPres, matchPres, STATE_WORD, MetricTd, MetricCell, DASH } from 'spectra/helpers';
 
@@ -89,15 +90,7 @@
 
   // The duel grid's team blocks (CT, T, no side), each named by its team in a header row, as the Trades
   // table. Rows and columns keep the players' order, which is already by side then name.
-  const TEAM_SIDES = ['ct', 't'];
-  const blocks = $derived(
-    data
-      ? [...TEAM_SIDES, ''].map((side) => ({
-          side,
-          rows: data.players.filter((p) => (side === '' ? !TEAM_SIDES.includes(p.side) : p.side === side)),
-        })).filter((b) => b.rows.length > 0)
-      : [],
-  );
+  const blocks = $derived(data ? teamBlocks(data.players) : []);
 </script>
 
 {#if sub === 'openings'}

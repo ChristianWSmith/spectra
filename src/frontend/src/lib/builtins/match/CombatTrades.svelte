@@ -1,5 +1,7 @@
 <script>
   import { ProfileLink } from 'spectra/helpers';
+  import { bestMarks, isBestMark } from 'spectra/helpers';
+  import { teamBlocks } from 'spectra/helpers';
   import { namesOf, rosterOf, whileCurrent, S, fmtMetric, sideSwitchesOf, isSteam } from 'spectra/helpers';
   import { readFrameBase, teamClass, readUnit, cellValue, matchPres, STATE_WORD, MetricTd } from 'spectra/helpers';
 
@@ -56,21 +58,17 @@
   );
 
   // The best value per higher-is-better column: the highest stored value. A tie marks every tied row.
-  const bestByMetric = $derived.by(() => {
-    const out = new Map();
-    if (!data) return out;
-    for (const c of COLUMNS) {
-      if (!HIGHER_IS_BETTER.has(c.metric)) continue;
-      const u = data.byMetric.get(c.metric);
-      const vals = data.players.map((p) => cellValue(u, p.steam)).filter((v) => Number.isFinite(v));
-      if (vals.length) out.set(c.metric, Math.max(...vals));
-    }
-    return out;
-  });
-  const isBest = (metric, steam) => {
-    const best = bestByMetric.get(metric);
-    return best !== undefined && cellValue(data.byMetric.get(metric), steam) === best;
-  };
+  const bestByMetric = $derived(
+    data
+      ? bestMarks(
+          COLUMNS.map((c) => c.metric).filter((m) => HIGHER_IS_BETTER.has(m)),
+          data.players,
+          (m) => data.byMetric.get(m),
+          new Set(),
+        )
+      : new Map(),
+  );
+  const isBest = (metric, steam) => isBestMark(bestByMetric, metric, data.byMetric.get(metric), steam);
 
   // A metric header's tooltip: its formula (the catalog's doc, else the metric name), plus the engine's error.
   function headerTitle(metric) {
@@ -80,15 +78,7 @@
 
   // The team blocks (CT, T, no side) of the rows, each named by its team in a header row. The rows
   // arrive already in that order, so the blocks keep the table's sort.
-  const TEAM_SIDES = ['ct', 't'];
-  const blocks = $derived(
-    data
-      ? [...TEAM_SIDES, ''].map((side) => ({
-          side,
-          rows: data.players.filter((p) => (side === '' ? !TEAM_SIDES.includes(p.side) : p.side === side)),
-        })).filter((b) => b.rows.length > 0)
-      : [],
-  );
+  const blocks = $derived(data ? teamBlocks(data.players) : []);
   const headOf = (side) => (side === 'ct' ? data.teams.ct : side === 't' ? data.teams.t : S.match.rosterOther);
 </script>
 

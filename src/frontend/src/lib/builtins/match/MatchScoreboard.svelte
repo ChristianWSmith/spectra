@@ -1,5 +1,7 @@
 <script>
   import { ProfileLink } from 'spectra/helpers';
+  import { bestMarks, isBestMark } from 'spectra/helpers';
+  import { teamBlocks } from 'spectra/helpers';
   import { SortTh } from 'spectra/helpers';
   import { namesOf, rosterOf, openRow, CONTROL_SELECTOR, whileCurrent, S, fmtMetric, fmtInt } from 'spectra/helpers';
   import { sideSwitchesOf, SQL_MATCH_SCORES } from 'spectra/helpers';
@@ -182,15 +184,7 @@
   const visible = $derived(sorted.filter((p) => sideSteams === null || sideSteams.has(p.steam)));
   // One block per team (the roster side), in CT, T, no-side order, under every side filter. A player's
   // team is not their round side, so a side never regroups them. A block with no visible row is not drawn.
-  const TEAM_SIDES = ['ct', 't'];
-  const blocks = $derived(
-    !data
-      ? []
-      : [...TEAM_SIDES, ''].map((side) => ({
-          side,
-          rows: visible.filter((p) => (side === '' ? !TEAM_SIDES.includes(p.side) : p.side === side)),
-        })).filter((b) => b.rows.length > 0),
-  );
+  const blocks = $derived(!data ? [] : teamBlocks(visible));
   // A team block's name, and its stored score (a dash for the no-side block).
   const teamName = (side) => (side === 'ct' ? data.teams.ct : side === 't' ? data.teams.t : S.match.rosterOther);
   const teamScore = (side) => {
@@ -217,20 +211,10 @@
   // The best value per column, as an ordering fact: the highest shown value,
   // or the lowest where the column is lower-is-better. A tie marks every tied row. It is taken over
   // every player, so the Side filter's hidden players do not move it; the Side filter swaps the shown values, so it does.
-  const bestByMetric = $derived.by(() => {
-    const out = new Map();
-    if (!data) return out;
-    for (const c of COLUMNS) {
-      const u = shown.get(c.metric);
-      const vals = data.rows.map((p) => cellValue(u, p.steam)).filter((v) => Number.isFinite(v));
-      if (vals.length) out.set(c.metric, LOWER_IS_BETTER.has(c.metric) ? Math.min(...vals) : Math.max(...vals));
-    }
-    return out;
-  });
-  const isBest = (metric, steam) => {
-    const best = bestByMetric.get(metric);
-    return best !== undefined && cellValue(shown.get(metric), steam) === best;
-  };
+  const bestByMetric = $derived(
+    data ? bestMarks(COLUMNS.map((c) => c.metric), data.rows, (m) => shown.get(m), LOWER_IS_BETTER) : new Map(),
+  );
+  const isBest = (metric, steam) => isBestMark(bestByMetric, metric, shown.get(metric), steam);
 
   // A signed column shows a plus sign on a positive value; the rest is fmtMetric's text.
   function fmtCell(format, v) {
