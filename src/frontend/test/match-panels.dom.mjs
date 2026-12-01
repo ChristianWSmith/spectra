@@ -250,12 +250,12 @@ const UTIL_TEAMS = {
 // value for a metric (Delta's AWP hs_pct) reads as a dash. Shots tie on 40 (Alpha and Charlie, AK-47).
 const WEAPON = {
   'AK-47': {
-    [ALPHA]: { match_weapon_kills: 5, match_weapon_headshots: 2, match_weapon_damage: 600, match_weapon_shots: 40, match_weapon_hits: 18, match_weapon_accuracy: 0.45, match_weapon_hs_pct: 0.4, match_weapon_dpr: 40 },
-    [BRAVO]: { match_weapon_kills: 2, match_weapon_headshots: 1, match_weapon_damage: 300, match_weapon_shots: 30, match_weapon_hits: 9, match_weapon_accuracy: 0.3, match_weapon_hs_pct: 0.5, match_weapon_dpr: 20 },
-    [CHARLIE]: { match_weapon_kills: 4, match_weapon_headshots: 3, match_weapon_damage: 420, match_weapon_shots: 40, match_weapon_hits: 12, match_weapon_accuracy: 0.3, match_weapon_hs_pct: 0.75, match_weapon_dpr: 28 },
+    [ALPHA]: { match_weapon_kills: 5, match_weapon_headshots: 2, match_weapon_damage: 600, match_weapon_shots: 40, match_weapon_hits: 18, match_weapon_accuracy: 0.45, match_weapon_hs_pct: 0.4, match_weapon_dpr: 40, match_weapon_head_accuracy: 0.2 },
+    [BRAVO]: { match_weapon_kills: 2, match_weapon_headshots: 1, match_weapon_damage: 300, match_weapon_shots: 30, match_weapon_hits: 9, match_weapon_accuracy: 0.3, match_weapon_hs_pct: 0.5, match_weapon_dpr: 20, match_weapon_head_accuracy: 0.5 },
+    [CHARLIE]: { match_weapon_kills: 4, match_weapon_headshots: 3, match_weapon_damage: 420, match_weapon_shots: 40, match_weapon_hits: 12, match_weapon_accuracy: 0.3, match_weapon_hs_pct: 0.75, match_weapon_dpr: 28, match_weapon_head_accuracy: 0.6 },
   },
   AWP: {
-    [ALPHA]: { match_weapon_kills: 2, match_weapon_headshots: 2, match_weapon_damage: 200, match_weapon_shots: 6, match_weapon_hits: 3, match_weapon_accuracy: 0.5, match_weapon_hs_pct: 1, match_weapon_dpr: 13.5 },
+    [ALPHA]: { match_weapon_kills: 2, match_weapon_headshots: 2, match_weapon_damage: 200, match_weapon_shots: 6, match_weapon_hits: 3, match_weapon_accuracy: 0.5, match_weapon_hs_pct: 1, match_weapon_dpr: 13.5, match_weapon_head_accuracy: 0.5 },
     [DELTA]: { match_weapon_kills: 1, match_weapon_headshots: 0, match_weapon_damage: 90, match_weapon_shots: 5, match_weapon_hits: 1, match_weapon_accuracy: 0.2, match_weapon_dpr: 18 },
   },
   // CR3-072: a weapon with only zeros for the player (no shots, kills or damage) is a blank row, left out of the expansion.
@@ -1069,7 +1069,7 @@ check('the team blocks stay: CT and T headers name the teams', root.querySelecto
 console.log('L. weapons table (match 7)');
 const WEAPON_SOURCE = AIM_SOURCE;
 root = await mountPanel({ source: WEAPON_SOURCE, context: MATCH, props: { ...BACK, sub: 'weapons' } });
-const WEAPON_COLS = ['Damage', 'Damage per round', 'Kills', 'Headshots', 'HS %', 'Shots', 'Hits', 'Accuracy %', 'TTD (ms)', 'TTK (ms)', 'Head accuracy %'];
+const WEAPON_COLS = ['Damage', 'Damage per round', 'Kills', 'Headshots', 'HS %', 'Shots', 'Hits', 'Accuracy %', 'Head accuracy %', 'TTD (ms)', 'TTK (ms)'];
 check('the weapon columns are in the table, in order after Name',
   JSON.stringify(headers(root)) === JSON.stringify(['Name', ...WEAPON_COLS]), headers(root).join('|'));
 const weaponTeamHeads = () => [...root.querySelectorAll('tbody.weapon-team-block tr.team-head')].map((tr) => text(tr));
@@ -1083,10 +1083,10 @@ check('one team block per side, each headed by its team name (Alpha Squad, then 
 // The time columns (CR3-070, the merged Aim table) carry the player's match-scope time totals as the summary.
 // The damage-per-round column is per weapon, so its summary cell is blank (no player total of it).
 const SUMMARY = [
-  ['Alpha', '800', '', '7', '4', '57.1%', '46', '21', '45.7%', '350', '900', '50%'],
-  ['Bravo', '300', '', '2', '1', '50%', '30', '9', '30%', '420', '980', '25%'],
-  ['Charlie', '420', '', '4', '3', '75%', '40', '12', '30%', '300', '850', '40%'],
-  ['Delta', '90', '', '1', '0', '0%', '5', '1', '20%', '—', '960', '0%'],
+  ['Alpha', '800', '', '7', '4', '57.1%', '46', '21', '45.7%', '50%', '350', '900'],
+  ['Bravo', '300', '', '2', '1', '50%', '30', '9', '30%', '25%', '420', '980'],
+  ['Charlie', '420', '', '4', '3', '75%', '40', '12', '30%', '40%', '300', '850'],
+  ['Delta', '90', '', '1', '0', '0%', '5', '1', '20%', '0%', '—', '960'],
 ];
 check('collapsed by default: one summary row per player, the name then the totals, and no weapon rows',
   JSON.stringify(summaryRows()) === JSON.stringify(SUMMARY) && weaponRowsAll().length === 0, JSON.stringify(summaryRows()));
@@ -1111,8 +1111,8 @@ const ownerOf = (tr) => {
 await setOpen('Alpha', true);
 check('expanded: the player shows one row per weapon (AK-47, AWP), the stored values formatted',
   JSON.stringify(weaponRowsAll().map((tr) => [...tr.children].map((td) => text(td)))) === JSON.stringify([
-    ['AK-47', '600', '40.0', '5', '2', '40%', '40', '18', '45%', '300', '900', ''],
-    ['AWP', '200', '13.5', '2', '2', '100%', '6', '3', '50%', '500', '—', ''],
+    ['AK-47', '600', '40.0', '5', '2', '40%', '40', '18', '45%', '20%', '300', '900'],
+    ['AWP', '200', '13.5', '2', '2', '100%', '6', '3', '50%', '50%', '500', '—'],
   ]), JSON.stringify(weaponRowsAll().map((tr) => [...tr.children].map((td) => text(td)))));
 check('expanded: the weapons are grouped by type, rifle (AK-47) then sniper (AWP), under a heading each',
   JSON.stringify([...root.querySelectorAll('tr.weapon-type-head th')].map((th) => text(th))) === JSON.stringify(['Rifles', 'Snipers']),
@@ -1139,7 +1139,8 @@ check('HS %: the highest within each weapon (Charlie, AK-47; Alpha, AWP)', weapo
 check('Damage: the highest within each weapon (Alpha, AK-47; Alpha, AWP)', weaponBestOf('Damage') === 'Alpha/AK-47|Alpha/AWP', weaponBestOf('Damage'));
 // Fifteen count and rate marks (one per weapon per column, two on the AK-47 shots), four time marks within the weapons
 // (the lowest per weapon: AK-47 and AWP on each time column) and the two summary time marks.
-check('the best marks: fifteen count and rate marks, two damage-per-round marks (AK-47 Alpha, AWP Delta), four time marks within the weapons, two on the time summaries (twenty-four, the head accuracy summary adds Alpha)', root.querySelectorAll('tbody td.best').length === 24, String(root.querySelectorAll('tbody td.best').length));
+check('the per-weapon head accuracy marks are within each weapon: Alpha (AWP), Charlie (AK-47), in row order', weaponBestOf('Head accuracy %') === 'Alpha/AWP|Charlie/AK-47', weaponBestOf('Head accuracy %'));
+check('the best marks: fifteen count and rate marks, two damage-per-round marks (AK-47 Alpha, AWP Delta), six time and head marks within the weapons (two per time column, two per-weapon head accuracy), three on the summaries (Charlie on both time totals, Alpha on the head accuracy): twenty-six', root.querySelectorAll('tbody td.best').length === 26, String(root.querySelectorAll('tbody td.best').length));
 
 // --- M. the M6 duels: the openings table, the kill and killed-by matrices -------------
 console.log('M. duels (match 7)');
@@ -1332,7 +1333,7 @@ const subBest = (col) => {
   return subWeaponRows().filter((tr) => tr.children[i] && tr.children[i].classList.contains('best')).map((tr) => `${subOwner(tr)}/${text(tr.children[0])}`).join('|');
 };
 check('the per-weapon sub-table is under the player table, with the two weapon columns after Name',
-  aimSub !== null && JSON.stringify(headers(aimSub)) === JSON.stringify(['Name', 'Damage', 'Damage per round', 'Kills', 'Headshots', 'HS %', 'Shots', 'Hits', 'Accuracy %', 'TTD (ms)', 'TTK (ms)', 'Head accuracy %']), JSON.stringify(headers(aimSub)));
+  aimSub !== null && JSON.stringify(headers(aimSub)) === JSON.stringify(['Name', 'Damage', 'Damage per round', 'Kills', 'Headshots', 'HS %', 'Shots', 'Hits', 'Accuracy %', 'Head accuracy %', 'TTD (ms)', 'TTK (ms)']), JSON.stringify(headers(aimSub)));
 check('grouped by team, then player: one team header per side, and no weapon header rows',
   JSON.stringify([...aimSub.querySelectorAll('tr.team-head th')].map((th) => text(th))) === JSON.stringify(AIM_TEAM_HEADS) && aimSub.querySelectorAll('tr.weapon-head').length === 0,
   JSON.stringify([...aimSub.querySelectorAll('tr.team-head th')].map((th) => text(th))));
@@ -1347,16 +1348,16 @@ await subSetOpen('Charlie', true);
 await subSetOpen('Delta', true);
 check('expanded: one row per (player, weapon) under each player, with the stored values and dashes',
   JSON.stringify(subWeaponRows().map((tr) => [...tr.children].map((td) => text(td)))) === JSON.stringify([
-    ['AK-47', '600', '40.0', '5', '2', '40%', '40', '18', '45%', '300', '900', ''],
-    ['AWP', '200', '13.5', '2', '2', '100%', '6', '3', '50%', '500', '—', ''],
-    ['AK-47', '300', '20.0', '2', '1', '50%', '30', '9', '30%', '420', '980', ''],
-    ['AK-47', '420', '28.0', '4', '3', '75%', '40', '12', '30%', '250', '—', ''],
-    ['AWP', '90', '18.0', '1', '0', '—', '5', '1', '20%', '—', '700', ''],
+    ['AK-47', '600', '40.0', '5', '2', '40%', '40', '18', '45%', '20%', '300', '900'],
+    ['AWP', '200', '13.5', '2', '2', '100%', '6', '3', '50%', '50%', '500', '—'],
+    ['AK-47', '300', '20.0', '2', '1', '50%', '30', '9', '30%', '50%', '420', '980'],
+    ['AK-47', '420', '28.0', '4', '3', '75%', '40', '12', '30%', '60%', '250', '—'],
+    ['AWP', '90', '18.0', '1', '0', '—', '5', '1', '20%', '—', '—', '700'],
   ]), JSON.stringify(subWeaponRows().map((tr) => [...tr.children].map((td) => text(td)))));
 check('the summary rows keep their values once expanded', JSON.stringify(subPlayerRows()) === JSON.stringify(SUMMARY), JSON.stringify(subPlayerRows()));
 check('time to damage by weapon is lower-is-better within each weapon: Alpha (AWP), Charlie (AK-47)', subBest('TTD (ms)') === 'Alpha/AWP|Charlie/AK-47', subBest('TTD (ms)'));
 check('time to kill by weapon is lower-is-better within each weapon: Alpha (AK-47), Delta (AWP)', subBest('TTK (ms)') === 'Alpha/AK-47|Delta/AWP', subBest('TTK (ms)'));
-check('the per-weapon header tooltip is the full name, then its formula', [...aimSub.querySelectorAll('thead th')][9].title === 'Time to damage (ms): Formula of match_aim_ttd_ms_by_weapon', [...aimSub.querySelectorAll('thead th')][9].title);
+check('the per-weapon header tooltip is the full name, then its formula', [...aimSub.querySelectorAll('thead th')][10].title === 'Time to damage (ms): Formula of match_aim_ttd_ms_by_weapon', [...aimSub.querySelectorAll('thead th')][10].title);
 check('CR3-082: the Weapons sub-tab shows no approximation notice (no muted note at all)', root.querySelectorAll('.muted').length === 0 && !text(root).includes("Engagements are approximated from the game's team-shared visibility flag."), String(root.querySelectorAll('.muted').length));
 
 // Q. Phase 5 (DESIGN 8.2, 11): the three wide Match tables opt in to the frozen first column, and every header

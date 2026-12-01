@@ -50,14 +50,14 @@
     { metric: 'match_weapon_shots', label: S.combat.thWeaponShots, short: S.combat.thWeaponShots, format: 'int', mark: 'higher' },
     { metric: 'match_weapon_hits', label: S.combat.thWeaponHits, short: S.combat.thWeaponHits, format: 'int', mark: 'higher' },
     { metric: 'match_weapon_accuracy', label: S.combat.thWeaponAccuracy, short: S.combat.thWeaponAccuracy, format: 'percent', mark: 'higher', rate: true },
-    // CR3-081: the match head accuracy, moved here from the Encounters table. A match-scope value with no per-weapon
-    // rows: its summary cell is the player's value, and its weapon rows are blank. T36: it sits just after accuracy.
-    { metric: 'match_aim_head_accuracy', summary: 'match_aim_head_accuracy', summaryOnly: true, label: S.match.aimHeadAccuracy, short: S.match.aimHeadAccuracy, format: 'percent', mark: 'higher' },
+    // T36: the head accuracy column sits just after accuracy. T37: its weapon rows are the per-weapon head accuracy
+    // (match_weapon_head_accuracy, the shot-level rule); its summary cell is the player's match head accuracy.
+    { metric: 'match_weapon_head_accuracy', summary: 'match_aim_head_accuracy', label: S.match.aimHeadAccuracy, short: S.match.aimHeadAccuracy, format: 'percent', mark: 'higher' },
     { metric: 'match_aim_ttd_ms_by_weapon', summary: 'match_aim_ttd_ms', label: S.match.aimTtd, short: S.match.aimTtdShort, format: 'int', mark: 'lower' },
     { metric: 'match_aim_ttk_ms_by_weapon', summary: 'match_aim_ttk_ms', label: S.match.aimTtk, short: S.match.aimTtkShort, format: 'int', mark: 'lower' },
   ];
-  // The per-weapon columns (those with a by-weapon read); the summary-only columns carry no read of their own.
-  const DIM_COLUMNS = WEAPON_COLUMNS.filter((c) => !c.summaryOnly);
+  // Every weapon column has a by-weapon read (the dim is the weapon); the summary cell reads its `summary` metric when set.
+  const DIM_COLUMNS = WEAPON_COLUMNS;
   // The count columns sum to the player's summary; the rate columns are the ratio of the totals they are built from.
   const COUNT_METRICS = new Set(['match_weapon_kills', 'match_weapon_headshots', 'match_weapon_damage', 'match_weapon_shots', 'match_weapon_hits']);
   const RATE_PARTS = {
@@ -76,7 +76,7 @@
 
   async function load(matchId) {
     if (matchId == null) return null;
-    const names = [...COLUMNS, ...WEAPON_COLUMNS.filter((c) => c.summaryOnly)].map((c) => c.metric);
+    const names = [...new Set([...COLUMNS.map((c) => c.metric), ...WEAPON_COLUMNS.map((c) => c.summary).filter(Boolean)])];
     const [roster, teamRows, switchRows, ...units] = await Promise.all([
       ...readFrameBase(spectra),
       ...names.map((n) => readUnit(spectra, n)),
@@ -128,7 +128,14 @@
 
   // The best value per marked column: the highest stored value, or the lowest where the column is
   // lower-is-better. A tie marks every tied row.
-  const MARKED = [...COLUMNS, ...WEAPON_COLUMNS.filter((w) => w.summaryOnly)].filter((c) => c.mark);
+  // A weapon column's summary cell is marked on its summary metric (once per metric, a shared one kept once).
+  const MARKED = [
+    ...new Map(
+      [...COLUMNS, ...WEAPON_COLUMNS.filter((w) => w.summary).map((w) => ({ metric: w.summary, mark: w.mark }))]
+        .filter((c) => c.mark)
+        .map((c) => [c.metric, c]),
+    ).values(),
+  ];
   const bestByMetric = $derived(
     data
       ? bestMarks(
@@ -238,7 +245,7 @@
             <tr>
               <th scope="col">{S.match.colName}</th>
               {#each WEAPON_COLUMNS as c (c.metric)}
-                <th scope="col" class="num" aria-label={c.label} title={headerTitle(c.label, c.metric, c.summaryOnly ? data.byMetric.get(c.metric) : data.byWeapon.get(c.metric))}>{c.short}</th>
+                <th scope="col" class="num" aria-label={c.label} title={headerTitle(c.label, c.metric, data.byWeapon.get(c.metric))}>{c.short}</th>
               {/each}
             </tr>
           </thead>
@@ -287,19 +294,15 @@
                       <tr class="weapon-row">
                         <td class="weapon-cell">{w}</td>
                         {#each WEAPON_COLUMNS as c (c.metric)}
-                          {#if c.summaryOnly}
-                            <td class="num"></td>
-                          {:else}
-                            {@const u = data.byWeapon.get(c.metric)}
-                            {@const best = isBestWeapon(c.metric, w, p.steam)}
-                            <MetricTd
-                              pres={dimPres(u, p.steam, w)}
-                              format={(v) => fmtMetric(v, c.format)}
-                              words={STATE_WORD}
-                              title={u.error || (best ? S.match.scoreBest : '')}
-                              cls={best ? 'best' : ''}
-                            />
-                          {/if}
+                          {@const u = data.byWeapon.get(c.metric)}
+                          {@const best = isBestWeapon(c.metric, w, p.steam)}
+                          <MetricTd
+                            pres={dimPres(u, p.steam, w)}
+                            format={(v) => fmtMetric(v, c.format)}
+                            words={STATE_WORD}
+                            title={u.error || (best ? S.match.scoreBest : '')}
+                            cls={best ? 'best' : ''}
+                          />
                         {/each}
                       </tr>
                     {/each}
