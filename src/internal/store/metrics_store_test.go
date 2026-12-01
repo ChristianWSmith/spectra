@@ -332,6 +332,22 @@ var schemaSeededBuiltins = map[string]struct{ scope, format, shortName string }{
 	"profile_winrate_notable": {"profile", "auto", ""},
 	"profile_kast_delta":      {"profile", "auto", ""},
 	"profile_opening_delta":   {"profile", "auto", ""},
+	// Lazy metrics phase 4 steps 7-8: the P3 style and P7 utility baseline delta cells as live-scope metrics (scope profile, binds :steam_id, :window, :map, :side, :baseline).
+	"profile_style_trade_involvement_per_round":  {"profile", "auto", ""},
+	"profile_style_kill_after_death_share":       {"profile", "auto", ""},
+	"profile_style_utility_enabled_kill_share":   {"profile", "auto", ""},
+	"profile_style_damage_share":                 {"profile", "auto", ""},
+	"profile_style_assist_share":                 {"profile", "auto", ""},
+	"profile_style_opening_attempt_pct":          {"profile", "auto", ""},
+	"profile_utility_flash_success_rate":         {"profile", "auto", ""},
+	"profile_utility_enemies_blinded_per_flash":  {"profile", "auto", ""},
+	"profile_utility_enemy_blind_time_per_flash": {"profile", "auto", ""},
+	"profile_utility_he_damage_per_he":           {"profile", "auto", ""},
+	"profile_utility_utility_damage_per_round":   {"profile", "auto", ""},
+	"profile_utility_unused_utility_per_round":   {"profile", "auto", ""},
+	"profile_utility_blind_kills":                {"profile", "auto", ""},
+	"profile_utility_flash_assists":              {"profile", "auto", ""},
+	"profile_utility_self_flashes":               {"profile", "auto", ""},
 	// 4.15 round-events grid (2026-11-28), match scope: one row per player-round plus the max row.
 	"match_round_events_grid": {"match", "int", ""},
 	"match_round_score":       {"match", "int", ""},
@@ -873,12 +889,12 @@ func TestListMetricsPageWindowsTileListOrder(t *testing.T) {
 	}
 
 	ref := metricRowsRef(t, s)
-	if len(ref) != 584 {
-		t.Fatalf("reference list = %d rows, want 584 (351 builtins + 230 user + 3 plugin, 351 = 347 + profile_winrate_delta, profile_winrate_notable, profile_kast_delta and profile_opening_delta (phase 4 steps 5-6); 347 = 345 + profile_window_matches and profile_baseline_winrate (phase 4 steps 3-4); 345 = 344 + profile_window_winrate (phase 4 step 2); after the 2026-12-01 truly-unused removal of career_mvps, career_map_wins, match_suicides, team_adr, raw_round_duration_s; 349 builtins before; +2 career_opponent_win_with and career_opponent_win_without 2026-12-01; +2 career_zone_kd/career_zone_share 2026-11-30; +1 career_avg_flash_assists; +1 team_util_nades 2026-12-01; 344 builtins at main 136901e6)", len(ref))
+	if len(ref) != 599 {
+		t.Fatalf("reference list = %d rows, want 599 (366 builtins + 230 user + 3 plugin, 366 = 351 + the 15 phase 4 steps 7-8 cells, 351 = 347 + profile_winrate_delta, profile_winrate_notable, profile_kast_delta and profile_opening_delta (phase 4 steps 5-6); 347 = 345 + profile_window_matches and profile_baseline_winrate (phase 4 steps 3-4); 345 = 344 + profile_window_winrate (phase 4 step 2); after the 2026-12-01 truly-unused removal of career_mvps, career_map_wins, match_suicides, team_adr, raw_round_duration_s; 349 builtins before; +2 career_opponent_win_with and career_opponent_win_without 2026-12-01; +2 career_zone_kd/career_zone_share 2026-11-30; +1 career_avg_flash_assists; +1 team_util_nades 2026-12-01; 344 builtins at main 136901e6)", len(ref))
 	}
 	sizes, got := walkMetricPage(t, s, "", "", "", 0, ListMetricsPageSize)
-	if len(sizes) != 6 || sizes[0] != 100 || sizes[1] != 100 || sizes[2] != 100 || sizes[3] != 100 || sizes[4] != 100 || sizes[5] != 84 {
-		t.Errorf("window sizes = %v, want [100 100 100 100 100 84] (584 rows; the last window starts at 500)", sizes)
+	if len(sizes) != 6 || sizes[0] != 100 || sizes[1] != 100 || sizes[2] != 100 || sizes[3] != 100 || sizes[4] != 100 || sizes[5] != 99 {
+		t.Errorf("window sizes = %v, want [100 100 100 100 100 99] (599 rows; the last window starts at 500)", sizes)
 	}
 	if !sameIDs(metricIDs(got), metricIDs(ref)) {
 		t.Errorf("paged ids diverge from the ListMetrics reference order")
@@ -975,19 +991,20 @@ func TestListMetricsPageCursorPositions(t *testing.T) {
 	for i := range 250 {
 		seedUserMetric(t, s, fmt.Sprintf("c%03d", i), "")
 	}
-	ref := metricIDs(metricRowsRef(t, s)) // 351 builtins + 250 users
+	ref := metricIDs(metricRowsRef(t, s)) // 366 builtins + 250 users
 
-	// Cursor at the 110th row in order → the remaining 491 (351 builtins +
-	// 250 users − 110; the window limit must clear the remainder: 500 > 490).
-	page, err := s.ListMetricsPage("", "", "", ref[109], 500)
+	// Cursor at the 117th row in order → the remaining 499 (366 builtins +
+	// 250 users − 117). The store caps a window at 500 rows, so the remainder
+	// must fit under the cap: 499 <= 500 (the 110th row would leave 506).
+	page, err := s.ListMetricsPage("", "", "", ref[116], 500)
 	if err != nil {
 		t.Fatalf("ListMetricsPage(mid): %v", err)
 	}
-	if len(page.Rows) != 491 || page.HasNext {
-		t.Errorf("mid cursor → %d rows, HasNext=%v; want 491, false", len(page.Rows), page.HasNext)
+	if len(page.Rows) != 499 || page.HasNext {
+		t.Errorf("mid cursor → %d rows, HasNext=%v; want 499, false", len(page.Rows), page.HasNext)
 	}
-	if !sameIDs(metricIDs(page.Rows), ref[110:]) {
-		t.Errorf("mid cursor rows = %v…, want the 490 ids after the cursor", metricIDs(page.Rows)[:3])
+	if !sameIDs(metricIDs(page.Rows), ref[117:]) {
+		t.Errorf("mid cursor rows = %v…, want the 499 ids after the cursor", metricIDs(page.Rows)[:3])
 	}
 
 	// Cursor at the last row → an empty window, no successor.
@@ -1151,9 +1168,9 @@ func TestListMetricsPageOriginFilter(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("ReplacePluginMetrics: %v", err)
 	}
-	ref := metricRowsRef(t, s) // 351 builtins + 5 user + 2 plugin
-	if len(ref) != 358 {
-		t.Fatalf("reference = %d rows, want 358 (351 builtins + 5 user + 2 plugin)", len(ref))
+	ref := metricRowsRef(t, s) // 366 builtins + 5 user + 2 plugin
+	if len(ref) != 373 {
+		t.Fatalf("reference = %d rows, want 373 (366 builtins + 5 user + 2 plugin)", len(ref))
 	}
 
 	// Every filter value in ONE window: exactly its checked set, in the
