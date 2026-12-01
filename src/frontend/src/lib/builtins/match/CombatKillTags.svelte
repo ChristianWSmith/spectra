@@ -1,4 +1,5 @@
 <script>
+  import { DataTable } from 'spectra/helpers';
   import { DASH, S, getKillTags, roundClock, entryLoopAround, roundScoreLabel, roundsByNumber, matchRecord, KILL_TAG_DIST_DEF, KILL_TAG_KIND_TITLES } from 'spectra/helpers';
   import { EmptyTableRow } from 'spectra/helpers';
   // Combat · Kill tags. The duels of
@@ -139,79 +140,77 @@
       </label>
     </div>
   </div>
-  <div class="table-scroll">
-    <table class="data-table">
-      <thead>
+  <DataTable>
+    {#snippet thead()}
+      <tr>
+        <th scope="col"><span class="sr-only">{S.combat.thReplay}</span></th>
+        <th scope="col" class="num">{S.combat.thRound}</th>
+        <th scope="col" class="num def" title={S.combat.timeTitle}>{S.combat.thTime}</th>
+        <th scope="col">{S.combat.thKind}</th>
+        <th scope="col">{S.combat.thKiller}</th>
+        <th scope="col">{S.combat.thVictim}</th>
+        <th scope="col" class="num def" title={KILL_TAG_DIST_DEF}>{S.combat.thDist}</th>
+      </tr>
+    {/snippet}
+    {#snippet tbody()}
+      {#each visibleKillTags as g (g.key)}
         <tr>
-          <th scope="col"><span class="sr-only">{S.combat.thReplay}</span></th>
-          <th scope="col" class="num">{S.combat.thRound}</th>
-          <th scope="col" class="num def" title={S.combat.timeTitle}>{S.combat.thTime}</th>
-          <th scope="col">{S.combat.thKind}</th>
-          <th scope="col">{S.combat.thKiller}</th>
-          <th scope="col">{S.combat.thVictim}</th>
-          <th scope="col" class="num def" title={KILL_TAG_DIST_DEF}>{S.combat.thDist}</th>
+          <td>
+            <!-- Row ▶ follows the KILL TAG's KILLER. -->
+            <EventPlay
+              tick={g.tick}
+              title={g.aSteam
+                ? S.fill(S.combat.watchKillFollow, { name: g.aName || g.aSteam }) + S.combat.killerSuffix
+                : S.combat.watchKillTag}
+              label={g.aSteam
+                ? S.fill(S.combat.watchKillFollow, { name: g.aName || g.aSteam })
+                : S.combat.watchKillTag}
+              onclick={() => replay(g.tick, entryLoopAround(g.tick, tickRate, loopSecs), g.aSteam)}
+            />
+          </td>
+          <!-- The Round cell is TEXT, not a control: the row's ONE ▶ is the
+                 event/follow play above. -->
+          <td class="num">{g.round}</td>
+          <td class="num mono" title={S.fill(S.combat.tickTitle, { tick: g.tick })}>
+            {roundClock(g.tick, rbn.get(g.round), tickRate)}
+          </td>
+          <td>
+            <!-- ONE kill, up to FOUR kind facts; each chip keeps its own
+                   perspective title, plus an sr-only combined line. -->
+            {#each g.kinds as k, i (k)}{#if i > 0}{' · '}{/if}<span
+                class="chip comb-kind-chip {k}"
+                title={KILL_TAG_KIND_TITLES[k] || k}
+              >
+                {k}
+              </span>{/each}{#if g.kinds.length > 1}{' '}<span class="sr-only">
+                {S.combat.oneKillPrefix}{g.kinds.map((k) => KILL_TAG_KIND_TITLES[k] || k).join('; ')}
+              </span>{/if}
+          </td>
+          <td>
+            <ProfileLink
+              steam={g.aSteam}
+              name={g.aName || DASH}
+              nav={spectra.navigate}
+              variant="name-link"
+              cls={playerRoundCls(g.round, g.aSteam, g.aName)}
+              title={S.fill(S.combat.openProfileName, { name: g.aName })}
+            />
+          </td>
+          <td>
+            <ProfileLink
+              steam={g.bSteam}
+              name={g.bName || DASH}
+              nav={spectra.navigate}
+              variant="name-link"
+              cls={playerRoundCls(g.round, g.bSteam, g.bName)}
+              title={S.fill(S.combat.openProfileName, { name: g.bName })}
+            />
+          </td>
+          <td class="num" title={KILL_TAG_DIST_DEF}>{g.distance ? Math.round(g.distance) : DASH}</td>
         </tr>
-      </thead>
-      <tbody>
-        {#each visibleKillTags as g (g.key)}
-          <tr>
-            <td>
-              <!-- Row ▶ follows the KILL TAG's KILLER. -->
-              <EventPlay
-                tick={g.tick}
-                title={g.aSteam
-                  ? S.fill(S.combat.watchKillFollow, { name: g.aName || g.aSteam }) + S.combat.killerSuffix
-                  : S.combat.watchKillTag}
-                label={g.aSteam
-                  ? S.fill(S.combat.watchKillFollow, { name: g.aName || g.aSteam })
-                  : S.combat.watchKillTag}
-                onclick={() => replay(g.tick, entryLoopAround(g.tick, tickRate, loopSecs), g.aSteam)}
-              />
-            </td>
-            <!-- The Round cell is TEXT, not a control: the row's ONE ▶ is the
-                   event/follow play above. -->
-            <td class="num">{g.round}</td>
-            <td class="num mono" title={S.fill(S.combat.tickTitle, { tick: g.tick })}>
-              {roundClock(g.tick, rbn.get(g.round), tickRate)}
-            </td>
-            <td>
-              <!-- ONE kill, up to FOUR kind facts; each chip keeps its own
-                     perspective title, plus an sr-only combined line. -->
-              {#each g.kinds as k, i (k)}{#if i > 0}{' · '}{/if}<span
-                  class="chip comb-kind-chip {k}"
-                  title={KILL_TAG_KIND_TITLES[k] || k}
-                >
-                  {k}
-                </span>{/each}{#if g.kinds.length > 1}{' '}<span class="sr-only">
-                  {S.combat.oneKillPrefix}{g.kinds.map((k) => KILL_TAG_KIND_TITLES[k] || k).join('; ')}
-                </span>{/if}
-            </td>
-            <td>
-              <ProfileLink
-                steam={g.aSteam}
-                name={g.aName || DASH}
-                nav={spectra.navigate}
-                variant="name-link"
-                cls={playerRoundCls(g.round, g.aSteam, g.aName)}
-                title={S.fill(S.combat.openProfileName, { name: g.aName })}
-              />
-            </td>
-            <td>
-              <ProfileLink
-                steam={g.bSteam}
-                name={g.bName || DASH}
-                nav={spectra.navigate}
-                variant="name-link"
-                cls={playerRoundCls(g.round, g.bSteam, g.bName)}
-                title={S.fill(S.combat.openProfileName, { name: g.bName })}
-              />
-            </td>
-            <td class="num" title={KILL_TAG_DIST_DEF}>{g.distance ? Math.round(g.distance) : DASH}</td>
-          </tr>
-        {:else}
-          <EmptyTableRow colspan={7} text={error ? S.combat.killTagsUnavailable : S.combat.noKillTags} />
-        {/each}
-      </tbody>
-    </table>
-  </div>
+      {:else}
+        <EmptyTableRow colspan={7} text={error ? S.combat.killTagsUnavailable : S.combat.noKillTags} />
+      {/each}
+    {/snippet}
+  </DataTable>
 </div>

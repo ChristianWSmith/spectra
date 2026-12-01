@@ -1,4 +1,5 @@
 <script>
+  import { DataTable } from 'spectra/helpers';
   import { openReplay, matchPath, matchTab, entryLoopSpan, openRow, CONTROL_SELECTOR, whileCurrent, S } from 'spectra/helpers';
   import { sideSwitchesOf } from 'spectra/helpers';
   import { EmptyNote } from 'spectra/helpers';
@@ -330,68 +331,66 @@
             {#if d.kills.length === 0}
               <EmptyNote>{S.match.noKills}</EmptyNote>
             {:else}
-              <div class="table-scroll">
-                <table class="data-table">
-                  <thead>
+              <DataTable>
+                {#snippet thead()}
+                  <tr>
+                    <th scope="col"><span class="sr-only">{S.match.colWatch}</span></th>
+                    <th scope="col">{S.match.colTime}</th>
+                    <th scope="col">{S.match.colKiller}</th>
+                    <th scope="col">{S.match.colVictim}</th>
+                    <th scope="col">{S.match.colWeapon}</th>
+                    <th scope="col" class="num" title={S.match.aliveTitle}>{S.match.colAlive}</th>
+                    <th scope="col">{S.match.colFlags}</th>
+                  </tr>
+                {/snippet}
+                {#snippet tbody()}
+                  {#each d.kills as k (k.id)}
                     <tr>
-                      <th scope="col"><span class="sr-only">{S.match.colWatch}</span></th>
-                      <th scope="col">{S.match.colTime}</th>
-                      <th scope="col">{S.match.colKiller}</th>
-                      <th scope="col">{S.match.colVictim}</th>
-                      <th scope="col">{S.match.colWeapon}</th>
-                      <th scope="col" class="num" title={S.match.aliveTitle}>{S.match.colAlive}</th>
-                      <th scope="col">{S.match.colFlags}</th>
+                      <td>
+                        <button
+                          class="btn small ghost"
+                          title={k.attacker
+                            ? fill(S.match.watchKillFollow, { name: k.attackerName || k.attacker })
+                            : S.match.watchKillIdle}
+                          aria-label={k.attacker
+                            ? fill(S.match.watchKillFollow, { name: k.attackerName || k.attacker })
+                            : S.match.watchKillIdle}
+                          onclick={() => watchEvent(d.tickRate, k.tick, k.attacker)}
+                        >
+                          <span class="codicon codicon-play" aria-hidden="true"></span>
+                        </button>
+                      </td>
+                      <td class="mono" title={fill(S.match.tickTitle, { n: k.tick })}>{clock(k.tick)}</td>
+                      <td>
+                        {@render playerLink(
+                          k.attacker,
+                          k.attackerName || k.attacker,
+                          playerCls(k.attacker, k.attackerName),
+                        )}
+                      </td>
+                      <td>
+                        {@render playerLink(
+                          k.victim,
+                          k.victimName || k.victim,
+                          playerCls(k.victim, k.victimName),
+                        )}
+                      </td>
+                      <td class="mono">{k.weapon || DASH}</td>
+                      <td class="num mono" title={S.match.aliveTitle}>
+                        <span class="ct">{d.alive.get(k.tick)?.ct ?? DASH}</span>–<span class="t">{d.alive.get(k.tick)?.t ?? DASH}</span>
+                      </td>
+                      <td>
+                        {#each FLAGS as [col, code, title] (code)}{#if k.flags[col]}<span
+                              class="chip flag"
+                              {title}
+                            >
+                              {code}
+                            </span>{/if}{/each}
+                      </td>
                     </tr>
-                  </thead>
-                  <tbody>
-                    {#each d.kills as k (k.id)}
-                      <tr>
-                        <td>
-                          <button
-                            class="btn small ghost"
-                            title={k.attacker
-                              ? fill(S.match.watchKillFollow, { name: k.attackerName || k.attacker })
-                              : S.match.watchKillIdle}
-                            aria-label={k.attacker
-                              ? fill(S.match.watchKillFollow, { name: k.attackerName || k.attacker })
-                              : S.match.watchKillIdle}
-                            onclick={() => watchEvent(d.tickRate, k.tick, k.attacker)}
-                          >
-                            <span class="codicon codicon-play" aria-hidden="true"></span>
-                          </button>
-                        </td>
-                        <td class="mono" title={fill(S.match.tickTitle, { n: k.tick })}>{clock(k.tick)}</td>
-                        <td>
-                          {@render playerLink(
-                            k.attacker,
-                            k.attackerName || k.attacker,
-                            playerCls(k.attacker, k.attackerName),
-                          )}
-                        </td>
-                        <td>
-                          {@render playerLink(
-                            k.victim,
-                            k.victimName || k.victim,
-                            playerCls(k.victim, k.victimName),
-                          )}
-                        </td>
-                        <td class="mono">{k.weapon || DASH}</td>
-                        <td class="num mono" title={S.match.aliveTitle}>
-                          <span class="ct">{d.alive.get(k.tick)?.ct ?? DASH}</span>–<span class="t">{d.alive.get(k.tick)?.t ?? DASH}</span>
-                        </td>
-                        <td>
-                          {#each FLAGS as [col, code, title] (code)}{#if k.flags[col]}<span
-                                class="chip flag"
-                                {title}
-                              >
-                                {code}
-                              </span>{/if}{/each}
-                        </td>
-                      </tr>
-                    {/each}
-                  </tbody>
-                </table>
-              </div>
+                  {/each}
+                {/snippet}
+              </DataTable>
             {/if}
           </section>
 
@@ -400,49 +399,47 @@
             {#if d.bombs.length === 0}
               <EmptyNote>{S.match.noBombEvents}</EmptyNote>
             {:else}
-              <div class="table-scroll">
-                <table class="data-table">
-                  <thead>
+              <DataTable>
+                {#snippet thead()}
+                  <tr>
+                    <th scope="col"><span class="sr-only">{S.match.colWatch}</span></th>
+                    <th scope="col">{S.match.colTime}</th>
+                    <th scope="col">{S.match.colEvent}</th>
+                    <th scope="col">{S.match.colPlayer}</th>
+                    <th scope="col">{S.match.colSite}</th>
+                  </tr>
+                {/snippet}
+                {#snippet tbody()}
+                  {#each d.bombs as b (b.id)}
                     <tr>
-                      <th scope="col"><span class="sr-only">{S.match.colWatch}</span></th>
-                      <th scope="col">{S.match.colTime}</th>
-                      <th scope="col">{S.match.colEvent}</th>
-                      <th scope="col">{S.match.colPlayer}</th>
-                      <th scope="col">{S.match.colSite}</th>
+                      <td>
+                        <button
+                          class="btn small ghost"
+                          title={b.attacker
+                            ? fill(S.match.watchBombFollow, { name: b.attackerName || b.attacker })
+                            : S.match.watchKillIdle}
+                          aria-label={b.attacker
+                            ? fill(S.match.watchBombFollow, { name: b.attackerName || b.attacker })
+                            : S.match.watchKillIdle}
+                          onclick={() => watchEvent(d.tickRate, b.tick, b.attacker)}
+                        >
+                          <span class="codicon codicon-play" aria-hidden="true"></span>
+                        </button>
+                      </td>
+                      <td class="mono" title={fill(S.match.tickTitle, { n: b.tick })}>{clock(b.tick)}</td>
+                      <td>{BOMB_LABEL[b.kind] || b.kind}</td>
+                      <td>
+                        {@render playerLink(
+                          b.attacker,
+                          b.attackerName || b.attacker,
+                          playerCls(b.attacker, b.attackerName),
+                        )}
+                      </td>
+                      <td>{b.site || DASH}</td>
                     </tr>
-                  </thead>
-                  <tbody>
-                    {#each d.bombs as b (b.id)}
-                      <tr>
-                        <td>
-                          <button
-                            class="btn small ghost"
-                            title={b.attacker
-                              ? fill(S.match.watchBombFollow, { name: b.attackerName || b.attacker })
-                              : S.match.watchKillIdle}
-                            aria-label={b.attacker
-                              ? fill(S.match.watchBombFollow, { name: b.attackerName || b.attacker })
-                              : S.match.watchKillIdle}
-                            onclick={() => watchEvent(d.tickRate, b.tick, b.attacker)}
-                          >
-                            <span class="codicon codicon-play" aria-hidden="true"></span>
-                          </button>
-                        </td>
-                        <td class="mono" title={fill(S.match.tickTitle, { n: b.tick })}>{clock(b.tick)}</td>
-                        <td>{BOMB_LABEL[b.kind] || b.kind}</td>
-                        <td>
-                          {@render playerLink(
-                            b.attacker,
-                            b.attackerName || b.attacker,
-                            playerCls(b.attacker, b.attackerName),
-                          )}
-                        </td>
-                        <td>{b.site || DASH}</td>
-                      </tr>
-                    {/each}
-                  </tbody>
-                </table>
-              </div>
+                  {/each}
+                {/snippet}
+              </DataTable>
             {/if}
           </section>
         </div>
@@ -486,80 +483,78 @@
 {/snippet}
 
 {#if data}
-  <div class="table-scroll">
-    <table class="data-table">
-      <thead>
-        <tr>
-          <th scope="col"><span class="sr-only">{COPY.colWatch}</span></th>
-          <th scope="col" class="num">{S.match.colRd}</th>
-          <th scope="col">{COPY.colWinner}</th>
-          <th scope="col">{COPY.colReason}</th>
-          <th scope="col" class="num">{COPY.colDuration}</th>
-          <th scope="col">{COPY.colSite}</th>
-          <th scope="col">{COPY.colMvp}</th>
-          <th scope="col">{COPY.firstBloodLabel}</th>
-          <th scope="col" class="num">{COPY.colKills}</th>
-          <th scope="col" class="num">{COPY.colRoundScore}</th>
+  <DataTable>
+    {#snippet thead()}
+      <tr>
+        <th scope="col"><span class="sr-only">{COPY.colWatch}</span></th>
+        <th scope="col" class="num">{S.match.colRd}</th>
+        <th scope="col">{COPY.colWinner}</th>
+        <th scope="col">{COPY.colReason}</th>
+        <th scope="col" class="num">{COPY.colDuration}</th>
+        <th scope="col">{COPY.colSite}</th>
+        <th scope="col">{COPY.colMvp}</th>
+        <th scope="col">{COPY.firstBloodLabel}</th>
+        <th scope="col" class="num">{COPY.colKills}</th>
+        <th scope="col" class="num">{COPY.colRoundScore}</th>
+      </tr>
+    {/snippet}
+    {#snippet tbody()}
+      {#each data.rounds as r, ri (r.number)}
+        <tr
+          class="clickable"
+          class:split-before={ri > 0 && data.seps[ri - 1]}
+          tabindex="0"
+          aria-expanded={open.includes(r.number)}
+          {...openRow(() => toggleRound(r.number), { ignore: CONTROL_SELECTOR, enterOnly: true })}
+        >
+          <td>
+            <button
+              class="btn small ghost"
+              title={fill(COPY.watchRoundTitle, { round: r.number })}
+              aria-label={fill(COPY.watchRoundAria, { round: r.number })}
+              onclick={() => watchRound(r.number)}
+            >
+              <span class="codicon codicon-play"></span>
+            </button>
+          </td>
+          <td class="num">{roundLabel(r.number)}</td>
+          <td><WinnerCell name={winnerName(data, r)} team={winnerTeam(data, r)} winner={r.winner} /></td>
+          <td>{r.reason || DASH}</td>
+          <td class="num">{fmtDuration(r.durationS)}</td>
+          <td>{r.bombSite || DASH}</td>
+          <td>
+            {#if r.mvpName}
+              {@render playerLink(r.mvp, r.mvpName, playerCls(r.mvp, r.mvpName))}
+            {:else}
+              {DASH}
+            {/if}
+          </td>
+          <td>
+            {#if r.firstKillName && r.firstDeathName}
+              {@render playerLink(
+                r.firstKillSteam,
+                r.firstKillName,
+                playerCls(r.firstKillSteam, r.firstKillName),
+              )}
+              {COPY.killedVerb}
+              {@render playerLink(
+                r.firstDeathSteam,
+                r.firstDeathName,
+                playerCls(r.firstDeathSteam, r.firstDeathName),
+              )}
+            {:else}
+              {DASH}
+            {/if}
+          </td>
+          <td class="num">{r.kills}</td>
+          <td class="num">{scoreText(data, r.number)}</td>
         </tr>
-      </thead>
-      <tbody>
-        {#each data.rounds as r, ri (r.number)}
-          <tr
-            class="clickable"
-            class:split-before={ri > 0 && data.seps[ri - 1]}
-            tabindex="0"
-            aria-expanded={open.includes(r.number)}
-            {...openRow(() => toggleRound(r.number), { ignore: CONTROL_SELECTOR, enterOnly: true })}
-          >
-            <td>
-              <button
-                class="btn small ghost"
-                title={fill(COPY.watchRoundTitle, { round: r.number })}
-                aria-label={fill(COPY.watchRoundAria, { round: r.number })}
-                onclick={() => watchRound(r.number)}
-              >
-                <span class="codicon codicon-play"></span>
-              </button>
-            </td>
-            <td class="num">{roundLabel(r.number)}</td>
-            <td><WinnerCell name={winnerName(data, r)} team={winnerTeam(data, r)} winner={r.winner} /></td>
-            <td>{r.reason || DASH}</td>
-            <td class="num">{fmtDuration(r.durationS)}</td>
-            <td>{r.bombSite || DASH}</td>
-            <td>
-              {#if r.mvpName}
-                {@render playerLink(r.mvp, r.mvpName, playerCls(r.mvp, r.mvpName))}
-              {:else}
-                {DASH}
-              {/if}
-            </td>
-            <td>
-              {#if r.firstKillName && r.firstDeathName}
-                {@render playerLink(
-                  r.firstKillSteam,
-                  r.firstKillName,
-                  playerCls(r.firstKillSteam, r.firstKillName),
-                )}
-                {COPY.killedVerb}
-                {@render playerLink(
-                  r.firstDeathSteam,
-                  r.firstDeathName,
-                  playerCls(r.firstDeathSteam, r.firstDeathName),
-                )}
-              {:else}
-                {DASH}
-              {/if}
-            </td>
-            <td class="num">{r.kills}</td>
-            <td class="num">{scoreText(data, r.number)}</td>
+        {#if open.includes(r.number)}
+          <tr class="round-expand">
+            <td colspan="10">{@render roundDetail(r.number)}</td>
           </tr>
-          {#if open.includes(r.number)}
-            <tr class="round-expand">
-              <td colspan="10">{@render roundDetail(r.number)}</td>
-            </tr>
-          {/if}
-        {/each}
-      </tbody>
-    </table>
-  </div>
+        {/if}
+      {/each}
+    {/snippet}
+  </DataTable>
 {/if}

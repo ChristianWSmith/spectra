@@ -304,6 +304,7 @@ export const BUILTIN_HELPERS = Object.freeze({
     Donut: 'a percent donut ring with its centre figure (a component)',
     Popover: 'a popover (a component)',
     KindFilter: 'a multi-select kind dropdown: a trigger and a checkbox panel of kinds (a component)',
+    DataTable: 'the one scrolling data table: thead and tbody snippets (and an optional tfoot), class and wrapClass (a component)',
     HeatmapLayer: 'a heatmap layer (a component)',
     zoneOutlines: 'the zone outlines of a map pack’s meta: a status and the drawable zones',
     HeatmapCard: 'the heatmap card: controls, zone table, radar and region drill (a component)',
