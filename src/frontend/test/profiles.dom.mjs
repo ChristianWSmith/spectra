@@ -828,7 +828,7 @@ console.log('I. PlayerProfile P1 summary (DESIGN 5.5): the six cells read STORED
   }
   document.body.removeChild(iTarget);
 
-  // A behind metric renders the state chip (design copy) in its value, never a number.
+  // A behind metric draws no chip (owner ruling, lazy metrics): its value slot is the dash, never a number.
   stubPlayerMetrics(P1_FRESH.map((s) => (s.metricId === 58 ? { metricId: 58, state: 'behind' } : s)), [58]);
   invalidate();
   const bTarget = document.createElement('div');
@@ -843,12 +843,8 @@ console.log('I. PlayerProfile P1 summary (DESIGN 5.5): the six cells read STORED
     const valueSlot = winCell?.querySelector('.stat-value');
     const chip = valueSlot?.querySelector('.chip.status');
     check(
-      'behind renders the state chip with the design copy, never a number',
-      !!chip &&
-        chip.classList.contains('idle') &&
-        chip.textContent.trim() === 'behind' &&
-        winCell.getAttribute('title') === 'value not available yet — recompute pending' &&
-        !/\d/.test(valueSlot.textContent),
+      'behind draws no chip: the value slot is the plain dash, never a number',
+      !!valueSlot && !chip && valueSlot.textContent.trim() === DASH_TEXT,
       valueSlot ? `${chip ? chip.className : 'no chip'} "${valueSlot.textContent.trim()}"` : 'no cell',
     );
   }
@@ -981,7 +977,7 @@ console.log(
   );
   document.body.removeChild(j2);
 
-  // --- J3: a BEHIND metric renders the state chip, never a number -----
+  // --- J3: a BEHIND metric renders the plain dash, never a chip or a number -----
   bindings.MetricsService.GetMetricValuesForPlayer = () => Promise.resolve([]);
   // No rows at all → behind wins over the absent row (design §5).
   bindings.MetricsService.GetMetricComputeState = () =>
@@ -997,10 +993,10 @@ console.log(
     );
     const chips = cells.map((c) => c?.querySelector('.chip.status'));
     check(
-      'a BEHIND career_adr renders the state chip in every ADR cell, never a number',
+      'a BEHIND career_adr draws no chip in any ADR cell: the plain dash, never a number',
       cells.length === 4 &&
-        chips.every((c) => c && c.textContent.trim() === 'behind') &&
-        cells.every((c) => !/\d/.test(c.textContent)),
+        chips.every((c) => !c) &&
+        cells.every((c) => c.textContent.trim() === DASH_TEXT),
       JSON.stringify(cells.map((c) => c?.textContent.trim())),
     );
   }
@@ -1330,8 +1326,8 @@ console.log('M. the Profiles list reads ADR from its seed row (no Matches column
   }
   document.body.removeChild(m2);
 
-  // A BEHIND K/D seed: the state word reaches the cell through the
-  // title — the raw columns behind the DTO never surface.
+  // A BEHIND K/D seed: no chip and no word — the plain dash; the raw
+  // columns behind the DTO never surface.
   seriesReads = [];
   // The match_kd row is behind: no series row is stored for it.
   bindings.MetricsService.GetMetricSeries = () => Promise.resolve([]);
@@ -1354,11 +1350,11 @@ console.log('M. the Profiles list reads ADR from its seed row (no Matches column
       ?.querySelectorAll('tbody tr');
     const first = cells ? cells[0]?.children[4] : null;
     check(
-      'a BEHIND K/D seed renders the state word (never the raw 10/5), its title carrying the recompute copy',
+      'a BEHIND K/D seed renders the plain dash (never the raw 10/5, no state word or chip)',
       !!first &&
-        first.textContent.trim() === 'behind' &&
-        first.getAttribute('title') === 'value not available yet — recompute pending',
-      first ? `${first.textContent.trim()} title=${first.getAttribute('title')}` : 'no cell',
+        first.textContent.trim() === DASH_TEXT &&
+        !first.querySelector('.chip.status'),
+      first ? `${first.textContent.trim()}` : 'no cell',
     );
   }
   document.body.removeChild(m3);
@@ -1369,12 +1365,12 @@ check('no runtime errors', errors.length === 0, errors.map((e) => e.message).joi
 // Section N: the split tables' FIVE-STATE cells (ME6 deviation 6, closed
 // 2026-11-18) — the Sides/Maps/Weapons tables were the last metric
 // surface rendering plain dashes/empty text where the design demands
-// state chips. The fixture stages the WHOLE vocabulary across the
-// tables: fresh rows with byte-identical numbers beside behind /
-// processing cells in the SAME row, and fully-empty tables whose empty
-// branch carries the live state instead of the plain text (failed beats
-// behind in the Weapons branch, and its title keeps the engine error).
-console.log('N. the split tables render the five-state cells — fresh numbers beside behind/processing chips, state in the empty branches');
+// state chips. The fixture stages the vocabulary across the tables: fresh
+// rows with byte-identical numbers beside behind / processing cells in the
+// SAME row. Owner ruling (lazy metrics): only failed draws a chip, so behind
+// and processing cells are the plain dash; a failed metric keeps its chip in
+// the empty branch and its title keeps the engine error.
+console.log('N. the split tables render fresh numbers beside dashes for behind/processing, and failed chips in the empty branches');
 {
   localStorage.removeItem('spectra:pinned-profile-metrics');
   const def = (id, name, format) => ({
@@ -1468,25 +1464,23 @@ console.log('N. the split tables render the five-state cells — fresh numbers b
       .map((c) => c.textContent.trim())
       .join(',')}]`,
   );
-  const behindCell = ctRow?.children[2]?.querySelector('.chip.status');
+  const behindCell = ctRow?.children[2];
   check(
-    'sides: a BEHIND seed in a fresh row wears the behind chip (idle, design copy) — never a plain dash',
-    !!behindCell &&
-      behindCell.classList.contains('idle') &&
-      (behindCell.getAttribute('title') || '') === 'value not available yet — recompute pending',
-    behindCell ? `class=${behindCell.className} title=${behindCell.getAttribute('title')}` : 'no chip in the Win% cell',
+    'sides: a BEHIND seed in a fresh row is the plain dash, no chip (owner ruling)',
+    !!behindCell && !behindCell.querySelector('.chip.status') && behindCell.textContent.trim() === DASH_TEXT,
+    behindCell ? `text=${behindCell.textContent.trim()}` : 'no Win% cell',
   );
-  const busyCell = ctRow?.children[6]?.querySelector('.chip.status');
+  const busyCell = ctRow?.children[6];
   check(
-    'sides: a PROCESSING seed wears the busy chip in the K/D cell (its number is withheld, never stale)',
-    !!busyCell && busyCell.classList.contains('busy'),
-    busyCell ? `class=${busyCell.className}` : 'no chip in the K/D cell',
+    'sides: a PROCESSING seed is the plain dash in the K/D cell, no chip (its number is withheld, never stale)',
+    !!busyCell && !busyCell.querySelector('.chip.status') && busyCell.textContent.trim() === DASH_TEXT,
+    busyCell ? `text=${busyCell.textContent.trim()}` : 'no K/D cell',
   );
-  const kastChip = ctRow?.children[5]?.querySelector('.chip.status');
+  const kastCell = ctRow?.children[5];
   check(
-    'sides: every state cell carries the state title (Win% and KAST behind — both chips, no bare dashes)',
-    !!kastChip && kastChip.classList.contains('idle'),
-    kastChip ? `class=${kastChip.className}` : 'no chip in the KAST cell',
+    'sides: the BEHIND KAST seed is the plain dash, no chip',
+    !!kastCell && !kastCell.querySelector('.chip.status') && kastCell.textContent.trim() === DASH_TEXT,
+    kastCell ? `text=${kastCell.textContent.trim()}` : 'no KAST cell',
   );
 
   const headingsOf = (root) => [...root.querySelectorAll('section h2')].map((h) => h.textContent.trim());
@@ -1504,10 +1498,10 @@ console.log('N. the split tables render the five-state cells — fresh numbers b
   const maps = [...matchesTarget.querySelectorAll('section')].find((s) => (s.querySelector('h2')?.textContent || '').includes('Maps'))?.querySelector('table');
   const mapsCell = maps?.querySelector('tbody tr td');
   check(
-    'maps: with nothing stored anywhere the empty branch carries the BEHIND chip — the plain empty text stays for the up-to-date case only',
+    'maps: with nothing stored anywhere (behind) the empty branch shows the plain empty text, no chip',
     maps?.querySelectorAll('tbody tr').length === 1 &&
-      !!mapsCell?.querySelector('.chip.status') &&
-      mapsCell.querySelector('.chip.status').classList.contains('idle'),
+      !!mapsCell &&
+      !mapsCell.querySelector('.chip.status'),
     `rows=${maps?.querySelectorAll('tbody tr').length} cell=${mapsCell?.textContent.trim()}`,
   );
 
@@ -1515,7 +1509,7 @@ console.log('N. the split tables render the five-state cells — fresh numbers b
   const weapons = [...aimTarget.querySelectorAll('section')].find((s) => (s.querySelector('h2')?.textContent || '').includes('Weapons'))?.querySelector('table');
   const weaponsCell = weapons?.querySelector('tbody tr td');
   check(
-    'weapons: the empty branch shows FAILED (bad chip) over behind by precedence, and its title keeps the engine error',
+    'weapons: the empty branch shows FAILED (bad chip), and its title keeps the engine error',
     !!weaponsCell?.querySelector('.chip.status') &&
       weaponsCell.querySelector('.chip.status').classList.contains('bad') &&
       (weaponsCell.querySelector('.chip.status').getAttribute('title') || '') === 'engine exploded',

@@ -69,7 +69,8 @@
     // (a missing hit row is no hit).
     match_weapon_accuracy: { den: 'match_weapon_shots', num: 'match_weapon_hits', gate: 'match_weapon_shots' },
   };
-  const CHIP_STATES = ['processing', 'failed', 'behind'];
+  // Only a failed metric draws a chip here; processing and behind show the dash (metricstate.js).
+  const CHIP_STATES = ['failed'];
   const SIDE_RANK = { ct: 0, t: 1 };
 
   let data = $state(null);

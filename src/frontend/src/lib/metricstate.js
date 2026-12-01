@@ -19,8 +19,13 @@
 //   no-data     the metric is fresh for this unit but has no row for
 //               this subject — or nothing at all to compute over → '—'
 //   behind      no fresh rows for the unit and no failure recorded →
-//               the chip (never computed, outdated-and-deleted and
-//               rules-behind are deliberately indistinguishable)
+//               the chip in the read API's word; the UI shows the dash
+//               (never computed, outdated-and-deleted and rules-behind
+//               are deliberately indistinguishable)
+//
+// UI rule (owner ruling): only `failed` draws a chip. A row present shows
+// its value in any state; `processing` and `behind` without a row show the
+// plain dash. The read path (metricStateWord) keeps all five words.
 //
 // `unitHasRows` is the SIBLING coverage the design derives from the
 // one read: for the match grain, rows the read returned for this match;
@@ -38,11 +43,29 @@ export const METRIC_STATES = ['processing', 'failed', 'fresh', 'no-data', 'behin
 // no-data title renders in match- and team-subject cells too (the
 // Reports appendix), so it names the metric's subject, never a player.
 const STATE_TITLES = {
-  processing: 'recomputing — this value is not final yet',
   'no-data': 'no data for this subject',
-  behind: 'value not available yet — recompute pending',
   disabled: 'disabled — stored, not computed; turn it on to compute it again',
 };
+
+// chipPrecedence is the five-state precedence as the component read API
+// words it, chips included: processing and behind keep their chip here. It
+// is the single source for metricStateWord (the read path's state word,
+// which stays as it was) and for metricPresentation below (the UI's view,
+// which drops those two chips).
+function chipPrecedence(state, row, unitHasRows) {
+  if (state === 'processing') return { kind: 'chip', state: 'processing' };
+  if (state === 'failed') return { kind: 'chip', state: 'failed' };
+  if (row) return valueOfRow(row);
+  if (state === 'no-data' || unitHasRows) return { kind: 'nodata' };
+  if (state === 'behind') return { kind: 'chip', state: 'behind' };
+  return { kind: 'nodata' };
+}
+
+function valueOfRow(row) {
+  const out = { kind: 'value', value: row.value };
+  if (row.valueKey) out.valueKey = row.valueKey;
+  return out;
+}
 
 // metricPresentation maps (state, the player's row, the unit's sibling
 // coverage) onto what the slot renders:
@@ -52,20 +75,25 @@ const STATE_TITLES = {
 //                                        §3.3, so the surface can
 //                                        resolve it to a name)
 //   {kind: 'nodata'}            the '—' (no fabricated 0)
-//   {kind: 'chip', state}       processing | failed | behind
-// An unknown/absent state (read not landed yet) renders the neutral
-// dash — never a guessed chip and never a number.
+//   {kind: 'chip', state}       failed only
+// A value is shown whenever a row is present, whatever the state. Without a
+// row, processing and behind show the plain dash, never a chip (owner
+// ruling: most metrics are partly recomputed most of the time, so those chips
+// were noise). An unknown/absent state renders the neutral dash — never a
+// guessed chip and never a number.
 export function metricPresentation(state, row, unitHasRows) {
-  if (state === 'processing') return { kind: 'chip', state: 'processing' };
-  if (state === 'failed') return { kind: 'chip', state: 'failed' };
-  if (row) {
-    const out = { kind: 'value', value: row.value };
-    if (row.valueKey) out.valueKey = row.valueKey;
-    return out;
-  }
-  if (state === 'no-data' || unitHasRows) return { kind: 'nodata' };
-  if (state === 'behind') return { kind: 'chip', state: 'behind' };
-  return { kind: 'nodata' };
+  const p = chipPrecedence(state, row, unitHasRows);
+  if (p.kind !== 'chip' || p.state === 'failed') return p;
+  return row ? valueOfRow(row) : { kind: 'nodata' };
+}
+
+// metricStateWord is the five-state word the component read API serves
+// (ComponentFrame's readapi): a chip's state, 'fresh' for a value, 'no-data'
+// for the dash. It keeps processing and behind, so the read path is unchanged.
+export function metricStateWord(state, row, unitHasRows) {
+  const p = chipPrecedence(state, row, unitHasRows);
+  if (p.kind === 'chip') return p.state;
+  return p.kind === 'value' ? 'fresh' : 'no-data';
 }
 
 // metricStateTitle is the tooltip for a non-value presentation:

@@ -11,6 +11,7 @@ import assert from 'node:assert/strict';
 import {
   METRIC_STATES,
   metricPresentation,
+  metricStateWord,
   metricStateTitle,
   liveMetricState,
   metricProgressFrac,
@@ -25,18 +26,15 @@ test('the vocabulary is exactly the five design states', () => {
 
 // --- Precedence (design §5's table, in order) -------------------------------
 
-test('processing wins in lieu of everything — even over a fresh row', () => {
-  // Design §5 state 1: never a stale number, never bare no-data
-  // mid-flight. A row present (a closure recompute of a live metric)
-  // must NOT render while the sweep is on it.
+test('processing draws no chip: a row shows its value, no row shows the dash', () => {
+  // Owner ruling (lazy metrics): most metrics are partly recomputed most of
+  // the time, so the processing chip was noise. A row present shows its
+  // value; without one, the plain dash (never a chip).
   assert.deepEqual(metricPresentation('processing', ROW, true), {
-    kind: 'chip',
-    state: 'processing',
+    kind: 'value',
+    value: 4.25,
   });
-  assert.deepEqual(metricPresentation('processing', null, false), {
-    kind: 'chip',
-    state: 'processing',
-  });
+  assert.deepEqual(metricPresentation('processing', null, false), { kind: 'nodata' });
 });
 
 test('failed wins over a row (no fresh row exists on a failure, but never a number)', () => {
@@ -63,21 +61,28 @@ test('no-data renders the dash — never a fabricated 0', () => {
   assert.deepEqual(metricPresentation('fresh', null, true), { kind: 'nodata' });
   // The empty-library state is also a dash (nothing to compute over).
   assert.deepEqual(metricPresentation('no-data', null, false), { kind: 'nodata' });
-  // Behind with no rows is NOT no-data — it gets the chip.
-  assert.notDeepEqual(metricPresentation('behind', null, false), { kind: 'nodata' });
+  // Behind with no rows is NOT no-data in the read API's word, but the UI
+  // shows the plain dash for it (no behind chip).
+  assert.deepEqual(metricPresentation('behind', null, false), { kind: 'nodata' });
 });
 
-test('behind renders the chip (never computed / outdated / rules-behind — one word)', () => {
-  // No fresh rows for the UNIT → the chip (design §5 state 5).
-  assert.deepEqual(metricPresentation('behind', null, false), {
-    kind: 'chip',
-    state: 'behind',
-  });
-  // ... but a covered unit with a player missing a row is state 4
-  // (no-data), even while the metric is behind SOMEWHERE else: this
-  // unit has rows, this player simply has none — the '—', never a
-  // number and never a recompute promise about another unit.
+test('behind draws no chip: a row shows its value, no row shows the dash', () => {
+  // Owner ruling (lazy metrics): the behind chip was noise. No row → the dash.
+  assert.deepEqual(metricPresentation('behind', null, false), { kind: 'nodata' });
   assert.deepEqual(metricPresentation('behind', null, true), { kind: 'nodata' });
+  assert.deepEqual(metricPresentation('behind', ROW, true), { kind: 'value', value: 4.25 });
+});
+
+test('metricStateWord keeps the five-word read path (processing and behind are still words)', () => {
+  // The component read API's state word is unchanged by the UI rule above.
+  assert.equal(metricStateWord('processing', null, false), 'processing');
+  assert.equal(metricStateWord('processing', ROW, true), 'processing');
+  assert.equal(metricStateWord('behind', null, false), 'behind');
+  assert.equal(metricStateWord('behind', null, true), 'no-data');
+  assert.equal(metricStateWord('behind', ROW, true), 'fresh');
+  assert.equal(metricStateWord('failed', null, true), 'failed');
+  assert.equal(metricStateWord('fresh', ROW, true), 'fresh');
+  assert.equal(metricStateWord('fresh', null, true), 'no-data');
 });
 
 test('an unknown/absent state renders the neutral dash — never a guessed chip', () => {
@@ -94,6 +99,7 @@ test('every presentation carries EXACTLY its documented keys (no stamp field)', 
     metricPresentation('fresh', ROW, true),
     metricPresentation('fresh', null, true),
     metricPresentation('behind', null, false),
+    metricPresentation('behind', ROW, true),
     metricPresentation('', null, false),
   ];
   for (const pres of shapes) {
@@ -145,7 +151,7 @@ test('state titles never carry a digit — no version number is expressible', ()
   // builds the formula title itself), and the failed title is
   // the engine's error text (checked separately at the DOM level for
   // version-shaped leaks).
-  for (const state of ['processing', 'failed', 'no-data', 'behind']) {
+  for (const state of ['failed', 'no-data']) {
     const title = metricStateTitle(state, state === 'failed' ? 'boom: reference missing' : '');
     assert.ok(title.length > 0, `${state} has a title`);
     assert.ok(!/\d/.test(title), `${state} title carries a digit: ${JSON.stringify(title)}`);

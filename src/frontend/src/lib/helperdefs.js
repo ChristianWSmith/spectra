@@ -308,7 +308,7 @@ export { errText, getCareerHeatmap, getHeatmapKD, getCareerTrend, getProfileClut
 export { listedPlayers } from './players.js';
 export { matchKey, matchRecord, remember, seed } from './viewstate.svelte.js';
 export { DEFAULT_CARDS, composedSequence, inSequence, isRawId, rawItems, sigmaOf } from './metricorder.js';
-export { liveMetricState, metricPresentation, metricStateTitle } from './metricstate.js';
+export { liveMetricState, metricPresentation, metricStateTitle, metricStateWord } from './metricstate.js';
 export { liveMetrics } from './metricslive.svelte.js';
 export { economySource } from './economysource.svelte.js';
 export { iconURL, loadIconManifest } from './replay/icons.js';

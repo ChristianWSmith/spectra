@@ -23,7 +23,7 @@
 
 import { buildHash } from '../router.js';
 import { isHuman, listedPlayers } from '../players.js';
-import { metricPresentation } from '../metricstate.js';
+import { metricStateWord } from '../metricstate.js';
 import * as S from '../strings/index.js';
 
 /**
@@ -70,8 +70,6 @@ import * as S from '../strings/index.js';
  *   saveCanvasPNG: (canvas: HTMLCanvasElement, filename: string) => Promise<string>,
  * }} ReadApi
  */
-
-const PRESENTATION_STATE = { value: 'fresh', nodata: 'no-data' };
 
 // The context names (04 §3) and the reserved bind names they stand for
 // (03-QUERIES §5). A bind object may use either spelling of one bind.
@@ -124,11 +122,6 @@ export function bindQuery(sql, binds) {
     if (!Number.isSafeInteger(n)) throw new Error(S.fill(S.components.bindInvalid, { name }));
     return String(n);
   });
-}
-
-// stateWord maps a metricPresentation result onto the five-state word.
-function stateWord(p) {
-  return p.kind === 'chip' ? p.state : PRESENTATION_STATE[p.kind];
 }
 
 function toError(e) {
@@ -234,7 +227,7 @@ export async function metricsByMatch(reads, steamId, names, matchIds) {
           const entry = entryOf.get(def.id) || null;
           const computeState = (entry && entry.state) || '';
           const row = p ? { value: p.value, valueKey: '' } : null;
-          const state = stateWord(metricPresentation(computeState, row, row != null || computeState === 'fresh'));
+          const state = metricStateWord(computeState, row, row != null || computeState === 'fresh');
           const fresh = state === 'fresh';
           return [
             def.name,
@@ -304,7 +297,7 @@ export function createReadApi({ reads, writes = null, report, nav, context = () 
       // round unit keeps the unit's own rows as its coverage.
       const playerUnit = resolved.match_id == null && steam != null;
       const unitHasRows = playerUnit ? row != null : unit.length > 0;
-      const state = stateWord(metricPresentation(computeState, row, unitHasRows));
+      const state = metricStateWord(computeState, row, unitHasRows);
       const fresh = state === 'fresh';
       const rows = fresh
         ? (steam ? unit.filter((v) => v.subjectKey === steam) : unit).map((v) => ({

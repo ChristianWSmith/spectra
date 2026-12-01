@@ -153,12 +153,18 @@
     const s = computeStates.get(id);
     return (s && s.error) || '';
   }
-  // A chip's title. The behind word here is the library-wide one (any match
-  // behind), so its title says that rather than the per-metric copy.
+  // A chip's title.
   function chipTitleOf(id) {
-    const state = stateOf(id);
-    if (state === 'behind') return S.builder.behindAnyMatch;
-    return metricStateTitle(state, stateErrorOf(id));
+    return metricStateTitle(stateOf(id), stateErrorOf(id));
+  }
+  // Owner ruling (lazy metrics): behind and processing are noise (most metrics
+  // are partly recomputed most of the time), and no-data is the plain dash, so
+  // none of the three draws a chip. Every other state keeps its chip, failed
+  // included. The block progress indicator for processing is not a chip and stays.
+  const CHIPLESS_STATES = new Set(['processing', 'behind', 'no-data']);
+  function chipStateOf(id) {
+    const s = stateOf(id);
+    return s && !CHIPLESS_STATES.has(s) ? s : '';
   }
   // The editor card's honest k/N detail (design §4: "k/N detail
   // underneath"); falls back to the plain word while the feed carries
@@ -935,9 +941,9 @@
          the live k/N feed, failed carries the engine error as its
          tooltip. Absent until the state read lands (a chip is never
          guessed). -->
-    {#if stateOf(m.id)}
+    {#if chipStateOf(m.id)}
       <StatusChip
-        status={stateOf(m.id)}
+        status={chipStateOf(m.id)}
         title={chipTitleOf(m.id)}
         progress={metricProgressFrac(metricProgress, m.id)}
         stage={metricProgressStage(metricProgress, m.id)}
@@ -1224,9 +1230,9 @@
                below: PRODUCT.md "Progress presentation" — never both,
                one progress widget). -->
           <div class="toolbar">
-            {#if form.id > 0 && stateOf(form.id) && stateOf(form.id) !== 'processing'}
+            {#if form.id > 0 && chipStateOf(form.id)}
               <StatusChip
-                status={stateOf(form.id)}
+                status={chipStateOf(form.id)}
                 title={chipTitleOf(form.id)}
               />
             {/if}
@@ -1429,9 +1435,9 @@
 
       <PreviewOverlay open={previewOpen} title={S.builder.previewHeading} onClose={() => (previewOpen = false)}>
         {#snippet chips()}
-          {#if preview && !previewAdhoc && previewKey}
+          {#if preview && !previewAdhoc && previewKey && chipStateOf(previewKey.id)}
           <StatusChip
-            status={stateOf(previewKey.id)}
+            status={chipStateOf(previewKey.id)}
             title={chipTitleOf(previewKey.id)}
             progress={metricProgressFrac(metricProgress, previewKey.id)}
             stage={metricProgressStage(metricProgress, previewKey.id)}
