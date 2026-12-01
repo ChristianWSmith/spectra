@@ -1623,8 +1623,10 @@ console.log('N. the split tables render the five-state cells — fresh numbers b
     `rows=${lTarget.querySelectorAll('tbody tr').length}`,
   );
   document.body.removeChild(lTarget);
-  // R-G and R-SUB pins: the Profile tab strip is Overview, Aim, Utility, Combat, Economy,
-  // Playstyle, Matches, Reports; each tab with more than one panel shows its sub-tabs in order.
+  // R-G and R-SUB pins: the Profile tab strip is Overview, Aim, Utility, Positioning, Combat,
+  // Economy, Playstyle, Matches, Reports; each tab with more than one panel shows its sub-tabs in order.
+  // The Positioning map list (read-cached): answered before the first mount of the tab.
+  bindings.handlers.ListMapNames = () => ['de_dust2', 'de_mirage'];
   stubPlayerMetrics();
   invalidate();
   const treeOf = async (tab) => {
@@ -1638,7 +1640,7 @@ console.log('N. the split tables render the five-state cells — fresh numbers b
     document.body.removeChild(host);
     return { top, subs };
   };
-  const TOP = ['Overview', 'Aim', 'Utility', 'Combat', 'Economy', 'Playstyle', 'Matches', 'Reports'];
+  const TOP = ['Overview', 'Aim', 'Utility', 'Positioning', 'Combat', 'Economy', 'Playstyle', 'Matches', 'Reports'];
   const SUBS_OF = {
     overview: ['Career', 'Sides'],
     aim: ['Encounters', 'Weapons'],
@@ -1647,12 +1649,38 @@ console.log('N. the split tables render the five-state cells — fresh numbers b
     matches: ['History', 'Maps', 'Records'],
   };
   const topOk = JSON.stringify((await treeOf('overview')).top) === JSON.stringify(TOP);
-  check('the Profile tab strip is Overview, Aim, Utility, Combat, Economy, Playstyle, Matches, Reports (R-G)', topOk, JSON.stringify((await treeOf('overview')).top));
+  check('the Profile tab strip is Overview, Aim, Utility, Positioning, Combat, Economy, Playstyle, Matches, Reports', topOk, JSON.stringify((await treeOf('overview')).top));
   for (const [tab, want] of Object.entries(SUBS_OF)) {
     const got = (await treeOf(tab)).subs;
     check(`the ${tab} tab shows its sub-tabs in order: ${want.join(', ')}`, JSON.stringify(got) === JSON.stringify(want), JSON.stringify(got));
   }
-  check('the utility, economy and reports tabs have no sub-tabs', (await treeOf('utility')).subs.length === 0 && (await treeOf('economy')).subs.length === 0 && (await treeOf('reports')).subs.length === 0);
+  check('the utility, positioning, economy and reports tabs have no sub-tabs', (await treeOf('utility')).subs.length === 0 && (await treeOf('positioning')).subs.length === 0 && (await treeOf('economy')).subs.length === 0 && (await treeOf('reports')).subs.length === 0);
+
+  // Positioning (the career heatmap): a top-level tab that mounts its one panel with its own map
+  // control. Generate is disabled while the map is 'all' and enabled once a map is picked; a
+  // Generate then reads the career raster on that map (window and side fixed to 'all').
+  const posHost = document.createElement('div');
+  document.body.appendChild(posHost);
+  mount(profileMod.default, { target: posHost, props: { steamId: '76561198000000001', nav: () => {}, query: { tab: 'positioning' } } });
+  await sleep(160);
+  const posGenerate = () => posHost.querySelector('.prof-positioning button.heat-generate');
+  check('the Positioning tab mounts the career heatmap panel', !!posHost.querySelector('.prof-positioning'));
+  check('Positioning: Generate is disabled while the map is all', posGenerate()?.disabled === true);
+  const posMap = posHost.querySelector('#prof-pos-map');
+  check('Positioning: the map control lists the library map names after All', [...(posMap?.options || [])].map((o) => o.value).join(',') === 'all,de_dust2,de_mirage', [...(posMap?.options || [])].map((o) => o.value).join(','));
+  posMap.value = 'de_mirage';
+  posMap.dispatchEvent(new window.Event('change', { bubbles: true }));
+  await sleep(60);
+  check('Positioning: Generate is enabled once a map is picked', posGenerate()?.disabled === false);
+  posGenerate().click();
+  await sleep(60);
+  const careerReads = bindings.calls.filter((c) => c.method === 'GetCareerHeatmap');
+  check(
+    'Positioning: Generate reads the career raster on the picked map, window and side all',
+    careerReads.length === 1 && careerReads[0].args[0] === '76561198000000001' && careerReads[0].args[1] === 'all' && careerReads[0].args[2] === 'de_mirage' && careerReads[0].args[3] === 'all' && careerReads[0].args[4] === 'kills',
+    JSON.stringify(careerReads.map((c) => c.args.slice(0, 5))),
+  );
+  document.body.removeChild(posHost);
 
   check('Z: no runtime errors', errors.length === 0, errors.map((e) => e.message).join(' | '));
 }

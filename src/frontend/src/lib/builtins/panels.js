@@ -22,6 +22,8 @@ import EconomyPanel from './profile/EconomyPanel.svelte';
 import TeammatesPanel from './profile/TeammatesPanel.svelte';
 import MatchupsPanel from './profile/MatchupsPanel.svelte';
 import RecordsPanel from './profile/RecordsPanel.svelte';
+// The Positioning tab's career heatmap: the shared heatmap card on the player's career, on one map.
+import CareerHeatmapPanel from './profile/CareerHeatmapPanel.svelte';
 import ReportsView from './reports/ReportsView.svelte';
 // The Match view's Heatmaps content (the Positioning tab's heatmap panel) and the Openings, Trades and Weapons tabs: each tab
 // is a composition, and its panels are mounted by the tab through Child.
@@ -102,6 +104,7 @@ export const BUILTIN_PANELS = Object.freeze({
   'profile-teammates': TeammatesPanel,
   'profile-matchups': MatchupsPanel,
   'profile-records': RecordsPanel,
+  'profile-positioning': CareerHeatmapPanel,
   // The Match view's Reports tab (the composed report and its panels).
   [REPORTS_VIEW_ID]: ReportsView,
   [MATCH_TABS_ID]: MatchTabs,

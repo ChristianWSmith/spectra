@@ -25,6 +25,7 @@
     { key: 'overview', label: S.profiles.tabOverview },
     { key: 'aim', label: S.profiles.tabAim },
     { key: 'utility', label: S.profiles.tabUtility },
+    { key: 'positioning', label: S.profiles.tabPositioning },
     { key: 'combat', label: S.profiles.tabCombat },
     { key: 'economy', label: S.profiles.tabEconomy },
     { key: 'playstyle', label: S.profiles.tabPlaystyle },

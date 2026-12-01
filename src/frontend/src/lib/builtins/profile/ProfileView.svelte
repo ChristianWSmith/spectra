@@ -19,7 +19,7 @@
   // panels, so Career (Career and Trend, as before) and Sides are its sub-tabs. Aim holds
   // Encounters and Weapons; Combat holds Openings, Trades, Duels and Clutches; Playstyle
   // holds Style and Teammates; Matches holds History, Maps and Records, one panel each.
-  // Utility and Economy hold a single panel each, with no sub-tabs.
+  // Utility, Positioning and Economy hold a single panel each, with no sub-tabs.
   const SUBS = {
     overview: [
       { id: 'career', label: S.profiles.careerHeading },
@@ -97,6 +97,8 @@
   {/if}
 {:else if tab === 'utility'}
   <spectra.Child name="profile-utility" />
+{:else if tab === 'positioning'}
+  <spectra.Child name="profile-positioning" />
 {:else if tab === 'economy'}
   <spectra.Child name="profile-economy" />
 {:else if tab === 'reports'}
