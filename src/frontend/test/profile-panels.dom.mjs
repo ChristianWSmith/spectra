@@ -127,6 +127,7 @@ const DEFS = [
   { id: 155, name: 'career_self_flashes', title: 'Self-flashes', scope: 'profile', format: 'int', doc: '' },
   { id: 182, name: 'career_team_flash_rate', title: 'Team flash rate', scope: 'profile', format: 'float2', doc: '' },
   { id: 292, name: 'career_avg_enemies_flashed', title: 'Avg enemies flashed', scope: 'profile', format: 'float1', doc: '' },
+  { id: 300, name: 'career_avg_flash_assists', title: 'Average flash assists', scope: 'profile', format: 'float1', doc: '' },
   { id: 293, name: 'career_avg_util_damage', title: 'Avg util damage', scope: 'profile', format: 'float1', doc: '' },
   { id: 156, name: 'career_he_damage_per_he', title: 'HE damage per HE', scope: 'profile', format: 'float1', doc: '' },
   { id: 157, name: 'career_utility_damage_per_round', title: 'Utility damage per round', scope: 'profile', format: 'float1', doc: '' },
@@ -445,6 +446,7 @@ const EXTRA = [
   { metricId: 153, subjectKey: A, dim: '', value: 2, valueKey: '', n: 8 },
   { metricId: 182, subjectKey: A, dim: '', value: 0, valueKey: '', n: 8 },
   { metricId: 292, subjectKey: A, dim: '', value: 1.5, valueKey: '', n: 8 },
+  { metricId: 300, subjectKey: A, dim: '', value: 2.5, valueKey: '', n: 8 },
   { metricId: 293, subjectKey: A, dim: '', value: 22.5, valueKey: '', n: 8 },
   { metricId: 156, subjectKey: A, dim: '', value: 12.5, valueKey: '', n: 8 },
   { metricId: 157, subjectKey: A, dim: '', value: null, valueKey: '', n: 0 },
@@ -947,6 +949,7 @@ console.log('L. utility (P7): grouped career values as cards, own format, the da
       ['Enemies blinded per flash', '1.50'],
       ['Enemy blind time per flash', '0.75'],
       ['Avg enemies flashed', '1.5'],
+      ['Average flash assists', '2.5'],
       ['Avg util damage', '22.5'],
       ['Utility damage per round', '—'],
       ['HE damage per HE', '12.5'],
@@ -964,7 +967,7 @@ console.log('L. utility (P7): grouped career values as cards, own format, the da
   const m = await mountComponent(panels['profile-utility'], ctx(B));
   await new Promise((r) => setTimeout(r, 0));
   const rows = cardsOf(m.target);
-  check('utility for another player: the rates are the dash (B has only a count, which is not shown), B’s own utility-enabled kill share is 60%, and no value of A', rows.length === 11 && rows.every((r) => r[0] === 'Utility-enabled kill share' ? r[1] === '60%' : r[1] === '—'), JSON.stringify(rows));
+  check('utility for another player: the rates are the dash (B has only a count, which is not shown), B’s own utility-enabled kill share is 60%, and no value of A', rows.length === 12 && rows.every((r) => r[0] === 'Utility-enabled kill share' ? r[1] === '60%' : r[1] === '—'), JSON.stringify(rows));
   m.cleanup();
 }
 
