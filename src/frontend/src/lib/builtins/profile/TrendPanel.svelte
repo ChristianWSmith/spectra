@@ -250,20 +250,6 @@
         yAxis: { type: 'value', scale: true },
         series,
       },
-      columns: [
-        { key: 'match', label: S.profiles.trendThMatch },
-        { key: 'date', label: S.profiles.trendThDate },
-        { key: 'value', label: trendLabel },
-        { key: 'rolling', label: S.profiles.trendThRolling },
-        { key: 'result', label: S.profiles.trendThResult },
-      ],
-      rows: pts.map((p, i) => ({
-        match: p.matchId,
-        date: fmtDate(p.extractedAt),
-        value: fmtTrendValue(p.value, trendFormat),
-        rolling: roll[i] == null ? '' : fmtTrendValue(roll[i], trendFormat),
-        result: letterOf(outcomeOf(p.matchId)),
-      })),
     };
   });
 </script>
@@ -285,7 +271,7 @@
     {#if trend.length < ROLL}
       <p class="muted prof-trend-note">{S.profiles.trendNotEnough}</p>
     {/if}
-    <EChart option={chart.option} summary={chart.summary} columns={chart.columns} rows={chart.rows} height={280} />
+    <EChart option={chart.option} summary={chart.summary} height={280} />
     <p class="muted prof-trend-axis">{S.profiles.trendAxisNote}</p>
     <div class="prof-strip" aria-label={S.profiles.trendStripAria}>
       {#each trend as p (p.seq)}

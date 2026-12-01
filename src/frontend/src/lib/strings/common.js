@@ -164,9 +164,6 @@ export const common = {
   cs2StepDetail: 'Reading {step}…', // the progress detail line, the running kind
   cs2StepCount: '{done} of {total}', // the honest count under the step name
   cs2SetupHeading: 'Set up CS2 data', // the Settings section heading and the screen's lead
-  chartViewAsTable: 'View as table', // the chart's table toggle (DESIGN 7.7)
-  chartHideTable: 'Hide table', // the same toggle, when the table is open
-  chartEmptyCell: '—', // a table cell with no value (the dash, Q15)
   // Body paragraphs of the required setup screen (HINT_KEYS: tier-2 copy).
   mapPackNotFoundIntro:
     'Spectra needs data from your local Counter-Strike 2 installation before it can import matches. Choose the folder where Counter-Strike 2 is installed.',

@@ -176,10 +176,6 @@ export const profiles = {
   trendSummary: '{label} trend: {min} to {max}',
   trendTip: '{map} · CT {ct} – T {t} · {result}',
   trendAxisNote: 'x = sequence (patch order → import order within a patch)',
-  trendThMatch: 'Match',
-  trendThDate: 'Date',
-  trendThResult: 'Result',
-  trendThRolling: 'Rolling mean',
   trendStripAria: 'Outcome of each match, in trend order',
   trendStripNoResult: 'Result not shown: older than the last 100 matches',
 };
