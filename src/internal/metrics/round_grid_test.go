@@ -132,7 +132,7 @@ func TestRoundGridRows(t *testing.T) {
 		if err := json.Unmarshal([]byte(fmt.Sprint(r[3])), &extra); err != nil {
 			t.Fatalf("%s row_json %v: %v", key, r[3], err)
 		}
-		for name, v := range map[string]float64{"match_kills": w.kills, "match_assists": w.assists, "match_deaths": w.deaths} {
+		for name, v := range map[string]float64{"kills": w.kills, "assists": w.assists, "deaths": w.deaths} {
 			if toFloat(extra[name]) != v {
 				t.Errorf("%s %s = %v, want %v", key, name, extra[name], v)
 			}
