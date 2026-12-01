@@ -176,10 +176,6 @@ export const profiles = {
   trendNotEnough: 'Not enough matches for a trend yet',
   trendSummary: '{label} trend: {min} to {max}',
   trendTip: '{map} · CT {ct} – T {t} · {result}',
-  trendThMatch: 'Match',
-  trendThDate: 'Date',
-  trendThResult: 'Result',
-  trendThRolling: 'Rolling mean',
   trendStripAria: 'Outcome of each match, in trend order',
   trendStripNoResult: 'Result not shown: older than the last 100 matches',
 };

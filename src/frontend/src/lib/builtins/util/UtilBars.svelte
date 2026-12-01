@@ -145,21 +145,6 @@
     ],
   });
 
-  const chartColumns = $derived([
-    { key: 'round', label: S.utility.roundLabel },
-    { key: 'ct', label: names.ct },
-    { key: 't', label: names.t },
-  ]);
-  const chartRows = $derived(
-    roundNumbers.map((round) => {
-      const p = bars.per.find((q) => q.round === round);
-      return {
-        round: roundLabel(round),
-        ct: valueText(p ? p.ct : 0),
-        t: valueText(p ? p.t : 0),
-      };
-    }),
-  );
 </script>
 
 {#if bars.any}
@@ -169,8 +154,6 @@
       {option}
       summary={COPY.aria}
       captionHidden={true}
-      columns={chartColumns}
-      rows={chartRows}
       height={110}
     />
     <div class="util-legend">
