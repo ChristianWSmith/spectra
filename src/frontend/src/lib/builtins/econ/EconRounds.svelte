@@ -1,7 +1,7 @@
 <script>
   import { bySide, openReplay, matchTab, openRoundsTab, economySource, whileCurrent, S } from 'spectra/helpers';
   import { EmptyNote } from 'spectra/helpers';
-  import { WinnerCell, winnerTeamKey, sideAtRound } from 'spectra/helpers';
+  import { WinnerCell, sideAtRound } from 'spectra/helpers';
   import {
   DASH,
   fmtInt,
@@ -12,6 +12,7 @@
   iconURL,
   loadIconManifest,
   roundWinnerName,
+  roundWinnerTeam,
   lossPips,
   entryLoopSpan,
 } from 'spectra/helpers';
@@ -98,7 +99,7 @@
   }
   // The winning team's final side (its team colour), '' when the round cannot place it.
   function winnerTeam(r) {
-    return winnerTeamKey(rounds, sideSwitches, r.round, r.winner) || '';
+    return roundWinnerTeam(rounds, sideSwitches, r.round, r.winner);
   }
 
   // The side the winning team held that round (CR3-031), 'ct' | 't' | '' when the round cannot place it.

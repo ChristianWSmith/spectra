@@ -1,4 +1,5 @@
 <script>
+  import { teamNameOf } from 'spectra/helpers';
   import { ProfileLink } from 'spectra/helpers';
   import { teamBlocks } from 'spectra/helpers';
   import { namesOf, rosterOf, whileCurrent, S, fmtMetric, sideSwitchesOf, isSteam } from 'spectra/helpers';
@@ -86,7 +87,7 @@
   );
 
   // The team name of a side, or a dash for a player with no side.
-  const teamOf = (side) => (side === 'ct' ? data.teams.ct : side === 't' ? data.teams.t : DASH);
+  const teamOf = (side) => teamNameOf(data.teams, side, DASH);
 
   // The duel grid's team blocks (CT, T, no side), each named by its team in a header row, as the Trades
   // table. Rows and columns keep the players' order, which is already by side then name.

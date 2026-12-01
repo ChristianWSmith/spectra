@@ -1,7 +1,7 @@
 <script>
-  import { economySource, whileCurrent, S, fmtMetric, teamClass } from 'spectra/helpers';
+  import { economySource, whileCurrent, S, fmtMetric, teamClass, readDimUnit, cellValue, dimKey, barRow } from 'spectra/helpers';
   import { StatCard } from 'spectra/helpers';
-  import { DASH, verdictRanks, winnerTeamKey } from 'spectra/helpers';
+  import { verdictRanks, winnerTeamKey } from 'spectra/helpers';
   // The Economy overview cards (the Economy overview sub-tab, under the curve): one paired card per buy
   // class (Pistol, Eco, Force, Full buy), each with a win-rate bar per team, then the favourite and
   // underdog win rates of the decided rounds. The buy-class values read the stored team-keyed buy-class
@@ -28,9 +28,8 @@
     whileCurrent((isCurrent) => {
       const matchId = context.matchId;
       if (matchId == null || BUY_METRICS.length === 0) return;
-      spectra.readMetrics([...BUY_METRICS]).then((res) => {
-        if (!isCurrent()) return;
-        reads = Object.fromEntries(res);
+      spectra.loadThen(isCurrent, Promise.all(BUY_METRICS.map((n) => readDimUnit(spectra, n))), (units) => {
+        reads = Object.fromEntries(BUY_METRICS.map((n, i) => [n, units[i]]));
       });
     }),
   );
@@ -38,23 +37,15 @@
   // One team's stored value of a team metric in one dim (the buy class; '' for an undimmed row), or null
   // when it is not fresh or absent.
   function teamVal(name, team, dim = '') {
-    const m = reads[name];
-    if (!m || m.state !== 'fresh') return null;
-    const row = m.rows.find((v) => v.subject === team && (v.dim ?? '') === dim);
-    return row && row.value != null ? Number(row.value) : null;
+    const u = reads[name];
+    const v = u ? cellValue(u, dimKey(team, dim)) : null;
+    return v == null ? null : Number(v);
   }
 
   // A buy-class card's bars: one row per team, the team's stored win rate in the class scaled to the full
   // bar. A missing rate shows a dash and an empty bar.
   function buyBars(dim) {
-    return ['ct', 't'].map((team) => {
-      const v = teamVal('team_buy_class_win_rate', team, dim);
-      return {
-        team,
-        text: v == null ? DASH : fmtMetric(v, 'percent'),
-        width: v == null ? '0%' : `${Math.min(100, Math.max(0, v * 100))}%`,
-      };
-    });
+    return ['ct', 't'].map((team) => ({ team, ...barRow(teamVal('team_buy_class_win_rate', team, dim)) }));
   }
 
   // Each team's rounds as favourite and as underdog, and its wins in each role (CR3-030). A team is the
@@ -91,8 +82,7 @@
       const v = n > 0 ? won / n : null;
       return {
         team,
-        text: v == null ? DASH : fmtMetric(v, 'percent'),
-        width: v == null ? '0%' : `${Math.min(100, Math.max(0, v * 100))}%`,
+        ...barRow(v),
         title: v == null ? '' : S.fill(S.economy.cardVerdictOf, { won: fmtMetric(won, 'int'), rounds: fmtMetric(n, 'int') }),
       };
     });

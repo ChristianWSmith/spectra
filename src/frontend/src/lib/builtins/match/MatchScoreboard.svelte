@@ -1,4 +1,5 @@
 <script>
+  import { teamNameOf } from 'spectra/helpers';
   import { ProfileLink } from 'spectra/helpers';
   import { bestMarks, isBestMark } from 'spectra/helpers';
   import { teamBlocks } from 'spectra/helpers';
@@ -170,7 +171,7 @@
   // team is not their round side, so a side never regroups them. A block with no visible row is not drawn.
   const blocks = $derived(!data ? [] : teamBlocks(visible));
   // A team block's name, and its stored score (a dash for the no-side block).
-  const teamName = (side) => (side === 'ct' ? data.teams.ct : side === 't' ? data.teams.t : S.match.rosterOther);
+  const teamName = (side) => teamNameOf(data.teams, side, S.match.rosterOther);
   const teamScore = (side) => {
     const v = side === 'ct' ? data.teamScores.ct : side === 't' ? data.teamScores.t : null;
     return v == null ? DASH : fmtInt(Number(v));

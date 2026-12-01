@@ -7,6 +7,7 @@
   fmtMoney,
   moneyResetIndexes,
   teamKeyAt,
+  teamClass,
   econColumns,
   econValue,
 } from 'spectra/helpers';
@@ -54,8 +55,8 @@
 
   // The team colours (owner ruling R5): each line and legend entry is its TEAM, keyed by
   // the team's final side; the side it held is not the colour.
-  const clsCT = 'team-a';
-  const clsT = 'team-b';
+  const clsCT = teamClass('ct');
+  const clsT = teamClass('t');
   const nameCT = $derived(names.ct || S.match.sideCt);
   const nameT = $derived(names.t || S.match.sideT);
 
@@ -91,7 +92,7 @@
         if (from > to) continue;
         const pts = [];
         for (let i = from; i <= to; i++) pts.push(vertex(vals, i));
-        out.push({ d: pathOf(pts), cls: 'econ-line ' + (key === 'ct' ? 'team-a' : 'team-b') });
+        out.push({ d: pathOf(pts), cls: 'econ-line ' + teamClass(key) });
       }
     }
     return out;

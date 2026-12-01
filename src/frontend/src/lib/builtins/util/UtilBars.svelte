@@ -1,5 +1,5 @@
 <script>
-  import { groupBy, sideBySteam, S, EChart, chartToken, teamKeyAt, openRoundsTab } from 'spectra/helpers';
+  import { groupBy, sideBySteam, S, EChart, chartToken, teamKeyAt, teamClass, openRoundsTab } from 'spectra/helpers';
   // Utility per-round bars, one card per measure: `measure` is 'damage' (utility
   // damage) or 'blind' (blind time). One bar per team per round, its colour the
   // team (yellow or magenta, owner ruling R5); no pattern overlay. The card hides when the
@@ -42,8 +42,8 @@
   const rbn = $derived(roundsByNumber(rounds));
   const teamBySteam = $derived(sideBySteam(players));
   // Team colours (owner ruling R5): the bars and legend are per TEAM, never per side.
-  const clsCT = 'team-a';
-  const clsT = 'team-b';
+  const clsCT = teamClass('ct');
+  const clsT = teamClass('t');
 
   // ECharts cannot read CSS variables: the team colours come from the page tokens, re-read on a
   // theme switch (chartToken is reactive, so the option below re-derives in light and dark).
@@ -90,7 +90,7 @@
     return roundNumbers.map((round, i) => {
       const winner = rbn.get(round)?.winner || '';
       const key = winner === 'ct' || winner === 't' ? teamKeyAt(winner, i, n, sideSwitches) : '';
-      const team = key === 'ct' ? 'team-a' : key === 't' ? 'team-b' : '';
+      const team = teamClass(key);
       return { round, label: roundLabel(round), team };
     });
   });

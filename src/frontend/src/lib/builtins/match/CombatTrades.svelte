@@ -1,4 +1,5 @@
 <script>
+  import { teamNameOf } from 'spectra/helpers';
   import { ProfileLink } from 'spectra/helpers';
   import { bestMarks, isBestMark } from 'spectra/helpers';
   import { teamBlocks } from 'spectra/helpers';
@@ -79,7 +80,7 @@
   // The team blocks (CT, T, no side) of the rows, each named by its team in a header row. The rows
   // arrive already in that order, so the blocks keep the table's sort.
   const blocks = $derived(data ? teamBlocks(data.players) : []);
-  const headOf = (side) => (side === 'ct' ? data.teams.ct : side === 't' ? data.teams.t : S.match.rosterOther);
+  const headOf = (side) => teamNameOf(data.teams, side, S.match.rosterOther);
 </script>
 
 <div class="comb-sec">

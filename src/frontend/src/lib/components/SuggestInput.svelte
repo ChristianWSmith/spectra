@@ -1,6 +1,6 @@
 <script>
   import { DASH } from '../helperdefs.js';
-  import { stepActive, onListKey } from '../listnav.js';
+  import { openOrStep, onListKey } from '../listnav.js';
   // SuggestInput — the ONE suggestion dropdown behind every "search
   // input that offers what is actually in the library" (the canonical
   // way: Library's map facet, Library's player facet, the Profiles
@@ -144,15 +144,9 @@
   }
 
   function move(d) {
-    const n = matches.length;
-    if (!n) return;
-    if (!open) {
-      // First arrow on a closed panel lands on the edge row it points at.
-      active = d > 0 ? 0 : n - 1;
-      open = true;
-      return;
-    }
-    active = stepActive(n, activeIdx, d);
+    const next = openOrStep(matches.length, activeIdx, open, d);
+    active = next.active;
+    open = next.open;
   }
 
   function onKey(e) {
