@@ -38,3 +38,15 @@ export function scrollActive(listEl, selector) {
     if (el && el.scrollIntoView) el.scrollIntoView({ block: 'nearest' });
   });
 }
+
+// The height a picker's list needs under its trigger: below this much room, the popover opens above.
+export const POP_ROOM = 340;
+
+// popOpensAbove says whether a popover anchored to trigger should open above it: the room below is
+// short (under POP_ROOM) and the room above is more. No trigger, or no layout box, opens below.
+export function popOpensAbove(trigger) {
+  const r = trigger?.getBoundingClientRect();
+  if (!r) return false;
+  const below = window.innerHeight - r.bottom;
+  return below < POP_ROOM && r.top > below;
+}
