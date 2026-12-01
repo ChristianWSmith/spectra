@@ -1,6 +1,8 @@
 <script>
+  import LoadMore from './LoadMore.svelte';
+  import { createPager } from './paging.svelte.js';
   import { ProfileBasis } from 'spectra/helpers';
-  import { S, DASH, fill, fmt1, fmtMetric, fmtPercent, listPlayers, listedPlayers, loadThen, whileCurrent, splitTable, dimsOf, sortRows, toggleSortStack, SortTh, EmptyTableRow, MetricTd } from 'spectra/helpers';
+  import { S, DASH, fmt1, fmtMetric, fmtPercent, listPlayers, listedPlayers, loadThen, whileCurrent, splitTable, dimsOf, sortRows, toggleSortStack, SortTh, EmptyTableRow, MetricTd } from 'spectra/helpers';
   // Teammates (builtin profile panel, DESIGN 5.15 P11; the matchups table moved to
   // MatchupsPanel, PF-11). Every number is a stored metric read for the context's
   // player: the round win rate with and without each teammate (keyed by partner).
@@ -18,7 +20,6 @@
   const WITHOUT = 'career_teammate_win_without';
   const TOGETHER = 'career_teammate_matches';
   const SEEDS = [WITH, WITHOUT, TOGETHER];
-  const PAGE = 10;
 
   const table = splitTable(() => ({ spectra, steamId, seeds: SEEDS }));
   const sweep = table.sweep;
@@ -74,10 +75,10 @@
   }
 
   // Every teammate with a shared match, ranked by the default rule; the page shows the
-  // first `shown` of them, and the header sort orders the rows shown.
+  // rows the pager lets through, and the header sort orders the rows shown.
   const ranked = $derived(sortRows(dimsOf(reads, SEEDS), DEFAULT_SORT, valueOf));
-  let shown = $state(PAGE);
-  const teammates = $derived(sortRows(ranked.slice(0, shown), sortStack, valueOf));
+  const pager = createPager();
+  const teammates = $derived(sortRows(pager.take(ranked), sortStack, valueOf));
   const signed = (v) => (v > 0 ? '+' : v < 0 ? '−' : '') + fmt1(Math.abs(v));
   const toneOf = (d) => (d == null || d === 0 ? '' : d > 0 ? 'cmp-good' : 'cmp-bad');
 
@@ -118,17 +119,5 @@
       </tbody>
     </table>
   </div>
-  {#if ranked.length > shown}
-    <div class="prof-more">
-      <button type="button" class="btn small" onclick={() => (shown += PAGE)}>{fill(S.profilePanels.loadMoreRows, { n: PAGE })}</button>
-    </div>
-  {/if}
+  <LoadMore {pager} total={ranked.length} />
 </div>
-
-<style>
-  .prof-more {
-    display: flex;
-    justify-content: center;
-    margin-top: 8px;
-  }
-</style>

@@ -1,6 +1,8 @@
 <script>
+  import LoadMore from './LoadMore.svelte';
+  import { createPager } from './paging.svelte.js';
   import { ProfileBasis } from 'spectra/helpers';
-  import { S, DASH, fill, fmtMetric, fmtPercent, listPlayers, listedPlayers, loadThen, whileCurrent, splitTable, dimsOf, EmptyTableRow, MetricTd, sortRows, toggleSortStack, SortTh } from 'spectra/helpers';
+  import { S, DASH, fmtMetric, fmtPercent, listPlayers, listedPlayers, loadThen, whileCurrent, splitTable, dimsOf, EmptyTableRow, MetricTd, sortRows, toggleSortStack, SortTh } from 'spectra/helpers';
   // Matchups (builtin profile panel, DESIGN 5.15 P11, split from the Teammates panel
   // by PF-11): K/D by opponent. Every number is a stored metric read for the context's
   // player. The matches faced order the list but are not shown (a count). Names come from the player list (listPlayers),
@@ -15,7 +17,6 @@
   const MATCHES = 'career_matchup_matches';
   const KD = 'career_matchup_kd';
   const SEEDS = [MATCHES, KD];
-  const PAGE = 10;
 
   const table = splitTable(() => ({ spectra, steamId, seeds: SEEDS }));
   const sweep = table.sweep;
@@ -60,10 +61,10 @@
     return rawValue(key, sid);
   }
 
-  // Every opponent met, ranked by the pick rule; the table shows the first `shown` of them.
+  // Every opponent met, ranked by the pick rule; the table shows the rows the pager lets through.
   const ranked = $derived(sortRows(dimsOf(reads, SEEDS), PICK_RULE, valueOf));
-  let shown = $state(PAGE);
-  const opponents = $derived(sortRows(ranked.slice(0, shown), sortStack, valueOf));
+  const pager = createPager();
+  const opponents = $derived(sortRows(pager.take(ranked), sortStack, valueOf));
 
   function onSort(key) {
     sortStack = toggleSortStack(sortStack, key);
@@ -99,17 +100,5 @@
       </tbody>
     </table>
   </div>
-  {#if ranked.length > shown}
-    <div class="prof-more">
-      <button type="button" class="btn small" onclick={() => (shown += PAGE)}>{fill(S.profilePanels.loadMoreRows, { n: PAGE })}</button>
-    </div>
-  {/if}
+  <LoadMore {pager} total={ranked.length} />
 </div>
-
-<style>
-  .prof-more {
-    display: flex;
-    justify-content: center;
-    margin-top: 8px;
-  }
-</style>

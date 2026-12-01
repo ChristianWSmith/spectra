@@ -1,5 +1,7 @@
 <script>
-  import { fill, openMatch, indexBy, DASH, loadThen, whileCurrent, openRow, liveMetrics, fmt1, fmtDate, fmtMetric, S } from 'spectra/helpers';
+  import LoadMore from './LoadMore.svelte';
+  import { createPager } from './paging.svelte.js';
+  import { openMatch, indexBy, DASH, loadThen, whileCurrent, openRow, liveMetrics, fmt1, fmtDate, fmtMetric, S } from 'spectra/helpers';
   // Match history (builtin profile panel), most recent first. The match rows
   // (import date, map, result, score, starting side) are the player's recorded
   // history. The K/D, ADR and KAST cells are stored match-scope rates read
@@ -63,9 +65,8 @@
 
   // The table pages PAGE matches at a time (the load button adds the next PAGE). The
   // rows are already fetched; the page only slices them.
-  const PAGE = 10;
-  let shown = $state(PAGE);
-  const rows = $derived(history.slice(0, shown));
+  const pager = createPager();
+  const rows = $derived(pager.take(history));
 </script>
 
 <div>
@@ -122,17 +123,5 @@
       </tbody>
     </table>
   </div>
-  {#if history.length > shown}
-    <div class="prof-more">
-      <button type="button" class="btn small" onclick={() => (shown += PAGE)}>{fill(S.profilePanels.loadMoreRows, { n: PAGE })}</button>
-    </div>
-  {/if}
+  <LoadMore {pager} total={history.length} />
 </div>
-
-<style>
-  .prof-more {
-    display: flex;
-    justify-content: center;
-    margin-top: 8px;
-  }
-</style>
