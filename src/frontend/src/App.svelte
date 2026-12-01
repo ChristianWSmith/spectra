@@ -359,6 +359,10 @@
   // Folder state: in-memory only (default collapsed). The rail persists
   // no UI state, and App's view state forbids localStorage.
   let powerOpen = $state(false);
+  // The folder shows the active treatment while a folded route is the
+  // current view, collapsed or not (the same nav.active(route) decision
+  // the entries use), so the view stays visible with the folder shut.
+  const powerActive = $derived(powerActions.some((a) => a.active(route)));
   // The ctx every nav click resolves through (lib/nav.js
   // isNavEnabled/resolveNavTarget): derived so the rail's disabled
   // states, tooltips and targets re-evaluate the moment the memory flips
@@ -515,6 +519,7 @@
     <div class="rail-folder" class:rail-folder-open={powerOpen}>
       <button
         class="nav-item"
+        class:active={powerActive}
         type="button"
         title={S.common.appPowerLabel}
         aria-label={S.common.appPowerLabel}

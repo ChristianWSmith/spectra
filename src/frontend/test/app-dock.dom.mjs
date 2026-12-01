@@ -852,6 +852,26 @@ const POWER_ORDER = ['Reports builder', 'Component builder', 'Metric builder', '
   );
 }
 
+// The active marker: a folded route lights the folder button while the
+// folder stays collapsed (no auto-expand), and leaving the folded family
+// clears it.
+{
+  await go('#/sql');
+  check(
+    'on a folded route (SQL console) with the folder collapsed: the folder button is lit and stays collapsed',
+    folderBtn()?.classList.contains('active') === true &&
+      folderBtn()?.getAttribute('aria-expanded') === 'false' &&
+      folderEntries().length === 0,
+    `${folderBtn()?.className} / ${folderBtn()?.getAttribute('aria-expanded')}`,
+  );
+  await go('#/library');
+  check(
+    'off the folded routes the folder button is not lit',
+    folderBtn()?.classList.contains('active') === false,
+    `${folderBtn()?.className}`,
+  );
+}
+
 check('no runtime errors', errors.length === 0, errors.map((e) => e.message).join(' | '));
 console.log(failures ? `\n${failures} FAILURE(S)` : '\nALL PASS');
 process.exit(failures || errors.length ? 1 : 0);

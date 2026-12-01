@@ -116,6 +116,9 @@ const EXPECTED = {
   // to) and +1 the new section H (enter the family with a full player
   // hash + query, leave it, click Profiles → the remembered FULL hash
   // verbatim through the same resolveNavTarget the palette shares).
+  // app-dock 95 → 97 (2026-12-01, the folder's active marker): +2 — a
+  // folded route lights the folder button while it stays collapsed, and
+  // leaving the folded family clears it.
   // app-dock 85 → 95 (2026-12-01, the power-user rail folder): +10 the
   // new section J (collapsed by default with none of the four entries
   // mounted, the folder above Help, the code button expanding with the
@@ -135,7 +138,7 @@ const EXPECTED = {
   // bottom 264px / z-index 45, and the cover 40 < pill 45 < probe 50 <
   // dialogs 60 ladder). StatusChip became App's first real component
   // (compiled into the harness as a leaf) — no check of A–H moved.
-  'app-dock.dom.mjs': 95,
+  'app-dock.dom.mjs': 97,
   // builder 72 → 95 (2026-11-14, metrics UI-A + B): UI-A rewrote the
   // filter/editor sections (72 → 91 with section J at its base 16) and
   // UI-B reworked section J 16 → 20 (pins-only list, help line + empty
