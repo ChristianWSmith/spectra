@@ -14,7 +14,7 @@
 
   // Each rate header: its plain visible label, and its full name (the tooltip).
   const RATES = [
-    { metric: 'match_opening_attempt_rate', label: S.combat.thOpeningAttemptRateShort, full: S.combat.thOpeningAttemptRate },
+    { metric: 'match_opening_attempt_pct', label: S.combat.thOpeningAttemptRateShort, full: S.combat.thOpeningAttemptRate },
     { metric: 'match_opening_success_rate', label: S.combat.thOpeningSuccessRateShort, full: S.combat.thOpeningSuccessRate },
     { metric: 'match_opening_death_rate', label: S.combat.thOpeningDeathRateShort, full: S.combat.thOpeningDeathRate },
     { metric: 'match_opening_traded_death_rate', label: S.combat.thOpeningTradedDeathRateShort, full: S.combat.thOpeningTradedDeathRate },

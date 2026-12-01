@@ -738,7 +738,7 @@ function stubPlayerMetrics(states = P1_FRESH, dropIds = []) {
 const DASH_TEXT = '\u2014';
 // A cell's label text.
 const labelText = (el) => el.textContent.trim();
-const P1_LABELS = ['Kills per round', 'Deaths per round', 'K/D', 'ADR', 'Win rate', 'KAST', 'Opening success rate', 'Clutch win rate'];
+const P1_LABELS = ['Kills per round', 'Deaths per round', 'K/D', 'ADR', 'Win %', 'KAST', 'Opening success %', 'Clutch win %'];
 
 console.log('I. PlayerProfile P1 summary (DESIGN 5.5): the six cells read STORED career rows with state chips');
 {

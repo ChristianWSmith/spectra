@@ -365,7 +365,7 @@ const cardBy = (label) => [...root.querySelectorAll('.stat-cell')].find((c) => l
 const cardVal = (label) => text(cardBy(label)?.querySelector('.stat-value'));
 check('six cards, in the overview order: four buy classes, then favourite and underdog win rates',
   [...root.querySelectorAll('.stat-cell')].map(labelOf).join('|') ===
-    'Pistol|Eco|Force|Full buy|Favorite win rate|Underdog win rate',
+    'Pistol|Eco|Force|Full buy|Favorite win %|Underdog win %',
   [...root.querySelectorAll('.stat-cell')].map(labelOf).join('|'));
 check('pistol: the stored team win rate per team in the class (Alpha 100%, Charlie 0%)',
   cardVal('Pistol').startsWith('Alpha Squad Win % 100%') && cardVal('Pistol').includes('team_Charlie Win % 0%'), cardVal('Pistol'));
@@ -378,11 +378,11 @@ check('full buy: the stored team win rate per team (Alpha 25%, Charlie 75%)', ca
 // The rates are split per team (CR3-030): round 1 is a CT favourite that won, round 2 a T favourite that won;
 // rounds 3 and 4 are even buys. Each team was favourite once and won it (100%); underdog once and lost (0%).
 check('favorite win rate: each team’s wins as favourite over its favourite rounds (Alpha 1 of 1, Charlie 1 of 1)',
-  cardVal('Favorite win rate') === 'Alpha Squad Win % 100% team_Charlie Win % 100%', cardVal('Favorite win rate'));
+  cardVal('Favorite win %') === 'Alpha Squad Win % 100% team_Charlie Win % 100%', cardVal('Favorite win %'));
 check('underdog win rate: each team’s wins as underdog over its underdog rounds (Alpha 0 of 1, Charlie 0 of 1)',
-  cardVal('Underdog win rate') === 'Alpha Squad Win % 0% team_Charlie Win % 0%', cardVal('Underdog win rate'));
+  cardVal('Underdog win %') === 'Alpha Squad Win % 0% team_Charlie Win % 0%', cardVal('Underdog win %'));
 check('the overview cards are computed (the tooltip says so); none is inferred',
-  root.querySelectorAll('.stat-cell .badge-inferred').length === 0 && /^Formula: /.test(cardBy('Favorite win rate')?.getAttribute('title') || ''),
+  root.querySelectorAll('.stat-cell .badge-inferred').length === 0 && /^Formula: /.test(cardBy('Favorite win %')?.getAttribute('title') || ''),
   JSON.stringify([...root.querySelectorAll('.stat-cell')].map((c) => c.getAttribute('title'))));
 
 // --- the curve mounted alone loads its own economy (the composer is not there to hand it rows) ---
@@ -523,7 +523,7 @@ console.log('G. metric states (match 9)');
 computeStates = [{ metricId: idOf('team_buy_class_win_rate'), state: 'processing', error: '' }];
 root = await mountPanel({ source: panels.ECONOMY_SOURCE, context: CTX, props: ECON_BACK });
 check('a team win rate still calculating shows a dash, not a number', cardVal('Force') === 'Alpha Squad Win % — team_Charlie Win % —', cardVal('Force'));
-check('the rate cards keep their computed values', cardVal('Favorite win rate') === 'Alpha Squad Win % 100% team_Charlie Win % 100%');
+check('the rate cards keep their computed values', cardVal('Favorite win %') === 'Alpha Squad Win % 100% team_Charlie Win % 100%');
 computeStates = [];
 
 // A match with no stored rows: the view shows its empty states, not values.

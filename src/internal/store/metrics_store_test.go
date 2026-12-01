@@ -67,7 +67,7 @@ var schemaSeededBuiltins = map[string]struct{ scope, format, shortName string }{
 	"match_trade_attempts":       {"match", "int", ""},
 	"match_traded_deaths":        {"match", "int", ""},
 	"match_opening_attempts":     {"match", "int", ""},
-	"match_opening_attempt_rate": {"match", "percent", ""},
+	"match_opening_attempt_pct":  {"match", "percent", ""},
 	"match_opening_success_rate": {"match", "percent", ""},
 	"match_opening_death_rate":   {"match", "percent", ""},
 	"match_opening_most_killed":  {"match", "int", ""},
@@ -140,7 +140,7 @@ var schemaSeededBuiltins = map[string]struct{ scope, format, shortName string }{
 	"career_clutch_losses_by_size":     {"profile", "int", ""},
 	"match_opening_deaths":             {"match", "int", ""},
 	"match_traded_opening_deaths":      {"match", "int", ""},
-	"career_opening_attempt_rate":      {"profile", "float2", ""},
+	"career_opening_attempt_pct":       {"profile", "percent", ""},
 	"career_opening_death_rate":        {"profile", "percent", ""},
 	"career_traded_opening_death_rate": {"profile", "percent", ""},
 	"career_clutch_win_rate_by_size":   {"profile", "percent", ""},
@@ -1209,7 +1209,7 @@ func TestListMetricsPageOriginFilterSearchAndCursor(t *testing.T) {
 
 	// "trade rate" matches the builtin career_trade_rate title and the user's
 	// title — one term spanning both sides of the partition. The match-scope
-	// trade_rate is titled "Trade success rate" (DESIGN 4.4), so it is not hit.
+	// trade_rate is titled "Trade success %" (DESIGN 4.4), so it is not hit.
 	hit := filterMetricRef(ref, "trade rate")
 	if len(hit) != 2 {
 		t.Fatalf(`query fixture: "trade rate" matched %d rows, want 2 (1 builtin + user)`, len(hit))

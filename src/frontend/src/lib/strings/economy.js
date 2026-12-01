@@ -21,9 +21,9 @@ export const economy = {
   cardBuyWinKind: 'Win %',
   cardBuyDoc: "Formula: that team's round win rate for the buy class (dim = class), addressed per team over the joined sources — a percent. A dash where no team value is stored for the class.",
   cardVerdictOf: '{won} of {rounds} rounds in that role',
-  cardFavoriteWinLabel: 'Favorite win rate',
+  cardFavoriteWinLabel: 'Favorite win %',
   cardFavoriteWinDoc: "Formula: decided rounds (buy-class verdict) won by the favourite (the side with the higher buy class) ÷ decided rounds, over the economy rows — a percent. Even buys count in the total.",
-  cardUnderdogWinLabel: 'Underdog win rate',
+  cardUnderdogWinLabel: 'Underdog win %',
   cardUnderdogWinDoc: "Formula: decided rounds (buy-class verdict) won by the underdog (the side with the lower buy class, an upset) ÷ decided rounds, over the economy rows — a percent. Even buys count in the total.",
 
   // summary stat cards (label + sub + drill tooltip formula)

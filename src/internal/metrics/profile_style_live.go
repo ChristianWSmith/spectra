@@ -93,8 +93,8 @@ func styleAssistShare(set string) string {
 	return "(SELECT 1.0 * " + styleSubjectSum("spa", set) + " / NULLIF(" + styleTeamSum("spa", set) + ", 0))"
 }
 
-// styleOpeningAttemptRate is opening attempts per round over the set.
-func styleOpeningAttemptRate(set string) string {
+// styleOpeningAttemptPct is opening attempts per round over the set.
+func styleOpeningAttemptPct(set string) string {
 	return "(SELECT 1.0 * " + styleOpeningAttempts(set) + " / NULLIF(" + utilRounds(set) + ", 0))"
 }
 
@@ -106,5 +106,5 @@ var profileStyleCellDeltas = []profileCellDelta{
 	{"career_utility_enabled_kill_share", profileSetDelta(profileStyleFolds, styleUtilityEnabled)},
 	{"career_damage_share", profileSetDelta(profileStyleFolds, styleDamageShare)},
 	{"career_assist_share", profileSetDelta(profileStyleFolds, styleAssistShare)},
-	{"career_opening_attempt_rate", profileSetDelta(profileStyleFolds, styleOpeningAttemptRate)},
+	{"career_opening_attempt_pct", profileSetDelta(profileStyleFolds, styleOpeningAttemptPct)},
 }
