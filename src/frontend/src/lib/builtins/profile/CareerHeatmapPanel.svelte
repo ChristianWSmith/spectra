@@ -1,5 +1,5 @@
 <script>
-  import { S, HeatmapCard, getCareerHeatmap, listMapNames, readDimUnit, whileCurrent } from 'spectra/helpers';
+  import { S, HeatmapCard, getCareerHeatmap, listMapNames, readDimUnit, zoneForMap, whileCurrent } from 'spectra/helpers';
   // Positioning (builtin profile panel): the context's player's career heatmap on ONE map,
   // drawn by the shared heatmap card (components/HeatmapCard.svelte) that the Match Heatmaps
   // tab also uses. The panel owns its map control: the profile scope (Matches, Map, Side)
@@ -34,14 +34,16 @@
   const generate = (kind, filter) => getCareerHeatmap(steamId, 'all', map, 'all', kind, filter);
 
   // The zone table's stored values for this player: the career zone K/D and share, pooled over
-  // the player's matches, one row per zone (dim = zone name). The card reads them by zone name.
-  let zoneReads = $state(null);
+  // the player's matches, one row per map and zone (dim = 'map|zone'). The table shows the
+  // selected map's zones only, so the card gets the rows of that map, keyed by zone name.
+  let zoneRaw = $state(null);
+  const zoneReads = $derived(zoneRaw && map ? { kd: zoneForMap(zoneRaw.kd, map), share: zoneForMap(zoneRaw.share, map) } : null);
   $effect(() =>
     whileCurrent((isCurrent) => {
       if (steamId == null) return;
       Promise.all([readDimUnit(spectra, 'career_zone_kd'), readDimUnit(spectra, 'career_zone_share')]).then(
         ([kd, share]) => {
-          if (isCurrent()) zoneReads = { kd, share };
+          if (isCurrent()) zoneRaw = { kd, share };
         },
         (e) => spectra.report(e),
       );

@@ -154,11 +154,11 @@ func TestZoneRealFixtureContainment(t *testing.T) {
 		t.Fatalf("fixture subject has %d kills and %d deaths; need both > 0", nKills, nDeaths)
 	}
 
-	gotKills := runZoneSeedFor(t, st, "career_zone_kills", zoneRealSubject)
+	gotKills := zoneLabels(runZoneSeedFor(t, st, "career_zone_kills", zoneRealSubject))
 	if !sameDims(gotKills, wantKills) {
 		t.Errorf("zone_kills = %v, want %v", gotKills, wantKills)
 	}
-	gotDeaths := runZoneSeedFor(t, st, "career_zone_deaths", zoneRealSubject)
+	gotDeaths := zoneLabels(runZoneSeedFor(t, st, "career_zone_deaths", zoneRealSubject))
 	if !sameDims(gotDeaths, wantDeaths) {
 		t.Errorf("zone_deaths = %v, want %v", gotDeaths, wantDeaths)
 	}

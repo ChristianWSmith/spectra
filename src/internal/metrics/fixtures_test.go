@@ -1083,30 +1083,30 @@ var builtinSeed = []struct {
 		// 4.9 zone seeds: the corpus has no map_zones rows and no event
 		// position (every kill has pos_x NULL), so each human's kills
 		// (attacker) and deaths (victim) land in the single 'unplaced' dim.
-		name: "career_zone_kills", expr: "WITH ev AS (SELECT e.id AS id, e.apos_x AS x, e.apos_y AS y, e.apos_z AS z, m.map AS map FROM events AS e JOIN matches AS m ON m.id = e.match_id WHERE e.kind = 'kill' AND e.attacker = :steam_id), placed AS (SELECT ev.id AS id, CASE WHEN NOT EXISTS (SELECT 1 FROM map_zones AS z WHERE z.map = ev.map) THEN 'Whole map' ELSE COALESCE((SELECT z.label FROM map_zones AS z WHERE z.map = ev.map AND EXISTS (SELECT 1 FROM map_zone_planes AS p WHERE p.map = z.map AND p.zone_id = z.zone_id) AND NOT EXISTS (SELECT 1 FROM map_zone_planes AS p WHERE p.map = z.map AND p.zone_id = z.zone_id AND p.nx * ev.x + p.ny * ev.y + p.nz * ev.z > p.d) ORDER BY (z.cx - ev.x) * (z.cx - ev.x) + (z.cy - ev.y) * (z.cy - ev.y) + (z.cz - ev.z) * (z.cz - ev.z), z.zone_id LIMIT 1), (SELECT z.label FROM map_zones AS z WHERE z.map = ev.map ORDER BY (z.cx - ev.x) * (z.cx - ev.x) + (z.cy - ev.y) * (z.cy - ev.y) + (z.cz - ev.z) * (z.cz - ev.z), z.zone_id LIMIT 1)) END AS zone FROM ev WHERE ev.x IS NOT NULL) SELECT :steam_id AS subject_key, COALESCE(placed.zone, 'unplaced') AS dim, COUNT(*) AS value FROM ev LEFT JOIN placed ON placed.id = ev.id GROUP BY dim",
+		name: "career_zone_kills", expr: `WITH ev AS (SELECT e.id AS id, e.apos_x AS x, e.apos_y AS y, e.apos_z AS z, m.map AS map FROM events AS e JOIN matches AS m ON m.id = e.match_id WHERE e.kind = 'kill' AND e.attacker = :steam_id), placed AS (SELECT ev.id AS id, CASE WHEN NOT EXISTS (SELECT 1 FROM map_zones AS z WHERE z.map = ev.map) THEN 'Whole map' ELSE COALESCE((SELECT z.label FROM map_zones AS z WHERE z.map = ev.map AND EXISTS (SELECT 1 FROM map_zone_planes AS p WHERE p.map = z.map AND p.zone_id = z.zone_id) AND NOT EXISTS (SELECT 1 FROM map_zone_planes AS p WHERE p.map = z.map AND p.zone_id = z.zone_id AND p.nx * ev.x + p.ny * ev.y + p.nz * ev.z > p.d) ORDER BY (z.cx - ev.x) * (z.cx - ev.x) + (z.cy - ev.y) * (z.cy - ev.y) + (z.cz - ev.z) * (z.cz - ev.z), z.zone_id LIMIT 1), (SELECT z.label FROM map_zones AS z WHERE z.map = ev.map ORDER BY (z.cx - ev.x) * (z.cx - ev.x) + (z.cy - ev.y) * (z.cy - ev.y) + (z.cz - ev.z) * (z.cz - ev.z), z.zone_id LIMIT 1)) END AS zone FROM ev WHERE ev.x IS NOT NULL) SELECT :steam_id AS subject_key, ev.map || '|' || COALESCE(placed.zone, 'unplaced') AS dim, COUNT(*) AS value FROM ev LEFT JOIN placed ON placed.id = ev.id GROUP BY dim`,
 		scope: "profile", partition: "zone", format: "int", shortName: "",
 		interpretation: "kills per player with no zone (all 360 corpus kills have NULL pos_x) — one 'unplaced' row per kill-holder",
-		rows:           8, wantValues: []float64{72, 36, 36, 36, 72, 36, 36, 36},
-		wantDims: []string{"unplaced", "unplaced", "unplaced", "unplaced", "unplaced", "unplaced", "unplaced", "unplaced"},
+		rows:           24, wantValues: []float64{24, 24, 24, 12, 12, 12, 12, 12, 12, 12, 12, 12, 24, 24, 24, 12, 12, 12, 12, 12, 12, 12, 12, 12},
+		wantDims: []string{"de_dust2|unplaced", "de_inferno|unplaced", "de_mirage|unplaced", "de_dust2|unplaced", "de_inferno|unplaced", "de_mirage|unplaced", "de_dust2|unplaced", "de_inferno|unplaced", "de_mirage|unplaced", "de_dust2|unplaced", "de_inferno|unplaced", "de_mirage|unplaced", "de_dust2|unplaced", "de_inferno|unplaced", "de_mirage|unplaced", "de_dust2|unplaced", "de_inferno|unplaced", "de_mirage|unplaced", "de_dust2|unplaced", "de_inferno|unplaced", "de_mirage|unplaced", "de_dust2|unplaced", "de_inferno|unplaced", "de_mirage|unplaced"},
 	},
 	{
-		name: "career_zone_deaths", expr: "WITH ev AS (SELECT e.id AS id, e.pos_x AS x, e.pos_y AS y, e.pos_z AS z, m.map AS map FROM events AS e JOIN matches AS m ON m.id = e.match_id WHERE e.kind = 'kill' AND e.victim = :steam_id), placed AS (SELECT ev.id AS id, CASE WHEN NOT EXISTS (SELECT 1 FROM map_zones AS z WHERE z.map = ev.map) THEN 'Whole map' ELSE COALESCE((SELECT z.label FROM map_zones AS z WHERE z.map = ev.map AND EXISTS (SELECT 1 FROM map_zone_planes AS p WHERE p.map = z.map AND p.zone_id = z.zone_id) AND NOT EXISTS (SELECT 1 FROM map_zone_planes AS p WHERE p.map = z.map AND p.zone_id = z.zone_id AND p.nx * ev.x + p.ny * ev.y + p.nz * ev.z > p.d) ORDER BY (z.cx - ev.x) * (z.cx - ev.x) + (z.cy - ev.y) * (z.cy - ev.y) + (z.cz - ev.z) * (z.cz - ev.z), z.zone_id LIMIT 1), (SELECT z.label FROM map_zones AS z WHERE z.map = ev.map ORDER BY (z.cx - ev.x) * (z.cx - ev.x) + (z.cy - ev.y) * (z.cy - ev.y) + (z.cz - ev.z) * (z.cz - ev.z), z.zone_id LIMIT 1)) END AS zone FROM ev WHERE ev.x IS NOT NULL) SELECT :steam_id AS subject_key, COALESCE(placed.zone, 'unplaced') AS dim, COUNT(*) AS value FROM ev LEFT JOIN placed ON placed.id = ev.id GROUP BY dim",
+		name: "career_zone_deaths", expr: `WITH ev AS (SELECT e.id AS id, e.pos_x AS x, e.pos_y AS y, e.pos_z AS z, m.map AS map FROM events AS e JOIN matches AS m ON m.id = e.match_id WHERE e.kind = 'kill' AND e.victim = :steam_id), placed AS (SELECT ev.id AS id, CASE WHEN NOT EXISTS (SELECT 1 FROM map_zones AS z WHERE z.map = ev.map) THEN 'Whole map' ELSE COALESCE((SELECT z.label FROM map_zones AS z WHERE z.map = ev.map AND EXISTS (SELECT 1 FROM map_zone_planes AS p WHERE p.map = z.map AND p.zone_id = z.zone_id) AND NOT EXISTS (SELECT 1 FROM map_zone_planes AS p WHERE p.map = z.map AND p.zone_id = z.zone_id AND p.nx * ev.x + p.ny * ev.y + p.nz * ev.z > p.d) ORDER BY (z.cx - ev.x) * (z.cx - ev.x) + (z.cy - ev.y) * (z.cy - ev.y) + (z.cz - ev.z) * (z.cz - ev.z), z.zone_id LIMIT 1), (SELECT z.label FROM map_zones AS z WHERE z.map = ev.map ORDER BY (z.cx - ev.x) * (z.cx - ev.x) + (z.cy - ev.y) * (z.cy - ev.y) + (z.cz - ev.z) * (z.cz - ev.z), z.zone_id LIMIT 1)) END AS zone FROM ev WHERE ev.x IS NOT NULL) SELECT :steam_id AS subject_key, ev.map || '|' || COALESCE(placed.zone, 'unplaced') AS dim, COUNT(*) AS value FROM ev LEFT JOIN placed ON placed.id = ev.id GROUP BY dim`,
 		scope: "profile", partition: "zone", format: "int", shortName: "",
 		interpretation: "deaths per player with no zone (all 360 corpus kills have NULL pos_x) — one 'unplaced' row per death-holder",
-		rows:           8, wantValues: []float64{72, 36, 36, 36, 72, 36, 36, 36},
-		wantDims: []string{"unplaced", "unplaced", "unplaced", "unplaced", "unplaced", "unplaced", "unplaced", "unplaced"},
+		rows:           24, wantValues: []float64{24, 24, 24, 12, 12, 12, 12, 12, 12, 12, 12, 12, 24, 24, 24, 12, 12, 12, 12, 12, 12, 12, 12, 12},
+		wantDims: []string{"de_dust2|unplaced", "de_inferno|unplaced", "de_mirage|unplaced", "de_dust2|unplaced", "de_inferno|unplaced", "de_mirage|unplaced", "de_dust2|unplaced", "de_inferno|unplaced", "de_mirage|unplaced", "de_dust2|unplaced", "de_inferno|unplaced", "de_mirage|unplaced", "de_dust2|unplaced", "de_inferno|unplaced", "de_mirage|unplaced", "de_dust2|unplaced", "de_inferno|unplaced", "de_mirage|unplaced", "de_dust2|unplaced", "de_inferno|unplaced", "de_mirage|unplaced", "de_dust2|unplaced", "de_inferno|unplaced", "de_mirage|unplaced"},
 	},
 	{
-		name: "career_zone_kd", expr: `WITH k AS (SELECT dim, SUM(value) AS value FROM metric('match_zone_kills') GROUP BY dim), d AS (SELECT dim, SUM(value) AS value FROM metric('match_zone_deaths') GROUP BY dim), dims AS (SELECT dim FROM k UNION SELECT dim FROM d) SELECT :steam_id AS subject_key, dims.dim AS dim, CASE WHEN COALESCE(k.value, 0) = 0 AND COALESCE(d.value, 0) = 0 THEN NULL ELSE 1.0 * COALESCE(k.value, 0) / MAX(COALESCE(d.value, 0), 1) END AS value FROM dims LEFT JOIN k ON k.dim = dims.dim LEFT JOIN d ON d.dim = dims.dim`,
+		name: "career_zone_kd", expr: `WITH k AS (SELECT dim, SUM(value) AS value FROM metric('career_zone_kills') GROUP BY dim), d AS (SELECT dim, SUM(value) AS value FROM metric('career_zone_deaths') GROUP BY dim), dims AS (SELECT dim FROM k UNION SELECT dim FROM d) SELECT :steam_id AS subject_key, dims.dim AS dim, CASE WHEN COALESCE(k.value, 0) = 0 AND COALESCE(d.value, 0) = 0 THEN NULL ELSE 1.0 * COALESCE(k.value, 0) / MAX(COALESCE(d.value, 0), 1) END AS value FROM dims LEFT JOIN k ON k.dim = dims.dim LEFT JOIN d ON d.dim = dims.dim`,
 		scope: "profile", partition: "zone", format: "float2", shortName: "",
-		interpretation: "corpus: pooled career zone rates per player, dim = zone; every corpus zone kill and death sits in one zone, so kills equal deaths per player and the value is 1",
-		rows:           8, wantAll: 1,
+		interpretation: "corpus: pooled career zone rates per player and map, dim = map|zone; each player's kills and deaths split evenly over the three maps (one match each), so kills equal deaths per row and the value is 1",
+		rows:           24, wantAll: 1,
 	},
 	{
-		name: "career_zone_share", expr: `WITH k AS (SELECT dim, SUM(value) AS value FROM metric('match_zone_kills') GROUP BY dim), d AS (SELECT dim, SUM(value) AS value FROM metric('match_zone_deaths') GROUP BY dim), dims AS (SELECT dim FROM k UNION SELECT dim FROM d), tot AS (SELECT SUM(value) AS t FROM (SELECT value FROM k UNION ALL SELECT value FROM d)) SELECT :steam_id AS subject_key, dims.dim AS dim, CASE WHEN tot.t > 0 THEN 1.0 * (COALESCE(k.value, 0) + COALESCE(d.value, 0)) / tot.t END AS value FROM dims LEFT JOIN k ON k.dim = dims.dim LEFT JOIN d ON d.dim = dims.dim CROSS JOIN tot`,
+		name: "career_zone_share", expr: `WITH k AS (SELECT dim, SUM(value) AS value FROM metric('career_zone_kills') GROUP BY dim), d AS (SELECT dim, SUM(value) AS value FROM metric('career_zone_deaths') GROUP BY dim), dims AS (SELECT dim FROM k UNION SELECT dim FROM d), tot AS (SELECT SUM(value) AS t FROM (SELECT value FROM k UNION ALL SELECT value FROM d)) SELECT :steam_id AS subject_key, dims.dim AS dim, CASE WHEN tot.t > 0 THEN 1.0 * (COALESCE(k.value, 0) + COALESCE(d.value, 0)) / tot.t END AS value FROM dims LEFT JOIN k ON k.dim = dims.dim LEFT JOIN d ON d.dim = dims.dim CROSS JOIN tot`,
 		scope: "profile", partition: "zone", format: "percent", shortName: "",
-		interpretation: "corpus: pooled career zone rates per player, dim = zone; every corpus zone kill and death sits in one zone, so kills equal deaths per player and the value is 1",
-		rows:           8, wantAll: 1,
+		interpretation: "corpus: pooled career zone rates per player and map, dim = map|zone; each player's kills and deaths split evenly over the three maps (one match each), so each row is one map's third of the player's zone events, and the share is 1/3",
+		rows:           24, wantAll: 1.0 / 3,
 	},
 	{
 		name: "match_zone_kills", expr: "WITH ev AS (SELECT e.id AS id, e.attacker AS who, e.apos_x AS x, e.apos_y AS y, e.apos_z AS z, m.map AS map FROM events AS e JOIN matches AS m ON m.id = e.match_id WHERE e.kind = 'kill' AND e.match_id = :match_id AND e.attacker <> '' AND NOT is_bot_key(e.attacker)), placed AS (SELECT ev.id AS id, CASE WHEN NOT EXISTS (SELECT 1 FROM map_zones AS z WHERE z.map = ev.map) THEN 'Whole map' ELSE COALESCE((SELECT z.label FROM map_zones AS z WHERE z.map = ev.map AND EXISTS (SELECT 1 FROM map_zone_planes AS p WHERE p.map = z.map AND p.zone_id = z.zone_id) AND NOT EXISTS (SELECT 1 FROM map_zone_planes AS p WHERE p.map = z.map AND p.zone_id = z.zone_id AND p.nx * ev.x + p.ny * ev.y + p.nz * ev.z > p.d) ORDER BY (z.cx - ev.x) * (z.cx - ev.x) + (z.cy - ev.y) * (z.cy - ev.y) + (z.cz - ev.z) * (z.cz - ev.z), z.zone_id LIMIT 1), (SELECT z.label FROM map_zones AS z WHERE z.map = ev.map ORDER BY (z.cx - ev.x) * (z.cx - ev.x) + (z.cy - ev.y) * (z.cy - ev.y) + (z.cz - ev.z) * (z.cz - ev.z), z.zone_id LIMIT 1)) END AS zone FROM ev WHERE ev.x IS NOT NULL) SELECT ev.who AS subject_key, COALESCE(placed.zone, 'unplaced') AS dim, COUNT(*) AS value FROM ev LEFT JOIN placed ON placed.id = ev.id GROUP BY ev.who, dim",
@@ -2479,9 +2479,9 @@ func TestBuiltinSeedMetrics(t *testing.T) {
 				return
 			}
 			var rows []store.RawMetricRow
-			if strings.Contains(f.expr, ":steam_id") {
-				// The per-match values it reads are stored first, through the production run.
-				storeMatchChain(t, st, f.expr, matchIDs)
+			if strings.Contains(f.expr, ":steam_id") || len(metricRefNames(f.expr)) > 0 {
+				// The per-match and per-player values it reads are stored first, through the production run.
+				storeSteamChain(t, st, f.expr, matchIDs)
 				// A career statement runs once per player: one row each, the eight corpus humans.
 				for i := 1; i <= 8; i++ {
 					rows = append(rows, rawPreviewSteamRows(t, st, f.expr, fmt.Sprintf("7656119800000000%d", i))...)
@@ -2619,6 +2619,44 @@ func storeMatchChain(t *testing.T, st *store.Store, expr string, matchIDs []int6
 			}
 			visit(def.RunExpr)
 			storeMatchMetric(t, st, name, matchIDs)
+		}
+	}
+	visit(expr)
+}
+
+// storeSteamChain is storeMatchChain for a career statement: a reference to a
+// profile-scope metric is stored once per corpus human (its player values), a
+// match-scope one per match, in dependency order. The career zone K/D and share
+// read the profile zone counts this way.
+func storeSteamChain(t *testing.T, st *store.Store, expr string, matchIDs []int64) {
+	t.Helper()
+	seen := map[string]bool{}
+	var visit func(e string)
+	visit = func(e string) {
+		for _, name := range metricRefNames(e) {
+			if seen[name] {
+				continue
+			}
+			seen[name] = true
+			def, err := st.GetMetricByName(name)
+			if err != nil {
+				t.Fatalf("GetMetricByName(%s): %v", name, err)
+			}
+			visit(def.RunExpr)
+			if store.ScopeOfExpr(def.RunExpr) != "profile" {
+				storeMatchMetric(t, st, name, matchIDs)
+				continue
+			}
+			cfg, err := st.GetConfig()
+			if err != nil {
+				t.Fatalf("GetConfig: %v", err)
+			}
+			for i := 1; i <= 8; i++ {
+				steam := fmt.Sprintf("7656119800000000%d", i)
+				if err := RunRaw(t.Context(), st, def.ID, def.Version, cfg.RuleVersion, def.RunExpr, store.RawScope{SteamID: steam}); err != nil {
+					t.Fatalf("RunRaw(%s, steam %s): %v", name, steam, err)
+				}
+			}
 		}
 	}
 	visit(expr)
