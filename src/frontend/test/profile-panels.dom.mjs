@@ -461,12 +461,12 @@ const EXTRA = [
   { metricId: 244, subjectKey: A, dim: '', value: 22, valueKey: '', n: 9 },
   { metricId: 245, subjectKey: A, dim: '', value: 45, valueKey: '', n: 9 },
   { metricId: 159, subjectKey: B, dim: '', value: 99, valueKey: '', n: 9 },
-  { metricId: 290, subjectKey: A, dim: 'a_site', value: 1.5, valueKey: '', n: 4 },
-  { metricId: 290, subjectKey: A, dim: 'mid', value: 0.75, valueKey: '', n: 4 },
-  { metricId: 290, subjectKey: B, dim: 'a_site', value: 3, valueKey: '', n: 4 },
-  { metricId: 291, subjectKey: A, dim: 'a_site', value: 0.25, valueKey: '', n: 4 },
-  { metricId: 291, subjectKey: A, dim: 'mid', value: 0.4, valueKey: '', n: 4 },
-  { metricId: 291, subjectKey: B, dim: 'a_site', value: 0.9, valueKey: '', n: 4 },
+  { metricId: 290, subjectKey: A, dim: 'A Site', value: 1.5, valueKey: '', n: 4 },
+  { metricId: 290, subjectKey: A, dim: 'Mid', value: 0.75, valueKey: '', n: 4 },
+  { metricId: 290, subjectKey: B, dim: 'A Site', value: 3, valueKey: '', n: 4 },
+  { metricId: 291, subjectKey: A, dim: 'A Site', value: 0.25, valueKey: '', n: 4 },
+  { metricId: 291, subjectKey: A, dim: 'Mid', value: 0.4, valueKey: '', n: 4 },
+  { metricId: 291, subjectKey: B, dim: 'A Site', value: 0.9, valueKey: '', n: 4 },
 ];
 
 function script() {

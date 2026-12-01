@@ -391,8 +391,8 @@
           {#each zoneInfo.zones as z (z.name)}
             <tr>
               <td>{z.label || z.name}</td>
-              <td class="num">{zoneText(zoneReads && zoneReads.kd, z.name, 'float2', zoneWho)}</td>
-              <td class="num">{zoneText(zoneReads && zoneReads.share, z.name, 'percent', zoneWho)}</td>
+              <td class="num">{zoneText(zoneReads && zoneReads.kd, z.label || z.name, 'float2', zoneWho)}</td>
+              <td class="num">{zoneText(zoneReads && zoneReads.share, z.label || z.name, 'percent', zoneWho)}</td>
             </tr>
           {/each}
         </tbody>

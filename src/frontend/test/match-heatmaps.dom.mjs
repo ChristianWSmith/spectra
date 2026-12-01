@@ -409,14 +409,14 @@ console.log('G. the zone table renders one row per pack zone, with the selected 
   globalThis.__heat = { ...globalThis.__heat, match: { ...globalThis.__heat.match, map: 'zonefixture' } };
   const ALPHA = '76561198000000001';
   const ZONE_KD = [
-    { subject: ALPHA, dim: 'a_site', value: 1.5 },
-    { subject: ALPHA, dim: 'mid', value: 0.75 },
-    { subject: '76561198000000002', dim: 'a_site', value: 3 },
+    { subject: ALPHA, dim: 'A Site', value: 1.5 },
+    { subject: ALPHA, dim: 'Mid', value: 0.75 },
+    { subject: '76561198000000002', dim: 'A Site', value: 3 },
   ];
   const ZONE_SHARE = [
-    { subject: ALPHA, dim: 'a_site', value: 0.25 },
-    { subject: ALPHA, dim: 'mid', value: 0.4 },
-    { subject: '76561198000000002', dim: 'a_site', value: 0.9 },
+    { subject: ALPHA, dim: 'A Site', value: 0.25 },
+    { subject: ALPHA, dim: 'Mid', value: 0.4 },
+    { subject: '76561198000000002', dim: 'A Site', value: 0.9 },
   ];
   const zoneSpectra = Object.freeze({
     navigate: (h) => navs.push(h),
