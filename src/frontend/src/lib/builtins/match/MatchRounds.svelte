@@ -22,6 +22,7 @@
   import { WinnerCell } from 'spectra/helpers';
   import { readDimUnit, dimPres, fmtMetric, STATE_WORD } from 'spectra/helpers';
   import { ProfileLink } from 'spectra/helpers';
+  import { WeaponCell, loadIconManifest } from 'spectra/helpers';
   import {
   DASH,
   separatorFlags,
@@ -75,6 +76,17 @@
     bomb_drop: S.match.bombDropped,
     bomb_pickup: S.match.bombPickedUp,
   });
+
+  // The icon manifest, loaded once for the view: the kill feed's weapon cells draw the gun icon,
+  // or the name when there is none (null until it loads).
+  let icons = $state(null);
+  $effect(() =>
+    whileCurrent((isCurrent) => {
+      loadIconManifest().then((m) => {
+        if (isCurrent()) icons = m;
+      });
+    }),
+  );
 
   let data = $state(null);
   // Per-round details, keyed by round number: 'loading', {failed: true}, or the loaded detail.
@@ -376,7 +388,7 @@
                           playerCls(k.victim, k.victimName),
                         )}
                       </td>
-                      <td class="mono">{k.weapon || DASH}</td>
+                      <td class="mono"><WeaponCell name={k.weapon} manifest={icons} /></td>
                       <td class="num mono" title={S.match.aliveTitle}>
                         <span class="ct">{d.alive.get(k.tick)?.ct ?? DASH}</span>–<span class="t">{d.alive.get(k.tick)?.t ?? DASH}</span>
                       </td>

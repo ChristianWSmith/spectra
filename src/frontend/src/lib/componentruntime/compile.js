@@ -298,6 +298,7 @@ export const BUILTIN_HELPERS = Object.freeze({
     RetryButton: 'the button a panel shows beside a failed read, to load it again',
     SortTh: 'a sortable table header cell (the view keeps its own sort state)',
     MetricTd: 'a numeric table cell that shows one stored value',
+    WeaponCell: 'a weapon table cell: the gun icon sized to the row (the name as tooltip), or the name as text when there is no icon',
     EmptyTableRow: 'the one row a table shows when it has nothing to list (a state chip, or the text)',
     EmptyNote: 'the line a panel shows where there is nothing to show (its text is the children)',
     ErrorBanner: 'the one error line a panel shows (its text is the children)',

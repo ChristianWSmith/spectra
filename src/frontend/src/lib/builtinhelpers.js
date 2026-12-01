@@ -33,6 +33,7 @@ export { default as WinnerCell } from './components/WinnerCell.svelte';
 export { default as RetryButton } from './components/RetryButton.svelte';
 export { default as SortTh } from './components/SortTh.svelte';
 export { default as MetricTd } from './components/MetricTd.svelte';
+export { default as WeaponCell } from './components/WeaponCell.svelte';
 export { default as EmptyTableRow } from './components/EmptyTableRow.svelte';
 export { default as EmptyNote } from './components/EmptyNote.svelte';
 export { default as ErrorBanner } from './components/ErrorBanner.svelte';

@@ -1,6 +1,7 @@
 <script>
   import { S, fmtMetric, fmtPercent, compareAsc, dimsOf, MetricTd } from 'spectra/helpers';
-  import { splitTable } from 'spectra/helpers';
+  import { splitTable, whileCurrent } from 'spectra/helpers';
+  import { WeaponCell, loadIconManifest } from 'spectra/helpers';
   // Aim and engagements (builtin profile panel, DESIGN 5.12 P8): the aim_* values for
   // the context's player, all time. The view orders, labels and formats the fetched
   // values; it computes nothing. Each value is a card (the stat-grid pattern), with its unit.
@@ -28,6 +29,17 @@
 
   const table = splitTable(() => ({ spectra, steamId, seeds: [...ROWS, ...BY_WEAPON] }));
   const sweep = table.sweep;
+
+  // The icon manifest, loaded once for the view: the weapon cells draw the gun icon, or the name
+  // when there is none (null until it loads).
+  let icons = $state(null);
+  $effect(() =>
+    whileCurrent((isCurrent) => {
+      loadIconManifest().then((m) => {
+        if (isCurrent()) icons = m;
+      });
+    }),
+  );
   const defs = $derived(table.defs);
   const reads = $derived(table.reads);
   const { cellFor } = table;
@@ -74,7 +86,7 @@
         <tbody>
           {#each weapons as w (w)}
             <tr>
-              <td class="mono">{w}</td>
+              <td class="mono"><WeaponCell name={w} manifest={icons} /></td>
               {#each BY_WEAPON as name (name)}
                 <MetricTd pres={cellFor(name, w)} format={cellFormat(name)} chip={sweep.chip(defs.get(name))} />
               {/each}
