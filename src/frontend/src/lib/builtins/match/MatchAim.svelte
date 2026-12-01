@@ -5,6 +5,7 @@
   import { teamBlocks } from 'spectra/helpers';
   import { namesOf, rosterOf, whileCurrent, S, fmtMetric, sideSwitchesOf, isSteam, groupWeapons, weaponTypeLabel } from 'spectra/helpers';
   import { readFrameBase, teamClass, readUnit, readDimUnit, dimPres, cellValue, matchPres, STATE_WORD, MetricTd } from 'spectra/helpers';
+  import { WeaponCell, loadIconManifest } from 'spectra/helpers';
 
   // M11 aim (DESIGN 6.13), in two sub-tabs (CR-090): Encounters, the player aim table (one row per player,
   // grouped by team, with the match-scope aim metrics); and Weapons, the per-weapon table (CR3-070: the old
@@ -123,6 +124,17 @@
       spectra.loadThen(isCurrent, load(matchId), (d) => {
         open = {};
         data = d;
+      });
+    }),
+  );
+
+  // The icon manifest, loaded once for the view: the weapon cells draw the gun icon, or the name
+  // when there is none (null until it loads).
+  let icons = $state(null);
+  $effect(() =>
+    whileCurrent((isCurrent) => {
+      loadIconManifest().then((m) => {
+        if (isCurrent()) icons = m;
       });
     }),
   );
@@ -293,7 +305,7 @@
                     </tr>
                     {#each g.weapons as w (w)}
                       <tr class="weapon-row">
-                        <td class="weapon-cell">{w}</td>
+                        <td class="weapon-cell"><WeaponCell name={w} manifest={icons} /></td>
                         {#each WEAPON_COLUMNS as c (c.metric)}
                           {@const u = data.byWeapon.get(c.metric)}
                           {@const best = isBestWeapon(c.metric, w, p.steam)}
