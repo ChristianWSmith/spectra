@@ -196,3 +196,50 @@ func TestCareerPresenceMatchesMatchRaster(t *testing.T) {
 		t.Errorf("career presence cells differ from the match raster")
 	}
 }
+
+// TestCareerHeatmapKDCombinesKillsAndDeaths seeds one match where the subject
+// (100) kills at (100,100) and dies at (400,400). The career kd raster must be
+// the signed combine of the career kills and deaths rasters (the same
+// combineSignedHeatmaps the match kd kind uses), cell for cell.
+func TestCareerHeatmapKDCombinesKillsAndDeaths(t *testing.T) {
+	st, err := store.Open(filepath.Join(t.TempDir(), "career-kd.db"))
+	if err != nil {
+		t.Fatalf("open store: %v", err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+
+	kill := models.Event{Tick: 10, Round: 1, Kind: models.EventKill, Attacker: "100", Victim: "200",
+		PosX: pf(0), PosY: pf(0), PosZ: pf(0),
+		AttackerPosX: pf(100), AttackerPosY: pf(100), AttackerPosZ: pf(0)}
+	death := models.Event{Tick: 20, Round: 1, Kind: models.EventKill, Attacker: "200", Victim: "100",
+		PosX: pf(400), PosY: pf(400), PosZ: pf(0),
+		AttackerPosX: pf(300), AttackerPosY: pf(300), AttackerPosZ: pf(0)}
+	seedCareerMatch(t, st, "career-kd", []models.Event{kill, death})
+
+	ps := &ProfileService{st: st}
+	none := HeatmapFilter{RoundFrom: -1, RoundTo: -1}
+	kills, err := ps.GetCareerHeatmap("100", "all", "de_test", "all", "kills", none)
+	if err != nil {
+		t.Fatalf("GetCareerHeatmap(kills): %v", err)
+	}
+	deaths, err := ps.GetCareerHeatmap("100", "all", "de_test", "all", "deaths", none)
+	if err != nil {
+		t.Fatalf("GetCareerHeatmap(deaths): %v", err)
+	}
+	kd, err := ps.GetCareerHeatmap("100", "all", "de_test", "all", "kd", none)
+	if err != nil {
+		t.Fatalf("GetCareerHeatmap(kd): %v", err)
+	}
+	if kd.Kind != "kd" {
+		t.Fatalf("kind = %q, want \"kd\"", kd.Kind)
+	}
+	want := combineSignedHeatmaps(kills, deaths)
+	if len(kd.Cells) != len(want.Cells) || kd.MinX != want.MinX || kd.MaxX != want.MaxX {
+		t.Fatalf("kd grid shape/bounds differ from combine(kills, deaths)")
+	}
+	for i := range want.Cells {
+		if kd.Cells[i] != want.Cells[i] {
+			t.Fatalf("cell %d = %v, want combine(kills, deaths) = %v", i, kd.Cells[i], want.Cells[i])
+		}
+	}
+}

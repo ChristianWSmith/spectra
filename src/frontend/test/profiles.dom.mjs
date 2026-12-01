@@ -1080,12 +1080,12 @@ console.log('K. PlayerProfile trend: the picker offers ANY match-scope metric an
   await sleep(160); // mount + getProfile + listMetrics + getCareerTrend
 
   // The metric picker is the shared SuggestInput (a searchable combobox, id profile-trend-metric),
-  // not a native select. Its own text is only a filter; the shown metric is its placeholder while nothing is typed.
+  // not a native select. The shown metric is the box's value; the box's typed text is only a filter.
   const picker = k.querySelector('#profile-trend-metric');
   const pickerField = picker?.closest('.scope-field');
   const pickerOpts = () =>
     [...document.querySelectorAll('#profile-trend-metric-list .sg-opt')].map((b) => b.textContent.trim());
-  const shownMetric = () => (picker && picker.value === '' ? picker.placeholder : undefined);
+  const shownMetric = () => picker?.value;
   check(
     'the trend card offers a searchable metric picker in the scope row',
     !!picker && picker.getAttribute('role') === 'combobox' && !!pickerField && !pickerField.querySelector('select'),
@@ -1095,6 +1095,11 @@ console.log('K. PlayerProfile trend: the picker offers ANY match-scope metric an
     'the metric picker is labelled "Trend metric"',
     picker?.getAttribute('aria-label') === 'Trend metric',
     picker?.getAttribute('aria-label') ?? 'no input',
+  );
+  check(
+    'the empty metric box keeps the metric search hint as its placeholder',
+    picker?.placeholder === 'Search metrics...',
+    picker?.placeholder ?? 'no input',
   );
   check(
     'the mount read went out with the default metric NAME',
@@ -1113,7 +1118,7 @@ console.log('K. PlayerProfile trend: the picker offers ANY match-scope metric an
       JSON.stringify(opts),
     );
     check('a profile-scope metric is never offered on the trend card', !opts.includes('Career K/D'), JSON.stringify(opts));
-    check('the picker shows the default metric ADR', shownMetric() === 'ADR', shownMetric());
+    check('the picker box shows the default metric ADR as its value', shownMetric() === 'ADR', shownMetric());
   }
   if (picker) {
     // Typing narrows the list (a filter over the labels), then a click on the option picks the metric.
@@ -1122,8 +1127,8 @@ console.log('K. PlayerProfile trend: the picker offers ANY match-scope metric an
     check('typing filters the picker list to the matching metric', JSON.stringify(pickerOpts()) === JSON.stringify(['HS%']), JSON.stringify(pickerOpts()));
     click(document.querySelector('#profile-trend-metric-list .sg-opt'));
     await sleep(80);
-    check('picking a metric keeps it shown in the picker', shownMetric() === 'HS%', shownMetric());
-    check('the picker text clears after a pick', picker.value === '', picker.value);
+    check('picking a metric shows it as the picker box value', shownMetric() === 'HS%', shownMetric());
+    check('the typed filter is dropped after a pick (the box shows the label, not "hs")', picker.value === 'HS%', picker.value);
     check(
       'the series read goes out with the metric NAME (hs_pct — never the title)',
       trendCalls.some(([, m]) => m === 'match_hs_pct'),

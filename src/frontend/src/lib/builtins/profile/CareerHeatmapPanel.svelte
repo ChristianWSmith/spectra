@@ -10,11 +10,11 @@
   const steamId = $derived(context.steamId);
 
   // The kinds the career raster's Go entry point takes: presence (the pooled sidecar positions, the
-  // match side's presence kind) and the three event kinds, then the grenade throw and detonation kinds
-  // from the shared registry (lib/heatkinds.js, pinned to Go's grenadeHeatmapKinds). kd stays out: it
-  // needs backend work.
+  // match side's presence kind), the three event kinds, and kd (the signed kills-minus-deaths raster
+  // the career path combines), then the grenade throw and detonation kinds from the shared registry
+  // (lib/heatkinds.js, pinned to Go's grenadeHeatmapKinds).
   const KIND_GROUPS = [
-    { label: S.heatmaps.kindOverview, kinds: ['presence', 'kills', 'deaths', 'damage'] },
+    { label: S.heatmaps.kindOverview, kinds: ['presence', 'kills', 'deaths', 'damage', 'kd'] },
     { label: S.heatmaps.kindGrenadeThrown, kinds: HEAT_GRENADE_THROW_KINDS },
     { label: S.heatmaps.kindGrenadeDetonation, kinds: HEAT_GRENADE_DET_KINDS },
   ];

@@ -535,7 +535,8 @@ check('one clutch row (the won one)', clutchRows.length === 1, String(clutchRows
     pies.every((f) => !!f.querySelector('svg.clutch-pie-svg[role="img"] .pie-slice.team-a') && !!f.querySelector('svg .pie-slice.team-b')) &&
     /Alpha: 3, Bravo: 1/.test(pies[0]?.querySelector('svg')?.getAttribute('aria-label') || ''),
     pies.map((f) => f.querySelector('svg')?.getAttribute('aria-label')).join(' / '));
-  // T13: the win rate is concentric team-coloured rings in an 8rem svg; Alpha (0.75) is the winner, so its ring is the outer one.
+  // T13: the win rate is concentric team-coloured rings in an 8rem svg. The base fixture's rounds carry no winner,
+  // so there is no match winner and the outer ring falls back to the higher rate: Alpha (0.75), team-a, outer.
   {
     const rateSvg = clutchSec?.querySelector('figure.clutch-rate svg.clutch-pie-svg');
     const fills = [...(rateSvg?.querySelectorAll('circle.ring-fill') || [])];
@@ -613,6 +614,35 @@ check(
   String(clutchRows[0].querySelectorAll('button').length),
 );
 
+// T13 owner ruling: the OUTER ring is the team that WON THE MATCH (most counted round wins), not the higher rate.
+// Alpha (ct) has the higher rate (0.75) but Bravo (t) wins 2-1 here, so Bravo (team-b) takes the outer ring.
+// A tied score has no match winner and falls back to the higher rate (Alpha outer).
+console.log('B2. clutch win rate rings: the outer ring is the match winner (round score), rate fallback on a tie');
+{
+  const ringsFor = async (rounds) => {
+    const root = await render({ ...base, rounds });
+    const svg = sections(root, 'Clutches')[0]?.querySelector('figure.clutch-rate svg.clutch-pie-svg');
+    const fills = [...(svg?.querySelectorAll('circle.ring-fill') || [])];
+    return { fills, outer: fills.find((c) => c.dataset.ring === 'outer'), inner: fills.find((c) => c.dataset.ring === 'inner') };
+  };
+  const decided = await ringsFor([
+    { number: 6, winner: 't', startTick: 9040, endTick: 10000 },
+    { number: 7, winner: 't', startTick: 10000, endTick: 10960 },
+    { number: 8, winner: 'ct', startTick: 10960, endTick: 11000 },
+  ]);
+  check('match won 2-1 by t: Bravo (team-b, 0.2) is the OUTER ring despite Alpha having the higher rate',
+    decided.fills.length === 2 && !!decided.outer?.classList.contains('team-b') && !!decided.inner?.classList.contains('team-a') &&
+      Math.abs(parseFloat(decided.outer.getAttribute('stroke-dasharray')) / (2 * Math.PI * 42) - 0.2) < 0.01 &&
+      Math.abs(parseFloat(decided.inner.getAttribute('stroke-dasharray')) / (2 * Math.PI * 26) - 0.75) < 0.01,
+    decided.fills.map((c) => c.outerHTML).join(' '));
+  const tied = await ringsFor([
+    { number: 6, winner: 'ct', startTick: 9040, endTick: 10000 },
+    { number: 7, winner: 't', startTick: 10000, endTick: 10960 },
+  ]);
+  check('tied score (1-1): no match winner, so the higher rate (Alpha, team-a) is outer',
+    tied.fills.length === 2 && !!tied.outer?.classList.contains('team-a'),
+    tied.fills.map((c) => c.outerHTML).join(' '));
+}
 console.log('C. only lost clutches + default toggles → explicit empty state');
 document.body.removeChild(root);
 const root2 = await render({ ...base, clutches: [base.clutches[0]] });

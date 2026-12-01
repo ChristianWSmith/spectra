@@ -3,7 +3,8 @@
   // labels, and Clear all right after them. The optional metric picker (`metrics`,
   // `metric`, `onmetric`) sits first in the row when the host passes its options (the Trend).
   // The picker is the shared SuggestInput (the same searchable box as the player search):
-  // free text only filters, and only a pick from its list calls `onmetric` with a real metric name.
+  // the box shows the shown metric's label, typing only filters, and only a pick from its list
+  // calls `onmetric` with a real metric name.
   // The controls hold no state of their own: the scope is the URL's (the
   // surface parses it), and every change goes back through `onchange` with a
   // normalized scope, which the surface writes to the route. Defaults are
@@ -32,7 +33,7 @@
 
   // The metric picker's own text (a filter over the list, never the metric itself).
   let metricQuery = $state('');
-  // The shown metric's label: the picker's placeholder while nothing is typed, so the current pick stays visible.
+  // The shown metric's label: the picker's displayed value while nothing is typed.
   const metricLabel = $derived(metrics?.find((m) => m.name === metric)?.label ?? '');
 
   const mapOptions = $derived([...new Set([...mapNames, ...(scope.map === 'all' ? [] : [scope.map])])]);
@@ -78,7 +79,8 @@
         <SuggestInput
           id="profile-trend-metric"
           ariaLabel={S.profiles.trendMetricAria}
-          placeholder={metricLabel || S.profiles.trendMetricHint}
+          placeholder={S.profiles.trendMetricHint}
+          display={metricLabel}
           items={metrics}
           text={(m) => m.label}
           align="start"
