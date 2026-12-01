@@ -1079,35 +1079,51 @@ console.log('K. PlayerProfile trend: the picker offers ANY match-scope metric an
   mount(profileMod.default, { target: k, props: { steamId: '76561198000000001', nav: () => {} } });
   await sleep(160); // mount + getProfile + listMetrics + getCareerTrend
 
-  // The metric dropdown sits in the scope row (labelled "Trend metric"), not a search input.
-  const metricSelect = () =>
-    [...k.querySelectorAll('.scope-field')]
-      .find((f) => f.textContent.includes('Trend metric'))
-      ?.querySelector('select');
-  const input = metricSelect();
-  check('the trend card offers a metric dropdown in the scope row', !!input, 'no Trend metric select');
+  // The metric picker is the shared SuggestInput (a searchable combobox, id profile-trend-metric),
+  // not a native select. Its own text is only a filter; the shown metric prints beside it.
+  const picker = k.querySelector('#profile-trend-metric');
+  const pickerField = picker?.closest('.scope-field');
+  const pickerOpts = () =>
+    [...document.querySelectorAll('#profile-trend-metric-list .sg-opt')].map((b) => b.textContent.trim());
+  const shownMetric = () => pickerField?.querySelector('.scope-current')?.textContent.trim();
+  check(
+    'the trend card offers a searchable metric picker in the scope row',
+    !!picker && picker.getAttribute('role') === 'combobox' && !!pickerField && !pickerField.querySelector('select'),
+    picker ? `role=${picker.getAttribute('role')}` : 'no #profile-trend-metric input',
+  );
+  check(
+    'the metric picker is labelled "Trend metric"',
+    picker?.getAttribute('aria-label') === 'Trend metric',
+    picker?.getAttribute('aria-label') ?? 'no input',
+  );
   check(
     'the mount read went out with the default metric NAME',
     trendCalls.some(([sid, m]) => sid === '76561198000000001' && m === 'match_adr'),
     JSON.stringify(trendCalls),
   );
 
-  // The options are the match-scope metrics in metricorder sequence (a profile-scope metric never).
+  // Focusing the picker opens its list: the match-scope metrics in metricorder sequence (a profile-scope metric never).
+  if (picker) focus(picker);
+  await sleep(40);
   {
-    const opts = [...(input?.querySelectorAll('option') ?? [])].map((o) => o.textContent.trim());
+    const opts = pickerOpts();
     check(
-      'the dropdown lists the match-scope metrics in metricorder sequence (absent pref => default)',
+      'the picker lists the match-scope metrics in metricorder sequence (absent pref => default)',
       JSON.stringify(opts) === JSON.stringify(['ADR', 'KAST%', 'HS%']),
       JSON.stringify(opts),
     );
     check('a profile-scope metric is never offered on the trend card', !opts.includes('Career K/D'), JSON.stringify(opts));
-    check('the dropdown shows the default metric ADR', input?.value === 'match_adr', input?.value);
+    check('the picker shows the default metric ADR', shownMetric() === 'ADR', shownMetric());
   }
-  if (input) {
-    input.value = 'match_hs_pct';
-    input.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
+  if (picker) {
+    // Typing narrows the list (a filter over the labels), then a click on the option picks the metric.
+    type(picker, 'hs');
+    await sleep(40);
+    check('typing filters the picker list to the matching metric', JSON.stringify(pickerOpts()) === JSON.stringify(['HS%']), JSON.stringify(pickerOpts()));
+    click(document.querySelector('#profile-trend-metric-list .sg-opt'));
     await sleep(80);
-    check('picking a metric keeps it shown in the dropdown', metricSelect()?.value === 'match_hs_pct', metricSelect()?.value);
+    check('picking a metric keeps it shown in the picker', shownMetric() === 'HS%', shownMetric());
+    check('the picker text clears after a pick', picker.value === '', picker.value);
     check(
       'the series read goes out with the metric NAME (hs_pct — never the title)',
       trendCalls.some(([, m]) => m === 'match_hs_pct'),

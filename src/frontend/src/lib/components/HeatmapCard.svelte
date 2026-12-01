@@ -30,8 +30,8 @@
   //                 (the Profile Positioning card has no player picker, so it passes its player)
   //   zoneOverlay   true: the zones are drawn on the radar coloured by K/D (red below
   //                 break-even, green above) and no zone table is shown (the Match
-  //                 Heatmaps panel, T27/T28). false: the zone table (the Profile card,
-  //                 until its own ticket T52 moves it)
+  //                 Heatmaps panel, T27/T28; the Profile card too, T52). false: the
+  //                 zone table (no host uses it now)
   //   loaded        the host's match read has landed (the pack note waits for it)
   //   generate      (kind, filter) => grid promise
   //   onRegion      (bbox, value, source, filter) => void, optional
@@ -41,6 +41,11 @@
   //                 career raster passes only the kinds its Go entry point takes)
   //   defaultKind   the kind a card starts on when it has no record
   //   blockedHint   non-empty: Generate is disabled and this text says why
+  //   extraControls a snippet rendered as the first field of the control group (the
+  //                 Profile Positioning map select, T53); absent on the Match card
+  //   reserveRadar  true: with no map shown, an empty radar frame keeps the radar's
+  //                 final size (its aspect), so the layout does not jump when a map
+  //                 is picked (the Profile Positioning card, T54)
   let {
     spectra,
     map = '',
@@ -61,6 +66,8 @@
     kindGroups = KIND_GROUPS,
     defaultKind = 'presence',
     blockedHint = '',
+    extraControls = null,
+    reserveRadar = false,
   } = $props();
 
   // View-local controls AND the generated raster restore per registry key (the
@@ -464,6 +471,9 @@
       <h2>{S.match.heatmapsHeading}</h2>
       <div class="toolbar heat-controls">
         <div class="heat-row">
+      {#if extraControls}
+        {@render extraControls()}
+      {/if}
       <div class="heat-field">
         <label class="field-label" for="heat-kind">{S.heatmaps.kindLabel}</label>
         <select class="input" id="heat-kind" bind:value={kind}>
@@ -601,6 +611,9 @@
       {zoneMark}
       onCanvas={onHeatCanvas}
     />
+    {:else if reserveRadar}
+      <!-- T54: the radar's final frame, empty until a map is picked (same width cap and aspect). -->
+      <div class="heat-canvas-wrap heat-radar-reserve" style="aspect-ratio: {heatAspect}" aria-hidden="true"></div>
     {/if}
 
     <p class="heat-hint muted">

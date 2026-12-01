@@ -1,10 +1,10 @@
 <script>
-  import { groupBy, sideBySteam, S, EChart, chartToken } from 'spectra/helpers';
+  import { groupBy, sideBySteam, S, EChart, chartToken, teamKeyAt, openRoundsTab } from 'spectra/helpers';
   // Utility per-round bars, one card per measure: `measure` is 'damage' (utility
   // damage) or 'blind' (blind time). One bar per team per round, its colour the
   // team (yellow or magenta, owner ruling R5); no pattern overlay. The card hides when the
   // filtered throws have nothing to draw. The bars are an EChart over every round of the
-  // match, so the round strip under the charts (Utility.svelte) shares their round axis.
+  // match, so the round ribbon under each chart shares their round axis.
   import {
     fmtMs,
     roundIndexLabel,
@@ -74,13 +74,28 @@
     return [...m.entries()].sort((a, b) => a[0] - b[0]);
   });
 
-  // Every round of the match, in order: the round strip's axis. A round with no throws in the
+  // Every round of the match, in order: the round ribbon's axis. A round with no throws in the
   // filter keeps its slot with empty bars.
   const roundNumbers = $derived.by(() => {
     const set = new Set(rounds.map((r) => r.number));
     for (const [round] of groups) set.add(round);
     return [...set].sort((a, b) => a - b);
   });
+
+  // The round ribbon under the chart (the Economy curve's pattern, EconCurve's strip): one button
+  // per round on the chart's own category axis, tinted by the TEAM that won the round (team-a when
+  // the team that finished CT won it). No money-based symbols. A click opens the round.
+  const ribbon = $derived.by(() => {
+    const n = roundNumbers.length;
+    return roundNumbers.map((round, i) => {
+      const winner = rbn.get(round)?.winner || '';
+      const key = winner === 'ct' || winner === 't' ? teamKeyAt(winner, i, n, sideSwitches) : '';
+      const team = key === 'ct' ? 'team-a' : key === 't' ? 'team-b' : '';
+      return { round, label: roundLabel(round), team };
+    });
+  });
+
+  const openRound = (round) => openRoundsTab(spectra, context.matchId, round);
 
   const bars = $derived.by(() => {
     const per = groups.map(([round, list]) => {
@@ -156,15 +171,17 @@
       captionHidden={true}
       height={110}
     />
-    <div class="util-legend">
-      <span>
-        <span class="util-dot {clsCT}"></span>{names.ct}{#if MEASURE === 'damage'}
-          <span class="chip badge-computed">{S.utility.badgeComputed}</span>{:else}
-          <span class="chip badge-inferred" title={S.utility.titleComputedBlind}>
-            {S.utility.badgeInferred}
-          </span>{/if}
-      </span>
-      <span><span class="util-dot {clsT}"></span>{names.t}</span>
+    <div class="util-ribbon" aria-label={S.economy.stripLabel}>
+      {#each ribbon as c (c.round)}
+        <button
+          class="util-ribbon-cell {c.team}"
+          title={S.economy.cellRound + c.label}
+          aria-label={S.economy.openRoundAria + c.label}
+          onclick={() => openRound(c.round)}
+        >
+          <span class="util-ribbon-num">{c.label}</span>
+        </button>
+      {/each}
     </div>
   </div>
 {/if}

@@ -449,6 +449,7 @@ console.log('G. the zone table renders one row per pack zone, with the selected 
   const hint = 'Choose a player to see their zone K/D and share.';
 
   check('T27: the Match zone table is gone (no .heat-zone-table, zones are on the radar)', rowsOf().length === 0 && !zoneTarget.querySelector('.heat-zone-table'), JSON.stringify(rowsOf()));
+  check('T53: the Match card has no Profile map select (#prof-pos-map) and no reserved radar frame', !zoneTarget.querySelector('#prof-pos-map') && !zoneTarget.querySelector('.heat-radar-reserve'), zoneTarget.innerHTML.length + '');
   check('T28: no player selected: the pick-a-player hint is shown', hintText().includes(hint), hintText());
   const playerSel = zoneTarget.querySelector('#heat-player');
   playerSel.value = ALPHA;

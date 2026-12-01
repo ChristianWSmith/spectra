@@ -1,13 +1,16 @@
 <script>
   // ProfileScope: the Profile's scope controls row (DESIGN 5.2), the applied filters as plain
-  // labels, and Clear all right after them. The optional metric dropdown (`metrics`,
+  // labels, and Clear all right after them. The optional metric picker (`metrics`,
   // `metric`, `onmetric`) sits first in the row when the host passes its options (the Trend).
+  // The picker is the shared SuggestInput (the same searchable box as the player search):
+  // free text only filters, and only a pick from its list calls `onmetric` with a real metric name.
   // The controls hold no state of their own: the scope is the URL's (the
   // surface parses it), and every change goes back through `onchange` with a
   // normalized scope, which the surface writes to the route. Defaults are
   // never written: profileScopeQuery omits them.
   import { onMount } from 'svelte';
   import Chip from './Chip.svelte';
+  import SuggestInput from './SuggestInput.svelte';
   import { listMapNames } from '../services.js';
   import { PROFILE_SCOPE_DEFAULTS, parseProfileScope, profileScopeQuery, profileScopeChips } from '../profilescope.js';
   import * as S from '../strings/index.js';
@@ -26,6 +29,11 @@
       .then((names) => (mapNames = names || []))
       .catch(() => (mapNames = []));
   });
+
+  // The metric picker's own text (a filter over the list, never the metric itself).
+  let metricQuery = $state('');
+  // The shown metric's label, printed under the picker so the current pick stays visible.
+  const metricLabel = $derived(metrics?.find((m) => m.name === metric)?.label ?? '');
 
   const mapOptions = $derived([...new Set([...mapNames, ...(scope.map === 'all' ? [] : [scope.map])])]);
   const windowOptions = $derived(
@@ -65,14 +73,23 @@
 <div class="scope">
   <div class="scope-row" role="group" aria-label={S.profiles.scopeControlsAria}>
     {#if metrics}
-      <label class="scope-field">
+      <div class="scope-field">
         <span class="scope-name">{S.profiles.trendMetricAria}</span>
-        <select value={metric} onchange={(e) => onmetric(e.currentTarget.value)}>
-          {#each metrics as m (m.name)}
-            <option value={m.name}>{m.label}</option>
-          {/each}
-        </select>
-      </label>
+        <SuggestInput
+          id="profile-trend-metric"
+          ariaLabel={S.profiles.trendMetricAria}
+          placeholder={S.profiles.trendMetricHint}
+          items={metrics}
+          text={(m) => m.label}
+          align="start"
+          bind:value={metricQuery}
+          onselect={(m) => {
+            metricQuery = '';
+            onmetric(m.name);
+          }}
+        />
+        <span class="scope-current">{metricLabel}</span>
+      </div>
     {/if}
     <label class="scope-field">
       <span class="scope-name">{S.profiles.scopeLabelWindow}</span>
@@ -146,5 +163,8 @@
   .scope-name {
     text-transform: uppercase;
     opacity: 0.7;
+  }
+  .scope-current {
+    color: var(--muted);
   }
 </style>

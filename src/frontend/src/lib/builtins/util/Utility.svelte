@@ -1,5 +1,5 @@
 <script>
-  import { SQL_ROSTER, SQL_TEAMS, SQL_ROUND_SPANS, roundsOf, rosterOf, namesOf, loadForMatch, openRoundsTab, RoundStrip, S } from 'spectra/helpers';
+  import { SQL_ROSTER, SQL_TEAMS, SQL_ROUND_SPANS, roundsOf, rosterOf, namesOf, loadForMatch, S } from 'spectra/helpers';
   const SQL_UTIL =
     'SELECT seq, tick, throw_tick, round, thrower, thrower_name, kind, throw_x, throw_y, det_x, det_y, ' +
     'damage, flash_ms, affected, site, trajectory_ref FROM utility_events WHERE match_id = :match_id ORDER BY seq ASC';
@@ -139,16 +139,6 @@
           names: view.names,
           sideSwitches: view.sideSwitches,
         }}
-      />
-      <!-- The round strip under the two charts: the same round axis the Economy curve's strip
-           gives, a click opens the round (openRoundsTab, as the Economy curve does). -->
-      <RoundStrip
-        rounds={view.rounds}
-        matchId={context.matchId}
-        teamAbove={view.names.ct}
-        teamBelow={view.names.t}
-        sideSwitches={view.sideSwitches}
-        onselect={(round) => openRoundsTab(spectra, context.matchId, round)}
       />
     </div>
   {/if}
