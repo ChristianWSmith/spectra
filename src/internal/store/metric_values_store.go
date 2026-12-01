@@ -692,6 +692,9 @@ func (s *Store) GetMetricValuesForMatch(matchID int64, metricIDs []int64) ([]mod
 	if matchID <= 0 {
 		return nil, errors.New("a match id is required")
 	}
+	if err := s.gateValueRead(ValueReadRequest{Grain: GrainMatch, MatchID: matchID, MetricIDs: metricIDs}); err != nil {
+		return nil, fmt.Errorf("couldn't load the match metric values: %w", err)
+	}
 	cfg, err := s.GetConfig()
 	if err != nil {
 		return nil, fmt.Errorf("couldn't load the match metric values: %w", err)
@@ -726,6 +729,9 @@ func (s *Store) GetMetricValuesForRound(matchID, round int64, metricIDs []int64)
 	if round <= 0 {
 		return nil, errors.New("a round number is required")
 	}
+	if err := s.gateValueRead(ValueReadRequest{Grain: GrainRound, MatchID: matchID, Round: round, MetricIDs: metricIDs}); err != nil {
+		return nil, fmt.Errorf("couldn't load the round metric values: %w", err)
+	}
 	cfg, err := s.GetConfig()
 	if err != nil {
 		return nil, fmt.Errorf("couldn't load the round metric values: %w", err)
@@ -757,6 +763,9 @@ func (s *Store) GetMetricValuesForRound(matchID, round int64, metricIDs []int64)
 // metricIDs narrows the read (empty = every metric). Same honesty rule
 // as the match read: a player with no stored row has NO row.
 func (s *Store) GetMetricValuesForPlayer(steamID string, metricIDs []int64) ([]models.MetricValue, error) {
+	if err := s.gateValueRead(ValueReadRequest{Grain: GrainPlayer, SteamID: steamID, MetricIDs: metricIDs}); err != nil {
+		return nil, fmt.Errorf("couldn't load the player metric values: %w", err)
+	}
 	cfg, err := s.GetConfig()
 	if err != nil {
 		return nil, fmt.Errorf("couldn't load the player metric values: %w", err)
@@ -853,6 +862,9 @@ func (s *Store) seriesMetricFor(seedName string) (seriesMetric, bool, error) {
 // the same contract GetTrend has always documented (this is the profile
 // read reachable from a bare /player/<id> URL).
 func (s *Store) GetPlayerMetricSeries(steamID string, metricIDs []int64) ([]models.MetricSeriesPoint, error) {
+	if err := s.gateValueRead(ValueReadRequest{Grain: GrainSeries, SteamID: scrub(steamID), MetricIDs: metricIDs}); err != nil {
+		return nil, fmt.Errorf("couldn't load the metric series: %w", err)
+	}
 	cfg, err := s.GetConfig()
 	if err != nil {
 		return nil, fmt.Errorf("couldn't load the metric series: %w", err)

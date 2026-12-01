@@ -53,6 +53,10 @@ var childTables = []string{
 // capped at one open connection (single-writer design).
 type Store struct {
 	db *sql.DB
+	// gate is the read gate the metrics package installs (SetValueReadGate):
+	// every metric value read calls it first, so a missing or behind unit is
+	// computed before its rows are served. nil = no gate, rows as stored.
+	gate ValueReadGate
 }
 
 // Open opens (creating the parent directory if needed) the SQLite database

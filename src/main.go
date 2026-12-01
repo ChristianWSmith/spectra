@@ -32,6 +32,7 @@ import (
 	"github.com/ChristianWSmith/spectra/internal/extract"
 	"github.com/ChristianWSmith/spectra/internal/library"
 	"github.com/ChristianWSmith/spectra/internal/mappack"
+	"github.com/ChristianWSmith/spectra/internal/metrics"
 	"github.com/ChristianWSmith/spectra/internal/models"
 	"github.com/ChristianWSmith/spectra/internal/report"
 	"github.com/ChristianWSmith/spectra/internal/sidecar"
@@ -153,6 +154,9 @@ func main() {
 		log.Fatal(err)
 	}
 	defer func() { _ = st.Close() }()
+	// The metric value read gate: a read computes what it asks for that is
+	// missing or behind (metrics.InstallReadGate, LAZY-METRICS-PLAN.md phase 1).
+	metrics.InstallReadGate(st)
 
 	svc := &AppService{kvs: kvs}
 
@@ -358,6 +362,9 @@ func runImport(path string) {
 		log.Fatal(err)
 	}
 	defer func() { _ = st.Close() }()
+	// The metric value read gate: a read computes what it asks for that is
+	// missing or behind (metrics.InstallReadGate, LAZY-METRICS-PLAN.md phase 1).
+	metrics.InstallReadGate(st)
 
 	// Same prefs as the GUI, loaded straight (no window, no service
 	// registration): the headless import honors copy_on_import and

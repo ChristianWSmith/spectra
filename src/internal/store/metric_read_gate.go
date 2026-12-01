@@ -1,0 +1,90 @@
+package store
+
+import "fmt"
+
+// The read gate seam (LAZY-METRICS-PLAN.md, phase 1). A metric value read
+// serves fresh rows only, but a missing or behind unit must be computed
+// first. The compute lives in the metrics package (it runs RunRaw, which
+// needs *Store), and metrics imports store, so store cannot call it
+// directly. Instead store holds a gate function that metrics installs
+// (metrics.InstallReadGate). Every fresh-value read in this package calls
+// the gate before its query, so the store-internal callers (GetTrend, the
+// profile and weapon reads, the query helpers) and the report and service
+// callers all read through the same gate.
+
+// ValueReadGrain is the grain a value read asked for.
+type ValueReadGrain int
+
+const (
+	// GrainMatch is GetMetricValuesForMatch: one match, the match-shaped metrics.
+	GrainMatch ValueReadGrain = iota + 1
+	// GrainRound is GetMetricValuesForRound: one round, the round-shaped metrics.
+	GrainRound
+	// GrainPlayer is GetMetricValuesForPlayer: one player's career bucket, or
+	// the whole bucket when SteamID is "".
+	GrainPlayer
+	// GrainSeries is GetPlayerMetricSeries: one player's per-match rows.
+	GrainSeries
+)
+
+// ValueReadRequest describes one value read to the gate. Its fields are the
+// same binds the read itself runs with, so the gate computes the units the
+// read will then serve.
+type ValueReadRequest struct {
+	Grain     ValueReadGrain
+	MatchID   int64
+	Round     int64
+	SteamID   string
+	MetricIDs []int64
+}
+
+// ValueReadGate computes what a value read needs before it serves rows. It
+// returns an error when a needed compute fails, naming the metric.
+type ValueReadGate func(req ValueReadRequest) error
+
+// SetValueReadGate installs the read gate. It is set once, before the store
+// serves reads (the metrics package does it at startup).
+func (s *Store) SetValueReadGate(g ValueReadGate) { s.gate = g }
+
+// gateValueRead runs the installed gate, if any.
+func (s *Store) gateValueRead(req ValueReadRequest) error {
+	if s.gate == nil {
+		return nil
+	}
+	return s.gate(req)
+}
+
+// IsReadyMatch reports whether a match is ready (its facts are extracted).
+// The read gate computes match units only for ready matches, as the sweep does.
+func (s *Store) IsReadyMatch(matchID int64) (bool, error) {
+	var n int
+	if err := s.db.QueryRow(`SELECT COUNT(*) FROM matches WHERE id = ? AND status = 'ready'`, matchID).Scan(&n); err != nil {
+		return false, fmt.Errorf("couldn't read the match: %w", err)
+	}
+	return n > 0, nil
+}
+
+// ReadyMatchIDsForPlayer lists the ready matches a human player appears in,
+// ascending. A bot id yields none.
+func (s *Store) ReadyMatchIDsForPlayer(steamID string) ([]int64, error) {
+	rows, err := s.db.Query(`SELECT DISTINCT p.match_id FROM players p
+		JOIN matches m ON m.id = p.match_id
+		WHERE p.steam_id = ? AND p.is_bot = 0 AND m.status = 'ready'
+		ORDER BY p.match_id`, steamID)
+	if err != nil {
+		return nil, fmt.Errorf("couldn't list the player's matches: %w", err)
+	}
+	defer rows.Close()
+	var out []int64
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, fmt.Errorf("couldn't list the player's matches: %w", err)
+		}
+		out = append(out, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("couldn't list the player's matches: %w", err)
+	}
+	return out, nil
+}
