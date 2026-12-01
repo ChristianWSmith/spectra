@@ -1237,11 +1237,10 @@ root = await mountPanel({ source: panels.OVERVIEW_SOURCE, context: MATCH, props:
 check('overview: no team comparison table and no observations block',
   !root.querySelector('.match-summary-teams') && !root.querySelector('.match-summary-observations') && !text(root).includes('Team comparison') && !text(root).includes('Observations'),
   text(root).slice(0, 160));
-// The team bombs block: the stored plants and defuses per team, in the team's name (the block is a list, not a table).
-const bombLines = [...root.querySelectorAll('.match-team-bomb-list li')].map((li) => text(li));
-check('overview: the team bombs block lists the stored plants and defuses per team (CT, then T)',
-  text(root.querySelector('.match-team-bombs .match-summary-head')) === 'Bombs' && JSON.stringify(bombLines) === JSON.stringify(['Plants Alpha Squad 1 team_Charlie 2', 'Defuses Alpha Squad 1 team_Charlie 0']) && root.querySelectorAll('.match-team-bombs table').length === 0,
-  JSON.stringify(bombLines));
+// The Bombs panel is removed from the Overview: no bombs block and no Bombs heading.
+check('overview: no Bombs panel or heading (removed)',
+  !root.querySelector('.match-team-bombs') && !root.querySelector('.match-team-bomb-list') && !text(root).includes('Bombs'),
+  text(root).slice(0, 160));
 check('overview: the top-player cards remain under the Top players heading',
   text(root.querySelector('.match-summary-head')) === 'Top players' && root.querySelectorAll('.match-summary-card').length > 0);
 // R-Z: a top-player card shows the stored value and a bar, not the z-score. Each bar is a share (0 to 100%) of the lobby's largest value.
