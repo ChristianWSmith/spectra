@@ -2,7 +2,7 @@
   import { openReplay, matchPath, matchTab, entryLoopSpan, openRow, CONTROL_SELECTOR, whileCurrent, S } from 'spectra/helpers';
   import { sideSwitchesOf } from 'spectra/helpers';
   import { EmptyNote } from 'spectra/helpers';
-  import { roundSideClassOf, teamClass, namesOf, rosterOf } from 'spectra/helpers';
+  import { roundSideClassOf, teamClass, sideClassOf, namesOf, rosterOf } from 'spectra/helpers';
   import {
     SQL_ROSTER,
     SQL_TEAMS,
@@ -18,13 +18,14 @@
     fmtDuration,
     roundOf,
   } from 'spectra/helpers';
-  import { WinnerCell, winnerTeamKey } from 'spectra/helpers';
+  import { WinnerCell } from 'spectra/helpers';
   import { readDimUnit, dimPres, fmtMetric, STATE_WORD } from 'spectra/helpers';
   import { ProfileLink } from 'spectra/helpers';
   import {
   DASH,
   separatorFlags,
   roundWinnerName,
+  roundWinnerTeam,
   roundClock,
   entryLoopAround,
   roundsByNumber,
@@ -259,7 +260,7 @@
   }
   // The winning team's final side (its team colour), '' when the round cannot place it.
   function winnerTeam(d, r) {
-    return winnerTeamKey(d.rounds, d.switches, r.number, r.winner) || '';
+    return roundWinnerTeam(d.rounds, d.switches, r.number, r.winner);
   }
 
   // The replay at the round's start, its span looped, back to this tab.
@@ -288,7 +289,7 @@
   // The side a chat speaker held this round (team chat tags it); '' when unknown.
   function sideOfSpeaker(n, c) {
     const k = playerRoundCls(n, c.steamId, c.name);
-    return k === 'side-ct' ? 'ct' : k === 'side-t' ? 't' : '';
+    return k === sideClassOf('ct') ? 'ct' : k === sideClassOf('t') ? 't' : '';
   }
 </script>
 

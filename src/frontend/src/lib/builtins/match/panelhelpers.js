@@ -7,6 +7,11 @@
 export { fmtBytes, fmtDate, fmtDuration };
 // The team colour class of a team by its final side (lib/teams.js teamClass).
 export { teamClass } from '../../helperdefs.js';
+// teamNameOf is a side's team name: teams.ct for ct, teams.t for t, else the fallback (a panel's
+// own no-side label, such as the roster's "other" or a dash).
+export function teamNameOf(teams, side, fallback) {
+  return side === 'ct' ? teams.ct : side === 't' ? teams.t : fallback;
+}
 
 // The read-only SQL the panels run is defined once, in helperdefs.js.
 export { SQL_ROSTER, SQL_TEAMS } from '../../helperdefs.js';
@@ -60,11 +65,12 @@ export const STATE_WORD = {
 };
 
 // A metric read for this match: its state and each player's value.
-export async function readUnit(spectra, name) {
+// A partitioned read (readDimUnit) keys its values by keyOf(row) instead of the subject.
+export async function readUnit(spectra, name, keyOf = (r) => r.subject) {
   const m = (await spectra.readMetrics([name])).get(name);
   const map = new Map();
-  for (const r of m.rows) map.set(r.subject, r.value);
-  return { state: m.state, error: m.error || '', doc: m.doc || '', map };
+  for (const r of m.rows) map.set(keyOf(r), r.value);
+  return { state: m.state, error: m.error || '', doc: m.doc || '', rows: m.rows, map };
 }
 
 // matchPres is one subject's cell presentation (metricstate.js metricPresentation):
@@ -94,11 +100,8 @@ export function cellValue(u, key) {
 // readDimUnit is one metric read for this match, partitioned by a dim (the weapon, the
 // opponent): the read's rows keyed by subject and dim. A partitioned read is one
 // metric(), so its rows come back whole; the view orders and labels them.
-export async function readDimUnit(spectra, name) {
-  const m = (await spectra.readMetrics([name])).get(name);
-  const map = new Map();
-  for (const r of m.rows) map.set(dimKey(r.subject, r.dim), r.value);
-  return { state: m.state, error: m.error || '', doc: m.doc || '', rows: m.rows, map };
+export function readDimUnit(spectra, name) {
+  return readUnit(spectra, name, (r) => dimKey(r.subject, r.dim));
 }
 
 // zoneForMap narrows a career zone read to one map. The career zone rows are partitioned by

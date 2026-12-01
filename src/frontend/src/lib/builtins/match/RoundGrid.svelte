@@ -1,4 +1,5 @@
 <script>
+  import { teamNameOf } from 'spectra/helpers';
   import { ProfileLink, namesOf, rosterOf, whileCurrent, S, fmtMetric, sideSwitchesOf, isSteam } from 'spectra/helpers';
   import { readFrameBase, readDimUnit, dimPres, teamClass, STATE_WORD, DASH } from 'spectra/helpers';
   import { openReplay, matchPath, entryLoopSpan, openRow, SQL_ROUNDS, roundOf, fill } from 'spectra/helpers';
@@ -129,7 +130,7 @@
     });
   }
 
-  const teamName = (side) => (side === 'ct' ? data.teams.ct : side === 't' ? data.teams.t : DASH);
+  const teamName = (side) => teamNameOf(data.teams, side, DASH);
 </script>
 
 <div class="round-grid-view">
