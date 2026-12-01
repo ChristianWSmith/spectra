@@ -360,6 +360,7 @@ svelteCompile(tokenSelectSrc, 'TokenSelect.svelte', join(dir, 'tokenselect.js'))
 const buildDlgSrc = readFileSync('src/lib/components/PluginBuildDialog.svelte', 'utf8')
   .replace("from './Dialog.svelte'", "from './dialog.js'")
   .replace("from './TokenSelect.svelte'", "from './tokenselect.js'")
+  .replace("from './ErrorBanner.svelte'", "from './components/ErrorBanner.js'")
   .replace("from '../services.js'", `from '${fileURL('src/lib/services.js')}'`)
   .replace("from '../save.js'", `from '${fileURL('src/lib/save.js')}'`)
   .replace("from '../strings/index.js'", `from '${fileURL('src/lib/strings/index.js')}'`);

@@ -1,6 +1,6 @@
 <script>
   import { DASH } from '../helperdefs.js';
-  import { stepActive, onListKey, scrollActive } from '../listnav.js';
+  import { stepActive, onListKey, scrollActive, popOpensAbove } from '../listnav.js';
   // Player selector for the Reports target panel — the native <select>
   // ("rep-player") replacement, styled to MatchPicker: the trigger shows
   // the current selection, the popover lists players the way the app
@@ -16,6 +16,7 @@
   import { careerRows, onMetricDone } from '../services.js';
   import { metricPresentation, metricStateTitle } from '../metricstate.js';
   import * as S from '../strings/index.js'; // chrome copy (strings-audit Check B)
+  import Popover from './Popover.svelte';
 
   // players: ProfileSummary rows (ProfileService.ListPlayers) — steamId,
   // name, matches, lastSeen (neither a career count nor ADR: the Go DTO
@@ -34,9 +35,6 @@
   // in its title instead of the raw column behind it.
   // onerror (optional) receives a failed career read; the picker keeps its empty stats.
   let { players = [], stats = {}, seeds = new Map(), states = new Map(), value = '', onselect = () => {}, id = '', onerror = () => {} } = $props();
-
-  // The list's height budget: below this much room under the trigger, it opens above.
-  const POP_ROOM = 340;
 
   let open = $state(false);
   let query = $state('');
@@ -174,11 +172,7 @@
   );
 
   function openPop() {
-    const r = triggerEl?.getBoundingClientRect();
-    if (r) {
-      const below = window.innerHeight - r.bottom;
-      above = below < POP_ROOM && r.top > below;
-    }
+    above = popOpensAbove(triggerEl);
     open = true;
     query = '';
     const at = filtered.findIndex((p) => p.steamId === value);
@@ -213,28 +207,15 @@
     onListKey(e, { move, pick: () => pick(activeIdx) });
   }
 
-  // Close when the pointer lands outside the picker.
-  $effect(() => {
-    if (!open) return;
-    const onDown = (e) => {
-      if (root && !root.contains(e.target)) close(false);
-    };
-    document.addEventListener('pointerdown', onDown, true);
-    return () => document.removeEventListener('pointerdown', onDown, true);
-  });
-
-  // Esc closes from wherever focus is — document-level, MatchPicker's shape.
-  $effect(() => {
-    if (!open) return;
-    const onKey = (e) => {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        close(true);
-      }
-    };
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
-  });
+  // Popover owns the two dismissal listeners (outside pointerdown and Escape, which
+  // closes from wherever focus is). Focus stays here: a keyboard dismissal returns focus
+  // to the trigger, a pointer dismissal leaves it where the click put it.
+  function closeOnEscape() {
+    close(true);
+  }
+  function closeOnOutside() {
+    close(false);
+  }
 
   // Keep the highlighted row in view (DOM-only, no state loop).
   $effect(() => {
@@ -270,7 +251,7 @@
     <span class="pp-caret" aria-hidden="true"><span class="codicon {open ? 'codicon-chevron-up' : 'codicon-chevron-down'}"></span></span>
   </button>
 
-  {#if open}
+  <Popover {open} anchor={root} onClose={closeOnEscape} onOutside={closeOnOutside}>
     <div class="pp-pop" class:up={above}>
       <input
         class="input pp-search"
@@ -353,7 +334,7 @@
         <span class="num">{filtered.length}/{players.length}</span>
       </div>
     </div>
-  {/if}
+  </Popover>
 </div>
 
 <style>

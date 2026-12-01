@@ -1,4 +1,5 @@
 <script>
+  import DataTable from '../components/DataTable.svelte';
   import { fillHeight } from '../fillheight.js';
   import { expandable } from '../expandable.svelte.js';
   const editorPanel = expandable();
@@ -1471,52 +1472,50 @@
           {previewAdhoc ? S.builder.noGroups : S.builder.noStoredValues}
         </p>
       {:else}
-        <div class="table-scroll">
-          <table class="data-table">
-            <thead>
-              <tr>
-                <SortTh
-                  label={S.builder.colGroup}
-                  active={previewSortKey === 'group'}
-                  desc={previewSortDesc}
-                  onclick={() => togglePreviewSort('group')}
-                />
-                <SortTh
-                  label={S.builder.colLabel}
-                  active={previewSortKey === 'label'}
-                  desc={previewSortDesc}
-                  onclick={() => togglePreviewSort('label')}
-                />
-                <SortTh
-                  label={S.builder.colValue}
-                  cls="num"
-                  active={previewSortKey === 'value'}
-                  desc={previewSortDesc}
-                  onclick={() => togglePreviewSort('value')}
-                />
+        <DataTable>
+          {#snippet thead()}
+            <tr>
+              <SortTh
+                label={S.builder.colGroup}
+                active={previewSortKey === 'group'}
+                desc={previewSortDesc}
+                onclick={() => togglePreviewSort('group')}
+              />
+              <SortTh
+                label={S.builder.colLabel}
+                active={previewSortKey === 'label'}
+                desc={previewSortDesc}
+                onclick={() => togglePreviewSort('label')}
+              />
+              <SortTh
+                label={S.builder.colValue}
+                cls="num"
+                active={previewSortKey === 'value'}
+                desc={previewSortDesc}
+                onclick={() => togglePreviewSort('value')}
+              />
+            </tr>
+          {/snippet}
+          {#snippet tbody()}
+            {#each sortedPreviewRows as r, i (i)}
+              <tr
+                class:bld-missing={r.value == null}
+                class:bld-egroup={!r.group}
+                title={r.value == null ? S.builder.noDataBehind : ''}
+              >
+                <td class="mono">{r.group || '—'}</td>
+                <td>
+                  <!-- A player grouping carries the Steam id in r.group
+                       (ProfileLink's own isSteam guard makes that a
+                       link); every other grouping — side, weapon, … —
+                       stays plain text. -->
+                  <ProfileLink steam={r.group} name={r.label || '—'} {nav} />
+                </td>
+                <td class="num">{fmtMetric(r.value, previewFormat, r.valueKey, () => r.label)}</td>
               </tr>
-            </thead>
-            <tbody>
-              {#each sortedPreviewRows as r, i (i)}
-                <tr
-                  class:bld-missing={r.value == null}
-                  class:bld-egroup={!r.group}
-                  title={r.value == null ? S.builder.noDataBehind : ''}
-                >
-                  <td class="mono">{r.group || '—'}</td>
-                  <td>
-                    <!-- A player grouping carries the Steam id in r.group
-                         (ProfileLink's own isSteam guard makes that a
-                         link); every other grouping — side, weapon, … —
-                         stays plain text. -->
-                    <ProfileLink steam={r.group} name={r.label || '—'} {nav} />
-                  </td>
-                  <td class="num">{fmtMetric(r.value, previewFormat, r.valueKey, () => r.label)}</td>
-                </tr>
-              {/each}
-            </tbody>
-          </table>
-        </div>
+            {/each}
+          {/snippet}
+        </DataTable>
       {/if}
     {:else}
       <p class="muted" role="status">

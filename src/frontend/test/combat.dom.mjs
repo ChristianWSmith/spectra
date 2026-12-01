@@ -431,7 +431,7 @@ const kindTrigA = kindTriggerOf(eng);
 check(
   'kind filter is a dropdown: "Kind" field label over a trigger, no toggle buttons left',
   !!kindHostA &&
-    kindHostA.querySelector('.field-label')?.textContent.trim() === 'Kind' &&
+    kindTrigA.closest('.comb-field')?.querySelector('.field-label')?.textContent.trim() === 'Kind' &&
     !!kindTrigA &&
     eng.querySelectorAll('.comb-kind').length === 0,
   kindHostA

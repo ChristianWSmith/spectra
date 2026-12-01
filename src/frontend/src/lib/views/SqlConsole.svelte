@@ -1,4 +1,5 @@
 <script>
+  import DataTable from '../components/DataTable.svelte';
   import { fillHeight } from '../fillheight.js';
   import * as S from '../strings/index.js';
   import SourceEditor from '../components/SourceEditor.svelte';
@@ -636,26 +637,24 @@
         {#if result.rows.length === 0}
         <p class="muted" role="status">0 rows.</p>
       {:else}
-        <div class="table-scroll sql-results">
-          <table class="data-table">
-            <thead>
+        <DataTable wrapClass="sql-results">
+          {#snippet thead()}
+            <tr>
+              {#each result.columns as c (c)}
+                <th scope="col" title={c}>{c}</th>
+              {/each}
+            </tr>
+          {/snippet}
+          {#snippet tbody()}
+            {#each pageRows as row, ri ((resultPage - 1) * RESULT_PAGE + ri)}
               <tr>
-                {#each result.columns as c (c)}
-                  <th scope="col" title={c}>{c}</th>
+                {#each row as v, ci (ci)}
+                  <td class={cellClass(v)} title={cellTitle(v)}>{cellText(v)}</td>
                 {/each}
               </tr>
-            </thead>
-            <tbody>
-              {#each pageRows as row, ri ((resultPage - 1) * RESULT_PAGE + ri)}
-                <tr>
-                  {#each row as v, ci (ci)}
-                    <td class={cellClass(v)} title={cellTitle(v)}>{cellText(v)}</td>
-                  {/each}
-                </tr>
-              {/each}
-            </tbody>
-          </table>
-        </div>
+            {/each}
+          {/snippet}
+        </DataTable>
         <!-- Pager footer — hidden while one page holds every row: the
              range is ABSOLUTE over the returned rows (the muted left
              slot), Prev/Next park right and each disables at its own

@@ -1,4 +1,5 @@
 <script>
+  import DataTable from '../components/DataTable.svelte';
   import { nextSort } from '../sortstate.js';
   import * as S from '../strings/index.js';
   // Profiles: the sidebar's player directory — every player in the
@@ -332,57 +333,55 @@ import { plural } from '../fmt.js';
         <p class="muted">{S.profiles.tryDifferentName}</p>
       </div>
     {:else}
-      <div class="table-scroll">
-        <table class="data-table">
-          <thead>
-            <tr>
-              <SortTh label={S.profiles.thPlayer} active={sortKey === 'name'} {desc} onclick={() => toggleSort('name')} />
-              <SortTh label={S.profiles.thAdr} cls="num" active={sortKey === 'adr'} {desc} onclick={() => toggleSort('adr')} />
-              <SortTh
-                label={S.profiles.thLastImport}
-                title={LAST_IMPORT_TITLE}
-                active={sortKey === 'lastSeen'}
-                {desc}
-                onclick={() => toggleSort('lastSeen')}
-              />
+      <DataTable>
+        {#snippet thead()}
+          <tr>
+            <SortTh label={S.profiles.thPlayer} active={sortKey === 'name'} {desc} onclick={() => toggleSort('name')} />
+            <SortTh label={S.profiles.thAdr} cls="num" active={sortKey === 'adr'} {desc} onclick={() => toggleSort('adr')} />
+            <SortTh
+              label={S.profiles.thLastImport}
+              title={LAST_IMPORT_TITLE}
+              active={sortKey === 'lastSeen'}
+              {desc}
+              onclick={() => toggleSort('lastSeen')}
+            />
+          </tr>
+        {/snippet}
+        {#snippet tbody()}
+          {#each sorted as p (p.steamId)}
+            {@const pres = adrPres(p)}
+            <tr
+              class:clickable={isSteam(p.steamId)}
+              title={isSteam(p.steamId) ? `Open ${p.name || p.steamId}’s profile` : p.steamId}
+              {...(isSteam(p.steamId) ? openRow(() => openProfile(nav, p.steamId)) : {})}
+              tabindex={isSteam(p.steamId) ? 0 : undefined}
+            >
+              <td>
+                <span class="pf-name">{p.name || '—'}</span>
+                <span class="muted mono pf-steam">{p.steamId}</span>
+              </td>
+              <!-- The stored `career_adr` metric row, through the one
+                   state machine: fresh → the value, no fresh row → '—',
+                   otherwise the state chip (never a fabricated 0). -->
+              <td class="num" title={adrTitle(pres)}>
+                {#if pres.kind === 'value'}
+                  {fmtMetric(pres.value, adrMetric ? adrMetric.format : 'float1')}
+                {:else if pres.kind === 'nodata'}
+                  —
+                {:else}
+                  <StatusChip
+                    status={pres.state}
+                    title={adrTitle(pres)}
+                    progress={metricProgressFrac(adrProgress, adrMetric ? adrMetric.id : undefined)}
+                    stage={metricProgressStage(adrProgress, adrMetric ? adrMetric.id : undefined)}
+                  />
+                {/if}
+              </td>
+              <td>{fmtLastSeen(p)}</td>
             </tr>
-          </thead>
-          <tbody>
-            {#each sorted as p (p.steamId)}
-              {@const pres = adrPres(p)}
-              <tr
-                class:clickable={isSteam(p.steamId)}
-                title={isSteam(p.steamId) ? `Open ${p.name || p.steamId}’s profile` : p.steamId}
-                {...(isSteam(p.steamId) ? openRow(() => openProfile(nav, p.steamId)) : {})}
-                tabindex={isSteam(p.steamId) ? 0 : undefined}
-              >
-                <td>
-                  <span class="pf-name">{p.name || '—'}</span>
-                  <span class="muted mono pf-steam">{p.steamId}</span>
-                </td>
-                <!-- The stored `career_adr` metric row, through the one
-                     state machine: fresh → the value, no fresh row → '—',
-                     otherwise the state chip (never a fabricated 0). -->
-                <td class="num" title={adrTitle(pres)}>
-                  {#if pres.kind === 'value'}
-                    {fmtMetric(pres.value, adrMetric ? adrMetric.format : 'float1')}
-                  {:else if pres.kind === 'nodata'}
-                    —
-                  {:else}
-                    <StatusChip
-                      status={pres.state}
-                      title={adrTitle(pres)}
-                      progress={metricProgressFrac(adrProgress, adrMetric ? adrMetric.id : undefined)}
-                      stage={metricProgressStage(adrProgress, adrMetric ? adrMetric.id : undefined)}
-                    />
-                  {/if}
-                </td>
-                <td>{fmtLastSeen(p)}</td>
-              </tr>
-            {/each}
-          </tbody>
-        </table>
-      </div>
+          {/each}
+        {/snippet}
+      </DataTable>
     {/if}
   </LoadBox>
 </div>

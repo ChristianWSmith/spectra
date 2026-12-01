@@ -50,6 +50,8 @@ export { default as ProfileLink } from './components/ProfileLink.svelte';
 export { default as ProfileBasis } from './components/ProfileBasis.svelte';
 export { default as ProfileScope } from './components/ProfileScope.svelte';
 export { default as Popover } from './components/Popover.svelte';
+export { default as KindFilter } from './components/KindFilter.svelte';
+export { default as DataTable } from './components/DataTable.svelte';
 export { default as HeatmapLayer } from './components/HeatmapLayer.svelte';
 export { default as EChart } from './components/EChart.svelte';
 export { default as RoundStrip } from './components/RoundStrip.svelte';
