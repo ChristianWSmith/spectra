@@ -9,8 +9,8 @@
   // each player threw, what each one achieved, and the utility value each one still held at death. Every
   // number is a stored metric; this panel only orders, groups, formats and labels them. Best marks are an
   // ordering fact: the highest stored value per metric row, or the lowest where the row is lower-is-better
-  // (the unused-at-death rows, DESIGN 4.7; the waste columns are match item totals, CR3-050, and the per-death
-  // values sit beside them). The team footer shows the stored team values (ADR, utility damage per round, and the team's grenade counts) only.
+  // (the unused-at-death totals, DESIGN 4.7; the waste rows are match item totals, CR3-050). The team footer
+  // shows the stored team values (ADR and the team's grenade counts) only.
   let { spectra, context, back = '' } = $props();
 
   const THROWN = [
@@ -27,7 +27,6 @@
     { metric: 'match_enemy_blind_time_per_flash', label: S.utility.sumBlindTimePerFlash, format: 'float2' },
     { metric: 'match_blind_kills', label: S.utility.sumBlindKills, format: 'int' },
     { metric: 'match_flash_assists', label: S.utility.sumFlashAssists, format: 'int' },
-    { metric: 'match_utility_damage_per_round', label: S.utility.sumUtilDmgPerRound, format: 'float1' },
     { metric: 'match_he_damage_per_he', label: S.utility.sumHeDmgPerHe, format: 'float1' },
     { metric: 'match_util_dmg', label: S.utility.sumUtilDmgDealt, format: 'int' },
     { metric: 'match_util_flash_ms', label: S.utility.sumBlindTimeMs, format: 'int' },
@@ -40,17 +39,10 @@
     { metric: 'match_unused_incendiary_total', label: S.utility.sumUnusedIncendiary, format: 'currency' },
     { metric: 'match_unused_decoy_total', label: S.utility.sumUnusedDecoy, format: 'currency' },
     { metric: 'match_unused_utility_total', label: S.utility.sumUnusedUtility, format: 'currency' },
-    { metric: 'match_unused_smoke_at_death', label: S.utility.sumUnusedSmokePerDeath, format: 'currency' },
-    { metric: 'match_unused_he_at_death', label: S.utility.sumUnusedHePerDeath, format: 'currency' },
-    { metric: 'match_unused_molotov_at_death', label: S.utility.sumUnusedMolotovPerDeath, format: 'currency' },
-    { metric: 'match_unused_incendiary_at_death', label: S.utility.sumUnusedIncendiaryPerDeath, format: 'currency' },
-    { metric: 'match_unused_decoy_at_death', label: S.utility.sumUnusedDecoyPerDeath, format: 'currency' },
-    { metric: 'match_unused_utility_at_death', label: S.utility.sumUnusedUtilityPerDeath, format: 'currency' },
   ];
   // The team footer: the stored team values, one per team block (keyed by the team's final side).
   const TEAM_ROWS = [
     { metric: 'team_adr', label: S.utility.sumTeamAdr, format: 'float1' },
-    { metric: 'team_utility_damage_per_round', label: S.utility.sumTeamUtilDmgPerRound, format: 'float1' },
     { metric: 'team_flashes', label: S.utility.sumTeamFlashes, format: 'int' },
     { metric: 'team_flash_time', label: S.utility.sumTeamFlashTime, format: 'int' },
     { metric: 'team_flash_assists', label: S.utility.sumTeamFlashAssists, format: 'int' },

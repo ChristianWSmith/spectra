@@ -981,10 +981,8 @@ const groupHeads = [...root.querySelectorAll('tbody tr.group-head th')].map((th)
 check('the metric groups in order: Thrown, Effect and Waste at death', JSON.stringify(groupHeads) === JSON.stringify(['Thrown', 'Effect', 'Waste at death']), groupHeads.join('|'));
 const UTIL_COLS = ['Flashes thrown', 'Smokes thrown', 'HE thrown', 'Molotovs and incendiaries thrown', 'Decoys thrown', 'Grenades thrown',
   'Flash success rate %', 'Enemies blinded per flash', 'Enemy blind time per flash (s)', 'Blind kills', 'Flash assists',
-  'Utility damage per round', 'HE damage per HE', 'Utility damage dealt', 'Blind time (ms)', 'Times flashed', 'Unused smoke at death', 'Unused HE at death', 'Unused molotov at death',
-  'Unused incendiary at death', 'Unused decoy at death', 'Unused utility at death',
-  'Unused smoke value per death', 'Unused HE value per death', 'Unused molotov value per death', 'Unused incendiary value per death',
-  'Unused decoy value per death', 'Unused utility value per death'];
+  'HE damage per HE', 'Utility damage dealt', 'Blind time (ms)', 'Times flashed', 'Unused smoke at death', 'Unused HE at death', 'Unused molotov at death',
+  'Unused incendiary at death', 'Unused decoy at death', 'Unused utility at death'];
 // Each metric row: its label in the first cell, then one cell per player column.
 const metricRows = [...root.querySelectorAll('tbody tr:not(.group-head)')];
 const metricLabels = metricRows.map((tr) => text(tr.children[0]));
@@ -998,19 +996,19 @@ check('Alpha: the thrown counts are the stored counts',
   cellOf('Alpha', 'Flashes thrown') === '5' && cellOf('Alpha', 'Smokes thrown') === '4' && cellOf('Alpha', 'Molotovs and incendiaries thrown') === '2',
   JSON.stringify(cellOf('Alpha', 'Flashes thrown')));
 check('Alpha: the effect values are formatted by their kind',
-  cellOf('Alpha', 'Flash success rate %') === '60%' && cellOf('Alpha', 'Enemies blinded per flash') === '1.40' && cellOf('Alpha', 'Utility damage per round') === '12.5',
+  cellOf('Alpha', 'Flash success rate %') === '60%' && cellOf('Alpha', 'Enemies blinded per flash') === '1.40',
   cellOf('Alpha', 'Flash success rate %'));
 check('Alpha: the unused value is a currency value', cellOf('Alpha', 'Unused utility at death') === fmt.fmtMetric(350, 'currency'), cellOf('Alpha', 'Unused utility at death'));
 check('Echo: a missing stored value is a dash', cellOf('Echo', 'Flash success rate %') === '—' && cellOf('Echo', 'Unused smoke at death') === '—',
   cellOf('Echo', 'Flash success rate %'));
-check('the per-death unused smoke: Alpha 25, Charlie 0 (a stored zero is a value); a missing one is a dash',
-  cellOf('Alpha', 'Unused smoke value per death') === fmt.fmtMetric(25, 'currency') && cellOf('Charlie', 'Unused smoke value per death') === fmt.fmtMetric(0, 'currency') && cellOf('Echo', 'Unused smoke value per death') === '—',
-  cellOf('Alpha', 'Unused smoke value per death'));
-// The team footer: the stored team ADR and utility damage per round, one value per team block (no side: blank).
+check('the per-death unused rows are removed: no "value per death" row in the table',
+  metricLabels.every((l) => !/value per death$/.test(l)),
+  metricLabels.filter((l) => /value per death$/.test(l)).join('|'));
+// The team footer: the stored team ADR and grenade counts, one value per team block (no side: blank).
 const footRows = [...root.querySelectorAll('tfoot tr')].map((tr) => [...tr.children].map((td) => text(td)));
-check('the team footer: the stored team ADR, utility damage per round and grenade counts under each team block (CT 3 players, T 2, no side blank)',
+check('the team footer: the stored team ADR and grenade counts under each team block (CT 3 players, T 2, no side blank)',
   JSON.stringify(footRows) === JSON.stringify([
-    ['Team ADR', '80.5', '60.0', ''], ['Team utility damage per round', '16.0', '8.0', ''],
+    ['Team ADR', '80.5', '60.0', ''],
     ['Team flashes', '11', '3', ''], ['Team flash time (ms)', '950', '420', ''], ['Team flash assists', '2', '1', ''],
     ['Team HE thrown', '4', '2', ''], ['Team smokes thrown', '9', '2', ''],
     ['Team molotovs and incendiaries thrown', '2', '1', ''], ['Team decoys thrown', '2', '1', ''],
