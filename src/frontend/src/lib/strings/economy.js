@@ -19,7 +19,6 @@ export const economy = {
   panelOverview: 'Economy overview',
   cardFullBuyLabel: 'Full buy',
   cardBuyWinKind: 'Win %',
-  cardBuyDetail: 'rounds {rounds} · avg equip {equip}',
   cardBuyDoc: "Formula: that team's round win rate for the buy class (dim = class), addressed per team over the joined sources — a percent. A dash where no team value is stored for the class.",
   cardVerdictOf: '{won} of {rounds} rounds in that role',
   cardFavoriteWinLabel: 'Favorite win rate',
