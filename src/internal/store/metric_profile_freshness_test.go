@@ -16,8 +16,8 @@ import (
 // player on the capped damage basis, fed by match_side_dmg.
 var profileRewrittenNames = []string{
 	"career_adr", "career_clutch_win_rate", "career_clutches", "career_kast", "career_matches",
-	"career_mvps", "career_opener_wins", "career_opening_rate", "career_openings", "career_trade_rate",
-	"career_map_adr", "career_map_kd", "career_map_matches", "career_map_win_pct", "career_map_wins", "career_side_adr", "career_side_kast", "career_side_kd",
+	"career_opener_wins", "career_opening_rate", "career_openings", "career_trade_rate",
+	"career_map_adr", "career_map_kd", "career_map_matches", "career_map_win_pct", "career_side_adr", "career_side_kast", "career_side_kd",
 	"career_side_rounds", "career_side_win_pct", "career_weapon_damage", "career_weapon_headshots", "career_weapon_kills", "career_win_pct",
 }
 
