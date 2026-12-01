@@ -12,14 +12,11 @@ export const profilePanels = {
   diffTitle: 'Round win rate with minus without, in percentage points',
   diffUnit: 'pts',
   noTeammates: 'No teammates yet.',
-  matchupsHeading: 'Matchups',
-  // The Combat tab's Duels sub-tab, which holds the Matchups panel (CR-130).
-  duelsLabel: 'Duels',
+  opponentsHeading: 'Opponents',
   thOpponent: 'Opponent',
   thMatchupKd: 'Matchup K/D',
-  // The opponents table is capped at the top rows by matches faced (WeaponsPanel's TOP).
+  noOpponents: 'No opponents yet.',
   loadMoreRows: 'Load {n} more',
-  noMatchups: 'No opponents yet.',
   recordsHeading: 'Records',
   openRecordMatch: 'Open match {id}',
   recordMatchTitle: 'The match that sets this record',
@@ -58,11 +55,6 @@ export const profilePanels = {
   thUtilityValue: 'Value',
   utilityEffectGroup: 'Effect',
   utilityMistakesGroup: 'Mistakes',
-  // P3 style (DESIGN 5.7): the frequencies per round and the shares of a stated total.
-  styleHeading: 'Style',
-  styleFrequencyGroup: 'Frequencies',
-  styleShareGroup: 'Shares',
-  styleRoundsGroup: 'Conversion and assists',
   // P6 economy (DESIGN 5.10): the round win rate by buy class, in the class order pistol, eco, force, full.
   economyHeading: 'Round results by buy class',
   thEconClass: 'Buy class',

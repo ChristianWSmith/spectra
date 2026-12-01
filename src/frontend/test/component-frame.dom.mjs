@@ -62,7 +62,7 @@ process.on('unhandledRejection', (e) => {
 });
 dom.virtualConsole?.on?.('jsdomError', (e) => escaped.push('jsdom: ' + e.message));
 
-const dir = join('node_modules', '.cache', 'spectra-dom-tests', 'component-frame');
+const dir = join('.dom-cache', 'component-frame');
 mkdirSync(dir, { recursive: true });
 // The frame and everything it reaches are copied by closure (test/copy-closure.mjs), so a new
 // import in the app is copied with no edit here. Three modules stay stubs: the compile client is

@@ -25,6 +25,7 @@
         'career_avg_util_damage',
         'career_utility_damage_per_round',
         'career_he_damage_per_he',
+        'career_utility_enabled_kill_share',
       ],
     },
     {

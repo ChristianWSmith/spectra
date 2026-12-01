@@ -110,7 +110,7 @@ process.on('unhandledRejection', (e) => {
   console.error('REJECTION: ' + (e && e.stack ? e.stack : e));
 });
 
-const dir = join('node_modules', '.cache', 'spectra-dom-tests', 'econ-tables');
+const dir = join('.dom-cache', 'econ-tables');
 const LIB = 'src/lib';
 
 // --- The self-contained mirror of src/lib ----------------------------------
@@ -790,10 +790,12 @@ const headerTexts = (table) =>
 // column (W3a), so the column index matters — the Rounds table's
 // per-side Class cell is gone entirely (RoundDetail/CompareRounds keep
 // the shared .cmp-class palette).
+// The side chip (CT/T) sits BEFORE the WinnerCell team chip, so the team
+// chip is the cell's last .chip, not its first.
 const winnerChips = (table, winnerCol) =>
   rowsOf(table)
     .filter((tr) => !tr.classList.contains('econ-why-row'))
-    .map((tr) => tr.querySelector(`td:nth-child(${winnerCol}) .chip`));
+    .map((tr) => [...tr.querySelectorAll(`td:nth-child(${winnerCol}) .chip`)].at(-1));
 const splitRows = (table) =>
   rowsOf(table).filter((tr) => tr.classList.contains('split-before'));
 // Round number of a round row (its first .econ-rd button, else the RD

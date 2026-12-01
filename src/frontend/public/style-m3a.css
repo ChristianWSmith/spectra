@@ -794,7 +794,8 @@
 /* --- Heatmaps ------------------------------------------------------------- */
 
 /* .view already lays the root out; heat keeps its own tighter gap (the
-   1400px cap does not bite — the canvas is capped at 860px itself). */
+   1400px cap does not bite — the canvas is capped by the view height
+   only, see .heat-canvas-wrap). */
 .heat-view {
   gap: 14px;
 }
@@ -851,6 +852,13 @@
   gap: 3px;
 }
 
+/* T30: the zones checkbox sits to the LEFT of its label, on one line. */
+.heat-check {
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+}
+
 /* W17 (owner, 2026-11-16): Generate keeps its fixed width — it is a
    floating cluster member now (below), and the busy label needs the
    room. */
@@ -879,9 +887,27 @@
   right: 12px;
   bottom: 10px;
   display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+  z-index: 1;
+}
+
+/* T32: the buttons ride one row under the "controls changed" note. */
+.heat-float-row {
+  display: flex;
   align-items: center;
   gap: 8px;
-  z-index: 1;
+}
+
+/* T32: the note sits above the Generate button, on the opaque card surface so it reads over the radar. */
+.heat-stale-float {
+  margin: 0;
+  padding: 4px 8px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  text-align: right;
 }
 
 /* The Save member stays opaque over any radar art (the shared .btn
@@ -977,7 +1003,7 @@
   border: 1px solid var(--border);
   border-radius: var(--radius);
   overflow: hidden;
-  max-width: min(860px, calc((100vh - 330px) * var(--heat-aspect, 1)));
+  max-width: calc((100vh - 330px) * var(--heat-aspect, 1));
   width: 100%;
 }
 

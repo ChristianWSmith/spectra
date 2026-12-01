@@ -281,7 +281,7 @@ bindings.handlers.SetConfig = (c) => setConfigImpl(c);
 bindings.handlers.RecomputeAll = () => ({ submitted: 3, skipped: 1, total: 4 });
 
 // --- Compile Settings + its components ---------------------------------
-const dir = join('node_modules', '.cache', 'spectra-dom-tests', 'settings');
+const dir = join('.dom-cache', 'settings');
 // The modules the view reaches are copied by closure (test/copy-closure.mjs); the rewrites below
 // name the copies beside this bundle.
 copyClosure({

@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# Run one heavy test command at a time across every worktree on this machine.
+#
+# Usage: scripts/heavy-test <command> [args...]
+#   scripts/heavy-test go test ./internal/store/ -run '^TestName$' -count=1
+#   scripts/heavy-test node test/profiles.dom.mjs
+#
+# All worktrees share one lock file (under XDG_RUNTIME_DIR, or /tmp), so parallel
+# agents queue instead of loading the machine at once. Override the path with
+# SPECTRA_TEST_LOCK if you need an isolated lock.
+set -euo pipefail
+
+if [ "$#" -eq 0 ]; then
+	echo "usage: scripts/heavy-test <command> [args...]" >&2
+	exit 2
+fi
+
+lock="${SPECTRA_TEST_LOCK:-${XDG_RUNTIME_DIR:-/tmp}/spectra-heavy-test.lock}"
+
+# --timeout bounds the wait for the lock, not the command. A queued run that waits
+# an hour fails loudly rather than hanging forever.
+exec flock --timeout 3600 "$lock" "$@"

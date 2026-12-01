@@ -64,7 +64,7 @@ process.on('unhandledRejection', (e) => {
 });
 
 // --- build: the lib tree is copied into the cache so the popup and the registry share one module instance.
-const dir = join('node_modules', '.cache', 'spectra-dom-tests', 'docs');
+const dir = join('.dom-cache', 'docs');
 rmSync(dir, { recursive: true, force: true });
 mkdirSync(dir, { recursive: true });
 cpSync('src/lib', join(dir, 'lib'), { recursive: true });
