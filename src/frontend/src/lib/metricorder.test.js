@@ -59,7 +59,8 @@ test('the raw recorded-value offers derive from the fixed block (Score only)', (
 
 test('the profile career card set is the shipped list, in the default order', () => {
   assert.ok(M.DEFAULT_CARDS.profile.includes('career_matches'));
-  assert.equal(M.DEFAULT_CARDS.profile.length, 14);
+  assert.equal(M.DEFAULT_CARDS.profile.length, 13);
+  assert.ok(!M.DEFAULT_CARDS.profile.includes('career_adr_sigma'), 'a sigma is paired on its value, never a card of its own');
   const names = M.inSequence('profile', M.DEFAULT_CARDS.profile.map((n) => row(n, 'profile'))).map((d) => d.name);
   assert.deepEqual(names, M.DEFAULT_CARDS.profile, 'the shipped rank order is the card order');
 });
