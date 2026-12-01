@@ -2552,10 +2552,6 @@ INSERT OR IGNORE INTO metrics (name, title, short_name, expr, format, doc, origi
 -- denominator at one (owner ruling 2026-11-28). The streak orders matches by patch (unknown patch last), then
 -- import time (COALESCE(extracted_at, imported_at)), then id. Never a played-at time.
 INSERT OR IGNORE INTO metrics (name, title, short_name, expr, format, doc, origin, created_at) VALUES
-('match_kd_gated', 'K/D', '', 'SELECT ps.steam_id AS subject_key, '''' AS dim, 1.0*COALESCE(f.kills, 0) / MAX(COALESCE(f.deaths, 0), 1) AS value FROM player_stats ps LEFT JOIN (WITH {{KILLS_CTE}}, {{KILLS_EK}} SELECT match_id, steam_id, SUM(CASE WHEN f = ''kills'' THEN n END) AS kills, SUM(CASE WHEN f = ''deaths'' THEN n END) AS deaths FROM (SELECT match_id, attacker AS steam_id, ''kills'' AS f, COUNT(*) AS n FROM ek GROUP BY match_id, attacker UNION ALL SELECT match_id, victim AS steam_id, ''deaths'' AS f, COUNT(*) AS n FROM k WHERE victim <> '''' GROUP BY match_id, victim) GROUP BY match_id, steam_id) {{PLAYER_FOLD_JOIN}} WHERE ps.match_id = :match_id AND {{HUMAN:ps.steam_id}}',
- 'float2',
- 'Formula: sum(kills) / max(sum(deaths), 1) for one match, the denominator floored at one; addressed per player; the match input of Highest K/D.',
- 'builtin', CURRENT_TIMESTAMP),
 ('career_record_most_kills', 'Most kills in a match', '', '{{CAREER_HEAD}}(SELECT MAX(value) FROM metric(''match_kills'')) AS value',
  'int',
  'Formula: max(kills) over matches — the most kills the player got in one match, all time, addressed per player (no partition); NULL with no matches.',
