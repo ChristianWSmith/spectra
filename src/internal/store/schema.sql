@@ -1380,6 +1380,23 @@ fold AS (
  'currency',
  'Formula: avg(clutches.equip) — the mean equipment value the player held in their clutches, in whole dollars, addressed per player.',
  'builtin', CURRENT_TIMESTAMP),
+-- Clutch size, HP and equip totals per match: the numerators of the career clutch averages (the
+-- career mean is sum over matches / sum of clutches, a weighted mean, never a mean of match means).
+('match_clutch_size_sum', 'Clutch size total', '',
+ '{{CLUTCH_CTE}} SELECT c.steam_id AS subject_key, '''' AS dim, SUM(c.size) AS value FROM clutch c WHERE {{HUMAN:c.steam_id:c.steam_id}} GROUP BY c.steam_id',
+ 'int',
+ 'Formula: sum(clutches.size) — the sizes of this player''s clutches in this match added together, addressed per player — the numerator of the career Avg clutch size.',
+ 'builtin', CURRENT_TIMESTAMP),
+('match_clutch_hp_sum', 'Clutch HP total', '',
+ '{{CLUTCH_CTE}} SELECT c.steam_id AS subject_key, '''' AS dim, SUM(c.hp_left) AS value FROM clutch c WHERE {{HUMAN:c.steam_id:c.steam_id}} GROUP BY c.steam_id',
+ 'int',
+ 'Formula: sum(clutches.hp_left) — the hit points this player ended their clutches in this match with, added together, addressed per player — the numerator of the career Avg clutch HP.',
+ 'builtin', CURRENT_TIMESTAMP),
+('match_clutch_equip_sum', 'Clutch equip total', '',
+ '{{CLUTCH_CTE}} SELECT c.steam_id AS subject_key, '''' AS dim, SUM(c.equip) AS value FROM clutch c WHERE {{HUMAN:c.steam_id:c.steam_id}} GROUP BY c.steam_id',
+ 'int',
+ 'Formula: sum(clutches.equip) — the equipment value this player held in their clutches in this match, in whole dollars, added together, addressed per player — the numerator of the career Avg clutch equip.',
+ 'builtin', CURRENT_TIMESTAMP),
 ('match_util_nades', 'Nades thrown', '',
  'SELECT grp AS subject_key, '''' AS dim, v AS value FROM (SELECT match_id AS mid, thrower AS grp, COUNT(*) AS v FROM utility_events WHERE utility_events.match_id = :match_id AND ({{HUMAN:thrower:utility_events.thrower}}) GROUP BY mid, grp ORDER BY mid, grp) WHERE mid = :match_id',
  'int',
@@ -1402,6 +1419,11 @@ fold AS (
  'builtin', CURRENT_TIMESTAMP),
 -- ---- inferred set, profile scope (1 row).
 ('career_clutches', 'Clutches', '', '{{CAREER_HEAD}}{{SUM_STORED:match_clutches}} AS value {{EXISTS_STORED:match_clutches}}', 'int', 'Formula: sum(clutches) — the player''s career 1vN clutch count, addressed per player — the profile''s Clutches number; the list stays a match detail.', 'builtin', CURRENT_TIMESTAMP),
+-- Career clutch averages (profile scope): pooled over every clutch of the career, weighted by clutch
+-- count. NULL with no clutches.
+('career_clutch_avg_size', 'Avg clutch size', '', '{{CAREER_HEAD}}{{RATIO_STORED:match_clutch_size_sum:match_clutches}} AS value {{EXISTS_STORED:match_clutches}}', 'float1', 'Formula: sum(clutches.size) / sum(clutches) — the mean size of the player''s career clutches, pooled over every clutch (weighted by clutch count, not a mean of per-match means), addressed per player. NULL with no clutches.', 'builtin', CURRENT_TIMESTAMP),
+('career_clutch_avg_hp', 'Avg clutch HP', '', '{{CAREER_HEAD}}{{RATIO_STORED:match_clutch_hp_sum:match_clutches}} AS value {{EXISTS_STORED:match_clutches}}', 'float1', 'Formula: sum(clutches.hp_left) / sum(clutches) — the mean hit points the player ended their career clutches with (0 = died alone), pooled over every clutch, addressed per player. NULL with no clutches.', 'builtin', CURRENT_TIMESTAMP),
+('career_clutch_avg_equip', 'Avg clutch equip', '', '{{CAREER_HEAD}}{{RATIO_STORED:match_clutch_equip_sum:match_clutches}} AS value {{EXISTS_STORED:match_clutches}}', 'currency', 'Formula: sum(clutches.equip) / sum(clutches) — the mean equipment value the player held in their career clutches, in whole dollars, pooled over every clutch, addressed per player. NULL with no clutches.', 'builtin', CURRENT_TIMESTAMP),
 -- ---- inferred set, T2 (10 rows): counts over the stored analysis-rule
 -- outputs — a round label and a per-side buy class are round-grain
 -- text, so a metric counts them per player and never renders them.
@@ -2491,7 +2513,7 @@ INSERT OR IGNORE INTO metrics (name, title, short_name, expr, format, doc, origi
 ('match_weapon_hits', 'Hits by weapon', '',
  'WITH {{AIM_HITS_CTE_MATCH}} SELECT hx.sh AS subject_key, hx.weapon AS dim, COUNT(*) AS value FROM hx WHERE {{HUMAN:hx.sh}} GROUP BY hx.sh, hx.weapon',
  'int',
- 'Formula: count of shots with at least one counted hit (utility and team damage excluded; a multi-pellet shot counts once), partitioned by weapon. Shots with that weapon in this match that hit, addressed per player, dim = the weapon name.', 'builtin', CURRENT_TIMESTAMP),
+ 'Formula: count of shots with at least one counted hit (utility and team damage excluded; a multi-pellet shot counts once), partitioned by weapon, addressed per player. dim = the weapon name.', 'builtin', CURRENT_TIMESTAMP),
 ('match_weapon_accuracy', 'Accuracy by weapon', '',
  'WITH s AS (SELECT subject_key, dim, value FROM metric(''match_weapon_shots'')), h AS (SELECT subject_key, dim, value FROM metric(''match_weapon_hits'')) SELECT s.subject_key AS subject_key, s.dim AS dim, CASE WHEN s.value > 0 THEN 1.0 * COALESCE(h.value, 0) / s.value END AS value FROM s LEFT JOIN h ON h.subject_key = s.subject_key AND h.dim = s.dim WHERE :match_id > 0',
  'percent',
