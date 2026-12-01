@@ -2513,7 +2513,7 @@ INSERT OR IGNORE INTO metrics (name, title, short_name, expr, format, doc, origi
 ('match_weapon_hits', 'Hits by weapon', '',
  'WITH {{AIM_HITS_CTE_MATCH}} SELECT hx.sh AS subject_key, hx.weapon AS dim, COUNT(*) AS value FROM hx WHERE {{HUMAN:hx.sh}} GROUP BY hx.sh, hx.weapon',
  'int',
- 'Formula: count of shots with at least one counted hit (utility and team damage excluded; a multi-pellet shot counts once), partitioned by weapon. Shots with that weapon in this match that hit, addressed per player, dim = the weapon name.', 'builtin', CURRENT_TIMESTAMP),
+ 'Formula: count of shots with at least one counted hit (utility and team damage excluded; a multi-pellet shot counts once), partitioned by weapon, addressed per player. dim = the weapon name.', 'builtin', CURRENT_TIMESTAMP),
 ('match_weapon_accuracy', 'Accuracy by weapon', '',
  'WITH s AS (SELECT subject_key, dim, value FROM metric(''match_weapon_shots'')), h AS (SELECT subject_key, dim, value FROM metric(''match_weapon_hits'')) SELECT s.subject_key AS subject_key, s.dim AS dim, CASE WHEN s.value > 0 THEN 1.0 * COALESCE(h.value, 0) / s.value END AS value FROM s LEFT JOIN h ON h.subject_key = s.subject_key AND h.dim = s.dim WHERE :match_id > 0',
  'percent',
