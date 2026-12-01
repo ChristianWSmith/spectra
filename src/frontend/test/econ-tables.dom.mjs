@@ -1377,11 +1377,11 @@ check(
     help.classList.contains('btn') && !!help.querySelector('.codicon-question'),
   hdr ? [...hdr.children].map((c) => c.className || c.tagName).join(' | ') : 'no header',
 );
-// The ten MATCH_TABS (router.js), each with its MATCH_TAB_SECTIONS target:
+// The nine MATCH_TABS (router.js), each with its MATCH_TAB_SECTIONS target:
 // the shell tabs → understanding-a-match, the analysis tabs
-// (Economy, Combat, Utility, Positioning, Weapons, Aim) →
+// (Economy, Combat, Utility, Positioning, Aim) →
 // match-analysis, Reports → reports. Heatmaps is a sub-section of
-// Positioning, not a tab.
+// Positioning, not a tab; Weapons is an Aim sub-tab, not a tab.
 const TAB_TARGETS = {
   Overview: 'understanding-a-match',
   Scoreboard: 'understanding-a-match',
@@ -1390,7 +1390,6 @@ const TAB_TARGETS = {
   Combat: 'match-analysis',
   Utility: 'match-analysis',
   Positioning: 'match-analysis',
-  Weapons: 'match-analysis',
   Aim: 'match-analysis',
   Reports: 'reports',
 };
@@ -1414,7 +1413,7 @@ for (const [t, want] of Object.entries(TAB_TARGETS)) {
   tabWalk.push(`${t}→${(globalThis.__docs || []).at(-1)}`);
 }
 check(
-  'every tab’s ? targets its OWN guide section (the per-tab map, all ten tabs)',
+  'every tab’s ? targets its OWN guide section (the per-tab map, all nine tabs)',
   tabWalk.join(' | ') === Object.entries(TAB_TARGETS).map(([t, s]) => `${t}→${s}`).join(' | '),
   tabWalk.join(' | '),
 );
