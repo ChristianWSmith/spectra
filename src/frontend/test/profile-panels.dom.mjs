@@ -1062,9 +1062,10 @@ console.log('I. ADR spread card: career_adr_spread_share renders as fetched, no 
   check('no separate ADR σ card', !cells.some((c) => text(c.querySelector('.field-label')).includes('σ')));
   m.cleanup();
 }
-// Q. positioning (career): the zone table shows the selected map's zones with the bound player's
-// pooled zone K/D and share, and another player's rows are never shown.
-console.log('Q. positioning: the career zone table rows (kd and share per zone) for the bound player');
+// Q. positioning (career): T52, the Profile card draws the zones on the radar like the Match card
+// (no zone table). The zone K/D is painted on the canvas, so the DOM check is the absence of the table.
+// T53: the map select is the first field of the card's control group. T54: the radar frame is reserved.
+console.log('Q. positioning: no zone table (zones on the radar), the map select in the control group, the radar frame reserved');
 {
   const META = {
     radar: { file: 'radar.png', width: 1024, height: 1024 },
@@ -1099,17 +1100,14 @@ console.log('Q. positioning: the career zone table rows (kd and share per zone) 
     sel.value = name;
     sel.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
     for (let i = 0; i < 30; i++) await new Promise((r) => setTimeout(r, 10));
-    return [...m.target.querySelectorAll('.heat-zone-table tbody tr')].map((tr) => [...tr.children].map(text));
   };
-  const zoneRows = await pickMap('de_mirage');
-  check('Q: one zone row per zone of the selected map, in map order', zoneRows.length === 2 && zoneRows[0][0] === 'A Site' && zoneRows[1][0] === 'Mid', JSON.stringify(zoneRows));
-  check('Q: one zone row per zone name (two A Site pieces give one row), in map order', zoneRows.length === 2 && zoneRows[0][0] === 'A Site' && zoneRows[1][0] === 'Mid', JSON.stringify(zoneRows));
-  check('Q: A Site shows the bound player kd 1.50 and share 25%', zoneRows[0] && zoneRows[0][1] === '1.50' && zoneRows[0][2] === '25%', JSON.stringify(zoneRows));
-  check('Q: Mid shows kd 0.75 and share 40%, never player B\'s rows', zoneRows[1] && zoneRows[1][1] === '0.75' && zoneRows[1][2] === '40%', JSON.stringify(zoneRows));
-  // The other map's 'A Site' (kd 0.50, share 60%) is shown under de_dust2 only; Mid has no de_dust2 row.
-  const dust2Rows = await pickMap('de_dust2');
-  check('Q: under de_dust2 the A Site row shows that map\'s value (kd 0.50, share 60%), not de_mirage\'s 1.50', dust2Rows[0] && dust2Rows[0][1] === '0.50' && dust2Rows[0][2] === '60%', JSON.stringify(dust2Rows));
-  check('Q: under de_dust2 the Mid row has no value (de_mirage\'s 0.75 never shows)', dust2Rows[1] && dust2Rows[1][1] !== '0.75' && dust2Rows[1][2] !== '40%', JSON.stringify(dust2Rows));
+  check('Q: T54: before a map is picked the radar frame is already drawn (reserved)', !!m.target.querySelector('.heat-radar-reserve'), text(m.target).slice(0, 160));
+  check('Q: T53: the map select sits in the heatmap control group', !!m.target.querySelector('.heat-controls #prof-pos-map'));
+  await pickMap('de_mirage');
+  check('Q: T52: no zone table on the Profile card (zones are on the radar)', !m.target.querySelector('.heat-zone-table'));
+  check('Q: T54: the reserved frame is replaced by the radar once a map is picked', !m.target.querySelector('.heat-radar-reserve') && !!m.target.querySelector('.heat-canvas-wrap'));
+  await pickMap('de_dust2');
+  check('Q: T52: still no zone table under de_dust2', !m.target.querySelector('.heat-zone-table'));
   check('Q: no pick-a-player hint on the Profile (the bound player is the zone subject)', !/Choose a player/.test(text(m.target)), text(m.target).slice(0, 120));
   m.cleanup();
   globalThis.fetch = realFetch;
