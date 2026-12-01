@@ -913,13 +913,25 @@ console.log('K2. clutch situation list: one row per fetched clutch; no clutches 
   check(
     'clutch list: one row per fetched clutch, in fetched order: match, date, round, size, outcome',
     JSON.stringify(listRows) === JSON.stringify([
-      ['de_dust2', shownDate(MATCH_STAMPS[11]), '3', '1v2', 'Won'],
-      ['de_dust2', shownDate(MATCH_STAMPS[11]), '7', '1v1', 'Lost'],
-      ['de_dust2', shownDate(MATCH_STAMPS[12]), '2', '1v4', 'Won'],
+      ['de_dust2', shownDate(MATCH_STAMPS[11]), '3', '1v2', 'won'],
+      ['de_dust2', shownDate(MATCH_STAMPS[12]), '2', '1v4', 'won'],
     ]),
     JSON.stringify(listRows),
   );
-  check('clutch list: the match id opens its match (a button)', !!list && list.querySelectorAll('tbody button').length === 3);
+  check('clutch list: the default filter is won only (the lost clutch is hidden until the lost toggle is on)', [...m.target.querySelectorAll('.comb-kind')].map((b) => b.getAttribute('aria-pressed')).join() === 'true,false', JSON.stringify([...m.target.querySelectorAll('.comb-kind')].map((b) => b.getAttribute('aria-pressed'))));
+  check('clutch list: the match id opens its match (a button)', !!list && list.querySelectorAll('tbody button').length === 2);
+  m.target.querySelectorAll('.comb-kind')[1].click();
+  await new Promise((r) => setTimeout(r, 0));
+  const bothRows = m.target.querySelector('table') ? rowsOf(m.target.querySelector('table')) : [];
+  check(
+    'clutch list: the lost toggle lists the lost clutch too, in fetched order, with the lost chip',
+    JSON.stringify(bothRows) === JSON.stringify([
+      ['de_dust2', shownDate(MATCH_STAMPS[11]), '3', '1v2', 'won'],
+      ['de_dust2', shownDate(MATCH_STAMPS[11]), '7', '1v1', 'lost'],
+      ['de_dust2', shownDate(MATCH_STAMPS[12]), '2', '1v4', 'won'],
+    ]),
+    JSON.stringify(bothRows),
+  );
   m.cleanup();
 
   const none = await mountComponent(panels['profile-clutches'], ctx(B));
