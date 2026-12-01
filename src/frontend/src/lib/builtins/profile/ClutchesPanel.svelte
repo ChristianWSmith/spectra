@@ -2,7 +2,8 @@
   import { LoadMore, createPager, S, fmtDate, fmtMetric, fmtPercent, DASH, splitTable, MetricCell, StatCard, Donut, EmptyNote, getProfileClutches, getMatch, openMatch, openRow, loadThen, whileCurrent } from 'spectra/helpers';
   // Clutches (builtin profile panel, DESIGN 5.9 P5). One card per size, 1v1 to 1v5: the
   // win rate as a percent ring, with the situation count (its denominator) underneath. All are
-  // stored profile-scope reads partitioned by size, for the context's player. Under them, the
+  // stored profile-scope reads partitioned by size, for the context's player. Above them, the career
+  // clutch averages (size, HP, equip; profile scope, pooled over every clutch). Under them, the
   // situation list: one row per clutch across the player's matches (GetProfileClutches, in
   // match order). Each row names its match by the match's map and imported date, read through
   // getMatch (one read per distinct match). The view orders, labels and formats the fetched
@@ -48,8 +49,9 @@
     }),
   );
 
-  // The clutch averages (profile scope, no partition): the size, HP and equipment of a clutch.
-  const AVERAGES = ['match_clutch_avg_size', 'match_clutch_avg_hp', 'match_clutch_avg_equip'];
+  // The career clutch averages (profile scope, no partition): the size, HP and equipment of a clutch,
+  // pooled over every clutch of the player's career (the career_* metrics read the summed inputs).
+  const AVERAGES = ['career_clutch_avg_size', 'career_clutch_avg_hp', 'career_clutch_avg_equip'];
 
   const table = splitTable(() => ({ spectra, steamId, seeds: [SITUATIONS, WIN_RATE, ...AVERAGES] }));
   const sweep = table.sweep;

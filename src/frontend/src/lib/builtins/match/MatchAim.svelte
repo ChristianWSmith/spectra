@@ -63,7 +63,8 @@
   const RATE_PARTS = {
     // headshot kills over kills, over the weapons with kills (a missing headshot row is no headshot).
     match_weapon_hs_pct: { den: 'match_weapon_kills', num: 'match_weapon_headshots', gate: 'match_weapon_kills' },
-    // hits over shots, over the weapons with shots (a missing hit row is no hit).
+    // shots with at least one counted hit (a multi-pellet shot counts once) over shots, over the weapons with shots
+    // (a missing hit row is no hit).
     match_weapon_accuracy: { den: 'match_weapon_shots', num: 'match_weapon_hits', gate: 'match_weapon_shots' },
   };
   const CHIP_STATES = ['processing', 'failed', 'behind'];

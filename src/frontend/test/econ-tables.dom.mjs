@@ -110,7 +110,7 @@ process.on('unhandledRejection', (e) => {
   console.error('REJECTION: ' + (e && e.stack ? e.stack : e));
 });
 
-const dir = join('node_modules', '.cache', 'spectra-dom-tests', 'econ-tables');
+const dir = join('.dom-cache', 'econ-tables');
 const LIB = 'src/lib';
 
 // --- The self-contained mirror of src/lib ----------------------------------

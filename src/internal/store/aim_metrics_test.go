@@ -136,16 +136,16 @@ func aimFixture() ([]aimWindow, []aimEvent) {
 	flat := [3]float64{100, 0, 64}
 	wins := []aimWindow{
 		// W1: sighting at 10000, aimed (0 degrees). Shot 10500 on target, damage 10800
-		// (head), kill 11200.
+		// (head, from the shot at 10800), kill 11200.
 		{round: 1, p1: "100", p2: "200", shooter: "100", enemy: "200", start: 10000, end: 12000, enemyEye: flat, yaw: constYaw(0)},
 		// W2: sighting at 30000 (0 degrees). Shot 30050 has no sample (no pitch): not
-		// counted for time to first shot. Shot 30200 on target. Damage 30300 (chest).
+		// counted for time to first shot. Shot 30200 on target. Damage 30300 (chest, from the shot at 30300).
 		{round: 2, p1: "100", p2: "200", shooter: "100", enemy: "200", start: 30000, end: 31000, enemyEye: flat, yaw: constYaw(0)},
 		// W3: an engagement that starts at a shot (40000). Sighting at 15 degrees; the shot
 		// at 40000 is 15 degrees off, so it does not count toward time to first shot.
 		{round: 3, p1: "100", p2: "200", shooter: "100", enemy: "200", start: 40000, end: 41000, enemyEye: flat, yaw: constYaw(15)},
 		// W4: sighting at 30 degrees. Shot 50400 at 30 degrees (no); shot 50700 after the
-		// view turns to 0 (yes, 700 ms). Damage 50800 (chest).
+		// view turns to 0 (yes, 700 ms). Damage 50800 (chest, from the shot at 50800).
 		{round: 4, p1: "100", p2: "200", shooter: "100", enemy: "200", start: 50000, end: 51000, enemyEye: flat,
 			yaw: func(tk int) float64 {
 				if tk < 50600 {
@@ -166,14 +166,17 @@ func aimFixture() ([]aimWindow, []aimEvent) {
 	}
 	evs := []aimEvent{
 		{10500, 1, "weapon_fire", "100", "", "AK-47", ""},
+		{10800, 1, "weapon_fire", "100", "", "AK-47", ""},
 		{10800, 1, "damage", "100", "200", "AK-47", "Head"},
 		{11200, 1, "kill", "100", "200", "AK-47", ""},
 		{30050, 2, "weapon_fire", "100", "", "AK-47", ""},
 		{30200, 2, "weapon_fire", "100", "", "AK-47", ""},
+		{30300, 2, "weapon_fire", "100", "", "AK-47", ""},
 		{30300, 2, "damage", "100", "200", "AK-47", "Chest"},
 		{40000, 3, "weapon_fire", "100", "", "AK-47", ""},
 		{50400, 4, "weapon_fire", "100", "", "AK-47", ""},
 		{50700, 4, "weapon_fire", "100", "", "AK-47", ""},
+		{50800, 4, "weapon_fire", "100", "", "AK-47", ""},
 		{50800, 4, "damage", "100", "200", "AK-47", "Chest"},
 		{60500, 5, "weapon_fire", "100", "", "AK-47", ""},
 		{70500, 6, "weapon_fire", "300", "", "AK-47", ""},
@@ -201,8 +204,8 @@ func TestEncounterAimRowsKnownAnswers(t *testing.T) {
 	// Median 15. Interquartile range: the 25th nearest rank is 0, the 75th is 20.
 	wantAim(t, s, "career_aim_crosshair_median_deg", "100", 15)
 	wantAim(t, s, "career_aim_crosshair_spread_deg", "100", 20)
-	// Accuracy: 3 counted hits over 7 weapon shots (grenades excluded; none here).
-	wantAim(t, s, "career_aim_accuracy", "100", 3.0/7)
+	// Accuracy: 3 shots with a counted hit over 10 weapon shots (grenades excluded; none here).
+	wantAim(t, s, "career_aim_accuracy", "100", 3.0/10)
 	// Head accuracy: 1 headshot hit of 3 hits.
 	wantAim(t, s, "career_aim_head_accuracy", "100", 1.0/3)
 	// Spray accuracy: no burst (no run of 4 shots), so no shots inside bursts: NULL (no denominator).
@@ -362,4 +365,33 @@ func TestAimSpottedAccuracy(t *testing.T) {
 	id := onlyMatchID(t, s)
 	wantMatchAim(t, matchAimRows(t, s, "match_aim_spotted_accuracy", id), "match_aim_spotted_accuracy", "1000", 2.0/3)
 	wantMatchAim(t, matchAimRows(t, s, "match_aim_spotted_head_accuracy", id), "match_aim_spotted_head_accuracy", "1000", 1.0/3)
+}
+
+// TestAimShotgunPelletsCountOnce pins the shot rule: a shot is a hit when at least one of its
+// pellets lands on the enemy, so three pellet rows on one shot add one hit and one shot, and
+// accuracy stays at or below 100%. The head rate reads the same shot set (a shot whose pellets
+// include a head hit is a head shot).
+func TestAimShotgunPelletsCountOnce(t *testing.T) {
+	s := openMem(t)
+	flat := [3]float64{100, 0, 64}
+	wins := []aimWindow{
+		{round: 1, p1: "1000", p2: "1100", shooter: "1000", enemy: "1100", start: 1000, end: 2000, enemyEye: flat, yaw: constYaw(0)},
+	}
+	evs := []aimEvent{
+		{1100, 1, "weapon_fire", "1000", "", "MAG-7", ""},
+		{1100, 1, "damage", "1000", "1100", "MAG-7", "Chest"},
+		{1100, 1, "damage", "1000", "1100", "MAG-7", "Head"},
+		{1100, 1, "damage", "1000", "1100", "MAG-7", "Chest"},
+		{1600, 1, "weapon_fire", "1000", "", "MAG-7", ""},
+		{1700, 1, "weapon_fire", "1000", "", "MAG-7", ""},
+		{1700, 1, "damage", "1000", "1100", "MAG-7", "Chest"},
+	}
+	seedAimMatch(t, s, wins, evs)
+
+	// Three shots; the first and the third hit (the second is a miss). Two hit shots, one with a head hit.
+	wantAim(t, s, "career_aim_accuracy", "1000", 2.0/3)
+	wantAim(t, s, "career_aim_head_accuracy", "1000", 1.0/2)
+	id := onlyMatchID(t, s)
+	wantMatchAim(t, matchAimRows(t, s, "match_aim_accuracy", id), "match_aim_accuracy", "1000", 2.0/3)
+	wantMatchAim(t, matchAimRows(t, s, "match_aim_head_accuracy", id), "match_aim_head_accuracy", "1000", 1.0/2)
 }

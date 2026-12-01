@@ -18,8 +18,6 @@ export const heatmaps = {
   roundsTo: 'Rounds to',
   allRounds: 'All', // both round-range selects' open-bound option
   controlsChanged: 'controls changed — press Regenerate to redraw the heatmap',
-  plottedSuffix: ' plotted points · ', // after the sample count
-  gridSuffix: ' grid · square-root scale', // after the W×H cell count
   bboxHint:
     'Drag a box on the map to open the replay events for that region (padded\n        to the splat’s reach); a single click opens one square.',
   noRowsSuffix: ' has no event rows behind it — a drag or click opens nothing.',

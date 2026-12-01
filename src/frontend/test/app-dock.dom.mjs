@@ -142,7 +142,7 @@ process.on('unhandledRejection', (e) => {
 });
 
 // --- Build App's module tree in a cache dir ---------------------------------
-const dir = join('node_modules', '.cache', 'spectra-dom-tests', 'app-dock');
+const dir = join('.dom-cache', 'app-dock');
 mkdirSync(join(dir, 'lib', 'views'), { recursive: true });
 mkdirSync(join(dir, 'lib', 'components'), { recursive: true });
 

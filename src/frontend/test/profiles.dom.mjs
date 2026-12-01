@@ -222,7 +222,7 @@ bindings.ProfileService.GetCareerTrend = (sid, metric) => {
   ]);
 };
 
-const dir = join('node_modules', '.cache', 'spectra-dom-tests', 'profiles');
+const dir = join('.dom-cache', 'profiles');
 mkdirSync(dir, { recursive: true });
 const fileURL = (p) => pathToFileURL(p).href;
 const svelteCompile = (src, filename, out) => {
@@ -533,8 +533,8 @@ await sleep(100); // mount + getProfile + getCareerTrend + listPlayers
   );
   const caption = trendTarget.querySelector('.prof-trend-axis')?.textContent || '';
   check(
-    'the x-axis note says patch order, with import order as the within-patch tiebreaker',
-    caption.includes('x = sequence (patch order → import order within a patch)'),
+    'the x-axis note is absent from the trend panel (removed on main, T50)',
+    trendTarget.querySelector('.prof-trend-axis') === null,
     caption,
   );
 }
@@ -1584,15 +1584,15 @@ console.log('N. the split tables render the five-state cells — fresh numbers b
     document.body.removeChild(host);
     return { top, subs };
   };
-  const TOP = ['Overview', 'Aim', 'Utility', 'Positioning', 'Combat', 'Economy', 'Playstyle', 'Matches', 'Reports'];
+  const TOP = ['Overview', 'Aim', 'Utility', 'Positioning', 'Combat', 'Economy', 'others', 'Matches', 'Reports'];
   const SUBS_OF = {
     aim: ['Encounters', 'Weapons'],
-    combat: ['Openings', 'Trades', 'Duels', 'Clutches'],
-    playstyle: ['Style', 'Teammates'],
+    combat: ['Openings', 'Trades', 'Clutches'],
+    playstyle: ['Teammates', 'Opponents'],
     matches: ['History', 'Maps', 'Records'],
   };
   const topOk = JSON.stringify((await treeOf('overview')).top) === JSON.stringify(TOP);
-  check('the Profile tab strip is Overview, Aim, Utility, Positioning, Combat, Economy, Playstyle, Matches, Reports', topOk, JSON.stringify((await treeOf('overview')).top));
+  check('the Profile tab strip is Overview, Aim, Utility, Positioning, Combat, Economy, others, Matches, Reports', topOk, JSON.stringify((await treeOf('overview')).top));
   for (const [tab, want] of Object.entries(SUBS_OF)) {
     const got = (await treeOf(tab)).subs;
     check(`the ${tab} tab shows its sub-tabs in order: ${want.join(', ')}`, JSON.stringify(got) === JSON.stringify(want), JSON.stringify(got));

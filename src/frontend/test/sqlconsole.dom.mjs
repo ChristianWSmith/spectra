@@ -162,7 +162,7 @@ bindings.DialogService.WriteFile = (path, data) => {
   return Promise.resolve(null);
 };
 
-const dir = join('node_modules', '.cache', 'spectra-dom-tests', 'sqlconsole');
+const dir = join('.dom-cache', 'sqlconsole');
 mkdirSync(dir, { recursive: true });
 const fileURL = (p) => pathToFileURL(p).href;
 const svelteCompile = (src, filename, out) => {

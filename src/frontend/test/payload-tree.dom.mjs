@@ -75,7 +75,7 @@ process.on('unhandledRejection', (e) => {
 // Bundle PayloadTree (component + its pure helper module) into one JS file.
 // The output must live under frontend/ so Node resolves `svelte` from its
 // node_modules.
-const dir = join('node_modules', '.cache', 'spectra-dom-tests', 'payload-tree');
+const dir = join('.dom-cache', 'payload-tree');
 mkdirSync(dir, { recursive: true });
 const treeSrc = readFileSync('src/lib/components/PayloadTree.svelte', 'utf8')
   .replace(

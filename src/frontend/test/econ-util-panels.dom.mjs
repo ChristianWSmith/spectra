@@ -92,7 +92,7 @@ process.on('unhandledRejection', (e) => {
 });
 
 // --- bundling (as match-panels.dom.mjs) ---------------------------------------
-const cacheDir = join('node_modules', '.cache', 'spectra-dom-tests', 'econ-util-panels');
+const cacheDir = join('.dom-cache', 'econ-util-panels');
 mkdirSync(cacheDir, { recursive: true });
 const panelStub = join(cacheDir, 'panels-stub.js');
 writeFileSync(panelStub, 'export function builtinPanelById() { return null; }\nexport function builtinChromeById() { return \'panel\'; }\n');
@@ -475,26 +475,14 @@ for (const h of root.querySelectorAll('.util-round-head')) if (h.getAttribute('a
 await settle(6);
 check('all rounds, expanded, shows all five throws', root.querySelectorAll('.util-nade').length === 5, String(root.querySelectorAll('.util-nade').length));
 
-// The damage and blind charts are EChart: their per-round totals are read through the chart's
-// "View as table" control (the bars themselves are drawn by ECharts, with no per-bar DOM).
-const openTable = (card) => {
-  const btn = card?.querySelector('.table-toggle');
-  if (btn && btn.getAttribute('aria-expanded') !== 'true') click(btn);
-};
-const chartTable = (card) => {
-  if (!card) return { cells: [], rows: 0 };
-  const trs = [...card.querySelectorAll('table.values tbody tr')];
-  return { cells: trs.flatMap((tr) => [...tr.querySelectorAll('td')].map((td) => text(td))), rows: trs.length };
-};
-openTable(root.querySelector('.util-card-damage'));
-openTable(root.querySelector('.util-card-blind'));
+// The damage and blind charts are EChart (drawn by ECharts, with no per-bar DOM), and the
+// "View as table" toggle is gone (T20, T24, T46), so their values are not readable here: the
+// checks are the charts' presence and their summaries.
 await settle(6);
-const dmgTable = chartTable(root.querySelector('.util-card-damage'));
-const blindTable = chartTable(root.querySelector('.util-card-blind'));
-check('the damage chart: the largest team total is 45 damage', dmgTable.cells.includes('45 damage'), dmgTable.cells.join(' | '));
-check('the blind chart: the largest team total is 2.5s', blindTable.cells.includes('2.5s blind time'), blindTable.cells.join(' | '));
-check('both charts show; a row per round of the match, for the three rounds with damage or blind time',
-  dmgTable.rows >= 3 && blindTable.rows >= 3, `${dmgTable.rows}/${blindTable.rows}`);
+const chartPlot = (card) => card?.querySelector('.plot[role="img"]');
+check('the damage chart shows as an EChart with its summary', !!chartPlot(root.querySelector('.util-card-damage')), String(!!root.querySelector('.util-card-damage')));
+check('the blind chart shows as an EChart with its summary', !!chartPlot(root.querySelector('.util-card-blind')), String(!!root.querySelector('.util-card-blind')));
+check('no "View as table" toggle is left in either chart', !root.querySelector('.table-toggle'));
 // Owner 2026-11-30: no helper text under the charts; the legend is the only text left there.
 check('the damage legend has no helper text (no axis-max line)',
   !root.querySelector('.util-card-damage .util-legend .muted'));

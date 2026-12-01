@@ -67,7 +67,7 @@ process.on('unhandledRejection', (e) => {
 // --- bundling (as match-rounds.dom.mjs) -----------------------------------------
 // Static and dynamic relative imports both go to one bundled instance per file,
 // so the registry's helper imports and this driver share state (viewstate).
-const cacheDir = join('node_modules', '.cache', 'spectra-dom-tests', 'match-tabs');
+const cacheDir = join('.dom-cache', 'match-tabs');
 mkdirSync(cacheDir, { recursive: true });
 const compiled = new Map();
 let seq = 0;
