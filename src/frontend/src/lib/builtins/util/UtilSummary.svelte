@@ -8,7 +8,7 @@
   // number is a stored metric; this panel only orders, groups, formats and labels them. Best marks are an
   // ordering fact: the highest stored value per metric row, or the lowest where the row is lower-is-better
   // (the unused-at-death rows, DESIGN 4.7; the waste columns are match item totals, CR3-050, and the per-death
-  // values sit beside them). The team footer shows the stored team rates (ADR, utility damage per round) only.
+  // values sit beside them). The team footer shows the stored team values (ADR, utility damage per round, and the team's grenade counts) only.
   let { spectra, context, back = '' } = $props();
 
   const THROWN = [
@@ -45,6 +45,13 @@
   const TEAM_ROWS = [
     { metric: 'team_adr', label: S.utility.sumTeamAdr, format: 'float1' },
     { metric: 'team_utility_damage_per_round', label: S.utility.sumTeamUtilDmgPerRound, format: 'float1' },
+    { metric: 'team_flashes', label: S.utility.sumTeamFlashes, format: 'int' },
+    { metric: 'team_flash_time', label: S.utility.sumTeamFlashTime, format: 'int' },
+    { metric: 'team_flash_assists', label: S.utility.sumTeamFlashAssists, format: 'int' },
+    { metric: 'team_he_thrown', label: S.utility.sumTeamHeThrown, format: 'int' },
+    { metric: 'team_smokes_thrown', label: S.utility.sumTeamSmokesThrown, format: 'int' },
+    { metric: 'team_molotovs_thrown', label: S.utility.sumTeamMolotovsThrown, format: 'int' },
+    { metric: 'team_decoys_thrown', label: S.utility.sumTeamDecoysThrown, format: 'int' },
   ];
   const GROUPS = [
     { label: S.utility.sumGroupThrown, cols: THROWN },

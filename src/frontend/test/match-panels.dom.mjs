@@ -242,8 +242,8 @@ const TRADE_TEAMS = { ct: { team_trade_rate: 0.4 }, t: { team_trade_rate: 0.3 } 
 // The team footer's stored values, keyed by the team that finished on each side. Team CT's stored
 // smokes (9) is not the sum of its players' (5): the footer shows the stored value.
 const UTIL_TEAMS = {
-  ct: { team_smokes_thrown: 9, team_he_thrown: 4, team_molotovs_thrown: 2, team_decoys_thrown: 2, team_flash_assists: 2, team_utility_damage_per_round: 16, team_adr: 80.5 },
-  t: { team_smokes_thrown: 2, team_he_thrown: 2, team_molotovs_thrown: 1, team_decoys_thrown: 1, team_flash_assists: 1, team_utility_damage_per_round: 8, team_adr: 60 },
+  ct: { team_flashes: 11, team_flash_time: 950, team_smokes_thrown: 9, team_he_thrown: 4, team_molotovs_thrown: 2, team_decoys_thrown: 2, team_flash_assists: 2, team_utility_damage_per_round: 16, team_adr: 80.5 },
+  t: { team_flashes: 3, team_flash_time: 420, team_smokes_thrown: 2, team_he_thrown: 2, team_molotovs_thrown: 1, team_decoys_thrown: 1, team_flash_assists: 1, team_utility_damage_per_round: 8, team_adr: 60 },
 };
 
 // The M10 weapons: the match-scope metrics partitioned by weapon (the dim). A player with no stored
@@ -1006,8 +1006,13 @@ check('the per-death unused smoke: Alpha 25, Charlie 0 (a stored zero is a value
   cellOf('Alpha', 'Unused smoke value per death'));
 // The team footer: the stored team ADR and utility damage per round, one value per team block (no side: blank).
 const footRows = [...root.querySelectorAll('tfoot tr')].map((tr) => [...tr.children].map((td) => text(td)));
-check('the team footer: the stored team ADR and utility damage per round under each team block (CT 3 players, T 2, no side blank)',
-  JSON.stringify(footRows) === JSON.stringify([['Team ADR', '80.5', '60.0', ''], ['Team utility damage per round', '16.0', '8.0', '']]), JSON.stringify(footRows));
+check('the team footer: the stored team ADR, utility damage per round and grenade counts under each team block (CT 3 players, T 2, no side blank)',
+  JSON.stringify(footRows) === JSON.stringify([
+    ['Team ADR', '80.5', '60.0', ''], ['Team utility damage per round', '16.0', '8.0', ''],
+    ['Team flashes', '11', '3', ''], ['Team flash time (ms)', '950', '420', ''], ['Team flash assists', '2', '1', ''],
+    ['Team HE thrown', '4', '2', ''], ['Team smokes thrown', '9', '2', ''],
+    ['Team molotovs and incendiaries thrown', '2', '1', ''], ['Team decoys thrown', '2', '1', ''],
+  ]), JSON.stringify(footRows));
 const bestUtil = (label) => playerHeads
   .filter((name, i) => rowOf(label).children[i + 1].classList.contains('best'))
   .join('|');
