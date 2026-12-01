@@ -3,6 +3,7 @@ package metrics
 import (
 	"errors"
 	"reflect"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -73,8 +74,15 @@ func TestGateSQLAccepts(t *testing.T) {
 	}
 }
 
+// liveBuiltinBind matches a live-scope bind in a builtin statement (the same
+// pattern as the integration preview test). Such a builtin needs its binds
+// supplied at run time, so the save gate cannot run it bare; it is read through
+// ReadLiveMetricRows and covered by the metrics equality tests.
+var liveBuiltinBind = regexp.MustCompile(`:(window|map|side|baseline)\b`)
+
 // TestEveryBuiltinPassesTheGate: every builtin passes the save gate, and
-// each derived touched set is non-empty.
+// each derived touched set is non-empty. Live-scope builtins are skipped:
+// the gate refuses an unsupplied bind, and they are never saved bare.
 func TestEveryBuiltinPassesTheGate(t *testing.T) {
 	st, err := store.Open(":memory:")
 	if err != nil {
@@ -89,6 +97,9 @@ func TestEveryBuiltinPassesTheGate(t *testing.T) {
 		t.Fatal("no builtins")
 	}
 	for _, m := range ms {
+		if liveBuiltinBind.MatchString(m.Expr) {
+			continue
+		}
 		g, perr, err := CheckRawSave(st, m.Expr)
 		if err != nil {
 			t.Fatalf("%s: %v", m.Name, err)

@@ -109,6 +109,9 @@ var metricReadable = map[string]bool{
 	"component_refs":     false,
 	"voice_presence":     false,
 	"player_career":      false,
+	// Avatar fetch bookkeeping (requested_at, status per steam_id): app
+	// state, not a match fact.
+	"player_avatars": false,
 }
 
 // metricReadableTable reports whether a metric may read the named physical
