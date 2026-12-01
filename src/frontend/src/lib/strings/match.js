@@ -164,6 +164,11 @@ export const match = {
   scoreOpenPm: 'Open +/-',
   scoreTrade: 'Trade',
   scoreStreak: 'Streak',
+  scoreDmgNoKill: 'DMG no kill',
+  scoreSuicides: 'Suicides',
+  scoreTeamKills: 'Team kills',
+  scoreAssistRounds: 'Assist rounds',
+  scoreUntradedDeaths: 'Untraded deaths',
   // The Aim tab (M11, DESIGN 6.13): the table's headings.
   aimHeading: 'Aim',
   aimEngagements: 'Engagements',
