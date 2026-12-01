@@ -1170,8 +1170,8 @@ var builtinSeed = []struct {
 		rows:           0,
 	},
 	{
-		name: "career_opening_attempt_rate", expr: `SELECT :steam_id AS subject_key, '' AS dim, 1.0 * (SELECT CASE WHEN COUNT(*) = COUNT(value) THEN SUM(value) END FROM metric('match_opening_attempts')) / NULLIF((SELECT CASE WHEN COUNT(*) = COUNT(value) THEN SUM(value) END FROM metric('match_rounds')), 0) AS value WHERE EXISTS (SELECT 1 FROM metric('match_rounds'))`,
-		scope: "profile", format: "float2", shortName: "",
+		name: "career_opening_attempt_pct", expr: `SELECT :steam_id AS subject_key, '' AS dim, 1.0 * (SELECT CASE WHEN COUNT(*) = COUNT(value) THEN SUM(value) END FROM metric('match_opening_attempts')) / NULLIF((SELECT CASE WHEN COUNT(*) = COUNT(value) THEN SUM(value) END FROM metric('match_rounds')), 0) AS value WHERE EXISTS (SELECT 1 FROM metric('match_rounds'))`,
+		scope: "profile", format: "percent", shortName: "",
 		interpretation: "career opening attempts per round on the synthetic corpus: 0.25 for each of the eight humans (one opening engagement every four rounds)",
 		rows:           8, wantAll: 0.25, wantLabels: eightLabels,
 	},
@@ -1520,10 +1520,10 @@ var builtinSeed = []struct {
 		rows:           0,
 	},
 	{
-		name:  "match_opening_attempt_rate",
+		name:  "match_opening_attempt_pct",
 		expr:  `WITH op AS (SELECT a_steam AS killer, b_steam AS victim FROM kill_tags WHERE kill_tags.match_id = :match_id AND kind = 'opening' AND a_steam <> '' AND b_steam <> '') SELECT ps.steam_id AS subject_key, '' AS dim, 1.0 * (SELECT COUNT(*) FROM op WHERE op.killer = ps.steam_id OR op.victim = ps.steam_id) / NULLIF((SELECT COUNT(*) FROM rounds WHERE rounds.match_id = :match_id), 0) AS value FROM player_stats ps WHERE ps.match_id = :match_id AND ps.steam_id <> '' AND NOT is_bot_key(ps.steam_id)`,
 		scope: "match", partition: "", format: "percent", shortName: "",
-		interpretation: "per player per match: opening_attempt_rate (see the schema row doc)",
+		interpretation: "per player per match: opening_attempt_pct (see the schema row doc)",
 		rows:           0,
 	},
 	{

@@ -105,7 +105,7 @@ func TestOpeningMetricsKnownAnswer(t *testing.T) {
 		"match_opening_attempts": {
 			{1, "", 10}, {2, "", 10}, {3, "", 4}, {4, "", 1}, {5, "", 0}, {6, "", 1},
 		},
-		"match_opening_attempt_rate": {
+		"match_opening_attempt_pct": {
 			{1, "", ten13}, {2, "", ten13}, {3, "", 4.0 / 13.0}, {4, "", 1.0 / 13.0}, {5, "", 0}, {6, "", 1.0 / 13.0},
 		},
 		"match_opening_success_rate": {

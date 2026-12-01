@@ -43,7 +43,7 @@ import (
 //
 //	match_opening_deaths (match 1):          A1 0, A2 1, B1 1, B2 1
 //	match_traded_opening_deaths (match 1):   A1 0, A2 0, B1 1, B2 1
-//	career_opening_attempt_rate:             A1 1/3, A2 2/3, B1 1/3, B2 2/3
+//	career_opening_attempt_pct:            A1 1/3, A2 2/3, B1 1/3, B2 2/3
 //	career_opening_death_rate (per round):   A1 0, A2 1/3, B1 1/3, B2 1/3
 //	career_traded_opening_death_rate:        A1 NULL (no opening deaths), A2 0, B1 1, B2 1
 //
@@ -157,7 +157,7 @@ func TestCareerOpeningRates(t *testing.T) {
 		name string
 		want map[string]*float64
 	}{
-		{"career_opening_attempt_rate", clutchDims(
+		{"career_opening_attempt_pct", clutchDims(
 			openSteamA1+"|", 1.0/3.0, openSteamA2+"|", 2.0/3.0, openSteamB1+"|", 1.0/3.0, openSteamB2+"|", 2.0/3.0)},
 		{"career_opening_death_rate", clutchDims(
 			openSteamA1+"|", 0, openSteamA2+"|", 1.0/3.0, openSteamB1+"|", 1.0/3.0, openSteamB2+"|", 1.0/3.0)},

@@ -268,9 +268,9 @@ const WEAPON_NAMES = [...new Set(Object.values(WEAPON).flatMap((w) => Object.val
 // the killed-by matrix is its mirror. The stored kills and deaths are not the sums of these cells (a
 // partial matrix), so the totals in the panel are checked against the stored values, not the cells.
 const OPEN_RATES = {
-  [ALPHA]: { match_opening_attempt_rate: 0.5, match_opening_success_rate: 0.6, match_opening_death_rate: 0.25 },
-  [BRAVO]: { match_opening_attempt_rate: 0.25, match_opening_success_rate: 0, match_opening_death_rate: 0.5 },
-  [CHARLIE]: { match_opening_attempt_rate: 0.4, match_opening_success_rate: 0.5, match_opening_death_rate: 0.25 },
+  [ALPHA]: { match_opening_attempt_pct: 0.5, match_opening_success_rate: 0.6, match_opening_death_rate: 0.25 },
+  [BRAVO]: { match_opening_attempt_pct: 0.25, match_opening_success_rate: 0, match_opening_death_rate: 0.5 },
+  [CHARLIE]: { match_opening_attempt_pct: 0.4, match_opening_success_rate: 0.5, match_opening_death_rate: 0.25 },
 };
 const OPEN_MOST_KILLED = { [ALPHA]: [[CHARLIE, 2]], [CHARLIE]: [[ALPHA, 1], [DELTA, 1]] };
 // The openings footer's stored team_opening_kills, keyed by the team that finished on each side. The
@@ -301,7 +301,7 @@ const SIDE_DEATHS = { [ALPHA]: { ct: 1 }, [BRAVO]: { ct: 2, t: 2 }, [CHARLIE]: {
 // The stored pair share, not derived from the killed-by counts: a victim's deaths from each killer.
 const PAIR_SHARE = { [ALPHA]: { [BRAVO]: 0.5, [CHARLIE]: 0.25 }, [BRAVO]: { [ALPHA]: 1 } };
 const DUEL_NAMES = [
-  'match_opening_attempt_rate', 'match_opening_success_rate', 'match_opening_death_rate', 'match_opening_most_killed', 'match_opening_best_weapon',
+  'match_opening_attempt_pct', 'match_opening_success_rate', 'match_opening_death_rate', 'match_opening_most_killed', 'match_opening_best_weapon',
   'match_kill_matrix', 'match_killed_by_matrix',
   'match_opening_traded_death_rate', 'match_most_died_to_opening', 'match_opening_attempts_by_side',
   'match_opening_deaths_by_side', 'match_pair_share',
@@ -973,7 +973,7 @@ check('the team blocks: CT (Alice, Alpha, Bravo), T (Charlie, Delta), no side (E
 const groupHeads = [...root.querySelectorAll('tbody tr.group-head th')].map((th) => text(th));
 check('the metric groups in order: Thrown, Effect and Waste at death', JSON.stringify(groupHeads) === JSON.stringify(['Thrown', 'Effect', 'Waste at death']), groupHeads.join('|'));
 const UTIL_COLS = ['Flashes thrown', 'Smokes thrown', 'HE thrown', 'Molotovs and incendiaries thrown', 'Decoys thrown', 'Grenades thrown',
-  'Flash success rate %', 'Enemies blinded per flash', 'Enemy blind time per flash (s)', 'Blind kills', 'Flash assists',
+  'Flash success %', 'Enemies blinded per flash', 'Enemy blind time per flash (s)', 'Blind kills', 'Flash assists',
   'HE damage per HE', 'Utility damage dealt', 'Blind time (ms)', 'Times flashed', 'Unused smoke at death', 'Unused HE at death', 'Unused molotov at death',
   'Unused incendiary at death', 'Unused decoy at death', 'Unused utility at death'];
 // The per-player teammate blind rows (team_flashes and team_flash_time, addressed per player) sit after Times flashed.
@@ -991,11 +991,11 @@ check('Alpha: the thrown counts are the stored counts',
   cellOf('Alpha', 'Flashes thrown') === '5' && cellOf('Alpha', 'Smokes thrown') === '4' && cellOf('Alpha', 'Molotovs and incendiaries thrown') === '2',
   JSON.stringify(cellOf('Alpha', 'Flashes thrown')));
 check('Alpha: the effect values are formatted by their kind',
-  cellOf('Alpha', 'Flash success rate %') === '60%' && cellOf('Alpha', 'Enemies blinded per flash') === '1.40',
-  cellOf('Alpha', 'Flash success rate %'));
+  cellOf('Alpha', 'Flash success %') === '60%' && cellOf('Alpha', 'Enemies blinded per flash') === '1.40',
+  cellOf('Alpha', 'Flash success %'));
 check('Alpha: the unused value is a currency value', cellOf('Alpha', 'Unused utility at death') === fmt.fmtMetric(350, 'currency'), cellOf('Alpha', 'Unused utility at death'));
-check('Echo: a missing stored value is a dash', cellOf('Echo', 'Flash success rate %') === '—' && cellOf('Echo', 'Unused smoke at death') === '—',
-  cellOf('Echo', 'Flash success rate %'));
+check('Echo: a missing stored value is a dash', cellOf('Echo', 'Flash success %') === '—' && cellOf('Echo', 'Unused smoke at death') === '—',
+  cellOf('Echo', 'Flash success %'));
 check('the per-death unused rows are removed: no "value per death" row in the table',
   metricLabels.every((l) => !/value per death$/.test(l)),
   metricLabels.filter((l) => /value per death$/.test(l)).join('|'));
@@ -1023,7 +1023,7 @@ root = await mountPanel({ source: TRADES_SOURCE, context: MATCH, props: BACK });
 rows = tableRows(root);
 check('one row per human player: CT, then T, then the player with no side (the bot left out)',
   rows.map((r) => r[0]).join('|') === 'Alice|Alpha|Bravo|Charlie|Delta|Echo', rows.map((r) => r[0]).join('|'));
-const TRADE_COLS = ['Opportunities', 'Trade kills', 'Trade success %', 'Trade attempt rate %', 'Traded deaths', 'Traded death rate %', 'Trade involvement per round'];
+const TRADE_COLS = ['Opportunities', 'Trade kills', 'Trade success %', 'Trade attempt %', 'Traded deaths', 'Traded death %', 'Trade involvement per round'];
 const tradeHeads = headers(root);
 check('the trade columns are in the table, in order after Name',
   JSON.stringify(tradeHeads) === JSON.stringify(['Name', ...TRADE_COLS]), tradeHeads.join('|'));
@@ -1031,14 +1031,14 @@ const tc = (label) => TRADE_COLS.indexOf(label) + 1;
 const tradeCell = (name, label) => (rows.find((r) => r[0] === name) || [])[tc(label)];
 check('Alpha: the stored counts and rates, formatted by their kind',
   tradeCell('Alpha', 'Opportunities') === '4' && tradeCell('Alpha', 'Trade kills') === '2'
-  && tradeCell('Alpha', 'Trade success %') === '50%' && tradeCell('Alpha', 'Trade attempt rate %') === '75%'
-  && tradeCell('Alpha', 'Traded deaths') === '1' && tradeCell('Alpha', 'Traded death rate %') === '50%'
+  && tradeCell('Alpha', 'Trade success %') === '50%' && tradeCell('Alpha', 'Trade attempt %') === '75%'
+  && tradeCell('Alpha', 'Traded deaths') === '1' && tradeCell('Alpha', 'Traded death %') === '50%'
   && tradeCell('Alpha', 'Trade involvement per round') === '0.25', JSON.stringify(rows[0]));
 check('Bravo: a stored zero is a value, not a dash (0 trade success, 0 traded-death rate)',
-  tradeCell('Bravo', 'Trade success %') === '0%' && tradeCell('Bravo', 'Traded death rate %') === '0%' && tradeCell('Bravo', 'Trade kills') === '0',
+  tradeCell('Bravo', 'Trade success %') === '0%' && tradeCell('Bravo', 'Traded death %') === '0%' && tradeCell('Bravo', 'Trade kills') === '0',
   JSON.stringify(rows[1]));
 check('Delta: no opportunities leaves the rates as dashes',
-  tradeCell('Delta', 'Trade success %') === '—' && tradeCell('Delta', 'Trade attempt rate %') === '—' && tradeCell('Delta', 'Traded death rate %') === '—',
+  tradeCell('Delta', 'Trade success %') === '—' && tradeCell('Delta', 'Trade attempt %') === '—' && tradeCell('Delta', 'Traded death %') === '—',
   JSON.stringify(rows[3]));
 check('Echo: no trade row at all is a dash in every trade column', TRADE_COLS.every((l) => tradeCell('Echo', l) === '—'), JSON.stringify(rows[4]));
 check('Delta: no stored involvement is a dash; Bravo: a stored zero reads 0.00',
@@ -1053,8 +1053,8 @@ const bestTrade = (label) => [...root.querySelectorAll('tbody tr:not(.team-head)
 check('Trade kills: the highest is marked (Alpha, 2)', bestTrade('Trade kills') === 'Alpha', bestTrade('Trade kills'));
 check('Trade success: the highest is marked (Alpha, 50%)', bestTrade('Trade success %') === 'Alpha', bestTrade('Trade success %'));
 check('the columns with no favourable direction carry no best mark (opportunities, attempt rate, traded deaths, traded-death rate)',
-  ['Opportunities', 'Trade attempt rate %', 'Traded deaths', 'Traded death rate %', 'Trade involvement per round'].every((l) => bestTrade(l) === ''),
-  ['Opportunities', 'Trade attempt rate %', 'Traded deaths', 'Traded death rate %', 'Trade involvement per round'].map(bestTrade).join('|'));
+  ['Opportunities', 'Trade attempt %', 'Traded deaths', 'Traded death %', 'Trade involvement per round'].every((l) => bestTrade(l) === ''),
+  ['Opportunities', 'Trade attempt %', 'Traded deaths', 'Traded death %', 'Trade involvement per round'].map(bestTrade).join('|'));
 check('exactly two best marks in the table', root.querySelectorAll('tbody td.best').length === 2, String(root.querySelectorAll('tbody td.best').length));
 check('the team blocks stay: CT and T headers name the teams', root.querySelectorAll('tbody.team-block tr.team-head').length === 3, String(root.querySelectorAll('tbody.team-block tr.team-head').length));
 
@@ -1150,10 +1150,10 @@ const visibleHeaders = (root) => [...root.querySelectorAll('thead th')].map((th)
   return text(c);
 });
 check('CR-052: the openings table has one row per player, with plain headers (no team column; CT and T group the attempts and deaths in a second header row; no most-killed, most-died-to or best-weapon columns)',
-  JSON.stringify(visibleHeaders(openTable)) === JSON.stringify(['Name', 'Attempt rate %', 'Success rate %', 'Death rate %', 'Traded death rate %', 'CT', 'T', 'Attempts', 'Deaths', 'Attempts', 'Deaths']),
+  JSON.stringify(visibleHeaders(openTable)) === JSON.stringify(['Name', 'Attempt %', 'Success %', 'Death %', 'Traded death %', 'CT', 'T', 'Attempts', 'Deaths', 'Attempts', 'Deaths']),
   JSON.stringify(visibleHeaders(openTable)));
 check('the rate headers keep their full names as the tooltip',
-  JSON.stringify([...openTable.querySelectorAll('thead tr:first-child th.num')].slice(0, 4).map((th) => (th.getAttribute('title') || '').split('\n')[0])) === JSON.stringify(['Opening attempt rate %', 'Opening success rate %', 'Opening death rate %', 'Opening traded death rate %']),
+  JSON.stringify([...openTable.querySelectorAll('thead tr:first-child th.num')].slice(0, 4).map((th) => (th.getAttribute('title') || '').split('\n')[0])) === JSON.stringify(['Opening attempt %', 'Opening success %', 'Opening death %', 'Opening traded death %']),
   JSON.stringify([...openTable.querySelectorAll('thead tr:first-child th.num')].map((th) => th.getAttribute('title'))));
 const openRows = [...openTable.querySelectorAll('tbody tr:not(.team-head)')].map((tr) => [...tr.children].map((td) => text(td)));
 check('openings: one row per human player (CT, T, no side), the stored rates, the traded-death rate, the by-side counts, dashes where none',

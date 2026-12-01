@@ -251,7 +251,7 @@ func TestTradeBatchTwinWritesSameRows(t *testing.T) {
 	checkTrade(t, st, "101", wantTrade{opps: 2, attempts: 2, kills: 2, traded: 0, mate: 0})
 }
 
-// TestTradeRateNoMinimum: the stored Trade success rate builtin has no sample
+// TestTradeRateNoMinimum: the stored Trade success % builtin has no sample
 // minimum (owner ruling 2026-11-28). Every player in the synthetic round has at most
 // two trade opportunities, so each one with opportunities shows trade kills ÷ opps
 // (from the stored sums, not the metric's SQL) and each one with none is NULL. The

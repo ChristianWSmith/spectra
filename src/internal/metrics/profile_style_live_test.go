@@ -101,7 +101,7 @@ func TestLiveProfileStyleBaselines(t *testing.T) {
 	if err != nil {
 		t.Fatalf("RunProfileLive (all): %v", err)
 	}
-	for _, name := range []string{"career_damage_share", "career_assist_share", "career_kill_after_death_share", "career_utility_enabled_kill_share", "career_trade_involvement_per_round", "career_opening_attempt_rate"} {
+	for _, name := range []string{"career_damage_share", "career_assist_share", "career_kill_after_death_share", "career_utility_enabled_kill_share", "career_trade_involvement_per_round", "career_opening_attempt_pct"} {
 		if _, ok := out.CellDeltas[name]; ok {
 			t.Fatalf("%s delta over an empty baseline is present, want NULL", name)
 		}

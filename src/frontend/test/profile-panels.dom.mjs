@@ -60,7 +60,7 @@ const DEFS = [
   { id: 7, name: 'match_dpr', title: 'Match deaths per round', scope: 'match', format: 'float2', doc: '' },
   { id: 8, name: 'match_kd', title: 'K/D', scope: 'match', format: 'float2', doc: '' },
   { id: 9, name: 'match_won', title: 'Match won', scope: 'match', format: 'int', doc: '' },
-  { id: 15, name: 'match_opening_success_rate', title: 'Opening success rate', scope: 'match', format: 'percent', doc: '' },
+  { id: 15, name: 'match_opening_success_rate', title: 'Opening success %', scope: 'match', format: 'percent', doc: '' },
   { id: 108, name: 'match_clutch_win_rate', title: 'Clutch win % in match', scope: 'match', format: 'percent', doc: '' },
   { id: 10, name: 'career_side_rounds', title: 'Rounds', scope: 'profile', format: 'int', partition: 'side' },
   { id: 11, name: 'career_side_win_pct', title: 'Round win %', scope: 'profile', format: 'percent', partition: 'side' },
@@ -86,15 +86,15 @@ const DEFS = [
   { id: 176, name: 'career_aim_spotted_head_accuracy', title: 'Spotted head accuracy', scope: 'profile', format: 'percent', doc: '' },
   { id: 110, name: 'career_profile_window_mean_20', title: 'Mean over last 20 matches', scope: 'profile', format: 'float2', doc: '' },
   // P11 teammates and matchups (dim = partner or opponent steam id).
-  { id: 120, name: 'career_teammate_win_with', title: 'Round win rate with a teammate', scope: 'profile', format: 'percent', doc: 'with formula' },
-  { id: 121, name: 'career_teammate_win_without', title: 'Round win rate without a teammate', scope: 'profile', format: 'percent', doc: 'without formula' },
+  { id: 120, name: 'career_teammate_win_with', title: 'Round win % with a teammate', scope: 'profile', format: 'percent', doc: 'with formula' },
+  { id: 121, name: 'career_teammate_win_without', title: 'Round win % without a teammate', scope: 'profile', format: 'percent', doc: 'without formula' },
   { id: 125, name: 'career_teammate_matches', title: 'Matches together with a teammate', scope: 'profile', format: 'int', doc: 'matches doc' },
   { id: 122, name: 'career_matchup_kills', title: 'Kills of opponent', scope: 'profile', format: 'int', doc: 'kills doc' },
   { id: 123, name: 'career_matchup_deaths', title: 'Deaths to opponent', scope: 'profile', format: 'int', doc: 'deaths doc' },
   { id: 124, name: 'career_matchup_kd', title: 'Matchup K/D', scope: 'profile', format: 'float2', doc: 'kd doc' },
   { id: 126, name: 'career_matchup_matches', title: 'Matches against opponent', scope: 'profile', format: 'int', doc: 'matches doc' },
-  { id: 127, name: 'career_opponent_win_with', title: 'Round win rate against an opponent', scope: 'profile', format: 'percent', doc: 'opponent with formula' },
-  { id: 128, name: 'career_opponent_win_without', title: 'Round win rate without an opponent', scope: 'profile', format: 'percent', doc: 'opponent without formula' },
+  { id: 127, name: 'career_opponent_win_with', title: 'Round win % against an opponent', scope: 'profile', format: 'percent', doc: 'opponent with formula' },
+  { id: 128, name: 'career_opponent_win_without', title: 'Round win % without an opponent', scope: 'profile', format: 'percent', doc: 'opponent without formula' },
   // P13 records (all time, no partition; the value is the record).
   { id: 130, name: 'career_record_most_kills', title: 'Most kills in a match', scope: 'profile', format: 'int', doc: '' },
   { id: 131, name: 'career_record_highest_kd', title: 'Highest K/D in a match', scope: 'profile', format: 'float2', doc: '' },
@@ -109,18 +109,18 @@ const DEFS = [
   { id: 139, name: 'career_record_opening_success_match', title: 'Match: highest opening success', scope: 'profile', format: 'int', doc: '' },
   // P4 openings: the career opener wins (profile), and the match-scope attempt and death rates.
   { id: 140, name: 'career_opener_wins', title: 'Opener wins', scope: 'profile', format: 'int', doc: 'opener doc' },
-  { id: 141, name: 'match_opening_attempt_rate', title: 'Opening attempt rate', scope: 'match', format: 'percent', doc: '' },
-  { id: 142, name: 'match_opening_death_rate', title: 'Opening death rate', scope: 'match', format: 'percent', doc: '' },
+  { id: 141, name: 'match_opening_attempt_pct', title: 'Opening attempt %', scope: 'match', format: 'percent', doc: '' },
+  { id: 142, name: 'match_opening_death_rate', title: 'Opening death %', scope: 'match', format: 'percent', doc: '' },
   // P5 clutches: the by-size situation count and win rate (profile, partition size).
   { id: 143, name: 'career_clutch_situations_by_size', title: 'Clutch situations by size', scope: 'profile', format: 'int', partition: 'size', doc: 'situations doc' },
   { id: 144, name: 'career_clutch_win_rate_by_size', title: 'Clutch win % by size', scope: 'profile', format: 'percent', partition: 'size', doc: 'win doc' },
   // P4 and P5 extension: the career opening rates (profile) and the losses by size (profile, partition size).
-  { id: 145, name: 'career_opening_attempt_rate', title: 'Opening attempts per round', scope: 'profile', format: 'percent', doc: '' },
+  { id: 145, name: 'career_opening_attempt_pct', title: 'Opening attempts %', scope: 'profile', format: 'percent', doc: '' },
   { id: 146, name: 'career_opening_death_rate', title: 'Opening deaths per round', scope: 'profile', format: 'percent', doc: '' },
-  { id: 147, name: 'career_traded_opening_death_rate', title: 'Traded opening death rate', scope: 'profile', format: 'percent', doc: '' },
+  { id: 147, name: 'career_traded_opening_death_rate', title: 'Traded opening death %', scope: 'profile', format: 'percent', doc: '' },
   { id: 148, name: 'career_clutch_losses_by_size', title: 'Clutches lost by size', scope: 'profile', format: 'int', partition: 'size', doc: 'losses doc' },
   // P7 utility: the career utility metrics (profile scope, one value each).
-  { id: 150, name: 'career_flash_success_rate', title: 'Flash success rate', scope: 'profile', format: 'percent', doc: 'flash doc' },
+  { id: 150, name: 'career_flash_success_rate', title: 'Flash success %', scope: 'profile', format: 'percent', doc: 'flash doc' },
   { id: 151, name: 'career_enemies_blinded_per_flash', title: 'Enemies blinded per flash', scope: 'profile', format: 'float2', doc: '' },
   { id: 152, name: 'career_enemy_blind_time_per_flash', title: 'Enemy blind time per flash', scope: 'profile', format: 'float2', doc: '' },
   { id: 153, name: 'career_blind_kills', title: 'Blind kills', scope: 'profile', format: 'int', doc: '' },
@@ -140,12 +140,12 @@ const DEFS = [
   { id: 163, name: 'career_decoys_thrown', title: 'Decoys thrown', scope: 'profile', format: 'int', doc: '' },
   // P3 style: the share and frequency rows (opening attempts is id 145, read by P4).
   { id: 164, name: 'career_trade_involvement_per_round', title: 'Trade involvement per round', scope: 'profile', format: 'float2', doc: '' },
-  { id: 173, name: 'career_trade_rate', title: 'Trade rate', scope: 'profile', format: 'percent', doc: '' },
+  { id: 173, name: 'career_trade_rate', title: 'Trade %', scope: 'profile', format: 'percent', doc: '' },
   { id: 177, name: 'career_trade_opps', title: 'Trade opportunities', scope: 'profile', format: 'int', doc: '' },
   { id: 178, name: 'career_trade_kills', title: 'Trade kills', scope: 'profile', format: 'int', doc: '' },
-  { id: 179, name: 'career_trade_attempt_rate', title: 'Trade attempt rate', scope: 'profile', format: 'percent', doc: '' },
+  { id: 179, name: 'career_trade_attempt_rate', title: 'Trade attempt %', scope: 'profile', format: 'percent', doc: '' },
   { id: 180, name: 'career_traded_deaths', title: 'Traded deaths', scope: 'profile', format: 'int', doc: '' },
-  { id: 181, name: 'career_trade_rate_deaths', title: 'Traded-death rate', scope: 'profile', format: 'percent', doc: '' },
+  { id: 181, name: 'career_trade_rate_deaths', title: 'Traded-death %', scope: 'profile', format: 'percent', doc: '' },
   { id: 165, name: 'career_kill_after_death_share', title: 'Trade-kill share', scope: 'profile', format: 'percent', doc: '' },
   { id: 166, name: 'career_utility_enabled_kill_share', title: 'Utility-enabled kill share', scope: 'profile', format: 'percent', doc: '' },
   { id: 167, name: 'career_damage_share', title: 'Damage share', scope: 'profile', format: 'percent', doc: '' },
@@ -153,7 +153,7 @@ const DEFS = [
   // P4 openings by side: the career opening attempts partitioned by side (dim = ct or t).
   { id: 169, name: 'career_opening_attempts_by_side', title: 'Career opening attempts by side', scope: 'profile', format: 'int', partition: 'side', doc: 'attempts by side doc' },
   // P6 economy: the round win rate per buy class (profile scope, dim = class).
-  { id: 170, name: 'career_buy_class_win_rate', title: 'Round win rate by buy class', scope: 'profile', format: 'percent', partition: 'class', doc: 'buy class doc' },
+  { id: 170, name: 'career_buy_class_win_rate', title: 'Round win % by buy class', scope: 'profile', format: 'percent', partition: 'class', doc: 'buy class doc' },
   { id: 171, name: 'career_buy_class_rounds', title: 'Rounds by buy class', scope: 'profile', format: 'int', partition: 'class', doc: 'buy class rounds doc' },
   { id: 172, name: 'career_buy_class_avg_equip', title: 'Average equipment by buy class', scope: 'profile', format: 'currency', partition: 'class', doc: 'buy class equip doc' },
   // Surfaced metrics (PV-01 seeds): one definition each, the formats the stored catalog carries.
@@ -162,7 +162,7 @@ const DEFS = [
   { id: 232, name: 'career_side_apr', title: 'Assists per round', scope: 'profile', format: 'float2', partition: 'side', doc: '' },
   { id: 233, name: 'career_side_plus_minus', title: 'Plus-minus by side', scope: 'profile', format: 'int', partition: 'side', doc: '' },
   { id: 234, name: 'career_aim_crosshair_spread_deg', title: 'Crosshair placement (spread)', scope: 'profile', format: 'float1', doc: '' },
-  { id: 235, name: 'career_counter_strafe_rate', title: 'Counter-strafing rate', scope: 'profile', format: 'percent', doc: 'counter doc' },
+  { id: 235, name: 'career_counter_strafe_rate', title: 'Counter-strafing %', scope: 'profile', format: 'percent', doc: 'counter doc' },
   { id: 236, name: 'career_aim_ttd_ms_by_weapon', title: 'Time to damage by weapon', scope: 'profile', format: 'int', partition: 'weapon', doc: '' },
   { id: 237, name: 'career_aim_ttk_ms_by_weapon', title: 'Time to kill by weapon', scope: 'profile', format: 'int', partition: 'weapon', doc: '' },
   { id: 238, name: 'career_weapon_shots', title: 'Weapon shots', scope: 'profile', format: 'int', partition: 'weapon', doc: '' },
@@ -188,7 +188,7 @@ const DEFS = [
   { id: 258, name: 'career_zone_deaths', title: 'Zone deaths', scope: 'profile', format: 'int', doc: '' },
   { id: 290, name: 'career_zone_kd', title: 'Zone K/D', scope: 'profile', format: 'float2', doc: '' },
   { id: 291, name: 'career_zone_share', title: 'Zone share of events', scope: 'profile', format: 'percent', doc: '' },
-  { id: 259, name: 'career_eco_force_win_rate', title: 'Eco and force win rate', scope: 'profile', format: 'percent', doc: '' },
+  { id: 259, name: 'career_eco_force_win_rate', title: 'Eco and force win %', scope: 'profile', format: 'percent', doc: '' },
 ];
 
 // Career rows (match_id 0) for both players; the panels see only the bound
@@ -676,7 +676,7 @@ console.log('F. aim (P8): the aim_* values');
   check('the aim panel has no approximation notice and no All time text (CR3-110, CR3-161)', !text(m.target).includes("Engagements are approximated") && !/All time/.test(text(m.target)), text(m.target).slice(0, 160));
   check(
     'aim values show as cards: the stored value; a NULL is the dash',
-    JSON.stringify(rows) === JSON.stringify([['Time to damage', '350 ms'], ['Time to kill', '—'], ['Time to first shot', '412 ms'], ['Crosshair placement (median)', '3.5°'], ['Crosshair placement (spread)', '1.8°'], ['Accuracy', '25%'], ['Head accuracy', '40%'], ['Spray accuracy', '—'], ['Spotted accuracy', '20%'], ['Spotted head accuracy', '10%'], ['Counter-strafing rate', '60%']]),
+    JSON.stringify(rows) === JSON.stringify([['Time to damage', '350 ms'], ['Time to kill', '—'], ['Time to first shot', '412 ms'], ['Crosshair placement (median)', '3.5°'], ['Crosshair placement (spread)', '1.8°'], ['Accuracy', '25%'], ['Head accuracy', '40%'], ['Spray accuracy', '—'], ['Spotted accuracy', '20%'], ['Spotted head accuracy', '10%'], ['Counter-strafing %', '60%']]),
     JSON.stringify(rows),
   );
   // The by-weapon values: one row per weapon that has a time (awp has none, so no row); the cells carry the unit.
@@ -720,7 +720,7 @@ console.log('I. teammates (P11): with and without per partner, the labelled diff
     JSON.stringify(teamRows),
   );
   const diffCell = (i) => teamTable.querySelectorAll('tbody tr')[i].children[3];
-  check('the difference is labelled: its title states the formula', diffCell(0).getAttribute('title') === 'Round win rate with minus without, in percentage points', diffCell(0).getAttribute('title') || '');
+  check('the difference is labelled: its title states the formula', diffCell(0).getAttribute('title') === 'Round win % with minus without, in percentage points', diffCell(0).getAttribute('title') || '');
   check('a positive difference is favourable, a negative one unfavourable', !!diffCell(0).querySelector('.cmp-good') && !!diffCell(1).querySelector('.cmp-bad'));
   check('a missing side is a dash with no colour', !diffCell(2).querySelector('span'));
   check('a partner cell carries the steam id as its title, and the bot in the list is never shown', teamTable.querySelector('tbody td[title="' + P_BEA + '"]') !== null && !text(teamTable).includes('bot'));
@@ -856,7 +856,7 @@ console.log('K. openings (P4) and clutches (P5): headline values, per-match rate
   check(
     'openings headline: the rates only, attempts 50%, deaths 25%, traded deaths 33.3% (the opener wins and the side counts are totals, not shown)',
     JSON.stringify(headRows) === JSON.stringify([
-      ['Opening attempts per round', '50%'], ['Opening deaths per round', '25%'], ['Traded opening death rate', '33.3%'],
+      ['Opening attempts %', '50%'], ['Opening deaths per round', '25%'], ['Traded opening death %', '33.3%'],
     ]),
     JSON.stringify(headRows),
   );
@@ -962,7 +962,7 @@ console.log('L. utility (P7): grouped career values as cards, own format, the da
   check(
     'utility cards: the rates and per-round values, each in its own format; a missing or NULL row is the dash; a real zero shows 0; no counts',
     JSON.stringify(rows) === JSON.stringify([
-      ['Flash success rate', '50%'],
+      ['Flash success %', '50%'],
       ['Enemies blinded per flash', '1.50'],
       ['Enemy blind time per flash', '0.75'],
       ['Avg enemies flashed', '1.5'],
@@ -997,11 +997,11 @@ console.log('T. trades (CR-121): the career trade rate and involvement as cards,
   check(
     'trades cards: the five career trade rates (trade-kill share beside the trade rate), no trade opportunities card (a count, not on the trade rate card); a NULL rate is the dash',
     JSON.stringify(cardsOf(m.target)) === JSON.stringify([
-      ['Trade rate', '50%'],
+      ['Trade %', '50%'],
       ['Trade-kill share', '30%'],
       ['Trade involvement per round', '0.80'],
-      ['Trade attempt rate', '60%'],
-      ['Traded-death rate', '—'],
+      ['Trade attempt %', '60%'],
+      ['Traded-death %', '—'],
     ]),
     JSON.stringify(cardsOf(m.target)),
   );
