@@ -23,7 +23,7 @@ export { bestMarks, isBestMark, teamBlocks, SQL_FACTS, SQL_ROUNDS, SQL_SWITCHES,
 export { groupWeapons } from './weapontypes.js';
 export { loadCombatSide } from './builtins/match/combatdata.js';
 export { KILL_TAG_KINDS, groupKillTags, clutchKillTicks } from './builtins/match/combatmodel.js';
-export { cell, cellFormat, dimValue, dimsOf, emptyChip, readCell, loadSeeds, loadSplit, loadProfile, defaultCardDefs } from './builtins/profile/shared.js';
+export { cell, cellFormat, dimValue, dimsOf, emptyChip, readCell, percentCell, loadSeeds, loadSplit, loadProfile, defaultCardDefs } from './builtins/profile/shared.js';
 export { sortHeaders } from './builtins/profile/sortheaders.svelte.js';
 export { findTemplate, profileReportTemplates, reportFilename, targetReady, compositeText } from './builtins/reports/shared.js';
 export { default as StatusChip } from './components/StatusChip.svelte';
@@ -37,6 +37,7 @@ export { default as EmptyTableRow } from './components/EmptyTableRow.svelte';
 export { default as EmptyNote } from './components/EmptyNote.svelte';
 export { default as ErrorBanner } from './components/ErrorBanner.svelte';
 export { default as StatCard } from './components/StatCard.svelte';
+export { default as CardPile } from './components/CardPile.svelte';
 export { default as MetricStatCard } from './components/MetricStatCard.svelte';
 export { default as RateRing } from './components/RateRing.svelte';
 export { default as OutcomeChip } from './components/OutcomeChip.svelte';

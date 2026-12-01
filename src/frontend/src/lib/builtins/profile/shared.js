@@ -47,6 +47,15 @@ export function readCell(def, read, progress) {
   return cell(def, read, progress, read && read.state === 'fresh' ? read.value : null);
 }
 
+// percentCell is a whole-subject read's cell for a percent metric on the 0..100 scale the percent
+// cells draw: readCell keeps the stored 0..1 fraction (fmtMetric's percent scales it at format time),
+// and a ring (RateRing) draws and formats the 0..100 value, so its cell is scaled here. Other
+// formats, and any value that is not a value, are readCell's own.
+export function percentCell(def, read, progress) {
+  const pres = readCell(def, read, progress);
+  return def?.format === 'percent' && pres.kind === 'value' ? { ...pres, value: pres.value * 100 } : pres;
+}
+
 // emptyChip: a table with no rows shows the chip of the winning live state
 // across its own metrics (processing, then failed, then behind). Null keeps
 // the up-to-date empty text. `defs` and `reads` are Maps by metric name.

@@ -850,7 +850,7 @@ console.log('K. openings (P4) and clutches (P5): headline values, per-match rate
   const m = await mountComponent(panels['profile-openings'], ctx(A));
   await new Promise((r) => setTimeout(r, 0));
   const heads = [...m.target.querySelectorAll('h2')].map(text);
-  check('openings: the two headings, the headline first', JSON.stringify(heads) === JSON.stringify(['Openings', 'Openings by match']), JSON.stringify(heads));
+  check('openings: the headline cards have no heading; the table keeps its heading', JSON.stringify(heads) === JSON.stringify(['Openings by match']), JSON.stringify(heads));
   const perMatch = m.target.querySelector('table');
   const headRows = [...m.target.querySelectorAll('.prof-cards .stat-cell')].map((c) => [text(c.querySelector('.field-label')), text(c.querySelector('.stat-value'))]);
   check(
@@ -993,7 +993,7 @@ console.log('T. trades (CR-121): the career trade rate and involvement as cards,
 {
   const m = await mountComponent(panels['profile-trades'], ctx(A));
   await new Promise((r) => setTimeout(r, 0));
-  check('trades: the heading is Trades, with no All time text (CR3-161)', m.target.querySelector('h2')?.textContent.trim() === 'Trades' && !/All time/.test(text(m.target)), text(m.target).slice(0, 80));
+  check('trades: the card pile has no heading, with no All time text (CR3-161)', !m.target.querySelector('h2') && !/All time/.test(text(m.target)), text(m.target).slice(0, 80));
   check(
     'trades cards: the five career trade rates (trade-kill share beside the trade rate), no trade opportunities card (a count, not on the trade rate card); a NULL rate is the dash',
     JSON.stringify(cardsOf(m.target)) === JSON.stringify([
@@ -1025,7 +1025,7 @@ console.log('P6. economy (P6): the win rate and rounds per buy class, the dash f
     ]),
     JSON.stringify(rows),
   );
-  check('economy: the heading is from the catalog', text(m.target.querySelector('h2')) === 'Round results by buy class', text(m.target.querySelector('h2')));
+  check('economy: the card pile has no heading (the cards are the panel)', !m.target.querySelector('h2'), text(m.target.querySelector('h2')));
   m.cleanup();
 }
 {

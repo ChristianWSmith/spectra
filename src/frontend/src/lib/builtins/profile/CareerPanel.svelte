@@ -1,5 +1,5 @@
 <script>
-  import { loadThen, whileCurrent, liveMetrics, fmtMetric, fmtInt, DASH, S, StatCard, MetricCell, loadProfile, readCell, sigmaOf } from 'spectra/helpers';
+  import { loadThen, whileCurrent, liveMetrics, fmtMetric, fmtInt, DASH, S, StatCard, MetricCell, RateRing, CardPile, loadProfile, readCell, percentCell, sigmaOf } from 'spectra/helpers';
   // Summary cells (builtin profile panel, DESIGN 5.5): the headline rates,
   // each a stored career metric for the context's player, all time (the Profile's
   // scope does not reach this panel). A cell shows its value (with its sigma, when
@@ -89,11 +89,14 @@
         const sigmaDef = sigmaName ? byName.get(sigmaName) : null;
         const sigmaPres = sigmaDef ? readCell(sigmaDef, reads.get(sigmaName), sweep.progress) : null;
         const sigma = sigmaPres && sigmaPres.value != null ? { pres: sigmaPres, format: (v) => fmtMetric(v, sigmaDef.format) } : null;
+        // A single percent with no sigma is a ring (RateRing, the shared Donut), on the 0..100 scale.
+        const ring = def.format === 'percent' && c.parts.length === 1 && !sigma;
         return {
           name,
           doc: def.doc || name,
           label: def.title || def.name,
-          pres: readCell(def, reads.get(name), sweep.progress),
+          ring,
+          pres: ring ? percentCell(def, reads.get(name), sweep.progress) : readCell(def, reads.get(name), sweep.progress),
           format: (v) => fmtMetric(v, def.format),
           chip: sweep.chip(def),
           sigma,
@@ -129,7 +132,7 @@
 </script>
 
 <div class="prof-career">
-  <div class="stat-grid prof-stats">
+  <CardPile cls="prof-stats">
     {#each cells as cell (cell.key)}
       <!-- One tile per cell. The cell's title carries the first value's state;
            the label's title carries the metric docs. -->
@@ -141,11 +144,15 @@
       >
         {#snippet valueSlot()}
           {#each cell.parts as part, i (part.name)}
-            {#if i > 0}<span class="prof-pair-sep">{S.profiles.p1PairSep}</span>{/if}
-            <MetricCell pres={part.pres} format={part.format} chip={part.chip} />
-            {#if part.sigma}
-              <span class="prof-sigma-sep">{S.profiles.p1SigmaSymbol}</span>
-              <MetricCell pres={part.sigma.pres} format={part.sigma.format} />
+            {#if part.ring}
+              <RateRing pres={part.pres} chip={part.chip} prefix={part.label} />
+            {:else}
+              {#if i > 0}<span class="prof-pair-sep">{S.profiles.p1PairSep}</span>{/if}
+              <MetricCell pres={part.pres} format={part.format} chip={part.chip} />
+              {#if part.sigma}
+                <span class="prof-sigma-sep">{S.profiles.p1SigmaSymbol}</span>
+                <MetricCell pres={part.sigma.pres} format={part.sigma.format} />
+              {/if}
             {/if}
           {/each}
         {/snippet}
@@ -154,26 +161,13 @@
         {/snippet}
       </StatCard>
     {/each}
-  </div>
+  </CardPile>
 </div>
 
 <style>
   .prof-pair-sep,
   .prof-sigma-sep {
     margin: 0 4px;
-  }
-  /* The cards size to their content in height. Every card has one width, and a
-     floor on height, so the cards read as one set whatever their labels hold. */
-  .prof-stats {
-    gap: 12px;
-  }
-  .prof-stats :global(.stat-cell) {
-    width: 10rem;
-    max-width: 100%;
-    min-height: 6rem;
-    height: auto;
-    aspect-ratio: auto;
-    padding: 12px 14px;
   }
   .prof-sample {
     display: block;

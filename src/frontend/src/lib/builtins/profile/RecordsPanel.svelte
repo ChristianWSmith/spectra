@@ -1,5 +1,5 @@
 <script>
-  import { S, DASH, fmtDate, fmtMetric, MetricCell, StatCard, getMatch, loadThen, whileCurrent, splitTable, readCell, openMatch } from 'spectra/helpers';
+  import { S, DASH, fmtDate, fmtMetric, MetricCell, RateRing, StatCard, CardPile, getMatch, loadThen, whileCurrent, splitTable, readCell, percentCell, openMatch } from 'spectra/helpers';
   // Records (builtin profile panel, DESIGN 5.17 P13): the five all-time record metrics
   // for the context's player, one card each. The holder is the player the profile
   // shows; the value is the stored record read. Each card also shows the match that sets
@@ -45,36 +45,33 @@
   );
 </script>
 
-<div>
-  <h2>{S.profilePanels.recordsHeading}</h2>
-  <div class="stat-grid prof-records">
-    {#each RECORDS as name (name)}
-      {@const def = defs.get(name)}
-      {@const mid = matchOf(name)}
-      <StatCard label={def?.title || name} labelTitle={def?.doc || name} title={def?.doc || undefined}>
-        {#snippet valueSlot()}
-          <MetricCell
-            pres={readCell(def, reads.get(name), sweep.progress)}
-            format={(v) => fmtMetric(v, def?.format)}
-            chip={sweep.chip(def)}
-          />
-        {/snippet}
-        {#snippet subSlot()}
-          <span class="prof-record-match" title={S.profilePanels.recordMatchTitle}>
-            {#if mid != null}
-              <button
-                type="button"
-                class="btn small"
-                title={S.fill(S.profilePanels.openRecordMatch, { id: mid })}
-                onclick={() => openMatch(spectra, mid)}>{matchRows.get(mid)?.map || DASH}</button
-              >
-            {:else}
-              {DASH}
-            {/if}
-          </span>
-          <span class="prof-record-date" title={S.profilePanels.recordDateTitle}>{mid != null ? fmtDate(matchRows.get(mid)?.extractedAt) : DASH}</span>
-        {/snippet}
-      </StatCard>
-    {/each}
-  </div>
-</div>
+<CardPile cls="prof-records" label={S.profilePanels.recordsHeading}>
+  {#each RECORDS as name (name)}
+    {@const def = defs.get(name)}
+    {@const mid = matchOf(name)}
+    <StatCard label={def?.title || name} labelTitle={def?.doc || name} title={def?.doc || undefined}>
+      {#snippet valueSlot()}
+        {#if def?.format === 'percent'}
+          <RateRing pres={percentCell(def, reads.get(name), sweep.progress)} chip={sweep.chip(def)} prefix={def?.title || name} />
+        {:else}
+          <MetricCell pres={readCell(def, reads.get(name), sweep.progress)} format={(v) => fmtMetric(v, def?.format)} chip={sweep.chip(def)} />
+        {/if}
+      {/snippet}
+      {#snippet subSlot()}
+        <span class="prof-record-match" title={S.profilePanels.recordMatchTitle}>
+          {#if mid != null}
+            <button
+              type="button"
+              class="btn small"
+              title={S.fill(S.profilePanels.openRecordMatch, { id: mid })}
+              onclick={() => openMatch(spectra, mid)}>{matchRows.get(mid)?.map || DASH}</button
+            >
+          {:else}
+            {DASH}
+          {/if}
+        </span>
+        <span class="prof-record-date" title={S.profilePanels.recordDateTitle}>{mid != null ? fmtDate(matchRows.get(mid)?.extractedAt) : DASH}</span>
+      {/snippet}
+    </StatCard>
+  {/each}
+</CardPile>

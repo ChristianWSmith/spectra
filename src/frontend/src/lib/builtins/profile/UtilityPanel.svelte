@@ -1,5 +1,5 @@
 <script>
-  import { S, splitTable, MetricStatCard } from 'spectra/helpers';
+  import { S, splitTable, MetricStatCard, CardPile } from 'spectra/helpers';
   // Utility (builtin profile panel, DESIGN 5.11 P7). The career utility metrics for the
   // context's player, all time (the Profile's scope does not reach this panel), in two groups:
   // Effect and Mistakes: the rates, the per-flash and per-round values, and the unused utility
@@ -49,31 +49,16 @@
 
 </script>
 
-<div class="prof-utility">
-  <h2>{S.profilePanels.utilityHeading}</h2>
+<div class="prof-utility" role="group" aria-label={S.profilePanels.utilityHeading}>
   {#each GROUPS as group (group.key)}
     <section class="prof-utility-group {group.cls}">
       <h3>{group.label}</h3>
-      <div class="stat-grid prof-utility-cards">
+      <CardPile cls="prof-utility-cards" label={group.label}>
         {#each group.names as name (name)}
           <MetricStatCard name={name} {defs} pres={cellFor(name, '')} chip={sweep.chip(defs.get(name))} />
         {/each}
-      </div>
+      </CardPile>
     </section>
   {/each}
 </div>
 
-<style>
-  /* Cards compact to their content and centred (the card policy). */
-  .prof-utility-cards {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: center;
-  }
-  .prof-utility-cards :global(.stat-cell) {
-    flex: 0 1 auto;
-    min-width: 10rem;
-    text-align: center;
-    align-items: center;
-  }
-</style>

@@ -1,6 +1,6 @@
 <script>
   import { economySource, whileCurrent, S, fmtMetric, teamClass, readDimUnit, cellValue, dimKey, barRow } from 'spectra/helpers';
-  import { StatCard } from 'spectra/helpers';
+  import { StatCard, CardPile } from 'spectra/helpers';
   import { verdictRanks, winnerTeamKey } from 'spectra/helpers';
   // The Economy overview cards (the Economy overview sub-tab, under the curve): one paired card per buy
   // class (Pistol, Eco, Force, Full buy), each with a win-rate bar per team, then the favourite and
@@ -103,7 +103,7 @@
   ]);
 </script>
 
-<div class="econ-summary stat-grid">
+<CardPile cls="econ-summary">
   {#each [...buyCards, ...rateCards] as c (c.key)}
     {#snippet buyValue()}
       <span class="pair-bars">
@@ -121,7 +121,7 @@
     {/snippet}
     <StatCard label={c.label} value="" valueSlot={buyValue} title={c.title} cls="no-drill" />
   {/each}
-</div>
+</CardPile>
 
 <style>
   /* The paired card: one block per team, each with a win-rate bar. Each bar is a track with a fill in
