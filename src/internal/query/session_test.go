@@ -71,6 +71,82 @@ func TestSessionRunHappyPath(t *testing.T) {
 
 // TestSessionRejectsMultiStatement: `SELECT 1; DROP TABLE matches` must be
 // rejected BEFORE execution — the table survives and history logs ok=false.
+// TestSessionRefusesMetricStoredTables: the console refuses a statement
+// naming any stored-value table, with the component gate's replacement
+// clause, and records the refusal in history (ok=false).
+func TestSessionRefusesMetricStoredTables(t *testing.T) {
+	st := seededStore(t)
+	s := query.New(st)
+	for _, table := range []string{"metric_values", "metric_runs", "metric_deps"} {
+		for _, q := range []string{
+			`SELECT COUNT(*) FROM ` + table,
+			`SELECT * FROM "` + table + `"`,
+			`WITH x AS (SELECT * FROM ` + table + `) SELECT COUNT(*) FROM x`,
+		} {
+			res := s.Run(q, 0, 0)
+			if res.Err == "" {
+				t.Errorf("Run(%q) ran; want a refusal", q)
+				continue
+			}
+			if !strings.Contains(res.Err, "the console cannot read stored metric values directly") ||
+				!strings.Contains(res.Err, "use metric(...)") {
+				t.Errorf("Run(%q) err = %q, want the console refusal pointing to metric(...)", q, res.Err)
+			}
+		}
+	}
+	hist, err := st.ListQueryHistory(20)
+	if err != nil {
+		t.Fatalf("ListQueryHistory: %v", err)
+	}
+	for _, h := range hist {
+		if h.OK {
+			t.Errorf("refused statement recorded ok=true: %q", h.SQL)
+		}
+	}
+}
+
+// TestSessionMetricRefRunsThroughGate: a console statement reading a builtin
+// through metric('name') runs (the read gate computes the named metric on
+// demand), names no stored table in its own text, and an unknown name is
+// refused with the metric's own wording.
+func TestSessionMetricRefRunsThroughGate(t *testing.T) {
+	st := seededStore(t)
+	metrics.InstallReadGate(st)
+	s := query.New(st)
+
+	q := `SELECT subject_key, value FROM metric('career_aim_engagements')`
+	if err := store.ValidateConsoleReadSQL(q); err != nil {
+		t.Fatalf("ValidateConsoleReadSQL(%q) refused a metric reference: %v", q, err)
+	}
+	res := s.Run(q, 0, 0)
+	if res.Err != "" {
+		t.Fatalf("Run(%q) err: %s", q, res.Err)
+	}
+	if res.RowCount == 0 {
+		t.Fatalf("Run(%q) returned no rows; want the builtin's career values", q)
+	}
+
+	bad := s.Run(`SELECT value FROM metric('no_such_metric_here')`, 0, 0)
+	if !strings.Contains(bad.Err, "no metric named") {
+		t.Errorf("unknown metric err = %q, want \"no metric named ...\"", bad.Err)
+	}
+}
+
+// TestSessionFactsQueryStillRuns: a facts read and a metric catalogue read
+// run through the console gate.
+func TestSessionFactsQueryStillRuns(t *testing.T) {
+	st := seededStore(t)
+	s := query.New(st)
+	for _, q := range []string{
+		`SELECT COUNT(*) AS n FROM events`,
+		`SELECT name FROM metrics`,
+	} {
+		if res := s.Run(q, 0, 0); res.Err != "" {
+			t.Errorf("Run(%q) refused: %s", q, res.Err)
+		}
+	}
+}
+
 func TestSessionRejectsMultiStatement(t *testing.T) {
 	st := seededStore(t)
 	s := query.New(st)
@@ -215,6 +291,30 @@ func TestSessionRowCap(t *testing.T) {
 }
 
 // TestSessionSchema: notes on known tables/columns, "" fallbacks.
+// TestSessionSchemaHidesMetricStoredTables: the console's listing omits the
+// three stored-value tables; facts and the metric catalogue stay listed.
+func TestSessionSchemaHidesMetricStoredTables(t *testing.T) {
+	st := seededStore(t)
+	tables, err := query.New(st).Schema()
+	if err != nil {
+		t.Fatalf("Schema: %v", err)
+	}
+	seen := map[string]bool{}
+	for _, tb := range tables {
+		seen[tb.Name] = true
+	}
+	for _, hidden := range []string{"metric_values", "metric_runs", "metric_deps"} {
+		if seen[hidden] {
+			t.Errorf("console schema lists %s; want it hidden", hidden)
+		}
+	}
+	for _, shown := range []string{"events", "metrics"} {
+		if !seen[shown] {
+			t.Errorf("console schema lost %s", shown)
+		}
+	}
+}
+
 func TestSessionSchema(t *testing.T) {
 	st := seededStore(t)
 	tables, err := query.New(st).Schema()

@@ -572,6 +572,22 @@ const componentValuesRefusal = "use metric(...) so stale rows are excluded"
 // It is deliberately over-strict on a string literal: a component has no
 // reason to spell the table name as data.
 func ValidateComponentReadSQL(q string) error {
+	return validateStoredValueRead(q, "components")
+}
+
+// ValidateConsoleReadSQL is the SQL console's read gate (Session.Run): the
+// same table check as ValidateComponentReadSQL, so the stored-value rule
+// lives in one place. The console reads metric values only through
+// metric('name'), which the metric path resolves on demand.
+func ValidateConsoleReadSQL(q string) error {
+	return validateStoredValueRead(q, "the console")
+}
+
+// validateStoredValueRead is the shared body of both read gates: the
+// console statement policy, then a refusal naming who asked (subject) for
+// any stored-value table or raw page. Errors carry subject so each surface
+// words its own refusal; the replacement clause is shared.
+func validateStoredValueRead(q, subject string) error {
 	if err := ValidateReadOnlySQL(q); err != nil {
 		return err
 	}
@@ -586,9 +602,9 @@ func ValidateComponentReadSQL(q string) error {
 		name := strings.ToLower(strings.Trim(t.text, `"'`))
 		switch {
 		case componentStoredTables[name]:
-			return fmt.Errorf("components cannot read stored metric values directly; %s", componentValuesRefusal)
+			return fmt.Errorf("%s cannot read stored metric values directly; %s", subject, componentValuesRefusal)
 		case name == componentSqliteDbpage:
-			return fmt.Errorf("components cannot read raw database pages; %s", componentValuesRefusal)
+			return fmt.Errorf("%s cannot read raw database pages; %s", subject, componentValuesRefusal)
 		}
 	}
 	return nil

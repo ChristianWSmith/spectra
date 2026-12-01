@@ -46,12 +46,10 @@ var tableNotes = map[string]string{
 
 	// M4 communications.
 	"voice_presence": "per-match voice index summary (chunk/player/caster counts, key_found)",
+	"player_avatars": "profile-picture request log: one row per player (SteamID64) with when the picture was last requested and whether it was stored (ok) or the attempt failed",
 
 	// M5 (this milestone).
 	"metrics":           "custom metric definitions (origin builtin|user|plugin; declarative metric grammar)",
-	"metric_values":     "stored metric VALUES: one number per saved metric per SUBJECT — keyed by subject_key (a player's SteamID64, a team key, or '' for a match subject), match grain (match_id > 0) or career grain (match_id = 0, player subject only); a group the statement did not produce has no row",
-	"metric_deps":       "metric→metric dependency edges (which metrics each metric's expression references by name)",
-	"metric_runs":       "raw-SQL run records: one row per completed run of a metric for one scope (match, player, round), stamped with the versions it ran under; a run with zero rows has a record and no metric_values row",
 	"component_refs":    "which components and metrics each component references by name: one row per (referrer, kind, target), so a delete or rename can find its dependents",
 	"saved_queries":     "named SQL console queries (unique names; each row's name is its display label and its description is the muted second line in the console list)",
 	"query_history":     "SQL console run history (sql/ms/rows/ok, capped at 100 newest)",
@@ -110,7 +108,7 @@ var columnNotes = map[string]map[string]string{
 		"expr":       "one SELECT or WITH statement over the metric-readable tables; returns subject_key, dim and value",
 	},
 	"metric_values": {
-		"subject_key": "the row's subject: a player's SteamID64, a team key ('ct'/'t' — the side the team finished on), or '' (match subject / career bucket)",
+		"subject_key": "not readable here: the console does not query stored metric values; read a metric's values with metric('name')",
 		"dim":         "partition key ('' = unpartitioned)",
 		"value_key":   "identity value for an identity metric (the winner's key); '' for every number-valued row",
 		"match_id":    "0 = the career (profile) grain; a match or team subject always carries a real match id",

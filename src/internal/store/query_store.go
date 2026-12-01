@@ -163,6 +163,23 @@ func (s *Store) RunReadOnly(q string, args []any, limit, timeoutMS int) (ROResul
 	return s.runRO(ctx, q, args, limit, timeoutMS)
 }
 
+// RunConsole is RunReadOnly behind the SQL console's stored-value gate
+// (ValidateConsoleReadSQL): a statement naming metric_values, metric_runs
+// or metric_deps is refused before execution. The console reads metric
+// values only through metric('name'), which expandConsoleMetrics rewrites
+// to the fresh read (the read gate runs first). RunReadOnly itself stays
+// ungated: the metric engine and its tests read the stored tables through it.
+func (s *Store) RunConsole(q string, args []any, limit, timeoutMS int) (ROResult, error) {
+	if err := ValidateConsoleReadSQL(q); err != nil {
+		return ROResult{}, err
+	}
+	expanded, err := s.expandConsoleMetrics(q)
+	if err != nil {
+		return ROResult{}, err
+	}
+	return s.RunReadOnly(expanded, args, limit, timeoutMS)
+}
+
 // ReadUnbounded validates and executes one statement on the same
 // read-only connection as RunReadOnly (layers 1–2), with NO row cap and
 // NO timeout: the user-component read path (`query(sql)` in the component

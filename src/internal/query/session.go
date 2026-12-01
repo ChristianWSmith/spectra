@@ -68,7 +68,7 @@ func (s *Session) Run(sqlText string, limit, timeoutMS int) models.QueryResult {
 	if store.HasParameters(sqlText) {
 		err = errStatementParams
 	} else {
-		res, err = s.st.RunReadOnly(sqlText, nil, limit, timeoutMS)
+		res, err = s.st.RunConsole(sqlText, nil, limit, timeoutMS)
 	}
 	out := models.QueryResult{
 		Columns:   res.Columns,
@@ -119,6 +119,26 @@ func (s *Session) ComponentRead(sqlText string) models.QueryResult {
 	return out
 }
 
+// consoleHiddenTables are the stored-value tables the console does not list
+// (sidebar, completions). They stay refused by the console gate; a metric's
+// values are read through metric('name').
+var consoleHiddenTables = map[string]bool{
+	"metric_values": true,
+	"metric_deps":   true,
+	"metric_runs":   true,
+}
+
+// hideConsoleTables drops consoleHiddenTables from a schema listing.
+func hideConsoleTables(in []models.SchemaTableRow) []models.SchemaTableRow {
+	out := in[:0]
+	for _, tb := range in {
+		if !consoleHiddenTables[tb.Name] {
+			out = append(out, tb)
+		}
+	}
+	return out
+}
+
 // Schema returns the schema browser model: every user table from
 // sqlite_master with PRAGMA table_info columns (models.SchemaTableRow — the
 // store's raw rows), annotated with the notes below (unknown tables/columns
@@ -128,6 +148,7 @@ func (s *Session) Schema() ([]models.SchemaTableRow, error) {
 	if err != nil {
 		return nil, err
 	}
+	out = hideConsoleTables(out)
 	for i := range out {
 		out[i].Note = tableNotes[out[i].Name]
 		for j := range out[i].Columns {

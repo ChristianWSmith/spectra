@@ -30,9 +30,11 @@ func TestNoteFallbacks(t *testing.T) {
 // so no version/stamp language may reach it (owner ruling; a stamp column
 // must not gain a note without that ruling changing).
 func TestStoredMetricsNotes(t *testing.T) {
-	for _, table := range []string{"metric_values", "metric_deps"} {
-		if got := tableNotes[table]; got == "" {
-			t.Errorf("table %s has no note", table)
+	// The stored-value tables are not in the console's listing: no table
+	// note is kept for them (consoleHiddenTables drops them from Schema).
+	for _, table := range []string{"metric_values", "metric_deps", "metric_runs"} {
+		if got := tableNotes[table]; got != "" {
+			t.Errorf("hidden table %s keeps a note %q", table, got)
 		}
 	}
 	// metrics has no scope column (dogfood/PLAN.md ruling 51), so there is
