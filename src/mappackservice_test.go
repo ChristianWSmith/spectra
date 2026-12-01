@@ -213,6 +213,38 @@ func TestAssetProgressEmitter(t *testing.T) {
 	}
 }
 
+// TestAssetProgressStages pins the stage rules the extraction steps rely on:
+// a zero call (the step's start announcement) is never dropped by the throttle
+// window, even right after another emission, and each stage's payload carries
+// its own stage name (geometry, promote) rather than "extract".
+func TestAssetProgressStages(t *testing.T) {
+	var seen []AssetProgressEvent
+	emit := func(ev AssetProgressEvent) { seen = append(seen, ev) }
+
+	// Window an hour: only the never-throttled calls can pass after the first.
+	ext := throttledAssetProgress(time.Hour, emit, assetFamilyMapPacks)
+	ext(0, 3) // start: emitted (the first call)
+	ext(1, 3) // intermediate inside the window: dropped
+	ext(0, 2) // a zero call inside the window: still emitted
+	geo := throttledStage(time.Hour, emit, assetFamilyMapPacks, assetStageGeometry)
+	geo(1, 10)  // first geometry tick: emitted under its own stage
+	geo(2, 10)  // inside the window: dropped
+	geo(10, 10) // closing: never throttled
+	promote := throttledStage(time.Hour, emit, assetFamilyPromote, assetStagePromote)
+	promote(0, 0) // announcement: a zero call, emitted
+
+	want := []AssetProgressEvent{
+		{Family: assetFamilyMapPacks, Stage: assetStageExtract, Done: 0, Total: 3},
+		{Family: assetFamilyMapPacks, Stage: assetStageExtract, Done: 0, Total: 2},
+		{Family: assetFamilyMapPacks, Stage: assetStageGeometry, Done: 1, Total: 10},
+		{Family: assetFamilyMapPacks, Stage: assetStageGeometry, Done: 10, Total: 10},
+		{Family: assetFamilyPromote, Stage: assetStagePromote, Done: 0, Total: 0},
+	}
+	if !slices.Equal(seen, want) {
+		t.Errorf("emitted %+v\nwant    %+v", seen, want)
+	}
+}
+
 // assertAssetProgressRun pins the shape of a COMPLETE extraction run's
 // recorded spectra:asset-progress emissions (used by the real-install
 // service tests below): the first canonical item and the closing call

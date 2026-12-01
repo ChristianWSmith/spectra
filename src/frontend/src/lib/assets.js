@@ -54,16 +54,32 @@ const ASSET_FAMILIES = [
     errors: (by) => by.sounds?.errors || [],
   },
   {
-    // The weapon stats (weapons.json). No progress payload: the step is one
-    // read, so the renderers keep the indeterminate bar.
+    // The weapon stats (weapons.json): one unit, announced with a zero call
+    // and closed with done == total (cs2extract.go stepWeapons).
     family: 'weapons',
-    label: 'weapons',
+    label: 'weapon data',
     failKey: 'weapons',
     noun: 'weapon',
     count: (by) => by.weapons?.count || 0,
     errors: (by) => by.weapons?.errors || [],
   },
 ];
+
+// FINISHING_LABEL is the step label for the time after the last family's
+// closing payload while the run is applied: the sounds and weapons closes are
+// followed by silence until promote, so the label says so instead of a stale
+// "Reading sounds 100%". It belongs to no payload family (assetFamilyForStep
+// returns '' for it), so no bar or count is ever driven by it.
+export const FINISHING_LABEL = 'finishing';
+
+// PROMOTE_FAMILY is the payload family of the promote announcement
+// (cs2extract.go runCS2Extraction): it carries no items and only moves the
+// label to FINISHING_LABEL.
+const PROMOTE_FAMILY = 'promote';
+
+// FINISH_AFTER are the families whose closing payload is the last word before
+// a silent tail (sounds, then weapons; promote follows).
+const FINISH_AFTER = ['sounds', 'weapons'];
 
 // assetFamilyForStep maps a step label (what onStep fired before each
 // awaited family) to the spectra:asset-progress family its payloads
@@ -98,8 +114,14 @@ export async function extractAllAssets({ dir = '', onStep = () => {} } = {}) {
   };
   enter(ASSET_FAMILIES[0].label);
   const off = onAssetProgress((p) => {
+    if (p?.family === PROMOTE_FAMILY) {
+      enter(FINISHING_LABEL);
+      return;
+    }
     const fam = ASSET_FAMILIES.find((f) => f.family === p?.family);
-    if (fam) enter(fam.label);
+    if (!fam) return;
+    const closing = p.total > 0 && p.done >= p.total;
+    enter(closing && FINISH_AFTER.includes(fam.family) ? FINISHING_LABEL : fam.label);
   });
   let report = null;
   let runError = '';

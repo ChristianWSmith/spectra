@@ -35,12 +35,27 @@ const (
 	assetFamilyMapPacks = "map-packs"
 	assetFamilyIcons    = "icons"
 	assetFamilySounds   = "sounds"
+	assetFamilyWeapons  = "weapons"
+	// assetFamilyPromote is not an extractor family: its one payload is the
+	// announcement that the staged run is being applied (the frontend shows
+	// "Finishing" for it). It carries no items.
+	assetFamilyPromote = "promote"
+)
+
+// The stage within a family. "extract" is an extractor's item progress (its
+// zero call, done 0, is the step's start announcement); "geometry" is the
+// map-packs render-geometry stage, with its own total; "promote" is the
+// promote announcement.
+const (
+	assetStageExtract  = "extract"
+	assetStageGeometry = "geometry"
+	assetStagePromote  = "promote"
 )
 
 // AssetProgressEvent is the payload of spectra:asset-progress: one
-// extractor family's per-item progress. family is map-packs / icons /
-// sounds (the consts above), stage the phase within it ("extract" is the
-// only one today), done the items completed out of the run's total.
+// extractor family's per-item progress. family is the consts above, stage
+// the phase within it (assetStage*), done the items completed out of the
+// run's total.
 type AssetProgressEvent struct {
 	Family string `json:"family"`
 	Stage  string `json:"stage"`
@@ -55,12 +70,17 @@ type AssetProgressEvent struct {
 // package tests do) means no emitter: a nil callback the extractor
 // simply skips.
 func assetProgressFor(app *application.App, family string) func(done, total int) {
+	return assetProgressForStage(app, family, assetStageExtract)
+}
+
+// assetProgressForStage is assetProgressFor for one named stage of a family.
+func assetProgressForStage(app *application.App, family, stage string) func(done, total int) {
 	if app == nil {
 		return nil
 	}
-	return assetProgress(func(ev AssetProgressEvent) {
+	return throttledStage(assetProgressMinInterval, func(ev AssetProgressEvent) {
 		app.Event.Emit(eventAssetProgress, ev)
-	}, family)
+	}, family, stage)
 }
 
 // assetProgress builds the per-item progress callback one family wires
@@ -83,6 +103,14 @@ func assetProgress(emit func(AssetProgressEvent), family string) func(done, tota
 // racing the real clock (production always passes
 // assetProgressMinInterval via assetProgress).
 func throttledAssetProgress(window time.Duration, emit func(AssetProgressEvent), family string) func(done, total int) {
+	return throttledStage(window, emit, family, assetStageExtract)
+}
+
+// throttledStage is throttledAssetProgress for one named stage. The zero
+// call (done 0) is the step's start announcement and is never dropped by the
+// window: a family's first call in a run always emits, and a start is the
+// only zero call a run makes.
+func throttledStage(window time.Duration, emit func(AssetProgressEvent), family, stage string) func(done, total int) {
 	if emit == nil {
 		return nil
 	}
@@ -98,13 +126,13 @@ func throttledAssetProgress(window time.Duration, emit func(AssetProgressEvent),
 		mu.Lock()
 		defer mu.Unlock()
 		now := time.Now()
-		if done < total && now.Sub(last) < window {
+		if done > 0 && done < total && now.Sub(last) < window {
 			return
 		}
 		last = now
 		emit(AssetProgressEvent{
 			Family: family,
-			Stage:  "extract",
+			Stage:  stage,
 			Done:   done,
 			Total:  total,
 		})
@@ -224,7 +252,9 @@ func (s *MapPackService) ExtractMapPacks(cs2Dir string) ExtractOutcome {
 	// geometry the encounter work reads, both produced by the one map-pack
 	// run (each map's geometry under that map's budget token). Both
 	// families are promoted only when the whole run succeeded.
-	packs, render := stepMapPacks(cs2Dir, run.staged, assetProgressFor(s.app, assetFamilyMapPacks), s.budget)
+	packs, render := stepMapPacks(cs2Dir, run.staged,
+		assetProgressFor(s.app, assetFamilyMapPacks),
+		assetProgressForStage(s.app, assetFamilyMapPacks, assetStageGeometry), s.budget)
 	errs := append(packs.Errors, render.Errors...)
 	if len(errs) == 0 {
 		if err := run.promote(unitMaps, unitRender); err != nil {
@@ -255,7 +285,7 @@ func (s *MapPackService) ExtractWeaponData(cs2Dir string) WeaponDataOutcome {
 		return WeaponDataOutcome{Errors: []string{err.Error()}, Path: data.WeaponDataPath()}
 	}
 	defer run.end()
-	st := stepWeapons(cs2Dir, run.staged.Weapons, s.budget)
+	st := stepWeapons(cs2Dir, run.staged.Weapons, assetProgressFor(s.app, assetFamilyWeapons), s.budget)
 	if len(st.Errors) == 0 {
 		if err := run.promote(unitWeapons); err != nil {
 			st.Errors = append(st.Errors, err.Error())
@@ -300,13 +330,18 @@ func (s *MapPackService) ExtractAll(cs2Dir string) ExtractAllOutcome {
 // extractAll is the testable core of ExtractAll: the caller has resolved
 // cs2Dir; app (nil in tests = no emission) feeds the progress emitters.
 func (s *MapPackService) extractAll(cs2Dir string, app *application.App) ExtractAllOutcome {
-	emit := map[string]func(done, total int){
-		assetFamilyMapPacks: assetProgressFor(app, assetFamilyMapPacks),
-		assetFamilyIcons:    assetProgressFor(app, assetFamilyIcons),
-		assetFamilySounds:   assetProgressFor(app, assetFamilySounds),
+	// One emitter per (family, stage): each has its own throttle window.
+	type key struct{ family, stage string }
+	emit := map[key]func(done, total int){
+		{assetFamilyMapPacks, assetStageExtract}:  assetProgressFor(app, assetFamilyMapPacks),
+		{assetFamilyMapPacks, assetStageGeometry}: assetProgressForStage(app, assetFamilyMapPacks, assetStageGeometry),
+		{assetFamilyIcons, assetStageExtract}:     assetProgressFor(app, assetFamilyIcons),
+		{assetFamilySounds, assetStageExtract}:    assetProgressFor(app, assetFamilySounds),
+		{assetFamilyWeapons, assetStageExtract}:   assetProgressFor(app, assetFamilyWeapons),
+		{assetFamilyPromote, assetStagePromote}:   assetProgressForStage(app, assetFamilyPromote, assetStagePromote),
 	}
-	progress := func(family string, done, total int) {
-		if fn := emit[family]; fn != nil {
+	progress := func(family, stage string, done, total int) {
+		if fn := emit[key{family, stage}]; fn != nil {
 			fn(done, total)
 		}
 	}

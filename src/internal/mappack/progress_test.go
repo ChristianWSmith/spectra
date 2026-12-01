@@ -3,6 +3,7 @@ package mappack
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 )
 
@@ -56,7 +57,13 @@ func TestExtractProgress(t *testing.T) {
 		if len(errs) > 0 {
 			t.Fatalf("unexpected errors: %v", errs)
 		}
-		assertProgress(t, "map packs", calls, 3)
+		// The first call is the zero announcement (0, packTotal) that the
+		// early count emits once the job list is built; the per-map ticks
+		// follow it unchanged.
+		if len(calls) == 0 || calls[0] != (call{0, 3}) {
+			t.Fatalf("map packs: first call = %v, want the zero call {done:0 total:3}: %v", calls, calls)
+		}
+		assertProgress(t, "map packs", calls[1:], 3)
 	})
 
 	// Icons: one equipment icon present, the rest absent. The total is
@@ -101,5 +108,82 @@ func TestExtractProgress(t *testing.T) {
 			t.Fatal(err)
 		}
 		assertProgress(t, "sounds", calls, len(soundTableNames))
+	})
+}
+
+// TestExtractProgressGeometryTicks pins the early count and the geometry
+// stage of ExtractMapPacksAndGeometry. With three radar packs and render
+// geometry requested, the map-packs progress opens with the zero call
+// (0, 3) and then ticks once per completed map. The geometry stage ticks once
+// per supported map (its own total, len(SupportedRenderMaps())), a failed
+// geometry job counting as completed. The maps/*.vpk files are absent, so
+// every geometry job fails, which is the path that still ticks.
+// With no radar pack at all the pack stage emits nothing (packTotal 0), while
+// the geometry stage still ticks for every supported map.
+func TestExtractProgressGeometryTicks(t *testing.T) {
+	type call struct{ done, total int }
+	geoMaps := SupportedRenderMaps()
+
+	t.Run("packs and geometry", func(t *testing.T) {
+		install := t.TempDir()
+		csgo := filepath.Join(install, "game", "csgo")
+		if err := os.MkdirAll(csgo, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		const w, h = 8, 8
+		radar := buildVTex(t, w, h, vtexFormatBGRA8888, bgraPix(w, h), true)
+		files := map[string][]byte{}
+		for _, m := range []string{"de_ancient", "de_anubis", "de_cache"} {
+			files["panorama/images/overheadmaps/"+m+"_radar_psd.vtex_c"] = radar
+		}
+		buildVPK(t, csgo, files)
+
+		var packs, geo []call
+		_, _, errs, err := ExtractMapPacksAndGeometry(install, t.TempDir(),
+			WithProgress(func(done, total int) { packs = append(packs, call{done, total}) }),
+			WithGeometryProgress(func(done, total int) { geo = append(geo, call{done, total}) }),
+			WithRenderGeometry(t.TempDir()))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(errs) > 0 {
+			t.Fatalf("unexpected pack errors: %v", errs)
+		}
+
+		// Pack stage: the zero call first, then one completed tick per map.
+		wantPacks := []call{{0, 3}, {1, 3}, {2, 3}, {3, 3}}
+		if !slices.Equal(packs, wantPacks) {
+			t.Errorf("pack progress = %v, want %v", packs, wantPacks)
+		}
+
+		// Geometry stage: no zero call, one tick per supported map (every
+		// job, the geometry-only ones included), done 1..len(geoMaps).
+		if len(geo) != len(geoMaps) {
+			t.Fatalf("geometry ticks = %d, want %d (one per supported map): %v", len(geo), len(geoMaps), geo)
+		}
+		for i, c := range geo {
+			if c.done != i+1 || c.total != len(geoMaps) {
+				t.Errorf("geometry call %d = %v, want {done:%d total:%d}", i, c, i+1, len(geoMaps))
+			}
+		}
+	})
+
+	t.Run("no radar pack", func(t *testing.T) {
+		install := t.TempDir() // no pak01 and no VPK: the pack open fails
+
+		var packs, geo []call
+		_, _, _, _ = ExtractMapPacksAndGeometry(install, t.TempDir(),
+			WithProgress(func(done, total int) { packs = append(packs, call{done, total}) }),
+			WithGeometryProgress(func(done, total int) { geo = append(geo, call{done, total}) }),
+			WithRenderGeometry(t.TempDir()))
+		if len(packs) != 0 {
+			t.Errorf("pack progress = %v with no radar pack, want no call (packTotal 0)", packs)
+		}
+		if len(geo) != len(geoMaps) {
+			t.Fatalf("geometry ticks = %d, want %d: %v", len(geo), len(geoMaps), geo)
+		}
+		if last := geo[len(geo)-1]; last != (call{len(geoMaps), len(geoMaps)}) {
+			t.Errorf("last geometry call = %v, want the closing {%d %d}", last, len(geoMaps), len(geoMaps))
+		}
 	})
 }

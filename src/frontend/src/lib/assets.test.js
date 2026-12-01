@@ -51,7 +51,9 @@ test('assetFamilyForStep: every step label maps to its Go-emitted payload family
   assert.equal(assets.assetFamilyForStep('map data'), 'map-packs');
   assert.equal(assets.assetFamilyForStep('icons'), 'icons');
   assert.equal(assets.assetFamilyForStep('sounds'), 'sounds');
-  assert.equal(assets.assetFamilyForStep('weapons'), 'weapons');
+  assert.equal(assets.assetFamilyForStep('weapon data'), 'weapons');
+  // The finishing label is no family: the renderers show no bar or count for it.
+  assert.equal(assets.assetFamilyForStep(assets.FINISHING_LABEL), '');
   // Unknown/empty step (before onStep fires, after the run ends) matches
   // no payload family → the renderers fall back to the indeterminate bar
   // (total 0 → StatusChip's animated bar, never a fabricated percentage).
@@ -74,6 +76,33 @@ test('extractAllAssets: one ExtractAll call, dir forwarded, counts-only result',
   assert.deepEqual(bindings.calls.map((c) => c.method), ['ExtractAll']);
   assert.deepEqual(bindings.calls[0].args, ['/games/cs2']);
   assert.equal(out.msg, 'Extracted 2 maps, 120 icons, 45 sounds, 62 weapons.');
+  assert.equal(out.error, '');
+});
+
+test('extractAllAssets: stage labels follow the payloads, finishing after the closes', async () => {
+  bindings.resetCalls();
+  // The Go run's payload order: map packs open with a zero call, sounds close,
+  // weapons announce and close, then promote is announced before it applies.
+  bindings.handlers.ExtractAll = () => {
+    const fire = (family, stage, done, total) =>
+      runtime.fire('spectra:asset-progress', { family, stage, done, total });
+    fire('map-packs', 'extract', 0, 2);
+    fire('map-packs', 'extract', 1, 2);
+    fire('icons', 'extract', 3, 3);
+    fire('sounds', 'extract', 0, 4);
+    fire('sounds', 'extract', 4, 4);
+    fire('weapons', 'extract', 0, 1);
+    fire('weapons', 'extract', 1, 1);
+    fire('promote', 'promote', 0, 0);
+    return fullRun();
+  };
+
+  const steps = [];
+  const out = await assets.extractAllAssets({ dir: '', onStep: (label) => steps.push(label) });
+
+  // The map label is armed first and not repeated; the closes that are
+  // followed by silence show Finishing rather than a stale family.
+  assert.deepEqual(steps, ['map data', 'icons', 'sounds', assets.FINISHING_LABEL, 'weapon data', assets.FINISHING_LABEL]);
   assert.equal(out.error, '');
 });
 

@@ -35,7 +35,7 @@
     onAssetProgress,
     errText,
   } from '../services.js';
-  import { extractAllAssets, assetFamilyForStep } from '../assets.js';
+  import { extractAllAssets, assetFamilyForStep, FINISHING_LABEL } from '../assets.js';
   import { probeAudio } from '../replay/audio.js';
   import { AUDIO_VOL_DEFAULT, FOOTSTEPS_VOL_DEFAULT, prefVolume } from '../replay/sfx.js';
   import { fmtBytes } from '../fmt.js';
@@ -345,13 +345,15 @@
   // step's own payload has any (between steps the line is the step name
   // alone).
   const mpDetail = $derived(
-    mpStep
-      ? `${S.fill(S.common.cs2StepDetail, { step: mpStep })}${
-          mpStepProgress && mpStepProgress.done > 0
-            ? ` ${S.fill(S.common.cs2StepCount, { done: mpStepProgress.done, total: mpStepProgress.total })}`
-            : ''
-        }`
-      : '',
+    mpStep === FINISHING_LABEL
+      ? S.common.cs2Finishing
+      : mpStep
+        ? `${S.fill(S.common.cs2StepDetail, { step: mpStep })}${
+            mpStepProgress && mpStepProgress.total > 0
+              ? ` ${S.fill(S.common.cs2StepCount, { done: mpStepProgress.done, total: mpStepProgress.total })}`
+              : ''
+          }`
+        : '',
   );
 
   // Subscribe for the whole view lifetime; the unsubscribe is the $effect

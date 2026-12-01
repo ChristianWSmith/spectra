@@ -231,6 +231,10 @@ type extractConfig struct {
 	// geometry (<map>.render) is written by ExtractRenderGeometry, under
 	// the map's own job and token (WithRenderGeometry). Empty = no geometry.
 	geometryDir string
+	// geometryProgress, when non-nil, is called once per COMPLETED geometry
+	// job (WithGeometryProgress): the "geometry" stage, its own total — one
+	// job per supported map, counted whether or not its geometry was written.
+	geometryProgress func(done, total int)
 }
 
 // WithRenderGeometry makes every supported map's render geometry part of its
@@ -244,6 +248,13 @@ func WithRenderGeometry(outDir string) ExtractOption {
 // (extractConfig.progress).
 func WithProgress(fn func(done, total int)) ExtractOption {
 	return func(c *extractConfig) { c.progress = fn }
+}
+
+// WithGeometryProgress supplies the render-geometry progress callback
+// (extractConfig.geometryProgress). It needs WithRenderGeometry: without a
+// geometry directory no geometry job runs and it is never called.
+func WithGeometryProgress(fn func(done, total int)) ExtractOption {
+	return func(c *extractConfig) { c.geometryProgress = fn }
 }
 
 // WithBundledMeta supplies the reader for the bundled, hand-authored
@@ -388,6 +399,19 @@ func ExtractMapPacksAndGeometry(cs2Dir, outDir string, opts ...ExtractOption) (m
 			}
 		}
 	}
+	geoTotal := 0
+	for _, job := range jobs {
+		if job.geometry {
+			geoTotal++
+		}
+	}
+	// Early count: the job list is final here, so the bar starts at (0,
+	// packTotal) instead of silent until the first map finishes. A zero
+	// call only announces the step; it is not a completed item, and the
+	// closing done == packTotal call still comes from the last map.
+	if cfg.progress != nil && packTotal > 0 {
+		cfg.progress(0, packTotal)
+	}
 
 	// Per-map worker pool (the owner's parallelization direction,
 	// 2026-11-12): the maps are independent — independent output dirs
@@ -406,10 +430,12 @@ func ExtractMapPacksAndGeometry(cs2Dir, outDir string, opts ...ExtractOption) (m
 	packErr := make([]error, len(jobs)) // nil = the map extracted
 	geoErr := make([]error, len(jobs))  // nil = the geometry was written
 	//
-	// Progress stays on the pre-existing contract: one call per
-	// COMPLETED map (a failed map counts), done strictly increasing
-	// 1..packTotal, total known before the first map. Geometry-only jobs
-	// are not map packs and report no progress. progMu does two
+	// Progress: one call per COMPLETED map (a failed map counts), done
+	// strictly increasing 1..packTotal, total known before the first map,
+	// preceded by the zero call announced once the job list is built (see
+	// above). Geometry-only jobs are not map packs and report no pack
+	// progress; each completed geometry job reports on its own stage
+	// (geometryProgress, total = geoTotal). progMu does two
 	// jobs: it serializes the counter increment and it HOLDS across the
 	// cfg.progress call, so callbacks never overlap — the consumer sees
 	// the same one-at-a-time stream the serial loop had (this is also
@@ -417,6 +443,7 @@ func ExtractMapPacksAndGeometry(cs2Dir, outDir string, opts ...ExtractOption) (m
 	// the pool fires several completions back to back).
 	var progMu sync.Mutex
 	done := 0
+	geoDone := 0
 	runJobs(poolSize(), len(jobs), func(i int) {
 		job := jobs[i]
 		// Machine-wide work token BEFORE the CPU-bound work (internal/budget):
@@ -443,6 +470,14 @@ func ExtractMapPacksAndGeometry(cs2Dir, outDir string, opts ...ExtractOption) (m
 			if cfg.progress != nil {
 				cfg.progress(done, packTotal)
 			}
+			progMu.Unlock()
+		}
+		// Geometry stage: one tick per completed geometry job (a failed one
+		// counts, as a failed pack does), with its own total.
+		if job.geometry && cfg.geometryProgress != nil {
+			progMu.Lock()
+			geoDone++
+			cfg.geometryProgress(geoDone, geoTotal)
 			progMu.Unlock()
 		}
 	})
