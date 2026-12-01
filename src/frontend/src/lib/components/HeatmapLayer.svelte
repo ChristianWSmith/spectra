@@ -1,7 +1,6 @@
 <script>
   import { makeTransform } from './mapxform.js';
-  import { zoneOutlines, zonesInBand, groupZones } from './zonefootprint.js';
-  import { unionRects } from './zoneunion.js';
+  import { finalZoneGroups } from './zonefootprint.js';
   import { renderHeatField } from '../heatramp.js';
   import { heatRegionTakesBBox } from '../heatkinds.js';
   import {
@@ -123,9 +122,14 @@
     });
   });
   const eff = $derived(xf || fb);
-  // The pack's zone footprints (zonefootprint.js reads them; it derives
-  // nothing). Empty for a pack with no zone geometry.
-  const zoneSet = $derived(zoneOutlines(pack && pack.meta));
+  // The live floor's final zone shapes (zonefootprint.js: grouped, stretched,
+  // overlap-trimmed, holes). Cached per map pack and floor band, so a card
+  // mount or a floor change is a lookup. Empty for a pack with no zone geometry.
+  const zoneGroups = $derived(
+    pack && pack.meta
+      ? finalZoneGroups(pack.base, pack.meta, liveLayer ? liveLayer.zMin : null, liveLayer ? liveLayer.zMax : null)
+      : [],
+  );
   // Image space (canvas W/H + the image + click mapping) follows the LIVE
   // floor — and so does the overlay's transform, because drawOverlay only
   // lets the raster through when the fetched floor IS the live one
@@ -219,18 +223,11 @@
   // transform (the same world→image mapping as the radar), filled faintly
   // and outlined, with its label at the centroid. Neutral colours only:
   // CT/T colours are reserved for side data (owner ruling R5).
-  // In-band zones that share a place name are one group (groupZones): drawn
-  // as the union outline (zoneunion.js) of its outlines (gap-bridged pieces
-  // stretched to touch), with one label. A group whose outlines are not
-  // rectangles is drawn piece by piece.
+  // zoneGroups holds each zone as one set of loops (finalZoneGroups): the
+  // smaller of two overlapping zones wins, the larger is cut, and a contained
+  // zone is a hole. Each zone is one path, filled even-odd.
   function drawZones(ctx) {
-    if (!baseTf) return;
-    const zones = zonesInBand(
-      zoneSet.zones,
-      liveLayer ? liveLayer.zMin : null,
-      liveLayer ? liveLayer.zMax : null,
-    );
-    if (!zones.length) return;
+    if (!baseTf || !zoneGroups.length) return;
     const sx = bw / W;
     const sy = bh / H;
     const at = (x, y) => {
@@ -254,10 +251,10 @@
         });
         ctx.closePath();
       }
-      ctx.fill();
+      ctx.fill('evenodd');
       ctx.stroke();
     };
-    for (const g of groupZones(zones)) {
+    for (const g of zoneGroups) {
       // A zone value (zoneMark) tints the shape by its strength and adds the
       // value to the label; no mark leaves the plain outline and name. The
       // tint key is the group's label (its first in-band piece's label).
@@ -265,9 +262,7 @@
       // A mark may carry its own tint (rgb "r, g, b"; T28 K/D red/green); none keeps the neutral one.
       const tint = mark && mark.rgb ? mark.rgb : '240, 242, 246';
       ctx.fillStyle = mark ? `rgba(${tint}, ${0.07 + 0.45 * mark.t})` : 'rgba(240, 242, 246, 0.07)';
-      const union = g.pieces.length > 1 ? unionRects(g.outlines) : null;
-      if (union && union.length) paint(union);
-      else for (const o of g.outlines) paint([o]);
+      if (g.loops.length) paint(g.loops);
       const text = mark ? (g.label ? `${g.label}: ${mark.text}` : mark.text) : g.label;
       if (text) {
         const [lx, ly] = at(g.cx, g.cy);

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { zoneOutlines, zonesInBand, groupZones, polyArea } from './zonefootprint.js';
+import { zoneOutlines, zonesInBand, groupZones, polyArea, finalizeZones, finalZoneGroups } from './zonefootprint.js';
 import { unionRects } from './zoneunion.js';
 
 const square = [[0, 0], [10, 0], [10, 10], [0, 10]];
@@ -219,4 +219,94 @@ test('groupZones leaves a single piece unchanged', () => {
   const zones = [{ name: 'Solo', label: 'Solo', cz: 0, poly: rect(0, 0, 10, 10), cx: 5, cy: 5 }];
   const [g] = groupZones(zones);
   assert.deepEqual(g.outlines, [zones[0].poly]);
+});
+
+// Even-odd membership of a point in a loop set, the way the canvas fills it.
+function inLoops(loops, [x, y]) {
+  let hits = 0;
+  for (const loop of loops) {
+    for (let i = 0, j = loop.length - 1; i < loop.length; j = i++) {
+      const [xi, yi] = loop[i];
+      const [xj, yj] = loop[j];
+      if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) hits++;
+    }
+  }
+  return hits % 2 === 1;
+}
+
+const zone = (name, poly) => ({ name, label: name, cz: 0, poly, cx: poly[0][0], cy: poly[0][1] });
+
+// Counts, over a grid, the zones that contain each point: the rule is at most one.
+function maxOverlapCount(groups, x0, x1, y0, y1, step) {
+  let max = 0;
+  for (let x = x0 + 0.37; x <= x1; x += step) {
+    for (let y = y0 + 0.37; y <= y1; y += step) {
+      const n = groups.filter((g) => inLoops(g.loops, [x, y])).length;
+      if (n > max) max = n;
+    }
+  }
+  return max;
+}
+
+test('finalizeZones: a partly overlapping larger zone is cut by the smaller one, so no point is in both', () => {
+  const groups = finalizeZones([zone('Big', rect(0, 0, 100, 100)), zone('Small', rect(80, 0, 120, 10))]);
+  const big = groups.find((g) => g.name === 'Big');
+  const small = groups.find((g) => g.name === 'Small');
+  assert.equal(inLoops(big.loops, [90, 5]), false);
+  assert.equal(inLoops(big.loops, [50, 5]), true);
+  assert.equal(inLoops(small.loops, [90, 5]), true);
+  assert.equal(maxOverlapCount(groups, -10, 130, -10, 110, 2.7), 1);
+});
+
+test('finalizeZones: a fully contained zone is a hole in the outer zone (one path, inner subpath)', () => {
+  const groups = finalizeZones([zone('Outer', rect(0, 0, 100, 100)), zone('Inner', rect(40, 40, 60, 60))]);
+  const outer = groups.find((g) => g.name === 'Outer');
+  const inner = groups.find((g) => g.name === 'Inner');
+  assert.equal(inLoops(outer.loops, [50, 50]), false);
+  assert.equal(inLoops(outer.loops, [10, 10]), true);
+  assert.equal(inLoops(inner.loops, [50, 50]), true);
+  assert.equal(maxOverlapCount(groups, -10, 110, -10, 110, 2.7), 1);
+});
+
+test('finalizeZones: a non-rectangular zone cut by a smaller one keeps each point in one zone', () => {
+  const groups = finalizeZones([
+    zone('Tri', [[0, 0], [100, 0], [0, 100]]),
+    zone('Slab', rect(40, 40, 120, 50)),
+  ]);
+  assert.equal(maxOverlapCount(groups, -10, 130, -10, 110, 2.7), 1);
+  const tri = groups.find((g) => g.name === 'Tri');
+  assert.equal(inLoops(tri.loops, [45, 45]), false);
+  assert.equal(inLoops(tri.loops, [20, 20]), true);
+});
+
+test('finalizeZones: a zone nested inside a hole is not drawn twice (only the innermost fills)', () => {
+  const groups = finalizeZones([
+    zone('A', rect(0, 0, 100, 100)),
+    zone('B', rect(20, 20, 80, 80)),
+    zone('C', rect(40, 40, 60, 60)),
+  ]);
+  assert.equal(maxOverlapCount(groups, -10, 110, -10, 110, 2.7), 1);
+  assert.equal(inLoops(groups.find((g) => g.name === 'C').loops, [50, 50]), true);
+  assert.equal(inLoops(groups.find((g) => g.name === 'B').loops, [30, 30]), true);
+});
+
+test('finalizeZones: zones that do not overlap are drawn as they are', () => {
+  const groups = finalizeZones([zone('A', rect(0, 0, 10, 10)), zone('B', rect(20, 0, 30, 10))]);
+  assert.deepEqual(groups.map((g) => g.loops.length), [1, 1]);
+  assert.equal(groups[0].loops[0].length, 4);
+});
+
+test('finalZoneGroups: a repeat lookup with equal meta content is served from the cache, and changed content is not', () => {
+  const meta = (x1) => ({
+    places: [
+      { name: 'A', label: 'A', planes: [[1, 0, 0, 1]], footprint: rect(0, 0, 10, 10), centroid: [5, 5, 0] },
+      { name: 'B', label: 'B', planes: [[1, 0, 0, 1]], footprint: rect(5, 5, x1, 15), centroid: [8, 8, 0] },
+    ],
+  });
+  const first = finalZoneGroups('/maps/cachetest', meta(15), null, null);
+  const again = finalZoneGroups('/maps/cachetest', JSON.parse(JSON.stringify(meta(15))), null, null);
+  assert.equal(again, first);
+  const changed = finalZoneGroups('/maps/cachetest', meta(12), null, null);
+  assert.notEqual(changed, first);
+  assert.equal(finalZoneGroups('/maps/cachetest', null, null, null).length, 0);
 });
