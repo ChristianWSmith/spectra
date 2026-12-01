@@ -239,11 +239,11 @@ const ZONE_NAMES = Object.keys(ZONE_FORMATS);
 const TRADE_NAMES = [...new Set(Object.values(TRADE).flatMap((t) => Object.keys(t)))];
 // The team footer's stored trade success rate, keyed by the team that finished on each side.
 const TRADE_TEAMS = { ct: { team_trade_rate: 0.4 }, t: { team_trade_rate: 0.3 } };
-// The team footer's stored values, keyed by the team that finished on each side. Team CT's stored
-// smokes (9) is not the sum of its players' (5): the footer shows the stored value.
+// The team total rows' stored values, keyed by the team that finished on each side. Team CT's stored
+// grenade total (24) is not the sum of its players' throws: the total row shows the stored value.
 const UTIL_TEAMS = {
-  ct: { team_flashes: 11, team_flash_time: 950, team_smokes_thrown: 9, team_he_thrown: 4, team_molotovs_thrown: 2, team_decoys_thrown: 2, team_flash_assists: 2, team_utility_damage_per_round: 16, team_adr: 80.5 },
-  t: { team_flashes: 3, team_flash_time: 420, team_smokes_thrown: 2, team_he_thrown: 2, team_molotovs_thrown: 1, team_decoys_thrown: 1, team_flash_assists: 1, team_utility_damage_per_round: 8, team_adr: 60 },
+  ct: { team_util_nades: 24, team_flashes: 11, team_flash_time: 950, team_flash_assists: 2, team_utility_damage_per_round: 16 },
+  t: { team_util_nades: 12, team_flashes: 3, team_flash_time: 420, team_flash_assists: 1, team_utility_damage_per_round: 8 },
 };
 
 // The M10 weapons: the match-scope metrics partitioned by weapon (the dim). A player with no stored
@@ -984,7 +984,7 @@ const UTIL_COLS = ['Flashes thrown', 'Smokes thrown', 'HE thrown', 'Molotovs and
   'HE damage per HE', 'Utility damage dealt', 'Blind time (ms)', 'Times flashed', 'Unused smoke at death', 'Unused HE at death', 'Unused molotov at death',
   'Unused incendiary at death', 'Unused decoy at death', 'Unused utility at death'];
 // Each metric row: its label in the first cell, then one cell per player column.
-const metricRows = [...root.querySelectorAll('tbody tr:not(.group-head)')];
+const metricRows = [...root.querySelectorAll('tbody tr:not(.group-head):not(.team-total)')];
 const metricLabels = metricRows.map((tr) => text(tr.children[0]));
 check('the thrown, effect and waste rows are in the table, in order', JSON.stringify(metricLabels) === JSON.stringify(UTIL_COLS), metricLabels.join('|'));
 const rowOf = (label) => metricRows.find((tr) => text(tr.children[0]) === label);
@@ -1004,15 +1004,17 @@ check('Echo: a missing stored value is a dash', cellOf('Echo', 'Flash success ra
 check('the per-death unused rows are removed: no "value per death" row in the table',
   metricLabels.every((l) => !/value per death$/.test(l)),
   metricLabels.filter((l) => /value per death$/.test(l)).join('|'));
-// The team footer: the stored team ADR and grenade counts, one value per team block (no side: blank).
-const footRows = [...root.querySelectorAll('tfoot tr')].map((tr) => [...tr.children].map((td) => text(td)));
-check('the team footer: the stored team ADR and grenade counts under each team block (CT 3 players, T 2, no side blank)',
-  JSON.stringify(footRows) === JSON.stringify([
-    ['Team ADR', '80.5', '60.0', ''],
+// The team total rows: the Thrown total (the stored team grenade count) and the Effect team flash totals, one
+// value per team block (CT 3 players, T 2, no side blank). No tfoot: the ungrouped bottom rows are gone.
+const totalRows = [...root.querySelectorAll('tbody tr.team-total')].map((tr) => [...tr.children].map((td) => text(td)));
+check('the team total rows: Total under Thrown; the team flashes, flash time and flash assists under Effect',
+  JSON.stringify(totalRows) === JSON.stringify([
+    ['Total', '24', '12', ''],
     ['Team flashes', '11', '3', ''], ['Team flash time (ms)', '950', '420', ''], ['Team flash assists', '2', '1', ''],
-    ['Team HE thrown', '4', '2', ''], ['Team smokes thrown', '9', '2', ''],
-    ['Team molotovs and incendiaries thrown', '2', '1', ''], ['Team decoys thrown', '2', '1', ''],
-  ]), JSON.stringify(footRows));
+  ]), JSON.stringify(totalRows));
+check('the Thrown total sits in the Thrown group, the flash totals in Effect (no team total in Waste at death)',
+  JSON.stringify([...root.querySelectorAll('tbody')].map((tb) => tb.querySelectorAll('tr.team-total').length)) === JSON.stringify([1, 3, 0]),
+  JSON.stringify([...root.querySelectorAll('tbody')].map((tb) => tb.querySelectorAll('tr.team-total').length)));
 const bestUtil = (label) => playerHeads
   .filter((name, i) => rowOf(label).children[i + 1].classList.contains('best'))
   .join('|');

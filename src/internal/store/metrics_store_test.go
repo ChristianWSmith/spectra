@@ -49,7 +49,9 @@ var metricColumnsContract = []string{
 // migrated) and the view-aggregate relocation addendum (+2 match,
 // ME8 exception audit, 2026-11-18: 109 builtins / 76 match +
 // 33 profile — the force card's team count pairs, cited to the
-// view-aggregate rule); short_name is
+// view-aggregate rule) and the team-grenade total addendum (+1 match —
+// team_util_nades, the Utility summary's Total row, 2026-12-01: 339
+// builtins, the profile count unchanged); short_name is
 // written only where a
 // header is width-constrained, so trade_rate and most inferred rows
 // ship ”). The
@@ -227,6 +229,7 @@ var schemaSeededBuiltins = map[string]struct{ scope, format, shortName string }{
 	"team_he_thrown":                {"match", "int", ""},
 	"team_molotovs_thrown":          {"match", "int", ""},
 	"team_decoys_thrown":            {"match", "int", ""},
+	"team_util_nades":               {"match", "int", ""},
 	"team_adr":                      {"match", "float1", ""},
 	"match_team_kills":              {"match", "int", ""},
 	"match_team_damage":             {"match", "int", ""},
@@ -853,12 +856,12 @@ func TestListMetricsPageWindowsTileListOrder(t *testing.T) {
 	}
 
 	ref := metricRowsRef(t, s)
-	if len(ref) != 571 {
-		t.Fatalf("reference list = %d rows, want 571 (338 builtins + 230 user + 3 plugin; +2 career_zone_kd/career_zone_share 2026-11-30)", len(ref))
+	if len(ref) != 572 {
+		t.Fatalf("reference list = %d rows, want 572 (339 builtins + 230 user + 3 plugin; +2 career_zone_kd/career_zone_share 2026-11-30; +1 team_util_nades 2026-12-01)", len(ref))
 	}
 	sizes, got := walkMetricPage(t, s, "", "", "", 0, ListMetricsPageSize)
-	if len(sizes) != 6 || sizes[0] != 100 || sizes[1] != 100 || sizes[2] != 100 || sizes[3] != 100 || sizes[4] != 100 || sizes[5] != 71 {
-		t.Errorf("window sizes = %v, want [100 100 100 100 100 71] (571 rows; the last window starts at 500)", sizes)
+	if len(sizes) != 6 || sizes[0] != 100 || sizes[1] != 100 || sizes[2] != 100 || sizes[3] != 100 || sizes[4] != 100 || sizes[5] != 72 {
+		t.Errorf("window sizes = %v, want [100 100 100 100 100 72] (572 rows; the last window starts at 500)", sizes)
 	}
 	if !sameIDs(metricIDs(got), metricIDs(ref)) {
 		t.Errorf("paged ids diverge from the ListMetrics reference order")
@@ -955,19 +958,19 @@ func TestListMetricsPageCursorPositions(t *testing.T) {
 	for i := range 250 {
 		seedUserMetric(t, s, fmt.Sprintf("c%03d", i), "")
 	}
-	ref := metricIDs(metricRowsRef(t, s)) // 338 builtins + 250 users
+	ref := metricIDs(metricRowsRef(t, s)) // 339 builtins + 250 users
 
-	// Cursor at the 110th row in order → the remaining 478 (338 builtins +
-	// 250 users − 110; the window limit must clear the remainder: 500 > 478).
+	// Cursor at the 110th row in order → the remaining 479 (339 builtins +
+	// 250 users − 110; the window limit must clear the remainder: 500 > 479).
 	page, err := s.ListMetricsPage("", "", "", ref[109], 500)
 	if err != nil {
 		t.Fatalf("ListMetricsPage(mid): %v", err)
 	}
-	if len(page.Rows) != 478 || page.HasNext {
-		t.Errorf("mid cursor → %d rows, HasNext=%v; want 478, false", len(page.Rows), page.HasNext)
+	if len(page.Rows) != 479 || page.HasNext {
+		t.Errorf("mid cursor → %d rows, HasNext=%v; want 479, false", len(page.Rows), page.HasNext)
 	}
 	if !sameIDs(metricIDs(page.Rows), ref[110:]) {
-		t.Errorf("mid cursor rows = %v…, want the 476 ids after the cursor", metricIDs(page.Rows)[:3])
+		t.Errorf("mid cursor rows = %v…, want the 479 ids after the cursor", metricIDs(page.Rows)[:3])
 	}
 
 	// Cursor at the last row → an empty window, no successor.
@@ -1131,9 +1134,9 @@ func TestListMetricsPageOriginFilter(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("ReplacePluginMetrics: %v", err)
 	}
-	ref := metricRowsRef(t, s) // 338 builtins + 5 user + 2 plugin
-	if len(ref) != 345 {
-		t.Fatalf("reference = %d rows, want 345 (338 builtins + 5 user + 2 plugin)", len(ref))
+	ref := metricRowsRef(t, s) // 339 builtins + 5 user + 2 plugin
+	if len(ref) != 346 {
+		t.Fatalf("reference = %d rows, want 346 (339 builtins + 5 user + 2 plugin)", len(ref))
 	}
 
 	// Every filter value in ONE window: exactly its checked set, in the
