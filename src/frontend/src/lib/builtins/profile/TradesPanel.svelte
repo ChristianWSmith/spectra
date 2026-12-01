@@ -1,6 +1,5 @@
 <script>
-  import { S } from 'spectra/helpers';
-  import { splitTable, MetricStatCard } from 'spectra/helpers';
+  import { S, splitTable, MetricStatCard, CardPile } from 'spectra/helpers';
   // Trades (builtin profile panel, the Combat tab's Trades sub-tab, CR-121): the career trade
   // metrics for the context's player, all time. The profile stores five trade rates: the career
   // trade rate (trade kills over trade opportunities), the trade-kill share (trade kills over
@@ -28,26 +27,9 @@
 
 </script>
 
-<div>
-  <h2>{S.combat.tradesHeading}</h2>
-  <div class="stat-grid prof-trades">
-    {#each ROWS as name (name)}
-      <MetricStatCard name={name} {defs} pres={cellFor(name, '')} chip={sweep.chip(defs.get(name))} />
-    {/each}
-  </div>
-</div>
+<CardPile cls="prof-trades" label={S.combat.tradesHeading}>
+  {#each ROWS as name (name)}
+    <MetricStatCard name={name} {defs} pres={cellFor(name, '')} chip={sweep.chip(defs.get(name))} />
+  {/each}
+</CardPile>
 
-<style>
-  /* Cards compact to their content and centred (the card policy). */
-  .prof-trades {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: center;
-  }
-  .prof-trades :global(.stat-cell) {
-    flex: 0 1 auto;
-    min-width: 10rem;
-    text-align: center;
-    align-items: center;
-  }
-</style>

@@ -1,5 +1,5 @@
 <script>
-  import { LoadMore, createPager, S, fmtDate, DASH, splitTable, MetricCell, StatCard, EmptyNote, getProfileClutches, getMatch, openMatch, openRow, loadThen, whileCurrent, cellFormat, MetricStatCard, RateRing, OutcomeChip, ClutchToggles } from 'spectra/helpers';
+  import { LoadMore, createPager, S, fmtDate, DASH, splitTable, MetricCell, StatCard, EmptyNote, getProfileClutches, getMatch, openMatch, openRow, loadThen, whileCurrent, cellFormat, MetricStatCard, RateRing, CardPile, OutcomeChip, ClutchToggles } from 'spectra/helpers';
   // Clutches (builtin profile panel, DESIGN 5.9 P5). One card per size, 1v1 to 1v5: the
   // win rate as a percent ring, with the situation count (its denominator) underneath. All are
   // stored profile-scope reads partitioned by size, for the context's player. Above them, the career
@@ -89,14 +89,12 @@
 </script>
 
 <div class="prof-clutches">
-  <h2>{S.profilePanels.clutchesHeading}</h2>
-  <div class="stat-grid prof-clutch-avg">
+  <CardPile cls="prof-clutch-avg" label={S.profilePanels.clutchesHeading}>
     {#each AVERAGES as name (name)}
       <MetricStatCard name={name} {defs} pres={cellFor(name, '')} chip={sweep.chip(defs.get(name))} />
     {/each}
-  </div>
-  <h2>{S.profilePanels.clutchSizeHeading}</h2>
-  <div class="prof-cards">
+  </CardPile>
+  <CardPile cls="prof-cards" label={S.profilePanels.clutchSizeHeading}>
     {#each sizes as row (row.dim)}
       {@const win = cellFor(WIN_RATE, row.dim)}
       <StatCard label={S.fill(S.profilePanels.clutchSizeLabel, { n: row.size })}>
@@ -114,7 +112,7 @@
         {/snippet}
       </StatCard>
     {/each}
-  </div>
+  </CardPile>
 
   <h2>{S.profilePanels.clutchListHeading}</h2>
   {#if listFailed}
@@ -175,29 +173,6 @@
 </div>
 
 <style>
-  .prof-clutch-avg {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: center;
-  }
-  .prof-clutch-avg :global(.stat-cell) {
-    flex: 0 1 auto;
-    min-width: 10rem;
-    text-align: center;
-    align-items: center;
-  }
-  .prof-cards {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: center;
-    gap: 10px;
-  }
-  .prof-cards :global(.stat-cell) {
-    flex: 0 1 auto;
-    min-width: 150px;
-    align-items: center;
-    text-align: center;
-  }
   .prof-clutch-totals {
     display: flex;
     flex-wrap: wrap;

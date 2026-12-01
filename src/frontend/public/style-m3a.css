@@ -312,31 +312,6 @@
   border: 1px solid rgba(242, 201, 76, 0.85);
 }
 
-.econ-summary .stat-cell {
-  cursor: pointer;
-  text-align: left;
-}
-
-.econ-summary .stat-cell:disabled {
-  cursor: default;
-  opacity: 0.75;
-}
-
-.econ-summary .stat-cell.no-drill {
-  cursor: default;
-}
-
-.econ-summary .stat-cell.no-drill:hover {
-  border-color: var(--border);
-}
-
-.econ-summary .field-label {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  flex-wrap: wrap;
-}
-
 .econ-table td,
 .econ-table th {
   padding: 4px 8px;

@@ -1,5 +1,5 @@
 <script>
-  import { S, fmtInt, splitTable, MetricCell, StatCard, RateRing, BUY_CLASSES } from 'spectra/helpers';
+  import { S, fmtInt, splitTable, MetricCell, StatCard, RateRing, CardPile, BUY_CLASSES } from 'spectra/helpers';
   // Economy (builtin profile panel, DESIGN 5.10 P6). Per buy class for the context's player,
   // in the class order pistol, eco, force, full: one card each, with the round win rate
   // (buy_class_win_rate) as a percent ring and the round count (buy_class_rounds) underneath.
@@ -29,8 +29,7 @@
 </script>
 
 <div class="prof-economy">
-  <h2>{S.profilePanels.economyHeading}</h2>
-  <div class="prof-cards">
+  <CardPile cls="prof-cards" label={S.profilePanels.economyHeading}>
     {#each CLASSES as cls (cls.key)}
       {@const win = cellFor(WIN, cls.key)}
       <StatCard label={cls.label} labelTitle={defs.get(WIN)?.doc} title={defs.get(WIN)?.doc}>
@@ -44,22 +43,10 @@
         {/snippet}
       </StatCard>
     {/each}
-  </div>
+  </CardPile>
 </div>
 
 <style>
-  .prof-cards {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: center;
-    gap: 10px;
-  }
-  .prof-cards :global(.stat-cell) {
-    flex: 0 1 auto;
-    min-width: 150px;
-    align-items: center;
-    text-align: center;
-  }
   .prof-clutch-totals {
     display: flex;
     flex-wrap: wrap;

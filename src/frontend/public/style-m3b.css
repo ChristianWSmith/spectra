@@ -266,49 +266,6 @@ label.filt-lab {
   width: 220px;
 }
 
-/* The profile's headline block — ONE container for the two fixed cards
-   (Matches, Win%) and the pinned career tiles: the Career-metrics panel
-   dissolved into it (2026-11-16), so .stat-grid's grid is overridden
-   HERE (style-m3b loads after style.css — same specificity, later
-   wins) with a center-wrapping flex row: every card, fixed or career,
-   grows outward from the center. The cards are SQUARE through ONE knob
-   — --prof-stat-side, in rem so it scales with the font-size setting —
-   set to ≈ the fixed cards' content height (label + value + sub + 20px
-   padding at the body's 1.45 line-height); tune it after a visual
-   pass. */
-.prof-stats {
-  --prof-stat-side: 5.7rem;
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 10px;
-}
-
-.prof-stats .stat-cell {
-  width: var(--prof-stat-side);
-  aspect-ratio: 1;
-  overflow: hidden;
-}
-
-/* Long metric names clamp to two lines inside the square instead of
-   pushing the value out of it — the tile's label tooltip carries the
-   full text. */
-.prof-stats .field-label {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
-  overflow: hidden;
-  overflow-wrap: anywhere;
-}
-
-/* The value — and the state chip standing in for it — never spill out
-   of the square. */
-.prof-stats .stat-value,
-.prof-stats .stat-value .chip {
-  max-width: 100%;
-}
-
 .prof-spark {
   width: 100%;
   height: auto;

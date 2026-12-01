@@ -5,7 +5,7 @@
   // Aim and engagements (builtin profile panel, DESIGN 5.12 P8): the aim_* values for
   // the context's player, all time. The view orders, labels and formats the fetched
   // values; it computes nothing. Each value is a card (the stat-grid pattern), with its unit.
-  import { MetricStatCard } from 'spectra/helpers';
+  import { MetricStatCard, CardPile } from 'spectra/helpers';
 
   let { spectra, context } = $props();
   const steamId = $derived(context.steamId);
@@ -66,12 +66,11 @@
 </script>
 
 <div>
-  <h2>{S.profiles.aimHeading}</h2>
-  <div class="stat-grid prof-aim">
+  <CardPile cls="prof-aim" label={S.profiles.aimHeading}>
     {#each ROWS as name (name)}
       <MetricStatCard name={name} {defs} pres={cellFor(name, '')} chip={sweep.chip(defs.get(name))} format={cellFormat(name)} />
     {/each}
-  </div>
+  </CardPile>
   {#if weapons.length}
     <h3>{S.profiles.aimByWeaponHeading}</h3>
     <div class="table-scroll">
@@ -99,16 +98,4 @@
 </div>
 
 <style>
-  /* Cards compact to their content and centred (the card policy). */
-  .prof-aim {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: center;
-  }
-  .prof-aim :global(.stat-cell) {
-    flex: 0 1 auto;
-    min-width: 10rem;
-    text-align: center;
-    align-items: center;
-  }
 </style>

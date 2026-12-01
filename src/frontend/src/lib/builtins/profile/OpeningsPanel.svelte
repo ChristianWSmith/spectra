@@ -1,5 +1,5 @@
 <script>
-  import { LoadMore, createPager, S, DASH, fmtDate, fmtMetric, indexBy, loadThen, whileCurrent, liveMetrics, splitTable, loadProfile, readCell, MetricTd, MetricStatCard, EmptyTableRow, openMatch, openRow } from 'spectra/helpers';
+  import { LoadMore, createPager, S, DASH, fmtDate, fmtMetric, indexBy, loadThen, whileCurrent, liveMetrics, splitTable, loadProfile, readCell, MetricTd, MetricStatCard, CardPile, EmptyTableRow, openMatch, openRow } from 'spectra/helpers';
   // Openings (builtin profile panel, DESIGN 5.8 P4). The headline table reads the
   // career opening rates (profile scope) for the context's player. The per-match
   // table reads the stored match-scope opening rates, one row per match of the
@@ -68,12 +68,11 @@
 </script>
 
 <div class="prof-openings">
-  <h2>{S.profilePanels.openingsHeading}</h2>
-  <div class="prof-cards">
+  <CardPile cls="prof-cards" label={S.profilePanels.openingsHeading}>
     {#each HEADLINE as name (name)}
       <MetricStatCard name={name} {defs} pres={cellFor(name, '')} chip={sweep.chip(defs.get(name))} />
     {/each}
-  </div>
+  </CardPile>
 
   <h2>{S.profilePanels.openingsByMatchHeading}</h2>
   <div class="table-scroll">
@@ -112,15 +111,3 @@
   <LoadMore {pager} total={history.length} />
 </div>
 
-<style>
-  .prof-cards {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: center;
-    gap: 10px;
-  }
-  .prof-cards :global(.stat-cell) {
-    flex: 0 1 auto;
-    min-width: 150px;
-  }
-</style>

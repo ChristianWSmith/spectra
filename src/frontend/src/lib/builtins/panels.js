@@ -140,6 +140,10 @@ export function builtinPanelById(id) {
 // Only the builtins that are not 'panel' are listed. The key is the builtin id.
 export const BUILTIN_CHROME = Object.freeze({
   'profile-career': 'bare',
+  'profile-utility': 'bare',
+  'profile-trades': 'bare',
+  'profile-economy': 'bare',
+  'profile-records': 'bare',
   [ECON_CARDS_ID]: 'bare',
   [MATCH_OVERVIEW_ID]: 'bare',
 });

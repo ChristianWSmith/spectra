@@ -3,6 +3,7 @@
   import { loadForMatch, S, SQL_ROSTER, readUnit, STATE_WORD, isSteam } from 'spectra/helpers';
   import { SQL_TEAMS, namesOf, rosterOf, cellValue, cellText, sortRows, DASH, teamClass } from 'spectra/helpers';
   import { LoadBox } from 'spectra/helpers';
+  import { CardPile } from 'spectra/helpers';
 
   // The Overview: the big picture of the match. Its one block of stats is the top players, each
   // card a player picked by the z-score over the favourable stats below, then the rosters.
@@ -117,17 +118,17 @@
   {#if !summary}
     <div class="match-summary">
       <h3 class="match-summary-head">{S.match.summaryTopHead}</h3>
-      <div class="match-summary-cards">
+      <CardPile cls="match-summary-cards">
         {#each HELD as i (i)}
           <LoadBox tag="div" class="match-summary-card" busy name="match-overview-card" key=""></LoadBox>
         {/each}
-      </div>
+      </CardPile>
     </div>
   {:else}
     <div class="match-summary">
       <h3 class="match-summary-head">{S.match.summaryTopHead}</h3>
       {#if summary.top.length}
-        <div class="match-summary-cards">
+        <CardPile cls="match-summary-cards">
           {#each summary.top as p (p.steam)}
             <div class="match-summary-card">
               <div class="match-summary-card-head">
@@ -154,7 +155,7 @@
               </ul>
             </div>
           {/each}
-        </div>
+        </CardPile>
       {:else}
         <p class="match-summary-empty">{summary.topState}</p>
       {/if}
@@ -183,17 +184,6 @@
   .match-summary-head {
     margin: 0.75rem 0 0.25rem;
     font-size: 1rem;
-  }
-  /* Five equal cards in one row; two to a row on a phone. */
-  .match-summary-cards {
-    display: grid;
-    grid-template-columns: repeat(5, minmax(0, 1fr));
-    gap: 0.5rem;
-  }
-  @media (max-width: 640px) {
-    .match-summary-cards {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
   }
   .match-summary-card {
     display: flex;
