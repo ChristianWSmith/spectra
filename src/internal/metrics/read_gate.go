@@ -10,9 +10,9 @@ import (
 	"github.com/ChristianWSmith/spectra/internal/store"
 )
 
-// The read gate (LAZY-METRICS-PLAN.md, phase 1). The database is the cache:
-// a write only marks values behind, and a value read computes exactly the
-// units it asks for that are missing or behind, stores them through the
+// The read gate (LAZY-METRICS-PLAN.md, phases 1 and 2). The database is the
+// cache: a write only marks values behind, and a value read computes exactly
+// the units it asks for that are missing or behind, stores them through the
 // same RunRaw the sweep uses, and then serves the fresh rows. The store's
 // fresh-value reads call this gate first (store.SetValueReadGate).
 //
@@ -26,8 +26,18 @@ import (
 //   - series: a match-shaped metric for each of that player's ready matches
 //     (the series is one value per match).
 //
-// Held metrics and everything downstream of a held metric are not
-// computed, as the sweep leaves them. Disabled metrics are not computed.
+// Dependency reads (phase 2). A metric that reads metric('x') needs x fresh
+// for the units its own read reads, BEFORE its SQL runs. ensureUnit computes
+// the upstream units first (upstreamUnits: the rows a metric('x') reference
+// reads under the downstream unit), recursively through the same gate, so a
+// dependent never stores values computed from a missing or behind upstream.
+// A failed upstream fails the dependent's read with an error that names the
+// upstream; nothing is stored for the dependent.
+//
+// Held metrics and everything downstream of a held metric are not computed,
+// as the sweep leaves them. Disabled metrics are not computed. A disabled
+// upstream is not computed either: a dependent may read its stored value only
+// when that value is fresh for the unit, otherwise the read fails.
 
 // ReadGate computes the missing and behind units a value read needs.
 type ReadGate struct {
@@ -35,6 +45,10 @@ type ReadGate struct {
 	// run computes one unit. InstallReadGate sets it to RunRaw; tests
 	// count or slow the calls through it.
 	run func(ctx context.Context, st *store.Store, metricID int64, version, ruleVersion int, expr string, scope store.RawScope) error
+	// refNames lists the metric() names a statement reads: its dependency
+	// edges. InstallReadGate sets it to RefNames. A test replaces it to build
+	// a cycle that SaveMetric would refuse.
+	refNames func(m models.MetricRow, gt Gate) []string
 
 	mu      sync.Mutex
 	flights map[unitFlightKey]*unitFlight
@@ -54,18 +68,74 @@ type unitFlight struct {
 	err  error
 }
 
+// unitPlan is what the gate knows about one metric's statement: its binds
+// (the shape of its units), the touched set its freshness is judged on, and
+// the metric() names it reads.
+type unitPlan struct {
+	row     models.MetricRow
+	binds   []string
+	touched []string
+	refs    []string
+}
+
+// readRun is the state of one Read call: the catalog it works against, the
+// statement plans it has built, the units on the current dependency chain
+// (the cycle guard), and the units it has already settled (the visited set).
+type readRun struct {
+	rule    int
+	byName  map[string]models.MetricRow
+	blocked map[int64]bool
+	plans   map[int64]*unitPlan
+	stack   map[unitFlightKey]bool
+	done    map[unitFlightKey]error
+}
+
+// rawShape is the scope shape a raw statement's binds select.
+type rawShape int
+
+const (
+	shapeLibrary rawShape = iota
+	shapeMatch
+	shapeRound
+	shapeSteam
+)
+
+// shapeOf classifies a statement by its binds (checkRawShape has already
+// refused the combinations that are not one of these shapes).
+func shapeOf(binds []string) rawShape {
+	used := map[string]bool{}
+	for _, b := range binds {
+		used[b] = true
+	}
+	switch {
+	case used[rawBindSteam]:
+		return shapeSteam
+	case used[rawBindRound]:
+		return shapeRound
+	case used[rawBindMatch]:
+		return shapeMatch
+	}
+	return shapeLibrary
+}
+
 // InstallReadGate builds the gate for st and installs it as st's value read
 // gate. Call it once per store, before reads are served.
 func InstallReadGate(st *store.Store) *ReadGate {
-	g := &ReadGate{st: st, run: RunRaw, flights: map[unitFlightKey]*unitFlight{}}
+	g := &ReadGate{
+		st:       st,
+		run:      RunRaw,
+		refNames: func(_ models.MetricRow, gt Gate) []string { return RefNames(gt) },
+		flights:  map[unitFlightKey]*unitFlight{},
+	}
 	st.SetValueReadGate(g.Read)
 	return g
 }
 
-// Read computes every missing or behind unit the request needs. A failed
-// compute returns an error naming the metric. Metrics the request names
-// explicitly fail the read; metrics it does not name (an all-metrics read)
-// that the gate cannot classify are skipped, as the sweep skips them.
+// Read computes every missing or behind unit the request needs, and the
+// upstream units each of those reads. A failed compute returns an error
+// naming the metric. Metrics the request names explicitly fail the read;
+// metrics it does not name (an all-metrics read) that the gate cannot
+// classify are skipped, as the sweep skips them.
 func (g *ReadGate) Read(req store.ValueReadRequest) error {
 	cfg, err := g.st.GetConfig()
 	if err != nil {
@@ -84,6 +154,17 @@ func (g *ReadGate) Read(req store.ValueReadRequest) error {
 		return err
 	}
 	blocked := blockedMetricIDs(all, edges, held)
+	rc := &readRun{
+		rule:    cfg.RuleVersion,
+		byName:  make(map[string]models.MetricRow, len(all)),
+		blocked: blocked,
+		plans:   map[int64]*unitPlan{},
+		stack:   map[unitFlightKey]bool{},
+		done:    map[unitFlightKey]error{},
+	}
+	for _, m := range all {
+		rc.byName[m.Name] = m
+	}
 	explicit := map[int64]bool{}
 	for _, id := range req.MetricIDs {
 		explicit[id] = true
@@ -96,31 +177,50 @@ func (g *ReadGate) Read(req store.ValueReadRequest) error {
 		if len(explicit) > 0 && !explicit[m.ID] {
 			continue
 		}
-		gt, perr, err := GateSQL(m.RunExpr, rawExists(g.st), allRawBinds)
-		if err == nil && perr != nil {
-			err = errors.New(perr.Message)
-		}
-		if err == nil {
-			err = checkRawShape(gt.Binds)
-		}
+		p, err := g.plan(rc, m)
 		if err != nil {
 			if explicit[m.ID] {
-				return fmt.Errorf("couldn't compute metric %q: %w", m.Name, err)
+				return err
 			}
 			continue
 		}
-		scopes, err := g.scopesFor(req, gt.Binds)
+		scopes, err := g.scopesFor(req, p.binds)
 		if err != nil {
 			return fmt.Errorf("couldn't compute metric %q: %w", m.Name, err)
 		}
-		touched := store.StoredTouched(gt.Touched, len(gt.Refs) > 0)
 		for _, sc := range scopes {
-			if err := g.ensureUnit(m, touched, cfg.RuleVersion, sc); err != nil {
-				return fmt.Errorf("couldn't compute metric %q: %w", m.Name, err)
+			if err := g.ensureUnit(rc, p, sc); err != nil {
+				return err
 			}
 		}
 	}
 	return nil
+}
+
+// plan gates one metric's statement and records its binds, touched set and
+// metric() names. A statement that fails the gate has no plan.
+func (g *ReadGate) plan(rc *readRun, m models.MetricRow) (*unitPlan, error) {
+	if p, ok := rc.plans[m.ID]; ok {
+		return p, nil
+	}
+	gt, perr, err := GateSQL(m.RunExpr, rawExists(g.st), allRawBinds)
+	if err == nil && perr != nil {
+		err = errors.New(perr.Message)
+	}
+	if err == nil {
+		err = checkRawShape(gt.Binds)
+	}
+	if err != nil {
+		return nil, fmt.Errorf("couldn't compute metric %q: %w", m.Name, err)
+	}
+	p := &unitPlan{
+		row:     m,
+		binds:   gt.Binds,
+		touched: store.StoredTouched(gt.Touched, len(gt.Refs) > 0),
+		refs:    g.refNames(m, gt),
+	}
+	rc.plans[m.ID] = p
+	return p, nil
 }
 
 // scopesFor lists the units of a metric with these binds that the request
@@ -197,18 +297,82 @@ func (g *ReadGate) scopesFor(req store.ValueReadRequest, binds []string) ([]stor
 	return nil, nil
 }
 
-// ensureUnit computes one unit of m unless it is fresh. Concurrent callers
+// upstreamUnits lists the units of an upstream metric whose stored rows a
+// metric('x') reference reads when the downstream statement runs under sc.
+// The reference's read is refScopeSQL's predicate, and this follows it:
+//   - a steam downstream reads the upstream's :steam_id unit for that player,
+//     and for a match-shaped upstream every ready match the player is in
+//     (their per-match rows);
+//   - a round downstream reads the upstream's match unit and its round unit;
+//   - a match downstream reads the upstream's match unit;
+//   - a library downstream reads the upstream's library unit.
+//
+// Any other pairing reads no upstream rows, so it needs no unit.
+func (g *ReadGate) upstreamUnits(up *unitPlan, sc store.RawScope) ([]store.RawScope, error) {
+	shape := shapeOf(up.binds)
+	switch {
+	case sc.SteamID != "":
+		switch shape {
+		case shapeSteam:
+			return []store.RawScope{{SteamID: sc.SteamID}}, nil
+		case shapeMatch:
+			ids, err := g.st.ReadyMatchIDsForPlayer(sc.SteamID)
+			if err != nil {
+				return nil, err
+			}
+			out := make([]store.RawScope, 0, len(ids))
+			for _, id := range ids {
+				out = append(out, store.RawScope{MatchID: id})
+			}
+			return out, nil
+		}
+	case sc.Round > 0:
+		switch shape {
+		case shapeMatch:
+			return []store.RawScope{{MatchID: sc.MatchID}}, nil
+		case shapeRound:
+			return []store.RawScope{{MatchID: sc.MatchID, Round: sc.Round}}, nil
+		}
+	case sc.MatchID > 0:
+		if shape == shapeMatch {
+			return []store.RawScope{{MatchID: sc.MatchID}}, nil
+		}
+	default:
+		if shape == shapeLibrary {
+			return []store.RawScope{{}}, nil
+		}
+	}
+	return nil, nil
+}
+
+// ensureUnit makes one unit of p fresh, computing its upstream units first.
+// A unit already settled in this read returns its recorded result; a unit on
+// the current dependency chain is a cycle.
+func (g *ReadGate) ensureUnit(rc *readRun, p *unitPlan, sc store.RawScope) error {
+	key := unitFlightKey{metricID: p.row.ID, matchID: sc.MatchID, steamID: sc.SteamID, round: sc.Round}
+	if err, ok := rc.done[key]; ok {
+		return err
+	}
+	if rc.stack[key] {
+		return fmt.Errorf("couldn't compute metric %q: its metric() references form a cycle", p.row.Name)
+	}
+	err := g.computeUnit(rc, p, sc, key)
+	rc.done[key] = err
+	return err
+}
+
+// computeUnit computes one unit of p unless it is fresh. Concurrent callers
 // that miss the same unit share one compute: the first is the leader, the
 // rest wait for it and take its error. A waiter never holds a budget token.
-func (g *ReadGate) ensureUnit(m models.MetricRow, touched []string, ruleVersion int, sc store.RawScope) error {
-	fresh, err := g.st.UnitFresh(m.ID, m.Version, touched, ruleVersion, sc)
+// The leader computes the upstream units before its own SQL runs.
+func (g *ReadGate) computeUnit(rc *readRun, p *unitPlan, sc store.RawScope, key unitFlightKey) error {
+	fresh, err := g.st.UnitFresh(p.row.ID, p.row.Version, p.touched, rc.rule, sc)
 	if err != nil {
 		return err
 	}
 	if fresh {
 		return nil
 	}
-	key := unitFlightKey{metricID: m.ID, matchID: sc.MatchID, steamID: sc.SteamID, round: sc.Round}
 	g.mu.Lock()
 	if f, ok := g.flights[key]; ok {
 		g.mu.Unlock()
@@ -227,7 +391,7 @@ func (g *ReadGate) ensureUnit(m models.MetricRow, touched []string, ruleVersion 
 	}()
 	// Re-check under the flight: a leader that finished between the first
 	// check and the flight insert already stored this unit.
-	fresh, err = g.st.UnitFresh(m.ID, m.Version, touched, ruleVersion, sc)
+	fresh, err = g.st.UnitFresh(p.row.ID, p.row.Version, p.touched, rc.rule, sc)
 	if err != nil {
 		f.err = err
 		return err
@@ -235,8 +399,63 @@ func (g *ReadGate) ensureUnit(m models.MetricRow, touched []string, ruleVersion 
 	if fresh {
 		return nil
 	}
-	f.err = g.run(context.Background(), g.st, m.ID, m.Version, ruleVersion, m.RunExpr, sc)
+	rc.stack[key] = true
+	defer delete(rc.stack, key)
+	if err := g.ensureInputs(rc, p, sc); err != nil {
+		f.err = err
+		return err
+	}
+	if err := g.run(context.Background(), g.st, p.row.ID, p.row.Version, rc.rule, p.row.RunExpr, sc); err != nil {
+		f.err = fmt.Errorf("couldn't compute metric %q: %w", p.row.Name, err)
+	}
 	return f.err
+}
+
+// ensureInputs makes fresh every upstream unit that p's metric() references
+// read under sc. A failure names both metrics: the dependent is not computed,
+// so nothing is stored for it.
+func (g *ReadGate) ensureInputs(rc *readRun, p *unitPlan, sc store.RawScope) error {
+	for _, name := range p.refs {
+		up, ok := rc.byName[name]
+		if !ok {
+			return fmt.Errorf("couldn't compute metric %q: it reads %q, which is not a metric", p.row.Name, name)
+		}
+		if rc.blocked[up.ID] {
+			return fmt.Errorf("couldn't compute metric %q: it reads %q, which is held", p.row.Name, name)
+		}
+		upPlan, err := g.plan(rc, up)
+		if err != nil {
+			return fmt.Errorf("couldn't compute metric %q: it reads %q: %w", p.row.Name, name, err)
+		}
+		units, err := g.upstreamUnits(upPlan, sc)
+		if err != nil {
+			return fmt.Errorf("couldn't compute metric %q: it reads %q: %w", p.row.Name, name, err)
+		}
+		for _, usc := range units {
+			if up.Enabled {
+				err = g.ensureUnit(rc, upPlan, usc)
+			} else {
+				err = g.requireFresh(rc, upPlan, usc)
+			}
+			if err != nil {
+				return fmt.Errorf("couldn't compute metric %q: it reads %q: %w", p.row.Name, name, err)
+			}
+		}
+	}
+	return nil
+}
+
+// requireFresh is the upstream check for a disabled upstream: it is not
+// computed, so its stored unit must already be fresh.
+func (g *ReadGate) requireFresh(rc *readRun, up *unitPlan, sc store.RawScope) error {
+	fresh, err := g.st.UnitFresh(up.row.ID, up.row.Version, up.touched, rc.rule, sc)
+	if err != nil {
+		return err
+	}
+	if !fresh {
+		return fmt.Errorf("metric %q is disabled and has no fresh value for this unit", up.row.Name)
+	}
+	return nil
 }
 
 // blockedMetricIDs is the held metrics and everything downstream of them,
