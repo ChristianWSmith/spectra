@@ -1077,6 +1077,9 @@ func (im *Importer) process(item queueItem, ctx context.Context, cancel context.
 				rep.emit(models.StageParse, 1)
 			}
 		},
+		// The parse is done and the tail work (the match build) starts: the
+		// bar that read 100% now names what is still happening.
+		OnBuild:   func() { rep.emit(models.StageBuild, 0) },
 		Positions: sw,
 		// State stream rides the same Writer: it reuses the position
 		// stream's slot table and shares its lifecycle (cleanupPartial
@@ -1129,6 +1132,9 @@ func (im *Importer) process(item queueItem, ctx context.Context, cancel context.
 		im.failJob(jobID, matchID, models.StageParse, msg, false)
 		return
 	}
+	// The parse has ended: the save starts now (the sidecar closes and the
+	// one-transaction SaveExtracted below are the "saving" work).
+	rep.emit(models.StageStore, 0)
 
 	// Final tick chunk: flushed before the match row is saved, like the
 	// sidecar closes below — ready implies the tick rows are complete.
@@ -1158,7 +1164,6 @@ func (im *Importer) process(item queueItem, ctx context.Context, cancel context.
 	}
 
 	em.Match.ParserVersion = im.parserVersion
-	rep.emit(models.StageStore, 0)
 	// Mirror the sidecar meta onto the match row, then save. SaveExtracted
 	// forces match status ready itself — don't double-set.
 	if err := im.st.SetPositionMeta(matchID, meta.SampleRate, meta.Frames, meta.Encoding); err != nil {
@@ -1230,8 +1235,9 @@ func (im *Importer) process(item queueItem, ctx context.Context, cancel context.
 	// here must NOT lose the extracted data: the match stays ready and only
 	// the job is marked failed (with the analytics error prefixed).
 	rep.emit(models.StageStore, 1)
-	rep.emit(models.StageAnalyze, 0)
-	if aerr := im.analyze(ctx, matchID); aerr != nil {
+	// analyze announces its own first stage (the compute-lock wait, then analyze),
+	// so no analyze point is emitted before the wait.
+	if aerr := im.analyze(ctx, matchID, rep); aerr != nil {
 		if ctx.Err() != nil {
 			// Cancelled (or shut down) during analysis: the pass stopped at a step boundary and
 			// never stamped the rule version, so the match stays behind and a reprocess redoes it.
@@ -1286,14 +1292,24 @@ func (im *Importer) process(item queueItem, ctx context.Context, cancel context.
 // snapshot. Main wires ONE lock into both sides (library.Options and
 // AnalyticsService.computeLock); without that wiring the nil-option
 // private lock still serializes this importer's own Computes.
-func (im *Importer) analyze(ctx context.Context, matchID int64) error {
+//
+// The wait for the lock is its own stage (StageAnalyzeWait) so a busy machine
+// shows the job waiting rather than a silent analyze bar. Once the lock is held
+// the stage returns to analyze, and the pass's fractions (analytics
+// ComputeContextProgress, 0..1, monotone via rep.emit's clamp) are the analyze
+// bar's progress.
+func (im *Importer) analyze(ctx context.Context, matchID int64, rep *progressReporter) error {
 	cfg, err := im.st.GetConfig()
 	if err != nil {
 		return err
 	}
+	rep.emit(models.StageAnalyzeWait, 0)
 	im.computeLock.Lock()
 	defer im.computeLock.Unlock()
-	return analytics.ComputeContext(ctx, im.st, matchID, analytics.ConfigFrom(cfg, 0))
+	rep.emit(models.StageAnalyze, 0)
+	return analytics.ComputeContextProgress(ctx, im.st, matchID, analytics.ConfigFrom(cfg, 0), func(f float64) {
+		rep.emit(models.StageAnalyze, f)
+	})
 }
 
 // jobErrPrefixes are the package/context prefixes pipeline errors wrap

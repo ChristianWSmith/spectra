@@ -44,8 +44,12 @@ const STAGE_LABELS = {
   copy: 'copying',
   decompress: 'unpacking',
   parse: 'reading demo',
+  // The parse has ended and the match is being assembled (before the save).
+  build: 'finishing demo',
   store: 'saving',
   analyze: 'analyzing',
+  // Waiting for the shared analysis lock (a metric sweep or a recompute may hold it).
+  analyze_wait: 'waiting for another analysis',
   queued: 'waiting',
   load: 'reading replay data',
   raster: 'building heatmap',
@@ -57,6 +61,30 @@ const STAGE_LABELS = {
 };
 
 let stageText = $derived(STAGE_LABELS[stage] || stage);
+
+// Elapsed rule (frontend only, no backend polling): a chip at the analyze or
+// store stage whose progress is still 0 for more than ELAPSED_AFTER_S seconds
+// names how long it has been there, e.g. "analyzing · 12 s". The clock starts
+// when this chip shows that stage at 0 (a stage change or the chip unmounting
+// stops the timer and clears the count).
+const ELAPSED_STAGES = new Set(['analyze', 'store']);
+const ELAPSED_AFTER_S = 5;
+let elapsedS = $state(0);
+$effect(() => {
+  if (!(ELAPSED_STAGES.has(stage) && progress === 0)) {
+    elapsedS = 0;
+    return;
+  }
+  const since = Date.now();
+  elapsedS = 0;
+  const timer = setInterval(() => {
+    elapsedS = Math.floor((Date.now() - since) / 1000);
+  }, 1000);
+  return () => clearInterval(timer);
+});
+let stageWithElapsed = $derived(
+  elapsedS > ELAPSED_AFTER_S && stageText ? stageText + ' · ' + elapsedS + ' s' : stageText,
+);
 
 const LABELS = {
   ready: 'ready',
@@ -120,7 +148,7 @@ let ringOffset = $derived(RING_CIRC * (1 - (pct || 0) / 100));
 let blockDetail = $derived.by(() => {
   const parts = [];
   if (detail) parts.push(detail.trim());
-  if (stage) parts.push(stageText);
+  if (stage) parts.push(stageWithElapsed);
   if (pct != null && pct > 0 && pct < 100) parts.push(pct + '%');
   return parts.join(' · ');
 });
@@ -130,7 +158,7 @@ let blockDetail = $derived.by(() => {
 let tip = $derived.by(() => {
   const parts = [];
   if (title) parts.push(title);
-  if (stage) parts.push(stageText);
+  if (stage) parts.push(stageWithElapsed);
   if (pct != null && pct > 0 && pct < 100) parts.push(pct + '%');
   return parts.join(' · ');
 });
@@ -175,7 +203,7 @@ let tip = $derived.by(() => {
       {#if pct > 0 && pct < 100}
         <span class="chip-pct">{stage ? stageText + ' ' : ''}{pct}%</span>
       {:else if pct === 0 && stage}
-        <span class="chip-pct">{stageText}</span>
+        <span class="chip-pct">{stageWithElapsed}</span>
       {/if}
     {/if}
   </span>

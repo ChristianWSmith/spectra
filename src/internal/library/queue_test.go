@@ -515,9 +515,10 @@ func checkPerPhase(t *testing.T, seen []JobProgressEvent, want []string) {
 		if ev.Progress < 0 || ev.Progress > 1 {
 			t.Errorf("stage %q progress %v outside 0..1", ev.Stage, ev.Progress)
 		}
-		if ev.Stage == models.StageQueued || ev.Stage == models.StageDecompress {
+		if ev.Stage == models.StageQueued || ev.Stage == models.StageDecompress || ev.Stage == models.StageAnalyzeWait {
 			// queued has no bar; decompress is the sniff that opens the
-			// parse run (its points are not part of a bar of their own).
+			// parse run (its points are not part of a bar of their own);
+			// analyze_wait is the label-only wait for the shared compute lock.
 			continue
 		}
 		if !known[ev.Stage] {
@@ -734,4 +735,59 @@ func TestCancelStateMachine(t *testing.T) {
 			t.Errorf("Reprocess after a cancelled reprocess: %v", err)
 		}
 	})
+}
+
+// TestImportEmitsBoundaryStages pins the stage events at the pipeline's
+// boundaries (O2): the parse hands over through the build stage (the
+// extract's OnBuild hook) into store at 0 BEFORE any save work, and an
+// analyze pass announces the compute-lock wait before analyze starts.
+func TestImportEmitsBoundaryStages(t *testing.T) {
+	var mu sync.Mutex
+	var stages []string
+	parse := func(ctx context.Context, r io.Reader, opts extract.ParseOptions) (*models.ExtractedMatch, error) {
+		// The real extract calls OnBuild after its final frame point and before the
+		// match build, so the fake does the same: parse reads through fakeParse, then
+		// the build hook fires, then the parse returns.
+		if opts.OnBuild == nil {
+			t.Error("the importer passed no OnBuild hook to the parse")
+		}
+		res, err := fakeParse(ctx, r, opts)
+		if err == nil && opts.OnBuild != nil {
+			opts.OnBuild()
+		}
+		return res, err
+	}
+	im, st := newTestImporterEmit(t, parse, func(name string, data any) {
+		if name != EventJobProgress {
+			return
+		}
+		if ev, ok := data.(JobProgressEvent); ok {
+			mu.Lock()
+			if n := len(stages); n == 0 || stages[n-1] != ev.Stage {
+				stages = append(stages, ev.Stage)
+			}
+			mu.Unlock()
+		}
+	})
+	ids := im.Enqueue([]string{writeDemo(t, "boundary.dem", strings.Repeat("demo-bytes ", 64))})
+	waitStatus(t, st, ids[0], models.JobDone)
+
+	mu.Lock()
+	defer mu.Unlock()
+	idx := func(stage string) int {
+		for i, s := range stages {
+			if s == stage {
+				return i
+			}
+		}
+		return -1
+	}
+	parseAt, buildAt, storeAt := idx(models.StageParse), idx(models.StageBuild), idx(models.StageStore)
+	waitAt, analyzeAt := idx(models.StageAnalyzeWait), idx(models.StageAnalyze)
+	if parseAt < 0 || buildAt < 0 || storeAt < 0 || !(parseAt < buildAt && buildAt < storeAt) {
+		t.Errorf("stage order = %v; want parse, then build, then store", stages)
+	}
+	if waitAt < 0 || analyzeAt < 0 || !(waitAt < analyzeAt) {
+		t.Errorf("stage order = %v; want analyze_wait before analyze", stages)
+	}
 }

@@ -47,7 +47,17 @@ func Compute(st *store.Store, matchID int64, cfg Config) error {
 // the rule stamp is written last, so a stopped pass never claims the rule version and the match stays
 // behind (retryable).
 func ComputeContext(ctx context.Context, st *store.Store, matchID int64, cfg Config) error {
-	return compute(ctx, st, matchID, cfg, true)
+	return compute(ctx, st, matchID, cfg, true, nil)
+}
+
+// ComputeContextProgress is ComputeContext with an optional progress callback.
+// progress, when non-nil, receives a fraction in [0,1] that never decreases during
+// one pass: seven fractions k/8 after each Replace* step (k = 1..7), then 7/8 just
+// before the career rebuild, then exactly 1 once the rule stamp has landed. A
+// failed or cancelled pass stops reporting at the step it stopped at (it never
+// reaches 1). nil is safe and behaves exactly like ComputeContext.
+func ComputeContextProgress(ctx context.Context, st *store.Store, matchID int64, cfg Config, progress func(fraction float64)) error {
+	return compute(ctx, st, matchID, cfg, true, progress)
 }
 
 // ComputeForBatch is Compute's bulk twin: identical reads, derives,
@@ -67,13 +77,28 @@ func ComputeContext(ctx context.Context, st *store.Store, matchID int64, cfg Con
 // the last member's analysis-done event) — the stamp asserts the match's
 // own rows, not the cross-match rollup.
 func ComputeForBatch(st *store.Store, matchID int64, cfg Config) error {
-	return compute(context.Background(), st, matchID, cfg, false)
+	return compute(context.Background(), st, matchID, cfg, false, nil)
 }
 
 // compute is the shared body of Compute / ComputeForBatch; the
 // rebuildCareer flag is the ONE difference between them (see the two
 // wrappers' docs).
-func compute(ctx context.Context, st *store.Store, matchID int64, cfg Config, rebuildCareer bool) error {
+func compute(ctx context.Context, st *store.Store, matchID int64, cfg Config, rebuildCareer bool, progress func(float64)) error {
+	// Progress: the seven Replace* steps below are each one unit of the
+	// pass, and the career rebuild (when this pass owns it) is the eighth.
+	// report forwards a fraction only when a callback was supplied.
+	const replaceSteps = 7
+	const totalSteps = replaceSteps + 1
+	done := 0
+	report := func(f float64) {
+		if progress != nil {
+			progress(f)
+		}
+	}
+	stepDone := func() {
+		done++
+		report(float64(done) / totalSteps)
+	}
 	m, err := st.GetMatch(matchID)
 	if err != nil {
 		return fmt.Errorf("couldn't load the match: %w", err)
@@ -167,24 +192,28 @@ func compute(ctx context.Context, st *store.Store, matchID int64, cfg Config, re
 	if err := st.ReplaceRoundClassifications(matchID, classes); err != nil {
 		return err
 	}
+	stepDone()
 	if err := ctx.Err(); err != nil {
 		return err
 	}
 	if err := st.ReplaceRoundSideClasses(matchID, sideClasses); err != nil {
 		return err
 	}
+	stepDone()
 	if err := ctx.Err(); err != nil {
 		return err
 	}
 	if err := st.ReplacePlayerRounds(matchID, prs); err != nil {
 		return err
 	}
+	stepDone()
 	if err := ctx.Err(); err != nil {
 		return err
 	}
 	if err := st.ReplaceKillTags(matchID, engs); err != nil {
 		return err
 	}
+	stepDone()
 	// Trade counts — the ONE writer of match_trade_opps and of the trade
 	// kills (player_stats.trade_kills). Both gate on the trade window and the
 	// opportunity radius (cfg.TradeWindowS, cfg.TradeOppDistance), so a change
@@ -206,19 +235,25 @@ func compute(ctx context.Context, st *store.Store, matchID int64, cfg Config, re
 	if err := st.ReplaceTradeKills(matchID, tradeKills); err != nil {
 		return fmt.Errorf("couldn't save the trade kills: %w", err)
 	}
+	stepDone()
 	if err := ctx.Err(); err != nil {
 		return err
 	}
 	if err := st.ReplaceTradeOpps(matchID, tradeCounts); err != nil {
 		return fmt.Errorf("couldn't save the trade opportunities: %w", err)
 	}
+	stepDone()
 	if err := ctx.Err(); err != nil {
 		return err
 	}
 	if err := st.ReplaceUtility(matchID, utils); err != nil {
 		return err
 	}
+	stepDone()
 	if rebuildCareer {
+		// Fraction 7/8 is announced before the rollup starts (the rollup is the
+		// longest step, so the bar holds here until the pass ends).
+		report(float64(replaceSteps) / totalSteps)
 		steamIDs := make([]string, 0, len(players))
 		for _, p := range players {
 			steamIDs = append(steamIDs, p.SteamID)
@@ -239,5 +274,6 @@ func compute(ctx context.Context, st *store.Store, matchID int64, cfg Config, re
 	if err := st.SetMatchRuleVersion(matchID, cfg.RuleVersion); err != nil {
 		return fmt.Errorf("couldn't save the analysis version: %w", err)
 	}
+	report(1)
 	return nil
 }

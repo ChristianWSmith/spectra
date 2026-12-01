@@ -36,8 +36,10 @@ const (
 //	parse   0 → 1       stream bytes consumed ÷ file size (demoinfocs
 //	                    pulls as it parses; frame totals are unknowable
 //	                    mid-parse for CS2, frames only signal the end)
+//	build   0           the parse ended; the match is being assembled (before store)
 //	store   0 → 1       persisting the extract
-//	analyze 0 → 1       post-import analytics pass
+//	analyze_wait 0      waiting for the shared compute lock (before analyze)
+//	analyze 0 → 1       post-import analytics pass (fractions per analytics step)
 //	metrics 0 → 1       post-import metric compute pass (stored-metrics
 //	                    design §4; only emitted when the importer has an
 //	                    AfterAnalyze hook — a metric failure never fails
@@ -56,6 +58,13 @@ const (
 	StageDecompress = "decompress"
 	StageParse      = "parse"
 	StageStore      = "store"
+	// StageBuild is the tail of the parse: the frames are read and the
+	// match is being assembled (extract.ParseOptions.OnBuild) before the
+	// save. Indeterminate (progress 0), like store.
+	StageBuild = "build"
+	// StageAnalyzeWait is the wait for the shared compute lock before an
+	// analyze pass starts (a metric sweep or RecomputeAll may hold it).
+	StageAnalyzeWait = "analyze_wait"
 	// StageAnalyze is the post-import analytics pass (M3, library worker).
 	StageAnalyze = "analyze"
 	StageDone    = "done"

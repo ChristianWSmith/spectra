@@ -2954,6 +2954,111 @@ console.log('Q. the Map column shows the map logo when extracted, else bare text
   services.invalidate();
 }
 
+// ---------------------------------------------------------------------------
+// Section R: StatusChip's elapsed rule (O4, frontend only). A chip at the
+// analyze or store stage whose progress is still 0 shows "<stage> · N s"
+// once more than 5 s have passed; a stage change restarts the clock (and the
+// count is gone), any determinate progress hides it, and unmounting clears
+// the timer. The clock and the interval are controlled here so the check
+// runs without real waiting.
+console.log('R. StatusChip elapsed: analyze/store at 0 past 5 s show seconds; stage change and unmount stop it');
+{
+  const { flushSync } = await import('svelte');
+  const realNow = Date.now;
+  const realSetInterval = globalThis.setInterval;
+  const realClearInterval = globalThis.clearInterval;
+  let clock = 1_000_000;
+  const timers = new Set();
+  Date.now = () => clock;
+  globalThis.setInterval = (fn) => {
+    timers.add(fn);
+    return fn;
+  };
+  globalThis.clearInterval = (fn) => {
+    timers.delete(fn);
+  };
+  const advance = (ms) => {
+    clock += ms;
+    for (const fn of [...timers]) fn();
+    flushSync();
+  };
+  const label = (el) => el.querySelector('.chip-pct')?.textContent ?? '';
+  // A wrapper that owns the reactive chip props and hands the state object out,
+  // so the test can change stage/progress while the chip stays mounted.
+  const wrapperSrc = `<script>
+  import Chip from './statuschip.js';
+  let { bind } = $props();
+  let st = $state({ stage: 'analyze', progress: 0 });
+  bind(st);
+</script>
+<Chip status="parsing" progress={st.progress} stage={st.stage} />
+`;
+  const wrapperPath = svelteCompile(wrapperSrc, 'chip-elapsed-harness.svelte', join(dir, 'chip-elapsed-harness.js'));
+  const wrapper = await import(pathToFileURL(wrapperPath).href);
+  let st = null;
+  const el = document.createElement('div');
+  document.body.appendChild(el);
+  try {
+    const inst = mount(wrapper.default, { target: el, props: { bind: (s) => (st = s) } });
+    flushSync();
+    check('analyze at 0 starts the elapsed timer (one interval)', timers.size === 1, String(timers.size));
+    advance(4000);
+    check('analyze at 0: no seconds before 5 s', label(el) === 'analyzing', label(el));
+    advance(2000);
+    check('analyze at 0 past 5 s: "analyzing · 6 s"', label(el) === 'analyzing · 6 s', label(el));
+
+    st.stage = 'store';
+    advance(0);
+    check(
+      'stage change restarts the count: "saving" (no seconds yet)',
+      label(el) === 'saving' && timers.size === 1,
+      `${label(el)} timers=${timers.size}`,
+    );
+    advance(6000);
+    check('store at 0 past 5 s: "saving · 6 s"', label(el) === 'saving · 6 s', label(el));
+
+    st.progress = 0.4;
+    advance(0);
+    check(
+      'determinate progress hides the seconds and stops the timer',
+      label(el) === 'saving 40%' && timers.size === 0,
+      `${label(el)} timers=${timers.size}`,
+    );
+
+    st.progress = 0;
+    st.stage = 'parse';
+    advance(0);
+    check(
+      'a stage outside analyze/store never starts the timer',
+      label(el) === 'reading demo' && timers.size === 0,
+      `${label(el)} timers=${timers.size}`,
+    );
+
+    st.stage = 'analyze_wait';
+    advance(0);
+    check(
+      'the lock-wait stage has its own label and no timer',
+      label(el) === 'waiting for another analysis' && timers.size === 0,
+      `${label(el)} timers=${timers.size}`,
+    );
+
+    st.stage = 'build';
+    advance(0);
+    check('the build stage reads "finishing demo"', label(el) === 'finishing demo', label(el));
+
+    st.stage = 'analyze';
+    advance(0);
+    check('analyze restarts the timer', timers.size === 1, String(timers.size));
+    await unmount(inst);
+    check('unmount clears the elapsed timer', timers.size === 0, String(timers.size));
+  } finally {
+    Date.now = realNow;
+    globalThis.setInterval = realSetInterval;
+    globalThis.clearInterval = realClearInterval;
+    el.remove();
+  }
+}
+
 check('no runtime errors', errors.length === 0, errors.map((e) => e.message).join(' | '));
 console.log(failures ? `\n${failures} FAILURE(S)` : '\nALL PASS');
 process.exit(failures || errors.length ? 1 : 0);

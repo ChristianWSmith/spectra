@@ -183,6 +183,10 @@ type ParseOptions struct {
 	Voice     VoiceSink
 	Ticks     TickSink
 	NetKey    []byte
+	// OnBuild, if non-nil, is called once when the parse has finished and the
+	// match is about to be assembled (a.build): the demo's frames are all read,
+	// and this is the tail work before the caller can save anything. Nil is safe.
+	OnBuild func()
 	// WindowOccluder, when set, supplies the sight-line geometry for the map
 	// named in the match; the encounter windows are then built during the
 	// parse. Nil means no windows.
@@ -596,6 +600,9 @@ func Parse(ctx context.Context, r io.Reader, opts ParseOptions) (*models.Extract
 
 	pt.finish(frames, frameTotal(p))
 
+	if opts.OnBuild != nil {
+		opts.OnBuild()
+	}
 	m := a.build()
 	if wc != nil && len(wc.frames) > 0 {
 		// The map name is final only now. A missing geometry cache is a
