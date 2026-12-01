@@ -12,6 +12,7 @@
   import { combatPanel } from 'spectra/helpers';
   import { clutchKillTicks } from 'spectra/helpers';
   import { readFrameBase, readUnit, teamClass, cellValue, STATE_WORD, namesOf, rosterOf, whileCurrent } from 'spectra/helpers';
+  import { isCounted, winnerTeamKey } from 'spectra/helpers';
 
   let { spectra, context } = $props();
   const id = $derived(context.matchId);
@@ -33,6 +34,10 @@
   const sideSwitches = $derived(combat.sideSwitches);
   const rounds = $derived(combat.rounds);
   const tickRate = $derived(combat.tickRate);
+  // The match winner: the team (ct or t) with more counted round wins. Each round's
+  // winning side is mapped to its team by winnerTeamKey (the side-switch rule the other
+  // panels use). '' on a tie or when no round is decided yet (the rounds not loaded).
+  const matchWinner = $derived(matchWinnerTeam(rounds, sideSwitches));
   const loopSecs = $derived(combat.loopSecs);
   // CR-056: a player's name takes its team's colour (the final side's team class), not the side of the round.
   const teamCls = $derived(new Map(players.map((p) => [p.steamId, teamClass(p.side)])));
@@ -150,18 +155,32 @@
     return { slices, aria, title: u.doc || metric };
   }
 
-  // T13: the clutch win rate as concentric team-coloured rings. The team with the higher stored rate
-  // (ct on a tie) is the winner and takes the outer ring. Each ring is a stroked circle whose dash is its
+  // T13: the clutch win rate as concentric team-coloured rings. The team that WON THE MATCH (matchWinner)
+  // takes the outer ring. With no match winner (a tie, or the rounds not loaded) it falls back to the
+  // higher stored rate (ct on a tie). Each ring is a stroked circle whose dash is its
   // stored rate of its own circumference, so a ring reads as a percentage of a full turn.
   const RING_RADII = [42, 26];
   const RING_WIDTH = 8;
+  // The match winner's team key from the counted rounds, or '' on a tie or with no decided round.
+  function matchWinnerTeam(list, switches) {
+    let ct = 0;
+    let t = 0;
+    for (const r of list) {
+      if (!isCounted(r)) continue;
+      const key = winnerTeamKey(list, switches, r.number, r.winner);
+      if (key === 'ct') ct++;
+      else if (key === 't') t++;
+    }
+    return ct === t ? '' : ct > t ? 'ct' : 't';
+  }
   function rateRingsOf() {
     const u = teamData.rate;
     if (u.state !== 'fresh') return { word: STATE_WORD[u.state] || u.state, title: u.error || '' };
     const vals = PIE_SIDES.map((k) => ({ key: k, r: cellValue(u, k) }));
     if (!vals.every((v) => Number.isFinite(v.r) && v.r >= 0 && v.r <= 1)) return { word: DASH, title: '' };
     const ranked = [...vals].sort((a, b) => b.r - a.r);
-    const rings = ranked.map((v, i) => {
+    const ordered = matchWinner ? [vals.find((v) => v.key === matchWinner), vals.find((v) => v.key !== matchWinner)] : ranked;
+    const rings = ordered.map((v, i) => {
       const r = RING_RADII[i];
       const c = 2 * Math.PI * r;
       return { key: v.key, cls: teamClass(v.key), r, c, len: v.r * c };
