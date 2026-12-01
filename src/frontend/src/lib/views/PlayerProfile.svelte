@@ -8,6 +8,7 @@
   import { profileBackTarget } from '../nav.js';
   import { listedPlayers } from '../players.js';
   import ComponentFrame from '../components/ComponentFrame.svelte';
+  import PlayerAvatar from '../components/PlayerAvatar.svelte';
   import SurfaceView from '../components/SurfaceView.svelte';
   import SuggestInput from '../components/SuggestInput.svelte';
   import ProfileView from '../builtins/profile/ProfileView.svelte';
@@ -142,6 +143,7 @@
       {backLabel}
     </button>
     {#if shownProfile}
+      <PlayerAvatar steam={shownProfile.steamId} />
       <h1 class="prof-name">{shownProfile.name || '—'}</h1>
       <span class="mono muted">{shownProfile.steamId}</span>
     {:else}

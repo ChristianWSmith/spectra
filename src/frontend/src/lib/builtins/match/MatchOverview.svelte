@@ -1,5 +1,5 @@
 <script>
-  import { ProfileLink } from 'spectra/helpers';
+  import { ProfileLink, PlayerAvatar } from 'spectra/helpers';
   import { loadForMatch, S, SQL_ROSTER, readUnit, STATE_WORD, isSteam } from 'spectra/helpers';
   import { SQL_TEAMS, namesOf, rosterOf, cellValue, cellText, sortRows, DASH, teamClass } from 'spectra/helpers';
   import { LoadBox } from 'spectra/helpers';
@@ -132,6 +132,7 @@
           {#each summary.top as p (p.steam)}
             <div class="match-summary-card">
               <div class="match-summary-card-head">
+                <PlayerAvatar steam={p.steam} />
                 {#if isSteam(p.steam)}
                   <ProfileLink steam={p.steam} name={p.name} nav={spectra.navigate} variant="name-link" />
                 {:else}

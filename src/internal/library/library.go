@@ -288,6 +288,11 @@ type Options struct {
 	// or an error keeps the table as it is; the counter-strafing rate is NULL
 	// while the table is empty.
 	WeaponFacts func() ([]store.WeaponFact, error)
+	// AfterImport, when set, is called with the match id after the job's
+	// analyze pass and the ready status, before the job is marked done. It
+	// must not block: the profile-picture fetch (internal/avatars) only
+	// queues the match. A nil hook is a no-op.
+	AfterImport func(matchID int64)
 }
 
 // queueItem is one unit of work for the worker.
@@ -337,6 +342,7 @@ type Importer struct {
 	computeLock    *sync.Mutex                                      // nil ⇒ a private lock (see im.analyze)
 	budget         *budget.Budget                                   // nil ⇒ unbudgeted (see Options.Budget)
 	afterAnalyze   func(ctx context.Context) error                  // nil ⇒ no metrics pass (see Options.AfterAnalyze)
+	afterImport    func(matchID int64)                              // nil ⇒ no background step (see Options.AfterImport)
 	windowOccluder func(mapName string) (encounter.Occluder, error) // nil ⇒ no encounter windows
 	mapZones       func(mapName string) ([]store.MapZone, error)    // nil ⇒ no zone rows
 	weaponFacts    func() ([]store.WeaponFact, error)               // nil ⇒ no weapon rows
@@ -379,6 +385,7 @@ func New(o Options) *Importer {
 		computeLock:    o.ComputeLock,
 		budget:         o.Budget,
 		afterAnalyze:   o.AfterAnalyze,
+		afterImport:    o.AfterImport,
 		windowOccluder: o.WindowOccluder,
 		mapZones:       o.MapZones,
 		weaponFacts:    o.WeaponFacts,
@@ -1275,6 +1282,9 @@ func (im *Importer) process(item queueItem, ctx context.Context, cancel context.
 	}
 	if im.afterAnalyze != nil {
 		_ = im.afterAnalyze(ctx)
+	}
+	if im.afterImport != nil {
+		im.afterImport(matchID)
 	}
 
 	rep.emit(models.StageAnalyze, 1)

@@ -27,6 +27,7 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/updater/providers/github"
 
 	"github.com/ChristianWSmith/spectra/internal/analytics"
+	"github.com/ChristianWSmith/spectra/internal/avatars"
 	"github.com/ChristianWSmith/spectra/internal/budget"
 	"github.com/ChristianWSmith/spectra/internal/data"
 	"github.com/ChristianWSmith/spectra/internal/extract"
@@ -186,6 +187,10 @@ func main() {
 			handleSounds(w, r, p)
 			return
 		}
+		if p := strings.TrimPrefix(r.URL.Path, "/api/avatars/"); p != r.URL.Path {
+			handleAvatars(w, r, p)
+			return
+		}
 		bundled.ServeHTTP(w, r)
 	})
 
@@ -235,6 +240,12 @@ func main() {
 	metricsSvc := &MetricsService{st: st, app: app}
 	metricsSvc.useSweeps(b, computeLock)
 
+	// Profile pictures (internal/avatars): fetched in the background after
+	// an import's analyze pass, one request at a time. Closed after the
+	// importer (defers run last-in first-out).
+	avatarSvc := avatars.Start(avatars.NewFetcher(st, data.AvatarsDir()))
+	defer avatarSvc.Close()
+
 	imp := library.New(library.Options{
 		Store: st,
 		Parse: extract.Parse,
@@ -251,6 +262,7 @@ func main() {
 		// one running sweep plus one follow-up. A metric failure never
 		// fails the job.
 		AfterAnalyze:   metricsSvc.sweepForJob,
+		AfterImport:    avatarSvc.Enqueue,
 		WindowOccluder: windowOccluderFor(),
 		MapZones:       mapZonesFor(),
 		WeaponFacts:    weaponFactsFor(),
@@ -564,6 +576,48 @@ func serveIconFile(w http.ResponseWriter, r *http.Request, dir, name string) {
 		return
 	}
 	w.Header().Set("Content-Type", mappack.IconContentType(name))
+	http.ServeFile(w, r, path)
+}
+
+// handleAvatars serves the player profile pictures (fetched after an import,
+// internal/avatars):
+//
+//	/api/avatars/manifest.json    steam id → picture URL, rebuilt from the
+//	                              avatars dir on every request (never stale)
+//	/api/avatars/<steam>.jpg      one picture (image/jpeg)
+//	/api/avatars/<steam>.png      one picture (image/png)
+//
+// 404 when a picture is absent: the frontend then shows no picture, never an
+// error.
+func handleAvatars(w http.ResponseWriter, r *http.Request, p string) {
+	if r.Method != http.MethodGet {
+		http.NotFound(w, r)
+		return
+	}
+	if p == "manifest.json" {
+		w.Header().Set("Content-Type", "application/json")
+		if err := json.NewEncoder(w).Encode(avatars.Manifest(data.AvatarsDir())); err != nil {
+			log.Printf("avatars: write manifest: %v", err)
+		}
+		return
+	}
+	serveAvatarFile(w, r, data.AvatarsDir(), p)
+}
+
+// serveAvatarFile validates name against the picture whitelist and serves the
+// file from dir (dir is a parameter for tests; the route passes
+// data.AvatarsDir()).
+func serveAvatarFile(w http.ResponseWriter, r *http.Request, dir, name string) {
+	if !avatars.ValidFileName(name) {
+		http.NotFound(w, r)
+		return
+	}
+	path := filepath.Join(dir, name)
+	if _, err := os.Stat(path); err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	w.Header().Set("Content-Type", avatars.ContentType(name))
 	http.ServeFile(w, r, path)
 }
 

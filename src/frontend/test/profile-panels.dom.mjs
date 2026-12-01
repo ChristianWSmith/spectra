@@ -21,6 +21,8 @@ import './compile-worker-node.mjs';
 // Run (from frontend/):  node test/profile-panels.dom.mjs
 // Then grep the log for FAIL and UNCAUGHT: the exit code is not the verdict.
 import { boot } from './profile-harness.mjs';
+import { pathToFileURL } from 'node:url';
+import { resolve } from 'node:path';
 
 const A = '76561198000000001';
 const B = '76561198000000002';
@@ -1132,6 +1134,43 @@ console.log('Q. positioning: no zone table (zones on the radar), the map select 
   m.cleanup();
   globalThis.fetch = realFetch;
   globalThis.Image = realImage;
+}
+
+// --- AV. the player's picture beside the profile name: a circle when stored, nothing when not ---
+console.log('AV. profile picture in the profile header');
+{
+  const { mount: mountAv, unmount: unmountAv } = await import('svelte');
+  const AV = await import(pathToFileURL(h.bundle(resolve('src/lib/avatars.svelte.js'))).href);
+  const PP = await import(pathToFileURL(h.bundle(resolve('src/lib/views/PlayerProfile.svelte'))).href);
+  const realFetchAv = globalThis.fetch;
+  const manifestFetch = (manifest) => async (url) =>
+    String(url).endsWith('/api/avatars/manifest.json') ? { ok: true, json: async () => manifest } : { ok: false };
+  const mountProfile = async () => {
+    const target = document.createElement('div');
+    document.body.appendChild(target);
+    const instance = mountAv(PP.default, { target, props: { steamId: A, query: {}, nav: () => {} } });
+    for (let i = 0; i < 20 && !target.querySelector('h1.prof-name'); i++) await new Promise((r) => setTimeout(r, 20));
+    await new Promise((r) => setTimeout(r, 60));
+    return { target, cleanup: () => { unmountAv(instance); target.remove(); } };
+  };
+  globalThis.fetch = manifestFetch({ [A]: `/api/avatars/${A}.png` });
+  await AV.refreshAvatars();
+  let m = await mountProfile();
+  const hdr = m.target.querySelector('.prof-head');
+  const avs = [...(hdr?.querySelectorAll('img.player-avatar') ?? [])];
+  const name = hdr?.querySelector('h1.prof-name');
+  check('AV: the profile header shows the stored picture as an img with the circle class',
+    avs.length === 1 && avs[0].getAttribute('src') === `/api/avatars/${A}.png`, String(avs.length));
+  check('AV: the picture sits directly before the player name in the header',
+    avs.length === 1 && !!name && avs[0].nextElementSibling === name, text(hdr).slice(0, 120));
+  m.cleanup();
+  globalThis.fetch = manifestFetch({});
+  await AV.refreshAvatars();
+  m = await mountProfile();
+  check('AV: with no stored picture the header shows the name and no img',
+    !!m.target.querySelector('h1.prof-name') && m.target.querySelectorAll('img.player-avatar').length === 0, text(m.target).slice(0, 120));
+  m.cleanup();
+  globalThis.fetch = realFetchAv;
 }
 
 console.log(failures ? `\n${failures} FAILURE(S)` : '\nALL PASS');

@@ -2835,3 +2835,13 @@ CREATE TABLE IF NOT EXISTS encounters (
 	seed_tick INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_encounters_match ON encounters(match_id);
+
+-- One row per player (SteamID64) whose profile picture was last requested
+-- (internal/avatars). requested_at is Unix seconds of the attempt, recorded
+-- on failure too, so a failing profile is not re-requested within 24 hours.
+-- status is "ok" (a picture was stored) or "failed" (the attempt failed).
+CREATE TABLE IF NOT EXISTS player_avatars (
+	steam_id TEXT PRIMARY KEY,
+	requested_at INTEGER NOT NULL,
+	status TEXT NOT NULL DEFAULT ''
+);

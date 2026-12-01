@@ -314,6 +314,7 @@ export const BUILTIN_HELPERS = Object.freeze({
     TokenSelect: 'a token select (a component)',
     EventPlay: 'a replay play control for one event (a component)',
     ProfileLink: 'a link to a player’s profile (a component)',
+    PlayerAvatar: 'a player’s profile picture as a circle; nothing when the player has no picture (a component)',
     LoadMore: 'the load-more button under a paged table (a component)',
     Donut: 'a percent donut ring with its centre figure (a component)',
     Popover: 'a popover (a component)',
