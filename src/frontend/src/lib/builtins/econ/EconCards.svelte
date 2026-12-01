@@ -6,7 +6,7 @@
   // class (Pistol, Eco, Force, Full buy), each with a win-rate bar per team, then the favourite and
   // underdog win rates of the decided rounds. The buy-class values read the stored team-keyed buy-class
   // metrics (team_buy_class_*, dim = class): the bar is the team's win rate in that class, with its
-  // rounds and average equipment beneath. A class with no stored value shows a dash for each team. The favourite and underdog rates
+  // A class with no stored value shows a dash for each team. The favourite and underdog rates
   // are split per team (CR3-030): each team's wins as favourite (or underdog) over its rounds as favourite
   // (or underdog), from the economy rows with the curve's own upset logic (verdictRanks in econ.js).
   const BUY_CARDS = [
@@ -47,23 +47,14 @@
   }
 
   // A buy-class card's bars: one row per team, the team's stored win rate in the class scaled to the full
-  // bar, and its rounds and average equipment beneath. A missing rate shows a dash and an empty bar.
+  // bar. A missing rate shows a dash and an empty bar.
   function buyBars(dim) {
     return ['ct', 't'].map((team) => {
       const v = teamVal('team_buy_class_win_rate', team, dim);
-      const rounds = teamVal('team_buy_class_rounds', team, dim);
-      const equip = teamVal('team_buy_class_avg_equip', team, dim);
       return {
         team,
         text: v == null ? DASH : fmtMetric(v, 'percent'),
         width: v == null ? '0%' : `${Math.min(100, Math.max(0, v * 100))}%`,
-        detail:
-          rounds == null
-            ? ''
-            : S.fill(S.economy.cardBuyDetail, {
-                rounds: fmtMetric(rounds, 'int'),
-                equip: equip == null ? DASH : fmtMetric(equip, 'currency'),
-              }),
       };
     });
   }
@@ -150,7 +141,6 @@
               <span class="pair-track"><span class="pair-fill {teamClass(t.team)}" style:width={t.width}></span></span>
               <span class="pair-num">{t.text}</span>
             </span>
-            {#if t.detail}<span class="pair-detail">{t.detail}</span>{/if}
           </span>
         {/each}
       </span>
@@ -170,12 +160,6 @@
   }
   .pair-name {
     font-weight: 600;
-  }
-  .pair-detail {
-    display: block;
-    padding-left: 3.6rem;
-    font-size: 0.8em;
-    opacity: 0.75;
   }
   .pair-row {
     display: grid;
