@@ -745,17 +745,17 @@ console.log('I. teammates (P11): with and without per partner, the labelled diff
   invalidate();
 }
 
-console.log('I2. matchups (PF-11): kills of, deaths to and K/D by opponent, on the Combat tab (Duels sub-tab)');
+console.log('I2. opponents: K/D by opponent, on the Playstyle tab (Opponents sub-tab)');
 {
-  const m = await mountComponent(panels['profile-matchups'], ctx(A));
+  const m = await mountComponent(panels['profile-opponents'], ctx(A));
   await new Promise((r) => setTimeout(r, 0));
   const oppTable = m.target.querySelector('table');
   const oppRows = [...oppTable.querySelectorAll('tbody tr')].map((tr) => [...tr.children].map(text));
-  check('matchup rows: K/D by opponent name (the matches faced and the kill and death totals are not shown)', JSON.stringify(oppRows) === JSON.stringify([['fox', '2.50'], ['gus', '0.50']]), JSON.stringify(oppRows));
+  check('opponent rows: K/D by opponent name (the matches faced and the kill and death totals are not shown)', JSON.stringify(oppRows) === JSON.stringify([['fox', '2.50'], ['gus', '0.50']]), JSON.stringify(oppRows));
   m.cleanup();
 }
 
-console.log('I3. matchups: the top 8 opponents by matches faced, and the show-more control lists them all');
+console.log('I3. opponents: the top 8 opponents by matches faced, and the show-more control lists them all');
 {
   // Ten new opponents met in 4..13 matches (o01 in four, o10 in thirteen), with fox (3) and gus (2) from
   // the shared fixture: twelve opponents. The table pages ten, most matches faced first (CR-133).
@@ -770,25 +770,26 @@ console.log('I3. matchups: the top 8 opponents by matches faced, and the show-mo
     ]);
   CAP_IDS.forEach((sid, i) => EXTRA.push({ metricId: 126, subjectKey: A, dim: sid, value: i + 4, valueKey: '', n: i + 4 }));
   invalidate();
-  const m = await mountComponent(panels['profile-matchups'], ctx(A));
+  const m = await mountComponent(panels['profile-opponents'], ctx(A));
   await new Promise((r) => setTimeout(r, 0));
   const capTable = m.target.querySelector('table');
   const capNames = () => [...capTable.querySelectorAll('tbody tr')].map((tr) => text(tr.children[0]));
   const loadMore = () => m.target.querySelector('.prof-more button');
   const expectFirst = ['o10', 'o09', 'o08', 'o07', 'o06', 'o05', 'o04', 'o03', 'o02', 'o01'];
-  check('matchups: the default order is matches faced, most first, and the first page is ten', JSON.stringify(capNames()) === JSON.stringify(expectFirst), JSON.stringify(capNames()));
-  check('matchups: the button loads ten more, centred under the table, while opponents remain', loadMore() !== null && text(loadMore()) === 'Load 10 more' && m.target.querySelector('.prof-more').contains(loadMore()), loadMore() && text(loadMore()));
+  check('opponents: the default order is matches faced, most first, and the first page is ten', JSON.stringify(capNames()) === JSON.stringify(expectFirst), JSON.stringify(capNames()));
+  check('opponents: the button loads ten more, centred under the table, while opponents remain', loadMore() !== null && text(loadMore()) === 'Load 10 more' && m.target.querySelector('.prof-more').contains(loadMore()), loadMore() && text(loadMore()));
   clickEl(loadMore());
   await tick();
-  check('matchups: a click lists the rest (12 rows) and the button goes', capNames().length === 12 && loadMore() === null, JSON.stringify(capNames()));
+  check('opponents: a click lists the rest (12 rows) and the button goes', capNames().length === 12 && loadMore() === null, JSON.stringify(capNames()));
   clickEl(capTable.querySelectorAll('thead th button')[1]);
   await tick();
-  check('matchups: a click on the opponent column sorts the rows shown by name (fox, gus, then the rest)', capNames()[0] === 'fox' && capNames()[1] === 'gus', JSON.stringify(capNames()));
+  check('opponents: a click on the opponent column sorts the rows shown by name (fox, gus, then the rest)', capNames()[0] === 'fox' && capNames()[1] === 'gus', JSON.stringify(capNames()));
   m.cleanup();
   EXTRA.splice(prevExtra);
   bindings.ProfileService.ListPlayers = prevList;
   invalidate();
 }
+
 
 console.log('J. records (P13): the five records, each with the holder, the value, the match and its import date');
 // The import date of each named match: the card's date reads the match row (getMatch).
@@ -949,6 +950,7 @@ console.log('L. utility (P7): grouped career values as cards, own format, the da
       ['Avg util damage', '22.5'],
       ['Utility damage per round', '—'],
       ['HE damage per HE', '12.5'],
+      ['Utility-enabled kill share', '—'],
       ['Team flash rate', '0.00'],
       ['Unused utility per round', '$3'],
       ['Unused utility per death', '$45'],
@@ -962,7 +964,7 @@ console.log('L. utility (P7): grouped career values as cards, own format, the da
   const m = await mountComponent(panels['profile-utility'], ctx(B));
   await new Promise((r) => setTimeout(r, 0));
   const rows = cardsOf(m.target);
-  check('utility for another player: the rates are the dash (B has only a count, which is not shown), and no value of A', rows.length === 10 && rows.every((r) => r[1] === '—'), JSON.stringify(rows));
+  check('utility for another player: the rates are the dash (B has only a count, which is not shown), B’s own utility-enabled kill share is 60%, and no value of A', rows.length === 11 && rows.every((r) => r[0] === 'Utility-enabled kill share' ? r[1] === '60%' : r[1] === '—'), JSON.stringify(rows));
   m.cleanup();
 }
 
@@ -983,50 +985,6 @@ console.log('T. trades (CR-121): the career trade rate and involvement as cards,
     ]),
     JSON.stringify(cardsOf(m.target)),
   );
-  m.cleanup();
-}
-
-// S. style (P3): the frequencies per round and the shares of a stated total, in their own formats.
-console.log('S. style (P3): frequencies and shares, own format, the dash for an absent row');
-{
-  const m = await mountComponent(panels['profile-style'], ctx(A));
-  await new Promise((r) => setTimeout(r, 0));
-  const groups = [...m.target.querySelectorAll('.prof-style-group h3')].map(text);
-  check('style: the three groups, Frequencies, Shares, then Conversion and assists', JSON.stringify(groups) === JSON.stringify(['Frequencies', 'Shares', 'Conversion and assists']), JSON.stringify(groups));
-  const rows = [...m.target.querySelectorAll('.prof-cards .stat-cell')].map((c) => [text(c.querySelector('.field-label')), text(c.querySelector('.stat-value'))]);
-  check(
-    'style rows (all time, no basis column): each value in its own format; the absent utility-enabled share is the dash; a real zero shows 0%',
-    JSON.stringify(rows) === JSON.stringify([
-      ['Opening attempts per round', '50%'],
-      ['Trade involvement per round', '0.80'],
-      ['Utility-enabled kill share', '—'],
-      ['Damage share', '50%'],
-      ['Assist share', '0%'],
-      ['Kill conversion %', '30%'],
-    ]),
-    JSON.stringify(rows),
-  );
-  m.cleanup();
-}
-{
-  const m = await mountComponent(panels['profile-style'], ctx(B));
-  await new Promise((r) => setTimeout(r, 0));
-  const rows = [...m.target.querySelectorAll('.prof-cards .stat-cell')].map((c) => [text(c.querySelector('.field-label')), text(c.querySelector('.stat-value'))]);
-  check(
-    'style for another player: their own values, the dash where they have no row, and none of A’s values',
-    JSON.stringify(rows.map((r) => r[1])) === JSON.stringify(['—', '2.00', '60%', '70%', '10%', '—']) && !JSON.stringify(rows).includes('50%') && !JSON.stringify(rows).includes('30%'),
-    JSON.stringify(rows),
-  );
-  m.cleanup();
-}
-
-// N. style is all time (CR-131): no scope fetch, no baseline column; the panel reads the stored values only.
-console.log('N. style all time: no baseline column, no basis text, the stored values only');
-{
-  const m = await mountComponent(panels['profile-style'], ctx(A));
-  await new Promise((r) => setTimeout(r, 0));
-  check('style all time: no baseline or basis text and no basis line (the stored values only)', !/baseline|Per round|Share of own|Share of team/.test(text(m.target)) && !/All time/.test(text(m.target)) && !m.target.querySelector('.prof-basis'), text(m.target).slice(0, 160));
-  check('style is cards, not a table: no table, six cards (no damage or assist-round totals)', m.target.querySelectorAll('table').length === 0 && m.target.querySelectorAll('.prof-cards .stat-cell').length === 6 && !/Kill-after-death/.test(text(m.target)), String(m.target.querySelectorAll('.prof-cards .stat-cell').length));
   m.cleanup();
 }
 

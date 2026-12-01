@@ -16,8 +16,8 @@
   let { spectra, tab = 'overview', onTab = null, scope = null, onScope = null } = $props();
 
   // The sub-tabs of a tab that holds more than one panel. Aim holds Encounters and
-  // Weapons; Combat holds Openings, Trades, Duels and Clutches; Playstyle holds Style and
-  // Teammates; Matches holds History, Maps and Records. Overview, Utility, Positioning and
+  // Weapons; Combat holds Openings, Trades and Clutches; Playstyle holds Teammates
+  // and Opponents; Matches holds History, Maps and Records. Overview, Utility, Positioning and
   // Economy have no sub-tabs.
   const SUBS = {
     aim: [
@@ -27,12 +27,11 @@
     combat: [
       { id: 'openings', label: S.profilePanels.openingsHeading },
       { id: 'trades', label: S.combat.tradesHeading },
-      { id: 'duels', label: S.profilePanels.duelsLabel },
       { id: 'clutches', label: S.profilePanels.clutchesHeading },
     ],
     playstyle: [
-      { id: 'style', label: S.profilePanels.styleHeading },
       { id: 'teammates', label: S.profilePanels.teammatesHeading },
+      { id: 'opponents', label: S.profilePanels.opponentsHeading },
     ],
     matches: [
       { id: 'matches', label: S.profiles.tabHistory },
@@ -73,14 +72,12 @@
     <spectra.Child name="profile-openings" />
   {:else if current?.id === 'trades'}
     <spectra.Child name="profile-trades" />
-  {:else if current?.id === 'duels'}
-    <spectra.Child name="profile-matchups" />
   {:else if current?.id === 'clutches'}
     <spectra.Child name="profile-clutches" />
-  {:else if current?.id === 'style'}
-    <spectra.Child name="profile-style" />
   {:else if current?.id === 'teammates'}
     <spectra.Child name="profile-teammates" />
+  {:else if current?.id === 'opponents'}
+    <spectra.Child name="profile-opponents" />
   {:else if current?.id === 'matches'}
     <spectra.Child name="profile-history" />
   {:else if current?.id === 'maps'}

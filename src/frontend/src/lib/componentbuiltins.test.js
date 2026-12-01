@@ -25,10 +25,9 @@ const PROFILE_IDS = [
   'profile-clutches',
   'profile-utility',
   'profile-trades',
-  'profile-style',
   'profile-economy',
   'profile-teammates',
-  'profile-matchups',
+  'profile-opponents',
   'profile-records',
 ];
 

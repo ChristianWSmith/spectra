@@ -1587,8 +1587,8 @@ console.log('N. the split tables render the five-state cells — fresh numbers b
   const TOP = ['Overview', 'Aim', 'Utility', 'Positioning', 'Combat', 'Economy', 'others', 'Matches', 'Reports'];
   const SUBS_OF = {
     aim: ['Encounters', 'Weapons'],
-    combat: ['Openings', 'Trades', 'Duels', 'Clutches'],
-    playstyle: ['Style', 'Teammates'],
+    combat: ['Openings', 'Trades', 'Clutches'],
+    playstyle: ['Teammates', 'Opponents'],
     matches: ['History', 'Maps', 'Records'],
   };
   const topOk = JSON.stringify((await treeOf('overview')).top) === JSON.stringify(TOP);

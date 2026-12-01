@@ -17,10 +17,9 @@ import OpeningsPanel from './profile/OpeningsPanel.svelte';
 import ClutchesPanel from './profile/ClutchesPanel.svelte';
 import UtilityPanel from './profile/UtilityPanel.svelte';
 import TradesPanel from './profile/TradesPanel.svelte';
-import StylePanel from './profile/StylePanel.svelte';
 import EconomyPanel from './profile/EconomyPanel.svelte';
 import TeammatesPanel from './profile/TeammatesPanel.svelte';
-import MatchupsPanel from './profile/MatchupsPanel.svelte';
+import OpponentsPanel from './profile/OpponentsPanel.svelte';
 import RecordsPanel from './profile/RecordsPanel.svelte';
 // The Positioning tab's career heatmap: the shared heatmap card on the player's career, on one map.
 import CareerHeatmapPanel from './profile/CareerHeatmapPanel.svelte';
@@ -99,10 +98,9 @@ export const BUILTIN_PANELS = Object.freeze({
   'profile-clutches': ClutchesPanel,
   'profile-utility': UtilityPanel,
   'profile-trades': TradesPanel,
-  'profile-style': StylePanel,
   'profile-economy': EconomyPanel,
   'profile-teammates': TeammatesPanel,
-  'profile-matchups': MatchupsPanel,
+  'profile-opponents': OpponentsPanel,
   'profile-records': RecordsPanel,
   'profile-positioning': CareerHeatmapPanel,
   // The Match view's Reports tab (the composed report and its panels).

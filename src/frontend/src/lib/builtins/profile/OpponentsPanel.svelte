@@ -1,10 +1,12 @@
 <script>
   import { LoadMore, createPager, ProfileBasis } from 'spectra/helpers';
   import { S, DASH, fmtMetric, fmtPercent, listPlayers, listedPlayers, loadThen, whileCurrent, splitTable, dimsOf, EmptyTableRow, MetricTd, sortRows, toggleSortStack, SortTh } from 'spectra/helpers';
-  // Matchups (builtin profile panel, DESIGN 5.15 P11, split from the Teammates panel
-  // by PF-11): K/D by opponent. Every number is a stored metric read for the context's
-  // player. The matches faced order the list but are not shown (a count). Names come from the player list (listPlayers),
-  // the same name source the profile header and the Builder use. Sits in the Combat tab.
+  // Opponents (builtin profile panel, the Playstyle tab, analogous to the Teammates panel): the
+  // players faced, with the matchup K/D against each. Every number is a stored metric read for the
+  // context's player (the opponent-scope metrics career_matchup_kd and career_matchup_matches; there
+  // is no opponent win-rate metric, so no with/without columns). The matches faced order the list
+  // but are not shown (a count). Names come from the player list (listPlayers), the same name source
+  // the profile header and the Builder use.
   // The table pages PAGE opponents at a time, most matches faced first (the Weapons
   // pattern picks the rows, then the header sort orders the rows shown). The load
   // button adds the next page.
@@ -76,7 +78,7 @@
 </script>
 
 <div>
-  <h2>{S.profilePanels.matchupsHeading}</h2>
+  <h2>{S.profilePanels.opponentsHeading}</h2>
   <ProfileBasis />
   <div class="table-scroll">
     <table class="data-table">
@@ -93,7 +95,7 @@
             <MetricTd pres={cellFor(KD, sid)} format={cellFormat(KD)} chip={sweep.chip(defs.get(KD))} />
           </tr>
         {:else}
-          <EmptyTableRow colspan={2} {empty} text={S.profilePanels.noMatchups} chip={sweep.chip(empty?.def)} />
+          <EmptyTableRow colspan={2} {empty} text={S.profilePanels.noOpponents} chip={sweep.chip(empty?.def)} />
         {/each}
       </tbody>
     </table>
