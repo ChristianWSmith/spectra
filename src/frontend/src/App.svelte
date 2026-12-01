@@ -513,21 +513,12 @@
     {/each}
     <div class="spacer"></div>
     <!-- Power-user folder (owner request): the code button toggles the
-         four builder/console entries below it. Same entries, same
-         isNavEnabled/resolveNavTarget/active(route) path as the main
-         loop. Expanded, the whole folder wears a faint outline. -->
+         four builder/console entries above it. The toggle is always the
+         LAST item of the group, so when expanded the entries stack above
+         it. Same entries, same isNavEnabled/resolveNavTarget/active(route)
+         path as the main loop. Expanded, the whole folder wears a faint
+         outline. -->
     <div class="rail-folder" class:rail-folder-open={powerOpen}>
-      <button
-        class="nav-item"
-        class:active={powerActive}
-        type="button"
-        title={S.common.appPowerLabel}
-        aria-label={S.common.appPowerLabel}
-        aria-expanded={powerOpen}
-        onclick={() => (powerOpen = !powerOpen)}
-      >
-        <span class="codicon codicon-code" aria-hidden="true"></span>
-      </button>
       {#if powerOpen}
         {#each powerActions as a (a.label)}
           {@const enabled = isNavEnabled(a, navCtx)}
@@ -545,6 +536,17 @@
           </button>
         {/each}
       {/if}
+      <button
+        class="nav-item"
+        class:active={powerActive}
+        type="button"
+        title={S.common.appPowerLabel}
+        aria-label={S.common.appPowerLabel}
+        aria-expanded={powerOpen}
+        onclick={() => (powerOpen = !powerOpen)}
+      >
+        <span class="codicon codicon-code" aria-hidden="true"></span>
+      </button>
     </div>
     <!-- Help — opens the docs popup; NOT a route, so it never takes the
          nav's active treatment and is never "the current view" (no
