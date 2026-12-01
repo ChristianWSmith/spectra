@@ -77,7 +77,23 @@ func (s *SoundService) GetSoundManifest() SoundManifest {
 // the frontend can render a determinate bar.
 func (s *SoundService) ExtractSounds(cs2Dir string) SoundManifest {
 	manual, _ := s.kvs.Get(prefsMapPackCS2PathKey).(string)
-	return extractSounds(cs2Dir, manual, data.SoundsDir(), assetProgressFor(s.app, assetFamilySounds), mappack.WithBudget(s.budget))
+	run, err := beginStagingRun()
+	if err != nil {
+		return SoundManifest{Sounds: map[string][]string{}, Note: err.Error()}
+	}
+	defer run.end()
+	// The sounds are written into the staging root and promoted only when the
+	// run had no errors (extractSounds' Note is empty exactly then).
+	staged := extractSounds(cs2Dir, manual, run.staged.Sounds, assetProgressFor(s.app, assetFamilySounds), mappack.WithBudget(s.budget))
+	note := staged.Note
+	if note == "" {
+		if err := run.promote(unitSounds); err != nil {
+			note = err.Error()
+		}
+	}
+	m := buildSoundManifest(data.SoundsDir())
+	m.Note = note
+	return m
 }
 
 // extractSounds is the testable core of ExtractSounds: detect the install

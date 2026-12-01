@@ -26,7 +26,6 @@
     getTeamNames,
     getVoicePresence,
     getVoiceIndex,
-    extractIcons,
     listSavedFilters,
     saveFilter,
     deleteSavedFilter,
@@ -2015,26 +2014,17 @@
     }
   }
 
-  // Icon pipeline (handoff C): read the manifest; when it reports no
-  // extraction YET, ask services.extractIcons('') ONCE (it auto-detects
-  // the local CS2 install / saved pref and takes a moment), then re-read
-  // — the wrapper reset the session memo. On failure every card falls
-  // back to text labels automatically (iconUrls stays null) and the
-  // manifest's note surfaces ONCE as a .note-amber, same spirit as
-  // packNote. Guarded by `live` after every await: a late extraction
-  // must not write into an unmounted view.
+  // Icon pipeline (handoff C): read the manifest and preload what it
+  // lists. Replay never starts an extraction: the CS2 read is the one
+  // atomic first-run gate (MapPackPrompt), so when icons are not there
+  // Replay just falls back. On a missing manifest every card falls back
+  // to text labels automatically (iconUrls stays null) and the manifest's
+  // note surfaces ONCE as a .note-amber, same spirit as packNote. Guarded
+  // by `live` after every await: a late load must not write into an
+  // unmounted view.
   async function loadIcons() {
-    let m = await loadIconManifest(); // resolves to a manifest on every path
+    const m = await loadIconManifest(); // resolves to a manifest on every path
     if (!live) return;
-    if (!m.extracted) {
-      try {
-        await extractIcons('');
-      } catch {
-        /* auto-detection failed — the re-read below reports the outcome */
-      }
-      if (!live) return;
-      m = await loadIconManifest(); // extractIcons reset the memo → fresh read
-    }
     if (m.count > 0) {
       iconUrls = m.icons;
       iconMap = await preloadIcons(Object.keys(m.icons)); // per-name nulls, never rejects
@@ -2114,8 +2104,7 @@
     // SCOPED link's reveal is the shouldRevealFeed effect above — mount
     // run — not this entry-sel path.)
     if (entrySel) eventsOpen = true;
-    // Icon pipeline (handoff C) in the BACKGROUND: manifest read, one
-    // extractIcons('') attempt when it reports no extraction yet, then
+    // Icon pipeline (handoff C) in the BACKGROUND: manifest read, then
     // preload — a slow CS2 scan must never delay first paint, and the
     // cards stay reactive to the late iconMap either way.
     loadIcons().catch(() => {});

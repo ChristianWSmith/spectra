@@ -37,6 +37,10 @@ func runExtract(cs2Dir string) {
 		}
 	}
 
+	if rep.PromoteError != "" {
+		fmt.Fprintf(os.Stderr, "extract: %s\n", rep.PromoteError)
+		os.Exit(1)
+	}
 	if rep.Failed(stepNameWeapons) {
 		os.Exit(1)
 	}

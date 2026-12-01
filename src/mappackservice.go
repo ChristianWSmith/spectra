@@ -142,9 +142,20 @@ type MapPackStatus struct {
 	// Shapes present.
 	Shapes bool `json:"shapes"`
 	// Weapons is true when weapons.json (the weapon stats the analytics
-	// read) is in the data dir. It is written by the weapons step of the
-	// extraction, so it gates the same required screen as the other kinds.
+	// read) is in the data dir AND parses. It is written by the weapons step
+	// of the extraction, so it gates the same required screen as the other kinds.
 	Weapons bool `json:"weapons"`
+	// Packs is true when every supported map has its complete map pack
+	// (meta.json and radar.png). Icons and Sounds are true when the full
+	// icon and sound tables are on disk. Each is the same predicate
+	// assetgate.go uses for the one completeness answer.
+	Packs  bool `json:"packs"`
+	Icons  bool `json:"icons"`
+	Sounds bool `json:"sounds"`
+	// Complete is the one answer the launch gate and Settings key on: every
+	// family above is complete (assetsComplete). The frontend reads this
+	// field and does not recompute completeness from the file listing.
+	Complete bool `json:"complete"`
 }
 
 // ExtractOutcome is returned by ExtractMapPacks: what succeeded, what
@@ -162,15 +173,19 @@ type ExtractOutcome struct {
 func (s *MapPackService) GetMapPackStatus() MapPackStatus {
 	manual, _ := s.kvs.Get(prefsMapPackCS2PathKey).(string)
 	path := mappack.FindCS2(manual)
-	st := MapPackStatus{
-		Found:   path != "",
-		Path:    path,
-		Manual:  manual != "" && path != "",
-		Maps:    extractedMaps(data.MapsDir()),
-		Shapes:  mapShapesReady(),
-		Weapons: weaponDataReady(),
+	c := checkAssets()
+	return MapPackStatus{
+		Found:    path != "",
+		Path:     path,
+		Manual:   manual != "" && path != "",
+		Maps:     extractedMaps(data.MapsDir()),
+		Shapes:   c.Shapes,
+		Weapons:  c.Weapons,
+		Packs:    c.Packs,
+		Icons:    c.Icons,
+		Sounds:   c.Sounds,
+		Complete: c.complete(),
 	}
-	return st
 }
 
 // ExtractMapPacks extracts every official-map radar from the CS2 install
@@ -191,11 +206,23 @@ func (s *MapPackService) ExtractMapPacks(cs2Dir string) ExtractOutcome {
 	if cs2Dir == "" {
 		return ExtractOutcome{Errors: []string{"Counter-Strike 2 not found"}}
 	}
+	run, err := beginStagingRun()
+	if err != nil {
+		return ExtractOutcome{Errors: []string{err.Error()}, Dir: data.MapsDir()}
+	}
+	defer run.end()
 	// The shared step (cs2extract.go): the radar packs and the render
 	// geometry the encounter work reads, both produced by the one map-pack
-	// run (each map's geometry under that map's budget token).
-	packs, render := stepMapPacks(cs2Dir, assetProgressFor(s.app, assetFamilyMapPacks), s.budget)
-	return ExtractOutcome{Maps: packs.Items, Errors: append(packs.Errors, render.Errors...), Dir: data.MapsDir()}
+	// run (each map's geometry under that map's budget token). Both
+	// families are promoted only when the whole run succeeded.
+	packs, render := stepMapPacks(cs2Dir, run.staged, assetProgressFor(s.app, assetFamilyMapPacks), s.budget)
+	errs := append(packs.Errors, render.Errors...)
+	if len(errs) == 0 {
+		if err := run.promote(unitMaps, unitRender); err != nil {
+			errs = append(errs, err.Error())
+		}
+	}
+	return ExtractOutcome{Maps: packs.Items, Errors: errs, Dir: data.MapsDir()}
 }
 
 // WeaponDataOutcome is returned by ExtractWeaponData: how many weapons were
@@ -214,7 +241,17 @@ func (s *MapPackService) ExtractWeaponData(cs2Dir string) WeaponDataOutcome {
 		manual, _ := s.kvs.Get(prefsMapPackCS2PathKey).(string)
 		cs2Dir = mappack.FindCS2(manual)
 	}
-	st := stepWeapons(cs2Dir, s.budget)
+	run, err := beginStagingRun()
+	if err != nil {
+		return WeaponDataOutcome{Errors: []string{err.Error()}, Path: data.WeaponDataPath()}
+	}
+	defer run.end()
+	st := stepWeapons(cs2Dir, run.staged.Weapons, s.budget)
+	if len(st.Errors) == 0 {
+		if err := run.promote(unitWeapons); err != nil {
+			st.Errors = append(st.Errors, err.Error())
+		}
+	}
 	return WeaponDataOutcome{Count: st.Count, Errors: st.Errors, Path: data.WeaponDataPath()}
 }
 
@@ -223,6 +260,9 @@ func (s *MapPackService) ExtractWeaponData(cs2Dir string) WeaponDataOutcome {
 type ExtractAllOutcome struct {
 	CS2Dir string               `json:"cs2Dir"`
 	Steps  []ExtractStepOutcome `json:"steps"`
+	// PromoteError is set when every step succeeded but the staged data could
+	// not be applied; the previous data is kept.
+	PromoteError string `json:"promoteError,omitempty"`
 }
 
 // ExtractStepOutcome is one step of ExtractAll: its run-order name (the
@@ -262,7 +302,7 @@ func (s *MapPackService) extractAll(cs2Dir string, app *application.App) Extract
 		}
 	}
 	rep := runCS2Extraction(cs2Dir, progress, s.budget)
-	out := ExtractAllOutcome{CS2Dir: rep.CS2Dir}
+	out := ExtractAllOutcome{CS2Dir: rep.CS2Dir, PromoteError: rep.PromoteError}
 	for _, st := range rep.Steps {
 		out.Steps = append(out.Steps, ExtractStepOutcome(st))
 	}

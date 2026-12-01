@@ -14,8 +14,6 @@
   // read is foreground work, shown here (`active` is bound by App).
   import {
     getMapPackStatus,
-    getIconManifest,
-    getSoundManifest,
     setCS2Dir,
     chooseCS2Dir,
     errText,
@@ -77,14 +75,8 @@
   // allReady; Map data needs the map packs AND the map shapes (status.shapes).
   async function refresh() {
     let st = null;
-    let icons = null;
-    let sounds = null;
     try {
-      [st, icons, sounds] = await Promise.all([
-        getMapPackStatus(),
-        getIconManifest(),
-        getSoundManifest(),
-      ]);
+      st = await getMapPackStatus();
     } catch (e) {
       // A REAL probe rejection: the screen stays up with the not-found
       // variant (its only action is "Choose folder…", which re-establishes
@@ -97,13 +89,15 @@
       active = true;
       return;
     }
+    // Every kind is read from the Go status (MapPackStatus): the same
+    // completeness answer the import gate uses, never a file listing here.
     kinds = {
-      maps: !!st && Array.isArray(st.maps) && st.maps.length > 0 && st.shapes === true,
-      icons: !!icons && !!icons.extracted,
-      sounds: !!sounds && !!sounds.extracted,
+      maps: !!st && st.packs === true && st.shapes === true,
+      icons: !!st && st.icons === true,
+      sounds: !!st && st.sounds === true,
       weapons: !!st && st.weapons === true,
     };
-    if (kinds.maps && kinds.icons && kinds.sounds && kinds.weapons) {
+    if (!!st && st.complete === true) {
       active = false;
       return;
     }

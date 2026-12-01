@@ -1194,9 +1194,11 @@ console.log('L. CS2 data re-reads when an extraction closes, whichever surface s
     before.length === 4 && before[2] === 'nothing read yet' && before[3] === 'nothing read yet',
     JSON.stringify(before),
   );
-  // The Go side now holds finished data: map 1 pack, 2 map logos (no
-  // equipment icons), 5 sounds.
-  mpStatusMock = { found: true, path: '/cs2', manual: false, maps: ['de_mirage'], shapes: true };
+  // The Go side now holds finished data: map 1 complete pack, 5 sounds
+  // complete. The icon table is NOT complete (only the 2 map logos are on
+  // disk), so the Icons row must show the missing state, never the logo
+  // count (the retired mapCount fallback).
+  mpStatusMock = { found: true, path: '/cs2', manual: false, maps: ['de_mirage'], shapes: true, packs: true, icons: false, sounds: true };
   iconManifestMock = { extracted: true, count: 0, mapCount: 2, icons: {}, maps: { a: '', b: '' }, note: '' };
   soundManifestMock = { count: 5, note: '' };
   // A non-closing payload (done < total) must not re-read anything.
@@ -1213,8 +1215,8 @@ console.log('L. CS2 data re-reads when an extraction closes, whichever surface s
   await sleep(40);
   const after = ddVals();
   check(
-    'L: the closing payload re-reads all three manifests (map data 1, icons from mapCount 2, sounds 5)',
-    after[1] === '1' && after[2] === '2' && after[3] === '5',
+    'L: the closing payload re-reads all three (map data 1, icons missing, sounds 5)',
+    after[1] === '1' && after[2] === 'nothing read yet' && after[3] === '5',
     JSON.stringify(after),
   );
   check(

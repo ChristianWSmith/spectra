@@ -969,19 +969,17 @@
         <div>
           <dt>{S.common.mapDataName}</dt>
           <dd class="mono">
-            {mpStatus.maps && mpStatus.maps.length ? mpStatus.maps.length : 'none'}{#if mpStatus.maps && mpStatus.maps.length && !mpStatus.shapes}
+            {mpStatus.packs && mpStatus.shapes ? mpStatus.maps.length : 'none'}{#if mpStatus.maps && mpStatus.maps.length && !mpStatus.shapes}
               — {S.settings.mapShapesMissing}{/if}
           </dd>
         </div>
         <div>
           <dt>{S.common.iconsName}</dt>
           <dd class="mono">
-            {#if !iconManifest}
+            {#if !iconManifest || !mpStatus}
               …
-            {:else if iconManifest.count > 0}
+            {:else if mpStatus.icons}
               {iconManifest.count}
-            {:else if iconManifest.mapCount > 0}
-              {iconManifest.mapCount}
             {:else}
               {S.settings.noneExtractedYet}{#if iconNote} — {iconNote}{/if}
             {/if}
@@ -990,10 +988,10 @@
         <div>
           <dt>{S.common.soundsName}</dt>
           <dd class="mono">
-            {#if !soundManifest}
+            {#if !soundManifest || !mpStatus}
               …
-            {:else if soundManifest.count > 0}
-              {soundManifest.count}{soundNote ? ` — ${soundNote}` : ''}
+            {:else if mpStatus.sounds}
+              {soundManifest.count}
             {:else}
               {S.settings.noneExtractedYet}{#if soundNote} — {soundNote}{/if}
             {/if}
