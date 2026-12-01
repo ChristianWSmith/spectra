@@ -1,5 +1,5 @@
 <script>
-  import { S, HeatmapCard, getCareerHeatmap, listMapNames, readDimUnit, zoneForMap, whileCurrent } from 'spectra/helpers';
+  import { S, HeatmapCard, getCareerHeatmap, listMapNames, readDimUnit, zoneForMap, whileCurrent, HEAT_GRENADE_THROW_KINDS, HEAT_GRENADE_DET_KINDS } from 'spectra/helpers';
   // Positioning (builtin profile panel): the context's player's career heatmap on ONE map,
   // drawn by the shared heatmap card (components/HeatmapCard.svelte) that the Match Heatmaps
   // tab also uses. The panel owns its map control: the profile scope (Matches, Map, Side)
@@ -9,8 +9,14 @@
   let { spectra, context } = $props();
   const steamId = $derived(context.steamId);
 
-  // The kinds the career raster's Go entry point takes (presence is out of scope for v1).
-  const KIND_GROUPS = [{ label: S.heatmaps.kindOverview, kinds: ['kills', 'deaths', 'damage'] }];
+  // The kinds the career raster's Go entry point takes: the three overview kinds, then the grenade
+  // throw and detonation kinds from the shared registry (lib/heatkinds.js, pinned to Go's
+  // grenadeHeatmapKinds). kd and presence stay out: they need backend work.
+  const KIND_GROUPS = [
+    { label: S.heatmaps.kindOverview, kinds: ['kills', 'deaths', 'damage'] },
+    { label: S.heatmaps.kindGrenadeThrown, kinds: HEAT_GRENADE_THROW_KINDS },
+    { label: S.heatmaps.kindGrenadeDetonation, kinds: HEAT_GRENADE_DET_KINDS },
+  ];
 
   // The map names the profile's own map control lists (the same source as the scope's map).
   let maps = $state([]);
