@@ -1076,6 +1076,20 @@ func SoundFiles(dir string) map[string][]string {
 	return out
 }
 
+// MissingSounds returns the canonical names of the sound table (soundTable)
+// that have no extracted variant file in dir. An empty result means the
+// sound table is complete.
+func MissingSounds(dir string) []string {
+	files := SoundFiles(dir)
+	var missing []string
+	for _, name := range soundTableNames {
+		if len(files[name]) == 0 {
+			missing = append(missing, name)
+		}
+	}
+	return missing
+}
+
 // decodeVSnd turns one .vsnd_c resource into playable bytes: PCM16/PCM8
 // get the standard 44-byte RIFF/WAV header prepended (Valve strips it —
 // VRF does the same in Sound.GetSound()), MP3 is returned as the raw

@@ -161,7 +161,9 @@ func ExtractWeaponData(cs2Dir, outPath string, opts ...ExtractOption) (int, erro
 	if err := os.MkdirAll(filepath.Dir(outPath), 0o755); err != nil {
 		return 0, err
 	}
-	if err := os.WriteFile(outPath, raw, 0o644); err != nil {
+	// Temp file + rename (writeFileAtomic): a crash mid-write must not leave
+	// a truncated weapons.json that the completeness gate would accept.
+	if err := writeFileAtomic(outPath, raw); err != nil {
 		return 0, fmt.Errorf("weapons: write %s: %w", outPath, err)
 	}
 	return len(stats), nil

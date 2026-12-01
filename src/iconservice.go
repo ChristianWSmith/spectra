@@ -88,7 +88,23 @@ func (s *IconService) GetIconManifest() IconManifest {
 // the frontend can render a determinate bar.
 func (s *IconService) ExtractIcons(cs2Dir string) IconManifest {
 	manual, _ := s.kvs.Get(prefsMapPackCS2PathKey).(string)
-	return extractIcons(cs2Dir, manual, data.IconsDir(), assetProgressFor(s.app, assetFamilyIcons), mappack.WithBudget(s.budget))
+	run, err := beginStagingRun()
+	if err != nil {
+		return IconManifest{Icons: map[string]string{}, Note: err.Error()}
+	}
+	defer run.end()
+	// The icons are written into the staging root and promoted only when the
+	// run had no errors (extractIcons' Note is empty exactly then).
+	staged := extractIcons(cs2Dir, manual, run.staged.Icons, assetProgressFor(s.app, assetFamilyIcons), mappack.WithBudget(s.budget))
+	note := staged.Note
+	if note == "" {
+		if err := run.promote(unitIcons); err != nil {
+			note = err.Error()
+		}
+	}
+	m := buildIconManifest(data.IconsDir())
+	m.Note = note
+	return m
 }
 
 // extractIcons is the testable core of ExtractIcons: detect the install

@@ -84,7 +84,7 @@ export function assetFamilyForStep(label) {
 // earlier one fails, and a rejected call fails every kind with its error.
 // Resolves with:
 //   msg    — "Extracted 3 maps, 120 icons, 45 sounds." ("" when
-//            nothing succeeded), and
+//            nothing succeeded or any kind failed: the run is all-or-nothing), and
 //   error  — the aggregated failure text ("" when every kind succeeded),
 //            or "Nothing extracted." when no kind reported anything.
 // The caller owns the busy flag, the post-run refreshes and the screen's
@@ -124,7 +124,12 @@ export async function extractAllAssets({ dir = '', onStep = () => {} } = {}) {
     if (errs.length) failed.push(`${fam.failKey}: ${errs[0]}`);
     else if (n === 0) failed.push(`${fam.failKey}: nothing extracted`);
   }
-  const msg = done.length ? `Extracted ${done.join(', ')}.` : '';
+  // The run is atomic (Go stages it and promotes only when every step
+  // succeeded): a failed step or a failed promote means NOTHING was applied,
+  // so no success message is shown for the families that did finish.
+  const promoteError = (report && report.promoteError) || '';
+  if (promoteError) failed.push(promoteError);
+  const msg = done.length && !failed.length ? `Extracted ${done.join(', ')}.` : '';
   const error = failed.length
     ? `${failed.join('; ')}.`
     : !done.length && !failed.length

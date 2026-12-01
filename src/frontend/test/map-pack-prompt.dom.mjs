@@ -95,7 +95,12 @@ writeFileSync(
   join(dir, 'services-stub.js'),
   `const stub = () => globalThis.__stub;
 
-export async function getMapPackStatus() { return stub().status; }
+// The Go status carries the one completeness answer (MapPackStatus.complete),
+// derived here from its per-family flags the way assetgate.go does.
+export async function getMapPackStatus() {
+  const s = stub().status;
+  return { ...s, complete: !!(s.packs && s.shapes && s.icons && s.sounds && s.weapons) };
+}
 export async function getIconManifest() { return stub().icons; }
 export async function getSoundManifest() { return stub().sounds; }
 export async function extractAll(cs2Dir) { return stub().extractAll(cs2Dir); }
@@ -212,6 +217,9 @@ const allPresent = () => ({
     maps: ['de_mirage', 'de_nuke'],
     shapes: true,
     weapons: true,
+    packs: true,
+    icons: true,
+    sounds: true,
   },
   icons: { extracted: true, count: 120, icons: {} },
   sounds: { extracted: true, count: 45, sounds: {} },
@@ -304,13 +312,18 @@ check('still open (kinds still missing)', open());
 
 console.log('F. reading keeps the screen up until every kind is present');
 let finish;
-globalThis.__stub = withStatus({ maps: [], shapes: false }, { ...allPresent(), icons: { extracted: false }, sounds: { extracted: false } });
+globalThis.__stub = withStatus({ maps: [], shapes: false, packs: false, icons: false, sounds: false }, allPresent());
 globalThis.__stub.extractAll = async () => {
   // The map data kind's read gates the run; the other kinds land after it.
   await new Promise((r) => (finish = r));
-  globalThis.__stub.status = { ...globalThis.__stub.status, maps: ['de_mirage'], shapes: true };
-  globalThis.__stub.icons = { extracted: true, count: 10, icons: {} };
-  globalThis.__stub.sounds = { extracted: true, count: 5, sounds: {} };
+  globalThis.__stub.status = {
+    ...globalThis.__stub.status,
+    maps: ['de_mirage'],
+    shapes: true,
+    packs: true,
+    icons: true,
+    sounds: true,
+  };
   return {
     cs2Dir: '',
     steps: [
@@ -337,7 +350,7 @@ check('closes once every kind is present', !open());
 check('active is false after the read', globalThis.__active() === false);
 
 console.log('G. a failed read stays on the screen with its error');
-globalThis.__stub = withStatus({ maps: [] }, { ...allPresent(), icons: { extracted: false }, sounds: { extracted: true } });
+globalThis.__stub = withStatus({ maps: [], packs: false, icons: false }, allPresent());
 globalThis.__stub.extractAll = async () => {
   throw new Error('vpk open failed');
 };

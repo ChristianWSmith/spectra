@@ -1,8 +1,9 @@
 package main
 
 import (
+	"fmt"
+
 	"github.com/ChristianWSmith/spectra/internal/budget"
-	"github.com/ChristianWSmith/spectra/internal/data"
 	"github.com/ChristianWSmith/spectra/internal/mappack"
 )
 
@@ -50,6 +51,21 @@ type extractStep struct {
 type extractReport struct {
 	CS2Dir string
 	Steps  []extractStep
+	// PromoteError is set when every step succeeded but promoting the staged
+	// run into the live data root failed (the live data is rolled back to the
+	// previous good state, see stagingRun.promote).
+	PromoteError string
+}
+
+// anyFailed reports whether any step has errors. A run with any failed step
+// is not promoted.
+func (r extractReport) anyFailed() bool {
+	for _, s := range r.Steps {
+		if len(s.Errors) > 0 {
+			return true
+		}
+	}
+	return false
 }
 
 // Failed reports whether the named step has any errors. An unknown name is
@@ -70,6 +86,10 @@ func (r extractReport) Failed(name string) bool {
 // non-nil, receives (family, done, total) from the steps that emit per-item
 // progress (map packs, icons, sounds). b is the shared work-token budget; nil
 // runs unbudgeted (the CLI passes nil).
+//
+// The run is staged (staging.go): every step writes into a staging root, and
+// the live data is replaced only when every step succeeded. A run with any
+// failed step leaves the previous data untouched.
 func runCS2Extraction(cs2Dir string, progress func(family string, done, total int), b *budget.Budget) extractReport {
 	family := func(f string) func(done, total int) {
 		if progress == nil {
@@ -78,14 +98,28 @@ func runCS2Extraction(cs2Dir string, progress func(family string, done, total in
 		return func(done, total int) { progress(f, done, total) }
 	}
 	rep := extractReport{CS2Dir: cs2Dir}
-	packs, render := stepMapPacks(cs2Dir, family(assetFamilyMapPacks), b)
+	run, err := beginStagingRun()
+	if err != nil {
+		for _, name := range cs2ExtractOrder {
+			rep.Steps = append(rep.Steps, extractStep{Name: name, Errors: []string{err.Error()}})
+		}
+		return rep
+	}
+	defer run.end()
+	packs, render := stepMapPacks(cs2Dir, run.staged, family(assetFamilyMapPacks), b)
 	rep.Steps = append(rep.Steps,
 		packs,
 		render,
-		stepIcons(cs2Dir, data.IconsDir(), family(assetFamilyIcons), mappack.WithBudget(b)),
-		stepSounds(cs2Dir, data.SoundsDir(), family(assetFamilySounds), mappack.WithBudget(b)),
-		stepWeapons(cs2Dir, b),
+		stepIcons(cs2Dir, run.staged.Icons, family(assetFamilyIcons), mappack.WithBudget(b)),
+		stepSounds(cs2Dir, run.staged.Sounds, family(assetFamilySounds), mappack.WithBudget(b)),
+		stepWeapons(cs2Dir, run.staged.Weapons, b),
 	)
+	if rep.anyFailed() {
+		return rep
+	}
+	if err := run.promote(allUnits...); err != nil {
+		rep.PromoteError = fmt.Sprintf("extract: could not apply the new data (previous data kept): %v", err)
+	}
 	return rep
 }
 
@@ -93,21 +127,21 @@ func notFoundStep(name string) extractStep {
 	return extractStep{Name: name, Errors: []string{cs2NotFound}}
 }
 
-// stepMapPacks extracts the radar map packs into the data dir and, in the
-// same run, each supported map's render geometry (.render), which runs
+// stepMapPacks extracts the radar map packs into d.Maps and, in the same run,
+// each supported map's render geometry (.render) into d.Render, which runs
 // inside that map's job under its budget token (mappack.WithRenderGeometry).
 // It returns the two report rows: map packs, then render geometry (the
 // geometry row's Errors are the per-map geometry failures). The bundled meta
 // rides along so the hand-authored elevation_regions land in the pack.
-func stepMapPacks(cs2Dir string, progress func(done, total int), b *budget.Budget) (packs, render extractStep) {
+func stepMapPacks(cs2Dir string, d extractDirs, progress func(done, total int), b *budget.Budget) (packs, render extractStep) {
 	if cs2Dir == "" {
 		return notFoundStep(stepNameMapPacks), notFoundStep(stepNameRender)
 	}
-	maps, geo, errs, err := mappack.ExtractMapPacksAndGeometry(cs2Dir, data.MapsDir(),
+	maps, geo, errs, err := mappack.ExtractMapPacksAndGeometry(cs2Dir, d.Maps,
 		mappack.WithProgress(progress),
 		mappack.WithBundledMeta(bundledMapMeta),
 		mappack.WithBudget(b),
-		mappack.WithRenderGeometry(data.RenderGeometryDir()))
+		mappack.WithRenderGeometry(d.Render))
 	if err != nil {
 		errs = append(errs, err.Error())
 	}
@@ -146,13 +180,13 @@ func stepSounds(cs2Dir, outDir string, progress func(done, total int), opts ...m
 	return extractStep{Name: stepNameSounds, Count: len(names), Items: names, Errors: errs}
 }
 
-// stepWeapons writes weapons.json (data.WeaponDataPath) from the CS2 install.
-// It takes the shared "weapons" budget token like icons and sounds do.
-func stepWeapons(cs2Dir string, b *budget.Budget) extractStep {
+// stepWeapons writes weapons.json to outPath from the CS2 install. It takes
+// the shared "weapons" budget token like icons and sounds do.
+func stepWeapons(cs2Dir, outPath string, b *budget.Budget) extractStep {
 	if cs2Dir == "" {
 		return notFoundStep(stepNameWeapons)
 	}
-	n, err := mappack.ExtractWeaponData(cs2Dir, data.WeaponDataPath(), mappack.WithBudget(b))
+	n, err := mappack.ExtractWeaponData(cs2Dir, outPath, mappack.WithBudget(b))
 	if err != nil {
 		return extractStep{Name: stepNameWeapons, Errors: []string{err.Error()}}
 	}

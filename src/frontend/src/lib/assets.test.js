@@ -107,7 +107,8 @@ test('extractAllAssets: a failing kind is aggregated, the rest still reported', 
   const out = await assets.extractAllAssets({ dir: '' });
 
   assert.deepEqual(bindings.calls.map((c) => c.method), ['ExtractAll']);
-  assert.equal(out.msg, 'Extracted 5 sounds, 62 weapons.');
+  // All-or-nothing: a failed kind means nothing was applied, so no success msg.
+  assert.equal(out.msg, '');
   assert.equal(out.error, 'map data: de_mirage: decode failed; icons: VPK unreadable.');
 });
 
@@ -123,7 +124,7 @@ test('extractAllAssets: sight-line failures fail the map data kind', async () =>
 
   const out = await assets.extractAllAssets({ dir: '' });
 
-  assert.equal(out.msg, 'Extracted 2 maps, 120 icons, 45 sounds, 62 weapons.');
+  assert.equal(out.msg, '');
   assert.equal(out.error, 'map data: de_nuke: geometry missing.');
 });
 
@@ -159,4 +160,14 @@ test('extractAllAssets: onStep follows the progress families as the run advances
   // does not re-arm it, and weapons (no payload) is never armed.
   assert.deepEqual(steps, ['map data', 'icons', 'sounds']);
   assert.equal(out.error, '');
+});
+
+test('extractAllAssets: a failed promote is an error, never a success message', async () => {
+  bindings.resetCalls();
+  bindings.handlers.ExtractAll = () => ({ ...fullRun(), promoteError: 'extract: could not apply the new data (previous data kept): rename' });
+
+  const out = await assets.extractAllAssets({ dir: '' });
+
+  assert.equal(out.msg, '');
+  assert.match(out.error, /previous data kept/);
 });
