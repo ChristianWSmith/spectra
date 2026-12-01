@@ -96,8 +96,7 @@ func (s *Session) Run(sqlText string, limit, timeoutMS int) models.QueryResult {
 // no timeout, and no history entry — a component read is not a console
 // run, so it never lands in the console's history. Parameters are refused
 // exactly as Run refuses them (this path supplies no values either). The
-// metric-readable table allowlist is not applied yet (see
-// store.ReadUnbounded).
+// component gate refuses the stored-value tables (store.ReadUnbounded).
 func (s *Session) ComponentRead(sqlText string) models.QueryResult {
 	var (
 		res store.ROResult

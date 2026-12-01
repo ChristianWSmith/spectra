@@ -543,3 +543,47 @@ func (r *tableResolver) skipAlias(i int) int {
 	}
 	return i
 }
+
+// componentStoredTables are the stored-value tables a component's query(sql)
+// may not name. metric_values holds the derived rows a metric wrote, and a
+// direct SELECT reads them with no freshness check; only metric('…') reads
+// them through the freshness path. sqlite_dbpage exposes the raw database
+// pages, which include the same rows, so it is refused as well.
+var componentStoredTables = map[string]bool{
+	"metric_values": true,
+	"sqlite_dbpage": true,
+}
+
+// componentValuesRefusal is the refusal's replacement clause, shared by
+// tests and the message so the wording cannot drift.
+const componentValuesRefusal = "use metric(...) so stale rows are excluded"
+
+// ValidateComponentReadSQL is the component read gate (ReadUnbounded): the
+// console's statement policy (ValidateReadOnlySQL), then a refusal of any
+// identifier or string literal naming a stored-value table. The check is
+// token-level, so every spelling is caught (bare, quoted, schema-qualified,
+// bracketed, a CTE body, a subquery, a string literal used as a name).
+// It is deliberately over-strict on a string literal: a component has no
+// reason to spell the table name as data.
+func ValidateComponentReadSQL(q string) error {
+	if err := ValidateReadOnlySQL(q); err != nil {
+		return err
+	}
+	toks, err := lexSQL(q) // cannot fail: ValidateReadOnlySQL lexed it
+	if err != nil {
+		return err
+	}
+	for _, t := range toks {
+		if t.kind != 'i' && t.kind != 's' {
+			continue
+		}
+		name := strings.ToLower(strings.Trim(t.text, `"'`))
+		switch {
+		case name == "metric_values":
+			return fmt.Errorf("components cannot read stored metric values directly; %s", componentValuesRefusal)
+		case componentStoredTables[name]:
+			return fmt.Errorf("components cannot read raw database pages; %s", componentValuesRefusal)
+		}
+	}
+	return nil
+}

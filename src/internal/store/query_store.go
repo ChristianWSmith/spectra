@@ -166,13 +166,11 @@ func (s *Store) RunReadOnly(q string, args []any, limit, timeoutMS int) (ROResul
 // ReadUnbounded validates and executes one statement on the same
 // read-only connection as RunReadOnly (layers 1–2), with NO row cap and
 // NO timeout: the user-component read path (`query(sql)` in the component
-// read API: "the same read-only connection
-// as the console, with no timeout, and no row cap"). Truncated is never
-// set. The table allowlist that limits component reads to the
-// metric-readable tables is not applied here yet; it lands with the
-// metric save gate and must be enforced on this path too.
+// read API). The component gate (ValidateComponentReadSQL) refuses the
+// stored-value tables, so a component reads metric values only through
+// metric(...). Truncated is never set.
 func (s *Store) ReadUnbounded(q string, args []any) (ROResult, error) {
-	if err := ValidateReadOnlySQL(q); err != nil {
+	if err := ValidateComponentReadSQL(q); err != nil {
 		return ROResult{}, err
 	}
 	return s.runRO(context.Background(), q, args, 0, 0)
