@@ -977,9 +977,9 @@ check('the team blocks: CT (Alice, Alpha, Bravo), T (Charlie, Delta), no side (E
   JSON.stringify(teamHeads) === JSON.stringify([['Name', 1], ['Alpha Squad', 3], ['team_Charlie', 2], ['Other', 1]]), JSON.stringify(teamHeads));
 const groupHeads = [...root.querySelectorAll('tbody tr.group-head th')].map((th) => text(th));
 check('the metric groups in order: Thrown, Effect and Waste at death', JSON.stringify(groupHeads) === JSON.stringify(['Thrown', 'Effect', 'Waste at death']), groupHeads.join('|'));
-const UTIL_COLS = ['Flashes thrown', 'Smokes thrown', 'HE thrown', 'Molotovs and incendiaries thrown', 'Decoys thrown',
+const UTIL_COLS = ['Flashes thrown', 'Smokes thrown', 'HE thrown', 'Molotovs and incendiaries thrown', 'Decoys thrown', 'Grenades thrown',
   'Flash success rate %', 'Enemies blinded per flash', 'Enemy blind time per flash (s)', 'Blind kills', 'Flash assists',
-  'Utility damage per round', 'HE damage per HE', 'Unused smoke at death', 'Unused HE at death', 'Unused molotov at death',
+  'Utility damage per round', 'HE damage per HE', 'Utility damage dealt', 'Blind time (ms)', 'Times flashed', 'Unused smoke at death', 'Unused HE at death', 'Unused molotov at death',
   'Unused incendiary at death', 'Unused decoy at death', 'Unused utility at death',
   'Unused smoke value per death', 'Unused HE value per death', 'Unused molotov value per death', 'Unused incendiary value per death',
   'Unused decoy value per death', 'Unused utility value per death'];
