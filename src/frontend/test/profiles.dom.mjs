@@ -307,7 +307,7 @@ console.log('A. default order = matches DESC; SortTh headers; the Part-2 "Last i
 const root = await renderProfiles();
 check(
   'headers are the sortable set with the honest date label',
-  JSON.stringify(headers(root)) === JSON.stringify(['Player', 'Matches', 'ADR', 'Last import']),
+  JSON.stringify(headers(root)) === JSON.stringify(['Player', 'ADR', 'Last import']),
   JSON.stringify(headers(root)),
 );
 check(
@@ -322,14 +322,8 @@ check(
   check('the bot row never lists', !bot, bot ? bot.textContent : '');
 }
 {
-  const matchBtn = headerBtn(root, 'Matches');
   const playerBtn = headerBtn(root, 'Player');
-  check(
-    'Matches wears the active sort + the DESC arrow on entry',
-    matchBtn.classList.contains('sorted') && arrow(matchBtn) === 'down',
-    `sorted=${matchBtn.classList.contains('sorted')} arrow=${arrow(matchBtn)}`,
-  );
-  check('the other headers start inactive', !playerBtn.classList.contains('sorted'));
+  check('no Matches column: the headers start inactive', !playerBtn.classList.contains('sorted'));
 }
 {
   const th = [...table(root).querySelectorAll('thead th')].find((t) =>
@@ -378,14 +372,6 @@ check(
     arrow(headerBtn(root, 'Player')) === 'down',
   JSON.stringify(rowNames(root)) + ' arrow=' + arrow(headerBtn(root, 'Player')),
 );
-click(headerBtn(root, 'Matches'));
-await sleep(20);
-check(
-  'hopping back to Matches re-applies the map default (DESC, arrow down)',
-  JSON.stringify(rowNames(root)) === JSON.stringify(['zoe', 'bob', 'dan', 'amy']) &&
-    arrow(headerBtn(root, 'Matches')) === 'down',
-  JSON.stringify(rowNames(root)) + ' arrow=' + arrow(headerBtn(root, 'Matches')),
-);
 
 console.log('C. sort composes with the search filter (filter first, then sort)');
 type(root.querySelector('#pf-search'), 'a');
@@ -404,8 +390,8 @@ check('count line follows the filter', root.querySelector('.pf-count').textConte
 type(root.querySelector('#pf-search'), '');
 await sleep(60);
 check(
-  'clearing the query restores the default order over the full list',
-  JSON.stringify(rowNames(root)) === JSON.stringify(['zoe', 'bob', 'dan', 'amy']),
+  'clearing the query keeps the active Player sort (Z→A) over the full list',
+  JSON.stringify(rowNames(root)) === JSON.stringify(['zoe', 'dan', 'bob', 'amy']),
   JSON.stringify(rowNames(root)),
 );
 
@@ -956,7 +942,7 @@ console.log(
     return new Map(
       rows.map((tr) => [
         tr.querySelector('.pf-name')?.textContent.trim(),
-        tr.children[2]?.textContent.trim() ?? '',
+        tr.children[1]?.textContent.trim() ?? '',
       ]),
     );
   };
@@ -975,7 +961,7 @@ console.log(
     check(
       'a fresh cell never wears a state chip',
       ![...j2.querySelectorAll('table.data-table tbody tr')].some((tr) =>
-        tr.children[2]?.querySelector('.chip.status'),
+        tr.children[1]?.querySelector('.chip.status'),
       ),
       'a chip appeared beside a fresh value',
     );
@@ -1009,7 +995,7 @@ console.log(
   await sleep(120);
   {
     const cells = [...j3.querySelectorAll('table.data-table tbody tr')].map(
-      (tr) => tr.children[2],
+      (tr) => tr.children[1],
     );
     const chips = cells.map((c) => c?.querySelector('.chip.status'));
     check(
@@ -1200,7 +1186,7 @@ console.log('L. the sample line reads the career_matches seed row (never profile
 // bucket read / the match-grain series read): the raw counts behind
 // them (the list read's `matches`, ps.kills / ps.deaths) are the
 // characterization these pins prove gone.
-console.log('M. the Profiles Matches column and the history K/D halves read their seed rows');
+console.log('M. the Profiles list reads ADR from its seed row (no Matches column); the history K/D halves read their seed rows');
 {
   const CATALOG = [
     { id: 61, name: 'career_adr', title: 'ADR', scope: 'profile', format: 'float1',
@@ -1231,7 +1217,7 @@ console.log('M. the Profiles Matches column and the history K/D halves read thei
   let perPlayerReads = 0; // calls narrowed to ONE player — an N+1 storm
   bindings.MetricsService.GetMetricValuesForPlayer = (steam, ids) => {
     if (steam) perPlayerReads++;
-    else if ((ids || []).includes(81)) bucketReads++;
+    else if ((ids || []).includes(61)) bucketReads++;
     return Promise.resolve(CAREER_ROWS);
   };
   bindings.MetricsService.GetMetricComputeState = () =>
@@ -1254,64 +1240,25 @@ console.log('M. the Profiles Matches column and the history K/D halves read thei
     return row ? row.children[idx] : null;
   };
 
-  // --- M1: the list's Matches column -----------------------------------
+  // --- M1: the list has no Matches column; ADR reads its seed in one batch
   const m1 = document.createElement('div');
   document.body.appendChild(m1);
   mount(profilesMod.default, { target: m1, props: { nav: () => {} } });
   await sleep(160); // mount + listPlayers + the catalog + the ONE career read
   {
-    const matches = cellOf(m1, 'amy', 1);
+    const heads = [...m1.querySelectorAll('table.data-table thead th')].map((th) => th.textContent.trim());
+    check('the Profiles list has no Matches column', !heads.includes('Matches'), JSON.stringify(heads));
     check(
-      'the Matches cell renders the STORED career_matches row (7) — the list read\'s own count (1) never prints',
-      !!matches && matches.textContent.trim() === '7',
-      matches ? matches.textContent.trim() : 'no Matches cell',
-    );
-    check(
-      'the fresh cell carries the SEED Formula as its tooltip',
-      (matches?.getAttribute('title') || '').startsWith('Formula: count(player_stats)'),
-      matches?.getAttribute('title') ?? '',
-    );
-    const dan = cellOf(m1, 'dan', 1);
-    check(
-      'a player with no fresh row renders the honest dash (never a fabricated 0, never the raw count)',
-      !!dan && dan.textContent.trim() === '—',
-      dan ? dan.textContent.trim() : 'no cell',
+      'the ADR cell renders the STORED career_adr row (63.5), the first metric cell after the name',
+      cellOf(m1, 'amy', 1)?.textContent.trim() === '63.5',
+      cellOf(m1, 'amy', 1)?.textContent.trim(),
     );
     check(
       'ONE batched bucket read serves the whole list — never a per-player call',
       bucketReads === 1 && perPlayerReads === 0,
       `bucket=${bucketReads} perPlayer=${perPlayerReads}`,
     );
-    check(
-      'the ADR column keeps reading its own seed out of the same read',
-      cellOf(m1, 'amy', 2)?.textContent.trim() === '63.5',
-      cellOf(m1, 'amy', 2)?.textContent.trim(),
-    );
   }
-  // A BEHIND career_matches: the state WORD in the cell, never a number
-  // (the list read's raw count stays behind it, unrendered).
-  bindings.MetricsService.GetMetricValuesForPlayer = () => Promise.resolve([]);
-  bindings.MetricsService.GetMetricComputeState = () =>
-    Promise.resolve([{ metricId: 61, state: 'fresh' }, { metricId: 81, state: 'behind' }]);
-  invalidate();
-  const m1b = document.createElement('div');
-  document.body.appendChild(m1b);
-  mount(profilesMod.default, { target: m1b, props: { nav: () => {} } });
-  await sleep(160);
-  {
-    const cells = [...m1b.querySelectorAll('table.data-table tbody tr')].map(
-      (tr) => tr.children[1],
-    );
-    const chips = cells.map((c) => c?.querySelector('.chip.status'));
-    check(
-      'a BEHIND career_matches renders the state word in every Matches cell, never a number',
-      cells.length === 4 &&
-        chips.every((c) => c && c.textContent.trim() === 'behind') &&
-        cells.every((c) => !/\d/.test(c.textContent)),
-      JSON.stringify(cells.map((c) => c?.textContent.trim())),
-    );
-  }
-  document.body.removeChild(m1b);
   document.body.removeChild(m1);
 
   // --- M2: the history table's K/D cell reads the SERIES read ----------

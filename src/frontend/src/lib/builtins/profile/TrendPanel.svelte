@@ -283,7 +283,7 @@
     <ErrorBanner onretry={loadTrend} retryLabel={S.profiles.retry}>{trendError}</ErrorBanner>
   {:else if chart}
     {#if trend.length < ROLL}
-      <p class="muted prof-trend-note">{S.fill(S.profiles.trendNotEnough, { n: trend.length, min: ROLL })}</p>
+      <p class="muted prof-trend-note">{S.profiles.trendNotEnough}</p>
     {/if}
     <EChart option={chart.option} summary={chart.summary} columns={chart.columns} rows={chart.rows} height={280} />
     <p class="muted prof-trend-axis">{S.profiles.trendAxisNote}</p>

@@ -18,16 +18,16 @@ import (
 // frontend getCombatStats wrapper were retired from production in this
 // wave (adoption means migration: the Combat panel that read them is
 // gone and no frontend caller remained). Damage-no-kill and Kill
-// conversion % now live as the dmg_no_kill / kill_conversion builtin
+// conversion % now live as the match_dmg_no_kill / match_kill_conversion builtin
 // seeds over the EXISTS construct (plan §6.2/D7), and this file is
 // their equivalence proof against the ME0-characterized pre-image
 // values (the deleted TestGetCombatStatsFromStoredRows and
 // TestGetCombatStatsSQLDecisions in internal/store):
 //
 //	characterized               → seed value
-//	DMGNoKill 40 (alice)        → dmg_no_kill 40 (100 enemy − 60 on-kill)
-//	DMGConvPct 60.00 (0..100)   → kill_conversion × 100 = 60.00
-//	DMGNoKill 50/10 (zoe/dave)  → dmg_no_kill 50/10 (actor-pair rule)
+//	DMGNoKill 40 (alice)        → match_dmg_no_kill 40 (100 enemy − 60 on-kill)
+//	DMGConvPct 60.00 (0..100)   → match_kill_conversion × 100 = 60.00
+//	DMGNoKill 50/10 (zoe/dave)  → match_dmg_no_kill 50/10 (actor-pair rule)
 //	humans-only base rows       → no metric row for the bot (engine side)
 //
 // Enemy gate (owner ruling 2026-11-17, wave B): both the oracle SQL and
@@ -250,7 +250,7 @@ func addCombatSides(t *testing.T, st *store.Store, id int64, players []models.Ti
 }
 
 // TestCombatDamageSeedEquivalence is THE m3 acceptance: the seeded
-// dmg_no_kill / kill_conversion definitions (read from the schema, never
+// match_dmg_no_kill / match_kill_conversion definitions (read from the schema, never
 // a test-local copy) reproduce the GATED characterized values on the
 // characterized corpus, and the retired SQL's oracle (plus the enemy
 // gate) agrees with them.
@@ -466,8 +466,8 @@ func TestCombatSeedsSweepFresh(t *testing.T) {
 // TestCombatOracleCarriesOnlyTheSeededColumns pins the dead-stat
 // deletion (owner ruling, 2026-11-17): friendly fire's column left the
 // retired-GetCombatStats oracle entirely — the oracle row is exactly
-// the two read shapes that migrated to seeds (dmg_no_kill,
-// kill_conversion). A third field means a no-seed column came back:
+// the two read shapes that migrated to seeds (match_dmg_no_kill,
+// match_kill_conversion). A third field means a no-seed column came back:
 // stop and check the ruling before re-adding it.
 func TestCombatOracleCarriesOnlyTheSeededColumns(t *testing.T) {
 	typ := reflect.TypeOf(combatOracleRow{})

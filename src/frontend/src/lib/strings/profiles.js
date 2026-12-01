@@ -172,7 +172,7 @@ export const profiles = {
   trendLegendMatch: 'Match',
   trendLegendRolling: 'Rolling mean, last {n}',
   trendLegendWindow: 'Window mean',
-  trendNotEnough: 'Not enough matches for a trend ({n} of {min})',
+  trendNotEnough: 'Not enough matches for a trend yet',
   trendSummary: '{label} trend: {min} to {max}',
   trendTip: '{map} · CT {ct} – T {t} · {result}',
   trendAxisNote: 'x = sequence (patch order → import order within a patch)',

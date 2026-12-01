@@ -322,6 +322,7 @@ type ProfileHistoryRow struct {
 	Assists     *float64  `json:"assists"` // stored `match_assists` metric row; nil = no fresh row
 	ADR         *float64  `json:"adr"`     // stored `match_adr` metric row; nil = no fresh row
 	KASTPct     *float64  `json:"kastPct"` // stored `match_kast` metric row (0..100); nil = no fresh row
+	KD          *float64  `json:"kd"`      // stored `match_kd` metric row (a rate); nil = no fresh row
 }
 
 // ProfileSideSplit is one side's per-ROUND rollup across a player's

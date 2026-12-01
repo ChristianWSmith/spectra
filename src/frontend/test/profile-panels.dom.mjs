@@ -562,7 +562,7 @@ console.log('B. trend (P2): the chart, the outcome strip, the window line and th
   check('the summary names the min and the max of the metric', summary.includes('35.0') && summary.includes('40.0'), summary);
   const strip = [...m.target.querySelectorAll('.prof-strip-cell')].map(text);
   check('the outcome strip: one cell per match, W then L (date order of the trend)', JSON.stringify(strip) === JSON.stringify(['W', 'L']), JSON.stringify(strip));
-  check('a note says there are not enough matches for the rolling mean', text(m.target).includes('Not enough matches for a trend (2 of 10)'));
+  check('a note says there are not enough matches for the rolling mean', text(m.target).includes('Not enough matches for a trend yet'));
   check('View as table is offered', [...m.target.querySelectorAll('button')].some((b) => text(b) === 'View as table'));
   m.cleanup();
 }
