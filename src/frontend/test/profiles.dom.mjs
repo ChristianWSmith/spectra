@@ -1461,9 +1461,8 @@ console.log('N. the split tables render the five-state cells — fresh numbers b
   document.body.appendChild(target);
   mount(profileMod.default, { target, props: { steamId: '76561198000000001', nav: () => {}, query: { tab: 'overview' } } });
   await sleep(140);
-  // R-G: Sides is an Overview sub-tab (Career and Trend are the first one shown).
-  [...target.querySelectorAll('[role="tab"]')].find((b) => b.textContent.trim() === 'Sides')?.click();
-  await sleep(60);
+  // Overview shows Career, Trend and Sides together, with no sub-tabs (the Sides table is on the page).
+  if (target.querySelector('.subtabs')) check('overview: no sub-tabs', false, 'a sub-tab strip is shown');
 
   // The Weapons panel is an Aim sub-tab (R-G: it moved out of Combat).
   const aimTarget = document.createElement('div');
@@ -1642,7 +1641,6 @@ console.log('N. the split tables render the five-state cells — fresh numbers b
   };
   const TOP = ['Overview', 'Aim', 'Utility', 'Positioning', 'Combat', 'Economy', 'Playstyle', 'Matches', 'Reports'];
   const SUBS_OF = {
-    overview: ['Career', 'Sides'],
     aim: ['Encounters', 'Weapons'],
     combat: ['Openings', 'Trades', 'Duels', 'Clutches'],
     playstyle: ['Style', 'Teammates'],
@@ -1654,7 +1652,7 @@ console.log('N. the split tables render the five-state cells — fresh numbers b
     const got = (await treeOf(tab)).subs;
     check(`the ${tab} tab shows its sub-tabs in order: ${want.join(', ')}`, JSON.stringify(got) === JSON.stringify(want), JSON.stringify(got));
   }
-  check('the utility, positioning, economy and reports tabs have no sub-tabs', (await treeOf('utility')).subs.length === 0 && (await treeOf('positioning')).subs.length === 0 && (await treeOf('economy')).subs.length === 0 && (await treeOf('reports')).subs.length === 0);
+  check('the overview, utility, positioning, economy and reports tabs have no sub-tabs', (await treeOf('overview')).subs.length === 0 && (await treeOf('utility')).subs.length === 0 && (await treeOf('positioning')).subs.length === 0 && (await treeOf('economy')).subs.length === 0 && (await treeOf('reports')).subs.length === 0);
 
   // Positioning (the career heatmap): a top-level tab that mounts its one panel with its own map
   // control. Generate is disabled while the map is 'all' and enabled once a map is picked; a

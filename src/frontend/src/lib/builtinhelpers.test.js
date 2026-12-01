@@ -13,7 +13,7 @@ import { installRuneModuleHook } from '../../test/rune-module-hook.mjs';
 // builtinhelpers re-exports services.js, which loads the generated bindings directory: the stub
 // stands in for it (as services-cache.test.js does), and the directory resolves through the hook.
 installEsmDirHook();
-// profilescopeactive.svelte.js holds a $state rune: compile it for node (see the hook's header).
+// viewstate.svelte.js holds a $state rune: compile it for node (see the hook's header).
 installRuneModuleHook();
 const stub = (name) => new URL(`../../test/stubs/${name}`, import.meta.url).href;
 registerHooks({

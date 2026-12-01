@@ -16,7 +16,6 @@
   import LoadBox from '../components/LoadBox.svelte';
   import { buildHash } from '../router.js';
   import { PROFILE_SCOPE_DEFAULTS, parseProfileScope, profileScopeQuery } from '../profilescope.js';
-  import { activeProfileScope } from '../profilescopeactive.svelte.js';
 
   // The named tabs (R-G): Overview, Aim, Utility, Combat, Economy, Playstyle, Matches,
   // Reports. The tab is the route's `tab` query key; an unknown or absent value (an old
@@ -115,10 +114,6 @@
   // profilescope.js's; the rest of the query (?back=) is kept as it is.
   const scope = $derived(parseProfileScope(query));
   // Only the Trend panel follows the Profile scope (ProfileView passes it down); the other panels are all time.
-  // The active scope is also kept in a module state (not the context) for the component runtime.
-  $effect(() => {
-    activeProfileScope.value = scope;
-  });
   function setScope(next) {
     const rest = { ...(query || {}) };
     for (const key of Object.keys(PROFILE_SCOPE_DEFAULTS)) delete rest[key];

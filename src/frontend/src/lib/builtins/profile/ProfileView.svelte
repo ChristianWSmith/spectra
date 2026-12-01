@@ -8,23 +8,18 @@
   // in the surface (PlayerProfile.svelte).
   // onTab: the surface's tab setter (PlayerProfile), handed to the Career panel.
   //
-  // Owner ruling R-SUB: a profile tab shows at most two panels. A tab with more
-  // (Overview, Aim, Combat, Playstyle, Matches) holds sub-tabs, each with at most two
-  // panels. The selection is local and resets to the tab's first sub-tab when the tab changes.
+  // The Overview tab shows its three panels together (Career, Trend, Sides), with no sub-tabs.
+  // A tab with more than one panel holds sub-tabs; the selection is local and resets to the
+  // tab's first sub-tab when the tab changes.
   import { SubTabs, S } from 'spectra/helpers';
 
   let { spectra, tab = 'overview', onTab = null, scope = null, onScope = null } = $props();
 
-  // The sub-tabs of a tab that holds more than one panel (R-SUB). Overview holds three
-  // panels, so Career (Career and Trend, as before) and Sides are its sub-tabs. Aim holds
-  // Encounters and Weapons; Combat holds Openings, Trades, Duels and Clutches; Playstyle
-  // holds Style and Teammates; Matches holds History, Maps and Records, one panel each.
-  // Utility, Positioning and Economy hold a single panel each, with no sub-tabs.
+  // The sub-tabs of a tab that holds more than one panel. Aim holds Encounters and
+  // Weapons; Combat holds Openings, Trades, Duels and Clutches; Playstyle holds Style and
+  // Teammates; Matches holds History, Maps and Records. Overview, Utility, Positioning and
+  // Economy have no sub-tabs.
   const SUBS = {
-    overview: [
-      { id: 'career', label: S.profiles.careerHeading },
-      { id: 'sides', label: S.profiles.sidesHeading },
-    ],
     aim: [
       { id: 'encounters', label: S.profiles.subEncounters },
       { id: 'weapons', label: S.profiles.weaponsPrefix.trim() },
@@ -47,7 +42,6 @@
   };
 
   const TAB_NAMES = {
-    overview: S.profiles.tabOverview,
     aim: S.profiles.tabAim,
     combat: S.profiles.tabCombat,
     playstyle: S.profiles.tabPlaystyle,
@@ -65,14 +59,13 @@
   }
 </script>
 
-{#if subItems.length}
+{#if tab === 'overview'}
+  <spectra.Child name="profile-career" props={{ onTab }} />
+  <spectra.Child name="profile-trend" props={{ scope, onScope }} />
+  <spectra.Child name="profile-sides" />
+{:else if subItems.length}
   <SubTabs label={TAB_NAMES[tab]} items={subItems} selected={current?.id} onselect={pickSub} />
-  {#if current?.id === 'career'}
-    <spectra.Child name="profile-career" props={{ onTab }} />
-    <spectra.Child name="profile-trend" props={{ scope, onScope }} />
-  {:else if current?.id === 'sides'}
-    <spectra.Child name="profile-sides" />
-  {:else if current?.id === 'encounters'}
+  {#if current?.id === 'encounters'}
     <spectra.Child name="profile-aim" />
   {:else if current?.id === 'weapons'}
     <spectra.Child name="profile-weapons" />
