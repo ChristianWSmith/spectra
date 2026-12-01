@@ -55,10 +55,18 @@ var aimCrosshairCTEMatch = aimCrosshairBody("e.shooter AS sh, ", "e.match_id = :
 // aimHitRule is the counted-hit rule: a damage row, not utility, not team damage.
 var aimHitRule = "e.attacker <> '' AND e.kind = 'damage' AND e.post_match = 0 AND e.victim <> '' AND e.attacker <> e.victim AND e.weapon NOT IN (" + utilityWeaponsSQL + ") AND NOT (COALESCE(sa.side, '') <> '' AND sa.side = sv.side)"
 
-// aimHitsBody is the shooter's counted weapon hits as hx(match_id, tick, hitgroup), plus
-// sh for the match rows. Accuracy, head accuracy and spray accuracy all fold it.
+// aimShotFiredSQL is the damage-to-shot join: a counted hit belongs to the weapon_fire row of
+// the same shooter, round, tick and weapon (one trigger pull). A shotgun shot writes one
+// player_hurt per pellet, all carrying that shot's tick, so the pellets share one fire row.
+// EXISTS, not a join, so a shot is never multiplied by its pellet rows.
+const aimShotFiredSQL = "EXISTS (SELECT 1 FROM events AS f WHERE f.match_id = e.match_id AND f.round = e.round AND f.kind = 'weapon_fire' AND f.post_match = 0 AND f.attacker = e.attacker AND f.tick = e.tick AND f.weapon = e.weapon)"
+
+// aimHitsBody is the shooter's SHOTS with at least one counted hit, as hx(match_id, tick,
+// weapon, head), plus sh for the match rows. One row per shot (grouped by shooter, round,
+// tick, weapon), so a pellet adds no count: head is 1 when any of the shot's hits is to the
+// head. Accuracy, head accuracy and spray accuracy all fold it; the hit rule is aimHitRule.
 func aimHitsBody(sel, scope string) string {
-	return "hx AS (SELECT " + sel + "e.match_id AS match_id, e.tick AS tick, e.hitgroup AS hitgroup FROM events AS e {{SIDE_JOIN:sa:e:attacker}} {{SIDE_JOIN:sv:e:victim}} WHERE " + scope + aimHitRule + ")"
+	return "hx AS (SELECT " + sel + "e.match_id AS match_id, e.tick AS tick, e.weapon AS weapon, MAX(CASE WHEN LOWER(e.hitgroup) = 'head' THEN 1 ELSE 0 END) AS head FROM events AS e {{SIDE_JOIN:sa:e:attacker}} {{SIDE_JOIN:sv:e:victim}} WHERE " + scope + aimHitRule + " AND " + aimShotFiredSQL + " GROUP BY e.attacker, e.match_id, e.round, e.tick, e.weapon)"
 }
 
 // aimHitsCTE is the profile hit CTE; aimHitsCTEMatch is the match one.
@@ -100,10 +108,11 @@ var aimBurstCTEsMatch = aimBurstBody("sh")
 // covers the event's tick. EXISTS, not a join, so overlapping encounters count an event once.
 const aimSpottedCover = "EXISTS (SELECT 1 FROM encounters AS en WHERE en.match_id = e.match_id AND en.round = e.round AND en.shooter = e.attacker AND e.tick BETWEEN en.start_tick AND en.end_tick)"
 
-// aimSpottedHitsBody is the counted hits inside encounter windows as sph(match_id, tick,
-// hitgroup), plus sh for the match rows. The hit rule is aimHitRule.
+// aimSpottedHitsBody is the shots inside encounter windows with at least one counted hit, as
+// sph(match_id, tick, weapon, head), plus sh for the match rows. One row per shot, as in
+// aimHitsBody. The hit rule is aimHitRule.
 func aimSpottedHitsBody(sel, scope string) string {
-	return "sph AS (SELECT " + sel + "e.match_id AS match_id, e.tick AS tick, e.hitgroup AS hitgroup FROM events AS e {{SIDE_JOIN:sa:e:attacker}} {{SIDE_JOIN:sv:e:victim}} WHERE " + scope + aimHitRule + " AND " + aimSpottedCover + ")"
+	return "sph AS (SELECT " + sel + "e.match_id AS match_id, e.tick AS tick, e.weapon AS weapon, MAX(CASE WHEN LOWER(e.hitgroup) = 'head' THEN 1 ELSE 0 END) AS head FROM events AS e {{SIDE_JOIN:sa:e:attacker}} {{SIDE_JOIN:sv:e:victim}} WHERE " + scope + aimHitRule + " AND " + aimSpottedCover + " AND " + aimShotFiredSQL + " GROUP BY e.attacker, e.match_id, e.round, e.tick, e.weapon)"
 }
 
 // aimSpottedShotsBody is the fired shots inside encounter windows as sps(match_id), plus sh
