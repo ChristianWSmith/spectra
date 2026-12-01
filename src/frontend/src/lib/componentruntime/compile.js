@@ -253,6 +253,7 @@ export const BUILTIN_HELPERS = Object.freeze({
     parseStamp: 'the stored import time, read as Go wrote it',
     readUnit: 'one metric read for this match, with its state',
     readDimUnit: 'one metric read for this match, partitioned by dim (rows by subject and dim)',
+    zoneForMap: 'one career zone read narrowed to one map (the map|zone dims, re-keyed by zone)',
     dimPres: 'one (subject, dim) stored value’s cell presentation (value, dash or state)',
     roundLabel: 'a round’s number label',
     roundOf: 'one stored round row, shaped for the panel',

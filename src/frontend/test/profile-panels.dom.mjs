@@ -461,12 +461,16 @@ const EXTRA = [
   { metricId: 244, subjectKey: A, dim: '', value: 22, valueKey: '', n: 9 },
   { metricId: 245, subjectKey: A, dim: '', value: 45, valueKey: '', n: 9 },
   { metricId: 159, subjectKey: B, dim: '', value: 99, valueKey: '', n: 9 },
-  { metricId: 290, subjectKey: A, dim: 'A Site', value: 1.5, valueKey: '', n: 4 },
-  { metricId: 290, subjectKey: A, dim: 'Mid', value: 0.75, valueKey: '', n: 4 },
-  { metricId: 290, subjectKey: B, dim: 'A Site', value: 3, valueKey: '', n: 4 },
-  { metricId: 291, subjectKey: A, dim: 'A Site', value: 0.25, valueKey: '', n: 4 },
-  { metricId: 291, subjectKey: A, dim: 'Mid', value: 0.4, valueKey: '', n: 4 },
-  { metricId: 291, subjectKey: B, dim: 'A Site', value: 0.9, valueKey: '', n: 4 },
+  // Q. the career zone rows are partitioned by 'map|zone': de_mirage and de_dust2 both have an
+  // 'A Site' zone with different values; the table of one selected map never shows the other's.
+  { metricId: 290, subjectKey: A, dim: 'de_mirage|A Site', value: 1.5, valueKey: '', n: 4 },
+  { metricId: 290, subjectKey: A, dim: 'de_mirage|Mid', value: 0.75, valueKey: '', n: 4 },
+  { metricId: 290, subjectKey: A, dim: 'de_dust2|A Site', value: 0.5, valueKey: '', n: 4 },
+  { metricId: 290, subjectKey: B, dim: 'de_mirage|A Site', value: 3, valueKey: '', n: 4 },
+  { metricId: 291, subjectKey: A, dim: 'de_mirage|A Site', value: 0.25, valueKey: '', n: 4 },
+  { metricId: 291, subjectKey: A, dim: 'de_mirage|Mid', value: 0.4, valueKey: '', n: 4 },
+  { metricId: 291, subjectKey: A, dim: 'de_dust2|A Site', value: 0.6, valueKey: '', n: 4 },
+  { metricId: 291, subjectKey: B, dim: 'de_mirage|A Site', value: 0.9, valueKey: '', n: 4 },
 ];
 
 function script() {
@@ -1148,19 +1152,26 @@ console.log('Q. positioning: the career zone table rows (kd and share per zone) 
     }
   };
   globalThis.fetch = async (url) =>
-    String(url).endsWith('/meta.json') && String(url).includes('de_mirage') ? { ok: true, json: async () => META } : { ok: false };
+    String(url).endsWith('/meta.json') ? { ok: true, json: async () => META } : { ok: false };
   bindings.handlers.ListMapNames = () => ['de_dust2', 'de_mirage'];
   invalidate();
   const m = await mountComponent(panels['profile-positioning'], ctx(A));
-  for (let i = 0; i < 30 && !m.target.querySelector('#prof-pos-map option[value="de_mirage"]'); i++) await new Promise((r) => setTimeout(r, 10));
-  const mapSel = m.target.querySelector('#prof-pos-map');
-  mapSel.value = 'de_mirage';
-  mapSel.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
-  for (let i = 0; i < 30; i++) await new Promise((r) => setTimeout(r, 10));
-  const zoneRows = [...m.target.querySelectorAll('.heat-zone-table tbody tr')].map((tr) => [...tr.children].map(text));
+  const pickMap = async (name) => {
+    for (let i = 0; i < 30 && !m.target.querySelector(`#prof-pos-map option[value="${name}"]`); i++) await new Promise((r) => setTimeout(r, 10));
+    const sel = m.target.querySelector('#prof-pos-map');
+    sel.value = name;
+    sel.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
+    for (let i = 0; i < 30; i++) await new Promise((r) => setTimeout(r, 10));
+    return [...m.target.querySelectorAll('.heat-zone-table tbody tr')].map((tr) => [...tr.children].map(text));
+  };
+  const zoneRows = await pickMap('de_mirage');
   check('Q: one zone row per zone of the selected map, in map order', zoneRows.length === 2 && zoneRows[0][0] === 'A Site' && zoneRows[1][0] === 'Mid', JSON.stringify(zoneRows));
   check('Q: A Site shows the bound player kd 1.50 and share 25%', zoneRows[0] && zoneRows[0][1] === '1.50' && zoneRows[0][2] === '25%', JSON.stringify(zoneRows));
   check('Q: Mid shows kd 0.75 and share 40%, never player B\'s rows', zoneRows[1] && zoneRows[1][1] === '0.75' && zoneRows[1][2] === '40%', JSON.stringify(zoneRows));
+  // The other map's 'A Site' (kd 0.50, share 60%) is shown under de_dust2 only; Mid has no de_dust2 row.
+  const dust2Rows = await pickMap('de_dust2');
+  check('Q: under de_dust2 the A Site row shows that map\'s value (kd 0.50, share 60%), not de_mirage\'s 1.50', dust2Rows[0] && dust2Rows[0][1] === '0.50' && dust2Rows[0][2] === '60%', JSON.stringify(dust2Rows));
+  check('Q: under de_dust2 the Mid row has no value (de_mirage\'s 0.75 never shows)', dust2Rows[1] && dust2Rows[1][1] !== '0.75' && dust2Rows[1][2] !== '40%', JSON.stringify(dust2Rows));
   check('Q: no pick-a-player hint on the Profile (the bound player is the zone subject)', !/Choose a player/.test(text(m.target)), text(m.target).slice(0, 120));
   m.cleanup();
   globalThis.fetch = realFetch;
