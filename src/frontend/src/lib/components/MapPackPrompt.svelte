@@ -25,6 +25,7 @@
   import * as S from '../strings/index.js'; // chrome copy (strings-audit Check B)
   import Dialog from './Dialog.svelte';
   import StatusChip from './StatusChip.svelte';
+  import ErrorBanner from './ErrorBanner.svelte';
 
   // active: the screen is up. Bound by App so the work pill stays hidden.
   let { active = $bindable(false) } = $props();
@@ -208,7 +209,7 @@
       </p>
     {/if}
     {#if error}
-      <p class="error" role="alert">{error}</p>
+      <ErrorBanner>{error}</ErrorBanner>
     {/if}
   </div>
   <div class="toolbar pk-actions">

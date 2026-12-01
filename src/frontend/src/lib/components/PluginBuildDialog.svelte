@@ -21,6 +21,7 @@
   // state); a cancel resolves "" and is a silent no-op that leaves the
   // dialog open, as does any error.
   import Dialog from './Dialog.svelte';
+  import ErrorBanner from './ErrorBanner.svelte';
   import TokenSelect from './TokenSelect.svelte';
   import { listMetrics, listReportTemplates, listComponents, buildPluginBundle, errText } from '../services.js';
   import { saveText } from '../save.js';
@@ -155,7 +156,7 @@
   </div>
   <p class="muted bp-note">{S.settings.buildPluginNote}</p>
   {#if loadError}
-    <p class="error" role="alert">{loadError}</p>
+    <ErrorBanner>{loadError}</ErrorBanner>
   {/if}
   <!-- Name + version: the id auto-derives from the name server-side
        (a validated slug), version defaults to 1.0.0. -->
@@ -226,7 +227,7 @@
     {/if}
   </div>
   {#if error}
-    <p class="error" role="alert">{error}</p>
+    <ErrorBanner>{error}</ErrorBanner>
   {/if}
   <!-- Save right on its row (the Analysis-rules save row's shape):
        the busy shape stays plain text, the save icon LEADS the label.
