@@ -1048,18 +1048,19 @@ func TestListMetricsPageSearch(t *testing.T) {
 	}
 	ref := metricRowsRef(t, s)
 
-	// Name substring, ASCII case-insensitive: "adr" and "ADR" hit the SAME eight
-	// rows — the seven builtins whose name/title carries the substring (career_adr,
+	// Name substring, ASCII case-insensitive: "adr" and "ADR" hit the SAME nine
+	// rows — the eight builtins whose name/title carries the substring (career_adr,
 	// career_adr_sigma, career_adr_spread_share, career_map_adr, career_side_adr,
-	// match_adr and match_adr_z) plus the user's adr_per_round — in the
+	// match_adr, match_adr_z and profile_adr_delta, the 2026-12 lazy-metrics
+	// profile delta) plus the user's adr_per_round — in the
 	// canonical group order (builtins name-ASC, then user).
 	for _, q := range []string{"adr", "ADR"} {
 		page, err := s.ListMetricsPage(q, "", "", 0, 100)
 		if err != nil {
 			t.Fatalf("ListMetricsPage(%q): %v", q, err)
 		}
-		if len(page.Rows) != 8 || page.HasNext {
-			t.Errorf("query %q → %d rows (HasNext=%v), want 8 (7 builtins + adr_per_round)",
+		if len(page.Rows) != 9 || page.HasNext {
+			t.Errorf("query %q → %d rows (HasNext=%v), want 9 (8 builtins + adr_per_round)",
 				q, len(page.Rows), page.HasNext)
 			continue
 		}
@@ -1235,16 +1236,19 @@ func TestListMetricsPageOriginFilter(t *testing.T) {
 // Builder itself resets to cursor 0 on every toggle).
 func TestListMetricsPageOriginFilterSearchAndCursor(t *testing.T) {
 	s := openMem(t)
-	seedUserMetric(t, s, "my_trade_rate", "My trade rate")
+	seedUserMetric(t, s, "my_trade_rate", "My team trade success")
 	seedUserMetric(t, s, "adr_per_round", "ADR per round")
 	ref := metricRowsRef(t, s) // 109 builtins (incl. trade_rate + career_trade_rate) + 2 users
 
-	// "trade rate" matches the builtin career_trade_rate title and the user's
-	// title — one term spanning both sides of the partition. The match-scope
-	// trade_rate is titled "Trade success %" (DESIGN 4.4), so it is not hit.
-	hit := filterMetricRef(ref, "trade rate")
+	// "team trade success" matches the builtin team_trade_rate title ("Team
+	// trade success %") and the user's title — one term spanning both sides of
+	// the partition. The stored career_trade_rate is titled "Trade %" and the
+	// match-scope trade_rate "Trade success %", so neither is hit. (The old
+	// term "trade rate" matched no builtin: no builtin title carries that
+	// phrase, so the fixture found one row, not two.)
+	hit := filterMetricRef(ref, "team trade success")
 	if len(hit) != 2 {
-		t.Fatalf(`query fixture: "trade rate" matched %d rows, want 2 (1 builtin + user)`, len(hit))
+		t.Fatalf(`query fixture: "team trade success" matched %d rows, want 2 (1 builtin + user)`, len(hit))
 	}
 	for _, tc := range []struct {
 		filter string
@@ -1252,7 +1256,7 @@ func TestListMetricsPageOriginFilterSearchAndCursor(t *testing.T) {
 	}{
 		{"", 2}, {"builtin", 1}, {"user,plugin", 1}, {"user", 1}, {"plugin", 0}, {"none", 0},
 	} {
-		page, err := s.ListMetricsPage("trade rate", tc.filter, "", 0, 100)
+		page, err := s.ListMetricsPage("team trade success", tc.filter, "", 0, 100)
 		if err != nil {
 			t.Fatalf("ListMetricsPage(q, origin=%q): %v", tc.filter, err)
 		}
@@ -1264,7 +1268,7 @@ func TestListMetricsPageOriginFilterSearchAndCursor(t *testing.T) {
 	}
 	// Case-insensitive on BOTH sides: an upper-case term partitions the
 	// same way (SQLite LIKE's ASCII folding).
-	page, err := s.ListMetricsPage("TRADE RATE", "user,plugin", "", 0, 100)
+	page, err := s.ListMetricsPage("TEAM TRADE SUCCESS", "user,plugin", "", 0, 100)
 	if err != nil {
 		t.Fatalf("ListMetricsPage(upper, mine): %v", err)
 	}
@@ -1274,7 +1278,7 @@ func TestListMetricsPageOriginFilterSearchAndCursor(t *testing.T) {
 
 	// The composed filtered walk (windows of 1) tiles the composed
 	// reference exactly — filter AND search inside one WHERE.
-	sizes, walked := walkMetricPage(t, s, "trade rate", "user,plugin", "", 0, 1)
+	sizes, walked := walkMetricPage(t, s, "team trade success", "user,plugin", "", 0, 1)
 	want := originFilterMetricRef(hit, "user,plugin")
 	if len(sizes) != len(want) {
 		t.Errorf("composed walk = %d windows for %d matches, want one window per match", len(sizes), len(want))
