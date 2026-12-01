@@ -660,32 +660,6 @@ func (s *Store) ReplaceRawMetricValues(metricID int64, metricVersion, ruleVersio
 // plugin, name ASC) then subject_key, so a caller zips them against
 // ListMetrics without a second sort.
 
-// metricValueFreshSQL is the read's row clause: a row is fresh iff it
-// was computed under the metric's CURRENT version and the CURRENT
-// analysis rule version — metricValueFreshCond, prefixed with the join
-// it needs (m.version). value_key rides every row (the identity slot —
-// §3.3 — ” on numeric rows).
-var metricValueFreshSQL = `SELECT v.metric_id, v.subject_key, v.dim, v.value, v.value_key
-	FROM metric_values v
-	JOIN metrics m ON m.id = v.metric_id
-	WHERE ` + metricValueFreshCond
-
-// metricIDsCond appends the optional metric filter (`AND v.metric_id IN
-// (…)`) and returns its args; an empty set means "every metric" (no
-// clause — the caller asked for the whole pinned/checked set it has).
-func metricIDsCond(metricIDs []int64) (string, []any) {
-	if len(metricIDs) == 0 {
-		return "", nil
-	}
-	ph := make([]string, len(metricIDs))
-	args := make([]any, len(metricIDs))
-	for i, id := range metricIDs {
-		ph[i] = "?"
-		args[i] = id
-	}
-	return " AND v.metric_id IN (" + strings.Join(ph, ",") + ")", args
-}
-
 // scanMetricValues drains a canonical-read cursor into canonical order.
 func scanMetricValues(rows *sql.Rows) ([]models.MetricValue, error) {
 	var out []models.MetricValue
@@ -722,12 +696,12 @@ func (s *Store) GetMetricValuesForMatch(matchID int64, metricIDs []int64) ([]mod
 	if err != nil {
 		return nil, fmt.Errorf("couldn't load the match metric values: %w", err)
 	}
-	idCond, idArgs := metricIDsCond(metricIDs)
-	// scope_round = 0: round-grain rows (a :round run) are the round read's,
-	// never the match read's, so a match's scoreboard cannot see them.
-	q := metricValueFreshSQL + ` AND v.match_id = ? AND v.scope_round = 0` + idCond + `
-		ORDER BY ` + metricOrder + `, v.subject_key`
-	args := append([]any{cfg.RuleVersion, matchID}, idArgs...)
+	q, args := freshValueSQL(freshRead{
+		scope:     scopeMatch,
+		metricIDs: metricIDs,
+		binds:     map[string]sqlVal{"match_id": argVal(matchID)},
+		rule:      argVal(cfg.RuleVersion),
+	})
 	rows, err := s.db.Query(q, args...)
 	if err != nil {
 		return nil, fmt.Errorf("couldn't load the match metric values: %w", err)
@@ -756,10 +730,12 @@ func (s *Store) GetMetricValuesForRound(matchID, round int64, metricIDs []int64)
 	if err != nil {
 		return nil, fmt.Errorf("couldn't load the round metric values: %w", err)
 	}
-	idCond, idArgs := metricIDsCond(metricIDs)
-	q := metricValueFreshSQL + ` AND v.match_id = ? AND v.scope_round = ? AND v.scope_steam_id = ''` + idCond + `
-		ORDER BY ` + metricOrder + `, v.subject_key, v.dim`
-	args := append([]any{cfg.RuleVersion, matchID, round}, idArgs...)
+	q, args := freshValueSQL(freshRead{
+		scope:     scopeRound,
+		metricIDs: metricIDs,
+		binds:     map[string]sqlVal{"match_id": argVal(matchID), "round": argVal(round)},
+		rule:      argVal(cfg.RuleVersion),
+	})
 	rows, err := s.db.Query(q, args...)
 	if err != nil {
 		return nil, fmt.Errorf("couldn't load the round metric values: %w", err)
@@ -785,16 +761,16 @@ func (s *Store) GetMetricValuesForPlayer(steamID string, metricIDs []int64) ([]m
 	if err != nil {
 		return nil, fmt.Errorf("couldn't load the player metric values: %w", err)
 	}
-	idCond, idArgs := metricIDsCond(metricIDs)
-	steamCond := ""
-	var args []any
+	binds := map[string]sqlVal{}
 	if steamID != "" {
-		steamCond = " AND v.subject_key = ?"
-		args = append(args, steamID)
+		binds["steam_id"] = argVal(steamID)
 	}
-	q := metricValueFreshSQL + ` AND v.match_id = 0` + steamCond + idCond + `
-		ORDER BY ` + metricOrder + `, v.subject_key`
-	args = append(append([]any{cfg.RuleVersion}, args...), idArgs...)
+	q, args := freshValueSQL(freshRead{
+		scope:     scopePlayer,
+		metricIDs: metricIDs,
+		binds:     binds,
+		rule:      argVal(cfg.RuleVersion),
+	})
 	rows, err := s.db.Query(q, args...)
 	if err != nil {
 		return nil, fmt.Errorf("couldn't load the player metric values: %w", err)
@@ -881,18 +857,12 @@ func (s *Store) GetPlayerMetricSeries(steamID string, metricIDs []int64) ([]mode
 	if err != nil {
 		return nil, fmt.Errorf("couldn't load the metric series: %w", err)
 	}
-	idCond, idArgs := metricIDsCond(metricIDs)
-	q := `SELECT v.metric_id, v.match_id, v.value, mt.patch_version, mt.extracted_at
-		FROM metric_values v
-		JOIN metrics m ON m.id = v.metric_id
-		JOIN matches mt ON mt.id = v.match_id
-		WHERE ` + metricValueFreshCond + `
-		  AND v.value IS NOT NULL
-		  AND v.subject_key = ? AND v.match_id > 0 AND mt.extracted_at IS NOT NULL
-		  AND ` + HumanOnlyBySteamID("v.subject_key") + idCond + `
-		ORDER BY (mt.patch_version = 0) ASC, mt.patch_version ASC,
-		         mt.extracted_at ASC, mt.id ASC, v.metric_id ASC`
-	args := append([]any{cfg.RuleVersion, scrub(steamID)}, idArgs...)
+	q, args := freshValueSQL(freshRead{
+		scope:     scopeSeries,
+		metricIDs: metricIDs,
+		binds:     map[string]sqlVal{"steam_id": argVal(scrub(steamID))},
+		rule:      argVal(cfg.RuleVersion),
+	})
 	rows, err := s.db.Query(q, args...)
 	if err != nil {
 		return nil, fmt.Errorf("couldn't load the metric series: %w", err)

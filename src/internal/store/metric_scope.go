@@ -412,15 +412,172 @@ func (s *Store) RebuildCareerForMatches(matchIDs []int64) error {
 	return s.RebuildCareerFor(steamIDs)
 }
 
+// valueScope names the scope a fresh-value read runs under. Each scope
+// spells only its own binds; the freshness test is always metricValueFreshCond
+// (through freshValueSQL), so no read can spell it differently.
+type valueScope int
+
+const (
+	// scopeMatch is the match grain: match_id = :match_id, round-grain rows
+	// excluded (GetMetricValuesForMatch).
+	scopeMatch valueScope = iota
+	// scopeRound is one round's player-free rows (GetMetricValuesForRound).
+	scopeRound
+	// scopePlayer is the career grain, match_id = 0, optionally one subject
+	// (GetMetricValuesForPlayer).
+	scopePlayer
+	// scopeSeries is one subject's per-match rows, carrying the match's patch
+	// and import time (GetPlayerMetricSeries).
+	scopeSeries
+	// scopeRef is a metric('name') reference: the scope is chosen from the
+	// statement's own binds, and a stale row stays with a NULL value so the
+	// statement sees it as behind (MetricRefSQL).
+	scopeRef
+)
+
+// sqlVal is one bind as the builder spells it: a positional `?` that carries
+// its argument, or a named placeholder (a reference's bind, which the
+// statement's executor binds later) that carries none.
+type sqlVal struct {
+	expr   string
+	arg    any
+	hasArg bool
+}
+
+// argVal is a positional bind: `?` plus its argument.
+func argVal(v any) sqlVal { return sqlVal{expr: "?", arg: v, hasArg: true} }
+
+// namedVal is a named bind, written as :name for the statement's executor.
+func namedVal(name string) sqlVal { return sqlVal{expr: ":" + name} }
+
+// literalVal is a SQL text written as is (no argument).
+func literalVal(s string) sqlVal { return sqlVal{expr: s} }
+
+// freshRead describes one fresh-value read for freshValueSQL.
+type freshRead struct {
+	scope valueScope
+	// metricName names the metric for scopeRef; it is written as a SQL literal.
+	metricName string
+	// metricIDs narrows every other scope; empty means every metric.
+	metricIDs []int64
+	// binds holds the scope's binds by name: "match_id", "round", "steam_id".
+	// scopePlayer's steam_id is optional (absent = the whole career bucket).
+	// scopeRef reads the binds the statement itself names.
+	binds map[string]sqlVal
+	// rule is the run's analysis rule version, the freshness stamp's bound.
+	rule sqlVal
+}
+
+// freshValueSQL is THE fresh-value SELECT builder. Every fresh-value read of
+// the store is built here: the UI reads (scopeMatch, scopeRound, scopePlayer,
+// scopeSeries) and a metric('name') reference (scopeRef). The freshness
+// predicate (metricValueFreshCond) is spelled in this one place, so a
+// reference and a UI read can never disagree about what "fresh" means.
+// It returns the statement and its positional arguments in textual order.
+func freshValueSQL(r freshRead) (string, []any) {
+	var args []any
+	spell := func(v sqlVal) string {
+		if v.hasArg {
+			args = append(args, v.arg)
+		}
+		return v.expr
+	}
+	bind := func(name string) string { return spell(r.binds[name]) }
+
+	fresh := strings.Replace(metricValueFreshCond, "?", spell(r.rule), 1)
+
+	var scope string
+	switch r.scope {
+	case scopeMatch:
+		scope = "v.match_id = " + bind("match_id") + " AND v.scope_round = 0"
+	case scopeRound:
+		scope = "v.match_id = " + bind("match_id") + " AND v.scope_round = " + bind("round") +
+			" AND v.scope_steam_id = ''"
+	case scopePlayer:
+		scope = "v.match_id = 0"
+		if _, ok := r.binds["steam_id"]; ok {
+			scope += " AND v.subject_key = " + bind("steam_id")
+		}
+	case scopeSeries:
+		scope = "v.value IS NOT NULL AND v.subject_key = " + bind("steam_id") +
+			" AND v.match_id > 0 AND mt.extracted_at IS NOT NULL AND " + HumanOnlyBySteamID("v.subject_key")
+	case scopeRef:
+		scope = refScopeSQL(r.binds)
+	}
+
+	if r.scope == scopeRef {
+		// The reference's column shape: a per-match value's order columns
+		// ride along (NULL on a subject total), and the value is NULL for a
+		// stale row. Its binds are named, so it carries no arguments.
+		lit := "'" + strings.ReplaceAll(r.metricName, "'", "''") + "'"
+		// matches is joined by primary key, one row per value (a subject-total row
+		// has match_id 0 and no match, so its order columns are NULL).
+		return "(SELECT v.subject_key AS subject_key, v.dim AS dim, CASE WHEN " + fresh + " THEN v.value END AS value," +
+			" CASE WHEN v.match_id > 0 THEN v.match_id END AS match_id," +
+			" CASE WHEN v.match_id > 0 THEN mt.patch_version END AS patch_version," +
+			" CASE WHEN v.match_id > 0 THEN mt.extracted_at END AS extracted_at" +
+			" FROM metric_values v JOIN metrics m ON m.id = v.metric_id" +
+			" LEFT JOIN matches mt ON mt.id = v.match_id" +
+			" WHERE m.name = " + lit + " AND " + scope + ")", args
+	}
+
+	var sel, order string
+	if r.scope == scopeSeries {
+		sel = "SELECT v.metric_id, v.match_id, v.value, mt.patch_version, mt.extracted_at" +
+			" FROM metric_values v JOIN metrics m ON m.id = v.metric_id JOIN matches mt ON mt.id = v.match_id"
+		// The trend's x axis: known patches ascending, unknowns trailing, then
+		// the within-patch tiebreakers (GetPlayerMetricSeries's doc).
+		order = " ORDER BY (mt.patch_version = 0) ASC, mt.patch_version ASC," +
+			" mt.extracted_at ASC, mt.id ASC, v.metric_id ASC"
+	} else {
+		sel = "SELECT v.metric_id, v.subject_key, v.dim, v.value, v.value_key" +
+			" FROM metric_values v JOIN metrics m ON m.id = v.metric_id"
+		order = " ORDER BY " + metricOrder + ", v.subject_key"
+		if r.scope == scopeRound {
+			order += ", v.dim"
+		}
+	}
+	q := sel + " WHERE " + fresh + " AND " + scope
+	if len(r.metricIDs) > 0 {
+		ph := make([]string, len(r.metricIDs))
+		for i, id := range r.metricIDs {
+			ph[i] = "?"
+			args = append(args, id)
+		}
+		q += " AND v.metric_id IN (" + strings.Join(ph, ",") + ")"
+	}
+	return q + order, args
+}
+
+// refScopeSQL is the scope a metric('name') reference reads under, chosen
+// from the statement's own binds (the rule MetricRefSQL has always applied):
+// a player bind reads that player's profile rows and per-match rows, a round
+// bind the match's round 0 and that round, a match bind the match-grain rows,
+// and no bind the library-wide career rows. The binds are named placeholders,
+// so they are spelled as they are.
+func refScopeSQL(b map[string]sqlVal) string {
+	has := func(k string) bool { _, ok := b[k]; return ok }
+	switch {
+	case has("steam_id"):
+		s := b["steam_id"].expr
+		return "(v.scope_steam_id = " + s + " OR (v.match_id > 0 AND v.scope_round = 0 AND v.subject_key = " + s + "))"
+	case has("round"):
+		return "v.match_id = " + b["match_id"].expr + " AND v.scope_round IN (0, " + b["round"].expr + ")"
+	case has("match_id"):
+		return "v.match_id = " + b["match_id"].expr + " AND v.scope_round = 0"
+	default:
+		return "v.match_id = 0 AND v.scope_steam_id = '' AND v.scope_round = 0"
+	}
+}
+
 // MetricRefSQL is the subquery a metric('name') reference is rewritten to
-// when the statement runs. It reads the stored
+// when the statement runs. It is freshValueSQL's scopeRef read: the stored
 // value of the named metric for the statement's own bound scope, carrying
-// subject_key and dim through, and yields NULL for a stored value that is
-// behind (the same freshness spelling every read uses, metricValueFreshCond,
-// with the run's rule version). A missing value yields no row. binds is the
-// statement's own bind list: the reference reads the scope the statement
-// runs under, and an unbound statement reads the library-wide values. The
-// name is written as a SQL literal, so it cannot break the text.
+// subject_key and dim through, and yielding NULL for a stored value that is
+// behind. A missing value yields no row. binds is the statement's own bind
+// list: the reference reads the scope the statement runs under, and an
+// unbound statement reads the library-wide values. The name is written as a
+// SQL literal, so it cannot break the text.
 //
 // Besides subject_key, dim and value, the reference carries the order columns
 // of a per-match value's match: match_id, patch_version and extracted_at.
@@ -429,33 +586,18 @@ func (s *Store) RebuildCareerForMatches(matchIDs []int64) error {
 // player's per-match values with them, the way GetPlayerMetricSeries orders
 // the series.
 func MetricRefSQL(name string, binds []string, ruleVersion int) string {
-	used := map[string]bool{}
+	bs := make(map[string]sqlVal, len(binds))
 	for _, b := range binds {
-		used[b] = true
+		n := strings.TrimPrefix(b, ":")
+		bs[n] = namedVal(n)
 	}
-	var scope string
-	switch {
-	case used[":steam_id"]:
-		// A profile-scoped value, or a per-match value of this player.
-		scope = "(v.scope_steam_id = :steam_id OR (v.match_id > 0 AND v.scope_round = 0 AND v.subject_key = :steam_id))"
-	case used[":round"]:
-		scope = "v.match_id = :match_id AND v.scope_round IN (0, :round)"
-	case used[":match_id"]:
-		scope = "v.match_id = :match_id AND v.scope_round = 0"
-	default:
-		scope = "v.match_id = 0 AND v.scope_steam_id = '' AND v.scope_round = 0"
-	}
-	fresh := strings.Replace(metricValueFreshCond, "?", fmt.Sprint(ruleVersion), 1)
-	lit := "'" + strings.ReplaceAll(name, "'", "''") + "'"
-	// matches is joined by primary key, one row per value (a subject-total row
-	// has match_id 0 and no match, so its order columns are NULL).
-	return "(SELECT v.subject_key AS subject_key, v.dim AS dim, CASE WHEN " + fresh + " THEN v.value END AS value," +
-		" CASE WHEN v.match_id > 0 THEN v.match_id END AS match_id," +
-		" CASE WHEN v.match_id > 0 THEN mt.patch_version END AS patch_version," +
-		" CASE WHEN v.match_id > 0 THEN mt.extracted_at END AS extracted_at" +
-		" FROM metric_values v JOIN metrics m ON m.id = v.metric_id" +
-		" LEFT JOIN matches mt ON mt.id = v.match_id" +
-		" WHERE m.name = " + lit + " AND " + scope + ")"
+	q, _ := freshValueSQL(freshRead{
+		scope:      scopeRef,
+		metricName: name,
+		binds:      bs,
+		rule:       literalVal(fmt.Sprint(ruleVersion)),
+	})
+	return q
 }
 
 // deriveBuiltinDeps writes metric_deps for every builtin metric from its
