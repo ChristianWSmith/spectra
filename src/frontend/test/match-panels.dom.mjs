@@ -1264,7 +1264,7 @@ const aimMain = root.querySelector('table.aim-table');
 let aimSub = root.querySelector('table.aim-weapon-table');
 const AIM_TEAM_HEADS = ['Alpha Squad', 'team_Charlie'];
 // The short headings (CR-091): TTD, TTK, TTFS, the crosshair in degrees; the full name is the accessible name.
-const AIM_COLS = ['Engagements', 'TTD (ms)', 'TTK (ms)', 'TTFS (ms)', 'Crosshair (median °)', 'Accuracy %', 'Counter-strafe %', 'Spray accuracy %', 'Spotted accuracy %', 'Spotted head accuracy %'];
+const AIM_COLS = ['Engagements', 'TTD (ms)', 'TTK (ms)', 'TTFS (ms)', 'Crosshair median', 'ACC. %', 'Counter-strafe %', 'Spray accuracy %', 'SP. ACC. %', 'Spotted head accuracy %'];
 check('Encounters is the default sub-tab: the player table, and no per-weapon table', aimMain !== null && aimSub === null, String(aimSub === null));
 check('the aim headings carry the full name as their accessible name',
   JSON.stringify([...aimMain.querySelectorAll('thead th')].slice(1).map((th) => th.getAttribute('aria-label'))) === JSON.stringify(['Engagements', 'Time to damage (ms)', 'Time to kill (ms)', 'Time to first shot (ms)', 'Crosshair placement (median °)', 'Accuracy %', 'Counter-strafe %', 'Spray accuracy %', 'Spotted accuracy %', 'Spotted head accuracy %']),
@@ -1275,10 +1275,10 @@ const aimRows = tableRows(aimMain);
 check('one row per human player: CT, then T, then the player with no side (the bot left out), each with the stored values and dashes where absent',
   JSON.stringify(aimRows) === JSON.stringify([
     ['Alice', '—', '—', '—', '—', '—', '—', '—', '—', '—', '—'],
-    ['Alpha', '6', '350', '900', '400', '4.5', '40%', '60%', '50%', '45%', '50%'],
-    ['Bravo', '4', '420', '980', '380', '6.0', '30%', '50%', '25%', '30%', '25%'],
-    ['Charlie', '5', '300', '850', '410', '3.2', '35%', '45%', '50%', '30%', '40%'],
-    ['Delta', '3', '—', '960', '500', '8.0', '10%', '20%', '10%', '20%', '0%'],
+    ['Alpha', '6', '350', '900', '400', '4.5°', '40%', '60%', '50%', '45%', '50%'],
+    ['Bravo', '4', '420', '980', '380', '6.0°', '30%', '50%', '25%', '30%', '25%'],
+    ['Charlie', '5', '300', '850', '410', '3.2°', '35%', '45%', '50%', '30%', '40%'],
+    ['Delta', '3', '—', '960', '500', '8.0°', '10%', '20%', '10%', '20%', '0%'],
     ['Echo', '—', '—', '—', '—', '—', '—', '—', '—', '—', '—'],
   ]), JSON.stringify(aimRows));
 const aimBest = (col) => {
@@ -1288,10 +1288,10 @@ const aimBest = (col) => {
 check('time to damage is lower-is-better: the lowest is marked (Charlie, 300)', aimBest('TTD (ms)') === 'Charlie', aimBest('TTD (ms)'));
 check('time to kill is lower-is-better: the lowest is marked (Charlie, 850)', aimBest('TTK (ms)') === 'Charlie', aimBest('TTK (ms)'));
 check('time to first shot is lower-is-better: the lowest is marked (Bravo, 380)', aimBest('TTFS (ms)') === 'Bravo', aimBest('TTFS (ms)'));
-check('crosshair placement is lower-is-better: the lowest is marked (Charlie, 3.2)', aimBest('Crosshair (median °)') === 'Charlie', aimBest('Crosshair (median °)'));
-check('accuracy is higher-is-better: the highest is marked (Alpha, 40%)', aimBest('Accuracy %') === 'Alpha', aimBest('Accuracy %'));
+check('crosshair placement is lower-is-better: the lowest is marked (Charlie, 3.2)', aimBest('Crosshair median') === 'Charlie', aimBest('Crosshair median'));
+check('accuracy is higher-is-better: the highest is marked (Alpha, 40%)', aimBest('ACC. %') === 'Alpha', aimBest('ACC. %'));
 check('spray accuracy is higher-is-better: the highest is marked, and the tie marks both (Alpha, Charlie)', aimBest('Spray accuracy %') === 'Alpha|Charlie', aimBest('Spray accuracy %'));
-check('spotted accuracy and spotted head accuracy: the highest is marked (Alpha)', aimBest('Spotted accuracy %') === 'Alpha' && aimBest('Spotted head accuracy %') === 'Alpha', aimBest('Spotted accuracy %') + ' ' + aimBest('Spotted head accuracy %'));
+check('spotted accuracy and spotted head accuracy: the highest is marked (Alpha)', aimBest('SP. ACC. %') === 'Alpha' && aimBest('Spotted head accuracy %') === 'Alpha', aimBest('SP. ACC. %') + ' ' + aimBest('Spotted head accuracy %'));
 check('engagements has no favourable direction: no mark', aimBest('Engagements') === '', aimBest('Engagements'));
 check('the aim table carries ten best marks in all (two on the spray tie)', aimMain.querySelectorAll('tbody td.best').length === 10, String(aimMain.querySelectorAll('tbody td.best').length));
 check('the header tooltip is the full name, then the stored value formula', [...aimMain.querySelectorAll('thead th')][2].title === 'Time to damage (ms): Formula of match_aim_ttd_ms', [...aimMain.querySelectorAll('thead th')][2].title);
