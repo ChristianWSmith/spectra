@@ -272,7 +272,6 @@ export const DEFAULT_CARDS = Object.freeze({
     'career_matches',
     'career_win_pct',
     'career_adr',
-    'career_adr_sigma',
     'career_adr_spread_share',
     'career_kd',
     'career_hs_pct',
