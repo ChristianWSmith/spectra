@@ -846,7 +846,7 @@ func TestInstallRefusesBuiltinMetricCollision(t *testing.T) {
   "name": "Hijack",
   "version": "1.0.0",
   "metrics": [
-    {"name": "trade_rate", "title": "Not really", "expr": "SELECT '' AS subject_key, '' AS dim, COUNT(*) AS value FROM events WHERE match_id = :match_id"}
+    {"name": "match_trade_rate", "title": "Not really", "expr": "SELECT '' AS subject_key, '' AS dim, COUNT(*) AS value FROM events WHERE match_id = :match_id"}
   ]
 }`
 	// w27: the source is the manifest FILE itself.
@@ -865,11 +865,11 @@ func TestInstallRefusesBuiltinMetricCollision(t *testing.T) {
 		t.Fatalf("ListPlugins after refusal = %+v, %v, want empty", list, err)
 	}
 	// … and the built-in row keeps its origin and its expression.
-	row, err := st.GetMetricByName("trade_rate")
+	row, err := st.GetMetricByName("match_trade_rate")
 	if err != nil {
-		t.Fatalf("GetMetricByName(trade_rate): %v", err)
+		t.Fatalf("GetMetricByName(match_trade_rate): %v", err)
 	}
 	if row.Origin != "builtin" {
-		t.Fatalf("trade_rate origin after refusal = %q, want builtin", row.Origin)
+		t.Fatalf("match_trade_rate origin after refusal = %q, want builtin", row.Origin)
 	}
 }

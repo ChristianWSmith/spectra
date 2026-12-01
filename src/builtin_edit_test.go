@@ -51,7 +51,7 @@ func valueSnapshot(t *testing.T, st *store.Store, metricID int64) string {
 // stored override is left as it was.
 func TestBuiltinMetricEditPassesGateAndBadSQLIsRefused(t *testing.T) {
 	f := newSeededFixture(t)
-	b := mustBuiltinMetric(t, f.st, "trade_rate")
+	b := mustBuiltinMetric(t, f.st, "match_trade_rate")
 
 	good := "SELECT '' AS subject_key, '' AS dim, COUNT(*) AS value FROM events WHERE match_id = :match_id"
 	saved, err := f.svc.SaveBuiltinMetric(b.ID, good)
@@ -95,9 +95,9 @@ func TestBuiltinMetricEditMarksBehindAndRecomputesScopeOnly(t *testing.T) {
 	if _, err := f.svc.runSweep(t.Context(), nil); err != nil {
 		t.Fatalf("initial sweep: %v", err)
 	}
-	b := mustBuiltinMetric(t, f.st, "trade_rate")
+	b := mustBuiltinMetric(t, f.st, "match_trade_rate")
 	dep := f.save(t, models.MetricRow{Name: "dep_on_trade_rate",
-		Expr: "SELECT subject_key, dim, value FROM metric('trade_rate') WHERE :match_id > 0"})
+		Expr: "SELECT subject_key, dim, value FROM metric('match_trade_rate') WHERE :match_id > 0"})
 	other := f.save(t, models.MetricRow{Name: "unrelated_events",
 		Expr: "SELECT '' AS subject_key, '' AS dim, COUNT(*) AS value FROM events WHERE match_id = :match_id"})
 	if _, err := f.svc.runSweep(t.Context(), nil); err != nil {
@@ -111,7 +111,7 @@ func TestBuiltinMetricEditMarksBehindAndRecomputesScopeOnly(t *testing.T) {
 
 	edit := strings.Replace(b.Expr, "1.0*ps.trade_kills", "3.0*ps.trade_kills", 1)
 	if edit == b.Expr {
-		t.Fatal("test edit did not change trade_rate's expr; update the replacement")
+		t.Fatal("test edit did not change match_trade_rate's expr; update the replacement")
 	}
 	if _, err := f.svc.SaveBuiltinMetric(b.ID, edit); err != nil {
 		t.Fatalf("SaveBuiltinMetric: %v", err)
@@ -152,10 +152,10 @@ func TestBuiltinMetricRestoreRecomputesShipped(t *testing.T) {
 	if _, err := f.svc.runSweep(t.Context(), nil); err != nil {
 		t.Fatalf("initial sweep: %v", err)
 	}
-	b := mustBuiltinMetric(t, f.st, "trade_rate")
+	b := mustBuiltinMetric(t, f.st, "match_trade_rate")
 	shippedValues := valueSnapshot(t, f.st, b.ID)
 	if shippedValues == "" {
-		t.Fatal("trade_rate has no stored values to compare; the fixture is wrong")
+		t.Fatal("match_trade_rate has no stored values to compare; the fixture is wrong")
 	}
 
 	edit := strings.Replace(b.Expr, "1.0*ps.trade_kills", "3.0*ps.trade_kills", 1)
@@ -166,7 +166,7 @@ func TestBuiltinMetricRestoreRecomputesShipped(t *testing.T) {
 		t.Fatalf("sweep after edit: %v", err)
 	}
 	if valueSnapshot(t, f.st, b.ID) == shippedValues {
-		t.Fatal("the edit did not change trade_rate's values; the restore check would prove nothing")
+		t.Fatal("the edit did not change match_trade_rate's values; the restore check would prove nothing")
 	}
 
 	restored, err := f.svc.RestoreBuiltinMetric(b.ID)
@@ -206,7 +206,7 @@ func TestBuiltinMetricRestoreRecomputesShipped(t *testing.T) {
 // is not marked edited; only the builtin's own origin is refused for a user save.
 func TestBuiltinMetricWithoutOverrideIsShipped(t *testing.T) {
 	f := newSeededFixture(t)
-	b := mustBuiltinMetric(t, f.st, "trade_rate")
+	b := mustBuiltinMetric(t, f.st, "match_trade_rate")
 	got, err := f.svc.GetMetric(b.ID)
 	if err != nil {
 		t.Fatalf("GetMetric: %v", err)
@@ -214,12 +214,12 @@ func TestBuiltinMetricWithoutOverrideIsShipped(t *testing.T) {
 	if got.Expr != b.Expr || got.Edited {
 		t.Fatalf("unedited builtin = expr-same %v edited %v", got.Expr == b.Expr, got.Edited)
 	}
-	page, err := f.svc.ListMetricsPage("trade_rate", "builtin", "", 0, 10)
+	page, err := f.svc.ListMetricsPage("match_trade_rate", "builtin", "", 0, 10)
 	if err != nil {
 		t.Fatalf("ListMetricsPage: %v", err)
 	}
 	for _, r := range page.Rows {
-		if r.Name == "trade_rate" && r.Edited {
+		if r.Name == "match_trade_rate" && r.Edited {
 			t.Fatal("unedited builtin listed as edited")
 		}
 	}
