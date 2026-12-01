@@ -392,12 +392,48 @@ await sleep(80);
 check('Retry calls the probe again', probes > probesBeforeRetry, `${probesBeforeRetry} → ${probes}`);
 check('healthy retry with everything present → closed', !open());
 
-if (errors.length) failures += errors.length;
 console.log('I. the dev-only skip flag hides the prompt for this launch; the kinds stay honest');
 globalThis.__stub = withStatus({ packs: false, icons: false, skipFirstRunPrompt: true });
 await maybePrompt();
 check('closed with -skip-first-run-prompt', !open());
 check('active is false with -skip-first-run-prompt', globalThis.__active() === false);
 
+console.log('J. the post-promote closing payload re-probes: a kind that became live reads Ready, not Missing');
+globalThis.__stub = withStatus({ icons: false, sounds: false });
+await maybePrompt();
+check('opens with icons and sounds missing', open());
+check('Icons Missing before the promote', kindStates().includes('Icons Missing'), JSON.stringify(kindStates()));
+globalThis.__stub = withStatus({ sounds: false }); // icons are live now
+emitProgress({ family: 'promote', stage: 'promote', done: 1, total: 1 });
+await sleep();
+check('Icons Ready after the promote closing payload', kindStates().includes('Icons Ready'), JSON.stringify(kindStates()));
+check('no Icons Missing once live', !kindStates().includes('Icons Missing'), JSON.stringify(kindStates()));
+
+console.log('K. a step whose closing payload arrived is not shown Reading… while the run continues');
+globalThis.__stub = withStatus({ icons: false, sounds: false });
+let releaseRun;
+const midRunLabels = [];
+globalThis.__stub.extractAll = async () => {
+  emitProgress({ family: 'icons', stage: 'extract', done: 1, total: 2 });
+  await sleep();
+  midRunLabels.push(kindStates().find((k) => k.startsWith('Icons')));
+  emitProgress({ family: 'icons', stage: 'extract', done: 2, total: 2 });
+  await sleep();
+  midRunLabels.push(kindStates().find((k) => k.startsWith('Icons')));
+  await new Promise((r) => (releaseRun = r));
+  return { cs2Dir: '', steps: [{ name: 'icons', count: 2, items: [], errors: [] }] };
+};
+await maybePrompt();
+check('opens for the icon read', open());
+click(primary());
+await sleep(150); // the stub reports both icon payloads, then parks on releaseRun
+check('Icons Reading… while its items are still running', midRunLabels[0] === 'Icons Reading…', JSON.stringify(midRunLabels));
+check('Icons is not Reading… after its closing payload', midRunLabels[1] !== 'Icons Reading…', JSON.stringify(midRunLabels));
+releaseRun();
+await sleep(80);
+check('the screen stays up with the run finished (sounds still missing)', open());
+
+// Uncaught errors and rejections anywhere in the run fail it.
+if (errors.length) failures += errors.length;
 console.log(failures === 0 ? '\nALL PASS' : `\n${failures} FAILURE(S)`);
 process.exit(failures === 0 ? 0 : 1);

@@ -19,7 +19,7 @@
     errText,
     onAssetProgress,
   } from '../services.js';
-  import { extractAllAssets, assetFamilyForStep, FINISHING_LABEL } from '../assets.js';
+  import { extractAllAssets, assetFamilyForStep, FINISHING_LABEL, PROMOTE_FAMILY } from '../assets.js';
   import * as S from '../strings/index.js'; // chrome copy (strings-audit Check B)
   import Dialog from './Dialog.svelte';
   import StatusChip from './StatusChip.svelte';
@@ -41,7 +41,16 @@
   const allReady = $derived(kinds.maps && kinds.icons && kinds.sounds && kinds.weapons);
   // The kind a step label belongs to (assets.js labels → family → kind).
   const KIND_OF_FAMILY = { 'map-packs': 'maps', icons: 'icons', sounds: 'sounds', weapons: 'weapons' };
-  const readingKind = $derived(KIND_OF_FAMILY[assetFamilyForStep(step)] || '');
+  // A step whose closing payload (done reached total) has arrived is done
+  // reading: it shows its probed state, never "Reading…", until the next step
+  // or the post-promote probe says otherwise.
+  const stepClosed = $derived(
+    !!progress &&
+      progress.family === assetFamilyForStep(step) &&
+      progress.total > 0 &&
+      progress.done >= progress.total,
+  );
+  const readingKind = $derived(stepClosed ? '' : KIND_OF_FAMILY[assetFamilyForStep(step)] || '');
 
   function kindText(key) {
     if (busy && readingKind === key) return S.common.kindStateReading;
@@ -71,6 +80,10 @@
   $effect(() => {
     const off = onAssetProgress((p) => {
       if (p && p.family === assetFamilyForStep(step)) progress = p;
+      // The promote closing payload is emitted only after the staged run is
+      // live, so a probe here reads the new data, whichever surface started
+      // the run (this prompt, Settings, Replay's background extract).
+      if (p && p.family === PROMOTE_FAMILY && p.total > 0 && p.done >= p.total) refresh();
     });
     return off;
   });
@@ -133,6 +146,10 @@
           progress = null;
         },
       });
+      // The run is over: clear the step before the probe so the kinds are
+      // read as settled, not as "Reading…".
+      step = '';
+      progress = null;
       await refresh();
       // Still missing after the run: the screen stays up and says why.
       if (active) error = out.error;

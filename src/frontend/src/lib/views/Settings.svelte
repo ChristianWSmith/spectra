@@ -2,7 +2,7 @@
   import { createLoadState } from '../loadstate.svelte.js';
   import LoadBox from '../components/LoadBox.svelte';
   import * as S from '../strings/index.js';
-  import { onMount, onDestroy } from 'svelte';
+  import { onMount, onDestroy, untrack } from 'svelte';
   import SourceEditor from '../components/SourceEditor.svelte';
   import {
     getVersion,
@@ -112,7 +112,7 @@
   // mirrors it (debounced), and the kvstore copy is written debounced on change.
   // `persisted` is the last text applied or saved, so a plain mount writes nothing.
   let overrides = $state(getCachedOverrides());
-  let persisted = overrides;
+  let persisted = untrack(() => overrides);
   let overrideEditor = null;
   const overrideSaver = createOverrideSaver((e) => (error = errText(e)));
   $effect(() => {
@@ -405,11 +405,13 @@
   // closing payload can never clobber this step's numbers — worst case
   // the bar stays indeterminate, never wrong.
   // The closing payload (done reached total; the emitter never throttles
-  // it) is written after that family's last file lands on disk, so the
-  // manifests re-read here show the finished run no matter which surface
-  // started it (MapPackPrompt, Replay's background icon extract, this
-  // view). Every family that has a progress payload closes this way;
-  // weapons has none and no row here shows it.
+  // it) is the re-read signal: refreshManifests probes the map-pack status
+  // (mpStatus) and both manifests. The family closes are emitted before the
+  // staged run is promoted, so the promote family's closing payload (sent
+  // after promote, cs2extract.go promoteStaged) is the one that sees the live
+  // data; the family closes re-read too, for runs whose promote is still
+  // pending. This covers every surface that starts a run (MapPackPrompt,
+  // Replay's background icon extract, this view).
   $effect(() => {
     const off = onAssetProgress((p) => {
       if (!p) return;

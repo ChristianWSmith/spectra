@@ -160,3 +160,43 @@ func TestMissingRadarPackFailsTheRun(t *testing.T) {
 		t.Errorf("staging roots left after a run with a missing pack: %v", left)
 	}
 }
+
+// TestPromoteEmitsClosingPayloadAfterPromote pins the post-promote closing
+// payload: promoteStaged emits exactly one (1, 1) for the promote family, and
+// the live data already holds the new run when that call lands (a status probe
+// on the closing payload must see the promoted data, not the previous data).
+func TestPromoteEmitsClosingPayloadAfterPromote(t *testing.T) {
+	useTempXDG(t)
+	if err := data.EnsureDirs(); err != nil {
+		t.Fatal(err)
+	}
+	live := dirsUnder(data.RootDir())
+	seedLiveFamilies(t, live, "old")
+
+	run, err := beginStagingRun()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer run.end()
+	writeStagingTestFile(t, filepath.Join(run.staged.Maps, "de_mirage", "meta.json"), "maps new")
+	writeStagingTestFile(t, filepath.Join(run.staged.Render, "de_mirage.render"), "render new")
+	writeStagingTestFile(t, filepath.Join(run.staged.Icons, "ak47.svg"), "icons new")
+	writeStagingTestFile(t, filepath.Join(run.staged.Sounds, "ak47_01.wav"), "sounds new")
+	writeStagingTestFile(t, run.staged.Weapons, "weapons new")
+
+	var calls [][2]int
+	var liveAtClose string
+	sink := func(done, total int) {
+		calls = append(calls, [2]int{done, total})
+		liveAtClose = readStagingTestFile(t, filepath.Join(live.Maps, "de_mirage", "meta.json"))
+	}
+	if err := promoteStaged(run, sink); err != nil {
+		t.Fatalf("promoteStaged: %v", err)
+	}
+	if want := [][2]int{{1, 1}}; !slices.Equal(calls, want) {
+		t.Errorf("closing calls = %v, want %v", calls, want)
+	}
+	if liveAtClose != "maps new" {
+		t.Errorf("live map pack at the closing payload = %q, want the promoted data", liveAtClose)
+	}
+}

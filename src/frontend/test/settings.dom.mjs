@@ -1236,6 +1236,33 @@ console.log('L. CS2 data re-reads when an extraction closes, whichever surface s
   );
 }
 
+// L2. The promote closing payload (sent AFTER the staged run is live) re-reads
+//     the status: the family closes above fire before promote, so a probe on
+//     them can still see the old data. Here the live data is now complete and
+//     the promote closing payload must show it, not "none" / "nothing read yet".
+console.log('L2. the post-promote closing payload re-reads the live status (Settings shows the complete labels)');
+{
+  const cs2Panel = () =>
+    $('section.panel').find((s) => s.querySelector('h2')?.textContent.includes('CS2 data'));
+  const ddVals = () =>
+    [...(cs2Panel()?.querySelectorAll('dl.facts dd') || [])].map((d) => d.textContent.replace(/\s+/g, ' ').trim());
+  mpStatusMock = {
+    found: true, path: '/cs2', manual: false, maps: ['de_mirage'],
+    shapes: true, packs: true, icons: true, sounds: true, weapons: true,
+  };
+  iconManifestMock = { extracted: true, count: 120, icons: {}, maps: {}, note: '' };
+  soundManifestMock = { extracted: true, count: 45, note: '' };
+  fire('spectra:asset-progress', { family: 'promote', stage: 'promote', done: 1, total: 1 });
+  await sleep(40);
+  const live = ddVals();
+  check(
+    'L2: after the promote closing payload no row reads none or nothing read yet',
+    live.length === 4 && live[1] !== 'none' && live[2] !== 'nothing read yet' && live[3] !== 'nothing read yet',
+    JSON.stringify(live),
+  );
+  check('L2: the map data row shows the live pack count', live[1] === '1', JSON.stringify(live));
+}
+
 // M. CSS overrides (the Appearance panel): the Light/Dark/Small/Medium/Large
 //    buttons set the base as before and insert their rule into the override
 //    editor (a second click replaces it, never duplicates it); the

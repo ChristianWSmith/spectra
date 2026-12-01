@@ -75,7 +75,7 @@ export const FINISHING_LABEL = 'finishing';
 // PROMOTE_FAMILY is the payload family of the promote announcement
 // (cs2extract.go runCS2Extraction): it carries no items and only moves the
 // label to FINISHING_LABEL.
-const PROMOTE_FAMILY = 'promote';
+export const PROMOTE_FAMILY = 'promote';
 
 // FINISH_AFTER are the families whose closing payload is the last word before
 // a silent tail (sounds, then weapons; promote follows).

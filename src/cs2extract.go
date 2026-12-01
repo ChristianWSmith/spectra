@@ -126,10 +126,26 @@ func runCS2Extraction(cs2Dir string, progress func(family, stage string, done, t
 	if fn := sink(assetFamilyPromote, assetStagePromote); fn != nil {
 		fn(0, 0)
 	}
-	if err := run.promote(allUnits...); err != nil {
+	if err := promoteStaged(run, sink(assetFamilyPromote, assetStagePromote)); err != nil {
 		rep.PromoteError = fmt.Sprintf("extract: could not apply the new data (previous data kept): %v", err)
 	}
 	return rep
+}
+
+// promoteStaged applies every unit of the run to the live data root, then
+// emits the promote family's closing payload (1 of 1). The closing payload is
+// the frontend's "live data changed, re-read status" signal: it is emitted
+// only after promote succeeds, so a status probe made on it sees the new data.
+// A failed promote emits no closing payload (the previous data is kept).
+// sink is nil when no progress is wanted.
+func promoteStaged(run *stagingRun, sink func(done, total int)) error {
+	if err := run.promote(allUnits...); err != nil {
+		return err
+	}
+	if sink != nil {
+		sink(1, 1)
+	}
+	return nil
 }
 
 func notFoundStep(name string) extractStep {
