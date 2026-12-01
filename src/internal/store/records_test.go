@@ -90,7 +90,7 @@ func TestRecordMatchKDCountsAnyRoundCount(t *testing.T) {
 		{"ten rounds counts", 10, 6, 2, sql.NullFloat64{Float64: 3, Valid: true}},
 		{"no deaths floors the denominator at one", 12, 4, 0, sql.NullFloat64{Float64: 4, Valid: true}},
 	}
-	expr := recordRunExpr(t, s, "match_kd_gated")
+	expr := recordRunExpr(t, s, "match_kd")
 	for i, c := range cases {
 		id := saveTestMatch(t, s, fmt.Sprintf("/d/kd-%d.dem", i), fmt.Sprintf("sha-kd-%d", i), time.Date(2026, 11, 1+i, 0, 0, 0, 0, time.UTC))
 		if _, err := s.db.Exec(`INSERT INTO player_stats (match_id, steam_id) VALUES (?, 'P1')`, id); err != nil {
@@ -132,7 +132,7 @@ func TestRecordMatchKDCountsAnyRoundCount(t *testing.T) {
 		}
 		_ = rows.Close()
 		if len(got) != 1 || got[0] != c.want {
-			t.Errorf("%s: match_kd_gated = %+v, want %+v", c.name, got, c.want)
+			t.Errorf("%s: match_kd = %+v, want %+v", c.name, got, c.want)
 		}
 	}
 }

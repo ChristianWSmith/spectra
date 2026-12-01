@@ -2548,20 +2548,16 @@ INSERT OR IGNORE INTO metrics (name, title, short_name, expr, format, doc, origi
 ('match_zone_share', 'Zone share of events in match', '', 'WITH k AS (SELECT subject_key, dim, value FROM metric(''match_zone_kills'')), d AS (SELECT subject_key, dim, value FROM metric(''match_zone_deaths'')), dims AS (SELECT subject_key, dim FROM k UNION SELECT subject_key, dim FROM d), tot AS (SELECT subject_key, SUM(value) AS t FROM (SELECT subject_key, value FROM k UNION ALL SELECT subject_key, value FROM d) GROUP BY subject_key) SELECT dims.subject_key AS subject_key, dims.dim AS dim, CASE WHEN tot.t > 0 THEN 1.0 * (COALESCE(k.value, 0) + COALESCE(d.value, 0)) / tot.t END AS value FROM dims LEFT JOIN k ON k.subject_key = dims.subject_key AND k.dim = dims.dim LEFT JOIN d ON d.subject_key = dims.subject_key AND d.dim = dims.dim LEFT JOIN tot ON tot.subject_key = dims.subject_key WHERE :match_id > 0', 'percent', 'Formula: (zone kills + zone deaths) / (all kills + deaths of the player in this match) — the zone share of the player events; NULL with none; addressed per player, partitioned by zone.', 'builtin', CURRENT_TIMESTAMP);
 -- Records (DESIGN.md 5.17, owner rulings 2026-11-28). Profile scope: subject = the player
 -- (:steam_id), one value per player, ALL TIME (not windowed). Each per-match record is the
--- MAX of a stored match row through metric('...'). match_kd_gated is the match-scope K/D
+-- MAX of a stored match row through metric('...'). match_kd is the match-scope K/D
 -- for the record; no deaths floors the
 -- denominator at one (owner ruling 2026-11-28). The streak orders matches by patch (unknown patch last), then
 -- import time (COALESCE(extracted_at, imported_at)), then id. Never a played-at time.
 INSERT OR IGNORE INTO metrics (name, title, short_name, expr, format, doc, origin, created_at) VALUES
-('match_kd_gated', 'K/D', '', 'SELECT ps.steam_id AS subject_key, '''' AS dim, 1.0*COALESCE(f.kills, 0) / MAX(COALESCE(f.deaths, 0), 1) AS value FROM player_stats ps LEFT JOIN (WITH {{KILLS_CTE}}, {{KILLS_EK}} SELECT match_id, steam_id, SUM(CASE WHEN f = ''kills'' THEN n END) AS kills, SUM(CASE WHEN f = ''deaths'' THEN n END) AS deaths FROM (SELECT match_id, attacker AS steam_id, ''kills'' AS f, COUNT(*) AS n FROM ek GROUP BY match_id, attacker UNION ALL SELECT match_id, victim AS steam_id, ''deaths'' AS f, COUNT(*) AS n FROM k WHERE victim <> '''' GROUP BY match_id, victim) GROUP BY match_id, steam_id) {{PLAYER_FOLD_JOIN}} WHERE ps.match_id = :match_id AND {{HUMAN:ps.steam_id}}',
- 'float2',
- 'Formula: sum(kills) / max(sum(deaths), 1) for one match, the denominator floored at one; addressed per player; the match input of Highest K/D.',
- 'builtin', CURRENT_TIMESTAMP),
 ('career_record_most_kills', 'Most kills in a match', '', '{{CAREER_HEAD}}(SELECT MAX(value) FROM metric(''match_kills'')) AS value',
  'int',
  'Formula: max(kills) over matches — the most kills the player got in one match, all time, addressed per player (no partition); NULL with no matches.',
  'builtin', CURRENT_TIMESTAMP),
-('career_record_highest_kd', 'Highest K/D in a match', '', '{{CAREER_HEAD}}(SELECT MAX(value) FROM metric(''match_kd_gated'')) AS value',
+('career_record_highest_kd', 'Highest K/D in a match', '', '{{CAREER_HEAD}}(SELECT MAX(value) FROM metric(''match_kd'')) AS value',
  'float2',
  'Formula: max(K/D) over matches — all time, addressed per player (no partition); NULL when no match qualifies.',
  'builtin', CURRENT_TIMESTAMP),
@@ -2585,7 +2581,7 @@ INSERT OR IGNORE INTO metrics (name, title, short_name, expr, format, doc, origi
  'int',
  'Formula: the match id of the match that sets record_most_kills, ties to the earliest match (patch, then import, then id); all time, addressed per player (no partition).',
  'builtin', CURRENT_TIMESTAMP),
-('career_record_highest_kd_match', 'Match: highest K/D', '', 'WITH w AS (SELECT m.match_id AS mid FROM metric(''match_kd_gated'') AS m JOIN matches mt ON mt.id = m.match_id WHERE m.value IS NOT NULL ORDER BY m.value DESC, (mt.patch_version = 0), mt.patch_version, COALESCE(mt.extracted_at, mt.imported_at), mt.id LIMIT 1) SELECT :steam_id AS subject_key, '''' AS dim, (SELECT mid FROM w) AS value',
+('career_record_highest_kd_match', 'Match: highest K/D', '', 'WITH w AS (SELECT m.match_id AS mid FROM metric(''match_kd'') AS m JOIN matches mt ON mt.id = m.match_id WHERE m.value IS NOT NULL ORDER BY m.value DESC, (mt.patch_version = 0), mt.patch_version, COALESCE(mt.extracted_at, mt.imported_at), mt.id LIMIT 1) SELECT :steam_id AS subject_key, '''' AS dim, (SELECT mid FROM w) AS value',
  'int',
  'Formula: the match id of the match that sets record_highest_kd, ties to the earliest match (patch, then import, then id); all time, addressed per player (no partition).',
  'builtin', CURRENT_TIMESTAMP),
