@@ -48,16 +48,11 @@ const STAGE_LABELS = {
   build: 'finishing demo',
   store: 'saving',
   analyze: 'analyzing',
-  // Waiting for the shared analysis lock (a metric sweep or a recompute may hold it).
+  // Waiting for the shared analysis lock (a recompute may hold it).
   analyze_wait: 'waiting for another analysis',
   queued: 'waiting',
   load: 'reading replay data',
   raster: 'building heatmap',
-  // The metric sweep's per-metric phases (metrics.StageRemove /
-  // StageCompute — stored-metrics design §4): translated here at the
-  // display layer like every other payload stage.
-  remove: 'clearing',
-  compute: 'computing',
 };
 
 let stageText = $derived(STAGE_LABELS[stage] || stage);
@@ -104,8 +99,6 @@ const LABELS = {
   'no-data': 'no-data',
   behind: 'behind',
   disabled: 'disabled',
-  // A ready match whose metric values are still being computed.
-  calculating: 'calculating',
 };
 
 // Lifecycle state → the shared .chip palette modifier (style.css). An
@@ -125,7 +118,6 @@ const PALETTE = {
   'no-data': 'idle',
   behind: 'idle',
   disabled: 'idle',
-  calculating: 'busy',
 };
 
 let pct = $derived(progress != null ? Math.round(progress * 100) : null);

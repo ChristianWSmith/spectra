@@ -232,6 +232,13 @@ func (g *ReadGate) plan(rc *readRun, m models.MetricRow) (*unitPlan, error) {
 		touched: store.StoredTouched(gt.Touched, len(gt.Refs) > 0),
 		refs:    g.refNames(m, gt),
 	}
+	// A row whose stored touched set is empty (a plugin upsert clears it) reads
+	// behind forever; store the gate's set the way SweepUnits does.
+	if len(m.Touched) == 0 {
+		if err := g.st.SetMetricTouched(m.ID, p.touched); err != nil {
+			return nil, err
+		}
+	}
 	rc.plans[m.ID] = p
 	return p, nil
 }

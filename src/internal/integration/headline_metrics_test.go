@@ -19,7 +19,7 @@ import (
 	"testing"
 
 	"github.com/ChristianWSmith/spectra/internal/analytics"
-	"github.com/ChristianWSmith/spectra/internal/metrics"
+	"github.com/ChristianWSmith/spectra/internal/metrics/eagertest"
 	"github.com/ChristianWSmith/spectra/internal/store"
 )
 
@@ -90,8 +90,8 @@ func TestGoldenHeadlineMatchesStoredMetrics(t *testing.T) {
 	if err := analytics.Compute(st, id, analytics.ConfigFrom(seeded, 0)); err != nil {
 		t.Fatalf("analytics.Compute: %v", err)
 	}
-	if _, err := metrics.Sweep(context.Background(), st, nil, nil); err != nil {
-		t.Fatalf("metrics.Sweep: %v", err)
+	if err := eagertest.All(context.Background(), st); err != nil {
+		t.Fatalf("eagertest.All: %v", err)
 	}
 
 	// The stored headline metrics, by name → definition id.

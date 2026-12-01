@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/ChristianWSmith/spectra/internal/metrics"
+	"github.com/ChristianWSmith/spectra/internal/metrics/eagertest"
 	"github.com/ChristianWSmith/spectra/internal/models"
 	"github.com/ChristianWSmith/spectra/internal/store"
 )
@@ -64,13 +65,7 @@ func TestRawMetricSavesWithTouchedAndRuns(t *testing.T) {
 	if want := []string{"players"}; !reflect.DeepEqual(got.Touched, want) {
 		t.Fatalf("touched = %v, want %v", got.Touched, want)
 	}
-	res, err := metrics.Sweep(t.Context(), f.st, nil, nil)
-	if err != nil {
-		t.Fatalf("Sweep: %v", err)
-	}
-	if msg, failed := res.Failed[saved.ID]; failed {
-		t.Fatalf("raw metric failed: %s", msg)
-	}
+	eagerCompute(t, f.st)
 	rows := rawStored(t, f.st, saved.ID)
 	if len(rows) == 0 {
 		t.Fatal("raw metric stored no rows")
@@ -113,13 +108,9 @@ func TestRawMetricRefusalWritesNothing(t *testing.T) {
 func TestRawMissingReservedColumnFails(t *testing.T) {
 	f := newSeededFixture(t)
 	m := f.save(t, models.MetricRow{Name: "raw_no_value", Expr: "SELECT steam_id AS subject_key, '' AS dim, COUNT(*) AS n FROM players"})
-	res, err := metrics.Sweep(t.Context(), f.st, nil, nil)
-	if err != nil {
-		t.Fatalf("Sweep: %v", err)
-	}
-	msg, failed := res.Failed[m.ID]
-	if !failed || !strings.Contains(msg, "missing: value") {
-		t.Fatalf("failure = %q (failed %v); want the missing-column message", msg, failed)
+	err := eagertest.All(t.Context(), f.st)
+	if err == nil || !strings.Contains(err.Error(), "missing: value") {
+		t.Fatalf("eager compute error = %v; want the missing-column message", err)
 	}
 	if rows := rawStored(t, f.st, m.ID); len(rows) != 0 {
 		t.Fatalf("failed metric kept %d rows", len(rows))

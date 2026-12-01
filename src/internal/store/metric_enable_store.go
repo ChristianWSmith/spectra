@@ -8,7 +8,7 @@ import (
 )
 
 // SetMetricEnabled turns one metric on or off. Disabling is a soft delete: the row, its stored
-// values and its edges stay, and the sweep and the coverage read never compute a disabled metric.
+// values and its edges stay, and the read gate and the coverage read never compute a disabled metric.
 // A metric can be disabled only where a delete would be allowed, with one difference: a disabled
 // metric that reads it does not block, since it is not computed either. Components always block.
 // It can be enabled only when every metric it reads is enabled. A refusal writes nothing.
@@ -64,6 +64,13 @@ func (s *Store) SetMetricEnabled(id int64, enabled bool) error {
 	}
 	if _, err := tx.Exec(`UPDATE metrics SET enabled = ? WHERE id = ?`, on, id); err != nil {
 		return fmt.Errorf("couldn't change the metric: %w", err)
+	}
+	// Enabling marks the metric and its dependents behind, so the next read
+	// recomputes whatever changed while it was off (no compute happens here).
+	if enabled {
+		if err := bumpMetricAndDependents(tx, id); err != nil {
+			return err
+		}
 	}
 	return tx.Commit()
 }

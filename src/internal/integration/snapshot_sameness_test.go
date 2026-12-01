@@ -25,7 +25,7 @@ import (
 	"sort"
 	"testing"
 
-	"github.com/ChristianWSmith/spectra/internal/metrics"
+	"github.com/ChristianWSmith/spectra/internal/metrics/eagertest"
 	"github.com/ChristianWSmith/spectra/internal/store"
 )
 
@@ -137,7 +137,7 @@ func TestSnapshotMetricSameness(t *testing.T) {
 	sameRefreshBuiltins(t, dir, dst)
 
 	// Mark every stored value behind (bump every metric's version),
-	// then recompute them all through the sweep.
+	// then recompute them all through the eager reference.
 	raw, err := sql.Open("sqlite", dst+"?_pragma=busy_timeout(5000)")
 	if err != nil {
 		t.Fatalf("open copy: %v", err)
@@ -155,15 +155,11 @@ func TestSnapshotMetricSameness(t *testing.T) {
 	if err != nil {
 		t.Fatalf("store.Open copy: %v", err)
 	}
-	res, err := metrics.Sweep(context.Background(), st, nil, nil)
-	if err != nil {
+	// The eager reference (sweep-era full compute, test-only): a metric that
+	// fails to compute fails here, so its rows cannot silently differ below.
+	if err := eagertest.All(context.Background(), st); err != nil {
 		_ = st.Close()
-		t.Fatalf("metrics.Sweep: %v", err)
-	}
-	// A metric that failed to compute is a difference too: its rows may be gone or
-	// stale, and the comparison below would not say which.
-	for id, reason := range res.Failed {
-		t.Errorf("metric %d failed to compute: %s", id, reason)
+		t.Fatalf("eagertest.All: %v", err)
 	}
 	_ = st.CloseRO()
 	_ = st.Close()

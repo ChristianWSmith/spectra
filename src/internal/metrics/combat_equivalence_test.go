@@ -425,8 +425,8 @@ func TestCombatSeedActorPairAndRosterEquivalence(t *testing.T) {
 // after one Sweep on a fixture both read fresh, not behind.
 func TestCombatSeedsSweepFresh(t *testing.T) {
 	st, _ := characterizationFixture(t)
-	if _, err := Sweep(context.Background(), st, nil, nil); err != nil {
-		t.Fatalf("Sweep: %v", err)
+	if err := eagerAll(context.Background(), st); err != nil {
+		t.Fatalf("eagerAll: %v", err)
 	}
 	cfg, err := st.GetConfig()
 	if err != nil {

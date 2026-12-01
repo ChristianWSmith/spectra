@@ -93,10 +93,8 @@ var metricValueFreshCond = `v.metric_version >= m.version AND (v.rule_version >=
 // cascade bump already moves every transitive dependent's own version
 // (SaveMetricWithDeps), and input-regeneration deletes clear the
 // DEPENDENT's rows too (childTables / RebuildCareer clear by key, all
-// metrics), so the chain is covered by the two clauses above. The sweep
-// additionally takes the forward closure of this set (metrics.Sweep) —
-// an upstream behind forces its dependents into the work list even when
-// their own stamps still look live.
+// metrics), so the chain is covered by the two clauses above. The read gate takes the forward closure of a unit it computes: an
+// upstream behind is recomputed before any dependent that reads it.
 // profileMetricIDsJSON is the JSON array of the ids of every metric whose
 // scope derives to profile (its expr reads :steam_id). The coverage query
 // tests membership through json_each, so the scope is never a column.
@@ -513,46 +511,6 @@ func (s *Store) ClearMetricUnits(metricID int64, scopes []RawScope) error {
 	}
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("couldn't clear the metric values: %w", err)
-	}
-	return nil
-}
-
-// InsertMetricValues is the compute pass's PHASE 2 (design §4): the
-// whole fresh set for ONE metric, stamped with both current versions +
-// computed_at, written in ONE transaction. That commit is THE commit
-// marker: a committed insert is fresh, anything else is not-fresh —
-// a failure mid-insert rolls the transaction back (no half-written
-// metric; absent → behind → the next sweep re-runs it), so the table is
-// strictly fresh-or-nothing at rest.
-//
-// The store is the ONE write chokepoint for both phase writers. There is no
-// subject column to check a match-grain rule against (ruling 51),
-// so the writer stores whatever rows the statement returns.
-func (s *Store) InsertMetricValues(metricID int64, metricVersion, ruleVersion int, rows []MetricValueRow) error {
-	if len(rows) == 0 {
-		return nil // nothing to commit — the metric simply has no rows (absent → behind)
-	}
-	tx, err := s.db.Begin()
-	if err != nil {
-		return fmt.Errorf("couldn't save the metric values: %w", err)
-	}
-	defer func() { _ = tx.Rollback() }()
-	stmt, err := tx.Prepare(
-		`INSERT INTO metric_values (metric_id, match_id, subject_key, dim, value, value_key, metric_version, rule_version, computed_at)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-	)
-	if err != nil {
-		return fmt.Errorf("couldn't save the metric values: %w", err)
-	}
-	defer stmt.Close()
-	now := time.Now()
-	for _, r := range rows {
-		if _, err := stmt.Exec(metricID, r.MatchID, scrub(r.SubjectKey), scrub(r.Dim), r.Value, scrub(r.ValueKey), metricVersion, ruleVersion, now); err != nil {
-			return fmt.Errorf("couldn't save the metric values: %w", err)
-		}
-	}
-	if err := tx.Commit(); err != nil {
-		return fmt.Errorf("couldn't save the metric values: %w", err)
 	}
 	return nil
 }

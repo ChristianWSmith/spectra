@@ -24,9 +24,7 @@ func TestMetricRefReadsStoredValueForBoundMatch(t *testing.T) {
 		Name: "ref_reader_a",
 		Expr: "SELECT subject_key, dim, value + 1000 AS value FROM metric('ref_source_a') WHERE :match_id > 0",
 	})
-	if _, err := metrics.Sweep(t.Context(), f.st, nil, nil); err != nil {
-		t.Fatalf("Sweep: %v", err)
-	}
+	eagerCompute(t, f.st)
 	xRows, yRows := rawStored(t, f.st, x.ID), rawStored(t, f.st, y.ID)
 	if len(yRows) == 0 || len(yRows) != len(xRows) {
 		t.Fatalf("reader rows = %d, source rows = %d; want equal and non-zero", len(yRows), len(xRows))

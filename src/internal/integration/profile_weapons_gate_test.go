@@ -53,7 +53,7 @@ import (
 	"testing"
 
 	"github.com/ChristianWSmith/spectra/internal/analytics"
-	"github.com/ChristianWSmith/spectra/internal/metrics"
+	"github.com/ChristianWSmith/spectra/internal/metrics/eagertest"
 	"github.com/ChristianWSmith/spectra/internal/models"
 	"github.com/ChristianWSmith/spectra/internal/store"
 )
@@ -187,8 +187,8 @@ func TestGoldenProfileWeaponsGate(t *testing.T) {
 	}
 	// The oracle reads the stored per-weapon kill metric (raw_kills_by_weapon):
 	// the production sweep stores it for the imported match.
-	if _, err := metrics.Sweep(context.Background(), st, nil, nil); err != nil {
-		t.Fatalf("metrics.Sweep: %v", err)
+	if err := eagertest.All(context.Background(), st); err != nil {
+		t.Fatalf("eagertest.All: %v", err)
 	}
 
 	refs, err := st.GetPlayerRefs(id)
@@ -201,7 +201,7 @@ func TestGoldenProfileWeaponsGate(t *testing.T) {
 	// why, plus the HP-cap question for damage.
 	census := runWeaponCensus(t, st, id)
 	// Ruling 48: the weapon seeds are per-player and read stored per-match values.
-	if _, err := metrics.Sweep(t.Context(), st, nil, nil); err != nil {
+	if err := eagertest.All(t.Context(), st); err != nil {
 		t.Fatalf("sweep: %v", err)
 	}
 

@@ -231,14 +231,10 @@ func main() {
 	computeLock := &sync.Mutex{}
 	b := budget.New(parallelWorkPref(kvs))
 
-	// Metric compute pass (stored-metrics design §4): constructed BEFORE
-	// the importer and AnalyticsService so their hooks can reach it —
-	// ONE shared compute lock + ONE shared budget token pool beside
-	// AnalyticsService's (token → lock, never reversed), the
-	// AfterAnalyze import-body hook, the RecomputeAll-completion
-	// trigger, and the deferred startup sweep below.
+	// Metric service: values are computed by the read gate when a read asks
+	// for them (LAZY-METRICS-PLAN.md), so nothing here starts a background
+	// pass. The import and the rules-save paths only mark values behind.
 	metricsSvc := &MetricsService{st: st, app: app}
-	metricsSvc.useSweeps(b, computeLock)
 
 	// Profile pictures (internal/avatars): fetched in the background after
 	// an import's analyze pass, one request at a time. Closed after the
@@ -252,16 +248,11 @@ func main() {
 		Emit: func(name string, payload any) {
 			app.Event.Emit(name, payload)
 		},
-		ParserVersion: extract.ParserVersion,
-		CopyEnabled:   copyOnImportPref(kvs),
-		Concurrency:   b.Size,
-		ComputeLock:   computeLock,
-		Budget:        b,
-		// The post-import sweep is REQUESTED here, never awaited (see
-		// Options.AfterAnalyze and scheduleSweep): imports coalesce into
-		// one running sweep plus one follow-up. A metric failure never
-		// fails the job.
-		AfterAnalyze:   metricsSvc.sweepForJob,
+		ParserVersion:  extract.ParserVersion,
+		CopyEnabled:    copyOnImportPref(kvs),
+		Concurrency:    b.Size,
+		ComputeLock:    computeLock,
+		Budget:         b,
 		AfterImport:    avatarSvc.Enqueue,
 		WindowOccluder: windowOccluderFor(),
 		MapZones:       mapZonesFor(),
@@ -283,13 +274,13 @@ func main() {
 	app.RegisterService(application.NewService(&LibraryService{st: st, imp: imp, sc: sc, kvs: kvs, app: app, budget: b}))
 	app.RegisterService(application.NewService(&MatchService{st: st, imp: imp}))
 	app.RegisterService(application.NewService(&ReplayService{st: st, app: app}))
-	app.RegisterService(application.NewService(&AnalyticsService{st: st, app: app, computeLock: computeLock, budget: b, afterRecompute: metricsSvc.scheduleSweep}))
+	app.RegisterService(application.NewService(&AnalyticsService{st: st, app: app, computeLock: computeLock, budget: b}))
 	app.RegisterService(application.NewService(&ProfileService{st: st, app: app}))
 	app.RegisterService(application.NewService(&VoiceService{st: st, app: app}))
 	app.RegisterService(application.NewService(metricsSvc))
 	app.RegisterService(application.NewService(&QueryService{st: st, app: app}))
 	app.RegisterService(application.NewService(&ComponentService{st: st}))
-	app.RegisterService(application.NewService(&PlatformService{st: st, app: app, afterPluginOp: metricsSvc.scheduleSweep}))
+	app.RegisterService(application.NewService(&PlatformService{st: st, app: app}))
 	app.RegisterService(application.NewService(&MapPackService{kvs: kvs, app: app, budget: b, skipFirstRunPrompt: opts.skipFirstRunPrompt}))
 	app.RegisterService(application.NewService(&IconService{kvs: kvs, app: app, budget: b}))
 	app.RegisterService(application.NewService(&SoundService{kvs: kvs, app: app, budget: b}))
@@ -325,14 +316,6 @@ func main() {
 	// AppService.CheckForUpdateNow.
 
 	svc.maybeCheckForUpdates()
-
-	// Startup sweep (stored-metrics design §4's trigger list): ONE
-	// deferred pass that self-heals every crash window (a bump before
-	// phase 1, an interrupted phase 2, a cancelled import-body run) and
-	// fills never-computed values. Goroutine + background scheduling, so
-	// boot never waits on it; it takes its budget token and the compute
-	// lock exactly like any other background run.
-	go metricsSvc.scheduleSweep()
 
 	if err := app.Run(); err != nil {
 		log.Fatal(err)
@@ -395,12 +378,8 @@ func runImport(path string) {
 	}
 
 	b := budget.New(parallelWorkPref(kvs))
-	// Headless import runs the same post-analyze metric pass as the GUI
-	// (design §4 — the pass runs in the job body): no app handle, so the
-	// sweep emits no events, and a nil compute lock means a private slot
-	// (this process is the only compute in it).
-	metricsSvc := &MetricsService{st: st}
-	metricsSvc.useSweeps(b, nil)
+	// Headless import stores the match and marks it ready; no metric value
+	// is computed (the read gate computes values on the first read).
 	imp := library.New(library.Options{
 		Store:          st,
 		Parse:          extract.Parse,
@@ -408,7 +387,6 @@ func runImport(path string) {
 		CopyEnabled:    copyOnImportPref(kvs),
 		Concurrency:    b.Size,
 		Budget:         b,
-		AfterAnalyze:   metricsSvc.sweepForJob,
 		WindowOccluder: windowOccluderFor(),
 		MapZones:       mapZonesFor(),
 		WeaponFacts:    weaponFactsFor(),
@@ -437,9 +415,6 @@ func runImport(path string) {
 		}
 		switch job.Status {
 		case models.JobDone:
-			// The import job returns once its metric sweep is requested;
-			// the process must outlive that sweep or it is lost.
-			metricsSvc.waitSweepsIdle()
 			fmt.Printf("import ok: match %d (%s)\n", job.MatchID, path)
 			return
 		case models.JobFailed, models.JobCancelled:

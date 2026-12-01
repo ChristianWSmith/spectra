@@ -48,9 +48,7 @@ func TestMatchStateIsPerMatch(t *testing.T) {
 		Name: "match_state_per_match",
 		Expr: "SELECT steam_id AS subject_key, '' AS dim, :match_id AS value FROM players WHERE match_id = :match_id AND is_bot = 0",
 	})
-	if _, err := f.svc.runSweep(t.Context(), nil); err != nil {
-		t.Fatalf("sweep: %v", err)
-	}
+	eagerCompute(t, f.st)
 	ids := readyMatchIDs(t, f.st)
 	if len(ids) < 2 {
 		t.Fatalf("need two ready matches, have %v", ids)
@@ -87,9 +85,7 @@ func TestPlayerStateIsPerPlayer(t *testing.T) {
 		Expr:  "SELECT :steam_id AS subject_key, '' AS dim, COUNT(*) AS value FROM players WHERE steam_id = :steam_id AND is_bot = 0",
 		Scope: "profile",
 	})
-	if _, err := f.svc.runSweep(t.Context(), nil); err != nil {
-		t.Fatalf("sweep: %v", err)
-	}
+	eagerCompute(t, f.st)
 	res, err := f.st.RunReadOnly(`SELECT DISTINCT steam_id FROM players WHERE is_bot = 0 ORDER BY steam_id`, nil, 100, 5000)
 	if err != nil {
 		t.Fatalf("humans: %v", err)

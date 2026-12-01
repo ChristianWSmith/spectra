@@ -45,9 +45,7 @@ func saveImportedMatch(t *testing.T, f *depsFixture, sha string) {
 // Any metric it does mark is listed, so the over-invalidation is visible.
 func TestImportLeavesFirstMatchFresh(t *testing.T) {
 	f := newSeededFixture(t)
-	if _, err := f.svc.runSweep(t.Context(), nil); err != nil {
-		t.Fatalf("sweep: %v", err)
-	}
+	eagerCompute(t, f.st)
 	first := readyMatchIDs(t, f.st)[0]
 	before := map[int64]MetricComputeState{}
 	for _, s := range scopedStatesOf(t, f.svc, "match", strconv.FormatInt(first, 10)) {
@@ -62,9 +60,7 @@ func TestImportLeavesFirstMatchFresh(t *testing.T) {
 			t.Errorf("right after the import (no sweep): metric %d is %q for the first match", s.MetricID, s.State)
 		}
 	}
-	if _, err := f.svc.runSweep(t.Context(), nil); err != nil {
-		t.Fatalf("sweep after import: %v", err)
-	}
+	eagerCompute(t, f.st)
 
 	metricsByID := map[int64]string{}
 	list, err := f.st.ListMetrics()
@@ -105,45 +101,4 @@ func scopedStatesOf(t *testing.T, svc *MetricsService, scope, id string) []Metri
 		t.Fatalf("GetMetricStates(%s, %s): %v", scope, id, err)
 	}
 	return states
-}
-
-// TestRunningSweepDoesNotMarkFreshMatchProcessing: while a sweep is running for
-// another match, a metric that is fresh for this match still reads fresh. The
-// in-flight mark is per metric, but the match-scope read must only show
-// "processing" for a unit the sweep is actually recomputing.
-func TestRunningSweepDoesNotMarkFreshMatchProcessing(t *testing.T) {
-	f := newSeededFixture(t)
-	if _, err := f.svc.runSweep(t.Context(), nil); err != nil {
-		t.Fatalf("sweep: %v", err)
-	}
-	first := readyMatchIDs(t, f.st)[0]
-	saveImportedMatch(t, f, "sha-running-sweep")
-
-	ids := []int64{}
-	for _, s := range scopedStatesOf(t, f.svc, "match", strconv.FormatInt(first, 10)) {
-		ids = append(ids, s.MetricID)
-	}
-	f.svc.mu.Lock()
-	if f.svc.inflight == nil {
-		f.svc.inflight = map[int64]bool{}
-	}
-	for _, id := range ids {
-		f.svc.inflight[id] = true
-	}
-	f.svc.mu.Unlock()
-	defer func() {
-		f.svc.mu.Lock()
-		f.svc.inflight = nil
-		f.svc.mu.Unlock()
-	}()
-
-	matchScoped := matchScopedMetricIDs(t, f.st)
-	for _, s := range scopedStatesOf(t, f.svc, "match", strconv.FormatInt(first, 10)) {
-		if !matchScoped[s.MetricID] {
-			continue
-		}
-		if s.State == MetricStateProcessing {
-			t.Errorf("first match (fresh) reads processing for metric %d while another match is being computed", s.MetricID)
-		}
-	}
 }

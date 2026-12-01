@@ -32,10 +32,10 @@ func unitValues(t *testing.T, st *store.Store, matchID, metricID int64) []models
 	return vals
 }
 
-// TestImportingMatchLeavesOtherMatchesFresh (test (a) and (b)): a sweep that
+// TestImportingMatchLeavesOtherMatchesFresh (test (a) and (b)): a read that
 // computes a newly imported match C leaves matches A and B's match-scope values
-// fresh and unchanged, both while the sweep runs and after it, and deletes none
-// of their rows.
+// fresh and unchanged, both before that read and after it, and deletes none of
+// their rows. Lazy: nothing computes C until something reads it.
 func TestImportingMatchLeavesOtherMatchesFresh(t *testing.T) {
 	st := combatStore(t)
 	expr := "SELECT steam_id AS subject_key, '' AS dim, COUNT(*) AS value FROM players WHERE match_id = :match_id GROUP BY steam_id"
@@ -52,8 +52,8 @@ func TestImportingMatchLeavesOtherMatchesFresh(t *testing.T) {
 	}
 	a := saveCombatMatch(t, st, "unit-sweep-a", unitMatch(2))
 	b := saveCombatMatch(t, st, "unit-sweep-b", unitMatch(2))
-	if _, err := Sweep(context.Background(), st, nil, nil); err != nil {
-		t.Fatalf("Sweep (A, B): %v", err)
+	if err := eagerAll(context.Background(), st); err != nil {
+		t.Fatalf("eagerAll (A, B): %v", err)
 	}
 	beforeA := unitValues(t, st, a, m.ID)
 	beforeB := unitValues(t, st, b, m.ID)
@@ -72,26 +72,21 @@ func TestImportingMatchLeavesOtherMatchesFresh(t *testing.T) {
 			t.Errorf("%s: match B's values changed: %v, want %v", when, got, beforeB)
 		}
 	}
-	res, err := Sweep(context.Background(), st, func(SweepProgress) { check("during the sweep") }, nil)
-	if err != nil {
-		t.Fatalf("Sweep (C): %v", err)
-	}
-	if len(res.Failed) != 0 {
-		t.Fatalf("sweep failures: %v", res.Failed)
-	}
-	check("after the sweep")
+	InstallReadGate(st)
+	check("before the read of C")
 	if got := unitValues(t, st, c, m.ID); len(got) != 3 {
 		t.Errorf("C's fresh rows = %d, want 3", len(got))
 	}
+	check("after the read of C")
 	cfg, err := st.GetConfig()
 	if err != nil {
 		t.Fatalf("GetConfig: %v", err)
 	}
-	// A's and B's run records were never reset by C's sweep.
+	// A's and B's run records were never reset by C's read.
 	for _, id := range []int64{a, b} {
 		ok, err := st.UnitFresh(m.ID, m.Version, g.Touched, cfg.RuleVersion, store.RawScope{MatchID: id})
 		if err != nil || !ok {
-			t.Errorf("match %d run record reset by C's sweep: %v, %v", id, ok, err)
+			t.Errorf("match %d run record reset by C's read: %v, %v", id, ok, err)
 		}
 	}
 	cov, err := st.MetricCoverage(cfg.RuleVersion)
@@ -100,7 +95,7 @@ func TestImportingMatchLeavesOtherMatchesFresh(t *testing.T) {
 	}
 	for _, c0 := range cov {
 		if c0.MetricID == m.ID && (c0.Behind || len(c0.BehindMatches) != 0) {
-			t.Errorf("metric behind after the sweep: %+v", c0)
+			t.Errorf("metric behind after the read of C: %+v", c0)
 		}
 	}
 }

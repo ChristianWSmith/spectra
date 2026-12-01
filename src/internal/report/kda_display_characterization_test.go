@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ChristianWSmith/spectra/internal/metrics"
+	"github.com/ChristianWSmith/spectra/internal/metrics/eagertest"
 	"github.com/ChristianWSmith/spectra/internal/store"
 )
 
@@ -31,8 +31,8 @@ func TestKDAZeroDeathDisplay(t *testing.T) {
 	id := seedMatch(t, st)
 
 	// The production compute pass — the values a real sweep stores.
-	if _, err := metrics.Sweep(context.Background(), st, nil, nil); err != nil {
-		t.Fatalf("Sweep: %v", err)
+	if err := eagertest.All(context.Background(), st); err != nil {
+		t.Fatalf("eagertest.All: %v", err)
 	}
 
 	// Stored kda value for the zero-death subject, straight from the

@@ -399,10 +399,6 @@
         // table — it refreshes on mount, the Refresh button and match
         // deletion only.
       }),
-      // The metric sweep runs AFTER the import job has landed (afterAnalyze schedules it in the
-      // background), so the job's library-changed refresh shows the match before its metrics are
-      // computed. Its completion is the only signal that clears the row's calculating chip.
-      onEvent('spectra:metric-done', () => refreshList()),
       // Drop only reaches JS when the pointer is over an element with
       // data-file-drop-target (the drop zone below).
       onFilesDropped((data) => {
@@ -1245,10 +1241,6 @@
                   />
                 {:else if m.status === 'failed'}
                   <StatusChip status="failed" title={m.error || S.library.importFailed} />
-                {:else if m.metricsPending}
-                  <!-- Imported and ready, but its metric values are still being
-                       computed (the sweep is behind for this match). -->
-                  <StatusChip status="calculating" title={S.library.calculatingMetrics} />
                 {:else}
                   <StatusChip status="ready" />
                 {/if}

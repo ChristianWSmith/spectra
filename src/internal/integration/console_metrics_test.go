@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/ChristianWSmith/spectra/internal/metrics"
+	"github.com/ChristianWSmith/spectra/internal/metrics/eagertest"
 	"github.com/ChristianWSmith/spectra/internal/query"
 	"github.com/ChristianWSmith/spectra/internal/store"
 )
@@ -59,7 +60,7 @@ func TestBuiltinMetricsPreview(t *testing.T) {
 	st := openSeededLibrary(t)
 	// Ruling 48: a career or metric() statement reads stored per-match values,
 	// so the sweep runs first (the production order: per-match, then career).
-	if _, err := metrics.Sweep(t.Context(), st, nil, nil); err != nil {
+	if err := eagertest.All(t.Context(), st); err != nil {
 		t.Fatalf("sweep: %v", err)
 	}
 	// group_by is gone from the DDL (stored-metrics W1) and the groupBy
@@ -73,8 +74,8 @@ func TestBuiltinMetricsPreview(t *testing.T) {
 	if err != nil {
 		t.Fatalf("list builtins: %v", err)
 	}
-	if len(res.Rows) != 366 {
-		t.Fatalf("builtins = %d, want 366 (366 = 351 + the 15 phase 4 steps 7-8 style and utility cells; 351 = 347 + the 4 phase 4 steps 5-6 profile delta metrics; the pin read 344 while main 76e6d065 holds 347, so it was stale before this change; 349 less career_mvps, career_map_wins, match_suicides, team_adr, raw_round_duration_s, removed 2026-12-01; was: (+ career_opponent_win_with and career_opponent_win_without, 2026-12-01; 347 at main; + match_weapon_head_accuracy, 2026-12-01; 346 before it; 345 at main with team_util_nades and career_avg_flash_assists, 2026-12-01; 344 before them; + the 3 career clutch averages and 3 match clutch sums, 2026-12-01; career_zone_kd and career_zone_share, 2026-11-30; match_kd_gated retired 2026-11-30; 337 was 336 plus match_kd_gated; clutch_win_rate merged into match_clutch_win_rate 2026-11-30; 338 was 337 plus xvy, restored 2026-11-30 as the XvY family name; 337 was 336 plus match_counter_strafe_rate 2026-11-30; 336 was 333 plus the 3 team buy-class seeds 2026-11-30; 333 was 358 less the 25 rows retired 2026-11-30; 358 was 348 + the 10 seeds of 2026-11-30: 9 profile and match_trade_involvement_per_round; 342 + the 5 career trade rows and match_trade_mate_deaths, 2026-11-30; career_team_flash_rate the pin read 331 at HEAD while 337 were seeded; 331 = 328 + the three team buy-class win rates, 2026-11-30; the pin was 325 while 326 were seeded; 325 + the 2 per-weapon match aim seeds, 2026-11-29; 323 + the 1 teammate_matches profile seed, 2026-11-29; 320 + the 2 buy-class seeds, 2026-11-29; 315 + the 5 record match companions, 2026-11-29; 311 + the 4 match zone seeds, 2026-11-29; 310 + career_adr_spread_share, 2026-11-29; 302 + the 8 match aim seeds, 2026-11-29; 296 + the 6 match round score, kill difference and buy-class seeds, 2026-11-29; 290 + the 6 duels and opening split seeds, 2026-11-29; 282 + the 8 P3 style seeds, 2026-11-29; 262 + the 20 utility career seeds, 2026-11-29; 255 + the 7 openings and clutch losses seeds; 248 + the 7 match weapon and duel seeds; 235 + the 13 utility seeds; 234 + profile_window_mean_20)", len(res.Rows))
+	if len(res.Rows) != 371 {
+		t.Fatalf("builtins = %d, want 371 (371 = 366 + the 5 phase 4 step 9 P1 set-form cells profile_kpr_delta, profile_dpr_delta, profile_kd_delta, profile_adr_delta and profile_clutch_win_delta; 366 = 351 + the 15 phase 4 steps 7-8 style and utility cells; 351 = 347 + the 4 phase 4 steps 5-6 profile delta metrics; the pin read 344 while main 76e6d065 holds 347, so it was stale before this change; 349 less career_mvps, career_map_wins, match_suicides, team_adr, raw_round_duration_s, removed 2026-12-01; was: (+ career_opponent_win_with and career_opponent_win_without, 2026-12-01; 347 at main; + match_weapon_head_accuracy, 2026-12-01; 346 before it; 345 at main with team_util_nades and career_avg_flash_assists, 2026-12-01; 344 before them; + the 3 career clutch averages and 3 match clutch sums, 2026-12-01; career_zone_kd and career_zone_share, 2026-11-30; match_kd_gated retired 2026-11-30; 337 was 336 plus match_kd_gated; clutch_win_rate merged into match_clutch_win_rate 2026-11-30; 338 was 337 plus xvy, restored 2026-11-30 as the XvY family name; 337 was 336 plus match_counter_strafe_rate 2026-11-30; 336 was 333 plus the 3 team buy-class seeds 2026-11-30; 333 was 358 less the 25 rows retired 2026-11-30; 358 was 348 + the 10 seeds of 2026-11-30: 9 profile and match_trade_involvement_per_round; 342 + the 5 career trade rows and match_trade_mate_deaths, 2026-11-30; career_team_flash_rate the pin read 331 at HEAD while 337 were seeded; 331 = 328 + the three team buy-class win rates, 2026-11-30; the pin was 325 while 326 were seeded; 325 + the 2 per-weapon match aim seeds, 2026-11-29; 323 + the 1 teammate_matches profile seed, 2026-11-29; 320 + the 2 buy-class seeds, 2026-11-29; 315 + the 5 record match companions, 2026-11-29; 311 + the 4 match zone seeds, 2026-11-29; 310 + career_adr_spread_share, 2026-11-29; 302 + the 8 match aim seeds, 2026-11-29; 296 + the 6 match round score, kill difference and buy-class seeds, 2026-11-29; 290 + the 6 duels and opening split seeds, 2026-11-29; 282 + the 8 P3 style seeds, 2026-11-29; 262 + the 20 utility career seeds, 2026-11-29; 255 + the 7 openings and clutch losses seeds; 248 + the 7 match weapon and duel seeds; 235 + the 13 utility seeds; 234 + profile_window_mean_20)", len(res.Rows))
 	}
 	scopes := map[string]int{}
 	// A seed over an EMPTY primary or an empty corpus table honestly

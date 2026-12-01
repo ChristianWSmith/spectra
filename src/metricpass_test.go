@@ -4,11 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 
-	"github.com/ChristianWSmith/spectra/internal/budget"
 	"github.com/ChristianWSmith/spectra/internal/metrics"
 	"github.com/ChristianWSmith/spectra/internal/models"
 	"github.com/ChristianWSmith/spectra/internal/store"
@@ -103,9 +101,7 @@ func TestBehindPredicateCycle(t *testing.T) {
 	}
 
 	// Compute → fresh (predicate AND rows AND state agree).
-	if _, err := f.svc.runSweep(t.Context(), nil); err != nil {
-		t.Fatalf("sweep: %v", err)
-	}
+	eagerCompute(t, f.st)
 	if behind, fresh := coverageOf(t, f.st, m.ID); behind || fresh == 0 {
 		t.Fatalf("after sweep coverage = (behind=%v, fresh=%d), want (false, >0)", behind, fresh)
 	}
@@ -143,9 +139,7 @@ func TestBehindPredicateCycle(t *testing.T) {
 	}
 
 	// Recompute (a no-op for a fresh metric's rows) keeps the state fresh.
-	if _, err := f.svc.runSweep(t.Context(), nil); err != nil {
-		t.Fatalf("second sweep: %v", err)
-	}
+	eagerCompute(t, f.st)
 	if behind, _ := coverageOf(t, f.st, m.ID); behind {
 		t.Error("still behind after the recompute")
 	}
@@ -166,53 +160,26 @@ func TestGetMetricComputeStateVocabulary(t *testing.T) {
 		t.Errorf("behind situation: state = %q, want %q", s.State, MetricStateBehind)
 	}
 
-	// 2. processing — a live sweep holds the metric in flight (the
-	// progress hook parks INSIDE the run at THIS metric's phase-1 start,
-	// so the state read happens mid-sweep on this exact metric — the
-	// in-flight mark lands before the hook runs).
-	started := make(chan struct{})
-	release := make(chan struct{})
-	var once sync.Once
-	go func() {
-		_, _ = f.svc.runSweep(t.Context(), func(p metrics.SweepProgress) {
-			if p.MetricID == behindM.ID && p.Stage == metrics.StageRemove {
-				once.Do(func() {
-					close(started)
-					<-release
-				})
-			}
-		})
-	}()
-	<-started
-	if s := stateOf(t, f.svc, behindM.ID); s.State != MetricStateProcessing {
-		t.Errorf("in-flight state = %q, want %q", s.State, MetricStateProcessing)
+	// 2. fresh — the read computes the unit (no eager pass is needed).
+	metrics.InstallReadGate(f.st)
+	for _, id := range readyMatchIDs(t, f.st) {
+		if _, err := f.st.GetMetricValuesForMatch(id, []int64{behindM.ID}); err != nil {
+			t.Fatalf("read of match %d: %v", id, err)
+		}
 	}
-	close(release)
-	waitFor(t, "the parked sweep to finish", func() bool {
-		s := stateOf(t, f.svc, behindM.ID)
-		return s.State == MetricStateFresh
-	})
-
-	// 3. fresh — covered above (and again here, explicitly).
 	if s := stateOf(t, f.svc, behindM.ID); s.State != MetricStateFresh {
 		t.Errorf("fresh situation: state = %q, want %q", s.State, MetricStateFresh)
 	}
 
-	// 4. failed — a statement that errors when it runs (an unknown column)
-	// fails its recompute; no rows are kept, so failed + error.
-	up := f.save(t, models.MetricRow{Name: "vocab_up", Expr: "SELECT '' AS subject_key, '' AS dim, COUNT(*) AS value FROM events WHERE match_id = :match_id"})
-	dep := f.save(t, models.MetricRow{Name: "vocab_dep", Expr: "SELECT '' AS subject_key, '' AS dim, COUNT(*) AS value FROM events WHERE no_such_column = 1 AND match_id = :match_id"})
-	if _, err := f.svc.runSweep(t.Context(), nil); err != nil {
-		t.Fatalf("sweep: %v", err)
+	// 3. failed — a user cancel's hold on a metric with no fresh row (the
+	// read gate and the eager reference both respect holds; a hold is the one
+	// failed word left now that no sweep records run errors).
+	dep := f.save(t, models.MetricRow{Name: "vocab_dep", Expr: "SELECT '' AS subject_key, '' AS dim, COUNT(*) AS value FROM events WHERE match_id = :match_id"})
+	if err := f.st.HoldMetric(dep.ID); err != nil {
+		t.Fatalf("HoldMetric: %v", err)
 	}
-	if err := f.st.DeleteMetric(up.ID); err != nil {
-		t.Fatalf("store delete: %v", err)
-	}
-	if _, err := f.svc.runSweep(t.Context(), nil); err != nil {
-		t.Fatalf("failing sweep: %v", err)
-	}
-	if s := stateOf(t, f.svc, dep.ID); s.State != MetricStateFailed || s.Error == "" {
-		t.Errorf("failed situation: state = %+v, want failed with error text", s)
+	if s := stateOf(t, f.svc, dep.ID); s.State != MetricStateFailed || s.Error != metrics.CancelledReason {
+		t.Errorf("held situation: state = %+v, want failed with the cancelled reason", s)
 	}
 
 	// 5. no-data — an EMPTY library: nothing to compute, nothing stored
@@ -220,9 +187,7 @@ func TestGetMetricComputeStateVocabulary(t *testing.T) {
 	// no-data, never an infinite recompute loop).
 	empty := newDepsFixture(t)
 	emptyM := empty.save(t, models.MetricRow{Name: "vocab_empty", Expr: "SELECT '' AS subject_key, '' AS dim, COUNT(*) AS value FROM events WHERE match_id = :match_id"})
-	if _, err := empty.svc.runSweep(t.Context(), nil); err != nil {
-		t.Fatalf("empty sweep: %v", err)
-	}
+	eagerCompute(t, empty.st)
 	if s := stateOf(t, empty.svc, emptyM.ID); s.State != MetricStateNoData {
 		t.Errorf("empty-library state = %q, want %q", s.State, MetricStateNoData)
 	}
@@ -232,7 +197,7 @@ func TestGetMetricComputeStateVocabulary(t *testing.T) {
 	}
 
 	// The no-version-leak pin: the whole payload carries NO version-ish
-	// key or stamp — states are the five words, errors are engine copy.
+	// key or stamp — states are the vocabulary words, errors are engine copy.
 	states, err := f.svc.GetMetricComputeState()
 	if err != nil {
 		t.Fatalf("GetMetricComputeState: %v", err)
@@ -247,8 +212,8 @@ func TestGetMetricComputeStateVocabulary(t *testing.T) {
 		}
 	}
 	allowed := map[string]bool{
-		MetricStateProcessing: true, MetricStateFailed: true, MetricStateFresh: true,
-		MetricStateNoData: true, MetricStateBehind: true,
+		MetricStateFailed: true, MetricStateFresh: true, MetricStateNoData: true,
+		MetricStateBehind: true, MetricStateDisabled: true,
 	}
 	if len(states) == 0 {
 		t.Fatal("no states returned")
@@ -261,94 +226,4 @@ func TestGetMetricComputeStateVocabulary(t *testing.T) {
 			t.Errorf("metric %d error text mentions a version: %q", s.MetricID, s.Error)
 		}
 	}
-}
-
-// TestSweepTakesTokenBeforeComputeLock pins the lock-order invariant
-// (internal/budget's type doc, AGENTS' ceiling rule): the background
-// sweep acquires its machine work token BEFORE the compute lock, never
-// reversed — with the pool's only token outstanding, the sweep must
-// park on the token and must NOT be holding the lock; once the token
-// returns, the sweep runs to completion. The nil budget rides the same
-// path as the unbudgeted seam (Acquire/Release no-ops).
-func TestSweepTakesTokenBeforeComputeLock(t *testing.T) {
-	f := newSeededFixture(t)
-	probe := f.save(t, models.MetricRow{Name: "lock_probe", Expr: "SELECT '' AS subject_key, '' AS dim, COUNT(*) AS value FROM events WHERE match_id = :match_id"})
-	b := budget.New(1)
-	lock := &sync.Mutex{}
-	f.svc.useSweeps(b, lock)
-
-	b.Acquire() // the pool's only token is out (held by "another subsystem")
-	f.svc.scheduleSweep()
-
-	// Observation window: the sweep goroutine is scheduled but cannot be
-	// past the token wait — if it took the lock FIRST, TryLock would
-	// fail for the whole window while the token is outstanding.
-	deadline := time.Now().Add(750 * time.Millisecond)
-	locksaw := 0
-	for time.Now().Before(deadline) {
-		if !lock.TryLock() {
-			t.Fatal("sweep holds the compute lock while the token is outstanding — token → lock order violated")
-		}
-		lock.Unlock()
-		locksaw++
-		time.Sleep(10 * time.Millisecond)
-	}
-	if locksaw == 0 {
-		t.Fatal("no lock observations — the probe itself is broken")
-	}
-	if behind, _ := coverageOf(t, f.st, probe.ID); behind == false {
-		t.Fatal("the probe computed while the token was outstanding — it never waited for its token")
-	}
-
-	// The token returns → the parked sweep proceeds and computes.
-	b.Release()
-	// Wait on the scheduler's idle signal, not a wall-clock budget: the
-	// sweep covers every seeded built-in (~147 metrics) and can outlast any
-	// fixed deadline while still making progress.
-	waitForSweepIdle(t, f)
-	if behind, _ := coverageOf(t, f.st, probe.ID); behind {
-		t.Fatal("the token-released sweep finished but the probe is still behind")
-	}
-}
-
-// TestSweepCoalescesTriggers pins the scheduler's coalescing (design
-// §4's "the behind set IS the remaining work"): a save that lands WHILE
-// a sweep is blocked from starting is not lost — exactly one follow-up
-// sweep consumes it, and the loop drains. The nil budget here is also
-// the unbudgeted seam (useSweeps(nil, nil)): the background loop must
-// run without a pool wired.
-func TestSweepCoalescesTriggers(t *testing.T) {
-	f := newSeededFixture(t)
-	f.svc.useSweeps(nil, nil)
-
-	first := f.save(t, models.MetricRow{Name: "coal_first", Expr: "SELECT '' AS subject_key, '' AS dim, COUNT(*) AS value FROM events WHERE match_id = :match_id"})
-
-	// Hold the compute lock: the scheduled sweep parks on it (its token
-	// wait is a no-op with the nil budget), which makes the coalescing
-	// window deterministic — scheduleSweep sets sweepRunning
-	// synchronously, so the mid-park save below is guaranteed to see a
-	// running sweep and set the follow-up flag.
-	lock := f.svc.gate()
-	lock.Lock()
-	f.svc.scheduleSweep()
-	second := f.save(t, models.MetricRow{Name: "coal_second", Expr: "SELECT '' AS subject_key, '' AS dim, COUNT(*) AS value FROM events WHERE kind = 'kill' AND match_id = :match_id"})
-	lock.Unlock()
-
-	// Wait on the scheduler's idle signal (the parked sweep and its
-	// coalesced follow-up have both drained), not a wall-clock budget.
-	waitForSweepIdle(t, f)
-	for _, id := range []int64{first.ID, second.ID} {
-		if behind, _ := coverageOf(t, f.st, id); behind {
-			t.Fatalf("metric %d still behind after the parked sweep and its coalesced follow-up drained", id)
-		}
-	}
-	if s := stateOf(t, f.svc, second.ID); s.State != MetricStateFresh {
-		t.Errorf("second metric state = %q, want %q after the coalesced run", s.State, MetricStateFresh)
-	}
-	// The loop drains (the follow-up consumed the wanted flag).
-	waitFor(t, "the scheduler to go idle", func() bool {
-		f.svc.mu.Lock()
-		defer f.svc.mu.Unlock()
-		return !f.svc.sweepRunning
-	})
 }

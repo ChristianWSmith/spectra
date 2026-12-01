@@ -92,17 +92,13 @@ func TestBuiltinMetricEditPassesGateAndBadSQLIsRefused(t *testing.T) {
 // never attempted.
 func TestBuiltinMetricEditMarksBehindAndRecomputesScopeOnly(t *testing.T) {
 	f := newSeededFixture(t)
-	if _, err := f.svc.runSweep(t.Context(), nil); err != nil {
-		t.Fatalf("initial sweep: %v", err)
-	}
+	eagerCompute(t, f.st)
 	b := mustBuiltinMetric(t, f.st, "match_trade_rate")
 	dep := f.save(t, models.MetricRow{Name: "dep_on_trade_rate",
 		Expr: "SELECT subject_key, dim, value FROM metric('match_trade_rate') WHERE :match_id > 0"})
 	other := f.save(t, models.MetricRow{Name: "unrelated_events",
 		Expr: "SELECT '' AS subject_key, '' AS dim, COUNT(*) AS value FROM events WHERE match_id = :match_id"})
-	if _, err := f.svc.runSweep(t.Context(), nil); err != nil {
-		t.Fatalf("sweep before edit: %v", err)
-	}
+	eagerCompute(t, f.st)
 	for _, id := range []int64{b.ID, dep.ID, other.ID} {
 		if behind, _ := coverageOf(t, f.st, id); behind {
 			t.Fatalf("metric %d behind before the edit", id)
@@ -126,20 +122,7 @@ func TestBuiltinMetricEditMarksBehindAndRecomputesScopeOnly(t *testing.T) {
 		t.Fatal("unrelated metric went behind on a builtin edit")
 	}
 
-	res, err := f.svc.runSweep(t.Context(), nil)
-	if err != nil {
-		t.Fatalf("sweep after edit: %v", err)
-	}
-	attempted := map[int64]bool{}
-	for _, id := range res.Attempted {
-		attempted[id] = true
-	}
-	if !attempted[b.ID] || !attempted[dep.ID] {
-		t.Fatalf("sweep attempted %v, want the edited builtin and its dependent", res.Attempted)
-	}
-	if attempted[other.ID] {
-		t.Fatalf("sweep recomputed the unrelated metric: attempted %v", res.Attempted)
-	}
+	eagerCompute(t, f.st)
 	if behind, fresh := coverageOf(t, f.st, b.ID); behind || fresh == 0 {
 		t.Fatalf("edited builtin after recompute = (behind=%v, fresh=%d)", behind, fresh)
 	}
@@ -149,9 +132,7 @@ func TestBuiltinMetricEditMarksBehindAndRecomputesScopeOnly(t *testing.T) {
 // expr, and recomputes with it: the stored values match the first run's.
 func TestBuiltinMetricRestoreRecomputesShipped(t *testing.T) {
 	f := newSeededFixture(t)
-	if _, err := f.svc.runSweep(t.Context(), nil); err != nil {
-		t.Fatalf("initial sweep: %v", err)
-	}
+	eagerCompute(t, f.st)
 	b := mustBuiltinMetric(t, f.st, "match_trade_rate")
 	shippedValues := valueSnapshot(t, f.st, b.ID)
 	if shippedValues == "" {
@@ -162,9 +143,7 @@ func TestBuiltinMetricRestoreRecomputesShipped(t *testing.T) {
 	if _, err := f.svc.SaveBuiltinMetric(b.ID, edit); err != nil {
 		t.Fatalf("SaveBuiltinMetric: %v", err)
 	}
-	if _, err := f.svc.runSweep(t.Context(), nil); err != nil {
-		t.Fatalf("sweep after edit: %v", err)
-	}
+	eagerCompute(t, f.st)
 	if valueSnapshot(t, f.st, b.ID) == shippedValues {
 		t.Fatal("the edit did not change match_trade_rate's values; the restore check would prove nothing")
 	}
@@ -182,9 +161,7 @@ func TestBuiltinMetricRestoreRecomputesShipped(t *testing.T) {
 	if behind, _ := coverageOf(t, f.st, b.ID); !behind {
 		t.Fatal("restored builtin is not behind; its values would not be recomputed")
 	}
-	if _, err := f.svc.runSweep(t.Context(), nil); err != nil {
-		t.Fatalf("sweep after restore: %v", err)
-	}
+	eagerCompute(t, f.st)
 	if got := valueSnapshot(t, f.st, b.ID); got != shippedValues {
 		t.Fatalf("values after restore differ from the shipped run:\nwant %s\ngot  %s", shippedValues, got)
 	}

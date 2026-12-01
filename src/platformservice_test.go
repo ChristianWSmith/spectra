@@ -290,125 +290,75 @@ func TestChoosePluginFile(t *testing.T) {
 
 // --- The owner ruling (2026-11-16): plugin ops trigger the metric sweep ---
 
-// waitForSweepIdle waits for the background sweep loop to drain — fixture
-// cleanup closes the store, so no sweep goroutine may outlive the test
-// (the pattern from TestSweepCoalescesTriggers in metricpass_test.go).
-// It waits on the scheduler's own completion signal (sweepIdle, broadcast
-// when the loop stops) with NO wall-clock budget: a sweep runs every
-// seeded built-in (~147 metrics), so it can take longer than any fixed
-// deadline counted from here while still making progress. A scheduler
-// that never returns to idle is caught by the package's go test -timeout.
-func waitForSweepIdle(t *testing.T, f *depsFixture) {
-	t.Helper()
-	f.svc.waitSweepsIdle()
-}
+// --- Plugin ops and lazy metric values (LAZY-METRICS-PLAN.md) ---
 
-// TestPluginOpsTriggerTheMetricSweep pins the TRIGGER side of the ruling:
-// every plugin mutation hands the metrics sweep a trigger through the
-// hand-wired afterPluginOp hook (main wires it to
-// MetricsService.scheduleSweep — the same scheduler the startup sweep
-// and a metric save use). The hook fires once per attempt — install,
-// disable, enable, remove — and on FAILED attempts too: the manager
-// mutates metric rows before some of its own failure points (SetEnabled
-// re-inserts/deletes rows before the registry write; Remove deletes rows
-// before the registry/file steps), so an error return can already have
-// changed metric data — a sweep with no work is a cheap no-op, a missed
-// sweep leaves the stale rows this hook exists to prevent. A nil hook
-// (the bare construction every other test here uses) must stay a no-op.
-func TestPluginOpsTriggerTheMetricSweep(t *testing.T) {
-	useTempXDG(t)
-	st, err := store.Open(":memory:")
-	if err != nil {
-		t.Fatalf("store.Open: %v", err)
-	}
-	defer func() { _ = st.Close() }()
-
-	fired := 0
-	svc := &PlatformService{st: st, afterPluginOp: func() { fired++ }}
-	src := writeRootPluginFile(t)
-
-	if _, err := svc.InstallPlugin(src); err != nil {
-		t.Fatalf("InstallPlugin: %v", err)
-	}
-	if fired != 1 {
-		t.Errorf("hook fires after install = %d, want 1", fired)
-	}
-	if _, err := svc.SetPluginEnabled("root-plug", false); err != nil {
-		t.Fatalf("SetPluginEnabled(false): %v", err)
-	}
-	if fired != 2 {
-		t.Errorf("hook fires after disable = %d, want 2", fired)
-	}
-	if _, err := svc.SetPluginEnabled("root-plug", true); err != nil {
-		t.Fatalf("SetPluginEnabled(true): %v", err)
-	}
-	if fired != 3 {
-		t.Errorf("hook fires after enable = %d, want 3", fired)
-	}
-	if err := svc.RemovePlugin("root-plug"); err != nil {
-		t.Fatalf("RemovePlugin: %v", err)
-	}
-	if fired != 4 {
-		t.Errorf("hook fires after remove = %d, want 4", fired)
-	}
-
-	// Failed attempts fire too (see the field doc): the manager can
-	// mutate metric rows before its own failure points, and a sweep over
-	// unchanged rows is a cheap no-op.
-	if _, err := svc.SetPluginEnabled("root-plug", true); err == nil {
-		t.Fatal("SetPluginEnabled on a removed plugin succeeded")
-	}
-	if fired != 5 {
-		t.Errorf("hook fires after a failed enable = %d, want 5", fired)
-	}
-	if err := svc.RemovePlugin("root-plug"); err == nil {
-		t.Fatal("RemovePlugin on a removed plugin succeeded")
-	}
-	if fired != 6 {
-		t.Errorf("hook fires after a failed remove = %d, want 6", fired)
-	}
-	if _, err := svc.InstallPlugin(filepath.Join(t.TempDir(), "no-such-bundle")); err == nil {
-		t.Fatal("InstallPlugin of a missing bundle succeeded")
-	}
-	if fired != 7 {
-		t.Errorf("hook fires after a failed install = %d, want 7", fired)
-	}
-
-	// A nil hook (the bare construction every other test here uses) is a
-	// no-op, never a panic.
-	bare := &PlatformService{st: st}
-	if err := bare.RemovePlugin("root-plug"); err == nil {
-		t.Fatal("bare RemovePlugin of a missing plugin succeeded")
-	}
-}
-
-// TestPluginEnableRecomputesPluginMetrics pins owner outcome (a): after a
-// re-enable the plugin's metric rows come back WITHOUT stored values (the
-// old rows cascade-died with the deleted metric), the behind predicate
-// selects them, and the sweep the op triggered computes them to FRESH —
-// not stuck behind for the session. The hook is wired exactly as main
-// wires it (afterPluginOp → scheduleSweep over the useSweeps(nil, nil)
-// unbudgeted seam); waitForSweepIdle waits on the scheduler's own idle
-// signal (no wall-clock budget), since the hook starts the sweep before
-// the op returns.
-func TestPluginEnableRecomputesPluginMetrics(t *testing.T) {
+// TestPluginOpsComputeNothing (was TestPluginOpsTriggerTheMetricSweep): the
+// sweep-era trigger is gone. A plugin op writes its metric rows and marks
+// dependents behind in the store, and computes no value: after install,
+// enable, disable and remove, the plugin's metric has no stored rows, and a
+// failed op changes nothing. A nil-plugin-hook service is the only shape now.
+func TestPluginOpsComputeNothing(t *testing.T) {
 	useTempXDG(t)
 	f := newSeededFixture(t)
-	f.svc.useSweeps(nil, nil) // the unbudgeted seam — main wires a pool
-	svc := &PlatformService{st: f.st, afterPluginOp: f.svc.scheduleSweep}
+	svc := &PlatformService{st: f.st}
 	src := writeRootPluginFile(t)
 
-	// Install (enabled by default) → hook → sweep → fresh with values.
 	if _, err := svc.InstallPlugin(src); err != nil {
 		t.Fatalf("InstallPlugin: %v", err)
 	}
 	upID := mustID(t, f.st, "root_count")
-	waitForSweepIdle(t, f)
+	if n := storedRows(t, f.st, upID); n != 0 {
+		t.Fatalf("stored rows after install = %d, want 0 (no compute on a plugin op)", n)
+	}
+	if _, err := svc.SetPluginEnabled("root-plug", false); err != nil {
+		t.Fatalf("SetPluginEnabled(false): %v", err)
+	}
+	if _, err := svc.SetPluginEnabled("root-plug", true); err != nil {
+		t.Fatalf("SetPluginEnabled(true): %v", err)
+	}
+	upID = mustID(t, f.st, "root_count")
+	if n := storedRows(t, f.st, upID); n != 0 {
+		t.Fatalf("stored rows after re-enable = %d, want 0 (no compute on a plugin op)", n)
+	}
+	if err := svc.RemovePlugin("root-plug"); err != nil {
+		t.Fatalf("RemovePlugin: %v", err)
+	}
+
+	// A failed attempt is an error and changes nothing further.
+	if _, err := svc.SetPluginEnabled("root-plug", true); err == nil {
+		t.Fatal("SetPluginEnabled on a removed plugin succeeded")
+	}
+	if err := svc.RemovePlugin("root-plug"); err == nil {
+		t.Fatal("RemovePlugin on a removed plugin succeeded")
+	}
+	if _, err := svc.InstallPlugin(filepath.Join(t.TempDir(), "no-such-bundle")); err == nil {
+		t.Fatal("InstallPlugin of a missing bundle succeeded")
+	}
+}
+
+// TestPluginEnableRecomputesPluginMetrics pins owner outcome (a) on the lazy
+// path: after a re-enable the plugin's metric row comes back WITHOUT stored
+// values (the old rows cascade-died with the deleted metric), it is behind
+// until a read asks for it, and the first read computes it to FRESH — not
+// stuck behind for the session. (Was: the enable's sweep computed it.)
+func TestPluginEnableRecomputesPluginMetrics(t *testing.T) {
+	useTempXDG(t)
+	f := newSeededFixture(t)
+	metrics.InstallReadGate(f.st)
+	svc := &PlatformService{st: f.st}
+	src := writeRootPluginFile(t)
+
+	// Install (enabled by default), then the first read computes it.
+	if _, err := svc.InstallPlugin(src); err != nil {
+		t.Fatalf("InstallPlugin: %v", err)
+	}
+	upID := mustID(t, f.st, "root_count")
+	readAllMatches(t, f, upID)
 	if got := stateOf(t, f.svc, upID).State; got != MetricStateFresh {
-		t.Fatalf("installed plugin metric state after the sweep = %q, want %q", got, MetricStateFresh)
+		t.Fatalf("installed plugin metric state after the first read = %q, want %q", got, MetricStateFresh)
 	}
 	if n := storedRows(t, f.st, upID); n == 0 {
-		t.Fatal("installed plugin metric has no stored rows after the sweep")
+		t.Fatal("installed plugin metric has no stored rows after the first read")
 	}
 
 	// Disable → the row and its values are gone entirely.
@@ -419,22 +369,33 @@ func TestPluginEnableRecomputesPluginMetrics(t *testing.T) {
 		t.Fatalf("plugin metric rows after disable = %d, %v, want 0", n, err)
 	}
 
-	// Re-enable → a NEW row (re-resolved by name — the id churns) with
-	// no values → hook → sweep → fresh, not stuck behind (the pre-fix
-	// behaviour: nothing scheduled a sweep, so the state read behind for
-	// the whole session).
+	// Re-enable → a NEW row (re-resolved by name — the id churns) with no
+	// values, behind; the next read computes it to fresh.
 	if _, err := svc.SetPluginEnabled("root-plug", true); err != nil {
 		t.Fatalf("SetPluginEnabled(true): %v", err)
 	}
 	upID = mustID(t, f.st, "root_count") // delete + re-insert churns the id
-	waitForSweepIdle(t, f)
+	if n := storedRows(t, f.st, upID); n != 0 {
+		t.Fatalf("re-enabled plugin metric has %d stored rows before any read, want 0", n)
+	}
+	readAllMatches(t, f, upID)
 	if got := stateOf(t, f.svc, upID).State; got != MetricStateFresh {
-		t.Fatalf("re-enabled plugin metric state after the sweep = %q, want %q", got, MetricStateFresh)
+		t.Fatalf("re-enabled plugin metric state after the read = %q, want %q", got, MetricStateFresh)
 	}
 	if n := storedRows(t, f.st, upID); n == 0 {
-		t.Fatal("re-enabled plugin metric has no stored rows after the sweep")
+		t.Fatal("re-enabled plugin metric has no stored rows after the read")
 	}
-	waitForSweepIdle(t, f)
+}
+
+// readAllMatches reads one metric for every ready match: the lazy path's
+// equivalent of "every unit computed" (the read gate computes the unit).
+func readAllMatches(t *testing.T, f *depsFixture, metricID int64) {
+	t.Helper()
+	for _, id := range readyMatchIDs(t, f.st) {
+		if _, err := f.st.GetMetricValuesForMatch(id, []int64{metricID}); err != nil {
+			t.Fatalf("read of match %d: %v", id, err)
+		}
+	}
 }
 
 func TestHandleExportRoutes(t *testing.T) {

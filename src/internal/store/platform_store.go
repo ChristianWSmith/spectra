@@ -248,6 +248,18 @@ func (s *Store) ReplacePluginMetrics(pluginID string, defs []PluginMetricDef) er
 		return fmt.Errorf("couldn't save the plugin's metrics: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
+	// The plugin's names (the stored ones and the incoming ones) lose or
+	// change their upstream rows, so every metric that reads them goes behind.
+	names, err := pluginMetricNames(tx, pluginID)
+	if err != nil {
+		return err
+	}
+	for _, d := range defs {
+		names = append(names, d.Name)
+	}
+	if err := bumpDependentsOf(tx, names); err != nil {
+		return err
+	}
 	if _, err := tx.Exec(`DELETE FROM metrics WHERE plugin_id = ?`, scrub(pluginID)); err != nil {
 		return fmt.Errorf("couldn't save the plugin's metrics: %w", err)
 	}
@@ -280,9 +292,79 @@ func (s *Store) ReplacePluginMetrics(pluginID string, defs []PluginMetricDef) er
 
 // DeletePluginMetrics removes one plugin's metric rows (disable/remove).
 func (s *Store) DeletePluginMetrics(pluginID string) error {
-	_, err := s.db.Exec(`DELETE FROM metrics WHERE plugin_id = ?`, scrub(pluginID))
+	tx, err := s.db.Begin()
 	if err != nil {
 		return fmt.Errorf("couldn't delete the plugin's metrics: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	names, err := pluginMetricNames(tx, pluginID)
+	if err != nil {
+		return err
+	}
+	// A user metric that reads a removed plugin metric keeps its stored value
+	// unless it goes behind here; the next read then fails honestly instead
+	// of serving the old number.
+	if err := bumpDependentsOf(tx, names); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(`DELETE FROM metrics WHERE plugin_id = ?`, scrub(pluginID)); err != nil {
+		return fmt.Errorf("couldn't delete the plugin's metrics: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("couldn't delete the plugin's metrics: %w", err)
+	}
+	return nil
+}
+
+// pluginMetricNames lists the names of one plugin's stored metric rows.
+func pluginMetricNames(tx *sql.Tx, pluginID string) ([]string, error) {
+	rows, err := tx.Query(`SELECT name FROM metrics WHERE plugin_id = ?`, scrub(pluginID))
+	if err != nil {
+		return nil, fmt.Errorf("couldn't read the plugin's metrics: %w", err)
+	}
+	defer rows.Close()
+	var names []string
+	for rows.Next() {
+		var n string
+		if err := rows.Scan(&n); err != nil {
+			return nil, fmt.Errorf("couldn't read the plugin's metrics: %w", err)
+		}
+		names = append(names, n)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("couldn't read the plugin's metrics: %w", err)
+	}
+	return names, nil
+}
+
+// bumpDependentsOf marks behind every metric that reads one of names (its
+// metric_deps edge names the name), and each of their dependents, through
+// the same bump a save uses. It writes no values.
+func bumpDependentsOf(tx *sql.Tx, names []string) error {
+	var ids []int64
+	for _, n := range names {
+		rows, err := tx.Query(`SELECT DISTINCT metric_id FROM metric_deps WHERE dep_name = ?`, scrub(n))
+		if err != nil {
+			return fmt.Errorf("couldn't mark the dependent metrics behind: %w", err)
+		}
+		for rows.Next() {
+			var id int64
+			if err := rows.Scan(&id); err != nil {
+				rows.Close()
+				return fmt.Errorf("couldn't mark the dependent metrics behind: %w", err)
+			}
+			ids = append(ids, id)
+		}
+		err = rows.Err()
+		rows.Close()
+		if err != nil {
+			return fmt.Errorf("couldn't mark the dependent metrics behind: %w", err)
+		}
+	}
+	for _, id := range ids {
+		if err := bumpMetricAndDependents(tx, id); err != nil {
+			return err
+		}
 	}
 	return nil
 }

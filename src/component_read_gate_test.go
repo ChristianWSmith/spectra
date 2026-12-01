@@ -5,7 +5,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ChristianWSmith/spectra/internal/metrics"
 	"github.com/ChristianWSmith/spectra/internal/models"
 )
 
@@ -16,9 +15,7 @@ import (
 func TestComponentQueryRefusesMetricValuesMetricRefReadsFresh(t *testing.T) {
 	f := newSeededFixture(t)
 	x := f.save(t, models.MetricRow{Name: "comp_gate_source", Expr: refSource})
-	if _, err := metrics.Sweep(t.Context(), f.st, nil, nil); err != nil {
-		t.Fatalf("Sweep: %v", err)
-	}
+	eagerCompute(t, f.st)
 
 	qs := &QueryService{st: f.st}
 	res, err := qs.ComponentQuery(fmt.Sprintf(`SELECT value FROM metric_values WHERE metric_id = %d`, x.ID))

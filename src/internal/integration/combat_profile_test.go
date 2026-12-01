@@ -18,7 +18,7 @@ import (
 
 	"github.com/ChristianWSmith/spectra/internal/analytics"
 	"github.com/ChristianWSmith/spectra/internal/extract"
-	"github.com/ChristianWSmith/spectra/internal/metrics"
+	"github.com/ChristianWSmith/spectra/internal/metrics/eagertest"
 	"github.com/ChristianWSmith/spectra/internal/models"
 	"github.com/ChristianWSmith/spectra/internal/store"
 )
@@ -111,8 +111,8 @@ func TestGoldenCombatProfileSurfaces(t *testing.T) {
 	// production runs in the import/analyze job body has to run here too
 	// — without it the trend would honestly read an empty series and the
 	// kd/hs assertions below could never see a value.
-	if _, err := metrics.Sweep(context.Background(), st, nil, nil); err != nil {
-		t.Fatalf("metrics.Sweep: %v", err)
+	if err := eagertest.All(context.Background(), st); err != nil {
+		t.Fatalf("eagertest.All: %v", err)
 	}
 
 	// W2b: the Combat tab's "Missed trades" / "Untraded deaths" columns
@@ -198,6 +198,24 @@ func TestGoldenCombatProfileSurfaces(t *testing.T) {
 	}
 	missedBy := countBySteam(missedRes, "match_trade_opps")
 	untradedBy := countBySteam(untradedRes, "untraded kill tags")
+	// Opportunities and trade kills per player (a trade kill is counted only
+	// inside an opportunity, so kills never exceed opportunities).
+	oppsRes, err := st.RunReadOnly(
+		`SELECT steam_id, opps FROM match_trade_opps WHERE match_id = ?`,
+		[]any{id}, 500, 5000,
+	)
+	if err != nil {
+		t.Fatalf("read match_trade_opps: %v", err)
+	}
+	killsRes, err := st.RunReadOnly(
+		`SELECT steam_id, trade_kills FROM player_stats WHERE match_id = ?`,
+		[]any{id}, 500, 5000,
+	)
+	if err != nil {
+		t.Fatalf("read player trade kills: %v", err)
+	}
+	oppsBy := countBySteam(oppsRes, "match_trade_opps opps")
+	killsBy := countBySteam(killsRes, "player trade kills")
 	headshotsBy := countBySteam(headshotsRes, "enemy headshot kills")
 
 	var oppTotal, untradedTotal int
@@ -209,14 +227,25 @@ func TestGoldenCombatProfileSurfaces(t *testing.T) {
 			t.Errorf("player %s: missed = 0 (untraded %d) — gated metric degenerated",
 				r.Name, untraded)
 		}
-		if missed > untraded {
-			t.Errorf("player %s: missed %d > untraded %d",
-				r.Name, missed, untraded)
+		// Restated (LAZY-METRICS / DESIGN 4.4). This used to assert
+		// missed <= untraded, comparing the player's opportunities against
+		// the player's OWN untraded deaths. An opportunity is a teammate's
+		// death the player could have answered (the bump lands on the living
+		// teammate, the death belongs to another player), so the two counts
+		// are about different deaths and need not be ordered; one death can
+		// also give several teammates an opportunity. The invariant that does
+		// hold by construction is that trade kills are a subset of
+		// opportunities.
+		if killsBy[r.SteamID] > oppsBy[r.SteamID] {
+			t.Errorf("player %s: trade kills %d > opportunities %d",
+				r.Name, killsBy[r.SteamID], oppsBy[r.SteamID])
 		}
 	}
-	if oppTotal == 0 || oppTotal >= untradedTotal {
-		t.Errorf("trade opp total = %d of %d untraded deaths, want a non-empty strict subset",
-			oppTotal, untradedTotal)
+	// Restated: the old strict-subset check (oppTotal < untradedTotal) compared
+	// opportunity pairs (death, living teammate) with deaths, which the rule
+	// does not bound. Only the non-degenerate gate is asserted here.
+	if oppTotal == 0 {
+		t.Errorf("trade opp total = 0 — the opportunity gate admits nothing")
 	}
 	if oppTotal < untradedTotal/4 {
 		t.Errorf("trade opp total = %d of %d untraded deaths — gate admits under a quarter",

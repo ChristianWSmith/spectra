@@ -38,8 +38,8 @@ func TestRawScopesReadFreshAfterOneSweep(t *testing.T) {
 		}
 		saved[name] = m.ID
 	}
-	if _, err := Sweep(ctx, st, nil, nil); err != nil {
-		t.Fatalf("Sweep: %v", err)
+	if err := eagerAll(ctx, st); err != nil {
+		t.Fatalf("eagerAll: %v", err)
 	}
 	cfg, err := st.GetConfig()
 	if err != nil {

@@ -6,12 +6,10 @@ import (
 	"fmt"
 	"strings"
 	"sync"
-	"time"
 	"unicode/utf8"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 
-	"github.com/ChristianWSmith/spectra/internal/budget"
 	"github.com/ChristianWSmith/spectra/internal/metrics"
 	"github.com/ChristianWSmith/spectra/internal/models"
 	"github.com/ChristianWSmith/spectra/internal/store"
@@ -20,7 +18,7 @@ import (
 // MetricsService is the custom-metric service. Definitions live in the
 // `metrics` table (origin builtin|user|plugin). An expression is one raw SQL
 // statement: the one save gate (internal/metrics CheckRawSave) validates it,
-// and the sweep runs it on the read-only connection (internal/metrics raw.go).
+// and the read gate runs it on the read-only connection (internal/metrics raw.go).
 // Pinned metrics appear as scoreboard/profile
 // columns.
 //
@@ -39,11 +37,9 @@ import (
 //
 // W3 (the compute pass — design §4) is DONE here too: a semantic save
 // bumps the metric's version AND every transitive dependent's inside the
-// same tx (SaveMetricWithDeps' semanticBump), then schedules the sweep;
-// metriccompute.go owns the scheduler, spectra:metric-progress /
-// spectra:metric-done, the transient processing/failed records and
-// GetMetricComputeState; the pass itself (behind-set, topo order,
-// two-phase unit) is metrics.Sweep in internal/metrics.
+// same tx (SaveMetricWithDeps' semanticBump). Nothing is computed on save:
+// the next read that asks for a value computes it (LAZY-METRICS-PLAN.md).
+// metriccompute.go owns GetMetricComputeState and the run registry.
 
 // MetricPreviewRow is one preview result row.
 type MetricPreviewRow struct {
@@ -76,55 +72,20 @@ type ExprError struct {
 //
 // A metric's expression is one SELECT or WITH statement. The one gate
 // (internal/metrics GateSQL, reached through CheckRawSave) validates it on
-// every path: the Builder's live check, save and the sweep. This service
+// every path: the Builder's live check, save and the read gate. This service
 // forwards statements to that gate and maps its refusals onto the
 // ExprError binding shape.
 
-// MetricsService — see doc comment above. The W3 compute machinery
-// (scheduler, events, transient state) lives in metriccompute.go; the
-// pass itself in internal/metrics.
+// MetricsService — see doc comment above. The run registry (CancelMetric,
+// ListRunningMetrics) lives in metriccompute.go; values are computed by the
+// read gate in internal/metrics when a read asks for them.
 type MetricsService struct {
 	st  *store.Store
 	app *application.App
 
-	// --- W3 compute machinery (stored-metrics design §4) — see
-	// metriccompute.go for each field's contract ---
 	mu sync.Mutex
-	// computeLock is the shared ONE-COMPUTE-AT-A-TIME lock (main wires
-	// the same mutex into AnalyticsService and library.Options): a
-	// background sweep, an import-body sweep and an analytics recompute
-	// never overlap. Unwired ⇒ a private slot on first use (package
-	// tests: still serialized, just not cross-service).
-	computeLock *sync.Mutex
-	// budget is the machine-wide work-token pool: the BACKGROUND sweep
-	// takes ONE token for its whole body BEFORE the compute lock (token
-	// → lock, never reversed). The import body already holds its job's
-	// token and never takes a second. nil = unbudgeted no-op seam.
-	budget *budget.Budget
-	// sweepsOn gates scheduleSweep (main wires useSweeps; package tests
-	// construct the service bare and drive runSweep synchronously).
-	// Coalescing (ruling, 2026-11-21): at most ONE sweep runs
-	// (sweepRunning, owned by sweepLoop) and at most ONE follow-up is
-	// pending (sweepWanted). Every trigger — import, save, plugin op,
-	// recompute, startup — goes through scheduleSweep and nowhere else.
-	sweepsOn     bool
-	sweepRunning bool
-	sweepWanted  bool
-	// sweepIdle is signalled when sweepRunning drops (waitSweepsIdle — the
-	// headless import waits on it before exit). Built by useSweeps on mu.
-	sweepIdle *sync.Cond
-	// sweepHook, when set, is called inside runSweep right after the
-	// compute lock is taken (true) and again before it is released
-	// (false). Test-only observation of how many sweeps are inside the
-	// pass at once; nil in production.
-	sweepHook func(entering bool)
-	inflight  map[int64]bool   // metrics a live sweep is computing
-	errs      map[int64]string // last failure per metric (cleared on success)
-	progMu    sync.Mutex       // guards the 100 ms progress throttle
-	progLast  time.Time
-	// runs is every metric statement running right now (sweep and
-	// preview), by metric id — what CancelMetric cancels. Guarded by
-	// runsMu (its own lock: never held across a statement).
+	// runsMu guards the run registry (CancelMetric / ListRunningMetrics).
+	// Its own lock: never held across a statement.
 	runsMu sync.Mutex
 	runs   map[int64]map[uint64]context.CancelFunc
 	runSeq uint64
@@ -262,13 +223,12 @@ func (s *MetricsService) GetMetric(id int64) (models.MetricRow, error) {
 // wholesale from the CURRENT expression). Nothing is written until every
 // check passes.
 //
-// W3 (design §4): a SEMANTIC edit (expr / scope — the
-// two fields the bump answers, compared against the stored row like
-// analyticservice.go's SetConfig no-op) bumps this metric's version AND
-// every transitive dependent's inside that same transaction, then
-// schedules the sweep. A display-only edit (title / shortName / format /
-// doc), a no-op save and a rename bump nothing and schedule nothing — a
-// rename changes no semantics (W2b's pin, kept).
+// A SEMANTIC edit (expr / scope — the two fields the bump answers, compared
+// against the stored row like analyticservice.go's SetConfig no-op) bumps this
+// metric's version AND every transitive dependent's inside that same
+// transaction, so they read as behind. A display-only edit (title / shortName /
+// format / doc), a no-op save and a rename bump nothing — a rename changes no
+// semantics (W2b's pin, kept).
 func (s *MetricsService) SaveMetric(m models.MetricRow) (models.MetricRow, error) {
 	return s.saveMetric(m, nil)
 }
@@ -277,7 +237,7 @@ func (s *MetricsService) SaveMetric(m models.MetricRow) (models.MetricRow, error
 // 44). The edit is the builtin's own row with a new expr: its name, title,
 // format and doc are kept, so its value identity is kept. It passes the
 // same save gate as a user metric, and
-// the same semantic bump and sweep, then records the override in the same
+// the same semantic bump, then records the override in the same
 // transaction. The shipped SQL is kept on the override for restore.
 func (s *MetricsService) SaveBuiltinMetric(id int64, expr string) (models.MetricRow, error) {
 	cur, err := s.builtinRow(id)
@@ -298,9 +258,9 @@ func (s *MetricsService) SaveBuiltinMetric(id int64, expr string) (models.Metric
 
 // RestoreBuiltinMetric deletes a builtin metric's override and puts the
 // shipped SQL back as its expr. The restore is a semantic change like any
-// other, so the metric and its dependents go behind and the sweep recomputes
-// them with the shipped statement. A builtin with no override is returned as
-// it is (nothing to restore, nothing scheduled).
+// other, so the metric and its dependents go behind and the next read
+// recomputes them with the shipped statement. A builtin with no override is
+// returned as it is (nothing to restore, nothing marked).
 func (s *MetricsService) RestoreBuiltinMetric(id int64) (models.MetricRow, error) {
 	cur, err := s.builtinRow(id)
 	if err != nil {
@@ -459,9 +419,8 @@ func (s *MetricsService) saveMetric(m models.MetricRow, ov *store.MetricOverride
 	// before anything is written (the analyticservice.go SetConfig
 	// no-op pattern). A create never bumps (the INSERT default starts
 	// the counter at 1 and a new metric has no rows — absent → behind
-	// already) but DOES schedule the sweep: its rows must be computed.
+	// already, computed by the first read that asks for it).
 	semantic := m.ID > 0 && m.RunExpr != existing.RunExpr
-	created := m.ID == 0
 	// ONE transaction: the metric row, its edges wholesale, and (semantic)
 	// the version bump for this metric + every transitive dependent —
 	// atomic, so nothing is partially behind after commit.
@@ -477,17 +436,8 @@ func (s *MetricsService) saveMetric(m models.MetricRow, ov *store.MetricOverride
 	// Saving is the explicit trigger that clears a user cancel's hold: a
 	// cancelled metric re-runs only when it is saved (or the user runs it
 	// again), never on its own.
-	released, err := s.st.ReleaseMetricHold(saved.ID)
-	if err != nil {
+	if _, err := s.st.ReleaseMetricHold(saved.ID); err != nil {
 		return models.MetricRow{}, err
-	}
-	// Invalidation trigger (design §4): behind work exists → sweep now
-	// (coalesced — a sweep already running re-resolves the behind set on
-	// its follow-up run). Display-only/rename saves deliberately do not
-	// schedule: no bump, no recompute — unless they clear a hold, whose
-	// metric has no rows and must be computed.
-	if created || semantic || released {
-		s.scheduleSweep()
 	}
 	return saved, nil
 }
@@ -555,8 +505,8 @@ func (s *MetricsService) DeleteMetric(id int64) error {
 }
 
 // PreviewMetric refuses until a preview path exists for raw SQL: a
-// statement is previewed by saving it, and its values appear once the
-// sweep has run it. The one gate still runs first, so a bad statement
+// statement is previewed by saving it, and its values appear once a read
+// has computed them. The one gate still runs first, so a bad statement
 // reports its positioned refusal.
 func (s *MetricsService) PreviewMetric(id int64, expr string, limit int) (MetricPreview, error) {
 	if strings.TrimSpace(expr) == "" {
@@ -658,18 +608,11 @@ func (s *MetricsService) ValidateExpr(expr string) (bool, ExprError, error) {
 	return true, ExprError{}, nil
 }
 
-// SetMetricEnabled turns one metric on or off (the rules are store.SetMetricEnabled's). Enabling
-// schedules a sweep, since the metric may now be behind; disabling needs none.
+// SetMetricEnabled turns one metric on or off (the rules are store.SetMetricEnabled's).
+// Enabling marks the metric behind in the store; nothing is computed here.
 func (s *MetricsService) SetMetricEnabled(id int64, enabled bool) (models.MetricRow, error) {
 	if err := s.st.SetMetricEnabled(id, enabled); err != nil {
 		return models.MetricRow{}, err
 	}
-	m, err := s.st.GetMetric(id)
-	if err != nil {
-		return models.MetricRow{}, err
-	}
-	if enabled {
-		s.scheduleSweep()
-	}
-	return m, nil
+	return s.st.GetMetric(id)
 }

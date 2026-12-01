@@ -208,8 +208,8 @@ func TestLazyReadEqualsSweepRow(t *testing.T) {
 	}
 
 	swept := seededStore(t)
-	if _, err := Sweep(context.Background(), swept, nil, nil); err != nil {
-		t.Fatalf("Sweep: %v", err)
+	if err := eagerAll(context.Background(), swept); err != nil {
+		t.Fatalf("eagerAll: %v", err)
 	}
 	idSwept := lazyMetricID(t, swept, "match_kills")
 	want, err := swept.GetMetricValuesForMatch(m1, []int64{idSwept})

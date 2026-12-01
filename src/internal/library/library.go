@@ -247,20 +247,6 @@ type LibraryChangedEvent struct{}
 // token from for its whole body (internal/budget — taken BEFORE the
 // compute lock, never after); nil ⇒ unbudgeted (the no-op every test
 // constructs; production wires ONE shared budget from main).
-//
-// AfterAnalyze, when set, runs AFTER a job's analyze pass succeeds and
-// BEFORE the job is marked done. It REQUESTS the metric compute pass
-// (stored-metrics design §4) and must not block: the job holds its
-// work token for its whole body, and the pass needs a token of its
-// own, so the hook returns once the sweep is scheduled. The pass runs
-// in the background and is coalesced across all triggers (one running
-// sweep, at most one follow-up). Its progress and running state reach
-// the UI through the pass's own spectra:metric-progress and the
-// running-metrics list. The returned error is deliberately SWALLOWED: a
-// metric failure never fails the job (the extracted data is already
-// saved and ready; the pass's own spectra:metric-done carries the
-// failure to the UI). nil ⇒ no pass (every construction site without
-// wiring, incl. tests).
 type Options struct {
 	Store         *store.Store
 	Parse         func(ctx context.Context, r io.Reader, opts extract.ParseOptions) (*models.ExtractedMatch, error)
@@ -272,7 +258,6 @@ type Options struct {
 	Concurrency   func() int
 	ComputeLock   *sync.Mutex
 	Budget        *budget.Budget
-	AfterAnalyze  func(ctx context.Context) error
 	// WindowOccluder, when set, supplies the world collision for a map. Encounter
 	// windows are built during the parse, from the in-memory frame stream, and
 	// use this geometry for one-way sight-line checks. Encounters are never
@@ -341,7 +326,6 @@ type Importer struct {
 	concurrency    func() int                                       // nil ⇒ 1 (sequential; see Options.Concurrency)
 	computeLock    *sync.Mutex                                      // nil ⇒ a private lock (see im.analyze)
 	budget         *budget.Budget                                   // nil ⇒ unbudgeted (see Options.Budget)
-	afterAnalyze   func(ctx context.Context) error                  // nil ⇒ no metrics pass (see Options.AfterAnalyze)
 	afterImport    func(matchID int64)                              // nil ⇒ no background step (see Options.AfterImport)
 	windowOccluder func(mapName string) (encounter.Occluder, error) // nil ⇒ no encounter windows
 	mapZones       func(mapName string) ([]store.MapZone, error)    // nil ⇒ no zone rows
@@ -384,7 +368,6 @@ func New(o Options) *Importer {
 		concurrency:    o.Concurrency,
 		computeLock:    o.ComputeLock,
 		budget:         o.Budget,
-		afterAnalyze:   o.AfterAnalyze,
 		afterImport:    o.AfterImport,
 		windowOccluder: o.WindowOccluder,
 		mapZones:       o.MapZones,
@@ -1122,8 +1105,8 @@ func (im *Importer) process(item queueItem, ctx context.Context, cancel context.
 	// ready row is a zombie on every surface: blank library/scoreboard,
 	// and — worse — UN-HEALABLE metrics: store.MetricCoverage treats every
 	// ready match as a unit owing a fresh row per match-scope metric, so
-	// the sweeps (import body + startup) would re-attempt forever and
-	// write nothing, leaving the metrics behind permanently. Failing here
+	// every read of those metrics would recompute and write nothing, and
+	// they would stay behind permanently. Failing here
 	// keeps the established honest failure shape: failJob marks the match
 	// failed with a player-language message, the deferred delete-on-fail
 	// drops the copy this job made, and the sidecar is removed with the
@@ -1259,18 +1242,11 @@ func (im *Importer) process(item queueItem, ctx context.Context, cancel context.
 		return
 	}
 
-	// M5 stored-metrics compute pass (stored-metrics design §4): AFTER
-	// analyze — the profile inputs (career) just regenerated in there,
-	// and childTables already cleared this match's rows at save. The hook
-	// only REQUESTS the pass and returns (Options.AfterAnalyze): the job
-	// never waits on a sweep that needs a token this job still holds. The
-	// error is dropped BY CONTRACT: a metric failure never fails the job.
-	// The pass runs in the background, and the behind set keeps any value
-	// it has not yet recomputed out of the current state, so the job's
-	// done event never shows a stale number as fresh.
+	// No metric work happens here: a stored value is computed when a read
+	// asks for it (LAZY-METRICS-PLAN.md). The import stores the match and
+	// marks it ready, nothing more.
 	// Ready only now: the row reads parsing through the analyze stage, so a match whose
-	// analysis is still running (or failed) never shows as ready. The metric sweep that
-	// follows counts ready matches.
+	// analysis is still running (or failed) never shows as ready.
 	if ctx.Err() != nil {
 		// Cancelled after the pass landed but before the match is marked ready: honour the cancel.
 		im.failJob(jobID, matchID, models.StageAnalyze, "cancelled", true)
@@ -1279,9 +1255,6 @@ func (im *Importer) process(item queueItem, ctx context.Context, cancel context.
 	if err := im.st.SetMatchStatus(matchID, models.StatusReady, ""); err != nil {
 		im.failJob(jobID, matchID, models.StageAnalyze, err.Error(), false)
 		return
-	}
-	if im.afterAnalyze != nil {
-		_ = im.afterAnalyze(ctx)
 	}
 	if im.afterImport != nil {
 		im.afterImport(matchID)

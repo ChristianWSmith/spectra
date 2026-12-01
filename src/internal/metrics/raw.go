@@ -366,9 +366,10 @@ func rawKeyText(v any) string {
 	return fmt.Sprint(v)
 }
 
-// SweepUnits is the units one sweep recomputes for a raw metric: every unit
-// its binds select (RawScopes), minus the units that already hold a fresh run
-// record. A fresh unit keeps its rows and is not re-run (ruling 20: a run
+// SweepUnits is the units a full eager compute of one raw metric would run:
+// every unit its binds select (RawScopes), minus the units that already hold
+// a fresh run record. Production reads compute units on demand (the read
+// gate); this is the eager reference the equivalence tests compare against. A fresh unit keeps its rows and is not re-run (ruling 20: a run
 // replaces only its own unit's rows). A gate or scope-read error means the
 // metric cannot run at all, so the caller fails it as a whole.
 func SweepUnits(st *store.Store, m models.MetricRow, ruleVersion int) ([]store.RawScope, error) {
@@ -402,21 +403,4 @@ func SweepUnits(st *store.Store, m models.MetricRow, ruleVersion int) ([]store.R
 		}
 	}
 	return out, nil
-}
-
-// runRawMetric runs every stale unit of one raw metric in order (the
-// sweep's compute step without its phase 1). Each unit commits on its own,
-// so a failure partway keeps the units already committed and leaves the
-// failed unit absent.
-func runRawMetric(ctx context.Context, st *store.Store, m models.MetricRow, ruleVersion int) error {
-	units, err := SweepUnits(st, m, ruleVersion)
-	if err != nil {
-		return err
-	}
-	for _, sc := range units {
-		if err := RunRaw(ctx, st, m.ID, m.Version, ruleVersion, m.RunExpr, sc); err != nil {
-			return err
-		}
-	}
-	return nil
 }
