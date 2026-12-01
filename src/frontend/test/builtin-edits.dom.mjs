@@ -72,7 +72,7 @@ process.on('unhandledRejection', (e) => { escaped.push('rejection: ' + (e && e.m
 // --- bundling -----------------------------------------------------------------
 // Every .svelte and every app .js the harness reaches is written into the cache
 // dir with its relative imports rewritten to those bundles; other .js stays put.
-const cacheDir = join('node_modules', '.cache', 'spectra-dom-tests', 'builtin-edits');
+const cacheDir = join('.dom-cache', 'builtin-edits');
 mkdirSync(cacheDir, { recursive: true });
 const compiled = new Map();
 let seq = 0;

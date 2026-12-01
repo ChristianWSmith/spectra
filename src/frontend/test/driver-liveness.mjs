@@ -24,7 +24,7 @@
 //   (voice-engine.dom.mjs is the one node:test-based driver).
 // - Each probe runs with cwd = a private temp "farm" (symlinks to src,
 //   test, public and node_modules-minus-.cache). Drivers compile their
-//   harnesses into node_modules/.cache/spectra-dom-tests/<name>/, and
+//   harnesses into src/frontend/.dom-cache/<name>/, and
 //   the suite runs that same driver against the SHARED cache at the
 //   same time this guard re-runs it — two writers of one file would
 //   race (truncate vs read) and make this guard itself flaky. The farm

@@ -72,7 +72,7 @@ process.on('unhandledRejection', (e) => {
   console.error('REJECTION: ' + (e && e.stack ? e.stack : e));
 });
 
-const dir = join('node_modules', '.cache', 'spectra-dom-tests', 'landmark-row');
+const dir = join('.dom-cache', 'landmark-row');
 mkdirSync(join(dir, 'replay'), { recursive: true });
 mkdirSync(join(dir, 'components'), { recursive: true });
 

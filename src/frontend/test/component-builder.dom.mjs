@@ -79,7 +79,7 @@ process.on('unhandledRejection', (e) => { escaped.push('rejection: ' + (e && e.m
 // Every .svelte the view reaches is compiled into the cache dir; every .js
 // stays where it is (imported by absolute URL), so the plain modules
 // (services, the save gate, the registries) are the real ones.
-const cacheDir = join('node_modules', '.cache', 'spectra-dom-tests', 'component-builder');
+const cacheDir = join('.dom-cache', 'component-builder');
 mkdirSync(cacheDir, { recursive: true });
 const compiled = new Map(); // absolute .svelte path -> bundle path
 let seq = 0;

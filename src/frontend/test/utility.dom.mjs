@@ -111,7 +111,7 @@ process.on('unhandledRejection', (e) => {
 });
 
 // --- bundling (as econ-util-panels.dom.mjs): the ComponentFrame mount ---------
-const cacheDir = join('node_modules', '.cache', 'spectra-dom-tests', 'utility');
+const cacheDir = join('.dom-cache', 'utility');
 mkdirSync(cacheDir, { recursive: true });
 const panelStub = join(cacheDir, 'panels-stub.js');
 writeFileSync(panelStub, 'export function builtinPanelById() { return null; }\nexport function builtinChromeById() { return \'panel\'; }\n');

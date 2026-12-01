@@ -67,6 +67,14 @@ Not in the suite: `test/browser/*.browser.mjs` (needs a Chromium binary, run loc
 the GUI checks (see Visual smoke tests). `npm run test:all` is the frontend half
 (steps 2–4).
 
+**DOM harness caches live in `frontend/.dom-cache/<driver>/`, never under
+`node_modules/`.** A harness compiles its mirror files into that directory, relative to
+the checkout it runs from (`frontend/`). Because the directory belongs to the checkout, two
+worktrees never share compiled output even when they symlink the same `node_modules`.
+Put any new harness's cache there too (`join('.dom-cache', '<driver>')`), and keep
+`.dom-cache/` in `frontend/.gitignore`. Do not write a harness cache into `node_modules`, a
+path a symlinked install shares across worktrees.
+
 `make test` / `make vet` / `make lint` create a stub `frontend/dist/` when
 missing so `//go:embed` compiles on a fresh clone; the first real build
 replaces it. The `wails3` CLI is required on PATH for build/package (the

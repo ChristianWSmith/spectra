@@ -61,7 +61,7 @@ export async function boot(cacheName = 'profile-panels') {
   });
 
   // --- bundling -------------------------------------------------------------
-  const dir = join('node_modules', '.cache', 'spectra-dom-tests', cacheName);
+  const dir = join('.dom-cache', cacheName);
   mkdirSync(dir, { recursive: true });
   const bundled = new Map();
   let seq = 0;

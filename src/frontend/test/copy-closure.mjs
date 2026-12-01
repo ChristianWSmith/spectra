@@ -1,7 +1,7 @@
 // copy-closure.mjs — the shared copy step of the jsdom drivers.
 //
 // A driver mounts app components in node from a cache directory of copied modules
-// (node_modules/.cache/spectra-dom-tests/<driver>/). Hand-written copy lists drift as
+// (src/frontend/.dom-cache/<driver>/). Hand-written copy lists drift as
 // the app's modules gain imports, so the copy is computed instead: copyClosure walks
 // every relative import from the entry modules, under src/lib, and writes each reached
 // module into the cache dir with its relative layout intact.
