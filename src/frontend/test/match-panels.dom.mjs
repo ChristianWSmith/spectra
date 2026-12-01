@@ -1401,13 +1401,13 @@ check('R: the team groups are three column headers (CT, T, no side), spanning th
   String(roundGridTeamHeads.map((th) => th.getAttribute('colspan'))));
 // a cell: the round's row, the player's column (the round cell is column 0, so the player index plus one)
 const roundGridCell = (player, round) => roundGridRows.find((tr) => text(tr.children[0]) === String(round)).children[roundGridHeadRow.indexOf(player) + 1];
-check('R: a stored damage shows as its value, with the kills, assists and deaths of that round',
-  text(roundGridCell('Alpha', 1).querySelector('.round-dmg')) === '80' && text(roundGridCell('Alpha', 1).querySelector('.round-marks')) === 'K 2 A 0 D 1',
+check('R: a stored damage shows as its value, with the kills, deaths and assists of that round',
+  text(roundGridCell('Alpha', 1).querySelector('.round-dmg')) === '80' && text(roundGridCell('Alpha', 1).querySelector('.round-marks')) === 'K 2 D 1 A 0',
   text(roundGridCell('Alpha', 1).querySelector('.round-marks')));
 check('R: a missing round for a player shows the dash, not a zero (Delta, round 2)',
   text(roundGridCell('Delta', 2).querySelector('.round-dmg')) === '—', text(roundGridCell('Delta', 2).querySelector('.round-dmg')));
 check('R: a round with no stored count shows dashes in its marks',
-  text(roundGridCell('Alpha', 2).querySelector('.round-marks')) === 'K — A — D —', text(roundGridCell('Alpha', 2).querySelector('.round-marks')));
+  text(roundGridCell('Alpha', 2).querySelector('.round-marks')) === 'K — D — A —',text(roundGridCell('Alpha', 2).querySelector('.round-marks')));
 check('R: a stored zero shows as 0, not a dash (Delta, round 1 damage)', text(roundGridCell('Delta', 1).querySelector('.round-dmg')) === '0', text(roundGridCell('Delta', 1).querySelector('.round-dmg')));
 // a cell click opens the replay at the round's start, following that player, back to the panel's back tab (CR3-021)
 navCalls.length = 0;
