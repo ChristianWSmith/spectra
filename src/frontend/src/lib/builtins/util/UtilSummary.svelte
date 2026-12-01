@@ -3,15 +3,14 @@
   import { bestMarks, isBestMark } from 'spectra/helpers';
   import { teamBlocks } from 'spectra/helpers';
   import { namesOf, rosterOf, whileCurrent, S, fmtMetric, sideSwitchesOf, isSteam } from 'spectra/helpers';
-  import { readFrameBase, teamClass, readUnit, cellValue, cellText, matchPres, STATE_WORD, MetricTd } from 'spectra/helpers';
+  import { readFrameBase, teamClass, readUnit, cellValue, matchPres, STATE_WORD, MetricTd } from 'spectra/helpers';
 
   // M8 utility summary: one column per player (the match's human roster), one row per metric: the grenades
   // each player threw, what each one achieved, and the utility value each one still held at death. Every
   // number is a stored metric; this panel only orders, groups, formats and labels them. Best marks are an
   // ordering fact: the highest stored value per metric row, or the lowest where the row is lower-is-better
-  // (the unused-at-death totals, DESIGN 4.7; the waste rows are match item totals, CR3-050). A group's team
-  // total rows (the team's grenade total under Thrown; its flash totals under Effect) show the stored team
-  // values, one per team block.
+  // (the unused-at-death totals, DESIGN 4.7; the waste rows are match item totals, CR3-050). Every row is a
+  // per-player metric, so there are no team footer rows.
   let { spectra, context, back = '' } = $props();
 
   const THROWN = [
@@ -32,6 +31,8 @@
     { metric: 'match_util_dmg', label: S.utility.sumUtilDmgDealt, format: 'int' },
     { metric: 'match_util_flash_ms', label: S.utility.sumBlindTimeMs, format: 'int' },
     { metric: 'match_flashed_times', label: S.utility.sumTimesFlashed, format: 'int' },
+    { metric: 'team_flashes', label: S.utility.sumTeammatesBlinded, format: 'int' },
+    { metric: 'team_flash_time', label: S.utility.sumTeammateBlindTimeMs, format: 'int' },
   ];
   const WASTE = [
     { metric: 'match_unused_smoke_total', label: S.utility.sumUnusedSmoke, format: 'currency' },
@@ -41,24 +42,15 @@
     { metric: 'match_unused_decoy_total', label: S.utility.sumUnusedDecoy, format: 'currency' },
     { metric: 'match_unused_utility_total', label: S.utility.sumUnusedUtility, format: 'currency' },
   ];
-  // The team total rows: the stored team values, one per team block (keyed by the team's final side). Each
-  // sits at the foot of its group, after the player rows, and spans the block's player columns.
-  const THROWN_TOTAL = [{ metric: 'team_util_nades', label: S.utility.sumTotalThrown, format: 'int' }];
-  const EFFECT_TOTALS = [
-    { metric: 'team_flashes', label: S.utility.sumTeamFlashes, format: 'int' },
-    { metric: 'team_flash_time', label: S.utility.sumTeamFlashTime, format: 'int' },
-    { metric: 'team_flash_assists', label: S.utility.sumTeamFlashAssists, format: 'int' },
-  ];
   const GROUPS = [
-    { label: S.utility.sumGroupThrown, cols: THROWN, totals: THROWN_TOTAL },
-    { label: S.utility.sumGroupEffect, cols: EFFECT, totals: EFFECT_TOTALS },
-    { label: S.utility.sumGroupWaste, cols: WASTE, totals: [] },
+    { label: S.utility.sumGroupThrown, cols: THROWN },
+    { label: S.utility.sumGroupEffect, cols: EFFECT },
+    { label: S.utility.sumGroupWaste, cols: WASTE },
   ];
   const ROWS = GROUPS.flatMap((g) => g.cols);
-  const TEAM_METRICS = GROUPS.flatMap((g) => g.totals);
   // The unused-at-death rows are lower-is-better (DESIGN 4.7: "Unused utility value at death ... Lower"), and so
-  // is the count of times a player was flashed.
-  const LOWER_IS_BETTER = new Set([...WASTE.map((c) => c.metric), 'match_flashed_times']);
+  // are the count of times a player was flashed and the teammate blinds and blind time a player's flashes caused.
+  const LOWER_IS_BETTER = new Set([...WASTE.map((c) => c.metric), 'match_flashed_times', 'team_flashes', 'team_flash_time']);
   const SIDE_RANK = { ct: 0, t: 1 };
 
   let data = $state(null);
@@ -71,7 +63,6 @@
       ...names.map((n) => readUnit(spectra, n)),
     ]);
     const byMetric = new Map(names.map((n, i) => [n, units[i]]));
-    const teamUnits = await Promise.all(TEAM_METRICS.map((t) => readUnit(spectra, t.metric)));
     const players = rosterOf(roster.rows).map((p) => ({ steam: p.steamId, name: p.name, side: p.side }));
     // The player columns: CT then T, then anyone with no side; within a side, by name.
     const rank = (s) => (s in SIDE_RANK ? SIDE_RANK[s] : 2);
@@ -81,7 +72,6 @@
       teams: namesOf(teamRows.rows, rosterOf(roster.rows)),
       players,
       byMetric,
-      teamUnits: new Map(TEAM_METRICS.map((t, i) => [t.metric, teamUnits[i]])),
     };
   }
 
@@ -154,15 +144,6 @@
                   title={u.error || (isBest(c.metric, p.steam) ? S.match.scoreBest : '')}
                   cls={isBest(c.metric, p.steam) ? 'best' : ''}
                 />
-              {/each}
-            </tr>
-          {/each}
-          {#each g.totals as t (t.metric)}
-            {@const tu = data.teamUnits.get(t.metric)}
-            <tr class="team-total">
-              <th scope="row" class="metric-label" title={tu.error || tu.doc || t.metric}>{t.label}</th>
-              {#each blocks as b (b.side)}
-                <td class="num" colspan={b.rows.length}>{b.side ? cellText(tu, b.side, t.format) : ''}</td>
               {/each}
             </tr>
           {/each}

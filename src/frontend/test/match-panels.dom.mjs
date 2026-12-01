@@ -175,10 +175,10 @@ const STATS = {
 // The M8 utility summary's stored values (the match-scope utility metrics). Echo has no
 // flash_success_rate row (a dash), and Delta's unused values are all zero.
 const UTIL = {
-  [ALPHA]: { match_flashes_thrown: 5, match_smokes_thrown: 4, match_he_thrown: 1, match_molotovs_thrown: 2, match_decoys_thrown: 0, match_flash_success_rate: 0.6, match_enemies_blinded_per_flash: 1.4, match_enemy_blind_time_per_flash: 1.25, match_blind_kills: 1, match_flash_assists: 2, match_utility_damage_per_round: 12.5, match_he_damage_per_he: 30, match_unused_smoke_total: 0, match_unused_he_total: 300, match_unused_molotov_total: 0, match_unused_incendiary_total: 0, match_unused_decoy_total: 50, match_unused_utility_total: 350 },
-  [BRAVO]: { match_flashes_thrown: 7, match_smokes_thrown: 1, match_he_thrown: 3, match_molotovs_thrown: 0, match_decoys_thrown: 2, match_flash_success_rate: 0.3, match_enemies_blinded_per_flash: 0.5, match_enemy_blind_time_per_flash: 0.75, match_blind_kills: 0, match_flash_assists: 0, match_utility_damage_per_round: 20, match_he_damage_per_he: 45.5, match_unused_smoke_total: 300, match_unused_he_total: 0, match_unused_molotov_total: 400, match_unused_incendiary_total: 0, match_unused_decoy_total: 0, match_unused_utility_total: 700 },
-  [CHARLIE]: { match_flashes_thrown: 3, match_smokes_thrown: 2, match_he_thrown: 2, match_molotovs_thrown: 1, match_decoys_thrown: 1, match_flash_success_rate: 0.5, match_enemies_blinded_per_flash: 1, match_enemy_blind_time_per_flash: 2, match_blind_kills: 2, match_flash_assists: 1, match_utility_damage_per_round: 8, match_he_damage_per_he: 12, match_unused_smoke_total: 0, match_unused_he_total: 300, match_unused_molotov_total: 0, match_unused_incendiary_total: 500, match_unused_decoy_total: 0, match_unused_utility_total: 800 },
-  [DELTA]: { match_flashes_thrown: 0, match_smokes_thrown: 0, match_he_thrown: 0, match_molotovs_thrown: 0, match_decoys_thrown: 0, match_unused_smoke_total: 0, match_unused_he_total: 0, match_unused_molotov_total: 0, match_unused_incendiary_total: 0, match_unused_decoy_total: 0, match_unused_utility_total: 0 },
+  [ALPHA]: { match_flashes_thrown: 5, match_smokes_thrown: 4, match_he_thrown: 1, match_molotovs_thrown: 2, match_decoys_thrown: 0, match_flash_success_rate: 0.6, match_enemies_blinded_per_flash: 1.4, match_enemy_blind_time_per_flash: 1.25, match_blind_kills: 1, match_flash_assists: 2, match_utility_damage_per_round: 12.5, match_he_damage_per_he: 30, match_unused_smoke_total: 0, match_unused_he_total: 300, match_unused_molotov_total: 0, match_unused_incendiary_total: 0, match_unused_decoy_total: 50, match_unused_utility_total: 350, team_flashes: 4, team_flash_time: 400 },
+  [BRAVO]: { match_flashes_thrown: 7, match_smokes_thrown: 1, match_he_thrown: 3, match_molotovs_thrown: 0, match_decoys_thrown: 2, match_flash_success_rate: 0.3, match_enemies_blinded_per_flash: 0.5, match_enemy_blind_time_per_flash: 0.75, match_blind_kills: 0, match_flash_assists: 0, match_utility_damage_per_round: 20, match_he_damage_per_he: 45.5, match_unused_smoke_total: 300, match_unused_he_total: 0, match_unused_molotov_total: 400, match_unused_incendiary_total: 0, match_unused_decoy_total: 0, match_unused_utility_total: 700, team_flashes: 5, team_flash_time: 350 },
+  [CHARLIE]: { match_flashes_thrown: 3, match_smokes_thrown: 2, match_he_thrown: 2, match_molotovs_thrown: 1, match_decoys_thrown: 1, match_flash_success_rate: 0.5, match_enemies_blinded_per_flash: 1, match_enemy_blind_time_per_flash: 2, match_blind_kills: 2, match_flash_assists: 1, match_utility_damage_per_round: 8, match_he_damage_per_he: 12, match_unused_smoke_total: 0, match_unused_he_total: 300, match_unused_molotov_total: 0, match_unused_incendiary_total: 500, match_unused_decoy_total: 0, match_unused_utility_total: 800, team_flashes: 2, team_flash_time: 300 },
+  [DELTA]: { match_flashes_thrown: 0, match_smokes_thrown: 0, match_he_thrown: 0, match_molotovs_thrown: 0, match_decoys_thrown: 0, match_unused_smoke_total: 0, match_unused_he_total: 0, match_unused_molotov_total: 0, match_unused_incendiary_total: 0, match_unused_decoy_total: 0, match_unused_utility_total: 0, team_flashes: 1, team_flash_time: 120 },
   [ECHO]: { match_flashes_thrown: 0, match_smokes_thrown: 0, match_he_thrown: 0, match_molotovs_thrown: 0, match_decoys_thrown: 0 },
 };
 // The stored team bomb counts (the Overview's bombs block), keyed by the team that finished on each side.
@@ -239,11 +239,10 @@ const ZONE_NAMES = Object.keys(ZONE_FORMATS);
 const TRADE_NAMES = [...new Set(Object.values(TRADE).flatMap((t) => Object.keys(t)))];
 // The team footer's stored trade success rate, keyed by the team that finished on each side.
 const TRADE_TEAMS = { ct: { team_trade_rate: 0.4 }, t: { team_trade_rate: 0.3 } };
-// The team total rows' stored values, keyed by the team that finished on each side. Team CT's stored
-// grenade total (24) is not the sum of its players' throws: the total row shows the stored value.
+// The team footer's stored utility damage per round, keyed by the team that finished on each side.
 const UTIL_TEAMS = {
-  ct: { team_util_nades: 24, team_flashes: 11, team_flash_time: 950, team_flash_assists: 2, team_utility_damage_per_round: 16 },
-  t: { team_util_nades: 12, team_flashes: 3, team_flash_time: 420, team_flash_assists: 1, team_utility_damage_per_round: 8 },
+  ct: { team_utility_damage_per_round: 16 },
+  t: { team_utility_damage_per_round: 8 },
 };
 
 // The M10 weapons: the match-scope metrics partitioned by weapon (the dim). A player with no stored
@@ -977,6 +976,8 @@ const UTIL_COLS = ['Flashes thrown', 'Smokes thrown', 'HE thrown', 'Molotovs and
   'Flash success rate %', 'Enemies blinded per flash', 'Enemy blind time per flash (s)', 'Blind kills', 'Flash assists',
   'HE damage per HE', 'Utility damage dealt', 'Blind time (ms)', 'Times flashed', 'Unused smoke at death', 'Unused HE at death', 'Unused molotov at death',
   'Unused incendiary at death', 'Unused decoy at death', 'Unused utility at death'];
+// The per-player teammate blind rows (team_flashes and team_flash_time, addressed per player) sit after Times flashed.
+UTIL_COLS.splice(UTIL_COLS.indexOf('Times flashed') + 1, 0, 'Teammates blinded', 'Teammate blind time (ms)');
 // Each metric row: its label in the first cell, then one cell per player column.
 const metricRows = [...root.querySelectorAll('tbody tr:not(.group-head):not(.team-total)')];
 const metricLabels = metricRows.map((tr) => text(tr.children[0]));
@@ -998,17 +999,10 @@ check('Echo: a missing stored value is a dash', cellOf('Echo', 'Flash success ra
 check('the per-death unused rows are removed: no "value per death" row in the table',
   metricLabels.every((l) => !/value per death$/.test(l)),
   metricLabels.filter((l) => /value per death$/.test(l)).join('|'));
-// The team total rows: the Thrown total (the stored team grenade count) and the Effect team flash totals, one
-// value per team block (CT 3 players, T 2, no side blank). No tfoot: the ungrouped bottom rows are gone.
+// No team total rows: the per-player teammate blind rows replace the Effect team footer.
 const totalRows = [...root.querySelectorAll('tbody tr.team-total')].map((tr) => [...tr.children].map((td) => text(td)));
-check('the team total rows: Total under Thrown; the team flashes, flash time and flash assists under Effect',
-  JSON.stringify(totalRows) === JSON.stringify([
-    ['Total', '24', '12', ''],
-    ['Team flashes', '11', '3', ''], ['Team flash time (ms)', '950', '420', ''], ['Team flash assists', '2', '1', ''],
-  ]), JSON.stringify(totalRows));
-check('the Thrown total sits in the Thrown group, the flash totals in Effect (no team total in Waste at death)',
-  JSON.stringify([...root.querySelectorAll('tbody')].map((tb) => tb.querySelectorAll('tr.team-total').length)) === JSON.stringify([1, 3, 0]),
-  JSON.stringify([...root.querySelectorAll('tbody')].map((tb) => tb.querySelectorAll('tr.team-total').length)));
+check('no team total rows: every row is per player (the Thrown total and the team flash rows are gone)',
+  JSON.stringify(totalRows) === JSON.stringify([]), JSON.stringify(totalRows));
 const bestUtil = (label) => playerHeads
   .filter((name, i) => rowOf(label).children[i + 1].classList.contains('best'))
   .join('|');
@@ -1017,6 +1011,10 @@ check('Smokes thrown: the highest is marked (Alpha, 4)', bestUtil('Smokes thrown
 check('Unused smoke at death: the lowest is marked, and the tie marks every tied row (Alpha, Charlie, Delta)', bestUtil('Unused smoke at death') === 'Alpha|Charlie|Delta', bestUtil('Unused smoke at death'));
 check('Unused utility at death: the lowest is marked (Delta, 0)', bestUtil('Unused utility at death') === 'Delta', bestUtil('Unused utility at death'));
 check('Enemy blind time per flash: the highest is marked (Charlie, 2)', bestUtil('Enemy blind time per flash (s)') === 'Charlie', bestUtil('Enemy blind time per flash (s)'));
+check('Teammates blinded: the lowest is marked (Delta, 1)', bestUtil('Teammates blinded') === 'Delta', bestUtil('Teammates blinded'));
+check('Teammate blind time: the lowest is marked (Delta, 120)', bestUtil('Teammate blind time (ms)') === 'Delta', bestUtil('Teammate blind time (ms)'));
+check('Alpha: the per-player teammate blind values', cellOf('Alpha', 'Teammates blinded') === '4' && cellOf('Alpha', 'Teammate blind time (ms)') === '400',
+  cellOf('Alpha', 'Teammates blinded') + '/' + cellOf('Alpha', 'Teammate blind time (ms)'));
 
 // --- K. the M7 trades table: one row per player in team blocks, the best marks, no team footer (CR-054) --------
 console.log('K. trades table (match 7)');
