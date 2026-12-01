@@ -262,7 +262,9 @@
       // value to the label; no mark leaves the plain outline and name. The
       // tint key is the group's label (its first in-band piece's label).
       const mark = zoneMark ? zoneMark(g.label) : null;
-      ctx.fillStyle = mark ? `rgba(240, 242, 246, ${0.07 + 0.45 * mark.t})` : 'rgba(240, 242, 246, 0.07)';
+      // A mark may carry its own tint (rgb "r, g, b"; T28 K/D red/green); none keeps the neutral one.
+      const tint = mark && mark.rgb ? mark.rgb : '240, 242, 246';
+      ctx.fillStyle = mark ? `rgba(${tint}, ${0.07 + 0.45 * mark.t})` : 'rgba(240, 242, 246, 0.07)';
       const union = g.pieces.length > 1 ? unionRects(g.outlines) : null;
       if (union && union.length) paint(union);
       else for (const o of g.outlines) paint([o]);
