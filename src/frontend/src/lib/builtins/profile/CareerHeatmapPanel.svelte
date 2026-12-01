@@ -11,9 +11,10 @@
 
   // The kinds the career raster's Go entry point takes: the three overview kinds, then the grenade
   // throw and detonation kinds from the shared registry (lib/heatkinds.js, pinned to Go's
-  // grenadeHeatmapKinds). kd and presence stay out: they need backend work.
+  // grenadeHeatmapKinds). kd is the signed kills-minus-deaths raster the career path combines;
+  // presence stays out (not supported on the career path yet).
   const KIND_GROUPS = [
-    { label: S.heatmaps.kindOverview, kinds: ['kills', 'deaths', 'damage'] },
+    { label: S.heatmaps.kindOverview, kinds: ['kills', 'deaths', 'damage', 'kd'] },
     { label: S.heatmaps.kindGrenadeThrown, kinds: HEAT_GRENADE_THROW_KINDS },
     { label: S.heatmaps.kindGrenadeDetonation, kinds: HEAT_GRENADE_DET_KINDS },
   ];

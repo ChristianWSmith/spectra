@@ -257,7 +257,7 @@ func (s *ProfileService) GetCareerHeatmap(steamID, window, mapName, side, kind s
 		return HeatmapGrid{}, fmt.Errorf("career heatmap needs one map; the scope's map is %q", mapName)
 	}
 	switch kind {
-	case "kills", "deaths", "damage":
+	case "kills", "deaths", "damage", "kd":
 	case "presence":
 		return HeatmapGrid{}, fmt.Errorf("career heatmap: presence is not supported yet")
 	default:
@@ -277,6 +277,10 @@ func (s *ProfileService) GetCareerHeatmap(steamID, window, mapName, side, kind s
 	sort.Slice(ids, func(i, j int) bool { return ids[i] < ids[j] })
 
 	eventKind, _ := eventHeatmapKind(kind)
+	if kind == "kd" {
+		// kd reads the kill events once; both halves rasterize from those rows.
+		eventKind, _ = eventHeatmapKind("kills")
+	}
 	f.SteamID = steamID
 	// Team sides are per match: round numbers repeat across matches, so the
 	// side lookup is keyed by the row's own match id.
@@ -298,6 +302,11 @@ func (s *ProfileService) GetCareerHeatmap(steamID, window, mapName, side, kind s
 	}
 	if len(rows) > store.DefaultEventLimit {
 		return HeatmapGrid{}, fmt.Errorf("career heatmap: the scope has more than %d %s events; narrow the window", store.DefaultEventLimit, kind)
+	}
+	if kind == "kd" {
+		kills := rasterEventRows(rows, "kills", f, sideAt)
+		deaths := rasterEventRows(rows, "deaths", f, sideAt)
+		return combineSignedHeatmaps(kills, deaths), nil
 	}
 	return rasterEventRows(rows, kind, f, sideAt), nil
 }
