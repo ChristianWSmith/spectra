@@ -780,6 +780,78 @@ check(
   'cover/probe/dialog z-index literals moved',
 );
 
+console.log('J. the power-user folder: collapsed by default, the code button reveals the four builder/console tabs in order');
+// The folder's own button is the only direct child of .rail-folder that
+// is a .nav-item; the four entries mount only while expanded.
+const folderBtn = () => document.querySelector('.rail-folder > .nav-item');
+const folderEntries = () =>
+  [...document.querySelectorAll('.rail-folder .nav-item')].slice(1).map((b) => b.getAttribute('aria-label'));
+const POWER_ORDER = ['Reports builder', 'Component builder', 'Metric builder', 'SQL console'];
+{
+  await go('#/library');
+  check(
+    'collapsed by default: the folder button is the code codicon with aria-expanded=false',
+    !!folderBtn()?.querySelector('.codicon.codicon-code') && folderBtn()?.getAttribute('aria-expanded') === 'false',
+    `${folderBtn()?.getAttribute('aria-expanded')}`,
+  );
+  check(
+    'collapsed by default: none of the four power-user entries is in the DOM, and no outline class',
+    POWER_ORDER.every((l) => navBtn(l) === undefined) &&
+      !document.querySelector('.rail-folder')?.classList.contains('rail-folder-open'),
+    POWER_ORDER.filter((l) => navBtn(l)).join(', '),
+  );
+  check(
+    'the folder sits ABOVE Help in the rail, Help stays after it',
+    (() => {
+      const b = [...document.querySelectorAll('.sidebar > *')];
+      return b.indexOf(document.querySelector('.rail-folder')) < b.findIndex((e) => e.getAttribute?.('aria-label') === 'Help');
+    })(),
+    'folder not above Help',
+  );
+  click(folderBtn());
+  await sleep();
+  check(
+    'clicking the code button expands: aria-expanded=true and the outline class is present',
+    folderBtn()?.getAttribute('aria-expanded') === 'true' &&
+      document.querySelector('.rail-folder')?.classList.contains('rail-folder-open') === true,
+    `${folderBtn()?.getAttribute('aria-expanded')}`,
+  );
+  check(
+    'expanded: the four entries appear in the order Reports builder, Component builder, Metric builder, SQL console',
+    JSON.stringify(folderEntries()) === JSON.stringify(POWER_ORDER),
+    JSON.stringify(folderEntries()),
+  );
+  // Each folder entry is the SAME nav entry: it navigates to its own
+  // route and lights up exactly its own action.
+  const targets = {
+    'Reports builder': '#/reportbuilder',
+    'Component builder': '#/componentbuilder',
+    'Metric builder': '#/builder',
+    'SQL console': '#/sql',
+  };
+  for (const label of POWER_ORDER) {
+    click(navBtn(label));
+    await sleep();
+    check(
+      `folder entry "${label}" navigates to ${targets[label]} and is the only lit action`,
+      location.hash === targets[label] &&
+        navBtn(label)?.classList.contains('active') &&
+        navBtn(label)?.getAttribute('aria-current') === 'page' &&
+        POWER_ORDER.filter((l) => l !== label).every((l) => !navBtn(l)?.classList.contains('active')),
+      `${location.hash} / ${navBtn(label)?.className}`,
+    );
+  }
+  click(folderBtn());
+  await sleep();
+  check(
+    'clicking the code button again collapses: entries gone, aria-expanded=false, outline class removed',
+    folderBtn()?.getAttribute('aria-expanded') === 'false' &&
+      folderEntries().length === 0 &&
+      !document.querySelector('.rail-folder')?.classList.contains('rail-folder-open'),
+    JSON.stringify(folderEntries()),
+  );
+}
+
 check('no runtime errors', errors.length === 0, errors.map((e) => e.message).join(' | '));
 console.log(failures ? `\n${failures} FAILURE(S)` : '\nALL PASS');
 process.exit(failures || errors.length ? 1 : 0);

@@ -349,8 +349,16 @@
   // `bottom` entries (Settings) pin to the rail's foot as a gear; every
   // other action renders in the main icon list. Membership itself stays
   // in NAV_ACTIONS — the command palette renders the same list.
-  const mainActions = NAV_ACTIONS.filter((a) => !a.bottom);
+  // Power-user tabs fold under a code button above Help (owner request).
+  // Their NAV_ACTIONS entries stay in the shared list (palette, route
+  // highlight); the rail renders them in the folder, in this fixed order.
+  const POWER_USER_LABELS = ['Reports builder', 'Component builder', 'Metric builder', 'SQL console'];
+  const mainActions = NAV_ACTIONS.filter((a) => !a.bottom && !POWER_USER_LABELS.includes(a.label));
   const bottomActions = NAV_ACTIONS.filter((a) => a.bottom);
+  const powerActions = POWER_USER_LABELS.map((l) => NAV_ACTIONS.find((a) => a.label === l));
+  // Folder state: in-memory only (default collapsed). The rail persists
+  // no UI state, and App's view state forbids localStorage.
+  let powerOpen = $state(false);
   // The ctx every nav click resolves through (lib/nav.js
   // isNavEnabled/resolveNavTarget): derived so the rail's disabled
   // states, tooltips and targets re-evaluate the moment the memory flips
@@ -500,6 +508,39 @@
       </button>
     {/each}
     <div class="spacer"></div>
+    <!-- Power-user folder (owner request): the code button toggles the
+         four builder/console entries below it. Same entries, same
+         isNavEnabled/resolveNavTarget/active(route) path as the main
+         loop. Expanded, the whole folder wears a faint outline. -->
+    <div class="rail-folder" class:rail-folder-open={powerOpen}>
+      <button
+        class="nav-item"
+        type="button"
+        title={S.common.appPowerLabel}
+        aria-label={S.common.appPowerLabel}
+        aria-expanded={powerOpen}
+        onclick={() => (powerOpen = !powerOpen)}
+      >
+        <span class="codicon codicon-code" aria-hidden="true"></span>
+      </button>
+      {#if powerOpen}
+        {#each powerActions as a (a.label)}
+          {@const enabled = isNavEnabled(a, navCtx)}
+          <button
+            class="nav-item"
+            class:active={a.active(route)}
+            type="button"
+            title={enabled ? a.label : S.common.navMatchDisabled}
+            aria-label={a.label}
+            aria-current={a.active(route) ? 'page' : undefined}
+            disabled={!enabled}
+            onclick={() => nav(resolveNavTarget(a, navCtx))}
+          >
+            <span class="codicon {a.icon}" aria-hidden="true"></span>
+          </button>
+        {/each}
+      {/if}
+    </div>
     <!-- Help — opens the docs popup; NOT a route, so it never takes the
          nav's active treatment and is never "the current view" (no
          class:active, no aria-current, no nav() call, no hash change).

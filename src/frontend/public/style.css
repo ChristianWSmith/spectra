@@ -367,6 +367,22 @@ textarea.mono {
   cursor: default;
 }
 
+/* Power-user folder (App.svelte .rail-folder): the code button and the
+   tabs it reveals stack in one column; expanded, a faint token outline
+   frames the whole folder. */
+.rail-folder {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+
+.rail-folder-open {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 2px 0;
+}
+
 /* App mark pinned above the rail's first action (Library): branding, not
    a nav item — no hover/active state, no pointer events, so it reads as
    chrome. Square source (320×320), sized to sit inside the 36px button
