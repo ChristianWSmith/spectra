@@ -22,13 +22,12 @@
     { key: 'kpr', label: 'p1LabelKpr', parts: ['career_kpr'], sample: 'career_matches', line: 'matches', trend: true },
     { key: 'dpr', label: 'p1LabelDpr', parts: ['career_dpr'], sample: 'career_matches', line: 'matches', trend: true },
     { key: 'kd', label: 'p1LabelKd', parts: ['career_kd'], sample: 'career_matches', line: 'matches', trend: false },
-    { key: 'adr', label: 'p1LabelAdr', parts: ['career_adr'], sample: 'career_matches', line: 'matches', trend: false },
+    // The ADR card: the mean (its sigma pairs through sigmaOf) and the ADR spread share (DESIGN 4.13).
+    { key: 'adr', label: 'p1LabelAdr', parts: ['career_adr', 'career_adr_spread_share'], sample: 'career_matches', line: 'matches', trend: false },
     { key: 'win', label: 'p1LabelWin', parts: ['career_win_pct'], sample: 'career_matches', line: 'matches', trend: true },
     { key: 'match_kast', label: 'p1LabelKast', parts: ['career_kast'], sample: 'career_matches', line: 'matches', trend: true },
     { key: 'opening', label: 'p1LabelOpening', parts: ['career_opening_rate'], sample: 'career_openings', line: 'openings', trend: false, tab: 'combat' },
     { key: 'clutch', label: 'p1LabelClutch', parts: ['career_clutch_win_rate'], sample: 'career_clutches', line: 'clutches', trend: false, tab: 'combat' },
-    // The ADR spread (DESIGN 4.13): the per-match standard deviation (its own card) and its share of the mean.
-    { key: 'adr-spread', label: 'p1LabelAdrSpread', parts: ['career_adr_spread_share'], sample: 'career_matches', line: 'matches', trend: false },
   ];
 
   // Opens the P2 trend section (the picker's card). The trend's metric is not
@@ -79,9 +78,11 @@
     const byName = new Map(defs.map((d) => [d.name, d]));
     const out = [];
     for (const c of CELLS) {
-      const all = [...c.parts, c.sample];
-      if (!all.every((n) => byName.has(n))) continue;
-      const parts = c.parts.map((name) => {
+      // A part the catalog lacks is left off its card (the ADR card stays without the spread
+      // share); a cell with no part, or no sample, is left out.
+      const shown = c.parts.filter((n) => byName.has(n));
+      if (!shown.length || !byName.has(c.sample)) continue;
+      const parts = shown.map((name) => {
         const def = byName.get(name);
         // The sigma, when the metric has one and the catalog and the read carry its value.
         // Without a value the card shows the metric alone (no sigma symbol, no empty sigma).
@@ -90,7 +91,7 @@
         const sigmaPres = sigmaDef ? readCell(sigmaDef, reads.get(sigmaName), sweep.progress) : null;
         const sigma = sigmaPres && sigmaPres.value != null ? { pres: sigmaPres, format: (v) => fmtMetric(v, sigmaDef.format) } : null;
         // A single percent with no sigma is a ring (RateRing, the shared Donut), on the 0..100 scale.
-        const ring = def.format === 'percent' && c.parts.length === 1 && !sigma;
+        const ring = def.format === 'percent' && shown.length === 1 && !sigma;
         return {
           name,
           doc: def.doc || name,
