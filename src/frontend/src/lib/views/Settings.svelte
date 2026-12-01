@@ -360,12 +360,26 @@
   // (Replay's background icon auto-extract) and the previous step's
   // closing payload can never clobber this step's numbers — worst case
   // the bar stays indeterminate, never wrong.
+  // The closing payload (done reached total; the emitter never throttles
+  // it) is written after that family's last file lands on disk, so the
+  // manifests re-read here show the finished run no matter which surface
+  // started it (MapPackPrompt, Replay's background icon extract, this
+  // view). Every family that has a progress payload closes this way;
+  // weapons has none and no row here shows it.
   $effect(() => {
     const off = onAssetProgress((p) => {
-      if (p && p.family === assetFamilyForStep(mpStep)) mpProgress = p;
+      if (!p) return;
+      if (p.family === assetFamilyForStep(mpStep)) mpProgress = p;
+      if (p.total > 0 && p.done >= p.total) refreshManifests();
     });
     return off;
   });
+
+  function refreshManifests() {
+    refreshMapPacks();
+    refreshIcons();
+    refreshSounds();
+  }
 
   async function refreshMapPacks() {
     try {
@@ -966,6 +980,8 @@
               …
             {:else if iconManifest.count > 0}
               {iconManifest.count}
+            {:else if iconManifest.mapCount > 0}
+              {iconManifest.mapCount}
             {:else}
               {S.settings.noneExtractedYet}{#if iconNote} — {iconNote}{/if}
             {/if}
