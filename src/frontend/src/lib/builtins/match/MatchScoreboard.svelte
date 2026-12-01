@@ -30,7 +30,6 @@
     ['match_kd', S.match.scoreKd, 'float2'],
     ['match_kda', S.match.scoreKda, 'float2'],
     ['match_plus_minus', S.match.scorePm, 'signed'],
-    ['side_won_pct', S.match.scoreSideWon, 'percent'],
     ['match_two_k', S.match.score2k, 'int'],
     ['match_three_k', S.match.score3k, 'int'],
     ['match_four_k', S.match.score4k, 'int'],
@@ -57,13 +56,9 @@
   const COLUMNS = SCOREBOARD_COLUMNS.map(([metric, label, format]) => ({ metric, label, format }));
   // The columns whose DESIGN wording says lower is better: their best value is the lowest.
   const LOWER_IS_BETTER = new Set(['match_deaths', 'match_entry_deaths']);
-  // A side-only column has no whole-match value: under Both sides it shows a dash, and under CT or T its
-  // value is the side's own (SIDE_VALUE). It has no metric read of its own.
-  const SIDE_ONLY = new Set(['side_won_pct']);
-  const NO_VALUE = { state: 'fresh', error: '', doc: '', map: new Map() };
   // The team is the group header of each block, so it has no column.
   // The per-side reads (CR-021): the dim is the player's round side ('ct' or 't'), one row per player and side.
-  const SIDE_METRICS = ['match_side_kills', 'match_side_deaths', 'match_side_assists', 'match_side_dmg', 'match_side_kast', 'match_side_rounds', 'match_side_plus_minus', 'match_side_won'];
+  const SIDE_METRICS = ['match_side_kills', 'match_side_deaths', 'match_side_assists', 'match_side_dmg', 'match_side_kast', 'match_side_rounds', 'match_side_plus_minus'];
   // A column's per-side value, from the stored side inputs g(name) of one player. A ratio is over the
   // player's rounds on that side; K/D and KDA divide by at least one death, as the match metrics do.
   // A column with no entry has no per-side value, so under CT or T its cells are dashes.
@@ -77,14 +72,12 @@
     match_kast: (g) => ratio(g('match_side_kast'), g('match_side_rounds')),
     match_kd: (g) => perDeath(g('match_side_kills'), g('match_side_deaths')),
     match_kda: (g) => perDeath(sum2(g('match_side_kills'), g('match_side_assists')), g('match_side_deaths')),
-    side_won_pct: (g) => ratio(g('match_side_won'), g('match_side_rounds')),
   };
   const SIDE_INPUTS = {
     match_adr: ['match_side_dmg', 'match_side_rounds'],
     match_kast: ['match_side_kast', 'match_side_rounds'],
     match_kd: ['match_side_kills', 'match_side_deaths'],
     match_kda: ['match_side_kills', 'match_side_assists', 'match_side_deaths'],
-    side_won_pct: ['match_side_won', 'match_side_rounds'],
   };
   const ratio = (n, d) => (n == null || !d ? null : n / d);
   const perDeath = (n, d) => (n == null || d == null ? null : n / Math.max(d, 1));
@@ -101,7 +94,7 @@
     if (!data) return out;
     for (const c of COLUMNS) {
       if (sideFilter !== 'both') out.set(c.metric, sideUnit(c.metric, sideFilter));
-      else out.set(c.metric, SIDE_ONLY.has(c.metric) ? NO_VALUE : data.byMetric.get(c.metric));
+      else out.set(c.metric, data.byMetric.get(c.metric));
     }
     return out;
   });
@@ -114,7 +107,7 @@
 
   async function load(matchId) {
     if (matchId == null) return null;
-    const names = COLUMNS.filter((c) => !SIDE_ONLY.has(c.metric)).map((c) => c.metric);
+    const names = COLUMNS.map((c) => c.metric);
     const [roster, teamRows, switchRows, scoreRows, ...units] = await Promise.all([
       ...readFrameBase(spectra),
       spectra.query(SQL_MATCH_SCORES),
@@ -194,7 +187,6 @@
   // A metric header's tooltip: its formula (the catalog's doc, else the metric
   // name), plus the engine's error when it failed.
   function headerTitle(metric) {
-    if (SIDE_ONLY.has(metric)) return S.match.scoreSideWonTitle;
     const u = data.byMetric.get(metric);
     return (u.doc || metric) + (u.error ? S.builtins.couldntCalculate + u.error : '');
   }

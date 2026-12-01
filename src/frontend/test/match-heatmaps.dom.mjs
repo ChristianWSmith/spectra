@@ -445,7 +445,8 @@ console.log('G. the zone table renders one row per pack zone, with the selected 
   await settle();
   // T27/T28: the Match panel has NO zone table; its zone K/D is drawn on the radar.
   const rowsOf = () => [...zoneTarget.querySelectorAll('.heat-zone-table tbody tr')].map((tr) => [...tr.children].map(text));
-  const hintText = () => [...zoneTarget.querySelectorAll('.heat-hint')].map(text).join(' | ');
+  // The pick-a-player sentence leads the legend row's no-run line (the zone table no longer carries it).
+  const hintText = () => [...zoneTarget.querySelectorAll('.heat-hint, .heat-legend')].map(text).join(' | ');
   const hint = 'Choose a player to see their zone K/D and share.';
 
   check('T27: the Match zone table is gone (no .heat-zone-table, zones are on the radar)', rowsOf().length === 0 && !zoneTarget.querySelector('.heat-zone-table'), JSON.stringify(rowsOf()));

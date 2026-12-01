@@ -363,9 +363,9 @@ let root = await mountPanel({ source: panels.ECONOMY_SOURCE, context: CTX, props
 const labelOf = (c) => text(c.querySelector('.field-label')).replace(/computed|inferred/g, '').trim();
 const cardBy = (label) => [...root.querySelectorAll('.stat-cell')].find((c) => labelOf(c) === label);
 const cardVal = (label) => text(cardBy(label)?.querySelector('.stat-value'));
-check('seven cards, in the overview order: four buy classes, favourite and underdog win rates, then eco and force win rate',
+check('six cards, in the overview order: four buy classes, then favourite and underdog win rates',
   [...root.querySelectorAll('.stat-cell')].map(labelOf).join('|') ===
-    'Pistol|Eco|Force|Full buy|Favorite win rate|Underdog win rate|Eco and force win rate',
+    'Pistol|Eco|Force|Full buy|Favorite win rate|Underdog win rate',
   [...root.querySelectorAll('.stat-cell')].map(labelOf).join('|'));
 check('pistol: the stored team win rate per team in the class (Alpha 100%, Charlie 0%)',
   cardVal('Pistol').startsWith('Alpha Squad Win % 100%') && cardVal('Pistol').includes('team_Charlie Win % 0%'), cardVal('Pistol'));

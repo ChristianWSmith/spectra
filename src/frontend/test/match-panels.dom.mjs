@@ -635,13 +635,13 @@ console.log('C. scoreboard, default layout (match 7)');
 root = await mountPanel({ source: panels.SCOREBOARD_SOURCE, context: MATCH, props: BACK });
 const hs = headers(root);
 // No column toggles: every column is shown, in its order. The Columns control is gone.
-check('every column shown by default, in the order: name, K, D, A, DMG, Util, ADR, KAST, HS, K/D, KDA, +/-, Round win %, 2K-5K, Entry%, Open K, Open D, Open +/-, Trade, Streak',
-  JSON.stringify(hs) === JSON.stringify(['Name', 'K', 'D', 'A', 'DMG', 'Util', 'ADR', 'KAST %', 'HS %', 'K/D', 'KDA', '+/-', 'Round win %', '2K', '3K', '4K', '5K', 'Entry%', 'Open K', 'Open D', 'Open +/-', 'Trade', 'Streak']),
+check('every column shown by default, in the order: name, K, D, A, DMG, Util, ADR, KAST, HS, K/D, KDA, +/-, 2K-5K, Entry%, Open K, Open D, Open +/-, Trade, Streak',
+  JSON.stringify(hs) === JSON.stringify(['Name', 'K', 'D', 'A', 'DMG', 'Util', 'ADR', 'KAST %', 'HS %', 'K/D', 'KDA', '+/-', '2K', '3K', '4K', '5K', 'Entry%', 'Open K', 'Open D', 'Open +/-', 'Trade', 'Streak']),
   JSON.stringify(hs));
 check('no Columns control is drawn', root.querySelector('.scoreboard-columns') === null);
 let rows = tableRows(root);
 check('Entry%: the stored entry rate as a percent, a zero is a value (Alpha 50%, Bravo 0%), in the column after 5K',
-  rows.find((r) => r[0] === 'Alpha')[hs.indexOf('Entry%')] === '50%' && rows.find((r) => r[0] === 'Bravo')[hs.indexOf('Entry%')] === '0%' && hs.indexOf('Entry%') === 17,
+  rows.find((r) => r[0] === 'Alpha')[hs.indexOf('Entry%')] === '50%' && rows.find((r) => r[0] === 'Bravo')[hs.indexOf('Entry%')] === '0%' && hs.indexOf('Entry%') === 16,
   JSON.stringify(rows.find((r) => r[0] === 'Alpha')));
 check('one row per human player in team blocks (CT, T, no side), kills first in a block, the bot left out',
   rows.map((r) => r[0]).join('|') === 'Alpha|Bravo|Alice|Charlie|Delta|Echo', rows.map((r) => r[0]).join('|'));
@@ -705,8 +705,8 @@ const ths = [...root.querySelectorAll('thead th')];
 // The sort headers say what a click does (SortTh's default); a metric header adds the formula.
 check('Name says what a click does, and carries no formula', ths[0].title.startsWith('Sort by '), ths[0].title);
 const metricThs = ths.slice(1);
-check('every shown metric header has its formula as its tooltip (the side-only Round win % has its side note)',
-  metricThs.length === 22 && metricThs.every((th) => /^Formula of [a-z_]+$/.test(th.title) || th.title === 'Rounds won on that side ÷ rounds played on it. CT or T only.'),
+check('every shown metric header has its formula as its tooltip',
+  metricThs.length === 21 && metricThs.every((th) => /^Formula of [a-z_]+$/.test(th.title)),
   metricThs.map((th) => th.title).join('|'));
 const dHead = ths.find((th) => text(th) === 'D');
 check('the D header names the deaths formula', dHead && dHead.title === 'Formula of match_deaths', dHead && dHead.title);
@@ -867,8 +867,6 @@ check('CT: KDA and +/- are the CT values, the plus-minus signed',
   [byName(sideRows, 'KDA'), byName(sideRows, '+/-')].join(' / '));
 check('CT: the columns with no per-side metric (Util, HS %, Open K, Open +/-, Trade, Streak) are dashes',
   ['Util', 'HS %', 'Open K', 'Open +/-', 'Trade', 'Streak'].every((l) => sideRows.every((r) => colText(r, l) === '—')));
-check('CT: the round win % is the rounds won on CT over CT rounds (Alpha 6 of 10, Bravo 4 of 10, Alice 7 of 12)',
-  byName(sideRows, 'Round win %') === 'Alpha:60%|Bravo:40%|Alice:58.3%', byName(sideRows, 'Round win %'));
 check('CT: the best marks follow the CT values (Alpha: most kills, fewest deaths)', bestOfCol('K') === 'Alpha' && bestOfCol('D') === 'Alpha', bestOfCol('K') + ' / ' + bestOfCol('D'));
 await choose(sideSelN2(), 't');
 sideRows = tableRows(root);
@@ -880,12 +878,8 @@ check('T: kills, deaths, damage, ADR, KAST % and K/D are the T values',
 check('T: KDA and +/- are the T values; Open +/- is a dash',
   byName(sideRows, 'KDA') === 'Alice:0.60|Charlie:3.75|Delta:0.25' && byName(sideRows, '+/-') === 'Alice:-1|Charlie:+8|Delta:-9' && sideRows.every((r) => colText(r, 'Open +/-') === '—'),
   [byName(sideRows, 'KDA'), byName(sideRows, '+/-')].join(' / '));
-check('T: the round win % is the rounds won on T over T rounds (Alice 5 of 12, Charlie 6 of 8, Delta 2 of 8), best Charlie',
-  byName(sideRows, 'Round win %') === 'Alice:41.7%|Charlie:75%|Delta:25%' && bestOfCol('Round win %') === 'Charlie', byName(sideRows, 'Round win %') + ' ' + bestOfCol('Round win %'));
 check('T: the best marks follow the T values (Charlie: most kills, fewest deaths)', bestOfCol('K') === 'Charlie' && bestOfCol('D') === 'Charlie', bestOfCol('K') + ' / ' + bestOfCol('D'));
 await choose(sideSelN2(), 'both');
-check('Both: the round win % is a side-only value, a dash in every row (no whole-match value)',
-  tableRows(root).every((r) => colText(r, 'Round win %') === '—'), tableRows(root).map((r) => colText(r, 'Round win %')).join('|'));
 check('Both: the match totals come back (Alpha 20, Bravo 12, Alice 4, Charlie 20, Delta 5, Echo 3 kills)',
   byName(tableRows(root), 'K') === 'Alpha:20|Bravo:12|Alice:4|Charlie:20|Delta:5|Echo:3', byName(tableRows(root), 'K'));
 

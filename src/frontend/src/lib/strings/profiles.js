@@ -13,7 +13,7 @@ export const profiles = {
   tabPositioning: 'Positioning',
   tabCombat: 'Combat',
   tabEconomy: 'Economy',
-  tabPlaystyle: 'others',
+  tabPlaystyle: 'Others',
   tabMatches: 'Matches',
   // The Aim tab's player-encounter sub-tab (the Aim panel).
   subEncounters: 'Encounters',

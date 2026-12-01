@@ -16,8 +16,6 @@
     { key: 'full', label: S.economy.cardFullBuyLabel, dim: 'full' },
   ];
   const BUY_METRICS = ['team_buy_class_win_rate', 'team_buy_class_rounds', 'team_buy_class_avg_equip'];
-  // The team eco and force win rate (subject = team): one rate card beside the buy classes, its doc as its tooltip.
-  const ECO_FORCE = 'team_eco_force_win_rate';
 
   let { spectra, context, back = '', ...given } = $props();
   const src = economySource(() => ({ spectra, context, given }));
@@ -30,7 +28,7 @@
     whileCurrent((isCurrent) => {
       const matchId = context.matchId;
       if (matchId == null || BUY_METRICS.length === 0) return;
-      spectra.readMetrics([...BUY_METRICS, ECO_FORCE]).then((res) => {
+      spectra.readMetrics([...BUY_METRICS]).then((res) => {
         if (!isCurrent()) return;
         reads = Object.fromEntries(res);
       });
@@ -109,23 +107,9 @@
     })),
   );
 
-  // The stored team rate's bars: one row per team, the stored value (a percent) on the full bar, a dash when absent.
-  function storedRateBars(name) {
-    return ['ct', 't'].map((team) => {
-      const v = teamVal(name, team);
-      return {
-        team,
-        text: v == null ? DASH : fmtMetric(v, 'percent'),
-        width: v == null ? '0%' : `${Math.min(100, Math.max(0, v * 100))}%`,
-        title: '',
-      };
-    });
-  }
-
   const rateCards = $derived([
     { key: 'favorite', label: S.economy.cardFavoriteWinLabel, bars: rateBars('fav'), title: S.economy.cardFavoriteWinDoc },
     { key: 'underdog', label: S.economy.cardUnderdogWinLabel, bars: rateBars('und'), title: S.economy.cardUnderdogWinDoc },
-    { key: 'ecoforce', label: S.economy.cardEcoForceLabel, bars: storedRateBars(ECO_FORCE), title: reads[ECO_FORCE]?.doc || '' },
   ]);
 </script>
 

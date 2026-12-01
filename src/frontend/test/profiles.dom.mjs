@@ -1080,12 +1080,12 @@ console.log('K. PlayerProfile trend: the picker offers ANY match-scope metric an
   await sleep(160); // mount + getProfile + listMetrics + getCareerTrend
 
   // The metric picker is the shared SuggestInput (a searchable combobox, id profile-trend-metric),
-  // not a native select. Its own text is only a filter; the shown metric prints beside it.
+  // not a native select. Its own text is only a filter; the shown metric is its placeholder while nothing is typed.
   const picker = k.querySelector('#profile-trend-metric');
   const pickerField = picker?.closest('.scope-field');
   const pickerOpts = () =>
     [...document.querySelectorAll('#profile-trend-metric-list .sg-opt')].map((b) => b.textContent.trim());
-  const shownMetric = () => pickerField?.querySelector('.scope-current')?.textContent.trim();
+  const shownMetric = () => (picker && picker.value === '' ? picker.placeholder : undefined);
   check(
     'the trend card offers a searchable metric picker in the scope row',
     !!picker && picker.getAttribute('role') === 'combobox' && !!pickerField && !pickerField.querySelector('select'),
@@ -1600,7 +1600,7 @@ console.log('N. the split tables render the five-state cells — fresh numbers b
     document.body.removeChild(host);
     return { top, subs };
   };
-  const TOP = ['Overview', 'Aim', 'Utility', 'Positioning', 'Combat', 'Economy', 'others', 'Matches', 'Reports'];
+  const TOP = ['Overview', 'Aim', 'Utility', 'Positioning', 'Combat', 'Economy', 'Others', 'Matches', 'Reports'];
   const SUBS_OF = {
     aim: ['Encounters', 'Weapons'],
     combat: ['Openings', 'Trades', 'Clutches'],
@@ -1608,7 +1608,7 @@ console.log('N. the split tables render the five-state cells — fresh numbers b
     matches: ['History', 'Maps', 'Records'],
   };
   const topOk = JSON.stringify((await treeOf('overview')).top) === JSON.stringify(TOP);
-  check('the Profile tab strip is Overview, Aim, Utility, Positioning, Combat, Economy, others, Matches, Reports', topOk, JSON.stringify((await treeOf('overview')).top));
+  check('the Profile tab strip is Overview, Aim, Utility, Positioning, Combat, Economy, Others, Matches, Reports', topOk, JSON.stringify((await treeOf('overview')).top));
   for (const [tab, want] of Object.entries(SUBS_OF)) {
     const got = (await treeOf(tab)).subs;
     check(`the ${tab} tab shows its sub-tabs in order: ${want.join(', ')}`, JSON.stringify(got) === JSON.stringify(want), JSON.stringify(got));

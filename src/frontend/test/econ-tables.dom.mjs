@@ -1083,12 +1083,8 @@ await econSub(root, 'Economy overview');
     console.log(`    card${i}: value=${JSON.stringify(val(i))} sub=${JSON.stringify(sub(i))} title=${JSON.stringify(ttl(i).slice(0, 60))}`);
   }
   const labels = sumCards.map((c) => norm(c.querySelector('.field-label')?.textContent).replace(/computed|inferred/g, '').trim());
-  check('seven overview cards: Pistol, Eco, Force, Full buy, Favorite win rate, Underdog win rate, Eco and force win rate',
-    JSON.stringify(labels) === JSON.stringify(['Pistol', 'Eco', 'Force', 'Full buy', 'Favorite win rate', 'Underdog win rate', 'Eco and force win rate']), JSON.stringify(labels));
-  // The eco and force card: the stored team_eco_force_win_rate per team as paired bars (Alpha 33.3%, Beta 85.7%).
-  const ecoNums = [...(sumCards[6]?.querySelectorAll('.pair-num') || [])].map((n) => n.textContent.trim());
-  check('eco and force win rate: each team\'s stored rate as a paired bar (Alpha 33.3%, Beta 85.7%)',
-    JSON.stringify(ecoNums) === JSON.stringify(['33.3%', '85.7%']) && sumCards[6]?.querySelectorAll('.pair-fill').length === 2, JSON.stringify(ecoNums));
+  check('six overview cards: Pistol, Eco, Force, Full buy, Favorite win rate, Underdog win rate',
+    JSON.stringify(labels) === JSON.stringify(['Pistol', 'Eco', 'Force', 'Full buy', 'Favorite win rate', 'Underdog win rate']), JSON.stringify(labels));
   // The buy-class cards read the stored team_buy_class_* rows (dim = class). The fixture has no pistol-class
   // round, so the Pistol card shows a dash for each team; eco, full and force carry the team values.
   check('pistol: a dash for each team (no stored pistol-class rows in this fixture)',

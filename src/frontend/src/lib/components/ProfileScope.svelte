@@ -32,7 +32,7 @@
 
   // The metric picker's own text (a filter over the list, never the metric itself).
   let metricQuery = $state('');
-  // The shown metric's label, printed under the picker so the current pick stays visible.
+  // The shown metric's label: the picker's placeholder while nothing is typed, so the current pick stays visible.
   const metricLabel = $derived(metrics?.find((m) => m.name === metric)?.label ?? '');
 
   const mapOptions = $derived([...new Set([...mapNames, ...(scope.map === 'all' ? [] : [scope.map])])]);
@@ -78,7 +78,7 @@
         <SuggestInput
           id="profile-trend-metric"
           ariaLabel={S.profiles.trendMetricAria}
-          placeholder={S.profiles.trendMetricHint}
+          placeholder={metricLabel || S.profiles.trendMetricHint}
           items={metrics}
           text={(m) => m.label}
           align="start"
@@ -88,7 +88,6 @@
             onmetric(m.name);
           }}
         />
-        <span class="scope-current">{metricLabel}</span>
       </div>
     {/if}
     <label class="scope-field">
@@ -163,8 +162,5 @@
   .scope-name {
     text-transform: uppercase;
     opacity: 0.7;
-  }
-  .scope-current {
-    color: var(--muted);
   }
 </style>

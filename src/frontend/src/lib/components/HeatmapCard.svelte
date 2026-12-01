@@ -133,6 +133,8 @@
   });
   // The steamId the zone table's values are read for.
   const zoneWho = $derived(zoneSubject ?? player);
+  // The zone table waits for a player (its pick sentence shows in the legend row, see below).
+  const zonePickState = $derived(showMap && showZones && zoneRows.length > 0 && !zoneWho);
   // T28 — the zone K/D on the radar. Break-even is K/D 1 (kills equal deaths):
   // above it the zone tints green, below it red, and the strength is the
   // distance from 1, capped at 1. Read from the stored zone K/D (the same values
@@ -450,13 +452,6 @@
         </tbody>
       </table>
     </div>
-    {#if !zoneWho}
-      <p class="heat-hint muted">{S.heatmaps.zonePickPlayer}</p>
-    {/if}
-  {/if}
-
-  {#if showMap && showZones && zoneOverlay && zoneRows.length && !zoneWho}
-    <p class="heat-hint muted">{S.heatmaps.zonePickPlayer}</p>
   {/if}
 
   {#if regionNote}
@@ -593,8 +588,12 @@
         {/if}
         <span class="chip heat-unit">{unit}</span>
       {:else}
-        <!-- Before the first run the reserved row says what to do, so the panel is not blank. -->
-        <span class="muted">{blockedHint || S.heatmaps.generatePrompt}</span>
+        <!-- Before the first run the reserved row says what to do, so the panel is not blank. The zone pick
+             sentence leads it while the zone table waits for a player. -->
+        <span class="muted">{[zonePickState ? S.heatmaps.zonePickPlayer : '', blockedHint || S.heatmaps.generatePrompt].filter(Boolean).join(' ')}</span>
+      {/if}
+      {#if grid && zonePickState}
+        <span class="muted">{S.heatmaps.zonePickPlayer}</span>
       {/if}
     </div>
 
