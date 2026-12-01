@@ -1,4 +1,4 @@
-  import { metricStateTitle, metricPresentation, listMetrics, getProfile, DEFAULT_CARDS, composedSequence } from '../../helperdefs.js';
+  import { metricStateTitle, metricPresentation, listMetrics, getProfile, DEFAULT_CARDS, composedSequence, fmtMetric, fmtPercent } from '../../helperdefs.js';
 // shared.js — the presentation rules the Profile panels share. A panel reads
 // its values through `spectra.metric()` (a MetricRead: state, value, rows),
 // and this module maps one read onto what a cell shows: a value, the honest
@@ -12,6 +12,14 @@ export function defaultCardDefs(defs) {
   return composedSequence('profile', defs)
     .filter((e) => e.kind === 'metric' && DEFAULT_CARDS.profile.includes(e.name))
     .map((e) => e.def);
+}
+
+// cellFormat: the formatter of a metric's value cell, by its catalog format. A percent cell is
+// already scaled (the split reads' dimValue, or the 0..100 value of a fetched rate); other formats
+// go through fmtMetric. `defs` is the Map of catalog definitions by metric name.
+export function cellFormat(defs, name) {
+  const f = defs.get(name)?.format;
+  return f === 'percent' ? fmtPercent : (v) => fmtMetric(v, f);
 }
 
 const NO_DATA_TITLE = 'no data for this player';

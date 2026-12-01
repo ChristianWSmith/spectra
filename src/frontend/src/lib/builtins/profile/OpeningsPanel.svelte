@@ -1,5 +1,5 @@
 <script>
-  import { LoadMore, createPager, S, DASH, fmtDate, fmtMetric, fmtPercent, indexBy, loadThen, whileCurrent, liveMetrics, splitTable, loadProfile, readCell, MetricCell, MetricTd, StatCard, EmptyTableRow, openMatch, openRow } from 'spectra/helpers';
+  import { LoadMore, createPager, S, DASH, fmtDate, fmtMetric, indexBy, loadThen, whileCurrent, liveMetrics, splitTable, loadProfile, readCell, MetricTd, MetricStatCard, EmptyTableRow, openMatch, openRow } from 'spectra/helpers';
   // Openings (builtin profile panel, DESIGN 5.8 P4). The headline table reads the
   // career opening rates (profile scope) for the context's player. The per-match
   // table reads the stored match-scope opening rates, one row per match of the
@@ -25,11 +25,6 @@
   const defs = $derived(table.defs);
   const { cellFor } = table;
 
-  // A percent cell is already scaled (splitTable's dimValue); other formats go through fmtMetric.
-  const cellFormat = (name) => {
-    const f = defs.get(name)?.format;
-    return f === 'percent' ? fmtPercent : (v) => fmtMetric(v, f);
-  };
 
   let history = $state([]);
   let matchDefs = $state(new Map());
@@ -76,11 +71,7 @@
   <h2>{S.profilePanels.openingsHeading}</h2>
   <div class="prof-cards">
     {#each HEADLINE as name (name)}
-      <StatCard label={defs.get(name)?.title || name} labelTitle={defs.get(name)?.doc} title={defs.get(name)?.doc}>
-        {#snippet valueSlot()}
-          <MetricCell pres={cellFor(name, '')} format={cellFormat(name)} chip={sweep.chip(defs.get(name))} />
-        {/snippet}
-      </StatCard>
+      <MetricStatCard name={name} {defs} pres={cellFor(name, '')} chip={sweep.chip(defs.get(name))} />
     {/each}
   </div>
 

@@ -1,5 +1,5 @@
 <script>
-  import { S, fmtInt, fmtPercent, splitTable, MetricCell, StatCard, Donut } from 'spectra/helpers';
+  import { S, fmtInt, splitTable, MetricCell, StatCard, RateRing } from 'spectra/helpers';
   // Economy (builtin profile panel, DESIGN 5.10 P6). Per buy class for the context's player,
   // in the class order pistol, eco, force, full: one card each, with the round win rate
   // (buy_class_win_rate) as a percent ring and the round count (buy_class_rounds) underneath.
@@ -33,11 +33,7 @@
       {@const win = cellFor(WIN, cls.key)}
       <StatCard label={cls.label} labelTitle={defs.get(WIN)?.doc} title={defs.get(WIN)?.doc}>
         {#snippet valueSlot()}
-          {#if win.kind === 'value'}
-            <Donut value={win.value} label="{S.profilePanels.thEconWinRate}: {fmtPercent(win.value)}" text={fmtPercent(win.value)} />
-          {:else}
-            <MetricCell pres={win} format={fmtPercent} chip={sweep.chip(defs.get(WIN))} />
-          {/if}
+          <RateRing pres={win} chip={sweep.chip(defs.get(WIN))} prefix={S.profilePanels.thEconWinRate} />
         {/snippet}
         {#snippet subSlot()}
           <span class="prof-clutch-totals">

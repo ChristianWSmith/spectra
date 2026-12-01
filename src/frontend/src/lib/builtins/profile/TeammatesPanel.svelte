@@ -1,6 +1,6 @@
 <script>
   import { LoadMore, createPager, ProfileBasis } from 'spectra/helpers';
-  import { S, DASH, fmt1, fmtMetric, fmtPercent, listPlayers, listedPlayers, loadThen, whileCurrent, splitTable, dimsOf, sortRows, toggleSortStack, SortTh, EmptyTableRow, MetricTd } from 'spectra/helpers';
+  import { S, DASH, fmt1, cellFormat, listPlayers, listedPlayers, loadThen, whileCurrent, splitTable, dimsOf, sortRows, toggleSortStack, SortTh, EmptyTableRow, MetricTd } from 'spectra/helpers';
   // Teammates (builtin profile panel, DESIGN 5.15 P11; the matchups table moved to
   // MatchupsPanel, PF-11). Every number is a stored metric read for the context's
   // player: the round win rate with and without each teammate (keyed by partner).
@@ -80,11 +80,6 @@
   const signed = (v) => (v > 0 ? '+' : v < 0 ? '−' : '') + fmt1(Math.abs(v));
   const toneOf = (d) => (d == null || d === 0 ? '' : d > 0 ? 'cmp-good' : 'cmp-bad');
 
-  // Percent cells show the fetched 0..100 value; other formats go through fmtMetric.
-  const cellFormat = (name) => {
-    const f = defs.get(name)?.format;
-    return f === 'percent' ? fmtPercent : (v) => fmtMetric(v, f);
-  };
 </script>
 
 <div>
@@ -105,8 +100,8 @@
           {@const d = diffOf(sid)}
           <tr>
             <td title={sid}>{nameOf(sid) || DASH}</td>
-            <MetricTd pres={cellFor(WITH, sid)} format={cellFormat(WITH)} chip={sweep.chip(defs.get(WITH))} />
-            <MetricTd pres={cellFor(WITHOUT, sid)} format={cellFormat(WITHOUT)} chip={sweep.chip(defs.get(WITHOUT))} />
+            <MetricTd pres={cellFor(WITH, sid)} format={cellFormat(defs, WITH)} chip={sweep.chip(defs.get(WITH))} />
+            <MetricTd pres={cellFor(WITHOUT, sid)} format={cellFormat(defs, WITHOUT)} chip={sweep.chip(defs.get(WITHOUT))} />
             <td class="num" title={S.profilePanels.diffTitle}>
               {#if d == null}{DASH}{:else}<span class={toneOf(d)}>{signed(d)} {S.profilePanels.diffUnit}</span>{/if}
             </td>

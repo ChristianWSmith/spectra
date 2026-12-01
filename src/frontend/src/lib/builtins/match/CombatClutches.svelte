@@ -1,5 +1,6 @@
 <script>
   import { EmptyNote } from 'spectra/helpers';
+  import { ClutchToggles, OutcomeChip } from 'spectra/helpers';
   import { DASH, S, getClutches, entryLoopSpanAround, matchRecord, cellText } from 'spectra/helpers';
   import { EmptyTableRow } from 'spectra/helpers';
   // Combat · Clutches. The detected 1vN
@@ -241,25 +242,14 @@
     </div>
   {/if}
   <!-- Outcome TOGGLES: each flips its own boolean. Local state only, never
-         route-query state. -->
-  <div class="comb-kinds" role="group" aria-label={S.combat.filterClutchesLabel}>
-    <button
-      class="btn small comb-kind"
-      class:active={clutchWon}
-      aria-pressed={clutchWon}
-      onclick={() => (clutchWon = !clutchWon)}
-    >
-      {S.combat.wonToggle}
-    </button>
-    <button
-      class="btn small comb-kind"
-      class:active={clutchLost}
-      aria-pressed={clutchLost}
-      onclick={() => (clutchLost = !clutchLost)}
-    >
-      {S.combat.lostToggle}
-    </button>
-  </div>
+         route-query state; the match record keeps them per match. -->
+  <ClutchToggles
+    bind:won={clutchWon}
+    bind:lost={clutchLost}
+    label={S.combat.filterClutchesLabel}
+    wonText={S.combat.wonToggle}
+    lostText={S.combat.lostToggle}
+  />
   {#if clutches.length === 0 && error}
     <EmptyNote>{S.combat.clutchesUnavailable}</EmptyNote>
   {:else if clutches.length === 0}
@@ -311,9 +301,7 @@
                 />
               </td>
               <td>
-                <span class="chip status {c.won ? 'ok' : 'bad'}">
-                  {c.won ? S.combat.clutchWon : S.combat.clutchLost}
-                </span>
+                <OutcomeChip won={c.won} text={c.won ? S.combat.clutchWon : S.combat.clutchLost} />
               </td>
               {#if showBomb}
                 <td>

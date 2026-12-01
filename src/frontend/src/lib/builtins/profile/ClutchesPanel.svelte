@@ -1,5 +1,5 @@
 <script>
-  import { LoadMore, createPager, S, fmtDate, fmtMetric, fmtPercent, DASH, splitTable, MetricCell, StatCard, Donut, EmptyNote, getProfileClutches, getMatch, openMatch, openRow, loadThen, whileCurrent } from 'spectra/helpers';
+  import { LoadMore, createPager, S, fmtDate, DASH, splitTable, MetricCell, StatCard, EmptyNote, getProfileClutches, getMatch, openMatch, openRow, loadThen, whileCurrent, cellFormat, MetricStatCard, RateRing, OutcomeChip, ClutchToggles } from 'spectra/helpers';
   // Clutches (builtin profile panel, DESIGN 5.9 P5). One card per size, 1v1 to 1v5: the
   // win rate as a percent ring, with the situation count (its denominator) underneath. All are
   // stored profile-scope reads partitioned by size, for the context's player. Above them, the career
@@ -58,11 +58,6 @@
   const defs = $derived(table.defs);
   const { cellFor, rawValue } = table;
 
-  // A percent cell is already scaled (splitTable's dimValue); other formats go through fmtMetric.
-  const cellFormat = (name) => {
-    const f = defs.get(name)?.format;
-    return f === 'percent' ? fmtPercent : (v) => fmtMetric(v, f);
-  };
 
   // The size's dim is the stored partition value ('1' to '5').
   const sizes = $derived(
@@ -97,11 +92,7 @@
   <h2>{S.profilePanels.clutchesHeading}</h2>
   <div class="stat-grid prof-clutch-avg">
     {#each AVERAGES as name (name)}
-      <StatCard label={defs.get(name)?.title || name} labelTitle={defs.get(name)?.doc} title={defs.get(name)?.doc}>
-        {#snippet valueSlot()}
-          <MetricCell pres={cellFor(name, '')} format={cellFormat(name)} chip={sweep.chip(defs.get(name))} />
-        {/snippet}
-      </StatCard>
+      <MetricStatCard name={name} {defs} pres={cellFor(name, '')} chip={sweep.chip(defs.get(name))} />
     {/each}
   </div>
   <h2>{S.profilePanels.clutchSizeHeading}</h2>
@@ -112,15 +103,13 @@
         {#snippet valueSlot()}
           {#if row.situations === 0}
             <span class="muted">{S.profilePanels.noClutchSituations}</span>
-          {:else if win.kind === 'value'}
-            <Donut value={win.value} label={fmtPercent(win.value)} text={fmtPercent(win.value)} />
           {:else}
-            <MetricCell pres={win} format={cellFormat(WIN_RATE)} chip={sweep.chip(defs.get(WIN_RATE))} />
+            <RateRing pres={win} chip={sweep.chip(defs.get(WIN_RATE))} />
           {/if}
         {/snippet}
         {#snippet subSlot()}
           <span class="prof-clutch-totals">
-            <span>{S.profilePanels.thSituations} <MetricCell pres={cellFor(SITUATIONS, row.dim)} format={cellFormat(SITUATIONS)} chip={sweep.chip(defs.get(SITUATIONS))} /></span>
+            <span>{S.profilePanels.thSituations} <MetricCell pres={cellFor(SITUATIONS, row.dim)} format={cellFormat(defs, SITUATIONS)} chip={sweep.chip(defs.get(SITUATIONS))} /></span>
           </span>
         {/snippet}
       </StatCard>
@@ -133,14 +122,13 @@
   {:else if clutchList.length === 0}
     <EmptyNote>{S.profilePanels.noClutchList}</EmptyNote>
   {:else}
-    <div class="comb-kinds" role="group" aria-label={S.combat.filterClutchesLabel}>
-      <button type="button" class="btn small comb-kind" class:active={clutchWon} aria-pressed={clutchWon} onclick={() => (clutchWon = !clutchWon)}>
-        {S.combat.wonToggle}
-      </button>
-      <button type="button" class="btn small comb-kind" class:active={clutchLost} aria-pressed={clutchLost} onclick={() => (clutchLost = !clutchLost)}>
-        {S.combat.lostToggle}
-      </button>
-    </div>
+    <ClutchToggles
+      bind:won={clutchWon}
+      bind:lost={clutchLost}
+      label={S.combat.filterClutchesLabel}
+      wonText={S.combat.wonToggle}
+      lostText={S.combat.lostToggle}
+    />
     {#if shownList.length === 0}
       <EmptyNote>{clutchEmptyText}</EmptyNote>
     {:else}
@@ -174,9 +162,7 @@
               <td class="num">{c.round}</td>
               <td>{S.fill(S.profilePanels.clutchSizeLabel, { n: c.size })}</td>
               <td>
-                <span class="chip status {c.won ? 'ok' : 'bad'}">
-                  {c.won ? S.combat.clutchWon : S.combat.clutchLost}
-                </span>
+                <OutcomeChip won={c.won} text={c.won ? S.combat.clutchWon : S.combat.clutchLost} />
               </td>
             </tr>
           {/each}

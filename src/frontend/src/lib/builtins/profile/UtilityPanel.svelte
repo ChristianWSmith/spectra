@@ -1,5 +1,5 @@
 <script>
-  import { S, fmtMetric, fmtPercent, splitTable, StatCard, MetricCell } from 'spectra/helpers';
+  import { S, splitTable, MetricStatCard } from 'spectra/helpers';
   // Utility (builtin profile panel, DESIGN 5.11 P7). The career utility metrics for the
   // context's player, all time (the Profile's scope does not reach this panel), in two groups:
   // Effect and Mistakes: the rates, the per-flash and per-round values, and the unused utility
@@ -47,11 +47,6 @@
   const defs = $derived(table.defs);
   const { cellFor } = table;
 
-  // A percent cell is already scaled (splitTable's dimValue); other formats go through fmtMetric.
-  const cellFormat = (name) => {
-    const f = defs.get(name)?.format;
-    return f === 'percent' ? fmtPercent : (v) => fmtMetric(v, f);
-  };
 </script>
 
 <div class="prof-utility">
@@ -61,11 +56,7 @@
       <h3>{group.label}</h3>
       <div class="stat-grid prof-utility-cards">
         {#each group.names as name (name)}
-          <StatCard label={defs.get(name)?.title || name} labelTitle={defs.get(name)?.doc} title={defs.get(name)?.doc}>
-            {#snippet valueSlot()}
-              <MetricCell pres={cellFor(name, '')} format={cellFormat(name)} chip={sweep.chip(defs.get(name))} />
-            {/snippet}
-          </StatCard>
+          <MetricStatCard name={name} {defs} pres={cellFor(name, '')} chip={sweep.chip(defs.get(name))} />
         {/each}
       </div>
     </section>
