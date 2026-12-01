@@ -336,6 +336,8 @@ var schemaSeededBuiltins = map[string]struct{ scope, format, shortName string }{
 	"career_matchup_deaths":       {"profile", "int", ""},
 	"career_matchup_kd":           {"profile", "float2", ""},
 	"career_matchup_matches":      {"profile", "int", ""},
+	"career_opponent_win_with":    {"profile", "percent", ""},
+	"career_opponent_win_without": {"profile", "percent", ""},
 	// 4.7 utility (2026-11-28): the flash rows, HE per HE and utility damage per round (match scope).
 	"match_flashes_thrown":             {"match", "int", ""},
 	"match_smokes_thrown":              {"match", "int", ""},

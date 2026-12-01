@@ -94,6 +94,8 @@ const DEFS = [
   { id: 123, name: 'career_matchup_deaths', title: 'Deaths to opponent', scope: 'profile', format: 'int', doc: 'deaths doc' },
   { id: 124, name: 'career_matchup_kd', title: 'Matchup K/D', scope: 'profile', format: 'float2', doc: 'kd doc' },
   { id: 126, name: 'career_matchup_matches', title: 'Matches against opponent', scope: 'profile', format: 'int', doc: 'matches doc' },
+  { id: 127, name: 'career_opponent_win_with', title: 'Round win rate against an opponent', scope: 'profile', format: 'percent', doc: 'opponent with formula' },
+  { id: 128, name: 'career_opponent_win_without', title: 'Round win rate without an opponent', scope: 'profile', format: 'percent', doc: 'opponent without formula' },
   // P13 records (all time, no partition; the value is the record).
   { id: 130, name: 'career_record_most_kills', title: 'Most kills in a match', scope: 'profile', format: 'int', doc: '' },
   { id: 131, name: 'career_record_highest_kd', title: 'Highest K/D in a match', scope: 'profile', format: 'float2', doc: '' },
@@ -401,6 +403,10 @@ const EXTRA = [
   { metricId: 124, subjectKey: A, dim: O_GUS, value: 0.5, valueKey: '', n: 2 },
   { metricId: 126, subjectKey: A, dim: O_FOX, value: 3, valueKey: '', n: 3 },
   { metricId: 126, subjectKey: A, dim: O_GUS, value: 2, valueKey: '', n: 2 },
+  { metricId: 127, subjectKey: A, dim: O_FOX, value: 0.6, valueKey: '', n: 3 },
+  { metricId: 128, subjectKey: A, dim: O_FOX, value: 0.5, valueKey: '', n: 3 },
+  { metricId: 127, subjectKey: A, dim: O_GUS, value: 0.2, valueKey: '', n: 2 },
+  { metricId: 128, subjectKey: A, dim: O_GUS, value: 0.7, valueKey: '', n: 2 },
   // Records for A; B has its own most-kills record only.
   { metricId: 130, subjectKey: A, dim: '', value: 17, valueKey: '', n: 40 },
   { metricId: 131, subjectKey: A, dim: '', value: 3.5, valueKey: '', n: 40 },
@@ -751,7 +757,7 @@ console.log('I2. opponents: K/D by opponent, on the Playstyle tab (Opponents sub
   await new Promise((r) => setTimeout(r, 0));
   const oppTable = m.target.querySelector('table');
   const oppRows = [...oppTable.querySelectorAll('tbody tr')].map((tr) => [...tr.children].map(text));
-  check('opponent rows: K/D by opponent name (the matches faced and the kill and death totals are not shown)', JSON.stringify(oppRows) === JSON.stringify([['fox', '2.50'], ['gus', '0.50']]), JSON.stringify(oppRows));
+  check('opponent rows: by name, then K/D, the round win rate with and without, and the difference (the matches faced and the kill and death totals are not shown)', JSON.stringify(oppRows) === JSON.stringify([['fox', '2.50', '60%', '50%', '+10.0 pts'], ['gus', '0.50', '20%', '70%', '−50.0 pts']]), JSON.stringify(oppRows));
   m.cleanup();
 }
 

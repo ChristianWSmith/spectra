@@ -15,6 +15,7 @@ export const profilePanels = {
   opponentsHeading: 'Opponents',
   thOpponent: 'Opponent',
   thMatchupKd: 'Matchup K/D',
+  thOpponentWinWith: 'Round win rate against %',
   noOpponents: 'No opponents yet.',
   loadMoreRows: 'Load {n} more',
   recordsHeading: 'Records',
