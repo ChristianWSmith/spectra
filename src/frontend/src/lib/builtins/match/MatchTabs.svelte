@@ -72,8 +72,8 @@
     aim: MATCH_TABS[7],
     reports: MATCH_TABS[8],
   });
-  // Sub-tabs (owner ruling R-SUB): a Match tab shows at most one panel, so a tab that holds more
-  // has one sub-tab per panel, labelled with the panel's title. Each tab's list is its own panels
+  // Sub-tabs: a Match tab that holds more than one panel shows one panel at a time, with one
+  // sub-tab per panel, labelled with the panel's title. Each tab's list is its own panels
   // in display order. The choice is kept per tab and per match: a tab or a match change shows the
   // first sub-tab again. Only the active tab's choice is read; an inactive pane shows its first.
   const SUBS = Object.freeze({
