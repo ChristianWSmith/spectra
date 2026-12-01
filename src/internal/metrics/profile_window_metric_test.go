@@ -107,37 +107,40 @@ func profileSetRows(t *testing.T, st *store.Store, name string, sc store.RawScop
 	return matches, rate
 }
 
-// TestProfileWindowMetricEqualsLive: the profile window metric, read through
-// the read gate for the same binds, equals the live statement's window set
-// (RunProfileLive) for every window, map and side the known answer covers.
-func TestProfileWindowMetricEqualsLive(t *testing.T) {
+// TestProfileWindowRateKnownAnswers (was TestProfileWindowMetricEqualsLive): the
+// window's match count and win rate, read through the read gate for the same
+// binds, for every window, map and side of the known answer. The rates are the
+// fractions of the ranked matches in the window: 6..1 most recent first.
+func TestProfileWindowRateKnownAnswers(t *testing.T) {
 	const steam = "76561198000000001"
 	st, _ := seedProfileWindow(t, steam)
 
-	cases := []LiveScope{
-		{SteamID: steam, Window: "3", Map: "all", Side: "all", Baseline: "none"},
-		{SteamID: steam, Window: "1", Map: "all", Side: "all", Baseline: "none"},
-		{SteamID: steam, Window: "2", Map: "de_mirage", Side: "all", Baseline: "none"},
-		{SteamID: steam, Window: "all", Map: "all", Side: "t", Baseline: "none"},
-		{SteamID: steam, Window: "all", Map: "all", Side: "all", Baseline: "none"},
+	cases := []struct {
+		window, mp, side string
+		matches          float64
+		rate             *float64
+	}{
+		{"3", "all", "all", 3, pf(2.0 / 3.0)},   // matches 6,5,4: wins 1,1,0
+		{"1", "all", "all", 1, pf(1)},           // match 6: a win
+		{"2", "de_mirage", "all", 2, pf(0.5)},   // mirage matches 4,3: wins 0,1
+		{"all", "all", "t", 3, pf(2.0 / 3.0)},   // side t: matches 5,3,1: wins 1,1,0
+		{"all", "all", "all", 6, pf(4.0 / 6.0)}, // every match: wins 4 of 6
+		{"4", "de_dust2", "ct", 1, pf(1)},       // dust2 ct: match 6, a win
 	}
-	for _, lc := range cases {
-		live, err := RunProfileLive(context.Background(), st, lc)
-		if err != nil {
-			t.Fatalf("RunProfileLive(%+v): %v", lc, err)
-		}
+	for _, c := range cases {
 		matches, rate := profileWindowRows(t, st, store.RawScope{
-			SteamID: lc.SteamID, Window: lc.Window, Map: lc.Map, Side: lc.Side, Baseline: lc.Baseline,
+			SteamID: steam, Window: c.window, Map: c.mp, Side: c.side, Baseline: "none",
 		})
-		if int(matches) != live.Window.Matches {
-			t.Fatalf("%+v: metric matches = %v, live = %d", lc, matches, live.Window.Matches)
+		label := c.window + "/" + c.mp + "/" + c.side
+		if matches != c.matches {
+			t.Fatalf("%s: matches = %v, want %v", label, matches, c.matches)
 		}
 		switch {
-		case rate == nil && live.Window.WinRate == nil:
-		case rate == nil || live.Window.WinRate == nil:
-			t.Fatalf("%+v: metric win rate = %v, live = %v", lc, rate, live.Window.WinRate)
-		case math.Abs(*rate-*live.Window.WinRate) > 1e-9:
-			t.Fatalf("%+v: metric win rate = %v, live = %v", lc, *rate, *live.Window.WinRate)
+		case rate == nil && c.rate == nil:
+		case rate == nil || c.rate == nil:
+			t.Fatalf("%s: win rate = %v, want %v", label, rate, c.rate)
+		case math.Abs(*rate-*c.rate) > 1e-9:
+			t.Fatalf("%s: win rate = %v, want %v", label, *rate, *c.rate)
 		}
 	}
 }

@@ -1,9 +1,9 @@
 // The Profile's window-versus-baseline comparison (DESIGN 3.1, 3.2).
 //
-// The window and baseline values AND their difference are metrics: the Go live
+// The window and baseline values AND their difference are metrics: the profile
 // read (ProfileService.GetProfileScope) returns the window win rate, the
-// baseline win rate and winRateDelta, which the statement computes in SQL
-// (metrics.profileLiveWinRateDeltaSQL). This file only decides what to show and
+// baseline win rate and winRateDelta, which the profile_winrate_delta metric
+// computes in SQL. This file only decides what to show and
 // formats the returned numbers. It subtracts nothing.
 
 import { fill } from './strings/index.js';

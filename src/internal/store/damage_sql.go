@@ -17,11 +17,6 @@ func damageCountedCTEOver(set string) string {
 // damageCountedCTE is the per-match counted-damage fold (:match_id).
 var damageCountedCTE = damageCountedCTEOver("")
 
-// DamageSetFold is the counted-damage pair (dmg, edmg) of the matches named by
-// the set CTE set, in macro form (a live statement expands it with
-// store.ExpandMetricMacros). The same rule as the per-match damage metrics.
-func DamageSetFold(set string) string { return damageCountedCTEOver(set) }
-
 // damagePlaceholder marks the counted-damage pair inside a schema.sql metric expr.
 const damagePlaceholder = "{{DAMAGE_CTE}}"
 

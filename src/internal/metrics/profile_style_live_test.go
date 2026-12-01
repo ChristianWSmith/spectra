@@ -1,7 +1,6 @@
 package metrics
 
 import (
-	"context"
 	"database/sql"
 	"math"
 	"path/filepath"
@@ -10,7 +9,7 @@ import (
 	"github.com/ChristianWSmith/spectra/internal/store"
 )
 
-// Known-answer test for the P3 style cells on the live path (profile_style_live.go).
+// Known-answer test for the P3 style cells, read as the stored profile_style_* metrics.
 //
 // Match 1 is the style fixture (profile_style_test.go): P, Q on Alpha, R, S on
 // Bravo. Its damage: P 100 of Alpha's 130, so P's damage share is 100 / 130 = 10/13.
@@ -35,7 +34,7 @@ import (
 // 0.5, so the trade involvement delta is 0 - 0.5 = -0.5.
 //
 // An all-window scope has an empty all_other baseline, so the delta is NULL.
-func TestLiveProfileStyleBaselines(t *testing.T) {
+func TestProfileStyleBaselines(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "style_live.db")
 	st, err := store.Open(path)
 	if err != nil {
@@ -45,6 +44,7 @@ func TestLiveProfileStyleBaselines(t *testing.T) {
 		_ = st.CloseRO()
 		_ = st.Close()
 	})
+	InstallReadGate(st)
 
 	seedStyleFixture(t, path)
 
@@ -82,9 +82,9 @@ func TestLiveProfileStyleBaselines(t *testing.T) {
 	}
 	_ = db.Close()
 
-	out, err := RunProfileLive(context.Background(), st, LiveScope{SteamID: styleP, Window: "1", Map: "all", Side: "all", Baseline: "all_other"})
+	out, err := ReadProfileScope(st, LiveScope{SteamID: styleP, Window: "1", Map: "all", Side: "all", Baseline: "all_other"})
 	if err != nil {
-		t.Fatalf("RunProfileLive: %v", err)
+		t.Fatalf("ReadProfileScope: %v", err)
 	}
 	got, ok := out.CellDeltas["career_damage_share"]
 	want := -11.0 / 65.0
@@ -97,9 +97,9 @@ func TestLiveProfileStyleBaselines(t *testing.T) {
 	}
 
 	// An all-window scope leaves the all_other baseline empty: no style delta.
-	out, err = RunProfileLive(context.Background(), st, LiveScope{SteamID: styleP, Window: "all", Map: "all", Side: "all", Baseline: "all_other"})
+	out, err = ReadProfileScope(st, LiveScope{SteamID: styleP, Window: "all", Map: "all", Side: "all", Baseline: "all_other"})
 	if err != nil {
-		t.Fatalf("RunProfileLive (all): %v", err)
+		t.Fatalf("ReadProfileScope (all): %v", err)
 	}
 	for _, name := range []string{"career_damage_share", "career_assist_share", "career_kill_after_death_share", "career_utility_enabled_kill_share", "career_trade_involvement_per_round", "career_opening_attempt_pct"} {
 		if _, ok := out.CellDeltas[name]; ok {

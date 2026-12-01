@@ -1,7 +1,6 @@
 package metrics
 
 import (
-	"context"
 	"database/sql"
 	"math"
 	"path/filepath"
@@ -11,7 +10,7 @@ import (
 	"github.com/ChristianWSmith/spectra/internal/store"
 )
 
-// TestLiveProfileCellBaselines: the per-cell baselines on the live path (win %,
+// TestProfileCellBaselines: the per-cell baselines as stored metrics (win %,
 // KAST, opening success). The player has four matches, ranked most recent
 // first by id (no patch or import time is seeded): 4, 3, 2, 1.
 //
@@ -41,7 +40,7 @@ import (
 //	KAST:    window 2/5 = 0.4;  baseline 2/3;  delta 0.4 - 2/3 = -4/15 (about -0.2667)
 //	opening: window 1/(1+2) = 1/3;  baseline 2/(2+0) = 1.0;  delta 1/3 - 1 = -2/3
 //	win %:   window 0;  baseline 1;  delta -1.0
-func TestLiveProfileCellBaselines(t *testing.T) {
+func TestProfileCellBaselines(t *testing.T) {
 	const steam = "76561198000000002"
 	path := filepath.Join(t.TempDir(), "profile_cells.db")
 	db, err := sql.Open("sqlite", path+"?_pragma=busy_timeout(5000)")
@@ -56,6 +55,7 @@ func TestLiveProfileCellBaselines(t *testing.T) {
 		_ = st.CloseRO()
 		_ = st.Close()
 	})
+	InstallReadGate(st)
 	seeds := []struct {
 		id                int
 		mp, side          string
@@ -88,9 +88,9 @@ func TestLiveProfileCellBaselines(t *testing.T) {
 
 	run := func(window, mp, baseline string) ProfileScopeValues {
 		t.Helper()
-		out, err := RunProfileLive(context.Background(), st, LiveScope{SteamID: steam, Window: window, Map: mp, Side: "all", Baseline: baseline})
+		out, err := ReadProfileScope(st, LiveScope{SteamID: steam, Window: window, Map: mp, Side: "all", Baseline: baseline})
 		if err != nil {
-			t.Fatalf("RunProfileLive(%s, %s, %s): %v", window, mp, baseline, err)
+			t.Fatalf("ReadProfileScope(%s, %s, %s): %v", window, mp, baseline, err)
 		}
 		return out
 	}
@@ -139,7 +139,7 @@ func TestLiveProfileCellBaselines(t *testing.T) {
 	}
 }
 
-// TestLiveProfileSetFoldCells: the set-form cells on the live path (KPR, DPR,
+// TestProfileSetFoldCells: the set-form cells as stored metrics (KPR, DPR,
 // K/D, ADR, clutch win %), over the clutch fixture of clutch_size_metrics_test.go.
 // The subject is clutchS in matches 1 and 2. extracted_at is set so match 2 is
 // the most recent: the window 1 is {2} and the baseline all_other is {1}.
@@ -161,7 +161,7 @@ func TestLiveProfileCellBaselines(t *testing.T) {
 //	ADR:          the fixture has no damage events: window 0/4, baseline 0/10, delta 0
 //
 // Window all against the empty all_other baseline: every cell delta is NULL.
-func TestLiveProfileSetFoldCells(t *testing.T) {
+func TestProfileSetFoldCells(t *testing.T) {
 	const steam = clutchS
 	path := filepath.Join(t.TempDir(), "profile_setfold.db")
 	st, err := store.Open(path)
@@ -172,6 +172,7 @@ func TestLiveProfileSetFoldCells(t *testing.T) {
 		_ = st.CloseRO()
 		_ = st.Close()
 	})
+	InstallReadGate(st)
 	seedClutchFixture(t, path)
 
 	db, err := sql.Open("sqlite", path+"?_pragma=busy_timeout(5000)")
@@ -197,9 +198,9 @@ func TestLiveProfileSetFoldCells(t *testing.T) {
 		}
 	}
 
-	out, err := RunProfileLive(context.Background(), st, LiveScope{SteamID: steam, Window: "1", Map: "all", Side: "all", Baseline: "all_other"})
+	out, err := ReadProfileScope(st, LiveScope{SteamID: steam, Window: "1", Map: "all", Side: "all", Baseline: "all_other"})
 	if err != nil {
-		t.Fatalf("RunProfileLive(1, all_other): %v", err)
+		t.Fatalf("ReadProfileScope(1, all_other): %v", err)
 	}
 	check := func(name string, want float64) {
 		t.Helper()
@@ -214,9 +215,9 @@ func TestLiveProfileSetFoldCells(t *testing.T) {
 	check("career_adr", 0)
 	check("career_clutch_win_rate", 0.1)
 
-	out, err = RunProfileLive(context.Background(), st, LiveScope{SteamID: steam, Window: "all", Map: "all", Side: "all", Baseline: "all_other"})
+	out, err = ReadProfileScope(st, LiveScope{SteamID: steam, Window: "all", Map: "all", Side: "all", Baseline: "all_other"})
 	if err != nil {
-		t.Fatalf("RunProfileLive(all, all_other): %v", err)
+		t.Fatalf("ReadProfileScope(all, all_other): %v", err)
 	}
 	for _, name := range []string{"career_kpr", "career_dpr", "career_kd", "career_adr", "career_clutch_win_rate"} {
 		if v, ok := out.CellDeltas[name]; ok {
@@ -264,7 +265,7 @@ func cloneUtilityMatch(t *testing.T, db *sql.DB, tables []string) {
 	}
 }
 
-// TestLiveProfileUtilityBaselines: the P7 utility cells on the live path. The
+// TestProfileUtilityBaselines: the P7 utility cells as stored metrics. The
 // baseline is match 1 of the utility fixture (utility_metrics_test.go header).
 // The window is match 2, a copy of match 1 with the flashes 3-10 (no blinds)
 // removed from utility_events and the teammate's kill of E3 at tick 1300
@@ -287,7 +288,7 @@ func cloneUtilityMatch(t *testing.T, db *sql.DB, tables []string) {
 //	blind kills (count):         window 2;           baseline 2;            delta 0
 //	flash assists (count):       window 2;           baseline 3;            delta -1
 //	self-flashes (count):        window 1;           baseline 1;            delta 0
-func TestLiveProfileUtilityBaselines(t *testing.T) {
+func TestProfileUtilityBaselines(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "profile_util.db")
 	st, err := store.Open(path)
 	if err != nil {
@@ -297,6 +298,7 @@ func TestLiveProfileUtilityBaselines(t *testing.T) {
 		_ = st.CloseRO()
 		_ = st.Close()
 	})
+	InstallReadGate(st)
 	seedUtilityFixture(t, path)
 
 	db, err := sql.Open("sqlite", path+"?_pragma=busy_timeout(5000)")
@@ -316,9 +318,9 @@ func TestLiveProfileUtilityBaselines(t *testing.T) {
 	exec(`DELETE FROM utility_events WHERE match_id = 2 AND kind = 'flash' AND seq > 2`)
 	exec(`DELETE FROM events WHERE match_id = 2 AND kind = 'kill' AND attacker = ? AND victim = ? AND tick = 1300`, utilMate, utilE3)
 
-	out, err := RunProfileLive(context.Background(), st, LiveScope{SteamID: utilSubject, Window: "1", Map: "all", Side: "all", Baseline: "all_other"})
+	out, err := ReadProfileScope(st, LiveScope{SteamID: utilSubject, Window: "1", Map: "all", Side: "all", Baseline: "all_other"})
 	if err != nil {
-		t.Fatalf("RunProfileLive: %v", err)
+		t.Fatalf("ReadProfileScope: %v", err)
 	}
 	want := map[string]float64{
 		"career_flash_success_rate":         0.8,
@@ -339,9 +341,9 @@ func TestLiveProfileUtilityBaselines(t *testing.T) {
 
 	// Window all against the empty baseline (match 1 and 2 are both in the window
 	// of 'all', so all_other is empty): no utility cell carries a value.
-	out, err = RunProfileLive(context.Background(), st, LiveScope{SteamID: utilSubject, Window: "all", Map: "all", Side: "all", Baseline: "all_other"})
+	out, err = ReadProfileScope(st, LiveScope{SteamID: utilSubject, Window: "all", Map: "all", Side: "all", Baseline: "all_other"})
 	if err != nil {
-		t.Fatalf("RunProfileLive(all): %v", err)
+		t.Fatalf("ReadProfileScope(all): %v", err)
 	}
 	for name := range want {
 		if _, ok := out.CellDeltas[name]; ok {

@@ -93,3 +93,16 @@ func checkLiveScopeBinds(scope LiveScope) error {
 	}
 	return nil
 }
+
+// LiveScope is the scope of one profile read: a player (SteamID) under one
+// window, map, side and baseline. Window, Map, Side and Baseline are always
+// supplied, so each must be set: the read refuses a window or baseline outside
+// the grammar above and never invents a default. Map 'all' means no map filter.
+type LiveScope struct {
+	SteamID  string
+	MatchID  int64
+	Window   string
+	Map      string
+	Side     string
+	Baseline string
+}

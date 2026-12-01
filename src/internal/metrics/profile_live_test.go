@@ -1,7 +1,6 @@
 package metrics
 
 import (
-	"context"
 	"database/sql"
 	"math"
 	"path/filepath"
@@ -10,12 +9,12 @@ import (
 	"github.com/ChristianWSmith/spectra/internal/store"
 )
 
-// TestLiveProfileWindowBaseline: the P1 summary and the win-rate difference
-// on the live path. The player's
-// six matches are ranked most recent first by id (no patch or import time is
-// seeded). The window is the N most recent matches; the baseline is the set
-// the :baseline bind names, outside that window, and never the window itself.
-func TestLiveProfileWindowBaseline(t *testing.T) {
+// TestProfileWindowBaseline: the P1 summary and the win-rate difference, read
+// as stored metrics. The player's six matches are ranked most recent first by
+// id (no patch or import time is seeded). The window is the N most recent
+// matches; the baseline is the set the :baseline bind names, outside that
+// window, and never the window itself.
+func TestProfileWindowBaseline(t *testing.T) {
 	const steam = "76561198000000001"
 	path := filepath.Join(t.TempDir(), "profile_live.db")
 	db, err := sql.Open("sqlite", path+"?_pragma=busy_timeout(5000)")
@@ -30,6 +29,7 @@ func TestLiveProfileWindowBaseline(t *testing.T) {
 		_ = st.CloseRO()
 		_ = st.Close()
 	})
+	InstallReadGate(st)
 	// id, map, the player's side, won, entry kills, entry deaths. Recent first
 	// is 6,5,4,3,2,1.
 	seeds := []struct {
@@ -65,9 +65,9 @@ func TestLiveProfileWindowBaseline(t *testing.T) {
 	}
 	run := func(sc LiveScope) ProfileScopeValues {
 		t.Helper()
-		out, err := RunProfileLive(context.Background(), st, sc)
+		out, err := ReadProfileScope(st, sc)
 		if err != nil {
-			t.Fatalf("RunProfileLive(%+v): %v", sc, err)
+			t.Fatalf("ReadProfileScope(%+v): %v", sc, err)
 		}
 		return out
 	}
@@ -137,8 +137,8 @@ func TestLiveProfileWindowBaseline(t *testing.T) {
 		scope("3", "all", "same_map"),
 		scope("30m", "all", "none"),
 	} {
-		if _, err := RunProfileLive(context.Background(), st, bad); err == nil {
-			t.Fatalf("RunProfileLive(%+v) accepted; want a refusal", bad)
+		if _, err := ReadProfileScope(st, bad); err == nil {
+			t.Fatalf("ReadProfileScope(%+v) accepted; want a refusal", bad)
 		}
 	}
 }
@@ -161,6 +161,7 @@ func TestProfileScopeMatchIDs(t *testing.T) {
 		_ = st.CloseRO()
 		_ = st.Close()
 	})
+	InstallReadGate(st)
 	seeds := []struct {
 		id       int
 		mp, side string
@@ -180,9 +181,9 @@ func TestProfileScopeMatchIDs(t *testing.T) {
 
 	ids := func(window, mp, side string) []int64 {
 		t.Helper()
-		got, err := ProfileScopeMatchIDs(context.Background(), st, LiveScope{SteamID: steam, Window: window, Map: mp, Side: side, Baseline: BaselineNone})
+		got, err := ReadProfileScopeMatchIDs(st, LiveScope{SteamID: steam, Window: window, Map: mp, Side: side, Baseline: BaselineNone})
 		if err != nil {
-			t.Fatalf("ProfileScopeMatchIDs(%s,%s,%s): %v", window, mp, side, err)
+			t.Fatalf("ReadProfileScopeMatchIDs(%s,%s,%s): %v", window, mp, side, err)
 		}
 		var out []int64
 		for id := int64(1); id <= 6; id++ {

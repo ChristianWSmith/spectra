@@ -1,7 +1,7 @@
 package metrics
 
 // Known answers for the notable-difference flag of the win-rate difference
-// (DESIGN 3.3; profileLiveNotableWinRateSQL). The flag is 1 when the window's
+// (DESIGN 3.3; the profile_winrate_notable metric). The flag is 1 when the window's
 // win rate differs from the baseline's by at least one population sd of the
 // player's per-match win values in the baseline (each match is 0 or 1).
 //
@@ -24,7 +24,6 @@ package metrics
 //   baseline none: the flag is not computed, so it is nil.
 
 import (
-	"context"
 	"database/sql"
 	"math"
 	"path/filepath"
@@ -33,7 +32,7 @@ import (
 	"github.com/ChristianWSmith/spectra/internal/store"
 )
 
-func TestLiveProfileNotableWinRate(t *testing.T) {
+func TestProfileNotableWinRate(t *testing.T) {
 	const steam = "76561198000000002"
 	path := filepath.Join(t.TempDir(), "profile_notable.db")
 	db, err := sql.Open("sqlite", path+"?_pragma=busy_timeout(5000)")
@@ -48,6 +47,7 @@ func TestLiveProfileNotableWinRate(t *testing.T) {
 		_ = st.CloseRO()
 		_ = st.Close()
 	})
+	InstallReadGate(st)
 	// id, map, side, won. Recent first is 6,5,4,3,2,1.
 	seeds := []struct {
 		id   int
@@ -74,11 +74,11 @@ func TestLiveProfileNotableWinRate(t *testing.T) {
 
 	run := func(window, baseline string) ProfileScopeValues {
 		t.Helper()
-		out, err := RunProfileLive(context.Background(), st, LiveScope{
+		out, err := ReadProfileScope(st, LiveScope{
 			SteamID: steam, Window: window, Map: "all", Side: "all", Baseline: baseline,
 		})
 		if err != nil {
-			t.Fatalf("RunProfileLive(window %s, baseline %s): %v", window, baseline, err)
+			t.Fatalf("ReadProfileScope(window %s, baseline %s): %v", window, baseline, err)
 		}
 		return out
 	}

@@ -190,6 +190,13 @@ func (g *ReadGate) Read(req store.ValueReadRequest) error {
 			}
 			continue
 		}
+		// A live read (one profile's window, map, side and baseline) cannot
+		// read a metric() reference: a stored reference carries no live scope,
+		// so it would read another window's or map's value. Refuse it rather
+		// than serve it.
+		if req.Grain == store.GrainLive && explicit[m.ID] && len(p.refs) > 0 {
+			return fmt.Errorf("couldn't read metric %q: a live metric can't read metric(%q); a profile statement must name its own facts", m.Name, p.refs[0])
+		}
 		scopes, err := g.scopesFor(req, p.binds)
 		if err != nil {
 			return fmt.Errorf("couldn't compute metric %q: %w", m.Name, err)

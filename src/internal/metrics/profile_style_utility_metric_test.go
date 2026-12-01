@@ -1,25 +1,24 @@
 package metrics
 
 import (
-	"context"
 	"database/sql"
 	"path/filepath"
-	"strings"
 	"testing"
 
 	"github.com/ChristianWSmith/spectra/internal/store"
 )
 
-// The P3 style and P7 utility cells as live-scope builtins (LAZY-METRICS-PLAN
-// phase 4, steps 7 and 8). Each stored profile_style_* or profile_utility_*
-// metric is the window-minus-baseline statement of one live cell, so each must
-// read the same value as the live CellDeltas entry for the same cell.
+// The P3 style and P7 utility cells as stored live-scope builtins (LAZY-METRICS-
+// PLAN phase 4, steps 7 and 8). Each stored profile_style_* or profile_utility_*
+// metric is the window-minus-baseline statement of one cell, read through the
+// read gate. The known answers below were read from the live statements before
+// those were removed (phase 4, step 9).
 
-// cellFamilyScopes are the scopes the two family equality tests run: each
+// cellFamilyScopes are the scopes the two family known-answer tests run: each
 // baseline (all_other, previous, same_map), a side filter, a map filter, a map
 // that matches nothing, an all-window scope whose baseline is empty (NULL), and
 // a window of both matches. A scope whose window or baseline set is empty gives
-// NULL on both sides, so the NULL case is compared too.
+// NULL, so the NULL rows are checked too.
 func cellFamilyScopes(steam string) []LiveScope {
 	return []LiveScope{
 		{SteamID: steam, Window: "1", Map: "all", Side: "all", Baseline: "all_other"},
@@ -34,22 +33,55 @@ func cellFamilyScopes(steam string) []LiveScope {
 	}
 }
 
-// checkCellsEqualLive fails unless each cell's stored metric (its career_ name
-// with storedPrefix in place of career_) reads the live CellDeltas value for
-// every scope, NULL included. Each cell must also carry a value in at least one
-// scope, so the equality is not NULL = NULL throughout.
-func checkCellsEqualLive(t *testing.T, st *store.Store, cells []profileCellDelta, storedPrefix string, scopes []LiveScope) {
+// styleCellsKnown is the stored style cell values for a scope with a window
+// match and a baseline match (the first, second, third and fifth scopes of
+// cellFamilyScopes). Each cell not listed is NULL for that scope.
+var styleCellsKnown = map[string]float64{
+	"profile_style_trade_involvement_per_round": 0.5,
+	"profile_style_kill_after_death_share":      0,
+	"profile_style_utility_enabled_kill_share":  -0.5,
+	"profile_style_damage_share":                -11.0 / 65.0, // P's 30/50 window share minus 100/130
+	"profile_style_assist_share":                0,
+	"profile_style_opening_attempt_pct":         0,
+}
+
+// styleKnown is the known row of each scope of cellFamilyScopes(styleP), in
+// order. A nil row is all NULL (an empty window or baseline set).
+var styleKnown = []map[string]float64{styleCellsKnown, styleCellsKnown, styleCellsKnown, nil, styleCellsKnown, nil, nil, nil, nil}
+
+// utilityCellsKnown is the stored utility cell values for a scope with a window
+// match and a baseline match (the same scopes as styleCellsKnown).
+var utilityCellsKnown = map[string]float64{
+	"profile_utility_flash_success_rate":         0.8,
+	"profile_utility_enemies_blinded_per_flash":  1.6,
+	"profile_utility_enemy_blind_time_per_flash": 6.108,
+	"profile_utility_he_damage_per_he":           0,
+	"profile_utility_utility_damage_per_round":   0,
+	"profile_utility_unused_utility_per_round":   0,
+	"profile_utility_blind_kills":                0,
+	"profile_utility_flash_assists":              -1,
+	"profile_utility_self_flashes":               0,
+}
+
+// utilityKnown is the known row of each scope of cellFamilyScopes(utilSubject).
+var utilityKnown = []map[string]float64{utilityCellsKnown, utilityCellsKnown, utilityCellsKnown, nil, utilityCellsKnown, nil, nil, nil, nil}
+
+// checkCellsKnown reads each named cell's stored metric for every scope and
+// compares it with its known row, NULL included. Each cell must also carry a
+// value in at least one scope, so the check is not NULL = NULL throughout.
+func checkCellsKnown(t *testing.T, st *store.Store, known []map[string]float64, scopes []LiveScope) {
 	t.Helper()
-	nonNull := map[string]bool{}
-	for _, lc := range scopes {
-		live, err := RunProfileLive(context.Background(), st, lc)
-		if err != nil {
-			t.Fatalf("RunProfileLive(%+v): %v", lc, err)
+	names := map[string]bool{}
+	for _, row := range known {
+		for name := range row {
+			names[name] = true
 		}
-		for _, c := range cells {
-			name := storedPrefix + strings.TrimPrefix(c.Metric, "career_")
+	}
+	nonNull := map[string]bool{}
+	for i, lc := range scopes {
+		for name := range names {
 			var want *float64
-			if v, ok := live.CellDeltas[c.Metric]; ok {
+			if v, ok := known[i][name]; ok {
 				want = &v
 			}
 			got := deltaMetricValue(t, st, name, deltaScope(lc))
@@ -59,8 +91,7 @@ func checkCellsEqualLive(t *testing.T, st *store.Store, cells []profileCellDelta
 			}
 		}
 	}
-	for _, c := range cells {
-		name := storedPrefix + strings.TrimPrefix(c.Metric, "career_")
+	for name := range names {
 		if !nonNull[name] {
 			t.Fatalf("%s is NULL in every scope: the fixture does not exercise it", name)
 		}
@@ -162,24 +193,18 @@ func seedUtilityTwoMatches(t *testing.T) (*store.Store, *ReadGate) {
 	return st, InstallReadGate(st)
 }
 
-// TestProfileStyleMetricsEqualLive: each of the six profile_style_* metrics,
-// read through ReadLiveMetricRows, equals the live CellDeltas entry of the same
-// cell for every scope of cellFamilyScopes, NULL included.
-func TestProfileStyleMetricsEqualLive(t *testing.T) {
-	if len(profileStyleCellDeltas) != 6 {
-		t.Fatalf("profileStyleCellDeltas = %d cells, want 6", len(profileStyleCellDeltas))
-	}
+// TestProfileStyleMetricsKnownAnswers (was TestProfileStyleMetricsEqualLive):
+// each of the six profile_style_* metrics, read through the read gate, equals
+// its known answer for every scope of cellFamilyScopes, NULL included.
+func TestProfileStyleMetricsKnownAnswers(t *testing.T) {
 	st, _ := seedStyleTwoMatches(t)
-	checkCellsEqualLive(t, st, profileStyleCellDeltas, "profile_style_", cellFamilyScopes(styleP))
+	checkCellsKnown(t, st, styleKnown, cellFamilyScopes(styleP))
 }
 
-// TestProfileUtilityMetricsEqualLive: each of the nine profile_utility_* metrics,
-// read through ReadLiveMetricRows, equals the live CellDeltas entry of the same
-// cell for every scope of cellFamilyScopes, NULL included.
-func TestProfileUtilityMetricsEqualLive(t *testing.T) {
-	if len(profileUtilityCellDeltas) != 9 {
-		t.Fatalf("profileUtilityCellDeltas = %d cells, want 9", len(profileUtilityCellDeltas))
-	}
+// TestProfileUtilityMetricsKnownAnswers (was TestProfileUtilityMetricsEqualLive):
+// each of the nine profile_utility_* metrics, read through the read gate, equals
+// its known answer for every scope of cellFamilyScopes, NULL included.
+func TestProfileUtilityMetricsKnownAnswers(t *testing.T) {
 	st, _ := seedUtilityTwoMatches(t)
-	checkCellsEqualLive(t, st, profileUtilityCellDeltas, "profile_utility_", cellFamilyScopes(utilSubject))
+	checkCellsKnown(t, st, utilityKnown, cellFamilyScopes(utilSubject))
 }

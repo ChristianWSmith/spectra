@@ -10,6 +10,7 @@ import (
 
 	"github.com/ChristianWSmith/spectra/internal/data"
 	"github.com/ChristianWSmith/spectra/internal/extract"
+	"github.com/ChristianWSmith/spectra/internal/metrics"
 	"github.com/ChristianWSmith/spectra/internal/models"
 	"github.com/ChristianWSmith/spectra/internal/sidecar"
 	"github.com/ChristianWSmith/spectra/internal/store"
@@ -33,7 +34,7 @@ func seedCareerMatch(t *testing.T, st *store.Store, sha string, events []models.
 			{SteamID: "100", Name: "a", Side: "ct", FinalStatePresent: true},
 			{SteamID: "200", Name: "b", Side: "t", FinalStatePresent: true},
 		},
-		// player_stats rows are what the profile scope (ProfileScopeMatchIDs)
+		// player_stats rows are what the profile scope (ReadProfileScopeMatchIDs)
 		// selects matches by.
 		PlayerStats: []models.PlayerStats{
 			{SteamID: "100", Side: "ct", Name: "a"},
@@ -77,6 +78,7 @@ func TestCareerHeatmapPoolsMatchesIntoOneGrid(t *testing.T) {
 	seedCareerMatch(t, st, "career-1", []models.Event{killA})
 	seedCareerMatch(t, st, "career-2", []models.Event{killB, otherKill})
 
+	metrics.InstallReadGate(st)
 	ps := &ProfileService{st: st}
 	grid, err := ps.GetCareerHeatmap("100", "all", "de_test", "all", "kills",
 		HeatmapFilter{RoundFrom: -1, RoundTo: -1})
@@ -124,6 +126,7 @@ func TestCareerHeatmapRejectsMapAll(t *testing.T) {
 		t.Fatalf("open store: %v", err)
 	}
 	t.Cleanup(func() { _ = st.Close() })
+	metrics.InstallReadGate(st)
 	ps := &ProfileService{st: st}
 	none := HeatmapFilter{RoundFrom: -1, RoundTo: -1}
 
@@ -174,6 +177,7 @@ func TestCareerPresenceMatchesMatchRaster(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetHeatmap(presence): %v", err)
 	}
+	metrics.InstallReadGate(st)
 	ps := &ProfileService{st: st}
 	career, err := ps.GetCareerHeatmap("100", "all", "de_test", "all", "presence",
 		HeatmapFilter{RoundFrom: -1, RoundTo: -1})
@@ -216,6 +220,7 @@ func TestCareerHeatmapKDCombinesKillsAndDeaths(t *testing.T) {
 		AttackerPosX: pf(300), AttackerPosY: pf(300), AttackerPosZ: pf(0)}
 	seedCareerMatch(t, st, "career-kd", []models.Event{kill, death})
 
+	metrics.InstallReadGate(st)
 	ps := &ProfileService{st: st}
 	none := HeatmapFilter{RoundFrom: -1, RoundTo: -1}
 	kills, err := ps.GetCareerHeatmap("100", "all", "de_test", "all", "kills", none)

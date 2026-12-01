@@ -1,7 +1,6 @@
 package metrics
 
 import (
-	"context"
 	"database/sql"
 	"path/filepath"
 	"testing"
@@ -9,10 +8,11 @@ import (
 	"github.com/ChristianWSmith/spectra/internal/store"
 )
 
-// TestRunLiveMapBind: :map 'all' counts every match; a map name counts only
-// that map's matches. Matches are seeded on a temp file (the read-only
-// connection needs a file, as the zone fixture does).
-func TestRunLiveMapBind(t *testing.T) {
+// TestLiveScopeMapBind (was TestRunLiveMapBind): a stored metric that binds
+// :map reads through the read gate with the map bind of its scope. :map 'all'
+// counts every match; a map name counts only that map's matches. Matches are
+// seeded on a temp file (the read-only connection needs a file).
+func TestLiveScopeMapBind(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "live.db")
 	db, err := sql.Open("sqlite", path+"?_pragma=busy_timeout(5000)")
 	if err != nil {
@@ -27,6 +27,7 @@ func TestRunLiveMapBind(t *testing.T) {
 		_ = st.CloseRO()
 		_ = st.Close()
 	})
+	InstallReadGate(st)
 	for _, m := range []struct {
 		id   int
 		path string
@@ -36,19 +37,22 @@ func TestRunLiveMapBind(t *testing.T) {
 			t.Fatalf("seed: %v", err)
 		}
 	}
+	const expr = "SELECT :steam_id AS subject_key, '' AS dim, COUNT(*) AS value FROM matches WHERE :map = 'all' OR map = :map"
+	if _, err := db.Exec(`INSERT INTO metrics (name, title, expr, run_expr, origin) VALUES ('live_map_count', 'live_map_count', ?, ?, 'user')`, expr, expr); err != nil {
+		t.Fatalf("seed metric: %v", err)
+	}
 	_ = db.Close()
 
-	const expr = "SELECT :steam_id AS subject_key, '' AS dim, COUNT(*) AS value FROM matches WHERE :map = 'all' OR map = :map"
 	count := func(mp string) float64 {
 		t.Helper()
-		rows, err := RunLive(context.Background(), st, expr, LiveScope{
+		rows, err := readLiveRows(st, "live_map_count", LiveScope{
 			SteamID: "76561198000000001", Window: "all", Map: mp, Side: "all", Baseline: "none",
 		})
 		if err != nil {
-			t.Fatalf("RunLive(%q): %v", mp, err)
+			t.Fatalf("read live_map_count(%q): %v", mp, err)
 		}
 		if len(rows) != 1 || rows[0].Value == nil {
-			t.Fatalf("RunLive(%q) rows = %+v", mp, rows)
+			t.Fatalf("read live_map_count(%q) rows = %+v", mp, rows)
 		}
 		return *rows[0].Value
 	}
@@ -60,11 +64,11 @@ func TestRunLiveMapBind(t *testing.T) {
 	}
 }
 
-// TestLiveBaselineBind: :window carries the count (the N most recent matches,
-// by id here), and :baseline reaches the statement as text. Bad window and
-// baseline values, and the two combinations with no set, are refused before
-// anything runs.
-func TestLiveBaselineBind(t *testing.T) {
+// TestLiveScopeWindowBaselineBind (was TestLiveBaselineBind): a stored metric
+// reads :window (the N most recent matches, by id here) and :baseline as
+// text. Bad window and baseline values, and the two combinations with no set,
+// are refused before anything is read.
+func TestLiveScopeWindowBaselineBind(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "baseline.db")
 	db, err := sql.Open("sqlite", path+"?_pragma=busy_timeout(5000)")
 	if err != nil {
@@ -78,27 +82,31 @@ func TestLiveBaselineBind(t *testing.T) {
 		_ = st.CloseRO()
 		_ = st.Close()
 	})
+	InstallReadGate(st)
 	for i := 1; i <= 3; i++ {
 		if _, err := db.Exec(`INSERT INTO matches (id, path, sha256, size, map, status, side_switches) VALUES (?, ?, ?, 1024, 'de_mirage', 'ready', 0)`, i, "b.dem", "b-sha-"+string(rune('0'+i))); err != nil {
 			t.Fatalf("seed: %v", err)
 		}
 	}
-	_ = db.Close()
-
-	// The statement counts matches outside the N most recent, and only when
-	// the baseline is all_other.
+	// The metric counts matches outside the N most recent, and only when the
+	// baseline is all_other.
 	const expr = "SELECT :steam_id AS subject_key, '' AS dim, COUNT(*) AS value FROM matches " +
 		"WHERE id NOT IN (SELECT id FROM matches ORDER BY patch_version ASC, id DESC LIMIT CASE WHEN :window = 'all' THEN -1 ELSE CAST(:window AS INTEGER) END) " +
 		"AND :baseline = 'all_other'"
+	if _, err := db.Exec(`INSERT INTO metrics (name, title, expr, run_expr, origin) VALUES ('live_outside_window', 'live_outside_window', ?, ?, 'user')`, expr, expr); err != nil {
+		t.Fatalf("seed metric: %v", err)
+	}
+	_ = db.Close()
+
 	run := func(sc LiveScope) float64 {
 		t.Helper()
 		sc.SteamID = "76561198000000001"
-		rows, err := RunLive(context.Background(), st, expr, sc)
+		rows, err := readLiveRows(st, "live_outside_window", sc)
 		if err != nil {
-			t.Fatalf("RunLive(%+v): %v", sc, err)
+			t.Fatalf("read live_outside_window(%+v): %v", sc, err)
 		}
 		if len(rows) != 1 || rows[0].Value == nil {
-			t.Fatalf("RunLive(%+v) rows = %+v", sc, rows)
+			t.Fatalf("read live_outside_window(%+v) rows = %+v", sc, rows)
 		}
 		return *rows[0].Value
 	}
@@ -122,8 +130,8 @@ func TestLiveBaselineBind(t *testing.T) {
 		{Window: "all", Map: "all", Side: "all", Baseline: "previous"},
 		{Window: "2", Map: "all", Side: "all", Baseline: "same_map"},
 	} {
-		if _, err := RunLive(context.Background(), st, expr, bad); err == nil {
-			t.Fatalf("RunLive(%+v) accepted; want a refusal", bad)
+		if _, err := readLiveRows(st, "live_outside_window", bad); err == nil {
+			t.Fatalf("read live_outside_window(%+v) accepted; want a refusal", bad)
 		}
 	}
 }

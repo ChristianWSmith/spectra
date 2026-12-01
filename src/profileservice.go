@@ -1,7 +1,6 @@
 package main
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -120,14 +119,14 @@ func (s *ProfileService) GetProfile(steamID string) (Profile, error) {
 }
 
 // GetProfileScope returns the P1 summary for one player over the scope: the
-// selected window and, unless baseline is 'none', the baseline set. It runs
-// on the live path (metrics.RunProfileLive), so a changed window, map or
-// baseline recalculates the numbers; nothing is read from stored rows. The
+// selected window and, unless baseline is 'none', the baseline set. Each value
+// is a stored profile metric read through the read gate (metrics.ReadProfileScope),
+// so a window, map or baseline that is new or behind computes on the read. The
 // arguments follow the scope grammar in internal/metrics/scope.go: window is
 // a match count or 'all', map and side are 'all' or a name, baseline is one
 // of its four values. An invalid value is an error.
 func (s *ProfileService) GetProfileScope(steamID, window, mapName, side, baseline string) (metrics.ProfileScopeValues, error) {
-	return metrics.RunProfileLive(context.Background(), s.st, metrics.LiveScope{
+	return metrics.ReadProfileScope(s.st, metrics.LiveScope{
 		SteamID:  steamID,
 		Window:   window,
 		Map:      mapName,
@@ -223,7 +222,7 @@ func (s *ProfileService) GetCareerTrend(steamID, metric, window, mapName, side s
 	if window == metrics.WindowAll && mapName == "all" && side == "all" {
 		return points, nil
 	}
-	ids, err := metrics.ProfileScopeMatchIDs(context.Background(), s.st, scope)
+	ids, err := metrics.ReadProfileScopeMatchIDs(s.st, scope)
 	if err != nil {
 		return nil, err
 	}
@@ -266,7 +265,7 @@ func (s *ProfileService) GetCareerHeatmap(steamID, window, mapName, side, kind s
 		}
 	}
 	scope := metrics.LiveScope{SteamID: steamID, Window: window, Map: mapName, Side: side, Baseline: metrics.BaselineNone}
-	idSet, err := metrics.ProfileScopeMatchIDs(context.Background(), s.st, scope)
+	idSet, err := metrics.ReadProfileScopeMatchIDs(s.st, scope)
 	if err != nil {
 		return HeatmapGrid{}, err
 	}

@@ -14,7 +14,7 @@ import (
 // every key, so one statement reads every counted round of every match in
 // scope. The scope is the only filter on the base reads: {{SCOPE}} is
 // `match_id = :match_id` for the per-match form, or the match ids of a set CTE
-// for the live set form (see matchScope). The body ends in the CTE `clutch`,
+// for the set form (see matchScope). The body ends in the CTE `clutch`,
 // one row per clutch with the columns match_id, round, steam_id, side,
 // start_tick, end_tick, size, how, won, equip, hp_left, bomb_state, kill_ticks
 // and name.
@@ -46,8 +46,8 @@ func clutchBody(set string) string {
 var clutchCTE = "WITH " + clutchBody("")
 
 // ClutchSetFold is the clutch CTE body over the matches named by the set CTE
-// set (no WITH, no leading comma), for a live statement that joins it to its own
-// WITH list. The same rules as the per-match clutch metrics.
+// set (no WITH, no leading comma), for a query that joins it to its own WITH
+// list (the profile clutches read). The same rules as the per-match clutch metrics.
 func ClutchSetFold(set string) string { return clutchBody(set) }
 
 // clutchRowsSQL is the clutch rows statement: the CTE, then one row per clutch

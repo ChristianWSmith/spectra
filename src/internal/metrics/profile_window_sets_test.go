@@ -34,74 +34,71 @@ func profileWindowMatchIDs(t *testing.T, st *store.Store, sc store.RawScope) map
 	return ids
 }
 
-// TestProfileWindowMatchesEqualsLive: the window match set metric, read through
-// the read gate for the same binds, equals ProfileScopeMatchIDs (the live
-// statement) for every window, map and side the known answer covers.
-func TestProfileWindowMatchesEqualsLive(t *testing.T) {
+// TestProfileWindowMatchesKnownAnswers (was TestProfileWindowMatchesEqualsLive):
+// the window match set, read through the read gate for the same binds, for each
+// window, map and side of the known answer (the ids of the matches the window
+// selects, after the map and side filters).
+func TestProfileWindowMatchesKnownAnswers(t *testing.T) {
 	st, _ := seedProfileWindow(t, steamSets)
 
-	cases := []LiveScope{
-		{SteamID: steamSets, Window: "3", Map: "all", Side: "all", Baseline: "none"},
-		{SteamID: steamSets, Window: "1", Map: "all", Side: "all", Baseline: "none"},
-		{SteamID: steamSets, Window: "2", Map: "de_mirage", Side: "all", Baseline: "none"},
-		{SteamID: steamSets, Window: "all", Map: "all", Side: "t", Baseline: "none"},
-		{SteamID: steamSets, Window: "all", Map: "all", Side: "all", Baseline: "none"},
-		{SteamID: steamSets, Window: "4", Map: "de_dust2", Side: "ct", Baseline: "none"},
+	cases := []struct {
+		sc   LiveScope
+		want []int64
+	}{
+		{LiveScope{Window: "3", Map: "all", Side: "all"}, []int64{4, 5, 6}},
+		{LiveScope{Window: "1", Map: "all", Side: "all"}, []int64{6}},
+		{LiveScope{Window: "2", Map: "de_mirage", Side: "all"}, []int64{3, 4}},
+		{LiveScope{Window: "all", Map: "all", Side: "t"}, []int64{1, 3, 5}},
+		{LiveScope{Window: "all", Map: "all", Side: "all"}, []int64{1, 2, 3, 4, 5, 6}},
+		{LiveScope{Window: "4", Map: "de_dust2", Side: "ct"}, []int64{6}},
 	}
-	for _, lc := range cases {
-		live, err := ProfileScopeMatchIDs(context.Background(), st, lc)
-		if err != nil {
-			t.Fatalf("ProfileScopeMatchIDs(%+v): %v", lc, err)
-		}
+	for _, c := range cases {
 		got := profileWindowMatchIDs(t, st, store.RawScope{
-			SteamID: lc.SteamID, Window: lc.Window, Map: lc.Map, Side: lc.Side,
+			SteamID: steamSets, Window: c.sc.Window, Map: c.sc.Map, Side: c.sc.Side,
 		})
-		if len(got) != len(live) {
-			t.Fatalf("%+v: metric match ids = %v, live = %v", lc, got, live)
+		if len(got) != len(c.want) {
+			t.Fatalf("%+v: metric match ids = %v, want %v", c.sc, got, c.want)
 		}
-		for id := range live {
+		for _, id := range c.want {
 			if !got[id] {
-				t.Fatalf("%+v: metric match ids = %v, missing live id %d", lc, got, id)
+				t.Fatalf("%+v: metric match ids = %v, missing id %d", c.sc, got, id)
 			}
 		}
 	}
 }
 
-// TestProfileBaselineEqualsLive: the baseline metric, read through the read
-// gate for the same binds, equals RunProfileLive's baseline set (matches and
-// win rate) for each baseline value the statement reads.
-func TestProfileBaselineEqualsLive(t *testing.T) {
+// TestProfileBaselineKnownAnswers (was TestProfileBaselineEqualsLive): the
+// baseline set, read through the read gate for the same binds, for each baseline
+// value. Each row is the baseline's match count and win rate (nil when empty).
+func TestProfileBaselineKnownAnswers(t *testing.T) {
 	st, _ := seedProfileWindow(t, steamSets)
 
-	cases := []LiveScope{
-		{SteamID: steamSets, Window: "3", Map: "all", Side: "all", Baseline: "all_other"},
-		{SteamID: steamSets, Window: "2", Map: "all", Side: "all", Baseline: "all_other"},
-		{SteamID: steamSets, Window: "all", Map: "all", Side: "all", Baseline: "all_other"},
-		{SteamID: steamSets, Window: "1", Map: "all", Side: "all", Baseline: "previous"},
-		{SteamID: steamSets, Window: "2", Map: "all", Side: "all", Baseline: "previous"},
-		{SteamID: steamSets, Window: "1", Map: "de_mirage", Side: "all", Baseline: "same_map"},
-		{SteamID: steamSets, Window: "2", Map: "de_mirage", Side: "ct", Baseline: "same_map"},
+	cases := []struct {
+		sc      LiveScope
+		matches int
+		rate    *float64
+	}{
+		{LiveScope{Window: "3", Map: "all", Side: "all", Baseline: "all_other"}, 3, pf(2.0 / 3.0)},      // 3,2,1: wins 1,1,0
+		{LiveScope{Window: "2", Map: "all", Side: "all", Baseline: "all_other"}, 4, pf(0.5)},            // 4,3,2,1: wins 0,1,1,0
+		{LiveScope{Window: "all", Map: "all", Side: "all", Baseline: "all_other"}, 0, nil},              // empty
+		{LiveScope{Window: "1", Map: "all", Side: "all", Baseline: "previous"}, 1, pf(1)},               // 5: a win
+		{LiveScope{Window: "2", Map: "all", Side: "all", Baseline: "previous"}, 2, pf(0.5)},             // 4,3: wins 0,1
+		{LiveScope{Window: "1", Map: "de_mirage", Side: "all", Baseline: "same_map"}, 3, pf(2.0 / 3.0)}, // mirage 3,2,1 outside window {4}: wins 1,1,0
+		{LiveScope{Window: "2", Map: "de_mirage", Side: "ct", Baseline: "same_map"}, 0, nil},            // the ct mirage matches (4,2) are all in the window
 	}
-	for _, lc := range cases {
-		live, err := RunProfileLive(context.Background(), st, lc)
-		if err != nil {
-			t.Fatalf("RunProfileLive(%+v): %v", lc, err)
-		}
-		if live.Baseline == nil {
-			t.Fatalf("%+v: live baseline is nil", lc)
-		}
+	for _, c := range cases {
 		matches, rate := profileSetRows(t, st, "profile_baseline_winrate", store.RawScope{
-			SteamID: lc.SteamID, Window: lc.Window, Map: lc.Map, Side: lc.Side, Baseline: lc.Baseline,
+			SteamID: steamSets, Window: c.sc.Window, Map: c.sc.Map, Side: c.sc.Side, Baseline: c.sc.Baseline,
 		})
-		if int(matches) != live.Baseline.Matches {
-			t.Fatalf("%+v: metric baseline matches = %v, live = %d", lc, matches, live.Baseline.Matches)
+		if int(matches) != c.matches {
+			t.Fatalf("%+v: baseline matches = %v, want %v", c.sc, matches, c.matches)
 		}
 		switch {
-		case rate == nil && live.Baseline.WinRate == nil:
-		case rate == nil || live.Baseline.WinRate == nil:
-			t.Fatalf("%+v: metric baseline win rate = %v, live = %v", lc, rate, live.Baseline.WinRate)
-		case math.Abs(*rate-*live.Baseline.WinRate) > 1e-9:
-			t.Fatalf("%+v: metric baseline win rate = %v, live = %v", lc, *rate, *live.Baseline.WinRate)
+		case rate == nil && c.rate == nil:
+		case rate == nil || c.rate == nil:
+			t.Fatalf("%+v: baseline win rate = %v, want %v", c.sc, rate, c.rate)
+		case math.Abs(*rate-*c.rate) > 1e-9:
+			t.Fatalf("%+v: baseline win rate = %v, want %v", c.sc, *rate, *c.rate)
 		}
 	}
 }
@@ -160,19 +157,12 @@ func TestWindowUnitBehindAfterMatchWrite(t *testing.T) {
 	if n := atomic.LoadInt32(&runs); n != 2 {
 		t.Fatalf("runs after the behind read = %d, want 2 (one recompute)", n)
 	}
-	live, err := RunProfileLive(context.Background(), st, LiveScope{SteamID: steamSets, Window: "all", Map: "all", Side: "all", Baseline: "none"})
-	if err != nil {
-		t.Fatalf("RunProfileLive: %v", err)
+	// Match 6 is gone: matches 1..5 remain, wins 0,1,1,0,1 = 3 of 5.
+	if matches != 5 {
+		t.Fatalf("recomputed matches = %v, want 5", matches)
 	}
-	if int(matches) != live.Window.Matches {
-		t.Fatalf("recomputed matches = %v, live = %d", matches, live.Window.Matches)
-	}
-	switch {
-	case rate == nil && live.Window.WinRate == nil:
-	case rate == nil || live.Window.WinRate == nil:
-		t.Fatalf("recomputed win rate = %v, live = %v", rate, live.Window.WinRate)
-	case math.Abs(*rate-*live.Window.WinRate) > 1e-9:
-		t.Fatalf("recomputed win rate = %v, live = %v", *rate, *live.Window.WinRate)
+	if rate == nil || math.Abs(*rate-0.6) > 1e-9 {
+		t.Fatalf("recomputed win rate = %v, want 0.6", rate)
 	}
 	if !fresh() {
 		t.Fatal("window unit is not fresh after the recompute")

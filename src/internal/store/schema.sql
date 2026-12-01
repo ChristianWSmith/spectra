@@ -1738,16 +1738,16 @@ INSERT OR IGNORE INTO metrics (name, title, short_name, expr, format, doc, origi
 INSERT OR IGNORE INTO metrics (name, title, short_name, expr, format, doc, origin, created_at) VALUES
 ('profile_winrate_delta', 'Profile win rate delta vs baseline', '',
  'WITH mine AS ( SELECT ps.match_id AS match_id, ps.won AS won, ps.entry_kills AS entry_kills, ps.entry_deaths AS entry_deaths, ROW_NUMBER() OVER ( ORDER BY (m.patch_version = 0) DESC, m.patch_version DESC, m.extracted_at DESC, m.id DESC ) AS rn FROM player_stats ps JOIN matches m ON m.id = ps.match_id WHERE ps.steam_id = :steam_id AND (:map = ''all'' OR m.map = :map) AND (:side = ''all'' OR ps.side = :side) ), window_set AS ( SELECT won FROM mine WHERE rn <= CASE WHEN :window = ''all'' THEN 2147483647 ELSE CAST(:window AS INTEGER) END ), baseline_set AS ( SELECT won FROM mine WHERE CASE :baseline WHEN ''all_other'' THEN rn > CASE WHEN :window = ''all'' THEN 2147483647 ELSE CAST(:window AS INTEGER) END WHEN ''same_map'' THEN rn > CASE WHEN :window = ''all'' THEN 2147483647 ELSE CAST(:window AS INTEGER) END WHEN ''previous'' THEN rn > CAST(:window AS INTEGER) AND rn <= 2 * CAST(:window AS INTEGER) ELSE 0 END ) SELECT :steam_id AS subject_key, '''' AS dim, (SELECT 1.0 * SUM(won) / NULLIF(COUNT(*), 0) FROM window_set) - (SELECT 1.0 * SUM(won) / NULLIF(COUNT(*), 0) FROM baseline_set) AS value',
- 'auto', 'The window win rate minus the baseline win rate for :baseline (all_other, previous, same_map), from the same ranked matches as profile_window_winrate. One row, dim empty; NULL when either set has no matches. Live-scope metric: never swept, computes on read.', 'builtin', CURRENT_TIMESTAMP),
+ 'auto', 'The window win rate minus the baseline win rate for :baseline, from the same ranked matches as profile_window_winrate. One row; NULL when either set is empty. Computes on read.', 'builtin', CURRENT_TIMESTAMP),
 ('profile_winrate_notable', 'Profile win rate notable difference', '',
  'WITH mine AS ( SELECT ps.match_id AS match_id, ps.won AS won, ps.entry_kills AS entry_kills, ps.entry_deaths AS entry_deaths, ROW_NUMBER() OVER ( ORDER BY (m.patch_version = 0) DESC, m.patch_version DESC, m.extracted_at DESC, m.id DESC ) AS rn FROM player_stats ps JOIN matches m ON m.id = ps.match_id WHERE ps.steam_id = :steam_id AND (:map = ''all'' OR m.map = :map) AND (:side = ''all'' OR ps.side = :side) ), window_set AS ( SELECT won FROM mine WHERE rn <= CASE WHEN :window = ''all'' THEN 2147483647 ELSE CAST(:window AS INTEGER) END ), baseline_set AS ( SELECT won FROM mine WHERE CASE :baseline WHEN ''all_other'' THEN rn > CASE WHEN :window = ''all'' THEN 2147483647 ELSE CAST(:window AS INTEGER) END WHEN ''same_map'' THEN rn > CASE WHEN :window = ''all'' THEN 2147483647 ELSE CAST(:window AS INTEGER) END WHEN ''previous'' THEN rn > CAST(:window AS INTEGER) AND rn <= 2 * CAST(:window AS INTEGER) ELSE 0 END ), base AS (SELECT AVG(won) AS m FROM baseline_set), base_sd AS (SELECT SQRT(AVG((b.won - base.m) * (b.won - base.m))) AS s FROM baseline_set b, base) SELECT :steam_id AS subject_key, '''' AS dim, CASE WHEN (SELECT COUNT(*) FROM window_set) > 0 AND (SELECT COUNT(*) FROM baseline_set) > 0 AND (SELECT s FROM base_sd) > 1e-9 THEN CASE WHEN ABS(1.0 * (SELECT SUM(won) FROM window_set) / (SELECT COUNT(*) FROM window_set) - (SELECT m FROM base)) >= (SELECT s FROM base_sd) - 1e-9 THEN 1.0 ELSE 0.0 END END AS value',
- 'auto', 'The notable flag of the window win rate minus the baseline win rate: 1 when the difference is at least one population standard deviation of the baseline per-match win values, 0 when not, NULL when a set is empty or the sd is zero. One row, dim empty. Live-scope metric: never swept, computes on read.', 'builtin', CURRENT_TIMESTAMP),
+ 'auto', '1 when the window win rate differs from the baseline''s by at least one baseline standard deviation, 0 when not, NULL when a set is empty or the sd is zero. Computes on read.', 'builtin', CURRENT_TIMESTAMP),
 ('profile_kast_delta', 'Profile KAST delta vs baseline', '',
  'WITH mine AS ( SELECT ps.match_id AS match_id, ps.won AS won, ps.entry_kills AS entry_kills, ps.entry_deaths AS entry_deaths, ROW_NUMBER() OVER ( ORDER BY (m.patch_version = 0) DESC, m.patch_version DESC, m.extracted_at DESC, m.id DESC ) AS rn FROM player_stats ps JOIN matches m ON m.id = ps.match_id WHERE ps.steam_id = :steam_id AND (:map = ''all'' OR m.map = :map) AND (:side = ''all'' OR ps.side = :side) ), window_set AS ( SELECT match_id, won, entry_kills, entry_deaths FROM mine WHERE rn <= CASE WHEN :window = ''all'' THEN 2147483647 ELSE CAST(:window AS INTEGER) END ), baseline_set AS ( SELECT match_id, won, entry_kills, entry_deaths FROM mine WHERE CASE :baseline WHEN ''all_other'' THEN rn > CASE WHEN :window = ''all'' THEN 2147483647 ELSE CAST(:window AS INTEGER) END WHEN ''same_map'' THEN rn > CASE WHEN :window = ''all'' THEN 2147483647 ELSE CAST(:window AS INTEGER) END WHEN ''previous'' THEN rn > CAST(:window AS INTEGER) AND rn <= 2 * CAST(:window AS INTEGER) ELSE 0 END ) SELECT :steam_id AS subject_key, '''' AS dim, (SELECT 1.0 * SUM(r.kast) / NULLIF(COUNT(*), 0) FROM player_round_stats r JOIN window_set w ON w.match_id = r.match_id WHERE r.steam_id = :steam_id) - (SELECT 1.0 * SUM(r.kast) / NULLIF(COUNT(*), 0) FROM player_round_stats r JOIN baseline_set b ON b.match_id = r.match_id WHERE r.steam_id = :steam_id) AS value',
- 'auto', 'The window KAST rate minus the baseline KAST rate for :baseline, pooled over the rounds of the window and baseline matches (SUM(kast) / COUNT(rounds) of player_round_stats). One row, dim empty; NULL when either set has no rounds. Live-scope metric: never swept, computes on read.', 'builtin', CURRENT_TIMESTAMP),
+ 'auto', 'The window KAST rate minus the baseline KAST rate for :baseline, pooled over the rounds of each set. One row; NULL when either set has no rounds. Computes on read.', 'builtin', CURRENT_TIMESTAMP),
 ('profile_opening_delta', 'Profile opening success delta vs baseline', '',
  'WITH mine AS ( SELECT ps.match_id AS match_id, ps.won AS won, ps.entry_kills AS entry_kills, ps.entry_deaths AS entry_deaths, ROW_NUMBER() OVER ( ORDER BY (m.patch_version = 0) DESC, m.patch_version DESC, m.extracted_at DESC, m.id DESC ) AS rn FROM player_stats ps JOIN matches m ON m.id = ps.match_id WHERE ps.steam_id = :steam_id AND (:map = ''all'' OR m.map = :map) AND (:side = ''all'' OR ps.side = :side) ), window_set AS ( SELECT match_id, won, entry_kills, entry_deaths FROM mine WHERE rn <= CASE WHEN :window = ''all'' THEN 2147483647 ELSE CAST(:window AS INTEGER) END ), baseline_set AS ( SELECT match_id, won, entry_kills, entry_deaths FROM mine WHERE CASE :baseline WHEN ''all_other'' THEN rn > CASE WHEN :window = ''all'' THEN 2147483647 ELSE CAST(:window AS INTEGER) END WHEN ''same_map'' THEN rn > CASE WHEN :window = ''all'' THEN 2147483647 ELSE CAST(:window AS INTEGER) END WHEN ''previous'' THEN rn > CAST(:window AS INTEGER) AND rn <= 2 * CAST(:window AS INTEGER) ELSE 0 END ) SELECT :steam_id AS subject_key, '''' AS dim, (SELECT 1.0 * SUM(entry_kills) / NULLIF(SUM(entry_kills) + SUM(entry_deaths), 0) FROM window_set) - (SELECT 1.0 * SUM(entry_kills) / NULLIF(SUM(entry_kills) + SUM(entry_deaths), 0) FROM baseline_set) AS value',
- 'auto', 'The window opening success rate minus the baseline opening success rate for :baseline, pooled over the matches (SUM(entry_kills) / SUM(entry_kills + entry_deaths)). One row, dim empty; NULL when a set has no opening tags. Live-scope metric: never swept, computes on read.', 'builtin', CURRENT_TIMESTAMP);
+ 'auto', 'The window opening success rate minus the baseline''s for :baseline, pooled over the matches of each set. One row; NULL when a set has no opening tags. Computes on read.', 'builtin', CURRENT_TIMESTAMP);
 
 -- The P3 style and P7 utility baseline delta cells as metrics (LAZY-METRICS-PLAN
 -- phase 4, steps 7 and 8). Each is the window-minus-baseline statement of the
@@ -1801,6 +1801,181 @@ INSERT OR IGNORE INTO metrics (name, title, short_name, expr, format, doc, origi
 ('profile_style_utility_enabled_kill_share', 'Profile utility enabled kill share delta vs baseline', '',
  'WITH mine AS ( SELECT ps.match_id AS match_id, ps.won AS won, ps.entry_kills AS entry_kills, ps.entry_deaths AS entry_deaths, ROW_NUMBER() OVER ( ORDER BY (m.patch_version = 0) DESC, m.patch_version DESC, m.extracted_at DESC, m.id DESC ) AS rn FROM player_stats ps JOIN matches m ON m.id = ps.match_id WHERE ps.steam_id = :steam_id AND (:map = ''all'' OR m.map = :map) AND (:side = ''all'' OR ps.side = :side) ), window_set AS ( SELECT match_id, won, entry_kills, entry_deaths FROM mine WHERE rn <= CASE WHEN :window = ''all'' THEN 2147483647 ELSE CAST(:window AS INTEGER) END ), baseline_set AS ( SELECT match_id, won, entry_kills, entry_deaths FROM mine WHERE CASE :baseline WHEN ''all_other'' THEN rn > CASE WHEN :window = ''all'' THEN 2147483647 ELSE CAST(:window AS INTEGER) END WHEN ''same_map'' THEN rn > CASE WHEN :window = ''all'' THEN 2147483647 ELSE CAST(:window AS INTEGER) END WHEN ''previous'' THEN rn > CAST(:window AS INTEGER) AND rn <= 2 * CAST(:window AS INTEGER) ELSE 0 END ), union_set AS (SELECT match_id FROM window_set UNION SELECT match_id FROM baseline_set), k AS (SELECT e.match_id, e.round, e.attacker, e.victim, e.assister, e.weapon, e.headshot, e.assisted_flash, (e.victim <> '''' AND e.attacker = e.victim AND e.weapon = ''World'' AND dc.attacker IS NOT NULL) AS fake, sa.side AS a_side, sv.side AS v_side, ss.side AS s_side FROM events e LEFT JOIN (SELECT DISTINCT match_id, attacker, tick FROM events WHERE match_id IN (SELECT match_id FROM union_set) AND kind = ''player_disconnect'') dc ON dc.match_id = e.match_id AND dc.attacker = e.victim AND dc.tick = e.tick LEFT JOIN round_player_sides sa ON sa.match_id = e.match_id AND sa.round = e.round AND sa.steam_id = e.attacker LEFT JOIN round_player_sides sv ON sv.match_id = e.match_id AND sv.round = e.round AND sv.steam_id = e.victim LEFT JOIN round_player_sides ss ON ss.match_id = e.match_id AND ss.round = e.round AND ss.steam_id = e.assister WHERE e.match_id IN (SELECT match_id FROM union_set) AND e.kind = ''kill'' AND e.post_match = 0), ek AS (SELECT * FROM k WHERE attacker <> '''' AND attacker <> victim AND NOT (COALESCE(a_side, '''') <> '''' AND a_side = v_side)), ak AS (SELECT * FROM k WHERE assister <> '''' AND assister <> victim AND attacker <> '''' AND attacker <> victim AND fake = 0 AND NOT (COALESCE(a_side, '''') <> '''' AND a_side = v_side) AND NOT (COALESCE(s_side, '''') <> '''' AND s_side = v_side)), spk AS (SELECT match_id, attacker AS steam_id, COUNT(*) AS n FROM ek GROUP BY match_id, attacker), spa AS (SELECT match_id, assister AS steam_id, COUNT(*) AS n FROM ak WHERE assisted_flash = 0 GROUP BY match_id, assister), dmg AS (SELECT e.match_id, e.round, e.attacker, e.victim, e.weapon, e.capped_dmg, e.detail_json, sa.side AS a_side, sv.side AS v_side FROM events e LEFT JOIN round_player_sides sa ON sa.match_id = e.match_id AND sa.round = e.round AND sa.steam_id = e.attacker LEFT JOIN round_player_sides sv ON sv.match_id = e.match_id AND sv.round = e.round AND sv.steam_id = e.victim WHERE e.match_id IN (SELECT match_id FROM union_set) AND e.kind = ''damage'' AND e.post_match = 0), edmg AS (SELECT * FROM dmg WHERE attacker <> '''' AND attacker <> victim AND NOT (COALESCE(a_side, '''') <> '''' AND a_side = v_side)), spd AS (SELECT match_id, attacker AS steam_id, SUM(capped_dmg) AS n FROM edmg GROUP BY match_id, attacker), fl AS (SELECT u.match_id AS match_id, u.round AS round, u.seq AS fseq, u.thrower AS thrower, st.side AS t_side, u.tick AS dtick, u.tick + 5000 * COALESCE(NULLIF(m.tick_rate, 0), 64) / 1000.0 AS dend FROM utility_events AS u JOIN matches AS m ON m.id = u.match_id LEFT JOIN round_player_sides AS st ON st.match_id = u.match_id AND st.round = u.round AND st.steam_id = u.thrower WHERE u.match_id IN (SELECT match_id FROM union_set) AND u.kind = ''flash''), bn AS (SELECT e.match_id AS match_id, e.round AS round, e.tick AS tick, e.attacker AS attacker, e.victim AS victim, CASE WHEN json_valid(e.detail_json) THEN COALESCE(CAST(json_extract(e.detail_json, ''$.flashDurationMs'') AS INTEGER), 0) ELSE 0 END AS dur, sa.side AS a_side, sv.side AS v_side FROM events AS e LEFT JOIN round_player_sides sa ON sa.match_id = e.match_id AND sa.round = e.round AND sa.steam_id = e.attacker LEFT JOIN round_player_sides sv ON sv.match_id = e.match_id AND sv.round = e.round AND sv.steam_id = e.victim WHERE e.match_id IN (SELECT match_id FROM union_set) AND e.kind = ''blind'' AND e.post_match = 0), fb AS (SELECT fl.fseq AS fseq, fl.match_id AS match_id, fl.round AS round, fl.thrower AS thrower, fl.t_side AS t_side, fl.dend AS dend, bn.victim AS victim, bn.tick AS btick, bn.dur AS dur, CASE WHEN bn.dur >= 300 THEN 1 ELSE 0 END AS floor_ok, 4870 AS cap_ms, bn.a_side AS a_side, bn.v_side AS v_side FROM fl JOIN bn ON bn.match_id = fl.match_id AND bn.round = fl.round AND bn.attacker = fl.thrower AND bn.tick >= fl.dtick AND bn.tick <= fl.dend), kk AS (SELECT e.match_id AS match_id, e.round AS round, e.tick AS tick, e.attacker AS attacker, e.victim AS victim, sa.side AS a_side, sv.side AS v_side FROM events AS e LEFT JOIN round_player_sides sa ON sa.match_id = e.match_id AND sa.round = e.round AND sa.steam_id = e.attacker LEFT JOIN round_player_sides sv ON sv.match_id = e.match_id AND sv.round = e.round AND sv.steam_id = e.victim WHERE e.match_id IN (SELECT match_id FROM union_set) AND e.kind = ''kill'' AND e.post_match = 0 AND e.attacker <> '''' AND e.victim <> '''' AND e.attacker <> e.victim AND NOT (COALESCE(sa.side, '''') <> '''' AND sa.side = sv.side)), dmgu AS (SELECT e.match_id AS match_id, e.round AS round, e.attacker AS attacker, e.victim AS victim, e.weapon AS weapon, e.capped_dmg AS capped_dmg, e.tick AS tick FROM events AS e LEFT JOIN round_player_sides sa ON sa.match_id = e.match_id AND sa.round = e.round AND sa.steam_id = e.attacker LEFT JOIN round_player_sides sv ON sv.match_id = e.match_id AND sv.round = e.round AND sv.steam_id = e.victim WHERE e.match_id IN (SELECT match_id FROM union_set) AND e.kind = ''damage'' AND e.post_match = 0 AND e.attacker <> '''' AND e.attacker <> e.victim AND NOT (COALESCE(sa.side, '''') <> '''' AND sa.side = sv.side)), dinv AS (SELECT match_id, round, steam_id, SUM(CASE item WHEN ''Flashbang'' THEN 200 WHEN ''Smoke Grenade'' THEN 300 WHEN ''HE Grenade'' THEN 300 WHEN ''Molotov'' THEN 400 WHEN ''Incendiary Grenade'' THEN 500 WHEN ''Decoy Grenade'' THEN 50 END) AS price FROM death_inventory WHERE match_id IN (SELECT match_id FROM union_set) AND kind = ''util'' GROUP BY match_id, round, steam_id) SELECT :steam_id AS subject_key, '''' AS dim, (SELECT 1.0 * ((SELECT COUNT(*) FROM (SELECT DISTINCT fb.match_id, kk.tick, kk.victim FROM fb JOIN kk ON kk.match_id = fb.match_id AND kk.round = fb.round AND kk.victim = fb.victim AND kk.attacker <> fb.thrower AND kk.a_side = fb.t_side AND kk.tick >= fb.btick AND kk.tick <= fb.dend JOIN window_set s ON s.match_id = fb.match_id WHERE fb.thrower = :steam_id AND COALESCE(fb.t_side, '''') <> '''' AND NOT (COALESCE(fb.a_side, '''') <> '''' AND fb.a_side = fb.v_side) AND fb.victim <> '''' AND fb.victim <> fb.thrower)) + (SELECT COUNT(*) FROM (SELECT DISTINCT fb.match_id, kk.tick, kk.victim FROM fb JOIN kk ON kk.match_id = fb.match_id AND kk.round = fb.round AND kk.attacker = fb.thrower AND kk.victim = fb.victim AND kk.tick >= fb.btick AND kk.tick <= fb.dend JOIN window_set s ON s.match_id = fb.match_id WHERE fb.thrower = :steam_id AND NOT (COALESCE(fb.a_side, '''') <> '''' AND fb.a_side = fb.v_side) AND fb.victim <> '''' AND fb.victim <> fb.thrower))) / NULLIF((SELECT COALESCE(SUM(COALESCE(x.n, 0)), 0) FROM player_stats me JOIN window_set s ON s.match_id = me.match_id JOIN player_stats t ON t.match_id = me.match_id AND t.team = me.team AND me.team <> '''' LEFT JOIN spk x ON x.match_id = t.match_id AND x.steam_id = t.steam_id WHERE me.steam_id = :steam_id), 0)) - (SELECT 1.0 * ((SELECT COUNT(*) FROM (SELECT DISTINCT fb.match_id, kk.tick, kk.victim FROM fb JOIN kk ON kk.match_id = fb.match_id AND kk.round = fb.round AND kk.victim = fb.victim AND kk.attacker <> fb.thrower AND kk.a_side = fb.t_side AND kk.tick >= fb.btick AND kk.tick <= fb.dend JOIN baseline_set s ON s.match_id = fb.match_id WHERE fb.thrower = :steam_id AND COALESCE(fb.t_side, '''') <> '''' AND NOT (COALESCE(fb.a_side, '''') <> '''' AND fb.a_side = fb.v_side) AND fb.victim <> '''' AND fb.victim <> fb.thrower)) + (SELECT COUNT(*) FROM (SELECT DISTINCT fb.match_id, kk.tick, kk.victim FROM fb JOIN kk ON kk.match_id = fb.match_id AND kk.round = fb.round AND kk.attacker = fb.thrower AND kk.victim = fb.victim AND kk.tick >= fb.btick AND kk.tick <= fb.dend JOIN baseline_set s ON s.match_id = fb.match_id WHERE fb.thrower = :steam_id AND NOT (COALESCE(fb.a_side, '''') <> '''' AND fb.a_side = fb.v_side) AND fb.victim <> '''' AND fb.victim <> fb.thrower))) / NULLIF((SELECT COALESCE(SUM(COALESCE(x.n, 0)), 0) FROM player_stats me JOIN baseline_set s ON s.match_id = me.match_id JOIN player_stats t ON t.match_id = me.match_id AND t.team = me.team AND me.team <> '''' LEFT JOIN spk x ON x.match_id = t.match_id AND x.steam_id = t.steam_id WHERE me.steam_id = :steam_id), 0)) AS value',
  'auto', 'The window utility-enabled kill share minus the baseline value for :baseline: (flash assists + blind kills) over the team kills of the set. One row, dim empty; NULL when a set has no team kills.', 'builtin', CURRENT_TIMESTAMP);
+
+-- The P1 set-form cells as metrics (LAZY-METRICS-PLAN phase 4, step 9): the
+-- window-minus-baseline statement of each cell, the same SQL the live path
+-- ran before its removal, under a new name (the career_* builtins are the
+-- window-free values). All five live binds. Never swept: they compute on read.
+INSERT OR IGNORE INTO metrics (name, title, short_name, expr, format, doc, origin, created_at) VALUES
+('profile_kpr_delta', 'Profile kills per round delta vs baseline', '',
+ 'WITH mine AS (
+	SELECT ps.match_id AS match_id, ps.won AS won,
+		ps.entry_kills AS entry_kills, ps.entry_deaths AS entry_deaths,
+		ROW_NUMBER() OVER (
+			ORDER BY (m.patch_version = 0) DESC, m.patch_version DESC,
+				m.extracted_at DESC, m.id DESC
+		) AS rn
+	FROM player_stats ps
+	JOIN matches m ON m.id = ps.match_id
+	WHERE ps.steam_id = :steam_id
+		AND (:map = ''all'' OR m.map = :map)
+		AND (:side = ''all'' OR ps.side = :side)
+),
+window_set AS (
+	SELECT match_id, won, entry_kills, entry_deaths FROM mine
+	WHERE rn <= CASE WHEN :window = ''all'' THEN 2147483647 ELSE CAST(:window AS INTEGER) END
+),
+baseline_set AS (
+	SELECT match_id, won, entry_kills, entry_deaths FROM mine
+	WHERE CASE :baseline
+		WHEN ''all_other'' THEN rn > CASE WHEN :window = ''all'' THEN 2147483647 ELSE CAST(:window AS INTEGER) END
+		WHEN ''same_map'' THEN rn > CASE WHEN :window = ''all'' THEN 2147483647 ELSE CAST(:window AS INTEGER) END
+		WHEN ''previous'' THEN rn > CAST(:window AS INTEGER) AND rn <= 2 * CAST(:window AS INTEGER)
+		ELSE 0 END
+),
+union_set AS (SELECT match_id FROM window_set UNION SELECT match_id FROM baseline_set),
+k AS (SELECT e.match_id, e.round, e.attacker, e.victim, e.assister, e.weapon, e.headshot, e.assisted_flash, (e.victim <> '''' AND e.attacker = e.victim AND e.weapon = ''World'' AND dc.attacker IS NOT NULL) AS fake, sa.side AS a_side, sv.side AS v_side, ss.side AS s_side FROM events e LEFT JOIN (SELECT DISTINCT match_id, attacker, tick FROM events WHERE match_id IN (SELECT match_id FROM union_set) AND kind = ''player_disconnect'') dc ON dc.match_id = e.match_id AND dc.attacker = e.victim AND dc.tick = e.tick LEFT JOIN round_player_sides sa ON sa.match_id = e.match_id AND sa.round = e.round AND sa.steam_id = e.attacker LEFT JOIN round_player_sides sv ON sv.match_id = e.match_id AND sv.round = e.round AND sv.steam_id = e.victim LEFT JOIN round_player_sides ss ON ss.match_id = e.match_id AND ss.round = e.round AND ss.steam_id = e.assister WHERE e.match_id IN (SELECT match_id FROM union_set) AND e.kind = ''kill'' AND e.post_match = 0), ek AS (SELECT * FROM k WHERE attacker <> '''' AND attacker <> victim AND NOT (COALESCE(a_side, '''') <> '''' AND a_side = v_side))
+SELECT :steam_id AS subject_key, '''' AS dim,
+	(SELECT 1.0 * (SELECT COUNT(*) FROM ek r JOIN window_set s ON s.match_id = r.match_id WHERE r.attacker = :steam_id) / NULLIF((SELECT COUNT(*) FROM player_round_stats r JOIN window_set s ON s.match_id = r.match_id WHERE r.steam_id = :steam_id), 0))
+	- (SELECT 1.0 * (SELECT COUNT(*) FROM ek r JOIN baseline_set s ON s.match_id = r.match_id WHERE r.attacker = :steam_id) / NULLIF((SELECT COUNT(*) FROM player_round_stats r JOIN baseline_set s ON s.match_id = r.match_id WHERE r.steam_id = :steam_id), 0)) AS value',
+ 'auto', 'The window kills per round minus the baseline''s for :baseline, pooled over the rounds of each set. One row; NULL when a set has no rounds. Computes on read.', 'builtin', CURRENT_TIMESTAMP),
+('profile_dpr_delta', 'Profile deaths per round delta vs baseline', '',
+ 'WITH mine AS (
+	SELECT ps.match_id AS match_id, ps.won AS won,
+		ps.entry_kills AS entry_kills, ps.entry_deaths AS entry_deaths,
+		ROW_NUMBER() OVER (
+			ORDER BY (m.patch_version = 0) DESC, m.patch_version DESC,
+				m.extracted_at DESC, m.id DESC
+		) AS rn
+	FROM player_stats ps
+	JOIN matches m ON m.id = ps.match_id
+	WHERE ps.steam_id = :steam_id
+		AND (:map = ''all'' OR m.map = :map)
+		AND (:side = ''all'' OR ps.side = :side)
+),
+window_set AS (
+	SELECT match_id, won, entry_kills, entry_deaths FROM mine
+	WHERE rn <= CASE WHEN :window = ''all'' THEN 2147483647 ELSE CAST(:window AS INTEGER) END
+),
+baseline_set AS (
+	SELECT match_id, won, entry_kills, entry_deaths FROM mine
+	WHERE CASE :baseline
+		WHEN ''all_other'' THEN rn > CASE WHEN :window = ''all'' THEN 2147483647 ELSE CAST(:window AS INTEGER) END
+		WHEN ''same_map'' THEN rn > CASE WHEN :window = ''all'' THEN 2147483647 ELSE CAST(:window AS INTEGER) END
+		WHEN ''previous'' THEN rn > CAST(:window AS INTEGER) AND rn <= 2 * CAST(:window AS INTEGER)
+		ELSE 0 END
+),
+union_set AS (SELECT match_id FROM window_set UNION SELECT match_id FROM baseline_set),
+k AS (SELECT e.match_id, e.round, e.attacker, e.victim, e.assister, e.weapon, e.headshot, e.assisted_flash, (e.victim <> '''' AND e.attacker = e.victim AND e.weapon = ''World'' AND dc.attacker IS NOT NULL) AS fake, sa.side AS a_side, sv.side AS v_side, ss.side AS s_side FROM events e LEFT JOIN (SELECT DISTINCT match_id, attacker, tick FROM events WHERE match_id IN (SELECT match_id FROM union_set) AND kind = ''player_disconnect'') dc ON dc.match_id = e.match_id AND dc.attacker = e.victim AND dc.tick = e.tick LEFT JOIN round_player_sides sa ON sa.match_id = e.match_id AND sa.round = e.round AND sa.steam_id = e.attacker LEFT JOIN round_player_sides sv ON sv.match_id = e.match_id AND sv.round = e.round AND sv.steam_id = e.victim LEFT JOIN round_player_sides ss ON ss.match_id = e.match_id AND ss.round = e.round AND ss.steam_id = e.assister WHERE e.match_id IN (SELECT match_id FROM union_set) AND e.kind = ''kill'' AND e.post_match = 0), ek AS (SELECT * FROM k WHERE attacker <> '''' AND attacker <> victim AND NOT (COALESCE(a_side, '''') <> '''' AND a_side = v_side))
+SELECT :steam_id AS subject_key, '''' AS dim,
+	(SELECT 1.0 * (SELECT COUNT(*) FROM k r JOIN window_set s ON s.match_id = r.match_id WHERE r.victim = :steam_id) / NULLIF((SELECT COUNT(*) FROM player_round_stats r JOIN window_set s ON s.match_id = r.match_id WHERE r.steam_id = :steam_id), 0))
+	- (SELECT 1.0 * (SELECT COUNT(*) FROM k r JOIN baseline_set s ON s.match_id = r.match_id WHERE r.victim = :steam_id) / NULLIF((SELECT COUNT(*) FROM player_round_stats r JOIN baseline_set s ON s.match_id = r.match_id WHERE r.steam_id = :steam_id), 0)) AS value',
+ 'auto', 'The window deaths per round minus the baseline''s for :baseline, pooled over the rounds of each set. One row; NULL when a set has no rounds. Computes on read.', 'builtin', CURRENT_TIMESTAMP),
+('profile_kd_delta', 'Profile kill/death delta vs baseline', '',
+ 'WITH mine AS (
+	SELECT ps.match_id AS match_id, ps.won AS won,
+		ps.entry_kills AS entry_kills, ps.entry_deaths AS entry_deaths,
+		ROW_NUMBER() OVER (
+			ORDER BY (m.patch_version = 0) DESC, m.patch_version DESC,
+				m.extracted_at DESC, m.id DESC
+		) AS rn
+	FROM player_stats ps
+	JOIN matches m ON m.id = ps.match_id
+	WHERE ps.steam_id = :steam_id
+		AND (:map = ''all'' OR m.map = :map)
+		AND (:side = ''all'' OR ps.side = :side)
+),
+window_set AS (
+	SELECT match_id, won, entry_kills, entry_deaths FROM mine
+	WHERE rn <= CASE WHEN :window = ''all'' THEN 2147483647 ELSE CAST(:window AS INTEGER) END
+),
+baseline_set AS (
+	SELECT match_id, won, entry_kills, entry_deaths FROM mine
+	WHERE CASE :baseline
+		WHEN ''all_other'' THEN rn > CASE WHEN :window = ''all'' THEN 2147483647 ELSE CAST(:window AS INTEGER) END
+		WHEN ''same_map'' THEN rn > CASE WHEN :window = ''all'' THEN 2147483647 ELSE CAST(:window AS INTEGER) END
+		WHEN ''previous'' THEN rn > CAST(:window AS INTEGER) AND rn <= 2 * CAST(:window AS INTEGER)
+		ELSE 0 END
+),
+union_set AS (SELECT match_id FROM window_set UNION SELECT match_id FROM baseline_set),
+k AS (SELECT e.match_id, e.round, e.attacker, e.victim, e.assister, e.weapon, e.headshot, e.assisted_flash, (e.victim <> '''' AND e.attacker = e.victim AND e.weapon = ''World'' AND dc.attacker IS NOT NULL) AS fake, sa.side AS a_side, sv.side AS v_side, ss.side AS s_side FROM events e LEFT JOIN (SELECT DISTINCT match_id, attacker, tick FROM events WHERE match_id IN (SELECT match_id FROM union_set) AND kind = ''player_disconnect'') dc ON dc.match_id = e.match_id AND dc.attacker = e.victim AND dc.tick = e.tick LEFT JOIN round_player_sides sa ON sa.match_id = e.match_id AND sa.round = e.round AND sa.steam_id = e.attacker LEFT JOIN round_player_sides sv ON sv.match_id = e.match_id AND sv.round = e.round AND sv.steam_id = e.victim LEFT JOIN round_player_sides ss ON ss.match_id = e.match_id AND ss.round = e.round AND ss.steam_id = e.assister WHERE e.match_id IN (SELECT match_id FROM union_set) AND e.kind = ''kill'' AND e.post_match = 0), ek AS (SELECT * FROM k WHERE attacker <> '''' AND attacker <> victim AND NOT (COALESCE(a_side, '''') <> '''' AND a_side = v_side))
+SELECT :steam_id AS subject_key, '''' AS dim,
+	(SELECT CASE WHEN (SELECT COUNT(*) FROM window_set) = 0 THEN NULL ELSE 1.0 * (SELECT COUNT(*) FROM ek r JOIN window_set s ON s.match_id = r.match_id WHERE r.attacker = :steam_id) / MAX((SELECT COUNT(*) FROM k r JOIN window_set s ON s.match_id = r.match_id WHERE r.victim = :steam_id), 1) END)
+	- (SELECT CASE WHEN (SELECT COUNT(*) FROM baseline_set) = 0 THEN NULL ELSE 1.0 * (SELECT COUNT(*) FROM ek r JOIN baseline_set s ON s.match_id = r.match_id WHERE r.attacker = :steam_id) / MAX((SELECT COUNT(*) FROM k r JOIN baseline_set s ON s.match_id = r.match_id WHERE r.victim = :steam_id), 1) END) AS value',
+ 'auto', 'The window kill/death ratio minus the baseline''s for :baseline: kills over max(deaths, 1), pooled over each set. One row; NULL when a set has no matches. Computes on read.', 'builtin', CURRENT_TIMESTAMP),
+('profile_adr_delta', 'Profile ADR delta vs baseline', '',
+ 'WITH mine AS (
+	SELECT ps.match_id AS match_id, ps.won AS won,
+		ps.entry_kills AS entry_kills, ps.entry_deaths AS entry_deaths,
+		ROW_NUMBER() OVER (
+			ORDER BY (m.patch_version = 0) DESC, m.patch_version DESC,
+				m.extracted_at DESC, m.id DESC
+		) AS rn
+	FROM player_stats ps
+	JOIN matches m ON m.id = ps.match_id
+	WHERE ps.steam_id = :steam_id
+		AND (:map = ''all'' OR m.map = :map)
+		AND (:side = ''all'' OR ps.side = :side)
+),
+window_set AS (
+	SELECT match_id, won, entry_kills, entry_deaths FROM mine
+	WHERE rn <= CASE WHEN :window = ''all'' THEN 2147483647 ELSE CAST(:window AS INTEGER) END
+),
+baseline_set AS (
+	SELECT match_id, won, entry_kills, entry_deaths FROM mine
+	WHERE CASE :baseline
+		WHEN ''all_other'' THEN rn > CASE WHEN :window = ''all'' THEN 2147483647 ELSE CAST(:window AS INTEGER) END
+		WHEN ''same_map'' THEN rn > CASE WHEN :window = ''all'' THEN 2147483647 ELSE CAST(:window AS INTEGER) END
+		WHEN ''previous'' THEN rn > CAST(:window AS INTEGER) AND rn <= 2 * CAST(:window AS INTEGER)
+		ELSE 0 END
+),
+union_set AS (SELECT match_id FROM window_set UNION SELECT match_id FROM baseline_set),
+dmg AS (SELECT e.match_id, e.round, e.attacker, e.victim, e.weapon, e.capped_dmg, e.detail_json, sa.side AS a_side, sv.side AS v_side FROM events e LEFT JOIN round_player_sides sa ON sa.match_id = e.match_id AND sa.round = e.round AND sa.steam_id = e.attacker LEFT JOIN round_player_sides sv ON sv.match_id = e.match_id AND sv.round = e.round AND sv.steam_id = e.victim WHERE e.match_id IN (SELECT match_id FROM union_set) AND e.kind = ''damage'' AND e.post_match = 0), edmg AS (SELECT * FROM dmg WHERE attacker <> '''' AND attacker <> victim AND NOT (COALESCE(a_side, '''') <> '''' AND a_side = v_side))
+SELECT :steam_id AS subject_key, '''' AS dim,
+	(SELECT 1.0 * (SELECT COALESCE(SUM(r.capped_dmg), 0) FROM edmg r JOIN window_set s ON s.match_id = r.match_id WHERE r.attacker = :steam_id) / NULLIF((SELECT COUNT(*) FROM player_round_stats r JOIN window_set s ON s.match_id = r.match_id WHERE r.steam_id = :steam_id), 0))
+	- (SELECT 1.0 * (SELECT COALESCE(SUM(r.capped_dmg), 0) FROM edmg r JOIN baseline_set s ON s.match_id = r.match_id WHERE r.attacker = :steam_id) / NULLIF((SELECT COUNT(*) FROM player_round_stats r JOIN baseline_set s ON s.match_id = r.match_id WHERE r.steam_id = :steam_id), 0)) AS value',
+ 'auto', 'The window average damage per round minus the baseline''s for :baseline, pooled over the rounds of each set. One row; NULL when a set has no rounds. Computes on read.', 'builtin', CURRENT_TIMESTAMP),
+('profile_clutch_win_delta', 'Profile clutch win rate delta vs baseline', '',
+ 'WITH mine AS (
+	SELECT ps.match_id AS match_id, ps.won AS won,
+		ps.entry_kills AS entry_kills, ps.entry_deaths AS entry_deaths,
+		ROW_NUMBER() OVER (
+			ORDER BY (m.patch_version = 0) DESC, m.patch_version DESC,
+				m.extracted_at DESC, m.id DESC
+		) AS rn
+	FROM player_stats ps
+	JOIN matches m ON m.id = ps.match_id
+	WHERE ps.steam_id = :steam_id
+		AND (:map = ''all'' OR m.map = :map)
+		AND (:side = ''all'' OR ps.side = :side)
+),
+window_set AS (
+	SELECT match_id, won, entry_kills, entry_deaths FROM mine
+	WHERE rn <= CASE WHEN :window = ''all'' THEN 2147483647 ELSE CAST(:window AS INTEGER) END
+),
+baseline_set AS (
+	SELECT match_id, won, entry_kills, entry_deaths FROM mine
+	WHERE CASE :baseline
+		WHEN ''all_other'' THEN rn > CASE WHEN :window = ''all'' THEN 2147483647 ELSE CAST(:window AS INTEGER) END
+		WHEN ''same_map'' THEN rn > CASE WHEN :window = ''all'' THEN 2147483647 ELSE CAST(:window AS INTEGER) END
+		WHEN ''previous'' THEN rn > CAST(:window AS INTEGER) AND rn <= 2 * CAST(:window AS INTEGER)
+		ELSE 0 END
+),
+union_set AS (SELECT match_id FROM window_set UNION SELECT match_id FROM baseline_set),
+kt AS (SELECT DISTINCT match_id, round, tick FROM events WHERE match_id IN (SELECT match_id FROM union_set) AND kind = ''kill'' AND victim <> ''''),
+sd AS (SELECT ''ct'' AS side UNION ALL SELECT ''t''),
+alv AS (SELECT kt.match_id AS match_id, kt.round AS round, kt.tick AS tick, rs.side AS side, rs.steam_id AS steam_id FROM kt JOIN round_player_sides rs ON rs.match_id = kt.match_id AND rs.round = kt.round LEFT JOIN rounds ro ON ro.match_id = kt.match_id AND ro.number = kt.round WHERE NOT EXISTS (SELECT 1 FROM events k WHERE k.match_id = kt.match_id AND k.round = kt.round AND k.kind = ''kill'' AND k.victim = rs.steam_id AND k.tick <= kt.tick) AND NOT EXISTS (SELECT 1 FROM events dc WHERE dc.match_id = kt.match_id AND dc.kind = ''player_disconnect'' AND dc.attacker = rs.steam_id AND dc.tick >= ro.start_tick AND dc.tick <= kt.tick)),
+cnt AS (SELECT kt.match_id AS match_id, kt.round AS round, kt.tick AS tick, sd.side AS side, (SELECT COUNT(*) FROM alv WHERE alv.match_id = kt.match_id AND alv.round = kt.round AND alv.tick = kt.tick AND alv.side = sd.side) AS n FROM kt CROSS JOIN sd),
+cand AS (SELECT a.match_id AS match_id, a.round AS round, a.tick AS tick, a.side AS side, b.n AS opp, (SELECT al.steam_id FROM alv al WHERE al.match_id = a.match_id AND al.round = a.round AND al.tick = a.tick AND al.side = a.side) AS solo FROM cnt a JOIN cnt b ON b.match_id = a.match_id AND b.round = a.round AND b.tick = a.tick AND b.side <> a.side WHERE a.n = 1 AND b.n >= 1),
+starts AS (SELECT match_id, round, solo, side, MIN(tick) AS start_tick, opp AS size FROM cand GROUP BY match_id, round, solo, side),
+deaths AS (SELECT match_id, round, victim AS solo, MIN(tick) AS dtick FROM events WHERE match_id IN (SELECT match_id FROM union_set) AND kind = ''kill'' AND victim <> '''' GROUP BY match_id, round, victim),
+wont AS (SELECT s.match_id AS match_id, s.round AS round, s.solo AS solo, MIN(z.tick) AS wtick FROM starts s JOIN cnt z ON z.match_id = s.match_id AND z.round = s.round AND z.side <> s.side AND z.n = 0 AND z.tick > s.start_tick GROUP BY s.match_id, s.round, s.solo),
+ended AS (SELECT s.match_id AS match_id, s.round AS round, s.solo AS solo, s.side AS side, s.start_tick AS start_tick, s.size AS size, CASE WHEN d.dtick IS NOT NULL AND (w.wtick IS NULL OR d.dtick <= w.wtick) THEN ''lost'' WHEN w.wtick IS NOT NULL THEN ''won'' ELSE ''round'' END AS how, CASE WHEN d.dtick IS NOT NULL AND (w.wtick IS NULL OR d.dtick <= w.wtick) THEN d.dtick WHEN w.wtick IS NOT NULL THEN w.wtick ELSE r.end_tick END AS end_tick, r.winner AS winner, r.equip_ct AS equip_ct, r.equip_t AS equip_t FROM starts s LEFT JOIN deaths d ON d.match_id = s.match_id AND d.round = s.round AND d.solo = s.solo LEFT JOIN wont w ON w.match_id = s.match_id AND w.round = s.round AND w.solo = s.solo JOIN rounds r ON r.match_id = s.match_id AND r.number = s.round),
+clutch AS (SELECT e.match_id AS match_id, e.round AS round, e.solo AS steam_id, e.side AS side, e.start_tick AS start_tick, e.end_tick AS end_tick, e.size AS size, e.how AS how, CASE WHEN e.how = ''won'' THEN 1 WHEN e.how = ''lost'' THEN 0 WHEN e.winner = e.side THEN 1 ELSE 0 END AS won, CASE WHEN e.side = ''ct'' THEN e.equip_ct ELSE e.equip_t END AS equip, CASE WHEN e.how = ''lost'' THEN 0 WHEN EXISTS (SELECT 1 FROM events hv WHERE hv.match_id = e.match_id AND hv.round = e.round AND hv.kind = ''damage'' AND hv.victim = e.solo AND hv.tick <= e.end_tick AND json_extract(hv.detail_json, ''$.health'') IS NOT NULL) THEN MIN(100, MAX(1, (SELECT pt.hp FROM player_ticks pt WHERE pt.match_id = e.match_id AND pt.round = e.round AND pt.steam_id = e.solo AND pt.tick <= e.end_tick ORDER BY pt.tick DESC LIMIT 1))) ELSE MIN(100, MAX(1, 100 - COALESCE((SELECT SUM(dh.dmg) FROM events dh WHERE dh.match_id = e.match_id AND dh.round = e.round AND dh.kind = ''damage'' AND dh.victim = e.solo AND dh.tick > e.start_tick AND dh.tick <= e.end_tick), 0))) END AS hp_left, (SELECT CASE WHEN bs.p >= 0 THEN CASE WHEN bs.en < 0 THEN ''planted'' ELSE ''none'' END WHEN bs.dr >= 0 AND bs.dr > bs.pu THEN ''dropped'' ELSE ''carried'' END FROM (SELECT COALESCE(MAX(CASE WHEN kind = ''bomb_plant'' THEN tick END), -1) AS p, COALESCE(MAX(CASE WHEN kind IN (''bomb_explode'', ''bomb_defuse'') THEN tick END), -1) AS en, COALESCE(MAX(CASE WHEN kind = ''bomb_drop'' THEN tick END), -1) AS dr, COALESCE(MAX(CASE WHEN kind = ''bomb_pickup'' THEN tick END), -1) AS pu FROM events WHERE match_id = e.match_id AND round = e.round AND kind IN (''bomb_plant'', ''bomb_explode'', ''bomb_defuse'', ''bomb_drop'', ''bomb_pickup'') AND tick <= e.start_tick) bs) AS bomb_state, (SELECT CASE WHEN COUNT(*) = 0 THEN ''null'' ELSE ''['' || group_concat(k.tick, '','') || '']'' END FROM (SELECT ev.tick AS tick FROM events ev WHERE ev.match_id = e.match_id AND ev.round = e.round AND ev.kind = ''kill'' AND ev.attacker = e.solo AND ev.victim <> '''' AND ev.tick > e.start_tick AND (ev.tick < e.end_tick OR (e.how <> ''lost'' AND ev.tick <= e.end_tick)) ORDER BY ev.tick) k) AS kill_ticks, (SELECT p.name FROM players p WHERE p.match_id = e.match_id AND p.steam_id = e.solo LIMIT 1) AS name FROM ended e)
+SELECT :steam_id AS subject_key, '''' AS dim,
+	(SELECT 1.0 * (SELECT COALESCE(SUM(r.won), 0) FROM clutch r JOIN window_set s ON s.match_id = r.match_id WHERE r.steam_id = :steam_id) / NULLIF((SELECT COUNT(*) FROM clutch r JOIN window_set s ON s.match_id = r.match_id WHERE r.steam_id = :steam_id), 0))
+	- (SELECT 1.0 * (SELECT COALESCE(SUM(r.won), 0) FROM clutch r JOIN baseline_set s ON s.match_id = r.match_id WHERE r.steam_id = :steam_id) / NULLIF((SELECT COUNT(*) FROM clutch r JOIN baseline_set s ON s.match_id = r.match_id WHERE r.steam_id = :steam_id), 0)) AS value',
+ 'auto', 'The window clutch win rate minus the baseline''s for :baseline, pooled over the clutches of each set. One row; NULL when a set has no clutches. Computes on read.', 'builtin', CURRENT_TIMESTAMP);
 
 -- Identity addendum (metrics expansion §6.4/§8 M1 identity row,
 -- 2026-11-17): FIVE match-subject builtins whose value is a KEY — the

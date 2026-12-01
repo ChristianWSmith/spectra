@@ -195,8 +195,9 @@ all shown, with no column control. The **Side** filter above the table shows bot
 CT only; under a side, each figure is that side's own, and a player with no rounds on that side is
 hidden. It opens sorted by kills, highest first. Click a header to sort on it. A newly clicked column becomes the
 main sort, and the columns you sorted on before break its ties; clicking the main column again reverses it. The
-list starts sorted by kills, highest first. A dash is a stat with no value for that player. A word such as
-*Calculating* or *Out of date* stands in for a value that is being worked out or is stale.
+list starts sorted by kills, highest first. A dash is a stat with no value for that player. A value that is being
+worked out, or is out of date, shows its last stored number, or a dash when it has none. Only a stat that failed to
+calculate shows a chip, *Failed*; hover over the chip to read the error.
 A row click opens the replay following that player, and the name cell opens their profile.
 The scoreboard always opens in this one-row-per-player layout. To get a different layout,
 open the scoreboard in the Component builder and edit it. **Restore to default** there brings the shipped layout back.

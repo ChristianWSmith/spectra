@@ -40,7 +40,7 @@ func withTable(tables []string, table string) []string {
 // reservedBinds are the only bind names an author statement may use; the
 // engine supplies each one when the metric runs (GateSQL's supplied set).
 // The live-only binds (:window, :map, :side, :baseline) are reserved names too,
-// but only a live run (RunLive) supplies them; a stored save gates against
+// but only a live read (the profile read gate, GrainLive) supplies them; a stored save gates against
 // allRawBinds, which excludes them.
 var reservedBinds = map[string]bool{
 	":match_id": true, ":steam_id": true, ":round": true,
