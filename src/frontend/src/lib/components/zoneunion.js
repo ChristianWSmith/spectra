@@ -132,3 +132,149 @@ function isPair(p) {
 function isFiniteN(v) {
   return typeof v === 'number' && Number.isFinite(v);
 }
+
+// Convex polygon difference, for trimming a zone by a smaller zone that
+// overlaps it. Inputs are convex [x, y] outlines (either winding). Pure.
+//
+// convexMinus(a, b) -> array of convex counter-clockwise polygons whose union
+// is a minus b, pairwise interior-disjoint. The result is a set of polygons,
+// not one hull: a convex minus a convex can be non-convex. It is the
+// half-plane split: for each edge of b, the part of the remaining piece on
+// the outer side of that edge is emitted, and the inner side carries on.
+// No overlap gives [a]; a inside b gives [].
+export function convexMinus(a, b) {
+  const A = ccwConvex(a);
+  const B = ccwConvex(b);
+  if (!convexOverlap(A, B)) return [A];
+  const out = [];
+  let rest = A;
+  for (let i = 0; i < B.length; i++) {
+    const p = B[i];
+    const q = B[(i + 1) % B.length];
+    const outside = clipHalf(rest, p, q, -1);
+    if (outside.length >= 3 && areaOf(outside) > AREA_EPS) out.push(outside);
+    rest = clipHalf(rest, p, q, 1);
+    if (rest.length < 3 || areaOf(rest) <= AREA_EPS) break;
+  }
+  return out;
+}
+
+// convexContains(outer, inner): every vertex of inner lies in outer (both
+// convex). Boundary counts as inside.
+export function convexContains(outer, inner) {
+  const O = ccwConvex(outer);
+  const I = ccwConvex(inner);
+  return I.every((v) => O.every((p, i) => sideOf(p, O[(i + 1) % O.length], v) >= -EPS));
+}
+
+// convexOverlap: the two convex polygons share positive area (touching does
+// not count), by the separating-axis test over both polygons' edge normals.
+export function convexOverlap(a, b) {
+  const A = ccwConvex(a);
+  const B = ccwConvex(b);
+  for (const P of [A, B]) {
+    for (let i = 0; i < P.length; i++) {
+      const p = P[i];
+      const q = P[(i + 1) % P.length];
+      const nx = -(q[1] - p[1]);
+      const ny = q[0] - p[0];
+      if (nx === 0 && ny === 0) continue;
+      const [a0, a1] = project(A, nx, ny);
+      const [b0, b1] = project(B, nx, ny);
+      if (a1 <= b0 + EPS || b1 <= a0 + EPS) return false;
+    }
+  }
+  return true;
+}
+
+// areaOf is the absolute shoelace area of an outline.
+export function areaOf(poly) {
+  let s = 0;
+  for (let i = 0; i < poly.length; i++) {
+    const [x1, y1] = poly[i];
+    const [x2, y2] = poly[(i + 1) % poly.length];
+    s += x1 * y2 - x2 * y1;
+  }
+  return Math.abs(s) / 2;
+}
+
+// centroidOf is the vertex average (the interior point of a convex outline).
+export function centroidOf(poly) {
+  const n = poly.length;
+  return [poly.reduce((s, p) => s + p[0], 0) / n, poly.reduce((s, p) => s + p[1], 0) / n];
+}
+
+// pointInConvex: the point lies in the convex outline (boundary counts).
+export function pointInConvex(poly, pt) {
+  const P = ccwConvex(poly);
+  return P.every((p, i) => sideOf(p, P[(i + 1) % P.length], pt) >= -EPS);
+}
+
+const AREA_EPS = 1e-6;
+const EPS = 1e-9;
+
+// sideOf: positive when pt is left of the directed edge p -> q.
+function sideOf(p, q, pt) {
+  return (q[0] - p[0]) * (pt[1] - p[1]) - (q[1] - p[1]) * (pt[0] - p[0]);
+}
+
+function project(poly, nx, ny) {
+  let lo = Infinity;
+  let hi = -Infinity;
+  for (const [x, y] of poly) {
+    const d = x * nx + y * ny;
+    if (d < lo) lo = d;
+    if (d > hi) hi = d;
+  }
+  return [lo, hi];
+}
+
+// ccwConvex: the outline in counter-clockwise order, with collinear and
+// repeated vertices removed, so clipped pieces keep a clean outline.
+function ccwConvex(poly) {
+  let pts = poly.map((p) => [p[0], p[1]]);
+  if (signedArea(pts) < 0) pts.reverse();
+  return dropCollinear(pts);
+}
+
+function signedArea(poly) {
+  let s = 0;
+  for (let i = 0; i < poly.length; i++) {
+    const [x1, y1] = poly[i];
+    const [x2, y2] = poly[(i + 1) % poly.length];
+    s += x1 * y2 - x2 * y1;
+  }
+  return s / 2;
+}
+
+// clipHalf keeps the part of a convex polygon on one side of the line p -> q:
+// s = 1 keeps the left (inner, for a counter-clockwise edge), s = -1 the right.
+function clipHalf(poly, p, q, s) {
+  const out = [];
+  const n = poly.length;
+  for (let i = 0; i < n; i++) {
+    const a = poly[i];
+    const b = poly[(i + 1) % n];
+    const sa = s * sideOf(p, q, a);
+    const sb = s * sideOf(p, q, b);
+    if (sa >= -EPS) out.push(a);
+    if ((sa > EPS && sb < -EPS) || (sa < -EPS && sb > EPS)) {
+      const t = sa / (sa - sb);
+      out.push([a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])]);
+    }
+  }
+  return ccwConvex(dedupe(out));
+}
+
+function dedupe(pts) {
+  return pts.filter((p, i) => {
+    const q = pts[(i - 1 + pts.length) % pts.length];
+    return Math.abs(p[0] - q[0]) > EPS || Math.abs(p[1] - q[1]) > EPS;
+  });
+}
+
+// isConvex: every turn of the outline has the same sign (counter-clockwise).
+export function isConvex(poly) {
+  const P = ccwConvex(poly);
+  return P.length >= 3 && P.every((p, i) => sideOf(p, P[(i + 1) % P.length], P[(i + 2) % P.length]) >= -EPS);
+}

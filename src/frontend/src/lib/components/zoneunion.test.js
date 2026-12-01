@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { unionRects } from './zoneunion.js';
+import { unionRects, convexMinus, convexOverlap, convexContains, areaOf, pointInConvex } from './zoneunion.js';
 
 const rect = (x0, y0, x1, y1) => [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
 
@@ -76,4 +76,46 @@ test('a footprint that is not axis-aligned returns null, so the caller draws pie
 
 test('no footprints give no loops', () => {
   assert.deepEqual(unionRects([]), []);
+});
+
+const tri = (...pts) => pts;
+const sumArea = (polys) => polys.reduce((s, p) => s + areaOf(p), 0);
+
+test('convexMinus: a square with an inner square cut out leaves the ring area, as convex pieces', () => {
+  const pieces = convexMinus(rect(0, 0, 10, 10), rect(4, 4, 6, 6));
+  assert.equal(sumArea(pieces), 96);
+  assert.ok(pieces.length >= 2);
+});
+
+test('convexMinus: partial overlap removes only the shared area', () => {
+  const pieces = convexMinus(rect(0, 0, 10, 10), rect(5, 5, 15, 15));
+  assert.equal(sumArea(pieces), 75);
+});
+
+test('convexMinus: a non-convex result is a set of convex pieces (triangle minus corner square)', () => {
+  const pieces = convexMinus(tri([0, 0], [10, 0], [0, 10]), rect(0, 0, 5, 5));
+  assert.equal(sumArea(pieces), 50 - 25);
+  for (const p of pieces) assert.ok(convexContains(tri([0, 0], [10, 0], [0, 10]), p));
+});
+
+test('convexMinus: disjoint gives the outline itself, a fully covered outline gives nothing, touching is not overlap', () => {
+  assert.deepEqual(convexMinus(rect(0, 0, 10, 10), rect(20, 0, 30, 10)).map((p) => areaOf(p)), [100]);
+  assert.deepEqual(convexMinus(rect(2, 2, 4, 4), rect(0, 0, 10, 10)), []);
+  assert.equal(convexOverlap(rect(0, 0, 10, 10), rect(10, 0, 20, 10)), false);
+  assert.equal(convexOverlap(rect(0, 0, 10, 10), rect(9, 9, 20, 20)), true);
+});
+
+test('convexMinus pieces cover a minus b exactly: no sampled point is in two pieces, and a point is in a-minus-b iff it is in one piece', () => {
+  const a = tri([0, 0], [100, 0], [0, 100]);
+  const b = rect(40, 10, 120, 30);
+  const pieces = convexMinus(a, b);
+  const inA = (x, y) => pointInConvex(a, [x, y]);
+  const inB = (x, y) => pointInConvex(b, [x, y]);
+  for (let x = 0.3; x <= 125; x += 3.7) {
+    for (let y = 0.3; y <= 105; y += 3.7) {
+      const n = pieces.filter((p) => pointInConvex(p, [x, y])).length;
+      const want = inA(x, y) && !inB(x, y) ? 1 : 0;
+      assert.equal(n, want, `point ${x},${y}`);
+    }
+  }
 });
