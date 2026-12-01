@@ -1,5 +1,5 @@
 // Rune-module load hook for node --test: a `.svelte.js` module (the Svelte
-// rune modules, e.g. profilescopeactive.svelte.js) uses $state, which node
+// rune modules, e.g. viewstate.svelte.js) uses $state, which node
 // cannot run as written. The app's bundler (Vite) compiles it; this hook does
 // the same for node by compiling it with svelte's compileModule before node
 // loads it. Install BEFORE the dynamic import of anything that reaches it:

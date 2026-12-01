@@ -128,7 +128,7 @@ import { installEsmDirHook } from './esm-dir-hook.mjs';
 import { installRuneModuleHook } from './rune-module-hook.mjs';
 
 installEsmDirHook();
-// The bundle reaches helperdefs.js -> profilescopeactive.svelte.js ($state): compile rune modules on load.
+// The bundle reaches helperdefs.js -> viewstate.svelte.js ($state): compile rune modules on load.
 installRuneModuleHook();
 
 // Same redirection as library.dom.mjs: services.js runs against the

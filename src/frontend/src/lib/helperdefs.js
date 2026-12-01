@@ -299,7 +299,7 @@ export async function loadEconomy(spectra, matchId) {
 // Re-exports for the built-ins: a built-in takes every app helper it uses from this module.
 export { compareAsc } from './sortstate.js';
 export { latestOnly, loadForMatch, loadThen, whileCurrent } from './current.js';
-export { errText, getHeatmapKD, getCareerTrend, getProfileScope, getProfileClutches, getClutches, getEntitySummary, getHeatmap, getKillTags, getMatch, getMetricComputeState, getMetricValuesForMatch, getPlayerRefs, getProfile, getProvenance, getRounds, getScoreboard, getVoicePresence, listMetrics, listPlayers, listReportTemplates, renderReport } from './services.js';
+export { errText, getHeatmapKD, getCareerTrend, getProfileClutches, getClutches, getEntitySummary, getHeatmap, getKillTags, getMatch, getMetricComputeState, getMetricValuesForMatch, getPlayerRefs, getProfile, getProvenance, getRounds, getScoreboard, getVoicePresence, listMetrics, listPlayers, listReportTemplates, renderReport } from './services.js';
 export { listedPlayers } from './players.js';
 export { matchKey, matchRecord, remember, seed } from './viewstate.svelte.js';
 export { DEFAULT_CARDS, composedSequence, inSequence, isRawId, rawItems } from './metricorder.js';
@@ -325,6 +325,5 @@ export { rate, ratio, perRound, adr, ms, angle, money, count, delta, duration, d
 export { cellState } from './displaystate.js';
 // Profile scope controls as URL state (profilescope.js, DESIGN 5.2).
 export { PROFILE_SCOPE_DEFAULTS, parseProfileScope, profileScopeQuery, profileScopeChips } from './profilescope.js';
-// The Profile's active scope (set by PlayerProfile) and the cell baseline helpers (profilecompare.js).
-export { activeProfileScope } from './profilescopeactive.svelte.js';
+// The cell baseline helpers (profilecompare.js).
 export { baselineBasis, formatCellDelta, deltaTone, displayScale } from './profilecompare.js';
