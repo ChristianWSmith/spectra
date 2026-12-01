@@ -98,6 +98,7 @@ export const combat = {
   thWeaponKills: "Kills",
   thWeaponHeadshots: "Headshots",
   thWeaponDamage: "Damage",
+  thWeaponDpr: "Damage per round",
   thWeaponShots: "Shots",
   thWeaponHits: "Hits",
   thWeaponAccuracy: "Accuracy %",
