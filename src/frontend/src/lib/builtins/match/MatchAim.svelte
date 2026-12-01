@@ -1,5 +1,6 @@
 <script>
   import { ProfileLink } from 'spectra/helpers';
+  import { teamBlocks } from 'spectra/helpers';
   import { namesOf, rosterOf, whileCurrent, S, fmtMetric, sideSwitchesOf, isSteam, groupWeapons, weaponTypeLabel } from 'spectra/helpers';
   import { readFrameBase, teamClass, readUnit, readDimUnit, dimPres, cellValue, matchPres, STATE_WORD, MetricTd } from 'spectra/helpers';
 
@@ -221,14 +222,6 @@
     return label + ': ' + (u.doc || metric) + (u.error ? S.builtins.couldntCalculate + u.error : '');
   }
 
-  // The team blocks (CT, T, no side) of a row list, each named by its team in a header row. The rows
-  // arrive in that order already, so the blocks keep the table's sort.
-  const TEAM_SIDES = ['ct', 't'];
-  const teamBlocks = (rows) =>
-    [...TEAM_SIDES, ''].map((side) => ({
-      side,
-      rows: rows.filter((p) => (side === '' ? !TEAM_SIDES.includes(p.side) : p.side === side)),
-    })).filter((b) => b.rows.length > 0);
   const headOf = (side) => (side === 'ct' ? data.teams.ct : side === 't' ? data.teams.t : S.match.rosterOther);
 </script>
 

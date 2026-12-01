@@ -1,5 +1,6 @@
 <script>
   import { ProfileLink } from 'spectra/helpers';
+  import { teamBlocks } from 'spectra/helpers';
   import { SortTh } from 'spectra/helpers';
   import { namesOf, rosterOf, openRow, CONTROL_SELECTOR, whileCurrent, S, fmtMetric, fmtInt } from 'spectra/helpers';
   import { sideSwitchesOf, SQL_MATCH_SCORES } from 'spectra/helpers';
@@ -182,15 +183,7 @@
   const visible = $derived(sorted.filter((p) => sideSteams === null || sideSteams.has(p.steam)));
   // One block per team (the roster side), in CT, T, no-side order, under every side filter. A player's
   // team is not their round side, so a side never regroups them. A block with no visible row is not drawn.
-  const TEAM_SIDES = ['ct', 't'];
-  const blocks = $derived(
-    !data
-      ? []
-      : [...TEAM_SIDES, ''].map((side) => ({
-          side,
-          rows: visible.filter((p) => (side === '' ? !TEAM_SIDES.includes(p.side) : p.side === side)),
-        })).filter((b) => b.rows.length > 0),
-  );
+  const blocks = $derived(!data ? [] : teamBlocks(visible));
   // A team block's name, and its stored score (a dash for the no-side block).
   const teamName = (side) => (side === 'ct' ? data.teams.ct : side === 't' ? data.teams.t : S.match.rosterOther);
   const teamScore = (side) => {

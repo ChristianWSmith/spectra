@@ -1,5 +1,6 @@
 <script>
   import { ProfileLink } from 'spectra/helpers';
+  import { teamBlocks } from 'spectra/helpers';
   import { namesOf, rosterOf, whileCurrent, S, fmtMetric, sideSwitchesOf, isSteam } from 'spectra/helpers';
   import { readFrameBase, teamClass, readUnit, cellValue, matchPres, STATE_WORD, MetricTd } from 'spectra/helpers';
 
@@ -80,15 +81,7 @@
 
   // The team blocks (CT, T, no side) of the rows, each named by its team in a header row. The rows
   // arrive already in that order, so the blocks keep the table's sort.
-  const TEAM_SIDES = ['ct', 't'];
-  const blocks = $derived(
-    data
-      ? [...TEAM_SIDES, ''].map((side) => ({
-          side,
-          rows: data.players.filter((p) => (side === '' ? !TEAM_SIDES.includes(p.side) : p.side === side)),
-        })).filter((b) => b.rows.length > 0)
-      : [],
-  );
+  const blocks = $derived(data ? teamBlocks(data.players) : []);
   const headOf = (side) => (side === 'ct' ? data.teams.ct : side === 't' ? data.teams.t : S.match.rosterOther);
 </script>
 

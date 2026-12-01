@@ -257,6 +257,7 @@ export const BUILTIN_HELPERS = Object.freeze({
     roundLabel: 'a round’s number label',
     roundOf: 'one stored round row, shaped for the panel',
     sortRows: 'the chained sort of the scoreboard',
+    teamBlocks: 'a player list grouped into its CT, T and no-side blocks, in that order',
     toggleSortStack: 'the header sort rule: a header flips the primary key, or becomes it',
     groupWeapons: 'a player’s weapons grouped by weapon type, each by kills (grenades left out)',
     weaponTypeLabel: 'the display label of a weapon type',

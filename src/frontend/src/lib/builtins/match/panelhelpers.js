@@ -118,6 +118,17 @@ export function readFrameBase(spectra) {
   return [spectra.query(SQL_ROSTER), spectra.query(SQL_TEAMS), spectra.query(SQL_SWITCHES)];
 }
 
+// The team blocks of a player list: CT, then T, then anyone with no side (side ''), each block
+// keeping the list's order, and a block with no row is dropped. A panel passes its rows already
+// sorted, so each block keeps the table's sort.
+const TEAM_SIDES = ['ct', 't'];
+export function teamBlocks(rows) {
+  return [...TEAM_SIDES, ''].map((side) => ({
+    side,
+    rows: rows.filter((p) => (side === '' ? !TEAM_SIDES.includes(p.side) : p.side === side)),
+  })).filter((b) => b.rows.length > 0);
+}
+
 // The chained sort: each stack entry is applied
 // to the sequence the earlier entries produced, so the newest key is the
 // primary and the earlier keys break its ties. Every step breaks ties on
