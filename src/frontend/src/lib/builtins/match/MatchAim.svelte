@@ -50,11 +50,11 @@
     { metric: 'match_weapon_shots', label: S.combat.thWeaponShots, short: S.combat.thWeaponShots, format: 'int', mark: 'higher' },
     { metric: 'match_weapon_hits', label: S.combat.thWeaponHits, short: S.combat.thWeaponHits, format: 'int', mark: 'higher' },
     { metric: 'match_weapon_accuracy', label: S.combat.thWeaponAccuracy, short: S.combat.thWeaponAccuracy, format: 'percent', mark: 'higher', rate: true },
+    // CR3-081: the match head accuracy, moved here from the Encounters table. A match-scope value with no per-weapon
+    // rows: its summary cell is the player's value, and its weapon rows are blank. T36: it sits just after accuracy.
+    { metric: 'match_aim_head_accuracy', summary: 'match_aim_head_accuracy', summaryOnly: true, label: S.match.aimHeadAccuracy, short: S.match.aimHeadAccuracy, format: 'percent', mark: 'higher' },
     { metric: 'match_aim_ttd_ms_by_weapon', summary: 'match_aim_ttd_ms', label: S.match.aimTtd, short: S.match.aimTtdShort, format: 'int', mark: 'lower' },
     { metric: 'match_aim_ttk_ms_by_weapon', summary: 'match_aim_ttk_ms', label: S.match.aimTtk, short: S.match.aimTtkShort, format: 'int', mark: 'lower' },
-    // CR3-081: the match head accuracy, moved here from the Encounters table. A match-scope value with no per-weapon
-    // rows: its summary cell is the player's value, and its weapon rows are blank.
-    { metric: 'match_aim_head_accuracy', summary: 'match_aim_head_accuracy', summaryOnly: true, label: S.match.aimHeadAccuracy, short: S.match.aimHeadAccuracy, format: 'percent', mark: 'higher' },
   ];
   // The per-weapon columns (those with a by-weapon read); the summary-only columns carry no read of their own.
   const DIM_COLUMNS = WEAPON_COLUMNS.filter((c) => !c.summaryOnly);
