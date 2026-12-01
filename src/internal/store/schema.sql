@@ -1530,11 +1530,6 @@ fold AS (
  'int',
  'Formula: sum(teamkills) — teammates this player killed, addressed per player — the raw team-kill count.',
  'builtin', CURRENT_TIMESTAMP),
-('match_suicides', 'Suicides', '',
- 'SELECT ps.steam_id AS subject_key, '''' AS dim, COALESCE(f.suicides, 0) AS value FROM player_stats ps LEFT JOIN (WITH {{KILLS_CTE}} SELECT match_id, victim AS steam_id, COUNT(*) AS suicides FROM k WHERE victim <> '''' AND attacker = victim AND fake = 0 GROUP BY match_id, victim) {{PLAYER_FOLD_JOIN}} WHERE ps.match_id = :match_id AND {{HUMAN:ps.steam_id}}',
- 'int',
- 'Formula: sum(suicides) — deaths to their own hand, addressed per player — the raw suicide count. A leaver''s disconnect self-kill is a death, not a suicide, and is not counted here.',
- 'builtin', CURRENT_TIMESTAMP),
 ('match_damage_taken', 'Damage taken', '',
  'SELECT ps.steam_id AS subject_key, '''' AS dim, COALESCE(f.damage_taken, 0) AS value FROM player_stats ps LEFT JOIN (WITH {{DAMAGE_CTE}},
 fold AS (
@@ -1617,7 +1612,6 @@ fold AS (
  'int',
  'Formula: sum(assists) over the library — cross-team assists across the player''s career, addressed per player — the history row''s A column summed.',
  'builtin', CURRENT_TIMESTAMP),
-('career_mvps', 'MVPs', '', '{{CAREER_HEAD}}{{SUM_STORED:match_mvps}} AS value {{EXISTS_STORED:match_mvps}}', 'int', 'Formula: sum(mvps) — MVP awards across the player''s career, addressed per player — the scoreboard MVPs column summed.', 'builtin', CURRENT_TIMESTAMP),
 ('career_total_damage', 'Damage', '',
  '{{CAREER_HEAD}}{{SUM_STORED:match_total_damage}} AS value',
  'int',
@@ -1751,7 +1745,6 @@ INSERT OR IGNORE INTO metrics (name, title, short_name, expr, format, doc, origi
 ('career_side_kast', 'KAST%', '', '{{DIM_RATIO:match_side_kast:match_side_rounds}}', 'percent', 'Formula: sum(kast) / count() — share of that side''s rounds with a K, A, T or S, addressed per player, partitioned by side — a percent.', 'builtin', CURRENT_TIMESTAMP),
 ('career_side_kd', 'K/D', '', 'SELECT :steam_id AS subject_key, k.dim AS dim, 1.0 * k.s / NULLIF(MAX(d.s, 1), 0) AS value FROM (SELECT dim, SUM(value) AS s FROM metric(''match_side_kills'') GROUP BY dim) k JOIN (SELECT dim, SUM(value) AS s FROM metric(''match_side_deaths'') GROUP BY dim) d ON d.dim = k.dim', 'float2', 'Formula: sum(kills) / max(sum(deaths), 1) — kills per death on that side, addressed per player, partitioned by side — a deathless side divides by 1.', 'builtin', CURRENT_TIMESTAMP),
 ('career_map_matches', 'Matches', '', 'SELECT :steam_id AS subject_key, dim AS dim, COUNT(*) AS value FROM metric(''match_map_won'') GROUP BY dim', 'int', 'Formula: count(matches) — matches played on that map across the career, addressed per player, partitioned by map.', 'builtin', CURRENT_TIMESTAMP),
-('career_map_wins', 'Wins', '', '{{DIM_SUM:match_map_won}}', 'int', 'Formula: sum(won) — matches won on that map, addressed per player, partitioned by map — ties count as no wins.', 'builtin', CURRENT_TIMESTAMP),
 ('career_map_win_pct', 'Win %', '', 'SELECT :steam_id AS subject_key, dim AS dim, 1.0 * SUM(value) / NULLIF(COUNT(*), 0) AS value FROM metric(''match_map_won'') GROUP BY dim', 'percent', 'Formula: sum(won) / count() — matches won ÷ played on that map, addressed per player, partitioned by map — a percent; ties count as no wins.', 'builtin', CURRENT_TIMESTAMP),
 ('career_map_adr', 'ADR', '', '{{DIM_RATIO:match_map_damage:match_map_rounds}}', 'float1', 'Formula: sum(total_damage) / sum(rounds recorded) on that map — pooled damage per round, addressed per player, partitioned by map — never a mean of per-match ADRs.', 'builtin', CURRENT_TIMESTAMP),
 ('career_map_kd', 'K/D', '', 'SELECT :steam_id AS subject_key, n.dim AS dim, 1.0 * n.s / MAX(d.s, 1) AS value FROM (SELECT dim, SUM(value) AS s FROM metric(''match_map_kills'') GROUP BY dim) n JOIN (SELECT dim, SUM(value) AS s FROM metric(''match_map_deaths'') GROUP BY dim) d ON d.dim = n.dim', 'float2', 'Formula: sum(kills) / max(sum(deaths), 1) — kills per death on that map, addressed per player, partitioned by map; the denominator is floored at one.', 'builtin', CURRENT_TIMESTAMP);
@@ -2133,7 +2126,6 @@ INSERT OR IGNORE INTO metrics (name, title, short_name, expr, format, doc, origi
  'Formula: sum(count of utility_events, every kind — flashes included) over the team players (the match_util_nades counting), addressed per team (no partition), over the joined sources.',
  'builtin', CURRENT_TIMESTAMP),
 ('team_flash_assists', 'Team flash assists', '', 'WITH {{FLASH_PAIR_CTE}}, kk AS (SELECT e.round AS round, e.tick AS tick, e.attacker AS attacker, e.victim AS victim, sa.side AS a_side FROM events AS e {{SIDE_JOIN:sa:e:attacker}} {{SIDE_JOIN:sv:e:victim}} WHERE e.match_id = :match_id AND {{LIVE_EVENT:e:kill}} AND e.attacker <> '''' AND e.victim <> '''' AND e.attacker <> e.victim AND NOT (COALESCE(sa.side, '''') <> '''' AND sa.side = sv.side)), fa AS (SELECT steam_id, COUNT(*) AS n FROM (SELECT DISTINCT fb.thrower AS steam_id, kk.tick AS tick, kk.victim AS victim FROM fb JOIN kk ON kk.round = fb.round AND kk.victim = fb.victim AND kk.attacker <> fb.thrower AND kk.a_side = fb.t_side AND kk.tick >= fb.btick AND kk.tick <= fb.dend WHERE COALESCE(fb.t_side, '''') <> '''' AND NOT (COALESCE(fb.a_side, '''') <> '''' AND fb.a_side = fb.v_side) AND fb.victim <> '''' AND fb.victim <> fb.thrower) GROUP BY steam_id), pt AS (SELECT DISTINCT rps.match_id AS match_id, rps.steam_id AS steam_id, rsc.team AS team FROM round_player_sides AS rps JOIN round_side_classes AS rsc ON rsc.match_id = rps.match_id AND rsc.round = rps.round AND rsc.side = rps.side WHERE rps.match_id = :match_id AND rsc.team <> '''' AND {{HUMAN:rps.steam_id}}) {{ROLLUP_OPEN}}pt.match_id AS mid, pt.team AS grp, SUM(COALESCE(fa.n, 0)) AS v FROM pt LEFT JOIN fa ON fa.steam_id = pt.steam_id {{ROLLUP_CLOSE}}', 'int', 'Formula: sum(flash_assists) over the team players (the flash_assists counting), addressed per team (no partition), over the joined sources.', 'builtin', CURRENT_TIMESTAMP),
-('team_adr', 'Team ADR', '', 'WITH {{DAMAGE_CTE}}, dp AS (SELECT attacker AS steam_id, SUM(capped_dmg) AS dmg FROM edmg GROUP BY attacker), pt AS (SELECT DISTINCT rps.match_id AS match_id, rps.steam_id AS steam_id, rsc.team AS team FROM round_player_sides AS rps JOIN round_side_classes AS rsc ON rsc.match_id = rps.match_id AND rsc.round = rps.round AND rsc.side = rps.side WHERE rps.match_id = :match_id AND rsc.team <> '''' AND {{HUMAN:rps.steam_id}}) {{ROLLUP_OPEN}}pt.match_id AS mid, pt.team AS grp, 1.0 * SUM(COALESCE(dp.dmg, 0)) / NULLIF(SUM((SELECT COUNT(*) FROM round_player_sides AS rp WHERE rp.match_id = pt.match_id AND rp.steam_id = pt.steam_id)), 0) AS v FROM pt LEFT JOIN dp ON dp.steam_id = pt.steam_id {{ROLLUP_CLOSE}}', 'float1', 'Formula: sum(total_damage) of the team players ÷ sum of their rounds played (the adr counting, pooled), addressed per team (no partition), over the joined sources.', 'builtin', CURRENT_TIMESTAMP),
 ('match_team_kills', 'Team kills in match', '', 'WITH kv AS (SELECT m.subject_key AS steam_id, m.value AS v FROM metric(''match_kills'') AS m JOIN player_stats AS p ON p.match_id = :match_id AND p.steam_id = m.subject_key) SELECT ps.steam_id AS subject_key, '''' AS dim, SUM(kv.v) AS value FROM player_stats AS ps LEFT JOIN player_stats AS t ON t.match_id = ps.match_id AND t.team = ps.team AND ps.team <> '''' LEFT JOIN kv ON kv.steam_id = t.steam_id WHERE ps.match_id = :match_id AND {{HUMAN:ps.steam_id}} GROUP BY ps.steam_id', 'int', 'Formula: sum(kills) over every player on the same team key in the match, the player included, addressed per player (no partition).', 'builtin', CURRENT_TIMESTAMP),
 ('match_team_damage', 'Team damage in match', '', 'WITH kv AS (SELECT m.subject_key AS steam_id, m.value AS v FROM metric(''match_total_damage'') AS m JOIN player_stats AS p ON p.match_id = :match_id AND p.steam_id = m.subject_key) SELECT ps.steam_id AS subject_key, '''' AS dim, SUM(kv.v) AS value FROM player_stats AS ps LEFT JOIN player_stats AS t ON t.match_id = ps.match_id AND t.team = ps.team AND ps.team <> '''' LEFT JOIN kv ON kv.steam_id = t.steam_id WHERE ps.match_id = :match_id AND {{HUMAN:ps.steam_id}} GROUP BY ps.steam_id', 'int', 'Formula: sum(total_damage) over every player on the same team key in the match, the player included, addressed per player (no partition).', 'builtin', CURRENT_TIMESTAMP),
 ('match_team_assists', 'Team assists in match', '', 'WITH kv AS (SELECT m.subject_key AS steam_id, m.value AS v FROM metric(''match_assists'') AS m JOIN player_stats AS p ON p.match_id = :match_id AND p.steam_id = m.subject_key) SELECT ps.steam_id AS subject_key, '''' AS dim, SUM(kv.v) AS value FROM player_stats AS ps LEFT JOIN player_stats AS t ON t.match_id = ps.match_id AND t.team = ps.team AND ps.team <> '''' LEFT JOIN kv ON kv.steam_id = t.steam_id WHERE ps.match_id = :match_id AND {{HUMAN:ps.steam_id}} GROUP BY ps.steam_id', 'int', 'Formula: sum(assists) over every player on the same team key in the match, the player included, addressed per player (no partition).', 'builtin', CURRENT_TIMESTAMP),
@@ -2287,15 +2279,6 @@ WHERE prs.match_id = :match_id AND prs.round = :round
 ORDER BY prs.steam_id',
  'int',
  'Formula: 1 when the player''s side is the round''s winner, else 0 — addressed per player per round — a flag; ties and unknown sides count as no win.',
- 'builtin', CURRENT_TIMESTAMP),
-('raw_round_duration_s', 'Round duration (raw SQL)', '',
- 'SELECT '''' AS subject_key, '''' AS dim,
-       CAST(ro.end_tick - ro.start_tick AS REAL) / m.tick_rate AS value
-FROM rounds ro
-JOIN matches m ON m.id = ro.match_id
-WHERE ro.match_id = :match_id AND ro.number = :round',
- 'float2',
- 'Formula: (end tick - start tick) ÷ the match''s tick rate — round length in seconds, addressed per match per round — no value when the tick rate is unknown.',
  'builtin', CURRENT_TIMESTAMP);
 
 -- XvY (alive-count family, reads the clutch CTE's cnt step) and the clutch builtin. Both are raw round-grain statements over player_ticks

@@ -30,13 +30,13 @@ import { roundsByNumber } from './replay/landmarks.js';
 import { buildHash } from './router.js';
 import { playerSideClassAt, sideClassOf, pickPlayer, resolveSide } from './teams.js';
 import * as S from './strings/index.js';
-import { bySide, econColumns, econValue, lossPips, verdictRanks, BUY_CLASSES } from './econ.js';
+import { barRow, bySide, econColumns, econValue, lossPips, verdictRanks, BUY_CLASSES } from './econ.js';
 import { asTick, entryLoopAround, entryLoopSpan, isSteam, openProfile, replayHash } from './nav.js';
 import { moneyResetIndexes, roundEndTick, roundIndexLabel, roundScoreLabel, roundStartTick, scoreThrough, separatorAfter, separatorFlags } from './rounds.js';
 import { eraOf, flipIndexes, sideAtRound, sideInEra, startSideFor, teamKeyAt, winnerTeamKey } from './sideparity.js';
 import { synthTeamName, teamNames, teamClass } from './teams.js';
 export { econColumns, econValue, verdictRanks, entryLoopAround, entryLoopSpan, eraOf, flipIndexes, isSteam, lossPips, moneyResetIndexes, roundEndTick, roundIndexLabel, roundScoreLabel, roundStartTick, scoreThrough, separatorAfter, separatorFlags, sideAtRound, sideInEra, startSideFor, synthTeamName, teamKeyAt, teamNames, teamClass, winnerTeamKey };
-export { BUY_CLASSES, bySide, pickPlayer, resolveSide, roundsByNumber, asTick, sideClassOf, round1, fmtInt, fmt1, fmt2, fmtMoney, fmtMs, fmtClock, fmtZeroDash, tickSeconds, normTickRate, roundClock, chatClock, isCounted };
+export { BUY_CLASSES, barRow, bySide, pickPlayer, resolveSide, roundsByNumber, asTick, sideClassOf, round1, fmtInt, fmt1, fmt2, fmtMoney, fmtMs, fmtClock, fmtZeroDash, tickSeconds, normTickRate, roundClock, chatClock, isCounted };
 export { DASH, chatTag } from './fmt.js';
 // playerSideClassAt is teams.js's (the one implementation); a builtin imports it from here.
 export { playerSideClassAt };
@@ -102,6 +102,11 @@ export function sideBySteam(players) {
 export function roundWinnerName(rounds, sideSwitches, roundNumber, winnerSide, names) {
   const key = winnerTeamKey(rounds, sideSwitches, roundNumber, winnerSide);
   return key ? names[key] : '';
+}
+// roundWinnerTeam is the winning team's final side (its team colour class key, 'ct' | 't'), '' when
+// the round cannot place it.
+export function roundWinnerTeam(rounds, sideSwitches, roundNumber, winnerSide) {
+  return winnerTeamKey(rounds, sideSwitches, roundNumber, winnerSide) || '';
 }
 // roundSideClassOf binds playerSideClassAt to a panel's match data: the returned
 // (roundNumber, steamId, name) → class reads the data as it is at each call.
@@ -319,7 +324,9 @@ export { LOOP_SECS_DEFAULT, entryLoopSpanAround } from './nav.js';
 export { KILL_TAG_DIST_DEF, KILL_TAG_KIND_TITLES } from './definitions.js';
 export { MATCH_TABS, matchTabSlug } from './router.js';
 export { S };
-// Spec formatters (specformat.js, DESIGN 7.9): the Profile and Match formats. A missing value is the dash.
-export { rate, ratio, perRound, adr, ms, angle, money, count, delta, duration, date } from './specformat.js';
+// Spec formatters (DESIGN 7.9). The money, count, adr, ms and duration names are the fmt.js
+// functions (lib/fmt.js owns those formats); the rest are specformat.js's. A missing value is the dash.
+export { fmtMoney as money, fmtInt as count, fmtInt as adr, fmtMs as ms, fmtClock as duration } from './fmt.js';
+export { rate, ratio, perRound, angle, delta, date } from './specformat.js';
 // Value-cell states (displaystate.js, DESIGN 7.3). cellText is not re-exported here: panelhelpers.js already exports a cellText.
 export { cellState } from './displaystate.js';

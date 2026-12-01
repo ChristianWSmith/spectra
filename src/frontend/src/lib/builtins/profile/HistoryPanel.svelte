@@ -1,5 +1,5 @@
 <script>
-  import { LoadMore, createPager, openMatch, indexBy, DASH, loadThen, whileCurrent, openRow, liveMetrics, fmt1, fmtDate, fmtMetric, S } from 'spectra/helpers';
+  import { LoadMore, createPager, openMatch, indexBy, DASH, loadThen, whileCurrent, openRow, liveMetrics, fmt1, fmtDate, fmtMetric, sideClassOf, S } from 'spectra/helpers';
   // Match history (builtin profile panel), most recent first. The match rows
   // (import date, map, result, score, starting side) are the player's recorded
   // history. The K/D, ADR and KAST cells are stored match-scope rates read
@@ -107,7 +107,7 @@
                    side colour (side-ct / side-t), never a team colour. The start
                    side sits in the score cell (PF-13) to keep the table within
                    the default width; no value is dropped. -->
-              <span class="chip {h.startSide === 'ct' ? 'side-ct' : h.startSide === 't' ? 'side-t' : ''}" title={S.profiles.startSideTitle}>
+              <span class="chip {sideClassOf(h.startSide)}" title={S.profiles.startSideTitle}>
                 {(h.startSide || DASH).toUpperCase()}
               </span>
             </td>

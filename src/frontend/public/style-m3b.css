@@ -309,12 +309,6 @@ label.filt-lab {
   max-width: 100%;
 }
 
-/* The trend card's metric picker — the shared SuggestInput (sg-),
-   sized to a metric name. */
-.prof-trend-pick .input {
-  width: 200px;
-}
-
 .prof-spark {
   width: 100%;
   height: auto;
@@ -339,17 +333,6 @@ label.filt-lab {
 .prof-spark circle:hover {
   stroke: #fff;
   stroke-width: 1.5;
-}
-
-.prof-spark-cap {
-  font-size: 0.82em;
-}
-
-.prof-splits {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
-  gap: 16px;
-  align-items: start;
 }
 
 /* Sides card: its table carries SIX columns (SIDE | ROUNDS | WIN% | ADR |
@@ -592,17 +575,6 @@ label.filt-lab {
 }
 
 /* --- Explorer (expl-/kv-) --------------------------------------------------- */
-
-.expl-notes {
-  display: flex;
-  gap: 6px;
-  flex-wrap: wrap;
-}
-
-.expl-note-chip {
-  color: var(--accent);
-  border-color: var(--accent-45);
-}
 
 .expl-kv {
   padding: 6px 10px;

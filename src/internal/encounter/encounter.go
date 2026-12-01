@@ -131,12 +131,6 @@ func anyClear(from [3]float64, enemy Pos, occ Occluder) bool {
 	return false
 }
 
-// AnyClear is the exported form of anyClear for validation tools.
-func AnyClear(from [3]float64, enemy Pos, occ Occluder) bool { return anyClear(from, enemy, occ) }
-
-// EyeOf returns a participant's eye point (for validation tools).
-func EyeOf(p Pos) [3]float64 { return eye(p) }
-
 // frameAt returns the index of the frame at tick, or the nearest one, or -1.
 func frameAt(frames []Frame, tick int) int {
 	i := sort.Search(len(frames), func(k int) bool { return frames[k].Tick >= tick })

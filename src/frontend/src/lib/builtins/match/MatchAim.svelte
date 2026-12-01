@@ -1,4 +1,5 @@
 <script>
+  import { teamNameOf } from 'spectra/helpers';
   import { ProfileLink } from 'spectra/helpers';
   import { bestMarks, isBestMark } from 'spectra/helpers';
   import { teamBlocks } from 'spectra/helpers';
@@ -229,7 +230,7 @@
     return label + ': ' + (u.doc || metric) + (u.error ? S.builtins.couldntCalculate + u.error : '');
   }
 
-  const headOf = (side) => (side === 'ct' ? data.teams.ct : side === 't' ? data.teams.t : S.match.rosterOther);
+  const headOf = (side) => teamNameOf(data.teams, side, S.match.rosterOther);
 </script>
 
 <div class="aim-view">

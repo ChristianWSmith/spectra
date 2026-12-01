@@ -1,8 +1,6 @@
 package main
 
 import (
-	"fmt"
-
 	"github.com/ChristianWSmith/spectra/internal/budget"
 	"github.com/ChristianWSmith/spectra/internal/data"
 	"github.com/ChristianWSmith/spectra/internal/mappack"
@@ -80,9 +78,10 @@ func runCS2Extraction(cs2Dir string, progress func(family string, done, total in
 		return func(done, total int) { progress(f, done, total) }
 	}
 	rep := extractReport{CS2Dir: cs2Dir}
+	packs, render := stepMapPacks(cs2Dir, family(assetFamilyMapPacks), b)
 	rep.Steps = append(rep.Steps,
-		stepMapPacks(cs2Dir, family(assetFamilyMapPacks), b),
-		stepRenderGeometry(cs2Dir),
+		packs,
+		render,
 		stepIcons(cs2Dir, data.IconsDir(), family(assetFamilyIcons), mappack.WithBudget(b)),
 		stepSounds(cs2Dir, data.SoundsDir(), family(assetFamilySounds), mappack.WithBudget(b)),
 		stepWeapons(cs2Dir, b),
@@ -94,42 +93,30 @@ func notFoundStep(name string) extractStep {
 	return extractStep{Name: name, Errors: []string{cs2NotFound}}
 }
 
-// stepMapPacks extracts the radar map packs into the data dir. The bundled
-// meta rides along so the hand-authored elevation_regions land in the pack.
-func stepMapPacks(cs2Dir string, progress func(done, total int), b *budget.Budget) extractStep {
+// stepMapPacks extracts the radar map packs into the data dir and, in the
+// same run, each supported map's render geometry (.render), which runs
+// inside that map's job under its budget token (mappack.WithRenderGeometry).
+// It returns the two report rows: map packs, then render geometry (the
+// geometry row's Errors are the per-map geometry failures). The bundled meta
+// rides along so the hand-authored elevation_regions land in the pack.
+func stepMapPacks(cs2Dir string, progress func(done, total int), b *budget.Budget) (packs, render extractStep) {
 	if cs2Dir == "" {
-		return notFoundStep(stepNameMapPacks)
+		return notFoundStep(stepNameMapPacks), notFoundStep(stepNameRender)
 	}
-	maps, errs, err := mappack.ExtractMapPacks(cs2Dir, data.MapsDir(),
+	maps, geo, errs, err := mappack.ExtractMapPacksAndGeometry(cs2Dir, data.MapsDir(),
 		mappack.WithProgress(progress),
 		mappack.WithBundledMeta(bundledMapMeta),
-		mappack.WithBudget(b))
+		mappack.WithBudget(b),
+		mappack.WithRenderGeometry(data.RenderGeometryDir()))
 	if err != nil {
 		errs = append(errs, err.Error())
 	}
-	st := extractStep{Name: stepNameMapPacks, Count: len(maps), Errors: errs}
+	packs = extractStep{Name: stepNameMapPacks, Count: len(maps), Errors: errs}
 	for _, m := range maps {
-		st.Items = append(st.Items, m.Map)
+		packs.Items = append(packs.Items, m.Map)
 	}
-	return st
-}
-
-// stepRenderGeometry writes the sight-line geometry (.render) for every
-// supported map. A failed map is an error; the others still run.
-func stepRenderGeometry(cs2Dir string) extractStep {
-	if cs2Dir == "" {
-		return notFoundStep(stepNameRender)
-	}
-	st := extractStep{Name: stepNameRender}
-	for _, m := range mappack.SupportedRenderMaps() {
-		if _, _, err := mappack.ExtractRenderGeometry(cs2Dir, m, data.RenderGeometryDir()); err != nil {
-			st.Errors = append(st.Errors, fmt.Sprintf("%s: %v", m, err))
-			continue
-		}
-		st.Items = append(st.Items, m)
-	}
-	st.Count = len(st.Items)
-	return st
+	render = extractStep{Name: stepNameRender, Count: len(geo.Maps), Items: geo.Maps, Errors: geo.Errors}
+	return packs, render
 }
 
 // stepIcons extracts the equipment and map icons into outDir. opts carry the

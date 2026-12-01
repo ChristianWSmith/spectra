@@ -174,7 +174,6 @@ func TestMapSplitSeedEquivalence(t *testing.T) {
 	storeCorpusFolds(t, st)
 
 	matches := profileSeedRows(t, st, "career_map_matches", "map")
-	wins := profileSeedRows(t, st, "career_map_wins", "map")
 	winPct := profileSeedRows(t, st, "career_map_win_pct", "map")
 	adr := profileSeedRows(t, st, "career_map_adr", "map")
 	kd := profileSeedRows(t, st, "career_map_kd", "map")
@@ -218,9 +217,6 @@ func TestMapSplitSeedEquivalence(t *testing.T) {
 			if got := matches[steamID][m]; got != float64(f.matches) {
 				t.Errorf("%s/%s: map_matches = %v, fold = %d", steamID, m, got, f.matches)
 			}
-			if got := wins[steamID][m]; got != float64(f.wins) {
-				t.Errorf("%s/%s: map_wins = %v, fold = %d", steamID, m, got, f.wins)
-			}
 			if got := winPct[steamID][m]; got != float64(f.wins)/float64(f.matches) {
 				t.Errorf("%s/%s: map_win_pct = %v, fold = %d/%d", steamID, m, got, f.wins, f.matches)
 			}
@@ -241,7 +237,7 @@ func TestMapSplitSeedEquivalence(t *testing.T) {
 			}
 		}
 		// The reverse direction: no fabricated maps in any seed.
-		for _, mm := range []map[string]map[string]float64{matches, wins, winPct, adr, kd} {
+		for _, mm := range []map[string]map[string]float64{matches, winPct, adr, kd} {
 			for m := range mm[steamID] {
 				if _, ok := fold[m]; !ok {
 					t.Errorf("%s: seed map %q has no fold row", steamID, m)

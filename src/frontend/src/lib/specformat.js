@@ -1,7 +1,7 @@
-// Spec formatters (DESIGN.md 7.9, IMPLEMENTATION Phase 1 item 3). These are the
-// formats the Profile and Match views use. They are new and additive: the older
-// formatters in fmt.js (fmtDuration, fmtMs, fmtClock) keep their current callers
-// until Phases 3 and 4 move those surfaces to this module.
+// Spec formatters (DESIGN.md 7.9): the Profile and Match formats that fmt.js does
+// not already render. money, count, adr, ms and duration are not here: their
+// names are exported from helperdefs.js as the fmt.js functions (fmtMoney, fmtInt,
+// fmtClock, fmtMs), which own those formats.
 //
 // A missing value renders as the dash (DASH, ruling 23). Zero is a real value
 // here; the zero-as-dash rule (B13) belongs to fmtZeroDash and is not applied.
@@ -10,10 +10,7 @@ import { DASH } from './fmt.js';
 
 const finite = (x) => typeof x === 'number' && Number.isFinite(x);
 
-// thousands separates digits with commas: 12345 → "12,345".
-function thousands(n) {
-  return Math.round(n).toLocaleString('en-US');
-}
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 /**
  * rate renders a 0..1 fraction as an integer percent. One decimal below a
@@ -32,34 +29,12 @@ export function ratio(x) {
   return finite(x) ? x.toFixed(2) : DASH;
 }
 
-/** perRound renders KPR, DPR and APR with two decimals. */
-export function perRound(x) {
-  return finite(x) ? x.toFixed(2) : DASH;
-}
-
-/** adr renders damage per round as an integer. */
-export function adr(x) {
-  return finite(x) ? String(Math.round(x)) : DASH;
-}
-
-/** ms renders a time as integer milliseconds: "412 ms". */
-export function ms(x) {
-  return finite(x) ? `${Math.round(x)} ms` : DASH;
-}
+/** perRound renders KPR, DPR and APR with two decimals (the same rule as ratio). */
+export const perRound = ratio;
 
 /** angle renders degrees with one decimal and a degree sign: "12.3°". */
 export function angle(deg) {
   return finite(deg) ? `${deg.toFixed(1)}°` : DASH;
-}
-
-/** money renders dollars with a thousands separator and no decimals: "$16,250". */
-export function money(x) {
-  return finite(x) ? `$${thousands(x)}` : DASH;
-}
-
-/** count renders an integer with a thousands separator. */
-export function count(x) {
-  return finite(x) ? thousands(x) : DASH;
 }
 
 /**
@@ -72,22 +47,6 @@ export function delta(x, unit = '') {
   const sign = x > 0 ? '+' : x < 0 ? '−' : '';
   return `${sign}${body}${unit}`;
 }
-
-/**
- * duration renders a length of time as "m:ss" under an hour and "h:mm" from one
- * hour on (7.9). Seconds round to the nearest second.
- */
-export function duration(seconds) {
-  if (!finite(seconds) || seconds < 0) return DASH;
-  const total = Math.round(seconds);
-  const h = Math.floor(total / 3600);
-  const m = Math.floor((total % 3600) / 60);
-  if (h > 0) return `${h}:${String(m).padStart(2, '0')}`;
-  const s = total % 60;
-  return `${m}:${String(s).padStart(2, '0')}`;
-}
-
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 /**
  * date renders a timestamp as "2 d ago" under seven days and "26 Nov" otherwise

@@ -13,11 +13,6 @@ import (
 // ramping from the ducking speed, so below it the shot is at full accuracy.
 const CounterStrafeFraction = 0.34 // mirrors store's COUNTER_STRAFE_FRACTION; pinned by TestCounterStrafeFractionMatchesStore
 
-// CounterStrafeRemapTop is the upper end of the movement-penalty remap
-// (fMaxSpeed * 0.95, CS2.md). It bounds the penalty ramp and is NOT the
-// stopped threshold; the threshold uses CounterStrafeFraction only.
-const CounterStrafeRemapTop = 0.95
-
 // CounterStrafeThresholds returns the stopped-speed threshold in units per
 // second for each firearm in models.WeaponDataKeys, read from weapons.json at
 // path. A missing file returns the *data.MissingWeaponDataError unchanged: the

@@ -10,18 +10,6 @@
 
 /* --- Economy -------------------------------------------------------------- */
 
-.econ-head {
-  display: flex;
-  align-items: baseline;
-  gap: 10px;
-  flex-wrap: wrap;
-  font-size: 0.88em;
-}
-
-.econ-head-note {
-  font-size: 0.9em;
-}
-
 .econ-curve-head {
   align-items: flex-start;
 }
@@ -505,12 +493,6 @@
   grid-template-columns: 1fr;
   gap: 16px;
   align-items: start;
-}
-
-.util-bars {
-  width: 100%;
-  height: 96px;
-  display: block;
 }
 
 /* --- Bars (damage + blind time): COLOR = the team (R5), no pattern overlay ---
@@ -1818,35 +1800,9 @@ canvas.heat-canvas {
 
 /* The Details panel reads as one list: a divider between its sections, a small label on each,
    and compact fact grids (no heading competes with the facts it introduces). */
-.match-details .md-sec {
-  padding: 14px 0;
-  border-top: 1px solid var(--divider);
-}
-
-.match-details .md-sec:first-child {
-  padding-top: 0;
-  border-top: none;
-}
-
-.md-head {
-  margin: 0 0 10px;
-  font-size: 0.72em;
-  font-weight: 400;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  color: var(--muted);
-}
-
 .match-details .facts {
   grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
   gap: 10px 22px;
-}
-
-.md-notes {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-top: 10px;
 }
 
 /* The console fills the content height (fillHeight). The left pane is the schema

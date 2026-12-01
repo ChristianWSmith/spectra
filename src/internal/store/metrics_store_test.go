@@ -187,7 +187,6 @@ var schemaSeededBuiltins = map[string]struct{ scope, format, shortName string }{
 	"match_utility_weapon_damage": {"match", "int", "Util"},
 	"match_headshots":             {"match", "int", ""},
 	"match_teamkills":             {"match", "int", ""},
-	"match_suicides":              {"match", "int", ""},
 	"match_damage_taken":          {"match", "int", ""},
 	"match_shots":                 {"match", "int", ""},
 	"match_hits":                  {"match", "int", ""},
@@ -199,7 +198,6 @@ var schemaSeededBuiltins = map[string]struct{ scope, format, shortName string }{
 	"career_kills":                {"profile", "int", ""},
 	"career_deaths":               {"profile", "int", ""},
 	"career_assists":              {"profile", "int", ""},
-	"career_mvps":                 {"profile", "int", ""},
 	"career_total_damage":         {"profile", "int", ""},
 	"career_matches":              {"profile", "int", ""},
 	// addendum — the subject-axis rows (4: 3 match + 1 profile) —
@@ -239,7 +237,6 @@ var schemaSeededBuiltins = map[string]struct{ scope, format, shortName string }{
 	"team_molotovs_thrown":          {"match", "int", ""},
 	"team_decoys_thrown":            {"match", "int", ""},
 	"team_util_nades":               {"match", "int", ""},
-	"team_adr":                      {"match", "float1", ""},
 	"match_team_kills":              {"match", "int", ""},
 	"match_team_damage":             {"match", "int", ""},
 	"match_team_assists":            {"match", "int", ""},
@@ -268,7 +265,6 @@ var schemaSeededBuiltins = map[string]struct{ scope, format, shortName string }{
 	"career_side_kast":    {"profile", "percent", ""},
 	"career_side_kd":      {"profile", "float2", ""},
 	"career_map_matches":  {"profile", "int", ""},
-	"career_map_wins":     {"profile", "int", ""},
 	"career_map_win_pct":  {"profile", "percent", ""},
 	"career_map_adr":      {"profile", "float1", ""},
 	"career_map_kd":       {"profile", "float2", ""},
@@ -400,7 +396,6 @@ var schemaSeededBuiltins = map[string]struct{ scope, format, shortName string }{
 	"raw_round_dmg":             {"match", "int", ""},
 	"raw_round_util_dmg":        {"match", "int", ""},
 	"raw_round_won":             {"match", "int", ""},
-	"raw_round_duration_s":      {"match", "float2", ""},
 	"raw_round_clutch":          {"match", "int", ""},
 	"raw_round_xvy":             {"match", "int", ""},
 	"raw_round_econ_series":     {"match", "currency", ""},
@@ -604,7 +599,7 @@ func TestMetricsSchemaFreshOpen(t *testing.T) {
 				m.Name, m.ShortName, seeded.shortName)
 		}
 		if m.Scope != seeded.scope {
-			t.Errorf("builtin %q scope = %q, want %q (the seed writes the per-row scope — 76 match / 33 profile)",
+			t.Errorf("builtin %q scope = %q, want %q (the seed writes the per-row scope — 73 match / 31 profile)",
 				m.Name, m.Scope, seeded.scope)
 		}
 		if m.Format != seeded.format {
@@ -868,12 +863,12 @@ func TestListMetricsPageWindowsTileListOrder(t *testing.T) {
 	}
 
 	ref := metricRowsRef(t, s)
-	if len(ref) != 582 {
-		t.Fatalf("reference list = %d rows, want 582 (349 builtins + 230 user + 3 plugin; +2 career_opponent_win_with and career_opponent_win_without 2026-12-01; +2 career_zone_kd/career_zone_share 2026-11-30; +1 career_avg_flash_assists; +1 team_util_nades 2026-12-01; 344 builtins at main 136901e6)", len(ref))
+	if len(ref) != 577 {
+		t.Fatalf("reference list = %d rows, want 577 (344 builtins + 230 user + 3 plugin, after the 2026-12-01 truly-unused removal of career_mvps, career_map_wins, match_suicides, team_adr, raw_round_duration_s; 349 builtins before; +2 career_opponent_win_with and career_opponent_win_without 2026-12-01; +2 career_zone_kd/career_zone_share 2026-11-30; +1 career_avg_flash_assists; +1 team_util_nades 2026-12-01; 344 builtins at main 136901e6)", len(ref))
 	}
 	sizes, got := walkMetricPage(t, s, "", "", "", 0, ListMetricsPageSize)
-	if len(sizes) != 6 || sizes[0] != 100 || sizes[1] != 100 || sizes[2] != 100 || sizes[3] != 100 || sizes[4] != 100 || sizes[5] != 82 {
-		t.Errorf("window sizes = %v, want [100 100 100 100 100 82] (582 rows; the last window starts at 500)", sizes)
+	if len(sizes) != 6 || sizes[0] != 100 || sizes[1] != 100 || sizes[2] != 100 || sizes[3] != 100 || sizes[4] != 100 || sizes[5] != 77 {
+		t.Errorf("window sizes = %v, want [100 100 100 100 100 77] (577 rows; the last window starts at 500)", sizes)
 	}
 	if !sameIDs(metricIDs(got), metricIDs(ref)) {
 		t.Errorf("paged ids diverge from the ListMetrics reference order")
@@ -970,19 +965,19 @@ func TestListMetricsPageCursorPositions(t *testing.T) {
 	for i := range 250 {
 		seedUserMetric(t, s, fmt.Sprintf("c%03d", i), "")
 	}
-	ref := metricIDs(metricRowsRef(t, s)) // 347 builtins + 250 users
+	ref := metricIDs(metricRowsRef(t, s)) // 344 builtins + 250 users
 
-	// Cursor at the 110th row in order → the remaining 489 (349 builtins +
-	// 250 users − 110; the window limit must clear the remainder: 500 > 488).
+	// Cursor at the 110th row in order → the remaining 484 (344 builtins +
+	// 250 users − 110; the window limit must clear the remainder: 500 > 483).
 	page, err := s.ListMetricsPage("", "", "", ref[109], 500)
 	if err != nil {
 		t.Fatalf("ListMetricsPage(mid): %v", err)
 	}
-	if len(page.Rows) != 489 || page.HasNext {
-		t.Errorf("mid cursor → %d rows, HasNext=%v; want 489, false", len(page.Rows), page.HasNext)
+	if len(page.Rows) != 484 || page.HasNext {
+		t.Errorf("mid cursor → %d rows, HasNext=%v; want 484, false", len(page.Rows), page.HasNext)
 	}
 	if !sameIDs(metricIDs(page.Rows), ref[110:]) {
-		t.Errorf("mid cursor rows = %v…, want the 487 ids after the cursor", metricIDs(page.Rows)[:3])
+		t.Errorf("mid cursor rows = %v…, want the 484 ids after the cursor", metricIDs(page.Rows)[:3])
 	}
 
 	// Cursor at the last row → an empty window, no successor.
@@ -1021,18 +1016,18 @@ func TestListMetricsPageSearch(t *testing.T) {
 	}
 	ref := metricRowsRef(t, s)
 
-	// Name substring, ASCII case-insensitive: "adr" and "ADR" hit the SAME nine
-	// rows — the eight builtins whose name/title carries the substring (career_adr,
+	// Name substring, ASCII case-insensitive: "adr" and "ADR" hit the SAME eight
+	// rows — the seven builtins whose name/title carries the substring (career_adr,
 	// career_adr_sigma, career_adr_spread_share, career_map_adr, career_side_adr,
-	// match_adr, match_adr_z and team_adr) plus the user's adr_per_round — in the
+	// match_adr and match_adr_z) plus the user's adr_per_round — in the
 	// canonical group order (builtins name-ASC, then user).
 	for _, q := range []string{"adr", "ADR"} {
 		page, err := s.ListMetricsPage(q, "", "", 0, 100)
 		if err != nil {
 			t.Fatalf("ListMetricsPage(%q): %v", q, err)
 		}
-		if len(page.Rows) != 9 || page.HasNext {
-			t.Errorf("query %q → %d rows (HasNext=%v), want 9 (8 builtins + adr_per_round)",
+		if len(page.Rows) != 8 || page.HasNext {
+			t.Errorf("query %q → %d rows (HasNext=%v), want 8 (7 builtins + adr_per_round)",
 				q, len(page.Rows), page.HasNext)
 			continue
 		}
@@ -1146,9 +1141,9 @@ func TestListMetricsPageOriginFilter(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("ReplacePluginMetrics: %v", err)
 	}
-	ref := metricRowsRef(t, s) // 347 builtins + 5 user + 2 plugin
-	if len(ref) != 356 {
-		t.Fatalf("reference = %d rows, want 356 (349 builtins + 5 user + 2 plugin)", len(ref))
+	ref := metricRowsRef(t, s) // 344 builtins + 5 user + 2 plugin
+	if len(ref) != 351 {
+		t.Fatalf("reference = %d rows, want 351 (344 builtins + 5 user + 2 plugin)", len(ref))
 	}
 
 	// Every filter value in ONE window: exactly its checked set, in the

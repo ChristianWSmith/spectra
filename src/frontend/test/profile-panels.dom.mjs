@@ -68,7 +68,6 @@ const DEFS = [
   { id: 13, name: 'career_side_kast', title: 'KAST%', scope: 'profile', format: 'percent', partition: 'side' },
   { id: 14, name: 'career_side_kd', title: 'K/D', scope: 'profile', format: 'float2', partition: 'side' },
   { id: 20, name: 'career_map_matches', title: 'Matches', scope: 'profile', format: 'int', partition: 'map' },
-  { id: 21, name: 'career_map_wins', title: 'Wins', scope: 'profile', format: 'int', partition: 'map' },
   { id: 22, name: 'career_map_adr', title: 'ADR', scope: 'profile', format: 'float1', partition: 'map' },
   { id: 23, name: 'career_map_win_pct', title: 'Win %', scope: 'profile', format: 'percent', partition: 'map' },
   { id: 30, name: 'career_weapon_kills', title: 'Weapon kills', scope: 'profile', format: 'int', partition: 'weapon' },

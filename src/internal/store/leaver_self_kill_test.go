@@ -7,15 +7,16 @@ import (
 
 // TestLeaverSelfKillIsDeathNotSuicide pins the disconnect self-kill rule
 // (ruling 2026-11-28): a World self-kill on the leaver's disconnect tick is
-// the leaver's death (deaths counts it) and never their suicide (suicides
-// does not). A World self-kill with no disconnect on its tick is a real
-// suicide and counts as both. No self-kill credits anyone's kills.
+// the leaver's death (deaths counts it). A World self-kill with no disconnect
+// on its tick is a real death too. No self-kill credits anyone's kills. (The
+// suicides metric was removed 2026-12-01, so the suicide half is no longer
+// pinned here.)
 //
 //	K  ct  no event: the control player
 //	L  t   World self-kill at tick 400, player_disconnect at tick 400 (leaver)
 //	M  ct  World self-kill at tick 700, no disconnect (real suicide)
 //
-// Expected: deaths L=1 M=1 K=0; suicides L=0 M=1 K=0; kills 0 for all.
+// Expected: deaths L=1 M=1 K=0; kills 0 for all.
 func TestLeaverSelfKillIsDeathNotSuicide(t *testing.T) {
 	s, err := Open(":memory:")
 	if err != nil {
@@ -67,9 +68,8 @@ func TestLeaverSelfKillIsDeathNotSuicide(t *testing.T) {
 		return got
 	}
 	want := map[string]map[string]int{
-		"match_deaths":   {"K": 0, "L": 1, "M": 1},
-		"match_suicides": {"K": 0, "L": 0, "M": 1},
-		"match_kills":    {"K": 0, "L": 0, "M": 0},
+		"match_deaths": {"K": 0, "L": 1, "M": 1},
+		"match_kills":  {"K": 0, "L": 0, "M": 0},
 	}
 	for name, w := range want {
 		got := counts(name)
@@ -90,7 +90,7 @@ func TestLeaverSelfKillIsDeathNotSuicide(t *testing.T) {
 //	A  ct  assister on the leaver's self-kill, no kill of their own
 //	L  t   World self-kill at tick 400, player_disconnect at tick 400 (leaver)
 //
-// Expected: assists A=0 L=0; deaths L=1; suicides L=0; kills A=0 L=0.
+// Expected: assists A=0 L=0; deaths L=1; kills A=0 L=0.
 func TestLeaverSelfKillGivesNoAssist(t *testing.T) {
 	s, err := Open(":memory:")
 	if err != nil {
@@ -141,10 +141,9 @@ func TestLeaverSelfKillGivesNoAssist(t *testing.T) {
 		return got
 	}
 	want := map[string]map[string]int{
-		"match_assists":  {"A": 0, "L": 0},
-		"match_deaths":   {"A": 0, "L": 1},
-		"match_suicides": {"A": 0, "L": 0},
-		"match_kills":    {"A": 0, "L": 0},
+		"match_assists": {"A": 0, "L": 0},
+		"match_deaths":  {"A": 0, "L": 1},
+		"match_kills":   {"A": 0, "L": 0},
 	}
 	for name, w := range want {
 		got := counts(name)

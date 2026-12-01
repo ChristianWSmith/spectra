@@ -1,5 +1,5 @@
 <script>
-  import { stepActive, onListKey } from '../listnav.js';
+  import { openOrStep, onListKey } from '../listnav.js';
   // TokenSelect — the ONE type-to-search MULTI-select (the chip/token
   // input, "like in Jira"): type (or hit the arrow) to search the
   // caller's list, pick an entry and it lands INSIDE the field as a chip
@@ -114,15 +114,9 @@
   }
 
   function move(d) {
-    const n = matches.length;
-    if (!n) return;
-    if (!open) {
-      // First arrow on a closed panel lands on the edge row it points at.
-      active = d > 0 ? 0 : n - 1;
-      open = true;
-      return;
-    }
-    active = stepActive(n, activeIdx, d);
+    const next = openOrStep(matches.length, activeIdx, open, d);
+    active = next.active;
+    open = next.open;
   }
 
   function onKey(e) {

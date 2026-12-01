@@ -14,6 +14,15 @@ export function stepActive(count, activeIdx, d) {
   return (from + d + count) % count;
 }
 
+// openOrStep is the arrow move of a picker over count rows: on a closed list the first
+// arrow opens it on the edge row it points at (down: the first row, up: the last); on an
+// open list it steps the highlight. It returns the next { active, open }; no rows leave it as it is.
+export function openOrStep(count, activeIdx, open, d) {
+  if (!count) return { active: activeIdx, open };
+  if (!open) return { active: d > 0 ? 0 : count - 1, open: true };
+  return { active: stepActive(count, activeIdx, d), open: true };
+}
+
 // onListKey handles ArrowDown, ArrowUp and Enter for a list: the arrows call move(±1),
 // Enter calls pick() when canPick() allows it (always, by default). The default action
 // of a handled key is stopped.
