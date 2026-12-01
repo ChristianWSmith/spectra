@@ -99,6 +99,8 @@ export const PlatformService = {
 };
 export const LibraryService = {
   ImportDialog: rec('ImportDialog'),
+  // The map names the Positioning map control lists (services.listMapNames).
+  ListMapNames: rec('ListMapNames'),
   ListMatches: rec('ListMatches'),
   ListMatchesPage: rec('ListMatchesPage'),
   // Library-wide counts (the behind facet rides the same store.MatchListFilter
