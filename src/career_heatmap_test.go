@@ -2,11 +2,16 @@ package main
 
 import (
 	"path/filepath"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/ChristianWSmith/spectra/internal/data"
+	"github.com/ChristianWSmith/spectra/internal/extract"
 	"github.com/ChristianWSmith/spectra/internal/models"
+	"github.com/ChristianWSmith/spectra/internal/sidecar"
 	"github.com/ChristianWSmith/spectra/internal/store"
 )
 
@@ -110,10 +115,10 @@ func TestCareerHeatmapPoolsMatchesIntoOneGrid(t *testing.T) {
 	}
 }
 
-// TestCareerHeatmapRejectsMapAllAndPresence pins the guard rails: the
-// career heatmap needs one map (the scope's 'all' is an error, not a
-// pooled read across maps) and presence is out of scope for v1.
-func TestCareerHeatmapRejectsMapAllAndPresence(t *testing.T) {
+// TestCareerHeatmapRejectsMapAll pins the guard rail: the career heatmap
+// needs one map (the scope's 'all' is an error, not a pooled read across
+// maps).
+func TestCareerHeatmapRejectsMapAll(t *testing.T) {
 	st, err := store.Open(filepath.Join(t.TempDir(), "career-guard.db"))
 	if err != nil {
 		t.Fatalf("open store: %v", err)
@@ -126,8 +131,68 @@ func TestCareerHeatmapRejectsMapAllAndPresence(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "one map") {
 		t.Fatalf("map 'all': err = %v, want the one-map error", err)
 	}
-	_, err = ps.GetCareerHeatmap("100", "all", "de_test", "all", "presence", none)
-	if err == nil {
-		t.Fatal("presence: want an error (out of scope for v1)")
+}
+
+// TestCareerPresenceMatchesMatchRaster seeds one match with a sidecar (100
+// stands at (0,0), 200 at (100,0), 100 frames) plus a second match with no
+// sidecar. The career presence raster for the subject must equal the match
+// presence raster of the sidecar match, cell for cell: the career side pools
+// the same per-match inputs (presenceSourceFor + presenceRaster), and a match
+// with no sidecar contributes nothing rather than failing the read.
+func TestCareerPresenceMatchesMatchRaster(t *testing.T) {
+	useTempXDG(t)
+	st, err := store.Open(filepath.Join(t.TempDir(), "career-presence.db"))
+	if err != nil {
+		t.Fatalf("open store: %v", err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+
+	id := seedCareerMatch(t, st, "career-presence-1", nil)
+	seedCareerMatch(t, st, "career-presence-2", nil) // no sidecar: contributes nothing
+
+	dir := filepath.Join(data.MatchesDir(), strconv.FormatInt(id, 10))
+	w, err := sidecar.NewWriter(dir, 64)
+	if err != nil {
+		t.Fatalf("NewWriter: %v", err)
+	}
+	for i := 0; i < 100; i++ {
+		players := []extract.PositionPlayer{
+			{SteamID: 100, X: 0, Y: 0, Z: 0},
+			{SteamID: 200, X: 100, Y: 0, Z: 0},
+		}
+		if err := w.AddFrame(int32(i), players); err != nil {
+			t.Fatalf("AddFrame: %v", err)
+		}
+	}
+	if _, err := w.Close(64); err != nil {
+		t.Fatalf("Close sidecar: %v", err)
+	}
+
+	filter := HeatmapFilter{RoundFrom: -1, RoundTo: -1, SteamID: "100"}
+	as := &AnalyticsService{st: st}
+	match, err := as.GetHeatmap(id, "presence", filter)
+	if err != nil {
+		t.Fatalf("GetHeatmap(presence): %v", err)
+	}
+	ps := &ProfileService{st: st}
+	career, err := ps.GetCareerHeatmap("100", "all", "de_test", "all", "presence",
+		HeatmapFilter{RoundFrom: -1, RoundTo: -1})
+	if err != nil {
+		t.Fatalf("GetCareerHeatmap(presence): %v", err)
+	}
+
+	if career.Kind != "presence" || match.Kind != "presence" {
+		t.Fatalf("kinds career=%q match=%q, want presence", career.Kind, match.Kind)
+	}
+	if career.Samples != 100 || career.Samples != match.Samples {
+		t.Fatalf("samples career=%d match=%d, want 100 (subject's dwell only)", career.Samples, match.Samples)
+	}
+	if career.MinX != match.MinX || career.MaxX != match.MaxX || career.MinY != match.MinY || career.MaxY != match.MaxY {
+		t.Errorf("bounds career=[%v,%v]x[%v,%v] match=[%v,%v]x[%v,%v]",
+			career.MinX, career.MaxX, career.MinY, career.MaxY,
+			match.MinX, match.MaxX, match.MinY, match.MaxY)
+	}
+	if !slices.Equal(career.Cells, match.Cells) {
+		t.Errorf("career presence cells differ from the match raster")
 	}
 }

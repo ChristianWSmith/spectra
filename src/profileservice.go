@@ -246,8 +246,10 @@ func (s *ProfileService) GetCareerTrend(steamID, metric, window, mapName, side s
 // f.SteamID is overridden with steamID. window, mapName and side are the
 // profile scope (scope grammar: internal/metrics/scope.go). mapName must be
 // one map: 'all' (or empty) is an error, since no per-map picker is decided.
-// presence is out of scope for v1 and is an error. A team filter drops any
-// party whose side is unknown in its match.
+// presence pools every match's sidecar positions on the same shared raster,
+// with the match heatmap's freeze skip, round control, steam/team and z band
+// (presenceRaster); a match with no sidecar contributes nothing. A team filter
+// drops any party whose side is unknown in its match.
 //
 // The event read is capped at store.DefaultEventLimit. Rather than let that
 // cap truncate silently, the read asks for one row past it and returns an
@@ -257,9 +259,7 @@ func (s *ProfileService) GetCareerHeatmap(steamID, window, mapName, side, kind s
 		return HeatmapGrid{}, fmt.Errorf("career heatmap needs one map; the scope's map is %q", mapName)
 	}
 	switch kind {
-	case "kills", "deaths", "damage":
-	case "presence":
-		return HeatmapGrid{}, fmt.Errorf("career heatmap: presence is not supported yet")
+	case "kills", "deaths", "damage", "presence":
 	default:
 		if _, ok := grenadeHeatmapKinds[kind]; !ok {
 			return HeatmapGrid{}, fmt.Errorf("unknown heatmap type %q", kind)
@@ -278,6 +278,17 @@ func (s *ProfileService) GetCareerHeatmap(steamID, window, mapName, side, kind s
 
 	eventKind, _ := eventHeatmapKind(kind)
 	f.SteamID = steamID
+	if kind == "presence" {
+		srcs := make([]presenceSource, 0, len(ids))
+		for _, id := range ids {
+			src, err := presenceSourceFor(s.st, id)
+			if err != nil {
+				return HeatmapGrid{}, err
+			}
+			srcs = append(srcs, src)
+		}
+		return presenceRaster(srcs, f, nil, true)
+	}
 	// Team sides are per match: round numbers repeat across matches, so the
 	// side lookup is keyed by the row's own match id.
 	sides := map[int64]map[int]map[string]string{}

@@ -9,11 +9,12 @@
   let { spectra, context } = $props();
   const steamId = $derived(context.steamId);
 
-  // The kinds the career raster's Go entry point takes: the three overview kinds, then the grenade
-  // throw and detonation kinds from the shared registry (lib/heatkinds.js, pinned to Go's
-  // grenadeHeatmapKinds). kd and presence stay out: they need backend work.
+  // The kinds the career raster's Go entry point takes: presence (the pooled sidecar positions, the
+  // match side's presence kind) and the three event kinds, then the grenade throw and detonation kinds
+  // from the shared registry (lib/heatkinds.js, pinned to Go's grenadeHeatmapKinds). kd stays out: it
+  // needs backend work.
   const KIND_GROUPS = [
-    { label: S.heatmaps.kindOverview, kinds: ['kills', 'deaths', 'damage'] },
+    { label: S.heatmaps.kindOverview, kinds: ['presence', 'kills', 'deaths', 'damage'] },
     { label: S.heatmaps.kindGrenadeThrown, kinds: HEAT_GRENADE_THROW_KINDS },
     { label: S.heatmaps.kindGrenadeDetonation, kinds: HEAT_GRENADE_DET_KINDS },
   ];

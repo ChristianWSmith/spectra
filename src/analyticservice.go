@@ -887,22 +887,17 @@ func (s *AnalyticsService) GetHeatmap(matchID int64, kind string, f HeatmapFilte
 			return HeatmapGrid{}, fmt.Errorf("unknown heatmap type %q", kind)
 		}
 	}
-	// ONE round read feeds both shapes the heatmap needs: the canonical
-	// store.GetRoundInfos (every stored round is counted — knife/warmup
-	// rounds are discarded at ingest) plus
-	// the Number/StartTick/EndTick projection store.RoundForTick's domain
-	// type takes (the shared tick→round mapping, same helper the voice
-	// writer uses).
-	roundInfos, err := s.st.GetRoundInfos(matchID)
-	if err != nil {
-		return HeatmapGrid{}, err
-	}
-	roundSpans := make([]models.Round, len(roundInfos))
-	for i, r := range roundInfos {
-		// FreezeEndTick rides along so presence can skip each round's
-		// freeze window (the stored round clock — inFreezeTime below).
-		roundSpans[i] = models.Round{Number: r.Number, StartTick: r.StartTick,
-			EndTick: r.EndTick, FreezeEndTick: r.FreezeEndTick}
+	if kind == "presence" {
+		// The one phase with real work (sidecar read + decode + two frame
+		// passes) carries the honest progress emitter; the event kinds are
+		// a single indexed query plus small in-memory loops and emit
+		// nothing — the frontend chip stays indeterminate for them, which
+		// is truthful.
+		src, err := presenceSourceFor(s.st, matchID)
+		if err != nil {
+			return HeatmapGrid{}, err
+		}
+		return presenceRaster([]presenceSource{src}, f, heatmapProgressFor(s.app), false)
 	}
 	// Team filters resolve sides from the extractor's exact per-round
 	// freeze-end samples: a round (or player) without a stored sample
@@ -913,14 +908,6 @@ func (s *AnalyticsService) GetHeatmap(matchID int64, kind string, f HeatmapFilte
 		return HeatmapGrid{}, err
 	}
 	sideAt := func(steamID string, round int) string { return exact[round][steamID] }
-	if kind == "presence" {
-		// The one phase with real work (sidecar read + decode + two frame
-		// passes) carries the honest progress emitter; the event kinds are
-		// a single indexed query plus small in-memory loops and emit
-		// nothing — the frontend chip stays indeterminate for them, which
-		// is truthful.
-		return s.heatmapPresence(matchID, f, roundSpans, sideAt, heatmapProgressFor(s.app))
-	}
 	return s.heatmapEvents(matchID, kind, f, sideAt)
 }
 
@@ -956,58 +943,101 @@ func inFreezeTime(rounds []models.Round, tick int) bool {
 	return r.FreezeEndTick > r.StartTick && tick < r.FreezeEndTick
 }
 
-// heatmapPresence streams the whole sidecar stream and accumulates
-// time-weighted dwell per cell.
-//
-// FREEZE TIME IS NOT COUNTED: every frame whose tick falls inside a
-// round's freeze window is skipped in BOTH passes (inFreezeTime — the
-// stored start→freezeEnd interval), so the buy phase can no longer weigh
-// the T/CT spawns unfairly. The skip is on the frame (dwell is per
-// player-frame), before either the extent or the add pass sees it.
-// Round range (inRoundRange) is handled exactly as before: the round
-// control governs which rounds count (every stored round is counted —
-// knife/warmup rounds are discarded at ingest, so an open range and the
-// event kinds select the same population), and only freeze time is
-// dropped now.
-//
-// The layer z band (f.zInBand) is applied in BOTH passes: the extent
-// pass (so the raster's bounds — the raster is bounds-derived, see
-// newHeatmapRaster — describe only the kept samples) and the add pass
-// (so no dropped sample deposits dwell).
-//
-// progress is the spectra:heatmap-progress callback (nil = no emitter,
-// as the package tests build the service): "load" rides sidecar
-// LoadProgress's real frame denominator, "raster" starts with the
-// indeterminate 0/0 — see the heatmapStage consts.
+// presenceSource is one match's share of a presence raster: the match id
+// (its sidecar lives at <MatchesDir>/<id>), its round spans (the tick→round
+// mapping and each round's freeze clock), and the exact per-round side
+// lookup a team filter resolves.
+type presenceSource struct {
+	matchID int64
+	rounds  []models.Round
+	sideAt  func(steamID string, round int) string
+}
+
+// presenceSourceFor reads one match's presence inputs from the store: the
+// canonical round rows (store.GetRoundInfos — every stored round is
+// counted; knife/warmup rounds are discarded at ingest) projected to the
+// Number/StartTick/EndTick/FreezeEndTick shape the tick→round mapping and
+// inFreezeTime read, and the exact freeze-end side samples. A round or
+// player without a stored sample resolves "", so a team filter excludes it.
+func presenceSourceFor(st *store.Store, matchID int64) (presenceSource, error) {
+	roundInfos, err := st.GetRoundInfos(matchID)
+	if err != nil {
+		return presenceSource{}, err
+	}
+	roundSpans := make([]models.Round, len(roundInfos))
+	for i, r := range roundInfos {
+		// FreezeEndTick rides along so presence can skip each round's
+		// freeze window (the stored round clock — inFreezeTime).
+		roundSpans[i] = models.Round{Number: r.Number, StartTick: r.StartTick,
+			EndTick: r.EndTick, FreezeEndTick: r.FreezeEndTick}
+	}
+	exact, err := st.GetRoundPlayerSides(matchID)
+	if err != nil {
+		return presenceSource{}, err
+	}
+	return presenceSource{matchID: matchID, rounds: roundSpans,
+		sideAt: func(steamID string, round int) string { return exact[round][steamID] }}, nil
+}
+
+// heatmapPresence is the one-match presence raster: presenceRaster over a
+// single source. progress is the spectra:heatmap-progress callback (nil =
+// no emitter, as the package tests build the service).
 func (s *AnalyticsService) heatmapPresence(matchID int64, f HeatmapFilter, rounds []models.Round, sideAt func(string, int) string, progress func(stage string, done, total int)) (HeatmapGrid, error) {
+	return presenceRaster([]presenceSource{{matchID: matchID, rounds: rounds, sideAt: sideAt}}, f, progress, false)
+}
+
+// presenceRaster accumulates time-weighted dwell per cell over one or more
+// matches into ONE shared raster (the career heatmap's single-grid rule; the
+// match heatmap is the one-source case).
+//
+// FREEZE TIME IS NOT COUNTED: every frame whose tick falls inside its
+// match's round freeze window is skipped in BOTH passes (inFreezeTime — the
+// stored start→freezeEnd interval), before either the extent or the add pass
+// sees it. The round control (inRoundRange) governs which rounds count, and
+// steam/team go through keep. The layer z band (f.zInBand) is applied in
+// BOTH passes, so the raster's bounds describe only the kept samples and no
+// dropped sample deposits dwell. dt is per match (its own sample rate).
+//
+// skipNoSidecar: a match with no sidecar (no replay positions) contributes
+// nothing when true; when false its load error stands (the match heatmap's
+// "couldn't load the heatmap").
+//
+// progress reports spectra:heatmap-progress for the one-source case: "load"
+// rides sidecar LoadProgress's real frame denominator, "raster" starts with
+// the indeterminate 0/0 (see the heatmapStage consts). A multi-source raster
+// reports no load progress, since its denominators would reset per match.
+//
+// Memory: a one-source raster keeps its decoded stream between the passes
+// (one decode). A multi-source raster decodes one match at a time and reloads
+// each sidecar for the add pass, so no more than one match's frames are held.
+func presenceRaster(srcs []presenceSource, f HeatmapFilter, progress func(stage string, done, total int), skipNoSidecar bool) (HeatmapGrid, error) {
 	emit := progress
 	if emit == nil {
 		emit = func(string, int, int) {}
 	}
+	single := len(srcs) == 1
 	// Whole sidecar stream, decoded with honest per-block progress
-	// (sidecar.LoadProgress = Open → block walk → DecodeFrames per block —
-	// the Load steps; the denominator is the stream's frame count known
-	// from the meta before the first read).
-	stream, err := sidecar.LoadProgress(filepath.Join(data.MatchesDir(), strconv.FormatInt(matchID, 10)), 0, 0,
-		func(done, total int) { emit(heatmapStageLoad, done, total) })
-	if err != nil {
-		return HeatmapGrid{}, fmt.Errorf("couldn't load the heatmap: %w", err)
+	// (sidecar.LoadProgress = Open → block walk → DecodeFrames per block).
+	load := func(src presenceSource, cb func(done, total int)) (sidecar.Stream, bool, error) {
+		dir := filepath.Join(data.MatchesDir(), strconv.FormatInt(src.matchID, 10))
+		stream, err := sidecar.LoadProgress(dir, 0, 0, cb)
+		if err != nil {
+			if skipNoSidecar && errors.Is(err, sidecar.ErrNoSidecar) {
+				return sidecar.Stream{}, false, nil
+			}
+			return sidecar.Stream{}, false, fmt.Errorf("couldn't load the heatmap: %w", err)
+		}
+		return stream, true, nil
 	}
-	frames := stream.Frames
-	sampleRate := stream.Meta.SampleRate
-	if sampleRate <= 0 {
-		sampleRate = sidecar.SampleRate
+	var loadCB func(done, total int)
+	if single {
+		loadCB = func(done, total int) { emit(heatmapStageLoad, done, total) }
 	}
-	dt := 1.0 / float64(sampleRate)
-
-	keep := func(steamID string, round int) bool {
+	keep := func(src presenceSource, steamID string, round int) bool {
 		if !f.admitsPlayer(steamID) {
 			return false
 		}
-		if f.Team != "" && sideAt(steamID, round) != f.Team {
-			return false
-		}
-		return true
+		return f.Team == "" || src.sideAt(steamID, round) == f.Team
 	}
 	inRoundRange := func(round int) bool {
 		if f.RoundFrom >= 0 && round < f.RoundFrom {
@@ -1018,65 +1048,96 @@ func (s *AnalyticsService) heatmapPresence(matchID int64, f HeatmapFilter, round
 		}
 		return true
 	}
-	// Shared tick→round mapping (store.RoundForTick — the same helper the
-	// voice writer uses): (round, found).
-	roundAt := func(tick int) (int, bool) { return store.RoundForTick(rounds, tick) }
 
-	// Raster phase: extents → cells over the decoded frames in memory —
-	// honestly indeterminate (0/0) with a truthful stage; the load phase's
-	// frame numbers must not be shown against it.
-	emit(heatmapStageRaster, 0, 0)
-	// Sampled extents (every 8th frame) for the bounds, then the shared
-	// raster (bounds → pad → cells; see heatmap.go).
+	// Extent pass: sampled extents (every 8th frame) for the bounds. Raster
+	// phase: extents → cells over the decoded frames in memory — honestly
+	// indeterminate (0/0) with a truthful stage; the load phase's frame
+	// numbers must not be shown against it.
+	streams := make([]*sidecar.Stream, len(srcs))
+	present := make([]bool, len(srcs))
 	minX, minY := math.Inf(1), math.Inf(1)
 	maxX, maxY := math.Inf(-1), math.Inf(-1)
-	for i, fr := range frames {
-		if i%8 != 0 {
+	for i, src := range srcs {
+		stream, ok, err := load(src, loadCB)
+		if err != nil {
+			return HeatmapGrid{}, err
+		}
+		if !ok {
 			continue
 		}
-		rn, ok := roundAt(fr.Tick)
-		if !ok || !inRoundRange(rn) {
-			continue
+		present[i] = true
+		if single {
+			streams[i] = &stream
 		}
-		// Freeze frames are not live play: they set no extent (inFreezeTime
-		// — the same skip the add pass applies, or the bounds would
-		// describe samples the dwell pass drops).
-		if inFreezeTime(rounds, fr.Tick) {
-			continue
-		}
-		for _, p := range fr.Players {
-			sid := strconv.FormatUint(p.SteamID, 10)
-			if !keep(sid, rn) || !f.zInBand(p.Z, true) {
+		emit(heatmapStageRaster, 0, 0)
+		for j, fr := range stream.Frames {
+			if j%8 != 0 {
 				continue
 			}
-			minX, minY = math.Min(minX, p.X), math.Min(minY, p.Y)
-			maxX, maxY = math.Max(maxX, p.X), math.Max(maxY, p.Y)
+			rn, found := store.RoundForTick(src.rounds, fr.Tick)
+			if !found || !inRoundRange(rn) {
+				continue
+			}
+			// Freeze frames are not live play: they set no extent (inFreezeTime
+			// — the same skip the add pass applies, or the bounds would
+			// describe samples the dwell pass drops).
+			if inFreezeTime(src.rounds, fr.Tick) {
+				continue
+			}
+			for _, p := range fr.Players {
+				sid := strconv.FormatUint(p.SteamID, 10)
+				if !keep(src, sid, rn) || !f.zInBand(p.Z, true) {
+					continue
+				}
+				minX, minY = math.Min(minX, p.X), math.Min(minY, p.Y)
+				maxX, maxY = math.Max(maxX, p.X), math.Max(maxY, p.Y)
+			}
 		}
 	}
 	if math.IsInf(minX, 1) {
 		return HeatmapGrid{Kind: "presence", W: heatmapGridSide, H: heatmapGridSide,
 			Pad: heatmapPad, Cells: make([]float64, heatmapGridSide*heatmapGridSide)}, nil
 	}
+
+	// Add pass: the shared raster (bounds → pad → cells; see heatmap.go).
 	g := newHeatmapRaster(minX, minY, maxX, maxY)
 	samples := 0
-	for _, fr := range frames {
-		rn, ok := roundAt(fr.Tick)
-		if !ok || !inRoundRange(rn) {
+	for i, src := range srcs {
+		if !present[i] {
 			continue
 		}
-		// Freeze frames deposit no dwell (the buy phase is not live play —
-		// inFreezeTime): skipping the whole frame keeps the per-player dt
-		// honest for the frames that DO count.
-		if inFreezeTime(rounds, fr.Tick) {
-			continue
+		stream := streams[i]
+		if stream == nil {
+			reloaded, _, err := load(src, nil)
+			if err != nil {
+				return HeatmapGrid{}, err
+			}
+			stream = &reloaded
 		}
-		for _, p := range fr.Players {
-			sid := strconv.FormatUint(p.SteamID, 10)
-			if !keep(sid, rn) || !f.zInBand(p.Z, true) {
+		sampleRate := stream.Meta.SampleRate
+		if sampleRate <= 0 {
+			sampleRate = sidecar.SampleRate
+		}
+		dt := 1.0 / float64(sampleRate)
+		for _, fr := range stream.Frames {
+			rn, found := store.RoundForTick(src.rounds, fr.Tick)
+			if !found || !inRoundRange(rn) {
 				continue
 			}
-			if g.add(p.X, p.Y, dt) {
-				samples++
+			// Freeze frames deposit no dwell (the buy phase is not live play —
+			// inFreezeTime): skipping the whole frame keeps the per-player dt
+			// honest for the frames that DO count.
+			if inFreezeTime(src.rounds, fr.Tick) {
+				continue
+			}
+			for _, p := range fr.Players {
+				sid := strconv.FormatUint(p.SteamID, 10)
+				if !keep(src, sid, rn) || !f.zInBand(p.Z, true) {
+					continue
+				}
+				if g.add(p.X, p.Y, dt) {
+					samples++
+				}
 			}
 		}
 	}
