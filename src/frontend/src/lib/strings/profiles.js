@@ -48,6 +48,7 @@ export const profiles = {
   // The trend card's metric picker (the shared SuggestInput): the one
   // place a metric NAME is chosen for the sparkline.
   trendMetricAria: 'Trend metric',
+  trendMetricHint: 'Search metrics...',
   trendAriaLead: ' trend across ',
   trendAriaTail: ' matches',
   openMatchDot: 'Open match — {title}',
