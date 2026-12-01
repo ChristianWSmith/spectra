@@ -27,11 +27,12 @@
     { metric: 'match_aim_ttd_ms', label: S.match.aimTtd, short: S.match.aimTtdShort, format: 'int', mark: 'lower' },
     { metric: 'match_aim_ttk_ms', label: S.match.aimTtk, short: S.match.aimTtkShort, format: 'int', mark: 'lower' },
     { metric: 'match_aim_ttfs_ms', label: S.match.aimTtfs, short: S.match.aimTtfsShort, format: 'int', mark: 'lower' },
-    { metric: 'match_aim_crosshair_median_deg', label: S.match.aimCrosshair, short: S.match.aimCrosshairShort, format: 'float1', mark: 'lower' },
-    { metric: 'match_aim_accuracy', label: S.match.aimAccuracy, short: S.match.aimAccuracy, format: 'percent', mark: 'higher' },
+    // unit: a suffix on each value of the column (the degree sign, moved from the heading).
+    { metric: 'match_aim_crosshair_median_deg', label: S.match.aimCrosshair, short: S.match.aimCrosshairShort, format: 'float1', unit: '°', mark: 'lower' },
+    { metric: 'match_aim_accuracy', label: S.match.aimAccuracy, short: S.match.aimAccuracyShort, format: 'percent', mark: 'higher' },
     { metric: 'match_counter_strafe_rate', label: S.match.aimCounterStrafe, short: S.match.aimCounterStrafe, format: 'percent', mark: 'higher' },
     { metric: 'match_aim_spray_accuracy', label: S.match.aimSpray, short: S.match.aimSpray, format: 'percent', mark: 'higher' },
-    { metric: 'match_aim_spotted_accuracy', label: S.match.aimSpottedAccuracy, short: S.match.aimSpottedAccuracy, format: 'percent', mark: 'higher' },
+    { metric: 'match_aim_spotted_accuracy', label: S.match.aimSpottedAccuracy, short: S.match.aimSpottedAccuracyShort, format: 'percent', mark: 'higher' },
     { metric: 'match_aim_spotted_head_accuracy', label: S.match.aimSpottedHeadAccuracy, short: S.match.aimSpottedHeadAccuracy, format: 'percent', mark: 'higher' },
   ];
   // The weapon columns (the merged Weapons tab, CR3-070): the per-weapon hit and damage columns, each a
@@ -338,7 +339,7 @@
                   {@const best = isBest(c.metric, p.steam)}
                   <MetricTd
                     pres={matchPres(u, p.steam)}
-                    format={(v) => fmtMetric(v, c.format)}
+                    format={(v) => fmtMetric(v, c.format) + (c.unit ?? '')}
                     words={STATE_WORD}
                     title={u.error || (best ? S.match.scoreBest : '')}
                     cls={best ? 'best' : ''}
