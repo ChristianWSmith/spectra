@@ -1,6 +1,7 @@
 package mappack
 
 import (
+	"bytes"
 	"encoding/json"
 	"image/png"
 	"os"
@@ -140,6 +141,19 @@ func TestExtractRealCS2Icons(t *testing.T) {
 		}
 		if !ValidIconFileBase(file) {
 			t.Errorf("%s: fails the route whitelist", file)
+		}
+		// Raster icons (rasterIconKeys, e.g. the teamcounter skull) are
+		// decoded PNGs written straight to disk: check the PNG signature
+		// and that the header decodes, not the SVG shape or the vsvg
+		// container.
+		if rasterIconKeys[name] {
+			if !bytes.HasPrefix(raw, []byte("\x89PNG\r\n\x1a\n")) {
+				t.Errorf("%s: missing PNG signature (%.8q)", file, raw)
+			}
+			if _, err := png.DecodeConfig(bytes.NewReader(raw)); err != nil {
+				t.Errorf("%s: not a decodable PNG: %v", file, err)
+			}
+			continue
 		}
 		body := string(raw)
 		if !strings.HasPrefix(body, "<?xml") && !strings.HasPrefix(body, "<svg") {
