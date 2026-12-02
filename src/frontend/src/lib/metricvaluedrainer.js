@@ -1,65 +1,67 @@
-// The match-view metric value read queue. Callers enqueue (match, metric ids)
-// and get a promise for their own rows; a single drainer sends everything
-// queued at the start of a pass as ONE batch call per distinct match, then
-// resolves each caller as its match's batch returns.
+// The match-view metric value read queue. One drainer per process, alive for
+// the life of the page: it blocks while nothing is queued and wakes on the
+// next enqueue, so a read after any idle gap resolves with no re-spawn. Each
+// pass takes everything queued at its start and sends ONE batch call per
+// distinct match; each match's callers resolve as that match's batch returns.
 //
-// Lifecycle (one drainer, three states):
-//   idle      no drainer; the next enqueue starts one.
-//   running   a pass is queued or in flight; enqueues join the next pass.
-//   lingering the queue emptied; the drainer waits LINGER_MS before going
-//             idle, so reads arriving just after a burst join without a new
-//             drainer. While lingering it holds no token and does no work.
-// The state changes happen only in synchronous code (enqueue, the pass loop's
-// empty check, the linger timer), which is the single lock: JavaScript runs
-// them to completion, so an enqueue lands either in the queue a running pass
-// will take, or on a lingering drainer that is revived, or on a new drainer.
+// The first pass is a microtask (the wake), not a synchronous call, so reads
+// enqueued in the same tick join it. No timers anywhere in this module.
 //
-// The first pass is a microtask, not a synchronous call, so reads enqueued in
-// the same tick join it. No timed batching window.
+// stop() is the teardown: it rejects every queued and in-flight caller with
+// one clear error, drops the queue, and makes later reads fail fast. Every
+// caller settles exactly once (a per-request flag guards resolve and reject),
+// so a batch that returns after stop() is ignored.
 //
 // Run: node --test src/lib/metricvaluedrainer.test.js (from frontend/)
 
-export const LINGER_MS = 1000;
+export const STOPPED_MESSAGE = 'the metric value reader was stopped';
 
 /**
  * @param {(matchID: number, metricIDs: number[]) => Promise<Array<{metricId: number, values: any[], error: string}>>} fetchBatch
  *   one backend call for one match; returns one entry per requested metric id.
- * @param {{lingerMs?: number}} [opts]
- * @returns {{read: (matchID: number, metricIDs: number[]) => Promise<any[]>, state: () => string}}
+ * @param {{signal?: AbortSignal}} [opts] aborting the signal is the same as stop().
+ * @returns {{read: (matchID: number, metricIDs: number[]) => Promise<any[]>, stop: () => void, stopped: () => boolean}}
  */
-export function createMetricValueDrainer(fetchBatch, { lingerMs = LINGER_MS } = {}) {
+export function createMetricValueDrainer(fetchBatch, { signal } = {}) {
   let queue = [];
-  let state = 'idle';
-  let timer = null;
+  const inflight = new Set(); // requests in a pass, not yet settled
+  let started = false;
+  let stopped = false;
+  let wake = null; // resolves the blocked loop when a read is enqueued
+
+  function finish(req, ok, value) {
+    if (req.done) return;
+    req.done = true;
+    inflight.delete(req);
+    if (ok) req.resolve(value);
+    else req.reject(value);
+  }
 
   function enqueue(req) {
     queue.push(req);
-    if (state === 'idle') {
-      state = 'running';
-      queueMicrotask(loop);
-    } else if (state === 'lingering') {
-      clearTimeout(timer);
-      timer = null;
-      state = 'running';
+    if (!started) {
+      // Start as a microtask so the reads of this tick queue before the first pass.
+      started = true;
       queueMicrotask(loop);
     }
-    // running: the loop picks this up after the current pass.
+    if (wake) {
+      const w = wake;
+      wake = null;
+      w();
+    }
   }
 
   async function loop() {
-    for (;;) {
+    while (!stopped) {
       if (queue.length === 0) {
-        // The exit decision: synchronous with the enqueue check above.
-        state = 'lingering';
-        timer = setTimeout(() => {
-          if (state !== 'lingering') return;
-          timer = null;
-          state = 'idle';
-        }, lingerMs);
-        return;
+        await new Promise((resolve) => {
+          wake = resolve;
+        });
+        continue;
       }
       const pass = queue;
       queue = [];
+      for (const r of pass) inflight.add(r);
       await runPass(pass);
     }
   }
@@ -71,7 +73,7 @@ export function createMetricValueDrainer(fetchBatch, { lingerMs = LINGER_MS } = 
       if (!reqs) byMatch.set(req.matchID, (reqs = []));
       reqs.push(req);
     }
-    // Each match's batch resolves its own callers as it returns.
+    // Each match's batch settles its own callers as it returns.
     await Promise.all(
       [...byMatch].map(async ([matchID, reqs]) => {
         const ids = [...new Set(reqs.flatMap((r) => r.metricIDs))];
@@ -79,9 +81,10 @@ export function createMetricValueDrainer(fetchBatch, { lingerMs = LINGER_MS } = 
         try {
           entries = await fetchBatch(matchID, ids);
         } catch (e) {
-          for (const r of reqs) r.reject(e);
+          for (const r of reqs) finish(r, false, e);
           return;
         }
+        if (stopped) return; // stop() already settled these callers
         const byId = new Map((entries || []).map((en) => [en.metricId, en]));
         for (const r of reqs) settle(r, byId);
       }),
@@ -94,26 +97,42 @@ export function createMetricValueDrainer(fetchBatch, { lingerMs = LINGER_MS } = 
     const rows = [];
     for (const id of req.metricIDs) {
       const en = byId.get(id);
-      if (!en) {
-        req.reject(new Error(`no value result for metric ${id}`));
-        return;
-      }
-      if (en.error) {
-        req.reject(new Error(en.error));
-        return;
-      }
+      if (!en) return finish(req, false, new Error(`no value result for metric ${id}`));
+      if (en.error) return finish(req, false, new Error(en.error));
       rows.push(...(en.values || []));
     }
-    req.resolve(rows);
+    finish(req, true, rows);
+  }
+
+  function stop() {
+    if (stopped) return;
+    stopped = true;
+    const err = new Error(STOPPED_MESSAGE);
+    const pending = [...queue, ...inflight];
+    queue = [];
+    for (const r of pending) finish(r, false, err);
+    if (wake) {
+      const w = wake;
+      wake = null;
+      w(); // let the blocked loop observe stopped and return
+    }
+  }
+
+  if (signal) {
+    if (signal.aborted) stop();
+    else signal.addEventListener('abort', stop, { once: true });
   }
 
   return {
     read(matchID, metricIDs) {
       const ids = [...new Set(metricIDs)];
       return new Promise((resolve, reject) => {
-        enqueue({ matchID, metricIDs: ids, resolve, reject });
+        const req = { matchID, metricIDs: ids, resolve, reject, done: false };
+        if (stopped) return finish(req, false, new Error(STOPPED_MESSAGE));
+        enqueue(req);
       });
     },
-    state: () => state,
+    stop,
+    stopped: () => stopped,
   };
 }

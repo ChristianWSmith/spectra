@@ -909,12 +909,18 @@ export function validateExpr(expr) {
 // career bucket (the value slot's unit coverage + Builder's
 // all-players preview), non-empty narrows to one player.
 // Named metric sets go through the match value drainer: reads queued in the
-// same tick (and within LINGER_MS of each other) share one batch call per
-// match. An empty set means every metric and is never batched, so it keeps
+// same tick share one batch call per match. An empty set means every metric and is never batched, so it keeps
 // its own single call.
 const matchValues = createMetricValueDrainer((matchID, ids) =>
   MetricsService.GetMetricValuesForMatchBatch(matchID, ids),
 );
+// Teardown for the match value drainer: rejects its queued and in-flight
+// reads and makes later ones fail fast. No app-level teardown hook exists in
+// the frontend yet, so nothing calls this today; call it from the app's
+// shutdown path if one is added.
+export function stopMetricValueReads() {
+  matchValues.stop();
+}
 export function getMetricValuesForMatch(matchID, metricIDs) {
   const ids = metricIDs || [];
   return cachedRead('GetMetricValuesForMatch', [matchID, ids], () =>

@@ -3,13 +3,12 @@
 import test, { mock } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { createMetricValueDrainer, LINGER_MS } from './metricvaluedrainer.js';
+import { createMetricValueDrainer, STOPPED_MESSAGE } from './metricvaluedrainer.js';
 
 const ok = (metricId, values = [{ metricId, subjectKey: '', value: metricId }]) => ({ metricId, values, error: '' });
 const failed = (metricId, error) => ({ metricId, values: [], error });
 
-// A fetch that records every call and answers each one with a deferred the
-// test resolves by hand (or instantly through `answer`).
+// A fetch that records every call and returns a deferred the test settles.
 function recordingFetch() {
   const calls = [];
   const fetchBatch = (matchID, metricIDs) => {
@@ -18,7 +17,7 @@ function recordingFetch() {
       resolve = res;
       reject = rej;
     });
-    calls.push({ matchID, metricIDs, resolve, reject, p });
+    calls.push({ matchID, metricIDs, resolve, reject });
     return p;
   };
   return { fetchBatch, calls };
@@ -38,6 +37,7 @@ test('N reads queued in one tick make ONE backend call per match', async () => {
   assert.equal(calls[0].matchID, 3);
   assert.deepEqual([...calls[0].ids].sort(), [1, 2, 4, 5], 'the union of the ids, each once');
   assert.deepEqual(results[2].map((r) => r.metricId), [1, 4], 'each caller gets its own ids in its order');
+  drainer.stop();
 });
 
 test('reads for different matches make one call each, in the same pass', async () => {
@@ -48,6 +48,7 @@ test('reads for different matches make one call each, in the same pass', async (
   });
   await Promise.all([drainer.read(1, [7]), drainer.read(2, [7]), drainer.read(1, [8])]);
   assert.deepEqual(calls.sort(), [1, 2]);
+  drainer.stop();
 });
 
 test('streaming: a caller resolves when its match batch returns, before a slower match', async () => {
@@ -65,6 +66,7 @@ test('streaming: a caller resolves when its match batch returns, before a slower
   assert.equal(slowDone, false, 'the fast match resolved while the slow match batch was still in flight');
   await slowP;
   assert.equal(slowDone, true);
+  drainer.stop();
 });
 
 test('per-id error isolation: one failing metric rejects only its own caller', async () => {
@@ -77,6 +79,7 @@ test('per-id error isolation: one failing metric rejects only its own caller', a
   assert.deepEqual((await good).map((r) => r.metricId), [1]);
   await assert.rejects(bad, /compute failed for metric 2/);
   await assert.rejects(mixed, /compute failed for metric 2/);
+  drainer.stop();
 });
 
 test('a whole-call failure rejects every caller of that pass, and the drainer keeps working', async () => {
@@ -91,6 +94,7 @@ test('a whole-call failure rejects every caller of that pass, and the drainer ke
   fail = false;
   const c = await drainer.read(3, [9]);
   assert.deepEqual(c.map((r) => r.metricId), [9]);
+  drainer.stop();
 });
 
 test('exit race: a read enqueued while a pass is in flight joins the NEXT pass, nothing lost or stuck', async () => {
@@ -107,18 +111,10 @@ test('exit race: a read enqueued while a pass is in flight joins the NEXT pass, 
   assert.deepEqual(calls[1].metricIDs, [2]);
   calls[1].resolve([ok(2)]);
   assert.deepEqual((await second).map((r) => r.metricId), [2]);
+  drainer.stop();
 });
 
-test('exit race: a read arriving after the drainer decided to exit starts a fresh pass', async () => {
-  const drainer = createMetricValueDrainer((matchID, ids) => Promise.resolve(ids.map((id) => ok(id))));
-  await drainer.read(3, [1]);
-  await tick(); // the loop reaches its empty check after the caller resolves
-  assert.equal(drainer.state(), 'lingering');
-  const again = await drainer.read(3, [2]);
-  assert.deepEqual(again.map((r) => r.metricId), [2]);
-});
-
-test('linger: a read within LINGER_MS of empty joins without a new drainer', async (t) => {
+test('always alive: a read after a long idle gap still resolves, with no re-spawn', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const calls = [];
   const drainer = createMetricValueDrainer((matchID, ids) => {
@@ -127,45 +123,69 @@ test('linger: a read within LINGER_MS of empty joins without a new drainer', asy
   });
   await drainer.read(3, [1]);
   await tick();
-  assert.equal(drainer.state(), 'lingering', 'the drainer lingers after emptying');
-  t.mock.timers.tick(LINGER_MS - 1);
-  assert.equal(drainer.state(), 'lingering', 'still lingering just before the linger ends');
-  const p = drainer.read(3, [2]);
-  assert.equal(drainer.state(), 'running', 'the read revives the same drainer');
-  await p;
-  await tick();
-  assert.equal(drainer.state(), 'lingering');
-  assert.deepEqual(calls, [[1], [2]]);
+  t.mock.timers.tick(60_000); // a long idle gap
+  const later = await drainer.read(3, [4]);
+  assert.deepEqual(later.map((r) => r.metricId), [4]);
+  assert.deepEqual(calls, [[1], [4]]);
+  assert.equal(drainer.stopped(), false);
+  drainer.stop();
   t.mock.timers.reset();
 });
 
-test('linger: after LINGER_MS idle the drainer is gone, and a later read starts a new one', async (t) => {
-  t.mock.timers.enable({ apis: ['setTimeout'] });
+test('the drainer schedules no timers: idle, busy and stopped, setTimeout is never called', async (t) => {
+  const setT = t.mock.method(globalThis, 'setTimeout');
   const drainer = createMetricValueDrainer((matchID, ids) => Promise.resolve(ids.map((id) => ok(id))));
   await drainer.read(3, [1]);
   await tick();
-  assert.equal(drainer.state(), 'lingering');
-  t.mock.timers.tick(LINGER_MS);
-  assert.equal(drainer.state(), 'idle', 'no pending linger timer after the idle period');
-  const r = await drainer.read(3, [4]);
-  assert.deepEqual(r.map((x) => x.metricId), [4]);
-  t.mock.timers.reset();
-});
-
-test('the lingering drainer does no work while idle: no fetch without reads', async (t) => {
-  t.mock.timers.enable({ apis: ['setTimeout'] });
-  let fetches = 0;
-  const drainer = createMetricValueDrainer((matchID, ids) => {
-    fetches++;
-    return Promise.resolve(ids.map((id) => ok(id)));
-  });
-  await drainer.read(3, [1]);
-  t.mock.timers.tick(LINGER_MS / 2);
+  drainer.stop();
   await tick();
-  assert.equal(fetches, 1, 'no backend call while lingering with an empty queue');
-  t.mock.timers.reset();
+  assert.equal(setT.mock.callCount(), 0, 'no timer is created, so none can be left pending');
 });
 
-test('LINGER_MS is the one-second linger constant', () => {
-  assert.equal(LINGER_MS, 1000);
+test('stop() rejects queued callers, and later enqueues fail fast', async () => {
+  const { fetchBatch, calls } = recordingFetch();
+  const drainer = createMetricValueDrainer(fetchBatch);
+  const inFlight = drainer.read(3, [1]);
+  await tick(); // pass 1 in flight
+  const queued = drainer.read(3, [2]); // waits behind it
+  drainer.stop();
+  await assert.rejects(inFlight, { message: STOPPED_MESSAGE });
+  await assert.rejects(queued, { message: STOPPED_MESSAGE });
+  assert.equal(drainer.stopped(), true);
+  const late = drainer.read(3, [5]);
+  await assert.rejects(late, { message: STOPPED_MESSAGE });
+  assert.equal(calls.length, 1, 'no pass starts after stop()');
+});
+
+test('a pass in flight at stop() settles all its callers exactly once, and a late batch is ignored', async () => {
+  const { fetchBatch, calls } = recordingFetch();
+  const drainer = createMetricValueDrainer(fetchBatch);
+  const a = drainer.read(3, [1]);
+  const b = drainer.read(3, [2]);
+  const c = drainer.read(4, [1]); // a second match, same pass
+  await tick();
+  assert.equal(calls.length, 2);
+  drainer.stop();
+  // The batches return after stop: they must not resolve or re-settle anyone.
+  calls[0].resolve([ok(1), ok(2)]);
+  calls[1].resolve([ok(1)]);
+  await Promise.all([a, b, c].map((p) => p.catch(() => {})));
+  await assert.rejects(a, { message: STOPPED_MESSAGE });
+  await assert.rejects(b, { message: STOPPED_MESSAGE });
+  await assert.rejects(c, { message: STOPPED_MESSAGE });
+  // A failing late batch is also ignored (no second rejection path).
+  calls[0].reject(new Error('late ipc failure'));
+  await tick();
+  await assert.rejects(a, { message: STOPPED_MESSAGE });
+});
+
+test('an AbortSignal stops the drainer the same way', async () => {
+  const { fetchBatch } = recordingFetch();
+  const ac = new AbortController();
+  const drainer = createMetricValueDrainer(fetchBatch, { signal: ac.signal });
+  const p = drainer.read(3, [1]);
+  await tick();
+  ac.abort();
+  await assert.rejects(p, { message: STOPPED_MESSAGE });
+  assert.equal(drainer.stopped(), true);
 });
