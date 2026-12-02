@@ -276,6 +276,7 @@ export const BUILTIN_HELPERS = Object.freeze({
     LoadBox: 'the loading shell (a component)',
     MetricCell: 'the body of a stored-value table cell (a value, a dash, or a state as a chip or a word)',
     PendingDot: 'the pending marker, a read still in flight: a 6 px CT dot inline in text, or with box, filling a box it is given and centred in it (a component)',
+    Slot: 'one value from one read: the pending dot, the value, the dash, or the error text (a component; read, format, fallback, failed, box)',
     WinnerCell: 'the winner chip of a round: the team name, or the side',
     RetryButton: 'the button a panel shows beside a failed read, to load it again',
     SortTh: 'a sortable table header cell (the view keeps its own sort state)',
