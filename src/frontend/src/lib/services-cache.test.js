@@ -293,8 +293,14 @@ test('the behind facet flows through list/page/count filter normalization', asyn
 
   const countCalls = bindings.calls.filter((c) => c.method === 'CountMatches');
   assert.equal(countCalls.length, 2, 'behind count + total count');
-  assert.deepEqual(countCalls[0].args[1], { map: '', player: '', behind: true }, 'behind count');
-  assert.deepEqual(countCalls[1].args[1], { map: '', player: '', behind: false }, 'total count');
+  // The drainer serves the newest scope first, so the two counts may go out in
+  // either order; each must be issued once, with its own facet.
+  const behindCount = countCalls.filter((c) => c.args[1].behind === true);
+  const totalCount = countCalls.filter((c) => c.args[1].behind === false);
+  assert.equal(behindCount.length, 1, 'behind count');
+  assert.equal(totalCount.length, 1, 'total count');
+  assert.deepEqual(behindCount[0].args[1], { map: '', player: '', behind: true }, 'behind count');
+  assert.deepEqual(totalCount[0].args[1], { map: '', player: '', behind: false }, 'total count');
 
   // Equivalent filters share one cache entry (normalization is the key);
   // the behind facet is part of the key (a different result set).
@@ -1031,9 +1037,29 @@ test('round, series and state reads route through the drainer: one call per pass
   }
 });
 
+// The library reads moved onto the drainer keep cachedRead as the outer layer:
+// the same call across passes is a cache hit (same promise, one backend call),
+// and a flush makes the next call fetch again.
+test('a library list wrapper on the drainer still hits the read cache across passes', async () => {
+  services.invalidate();
+  bindings.resetCalls();
+
+  const first = services.listMatchesPage('', 'extracted_at', true, 0, 50, {});
+  await first;
+  const second = services.listMatchesPage('', 'extracted_at', true, 0, 50, {});
+  assert.equal(second, first, 'a later pass returns the cached promise');
+  await second;
+  assert.equal(bindings.callCount('ListMatchesPage'), 1, 'backend called once across passes');
+
+  fire('spectra:library-changed', null);
+  const third = services.listMatchesPage('', 'extracted_at', true, 0, 50, {});
+  assert.notEqual(third, first, 'a data event flushes the entry');
+  await third;
+  assert.equal(bindings.callCount('ListMatchesPage'), 2, 'the flush refetches');
+});
+
 test('closing the window (common:WindowClosing) stops the value drainer', async () => {
   assert.ok(listenerCount('common:WindowClosing') >= 1, 'the close event has a listener');
   fire('common:WindowClosing', null);
   await assert.rejects(services.getMetricValuesForMatch(9, [1]), /stopped/);
 });
-
