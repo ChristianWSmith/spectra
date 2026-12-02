@@ -143,6 +143,10 @@
     // readMetricsAsReady(names, onRead): the same reads, each handed to onRead as it settles. Not a
     // tracked read: the cells a panel fills in one by one do not hold the frame's content behind the spinner.
     readMetricsAsReady: (names, onRead) => readEach(api.metric, names, errText, onRead),
+    // queryAsReady(sql, binds): the query, untracked: a panel's SQL reads settle into their own slots and do not hold the frame.
+    queryAsReady: (sql, binds) => api.query(sql, binds),
+    // metricAsReady(name, binds?): spectra.metric, untracked (the bound per-round reads of a panel settle as they arrive).
+    metricAsReady: (name, binds) => api.metric(name, binds),
     metricPresentation,
     fmtMetric,
     activateOnKey,

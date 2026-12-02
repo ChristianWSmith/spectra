@@ -78,7 +78,7 @@ test('every panel reads through context and mounts only the children it declares
   for (const id of Object.keys(PANELS)) {
     const src = builtinShippedSource(id);
     assert.match(src, /let \{[\s\S]*?\bcontext\b[\s\S]*?\} = \$props\(\);/, `${id} takes context as a prop`);
-    assert.match(src, /spectra\.metric\(|spectra\.query\(|readUnit\(spectra|getMatch\(|getProvenance\(/, `${id} reads metrics or facts`);
+    assert.match(src, /spectra\.metric\(|spectra\.query\(|readUnit\(spectra|getMatch\(|getProvenance\(|spectra\.(queryAsReady|metricAsReady)\(|unitAsReady\(spectra/, `${id} reads metrics or facts`);
     const tags = src.match(/spectra\.Child\b/g)?.length ?? 0;
     const mounts = [...src.matchAll(/spectra\.Child\s+name="([^"]+)"/g)].map((m) => m[1]);
     assert.equal(mounts.length, tags, `${id} mounts a child without a name`);

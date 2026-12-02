@@ -3,8 +3,8 @@
   import { ProfileLink } from 'spectra/helpers';
   import { bestMarks, isBestMark } from 'spectra/helpers';
   import { teamBlocks } from 'spectra/helpers';
-  import { namesOf, rosterOf, whileCurrent, S, fmtMetric, sideSwitchesOf, isSteam } from 'spectra/helpers';
-  import { readFrameBase, teamClass, readUnit, cellValue, matchPres, STATE_WORD, MetricTd } from 'spectra/helpers';
+  import { namesOf, rosterOf, whileCurrent, progressive, S, fmtMetric, isSteam } from 'spectra/helpers';
+  import { SQL_ROSTER, SQL_TEAMS, teamClass, unitAsReady, cellValue, matchPres, STATE_WORD, MetricTd } from 'spectra/helpers';
 
   // M8 utility summary: one column per player (the match's human roster), one row per metric: the grenades
   // each player threw, what each one achieved, and the utility value each one still held at death. Every
@@ -54,59 +54,58 @@
   const LOWER_IS_BETTER = new Set([...WASTE.map((c) => c.metric), 'match_flashed_times', 'team_flashes', 'team_flash_time']);
   const SIDE_RANK = { ct: 0, t: 1 };
 
-  let data = $state(null);
-
-  async function load(matchId) {
-    if (matchId == null) return null;
-    const names = ROWS.map((c) => c.metric);
-    const [roster, teamRows, switchRows, ...units] = await Promise.all([
-      ...readFrameBase(spectra),
-      ...names.map((n) => readUnit(spectra, n)),
-    ]);
-    const byMetric = new Map(names.map((n, i) => [n, units[i]]));
-    const players = rosterOf(roster.rows).map((p) => ({ steam: p.steamId, name: p.name, side: p.side }));
-    // The player columns: CT then T, then anyone with no side; within a side, by name.
-    const rank = (s) => (s in SIDE_RANK ? SIDE_RANK[s] : 2);
-    players.sort((a, b) => rank(a.side) - rank(b.side) || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
-    return {
-      switches: sideSwitchesOf(switchRows),
-      teams: namesOf(teamRows.rows, rosterOf(roster.rows)),
-      players,
-      byMetric,
-    };
-  }
+  // The reads, each its own slot: the roster and the team names, and one unit per metric row. The table draws at
+  // once: a player column and a metric cell fill in as their reads arrive, and a row's label is there from the start.
+  let roster = $state(null);
+  let teams = $state(null);
+  let byMetric = $state(new Map());
 
   $effect(() =>
     whileCurrent((isCurrent) => {
       const matchId = context.matchId;
-      spectra.loadThen(isCurrent, load(matchId), (d) => {
-        data = d;
-      });
+      roster = null;
+      teams = null;
+      byMetric = new Map();
+      if (matchId == null) return;
+      const reads = progressive({ isCurrent });
+      const failed = (_, slot) => spectra.report(slot.cause);
+      reads.add('teams', () => spectra.queryAsReady(SQL_TEAMS), { apply: (r) => (teams = r.rows), fail: failed });
+      reads.add('roster', () => spectra.queryAsReady(SQL_ROSTER), { apply: (r) => (roster = r.rows), fail: failed });
+      for (const n of ROWS.map((c) => c.metric)) {
+        reads.add(n, () => unitAsReady(spectra, n), { apply: (u) => (byMetric = new Map(byMetric).set(n, u)) });
+      }
     }),
   );
 
+  // The player columns: CT then T, then anyone with no side; within a side, by name. Empty until the roster arrives.
+  const players = $derived.by(() => {
+    if (!roster) return [];
+    const list = rosterOf(roster).map((p) => ({ steam: p.steamId, name: p.name, side: p.side }));
+    // The player columns: CT then T, then anyone with no side; within a side, by name.
+    const rank = (s) => (s in SIDE_RANK ? SIDE_RANK[s] : 2);
+    list.sort((a, b) => rank(a.side) - rank(b.side) || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+    return list;
+  });
+  const teamNames = $derived(teams && roster ? namesOf(teams, rosterOf(roster)) : null);
   // The best value per metric row: the highest stored value, or the lowest where the row is
   // lower-is-better. A tie marks every tied player.
-  const bestByMetric = $derived(
-    data ? bestMarks(ROWS.map((c) => c.metric), data.players, (m) => data.byMetric.get(m), LOWER_IS_BETTER) : new Map(),
-  );
-  const isBest = (metric, steam) => isBestMark(bestByMetric, metric, data.byMetric.get(metric), steam);
+  const bestByMetric = $derived(bestMarks(ROWS.map((c) => c.metric), players, (m) => byMetric.get(m), LOWER_IS_BETTER));
+  const isBest = (metric, steam) => isBestMark(bestByMetric, metric, byMetric.get(metric), steam);
 
   // A metric row's tooltip: its formula (the catalog's doc, else the metric name), plus the engine's error.
   function headerTitle(metric) {
-    const u = data.byMetric.get(metric);
-    return (u.doc || metric) + (u.error ? S.builtins.couldntCalculate + u.error : '');
+    const u = byMetric.get(metric);
+    return u ? (u.doc || metric) + (u.error ? S.builtins.couldntCalculate + u.error : '') : metric;
   }
 
   // The player columns grouped by team (CT, T, no side), each block named by its team in a header row.
   // The players arrive already in that order, so the blocks keep the table's sort.
-  const blocks = $derived(data ? teamBlocks(data.players) : []);
-  const headOf = (side) => teamNameOf(data.teams, side, S.match.rosterOther);
+  const blocks = $derived(teamBlocks(players));
+  const headOf = (side) => (teamNames ? teamNameOf(teamNames, side, S.match.rosterOther) : '');
   const flatPlayers = $derived(blocks.flatMap((b) => b.rows));
 </script>
 
 <div class="table-scroll">
-  {#if data}
     <table class="data-table freeze-first utility-summary">
       <thead>
         <tr>
@@ -134,7 +133,7 @@
             <th colspan={flatPlayers.length + 1} scope="colgroup">{g.label}</th>
           </tr>
           {#each g.cols as c (c.metric)}
-            {@const u = data.byMetric.get(c.metric)}
+            {@const u = byMetric.get(c.metric)}
             <tr>
               <th scope="row" class="metric-label" title={headerTitle(c.metric)}>{c.label}</th>
               {#each flatPlayers as p (p.steam)}
@@ -142,7 +141,7 @@
                   pres={matchPres(u, p.steam)}
                   format={(v) => fmtMetric(v, c.format)}
                   words={STATE_WORD}
-                  title={u.error || (isBest(c.metric, p.steam) ? S.match.scoreBest : '')}
+                  title={u?.error || (isBest(c.metric, p.steam) ? S.match.scoreBest : '')}
                   cls={isBest(c.metric, p.steam) ? 'best' : ''}
                 />
               {/each}
@@ -151,7 +150,6 @@
         </tbody>
       {/each}
     </table>
-  {/if}
 </div>
 
 <style>

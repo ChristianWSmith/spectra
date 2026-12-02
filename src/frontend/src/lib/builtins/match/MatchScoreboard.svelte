@@ -4,18 +4,8 @@
   import { bestMarks, isBestMark } from 'spectra/helpers';
   import { teamBlocks } from 'spectra/helpers';
   import { SortTh } from 'spectra/helpers';
-  import { namesOf, rosterOf, openRow, CONTROL_SELECTOR, whileCurrent, S, fmtMetric, fmtInt } from 'spectra/helpers';
-  import { sideSwitchesOf, SQL_MATCH_SCORES } from 'spectra/helpers';
-  import {
-  readFrameBase,
-  teamClass,
-  readUnit,
-  readDimUnit,
-  cellValue,
-  matchPres,
-  STATE_WORD,
-  sortRows,
-} from 'spectra/helpers';
+  import { namesOf, rosterOf, openRow, CONTROL_SELECTOR, whileCurrent, progressive, S, fmtMetric, fmtInt } from 'spectra/helpers';
+  import { SQL_ROSTER, SQL_TEAMS, SQL_MATCH_SCORES, teamClass, unitAsReady, readDimUnitAsReady, cellValue, matchPres, STATE_WORD, sortRows } from 'spectra/helpers';
   import { MetricTd } from 'spectra/helpers';
   import { DASH, isSteam } from 'spectra/helpers';
   // The columns, in their order, all shown (no column toggles).
@@ -84,65 +74,49 @@
   const perDeath = (n, d) => (n == null || d == null ? null : n / Math.max(d, 1));
   const sum2 = (a, b) => (a == null || b == null ? null : a + b);
 
-  let data = $state(null);
+  // The reads, each its own slot: the roster, the team names, the stored team scores, one unit per column and one
+  // unit per side metric. The table draws at once; each cell, header and score fills in as its read arrives.
+  let roster = $state(null);
+  let teams = $state(null);
+  let scores = $state(null);
+  let byMetric = $state(new Map());
+  let sideByMetric = $state(new Map());
   let sortStack = $state([{ key: 'match_kills', desc: true }]);
   let sideFilter = $state('both');
   const sortKey = $derived(sortStack[sortStack.length - 1].key);
   const sortDesc = $derived(sortStack[sortStack.length - 1].desc);
-  // The unit each column shows: the match total, or under CT or T the side's own value.
+  const rows = $derived(roster ? roster.map((r) => ({ steam: r[0], name: r[1], side: r[2] })) : []);
+  // The unit each column shows: the match total, or under CT or T the side's own value (pending until its inputs are in).
   const shown = $derived.by(() => {
     const out = new Map();
-    if (!data) return out;
     for (const c of COLUMNS) {
       if (sideFilter !== 'both') out.set(c.metric, sideUnit(c.metric, sideFilter));
-      else out.set(c.metric, data.byMetric.get(c.metric));
+      else out.set(c.metric, byMetric.get(c.metric));
     }
     return out;
   });
-  // The players with rounds on the filtered side (none under Both).
-  const sideSteams = $derived(
-    data && sideFilter !== 'both'
-      ? new Set(data.sideByMetric.get('match_side_rounds').rows.filter((r) => r.dim === sideFilter).map((r) => r.subject))
-      : null,
-  );
-
-  async function load(matchId) {
-    if (matchId == null) return null;
-    const names = COLUMNS.map((c) => c.metric);
-    const [roster, teamRows, switchRows, scoreRows, ...units] = await Promise.all([
-      ...readFrameBase(spectra),
-      spectra.query(SQL_MATCH_SCORES),
-      ...names.map((n) => readUnit(spectra, n)),
-      ...SIDE_METRICS.map((n) => readDimUnit(spectra, n)),
-    ]);
-    const byMetric = new Map(names.map((n, i) => [n, units[i]]));
-    const sideByMetric = new Map(SIDE_METRICS.map((n, i) => [n, units[names.length + i]]));
-    const rows = roster.rows.map((r) => ({ steam: r[0], name: r[1], side: r[2] }));
-    const [scoreCt = null, scoreT = null] = scoreRows.rows[0] || [];
-    return {
-      switches: sideSwitchesOf(switchRows),
-      teams: namesOf(teamRows.rows, rosterOf(roster.rows)),
-      teamScores: { ct: scoreCt, t: scoreT },
-      rows,
-      byMetric,
-      sideByMetric,
-    };
-  }
+  // The players with rounds on the filtered side (none under Both; every player while the side reads are in flight).
+  const sideSteams = $derived.by(() => {
+    if (sideFilter === 'both' || !sideByMetric.get('match_side_rounds')) return null;
+    return new Set(sideByMetric.get('match_side_rounds').rows.filter((r) => r.dim === sideFilter).map((r) => r.subject));
+  });
 
   // One column's unit for one side: each player's value from the side inputs read for that side. The
   // unit takes the first input that is not fresh as its state, so a calculating or failed input shows its word.
+  // Undefined until every side input it needs has arrived.
   function sideUnit(metric, side) {
-    const inputs = (SIDE_INPUTS[metric] ?? []).map((n) => data.sideByMetric.get(n));
+    const inputs = (SIDE_INPUTS[metric] ?? []).map((n) => sideByMetric.get(n));
+    if (inputs.some((u) => !u) || SIDE_METRICS.some((n) => !sideByMetric.get(n))) return undefined;
     const bad = inputs.find((u) => u.state !== 'fresh');
     const cols = new Map(
-      SIDE_METRICS.map((n) => [n, new Map(data.sideByMetric.get(n).rows.filter((r) => r.dim === side).map((r) => [r.subject, r.value]))]),
+      SIDE_METRICS.map((n) => [n, new Map(sideByMetric.get(n).rows.filter((r) => r.dim === side).map((r) => [r.subject, r.value]))]),
     );
     const map = new Map();
-    for (const p of data.rows) {
+    for (const p of rows) {
       const v = SIDE_VALUE[metric]?.((n) => cols.get(n).get(p.steam) ?? null);
       if (v != null) map.set(p.steam, v);
     }
-    return { state: bad ? bad.state : 'fresh', error: bad ? bad.error : '', doc: data.byMetric.get(metric)?.doc ?? '', map };
+    return { state: bad ? bad.state : 'fresh', error: bad ? bad.error : '', doc: byMetric.get(metric)?.doc ?? '', map };
   }
 
   $effect(() =>
@@ -150,10 +124,29 @@
       const matchId = context.matchId;
       sortStack = [{ key: 'match_kills', desc: true }];
       sideFilter = 'both';
-      // A failed read goes to the frame banner (the default sink of spectra.loadThen).
-      spectra.loadThen(isCurrent, load(matchId), (d) => {
-        data = d;
+      roster = null;
+      teams = null;
+      scores = null;
+      byMetric = new Map();
+      sideByMetric = new Map();
+      if (matchId == null) return;
+      const reads = progressive({ isCurrent });
+      const failed = (_, slot) => spectra.report(slot.cause);
+      reads.add('roster', () => spectra.queryAsReady(SQL_ROSTER), { apply: (r) => (roster = r.rows), fail: failed });
+      reads.add('teams', () => spectra.queryAsReady(SQL_TEAMS), { apply: (r) => (teams = r.rows), fail: failed });
+      reads.add('scores', () => spectra.queryAsReady(SQL_MATCH_SCORES), {
+        apply: (r) => {
+          const [ct = null, t = null] = r.rows[0] || [];
+          scores = { ct, t };
+        },
+        fail: failed,
       });
+      for (const c of COLUMNS) {
+        reads.add(c.metric, () => unitAsReady(spectra, c.metric), { apply: (u) => (byMetric = new Map(byMetric).set(c.metric, u)) });
+      }
+      for (const n of SIDE_METRICS) {
+        reads.add('side:' + n, () => readDimUnitAsReady(spectra, n), { apply: (u) => (sideByMetric = new Map(sideByMetric).set(n, u)) });
+      }
     }),
   );
 
@@ -163,17 +156,18 @@
     return cellValue(shown.get(key), p.steam);
   }
 
-  const sorted = $derived(data ? sortRows(data.rows, sortStack, sortValueOf) : []);
+  const sorted = $derived(sortRows(rows, sortStack, sortValueOf));
 
   // The rows the Side filter leaves: the players with rounds on that side (all under Both).
   const visible = $derived(sorted.filter((p) => sideSteams === null || sideSteams.has(p.steam)));
   // One block per team (the roster side), in CT, T, no-side order, under every side filter. A player's
   // team is not their round side, so a side never regroups them. A block with no visible row is not drawn.
-  const blocks = $derived(!data ? [] : teamBlocks(visible));
-  // A team block's name, and its stored score (a dash for the no-side block).
-  const teamName = (side) => teamNameOf(data.teams, side, S.match.rosterOther);
+  const blocks = $derived(teamBlocks(visible));
+  // A team block's name, and its stored score (a dash for the no-side block; undefined while the read is in flight).
+  const teamName = (side) => (teams && roster ? teamNameOf(namesOf(teams, rosterOf(roster)), side, S.match.rosterOther) : undefined);
   const teamScore = (side) => {
-    const v = side === 'ct' ? data.teamScores.ct : side === 't' ? data.teamScores.t : null;
+    if (!scores) return undefined;
+    const v = side === 'ct' ? scores.ct : side === 't' ? scores.t : null;
     return v == null ? DASH : fmtInt(Number(v));
   };
 
@@ -188,15 +182,15 @@
   // A metric header's tooltip: its formula (the catalog's doc, else the metric
   // name), plus the engine's error when it failed.
   function headerTitle(metric) {
-    const u = data.byMetric.get(metric);
-    return (u.doc || metric) + (u.error ? S.builtins.couldntCalculate + u.error : '');
+    const u = byMetric.get(metric);
+    return u ? (u.doc || metric) + (u.error ? S.builtins.couldntCalculate + u.error : '') : metric;
   }
 
   // The best value per column, as an ordering fact: the highest shown value,
   // or the lowest where the column is lower-is-better. A tie marks every tied row. It is taken over
   // every player, so the Side filter's hidden players do not move it; the Side filter swaps the shown values, so it does.
   const bestByMetric = $derived(
-    data ? bestMarks(COLUMNS.map((c) => c.metric), data.rows, (m) => shown.get(m), LOWER_IS_BETTER) : new Map(),
+    bestMarks(COLUMNS.map((c) => c.metric), rows, (m) => shown.get(m), LOWER_IS_BETTER),
   );
   const isBest = (metric, steam) => isBestMark(bestByMetric, metric, shown.get(metric), steam);
 
@@ -221,7 +215,6 @@
 </script>
 
 <div class="table-scroll">
-  {#if data}
     <div class="scoreboard-filters" role="group" aria-label={S.match.scoreFiltersAria}>
       <label>
         {S.match.scoreSideLabel}
@@ -245,8 +238,8 @@
         <tbody class="team-block">
           <tr class="team-head">
             <th class={teamClass(b.side)} scope="colgroup" colspan={COLUMNS.length + 1}>
-              <span class="team-name">{teamName(b.side)}</span>
-              <span class="team-score">{teamScore(b.side)}</span>
+              <span class="team-name">{#if teamName(b.side) === undefined}<span class="pending-dot" role="img" aria-label={S.profiles.p1PendingLabel}></span>{:else}{teamName(b.side)}{/if}</span>
+              <span class="team-score">{#if teamScore(b.side) === undefined}<span class="pending-dot" role="img" aria-label={S.profiles.p1PendingLabel}></span>{:else}{teamScore(b.side)}{/if}</span>
             </th>
           </tr>
           {#each b.rows as p (p.steam)}
@@ -271,7 +264,7 @@
                   pres={matchPres(u, p.steam)}
                   format={(v) => fmtCell(c.format, v)}
                   words={STATE_WORD}
-                  title={u.error || (best ? S.match.scoreBest : '')}
+                  title={u?.error || (best ? S.match.scoreBest : '')}
                   cls={[best ? 'best' : '', sign].filter(Boolean).join(' ')}
                 />
               {/each}
@@ -280,7 +273,6 @@
         </tbody>
       {/each}
     </table>
-  {/if}
 </div>
 
 <style>

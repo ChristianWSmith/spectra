@@ -1,7 +1,7 @@
 <script>
   import { teamNameOf } from 'spectra/helpers';
-  import { ProfileLink, namesOf, rosterOf, whileCurrent, S, fmtMetric, sideSwitchesOf, isSteam } from 'spectra/helpers';
-  import { readFrameBase, readDimUnit, dimPres, teamClass, STATE_WORD, DASH } from 'spectra/helpers';
+  import { ProfileLink, namesOf, rosterOf, whileCurrent, progressive, S, fmtMetric, isSteam } from 'spectra/helpers';
+  import { SQL_ROSTER, SQL_TEAMS, readDimUnitAsReady, PENDING_UNIT, dimPres, teamClass, STATE_WORD, DASH } from 'spectra/helpers';
   import { openReplay, matchPath, entryLoopSpan, openRow, SQL_ROUNDS, roundOf, fill } from 'spectra/helpers';
 
   // The round-events grid (DESIGN 4.15), on the Rounds tab, transposed (R-GRID): one row per round, one column
@@ -15,97 +15,103 @@
   let { spectra, context, back = '' } = $props();
   // A cell opens the replay following that player at that round (CR3-021).
 
-  // The round-grain counts, read per round with the round bound (EconRounds reads the same way). The
-  // keys are the order of the three reads in load().
-  const COUNT_KEYS = ['kills', 'assists', 'deaths'];
-  // A read that rejects is reported and reads as nothing (its cells are dashes).
-  const settled = (p) =>
-    p.then(
-      (m) => m,
-      (e) => {
-        spectra.report(e);
-        return null;
-      },
-    );
   const SIDE_RANK = { ct: 0, t: 1 };
 
-  let data = $state(null);
-
-  async function load(matchId) {
-    if (matchId == null) return null;
-    const [roster, teamRows, switchRows, grid, roundRows] = await Promise.all([
-      ...readFrameBase(spectra),
-      readDimUnit(spectra, 'match_round_events_grid'),
-      spectra.query(SQL_ROUNDS),
-    ]);
-    // Each round's tick span, for the replay a cell opens.
-    const spans = new Map(roundRows.rows.map(roundOf).map((r) => [r.number, { start: r.startTick, end: r.endTick }]));
-    const players = rosterOf(roster.rows).map((p) => ({ steam: p.steamId, name: p.name, side: p.side }));
-    // The rows: CT, then T, then anyone with no side; within a side, by name.
-    const rank = (s) => (s in SIDE_RANK ? SIDE_RANK[s] : 2);
-    players.sort((a, b) => rank(a.side) - rank(b.side) || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
-    // The columns: the rounds the grid stores a row for, in round order (the 'max' row has no subject).
-    const rounds = [
-      ...new Set(grid.rows.filter((r) => r.subject !== '' && r.dim !== '').map((r) => Number(r.dim))),
-    ]
-      .filter((n) => Number.isFinite(n))
-      .sort((a, b) => a - b);
-    const max = grid.rows.find((r) => r.subject === '' && r.dim === 'max');
-    // The per-round counts: one map per round and count, keyed by player. A failed or unfresh read is an
-    // empty map, so its cells read as a dash. Each metric is named as a literal (the reference is tracked).
-    const reads = await Promise.all(
-      rounds.map((round) =>
-        Promise.all([
-          settled(spectra.metric('raw_round_kills', { match_id: matchId, round })),
-          settled(spectra.metric('raw_round_assists', { match_id: matchId, round })),
-          settled(spectra.metric('raw_round_deaths', { match_id: matchId, round })),
-        ]),
-      ),
-    );
-    const counts = new Map();
-    rounds.forEach((round, i) => {
-      const by = {};
-      COUNT_KEYS.forEach((k, j) => {
-        const m = reads[i][j];
-        const map = new Map();
-        if (m && m.state === 'fresh') for (const v of m.rows) map.set(v.subject, v.value);
-        by[k] = map;
-      });
-      counts.set(round, by);
-    });
-    // The groups: a header per team (CT, T, no side), then the players of that side.
-    const groups = [];
-    for (const p of players) {
-      const last = groups[groups.length - 1];
-      if (last && last.side === p.side) last.players.push(p);
-      else groups.push({ side: p.side, players: [p] });
-    }
-    return {
-      id: matchId,
-      spans,
-      switches: sideSwitchesOf(switchRows),
-      teams: namesOf(teamRows.rows, rosterOf(roster.rows)),
-      grid,
-      max: max && max.value != null ? max.value : null,
-      rounds,
-      counts,
-      players,
-      groups,
-    };
-  }
+  // The reads, each its own slot: the roster and the team names, the round spans, the round-events grid, and then
+  // the per-round counts (one slot per round and count, started once the grid names the rounds). A unit still in
+  // flight is PENDING_UNIT, and a count not yet arrived is pending; the grid draws its frame at once.
+  let roster = $state(null);
+  let teams = $state(null);
+  let roundRows = $state(null);
+  let grid = $state(PENDING_UNIT);
+  let counts = $state(new Map()); // round -> { kills, assists, deaths }: each a Map of subject -> value
 
   $effect(() =>
     whileCurrent((isCurrent) => {
       const matchId = context.matchId;
-      spectra.loadThen(isCurrent, load(matchId), (d) => {
-        data = d;
+      roster = null;
+      teams = null;
+      roundRows = null;
+      grid = PENDING_UNIT;
+      counts = new Map();
+      if (matchId == null) return;
+      const reads = progressive({ isCurrent });
+      const failed = (_, slot) => spectra.report(slot.cause);
+      reads.add('roster', () => spectra.queryAsReady(SQL_ROSTER), { apply: (r) => (roster = r.rows), fail: failed });
+      reads.add('teams', () => spectra.queryAsReady(SQL_TEAMS), { apply: (r) => (teams = r.rows), fail: failed });
+      reads.add('rounds', () => spectra.queryAsReady(SQL_ROUNDS), { apply: (r) => (roundRows = r.rows), fail: failed });
+      reads.add('grid', () => readDimUnitAsReady(spectra, 'match_round_events_grid'), {
+        apply: (u) => {
+          grid = u;
+          // The columns: the rounds the grid stores a row for, in round order (the 'max' row has no subject).
+          const rounds = [...new Set(u.rows.filter((r) => r.subject !== '' && r.dim !== '').map((r) => Number(r.dim)))].filter(Number.isFinite);
+          for (const round of rounds) {
+            for (const kind of COUNT_KEYS) {
+              // The round-grain counts, read per round with the round bound. A failed read is an empty map (its cells dashes).
+              const metric = COUNT_METRIC[kind];
+              reads.add(`${metric}:${round}`, () => spectra.metricAsReady(metric, { match_id: matchId, round }), {
+                apply: (m) => setCount(round, kind, m && m.state === 'fresh' ? new Map(m.rows.map((v) => [v.subject, v.value])) : new Map()),
+                fail: (_, slot) => {
+                  spectra.report(slot.cause);
+                  setCount(round, kind, new Map());
+                },
+              });
+            }
+          }
+        },
+        fail: failed,
       });
     }),
   );
 
-  // A count cell's text: the stored value, or a dash when the round or the player has none.
+  // The per-round counts: the kinds, and the metric each reads.
+  const COUNT_KEYS = ['kills', 'assists', 'deaths'];
+  const COUNT_METRIC = { kills: 'raw_round_kills', assists: 'raw_round_assists', deaths: 'raw_round_deaths' };
+  function setCount(round, kind, map) {
+    const next = new Map(counts);
+    next.set(round, { ...(counts.get(round) ?? {}), [kind]: map });
+    counts = next;
+  }
+
+  // Each round's tick span, for the replay a cell opens.
+  const spans = $derived(new Map((roundRows ?? []).map(roundOf).map((r) => [r.number, { start: r.startTick, end: r.endTick }])));
+  const players = $derived.by(() => {
+    if (!roster) return [];
+    const list = rosterOf(roster).map((p) => ({ steam: p.steamId, name: p.name, side: p.side }));
+    // The rows: CT, then T, then anyone with no side; within a side, by name.
+    const rank = (s) => (s in SIDE_RANK ? SIDE_RANK[s] : 2);
+    list.sort((a, b) => rank(a.side) - rank(b.side) || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+    return list;
+  });
+  const rounds = $derived([...new Set(grid.rows.filter((r) => r.subject !== '' && r.dim !== '').map((r) => Number(r.dim)))].filter(Number.isFinite).sort((a, b) => a - b));
+  const max = $derived(grid.rows.find((r) => r.subject === '' && r.dim === 'max'));
+  // The groups: a header per team (CT, T, no side), then the players of that side.
+  const groups = $derived.by(() => {
+    const out = [];
+    for (const p of players) {
+      const last = out[out.length - 1];
+      if (last && last.side === p.side) last.players.push(p);
+      else out.push({ side: p.side, players: [p] });
+    }
+    return out;
+  });
+  const teamNames = $derived(teams && roster ? namesOf(teams, rosterOf(roster)) : null);
+  const data = $derived({
+    id: context.matchId,
+    spans,
+    teams: teamNames,
+    grid,
+    max: max && max.value != null ? max.value : null,
+    rounds,
+    counts,
+    players,
+    groups,
+  });
+
+  // A count cell's text: the stored value, or a dash when the round or the player has none. Pending until the round's count arrived.
+  const countPending = (round, kind) => !counts.get(round)?.[kind];
   function countText(round, kind, steam) {
-    const map = data.counts.get(round)?.[kind];
+    const map = counts.get(round)?.[kind];
     if (!map || !map.has(steam)) return DASH;
     const v = map.get(steam);
     return v == null ? DASH : fmtMetric(v, 'int');
@@ -130,19 +136,19 @@
     });
   }
 
-  const teamName = (side) => teamNameOf(data.teams, side, DASH);
+  // A team's header name: undefined while the team names are in flight (the pending marker).
+  const teamName = (side) => (teamNames ? teamNameOf(teamNames, side, DASH) : undefined);
 </script>
 
 <div class="round-grid-view">
   <h2>{S.match.roundGridHeading}</h2>
   <div class="table-scroll">
-    {#if data}
-      <table class="data-table freeze-first round-grid-table">
+        <table class="data-table freeze-first round-grid-table">
         <thead>
           <tr class="team-head">
             <th scope="col" rowspan="2" class="num round-col">{S.match.colRd}</th>
             {#each data.groups as g (g.side)}
-              <th class={teamClass(g.side)} colspan={g.players.length} scope="colgroup">{teamName(g.side)}</th>
+              <th class={teamClass(g.side)} colspan={g.players.length} scope="colgroup">{#if teamName(g.side) === undefined}<span class="pending-dot" role="img" aria-label={S.profiles.p1PendingLabel}></span>{:else}{teamName(g.side)}{/if}</th>
             {/each}
           </tr>
           <tr>
@@ -172,12 +178,12 @@
                   {...openRow(() => watchPlayerRound(p.steam, round), { enterOnly: true })}
                 >
                   <span class="round-dmg" title={S.match.roundGridDamageTitle}>
-                    {#if pres.kind === 'value'}{fmtMetric(pres.value, 'int')}{:else if pres.kind === 'nodata'}{DASH}{:else}{STATE_WORD[pres.state] || pres.state}{/if}
+                    {#if pres.kind === 'value'}{fmtMetric(pres.value, 'int')}{:else if pres.kind === 'nodata'}{DASH}{:else if pres.kind === 'pending'}<span class="pending-dot" role="img" aria-label={S.profiles.p1PendingLabel}></span>{:else}{STATE_WORD[pres.state] || pres.state}{/if}
                   </span>
                   <span class="round-marks">
-                    <span title={S.match.roundGridKillsTitle}>{S.match.roundGridKillsShort} {countText(round, 'kills', p.steam)}</span>
-                    <span title={S.match.roundGridDeathsTitle}>{S.match.roundGridDeathsShort} {countText(round, 'deaths', p.steam)}</span>
-                    <span title={S.match.roundGridAssistsTitle}>{S.match.roundGridAssistsShort} {countText(round, 'assists', p.steam)}</span>
+                    <span title={S.match.roundGridKillsTitle}>{S.match.roundGridKillsShort} {#if countPending(round, 'kills')}<span class="pending-dot" role="img" aria-label={S.profiles.p1PendingLabel}></span>{:else}{countText(round, 'kills', p.steam)}{/if}</span>
+                    <span title={S.match.roundGridDeathsTitle}>{S.match.roundGridDeathsShort} {#if countPending(round, 'deaths')}<span class="pending-dot" role="img" aria-label={S.profiles.p1PendingLabel}></span>{:else}{countText(round, 'deaths', p.steam)}{/if}</span>
+                    <span title={S.match.roundGridAssistsTitle}>{S.match.roundGridAssistsShort} {#if countPending(round, 'assists')}<span class="pending-dot" role="img" aria-label={S.profiles.p1PendingLabel}></span>{:else}{countText(round, 'assists', p.steam)}{/if}</span>
                   </span>
                 </td>
               {/each}
@@ -185,7 +191,6 @@
           {/each}
         </tbody>
       </table>
-    {/if}
   </div>
 </div>
 
