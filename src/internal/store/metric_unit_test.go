@@ -36,8 +36,10 @@ func TestMatchUnitCoverageIsPerMatch(t *testing.T) {
 	if len(cov.BehindMatches) != 1 || cov.BehindMatches[0] != c {
 		t.Fatalf("BehindMatches = %v, want [%d] (only the unrun match)", cov.BehindMatches, c)
 	}
-	if cov.FreshRows != 2 {
-		t.Errorf("FreshRows = %d, want 2 (A and B stay fresh)", cov.FreshRows)
+	// Coverage checks fresh-row presence (EXISTS), not a row count: A and B
+	// have fresh rows, so the metric still reports fresh rows present.
+	if !cov.HasFresh || cov.FreshRows != 1 {
+		t.Errorf("HasFresh = %v, FreshRows = %d, want true and 1 (A and B stay fresh)", cov.HasFresh, cov.FreshRows)
 	}
 	for _, id := range []int64{a, b} {
 		ok, err := s.UnitFresh(m.ID, m.Version, m.Touched, cfg.RuleVersion, RawScope{MatchID: id})

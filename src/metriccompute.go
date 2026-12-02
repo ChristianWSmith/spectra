@@ -153,7 +153,7 @@ func (s *MetricsService) GetMetricComputeState() ([]MetricComputeState, error) {
 	}
 	out := make([]MetricComputeState, 0, len(coverage))
 	for _, c := range coverage {
-		out = append(out, computeState(c.MetricID, c.Behind, c.FreshRows, held[c.MetricID], c.Enabled))
+		out = append(out, computeState(c.MetricID, c.Behind, c.HasFresh, held[c.MetricID], c.Enabled))
 	}
 	return out, nil
 }
@@ -270,28 +270,28 @@ func (s *MetricsService) unitMetricStates(scope, id string, rule int, coverage [
 	}
 	out := make([]MetricComputeState, 0, len(coverage))
 	for _, c := range coverage {
-		out = append(out, computeState(c.MetricID, behindOf(c), fresh[c.MetricID], held[c.MetricID], c.Enabled))
+		out = append(out, computeState(c.MetricID, behindOf(c), fresh[c.MetricID] > 0, held[c.MetricID], c.Enabled))
 	}
 	return out, nil
 }
 
 // computeState is the precedence both reads share: disabled, then failed (a
-// cancel hold with no fresh row), then behind, then fresh or no-data by the
-// fresh-row count. behind and fresh are the read's own scope.
-func computeState(metricID int64, behind bool, fresh int, held, enabled bool) MetricComputeState {
+// cancel hold with no fresh row), then behind, then fresh or no-data by
+// whether any fresh row exists. behind and hasFresh are the read's own scope.
+func computeState(metricID int64, behind, hasFresh, held, enabled bool) MetricComputeState {
 	state := MetricComputeState{MetricID: metricID}
 	switch {
 	case !enabled:
 		// Disabled: stored, never computed, so there is no state to wait on.
 		state.State = MetricStateDisabled
-	case held && fresh == 0:
+	case held && !hasFresh:
 		// The user cancelled this metric's run and it has not been
 		// saved since (the hold survives a restart).
 		state.State = MetricStateFailed
 		state.Error = metrics.CancelledReason
 	case behind:
 		state.State = MetricStateBehind
-	case fresh == 0:
+	case !hasFresh:
 		// Not behind and nothing stored: nothing to compute (empty library)
 		// — an honest "no data", never a 0.
 		state.State = MetricStateNoData
