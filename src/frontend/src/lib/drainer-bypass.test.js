@@ -1,9 +1,9 @@
 // Guard against drainer bypasses in services.js. Every backend binding call
 // must sit in a read route (the drainer, via recordIn/recordRead/drainerRead/
 // readSQL/readRecordIn), be a named write action, or be the drainer's own
-// config. Sidecar reads are plain fetches of /api/sidecar, never bindings. A
-// read that reaches the database by any other path fails here. Source-grep, so
-// it needs no Wails stubs. Run: node --test src/lib/drainer-bypass.test.js
+// config. Sidecar-only reads (the voice index, meta.json) take sidecarRead: the
+// read cache with no drainer. A read that reaches the database by any other
+// path fails here. Source-grep, so it needs no Wails stubs. Run: node --test src/lib/drainer-bypass.test.js
 // (from frontend/)
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -11,17 +11,23 @@ import { readFileSync } from 'node:fs';
 
 const src = readFileSync(new URL('./services.js', import.meta.url), 'utf8');
 
-// Sidecar-only reads: a fetch of the /api/sidecar HTTP routes. They are not
-// bindings and never go through the drainer. The named helpers in services.js
-// are the only ones allowed there (the replay's own meta/state/positions fetches
-// live in lib/replay and are outside this file). The audit (2026-12-02) found
-// that every binding read formerly kept on cachedRead as "sidecar" touches the
-// store, so none of them is sidecar-only.
+// Sidecar-only reads. Two forms: a fetch of the /api/sidecar HTTP routes (the
+// named helpers in services.js are the only ones allowed there; the replay's own
+// meta/state/positions fetches live in lib/replay), and the voice index reads,
+// which are bindings that read meta.json and the voice index, never the
+// database. Both stay OFF the drainer and take sidecarRead (cachedRead with no
+// drainer). The audit (2026-12-02) found that every binding read formerly kept
+// on cachedRead as "sidecar" touches the store, so none of those is sidecar-only.
 const SIDECAR_FETCH = /fetch\(\s*`\/api\/sidecar\//;
 const SIDECAR_HELPERS = ['fetchSidecarMeta'];
+const SIDECAR_ONLY = ['getVoicePresence', 'getVoicePlayers', 'getVoiceLanes', 'getVoiceIndex'];
 
 // The drainer's own config (the createMetricValueDrainer fetch closures).
 const DRAINER_OWNED = ['metricValues'];
+
+// The fetch closure of runQuery's drainer read (readSQL). It is the one place
+// QueryService.Run is called, and it is reached only through readSQL's thunk.
+const DRAINER_FETCHES = ['runAndRecord'];
 
 // Writes, dialogs, job starts and other non-read actions. Each is listed on
 // purpose; a new binding call in an export that is neither a route nor listed
@@ -34,15 +40,17 @@ const ACTIONS = [
   'setMetricEnabled', 'saveBuiltinMetric', 'restoreBuiltinMetric', 'cancelMetric',
   'saveComponent', 'deleteComponent', 'saveBuiltinOverride', 'deleteBuiltinOverride',
   'setPlacements', 'resetPlacements', 'saveQuery', 'updateQuery', 'deleteQuery',
-  'deleteQueryHistory', 'clearQueryHistory', 'installPlugin', 'setPluginEnabled', 'removePlugin',
+  'deleteQueryHistory', 'clearQueryHistory', 'recordHistory', 'installPlugin', 'setPluginEnabled', 'removePlugin',
   'saveReportTemplate', 'deleteReportTemplate', 'saveBuiltinReport', 'restoreBuiltinReport',
   'buildPluginBundle', 'setCS2Dir', 'chooseCS2Dir', 'extractAll', 'extractIcons', 'extractSounds',
   'choosePluginFile', 'recordPluginRefs', 'saveFile', 'writeFile', 'saveExport', 'setPref',
 ];
 
 // Every route a read may take. cachedRead is not one: it is the outer layer of
-// drainerRead, and only drainerRead may call it.
-const ROUTES = /\b(recordIn|recordRead|drainerRead|readSQL|readRecordIn)\(/;
+// drainerRead and of sidecarRead, and only those two may call it. The drainer
+// routes are DRAINER_ROUTES; sidecarRead is the one sidecar-only route.
+const DRAINER_ROUTES = /\b(recordIn|recordRead|drainerRead|readSQL|readRecordIn)\(/;
+const ROUTES = /\b(recordIn|recordRead|drainerRead|readSQL|readRecordIn|sidecarRead)\(/;
 const BINDING_CALL = /\b[A-Z][A-Za-z]*Service\.[A-Z]\w*\(/g;
 
 // Split services.js into top-level declarations; a chunk is one declaration
@@ -77,7 +85,7 @@ test('every binding call is a route thunk, a listed write action, or the drainer
   for (const { name, code } of decls) {
     const calls = bindingCalls(code);
     if (!calls.length) continue;
-    if (ACTIONS.includes(name) || DRAINER_OWNED.includes(name)) continue;
+    if (ACTIONS.includes(name) || DRAINER_OWNED.includes(name) || DRAINER_FETCHES.includes(name)) continue;
     const routeAt = code.search(ROUTES);
     const ok = routeAt >= 0 && calls.every((c) => c.at > routeAt && isThunkBody(code, c.at));
     if (!ok) bypasses.push(name);
@@ -85,11 +93,40 @@ test('every binding call is a route thunk, a listed write action, or the drainer
   assert.deepEqual(bypasses, [], `bypass reads in services.js: ${bypasses.join(', ')}`);
 });
 
-test('cachedRead is called only from drainerRead', () => {
+test('cachedRead is called only from drainerRead and sidecarRead', () => {
   const callers = decls
     .filter((d) => d.name !== 'cachedRead' && /\bcachedRead\(/.test(d.code))
+    .map((d) => d.name)
+    .sort();
+  assert.deepEqual(callers, ['drainerRead', 'sidecarRead'], 'cachedRead has two callers: drainerRead, sidecarRead');
+});
+
+test('runAndRecord is the fetch of runQuery\'s drainer read and nothing else', () => {
+  const callers = decls
+    .filter((d) => d.name !== 'runAndRecord' && /\brunAndRecord\(/.test(d.code))
     .map((d) => d.name);
-  assert.deepEqual(callers, ['drainerRead'], 'cachedRead has one caller: drainerRead');
+  assert.deepEqual(callers, ['runQuery'], 'runAndRecord is called only from runQuery');
+  assert.match(byName.get('runQuery').code, /readSQL\(sql, \(\) => runAndRecord\(/, 'runQuery reads through readSQL');
+});
+
+test('sidecarRead is called only by the sidecar-only voice reads', () => {
+  const callers = decls
+    .filter((d) => d.name !== 'sidecarRead' && /\bsidecarRead\(/.test(d.code))
+    .map((d) => d.name)
+    .sort();
+  assert.deepEqual(callers, [...SIDECAR_ONLY].sort(), 'sidecarRead has the sidecar-only reads as its callers');
+});
+
+test('the sidecar-only voice reads call a binding through sidecarRead, never the drainer', () => {
+  for (const name of SIDECAR_ONLY) {
+    const d = byName.get(name);
+    assert.ok(d && d.exported, `${name} is an exported voice read`);
+    assert.match(d.code, /\bsidecarRead\(/, `${name} takes sidecarRead`);
+    assert.ok(!DRAINER_ROUTES.test(d.code), `${name} must not route through the drainer`);
+    const calls = bindingCalls(d.code);
+    assert.ok(calls.length > 0, `${name} calls its voice binding`);
+    assert.ok(calls.every((c) => isThunkBody(d.code, c.at)), `${name} calls its binding lazily, inside sidecarRead`);
+  }
 });
 
 test('only the named sidecar helpers fetch /api/sidecar, and none calls a binding', () => {
