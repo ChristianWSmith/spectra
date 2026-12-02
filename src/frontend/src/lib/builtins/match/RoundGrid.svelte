@@ -1,5 +1,5 @@
 <script>
-  import { PendingDot, Slot } from 'spectra/helpers';
+  import { Slot } from 'spectra/helpers';
   import { teamNameOf, dimKey } from 'spectra/helpers';
   import { ProfileLink, namesOf, rosterOf, whileCurrent, progressive, S, fmtMetric, isSteam } from 'spectra/helpers';
   import { SQL_ROSTER, SQL_TEAMS, readDimUnitAsReady, PENDING_UNIT, dimPres, teamClass, DASH } from 'spectra/helpers';
@@ -134,13 +134,12 @@
     groups,
   });
 
-  // A count cell's text: the stored value, or a dash when the round or the player has none. Pending until the round's count arrived.
-  const countPending = (round, kind) => !counts.get(round)?.[kind];
-  function countText(round, kind, steam) {
+  // A count cell's read: pending until the round's count arrived, then the stored value, or no data when the round or the player has none.
+  function countRead(round, kind, steam) {
     const map = counts.get(round)?.[kind];
-    if (!map || !map.has(steam)) return DASH;
+    if (!map) return PENDING_READ;
     const v = map.get(steam);
-    return v == null ? DASH : fmtMetric(v, 'int');
+    return v == null ? { state: 'nodata', value: null, error: '' } : { state: 'value', value: v, error: '' };
   }
 
   // The shade of a damage cell: the square root of the stored value over the stored maximum, 0 to 1.
@@ -219,9 +218,9 @@
                     <Slot read={cellRead(data.grid, dimKey(p.steam, String(round)))} format={intOf} />
                   </span>
                   <span class="round-marks">
-                    <span title={S.match.roundGridKillsTitle}>{S.match.roundGridKillsShort} {#if countPending(round, 'kills')}<PendingDot />{:else}{countText(round, 'kills', p.steam)}{/if}</span>
-                    <span title={S.match.roundGridDeathsTitle}>{S.match.roundGridDeathsShort} {#if countPending(round, 'deaths')}<PendingDot />{:else}{countText(round, 'deaths', p.steam)}{/if}</span>
-                    <span title={S.match.roundGridAssistsTitle}>{S.match.roundGridAssistsShort} {#if countPending(round, 'assists')}<PendingDot />{:else}{countText(round, 'assists', p.steam)}{/if}</span>
+                    <span title={S.match.roundGridKillsTitle}>{S.match.roundGridKillsShort} <Slot read={countRead(round, 'kills', p.steam)} format={intOf} /></span>
+                    <span title={S.match.roundGridDeathsTitle}>{S.match.roundGridDeathsShort} <Slot read={countRead(round, 'deaths', p.steam)} format={intOf} /></span>
+                    <span title={S.match.roundGridAssistsTitle}>{S.match.roundGridAssistsShort} <Slot read={countRead(round, 'assists', p.steam)} format={intOf} /></span>
                   </span>
                 </td>
               {/each}

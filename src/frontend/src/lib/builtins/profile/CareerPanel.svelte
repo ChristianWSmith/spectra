@@ -1,5 +1,7 @@
 <script>
-  import { whileCurrent, liveMetrics, fmtMetric, fmtInt, DASH, S, StatCard, MetricCell, RateRing, CardPile, progressive, readCell, percentCell, awaitedCell, sigmaOf } from 'spectra/helpers';
+  import { whileCurrent, liveMetrics, fmtMetric, fmtInt, S, StatCard, MetricCell, RateRing, CardPile, progressive, readCell, percentCell, awaitedCell, sigmaOf, Slot } from 'spectra/helpers';
+  // A count with no value: no data, the yellow dot.
+  const NO_DATA = { state: 'nodata', value: null, error: '' };
 
   // settled is the promise of a stateful read's settled value: a failed slot rejects with its cause, as the raw read did.
   const settled = (slot) => slot.done.then((s) => (s.state === 'failed' ? Promise.reject(s.cause ?? new Error(s.error)) : s.value));
@@ -108,8 +110,10 @@
       const sampleDef = byName.get(c.sample);
       const sample = awaitedCell(reads, c.sample, sampleDef, sweep.progress, readCell);
       // The sample line waits with its value: no dash until the count has arrived.
-      let sampleText = sample.kind === 'pending' ? null : DASH;
+      let sampleText = null;
       const n = sample.value ?? null;
+      // The sample line is no data (the yellow dot) once its count has settled without a value; pending until then.
+      const sampleNoData = n == null && sample.kind !== 'pending';
       if (n != null) {
         const P = S.profiles;
         // Each wording picks its singular for one (1 match, 1 opening, 1 clutch, 1 win).
@@ -128,6 +132,7 @@
         title: parts[0].pres.title,
         parts,
         sampleText,
+        sampleNoData,
         trend: c.trend,
         tab: c.tab ?? null,
       });
@@ -162,7 +167,7 @@
           {/each}
         {/snippet}
         {#snippet subSlot()}
-          {#if cell.sampleText}<span class="prof-sample">{cell.sampleText}</span>{/if}
+          {#if cell.sampleText}<span class="prof-sample">{cell.sampleText}</span>{:else if cell.sampleNoData}<span class="prof-sample"><Slot read={NO_DATA} /></span>{/if}
         {/snippet}
       </StatCard>
     {/each}

@@ -8,7 +8,7 @@
   import { namesOf, rosterOf, openRow, CONTROL_SELECTOR, whileCurrent, progressive, S, fmtMetric, fmtInt } from 'spectra/helpers';
   import { SQL_ROSTER, SQL_TEAMS, SQL_MATCH_SCORES, teamClass, unitAsReady, readDimUnitAsReady, cellValue, matchPres, sortRows } from 'spectra/helpers';
   import { MetricTd } from 'spectra/helpers';
-  import { DASH, isSteam } from 'spectra/helpers';
+  import { isSteam } from 'spectra/helpers';
   // The columns, in their order, all shown (no column toggles).
   const SCOREBOARD_COLUMNS = [
     ['match_kills', S.match.scoreK, 'int'],
@@ -196,7 +196,7 @@
   // team is not their round side, so a side never regroups them. A block with no visible row is not drawn.
   const blocks = $derived(teamBlocks(visible));
   // A team block's name, and its stored score, each as the state object its Slot reads. The score of the
-  // no-side block is a dash (a value, not a read); a team's score with no stored value has no data.
+  // no-side block has no score: no data; a team's score with no stored value has no data.
   const teamNameRead = (side) => {
     const failedRead = [teamsRead, rosterRead].find((r) => r.state === 'failed');
     if (failedRead) return failedRead;
@@ -205,7 +205,7 @@
   };
   const teamScoreRead = (side) => {
     if (scoresRead.state !== 'value') return scoresRead;
-    if (side !== 'ct' && side !== 't') return { state: 'value', value: DASH, error: '' };
+    if (side !== 'ct' && side !== 't') return { state: 'nodata', value: null, error: '' };
     const v = side === 'ct' ? scores.ct : scores.t;
     return v == null ? { state: 'nodata', value: null, error: '' } : { state: 'value', value: fmtInt(Number(v)), error: '' };
   };

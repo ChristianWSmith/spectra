@@ -1,7 +1,9 @@
 <script>
-  import { S, DASH, fmtDate, fmtMetric, MetricCell, RateRing, StatCard, CardPile, progressive, whileCurrent, splitTable, readCell, percentCell, openMatch, PendingDot } from 'spectra/helpers';
+  import { S, DASH, fmtDate, fmtMetric, MetricCell, RateRing, StatCard, CardPile, progressive, whileCurrent, splitTable, readCell, percentCell, openMatch, PendingDot, Slot } from 'spectra/helpers';
   import { untrack } from 'svelte';
   import { awaitedCell } from 'spectra/helpers';
+  // A match with no id (or none in the read) is no data: the yellow dot.
+  const NO_DATA = { state: 'nodata', value: null, error: '' };
 
   // settled is the promise of a stateful read's settled value: a failed slot rejects with its cause, as the raw read did.
   const settled = (slot) => slot.done.then((s) => (s.state === 'failed' ? Promise.reject(s.cause ?? new Error(s.error)) : s.value));
@@ -81,11 +83,11 @@
               onclick={() => openMatch(spectra, mid)}>{matchRows.get(mid)?.map || DASH}</button
             >
           {:else}
-            {DASH}
+            <Slot read={NO_DATA} />
           {/if}
         </span>
         <span class="prof-record-date" title={S.profilePanels.recordDateTitle}>
-          {#if mid == null}{DASH}{:else if matchRows.has(mid)}{fmtDate(matchRows.get(mid)?.extractedAt)}{:else}<PendingDot />{/if}
+          {#if mid == null}<Slot read={NO_DATA} />{:else if matchRows.has(mid)}{fmtDate(matchRows.get(mid)?.extractedAt)}{:else}<PendingDot />{/if}
         </span>
       {/snippet}
     </StatCard>

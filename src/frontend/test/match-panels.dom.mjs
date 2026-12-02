@@ -840,7 +840,7 @@ const choose = async (sel, value) => {
 };
 const markedOn = (label) => bestOfCol(label);
 check('one block per team, CT, T, then no side, each with its name and stored score',
-  JSON.stringify(blockHeads()) === JSON.stringify(['Alpha Squad 16', 'team_Charlie 9', 'Other —']), JSON.stringify(blockHeads()));
+  JSON.stringify(blockHeads()) === JSON.stringify(['Alpha Squad 16', 'team_Charlie 9', 'Other']), JSON.stringify(blockHeads()));
 check('each block holds its players, kills first inside the block',
   JSON.stringify(blockRows()) === JSON.stringify(['Alpha|Bravo|Alice', 'Charlie|Delta', 'Echo']), JSON.stringify(blockRows()));
 const sideSel = () => filterSelects()[0];
@@ -909,7 +909,7 @@ const aliceBlockHead = () => sideTeamBlocks().find((b) => b.rows.some((r) => r[0
 const aliceValues = (labels) => labels.map((l) => l + ':' + (aliceRow() ? aliceRow()[headers(root).indexOf(l)] : 'none')).join(' ');
 const sideSelN3 = () => filterSelects()[0];
 check('Both: Alice is in Alpha\'s block, the blocks CT, T, no side, with the match totals',
-  JSON.stringify(blockSummary()) === JSON.stringify([['Alpha Squad 16', 'Alpha|Bravo|Alice'], ['team_Charlie 9', 'Charlie|Delta'], ['Other —', 'Echo']]) &&
+  JSON.stringify(blockSummary()) === JSON.stringify([['Alpha Squad 16', 'Alpha|Bravo|Alice'], ['team_Charlie 9', 'Charlie|Delta'], ['Other', 'Echo']]) &&
   aliceValues(['K', 'D', 'A', 'DMG', 'ADR', 'KAST %', 'K/D', 'KDA', '+/-']) === 'K:4 D:11 A:2 DMG:440 ADR:18.3 KAST %:46% K/D:0.36 KDA:0.55 +/-:-1',
   JSON.stringify(blockSummary()) + ' ' + aliceValues(['K', 'D', 'A', 'DMG', 'ADR', 'KAST %', 'K/D', 'KDA', '+/-']));
 await choose(sideSelN3(), 't');
@@ -928,7 +928,7 @@ check('CT: Alice\'s row is her CT-round values, not her T or match values',
   aliceValues(['K', 'D', 'A', 'DMG', 'ADR', 'KAST %', 'K/D', 'KDA', '+/-']));
 await choose(sideSelN3(), 'both');
 check('Both again: the block layout and Alice\'s match totals come back',
-  JSON.stringify(blockSummary()) === JSON.stringify([['Alpha Squad 16', 'Alpha|Bravo|Alice'], ['team_Charlie 9', 'Charlie|Delta'], ['Other —', 'Echo']]) &&
+  JSON.stringify(blockSummary()) === JSON.stringify([['Alpha Squad 16', 'Alpha|Bravo|Alice'], ['team_Charlie 9', 'Charlie|Delta'], ['Other', 'Echo']]) &&
   aliceValues(['K', 'D', 'DMG']) === 'K:4 D:11 DMG:440', aliceValues(['K', 'D', 'DMG']));
 
 // --- G. the strings every panel shows come from the same table --------------------
@@ -1451,8 +1451,8 @@ check('R: a stored damage shows as its value, with the kills, deaths and assists
 check('R: a missing round for a player shows the no-data dot, not a zero (Delta, round 2)',
   !!roundGridCell('Delta', 2).querySelector('.round-dmg .pending-dot-nodata') && text(roundGridCell('Delta', 2).querySelector('.round-dmg')) === 'no-data dot',
   text(roundGridCell('Delta', 2).querySelector('.round-dmg')));
-check('R: a round with no stored count shows dashes in its marks',
-  text(roundGridCell('Alpha', 2).querySelector('.round-marks')) === 'K — D — A —',text(roundGridCell('Alpha', 2).querySelector('.round-marks')));
+check('R: a round with no stored count shows the no-data dot in each of its marks',
+  roundGridCell('Alpha', 2).querySelectorAll('.round-marks .pending-dot-nodata').length === 3, text(roundGridCell('Alpha', 2).querySelector('.round-marks')));
 check('R: a stored zero shows as 0, not a dash (Delta, round 1 damage)', text(roundGridCell('Delta', 1).querySelector('.round-dmg')) === '0', text(roundGridCell('Delta', 1).querySelector('.round-dmg')));
 // a cell click opens the replay at the round's start, following that player, back to the panel's back tab (CR3-021)
 navCalls.length = 0;
@@ -1808,7 +1808,7 @@ console.log('P6. round-events grid: the frame draws at once; the rounds and each
   gridGate.open();
   await settle();
   check('P6 the rounds draw when the grid settles, with pending round counts (kills held)',
-    pg.querySelectorAll('tr.round-grid-row').length === 3 && pg.querySelectorAll('.round-marks .pending-dot').length === 3 * 6,
+    pg.querySelectorAll('tr.round-grid-row').length === 3 && pg.querySelectorAll('.round-marks .pending-dot:not(.pending-dot-nodata)').length === 3 * 6,
     String(pg.querySelectorAll('.round-marks .pending-dot').length));
   killsGate.open();
   await settle();

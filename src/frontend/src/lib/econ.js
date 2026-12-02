@@ -1,4 +1,4 @@
-import { DASH, fmtMetric } from './fmt.js';
+import { fmtMetric } from './fmt.js';
 // Canonical economy math for the Economy view: the two per-team series
 // the chart plots (EconCurve), the two columns its hover tooltip shows,
 // and the loss-bonus pip count the buy-types table's Loss cells render
@@ -45,9 +45,9 @@ export function verdictRanks(r) {
 // Go side exposes for a round with no round_economy row).
 // bySide picks a side's value from a pair: ct for the CT side, t for the T side.
 // barRow is one team's bar in a card: a 0..1 fraction as its percent text, with the bar's width
-// clamped to the track. A missing fraction shows a dash and an empty bar.
+// clamped to the track. A missing fraction is no data (the bar's Slot reads it) and an empty bar.
 export function barRow(v) {
-  if (v == null) return { text: DASH, width: '0%' };
+  if (v == null) return { text: null, width: '0%' };
   return { text: fmtMetric(v, 'percent'), width: `${Math.min(100, Math.max(0, v * 100))}%` };
 }
 

@@ -99,12 +99,10 @@
   );
   const empty = $derived(table.empty);
 
-  // The circle's share: a stored value, or 0 for a group with no hit row (an empty circle,
-  // not a dash). Any other state (a chip) is not drawn as a circle.
+  // The circle's share: a stored value. No data (no hit row, no fabricated 0) and every other state are not a circle:
+  // they draw the MetricCell's state dot (the yellow no-data dot, the blue pending dot, the red failed dot).
   function pieValue(pres) {
-    if (pres.kind === 'value') return pres.value;
-    if (pres.kind === 'nodata') return 0;
-    return null;
+    return pres.kind === 'value' ? pres.value : null;
   }
 
 </script>
