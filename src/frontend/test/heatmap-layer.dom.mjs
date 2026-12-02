@@ -89,6 +89,24 @@ globalThis.ResizeObserver = class {
   unobserve() {}
   disconnect() {}
 };
+// IntersectionObserver stub: records each observer and its observed element
+// so the visibility section can fire the hidden → visible transition by hand.
+globalThis.__ioInstances = [];
+globalThis.IntersectionObserver = class {
+  constructor(cb) {
+    this.cb = cb;
+    this.el = null;
+    this.disconnected = false;
+    globalThis.__ioInstances.push(this);
+  }
+  observe(el) {
+    this.el = el;
+  }
+  unobserve() {}
+  disconnect() {
+    this.disconnected = true;
+  }
+};
 // jsdom has no layout: getBoundingClientRect is all zeros, which the
 // click path refuses (rect.width <= 0). A fixed 1024×1024 rect at the
 // origin keeps the click mapping deterministic: client (x, y) → image
@@ -1213,6 +1231,38 @@ console.log('Q. V8e canvas bridge (mounted): the layer hands its live <canvas> u
     handles.length === 1,
     String(handles.length),
   );
+}
+
+console.log('S. visibility: the canvas repaints when its pane becomes visible again');
+// The owner's bug: the pane goes warm-hidden and comes back blank. The
+// observer on the live canvas must repaint on the hidden → visible
+// transition only: a hidden callback paints nothing, the visible one
+// repaints (draw calls recorded), and a repeated visible callback does not.
+{
+  const canvasEl = document.querySelector('canvas.heat-canvas');
+  const io = globalThis.__ioInstances.filter((o) => o.el === canvasEl).pop();
+  check('an IntersectionObserver watches the live canvas', !!io, String(globalThis.__ioInstances.length));
+  if (io) {
+    const sizeBefore = [canvasEl.width, canvasEl.height];
+    reset();
+    io.cb([{ isIntersecting: false, target: canvasEl }]);
+    check('a hidden callback paints nothing', draws.length === 0, String(draws.length));
+    reset();
+    io.cb([{ isIntersecting: true, target: canvasEl }]);
+    check('the visible transition repaints the canvas', draws.length > 0, String(draws.length));
+    check(
+      'the repaint keeps the canvas size',
+      canvasEl.width === sizeBefore[0] && canvasEl.height === sizeBefore[1],
+      `${sizeBefore} -> ${canvasEl.width}x${canvasEl.height}`,
+    );
+    reset();
+    io.cb([{ isIntersecting: true, target: canvasEl }]);
+    check('a repeated visible callback does NOT repaint', draws.length === 0, String(draws.length));
+    reset();
+    io.cb([{ isIntersecting: false, target: canvasEl }]);
+    io.cb([{ isIntersecting: true, target: canvasEl }]);
+    check('hidden then visible again repaints once more', draws.length > 0, String(draws.length));
+  }
 }
 
 check('no runtime errors', errors.length === 0, errors.map((e) => e.message).join(' | '));
