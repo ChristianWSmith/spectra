@@ -61,6 +61,7 @@ lint: | frontend/dist
 # Run it before a commit that touches either side, and before any push to main.
 test-full: | frontend/dist
 	$(MAKE) vet lint test
+	go run ./cmd/deadscan -js frontend/src,frontend/test
 	cd frontend && npm test && npm run test:dom && npm run build
 
 # deadscan — report-only dead-code scan over Go (cmd/deadscan), the frontend

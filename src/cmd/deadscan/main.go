@@ -1,190 +1,173 @@
-// Command deadscan is a report-only dead-code scan for the Go module. It is
-// stdlib-only and never edits anything. Usage:
+// Command deadscan is a dead-code scan for the Go module. It never edits
+// anything. It prints the full report and exits 1 when a finding is in a
+// failing category (see failingCategories). Usage:
 //
 //	go run ./cmd/deadscan [-js frontend/src,frontend/test] [-root .]
 //
-// For every top-level declaration (func, method, type, var, const) it counts
-// identifier occurrences in production files and in _test.go files. A name
-// whose production count is 1 (the declaration itself) has no production
-// reference. Those names are printed in two groups:
+// Classification is by reachability, not by name. The module's packages are
+// loaded with their test variants and built into SSA; two Rapid Type Analysis
+// call graphs (golang.org/x/tools/go/callgraph/rta) are computed, one from
+// production roots and one from test roots. Roots:
 //
-//   - dead:      no production and no test reference
-//   - test-only: referenced only by tests (often an oracle or test seam; check)
+//   - production: main.main of every package main, init and package
+//     initializers of module packages, and every exported method of each type
+//     passed to application.NewService (the Wails bindings);
+//   - test: top-level functions declared in _test.go files and the
+//     initializers of test variants.
 //
-// The count is by name, so it is conservative: a same-named identifier
-// anywhere keeps a declaration alive. Exported methods bound to the frontend
-// (Wails) are invisible to Go alone, so -js lists directories to search for
-// names; any name found there is treated as used.
+// Each top-level declaration lands in exactly one category:
 //
-// Known intentional patterns the report will still show (verify, do not
-// auto-delete): interface-satisfying methods (e.g. http.ResponseWriter),
-// test oracles marked "ORACLE" in comments, and symbols an in-flight branch
-// is about to use.
+//   - live: reached from production roots (or, for types, vars and consts,
+//     referenced from production code). Not listed.
+//   - interface-satisfied: a method that satisfies an interface used as a type
+//     in production code (types.Implements). Kept even with no direct caller.
+//   - test-only: not reached from production, reached from tests. Listed with
+//     every test call site. A reviewer decides; it is not dead by default.
+//   - unreachable: reached from neither root set.
+//
+// Wails services are checked against the frontend. Calls of the form
+// Service.Method( in the -js directories are matched to bound methods. A bound
+// method with no frontend caller is listed. A bound method the frontend calls
+// is checked by the feed heuristic in frontend.go.
+//
+// The frontend side (unused modules, imports, declarations, CSS classes) is
+// scripts/deadscan.mjs in the frontend directory.
 package main
 
 import (
-	"bufio"
 	"flag"
 	"fmt"
-	"go/ast"
-	"go/parser"
-	"go/token"
-	"io/fs"
 	"os"
-	"path/filepath"
-	"regexp"
 	"sort"
 	"strings"
 )
 
-// identRe matches identifier-shaped tokens in JavaScript text.
-var identRe = regexp.MustCompile(`[A-Za-z_$][A-Za-z0-9_$]*`)
-
-type decl struct {
-	file, name, kind string
-	line             int
-}
-
 func main() {
 	root := flag.String("root", ".", "module root to scan")
-	jsDirs := flag.String("js", "", "comma-separated directories searched for references from the frontend")
+	jsDirs := flag.String("js", "", "comma-separated directories searched for Service.Method( calls from the frontend")
 	flag.Parse()
 
-	fset := token.NewFileSet()
-	prod := map[string]int{}
-	test := map[string]int{}
-	var decls []decl
-
-	err := filepath.WalkDir(*root, func(p string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return nil
-		}
-		if d.IsDir() {
-			n := d.Name()
-			if p != *root && (strings.HasPrefix(n, ".") || n == "node_modules" || n == "frontend" || n == "bin" || n == "build") {
-				return filepath.SkipDir
-			}
-			return nil
-		}
-		if !strings.HasSuffix(p, ".go") {
-			return nil
-		}
-		f, perr := parser.ParseFile(fset, p, nil, 0)
-		if perr != nil {
-			return nil
-		}
-		isTest := strings.HasSuffix(p, "_test.go")
-		rel, _ := filepath.Rel(*root, p)
-		ast.Inspect(f, func(n ast.Node) bool {
-			if id, ok := n.(*ast.Ident); ok {
-				if isTest {
-					test[id.Name]++
-				} else {
-					prod[id.Name]++
-				}
-			}
-			return true
-		})
-		if isTest {
-			return nil
-		}
-		for _, dl := range f.Decls {
-			switch x := dl.(type) {
-			case *ast.FuncDecl:
-				if x.Name.Name == "init" || x.Name.Name == "main" {
-					continue
-				}
-				kind := "func"
-				if x.Recv != nil {
-					kind = "method"
-				}
-				decls = append(decls, decl{rel, x.Name.Name, kind, fset.Position(x.Pos()).Line})
-			case *ast.GenDecl:
-				for _, s := range x.Specs {
-					switch sp := s.(type) {
-					case *ast.TypeSpec:
-						decls = append(decls, decl{rel, sp.Name.Name, "type", fset.Position(sp.Pos()).Line})
-					case *ast.ValueSpec:
-						for _, nm := range sp.Names {
-							if nm.Name != "_" {
-								decls = append(decls, decl{rel, nm.Name, strings.ToLower(x.Tok.String()), fset.Position(nm.Pos()).Line})
-							}
-						}
-					}
-				}
-			}
-		}
-		return nil
-	})
+	s, err := loadScan(*root)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "deadscan:", err)
 		os.Exit(1)
 	}
-
-	jsIdents := map[string]bool{}
-	if *jsDirs != "" {
-		for _, tok := range identRe.FindAllString(readDirs(strings.Split(*jsDirs, ",")), -1) {
-			jsIdents[tok] = true
-		}
-	}
-
-	sort.Slice(decls, func(i, j int) bool {
-		if decls[i].file != decls[j].file {
-			return decls[i].file < decls[j].file
-		}
-		return decls[i].line < decls[j].line
-	})
-
-	var dead, testOnly []string
-	for _, d := range decls {
-		if prod[d.name] > 1 {
-			continue
-		}
-		if jsIdents[d.name] {
-			continue
-		}
-		line := fmt.Sprintf("%s:%d  %s %s", d.file, d.line, d.kind, d.name)
-		if test[d.name] == 0 {
-			dead = append(dead, line)
-		} else {
-			testOnly = append(testOnly, fmt.Sprintf("%s  (test refs: %d)", line, test[d.name]))
-		}
-	}
-
-	fmt.Printf("== Go: no production reference and no test reference (%d)\n", len(dead))
-	for _, l := range dead {
-		fmt.Println(l)
-	}
-	fmt.Printf("\n== Go: referenced only by tests (%d) — oracles/seams or dead production code\n", len(testOnly))
-	for _, l := range testOnly {
-		fmt.Println(l)
+	s.collectDecls()
+	s.collectRoots()
+	s.collectServices()
+	s.buildGraphs()
+	s.collectUses()
+	s.markIfaceSatisfied()
+	s.markProdLiterals()
+	b := s.classify()
+	failing := s.report(b, readFrontend(strings.Split(*jsDirs, ",")))
+	if failing > 0 {
+		fmt.Fprintf(os.Stderr, "deadscan: %d finding(s) in failing categories (see the failing list in the report above)\n", failing)
+		fmt.Fprintln(os.Stderr, "If any of these are flagged in error, update deadscan, but don't ever add explicit exceptions.")
+		os.Exit(1)
 	}
 }
 
-// readDirs concatenates the text of every .js/.mjs/.svelte/.ts file under dirs.
-func readDirs(dirs []string) string {
-	var sb strings.Builder
-	for _, dir := range dirs {
-		_ = filepath.WalkDir(strings.TrimSpace(dir), func(p string, d fs.DirEntry, err error) error {
-			if err != nil || d.IsDir() || d.Name() == "node_modules" {
-				return nil
-			}
-			if !strings.HasSuffix(p, ".js") && !strings.HasSuffix(p, ".mjs") && !strings.HasSuffix(p, ".svelte") {
-				return nil
-			}
-			f, oerr := os.Open(p)
-			if oerr != nil {
-				return nil
-			}
-			defer f.Close()
-			sc := bufio.NewScanner(f)
-			sc.Buffer(make([]byte, 1<<20), 1<<24)
-			for sc.Scan() {
-				sb.WriteString(sc.Text())
-				sb.WriteByte('\n')
-			}
-			return nil
-		})
+// failingCategories defines what makes the scan exit 1. The categories are:
+//   - Go unreachable: no production or test path to the declaration;
+//   - Go test-only: reached only from _test.go code;
+//   - bound but nothing feeds it: a frontend-called bound method whose state is
+//     written only by test code;
+//   - bound, dead at the boundary: a bound method with no frontend caller and
+//     no test caller.
+//
+// Interface-satisfied declarations are kept and never fail. Frontend calls to
+// names that are not bound are reported but do not fail the scan.
+func failingCategories(b buckets, unfed []string, deadBound []string) int {
+	return len(b.unreached) + len(b.testOnly) + len(unfed) + len(deadBound)
+}
+
+// report prints the report and returns the number of findings in failing
+// categories.
+func (s *scan) report(b buckets, fe []feSite) int {
+	fmt.Printf("== Go summary: %d declarations; live %d; interface-satisfied %d; test-only %d; unreachable %d\n",
+		len(s.decls), b.live, len(b.ifaceKept), len(b.testOnly), len(b.unreached))
+
+	fmt.Printf("\n== Go 1. unreachable: no production or test path (%d)\n", len(b.unreached))
+	for _, f := range b.unreached {
+		fmt.Printf("%s:%d  %s %s\n", f.d.file, f.d.line, f.d.kind, f.d.name)
 	}
-	return sb.String()
+
+	fmt.Printf("\n== Go 1. test-only: reached only from _test.go code, not production; review before deleting (%d)\n", len(b.testOnly))
+	for _, f := range b.testOnly {
+		fmt.Printf("%s:%d  %s %s\n", f.d.file, f.d.line, f.d.kind, f.d.name)
+		for _, c := range f.callers {
+			fmt.Printf("      %s\n", c)
+		}
+		if len(f.callers) == 0 {
+			fmt.Println("      (no direct call from a test function; reached through non-test code)")
+		}
+	}
+
+	fmt.Printf("\n== Go 1. interface-satisfied: kept although no direct caller is needed (%d)\n", len(b.ifaceKept))
+	for _, f := range b.ifaceKept {
+		fmt.Printf("%s:%d  %s %s  satisfies %s\n", f.d.file, f.d.line, f.d.kind, f.d.name, strings.Join(f.ifaces, ", "))
+	}
+
+	writers := s.writerIndex()
+	srcCalled := map[string]bool{}
+	testCalled := map[string]bool{}
+	for _, c := range fe {
+		if c.test {
+			testCalled[c.name] = true
+		} else {
+			srcCalled[c.name] = true
+		}
+	}
+
+	unfed := s.unfedBound(srcCalled, writers)
+	fmt.Printf("\n== Go 1. bound but nothing feeds it: frontend-called, reads state whose only writers are tests (%d)\n", len(unfed))
+	for _, l := range unfed {
+		fmt.Println(l)
+	}
+
+	var noFE, testOnlyBound []string
+	names := make([]string, 0, len(s.bound))
+	for n := range s.bound {
+		names = append(names, n)
+	}
+	sort.Strings(names)
+	for _, n := range names {
+		bm := s.bound[n]
+		if srcCalled[n] {
+			continue
+		}
+		line := fmt.Sprintf("%s:%d  %s", bm.file, bm.line, n)
+		if testCalled[n] || (bm.key != "" && s.testSet[bm.key]) {
+			testOnlyBound = append(testOnlyBound, line+"  (called by tests only)")
+		} else {
+			noFE = append(noFE, line)
+		}
+	}
+	fmt.Printf("\n== Go 2. bound methods with no frontend caller and no test caller: dead at the boundary (%d)\n", len(noFE))
+	for _, l := range noFE {
+		fmt.Println(l)
+	}
+	fmt.Printf("\n== Go 2. bound methods kept only by tests, no frontend caller (%d)\n", len(testOnlyBound))
+	for _, l := range testOnlyBound {
+		fmt.Println(l)
+	}
+
+	var stale []string
+	for _, c := range fe {
+		if c.test {
+			continue
+		}
+		if !s.boundTypes[strings.SplitN(c.name, ".", 2)[0]] {
+			continue // a service outside the module, e.g. the Wails KV store
+		}
+		if _, ok := s.bound[c.name]; !ok {
+			stale = append(stale, fmt.Sprintf("%s:%d  %s", c.file, c.line, c.name))
+		}
+	}
+	fmt.Printf("\n== Go 2. frontend calls to a module service method that is not bound (%d)\n", len(stale))
+	for _, l := range stale {
+		fmt.Println(l)
+	}
+	return failingCategories(b, unfed, noFE)
 }
