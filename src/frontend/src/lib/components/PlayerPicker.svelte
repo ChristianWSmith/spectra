@@ -13,7 +13,8 @@
   // focus to the trigger); clicking outside closes. Rows are real buttons;
   // aria-activedescendant on the combobox points at the highlighted option.
   import { fmtMetric } from '../fmt.js';
-  import { careerRows, onMetricDone } from '../services.js';
+  import { careerRows } from '../services.js';
+  import { metricDoneListener } from '../metricslive.svelte.js';
   import { metricPresentation, metricStateTitle } from '../metricstate.js';
   import * as S from '../strings/index.js'; // chrome copy (strings-audit Check B)
   import Popover from './Popover.svelte';
@@ -60,7 +61,8 @@
   // the honest dash, never a number from the summary row.
   let career = $state(new Map()); // seed name → {def, bySteam}
   let careerReload = $state(0);
-  $effect(() => onMetricDone(() => (careerReload += 1)));
+  const listenMetricDone = metricDoneListener();
+  $effect(() => listenMetricDone(() => (careerReload += 1)));
   $effect(() => {
     players; // refetch when the caller's list changes
     careerReload; // …and when a sweep replaces the stored rows

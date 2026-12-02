@@ -27,7 +27,8 @@
   // passing its own placeholder as before.
   import Popover from './Popover.svelte';
   import { fmt1 } from '../fmt.js';
-  import { careerAdrRows, onMetricDone } from '../services.js';
+  import { careerAdrRows } from '../services.js';
+  import { metricDoneListener } from '../metricslive.svelte.js';
   import * as S from '../strings/index.js'; // chrome copy (strings-audit Check B)
 
   const PLAYER_SEARCH_HINT = 'Search players...';
@@ -100,7 +101,8 @@
   // lands on the same dash instead of a stale number.
   let adrRows = $state(new Map());
   let adrReload = $state(0);
-  $effect(() => onMetricDone(() => (adrReload += 1)));
+  const listenMetricDone = metricDoneListener();
+  $effect(() => listenMetricDone(() => (adrReload += 1)));
   $effect(() => {
     if (kind !== 'player') return;
     items; // refetch when the caller's list changes

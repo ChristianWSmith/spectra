@@ -255,3 +255,84 @@ test('an owned read that settles after its owner ended gets the quiet refusal, n
   assert.equal(calls.length, 1, 'the call had started before the owner ended (cached reads are not cancelled)');
   assert.deepEqual(reported, [], 'the refusal is quiet');
 });
+
+// ---- navigation and onMetricDone after the owner ends -----------------------
+// The owner ending is the frame's teardown. A navigate after it is a quiet no-op (no throw, no
+// banner, no hash change); a live owner navigates as before. onMetricDone is removed with the owner.
+
+test('navigate with a live owner calls the navigate of the frame', () => {
+  const owner = createOwner();
+  const navs = [];
+  const api = createReadApi({ reads: {}, report: () => {}, nav: (h) => navs.push(h), owner });
+  api.navigate('/match/5');
+  api.navigate({ path: '/match/6', query: { sel: 2 } });
+  assert.deepEqual(navs, ['/match/5', '/match/6?sel=2']);
+});
+
+test('navigate after the owner ended does not navigate and does not throw', () => {
+  const owner = createOwner();
+  const navs = [];
+  const reported = [];
+  const api = createReadApi({ reads: {}, report: (e) => reported.push(e), nav: (h) => navs.push(h), owner });
+  owner.end();
+  assert.doesNotThrow(() => api.navigate('/match/7'));
+  assert.doesNotThrow(() => api.navigate({ path: '/match/8' }));
+  assert.deepEqual(navs, [], 'the navigate of the frame is never called');
+  assert.deepEqual(reported, [], 'the refusal is quiet: no banner');
+});
+
+test('onMetricDone with a live owner fires its listener', () => {
+  const owner = createOwner();
+  const listeners = new Set();
+  const reads = { onMetricDone: (cb) => (listeners.add(cb), () => listeners.delete(cb)) };
+  const api = createReadApi({ reads, report: () => {}, owner });
+  let fired = 0;
+  api.onMetricDone(() => fired++);
+  for (const cb of [...listeners]) cb();
+  assert.equal(fired, 1);
+  assert.equal(listeners.size, 1, 'the listener is kept while the owner lives');
+});
+
+test('onMetricDone listener is removed when the owner ends', () => {
+  const owner = createOwner();
+  const listeners = new Set();
+  const reads = { onMetricDone: (cb) => (listeners.add(cb), () => listeners.delete(cb)) };
+  const api = createReadApi({ reads, report: () => {}, owner });
+  api.onMetricDone(() => {});
+  assert.equal(listeners.size, 1);
+  owner.end();
+  assert.equal(listeners.size, 0, 'the service listener is gone once the owner ended');
+});
+
+test('onMetricDone after the owner ended keeps no listener and returns a no-op unsubscribe', () => {
+  const owner = createOwner();
+  const listeners = new Set();
+  let subscribed = 0;
+  const reads = {
+    onMetricDone: (cb) => {
+      subscribed++;
+      listeners.add(cb);
+      return () => listeners.delete(cb);
+    },
+  };
+  const api = createReadApi({ reads, report: () => {}, owner });
+  owner.end();
+  const off = api.onMetricDone(() => {});
+  assert.equal(subscribed, 0, 'no service listener is registered for an ended owner');
+  assert.equal(listeners.size, 0);
+  assert.doesNotThrow(() => off());
+});
+
+test('the returned unsubscribe removes the listener at once, and is safe after the owner ends', () => {
+  const owner = createOwner();
+  const listeners = new Set();
+  const reads = { onMetricDone: (cb) => (listeners.add(cb), () => listeners.delete(cb)) };
+  const api = createReadApi({ reads, report: () => {}, owner });
+  const off = api.onMetricDone(() => {});
+  off();
+  assert.equal(listeners.size, 0, 'removed at once');
+  api.onMetricDone(() => {});
+  off();
+  owner.end();
+  assert.equal(listeners.size, 0, 'a second unsubscribe after the end does nothing');
+});

@@ -1,5 +1,5 @@
 // The key a ComponentFrame provides to the frames nested inside it. Its value is
-//   { reads, nav, depth, context: () => ctx }
+//   { reads, nav, depth, context: () => ctx, onMetricDone }
 // where `context` is a getter (the parent's context changes while it
 // lives) and `depth` counts the frames above this one.
 export const FRAME_KEY = Symbol('spectra.componentFrame');

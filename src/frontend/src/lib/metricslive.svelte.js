@@ -15,17 +15,29 @@
 // reload is a number that only ever grows. Both are read through getters, so
 // reading them inside an effect or a derived value tracks them.
 
+import { getContext } from 'svelte';
 import { subscribeMetricProgress, onMetricDone } from './services.js';
 import { metricProgressFrac, metricProgressStage } from './metricstate.js';
+import { FRAME_KEY } from './componentruntime/frameContext.js';
+
+// metricDoneListener() is the listener a panel subscribes to metric-done with. Call it at the
+// component's top level (it reads the mounting frame's context). A panel inside a component frame
+// gets that frame's owned onMetricDone, which ends with the frame. App code with no frame gets the
+// service listener, which the component's own $effect cleanup ends.
+export function metricDoneListener() {
+  const frame = getContext(FRAME_KEY);
+  return frame && frame.onMetricDone ? frame.onMetricDone : onMetricDone;
+}
 
 // onDone (optional) runs after the reload bump on each metric-done, for a panel
 // that refetches more than its own reads.
 export function liveMetrics({ onDone } = {}) {
   let progress = $state(new Map());
   let reload = $state(0);
+  const listen = metricDoneListener();
   $effect(() => subscribeMetricProgress((snap) => (progress = snap)));
   $effect(() =>
-    onMetricDone(() => {
+    listen(() => {
       reload += 1;
       if (onDone) onDone();
     }),
