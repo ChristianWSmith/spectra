@@ -138,9 +138,15 @@ const matchPickerSrc = readFileSync('src/lib/components/MatchPicker.svelte', 'ut
   .replace("from './Popover.svelte'", "from './popover.js'")
   .replace("from '../strings/index.js'", `from '${fileURL('src/lib/strings/index.js')}'`);
 svelteCompile(matchPickerSrc, 'MatchPicker.svelte', join(dir, 'matchpicker.js'));
+const pendingDotSrc = readFileSync('src/lib/components/PendingDot.svelte', 'utf8').replace(
+  "from '../strings/index.js'",
+  `from '${fileURL('src/lib/strings/index.js')}'`,
+);
+svelteCompile(pendingDotSrc, 'PendingDot.svelte', join(dir, 'pendingdot.js'));
 const playerPickerSrc = readFileSync('src/lib/components/PlayerPicker.svelte', 'utf8')
   .replace("from '../listnav.js'", `from '${fileURL('src/lib/listnav.js')}'`)
   .replace("from './Popover.svelte'", "from './popover.js'")
+  .replace("from './PendingDot.svelte'", "from './pendingdot.js'")
   .replace("from '../fmt.js'", `from '${fileURL('src/lib/fmt.js')}'`)
   .replace("from '../services.js'", `from '${fileURL('src/lib/services.js')}'`)
   .replace("from '../metricstate.js'", `from '${fileURL('src/lib/metricstate.js')}'`)

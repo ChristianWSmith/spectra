@@ -18,6 +18,7 @@
   import { metricPresentation, metricStateTitle } from '../metricstate.js';
   import * as S from '../strings/index.js'; // chrome copy (strings-audit Check B)
   import Popover from './Popover.svelte';
+  import PendingDot from './PendingDot.svelte';
 
   // players: ProfileSummary rows (ProfileService.ListPlayers) — steamId,
   // name, matches, lastSeen (neither a career count nor ADR: the Go DTO
@@ -98,8 +99,9 @@
     return !!e && e.bySteam.size > 0;
   }
   // THE state machine for one half (lib/metricstate.js — design §5):
-  // fresh → the stored value, no fresh row → the dash, a live/behind/
-  // failed state → the state word (which reaches the cell through the
+  // fresh → the stored value, still calculating → the blue pending dot,
+  // no fresh row → the dash, a live/behind/failed state → the state word
+  // (which reaches the cell through the
   // TITLE — never a chip inside a picker row, invariant 9).
   function seedPres(name, p) {
     const e = seedEntry(name);
@@ -115,10 +117,15 @@
     const e = seedEntry(name);
     return fmtMetric(pres.value, e ? e.def.format : '');
   }
+  // A half still calculating (no stored row, a compute running) draws the
+  // blue pending dot in the text's place, not the dash.
+  function seedPending(name, p) {
+    return seedPres(name, p).kind === 'pending';
+  }
   // A single-seed cell's tooltip: fresh → the seed's OWN `doc` (the
   // Formula — the tooltip medium the tiering rule measures wholesale),
   // dash → the no-data copy, a state → its state word (failed carries
-  // the engine's error text).
+  // the engine's error text). A pending dot has no title, as elsewhere.
   function seedTitle(name, p) {
     const pres = seedPres(name, p);
     const e = seedEntry(name);
@@ -126,6 +133,7 @@
       if (e && e.def.doc) return e.def.doc;
       return `${(e && e.def.title) || name}`;
     }
+    if (pres.kind === 'pending') return '';
     if (pres.kind === 'nodata') return 'no data for this player';
     return metricStateTitle(pres.state, (e && states.get(e.def.id) && states.get(e.def.id).error) || '');
   }
@@ -141,9 +149,6 @@
   // shows its number (it carried that tooltip before the conversion),
   // the first non-value half's state word otherwise (invariant 9: never
   // a chip inside a compound cell, never a raw field).
-  function kdaText(p) {
-    return KDA_HALVES.map((n) => seedText(n, p)).join('/');
-  }
   function kdaTitle(p) {
     for (const n of KDA_HALVES) {
       if (seedPres(n, p).kind !== 'value') return seedTitle(n, p);
@@ -299,14 +304,12 @@
                        scoreboard fields behind the row (kills, deaths,
                        adr, roundsPlayed) are identity here and NEVER
                        render — no raw fallback. -->
-                  <span class="muted num pp-kda" title={kdaTitle(p)}>{kdaText(p)}</span>
-                  <span class="num pp-adr" title={seedTitle('match_adr', p)}>{seedText('match_adr', p)}</span>
-                  <span class="muted num pp-rounds" title={seedTitle('match_rounds_played', p)}>{roundsText(p)}</span>
+                  <span class="muted num pp-kda" title={kdaTitle(p)}>{#each KDA_HALVES as n, i}{#if i}/{/if}{#if seedPending(n, p)}<PendingDot />{:else}{seedText(n, p)}{/if}{/each}</span>
+                  <span class="num pp-adr" title={seedTitle('match_adr', p)}>{#if seedPending('match_adr', p)}<PendingDot />{:else}{seedText('match_adr', p)}{/if}</span>
+                  <span class="muted num pp-rounds" title={seedTitle('match_rounds_played', p)}>{#if seedPending('match_rounds_played', p)}<PendingDot />{:else}{roundsText(p)}{/if}</span>
                 {:else}
                   <span class="muted num" title={seedTitle('career_matches', p)}
-                    >{seedPres('career_matches', p).kind === 'value'
-                      ? seedText('career_matches', p) + S.common.playerPickerMatchesSuffix
-                      : DASH}</span
+                    >{#if seedPres('career_matches', p).kind === 'value'}{seedText('career_matches', p) + S.common.playerPickerMatchesSuffix}{:else if seedPending('career_matches', p)}<PendingDot />{:else}{DASH}{/if}</span
                   >
                   {#if careerMatchesPositive(p)}
                     <span class="muted num" title={seedTitle('career_adr', p)}>{seedText('career_adr', p)}{S.common.playerPickerAdrSuffix}</span>

@@ -131,7 +131,7 @@ cells and the two team names are tinted with the colour of the side each team st
 Spectra read the file), **Status**, and the row's actions. Map, W Score, L Score, Rounds, Duration, Size, Imported and
 Status sort by clicking their header; Matchup and the actions do not.
 
-A row that has never finished importing shows dashes wherever no value has ever been computed —
+A row that has never finished importing shows yellow dots wherever no value has ever been computed —
 never a made-up 0.
 
 # Filtering and sorting
@@ -195,9 +195,9 @@ all shown, with no column control. The **Side** filter above the table shows bot
 CT only; under a side, each figure is that side's own, and a player with no rounds on that side is
 hidden. It opens sorted by kills, highest first. Click a header to sort on it. A newly clicked column becomes the
 main sort, and the columns you sorted on before break its ties; clicking the main column again reverses it. The
-list starts sorted by kills, highest first. A dash is a stat with no value for that player. A value that is being
-worked out, or is out of date, shows its last stored number, or a dash when it has none. Only a stat that failed to
-calculate shows a chip, *Failed*; hover over the chip to read the error.
+list starts sorted by kills, highest first. A yellow dot is a stat with no data for that player. A value that is being
+worked out, or is out of date, shows its last stored number; a stat with no stored number yet shows a blue dot while it
+is being worked out, and a yellow dot otherwise. Only a stat that failed to calculate shows a red dot; hover over the dot to read the error.
 A row click opens the replay following that player, and the name cell opens their profile.
 The scoreboard always opens in this one-row-per-player layout. To get a different layout,
 open the scoreboard in the Component builder and edit it. **Restore to default** there brings the shipped layout back.
@@ -349,8 +349,8 @@ id, and a player search box to jump to someone else. Then:
 - **Headline and career cards** — one block of square name/value cards, the same set in the
   same order for every player: Matches played (with its wins sub-line), Win %, ADR with its σ, K/D, HS %,
   KAST %, opening kill tags, trade rate, clutches, clutch win %, average enemies flashed and average
-  utility damage. Each card shows a number, a dash when there is no data for this player, or a
-  state chip while a value is recomputing. The cards wrap outward from the center.
+  utility damage. Each card shows a number, a yellow dot when there is no data for this player, a blue dot while a
+  value with no stored number yet is being recomputed, or a red dot when it failed. The cards wrap outward from the center.
 - **Trend** — any match-scope metric you have (ADR, KAST%, K/D, HS%, …) across the player's
   matches: search the metric picker for the one you want, then click a point to open that match.
 - **Sides** — CT vs T rounds, win rate, ADR, KAST, K/D.
@@ -363,7 +363,7 @@ id, and a player search box to jump to someone else. Then:
     title: 'The metric Builder',
     blocks: `**Metric builder** (sidebar) is where numbers are defined. A **metric** is one number for one subject: a
 player ("this player's trade rate"), a match or a team. Every metric carries its own written formula, and a
-value is never invented: missing data shows as a dash, never as a zero.
+value is never invented: missing data shows as a yellow dot, never as a zero.
 
 The **left column** lists every metric, grouped **Builtins / Custom / Plugins**. Above the list, the search box
 and the **Filters** dropdown sit on one row; the dropdown groups **Origin** and **Type** (the metric's format).
@@ -393,7 +393,7 @@ that says whether it is built-in or a read-only plugin source.
 a table a metric may not read, or a \`metric()\` reference to a metric that does not exist is refused, with the reason,
 and nothing is saved. A \`metric()\` reference to a saved metric is allowed: it makes that metric a dependency, so a
 change to it marks this one behind. The statement must return the columns \`subject_key\`, \`dim\` and \`value\`; any other
-column is kept as extra detail. A NULL \`value\` shows as a dash, never as zero. The binds decide the scope: \`:match_id\`
+column is kept as extra detail. A NULL \`value\` shows as a yellow dot, never as zero. The binds decide the scope: \`:match_id\`
 runs once per ready match, \`:steam_id\` once per player, and \`:match_id\` with \`:round\` once per round. A statement can
 also use **macros**, short names for larger pieces of SQL, which are expanded when the statement is checked. The
 metric language chapter lists the tables, the checks and the macros.
@@ -600,7 +600,7 @@ What a component can use, its \`spectra\` helpers and display pieces, is listed 
 **Display**
 
 - **\`spectra.fmtMetric(value, format)\`**: the text of a stored value, in the metric's format (\`int\`, \`float1\`, \`float2\`, \`percent\`, \`currency\`). A \`percent\` is a 0 to 1 fraction. The \`identity\` format names a player: \`fmtMetric(value, \'identity\', steamId, resolveName)\`.
-- **\`spectra.metricPresentation(state, row, unitHasRows)\`**: maps a read onto what a cell shows, as a value, a no-data dash or a status chip. \`ui.MetricCell\` takes its result.
+- **\`spectra.metricPresentation(state, row, unitHasRows)\`**: maps a read onto what a cell shows, as a value or a dot: blue while a value is being calculated, yellow for no data, red when the calculation failed. \`ui.MetricCell\` takes its result.
 - **\`spectra.dash\`**: the one dash a missing value shows.
 - **\`spectra.ui\`**: the shared display pieces, used as \`<spectra.ui.StatCard …>\`.
 
@@ -610,7 +610,7 @@ What a component can use, its \`spectra\` helpers and display pieces, is listed 
 | \`ui.EmptyNote\` | A muted note for an empty state | children |
 | \`ui.EmptyTableRow\` | The one row a table shows when it has nothing to list | \`colspan\`, \`empty\`, \`text\`, \`chip\` |
 | \`ui.LoadBox\` | The loading shell: holds its height while a load runs, and shows a spinner over the content | \`busy\`, \`name\`, \`key\`, \`tag\`, \`class\`, children |
-| \`ui.MetricCell\` | A metric's cell | \`pres\`, \`format\`, \`chip\`, \`words\` |
+| \`ui.MetricCell\` | A metric's cell | \`pres\`, \`format\` |
 | \`ui.MetricTd\` | A numeric table cell for one stored value | \`pres\`, \`format\`, \`chip\`, \`words\`, \`title\` |
 | \`ui.RetryButton\` | The button beside a failed read, to load it again | \`onretry\`, \`label\` |
 | \`ui.SortTh\` | A sortable table header cell (the view keeps its sort state) | \`label\`, \`cls\`, \`title\`, \`active\`, \`desc\`, \`ariaSort\`, \`onclick\` |

@@ -57,7 +57,7 @@ export const SPECTRA_HELPERS = [
   call('activateOnKey', 'fn, { enterOnly }', 'Makes a clickable row work from the keyboard: Enter, and Space unless enterOnly is set.'),
   call('isHuman', 'row', 'True unless the roster row is a bot.'),
   call('listedPlayers', 'rows', 'The roster rows with the bots taken out, in order.'),
-  call('metricPresentation', 'state, row, unitHasRows', 'Maps a read onto what a cell shows: a value, a no-data dash or a status chip.'),
+  call('metricPresentation', 'state, row, unitHasRows', 'Maps a read onto what a cell shows: a value, or a dot. The dot is blue while a value is being calculated, yellow when there is no data, and red when the calculation failed.'),
   call('fmtMetric', 'value, format, key?, resolveName?', "The text of a stored value in a format: int, float1, float2, percent, currency. A percent is a 0 to 1 fraction, shown as 0 to 100%. identity names a player: key is their steam id, and resolveName(key) gives the name (the dash when unresolved). Any other format name shows an integer, or two decimals."),
   value('dash', 'string', 'The one dash a missing value shows.'),
   call('openMatch', 'matchId', 'Opens a match\'s view.'),
