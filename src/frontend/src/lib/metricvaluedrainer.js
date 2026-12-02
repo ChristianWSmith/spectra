@@ -12,8 +12,9 @@
 //   series  "series:<steamID>"             per subject, chunked by BATCH_CHUNK
 //   player  "player:<steamID>"             batched: one call per pass, all steam ids
 //   state   "state:<match|player>:<id>"    batched: one call per pass, all units
-//   record  "record:<matchID>:<read>:<args>" one call per scope; the read carries its
-//                                          own fetch closure and names no metric ids
+//   record  "record:<unit>:<read>:<args>"   one call per scope; the unit is match:<id>,
+//                                          player:<steamID> or library; the read carries
+//                                          its own fetch closure and names no metric ids
 //   sql     "sql:<bound sql text>"         one call per scope; the read carries its own
 //                                          fetch closure and names no metric ids
 // Reads of the same scope in one pass share one backend call per chunk. A
@@ -392,6 +393,12 @@ export function createMetricValueDrainer(fetchers, { signal } = {}) {
     return p;
   }
 
+  // The record kind's scope is "record:<unit>:<read>:<args>". A unit names what the
+  // whole-record read is about; args is JSON-keyed, so the same unit, read and args share.
+  function readRecordIn(unit, read, args, fetch, owner = LIVE_OWNER) {
+    return makeRead('record', { fetch }, [], owner, `record:${unit}:${read}:${JSON.stringify(args ?? {})}`);
+  }
+
   return {
     read: (matchID, metricIDs, owner = LIVE_OWNER) => makeRead('match', matchID, metricIDs, owner, `match:${matchID}`),
     readPlayer: (steamID, metricIDs, owner = LIVE_OWNER) =>
@@ -413,7 +420,11 @@ export function createMetricValueDrainer(fetchers, { signal } = {}) {
     // args the non-id arguments (JSON-keyed into the scope), and fetch the one
     // backend call. Reads with the same match, read and args share one call.
     readRecord: (matchID, read, args, fetch, owner = LIVE_OWNER) =>
-      makeRead('record', { fetch }, [], owner, `record:match:${matchID}:${read}:${JSON.stringify(args ?? {})}`),
+      readRecordIn(`match:${matchID}`, read, args, fetch, owner),
+    // readRecordIn is readRecord for any record unit: "match:<id>", "player:<steamID>"
+    // or "library". The unit is the scope's subject; it never collides with the
+    // per-subject kinds, because every record scope starts with "record:".
+    readRecordIn,
     // readSQL is one bound SQL text read (a component query). sql is the text
     // after bind substitution, so two reads of the same bound text share one call
     // and different binds never do. fetch is the one backend call.
