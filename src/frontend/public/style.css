@@ -1470,6 +1470,12 @@ mark {
   pointer-events: none;
   min-height: 3.2em;
 }
+/* Profiles list: skeleton rows keep the player table's shape while the list is in flight. */
+.pf-skel-row {
+  display: flex;
+  align-items: center;
+  min-height: 2.4em;
+}
 .bld-skel-row,
 .cb-skel-row,
 .rb-skel-row {
