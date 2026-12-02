@@ -70,7 +70,7 @@ export const SPECTRA_HELPERS = [
   call('report', 'error',"Shows a failure in the component's frame banner, which the reader can dismiss. Use it for a failed load the component has no banner of its own for."),
   call('fmtDate', 'd', 'A timestamp as a local date and time, or the dash when the match was never extracted.'),
   call('fmtDuration', 'seconds', 'A span in seconds, as a readable duration (1h02m03s over an hour), or the dash when it is unknown.'),
-  value('ui', 'object', 'The shared display pieces: spectra.ui.ErrorBanner, EmptyNote, EmptyTableRow, LoadBox, MetricCell, MetricTd, PendingDot, RetryButton, SortTh, WinnerCell, StatCard and StatusChip.'),
+  value('ui', 'object', 'The shared display pieces: spectra.ui.ErrorBanner, EmptyNote, EmptyTableRow, LoadBox, MetricCell, MetricTd, PendingDot, RetryButton, Slot, SortTh, WinnerCell, StatCard and StatusChip.'),
   value('Child', 'component', 'Mounts another named component inside this one: <spectra.Child name="…" props={…} />.'),
 ];
 
@@ -84,6 +84,7 @@ export const UI_PIECES = [
   { name: 'WinnerCell', detail: 'spectra.ui.WinnerCell', doc: "A round's winning team, as a chip (team colour). Props: name, team, winner, title." },
   { name: 'StatCard', detail: 'spectra.ui.StatCard', doc: 'A labelled figure, with an optional sub-line. Props: label, labelTitle, value, sub, title, cls, subCls, badge, onclick (a card that is clicked becomes a button); slots subSlot and valueSlot.' },
   { name: 'PendingDot', detail: 'spectra.ui.PendingDot', doc: 'The pending marker: a read still in flight, a 6 px dot in the CT colour. Inline in text by default; box fills a box it is given and centres the dot in it. Props: box.' },
+  { name: 'Slot', detail: 'spectra.ui.Slot', doc: 'One value from one read, the same at every site: the pending dot while it is in flight, the value when fresh, the dash for no data or behind, the error text when it failed, and nothing once its owner has gone. Props: read (a spectra.metric read, a progressive slot, or undefined until it arrives), format (applied to the value), fallback (the text for no data), failed (the error text, in place of the read\'s own), box (the pending dot in its box form).' },
   { name: 'MetricTd', detail: 'spectra.ui.MetricTd', doc: 'A numeric table cell (td) for one stored value. Props: pres (from metricPresentation), format, chip, words, title, cls (a class for the cell, such as a best-in-column mark).' },
   { name: 'SortTh', detail: 'spectra.ui.SortTh', doc: 'A sortable table header cell. Props: label, cls, title, active, desc, ariaSort (the header\'s aria-sort state), onclick. The view keeps its own sort state.' },
   { name: 'StatusChip', detail: 'spectra.ui.StatusChip', doc: 'A status chip, with optional progress. Props: status, progress, stage, block, detail, title.' },

@@ -31,6 +31,7 @@ export { default as StatusChip } from './components/StatusChip.svelte';
 export { default as LoadBox } from './components/LoadBox.svelte';
 export { default as MetricCell } from './components/MetricCell.svelte';
 export { default as PendingDot } from './components/PendingDot.svelte';
+export { default as Slot } from './components/Slot.svelte';
 export { default as WinnerCell } from './components/WinnerCell.svelte';
 export { default as RetryButton } from './components/RetryButton.svelte';
 export { default as SortTh } from './components/SortTh.svelte';
