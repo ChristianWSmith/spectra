@@ -31,8 +31,32 @@ const tick = () => new Promise((r) => setImmediate(r));
 const unusedPlayer = () => Promise.reject(new Error('unexpected player read'));
 const createDrainer = (match, opts) => createMetricValueDrainer({ match, player: unusedPlayer }, opts);
 
-// A player fetcher: one entry per requested id, like the match fetcher.
-const playerOk = (steamID, ids) => Promise.resolve(ids.map((id) => ok(id, [{ metricId: id, subjectKey: steamID, value: id }])));
+// A batched fetch (player or state) that records each call's first argument
+// (the steam ids or the units) and its metric ids, and returns a deferred.
+function recordingBatch() {
+  const calls = [];
+  const fetch = (arg, metricIDs) => {
+    let resolve, reject;
+    const p = new Promise((res, rej) => {
+      resolve = res;
+      reject = rej;
+    });
+    calls.push({ arg, metricIDs, resolve, reject });
+    return p;
+  };
+  return { fetch, calls };
+}
+
+// One player batch entry per (steam id, metric id).
+const pairOk = (steamId, metricId) => ({
+  steamId,
+  metricId,
+  values: [{ metricId, subjectKey: steamId, value: metricId }],
+  error: '',
+});
+const pairFailed = (steamId, metricId, error) => ({ steamId, metricId, values: [], error });
+// Every pair of a recorded player call, all ok.
+const pairsOf = (call) => call.arg.flatMap((s) => call.metricIDs.map((id) => pairOk(s, id)));
 
 test('N reads queued in one tick make ONE backend call per match', async () => {
   const calls = [];
@@ -308,30 +332,49 @@ test('an AbortSignal stops the drainer the same way', async () => {
   assert.equal(drainer.stopped(), true);
 });
 
-// Both kinds at once: each kind has its own recording fetcher.
+// Both kinds at once: match has its own recording fetcher, player a batch one.
+// The kinds this file does not drive refuse any call.
 function twoKinds() {
   const match = recordingFetch();
-  const player = recordingFetch();
-  const drainer = createMetricValueDrainer({ match: match.fetchBatch, player: player.fetchBatch });
+  const player = recordingBatch();
+  const drainer = createMetricValueDrainer({
+    match: match.fetchBatch,
+    player: player.fetch,
+    round: unusedPlayer,
+    series: unusedPlayer,
+    state: unusedPlayer,
+  });
   return { match: match.calls, player: player.calls, drainer };
 }
 
-test('player reads queued in one tick make ONE backend call per steam id', async () => {
+test('player reads queued in one tick make ONE batch call for every steam id', async () => {
   const { player, drainer } = twoKinds();
   const reads = [drainer.readPlayer('A', [1]), drainer.readPlayer('A', [2, 1]), drainer.readPlayer('B', [1])];
   await tick();
-  // B is the newest scope, so it is issued first; A's chunk is held back until B's reads are served.
-  assert.deepEqual(player.map((c) => [c.matchID, c.metricIDs]), [['B', [1]]], 'newest scope first');
-  player[0].resolve([ok(1, [{ metricId: 1, subjectKey: 'B', value: 1 }])]);
-  await tick();
-  assert.deepEqual(
-    player.slice(1).map((c) => [c.matchID, c.metricIDs]),
-    [['A', [1, 2]]],
-    'one call for steam id A, with the union of its ids',
-  );
-  player[1].resolve(player[1].metricIDs.map((id) => ok(id)));
+  assert.equal(player.length, 1, 'one batch call for the pass');
+  assert.deepEqual([...player[0].arg].sort(), ['A', 'B'], 'the steam ids of the pass');
+  assert.deepEqual([...player[0].metricIDs].sort(), [1, 2], 'the union of the metric ids, each once');
+  player[0].resolve(pairsOf(player[0]));
   const results = await Promise.all(reads);
   assert.deepEqual(results[1].map((r) => r.metricId), [2, 1], 'each caller gets its own ids in its order');
+  assert.deepEqual(results[2].map((r) => r.metricId), [1]);
+  drainer.stop();
+});
+
+test('player reads over more metric ids than BATCH_CHUNK are chunked; each chunk is one batch call', async () => {
+  const { player, drainer } = twoKinds();
+  const ids = Array.from({ length: BATCH_CHUNK + 2 }, (_, i) => i + 1);
+  const reads = [drainer.readPlayer('A', ids), drainer.readPlayer('B', [1])];
+  await tick();
+  assert.equal(player.length, 1, 'chunk 1 of the pass');
+  assert.equal(player[0].metricIDs.length, BATCH_CHUNK);
+  player[0].resolve(pairsOf(player[0]));
+  await tick();
+  assert.equal(player.length, 2, 'chunk 2 of the pass');
+  assert.deepEqual([...player[1].arg].sort(), ['A'], 'chunk 2 names only steam id A, the one still waiting');
+  player[1].resolve(pairsOf(player[1]));
+  const [a] = await Promise.all(reads);
+  assert.deepEqual(a.map((r) => r.metricId), ids);
   drainer.stop();
 });
 
@@ -347,7 +390,7 @@ test('a player read preempts an older match read (newest-wins across kinds)', as
   assert.equal(player.length, 1, 'the player read is issued next');
   assert.deepEqual(player[0].metricIDs, [5]);
   assert.equal(match.length, 1, 'match chunk 2 is held back');
-  player[0].resolve([ok(5)]);
+  player[0].resolve([pairOk('X', 5)]);
   assert.deepEqual((await p).map((r) => r.metricId), [5]);
   await tick();
   assert.equal(match.length, 2, 'match chunk 2 resumes after the player read');
@@ -365,7 +408,7 @@ test('a match read preempts an older player read (newest-wins across kinds)', as
   await tick();
   assert.equal(player.length, 1, 'player chunk 1 in flight');
   const m = drainer.read(7, [1]); // the newest request
-  player[0].resolve(player[0].metricIDs.map((id) => ok(id)));
+  player[0].resolve(pairsOf(player[0]));
   await tick();
   assert.equal(match.length, 1, 'the match read is issued next');
   assert.equal(match[0].matchID, 7);
@@ -374,7 +417,7 @@ test('a match read preempts an older player read (newest-wins across kinds)', as
   assert.deepEqual((await m).map((r) => r.metricId), [1]);
   await tick();
   assert.equal(player.length, 2, 'player chunk 2 resumes after the match read');
-  player[1].resolve(player[1].metricIDs.map((id) => ok(id)));
+  player[1].resolve(pairsOf(player[1]));
   assert.deepEqual((await p).map((r) => r.metricId), ids);
   drainer.stop();
 });
@@ -396,31 +439,44 @@ test('settle-once holds for mixed kinds: a stop() with both kinds in flight reje
   assert.equal(player.length + match.length, 1, 'one scope is in flight; the others wait');
   drainer.stop();
   // Both in-flight batches return after stop(): neither may settle a caller again.
-  for (const call of [...match, ...player]) call.resolve(call.metricIDs.map((id) => ok(id)));
+  for (const call of match) call.resolve(call.metricIDs.map((id) => ok(id)));
+  for (const call of player) call.resolve(pairsOf(call));
   await Promise.all([a, b, c]);
   await tick();
   assert.deepEqual([...counts.values()], [1, 1, 1], 'each caller settled exactly once');
   await assert.rejects(drainer.readPlayer('X', [1]), { message: STOPPED_MESSAGE });
 });
 
-test('a player batch that fails rejects only its own steam id; a match read in the same pass completes', async () => {
+test('a failing player batch rejects every player read of that pass; a match read in the same pass completes, and the next pass works', async () => {
+  // The player batch is one call for the pass, so a whole-call failure hits every steam id in it.
+  let fail = true;
   const drainer = createMetricValueDrainer({
     match: (matchID, ids) => Promise.resolve(ids.map((id) => ok(id))),
-    player: (steamID, ids) => (steamID === 'bad' ? Promise.reject(new Error('player ipc down')) : playerOk(steamID, ids)),
+    player: (steamIDs, ids) =>
+      fail ? Promise.reject(new Error('player ipc down')) : Promise.resolve(steamIDs.flatMap((s) => ids.map((id) => pairOk(s, id)))),
+    round: unusedPlayer,
+    series: unusedPlayer,
+    state: unusedPlayer,
   });
   const bad = drainer.readPlayer('bad', [1]);
   const good = drainer.readPlayer('good', [2]);
   const m = drainer.read(3, [3]);
   await assert.rejects(bad, /player ipc down/);
-  assert.deepEqual((await good).map((r) => r.metricId), [2]);
+  await assert.rejects(good, /player ipc down/);
   assert.deepEqual((await m).map((r) => r.metricId), [3]);
+  fail = false;
+  assert.deepEqual((await drainer.readPlayer('good', [2])).map((r) => r.metricId), [2]);
   drainer.stop();
 });
 
-test('a per-id error from a player batch rejects only the callers that asked for that id', async () => {
+test('a per-pair error from a player batch rejects only the callers that asked for that metric', async () => {
   const drainer = createMetricValueDrainer({
     match: unusedPlayer,
-    player: (steamID, ids) => Promise.resolve(ids.map((id) => (id === 2 ? failed(2, 'career compute failed') : ok(id)))),
+    player: (steamIDs, ids) =>
+      Promise.resolve(steamIDs.flatMap((s) => ids.map((id) => (id === 2 ? pairFailed(s, 2, 'career compute failed') : pairOk(s, id))))),
+    round: unusedPlayer,
+    series: unusedPlayer,
+    state: unusedPlayer,
   });
   const good = drainer.readPlayer('A', [1]);
   const bad = drainer.readPlayer('A', [2]);
@@ -506,3 +562,186 @@ test('a preempted request whose owner ends is dropped from the queue and never r
   drainer.stop();
 });
 
+
+// State reads: one batch call per pass, whatever the number of units.
+const stateOnly = (state) =>
+  createMetricValueDrainer({
+    match: unusedPlayer,
+    player: unusedPlayer,
+    round: unusedPlayer,
+    series: unusedPlayer,
+    state,
+  });
+
+test('state requests in one pass make ONE state batch call', async () => {
+  const state = recordingBatch();
+  const drainer = stateOnly(state.fetch);
+  const reads = [drainer.readState('match', 3), drainer.readState('match', 3), drainer.readState('player', '76561198000000001')];
+  await tick();
+  assert.equal(state.calls.length, 1, 'one state call for the pass');
+  assert.deepEqual(
+    state.calls[0].arg,
+    [
+      { scope: 'match', id: '3' },
+      { scope: 'player', id: '76561198000000001' },
+    ],
+    'each unit once, in request order',
+  );
+  state.calls[0].resolve([
+    { scope: 'match', id: '3', states: [{ metricId: 1, state: 'fresh' }] },
+    { scope: 'player', id: '76561198000000001', states: [{ metricId: 2, state: 'behind' }] },
+  ]);
+  const [a, b, c] = await Promise.all(reads);
+  assert.deepEqual(a, [{ metricId: 1, state: 'fresh' }]);
+  assert.deepEqual(b, a, 'two reads of one unit get its states');
+  assert.deepEqual(c, [{ metricId: 2, state: 'behind' }]);
+  drainer.stop();
+});
+
+test('a malformed state unit is refused before it is queued; only its own caller fails', async () => {
+  const state = recordingBatch();
+  const drainer = stateOnly(state.fetch);
+  const bad = drainer.readState('round', 3);
+  const empty = drainer.readState('match', '');
+  const good = drainer.readState('match', 4);
+  await assert.rejects(bad, /no metric state for unit round/);
+  await assert.rejects(empty, /no metric state for unit match/);
+  await tick();
+  assert.equal(state.calls.length, 1, 'the valid unit still gets its batch');
+  assert.deepEqual(state.calls[0].arg.map((u) => `${u.scope}:${u.id}`), ['match:4'], 'no malformed unit reaches the batch');
+  state.calls[0].resolve([{ scope: 'match', id: '4', states: [] }]);
+  assert.deepEqual(await good, []);
+  drainer.stop();
+});
+
+test('a state batch the backend fails rejects every state caller of that pass; the next pass works', async () => {
+  const state = recordingBatch();
+  const drainer = stateOnly(state.fetch);
+  const a = drainer.readState('match', 3);
+  const b = drainer.readState('match', 99); // an unknown unit: the backend fails the whole batch
+  await tick();
+  state.calls[0].reject(new Error('unknown match 99'));
+  await assert.rejects(a, /unknown match 99/);
+  await assert.rejects(b, /unknown match 99/);
+  const again = drainer.readState('match', 3);
+  await tick();
+  state.calls[1].resolve([{ scope: 'match', id: '3', states: [{ metricId: 1, state: 'fresh' }] }]);
+  assert.deepEqual(await again, [{ metricId: 1, state: 'fresh' }]);
+  drainer.stop();
+});
+
+test('a newer state read preempts an older match read (newest-wins across kinds)', async () => {
+  const match = recordingFetch();
+  const state = recordingBatch();
+  const drainer = createMetricValueDrainer({
+    match: match.fetchBatch,
+    player: unusedPlayer,
+    round: unusedPlayer,
+    series: unusedPlayer,
+    state: state.fetch,
+  });
+  const ids = Array.from({ length: BATCH_CHUNK + 2 }, (_, i) => i + 1); // 2 chunks
+  const m = drainer.read(3, ids);
+  await tick();
+  assert.equal(match.calls.length, 1, 'match chunk 1 in flight');
+  const s = drainer.readState('player', 'X'); // the newest request
+  match.calls[0].resolve(match.calls[0].metricIDs.map((id) => ok(id)));
+  await tick();
+  assert.equal(state.calls.length, 1, 'the state read is issued next');
+  assert.equal(match.calls.length, 1, 'match chunk 2 is held back');
+  state.calls[0].resolve([{ scope: 'player', id: 'X', states: [] }]);
+  assert.deepEqual(await s, []);
+  await tick();
+  assert.equal(match.calls.length, 2, 'match chunk 2 resumes after the state read');
+  match.calls[1].resolve(match.calls[1].metricIDs.map((id) => ok(id)));
+  assert.deepEqual((await m).map((r) => r.metricId), ids);
+  drainer.stop();
+});
+
+test('a queued state read whose only owner ends is dropped: no state call, OwnerGoneError', async () => {
+  const state = recordingBatch();
+  const drainer = stateOnly(state.fetch);
+  const owner = createOwner();
+  const p = drainer.readState('match', 3, owner);
+  owner.end();
+  await assert.rejects(p, (e) => e instanceof OwnerGoneError);
+  await tick();
+  assert.equal(state.calls.length, 0, 'no backend call for the dropped read');
+  drainer.stop();
+});
+
+// Round reads: one per-round call per pass, owner-dropped like the others.
+const roundOnly = (round) =>
+  createMetricValueDrainer({
+    match: unusedPlayer,
+    player: unusedPlayer,
+    round,
+    series: unusedPlayer,
+    state: unusedPlayer,
+  });
+
+test('round reads: one call per round per pass, each for its own round', async () => {
+  const round = recordingFetch();
+  const drainer = roundOnly(round.fetchBatch);
+  const reads = [drainer.readRound(3, 1, [7]), drainer.readRound(3, 1, [8]), drainer.readRound(3, 2, [7])];
+  await tick();
+  // Round 2 is the newest read, so it is issued first; round 1 waits for it (newest-wins).
+  assert.equal(round.calls.length, 1, 'the newest round first');
+  assert.equal(round.calls[0].matchID.round, 2);
+  round.calls[0].resolve(round.calls[0].metricIDs.map((id) => ok(id)));
+  await tick();
+  assert.equal(round.calls.length, 2, 'one call per round');
+  assert.equal(round.calls[1].matchID.round, 1);
+  assert.deepEqual([...round.calls[1].metricIDs].sort(), [7, 8], 'round 1: the union of its ids');
+  round.calls[1].resolve(round.calls[1].metricIDs.map((id) => ok(id)));
+  const [a, b, c] = await Promise.all(reads);
+  assert.deepEqual(a.map((r) => r.metricId), [7]);
+  assert.deepEqual(b.map((r) => r.metricId), [8]);
+  assert.deepEqual(c.map((r) => r.metricId), [7]);
+  drainer.stop();
+});
+
+test('a round read is owner-dropped when its owner dies, queued or in flight', async () => {
+  const round = recordingFetch();
+  const drainer = roundOnly(round.fetchBatch);
+  const queued = createOwner();
+  const q = drainer.readRound(3, 1, [7], queued);
+  queued.end();
+  await assert.rejects(q, (e) => e instanceof OwnerGoneError);
+  await tick();
+  assert.equal(round.calls.length, 0, 'a queued round read of a dead owner makes no call');
+
+  const inflight = createOwner();
+  const p = drainer.readRound(3, 2, [7], inflight);
+  await waitFor(() => round.calls.length === 1);
+  inflight.end();
+  await assert.rejects(p, (e) => e instanceof OwnerGoneError);
+  round.calls[0].resolve([ok(7)]); // the chunk is not aborted: its result is simply not delivered
+  // The drainer keeps serving live round reads.
+  const live = drainer.readRound(3, 3, [9]);
+  await waitFor(() => round.calls.length === 2);
+  round.calls[1].resolve([ok(9)]);
+  assert.deepEqual((await live).map((r) => r.metricId), [9]);
+  drainer.stop();
+});
+
+// Series reads: one call per steam id per pass, with the union of its ids.
+test('series reads for one steam id in one pass make ONE call with the union of their ids', async () => {
+  const series = recordingFetch();
+  const drainer = createMetricValueDrainer({
+    match: unusedPlayer,
+    player: unusedPlayer,
+    round: unusedPlayer,
+    series: series.fetchBatch,
+    state: unusedPlayer,
+  });
+  const reads = [drainer.readSeries('A', [1]), drainer.readSeries('A', [2, 1])];
+  await tick();
+  assert.equal(series.calls.length, 1, 'one call for steam id A');
+  assert.equal(series.calls[0].matchID, 'A');
+  assert.deepEqual([...series.calls[0].metricIDs].sort(), [1, 2]);
+  series.calls[0].resolve(series.calls[0].metricIDs.map((id) => ok(id, [{ metricId: id, matchId: 9, value: id }])));
+  const [, b] = await Promise.all(reads);
+  assert.deepEqual(b.map((p) => p.metricId), [2, 1], 'each caller gets its own points, in its id order');
+  drainer.stop();
+});

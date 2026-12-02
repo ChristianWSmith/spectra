@@ -9,6 +9,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import { createReadApi, metricsByMatch } from './componentruntime/readapi.js';
+import { createOwner, isOwnerGone } from './componentruntime/owner.js';
 import * as S from './strings/index.js';
 
 const DEFS = [
@@ -454,4 +455,29 @@ test('saveText and saveCanvasPNG call the wired writes, and refuse when none is 
   const bare = createReadApi({ reads: {}, report: () => {} });
   await assert.rejects(bare.saveText('a.csv', 'text/csv', ''), /cannot change stored data/);
   await assert.rejects(bare.saveCanvasPNG({}, 'h.png'), /cannot change stored data/);
+});
+
+test('a state read shared with a live owner survives the first owner ending: the sharer reads again under its own owner', async () => {
+  const { reads, calls } = countingReads();
+  const first = createOwner();
+  const second = createOwner();
+  let dropFirst = null;
+  reads.getMetricStates = () => {
+    calls.getMetricStates = (calls.getMetricStates || 0) + 1;
+    if (calls.getMetricStates === 1) return new Promise((_, reject) => (dropFirst = reject));
+    return Promise.resolve([{ metricId: 1, state: 'fresh' }]);
+  };
+  const apiA = createReadApi({ reads, report: () => {}, owner: first });
+  const apiB = createReadApi({ reads, report: () => {}, owner: second });
+  const a = apiA.metric('match_adr', { match_id: 5 });
+  const b = apiB.metric('match_adr', { match_id: 5 }); // shares the first owner's state read
+  for (let i = 0; i < 10; i++) await new Promise((r) => setImmediate(r)); // both reads reach the state read
+  assert.equal(calls.getMetricStates, 1, 'the second read shares the first state read');
+  first.end();
+  // The drainer drops the shared read once its only owner is gone.
+  dropFirst(Object.assign(new Error('gone'), { name: 'OwnerGoneError' }));
+  await assert.rejects(a, (e) => isOwnerGone(e));
+  const rb = await b;
+  assert.equal(calls.getMetricStates, 2, 'the live sharer read again under its own owner');
+  assert.equal(rb.state, 'no-data');
 });

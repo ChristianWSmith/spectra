@@ -824,8 +824,12 @@ test('value reads are cachedRead; GetMetricComputeState is deliberately not cach
   assert.equal(p1, p2, 'the career-bucket read is a cache hit');
   await p1;
   assert.equal(bindings.callCount('GetMetricValuesForPlayer'), 1);
+  bindings.handlers.GetMetricValuesForPlayerBatch = (steamIDs, ids) =>
+    steamIDs.flatMap((steamId) => ids.map((metricId) => ({ steamId, metricId, values: [], error: '' })));
   await services.getMetricValuesForPlayer('76561198000000001', ids);
-  assert.equal(bindings.callCount('GetMetricValuesForPlayer'), 2, 'steamID is part of the key');
+  assert.equal(bindings.callCount('GetMetricValuesForPlayer'), 1, 'the career read is not batched');
+  assert.equal(bindings.callCount('GetMetricValuesForPlayerBatch'), 1, 'a named steam id reads through the batch');
+  delete bindings.handlers.GetMetricValuesForPlayerBatch;
 
   // The roster label read is cachedRead like every other single-match read.
   const r1 = services.getPlayerRefs(3);
@@ -893,22 +897,24 @@ test('player reads batch per steam id through the drainer; career and empty-set 
   bindings.resetCalls();
   bindings.handlers.GetMetricValuesForPlayer = (steamID, ids) =>
     ids.map((metricId) => ({ metricId, subjectKey: steamID, dim: '', value: metricId, valueKey: '' }));
+  bindings.handlers.GetMetricValuesForPlayerBatch = (steamIDs, ids) =>
+    steamIDs.flatMap((steamId) =>
+      ids.map((metricId) => ({
+        steamId,
+        metricId,
+        values: [{ metricId, subjectKey: steamId, dim: '', value: metricId, valueKey: '' }],
+        error: '',
+      })),
+    );
   try {
     const a = services.getMetricValuesForPlayer('76561198000000001', [1]);
     const b = services.getMetricValuesForPlayer('76561198000000001', [2]);
     const c = services.getMetricValuesForPlayer('76561198000000002', [1]);
     const [ra, rb] = await Promise.all([a, b, c]);
-    const playerCalls = bindings.calls
-      .filter((x) => x.method === 'GetMetricValuesForPlayer')
-      .map((x) => [x.args[0], x.args[1]])
-      .sort((x, y) => (x[0] < y[0] ? -1 : 1));
     assert.deepEqual(
-      playerCalls,
-      [
-        ['76561198000000001', [1, 2]],
-        ['76561198000000002', [1]],
-      ],
-      'one backend call per steam id, with the union of its ids',
+      bindings.calls.filter((x) => x.method === 'GetMetricValuesForPlayerBatch').map((x) => [x.args[0], x.args[1]]),
+      [[['76561198000000001', '76561198000000002'], [1, 2]]],
+      'ONE batch call for the pass: every steam id, with the union of the metric ids',
     );
     assert.deepEqual(ra.map((r) => r.metricId), [1], 'each caller gets its own metric ids');
     assert.deepEqual(rb.map((r) => r.metricId), [2]);
@@ -935,6 +941,7 @@ test('player reads batch per steam id through the drainer; career and empty-set 
     );
   } finally {
     delete bindings.handlers.GetMetricValuesForPlayer;
+    delete bindings.handlers.GetMetricValuesForPlayerBatch;
   }
 });
 
@@ -976,8 +983,49 @@ test('a drainer read shared by a live owner survives its dead owner; an owner-on
 // Shutdown: closing the window stops the match value drainer, so reads after
 // close fail fast instead of waiting on a backend that is going away. Last in
 // the file: the stop is permanent for this process.
+// Round, series and state reads go through the drainer: the reads of one pass
+// share one backend call each, and a round read of a dead owner makes no call.
+test('round, series and state reads route through the drainer: one call per pass, owner-dropped', async () => {
+  services.invalidate();
+  bindings.resetCalls();
+  bindings.handlers.GetMetricStatesBatch = (units) =>
+    units.map((u) => ({ scope: u.scope, id: u.id, states: [{ metricId: 1, state: 'fresh' }] }));
+  try {
+    const r1 = services.getMetricValuesForRound(3, 1, [7]);
+    const r2 = services.getMetricValuesForRound(3, 1, [8]);
+    const s1 = services.getMetricStates('match', 3);
+    const s2 = services.getMetricStates('match', 3);
+    const sr = services.getMetricSeries('76561198000000001', [7]);
+    await Promise.all([r1, r2, s1, s2, sr]);
+    assert.equal(bindings.callCount('GetMetricValuesForRound'), 1, 'one round call for the pass, with the union of the ids');
+    assert.deepEqual(
+      bindings.calls.find((x) => x.method === 'GetMetricValuesForRound').args.slice(0, 2),
+      [3, 1],
+    );
+    assert.deepEqual(
+      bindings.calls.find((x) => x.method === 'GetMetricStatesBatch').args[0],
+      [{ scope: 'match', id: '3' }],
+      'one state unit for the pass, named once',
+    );
+    assert.equal(bindings.callCount('GetMetricStatesBatch'), 1);
+    assert.equal(bindings.callCount('GetMetricSeries'), 1);
+    assert.deepEqual(await s1, [{ metricId: 1, state: 'fresh' }]);
+
+    bindings.resetCalls();
+    const owner = createOwner();
+    const dead = services.getMetricValuesForRound(3, 2, [7], owner);
+    owner.end();
+    await assert.rejects(dead, (e) => e instanceof OwnerGoneError);
+    await Promise.resolve();
+    assert.equal(bindings.callCount('GetMetricValuesForRound'), 0, 'a dropped round read makes no backend call');
+  } finally {
+    delete bindings.handlers.GetMetricStatesBatch;
+  }
+});
+
 test('closing the window (common:WindowClosing) stops the value drainer', async () => {
   assert.ok(listenerCount('common:WindowClosing') >= 1, 'the close event has a listener');
   fire('common:WindowClosing', null);
   await assert.rejects(services.getMetricValuesForMatch(9, [1]), /stopped/);
 });
+

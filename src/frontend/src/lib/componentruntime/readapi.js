@@ -53,7 +53,8 @@ import { LIVE_OWNER, OwnerGoneError, isOwnerGone } from './owner.js';
  *   getMetricValuesForMatch: (matchId: number, ids: number[], owner?: object) => Promise<any[]>,
  *   getMetricValuesForPlayer: (steamId: string, ids: number[], owner?: object) => Promise<any[]>,
  *   getMetricComputeState: () => Promise<any[]>,
- *   getMetricStates: (scope: 'match'|'player', id: number|string) => Promise<any[]>,
+ *   getMetricStates: (scope: 'match'|'player', id: number|string, owner?: object) => Promise<any[]>,
+ *   getMetricValuesForRound: (matchId: number, round: number, ids: number[], owner?: object) => Promise<any[]>,
  *   getMetricSeries: (steamId: string, ids: number[]) => Promise<any[]>,
  *   componentQuery: (sql: string) => Promise<{columns?: string[], rows?: any[][], err?: string}>,
  * }} ReadServices
@@ -162,9 +163,18 @@ function sharedRead(reads, method, args, fn) {
 }
 
 // unitStateRead is one unit's compute states (every metric), coalesced per
-// (scope, id) while in flight.
-function unitStateRead(reads, scope, id) {
-  return sharedRead(reads, 'getMetricStates', [scope, String(id)], () => reads.getMetricStates(scope, id));
+// (scope, id) while in flight. sharedRead keeps the in-flight read for the whole
+// unit, while the drainer coalesces the reads of one pass into one batch call;
+// the two are not the same, so sharedRead stays on top. The shared read is made
+// by the first caller's owner: if that owner ends, the drainer drops it and it
+// rejects OwnerGoneError for every sharer, so a sharer that is still alive reads
+// again under its own owner.
+function unitStateRead(reads, scope, id, owner = LIVE_OWNER) {
+  const read = () => reads.getMetricStates(scope, id, owner);
+  return sharedRead(reads, 'getMetricStates', [scope, String(id)], read).catch((e) => {
+    if (isOwnerGone(e) && owner.alive()) return read();
+    throw e;
+  });
 }
 
 // storedRead is the ONE mapping from reserved binds to today's stored-value
@@ -175,11 +185,11 @@ function unitStateRead(reads, scope, id) {
 // A round without its match, and an unbound (library-wide) read, have no
 // stored read and are refused — never served another scope's values (builtin
 // convention 3: no fabricated values). owner is the read's owner lifetime: the
-// drainer drops a queued drainer read when it ends (the round read is not drainer-backed).
+// drainer drops a queued drainer read when it ends.
 function storedRead(reads, def, binds, owner) {
   if (binds.round != null) {
     if (binds.match_id == null) throw new Error(S.fill(S.components.bindUnset, { name: 'match_id' }));
-    return reads.getMetricValuesForRound(Number(binds.match_id), Number(binds.round), [def.id]);
+    return reads.getMetricValuesForRound(Number(binds.match_id), Number(binds.round), [def.id], owner);
   }
   if (binds.match_id != null) return reads.getMetricValuesForMatch(Number(binds.match_id), [def.id], owner);
   if (binds.steam_id != null && binds.steam_id !== '') {
@@ -303,8 +313,8 @@ export function createReadApi({ reads, writes = null, report, nav, context = () 
       // from its match, a player read from its player, so another unit being
       // behind never marks this one.
       const stateRead = resolved.match_id != null
-        ? unitStateRead(reads, 'match', Number(resolved.match_id))
-        : unitStateRead(reads, 'player', steamBind);
+        ? unitStateRead(reads, 'match', Number(resolved.match_id), owner)
+        : unitStateRead(reads, 'player', steamBind, owner);
       const [values, states] = await Promise.all([storedRead(reads, def, resolved, owner), stateRead]);
       // The owner may have ended while the read was in flight (a shared drainer read is still
       // delivered to its other waiters): a dead owner gets the quiet refusal, not the data.
