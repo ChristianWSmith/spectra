@@ -1,5 +1,5 @@
 <script>
-  import { S, HeatmapCard, getCareerHeatmap, listMapNames, readDimUnit, zoneForMap, whileCurrent, HEAT_GRENADE_THROW_KINDS, HEAT_GRENADE_DET_KINDS } from 'spectra/helpers';
+  import { S, HeatmapCard, getCareerHeatmap, listMapNames, readDimUnit, zoneForMap, progressive, whileCurrent, HEAT_GRENADE_THROW_KINDS, HEAT_GRENADE_DET_KINDS } from 'spectra/helpers';
   // Positioning (builtin profile panel): the context's player's career heatmap on ONE map,
   // drawn by the shared heatmap card (components/HeatmapCard.svelte) that the Match Heatmaps
   // tab also uses. The panel owns its map control: the profile scope (Matches, Map, Side)
@@ -24,12 +24,10 @@
   let mapPick = $state('all');
   $effect(() =>
     whileCurrent((isCurrent) => {
-      listMapNames().then(
-        (names) => {
-          if (isCurrent()) maps = names || [];
-        },
-        (e) => spectra.report(e),
-      );
+      progressive({ isCurrent }).add('maps', () => listMapNames(), {
+        apply: (names) => (maps = names || []),
+        fail: (e, slot) => spectra.report(slot.cause),
+      });
     }),
   );
 
@@ -43,17 +41,22 @@
   // The zone overlay's stored values for this player: the career zone K/D and share, pooled over
   // the player's matches, one row per map and zone (dim = 'map|zone'). The radar shows the
   // selected map's zones only, so the card gets the rows of that map, keyed by zone name.
-  let zoneRaw = $state(null);
-  const zoneReads = $derived(zoneRaw && map ? { kd: zoneForMap(zoneRaw.kd, map), share: zoneForMap(zoneRaw.share, map) } : null);
+  // The pair is two slots: the overlay draws once both have landed (the card has no zones until then).
+  let zoneRaw = $state({ kd: null, share: null });
+  const zoneReads = $derived(zoneRaw.kd && zoneRaw.share && map ? { kd: zoneForMap(zoneRaw.kd, map), share: zoneForMap(zoneRaw.share, map) } : null);
   $effect(() =>
     whileCurrent((isCurrent) => {
+      zoneRaw = { kd: null, share: null };
       if (steamId == null) return;
-      Promise.all([readDimUnit(spectra, 'career_zone_kd'), readDimUnit(spectra, 'career_zone_share')]).then(
-        ([kd, share]) => {
-          if (isCurrent()) zoneRaw = { kd, share };
-        },
-        (e) => spectra.report(e),
-      );
+      const slots = progressive({ isCurrent });
+      slots.add('zone-kd', () => readDimUnit(spectra, 'career_zone_kd'), {
+        apply: (kd) => (zoneRaw = { ...zoneRaw, kd }),
+        fail: (e, slot) => spectra.report(slot.cause),
+      });
+      slots.add('zone-share', () => readDimUnit(spectra, 'career_zone_share'), {
+        apply: (share) => (zoneRaw = { ...zoneRaw, share }),
+        fail: (e, slot) => spectra.report(slot.cause),
+      });
     }),
   );
 </script>

@@ -1,4 +1,4 @@
-import { S, metricStateTitle, metricPresentation, listMetrics, getProfile, DEFAULT_CARDS, composedSequence, fmtMetric, fmtPercent } from '../../helperdefs.js';
+import { S, metricStateTitle, metricPresentation, listMetrics, getProfile, listPlayers, DEFAULT_CARDS, composedSequence, fmtMetric, fmtPercent, progressive, metricsByMatch } from '../../helperdefs.js';
 // shared.js — the presentation rules the Profile panels share. A panel reads
 // its values through `spectra.metric()` (a MetricRead: state, value, rows),
 // and this module maps one read onto what a cell shows: a value, the honest
@@ -83,9 +83,57 @@ export function emptyChip(defs, reads, progress, names) {
 }
 
 // loadProfile reads the metric catalog and one player's profile together: the catalog
-// names the cards, the profile carries the headline numbers.
+// names the cards, the profile carries the headline numbers. Kept for the curated surface; a panel
+// draws through progressive() instead, so nothing waits on this batch.
 export function loadProfile(spectra, sid) {
   return spectra.track(Promise.all([listMetrics(), getProfile(sid)]));
+}
+
+// matchSlots defines one progressive slot per match id, each reading the named match-scope metrics of
+// the player for that match alone (metricsByMatch over one id). The slot's value is the match's
+// Map(name -> MetricRead); store(id, byName) keeps it. A names list is filtered by the catalog rows the
+// slot waits on (after), so a name the catalog lacks is never read, and a failed read fills its names.
+export function matchSlots(reads, { sid, ids, names, after, store }) {
+  return reads.each(
+    ids,
+    (id) => id,
+    (id, catalogRows) =>
+      metricsByMatch(sid, names.filter((n) => (catalogRows || []).some((d) => d && d.name === n)), [id]).then((m) => m.get(id) ?? new Map()),
+    {
+      after,
+      apply: (byName, slot) => store(slot.name, byName ?? new Map()),
+      fail: (error, slot) => store(slot.name, new Map(names.map((n) => [n, { name: n, state: 'failed', error, value: null, rows: [] }]))),
+    },
+  );
+}
+
+// historyRead reads a match-history panel's data for one player, each piece on its own: the metric
+// catalog (listMetrics) and the profile (getProfile, whose history lists the matches). Once the profile
+// settles, each distinct match is a slot of the match-scope rates (matchSlots), after the catalog.
+// sinks: catalog(Map by name), history(list), match(matchId, Map by name), failed(error).
+export function historyRead(sid, names, isCurrent, sinks) {
+  const reads = progressive({ isCurrent });
+  const catalog = reads.add('catalog', () => listMetrics(), {
+    apply: (rows) => sinks.catalog(new Map((rows || []).filter((d) => d).map((d) => [d.name, d]))),
+    fail: (_, slot) => sinks.failed(slot.cause),
+  });
+  reads.add('profile', () => getProfile(sid), {
+    apply: (profile) => {
+      const list = profile ? profile.history || [] : [];
+      sinks.history(list);
+      matchSlots(reads, { sid, ids: [...new Set(list.map((h) => h.matchId))], names, after: catalog, store: sinks.match });
+    },
+    fail: (_, slot) => {
+      sinks.history([]);
+      sinks.failed(slot.cause);
+    },
+  });
+}
+
+// matchCell: the cell of one match's stored read while that match has not settled (the pending
+// marker), or the cell readCell gives once it has (its value, dash or state chip).
+export function matchCell(byMatch, matchId, def, name, progress) {
+  return byMatch.has(matchId) ? readCell(def, byMatch.get(matchId)?.get(name), progress) : pendingCell();
 }
 
 // loadSplit reads a split table's catalog and its seed metrics for the

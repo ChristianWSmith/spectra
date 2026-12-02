@@ -19,6 +19,8 @@
   let matchId = $state(seed('reports-match', { matchId: 0 }).matchId);
   let matches = $state([]);
   let matchError = $state('');
+  // The match list has settled (value or failure): until then the picker draws with no empty claim.
+  let matchesReady = $state(false);
 
   $effect(() => {
     const rid = routeId;
@@ -35,6 +37,8 @@
       matchError = '';
     } catch (e) {
       matchError = errText(e);
+    } finally {
+      matchesReady = true;
     }
   }
 
@@ -65,8 +69,9 @@
       <label class="field-label" for="rep-match">{S.reports.matchLabel}</label>
       <MatchPicker {matches} value={matchId} id="rep-match" onselect={(mid) => (matchId = mid)} />
     </div>
-    {#if !matches.length && !matchError}
-      <!-- Gated on matchError: a failed match read is UNKNOWN, never "no matches". -->
+    {#if matchesReady && !matches.length && !matchError}
+      <!-- Gated on matchError: a failed match read is UNKNOWN, never "no matches". Gated on matchesReady: the
+           list is still on its way until the read settles, and the frame never waits for it. -->
       <p class="muted" role="status">{S.reports.noMatches}</p>
     {/if}
   </section>

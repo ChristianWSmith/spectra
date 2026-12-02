@@ -658,11 +658,12 @@ console.log('H. rung-3 loading lines render the canonical block spinner (never a
   mount(profilesMod.default, { target: hTarget, props: { nav: () => {} } });
   await sleep(80);
   check(
-    'Profiles mid-load: the shell is busy on its first load, with no ring or percent',
-    !!hTarget.querySelector('.load-box.load-busy.load-first') &&
+    'Profiles mid-load: the shell draws at once with skeleton rows (no first-load hold), no ring or percent',
+    !hTarget.querySelector('.load-box.load-busy') &&
+      hTarget.querySelectorAll('.pf-skel-row').length === 5 &&
       !hTarget.querySelector('.chip-ring') &&
       !hTarget.querySelector('.chip-pct'),
-    hTarget.querySelector('.chip-block')?.outerHTML.slice(0, 160) ?? 'missing',
+    hTarget.querySelector('.load-box')?.outerHTML.slice(0, 160) ?? 'missing',
   );
   document.body.removeChild(hTarget);
   bindings.ProfileService.ListPlayers = prevListPlayers;
@@ -1698,8 +1699,8 @@ console.log('L. PlayerProfile: the other tabs pre-mount hidden, one per step aft
     `mounted ${mountedAt} at unmount, binding calls ${callsAtUnmount} -> ${bindings.calls.length}`);
 }
 
-// --- M. the sub-tab pre-mount: each sub-tab panel mounts hidden after its tab, one per sub step ---
-console.log('M. PlayerProfile: the sub-tab panels pre-mount hidden after their tab, one per PREMOUNT_SUBTAB_STEP_MS; unmount stops the stagger');
+// --- M2. the sub-tab pre-mount: each sub-tab panel mounts hidden after its tab, one per sub step ---
+console.log('M2. PlayerProfile: the sub-tab panels pre-mount hidden after their tab, one per PREMOUNT_SUBTAB_STEP_MS; unmount stops the stagger');
 {
   const LID = '76561198000000001';
   const SUB_STEP_MS = 250; // lib/warm.js PREMOUNT_SUBTAB_STEP_MS
@@ -1795,6 +1796,47 @@ console.log('N2. PlayerProfile: a sub-tab panel stays mounted once shown; switch
     bindings.calls.length === callsBeforeBack, `${callsBeforeBack} -> ${bindings.calls.length}`);
   unmount(inst);
   host.remove();
+}
+
+// --- First paint: the list frame draws at once; the rows and ADR cells fill in ---
+// Owner ruling (nothing holds first paint): with the player list read held, the
+// frame and skeleton rows draw at once and no empty claim shows; the ADR column's
+// three reads (catalog, compute states, values) are independent slots, so the
+// compute states land without waiting for the catalog, and the rows fill in when
+// the list lands.
+console.log('First paint: the player list draws at once and fills in');
+{
+  const prevPlayers = bindings.ProfileService.ListPlayers;
+  let releasePlayers;
+  const playersHeld = new Promise((res) => (releasePlayers = res));
+  bindings.ProfileService.ListPlayers = async () => {
+    await playersHeld;
+    return PLAYERS;
+  };
+  invalidate();
+  const fpTarget = document.createElement('div');
+  document.body.appendChild(fpTarget);
+  const fpInst = mount(profilesMod.default, { target: fpTarget, props: { nav: () => {} } });
+  await sleep(40);
+  const skelRows = () => fpTarget.querySelectorAll('.pf-skel-row').length;
+  check(
+    'held list: frame and skeleton rows drawn, no empty claim, no busy hold',
+    skelRows() === 5 &&
+      !fpTarget.querySelector('.load-box.load-busy') &&
+      !fpTarget.querySelector('.empty'),
+    `skel=${skelRows()}`,
+  );
+  releasePlayers();
+  for (let i = 0; i < 50 && skelRows() > 0; i++) await sleep(20);
+  check(
+    'list lands: skeleton leaves and the player rows fill in',
+    skelRows() === 0 && fpTarget.querySelectorAll('table.data-table tbody tr').length > 0,
+    `skel=${skelRows()} rows=${fpTarget.querySelectorAll('table.data-table tbody tr').length}`,
+  );
+  bindings.ProfileService.ListPlayers = prevPlayers;
+  unmount(fpInst);
+  fpTarget.remove();
+  invalidate();
 }
 
 console.log(failures ? `\n${failures} FAILURE(S)` : '\nALL PASS');

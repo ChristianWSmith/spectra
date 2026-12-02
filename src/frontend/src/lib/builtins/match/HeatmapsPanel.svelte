@@ -20,6 +20,12 @@
   let roster = $state([]);
   let rounds = $state([]);
   let map = $state('');
+  // The map the radar draws: the select's value. The select is hidden (owner decision, a hack):
+  // it stays in the DOM, set to the match's map, and still drives the radar if it is ever shown.
+  let mapPick = $state('');
+  $effect(() => {
+    mapPick = map;
+  });
   let matchLoaded = $state(false);
   // The zone table's stored values (per player, dim = zone): the K/D and the share of the zone's events.
   let zoneReads = $state(null);
@@ -71,10 +77,20 @@
   }
 </script>
 
+<!-- The map select, hidden: the DOM keeps it, its value is the match's map (mapPick), and the card's radar reads it. -->
+{#snippet mapSelect()}
+  <div class="heat-field" hidden>
+    <select class="input" id="heat-match-map" bind:value={mapPick} tabindex="-1" aria-hidden="true">
+      <option value={mapPick}>{mapPick}</option>
+    </select>
+  </div>
+{/snippet}
+
 <HeatmapCard
   {spectra}
-  {map}
+  map={mapPick}
   registryKey={heatKey}
+  extraControls={mapSelect}
   {players}
   {roster}
   {rounds}

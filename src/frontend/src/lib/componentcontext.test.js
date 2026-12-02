@@ -104,6 +104,13 @@ test('resolveBinds refuses one bind given in both spellings', () => {
   assert.deepEqual(resolveBinds({ match_id: 2 }, { matchId: 9 }), { match_id: 2 });
 });
 
+test('a context match id of 0 is unset: it never becomes a bind', () => {
+  // The dummy warm match (no ready match in a fresh library) is 0; the Go store refuses 0.
+  assert.deepEqual(resolveBinds(undefined, { matchId: 0, steamId: '', round: null }), {});
+  assert.deepEqual(resolveBinds({}, { matchId: 0, steamId: '765' }), { steam_id: '765' });
+  assert.deepEqual(resolveBinds(undefined, { matchId: 4, steamId: '', round: null }), { match_id: 4 });
+});
+
 test('frozenContext fills the three fields and cannot be written', () => {
   const c = frozenContext({ matchId: 3, steamId: '765' });
   assert.deepEqual({ ...c }, { matchId: 3, steamId: '765', round: null });

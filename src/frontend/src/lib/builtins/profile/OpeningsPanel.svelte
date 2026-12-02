@@ -1,5 +1,6 @@
 <script>
-  import { LoadMore, createPager, S, DASH, fmtDate, fmtMetric, indexBy, loadThen, whileCurrent, liveMetrics, splitTable, loadProfile, readCell, MetricTd, MetricStatCard, CardPile, EmptyTableRow, openMatch, openRow } from 'spectra/helpers';
+  import { LoadMore, createPager, S, DASH, fmtDate, fmtMetric, whileCurrent, liveMetrics, splitTable, MetricTd, MetricStatCard, CardPile, EmptyTableRow, openMatch, openRow } from 'spectra/helpers';
+  import { historyRead, matchCell } from 'spectra/helpers';
   // Openings (builtin profile panel, DESIGN 5.8 P4). The headline table reads the
   // career opening rates (profile scope) for the context's player. The per-match
   // table reads the stored match-scope opening rates, one row per match of the
@@ -27,38 +28,37 @@
 
 
   let history = $state([]);
+  let historyDone = $state(false); // the profile has settled: an empty history is then the empty row, not a pending one
   let matchDefs = $state(new Map());
-  let matchReads = $state(new Map()); // matchId → Map(metric name → MetricRead)
+  let matchReads = $state(new Map()); // matchId → Map(metric name → MetricRead), one slot per match
   const liveSweep = liveMetrics();
 
+  // The catalog and the profile draw at once; each match's rates fill in as its own read settles.
   $effect(() =>
     whileCurrent((isCurrent) => {
       sweep.reload;
       liveSweep.reload;
       const sid = steamId;
       matchReads = new Map();
+      history = [];
+      historyDone = false;
+      matchDefs = new Map();
       if (!sid) return;
-      loadThen(
-        isCurrent,
-        loadProfile(spectra, sid),
-        async ([rows, profile]) => {
-          if (!isCurrent()) return;
-          const catalog = indexBy(rows || [], 'name');
-          matchDefs = catalog;
-          const list = profile ? profile.history || [] : [];
+      historyRead(sid, MATCH_RATES, isCurrent, {
+        catalog: (defs) => (matchDefs = defs),
+        history: (list) => {
           history = list;
-          const names = MATCH_RATES.filter((n) => catalog.has(n));
-          const byMatch = await spectra.metricsByMatch(sid, names, list.map((h) => h.matchId));
-          if (isCurrent()) matchReads = byMatch;
+          historyDone = true;
         },
-        (e) => spectra.report(e),
-      );
+        match: (matchId, byName) => (matchReads = new Map(matchReads).set(matchId, byName)),
+        failed: (e) => spectra.report(e),
+      });
     }),
   );
 
-  // One stored rate of a match: the metric's own presentation.
+  // One stored rate of a match: the metric's own presentation, or the pending marker until the match's read lands.
   function stored(h, name) {
-    return readCell(matchDefs.get(name), matchReads.get(h.matchId)?.get(name), liveSweep.progress);
+    return matchCell(matchReads, h.matchId, matchDefs.get(name), name, liveSweep.progress);
   }
 
   // The per-match table pages PAGE matches at a time (the load button adds the next
@@ -103,7 +103,7 @@
             {/each}
           </tr>
         {:else}
-          <EmptyTableRow colspan={4} text={S.profilePanels.noOpenings} />
+          {#if historyDone}<EmptyTableRow colspan={4} text={S.profilePanels.noOpenings} />{/if}
         {/each}
       </tbody>
     </table>

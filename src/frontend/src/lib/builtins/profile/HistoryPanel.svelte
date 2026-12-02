@@ -1,5 +1,5 @@
 <script>
-  import { LoadMore, createPager, openMatch, indexBy, DASH, loadThen, whileCurrent, openRow, liveMetrics, fmt1, fmtDate, fmtMetric, sideClassOf, S } from 'spectra/helpers';
+  import { LoadMore, createPager, openMatch, DASH, whileCurrent, openRow, liveMetrics, fmt1, fmtDate, fmtMetric, sideClassOf, S } from 'spectra/helpers';
   // Match history (builtin profile panel), most recent first. The match rows
   // (import date, map, result, score, starting side) are the player's recorded
   // history. The K/D, ADR and KAST cells are stored match-scope rates read
@@ -8,7 +8,7 @@
   import { MetricTd } from 'spectra/helpers';
   import { EmptyTableRow } from 'spectra/helpers';
 
-  import { loadProfile, readCell } from 'spectra/helpers';
+  import { historyRead, matchCell } from 'spectra/helpers';
 
   let { spectra, context } = $props();
   const steamId = $derived(context.steamId);
@@ -17,39 +17,36 @@
   const METRICS = ['match_kd', 'match_adr', 'match_kast'];
 
   let history = $state([]);
+  let historyDone = $state(false); // the profile has settled: an empty history is then the empty row, not a pending one
   let defs = $state(new Map());
-  let matchReads = $state(new Map()); // matchId → Map(metric name → MetricRead)
+  let matchReads = $state(new Map()); // matchId → Map(metric name → MetricRead), one slot per match
   const sweep = liveMetrics();
 
+  // The catalog and the profile draw at once; each match's stored rates fill in as its own read settles.
   $effect(() =>
     whileCurrent((isCurrent) => {
       sweep.reload;
       const sid = steamId;
       matchReads = new Map();
+      history = [];
+      historyDone = false;
+      defs = new Map();
       if (!sid) return;
-      loadThen(
-        isCurrent,
-        loadProfile(spectra, sid),
-        async ([rows, profile]) => {
-          if (!isCurrent()) return;
-          const catalog = indexBy(rows || [], 'name');
-          defs = catalog;
-          const rowsOut = profile ? profile.history || [] : [];
-          history = rowsOut;
-          const names = METRICS.filter((n) => catalog.has(n));
-          const byMatch = await spectra.metricsByMatch(sid, names, rowsOut.map((h) => h.matchId));
-          if (isCurrent()) matchReads = byMatch;
+      historyRead(sid, METRICS, isCurrent, {
+        catalog: (catalog) => (defs = catalog),
+        history: (list) => {
+          history = list;
+          historyDone = true;
         },
-        (e) => spectra.report(e),
-      );
+        match: (matchId, byName) => (matchReads = new Map(matchReads).set(matchId, byName)),
+        failed: (e) => spectra.report(e),
+      });
     }),
   );
 
-  // One stored cell of a match: the metric's own presentation.
+  // One stored cell of a match: the metric's own presentation, or the pending marker until the match's read lands.
   function stored(h, name) {
-    const read = matchReads.get(h.matchId)?.get(name);
-    const def = defs.get(name);
-    return readCell(def, read, sweep.progress);
+    return matchCell(matchReads, h.matchId, defs.get(name), name, sweep.progress);
   }
 
   // R-SCORE (XT-05): the score reads your team first. The row's final side
@@ -116,7 +113,7 @@
             <MetricTd pres={kast} format={(v) => fmtMetric(v, 'percent')} chip={sweep.chip(defs.get('match_kast'))} />
           </tr>
         {:else}
-          <EmptyTableRow colspan={7} text={S.profiles.noHistory} />
+          {#if historyDone}<EmptyTableRow colspan={7} text={S.profiles.noHistory} />{/if}
         {/each}
       </tbody>
     </table>

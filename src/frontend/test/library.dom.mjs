@@ -2596,20 +2596,19 @@ const coldInst = mount(mod.default, { target: coldTarget, props: { query: {} } }
 await sleep(60); // both first reads still in flight (250 ms delay)
 const coldDrop = () =>
   coldTarget.querySelector('.dropzone')?.textContent.replace(/\s+/g, ' ').trim() ?? '';
+// Progressive first paint (owner ruling: nothing holds first paint): the body is
+// never a load-first hold; the table draws at once with its skeleton rows, and
+// no empty claim shows while the reads are in flight.
 check(
-  'mid-load: loading indicator, no empty claim, no table',
-  !!coldTarget.querySelector('.lib-body.load-busy.load-first') &&
-    !coldTarget.textContent.includes('No matches yet') &&
-    !coldTarget.querySelector('.dropzone .data-table'),
+  'mid-load: table drawn at once as skeleton rows, no empty claim, no body hold',
+  !coldTarget.querySelector('.lib-body.load-busy') &&
+    coldTarget.querySelectorAll('.lib-skel').length === 5 &&
+    !coldTarget.textContent.includes('No matches yet'),
   coldDrop().slice(0, 140),
 );
-// The indicator's SHAPE (owner ruling + PRODUCT.md ladder rung 3): the
-// canonical centered spinner with its details text underneath — never a
-// number (there is no denominator for a first read).
 check(
-  'mid-load: block spinner + "Loading…" details underneath',
-  !!coldTarget.querySelector('.lib-body.load-busy:not(:has(.load-busy))') &&
-    !coldTarget.querySelector('.chip-bar'),
+  'mid-load: no block spinner or chip bar on the body',
+  !coldTarget.querySelector('.lib-body .chip-block') && !coldTarget.querySelector('.chip-bar'),
   coldTarget.querySelector('.dropzone .chip-block')?.outerHTML.slice(0, 160) ?? 'missing',
 );
 await sleep(400); // both reads landed
@@ -2623,6 +2622,68 @@ check(
       .length === 2,
   coldDrop().slice(0, 140),
 );
+
+// ---------------------------------------------------------------------------
+// Section L2: each read draws as it lands. Both reads are held on deferreds:
+// the view is drawn at once (skeleton rows, no body hold), the job rows land
+// while the first page is still held, and the skeleton leaves only when the
+// page lands.
+console.log('L2. first paint: each read fills in as it lands');
+services.invalidate();
+const prevList2 = bindings.handlers.ListMatchesPage;
+const prevJobs2 = bindings.LibraryService.ListJobs;
+let releaseList2;
+let releaseJobs2;
+const listHeld = new Promise((r) => (releaseList2 = r));
+const jobsHeld = new Promise((r) => (releaseJobs2 = r));
+bindings.handlers.ListMatchesPage = async (...args) => {
+  await listHeld;
+  return prevList2(...args);
+};
+bindings.LibraryService.ListJobs = async () => {
+  await jobsHeld;
+  return prevJobs2();
+};
+viewstate.resetViewState();
+const heldTarget = document.createElement('div');
+document.body.appendChild(heldTarget);
+const heldInst = mount(mod.default, { target: heldTarget, props: { query: {} } });
+await sleep(30);
+const skelRows = () => heldTarget.querySelectorAll('.lib-skel').length;
+const pendingRows = () => heldTarget.querySelectorAll('.dropzone [data-pending-import]').length;
+check(
+  'held reads: drawn at once with skeleton rows, no body hold, no empty claim',
+  !heldTarget.querySelector('.lib-body.load-busy') &&
+    skelRows() === 5 &&
+    !heldTarget.textContent.includes('No matches yet'),
+  `skel=${skelRows()}`,
+);
+// The stubs above add their own 250 ms delay on top of the release, so each
+// step polls for its landing (bounded) instead of a fixed sleep.
+const settleWhen = async (cond, ms = 2000) => {
+  const t0 = Date.now();
+  while (!cond() && Date.now() - t0 < ms) await sleep(20);
+};
+releaseJobs2();
+await settleWhen(() => pendingRows() > 0);
+check(
+  'jobs land first: job rows show while the page is still skeleton',
+  skelRows() === 5 && pendingRows() > 0,
+  `skel=${skelRows()} pending=${pendingRows()}`,
+);
+releaseList2();
+await settleWhen(() => skelRows() === 0);
+check(
+  'page lands: skeleton leaves and the match rows fill in',
+  skelRows() === 0 &&
+    heldTarget.querySelectorAll('.dropzone .data-table tbody tr:not([data-pending-import])')
+      .length === 2,
+  `skel=${skelRows()}`,
+);
+bindings.handlers.ListMatchesPage = prevList2;
+bindings.LibraryService.ListJobs = prevJobs2;
+await unmount(heldInst);
+heldTarget.remove();
 
 // ---------------------------------------------------------------------------
 // Section M: the Match-header prefetch from natural pre-click triggers. All

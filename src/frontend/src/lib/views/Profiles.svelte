@@ -45,6 +45,7 @@ import { plural } from '../fmt.js';
   import { seed, remember } from '../viewstate.svelte.js';
   import { createLoadState } from '../loadstate.svelte.js';
   import LoadBox from '../components/LoadBox.svelte';
+  import { progressive } from '../progressive.js';
 
   let { nav = () => {} } = $props();
 
@@ -64,6 +65,8 @@ import { plural } from '../fmt.js';
   // for the flight so the panel shows "Loading players…" — never a
   // false "No players yet" — and the error clears only on success.
   let playersGen = 0;
+  // playersReady: the current list read has settled. Until then the list draws its frame and skeleton rows.
+  let playersReady = $state(false);
   function loadPlayers() {
     const my = ++playersGen;
     error = '';
@@ -76,6 +79,9 @@ import { plural } from '../fmt.js';
       .catch((e) => {
         if (my !== playersGen) return;
         error = errText(e);
+      })
+      .finally(() => {
+        if (my === playersGen) playersReady = true;
       });
   }
 
@@ -125,44 +131,47 @@ import { plural } from '../fmt.js';
     adrHasRows = false;
     adrStates = new Map();
     adrError = '';
-    Promise.all([listMetrics(), getMetricComputeState()])
-      .then(([defs, states]) => {
-        if (!live) return null;
-        const rows = defs || [];
-        const bySeed = (name) =>
-          rows.find((d) => d && d.name === name && (d.scope || 'match') === 'profile') || null;
-        const adrDef = bySeed('career_adr');
-        adrStates = new Map((states || []).map((s) => [s.metricId, s]));
-        const wanted = [adrDef].filter(Boolean);
-        // Neither seed in the catalog → every cell renders '—' (a
-        // definition gone is not an error, and never a raw fallback).
-        if (!wanted.length) return null;
-        return getMetricValuesForPlayer('', wanted.map((d) => d.id)).then((values) => ({
-          adrDef,
-          values,
-        }));
-      })
-      .then((res) => {
-        if (!live || !res) return;
-        // Key by subject key but keep only EACH metric's own rows: the
-        // read is already narrowed server-side, and filtering here keeps
-        // the maps honest if a read ever returns a wider set.
-        const split = (def) => {
+    // The ADR reads are slots (lib/progressive.js): the catalog, the compute states, and the ADR values, which
+    // wait on the catalog only for the metric's id. Each lands on its own and a failure is the alert, never a hold.
+    const reads = progressive({ isCurrent: () => live, errText });
+    const fail = (e) => {
+      adrError = errText(e);
+    };
+    // Neither seed in the catalog → every cell renders '—' (a definition gone is not an error, and never a raw fallback).
+    let adrDefNow = null;
+    reads.add('catalog', () => listMetrics(), {
+      fail,
+      apply: (defs) => {
+        adrDefNow = (defs || []).find((d) => d && d.name === 'career_adr' && (d.scope || 'match') === 'profile') || null;
+      },
+    });
+    reads.add(
+      'values',
+      () => (adrDefNow ? getMetricValuesForPlayer('', [adrDefNow.id]) : null),
+      {
+        after: reads.get('catalog'),
+        fail,
+        apply: (values) => {
+          // Key by subject key but keep only EACH metric's own rows: the read is already narrowed server-side,
+          // and filtering here keeps the maps honest if a read ever returns a wider set.
           const bySteam = new Map();
-          if (!def) return bySteam;
-          for (const v of res.values || []) {
-            if (v.metricId === def.id) bySteam.set(v.subjectKey, v);
+          if (adrDefNow) {
+            for (const v of values || []) {
+              if (v.metricId === adrDefNow.id) bySteam.set(v.subjectKey, v);
+            }
           }
-          return bySteam;
-        };
-        const adrBySteam = split(res.adrDef);
-        adrMetric = res.adrDef;
-        adrRows = adrBySteam;
-        adrHasRows = adrBySteam.size > 0;
-      })
-      .catch((e) => {
-        if (live) adrError = errText(e);
-      });
+          adrMetric = adrDefNow;
+          adrRows = bySteam;
+          adrHasRows = bySteam.size > 0;
+        },
+      },
+    );
+    reads.add('states', () => getMetricComputeState(), {
+      fail,
+      apply: (states) => {
+        adrStates = new Map((states || []).map((s) => [s.metricId, s]));
+      },
+    });
     return () => (live = false);
   });
 
@@ -317,8 +326,15 @@ import { plural } from '../fmt.js';
     </p>
   {/if}
 
-  <LoadBox tag="section" class="panel" busy={load.busy} key={load.key} name="view:profiles">
-    {#if players.length === 0}
+  <LoadBox tag="section" class="panel" busy={load.busy && playersReady} key={load.key} name="view:profiles">
+    {#if !playersReady}
+      <!-- The list is in flight: the frame is drawn and skeleton rows hold the table's shape until it lands. -->
+      <div class="pf-skel-list" aria-hidden="true">
+        {#each [0, 1, 2, 3, 4] as r (r)}
+          <div class="pf-skel-row"><span class="lib-skel-bar"></span></div>
+        {/each}
+      </div>
+    {:else if players.length === 0}
       {#if !error}
         <!-- Gated on error: a failed list read is UNKNOWN, never "no
              players yet" — the alert above carries the failure. -->

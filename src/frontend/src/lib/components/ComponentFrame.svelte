@@ -190,6 +190,15 @@
   // mount itself, which a child may already have reported into (spectra.report in its own
   // mount effect runs first), so the first run keeps the banner.
   let sourceArmed = false;
+  // A new match or player is new content: an error routed for the old one does not stay above it.
+  // The first run keeps the banner for the same reason as above.
+  let contentArmed = false;
+  $effect(() => {
+    void contentKey;
+    if (contentArmed) routed = '';
+    contentArmed = true;
+  });
+
   $effect(() => {
     const src = source;
     void component;

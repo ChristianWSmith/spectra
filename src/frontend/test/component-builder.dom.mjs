@@ -702,6 +702,40 @@ await settle(10);
 check('unticking the plugin hides its components', !rowNamed('Shared', '.cb-plugins'));
 unmounted();
 
+// --- J. first paint: the list draws at once, then fills in -----------------------
+// Owner ruling (nothing holds first paint): with the components read held, the
+// frame and skeleton rows draw at once with no body hold; the list leaves the
+// skeleton when it lands, and the overrides/placements never gate it.
+console.log('J. first paint: the list draws at once and fills in as its read lands');
+let releaseComponents;
+const componentsHeld = new Promise((res) => (releaseComponents = res));
+const prevComponentsHandler = bindings.handlers.ListComponents;
+bindings.handlers.ListComponents = async () => {
+  await componentsHeld;
+  return prevComponentsHandler();
+};
+services.invalidate();
+target = document.createElement('div');
+document.body.appendChild(target);
+instance = mount(View, { target, props: { openDocs: (id) => opened.push(id) } });
+root = target;
+await sleep(40);
+check(
+  'held list: frame drawn with skeleton rows, no body hold',
+  qa('.cb-skel-row').length === 4 && !q('.cb-yours-body.load-busy'),
+  `skel=${qa('.cb-skel-row').length}`,
+);
+releaseComponents();
+await settle(10);
+check(
+  'list lands: skeleton leaves and the list settles (rows, or its empty copy)',
+  qa('.cb-skel-row').length === 0 &&
+    (qa('.cb-row-main').length > 0 || !!q('.cb-yours-body [role="status"]')),
+  `skel=${qa('.cb-skel-row').length}`,
+);
+bindings.handlers.ListComponents = prevComponentsHandler;
+unmounted();
+
 unwork();
 unmounted();
 
