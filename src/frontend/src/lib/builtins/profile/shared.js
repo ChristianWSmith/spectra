@@ -5,8 +5,8 @@ const settled = (slot) => slot.done.then((s) => (s.state === 'failed' ? Promise.
 // shared.js — the presentation rules the Profile panels share. A panel reads
 // its values through `spectra.metric()` (a MetricRead: state, value, rows),
 // and this module maps one read onto what a cell shows: a value, the honest
-// dash, or a state chip. NULL is a dash, never a zero (owner ruling 23); only
-// a failed metric draws a chip (lib/metricstate.js: processing and behind show the dash).
+// dash, or a state dot. NULL is a dash, never a zero (owner ruling 23); only
+// a failed metric draws a dot (the red one; lib/metricstate.js: processing and behind show the blue pending dot).
 
 // defaultCardDefs: the profile-scope metric definitions of the default selection
 // (DEFAULT_CARDS.profile), in the default sequence. The Career cards and their
@@ -55,7 +55,7 @@ export function cell(def, read, progress, value) {
   if (pres.kind === 'value') return { kind: 'value', value, title: def ? def.title || def.name : '' };
   if (pres.kind === 'pending') return pendingCell();
   if (pres.kind === 'nodata') return { kind: 'nodata', title: NO_DATA_TITLE };
-  return { kind: 'chip', state: pres.state, title: metricStateTitle(pres.state, read ? read.error : '') };
+  return { kind: 'failed', title: metricStateTitle(pres.state, read ? read.error : '') };
 }
 
 // readCell is the cell of a whole-subject read (one value per player): the value

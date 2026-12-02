@@ -5,7 +5,6 @@
   import { EmptyNote } from 'spectra/helpers';
   import { WinnerCell, sideAtRound } from 'spectra/helpers';
   import {
-  DASH,
   fmtInt,
   fmtMoney,
   separatorFlags,
@@ -107,7 +106,7 @@
         : n == null
           ? { state: 'nodata', value: null, error: '' }
           : { state: 'value', value: n, error: '' };
-    return { n, text: n == null ? DASH : fmtInt(n), read };
+    return { n, text: n == null ? '' : fmtInt(n), read };
   }
 
   const sepFlags = $derived(separatorFlags(rows.map((r) => ({ number: r.round }))));

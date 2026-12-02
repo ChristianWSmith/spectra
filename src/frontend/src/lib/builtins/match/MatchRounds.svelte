@@ -21,7 +21,7 @@
     roundOf,
   } from 'spectra/helpers';
   import { WinnerCell } from 'spectra/helpers';
-  import { readDimUnitAsReady, PENDING_UNIT, dimPres, fmtMetric, STATE_WORD, progressive } from 'spectra/helpers';
+  import { readDimUnitAsReady, PENDING_UNIT, dimPres, fmtMetric, progressive } from 'spectra/helpers';
   import { ProfileLink } from 'spectra/helpers';
   import { WeaponCell, loadIconManifest } from 'spectra/helpers';
   import {
@@ -272,16 +272,19 @@
   function winnerName(d, r) {
     return roundWinnerName(d.rounds, d.switches, r.number, r.winner, d.teams);
   }
-  // The running round score of a round, 'CT–T' (the stored match_round_score per side and round), or the
-  // state word while the metric is not fresh, or a dash where a side has no stored value.
-  function scoreText(d, n) {
-    if (d.score.pending) return '';
-    if (d.score.state !== 'fresh') return STATE_WORD[d.score.state] || d.score.state;
+  // The running round score of a round (the stored match_round_score per side and round), as the read its
+  // Slot draws: a not-fresh metric is its own state, and a side with no stored value is no data.
+  function scoreRead(d, n) {
+    if (d.score.pending || d.score.state !== 'fresh') return d.score;
     const ct = dimPres(d.score, 'ct', String(n));
     const t = dimPres(d.score, 't', String(n));
-    if (ct.kind !== 'value' || t.kind !== 'value') return DASH;
-    return `${fmtMetric(ct.value, 'int')}–${fmtMetric(t.value, 'int')}`;
+    if (ct.kind !== 'value' || t.kind !== 'value') return NODATA_READ;
+    return { state: 'value', value: { ct: ct.value, t: t.value }, error: '' };
   }
+  const scoreFmt = (v) => `${fmtMetric(v.ct, 'int')}–${fmtMetric(v.t, 'int')}`;
+  // A round-detail value as the read its Slot draws: the stored number, or no data where the read had none.
+  const NODATA_READ = { state: 'nodata', value: null, error: '' };
+  const valueRead = (v) => (v == null ? NODATA_READ : { state: 'value', value: v, error: '' });
   // The winning team's final side (its team colour), '' when the round cannot place it.
   function winnerTeam(d, r) {
     return roundWinnerTeam(d.rounds, d.switches, r.number, r.winner);
@@ -345,7 +348,7 @@
         {#if d.mvpReason}({d.mvpReason}){/if}
         <span class="round-detail-score" title={S.match.scoreCountedTitle}>
           {S.match.scoreLabel}
-          {#if n >= 1}<span class="ct">{d.score.ct ?? DASH}</span>–<span class="t">{d.score.t ?? DASH}</span>{:else}{DASH}{/if}
+          {#if n >= 1}<span class="ct"><Slot read={valueRead(d.score.ct)} /></span>–<span class="t"><Slot read={valueRead(d.score.t)} /></span>{:else}<Slot read={NODATA_READ} />{/if}
         </span>
       </p>
       <div class="round-detail-grid">
@@ -401,7 +404,7 @@
                       </td>
                       <td class="mono"><WeaponCell name={k.weapon} manifest={icons} /></td>
                       <td class="num mono" title={S.match.aliveTitle}>
-                        <span class="ct">{d.alive.get(k.tick)?.ct ?? DASH}</span>–<span class="t">{d.alive.get(k.tick)?.t ?? DASH}</span>
+                        <span class="ct"><Slot read={valueRead(d.alive.get(k.tick)?.ct)} /></span>–<span class="t"><Slot read={valueRead(d.alive.get(k.tick)?.t)} /></span>
                       </td>
                       <td>
                         {#each FLAGS as [col, code, title] (code)}{#if k.flags[col]}<span
@@ -570,7 +573,7 @@
             {/if}
           </td>
           <td class="num">{r.kills}</td>
-          <td class="num">{#if data.score.pending}<Slot read={data.score} />{:else}{scoreText(data, r.number)}{/if}</td>
+          <td class="num"><Slot read={scoreRead(data, r.number)} format={scoreFmt} /></td>
         </tr>
         {#if open.includes(r.number)}
           <tr class="round-expand">

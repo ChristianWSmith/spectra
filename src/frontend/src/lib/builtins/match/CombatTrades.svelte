@@ -5,7 +5,7 @@
   import { bestMarks, isBestMark } from 'spectra/helpers';
   import { teamBlocks } from 'spectra/helpers';
   import { namesOf, rosterOf, whileCurrent, progressive, errText, unitAsReady, SQL_ROSTER, SQL_TEAMS, S, fmtMetric, isSteam } from 'spectra/helpers';
-  import { teamClass, STATE_WORD, MetricTd, matchPres } from 'spectra/helpers';
+  import { teamClass, MetricTd, matchPres } from 'spectra/helpers';
   // Combat · Trades (M7, DESIGN 6.9). One row per player (the match's human roster): the trade
   // opportunities, trade kills, trade success rate, trade attempt rate, traded deaths, traded-death
   // rate and trade involvement per round. Every number is a stored match-scope metric; this panel only orders, groups, formats and labels
@@ -133,7 +133,6 @@
                 <MetricTd
                   pres={cellPres(c.metric, p.steam)}
                   format={(v) => fmtMetric(v, c.format)}
-                  words={STATE_WORD}
                   title={u ? u.error || (best ? S.match.scoreBest : '') : ''}
                   cls={best ? 'best' : ''}
                 />

@@ -70,7 +70,7 @@
 <div class="prof-openings">
   <CardPile cls="prof-cards" label={S.profilePanels.openingsHeading}>
     {#each HEADLINE as name (name)}
-      <MetricStatCard name={name} {defs} pres={cellFor(name, '')} chip={sweep.chip(defs.get(name))} />
+      <MetricStatCard name={name} {defs} pres={cellFor(name, '')} />
     {/each}
   </CardPile>
 
@@ -98,7 +98,6 @@
               <MetricTd
                 pres={stored(h, name)}
                 format={(v) => fmtMetric(v, 'percent')}
-                chip={liveSweep.chip(matchDefs.get(name))}
               />
             {/each}
           </tr>

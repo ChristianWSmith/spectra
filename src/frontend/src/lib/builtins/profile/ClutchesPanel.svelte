@@ -1,5 +1,7 @@
 <script>
-  import { LoadMore, createPager, S, fmtDate, DASH, splitTable, MetricCell, PendingDot, StatCard, EmptyNote, openMatch, openRow, progressive, whileCurrent, cellFormat, MetricStatCard, RateRing, CardPile, OutcomeChip, ClutchToggles } from 'spectra/helpers';
+  import { LoadMore, createPager, S, fmtDate, splitTable, MetricCell, PendingDot, Slot, StatCard, EmptyNote, openMatch, openRow, progressive, whileCurrent, cellFormat, MetricStatCard, RateRing, CardPile, OutcomeChip, ClutchToggles } from 'spectra/helpers';
+  // A row whose match is known but has no stored row is no data: the yellow dot.
+  const NO_DATA = { state: 'nodata', value: null, error: '' };
 
   // settled is the promise of a stateful read's settled value: a failed slot rejects with its cause, as the raw read did.
   const settled = (slot) => slot.done.then((s) => (s.state === 'failed' ? Promise.reject(s.cause ?? new Error(s.error)) : s.value));
@@ -98,7 +100,7 @@
 <div class="prof-clutches">
   <CardPile cls="prof-clutch-avg" label={S.profilePanels.clutchesHeading}>
     {#each AVERAGES as name (name)}
-      <MetricStatCard name={name} {defs} pres={cellFor(name, '')} chip={sweep.chip(defs.get(name))} />
+      <MetricStatCard name={name} {defs} pres={cellFor(name, '')} />
     {/each}
   </CardPile>
   <CardPile cls="prof-cards" label={S.profilePanels.clutchSizeHeading}>
@@ -109,12 +111,12 @@
           {#if row.situations === 0}
             <span class="muted">{S.profilePanels.noClutchSituations}</span>
           {:else}
-            <RateRing pres={win} chip={sweep.chip(defs.get(WIN_RATE))} />
+            <RateRing pres={win} />
           {/if}
         {/snippet}
         {#snippet subSlot()}
           <span class="prof-clutch-totals">
-            <span>{S.profilePanels.thSituations} <MetricCell pres={cellFor(SITUATIONS, row.dim)} format={cellFormat(defs, SITUATIONS)} chip={sweep.chip(defs.get(SITUATIONS))} /></span>
+            <span>{S.profilePanels.thSituations} <MetricCell pres={cellFor(SITUATIONS, row.dim)} format={cellFormat(defs, SITUATIONS)} /></span>
           </span>
         {/snippet}
       </StatCard>
@@ -123,9 +125,9 @@
 
   <h2>{S.profilePanels.clutchListHeading}</h2>
   {#if listSlot?.state === 'failed'}
-    <EmptyNote>{S.profilePanels.clutchListFailed}</EmptyNote>
+    <span title={S.profilePanels.clutchListFailed}><Slot read={listSlot} /></span>
   {:else if !listSlot || listSlot.state === 'pending'}
-    <PendingDot />
+    <Slot read={listSlot} />
   {:else if clutchList.length === 0}
     <EmptyNote>{S.profilePanels.noClutchList}</EmptyNote>
   {:else}
@@ -163,7 +165,7 @@
                     onclick={(e) => {
                       e.stopPropagation();
                       openMatch(spectra, c.matchId);
-                    }}>{m?.map || DASH}</button
+                    }}>{#if m?.map}{m.map}{:else}<Slot read={NO_DATA} />{/if}</button
                   >
                 {:else}
                   <PendingDot />
@@ -171,7 +173,7 @@
               </td>
               <td>
                 {#if matches.has(c.matchId)}
-                  {m ? fmtDate(m.extractedAt) : DASH}
+                  {#if m}{fmtDate(m.extractedAt)}{:else}<Slot read={NO_DATA} />{/if}
                 {:else}
                   <PendingDot />
                 {/if}

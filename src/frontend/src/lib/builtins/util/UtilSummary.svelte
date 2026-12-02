@@ -4,7 +4,7 @@
   import { bestMarks, isBestMark } from 'spectra/helpers';
   import { teamBlocks } from 'spectra/helpers';
   import { namesOf, rosterOf, whileCurrent, progressive, S, fmtMetric, isSteam } from 'spectra/helpers';
-  import { SQL_ROSTER, SQL_TEAMS, teamClass, unitAsReady, cellValue, matchPres, STATE_WORD, MetricTd } from 'spectra/helpers';
+  import { SQL_ROSTER, SQL_TEAMS, teamClass, unitAsReady, cellValue, matchPres, MetricTd } from 'spectra/helpers';
 
   // M8 utility summary: one column per player (the match's human roster), one row per metric: the grenades
   // each player threw, what each one achieved, and the utility value each one still held at death. Every
@@ -140,7 +140,6 @@
                 <MetricTd
                   pres={matchPres(u, p.steam)}
                   format={(v) => fmtMetric(v, c.format)}
-                  words={STATE_WORD}
                   title={u?.error || (isBest(c.metric, p.steam) ? S.match.scoreBest : '')}
                   cls={isBest(c.metric, p.steam) ? 'best' : ''}
                 />

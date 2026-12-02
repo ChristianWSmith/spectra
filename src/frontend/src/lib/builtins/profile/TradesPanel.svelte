@@ -29,7 +29,7 @@
 
 <CardPile cls="prof-trades" label={S.combat.tradesHeading}>
   {#each ROWS as name (name)}
-    <MetricStatCard name={name} {defs} pres={cellFor(name, '')} chip={sweep.chip(defs.get(name))} />
+    <MetricStatCard name={name} {defs} pres={cellFor(name, '')} />
   {/each}
 </CardPile>
 

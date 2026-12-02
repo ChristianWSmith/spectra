@@ -55,7 +55,7 @@
       <h3>{group.label}</h3>
       <CardPile cls="prof-utility-cards" label={group.label}>
         {#each group.names as name (name)}
-          <MetricStatCard name={name} {defs} pres={cellFor(name, '')} chip={sweep.chip(defs.get(name))} />
+          <MetricStatCard name={name} {defs} pres={cellFor(name, '')} />
         {/each}
       </CardPile>
     </section>

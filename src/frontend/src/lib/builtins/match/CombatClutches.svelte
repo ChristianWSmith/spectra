@@ -1,9 +1,9 @@
 <script>
-  import { PendingDot } from 'spectra/helpers';
+  import { PendingDot, Slot } from 'spectra/helpers';
   import { DataTable } from 'spectra/helpers';
   import { ClutchToggles, OutcomeChip } from 'spectra/helpers';
   import { EmptyNote } from 'spectra/helpers';
-  import { DASH, S, entryLoopSpanAround, matchRecord, cellText } from 'spectra/helpers';
+  import { DASH, S, entryLoopSpanAround, matchRecord, cellText, fmtMetric } from 'spectra/helpers';
   import { EmptyTableRow } from 'spectra/helpers';
   // Combat · Clutches. The detected 1vN
   // situations of the match (size, player, outcome, bomb state, HP left).
@@ -14,7 +14,7 @@
   import { ProfileLink } from 'spectra/helpers';
   import { combatPanel } from 'spectra/helpers';
   import { clutchKillTicks } from 'spectra/helpers';
-  import { teamClass, cellValue, STATE_WORD, namesOf, rosterOf, whileCurrent, progressive, errText, unitAsReady, SQL_ROSTER, SQL_TEAMS } from 'spectra/helpers';
+  import { teamClass, cellValue, namesOf, rosterOf, whileCurrent, progressive, errText, unitAsReady, SQL_ROSTER, SQL_TEAMS } from 'spectra/helpers';
   import { isCounted, winnerTeamKey } from 'spectra/helpers';
 
   let { spectra, context } = $props();
@@ -155,13 +155,15 @@
   const PIE_RING = 25;
   const PIE_C = 2 * Math.PI * PIE_RING;
   const PIE_SIDES = ['ct', 't'];
-  // One pie's data: its slices (team, stored count, dash length and offset), or the state word when not fresh.
+  // One pie's data: its slices (team, stored count, dash length and offset), or the read its Slot draws when not fresh.
+  // A side with no stored value is no data: the yellow dot (NODATA_READ).
+  const NODATA_READ = { state: 'nodata', value: null, error: '' };
   function pieOf(metric) {
     const u = teamUnits.get(metric);
     if (!u) return { pending: true, title: '' };
-    if (u.state !== 'fresh') return { word: STATE_WORD[u.state] || u.state, title: u.error || '' };
+    if (u.state !== 'fresh') return { read: u, title: u.error || '' };
     const vals = PIE_SIDES.map((k) => ({ key: k, n: cellValue(u, k) }));
-    if (!vals.every((v) => Number.isFinite(v.n)) || vals[0].n + vals[1].n <= 0) return { word: DASH, title: '' };
+    if (!vals.every((v) => Number.isFinite(v.n)) || vals[0].n + vals[1].n <= 0) return { read: NODATA_READ, title: '' };
     const total = vals[0].n + vals[1].n;
     let acc = 0;
     const slices = vals.map((v) => {
@@ -195,9 +197,9 @@
   function rateRingsOf() {
     const u = teamRate;
     if (!u) return { pending: true, title: '' };
-    if (u.state !== 'fresh') return { word: STATE_WORD[u.state] || u.state, title: u.error || '' };
+    if (u.state !== 'fresh') return { read: u, title: u.error || '' };
     const vals = PIE_SIDES.map((k) => ({ key: k, r: cellValue(u, k) }));
-    if (!vals.every((v) => Number.isFinite(v.r) && v.r >= 0 && v.r <= 1)) return { word: DASH, title: '' };
+    if (!vals.every((v) => Number.isFinite(v.r) && v.r >= 0 && v.r <= 1)) return { read: NODATA_READ, title: '' };
     const ranked = [...vals].sort((a, b) => b.r - a.r);
     const ordered = matchWinner ? [vals.find((v) => v.key === matchWinner), vals.find((v) => v.key !== matchWinner)] : ranked;
     const rings = ordered.map((v, i) => {
@@ -209,6 +211,15 @@
     return { rings, aria, title: u.doc || TEAM_CLUTCH_RATE };
   }
   const rateRings = $derived(rateRingsOf());
+  // One side's stored clutch rate as the read its Slot draws: pending until the team rate has arrived, the unit's own state
+  // while it is not fresh, and no data where the side has no stored value.
+  function sideRateRead(u, side) {
+    if (!u) return undefined;
+    if (u.state !== 'fresh') return u;
+    const v = cellValue(u, side);
+    return v == null ? NODATA_READ : { state: 'value', value: v, error: '' };
+  }
+  const pctOf = (v) => fmtMetric(v, 'percent');
 </script>
 
 
@@ -235,7 +246,7 @@
             {/each}
           </ul>
         {:else}
-          <p class="muted">{pie.word}</p>
+          <p class="muted"><Slot read={pie.read} /></p>
         {/if}
       </figure>
     {/each}
@@ -253,11 +264,11 @@
           </g>
         </svg>
       {:else}
-        <p class="muted">{rateRings.word}</p>
+        <p class="muted"><Slot read={rateRings.read} /></p>
       {/if}
       <ul class="clutch-rate-list">
         {#each PIE_SIDES as side (side)}
-          <li><span class="pie-swatch {teamClass(side)}" aria-hidden="true"></span>{teamsOf[side] || DASH}: {teamRate ? cellText(teamRate, side, 'percent') : DASH}</li>
+          <li><span class="pie-swatch {teamClass(side)}" aria-hidden="true"></span>{teamsOf[side] || DASH}: <Slot read={sideRateRead(teamRate, side)} format={pctOf} /></li>
         {/each}
       </ul>
     </figure>

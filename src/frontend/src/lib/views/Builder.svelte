@@ -40,6 +40,7 @@
   import ProfileLink from '../components/ProfileLink.svelte';
   import SortTh from '../components/SortTh.svelte';
   import StatusChip from '../components/StatusChip.svelte';
+  import PendingDot from '../components/PendingDot.svelte';
   import RunningMetricsDialog from '../components/RunningMetricsDialog.svelte';
   import Popover from '../components/Popover.svelte';
   import HelpButton from '../components/HelpButton.svelte';
@@ -158,11 +159,12 @@
   function chipTitleOf(id) {
     return metricStateTitle(stateOf(id), stateErrorOf(id));
   }
-  // Owner ruling (lazy metrics): behind and processing are noise (most metrics
-  // are partly recomputed most of the time), and no-data is the plain dash, so
-  // none of the three draws a chip. Every other state keeps its chip, failed
-  // included. The block progress indicator for processing is not a chip and stays.
-  const CHIPLESS_STATES = new Set(['processing', 'behind', 'no-data']);
+  // Owner rulings (metric states): no state draws a chip. Behind and processing are noise (most metrics are
+  // partly recomputed most of the time), no-data is the yellow dot, and failed is the red dot (drawn at each chip site).
+  // The block progress indicator for processing is not a chip and stays.
+  const CHIPLESS_STATES = new Set(['processing', 'behind', 'no-data', 'failed']);
+  // The dot's tone for a failed metric: a constant, so the markup names no literal.
+  const FAILED = 'failed';
   function chipStateOf(id) {
     const s = stateOf(id);
     return s && !CHIPLESS_STATES.has(s) ? s : '';
@@ -951,6 +953,8 @@
         progress={metricProgressFrac(metricProgress, m.id)}
         stage={metricProgressStage(metricProgress, m.id)}
       />
+    {:else if stateOf(m.id) === FAILED}
+      <span title={chipTitleOf(m.id)}><PendingDot tone={FAILED} /></span>
     {/if}
     {#if m.origin === 'builtin'}
       <Chip tone="accent">{S.common.chipBuiltin}</Chip>
@@ -1245,6 +1249,8 @@
                 status={chipStateOf(form.id)}
                 title={chipTitleOf(form.id)}
               />
+            {:else if form.id > 0 && stateOf(form.id) === FAILED}
+              <span title={chipTitleOf(form.id)}><PendingDot tone={FAILED} /></span>
             {/if}
             {#if builtinLoaded}
               <!-- A built-in edits in place (owner ruling 44): the chip names
@@ -1452,6 +1458,8 @@
             progress={metricProgressFrac(metricProgress, previewKey.id)}
             stage={metricProgressStage(metricProgress, previewKey.id)}
           />
+          {:else if preview && !previewAdhoc && previewKey && stateOf(previewKey.id) === FAILED}
+          <span title={chipTitleOf(previewKey.id)}><PendingDot tone={FAILED} /></span>
           {/if}
           <!-- Timing is provenance ONLY for an ad-hoc run (it genuinely
              computed — design §5). A clean-saved preview shows the

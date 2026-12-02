@@ -4,7 +4,7 @@
   import { ProfileLink } from 'spectra/helpers';
   import { teamBlocks } from 'spectra/helpers';
   import { namesOf, rosterOf, whileCurrent, progressive, errText, unitAsReady, dimUnitAsReady, SQL_ROSTER, SQL_TEAMS, SQL_SWITCHES, S, fmtMetric, sideSwitchesOf, isSteam } from 'spectra/helpers';
-  import { sideClassOf, teamClass, dimPres, matchPres, STATE_WORD, MetricTd, MetricCell, DASH } from 'spectra/helpers';
+  import { sideClassOf, teamClass, dimPres, matchPres, MetricTd, MetricCell, DASH } from 'spectra/helpers';
   // Combat · Openings and Duels (M6, DESIGN 6.8; CR-052, CR-050). Two sub-tabs, one panel each. The openings
   // table: one row per player, with the stored opening attempt, success, death and traded-death rates, and the
   // CT and T attempts and deaths (side colours). The duels: the kill matrix only (CR-051). Rows are killers, columns victims, with the stored
@@ -158,11 +158,11 @@
                 {/if}
               </td>
               {#each RATES as c (c.metric)}
-                <MetricTd pres={rateP(c.metric, p.steam)} format={(v) => fmtMetric(v, 'percent')} words={STATE_WORD} title={data.rateUnits.get(c.metric)?.error} />
+                <MetricTd pres={rateP(c.metric, p.steam)} format={(v) => fmtMetric(v, 'percent')} title={data.rateUnits.get(c.metric)?.error} />
               {/each}
               {#each SIDES as s (s.key)}
-                <MetricTd cls={sideClassOf(s.key)} pres={sideP(SIDE_METRICS[0], p.steam, s.key)} format={(v) => fmtMetric(v, 'int')} words={STATE_WORD} title={data.sideUnits.get(SIDE_METRICS[0])?.error} />
-                <MetricTd cls={sideClassOf(s.key)} pres={sideP(SIDE_METRICS[1], p.steam, s.key)} format={(v) => fmtMetric(v, 'int')} words={STATE_WORD} title={data.sideUnits.get(SIDE_METRICS[1])?.error} />
+                <MetricTd cls={sideClassOf(s.key)} pres={sideP(SIDE_METRICS[0], p.steam, s.key)} format={(v) => fmtMetric(v, 'int')} title={data.sideUnits.get(SIDE_METRICS[0])?.error} />
+                <MetricTd cls={sideClassOf(s.key)} pres={sideP(SIDE_METRICS[1], p.steam, s.key)} format={(v) => fmtMetric(v, 'int')} title={data.sideUnits.get(SIDE_METRICS[1])?.error} />
               {/each}
             </tr>
           {/each}
@@ -216,11 +216,11 @@
                 {:else}
                   {@const sh = grid.shareU ? dimPres(grid.shareU, c.steam, r.steam) : PENDING}
                   <td class="num" title={grid.u?.error || undefined}>
-                    <MetricCell pres={grid.u ? dimPres(grid.u, r.steam, c.steam) : PENDING} format={(v) => fmtMetric(v, grid.g.format)} words={STATE_WORD} />{#if sh.kind === 'value'}<span class="duel-share" title={grid.shareU.doc || PAIR_SHARE}>{' '}{fmtMetric(sh.value, 'percent')}</span>{/if}
+                    <MetricCell pres={grid.u ? dimPres(grid.u, r.steam, c.steam) : PENDING} format={(v) => fmtMetric(v, grid.g.format)} />{#if sh.kind === 'value'}<span class="duel-share" title={grid.shareU.doc || PAIR_SHARE}>{' '}{fmtMetric(sh.value, 'percent')}</span>{/if}
                   </td>
                 {/if}
               {/each}
-              <MetricTd pres={totalP(grid.rowTu, r.steam)} format={(v) => fmtMetric(v, 'int')} words={STATE_WORD} title={grid.rowTu?.error} />
+              <MetricTd pres={totalP(grid.rowTu, r.steam)} format={(v) => fmtMetric(v, 'int')} title={grid.rowTu?.error} />
             </tr>
           {/each}
         </tbody>
@@ -234,7 +234,7 @@
         <tr class="matrix-foot">
           <th scope="row">{grid.g.colLabel}</th>
           {#each players as c (c.steam)}
-            <MetricTd pres={totalP(grid.colTu, c.steam)} format={(v) => fmtMetric(v, 'int')} words={STATE_WORD} title={grid.colTu?.error} />
+            <MetricTd pres={totalP(grid.colTu, c.steam)} format={(v) => fmtMetric(v, 'int')} title={grid.colTu?.error} />
           {/each}
           <td></td>
         </tr>

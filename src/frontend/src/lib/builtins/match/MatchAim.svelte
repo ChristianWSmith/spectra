@@ -5,7 +5,7 @@
   import { bestMarks, isBestMark } from 'spectra/helpers';
   import { teamBlocks } from 'spectra/helpers';
   import { namesOf, rosterOf, whileCurrent, progressive, S, fmtMetric, isSteam, groupWeapons, weaponTypeLabel } from 'spectra/helpers';
-  import { SQL_ROSTER, SQL_TEAMS, teamClass, unitAsReady, readDimUnitAsReady, PENDING_UNIT, dimPres, cellValue, matchPres, STATE_WORD, MetricTd } from 'spectra/helpers';
+  import { SQL_ROSTER, SQL_TEAMS, teamClass, unitAsReady, readDimUnitAsReady, PENDING_UNIT, dimPres, cellValue, matchPres, MetricTd } from 'spectra/helpers';
   import { WeaponCell, loadIconManifest } from 'spectra/helpers';
 
   // M11 aim (DESIGN 6.13), in two sub-tabs (CR-090): Encounters, the player aim table (one row per player,
@@ -70,8 +70,6 @@
     // (a missing hit row is no hit).
     match_weapon_accuracy: { den: 'match_weapon_shots', num: 'match_weapon_hits', gate: 'match_weapon_shots' },
   };
-  // Only a failed metric draws a chip here; processing and behind show the dash (metricstate.js).
-  const CHIP_STATES = ['failed'];
   const SIDE_RANK = { ct: 0, t: 1 };
 
   // The reads, each its own slot: the roster and the team names, one unit per match metric and one per weapon
@@ -272,7 +270,7 @@
     if (u.pending) return { kind: 'pending', title: '', label: S.profiles.p1PendingLabel };
     const v = summaryValue(p, c.metric);
     if (v !== null) return { kind: 'value', value: v };
-    return CHIP_STATES.includes(u.state) ? { kind: 'chip', state: u.state } : { kind: 'nodata' };
+    return u.state === 'failed' ? { kind: 'failed', title: '' } : { kind: 'nodata' };
   }
 
   // A header's tooltip: its full name, then its formula (the catalog's doc, else the metric name), plus the engine's error.
@@ -337,7 +335,6 @@
                       <MetricTd
                         pres={summaryPres(p, c)}
                         format={(v) => fmtMetric(v, c.format)}
-                        words={STATE_WORD}
                         title={u.error || total || (best ? S.match.scoreBest : '')}
                         cls={best ? 'best' : ''}
                       />
@@ -358,7 +355,6 @@
                           <MetricTd
                             pres={dimPres(u, p.steam, w)}
                             format={(v) => fmtMetric(v, c.format)}
-                            words={STATE_WORD}
                             title={u.error || (best ? S.match.scoreBest : '')}
                             cls={best ? 'best' : ''}
                           />
@@ -403,7 +399,6 @@
                   <MetricTd
                     pres={matchPres(u, p.steam)}
                     format={(v) => fmtMetric(v, c.format) + (c.unit ?? '')}
-                    words={STATE_WORD}
                     title={u.error || (best ? S.match.scoreBest : '')}
                     cls={best ? 'best' : ''}
                   />
