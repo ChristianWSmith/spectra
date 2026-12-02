@@ -193,7 +193,7 @@ function normFilter(filter) {
 // the binding/API keeps its shape.
 export function listMatches(query, sortKey, desc, filter) {
   const f = normFilter(filter);
-  return cachedRead('ListMatches', [query, sortKey, desc, f], () =>
+  return recordIn('library', 'ListMatches', [query, sortKey, desc, f], { query, sortKey, desc, filter: f }, () =>
     LibraryService.ListMatches(query, sortKey, desc, f),
   );
 }
@@ -210,8 +210,12 @@ export function listMatches(query, sortKey, desc, filter) {
 // for its whole-library readers (import dedupe, MatchPicker, Settings).
 export function listMatchesPage(query, sortKey, desc, afterID, limit, filter) {
   const f = normFilter(filter);
-  return cachedRead('ListMatchesPage', [query, sortKey, desc, afterID, limit, f], () =>
-    LibraryService.ListMatchesPage(query, sortKey, desc, afterID, limit, f),
+  return recordIn(
+    'library',
+    'ListMatchesPage',
+    [query, sortKey, desc, afterID, limit, f],
+    { query, sortKey, desc, afterID, limit, filter: f },
+    () => LibraryService.ListMatchesPage(query, sortKey, desc, afterID, limit, f),
   );
 }
 
@@ -224,7 +228,9 @@ export function listMatchesPage(query, sortKey, desc, afterID, limit, filter) {
 // setAnalysisConfig save and spectra:analysis-done flush it with the rest.
 export function countMatches(query, filter) {
   const f = normFilter(filter);
-  return cachedRead('CountMatches', [query, f], () => LibraryService.CountMatches(query, f));
+  return recordIn('library', 'CountMatches', [query, f], { query, filter: f }, () =>
+    LibraryService.CountMatches(query, f),
+  );
 }
 
 // listMapNames returns the distinct map names present in the library
@@ -289,7 +295,7 @@ export function cancelJob(id) {
 // Library (App.svelte), and the Library view's own mount then awaits the
 // SAME in-flight promise instead of a second round trip.
 export function listJobs() {
-  return cachedRead('ListJobs', [], () => LibraryService.ListJobs());
+  return recordIn('library', 'ListJobs', [], {}, () => LibraryService.ListJobs());
 }
 
 // --- Import dirs (Settings → "Import dirs") --------------------------------
@@ -415,14 +421,14 @@ export function getRounds(id) {
 // only needs one match's header/team names never pulls the whole
 // library list.
 export function getMatchSummary(id) {
-  return cachedRead('GetMatchSummary', [id], () => MatchService.GetMatchSummary(id));
+  return recordRead('GetMatchSummary', [id], id, {}, () => MatchService.GetMatchSummary(id));
 }
 
 // getTeamNames returns {ct, t} for one match — the demo's clan names
 // when recorded, else the synthesized team_<player> fallbacks (Go side;
 // the JS twin is lib/teams.js).
 export function getTeamNames(id) {
-  return cachedRead('GetTeamNames', [id], () => MatchService.GetTeamNames(id));
+  return recordRead('GetTeamNames', [id], id, {}, () => MatchService.GetTeamNames(id));
 }
 
 // The round bounds (roundFrom/roundTo) are an inclusive, PARTIAL range
@@ -664,10 +670,10 @@ Events.On('spectra:analysis-done', () => invalidate());
 // by owner ruling A: each goes through the drainer's record kind, which dedupes
 // one pass only, so a later pass calls the backend again.
 export function getEconomy(matchId) {
-  return cachedRead('GetEconomy', [matchId], () => AnalyticsService.GetEconomy(matchId));
+  return recordRead('GetEconomy', [matchId], matchId, {}, () => AnalyticsService.GetEconomy(matchId));
 }
 export function getRoundClasses(matchId) {
-  return cachedRead('GetRoundClasses', [matchId], () => AnalyticsService.GetRoundClasses(matchId));
+  return recordRead('GetRoundClasses', [matchId], matchId, {}, () => AnalyticsService.GetRoundClasses(matchId));
 }
 export function getPlayerRounds(matchId, steamId) { return AnalyticsService.GetPlayerRounds(matchId, steamId || ''); }
 export function getClutches(matchId) {
@@ -678,7 +684,7 @@ export function getKillTags(matchId, kind) {
   return recordRead('GetKillTags', [matchId, k], matchId, { kind: k }, () => AnalyticsService.GetKillTags(matchId, k));
 }
 export function getUtility(matchId) {
-  return cachedRead('GetUtility', [matchId], () => AnalyticsService.GetUtility(matchId));
+  return recordRead('GetUtility', [matchId], matchId, {}, () => AnalyticsService.GetUtility(matchId));
 }
 export function getHeatmap(matchId, kind, filter) {
   return metricValues.readRecordIn(`match:${matchId}`, 'GetHeatmap', { kind, filter: filter || {} }, () =>
@@ -761,7 +767,7 @@ export function listPlayers(query) {
 // caller shows the error.
 export function getProfileScope(steamId, scope) {
   const args = [steamId, scope.window, scope.map, scope.side, scope.baseline];
-  return cachedRead('GetProfileScope', args, () =>
+  return recordIn(`player:${steamId}`, 'GetProfileScope', args, { window: scope.window, map: scope.map, side: scope.side, baseline: scope.baseline }, () =>
     ProfileService.GetProfileScope(...args),
   );
 }
@@ -842,17 +848,12 @@ export function listMetrics() {
 // invalidate() marks the cache stale, so one save/delete refetches both
 // the paged window and listMetrics.
 export function listMetricsPage(query, originFilter, formatFilter, afterID, limit) {
-  return cachedRead(
+  return recordIn(
+    'library',
     'ListMetricsPage',
     [query, originFilter, formatFilter, afterID, limit],
-    () =>
-      MetricsService.ListMetricsPage(
-        query,
-        originFilter,
-        formatFilter,
-        afterID,
-        limit,
-      ),
+    { query, originFilter, formatFilter, afterID, limit },
+    () => MetricsService.ListMetricsPage(query, originFilter, formatFilter, afterID, limit),
   );
 }
 export function getMetric(id) { return MetricsService.GetMetric(id); }

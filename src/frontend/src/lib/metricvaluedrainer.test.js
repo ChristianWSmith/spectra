@@ -1028,3 +1028,52 @@ test('a heatmap read is not cached across passes: a second pass calls the backen
   assert.equal(n, 2);
   drainer.stop();
 });
+
+test('a library list scope does not share with a match scope of the same read name', async () => {
+  const drainer = createDrainer(() => Promise.reject(new Error('unexpected match read')));
+  const lib = deferredRecord();
+  const match = deferredRecord();
+  const pl = drainer.readRecordIn('library', 'ListMatches', { query: '' }, lib.fetch);
+  const pm = drainer.readRecordIn('match:7', 'ListMatches', { query: '' }, match.fetch);
+  await tick();
+  assert.equal(match.calls.length, 1, 'the newest scope is issued');
+  assert.equal(lib.calls.length, 0, 'the library scope is held back, not shared with the match');
+  match.calls[0].resolve('match');
+  assert.equal(await pm, 'match');
+  await tick();
+  assert.equal(lib.calls.length, 1, 'the library list makes its own call');
+  lib.calls[0].resolve('library');
+  assert.equal(await pl, 'library');
+  drainer.stop();
+});
+
+test('two pages of one library list do not share a call: the afterID is part of the scope', async () => {
+  const drainer = createDrainer(() => Promise.reject(new Error('unexpected match read')));
+  const page0 = deferredRecord();
+  const page50 = deferredRecord();
+  const p0 = drainer.readRecordIn('library', 'ListMatchesPage', { query: '', afterID: 0, limit: 50 }, page0.fetch);
+  const p50 = drainer.readRecordIn('library', 'ListMatchesPage', { query: '', afterID: 50, limit: 50 }, page50.fetch);
+  await tick();
+  assert.equal(page50.calls.length, 1, 'the newest page is issued');
+  page50.calls[0].resolve('page 2');
+  assert.equal(await p50, 'page 2');
+  await tick();
+  assert.equal(page0.calls.length, 1, 'the first page is a separate call, not deduped into the second');
+  page0.calls[0].resolve('page 1');
+  assert.equal(await p0, 'page 1');
+  drainer.stop();
+});
+
+test('the same library page twice in one pass shares one call', async () => {
+  const drainer = createDrainer(() => Promise.reject(new Error('unexpected match read')));
+  const d = deferredRecord();
+  const args = { query: '', afterID: 0, limit: 50 };
+  const p1 = drainer.readRecordIn('library', 'ListMatchesPage', args, d.fetch);
+  const p2 = drainer.readRecordIn('library', 'ListMatchesPage', { query: '', afterID: 0, limit: 50 }, deferredRecord().fetch);
+  await tick();
+  assert.equal(d.calls.length, 1, 'one backend call for the pass');
+  d.calls[0].resolve('window');
+  assert.equal(await p1, 'window');
+  assert.equal(await p2, 'window', 'the second caller gets the shared window');
+  drainer.stop();
+});
