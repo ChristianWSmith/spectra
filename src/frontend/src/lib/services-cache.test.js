@@ -860,11 +860,13 @@ test('value reads are cachedRead; GetMetricComputeState is deliberately not cach
   await after;
   assert.equal(bindings.callCount('GetMetricValuesForMatchBatch'), 4, 'refetch after the sweep');
 
-  // The state read never shares an entry — two calls, two backend reads.
+  // The compute state keeps nothing across passes — each settled read is a
+  // fresh backend read. Reads in the SAME pass coalesce on the drainer.
   const s1 = services.getMetricComputeState();
+  await s1;
   const s2 = services.getMetricComputeState();
+  await s2;
   assert.notEqual(s1, s2, 'compute state is deliberately uncached');
-  await Promise.all([s1, s2]);
   assert.equal(bindings.callCount('GetMetricComputeState'), 2);
 });
 

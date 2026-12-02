@@ -149,7 +149,7 @@ for (const evt of [
 // --- AppService ---------------------------------------------------------------
 
 export function getVersion() {
-  return AppService.GetVersion();
+  return metricValues.readRecordIn('library', 'GetVersion', {}, () => AppService.GetVersion());
 }
 
 // Immediate update check (Settings → About → Check for Updates). Unlike the
@@ -306,7 +306,7 @@ export function listJobs() {
 // costs a walk of stats).
 
 export function getDemoDirs() {
-  return LibraryService.GetDemoDirs();
+  return metricValues.readRecordIn('library', 'GetDemoDirs', {}, () => LibraryService.GetDemoDirs());
 }
 
 export function setDemoDirs(dirs) {
@@ -327,7 +327,7 @@ export function chooseDemoDir() {
 // copying is the default. Go decides per job (library.Options.CopyEnabled),
 // so the setting applies to queued jobs too.
 export function getDemoCopyOnImport() {
-  return LibraryService.GetDemoCopyOnImport();
+  return metricValues.readRecordIn('library', 'GetDemoCopyOnImport', {}, () => LibraryService.GetDemoCopyOnImport());
 }
 
 export function setDemoCopyOnImport(copy) {
@@ -343,7 +343,7 @@ export function setDemoCopyOnImport(copy) {
 // either number). Go resizes the live budget on set, so a change
 // applies to work already queued or waiting.
 export function getParallelWork() {
-  return LibraryService.GetParallelWork();
+  return metricValues.readRecordIn('library', 'GetParallelWork', {}, () => LibraryService.GetParallelWork());
 }
 
 export function setParallelWork(n) {
@@ -357,7 +357,7 @@ export function setParallelWork(n) {
 // indicator shows (the scan's own spectra:scan-progress is progress-only,
 // never a begin signal — the call itself is the begin).
 export function listDemoFiles() {
-  return runWork('scan', LibraryService.ListDemoFiles());
+  return runWork('scan', metricValues.readRecordIn('library', 'ListDemoFiles', {}, () => LibraryService.ListDemoFiles()));
 }
 
 // deleteDemoFile removes a demo file from disk — the import-dir row's
@@ -374,18 +374,21 @@ export function deleteDemoFile(path) {
 // the match's full warning count (the honest number the view's cap
 // line states).
 export function getWarnings(id) {
-  return LibraryService.GetWarnings(id);
+  return metricValues.readRecordIn('match:' + id, 'GetWarnings', {}, () => LibraryService.GetWarnings(id));
 }
 
 // round < 0 = all rounds, offset pages in rowid order (limit + 1 detects
 // "more rows" without silent truncation). Rows come back with Who/Label
 // pre-parsed by the one Go labeler (eventlabels.go).
 export function getGenericEvents(id, name, round, limit, offset) {
-  return LibraryService.GetGenericEvents(id, name, round, limit, offset || 0);
+  const o = offset || 0;
+  return metricValues.readRecordIn('match:' + id, 'GetGenericEvents', { name, round, limit, offset: o }, () =>
+    LibraryService.GetGenericEvents(id, name, round, limit, o),
+  );
 }
 
 export function getDataInfo() {
-  return LibraryService.GetDataInfo();
+  return metricValues.readRecordIn('library', 'GetDataInfo', {}, () => LibraryService.GetDataInfo());
 }
 
 // freeAllDemoCopies sweeps Spectra's managed copy dir (Settings → Data's
@@ -439,11 +442,12 @@ export function getTeamNames(id) {
 // cap. The distance bounds (distanceMin/distanceMax) follow the same
 // partial-range rule.
 export function getEvents(filter) {
-  return MatchService.GetEvents(filter);
+  const unit = filter && filter.matchId ? 'match:' + filter.matchId : 'library';
+  return metricValues.readRecordIn(unit, 'GetEvents', filter || {}, () => MatchService.GetEvents(filter));
 }
 
 export function getEvent(id) {
-  return MatchService.GetEvent(id);
+  return metricValues.readRecordIn('library', 'GetEvent', { id }, () => MatchService.GetEvent(id));
 }
 
 // getEventDetails is getEvent's BULK variant: the EventDetail rows for a
@@ -452,7 +456,7 @@ export function getEvent(id) {
 // payload side channel is read once per world load and nothing shares
 // the answer, so it never enters the flush list.
 export function getEventDetails(ids) {
-  return MatchService.GetEventDetails(ids);
+  return metricValues.readRecordIn('library', 'GetEventDetails', { ids: ids || [] }, () => MatchService.GetEventDetails(ids));
 }
 
 // getEventKeys returns the id/tick/kind of EVERY event matching the SAME
@@ -473,7 +477,7 @@ export function getEventKeys(filter) {
 // joins it with the blind rows by seq; an empty array just means no
 // overlay.
 export function getBlindDurations(matchId) {
-  return MatchService.GetBlindDurations(matchId);
+  return metricValues.readRecordIn('match:' + matchId, 'GetBlindDurations', {}, () => MatchService.GetBlindDurations(matchId));
 }
 
 // getDropDetails returns [{seq, cat, mag, reserve}] — the death-drop
@@ -485,12 +489,13 @@ export function getBlindDurations(matchId) {
 // DRAW_KINDS rows by seq; an empty array (or a failed read) just means
 // no drop markers are drawn.
 export function getDropDetails(matchId) {
-  return MatchService.GetDropDetails(matchId);
+  return metricValues.readRecordIn('match:' + matchId, 'GetDropDetails', {}, () => MatchService.GetDropDetails(matchId));
 }
 
 // round -1 = all rounds; player "" = all senders (exact steam_id match).
 export function getChat(matchId, round, player) {
-  return MatchService.GetChat(matchId, round, player || '');
+  const p = player || '';
+  return metricValues.readRecordIn('match:' + matchId, 'GetChat', { round, player: p }, () => MatchService.GetChat(matchId, round, p));
 }
 
 // getSoundEvents returns the match's player sounds (footsteps/lands/jumps/
@@ -610,7 +615,9 @@ export function onAssetProgress(callback) {
 
 // --- AnalyticsService (M3) ---------------------------------------------------
 
-export function getAnalysisConfig() { return AnalyticsService.GetConfig(); }
+export function getAnalysisConfig() {
+  return metricValues.readRecordIn('library', 'GetAnalysisConfig', {}, () => AnalyticsService.GetConfig());
+}
 
 // setAnalysisConfig saves the four rule thresholds. The wrapper
 // INVALIDATES on success like every other mutating wrapper (see the
@@ -675,7 +682,10 @@ export function getEconomy(matchId) {
 export function getRoundClasses(matchId) {
   return recordRead('GetRoundClasses', [matchId], matchId, {}, () => AnalyticsService.GetRoundClasses(matchId));
 }
-export function getPlayerRounds(matchId, steamId) { return AnalyticsService.GetPlayerRounds(matchId, steamId || ''); }
+export function getPlayerRounds(matchId, steamId) {
+  const s = steamId || '';
+  return metricValues.readRecordIn('match:' + matchId, 'GetPlayerRounds', { steamId: s }, () => AnalyticsService.GetPlayerRounds(matchId, s));
+}
 export function getClutches(matchId) {
   return recordRead('GetClutches', [matchId], matchId, {}, () => AnalyticsService.GetClutches(matchId));
 }
@@ -708,7 +718,9 @@ export function getCareerHeatmap(steamId, window, map, side, kind, filter) {
     ),
   );
 }
-export function listSavedFilters() { return AnalyticsService.ListSavedFilters(); }
+export function listSavedFilters() {
+  return metricValues.readRecordIn('library', 'ListSavedFilters', {}, () => AnalyticsService.ListSavedFilters());
+}
 export function saveFilter(name, scope, filterJson) { return AnalyticsService.SaveFilter(name, scope, filterJson); }
 export function deleteSavedFilter(id) { return AnalyticsService.DeleteSavedFilter(id); }
 
@@ -856,7 +868,9 @@ export function listMetricsPage(query, originFilter, formatFilter, afterID, limi
     () => MetricsService.ListMetricsPage(query, originFilter, formatFilter, afterID, limit),
   );
 }
-export function getMetric(id) { return MetricsService.GetMetric(id); }
+export function getMetric(id) {
+  return metricValues.readRecordIn('library', 'GetMetric', { id }, () => MetricsService.GetMetric(id));
+}
 // saveMetric/deleteMetric are mutating wrappers like deleteMatch: they
 // invalidate on SUCCESS (SaveMetric/DeleteMetric emit no spectra:* event,
 // so without the flush the Builder's list read — cached under the
@@ -906,12 +920,14 @@ export function restoreBuiltinMetric(id) {
 // unmodified definition must instead read its stored rows through
 // getMetricValuesForMatch/getMetricValuesForPlayer below — never this.
 export function previewMetric(id, expr, limit) {
-  return MetricsService.PreviewMetric(id, expr || '', limit || 200);
+  const e = expr || '';
+  const n = limit || 200;
+  return metricValues.readRecordIn('library', 'PreviewMetric', { id, expr: e, limit: n }, () => MetricsService.PreviewMetric(id, e, n));
 }
 // validateExpr is the Builder's live check: the one save gate over the
 // statement alone.
 export function validateExpr(expr) {
-  return MetricsService.ValidateExpr(expr);
+  return metricValues.readRecordIn('library', 'ValidateExpr', { expr }, () => MetricsService.ValidateExpr(expr));
 }
 
 // --- Stored metric values + compute state (design §5) ----------------------
@@ -1087,7 +1103,7 @@ export function getPlayerRefs(matchID) {
 // refetches it on mount and on spectra:metric-done (the completion
 // that moved fresh/behind), which is exactly when it changes.
 export function getMetricComputeState() {
-  return MetricsService.GetMetricComputeState();
+  return metricValues.readRecordIn('library', 'GetMetricComputeState', {}, () => MetricsService.GetMetricComputeState());
 }
 
 // getMetricStates is the uncached scoped read: each metric's state for ONE
@@ -1105,7 +1121,7 @@ export function getMetricStates(scope, id, owner = LIVE_OWNER) {
 // cancel of one of them. A cancelled metric keeps no values and is held
 // until it is saved again (Go side: metrics.SweepResult.Cancelled).
 export function listRunningMetrics() {
-  return MetricsService.ListRunningMetrics();
+  return metricValues.readRecordIn('library', 'ListRunningMetrics', {}, () => MetricsService.ListRunningMetrics());
 }
 export function cancelMetric(id) {
   return MetricsService.CancelMetric(id);
@@ -1168,10 +1184,14 @@ export function onMetricDone(callback) {
 // --- QueryService (M5) -------------------------------------------------------
 
 export function runQuery(sql, limit, timeoutMS) { return QueryService.Run(sql, limit || 0, timeoutMS || 0); }
-export function getSchema() { return QueryService.GetSchema(); }
+export function getSchema() {
+  return metricValues.readRecordIn('library', 'GetSchema', {}, () => QueryService.GetSchema());
+}
 // getMetricTables: the tables a metric statement may read (the save gate's allowlist),
 // for the Builder's completions.
-export function getMetricTables() { return QueryService.MetricReadableTables(); }
+export function getMetricTables() {
+  return metricValues.readRecordIn('library', 'MetricReadableTables', {}, () => QueryService.MetricReadableTables());
+}
 // componentQuery is a user component's query(sql) (lib/componentruntime/
 // readapi.js): the console's read-only connection with no row cap, no
 // timeout and no history entry. Deliberately NOT read-cached: a component
@@ -1190,7 +1210,9 @@ export function componentQuery(sql, owner = LIVE_OWNER) {
 // gate rejects, so the write never happens for an uncompilable source.
 // Go refuses what it can decide (a name, the built-in namespace, a duplicate,
 // a delete or rename while placed); those rejections pass through unchanged.
-export function listComponents() { return ComponentService.ListComponents(); }
+export function listComponents() {
+  return metricValues.readRecordIn('library', 'ListComponents', {}, () => ComponentService.ListComponents());
+}
 export async function saveComponent(original, name, source) {
   const gate = await gateComponentSave(source);
   if (!gate.ok) throw new Error(refusalText(gate));
@@ -1202,7 +1224,9 @@ export function deleteComponent(name) { return ComponentService.DeleteComponent(
 // listBuiltinOverrides is the edited builtins ({id, source}); a builtin absent
 // from it renders its shipped source. Not read-cached: the Builder re-reads it
 // after every write, and every mounted builtin resolves through it.
-export function listBuiltinOverrides() { return ComponentService.ListBuiltinOverrides(); }
+export function listBuiltinOverrides() {
+  return metricValues.readRecordIn('library', 'ListBuiltinOverrides', {}, () => ComponentService.ListBuiltinOverrides());
+}
 // saveBuiltinOverride runs the save gate FIRST, as saveComponent does, so an
 // edited builtin that does not compile is refused with its line and never
 // stored.
@@ -1216,17 +1240,25 @@ export async function saveBuiltinOverride(id, source) {
 export function deleteBuiltinOverride(id) { return ComponentService.DeleteBuiltinOverride(id || ''); }
 // Placements: one surface's rows (match-view, profile-view). An empty list
 // means the surface renders its default composition.
-export function listPlacements(surface) { return ComponentService.ListPlacements(surface || ''); }
+export function listPlacements(surface) {
+  const s = surface || '';
+  return metricValues.readRecordIn('library', 'ListPlacements', { surface: s }, () => ComponentService.ListPlacements(s));
+}
 export function setPlacements(surface, rows) { return ComponentService.SetPlacements(surface || '', rows); }
 export function resetPlacements(surface) { return ComponentService.ResetPlacements(surface || ''); }
-export function listSavedQueries() { return QueryService.ListSavedQueries(); }
+export function listSavedQueries() {
+  return metricValues.readRecordIn('library', 'ListSavedQueries', {}, () => QueryService.ListSavedQueries());
+}
 // listSavedQueriesPage is the console saved list's keyset window ("Load
 // more"): `limit` rows strictly after `afterName` ("" = the first
 // window), name ASC — saved names are unique, so the cursor is just the
 // last rendered row's name (see store.ListSavedQueriesPage). Plain call,
 // no read cache: save/delete refetch the first window immediately, and a
 // cached window would only go stale between them.
-export function listSavedQueriesPage(afterName, limit) { return QueryService.ListSavedQueriesPage(afterName, limit || 0); }
+export function listSavedQueriesPage(afterName, limit) {
+  const n = limit || 0;
+  return metricValues.readRecordIn('library', 'ListSavedQueriesPage', { afterName, limit: n }, () => QueryService.ListSavedQueriesPage(afterName, n));
+}
 // saveQuery INSERTs a new saved row; name AND description are both
 // required server-side (neither is required to Run — that path takes raw
 // SQL only). updateQuery rewrites the row with id (the console's Save
@@ -1235,7 +1267,10 @@ export function listSavedQueriesPage(afterName, limit) { return QueryService.Lis
 export function saveQuery(name, sql, description) { return QueryService.SaveQuery(name, sql, description); }
 export function updateQuery(id, name, sql, description) { return QueryService.UpdateQuery(id, name, sql, description); }
 export function deleteQuery(id) { return QueryService.DeleteQuery(id); }
-export function listQueryHistory(limit) { return QueryService.ListHistory(limit || 50); }
+export function listQueryHistory(limit) {
+  const n = limit || 50;
+  return metricValues.readRecordIn('library', 'ListHistory', { limit: n }, () => QueryService.ListHistory(n));
+}
 // deleteQueryHistory removes ONE history line (the console's per-line
 // Remove): history is a persisted FIFO, so the row must go server-side —
 // a frontend-only splice would resurrect on the next fetch. Unknown ids
@@ -1247,10 +1282,18 @@ export function clearQueryHistory() { return QueryService.ClearHistory(); }
 
 // getReportFields: the fields a template of the scope can reference (its data's
 // names and types), for the Report builder's completions.
-export function getReportFields(scope) { return PlatformService.ReportFields(scope); }
-export function getProvenance(matchId) { return PlatformService.GetProvenance(matchId); }
-export function getEntitySummary(matchId) { return PlatformService.GetEntitySummary(matchId); }
-export function listPlugins() { return PlatformService.ListPlugins(); }
+export function getReportFields(scope) {
+  return metricValues.readRecordIn('library', 'ReportFields', { scope }, () => PlatformService.ReportFields(scope));
+}
+export function getProvenance(matchId) {
+  return metricValues.readRecordIn('match:' + matchId, 'GetProvenance', {}, () => PlatformService.GetProvenance(matchId));
+}
+export function getEntitySummary(matchId) {
+  return metricValues.readRecordIn('match:' + matchId, 'GetEntitySummary', {}, () => PlatformService.GetEntitySummary(matchId));
+}
+export function listPlugins() {
+  return metricValues.readRecordIn('library', 'ListPlugins', {}, () => PlatformService.ListPlugins());
+}
 // choosePluginFile opens the native manifest-file picker — THE plugin
 // source picker (install takes a single spectra-plugin.json, w27 — no
 // native dialog on Linux/Windows mixes files and folders anyway).
@@ -1319,7 +1362,12 @@ export function listReportTemplates() {
   return metricValues.readRecordIn('library', 'ListReportTemplates', {}, () => PlatformService.ListReportTemplates());
 }
 export function renderReport(templateId, matchId, steamId, round) {
-  return PlatformService.RenderReport(templateId, matchId || 0, steamId || '', round || 0);
+  const m = matchId || 0;
+  const s = steamId || '';
+  const r = round || 0;
+  return metricValues.readRecordIn(m ? 'match:' + m : 'library', 'RenderReport', { templateId, matchId: m, steamId: s, round: r }, () =>
+    PlatformService.RenderReport(templateId, m, s, r),
+  );
 }
 
 // --- Report template mutators (the Reports builder) --------------------------
@@ -1342,7 +1390,13 @@ export function restoreBuiltinReport(id) { return PlatformService.RestoreBuiltin
 // SAME Go render path renderReport takes — the builder's Preview. It
 // stores nothing; scope/body are re-validated server-side.
 export function renderReportDraft(scope, body, matchId, steamId, round) {
-  return PlatformService.RenderReportDraft(scope, body || '', matchId || 0, steamId || '', round || 0);
+  const m = matchId || 0;
+  const s = steamId || '';
+  const r = round || 0;
+  const b = body || '';
+  return metricValues.readRecordIn(m ? 'match:' + m : 'library', 'RenderReportDraft', { scope, body: b, matchId: m, steamId: s, round: r }, () =>
+    PlatformService.RenderReportDraft(scope, b, m, s, r),
+  );
 }
 
 // --- Build plugin (the Settings "Build plugin…" dialog) ----------------------
@@ -1359,7 +1413,9 @@ export function buildPluginBundle(name, version, metricIDs, templateIDs, compone
 // Radar extraction from the user's local CS2 install (Valve IP stays
 // local — see internal/mappack). Packs load through loadMapPack().
 
-export function getMapPackStatus() { return MapPackService.GetMapPackStatus(); }
+export function getMapPackStatus() {
+  return metricValues.readRecordIn('library', 'GetMapPackStatus', {}, () => MapPackService.GetMapPackStatus());
+}
 // setCS2Dir validates + persists a manually chosen CS2 folder — the
 // second half of chooseCS2Dir, used by both "Choose folder…" buttons.
 // (The old setMapPackPromptState(state, path) is gone with the retired
@@ -1385,13 +1441,6 @@ export function extractAll(cs2Dir) {
   );
 }
 
-// extractWeaponData writes weapons.json (the weapon stats the analytics
-// read) from the same install. Part of the one in-app extraction
-// (ASSET_FAMILIES in assets.js), so the required screen waits for it.
-export function extractWeaponData(cs2Dir) {
-  return runWork('assets', MapPackService.ExtractWeaponData(cs2Dir || ''));
-}
-
 // --- IconService ---------------------------------------------------------------
 // Equipment-icon extraction from the same local CS2 install (weapons,
 // utility, armor, bomb → SVG silhouettes in the app data dir, served at
@@ -1401,7 +1450,9 @@ export function extractWeaponData(cs2Dir) {
 // invalidating inside the wrapper closes the refetch race.
 // NOTE: bindings must be regenerated for IconService to exist (build step).
 
-export function getIconManifest() { return IconService.GetIconManifest(); }
+export function getIconManifest() {
+  return metricValues.readRecordIn('library', 'GetIconManifest', {}, () => IconService.GetIconManifest());
+}
 export function extractIcons(cs2Dir) {
   return runWork(
     'assets',
@@ -1421,7 +1472,9 @@ export function extractIcons(cs2Dir) {
 // invalidating inside the wrapper closes the refetch race.
 // NOTE: bindings must be regenerated for SoundService to exist (build step).
 
-export function getSoundManifest() { return SoundService.GetSoundManifest(); }
+export function getSoundManifest() {
+  return metricValues.readRecordIn('library', 'GetSoundManifest', {}, () => SoundService.GetSoundManifest());
+}
 export function extractSounds(cs2Dir) {
   return runWork(
     'assets',
@@ -1463,5 +1516,7 @@ export function saveExport(urlPath, defaultName, extensions) {
 // prefs.go holds the Go-side key constants). localStorage is only the
 // pre-paint cache for font_size (see fontsize.js).
 
-export function getPref(key) { return KVStoreService.Get(key); }
+export function getPref(key) {
+  return metricValues.readRecordIn('library', 'GetPref', { key }, () => KVStoreService.Get(key));
+}
 export function setPref(key, value) { return KVStoreService.Set(key, value); }
