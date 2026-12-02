@@ -116,12 +116,16 @@ globalThis.ResizeObserver = class {
   disconnect() {}
 };
 const errors = [];
+// A handled uncaught error must still fail the run: the script stops at it, so
+// the natural exit would otherwise be 0 with no summary line.
 process.on('uncaughtException', (e) => {
   errors.push(e);
+  process.exitCode = 1;
   console.error('UNCAUGHT: ' + (e && e.stack ? e.stack : e));
 });
 process.on('unhandledRejection', (e) => {
   errors.push(e);
+  process.exitCode = 1;
   console.error('REJECTION: ' + (e && e.stack ? e.stack : e));
 });
 
@@ -129,6 +133,41 @@ const bindings = await import('./stubs/bindings.mjs');
 // The scoped state read answers from the same per-metric states the harness
 // sets on GetMetricComputeState, so every player reads the same word here.
 bindings.MetricsService.GetMetricStates = (scope, id) => bindings.MetricsService.GetMetricComputeState(scope, id);
+// The metric drainer (services.js) reads every view through the BATCHED kinds:
+// one GetMetricStatesBatch call per pass (one entry per requested unit, in
+// request order) and one GetMetricValuesForPlayerBatch call per pass (one entry
+// per requested steam id and metric id). The backend answers a unit or a metric
+// with no fresh row as an entry with no values, never as a missing entry, so
+// these bridges serve every entry from the same scripts the single reads use.
+bindings.MetricsService.GetMetricStatesBatch = async (units) => {
+  const out = [];
+  for (const u of units) {
+    const states = (await bindings.MetricsService.GetMetricComputeState(u.scope, u.id)) || [];
+    out.push({ scope: u.scope, id: String(u.id), states });
+  }
+  return out;
+};
+// The bridge answers the batch from the single-read script; `batchBridge.active`
+// marks those scripted reads so a section that counts per-player calls counts
+// only what the views request, never the bridge's own answer.
+const batchBridge = { active: 0 };
+bindings.MetricsService.GetMetricValuesForPlayerBatch = async (steamIDs, ids) => {
+  const out = [];
+  for (const steamId of steamIDs) {
+    batchBridge.active++;
+    let rows;
+    try {
+      rows = (await bindings.MetricsService.GetMetricValuesForPlayer(steamId, ids)) || [];
+    } finally {
+      batchBridge.active--;
+    }
+    for (const metricId of ids) {
+      const values = rows.filter((r) => r.metricId === metricId && (r.subjectKey ?? steamId) === steamId);
+      out.push({ steamId, metricId, values, error: '' });
+    }
+  }
+  return out;
+};
 
 // The history row's stored cells (K/D/A, ADR, KAST) are one metric() read per
 // match (a match-bound read of the player's stored value). The sections below
@@ -650,8 +689,12 @@ console.log('H. rung-3 loading lines render the canonical block spinner (never a
   // The Profiles list read held open: the panel's loading line must be
   // the block spinner with its details text underneath (owner ruling —
   // a bare "Loading…" line converts to a centered spinner + details).
+  // The held read is released at the end of this block: the drainer awaits
+  // each fetch in its serial loop, so a read that never settles would stall
+  // every later metric read in the file.
   const prevListPlayers = bindings.ProfileService.ListPlayers;
-  bindings.ProfileService.ListPlayers = () => new Promise(() => {});
+  let releaseHeldPlayers = () => {};
+  bindings.ProfileService.ListPlayers = () => new Promise((resolve) => { releaseHeldPlayers = () => resolve(PLAYERS); });
   invalidate();
   const hTarget = document.createElement('div');
   document.body.appendChild(hTarget);
@@ -667,12 +710,15 @@ console.log('H. rung-3 loading lines render the canonical block spinner (never a
   );
   document.body.removeChild(hTarget);
   bindings.ProfileService.ListPlayers = prevListPlayers;
+  releaseHeldPlayers();
+  await sleep(20);
   invalidate();
 
   // The PlayerProfile read held open: same shape, same honesty (no
   // ring, no percentage — there is no denominator to show).
   const prevGetProfile = bindings.ProfileService.GetProfile;
-  bindings.ProfileService.GetProfile = () => new Promise(() => {});
+  let releaseHeldProfile = () => {};
+  bindings.ProfileService.GetProfile = () => new Promise((resolve) => { releaseHeldProfile = () => resolve(prevGetProfile()); });
   invalidate();
   const h2 = document.createElement('div');
   document.body.appendChild(h2);
@@ -695,6 +741,8 @@ console.log('H. rung-3 loading lines render the canonical block spinner (never a
   );
   document.body.removeChild(h2);
   bindings.ProfileService.GetProfile = prevGetProfile;
+  releaseHeldProfile();
+  await sleep(20);
   invalidate();
 }
 
@@ -1234,8 +1282,8 @@ console.log('M. the Profiles list reads ADR from its seed row (no Matches column
   let bucketReads = 0; // calls with the WHOLE career bucket (steam "")
   let perPlayerReads = 0; // calls narrowed to ONE player — an N+1 storm
   bindings.MetricsService.GetMetricValuesForPlayer = (steam, ids) => {
-    if (steam) perPlayerReads++;
-    else if ((ids || []).includes(61)) bucketReads++;
+    if (steam && !batchBridge.active) perPlayerReads++;
+    else if (!steam && (ids || []).includes(61)) bucketReads++;
     return Promise.resolve(CAREER_ROWS);
   };
   bindings.MetricsService.GetMetricComputeState = () =>
