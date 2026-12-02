@@ -64,9 +64,13 @@ console.log('A. harness-less loading lines render the canonical block widget');
 console.log('B. Replay’s four loading sites (harness exists but never holds a loading window)');
 {
   const replay = src('views/Replay.svelte');
+  // Current contract (e4910deb, owner rule): the frame draws at once; no view-level LoadBox holds the body.
+  // Only the canvas placeholder waits on the data, and it shows the preload stage line.
   check(
-    'view-column load: the shell holds the body with the preload stage line visible',
-    /<LoadBox [^>]*name="view:replay"/.test(replay) && replay.includes('load-progress'),
+    'view-column load: no view-level hold (no view:replay LoadBox); the canvas placeholder carries the preload stage line',
+    !/<LoadBox [^>]*name="view:replay"/.test(replay) &&
+      /class="replay-stage-wait"/.test(replay) &&
+      replay.includes('load-progress'),
     '',
   );
   // Owner rule: no view body is held for data. The feed and payload panels draw their chrome at once
