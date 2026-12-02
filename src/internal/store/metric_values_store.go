@@ -731,6 +731,55 @@ func (s *Store) GetMetricValuesForMatchBatch(matchID int64, metricIDs []int64) (
 	return out, nil
 }
 
+// GetMetricValuesForPlayerBatch is the batched career-grain read the
+// frontend's value drainer sends: one result per (steam id, metric id)
+// pair, steam ids in request order then metric ids in request order
+// (duplicates served once). Each pair runs the single-player read
+// (GetMetricValuesForPlayer) on its own, so a failing pair reports on its
+// own entry and the rest of the batch still comes back. steamIDs and
+// metricIDs must be non-empty, and every steam id non-empty (an empty id
+// would mean the whole career bucket, which a batch never serves).
+func (s *Store) GetMetricValuesForPlayerBatch(steamIDs []string, metricIDs []int64) ([]models.PlayerMetricValueResult, error) {
+	if len(steamIDs) == 0 {
+		return nil, errors.New("a steam id is required")
+	}
+	if len(metricIDs) == 0 {
+		return nil, errors.New("a metric id is required")
+	}
+	for _, steamID := range steamIDs {
+		if steamID == "" {
+			return nil, errors.New("a steam id is required")
+		}
+	}
+	seenMetric := make(map[int64]bool, len(metricIDs))
+	uniqueMetrics := make([]int64, 0, len(metricIDs))
+	for _, id := range metricIDs {
+		if !seenMetric[id] {
+			seenMetric[id] = true
+			uniqueMetrics = append(uniqueMetrics, id)
+		}
+	}
+	out := make([]models.PlayerMetricValueResult, 0, len(steamIDs)*len(uniqueMetrics))
+	seenSteam := make(map[string]bool, len(steamIDs))
+	for _, steamID := range steamIDs {
+		if seenSteam[steamID] {
+			continue
+		}
+		seenSteam[steamID] = true
+		for _, id := range uniqueMetrics {
+			res := models.PlayerMetricValueResult{SteamID: steamID, MetricID: id, Values: []models.MetricValue{}}
+			vals, err := s.GetMetricValuesForPlayer(steamID, []int64{id})
+			if err != nil {
+				res.Error = err.Error()
+			} else if vals != nil {
+				res.Values = vals
+			}
+			out = append(out, res)
+		}
+	}
+	return out, nil
+}
+
 // GetMetricValuesForRound is THE round-grain value read: FRESH stored rows of one round of one
 // match, in canonical metric order then subject_key then dim. metricIDs
 // narrows the read (empty = every metric). Absent rows are absent: a

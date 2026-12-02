@@ -81,6 +81,17 @@ type MetricValueResult struct {
 	Error    string        `json:"error"`
 }
 
+// PlayerMetricValueResult is one (steam id, metric) slice of a batched
+// career read (store.GetMetricValuesForPlayerBatch): that player's fresh
+// career rows for the metric, or the error that failed that pair alone.
+// Values is never nil on the wire; Error is empty on success.
+type PlayerMetricValueResult struct {
+	SteamID  string        `json:"steamId"`
+	MetricID int64         `json:"metricId"`
+	Values   []MetricValue `json:"values"`
+	Error    string        `json:"error"`
+}
+
 // MetricSeriesPoint is ONE fresh stored match-grain value carrying the
 // match's trend-position fields (store.GetPlayerMetricSeries): the value
 // plus Patch and ExtractedAt — the sparkline's x axis and its tooltip's

@@ -563,6 +563,14 @@ func (s *MetricsService) GetMetricValuesForPlayer(steamID string, metricIDs []in
 	return s.st.GetMetricValuesForPlayer(steamID, metricIDs)
 }
 
+// GetMetricValuesForPlayerBatch is the batched career read: one entry per
+// (steam id, metric id) pair, each with that player's fresh career rows or
+// its own error (one failing pair never fails the batch). steamIDs and
+// metricIDs non-empty; every steam id non-empty.
+func (s *MetricsService) GetMetricValuesForPlayerBatch(steamIDs []string, metricIDs []int64) ([]models.PlayerMetricValueResult, error) {
+	return s.st.GetMetricValuesForPlayerBatch(steamIDs, metricIDs)
+}
+
 // GetMetricSeries is the MATCH-grain SERIES read — the third canonical
 // grain of the same stored-value contract: one player's fresh rows across
 // matches (store.GetPlayerMetricSeries, the read the trend and the
