@@ -420,6 +420,6 @@
     height: 6px;
     margin-top: -3px;
     border-radius: 50%;
-    background: var(--accent);
+    background: var(--success);
   }
 </style>
