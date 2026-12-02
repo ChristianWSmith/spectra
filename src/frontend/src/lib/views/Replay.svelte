@@ -78,7 +78,8 @@
   // Defaults"): load() starts the SAME memo Match's tier-1 effect warms
   // and awaits it (start-if-missing — a deep link to #/replay/:id
   // works), and the stage ledger below drives the tier-2 progress chip.
-  import { preloadReplay, onReplayPreloadProgress, dropRejectedReplayPreload } from '../replay/preload.js';
+  import { replayStages, onReplayPreloadProgress, dropRejectedReplayPreload } from '../replay/preload.js';
+  import { progressive } from '../progressive.js';
   import { loadIconManifest, preloadIcons } from '../replay/icons.js';
   import {
     AUDIO_VOL_DEFAULT,
@@ -2127,242 +2128,241 @@
       })
       .catch(() => {});
     try {
-      // The load-time prefs are read FRESH — deliberately NOT off the
-      // bundle (preload.js): kvstore writes emit NO flush event, so a
-      // volume/skip-freeze change made in Settings after a background
-      // preload would be served stale from the memo. The pre-preload
-      // semantics were "read at load time" and they are preserved exactly
-      // — but as ONE Promise.all started BEFORE the bundle await below,
-      // so the two overlap and the click path pays nothing extra (never
-      // a serialized stage). Every read fail-softs to null like every
-      // other pref read in load().
-      const prefsP = Promise.all([
-        getPref('skip_freeze').catch(() => null),
-        getPref('voice_volume').catch(() => null),
-        getPref('guns_volume').catch(() => null),
-        getPref('utility_volume').catch(() => null),
-        getPref('c4_volume').catch(() => null),
-        getPref('announcer_volume').catch(() => null),
-        getPref('footsteps_volume').catch(() => null),
-        getPref('loop_secs').catch(() => null),
-      ]);
-      // The pre-emptive bundle (the loading ladder — PRODUCT.md
-      // "### Defaults"): Match's tier-1 effect warms it in the
-      // background; here it is START-IF-MISSING (a deep link straight
-      // to #/replay/:id) and always the SAME promise — an in-flight
-      // preload is awaited, never restarted. {force}: the foreground
-      // start never takes preload.js's library-job bail-out (the user
-      // asked for the replay NOW — the flush listeners there remain
-      // the correctness net either way).
-      const bundleP = preloadReplay(id, { force: true });
-      // Re-arm the progress subscription on THIS entry: the $effect
-      // above may have run before load() existed (it would then have
-      // found no memo to subscribe to).
+      // Every read below is a progressive SLOT (lib/progressive.js): the frame
+      // draws at once and each slot fills in as it settles. The uncached heavy
+      // reads are the preload's per-stage promises (replayStages — one memo
+      // entry per match, start-if-missing, never restarted); the cachedRead
+      // reads call the services directly (the preload primed their keys, so
+      // they are cache hits). A slot given `after: parent` starts once its
+      // parent has a value. A failed slot that the frame needs surfaces
+      // loadError once; the memo entry is dropped so a LATER visit retries.
+      const stages = replayStages(id, { force: true });
+      // Re-arm the progress subscription on THIS entry: the $effect above may
+      // have run before load() existed (it would then have found no memo).
       preloadArm++;
-      const b = await bundleP;
-      if (!live) return;
-      const m = b.meta;
-      meta = m;
-      if (!m || !m.hasSidecar) {
-        noSidecar = true;
-        return;
-      }
-      // The match/rounds/teamNames reads are cachedRead — the preload
-      // primed the SAME keys, so this Promise.all is a cache hit (its
-      // .catch contract is unchanged).
-      const [match, rs, tn] = await Promise.all([
-        getMatch(id).catch(() => null),
-        getRounds(id).catch(() => []),
-        getTeamNames(id).catch(() => null), // round ribbon team labels
-      ]);
-      matchMap = (match && match.map) || '';
-      sideSwitches = (match && match.sideSwitches) || 0;
-      teamNames = tn || null;
-      rounds = rs || [];
-      // Player-state stream (handoff B): the BUNDLE carries loadState's
-      // result (the canonical one-stop loader runs in preload.js — never
-      // forked here) — it fails soft to null for every absence mode (no
-      // meta.json, a 404 on /state, a transport error), so a match
-      // without the stream renders exactly like one that never had it:
-      // the cards show their "no state" placeholders with no note. A
-      // corrupt stream is loud in the parser, never rendered as garbage.
-      stateIndex = b.stateIndex;
-      renderer?.setStateIndex(stateIndex); // normally pre-engine: startEngine pushes it
-      // Tracer rows + gun-cue rows for the same state stream (both
-      // mirrors of the setStateIndex push — same null-guard): ONE
-      // derivation, both consumers. `data` may not be parsed yet on a
-      // fresh load (deriveBullets fails soft to [] without ticks);
-      // startEngine pushes the real rows once data is in.
-      renderer?.setBullets(
-        deriveBullets(stateIndex, { ticks: data?.ticks, rounds, tickRate: meta?.tickRate }),
-      );
-      sfx?.setBullets(
-        deriveBullets(stateIndex, { ticks: data?.ticks, rounds, tickRate: meta?.tickRate }),
-      );
-      // Decoy plan: same guard/push shape as the bullets above (the
-      // rows may not be fetched yet — startEngine re-pushes the real
-      // plan once world/data are in; a null engine here means no
-      // resolveFrame → shots: [], never a guessed weapon).
-      renderer?.setDecoyPlan(decoyPlanFor());
-      sfx?.setDecoyPlan(decoyPlanFor());
-      sfx?.setRounds(rounds); // freeze gate + the match-point scoreline for the cue lists
-      // Voice presence gates the controls block. The index read itself
-      // (players + lanes + window map, ONE pass) runs after the positions
-      // parse below — the lane bucket count needs the timeline span —
-      // which collapses the old players read + background lanes read
-      // (three index walks at load) into one.
-      voicePresence = await getVoicePresence(id).catch(() => null);
-      voicePlayers = [];
-      voiceWindows = null;
-      // The radar pack + its decoded images and the parsed position
-      // store both ride the bundle (preload.js owns the pack loader and
-      // the positions fetch AND parsePositions — the CPU that used to
-      // sit on this click path). The `if (!live)` above covers the big
-      // await; everything here is assignment.
-      pack = b.pack;
-      packTf = b.packTf;
-      radarImg = b.radarImg;
-      layerImgs = b.layerImgs;
-      data = b.data;
-      // Voice index (handoff D): ONE read carries the players (cards +
-      // engine), the speaking lanes (~1 bucket per second of match time —
-      // spec 26's talking ring/card outline) and the engine's
-      // server-exact sparse-window map (windows it may skip WITHOUT
-      // fetching — membership is never re-derived client-side). Awaited
-      // before startEngine (which needs voicePlayers): it costs the one
-      // walk the old players read did, so first paint is unchanged. The
-      // colors payload is the PLAYER colors either way (startEngine
-      // pushed them; they are not a voice fact); any failure fail-softs
-      // to no players / no speaking ring / no map — the engine then
-      // fail-opens to fetching every window.
-      if (voicePresence && voicePresence.hasVoice) {
-        const tr = normTickRate(meta?.tickRate);
-        const span = data.ticks[data.frames - 1] - data.ticks[0];
-        const vidx = await getVoiceIndex(
-          id,
-          Math.max(1, Math.ceil(span / tr)),
-          voiceWindowTicks(tr),
-        ).catch(() => null);
-        if (!live) return;
-        if (vidx) {
-          voicePlayers = vidx.players || [];
-          voiceWindows = vidx.windows || null;
-          speakIdx = vidx.lanes ? buildSpeakingIndex(vidx.lanes) : null;
-          renderer?.setVoices({
-            colors: playerColorSlots,
-            speaking: speakIdx ? speakingFor : null,
-          });
-        } else {
-          voicePlayers = [];
-          voiceWindows = null;
+      const reads = progressive({ isCurrent: () => live, errText });
+      const surface = (msg) => {
+        if (!live || loadError) return;
+        loadError = msg;
+        // A SURFACED failure drops its memo entry (only a rejected one can
+        // go): this visit's error stands alone, a later visit retries fresh.
+        closePrimeContext();
+        dropRejectedReplayPreload(id);
+      };
+
+      // The canvas and playback start once THEIR stages have settled (the
+      // engine takes every one of them at creation: its world, voice and
+      // round pushes are startEngine's). The chrome never waits on this.
+      let engineStarted = false;
+      const maybeStart = () => {
+        if (engineStarted || !live || loadError || noSidecar) return;
+        for (const name of CANVAS_STAGES) {
+          const s = reads.get(name);
+          if (!s || s.state === 'pending') return;
         }
-      }
-      // THE world dataset (lib/replay/world.js): the drawable anchor set
-      // (kills/grenades/bomb/drops/round_end) with its side channels —
-      // the death-drop payload projection, the per-kill victimHelmet
-      // stamp, the grenade-entity hydration — plus the buytime_ended
-      // boundary the kit evidence needs, all normalized ONCE (no claim
-      // gate, no filter: world.js owns the fetch and the shape). The
-      // BUNDLE carries loadWorld's result (preload.js runs it once the
-      // state stream and data.ticks exist), so the world layers, the
-      // scrubber markers and the kit evidence are ready on first paint;
-      // fail-soft INSIDE world.js (a failed side channel → its empty
-      // value → no stamps, no drop markers, "no buy evidence"), never a
-      // load error — exactly the contract the inline code had.
-      world = b.world;
-      // Player sounds (footsteps/lands/jumps/fall damage): PRESENCE
-      // first — a match whose sound_events table is empty (imported
-      // before the SOS work, never re-imported) fetches NOTHING, pushes
-      // nothing and stays silent with no error (the sfx engine's
-      // footstepCues only ever sees rows this gate let through).
-      {
-        const pres = await getSoundEventPresence(id).catch(() => null);
-        const total = pres && Number.isFinite(pres.total) ? pres.total : 0;
-        soundRows = total > 0 ? (await getSoundEvents(id, 0, 0).catch(() => [])) || [] : [];
-      }
-      // Connection events for the card-visibility rule (the SAME narrow
-      // read shape as the blind rows below): one pass over the match's
-      // player_connect / player_disconnect rows — EventRow.attacker is
-      // the roster's steamId spelling, so indexConnections keys it
-      // straight onto meta.players. Fetched BEFORE the engine starts so
-      // the columns never paint a phantom card on first paint; fail-soft
-      // like the world load (any failure → [] → every card visible) —
-      // the BUNDLE carries the rows (preload.js read them with the same
-      // default).
-      connRows = b.connRows || [];
-      // The load-time prefs, resolved: they have been in flight since
-      // BEFORE the bundle await (the Promise.all at the top of load()),
-      // so this is a microtask — never a serialized stage — and they
-      // carry the CURRENT store, not a preloaded snapshot.
-      const [skipPref, vv, gv, uv, cv, av, sv, loopSecsPref] = await prefsP;
-      // The DEFAULT entry tick (no explicit ?tick=): resolved HERE from
-      // the first counted round — load() runs before startEngine applies
-      // the entry seek, so there is no race against a second read (every
-      // round-visibility pref read is gone with the setting).
-      entryDefaultTick = defaultEntryTick();
-      // Skip-freeze toggle (frontend-owned kvstore — the camera_mode
-      // pattern): read HERE, before startEngine, so the first engine
-      // push carries the persisted choice; unset / unreadable → OFF (the
-      // default — the freeze skip is opt-in).
-      uiSkipFreeze = skipPref === true;
-      // Loop length (the loop_secs pref — Settings' Replay panel writes
-      // it): unset / unreadable / corrupt → LOOP_SECS_DEFAULT through
-      // nav.prefLoopSecs (the one coercer, the same 1..60 bounds the
-      // control advertises), so the quick-range button and its tooltip
-      // always state the width they arm.
-      uiLoopSecs = prefLoopSecs(loopSecsPref);
-      // Replay-audio faders: the six persisted levels (voice/guns/
-      // utility/C4/announcer/footsteps) read fresh here — before
-      // startEngine applies them to the voice master and (once the
-      // sounds manifest proves non-empty) the sfx engine. Null (unset /
-      // unreadable) maps through prefVolume's per-key default, fail-soft
-      // like every other pref read in load(). The FOOTSTEPS level reads
-      // with FOOTSTEPS_VOL_DEFAULT (0.8 = 80 %) — it is muted by the
-      // session mute, not by its fader.
-      uiVoiceVol = prefVolume(vv);
-      uiGunsVol = prefVolume(gv);
-      uiUtilVol = prefVolume(uv);
-      uiC4Vol = prefVolume(cv);
-      uiAnnouncerVol = prefVolume(av);
-      uiStepsVol = prefVolume(sv, FOOTSTEPS_VOL_DEFAULT); // 80 % by default; muted by uiStepsMuted
-      // Flash-white overlay: the blind events joined with their narrow
-      // flash-duration read — the duration lives on detail_json
-      // (EventRow stays payload-free, so it needs its own query; the
-      // same side-channel rule as store.GetBlindFlashDetails). Both raw
-      // reads ride the bundle (preload.js fail-softs either failure to
-      // an empty pair, so the join can only produce rows or an empty
-      // overlay — never a load error); rows whose victim resolves to no
-      // slot, or whose duration is not positive, are dropped here.
-      {
-        const blinds = b.blinds.rows;
-        const durs = b.blinds.durs;
-        const msBySeq = new Map((durs || []).map((d) => [d.seq, d.ms]));
-        const slotBySteam = new Map();
-        players.forEach((p, i) => {
-          if (p && p.steamId) slotBySteam.set(String(p.steamId), i);
+        engineStarted = true;
+        loading = false;
+        svelteTick().then(() => {
+          if (!live || loadError) return;
+          pushPreEngine();
+          startEngine();
         });
-        const rows = [];
-        for (const ev of blinds || []) {
-          const ms = Number(msBySeq.get(ev.seq));
-          const slot = slotBySteam.get(String(ev.victim || ''));
-          if (slot == null || !(ms > 0) || !Number.isFinite(ev.tick)) continue;
-          rows.push({ slot, tick: ev.tick, ms });
-        }
-        blindRows = rows;
-      }
-      // In-game chat for the canvas chat (drawChat): ALL rounds —
-      // round -1, the same match-wide read the landmark feed's chat
-      // source uses — raw ({tick, round, steamId, name, text}; the
-      // renderer resolves each speaker's side itself), off the bundle
-      // (fail-soft like the blind overlay: a failed read left it empty —
-      // chat off, never a load error).
-      chatLines = b.chatLines || [];
-      // loading must be false BEFORE the tick, else {#if loading} still hides
-      // the {#if data} branch and bind:this never resolves (canvasEl null).
-      if (live) loading = false;
-      await svelteTick(); // let {#if data} render the canvas first
-      if (!live) return;
-      startEngine();
+      };
+
+      // The load-time prefs are read FRESH — never off the memo (preload.js:
+      // kvstore writes emit NO flush event, so a volume/skip-freeze change
+      // made in Settings would be served stale). Every read fail-softs to null.
+      reads.add(
+        'prefs',
+        () =>
+          Promise.all([
+            getPref('skip_freeze').catch(() => null),
+            getPref('voice_volume').catch(() => null),
+            getPref('guns_volume').catch(() => null),
+            getPref('utility_volume').catch(() => null),
+            getPref('c4_volume').catch(() => null),
+            getPref('announcer_volume').catch(() => null),
+            getPref('footsteps_volume').catch(() => null),
+            getPref('loop_secs').catch(() => null),
+          ]),
+        {
+          apply: ([skipPref, vv, gv, uv, cv, av, sv, loopSecsPref]) => {
+            // Skip-freeze: unset / unreadable → OFF (the freeze skip is opt-in).
+            uiSkipFreeze = skipPref === true;
+            // Loop length through nav.prefLoopSecs (the one coercer).
+            uiLoopSecs = prefLoopSecs(loopSecsPref);
+            // Replay-audio faders: null maps through prefVolume's per-key default.
+            uiVoiceVol = prefVolume(vv);
+            uiGunsVol = prefVolume(gv);
+            uiUtilVol = prefVolume(uv);
+            uiC4Vol = prefVolume(cv);
+            uiAnnouncerVol = prefVolume(av);
+            uiStepsVol = prefVolume(sv, FOOTSTEPS_VOL_DEFAULT); // muted by uiStepsMuted
+            maybeStart();
+          },
+        },
+      );
+
+      // The replay meta: the GATE. A match without a sidecar (or a meta that
+      // never resolves to one) shows the noSidecar panel and nothing else.
+      reads.add('meta', () => stages.meta, {
+        fail: surface,
+        apply: (m) => {
+          meta = m;
+          noSidecar = !m || !m.hasSidecar;
+          maybeStart();
+        },
+      });
+
+      // Match row (map name, side switches) and the round/team chrome: cache
+      // hits on the primed keys; each fills its own part of the frame.
+      reads.add('match', () => getMatch(id).catch(() => null), {
+        apply: (match) => {
+          matchMap = (match && match.map) || '';
+          sideSwitches = (match && match.sideSwitches) || 0;
+        },
+      });
+      reads.add('teamNames', () => getTeamNames(id).catch(() => null), {
+        apply: (tn) => {
+          teamNames = tn || null;
+        },
+      });
+      reads.add('rounds', () => getRounds(id).catch(() => []), {
+        apply: (rs) => {
+          rounds = rs || [];
+          // The DEFAULT entry tick (no explicit ?tick=): resolved from the
+          // first counted round, once rounds have landed.
+          entryDefaultTick = defaultEntryTick();
+          maybeStart();
+        },
+      });
+
+      // Voice: presence gates the controls; the index (players + lanes + the
+      // sparse-window map) is a dependent read, so it starts only once the
+      // presence flag has a value. It also needs the timeline span (positions).
+      const voicePresenceS = reads.add(
+        'voicePresence',
+        () => getVoicePresence(id).catch(() => null),
+        {
+          apply: (p) => {
+            voicePresence = p;
+            voicePlayers = [];
+            voiceWindows = null;
+          },
+        },
+      );
+      reads.add(
+        'voiceIndex',
+        async (presence) => {
+          if (!presence || !presence.hasVoice) return null;
+          const [m, d] = await Promise.all([stages.meta, stages.positions]);
+          if (!m || !m.hasSidecar || !d) return null;
+          const tr = normTickRate(m.tickRate);
+          const span = d.ticks[d.frames - 1] - d.ticks[0];
+          return getVoiceIndex(id, Math.max(1, Math.ceil(span / tr)), voiceWindowTicks(tr)).catch(
+            () => null,
+          );
+        },
+        {
+          after: voicePresenceS,
+          apply: (vidx) => {
+            if (!vidx) {
+              voicePlayers = [];
+              voiceWindows = null;
+              return;
+            }
+            voicePlayers = vidx.players || [];
+            voiceWindows = vidx.windows || null;
+            speakIdx = vidx.lanes ? buildSpeakingIndex(vidx.lanes) : null;
+            renderer?.setVoices({
+              colors: playerColorSlots,
+              speaking: speakIdx ? speakingFor : null,
+            });
+          },
+        },
+      );
+
+      // The parsed position store (the canvas's data) and the radar pack.
+      reads.add('positions', () => stages.positions, {
+        fail: surface,
+        apply: (d) => {
+          data = d;
+          maybeStart();
+        },
+      });
+      reads.add('pack', () => stages.pack, {
+        fail: surface,
+        apply: (p) => {
+          pack = p ? p.pack : null;
+          packTf = p ? p.transform : null;
+          radarImg = p ? p.img : null;
+          layerImgs = p ? p.layerImgs : null;
+          maybeStart();
+        },
+      });
+      // Player-state stream (fail-soft null inside loadState): the cards'
+      // "no state" placeholders when absent, exactly as before.
+      reads.add('state', () => stages.state, {
+        apply: (s) => {
+          stateIndex = s;
+          maybeStart();
+        },
+      });
+      // The world dataset (landmarks, kit evidence, drop/stamp side channels).
+      reads.add('world', () => stages.world, {
+        apply: (w) => {
+          world = w;
+          maybeStart();
+        },
+      });
+      // Conn / blind / chat rows: the card-visibility rule, the flash-white
+      // overlay (blind rows joined with their durations, dropped when the
+      // victim resolves to no slot) and the canvas chat. Fail-soft inside.
+      reads.add('events', () => stages.events, {
+        fail: surface,
+        apply: (ev) => {
+          connRows = (ev && ev.connRows) || [];
+          const blinds = (ev && ev.blinds.rows) || [];
+          const durs = (ev && ev.blinds.durs) || [];
+          const msBySeq = new Map((durs || []).map((d) => [d.seq, d.ms]));
+          const slotBySteam = new Map();
+          (meta?.players || []).forEach((p, i) => {
+            if (p && p.steamId) slotBySteam.set(String(p.steamId), i);
+          });
+          const rows = [];
+          for (const b of blinds) {
+            const ms = Number(msBySeq.get(b.seq));
+            const slot = slotBySteam.get(String(b.victim || ''));
+            if (slot == null || !(ms > 0) || !Number.isFinite(b.tick)) continue;
+            rows.push({ slot, tick: b.tick, ms });
+          }
+          blindRows = rows;
+          chatLines = (ev && ev.chatLines) || [];
+          maybeStart();
+        },
+      });
+
+      // Player sounds (footsteps/lands/jumps/fall damage): PRESENCE first — a
+      // match whose sound table is empty fetches nothing and stays silent.
+      const soundPresenceS = reads.add(
+        'soundPresence',
+        () => getSoundEventPresence(id).catch(() => null),
+        {},
+      );
+      reads.add(
+        'soundEvents',
+        (pres) => {
+          const total = pres && Number.isFinite(pres.total) ? pres.total : 0;
+          return total > 0 ? getSoundEvents(id, 0, 0).catch(() => []) : null;
+        },
+        {
+          after: soundPresenceS,
+          apply: (rows) => {
+            soundRows = rows || [];
+            maybeStart();
+          },
+        },
+      );
     } catch (e) {
       if (live) {
         loadError = errText(e);
@@ -2378,9 +2378,22 @@
         // this point free of unhandled rejections.
         dropRejectedReplayPreload(id);
       }
-    } finally {
-      if (live) loading = false;
     }
+  }
+
+  // The canvas and playback wait on these slots (the frame does not).
+  const CANVAS_STAGES = ['prefs', 'meta', 'rounds', 'positions', 'pack', 'state', 'world', 'events', 'voiceIndex', 'soundEvents'];
+
+  // The pushes that the old load() made before startEngine: the state stream,
+  // the bullet / decoy / round rows, to whichever consumers exist (renderer and
+  // sfx are normally null here; startEngine pushes the real ones).
+  function pushPreEngine() {
+    renderer?.setStateIndex(stateIndex);
+    renderer?.setBullets(deriveBullets(stateIndex, { ticks: data?.ticks, rounds, tickRate: meta?.tickRate }));
+    sfx?.setBullets(deriveBullets(stateIndex, { ticks: data?.ticks, rounds, tickRate: meta?.tickRate }));
+    renderer?.setDecoyPlan(decoyPlanFor());
+    sfx?.setDecoyPlan(decoyPlanFor());
+    sfx?.setRounds(rounds);
   }
 
   function startEngine() {
@@ -3371,19 +3384,7 @@
       <p class="error" role="alert">{loadError}</p>
     {/if}
 
-    {#if loading}
-      <LoadBox tag="div" class="replay-hold" busy name="view:replay" key="">
-      <!-- The ladder's tier-2 indication (PRODUCT.md "### Defaults"):
-           the ONE progress widget (StatusChip — no second bar anywhere)
-           in BLOCK mode: the centered ring/spinner over the preload's
-           stage ledger with the details text underneath. progress 0 =
-           indeterminate (the spinner, never a fabricated "0%"); a number
-           only appears over an honest denominator (positions bytes vs
-           Content-Length, radar images i/N), and the stage label + count
-           ride the details line. Loading is transient — never restored. -->
-      <p class="muted load-progress" role="status">{'Loading replay…' + loadDetail}</p>
-      </LoadBox>
-    {:else if noSidecar}
+    {#if noSidecar}
       <div class="panel empty">
         <p class="empty-title" role="status">{S.replay.noReplayData}</p>
         <p class="muted">
@@ -3393,7 +3394,7 @@
           {S.replay.goToLibrary}
         </button>
       </div>
-    {:else if data}
+    {:else if !loadError}
       <!-- The map-pack note (the old .note-amber paragraph above the
            stage) moved INTO the stage's control group — the ONE
            packNote copy; iconNote and the frame-mismatch note keep
@@ -3405,7 +3406,7 @@
              already fell back to text labels; this says why, once. -->
         <p class="note-amber" role="status">{iconNote}</p>
       {/if}
-      {#if active && meta && data.frames !== meta.frames}
+      {#if active && meta && data && data.frames !== meta.frames}
         <p class="note-amber" role="status">
           {S.replay.frameMismatchLead} {data.frames}{S.replay.frameMismatchMid} {meta.frames}
         </p>
@@ -3433,6 +3434,14 @@
         {/if}
         <div class="replay-stage" bind:this={stageEl}>
           <canvas bind:this={canvasEl} aria-label={S.replay.canvasAria}></canvas>
+          <!-- The canvas area until its stages land (positions, pack, state,
+               world, events, voice): the frame above is already drawn; this
+               placeholder is the only thing that waits on the data. -->
+          {#if !data}
+            <div class="replay-stage-wait">
+              <p class="muted load-progress" role="status">{'Loading replay…' + loadDetail}</p>
+            </div>
+          {/if}
           <!-- Theater mode's way OUT: rendered only while theater is on,
                a SIBLING of the canvas (outside .rp-ctrl-list and outside
                every overlay-gated block — the one element neither the

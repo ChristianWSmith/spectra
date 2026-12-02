@@ -243,23 +243,27 @@ function libraryJobsActive() {
 //                                   still never RESTARTS an in-flight or
 //                                   resolved bundle ("start-if-missing,
 //                                   await the same promise").
-export function preloadReplay(id, opts) {
+// entryFor is the start-if-missing core both forms share: it returns the memo
+// entry (new, or the one already in flight/resolved), or null when a
+// background start is bailed out by a running library job.
+function entryFor(id, opts) {
   const key = String(id);
   const hit = memos.get(key);
   if (hit) {
     // LRU touch: re-insert at the tail so eviction drops another match.
     memos.delete(key);
     memos.set(key, hit);
-    return hit.promise;
+    return hit;
   }
   if (!(opts && opts.force) && libraryJobsActive()) return null;
   const entry = newEntry();
   memos.set(key, entry);
   evictBundles();
-  // The no-op handler marks the stored promise handled (never an
-  // unhandled rejection, even if the user never opens the replay); the
-  // .then chain below is what Replay awaits, rejection included.
-  entry.promise = buildBundle(id, entry).then(
+  entry.slots = startStages(id, entry);
+  // The no-op handler marks the stored promise handled (never an unhandled
+  // rejection, even if the user never opens the replay); the .then chain is
+  // what preloadReplay callers await, rejection included.
+  entry.promise = assembleBundle(entry.slots).then(
     (bundle) => {
       entry.bundle = bundle;
       evictBundles();
@@ -271,7 +275,36 @@ export function preloadReplay(id, opts) {
     },
   );
   entry.promise.catch(() => {});
-  return entry.promise;
+  return entry;
+}
+
+// preloadReplay starts (or joins) the bundle for one match.
+//
+//   preloadReplay(id)             — the BACKGROUND start (Match's tier-1
+//                                   effect): returns the memoized promise,
+//                                   or null while a library job is running
+//                                   (nothing to await — callers of this
+//                                   form are fire-and-forget).
+//   preloadReplay(id, {force})    — the FOREGROUND start: the user asked for
+//                                   the replay NOW, so the job bail-out never
+//                                   applies; it still never RESTARTS an
+//                                   in-flight or resolved bundle.
+export function preloadReplay(id, opts) {
+  const entry = entryFor(id, opts);
+  return entry ? entry.promise : null;
+}
+
+// replayStages(id, {force}) is the PER-STAGE form Replay's progressive slots
+// read: the same memo entry as preloadReplay (start-if-missing, one set of
+// reads per match), returned as its stage promises — { meta, state, pack,
+// positions, world, events }. Each one settles on its own: a stage's
+// dependents wait on it in the view, not on the whole bundle. Null only for
+// the background bail-out (never with {force}).
+export function replayStages(id, opts) {
+  const entry = entryFor(id, opts);
+  if (!entry) return null;
+  const { meta, state, pack, positions, world, events } = entry.slots;
+  return { meta, state, pack, positions, world, events };
 }
 
 // onReplayPreloadProgress subscribes cb to the match's stage ledger
@@ -314,107 +347,148 @@ export function dropRejectedReplayPreload(id) {
 
 // --- The bundle --------------------------------------------------------------
 
-async function buildBundle(id, entry) {
-  // Stage 1 — the replay meta: tiny, and it GATES everything (a match
-  // imported without position data has nothing else worth loading, so the
-  // bundle resolves early with just the meta and Replay renders its
-  // noSidecar panel). A rejection here is a hard failure: it propagates
-  // into the memo and Replay shows loadError (never re-fetched).
-  const meta = await Promise.resolve(getReplayMeta(id)).finally(() => completeStage(entry, 'meta'));
-  if (!meta || !meta.hasSidecar) {
-    for (const name of STAGES) completeStage(entry, name);
-    return { meta };
-  }
-  const players = meta.players || [];
+// startStages starts every stage of ONE memo entry at once and returns the
+// stage promises. Replay's progressive slots read these (the uncached heavy
+// reads, one promise each); the whole-bundle form (assembleBundle) awaits all
+// of them. Every stage except the meta and the cachedRead primes waits on
+// `gate`: a match with no sidecar resolves its gated stages to null, so no
+// positions, state, pack or world read ever fires for it.
+//   meta       getReplayMeta — the gate itself; a rejection is a hard failure
+//   state      loadState — null when absent/corrupt (fail-soft)
+//   pack       radar pack after the match row names the map — {pack, transform, img, layerImgs} or null
+//   positions  positions fetch + parsePositions — the parsed store, or null
+//   world      loadWorld — after state AND positions; null when gated
+//   events     conn/blind/chat rows — {connRows, blinds, chatLines} or null
+// The primes (cachedRead warm-ups: match, rounds, team names, voice presence,
+// sound presence and events) and the voice index prime are internal: they
+// only warm keys the view's own cachedRead reads hit.
+// call(fn) runs a service read so that a synchronous throw becomes a
+// rejection (the old async buildBundle did this implicitly).
+const call = (fn) => new Promise((res) => res(fn()));
 
-  // The independent groups, started TOGETHER — the serial chain this
-  // replaces walked them one after another:
-  //   state ‖ pack(after the match row names the map) ‖ positions ‖
-  //   events ‖ the cachedRead prime group.
-  // loadWorld below is the one that waits (stateIndex + data.ticks).
-  const matchMapP = getMatch(id).catch(() => null);
-  const voicePresenceP = getVoicePresence(id).catch(() => null);
-  const primeP = (async () => {
-    await Promise.all([
-      matchMapP,
-      getRounds(id).catch(() => []),
-      getTeamNames(id).catch(() => null),
-      voicePresenceP,
-      primeSounds(id),
-    ]);
-    completeStage(entry, 'match');
-  })();
-  const stateP = loadState(id)
-    .catch(() => null) // absent/corrupt stream → null (Replay's fail-soft contract)
-    .finally(() => completeStage(entry, 'state'));
-  const packP = matchMapP.then((m) => loadPackStage((m && m.map) || '', entry));
-  const positionsP = fetchAndParse(id, meta, entry);
-  const eventsP = readEvents(id, entry);
-  // The voice index needs BOTH the presence flag and the parsed timeline
-  // (its bucket count is span/ tickRate — the args Replay re-derives, so
-  // the primed cachedRead key is byte-identical). Never rejects: Replay
-  // re-reads the same key with its own .catch.
-  const voiceP = (async () => {
-    try {
-      const presence = await voicePresenceP;
-      const data = await positionsP;
-      if (presence && presence.hasVoice) {
-        const tr = normTickRate(meta.tickRate);
-        const span = data.ticks[data.frames - 1] - data.ticks[0];
-        await getVoiceIndex(id, Math.max(1, Math.ceil(span / tr)), voiceWindowTicks(tr)).catch(
-          () => {},
-        );
-      }
-    } catch {
-      /* fail-soft — the view's own read carries the same .catch */
-    }
-    completeStage(entry, 'voice');
-  })();
-  // THE one dependency chain: the helmet stamp's binary search and the kit
-  // evidence need the state stream AND data.ticks, so loadWorld starts
-  // only when both landed (everything above runs beside it).
-  const worldP = (async () => {
-    const [stateIndex, data] = await Promise.all([stateP, positionsP]);
-    const world = await loadWorld({
-      matchId: id,
-      players,
-      stateIndex,
-      ticks: data.ticks,
-      tickRate: meta.tickRate ?? 0,
-      // The ONE determinate sub-denominator in this stage: the bulk
-      // grenade reads report {done, total, unit} while they run (the
-      // other loadWorld phases stay indeterminate — no invented step
-      // denominators). updateStage is the canonical spelling (same as
-      // the pack/positions stages); publish's signature-throttle keeps
-      // it from spamming subscribers.
-      onProgress: (p) => updateStage(entry, 'world', p),
+function startStages(id, entry) {
+  // hard(): a rejection here is a SURFACED failure. The flag is set the moment
+  // the stage rejects, so the view's surfacing call (dropRejectedReplayPreload)
+  // always finds it.
+  const hard = (p) =>
+    p.catch((e) => {
+      entry.rejected = true;
+      throw e;
     });
-    completeStage(entry, 'world');
-    return world;
-  })();
+  const skip = (...names) => {
+    for (const n of names) completeStage(entry, n);
+    return null;
+  };
 
-  const [, stateIndex, packParts, data, world, ev] = await Promise.all([
-    primeP,
-    stateP,
-    packP,
-    positionsP,
-    worldP,
-    eventsP,
-    voiceP,
-  ]);
+  const meta = hard(call(() => getReplayMeta(id)).finally(() => completeStage(entry, 'meta')));
+  const gate = meta.then((m) => (m && m.hasSidecar ? m : null));
+
+  const matchMapP = call(() => getMatch(id)).catch(() => null);
+  const roundsP = call(() => getRounds(id)).catch(() => []);
+  const teamNamesP = call(() => getTeamNames(id)).catch(() => null);
+  const voicePresenceP = call(() => getVoicePresence(id)).catch(() => null);
+  const primesP = gate
+    .then(async (m) => {
+      if (!m) return;
+      await Promise.all([matchMapP, roundsP, teamNamesP, voicePresenceP, primeSounds(id)]);
+    })
+    .finally(() => completeStage(entry, 'match'));
+
+  const stateP = gate
+    .then((m) => (m ? call(() => loadState(id)).catch(() => null) : skip('state')))
+    .finally(() => completeStage(entry, 'state'));
+
+  const packP = hard(
+    gate.then((m) =>
+      m ? matchMapP.then((mm) => loadPackStage((mm && mm.map) || '', entry)) : skip('pack'),
+    ),
+  );
+
+  const positionsP = hard(gate.then((m) => (m ? fetchAndParse(id, m, entry) : skip('positions', 'parse'))));
+
+  const eventsP = hard(gate.then((m) => (m ? readEvents(id, entry) : skip('events'))));
+
+  // The voice index prime needs BOTH the presence flag and the parsed timeline
+  // (its bucket count is span / tickRate: the args Replay re-derives, so the
+  // primed cachedRead key is byte-identical). Fail-soft: the view's own read
+  // carries the same .catch.
+  const voiceP = gate
+    .then(async (m) => {
+      if (!m) return;
+      try {
+        const presence = await voicePresenceP;
+        const data = await positionsP;
+        if (presence && presence.hasVoice) {
+          const tr = normTickRate(m.tickRate);
+          const span = data.ticks[data.frames - 1] - data.ticks[0];
+          await getVoiceIndex(id, Math.max(1, Math.ceil(span / tr)), voiceWindowTicks(tr)).catch(() => {});
+        }
+      } catch {
+        /* fail-soft — the view's own read carries the same .catch */
+      }
+    })
+    .finally(() => completeStage(entry, 'voice'));
+
+  // THE one dependency chain: the helmet stamp's binary search and the kit
+  // evidence need the state stream AND data.ticks, so loadWorld starts only
+  // when both landed.
+  const worldP = hard(
+    gate.then(async (m) => {
+      if (!m) return skip('world');
+      const [stateIndex, data] = await Promise.all([stateP, positionsP]);
+      const world = await loadWorld({
+        matchId: id,
+        players: m.players || [],
+        stateIndex,
+        ticks: data.ticks,
+        tickRate: m.tickRate ?? 0,
+        // The ONE determinate sub-denominator in this stage: the bulk grenade
+        // reads report {done, total, unit} while they run.
+        onProgress: (p) => updateStage(entry, 'world', p),
+      });
+      completeStage(entry, 'world');
+      return world;
+    }),
+  );
 
   return {
     meta,
+    state: stateP,
+    pack: packP,
+    positions: positionsP,
+    world: worldP,
+    events: eventsP,
+    primesP,
+    voiceP,
+  };
+}
+
+// assembleBundle — the whole-bundle form: awaits every stage, then shapes the
+// object preloadReplay's callers receive (Match's background preload, and any
+// caller that still wants the whole bundle).
+async function assembleBundle(s) {
+  const [meta, , stateIndex, packParts, data, world, ev] = await Promise.all([
+    s.meta,
+    s.primesP,
+    s.state,
+    s.pack,
+    s.positions,
+    s.world,
+    s.events,
+    s.voiceP,
+  ]);
+  return {
+    meta,
     stateIndex,
-    pack: packParts.pack,
-    packTf: packParts.transform,
-    radarImg: packParts.img,
-    layerImgs: packParts.layerImgs,
+    pack: packParts ? packParts.pack : null,
+    packTf: packParts ? packParts.transform : null,
+    radarImg: packParts ? packParts.img : null,
+    layerImgs: packParts ? packParts.layerImgs : null,
     data,
     world,
-    connRows: ev.connRows,
-    blinds: ev.blinds,
-    chatLines: ev.chatLines,
+    connRows: ev ? ev.connRows : [],
+    blinds: ev ? ev.blinds : { rows: [], durs: [] },
+    chatLines: ev ? ev.chatLines : [],
   };
 }
 

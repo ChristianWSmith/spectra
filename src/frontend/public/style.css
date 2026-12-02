@@ -2206,6 +2206,16 @@ mark {
   overflow: hidden;
 }
 
+/* The canvas area's wait placeholder: the only part of the replay frame
+   that waits on data (the chrome draws at once). */
+.replay-stage-wait {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+}
+
 .replay-stage canvas {
   display: block;
   width: 100%;
