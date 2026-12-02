@@ -329,6 +329,27 @@ const navBtn = (label) =>
   );
 }
 
+// Warm targets on an EMPTY library (the stub's ListMatchesPage and ListPlayers
+// return nothing, so loadWarmTargets gives the dummies: match 0, no steam id).
+// A dummy is never adopted: no Match is mounted at boot (an unbound Match
+// would read with match id 0 and show "a match id is required"), and the
+// first real match route mounts it once, with no stray error and no stuck busy.
+console.log('Warm. an empty library adopts no dummy target: no Match mounts at boot, and a real match route mounts one cleanly');
+check(
+  'boot on an empty library: no kept Match is mounted (the dummy match 0 is not adopted)',
+  viewMounts('Match') === 0 && !document.querySelector('.stub-view.stub-Match'),
+  `Match mounts=${viewMounts('Match')}`,
+);
+await go('#/match/3');
+check('the real match route mounts the Match view once', viewMounts('Match') === 1, `Match mounts=${viewMounts('Match')}`);
+check(
+  'the match view opens with no "a match id is required" text on screen',
+  !document.body.textContent.includes('a match id is required'),
+  'error text present',
+);
+check('the match view opens with no stuck .load-busy', !document.querySelector('.load-busy'), 'a .load-busy is still shown');
+check('the route landed on the match view', location.hash === '#/match/3', location.hash);
+
 console.log('A. off the replay route there is no dock; the replay route mounts the instance (no DOCK X — the top bar cluster is Replay\'s own)');
 check('no keep-alive wrapper on the library route', !wrapper(), wrapper() ? 'wrapper present' : '');
 check(

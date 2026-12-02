@@ -80,7 +80,8 @@ const CONTEXT_TO_BIND = { matchId: 'match_id', steamId: 'steam_id', round: 'roun
 function contextBinds(ctx) {
   const out = {};
   if (!ctx) return out;
-  if (ctx.matchId != null) out.match_id = Number(ctx.matchId);
+  // A match id of 0 (or less) is unset, as the Go store guards it: it never reaches a read.
+  if (ctx.matchId != null && Number(ctx.matchId) > 0) out.match_id = Number(ctx.matchId);
   if (ctx.steamId != null && ctx.steamId !== '') out.steam_id = String(ctx.steamId);
   if (ctx.round != null) out.round = Number(ctx.round);
   return out;

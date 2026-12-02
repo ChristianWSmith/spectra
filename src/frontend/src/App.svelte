@@ -230,8 +230,10 @@
   let warmTargets = $state({ matchId: 0, steamId: '' });
   loadWarmTargets().then((t) => {
     warmTargets = t;
-    if (keptMatch == null) keptMatch = t.matchId;
-    if (keptPlayer == null) keptPlayer = { steamId: t.steamId, query: {} };
+    // Only a real target is adopted: the dummies (match 0, no steam id) would
+    // mount an unbound pane whose reads fail with "a match id is required".
+    if (keptMatch == null && t.matchId > 0) keptMatch = t.matchId;
+    if (keptPlayer == null && t.steamId) keptPlayer = { steamId: t.steamId, query: {} };
   });
   $effect(() => onPlacementsChanged(() => (warmPlacements += 1)));
   // One warm view mounts per WARM_STEP_MS, until every pane is mounted.
@@ -657,13 +659,13 @@
            scroll position the scroll record restores. Only one match is kept:
            a different match id replaces it. -->
       {#key warmPlacements}
-      {#if keptMatch != null}
+      {#if keptMatch > 0}
         {@const onMatch = viewRoute && viewRoute.name === 'match' && viewRoute.id === keptMatch}
         <div class="kept-match" style:display={onMatch ? 'contents' : 'none'}>
           <Match id={keptMatch} routeTab={onMatch ? viewRoute.tab || '' : ''} routeSub={onMatch ? viewRoute.sub || '' : ''} routeRound={onMatch && viewRoute.query ? viewRoute.query.round ?? null : null} {nav} {openDocs} expandReplay={matchExpand} />
         </div>
       {/if}
-      {#if keptPlayer != null}
+      {#if keptPlayer != null && keptPlayer.steamId}
         {@const onPlayer = viewRoute && viewRoute.name === 'player'}
         <div class="kept-player" style:display={onPlayer ? 'contents' : 'none'}>
           <PlayerProfile steamId={keptPlayer.steamId} query={keptPlayer.query} origin={originHash} {nav} />
