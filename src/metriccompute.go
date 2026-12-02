@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"fmt"
-	"slices"
 	"sort"
 	"strconv"
 
@@ -161,8 +160,10 @@ func (s *MetricsService) GetMetricComputeState() ([]MetricComputeState, error) {
 // GetMetricStates is the SCOPED state read: EVERY metric's state for ONE unit,
 // where scope is "match" (id is a match id) or "player" (id is a steam id).
 // A metric is behind for that unit only when that unit is behind, so another
-// match or player being behind never marks it. A metric with no per-unit
-// breakdown (library-wide or round units) keeps the library answer.
+// match or player being behind never marks it. A metric with no list for the
+// requested scope (a player read of a :match_id metric, a match read of a
+// :steam_id metric, and the library-wide or round shapes) keeps its library
+// word, as before. See store.LoadUnitCoverage.
 // GetMetricComputeState stays the library-wide word the Builder labels "any
 // match behind".
 func (s *MetricsService) GetMetricStates(scope, id string) ([]MetricComputeState, error) {
@@ -170,7 +171,7 @@ func (s *MetricsService) GetMetricStates(scope, id string) ([]MetricComputeState
 	if err != nil {
 		return nil, err
 	}
-	coverage, err := s.st.MetricCoverage(cfg.RuleVersion)
+	view, err := s.st.LoadUnitCoverage(cfg.RuleVersion)
 	if err != nil {
 		return nil, err
 	}
@@ -178,7 +179,7 @@ func (s *MetricsService) GetMetricStates(scope, id string) ([]MetricComputeState
 	if err != nil {
 		return nil, err
 	}
-	return s.unitMetricStates(scope, id, cfg.RuleVersion, coverage, held)
+	return s.unitMetricStates(scope, id, view, held)
 }
 
 // MetricStateUnit names one unit for GetMetricStatesBatch: scope is "match"
@@ -197,11 +198,11 @@ type MetricUnitStates struct {
 }
 
 // GetMetricStatesBatch is GetMetricStates for several units in ONE call:
-// one entry per requested unit, in request order. The library-wide coverage
-// scan (store.MetricCoverage), the config and the held set are read ONCE for
-// the whole batch; each unit then derives its own states from them with the
-// same per-unit answer GetMetricStates gives. Any unit that is invalid fails
-// the batch, as the single read does.
+// one entry per requested unit, in request order. The config, the metric list
+// with its classification and library-wide answers (store.LoadUnitCoverage),
+// and the held set are read ONCE for the whole batch; each unit then runs only
+// its own per-unit probes. Any unit that is invalid fails the batch, as the
+// single read does.
 func (s *MetricsService) GetMetricStatesBatch(units []MetricStateUnit) ([]MetricUnitStates, error) {
 	if len(units) == 0 {
 		return nil, fmt.Errorf("a metric state unit is required")
@@ -210,7 +211,7 @@ func (s *MetricsService) GetMetricStatesBatch(units []MetricStateUnit) ([]Metric
 	if err != nil {
 		return nil, err
 	}
-	coverage, err := s.st.MetricCoverage(cfg.RuleVersion)
+	view, err := s.st.LoadUnitCoverage(cfg.RuleVersion)
 	if err != nil {
 		return nil, err
 	}
@@ -220,7 +221,7 @@ func (s *MetricsService) GetMetricStatesBatch(units []MetricStateUnit) ([]Metric
 	}
 	out := make([]MetricUnitStates, 0, len(units))
 	for _, u := range units {
-		states, err := s.unitMetricStates(u.Scope, u.ID, cfg.RuleVersion, coverage, held)
+		states, err := s.unitMetricStates(u.Scope, u.ID, view, held)
 		if err != nil {
 			return nil, err
 		}
@@ -229,13 +230,13 @@ func (s *MetricsService) GetMetricStatesBatch(units []MetricStateUnit) ([]Metric
 	return out, nil
 }
 
-// unitMetricStates derives EVERY metric's state for ONE unit from a coverage
-// scan and held set the caller already read: only the unit's own fresh
-// counts are read here. The per-unit behind answer and the precedence are
-// the ones GetMetricStates always used.
-func (s *MetricsService) unitMetricStates(scope, id string, rule int, coverage []store.MetricCoverage, held map[int64]bool) ([]MetricComputeState, error) {
+// unitMetricStates derives EVERY metric's state for ONE unit from the unit
+// coverage view and held set the caller already loaded: the unit's own
+// behind answers (view.ForMatch / ForSteam) and its own fresh counts are the
+// only per-unit reads. The precedence is computeState's.
+func (s *MetricsService) unitMetricStates(scope, id string, view *store.UnitCoverageView, held map[int64]bool) ([]MetricComputeState, error) {
 	var fresh map[int64]int
-	var behindOf func(c store.MetricCoverage) bool
+	var cover []store.UnitCoverage
 	var err error
 	switch scope {
 	case "match":
@@ -243,34 +244,28 @@ func (s *MetricsService) unitMetricStates(scope, id string, rule int, coverage [
 		if perr != nil {
 			return nil, fmt.Errorf("match id %q is not a number", id)
 		}
-		if fresh, err = s.st.MetricFreshForMatch(matchID, rule); err != nil {
+		if cover, err = view.ForMatch(matchID); err != nil {
 			return nil, err
 		}
-		behindOf = func(c store.MetricCoverage) bool {
-			if len(c.BehindMatches) > 0 {
-				return slices.Contains(c.BehindMatches, matchID)
-			}
-			return c.Behind
+		if fresh, err = s.st.MetricFreshForMatch(matchID, view.Rule()); err != nil {
+			return nil, err
 		}
 	case "player":
 		if id == "" {
 			return nil, fmt.Errorf("player id is empty")
 		}
-		if fresh, err = s.st.MetricFreshForPlayer(id, rule); err != nil {
+		if cover, err = view.ForSteam(id); err != nil {
 			return nil, err
 		}
-		behindOf = func(c store.MetricCoverage) bool {
-			if len(c.BehindSteams) > 0 {
-				return slices.Contains(c.BehindSteams, id)
-			}
-			return c.Behind
+		if fresh, err = s.st.MetricFreshForPlayer(id, view.Rule()); err != nil {
+			return nil, err
 		}
 	default:
 		return nil, fmt.Errorf("unknown metric state scope %q", scope)
 	}
-	out := make([]MetricComputeState, 0, len(coverage))
-	for _, c := range coverage {
-		out = append(out, computeState(c.MetricID, behindOf(c), fresh[c.MetricID] > 0, held[c.MetricID], c.Enabled))
+	out := make([]MetricComputeState, 0, len(cover))
+	for _, c := range cover {
+		out = append(out, computeState(c.MetricID, c.Behind, fresh[c.MetricID] > 0, held[c.MetricID], c.Enabled))
 	}
 	return out, nil
 }
