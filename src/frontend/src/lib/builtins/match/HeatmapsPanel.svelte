@@ -1,5 +1,7 @@
 <script>
   import { matchTab, openReplay, loadThen, whileCurrent, progressive, readDimUnitAsReady, runWork, listedPlayers, teamNames, matchKey, HeatmapCard } from 'spectra/helpers';
+  // settled is the promise of a stateful read's settled value: a failed slot rejects with its cause, as the raw read did.
+  const settled = (slot) => slot.done.then((s) => (s.state === 'failed' ? Promise.reject(s.cause ?? new Error(s.error)) : s.value));
 
   // The Heatmaps tab: the match's heatmap card. This wrapper reads the match
   // (map, roster, rounds, players) and the stored zone values, supplies the fetch
@@ -52,7 +54,7 @@
     whileCurrent((isCurrent) => {
       loadThen(
         isCurrent,
-        Promise.all([spectra.getMatch(id), spectra.getScoreboard(id, 'match_kills', true), spectra.getRounds(id)]),
+        Promise.all([settled(spectra.stateful.getMatch(id)), settled(spectra.stateful.getScoreboard(id, 'match_kills', true)), settled(spectra.stateful.getRounds(id))]),
         ([m, sb, rs]) => {
           map = (m && m.map) || '';
           players = listedPlayers(sb) || [];
@@ -70,7 +72,7 @@
   // shares getHeatmap. One runWork around the whole fetch marks the heatmap source
   // busy on EITHER path (lib/workstate.svelte.js).
   const generate = (kind, filter) =>
-    runWork('heatmap', kind === 'kd' ? spectra.getHeatmapKD(id, filter) : spectra.getHeatmap(id, kind, filter));
+    runWork('heatmap', settled(kind === 'kd' ? spectra.stateful.getHeatmapKD(id, filter) : spectra.stateful.getHeatmap(id, kind, filter)));
 
   // Region drill: the card hands over the applied bbox and the arrival filter (the raster's
   // generating settings mirrored, plus the kd endpoint); this opens the canonical event browser

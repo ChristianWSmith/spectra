@@ -1,4 +1,7 @@
 import { S, metricStateTitle, metricPresentation, DEFAULT_CARDS, composedSequence, fmtMetric, fmtPercent, progressive } from '../../helperdefs.js';
+
+// settled is the promise of a stateful read's settled value: a failed slot rejects with its cause, as the raw read did.
+const settled = (slot) => slot.done.then((s) => (s.state === 'failed' ? Promise.reject(s.cause ?? new Error(s.error)) : s.value));
 // shared.js — the presentation rules the Profile panels share. A panel reads
 // its values through `spectra.metric()` (a MetricRead: state, value, rows),
 // and this module maps one read onto what a cell shows: a value, the honest
@@ -101,16 +104,16 @@ export function matchSlots(spectra, reads, { sid, ids, names, after, store }) {
 }
 
 // historyRead reads a match-history panel's data for one player, each piece on its own: the metric
-// catalog (spectra.listMetrics) and the profile (spectra.getProfile, whose history lists the matches). Once the profile
+// catalog (spectra.stateful.listMetrics) and the profile (spectra.stateful.getProfile, whose history lists the matches). Once the profile
 // settles, each distinct match is a slot of the match-scope rates (matchSlots), after the catalog.
 // sinks: catalog(Map by name), history(list), match(matchId, Map by name), failed(error).
 export function historyRead(spectra, sid, names, isCurrent, sinks) {
   const reads = progressive({ isCurrent });
-  const catalog = reads.add('catalog', () => spectra.listMetrics(), {
+  const catalog = reads.add('catalog', () => settled(spectra.stateful.listMetrics()), {
     apply: (rows) => sinks.catalog(new Map((rows || []).filter((d) => d).map((d) => [d.name, d]))),
     fail: (_, slot) => sinks.failed(slot.cause),
   });
-  reads.add('profile', () => spectra.getProfile(sid), {
+  reads.add('profile', () => settled(spectra.stateful.getProfile(sid)), {
     apply: (profile) => {
       const list = profile ? profile.history || [] : [];
       sinks.history(list);

@@ -8,6 +8,8 @@
 
   let { spectra, context } = $props();
   const steamId = $derived(context.steamId);
+  // settled is the promise of a stateful read's settled value: a failed slot rejects with its cause, as the raw read did.
+  const settled = (slot) => slot.done.then((s) => (s.state === 'failed' ? Promise.reject(s.cause ?? new Error(s.error)) : s.value));
 
   // The kinds the career raster's Go entry point takes: presence (the pooled sidecar positions, the
   // match side's presence kind), the three event kinds, and kd (the signed kills-minus-deaths raster
@@ -24,7 +26,7 @@
   let mapPick = $state('all');
   $effect(() =>
     whileCurrent((isCurrent) => {
-      progressive({ isCurrent }).add('maps', () => spectra.listMapNames(), {
+      progressive({ isCurrent }).add('maps', () => settled(spectra.stateful.listMapNames()), {
         apply: (names) => (maps = names || []),
         fail: (e, slot) => spectra.report(slot.cause),
       });
@@ -36,7 +38,7 @@
   const blockedHint = $derived(map ? '' : S.profiles.careerHeatmapNeedsMap);
   // The viewstate key carries the map, so a raster drawn on one map never restores under another.
   const key = $derived(`profile:${steamId}:positioning:${map}`);
-  const generate = (kind, filter) => spectra.getCareerHeatmap(steamId, 'all', map, 'all', kind, filter);
+  const generate = (kind, filter) => settled(spectra.stateful.getCareerHeatmap(steamId, 'all', map, 'all', kind, filter));
 
   // The zone overlay's stored values for this player: the career zone K/D and share, pooled over
   // the player's matches, one row per map and zone (dim = 'map|zone'). The radar shows the

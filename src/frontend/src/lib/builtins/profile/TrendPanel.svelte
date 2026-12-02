@@ -3,6 +3,9 @@
   import { EmptyNote, EChart, ErrorBanner, MetricCell, openMatch, whileCurrent, latestOnly, progressive, errText, inSequence, fmtMetric, fmtPercent, fmtDate, fmtPatch, S, seed, remember } from 'spectra/helpers';
   import { pendingCell } from 'spectra/helpers';
   import { chartToken } from 'spectra/helpers';
+
+  // settled is the promise of a stateful read's settled value: a failed slot rejects with its cause, as the raw read did.
+  const settled = (slot) => slot.done.then((s) => (s.state === 'failed' ? Promise.reject(s.cause ?? new Error(s.error)) : s.value));
   // Trend (builtin profile panel, DESIGN 5.6): one match-scope metric across the
   // context's player's matches in the Profile's scope window (CR-112). The chart plots the fetched per-match series,
   // a rolling mean of the last ROLL matches (smoothing of the fetched series),
@@ -50,7 +53,7 @@
   // Each read is its own slot: the catalog, the match history (the strip and tooltips) and the trend. Nothing waits on another.
   $effect(() =>
     whileCurrent((isCurrent) => {
-      progressive({ isCurrent }).add('catalog', () => spectra.listMetrics(), {
+      progressive({ isCurrent }).add('catalog', () => settled(spectra.stateful.listMetrics()), {
         apply: (defs) => (trendDefs = defs || []),
         // A failed catalog read offers nothing (never a guess), and the frame says why.
         fail: (e, slot) => {
@@ -69,7 +72,7 @@
       history = new Map();
       historyDone = false;
       if (!sid) return;
-      progressive({ isCurrent }).add('history', () => spectra.getProfile(sid), {
+      progressive({ isCurrent }).add('history', () => settled(spectra.stateful.getProfile(sid)), {
         apply: (p) => {
           history = new Map((p?.history ?? []).map((h) => [h.matchId, h]));
           historyDone = true;
@@ -113,7 +116,7 @@
     trendPending = !!sid;
     if (!sid) return;
     runTrend(
-      spectra.getCareerTrend(sid, m, scope),
+      settled(spectra.stateful.getCareerTrend(sid, m, scope)),
       (rows) => {
         trend = rows || [];
         trendError = '';

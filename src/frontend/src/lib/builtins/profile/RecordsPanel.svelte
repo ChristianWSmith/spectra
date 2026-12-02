@@ -2,6 +2,9 @@
   import { S, DASH, fmtDate, fmtMetric, MetricCell, RateRing, StatCard, CardPile, progressive, whileCurrent, splitTable, readCell, percentCell, openMatch } from 'spectra/helpers';
   import { untrack } from 'svelte';
   import { awaitedCell, pendingCell } from 'spectra/helpers';
+
+  // settled is the promise of a stateful read's settled value: a failed slot rejects with its cause, as the raw read did.
+  const settled = (slot) => slot.done.then((s) => (s.state === 'failed' ? Promise.reject(s.cause ?? new Error(s.error)) : s.value));
   // Records (builtin profile panel, DESIGN 5.17 P13): the five all-time record metrics
   // for the context's player, one card each. The holder is the player the profile
   // shows; the value is the stored record read. Each card also shows the match that sets
@@ -47,7 +50,7 @@
       const fresh = untrack(() => ids.filter((id) => !matchRows.has(id)));
       if (fresh.length === 0) return;
       const slots = progressive({ isCurrent });
-      slots.each(fresh, (id) => id, (id) => spectra.getMatch(id), {
+      slots.each(fresh, (id) => id, (id) => settled(spectra.stateful.getMatch(id)), {
         apply: (row, slot) => (matchRows = new Map(matchRows).set(slot.name, row ?? null)),
         fail: (_, slot) => (matchRows = new Map(matchRows).set(slot.name, null)),
       });
