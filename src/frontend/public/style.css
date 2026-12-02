@@ -1466,7 +1466,8 @@ mark {
 }
 /* Builder and component-builder first paint: the list's skeleton rows, one fixed-height row each. */
 .bld-skel-row,
-.cb-skel-row {
+.cb-skel-row,
+.rb-skel-row {
   display: flex;
   align-items: center;
   min-height: 2.4em;
