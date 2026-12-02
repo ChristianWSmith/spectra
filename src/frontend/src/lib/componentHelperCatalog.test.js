@@ -135,6 +135,14 @@ test('the import list offers no raw data read, and the removed names stay off it
   for (const n of ['getEntitySummary', 'getProvenance', 'getVoicePresence']) assert.ok(!offered.has(n), `${n} is off the helper surface`);
 });
 
+// The owned compute-state read names its unit: the catalog says so, so an author never reads it unscoped.
+test('the catalog entry for getMetricComputeState takes a scope and an id, and says an unscoped call is refused', () => {
+  const entry = SPECTRA_HELPERS.find((h) => h.name === 'getMetricComputeState');
+  assert.ok(entry, 'getMetricComputeState is listed');
+  assert.equal(entry.detail, 'spectra.getMetricComputeState(scope, id)');
+  assert.match(entry.doc, /refused/);
+});
+
 test('the owned reads are on the spectra prop and listed in the catalog', () => {
   const prop = new Set(literalKeys(readapi, 'return Object.freeze({'));
   const names = new Set(SPECTRA_HELPERS.map((h) => h.name));

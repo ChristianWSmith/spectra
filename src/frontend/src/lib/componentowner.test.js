@@ -28,7 +28,6 @@ function harness(owner) {
     getMetricValuesForMatch: record('match', [{ metricId: 1, subjectKey: 'a', dim: '', value: 81.5, valueKey: '' }]),
     getMetricValuesForRound: record('round', []),
     getMetricValuesForPlayer: record('player', []),
-    getMetricComputeState: record('library-state', [{ metricId: 1, state: 'fresh' }]),
     getMetricStates: record('states', [{ metricId: 1, state: 'fresh' }]),
     getMetricSeries: record('series', []),
     componentQuery: record('query', { columns: ['x'], rows: [[1]] }),
@@ -73,11 +72,11 @@ test('a dead owner refuses before the unbound refusal and the library read', asy
   assert.equal(calls.length, 0);
 });
 
-test('an unbound read is refused before getMetricComputeState (zero library calls)', async () => {
+test('an unbound read is refused before any state read (zero library calls)', async () => {
   const { api, calls, reported } = harness(createOwner());
   await assert.rejects(api.metric('match_adr'), { message: S.components.metricLibraryUnavailable });
   await assert.rejects(api.metric('match_adr', {}), { message: S.components.metricLibraryUnavailable });
-  assert.equal(calls.filter((c) => c[0] === 'library-state').length, 0, 'getMetricComputeState never called');
+  assert.equal(calls.filter((c) => c[0] === 'states').length, 0, 'no state read is made (there is no library-wide one)');
   // listMetrics (the metric definitions) is a catalogue read, not the scan; no stored read may run.
   assert.deepEqual(calls.filter((c) => c[0] !== 'listMetrics'), [], 'no stored or scan read starts');
   assert.equal(reported.length, 2, 'an unbound refusal is still a reported failure');
@@ -145,7 +144,6 @@ test('a shared read: the dead owner rejects quietly with OwnerGoneError, the liv
     getMetricValuesForMatch: () => shared,
     getMetricValuesForRound: async () => [],
     getMetricValuesForPlayer: async () => [],
-    getMetricComputeState: async () => [],
     getMetricStates: async () => [{ metricId: 1, state: 'fresh' }],
     getMetricSeries: async () => [],
     componentQuery: async () => ({ columns: [], rows: [] }),
@@ -193,7 +191,7 @@ function ownedHarness(owner, gate = null) {
     getHeatmapKD: record('getHeatmapKD', null),
     getPlayerRefs: record('getPlayerRefs', []),
     getMetricValuesForMatch: record('getMetricValuesForMatch', []),
-    getMetricComputeState: record('getMetricComputeState', []),
+    getMetricStates: record('getMetricStates', []),
     getProfile: record('getProfile', { history: [] }),
     getProfileClutches: record('getProfileClutches', []),
     getCareerTrend: record('getCareerTrend', []),
@@ -225,8 +223,10 @@ test('an owned catalogue read with a dead owner rejects quietly and starts no ba
   await assert.rejects(api.listPlayers(''), OwnerGoneError);
   await assert.rejects(api.listMapNames(), OwnerGoneError);
   await assert.rejects(api.listReportTemplates(), OwnerGoneError);
-  await assert.rejects(api.getMetricComputeState(), OwnerGoneError);
-  assert.deepEqual(calls, [], 'no catalogue or library-state call was made');
+  // The owned state read names its unit; a dead owner refuses before the state read starts.
+  await assert.rejects(api.getMetricComputeState('match', 5), OwnerGoneError);
+  await assert.rejects(api.getMetricComputeState('player', '7656'), OwnerGoneError);
+  assert.deepEqual(calls, [], 'no catalogue or state call was made');
   assert.deepEqual(reported, []);
 });
 
