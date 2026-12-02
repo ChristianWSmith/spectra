@@ -26,11 +26,6 @@ type DialogService struct {
 	// returns the buffered response; wired in main.go (SaveExport is a
 	// no-op error without it).
 	serve exportServe
-
-	// promptSave picks the destination path; nil = the native dialog
-	// (s.SaveFile). Tests inject a fake so SaveExport's plumbing can be
-	// exercised without opening a real dialog.
-	promptSave func(defaultName string, extensions []string) (string, error)
 }
 
 // exportServe fetches urlPath (path + query — e.g. "/api/export/library.db"
@@ -160,11 +155,7 @@ func (s *DialogService) SaveExport(urlPath, defaultName string, extensions []str
 	if s.serve == nil {
 		return "", fmt.Errorf("couldn't export: no exporter is available")
 	}
-	choose := s.promptSave
-	if choose == nil {
-		choose = s.SaveFile
-	}
-	path, err := choose(defaultName, extensions)
+	path, err := s.SaveFile(defaultName, extensions)
 	if err != nil {
 		return "", err
 	}
@@ -172,6 +163,14 @@ func (s *DialogService) SaveExport(urlPath, defaultName string, extensions []str
 		// Cancel: same contract as SaveFile — "" + nil, never an error.
 		return "", nil
 	}
+	return s.writeExport(path, urlPath)
+}
+
+// writeExport fetches urlPath through the app's routes and writes the body to
+// path (the destination SaveExport's dialog chose). It is the whole non-dialog
+// half of SaveExport: a non-200 response, a fetch failure or a write failure is
+// an error and writes nothing.
+func (s *DialogService) writeExport(path, urlPath string) (string, error) {
 	status, body, err := s.serve(urlPath)
 	if err != nil {
 		return "", fmt.Errorf("couldn't export: %w", err)

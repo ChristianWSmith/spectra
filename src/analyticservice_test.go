@@ -185,17 +185,6 @@ func TestRecomputeRunnerLifecycle(t *testing.T) {
 		return slices.Clone(seen)
 	}
 	rc := &recomputeRunner{}
-	waitFor := func(what string, cond func() bool) {
-		t.Helper()
-		deadline := time.Now().Add(5 * time.Second)
-		for !cond() {
-			if time.Now().After(deadline) {
-				s := rc.states()
-				t.Fatalf("timed out waiting for %s (states %+v)", what, s)
-			}
-			time.Sleep(2 * time.Millisecond)
-		}
-	}
 
 	started := make(chan struct{})
 	release := make(chan struct{})
@@ -215,19 +204,12 @@ func TestRecomputeRunnerLifecycle(t *testing.T) {
 	if !rc.submit(8, emit, func() error { ranSecond <- true; return errors.New("boom") }) {
 		t.Fatal("second submit was deduped")
 	}
-	waitFor("match 7 running and match 8 queued", func() bool {
-		s := rc.states()
-		return slices.Equal(s.Running, []int64{7}) && slices.Equal(s.Queued, []int64{8})
-	})
 	if got := len(events()); got != 1 {
 		t.Fatalf("%d events while run 2 waits for the slot, want 1 (match 8 must not have started)", got)
 	}
 
 	close(release)
-	waitFor("both runs drained", func() bool {
-		s := rc.states()
-		return len(s.Running) == 0 && len(s.Queued) == 0
-	})
+	waitUntil(t, "4 events (both runs done)", func() bool { return len(events()) == 4 })
 	<-ranSecond // draining implies match 8's compute ran (and only once — see the deduped submit)
 
 	got := events()
@@ -246,57 +228,41 @@ func TestRecomputeRunnerLifecycle(t *testing.T) {
 
 // TestRecomputeAnalysisSubmitsInBackground pins the service-level
 // contract: RecomputeAnalysis returns as soon as the run is QUEUED (only
-// the config read is synchronous — the compute itself fails for this
-// nonexistent match, and that failure must NOT come back through the
-// call), the queued run is visible through RecomputeStates, a duplicate
-// submit while it is in flight is a no-op, and the run drains once the
-// slot frees.
+// the config read is synchronous), nothing is stored while the slot is
+// held, a duplicate submit while it is in flight is a no-op, and the
+// run stamps the match once the slot frees.
 func TestRecomputeAnalysisSubmitsInBackground(t *testing.T) {
-	st, err := store.Open(":memory:")
+	st, err := store.Open(filepath.Join(t.TempDir(), "submitsinbackground.db"))
 	if err != nil {
 		t.Fatalf("store.Open: %v", err)
 	}
 	t.Cleanup(func() { _ = st.Close() })
 	as := &AnalyticsService{st: st}
+	id := seedReadyMatch(t, st, 1)
 
 	// Hold the compute slot so the queued state is observable
 	// deterministically (the background goroutine blocks on it). gate()
 	// resolves the runner's lock on first use (shared or private).
 	slot := as.rc.gate()
 	slot.Lock()
-	if err := as.RecomputeAnalysis(4242); err != nil {
+	if err := as.RecomputeAnalysis(id); err != nil {
 		slot.Unlock()
 		t.Fatalf("submission: %v (only a config read may fail here)", err)
 	}
-	s := as.RecomputeStates()
-	if !slices.Equal(s.Queued, []int64{4242}) || len(s.Running) != 0 {
-		slot.Unlock()
-		t.Fatalf("states after submit = %+v, want queued=[4242] running=[]", s)
-	}
-	// Duplicate submit while in flight: still one queued run, no error.
-	if err := as.RecomputeAnalysis(4242); err != nil {
+	// Duplicate submit while in flight: no error, and no second run.
+	if err := as.RecomputeAnalysis(id); err != nil {
 		slot.Unlock()
 		t.Fatalf("duplicate submission: %v", err)
 	}
-	if s := as.RecomputeStates(); !slices.Equal(s.Queued, []int64{4242}) {
+	if v, err := storedRuleVersion(st, id); err != nil || v != 0 {
 		slot.Unlock()
-		t.Fatalf("states after duplicate submit = %+v, want the single queued run kept", s)
+		t.Fatalf("stamp while the run waits for the slot = %d, %v, want 0 (nothing has run)", v, err)
 	}
 	slot.Unlock()
 
-	// The background run fails (match 4242 does not exist — the error
-	// rides spectra:analysis-done, not the call) and the state drains.
-	deadline := time.Now().Add(5 * time.Second)
-	for {
-		s := as.RecomputeStates()
-		if len(s.Queued) == 0 && len(s.Running) == 0 {
-			return
-		}
-		if time.Now().After(deadline) {
-			t.Fatalf("background recompute never drained: %+v", s)
-		}
-		time.Sleep(5 * time.Millisecond)
-	}
+	// The background run stamps the match at the seeded defaults (v2 since
+	// the 2026-11-18 enemy-damage bump).
+	waitStamp(t, st, id, 2)
 }
 
 // TestSetConfigBumpsOnlyOnChange pins the no-bump-on-identical contract:
@@ -515,7 +481,7 @@ func TestTradeOppDistanceChangeRecomputesStoredCounts(t *testing.T) {
 	if err := as.RecomputeAnalysis(id); err != nil {
 		t.Fatalf("RecomputeAnalysis: %v", err)
 	}
-	drainRecompute(t, as)
+	waitStamp(t, st, id, 2)
 	// missed_trades = opps − trade_kills (floored 0); no trade kills in
 	// this fixture, so missed = opps: alice saw both deaths, dave saw
 	// carl's (500u is inside 1000u), carl saw none (dave died after him).
@@ -558,7 +524,7 @@ func TestTradeOppDistanceChangeRecomputesStoredCounts(t *testing.T) {
 	if err := as.RecomputeAnalysis(id); err != nil {
 		t.Fatalf("RecomputeAnalysis (after bump): %v", err)
 	}
-	drainRecompute(t, as)
+	waitStamp(t, st, id, 3)
 	// alice alone sees carl's 150u death; dave's only opportunity (carl's
 	// death, 500u away) leaves the count at 200u.
 	if missedRow(t, "100") != 1 || missedRow(t, "300") != 0 || missedRow(t, "400") != 0 {
@@ -666,7 +632,7 @@ func TestEcoThresholdChangeRecomputesStoredClasses(t *testing.T) {
 	if err := as.RecomputeAnalysis(id); err != nil {
 		t.Fatalf("RecomputeAnalysis: %v", err)
 	}
-	drainRecompute(t, as)
+	waitStamp(t, st, id, 2)
 	if ct, tc, _, _ := round2(t); ct != "force" || tc != "eco" {
 		t.Fatalf("round 2 @20000/10000 = %q/%q, want force/eco", ct, tc)
 	}
@@ -712,7 +678,7 @@ func TestEcoThresholdChangeRecomputesStoredClasses(t *testing.T) {
 	if err := as.RecomputeAnalysis(id); err != nil {
 		t.Fatalf("RecomputeAnalysis (after bump): %v", err)
 	}
-	drainRecompute(t, as)
+	waitStamp(t, st, id, 3)
 	if ct, tc, _, _ := round2(t); ct != "full" || tc != "eco" {
 		t.Errorf("round 2 @12000/10000 = %q/%q, want full/eco (stored rows must follow the thresholds)", ct, tc)
 	}
@@ -764,7 +730,6 @@ func seedReadyMatch(t *testing.T, st *store.Store, n int) int64 {
 	return id
 }
 
-// drainRecompute waits until no run is queued or running.
 // dtDP is one death_positions row at the origin-line: x units from the
 // victim at tick (the victim's own row is alive = false).
 func dtDP(tick int, sid string, x float64, alive bool) models.DeathPosition {
@@ -776,19 +741,27 @@ func dtDP(tick int, sid string, x float64, alive bool) models.DeathPosition {
 
 func tradePtrF(v float64) *float64 { return &v }
 
-func drainRecompute(t *testing.T, as *AnalyticsService) {
+// waitUntil polls cond until it holds (5 s cap) — the observable is a
+// stored result or an emitted event, never the runner's internals.
+func waitUntil(t *testing.T, what string, cond func() bool) {
 	t.Helper()
-	deadline := time.Now().Add(10 * time.Second)
-	for {
-		s := as.RecomputeStates()
-		if len(s.Queued) == 0 && len(s.Running) == 0 {
-			return
-		}
+	deadline := time.Now().Add(5 * time.Second)
+	for !cond() {
 		if time.Now().After(deadline) {
-			t.Fatalf("recomputes never drained: %+v", s)
+			t.Fatalf("timed out waiting for %s", what)
 		}
-		time.Sleep(5 * time.Millisecond)
+		time.Sleep(2 * time.Millisecond)
 	}
+}
+
+// waitStamp waits until matchID's stored analyzed_rule_version equals want
+// — the recompute's last store write, so the match's counts are final.
+func waitStamp(t *testing.T, st *store.Store, matchID int64, want int) {
+	t.Helper()
+	waitUntil(t, fmt.Sprintf("match %d stamped at rule version %d", matchID, want), func() bool {
+		v, err := storedRuleVersion(st, matchID)
+		return err == nil && v == want
+	})
 }
 
 // TestRecomputeAllResolvesBehindSet pins the bulk entry: the behind set
@@ -837,13 +810,17 @@ func TestRecomputeAllResolvesBehindSet(t *testing.T) {
 		slot.Unlock()
 		t.Fatalf("RecomputeAll = %+v, want {submitted:2 skipped:1 total:3} (id1 in flight → skipped; queued/current not in the set)", res)
 	}
-	if s := as.RecomputeStates(); len(s.Queued) != 3 || len(s.Running) != 0 {
-		slot.Unlock()
-		t.Fatalf("states during submission = %+v, want 3 queued, 0 running", s)
+	for _, id := range []int64{id2, id3} {
+		if v, err := storedRuleVersion(st, id); err != nil || v != 0 {
+			slot.Unlock()
+			t.Fatalf("match %d stamp during submission = %d, %v, want 0 (queued, not run)", id, v, err)
+		}
 	}
 	slot.Unlock()
 
-	drainRecompute(t, as)
+	for _, id := range []int64{id1, id2, id3} {
+		waitStamp(t, st, id, 2)
+	}
 
 	// Every member stamped at the captured version (v2 — the defaults
 	// since the 2026-11-18 enemy-damage bump);
@@ -905,16 +882,6 @@ func (r *recRecorder) events() []recEvent {
 func TestRecomputeRunnerBatchLifecycle(t *testing.T) {
 	rec := &recRecorder{}
 	rc := &recomputeRunner{}
-	waitFor := func(what string, cond func() bool) {
-		t.Helper()
-		deadline := time.Now().Add(5 * time.Second)
-		for !cond() {
-			if time.Now().After(deadline) {
-				t.Fatalf("timed out waiting for %s (states %+v)", what, rc.states())
-			}
-			time.Sleep(2 * time.Millisecond)
-		}
-	}
 
 	var mu sync.Mutex
 	runs := map[int64]int{}
@@ -962,20 +929,14 @@ func TestRecomputeRunnerBatchLifecycle(t *testing.T) {
 		t.Fatalf("submitBatch = (%d, %d), want (3, 1) — id 2 repeated inside the batch is deduped", submitted, skipped)
 	}
 
-	// Gated: 99 running, the three members queued, nothing else started.
-	waitFor("gate holding + batch queued", func() bool {
-		s := rc.states()
-		return slices.Equal(s.Running, []int64{99}) && slices.Equal(s.Queued, []int64{1, 2, 3})
-	})
+	// Gated: 99 is inside compute and holds the slot, so the members have
+	// not started — their progress would be the next event.
 	if n := len(rec.events()); n != 1 {
 		t.Fatalf("%d events while gated, want 1 (99's progress only)", n)
 	}
 
 	close(release)
-	waitFor("both runs drained", func() bool {
-		s := rc.states()
-		return len(s.Running) == 0 && len(s.Queued) == 0
-	})
+	waitUntil(t, "8 events (4 runs done)", func() bool { return len(rec.events()) == 8 })
 
 	mu.Lock()
 	for _, id := range []int64{1, 2, 3, 99} {
@@ -1037,16 +998,6 @@ func TestRecomputeRunnerBatchLifecycle(t *testing.T) {
 func TestRecomputeRunnerBatchSkipsInFlight(t *testing.T) {
 	rec := &recRecorder{}
 	rc := &recomputeRunner{}
-	waitFor := func(what string, cond func() bool) {
-		t.Helper()
-		deadline := time.Now().Add(5 * time.Second)
-		for !cond() {
-			if time.Now().After(deadline) {
-				t.Fatalf("timed out waiting for %s (states %+v)", what, rc.states())
-			}
-			time.Sleep(2 * time.Millisecond)
-		}
-	}
 
 	var mu sync.Mutex
 	runs := map[int64]int{}
@@ -1064,7 +1015,6 @@ func TestRecomputeRunnerBatchSkipsInFlight(t *testing.T) {
 		t.Fatal("gate submit was deduped")
 	}
 	<-started
-	waitFor("7 running", func() bool { return slices.Equal(rc.states().Running, []int64{7}) })
 
 	submitted, skipped := rc.submitBatch([]int64{7, 8}, rec.emit,
 		func(id int64) error {
@@ -1082,13 +1032,9 @@ func TestRecomputeRunnerBatchSkipsInFlight(t *testing.T) {
 	if submitted != 1 || skipped != 1 {
 		t.Fatalf("submitBatch = (%d, %d), want (1, 1) — the in-flight id 7 is skipped", submitted, skipped)
 	}
-	waitFor("8 queued behind 7", func() bool { return slices.Equal(rc.states().Queued, []int64{8}) })
 
 	close(release)
-	waitFor("drained", func() bool {
-		s := rc.states()
-		return len(s.Running) == 0 && len(s.Queued) == 0
-	})
+	waitUntil(t, "4 events (7 and 8 done)", func() bool { return len(rec.events()) == 4 })
 
 	mu.Lock()
 	defer mu.Unlock()

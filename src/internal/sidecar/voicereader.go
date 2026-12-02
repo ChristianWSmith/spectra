@@ -78,22 +78,6 @@ func OpenVoice(dir string) (*VoiceReader, error) {
 	return &VoiceReader{dir: voiceDir, players: players}, nil
 }
 
-// Players returns one stat per index file: the chunk count (index size ÷
-// 16 — a size that is not a multiple of 16 is corrupt), the first/last
-// tick over the whole file, and the payload file's byte size. Whole-file
-// validation: every record is checked against the payload size.
-func (r *VoiceReader) Players() ([]VoicePlayerStat, error) {
-	idx, err := r.PlayersWithTicks()
-	if err != nil {
-		return nil, err
-	}
-	out := make([]VoicePlayerStat, len(idx))
-	for i, p := range idx {
-		out[i] = p.VoicePlayerStat
-	}
-	return out, nil
-}
-
 // VoicePlayerIndex pairs one player's summary with every captured tick —
 // the one-read metadata payload behind the voice listings: stats AND the
 // lane-bucketing/window source from a single pass over the file, instead
@@ -135,25 +119,6 @@ func (r *VoiceReader) PlayersWithTicks() ([]VoicePlayerIndex, error) {
 			}
 		}
 		out = append(out, p)
-	}
-	return out, nil
-}
-
-// Ticks returns every captured chunk tick for one player, in index order
-// (tick-sorted, ties in capture order) — the lane-bucketing source, no
-// decode involved. A player without an index file yields no ticks (not an
-// error: they simply never spoke).
-func (r *VoiceReader) Ticks(steamID string) ([]int, error) {
-	recs, _, err := r.readPlayer(steamID)
-	if err != nil {
-		if errors.Is(err, errNoVoicePlayer) {
-			return nil, nil
-		}
-		return nil, err
-	}
-	out := make([]int, 0, len(recs))
-	for _, rec := range recs {
-		out = append(out, int(rec.Tick))
 	}
 	return out, nil
 }

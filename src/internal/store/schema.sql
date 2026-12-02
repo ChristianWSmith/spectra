@@ -375,8 +375,7 @@ CREATE TABLE IF NOT EXISTS chat (
 	-- Decryption provenance: v1 always writes decrypted=0 — the
 	-- extractor cannot distinguish demoinfocs-decrypted rows from
 	-- plaintext ones (decryption dispatches inner messages as ordinary
-	-- chat events); presence.key_found + matches.enc_messages carry the
-	-- honest state.
+	-- chat events); matches.enc_messages carries the honest state.
 	decrypted INTEGER NOT NULL DEFAULT 0,
 	key_source TEXT NOT NULL DEFAULT ''
 );
@@ -849,15 +848,6 @@ CREATE TABLE IF NOT EXISTS analysis_config (
 --
 -- Deliberate deviation from plan §3: there is no voice_players table —
 -- per-player summaries are read-time derivations over the sidecar index.
-
-CREATE TABLE IF NOT EXISTS voice_presence (
-	match_id INTEGER PRIMARY KEY REFERENCES matches(id) ON DELETE CASCADE,
-	chunk_count INTEGER NOT NULL DEFAULT 0,
-	player_count INTEGER NOT NULL DEFAULT 0,
-	caster_count INTEGER NOT NULL DEFAULT 0,
-	key_found INTEGER NOT NULL DEFAULT 0,
-	out_sample_rate INTEGER NOT NULL DEFAULT 16000
-);
 
 -- Custom metric engine + read-only SQL console (plan §2.1–2.2).
 --

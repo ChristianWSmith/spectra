@@ -196,9 +196,6 @@ func TestWriteReadRoundtripFull(t *testing.T) {
 	if len(meta.Players) != 2 || meta.Players[0] != slotA || meta.Players[1] != slotB {
 		t.Fatalf("slot table = %v, want [%d %d] (first-seen order)", meta.Players, slotA, slotB)
 	}
-	if meta.Slot(slotB) != 1 || meta.Slot(slotA) != 0 || meta.Slot(42) != -1 {
-		t.Errorf("Slot lookups wrong: %d %d %d", meta.Slot(slotA), meta.Slot(slotB), meta.Slot(42))
-	}
 
 	r, err := Open(dir)
 	if err != nil {

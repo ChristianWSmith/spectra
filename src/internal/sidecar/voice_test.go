@@ -118,7 +118,7 @@ func TestVoiceWriterRoundtrip(t *testing.T) {
 	if err != nil {
 		t.Fatalf("OpenVoice: %v", err)
 	}
-	stats, err := rd.Players()
+	stats, err := rd.PlayersWithTicks()
 	if err != nil {
 		t.Fatalf("Players: %v", err)
 	}
@@ -161,13 +161,18 @@ func TestVoiceWriterRoundtrip(t *testing.T) {
 				t.Errorf("chunks(%s)[%d] = %+v, want %+v", want, i, g, w)
 			}
 		}
-		ticks, err := rd.Ticks(want)
+		idx, err := rd.PlayersWithTicks()
 		if err != nil {
-			t.Fatalf("Ticks(%s): %v", want, err)
+			t.Fatalf("PlayersWithTicks: %v", err)
 		}
-		for i := 1; i < len(ticks); i++ {
-			if ticks[i] < ticks[i-1] {
-				t.Fatalf("Ticks(%s) not sorted: %v", want, ticks)
+		for _, p := range idx {
+			if p.SteamID != want {
+				continue
+			}
+			for i := 1; i < len(p.Ticks); i++ {
+				if p.Ticks[i] < p.Ticks[i-1] {
+					t.Fatalf("ticks of %s not sorted: %v", want, p.Ticks)
+				}
 			}
 		}
 	}
@@ -416,57 +421,6 @@ func TestVoiceChunksRangeEqualsFull(t *testing.T) {
 	check(-1<<31, -1<<30)
 }
 
-// TestVoicePlayersWithTicksMatchesPlayersAndTicks pins the merged one-pass
-// read: it must yield exactly what Players() + Ticks() returned (stats and
-// ticks alike) — the match-load walk reads each file once instead of twice.
-func TestVoicePlayersWithTicksMatchesPlayersAndTicks(t *testing.T) {
-	dir := t.TempDir()
-	w, err := NewVoiceWriter(dir)
-	if err != nil {
-		t.Fatalf("NewVoiceWriter: %v", err)
-	}
-	for _, c := range voiceStream() {
-		if err := w.Add(c); err != nil {
-			t.Fatalf("Add: %v", err)
-		}
-	}
-	if _, _, err := w.Close(); err != nil {
-		t.Fatalf("Close: %v", err)
-	}
-	rd, err := OpenVoice(dir)
-	if err != nil {
-		t.Fatalf("OpenVoice: %v", err)
-	}
-	merged, err := rd.PlayersWithTicks()
-	if err != nil {
-		t.Fatalf("PlayersWithTicks: %v", err)
-	}
-	stats, err := rd.Players()
-	if err != nil {
-		t.Fatalf("Players: %v", err)
-	}
-	if len(merged) != len(stats) {
-		t.Fatalf("PlayersWithTicks = %d players, Players = %d", len(merged), len(stats))
-	}
-	for i, m := range merged {
-		if m.VoicePlayerStat != stats[i] {
-			t.Errorf("player %d stat = %+v, want %+v", i, m.VoicePlayerStat, stats[i])
-		}
-		wantTicks, err := rd.Ticks(m.SteamID)
-		if err != nil {
-			t.Fatalf("Ticks(%s): %v", m.SteamID, err)
-		}
-		if len(m.Ticks) != len(wantTicks) {
-			t.Fatalf("player %s ticks = %d, want %d", m.SteamID, len(m.Ticks), len(wantTicks))
-		}
-		for j := range wantTicks {
-			if m.Ticks[j] != wantTicks[j] {
-				t.Errorf("player %s tick[%d] = %d, want %d", m.SteamID, j, m.Ticks[j], wantTicks[j])
-			}
-		}
-	}
-}
-
 // TestVoiceReaderNoIndex: absence is ErrNoVoiceIndex — both "no voice
 // directory" and "empty voice directory" mean the match has no voice, and
 // neither is reported as corruption.
@@ -522,7 +476,7 @@ func TestVoiceReaderCorruptGuards(t *testing.T) {
 		if err != nil {
 			t.Fatalf("OpenVoice (listing only): %v", err)
 		}
-		if _, err := rd.Players(); err == nil || errors.Is(err, ErrNoVoiceIndex) {
+		if _, err := rd.PlayersWithTicks(); err == nil || errors.Is(err, ErrNoVoiceIndex) {
 			t.Fatalf("Players(misaligned) = %v, want a corruption error (not ErrNoVoiceIndex)", err)
 		}
 	})
@@ -552,8 +506,8 @@ func TestVoiceReaderCorruptGuards(t *testing.T) {
 		if err != nil {
 			t.Fatalf("OpenVoice: %v", err)
 		}
-		if _, err := rd.Ticks("7"); err == nil {
-			t.Fatal("Ticks(no payload) = nil, want an error")
+		if _, err := rd.PlayersWithTicks(); err == nil {
+			t.Fatal("PlayersWithTicks(no payload) = nil, want an error")
 		}
 	})
 
@@ -565,9 +519,6 @@ func TestVoiceReaderCorruptGuards(t *testing.T) {
 		}
 		if rows, err := rd.Chunks("999", 0, 100); err != nil || len(rows) != 0 {
 			t.Errorf("Chunks(unknown player) = %v, %v; want empty, nil", rows, err)
-		}
-		if ticks, err := rd.Ticks("999"); err != nil || len(ticks) != 0 {
-			t.Errorf("Ticks(unknown player) = %v, %v; want empty, nil", ticks, err)
 		}
 		// A non-decimal stem (a path segment arriving in a query string)
 		// never leaves the voice directory — it reads as "no such player".

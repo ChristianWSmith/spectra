@@ -1,7 +1,6 @@
 package main
 
 import (
-	"errors"
 	"io"
 	"net/http"
 	"os"
@@ -134,25 +133,16 @@ func TestServeHandler(t *testing.T) {
 }
 
 func TestSaveExport(t *testing.T) {
+	// SaveExport's native dialog cannot run in a unit test, so the write half
+	// (writeExport: the served body to the chosen path) is tested directly.
 	dir := t.TempDir()
 
 	t.Run("writes the served body", func(t *testing.T) {
 		dest := filepath.Join(dir, "library.db")
-		s := &DialogService{
-			serve: serveHandler(exportTestHandler(0)),
-			promptSave: func(defaultName string, extensions []string) (string, error) {
-				if defaultName != "Spectra-library.db" {
-					t.Errorf("defaultName = %q, want Spectra-library.db", defaultName)
-				}
-				if len(extensions) != 1 || extensions[0] != "db" {
-					t.Errorf("extensions = %v, want [db]", extensions)
-				}
-				return dest, nil
-			},
-		}
-		got, err := s.SaveExport("/api/export/library.db", "Spectra-library.db", []string{"db"})
+		s := &DialogService{serve: serveHandler(exportTestHandler(0))}
+		got, err := s.writeExport(dest, "/api/export/library.db")
 		if err != nil {
-			t.Fatalf("SaveExport: %v", err)
+			t.Fatalf("writeExport: %v", err)
 		}
 		if abs, _ := filepath.Abs(dest); got != abs {
 			t.Errorf("path = %q, want %q", got, abs)
@@ -173,35 +163,11 @@ func TestSaveExport(t *testing.T) {
 		}
 	})
 
-	t.Run("cancel serves nothing and writes nothing", func(t *testing.T) {
-		served := 0
-		s := &DialogService{
-			serve: func(string) (int, []byte, error) {
-				served++
-				return http.StatusOK, []byte("x"), nil
-			},
-			promptSave: func(string, []string) (string, error) { return "", nil },
-		}
-		got, err := s.SaveExport("/api/export/library.db", "x.db", []string{"db"})
-		if err != nil {
-			t.Fatalf("SaveExport(cancel): %v", err)
-		}
-		if got != "" {
-			t.Errorf("path = %q, want \"\"", got)
-		}
-		if served != 0 {
-			t.Errorf("served %d times, want 0 (cancel must not fetch)", served)
-		}
-	})
-
 	t.Run("non-200 response writes nothing", func(t *testing.T) {
 		dest := filepath.Join(dir, "missing.db")
-		s := &DialogService{
-			serve:      serveHandler(exportTestHandler(0)),
-			promptSave: func(string, []string) (string, error) { return dest, nil },
-		}
-		if _, err := s.SaveExport("/api/export/gone", "missing.db", []string{"db"}); err == nil {
-			t.Fatal("SaveExport(404): err = nil, want error")
+		s := &DialogService{serve: serveHandler(exportTestHandler(0))}
+		if _, err := s.writeExport(dest, "/api/export/gone"); err == nil {
+			t.Fatal("writeExport(404): err = nil, want error")
 		}
 		if _, err := os.Stat(dest); !os.IsNotExist(err) {
 			t.Errorf("file exists after 404: err = %v", err)
@@ -210,12 +176,9 @@ func TestSaveExport(t *testing.T) {
 
 	t.Run("router failure surfaces", func(t *testing.T) {
 		dest := filepath.Join(dir, "boom.db")
-		s := &DialogService{
-			serve:      serveHandler(exportTestHandler(http.StatusInternalServerError)),
-			promptSave: func(string, []string) (string, error) { return dest, nil },
-		}
-		if _, err := s.SaveExport("/api/export/library.db", "boom.db", []string{"db"}); err == nil {
-			t.Fatal("SaveExport(500): err = nil, want error")
+		s := &DialogService{serve: serveHandler(exportTestHandler(http.StatusInternalServerError))}
+		if _, err := s.writeExport(dest, "/api/export/library.db"); err == nil {
+			t.Fatal("writeExport(500): err = nil, want error")
 		}
 		if _, err := os.Stat(dest); !os.IsNotExist(err) {
 			t.Errorf("file exists after 500: err = %v", err)
@@ -224,34 +187,12 @@ func TestSaveExport(t *testing.T) {
 
 	t.Run("bad url path writes nothing", func(t *testing.T) {
 		dest := filepath.Join(dir, "rel.db")
-		s := &DialogService{
-			serve:      serveHandler(exportTestHandler(0)),
-			promptSave: func(string, []string) (string, error) { return dest, nil },
-		}
-		if _, err := s.SaveExport("library.db", "rel.db", []string{"db"}); err == nil {
-			t.Fatal("SaveExport(relative): err = nil, want error")
+		s := &DialogService{serve: serveHandler(exportTestHandler(0))}
+		if _, err := s.writeExport(dest, "library.db"); err == nil {
+			t.Fatal("writeExport(relative): err = nil, want error")
 		}
 		if _, err := os.Stat(dest); !os.IsNotExist(err) {
 			t.Errorf("file exists after bad path: err = %v", err)
-		}
-	})
-
-	t.Run("dialog failure surfaces without serving", func(t *testing.T) {
-		served := 0
-		s := &DialogService{
-			serve: func(string) (int, []byte, error) {
-				served++
-				return http.StatusOK, []byte("x"), nil
-			},
-			promptSave: func(string, []string) (string, error) {
-				return "", errors.New("dialog broke")
-			},
-		}
-		if _, err := s.SaveExport("/api/export/library.db", "x.db", nil); err == nil {
-			t.Fatal("SaveExport(dialog err): err = nil, want error")
-		}
-		if served != 0 {
-			t.Errorf("served %d times, want 0", served)
 		}
 	})
 

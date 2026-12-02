@@ -309,11 +309,6 @@ var extractMu sync.Mutex
 // (serialized — one call at a time), and WithBundledMeta makes the
 // committed frontend/public/maps copies the source of the
 // hand-authored elevation_regions that ride into every fresh meta.json.
-func ExtractMapPacks(cs2Dir, outDir string, opts ...ExtractOption) (maps []ExtractResult, errs []string, err error) {
-	maps, _, errs, err = ExtractMapPacksAndGeometry(cs2Dir, outDir, opts...)
-	return maps, errs, err
-}
-
 // GeometryOutcome is the render-geometry half of ExtractMapPacksAndGeometry:
 // the supported maps whose .render was written (Maps) and the per-map
 // failures (Errors, "<map>: <err>"), both in SupportedRenderMaps order.

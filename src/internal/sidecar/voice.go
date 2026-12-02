@@ -91,8 +91,7 @@ type voiceFile struct {
 // VoiceWriter appends Opus payloads to a match's voice/<xuid>.opus files
 // and accumulates the chunk-index rows, which Close serializes to one
 // <xuid>.idx per player (see voiceIdxRecordSize — the index lives in the
-// sidecar, never in SQLite; the store only keeps the voice_presence
-// header). It implements extract.VoiceSink. One VoiceWriter owns one match
+// sidecar, never in SQLite). It implements extract.VoiceSink. One VoiceWriter owns one match
 // directory; NewVoiceWriter creates <dir>/voice and every per-player file
 // is created with os.Create, so a rewrite truncates stale bytes (the
 // library also wipes the voice dir before constructing a writer).

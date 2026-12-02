@@ -51,7 +51,6 @@ test.beforeEach(() => {
   // The bindings stub only implements the methods other suites use;
   // listDemoFiles scripts itself directly on the namespace object.
   bindings.LibraryService.ListDemoFiles = async () => [];
-  bindings.handlers.ExtractMapPacks = async () => ({ maps: ['de_mirage'], errors: [] });
   bindings.handlers.ExtractIcons = async () => ({ count: 120, note: '' });
   bindings.handlers.ExtractSounds = async () => ({ count: 45, note: '' });
 });

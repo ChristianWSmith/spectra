@@ -506,24 +506,11 @@ func (s *Store) DeleteMetric(id int64) error {
 	return affectedOrNotFound(res, "deleting the metric")
 }
 
-// DependentRewrite is ONE dependent metric's rename splice (design §2):
-// the SERVICE prepares it — parse the dependent's expr, replace its
-// metric('old') literal spans, re-parse and re-compile-validate the
-// result, re-extract its refs — and the store applies it inside
-// SaveMetricWithDeps' transaction. Nothing is written until every
-// rewrite has validated, and a write failure rolls the whole save back.
-type DependentRewrite struct {
-	ID   int64
-	Expr string
-	Deps []string
-}
-
 // SaveMetricWithDeps upserts one definition AND re-derives its
 // metric_deps edges wholesale from the caller-extracted refs (design §2
 // no-history rule: edges always describe the CURRENT expression, so no
-// edge ever points at a superseded one), optionally applying dependents'
-// rename splices — ALL in ONE transaction, so a failed save (a name
-// collision, a rewrite that cannot land) leaves every row untouched.
+// edge ever points at a superseded one) — ALL in ONE transaction, so a
+// failed save (a name collision, a failed write) leaves every row untouched.
 //
 // semanticBump is design §4's version-axis marking: when the save
 // changed the metric's SEMANTICS (expr / scope — the
@@ -547,8 +534,8 @@ type DependentRewrite struct {
 // ReplacePluginMetrics never routes through here (it owns its own
 // transaction and never parses exprs), so this method's edge
 // maintenance can never block a plugin replace.
-func (s *Store) SaveMetricWithDeps(m models.MetricRow, deps []string, rewrites []DependentRewrite, semanticBump bool) (models.MetricRow, error) {
-	return s.saveMetricWithOverride(m, deps, rewrites, semanticBump, nil)
+func (s *Store) SaveMetricWithDeps(m models.MetricRow, deps []string, semanticBump bool) (models.MetricRow, error) {
+	return s.saveMetricWithOverride(m, deps, semanticBump, nil)
 }
 
 // MetricOverrideWrite is the builtin_overrides change a builtin metric's
@@ -564,10 +551,10 @@ type MetricOverrideWrite struct {
 // restored one) and its override in ONE transaction, with the same dependency
 // rewrite and semantic-bump cascade as SaveMetricWithDeps.
 func (s *Store) SaveBuiltinMetric(m models.MetricRow, deps []string, semanticBump bool, ov MetricOverrideWrite) (models.MetricRow, error) {
-	return s.saveMetricWithOverride(m, deps, nil, semanticBump, &ov)
+	return s.saveMetricWithOverride(m, deps, semanticBump, &ov)
 }
 
-func (s *Store) saveMetricWithOverride(m models.MetricRow, deps []string, rewrites []DependentRewrite, semanticBump bool, ov *MetricOverrideWrite) (models.MetricRow, error) {
+func (s *Store) saveMetricWithOverride(m models.MetricRow, deps []string, semanticBump bool, ov *MetricOverrideWrite) (models.MetricRow, error) {
 	// A row always carries its run form (see saveMetricWithOverride): the change walk reads it to tell
 	// which unit a dependent is bound to, so an empty one would read as unbound.
 	if m.RunExpr == "" {
@@ -602,25 +589,9 @@ func (s *Store) saveMetricWithOverride(m models.MetricRow, deps []string, rewrit
 			return models.MetricRow{}, err
 		}
 	}
-	for _, r := range rewrites {
-		run, err := ExpandMetricMacros(r.Expr)
-		if err != nil {
-			return models.MetricRow{}, fmt.Errorf("couldn't update the dependent metric: %w", err)
-		}
-		res, err := tx.Exec(`UPDATE metrics SET expr = ?, run_expr = ? WHERE id = ?`, scrub(r.Expr), scrub(run), r.ID)
-		if err != nil {
-			return models.MetricRow{}, fmt.Errorf("couldn't update the dependent metric: %w", err)
-		}
-		if err := affectedOrNotFound(res, "updating the dependent metric"); err != nil {
-			return models.MetricRow{}, err
-		}
-		if err := replaceMetricDeps(tx, r.ID, r.Deps); err != nil {
-			return models.MetricRow{}, err
-		}
-	}
 	// The cascade bump runs LAST inside the same tx (order is irrelevant
 	// — atomic): by now the graph the walk sees is the post-save one
-	// (edges replaced, rename splices applied).
+	// (edges replaced).
 	if semanticBump && m.ID > 0 {
 		if err := bumpMetricAndDependents(tx, id); err != nil {
 			return models.MetricRow{}, err

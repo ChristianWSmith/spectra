@@ -156,9 +156,6 @@ export const AnalyticsService = {
   // saveCfg, save = recompute).
   RecomputeAll: rec('RecomputeAll'),
   // In-flight background-recompute read — the Go API's mirror in the
-  // stub (no frontend caller today; the settings driver pins that it
-  // stays that way).
-  RecomputeStates: rec('RecomputeStates'),
   // Analysis rules: GetConfig seeds the form (and its pristine snapshot),
   // SetConfig is the mutating wrapper the flush pin drives.
   GetConfig: rec('GetConfig'),
@@ -175,8 +172,6 @@ export const ProfileService = {
   GetProfile: rec('GetProfile'),
   ListPlayers: rec('ListPlayers'),
   GetCareerTrend: rec('GetCareerTrend'),
-  // The Profile's window and baseline read (services.getProfileScope).
-  GetProfileScope: rec('GetProfileScope'),
   // The Profile clutch situation list (ClutchesPanel, services.getProfileClutches).
   GetProfileClutches: rec('GetProfileClutches'),
   // The Profile's Positioning raster (services.getCareerHeatmap).
@@ -193,8 +188,6 @@ export const MapPackService = {
   // The one in-app extraction (lib/assets.test.js drives it), then the
   // per-family methods the Replay/Settings wrappers still use.
   ExtractAll: rec('ExtractAll'),
-  ExtractMapPacks: rec('ExtractMapPacks'),
-  ExtractWeaponData: rec('ExtractWeaponData'),
 };
 export const IconService = {
   ExtractIcons: rec('ExtractIcons'),

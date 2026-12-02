@@ -20,11 +20,11 @@ const lazyDoubleExpr = "SELECT k.subject_key AS subject_key, k.dim AS dim, k.val
 // dependency edges (the names it reads through metric()).
 func lazyDependentMetric(t *testing.T, st *store.Store, name, expr string, deps []string) int64 {
 	t.Helper()
-	m, err := st.SaveMetricWithDeps(models.MetricRow{Name: name, Title: name, Expr: expr, Origin: "user"}, nil, nil, false)
+	m, err := st.SaveMetricWithDeps(models.MetricRow{Name: name, Title: name, Expr: expr, Origin: "user"}, nil, false)
 	if err != nil {
 		t.Fatalf("SaveMetricWithDeps(%s): %v", name, err)
 	}
-	if _, err := st.SaveMetricWithDeps(m, deps, nil, false); err != nil {
+	if _, err := st.SaveMetricWithDeps(m, deps, false); err != nil {
 		t.Fatalf("SaveMetricWithDeps(%s): %v", name, err)
 	}
 	return m.ID

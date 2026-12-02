@@ -84,5 +84,6 @@ func createCountMetric(st *store.Store) (models.MetricRow, error) {
 	return st.SaveMetricWithDeps(models.MetricRow{
 		Name: "nosweep_players", Title: "nosweep_players", Expr: expr,
 		Origin: "user", Touched: g.Touched, Format: "int", Scope: "match",
-	}, nil, nil, false)
+	}, nil, false)
+
 }

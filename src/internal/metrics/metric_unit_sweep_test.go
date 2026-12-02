@@ -46,7 +46,8 @@ func TestImportingMatchLeavesOtherMatchesFresh(t *testing.T) {
 	m, err := st.SaveMetricWithDeps(models.MetricRow{
 		Name: "unit_players", Title: "unit_players", Expr: expr,
 		Origin: "user", Touched: g.Touched,
-	}, nil, nil, false)
+	}, nil, false)
+
 	if err != nil {
 		t.Fatalf("SaveMetricWithDeps: %v", err)
 	}

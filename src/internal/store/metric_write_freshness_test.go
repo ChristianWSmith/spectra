@@ -32,7 +32,8 @@ func createRaw(t *testing.T, s *Store, name, expr string, touched []string) mode
 	m, err := s.SaveMetricWithDeps(models.MetricRow{
 		Name: name, Title: name, Origin: "user",
 		Expr: expr, Touched: touched,
-	}, nil, nil, false)
+	}, nil, false)
+
 	if err != nil {
 		t.Fatalf("SaveMetricWithDeps(%s): %v", name, err)
 	}

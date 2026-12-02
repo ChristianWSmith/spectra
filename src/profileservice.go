@@ -101,23 +101,6 @@ func (s *ProfileService) GetProfile(steamID string) (Profile, error) {
 	return p, nil
 }
 
-// GetProfileScope returns the P1 summary for one player over the scope: the
-// selected window and, unless baseline is 'none', the baseline set. Each value
-// is a stored profile metric read through the read gate (metrics.ReadProfileScope),
-// so a window, map or baseline that is new or behind computes on the read. The
-// arguments follow the scope grammar in internal/metrics/scope.go: window is
-// a match count or 'all', map and side are 'all' or a name, baseline is one
-// of its four values. An invalid value is an error.
-func (s *ProfileService) GetProfileScope(steamID, window, mapName, side, baseline string) (metrics.ProfileScopeValues, error) {
-	return metrics.ReadProfileScope(s.st, metrics.LiveScope{
-		SteamID:  steamID,
-		Window:   window,
-		Map:      mapName,
-		Side:     side,
-		Baseline: baseline,
-	})
-}
-
 // ListPlayers searches profile identities ("" = all, ordered by recency).
 // The rows carry identity + recency only: the ADR the picker/suggestions
 // render comes from the stored `career_adr` metric rows (the frontend's

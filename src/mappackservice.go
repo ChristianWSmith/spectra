@@ -171,14 +171,6 @@ type MapPackStatus struct {
 	SkipFirstRunPrompt bool `json:"skipFirstRunPrompt"`
 }
 
-// ExtractOutcome is returned by ExtractMapPacks: what succeeded, what
-// didn't, and where the packs landed.
-type ExtractOutcome struct {
-	Maps   []string `json:"maps"`
-	Errors []string `json:"errors"`
-	Dir    string   `json:"dir"`
-}
-
 // GetMapPackStatus detects the CS2 install (manual path wins over
 // auto-detect) and lists already-extracted packs. Detection failures are
 // not errors — Found=false simply means the frontend shows the
@@ -200,75 +192,6 @@ func (s *MapPackService) GetMapPackStatus() MapPackStatus {
 		Complete:           c.complete(),
 		SkipFirstRunPrompt: s.skipFirstRunPrompt,
 	}
-}
-
-// ExtractMapPacks extracts every official-map radar from the CS2 install
-// at cs2Dir (empty = auto-detect / manual pref) into the app data dir.
-// Per-map failures are reported in the outcome; the extraction is
-// idempotent, so re-running after a game update refreshes the packs.
-// Per-map progress is emitted as spectra:asset-progress (throttled) so
-// the frontend can render a determinate bar instead of a bare spinner.
-// The bundled frontend/public/maps copies ride along (WithBundledMeta +
-// bundledMapMeta below) so the hand-authored elevation_regions land in
-// the data-dir pack too — both extraction entry points (Settings and the
-// launch prompt) come through here.
-func (s *MapPackService) ExtractMapPacks(cs2Dir string) ExtractOutcome {
-	if cs2Dir == "" {
-		manual, _ := s.kvs.Get(prefsMapPackCS2PathKey).(string)
-		cs2Dir = mappack.FindCS2(manual)
-	}
-	if cs2Dir == "" {
-		return ExtractOutcome{Errors: []string{"Counter-Strike 2 not found"}}
-	}
-	run, err := beginStagingRun()
-	if err != nil {
-		return ExtractOutcome{Errors: []string{err.Error()}, Dir: data.MapsDir()}
-	}
-	defer run.end()
-	// The shared step (cs2extract.go): the radar packs and the render
-	// geometry the encounter work reads, both produced by the one map-pack
-	// run (each map's geometry under that map's budget token). Both
-	// families are promoted only when the whole run succeeded.
-	packs, render := stepMapPacks(cs2Dir, run.staged,
-		assetProgressFor(s.app, assetFamilyMapPacks),
-		assetProgressForStage(s.app, assetFamilyMapPacks, assetStageGeometry), s.budget)
-	errs := append(packs.Errors, render.Errors...)
-	if len(errs) == 0 {
-		if err := run.promote(unitMaps, unitRender); err != nil {
-			errs = append(errs, err.Error())
-		}
-	}
-	return ExtractOutcome{Maps: packs.Items, Errors: errs, Dir: data.MapsDir()}
-}
-
-// WeaponDataOutcome is returned by ExtractWeaponData: how many weapons were
-// written, what failed, and the weapons.json path.
-type WeaponDataOutcome struct {
-	Count  int      `json:"count"`
-	Errors []string `json:"errors"`
-	Path   string   `json:"path"`
-}
-
-// ExtractWeaponData writes weapons.json from the CS2 install at cs2Dir (empty
-// = auto-detect / manual pref). It is the in-app weapon step of the same
-// extraction the CLI runs (cs2extract.go); it takes the shared budget token.
-func (s *MapPackService) ExtractWeaponData(cs2Dir string) WeaponDataOutcome {
-	if cs2Dir == "" {
-		manual, _ := s.kvs.Get(prefsMapPackCS2PathKey).(string)
-		cs2Dir = mappack.FindCS2(manual)
-	}
-	run, err := beginStagingRun()
-	if err != nil {
-		return WeaponDataOutcome{Errors: []string{err.Error()}, Path: data.WeaponDataPath()}
-	}
-	defer run.end()
-	st := stepWeapons(cs2Dir, run.staged.Weapons, assetProgressFor(s.app, assetFamilyWeapons), s.budget)
-	if len(st.Errors) == 0 {
-		if err := run.promote(unitWeapons); err != nil {
-			st.Errors = append(st.Errors, err.Error())
-		}
-	}
-	return WeaponDataOutcome{Count: st.Count, Errors: st.Errors, Path: data.WeaponDataPath()}
 }
 
 // ExtractAllOutcome is returned by ExtractAll: the one in-app CS2 extraction

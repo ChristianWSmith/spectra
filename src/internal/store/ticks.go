@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"sync"
-	"sync/atomic"
 
 	"github.com/ChristianWSmith/spectra/internal/models"
 )
@@ -75,7 +74,6 @@ type TickWriter struct {
 	last     map[string]tickState
 	lastTick int32
 	haveLast bool
-	rows     atomic.Int64 // committed rows, written by the writer goroutine
 
 	queue   chan []tickRow // full chunks: parse thread -> writer
 	recycle chan []tickRow // emptied chunks: writer -> parse thread
@@ -220,9 +218,6 @@ func (w *TickWriter) Abort() error {
 	return w.s.DeletePlayerTicks(w.matchID)
 }
 
-// Rows reports how many rows the writer has committed so far.
-func (w *TickWriter) Rows() int64 { return w.rows.Load() }
-
 // hand sends the full buffer to the writer and takes an empty one, reusing
 // a chunk the writer has already emptied when one is available. It blocks
 // only when tickQueueDepth chunks are already waiting (backpressure).
@@ -308,6 +303,5 @@ func (w *TickWriter) flush(buf []tickRow) error {
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("saving the match's tick data: %w", err)
 	}
-	w.rows.Add(int64(len(buf)))
 	return nil
 }

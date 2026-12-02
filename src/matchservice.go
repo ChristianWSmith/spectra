@@ -45,11 +45,6 @@ func (s *MatchService) GetRounds(id int64) ([]models.RoundRow, error) {
 	return s.st.GetRounds(id)
 }
 
-// GetRoundDetail returns one round with economy, events and chat.
-func (s *MatchService) GetRoundDetail(id int64, round int) (*models.RoundDetail, error) {
-	return s.st.GetRoundDetail(id, round)
-}
-
 // GetEvents returns timeline rows for a filter (the round range open on
 // both sides = all rounds).
 func (s *MatchService) GetEvents(f models.EventFilter) ([]models.EventRow, error) {

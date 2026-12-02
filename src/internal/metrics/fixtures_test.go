@@ -1115,19 +1115,19 @@ var builtinSeed = []struct {
 	},
 	// ---- 4.5 clutch seeds (2026-11-28): by size, and the team clutch win rate.
 	{
-		name: "match_clutch_situations_by_size", expr: store.ClutchCTE() + " " + `SELECT c.steam_id AS subject_key, CAST(c.size AS TEXT) AS dim, COUNT(*) AS value FROM clutch c WHERE c.steam_id <> '' AND NOT is_bot_key(c.steam_id) GROUP BY c.steam_id, c.size`,
+		name: "match_clutch_situations_by_size", expr: store.ClutchCTE + " " + `SELECT c.steam_id AS subject_key, CAST(c.size AS TEXT) AS dim, COUNT(*) AS value FROM clutch c WHERE c.steam_id <> '' AND NOT is_bot_key(c.steam_id) GROUP BY c.steam_id, c.size`,
 		scope: "match", partition: "size", format: "int", shortName: "",
 		interpretation: "4.5 clutch match-scope input or team rate: checked per match by the synthetic clutch tests (clutch_size_metrics_test.go)",
 		rows:           0,
 	},
 	{
-		name: "match_clutch_wins_by_size", expr: store.ClutchCTE() + " " + `SELECT c.steam_id AS subject_key, CAST(c.size AS TEXT) AS dim, SUM(c.won) AS value FROM clutch c WHERE c.steam_id <> '' AND NOT is_bot_key(c.steam_id) GROUP BY c.steam_id, c.size`,
+		name: "match_clutch_wins_by_size", expr: store.ClutchCTE + " " + `SELECT c.steam_id AS subject_key, CAST(c.size AS TEXT) AS dim, SUM(c.won) AS value FROM clutch c WHERE c.steam_id <> '' AND NOT is_bot_key(c.steam_id) GROUP BY c.steam_id, c.size`,
 		scope: "match", partition: "size", format: "int", shortName: "",
 		interpretation: "4.5 clutch match-scope input or team rate: checked per match by the synthetic clutch tests (clutch_size_metrics_test.go)",
 		rows:           0,
 	},
 	{
-		name: "team_clutch_win_rate", expr: store.ClutchCTE() + " " + `SELECT grp AS subject_key, '' AS dim, v AS value FROM (SELECT rps.match_id AS mid, rsc.team AS grp, 1.0 * SUM(c.won) / COUNT(*) AS v FROM clutch AS c JOIN round_player_sides AS rps ON rps.match_id = :match_id AND rps.round = c.round AND rps.steam_id = c.steam_id JOIN round_side_classes AS rsc ON rsc.match_id = rps.match_id AND rsc.round = rps.round AND rsc.side = rps.side WHERE rsc.team <> '' GROUP BY mid, grp ORDER BY mid, grp) WHERE mid = :match_id`,
+		name: "team_clutch_win_rate", expr: store.ClutchCTE + " " + `SELECT grp AS subject_key, '' AS dim, v AS value FROM (SELECT rps.match_id AS mid, rsc.team AS grp, 1.0 * SUM(c.won) / COUNT(*) AS v FROM clutch AS c JOIN round_player_sides AS rps ON rps.match_id = :match_id AND rps.round = c.round AND rps.steam_id = c.steam_id JOIN round_side_classes AS rsc ON rsc.match_id = rps.match_id AND rsc.round = rps.round AND rsc.side = rps.side WHERE rsc.team <> '' GROUP BY mid, grp ORDER BY mid, grp) WHERE mid = :match_id`,
 		scope: "match", subject: "team", format: "percent", shortName: "",
 		interpretation: "4.5 clutch match-scope input or team rate: checked per match by the synthetic clutch tests (clutch_size_metrics_test.go)",
 		rows:           0,
@@ -1146,7 +1146,7 @@ var builtinSeed = []struct {
 	},
 	// ---- openings and clutch losses (2026-11-29): the clutch losses by size and the career opening rates.
 	{
-		name: "match_clutch_losses_by_size", expr: store.ClutchCTE() + " " + `SELECT c.steam_id AS subject_key, CAST(c.size AS TEXT) AS dim, SUM(CASE WHEN c.won = 0 THEN 1 ELSE 0 END) AS value FROM clutch c WHERE c.steam_id <> '' AND NOT is_bot_key(c.steam_id) GROUP BY c.steam_id, c.size`,
+		name: "match_clutch_losses_by_size", expr: store.ClutchCTE + " " + `SELECT c.steam_id AS subject_key, CAST(c.size AS TEXT) AS dim, SUM(CASE WHEN c.won = 0 THEN 1 ELSE 0 END) AS value FROM clutch c WHERE c.steam_id <> '' AND NOT is_bot_key(c.steam_id) GROUP BY c.steam_id, c.size`,
 		scope: "match", partition: "size", format: "int", shortName: "",
 		interpretation: "match-scope clutch losses by size: checked per match by the synthetic clutch tests (openings_clutch_losses_test.go)",
 		rows:           0,
@@ -1416,7 +1416,7 @@ var builtinSeed = []struct {
 		rows:           0,
 	},
 	{
-		name: "match_clutch_win_rate", expr: store.ClutchCTE() + " " + `SELECT c.steam_id AS subject_key, '' AS dim, 1.0 * SUM(c.won) / NULLIF(COUNT(*), 0) AS value FROM clutch c WHERE c.steam_id <> '' AND NOT is_bot_key(c.steam_id) GROUP BY c.steam_id`,
+		name: "match_clutch_win_rate", expr: store.ClutchCTE + " " + `SELECT c.steam_id AS subject_key, '' AS dim, 1.0 * SUM(c.won) / NULLIF(COUNT(*), 0) AS value FROM clutch c WHERE c.steam_id <> '' AND NOT is_bot_key(c.steam_id) GROUP BY c.steam_id`,
 		scope: "match", partition: "", format: "percent", shortName: "",
 		interpretation: "Per player per match: clutches won ÷ clutch situations, NULL with none. Input of the Clutch win % sparkline on the Profile P1 cell.",
 		rows:           0,

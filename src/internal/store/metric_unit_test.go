@@ -63,7 +63,8 @@ func TestLibraryWideRunReplacesWholeResult(t *testing.T) {
 	m, err := s.SaveMetricWithDeps(models.MetricRow{
 		Name: "lib_whole", Title: "lib_whole", Origin: "user",
 		Expr: "SELECT 'x' AS subject_key, '' AS dim, 1 AS value",
-	}, nil, nil, false)
+	}, nil, false)
+
 	if err != nil {
 		t.Fatalf("SaveMetricWithDeps: %v", err)
 	}

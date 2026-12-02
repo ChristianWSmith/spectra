@@ -76,7 +76,7 @@ func TestBuiltinMetricEditPassesGateAndBadSQLIsRefused(t *testing.T) {
 		t.Fatal("write-verb edit was accepted")
 	}
 	// A refused edit leaves the stored override and expr as they were.
-	cur, err := f.svc.GetMetric(b.ID)
+	cur, err := f.svc.getMetric(b.ID)
 	if err != nil {
 		t.Fatalf("GetMetric: %v", err)
 	}
@@ -182,7 +182,7 @@ func TestBuiltinMetricRestoreRecomputesShipped(t *testing.T) {
 func TestBuiltinMetricWithoutOverrideIsShipped(t *testing.T) {
 	f := newSeededFixture(t)
 	b := mustBuiltinMetric(t, f.st, "match_trade_rate")
-	got, err := f.svc.GetMetric(b.ID)
+	got, err := f.svc.getMetric(b.ID)
 	if err != nil {
 		t.Fatalf("GetMetric: %v", err)
 	}

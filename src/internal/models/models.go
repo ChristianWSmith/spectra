@@ -254,8 +254,7 @@ type Match struct {
 	// EncryptedMessages counts svc_EncryptedData net-messages seen during
 	// the parse (M4): encrypted chat is demoinfocs-internal (decrypted inner
 	// messages dispatch as normal chat events when ParseOptions.NetKey is
-	// set), so this counter plus voice_presence.key_found are the only
-	// provenance the UI has for the "chat possibly encrypted" lock chip.
+	// set), so this counter is the only provenance the UI has for the "chat possibly encrypted" lock chip.
 	EncryptedMessages int `json:"encryptedMessages"`
 	// CopyState is the fs-derived demo-copy state ("copied" | "external" |
 	// "missing" — library.CopyState*). SERVICE-OWNED: the store never
@@ -461,7 +460,7 @@ type Chat struct {
 	// demoinfocs during the parse (the inner messages dispatch as ordinary
 	// chat events with no origin provenance), so the extractor cannot
 	// honestly distinguish decrypted rows from plaintext ones — see
-	// presence.key_found + Match.EncryptedMessages for the real state.
+	// Match.EncryptedMessages for the real state.
 	// Set only if an extractor-side provenance signal ever exists.
 	Decrypted bool `json:"decrypted"`
 }

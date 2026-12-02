@@ -45,7 +45,6 @@ var tableNotes = map[string]string{
 	"analysis_config":       "single-row analysis rule thresholds (trade window, eco, rule version)",
 
 	// M4 communications.
-	"voice_presence": "per-match voice index summary (chunk/player/caster counts, key_found)",
 	"player_avatars": "profile-picture request log: one row per player (SteamID64) with when the picture was last requested and whether it was stored (ok) or the attempt failed",
 
 	// M5 (this milestone).
@@ -94,7 +93,7 @@ var columnNotes = map[string]map[string]string{
 	},
 	"chat": {
 		"channel":   "chat channel: 'all' (renders [ALL]) | 'team' (renders the speaker's side [T]/[CT]) | '' for system messages",
-		"decrypted": "chat considered decrypted (always 0 — presence.key_found and matches.enc_messages carry the real state)",
+		"decrypted": "chat considered decrypted (always 0 — matches.enc_messages carries the real state)",
 	},
 	"utility_events": {
 		"kind": "he|flash|smoke|molotov|incendiary|decoy",

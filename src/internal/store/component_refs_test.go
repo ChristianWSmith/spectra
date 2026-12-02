@@ -66,7 +66,7 @@ func TestComponentReferencedByAnotherCannotBeRenamedOrDeleted(t *testing.T) {
 func TestMetricReadByAComponentCannotBeRenamedOrDeleted(t *testing.T) {
 	s := openMem(t)
 	const expr = "SELECT '' AS subject_key, '' AS dim, COUNT(*) AS value FROM events WHERE match_id = :match_id"
-	m, err := s.SaveMetricWithDeps(models.MetricRow{Name: "my_metric", Title: "My metric", ShortName: "MM", Expr: expr, Format: "int", Doc: "d", Origin: "user"}, nil, nil, false)
+	m, err := s.SaveMetricWithDeps(models.MetricRow{Name: "my_metric", Title: "My metric", ShortName: "MM", Expr: expr, Format: "int", Doc: "d", Origin: "user"}, nil, false)
 	if err != nil {
 		t.Fatalf("SaveMetricWithDeps: %v", err)
 	}
@@ -75,7 +75,7 @@ func TestMetricReadByAComponentCannotBeRenamedOrDeleted(t *testing.T) {
 	}
 	var ref *ComponentReferencedError
 	m.Name = "renamed_metric"
-	if _, err := s.SaveMetricWithDeps(m, nil, nil, false); !errors.As(err, &ref) || ref.By[0] != "reader" {
+	if _, err := s.SaveMetricWithDeps(m, nil, false); !errors.As(err, &ref) || ref.By[0] != "reader" {
 		t.Fatalf("rename of a metric a component reads: err = %v, want a reference refusal naming reader", err)
 	}
 	if err := s.DeleteMetric(m.ID); !errors.As(err, &ref) {

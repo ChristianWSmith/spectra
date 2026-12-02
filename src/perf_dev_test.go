@@ -85,10 +85,6 @@ func TestPerfVoiceDevDB(t *testing.T) {
 	}
 	defer func() { _ = st.Close() }()
 
-	presence, err := st.GetVoicePresence(matchID)
-	if err != nil {
-		t.Fatalf("GetVoicePresence: %v (import a voice demo first)", err)
-	}
 	m, err := st.GetMatch(matchID)
 	if err != nil {
 		t.Fatalf("GetMatch: %v", err)
@@ -98,7 +94,7 @@ func TestPerfVoiceDevDB(t *testing.T) {
 	if err != nil {
 		t.Fatalf("OpenVoice: %v (the chunk index lives in the sidecar — re-import the match)", err)
 	}
-	players, err := rd.Players()
+	players, err := rd.PlayersWithTicks()
 	if err != nil || len(players) == 0 {
 		t.Fatalf("Players: %v, %v", players, err)
 	}
@@ -121,8 +117,8 @@ func TestPerfVoiceDevDB(t *testing.T) {
 		t.Fatalf("decodeVoicePCM(2s window): %v", err)
 	}
 	window := time.Since(t0)
-	t.Logf("voice PCM 2s window (%s): %d bytes in %s (presence chunks=%d)",
-		steam, len(pcm), window.Round(time.Microsecond), presence.ChunkCount)
+	t.Logf("voice PCM 2s window (%s): %d bytes in %s",
+		steam, len(pcm), window.Round(time.Microsecond))
 	if window > 20*time.Millisecond {
 		t.Errorf("PCM 2s window took %s, target is <20ms", window)
 	}
@@ -135,6 +131,6 @@ func TestPerfVoiceDevDB(t *testing.T) {
 		t.Fatalf("decodeVoicePCM(full match): %v", err)
 	}
 	wav := waveFile(full, models.VoiceOutSampleRate)
-	t.Logf("voice WAV full match (%s): %d chunks → %.1f MB in %s",
-		steam, presence.ChunkCount, float64(len(wav))/1e6, time.Since(t0).Round(time.Millisecond))
+	t.Logf("voice WAV full match (%s): %.1f MB in %s",
+		steam, float64(len(wav))/1e6, time.Since(t0).Round(time.Millisecond))
 }

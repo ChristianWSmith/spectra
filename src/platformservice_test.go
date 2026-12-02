@@ -1,7 +1,6 @@
 package main
 
 import (
-	"errors"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
@@ -196,29 +195,6 @@ func TestPluginLifecycleViaService(t *testing.T) {
 	}
 	if list, err := svc.ListPlugins(); err != nil || len(list) != 0 {
 		t.Fatalf("ListPlugins after remove: %v, %+v", err, list)
-	}
-}
-
-// TestChoosePluginFile pins THE plugin-source picker's contract through
-// the promptPluginPick seam: a choice passes through verbatim, while a
-// cancel ("" + nil) and a dialog failure both read as "" — the same
-// contract as ChooseDemoDir/ChooseCS2Dir, and no real dialog ever opens
-// in a test. (The folder-picker twin died with w27's file-only ruling —
-// install takes a manifest file, never a folder.)
-func TestChoosePluginFile(t *testing.T) {
-	svc := &PlatformService{
-		promptPluginPick: func() (string, error) { return "/srv/spectra-plugin.json", nil },
-	}
-	if got := svc.ChoosePluginFile(); got != "/srv/spectra-plugin.json" {
-		t.Errorf("choice: got %q, want /srv/spectra-plugin.json", got)
-	}
-	svc.promptPluginPick = func() (string, error) { return "", nil }
-	if got := svc.ChoosePluginFile(); got != "" {
-		t.Errorf("cancel: got %q, want \"\"", got)
-	}
-	svc.promptPluginPick = func() (string, error) { return "", errors.New("dialog broke") }
-	if got := svc.ChoosePluginFile(); got != "" {
-		t.Errorf("dialog failure: got %q, want \"\"", got)
 	}
 }
 
@@ -592,7 +568,8 @@ func TestBuildPluginBundle(t *testing.T) {
 	m, err := st.SaveMetricWithDeps(models.MetricRow{
 		Name: "my_count", Title: "My count", Expr: "SELECT '' AS subject_key, '' AS dim, COUNT(*) AS value FROM events WHERE match_id = :match_id",
 		Origin: "user",
-	}, nil, nil, false)
+	}, nil, false)
+
 	if err != nil {
 		t.Fatalf("SaveMetricWithDeps: %v", err)
 	}
@@ -683,7 +660,8 @@ func TestBuildPluginBundle(t *testing.T) {
 	// the raw store write).
 	badRow, err := st.SaveMetricWithDeps(models.MetricRow{
 		Name: "bad_expr", Title: "Bad", Expr: "nonsense", Origin: "user",
-	}, nil, nil, false)
+	}, nil, false)
+
 	if err != nil {
 		t.Fatalf("SaveMetricWithDeps(bad expr): %v", err)
 	}

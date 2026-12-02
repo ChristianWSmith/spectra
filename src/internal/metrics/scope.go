@@ -11,7 +11,7 @@ import (
 //
 //	:window    a positive integer N, the N most recent matches, or 'all' (no
 //	           window). Decimal digits only, no sign, no leading zero, at most
-//	           MaxWindow. Durations such as '30m' are refused.
+//	           2147483647. Durations such as '30m' are refused.
 //	:map       'all' (no map filter) or a map name such as 'de_mirage'.
 //	:side      'all' (no side filter), 't' or 'ct'.
 //	:baseline  the comparison set, one of:
@@ -29,9 +29,6 @@ import (
 // `CAST(:window AS INTEGER)` for N and `:baseline = 'none'`. The save path
 // never supplies these binds (see allRawBinds).
 const WindowAll = "all"
-
-// MaxWindow is the largest window count either parser accepts.
-const MaxWindow = 1<<31 - 1
 
 // Baseline values of the :baseline bind.
 const (

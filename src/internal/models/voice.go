@@ -1,6 +1,5 @@
-// Voice persistence vocabulary (M4): the store-level voice_presence header
-// plus the sidecar's chunk-index row shape. Audio payloads and their index
-// live entirely in the per-match sidecar (<matchDir>/voice/<steamid>.opus +
+// Voice vocabulary (M4): the sidecar's chunk-index row shape. Audio payloads
+// and their index live entirely in the per-match sidecar (<matchDir>/voice/<steamid>.opus +
 // <steamid>.idx — internal/sidecar): the database IS NOT the index.
 package models
 
@@ -22,18 +21,4 @@ type VoiceIndexRow struct {
 	Len     int64  `json:"len"`
 	Caster  bool   `json:"caster"`
 	Section uint32 `json:"section"`
-}
-
-// VoicePresenceRow is the voice_presence header: one row per match with
-// voice (absent row = no voice). KeyFound records that a parseable
-// <demo>.info companion supplied the chat decryption key at import. The
-// counts are provenance only — the playable index is the sidecar's
-// voice/*.idx (readers gate the presence row on it).
-type VoicePresenceRow struct {
-	MatchID       int64 `json:"matchId"`
-	ChunkCount    int   `json:"chunkCount"`
-	PlayerCount   int   `json:"playerCount"`
-	CasterCount   int   `json:"casterCount"`
-	KeyFound      bool  `json:"keyFound"`
-	OutSampleRate int   `json:"outSampleRate"`
 }

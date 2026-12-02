@@ -213,7 +213,7 @@ func TestSaveMetricBuiltinGuards(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "built-in metrics can't be edited") {
 		t.Errorf("builtin edit err = %v, want the friendly immutability copy", err)
 	}
-	after, err := svc.GetMetric(builtin.ID)
+	after, err := svc.getMetric(builtin.ID)
 	if err != nil {
 		t.Fatalf("GetMetric: %v", err)
 	}

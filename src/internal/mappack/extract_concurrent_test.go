@@ -82,7 +82,7 @@ func TestConcurrentExtractions(t *testing.T) {
 	runPack := func(i int) {
 		defer wg.Done()
 		<-start
-		maps, errs, err := ExtractMapPacks(install, packOut, WithProgress(probe))
+		maps, _, errs, err := ExtractMapPacksAndGeometry(install, packOut, WithProgress(probe))
 		switch {
 		case err != nil:
 			results <- fmt.Errorf("pack run %d: %w", i, err)
