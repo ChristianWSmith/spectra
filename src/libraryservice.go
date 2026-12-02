@@ -242,7 +242,7 @@ func (s *LibraryService) metricsPendingMatches() (map[int64]bool, error) {
 	if err != nil {
 		return nil, err
 	}
-	coverage, err := s.st.MetricCoverage(cfg.RuleVersion)
+	coverage, err := s.st.MetricBehindCoverage(cfg.RuleVersion)
 	if err != nil {
 		return nil, err
 	}

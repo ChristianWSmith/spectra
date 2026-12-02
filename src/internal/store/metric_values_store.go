@@ -21,16 +21,20 @@ import (
 //
 //	Behind      the metric needs a recompute (see MetricCoverage — the
 //	            ONE spelling the sweep AND the read-state surface share)
-//	FreshRows   rows carrying BOTH live stamps (metric_version >= the
+//	HasFresh    true when some row carries BOTH live stamps (metric_version >= the
 //	            metric's live version AND rule_version >= the live
 //	            analysis rule version) — the canonical read's supply
 //	            (stale rows are never counted here, so a metric can
-//	            report Behind with FreshRows 0 while outdated rows
+//	            report Behind with HasFresh false while outdated rows
 //	            physically exist: present-but-invisible, design §4's
-//	            crash matrix)
+//	            crash matrix). Computed as an EXISTS (presence), not a
+//	            COUNT: every reader needs only zero-or-not.
+//	FreshRows   1 when HasFresh, else 0. Presence, not a row count; kept
+//	            so existing readers keep their field.
 type MetricCoverage struct {
 	MetricID  int64
 	Behind    bool
+	HasFresh  bool
 	FreshRows int
 	// Enabled is false for a disabled metric; it never reads behind and the sweep never computes it.
 	Enabled bool
@@ -70,7 +74,7 @@ var metricValueFreshCond = `v.metric_version >= m.version AND (v.rule_version >=
 // ready human, or each ready round, per the metric's bind shape) with no run
 // record at the current metric version and rule version. staleSteamUnits
 // lists the per-player units behind for a :steam_id metric. The SQL supplies
-// FreshRows (the count of rows passing metricValueFreshCond) and the
+// HasFresh (an EXISTS over the rows passing metricValueFreshCond) and the
 // enabled flag only.
 //
 // Partitioning is the statement's dim column (ruling 51): the coverage
@@ -88,16 +92,32 @@ var metricValueFreshCond = `v.metric_version >= m.version AND (v.rule_version >=
 // gate takes the forward closure of a unit it computes: an upstream behind is
 // recomputed before any dependent that reads it.
 func (s *Store) MetricCoverage(liveRuleVersion int) ([]MetricCoverage, error) {
+	return s.metricCoverage(liveRuleVersion, true)
+}
+
+// MetricBehindCoverage is MetricCoverage for a caller that reads only Behind,
+// BehindMatches, BehindSteams and Enabled: the same classification, with the
+// fresh-row presence check skipped (HasFresh and FreshRows stay false/0).
+func (s *Store) MetricBehindCoverage(liveRuleVersion int) ([]MetricCoverage, error) {
+	return s.metricCoverage(liveRuleVersion, false)
+}
+
+func (s *Store) metricCoverage(liveRuleVersion int, withFresh bool) ([]MetricCoverage, error) {
+	freshCol := `0`
+	var args []any
+	if withFresh {
+		freshCol = `EXISTS (SELECT 1 FROM metric_values v WHERE v.metric_id = m.id AND ` + metricValueFreshCond + `)`
+		args = append(args, liveRuleVersion)
+	}
 	rows, err := s.db.Query(
 		// The run form (run_expr), not the macro form: the gate analyzes SQL, and a macro
 		// form such as {{DAMAGE_ROUND_CTE}} is refused, which would read the metric behind.
 		// A row saved without a run form (run_expr '') is plain SQL, so its expr stands.
 		`SELECT m.id, CASE WHEN m.run_expr <> '' THEN m.run_expr ELSE m.expr END, m.touched, m.version,
-			(SELECT COUNT(*) FROM metric_values v
-				WHERE v.metric_id = m.id AND `+metricValueFreshCond+`) AS fresh, m.enabled
+			`+freshCol+` AS has_fresh, m.enabled
 		FROM metrics m
 		ORDER BY `+metricOrder,
-		liveRuleVersion,
+		args...,
 	)
 	if err != nil {
 		return nil, fmt.Errorf("couldn't load the metric coverage: %w", err)
@@ -112,9 +132,13 @@ func (s *Store) MetricCoverage(liveRuleVersion int) ([]MetricCoverage, error) {
 	var list []pending
 	for rows.Next() {
 		var p pending
-		var enabled int
-		if err := rows.Scan(&p.cov.MetricID, &p.expr, &p.touched, &p.version, &p.cov.FreshRows, &enabled); err != nil {
+		var enabled, hasFresh int
+		if err := rows.Scan(&p.cov.MetricID, &p.expr, &p.touched, &p.version, &hasFresh, &enabled); err != nil {
 			return nil, fmt.Errorf("couldn't load the metric coverage: %w", err)
+		}
+		p.cov.HasFresh = hasFresh != 0
+		if p.cov.HasFresh {
+			p.cov.FreshRows = 1
 		}
 		p.cov.Enabled = enabled != 0
 		list = append(list, p)
