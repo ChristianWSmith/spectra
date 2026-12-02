@@ -35,8 +35,8 @@ test('a no-data read with a fallback text asks for that text, not the dot', () =
   assert.deepEqual(slotState({ state: 'nodata', value: null }, { fallback: '-' }), { kind: 'fallback', text: '-' });
 });
 
-test('a behind metric with nothing stored is no data, never an error', () => {
-  assert.deepEqual(slotState(metric({ state: 'behind' })), { kind: 'fallback', text: null });
+test('a behind metric with nothing stored is pending (blue dot), never no data or an error', () => {
+  assert.deepEqual(slotState(metric({ state: 'behind' })), { kind: 'pending' });
 });
 
 test('a not-applicable read is its own state: not an error, no error text', () => {
