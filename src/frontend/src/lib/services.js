@@ -1457,10 +1457,14 @@ export function renderReportDraft(scope, body, matchId, steamId, round) {
 // buildPluginBundle composes + validates the single-file plugin manifest
 // SERVER-side from the picked ids (stored user-origin metrics and user
 // report templates only — the frontend never decides what goes in) and
-// returns the exact JSON text to hand to saveText. Plain call: it stores
-// nothing, so there is nothing to invalidate.
+// returns the exact JSON text to hand to saveText. It reads the stored metrics and
+// templates, so it goes through the drainer's uncached library read (nothing is
+// kept once it settles): a build always sees the current rows.
 export function buildPluginBundle(name, version, metricIDs, templateIDs, componentNames) {
-  return PlatformService.BuildPluginBundle(name, version, metricIDs || [], templateIDs || [], componentNames || []);
+  const args = { name, version, metricIDs: metricIDs || [], templateIDs: templateIDs || [], componentNames: componentNames || [] };
+  return metricValues.readRecordIn('library', 'BuildPluginBundle', args, () =>
+    PlatformService.BuildPluginBundle(name, version, args.metricIDs, args.templateIDs, args.componentNames),
+  );
 }
 
 // --- MapPackService -----------------------------------------------------------
