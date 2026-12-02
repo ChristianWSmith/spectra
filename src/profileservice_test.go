@@ -258,12 +258,11 @@ func TestGetProfileHistoryStartingSide(t *testing.T) {
 
 // TestGetProfileCarriesNoWeaponFold pins the M7 migration on the DTO
 // (2026-11-18): the profile's Weapons table reads the weapon_* stored
-// rows in PlayerProfile.svelte, so the Go JSON fold (mergeWeapons over
+// rows in PlayerProfile.svelte, so the Go JSON fold (summed over
 // GetPlayerWeaponJSONs) must not survive here "not even as a field
 // name" (the TestListPlayersCarriesNoADR pattern). The fold's math
-// survives only as the equivalence oracles: the characterization test
-// (mergeWeapons pre-image) and the M7 gate (fold vs seeds over the
-// golden demo).
+// survives only as the equivalence oracle: the M7 gate (fold vs seeds
+// over the golden demo).
 func TestGetProfileCarriesNoWeaponFold(t *testing.T) {
 	svc := newProfileFixture(t)
 	p, err := svc.GetProfile("100")

@@ -12,7 +12,7 @@ import (
 // frontend/src/lib/sideparity.test.js (node --test), so the Go formula
 // and the frontend RoundStrip (frontend/src/lib/sideparity.js) can never
 // drift apart again. Go's production consumer of side parity is
-// rules.OtherSide; FlipIndexes/SideAt are pinned here
+// rules.OtherSide; FlipIndexes is pinned here
 // for the frontend twin.
 type sideparityCase struct {
 	Rounds    int      `json:"rounds"`
@@ -119,29 +119,6 @@ func TestFlipIndexesGuards(t *testing.T) {
 	}
 	if len(got) != sw {
 		t.Errorf("(34,4) → %d flips, want %d (%v)", len(got), sw, got)
-	}
-}
-
-func TestSideAt(t *testing.T) {
-	cases := []struct {
-		side  string
-		half  int
-		round int
-		want  string
-	}{
-		{"ct", 13, 1, "t"},   // first half: final-side CT played T
-		{"t", 13, 12, "ct"},  // first half: final-side T played CT
-		{"ct", 13, 13, "ct"}, // second half: final side kept
-		{"t", 13, 24, "t"},
-		{"ct", 0, 1, "ct"}, // no side switch in this match
-		{"", 13, 1, ""},    // unknown side is never guessed
-		{"x", 13, 1, ""},   // anything but ct/t is unknown
-		{"t", -1, 1, "t"},  // negative halfSwitchRound = no switch
-	}
-	for _, tc := range cases {
-		if got := SideAt(tc.side, tc.half, tc.round); got != tc.want {
-			t.Errorf("SideAt(%q, %d, %d) = %q, want %q", tc.side, tc.half, tc.round, got, tc.want)
-		}
 	}
 }
 

@@ -1,7 +1,6 @@
 package sidecar
 
 import (
-	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -321,16 +320,4 @@ func (r *Reader) ReadStateRange(fromFrame, toFrame int) ([]byte, error) {
 		}
 	}
 	return out, nil
-}
-
-// decodeFrameHeader exposes one frame's tick + mask for tests and callers
-// walking a ReadRange result (payload follows the 6-byte header, 8 bytes
-// per set bit in ascending slot order).
-func decodeFrameHeader(data []byte, off int) (tick int32, mask uint16, err error) {
-	if off+6 > len(data) {
-		return 0, 0, errCorrupt("truncated frame header")
-	}
-	tick = int32(binary.LittleEndian.Uint32(data[off : off+4]))
-	mask = binary.LittleEndian.Uint16(data[off+4 : off+6])
-	return tick, mask, nil
 }

@@ -1,8 +1,6 @@
 package main
 
 import (
-	"strings"
-
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/services/kvstore"
 
@@ -62,29 +60,6 @@ func (s *SoundService) GetSoundManifest() SoundManifest {
 	if !m.Extracted {
 		m.Note = "sounds not extracted yet"
 	}
-	return m
-}
-
-// extractSounds is the testable core of ExtractSounds: detect the install
-// (explicit dir wins over detection via the saved manual path), extract
-// into outDir, and describe the outcome as a manifest. progress (nil =
-// no emission) is the per-item callback forwarded to
-// mappack.WithProgress; the honest denominator is mappack's canonical
-// sound table — one call per canonical sound name attempted (a name's
-// variant loop finishes before its call).
-func extractSounds(cs2Dir, manual, outDir string, progress func(done, total int), opts ...mappack.ExtractOption) SoundManifest {
-	if cs2Dir == "" {
-		cs2Dir = mappack.FindCS2(manual)
-	}
-	if cs2Dir == "" {
-		return SoundManifest{
-			Sounds: map[string][]string{},
-			Note:   "Counter-Strike 2 not found (install it, or choose its folder in Settings)",
-		}
-	}
-	st := stepSounds(cs2Dir, outDir, progress, opts...)
-	m := buildSoundManifest(outDir)
-	m.Note = strings.Join(st.Errors, " — ")
 	return m
 }
 

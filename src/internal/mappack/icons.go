@@ -574,16 +574,6 @@ func decodeVSVG(data []byte) ([]byte, error) {
 	return svg, nil
 }
 
-// IconTableFiles maps every canonical name in the equipment and death-notice
-// icon table to the file name ExtractIcons writes for it (<base><ext>).
-func IconTableFiles() map[string]string {
-	out := make(map[string]string, len(extractTableNames))
-	for _, name := range extractTableNames {
-		out[name] = extractTable[name] + iconFileExt(name)
-	}
-	return out
-}
-
 // MissingIcons returns the canonical names of the equipment and death-notice
 // icon table (the names ExtractIcons writes) that have no extracted file in
 // dir. An empty result means the icon table is complete. Map logos are not

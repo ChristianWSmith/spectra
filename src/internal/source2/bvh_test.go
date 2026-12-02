@@ -23,7 +23,7 @@ func TestBVHMatchesBrute(t *testing.T) {
 	mismatch, hits := 0, 0
 	for i := 0; i < 4000; i++ {
 		seg := Segment{A: Vec3{r(), r(), r() * 0.2}, B: Vec3{r(), r(), r() * 0.2}}
-		_, brute := m.FirstHit(seg)
+		brute := bruteBlocked(m, seg)
 		tree := b.Blocked(seg)
 		if brute {
 			hits++
@@ -38,4 +38,14 @@ func TestBVHMatchesBrute(t *testing.T) {
 	if hits < 100 {
 		t.Fatalf("test too weak: only %d segments hit", hits)
 	}
+}
+
+// bruteBlocked is the reference answer: does any triangle of m block seg.
+func bruteBlocked(m *Mesh, seg Segment) bool {
+	for _, t := range m.Triangles {
+		if segHitsTri(seg, m.Vertices[t[0]], m.Vertices[t[1]], m.Vertices[t[2]]) {
+			return true
+		}
+	}
+	return false
 }

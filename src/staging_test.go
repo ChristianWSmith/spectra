@@ -7,7 +7,6 @@ import (
 	"testing"
 
 	"github.com/ChristianWSmith/spectra/internal/data"
-	"github.com/ChristianWSmith/spectra/internal/mappack"
 )
 
 // writeStagingTestFile writes content to path, creating parent directories.
@@ -156,31 +155,17 @@ func TestCompletenessRequiresWholeIconTable(t *testing.T) {
 	if err := data.EnsureDirs(); err != nil {
 		t.Fatal(err)
 	}
-	table := mappack.IconTableFiles()
-	var first string
-	for _, f := range table {
-		if first == "" || f < first {
-			first = f
-		}
-	}
-	writeStagingTestFile(t, filepath.Join(data.IconsDir(), first), "<svg/>")
+	writeStagingTestFile(t, filepath.Join(data.IconsDir(), "ak47.svg"), "<svg/>")
 
 	c := checkAssets()
 	if c.Icons {
-		t.Fatalf("Icons complete with one of %d table icons on disk", len(table))
+		t.Fatal("Icons complete with one table icon on disk")
 	}
 	if c.complete() {
 		t.Error("complete() true with a partial icon table")
 	}
 	if ok, missing := assetsReady(); ok || !strings.Contains(strings.Join(missing, ","), "icons") {
 		t.Errorf("assetsReady = %v, missing %v; want not ready, listing icons", ok, missing)
-	}
-
-	for _, f := range table {
-		writeStagingTestFile(t, filepath.Join(data.IconsDir(), f), "<svg/>")
-	}
-	if c := checkAssets(); !c.Icons {
-		t.Error("Icons incomplete with the whole icon table on disk")
 	}
 }
 

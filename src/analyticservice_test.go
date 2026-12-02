@@ -97,7 +97,6 @@ func TestHeatmapProgressEmitter(t *testing.T) {
 func TestHeatmapPresenceProgressDenominators(t *testing.T) {
 	useTempXDG(t)
 	st, id := seedHeatmapMatch(t, nil)
-	as := &AnalyticsService{st: st}
 
 	// 100 frames @ tick = frame index (mirrors
 	// TestHeatmapPresenceBandFilter's sidecar seeding): a single zstd
@@ -121,8 +120,8 @@ func TestHeatmapPresenceProgressDenominators(t *testing.T) {
 	}
 
 	// The rounds projection + side resolver GetHeatmap would build (the
-	// test drives heatmapPresence directly so progress lands in a
-	// recorder instead of an app handle).
+	// test drives presenceRaster directly, the one-source case, so progress
+	// lands in a recorder instead of an app handle).
 	roundInfos, err := st.GetRoundInfos(id)
 	if err != nil {
 		t.Fatalf("GetRoundInfos: %v", err)
@@ -137,9 +136,9 @@ func TestHeatmapPresenceProgressDenominators(t *testing.T) {
 	progress := func(stage string, done, total int) {
 		seen = append(seen, HeatmapProgressEvent{Stage: stage, Done: done, Total: total})
 	}
-	g, err := as.heatmapPresence(id, HeatmapFilter{RoundFrom: -1, RoundTo: -1}, roundSpans, sideAt, progress)
+	g, err := presenceRaster([]presenceSource{{matchID: id, rounds: roundSpans, sideAt: sideAt}}, HeatmapFilter{RoundFrom: -1, RoundTo: -1}, progress, false)
 	if err != nil {
-		t.Fatalf("heatmapPresence: %v", err)
+		t.Fatalf("presenceRaster: %v", err)
 	}
 	if g.Samples != 200 {
 		t.Errorf("presence samples = %d, want 200 (2 players × 100 frames) — progress must not disturb the raster", g.Samples)
