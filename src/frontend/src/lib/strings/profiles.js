@@ -150,6 +150,7 @@ export const profiles = {
   p1PairSep: ' / ',
   p1SigmaSymbol: 'σ',
   p1NoBaseline: 'no baseline yet',
+  p1PendingLabel: 'loading',
   // The favourable direction of a cell's baseline line (the cell's declaration,
   // read by CareerPanel): a rise is favourable for a 'higher' cell, a fall for a
   // 'lower' one (DPR). The value is the direction word itself.

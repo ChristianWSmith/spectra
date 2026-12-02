@@ -1,7 +1,7 @@
 <script>
   import { createLoadState } from '../loadstate.svelte.js';
   import { liveMetrics } from '../metricslive.svelte.js';
-  import { readMetrics } from '../metricreads.js';
+  import { readMetrics, readEach } from '../metricreads.js';
   import { metricPresentation } from '../metricstate.js';
   import { fmtMetric, fmtDate, fmtDuration } from '../fmt.js';
   import { activateOnKey, openRow } from '../keys.js';
@@ -140,6 +140,9 @@
     // state. Bound here to this frame's read API and error text, so a component
     // never passes them.
     readMetrics: (names) => readMetrics(spectra, names, errText),
+    // readMetricsAsReady(names, onRead): the same reads, each handed to onRead as it settles. Not a
+    // tracked read: the cells a panel fills in one by one do not hold the frame's content behind the spinner.
+    readMetricsAsReady: (names, onRead) => readEach(api.metric, names, errText, onRead),
     metricPresentation,
     fmtMetric,
     activateOnKey,

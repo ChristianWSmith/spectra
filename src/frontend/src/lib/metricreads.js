@@ -18,3 +18,19 @@ export async function readMetrics(spectra, names, errText) {
   const results = await Promise.all(names.map((n) => spectra.metric(n).catch((e) => failedRead(e, errText))));
   return new Map(names.map((n, i) => [n, results[i]]));
 }
+
+// readEach reads each named metric like readMetrics, but hands each read to onRead as it settles, so a
+// panel draws the cells that have arrived while the slow ones are still in flight. It resolves once
+// every read has settled, with the same Map readMetrics gives. A read that rejects is a failed read.
+export function readEach(metric, names, errText, onRead) {
+  return Promise.all(
+    names.map((n) =>
+      metric(n)
+        .catch((e) => failedRead(e, errText))
+        .then((read) => {
+          onRead(n, read);
+          return read;
+        }),
+    ),
+  );
+}

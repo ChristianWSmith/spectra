@@ -1,3 +1,4 @@
+import * as S from '../../strings/index.js';
   import { metricStateTitle, metricPresentation, listMetrics, getProfile, DEFAULT_CARDS, composedSequence, fmtMetric, fmtPercent } from '../../helperdefs.js';
 // shared.js — the presentation rules the Profile panels share. A panel reads
 // its values through `spectra.metric()` (a MetricRead: state, value, rows),
@@ -23,6 +24,19 @@ export function cellFormat(defs, name) {
 }
 
 const NO_DATA_TITLE = 'no data for this player';
+
+// pendingCell: the cell of a read that has not arrived yet. It is neither the dash (a true no-data) nor
+// a chip (a compute is not running): MetricCell draws the pending marker for it. Only the progressive
+// panels (CareerPanel) build one; a read that is missing from a Map that is complete is the dash, as before.
+export function pendingCell() {
+  return { kind: 'pending', title: '', label: S.profiles.p1PendingLabel };
+}
+
+// awaitedCell is one cell of a read that may still be in flight: the pending marker until `reads` has
+// the metric, then `build`'s cell (readCell or percentCell) of the arrived read.
+export function awaitedCell(reads, name, def, progress, build) {
+  return reads.has(name) ? build(def, reads.get(name), progress) : pendingCell();
+}
 
 // liveState: the word a cell shows for its metric. A sweep running on the
 // metric right now (the live progress feed, keyed by metric id) wins over
