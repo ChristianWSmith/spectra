@@ -166,8 +166,10 @@ func (s *Store) MetricCoverage(liveRuleVersion int) ([]MetricCoverage, error) {
 // contributes no round unit, so it is covered (no-data, not behind). A
 // statement whose binds cannot be classified is behind, never fresh.
 func (s *Store) rawBehind(metricID int64, version, liveRuleVersion int, touched, expr string) (bool, []int64, error) {
-	st, gerr := AnalyzeMetricSQL(expr, nil)
-	if gerr != nil {
+	// The bind shape is the one classification the per-unit read shares
+	// (classifyBinds, metric_unit_coverage.go).
+	shape := classifyBinds(expr)
+	if shape == bindUnparsed || shape == bindConstBehind {
 		return true, nil, nil
 	}
 	// Only an analysis-dependent metric answers to the rule generation: a
@@ -175,44 +177,14 @@ func (s *Store) rawBehind(metricID int64, version, liveRuleVersion int, touched,
 	if !touchesAnalysis(touched) {
 		liveRuleVersion = 0
 	}
-	used := map[string]bool{}
-	for _, b := range st.Binds {
-		used[b] = true
-	}
-	if used[":match_id"] && !used[":steam_id"] && !used[":round"] {
+	if shape == bindMatch {
 		return s.staleMatchUnits(metricID, version, liveRuleVersion)
 	}
-	const fresh = `r.metric_version >= ? AND r.rule_version >= ?`
-	var unitsMissing string
-	switch {
-	case used[":steam_id"] && (used[":match_id"] || used[":round"]):
-		return true, nil, nil
-	case used[":round"] && !used[":match_id"]:
-		return true, nil, nil
-	case used[":steam_id"]:
-		unitsMissing = `EXISTS (SELECT 1 FROM players p JOIN matches mt ON mt.id = p.match_id
-			WHERE mt.status = 'ready' AND p.is_bot = 0
-			AND NOT EXISTS (SELECT 1 FROM metric_runs r WHERE r.metric_id = ? AND r.match_id = 0
-				AND r.scope_steam_id = p.steam_id AND r.scope_round = 0 AND ` + fresh + `))`
-	case used[":round"]:
-		unitsMissing = `EXISTS (SELECT 1 FROM rounds rd JOIN matches mt ON mt.id = rd.match_id
-			WHERE mt.status = 'ready'
-			AND NOT EXISTS (SELECT 1 FROM metric_runs r WHERE r.metric_id = ? AND r.match_id = rd.match_id
-				AND r.scope_steam_id = '' AND r.scope_round = rd.number AND ` + fresh + `))`
-	default:
-		// The library-wide unit exists only once a ready match does: an
-		// empty library owes nothing (the same guard the profile clause
-		// uses), so a failed import never leaves a builtin behind.
-		unitsMissing = `EXISTS (SELECT 1 FROM matches mt WHERE mt.status = 'ready')
-			AND NOT EXISTS (SELECT 1 FROM metric_runs r WHERE r.metric_id = ? AND r.match_id = 0
-			AND r.scope_steam_id = '' AND r.scope_round = 0 AND ` + fresh + `)`
-	}
-	var missing int
-	if err := s.db.QueryRow(`SELECT CASE WHEN `+unitsMissing+` THEN 1 ELSE 0 END`,
-		metricID, version, liveRuleVersion).Scan(&missing); err != nil {
+	missing, err := s.libraryMissing(shape, metricID, version, liveRuleVersion)
+	if err != nil {
 		return false, nil, err
 	}
-	return missing != 0, nil, nil
+	return missing, nil, nil
 }
 
 // staleSteamUnits lists the human players of ready matches whose unit of a
