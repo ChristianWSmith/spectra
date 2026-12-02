@@ -101,8 +101,8 @@
           {@const d = diffOf(sid)}
           <tr>
             <td title={sid}>{#if nameOf(sid)}{nameOf(sid)}{:else if namesSlot?.state === 'failed'}<PendingDot tone="failed" />{:else if namesSlot && namesSlot.state !== 'pending'}<PendingDot tone="nodata" />{:else}<PendingDot />{/if}</td>
-            <MetricTd pres={cellFor(WITH, sid)} format={cellFormat(defs, WITH)} chip={sweep.chip(defs.get(WITH))} />
-            <MetricTd pres={cellFor(WITHOUT, sid)} format={cellFormat(defs, WITHOUT)} chip={sweep.chip(defs.get(WITHOUT))} />
+            <MetricTd pres={cellFor(WITH, sid)} format={cellFormat(defs, WITH)} />
+            <MetricTd pres={cellFor(WITHOUT, sid)} format={cellFormat(defs, WITHOUT)} />
             <td class="num" title={S.profilePanels.diffTitle}>
               {#if d == null}{DASH}{:else}<span class={toneOf(d)}>{signed(d)} {S.profilePanels.diffUnit}</span>{/if}
             </td>

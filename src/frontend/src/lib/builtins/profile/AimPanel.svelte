@@ -76,7 +76,7 @@
           {#snippet valueSlot()}
             {#each row as name, i (name)}
               {#if i > 0}<span class="prof-pair-sep">{S.profiles.p1PairSep}</span>{/if}
-              <MetricCell pres={cellFor(name, '')} format={cellFormat(name)} chip={sweep.chip(defs.get(name))} />
+              <MetricCell pres={cellFor(name, '')} format={cellFormat(name)} />
             {/each}
           {/snippet}
         </StatCard>
@@ -101,7 +101,7 @@
             <tr>
               <td class="mono"><WeaponCell name={w} manifest={icons} /></td>
               {#each BY_WEAPON as name (name)}
-                <MetricTd pres={cellFor(name, w)} format={cellFormat(name)} chip={sweep.chip(defs.get(name))} />
+                <MetricTd pres={cellFor(name, w)} format={cellFormat(name)} />
               {/each}
             </tr>
           {/each}
