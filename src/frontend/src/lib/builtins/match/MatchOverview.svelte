@@ -129,13 +129,14 @@
     {#if !ranked}
       <CardPile cls="match-summary-cards">
         {#each HELD as i (i)}
-          <div class="match-summary-card">
-            <div class="match-summary-card-head"><span class="pending-dot" role="img" aria-label={S.profiles.p1PendingLabel}></span></div>
+          <div class="match-summary-card match-summary-card-pending">
+            <div class="match-summary-card-head">&nbsp;</div>
             <ul class="match-summary-favs">
               {#each Array.from({ length: FAVOURABLE }, (_, k) => k) as k (k)}
                 <li>&nbsp;</li>
               {/each}
             </ul>
+            <span class="pending-dot" role="img" aria-label={S.profiles.p1PendingLabel}></span>
           </div>
         {/each}
       </CardPile>
@@ -207,6 +208,16 @@
     border-radius: 0.375rem;
     padding: 0.5rem;
     background: var(--panel);
+  }
+  /* The loading card keeps the finished card's layout; its one dot is taken out of flow and centred on the card. */
+  .match-summary-card-pending {
+    position: relative;
+  }
+  .match-summary-card-pending > .pending-dot {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
   }
   .match-summary-card-head {
     font-weight: 600;
