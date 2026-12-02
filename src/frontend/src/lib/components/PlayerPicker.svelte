@@ -1,5 +1,4 @@
 <script>
-  import { DASH } from '../helperdefs.js';
   import { stepActive, onListKey, scrollActive, popOpensAbove } from '../listnav.js';
   // Player selector for the Reports target panel — the native <select>
   // ("rep-player") replacement, styled to MatchPicker: the trigger shows
@@ -18,7 +17,7 @@
   import { metricPresentation, metricStateTitle } from '../metricstate.js';
   import * as S from '../strings/index.js'; // chrome copy (strings-audit Check B)
   import Popover from './Popover.svelte';
-  import PendingDot from './PendingDot.svelte';
+  import Slot from './Slot.svelte';
 
   // players: ProfileSummary rows (ProfileService.ListPlayers) — steamId,
   // name, matches, lastSeen (neither a career count nor ADR: the Go DTO
@@ -59,7 +58,7 @@
   // never per-player calls), refetched when the caller's list changes
   // and when a sweep replaces the stored rows. A failed read (or a seed
   // the catalog does not carry) leaves the map EMPTY: those halves are
-  // the honest dash, never a number from the summary row.
+  // the no-data dot, never a number from the summary row.
   let career = $state(new Map()); // seed name → {def, bySteam}
   let careerReload = $state(0);
   const listenMetricDone = metricDoneListener();
@@ -100,31 +99,34 @@
   }
   // THE state machine for one half (lib/metricstate.js — design §5):
   // fresh → the stored value, still calculating → the blue pending dot,
-  // no fresh row → the dash, a live/behind/failed state → the state word
-  // (which reaches the cell through the
-  // TITLE — never a chip inside a picker row, invariant 9).
+  // no fresh row → the yellow no-data dot, failed → the red dot. The
+  // state word reaches the cell through the TITLE — never a chip inside
+  // a picker row, invariant 9.
   function seedPres(name, p) {
     const e = seedEntry(name);
     const st = e && states.get(e.def.id) ? states.get(e.def.id).state : '';
     return metricPresentation(st, seedRow(name, p), seedHasRows(name));
   }
-  // One half's rendered number: the fresh value through the seed's OWN
-  // format tag, the honest dash otherwise — never the raw scoreboard or
-  // profile field behind it, never a fabricated 0.
-  function seedText(name, p) {
+  // The read a Slot draws for one half, mapped from its presentation:
+  // a value is fresh, a calculating half is pending, no data is no-data
+  // (the yellow dot), and a failed half is failed (the red dot). Every
+  // state goes through the Slot; no cell hand-writes a dash.
+  function seedRead(name, p) {
     const pres = seedPres(name, p);
-    if (pres.kind !== 'value') return DASH;
-    const e = seedEntry(name);
-    return fmtMetric(pres.value, e ? e.def.format : '');
+    if (pres.kind === 'value') return { state: 'fresh', value: pres.value };
+    if (pres.kind === 'pending') return { state: 'pending' };
+    if (pres.kind === 'nodata') return { state: 'no-data' };
+    return { state: 'failed' };
   }
-  // A half still calculating (no stored row, a compute running) draws the
-  // blue pending dot in the text's place, not the dash.
-  function seedPending(name, p) {
-    return seedPres(name, p).kind === 'pending';
+  // The Slot's formatter for one half: the fresh value through the seed's
+  // OWN format tag, plus an optional unit suffix on the value only.
+  function seedFormat(name, suffix = '') {
+    const e = seedEntry(name);
+    return (v) => fmtMetric(v, e ? e.def.format : '') + suffix;
   }
   // A single-seed cell's tooltip: fresh → the seed's OWN `doc` (the
   // Formula — the tooltip medium the tiering rule measures wholesale),
-  // dash → the no-data copy, a state → its state word (failed carries
+  // no data → the no-data copy, a state → its state word (failed carries
   // the engine's error text). A pending dot has no title, as elsewhere.
   function seedTitle(name, p) {
     const pres = seedPres(name, p);
@@ -137,14 +139,8 @@
     if (pres.kind === 'nodata') return 'no data for this player';
     return metricStateTitle(pres.state, (e && states.get(e.def.id) && states.get(e.def.id).error) || '');
   }
-  // The rounds half keeps its "24r" shape on a value and the plain dash
-  // otherwise (an "—r" would read as a unit the number never had).
-  function roundsText(p) {
-    const pres = seedPres('match_rounds_played', p);
-    return pres.kind === 'value' ? `${seedText('match_rounds_played', p)}r` : DASH;
-  }
   // The K/D/A line is the compound form (design Q2): the fresh value
-  // through each seed's format tag, the dash otherwise, and the state
+  // through each seed's format tag, the Slot's dot otherwise, and the state
   // word in the TITLE — the cell's own chrome label while every half
   // shows its number (it carried that tooltip before the conversion),
   // the first non-value half's state word otherwise (invariant 9: never
@@ -300,19 +296,17 @@
                        compound per half; the owner ruling of 2026-11-17:
                        the metrics system IS the gameplay-statistics
                        layer): the stored value through the seed's own
-                       format tag, the honest dash otherwise. The raw
-                       scoreboard fields behind the row (kills, deaths,
-                       adr, roundsPlayed) are identity here and NEVER
-                       render — no raw fallback. -->
-                  <span class="muted num pp-kda" title={kdaTitle(p)}>{#each KDA_HALVES as n, i}{#if i}/{/if}{#if seedPending(n, p)}<PendingDot />{:else}{seedText(n, p)}{/if}{/each}</span>
-                  <span class="num pp-adr" title={seedTitle('match_adr', p)}>{#if seedPending('match_adr', p)}<PendingDot />{:else}{seedText('match_adr', p)}{/if}</span>
-                  <span class="muted num pp-rounds" title={seedTitle('match_rounds_played', p)}>{#if seedPending('match_rounds_played', p)}<PendingDot />{:else}{roundsText(p)}{/if}</span>
+                       format tag, every other state through the Slot's
+                       dot. The raw scoreboard fields behind the row
+                       (kills, deaths, adr, roundsPlayed) are identity
+                       here and NEVER render — no raw fallback. -->
+                  <span class="muted num pp-kda" title={kdaTitle(p)}>{#each KDA_HALVES as n, i}{#if i}/{/if}<Slot read={seedRead(n, p)} format={seedFormat(n)} />{/each}</span>
+                  <span class="num pp-adr" title={seedTitle('match_adr', p)}><Slot read={seedRead('match_adr', p)} format={seedFormat('match_adr')} /></span>
+                  <span class="muted num pp-rounds" title={seedTitle('match_rounds_played', p)}><Slot read={seedRead('match_rounds_played', p)} format={seedFormat('match_rounds_played', 'r')} /></span>
                 {:else}
-                  <span class="muted num" title={seedTitle('career_matches', p)}
-                    >{#if seedPres('career_matches', p).kind === 'value'}{seedText('career_matches', p) + S.common.playerPickerMatchesSuffix}{:else if seedPending('career_matches', p)}<PendingDot />{:else}{DASH}{/if}</span
-                  >
+                  <span class="muted num" title={seedTitle('career_matches', p)}><Slot read={seedRead('career_matches', p)} format={seedFormat('career_matches', S.common.playerPickerMatchesSuffix)} /></span>
                   {#if careerMatchesPositive(p)}
-                    <span class="muted num" title={seedTitle('career_adr', p)}>{seedText('career_adr', p)}{S.common.playerPickerAdrSuffix}</span>
+                    <span class="muted num" title={seedTitle('career_adr', p)}><Slot read={seedRead('career_adr', p)} format={seedFormat('career_adr', S.common.playerPickerAdrSuffix)} /></span>
                   {/if}
                 {/if}
               </span>

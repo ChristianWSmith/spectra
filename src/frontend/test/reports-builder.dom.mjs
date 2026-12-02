@@ -106,6 +106,9 @@ const dir = join('.dom-cache', 'reports-builder');
 // name the copies beside this bundle.
 copyClosure({
   dir,
+  // The picker's career reads go through the same services instance the driver scripts, so the
+  // closure's services.js is a re-export of the real module, not the no-op stub.
+  skip: new Map([['services.js', `export * from '${fileURL('src/lib/services.js')}';\n`]]),
   entries: [
   'views/ReportsBuilder.svelte',
   'components/MatchPicker.svelte',
@@ -138,20 +141,6 @@ const matchPickerSrc = readFileSync('src/lib/components/MatchPicker.svelte', 'ut
   .replace("from './Popover.svelte'", "from './popover.js'")
   .replace("from '../strings/index.js'", `from '${fileURL('src/lib/strings/index.js')}'`);
 svelteCompile(matchPickerSrc, 'MatchPicker.svelte', join(dir, 'matchpicker.js'));
-const pendingDotSrc = readFileSync('src/lib/components/PendingDot.svelte', 'utf8').replace(
-  "from '../strings/index.js'",
-  `from '${fileURL('src/lib/strings/index.js')}'`,
-);
-svelteCompile(pendingDotSrc, 'PendingDot.svelte', join(dir, 'pendingdot.js'));
-const playerPickerSrc = readFileSync('src/lib/components/PlayerPicker.svelte', 'utf8')
-  .replace("from '../listnav.js'", `from '${fileURL('src/lib/listnav.js')}'`)
-  .replace("from './Popover.svelte'", "from './popover.js'")
-  .replace("from './PendingDot.svelte'", "from './pendingdot.js'")
-  .replace("from '../fmt.js'", `from '${fileURL('src/lib/fmt.js')}'`)
-  .replace("from '../services.js'", `from '${fileURL('src/lib/services.js')}'`)
-  .replace("from '../metricstate.js'", `from '${fileURL('src/lib/metricstate.js')}'`)
-  .replace("from '../strings/index.js'", `from '${fileURL('src/lib/strings/index.js')}'`);
-svelteCompile(playerPickerSrc, 'PlayerPicker.svelte', join(dir, 'playerpicker.js'));
 const helpButtonSrc = readFileSync('src/lib/components/HelpButton.svelte', 'utf8').replace(
   "from '../strings/index.js'",
   `from '${fileURL('src/lib/strings/index.js')}'`,
@@ -206,7 +195,7 @@ const rbSrc = readFileSync('src/lib/views/ReportsBuilder.svelte', 'utf8')
   .replace("from '../players.js'", `from '${fileURL('src/lib/players.js')}'`)
   .replace("from '../viewstate.svelte.js'", `from '${fileURL('src/lib/viewstate.svelte.js')}'`)
   .replace("from '../components/MatchPicker.svelte'", "from './matchpicker.js'")
-  .replace("from '../components/PlayerPicker.svelte'", "from './playerpicker.js'")
+  .replace("from '../components/PlayerPicker.svelte'", "from './components/PlayerPicker.js'")
   .replace("from '../components/HelpButton.svelte'", "from './helpbutton.js'")
   .replace("from '../fillheight.js'", `from '${fileURL('src/lib/fillheight.js')}'`)
   .replace("from '../expandable.svelte.js'", `from '${fileURL(join(dir, 'expandable.svelte.js'))}'`)

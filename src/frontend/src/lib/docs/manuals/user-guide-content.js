@@ -611,7 +611,7 @@ What a component can use, its \`spectra\` helpers and display pieces, is listed 
 | \`ui.EmptyTableRow\` | The one row a table shows when it has nothing to list | \`colspan\`, \`empty\`, \`text\`, \`chip\` |
 | \`ui.LoadBox\` | The loading shell: holds its height while a load runs, and shows a spinner over the content | \`busy\`, \`name\`, \`key\`, \`tag\`, \`class\`, children |
 | \`ui.MetricCell\` | A metric's cell | \`pres\`, \`format\` |
-| \`ui.MetricTd\` | A numeric table cell for one stored value | \`pres\`, \`format\`, \`chip\`, \`words\`, \`title\` |
+| \`ui.MetricTd\` | A numeric table cell for one stored value | \`pres\`, \`format\`, \`title\` |
 | \`ui.RetryButton\` | The button beside a failed read, to load it again | \`onretry\`, \`label\` |
 | \`ui.SortTh\` | A sortable table header cell (the view keeps its sort state) | \`label\`, \`cls\`, \`title\`, \`active\`, \`desc\`, \`ariaSort\`, \`onclick\` |
 | \`ui.WinnerCell\` | A round's winning team, as a chip | \`name\`, \`team\`, \`winner\`, \`title\` |
