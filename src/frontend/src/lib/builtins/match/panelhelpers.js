@@ -67,15 +67,32 @@ export const STATE_WORD = {
 // A metric read for this match: its state and each player's value.
 // A partitioned read (readDimUnit) keys its values by keyOf(row) instead of the subject.
 export async function readUnit(spectra, name, keyOf = (r) => r.subject) {
-  const m = (await spectra.readMetrics([name])).get(name);
+  return unitOf((await spectra.readMetrics([name])).get(name), keyOf);
+}
+
+// unitOf is one MetricRead as a unit (the map keyed by keyOf(row)).
+function unitOf(m, keyOf) {
   const map = new Map();
   for (const r of m.rows) map.set(keyOf(r), r.value);
   return { state: m.state, error: m.error || '', doc: m.doc || '', rows: m.rows, map };
 }
 
+// unitAsReady is readUnit for a progressive slot: the same unit, read untracked (readMetricsAsReady), so
+// the read does not hold the frame. It always resolves: a failed read is a unit in state 'failed'.
+export function unitAsReady(spectra, name, keyOf = (r) => r.subject) {
+  return new Promise((resolve) => spectra.readMetricsAsReady([name], (_, m) => resolve(unitOf(m, keyOf))));
+}
+
 // matchPres is one subject's cell presentation (metricstate.js metricPresentation):
 // the value, the dash, or the state. The read carries rows only when fresh.
+// PENDING_UNIT is the unit of a read still in flight: no rows, every cell pending. A panel seeds its unit maps with it,
+// so each slot's unit replaces it when the read settles.
+export const PENDING_UNIT = Object.freeze({ state: 'pending', error: '', doc: '', rows: [], map: new Map(), pending: true });
+const PENDING_PRES = Object.freeze({ kind: 'pending', title: '', label: S.profiles.p1PendingLabel });
+
+// A unit not read yet (undefined, or PENDING_UNIT) is the pending marker.
 export function matchPres(u, key) {
+  if (!u || u.pending) return PENDING_PRES;
   return metricPresentation(u.state, u.map.has(key) ? { value: u.map.get(key) } : null, false);
 }
 
@@ -90,11 +107,12 @@ export function cellText(u, key, format) {
   const p = matchPres(u, key);
   if (p.kind === 'value') return fmtMetric(p.value, format);
   if (p.kind === 'nodata') return DASH;
+  if (p.kind === 'pending') return '';
   return STATE_WORD[p.state] || p.state;
 }
 
 export function cellValue(u, key) {
-  return u.state === 'fresh' && u.map.has(key) ? u.map.get(key) : null;
+  return u && u.state === 'fresh' && u.map.has(key) ? u.map.get(key) : null;
 }
 
 // readDimUnit is one metric read for this match, partitioned by a dim (the weapon, the
@@ -102,6 +120,11 @@ export function cellValue(u, key) {
 // metric(), so its rows come back whole; the view orders and labels them.
 export function readDimUnit(spectra, name) {
   return readUnit(spectra, name, (r) => dimKey(r.subject, r.dim));
+}
+
+// readDimUnitAsReady is readDimUnit for a progressive slot (unitAsReady, partitioned by subject and dim).
+export function readDimUnitAsReady(spectra, name) {
+  return unitAsReady(spectra, name, (r) => dimKey(r.subject, r.dim));
 }
 
 // zoneForMap narrows a career zone read to one map. The career zone rows are partitioned by
@@ -127,6 +150,7 @@ export function dimKey(subject, dim) {
 
 // dimPres is one (subject, dim) cell's presentation: the value, the dash, or the state.
 export function dimPres(u, subject, dim) {
+  if (!u || u.pending) return PENDING_PRES;
   const key = dimKey(subject, dim);
   return metricPresentation(u.state, u.map.has(key) ? { value: u.map.get(key) } : null, false);
 }

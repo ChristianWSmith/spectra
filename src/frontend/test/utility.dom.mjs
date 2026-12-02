@@ -169,8 +169,11 @@ const reads = {
   getMetricStates: async () => [],
   // __utilityError (section I) makes the data read FAIL — the load-failure path
   // the frame's dismissible error is pinned against; unset it for plain reads.
-  componentQuery: async (sql) =>
-    globalThis.__utilityError ? { err: String(globalThis.__utilityError) } : answerSql(globalThis.__utilityDb, sql),
+  // __utilityGate (section O) holds a read until its test opens it, to pin the first paint.
+  componentQuery: async (sql) => {
+    if (globalThis.__utilityGate) await globalThis.__utilityGate(sql);
+    return globalThis.__utilityError ? { err: String(globalThis.__utilityError) } : answerSql(globalThis.__utilityDb, sql);
+  },
 };
 let evSeq = 0;
 function buildDb() {
@@ -794,6 +797,53 @@ console.log('N. failed load: the error is dismissible in place (✕ clears it, v
     errRoot.textContent.replace(/\s+/g, ' ').slice(0, 120),
   );
   globalThis.__utilityError = 0;
+}
+
+// ---------------------------------------------------------------------------
+// Section O: first paint. The five reads are untracked (queryAsReady), so the Utility frame draws at once with
+// pending markers and no load-busy; each section fills in as its own read lands.
+console.log('O. first paint: the frame draws at once, and each read fills in its section as it lands');
+{
+  const gateOf = () => {
+    let open;
+    const p = new Promise((r) => (open = r));
+    return { p, open };
+  };
+  const gates = { util: gateOf(), rounds: gateOf(), match: gateOf(), teams: gateOf(), roster: gateOf() };
+  const gateKey = (sql) =>
+    /FROM utility_events/.test(sql) ? 'util'
+    : /FROM rounds/.test(sql) ? 'rounds'
+    : /FROM matches/.test(sql) ? 'match'
+    : /FROM teams/.test(sql) ? 'teams'
+    : /FROM player_stats/.test(sql) ? 'roster'
+    : null;
+  globalThis.__utilityGate = async (sql) => {
+    const k = gateKey(sql);
+    if (k) await gates[k].p;
+  };
+  const held = await show();
+  check('O the frame is drawn with its throw log and filters, with no load-busy',
+    !!held.querySelector('.util-throwlog .util-filters') && held.querySelectorAll('.load-busy').length === 0,
+    String(held.querySelector('.load-busy')?.className));
+  check('O the throw log shows a pending marker, not the "no grenades" note, while its read is held',
+    !!held.querySelector('.util-throwlog .pending-dot') && !held.textContent.includes('No grenades match'));
+  check('O the two bar charts reserve their cards with pending markers while the grenades are held',
+    !!held.querySelector('.util-card-damage .pending-dot') && !!held.querySelector('.util-card-blind .pending-dot'));
+  check('O the summary table draws its frame (metric rows) before its roster arrives',
+    !!held.querySelector('table.utility-summary') && held.querySelectorAll('table.utility-summary tbody th.metric-label').length > 0);
+  gates.util.open();
+  await settle();
+  check('O the throw log fills in when the grenade read lands (no pending marker), while the rounds are still held',
+    !held.querySelector('.util-throwlog .pending-dot') && !held.textContent.includes('No grenades match'));
+  gates.rounds.open();
+  gates.match.open();
+  gates.teams.open();
+  gates.roster.open();
+  await settle();
+  check('O every section is filled in once all five reads land: no pending marker left',
+    held.querySelectorAll('.pending-dot').length === 0, String(held.querySelectorAll('.pending-dot').length));
+  check('O the held frame has no load-busy after the reads land', held.querySelectorAll('.load-busy').length === 0);
+  globalThis.__utilityGate = null;
 }
 
 check('no runtime errors', errors.length === 0, errors.map((e) => e.message).join(' | '));

@@ -43,7 +43,6 @@
   } from '../services.js';
   import { listedPlayers } from '../players.js';
   import MatchPicker from '../components/MatchPicker.svelte';
-  import LoadBox from '../components/LoadBox.svelte';
   import PlayerPicker from '../components/PlayerPicker.svelte';
   import HelpButton from '../components/HelpButton.svelte';
   import { seed, remember } from '../viewstate.svelte.js';
@@ -565,7 +564,12 @@
 
       {#if visibleTemplates.length === 0}
         {#if loading && templates.length === 0}
-          <LoadBox tag="div" class="rb-hold" busy name="reports-templates" key=""></LoadBox>
+          <!-- The catalog is in flight: the frame draws now, and skeleton rows hold the list's shape until it lands. -->
+          <div class="rb-rows" aria-hidden="true">
+            {#each [0, 1, 2, 3, 4] as r (r)}
+              <div class="rb-skel-row"><span class="lib-skel-bar"></span></div>
+            {/each}
+          </div>
         {:else if query.trim()}
           <!-- A search that matches nothing names the query — the only
                empty state that has one to name. -->

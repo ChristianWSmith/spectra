@@ -20,7 +20,7 @@
     roundOf,
   } from 'spectra/helpers';
   import { WinnerCell } from 'spectra/helpers';
-  import { readDimUnit, dimPres, fmtMetric, STATE_WORD } from 'spectra/helpers';
+  import { readDimUnitAsReady, PENDING_UNIT, dimPres, fmtMetric, STATE_WORD, progressive } from 'spectra/helpers';
   import { ProfileLink } from 'spectra/helpers';
   import { WeaponCell, loadIconManifest } from 'spectra/helpers';
   import {
@@ -88,59 +88,65 @@
     }),
   );
 
-  let data = $state(null);
+  // The reads, each its own slot: the rounds, the roster, the team names, the side switches and the running score
+  // (one unit). The table draws at once; its rows fill in as the rounds arrive, and each cell as its read does.
+  let rounds = $state(null); // null until the rounds arrive
+  let roster = $state(null);
+  let teams = $state(null);
+  let switches = $state(null);
+  let score = $state(PENDING_UNIT);
+  let matchId = $state(null);
+  // The table's data: always an object, so a cell reads its reads as they arrive (no row until the rounds are in).
+  const data = $derived({
+    id: matchId,
+    rounds: rounds ?? [],
+    seps: separatorFlags(rounds ?? []),
+    roster: roster ?? [],
+    switches: switches ?? [],
+    teams: teams && roster ? namesOf(teams, rosterOf(roster)) : null,
+    score,
+  });
   // Per-round details, keyed by round number: 'loading', {failed: true}, or the loaded detail.
   let details = $state({});
   // The expanded rounds, in the order they were opened.
   let open = $state([]);
   let seededFor = null;
 
-  async function load(matchId) {
-    if (matchId == null) return null;
-    // The round flow's stored read: one read per match, the rows keyed by subject and round.
-    const [rounds, roster, teamRows, switchRows, score] = await Promise.all([
-      spectra.query(SQL_ROUNDS),
-      spectra.query(SQL_ROSTER),
-      spectra.query(SQL_TEAMS),
-      spectra.query(SQL_SWITCHES),
-      readDimUnit(spectra, 'match_round_score'),
-    ]);
-    const list = rounds.rows.map(roundOf);
-    return {
-      id: matchId,
-      rounds: list,
-      seps: separatorFlags(list),
-      roster: roster.rows,
-      switches: sideSwitchesOf(switchRows),
-      teams: namesOf(teamRows.rows, rosterOf(roster.rows)),
-      score,
-    };
-  }
-
   $effect(() =>
     whileCurrent((isCurrent) => {
-      const matchId = context.matchId;
+      const id = context.matchId;
+      matchId = id;
       details = {};
       open = [];
       seededFor = null;
-      load(matchId).then(
-        (d) => {
-          if (!isCurrent()) return;
-          data = d;
-          prewarm(d);
+      rounds = null;
+      roster = null;
+      teams = null;
+      switches = null;
+      score = PENDING_UNIT;
+      if (id == null) return;
+      const reads = progressive({ isCurrent });
+      const failed = (_, slot) => spectra.report(slot.cause);
+      reads.add('rounds', () => spectra.queryAsReady(SQL_ROUNDS), {
+        apply: (r) => {
+          rounds = r.rows.map(roundOf);
+          prewarm({ id, rounds });
         },
-        // A failed read is reported into this frame (guard routes the error to it).
-        (e) => spectra.report(e),
-      );
+        fail: failed,
+      });
+      reads.add('roster', () => spectra.queryAsReady(SQL_ROSTER), { apply: (r) => (roster = r.rows), fail: failed });
+      reads.add('teams', () => spectra.queryAsReady(SQL_TEAMS), { apply: (r) => (teams = r.rows), fail: failed });
+      reads.add('switches', () => spectra.queryAsReady(SQL_SWITCHES), { apply: (r) => (switches = sideSwitchesOf(r)), fail: failed });
+      reads.add('score', () => readDimUnitAsReady(spectra, 'match_round_score'), { apply: (u) => (score = u) });
     }),
   );
 
   // Open the round the URL asks for, once per request (a user's own collapse stands).
   $effect(() => {
     const want = expandRound == null || expandRound === '' ? null : Number(expandRound);
-    if (want === seededFor || !data) return;
+    if (want === seededFor || !rounds) return;
     seededFor = want;
-    if (want != null && data.rounds.some((x) => x.number === want)) {
+    if (want != null && rounds.some((x) => x.number === want)) {
       open = [want];
     }
   });
@@ -158,15 +164,15 @@
   async function loadDetail(matchId, n) {
     const bind = { match_id: matchId, round: n };
     const [mrows, mvp, kills, bombs, chat, score, killTotal, alive] = await Promise.all([
-      spectra.query(SQL_MATCH_TICK_RATE, { match_id: matchId }),
-      spectra.query(SQL_ROUND_MVP_REASON, bind),
-      spectra.query(SQL_ROUND_KILLS, bind),
-      spectra.query(SQL_ROUND_BOMBS, bind),
-      spectra.query(SQL_ROUND_CHAT, bind),
-      spectra.metric('raw_round_score_through', bind),
-      spectra.metric('raw_round_kills_total', bind),
+      spectra.queryAsReady(SQL_MATCH_TICK_RATE, { match_id: matchId }),
+      spectra.queryAsReady(SQL_ROUND_MVP_REASON, bind),
+      spectra.queryAsReady(SQL_ROUND_KILLS, bind),
+      spectra.queryAsReady(SQL_ROUND_BOMBS, bind),
+      spectra.queryAsReady(SQL_ROUND_CHAT, bind),
+      spectra.metricAsReady('raw_round_score_through', bind),
+      spectra.metricAsReady('raw_round_kills_total', bind),
       // The XvY count: one row per side per kill tick. A failed read reads as dashes in the kill feed.
-      spectra.metric('raw_round_xvy', bind).catch((e) => {
+      spectra.metricAsReady('raw_round_xvy', bind).catch((e) => {
         spectra.report(e);
         return null;
       }),
@@ -229,15 +235,15 @@
 
   // Read one round's details (once); resolves when it has landed or failed.
   function ensureDetail(n) {
-    if (!data || details[n]) return Promise.resolve();
-    const matchId = data.id;
+    if (!matchId || details[n]) return Promise.resolve();
+    const id = matchId;
     details = { ...details, [n]: 'loading' };
-    return loadDetail(matchId, n).then(
+    return loadDetail(id, n).then(
       (d) => {
-        if (data && data.id === matchId) details = { ...details, [n]: d };
+        if (matchId === id) details = { ...details, [n]: d };
       },
       (e) => {
-        if (data && data.id === matchId) details = { ...details, [n]: { failed: true } };
+        if (matchId === id) details = { ...details, [n]: { failed: true } };
         spectra.report(e);
       },
     );
@@ -246,12 +252,12 @@
   // Warm every round's details, one read at a time, so an expansion is already there.
   async function prewarm(d) {
     for (const r of d.rounds) {
-      if (!data || data.id !== d.id) return;
+      if (matchId !== d.id) return;
       await ensureDetail(r.number);
     }
   }
 
-  const backTo = () => back || matchPath(data ? data.id : context.matchId);
+  const backTo = () => back || matchPath(matchId ?? context.matchId);
 
   // A player's colour in a round, from this match's roster, rounds and switches.
   const playerRoundCls = roundSideClassOf(() => ({
@@ -265,6 +271,7 @@
   // The running round score of a round, 'CT–T' (the stored match_round_score per side and round), or the
   // state word while the metric is not fresh, or a dash where a side has no stored value.
   function scoreText(d, n) {
+    if (d.score.pending) return '';
     if (d.score.state !== 'fresh') return STATE_WORD[d.score.state] || d.score.state;
     const ct = dimPres(d.score, 'ct', String(n));
     const t = dimPres(d.score, 't', String(n));
@@ -495,8 +502,7 @@
   {/if}
 {/snippet}
 
-{#if data}
-  <DataTable>
+<DataTable>
     {#snippet thead()}
       <tr>
         <th scope="col"><span class="sr-only">{COPY.colWatch}</span></th>
@@ -531,7 +537,7 @@
             </button>
           </td>
           <td class="num">{roundLabel(r.number)}</td>
-          <td><WinnerCell name={winnerName(data, r)} team={winnerTeam(data, r)} winner={r.winner} /></td>
+          <td>{#if data.teams}<WinnerCell name={winnerName(data, r)} team={winnerTeam(data, r)} winner={r.winner} />{:else}<span class="pending-dot" role="img" aria-label={S.profiles.p1PendingLabel}></span>{/if}</td>
           <td>{r.reason || DASH}</td>
           <td class="num">{fmtDuration(r.durationS)}</td>
           <td>{r.bombSite || DASH}</td>
@@ -560,7 +566,7 @@
             {/if}
           </td>
           <td class="num">{r.kills}</td>
-          <td class="num">{scoreText(data, r.number)}</td>
+          <td class="num">{#if data.score.pending}<span class="pending-dot" role="img" aria-label={S.profiles.p1PendingLabel}></span>{:else}{scoreText(data, r.number)}{/if}</td>
         </tr>
         {#if open.includes(r.number)}
           <tr class="round-expand">
@@ -570,4 +576,3 @@
       {/each}
     {/snippet}
   </DataTable>
-{/if}

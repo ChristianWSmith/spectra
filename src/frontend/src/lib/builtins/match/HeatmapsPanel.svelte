@@ -1,5 +1,5 @@
 <script>
-  import { matchTab, openReplay, loadThen, whileCurrent, getMatch, getScoreboard, getRounds, getHeatmap, getHeatmapKD, readDimUnit, runWork, listedPlayers, teamNames, matchKey, HeatmapCard } from 'spectra/helpers';
+  import { matchTab, openReplay, loadThen, whileCurrent, progressive, getMatch, getScoreboard, getRounds, getHeatmap, getHeatmapKD, readDimUnitAsReady, runWork, listedPlayers, teamNames, matchKey, HeatmapCard } from 'spectra/helpers';
 
   // The Heatmaps tab: the match's heatmap card. This wrapper reads the match
   // (map, roster, rounds, players) and the stored zone values, supplies the fetch
@@ -20,21 +20,31 @@
   let roster = $state([]);
   let rounds = $state([]);
   let map = $state('');
+  // The map the radar draws: the select's value. The select is hidden (owner decision, a hack):
+  // it stays in the DOM, set to the match's map, and still drives the radar if it is ever shown.
+  let mapPick = $state('');
+  $effect(() => {
+    mapPick = map;
+  });
   let matchLoaded = $state(false);
   // The zone table's stored values (per player, dim = zone): the K/D and the share of the zone's events.
   let zoneReads = $state(null);
   // The team names the selector shows: the roster's own names, else the neutral Team 1 / Team 2.
   const teamLabels = $derived(teamNames({ players }));
 
+  // The zone reads are progressive slots (untracked, so the tab is not held): the card's zone overlay is
+  // drawn once both have arrived; until then the card draws without it.
   $effect(() =>
     whileCurrent((isCurrent) => {
       if (id == null) return;
-      Promise.all([readDimUnit(spectra, 'match_zone_kd'), readDimUnit(spectra, 'match_zone_share')]).then(
-        ([kd, share]) => {
-          if (isCurrent()) zoneReads = { kd, share };
-        },
-        (e) => spectra.report(e),
-      );
+      zoneReads = null;
+      const reads = progressive({ isCurrent });
+      const units = {};
+      const settle = () => {
+        if (units.kd && units.share) zoneReads = { kd: units.kd, share: units.share };
+      };
+      reads.add('zone-kd', () => readDimUnitAsReady(spectra, 'match_zone_kd'), { apply: (u) => ((units.kd = u), settle()) });
+      reads.add('zone-share', () => readDimUnitAsReady(spectra, 'match_zone_share'), { apply: (u) => ((units.share = u), settle()) });
     }),
   );
 
@@ -71,10 +81,20 @@
   }
 </script>
 
+<!-- The map select, hidden: the DOM keeps it, its value is the match's map (mapPick), and the card's radar reads it. -->
+{#snippet mapSelect()}
+  <div class="heat-field" hidden>
+    <select class="input" id="heat-match-map" bind:value={mapPick} tabindex="-1" aria-hidden="true">
+      <option value={mapPick}>{mapPick}</option>
+    </select>
+  </div>
+{/snippet}
+
 <HeatmapCard
   {spectra}
-  {map}
+  map={mapPick}
   registryKey={heatKey}
+  extraControls={mapSelect}
   {players}
   {roster}
   {rounds}

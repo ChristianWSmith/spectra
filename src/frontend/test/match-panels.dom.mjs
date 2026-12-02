@@ -933,9 +933,10 @@ const pendingReads = { ...reads, componentQuery: () => new Promise((r) => held.p
 root = await mountPanel({ source: panels.OVERVIEW_SOURCE, context: MATCH, props: BACK, reads: pendingReads });
 // The panel holds its cards (each a loading shell): the cards are the containers that show the spinner,
 // the frame around them does not.
-const busyCard = root.querySelector('.match-summary-card.load-busy');
-check('while the read is in flight, a card is busy (its throbber is drawn in CSS)',
-  !!busyCard && busyCard.classList.contains('load-busy') && busyCard.getAttribute('aria-busy') === 'true');
+// (Progressive: the cards draw at once with their pending markers, and no card is held behind a spinner.)
+check('while the read is in flight, the five cards draw with pending markers and none is busy',
+  root.querySelectorAll('.match-summary-card').length === 5 && root.querySelectorAll('.match-summary-card-head .pending-dot').length === 5 &&
+  !root.querySelector('.load-busy'), String(root.querySelectorAll('.match-summary-card-head .pending-dot').length));
 held.forEach((r) => r({ columns: [], rows: [] }));
 await settle();
 check('once the read settles, the root is no longer busy',
@@ -955,7 +956,7 @@ const compRoot = root.querySelector('.frame-panel');
 const childRoot = root.querySelector('.match-overview').closest('.frame-panel');
 check('a pure composer is not busy (no busy class, aria-busy not true) while its child reads',
   !!compRoot && !compRoot.classList.contains('load-busy') && compRoot.getAttribute('aria-busy') !== 'true');
-check('the child that reads is busy (its cards show the spinner)', !!childRoot && !!childRoot.querySelector('.match-summary-card.load-busy'));
+check('the child that reads draws its cards with pending markers, not a spinner (it is not busy)', !!childRoot && childRoot.querySelectorAll('.match-summary-card .pending-dot').length === 5 && !childRoot.querySelector('.load-busy'));
 heldReads.forEach((r) => r({ columns: [], rows: [] }));
 
 // --- J. the M8 utility summary: one column per player (CT, then T, then no side), one row per metric,
@@ -1491,8 +1492,8 @@ console.log('MH. match header (the Match view): the identity draws the header, t
   host.remove();
 }
 
-// --- N. the combat panels draw at once: each read held, each piece fills in as it settles -------
-console.log('N. combat panels first paint (match 7)');
+// --- NC. the combat panels draw at once: each read held, each piece fills in as it settles -------
+console.log('NC. combat panels first paint (match 7)');
 // A mount whose reads (the component query and the stored values) are held on deferreds: the check releases them.
 const heldMount = async (source, props) => {
   const held = [];
@@ -1545,6 +1546,260 @@ const settledDuels = JSON.stringify(tableRows(root));
   await releaseAll(held);
   check('duels: each read that settles replaces its marker (none left)', pendingCount(frame) === 0, String(pendingCount(frame)));
   check('duels: the held reads end on the same matrix as a settled mount', JSON.stringify(tableRows(frame)) === settledDuels);
+}
+// --- P1. the rosters draw at once: pending markers, then each read fills in as it arrives ---------------
+console.log('P1. match rosters: the frame draws at once, each read fills in as it settles (no load-busy)');
+{
+  const gateOf = () => {
+    let open;
+    const p = new Promise((r) => (open = r));
+    return { p, open };
+  };
+  const STAT_METRICS = ['match_kills', 'match_deaths', 'match_assists', 'match_adr'];
+  const rosterGate = gateOf();
+  const teamsGate = gateOf();
+  const metricGates = Object.fromEntries(STAT_METRICS.map((n) => [n, gateOf()]));
+  const heldReads = {
+    ...reads,
+    componentQuery: async (sql) => {
+      if (/FROM player_stats/.test(sql)) await rosterGate.p;
+      else if (/FROM teams/.test(sql)) await teamsGate.p;
+      return answer(sql);
+    },
+    getMetricValuesForMatch: async (matchId, ids) => {
+      const held = STAT_METRICS.find((n) => ids.includes(idOf(n)));
+      if (held) await metricGates[held].p;
+      return reads.getMetricValuesForMatch(matchId, ids);
+    },
+  };
+  const pending = (el) => el.querySelectorAll('tbody .pending-dot').length;
+  const pr = await mountPanel({ source: panels.ROSTERS_SOURCE, context: MATCH, props: BACK, reads: heldReads });
+  check('P1 the frame draws at once: both team headings carry the pending marker, and no rows are drawn yet',
+    pr.querySelectorAll('h2 .pending-dot').length === 2 && pr.querySelectorAll('tbody tr').length === 0, pr.innerHTML.slice(0, 300));
+  check('P1 nothing is held: no load-busy class while the reads are in flight', pr.querySelectorAll('.load-busy').length === 0,
+    [...pr.querySelectorAll('.load-busy')].map((el) => el.className).join(' | '));
+
+  rosterGate.open();
+  teamsGate.open();
+  await settle();
+  check('P1 the roster and team names fill in: the headings and the player rows draw, the stat cells still pending',
+    pr.querySelectorAll('h2 .pending-dot').length === 0 && text(pr.querySelector('h2')) === 'Alpha Squad roster' &&
+    pr.querySelectorAll('tbody tr').length === 6 && pending(pr) === 24,
+    `${pending(pr)} pending in tbody`);
+  check('P1 still no load-busy once the roster is in', pr.querySelectorAll('.load-busy').length === 0);
+
+  metricGates.match_kills.open();
+  await settle();
+  const kColumn = () => [...pr.querySelectorAll('tbody tr')].map((tr) => text(tr.children[1]));
+  check('P1 a stat fills in when its read settles: the kills column is drawn, the other stats still pending',
+    JSON.stringify(kColumn()) === JSON.stringify(['20', '12', '4', '20', '5', '3']) && pending(pr) === 18,
+    JSON.stringify(kColumn()) + ' pending=' + pending(pr));
+
+  for (const n of STAT_METRICS.slice(1)) metricGates[n].open();
+  await settle();
+  check('P1 every read settled: no pending marker is left, and the tables are the batch result (as above)',
+    pending(pr) === 0 && pr.querySelectorAll('.pending-dot').length === 0 && JSON.stringify(tableRows(pr.querySelectorAll('table')[0])) === JSON.stringify([['Alpha', '20', '10', '3', '90.5'], ['Bravo', '12', '14', '1', '64.2'], ['Alice', '4', '11', '2', '18.3']]) &&
+    JSON.stringify(tableRows(pr.querySelectorAll('table')[2])) === JSON.stringify([['Echo', '3', '4', '0', '10.0']]),
+    JSON.stringify(tableRows(pr.querySelectorAll('table')[0])));
+}
+
+// --- P2. the overview: the cards hold their places, the ranking fills in, then each stat value fills in -------
+console.log('P2. match overview: the cards draw at once (pending), the ranking and each stat fill in as they arrive');
+{
+  const gateOf = () => {
+    let open;
+    const p = new Promise((r) => (open = r));
+    return { p, open };
+  };
+  const rosterGate = gateOf();
+  const teamsGate = gateOf();
+  const kprGate = gateOf();
+  const heldReads = {
+    ...reads,
+    componentQuery: async (sql) => {
+      if (/FROM player_stats/.test(sql)) await rosterGate.p;
+      else if (/FROM teams/.test(sql)) await teamsGate.p;
+      return answer(sql);
+    },
+    getMetricValuesForMatch: async (matchId, ids) => {
+      if (ids.includes(idOf('match_kpr'))) await kprGate.p;
+      return reads.getMetricValuesForMatch(matchId, ids);
+    },
+  };
+  const po = await mountPanel({ source: panels.OVERVIEW_SOURCE, context: MATCH, props: BACK, reads: heldReads });
+  const placeholders = () => po.querySelectorAll('.match-summary-card .match-summary-card-head .pending-dot').length;
+  check('P2 the cards draw at once: five places, each with its pending marker, before any read has settled',
+    po.querySelectorAll('.match-summary-card').length === 5 && placeholders() === 5, String(po.querySelectorAll('.match-summary-card').length));
+  check('P2 nothing is held: no load-busy while the reads are in flight', po.querySelectorAll('.load-busy').length === 0,
+    [...po.querySelectorAll('.load-busy')].map((el) => el.className).join(' | '));
+  rosterGate.open();
+  teamsGate.open();
+  await settle();
+  const pcards = [...po.querySelectorAll('.match-summary-card')];
+  check('P2 the ranking fills in when the roster and the z-scores are in: the same three cards, the team names filled',
+    pcards.map(cardName).join('|') === 'Alpha|Charlie|Bravo' && placeholders() === 0 && po.querySelectorAll('.match-summary-team .pending-dot').length === 0,
+    pcards.map(cardName).join('|'));
+  check('P2 the stat value of a card is pending until its read arrives (Alpha, kills per round, held)',
+    !!pcards[0].querySelector('.match-summary-favs li .pending-dot'), JSON.stringify(favsOf(pcards[0])));
+  kprGate.open();
+  await settle();
+  check('P2 the stat value fills in when its read settles (Alpha: 0.90), and the pending marker is gone',
+    favsOf([...po.querySelectorAll('.match-summary-card')][0])[0].endsWith('0.90') && po.querySelectorAll('.match-summary-favs .pending-dot').length === 0,
+    JSON.stringify(favsOf([...po.querySelectorAll('.match-summary-card')][0])));
+}
+
+// --- P3. the utility summary: the metric rows draw at once, each cell fills in as its read arrives ------------
+console.log('P3. utility summary: the rows and labels draw at once, the cells and columns fill in as they arrive');
+{
+  const gateOf = () => {
+    let open;
+    const p = new Promise((r) => (open = r));
+    return { p, open };
+  };
+  const rosterGate = gateOf();
+  const flashGate = gateOf();
+  const heldReads = {
+    ...reads,
+    componentQuery: async (sql) => {
+      if (/FROM player_stats/.test(sql)) await rosterGate.p;
+      return answer(sql);
+    },
+    getMetricValuesForMatch: async (matchId, ids) => {
+      if (ids.includes(idOf('match_flashes_thrown'))) await flashGate.p;
+      return reads.getMetricValuesForMatch(matchId, ids);
+    },
+  };
+  const pu = await mountPanel({ source: UTIL_SOURCE, context: MATCH, props: BACK, reads: heldReads });
+  check('P3 the metric rows and their labels draw at once, with no player column yet',
+    pu.querySelectorAll('tbody th.metric-label').length === 23 && pu.querySelectorAll('thead tr:last-child th').length === 0,
+    String(pu.querySelectorAll('tbody th.metric-label').length));
+  check('P3 nothing is held: no load-busy while the reads are in flight', pu.querySelectorAll('.load-busy').length === 0);
+  rosterGate.open();
+  await settle();
+  check('P3 the player columns fill in when the roster settles (CT, T, no side), with pending cells for the held row',
+    pu.querySelectorAll('thead tr:last-child th').length === 6 && pu.querySelectorAll('tbody .pending-dot').length > 0,
+    String(pu.querySelectorAll('thead tr:last-child th').length));
+  flashGate.open();
+  await settle();
+  const flashCells = [...pu.querySelectorAll('tbody tr')].find((tr) => text(tr.children[0]) === 'Flashes thrown');
+  check('P3 the held row fills in when its read settles: no pending cell is left in the table',
+    pu.querySelectorAll('tbody .pending-dot').length === 0 && !!flashCells && text(flashCells.children[1]) !== '',
+    pu.querySelectorAll('tbody .pending-dot').length + ' pending');
+}
+
+// --- P4. the scoreboard: the headers draw at once, the team blocks and each stored value fill in as they arrive ----
+console.log('P4. scoreboard: the headers draw at once; the blocks and each value fill in as they arrive');
+{
+  const gateOf = () => {
+    let open;
+    const p = new Promise((r) => (open = r));
+    return { p, open };
+  };
+  const rosterGate = gateOf();
+  const killsGate = gateOf();
+  const heldReads = {
+    ...reads,
+    componentQuery: async (sql) => {
+      if (/FROM player_stats/.test(sql)) await rosterGate.p;
+      return answer(sql);
+    },
+    getMetricValuesForMatch: async (matchId, ids) => {
+      if (ids.includes(idOf('match_kills'))) await killsGate.p;
+      return reads.getMetricValuesForMatch(matchId, ids);
+    },
+  };
+  const ps = await mountPanel({ source: panels.SCOREBOARD_SOURCE, context: MATCH, props: BACK, reads: heldReads });
+  check('P4 the headers draw at once (name and 21 columns), with no team block yet',
+    ps.querySelectorAll('thead th').length === 22 && ps.querySelectorAll('tbody.team-block').length === 0, String(ps.querySelectorAll('thead th').length));
+  check('P4 nothing is held: no load-busy while the reads are in flight', ps.querySelectorAll('.load-busy').length === 0);
+  rosterGate.open();
+  await settle();
+  check('P4 the team blocks draw when the roster settles (CT, T, no side), with pending cells for the held column',
+    ps.querySelectorAll('tbody.team-block').length === 3 && ps.querySelectorAll('tbody.team-block .pending-dot').length > 0,
+    `blocks=${ps.querySelectorAll('tbody.team-block').length}`);
+  killsGate.open();
+  await settle();
+  const killCells = [...ps.querySelectorAll('tbody.team-block tr.clickable')].map((tr) => text(tr.children[1]));
+  check('P4 the kills column fills in when its read settles: Alpha 20, Bravo 12, Alice 4, Charlie 20, Delta 5, Echo 3',
+    JSON.stringify(killCells) === JSON.stringify(['20', '12', '4', '20', '5', '3']), JSON.stringify(killCells));
+}
+
+// --- P5. the aim table: the rows draw with pending cells, each stat fills in as its read arrives --------------
+console.log('P5. aim table: the frame draws at once; the rows and each stat fill in as they arrive (no load-busy)');
+{
+  const gateOf = () => {
+    let open;
+    const p = new Promise((r) => (open = r));
+    return { p, open };
+  };
+  const rosterGate = gateOf();
+  const ttdGate = gateOf();
+  const heldReads = {
+    ...reads,
+    componentQuery: async (sql) => {
+      if (/FROM player_stats/.test(sql)) await rosterGate.p;
+      return answer(sql);
+    },
+    getMetricValuesForMatch: async (matchId, ids) => {
+      if (ids.includes(idOf('match_aim_ttd_ms'))) await ttdGate.p;
+      return reads.getMetricValuesForMatch(matchId, ids);
+    },
+  };
+  const pa = await mountPanel({ source: AIM_SOURCE, context: MATCH, props: BACK, reads: heldReads });
+  check('P5 the aim table draws at once: its headings, with no rows while the roster is in flight',
+    pa.querySelectorAll('table.aim-table thead th').length === 11 && pa.querySelectorAll('table.aim-table tbody tr').length === 0);
+  check('P5 nothing is held: no load-busy while the reads are in flight', pa.querySelectorAll('.load-busy').length === 0);
+  rosterGate.open();
+  await settle();
+  const aimRow = (name) => [...pa.querySelectorAll('table.aim-table tbody tr:not(.team-head)')].find((tr) => text(tr.children[0]) === name);
+  check('P5 the player rows draw when the roster settles, with pending cells for the held column',
+    pa.querySelectorAll('table.aim-table tbody tr:not(.team-head)').length === 6 && !!aimRow('Alpha') && !!aimRow('Alpha').querySelector('td:nth-child(3) .pending-dot'),
+    String(pa.querySelectorAll('table.aim-table tbody tr').length));
+  ttdGate.open();
+  await settle();
+  check('P5 the held column fills in when its read settles: Alpha 350 ms, Charlie 300 ms, and a dash where stored no value',
+    text(aimRow('Alpha').children[2]) === '350' && text(aimRow('Charlie').children[2]) === '300' && text(aimRow('Alice').children[2]) === '—' &&
+    pa.querySelectorAll('table.aim-table tbody .pending-dot').length === 0,
+    `${text(aimRow('Alpha').children[2])} ${text(aimRow('Charlie').children[2])} ${text(aimRow('Alice').children[2])}`);
+}
+
+const roundGridCell2 = (root, player, round) => { const head = [...root.querySelectorAll('thead tr:last-child th')].map((th) => text(th)); const row = [...root.querySelectorAll('tr.round-grid-row')].find((tr) => text(tr.children[0]) === String(round)); return row.children[head.indexOf(player) + 1]; };
+// --- P6. the round-events grid: the frame draws, the rows and the round counts fill in as their reads arrive --
+console.log('P6. round-events grid: the frame draws at once; the rounds and each count fill in as they arrive');
+{
+  const gateOf = () => {
+    let open;
+    const p = new Promise((r) => (open = r));
+    return { p, open };
+  };
+  const gridGate = gateOf();
+  const killsGate = gateOf();
+  const heldReads = {
+    ...reads,
+    getMetricValuesForMatch: async (matchId, ids) => {
+      if (ids.includes(idOf('match_round_events_grid'))) await gridGate.p;
+      return reads.getMetricValuesForMatch(matchId, ids);
+    },
+    getMetricValuesForRound: async (matchId, round, ids) => {
+      if (ids.includes(idOf('raw_round_kills'))) await killsGate.p;
+      return reads.getMetricValuesForRound(matchId, round, ids);
+    },
+  };
+  const pg = await mountPanel({ source: ROUND_GRID_SOURCE, context: MATCH, props: BACK, reads: heldReads });
+  check('P6 the grid frame draws at once (heading and table), with no round rows while its grid read is in flight',
+    text(pg.querySelector('h2')) === 'Round events' && !!pg.querySelector('table.round-grid-table') && pg.querySelectorAll('tr.round-grid-row').length === 0,
+    String(pg.querySelectorAll('tr.round-grid-row').length));
+  check('P6 nothing is held: no load-busy while the reads are in flight', pg.querySelectorAll('.load-busy').length === 0);
+  gridGate.open();
+  await settle();
+  check('P6 the rounds draw when the grid settles, with pending round counts (kills held)',
+    pg.querySelectorAll('tr.round-grid-row').length === 3 && pg.querySelectorAll('.round-marks .pending-dot').length === 3 * 6,
+    String(pg.querySelectorAll('.round-marks .pending-dot').length));
+  killsGate.open();
+  await settle();
+  check('P6 the kill counts fill in when their reads settle: no pending marker is left, and round 1 Alpha has K 2',
+    pg.querySelectorAll('.pending-dot').length === 0 && text(roundGridCell2(pg, 'Alpha', 1)).includes('K 2'),
+    text(roundGridCell2(pg, 'Alpha', 1)));
 }
 
 unmountAll();

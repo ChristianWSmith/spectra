@@ -20,6 +20,7 @@
     players = [],
     names = { ct: S.match.summaryTeam1, t: S.match.summaryTeam2 },
     sideSwitches = 0,
+    pending = false,
   } = $props();
 
   const MEASURE = $derived(measure);
@@ -162,7 +163,12 @@
 
 </script>
 
-{#if bars.any}
+{#if pending}
+  <div class={COPY.panelClass}>
+    <h2>{COPY.heading}</h2>
+    <span class="pending-dot" role="img" aria-label={S.profiles.p1PendingLabel}></span>
+  </div>
+{:else if bars.any}
   <div class={COPY.panelClass}>
     <h2>{COPY.heading}</h2>
     <EChart

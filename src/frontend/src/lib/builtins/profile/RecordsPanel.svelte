@@ -1,5 +1,7 @@
 <script>
-  import { S, DASH, fmtDate, fmtMetric, MetricCell, RateRing, StatCard, CardPile, getMatch, loadThen, whileCurrent, splitTable, readCell, percentCell, openMatch } from 'spectra/helpers';
+  import { S, DASH, fmtDate, fmtMetric, MetricCell, RateRing, StatCard, CardPile, getMatch, progressive, whileCurrent, splitTable, readCell, percentCell, openMatch } from 'spectra/helpers';
+  import { untrack } from 'svelte';
+  import { awaitedCell, pendingCell } from 'spectra/helpers';
   // Records (builtin profile panel, DESIGN 5.17 P13): the five all-time record metrics
   // for the context's player, one card each. The holder is the player the profile
   // shows; the value is the stored record read. Each card also shows the match that sets
@@ -26,21 +28,29 @@
     return read && read.state === 'fresh' && read.value != null ? read.value : null;
   }
 
-  // Each named match's row (its map, the title, and its import time), keyed by match id.
+  // Each named match's row (its map, the title, and its import time), keyed by match id. A match is one
+  // slot: it fills its card's title and date when its read lands, and the cards wait on it as pending markers.
+  // A new match id is read once per player; the rows already read stay until the player changes.
   let matchRows = $state(new Map());
+  let rowsFor = null;
+  const matchIds = $derived([...new Set(RECORDS.map(matchOf).filter((id) => id != null))]);
   $effect(() =>
     whileCurrent((isCurrent) => {
-      const ids = [...new Set(RECORDS.map(matchOf).filter((id) => id != null))];
-      matchRows = new Map();
-      if (ids.length === 0) return;
-      loadThen(
-        isCurrent,
-        Promise.all(ids.map((id) => getMatch(id))),
-        (found) => {
-          matchRows = new Map(ids.map((id, i) => [id, found[i]]));
-        },
-        (e) => spectra.report(e),
-      );
+      const sid = steamId;
+      if (sid !== rowsFor) {
+        rowsFor = sid;
+        matchRows = new Map();
+      }
+      const ids = matchIds;
+      if (!sid || ids.length === 0) return;
+      // untrack: the rows that land must not re-run this effect (that would drop the reads in flight).
+      const fresh = untrack(() => ids.filter((id) => !matchRows.has(id)));
+      if (fresh.length === 0) return;
+      const slots = progressive({ isCurrent });
+      slots.each(fresh, (id) => id, (id) => getMatch(id), {
+        apply: (row, slot) => (matchRows = new Map(matchRows).set(slot.name, row ?? null)),
+        fail: (_, slot) => (matchRows = new Map(matchRows).set(slot.name, null)),
+      });
     }),
   );
 </script>
@@ -52,14 +62,15 @@
     <StatCard label={def?.title || name} labelTitle={def?.doc || name} title={def?.doc || undefined}>
       {#snippet valueSlot()}
         {#if def?.format === 'percent'}
-          <RateRing pres={percentCell(def, reads.get(name), sweep.progress)} chip={sweep.chip(def)} prefix={def?.title || name} />
+          <RateRing pres={awaitedCell(reads, name, def, sweep.progress, percentCell)} chip={sweep.chip(def)} prefix={def?.title || name} />
         {:else}
-          <MetricCell pres={readCell(def, reads.get(name), sweep.progress)} format={(v) => fmtMetric(v, def?.format)} chip={sweep.chip(def)} />
+          <MetricCell pres={awaitedCell(reads, name, def, sweep.progress, readCell)} format={(v) => fmtMetric(v, def?.format)} chip={sweep.chip(def)} />
         {/if}
       {/snippet}
       {#snippet subSlot()}
         <span class="prof-record-match" title={S.profilePanels.recordMatchTitle}>
-          {#if mid != null}
+          {#if mid != null && !matchRows.has(mid)}<MetricCell pres={pendingCell()} format={(v) => v} />
+          {:else if mid != null}
             <button
               type="button"
               class="btn small"
@@ -70,7 +81,9 @@
             {DASH}
           {/if}
         </span>
-        <span class="prof-record-date" title={S.profilePanels.recordDateTitle}>{mid != null ? fmtDate(matchRows.get(mid)?.extractedAt) : DASH}</span>
+        <span class="prof-record-date" title={S.profilePanels.recordDateTitle}>
+          {#if mid == null}{DASH}{:else if matchRows.has(mid)}{fmtDate(matchRows.get(mid)?.extractedAt)}{:else}<MetricCell pres={pendingCell()} format={(v) => v} />{/if}
+        </span>
       {/snippet}
     </StatCard>
   {/each}

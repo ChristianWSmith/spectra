@@ -105,8 +105,10 @@
   $effect(() => remember('componentbuilder', { form, baseline, contextKind, matchId, steamId }));
 
   let components = $state([]);
-  // The list's first read is busy; a refresh replaces the rows in place (no spinner over them).
+  // The list's first read is busy; a refresh replaces the rows in place (no spinner over them). Until the first
+  // read settles (listReady) the list draws skeleton rows: the frame is never held.
   const listState = createLoadState();
+  let listReady = $state(false);
   let listError = $state('');
   let pickerError = $state('');
   // The list filter: a case-insensitive match on the name a view references.
@@ -237,7 +239,12 @@
     }
   }
 
+  // The list, the built-in overrides and the placements are three reads: the list draws the moment it lands
+  // (skeleton rows until then), and the chips fill in as the overrides and placements arrive. None waits on another.
   async function refreshList() {
+    // Chips: started with the list, never gating it.
+    refreshOverrides();
+    refreshPlacements();
     try {
       await listState.track(listComponents(), 'list', (v) => {
         components = v || [];
@@ -245,9 +252,9 @@
       listError = '';
     } catch (e) {
       listError = errText(e);
+    } finally {
+      listReady = true;
     }
-    await refreshOverrides();
-    await refreshPlacements();
   }
   $effect(() => {
     refreshList();
@@ -646,8 +653,15 @@
         {/each}
       </div>
       <span class="field-label">{S.componentbuilder.yoursGroup}</span>
-      <LoadBox tag="div" class="cb-yours-body" busy={listState.busy} key={listState.key} name="view:componentbuilder">
-      {#if userComponents.length === 0}
+      <LoadBox tag="div" class="cb-yours-body" busy={listState.busy && listReady} key={listState.key} name="view:componentbuilder">
+      {#if !listReady}
+        <!-- The list is in flight: its frame is drawn, the rows fill in over these skeleton rows. -->
+        <div class="cb-rows cb-yours" aria-hidden="true">
+          {#each [0, 1, 2, 3] as r (r)}
+            <div class="cb-skel-row"><span class="lib-skel-bar"></span></div>
+          {/each}
+        </div>
+      {:else if userComponents.length === 0}
         {#if listState.pending > 0}
           <p class="muted" role="status">{S.componentbuilder.loadingList}</p>
         {:else}

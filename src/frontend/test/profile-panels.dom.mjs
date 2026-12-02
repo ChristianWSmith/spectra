@@ -1215,6 +1215,20 @@ console.log('Q. positioning: no zone table (zones on the radar), the map select 
   await pickMap('de_dust2');
   check('Q: T52: still no zone table under de_dust2', !m.target.querySelector('.heat-zone-table'));
   check('Q: no pick-a-player hint on the Profile (the bound player is the zone subject)', !/Choose a player/.test(text(m.target)), text(m.target).slice(0, 120));
+  // The Profile card has no region drill (no onRegion): with a raster on screen, a drag starts no box.
+  const realRect = dom.window.HTMLCanvasElement.prototype.getBoundingClientRect;
+  bindings.ProfileService.GetCareerHeatmap = () =>
+    Promise.resolve({ kind: 'kills', w: 4, h: 4, max: 5, samples: 100, pad: 450, minX: -50, maxX: 50, minY: -50, maxY: 50, cells: Array.from({ length: 16 }, (_, i) => (i === 5 ? 5 : 0)) });
+  dom.window.HTMLCanvasElement.prototype.getBoundingClientRect = () => ({ left: 0, top: 0, right: 200, bottom: 200, width: 200, height: 200, x: 0, y: 0 });
+  m.target.querySelector('.heat-generate').dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true, cancelable: true }));
+  for (let i = 0; i < 30; i++) await new Promise((r) => setTimeout(r, 10));
+  check('Q: the profile card generates a raster (Clear is shown)', !!m.target.querySelector('.heat-clear'));
+  const pcv = m.target.querySelector('canvas.heat-canvas');
+  pcv.dispatchEvent(new dom.window.MouseEvent('pointerdown', { bubbles: true, clientX: 20, clientY: 20 }));
+  pcv.dispatchEvent(new dom.window.MouseEvent('pointermove', { bubbles: true, clientX: 150, clientY: 150 }));
+  await new Promise((r) => setTimeout(r, 10));
+  check('Q: profile card: a drag starts no box (no region drill on the Profile)', !m.target.querySelector('.heat-selbox'));
+  dom.window.HTMLCanvasElement.prototype.getBoundingClientRect = realRect;
   m.cleanup();
   globalThis.fetch = realFetch;
   globalThis.Image = realImage;
@@ -1255,6 +1269,185 @@ console.log('AV. profile picture in the profile header');
     !!m.target.querySelector('h1.prof-name') && m.target.querySelectorAll('img.player-avatar').length === 0, text(m.target).slice(0, 120));
   m.cleanup();
   globalThis.fetch = realFetchAv;
+}
+
+// C. the remaining panels draw at once: a read is held on its own promise, the frame draws with pending markers
+// and no busy frame, and each value replaces its marker as its read resolves. A held answer is released in order.
+function holdReads(owner, method) {
+  const original = owner[method];
+  const held = [];
+  owner[method] = (...args) => new Promise((resolve, reject) => held.push(() => original(...args).then(resolve, reject)));
+  invalidate();
+  return {
+    release() {
+      for (const go of held.splice(0)) go();
+    },
+    restore() {
+      owner[method] = original;
+      invalidate();
+    },
+  };
+}
+const dotsIn = (root) => root.querySelectorAll('.pending-dot').length;
+const busy = (root) => !!root.querySelector('.load-busy');
+const emptyRow = (root) => !!root.querySelector('tbody td[colspan]');
+
+console.log('C1. match history: the headers draw at once, each match row fills in its stored cells as its read arrives');
+{
+  const profile = holdReads(bindings.ProfileService, 'GetProfile');
+  const series = holdReads(bindings.MetricsService, 'GetMetricSeries');
+  const m = await mountComponent(panels['profile-history'], ctx(A));
+  check('C1 profile held: the seven headers are drawn, no body row, no empty row, no busy frame', m.target.querySelectorAll('thead th').length === 7 && m.target.querySelectorAll('tbody tr').length === 0 && !emptyRow(m.target) && !busy(m.target), text(m.target).slice(0, 80));
+  profile.release();
+  await h.settle(40);
+  check('C1 profile arrived: one row per match; its three stored cells are pending markers while the match reads are in flight', m.target.querySelectorAll('tbody tr').length === 2 && dotsIn(m.target) === 6, m.target.querySelectorAll('tbody tr').length + ' rows, ' + dotsIn(m.target) + ' markers');
+  check('C1 no busy frame while the match reads are in flight', !busy(m.target));
+  series.release();
+  await h.settle(60);
+  check('C1 the match reads arrive: no marker remains', dotsIn(m.target) === 0, dotsIn(m.target) + ' markers');
+  const streamed = text(m.target);
+  m.cleanup();
+  profile.restore();
+  series.restore();
+  const batch = await mountComponent(panels['profile-history'], ctx(A));
+  check('C1 the final table matches the one-batch draw', text(batch.target) === streamed, streamed.slice(0, 120));
+  batch.cleanup();
+}
+
+console.log('C2. openings: the headline cards and the per-match rates each fill in as their own read arrives');
+{
+  const values = holdReads(bindings.MetricsService, 'GetMetricValuesForPlayer');
+  const profile = holdReads(bindings.ProfileService, 'GetProfile');
+  const series = holdReads(bindings.MetricsService, 'GetMetricSeries');
+  const m = await mountComponent(panels['profile-openings'], ctx(A));
+  check('C2 reads held: the headline cards are pending markers, no table row, no empty row, no busy frame', m.target.querySelectorAll('.stat-cell').length === 3 && dotsIn(m.target) === 3 && m.target.querySelectorAll('tbody tr').length === 0 && !emptyRow(m.target) && !busy(m.target), dotsIn(m.target) + ' markers');
+  values.release();
+  await h.settle(40);
+  check('C2 headline values arrive: no card marker remains, the table still waits on its profile', dotsIn(m.target) === 0 && m.target.querySelectorAll('tbody tr').length === 0 && !emptyRow(m.target), dotsIn(m.target) + ' markers');
+  profile.release();
+  await h.settle(40);
+  check('C2 profile arrived: one row per match, each rate a pending marker until its read lands', m.target.querySelectorAll('tbody tr').length === 2 && dotsIn(m.target) === 6, m.target.querySelectorAll('tbody tr').length + ' rows, ' + dotsIn(m.target) + ' markers');
+  series.release();
+  await h.settle(60);
+  check('C2 match reads arrive: no marker remains and no busy frame', dotsIn(m.target) === 0 && !busy(m.target), dotsIn(m.target) + ' markers');
+  const streamed = text(m.target);
+  m.cleanup();
+  values.restore();
+  profile.restore();
+  series.restore();
+  const batch = await mountComponent(panels['profile-openings'], ctx(A));
+  check('C2 the final panel matches the one-batch draw', text(batch.target) === streamed, streamed.slice(0, 120));
+  batch.cleanup();
+}
+
+console.log('C3. clutches: the situation list and each match row fill in as their reads arrive');
+{
+  // The list fixture is set first, so the hold wraps it (a hold set before a fixture would be overwritten).
+  const prevList = bindings.ProfileService.GetProfileClutches;
+  bindings.ProfileService.GetProfileClutches = (sid) =>
+    Promise.resolve(sid === A ? [
+      { matchId: 11, date: '2026-02-01', round: 3, size: 2, steamId: A, name: 'Alice', startTick: 200, endTick: 400, bombState: 'carried', hpLeft: 100, equip: 4000, won: true, killTicks: '[300,400]' },
+      { matchId: 12, date: '2026-03-05', round: 2, size: 4, steamId: A, name: 'Alice', startTick: 50, endTick: 90, bombState: 'planted', hpLeft: 60, equip: 2500, won: true, killTicks: '[60]' },
+    ] : []);
+  const list = holdReads(bindings.ProfileService, 'GetProfileClutches');
+  const matchRead = holdReads(bindings.MatchService, 'GetMatch');
+  invalidate();
+  const m = await mountComponent(panels['profile-clutches'], ctx(A));
+  check('C3 list held: no list table, no empty note (the list is pending), no busy frame', m.target.querySelectorAll('table').length === 0 && !m.target.textContent.includes('No clutches') && !busy(m.target), text(m.target).slice(-80));
+  list.release();
+  await h.settle(40);
+  check('C3 list arrived: two rows, each map and date a pending marker until its match reads', m.target.querySelectorAll('table tbody tr').length === 2 && dotsIn(m.target) === 4, m.target.querySelectorAll('table tbody tr').length + ' rows, ' + dotsIn(m.target) + ' markers');
+  matchRead.release();
+  await h.settle(60);
+  check('C3 match reads arrive: no marker remains, the rows show the match maps', dotsIn(m.target) === 0 && rowsOf(m.target).length === 2, dotsIn(m.target) + ' markers');
+  const streamed = text(m.target);
+  m.cleanup();
+  list.restore(); // back to the fixture: the one-batch draw below reads the same list
+  matchRead.restore();
+  const batch = await mountComponent(panels['profile-clutches'], ctx(A));
+  check('C3 the final panel matches the one-batch draw', text(batch.target) === streamed, streamed.slice(0, 120));
+  batch.cleanup();
+  bindings.ProfileService.GetProfileClutches = prevList;
+  invalidate();
+}
+
+console.log('C4. records: each card value and its match fill in as their reads arrive');
+{
+  const values = holdReads(bindings.MetricsService, 'GetMetricValuesForPlayer');
+  const matchRead = holdReads(bindings.MatchService, 'GetMatch');
+  const m = await mountComponent(panels['profile-records'], ctx(A));
+  check('C4 values held: the five cards are drawn with pending markers and no busy frame', m.target.querySelectorAll('.stat-cell').length === 5 && dotsIn(m.target) > 0 && !busy(m.target), dotsIn(m.target) + ' markers');
+  values.release();
+  await h.settle(40);
+  check('C4 values arrived, match reads held: the match of each card is a pending marker, no busy frame', dotsIn(m.target) > 0 && !busy(m.target), dotsIn(m.target) + ' markers');
+  matchRead.release();
+  await h.settle(60);
+  check('C4 match reads arrive: no marker remains', dotsIn(m.target) === 0, dotsIn(m.target) + ' markers');
+  const streamed = text(m.target);
+  m.cleanup();
+  values.restore();
+  matchRead.restore();
+  const batch = await mountComponent(panels['profile-records'], ctx(A));
+  check('C4 the final panel matches the one-batch draw', text(batch.target) === streamed, streamed.slice(0, 120));
+  batch.cleanup();
+}
+
+console.log('C5. trend: the chart area is a pending marker until the trend read lands; no busy frame');
+{
+  const trend = holdReads(bindings.ProfileService, 'GetCareerTrend');
+  const m = await mountComponent(panels['profile-trend'], ctx(A));
+  check('C5 trend held: the chart area is the pending marker, no strip, no busy frame', !!m.target.querySelector('.prof-trend-pending .pending-dot') && m.target.querySelectorAll('.prof-strip-cell').length === 0 && !busy(m.target), text(m.target).slice(0, 80));
+  trend.release();
+  await h.settle(60);
+  check('C5 trend arrived: the marker is gone and the outcome strip is drawn', !m.target.querySelector('.prof-trend-pending') && m.target.querySelectorAll('.prof-strip-cell').length > 0, String(m.target.querySelectorAll('.prof-strip-cell').length));
+  m.cleanup();
+  trend.restore();
+}
+
+console.log('C6. opponents and teammates: the rows draw from their reads; each name is a pending marker until the player list lands');
+for (const name of ['profile-opponents', 'profile-teammates']) {
+  const values = holdReads(bindings.MetricsService, 'GetMetricValuesForPlayer');
+  const players = holdReads(bindings.ProfileService, 'ListPlayers');
+  const m = await mountComponent(panels[name], ctx(A));
+  check(`C6 ${name}: the table draws its headers with no row and no empty row while its reads are held, no busy frame`, m.target.querySelectorAll('thead th').length > 0 && m.target.querySelectorAll('tbody tr').length === 0 && !emptyRow(m.target) && !busy(m.target), name);
+  values.release();
+  await h.settle(40);
+  const rows = m.target.querySelectorAll('tbody tr').length;
+  check(`C6 ${name}: the rows arrive; each name is a pending marker while the player list is held`, rows > 0 && dotsIn(m.target) === rows, rows + ' rows, ' + dotsIn(m.target) + ' markers');
+  players.release();
+  await h.settle(60);
+  check(`C6 ${name}: the player list arrives: no marker remains and no busy frame`, dotsIn(m.target) === 0 && !busy(m.target), dotsIn(m.target) + ' markers');
+  m.cleanup();
+  values.restore();
+  players.restore();
+}
+
+console.log('C7. utility, trades and economy: the cards draw with pending markers until their stored reads land; no busy frame');
+for (const name of ['profile-utility', 'profile-trades', 'profile-economy']) {
+  const values = holdReads(bindings.MetricsService, 'GetMetricValuesForPlayer');
+  const m = await mountComponent(panels[name], ctx(A));
+  check(`C7 ${name}: held reads draw pending markers and no busy frame`, dotsIn(m.target) > 0 && !busy(m.target), dotsIn(m.target) + ' markers');
+  values.release();
+  await h.settle(60);
+  check(`C7 ${name}: the values arrive, no marker remains`, dotsIn(m.target) === 0, dotsIn(m.target) + ' markers');
+  const streamed = text(m.target);
+  m.cleanup();
+  values.restore();
+  const batch = await mountComponent(panels[name], ctx(A));
+  check(`C7 ${name}: the final panel matches the one-batch draw`, text(batch.target) === streamed, streamed.slice(0, 120));
+  batch.cleanup();
+}
+
+console.log('C8. positioning: the map control is drawn while the map list is held, and lists the maps when it lands; no busy frame');
+{
+  const maps = holdReads(bindings.LibraryService, 'ListMapNames');
+  const m = await mountComponent(panels['profile-positioning'], ctx(A));
+  check('C8 map list held: the map select is drawn with its unset option only, no busy frame', !!m.target.querySelector('#prof-pos-map') && m.target.querySelectorAll('#prof-pos-map option').length === 1 && !busy(m.target), String(m.target.querySelectorAll('#prof-pos-map option').length));
+  maps.release();
+  await h.settle(60);
+  check('C8 map list arrives: the select lists the maps', m.target.querySelectorAll('#prof-pos-map option').length > 1, String(m.target.querySelectorAll('#prof-pos-map option').length));
+  m.cleanup();
+  maps.restore();
 }
 
 console.log(failures ? `\n${failures} FAILURE(S)` : '\nALL PASS');

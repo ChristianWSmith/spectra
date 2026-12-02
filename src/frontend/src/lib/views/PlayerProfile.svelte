@@ -18,6 +18,7 @@
   import LoadBox from '../components/LoadBox.svelte';
   import { buildHash } from '../router.js';
   import { PROFILE_SCOPE_DEFAULTS, parseProfileScope, profileScopeQuery } from '../profilescope.js';
+  import { PREMOUNT_TAB_STEP_MS, PREMOUNT_SUBTAB_STEP_MS } from '../warm.js';
 
   // The named tabs (R-G): Overview, Aim, Utility, Combat, Economy, Playstyle, Matches,
   // Reports. The tab is the route's `tab` query key; an unknown or absent value (an old
@@ -131,28 +132,57 @@
   }
 
   // Pre-mount (owner request): the other profile tabs mount hidden after the
-  // overview, one per PREMOUNT_STEP_MS (the warm pass's step, lib/warm.js), so each
-  // tab's reads run before the user clicks it. The active tab mounts at once.
-  // A new player restarts the stagger for the tabs not yet mounted; a mounted tab is
-  // never mounted twice; a failed profile or unmount clears the pending timer.
-  const PREMOUNT_STEP_MS = 150;
+  // overview, one per PREMOUNT_TAB_STEP_MS (lib/warm.js), so each tab's reads run
+  // before the user clicks it. The active tab mounts at once.
+  // Sub-tab panels ride the same queue (ProfileView renders them): each tab is followed
+  // by its own sub-tab panels that are not shown, one per PREMOUNT_SUBTAB_STEP_MS, so a
+  // sub-tab panel mounts after its tab's first paint. A new player restarts the stagger
+  // for what is not yet mounted; a mounted panel is never mounted twice; a failed profile
+  // or unmount clears the pending timer.
+  // The sub-tab ids of each tab, in ProfileView's SUBS order (the first is the one shown
+  // when the tab mounts, so it is not pre-mounted). premounted.test.js pins them to SUBS.
+  const PROFILE_SUB_IDS = {
+    aim: ['encounters', 'weapons'],
+    combat: ['openings', 'trades', 'clutches'],
+    playstyle: ['teammates', 'opponents'],
+    matches: ['matches', 'maps', 'records'],
+  };
   let seen = $state({});
+  let subSeen = $state({});
   $effect(() => {
     if (!seen[tab]) seen = { ...seen, [tab]: true };
   });
+  const premountedOf = (t) => (PROFILE_SUB_IDS[t] || []).filter((id) => subSeen[`${t}/${id}`]);
+  function premountQueue() {
+    const out = [];
+    for (const { key: t } of PROFILE_TABS) {
+      if (t === 'overview') continue;
+      if (t !== tab && !seen[t]) out.push({ tab: t });
+      for (const id of (PROFILE_SUB_IDS[t] || []).slice(1)) {
+        if (!subSeen[`${t}/${id}`]) out.push({ tab: t, id });
+      }
+    }
+    return out;
+  }
   $effect(() => {
     void steamId;
     if (!steamId || profileError) return;
-    const queue = untrack(() => PROFILE_TABS.map((t) => t.key).filter((k) => k !== 'overview' && k !== tab && !seen[k]));
+    const queue = untrack(() => premountQueue());
     let i = 0;
     let timer = 0;
+    const delayOf = (item) => (item.id === undefined ? PREMOUNT_TAB_STEP_MS : PREMOUNT_SUBTAB_STEP_MS);
     const step = () => {
-      const k = queue[i++];
-      if (k === undefined) return;
-      if (!seen[k]) seen = { ...seen, [k]: true };
-      timer = setTimeout(step, PREMOUNT_STEP_MS);
+      const item = queue[i++];
+      if (item === undefined) return;
+      if (item.id === undefined) {
+        if (!seen[item.tab]) seen = { ...seen, [item.tab]: true };
+      } else {
+        const k = `${item.tab}/${item.id}`;
+        if (!subSeen[k]) subSeen = { ...subSeen, [k]: true };
+      }
+      if (queue[i]) timer = setTimeout(step, delayOf(queue[i]));
     };
-    timer = setTimeout(step, PREMOUNT_STEP_MS);
+    if (queue[0]) timer = setTimeout(step, delayOf(queue[0]));
     return () => clearTimeout(timer);
   });
 
@@ -231,7 +261,7 @@
           {#each PROFILE_TABS as t (t.key)}
             {#if t.key === tab || seen[t.key]}
               <div class="prof-premount" data-tab={t.key} class:warm-hidden={t.key !== tab} style:display={t.key === tab ? 'contents' : null}>
-                <ComponentFrame component={ProfileView} props={{ tab: t.key, onTab: setTab, scope, onScope: setScope }} context={profileContext} {nav} />
+                <ComponentFrame component={ProfileView} props={{ tab: t.key, onTab: setTab, scope, onScope: setScope, premounted: premountedOf(t.key) }} context={profileContext} {nav} />
               </div>
             {/if}
           {/each}

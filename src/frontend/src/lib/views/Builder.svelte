@@ -82,9 +82,11 @@
   // State-placement rule: never seeded, never remembered, never in the
   // URL (it re-arms on every refresh, but only shows while the list is
   // still empty).
-  // The list’s load: a new query or filter is busy (the list is held and dimmed under a spinner); a refresh
-  // of the same query is not.
+  // The list’s load: a new query or filter is busy (the rows dim under a spinner); a refresh of the same query
+  // is not. The first page draws at once: until it settles (listReady) the list shows skeleton rows, and no
+  // empty claim is made. Busy is only ever a swap of rows already on screen, never a first-paint hold.
   const load = createLoadState();
+  let listReady = $state(false);
   let loadingMore = $state(false);
   let disabledPlugins = $state(new Set());
   let listError = $state('');
@@ -525,6 +527,8 @@
       if (gen === listGen) {
         listError = errText(e);
       }
+    } finally {
+      if (gen === listGen) listReady = true;
     }
   }
 
@@ -1174,8 +1178,15 @@
           </Popover>
         </span>
       </div>
-      <LoadBox tag="div" class="bld-list-body" busy={load.busy} key={load.key} name="view:builder">
-      {#if metrics.length === 0 && !listError}
+      <LoadBox tag="div" class="bld-list-body" busy={load.busy && listReady} key={load.key} name="view:builder">
+      {#if !listReady && metrics.length === 0}
+        <!-- The first page is in flight: the frame is drawn, the rows fill in over these skeleton rows. -->
+        <div class="bld-rows" aria-hidden="true">
+          {#each [0, 1, 2, 3, 4, 5] as r (r)}
+            <div class="bld-skel-row"><span class="lib-skel-bar"></span></div>
+          {/each}
+        </div>
+      {:else if metrics.length === 0 && !listError}
         {#if metrics.length === 0 && appliedQuery}
           <p class="muted" role="status">{S.fill(S.builder.noMetricsMatch, { q: appliedQuery })}</p>
         {:else}

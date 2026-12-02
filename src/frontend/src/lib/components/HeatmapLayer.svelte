@@ -63,6 +63,9 @@
     // (the drawn world rect, queried as-is) or 'cell' (the clicked cell,
     // which the view expands by grid.pad). See Heatmaps.onRegion.
     onRegion = () => {},
+    // false: no region drill on this radar (the Profile Positioning card, which has no
+    // drill). The drag box and the cell click are off; the card passes it from onRegion.
+    region = true,
     // V8e bridge — the composite canvas (radar + overlay, exactly what
     // draw() paints) is PRIVATE to this component; the view reaches it
     // only through this callback so its floating Save button can
@@ -75,7 +78,7 @@
   // The ONE drill affordance predicate (lib/heatkinds.js — generic: any
   // future bbox-less kind is covered here and in Heatmaps.onRegion, never
   // a kind-name special case in either place).
-  const drillable = $derived(heatRegionTakesBBox(kind));
+  const drillable = $derived(region && heatRegionTakesBBox(kind));
 
   let canvas = $state(null);
   let radar = $state(null); // decoded radar image | null

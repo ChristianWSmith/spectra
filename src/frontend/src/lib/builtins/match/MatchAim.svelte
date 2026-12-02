@@ -3,8 +3,8 @@
   import { ProfileLink } from 'spectra/helpers';
   import { bestMarks, isBestMark } from 'spectra/helpers';
   import { teamBlocks } from 'spectra/helpers';
-  import { namesOf, rosterOf, whileCurrent, S, fmtMetric, sideSwitchesOf, isSteam, groupWeapons, weaponTypeLabel } from 'spectra/helpers';
-  import { readFrameBase, teamClass, readUnit, readDimUnit, dimPres, cellValue, matchPres, STATE_WORD, MetricTd } from 'spectra/helpers';
+  import { namesOf, rosterOf, whileCurrent, progressive, S, fmtMetric, isSteam, groupWeapons, weaponTypeLabel } from 'spectra/helpers';
+  import { SQL_ROSTER, SQL_TEAMS, teamClass, unitAsReady, readDimUnitAsReady, PENDING_UNIT, dimPres, cellValue, matchPres, STATE_WORD, MetricTd } from 'spectra/helpers';
   import { WeaponCell, loadIconManifest } from 'spectra/helpers';
 
   // M11 aim (DESIGN 6.13), in two sub-tabs (CR-090): Encounters, the player aim table (one row per player,
@@ -73,29 +73,33 @@
   const CHIP_STATES = ['failed'];
   const SIDE_RANK = { ct: 0, t: 1 };
 
-  let data = $state(null);
+  // The reads, each its own slot: the roster and the team names, one unit per match metric and one per weapon
+  // column. A unit still in flight is PENDING_UNIT: its cells draw the pending marker until it arrives.
+  let roster = $state(null);
+  let teams = $state(null);
+  const SCALAR_NAMES = [...new Set([...COLUMNS.map((c) => c.metric), ...WEAPON_COLUMNS.map((c) => c.summary).filter(Boolean)])];
+  let byMetric = $state(new Map(SCALAR_NAMES.map((n) => [n, PENDING_UNIT])));
+  let byWeapon = $state(new Map(DIM_COLUMNS.map((c) => [c.metric, PENDING_UNIT])));
   // The open state of each player's weapon disclosure, keyed by steam id.
   let open = $state({});
 
-  async function load(matchId) {
-    if (matchId == null) return null;
-    const names = [...new Set([...COLUMNS.map((c) => c.metric), ...WEAPON_COLUMNS.map((c) => c.summary).filter(Boolean)])];
-    const [roster, teamRows, switchRows, ...units] = await Promise.all([
-      ...readFrameBase(spectra),
-      ...names.map((n) => readUnit(spectra, n)),
-    ]);
-    const byMetric = new Map(names.map((n, i) => [n, units[i]]));
-    const players = rosterOf(roster.rows).map((p) => ({ steam: p.steamId, name: p.name, side: p.side }));
-    // The rows: CT, then T, then anyone with no side; within a side, by name.
+  // The players: CT, then T, then anyone with no side; within a side, by name. Empty until the roster arrives.
+  const players = $derived.by(() => {
+    if (!roster) return [];
+    const list = rosterOf(roster).map((p) => ({ steam: p.steamId, name: p.name, side: p.side }));
     const rank = (s) => (s in SIDE_RANK ? SIDE_RANK[s] : 2);
-    players.sort((a, b) => rank(a.side) - rank(b.side) || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
-    // The per-weapon metrics, read once each: the weapon columns (the dim is the weapon).
-    const weaponUnits = await Promise.all(DIM_COLUMNS.map((c) => readDimUnit(spectra, c.metric)));
-    const byWeapon = new Map(DIM_COLUMNS.map((c, i) => [c.metric, weaponUnits[i]]));
-    // Each player's weapons: every weapon any weapon column carries for that player, in name order.
+    list.sort((a, b) => rank(a.side) - rank(b.side) || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+    return list;
+  });
+  const teamNames = $derived(teams && roster ? namesOf(teams, rosterOf(roster)) : null);
+  // Whether every weapon column has arrived: until then the weapon list is not known (no "no weapons" note).
+  const weaponsReady = $derived(DIM_COLUMNS.every((c) => byWeapon.get(c.metric) !== PENDING_UNIT && byWeapon.has(c.metric)));
+  // Each player's weapons: every weapon any weapon column carries for that player, in name order.
+  const weaponPlayers = $derived.by(() => {
+    if (!weaponsReady) return [];
     const weaponsOf = new Map();
-    for (const u of weaponUnits) {
-      for (const r of u.rows) {
+    for (const c of DIM_COLUMNS) {
+      for (const r of byWeapon.get(c.metric).rows) {
         if (!r.dim) continue;
         if (!weaponsOf.has(r.subject)) weaponsOf.set(r.subject, new Set());
         weaponsOf.get(r.subject).add(r.dim);
@@ -103,29 +107,35 @@
     }
     // Rostered players with a weapon, in roster order; then any stored subject not on the roster.
     const known = new Set(players.map((p) => p.steam));
-    const weaponPlayers = [
+    return [
       ...players,
       ...[...weaponsOf.keys()].filter((s) => !known.has(s)).sort().map((s) => ({ steam: s, name: s, side: '' })),
     ]
       .filter((p) => weaponsOf.has(p.steam))
       .map((p) => ({ ...p, weapons: [...weaponsOf.get(p.steam)].sort() }));
-    return {
-      switches: sideSwitchesOf(switchRows),
-      teams: namesOf(teamRows.rows, rosterOf(roster.rows)),
-      players,
-      byMetric,
-      byWeapon,
-      weaponPlayers,
-    };
-  }
+  });
+  const data = $derived({ players, teams: teamNames, byMetric, byWeapon, weaponPlayers });
 
   $effect(() =>
     whileCurrent((isCurrent) => {
       const matchId = context.matchId;
-      spectra.loadThen(isCurrent, load(matchId), (d) => {
-        open = {};
-        data = d;
-      });
+      open = {};
+      roster = null;
+      teams = null;
+      byMetric = new Map(SCALAR_NAMES.map((n) => [n, PENDING_UNIT]));
+      byWeapon = new Map(DIM_COLUMNS.map((c) => [c.metric, PENDING_UNIT]));
+      if (matchId == null) return;
+      const reads = progressive({ isCurrent });
+      const failed = (_, slot) => spectra.report(slot.cause);
+      reads.add('roster', () => spectra.queryAsReady(SQL_ROSTER), { apply: (r) => (roster = r.rows), fail: failed });
+      reads.add('teams', () => spectra.queryAsReady(SQL_TEAMS), { apply: (r) => (teams = r.rows), fail: failed });
+      for (const n of SCALAR_NAMES) {
+        reads.add(n, () => unitAsReady(spectra, n), { apply: (u) => (byMetric = new Map(byMetric).set(n, u)) });
+      }
+      // The per-weapon metrics, one slot each (the dim is the weapon).
+      for (const c of DIM_COLUMNS) {
+        reads.add('weapon:' + c.metric, () => readDimUnitAsReady(spectra, c.metric), { apply: (u) => (byWeapon = new Map(byWeapon).set(c.metric, u)) });
+      }
     }),
   );
 
@@ -232,9 +242,10 @@
   // A summary cell's presentation: the total or rate, a time column's match-scope value, or the state.
   function summaryPres(p, c) {
     if (c.summary) return matchPres(data.byMetric.get(c.summary), p.steam);
+    const u = data.byWeapon.get(c.metric);
+    if (u.pending) return { kind: 'pending', title: '', label: S.profiles.p1PendingLabel };
     const v = summaryValue(p, c.metric);
     if (v !== null) return { kind: 'value', value: v };
-    const u = data.byWeapon.get(c.metric);
     return CHIP_STATES.includes(u.state) ? { kind: 'chip', state: u.state } : { kind: 'nodata' };
   }
 
@@ -243,14 +254,17 @@
     return label + ': ' + (u.doc || metric) + (u.error ? S.builtins.couldntCalculate + u.error : '');
   }
 
-  const headOf = (side) => teamNameOf(data.teams, side, S.match.rosterOther);
+  // A team block's name: undefined while the teams are in flight (the pending marker).
+  const headOf = (side) => (teamNames ? teamNameOf(teamNames, side, S.match.rosterOther) : undefined);
 </script>
 
 <div class="aim-view">
   <h2>{S.match.aimHeading}</h2>
   <div class="table-scroll">
-    {#if data && sub === 'weapons'}
-      {#if data.weaponPlayers.length === 0}
+    {#if sub === 'weapons'}
+      {#if !weaponsReady}
+        <p class="muted"><span class="pending-dot" role="img" aria-label={S.profiles.p1PendingLabel}></span></p>
+      {:else if data.weaponPlayers.length === 0}
         <p class="muted">{S.match.aimNoWeapons}</p>
       {:else}
         <h3>{S.match.aimWeaponHeading}</h3>
@@ -266,7 +280,7 @@
           {#each teamBlocks(data.weaponPlayers) as b (b.side)}
             <tbody class="weapon-team-block">
               <tr class="team-head">
-                <th class={teamClass(b.side)} colspan={1 + WEAPON_COLUMNS.length} scope="colgroup">{headOf(b.side)}</th>
+                <th class={teamClass(b.side)} colspan={1 + WEAPON_COLUMNS.length} scope="colgroup">{#if headOf(b.side) === undefined}<span class="pending-dot" role="img" aria-label={S.profiles.p1PendingLabel}></span>{:else}{headOf(b.side)}{/if}</th>
               </tr>
               {#each b.rows as p (p.steam)}
                 {@const cls = teamClass(p.side)}
@@ -327,7 +341,7 @@
           {/each}
         </table>
       {/if}
-    {:else if data}
+    {:else}
       <table class="data-table aim-table">
         <thead>
           <tr>
@@ -340,7 +354,7 @@
         {#each teamBlocks(data.players) as b (b.side)}
           <tbody class="team-block">
             <tr class="team-head">
-              <th class={teamClass(b.side)} colspan={COLUMNS.length + 1} scope="colgroup">{headOf(b.side)}</th>
+              <th class={teamClass(b.side)} colspan={COLUMNS.length + 1} scope="colgroup">{#if headOf(b.side) === undefined}<span class="pending-dot" role="img" aria-label={S.profiles.p1PendingLabel}></span>{:else}{headOf(b.side)}{/if}</th>
             </tr>
             {#each b.rows as p (p.steam)}
               {@const cls = teamClass(p.side)}

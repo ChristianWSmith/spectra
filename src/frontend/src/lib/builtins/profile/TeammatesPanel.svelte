@@ -1,6 +1,7 @@
 <script>
   import { LoadMore, createPager, ProfileBasis } from 'spectra/helpers';
-  import { S, DASH, fmt1, cellFormat, listPlayers, listedPlayers, loadThen, whileCurrent, splitTable, dimsOf, sortRows, sortHeaders, SortTh, EmptyTableRow, MetricTd } from 'spectra/helpers';
+  import { pendingCell } from 'spectra/helpers';
+  import { S, DASH, fmt1, cellFormat, listPlayers, listedPlayers, progressive, whileCurrent, splitTable, MetricCell, dimsOf, sortRows, sortHeaders, SortTh, EmptyTableRow, MetricTd } from 'spectra/helpers';
   // Teammates (builtin profile panel, DESIGN 5.15 P11; the matchups table moved to
   // MatchupsPanel, PF-11). Every number is a stored metric read for the context's
   // player: the round win rate with and without each teammate (keyed by partner).
@@ -26,18 +27,22 @@
   const { cellFor, rawValue } = table;
   const empty = $derived(table.empty);
 
-  // steamId → name, from the library's player list (bots are never listed).
+  // steamId → name, from the library's player list (bots are never listed). The list is one slot: the
+  // table draws at once, and a name shows as its pending marker until the list lands.
   let names = $state(new Map());
+  let namesDone = $state(false);
   $effect(() =>
     whileCurrent((isCurrent) => {
-      loadThen(
-        isCurrent,
-        spectra.track(listPlayers('')),
-        (rows) => {
+      progressive({ isCurrent }).add('players', () => listPlayers(''), {
+        apply: (rows) => {
           names = new Map(listedPlayers(rows || []).map((r) => [r.steamId, r.name || '']));
+          namesDone = true;
         },
-        (e) => spectra.report(e),
-      );
+        fail: (e, slot) => {
+          namesDone = true;
+          spectra.report(slot.cause);
+        },
+      });
     }),
   );
 
@@ -93,7 +98,7 @@
         {#each teammates as sid (sid)}
           {@const d = diffOf(sid)}
           <tr>
-            <td title={sid}>{nameOf(sid) || DASH}</td>
+            <td title={sid}>{#if namesDone || nameOf(sid)}{nameOf(sid) || DASH}{:else}<MetricCell pres={pendingCell()} format={(v) => v} />{/if}</td>
             <MetricTd pres={cellFor(WITH, sid)} format={cellFormat(defs, WITH)} chip={sweep.chip(defs.get(WITH))} />
             <MetricTd pres={cellFor(WITHOUT, sid)} format={cellFormat(defs, WITHOUT)} chip={sweep.chip(defs.get(WITHOUT))} />
             <td class="num" title={S.profilePanels.diffTitle}>

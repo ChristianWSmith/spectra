@@ -355,6 +355,8 @@ export function loadEconomy(spectra, matchId) {
 export { compareAsc } from './sortstate.js';
 export { latestOnly, loadForMatch, loadThen, whileCurrent } from './current.js';
 export { progressive } from './progressive.js';
+// metricsByMatch: one player's stored values across matches (the History and Openings reads), untracked.
+export { metricsByMatch } from './componentruntime/reads.js';
 export { errText, getCareerHeatmap, getHeatmapKD, getCareerTrend, getProfileClutches, getClutches, getEntitySummary, getHeatmap, getKillTags, getMatch, getMetricComputeState, getMetricValuesForMatch, getPlayerRefs, getProfile, getProvenance, getRounds, getScoreboard, getVoicePresence, listMapNames, listMetrics, listPlayers, listReportTemplates, renderReport } from './services.js';
 export { listedPlayers } from './players.js';
 export { matchKey, matchRecord, remember, seed } from './viewstate.svelte.js';
