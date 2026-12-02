@@ -34,10 +34,11 @@ function harness(answer, owner) {
 // Let the slot's settlement run (a read settles on the microtask after its promise).
 const flush = () => new Promise((r) => setTimeout(r, 0));
 
-test('the stateful set names the fifteen whole-record reads, each a function', () => {
+test('the stateful set names the fifteen whole-record reads plus metric and query, each a function', () => {
   const { api } = harness(async () => ({}));
-  assert.deepEqual(Object.keys(api.stateful).sort(), [...NAMES].sort());
-  for (const name of NAMES) assert.equal(typeof api.stateful[name], 'function', name);
+  const STATEFUL = [...NAMES, 'metric', 'query'];
+  assert.deepEqual(Object.keys(api.stateful).sort(), [...STATEFUL].sort());
+  for (const name of STATEFUL) assert.equal(typeof api.stateful[name], 'function', name);
   assert.ok(Object.isFrozen(api.stateful));
 });
 
