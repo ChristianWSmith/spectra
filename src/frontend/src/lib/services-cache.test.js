@@ -38,6 +38,7 @@ registerHooks({
   },
 });
 
+import { createOwner, OwnerGoneError } from './componentruntime/owner.js';
 const services = await import('./services.js');
 const { fire, listenerCount } = await import('../../test/stubs/wails-runtime.mjs');
 const bindings = await import('../../test/stubs/bindings.mjs');
@@ -934,6 +935,41 @@ test('player reads batch per steam id through the drainer; career and empty-set 
     );
   } finally {
     delete bindings.handlers.GetMetricValuesForPlayer;
+  }
+});
+
+// Owner lifetimes through the real drainer: a shared request keeps running for
+// its live waiter; a request whose only owner ends is dropped with no backend call.
+test('a drainer read shared by a live owner survives its dead owner; an owner-only read is dropped', async () => {
+  services.invalidate();
+  bindings.resetCalls();
+  let release;
+  const gate = new Promise((r) => (release = r));
+  bindings.handlers.GetMetricValuesForMatchBatch = (matchID, ids) =>
+    gate.then(() => ids.map((metricId) => ({ metricId, values: [], error: '' })));
+  try {
+    const dead = createOwner();
+    const live = createOwner();
+    const p1 = services.getMetricValuesForMatch(21, [5], dead);
+    const p2 = services.getMetricValuesForMatch(21, [5], live); // a cache hit: the same request
+    assert.equal(p1, p2);
+    await new Promise((r) => setImmediate(r)); // the pass is in flight
+    dead.end();
+    release();
+    assert.deepEqual(await p2, [], 'the live waiter still resolves');
+    assert.equal(bindings.calls.filter((c) => c.method === 'GetMetricValuesForMatchBatch' && c.args[0] === 21).length, 1);
+
+    bindings.resetCalls();
+    const only = createOwner();
+    const q = services.getMetricValuesForMatch(22, [5], only);
+    only.end();
+    await assert.rejects(q, (e) => e instanceof OwnerGoneError);
+    await new Promise((r) => setImmediate(r));
+    assert.equal(bindings.callCount('GetMetricValuesForMatchBatch'), 0, 'a dropped request makes no backend call');
+    assert.deepEqual(await services.getMetricValuesForMatch(22, [5], createOwner()), [], 'a later live read runs afresh');
+    assert.equal(bindings.callCount('GetMetricValuesForMatchBatch'), 1);
+  } finally {
+    delete bindings.handlers.GetMetricValuesForMatchBatch;
   }
 });
 

@@ -130,7 +130,7 @@
       reads.add('rounds', () => spectra.queryAsReady(SQL_ROUNDS), {
         apply: (r) => {
           rounds = r.rows.map(roundOf);
-          prewarm({ id, rounds });
+          prewarm({ id, rounds }, isCurrent);
         },
         fail: failed,
       });
@@ -250,9 +250,10 @@
   }
 
   // Warm every round's details, one read at a time, so an expansion is already there.
-  async function prewarm(d) {
+  // isCurrent is the load's guard: a view that has gone (or a match that changed) stops the loop.
+  async function prewarm(d, isCurrent) {
     for (const r of d.rounds) {
-      if (matchId !== d.id) return;
+      if (!isCurrent() || matchId !== d.id) return;
       await ensureDetail(r.number);
     }
   }

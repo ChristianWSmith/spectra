@@ -9,7 +9,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { createOwner, isOwnerGone, OwnerGoneError, OWNER_GONE_MESSAGE } from './componentruntime/owner.js';
+import { createOwner, isOwnerGone, LIVE_OWNER, OwnerGoneError, OWNER_GONE_MESSAGE } from './componentruntime/owner.js';
 import { createReadApi } from './componentruntime/readapi.js';
 import * as S from './strings/index.js';
 
@@ -101,3 +101,70 @@ test('createOwner is alive until ended, and ending is permanent', () => {
   assert.equal(owner.alive(), false);
   assert.ok(Object.isFrozen(owner));
 });
+
+test('onEnd runs once when the owner ends; ending again is a no-op; unsubscribe stops the call', () => {
+  const owner = createOwner();
+  let ends = 0;
+  let unsubscribedEnds = 0;
+  owner.onEnd(() => ends++);
+  const off = owner.onEnd(() => unsubscribedEnds++);
+  off();
+  owner.end();
+  owner.end();
+  assert.equal(ends, 1, 'the listener ran once, not per end()');
+  assert.equal(unsubscribedEnds, 0, 'an unsubscribed listener is not called');
+  assert.equal(owner.alive(), false);
+});
+
+test('onEnd on an owner that has already ended runs at once, so no end is missed', () => {
+  const owner = createOwner();
+  owner.end();
+  let ran = 0;
+  const off = owner.onEnd(() => ran++);
+  assert.equal(ran, 1);
+  assert.equal(typeof off, 'function');
+  off();
+});
+
+test('LIVE_OWNER never ends: onEnd listeners are not called', () => {
+  let ran = 0;
+  LIVE_OWNER.onEnd(() => ran++);
+  LIVE_OWNER.end();
+  assert.equal(ran, 0);
+  assert.equal(LIVE_OWNER.alive(), true);
+});
+
+// A read shared by two owners (one live, one dead) resolves to ONE promise. The dead
+// owner's read is refused quietly after the shared read settles; the live one resolves.
+test('a shared read: the dead owner rejects quietly with OwnerGoneError, the live owner resolves', async () => {
+  let release;
+  const gate = new Promise((r) => (release = r));
+  const shared = gate.then(() => [{ metricId: 1, subjectKey: 'a', dim: '', value: 81.5, valueKey: '' }]);
+  const reads = {
+    listMetrics: async () => DEFS,
+    getMetricValuesForMatch: () => shared,
+    getMetricValuesForRound: async () => [],
+    getMetricValuesForPlayer: async () => [],
+    getMetricComputeState: async () => [],
+    getMetricStates: async () => [{ metricId: 1, state: 'fresh' }],
+    getMetricSeries: async () => [],
+    componentQuery: async () => ({ columns: [], rows: [] }),
+  };
+  const dead = createOwner();
+  const live = createOwner();
+  const reported = [];
+  const report = (e) => reported.push(e.message);
+  const deadApi = createReadApi({ reads, report, nav: () => {}, owner: dead });
+  const liveApi = createReadApi({ reads, report, nav: () => {}, owner: live });
+  const dp = deadApi.metric('match_adr', { match_id: 5 });
+  const lp = liveApi.metric('match_adr', { match_id: 5 });
+  await new Promise((r) => setImmediate(r));
+  dead.end();
+  release();
+  await assert.rejects(dp, (e) => e instanceof OwnerGoneError);
+  const r = await lp;
+  assert.equal(r.state, 'fresh');
+  assert.equal(r.rows[0].value, 81.5);
+  assert.deepEqual(reported, [], 'the owner-gone refusal is not reported');
+});
+
