@@ -359,6 +359,17 @@
     }
   }
 
+  // Clear: drop the generated raster and its generating settings, back to the
+  // pre-generate state (the controls stay as they are; no fetch).
+  function clearRaster() {
+    grid = null;
+    gen = null;
+    gridLayer = 0;
+    lastKey = '';
+    error = '';
+    regionNote = '';
+  }
+
   // V8e — Save the raster on screen: the composite canvas (radar +
   // overlay, exactly what HeatmapLayer's draw() painted — handed up
   // through the onCanvas bridge) goes through spectra.saveCanvasPNG. A
@@ -602,6 +613,7 @@
       {pack}
       {grid}
       onRegion={onRegionClick}
+      region={!!onRegion}
       {layer}
       {gridLayer}
       kind={src.kind}
@@ -632,6 +644,9 @@
         </p>
       {/if}
       <div class="heat-float-row">
+        {#if grid}
+          <button class="btn heat-clear" onclick={clearRaster}>{S.heatmaps.clearHeatmap}</button>
+        {/if}
         {#if grid && heatCanvas}
           <button class="btn heat-save" onclick={saveRaster}>
             <span class="codicon codicon-save" aria-hidden="true"></span>

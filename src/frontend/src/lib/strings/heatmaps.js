@@ -22,6 +22,7 @@ export const heatmaps = {
     'Drag a box on the map to open the replay events for that region (padded\n        to the splat’s reach); a single click opens one square.',
   noRowsSuffix: ' has no event rows behind it — a drag or click opens nothing.',
   saveImage: 'Save image', // the floating Save on the radar card (V8e)
+  clearHeatmap: 'Clear', // the floating Clear: drops the generated raster back to the pre-generate state
   // Builtin panel copy.
   kindOverview: "Overview",
   kindGrenadeThrown: "Grenade thrown",
