@@ -284,6 +284,10 @@ func RunRaw(ctx context.Context, st *store.Store, metricID int64, version, ruleV
 	if err != nil {
 		return err
 	}
+	// A run cancelled after its rows came back writes nothing.
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	return st.ReplaceRawMetricValues(metricID, version, ruleVersion, scope, rows)
 }
 

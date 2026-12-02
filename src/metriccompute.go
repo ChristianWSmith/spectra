@@ -50,9 +50,9 @@ type MetricComputeState struct {
 // startRun registers one running metric statement under metricID and
 // returns the context it runs with (derived from parent) plus its
 // release. Every registered run is reachable from CancelMetric until
-// released. Nothing registers a run today (no sweep runs statements
-// ahead of a read); the registry stays for the bound CancelMetric and
-// ListRunningMetrics calls.
+// released. The read gate (internal/metrics) registers each statement it
+// computes through this, via ReadGate.SetRunScope, so the release is
+// deferred around the statement itself.
 func (s *MetricsService) startRun(parent context.Context, metricID int64) (context.Context, context.CancelFunc) {
 	ctx, cancel := context.WithCancel(parent)
 	s.runsMu.Lock()
@@ -113,22 +113,31 @@ func (s *MetricsService) ListRunningMetrics() ([]RunningMetric, error) {
 	return out, nil
 }
 
-// CancelMetric stops every running statement of one metric — its sweep
-// run and any preview of it (id 0 = an unsaved draft's preview). The
-// statement is interrupted and nothing is written: a swept metric is
-// marked failed with the reason "cancelled" (its old rows were already
-// removed, so it reads as failed until a later run succeeds), its
-// dependents are skipped this sweep, and the sweep moves on to the rest;
-// a preview returns the cancellation as its error. Returns whether
-// anything was running.
-func (s *MetricsService) CancelMetric(id int64) bool {
+// CancelMetric stops every running statement of one saved metric (id > 0).
+// The cancel hold is set BEFORE the statements are interrupted, so the
+// metric reads as failed with the reason "cancelled" from the moment its
+// run returns: its statement writes nothing, and it stays held (not
+// computed by reads or by its dependents) until a later save clears the
+// hold. A draft (id 0) has no stored state to hold; its runs are only
+// interrupted. Returns whether anything was running. Nothing is held when
+// nothing was running, and a failed hold cancels nothing and returns the
+// error.
+func (s *MetricsService) CancelMetric(id int64) (bool, error) {
 	s.runsMu.Lock()
 	defer s.runsMu.Unlock()
 	runs := s.runs[id]
+	if len(runs) == 0 {
+		return false, nil
+	}
+	if id > 0 {
+		if err := s.st.HoldMetric(id); err != nil {
+			return false, err
+		}
+	}
 	for _, cancel := range runs {
 		cancel()
 	}
-	return len(runs) > 0
+	return true, nil
 }
 
 // GetMetricComputeState returns EVERY metric's state (the mount-time

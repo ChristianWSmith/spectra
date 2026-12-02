@@ -157,7 +157,7 @@ func main() {
 	defer func() { _ = st.Close() }()
 	// The metric value read gate: a read computes what it asks for that is
 	// missing or behind (metrics.InstallReadGate, LAZY-METRICS-PLAN.md phase 1).
-	metrics.InstallReadGate(st)
+	readGate := metrics.InstallReadGate(st)
 
 	svc := &AppService{kvs: kvs}
 
@@ -235,6 +235,9 @@ func main() {
 	// for them (LAZY-METRICS-PLAN.md), so nothing here starts a background
 	// pass. The import and the rules-save paths only mark values behind.
 	metricsSvc := &MetricsService{st: st, app: app}
+	// The read gate registers every statement it runs with the run registry,
+	// so CancelMetric can interrupt it.
+	readGate.SetRunScope(metricsSvc.startRun)
 
 	// Profile pictures (internal/avatars): fetched in the background after
 	// an import's analyze pass, one request at a time. Closed after the

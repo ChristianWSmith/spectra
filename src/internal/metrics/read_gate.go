@@ -39,12 +39,21 @@ import (
 // upstream is not computed either: a dependent may read its stored value only
 // when that value is fresh for the unit, otherwise the read fails.
 
+// RunScope registers one running metric statement under metricID and
+// returns the context the statement runs with plus its release. The app
+// installs the run registry (MetricsService.startRun) through
+// ReadGate.SetRunScope, so CancelMetric can interrupt a statement the gate
+// is running. Unset, a statement runs on a context only its release cancels.
+type RunScope func(parent context.Context, metricID int64) (context.Context, context.CancelFunc)
+
 // ReadGate computes the missing and behind units a value read needs.
 type ReadGate struct {
 	st *store.Store
 	// run computes one unit. InstallReadGate sets it to RunRaw; tests
 	// count or slow the calls through it.
 	run func(ctx context.Context, st *store.Store, metricID int64, version, ruleVersion int, expr string, scope store.RawScope) error
+	// scope registers each statement the gate runs (see RunScope).
+	scope RunScope
 	// refNames lists the metric() names a statement reads: its dependency
 	// edges. InstallReadGate sets it to RefNames. A test replaces it to build
 	// a cycle that SaveMetric would refuse.
@@ -128,13 +137,22 @@ func shapeOf(binds []string) rawShape {
 // gate. Call it once per store, before reads are served.
 func InstallReadGate(st *store.Store) *ReadGate {
 	g := &ReadGate{
-		st:       st,
-		run:      RunRaw,
+		st:  st,
+		run: RunRaw,
+		scope: func(parent context.Context, _ int64) (context.Context, context.CancelFunc) {
+			return context.WithCancel(parent)
+		},
 		refNames: func(_ models.MetricRow, gt Gate) []string { return RefNames(gt) },
 		flights:  map[unitFlightKey]*unitFlight{},
 	}
 	st.SetValueReadGate(g.Read)
 	return g
+}
+
+// SetRunScope installs the run registry every statement the gate computes
+// is registered under. The app calls it once, before reads are served.
+func (g *ReadGate) SetRunScope(s RunScope) {
+	g.scope = s
 }
 
 // Read computes every missing or behind unit the request needs, and the
@@ -461,8 +479,16 @@ func (g *ReadGate) computeUnit(rc *readRun, p *unitPlan, sc store.RawScope, key 
 		f.err = err
 		return err
 	}
-	if err := g.run(context.Background(), g.st, p.row.ID, p.row.Version, rc.rule, p.row.RunExpr, sc); err != nil {
-		f.err = fmt.Errorf("couldn't compute metric %q: %w", p.row.Name, err)
+	ctx, release := g.scope(context.Background(), p.row.ID)
+	defer release()
+	if err := g.run(ctx, g.st, p.row.ID, p.row.Version, rc.rule, p.row.RunExpr, sc); err != nil {
+		if ctx.Err() != nil {
+			// The user cancelled this run: the statement wrote nothing, and
+			// the metric reads as failed with the cancel reason.
+			f.err = fmt.Errorf("couldn't compute metric %q: %s", p.row.Name, CancelledReason)
+		} else {
+			f.err = fmt.Errorf("couldn't compute metric %q: %w", p.row.Name, err)
+		}
 	}
 	return f.err
 }
