@@ -6,21 +6,14 @@
   // (the progress and stage props, sweep.chip) is given, and as its word from
   // `words` otherwise.
   import StatusChip from './StatusChip.svelte';
+  import PendingDot from './PendingDot.svelte';
 
   let { pres, format, chip = null, words = null } = $props();
 </script>
 
-{#if pres.kind === 'value'}{format(pres.value)}{:else if pres.kind === 'pending'}<span class="pending-dot" role="img" aria-label={pres.label}></span>{:else if pres.kind === 'nodata'}{DASH}{:else if chip}<StatusChip status={pres.state} title={pres.title} {...chip} />{:else}{(words && words[pres.state]) || pres.state}{/if}
+{#if pres.kind === 'value'}{format(pres.value)}{:else if pres.kind === 'pending'}<PendingDot />{:else if pres.kind === 'nodata'}{DASH}{:else if chip}<StatusChip status={pres.state} title={pres.title} {...chip} />{:else}{(words && words[pres.state]) || pres.state}{/if}
 
 <style>
   /* The pending marker (a read still in flight): the best-in-column dot's geometry (6 px, round, at
      the cell's edge, as the Match scoreboard), in the CT side colour. */
-  .pending-dot {
-    display: inline-block;
-    width: 6px;
-    height: 6px;
-    border-radius: 50%;
-    background: var(--ct);
-    vertical-align: middle;
-  }
 </style>

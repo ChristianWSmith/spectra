@@ -1,4 +1,5 @@
 <script>
+  import { PendingDot } from 'spectra/helpers';
   import { economySource, whileCurrent, progressive, errText, S, fmtMetric, teamClass, dimUnitAsReady, cellValue, dimKey, barRow } from 'spectra/helpers';
   import { StatCard, CardPile } from 'spectra/helpers';
   import { verdictRanks, winnerTeamKey } from 'spectra/helpers';
@@ -121,7 +122,7 @@
             <span class="pair-row" title={t.title || undefined}>
               <span class="pair-kind">{S.economy.cardBuyWinKind}</span>
               <span class="pair-track"><span class="pair-fill {teamClass(t.team)}" style:width={t.width}></span></span>
-              <span class="pair-num">{#if t.pending}<span class="pending-dot" role="img" aria-label={S.profiles.p1PendingLabel}></span>{:else}{t.text}{/if}</span>
+              <span class="pair-num">{#if t.pending}<PendingDot />{:else}{t.text}{/if}</span>
             </span>
           </span>
         {/each}
@@ -172,12 +173,4 @@
     white-space: nowrap;
   }
   /* The pending marker (a read still in flight): the MetricCell dot, in the CT side colour. */
-  .pending-dot {
-    display: inline-block;
-    width: 6px;
-    height: 6px;
-    border-radius: 50%;
-    background: var(--ct);
-    vertical-align: middle;
-  }
 </style>

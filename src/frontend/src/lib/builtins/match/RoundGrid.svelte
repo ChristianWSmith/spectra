@@ -1,4 +1,5 @@
 <script>
+  import { PendingDot } from 'spectra/helpers';
   import { teamNameOf } from 'spectra/helpers';
   import { ProfileLink, namesOf, rosterOf, whileCurrent, progressive, S, fmtMetric, isSteam } from 'spectra/helpers';
   import { SQL_ROSTER, SQL_TEAMS, readDimUnitAsReady, PENDING_UNIT, dimPres, teamClass, STATE_WORD, DASH } from 'spectra/helpers';
@@ -148,7 +149,7 @@
           <tr class="team-head">
             <th scope="col" rowspan="2" class="num round-col">{S.match.colRd}</th>
             {#each data.groups as g (g.side)}
-              <th class={teamClass(g.side)} colspan={g.players.length} scope="colgroup">{#if teamName(g.side) === undefined}<span class="pending-dot" role="img" aria-label={S.profiles.p1PendingLabel}></span>{:else}{teamName(g.side)}{/if}</th>
+              <th class={teamClass(g.side)} colspan={g.players.length} scope="colgroup">{#if teamName(g.side) === undefined}<PendingDot />{:else}{teamName(g.side)}{/if}</th>
             {/each}
           </tr>
           <tr>
@@ -178,12 +179,12 @@
                   {...openRow(() => watchPlayerRound(p.steam, round), { enterOnly: true })}
                 >
                   <span class="round-dmg" title={S.match.roundGridDamageTitle}>
-                    {#if pres.kind === 'value'}{fmtMetric(pres.value, 'int')}{:else if pres.kind === 'nodata'}{DASH}{:else if pres.kind === 'pending'}<span class="pending-dot" role="img" aria-label={S.profiles.p1PendingLabel}></span>{:else}{STATE_WORD[pres.state] || pres.state}{/if}
+                    {#if pres.kind === 'value'}{fmtMetric(pres.value, 'int')}{:else if pres.kind === 'nodata'}{DASH}{:else if pres.kind === 'pending'}<PendingDot />{:else}{STATE_WORD[pres.state] || pres.state}{/if}
                   </span>
                   <span class="round-marks">
-                    <span title={S.match.roundGridKillsTitle}>{S.match.roundGridKillsShort} {#if countPending(round, 'kills')}<span class="pending-dot" role="img" aria-label={S.profiles.p1PendingLabel}></span>{:else}{countText(round, 'kills', p.steam)}{/if}</span>
-                    <span title={S.match.roundGridDeathsTitle}>{S.match.roundGridDeathsShort} {#if countPending(round, 'deaths')}<span class="pending-dot" role="img" aria-label={S.profiles.p1PendingLabel}></span>{:else}{countText(round, 'deaths', p.steam)}{/if}</span>
-                    <span title={S.match.roundGridAssistsTitle}>{S.match.roundGridAssistsShort} {#if countPending(round, 'assists')}<span class="pending-dot" role="img" aria-label={S.profiles.p1PendingLabel}></span>{:else}{countText(round, 'assists', p.steam)}{/if}</span>
+                    <span title={S.match.roundGridKillsTitle}>{S.match.roundGridKillsShort} {#if countPending(round, 'kills')}<PendingDot />{:else}{countText(round, 'kills', p.steam)}{/if}</span>
+                    <span title={S.match.roundGridDeathsTitle}>{S.match.roundGridDeathsShort} {#if countPending(round, 'deaths')}<PendingDot />{:else}{countText(round, 'deaths', p.steam)}{/if}</span>
+                    <span title={S.match.roundGridAssistsTitle}>{S.match.roundGridAssistsShort} {#if countPending(round, 'assists')}<PendingDot />{:else}{countText(round, 'assists', p.steam)}{/if}</span>
                   </span>
                 </td>
               {/each}

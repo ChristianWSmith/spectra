@@ -1,4 +1,5 @@
 <script>
+  import { PendingDot } from 'spectra/helpers';
   import { ProfileLink } from 'spectra/helpers';
   import { namesOf, rosterOf, openRow, CONTROL_SELECTOR, whileCurrent, progressive, S } from 'spectra/helpers';
   import { SQL_ROSTER, SQL_TEAMS, teamClass, unitAsReady, cellText } from 'spectra/helpers';
@@ -54,7 +55,7 @@
 <div class="roster-grid">
   {#each TEAMS as team (team.side)}
     <section>
-      <h2 class={teamClass(team.side)}>{#if team.name != null}{team.name} {S.match.rosterSuffix}{:else}<span class="pending-dot" role="img" aria-label={S.profiles.p1PendingLabel}></span>{/if}</h2>
+      <h2 class={teamClass(team.side)}>{#if team.name != null}{team.name} {S.match.rosterSuffix}{:else}<PendingDot />{/if}</h2>
       <table class="data-table">
         <thead>
           <tr>
@@ -71,7 +72,7 @@
                 <ProfileLink steam={p.steam} name={p.name} nav={spectra.navigate} variant="name-link" stopRow cls={teamClass(p.side)} />
               </td>
               {#each STAT_COLS as c (c.key)}
-                <td class="num">{#if !units[c.key]}<span class="pending-dot" role="img" aria-label={S.profiles.p1PendingLabel}></span>{:else}{cellText(units[c.key], p.steam, c.format)}{/if}</td>
+                <td class="num">{#if !units[c.key]}<PendingDot />{:else}{cellText(units[c.key], p.steam, c.format)}{/if}</td>
               {/each}
             </tr>
           {/each}
@@ -96,7 +97,7 @@
             <tr class="clickable" tabindex="0" {...openRow(() => follow(p.steam), { ignore: CONTROL_SELECTOR, enterOnly: true })}>
               <td>{p.name}</td>
               {#each STAT_COLS as c (c.key)}
-                <td class="num">{#if !units[c.key]}<span class="pending-dot" role="img" aria-label={S.profiles.p1PendingLabel}></span>{:else}{cellText(units[c.key], p.steam, c.format)}{/if}</td>
+                <td class="num">{#if !units[c.key]}<PendingDot />{:else}{cellText(units[c.key], p.steam, c.format)}{/if}</td>
               {/each}
             </tr>
           {/each}

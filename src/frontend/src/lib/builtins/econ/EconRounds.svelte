@@ -1,4 +1,5 @@
 <script>
+  import { PendingDot } from 'spectra/helpers';
   import { DataTable } from 'spectra/helpers';
   import { bySide, openReplay, matchTab, openRoundsTab, economySource, whileCurrent, progressive, errText, S } from 'spectra/helpers';
   import { EmptyNote } from 'spectra/helpers';
@@ -217,7 +218,7 @@
               </button>
             </td>
             <td class="num" title={dCT.text}>
-              {#if dCT.pending}<span class="pending-dot" role="img" aria-label={S.profiles.p1PendingLabel}></span>{:else if dCT.n > 0 && skullSrc}
+              {#if dCT.pending}<PendingDot />{:else if dCT.n > 0 && skullSrc}
                 <span class="econ-skulls" aria-hidden="true">
                   {#each Array.from({ length: dCT.n }, (_, i) => i) as i (i)}
                     <img class="econ-skull" src={skullSrc} alt="" />
@@ -229,7 +230,7 @@
               {/if}
             </td>
             <td class="num" title={dT.text}>
-              {#if dT.pending}<span class="pending-dot" role="img" aria-label={S.profiles.p1PendingLabel}></span>{:else if dT.n > 0 && skullSrc}
+              {#if dT.pending}<PendingDot />{:else if dT.n > 0 && skullSrc}
                 <span class="econ-skulls" aria-hidden="true">
                   {#each Array.from({ length: dT.n }, (_, i) => i) as i (i)}
                     <img class="econ-skull" src={skullSrc} alt="" />
@@ -282,14 +283,6 @@
 
 <style>
   /* The pending marker (a read still in flight): the MetricCell dot, in the CT side colour. */
-  .pending-dot {
-    display: inline-block;
-    width: 6px;
-    height: 6px;
-    border-radius: 50%;
-    background: var(--ct);
-    vertical-align: middle;
-  }
   .econ-skulls {
     white-space: nowrap;
   }

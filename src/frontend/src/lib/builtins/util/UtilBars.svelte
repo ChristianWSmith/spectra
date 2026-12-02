@@ -1,4 +1,5 @@
 <script>
+  import { PendingDot } from 'spectra/helpers';
   import { groupBy, sideBySteam, S, EChart, chartToken, teamKeyAt, teamClass, openRoundsTab } from 'spectra/helpers';
   // Utility per-round bars, one card per measure: `measure` is 'damage' (utility
   // damage) or 'blind' (blind time). One bar per team per round, its colour the
@@ -166,7 +167,7 @@
 {#if pending}
   <div class={COPY.panelClass}>
     <h2>{COPY.heading}</h2>
-    <span class="pending-dot" role="img" aria-label={S.profiles.p1PendingLabel}></span>
+    <PendingDot box />
   </div>
 {:else if bars.any}
   <div class={COPY.panelClass}>

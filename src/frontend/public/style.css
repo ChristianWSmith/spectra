@@ -960,9 +960,11 @@ mark {
   opacity: 1;
 }
 
-/* The pending marker (a read still in flight), global so every view that renders it gets the
-   same 6 px round dot in the CT side colour (--ct, theme-switched by style-m3b.css). Matches the
-   scoped copies in the components, which may stay until a cleanup pass. */
+/* The pending marker (a read still in flight): one 6 px round dot in the CT side colour (--ct,
+   theme-switched by style-m3b.css). Its only styling lives here; components render it through
+   components/PendingDot.svelte and carry no copy of the rule. Text form (.pending-dot alone): inline,
+   on its line, centred vertically. Box form (.pending-dot-box, <PendingDot box />): a flex wrapper
+   that fills the box it is given and centres the dot in it. */
 .pending-dot {
   display: inline-block;
   width: 6px;
@@ -970,6 +972,14 @@ mark {
   border-radius: 50%;
   background: var(--ct);
   vertical-align: middle;
+}
+.pending-dot-box {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
 }
 
 /* --- Chips ----------------------------------------------------------------- */

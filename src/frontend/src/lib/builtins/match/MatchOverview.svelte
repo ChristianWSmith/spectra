@@ -1,4 +1,5 @@
 <script>
+  import { PendingDot } from 'spectra/helpers';
   import { ProfileLink, PlayerAvatar } from 'spectra/helpers';
   import { S, SQL_ROSTER, STATE_WORD, isSteam, whileCurrent, progressive } from 'spectra/helpers';
   import { SQL_TEAMS, namesOf, rosterOf, cellValue, cellText, sortRows, DASH, teamClass, unitAsReady } from 'spectra/helpers';
@@ -136,7 +137,7 @@
                 <li>&nbsp;</li>
               {/each}
             </ul>
-            <span class="pending-dot" role="img" aria-label={S.profiles.p1PendingLabel}></span>
+            <div class="match-summary-card-fill"><PendingDot box /></div>
           </div>
         {/each}
       </CardPile>
@@ -151,13 +152,13 @@
               {:else}
                 {p.name}
               {/if}
-              <span class="match-summary-team {teamClass(p.side)}">{#if p.team}{p.team}{:else}<span class="pending-dot" role="img" aria-label={S.profiles.p1PendingLabel}></span>{/if}</span>
+              <span class="match-summary-team {teamClass(p.side)}">{#if p.team}{p.team}{:else}<PendingDot />{/if}</span>
             </div>
             <ul class="match-summary-favs">
               {#each p.favs as f, i (i)}
                 <li>
                   {#if f}
-                    <span>{f.label} {#if f.value != null}{f.value}{:else}<span class="pending-dot" role="img" aria-label={S.profiles.p1PendingLabel}></span>{/if}</span>
+                    <span>{f.label} {#if f.value != null}{f.value}{:else}<PendingDot />{/if}</span>
                     {#if f.pct != null}
                       <span class="match-summary-bar" aria-hidden="true"><span style="width: {f.pct}%"></span></span>
                     {/if}
@@ -209,15 +210,14 @@
     padding: 0.5rem;
     background: var(--panel);
   }
-  /* The loading card keeps the finished card's layout; its one dot is taken out of flow and centred on the card. */
+  /* The loading card keeps the finished card's layout; its one dot fills the card out of flow (so the
+     card's height holds) and the box centres the dot in it. */
   .match-summary-card-pending {
     position: relative;
   }
-  .match-summary-card-pending > .pending-dot {
+  .match-summary-card-fill {
     position: absolute;
-    top: 50%;
-    left: 50%;
-    transform: translate(-50%, -50%);
+    inset: 0;
   }
   .match-summary-card-head {
     font-weight: 600;

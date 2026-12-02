@@ -1,4 +1,5 @@
 <script>
+  import { PendingDot } from 'spectra/helpers';
   import { DataTable } from 'spectra/helpers';
   import { ClutchToggles, OutcomeChip } from 'spectra/helpers';
   import { EmptyNote } from 'spectra/helpers';
@@ -219,7 +220,7 @@
       <figure class="clutch-pie" title={pie.title}>
         <figcaption>{c.label}</figcaption>
         {#if pie.pending}
-          <p class="muted"><span class="pending-dot" role="img" aria-label={S.profiles.p1PendingLabel}></span></p>
+          <p class="muted"><PendingDot box /></p>
         {:else if pie.slices}
           <svg class="clutch-pie-svg" viewBox="0 0 100 100" role="img" aria-label={`${c.label}: ${pie.aria}`}>
             <g transform="rotate(-90 50 50)">
@@ -241,7 +242,7 @@
     <figure class="clutch-rate" title={rateRings.title}>
       <figcaption>{S.combat.thTeamClutchRate}</figcaption>
       {#if rateRings.pending}
-        <p class="muted"><span class="pending-dot" role="img" aria-label={S.profiles.p1PendingLabel}></span></p>
+        <p class="muted"><PendingDot box /></p>
       {:else if rateRings.rings}
         <svg class="clutch-pie-svg" viewBox="0 0 100 100" role="img" aria-label={`${S.combat.thTeamClutchRate}: ${rateRings.aria}`}>
           <g transform="rotate(-90 50 50)">
@@ -271,7 +272,7 @@
     lostText={S.combat.lostToggle}
   />
   {#if listPending}
-    <p class="muted"><span class="pending-dot" role="img" aria-label={S.profiles.p1PendingLabel}></span></p>
+    <p class="muted"><PendingDot box /></p>
   {:else if clutches.length === 0 && error}
     <EmptyNote>{S.combat.clutchesUnavailable}</EmptyNote>
   {:else if clutches.length === 0}
@@ -345,14 +346,6 @@
 
 <style>
   /* The pending marker (a read still in flight): the MetricCell dot, in the CT side colour. */
-  .pending-dot {
-    display: inline-block;
-    width: 6px;
-    height: 6px;
-    border-radius: 50%;
-    background: var(--ct);
-    vertical-align: middle;
-  }
   .clutch-pies {
     display: flex;
     flex-wrap: wrap;

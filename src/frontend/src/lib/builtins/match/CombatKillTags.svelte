@@ -1,4 +1,5 @@
 <script>
+  import { PendingDot } from 'spectra/helpers';
   import { DataTable } from 'spectra/helpers';
   import { DASH, S, roundClock, entryLoopAround, roundScoreLabel, roundsByNumber, matchRecord, KILL_TAG_DIST_DEF, KILL_TAG_KIND_TITLES } from 'spectra/helpers';
   import { EmptyTableRow } from 'spectra/helpers';
@@ -211,7 +212,7 @@
         </tr>
       {:else}
         {#if listPending}
-          <tr><td colspan="7"><span class="pending-dot" role="img" aria-label={S.profiles.p1PendingLabel}></span></td></tr>
+          <tr><td colspan="7"><PendingDot box /></td></tr>
         {:else}
           <EmptyTableRow colspan={7} text={error ? S.combat.killTagsUnavailable : S.combat.noKillTags} />
         {/if}
@@ -222,12 +223,4 @@
 
 <style>
   /* The pending marker (a read still in flight): the MetricCell dot, in the CT side colour. */
-  .pending-dot {
-    display: inline-block;
-    width: 6px;
-    height: 6px;
-    border-radius: 50%;
-    background: var(--ct);
-    vertical-align: middle;
-  }
 </style>

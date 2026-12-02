@@ -1,4 +1,5 @@
 <script>
+  import { PendingDot } from 'spectra/helpers';
   import { KindFilter } from 'spectra/helpers';
   import { ProfileLink } from 'spectra/helpers';
   import { groupBy, openReplay, sideBySteam, plural, S } from 'spectra/helpers';
@@ -153,7 +154,7 @@
     </span>
   </div>
   {#if groups.length === 0 && pending}
-    <span class="pending-dot" role="img" aria-label={S.profiles.p1PendingLabel}></span>
+    <PendingDot box />
   {:else if groups.length === 0}
     <EmptyNote>{S.utility.noMatch}</EmptyNote>
   {:else}

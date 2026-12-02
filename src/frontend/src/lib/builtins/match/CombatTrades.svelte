@@ -1,4 +1,5 @@
 <script>
+  import { PendingDot } from 'spectra/helpers';
   import { teamNameOf } from 'spectra/helpers';
   import { ProfileLink } from 'spectra/helpers';
   import { bestMarks, isBestMark } from 'spectra/helpers';
@@ -143,7 +144,7 @@
       {/each}
       {#if !players}
         <tbody>
-          <tr><td colspan={COLUMNS.length + 1}><span class="pending-dot" role="img" aria-label={S.profiles.p1PendingLabel}></span></td></tr>
+          <tr><td colspan={COLUMNS.length + 1}><PendingDot box /></td></tr>
         </tbody>
       {/if}
     </table>
@@ -152,14 +153,6 @@
 
 <style>
   /* The pending marker (a read still in flight): the MetricCell dot, in the CT side colour. */
-  .pending-dot {
-    display: inline-block;
-    width: 6px;
-    height: 6px;
-    border-radius: 50%;
-    background: var(--ct);
-    vertical-align: middle;
-  }
   .trades-table tr.team-head th {
     text-align: left;
     font-weight: 600;
