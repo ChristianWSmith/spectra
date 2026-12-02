@@ -85,7 +85,7 @@
       {/if}
     {/each}
   </CardPile>
-  {#if weapons.length}
+  {#if weapons.length || table.pendingOf(BY_WEAPON)}
     <h3>{S.profiles.aimByWeaponHeading}</h3>
     <div class="table-scroll">
       <table class="data-table prof-aim-weapons">

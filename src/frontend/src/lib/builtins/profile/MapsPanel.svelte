@@ -72,7 +72,7 @@
             {/each}
           </tr>
         {:else}
-          <EmptyTableRow colspan={8} {empty} text={S.profiles.noMaps} chip={sweep.chip(empty?.def)} />
+          {#if !table.pendingOf(SEEDS)}<EmptyTableRow colspan={8} {empty} text={S.profiles.noMaps} chip={sweep.chip(empty?.def)} />{/if}
         {/each}
       </tbody>
     </table>

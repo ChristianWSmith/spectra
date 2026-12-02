@@ -1443,6 +1443,49 @@ check('R: a cell click opens the replay at round 2 following that player',
   navCalls.length === 1 && navCalls[0].startsWith('/replay/7?') && navCalls[0].includes('tick=2000') && navCalls[0].includes('follow=' + ALPHA) && navCalls[0].includes('back=' + BACK.back),
   navCalls.join(' | '));
 
+// --- MH. the match header draws as its reads arrive: the view is not held -------------
+console.log('MH. match header (the Match view): the identity draws the header, the summary and voice fill in, nothing holds the view');
+{
+  // The Match view's reads go through the Wails stub: each held read is a promise this section resolves.
+  const bindings = await import(pathToFileURL(resolve('test/stubs/bindings.mjs')).href);
+  const gate = (value) => {
+    let go;
+    const promise = new Promise((r) => (go = () => r(value)));
+    return { promise, go };
+  };
+  const matchGate = gate({ id: 7, map: 'de_mirage', playbackTimeS: 2400, patchVersion: '1.37', status: 'ready', scoreCT: 16, scoreT: 9, warningsCount: 0, encryptedMessages: 3 });
+  const summaryGate = gate({ ctName: 'Alpha Gaming', tName: 'Bravo Esports' });
+  const voiceGate = gate({ keyFound: false });
+  bindings.MatchService.GetMatch = () => matchGate.promise;
+  bindings.MatchService.GetMatchSummary = () => summaryGate.promise;
+  bindings.VoiceService.GetVoicePresence = () => voiceGate.promise;
+  const MatchView = (await import(pathToFileURL(bundle(resolve('src/lib/views/Match.svelte'))).href)).default;
+  const host = document.createElement('div');
+  document.body.appendChild(host);
+  const view = mount(MatchView, { target: host, props: { id: 7, nav: () => {} } });
+  await settle(4);
+  check('MH1 the identity is in flight: the tabs are drawn, the view is not held (no load-busy)', !!host.querySelector('nav.tabs') && !host.querySelector('.load-busy'), String(host.querySelector('.load-busy')?.className));
+  check('MH1 no header yet: the identity has not settled', !host.querySelector('.match-header'));
+  matchGate.go();
+  await settle(4);
+  const score = () => text(host.querySelector('.match-header .score'));
+  check('MH2 the header draws as soon as the identity settles, with its score', score() === '16–9', score());
+  check('MH2 the team names are pending placeholders while the summary is in flight', host.querySelectorAll('.match-header .match-pending-name').length === 2);
+  check('MH2 the voice slot is pending while the voice read is in flight', !!host.querySelector('.match-header .voice-slot.pending'));
+  check('MH2 the view and the tabs are not held (no load-busy)', !host.querySelector('.load-busy') && !!host.querySelector('nav.tabs'));
+  summaryGate.go();
+  await settle(4);
+  const names = text(host.querySelector('.match-header h1'));
+  check('MH3 the team names fill in when the summary settles, and the placeholders go', host.querySelectorAll('.match-pending-name').length === 0 && names.includes('Alpha Gaming') && names.includes('Bravo Esports'), names);
+  check('MH3 the voice slot is still pending until its read settles', !!host.querySelector('.voice-slot.pending'));
+  voiceGate.go();
+  await settle(4);
+  check('MH4 the voice slot settles, and the lock badge shows for an encrypted match without its key', !host.querySelector('.voice-slot.pending') && !!host.querySelector('.match-header .voice-badge'));
+  check('MH4 nothing on the view is held at any point (no load-busy)', !host.querySelector('.load-busy'));
+  unmount(view);
+  host.remove();
+}
+
 unmountAll();
 console.log(failures === 0 && escaped.length === 0 ? 'ALL PASS' : `FAILURES: ${failures}, escaped: ${escaped.length}`);
 process.exit(failures === 0 && escaped.length === 0 ? 0 : 1);

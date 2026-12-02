@@ -1,5 +1,6 @@
 <script>
-  import { createLoadState } from '../loadstate.svelte.js';
+  import { progressive } from '../progressive.js';
+  import { whileCurrent } from '../current.js';
   import LoadBox from '../components/LoadBox.svelte';
   import * as S from '../strings/index.js';
   import { replayHash } from '../nav.js';
@@ -58,8 +59,10 @@
 
 
   let match = $state(null);
-  const loadState = createLoadState();
   let summary = $state(null); // MatchSummary row (team names)
+  let summaryPending = $state(true); // the summary read has not settled: the team names draw as a placeholder
+  let voicePending = $state(true); // the voice read has not settled: its badge slot keeps its width
+  let notFound = $state(false); // the match identity settled with no match: the tabs are not drawn
   let rounds = $state([]);
   let scoreboard = $state([]);
   let tab = $state('Overview');
@@ -88,41 +91,68 @@
   // The per-player KAST path (combatBySteam + its fetch + the combatError
   // panel) died with the dogfooding conversion (W2) — KAST% is a pinned
   // metric column now.
-  // Match header + rounds + summary. Scoreboard has its own effect below
-  // (sort changes must not re-trigger this one). The summary row is the
-  // one-match GetMatchSummary getter (same JSON shape as a ListMatches
-  // element) — never the whole library list for a single header lookup.
-  $effect(() => {
-    let live = true;
-    // The match is one load keyed by its id: the first read is busy (the body shows the shell's spinner); a
-    // refresh of the same match keeps the content on screen.
-    loadState
-      .track(
-        Promise.all([
-          getMatch(id),
-          getRounds(id),
-          getMatchSummary(id),
-          getVoicePresence(id).catch((e) => {
-            voiceError = errText(e);
-            return null;
-          }),
-        ]),
-        String(id),
-        ([m, r, s, v]) => {
-          if (!live) return;
-          match = m;
-          rounds = r || [];
-          summary = s || null;
-          voice = v;
-          if (v) voiceError = '';
+  // The match's reads are progressive slots (lib/progressive.js): the identity draws the header as soon as
+  // it settles, and the summary (team names), the voice presence and the rounds fill in as they arrive. Nothing
+  // holds the view for them. The warnings are read only when the match has some (after: the identity). A match
+  // switch clears what was shown, so the old match's header never lingers over the new one.
+  // The summary row is the one-match GetMatchSummary getter, never the whole library list.
+  $effect(() =>
+    whileCurrent((isCurrent) => {
+      const matchId = id;
+      match = null;
+      notFound = false;
+      summary = null;
+      summaryPending = true;
+      voice = null;
+      voicePending = true;
+      warnings = null;
+      const reads = progressive({ isCurrent, errText });
+      const identity = reads.add('match', () => getMatch(matchId), {
+        apply: (m) => {
+          match = m || null;
+          notFound = !m;
           error = m ? '' : 'Match not found.';
         },
-      )
-      .catch((e) => {
-        if (live) error = errText(e);
+        fail: (msg) => (error = msg),
       });
-    return () => (live = false);
-  });
+      reads.add('summary', () => getMatchSummary(matchId), {
+        apply: (s) => {
+          summary = s || null;
+          summaryPending = false;
+        },
+        fail: (msg) => {
+          summaryPending = false;
+          error = msg;
+        },
+      });
+      reads.add('voice', () => getVoicePresence(matchId), {
+        apply: (v) => {
+          voice = v;
+          voicePending = false;
+          if (v) voiceError = '';
+        },
+        // The voice badge is optional: its failure is its own line, and the header carries on without it.
+        fail: (msg) => {
+          voice = null;
+          voicePending = false;
+          voiceError = msg;
+        },
+      });
+      reads.add('rounds', () => getRounds(matchId), {
+        apply: (r) => (rounds = r || []),
+        fail: (msg) => (error = msg),
+      });
+      // The warnings: fetched only when the match has some (a clean match renders no panel at all).
+      reads.add('warnings', (m) => (m && m.warningsCount > 0 ? getWarnings(matchId).then((w) => w || { messages: [], total: 0 }) : null), {
+        after: identity,
+        apply: (w) => (warnings = w),
+        fail: (msg) => {
+          warnings = { messages: [], total: 0 };
+          error = msg;
+        },
+      });
+    }),
+  );
 
   // Tier 1 of the loading ladder (PRODUCT.md "### Defaults"): warm the
   // replay bundle the MOMENT the match screen opens — before "Watch
@@ -176,28 +206,6 @@
       getKillTags(mid, ''),
     ]);
     return off;
-  });
-
-  // Warnings fetch — only when the match actually has warnings
-  // (match.warningsCount > 0; a clean match renders no panel at all).
-  // Re-runs when the match changes (id switch) and resets the list, so
-  // the panel always shows this match's warnings while it is visible.
-  $effect(() => {
-    const n = match ? match.warningsCount : 0;
-    if (!(n > 0)) return;
-    let live = true;
-    warnings = null;
-    getWarnings(id)
-      .then((w) => {
-        if (live) warnings = w || { messages: [], total: 0 };
-      })
-      .catch((e) => {
-        if (live) {
-          warnings = { messages: [], total: 0 };
-          error = errText(e);
-        }
-      });
-    return () => (live = false);
   });
 
   // The rows the list actually renders (capped) and the honest
@@ -304,7 +312,7 @@
 
 </script>
 
-<LoadBox tag="div" class="view" busy={loadState.busy} key={loadState.key} name="view:match">
+<LoadBox tag="div" class="view" busy={false} name="view:match">
   {#if voiceError}
     <p class="error" role="alert">
       {voiceError}
@@ -326,9 +334,9 @@
     <header class="view-header match-header">
       <div>
         <h1>
-          <span class={teamCls('ct')}>{teams.ct}</span>
+          <span class={teamCls('ct')}>{#if summaryPending}<span class="match-pending-name" role="img" aria-label={S.profiles.p1PendingLabel}></span>{:else}{teams.ct}{/if}</span>
           <span class="score">{match.scoreCT}–{match.scoreT}</span>
-          <span class={teamCls('t')}>{teams.t}</span>
+          <span class={teamCls('t')}>{#if summaryPending}<span class="match-pending-name" role="img" aria-label={S.profiles.p1PendingLabel}></span>{:else}{teams.t}{/if}</span>
         </h1>
         <!-- The view's primary action: the FIRST cell of the meta line
              below the team names/scoreline — far LEFT, with the line's
@@ -355,13 +363,15 @@
           · {fmtDuration(match.playbackTimeS)}
           {S.match.patchLabel} {fmtPatch(match.patchVersion)}
           · <StatusChip status={match.status || 'ready'} title={match.error || ''} />
-          {#if voice && !voice.keyFound && (match.encryptedMessages || 0) > 0}
-            <span
-              class="chip voice-badge idle"
-              title={S.match.encryptedChatTitle}
-              ><span class="codicon codicon-lock"></span></span
-            >
-          {/if}
+          <span class="voice-slot" class:pending={voicePending}>
+            {#if voice && !voice.keyFound && (match.encryptedMessages || 0) > 0}
+              <span
+                class="chip voice-badge idle"
+                title={S.match.encryptedChatTitle}
+                ><span class="codicon codicon-lock"></span></span
+              >
+            {/if}
+          </span>
         </p>
       </div>
       <!-- The view's help affordance (HelpButton.svelte): ONE `?` in
@@ -382,7 +392,7 @@
           </button>
         </div>
         {#if warnings == null}
-          <LoadBox tag="div" class="warn-hold" busy name="match-warnings" key=""></LoadBox>
+          <p class="muted" role="status"><span class="pending-dot" role="img" aria-label={S.profiles.p1PendingLabel}></span></p>
         {:else if warnings.messages.length === 0}
           <p class="muted" role="status">{S.match.warningsNone}</p>
         {:else}
@@ -398,6 +408,9 @@
       </div>
     {/if}
 
+  {/if}
+
+  {#if !notFound}
     <!-- The Match view's area below the header: the placed component(s) when
          the user has used one as their view, else the default tab set. -->
     <SurfaceView surface="match-view" context={panelContext} {nav}>
@@ -425,5 +438,19 @@
      is more specific, so it wins. */
   .match-sub .match-replay {
     margin-left: 0;
+  }
+  /* A read that has not settled holds its width, so the line does not jump when it arrives. */
+  .match-pending-name {
+    display: inline-block;
+    min-width: 6em;
+    height: 0.8em;
+    border-radius: 3px;
+    vertical-align: middle;
+    background: currentColor;
+    opacity: 0.12;
+  }
+  .voice-slot.pending {
+    display: inline-block;
+    min-width: 1.6em;
   }
 </style>

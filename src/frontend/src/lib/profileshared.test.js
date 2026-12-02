@@ -6,13 +6,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
-import { installEsmDirHook } from '../../../../test/esm-dir-hook.mjs';
-import { installRuneModuleHook } from '../../../../test/rune-module-hook.mjs';
+import { installEsmDirHook } from '../../test/esm-dir-hook.mjs';
+import { installRuneModuleHook } from '../../test/rune-module-hook.mjs';
 
 // shared.js reaches the services (the bindings directory) and runes; the same stubs builtinhelpers.test.js uses.
 installEsmDirHook();
 installRuneModuleHook();
-const stub = (name) => new URL(`../../../../test/stubs/${name}`, import.meta.url).href;
+const stub = (name) => new URL(`../../test/stubs/${name}`, import.meta.url).href;
 registerHooks({
   resolve(specifier, context, nextResolve) {
     if (specifier === '@wailsio/runtime') return { url: stub('wails-runtime.mjs'), shortCircuit: true };
@@ -20,8 +20,8 @@ registerHooks({
     return nextResolve(specifier, context);
   },
 });
-const { pendingCell, awaitedCell, readCell, percentCell } = await import('./shared.js');
-const S = await import('../../strings/index.js');
+const { pendingCell, awaitedCell, readCell, percentCell } = await import('./builtins/profile/shared.js');
+const S = await import('./strings/index.js');
 
 const def = { name: 'career_kpr', title: 'Kills per round', format: 'float2' };
 const pct = { name: 'career_kast', title: 'KAST%', format: 'percent' };

@@ -7,7 +7,7 @@
 //   reads.get('match_kills').state   // 'fresh' | 'processing' | … | 'failed'
 
 // failedRead is the read a panel holds for a metric whose read threw.
-function failedRead(e, errText) {
+export function failedRead(e, errText) {
   return { state: 'failed', error: errText(e), value: null, rows: [] };
 }
 
@@ -17,6 +17,12 @@ function failedRead(e, errText) {
 export async function readMetrics(spectra, names, errText) {
   const results = await Promise.all(names.map((n) => spectra.metric(n).catch((e) => failedRead(e, errText))));
   return new Map(names.map((n, i) => [n, results[i]]));
+}
+
+// readMetricsAsReady is the helper form of the frame's spectra.readMetricsAsReady: the same reads, each handed to
+// onRead as it settles, bound to a spectra object (as readMetrics is). The frame's own method reads untracked.
+export function readMetricsAsReady(spectra, names, errText, onRead) {
+  return readEach((n) => spectra.metric(n), names, errText, onRead);
 }
 
 // readEach reads each named metric like readMetrics, but hands each read to onRead as it settles, so a

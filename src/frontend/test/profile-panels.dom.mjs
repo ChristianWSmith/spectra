@@ -593,6 +593,56 @@ console.log('A2. career cells fill in as each read arrives: the first render is 
   invalidate();
 }
 
+console.log('A3. split table (aim) draws at once: the cards and the by-weapon headers first, each seed fills its cells as it arrives');
+{
+  // Every seed read waits on its own controllable promise (as A2): the table draws its labels and headers at once,
+  // each value cell is a pending marker, and a release resolves one seed so its cells fill in while the rest wait.
+  const original = bindings.MetricsService.GetMetricValuesForPlayer;
+  const held = [];
+  bindings.MetricsService.GetMetricValuesForPlayer = (steam, ids) =>
+    new Promise((resolve) => held.push({ ids, go: () => resolve(original(steam, ids)) }));
+  invalidate();
+  const m = await mountComponent(panels['profile-aim'], ctx(A));
+  const dots = () => m.target.querySelectorAll('.pending-dot').length;
+  const idOfMetric = (n) => DEFS.find((d) => d.name === n).id;
+  check('A3 first render: the eleven card values are pending markers while their reads are in flight', dots() === 11, dots() + ' markers, ' + held.length + ' reads');
+  check('A3 first render: the by-weapon table draws its three headers before any weapon row', m.target.querySelectorAll('table.prof-aim-weapons thead th').length === 3 && m.target.querySelectorAll('table.prof-aim-weapons tbody tr').length === 0, String(m.target.querySelectorAll('table.prof-aim-weapons thead th').length));
+  check('A3 first render: the page is not held (no busy box)', !m.target.querySelector('.load-busy'), String(m.target.querySelector('.load-busy')?.className));
+  check('A3 first render: no dash or chip while the reads are in flight', !m.target.querySelector('.chip.status') && !/—/.test(text(m.target.querySelector('.prof-aim'))));
+  held.find((x) => x.ids.includes(idOfMetric('career_aim_accuracy'))).go();
+  await h.settle(30);
+  check('A3 release of the accuracy seed: its cell fills in and the other card markers stay', dots() === 10, dots() + ' markers');
+  for (const x of held) x.go();
+  await h.settle(60);
+  check('A3 all seeds arrive: no marker remains', dots() === 0, dots() + ' markers');
+  const streamed = text(m.target);
+  m.cleanup();
+  // The one-batch draw of the same panel (no hold) is the reference: the streamed table must match it exactly.
+  bindings.MetricsService.GetMetricValuesForPlayer = original;
+  invalidate();
+  const batch = await mountComponent(panels['profile-aim'], ctx(A));
+  check('A3 the final values match the one-batch draw', text(batch.target) === streamed, streamed.slice(0, 120));
+  batch.cleanup();
+}
+
+console.log('A4. a split table with rows from its reads (maps) shows no empty row while its reads are in flight');
+{
+  // The maps rows come from the reads: until they arrive the table is its headers alone, not the "no maps" row.
+  const original = bindings.MetricsService.GetMetricValuesForPlayer;
+  const held = [];
+  bindings.MetricsService.GetMetricValuesForPlayer = (steam, ids) =>
+    new Promise((resolve) => held.push({ ids, go: () => resolve(original(steam, ids)) }));
+  invalidate();
+  const m = await mountComponent(panels['profile-maps'], ctx(A));
+  check('A4 while the map reads are in flight: the headers are drawn and no empty row is', m.target.querySelectorAll('thead th').length > 0 && m.target.querySelectorAll('tbody tr').length === 0, String(m.target.querySelectorAll('tbody tr').length));
+  for (const x of held) x.go();
+  await h.settle(60);
+  check('A4 once the reads settle: the two maps are the rows, as in section C', rowsOf(m.target).length === 2, String(rowsOf(m.target).length));
+  m.cleanup();
+  bindings.MetricsService.GetMetricValuesForPlayer = original;
+  invalidate();
+}
+
 console.log('B. trend (P2): the chart, the outcome strip, the window line and the honest note under ten matches');
 {
   const m = await mountComponent(panels['profile-trend'], ctx(A));

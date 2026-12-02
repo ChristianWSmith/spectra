@@ -28,7 +28,8 @@
   const { cellFor } = table;
 
   const hasDim = (dim) => SEEDS.some((n) => reads.get(n)?.rows?.some((r) => r.dim === dim));
-  const sideRows = $derived(['ct', 't'].filter(hasDim));
+  // The two sides draw at once; a side with no data is dropped only once the reads have settled.
+  const sideRows = $derived(table.pendingOf(SEEDS) ? ['ct', 't'] : ['ct', 't'].filter(hasDim));
   const empty = $derived(table.empty);
 </script>
 

@@ -231,6 +231,7 @@ export const BUILTIN_HELPERS = Object.freeze({
     replayHash: 'the route to a replay at a point',
     combatPanel: 'the data layer of a Combat panel: the match’s list with its side data, the error line, the loop length and the replay a row opens',
     splitTable: 'the data of a profile split table (sides, maps, weapons) for the player, reloaded on change',
+    progressive: 'a set of reads that draw at once and fill in as each settles: a slot is pending, value, nodata or failed; a slot can wait on another',
     createPager: 'a load-more pager for a paged table: how many rows show, and the step that adds the next page',
     activateOnKey: 'keyboard activation of a clickable row (Enter, and Space unless enterOnly)',
     whenCurrent: 'a promise callback that runs only while its load is current',

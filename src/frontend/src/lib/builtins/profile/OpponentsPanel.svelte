@@ -107,7 +107,7 @@
             </td>
           </tr>
         {:else}
-          <EmptyTableRow colspan={5} {empty} text={S.profilePanels.noOpponents} chip={sweep.chip(empty?.def)} />
+          {#if !table.pendingOf(SEEDS)}<EmptyTableRow colspan={5} {empty} text={S.profilePanels.noOpponents} chip={sweep.chip(empty?.def)} />{/if}
         {/each}
       </tbody>
     </table>

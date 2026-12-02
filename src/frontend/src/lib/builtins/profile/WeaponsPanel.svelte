@@ -150,7 +150,7 @@
             {/each}
           </tr>
         {:else}
-          <EmptyTableRow colspan={COLSPAN} {empty} text={S.profiles.noWeapons} chip={sweep.chip(empty?.def)} />
+          {#if !table.pendingOf(SEEDS)}<EmptyTableRow colspan={COLSPAN} {empty} text={S.profiles.noWeapons} chip={sweep.chip(empty?.def)} />{/if}
         {/each}
       </tbody>
     </table>
