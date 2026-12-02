@@ -138,17 +138,17 @@ A metric whose touched tables are not known yet reads as behind until the save g
     id: 'missing-data',
     title: 'Missing data',
     parent: 'metric-language',
-    blocks: `A subject with no data is not a zero. Where a statement has nothing to count, \`value\` is \`NULL\`, and Spectra shows a dash. Zero appears only when the statement itself produced a zero, for example a \`COUNT(*)\` over an empty set of matching rows.
+    blocks: `A subject with no data is not a zero. Where a statement has nothing to count, \`value\` is \`NULL\`, and Spectra shows a yellow no-data dot. Zero appears only when the statement itself produced a zero, for example a \`COUNT(*)\` over an empty set of matching rows.
 
-A subject that the statement does not return has no row at all. Spectra shows the dash for it, never a number it made up.
+A subject that the statement does not return has no row at all. Spectra shows the yellow dot for it, never a number it made up.
 
-A division by zero is a \`NULL\` in SQL, so a rate over no rounds or no deaths shows a dash. Write \`NULLIF\` or \`COALESCE\` only where you want a different answer, and say so in the formula's explanation.`,
+A division by zero is a \`NULL\` in SQL, so a rate over no rounds or no deaths shows a yellow dot. Write \`NULLIF\` or \`COALESCE\` only where you want a different answer, and say so in the formula's explanation.`,
   },
   {
     id: 'metric-references',
     title: 'Other metrics',
     parent: 'metric-language',
-    blocks: `\`metric('name')\` reads another saved metric's stored value for the same match, player or round your statement is bound to, as rows of \`subject_key\`, \`dim\` and \`value\`. Use it to build a career or profile figure from per-match values without reading the raw rows again. A stored value that is out of date, or has no row for that unit, reads as \`NULL\`, shown as a dash, never as zero.
+    blocks: `\`metric('name')\` reads another saved metric's stored value for the same match, player or round your statement is bound to, as rows of \`subject_key\`, \`dim\` and \`value\`. Use it to build a career or profile figure from per-match values without reading the raw rows again. A stored value that is out of date, or has no row for that unit, reads as \`NULL\`, shown as a yellow dot, never as zero.
 
 The other metric must already be saved, and a metric cannot reference itself, directly or through other metrics. A change to the other metric marks this metric behind for the affected match or player only.`,
   },
@@ -234,7 +234,7 @@ WHERE match_id = :match_id
 GROUP BY steam_id
 \`\`\`
 
-Scope: match. One row per player in each match. A match with no rounds gives \`NULL\`, shown as a dash.
+Scope: match. One row per player in each match. A match with no rounds gives \`NULL\`, shown as a yellow dot.
 
 **Career damage for each player.** The binds select the player, so the statement is career-scoped:
 
