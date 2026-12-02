@@ -31,10 +31,10 @@ import { isHuman, listedPlayers } from '../players.js';
 import { metricStateWord } from '../metricstate.js';
 import * as S from '../strings/index.js';
 import { LIVE_OWNER, OwnerGoneError, isOwnerGone } from './owner.js';
-import { stateOf, wordOfMetricRead, noRows } from './readstate.js';
+import { stateOf, wordOfMetricRead, noRows, notApplicableFor } from './readstate.js';
 
 /**
- * @typedef {'processing'|'failed'|'fresh'|'no-data'|'behind'} MetricState
+ * @typedef {'processing'|'failed'|'fresh'|'no-data'|'behind'|'not-applicable'} MetricState
  *
  * The reserved binds of 03-QUERIES §5: `match_id` (match grain),
  * `steam_id` (one player; career grain without `match_id`), `round` with
@@ -381,6 +381,14 @@ export function createReadApi({ reads, writes = null, report, nav, context = () 
       }
       if (resolved.match_id == null && steamBind == null) {
         throw new Error(S.components.metricLibraryUnavailable);
+      }
+      // A cross-scope read is not applicable (the owner ruling): a match_id bind is a match read, else a
+      // steam_id bind is a player read. The catalog's 'profile' scope is the player-keyed scope. Decided
+      // before any stored or state read starts; a same-scope read goes on unchanged.
+      const readScope = resolved.match_id != null ? 'match' : 'player';
+      const metricScope = def.scope === 'profile' ? 'player' : def.scope || 'match';
+      if (notApplicableFor(readScope, metricScope, name)) {
+        return { name, doc: def.doc || '', state: 'not-applicable', error: '', value: null, valueKey: '', rows: [] };
       }
       // A bound unit takes its state from the scoped read: a match-grain read
       // from its match, a player read from its player, so another unit being
