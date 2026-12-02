@@ -22,7 +22,7 @@ const metricRead = (state, extra = {}) => ({
 const flush = () => new Promise((r) => setTimeout(r, 0));
 
 test('the slot vocabulary is the five states, in order', () => {
-  assert.deepEqual([...SLOT_STATES], ['pending', 'value', 'nodata', 'failed', 'notapplicable']);
+  assert.deepEqual([...SLOT_STATES], ['pending', 'value', 'nodata', 'failed', 'not-applicable']);
 });
 
 // ---- MetricRead -> slot word -----------------------------------------------------------------
@@ -178,7 +178,7 @@ test('an owner-gone message from a foreign rejection is quiet too', async () => 
 test('a player read of a match-keyed metric is notapplicable', async () => {
   const slot = notApplicableFor('player', 'match', 'kd');
   assert.ok(slot);
-  assert.equal(slot.state, 'notapplicable');
+  assert.equal(slot.state, 'not-applicable');
   assert.equal(slot.name, 'kd');
   assert.equal(slot.value, null);
   assert.equal(slot.error, '');
@@ -188,7 +188,7 @@ test('a player read of a match-keyed metric is notapplicable', async () => {
 test('a match read of a player-keyed metric is notapplicable', () => {
   const slot = notApplicableFor('match', 'player');
   assert.ok(slot);
-  assert.equal(slot.state, 'notapplicable');
+  assert.equal(slot.state, 'not-applicable');
 });
 
 test('a read whose scope matches the metric is not notapplicable', () => {

@@ -57,7 +57,7 @@ import { stateOf, wordOfMetricRead, noRows } from './readstate.js';
  * same drainer-backed reads are answered here, in this namespace, rather than under a second namespace;
  * the raw reads keep their return values.
  *   state  'pending' | 'value' | 'nodata' (null, undefined, an empty list; a query with no rows) |
- *          'failed' (error is the message, cause the rejection) | 'notapplicable' (readstate.js notApplicableFor)
+ *          'failed' (error is the message, cause the rejection) | 'not-applicable' (readstate.js notApplicableFor)
  *   metric  a MetricRead mapped by wordOfMetricRead: fresh -> value; no-data and behind -> nodata;
  *          processing -> pending (done does not settle); failed -> failed
  *   value  the resolved value (null while pending or failed; for nodata, the resolved null or empty list as it came)
@@ -66,7 +66,7 @@ import { stateOf, wordOfMetricRead, noRows } from './readstate.js';
  *   done   a promise of this same slot, resolved once it settles to a state other than pending. It never
  *          settles when the owner has gone: an owner-gone refusal leaves the slot pending (quiet).
  * The slot is updated in place. The raw read it wraps is unchanged: its return value is the service's.
- * @typedef {{name: string, state: 'pending'|'value'|'nodata'|'failed'|'notapplicable', value: any, error: string, cause: any, done: Promise<StateSlot>}} StateSlot
+ * @typedef {{name: string, state: 'pending'|'value'|'nodata'|'failed'|'not-applicable', value: any, error: string, cause: any, done: Promise<StateSlot>}} StateSlot
  * @typedef {{[name: string]: (...args: any[]) => StateSlot}} StatefulReads
  *
  * The services a read API draws on (componentruntime/reads.js wires the

@@ -8,7 +8,7 @@
 //          'value'          resolved with a value
 //          'nodata'         resolved with nothing: null, undefined or an empty list (SQL: no rows)
 //          'failed'         rejected or reported failed; error is the message, cause the rejection
-//          'notapplicable'  the read does not apply to this metric's key scope (notApplicableFor)
+//          'not-applicable'  the read does not apply to this metric's key scope (notApplicableFor)
 //   value  the resolved value (null unless 'value', or as it came for 'nodata')
 //   error  the failure message ('' unless 'failed')
 //   cause  the rejection itself ('failed' from a rejection) or null
@@ -31,7 +31,7 @@
 
 import { isOwnerGone } from './owner.js';
 
-export const SLOT_STATES = Object.freeze(['pending', 'value', 'nodata', 'failed', 'notapplicable']);
+export const SLOT_STATES = Object.freeze(['pending', 'value', 'nodata', 'failed', 'not-applicable']);
 
 // The nodata rule of a raw read: no value at all, or an empty list.
 export const hasNoRecord = (v) => v == null || (Array.isArray(v) && v.length === 0);
@@ -122,12 +122,12 @@ export function stateOf(source, { name = '', nodata = hasNoRecord, word } = {}) 
  * @param {'match'|'player'} readScope
  * @param {'match'|'player'} metricScope
  * @param {string} [name]
- * @returns {{name: string, state: 'notapplicable', value: null, error: string, cause: null, done: Promise<any>} | null}
+ * @returns {{name: string, state: 'not-applicable', value: null, error: string, cause: null, done: Promise<any>} | null}
  */
 export function notApplicableFor(readScope, metricScope, name = '') {
   const known = (s) => s === 'match' || s === 'player';
   if (!known(readScope) || !known(metricScope) || readScope === metricScope) return null;
-  const slot = { name, state: 'notapplicable', value: null, error: '', cause: null, done: null };
+  const slot = { name, state: 'not-applicable', value: null, error: '', cause: null, done: null };
   slot.done = Promise.resolve(slot);
   return slot;
 }
