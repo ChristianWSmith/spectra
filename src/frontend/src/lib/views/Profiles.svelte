@@ -13,39 +13,19 @@
   // 17-digit Steam id (isSteam — bots/rows without one are inert).
   // The TABLE is sortable on every column and defaults to matches DESC
   // (owner ruling: a player seen in many matches is the common case in a
-import { plural } from '../fmt.js';
-  // single-player import list, so they sit on top). The ADR column is
-  // metric-backed: it reads the stored `career_adr` metric row (the canonical career read, ONE batched
-  // read for the whole list) — `player_career` holds raw counts only, so
-  // the player list read carries neither number.
-  import {
-    listPlayers,
-    listMetrics,
-    getMetricValuesForPlayer,
-    getMetricComputeState,
-    subscribeMetricProgress,
-    onMetricDone,
-    onLibraryChanged,
-    errText,
-  } from '../services.js';
-  import {
-    metricPresentation,
-    metricStateTitle,
-    liveMetricState,
-    metricProgressFrac,
-    metricProgressStage,
-  } from '../metricstate.js';
+  // single-player import list, so they sit on top). The roster carries no
+  // per-row metric: the player list read is the only library-wide read here
+  // (the search needs every name). `player_career` holds raw counts only.
+  import { plural } from '../fmt.js';
+  import { listPlayers, onLibraryChanged, errText } from '../services.js';
   import { isSteam, openProfile } from '../nav.js';
-  import { fmtMetric } from '../fmt.js';
   import { listedPlayers } from '../players.js';
   import SuggestInput from '../components/SuggestInput.svelte';
   import { openRow } from '../keys.js';
   import SortTh from '../components/SortTh.svelte';
-  import StatusChip from '../components/StatusChip.svelte';
   import { seed, remember } from '../viewstate.svelte.js';
   import { createLoadState } from '../loadstate.svelte.js';
   import LoadBox from '../components/LoadBox.svelte';
-  import { progressive } from '../progressive.js';
 
   let { nav = () => {} } = $props();
 
@@ -97,103 +77,6 @@ import { plural } from '../fmt.js';
     };
   });
 
-  // --- The ADR column reads the STORED career metric row --
-  // the column is a metric (the owner ruling of 2026-11-17: the
-  // metrics system IS the gameplay-statistics layer) — `career_adr`,
-  // resolved by NAME through the catalog and served by ONE batched getMetricValuesForPlayer('',
-  // [ids]) read for the WHOLE list (the career bucket returns every
-  // player's row; never per-player calls), split into a steamId → row map
-  // per metric. Every cell then renders through lib/metricstate.js — the
-  // same five-word state machine every other metric value slot uses:
-  // fresh → the value, no fresh row → '—' (a gap is never a fabricated
-  // 0), anything else → the state chip. The list read itself carries no
-  // ADR column and no honest matches substitute: `player_career` holds
-  // raw counts only, so a metric with no seed row never falls back to a
-  // raw field.
-  // Refetched on spectra:metric-done (the sweep's outcome replaced the
-  // rows the read cache already flushed).
-  let adrMetric = $state(null); // the resolved definition (null = not in the catalog)
-  let adrRows = $state(new Map()); // steamId → the fresh stored row
-  let adrHasRows = $state(false); // unit coverage: does this metric have ANY row?
-  let adrStates = $state(new Map()); // metricId → {state, error}
-  let adrProgress = $state(new Map()); // metricId → the live k/N feed
-  let adrError = $state('');
-  let adrReload = $state(0);
-
-  $effect(() => subscribeMetricProgress((snap) => (adrProgress = snap)));
-  $effect(() => onMetricDone(() => (adrReload += 1)));
-
-  $effect(() => {
-    adrReload; // spectra:metric-done → refetch (the cache flushed)
-    let live = true;
-    adrMetric = null;
-    adrRows = new Map();
-    adrHasRows = false;
-    adrStates = new Map();
-    adrError = '';
-    // The ADR reads are slots (lib/progressive.js): the catalog, the compute states, and the ADR values, which
-    // wait on the catalog only for the metric's id. Each lands on its own and a failure is the alert, never a hold.
-    const reads = progressive({ isCurrent: () => live, errText });
-    const fail = (e) => {
-      adrError = errText(e);
-    };
-    // Neither seed in the catalog → every cell renders '—' (a definition gone is not an error, and never a raw fallback).
-    let adrDefNow = null;
-    reads.add('catalog', () => listMetrics(), {
-      fail,
-      apply: (defs) => {
-        adrDefNow = (defs || []).find((d) => d && d.name === 'career_adr' && (d.scope || 'match') === 'profile') || null;
-      },
-    });
-    reads.add(
-      'values',
-      () => (adrDefNow ? getMetricValuesForPlayer('', [adrDefNow.id]) : null),
-      {
-        after: reads.get('catalog'),
-        fail,
-        apply: (values) => {
-          // Key by subject key but keep only EACH metric's own rows: the read is already narrowed server-side,
-          // and filtering here keeps the maps honest if a read ever returns a wider set.
-          const bySteam = new Map();
-          if (adrDefNow) {
-            for (const v of values || []) {
-              if (v.metricId === adrDefNow.id) bySteam.set(v.subjectKey, v);
-            }
-          }
-          adrMetric = adrDefNow;
-          adrRows = bySteam;
-          adrHasRows = bySteam.size > 0;
-        },
-      },
-    );
-    reads.add('states', () => getMetricComputeState(), {
-      fail,
-      apply: (states) => {
-        adrStates = new Map((states || []).map((s) => [s.metricId, s]));
-      },
-    });
-    return () => (live = false);
-  });
-
-  // The ADR sort key: the stored metric value, or null for a gap (the
-  // sort below keeps nulls last in both directions).
-  function adrValue(p) {
-    const row = adrRows.get(p.steamId);
-    return row ? row.value : null;
-  }
-
-  // THE state machine for one ADR cell (lib/metricstate.js — design §5).
-  function adrPres(p) {
-    const st = liveMetricState(adrProgress, adrStates, adrMetric ? adrMetric.id : undefined);
-    return metricPresentation(st, adrRows.get(p.steamId) || null, adrHasRows);
-  }
-
-  function adrTitle(pres) {
-    if (pres.kind === 'value') return `${(adrMetric && adrMetric.title) || 'ADR'}`;
-    if (pres.kind === 'nodata') return 'no data for this player';
-    return metricStateTitle(pres.state, adrError);
-  }
-
   // Client-side name filter (case-insensitive; an empty query keeps the
   // fetched list as-is). The order here is only the FILTER's — the table
   // renders `sorted` below (matches DESC by default), while the search
@@ -212,7 +95,6 @@ import { plural } from '../fmt.js';
   const SORT_DEFAULT_DESC = {
     name: false,
     matches: true,
-    adr: true,
     lastSeen: true,
   };
   let sortKey = $state('matches');
@@ -222,17 +104,10 @@ import { plural } from '../fmt.js';
   // sort orders what survives it. Sort semantics per column — Player →
   // p.name (localeCompare; an empty name '' sorts first ascending and
   // renders '—'), Matches → p.matches numeric (no column shows it; the
-  // default DESC order still rides the list read's own count), ADR → the STORED
-  // `career_adr` metric value for that player (adrValue — never the
-  // fmt1 string in the cell; the player list read carries no ADR at all,
-  // since `player_career` holds raw counts only), the import-date column
-  // (field `lastSeen`, header "Last import") → p.lastSeen string compare
+  // default DESC order still rides the list read's own count), the import-date
+  // column (field `lastSeen`, header "Last import") → p.lastSeen string compare
   // (zero-padded YYYY-MM-DD, so lexicographic = chronological; '' renders
-  // '—').
-  //
-  // A player with NO fresh ADR row sorts LAST in both directions: a gap
-  // is not a zero, so it must not win the ascending sort by pretending
-  // to be the smallest value.
+  // '—'). There is no ADR sort: the roster carries no ADR.
   //
   // Ties are the SERVICE's order: Array#sort is stable (ES2019) over a
   // copy of the service-ordered array, so equal values fall back to
@@ -246,8 +121,8 @@ import { plural } from '../fmt.js';
     const direction = desc;
     const rows = [...filtered];
     rows.sort((a, b) => {
-      const av = key === 'adr' ? adrValue(a) : a[key];
-      const bv = key === 'adr' ? adrValue(b) : b[key];
+      const av = a[key];
+      const bv = b[key];
       let c;
       if (typeof av === 'string' || typeof bv === 'string') {
         c = String(av ?? '').localeCompare(String(bv ?? ''));
@@ -291,7 +166,6 @@ import { plural } from '../fmt.js';
 
   <div class="toolbar pf-toolbar">
     <SuggestInput
-      onerror={(e) => (adrError = errText(e))}
       id="pf-search"
       wrapClass="pf-search"
       ariaLabel="Search players"
@@ -312,17 +186,6 @@ import { plural } from '../fmt.js';
     <p class="error" role="alert">
       {error}
       <button class="btn small" onclick={loadPlayers}>{S.profiles.retry}</button>
-    </p>
-  {/if}
-
-  {#if adrError}
-    <!-- The metric read failing is UNKNOWN, not "no data": the alert
-         carries it (the cells keep rendering their honest state). -->
-    <p class="error" role="alert">
-      {S.profiles.adrErrorLead}{adrError}
-      <button class="btn small" aria-label={S.profiles.dismissAdrError} onclick={() => (adrError = '')}>
-        <span class="codicon codicon-close"></span>
-      </button>
     </p>
   {/if}
 
@@ -353,7 +216,6 @@ import { plural } from '../fmt.js';
         {#snippet thead()}
           <tr>
             <SortTh label={S.profiles.thPlayer} active={sortKey === 'name'} {desc} onclick={() => toggleSort('name')} />
-            <SortTh label={S.profiles.thAdr} cls="num" active={sortKey === 'adr'} {desc} onclick={() => toggleSort('adr')} />
             <SortTh
               label={S.profiles.thLastImport}
               title={LAST_IMPORT_TITLE}
@@ -365,7 +227,6 @@ import { plural } from '../fmt.js';
         {/snippet}
         {#snippet tbody()}
           {#each sorted as p (p.steamId)}
-            {@const pres = adrPres(p)}
             <tr
               class:clickable={isSteam(p.steamId)}
               title={isSteam(p.steamId) ? `Open ${p.name || p.steamId}’s profile` : p.steamId}
@@ -375,23 +236,6 @@ import { plural } from '../fmt.js';
               <td>
                 <span class="pf-name">{p.name || '—'}</span>
                 <span class="muted mono pf-steam">{p.steamId}</span>
-              </td>
-              <!-- The stored `career_adr` metric row, through the one
-                   state machine: fresh → the value, no fresh row → '—',
-                   otherwise the state chip (never a fabricated 0). -->
-              <td class="num" title={adrTitle(pres)}>
-                {#if pres.kind === 'value'}
-                  {fmtMetric(pres.value, adrMetric ? adrMetric.format : 'float1')}
-                {:else if pres.kind === 'nodata'}
-                  —
-                {:else}
-                  <StatusChip
-                    status={pres.state}
-                    title={adrTitle(pres)}
-                    progress={metricProgressFrac(adrProgress, adrMetric ? adrMetric.id : undefined)}
-                    stage={metricProgressStage(adrProgress, adrMetric ? adrMetric.id : undefined)}
-                  />
-                {/if}
               </td>
               <td>{fmtLastSeen(p)}</td>
             </tr>

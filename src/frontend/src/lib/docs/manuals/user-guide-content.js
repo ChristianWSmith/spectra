@@ -338,7 +338,7 @@ If a match has no replay data, the stage says so and offers **Go to Library** �
     id: 'profiles',
     title: 'Profiles',
     blocks: `**Profiles** (sidebar) is the directory of every human player in your library — *click a row for
-their profile* — with a search box, a live count, and sortable **Player / Matches / ADR / Last
+their profile* — with a search box, a live count, and sortable **Player / Matches / Last
 import** columns. Empty states say *No players yet* (with a pointer to importing) or *No players
 match "…"*. The sidebar's **Profiles** tab opens this directory the first time you use it, then
 takes you back to the last player you had open.
