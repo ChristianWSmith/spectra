@@ -2,9 +2,10 @@
 // (componentruntime/readapi.js, from spectra.metric) or a progressive slot (lib/progressive.js); both
 // are normalized here, so Slot.svelte only draws the result.
 //
-//   {kind: 'pending'}          a read still in flight (or not arrived): the blue PendingDot
+//   {kind: 'pending'}          a read still in flight (or not arrived), or behind with nothing stored:
+//                              the blue PendingDot
 //   {kind: 'value', text}      the stored value, formatted: no dot
-//   {kind: 'fallback', text}   no data, or behind with nothing stored: a yellow no-data dot.
+//   {kind: 'fallback', text}   no data: a yellow no-data dot.
 //                              text is null unless the caller asked for text (the fallback option);
 //                              then the text is drawn instead of the dot
 //   {kind: 'error', text}      the read failed: a red failed dot (text is the read's error, or the
@@ -37,8 +38,11 @@ export function slotState(read, { format = String, fallback = null, failed = nul
       return { kind: 'error', text: failed != null ? failed : read.error };
     case 'not-applicable':
       return { kind: 'na' };
+    case 'behind':
+      // behind with nothing stored is pending, not no data (owner ruling; readstate.js maps it the same way).
+      return { kind: 'pending' };
     default:
-      // no-data, nodata, behind, and any state word the read does not name: no data, never a value.
+      // no-data, nodata, and any state word the read does not name: no data, never a value.
       return { kind: 'fallback', text: fallback };
   }
 }
