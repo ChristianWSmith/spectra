@@ -1,5 +1,5 @@
 // progressiveunits.js — the dim-partitioned metric unit a progressive panel reads. unitAsReady (panelhelpers.js)
-// is the untracked unit read; this partitions it by (subject, dim), the keys readDimUnit gives.
+// is the untracked unit read; this partitions it by (subject, dim), the keys readDimUnitAsReady gives.
 //
 //   reads.each(METRICS, (n) => n, (n) => dimUnitAsReady(spectra, n), { apply: (u, slot) => ... });
 

@@ -681,12 +681,12 @@ console.log('H. rung-3 loading lines render the canonical block spinner (never a
     props: { steamId: '76561198000000001', nav: () => {} },
   });
   await sleep(80);
-  // The profile panels mount with the player: while the read is held, they show
-  // their own loading state (the busy frame state, a throbber on each panel), and
-  // no percentage.
+  // The profile panels mount with the player: while the read is held, the page draws its
+  // header and the panels (each panel draws through its own progressive reads, not a frame-level
+  // tracked read), and no percentage.
   check(
-    'PlayerProfile mid-load: the panels are mounted and busy, never a %',
-    h2.querySelectorAll('.load-busy').length > 0 &&
+    'PlayerProfile mid-load: the panels are mounted, never a %',
+    h2.querySelectorAll('.prof-head').length > 0 &&
       !h2.querySelector('.chip-ring') &&
       !h2.querySelector('.chip-pct'),
     h2.innerHTML.slice(0, 160),

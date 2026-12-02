@@ -1,5 +1,5 @@
 <script>
-  import { S, HeatmapCard, getCareerHeatmap, listMapNames, readDimUnit, zoneForMap, progressive, whileCurrent, HEAT_GRENADE_THROW_KINDS, HEAT_GRENADE_DET_KINDS } from 'spectra/helpers';
+  import { S, HeatmapCard, getCareerHeatmap, listMapNames, readDimUnitAsReady, zoneForMap, progressive, whileCurrent, HEAT_GRENADE_THROW_KINDS, HEAT_GRENADE_DET_KINDS } from 'spectra/helpers';
   // Positioning (builtin profile panel): the context's player's career heatmap on ONE map,
   // drawn by the shared heatmap card (components/HeatmapCard.svelte) that the Match Heatmaps
   // tab also uses. The panel owns its map control: the profile scope (Matches, Map, Side)
@@ -49,11 +49,11 @@
       zoneRaw = { kd: null, share: null };
       if (steamId == null) return;
       const slots = progressive({ isCurrent });
-      slots.add('zone-kd', () => readDimUnit(spectra, 'career_zone_kd'), {
+      slots.add('zone-kd', () => readDimUnitAsReady(spectra, 'career_zone_kd'), {
         apply: (kd) => (zoneRaw = { ...zoneRaw, kd }),
         fail: (e, slot) => spectra.report(slot.cause),
       });
-      slots.add('zone-share', () => readDimUnit(spectra, 'career_zone_share'), {
+      slots.add('zone-share', () => readDimUnitAsReady(spectra, 'career_zone_share'), {
         apply: (share) => (zoneRaw = { ...zoneRaw, share }),
         fail: (e, slot) => spectra.report(slot.cause),
       });

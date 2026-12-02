@@ -82,13 +82,6 @@ export function emptyChip(defs, reads, progress, names) {
   return null;
 }
 
-// loadProfile reads the metric catalog and one player's profile together: the catalog
-// names the cards, the profile carries the headline numbers. Kept for the curated surface; a panel
-// draws through progressive() instead, so nothing waits on this batch.
-export function loadProfile(spectra, sid) {
-  return spectra.track(Promise.all([listMetrics(), getProfile(sid)]));
-}
-
 // matchSlots defines one progressive slot per match id, each reading the named match-scope metrics of
 // the player for that match alone (metricsByMatch over one id). The slot's value is the match's
 // Map(name -> MetricRead); store(id, byName) keeps it. A names list is filtered by the catalog rows the
@@ -134,23 +127,6 @@ export function historyRead(sid, names, isCurrent, sinks) {
 // marker), or the cell readCell gives once it has (its value, dash or state chip).
 export function matchCell(byMatch, matchId, def, name, progress) {
   return byMatch.has(matchId) ? readCell(def, byMatch.get(matchId)?.get(name), progress) : pendingCell();
-}
-
-// loadSplit reads a split table's catalog and its seed metrics for the
-// context's player: the catalog read, then loadSeeds over it. The three split
-// panels (sides, maps, weapons) load through this one chain.
-export function loadSplit(spectra, names) {
-  return spectra.track(listMetrics()).then((rows) => loadSeeds(spectra, names, rows || []));
-}
-
-// loadSeeds reads the named metrics of a split table (sides, maps, weapons)
-// for the context's player. A name the catalog does not carry is never read:
-// its cells show the honest dash, not an error. Each read is one metric()
-// call, so its dims come back in `rows`.
-export async function loadSeeds(spectra, names, catalog) {
-  const defs = new Map(catalog.filter((d) => d && names.includes(d.name)).map((d) => [d.name, d]));
-  const found = [...defs.keys()];
-  return { defs, reads: await spectra.readMetrics(found) };
 }
 
 // dimValue is one split cell's fresh number: the read's row for the dim,

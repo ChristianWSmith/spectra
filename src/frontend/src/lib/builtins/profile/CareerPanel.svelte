@@ -1,5 +1,5 @@
 <script>
-  import { loadThen, whileCurrent, liveMetrics, fmtMetric, fmtInt, DASH, S, StatCard, MetricCell, RateRing, CardPile, loadProfile, readCell, percentCell, awaitedCell, sigmaOf } from 'spectra/helpers';
+  import { whileCurrent, liveMetrics, fmtMetric, fmtInt, DASH, S, StatCard, MetricCell, RateRing, CardPile, progressive, listMetrics, readCell, percentCell, awaitedCell, sigmaOf } from 'spectra/helpers';
   // Summary cells (builtin profile panel, DESIGN 5.5): the headline rates,
   // each a stored career metric for the context's player, all time (the Profile's
   // scope does not reach this panel). A cell shows its value (with its sigma, when
@@ -56,22 +56,19 @@
         reads = new Map();
       }
       if (!sid) return;
-      loadThen(
-        isCurrent,
-        loadProfile(spectra, sid),
-        async ([rows]) => {
-          if (!isCurrent()) return;
+      progressive({ isCurrent }).add('catalog', () => listMetrics(), {
+        apply: (rows) => {
           defs = rows || [];
           const have = new Set(defs.map((d) => d.name));
           const names = [...new Set([...CELLS.flatMap((c) => [...c.parts, c.sample]), ...CELLS.flatMap((c) => c.parts.map(sigmaOf).filter(Boolean))])].filter((n) => have.has(n));
           // Each read draws its own cells as it settles: the page shows at once, the slow metric fills in last.
           // A cell with no read yet is the pending marker; the values already drawn stay until they are replaced.
-          await spectra.readMetricsAsReady(names, (name, read) => {
+          spectra.readMetricsAsReady(names, (name, read) => {
             if (isCurrent()) reads = new Map(reads).set(name, read);
           });
         },
-        (e) => spectra.report(e),
-      );
+        fail: (e, slot) => spectra.report(slot.cause),
+      });
     }),
   );
 

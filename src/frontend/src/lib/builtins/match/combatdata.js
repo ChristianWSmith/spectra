@@ -26,25 +26,3 @@ export function combatSideReads(reads, matchId, apply, fail) {
   reads.add('rounds', () => getRounds(matchId), { apply: (rd) => apply('rounds', rd || []), fail });
 }
 
-// loadCombatSide reads the side inputs both panels need as one promise (the batch form of combatSideReads):
-// it resolves once every piece has settled, and rejects with the first failed read's message. A silent empty
-// roster or side-switch count would colour teams wrongly, so nothing here defaults a failure.
-export function loadCombatSide(matchId) {
-  return new Promise((resolve, reject) => {
-    const out = { players: [], rounds: [], sideSwitches: 0, tickRate: DEFAULT_TICK_RATE };
-    const reads = progressive();
-    const check = () => {
-      if (reads.all.every((s) => s.state !== 'pending')) resolve(out);
-    };
-    combatSideReads(
-      reads,
-      matchId,
-      (field, value) => {
-        out[field] = value;
-        check();
-      },
-      (msg) => reject(new Error(msg)),
-    );
-    check();
-  });
-}
