@@ -84,7 +84,7 @@ copyClosure({
   ],
   skip: new Map([
     ['componentruntime/compileclient.js', `export * from '${compileClientUrl}';\n`],
-    ['componentruntime/reads.js', 'export const serviceReads = {};\nexport const serviceWrites = {};\n'],
+    ['componentruntime/reads.js', 'export const serviceReads = {};\nexport const serviceWrites = {};\nexport function metricsByMatch() { return Promise.resolve(null); }\n'],
     ['builtins/panels.js', 'export function builtinPanelById() { return null; }\nexport function builtinChromeById() { return \'panel\'; }\n'],
   ]),
 });
@@ -120,6 +120,17 @@ const reads = {
   getMetricStates: async () => [{ metricId: 1, state: 'fresh' }],
   componentQuery: async (sql) => (sql.includes('bad') ? { err: 'no such table: nope' } : { columns: ['x'], rows: [[1]] }),
 };
+
+// The held read's own source: kept out of SOURCES, so the surface B mounts never shows it.
+const HELD_SOURCE = `<script>
+    let { spectra } = $props();
+  </script>
+  <p class="held-alive">alive</p>
+  {#await spectra.metric('match_adr', { match_id: 999, steam_id: 'a' })}
+    <span class="pending-dot held-pending" role="img" aria-label="pending"></span>
+  {:then r}
+    <span class="held-value">{r.value}</span>
+  {/await}`;
 
 const SOURCES = {
   ok: `<script>
@@ -285,6 +296,26 @@ for (const name of ['effect', 'syntax', 'legacy', 'async', 'read']) {
   check(`${name} frame dismissed`, alertText(name) === '');
 }
 check('the surface still renders after all of it', document.querySelector('#probe') && slot('ok').querySelector('.ok-count')?.textContent === '1');
+
+console.log('F. a held data read does not hold the component body (one data path)');
+// Every metric read this frame makes never settles: the component must still draw, with its pending marker.
+const heldReads = {
+  ...reads,
+  listMetrics: () => new Promise(() => {}),
+  getMetricValuesForMatch: () => new Promise(() => {}),
+  getMetricValuesForPlayer: () => new Promise(() => {}),
+  getMetricComputeState: () => new Promise(() => {}),
+  getMetricStates: () => new Promise(() => {}),
+};
+globalThis.__renderBoom = false;
+const heldTarget = document.createElement('div');
+document.body.appendChild(heldTarget);
+mount(Harness, { target: heldTarget, props: { withUser: true, sources: { held: HELD_SOURCE }, reads: heldReads } });
+await settle();
+check('F the held component draws its body', !!slot('held')?.querySelector('.held-alive'), slot('held')?.innerHTML.slice(0, 160));
+check('F the frame body is not busy (no .load-busy, aria-busy not true)', !slot('held')?.querySelector('.load-busy') && slot('held')?.querySelector('.frame-panel')?.getAttribute('aria-busy') !== 'true', slot('held')?.querySelector('.load-busy')?.className);
+check('F the held read shows its pending marker', !!slot('held')?.querySelector('.held-pending'), slot('held')?.innerHTML.slice(0, 400));
+heldTarget.remove();
 
 check('nothing escaped a frame', escaped.length === 0, escaped.join(' | '));
 console.log(failures ? `\n${failures} FAILURE(S)` : '\nALL PASS');

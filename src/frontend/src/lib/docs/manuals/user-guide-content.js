@@ -579,7 +579,7 @@ What a component can use, its \`spectra\` helpers and display pieces, is listed 
 
 **Loading and progress**
 
-- **\`spectra.track(promise)\`**: counts a load the component runs on its own as a read in flight. **\`spectra.busy\`** is true while any read or tracked load is in flight.
+- **\`spectra.track(promise)\`**: returns the promise unchanged. It no longer holds the component's body, and **\`spectra.busy\`** is always false: the reads (\`spectra.metric\`, \`spectra.query\`, \`spectra.metricsByMatch\`) draw each piece as it arrives, with pending markers.
 - **\`spectra.whileCurrent(run)\`**: for a load started in an effect. \`run\` receives \`isCurrent()\`, and a late result is dropped once the inputs change or the component unmounts.
 - **\`spectra.liveMetrics({ onDone })\`**: a panel's metric progress and reload wiring. \`progress\`, \`frac(id)\`, \`stage(id)\` and \`chip(def)\` show the sweep. \`reload\` goes up each time a metric finishes, so an effect or a derived value that reads it fetches again. \`onDone\` runs on each finish.
 

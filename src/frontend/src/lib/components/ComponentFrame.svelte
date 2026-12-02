@@ -1,5 +1,4 @@
 <script>
-  import { createLoadState } from '../loadstate.svelte.js';
   import { liveMetrics } from '../metricslive.svelte.js';
   import { readMetrics, readEach } from '../metricreads.js';
   import { metricPresentation } from '../metricstate.js';
@@ -75,8 +74,6 @@
   // The frames above this one (null at the top of a surface).
   const parent = getContext(FRAME_KEY) || null;
   const depth = parent ? parent.depth + 1 : 0;
-  // A child panel follows its parent's data: while the parent loads, it holds its space and spins too.
-  const parentLoading = () => (parent ? parent.loading() : false);
   // What the nested frames below this one inherit (see ChildFrame).
   // svelte-ignore state_referenced_locally
   setContext(FRAME_KEY, {
@@ -86,8 +83,6 @@
     context: () => ctx,
     // A nested frame registers here on mount and leaves on unmount.
     adopt: (delta) => untrack(() => (childCount += delta)),
-    // This frame's own reads, and its parent's: what the nested panels show is loading with it.
-    loading: () => load.busy || parentLoading(),
   });
 
   let el = $state(null);
@@ -102,14 +97,8 @@
   // One read API per mounted frame (its failures belong to this frame).
   // svelte-ignore state_referenced_locally
   const api = createReadApi({ reads: reads || serviceReads, writes: serviceWrites, report, nav, context: () => ctx });
-  // Reads in flight for this frame. While they run, the panel holds its space under its spinner
-  // (spectra.busy), and the old values stay hidden until the new ones arrive.
-  const load = createLoadState();
-  // Reads this frame has started, and nested frames mounted in it (the layout class reads childCount).
+  // Nested frames mounted in this one (the layout class reads childCount).
   let childCount = $state(0);
-  // The frame is busy while its own reads run, or its parent's do. Only a box that holds no boxes
-  // shows it (LoadBox): a container of panels leaves the hider and spinner to the panels inside.
-  const busy = $derived(load.busy || parentLoading());
   // What the panel shows, by identity: a new match or player is new content (its own held height).
   const contentKey = $derived(
     [ctx.matchId, ctx.steamId, ctx.round].map((v) => (v == null ? '' : String(v))).join('|'),
@@ -120,10 +109,6 @@
     parent.adopt(1);
     return () => parent.adopt(-1);
   });
-  // A read belongs to the content it asks for (this frame’s context): a refresh of that content is
-  // not busy, a new context is.
-  const trackedLoad = (promise) => load.track(promise, contentKey);
-  const tracked = (read) => (...args) => trackedLoad(read(...args));
   // The failure sink a load falls back to: the frame's own banner.
   const frameFailure = (e) => report(e);
   // The `spectra` value a component receives: the read API plus the
@@ -176,19 +161,16 @@
     loadForMatch: (getMatchId, load, apply, failed = frameFailure) => loadForMatch(getMatchId, load, apply, failed),
     fmtDate,
     fmtDuration,
-    metric: tracked(api.metric),
-    query: tracked(api.query),
-    // metricAsReady(name, binds?) and queryAsReady(sql, binds?): the same reads as metric and query, not tracked,
-    // so a panel that draws each piece as it arrives (lib/progressive.js) never holds the frame behind the spinner.
-    metricAsReady: (name, binds) => api.metric(name, binds),
-    queryAsReady: (sql, binds) => api.query(sql, binds),
-    metricsByMatch: tracked(api.metricsByMatch),
-    // track(promise): a load the component runs through its own services counts
-    // as a read in flight, the same as spectra.metric/query.
-    track: trackedLoad,
-    get busy() {
-      return load.busy;
-    },
+    // One data path: metric, query and metricsByMatch are the plain reads. They never hold the component's
+    // body; a component draws each piece as it arrives (lib/progressive.js), with pending markers.
+    metric: api.metric,
+    query: api.query,
+    metricsByMatch: api.metricsByMatch,
+    // track(promise): a curated pass-through. It returns the promise unchanged and holds nothing: a load the
+    // component runs through its own services does not hide the body or set spectra.busy.
+    track: (promise) => promise,
+    // spectra.busy: kept for components that read it. No read holds the frame now, so it is always false.
+    busy: false,
     Child: ChildFrame,
   });
 
@@ -249,7 +231,7 @@
          panels included), with the spinner over it, so the real content replaces it in the same space. -->
     <LoadBox tag="section" class="panel frame-panel" busy name={name} key=""></LoadBox>
   {:else}
-    <LoadBox tag="section" class={'panel frame-panel' + (chrome === 'bare' ? ' frame-chrome-bare' : '') + (childCount > 0 ? ' frame-composer' : '')} busy={busy} name={name} key={contentKey}>
+    <LoadBox tag="section" class={'panel frame-panel' + (chrome === 'bare' ? ' frame-chrome-bare' : '') + (childCount > 0 ? ' frame-composer' : '')} name={name} key={contentKey}>
       <svelte:boundary>
         <Comp {...props} {spectra} context={ctx} />
         {#snippet failed(error, reset)}

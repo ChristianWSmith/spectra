@@ -313,7 +313,8 @@
   });
 
   // The heavy fetch fires only on Generate — never on control changes.
-  // The generate run is a load the frame counts (spectra.track): the busy state is the frame's.
+  // The generate run goes through spectra.track, which now only passes the promise on: the card's own
+  // Generate state shows the run, and the frame body is not held.
   function generateClick() {
     if (blockedHint) return;
     return spectra.track(runGenerate());
