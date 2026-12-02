@@ -1857,6 +1857,48 @@ console.log('N. the preview opens full screen from the editor card; the X and Es
   check('Escape dismisses the overlay', !r.querySelector('.preview-overlay'));
 }
 
+// O. First paint (owner ruling: nothing holds first paint): with the first
+// metric page held, the view draws its frame at once, the list shows skeleton
+// rows (no body hold, no empty claim), and the rows fill in as the page lands.
+console.log('O. first paint: the metric list draws at once and fills in when its page lands');
+if (inst) {
+  await unmount(inst);
+  inst = null;
+}
+if (root) {
+  root.remove();
+  root = null;
+}
+services.invalidate();
+const prevMetricsPage = bindings.handlers.ListMetricsPage;
+let releaseMetrics;
+const metricsHeld = new Promise((res) => (releaseMetrics = res));
+bindings.handlers.ListMetricsPage = async (...args) => {
+  await metricsHeld;
+  return prevMetricsPage(...args);
+};
+root = document.createElement('div');
+document.body.appendChild(root);
+inst = mount(mod.default, { target: root, props: { nav: () => {} } });
+await sleep(40); // the first page is held
+const skelBuilder = () => root.querySelectorAll('.bld-list-body .bld-skel-row').length;
+check(
+  'held page: frame drawn, skeleton rows, no body hold, no empty claim',
+  skelBuilder() > 0 &&
+    !root.querySelector('.bld-list-body.load-busy') &&
+    !root.querySelector('.bld-list-body [role="status"]'),
+  `skel=${skelBuilder()}`,
+);
+releaseMetrics();
+await sleep(120);
+check(
+  'page lands: skeleton leaves and the list settles (rows, or its empty copy)',
+  skelBuilder() === 0 &&
+    (rowsOf(root).length > 0 || !!root.querySelector('.bld-list-body [role="status"]')),
+  `skel=${skelBuilder()} rows=${rowsOf(root).length}`,
+);
+bindings.handlers.ListMetricsPage = prevMetricsPage;
+
 check('no runtime errors', errors.length === 0, errors.map((e) => e.message).join(' | '));
 if (inst) await unmount(inst);
 console.log(failures ? `\n${failures} FAILURE(S)` : '\nALL PASS');

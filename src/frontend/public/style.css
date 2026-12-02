@@ -1464,6 +1464,12 @@ mark {
   background: currentColor;
   opacity: 0.12;
 }
+/* Builder first paint: the metric list's skeleton rows, one fixed-height row each. */
+.bld-skel-row {
+  display: flex;
+  align-items: center;
+  min-height: 2.4em;
+}
 
 /* Width-fit trim, BOTH library tables — the `lib-table` class on each
    <table> (Library.svelte): both tables sit in .table-scroll (R6, 2026-11-29),
