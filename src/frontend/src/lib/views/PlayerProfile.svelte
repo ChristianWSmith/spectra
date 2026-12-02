@@ -4,6 +4,7 @@
   // picker) and the profile load stay hardcoded here. The body is the builtin
   // Profile component (lib/builtins/profile/ProfileView.svelte), mounted in its
   // own frame with the player as its read-only context (04 §3, ruling 34).
+  import { untrack } from 'svelte';
   import { getProfile, listPlayers, onLibraryChanged, errText } from '../services.js';
   import { profileBackTarget } from '../nav.js';
   import { listedPlayers } from '../players.js';
@@ -129,6 +130,32 @@
     nav(buildHash(`/player/${steamId}`, { ...(query || {}), tab: key }));
   }
 
+  // Pre-mount (owner request): the other profile tabs mount hidden after the
+  // overview, one per PREMOUNT_STEP_MS (the warm pass's step, lib/warm.js), so each
+  // tab's reads run before the user clicks it. The active tab mounts at once.
+  // A new player restarts the stagger for the tabs not yet mounted; a mounted tab is
+  // never mounted twice; a failed profile or unmount clears the pending timer.
+  const PREMOUNT_STEP_MS = 150;
+  let seen = $state({});
+  $effect(() => {
+    if (!seen[tab]) seen = { ...seen, [tab]: true };
+  });
+  $effect(() => {
+    void steamId;
+    if (!steamId || profileError) return;
+    const queue = untrack(() => PROFILE_TABS.map((t) => t.key).filter((k) => k !== 'overview' && k !== tab && !seen[k]));
+    let i = 0;
+    let timer = 0;
+    const step = () => {
+      const k = queue[i++];
+      if (k === undefined) return;
+      if (!seen[k]) seen = { ...seen, [k]: true };
+      timer = setTimeout(step, PREMOUNT_STEP_MS);
+    };
+    timer = setTimeout(step, PREMOUNT_STEP_MS);
+    return () => clearTimeout(timer);
+  });
+
   // Return trip: where the button points, and how to name it (the default
   // target is the Profiles list, so the label names it; anything else is
   // simply "Back").
@@ -201,7 +228,13 @@
            stands instead). A placed view replaces the tabs' panels. -->
       <SurfaceView surface="profile-view" context={profileContext} {nav}>
         {#snippet fallback()}
-          <ComponentFrame component={ProfileView} props={{ tab, onTab: setTab, scope, onScope: setScope }} context={profileContext} {nav} />
+          {#each PROFILE_TABS as t (t.key)}
+            {#if t.key === tab || seen[t.key]}
+              <div class="prof-premount" data-tab={t.key} class:warm-hidden={t.key !== tab} style:display={t.key === tab ? 'contents' : null}>
+                <ComponentFrame component={ProfileView} props={{ tab: t.key, onTab: setTab, scope, onScope: setScope }} context={profileContext} {nav} />
+              </div>
+            {/if}
+          {/each}
         {/snippet}
       </SurfaceView>
     </div>

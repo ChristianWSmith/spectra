@@ -16,7 +16,7 @@
   // Props: `context` (the match), `nav` (the navigation the panels use), and
   // the active tab with its select, `tab` and `ontab`, which only the URL can
   // supply (see the note at `tab` below).
-  import { onMount } from 'svelte';
+  import { onMount, untrack } from 'svelte';
   import { matchPath, matchTab, loadLoopSecs, S, MATCH_TABS, matchTabSlug, LOOP_SECS_DEFAULT, seed, remember, matchKey, SubTabs } from 'spectra/helpers';
 
   let {
@@ -34,14 +34,15 @@
     // The sub-tab the URL names for the active tab (#/match/:id/<tab>/<sub>), '' when
     // the URL names none. A sub-tab the user picks is written back into the hash (replaceState).
     sub = '',
-    // A warm mount (lib/warm.js): every tab mounts at once, its inactive panes laid out hidden at the real
-    // width, so each panel loads and measures before the user opens its tab.
+    // A warm mount (lib/warm.js) takes the same staggered pre-mount as any other mount.
     warm = false,
   } = $props();
 
   // The tab bar is the canonical list from the route table, so a deep
   // link can never point at a tab that does not exist.
   const TABS = MATCH_TABS;
+  // The step between two pre-mounted tabs: the warm pass's step (lib/warm.js WARM_STEP_MS).
+  const PREMOUNT_STEP_MS = 150;
 
   const matchId = $derived(context ? context.matchId : null);
   // The origin path the drill-downs return to (?back=…): the replay, the round
@@ -133,16 +134,33 @@
     writeSubHash(id);
   }
 
-  // A pane is laid out (display: contents) only while its tab is active.
-  const paneDisplay = (t) => (t === tab ? 'contents' : 'none');
-  // Tabs that have been shown at least once stay mounted (see the panes below).
+  // A pane is laid out (display: contents) only while its tab is active. An
+  // inactive pane is hidden with the warm-hidden class instead of display: none,
+  // so it keeps its width and its charts measure at the real size (see the panes below).
+  const paneDisplay = (t) => (t === tab ? 'contents' : null);
+  // Tabs that have been mounted stay mounted (see the panes below).
   let seen = $state({});
-  // A warm mount has every tab seen from the start.
-  $effect(() => {
-    if (warm) seen = Object.fromEntries(MATCH_TABS.map((t) => [t, true]));
-  });
   $effect(() => {
     if (!seen[tab]) seen = { ...seen, [tab]: true };
+  });
+  // Pre-mount (owner request): the non-overview tabs mount hidden after the
+  // overview, one per PREMOUNT_STEP_MS, so each tab's reads run before the user
+  // clicks it. The active tab mounts at once (above). A new match restarts the
+  // stagger for the tabs not yet mounted; a mounted tab is never mounted twice;
+  // unmount (or the match change) clears the pending timer.
+  $effect(() => {
+    void matchId;
+    const queue = untrack(() => MATCH_TABS.filter((t) => t !== TAB.overview && t !== tab && !seen[t]));
+    let i = 0;
+    let timer = 0;
+    const step = () => {
+      const t = queue[i++];
+      if (t === undefined) return;
+      if (!seen[t]) seen = { ...seen, [t]: true };
+      timer = setTimeout(step, PREMOUNT_STEP_MS);
+    };
+    timer = setTimeout(step, PREMOUNT_STEP_MS);
+    return () => clearTimeout(timer);
   });
   // The active tab mounts at once; the others mount on their first showing.
   const isShown = (t) => t === tab || !!seen[t];
@@ -169,8 +187,9 @@
 {#if isShown(TAB.overview)}
   <div
     class="tab-pane"
-    class:warm-hidden={warm && tab !== TAB.overview}
-    style:display={warm && tab !== TAB.overview ? null : paneDisplay(TAB.overview)}
+    data-tab={TAB.overview}
+    class:warm-hidden={tab !== TAB.overview}
+    style:display={paneDisplay(TAB.overview)}
   >
     <spectra.Child name="match-overview" props={panelProps} />
   </div>
@@ -178,8 +197,9 @@
 {#if isShown(TAB.scoreboard)}
   <div
     class="tab-pane"
-    class:warm-hidden={warm && tab !== TAB.scoreboard}
-    style:display={warm && tab !== TAB.scoreboard ? null : paneDisplay(TAB.scoreboard)}
+    data-tab={TAB.scoreboard}
+    class:warm-hidden={tab !== TAB.scoreboard}
+    style:display={paneDisplay(TAB.scoreboard)}
   >
     <spectra.Child name="match-scoreboard" props={panelProps} />
   </div>
@@ -187,8 +207,9 @@
 {#if isShown(TAB.rounds)}
   <div
     class="tab-pane"
-    class:warm-hidden={warm && tab !== TAB.rounds}
-    style:display={warm && tab !== TAB.rounds ? null : paneDisplay(TAB.rounds)}
+    data-tab={TAB.rounds}
+    class:warm-hidden={tab !== TAB.rounds}
+    style:display={paneDisplay(TAB.rounds)}
   >
     <SubTabs label={TAB.rounds} items={SUBS[TAB.rounds]} selected={subOf(TAB.rounds)} onselect={pickSub} />
     {#if subOf(TAB.rounds) === 'rounds'}
@@ -201,8 +222,9 @@
 {#if isShown(TAB.economy)}
   <div
     class="tab-pane"
-    class:warm-hidden={warm && tab !== TAB.economy}
-    style:display={warm && tab !== TAB.economy ? null : paneDisplay(TAB.economy)}
+    data-tab={TAB.economy}
+    class:warm-hidden={tab !== TAB.economy}
+    style:display={paneDisplay(TAB.economy)}
   >
     <SubTabs label={TAB.economy} items={SUBS[TAB.economy]} selected={subOf(TAB.economy)} onselect={pickSub} />
     <spectra.Child name="match-economy" props={{ ...panelProps, sub: subOf(TAB.economy) }} />
@@ -211,8 +233,9 @@
 {#if isShown(TAB.combat)}
   <div
     class="tab-pane"
-    class:warm-hidden={warm && tab !== TAB.combat}
-    style:display={warm && tab !== TAB.combat ? null : paneDisplay(TAB.combat)}
+    data-tab={TAB.combat}
+    class:warm-hidden={tab !== TAB.combat}
+    style:display={paneDisplay(TAB.combat)}
   >
     <div class="view comb-view tab-root">
       <SubTabs label={TAB.combat} items={SUBS[TAB.combat]} selected={subOf(TAB.combat)} onselect={pickSub} />
@@ -233,8 +256,9 @@
 {#if isShown(TAB.utility)}
   <div
     class="tab-pane"
-    class:warm-hidden={warm && tab !== TAB.utility}
-    style:display={warm && tab !== TAB.utility ? null : paneDisplay(TAB.utility)}
+    data-tab={TAB.utility}
+    class:warm-hidden={tab !== TAB.utility}
+    style:display={paneDisplay(TAB.utility)}
   >
     <SubTabs label={TAB.utility} items={SUBS[TAB.utility]} selected={subOf(TAB.utility)} onselect={pickSub} />
     <spectra.Child name="match-utility" props={{ ...utilityProps, sub: subOf(TAB.utility) }} />
@@ -243,8 +267,9 @@
 {#if isShown(TAB.aim)}
   <div
     class="tab-pane"
-    class:warm-hidden={warm && tab !== TAB.aim}
-    style:display={warm && tab !== TAB.aim ? null : paneDisplay(TAB.aim)}
+    data-tab={TAB.aim}
+    class:warm-hidden={tab !== TAB.aim}
+    style:display={paneDisplay(TAB.aim)}
   >
     <SubTabs label={TAB.aim} items={SUBS[TAB.aim]} selected={subOf(TAB.aim)} onselect={pickSub} />
     <spectra.Child name="match-aim" props={{ ...panelProps, sub: subOf(TAB.aim) }} />
@@ -253,8 +278,9 @@
 {#if isShown(TAB.positioning)}
   <div
     class="tab-pane"
-    class:warm-hidden={warm && tab !== TAB.positioning}
-    style:display={warm && tab !== TAB.positioning ? null : paneDisplay(TAB.positioning)}
+    data-tab={TAB.positioning}
+    class:warm-hidden={tab !== TAB.positioning}
+    style:display={paneDisplay(TAB.positioning)}
   >
     <div class="view comb-view tab-root">
       <div class="comb-sec heatmaps-sub">
@@ -266,8 +292,9 @@
 {#if isShown(TAB.reports)}
   <div
     class="tab-pane"
-    class:warm-hidden={warm && tab !== TAB.reports}
-    style:display={warm && tab !== TAB.reports ? null : paneDisplay(TAB.reports)}
+    data-tab={TAB.reports}
+    class:warm-hidden={tab !== TAB.reports}
+    style:display={paneDisplay(TAB.reports)}
   >
     <spectra.Child name="match-reports" props={{ embedded: true }} />
   </div>

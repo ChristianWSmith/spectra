@@ -200,7 +200,7 @@ const mountTabs = async ({ context, props = {} }) => {
 const text = (el) => (el ? el.textContent.replace(/\s+/g, ' ').trim() : '');
 const tabTexts = (root) => [...root.querySelectorAll('nav.tabs button.tab')].map((b) => text(b));
 // The table rows of the tab, not the team pair blocks' (table.team-pair-table on the Rounds tab).
-const rowsOf = (root) => [...root.querySelectorAll('table:not(.team-pair-table) tbody tr')];
+const rowsOf = (root) => [...root.querySelectorAll('.tab-pane:not(.warm-hidden) table:not(.team-pair-table) tbody tr')];
 const M7 = { matchId: 7, steamId: null, round: null };
 
 // The view state is process-scoped: each section starts from a clean registry.
@@ -225,7 +225,7 @@ check('the active tab is Rounds', text(root.querySelector('nav.tabs button.tab.a
 // already shows the same information, so no tab draws the strip. The Rounds pane opens on its
 // sub-tabs, with no strip above them.
 root = await mountTabs({ context: M7, props: { tab: 'Rounds' } });
-const roundsPaneEl = root.querySelector('.tab-pane:not([style*="none"])');
+const roundsPaneEl = root.querySelector('.tab-pane:not(.warm-hidden)');
 check('the Rounds pane draws no round strip; its first item is the Rounds | Round grid sub-tabs',
   root.querySelectorAll('.round-strip').length === 0 && !!roundsPaneEl && roundsPaneEl.firstElementChild?.matches('.subtabs, [role="tablist"], .sub-tabs, nav') === true,
   `${root.querySelectorAll('.round-strip').length} strip / first=${roundsPaneEl?.firstElementChild?.className}`);
@@ -233,7 +233,7 @@ check('the Rounds pane draws no round strip; its first item is the Rounds | Roun
 // --- (e) the Heatmaps content renders inside the Positioning tab -----------------------------
 console.log('E. the Positioning tab shows the Heatmaps panel alone (CR-071: no sub-tabs, no zone table)');
 root = await mountTabs({ context: M7, props: { tab: 'Positioning' } });
-const posPane = root.querySelector('.tab-pane:not([style*="none"])');
+const posPane = root.querySelector('.tab-pane:not(.warm-hidden)');
 check('the Positioning tab is the active pane, with no sub-tabs', !!posPane && posPane.querySelectorAll('[role="tab"]').length === 0);
 check('the zone table (.positioning-view) is gone', !root.querySelector('.positioning-view'));
 const heatSub = root.querySelector('.heatmaps-sub');
@@ -249,53 +249,53 @@ check('the Heatmaps card is mounted once, and only in the Positioning tab', root
 // --- (f) the Utility sub-tabs: summary, charts, log (the damage and blind charts share one sub-tab); summary is the default ---
 console.log('F. the Utility sub-tabs run summary, charts, log, and the summary sub-tab is the default');
 root = await mountTabs({ context: M7, props: { tab: 'Utility' } });
-const utilSubs = [...root.querySelectorAll('.tab-pane:not([style*="none"]) [role="tab"]')].map((b) => text(b));
+const utilSubs = [...root.querySelectorAll('.tab-pane:not(.warm-hidden) [role="tab"]')].map((b) => text(b));
 check('the Utility sub-tabs are in the order summary, charts, log',
   JSON.stringify(utilSubs) === JSON.stringify([S.utility.panelSummary, S.utility.panelCharts, S.utility.panelLog]),
   JSON.stringify(utilSubs));
-const utilSel = [...root.querySelectorAll('.tab-pane:not([style*="none"]) [role="tab"][aria-selected="true"]')].map((b) => text(b));
+const utilSel = [...root.querySelectorAll('.tab-pane:not(.warm-hidden) [role="tab"][aria-selected="true"]')].map((b) => text(b));
 check('the Utility tab lands on the summary sub-tab',
   JSON.stringify(utilSel) === JSON.stringify([S.utility.panelSummary]), JSON.stringify(utilSel));
 // The Charts sub-tab (owner ruling R-F) holds the damage and blind charts and the round strip, and no throw log.
-const chartsTab = [...root.querySelectorAll('.tab-pane:not([style*="none"]) [role="tab"]')].find((b) => text(b) === S.utility.panelCharts);
+const chartsTab = [...root.querySelectorAll('.tab-pane:not(.warm-hidden) [role="tab"]')].find((b) => text(b) === S.utility.panelCharts);
 chartsTab?.click();
 await new Promise((r) => setTimeout(r, 60));
-const chartsSel = [...root.querySelectorAll('.tab-pane:not([style*="none"]) [role="tab"][aria-selected="true"]')].map((b) => text(b));
+const chartsSel = [...root.querySelectorAll('.tab-pane:not(.warm-hidden) [role="tab"][aria-selected="true"]')].map((b) => text(b));
 check('the Charts sub-tab is selected, and the throw log is not mounted under it',
-  JSON.stringify(chartsSel) === JSON.stringify([S.utility.panelCharts]) && !root.querySelector('.tab-pane:not([style*="none"]) .util-throwlog'),
+  JSON.stringify(chartsSel) === JSON.stringify([S.utility.panelCharts]) && !root.querySelector('.tab-pane:not(.warm-hidden) .util-throwlog'),
   JSON.stringify(chartsSel));
 
 // --- (g) the Economy sub-tabs: overview (the curve and the overview cards), rounds; overview is the default ---
 console.log('G. the Economy sub-tabs run overview, rounds, and the overview sub-tab is the default');
 root = await mountTabs({ context: M7, props: { tab: 'Economy' } });
-const econSubs = [...root.querySelectorAll('.tab-pane:not([style*="none"]) [role="tab"]')].map((b) => text(b));
+const econSubs = [...root.querySelectorAll('.tab-pane:not(.warm-hidden) [role="tab"]')].map((b) => text(b));
 check('the Economy sub-tabs are in the order Economy overview, Economy rounds',
   JSON.stringify(econSubs) === JSON.stringify([S.economy.panelOverview, S.economy.panelRounds]),
   JSON.stringify(econSubs));
-const econSel = [...root.querySelectorAll('.tab-pane:not([style*="none"]) [role="tab"][aria-selected="true"]')].map((b) => text(b));
+const econSel = [...root.querySelectorAll('.tab-pane:not(.warm-hidden) [role="tab"][aria-selected="true"]')].map((b) => text(b));
 check('the Economy tab lands on the Economy overview sub-tab',
   JSON.stringify(econSel) === JSON.stringify([S.economy.panelOverview]), JSON.stringify(econSel));
 
 // --- (h) the Aim sub-tabs: Encounters (the player table, the default) and Weapons (the per-weapon table) (CR-090) ---
 console.log('H. the Aim sub-tabs run encounters and weapons, and encounters is the default');
 root = await mountTabs({ context: M7, props: { tab: 'Aim' } });
-const aimSubs = [...root.querySelectorAll('.tab-pane:not([style*="none"]) [role="tab"]')].map((b) => text(b));
+const aimSubs = [...root.querySelectorAll('.tab-pane:not(.warm-hidden) [role="tab"]')].map((b) => text(b));
 check('the Aim sub-tabs are in the order Encounters, Weapons',
   JSON.stringify(aimSubs) === JSON.stringify([S.match.aimSubEncounters, S.match.aimSubWeapons]), JSON.stringify(aimSubs));
 check('the Aim tab lands on Encounters: the player aim table, and no per-weapon table',
-  !!root.querySelector('.tab-pane:not([style*="none"]) table.aim-table') && !root.querySelector('table.aim-weapon-table'));
-const aimWeaponsTab = [...root.querySelectorAll('.tab-pane:not([style*="none"]) [role="tab"]')].find((b) => text(b) === S.match.aimSubWeapons);
+  !!root.querySelector('.tab-pane:not(.warm-hidden) table.aim-table') && !root.querySelector('table.aim-weapon-table'));
+const aimWeaponsTab = [...root.querySelectorAll('.tab-pane:not(.warm-hidden) [role="tab"]')].find((b) => text(b) === S.match.aimSubWeapons);
 aimWeaponsTab?.click();
 await new Promise((r) => setTimeout(r, 60));
 // The harness has no metric catalog, so the Weapons pane's data is not read here: its sub-tab is selected and the Encounters table is gone.
-const aimSel = [...root.querySelectorAll('.tab-pane:not([style*="none"]) [role="tab"][aria-selected="true"]')].map((b) => text(b));
+const aimSel = [...root.querySelectorAll('.tab-pane:not(.warm-hidden) [role="tab"][aria-selected="true"]')].map((b) => text(b));
 check('the Weapons sub-tab is selected in the same pane, and the Encounters table is gone',
   JSON.stringify(aimSel) === JSON.stringify([S.match.aimSubWeapons]) && !root.querySelector('table.aim-table'), JSON.stringify(aimSel));
 
 // --- (i) the sub-tab rides the URL: a pick writes the hash, and a URL sub-tab selects its sub-tab ---
 console.log('I. a sub-tab pick writes the hash (replaceState), and a URL sub-tab (aim/weapons) selects its sub-tab');
-const selectedSubs = (r) => [...r.querySelectorAll('.tab-pane:not([style*="none"]) [role="tab"][aria-selected="true"]')].map((b) => text(b));
-const subTabNamed = (r, label) => [...r.querySelectorAll('.tab-pane:not([style*="none"]) [role="tab"]')].find((b) => text(b) === label);
+const selectedSubs = (r) => [...r.querySelectorAll('.tab-pane:not(.warm-hidden) [role="tab"][aria-selected="true"]')].map((b) => text(b));
+const subTabNamed = (r, label) => [...r.querySelectorAll('.tab-pane:not(.warm-hidden) [role="tab"]')].find((b) => text(b) === label);
 window.history.replaceState(null, '', '#/match/7/aim');
 root = await mountTabs({ context: M7, props: { tab: 'Aim' } });
 subTabNamed(root, S.match.aimSubWeapons)?.click();
@@ -318,6 +318,61 @@ root = await mountTabs({ context: M7, props: { tab: 'Aim', sub: 'nope' } });
 check('an unknown URL sub-tab falls back to Encounters',
   JSON.stringify(selectedSubs(root)) === JSON.stringify([S.match.aimSubEncounters]), JSON.stringify(selectedSubs(root)));
 window.history.replaceState(null, '', '#/library');
+
+// --- (j) the pre-mount: the other tabs mount hidden, one per step, after the overview ---
+console.log('J. the other tabs pre-mount hidden, one per step after the overview; unmount stops the stagger');
+window.history.replaceState(null, '', '#/library');
+let readCalls = 0;
+const countingReads = { ...reads, componentQuery: (...a) => { readCalls++; return reads.componentQuery(...a); } };
+const mountCounting = () => {
+  unmountAll();
+  navCalls = [];
+  target = document.createElement('div');
+  document.body.appendChild(target);
+  instance = mount(Harness, { target, props: { context: M7, props: {}, reads: countingReads, nav: (h) => navCalls.push(h) } });
+  return target;
+};
+const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+{
+  mountCounting();
+  const firstSeen = new Map();
+  const t0 = Date.now();
+  for (let i = 0; i < 130; i++) {
+    await pause(15);
+    for (const pane of target.querySelectorAll('.tab-pane[data-tab]')) {
+      if (!firstSeen.has(pane.dataset.tab)) firstSeen.set(pane.dataset.tab, Date.now() - t0);
+    }
+  }
+  const order = [...firstSeen.entries()].sort((a, b) => a[1] - b[1]);
+  check('the overview mounts first, and then every other Match tab, in route order',
+    JSON.stringify(order.map((e) => e[0])) === JSON.stringify([...router.MATCH_TABS]),
+    JSON.stringify(order.map((e) => e[0])));
+  const gaps = order.slice(1).map((e, k) => e[1] - order[k][1]);
+  check('each tab appears after the previous one, one per step (every gap is at least 100 ms)',
+    gaps.length === 8 && gaps.every((g) => g >= 100), JSON.stringify(gaps));
+  const panes = [...target.querySelectorAll('.tab-pane[data-tab]')];
+  const hidden = panes.filter((p) => p.dataset.tab !== 'Overview');
+  check('the non-overview tab panels are present in the DOM and hidden with warm-hidden, not display: none',
+    hidden.length === 8 && hidden.every((p) => p.classList.contains('warm-hidden') && p.style.display !== 'none'),
+    hidden.map((p) => p.dataset.tab + ':' + p.className).join(' | '));
+  check('no hidden panel sits inside a display: none ancestor (its charts keep their width)',
+    hidden.every((p) => !p.closest('[style*="display: none"]')));
+  const overviewPane = target.querySelector('.tab-pane[data-tab="Overview"]');
+  check('the active tab (Overview) is visible, and it is the only visible pane',
+    !!overviewPane && !overviewPane.classList.contains('warm-hidden') && panes.filter((p) => !p.classList.contains('warm-hidden')).length === 1);
+  check('the pre-mount reads the data (the reads ran)', readCalls > 0, String(readCalls));
+}
+// The stagger stops on unmount: a view unmounted mid-stagger mounts nothing more.
+{
+  mountCounting();
+  await pause(330);
+  const mountedAtUnmount = target.querySelectorAll('.tab-pane[data-tab]').length;
+  unmountAll();
+  const readsAtUnmount = readCalls;
+  await pause(600);
+  check('an unmount mid-stagger stops the timers: no tab mounts and no read runs after it',
+    mountedAtUnmount < 9 && readCalls === readsAtUnmount, `mounted ${mountedAtUnmount} at unmount, reads ${readsAtUnmount} -> ${readCalls}`);
+}
 
 unmountAll();
 console.log(failures === 0 && escaped.length === 0 ? 'ALL PASS' : `FAILURES: ${failures}, escaped: ${escaped.length}`);

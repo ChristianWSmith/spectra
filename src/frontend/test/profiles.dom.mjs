@@ -260,7 +260,7 @@ function bundleSvelte(absPath, outName = null) {
 bundleSvelte(resolve('src/lib/views/Profiles.svelte'), 'profiles-bundle.js');
 bundleSvelte(resolve('src/lib/views/PlayerProfile.svelte'), 'playerprofile-bundle.js');
 
-const { mount } = await import('svelte');
+const { mount, unmount } = await import('svelte');
 const profilesMod = await import(pathToFileURL(join(dir, 'profiles-bundle.js')).href);
 const profileMod = await import(pathToFileURL(join(dir, 'playerprofile-bundle.js')).href);
 
@@ -1594,7 +1594,8 @@ console.log('N. the split tables render fresh numbers beside dashes for behind/p
     await sleep(140);
     const labelsOf = (sel) => [...host.querySelectorAll(sel)].map((b) => b.textContent.trim());
     const top = labelsOf('div.tabs [role="tab"]');
-    const subs = labelsOf('.subtabs [role="tab"]');
+    // The visible tab's sub-tabs: the other tabs are pre-mounted hidden (warm-hidden), not gone.
+    const subs = [...host.querySelectorAll('.subtabs [role="tab"]')].filter((b) => !b.closest('.warm-hidden')).map((b) => b.textContent.trim());
     document.body.removeChild(host);
     return { top, subs };
   };
@@ -1640,6 +1641,60 @@ console.log('N. the split tables render fresh numbers beside dashes for behind/p
   document.body.removeChild(posHost);
 
   check('Z: no runtime errors', errors.length === 0, errors.map((e) => e.message).join(' | '));
+}
+
+// --- L. the pre-mount: the other profile tabs mount hidden, one per step, after the overview ---
+console.log('L. PlayerProfile: the other tabs pre-mount hidden, one per step after the overview; unmount stops the stagger');
+{
+  const LID = '76561198000000001';
+  const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+  const PROFILE_KEYS = ['overview', 'aim', 'utility', 'positioning', 'combat', 'economy', 'playstyle', 'matches', 'reports'];
+  stubPlayerMetrics();
+  invalidate();
+  const host = document.createElement('div');
+  document.body.appendChild(host);
+  const t0 = Date.now();
+  const firstSeen = new Map();
+  const inst = mount(profileMod.default, { target: host, props: { steamId: LID, nav: () => {} } });
+  for (let i = 0; i < 130; i++) {
+    await pause(15);
+    for (const p of host.querySelectorAll('.prof-premount[data-tab]')) {
+      if (!firstSeen.has(p.dataset.tab)) firstSeen.set(p.dataset.tab, Date.now() - t0);
+    }
+  }
+  const order = [...firstSeen.entries()].sort((a, b) => a[1] - b[1]);
+  check('the overview mounts first, then every other profile tab in strip order',
+    JSON.stringify(order.map((e) => e[0])) === JSON.stringify(PROFILE_KEYS), JSON.stringify(order.map((e) => e[0])));
+  // The gaps between the pre-mounted tabs (the overview's own time is a poll tick, not a step).
+  const gaps = order.slice(2).map((e, k) => e[1] - order[k + 1][1]);
+  check('each profile tab appears after the previous one, one per step (every gap between the pre-mounted tabs is at least 100 ms)',
+    gaps.length === 7 && gaps.every((g) => g >= 100) && order[1][1] > order[0][1], JSON.stringify(gaps));
+  const panes = [...host.querySelectorAll('.prof-premount[data-tab]')];
+  const hidden = panes.filter((p) => p.dataset.tab !== 'overview');
+  check('the non-overview profile panels are present, hidden with warm-hidden, not display: none',
+    hidden.length === 8 && hidden.every((p) => p.classList.contains('warm-hidden') && p.style.display !== 'none'),
+    hidden.map((p) => p.dataset.tab + ':' + p.className).join(' | '));
+  check('no hidden profile panel sits inside a display: none ancestor',
+    hidden.every((p) => !p.closest('[style*="display: none"]')));
+  check('the active profile tab (overview) is the only visible panel',
+    panes.filter((p) => !p.classList.contains('warm-hidden')).map((p) => p.dataset.tab).join() === 'overview');
+  unmount(inst);
+  host.remove();
+
+  // The stagger stops on unmount: a profile unmounted mid-stagger reads nothing more.
+  invalidate();
+  const host2 = document.createElement('div');
+  document.body.appendChild(host2);
+  const inst2 = mount(profileMod.default, { target: host2, props: { steamId: LID, nav: () => {} } });
+  await pause(330);
+  const mountedAt = host2.querySelectorAll('.prof-premount[data-tab]').length;
+  unmount(inst2);
+  host2.remove();
+  const callsAtUnmount = bindings.calls.length;
+  await pause(600);
+  check('an unmount mid-stagger stops the timers: no tab mounts and no read runs after it',
+    mountedAt < 9 && callsAtUnmount > 0 && bindings.calls.length === callsAtUnmount,
+    `mounted ${mountedAt} at unmount, binding calls ${callsAtUnmount} -> ${bindings.calls.length}`);
 }
 
 console.log(failures ? `\n${failures} FAILURE(S)` : '\nALL PASS');
