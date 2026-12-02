@@ -28,7 +28,7 @@ func lazyMatch(t *testing.T, st *store.Store) int64 {
 // returns its single scalar as text.
 func lazyCount(t *testing.T, st *store.Store, q string, args ...any) string {
 	t.Helper()
-	res, err := st.QueryWrite(context.Background(), q, args, 10)
+	res, err := st.RunReadOnly(q, args, 10, 0)
 	if err != nil {
 		t.Fatalf("query %q: %v", q, err)
 	}

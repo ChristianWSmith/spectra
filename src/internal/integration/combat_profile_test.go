@@ -9,8 +9,8 @@ package integration_test
 import (
 	"bytes"
 	"context"
-	"encoding/json"
 	"io"
+	"math"
 	"os"
 	"testing"
 
@@ -79,7 +79,7 @@ func TestGoldenCombatProfileSurfaces(t *testing.T) {
 	if err != nil {
 		t.Fatalf("open store: %v", err)
 	}
-	defer func() { _ = st.CloseRO(); _ = st.Close() }()
+	defer func() { _ = st.Close() }()
 	id, err := st.CreateMatchRow("golden-cp", "sha-golden-cp", 0)
 	if err != nil {
 		t.Fatalf("CreateMatchRow: %v", err)
@@ -258,21 +258,10 @@ func TestGoldenCombatProfileSurfaces(t *testing.T) {
 	// roster fetched above).
 	anyWeaponHS := 0
 	for _, p := range board {
-		rows, err := st.GetPlayerWeaponJSONs(p.SteamID)
-		if err != nil {
-			t.Fatalf("GetPlayerWeaponJSONs(%s): %v", p.SteamID, err)
-		}
 		sum := 0
-		for _, r := range rows {
-			if r.HeadshotsByWeapon == "" {
-				continue
-			}
-			var m map[string]int
-			if err := json.Unmarshal([]byte(r.HeadshotsByWeapon), &m); err != nil {
-				t.Fatalf("player %s: headshots JSON %q: %v", p.Name, r.HeadshotsByWeapon, err)
-			}
-			for _, n := range m {
-				sum += n
+		for _, r := range storedWeaponRows(t, st, "career_weapon_headshots") {
+			if r.Group == p.SteamID && !math.IsNaN(r.Value) {
+				sum += int(r.Value)
 			}
 		}
 		anyWeaponHS += sum

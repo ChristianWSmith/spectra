@@ -73,8 +73,7 @@ func coverageOf(t *testing.T, s *Store, metricID int64, liveRule int) MetricCove
 // crash-matrix "present but invisible" probe needs the raw count).
 func storedCount(t *testing.T, s *Store, metricID int64) int {
 	t.Helper()
-	res, err := s.QueryWrite(t.Context(),
-		`SELECT COUNT(*) FROM metric_values WHERE metric_id = ?`, []any{metricID}, 1)
+	res, err := s.RunReadOnly(`SELECT COUNT(*) FROM metric_values WHERE metric_id = ?`, []any{metricID}, 1, 0)
 	if err != nil {
 		t.Fatalf("count: %v", err)
 	}
@@ -91,7 +90,6 @@ func storedCount(t *testing.T, s *Store, metricID int64) int {
 // no-data instead of permanent behindness.
 func TestMetricCoverageBehindPredicate(t *testing.T) {
 	s, _ := openFileStore(t)
-	t.Cleanup(func() { _ = s.CloseRO() })
 	cfg, err := s.GetConfig()
 	if err != nil {
 		t.Fatalf("GetConfig: %v", err)
@@ -193,7 +191,6 @@ func TestMetricCoverageBehindPredicate(t *testing.T) {
 // (the next sweep) completes it — strict fresh-or-nothing at rest.
 func TestInsertMetricValuesRollsBackAtomically(t *testing.T) {
 	s, _ := openFileStore(t)
-	t.Cleanup(func() { _ = s.CloseRO() })
 	matchID := seedReadyMatch(t, s, "crash-1")
 	m := seedValueMetric(t, s, "crash_metric", "match")
 
@@ -223,9 +220,7 @@ func TestInsertMetricValuesRollsBackAtomically(t *testing.T) {
 	if n := storedCount(t, s, m.ID); n != 2 {
 		t.Errorf("rows after failed insert = %d, want 2 (the whole tx rolled back — no half-written batch)", n)
 	}
-	res, err := s.QueryWrite(t.Context(),
-		`SELECT subject_key, value FROM metric_values WHERE metric_id = ? ORDER BY subject_key`,
-		[]any{m.ID}, 10)
+	res, err := s.RunReadOnly(`SELECT subject_key, value FROM metric_values WHERE metric_id = ? ORDER BY subject_key`, []any{m.ID}, 10, 0)
 	if err != nil {
 		t.Fatalf("read back: %v", err)
 	}
@@ -259,7 +254,6 @@ func TestInsertMetricValuesRollsBackAtomically(t *testing.T) {
 // this pins the walk itself.
 func TestBumpMetricAndDependentsCascade(t *testing.T) {
 	s, _ := openFileStore(t)
-	t.Cleanup(func() { _ = s.CloseRO() })
 
 	up := seedValueMetric(t, s, "bump_up", "match")
 	mid := seedValueMetric(t, s, "bump_mid", "match")

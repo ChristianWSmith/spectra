@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -123,12 +124,11 @@ func TestHasParameters(t *testing.T) {
 	}
 }
 
-// openROFileStore is openFileStore plus read-only handle cleanup (the
-// side table outlives Close otherwise; matters on Windows temp removal).
+// openROFileStore is openFileStore: Store.Close (its cleanup) releases
+// the read-only handles too.
 func openROFileStore(t *testing.T) *Store {
 	t.Helper()
 	s, _ := openFileStore(t)
-	t.Cleanup(func() { _ = s.CloseRO() })
 	return s
 }
 
@@ -771,4 +771,38 @@ func contains(ss []string, want string) bool {
 		}
 	}
 	return false
+}
+
+// TestStoreCloseReleasesReadOnlyHandles: the console's and the metric
+// path's read-only handles are both opened by live reads and both closed
+// by Store.Close — none outlives the store.
+func TestStoreCloseReleasesReadOnlyHandles(t *testing.T) {
+	s, _ := openFileStore(t)
+	if _, err := s.RunReadOnly(`SELECT 1`, nil, 1, 0); err != nil {
+		t.Fatalf("RunReadOnly: %v", err)
+	}
+	if _, err := s.QueryMetric(t.Context(), `SELECT 1`, nil); err != nil {
+		t.Fatalf("QueryMetric: %v", err)
+	}
+	var handles []*sql.DB
+	for _, side := range []*sync.Map{&roHandles, &metricROHandles} {
+		h, ok := side.Load(s)
+		if !ok {
+			t.Fatal("a live read opened no read-only handle")
+		}
+		handles = append(handles, h.(*sql.DB))
+	}
+	if err := s.Close(); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+	for _, side := range []*sync.Map{&roHandles, &metricROHandles} {
+		if _, ok := side.Load(s); ok {
+			t.Error("Close left a read-only handle registered")
+		}
+	}
+	for i, h := range handles {
+		if err := h.Ping(); err == nil {
+			t.Errorf("read-only handle %d still open after Close", i)
+		}
+	}
 }

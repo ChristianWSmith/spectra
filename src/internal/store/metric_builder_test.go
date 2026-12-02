@@ -66,7 +66,6 @@ func sortedKeys(rows []refRow) []refRow {
 // value, the behind mark the statement sees.
 func TestMetricReferenceReadEqualsMatchRead(t *testing.T) {
 	s, _ := openFileStore(t)
-	t.Cleanup(func() { _ = s.CloseRO() })
 	cfg, err := s.GetConfig()
 	if err != nil {
 		t.Fatalf("GetConfig: %v", err)
@@ -131,7 +130,6 @@ func TestMetricReferenceReadEqualsMatchRead(t *testing.T) {
 // career read's, and are not part of this comparison.
 func TestMetricReferenceReadEqualsPlayerRead(t *testing.T) {
 	s, _ := openFileStore(t)
-	t.Cleanup(func() { _ = s.CloseRO() })
 	cfg, err := s.GetConfig()
 	if err != nil {
 		t.Fatalf("GetConfig: %v", err)

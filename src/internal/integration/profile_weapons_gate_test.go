@@ -2,10 +2,9 @@ package integration_test
 
 // M7 gate — the Weapons table's migration to partition='weapon' metric
 // seeds (plan §7 M7), run through the gate BEFORE the third column
-// shipped: the JSON-fold numbers (player_stats.kills_by_weapon summed
-// per weapon, headshots rebuilt from kill events —
-// store.GetPlayerWeaponJSONs, summed per weapon) must equal
-// the SHIPPED seed expressions' partitioned metric values EXACTLY
+// shipped: the career weapon_* stored rows the profile reads (kills and
+// headshots per weapon) must equal the SHIPPED seed expressions'
+// partitioned metric values EXACTLY
 // (owner ruling 2026-11-17: "if the numbers diverge, fix the metric
 // until they match — we don't do exceptions").
 //
@@ -44,7 +43,6 @@ package integration_test
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"math"
 	"path/filepath"
@@ -61,36 +59,28 @@ import (
 // weaponFoldRow is one player's fold-side totals for one weapon.
 type weaponFoldRow struct{ kills, headshots int }
 
-// weaponFold runs the RETIRED fold's math verbatim (the reference
-// oracle): sum the per-match JSON pairs, weapon by weapon — the
-// retired profile fold's arithmetic without a top-N truncation (the gate
-// compares the WHOLE distribution). No damage side: the fold's damage
+// weaponFold reads one player's per-weapon totals from the weapon_*
+// stored rows the profile reads (career_weapon_kills and
+// career_weapon_headshots, match 0), weapon by weapon — the WHOLE
+// distribution, no top-N truncation. No damage side: the fold's damage
 // reference died with player_stats.damage_by_weapon (2026-11-18 owner
 // ruling — see the header's damage-leg note).
 func weaponFold(t *testing.T, st *store.Store, steamID string) map[string]weaponFoldRow {
 	t.Helper()
-	rows, err := st.GetPlayerWeaponJSONs(steamID)
-	if err != nil {
-		t.Fatalf("GetPlayerWeaponJSONs(%s): %v", steamID, err)
-	}
 	out := map[string]weaponFoldRow{}
-	add := func(raw string, pick func(*weaponFoldRow) *int) {
-		if raw == "" {
-			return
+	for _, name := range []string{"career_weapon_kills", "career_weapon_headshots"} {
+		for _, r := range storedWeaponRows(t, st, name) {
+			if r.Group != steamID || math.IsNaN(r.Value) {
+				continue
+			}
+			row := out[r.Dim]
+			if name == "career_weapon_kills" {
+				row.kills += int(r.Value)
+			} else {
+				row.headshots += int(r.Value)
+			}
+			out[r.Dim] = row
 		}
-		var m map[string]int
-		if err := json.Unmarshal([]byte(raw), &m); err != nil {
-			return
-		}
-		for w, n := range m {
-			r := out[w]
-			*pick(&r) += n
-			out[w] = r
-		}
-	}
-	for _, r := range rows {
-		add(r.KillsByWeapon, func(a *weaponFoldRow) *int { return &a.kills })
-		add(r.HeadshotsByWeapon, func(a *weaponFoldRow) *int { return &a.headshots })
 	}
 	return out
 }
@@ -333,7 +323,7 @@ func runWeaponCensus(t *testing.T, st *store.Store, matchID int64) weaponCensus 
 	c.negativeRound = int(res.Rows[0][0].(int64))
 
 	// Teamkills: attacker/victim share a KNOWN freeze-end side — the
-	// exact gate GetPlayerWeaponJSONs' headshot SQL spells.
+	// exact gate the retired weapon JSON fold's headshot SQL spelled.
 	res, err = st.RunReadOnly(`
 		SELECT COUNT(*) FROM events e
 		JOIN round_player_sides ka ON ka.match_id = e.match_id AND ka.round = e.round AND ka.steam_id = e.attacker

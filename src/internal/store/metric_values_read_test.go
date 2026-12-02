@@ -48,7 +48,6 @@ func seedOrderMetric(t *testing.T, s *Store, name, origin string) models.MetricR
 // honesty.
 func TestGetMetricValuesForMatchFreshOrderedAndHonest(t *testing.T) {
 	s, _ := openFileStore(t)
-	t.Cleanup(func() { _ = s.CloseRO() })
 	cfg, err := s.GetConfig()
 	if err != nil {
 		t.Fatalf("GetConfig: %v", err)
@@ -152,7 +151,6 @@ func TestGetMetricValuesForMatchFreshOrderedAndHonest(t *testing.T) {
 // metric filter.
 func TestGetMetricValuesForPlayerGrain(t *testing.T) {
 	s, _ := openFileStore(t)
-	t.Cleanup(func() { _ = s.CloseRO() })
 	cfg, err := s.GetConfig()
 	if err != nil {
 		t.Fatalf("GetConfig: %v", err)
@@ -242,7 +240,6 @@ func TestGetMetricValuesForPlayerGrain(t *testing.T) {
 // construction (design §5).
 func TestGetMetricValuesReadsCarryNoStampKeys(t *testing.T) {
 	s, _ := openFileStore(t)
-	t.Cleanup(func() { _ = s.CloseRO() })
 	cfg, err := s.GetConfig()
 	if err != nil {
 		t.Fatalf("GetConfig: %v", err)
@@ -297,7 +294,6 @@ func TestGetMetricValuesReadsCarryNoStampKeys(t *testing.T) {
 // present-but-unserved like any other stale row.
 func TestMetricValueIdentityKeyRoundTrip(t *testing.T) {
 	s, _ := openFileStore(t)
-	t.Cleanup(func() { _ = s.CloseRO() })
 	cfg, err := s.GetConfig()
 	if err != nil {
 		t.Fatalf("GetConfig: %v", err)

@@ -142,16 +142,6 @@ func (s *Store) DeletePlayerTicks(matchID int64) error {
 	return nil
 }
 
-// PlayerTickCount reports how many player_ticks rows one match holds —
-// the lifecycle probe (reprocess wipe, failure cleanup, deletion).
-func (s *Store) PlayerTickCount(matchID int64) (int, error) {
-	var n int
-	if err := s.db.QueryRow(`SELECT COUNT(*) FROM player_ticks WHERE match_id = ?`, matchID).Scan(&n); err != nil {
-		return 0, fmt.Errorf("counting the match's tick data: %w", err)
-	}
-	return n, nil
-}
-
 // AddTicks buffers one frame's rows (see extract.TickSink) and flushes a
 // full chunk before the buffer would exceed tickChunkRows.
 func (w *TickWriter) AddTicks(tick int32, round int, tickRate float64, players []models.TickSample) error {

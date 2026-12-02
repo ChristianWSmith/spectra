@@ -44,7 +44,7 @@ func newTestImporterN(t *testing.T, parse func(ctx context.Context, r io.Reader,
 // pass through as given) plus the import-pipeline test defaults.
 func newTestImporterWith(t *testing.T, o Options) (*Importer, *store.Store) {
 	t.Helper()
-	st, err := store.Open(":memory:")
+	st, err := store.Open(filepath.Join(t.TempDir(), "importer.db"))
 	if err != nil {
 		t.Fatalf("open store: %v", err)
 	}

@@ -82,14 +82,25 @@ func writeWhileParked(t *testing.T, s *Store, wait time.Duration, exec func(ctx 
 // manyRowsSQL returns more rows than one, so iteration parks mid-statement.
 const manyRowsSQL = `WITH RECURSIVE c(x) AS (VALUES(1) UNION ALL SELECT x+1 FROM c WHERE x < 50) SELECT x FROM c`
 
-// TestQueryWriteHoldsTheWriter pins why metric SQL must not run on the
+// TestWriteHandleHoldsTheWriter pins why metric SQL must not run on the
 // write handle: the store's writer is ONE connection, so a statement
 // open on it parks every import-side write behind it until it finishes.
-func TestQueryWriteHoldsTheWriter(t *testing.T) {
+// The statement runs on the write handle directly (s.db, this package's
+// test), since the exported write-handle reader was removed.
+func TestWriteHandleHoldsTheWriter(t *testing.T) {
 	s := openROFileStore(t)
 	committed := writeWhileParked(t, s, 300*time.Millisecond, func(ctx context.Context) error {
-		_, err := s.QueryWrite(ctx, manyRowsSQL, nil, 1000)
-		return err
+		rows, err := s.db.QueryContext(ctx, manyRowsSQL)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+		}
+		return rows.Err()
 	})
 	if committed {
 		t.Fatal("a write committed while a statement was open on the write handle — the writer is no longer single-connection; revisit the metric execution rationale")

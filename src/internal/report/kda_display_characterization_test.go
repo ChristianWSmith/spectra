@@ -27,7 +27,7 @@ func TestKDAZeroDeathDisplay(t *testing.T) {
 	if err != nil {
 		t.Fatalf("store.Open: %v", err)
 	}
-	defer func() { _ = st.CloseRO(); _ = st.Close() }()
+	defer func() { _ = st.Close() }()
 	id := seedMatch(t, st)
 
 	// The production compute pass — the values a real sweep stores.

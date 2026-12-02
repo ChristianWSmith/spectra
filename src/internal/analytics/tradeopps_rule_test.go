@@ -19,7 +19,6 @@ package analytics
 //   tick 1200  bob kills X. X's death position is the origin; yuri at 10u.
 
 import (
-	"context"
 	"fmt"
 	"math"
 	"path/filepath"
@@ -140,7 +139,7 @@ func tradeRuleCfg(distance int) Config {
 // takes the steam id and returns one integer. Absent rows read as 0.
 func storedTrade(t *testing.T, st *store.Store, query, sid string) int {
 	t.Helper()
-	res, err := st.QueryWrite(context.Background(), query, []any{sid}, 1)
+	res, err := st.RunReadOnly(query, []any{sid}, 1, 0)
 	if err != nil {
 		t.Fatalf("stored read (%s): %v", sid, err)
 	}
@@ -272,7 +271,7 @@ func TestTradeRateNoMinimum(t *testing.T) {
 	// typeof() reports the SQL storage class: the read surfaces render NULL as
 	// an empty string, so the class is the only unambiguous signal.
 	q := "SELECT subject_key, typeof(value), value FROM (" + strings.ReplaceAll(expr, ":match_id", "?") + ")"
-	res, err := st.QueryWrite(context.Background(), q, []any{id}, 500)
+	res, err := st.RunReadOnly(q, []any{id}, 500, 0)
 	if err != nil {
 		t.Fatalf("run trade_rate: %v", err)
 	}

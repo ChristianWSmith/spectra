@@ -84,8 +84,7 @@ func TestLibraryWideRunReplacesWholeResult(t *testing.T) {
 	if n := storedCount(t, s, m.ID); n != 1 {
 		t.Fatalf("stored rows after the library-wide re-run = %d, want 1 (whole result replaced)", n)
 	}
-	res, err := s.QueryWrite(t.Context(),
-		`SELECT subject_key, value FROM metric_values WHERE metric_id = ?`, []any{m.ID}, 10)
+	res, err := s.RunReadOnly(`SELECT subject_key, value FROM metric_values WHERE metric_id = ?`, []any{m.ID}, 10, 0)
 	if err != nil {
 		t.Fatalf("read: %v", err)
 	}

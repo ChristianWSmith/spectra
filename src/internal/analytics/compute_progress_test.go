@@ -33,7 +33,7 @@ func TestComputeContextProgressMonotoneAndEndsAtOne(t *testing.T) {
 	if last := fractions[len(fractions)-1]; last != 1 {
 		t.Fatalf("last fraction = %v, want 1 (all: %v)", last, fractions)
 	}
-	if v, err := st.GetMatchRuleVersion(id); err != nil || v != 7 {
+	if v, err := storedRuleVersion(st, id); err != nil || v != 7 {
 		t.Fatalf("stamp = %d, %v; want 7", v, err)
 	}
 }
@@ -44,7 +44,7 @@ func TestComputeContextProgressNilCallbackIsSafe(t *testing.T) {
 	if err := ComputeContextProgress(context.Background(), st, id, stampCfg(7), nil); err != nil {
 		t.Fatalf("ComputeContextProgress(nil): %v", err)
 	}
-	if v, err := st.GetMatchRuleVersion(id); err != nil || v != 7 {
+	if v, err := storedRuleVersion(st, id); err != nil || v != 7 {
 		t.Fatalf("stamp = %d, %v; want 7", v, err)
 	}
 }

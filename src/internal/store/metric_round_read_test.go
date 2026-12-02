@@ -9,7 +9,6 @@ import "testing"
 // (scope_round = 0 on the match read).
 func TestGetMetricValuesForRoundScopesToOneRound(t *testing.T) {
 	s, _ := openFileStore(t)
-	t.Cleanup(func() { _ = s.CloseRO() })
 	cfg, err := s.GetConfig()
 	if err != nil {
 		t.Fatalf("GetConfig: %v", err)

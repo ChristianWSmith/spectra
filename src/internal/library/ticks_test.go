@@ -48,9 +48,9 @@ func tickParse(frames *atomic.Int32, fail *atomic.Bool, rounds int) func(context
 
 func tickCount(t *testing.T, st *store.Store, matchID int64) int {
 	t.Helper()
-	n, err := st.PlayerTickCount(matchID)
+	n, err := playerTickCountOf(st, matchID)
 	if err != nil {
-		t.Fatalf("PlayerTickCount: %v", err)
+		t.Fatalf("playerTickCount: %v", err)
 	}
 	return n
 }
@@ -183,4 +183,14 @@ func TestImportCancelledDeletesStreamedTicks(t *testing.T) {
 	if n := tickCount(t, st, matchID); n != 0 {
 		t.Errorf("after cancel: %d tick rows, want 0", n)
 	}
+}
+
+// playerTickCountOf counts one match's player_ticks rows through the
+// read-only path.
+func playerTickCountOf(st *store.Store, matchID int64) (int, error) {
+	res, err := st.RunReadOnly(`SELECT COUNT(*) FROM player_ticks WHERE match_id = ?`, []any{matchID}, 1, 0)
+	if err != nil {
+		return 0, err
+	}
+	return int(res.Rows[0][0].(int64)), nil
 }

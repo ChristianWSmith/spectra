@@ -22,7 +22,7 @@ func stampCfg(version int) Config {
 // returns the store + match id.
 func seedStampedMatch(t *testing.T) (*store.Store, int64) {
 	t.Helper()
-	st, err := store.Open(":memory:")
+	st, err := store.Open(filepath.Join(t.TempDir(), "seedstampedmatch.db"))
 	if err != nil {
 		t.Fatalf("store.Open: %v", err)
 	}
@@ -45,13 +45,13 @@ func seedStampedMatch(t *testing.T) (*store.Store, int64) {
 func TestComputeStampsRuleVersion(t *testing.T) {
 	st, id := seedStampedMatch(t)
 
-	if v, err := st.GetMatchRuleVersion(id); err != nil || v != 0 {
+	if v, err := storedRuleVersion(st, id); err != nil || v != 0 {
 		t.Fatalf("stamp before compute = %d, %v; want 0 (never analyzed)", v, err)
 	}
 	if err := Compute(st, id, stampCfg(7)); err != nil {
 		t.Fatalf("Compute: %v", err)
 	}
-	if v, err := st.GetMatchRuleVersion(id); err != nil || v != 7 {
+	if v, err := storedRuleVersion(st, id); err != nil || v != 7 {
 		t.Fatalf("stamp after compute = %d, %v; want 7", v, err)
 	}
 	// The batch twin stamps identically (it differs only in the career
@@ -60,7 +60,7 @@ func TestComputeStampsRuleVersion(t *testing.T) {
 	if err := ComputeForBatch(st, id, stampCfg(9)); err != nil {
 		t.Fatalf("ComputeForBatch: %v", err)
 	}
-	if v, err := st.GetMatchRuleVersion(id); err != nil || v != 9 {
+	if v, err := storedRuleVersion(st, id); err != nil || v != 9 {
 		t.Fatalf("stamp after batch compute = %d, %v; want 9", v, err)
 	}
 }
@@ -70,7 +70,7 @@ func TestComputeStampsRuleVersion(t *testing.T) {
 // stamp, otherwise such matches are "behind" forever and every
 // re-run-all churns them again.
 func TestComputeZeroRoundNoOpStamps(t *testing.T) {
-	st, err := store.Open(":memory:")
+	st, err := store.Open(filepath.Join(t.TempDir(), "testcomputezeroroundnoopstamps.db"))
 	if err != nil {
 		t.Fatalf("store.Open: %v", err)
 	}
@@ -83,7 +83,7 @@ func TestComputeZeroRoundNoOpStamps(t *testing.T) {
 	if err := Compute(st, id, stampCfg(4)); err != nil {
 		t.Fatalf("Compute(zero rounds): %v", err)
 	}
-	if v, err := st.GetMatchRuleVersion(id); err != nil || v != 4 {
+	if v, err := storedRuleVersion(st, id); err != nil || v != 4 {
 		t.Fatalf("stamp after zero-round compute = %d, %v; want 4", v, err)
 	}
 }
@@ -140,7 +140,20 @@ func TestComputeFailureDoesNotStamp(t *testing.T) {
 		t.Fatal("no classifications written — the failure was not mid-pass")
 	}
 	// …and the stamp still says the last SUCCESSFUL pass's version.
-	if v, err := st.GetMatchRuleVersion(id); err != nil || v != 2 {
+	if v, err := storedRuleVersion(st, id); err != nil || v != 2 {
 		t.Fatalf("stamp after failed compute = %d, %v; want 2 (unchanged)", v, err)
 	}
+}
+
+// storedRuleVersion reads a match's analyzed_rule_version through the
+// read-only path; an unknown id yields store.ErrNotFound.
+func storedRuleVersion(st *store.Store, matchID int64) (int, error) {
+	res, err := st.RunReadOnly(`SELECT analyzed_rule_version FROM matches WHERE id = ?`, []any{matchID}, 1, 0)
+	if err != nil {
+		return 0, err
+	}
+	if len(res.Rows) == 0 {
+		return 0, store.ErrNotFound
+	}
+	return int(res.Rows[0][0].(int64)), nil
 }

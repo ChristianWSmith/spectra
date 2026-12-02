@@ -54,8 +54,7 @@ const (
 // roHandles maps a *Store to its lazily-opened read-only handle. The
 // Store struct lives in store.go (owned elsewhere) so the handle cannot be
 // a struct field; the side table keyed by pointer gives the same
-// lazily-once-per-store behavior. Call CloseRO to release (tests do;
-// production holds one store for the process lifetime).
+// lazily-once-per-store behavior. Store.Close releases it (via CloseRO).
 var roHandles sync.Map // *Store -> *sql.DB
 
 // ROResult is one read-only execution result (row-major, JSON-scalar
@@ -129,8 +128,9 @@ func (s *Store) openRO(handles *sync.Map, maxOpen int) (*sql.DB, error) {
 }
 
 // CloseRO releases this store's read-only handles — the console's and
-// the metric path's (Store.Close in store.go cannot know about the side
-// tables). Safe to call when never opened.
+// the metric path's. Store.Close calls it, so it is needed only to drop
+// the read-only handles while the store stays open. Safe to call when
+// never opened.
 func (s *Store) CloseRO() error {
 	var first error
 	for _, handles := range []*sync.Map{&roHandles, &metricROHandles} {

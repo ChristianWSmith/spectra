@@ -1,7 +1,6 @@
 package main
 
 import (
-	"context"
 	"encoding/json"
 	"strings"
 	"testing"
@@ -58,8 +57,7 @@ func stateOf(t *testing.T, svc *MetricsService, metricID int64) MetricComputeSta
 // storedRows counts one metric's stored value rows.
 func storedRows(t *testing.T, st *store.Store, metricID int64) int {
 	t.Helper()
-	res, err := st.QueryWrite(context.Background(),
-		`SELECT COUNT(*) FROM metric_values WHERE metric_id = ?`, []any{metricID}, 1)
+	res, err := st.RunReadOnly(`SELECT COUNT(*) FROM metric_values WHERE metric_id = ?`, []any{metricID}, 1, 0)
 	if err != nil {
 		t.Fatalf("count: %v", err)
 	}

@@ -90,9 +90,9 @@ func TestGoldenPlayerTicks(t *testing.T) {
 	}
 	saveWall := time.Since(saveStart)
 
-	total, err := st.PlayerTickCount(id)
+	total, err := playerTickCountOf(st, id)
 	if err != nil {
-		t.Fatalf("PlayerTickCount: %v", err)
+		t.Fatalf("playerTickCount: %v", err)
 	}
 	t.Logf("tick stream: %d rows over %d frames; sink wall %.2fs inside a %.2fs parse (longest chunk flush %.3fs); SaveExtracted wall %.3fs (%d events)",
 		total, sink.frames, sinkWall.Seconds(), parseWall.Seconds(), sink.longest.Seconds(), saveWall.Seconds(), len(m.Events))
@@ -192,4 +192,14 @@ func TestGoldenPlayerTicks(t *testing.T) {
 	if compared == 0 {
 		t.Error("no kill joined a tick row — the join contract is untested")
 	}
+}
+
+// playerTickCountOf counts one match's player_ticks rows through the
+// read-only path.
+func playerTickCountOf(st *store.Store, matchID int64) (int, error) {
+	res, err := st.RunReadOnly(`SELECT COUNT(*) FROM player_ticks WHERE match_id = ?`, []any{matchID}, 1, 0)
+	if err != nil {
+		return 0, err
+	}
+	return int(res.Rows[0][0].(int64)), nil
 }

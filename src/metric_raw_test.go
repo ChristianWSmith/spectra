@@ -23,9 +23,7 @@ type rawRow struct {
 // metric_values (the internal columns included).
 func rawStored(t *testing.T, st *store.Store, metricID int64) []rawRow {
 	t.Helper()
-	res, err := st.QueryWrite(t.Context(),
-		`SELECT match_id, subject_key, dim, value, row_json FROM metric_values WHERE metric_id = ? ORDER BY match_id, subject_key, dim, scope_steam_id, scope_round`,
-		[]any{metricID}, 1000)
+	res, err := st.RunReadOnly(`SELECT match_id, subject_key, dim, value, row_json FROM metric_values WHERE metric_id = ? ORDER BY match_id, subject_key, dim, scope_steam_id, scope_round`, []any{metricID}, 1000, 0)
 	if err != nil {
 		t.Fatalf("read metric_values: %v", err)
 	}

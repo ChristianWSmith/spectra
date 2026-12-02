@@ -11,7 +11,6 @@ import (
 // on that id alone while the rest of the batch still comes back.
 func TestGetMetricValuesForMatchBatchIsolatesPerId(t *testing.T) {
 	s, _ := openFileStore(t)
-	t.Cleanup(func() { _ = s.CloseRO() })
 	cfg, err := s.GetConfig()
 	if err != nil {
 		t.Fatalf("GetConfig: %v", err)
