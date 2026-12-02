@@ -119,11 +119,11 @@ test('a player behind for one player and fresh for another reads per player', as
   assert.equal(fresh.value, 60);
 });
 
-test('a read with no bind keeps the library-wide word', async () => {
-  const { api, stateCalls } = harness({ states: [{ metricId: 2, state: 'behind' }] });
+test('a read with no bind never reads the library-wide word (refused before it starts)', async () => {
+  const { api, stateCalls, calls } = harness({ states: [{ metricId: 2, state: 'behind' }] });
   await api.metric('career_adr', {}).catch(() => {});
-  assert.ok(stateCalls.some((c) => c[0] === 'library-state'));
-  assert.ok(!stateCalls.some((c) => c[0] === 'match-state' || c[0] === 'player-state'));
+  assert.ok(!stateCalls.some((c) => c[0] === 'library-state'), 'getMetricComputeState is not called for an unbound read');
+  assert.deepEqual(calls, [], 'no stored read either');
 });
 
 test('a unit read without a subject returns every fresh row of the unit', async () => {

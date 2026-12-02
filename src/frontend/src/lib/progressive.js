@@ -21,6 +21,8 @@
 //
 // Callers keep their own $state: apply writes it (assign a new Map or value so Svelte sees the change).
 
+import { isOwnerGone } from './componentruntime/owner.js';
+
 // The message of a rejected read: the same text the services show (errText), or the error's message.
 const defaultErrText = (e) => (e && e.message) || String(e);
 
@@ -55,7 +57,8 @@ export function progressive({ isCurrent = () => true, errText = defaultErrText }
   }
 
   function fail(slot, e) {
-    if (!isCurrent()) return;
+    // The owner-gone refusal is a quiet cancel: the slot keeps its state (the component is gone).
+    if (!isCurrent() || isOwnerGone(e)) return;
     slot.value = null;
     slot.cause = e;
     slot.error = errText(e);

@@ -25,6 +25,7 @@ import { buildHash } from '../router.js';
 import { isHuman, listedPlayers } from '../players.js';
 import { metricStateWord } from '../metricstate.js';
 import * as S from '../strings/index.js';
+import { LIVE_OWNER, OwnerGoneError, isOwnerGone } from './owner.js';
 
 /**
  * @typedef {'processing'|'failed'|'fresh'|'no-data'|'behind'} MetricState
@@ -256,14 +257,20 @@ export async function metricsByMatch(reads, steamId, names, matchIds) {
  * `context` is a getter for the mounting surface's context, read at each
  * call (the Builder preview's context changes while the frame lives).
  *
+ * `owner` is the component's owner lifetime (componentruntime/owner.js). A read
+ * made after the owner has ended rejects with OwnerGoneError before it starts.
+ *
  * @param {{reads: ReadServices, report: (err: Error) => void, nav?: (hash: string) => void,
- *   context?: () => {matchId?: number|null, steamId?: string|null, round?: number|null}}} deps
+ *   context?: () => {matchId?: number|null, steamId?: string|null, round?: number|null},
+ *   owner?: {alive: () => boolean}}} deps
  * @returns {ReadApi}
  */
-export function createReadApi({ reads, writes = null, report, nav, context = () => ({}) }) {
+export function createReadApi({ reads, writes = null, report, nav, context = () => ({}), owner = LIVE_OWNER }) {
   const reported = new WeakSet();
   const fail = (e) => {
     const err = toError(e);
+    // The owner-gone refusal is a quiet cancel: no banner, the rejection alone.
+    if (isOwnerGone(err)) return err;
     if (!reported.has(err)) {
       reported.add(err);
       report(err);
@@ -276,20 +283,27 @@ export function createReadApi({ reads, writes = null, report, nav, context = () 
   /** @type {ReadApi['metric']} */
   async function metric(name, binds) {
     try {
+      // The owner check comes first: a dead owner starts nothing (no backend call, no listMetrics).
+      if (!owner.alive()) throw new OwnerGoneError();
       const resolved = resolveBinds(binds, context());
+      const steamBind = resolved.steam_id != null && resolved.steam_id !== '' ? String(resolved.steam_id) : null;
       const defs = (await reads.listMetrics()) || [];
       const def = defs.find((d) => d && d.name === name);
       if (!def) throw new Error(S.fill(S.components.metricUnknown, { name }));
+      // Refused before the state read below starts: a round without its match, and an unbound
+      // (library-wide) read, never reach getMetricComputeState or any stored read.
+      if (resolved.round != null && resolved.match_id == null) {
+        throw new Error(S.fill(S.components.bindUnset, { name: 'match_id' }));
+      }
+      if (resolved.match_id == null && steamBind == null) {
+        throw new Error(S.components.metricLibraryUnavailable);
+      }
       // A bound unit takes its state from the scoped read: a match-grain read
       // from its match, a player read from its player, so another unit being
-      // behind never marks this one. The library word (any match behind) is
-      // the Builder list's alone.
-      const steamBind = resolved.steam_id != null && resolved.steam_id !== '' ? String(resolved.steam_id) : null;
+      // behind never marks this one.
       const stateRead = resolved.match_id != null
         ? unitStateRead(reads, 'match', Number(resolved.match_id))
-        : steamBind != null
-          ? unitStateRead(reads, 'player', steamBind)
-          : reads.getMetricComputeState();
+        : unitStateRead(reads, 'player', steamBind);
       const [values, states] = await Promise.all([storedRead(reads, def, resolved), stateRead]);
       const unit = (values || []).filter((v) => v.metricId === def.id);
       const entry = (states || []).find((s) => s.metricId === def.id) || null;
@@ -328,6 +342,7 @@ export function createReadApi({ reads, writes = null, report, nav, context = () 
   /** @type {ReadApi['query']} */
   async function query(sql, binds) {
     try {
+      if (!owner.alive()) throw new OwnerGoneError();
       const text = bindQuery(sql, resolveBinds(binds, context()));
       const res = await reads.componentQuery(text);
       if (res && res.err) throw new Error(res.err);
@@ -396,7 +411,8 @@ export function createReadApi({ reads, writes = null, report, nav, context = () 
 
   // One player's values and states across many matches in one batched read
   // (the History read). Same rule as metric(): see metricsByMatch above.
-  const byMatch = (steamId, names, matchIds) => metricsByMatch(reads, steamId, names, matchIds);
+  const byMatch = (steamId, names, matchIds) =>
+    owner.alive() ? metricsByMatch(reads, steamId, names, matchIds) : Promise.reject(new OwnerGoneError());
 
   return Object.freeze({ metric, metricsByMatch: byMatch, query, navigate, guard, isHuman, listedPlayers, freeDemoCopy, saveText, saveCanvasPNG });
 }
