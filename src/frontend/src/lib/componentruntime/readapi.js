@@ -58,8 +58,8 @@ import { stateOf, wordOfMetricRead, noRows, notApplicableFor } from './readstate
  * the raw reads keep their return values.
  *   state  'pending' | 'value' | 'nodata' (null, undefined, an empty list; a query with no rows) |
  *          'failed' (error is the message, cause the rejection) | 'not-applicable' (readstate.js notApplicableFor)
- *   metric  a MetricRead mapped by wordOfMetricRead: fresh -> value; no-data and behind -> nodata;
- *          processing -> pending (done does not settle); failed -> failed
+ *   metric  a MetricRead mapped by wordOfMetricRead: fresh -> value; no-data -> nodata;
+ *          processing -> pending (done does not settle); behind -> pending (the blue dot, no chip); failed -> failed
  *   value  the resolved value (null while pending or failed; for nodata, the resolved null or empty list as it came)
  *   error  the failure message ('' unless 'failed')
  *   name   the read's name ('metric' and 'query' for those two)
@@ -281,7 +281,7 @@ function storedRead(reads, def, binds, owner) {
  * Difference from metric(): a match's "has rows" is taken as this player's
  * row or the match-grain state being fresh, since the series carries only
  * this player's rows. An absent row under a fresh state reads no-data;
- * under behind, the chip.
+ * under behind, it reads pending (the blue dot; metrics use no chip).
  *
  * @param {ReadServices} reads
  * @returns {Promise<Map<number, Map<string, MetricRead>>>}
