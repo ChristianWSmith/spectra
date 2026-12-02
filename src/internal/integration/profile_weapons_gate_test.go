@@ -4,7 +4,7 @@ package integration_test
 // seeds (plan §7 M7), run through the gate BEFORE the third column
 // shipped: the JSON-fold numbers (player_stats.kills_by_weapon summed
 // per weapon, headshots rebuilt from kill events —
-// store.GetPlayerWeaponJSONs + profileservice.mergeWeapons) must equal
+// store.GetPlayerWeaponJSONs, summed per weapon) must equal
 // the SHIPPED seed expressions' partitioned metric values EXACTLY
 // (owner ruling 2026-11-17: "if the numbers diverge, fix the metric
 // until they match — we don't do exceptions").
@@ -63,7 +63,7 @@ type weaponFoldRow struct{ kills, headshots int }
 
 // weaponFold runs the RETIRED fold's math verbatim (the reference
 // oracle): sum the per-match JSON pairs, weapon by weapon — the
-// mergeWeapons arithmetic without its top-N truncation (the gate
+// retired profile fold's arithmetic without a top-N truncation (the gate
 // compares the WHOLE distribution). No damage side: the fold's damage
 // reference died with player_stats.damage_by_weapon (2026-11-18 owner
 // ruling — see the header's damage-leg note).

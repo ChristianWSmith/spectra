@@ -65,7 +65,7 @@ type AssetProgressEvent struct {
 
 // assetProgressFor returns the spectra:asset-progress callback for an
 // extractor run on a service that holds an app handle — the production
-// adapter over assetProgress (the throttled emitter every family
+// adapter over throttledStage (the throttled emitter every family
 // shares). A nil app (services constructed without a handle, as the
 // package tests do) means no emitter: a nil callback the extractor
 // simply skips.
@@ -83,30 +83,7 @@ func assetProgressForStage(app *application.App, family, stage string) func(done
 	}, family, stage)
 }
 
-// assetProgress builds the per-item progress callback one family wires
-// into mappack.WithProgress — THE one spectra:asset-progress emitter,
-// shared by map packs, icons and sounds (the extractors' honest
-// denominators are set beside their loops: packs attempted / canonical
-// icon table / canonical sound table, all known before the first item).
-// Emission goes through emit (production: app.Event.Emit via
-// assetProgressFor; tests: a recorder), throttled to
-// assetProgressMinInterval: an intermediate call inside the window is
-// dropped, the closing call (done == total) never is. Each call carries
-// one COMPLETED item, so done counts 1..total — never a fabricated
-// fraction.
-func assetProgress(emit func(AssetProgressEvent), family string) func(done, total int) {
-	return throttledAssetProgress(assetProgressMinInterval, emit, family)
-}
-
-// throttledAssetProgress is assetProgress with the throttle window
-// passed in — the seam the tests use to pin the drop rule without
-// racing the real clock (production always passes
-// assetProgressMinInterval via assetProgress).
-func throttledAssetProgress(window time.Duration, emit func(AssetProgressEvent), family string) func(done, total int) {
-	return throttledStage(window, emit, family, assetStageExtract)
-}
-
-// throttledStage is throttledAssetProgress for one named stage. The zero
+// throttledStage is the per-item throttled emitter for one named stage. The zero
 // call (done 0) is the step's start announcement and is never dropped by the
 // window: a family's first call in a run always emits, and a start is the
 // only zero call a run makes.

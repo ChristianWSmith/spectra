@@ -253,7 +253,7 @@ type HeatmapProgressEvent struct {
 // generate on a service that holds an app handle — the production adapter
 // over heatmapProgress (the throttled emitter). A nil app (services
 // constructed without a handle, as the package tests do) means no
-// emitter: heatmapPresence turns a nil callback into a no-op.
+// emitter: presenceRaster turns a nil callback into a no-op.
 func heatmapProgressFor(app *application.App) func(stage string, done, total int) {
 	if app == nil {
 		return nil
@@ -264,7 +264,7 @@ func heatmapProgressFor(app *application.App) func(stage string, done, total int
 }
 
 // heatmapProgress builds the per-phase progress callback GetHeatmap wires
-// into heatmapPresence — THE one spectra:heatmap-progress emitter.
+// into presenceRaster — THE one spectra:heatmap-progress emitter.
 // Emission goes through emit (production: app.Event.Emit via
 // heatmapProgressFor; tests: a recorder), throttled to
 // heatmapProgressMinInterval with two never-throttled exemptions: a STAGE
@@ -950,13 +950,6 @@ func presenceSourceFor(st *store.Store, matchID int64) (presenceSource, error) {
 	}
 	return presenceSource{matchID: matchID, rounds: roundSpans,
 		sideAt: func(steamID string, round int) string { return exact[round][steamID] }}, nil
-}
-
-// heatmapPresence is the one-match presence raster: presenceRaster over a
-// single source. progress is the spectra:heatmap-progress callback (nil =
-// no emitter, as the package tests build the service).
-func (s *AnalyticsService) heatmapPresence(matchID int64, f HeatmapFilter, rounds []models.Round, sideAt func(string, int) string, progress func(stage string, done, total int)) (HeatmapGrid, error) {
-	return presenceRaster([]presenceSource{{matchID: matchID, rounds: rounds, sideAt: sideAt}}, f, progress, false)
 }
 
 // presenceRaster accumulates time-weighted dwell per cell over one or more

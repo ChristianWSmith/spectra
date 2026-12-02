@@ -221,7 +221,7 @@ func TestExtractIconsProgressEmitted(t *testing.T) {
 	}
 	var seen []AssetProgressEvent
 	m := extractIcons(cs2Dir, "", t.TempDir(),
-		assetProgress(func(ev AssetProgressEvent) { seen = append(seen, ev) }, assetFamilyIcons))
+		throttledStage(assetProgressMinInterval, func(ev AssetProgressEvent) { seen = append(seen, ev) }, assetFamilyIcons, assetStageExtract))
 	last := assertAssetProgressRun(t, assetFamilyIcons, seen)
 	if !m.Extracted || m.Count == 0 {
 		t.Fatalf("manifest = %+v, want extracted icons", m)

@@ -1,7 +1,6 @@
 package main
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"sort"
@@ -37,18 +36,6 @@ type ProfileSummary struct {
 	LastSeen string `json:"lastSeen"` // date of most recent match ("" if unknown)
 }
 
-// ProfileWeapon is one per-weapon row of the retired JSON fold —
-// mergeWeapons' output type, ORACLE-ONLY since the profile Weapons table
-// migrated to the weapon_* seeds (M7, 2026-11-18): no service returns it
-// any more, only the equivalence tests construct it. The damage half is
-// gone with player_stats.damage_by_weapon (2026-11-18 owner ruling — the
-// weapon_damage seed is THE damage implementation).
-type ProfileWeapon struct {
-	Weapon    string `json:"weapon"`
-	Kills     int    `json:"kills"`
-	Headshots int    `json:"headshots"`
-}
-
 // Profile is the full cross-match read model — the DESIGNED HYBRID
 // the raw/inferred and non-expressible stats (N2–N6 + raw) stay
 // Go-rendered here, while every converted stat (ADR ± σ, K/D, HS%,
@@ -70,14 +57,10 @@ type Profile struct {
 // their partitioned builtin rows (side_*/map_*/weapon_* seeds) through
 // the canonical stored-value read in PlayerProfile.svelte — the Go folds
 // that used to fill them (store.GetPlayerSideSplits, the history fold +
-// store.GetPlayerMapADR, and the mergeWeapons JSON fold over
+// store.GetPlayerMapADR, and the weapon JSON fold over
 // store.GetPlayerWeaponJSONs) survive ONLY as the equivalence tests'
-// oracles (internal/metrics/profile_splits_equivalence_test.go,
-// profileservice_weapons_characterization_test.go and the M7 gate in
-// internal/integration/profile_weapons_gate_test.go).
-
-// weaponTopLimit caps the profile's weapon proficiency list.
-const weaponTopLimit = 10
+// oracles (internal/metrics/profile_splits_equivalence_test.go and the M7
+// gate in internal/integration/profile_weapons_gate_test.go).
 
 // ProfileService — see doc comment above.
 type ProfileService struct {
@@ -133,56 +116,6 @@ func (s *ProfileService) GetProfileScope(steamID, window, mapName, side, baselin
 		Side:     side,
 		Baseline: baseline,
 	})
-}
-
-// mergeWeapons folds the per-match kills_by_weapon and
-// headshots_by_weapon JSON objects into one top-N list sorted by kills
-// descending (ties: name). ORACLE-ONLY since the M7 migration
-// (2026-11-18): the production Weapons table reads the weapon_* seeds;
-// this fold survives for the equivalence tests' pre-image
-// (profileservice_weapons_characterization_test.go) and the M7 gate's
-// fold side (internal/integration/profile_weapons_gate_test.go). Its
-// damage leg retired with player_stats.damage_by_weapon (2026-11-18
-// owner ruling) — the weapon_damage seed is THE damage implementation,
-// and the sort's former damage-desc tie-break fell away with it.
-func mergeWeapons(rows []models.ProfileWeaponJSONs) []ProfileWeapon {
-	type aggT struct{ kills, hs int }
-	agg := map[string]*aggT{}
-	merge := func(raw string, pick func(a *aggT) *int) {
-		if raw == "" {
-			return
-		}
-		var m map[string]int
-		if json.Unmarshal([]byte(raw), &m) != nil {
-			return
-		}
-		for weapon, n := range m {
-			a := agg[weapon]
-			if a == nil {
-				a = &aggT{}
-				agg[weapon] = a
-			}
-			*pick(a) += n
-		}
-	}
-	for _, r := range rows {
-		merge(r.KillsByWeapon, func(a *aggT) *int { return &a.kills })
-		merge(r.HeadshotsByWeapon, func(a *aggT) *int { return &a.hs })
-	}
-	out := make([]ProfileWeapon, 0, len(agg))
-	for weapon, a := range agg {
-		out = append(out, ProfileWeapon{Weapon: weapon, Kills: a.kills, Headshots: a.hs})
-	}
-	sort.Slice(out, func(i, j int) bool {
-		if out[i].Kills != out[j].Kills {
-			return out[i].Kills > out[j].Kills
-		}
-		return out[i].Weapon < out[j].Weapon
-	})
-	if len(out) > weaponTopLimit {
-		out = out[:weaponTopLimit]
-	}
-	return out
 }
 
 // ListPlayers searches profile identities ("" = all, ordered by recency).

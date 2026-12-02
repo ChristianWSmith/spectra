@@ -19,7 +19,7 @@
 // start-side identity) and rules.TeamKeyAt (the team stamp beside each
 // row it describes). Every import stores round_player_sides, so data
 // lacking exact per-round sides gets NO parity guess — there is no
-// fallback pass. FlipIndexes/SideAt are fixture-pinned references the
+// fallback pass. FlipIndexes is a fixture-pinned reference the
 // frontend twin is tested against; do not reintroduce a fallback that
 // re-expresses them.
 package rules
@@ -62,23 +62,6 @@ func FlipIndexes(n, switches int) []int {
 	return out
 }
 
-// SideAt resolves the side a player plays in round, given their FINAL-half
-// side and the round NUMBER of the first second-half round (halfSwitchRound,
-// 0 = this match never switched): sides flip for every round before it and
-// keep it from there on. Sides that are not "ct"/"t" are unknown and stay
-// "" — an unknown side is never guessed here.
-//
-// Frontend twin: RoundStrip.svelte's aboveSide derivation (era-based).
-func SideAt(finalSide string, halfSwitchRound, round int) string {
-	if finalSide != "ct" && finalSide != "t" {
-		return ""
-	}
-	if halfSwitchRound > 0 && round < halfSwitchRound {
-		return OtherSide(finalSide)
-	}
-	return finalSide
-}
-
 // OtherSide returns the opposing side of "ct" | "t" ("" for anything else).
 func OtherSide(side string) string {
 	switch side {
@@ -94,7 +77,7 @@ func OtherSide(side string) string {
 // final side flipped once per recorded side switch — i.e. flipped iff
 // the SWITCH COUNT IS ODD (every switch swaps both teams, so an even
 // count returns them to their opening sides; zero keeps the final side).
-// This is the era-0 form of SideAt and the Go twin of frontend
+// This is the era-0 form of sideInEra and the Go twin of frontend
 // sideparity.js startSideFor/sideInEra (flips = |switches| % 2, with the
 // negative-count guard normalized to zero exactly like the JS
 // max(1, s+1) era math), so the team-identity colors and the replay's

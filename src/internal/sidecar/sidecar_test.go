@@ -72,10 +72,11 @@ func decodeStream(t *testing.T, data []byte) []decodedFrame {
 	var out []decodedFrame
 	off := 0
 	for off < len(data) {
-		tick, mask, err := decodeFrameHeader(data, off)
-		if err != nil {
-			t.Fatalf("frame header at %d: %v", off, err)
+		if off+6 > len(data) {
+			t.Fatalf("truncated frame header at %d", off)
 		}
+		tick := int32(binary.LittleEndian.Uint32(data[off : off+4]))
+		mask := binary.LittleEndian.Uint16(data[off+4 : off+6])
 		off += 6
 		f := decodedFrame{tick: tick, mask: mask, bySlot: map[int]playerPayload{}}
 		for slot := 0; slot < 16; slot++ {

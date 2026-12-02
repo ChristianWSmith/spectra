@@ -146,8 +146,8 @@ func TestSetCS2DirPersistsOnlyThePath(t *testing.T) {
 }
 
 // TestAssetProgressEmitter pins THE spectra:asset-progress emitter all
-// THREE extractor families share (assetProgress / assetProgressFor /
-// throttledAssetProgress): the wire payload shape the frontend reads,
+// THREE extractor families share (assetProgressFor / throttledStage):
+// the wire payload shape the frontend reads,
 // the throttle drop rule (intermediate calls inside the window dropped,
 // the closing call never throttled), the per-family label with stage
 // "extract", and the nil seams — a service constructed without an app
@@ -179,7 +179,7 @@ func TestAssetProgressEmitter(t *testing.T) {
 	// dropped, the closing call (done == total) is never throttled.
 	for _, family := range []string{assetFamilyMapPacks, assetFamilyIcons, assetFamilySounds} {
 		var seen []AssetProgressEvent
-		cb := throttledAssetProgress(time.Hour, func(ev AssetProgressEvent) { seen = append(seen, ev) }, family)
+		cb := throttledStage(time.Hour, func(ev AssetProgressEvent) { seen = append(seen, ev) }, family, assetStageExtract)
 		cb(1, 3)
 		cb(2, 3)
 		cb(3, 3)
@@ -195,7 +195,7 @@ func TestAssetProgressEmitter(t *testing.T) {
 	// An open window (0) drops nothing — the rule is the window itself,
 	// not a cap on how many events a run may send.
 	var all []AssetProgressEvent
-	cb := throttledAssetProgress(0, func(ev AssetProgressEvent) { all = append(all, ev) }, assetFamilySounds)
+	cb := throttledStage(0, func(ev AssetProgressEvent) { all = append(all, ev) }, assetFamilySounds, assetStageExtract)
 	for i := 1; i <= 3; i++ {
 		cb(i, 3)
 	}
@@ -205,8 +205,8 @@ func TestAssetProgressEmitter(t *testing.T) {
 
 	// Nil seams: no emitter, no panic (the package's service tests build
 	// IconService/SoundService/MapPackService without an app handle).
-	if got := assetProgress(nil, assetFamilyIcons); got != nil {
-		t.Error("assetProgress(nil emit, …) = non-nil, want nil")
+	if got := throttledStage(time.Hour, nil, assetFamilyIcons, assetStageExtract); got != nil {
+		t.Error("throttledStage(nil emit, …) = non-nil, want nil")
 	}
 	if got := assetProgressFor(nil, assetFamilyMapPacks); got != nil {
 		t.Error("assetProgressFor(nil app, …) = non-nil, want nil (a handle-less service never emits)")
@@ -222,7 +222,7 @@ func TestAssetProgressStages(t *testing.T) {
 	emit := func(ev AssetProgressEvent) { seen = append(seen, ev) }
 
 	// Window an hour: only the never-throttled calls can pass after the first.
-	ext := throttledAssetProgress(time.Hour, emit, assetFamilyMapPacks)
+	ext := throttledStage(time.Hour, emit, assetFamilyMapPacks, assetStageExtract)
 	ext(0, 3) // start: emitted (the first call)
 	ext(1, 3) // intermediate inside the window: dropped
 	ext(0, 2) // a zero call inside the window: still emitted

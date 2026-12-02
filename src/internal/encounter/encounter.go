@@ -14,7 +14,7 @@ type Pos struct {
 	X, Y, Z float64
 	Duck    bool
 	Side    string  // "ct", "t" or ""
-	Yaw     float64 // degrees; used only by the parameterized box (TargetsBox)
+	Yaw     float64 // degrees; carried into the window samples
 	Pitch   float64 // degrees, -90..90; carried into the window samples
 	// Movement and state at this tick, carried into the window samples.
 	Air    bool
