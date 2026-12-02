@@ -60,7 +60,8 @@ test('an explicit bind set replaces the context set as a whole', async () => {
   // A career read (steamId only) must not pick up the context's match.
   const { api, calls } = harness({ matchId: 5, steamId: '7656' });
   await api.metric('match_adr', { steamId: '7657' });
-  assert.deepEqual(calls[0], ['player', '', [1]]);
+  // The explicit steamId (7657) is what the read asks for; the context's 7656 is replaced.
+  assert.deepEqual(calls[0], ['player', '7657', [1]]);
 });
 
 test('a later context change is seen by the next read', async () => {
