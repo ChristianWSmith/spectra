@@ -1,6 +1,7 @@
 <script>
   import { ProfileScope } from 'spectra/helpers';
-  import { EmptyNote, EChart, ErrorBanner, openMatch, whileCurrent, latestOnly, listMetrics, getCareerTrend, getProfile, errText, inSequence, fmtMetric, fmtPercent, fmtDate, fmtPatch, S, seed, remember } from 'spectra/helpers';
+  import { EmptyNote, EChart, ErrorBanner, MetricCell, openMatch, whileCurrent, latestOnly, progressive, listMetrics, getCareerTrend, getProfile, errText, inSequence, fmtMetric, fmtPercent, fmtDate, fmtPatch, S, seed, remember } from 'spectra/helpers';
+  import { pendingCell } from 'spectra/helpers';
   import { chartToken } from 'spectra/helpers';
   // Trend (builtin profile panel, DESIGN 5.6): one match-scope metric across the
   // context's player's matches in the Profile's scope window (CR-112). The chart plots the fetched per-match series,
@@ -38,26 +39,25 @@
 
   let trend = $state([]);
   let trendError = $state('');
+  let trendPending = $state(false); // the trend read of the shown metric is in flight (the chart area is its pending marker)
   let trendDefs = $state([]);
   let history = $state(new Map());
+  let historyDone = $state(false); // the match history has settled: until then an outcome is pending, not "not in history"
   let windowRead = $state(null);
   // A plain counter (not state): the read's generation, so a stale result drops.
   const runTrend = latestOnly();
 
+  // Each read is its own slot: the catalog, the match history (the strip and tooltips) and the trend. Nothing waits on another.
   $effect(() =>
     whileCurrent((isCurrent) => {
-      spectra
-        .track(listMetrics())
-        .then((defs) => {
-          if (isCurrent()) trendDefs = defs || [];
-        })
-        .catch((e) => {
-          // A failed catalog read offers nothing (never a guess), and the frame says why.
-          if (isCurrent()) {
-            trendDefs = [];
-            spectra.report(e);
-          }
-        });
+      progressive({ isCurrent }).add('catalog', () => listMetrics(), {
+        apply: (defs) => (trendDefs = defs || []),
+        // A failed catalog read offers nothing (never a guess), and the frame says why.
+        fail: (e, slot) => {
+          trendDefs = [];
+          spectra.report(slot.cause);
+        },
+      });
     }),
   );
 
@@ -67,12 +67,15 @@
     whileCurrent((isCurrent) => {
       const sid = steamId;
       history = new Map();
+      historyDone = false;
       if (!sid) return;
-      getProfile(sid)
-        .then((p) => {
-          if (isCurrent()) history = new Map((p?.history ?? []).map((h) => [h.matchId, h]));
-        })
-        .catch((e) => spectra.report(e));
+      progressive({ isCurrent }).add('history', () => getProfile(sid), {
+        apply: (p) => {
+          history = new Map((p?.history ?? []).map((h) => [h.matchId, h]));
+          historyDone = true;
+        },
+        fail: (e, slot) => spectra.report(slot.cause),
+      });
     }),
   );
 
@@ -107,14 +110,19 @@
     const sid = steamId;
     const m = activeMetric;
     trendError = '';
+    trendPending = !!sid;
     if (!sid) return;
     runTrend(
       getCareerTrend(sid, m, scope),
       (rows) => {
         trend = rows || [];
         trendError = '';
+        trendPending = false;
       },
-      (e) => (trendError = errText(e)),
+      (e) => {
+        trendError = errText(e);
+        trendPending = false;
+      },
     );
   }
 
@@ -131,12 +139,10 @@
       const known = name != null && trendDefs.some((d) => d.name === name);
       windowRead = null;
       if (!sid || !known) return;
-      spectra
-        .readMetrics([name])
-        .then((m) => {
-          if (isCurrent()) windowRead = m.get(name) ?? null;
-        })
-        .catch((e) => spectra.report(e));
+      progressive({ isCurrent }).add('window', () => spectra.readMetrics([name]), {
+        apply: (m) => (windowRead = m.get(name) ?? null),
+        fail: (e, slot) => spectra.report(slot.cause),
+      });
     }),
   );
 
@@ -168,6 +174,7 @@
 
   // Outcome of one match from the history: 'win', 'loss', or 'none' (not in the history).
   function outcomeOf(matchId) {
+    if (!historyDone) return 'pending';
     const h = history.get(matchId);
     if (!h) return 'none';
     return h.win ? 'win' : 'loss';
@@ -204,6 +211,7 @@
       win: chartToken('--success'),
       loss: chartToken('--danger'),
       none: chartToken('--muted'),
+      pending: chartToken('--muted'),
       rolling: chartToken('--accent'),
     };
     const values = pts.map((p) => p.value);
@@ -284,6 +292,8 @@
         >{letterOf(outcome)}</button>
       {/each}
     </div>
+  {:else if trendPending}
+    <div class="prof-trend-pending" style="height: 280px"><MetricCell pres={pendingCell()} format={(v) => v} /></div>
   {:else if trend.length === 1}
     <EmptyNote>{S.profiles.onlyOneMatch}</EmptyNote>
   {:else}

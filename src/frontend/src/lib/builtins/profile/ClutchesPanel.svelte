@@ -1,5 +1,6 @@
 <script>
-  import { LoadMore, createPager, S, fmtDate, DASH, splitTable, MetricCell, StatCard, EmptyNote, getProfileClutches, getMatch, openMatch, openRow, loadThen, whileCurrent, cellFormat, MetricStatCard, RateRing, CardPile, OutcomeChip, ClutchToggles } from 'spectra/helpers';
+  import { LoadMore, createPager, S, fmtDate, DASH, splitTable, MetricCell, StatCard, EmptyNote, getProfileClutches, getMatch, openMatch, openRow, progressive, whileCurrent, cellFormat, MetricStatCard, RateRing, CardPile, OutcomeChip, ClutchToggles } from 'spectra/helpers';
+  import { pendingCell } from 'spectra/helpers';
   // Clutches (builtin profile panel, DESIGN 5.9 P5). One card per size, 1v1 to 1v5: the
   // win rate as a percent ring, with the situation count (its denominator) underneath. All are
   // stored profile-scope reads partitioned by size, for the context's player. Above them, the career
@@ -20,32 +21,38 @@
   // match row of each distinct match it names. A failed list read shows its own note,
   // never the empty note.
   let clutchList = $state([]);
-  let matches = $state(new Map());
+  let listDone = $state(false);
   let listFailed = $state(false);
+  // matchId → the match row (null when that match failed to load), one slot per distinct match.
+  let matches = $state(new Map());
+  // The list and each match draw on their own: the list's rows show at once, each match fills in its row.
   $effect(() =>
     whileCurrent((isCurrent) => {
       const sid = steamId;
       clutchList = [];
       matches = new Map();
       listFailed = false;
+      listDone = false;
       if (!sid) return;
-      loadThen(
-        isCurrent,
-        getProfileClutches(sid),
-        async (rows) => {
+      const reads = progressive({ isCurrent });
+      reads.add('list', () => getProfileClutches(sid), {
+        apply: (rows) => {
           const list = rows || [];
-          const ids = [...new Set(list.map((c) => c.matchId))];
-          // A match that fails to load shows the dash; it does not hide the list.
-          const found = await Promise.allSettled(ids.map((id) => getMatch(id)));
-          if (!isCurrent()) return;
-          matches = new Map(ids.map((id, i) => [id, found[i].status === 'fulfilled' ? found[i].value : null]));
           clutchList = list;
+          listDone = true;
+          // A match that fails to load shows the dash; it does not hide the list.
+          const ids = [...new Set(list.map((c) => c.matchId))];
+          reads.each(ids, (id) => id, (id) => getMatch(id), {
+            apply: (row, slot) => (matches = new Map(matches).set(slot.name, row ?? null)),
+            fail: (_, slot) => (matches = new Map(matches).set(slot.name, null)),
+          });
         },
-        (e) => {
+        fail: (e, slot) => {
           listFailed = true;
-          spectra.report(e);
+          listDone = true;
+          spectra.report(slot.cause);
         },
-      );
+      });
     }),
   );
 
@@ -67,7 +74,7 @@
     }),
   );
 
-  // The match a clutch names: its map (the title) and its import time.
+  // The match a clutch names: its map (the title) and its import time. A match still in flight is not yet in matches.
   const matchOf = (c) => matches.get(c.matchId) || null;
 
   // The won / lost toggles select which outcomes are listed (the Match view's clutch filter):
@@ -117,6 +124,8 @@
   <h2>{S.profilePanels.clutchListHeading}</h2>
   {#if listFailed}
     <EmptyNote>{S.profilePanels.clutchListFailed}</EmptyNote>
+  {:else if !listDone}
+    <MetricCell pres={pendingCell()} format={(v) => v} />
   {:else if clutchList.length === 0}
     <EmptyNote>{S.profilePanels.noClutchList}</EmptyNote>
   {:else}
@@ -146,17 +155,27 @@
             {@const m = matchOf(c)}
             <tr class="clickable" tabindex="0" {...openRow(() => openMatch(spectra, c.matchId))}>
               <td>
-                <button
-                  type="button"
-                  class="btn small"
-                  title={S.fill(S.profilePanels.openClutchMatch, { id: c.matchId })}
-                  onclick={(e) => {
-                    e.stopPropagation();
-                    openMatch(spectra, c.matchId);
-                  }}>{m?.map || DASH}</button
-                >
+                {#if matches.has(c.matchId)}
+                  <button
+                    type="button"
+                    class="btn small"
+                    title={S.fill(S.profilePanels.openClutchMatch, { id: c.matchId })}
+                    onclick={(e) => {
+                      e.stopPropagation();
+                      openMatch(spectra, c.matchId);
+                    }}>{m?.map || DASH}</button
+                  >
+                {:else}
+                  <MetricCell pres={pendingCell()} format={(v) => v} />
+                {/if}
               </td>
-              <td>{m ? fmtDate(m.extractedAt) : DASH}</td>
+              <td>
+                {#if matches.has(c.matchId)}
+                  {m ? fmtDate(m.extractedAt) : DASH}
+                {:else}
+                  <MetricCell pres={pendingCell()} format={(v) => v} />
+                {/if}
+              </td>
               <td class="num">{c.round}</td>
               <td>{S.fill(S.profilePanels.clutchSizeLabel, { n: c.size })}</td>
               <td>
