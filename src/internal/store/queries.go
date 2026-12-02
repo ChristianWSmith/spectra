@@ -1679,31 +1679,6 @@ func (s *Store) queryChat(matchID int64, round int, exactRound bool, player stri
 	return out, nil
 }
 
-// GetGenericHistogram returns raw game-event name counts for a match,
-// most frequent first.
-func (s *Store) GetGenericHistogram(id int64) ([]models.NameCount, error) {
-	rows, err := s.db.Query(
-		`SELECT name, COUNT(*) FROM generic_events WHERE match_id = ? GROUP BY name ORDER BY COUNT(*) DESC, name ASC`,
-		id,
-	)
-	if err != nil {
-		return nil, fmt.Errorf("couldn't load the histogram: %w", err)
-	}
-	defer rows.Close()
-	var out []models.NameCount
-	for rows.Next() {
-		var nc models.NameCount
-		if err := rows.Scan(&nc.Name, &nc.Count); err != nil {
-			return nil, fmt.Errorf("couldn't load the histogram: %w", err)
-		}
-		out = append(out, nc)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("couldn't load the histogram: %w", err)
-	}
-	return out, nil
-}
-
 // WarningsFetchLimit caps the rows GetWarnings returns for one match —
 // a parse can legitimately emit six figures of warnings (the
 // demoinfocs rc.1 flood: 170,894 rows), and neither IPC nor the match

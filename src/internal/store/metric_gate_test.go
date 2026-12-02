@@ -29,27 +29,17 @@ func TestMetricReadableClassifiesEverySchemaTable(t *testing.T) {
 	if err := rows.Err(); err != nil {
 		t.Fatal(err)
 	}
-	if un := UnclassifiedTables(names); len(un) != 0 {
-		t.Errorf("schema tables not classified in metricReadable (readable or denied) — classify them: %v", un)
-	}
 	inSchema := map[string]bool{}
 	for _, n := range names {
 		inSchema[n] = true
+		if _, ok := metricReadable[strings.ToLower(n)]; !ok && !strings.HasPrefix(strings.ToLower(n), "sqlite_") {
+			t.Errorf("schema tables not classified in metricReadable (readable or denied) — classify them: %s", n)
+		}
 	}
 	for n := range metricReadable {
 		if !inSchema[n] {
 			t.Errorf("metricReadable classifies %q, which is not a schema table", n)
 		}
-	}
-}
-
-// TestUnclassifiedTablesFlagsANewTable proves the pin's failure mode: a
-// table the allowlist has never seen is reported, classified names and
-// sqlite_* are not.
-func TestUnclassifiedTablesFlagsANewTable(t *testing.T) {
-	got := UnclassifiedTables([]string{"players", "sqlite_sequence", "brand_new_fact", "matches"})
-	if !reflect.DeepEqual(got, []string{"brand_new_fact"}) {
-		t.Fatalf("UnclassifiedTables = %v, want [brand_new_fact]", got)
 	}
 }
 

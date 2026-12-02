@@ -75,7 +75,7 @@ func TestMetricReadByAComponentCannotBeRenamedOrDeleted(t *testing.T) {
 	}
 	var ref *ComponentReferencedError
 	m.Name = "renamed_metric"
-	if _, err := s.UpdateMetric(m); !errors.As(err, &ref) || ref.By[0] != "reader" {
+	if _, err := s.SaveMetricWithDeps(m, nil, nil, false); !errors.As(err, &ref) || ref.By[0] != "reader" {
 		t.Fatalf("rename of a metric a component reads: err = %v, want a reference refusal naming reader", err)
 	}
 	if err := s.DeleteMetric(m.ID); !errors.As(err, &ref) {

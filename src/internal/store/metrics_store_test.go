@@ -701,12 +701,12 @@ func TestMetricCRUD(t *testing.T) {
 	// Update user metric (scope is written through; version is NOT bumped
 	// by the store in W1 — the semantic-edit bump lands with the
 	// save-side cascade wave).
-	updated, err := s.UpdateMetric(models.MetricRow{
+	updated, err := s.SaveMetricWithDeps(models.MetricRow{
 		ID: created.ID, Name: "my_rate", Title: "Renamed", ShortName: "MR2", Expr: "SELECT '' AS subject_key, '' AS dim, COUNT(*) AS value FROM rounds WHERE match_id = :match_id",
 		Origin: "user",
-	})
+	}, nil, nil, false)
 	if err != nil {
-		t.Fatalf("UpdateMetric: %v", err)
+		t.Fatalf("SaveMetricWithDeps: %v", err)
 	}
 	if updated.Title != "Renamed" || updated.Expr != "SELECT '' AS subject_key, '' AS dim, COUNT(*) AS value FROM rounds WHERE match_id = :match_id" || updated.ShortName != "MR2" {
 		t.Fatalf("updated = %+v", updated)
@@ -726,7 +726,7 @@ func TestMetricCRUD(t *testing.T) {
 			break
 		}
 	}
-	if _, err := s.UpdateMetric(models.MetricRow{ID: builtinID, Name: "x", Expr: "SELECT '' AS subject_key, '' AS dim, COUNT(*) AS value FROM events WHERE match_id = :match_id"}); err == nil || !strings.Contains(err.Error(), "cannot be modified") {
+	if _, err := s.SaveMetricWithDeps(models.MetricRow{ID: builtinID, Name: "x", Expr: "SELECT '' AS subject_key, '' AS dim, COUNT(*) AS value FROM events WHERE match_id = :match_id"}, nil, nil, false); err == nil || !strings.Contains(err.Error(), "cannot be modified") {
 		t.Errorf("builtin update err = %v, want immutability error", err)
 	}
 	if err := s.DeleteMetric(builtinID); err == nil || !strings.Contains(err.Error(), "can't be deleted") {
@@ -753,7 +753,7 @@ func TestMetricCRUD(t *testing.T) {
 	if pluginMetric.Version != 1 {
 		t.Errorf("plugin metric version = %d, want 1 (the INSERT omits the column — DEFAULT 1)", pluginMetric.Version)
 	}
-	if _, err := s.UpdateMetric(models.MetricRow{ID: pluginMetric.ID, Name: "hijack", Expr: "SELECT '' AS subject_key, '' AS dim, COUNT(*) AS value FROM events WHERE match_id = :match_id"}); err == nil || !strings.Contains(err.Error(), "cannot be modified") {
+	if _, err := s.SaveMetricWithDeps(models.MetricRow{ID: pluginMetric.ID, Name: "hijack", Expr: "SELECT '' AS subject_key, '' AS dim, COUNT(*) AS value FROM events WHERE match_id = :match_id"}, nil, nil, false); err == nil || !strings.Contains(err.Error(), "cannot be modified") {
 		t.Errorf("plugin update err = %v, want immutability error", err)
 	}
 	// Plugin rows ARE deletable via the generic path (host re-seeds on enable).

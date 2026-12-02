@@ -765,7 +765,7 @@ func (s *Store) SaveQuery(name, query, description string) (models.SavedQueryRow
 }
 
 // UpdateQuery rewrites one saved query's name, SQL and description in
-// place (store precedent: UpdateMetric) — the fix for a typo in a saved
+// place (store precedent: updateMetric) — the fix for a typo in a saved
 // row, which INSERT-only SaveQuery could never correct. Unknown ids yield
 // ErrNotFound; a name colliding with a DIFFERENT row yields the same
 // friendly uniqueness error as SaveQuery.

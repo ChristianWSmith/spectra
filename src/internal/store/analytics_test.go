@@ -852,22 +852,3 @@ func TestDeleteMatchRebuildsCareer(t *testing.T) {
 		t.Errorf("GetCareer after delete err = %v, want ErrNotFound (career rebuilt without the deleted match)", err)
 	}
 }
-
-// insertSeedMetricDim stores one fresh match-scope row of a dimensioned metric
-// (a per-weapon count, say) for one player.
-func insertSeedMetricDim(t *testing.T, s *Store, name, steamID, dim string, matchID int64, value float64) {
-	t.Helper()
-	def, err := s.GetMetricByName(name)
-	if err != nil {
-		t.Fatalf("GetMetricByName(%s): %v", name, err)
-	}
-	cfg, err := s.GetConfig()
-	if err != nil {
-		t.Fatalf("GetConfig: %v", err)
-	}
-	if err := s.InsertMetricValues(def.ID, def.Version, cfg.RuleVersion, []MetricValueRow{
-		{MatchID: matchID, SubjectKey: steamID, Dim: dim, Value: value},
-	}); err != nil {
-		t.Fatalf("InsertMetricValues(%s): %v", name, err)
-	}
-}
