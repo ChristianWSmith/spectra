@@ -377,6 +377,38 @@ console.log('F. a region drill carries the generating team roster into the arriv
 console.log('D. the panel navigates through the read API only');
 check('no navigation happened on mount or generate', navsBeforeDrill === 0, String(navsBeforeDrill));
 
+console.log('H. Clear drops the generated raster back to the pre-generate state, and sits left of Save; the drag box starts in Match');
+{
+  dom.window.HTMLCanvasElement.prototype.getBoundingClientRect = () => ({
+    left: 0, top: 0, right: 200, bottom: 200, width: 200, height: 200, x: 0, y: 0,
+  });
+  click(target.querySelector('.heat-generate'));
+  for (let i = 0; i < 10; i++) {
+    await sleep(10);
+    flushSync();
+  }
+  const clr = target.querySelector('.heat-clear');
+  const sav = target.querySelector('.heat-save');
+  check('Clear is shown once a raster is generated', !!clr && text(clr) === 'Clear', clr ? text(clr) : 'no .heat-clear');
+  check('Clear sits to the left of Save', !!clr && !!sav && (clr.compareDocumentPosition(sav) & dom.window.Node.DOCUMENT_POSITION_FOLLOWING) !== 0);
+  // Positive control: the Match card's drag starts a box (the Profile test checks the same gesture does not).
+  const cv = target.querySelector('canvas.heat-canvas');
+  cv.dispatchEvent(new dom.window.MouseEvent('pointerdown', { bubbles: true, clientX: 20, clientY: 20 }));
+  cv.dispatchEvent(new dom.window.MouseEvent('pointermove', { bubbles: true, clientX: 150, clientY: 150 }));
+  flushSync();
+  check('the Match card drag box starts on a drag', !!target.querySelector('.heat-selbox'));
+  cv.dispatchEvent(new dom.window.MouseEvent('pointerup', { bubbles: true, clientX: 150, clientY: 150 }));
+  flushSync();
+  click(clr);
+  for (let i = 0; i < 4; i++) {
+    await sleep(10);
+    flushSync();
+  }
+  check('clicking Clear removes the raster: no Clear and no Save', !target.querySelector('.heat-clear') && !target.querySelector('.heat-save'));
+  check('back to the pre-generate state: Generate is offered again', text(target.querySelector('.heat-generate')) === 'Generate', text(target.querySelector('.heat-generate')));
+  check('the legend says to generate again (the pre-generate hint)', target.querySelector('.heat-legend') && target.querySelector('.heat-legend').textContent.includes('Pick a kind'));
+}
+
 console.log('G. the zone table renders one row per pack zone, with the selected player\'s kd and share');
 {
   // A second mount, with a map pack: loadMapPack reads meta.json over fetch, so the
@@ -393,9 +425,12 @@ console.log('G. the zone table renders one row per pack zone, with the selected 
   const realFetch = globalThis.fetch;
   // The layer decodes the radar image: no image decoder under jsdom here, so a fake resolves at once.
   const realImage = globalThis.Image;
+  // Every image the layer sets a src on, in order: the radar is the last one.
+  const imgSrcs = [];
   globalThis.Image = class {
     set src(v) {
       this._src = v;
+      imgSrcs.push(String(v));
     }
     get src() {
       return this._src;
@@ -451,6 +486,11 @@ console.log('G. the zone table renders one row per pack zone, with the selected 
 
   check('T27: the Match zone table is gone (no .heat-zone-table, zones are on the radar)', rowsOf().length === 0 && !zoneTarget.querySelector('.heat-zone-table'), JSON.stringify(rowsOf()));
   check('T53: the Match card has no Profile map select (#prof-pos-map) and no reserved radar frame', !zoneTarget.querySelector('#prof-pos-map') && !zoneTarget.querySelector('.heat-radar-reserve'), zoneTarget.innerHTML.length + '');
+  // The hidden map select (owner decision): in the DOM, hidden, its value the match's map, and the radar loads that map.
+  const mapSel = zoneTarget.querySelector('#heat-match-map');
+  check('the map select is in the DOM and hidden (its wrapper carries the hidden attribute)', !!mapSel && mapSel.parentElement.hidden === true, mapSel ? String(mapSel.parentElement.hidden) : 'no #heat-match-map');
+  check('the map select value is the match map (zonefixture)', !!mapSel && mapSel.value === 'zonefixture', mapSel ? mapSel.value : 'none');
+  check('the radar image is the match map pack, not the placeholder', imgSrcs.some((s) => s.includes('/zonefixture/') && s.endsWith('/radar.png')), imgSrcs.join(' | '));
   check('T28: no player selected: the pick-a-player hint is shown', hintText().includes(hint), hintText());
   const playerSel = zoneTarget.querySelector('#heat-player');
   playerSel.value = ALPHA;
