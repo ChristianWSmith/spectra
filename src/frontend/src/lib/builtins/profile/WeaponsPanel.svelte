@@ -130,7 +130,7 @@
             <td class="mono"><WeaponCell name={w} manifest={icons} /></td>
             {#each SHOWN as name (name)}
               {@const p = cellFor(name, w)}
-              <MetricTd pres={p} format={fmtPercent} chip={sweep.chip(defs.get(name))} />
+              <MetricTd pres={p} format={fmtPercent} />
             {/each}
             {#each HIT_GROUPS as [group, label] (group)}
               {@const dim = hitDims.get(w)?.get(group) ?? ''}
@@ -144,7 +144,7 @@
                     <circle class="prof-pie-slice" cx="18" cy="18" r="15.915" pathLength="100" stroke-dasharray="{pie} 100" transform="rotate(-90 18 18)" />
                   </svg>
                 {:else}
-                  <MetricCell {pres} format={fmtPercent} chip={sweep.chip(defs.get(HIT))} />
+                  <MetricCell {pres} format={fmtPercent} />
                 {/if}
               </td>
             {/each}
