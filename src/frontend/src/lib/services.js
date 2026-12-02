@@ -733,10 +733,6 @@ export function getEconomy(matchId) {
 export function getRoundClasses(matchId) {
   return recordRead('GetRoundClasses', [matchId], matchId, {}, () => AnalyticsService.GetRoundClasses(matchId));
 }
-export function getPlayerRounds(matchId, steamId) {
-  const s = steamId || '';
-  return metricValues.readRecordIn('match:' + matchId, 'GetPlayerRounds', { steamId: s }, () => AnalyticsService.GetPlayerRounds(matchId, s));
-}
 export function getClutches(matchId) {
   return recordRead('GetClutches', [matchId], matchId, {}, () => AnalyticsService.GetClutches(matchId));
 }
@@ -805,11 +801,6 @@ export function getVoiceIndex(id, buckets, windowTicks) {
   );
 }
 
-// voiceWavURL is the per-player full-track download link (anchor `download`).
-export function voiceWavURL(matchId, steamId) {
-  return `/api/sidecar/${matchId}/voice/wav?steamId=${encodeURIComponent(steamId)}`;
-}
-
 // --- ProfileService (M3) -----------------------------------------------------
 
 // Profile reads are read-cached too (item: profile cache): getProfile is
@@ -824,15 +815,6 @@ export function getProfile(steamId) {
 export function listPlayers(query) {
   const q = query || '';
   return recordIn('library', 'ListPlayers', [q], { query: q }, () => ProfileService.ListPlayers(q));
-}
-// getProfileScope is the Profile's window and baseline read (DESIGN 3.1, 3.2):
-// the P1 summary for the scope, computed live in Go. A failed read rejects; the
-// caller shows the error.
-export function getProfileScope(steamId, scope) {
-  const args = [steamId, scope.window, scope.map, scope.side, scope.baseline];
-  return recordIn(`player:${steamId}`, 'GetProfileScope', args, { window: scope.window, map: scope.map, side: scope.side, baseline: scope.baseline }, () =>
-    ProfileService.GetProfileScope(...args),
-  );
 }
 // getCareerTrend is the Profile trend's series read. scope is the Profile's scope
 // (window, map, side): the series keeps the matches the scope selects. Without a
@@ -1113,11 +1095,10 @@ export function getMetricSeries(steamID, metricIDs, owner = LIVE_OWNER) {
 // resolved id — never per-player calls. Returns name → {def, bySteam:
 // steamId → row ({value, n, format})} so a caller can both render the
 // value through fmtMetric and carry the definition's Formula/title.
-// careerAdrRows below is the career_adr projection of this same read;
-// both underlying reads are the cachedRead wrappers, so concurrent
-// widgets share one backend call and a spectra:* flush is picked up by
-// the next ask. A failed read rejects: callers render the honest dash —
-// never a Go-computed number, never a fabricated 0.
+// The underlying read is the drainer's, so concurrent widgets share one
+// backend call and a spectra:* flush is picked up by the next ask. A failed
+// read rejects: callers render the honest dash — never a Go-computed number,
+// never a fabricated 0.
 export function careerRows(names) {
   return listMetrics().then((defs) => {
     const byName = new Map((defs || []).map((d) => [d && d.name, d]));
@@ -1136,18 +1117,6 @@ export function careerRows(names) {
       }
       return out;
     });
-  });
-}
-// careerAdrRows is THE one fetch of the stored `career_adr` bucket for a
-// roster-sized surface: the
-// careerRows projection of that one seed, keyed steamId → row. A
-// definition missing from the catalog (or a failed read) yields an EMPTY
-// map: the caller renders the honest dash — never a Go-computed number,
-// never a fabricated 0.
-export function careerAdrRows() {
-  return careerRows(['career_adr']).then((m) => {
-    const e = m.get('career_adr');
-    return e ? e.bySteam : new Map();
   });
 }
 // getPlayerRefs is one match's roster (identity + final side + bot
@@ -1350,12 +1319,6 @@ export function clearQueryHistory() { return QueryService.ClearHistory(); }
 // names and types), for the Report builder's completions.
 export function getReportFields(scope) {
   return metricValues.readRecordIn('library', 'ReportFields', { scope }, () => PlatformService.ReportFields(scope));
-}
-export function getProvenance(matchId) {
-  return metricValues.readRecordIn('match:' + matchId, 'GetProvenance', {}, () => PlatformService.GetProvenance(matchId));
-}
-export function getEntitySummary(matchId) {
-  return metricValues.readRecordIn('match:' + matchId, 'GetEntitySummary', {}, () => PlatformService.GetEntitySummary(matchId));
 }
 export function listPlugins() {
   return metricValues.readRecordIn('library', 'ListPlugins', {}, () => PlatformService.ListPlugins());
