@@ -9,6 +9,8 @@
 //   getMatch, getRounds, ...  the owned stored-data reads (match, profile,
 //                        catalogue, report): one owner check each, the same
 //                        names built-ins and user components use (see below)
+//   stateful.getMatch(...)  the same fifteen whole-record reads as a StateSlot (pending|value|nodata|failed),
+//                        the progressive vocabulary; the raw reads above are unchanged (see StateSlot)
 //   context              the read-only context the surface mounted this
 //                        component with (04 §3, ruling 34), passed as a prop
 //                        by ComponentFrame; binds default from it
@@ -29,6 +31,7 @@ import { isHuman, listedPlayers } from '../players.js';
 import { metricStateWord } from '../metricstate.js';
 import * as S from '../strings/index.js';
 import { LIVE_OWNER, OwnerGoneError, isOwnerGone } from './owner.js';
+import { progressive } from '../progressive.js';
 
 /**
  * @typedef {'processing'|'failed'|'fresh'|'no-data'|'behind'} MetricState
@@ -48,6 +51,19 @@ import { LIVE_OWNER, OwnerGoneError, isOwnerGone } from './owner.js';
  *   value: number|null, n: number|null, valueKey: string, rows: MetricRow[]}} MetricRead
  *
  * @typedef {{columns: string[], rows: any[][]}} QueryRead
+ *
+ * The stateful whole-record read (spectra.stateful.getMatch, ...): the progressive slot of one owned
+ * read, the same vocabulary lib/progressive.js and components/Slot.svelte already draw.
+ *   state  'pending' (in flight) | 'value' (resolved with a value) | 'nodata' (resolved with nothing:
+ *          null, undefined or an empty array) | 'failed' (rejected; error is the message, cause the rejection)
+ *   value  the resolved value (null while pending; for nodata, the resolved null or undefined as it came)
+ *   error  the failure message ('' unless 'failed')
+ *   name   the owned read's name
+ *   done   a promise of this same slot, resolved once it settles to value, nodata or failed. It never
+ *          settles when the owner has gone: an owner-gone refusal leaves the slot pending (quiet), as progressive.js does.
+ * The slot is updated in place. The raw read it wraps is unchanged: its return value is the service's.
+ * @typedef {{name: string, state: 'pending'|'value'|'nodata'|'failed', value: any, error: string, cause: any, done: Promise<StateSlot>}} StateSlot
+ * @typedef {{[name: string]: (...args: any[]) => StateSlot}} StatefulReads
  *
  * The services a read API draws on (componentruntime/reads.js wires the
  * real ones; tests pass their own).
@@ -109,6 +125,7 @@ import { LIVE_OWNER, OwnerGoneError, isOwnerGone } from './owner.js';
  *   listMapNames: () => Promise<any[]>,
  *   listReportTemplates: () => Promise<any[]>,
  *   renderReport: (templateId: string, matchId: number, steamId: string, round: number) => Promise<any>,
+ *   stateful: StatefulReads,
  * }} ReadApi
  */
 
@@ -547,6 +564,41 @@ export function createReadApi({ reads, writes = null, report, nav, context = () 
   const listReportTemplates = ownedRead('listReportTemplates');
   const renderReport = ownedRead('renderReport');
 
+  // The stateful parallel set (StateSlot): each whole-record read above, as a progressive slot. The
+  // wrapped read is the same owned read (owner check and service call are not duplicated), so the owner
+  // refusal, the quiet owner-gone path and the raw return value all come from it unchanged.
+  // nodata rule (the same for every read here): the resolved value is null, undefined or an empty array.
+  const hasNoRecord = (v) => v == null || (Array.isArray(v) && v.length === 0);
+  const stateOf = (name, read) => (...args) => {
+    let settle;
+    const done = new Promise((resolve) => (settle = resolve));
+    // A fresh progressive set per call: the slot is this read's alone. The set's own fetch starts the read.
+    const slot = progressive().add(name, () => read(...args), {
+      nodata: hasNoRecord,
+      apply: (_, s) => settle(s),
+      fail: (_, s) => settle(s),
+    });
+    slot.done = done;
+    return slot;
+  };
+  const stateful = Object.freeze({
+    getMatch: stateOf('getMatch', getMatch),
+    getScoreboard: stateOf('getScoreboard', getScoreboard),
+    getRounds: stateOf('getRounds', getRounds),
+    getClutches: stateOf('getClutches', getClutches),
+    getKillTags: stateOf('getKillTags', getKillTags),
+    getHeatmap: stateOf('getHeatmap', getHeatmap),
+    getHeatmapKD: stateOf('getHeatmapKD', getHeatmapKD),
+    getPlayerRefs: stateOf('getPlayerRefs', getPlayerRefs),
+    getProfile: stateOf('getProfile', getProfile),
+    getProfileClutches: stateOf('getProfileClutches', getProfileClutches),
+    getCareerTrend: stateOf('getCareerTrend', getCareerTrend),
+    getCareerHeatmap: stateOf('getCareerHeatmap', getCareerHeatmap),
+    listMetrics: stateOf('listMetrics', listMetrics),
+    listPlayers: stateOf('listPlayers', listPlayers),
+    listMapNames: stateOf('listMapNames', listMapNames),
+  });
+
   // The stored values of a match's named metrics: the drainer path, with the owner joined to the
   // request (the drainer drops it when no live owner still waits). An empty id list is the
   // service's own direct call, as in metric().
@@ -584,5 +636,6 @@ export function createReadApi({ reads, writes = null, report, nav, context = () 
     listMapNames,
     listReportTemplates,
     renderReport,
+    stateful,
   });
 }

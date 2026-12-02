@@ -249,7 +249,7 @@ test('the API surface is exactly the documented set', () => {
   // The owned stored-data reads (getMatch … renderReport) are on the surface beside the metric reads:
   // each is the service read of the same name, owner-checked in readapi.js.
   const owned = ['getMatch', 'getScoreboard', 'getRounds', 'getClutches', 'getKillTags', 'getHeatmap', 'getHeatmapKD', 'getPlayerRefs', 'getMetricValuesForMatch', 'getMetricComputeState', 'getProfile', 'getProfileClutches', 'getCareerTrend', 'getCareerHeatmap', 'listMetrics', 'listPlayers', 'listMapNames', 'listReportTemplates', 'renderReport'];
-  assert.deepEqual(Object.keys(api).sort(), ['freeDemoCopy', 'guard', 'isHuman', 'listedPlayers', 'metric', 'metricsByMatch', 'navigate', 'onMetricDone', 'query', 'saveCanvasPNG', 'saveText', ...owned].sort());
+  assert.deepEqual(Object.keys(api).sort(), ['freeDemoCopy', 'guard', 'isHuman', 'listedPlayers', 'metric', 'metricsByMatch', 'navigate', 'onMetricDone', 'query', 'saveCanvasPNG', 'saveText', 'stateful', ...owned].sort());
   assert.ok(Object.isFrozen(api));
 });
 
