@@ -29,12 +29,12 @@ func rawRunVersion(t *testing.T, s *Store, metricID, matchID int64) int {
 
 func createRaw(t *testing.T, s *Store, name, expr string, touched []string) models.MetricRow {
 	t.Helper()
-	m, err := s.CreateMetric(models.MetricRow{
+	m, err := s.SaveMetricWithDeps(models.MetricRow{
 		Name: name, Title: name, Origin: "user",
 		Expr: expr, Touched: touched,
-	})
+	}, nil, nil, false)
 	if err != nil {
-		t.Fatalf("CreateMetric(%s): %v", name, err)
+		t.Fatalf("SaveMetricWithDeps(%s): %v", name, err)
 	}
 	return m
 }

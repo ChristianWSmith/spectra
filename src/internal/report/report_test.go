@@ -456,9 +456,6 @@ func TestReportMetricReadBack(t *testing.T) {
 
 	// 3) A BEHIND row (stale metric_version — the read serves fresh rows
 	// only) drops back to the dash: never the old number (§3.7.4).
-	if err := st.ClearMetricValues(kdDef.ID); err != nil {
-		t.Fatalf("ClearMetricValues: %v", err)
-	}
 	insert(kdDef, kdDef.Version-1, "A00", 99)
 	out = render(t)
 	if !strings.Contains(out, "| 42.5 | 20% | — |") {
@@ -645,9 +642,6 @@ func TestReportCompoundCellsComposePerHalf(t *testing.T) {
 	// 3) Per-half independence inside the PAIR: entry_kills stays fresh
 	// while entry_deaths goes behind → each half renders from ITS OWN
 	// source (3/—), never the stored column, never a fabricated 0.
-	if err := st.ClearMetricValues(edDef.ID); err != nil {
-		t.Fatalf("ClearMetricValues: %v", err)
-	}
 	insert(edDef, edDef.Version-1, "A00", 888)
 	out = matchDoc(t)
 	const pairBehind = "| player0 | ct | 10 | 0 | 7 | 42.5 | 20% | 2.50 | 5 | 3/— | 9 | 1 |"
@@ -668,9 +662,6 @@ func TestReportCompoundCellsComposePerHalf(t *testing.T) {
 	// 4) The triple's A half behind → 10/0/— : the seeded K/D halves
 	// keep their stored rows, the metric half dashes, and the behind
 	// number never reaches either document (Q8's 20/5/— semantics).
-	if err := st.ClearMetricValues(assistsDef.ID); err != nil {
-		t.Fatalf("ClearMetricValues: %v", err)
-	}
 	insert(assistsDef, assistsDef.Version-1, "A00", 999)
 	out = matchDoc(t)
 	if !strings.Contains(out, "| player0 | ct | 10 | 0 | — | 42.5 | 20% | 2.50 | 5 | 3/— | 9 | 1 |") {

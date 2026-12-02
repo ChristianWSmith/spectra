@@ -70,33 +70,11 @@ const (
 	// policy), so there is exactly ONE concurrency knob now.
 	prefsParallelWorkKey = "parallel_work"
 
-	// prefsVoiceVolumeKey / prefsGunsVolumeKey / prefsUtilityVolumeKey /
-	// prefsC4VolumeKey / prefsAnnouncerVolumeKey persist the replay-audio
-	// fader levels (0..1; default 0.8) — the volume popover under the
-	// scrubber and Settings' Audio & voice section write the same keys.
-	// prefsFootstepsVolumeKey joins them for the player-sound (footsteps /
-	// land / jump / fall) fader; its frontend read default is 0.8 (80 %,
-	// owner instruction 2026-11-12 — inline with the other five) — muted
-	// by the session mute in the replay volume popover, not by
-	// the fader (the key itself is just registered here — Go never
-	// consumes it).
-	// The frontend reads/writes all six directly through the kvstore
-	// service — Go never consumes them.
-	prefsVoiceVolumeKey     = "voice_volume"
-	prefsGunsVolumeKey      = "guns_volume"
-	prefsUtilityVolumeKey   = "utility_volume"
-	prefsC4VolumeKey        = "c4_volume"
-	prefsAnnouncerVolumeKey = "announcer_volume"
-	prefsFootstepsVolumeKey = "footsteps_volume"
-
-	// prefsLoopSecsKey is the replay LOOP-LENGTH setting: how many
-	// seconds a loop spans around the playhead or an event (the loop
-	// popover's quick-range button and every event-level replay link),
-	// the value Settings' Replay panel edits. Integer seconds, DEFAULT 5
-	// (bounds 1..60, applied on the read — nav.prefLoopSecs). The
-	// frontend reads/writes it directly through the kvstore service —
-	// Go never consumes it (font_size precedent).
-	prefsLoopSecsKey = "loop_secs"
+	// The replay-audio fader levels (voice, guns, utility, C4, announcer and
+	// footsteps; 0..1, default 0.8) and the replay loop length ("loop_secs",
+	// integer seconds, DEFAULT 5) are read and written by the frontend directly
+	// through the kvstore service; Go never consumes them, so they have no
+	// constant here.
 )
 
 // prefsFilename returns the path of the on-disk prefs file, creating the

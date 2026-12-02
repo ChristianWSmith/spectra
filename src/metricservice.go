@@ -368,7 +368,7 @@ func (s *MetricsService) saveMetric(m models.MetricRow, ov *store.MetricOverride
 	// GetMetric BEFORE the compile, so a rejected edit never parses an
 	// expression — and only on the update path (m.ID > 0): a CREATE
 	// cannot touch a builtin, it can only COLLIDE with one, which stays
-	// CreateMetric's uniqueness error (the distinct path, pinned by
+	// the insert's uniqueness error (the distinct path, pinned by
 	// TestSaveMetricBuiltinGuards).
 	var existing models.MetricRow
 	if m.ID > 0 {

@@ -194,7 +194,7 @@ func TestReplacePluginMetricsRefusesBuiltinCollision(t *testing.T) {
 	}
 	// Nothing was written — the refusal runs before the transaction: no
 	// rows for the plugin (not even the non-colliding def beside it) …
-	if n, err := s.CountPluginMetrics("p1"); err != nil || n != 0 {
+	if n, err := pluginRowCount(s, "p1"); err != nil || n != 0 {
 		t.Fatalf("plugin rows after refusal = %d, %v, want 0", n, err)
 	}
 	// … and the built-in row is untouched.
@@ -212,7 +212,14 @@ func TestReplacePluginMetricsRefusesBuiltinCollision(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("ReplacePluginMetrics(fresh name): %v", err)
 	}
-	if n, err := s.CountPluginMetrics("p1"); err != nil || n != 1 {
+	if n, err := pluginRowCount(s, "p1"); err != nil || n != 1 {
 		t.Fatalf("plugin rows after a fresh name = %d, %v, want 1", n, err)
 	}
+}
+
+// pluginRowCount counts the metrics rows one plugin owns.
+func pluginRowCount(s *Store, pluginID string) (int, error) {
+	var n int
+	err := s.db.QueryRow(`SELECT COUNT(*) FROM metrics WHERE plugin_id = ?`, pluginID).Scan(&n)
+	return n, err
 }

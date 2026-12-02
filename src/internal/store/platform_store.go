@@ -368,13 +368,3 @@ func bumpDependentsOf(tx *sql.Tx, names []string) error {
 	}
 	return nil
 }
-
-// CountPluginMetrics returns how many metrics rows one plugin currently
-// owns (tests + plugin-list badge).
-func (s *Store) CountPluginMetrics(pluginID string) (int, error) {
-	var n int
-	if err := s.db.QueryRow(`SELECT COUNT(*) FROM metrics WHERE plugin_id = ?`, scrub(pluginID)).Scan(&n); err != nil {
-		return 0, fmt.Errorf("couldn't load the plugin's metrics: %w", err)
-	}
-	return n, nil
-}

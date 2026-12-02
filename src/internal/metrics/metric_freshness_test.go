@@ -29,12 +29,12 @@ func TestRawScopesReadFreshAfterOneSweep(t *testing.T) {
 		if err != nil || perr != nil {
 			t.Fatalf("CheckRawSave(%s): perr=%v err=%v", name, perr, err)
 		}
-		m, err := st.CreateMetric(models.MetricRow{
+		m, err := st.SaveMetricWithDeps(models.MetricRow{
 			Name: name, Title: name, Expr: expr,
 			Origin: "user", Touched: g.Touched,
-		})
+		}, nil, nil, false)
 		if err != nil {
-			t.Fatalf("CreateMetric(%s): %v", name, err)
+			t.Fatalf("SaveMetricWithDeps(%s): %v", name, err)
 		}
 		saved[name] = m.ID
 	}

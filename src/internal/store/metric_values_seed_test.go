@@ -2,6 +2,7 @@ package store
 
 import (
 	"fmt"
+	"testing"
 	"time"
 )
 
@@ -9,6 +10,44 @@ import (
 // ReplaceRawMetricValues (one unit per run, with its metric_runs record);
 // this helper stores a hand-built fresh set for one metric so tests can
 // seed a value without running a statement. It has no production caller.
+
+// MetricValueRow is ONE fresh stored value the compute pass inserts
+// (phase 2). MatchID 0 is the profile (career) grain; SubjectKey is the
+// row's subject — a player's SteamID64 (humans only — the statement
+// already applied store.HumanOnly + subject <> ”, so the pass never
+// filters here), a team key, or ” for a match subject (its address IS
+// MatchID); Dim is the partition value (” = unpartitioned — §6.5) and
+// ValueKey the identity slot (§3.3): the argmax winner's player key on
+// an identity row, ” on every number-valued row (valuesFromPlan maps
+// it from the plan's idkey column).
+type MetricValueRow struct {
+	MatchID    int64
+	SubjectKey string
+	Dim        string
+	Value      float64
+	ValueKey   string
+}
+
+// clearMetricValues removes ALL of one metric's stored rows and its run
+// records in one transaction: the whole-metric reset tests use to put a
+// metric back to absent.
+func clearMetricValues(t *testing.T, s *Store, metricID int64) {
+	t.Helper()
+	tx, err := s.db.Begin()
+	if err != nil {
+		t.Fatalf("clear: %v", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	if _, err := tx.Exec(`DELETE FROM metric_values WHERE metric_id = ?`, metricID); err != nil {
+		t.Fatalf("clear: %v", err)
+	}
+	if _, err := tx.Exec(`DELETE FROM metric_runs WHERE metric_id = ?`, metricID); err != nil {
+		t.Fatalf("clear: %v", err)
+	}
+	if err := tx.Commit(); err != nil {
+		t.Fatalf("clear: %v", err)
+	}
+}
 
 // InsertMetricValues stores the whole fresh set for ONE metric, stamped
 // with both versions and computed_at, in one transaction.

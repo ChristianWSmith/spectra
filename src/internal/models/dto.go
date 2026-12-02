@@ -322,12 +322,6 @@ type ChatRow struct {
 	Decrypted bool   `json:"decrypted"`
 }
 
-// NameCount is one histogram bucket (generic event name → occurrences).
-type NameCount struct {
-	Name  string `json:"name"`
-	Count int    `json:"count"`
-}
-
 // WarningListPage is the match-warnings panel's read: Messages is the
 // fetch-capped window (at most store.WarningsFetchLimit rows, in seq =
 // emit order), Total is the match's FULL warning count. A pathological

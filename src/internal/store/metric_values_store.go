@@ -369,52 +369,6 @@ func (s *Store) SetMetricTouched(metricID int64, tables []string) error {
 	return affectedOrNotFound(res, "saving the metric's touched tables")
 }
 
-// MetricValueRow is ONE fresh stored value the compute pass inserts
-// (phase 2). MatchID 0 is the profile (career) grain; SubjectKey is the
-// row's subject — a player's SteamID64 (humans only — the statement
-// already applied store.HumanOnly + subject <> ”, so the pass never
-// filters here), a team key, or ” for a match subject (its address IS
-// MatchID); Dim is the partition value (” = unpartitioned — §6.5) and
-// ValueKey the identity slot (§3.3): the argmax winner's player key on
-// an identity row, ” on every number-valued row (valuesFromPlan maps
-// it from the plan's idkey column).
-type MetricValueRow struct {
-	MatchID    int64
-	SubjectKey string
-	Dim        string
-	Value      float64
-	ValueKey   string
-}
-
-// ClearMetricValues removes ALL of one metric's stored rows in one small
-// transaction and commits. The sweep no longer calls it for a metric that
-// can run (its per-unit phase is ruling 20); it is the
-// whole-metric clear for a metric that cannot run at all (a gate or cycle
-// failure), where no unit of it is valid.
-//
-// The commit IS the crash boundary (design §4's crash matrix): after
-// this commits, the metric has no rows → absent → behind → retried; a
-// rollback here (or a crash before it) leaves the outdated rows present
-// but INVISIBLE — MetricCoverage's fresh count excludes them, so no
-// reader can see them.
-func (s *Store) ClearMetricValues(metricID int64) error {
-	tx, err := s.db.Begin()
-	if err != nil {
-		return fmt.Errorf("couldn't clear the metric values: %w", err)
-	}
-	defer func() { _ = tx.Rollback() }()
-	if _, err := tx.Exec(`DELETE FROM metric_values WHERE metric_id = ?`, metricID); err != nil {
-		return fmt.Errorf("couldn't clear the metric values: %w", err)
-	}
-	if _, err := tx.Exec(`DELETE FROM metric_runs WHERE metric_id = ?`, metricID); err != nil {
-		return fmt.Errorf("couldn't clear the metric values: %w", err)
-	}
-	if err := tx.Commit(); err != nil {
-		return fmt.Errorf("couldn't clear the metric values: %w", err)
-	}
-	return nil
-}
-
 // RawScope is the reserved-bind scope of one raw-SQL run (03-QUERIES.md
 // §5): MatchID for :match_id (and :round), SteamID for :steam_id, Round
 // for :round. Window, Map, Side and Baseline are the live-scope binds

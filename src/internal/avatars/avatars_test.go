@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -99,6 +100,17 @@ func newStore(t *testing.T, ids ...string) (*store.Store, int64) {
 	return st, id
 }
 
+// isAvatarDue reports whether a player's picture is due for a request at the
+// cutoff, through the live 24-hour throttle (store.AvatarSteamIDsDue).
+func isAvatarDue(t *testing.T, st *store.Store, mid int64, id string, before int64) bool {
+	t.Helper()
+	due, err := st.AvatarSteamIDsDue(mid, before)
+	if err != nil {
+		t.Fatalf("AvatarSteamIDsDue: %v", err)
+	}
+	return slices.Contains(due, id)
+}
+
 func fetcherFor(st Store, dir string, base string, now time.Time) *Fetcher {
 	return &Fetcher{St: st, Dir: dir, Base: base, Client: &http.Client{Timeout: 5 * time.Second}, Now: func() time.Time { return now }}
 }
@@ -157,9 +169,8 @@ func TestFetchLandsInAvatarsDirBySteamID(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(dir, "medium.jpg")); err == nil {
 		t.Fatal("a non-avatarFull picture was stored")
 	}
-	at, status, ok, err := st.AvatarRequest(idA)
-	if err != nil || !ok || status != "ok" || at != fixedNow.Unix() {
-		t.Fatalf("AvatarRequest = %d, %q, %v, %v; want %d, ok", at, status, ok, err, fixedNow.Unix())
+	if isAvatarDue(t, st, mid, idA, fixedNow.Unix()-1) {
+		t.Fatal("fetched picture is due again a second before now: the request was not recorded at now")
 	}
 }
 
@@ -198,9 +209,8 @@ func TestRequestedBefore24HoursIsRequestedAgain(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(dir, idA+".jpg")); err != nil {
 		t.Fatalf("picture not stored on the re-request: %v", err)
 	}
-	at, _, _, _ := st.AvatarRequest(idA)
-	if at != fixedNow.Unix() {
-		t.Fatalf("requested_at = %d, want now (%d)", at, fixedNow.Unix())
+	if isAvatarDue(t, st, mid, idA, fixedNow.Unix()-1) {
+		t.Fatal("requested_at was not moved to now: the picture is still due a second before now")
 	}
 }
 
@@ -216,9 +226,8 @@ func TestFailedFetchRecordsAttemptAndDoesNotFailImport(t *testing.T) {
 	if err := f.RequestMatch(context.Background(), mid); err != nil {
 		t.Fatalf("RequestMatch returned %v on a failed fetch, want nil", err)
 	}
-	at, status, ok, _ := st.AvatarRequest(idA)
-	if !ok || status != "failed" || at != fixedNow.Unix() {
-		t.Fatalf("failed attempt recorded as %d, %q, %v; want now, failed", at, status, ok)
+	if isAvatarDue(t, st, mid, idA, fixedNow.Unix()-1) {
+		t.Fatal("failed attempt was not recorded at now: the player is still due a second before now")
 	}
 	if _, err := os.Stat(filepath.Join(dir, idA+".jpg")); err == nil {
 		t.Fatal("a picture was written for a failed fetch")

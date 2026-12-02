@@ -50,13 +50,6 @@ var metricConstants = map[string]metricConstant{
 	"BURST_GAP_MS": {1000, "maximum milliseconds between neighbouring shots inside a burst (spray accuracy)"},
 }
 
-// MetricConstantValue returns the value of a named metric constant (the same value
-// the `{{CONST:NAME}}` macro writes into SQL). ok is false for an unknown name.
-func MetricConstantValue(name string) (float64, bool) {
-	c, ok := metricConstants[name]
-	return c.Value, ok
-}
-
 // constMacro expands `{{CONST:NAME}}` to the named constant's value. An unknown name is left
 // as the macro text, so the expander's unknown-macro check reports it.
 var constMacro = regexp.MustCompile(`\{\{CONST:(\w+)\}\}`)

@@ -60,12 +60,12 @@ func TestMatchUnitCoverageIsPerMatch(t *testing.T) {
 // replaces its whole stored result, so a row the new result omits is gone.
 func TestLibraryWideRunReplacesWholeResult(t *testing.T) {
 	s, _ := openFileStore(t)
-	m, err := s.CreateMetric(models.MetricRow{
+	m, err := s.SaveMetricWithDeps(models.MetricRow{
 		Name: "lib_whole", Title: "lib_whole", Origin: "user",
 		Expr: "SELECT 'x' AS subject_key, '' AS dim, 1 AS value",
-	})
+	}, nil, nil, false)
 	if err != nil {
-		t.Fatalf("CreateMetric: %v", err)
+		t.Fatalf("SaveMetricWithDeps: %v", err)
 	}
 	markTouched(t, s, m.ID)
 	cfg, err := s.GetConfig()

@@ -8,12 +8,6 @@ import (
 	"github.com/ChristianWSmith/spectra/internal/source2"
 )
 
-// EntityPoint is one map entity's class and world origin (Hammer units).
-type EntityPoint struct {
-	Class  string
-	Origin [3]float64
-}
-
 // Place is one env_cs_place entity: a named map zone (e.g. "BombsiteA") and
 // its world origin (Hammer units). PlaceName is the raw place_name key; use
 // DisplayPlaceName with PlaceNames for the localised label. Model, Angles and

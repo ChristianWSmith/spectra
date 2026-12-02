@@ -48,10 +48,10 @@ func TestUnitCoverageMatchesLibrary(t *testing.T) {
 	}
 
 	matchM := seedValueMetric(t, s, "uc_match", "match")
-	steamOnly, err := s.CreateMetric(models.MetricRow{Name: "uc_steam_only", Title: "uc_steam_only", Origin: "user",
-		Expr: "SELECT steam_id AS subject_key, '' AS dim, COUNT(*) AS value FROM players WHERE steam_id = :steam_id AND is_bot = 0"})
+	steamOnly, err := s.SaveMetricWithDeps(models.MetricRow{Name: "uc_steam_only", Title: "uc_steam_only", Origin: "user",
+		Expr: "SELECT steam_id AS subject_key, '' AS dim, COUNT(*) AS value FROM players WHERE steam_id = :steam_id AND is_bot = 0"}, nil, nil, false)
 	if err != nil {
-		t.Fatalf("CreateMetric(steam): %v", err)
+		t.Fatalf("SaveMetricWithDeps(steam): %v", err)
 	}
 	markTouched(t, s, steamOnly.ID)
 	// The round and steam-with-match shapes: no per-unit list, so the library
@@ -61,17 +61,17 @@ func TestUnitCoverageMatchesLibrary(t *testing.T) {
 	if _, err := s.db.Exec(`UPDATE metrics SET expr = ?, run_expr = '' WHERE id = ?`, roundExpr, roundM.ID); err != nil {
 		t.Fatalf("set round expr: %v", err)
 	}
-	steamMatchM, err := s.CreateMetric(models.MetricRow{Name: "uc_steam_match", Title: "uc_steam_match", Origin: "user",
-		Expr: "SELECT steam_id AS subject_key, '' AS dim, COUNT(*) AS value FROM players WHERE steam_id = :steam_id AND match_id = :match_id"})
+	steamMatchM, err := s.SaveMetricWithDeps(models.MetricRow{Name: "uc_steam_match", Title: "uc_steam_match", Origin: "user",
+		Expr: "SELECT steam_id AS subject_key, '' AS dim, COUNT(*) AS value FROM players WHERE steam_id = :steam_id AND match_id = :match_id"}, nil, nil, false)
 	if err != nil {
-		t.Fatalf("CreateMetric(steam+match): %v", err)
+		t.Fatalf("SaveMetricWithDeps(steam+match): %v", err)
 	}
 	markTouched(t, s, steamMatchM.ID)
 	libM := seedValueMetric(t, s, "uc_library", "profile")
-	untouched, err := s.CreateMetric(models.MetricRow{Name: "uc_untouched", Title: "uc_untouched", Origin: "user",
-		Expr: rawCountSQL("events", "match")})
+	untouched, err := s.SaveMetricWithDeps(models.MetricRow{Name: "uc_untouched", Title: "uc_untouched", Origin: "user",
+		Expr: rawCountSQL("events", "match")}, nil, nil, false)
 	if err != nil {
-		t.Fatalf("CreateMetric(untouched): %v", err)
+		t.Fatalf("SaveMetricWithDeps(untouched): %v", err)
 	}
 	disabled := seedValueMetric(t, s, "uc_disabled", "match")
 	if err := s.SetMetricEnabled(disabled.ID, false); err != nil {

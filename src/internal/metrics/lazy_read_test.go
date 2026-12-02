@@ -130,11 +130,11 @@ func lazyUserCopy(t *testing.T, st *store.Store, builtin, name string) int64 {
 	if err != nil || perr != nil {
 		t.Fatalf("CheckRawSave(%s): perr=%v err=%v", builtin, perr, err)
 	}
-	m, err := st.CreateMetric(models.MetricRow{
+	m, err := st.SaveMetricWithDeps(models.MetricRow{
 		Name: name, Title: name, Expr: src.Expr, Origin: "user", Touched: g.Touched,
-	})
+	}, nil, nil, false)
 	if err != nil {
-		t.Fatalf("CreateMetric(%s): %v", name, err)
+		t.Fatalf("SaveMetricWithDeps(%s): %v", name, err)
 	}
 	return m.ID
 }
@@ -311,14 +311,14 @@ func TestLazyReadErrorNamesMetric(t *testing.T) {
 	InstallReadGate(st)
 	m1 := lazyMatch(t, st)
 	// The statement passes the gate but has no value column, so RunRaw fails.
-	broken, err := st.CreateMetric(models.MetricRow{
+	broken, err := st.SaveMetricWithDeps(models.MetricRow{
 		Name: "lazy_broken", Title: "lazy_broken",
 		Expr:    "SELECT '' AS subject_key, '' AS dim, 1 AS not_value FROM matches WHERE id = :match_id",
 		Origin:  "user",
 		Touched: []string{"matches"},
-	})
+	}, nil, nil, false)
 	if err != nil {
-		t.Fatalf("CreateMetric: %v", err)
+		t.Fatalf("SaveMetricWithDeps: %v", err)
 	}
 	_, err = st.GetMetricValuesForMatch(m1, []int64{broken.ID})
 	if err == nil {

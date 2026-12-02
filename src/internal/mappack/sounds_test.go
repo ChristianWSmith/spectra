@@ -218,6 +218,104 @@ func TestDecodeVSndV5Synthetic(t *testing.T) {
 	}
 }
 
+// internalSoundGroups — the ONE list of soundTable keys that are neither
+// an iconTable canonical name nor one + " throw": replay-internal sound
+// groups the frontend addresses by literal name (sfx.js builds those
+// names itself — the C4 beep scheduler's `C4 beep <site>`).
+// Registering a group HERE is the whole widening:
+// TestSoundTableKeysInIconTable accepts exactly iconTable names,
+// " throw" groups and these, so a future group with no equipment
+// spelling (the plant/defuse cue workstream's, for example) never needs
+// a new rule — and the reverse index's global stem uniqueness plus the
+// sounds/ path rule still apply to every entry.
+var internalSoundGroups = map[string]bool{
+	"C4 beep A": true, // site A's planted-C4 beep
+	"C4 beep B": true, // site B's (the lower-pitched, longer one)
+	// The plant/defuse cue groups — the four lifecycle moments sfx.js's
+	// bombActionCues addresses by literal name (one file each; see the
+	// soundTable entries for the soundevent → file mapping).
+	"C4 plant start":     true, // bomb_plant_begin → c4.initiate
+	"C4 plant complete":  true, // bomb_plant → c4.plant
+	"C4 defuse start":    true, // bomb_defuse_start → c4.disarmstart
+	"C4 defuse complete": true, // bomb_defuse → c4.disarmfinish
+	// The five ANNOUNCER lines (owner-provided mapping 2026-11-09,
+	// unverified): the keys sfx.js's round-end/plant/defuse announcer
+	// cue builders address by literal name (roundEndCues →
+	// ctwin/terwin/rounddraw, bombAnnouncerCues → bombpl/bombdef).
+	"ctwin":     true,
+	"terwin":    true,
+	"rounddraw": true,
+	"bombpl":    true,
+	"bombdef":   true,
+	// The match-POINT stinger (sfx.js matchPointCues) — cs2find-
+	// discovered, existence-verified 2026-11-09 (NOT owner-provided;
+	// see the soundTable entry for the Music.Match.MatchPoint event →
+	// file mapping).
+	"matchpoint": true,
+	// The five grenade BOUNCE groups (the replay's bounce cues for the
+	// models.EventGrenadeBounce rows — soundTable carries each bounce
+	// soundevent's own file set).
+	"HE Grenade bounce":         true,
+	"Flashbang bounce":          true,
+	"Smoke Grenade bounce":      true,
+	"Molotov bounce":            true,
+	"Incendiary Grenade bounce": true,
+	// The four FIRE-CUE groups (the replay's smoke⇄fire / air-burst /
+	// fade cues for the models.EventExtinguish …
+	// EventFadeOut rows — soundTable carries each cue soundevent's file
+	// set; the extinguish/fade groups are nade-neutral, the air-burst
+	// pair is addressed through the row's weapon column).
+	"Fire extinguish":                 true,
+	"Molotov start failed":            true,
+	"Incendiary Grenade start failed": true,
+	"Fire fade out":                   true,
+	// The two HEADSHOT-kill cue groups (sfx.js headshotKillCues — the
+	// dink/bare pair stamped off the kill row's victimHelmet). Opaque
+	// names with no equipment spelling, so they register HERE (the whole
+	// widening mechanism — see the comment above); the files' basenames
+	// are globally unique, so soundStems needs no prefixing.
+	"Headshot dink": true,
+	"Headshot bare": true,
+	// The player-sound groups (the asset side of sound_events): one
+	// `step <material>` group per footsteps file family, plus the land /
+	// jump / gear / fall-damage sets. Keys are the literal names the
+	// frontend playback wave addresses (see the soundTable section for
+	// how the file lists were derived).
+	"land concrete":        true,
+	"jump":                 true,
+	"gear CT":              true,
+	"gear T":               true,
+	"falldamage":           true,
+	"step bass":            true,
+	"step carpet":          true,
+	"step concrete_ct":     true,
+	"step dirt":            true,
+	"step glass":           true,
+	"step grass":           true,
+	"step gravel":          true,
+	"step ladder":          true,
+	"step ladder_wood":     true,
+	"step metal_auto":      true,
+	"step metal_chainlink": true,
+	"step metal_grate":     true,
+	"step metal_railing_a": true,
+	"step metal_solid":     true,
+	"step metal_vent":      true,
+	"step mud":             true,
+	"step plastic_barrel":  true,
+	"step puddle":          true,
+	"step puddle_small":    true,
+	"step rubber":          true,
+	"step sand":            true,
+	"step snow":            true,
+	"step tile":            true,
+	"step water_entry":     true,
+	"step water_exit":      true,
+	"step water_wade":      true,
+	"step wet":             true,
+	"step wood":            true,
+}
+
 // TestSoundTableKeysInIconTable pins the frontend lookup vocabulary: the
 // replay keys sounds off the SAME canonical equipment names the icon
 // manifest uses (iconTable), so a soundTable key that drifts from the

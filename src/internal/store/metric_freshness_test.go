@@ -21,12 +21,12 @@ func TestUnknownTouchedReadsBehind(t *testing.T) {
 	}
 	live := cfg.RuleVersion
 	matchID := seedReadyMatch(t, s, "unknown-touched")
-	m, err := s.CreateMetric(models.MetricRow{
+	m, err := s.SaveMetricWithDeps(models.MetricRow{
 		Name: "unknown_touched", Title: "unknown_touched",
 		Expr: rawCountSQL("events", "match"), Origin: "user",
-	})
+	}, nil, nil, false)
 	if err != nil {
-		t.Fatalf("CreateMetric: %v", err)
+		t.Fatalf("SaveMetricWithDeps: %v", err)
 	}
 	if err := s.InsertMetricValues(m.ID, m.Version, live, []MetricValueRow{
 		{MatchID: matchID, SubjectKey: "76561198000000001", Value: 1},
@@ -53,13 +53,13 @@ func TestRawRunRecordsCoverTheirUnits(t *testing.T) {
 		t.Fatalf("GetConfig: %v", err)
 	}
 	live := cfg.RuleVersion
-	m, err := s.CreateMetric(models.MetricRow{
+	m, err := s.SaveMetricWithDeps(models.MetricRow{
 		Name: "lib_raw", Title: "lib_raw", Origin: "user",
 		Expr:    "SELECT '' AS subject_key, '' AS dim, COUNT(*) AS value FROM events WHERE 1 = 0",
 		Touched: []string{"events"},
-	})
+	}, nil, nil, false)
 	if err != nil {
-		t.Fatalf("CreateMetric: %v", err)
+		t.Fatalf("SaveMetricWithDeps: %v", err)
 	}
 	if c := coverageOf(t, s, m.ID, live); c.Behind {
 		t.Fatalf("empty library = %+v, want not behind (no unit yet)", c)
@@ -94,13 +94,13 @@ func TestRawRoundScopeCoveredWhenMatchHasNoRounds(t *testing.T) {
 	}
 	live := cfg.RuleVersion
 	bare := seedReadyMatch(t, s, "no-rounds")
-	m, err := s.CreateMetric(models.MetricRow{
+	m, err := s.SaveMetricWithDeps(models.MetricRow{
 		Name: "round_raw", Title: "round_raw", Origin: "user",
 		Expr:    "SELECT '' AS subject_key, '' AS dim, COUNT(*) AS value FROM rounds WHERE match_id = :match_id AND number = :round",
 		Touched: []string{"rounds"},
-	})
+	}, nil, nil, false)
 	if err != nil {
-		t.Fatalf("CreateMetric: %v", err)
+		t.Fatalf("SaveMetricWithDeps: %v", err)
 	}
 	if c := coverageOf(t, s, m.ID, live); c.Behind {
 		t.Fatalf("ready match with no rounds = %+v, want no-data (not behind)", c)
