@@ -39,9 +39,9 @@ test('processing draws no chip: a row shows its value, no row shows the blue pen
   assert.deepEqual(metricPresentation('processing', null, true), { kind: 'pending' });
 });
 
-test('the calculating-state presentation: processing + no row is pending, behind + no row is nodata, fresh + value is value, failed is failed', () => {
+test('the calculating-state presentation: processing + no row is pending, behind + no row is pending, fresh + value is value, failed is failed', () => {
   assert.deepEqual(metricPresentation('processing', null, false), { kind: 'pending' });
-  assert.deepEqual(metricPresentation('behind', null, false), { kind: 'nodata' });
+  assert.deepEqual(metricPresentation('behind', null, false), { kind: 'pending' });
   assert.deepEqual(metricPresentation('fresh', ROW, true), { kind: 'value', value: 4.25 });
   assert.deepEqual(metricPresentation('failed', null, false), { kind: 'chip', state: 'failed' });
 });
@@ -71,14 +71,14 @@ test('no-data renders the dash — never a fabricated 0', () => {
   // The empty-library state is also a dash (nothing to compute over).
   assert.deepEqual(metricPresentation('no-data', null, false), { kind: 'nodata' });
   // Behind with no rows is NOT no-data in the read API's word, but the UI
-  // shows the plain dash for it (no behind chip).
-  assert.deepEqual(metricPresentation('behind', null, false), { kind: 'nodata' });
+  // shows the blue pending dot for it (no behind chip).
+  assert.deepEqual(metricPresentation('behind', null, false), { kind: 'pending' });
 });
 
-test('behind draws no chip: a row shows its value, no row shows the dash', () => {
-  // Owner ruling (lazy metrics): the behind chip was noise. No row → the dash.
-  assert.deepEqual(metricPresentation('behind', null, false), { kind: 'nodata' });
-  assert.deepEqual(metricPresentation('behind', null, true), { kind: 'nodata' });
+test('behind draws no chip: a row shows its value, no row shows the blue pending dot', () => {
+  // Owner ruling: the behind chip was noise, and behind with no row is the blue pending dot.
+  assert.deepEqual(metricPresentation('behind', null, false), { kind: 'pending' });
+  assert.deepEqual(metricPresentation('behind', null, true), { kind: 'pending' });
   assert.deepEqual(metricPresentation('behind', ROW, true), { kind: 'value', value: 4.25 });
 });
 

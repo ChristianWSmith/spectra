@@ -20,16 +20,16 @@
 //               this subject — or nothing at all to compute over → the
 //               yellow no-data dot
 //   behind      no fresh rows for the unit and no failure recorded →
-//               the chip in the read API's word; the UI shows the yellow
-//               no-data dot
+//               the chip in the read API's word; the UI shows the blue
+//               pending dot when there is no row
 //               (never computed, outdated-and-deleted and rules-behind
 //               are deliberately indistinguishable)
 //
 // UI rule (owner ruling): no state draws a chip. A row present shows its value
-// in any state; `processing` without a row shows the BLUE pending dot (a
-// compute is running); `behind` without a row shows the yellow no-data dot;
-// `failed` shows the RED dot. The read path (metricStateWord) keeps all five
-// words.
+// in any state; `processing` and `behind` without a row both show the BLUE
+// pending dot (a compute is running or owed); the yellow no-data dot is only
+// for `no-data` (nothing to compute, e.g. an empty library); `failed` shows the
+// RED dot. The read path (metricStateWord) keeps all five words.
 //
 // `unitHasRows` is the SIBLING coverage the design derives from the
 // one read: for the match grain, rows the read returned for this match;
@@ -79,20 +79,24 @@ function valueOfRow(row) {
 //                                        §3.3, so the surface can
 //                                        resolve it to a name)
 //   {kind: 'nodata'}            the yellow no-data dot (no fabricated 0)
-//   {kind: 'pending'}           processing with no stored row: the blue dot
-//                               (a compute is running; never the yellow dot)
+//   {kind: 'pending'}           processing or behind with no stored row: the
+//                               blue dot (a compute is running or owed; never
+//                               the yellow dot)
 //   {kind: 'chip', state}       failed only: the red dot (the kind keeps its
 //                               name from the read API's word)
 // A value is shown whenever a row is present, whatever the state. Without a
-// row, processing shows the blue pending dot and behind the yellow no-data
-// dot, never a chip (owner ruling: most metrics are partly recomputed most of
-// the time, so those chips were noise). An unknown/absent state renders the
-// yellow no-data dot — never a guessed chip and never a number.
+// row, processing and behind both show the blue pending dot, never a chip
+// (owner ruling: most metrics are partly recomputed most of the time, so those
+// chips were noise). An unknown/absent state renders the yellow no-data dot —
+// never a guessed chip and never a number.
 export function metricPresentation(state, row, unitHasRows) {
+  // behind without a row is the blue dot even when sibling rows exist (the
+  // yellow dot is only for no-data).
+  if (state === 'behind' && !row) return { kind: 'pending' };
   const p = chipPrecedence(state, row, unitHasRows);
   if (p.kind !== 'chip' || p.state === 'failed') return p;
   if (row) return valueOfRow(row);
-  return p.state === 'processing' ? { kind: 'pending' } : { kind: 'nodata' };
+  return { kind: 'pending' };
 }
 
 // metricStateWord is the five-state word the component read API serves

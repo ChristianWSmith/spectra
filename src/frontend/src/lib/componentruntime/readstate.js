@@ -20,7 +20,7 @@
 // Metric reads (metric()) return MetricRead, not raw values. wordOfMetricRead maps its five state words:
 //   fresh      -> value (the bound player's value, else the unit's rows; an empty payload is nodata)
 //   no-data    -> nodata
-//   behind     -> nodata   (chosen mapping: as far as the screen is concerned, a stale unit has no data)
+//   behind     -> pending  (owner ruling: a behind metric with no stored row shows the blue pending dot, as processing does)
 //   processing -> pending  (the slot waits; done does not settle)
 //   failed     -> failed   (error = read.error)
 //   not-applicable -> not-applicable (a cross-scope read; metric() decides it by notApplicableFor, no error)
@@ -63,8 +63,8 @@ export function wordOfMetricRead(read) {
       return valueWord(payload);
     }
     case 'no-data':
-    case 'behind':
       return { state: 'nodata', value: null, error: '', cause: null };
+    case 'behind':
     case 'processing':
       return { state: 'pending', value: null, error: '', cause: null };
     case 'not-applicable':
