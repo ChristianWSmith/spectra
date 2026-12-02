@@ -25,6 +25,7 @@ import {
 import { KVStoreService } from '../../bindings/github.com/wailsapp/wails/v3/pkg/services/kvstore';
 import { resetIconManifest } from './replay/icons.js';
 import { resetSoundManifest } from './replay/sfx.js';
+import { createMetricValueDrainer } from './metricvaluedrainer.js';
 // Background-work aggregation (the floating indicator): THE one source
 // wrapper runWork — see lib/workstate.svelte.js for the module contract
 // and the source list. The deliberate ⇄ cycle with this file is documented
@@ -907,9 +908,17 @@ export function validateExpr(expr) {
 // metric). Match grain vs career grain: steamID "" reads the whole
 // career bucket (the value slot's unit coverage + Builder's
 // all-players preview), non-empty narrows to one player.
+// Named metric sets go through the match value drainer: reads queued in the
+// same tick (and within LINGER_MS of each other) share one batch call per
+// match. An empty set means every metric and is never batched, so it keeps
+// its own single call.
+const matchValues = createMetricValueDrainer((matchID, ids) =>
+  MetricsService.GetMetricValuesForMatchBatch(matchID, ids),
+);
 export function getMetricValuesForMatch(matchID, metricIDs) {
-  return cachedRead('GetMetricValuesForMatch', [matchID, metricIDs || []], () =>
-    MetricsService.GetMetricValuesForMatch(matchID, metricIDs || []),
+  const ids = metricIDs || [];
+  return cachedRead('GetMetricValuesForMatch', [matchID, ids], () =>
+    ids.length ? matchValues.read(matchID, ids) : MetricsService.GetMetricValuesForMatch(matchID, []),
   );
 }
 // getMetricValuesForRound is the ROUND-grain stored read (ruling 41): the

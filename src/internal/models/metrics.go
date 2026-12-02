@@ -71,6 +71,16 @@ type MetricValue struct {
 	ValueKey   string   `json:"valueKey"`   // identity winner's key (identity rows only; '' otherwise)
 }
 
+// MetricValueResult is one metric's slice of a batched match read
+// (store.GetMetricValuesForMatchBatch): its fresh rows, or the error that
+// failed that metric alone. Values is never nil on the wire ([] when the
+// metric has no fresh rows); Error is empty on success.
+type MetricValueResult struct {
+	MetricID int64         `json:"metricId"`
+	Values   []MetricValue `json:"values"`
+	Error    string        `json:"error"`
+}
+
 // MetricSeriesPoint is ONE fresh stored match-grain value carrying the
 // match's trend-position fields (store.GetPlayerMetricSeries): the value
 // plus Patch and ExtractedAt — the sparkline's x axis and its tooltip's

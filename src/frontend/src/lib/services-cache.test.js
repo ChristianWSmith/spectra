@@ -801,18 +801,22 @@ test('subscribeMetricProgress: the live k/N feed updates on progress and clears 
 test('value reads are cachedRead; GetMetricComputeState is deliberately not cached', async () => {
   services.invalidate();
   bindings.resetCalls();
+  // Named-set match reads go through the drainer's batch call: one entry
+  // per requested id (the stub's default null would fail the batch).
+  bindings.handlers.GetMetricValuesForMatchBatch = (matchID, ids) =>
+    ids.map((metricId) => ({ metricId, values: [], error: '' }));
   const ids = [7, 8];
 
   const m1 = services.getMetricValuesForMatch(3, ids);
   const m2 = services.getMetricValuesForMatch(3, ids);
   assert.equal(m1, m2, 'same (match, ids) -> the same promise');
   await m1;
-  assert.equal(bindings.callCount('GetMetricValuesForMatch'), 1, 'one backend call');
+  assert.equal(bindings.callCount('GetMetricValuesForMatchBatch'), 1, 'one backend call');
 
   // Every arg is part of the key (match id, the pin/checkbox set).
   await services.getMetricValuesForMatch(4, ids);
   await services.getMetricValuesForMatch(3, [7]);
-  assert.equal(bindings.callCount('GetMetricValuesForMatch'), 3);
+  assert.equal(bindings.callCount('GetMetricValuesForMatchBatch'), 3);
 
   const p1 = services.getMetricValuesForPlayer('', ids);
   const p2 = services.getMetricValuesForPlayer('', ids);
@@ -835,7 +839,7 @@ test('value reads are cachedRead; GetMetricComputeState is deliberately not cach
   const after = services.getMetricValuesForMatch(3, ids);
   assert.notEqual(after, m1, 'metric-done must flush the value read');
   await after;
-  assert.equal(bindings.callCount('GetMetricValuesForMatch'), 4, 'refetch after the sweep');
+  assert.equal(bindings.callCount('GetMetricValuesForMatchBatch'), 4, 'refetch after the sweep');
 
   // The state read never shares an entry — two calls, two backend reads.
   const s1 = services.getMetricComputeState();

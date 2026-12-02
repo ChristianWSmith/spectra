@@ -697,6 +697,40 @@ func (s *Store) GetMetricValuesForMatch(matchID int64, metricIDs []int64) ([]mod
 	return out, nil
 }
 
+// GetMetricValuesForMatchBatch is the batched match-grain read the
+// frontend's value drainer sends: one result per requested metric (request
+// order, duplicates served once), each carrying that metric's fresh rows or
+// its own error. A metric that fails (its gate or read) reports on its own
+// entry; the rest of the batch still comes back. The gate runs per id, so
+// the failure is attributed to the metric that caused it. matchID must be
+// > 0 and metricIDs non-empty (empty would mean every metric, which a batch
+// never serves).
+func (s *Store) GetMetricValuesForMatchBatch(matchID int64, metricIDs []int64) ([]models.MetricValueResult, error) {
+	if matchID <= 0 {
+		return nil, errors.New("a match id is required")
+	}
+	if len(metricIDs) == 0 {
+		return nil, errors.New("a metric id is required")
+	}
+	seen := make(map[int64]bool, len(metricIDs))
+	out := make([]models.MetricValueResult, 0, len(metricIDs))
+	for _, id := range metricIDs {
+		if seen[id] {
+			continue
+		}
+		seen[id] = true
+		res := models.MetricValueResult{MetricID: id, Values: []models.MetricValue{}}
+		vals, err := s.GetMetricValuesForMatch(matchID, []int64{id})
+		if err != nil {
+			res.Error = err.Error()
+		} else if vals != nil {
+			res.Values = vals
+		}
+		out = append(out, res)
+	}
+	return out, nil
+}
+
 // GetMetricValuesForRound is THE round-grain value read: FRESH stored rows of one round of one
 // match, in canonical metric order then subject_key then dim. metricIDs
 // narrows the read (empty = every metric). Absent rows are absent: a

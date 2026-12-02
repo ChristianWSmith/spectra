@@ -541,6 +541,13 @@ func (s *MetricsService) GetMetricValuesForMatch(matchID int64, metricIDs []int6
 	return s.st.GetMetricValuesForMatch(matchID, metricIDs)
 }
 
+// GetMetricValuesForMatchBatch is the batched match-grain read: one entry
+// per requested metric, each with its fresh rows or its own error (one
+// failing metric never fails the batch). matchID > 0; metricIDs non-empty.
+func (s *MetricsService) GetMetricValuesForMatchBatch(matchID int64, metricIDs []int64) ([]models.MetricValueResult, error) {
+	return s.st.GetMetricValuesForMatchBatch(matchID, metricIDs)
+}
+
 // GetMetricValuesForRound returns the requested metrics' fresh stored rows
 // for ONE round of one match (matchID > 0, round > 0); metricIDs empty =
 // every metric. Round-grain metrics bind :match_id and :round (ruling 41).
