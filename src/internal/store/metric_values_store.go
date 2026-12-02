@@ -3,7 +3,6 @@ package store
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -61,99 +60,44 @@ type MetricCoverage struct {
 // computed under the rules.
 var metricValueFreshCond = `v.metric_version >= m.version AND (v.rule_version >= ? OR NOT ` + analysisTouchedExpr + `)`
 
-// MetricCoverage answers THE behind predicate (stored-metrics design §4,
-// "one spelling shared by sweep and read") for EVERY metric, in the
-// canonical metric-list order (metricOrder — builtin → user → plugin,
-// name ASC), so callers get a stable ordering without a second sort:
+// MetricCoverage reports every metric's coverage, in the canonical
+// metric-list order (metricOrder — builtin → user → plugin, name ASC), so
+// callers get a stable ordering without a second sort.
 //
-//	behind(m) ⟺ ∃ row of m failing the stamps (metric_version < m.version
-//	            OR rule_version < live)                        — version axis
-//	         OR ∃ match-scope unit (a ready match) with NO fresh row — source axis
-//	         OR (profile) the career bucket has no fresh row WHILE the
-//	            library has player data to compute it over
-//
-// There is no subject column (ruling 51): the match-scope
-// clause answers every metric at match extent, and the career clause every
-// profile-scoped one (scope is derived from the binds, see ScopeOfExpr).
+// Behind is decided in Go, not in the SQL: a disabled metric is never behind;
+// a metric whose touched set is empty is behind; every other metric is
+// behind iff rawBehind reports a unit (library-wide, each ready match, each
+// ready human, or each ready round, per the metric's bind shape) with no run
+// record at the current metric version and rule version. staleSteamUnits
+// lists the per-player units behind for a :steam_id metric. The SQL supplies
+// FreshRows (the count of rows passing metricValueFreshCond) and the
+// enabled flag only.
 //
 // Partitioning is the statement's dim column (ruling 51): the coverage
 // predicate does not read dims, so a new dim value does not by itself mark
 // a metric behind.
 //
-// The unit clauses are what make the work list resumable and honest: a
-// newly imported match has no rows yet (nothing to stamp), and the
-// career bucket is cleared wholesale when analysis regenerates its
-// inputs (RebuildCareer) — both must read as behind without any
-// persisted target state. The library-empty guards (EXISTS ready match /
-// EXISTS player_stats) keep an empty library from reporting permanent
-// behindness for work that does not exist: not-behind + zero rows is
-// the no-data state, never an infinite recompute loop.
-//
-// A dependency-chain clause is deliberately NOT spelled here: a save's
-// cascade bump already moves every transitive dependent's own version
-// (SaveMetricWithDeps), and input-regeneration deletes clear the
-// DEPENDENT's rows too (childTables / RebuildCareer clear by key, all
-// metrics), so the chain is covered by the two clauses above. The read gate takes the forward closure of a unit it computes: an
-// upstream behind is recomputed before any dependent that reads it.
-// profileMetricIDsJSON is the JSON array of the ids of every metric whose
-// scope derives to profile (its expr reads :steam_id). The coverage query
-// tests membership through json_each, so the scope is never a column.
-func (s *Store) profileMetricIDsJSON() (string, error) {
-	rows, err := s.db.Query(`SELECT id, run_expr FROM metrics`)
-	if err != nil {
-		return "", err
-	}
-	defer rows.Close()
-	ids := []int64{}
-	for rows.Next() {
-		var id int64
-		var expr string
-		if err := rows.Scan(&id, &expr); err != nil {
-			return "", err
-		}
-		if ScopeOfExpr(expr) == "profile" {
-			ids = append(ids, id)
-		}
-	}
-	if err := rows.Err(); err != nil {
-		return "", err
-	}
-	b, err := json.Marshal(ids)
-	if err != nil {
-		return "", err
-	}
-	return string(b), nil
-}
-
+// The library-empty guards live in rawBehind: an empty library owes no
+// library-wide or per-match unit, so not-behind + zero rows is the no-data
+// state, never an infinite recompute loop. A newly imported match or a
+// cleared career bucket reads behind through its missing run records, with
+// no persisted target state. A dependency chain is not spelled here: a
+// save's cascade bump moves every transitive dependent's own version
+// (SaveMetricWithDeps), and input-regeneration deletes clear the dependents'
+// run records too, so the chain is covered by the run-record check. The read
+// gate takes the forward closure of a unit it computes: an upstream behind is
+// recomputed before any dependent that reads it.
 func (s *Store) MetricCoverage(liveRuleVersion int) ([]MetricCoverage, error) {
-	profileJSON, err := s.profileMetricIDsJSON()
-	if err != nil {
-		return nil, fmt.Errorf("couldn't load the metric coverage: %w", err)
-	}
 	rows, err := s.db.Query(
 		// The run form (run_expr), not the macro form: the gate analyzes SQL, and a macro
 		// form such as {{DAMAGE_ROUND_CTE}} is refused, which would read the metric behind.
 		// A row saved without a run form (run_expr '') is plain SQL, so its expr stands.
 		`SELECT m.id, CASE WHEN m.run_expr <> '' THEN m.run_expr ELSE m.expr END, m.touched, m.version,
-			CASE WHEN (
-				EXISTS (SELECT 1 FROM metric_values v
-					WHERE v.metric_id = m.id
-					  AND (v.metric_version < m.version OR (v.rule_version < ? AND `+analysisTouchedExpr+`)))
-				OR (m.id NOT IN (SELECT value FROM json_each(?)) AND EXISTS (
-					SELECT 1 FROM matches mt WHERE mt.status = 'ready'
-					  AND NOT EXISTS (SELECT 1 FROM metric_values v
-						WHERE v.metric_id = m.id AND v.match_id = mt.id
-						  AND `+metricValueFreshCond+`)))
-				OR (m.id IN (SELECT value FROM json_each(?)) AND EXISTS (SELECT 1 FROM player_stats)
-					AND NOT EXISTS (SELECT 1 FROM metric_values v
-						WHERE v.metric_id = m.id AND v.match_id = 0
-						  AND `+metricValueFreshCond+`))
-			) THEN 1 ELSE 0 END AS behind,
 			(SELECT COUNT(*) FROM metric_values v
 				WHERE v.metric_id = m.id AND `+metricValueFreshCond+`) AS fresh, m.enabled
 		FROM metrics m
 		ORDER BY `+metricOrder,
-		liveRuleVersion, profileJSON, liveRuleVersion, profileJSON, liveRuleVersion, liveRuleVersion,
+		liveRuleVersion,
 	)
 	if err != nil {
 		return nil, fmt.Errorf("couldn't load the metric coverage: %w", err)
@@ -168,11 +112,10 @@ func (s *Store) MetricCoverage(liveRuleVersion int) ([]MetricCoverage, error) {
 	var list []pending
 	for rows.Next() {
 		var p pending
-		var behind, enabled int
-		if err := rows.Scan(&p.cov.MetricID, &p.expr, &p.touched, &p.version, &behind, &p.cov.FreshRows, &enabled); err != nil {
+		var enabled int
+		if err := rows.Scan(&p.cov.MetricID, &p.expr, &p.touched, &p.version, &p.cov.FreshRows, &enabled); err != nil {
 			return nil, fmt.Errorf("couldn't load the metric coverage: %w", err)
 		}
-		p.cov.Behind = behind != 0
 		p.cov.Enabled = enabled != 0
 		list = append(list, p)
 	}
@@ -188,8 +131,7 @@ func (s *Store) MetricCoverage(liveRuleVersion int) ([]MetricCoverage, error) {
 	for _, p := range list {
 		c := p.cov
 		if !c.Enabled {
-			// A disabled metric is never behind: nothing is pending for it, and the SQL flag above is
-			// ignored for it.
+			// A disabled metric is never behind: nothing is pending for it.
 			c.Behind, c.BehindMatches, c.BehindSteams = false, nil, nil
 			out = append(out, c)
 			continue
