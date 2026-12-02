@@ -1451,6 +1451,20 @@ mark {
   min-width: 9em;
 }
 
+/* Library first paint: skeleton rows hold the match table's shape while the first page is in flight.
+   The bar is the row's own text colour at low opacity, so it reads in both themes. */
+.lib-skel td {
+  height: 2.2em;
+}
+.lib-skel-bar {
+  display: inline-block;
+  width: 70%;
+  height: 0.8em;
+  border-radius: 3px;
+  background: currentColor;
+  opacity: 0.12;
+}
+
 /* Width-fit trim, BOTH library tables — the `lib-table` class on each
    <table> (Library.svelte): both tables sit in .table-scroll (R6, 2026-11-29),
    so a table wider than the content budget (~1126px at the default 1250px

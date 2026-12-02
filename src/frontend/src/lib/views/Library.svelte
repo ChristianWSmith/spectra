@@ -158,7 +158,7 @@
   // demo anyway. Job outcomes settle the rows LOCALLY instead — see
   // settleImportDirRow and doImportFile's splice.
   let demoFiles = $state([]);
-  let demoScanning = $state(false); // UI: refresh button + "Scanning…"
+  let demoScanning = $state(true); // UI: refresh button + "Scanning…" (the mount scan starts at once)
   // The scan's progress point (spectra:scan-progress → StatusChip): 0 while
   // the walk/stat phase runs (no honest denominator → the indeterminate
   // spinner), a real bytes fraction while it hashes. Transient like every
@@ -239,6 +239,9 @@
       if (gen === listGen) {
         error = errText(e);
       }
+    } finally {
+      // The first page of the mount read (and every later window) has settled: the table stops drawing skeleton rows.
+      if (gen === listGen) listReady = true;
     }
   }
 
@@ -291,20 +294,31 @@
   // purpose — it is not state.
   let jobsGen = 0;
 
-  // The job list and the first match page are read together and assigned in one tick: a job that
-  // gains its match row (the handoff) never shows its line in neither table, or in both.
+  // The job list and the first match page are two reads, each drawn the moment it lands (owner ruling:
+  // nothing holds first paint). Between the two replies a job that is handed off to its match row can show
+  // in both tables or in neither for one moment; each snapshot is still assigned whole.
+  // listReady / jobsReady: that read's current reply has settled (value or failure). The table shows skeleton
+  // rows until the page has settled, and the "No matches yet" claim waits for both.
+  let listReady = $state(false);
+  let jobsReady = $state(false);
   function refreshLibrary() {
     const jGen = ++jobsGen;
     const lGen = ++listGen;
+    load
+      .track(listJobs(), libKey(), (nextJobs) => {
+        if (jGen === jobsGen) jobs = nextJobs;
+      })
+      .catch((e) => {
+        if (jGen === jobsGen) error = errText(e);
+      })
+      .finally(() => {
+        if (jGen === jobsGen) jobsReady = true;
+      });
     return load
       .track(
-        Promise.all([
-          listJobs(),
-          listMatchesPage('', sortKey, desc, 0, PAGE_SIZE, { map: mapFilter, player: playerFilter }),
-        ]),
+        listMatchesPage('', sortKey, desc, 0, PAGE_SIZE, { map: mapFilter, player: playerFilter }),
         libKey(),
-        ([nextJobs, page]) => {
-          if (jGen === jobsGen) jobs = nextJobs;
+        (page) => {
           if (lGen !== listGen) return;
           matches = (page && page.rows) || [];
           hasNext = !!(page && page.hasNext);
@@ -313,9 +327,11 @@
         },
       )
       .catch((e) => {
-        if (jGen === jobsGen) error = errText(e);
+        if (lGen === listGen) error = errText(e);
       })
-      ;
+      .finally(() => {
+        if (lGen === listGen) listReady = true;
+      });
   }
 
   async function refreshJobs() {
@@ -326,6 +342,8 @@
       });
     } catch (e) {
       if (gen === jobsGen) error = errText(e);
+    } finally {
+      if (gen === jobsGen) jobsReady = true;
     }
   }
 
@@ -1067,9 +1085,9 @@
   {/if}
 
   <div class="dropzone">
-    <LoadBox tag="div" class="lib-body" busy={load.busy} key={load.key} name="view:library">
-    {#if !(load.busy && matches.length === 0 && jobs.length === 0)}
-    {#if matches.length === 0 && jobs.length === 0 && !searching && !error}
+    <!-- The body draws at once: no first-load hold (busy is only a refresh of rows already on screen). -->
+    <LoadBox tag="div" class="lib-body" busy={load.busy && listReady} key={load.key} name="view:library">
+    {#if listReady && jobsReady && matches.length === 0 && jobs.length === 0 && !searching && !error}
       <!-- Honesty gate: a FAILED list load must not also claim the
            library is empty (error above is the truth about why nothing
            is here); the claim returns when a retry clears it. -->
@@ -1315,12 +1333,22 @@
               </td>
             </tr>
           {/each}
+          <!-- Skeleton rows hold the table's shape until the first page lands (the rows fill in over them). -->
+          {#if !listReady}
+            {#each [0, 1, 2, 3, 4] as r (r)}
+              <tr class="lib-skel" aria-hidden="true">
+                {#each [0, 1, 2, 3, 4, 5, 6, 7, 8, 9] as c (c)}
+                  <td><span class="lib-skel-bar"></span></td>
+                {/each}
+              </tr>
+            {/each}
+          {/if}
         {/snippet}
       </DataTable>
       <!-- Honesty gate (twin of the dropzone's above): while the failure
            is on screen, no empty claim may stand in for it — the error IS
            why the table has no rows. -->
-      {#if matches.length === 0 && pendingImports.length === 0 && !error}
+      {#if listReady && jobsReady && matches.length === 0 && pendingImports.length === 0 && !error}
         <div class="empty">
           <p class="muted" role="status">
             {searching
@@ -1340,7 +1368,6 @@
           </button>
         </div>
       {/if}
-    {/if}
     {/if}
     </LoadBox>
   </div>
