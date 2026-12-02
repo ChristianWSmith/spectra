@@ -13,7 +13,6 @@
     listMetrics,
     listMatches,
     listPlayers,
-    getMetric,
     saveMetric,
     deleteMetric,
     setMetricEnabled,

@@ -908,9 +908,6 @@ export function listMetricsPage(query, originFilter, formatFilter, afterID, limi
     () => MetricsService.ListMetricsPage(query, originFilter, formatFilter, afterID, limit),
   );
 }
-export function getMetric(id) {
-  return metricValues.readRecordIn('library', 'GetMetric', { id }, () => MetricsService.GetMetric(id));
-}
 // saveMetric/deleteMetric are mutating wrappers like deleteMatch: they
 // invalidate on SUCCESS (SaveMetric/DeleteMetric emit no spectra:* event,
 // so without the flush the Builder's list read — cached under the
