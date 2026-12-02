@@ -11,11 +11,14 @@ import { readFileSync } from 'node:fs';
 
 const src = readFileSync(new URL('./services.js', import.meta.url), 'utf8');
 
-// Sidecar-only reads: a fetch of the /api/sidecar HTTP routes (meta.json,
-// positions, state, voice). They are not bindings and never go through the
-// drainer. The audit (2026-12-02) found that every binding read formerly kept on
-// cachedRead as "sidecar" touches the store, so none of them is sidecar-only.
+// Sidecar-only reads: a fetch of the /api/sidecar HTTP routes. They are not
+// bindings and never go through the drainer. The named helpers in services.js
+// are the only ones allowed there (the replay's own meta/state/positions fetches
+// live in lib/replay and are outside this file). The audit (2026-12-02) found
+// that every binding read formerly kept on cachedRead as "sidecar" touches the
+// store, so none of them is sidecar-only.
 const SIDECAR_FETCH = /fetch\(\s*`\/api\/sidecar\//;
+const SIDECAR_HELPERS = ['fetchSidecarMeta'];
 
 // The drainer's own config (the createMetricValueDrainer fetch closures).
 const DRAINER_OWNED = ['metricValues'];
@@ -87,6 +90,24 @@ test('cachedRead is called only from drainerRead', () => {
     .filter((d) => d.name !== 'cachedRead' && /\bcachedRead\(/.test(d.code))
     .map((d) => d.name);
   assert.deepEqual(callers, ['drainerRead'], 'cachedRead has one caller: drainerRead');
+});
+
+test('only the named sidecar helpers fetch /api/sidecar, and none calls a binding', () => {
+  const fetchers = decls
+    .filter((d) => /\bfetch\(\s*`\/api\/sidecar\//.test(d.code))
+    .map((d) => d.name)
+    .sort();
+  assert.deepEqual(fetchers, [...SIDECAR_HELPERS].sort(), 'an unnamed sidecar fetch in services.js');
+  for (const name of SIDECAR_HELPERS) {
+    assert.deepEqual(bindingCalls(byName.get(name).code), [], `${name} calls no binding`);
+  }
+});
+
+test('an exported function calls a binding directly only when it is a named write action', () => {
+  const direct = decls
+    .filter((d) => d.exported && !ACTIONS.includes(d.name) && bindingCalls(d.code).some((c) => !isThunkBody(d.code, c.at)))
+    .map((d) => d.name);
+  assert.deepEqual(direct, [], `exported reads calling a binding directly: ${direct.join(', ')}`);
 });
 
 test('no sidecar fetch also calls a binding', () => {
