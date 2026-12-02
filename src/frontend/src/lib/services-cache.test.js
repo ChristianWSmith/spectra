@@ -882,3 +882,12 @@ test('stale-while-revalidate: a failed refetch keeps the entry, and the next rea
     delete bindings.handlers.GetMatch;
   }
 });
+
+// Shutdown: closing the window stops the match value drainer, so reads after
+// close fail fast instead of waiting on a backend that is going away. Last in
+// the file: the stop is permanent for this process.
+test('closing the window (common:WindowClosing) stops the value drainer', async () => {
+  assert.ok(listenerCount('common:WindowClosing') >= 1, 'the close event has a listener');
+  fire('common:WindowClosing', null);
+  await assert.rejects(services.getMetricValuesForMatch(9, [1]), /stopped/);
+});

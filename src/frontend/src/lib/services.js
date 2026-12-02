@@ -921,6 +921,11 @@ const matchValues = createMetricValueDrainer((matchID, ids) =>
 export function stopMetricValueReads() {
   matchValues.stop();
 }
+// App shutdown: the main window's close. Wails v3 dispatches
+// 'common:WindowClosing' into the webview from the window's close path (the
+// Go-side window event, event id 1030), so this is the frontend event that
+// fires on close. Registered once per process beside the drainer.
+Events.On('common:WindowClosing', () => stopMetricValueReads());
 export function getMetricValuesForMatch(matchID, metricIDs) {
   const ids = metricIDs || [];
   return cachedRead('GetMetricValuesForMatch', [matchID, ids], () =>
