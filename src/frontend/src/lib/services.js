@@ -909,23 +909,25 @@ export function validateExpr(expr) {
 // metric). Match grain vs career grain: steamID "" reads the whole
 // career bucket (the value slot's unit coverage + Builder's
 // all-players preview), non-empty narrows to one player.
-// Named metric sets go through the match value drainer: reads queued in the
-// same tick share one batch call per match. An empty set means every metric and is never batched, so it keeps
-// its own single call.
-// One drainer serves the match and the profile (player) scopes; the newest
-// read's scope wins across both. The player fetcher calls the single-steam-id
-// backend read once per steam id and maps its flat rows back to each metric id
-// (a metric with no rows gets an empty entry, not an error).
+// Named metric sets go through the metric value drainer (metricvaluedrainer.js):
+// reads queued in the same tick share one batch call. An empty set means every
+// metric and is never batched, so it keeps its own single call.
+// One drainer serves every kind of stored read and the compute states; the
+// newest read's scope wins across all of them. Per-subject kinds (match, round,
+// series) make one call per subject; batched kinds (player, state) make one call
+// per pass for every subject or unit in it.
 const metricValues = createMetricValueDrainer({
   match: (matchID, ids) => MetricsService.GetMetricValuesForMatchBatch(matchID, ids),
-  player: async (steamID, ids) => {
-    const rows = (await MetricsService.GetMetricValuesForPlayer(steamID, ids)) || [];
-    return ids.map((metricId) => ({
-      metricId,
-      values: rows.filter((r) => r.metricId === metricId),
-      error: '',
-    }));
+  round: async ({ matchID, round }, ids) => {
+    const rows = (await MetricsService.GetMetricValuesForRound(matchID, round, ids)) || [];
+    return ids.map((metricId) => ({ metricId, values: rows.filter((r) => r.metricId === metricId), error: '' }));
   },
+  series: async (steamID, ids) => {
+    const points = (await MetricsService.GetMetricSeries(steamID, ids)) || [];
+    return ids.map((metricId) => ({ metricId, values: points.filter((p) => p.metricId === metricId), error: '' }));
+  },
+  player: (steamIDs, ids) => MetricsService.GetMetricValuesForPlayerBatch(steamIDs, ids).then((rs) => rs || []),
+  state: (units) => MetricsService.GetMetricStatesBatch(units).then((us) => us || []),
 });
 // Teardown for the metric value drainer: rejects its queued and in-flight
 // reads and makes later ones fail fast. No app-level teardown hook exists in
@@ -958,11 +960,16 @@ export function getMetricValuesForMatch(matchID, metricIDs, owner = LIVE_OWNER) 
 }
 // getMetricValuesForRound is the ROUND-grain stored read (ruling 41): the
 // fresh rows of one round of one match for the round-bound metrics.
-// Absent rows are absent (no data is a dash, never a 0).
-export function getMetricValuesForRound(matchID, round, metricIDs) {
-  return cachedRead('GetMetricValuesForRound', [matchID, round, metricIDs || []], () =>
-    MetricsService.GetMetricValuesForRound(matchID, round, metricIDs || []),
-  );
+// Absent rows are absent (no data is a dash, never a 0). A named set goes
+// through the drainer (one call per round per pass); an empty set keeps its
+// direct call, as for the match and player reads.
+export function getMetricValuesForRound(matchID, round, metricIDs, owner = LIVE_OWNER) {
+  const ids = metricIDs || [];
+  const args = [matchID, round, ids];
+  if (ids.length) {
+    return drainerRead('GetMetricValuesForRound', args, owner, () => metricValues.readRound(matchID, round, ids, owner));
+  }
+  return cachedRead('GetMetricValuesForRound', args, () => MetricsService.GetMetricValuesForRound(matchID, round, []));
 }
 // Career ('' steam id) reads and empty-set reads keep their direct single
 // call: the career bucket is not a per-player scope, and an empty set means
@@ -981,11 +988,15 @@ export function getMetricValuesForPlayer(steamID, metricIDs, owner = LIVE_OWNER)
 // per-match halves). Same honesty as the value reads: fresh rows only, a
 // match with no fresh row comes back as NO point, so the view renders the
 // state — never a fallback number. steamID rides the key (a series is one
-// subject), metricIDs the requested id set.
-export function getMetricSeries(steamID, metricIDs) {
-  return cachedRead('GetMetricSeries', [steamID || '', metricIDs || []], () =>
-    MetricsService.GetMetricSeries(steamID || '', metricIDs || []),
-  );
+// subject), metricIDs the requested id set. A named set for one steam id goes
+// through the drainer; the career bucket ('') and an empty set keep the direct call.
+export function getMetricSeries(steamID, metricIDs, owner = LIVE_OWNER) {
+  const ids = metricIDs || [];
+  const args = [steamID || '', ids];
+  if (steamID && ids.length) {
+    return drainerRead('GetMetricSeries', args, owner, () => metricValues.readSeries(steamID, ids, owner));
+  }
+  return cachedRead('GetMetricSeries', args, () => MetricsService.GetMetricSeries(steamID || '', ids));
 }
 // careerRows is THE one batched career-bucket fetch for a roster-sized
 // surface: resolve each seed NAME through the catalog (a name the catalog
@@ -1050,9 +1061,11 @@ export function getMetricComputeState() {
 
 // getMetricStates is the uncached scoped read: each metric's state for ONE
 // unit. scope is 'match' (id = match id) or 'player' (id = steam id); another
-// unit being behind never marks this one.
-export function getMetricStates(scope, id) {
-  return MetricsService.GetMetricStates(scope, String(id));
+// unit being behind never marks this one. Uncached on purpose: the drainer
+// coalesces the reads of one pass into one GetMetricStatesBatch call and keeps
+// nothing once it has settled, so a state change is seen on the next read.
+export function getMetricStates(scope, id, owner = LIVE_OWNER) {
+  return metricValues.readState(scope, id, owner);
 }
 
 // listRunningMetrics / cancelMetric back the Builder's running-metrics

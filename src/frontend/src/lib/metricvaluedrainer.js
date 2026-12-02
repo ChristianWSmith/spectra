@@ -1,20 +1,27 @@
-// The metric value read queue, for the match view and the profile view. One
-// drainer per process, alive for the life of the page: it blocks while nothing
-// is queued and wakes on the next enqueue, so a read after any idle gap
-// resolves with no re-spawn. Each pass takes everything queued at its start
-// and sends backend calls grouped by scope; each caller resolves once all of
-// its ids have arrived.
+// The metric value read queue, for the match view, the profile view and the
+// round, series and state reads. One drainer per process, alive for the life of
+// the page: it blocks while nothing is queued and wakes on the next enqueue, so
+// a read after any idle gap resolves with no re-spawn. Each pass takes
+// everything queued at its start and sends backend calls grouped by kind; each
+// caller resolves once all of its ids (or its unit) have arrived.
 //
-// A read has a kind and a subject, and its scope is the key "<kind>:<subject>":
-// "match:<matchID>" for a match read, "player:<steamID>" for a profile read.
-// Each kind has its own fetcher (fetchers.match, fetchers.player). Reads of the
-// same scope in one pass share one backend call per chunk.
+// A read has a kind, a subject and a scope, the key the newest-wins rule
+// compares:
+//   match   "match:<matchID>"              per subject, chunked by BATCH_CHUNK
+//   round   "round:<matchID>:<round>"      per subject, chunked by BATCH_CHUNK
+//   series  "series:<steamID>"             per subject, chunked by BATCH_CHUNK
+//   player  "player:<steamID>"             batched: one call per pass, all steam ids
+//   state   "state:<match|player>:<id>"    batched: one call per pass, all units
+// Reads of the same scope in one pass share one backend call per chunk. A
+// batched kind sends every request of that kind in the pass in one call; its
+// metric ids are chunked by BATCH_CHUNK, its subjects are not.
 //
-// The newest request wins, across both kinds. The scope of the most recent
+// The newest request wins, across all kinds. The scope of the most recent
 // read (latestScope) is served first, and a chunk of any other scope is held
-// back while a read for latestScope is waiting. A held-back caller is
-// re-queued, never rejected, and completes in a later pass. A chunk already
-// in flight is not aborted.
+// back while a read for latestScope is waiting. A batched call is held back the
+// same way when latestScope is not one of its scopes. A held-back caller is
+// re-queued, never rejected, and completes in a later pass. A chunk already in
+// flight is not aborted.
 //
 // A scope's ids go out in chunks of BATCH_CHUNK. The first pass is a
 // microtask (the wake), not a synchronous call, so reads enqueued in the same
@@ -34,6 +41,12 @@
 // cancel on the backend); its result is simply not delivered to a dropped
 // request. A request with any live owner still runs, whoever else shares it.
 //
+// Failures. A failing per-subject chunk, or a failing batched call, rejects
+// every caller in it. A state batch fails as a whole when the backend rejects
+// any one unit, so every state caller of that pass rejects; the next pass is
+// unaffected. readState refuses a malformed unit (a scope other than match or
+// player, or an empty id) before it is queued, so only its own caller fails.
+//
 // Run: node --test src/lib/metricvaluedrainer.test.js (from frontend/)
 
 import { LIVE_OWNER, OwnerGoneError } from './componentruntime/owner.js';
@@ -43,18 +56,22 @@ export const STOPPED_MESSAGE = 'the metric value reader was stopped';
 // Ids per backend call. A scope with more ids is read in chunks of this size.
 export const BATCH_CHUNK = 8;
 
+const unitKey = (scope, id) => `${scope}\u0000${id}`;
+
 /**
- * @typedef {(subject: any, metricIDs: number[]) => Promise<Array<{metricId: number, values: any[], error: string}>>} FetchBatch
- *   one backend call for one subject (a match id or a steam id); returns one
- *   entry per requested metric id.
+ * @typedef {(subject: any, metricIDs: number[]) => Promise<Array<{metricId: number, values: any[], error: string}>>} FetchSubject
+ *   one backend call for one subject (a match id, a round, a steam id); returns
+ *   one entry per requested metric id.
+ * @typedef {(steamIDs: string[], metricIDs: number[]) => Promise<Array<{steamId: string, metricId: number, values: any[], error: string}>>} FetchPlayers
+ *   one backend call for every steam id of a pass; one entry per (steam id, metric id).
+ * @typedef {(units: {scope: string, id: string}[]) => Promise<Array<{scope: string, id: string, states: any[]}>>} FetchStates
+ *   one backend call for every unit of a pass; one entry per unit.
  */
 
 /**
- * @param {{match: FetchBatch, player: FetchBatch}} fetchers one fetcher per kind.
+ * @param {{match: FetchSubject, round: FetchSubject, series: FetchSubject,
+ *   player: FetchPlayers, state: FetchStates}} fetchers one fetcher per kind.
  * @param {{signal?: AbortSignal}} [opts] aborting the signal is the same as stop().
- * @returns {{read: (matchID: number, metricIDs: number[]) => Promise<any[]>,
- *   readPlayer: (steamID: string, metricIDs: number[]) => Promise<any[]>,
- *   stop: () => void, stopped: () => boolean}}
  */
 export function createMetricValueDrainer(fetchers, { signal } = {}) {
   let queue = [];
@@ -140,33 +157,50 @@ export function createMetricValueDrainer(fetchers, { signal } = {}) {
     return false;
   }
 
-  // A chunk of scope is held back while a different scope is the newest
-  // request and has reads waiting.
-  function preempted(scope) {
-    return latestScope !== scope && hasPending(latestScope);
+  // A chunk (or batched call) over scopes is held back while a read of a scope
+  // outside it is the newest request and has reads waiting.
+  function preempted(scopes) {
+    return !scopes.has(latestScope) && hasPending(latestScope);
   }
 
   async function runPass(pass) {
-    const byScope = new Map(); // scope -> reqs
+    const perScope = new Map(); // scope -> reqs of a per-subject kind
+    const players = [];
+    const states = [];
     for (const req of pass) {
-      let reqs = byScope.get(req.scope);
-      if (!reqs) byScope.set(req.scope, (reqs = []));
-      reqs.push(req);
+      if (req.kind === 'player') players.push(req);
+      else if (req.kind === 'state') states.push(req);
+      else {
+        let reqs = perScope.get(req.scope);
+        if (!reqs) perScope.set(req.scope, (reqs = []));
+        reqs.push(req);
+      }
     }
-    // The newest scope's group is first, so its first chunk is issued before
-    // the other groups are considered.
-    const groups = [...byScope].sort(([a], [b]) => (b === latestScope) - (a === latestScope));
-    await Promise.all(groups.map(([scope, reqs]) => runGroup(scope, reqs)));
+    const tasks = [...perScope].map(([scope, reqs]) => ({
+      scopes: new Set([scope]),
+      run: () => runGroup(scope, reqs),
+    }));
+    if (players.length) {
+      tasks.push({ scopes: new Set(players.map((r) => r.scope)), run: () => runPlayers(players) });
+    }
+    if (states.length) {
+      tasks.push({ scopes: new Set(states.map((r) => r.scope)), run: () => runStates(states) });
+    }
+    // The newest scope's tasks go first, so their first call is issued before
+    // the other tasks are considered.
+    tasks.sort((a, b) => b.scopes.has(latestScope) - a.scopes.has(latestScope));
+    await Promise.all(tasks.map((t) => t.run()));
   }
 
-  // One scope's reads of this pass, in chunks of BATCH_CHUNK ids. A held-back
-  // chunk re-queues the callers still waiting; they keep the ids they got.
+  // One per-subject scope's reads of this pass, in chunks of BATCH_CHUNK ids. A
+  // held-back chunk re-queues the callers still waiting; they keep the ids they got.
   async function runGroup(scope, reqs) {
     const { kind, subject } = reqs[0]; // every req in a scope shares one key
+    const scopes = new Set([scope]);
     const need = [...new Set(reqs.flatMap((r) => r.metricIDs.filter((id) => !r.got.has(id))))];
     for (let i = 0; i < need.length && !stopped; i += BATCH_CHUNK) {
       if (reqs.every((r) => r.done)) return; // every caller dropped: issue no more chunks
-      if (preempted(scope)) {
+      if (preempted(scopes)) {
         requeue(reqs);
         return;
       }
@@ -179,7 +213,65 @@ export function createMetricValueDrainer(fetchers, { signal } = {}) {
         return;
       }
       if (stopped) return; // stop() already settled these callers
-      deliver(reqs, ids, entries || []);
+      const byId = new Map((entries || []).map((en) => [en.metricId, en]));
+      deliver(reqs, ids, (_r, id) => byId.get(id));
+    }
+  }
+
+  // Every player read of the pass, in one backend call per chunk of metric ids.
+  // The call names each steam id that still waits on one of the ids in the chunk.
+  async function runPlayers(reqs) {
+    const scopes = new Set(reqs.map((r) => r.scope));
+    const need = [...new Set(reqs.flatMap((r) => r.metricIDs.filter((id) => !r.got.has(id))))];
+    for (let i = 0; i < need.length && !stopped; i += BATCH_CHUNK) {
+      const live = reqs.filter((r) => !r.done);
+      if (live.length === 0) return;
+      const ids = need.slice(i, i + BATCH_CHUNK);
+      const wanting = live.filter((r) => r.metricIDs.some((id) => ids.includes(id) && !r.got.has(id)));
+      if (wanting.length === 0) continue;
+      if (preempted(scopes)) {
+        requeue(reqs);
+        return;
+      }
+      const steamIDs = [...new Set(wanting.map((r) => r.subject))];
+      let entries;
+      try {
+        entries = await fetchers.player(steamIDs, ids);
+      } catch (e) {
+        for (const r of reqs) finish(r, false, e);
+        return;
+      }
+      if (stopped) return;
+      const byKey = new Map((entries || []).map((en) => [unitKey(en.steamId, en.metricId), en]));
+      deliver(wanting, ids, (r, id) => byKey.get(unitKey(r.subject, id)));
+    }
+  }
+
+  // Every state read of the pass in ONE backend call. A state read names no
+  // metric ids: its unit's whole result settles it.
+  async function runStates(reqs) {
+    const live = reqs.filter((r) => !r.done);
+    if (live.length === 0) return;
+    const scopes = new Set(live.map((r) => r.scope));
+    if (preempted(scopes)) {
+      requeue(live);
+      return;
+    }
+    const units = [...new Map(live.map((r) => [unitKey(r.subject.scope, r.subject.id), r.subject])).values()];
+    let entries;
+    try {
+      entries = await fetchers.state(units);
+    } catch (e) {
+      for (const r of live) finish(r, false, e);
+      return;
+    }
+    if (stopped) return;
+    const byUnit = new Map((entries || []).map((en) => [unitKey(en.scope, en.id), en]));
+    for (const r of live) {
+      if (r.done) continue;
+      const en = byUnit.get(unitKey(r.subject.scope, r.subject.id));
+      if (!en) finish(r, false, new Error(`no state result for ${r.subject.scope} ${r.subject.id}`));
+      else finish(r, true, en.states || []);
     }
   }
 
@@ -193,15 +285,15 @@ export function createMetricValueDrainer(fetchers, { signal } = {}) {
   }
 
   // Stores one chunk's entries on each caller that asked for those ids, and
-  // settles a caller once all of its ids are in. One failing id rejects only
-  // the callers that asked for it.
-  function deliver(reqs, ids, entries) {
-    const byId = new Map(entries.map((en) => [en.metricId, en]));
+  // settles a caller once all of its ids are in. lookup(req, id) is the entry
+  // for one id of one caller. One failing id rejects only the callers that
+  // asked for it.
+  function deliver(reqs, ids, lookup) {
     for (const r of reqs) {
       if (r.done) continue;
       for (const id of r.metricIDs) {
         if (r.got.has(id) || !ids.includes(id)) continue;
-        const en = byId.get(id);
+        const en = lookup(r, id);
         if (!en) {
           finish(r, false, new Error(`no value result for metric ${id}`));
           break;
@@ -237,17 +329,17 @@ export function createMetricValueDrainer(fetchers, { signal } = {}) {
     else signal.addEventListener('abort', stop, { once: true });
   }
 
-  // One read of kind for subject, made by owner. The scope is the key the
-  // newest-wins rule compares; two reads share a scope only when kind and
-  // subject both match.
-  function makeRead(kind, subject, metricIDs, owner) {
+  // One read of kind for subject, made by owner. scope is the key the
+  // newest-wins rule compares; two reads share a scope only when they name the
+  // same unit.
+  function makeRead(kind, subject, metricIDs, owner, scope) {
     const ids = [...new Set(metricIDs)];
     let req;
     const p = new Promise((resolve, reject) => {
       req = {
         kind,
         subject,
-        scope: `${kind}:${subject}`,
+        scope,
         metricIDs: ids,
         got: new Map(),
         resolve,
@@ -268,10 +360,24 @@ export function createMetricValueDrainer(fetchers, { signal } = {}) {
   }
 
   return {
-    read: (matchID, metricIDs, owner = LIVE_OWNER) => makeRead('match', matchID, metricIDs, owner),
-    readPlayer: (steamID, metricIDs, owner = LIVE_OWNER) => makeRead('player', steamID, metricIDs, owner),
-    // share adds owner as a waiter on a request already returned by read or
-    // readPlayer (a shared cache hit). Nothing happens for any other promise.
+    read: (matchID, metricIDs, owner = LIVE_OWNER) => makeRead('match', matchID, metricIDs, owner, `match:${matchID}`),
+    readPlayer: (steamID, metricIDs, owner = LIVE_OWNER) =>
+      makeRead('player', steamID, metricIDs, owner, `player:${steamID}`),
+    readRound: (matchID, round, metricIDs, owner = LIVE_OWNER) =>
+      makeRead('round', { matchID, round }, metricIDs, owner, `round:${matchID}:${round}`),
+    readSeries: (steamID, metricIDs, owner = LIVE_OWNER) =>
+      makeRead('series', steamID, metricIDs, owner, `series:${steamID}`),
+    // readState is one unit's compute states (every metric of it). A malformed
+    // unit is refused before it is queued, so it never reaches a batch.
+    readState: (scope, id, owner = LIVE_OWNER) => {
+      const unit = String(id ?? '');
+      if ((scope !== 'match' && scope !== 'player') || unit === '') {
+        return Promise.reject(new Error(`no metric state for unit ${scope} ${id}`));
+      }
+      return makeRead('state', { scope, id: unit }, [], owner, `state:${scope}:${unit}`);
+    },
+    // share adds owner as a waiter on a request already returned by a read (a
+    // shared cache hit). Nothing happens for any other promise.
     share: (promise, owner) => {
       const req = reqOf.get(promise);
       if (req) attach(req, owner);

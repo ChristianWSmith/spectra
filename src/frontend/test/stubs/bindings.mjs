@@ -50,6 +50,10 @@ export const MetricsService = {
   GetMetricValuesForMatchBatch: rec('GetMetricValuesForMatchBatch'),
   GetMetricValuesForRound: rec('GetMetricValuesForRound'),
   GetMetricValuesForPlayer: rec('GetMetricValuesForPlayer'),
+  // The player batch (one call per drain pass for every steam id) and the state
+  // batch (one call per pass for every unit): the drainer drives both.
+  GetMetricValuesForPlayerBatch: rec('GetMetricValuesForPlayerBatch'),
+  GetMetricStatesBatch: rec('GetMetricStatesBatch'),
   // The match-grain SERIES read (the profile history's per-match halves).
   GetMetricSeries: rec('GetMetricSeries'),
   GetMetricComputeState: rec('GetMetricComputeState'),
