@@ -811,6 +811,7 @@ label.filt-lab {
   --team-b: #c2409a;
   --success: #2e8156; /* was #2f8558: 4.28:1 on panel */
   --danger: #c94040;
+  --nodata: #8a6d00; /* light: the darkened yellow of --team-a (4.92:1 on white, above the 3:1 graphics minimum) */
   --info: #6d3fd4;
 }
 

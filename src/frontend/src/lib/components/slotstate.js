@@ -2,12 +2,16 @@
 // (componentruntime/readapi.js, from spectra.metric) or a progressive slot (lib/progressive.js); both
 // are normalized here, so Slot.svelte only draws the result.
 //
-//   {kind: 'pending'}          a read still in flight (or not arrived): the PendingDot
-//   {kind: 'value', text}      the stored value, formatted
-//   {kind: 'fallback', text}   no data, or behind with nothing stored: the dash
-//   {kind: 'error', text}      the read failed: its error text (or the failed override)
+//   {kind: 'pending'}          a read still in flight (or not arrived): the blue PendingDot
+//   {kind: 'value', text}      the stored value, formatted: no dot
+//   {kind: 'fallback', text}   no data, or behind with nothing stored: a yellow no-data dot.
+//                              text is null unless the caller asked for text (the fallback option);
+//                              then the text is drawn instead of the dot
+//   {kind: 'error', text}      the read failed: a red failed dot (text is the read's error, or the
+//                              failed override; Slot does not draw it)
+//   {kind: 'na'}               not applicable: a read across scopes (a player read of a match metric,
+//                              or the reverse). Not an error: a red dot with the not-applicable label
 //   {kind: 'empty'}            the read's owner has gone: nothing is drawn
-import { DASH } from '../fmt.js';
 import { OWNER_GONE_MESSAGE, isOwnerGone } from '../componentruntime/owner.js';
 
 // ownerGone: a MetricRead's error is the text of the owner-gone refusal (metricreads.js readEach turns
@@ -18,7 +22,7 @@ function ownerGone(read) {
   return read.cause != null && isOwnerGone(read.cause);
 }
 
-export function slotState(read, { format = String, fallback = DASH, failed = null } = {}) {
+export function slotState(read, { format = String, fallback = null, failed = null } = {}) {
   if (read === undefined || read === null) return { kind: 'pending' };
   if (ownerGone(read)) return { kind: 'empty' };
   switch (read.state) {
@@ -31,8 +35,10 @@ export function slotState(read, { format = String, fallback = DASH, failed = nul
       return read.value == null ? { kind: 'fallback', text: fallback } : { kind: 'value', text: format(read.value) };
     case 'failed':
       return { kind: 'error', text: failed != null ? failed : read.error };
+    case 'not-applicable':
+      return { kind: 'na' };
     default:
-      // no-data, nodata, behind, and any state word the read does not name: the dash, never a value.
+      // no-data, nodata, behind, and any state word the read does not name: no data, never a value.
       return { kind: 'fallback', text: fallback };
   }
 }

@@ -13,6 +13,10 @@ export const components = {
   frameRetry: 'Try again',
   // A placement that names a component which no longer exists.
   frameMissing: 'This component is missing: {name}',
+  // Slot (Slot.svelte): the accessible label of each dot that stands for a read with no value.
+  slotNoData: 'no data',
+  slotFailed: 'failed',
+  slotNotApplicable: 'not applicable',
   // The source check (compile.js checkComponentSource): a compile error
   // positioned by line, and an import the runtime cannot provide.
   sourceAtLine: 'Line {line}: {err}',

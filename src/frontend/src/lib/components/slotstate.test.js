@@ -2,7 +2,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { slotState } from './slotstate.js';
-import { DASH } from '../fmt.js';
 import { OWNER_GONE_MESSAGE, OwnerGoneError } from '../componentruntime/owner.js';
 
 const metric = (over) => ({ name: 'm', doc: '', state: 'fresh', error: '', value: null, valueKey: '', rows: [], n: null, ...over });
@@ -24,16 +23,31 @@ test('a progressive value slot shows its value', () => {
   assert.deepEqual(slotState({ state: 'value', value: 'Alpha', error: '', cause: null }), { kind: 'value', text: 'Alpha' });
 });
 
-test('a no-data metric shows the dash', () => {
-  assert.deepEqual(slotState(metric({ state: 'no-data' })), { kind: 'fallback', text: DASH });
+test('a no-data metric is a no-data (fallback) state with no text: Slot draws the yellow dot', () => {
+  assert.deepEqual(slotState(metric({ state: 'no-data' })), { kind: 'fallback', text: null });
 });
 
-test('a progressive nodata slot shows the dash', () => {
+test('a progressive nodata slot is no data with no text by default', () => {
+  assert.deepEqual(slotState({ state: 'nodata', value: null }), { kind: 'fallback', text: null });
+});
+
+test('a no-data read with a fallback text asks for that text, not the dot', () => {
   assert.deepEqual(slotState({ state: 'nodata', value: null }, { fallback: '-' }), { kind: 'fallback', text: '-' });
 });
 
-test('a behind metric with nothing stored shows the dash, never an error', () => {
-  assert.deepEqual(slotState(metric({ state: 'behind' })), { kind: 'fallback', text: DASH });
+test('a behind metric with nothing stored is no data, never an error', () => {
+  assert.deepEqual(slotState(metric({ state: 'behind' })), { kind: 'fallback', text: null });
+});
+
+test('a not-applicable read is its own state: not an error, no error text', () => {
+  const na = slotState(metric({ state: 'not-applicable', error: 'some text' }), { failed: 'Could not load' });
+  assert.deepEqual(na, { kind: 'na' });
+  assert.equal(na.text, undefined);
+  assert.notEqual(na.kind, 'error');
+});
+
+test('a progressive not-applicable slot is not applicable, not failed', () => {
+  assert.deepEqual(slotState({ state: 'not-applicable', value: null, error: '', cause: null }), { kind: 'na' });
 });
 
 test('a failed metric shows its error text', () => {
