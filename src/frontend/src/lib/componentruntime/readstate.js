@@ -23,6 +23,7 @@
 //   behind     -> nodata   (chosen mapping: as far as the screen is concerned, a stale unit has no data)
 //   processing -> pending  (the slot waits; done does not settle)
 //   failed     -> failed   (error = read.error)
+//   not-applicable -> not-applicable (a cross-scope read; metric() decides it by notApplicableFor, no error)
 // Raw resolved values (the record reads, the SQL reads) map by the nodata rule: null, undefined or [] is
 // nodata, anything else is value. A SQL read's value is the QueryRead; its nodata rule is "no rows".
 //
@@ -66,6 +67,8 @@ export function wordOfMetricRead(read) {
       return { state: 'nodata', value: null, error: '', cause: null };
     case 'processing':
       return { state: 'pending', value: null, error: '', cause: null };
+    case 'not-applicable':
+      return { state: 'not-applicable', value: null, error: '', cause: null };
     case 'failed':
       return { state: 'failed', value: null, error: (read && read.error) || '', cause: null };
     default:
