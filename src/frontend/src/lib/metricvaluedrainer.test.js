@@ -888,3 +888,96 @@ test('a metric read in the same pass as a record read is unaffected', async () =
   assert.equal(await pRec, 'record');
   drainer.stop();
 });
+
+test('an sql read settles with its fetch result', async () => {
+  const drainer = createDrainer(() => Promise.reject(new Error('unexpected match read')));
+  let n = 0;
+  const v = await drainer.readSQL('SELECT 1', () => {
+    n++;
+    return Promise.resolve({ columns: ['x'], rows: [[1]] });
+  });
+  assert.deepEqual(v, { columns: ['x'], rows: [[1]] });
+  assert.equal(n, 1);
+  drainer.stop();
+});
+
+test('two sql reads of the same bound text share one fetch call', async () => {
+  const drainer = createDrainer(() => Promise.reject(new Error('unexpected match read')));
+  const d = deferredRecord();
+  const p1 = drainer.readSQL('SELECT * FROM t WHERE m = 7', d.fetch);
+  const p2 = drainer.readSQL('SELECT * FROM t WHERE m = 7', deferredRecord().fetch);
+  await tick();
+  assert.equal(d.calls.length, 1, 'one call for both reads');
+  d.calls[0].resolve('rows');
+  assert.equal(await p1, 'rows');
+  assert.equal(await p2, 'rows');
+  drainer.stop();
+});
+
+test('sql reads of different bound text do not share a call', async () => {
+  const drainer = createDrainer(() => Promise.reject(new Error('unexpected match read')));
+  const a = deferredRecord();
+  const b = deferredRecord();
+  const pa = drainer.readSQL('SELECT * FROM t WHERE m = 1', a.fetch);
+  const pb = drainer.readSQL('SELECT * FROM t WHERE m = 2', b.fetch);
+  await tick();
+  assert.equal(b.calls.length, 1, 'the newest text is issued');
+  assert.equal(a.calls.length, 0, 'the older text is held back, not shared');
+  b.calls[0].resolve('two');
+  assert.equal(await pb, 'two');
+  await tick();
+  assert.equal(a.calls.length, 1, 'the older text makes its own call');
+  a.calls[0].resolve('one');
+  assert.equal(await pa, 'one');
+  drainer.stop();
+});
+
+test('a newer sql read preempts an older queued one: the older is requeued, not rejected', async () => {
+  const drainer = createDrainer(() => Promise.reject(new Error('unexpected match read')));
+  const older = deferredRecord();
+  const newer = deferredRecord();
+  const po = drainer.readSQL('SELECT 1', older.fetch);
+  const pn = drainer.readSQL('SELECT 2', newer.fetch);
+  await tick();
+  assert.equal(older.calls.length, 0, 'the older scope is held back');
+  assert.equal(newer.calls.length, 1, 'the newest scope is issued');
+  newer.calls[0].resolve('new');
+  assert.equal(await pn, 'new');
+  await tick();
+  assert.equal(older.calls.length, 1, 'the requeued older read runs in a later pass');
+  older.calls[0].resolve('old');
+  assert.equal(await po, 'old', 'the older read settles with its result, not a rejection');
+  drainer.stop();
+});
+
+test('owner drop rejects a queued sql read with OwnerGoneError and makes no fetch call', async () => {
+  const drainer = createDrainer(() => Promise.reject(new Error('unexpected match read')));
+  const busy = deferredRecord();
+  const queuedFetch = deferredRecord();
+  const first = drainer.readSQL('SELECT busy', busy.fetch);
+  await tick(); // the first read is in flight
+  const owner = createOwner();
+  const queued = drainer.readSQL('SELECT queued', queuedFetch.fetch, owner);
+  owner.end();
+  await assert.rejects(queued, (e) => e instanceof OwnerGoneError);
+  busy.calls[0].resolve('busy');
+  assert.equal(await first, 'busy');
+  await tick();
+  assert.equal(queuedFetch.calls.length, 0, 'no backend call for the dropped sql read');
+  drainer.stop();
+});
+
+test('stop() rejects every queued and in-flight sql read', async () => {
+  const drainer = createDrainer(() => Promise.reject(new Error('unexpected match read')));
+  const d = deferredRecord();
+  const p1 = drainer.readSQL('SELECT 1', d.fetch);
+  const p2 = drainer.readSQL('SELECT 2', deferredRecord().fetch);
+  await tick();
+  drainer.stop();
+  await assert.rejects(p1, { message: STOPPED_MESSAGE });
+  await assert.rejects(p2, { message: STOPPED_MESSAGE });
+  const late = deferredRecord();
+  await assert.rejects(drainer.readSQL('SELECT 3', late.fetch), { message: STOPPED_MESSAGE });
+  await tick();
+  assert.equal(late.calls.length, 0, 'no call after stop()');
+});

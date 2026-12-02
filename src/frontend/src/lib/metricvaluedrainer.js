@@ -14,6 +14,8 @@
 //   state   "state:<match|player>:<id>"    batched: one call per pass, all units
 //   record  "record:<matchID>:<read>:<args>" one call per scope; the read carries its
 //                                          own fetch closure and names no metric ids
+//   sql     "sql:<bound sql text>"         one call per scope; the read carries its own
+//                                          fetch closure and names no metric ids
 // Reads of the same scope in one pass share one backend call per chunk. A
 // batched kind sends every request of that kind in the pass in one call; its
 // metric ids are chunked by BATCH_CHUNK, its subjects are not.
@@ -169,11 +171,11 @@ export function createMetricValueDrainer(fetchers, { signal } = {}) {
     const perScope = new Map(); // scope -> reqs of a per-subject kind
     const players = [];
     const states = [];
-    const records = new Map(); // scope -> record reads of that scope
+    const records = new Map(); // scope -> record and sql reads of that scope
     for (const req of pass) {
       if (req.kind === 'player') players.push(req);
       else if (req.kind === 'state') states.push(req);
-      else if (req.kind === 'record') {
+      else if (req.kind === 'record' || req.kind === 'sql') {
         let reqs = records.get(req.scope);
         if (!reqs) records.set(req.scope, (reqs = []));
         reqs.push(req);
@@ -285,9 +287,9 @@ export function createMetricValueDrainer(fetchers, { signal } = {}) {
     }
   }
 
-  // Every record read of one scope in the pass, in ONE call: the scope names the
-  // unit and its args, so the callers share the first caller's fetch. A held-back
-  // scope re-queues its callers, as the other kinds do.
+  // Every record or sql read of one scope in the pass, in ONE call: the scope names
+  // the unit (and its args, or the bound sql text), so the callers share the first
+  // caller's fetch. A held-back scope re-queues its callers, as the other kinds do.
   async function runRecord(scope, reqs) {
     const live = reqs.filter((r) => !r.done);
     if (live.length === 0) return;
@@ -412,6 +414,11 @@ export function createMetricValueDrainer(fetchers, { signal } = {}) {
     // backend call. Reads with the same match, read and args share one call.
     readRecord: (matchID, read, args, fetch, owner = LIVE_OWNER) =>
       makeRead('record', { fetch }, [], owner, `record:match:${matchID}:${read}:${JSON.stringify(args ?? {})}`),
+    // readSQL is one bound SQL text read (a component query). sql is the text
+    // after bind substitution, so two reads of the same bound text share one call
+    // and different binds never do. fetch is the one backend call.
+    readSQL: (sql, fetch, owner = LIVE_OWNER) =>
+      makeRead('sql', { fetch }, [], owner, `sql:${String(sql)}`),
     // share adds owner as a waiter on a request already returned by a read (a
     // shared cache hit). Nothing happens for any other promise.
     share: (promise, owner) => {
