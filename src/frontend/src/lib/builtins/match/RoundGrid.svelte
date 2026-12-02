@@ -1,8 +1,8 @@
 <script>
-  import { PendingDot } from 'spectra/helpers';
-  import { teamNameOf } from 'spectra/helpers';
+  import { PendingDot, Slot } from 'spectra/helpers';
+  import { teamNameOf, dimKey } from 'spectra/helpers';
   import { ProfileLink, namesOf, rosterOf, whileCurrent, progressive, S, fmtMetric, isSteam } from 'spectra/helpers';
-  import { SQL_ROSTER, SQL_TEAMS, readDimUnitAsReady, PENDING_UNIT, dimPres, teamClass, STATE_WORD, DASH } from 'spectra/helpers';
+  import { SQL_ROSTER, SQL_TEAMS, readDimUnitAsReady, PENDING_UNIT, dimPres, teamClass, DASH } from 'spectra/helpers';
   import { openReplay, matchPath, entryLoopSpan, openRow, SQL_ROUNDS, roundOf, fill } from 'spectra/helpers';
 
   // The round-events grid (DESIGN 4.15), on the Rounds tab, transposed (R-GRID): one row per round, one column
@@ -21,8 +21,13 @@
   // The reads, each its own slot: the roster and the team names, the round spans, the round-events grid, and then
   // the per-round counts (one slot per round and count, started once the grid names the rounds). A unit still in
   // flight is PENDING_UNIT, and a count not yet arrived is pending; the grid draws its frame at once.
+  // A read's state object, the one shape a Slot reads: pending until it settles, then its word.
+  const PENDING_READ = { state: 'pending', value: null, error: '' };
   let roster = $state(null);
   let teams = $state(null);
+  // The roster and team reads as state objects: a failed one shows in the team's header.
+  let rosterRead = $state(PENDING_READ);
+  let teamsRead = $state(PENDING_READ);
   let roundRows = $state(null);
   let grid = $state(PENDING_UNIT);
   let counts = $state(new Map()); // round -> { kills, assists, deaths }: each a Map of subject -> value
@@ -32,14 +37,34 @@
       const matchId = context.matchId;
       roster = null;
       teams = null;
+      rosterRead = PENDING_READ;
+      teamsRead = PENDING_READ;
       roundRows = null;
       grid = PENDING_UNIT;
       counts = new Map();
       if (matchId == null) return;
       const reads = progressive({ isCurrent });
       const failed = (_, slot) => spectra.report(slot.cause);
-      reads.add('roster', () => spectra.queryAsReady(SQL_ROSTER), { apply: (r) => (roster = r.rows), fail: failed });
-      reads.add('teams', () => spectra.queryAsReady(SQL_TEAMS), { apply: (r) => (teams = r.rows), fail: failed });
+      reads.add('roster', () => spectra.queryAsReady(SQL_ROSTER), {
+        apply: (r) => {
+          roster = r.rows;
+          rosterRead = { state: 'value', value: r.rows, error: '' };
+        },
+        fail: (e, slot) => {
+          failed(e, slot);
+          rosterRead = { state: 'failed', value: null, error: slot.error };
+        },
+      });
+      reads.add('teams', () => spectra.queryAsReady(SQL_TEAMS), {
+        apply: (r) => {
+          teams = r.rows;
+          teamsRead = { state: 'value', value: r.rows, error: '' };
+        },
+        fail: (e, slot) => {
+          failed(e, slot);
+          teamsRead = { state: 'failed', value: null, error: slot.error };
+        },
+      });
       reads.add('rounds', () => spectra.queryAsReady(SQL_ROUNDS), { apply: (r) => (roundRows = r.rows), fail: failed });
       reads.add('grid', () => readDimUnitAsReady(spectra, 'match_round_events_grid'), {
         apply: (u) => {
@@ -137,8 +162,20 @@
     });
   }
 
-  // A team's header name: undefined while the team names are in flight (the pending marker).
-  const teamName = (side) => (teamNames ? teamNameOf(teamNames, side, DASH) : undefined);
+  // One cell of the grid as the state its Slot reads (the metric presentation's precedence: pending while the
+  // unit is in flight, failed with its error, else the subject's stored value or no data).
+  function cellRead(u, key) {
+    if (!u || u.pending || u.state === 'processing') return PENDING_READ;
+    if (u.state === 'failed') return { state: 'failed', value: null, error: u.error };
+    return u.map.has(key) ? { state: 'value', value: u.map.get(key), error: '' } : { state: 'nodata', value: null, error: '' };
+  }
+  const intOf = (v) => fmtMetric(v, 'int');
+  // A team's header name, as the state its Slot reads: pending while the team names are in flight, failed when a name read failed.
+  const teamNameRead = (side) => {
+    const failedRead = [teamsRead, rosterRead].find((r) => r.state === 'failed');
+    if (failedRead) return failedRead;
+    return teamNames ? { state: 'value', value: teamNameOf(teamNames, side, DASH), error: '' } : PENDING_READ;
+  };
 </script>
 
 <div class="round-grid-view">
@@ -149,7 +186,7 @@
           <tr class="team-head">
             <th scope="col" rowspan="2" class="num round-col">{S.match.colRd}</th>
             {#each data.groups as g (g.side)}
-              <th class={teamClass(g.side)} colspan={g.players.length} scope="colgroup">{#if teamName(g.side) === undefined}<PendingDot />{:else}{teamName(g.side)}{/if}</th>
+              <th class={teamClass(g.side)} colspan={g.players.length} scope="colgroup"><Slot read={teamNameRead(g.side)} /></th>
             {/each}
           </tr>
           <tr>
@@ -179,7 +216,7 @@
                   {...openRow(() => watchPlayerRound(p.steam, round), { enterOnly: true })}
                 >
                   <span class="round-dmg" title={S.match.roundGridDamageTitle}>
-                    {#if pres.kind === 'value'}{fmtMetric(pres.value, 'int')}{:else if pres.kind === 'nodata'}{DASH}{:else if pres.kind === 'pending'}<PendingDot />{:else}{STATE_WORD[pres.state] || pres.state}{/if}
+                    <Slot read={cellRead(data.grid, dimKey(p.steam, String(round)))} format={intOf} />
                   </span>
                   <span class="round-marks">
                     <span title={S.match.roundGridKillsTitle}>{S.match.roundGridKillsShort} {#if countPending(round, 'kills')}<PendingDot />{:else}{countText(round, 'kills', p.steam)}{/if}</span>

@@ -369,8 +369,8 @@ check('six cards, in the overview order: four buy classes, then favourite and un
   [...root.querySelectorAll('.stat-cell')].map(labelOf).join('|'));
 check('pistol: the stored team win rate per team in the class (Alpha 100%, Charlie 0%)',
   cardVal('Pistol').startsWith('Alpha Squad Win % 100%') && cardVal('Pistol').includes('team_Charlie Win % 0%'), cardVal('Pistol'));
-check('eco: Alpha 50% stored, Charlie has no stored rate, so a dash',
-  cardVal('Eco') === 'Alpha Squad Win % 50% team_Charlie Win % —', cardVal('Eco'));
+check('eco: Alpha 50% stored, Charlie has no stored rate, so a no-data dot',
+  cardVal('Eco') === 'Alpha Squad Win % 50% team_Charlie Win %' && !!cardBy('Eco')?.querySelector('.pair-num .pending-dot-nodata'), cardVal('Eco'));
 check('force: the stored team win rate per team, in the paired-bar style (two bars, the team colour on each fill)',
   cardVal('Force') === 'Alpha Squad Win % 100% team_Charlie Win % 0%' && cardBy('Force')?.querySelectorAll('.pair-fill.team-a, .pair-fill.team-b').length === 2
   && cardBy('Force')?.querySelector('.pair-fill.team-a')?.style.width === '100%', cardVal('Force'));
@@ -415,8 +415,9 @@ check('four rounds, numbered 1-4', rows.map((r) => r[1]).join(',') === '1,2,3,4'
 check('the winners are named by their team, each with the CT or T chip of the side that team held (CR3-031)',
   rows.map((r) => r[2]).join('|') === 'CT Alpha Squad|T team_Charlie|CT Alpha Squad|T team_Charlie', rows.map((r) => r[2]).join('|'));
 check('the buy chips show each side’s class', rows.map((r) => r[3] + '/' + r[4]).join('|') === 'full/eco|eco/full|force/force|full/full', rows.map((r) => r[3] + '/' + r[4]).join('|'));
-check('deaths come from the stored round metric; a missing value is a dash, a zero is 0',
-  rows.map((r) => r[5] + '/' + r[6]).join('|') === '3/4|5/0|—/2|—/—', rows.map((r) => r[5] + '/' + r[6]).join('|'));
+check('deaths come from the stored round metric; a missing value is a no-data dot, a zero is 0',
+  rows.map((r) => r[5] + '/' + r[6]).join('|') === '3/4|5/0|/2|/' && root.querySelectorAll('table:not(.buy-matrix) .pending-dot-nodata').length === 3,
+  rows.map((r) => r[5] + '/' + r[6]).join('|'));
 const trs = [...root.querySelectorAll('table:not(.buy-matrix) tbody tr')].filter((tr) => !tr.classList.contains('econ-why-row'));
 const pipCount = (tr, cls) => tr.querySelectorAll(`.econ-loss-pip.${cls}`).length;
 check('loss pips: round 1 CT 2 and T 2 (the 1900 bonus)', pipCount(trs[0], 'ct') === 2 && pipCount(trs[0], 't') === 2, `${pipCount(trs[0], 'ct')}/${pipCount(trs[0], 't')}`);
@@ -522,7 +523,7 @@ check('a thrower’s name opens the profile', navCalls.at(-1) === '/player/' + A
 console.log('G. metric states (match 9)');
 computeStates = [{ metricId: idOf('team_buy_class_win_rate'), state: 'processing', error: '' }];
 root = await mountPanel({ source: panels.ECONOMY_SOURCE, context: CTX, props: ECON_BACK });
-check('a team win rate still calculating shows a dash, not a number', cardVal('Force') === 'Alpha Squad Win % — team_Charlie Win % —', cardVal('Force'));
+check('a team win rate still calculating shows the pending dot, not a number', cardVal('Force') === 'Alpha Squad Win % team_Charlie Win %' && cardBy('Force')?.querySelectorAll('.pair-num .pending-dot:not(.pending-dot-nodata)').length === 2, cardVal('Force'));
 check('the rate cards keep their computed values', cardVal('Favorite win %') === 'Alpha Squad Win % 100% team_Charlie Win % 100%');
 computeStates = [];
 
@@ -565,7 +566,7 @@ for (let i = 0; i < 30 && held.length; i++) {
   for (const run of held.splice(0)) run();
   await settle(4);
 }
-check('each read that settles replaces its marker: no pending marker once all have', target.querySelectorAll('.pending-dot').length === 0, String(target.querySelectorAll('.pending-dot').length));
+check('each read that settles replaces its marker: no pending marker once all have', target.querySelectorAll('.pending-dot:not(.pending-dot-nodata)').length === 0, String(target.querySelectorAll('.pending-dot:not(.pending-dot-nodata)').length));
 check('the held reads fill the same cards as a settled mount', text(target.querySelector('.econ-summary')) === settledCards, text(target.querySelector('.econ-summary')));
 check('the held reads fill the same rounds as a settled mount', tableRows(target).length === settledRounds, String(tableRows(target).length));
 

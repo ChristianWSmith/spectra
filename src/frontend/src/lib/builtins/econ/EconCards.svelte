@@ -1,5 +1,5 @@
 <script>
-  import { PendingDot } from 'spectra/helpers';
+  import { Slot } from 'spectra/helpers';
   import { economySource, whileCurrent, progressive, errText, S, fmtMetric, teamClass, dimUnitAsReady, cellValue, dimKey, barRow } from 'spectra/helpers';
   import { StatCard, CardPile } from 'spectra/helpers';
   import { verdictRanks, winnerTeamKey } from 'spectra/helpers';
@@ -51,10 +51,24 @@
 
   // A buy-class card's bars: one row per team, the team's stored win rate in the class scaled to the full
   // bar. A missing rate shows a dash and an empty bar.
+  // Each team's bar reads as a state object for its Slot: pending until the metric arrives (or while it is
+  // calculating), failed when it failed, no data for a team with no stored rate in the class.
   function buyBars(dim) {
-    const pending = reads.team_buy_class_win_rate === undefined;
-    return ['ct', 't'].map((team) => ({ team, pending, ...barRow(teamVal('team_buy_class_win_rate', team, dim)) }));
+    const u = reads.team_buy_class_win_rate;
+    return ['ct', 't'].map((team) => {
+      const v = teamVal('team_buy_class_win_rate', team, dim);
+      const read =
+        u === undefined || u.state === 'processing'
+          ? { state: 'pending', value: null, error: '' }
+          : u.state === 'failed'
+            ? { state: 'failed', value: null, error: u.error }
+            : v == null
+              ? { state: 'nodata', value: null, error: '' }
+              : { state: 'value', value: v, error: '' };
+      return { team, read, ...barRow(v) };
+    });
   }
+  const percentText = (v) => fmtMetric(v, 'percent');
 
   // Each team's rounds as favourite and as underdog, and its wins in each role (CR3-030). A team is the
   // favourite in a decided round when its buy class ranks above the other's, the underdog when below; an
@@ -84,13 +98,14 @@
   // team with no round in the role shows a dash and an empty bar.
   function rateBars(role) {
     return ['ct', 't'].map((team) => {
-      if (src.pending) return { team, pending: true, ...barRow(null), title: '' };
+      if (src.pending) return { team, read: { state: 'pending', value: null, error: '' }, ...barRow(null), title: '' };
       const c = teamRoles[team];
       const n = role === 'fav' ? c.fav : c.und;
       const won = role === 'fav' ? c.favWon : c.undWon;
       const v = n > 0 ? won / n : null;
       return {
         team,
+        read: v == null ? { state: 'nodata', value: null, error: '' } : { state: 'value', value: v, error: '' },
         ...barRow(v),
         title: v == null ? '' : S.fill(S.economy.cardVerdictOf, { won: fmtMetric(won, 'int'), rounds: fmtMetric(n, 'int') }),
       };
@@ -122,7 +137,7 @@
             <span class="pair-row" title={t.title || undefined}>
               <span class="pair-kind">{S.economy.cardBuyWinKind}</span>
               <span class="pair-track"><span class="pair-fill {teamClass(t.team)}" style:width={t.width}></span></span>
-              <span class="pair-num">{#if t.pending}<PendingDot />{:else}{t.text}{/if}</span>
+              <span class="pair-num"><Slot read={t.read} format={percentText} /></span>
             </span>
           </span>
         {/each}

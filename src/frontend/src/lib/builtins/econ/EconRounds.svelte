@@ -1,5 +1,5 @@
 <script>
-  import { PendingDot } from 'spectra/helpers';
+  import { Slot } from 'spectra/helpers';
   import { DataTable } from 'spectra/helpers';
   import { bySide, openReplay, matchTab, openRoundsTab, economySource, whileCurrent, progressive, errText, S } from 'spectra/helpers';
   import { EmptyNote } from 'spectra/helpers';
@@ -95,10 +95,19 @@
 
   // One side's deaths in a round: n is the count (null when nothing is stored),
   // text is the same number as shown, kept for the title and the screen reader.
+  // read is the cell's state object (the Slot's read): pending until the round's read settles, failed when it
+  // failed (its map entry is null), no data when no side's count is stored, else the side's value.
   function deathCell(round, side) {
     const by = deaths.get(round);
     const n = !by || by[side] == null ? null : by[side];
-    return { n, text: n == null ? DASH : fmtInt(n), pending: !deaths.has(round) };
+    const read = !deaths.has(round)
+      ? { state: 'pending', value: null, error: '' }
+      : by === null
+        ? { state: 'failed', value: null, error: '' }
+        : n == null
+          ? { state: 'nodata', value: null, error: '' }
+          : { state: 'value', value: n, error: '' };
+    return { n, text: n == null ? DASH : fmtInt(n), read };
   }
 
   const sepFlags = $derived(separatorFlags(rows.map((r) => ({ number: r.round }))));
@@ -218,7 +227,7 @@
               </button>
             </td>
             <td class="num" title={dCT.text}>
-              {#if dCT.pending}<PendingDot />{:else if dCT.n > 0 && skullSrc}
+              {#if dCT.n > 0 && skullSrc}
                 <span class="econ-skulls" aria-hidden="true">
                   {#each Array.from({ length: dCT.n }, (_, i) => i) as i (i)}
                     <img class="econ-skull" src={skullSrc} alt="" />
@@ -226,11 +235,11 @@
                 </span>
                 <span class="sr-only">{dCT.text}</span>
               {:else}
-                {dCT.text}
+                <Slot read={dCT.read} format={fmtInt} />
               {/if}
             </td>
             <td class="num" title={dT.text}>
-              {#if dT.pending}<PendingDot />{:else if dT.n > 0 && skullSrc}
+              {#if dT.n > 0 && skullSrc}
                 <span class="econ-skulls" aria-hidden="true">
                   {#each Array.from({ length: dT.n }, (_, i) => i) as i (i)}
                     <img class="econ-skull" src={skullSrc} alt="" />
@@ -238,7 +247,7 @@
                 </span>
                 <span class="sr-only">{dT.text}</span>
               {:else}
-                {dT.text}
+                <Slot read={dT.read} format={fmtInt} />
               {/if}
             </td>
             <td class="num econ-loss" title={fmtMoney(r.lossBonusCT)}>

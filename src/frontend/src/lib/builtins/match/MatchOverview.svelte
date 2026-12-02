@@ -1,8 +1,8 @@
 <script>
-  import { PendingDot } from 'spectra/helpers';
+  import { PendingDot, Slot } from 'spectra/helpers';
   import { ProfileLink, PlayerAvatar } from 'spectra/helpers';
-  import { S, SQL_ROSTER, STATE_WORD, isSteam, whileCurrent, progressive } from 'spectra/helpers';
-  import { SQL_TEAMS, namesOf, rosterOf, cellValue, cellText, sortRows, DASH, teamClass, unitAsReady } from 'spectra/helpers';
+  import { S, SQL_ROSTER, STATE_WORD, isSteam, whileCurrent, progressive, fmtMetric } from 'spectra/helpers';
+  import { SQL_TEAMS, namesOf, rosterOf, cellValue, sortRows, DASH, teamClass, unitAsReady } from 'spectra/helpers';
   import { CardPile } from 'spectra/helpers';
 
   // The Overview: the big picture of the match. Its one block of stats is the top players, each
@@ -35,10 +35,13 @@
   // Before the ranking: the card places, each with its pending marker, so the row already has its space.
   const HELD = Array.from({ length: TOP_PLAYERS }, (_, i) => i);
 
+  // A read's state object, the one shape a Slot reads: pending until it settles, then its word.
+  const PENDING_READ = { state: 'pending', value: null, error: '' };
   // The reads, each its own slot: the teams and the roster, the adr (the tie-break) and each z-score and
-  // base value. Null (or missing) until it arrives.
+  // base value. Null (or missing) until it arrives. teamsRead is the teams read as a state object (the team names' Slot).
   let roster = $state(null);
   let teams = $state(null);
+  let teamsRead = $state(PENDING_READ);
   let units = $state({});
 
   $effect(() =>
@@ -46,11 +49,21 @@
       const matchId = context.matchId;
       roster = null;
       teams = null;
+      teamsRead = PENDING_READ;
       units = {};
       if (matchId == null) return;
       const reads = progressive({ isCurrent });
       const failed = (_, slot) => spectra.report(slot.cause);
-      reads.add('teams', () => spectra.queryAsReady(SQL_TEAMS), { apply: (r) => (teams = r.rows), fail: failed });
+      reads.add('teams', () => spectra.queryAsReady(SQL_TEAMS), {
+        apply: (r) => {
+          teams = r.rows;
+          teamsRead = { state: 'value', value: r.rows, error: '' };
+        },
+        fail: (e, slot) => {
+          failed(e, slot);
+          teamsRead = { state: 'failed', value: null, error: slot.error };
+        },
+      });
       reads.add('roster', () => spectra.queryAsReady(SQL_ROSTER), { apply: (r) => (roster = r.rows), fail: failed });
       // Each name is one slot (match_adr is both the tie-break and the ADR card's base value).
       for (const name of new Set(['match_adr', ...Z_METRICS.map((c) => c.z), ...Z_METRICS.map((c) => c.metric)])) {
@@ -70,6 +83,15 @@
     }
     return max;
   }
+
+  // One subject's value in a unit, as the state object its Slot reads: pending while the unit is in flight,
+  // failed with the unit's error (the metric presentation's precedence), else the subject's row or no data.
+  function cellRead(u, key) {
+    if (!u || u.pending || u.state === 'processing') return PENDING_READ;
+    if (u.state === 'failed') return { state: 'failed', value: null, error: u.error };
+    return u.map.has(key) ? { state: 'value', value: u.map.get(key), error: '' } : { state: 'nodata', value: null, error: '' };
+  }
+  const fmtOf = (format) => (v) => fmtMetric(v, format);
 
   const zUnits = $derived(Z_METRICS.map((c) => units[c.z]));
   const baseUnits = $derived(Z_METRICS.map((c) => units[c.metric]));
@@ -100,7 +122,8 @@
           key: c.z,
           label: c.label,
           z: cellValue(zUnits[i], p.steam),
-          value: baseUnits[i] ? cellText(baseUnits[i], p.steam, c.format) : null,
+          value: cellRead(baseUnits[i], p.steam),
+          format: c.format,
           pct: v != null && max > 0 ? Math.min(100, Math.max(0, (v / max) * 100)) : null,
         };
       }).filter((f) => f.z != null && f.z > 0);
@@ -109,7 +132,10 @@
         steam: p.steam,
         name: p.name,
         side: p.side,
-        team: names ? (p.side === 'ct' ? names.ct || S.match.summaryTeam1 : names.t || S.match.summaryTeam2) : null,
+        // The team name's state: the name once the teams have arrived, else the teams read itself (pending or failed).
+        teamRead: names
+          ? { state: 'value', value: p.side === 'ct' ? names.ct || S.match.summaryTeam1 : names.t || S.match.summaryTeam2, error: '' }
+          : teamsRead,
         // Every card shows the same number of metric rows: a missing one is an empty row.
         favs: Array.from({ length: FAVOURABLE }, (_, i) => ranks[i] ?? null),
       };
@@ -152,13 +178,13 @@
               {:else}
                 {p.name}
               {/if}
-              <span class="match-summary-team {teamClass(p.side)}">{#if p.team}{p.team}{:else}<PendingDot />{/if}</span>
+              <span class="match-summary-team {teamClass(p.side)}"><Slot read={p.teamRead} /></span>
             </div>
             <ul class="match-summary-favs">
               {#each p.favs as f, i (i)}
                 <li>
                   {#if f}
-                    <span>{f.label} {#if f.value != null}{f.value}{:else}<PendingDot />{/if}</span>
+                    <span>{f.label} <Slot read={f.value} format={fmtOf(f.format)} /></span>
                     {#if f.pct != null}
                       <span class="match-summary-bar" aria-hidden="true"><span style="width: {f.pct}%"></span></span>
                     {/if}
