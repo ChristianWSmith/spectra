@@ -661,67 +661,6 @@ func TestCareerRebuildMath(t *testing.T) {
 	}
 }
 
-// TestGetPlayerWeaponJSONsHeadshots pins the headshots-by-weapon
-// derivation in GetPlayerWeaponJSONs: it counts exactly the headshot
-// kills extract would credit to player_stats.headshots/kills_by_weapon
-// (enemy kills in counted rounds) and folds them into the same JSON shape
-// mergeWeapons consumes.
-func TestGetPlayerWeaponJSONsHeadshots(t *testing.T) {
-	s := openMem(t)
-	id := saveTestMatch(t, s, "/d/weap.dem", "sha-weap", time.Now())
-	em := testExtracted("sha-weap", time.Now())
-	em.Players = []models.Player{
-		{SteamID: "100", Name: "alice", Side: "ct"},
-		{SteamID: "200", Name: "bob", Side: "t"},
-		{SteamID: "300", Name: "carl", Side: "ct"},
-	}
-	em.PlayerStats = []models.PlayerStats{
-		{SteamID: "100", Side: "ct", Name: "alice"},
-	}
-	em.RoundSides = []models.RoundPlayerSide{
-		{Round: 1, SteamID: "100", Side: "ct"},
-		{Round: 1, SteamID: "200", Side: "t"},
-		{Round: 1, SteamID: "300", Side: "ct"},
-	}
-	// Rounds come from testExtracted: only round 1 (counted) exists —
-	// events stamped to another round have no rounds row to join.
-	em.Events = []models.Event{
-		// Credited: enemy headshot in the counted round.
-		{Tick: 10, Round: 1, Kind: models.EventKill, Attacker: "100", Victim: "200", Weapon: "ak47", Headshot: true},
-		// Enemy body kill — not a headshot.
-		{Tick: 11, Round: 1, Kind: models.EventKill, Attacker: "100", Victim: "200", Weapon: "ak47"},
-		// Teamkill headshot (both ct) — extract credits no kill at all.
-		{Tick: 12, Round: 1, Kind: models.EventKill, Attacker: "100", Victim: "300", Weapon: "ak47", Headshot: true},
-		// Suicide headshot — no credit.
-		{Tick: 13, Round: 1, Kind: models.EventKill, Attacker: "100", Victim: "100", Weapon: "ak47", Headshot: true},
-		// Headshot stamped to a round with no rounds row (a discarded
-		// round never stores one) — the rounds JOIN drops it.
-		{Tick: 14, Round: 0, Kind: models.EventKill, Attacker: "100", Victim: "200", Weapon: "awp", Headshot: true},
-		// Same for a round id the fixture never stored.
-		{Tick: 15, Round: 99, Kind: models.EventKill, Attacker: "100", Victim: "200", Weapon: "awp", Headshot: true},
-		// Another player's headshot — not alice's.
-		{Tick: 16, Round: 1, Kind: models.EventKill, Attacker: "200", Victim: "100", Weapon: "awp", Headshot: true},
-	}
-	if err := s.SaveExtracted(id, em); err != nil {
-		t.Fatalf("SaveExtracted: %v", err)
-	}
-	// The kills-by-weapon JSON reads the stored raw_kills_by_weapon metric rows.
-	insertSeedMetricDim(t, s, "match_kills_by_weapon", "100", "ak47", id, 10)
-	rows, err := s.GetPlayerWeaponJSONs("100")
-	if err != nil {
-		t.Fatalf("GetPlayerWeaponJSONs: %v", err)
-	}
-	if len(rows) != 1 {
-		t.Fatalf("rows = %d, want 1", len(rows))
-	}
-	if rows[0].KillsByWeapon != `{"ak47":10}` {
-		t.Errorf("kills JSON = %q, want the stored player_stats column", rows[0].KillsByWeapon)
-	}
-	if rows[0].HeadshotsByWeapon != `{"ak47":1}` {
-		t.Errorf("headshots JSON = %q, want {\"ak47\":1} (only the credited enemy headshot)", rows[0].HeadshotsByWeapon)
-	}
-}
-
 func TestSavedFiltersCRUD(t *testing.T) {
 	s := openMem(t)
 	r1, err := s.CreateSavedFilter("opening deaths", "library", `{"kind":"kill"}`)

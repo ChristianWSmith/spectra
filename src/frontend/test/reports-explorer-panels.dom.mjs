@@ -64,21 +64,6 @@ bindings.MatchService.GetPlayerRefs = () => Promise.resolve(ROSTER.map((r) => ({
 bindings.MatchService.GetScoreboard = () => Promise.resolve(ROSTER);
 bindings.MatchService.GetRounds = () => Promise.resolve([{ number: 1 }, { number: 2 }]);
 bindings.ProfileService.ListPlayers = () => Promise.resolve(ROSTER);
-bindings.PlatformService.GetProvenance = (id) =>
-  Promise.resolve({
-    parserVersion: 'p-2026.11',
-    extractedAt: '2026-03-03T10:00:00Z',
-    parseMs: 1200,
-    sampleRate: 0,
-    voiceChunks: 5,
-    warnings: 2,
-    status: 'ready',
-    notes: [],
-    encMessages: 0,
-    matchId: id,
-  });
-bindings.PlatformService.GetEntitySummary = () =>
-  Promise.resolve({ entityClasses: 42, endEntities: 900, genericTypes: 3, genericTotal: 77, notes: '' });
 services.invalidate();
 
 // --- checks -------------------------------------------------------------------

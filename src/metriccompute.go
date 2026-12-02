@@ -157,47 +157,22 @@ func (s *MetricsService) GetMetricComputeState() ([]MetricComputeState, error) {
 	return out, nil
 }
 
-// GetMetricStates is the SCOPED state read: EVERY metric's state for ONE unit,
-// where scope is "match" (id is a match id) or "player" (id is a steam id).
-// A metric is behind for that unit only when that unit is behind, so another
-// match or player being behind never marks it. A metric with no list for the
-// requested scope (a player read of a :match_id metric, a match read of a
-// :steam_id metric, and the library-wide or round shapes) keeps its library
-// word, as before. See store.LoadUnitCoverage.
-// GetMetricComputeState stays the library-wide word the Builder labels "any
-// match behind".
-func (s *MetricsService) GetMetricStates(scope, id string) ([]MetricComputeState, error) {
-	cfg, err := s.st.GetConfig()
-	if err != nil {
-		return nil, err
-	}
-	view, err := s.st.LoadUnitCoverage(cfg.RuleVersion)
-	if err != nil {
-		return nil, err
-	}
-	held, err := s.st.HeldMetricIDs()
-	if err != nil {
-		return nil, err
-	}
-	return s.unitMetricStates(scope, id, view, held)
-}
-
 // MetricStateUnit names one unit for GetMetricStatesBatch: scope is "match"
-// (ID is a match id) or "player" (ID is a steam id), as GetMetricStates.
+// (ID is a match id) or "player" (ID is a steam id), as the single-unit read.
 type MetricStateUnit struct {
 	Scope string `json:"scope"`
 	ID    string `json:"id"`
 }
 
 // MetricUnitStates is one requested unit's states, in the unit's request
-// position: the same rows GetMetricStates returns for that unit.
+// position: the same rows the single-unit state read returns for that unit.
 type MetricUnitStates struct {
 	Scope  string               `json:"scope"`
 	ID     string               `json:"id"`
 	States []MetricComputeState `json:"states"`
 }
 
-// GetMetricStatesBatch is GetMetricStates for several units in ONE call:
+// GetMetricStatesBatch is the single-unit state read for several units in ONE call:
 // one entry per requested unit, in request order. The config, the metric list
 // with its classification and library-wide answers (store.LoadUnitCoverage),
 // and the held set are read ONCE for the whole batch; each unit then runs only

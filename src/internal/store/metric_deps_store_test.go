@@ -22,94 +22,6 @@ func mustSaveMetricDeps(t *testing.T, s *Store, m models.MetricRow, deps []strin
 	return saved
 }
 
-// TestSaveMetricDepsRoundTrip: the atomic save writes the edges it is
-// handed (deduplicated — the extractor may list a name per occurrence,
-// the table is a set), rewrites them wholesale on the next save, and
-// never leaves an edge behind a deleted metric (metric_id's FK CASCADE).
-func TestSaveMetricDepsRoundTrip(t *testing.T) {
-	s, _ := openFileStore(t)
-	t.Cleanup(func() { _ = s.CloseRO() })
-
-	mustSaveMetricDeps(t, s, models.MetricRow{
-		Name: "deps_up", Title: "up", Expr: "SELECT '' AS subject_key, '' AS dim, COUNT(*) AS value FROM events WHERE match_id = :match_id", Origin: "user",
-	}, nil)
-	dep := mustSaveMetricDeps(t, s, models.MetricRow{
-		Name: "deps_dep", Title: "dep", Expr: "from events: metric('deps_up')",
-		Origin: "user",
-	}, []string{"deps_up", "deps_up", "other_up"})
-	got, err := s.MetricDeps(dep.ID)
-	if err != nil {
-		t.Fatalf("MetricDeps: %v", err)
-	}
-	if !reflect.DeepEqual(got, []string{"deps_up", "other_up"}) {
-		t.Errorf("edges = %v, want the deduplicated set [deps_up other_up]", got)
-	}
-
-	// Wholesale rewrite: the previous edge set is replaced, not merged.
-	if _, err := s.SaveMetricWithDeps(models.MetricRow{
-		ID: dep.ID, Name: dep.Name, Title: dep.Title, Expr: "SELECT '' AS subject_key, '' AS dim, COUNT(*) AS value FROM events WHERE match_id = :match_id",
-		Origin: "user",
-	}, nil, nil, false); err != nil {
-		t.Fatalf("SaveMetricWithDeps(update): %v", err)
-	}
-	if got, err := s.MetricDeps(dep.ID); err != nil || len(got) != 0 {
-		t.Errorf("edges after a ref-free save = %v, %v; want none", got, err)
-	}
-	// Put the edge back (wholesale again, this time the other way) — the
-	// store takes the edge list the caller derived from the expression;
-	// derivation itself is the service's (design §2).
-	if _, err := s.SaveMetricWithDeps(models.MetricRow{
-		ID: dep.ID, Name: dep.Name, Title: dep.Title, Expr: "from events: metric('deps_up')",
-		Origin: "user",
-	}, []string{"deps_up"}, nil, false); err != nil {
-		t.Fatalf("SaveMetricWithDeps(restore edges): %v", err)
-	}
-
-	// FK CASCADE: deleting a metric removes ITS OWN edges (metric_deps
-	// has no rows keyed to a metric id that no longer exists).
-	mustSaveMetricDeps(t, s, models.MetricRow{
-		Name: "deps_dep2", Title: "dep2", Expr: "from events: metric('deps_up')",
-		Origin: "user",
-	}, []string{"deps_up"})
-	if err := s.DeleteMetric(mustMetricID(t, s, "deps_dep2")); err != nil {
-		t.Fatalf("DeleteMetric: %v", err)
-	}
-	rows, err := s.ListMetricEdges()
-	if err != nil {
-		t.Fatalf("ListMetricEdges: %v", err)
-	}
-	if _, ok := rows["deps_dep2"]; ok {
-		t.Errorf("deleted metric still carries edges: %v", rows["deps_dep2"])
-	}
-	if !reflect.DeepEqual(rows["deps_dep"], []string{"deps_up"}) {
-		t.Errorf("surviving caller's edges = %v, want [deps_up]", rows["deps_dep"])
-	}
-	// The upstream's dependents lookup only ever sees live dependents.
-	dependents, err := s.MetricDependents("deps_up")
-	if err != nil {
-		t.Fatalf("MetricDependents: %v", err)
-	}
-	if len(dependents) != 1 || dependents[0].Name != "deps_dep" {
-		t.Errorf("dependents = %+v, want just deps_dep", dependents)
-	}
-}
-
-// mustMetricID resolves a metric name to its id.
-func mustMetricID(t *testing.T, s *Store, name string) int64 {
-	t.Helper()
-	m, err := s.GetMetricByName(name)
-	if err != nil {
-		t.Fatalf("GetMetricByName(%q): %v", name, err)
-	}
-	return m.ID
-}
-
-// TestSaveMetricWithDepsRollsBackAtomically pins the ONE-transaction
-// contract: a failure part-way through (a rewrite pointing at a metric
-// that is not there, a name collision) leaves EVERY row exactly as it
-// was — the metric's own write and every already-applied rewrite included
-// (that is what makes the rename splice's "nothing written" guarantee
-// mechanical rather than best-effort).
 func TestSaveMetricWithDepsRollsBackAtomically(t *testing.T) {
 	s, _ := openFileStore(t)
 	t.Cleanup(func() { _ = s.CloseRO() })
@@ -144,12 +56,6 @@ func TestSaveMetricWithDepsRollsBackAtomically(t *testing.T) {
 	}
 	if still.Expr != "from events: metric('atomic_up')" || still.Title != "dep" {
 		t.Errorf("after rollback dep = %+v, want the ORIGINAL row (no partial write)", still)
-	}
-	if got, err := s.MetricDeps(dep.ID); err != nil || !reflect.DeepEqual(got, []string{"atomic_up"}) {
-		t.Errorf("edges after rollback = %v, %v; want the original [atomic_up]", got, err)
-	}
-	if got, err := s.MetricDeps(other.ID); err != nil || len(got) != 0 {
-		t.Errorf("other's edges after rollback = %v, %v; want none", got, err)
 	}
 
 	// (2) The metric's OWN write rolls back too: a create whose rewrite

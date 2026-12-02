@@ -715,30 +715,6 @@ func replaceMetricDeps(q metricsExec, metricID int64, deps []string) error {
 	return nil
 }
 
-// MetricDeps returns the metric's stored edges (the reference names its
-// CURRENT expression holds), sorted — the round-trip read: after every
-// save shape the rows equal the distinct metrics.MetricRefs of the
-// stored expression.
-func (s *Store) MetricDeps(metricID int64) ([]string, error) {
-	rows, err := s.db.Query(`SELECT dep_name FROM metric_deps WHERE metric_id = ? ORDER BY dep_name`, metricID)
-	if err != nil {
-		return nil, fmt.Errorf("couldn't load the metric dependencies: %w", err)
-	}
-	defer rows.Close()
-	var out []string
-	for rows.Next() {
-		var name string
-		if err := rows.Scan(&name); err != nil {
-			return nil, fmt.Errorf("couldn't load the metric dependencies: %w", err)
-		}
-		out = append(out, name)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("couldn't load the metric dependencies: %w", err)
-	}
-	return out, nil
-}
-
 // MetricDependents returns every metric whose expression references
 // `name` as a full row (name ASC), served by the dep_name-leading index
 // — the delete-block read and the rename splice's work list.

@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 
@@ -14,7 +13,6 @@ import (
 	"github.com/ChristianWSmith/spectra/internal/models"
 	"github.com/ChristianWSmith/spectra/internal/plugin"
 	"github.com/ChristianWSmith/spectra/internal/report"
-	"github.com/ChristianWSmith/spectra/internal/sidecar"
 	"github.com/ChristianWSmith/spectra/internal/store"
 )
 
@@ -22,44 +20,6 @@ import (
 // series (sidecar-derived), declarative plugins, and report rendering.
 // Heavy outputs (report files, DB copy) download over HTTP routes under
 // /api/export/… in main.go — this service returns small JSON/strings only.
-
-// ProvenancePanel is the per-match reproducibility surface (PRD §9.2):
-// every input that shaped the rows on screen.
-type ProvenancePanel struct {
-	MatchID       int64  `json:"matchId"`
-	ParserVersion string `json:"parserVersion"`
-	ExtractedAt   string `json:"extractedAt"`
-	ParseMS       int64  `json:"parseMs"`
-	Warnings      int    `json:"warnings"`
-	EncMessages   int    `json:"encMessages"`
-	SampleRate    int    `json:"sampleRate"`
-	VoiceChunks   int    `json:"voiceChunks"`
-	// RuleVersion is the MATCH's own stamp (matches.analyzed_rule_version
-	// — the rule_version its derived rows were last computed under), NOT
-	// the live config's version: reporting the live one claimed rows were
-	// current when they might not be. 0 = never analyzed / unknown —
-	// never a real version (analysis_config starts at 1 — 2 since the
-	// 2026-11-18 enemy-damage bump) — and the same
-	// missing-data convention as VoiceChunks above (0, no fabricated
-	// number).
-	RuleVersion int `json:"ruleVersion"`
-	// TradeWindowS is the LIVE config's trade window — the rules a
-	// re-run would apply; the per-match stamp carries only the version,
-	// not the values.
-	TradeWindowS float64  `json:"tradeWindowS"`
-	Map          string   `json:"map"`
-	Status       string   `json:"status"`
-	Notes        []string `json:"notes"` // descoped/caveat annotations (e.g. chat.decrypted provenance)
-}
-
-// EntitySummary describes what the parser saw (schema-browser-lite; full
-// per-prop browser descoped — needs parse-time capture, see M5 status).
-type EntitySummary struct {
-	EntityClasses int `json:"entityClasses"`
-	EndEntities   int `json:"endEntities"`
-	GenericTypes  int `json:"genericTypes"`
-	GenericTotal  int `json:"genericTotal"`
-}
 
 // PluginManifest is the spectra-plugin.json contract (M5 §2.7 v1:
 // declarative — metric expressions + report templates only, no scripts).
@@ -119,100 +79,6 @@ type PlatformService struct {
 }
 
 // --- Data explorer -----------------------------------------------------------
-
-// GetProvenance composes the per-match reproducibility panel: match
-// fields + voice presence + the analytics rule config, annotated with
-// honest descoped/caveat notes (PRD §9.2).
-func (s *PlatformService) GetProvenance(matchID int64) (ProvenancePanel, error) {
-	m, err := s.st.GetMatch(matchID)
-	if err != nil {
-		return ProvenancePanel{}, err
-	}
-	cfg, err := s.st.GetConfig()
-	if err != nil {
-		return ProvenancePanel{}, err
-	}
-	// The match's OWN rule stamp (0 = never analyzed — see the field
-	// doc): this is the value the panel must report; the live config's
-	// version says nothing about which rules shaped these rows.
-	stamp, err := s.st.GetMatchRuleVersion(matchID)
-	if err != nil {
-		return ProvenancePanel{}, err
-	}
-	voiceChunks := 0
-	matchDir := matchSidecarDir(matchID)
-	if pres, err := s.st.GetVoicePresence(matchID); err == nil {
-		// Gated on the sidecar index: a presence row whose voice/*.idx is
-		// absent counts chunks nothing can play (a match imported before
-		// the index moved out of the DB) — the provenance panel reports
-		// one honest number, never a stale count.
-		if _, oerr := sidecar.OpenVoice(matchDir); oerr == nil {
-			voiceChunks = pres.ChunkCount
-		} else if !errors.Is(oerr, sidecar.ErrNoVoiceIndex) {
-			return ProvenancePanel{}, oerr
-		}
-	} else if !errors.Is(err, store.ErrNotFound) {
-		return ProvenancePanel{}, err
-	}
-
-	var notes []string
-	if m.EncryptedMessages > 0 {
-		// chat.decrypted stays 0 in the DB even when demoinfocs decrypted
-		// the stream with a .dem.info key (inner messages dispatch as
-		// ordinary chat events) — the honest provenance is presence.KeyFound.
-		notes = append(notes, "chat.decrypted stays 0 until an .dem.info-keyed demo")
-	}
-	// The sidecar's encoding is read from the match row (written at import),
-	// so this view never opens the replay sidecar (Q12, single-source split).
-	if m.PositionEncoding != "" {
-		notes = append(notes, fmt.Sprintf("position sidecar format: %s", m.PositionEncoding))
-	} else {
-		notes = append(notes, "position sidecar format: none")
-	}
-
-	extractedAt := ""
-	if !m.ExtractedAt.IsZero() {
-		extractedAt = m.ExtractedAt.UTC().Format(time.RFC3339)
-	}
-	return ProvenancePanel{
-		MatchID:       m.ID,
-		ParserVersion: m.ParserVersion,
-		ExtractedAt:   extractedAt,
-		ParseMS:       m.ParseMS,
-		Warnings:      m.WarningsCount,
-		EncMessages:   m.EncryptedMessages,
-		SampleRate:    m.SampleRate,
-		VoiceChunks:   voiceChunks,
-		RuleVersion:   stamp,
-		TradeWindowS:  cfg.TradeWindowS,
-		Map:           m.Map,
-		Status:        m.Status,
-		Notes:         notes,
-	}, nil
-}
-
-// GetEntitySummary returns parser-scope counts + notes (schema-browser-
-// lite; the full per-prop browser needs parse-time capture — descoped).
-func (s *PlatformService) GetEntitySummary(matchID int64) (EntitySummary, error) {
-	m, err := s.st.GetMatch(matchID)
-	if err != nil {
-		return EntitySummary{}, err
-	}
-	hist, err := s.st.GetGenericHistogram(matchID)
-	if err != nil {
-		return EntitySummary{}, err
-	}
-	total := 0
-	for _, nc := range hist {
-		total += nc.Count
-	}
-	return EntitySummary{
-		EntityClasses: m.EntityClasses,
-		EndEntities:   m.EndEntityCount,
-		GenericTypes:  len(hist),
-		GenericTotal:  total,
-	}, nil
-}
 
 // --- Plugins -----------------------------------------------------------------
 

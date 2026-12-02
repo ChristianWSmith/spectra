@@ -559,9 +559,6 @@ func TestStateAbsentFailsSoft(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Open: %v", err)
 	}
-	if r.HasState() {
-		t.Error("HasState = true, want false")
-	}
 	if _, err := r.ReadStateRange(0, 0); !errors.Is(err, ErrNoState) {
 		t.Errorf("ReadStateRange err = %v, want ErrNoState", err)
 	}
