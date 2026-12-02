@@ -1,3 +1,5 @@
+import { progressive } from './progressive.js';
+
 // current.js — the load an effect starts, dropped when it is out of date.
 //
 // FAILURE CONVENTION (built-ins and authors alike): a failed READ is shown in the
@@ -42,11 +44,10 @@ export function whenCurrent(isCurrent, fn) {
 export function loadForMatch(getMatchId, load, apply, failed) {
   // The effect body: returned as a function so $effect runs the load (and its
   // reads of the match) when the effect runs, and the cleanup is whileCurrent's.
+  // The load is one progressive slot: apply and fail are gated by the slot set's isCurrent.
   return () =>
     whileCurrent((isCurrent) => {
-      load(getMatchId())
-        .then(whenCurrent(isCurrent, apply))
-        .catch(whenCurrent(isCurrent, failed));
+      progressive({ isCurrent }).add('match', () => load(getMatchId()), { apply, fail: failed });
     });
 }
 

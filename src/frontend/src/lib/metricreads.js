@@ -14,9 +14,10 @@ export function failedRead(e, errText) {
 // readMetrics reads each named metric for the context's subject (spectra.metric
 // binds default from the mounting surface). The result is a Map by name, in
 // the order given.
-export async function readMetrics(spectra, names, errText) {
-  const results = await Promise.all(names.map((n) => spectra.metric(n).catch((e) => failedRead(e, errText))));
-  return new Map(names.map((n, i) => [n, results[i]]));
+export function readMetrics(spectra, names, errText) {
+  return readEach((n) => spectra.metric(n), names, errText, () => {}).then(
+    (results) => new Map(names.map((n, i) => [n, results[i]])),
+  );
 }
 
 // readMetricsAsReady is the helper form of the frame's spectra.readMetricsAsReady: the same reads, each handed to
