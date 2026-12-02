@@ -95,13 +95,6 @@ func (s *Store) MetricCoverage(liveRuleVersion int) ([]MetricCoverage, error) {
 	return s.metricCoverage(liveRuleVersion, true)
 }
 
-// MetricBehindCoverage is MetricCoverage for a caller that reads only Behind,
-// BehindMatches, BehindSteams and Enabled: the same classification, with the
-// fresh-row presence check skipped (HasFresh and FreshRows stay false/0).
-func (s *Store) MetricBehindCoverage(liveRuleVersion int) ([]MetricCoverage, error) {
-	return s.metricCoverage(liveRuleVersion, false)
-}
-
 func (s *Store) metricCoverage(liveRuleVersion int, withFresh bool) ([]MetricCoverage, error) {
 	freshCol := `0`
 	var args []any

@@ -343,11 +343,6 @@ func (s *LibraryService) ListJobs() ([]models.Job, error) {
 	return s.st.ListJobs()
 }
 
-// GetGenericHistogram returns the raw game-event name counts for a match.
-func (s *LibraryService) GetGenericHistogram(id int64) ([]models.NameCount, error) {
-	return s.st.GetGenericHistogram(id)
-}
-
 // GetWarnings returns a match's warnings page: the fetch-capped window
 // in emit order plus the full count (see models.WarningListPage — one
 // bounded IPC payload, no row flood).

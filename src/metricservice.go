@@ -588,27 +588,6 @@ func (s *MetricsService) GetMetricSeries(steamID string, metricIDs []int64) ([]m
 	return s.st.GetPlayerMetricSeries(steamID, metricIDs)
 }
 
-// CompileMetric returns the statement a metric runs, for the provenance
-// view. Nothing executes: a blank expr shows the SAVED statement by id, and
-// a non-blank expr is gated and shown as written.
-func (s *MetricsService) CompileMetric(id int64, expr string) (string, error) {
-	if strings.TrimSpace(expr) == "" {
-		full, err := s.GetMetric(id)
-		if err != nil {
-			return "", err
-		}
-		return strings.TrimSpace(full.RunExpr), nil
-	}
-	gate, perr, err := metrics.CheckRawSave(s.st, expr)
-	if err != nil {
-		return "", err
-	}
-	if perr != nil {
-		return "", exprErrorErr(perr)
-	}
-	return strings.TrimSpace(gate.Expanded), nil
-}
-
 // ValidateExpr is the builder's live check: the one gate, the same one save
 // runs (metrics.CheckRawSave); the statement is the whole input.
 func (s *MetricsService) ValidateExpr(expr string) (bool, ExprError, error) {
