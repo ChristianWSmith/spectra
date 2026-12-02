@@ -94,14 +94,6 @@ func (s *Store) GetComponent(name string) (ComponentRow, error) {
 	return r, nil
 }
 
-// PlacementsReferencing returns every placement, on any surface, whose
-// component is `name` (surface, then position order). Builtin ids never
-// collide with a user name (the service reserves their prefix), so an
-// exact match is the whole rule.
-func (s *Store) PlacementsReferencing(name string) ([]Placement, error) {
-	return placementsReferencing(s.db, name)
-}
-
 func placementsReferencing(q queryer, name string) ([]Placement, error) {
 	rows, err := q.Query(
 		`SELECT `+layoutPlacementCols+` FROM layout_placements WHERE component = ? ORDER BY surface ASC, position ASC`,

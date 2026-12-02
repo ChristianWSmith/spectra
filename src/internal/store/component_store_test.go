@@ -121,18 +121,3 @@ func TestComponentDeleteUnplaced(t *testing.T) {
 		t.Fatalf("second delete err = %v, want ErrNotFound", err)
 	}
 }
-
-// TestPlacementsReferencingOnlyNamed: the reference lookup returns the
-// placements that name the component and no others.
-func TestPlacementsReferencingOnlyNamed(t *testing.T) {
-	s := openMem(t)
-	placeComponent(t, s, "match-view", 0, "mine")
-	placeComponent(t, s, "match-view", 1, "other")
-	refs, err := s.PlacementsReferencing("mine")
-	if err != nil {
-		t.Fatalf("refs: %v", err)
-	}
-	if len(refs) != 1 || refs[0].Component != "mine" {
-		t.Fatalf("refs = %+v, want the one placement of mine", refs)
-	}
-}
