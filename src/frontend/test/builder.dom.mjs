@@ -1617,14 +1617,11 @@ console.log('I. compute-state surface: list chips, editor card, k/N progress, dr
     );
   }
   {
-    const chip = chipOf('my_kd');
+    const dot = rowNamed(r, 'my_kd')?.querySelector('.bld-row-sub .pending-dot-failed');
     check(
-      'list item: failed renders the bad chip with the engine error as its title',
-      !!chip &&
-        chip.classList.contains('bad') &&
-        chip.textContent.trim() === 'failed' &&
-        chip.getAttribute('title') === 'upstream vanished',
-      chip ? `${chip.className} title=${chip.getAttribute('title')}` : 'no chip',
+      'list item: failed draws the red dot with the engine error as its title, and no chip',
+      !!dot && !chipOf('my_kd') && dot.parentElement.getAttribute('title') === 'upstream vanished',
+      dot ? `title=${dot.parentElement.getAttribute('title')}` : 'no dot',
     );
   }
   {
