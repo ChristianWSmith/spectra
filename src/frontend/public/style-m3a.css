@@ -858,6 +858,12 @@
   gap: 3px;
 }
 
+/* The hidden map select on the match heatmap is hidden by attribute; without this,
+   .heat-field's display: flex overrides the hidden attribute and the select shows. */
+.heat-field[hidden] {
+  display: none;
+}
+
 /* T30: the zones checkbox sits to the LEFT of its label, on one line. */
 .heat-check {
   flex-direction: row;
