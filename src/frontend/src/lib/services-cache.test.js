@@ -940,7 +940,10 @@ test('player reads batch per steam id through the drainer; career and empty-set 
     const d2 = services.getMetricValuesForPlayer('', [2]);
     await Promise.all([d1, d2]);
     assert.deepEqual(
-      bindings.calls.filter((x) => x.method === 'GetMetricValuesForPlayer').map((x) => [x.args[0], x.args[1]]),
+      bindings.calls
+        .filter((x) => x.method === 'GetMetricValuesForPlayer')
+        .map((x) => [x.args[0], x.args[1]])
+        .sort((p, q) => (p[1][0] ?? 0) - (q[1][0] ?? 0)),
       [
         ['', [1]],
         ['', [2]],

@@ -40,9 +40,10 @@ registerHooks({
 });
 
 const bindings = await import('../../test/stubs/bindings.mjs');
-const { calls, handlers, callCount, resetCalls, ReplayService, MatchService, LibraryService } = bindings;
+const { calls, handlers, callCount, resetCalls, MatchService, LibraryService } = bindings;
 const { preloadReplay, replayStages, resetReplayPreload, dropRejectedReplayPreload, onReplayPreloadProgress } =
   await import('./replay/preload.js');
+const { getReplayMeta, invalidate } = await import('./services.js');
 
 // The shared stub only implements what services-cache drives; these are
 // the bundle's reads. Same recording shape as the stub's own `rec`
@@ -52,7 +53,18 @@ const rec = (method) => (...args) => {
   const h = handlers[method];
   return h ? Promise.resolve(h(...args)) : Promise.resolve(null);
 };
-ReplayService.GetReplayMeta = rec('GetReplayMeta');
+// getReplayMeta is composed from the match row and roster (bindings) and the
+// sidecar's meta.json (HTTP). The fixtures below still script the sidecar side
+// in handlers.GetReplayMeta (the meta.json shape, or a ReplayMeta-shaped object
+// with players), and the composition test at the end scripts all three reads.
+MatchService.GetMatch = (id) => {
+  calls.push({ method: 'GetMatch', args: [id] });
+  return Promise.resolve(handlers.GetMatch ? handlers.GetMatch(id) : {});
+};
+MatchService.GetPlayerRefs = (id) => {
+  calls.push({ method: 'GetPlayerRefs', args: [id] });
+  return Promise.resolve(handlers.GetPlayerRefs ? handlers.GetPlayerRefs(id) : []);
+};
 MatchService.GetTeamNames = rec('GetTeamNames');
 MatchService.GetEvents = rec('GetEvents');
 MatchService.GetDropDetails = rec('GetDropDetails');
@@ -65,6 +77,8 @@ LibraryService.GetGenericEvents = rec('GetGenericEvents');
 // stream (absent-parse is fail-soft either way), sidecar meta.json, and
 // map-pack meta.json MISSING on both sources (loadMapPack → null → the
 // empty pack, so no Image decode runs in node).
+// metaFetches counts the sidecar meta.json reads (the one meta read per visit).
+let metaFetches = 0;
 globalThis.fetch = async (url) => {
   const u = String(url);
   if (u.includes('/positions')) {
@@ -77,7 +91,18 @@ globalThis.fetch = async (url) => {
   }
   if (u.includes('/state')) return { ok: true, status: 200, arrayBuffer: async () => new ArrayBuffer(0) };
   if (u.endsWith('/meta')) {
-    return { ok: true, status: 200, json: async () => ({ players: [], weaponNames: [] }) };
+    metaFetches++;
+    const scripted = handlers.GetReplayMeta ? await handlers.GetReplayMeta() : null;
+    if (!scripted || !scripted.hasSidecar) return { ok: false, status: 404 };
+    const meta = {
+      tickRate: scripted.tickRate,
+      sampleRate: scripted.sampleRate,
+      frames: scripted.frames,
+      players: (scripted.players || []).map((p) => Number(p.steamId)),
+      weaponNames: [],
+    };
+    const text = JSON.stringify(meta);
+    return { ok: true, status: 200, json: async () => meta, text: async () => text };
   }
   return { ok: false, status: 404 };
 };
@@ -86,6 +111,7 @@ globalThis.fetch = async (url) => {
 // calls (the read-cache inside services is per-process and only serves
 // MORE cache hits — it can never invent a GetPref call).
 function fresh() {
+  metaFetches = 0;
   resetReplayPreload();
   for (const k of Object.keys(handlers)) delete handlers[k];
   resetCalls();
@@ -136,7 +162,7 @@ test('a surfaced rejection is dropped — within the visit: same promise, later 
   // refetch loop; load() runs once per mount) and exactly one backend
   // call for the whole visit.
   assert.equal(preloadReplay(7, { force: true }), p1, 'same promise within the visit');
-  assert.equal(callCount('GetReplayMeta'), 1, 'no refetch while the failure is un-surfaced');
+  assert.equal(metaFetches, 1, 'no refetch while the failure is un-surfaced');
 
   // Replay sets loadError from that rejection and calls the drop.
   dropRejectedReplayPreload(7);
@@ -145,7 +171,7 @@ test('a surfaced rejection is dropped — within the visit: same promise, later 
   const p2 = preloadReplay(7, { force: true });
   assert.notEqual(p2, p1, 'the surfaced failure no longer pins the memo');
   await assert.rejects(p2, /sidecar unreadable/);
-  assert.equal(callCount('GetReplayMeta'), 2, 'the next visit retried the backend');
+  assert.equal(metaFetches, 2, 'the next visit retried the backend');
 });
 
 test('the surfacing drop never touches a healthy memo', async () => {
@@ -158,7 +184,7 @@ test('the surfacing drop never touches a healthy memo', async () => {
   // same catch must not evict a good bundle: the guard is entry.rejected.
   dropRejectedReplayPreload(8);
   assert.equal(preloadReplay(8, { force: true }), p, 'a resolved memo survives the drop');
-  assert.equal(callCount('GetReplayMeta'), 1, 'and nothing refetched');
+  assert.equal(metaFetches, 1, 'and nothing refetched');
 });
 
 test('a rejected preload nobody awaits never surfaces as an unhandled rejection', async () => {
@@ -291,7 +317,9 @@ test('a match with no sidecar: every gated stage is null and no positions read f
   const rf = recordFetch();
   try {
     const st = replayStages(12, { force: true });
-    assert.deepEqual(await st.meta, { hasSidecar: false });
+    const meta = await st.meta;
+    assert.equal(meta.hasSidecar, false, 'the composed meta reports no sidecar');
+    assert.deepEqual(meta.players, [], 'and no players');
     assert.equal(await st.positions, null);
     assert.equal(await st.events, null);
     assert.equal(await st.state, null);
@@ -309,19 +337,74 @@ test('the per-stage and whole-bundle forms share ONE memo entry', async () => {
   const p = preloadReplay(13, { force: true });
   assert.equal(replayStages(13, { force: true }).meta, st.meta, 'the same stage promise');
   await p;
-  assert.equal(callCount('GetReplayMeta'), 1, 'one read for the whole visit');
+  assert.equal(metaFetches, 1, 'one read for the whole visit');
 });
 
 test('a failing stage surfaces its rejection through the memo, and the surfacing drop retries', async () => {
   fresh();
   handlers.GetReplayMeta = () => ({ hasSidecar: true, players: [], tickRate: 64, frames: 0 });
   const realFetch = globalThis.fetch;
-  globalThis.fetch = async () => ({ ok: false, status: 503 });
+  globalThis.fetch = async (url, ...rest) =>
+    String(url).includes('/positions') ? { ok: false, status: 503 } : realFetch(url, ...rest);
   try {
     const st = replayStages(14, { force: true });
     await assert.rejects(st.positions, /position data unavailable/);
     dropRejectedReplayPreload(14);
     assert.notEqual(replayStages(14, { force: true }).positions, st.positions, 'a later visit retries');
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
+
+// getReplayMeta composition: the match row and roster are database reads (the
+// drainer), meta.json is the sidecar read, and the result has the Go shape. The
+// steam ids are written out in full: they exceed 2^53 and must stay exact strings.
+test('getReplayMeta composes the match row, the roster and meta.json into the Go shape', async () => {
+  fresh();
+  invalidate();
+  handlers.GetMatch = () => ({ tickRate: 64, sampleRate: 64, positionFrames: 100, map: 'de_dust2' });
+  handlers.GetPlayerRefs = () => [
+    { steamId: '76561198000000002', name: 'Bee', side: 't', isBot: false },
+    { steamId: '76561198000000009', name: 'Alpha', side: 'ct', isBot: true },
+    { steamId: '76561198000000007', name: 'Zed', side: 'ct', isBot: false },
+  ];
+  const realFetch = globalThis.fetch;
+  const sidecarMeta =
+    '{"tickRate":128,"sampleRate":64,"frames":50,"encoding":"q16",' +
+    '"players":[76561198000000002,76561198000000005],"playerColors":[3,-1],"createdAt":"2026-01-01T00:00:00Z"}';
+  let respond = { ok: true, status: 200, text: async () => sidecarMeta };
+  globalThis.fetch = async (url, ...rest) =>
+    String(url).endsWith('/meta') ? respond : realFetch(url, ...rest);
+  try {
+    const withSidecar = await getReplayMeta(77);
+    assert.deepEqual(withSidecar, {
+      matchId: 77,
+      tickRate: 128,
+      sampleRate: 64,
+      frames: 50,
+      hasSidecar: true,
+      players: [
+        { steamId: '76561198000000002', name: 'Bee', side: 't', isBot: false, color: 3 },
+        { steamId: '76561198000000005', name: '', side: '', isBot: false, color: -1 },
+        { steamId: '76561198000000009', name: 'Alpha', side: 'ct', isBot: true },
+        { steamId: '76561198000000007', name: 'Zed', side: 'ct', isBot: false },
+      ],
+    }, 'slot table first (colour when recorded), then the roster by name');
+
+    respond = { ok: false, status: 404 };
+    const noSidecar = await getReplayMeta(78);
+    assert.deepEqual(noSidecar, {
+      matchId: 78,
+      tickRate: 64,
+      sampleRate: 64,
+      frames: 100,
+      hasSidecar: false,
+      players: [
+        { steamId: '76561198000000009', name: 'Alpha', side: 'ct', isBot: true },
+        { steamId: '76561198000000002', name: 'Bee', side: 't', isBot: false },
+        { steamId: '76561198000000007', name: 'Zed', side: 'ct', isBot: false },
+      ],
+    }, 'no sidecar: the match row describes the replay, the roster follows by name');
   } finally {
     globalThis.fetch = realFetch;
   }

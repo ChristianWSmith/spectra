@@ -12,7 +12,6 @@ import {
   PlatformService,
   LibraryService,
   MatchService,
-  ReplayService,
   AnalyticsService,
   ProfileService,
   VoiceService,
@@ -467,7 +466,8 @@ export function getEventDetails(ids) {
 // filter change, and every spectra:* data event flushes the cache like
 // the rest of the reads here.
 export function getEventKeys(filter) {
-  return cachedRead('GetEventKeys', [filter], () => MatchService.GetEventKeys(filter));
+  const unit = filter && filter.matchId ? 'match:' + filter.matchId : 'library';
+  return recordIn(unit, 'GetEventKeys', [filter], filter || {}, () => MatchService.GetEventKeys(filter));
 }
 
 // getBlindDurations returns [{seq, ms}] — the extractor's flash length
@@ -508,7 +508,7 @@ export function getChat(matchId, round, player) {
 // (feed.js — the SAME (0, 0) key, so a match with footsteps does one DB
 // read for both).
 export function getSoundEvents(matchId, fromTick, toTick) {
-  return cachedRead('GetSoundEvents', [matchId, fromTick, toTick], () =>
+  return recordIn('match:' + matchId, 'GetSoundEvents', [matchId, fromTick, toTick], { fromTick, toTick }, () =>
     MatchService.GetSoundEvents(matchId, fromTick, toTick),
   );
 }
@@ -518,17 +518,68 @@ export function getSoundEvents(matchId, fromTick, toTick) {
 // with no rows). Also read-cached: a reprocess replaces the rows and the
 // spectra:* flush makes the next read fresh.
 export function getSoundEventPresence(matchId) {
-  return cachedRead('GetSoundEventPresence', [matchId], () =>
-    MatchService.GetSoundEventPresence(matchId),
-  );
+  return recordRead('GetSoundEventPresence', [matchId], matchId, {}, () => MatchService.GetSoundEventPresence(matchId));
 }
 
 // --- ReplayService ------------------------------------------------------------
 // Bulk position bytes do NOT ride the bindings (base64-inflated); the Replay
 // view fetches them from HTTP /api/sidecar/<matchId>/positions directly.
 
-export function getReplayMeta(id) {
-  return ReplayService.GetReplayMeta(id);
+// getReplayMeta is the replay's meta, composed from two reads. The match row and
+// the roster are database reads (the drainer's record routes); the sidecar's
+// meta.json is a sidecar read (its own HTTP route, no drainer). The result has
+// the shape the Go ReplayService.GetReplayMeta returned: sidecar frames/sample
+// rate/tick rate override the match row when the sidecar is present, and the
+// players follow the sidecar slot table (colour when recorded), then the rest of
+// the roster ordered by name then steam id.
+export async function getReplayMeta(id) {
+  const [m, refs, sc] = await Promise.all([getMatch(id), getPlayerRefs(id), fetchSidecarMeta(id)]);
+  const meta = {
+    matchId: id,
+    tickRate: m.tickRate,
+    sampleRate: m.sampleRate,
+    frames: m.positionFrames,
+    hasSidecar: false,
+    players: [],
+  };
+  const bySteam = new Map(refs.map((r) => [r.steamId, r]));
+  if (sc) {
+    meta.hasSidecar = true;
+    meta.frames = sc.frames;
+    meta.sampleRate = sc.sampleRate;
+    if (sc.tickRate > 0) meta.tickRate = sc.tickRate;
+    const colors = sc.playerColors || [];
+    (sc.players || []).forEach((steamId, slot) => {
+      const p = { steamId, name: '', side: '', isBot: false };
+      const row = bySteam.get(steamId);
+      if (row) {
+        bySteam.delete(steamId);
+        p.name = row.name;
+        p.side = row.side;
+        p.isBot = row.isBot;
+      }
+      if (slot < colors.length) p.color = colors[slot];
+      meta.players.push(p);
+    });
+  }
+  const rest = [...bySteam.values()].sort((a, b) => {
+    if (a.name !== b.name) return a.name < b.name ? -1 : 1;
+    return a.steamId < b.steamId ? -1 : a.steamId > b.steamId ? 1 : 0;
+  });
+  for (const r of rest) meta.players.push({ steamId: r.steamId, name: r.name, side: r.side, isBot: r.isBot });
+  return meta;
+}
+
+// fetchSidecarMeta reads the sidecar's meta.json through its HTTP route. The route
+// answers 404 when the match has no sidecar (null here), and any other failure
+// throws, as the Go composition did. Steam ids are uint64 in the file and would
+// round in JSON.parse, so the players array is quoted before parsing.
+async function fetchSidecarMeta(id) {
+  const res = await fetch(`/api/sidecar/${id}/meta`);
+  if (res.status === 404) return null;
+  if (!res.ok) throw new Error(`replay meta unavailable (HTTP ${res.status})`);
+  const text = await res.text();
+  return JSON.parse(text.replace(/("players"\s*:\s*\[)([^\]]*)\]/, (_, head, body) => `${head}${body.replace(/\d+/g, '"$&"')}]`));
 }
 
 // --- Events -------------------------------------------------------------------
@@ -732,16 +783,16 @@ export function deleteSavedFilter(id) { return AnalyticsService.DeleteSavedFilte
 // match never serves a stale listing or window map.
 
 export function getVoicePresence(id) {
-  return cachedRead('GetVoicePresence', [id], () => VoiceService.GetVoicePresence(id));
+  return recordRead('GetVoicePresence', [id], id, {}, () => VoiceService.GetVoicePresence(id));
 }
 
 export function getVoicePlayers(id) {
-  return cachedRead('GetVoicePlayers', [id], () => VoiceService.GetVoicePlayers(id));
+  return recordRead('GetVoicePlayers', [id], id, {}, () => VoiceService.GetVoicePlayers(id));
 }
 
 export function getVoiceLanes(id, buckets) {
   const b = buckets || 180;
-  return cachedRead('GetVoiceLanes', [id, b], () => VoiceService.GetVoiceLanes(id, b));
+  return recordRead('GetVoiceLanes', [id, b], id, { buckets: b }, () => VoiceService.GetVoiceLanes(id, b));
 }
 
 // getVoiceIndex is the ONE match-load voice read: players + lane buckets +
@@ -749,7 +800,7 @@ export function getVoiceLanes(id, buckets) {
 // (buckets ≤ 0 → the Go default; windowTicks is the caller's window width
 // — voiceWindowTicks, the engine's own).
 export function getVoiceIndex(id, buckets, windowTicks) {
-  return cachedRead('GetVoiceIndex', [id, buckets, windowTicks], () =>
+  return recordRead('GetVoiceIndex', [id, buckets, windowTicks], id, { buckets, windowTicks }, () =>
     VoiceService.GetVoiceIndex(id, buckets, windowTicks),
   );
 }
@@ -1002,7 +1053,11 @@ function recordIn(unit, method, args, nonIDArgs, fetch) {
 // to a live owner, so callers without a frame are unchanged.
 export function getMetricValuesForMatch(matchID, metricIDs, owner = LIVE_OWNER) {
   const ids = metricIDs || [];
-  if (!ids.length) return cachedRead('GetMetricValuesForMatch', [matchID, ids], () => MetricsService.GetMetricValuesForMatch(matchID, []));
+  if (!ids.length) {
+    return drainerRead('GetMetricValuesForMatch', [matchID, ids], owner, () =>
+      metricValues.readRecordIn(`match:${matchID}`, 'GetMetricValuesForMatch', { ids: [] }, () =>
+        MetricsService.GetMetricValuesForMatch(matchID, []), owner));
+  }
   return drainerRead('GetMetricValuesForMatch', [matchID, ids], owner, () => metricValues.read(matchID, ids, owner));
 }
 // getMetricValuesForRound is the ROUND-grain stored read (ruling 41): the
@@ -1016,7 +1071,9 @@ export function getMetricValuesForRound(matchID, round, metricIDs, owner = LIVE_
   if (ids.length) {
     return drainerRead('GetMetricValuesForRound', args, owner, () => metricValues.readRound(matchID, round, ids, owner));
   }
-  return cachedRead('GetMetricValuesForRound', args, () => MetricsService.GetMetricValuesForRound(matchID, round, []));
+  return drainerRead('GetMetricValuesForRound', args, owner, () =>
+    metricValues.readRecordIn(`match:${matchID}`, 'GetMetricValuesForRound', { round, ids: [] }, () =>
+      MetricsService.GetMetricValuesForRound(matchID, round, []), owner));
 }
 // Career ('' steam id) reads and empty-set reads keep their direct single
 // call: the career bucket is not a per-player scope, and an empty set means
@@ -1027,7 +1084,9 @@ export function getMetricValuesForPlayer(steamID, metricIDs, owner = LIVE_OWNER)
   if (steamID && ids.length) {
     return drainerRead('GetMetricValuesForPlayer', args, owner, () => metricValues.readPlayer(steamID, ids, owner));
   }
-  return cachedRead('GetMetricValuesForPlayer', args, () => MetricsService.GetMetricValuesForPlayer(steamID || '', ids));
+  return drainerRead('GetMetricValuesForPlayer', args, owner, () =>
+    metricValues.readRecordIn(steamID ? `player:${steamID}` : 'library', 'GetMetricValuesForPlayer', { ids }, () =>
+      MetricsService.GetMetricValuesForPlayer(steamID || '', ids), owner));
 }
 // getMetricSeries is the MATCH-grain SERIES read — the third canonical
 // grain of the same stored-value contract: one player's fresh rows across
@@ -1043,7 +1102,9 @@ export function getMetricSeries(steamID, metricIDs, owner = LIVE_OWNER) {
   if (steamID && ids.length) {
     return drainerRead('GetMetricSeries', args, owner, () => metricValues.readSeries(steamID, ids, owner));
   }
-  return cachedRead('GetMetricSeries', args, () => MetricsService.GetMetricSeries(steamID || '', ids));
+  return drainerRead('GetMetricSeries', args, owner, () =>
+    metricValues.readRecordIn(steamID ? `player:${steamID}` : 'library', 'GetMetricSeries', { ids }, () =>
+      MetricsService.GetMetricSeries(steamID || '', ids), owner));
 }
 // careerRows is THE one batched career-bucket fetch for a roster-sized
 // surface: resolve each seed NAME through the catalog (a name the catalog
@@ -1183,7 +1244,12 @@ export function onMetricDone(callback) {
 
 // --- QueryService (M5) -------------------------------------------------------
 
-export function runQuery(sql, limit, timeoutMS) { return QueryService.Run(sql, limit || 0, timeoutMS || 0); }
+// runQuery is a user SQL read: the console's run (the drainer's sql kind, scope =
+// the bound text, the same route as componentQuery). Run also appends a history
+// entry on the Go side; that write is an action the drainer does not own.
+export function runQuery(sql, limit, timeoutMS) {
+  return metricValues.readSQL(sql, () => QueryService.Run(sql, limit || 0, timeoutMS || 0));
+}
 export function getSchema() {
   return metricValues.readRecordIn('library', 'GetSchema', {}, () => QueryService.GetSchema());
 }

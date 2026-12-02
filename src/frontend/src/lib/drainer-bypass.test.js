@@ -1,28 +1,24 @@
-// Guard against drainer bypasses in services.js. A read wrapper that calls a
-// generated binding directly (not through the drainer or a cachedRead) is the
-// bypass this stops coming back. Source-grep, so it needs no Wails stubs.
-// Run: node --test src/lib/drainer-bypass.test.js   (from frontend/)
+// Guard against drainer bypasses in services.js. Every backend binding call
+// must sit in a read route (the drainer, via recordIn/recordRead/drainerRead/
+// readSQL/readRecordIn), be a named write action, or be the drainer's own
+// config. Sidecar reads are plain fetches of /api/sidecar, never bindings. A
+// read that reaches the database by any other path fails here. Source-grep, so
+// it needs no Wails stubs. Run: node --test src/lib/drainer-bypass.test.js
+// (from frontend/)
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 const src = readFileSync(new URL('./services.js', import.meta.url), 'utf8');
 
-// Sidecar reads: stay on cachedRead (owner ruling). They read the sidecar
-// files, not the store, so they are outside the drainer's data path.
-const SIDECAR_CACHED = [
-  'getVoicePresence',
-  'getVoicePlayers',
-  'getVoiceLanes',
-  'getVoiceIndex',
-  'getSoundEvents',
-  'getSoundEventPresence',
-  'getEventKeys',
-];
+// Sidecar-only reads: a fetch of the /api/sidecar HTTP routes (meta.json,
+// positions, state, voice). They are not bindings and never go through the
+// drainer. The audit (2026-12-02) found that every binding read formerly kept on
+// cachedRead as "sidecar" touches the store, so none of them is sidecar-only.
+const SIDECAR_FETCH = /fetch\(\s*`\/api\/sidecar\//;
 
-// Mixed read awaiting an owner ruling: getReplayMeta reads the store for the
-// match row and players, and the sidecar meta when present. Left as it is.
-const PENDING_RULING = ['getReplayMeta'];
+// The drainer's own config (the createMetricValueDrainer fetch closures).
+const DRAINER_OWNED = ['metricValues'];
 
 // Writes, dialogs, job starts and other non-read actions. Each is listed on
 // purpose; a new binding call in an export that is neither a route nor listed
@@ -31,20 +27,20 @@ const ACTIONS = [
   'importDialog', 'importPaths', 'cancelJob', 'reprocess', 'deleteMatch', 'evictDemoCopy',
   'setDemoDirs', 'resetDemoDirs', 'chooseDemoDir', 'setDemoCopyOnImport', 'setParallelWork',
   'deleteDemoFile', 'freeAllDemoCopies', 'setAnalysisConfig', 'recomputeAnalysis', 'recomputeAll',
-  'checkForUpdateNow', 'runQuery', 'saveFilter', 'deleteSavedFilter', 'saveMetric', 'deleteMetric',
+  'checkForUpdateNow', 'saveFilter', 'deleteSavedFilter', 'saveMetric', 'deleteMetric',
   'setMetricEnabled', 'saveBuiltinMetric', 'restoreBuiltinMetric', 'cancelMetric',
   'saveComponent', 'deleteComponent', 'saveBuiltinOverride', 'deleteBuiltinOverride',
   'setPlacements', 'resetPlacements', 'saveQuery', 'updateQuery', 'deleteQuery',
   'deleteQueryHistory', 'clearQueryHistory', 'installPlugin', 'setPluginEnabled', 'removePlugin',
   'saveReportTemplate', 'deleteReportTemplate', 'saveBuiltinReport', 'restoreBuiltinReport',
   'buildPluginBundle', 'setCS2Dir', 'chooseCS2Dir', 'extractAll', 'extractIcons', 'extractSounds',
-  'choosePluginFile', 'saveFile', 'writeFile', 'saveExport', 'setPref',
+  'choosePluginFile', 'recordPluginRefs', 'saveFile', 'writeFile', 'saveExport', 'setPref',
 ];
 
-// Every route a read may take. cachedRead alone is not one: it is the outer
-// layer of a route, and the sidecar reads use it by ruling.
+// Every route a read may take. cachedRead is not one: it is the outer layer of
+// drainerRead, and only drainerRead may call it.
 const ROUTES = /\b(recordIn|recordRead|drainerRead|readSQL|readRecordIn)\(/;
-const BINDING_CALL = /\b[A-Z][A-Za-z]*Service\.[A-Z]\w*\(/;
+const BINDING_CALL = /\b[A-Z][A-Za-z]*Service\.[A-Z]\w*\(/g;
 
 // Split services.js into top-level declarations; a chunk is one declaration
 // with its body (up to the next column-0 declaration).
@@ -60,41 +56,66 @@ function codeOf(chunk) {
     .join('\n');
 }
 
-const exported = new Map(); // name -> code of its declaration
+// name -> { name, code } for every top-level declaration, exported or not.
+const decls = [];
 for (const chunk of declarations(src)) {
-  const m = /^export (?:async )?(?:function|const) (\w+)/.exec(chunk);
-  if (m) exported.set(m[1], codeOf(chunk));
+  const m = /^(?:export )?(?:async )?(?:function|const|let|var|class) (\w+)/.exec(chunk);
+  if (!m) continue;
+  decls.push({ name: m[1], exported: /^export /.test(chunk), code: codeOf(chunk) });
 }
-const callsBinding = (name) => BINDING_CALL.test(exported.get(name) || '');
+const byName = new Map(decls.map((d) => [d.name, d]));
+const bindingCalls = (code) => [...code.matchAll(BINDING_CALL)].map((m) => ({ at: m.index, text: m[0] }));
+// A binding call is a lazy fetch only when it is the body of a thunk (`=> X.Y(`).
+// A direct call (return X.Y(...), const v = X.Y(...)) is a read outside a route.
+const isThunkBody = (code, at) => /=>\s*$/.test(code.slice(0, at));
 
-test('every exported function that calls a binding is a drainer route, a sidecar read, a pending ruling, or a listed action', () => {
-  const allowed = new Set([...SIDECAR_CACHED, ...PENDING_RULING, ...ACTIONS]);
+test('every binding call is a route thunk, a listed write action, or the drainer config', () => {
   const bypasses = [];
-  for (const [name, code] of exported) {
-    if (!BINDING_CALL.test(code)) continue;
-    if (allowed.has(name)) continue;
-    if (ROUTES.test(code)) continue;
-    bypasses.push(name);
+  for (const { name, code } of decls) {
+    const calls = bindingCalls(code);
+    if (!calls.length) continue;
+    if (ACTIONS.includes(name) || DRAINER_OWNED.includes(name)) continue;
+    const routeAt = code.search(ROUTES);
+    const ok = routeAt >= 0 && calls.every((c) => c.at > routeAt && isThunkBody(code, c.at));
+    if (!ok) bypasses.push(name);
   }
   assert.deepEqual(bypasses, [], `bypass reads in services.js: ${bypasses.join(', ')}`);
 });
 
-test('the sidecar reads stay on cachedRead and call their binding through it', () => {
-  for (const name of SIDECAR_CACHED) {
-    assert.ok(callsBinding(name), `${name} calls a binding`);
-    assert.match(exported.get(name), /\bcachedRead\(/, `${name} is read-cached`);
+test('cachedRead is called only from drainerRead', () => {
+  const callers = decls
+    .filter((d) => d.name !== 'cachedRead' && /\bcachedRead\(/.test(d.code))
+    .map((d) => d.name);
+  assert.deepEqual(callers, ['drainerRead'], 'cachedRead has one caller: drainerRead');
+});
+
+test('no sidecar fetch also calls a binding', () => {
+  for (const d of decls) {
+    if (!SIDECAR_FETCH.test(d.code) && !/\bfetch\(\s*`\/api\/sidecar/.test(d.code)) continue;
+    assert.deepEqual(bindingCalls(d.code), [], `${d.name} reads the sidecar and must not call a binding`);
   }
 });
 
+test('getReplayMeta composes the drainer match and roster reads with the sidecar fetch', () => {
+  const code = byName.get('getReplayMeta').code;
+  assert.deepEqual(bindingCalls(code), [], 'getReplayMeta calls no binding itself');
+  assert.match(code, /\bgetMatch\(id\)/, 'the match row is a database read');
+  assert.match(code, /\bgetPlayerRefs\(id\)/, 'the roster is a database read');
+  assert.match(code, /\bfetchSidecarMeta\(id\)/, 'the sidecar meta is a sidecar read');
+  assert.ok(ROUTES.test(byName.get('getMatch').code), 'getMatch is a drainer route');
+  assert.ok(ROUTES.test(byName.get('getPlayerRefs').code), 'getPlayerRefs is a drainer route');
+  assert.match(byName.get('fetchSidecarMeta').code, /fetch\(`\/api\/sidecar\/\$\{id\}\/meta`\)/, 'meta.json route');
+});
+
 test('the allowlists name only exports that exist and call a binding', () => {
-  for (const name of [...ACTIONS, ...PENDING_RULING]) {
-    assert.ok(exported.has(name), `${name} is exported`);
-    assert.ok(callsBinding(name), `${name} calls a binding (stale allowlist entry otherwise)`);
+  for (const name of ACTIONS) {
+    assert.ok(byName.has(name), `${name} is declared`);
+    assert.ok(bindingCalls(byName.get(name).code).length > 0, `${name} calls a binding (stale allowlist entry otherwise)`);
   }
 });
 
 test('no action export is also routed as a read', () => {
   for (const name of ACTIONS) {
-    assert.ok(!ROUTES.test(exported.get(name) || ''), `${name} must not route through the drainer`);
+    assert.ok(!ROUTES.test(byName.get(name)?.code || ''), `${name} must not route through the drainer`);
   }
 });
