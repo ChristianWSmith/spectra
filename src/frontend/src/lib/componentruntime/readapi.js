@@ -167,8 +167,9 @@ function unitStateRead(reads, scope, id) {
 
 // storedRead is the ONE mapping from reserved binds to today's stored-value
 // reads: match_id → the match read; match_id with round → the round read (the
-// stored rows of that round only); steam_id alone → the career bucket (the
-// whole bucket, so sibling coverage is honest), narrowed by steam_id below.
+// stored rows of that round only); steam_id alone → that player's career
+// rows (the read is scoped to the bound steam id server-side, so the gate
+// computes only that player's unit; the row lookup below still picks it out).
 // A round without its match, and an unbound (library-wide) read, have no
 // stored read and are refused — never served another scope's values (builtin
 // convention 3: no fabricated values).
@@ -178,7 +179,9 @@ function storedRead(reads, def, binds) {
     return reads.getMetricValuesForRound(Number(binds.match_id), Number(binds.round), [def.id]);
   }
   if (binds.match_id != null) return reads.getMetricValuesForMatch(Number(binds.match_id), [def.id]);
-  if (binds.steam_id != null && binds.steam_id !== '') return reads.getMetricValuesForPlayer('', [def.id]);
+  if (binds.steam_id != null && binds.steam_id !== '') {
+    return reads.getMetricValuesForPlayer(String(binds.steam_id), [def.id]);
+  }
   throw new Error(S.components.metricLibraryUnavailable);
 }
 

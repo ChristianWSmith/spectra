@@ -168,8 +168,22 @@ test('without match_id the read is the career bucket, narrowed by steam_id', asy
     states: [{ metricId: 2, state: 'fresh' }],
   });
   const r = await api.metric('career_adr', { steam_id: 'p' });
-  assert.deepEqual(calls[0], ['player', '', [2]]);
+  assert.deepEqual(calls[0], ['player', 'p', [2]]);
   assert.equal(r.value, 77);
+});
+
+test('a player-bound metric read calls the values binding with the steam id, never the whole bucket', async () => {
+  const { api, calls } = harness({
+    values: [
+      { metricId: 2, subjectKey: 'p', dim: '', value: 77, valueKey: '' },
+      { metricId: 2, subjectKey: 'q', dim: '', value: 5, valueKey: '' },
+    ],
+    states: [{ metricId: 2, state: 'fresh' }],
+  });
+  const r = await api.metric('career_adr', { steam_id: 'p' });
+  assert.deepEqual(calls.filter((c) => c[0] === 'player'), [['player', 'p', [2]]]);
+  assert.equal(r.value, 77);
+  assert.equal(r.state, 'fresh');
 });
 
 test('an unknown metric rejects and is reported to the frame once', async () => {
