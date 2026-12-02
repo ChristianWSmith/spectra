@@ -40,7 +40,7 @@
   // services.js store pattern; see the module header for the rules).
   import { subscribeWork, dismissWork } from './lib/workstate.svelte.js';
   import { listMatchesPage, listJobs } from './lib/services.js';
-  import { WARM_VIEWS, WARM_STEP_MS, loadWarmTargets, onPlacementsChanged } from './lib/warm.js';
+  import { WARM_VIEWS, WARM_STEP_MS, onPlacementsChanged } from './lib/warm.js';
   import * as S from './lib/strings/index.js'; // chrome copy (strings-audit Check B)
   // The ?probe=1 operator readout (frameprobe.js — its entry comment is
   // THE 60-second collection procedure). Same module instance the
@@ -222,19 +222,10 @@
       keptPlayer = { steamId: viewRoute.steamId, query: viewRoute.query || {} };
     }
   });
-  // Pre-warming (lib/warm.js): the match and profile panes start from the
-  // backend's newest records, or the dummies (match 0, no steam id) before any
-  // exist. A route that already chose one keeps its choice.
+  // Pre-warming (lib/warm.js): the view panes mount one per step. The match and
+  // profile are no longer pre-warmed; the first click on each builds its own.
   let warmStep = $state(0); // how many WARM_VIEWS panes have mounted
   let warmPlacements = $state(0); // bumped on every "use as my view" change
-  let warmTargets = $state({ matchId: 0, steamId: '' });
-  loadWarmTargets().then((t) => {
-    warmTargets = t;
-    // Only a real target is adopted: the dummies (match 0, no steam id) would
-    // mount an unbound pane whose reads fail with "a match id is required".
-    if (keptMatch == null && t.matchId > 0) keptMatch = t.matchId;
-    if (keptPlayer == null && t.steamId) keptPlayer = { steamId: t.steamId, query: {} };
-  });
   $effect(() => onPlacementsChanged(() => (warmPlacements += 1)));
   // One warm view mounts per WARM_STEP_MS, until every pane is mounted.
   $effect(() => {
@@ -698,19 +689,6 @@
           </div>
         {/if}
       {/each}
-      <!-- The match and the profile warm too (lib/warm.js): mounted once the view panes are, at the newest
-           match and the first player, laid out hidden at the real width. Their panels — Overview, and every
-           match tab with its panels (Economy, Utility, …) — load and measure before the user gets there. -->
-      {#if warmStep >= WARM_VIEWS.length && warmTargets.matchId > 0 && warmTargets.matchId !== keptMatch}
-        <div class="warm-pane warm-hidden">
-          <Match id={warmTargets.matchId} warm {nav} {openDocs} />
-        </div>
-      {/if}
-      {#if warmStep >= WARM_VIEWS.length && warmTargets.steamId && warmTargets.steamId !== keptPlayer?.steamId}
-        <div class="warm-pane warm-hidden">
-          <PlayerProfile steamId={warmTargets.steamId} {nav} />
-        </div>
-      {/if}
       {#if viewRoute}
         {#if viewRoute.name === 'match'}
           <!-- Rendered by the kept-match block above. -->
