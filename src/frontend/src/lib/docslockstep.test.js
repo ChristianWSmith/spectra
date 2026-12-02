@@ -208,3 +208,19 @@ test('lockstep: every view file (src/lib/views/*.svelte) maps to a guide section
   assertNoStale('src/lib/views', Object.keys(VIEW_SECTIONS), viewFiles);
   for (const f of viewFiles) assertCovered(`view ${f}`, VIEW_SECTIONS[f]);
 });
+
+// Grep-style pin (no runtime harness for the roster here): the roster's ADR
+// column reads the STORED career_adr bucket in ONE batched read, sorts on
+// the stored value, and never reads the library-wide compute state. The
+// guide's Profiles section lists ADR as sortable, matching the screen.
+test('Profiles roster: ADR is one stored bucket read; no compute-state read on the screen', () => {
+  const src = readFileSync(new URL('./views/Profiles.svelte', import.meta.url), 'utf8');
+  assert.ok(!/getMetricComputeState/.test(src), 'Profiles.svelte must not call or import getMetricComputeState');
+  assert.ok(!/subscribeMetricProgress|metricstate\.js/.test(src), 'no library-wide progress or metric-state presentation on the roster');
+  const bucketReads = src.match(/getMetricValuesForPlayer\(/g) || [];
+  assert.equal(bucketReads.length, 1, 'exactly one stored bucket read on the roster');
+  assert.ok(/getMetricValuesForPlayer\(\s*'',\s*\[def\.id\]\)/.test(src), 'the read is the career bucket for the career_adr id');
+  assert.ok(/key === 'adr' \? adrValue\(a\) : a\[key\]/.test(src), 'the ADR sort reads the stored value');
+  const guide = readFileSync(new URL('./docs/manuals/user-guide-content.js', import.meta.url), 'utf8');
+  assert.ok(/sortable \*\*Player \/ ADR \/ Last/.test(guide), 'the guide lists ADR as a sortable Profiles column');
+});
