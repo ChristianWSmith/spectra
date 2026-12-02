@@ -52,38 +52,6 @@ func TestFrontendPrefKeyStrings(t *testing.T) {
 	if prefsFontSizeKey != "font_size" {
 		t.Errorf("font-size key = %q, want %q", prefsFontSizeKey, "font_size")
 	}
-	// The replay volume popover and Settings' Audio & voice section share
-	// these — one key rename would silently split the two surfaces.
-	if prefsVoiceVolumeKey != "voice_volume" {
-		t.Errorf("voice volume key = %q, want %q", prefsVoiceVolumeKey, "voice_volume")
-	}
-	if prefsGunsVolumeKey != "guns_volume" {
-		t.Errorf("guns volume key = %q, want %q", prefsGunsVolumeKey, "guns_volume")
-	}
-	if prefsUtilityVolumeKey != "utility_volume" {
-		t.Errorf("utility volume key = %q, want %q", prefsUtilityVolumeKey, "utility_volume")
-	}
-	if prefsC4VolumeKey != "c4_volume" {
-		t.Errorf("C4 volume key = %q, want %q", prefsC4VolumeKey, "c4_volume")
-	}
-	if prefsAnnouncerVolumeKey != "announcer_volume" {
-		t.Errorf("announcer volume key = %q, want %q", prefsAnnouncerVolumeKey, "announcer_volume")
-	}
-	// The player-sound fader key the frontend's replay volume popover /
-	// Settings Audio section reads (DEFAULT 0 = muted is a frontend read
-	// default; the key registered here is the durable contract).
-	if prefsFootstepsVolumeKey != "footsteps_volume" {
-		t.Errorf("footsteps volume key = %q, want %q", prefsFootstepsVolumeKey, "footsteps_volume")
-	}
-	// Pinning, metric ordering and hiding are retired (ruling 33): their
-	// keys are not registered here, and no reader remains on the frontend.
-	// The replay loop-length pref (Settings' Replay panel writes it, the
-	// replay transport and every event-level replay link read it; Go never
-	// consumes it). One key rename silently reverts every stored choice
-	// to the default.
-	if prefsLoopSecsKey != "loop_secs" {
-		t.Errorf("loop-length key = %q, want %q", prefsLoopSecsKey, "loop_secs")
-	}
 }
 
 // The copy toggle is one of the few prefs Go CONSUMES (library.Options

@@ -123,7 +123,7 @@ func TestPluginLifecycleViaService(t *testing.T) {
 	if got.Manifest.ID != "root-plug" || !got.Enabled || got.Error != "" {
 		t.Fatalf("install state mismatch: %+v", got)
 	}
-	if n, err := st.CountPluginMetrics("root-plug"); err != nil || n != 1 {
+	if n, err := pluginMetricCount(st, "root-plug"); err != nil || n != 1 {
 		t.Fatalf("plugin metric rows = %d, %v, want 1", n, err)
 	}
 
@@ -169,7 +169,7 @@ func TestPluginLifecycleViaService(t *testing.T) {
 	if _, err := svc.SetPluginEnabled("root-plug", false); err != nil {
 		t.Fatalf("SetPluginEnabled(false): %v", err)
 	}
-	if n, err := st.CountPluginMetrics("root-plug"); err != nil || n != 0 {
+	if n, err := pluginMetricCount(st, "root-plug"); err != nil || n != 0 {
 		t.Fatalf("metric rows after disable = %d, %v, want 0", n, err)
 	}
 	tpls, err = svc.ListReportTemplates()
@@ -184,14 +184,14 @@ func TestPluginLifecycleViaService(t *testing.T) {
 	if _, err := svc.SetPluginEnabled("root-plug", true); err != nil {
 		t.Fatalf("SetPluginEnabled(true): %v", err)
 	}
-	if n, err := st.CountPluginMetrics("root-plug"); err != nil || n != 1 {
+	if n, err := pluginMetricCount(st, "root-plug"); err != nil || n != 1 {
 		t.Fatalf("metric rows after enable = %d, %v, want 1", n, err)
 	}
 
 	if err := svc.RemovePlugin("root-plug"); err != nil {
 		t.Fatalf("RemovePlugin: %v", err)
 	}
-	if n, err := st.CountPluginMetrics("root-plug"); err != nil || n != 0 {
+	if n, err := pluginMetricCount(st, "root-plug"); err != nil || n != 0 {
 		t.Fatalf("metric rows after remove = %d, %v, want 0", n, err)
 	}
 	if list, err := svc.ListPlugins(); err != nil || len(list) != 0 {
@@ -299,7 +299,7 @@ func TestPluginEnableRecomputesPluginMetrics(t *testing.T) {
 	if _, err := svc.SetPluginEnabled("root-plug", false); err != nil {
 		t.Fatalf("SetPluginEnabled(false): %v", err)
 	}
-	if n, err := f.st.CountPluginMetrics("root-plug"); err != nil || n != 0 {
+	if n, err := pluginMetricCount(f.st, "root-plug"); err != nil || n != 0 {
 		t.Fatalf("plugin metric rows after disable = %d, %v, want 0", n, err)
 	}
 
@@ -589,12 +589,12 @@ func TestBuildPluginBundle(t *testing.T) {
 
 	// Fixtures: one user metric, one user template (through the service,
 	// so the stored row carries the shape a real save writes).
-	m, err := st.CreateMetric(models.MetricRow{
+	m, err := st.SaveMetricWithDeps(models.MetricRow{
 		Name: "my_count", Title: "My count", Expr: "SELECT '' AS subject_key, '' AS dim, COUNT(*) AS value FROM events WHERE match_id = :match_id",
 		Origin: "user",
-	})
+	}, nil, nil, false)
 	if err != nil {
-		t.Fatalf("CreateMetric: %v", err)
+		t.Fatalf("SaveMetricWithDeps: %v", err)
 	}
 	tpl, err := svc.SaveReportTemplate(ReportTemplate{
 		Title: "My report", Scope: "match", Format: "md", Body: "map={{.Match.Map}}",
@@ -650,7 +650,7 @@ func TestBuildPluginBundle(t *testing.T) {
 	if got.Manifest.ID != "my-plugin" {
 		t.Fatalf("installed id = %q, want my-plugin", got.Manifest.ID)
 	}
-	if n, err := st.CountPluginMetrics("my-plugin"); err != nil || n != 1 {
+	if n, err := pluginMetricCount(st, "my-plugin"); err != nil || n != 1 {
 		t.Fatalf("installed metric rows = %d, %v, want 1", n, err)
 	}
 
@@ -681,11 +681,11 @@ func TestBuildPluginBundle(t *testing.T) {
 	// A broken expression reaches the engine's own validation, named with
 	// the metric (the stored row carries it — nothing validates exprs at
 	// the raw store write).
-	badRow, err := st.CreateMetric(models.MetricRow{
+	badRow, err := st.SaveMetricWithDeps(models.MetricRow{
 		Name: "bad_expr", Title: "Bad", Expr: "nonsense", Origin: "user",
-	})
+	}, nil, nil, false)
 	if err != nil {
-		t.Fatalf("CreateMetric(bad expr): %v", err)
+		t.Fatalf("SaveMetricWithDeps(bad expr): %v", err)
 	}
 	if _, err := svc.BuildPluginBundle("Fine", "", []int64{badRow.ID}, nil, nil); err == nil {
 		t.Fatal("a bundle with an engine-invalid expression succeeded")
@@ -767,4 +767,20 @@ func TestInstallRefusesBuiltinMetricCollision(t *testing.T) {
 	if row.Origin != "builtin" {
 		t.Fatalf("match_trade_rate origin after refusal = %q, want builtin", row.Origin)
 	}
+}
+
+// pluginMetricCount counts the metrics rows one plugin owns, through the live
+// metric list (ListMetrics carries each row's plugin id).
+func pluginMetricCount(st *store.Store, pluginID string) (int, error) {
+	rows, err := st.ListMetrics()
+	if err != nil {
+		return 0, err
+	}
+	n := 0
+	for _, r := range rows {
+		if r.PluginID == pluginID {
+			n++
+		}
+	}
+	return n, nil
 }

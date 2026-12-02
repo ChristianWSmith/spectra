@@ -66,9 +66,9 @@ func TestComponentReferencedByAnotherCannotBeRenamedOrDeleted(t *testing.T) {
 func TestMetricReadByAComponentCannotBeRenamedOrDeleted(t *testing.T) {
 	s := openMem(t)
 	const expr = "SELECT '' AS subject_key, '' AS dim, COUNT(*) AS value FROM events WHERE match_id = :match_id"
-	m, err := s.CreateMetric(models.MetricRow{Name: "my_metric", Title: "My metric", ShortName: "MM", Expr: expr, Format: "int", Doc: "d", Origin: "user"})
+	m, err := s.SaveMetricWithDeps(models.MetricRow{Name: "my_metric", Title: "My metric", ShortName: "MM", Expr: expr, Format: "int", Doc: "d", Origin: "user"}, nil, nil, false)
 	if err != nil {
-		t.Fatalf("CreateMetric: %v", err)
+		t.Fatalf("SaveMetricWithDeps: %v", err)
 	}
 	if _, err := s.SaveComponent("", "reader", "<script>let { spectra } = $props();</script>{spectra.metric('my_metric')}", ComponentRefs{Metrics: []string{"my_metric"}}); err != nil {
 		t.Fatalf("create reader: %v", err)

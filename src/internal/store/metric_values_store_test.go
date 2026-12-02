@@ -18,12 +18,12 @@ import (
 // and the coverage query key off) and returns it.
 func seedValueMetric(t *testing.T, s *Store, name, scope string) models.MetricRow {
 	t.Helper()
-	m, err := s.CreateMetric(models.MetricRow{
+	m, err := s.SaveMetricWithDeps(models.MetricRow{
 		Name: name, Title: name, Expr: rawCountSQL("events", scope),
 		Origin: "user",
-	})
+	}, nil, nil, false)
 	if err != nil {
-		t.Fatalf("CreateMetric(%s): %v", name, err)
+		t.Fatalf("SaveMetricWithDeps(%s): %v", name, err)
 	}
 	markTouched(t, s, m.ID)
 	return m
@@ -137,9 +137,7 @@ func TestMetricCoverageBehindPredicate(t *testing.T) {
 	// (4) Version axis: re-stamp under the live rule version, then bump
 	// the METRIC's version (the save-side cascade walk) — the row fails
 	// metric_version < version → behind again.
-	if err := s.ClearMetricValues(m.ID); err != nil {
-		t.Fatalf("clear: %v", err)
-	}
+	clearMetricValues(t, s, m.ID)
 	if err := s.InsertMetricValues(m.ID, m.Version, live+1, []MetricValueRow{
 		{MatchID: matchID, SubjectKey: "76561198000000001", Value: 3},
 	}); err != nil {
@@ -239,9 +237,7 @@ func TestInsertMetricValuesRollsBackAtomically(t *testing.T) {
 	// completes the replace: the interrupted-compute re-run the crash
 	// matrix promises (absent after phase 1, exactly the fresh set after
 	// phase 2 commits).
-	if err := s.ClearMetricValues(m.ID); err != nil {
-		t.Fatalf("re-run phase 1: %v", err)
-	}
+	clearMetricValues(t, s, m.ID)
 	if n := storedCount(t, s, m.ID); n != 0 {
 		t.Fatalf("rows after re-run phase 1 = %d, want 0 (absent → behind)", n)
 	}
@@ -252,35 +248,6 @@ func TestInsertMetricValuesRollsBackAtomically(t *testing.T) {
 	}
 	if n := storedCount(t, s, m.ID); n != 1 {
 		t.Errorf("rows after re-run = %d, want 1 (phase 2 replaced the set)", n)
-	}
-}
-
-// TestClearMetricValuesIsPerMetric pins phase 1's scope: the sweep
-// deletes exactly the target metric's rows and NOTHING else (the
-// "sweep deletes exactly the target metrics' outdated rows and nothing
-// else" clause — other metrics' values are never collateral).
-func TestClearMetricValuesIsPerMetric(t *testing.T) {
-	s, _ := openFileStore(t)
-	t.Cleanup(func() { _ = s.CloseRO() })
-	matchID := seedReadyMatch(t, s, "clear-1")
-	a := seedValueMetric(t, s, "clear_a", "match")
-	b := seedValueMetric(t, s, "clear_b", "match")
-	for _, m := range []models.MetricRow{a, b} {
-		if err := s.InsertMetricValues(m.ID, m.Version, 1, []MetricValueRow{
-			{MatchID: matchID, SubjectKey: "76561198000000001", Value: 1},
-			{MatchID: matchID, SubjectKey: "76561198000000002", Value: 2},
-		}); err != nil {
-			t.Fatalf("insert %s: %v", m.Name, err)
-		}
-	}
-	if err := s.ClearMetricValues(a.ID); err != nil {
-		t.Fatalf("clear a: %v", err)
-	}
-	if n := storedCount(t, s, a.ID); n != 0 {
-		t.Errorf("a's rows after clear = %d, want 0", n)
-	}
-	if n := storedCount(t, s, b.ID); n != 2 {
-		t.Errorf("b's rows after clearing a = %d, want 2 (untouched)", n)
 	}
 }
 

@@ -32,12 +32,12 @@ import (
 // canonical order test needs all three origin ranks).
 func seedOrderMetric(t *testing.T, s *Store, name, origin string) models.MetricRow {
 	t.Helper()
-	m, err := s.CreateMetric(models.MetricRow{
+	m, err := s.SaveMetricWithDeps(models.MetricRow{
 		Name: name, Title: name, Expr: "SELECT '' AS subject_key, '' AS dim, COUNT(*) AS value FROM events WHERE match_id = :match_id",
 		Origin: origin,
-	})
+	}, nil, nil, false)
 	if err != nil {
-		t.Fatalf("CreateMetric(%s): %v", name, err)
+		t.Fatalf("SaveMetricWithDeps(%s): %v", name, err)
 	}
 	return m
 }

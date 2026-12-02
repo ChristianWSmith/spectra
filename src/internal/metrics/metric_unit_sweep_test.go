@@ -43,12 +43,12 @@ func TestImportingMatchLeavesOtherMatchesFresh(t *testing.T) {
 	if err != nil || perr != nil {
 		t.Fatalf("CheckRawSave: perr=%v err=%v", perr, err)
 	}
-	m, err := st.CreateMetric(models.MetricRow{
+	m, err := st.SaveMetricWithDeps(models.MetricRow{
 		Name: "unit_players", Title: "unit_players", Expr: expr,
 		Origin: "user", Touched: g.Touched,
-	})
+	}, nil, nil, false)
 	if err != nil {
-		t.Fatalf("CreateMetric: %v", err)
+		t.Fatalf("SaveMetricWithDeps: %v", err)
 	}
 	a := saveCombatMatch(t, st, "unit-sweep-a", unitMatch(2))
 	b := saveCombatMatch(t, st, "unit-sweep-b", unitMatch(2))

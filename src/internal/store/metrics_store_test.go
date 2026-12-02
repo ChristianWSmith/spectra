@@ -651,12 +651,12 @@ func TestMetricsSchemaFreshOpen(t *testing.T) {
 func TestMetricCRUD(t *testing.T) {
 	s := openMem(t)
 
-	created, err := s.CreateMetric(models.MetricRow{
+	created, err := s.SaveMetricWithDeps(models.MetricRow{
 		Name: "my_rate", Title: "My rate", ShortName: "MR", Expr: "SELECT '' AS subject_key, '' AS dim, COUNT(*) AS value FROM events",
 		Format: "int", Doc: "d", Origin: "user",
-	})
+	}, nil, nil, false)
 	if err != nil {
-		t.Fatalf("CreateMetric: %v", err)
+		t.Fatalf("SaveMetricWithDeps: %v", err)
 	}
 	if created.ID == 0 || created.CreatedAt.IsZero() {
 		t.Fatalf("created row = %+v, want id + created_at set", created)
@@ -673,10 +673,10 @@ func TestMetricCRUD(t *testing.T) {
 
 	// Uniqueness across ALL origins: colliding with a builtin is rejected
 	// with the friendly message (SaveMetric's builtin-collision rule).
-	if _, err := s.CreateMetric(models.MetricRow{Name: "match_trade_rate", Expr: "SELECT '' AS subject_key, '' AS dim, COUNT(*) AS value FROM rounds WHERE match_id = :match_id", Origin: "user"}); err == nil || !strings.Contains(err.Error(), "already exists") {
+	if _, err := s.SaveMetricWithDeps(models.MetricRow{Name: "match_trade_rate", Expr: "SELECT '' AS subject_key, '' AS dim, COUNT(*) AS value FROM rounds WHERE match_id = :match_id", Origin: "user"}, nil, nil, false); err == nil || !strings.Contains(err.Error(), "already exists") {
 		t.Errorf("builtin-name collision err = %v, want friendly uniqueness error", err)
 	}
-	if _, err := s.CreateMetric(models.MetricRow{Name: "my_rate", Expr: "SELECT '' AS subject_key, '' AS dim, COUNT(*) AS value FROM events WHERE match_id = :match_id", Origin: "user"}); err == nil || !strings.Contains(err.Error(), "already exists") {
+	if _, err := s.SaveMetricWithDeps(models.MetricRow{Name: "my_rate", Expr: "SELECT '' AS subject_key, '' AS dim, COUNT(*) AS value FROM events WHERE match_id = :match_id", Origin: "user"}, nil, nil, false); err == nil || !strings.Contains(err.Error(), "already exists") {
 		t.Errorf("duplicate-name err = %v, want friendly uniqueness error", err)
 	}
 
@@ -794,11 +794,11 @@ func seedUserMetric(t *testing.T, s *Store, name, title string) int64 {
 	if title == "" {
 		title = name
 	}
-	m, err := s.CreateMetric(models.MetricRow{
+	m, err := s.SaveMetricWithDeps(models.MetricRow{
 		Name: name, Title: title, Expr: "SELECT '' AS subject_key, '' AS dim, COUNT(*) AS value FROM events WHERE match_id = :match_id", Origin: "user",
-	})
+	}, nil, nil, false)
 	if err != nil {
-		t.Fatalf("CreateMetric(%s): %v", name, err)
+		t.Fatalf("SaveMetricWithDeps(%s): %v", name, err)
 	}
 	return m.ID
 }
@@ -1328,12 +1328,12 @@ func seedTypedMetric(t *testing.T, s *Store, name, format string) int64 {
 	if format == "auto" {
 		format = ""
 	}
-	m, err := s.CreateMetric(models.MetricRow{
+	m, err := s.SaveMetricWithDeps(models.MetricRow{
 		Name: name, Title: name, Expr: "SELECT '' AS subject_key, '' AS dim, COUNT(*) AS value FROM events WHERE match_id = :match_id", Origin: "user",
 		Format: format,
-	})
+	}, nil, nil, false)
 	if err != nil {
-		t.Fatalf("CreateMetric(%s): %v", name, err)
+		t.Fatalf("SaveMetricWithDeps(%s): %v", name, err)
 	}
 	return m.ID
 }

@@ -43,8 +43,4 @@ func TestAvatarSteamIDsDueFiltersBotsAndRecentRequests(t *testing.T) {
 	if len(due) != len(want) || due[0] != want[0] || due[1] != want[1] {
 		t.Fatalf("due = %v, want %v", due, want)
 	}
-	at, status, ok, err := st.AvatarRequest("76561198000000003")
-	if err != nil || !ok || at != cutoff+1 || status != "failed" {
-		t.Fatalf("AvatarRequest = %d, %q, %v, %v", at, status, ok, err)
-	}
 }

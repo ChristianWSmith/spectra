@@ -426,7 +426,7 @@ func getMetricRow(q metricsExec, id int64) (models.MetricRow, error) {
 	return m, nil
 }
 
-// insertMetric is CreateMetric's INSERT: the plain path calls it on the
+// insertMetric is the INSERT of a new definition: the plain path calls it on the
 // write handle, the atomic save on its transaction.
 func insertMetric(q metricsExec, m models.MetricRow) (int64, error) {
 	res, err := q.Exec(
@@ -483,28 +483,6 @@ func updateMetric(q metricsExec, m models.MetricRow, builtinEdit bool) error {
 		return fmt.Errorf("couldn't update the metric: %w", err)
 	}
 	return nil
-}
-
-// CreateMetric inserts a definition and returns the stored row. A name
-// already used by ANY origin (including builtins) yields a user-facing
-// uniqueness error — API saves can never shadow a builtin. scope is
-// written from the row; version is NOT in the INSERT (column DEFAULT 1 —
-// the counter starts at 1 and only the semantic-edit bump moves it).
-func (s *Store) CreateMetric(m models.MetricRow) (models.MetricRow, error) {
-	// Every row carries its run form: the sweep executes run_expr. A row written without one
-	// (a direct store write) gets the expansion of its macro form here, as the save gate writes.
-	if m.RunExpr == "" {
-		run, err := ExpandMetricMacros(m.Expr)
-		if err != nil {
-			return models.MetricRow{}, err
-		}
-		m.RunExpr = run
-	}
-	id, err := insertMetric(s.db, m)
-	if err != nil {
-		return models.MetricRow{}, err
-	}
-	return s.GetMetric(id)
 }
 
 // DeleteMetric removes one definition; builtins are protected (contract:
@@ -590,7 +568,7 @@ func (s *Store) SaveBuiltinMetric(m models.MetricRow, deps []string, semanticBum
 }
 
 func (s *Store) saveMetricWithOverride(m models.MetricRow, deps []string, rewrites []DependentRewrite, semanticBump bool, ov *MetricOverrideWrite) (models.MetricRow, error) {
-	// A row always carries its run form (see CreateMetric): the change walk reads it to tell
+	// A row always carries its run form (see saveMetricWithOverride): the change walk reads it to tell
 	// which unit a dependent is bound to, so an empty one would read as unbound.
 	if m.RunExpr == "" {
 		run, err := ExpandMetricMacros(m.Expr)

@@ -1,8 +1,6 @@
 package store
 
 import (
-	"database/sql"
-	"errors"
 	"fmt"
 )
 
@@ -50,19 +48,4 @@ func (s *Store) RecordAvatarRequest(steamID string, at int64, status string) err
 		return fmt.Errorf("couldn't record the picture request: %w", err)
 	}
 	return nil
-}
-
-// AvatarRequest reports the last request time and outcome for a player. The
-// bool is false when the player has never been requested.
-func (s *Store) AvatarRequest(steamID string) (int64, string, bool, error) {
-	var at int64
-	var status string
-	err := s.db.QueryRow(`SELECT requested_at, status FROM player_avatars WHERE steam_id = ?`, steamID).Scan(&at, &status)
-	if errors.Is(err, sql.ErrNoRows) {
-		return 0, "", false, nil
-	}
-	if err != nil {
-		return 0, "", false, fmt.Errorf("couldn't read the picture request: %w", err)
-	}
-	return at, status, true, nil
 }

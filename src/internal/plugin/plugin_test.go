@@ -64,9 +64,15 @@ func writeOrphanBundle(t *testing.T, dir string, manifestJSON string) {
 
 func metricCount(t *testing.T, st *store.Store, pluginID string) int {
 	t.Helper()
-	n, err := st.CountPluginMetrics(pluginID)
+	rows, err := st.ListMetrics()
 	if err != nil {
-		t.Fatalf("CountPluginMetrics: %v", err)
+		t.Fatalf("ListMetrics: %v", err)
+	}
+	n := 0
+	for _, r := range rows {
+		if r.PluginID == pluginID {
+			n++
+		}
 	}
 	return n
 }
