@@ -105,6 +105,8 @@ export const BUILTIN_HELPERS = Object.freeze({
     asTick: 'a tick read strictly: absent values are NaN, never zero',
     buildEconRows: 'the economy rows of a match from the economy query',
     loadEconomy: 'the economy of one match, read for a panel mounted alone (rows, rounds, names, side switches, winner)',
+    economyReads: 'the economy of one match as progressive slots: each piece (rows, rounds, names, side switches, winner) is handed to apply as its read settles',
+    dimUnitAsReady: 'unitAsReady partitioned by dim (rows keyed by subject and dim)',
     DASH: 'the one dash a missing cell shows',
     econColumns: 'one side’s equip and net value of an economy row',
     econValue: 'one economy value of an economy row, by metric',

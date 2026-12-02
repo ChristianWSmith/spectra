@@ -11,8 +11,8 @@
 //   });
 
 import { onMount } from 'svelte';
-  import { roundSideClassOf, openReplay, matchTab, errText, loadLoopSecs, LOOP_SECS_DEFAULT, whileCurrent } from '../../helperdefs.js';
-import { loadCombatSide } from './combatdata.js';
+import { roundSideClassOf, openReplay, matchTab, errText, loadLoopSecs, LOOP_SECS_DEFAULT, whileCurrent, progressive } from '../../helperdefs.js';
+import { combatSideReads } from './combatdata.js';
 
 export function combatPanel(getSpectra, getMatchId, { read, apply }) {
   let error = $state('');
@@ -20,32 +20,57 @@ export function combatPanel(getSpectra, getMatchId, { read, apply }) {
   let sideSwitches = $state(0);
   let rounds = $state([]);
   let tickRate = $state(64);
+  // The list is pending until its read settles (the panel draws its frame and a pending marker at once).
+  let listPending = $state(true);
   let loopSecs = LOOP_SECS_DEFAULT;
   onMount(() => {
     loadLoopSecs().then((v) => (loopSecs = v));
   });
   const playerRoundCls = roundSideClassOf(() => ({ players, sideSwitches, rounds }));
 
+  // The list and the side inputs are progressive slots: each draws as its read settles (lib/progressive.js).
+  // A read failure is the error line of the panel (no retry here), and it is reported to the frame.
   $effect(() =>
     whileCurrent((isCurrent) => {
       const matchId = getMatchId();
-      getSpectra()
-        .track(Promise.all([read(matchId), loadCombatSide(matchId)]))
-        .then(([list, side]) => {
-          if (!isCurrent()) return;
+      error = '';
+      listPending = true;
+      players = [];
+      sideSwitches = 0;
+      rounds = [];
+      tickRate = 64;
+      // One failure is the panel's error and one report to the frame, however many of its reads fail.
+      let reported = false;
+      const fail = (msg, slot) => {
+        if (!isCurrent()) return;
+        if (!reported) {
+          reported = true;
+          error = msg;
+          getSpectra().report(slot.cause);
+        }
+      };
+      const reads = progressive({ isCurrent, errText });
+      reads.add('list', () => read(matchId), {
+        apply: (list) => {
           apply(list || []);
-          players = side.players;
-          sideSwitches = side.sideSwitches;
-          rounds = side.rounds;
-          tickRate = side.tickRate;
-          error = '';
-        })
-        .catch((e) => {
-          if (!isCurrent()) return;
-          // A read failure is the frame's banner (no retry here): the error stays for the empty line.
-          error = errText(e);
-          getSpectra().report(e);
-        });
+          listPending = false;
+        },
+        fail: (msg, slot) => {
+          listPending = false;
+          fail(msg, slot);
+        },
+      });
+      combatSideReads(
+        reads,
+        matchId,
+        (field, value) => {
+          if (field === 'players') players = value;
+          else if (field === 'sideSwitches') sideSwitches = value;
+          else if (field === 'rounds') rounds = value;
+          else if (field === 'tickRate') tickRate = value;
+        },
+        fail,
+      );
     }),
   );
 
@@ -58,6 +83,9 @@ export function combatPanel(getSpectra, getMatchId, { read, apply }) {
   return {
     get error() {
       return error;
+    },
+    get listPending() {
+      return listPending;
     },
     get players() {
       return players;

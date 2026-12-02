@@ -32,6 +32,7 @@
     },
   );
   const error = $derived(combat.error);
+  const listPending = $derived(combat.listPending);
   const players = $derived(combat.players);
   const sideSwitches = $derived(combat.sideSwitches);
   const rounds = $derived(combat.rounds);
@@ -209,8 +210,24 @@
           <td class="num" title={KILL_TAG_DIST_DEF}>{g.distance ? Math.round(g.distance) : DASH}</td>
         </tr>
       {:else}
-        <EmptyTableRow colspan={7} text={error ? S.combat.killTagsUnavailable : S.combat.noKillTags} />
+        {#if listPending}
+          <tr><td colspan="7"><span class="pending-dot" role="img" aria-label={S.profiles.p1PendingLabel}></span></td></tr>
+        {:else}
+          <EmptyTableRow colspan={7} text={error ? S.combat.killTagsUnavailable : S.combat.noKillTags} />
+        {/if}
       {/each}
     {/snippet}
   </DataTable>
 </div>
+
+<style>
+  /* The pending marker (a read still in flight): the MetricCell dot, in the CT side colour. */
+  .pending-dot {
+    display: inline-block;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--ct);
+    vertical-align: middle;
+  }
+</style>

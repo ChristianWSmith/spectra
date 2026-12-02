@@ -1,6 +1,6 @@
 <script>
   import { DataTable } from 'spectra/helpers';
-  import { bySide, openReplay, matchTab, openRoundsTab, economySource, whileCurrent, S } from 'spectra/helpers';
+  import { bySide, openReplay, matchTab, openRoundsTab, economySource, whileCurrent, progressive, errText, S } from 'spectra/helpers';
   import { EmptyNote } from 'spectra/helpers';
   import { WinnerCell, sideAtRound } from 'spectra/helpers';
   import {
@@ -47,41 +47,48 @@
   );
   const skullSrc = $derived(iconURL('teamcounter_skull', icons));
 
+  // Each round's deaths, read as its own slot (progressive): a round's cell is the pending marker until its
+  // read settles, and a failed round is the dash (its read is reported to the frame).
   $effect(() =>
     whileCurrent((isCurrent) => {
       const matchId = context.matchId;
       const list = rows.map((r) => r.round);
       deaths = new Map();
       if (matchId == null || list.length === 0) return;
-      Promise.all(
-        list.map((round) =>
-          spectra.metric('raw_round_player_round_deaths', { match_id: matchId, round }).then(
-            (m) => [round, m],
-            (e) => {
+      const set = progressive({ isCurrent, errText });
+      set.each(
+        list,
+        (round) => round,
+        (round) =>
+          spectra
+            .metricAsReady('raw_round_player_round_deaths', { match_id: matchId, round })
+            .then((m) => {
+              // One stored row per player per round, its dim the side sampled: the
+              // side's deaths are the sum over its players (ruling 41).
+              const by = {};
+              if (m && m.state === 'fresh') {
+                for (const v of m.rows) {
+                  const side = v.dim;
+                  if (side !== 'ct' && side !== 't') continue;
+                  if (by[side] === undefined) by[side] = 0;
+                  by[side] = v.value == null || by[side] === null ? null : by[side] + v.value;
+                }
+              }
+              return by;
+            })
+            .catch((e) => {
               spectra.report(e);
-              return [round, null];
-            },
-          ),
-        ),
-      ).then((pairs) => {
-        if (!isCurrent()) return;
-        const out = new Map();
-        for (const [round, m] of pairs) {
-          // One stored row per player per round, its dim the side sampled: the
-          // side's deaths are the sum over its players (ruling 41).
-          const by = {};
-          if (m && m.state === 'fresh') {
-            for (const v of m.rows) {
-              const side = v.dim;
-              if (side !== 'ct' && side !== 't') continue;
-              if (by[side] === undefined) by[side] = 0;
-              by[side] = v.value == null || by[side] === null ? null : by[side] + v.value;
-            }
-          }
-          out.set(round, by);
-        }
-        deaths = out;
-      });
+              throw e;
+            }),
+        {
+          apply: (by, slot) => {
+            deaths = new Map(deaths).set(slot.name, by);
+          },
+          fail: (msg, slot) => {
+            deaths = new Map(deaths).set(slot.name, null);
+          },
+        },
+      );
     }),
   );
 
@@ -90,7 +97,7 @@
   function deathCell(round, side) {
     const by = deaths.get(round);
     const n = !by || by[side] == null ? null : by[side];
-    return { n, text: n == null ? DASH : fmtInt(n) };
+    return { n, text: n == null ? DASH : fmtInt(n), pending: !deaths.has(round) };
   }
 
   const sepFlags = $derived(separatorFlags(rows.map((r) => ({ number: r.round }))));
@@ -210,7 +217,7 @@
               </button>
             </td>
             <td class="num" title={dCT.text}>
-              {#if dCT.n > 0 && skullSrc}
+              {#if dCT.pending}<span class="pending-dot" role="img" aria-label={S.profiles.p1PendingLabel}></span>{:else if dCT.n > 0 && skullSrc}
                 <span class="econ-skulls" aria-hidden="true">
                   {#each Array.from({ length: dCT.n }, (_, i) => i) as i (i)}
                     <img class="econ-skull" src={skullSrc} alt="" />
@@ -222,7 +229,7 @@
               {/if}
             </td>
             <td class="num" title={dT.text}>
-              {#if dT.n > 0 && skullSrc}
+              {#if dT.pending}<span class="pending-dot" role="img" aria-label={S.profiles.p1PendingLabel}></span>{:else if dT.n > 0 && skullSrc}
                 <span class="econ-skulls" aria-hidden="true">
                   {#each Array.from({ length: dT.n }, (_, i) => i) as i (i)}
                     <img class="econ-skull" src={skullSrc} alt="" />
@@ -274,6 +281,15 @@
 </div>
 
 <style>
+  /* The pending marker (a read still in flight): the MetricCell dot, in the CT side colour. */
+  .pending-dot {
+    display: inline-block;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--ct);
+    vertical-align: middle;
+  }
   .econ-skulls {
     white-space: nowrap;
   }

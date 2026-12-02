@@ -10,47 +10,63 @@
 //   const rows = $derived(src.rows);
 //
 // The empty values (no rows, no names yet) are the same ones a panel shows while
-// its own load runs; a failed own load keeps them, and the frame reports it.
+// its own load runs; a failed own read keeps them. `pending` is true until the rows land.
 
-import { loadEconomy } from './helperdefs.js';
+import { untrack } from 'svelte';
+import { economyReads } from './helperdefs.js';
 import { whileCurrent } from './current.js';
 import * as S from './strings/index.js';
 
 const NAMES_DEFAULT = { ct: S.match.sideCt, t: S.match.sideT };
 
+// Each piece of the economy lands as its read settles (economyReads, lib/helperdefs.js): a piece not yet in
+// `own` is the empty value a panel shows while it loads, and the panel draws at once.
 export function economySource(getInputs) {
   const standalone = $derived(getInputs().given.rows === undefined);
-  let own = $state(null);
-  $effect(() =>
-    whileCurrent((isCurrent) => {
-      const { spectra, context } = getInputs();
-      if (!standalone) return;
-      loadEconomy(spectra, context.matchId).then(
-        (d) => {
-          if (isCurrent()) own = d;
-        },
-        () => {},
-      );
-    }),
-  );
+  const matchId = $derived(getInputs().context.matchId);
+  let own = $state({});
+  // The load is keyed on the match id only: a parent that passes an equal context again, or a re-render of the
+  // frame, is not a new load (a banner the user dismissed stays dismissed). The spectra and the mount mode are
+  // read untracked: they are fixed for the panel's life.
+  $effect(() => {
+    const id = matchId;
+    return untrack(() =>
+      whileCurrent((isCurrent) => {
+        const { spectra } = getInputs();
+        if (!standalone) return;
+        own = {};
+        if (id == null) return;
+        economyReads(spectra, id, {
+          isCurrent,
+          apply: (field, value) => {
+            own = { ...own, [field]: value };
+          },
+          fail: () => {},
+        });
+      }),
+    );
+  });
   return {
     get standalone() {
       return standalone;
     },
+    get pending() {
+      return standalone && own.rows === undefined;
+    },
     get rows() {
-      return standalone ? (own ? own.rows : []) : (getInputs().given.rows ?? []);
+      return standalone ? (own.rows ?? []) : (getInputs().given.rows ?? []);
     },
     get rounds() {
-      return standalone ? (own ? own.rounds : []) : (getInputs().given.rounds ?? []);
+      return standalone ? (own.rounds ?? []) : (getInputs().given.rounds ?? []);
     },
     get names() {
-      return standalone ? (own ? own.names : NAMES_DEFAULT) : (getInputs().given.names ?? NAMES_DEFAULT);
+      return standalone ? (own.names ?? NAMES_DEFAULT) : (getInputs().given.names ?? NAMES_DEFAULT);
     },
     get sideSwitches() {
-      return standalone ? (own ? own.sideSwitches : 0) : (getInputs().given.sideSwitches ?? 0);
+      return standalone ? (own.sideSwitches ?? 0) : (getInputs().given.sideSwitches ?? 0);
     },
     get matchWinner() {
-      return standalone ? (own ? own.matchWinner : '') : (getInputs().given.matchWinner ?? '');
+      return standalone ? (own.matchWinner ?? '') : (getInputs().given.matchWinner ?? '');
     },
   };
 }

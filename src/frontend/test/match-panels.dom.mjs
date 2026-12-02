@@ -1492,6 +1492,61 @@ console.log('MH. match header (the Match view): the identity draws the header, t
   host.remove();
 }
 
+// --- NC. the combat panels draw at once: each read held, each piece fills in as it settles -------
+console.log('NC. combat panels first paint (match 7)');
+// A mount whose reads (the component query and the stored values) are held on deferreds: the check releases them.
+const heldMount = async (source, props) => {
+  const held = [];
+  const hold = (fn) => (...args) => new Promise((resolve, reject) => held.push(() => Promise.resolve(fn(...args)).then(resolve, reject)));
+  const heldR = {
+    ...reads,
+    componentQuery: hold(reads.componentQuery),
+    getMetricValuesForMatch: hold(reads.getMetricValuesForMatch),
+    getMetricValuesForRound: hold(reads.getMetricValuesForRound),
+  };
+  unmountAll();
+  navCalls.length = 0;
+  target = document.createElement('div');
+  document.body.appendChild(target);
+  instance = mount(Harness, { target, props: { source, context: MATCH, props, reads: heldR, nav: (h) => navCalls.push(h), builtinDir: MATCH_DIR } });
+  await sleep(); // the panel compiles before it mounts; the held reads wait
+  flushSync();
+  return { held, frame: target };
+};
+const releaseAll = async (held) => {
+  for (let i = 0; i < 30 && held.length; i++) {
+    for (const run of held.splice(0)) run();
+    await settle(4);
+  }
+};
+const pendingCount = (el) => el.querySelectorAll('.pending-dot').length;
+
+// The Trades table settled (the reference the held mount must end on).
+root = await mountPanel({ source: TRADES_SOURCE, context: MATCH, props: BACK });
+const settledTrades = JSON.stringify(tableRows(root));
+{
+  const { held, frame } = await heldMount(TRADES_SOURCE, BACK);
+  check('trades first paint: the header and the seven trade columns draw before any read has settled',
+    headers(frame).length === 1 + TRADE_COLS.length, String(headers(frame).length));
+  check('trades first paint: no load-busy class while its reads are in flight', document.querySelectorAll('.load-busy').length === 0);
+  check('trades first paint: a pending marker stands in the table until the roster arrives', pendingCount(frame) > 0, String(pendingCount(frame)));
+  await releaseAll(held);
+  check('trades: each read that settles replaces its marker (none left)', pendingCount(frame) === 0, String(pendingCount(frame)));
+  check('trades: the held reads end on the same rows as a settled mount', JSON.stringify(tableRows(frame)) === settledTrades);
+}
+
+// The kill matrix (Duels) settled, the reference.
+root = await mountPanel({ source: DUELS_SOURCE, context: MATCH, props: { ...BACK, sub: 'duels' } });
+const settledDuels = JSON.stringify(tableRows(root));
+{
+  const { held, frame } = await heldMount(DUELS_SOURCE, { ...BACK, sub: 'duels' });
+  check('duels first paint: the kill matrix draws before any read has settled', frame.querySelectorAll('table.duel-matrix').length === 1);
+  check('duels first paint: no load-busy class while its reads are in flight', document.querySelectorAll('.load-busy').length === 0);
+  check('duels first paint: pending markers stand in the matrix cells', pendingCount(frame) > 0, String(pendingCount(frame)));
+  await releaseAll(held);
+  check('duels: each read that settles replaces its marker (none left)', pendingCount(frame) === 0, String(pendingCount(frame)));
+  check('duels: the held reads end on the same matrix as a settled mount', JSON.stringify(tableRows(frame)) === settledDuels);
+}
 // --- P1. the rosters draw at once: pending markers, then each read fills in as it arrives ---------------
 console.log('P1. match rosters: the frame draws at once, each read fills in as it settles (no load-busy)');
 {

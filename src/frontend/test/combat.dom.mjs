@@ -236,6 +236,10 @@ const harnessSrc = `<script>
     // The frame's banner: a failed read is reported here, not shown in the panel.
     report: (e) => (globalThis.__reported = (globalThis.__reported || []).concat(e && e.message ? e.message : String(e))),
   };
+  // The frame's untracked reads (ComponentFrame): the same reads, not tracked. The panels draw each piece as it lands.
+  spectra.queryAsReady = spectra.query;
+  spectra.readMetricsAsReady = (names, onRead) =>
+    spectra.readMetrics(names).then((m) => Promise.all(names.map((n) => onRead(n, m.get(n)))));
 </script>
 <KillTags {spectra} context={{ matchId: 3 }} />
 <Clutches {spectra} context={{ matchId: 3 }} />`;
@@ -1071,6 +1075,16 @@ console.log('K. cold start: the tab is busy until its data lands (throbber, no p
       !rootK.querySelector('.chip-pct'),
     rootK.innerHTML.slice(0, 160),
   );
+  // First paint (progressive): both panels draw their frames while their lists are in flight, the list a pending marker.
+  check(
+    'first paint: both panels are drawn mid-load, each list a pending marker (not an empty table or a "no data" line)',
+    sections(rootK, 'Kill tags').length === 1 &&
+      sections(rootK, 'Clutches').length === 1 &&
+      rootK.querySelectorAll('.pending-dot').length >= 2 &&
+      !rootK.textContent.includes('No kill tags') &&
+      !rootK.textContent.includes('No clutches'),
+    `pending=${rootK.querySelectorAll('.pending-dot').length}`,
+  );
   await sleep(400); // past the 250 ms delay
   check(
     'after the fetch lands: the tab is no longer busy, both panels render',
@@ -1079,6 +1093,11 @@ console.log('K. cold start: the tab is busy until its data lands (throbber, no p
       sections(rootK, 'Kill tags').length === 1 &&
       sections(rootK, 'Clutches').length === 1,
     rootK.textContent.replace(/\s+/g, ' ').slice(0, 140),
+  );
+  check(
+    'after the fetch lands: no pending marker is left in either panel',
+    rootK.querySelectorAll('.pending-dot').length === 0,
+    `pending=${rootK.querySelectorAll('.pending-dot').length}`,
   );
   globalThis.__combatDelay = 0;
 }

@@ -178,6 +178,10 @@
     fmtDuration,
     metric: tracked(api.metric),
     query: tracked(api.query),
+    // metricAsReady(name, binds?) and queryAsReady(sql, binds?): the same reads as metric and query, not tracked,
+    // so a panel that draws each piece as it arrives (lib/progressive.js) never holds the frame behind the spinner.
+    metricAsReady: (name, binds) => api.metric(name, binds),
+    queryAsReady: (sql, binds) => api.query(sql, binds),
     metricsByMatch: tracked(api.metricsByMatch),
     // track(promise): a load the component runs through its own services counts
     // as a read in flight, the same as spectra.metric/query.

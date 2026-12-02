@@ -19,6 +19,8 @@ export const SPECTRA_HELPERS = [
   call('metric', 'name, binds?', 'The stored value of one saved metric: { name, doc, state, value, valueKey, error, rows }. state is fresh, no-data, processing, failed or behind. A failed read also rejects.'),
   call('metricsByMatch', 'steamId, names, matchIds', "One player's values for several metrics across many matches, in one read: a Map from match id to a Map from metric name to that metric's read."),
   call('query', 'sql, binds?', 'A live, read-only statement over the library, with no freshness. Resolves to { columns, rows }.'),
+  call('metricAsReady', 'name, binds?', 'spectra.metric, but not a tracked read: a panel that draws each piece as it arrives holds no frame spinner for it.'),
+  call('queryAsReady', 'sql, binds?', 'spectra.query, but not a tracked read: a panel that draws each piece as it arrives holds no frame spinner for it.'),
   call('readMetrics', 'names', 'spectra.metric for each name at once: a Map from name to read. A failed read is its own failed state.'),
   call('readMetricsAsReady', 'names, onRead', 'spectra.readMetrics, but onRead(name, read) runs as each read settles, so a panel fills in cell by cell.'),
   call('queryAsReady', 'sql, binds?', 'spectra.query, but it does not count as a read in flight: the panel draws at once and the rows fill in when they arrive. Resolves to { columns, rows }.'),
