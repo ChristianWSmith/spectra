@@ -1,17 +1,17 @@
 <script>
-  import { DASH } from '../fmt.js';
   // MetricCell — the body of a stored-value table cell, drawn from one
-  // presentation (metricstate.js metricPresentation): the formatted value, the
-  // dash for no value, or the state. A state is drawn as a chip when `chip`
-  // (the progress and stage props, sweep.chip) is given, and as its word from
-  // `words` otherwise.
-  import StatusChip from './StatusChip.svelte';
+  // presentation (metricstate.js metricPresentation): the formatted value, or the
+  // Slot's dot for the state. Pending is the blue dot, no data the yellow dot, and
+  // a failed read the red dot (the only chip state the presentation keeps).
   import PendingDot from './PendingDot.svelte';
 
-  let { pres, format, chip = null, words = null } = $props();
+  let { pres, format } = $props();
+  // The dot's tone per state: constants, so the markup names no literal (as Slot.svelte does).
+  const NODATA = 'nodata';
+  const FAILED = 'failed';
 </script>
 
-{#if pres.kind === 'value'}{format(pres.value)}{:else if pres.kind === 'pending'}<PendingDot />{:else if pres.kind === 'nodata'}{DASH}{:else if chip}<StatusChip status={pres.state} title={pres.title} {...chip} />{:else}{(words && words[pres.state]) || pres.state}{/if}
+{#if pres.kind === 'value'}{format(pres.value)}{:else if pres.kind === 'pending'}<PendingDot />{:else if pres.kind === 'nodata'}<PendingDot tone={NODATA} />{:else}<PendingDot tone={FAILED} />{/if}
 
 <style>
   /* The pending marker (a read still in flight): the best-in-column dot's geometry (6 px, round, at

@@ -1,7 +1,7 @@
 <script>
-  import { S, DASH, fmtDate, fmtMetric, MetricCell, RateRing, StatCard, CardPile, progressive, whileCurrent, splitTable, readCell, percentCell, openMatch } from 'spectra/helpers';
+  import { S, DASH, fmtDate, fmtMetric, MetricCell, RateRing, StatCard, CardPile, progressive, whileCurrent, splitTable, readCell, percentCell, openMatch, PendingDot } from 'spectra/helpers';
   import { untrack } from 'svelte';
-  import { awaitedCell, pendingCell } from 'spectra/helpers';
+  import { awaitedCell } from 'spectra/helpers';
 
   // settled is the promise of a stateful read's settled value: a failed slot rejects with its cause, as the raw read did.
   const settled = (slot) => slot.done.then((s) => (s.state === 'failed' ? Promise.reject(s.cause ?? new Error(s.error)) : s.value));
@@ -72,7 +72,7 @@
       {/snippet}
       {#snippet subSlot()}
         <span class="prof-record-match" title={S.profilePanels.recordMatchTitle}>
-          {#if mid != null && !matchRows.has(mid)}<MetricCell pres={pendingCell()} format={(v) => v} />
+          {#if mid != null && !matchRows.has(mid)}<PendingDot />
           {:else if mid != null}
             <button
               type="button"
@@ -85,7 +85,7 @@
           {/if}
         </span>
         <span class="prof-record-date" title={S.profilePanels.recordDateTitle}>
-          {#if mid == null}{DASH}{:else if matchRows.has(mid)}{fmtDate(matchRows.get(mid)?.extractedAt)}{:else}<MetricCell pres={pendingCell()} format={(v) => v} />{/if}
+          {#if mid == null}{DASH}{:else if matchRows.has(mid)}{fmtDate(matchRows.get(mid)?.extractedAt)}{:else}<PendingDot />{/if}
         </span>
       {/snippet}
     </StatCard>
