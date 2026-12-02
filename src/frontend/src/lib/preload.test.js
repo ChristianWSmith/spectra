@@ -41,7 +41,7 @@ registerHooks({
 
 const bindings = await import('../../test/stubs/bindings.mjs');
 const { calls, handlers, callCount, resetCalls, ReplayService, MatchService, LibraryService } = bindings;
-const { preloadReplay, resetReplayPreload, dropRejectedReplayPreload, onReplayPreloadProgress } =
+const { preloadReplay, replayStages, resetReplayPreload, dropRejectedReplayPreload, onReplayPreloadProgress } =
   await import('./replay/preload.js');
 
 // The shared stub only implements what services-cache drives; these are
@@ -242,5 +242,87 @@ test('the world stage carries a real denominator while the bundle hydrates grena
     );
   } finally {
     off();
+  }
+});
+
+// --- The per-stage form (replayStages): the progressive slots' promises. ---
+// Every gated stage waits on the replay meta (the gate); nothing positions-,
+// state- or event-shaped is read before meta lands. Controllable deferreds:
+// meta is held by hand and released by the test.
+function recordFetch() {
+  const seen = [];
+  const real = globalThis.fetch;
+  globalThis.fetch = async (url, ...rest) => {
+    seen.push(String(url));
+    return real(url, ...rest);
+  };
+  return { seen, restore: () => (globalThis.fetch = real) };
+}
+
+test('the gated stages wait on the meta gate: no positions or event read before meta lands', async () => {
+  fresh();
+  let releaseMeta;
+  handlers.GetReplayMeta = () => new Promise((r) => (releaseMeta = r));
+  const rf = recordFetch();
+  try {
+    const st = replayStages(11, { force: true });
+    let metaDone = false;
+    st.meta.then(() => (metaDone = true));
+    await new Promise((r) => setTimeout(r, 5));
+    assert.equal(metaDone, false, 'meta is still held');
+    assert.equal(rf.seen.filter((u) => u.includes('/positions')).length, 0, 'positions wait for meta');
+    assert.equal(callCount('GetEvents'), 0, 'events wait for meta');
+
+    releaseMeta({ hasSidecar: true, players: [], tickRate: 64, frames: 0 });
+    await st.meta;
+    const data = await st.positions; // the dependent stage settles after its parent
+    assert.ok(metaDone, 'the parent (meta) settled before its dependent');
+    assert.ok(rf.seen.some((u) => u.includes('/positions')), 'positions fetched once meta landed');
+    assert.ok(data && 'ticks' in data && 'frames' in data, 'the positions stage resolves to the parsed store');
+    assert.ok((await st.events) != null, 'events resolve once meta landed');
+  } finally {
+    rf.restore();
+  }
+});
+
+test('a match with no sidecar: every gated stage is null and no positions read fires', async () => {
+  fresh();
+  handlers.GetReplayMeta = () => ({ hasSidecar: false });
+  const rf = recordFetch();
+  try {
+    const st = replayStages(12, { force: true });
+    assert.deepEqual(await st.meta, { hasSidecar: false });
+    assert.equal(await st.positions, null);
+    assert.equal(await st.events, null);
+    assert.equal(await st.state, null);
+    assert.equal(await st.world, null);
+    assert.equal(rf.seen.filter((u) => u.includes('/positions')).length, 0, 'no positions read');
+  } finally {
+    rf.restore();
+  }
+});
+
+test('the per-stage and whole-bundle forms share ONE memo entry', async () => {
+  fresh();
+  handlers.GetReplayMeta = () => ({ hasSidecar: false });
+  const st = replayStages(13, { force: true });
+  const p = preloadReplay(13, { force: true });
+  assert.equal(replayStages(13, { force: true }).meta, st.meta, 'the same stage promise');
+  await p;
+  assert.equal(callCount('GetReplayMeta'), 1, 'one read for the whole visit');
+});
+
+test('a failing stage surfaces its rejection through the memo, and the surfacing drop retries', async () => {
+  fresh();
+  handlers.GetReplayMeta = () => ({ hasSidecar: true, players: [], tickRate: 64, frames: 0 });
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async () => ({ ok: false, status: 503 });
+  try {
+    const st = replayStages(14, { force: true });
+    await assert.rejects(st.positions, /position data unavailable/);
+    dropRejectedReplayPreload(14);
+    assert.notEqual(replayStages(14, { force: true }).positions, st.positions, 'a later visit retries');
+  } finally {
+    globalThis.fetch = realFetch;
   }
 });

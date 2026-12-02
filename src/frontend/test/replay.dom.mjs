@@ -293,7 +293,9 @@ writeFileSync(
   // roster for ONE fresh mount (and clears it after) without touching
   // the fixture every other section pins — everything else stays META.
   export const getReplayMeta = () =>
-    Promise.resolve(globalThis.__metaOverride ? { ...META, ...globalThis.__metaOverride } : META);
+    (globalThis.__metaGate || Promise.resolve()).then(() =>
+      globalThis.__metaOverride ? { ...META, ...globalThis.__metaOverride } : META,
+    );
 // Connection rows (player_connect / player_disconnect) for the card
 // visibility rule (playercard.js presentAt): fixture re-pin for the
 // knife/warmup discard — every demo's INITIAL connects lived in round −2
@@ -5099,6 +5101,60 @@ check(
   String(!!targetU.querySelector('.lm-detail')),
 );
 delete globalThis.__voicePresence; // restore the no-voice fixture default
+
+// V. progressive stages: with the replay meta HELD (globalThis.__metaGate is
+// the controllable deferred), the replay frame still draws — its topbar is up
+// and the canvas area shows the wait placeholder with the stage's pending
+// marker — and no busy LoadBox hold covers the frame. Releasing meta fills the
+// stage in: the placeholder clears and the canvas stage is live.
+{
+  let releaseV;
+  globalThis.__metaGate = new Promise((r) => (releaseV = r));
+  const targetV = document.createElement('div');
+  document.body.appendChild(targetV);
+  const harnessVSrc = `<script>
+    import Replay from './views/Replay.js';
+    let query = $state({});
+  </script>
+  <Replay id={1} {query} nav={() => {}} />`;
+  const harnessVOut = join(dir, 'harnessV.js');
+  svelteCompile(harnessVSrc, 'harnessV.svelte', harnessVOut);
+  const modV = await import(pathToFileURL(harnessVOut).href);
+  resetReplayPreload();
+  mount(modV.default, { target: targetV });
+  await sleep();
+  await sleep();
+  const waitV = targetV.querySelector('.replay-stage-wait');
+  check(
+    'V: with meta held, the replay frame draws at once (the topbar is up)',
+    !!targetV.querySelector('.replay-topbar'),
+    String(!!targetV.querySelector('.replay-topbar')),
+  );
+  check(
+    'V: the canvas area is up with its pending marker (.replay-stage-wait names the stage)',
+    !!waitV && /Loading replay/.test(waitV.textContent) && /reading replay metadata/.test(waitV.textContent),
+    waitV ? waitV.textContent : 'no placeholder',
+  );
+  check(
+    'V: no busy LoadBox hold covers the frame (.replay-hold is gone)',
+    !targetV.querySelector('.replay-hold'),
+    String(!!targetV.querySelector('.replay-hold')),
+  );
+  check(
+    'V: the canvas element is mounted while its stages are pending',
+    !!targetV.querySelector('.replay-stage canvas'),
+    String(!!targetV.querySelector('.replay-stage canvas')),
+  );
+  releaseV();
+  await sleep();
+  await sleep();
+  check(
+    'V: once meta lands the placeholder clears (the stage filled in)',
+    !targetV.querySelector('.replay-stage-wait'),
+    String(!!targetV.querySelector('.replay-stage-wait')),
+  );
+  delete globalThis.__metaGate;
+}
 
 check('no runtime errors', errors.length === 0, errors.map((e) => e.message).join(' | '));
 console.log(failures ? `\n${failures} FAILURE(S)` : '\nALL PASS');
