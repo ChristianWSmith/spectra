@@ -1,5 +1,5 @@
 <script>
-  import { SQL_ROSTER, SQL_TEAMS, SQL_ROUND_SPANS, roundsOf, rosterOf, namesOf, loadForMatch, S } from 'spectra/helpers';
+  import { SQL_ROSTER, SQL_TEAMS, SQL_ROUND_SPANS, roundsOf, rosterOf, namesOf, whileCurrent, progressive, S } from 'spectra/helpers';
   const SQL_UTIL =
     'SELECT seq, tick, throw_tick, round, thrower, thrower_name, kind, throw_x, throw_y, det_x, det_y, ' +
     'damage, flash_ms, affected, site, trajectory_ref FROM utility_events WHERE match_id = :match_id ORDER BY seq ASC';
@@ -23,18 +23,26 @@
     return Array.isArray(v) ? v : v ? [v] : [];
   }
 
-  let data = $state(null);
+  // The reads, each its own slot (queryAsReady: untracked, so the frame never waits on them). Each one fills in
+  // its part of the view as it lands; until then its part is empty and the panels draw their reserved space.
+  let util = $state(null); // the grenade rows, raw; null until they arrive
+  let utilFailed = $state(false);
+  let rounds = $state(null); // the round spans, raw
+  let head = $state(null); // the match's [tick_rate, side_switches] row
+  let teams = $state(null);
+  let roster = $state(null);
+  const players = $derived(roster ? rosterOf(roster) : []);
   // Empty until the data lands: the panels mount with it and reserve their space while it loads.
-  const view = $derived(
-    data ?? {
-      rows: [],
-      rounds: [],
-      players: [],
-      names: { ct: S.match.summaryTeam1, t: S.match.summaryTeam2 },
-      tickRate: 64,
-      sideSwitches: 0,
-    },
-  );
+  const view = $derived({
+    rows: util ? util.map(utilRow) : [],
+    rounds: rounds ? roundsOf(rounds) : [],
+    players,
+    names: teams && roster ? namesOf(teams, players) : { ct: S.match.summaryTeam1, t: S.match.summaryTeam2 },
+    tickRate: head && Number(head[0]) > 0 ? Number(head[0]) : 64,
+    sideSwitches: head ? Number(head[1]) || 0 : 0,
+  });
+  // The grenade log is pending until its read settles: its empty state would otherwise read as "no grenades".
+  const utilPending = $derived(util === null && !utilFailed);
   // The filters are seeded from the Match view's remembered copy once, at mount;
   // after that the panel owns them (setFilt writes back through onfilters).
   // svelte-ignore state_referenced_locally
@@ -49,19 +57,9 @@
     if (onfilters) onfilters(next);
   }
 
-  async function load(matchId) {
-    if (matchId == null) return null;
-    const [u, roundRows, m, teamRows, roster] = await Promise.all([
-      spectra.query(UTIL_SQL),
-      spectra.query(ROUNDS_SQL),
-      spectra.query(MATCH_SQL),
-      spectra.query(TEAMS_SQL),
-      spectra.query(ROSTER_SQL),
-    ]);
-    const head = m.rows[0] || [0, 0];
-    const tickRate = Number(head[0]) > 0 ? Number(head[0]) : 64;
-    const sideSwitches = Number(head[1]) || 0;
-    const rows = u.rows.map((r) => ({
+  // One grenade-log row, from the UTIL_SQL columns.
+  function utilRow(r) {
+    return {
       seq: r[0],
       tick: Number(r[1]) || 0,
       throwTick: Number(r[2]) || 0,
@@ -74,41 +72,38 @@
       damage: Number(r[11]) || 0,
       flashMsTotal: Number(r[12]) || 0,
       affected: r[13] || '',
-    }));
-    const rounds = roundsOf(roundRows.rows);
-    const players = rosterOf(roster.rows);
-    const names = namesOf(teamRows.rows, players);
-    return { rows, rounds, players, names, tickRate, sideSwitches };
+    };
   }
 
-  $effect(
-    loadForMatch(
-      () => context.matchId,
-      load,
-      (d) => (data = d),
-      (e) => {
-        spectra.report(e);
-        data = {
-          rows: [],
-          rounds: [],
-          players: [],
-          names: { ct: S.match.summaryTeam1, t: S.match.summaryTeam2 },
-          tickRate: 64,
-          sideSwitches: 0,
-        };
-      },
-    ),
+  $effect(() =>
+    whileCurrent((isCurrent) => {
+      const matchId = context.matchId;
+      util = null;
+      utilFailed = false;
+      rounds = null;
+      head = null;
+      teams = null;
+      roster = null;
+      if (matchId == null) return;
+      const reads = progressive({ isCurrent });
+      const failed = (_, slot) => spectra.report(slot.cause);
+      reads.add('util', () => spectra.queryAsReady(UTIL_SQL), {
+        apply: (r) => (util = r.rows),
+        fail: (_, slot) => {
+          utilFailed = true;
+          spectra.report(slot.cause);
+        },
+      });
+      reads.add('rounds', () => spectra.queryAsReady(ROUNDS_SQL), { apply: (r) => (rounds = r.rows), fail: failed });
+      reads.add('match', () => spectra.queryAsReady(MATCH_SQL), { apply: (r) => (head = r.rows[0] || [0, 0]), fail: failed });
+      reads.add('teams', () => spectra.queryAsReady(TEAMS_SQL), { apply: (r) => (teams = r.rows), fail: failed });
+      reads.add('roster', () => spectra.queryAsReady(ROSTER_SQL), { apply: (r) => (roster = r.rows), fail: failed });
+    }),
   );
 
   // The throws the kind and thrower filters leave: what the two charts draw.
   const filtered = $derived(
-    data
-      ? data.rows.filter(
-          (r) =>
-            !filt.kindOff.includes(r.kind) &&
-            (filt.throwerF === '' || r.thrower === filt.throwerF),
-        )
-      : [],
+    view.rows.filter((r) => !filt.kindOff.includes(r.kind) && (filt.throwerF === '' || r.thrower === filt.throwerF)),
   );
 </script>
 
@@ -127,6 +122,7 @@
           players: view.players,
           names: view.names,
           sideSwitches: view.sideSwitches,
+          pending: utilPending,
         }}
       />
       <spectra.Child
@@ -138,6 +134,7 @@
           players: view.players,
           names: view.names,
           sideSwitches: view.sideSwitches,
+          pending: utilPending,
         }}
       />
     </div>
@@ -156,6 +153,7 @@
         back,
         filt,
         setFilt,
+        pending: utilPending,
       }}
     />
   {/if}

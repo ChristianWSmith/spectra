@@ -31,6 +31,7 @@
     back = '',
     filt,
     setFilt,
+    pending = false,
   } = $props();
 
   const origin = () => back || matchTab(context.matchId, 'utility');
@@ -151,7 +152,9 @@
       {filtered.length}{S.utility.ofSeparator}{rows.length}{S.utility.grenadeWord}{plural(rows.length)}
     </span>
   </div>
-  {#if groups.length === 0}
+  {#if groups.length === 0 && pending}
+    <span class="pending-dot" role="img" aria-label={S.profiles.p1PendingLabel}></span>
+  {:else if groups.length === 0}
     <EmptyNote>{S.utility.noMatch}</EmptyNote>
   {:else}
     <div class="util-table">
