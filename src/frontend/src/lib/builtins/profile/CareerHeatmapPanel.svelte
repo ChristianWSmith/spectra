@@ -1,5 +1,5 @@
 <script>
-  import { S, HeatmapCard, getCareerHeatmap, listMapNames, readDimUnitAsReady, zoneForMap, progressive, whileCurrent, HEAT_GRENADE_THROW_KINDS, HEAT_GRENADE_DET_KINDS } from 'spectra/helpers';
+  import { S, HeatmapCard, readDimUnitAsReady, zoneForMap, progressive, whileCurrent, HEAT_GRENADE_THROW_KINDS, HEAT_GRENADE_DET_KINDS } from 'spectra/helpers';
   // Positioning (builtin profile panel): the context's player's career heatmap on ONE map,
   // drawn by the shared heatmap card (components/HeatmapCard.svelte) that the Match Heatmaps
   // tab also uses. The panel owns its map control: the profile scope (Matches, Map, Side)
@@ -24,7 +24,7 @@
   let mapPick = $state('all');
   $effect(() =>
     whileCurrent((isCurrent) => {
-      progressive({ isCurrent }).add('maps', () => listMapNames(), {
+      progressive({ isCurrent }).add('maps', () => spectra.listMapNames(), {
         apply: (names) => (maps = names || []),
         fail: (e, slot) => spectra.report(slot.cause),
       });
@@ -36,7 +36,7 @@
   const blockedHint = $derived(map ? '' : S.profiles.careerHeatmapNeedsMap);
   // The viewstate key carries the map, so a raster drawn on one map never restores under another.
   const key = $derived(`profile:${steamId}:positioning:${map}`);
-  const generate = (kind, filter) => getCareerHeatmap(steamId, 'all', map, 'all', kind, filter);
+  const generate = (kind, filter) => spectra.getCareerHeatmap(steamId, 'all', map, 'all', kind, filter);
 
   // The zone overlay's stored values for this player: the career zone K/D and share, pooled over
   // the player's matches, one row per map and zone (dim = 'map|zone'). The radar shows the

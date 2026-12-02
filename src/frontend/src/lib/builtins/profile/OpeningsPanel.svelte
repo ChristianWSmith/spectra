@@ -44,7 +44,7 @@
       historyDone = false;
       matchDefs = new Map();
       if (!sid) return;
-      historyRead(sid, MATCH_RATES, isCurrent, {
+      historyRead(spectra, sid, MATCH_RATES, isCurrent, {
         catalog: (defs) => (matchDefs = defs),
         history: (list) => {
           history = list;

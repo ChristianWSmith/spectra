@@ -2,7 +2,7 @@
   import { DataTable } from 'spectra/helpers';
   import { ClutchToggles, OutcomeChip } from 'spectra/helpers';
   import { EmptyNote } from 'spectra/helpers';
-  import { DASH, S, getClutches, entryLoopSpanAround, matchRecord, cellText } from 'spectra/helpers';
+  import { DASH, S, entryLoopSpanAround, matchRecord, cellText } from 'spectra/helpers';
   import { EmptyTableRow } from 'spectra/helpers';
   // Combat · Clutches. The detected 1vN
   // situations of the match (size, player, outcome, bomb state, HP left).
@@ -25,7 +25,7 @@
     () => spectra,
     () => id,
     {
-      read: (matchId) => getClutches(matchId),
+      read: (matchId) => spectra.getClutches(matchId),
       apply: (list) => {
         clutches = list;
       },

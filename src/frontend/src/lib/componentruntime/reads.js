@@ -14,10 +14,27 @@ import {
   getMetricSeries,
   componentQuery,
   evictDemoCopy,
+  getMatch,
+  getScoreboard,
+  getRounds,
+  getClutches,
+  getKillTags,
+  getHeatmap,
+  getHeatmapKD,
+  getCareerHeatmap,
+  getPlayerRefs,
+  getProfile,
+  getProfileClutches,
+  getCareerTrend,
+  listPlayers,
+  listMapNames,
+  listReportTemplates,
+  renderReport,
 } from '../services.js';
 import { downloadCanvasPNG, downloadText } from '../download.js';
-import { metricsByMatch as readMetricsByMatch } from './readapi.js';
 
+// The services the owned read API (readapi.js) draws on. Every stored data read a component
+// can make is one of these, and only readapi.js hands them out: a component never imports one.
 export const serviceReads = Object.freeze({
   listMetrics,
   getMetricValuesForMatch,
@@ -27,6 +44,22 @@ export const serviceReads = Object.freeze({
   getMetricStates,
   getMetricSeries,
   componentQuery,
+  getMatch,
+  getScoreboard,
+  getRounds,
+  getClutches,
+  getKillTags,
+  getHeatmap,
+  getHeatmapKD,
+  getCareerHeatmap,
+  getPlayerRefs,
+  getProfile,
+  getProfileClutches,
+  getCareerTrend,
+  listPlayers,
+  listMapNames,
+  listReportTemplates,
+  renderReport,
 });
 
 // The component write surface (ReadApi.freeDemoCopy). Kept out of
@@ -37,10 +70,3 @@ export const serviceWrites = Object.freeze({
   saveText: (filename, mime, text) => downloadText(filename, mime, text),
   saveCanvasPNG: (canvas, filename) => downloadCanvasPNG(canvas, filename),
 });
-
-// metricsByMatch is the History read for a built-in panel (the one curated
-// helper of this module, compile.js BUILTIN_HELPERS): one player's values and
-// states across many matches over the real services. The rule is readapi.js's.
-export function metricsByMatch(steamId, names, matchIds) {
-  return readMetricsByMatch(serviceReads, steamId, names, matchIds);
-}

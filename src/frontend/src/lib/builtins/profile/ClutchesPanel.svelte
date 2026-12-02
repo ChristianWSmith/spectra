@@ -1,5 +1,5 @@
 <script>
-  import { LoadMore, createPager, S, fmtDate, DASH, splitTable, MetricCell, StatCard, EmptyNote, getProfileClutches, getMatch, openMatch, openRow, progressive, whileCurrent, cellFormat, MetricStatCard, RateRing, CardPile, OutcomeChip, ClutchToggles } from 'spectra/helpers';
+  import { LoadMore, createPager, S, fmtDate, DASH, splitTable, MetricCell, StatCard, EmptyNote, openMatch, openRow, progressive, whileCurrent, cellFormat, MetricStatCard, RateRing, CardPile, OutcomeChip, ClutchToggles } from 'spectra/helpers';
   import { pendingCell } from 'spectra/helpers';
   // Clutches (builtin profile panel, DESIGN 5.9 P5). One card per size, 1v1 to 1v5: the
   // win rate as a percent ring, with the situation count (its denominator) underneath. All are
@@ -35,14 +35,14 @@
       listDone = false;
       if (!sid) return;
       const reads = progressive({ isCurrent });
-      reads.add('list', () => getProfileClutches(sid), {
+      reads.add('list', () => spectra.getProfileClutches(sid), {
         apply: (rows) => {
           const list = rows || [];
           clutchList = list;
           listDone = true;
           // A match that fails to load shows the dash; it does not hide the list.
           const ids = [...new Set(list.map((c) => c.matchId))];
-          reads.each(ids, (id) => id, (id) => getMatch(id), {
+          reads.each(ids, (id) => id, (id) => spectra.getMatch(id), {
             apply: (row, slot) => (matches = new Map(matches).set(slot.name, row ?? null)),
             fail: (_, slot) => (matches = new Map(matches).set(slot.name, null)),
           });

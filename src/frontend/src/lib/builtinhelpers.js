@@ -8,7 +8,6 @@ export * from './helperdefs.js';
 // listed in BUILTIN_HELPERS (componentruntime/compile.js); a name not listed is not importable.
 export { getPref, onMetricDone } from './services.js';
 export { PREMOUNT_TAB_STEP_MS, PREMOUNT_SUBTAB_STEP_MS } from './warm.js';
-export { metricsByMatch } from './componentruntime/reads.js';
 export { replayHash } from './nav.js';
 export { combatPanel } from './builtins/match/combatpanel.svelte.js';
 export { splitTable } from './builtins/profile/splittable.svelte.js';

@@ -6,10 +6,11 @@
 // goes) fails here, not in a user's editor.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { SPECTRA_HELPERS, UI_PIECES, CONTEXT_FIELDS, componentCompletions } from './editor/helperCatalog.js';
+import { BUILTIN_HELPERS } from './componentruntime/compile.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const frame = readFileSync(join(here, 'components/ComponentFrame.svelte'), 'utf8');
@@ -116,4 +117,61 @@ test('import completions offer the surface names inside braces, and the one modu
   assert.ok(names.includes('fmt1'), 'an app helper is offered');
   assert.equal(componentCompletions("import X from '")[0].label, 'spectra/helpers');
   assert.equal(componentCompletions("import { fmt1 } from 'sp")[0].label, 'spectra/helpers');
+});
+
+// The raw service reads are not import names. A built-in and a user component read stored data through
+// the same owned read API (spectra.getMatch, spectra.listMetrics, …, readapi.js), so the import list
+// carries none of them, and the helper barrel does not export one.
+const RAW_DATA_READS = [
+  'getHeatmap', 'getHeatmapKD', 'getCareerHeatmap', 'getCareerTrend', 'getProfile', 'getProfileClutches',
+  'getClutches', 'getKillTags', 'getMatch', 'getScoreboard', 'getRounds', 'getMetricComputeState',
+  'getMetricValuesForMatch', 'getPlayerRefs', 'listMapNames', 'listMetrics', 'listPlayers',
+  'listReportTemplates', 'renderReport', 'metricsByMatch',
+];
+
+test('the import list offers no raw data read, and the removed names stay off it', () => {
+  const offered = new Set(componentCompletions('import { ').map((i) => i.label));
+  for (const n of RAW_DATA_READS) assert.ok(!offered.has(n), `${n} is not an import name`);
+  for (const n of ['getEntitySummary', 'getProvenance', 'getVoicePresence']) assert.ok(!offered.has(n), `${n} is off the helper surface`);
+});
+
+test('the owned reads are on the spectra prop and listed in the catalog', () => {
+  const prop = new Set(literalKeys(readapi, 'return Object.freeze({'));
+  const names = new Set(SPECTRA_HELPERS.map((h) => h.name));
+  for (const n of RAW_DATA_READS.filter((n) => n !== 'metricsByMatch')) {
+    assert.ok(prop.has(n), `spectra.${n} is the owned read on the prop`);
+    assert.ok(names.has(n), `spectra.${n} has a completion entry`);
+  }
+});
+
+test('the built-in import list (BUILTIN_HELPERS) names no raw data read', () => {
+  for (const [key, def] of Object.entries(BUILTIN_HELPERS)) {
+    for (const n of RAW_DATA_READS) assert.ok(!Object.hasOwn(def.names, n), `${key} lists the raw read ${n}`);
+  }
+});
+
+test('the helper barrel exports no raw data read (errText is the one service name left)', () => {
+  const barrel = ['helperdefs.js', 'builtinhelpers.js'].map((f) => readFileSync(join(here, f), 'utf8')).join('\n');
+  const exportLines = barrel.split('\n').filter((l) => /^export\b/.test(l));
+  for (const n of RAW_DATA_READS) {
+    const hit = exportLines.find((l) => new RegExp('\\b' + n + '\\b').test(l));
+    assert.equal(hit, undefined, `the barrel exports ${n}`);
+  }
+});
+
+test('no built-in imports a raw data read from the surface or from services.js', () => {
+  const root = join(here, 'builtins');
+  // The walk covers builtins/reports (ReportsView) too; generated/ is the compiled copy of these sources.
+  const files = readdirSync(root, { recursive: true })
+    .map(String)
+    .filter((f) => /\.(svelte|js)$/.test(f) && !f.startsWith('generated'));
+  assert.ok(files.includes('reports/ReportsView.svelte'), 'the walk reaches the Reports built-in');
+  for (const f of files) {
+    const src = readFileSync(join(root, f), 'utf8');
+    for (const line of src.split('\n').filter((l) => /^\s*import\b/.test(l))) {
+      for (const n of RAW_DATA_READS) {
+        assert.ok(!new RegExp('[{,\\s]' + n + '[,\\s}]').test(line), `${f} imports ${n}: ${line.trim()}`);
+      }
+    }
+  }
 });

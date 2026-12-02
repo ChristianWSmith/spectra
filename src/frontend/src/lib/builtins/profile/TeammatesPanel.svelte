@@ -1,7 +1,7 @@
 <script>
   import { LoadMore, createPager, ProfileBasis } from 'spectra/helpers';
   import { pendingCell } from 'spectra/helpers';
-  import { S, DASH, fmt1, cellFormat, listPlayers, listedPlayers, progressive, whileCurrent, splitTable, MetricCell, dimsOf, sortRows, sortHeaders, SortTh, EmptyTableRow, MetricTd } from 'spectra/helpers';
+  import { S, DASH, fmt1, cellFormat, listedPlayers, progressive, whileCurrent, splitTable, MetricCell, dimsOf, sortRows, sortHeaders, SortTh, EmptyTableRow, MetricTd } from 'spectra/helpers';
   // Teammates (builtin profile panel, DESIGN 5.15 P11; the matchups table moved to
   // MatchupsPanel, PF-11). Every number is a stored metric read for the context's
   // player: the round win rate with and without each teammate (keyed by partner).
@@ -33,7 +33,7 @@
   let namesDone = $state(false);
   $effect(() =>
     whileCurrent((isCurrent) => {
-      progressive({ isCurrent }).add('players', () => listPlayers(''), {
+      progressive({ isCurrent }).add('players', () => spectra.listPlayers(''), {
         apply: (rows) => {
           names = new Map(listedPlayers(rows || []).map((r) => [r.steamId, r.name || '']));
           namesDone = true;
