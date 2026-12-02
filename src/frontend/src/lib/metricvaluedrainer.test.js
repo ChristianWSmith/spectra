@@ -745,3 +745,146 @@ test('series reads for one steam id in one pass make ONE call with the union of 
   assert.deepEqual(b.map((p) => p.metricId), [2, 1], 'each caller gets its own points, in its id order');
   drainer.stop();
 });
+
+// A record fetch that counts its calls and returns a deferred the test settles.
+function deferredRecord() {
+  const calls = [];
+  const fetch = () => {
+    let resolve, reject;
+    const p = new Promise((res, rej) => {
+      resolve = res;
+      reject = rej;
+    });
+    calls.push({ resolve, reject });
+    return p;
+  };
+  return { fetch, calls };
+}
+
+test('a record read settles with its fetch result', async () => {
+  const drainer = createDrainer(() => Promise.reject(new Error('unexpected match read')));
+  let n = 0;
+  const v = await drainer.readRecord(7, 'GetMatch', {}, () => {
+    n++;
+    return Promise.resolve({ id: 7 });
+  });
+  assert.deepEqual(v, { id: 7 });
+  assert.equal(n, 1);
+  drainer.stop();
+});
+
+test('a record read with no metric ids settles: the record kind never waits on chunks', async () => {
+  const drainer = createDrainer(() => Promise.reject(new Error('unexpected match read')));
+  const v = await drainer.readRecord(7, 'GetRounds', {}, () => Promise.resolve([]));
+  assert.deepEqual(v, []);
+  drainer.stop();
+});
+
+test('record reads for different matches do not share a scope: each makes its own call', async () => {
+  const drainer = createDrainer(() => Promise.reject(new Error('unexpected match read')));
+  const a = deferredRecord();
+  const b = deferredRecord();
+  const pa = drainer.readRecord(1, 'GetRounds', {}, a.fetch);
+  const pb = drainer.readRecord(2, 'GetRounds', {}, b.fetch);
+  await tick();
+  assert.equal(b.calls.length, 1, 'the newest scope is issued');
+  assert.equal(a.calls.length, 0, 'the older scope is held back, not shared');
+  b.calls[0].resolve('two');
+  assert.equal(await pb, 'two');
+  await tick();
+  assert.equal(a.calls.length, 1, 'the older scope makes its own call');
+  a.calls[0].resolve('one');
+  assert.equal(await pa, 'one');
+  drainer.stop();
+});
+
+test('record reads of the same match and args share one call (dedupe)', async () => {
+  const drainer = createDrainer(() => Promise.reject(new Error('unexpected match read')));
+  const d = deferredRecord();
+  const p1 = drainer.readRecord(1, 'GetScoreboard', { sortKey: 'kills', desc: true }, d.fetch);
+  const p2 = drainer.readRecord(1, 'GetScoreboard', { sortKey: 'kills', desc: true }, d.fetch);
+  await tick();
+  assert.equal(d.calls.length, 1, 'one call for both reads');
+  d.calls[0].resolve(['rows']);
+  assert.deepEqual(await p1, ['rows']);
+  assert.deepEqual(await p2, ['rows']);
+  drainer.stop();
+});
+
+test('record reads of the same match with different args do not share a call', async () => {
+  const drainer = createDrainer(() => Promise.reject(new Error('unexpected match read')));
+  const a = deferredRecord();
+  const b = deferredRecord();
+  const pa = drainer.readRecord(1, 'GetScoreboard', { sortKey: 'kills', desc: true }, a.fetch);
+  const pb = drainer.readRecord(1, 'GetScoreboard', { sortKey: 'deaths', desc: true }, b.fetch);
+  await tick();
+  assert.equal(b.calls.length, 1, 'the newest args are issued');
+  assert.equal(a.calls.length, 0, 'the older args are held back, not shared');
+  b.calls[0].resolve('b');
+  assert.equal(await pb, 'b');
+  await tick();
+  assert.equal(a.calls.length, 1, 'the older args make their own call');
+  a.calls[0].resolve('a');
+  assert.equal(await pa, 'a');
+  drainer.stop();
+});
+
+test('a newer record read preempts an older queued one: the older is requeued, not rejected', async () => {
+  const drainer = createDrainer(() => Promise.reject(new Error('unexpected match read')));
+  const older = deferredRecord();
+  const newer = deferredRecord();
+  const pOld = drainer.readRecord(1, 'GetMatch', {}, older.fetch);
+  const pNew = drainer.readRecord(2, 'GetMatch', {}, newer.fetch);
+  await tick();
+  assert.equal(newer.calls.length, 1, 'the newest is issued first');
+  assert.equal(older.calls.length, 0, 'the older is held back');
+  newer.calls[0].resolve('new');
+  assert.equal(await pNew, 'new');
+  await tick();
+  assert.equal(older.calls.length, 1, 'the older is requeued and issued in a later pass');
+  older.calls[0].resolve('old');
+  assert.equal(await pOld, 'old');
+  drainer.stop();
+});
+
+test('a queued record read whose only owner ends is dropped: no call, OwnerGoneError', async () => {
+  const drainer = createDrainer(() => Promise.reject(new Error('unexpected match read')));
+  const d = deferredRecord();
+  const owner = createOwner();
+  const p = drainer.readRecord(1, 'GetClutches', {}, d.fetch, owner);
+  owner.end();
+  await assert.rejects(p, (e) => e instanceof OwnerGoneError);
+  await tick();
+  assert.equal(d.calls.length, 0, 'no call for the dropped read');
+  drainer.stop();
+});
+
+test('stop() rejects every queued and in-flight record read', async () => {
+  const drainer = createDrainer(() => Promise.reject(new Error('unexpected match read')));
+  const d = deferredRecord();
+  const p1 = drainer.readRecord(1, 'GetRounds', {}, d.fetch);
+  const p2 = drainer.readRecord(2, 'GetRounds', {}, deferredRecord().fetch);
+  await tick();
+  drainer.stop();
+  await assert.rejects(p1, (e) => e.message === STOPPED_MESSAGE);
+  await assert.rejects(p2, (e) => e.message === STOPPED_MESSAGE);
+});
+
+test('a metric read in the same pass as a record read is unaffected', async () => {
+  const match = recordingFetch();
+  const drainer = createDrainer(match.fetchBatch);
+  const d = deferredRecord();
+  const pRec = drainer.readRecord(1, 'GetMatch', {}, d.fetch);
+  const pMetric = drainer.read(1, [5]); // the newest read: issued first
+  await tick();
+  assert.equal(match.calls.length, 1, 'one metric call');
+  assert.deepEqual(match.calls[0].metricIDs, [5]);
+  assert.equal(d.calls.length, 0, 'the record read waits for the newer metric read');
+  match.calls[0].resolve([ok(5)]);
+  assert.deepEqual((await pMetric).map((r) => r.metricId), [5]);
+  await tick();
+  assert.equal(d.calls.length, 1, 'one record call after the metric read');
+  d.calls[0].resolve('record');
+  assert.equal(await pRec, 'record');
+  drainer.stop();
+});

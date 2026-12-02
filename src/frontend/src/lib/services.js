@@ -397,17 +397,17 @@ export function freeAllDemoCopies() {
 // --- MatchService -------------------------------------------------------------
 
 export function getMatch(id) {
-  return cachedRead('GetMatch', [id], () => MatchService.GetMatch(id));
+  return recordRead('GetMatch', [id], id, {}, () => MatchService.GetMatch(id));
 }
 
 export function getScoreboard(id, sortKey, desc) {
-  return cachedRead('GetScoreboard', [id, sortKey, desc], () =>
+  return recordRead('GetScoreboard', [id, sortKey, desc], id, { sortKey, desc }, () =>
     MatchService.GetScoreboard(id, sortKey, desc),
   );
 }
 
 export function getRounds(id) {
-  return cachedRead('GetRounds', [id], () => MatchService.GetRounds(id));
+  return recordRead('GetRounds', [id], id, {}, () => MatchService.GetRounds(id));
 }
 
 // getMatchSummary returns ONE match's summary row — the same JSON shape
@@ -669,11 +669,11 @@ export function getRoundClasses(matchId) {
 }
 export function getPlayerRounds(matchId, steamId) { return AnalyticsService.GetPlayerRounds(matchId, steamId || ''); }
 export function getClutches(matchId) {
-  return cachedRead('GetClutches', [matchId], () => AnalyticsService.GetClutches(matchId));
+  return recordRead('GetClutches', [matchId], matchId, {}, () => AnalyticsService.GetClutches(matchId));
 }
 export function getKillTags(matchId, kind) {
   const k = kind || '';
-  return cachedRead('GetKillTags', [matchId, k], () => AnalyticsService.GetKillTags(matchId, k));
+  return recordRead('GetKillTags', [matchId, k], matchId, { kind: k }, () => AnalyticsService.GetKillTags(matchId, k));
 }
 export function getUtility(matchId) {
   return cachedRead('GetUtility', [matchId], () => AnalyticsService.GetUtility(matchId));
@@ -915,7 +915,8 @@ export function validateExpr(expr) {
 // One drainer serves every kind of stored read and the compute states; the
 // newest read's scope wins across all of them. Per-subject kinds (match, round,
 // series) make one call per subject; batched kinds (player, state) make one call
-// per pass for every subject or unit in it.
+// per pass for every subject or unit in it; the record kind (recordRead) makes
+// one call per scope for a whole-record match read.
 const metricValues = createMetricValueDrainer({
   match: (matchID, ids) => MetricsService.GetMetricValuesForMatchBatch(matchID, ids),
   round: async ({ matchID, round }, ids) => {
@@ -950,6 +951,12 @@ function drainerRead(method, args, owner, read) {
   if (metricValues.dropped(p)) return owner.alive() ? read() : p;
   metricValues.share(p, owner);
   return p;
+}
+// recordRead is a whole-record match read through the drainer (kind 'record'):
+// cachedRead stays the outer layer, and the drainer's one call is fetch, the
+// bare service call. nonIDArgs are the args beyond the match id.
+function recordRead(method, args, matchID, nonIDArgs, fetch) {
+  return drainerRead(method, args, LIVE_OWNER, () => metricValues.readRecord(matchID, method, nonIDArgs, fetch));
 }
 // owner (componentruntime/owner.js) is the read's owner lifetime; it defaults
 // to a live owner, so callers without a frame are unchanged.
