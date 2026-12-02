@@ -883,6 +883,60 @@ test('stale-while-revalidate: a failed refetch keeps the entry, and the next rea
   }
 });
 
+// Profile (player) reads with a steam id and a metric set go through the
+// drainer: same-tick reads share one backend call per steam id. The career
+// bucket ('' steam id) and an empty metric set keep their direct single call,
+// so two same-tick career reads with different ids are two backend calls.
+test('player reads batch per steam id through the drainer; career and empty-set reads stay direct', async () => {
+  services.invalidate();
+  bindings.resetCalls();
+  bindings.handlers.GetMetricValuesForPlayer = (steamID, ids) =>
+    ids.map((metricId) => ({ metricId, subjectKey: steamID, dim: '', value: metricId, valueKey: '' }));
+  try {
+    const a = services.getMetricValuesForPlayer('76561198000000001', [1]);
+    const b = services.getMetricValuesForPlayer('76561198000000001', [2]);
+    const c = services.getMetricValuesForPlayer('76561198000000002', [1]);
+    const [ra, rb] = await Promise.all([a, b, c]);
+    const playerCalls = bindings.calls
+      .filter((x) => x.method === 'GetMetricValuesForPlayer')
+      .map((x) => [x.args[0], x.args[1]])
+      .sort((x, y) => (x[0] < y[0] ? -1 : 1));
+    assert.deepEqual(
+      playerCalls,
+      [
+        ['76561198000000001', [1, 2]],
+        ['76561198000000002', [1]],
+      ],
+      'one backend call per steam id, with the union of its ids',
+    );
+    assert.deepEqual(ra.map((r) => r.metricId), [1], 'each caller gets its own metric ids');
+    assert.deepEqual(rb.map((r) => r.metricId), [2]);
+
+    bindings.resetCalls();
+    const d1 = services.getMetricValuesForPlayer('', [1]);
+    const d2 = services.getMetricValuesForPlayer('', [2]);
+    await Promise.all([d1, d2]);
+    assert.deepEqual(
+      bindings.calls.filter((x) => x.method === 'GetMetricValuesForPlayer').map((x) => [x.args[0], x.args[1]]),
+      [
+        ['', [1]],
+        ['', [2]],
+      ],
+      'career reads are not batched: each keeps its own call with its own ids',
+    );
+
+    bindings.resetCalls();
+    await services.getMetricValuesForPlayer('76561198000000003', []);
+    assert.deepEqual(
+      bindings.calls.filter((x) => x.method === 'GetMetricValuesForPlayer').map((x) => x.args),
+      [['76561198000000003', []]],
+      'an empty metric set (every metric) is a direct call, not a drainer read',
+    );
+  } finally {
+    delete bindings.handlers.GetMetricValuesForPlayer;
+  }
+});
+
 // Shutdown: closing the window stops the match value drainer, so reads after
 // close fail fast instead of waiting on a backend that is going away. Last in
 // the file: the stop is permanent for this process.

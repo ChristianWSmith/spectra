@@ -911,15 +911,27 @@ export function validateExpr(expr) {
 // Named metric sets go through the match value drainer: reads queued in the
 // same tick share one batch call per match. An empty set means every metric and is never batched, so it keeps
 // its own single call.
-const matchValues = createMetricValueDrainer((matchID, ids) =>
-  MetricsService.GetMetricValuesForMatchBatch(matchID, ids),
-);
-// Teardown for the match value drainer: rejects its queued and in-flight
+// One drainer serves the match and the profile (player) scopes; the newest
+// read's scope wins across both. The player fetcher calls the single-steam-id
+// backend read once per steam id and maps its flat rows back to each metric id
+// (a metric with no rows gets an empty entry, not an error).
+const metricValues = createMetricValueDrainer({
+  match: (matchID, ids) => MetricsService.GetMetricValuesForMatchBatch(matchID, ids),
+  player: async (steamID, ids) => {
+    const rows = (await MetricsService.GetMetricValuesForPlayer(steamID, ids)) || [];
+    return ids.map((metricId) => ({
+      metricId,
+      values: rows.filter((r) => r.metricId === metricId),
+      error: '',
+    }));
+  },
+});
+// Teardown for the metric value drainer: rejects its queued and in-flight
 // reads and makes later ones fail fast. No app-level teardown hook exists in
 // the frontend yet, so nothing calls this today; call it from the app's
 // shutdown path if one is added.
 export function stopMetricValueReads() {
-  matchValues.stop();
+  metricValues.stop();
 }
 // App shutdown: the main window's close. Wails v3 dispatches
 // 'common:WindowClosing' into the webview from the window's close path (the
@@ -929,7 +941,7 @@ Events.On('common:WindowClosing', () => stopMetricValueReads());
 export function getMetricValuesForMatch(matchID, metricIDs) {
   const ids = metricIDs || [];
   return cachedRead('GetMetricValuesForMatch', [matchID, ids], () =>
-    ids.length ? matchValues.read(matchID, ids) : MetricsService.GetMetricValuesForMatch(matchID, []),
+    ids.length ? metricValues.read(matchID, ids) : MetricsService.GetMetricValuesForMatch(matchID, []),
   );
 }
 // getMetricValuesForRound is the ROUND-grain stored read (ruling 41): the
@@ -940,9 +952,15 @@ export function getMetricValuesForRound(matchID, round, metricIDs) {
     MetricsService.GetMetricValuesForRound(matchID, round, metricIDs || []),
   );
 }
+// Career ('' steam id) reads and empty-set reads keep their direct single
+// call: the career bucket is not a per-player scope, and an empty set means
+// every metric, so neither is batched.
 export function getMetricValuesForPlayer(steamID, metricIDs) {
-  return cachedRead('GetMetricValuesForPlayer', [steamID || '', metricIDs || []], () =>
-    MetricsService.GetMetricValuesForPlayer(steamID || '', metricIDs || []),
+  const ids = metricIDs || [];
+  return cachedRead('GetMetricValuesForPlayer', [steamID || '', ids], () =>
+    steamID && ids.length
+      ? metricValues.readPlayer(steamID, ids)
+      : MetricsService.GetMetricValuesForPlayer(steamID || '', ids),
   );
 }
 // getMetricSeries is the MATCH-grain SERIES read — the third canonical

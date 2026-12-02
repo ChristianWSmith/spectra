@@ -25,9 +25,17 @@ function recordingFetch() {
 
 const tick = () => new Promise((r) => setImmediate(r));
 
+// A drainer whose match fetcher is the given function. The player fetcher
+// fails any call: the match-only tests must never reach it.
+const unusedPlayer = () => Promise.reject(new Error('unexpected player read'));
+const createDrainer = (match, opts) => createMetricValueDrainer({ match, player: unusedPlayer }, opts);
+
+// A player fetcher: one entry per requested id, like the match fetcher.
+const playerOk = (steamID, ids) => Promise.resolve(ids.map((id) => ok(id, [{ metricId: id, subjectKey: steamID, value: id }])));
+
 test('N reads queued in one tick make ONE backend call per match', async () => {
   const calls = [];
-  const drainer = createMetricValueDrainer((matchID, ids) => {
+  const drainer = createDrainer((matchID, ids) => {
     calls.push({ matchID, ids });
     return Promise.resolve(ids.map((id) => ok(id)));
   });
@@ -42,7 +50,7 @@ test('N reads queued in one tick make ONE backend call per match', async () => {
 
 test('reads for different matches make one call each, in the same pass', async () => {
   const calls = [];
-  const drainer = createMetricValueDrainer((matchID, ids) => {
+  const drainer = createDrainer((matchID, ids) => {
     calls.push(matchID);
     return Promise.resolve(ids.map((id) => ok(id)));
   });
@@ -52,7 +60,7 @@ test('reads for different matches make one call each, in the same pass', async (
 });
 
 test('streaming: a caller resolves when its match batch returns, before a slower match', async () => {
-  const drainer = createMetricValueDrainer(async (matchID, ids) => {
+  const drainer = createDrainer(async (matchID, ids) => {
     if (matchID === 1) await new Promise((r) => setTimeout(r, 30));
     return ids.map((id) => ok(id));
   });
@@ -70,7 +78,7 @@ test('streaming: a caller resolves when its match batch returns, before a slower
 });
 
 test('per-id error isolation: one failing metric rejects only its own caller', async () => {
-  const drainer = createMetricValueDrainer((matchID, ids) =>
+  const drainer = createDrainer((matchID, ids) =>
     Promise.resolve(ids.map((id) => (id === 2 ? failed(2, 'compute failed for metric 2') : ok(id)))),
   );
   const good = drainer.read(3, [1]);
@@ -84,7 +92,7 @@ test('per-id error isolation: one failing metric rejects only its own caller', a
 
 test('a whole-call failure rejects every caller of that pass, and the drainer keeps working', async () => {
   let fail = true;
-  const drainer = createMetricValueDrainer((matchID, ids) =>
+  const drainer = createDrainer((matchID, ids) =>
     fail ? Promise.reject(new Error('ipc down')) : Promise.resolve(ids.map((id) => ok(id))),
   );
   const a = drainer.read(3, [1]);
@@ -99,7 +107,7 @@ test('a whole-call failure rejects every caller of that pass, and the drainer ke
 
 test('exit race: a read enqueued while a pass is in flight joins the NEXT pass, nothing lost or stuck', async () => {
   const { fetchBatch, calls } = recordingFetch();
-  const drainer = createMetricValueDrainer(fetchBatch);
+  const drainer = createDrainer(fetchBatch);
   const first = drainer.read(3, [1]);
   await tick(); // the first pass is now in flight
   assert.equal(calls.length, 1);
@@ -117,7 +125,7 @@ test('exit race: a read enqueued while a pass is in flight joins the NEXT pass, 
 test('always alive: a read after a long idle gap still resolves, with no re-spawn', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const calls = [];
-  const drainer = createMetricValueDrainer((matchID, ids) => {
+  const drainer = createDrainer((matchID, ids) => {
     calls.push(ids);
     return Promise.resolve(ids.map((id) => ok(id)));
   });
@@ -134,7 +142,7 @@ test('always alive: a read after a long idle gap still resolves, with no re-spaw
 
 test('the drainer schedules no timers: idle, busy and stopped, setTimeout is never called', async (t) => {
   const setT = t.mock.method(globalThis, 'setTimeout');
-  const drainer = createMetricValueDrainer((matchID, ids) => Promise.resolve(ids.map((id) => ok(id))));
+  const drainer = createDrainer((matchID, ids) => Promise.resolve(ids.map((id) => ok(id))));
   await drainer.read(3, [1]);
   await tick();
   drainer.stop();
@@ -144,7 +152,7 @@ test('the drainer schedules no timers: idle, busy and stopped, setTimeout is nev
 
 test('stop() rejects queued callers, and later enqueues fail fast', async () => {
   const { fetchBatch, calls } = recordingFetch();
-  const drainer = createMetricValueDrainer(fetchBatch);
+  const drainer = createDrainer(fetchBatch);
   const inFlight = drainer.read(3, [1]);
   await tick(); // pass 1 in flight
   const queued = drainer.read(3, [2]); // waits behind it
@@ -159,7 +167,7 @@ test('stop() rejects queued callers, and later enqueues fail fast', async () => 
 
 test('a pass in flight at stop() settles all its callers exactly once, and a late batch is ignored', async () => {
   const { fetchBatch, calls } = recordingFetch();
-  const drainer = createMetricValueDrainer(fetchBatch);
+  const drainer = createDrainer(fetchBatch);
   const a = drainer.read(3, [1]);
   const b = drainer.read(3, [2]);
   const c = drainer.read(4, [1]); // a second match, the newest: served first
@@ -182,7 +190,7 @@ test('a pass in flight at stop() settles all its callers exactly once, and a lat
 
 test('a match with more than BATCH_CHUNK ids is issued in chunks, in order, when nothing newer arrives', async () => {
   const { fetchBatch, calls } = recordingFetch();
-  const drainer = createMetricValueDrainer(fetchBatch);
+  const drainer = createDrainer(fetchBatch);
   const ids = Array.from({ length: BATCH_CHUNK * 2 + 3 }, (_, i) => i + 1); // 19 ids: 8, 8, 3
   const p = drainer.read(3, ids);
   await tick();
@@ -204,7 +212,7 @@ test('a match with more than BATCH_CHUNK ids is issued in chunks, in order, when
 
 test('a read for match B enqueued while match A is mid-batch: B is issued before A remaining chunks', async () => {
   const { fetchBatch, calls } = recordingFetch();
-  const drainer = createMetricValueDrainer(fetchBatch);
+  const drainer = createDrainer(fetchBatch);
   const ids = Array.from({ length: BATCH_CHUNK * 2 + 2 }, (_, i) => i + 1); // A: 3 chunks
   const a = drainer.read(1, ids);
   await tick(); // A chunk 1 in flight
@@ -229,7 +237,7 @@ test('a read for match B enqueued while match A is mid-batch: B is issued before
 
 test('a newer match preempts a large batch: held-back callers are re-queued, not rejected, and settle once', async () => {
   const { fetchBatch, calls } = recordingFetch();
-  const drainer = createMetricValueDrainer(fetchBatch);
+  const drainer = createDrainer(fetchBatch);
   const ids = Array.from({ length: BATCH_CHUNK * 2 + 4 }, (_, i) => i + 1); // 20 ids: 3 chunks
   const a1 = drainer.read(1, ids);
   const a2 = drainer.read(1, [3, ids.length]); // a second caller on match A
@@ -260,7 +268,7 @@ test('a newer match preempts a large batch: held-back callers are re-queued, not
 
 test('a failing newer batch rejects only its own callers; the preempted older callers still complete', async () => {
   const calls = [];
-  const drainer = createMetricValueDrainer((matchID, ids) => {
+  const drainer = createDrainer((matchID, ids) => {
     calls.push(matchID);
     if (matchID === 2) return Promise.reject(new Error('ipc down for B'));
     return Promise.resolve(ids.map((id) => ok(id)));
@@ -277,7 +285,7 @@ test('a failing newer batch rejects only its own callers; the preempted older ca
 
 test('reads for the same match in one tick with fewer than BATCH_CHUNK ids stay in one chunk', async () => {
   const calls = [];
-  const drainer = createMetricValueDrainer((matchID, ids) => {
+  const drainer = createDrainer((matchID, ids) => {
     calls.push(ids);
     return Promise.resolve(ids.map((id) => ok(id)));
   });
@@ -291,10 +299,131 @@ test('reads for the same match in one tick with fewer than BATCH_CHUNK ids stay 
 test('an AbortSignal stops the drainer the same way', async () => {
   const { fetchBatch } = recordingFetch();
   const ac = new AbortController();
-  const drainer = createMetricValueDrainer(fetchBatch, { signal: ac.signal });
+  const drainer = createDrainer(fetchBatch, { signal: ac.signal });
   const p = drainer.read(3, [1]);
   await tick();
   ac.abort();
   await assert.rejects(p, { message: STOPPED_MESSAGE });
   assert.equal(drainer.stopped(), true);
+});
+
+// Both kinds at once: each kind has its own recording fetcher.
+function twoKinds() {
+  const match = recordingFetch();
+  const player = recordingFetch();
+  const drainer = createMetricValueDrainer({ match: match.fetchBatch, player: player.fetchBatch });
+  return { match: match.calls, player: player.calls, drainer };
+}
+
+test('player reads queued in one tick make ONE backend call per steam id', async () => {
+  const { player, drainer } = twoKinds();
+  const reads = [drainer.readPlayer('A', [1]), drainer.readPlayer('A', [2, 1]), drainer.readPlayer('B', [1])];
+  await tick();
+  // B is the newest scope, so it is issued first; A's chunk is held back until B's reads are served.
+  assert.deepEqual(player.map((c) => [c.matchID, c.metricIDs]), [['B', [1]]], 'newest scope first');
+  player[0].resolve([ok(1, [{ metricId: 1, subjectKey: 'B', value: 1 }])]);
+  await tick();
+  assert.deepEqual(
+    player.slice(1).map((c) => [c.matchID, c.metricIDs]),
+    [['A', [1, 2]]],
+    'one call for steam id A, with the union of its ids',
+  );
+  player[1].resolve(player[1].metricIDs.map((id) => ok(id)));
+  const results = await Promise.all(reads);
+  assert.deepEqual(results[1].map((r) => r.metricId), [2, 1], 'each caller gets its own ids in its order');
+  drainer.stop();
+});
+
+test('a player read preempts an older match read (newest-wins across kinds)', async () => {
+  const { match, player, drainer } = twoKinds();
+  const ids = Array.from({ length: BATCH_CHUNK * 2 + 2 }, (_, i) => i + 1); // 3 chunks
+  const m = drainer.read(3, ids);
+  await tick();
+  assert.equal(match.length, 1, 'match chunk 1 in flight');
+  const p = drainer.readPlayer('X', [5]); // the newest request
+  match[0].resolve(match[0].metricIDs.map((id) => ok(id)));
+  await tick();
+  assert.equal(player.length, 1, 'the player read is issued next');
+  assert.deepEqual(player[0].metricIDs, [5]);
+  assert.equal(match.length, 1, 'match chunk 2 is held back');
+  player[0].resolve([ok(5)]);
+  assert.deepEqual((await p).map((r) => r.metricId), [5]);
+  await tick();
+  assert.equal(match.length, 2, 'match chunk 2 resumes after the player read');
+  match[1].resolve(match[1].metricIDs.map((id) => ok(id)));
+  await tick();
+  match[2].resolve(match[2].metricIDs.map((id) => ok(id)));
+  assert.deepEqual((await m).map((r) => r.metricId), ids);
+  drainer.stop();
+});
+
+test('a match read preempts an older player read (newest-wins across kinds)', async () => {
+  const { match, player, drainer } = twoKinds();
+  const ids = Array.from({ length: BATCH_CHUNK + 2 }, (_, i) => i + 1); // 2 chunks
+  const p = drainer.readPlayer('X', ids);
+  await tick();
+  assert.equal(player.length, 1, 'player chunk 1 in flight');
+  const m = drainer.read(7, [1]); // the newest request
+  player[0].resolve(player[0].metricIDs.map((id) => ok(id)));
+  await tick();
+  assert.equal(match.length, 1, 'the match read is issued next');
+  assert.equal(match[0].matchID, 7);
+  assert.equal(player.length, 1, 'player chunk 2 is held back');
+  match[0].resolve([ok(1)]);
+  assert.deepEqual((await m).map((r) => r.metricId), [1]);
+  await tick();
+  assert.equal(player.length, 2, 'player chunk 2 resumes after the match read');
+  player[1].resolve(player[1].metricIDs.map((id) => ok(id)));
+  assert.deepEqual((await p).map((r) => r.metricId), ids);
+  drainer.stop();
+});
+
+test('settle-once holds for mixed kinds: a stop() with both kinds in flight rejects each caller exactly once', async () => {
+  const { match, player, drainer } = twoKinds();
+  const counts = new Map();
+  const track = (name, p) => {
+    counts.set(name, 0);
+    return p.then(
+      () => counts.set(name, counts.get(name) + 1),
+      () => counts.set(name, counts.get(name) + 1),
+    );
+  };
+  const a = track('match', drainer.read(3, [1]));
+  const b = track('player', drainer.readPlayer('X', [1]));
+  const c = track('player-queued', drainer.readPlayer('Y', [2]));
+  await tick();
+  assert.equal(player.length + match.length, 1, 'one scope is in flight; the others wait');
+  drainer.stop();
+  // Both in-flight batches return after stop(): neither may settle a caller again.
+  for (const call of [...match, ...player]) call.resolve(call.metricIDs.map((id) => ok(id)));
+  await Promise.all([a, b, c]);
+  await tick();
+  assert.deepEqual([...counts.values()], [1, 1, 1], 'each caller settled exactly once');
+  await assert.rejects(drainer.readPlayer('X', [1]), { message: STOPPED_MESSAGE });
+});
+
+test('a player batch that fails rejects only its own steam id; a match read in the same pass completes', async () => {
+  const drainer = createMetricValueDrainer({
+    match: (matchID, ids) => Promise.resolve(ids.map((id) => ok(id))),
+    player: (steamID, ids) => (steamID === 'bad' ? Promise.reject(new Error('player ipc down')) : playerOk(steamID, ids)),
+  });
+  const bad = drainer.readPlayer('bad', [1]);
+  const good = drainer.readPlayer('good', [2]);
+  const m = drainer.read(3, [3]);
+  await assert.rejects(bad, /player ipc down/);
+  assert.deepEqual((await good).map((r) => r.metricId), [2]);
+  assert.deepEqual((await m).map((r) => r.metricId), [3]);
+  drainer.stop();
+});
+
+test('a per-id error from a player batch rejects only the callers that asked for that id', async () => {
+  const drainer = createMetricValueDrainer({
+    match: unusedPlayer,
+    player: (steamID, ids) => Promise.resolve(ids.map((id) => (id === 2 ? failed(2, 'career compute failed') : ok(id)))),
+  });
+  const good = drainer.readPlayer('A', [1]);
+  const bad = drainer.readPlayer('A', [2]);
+  assert.deepEqual((await good).map((r) => r.metricId), [1]);
+  await assert.rejects(bad, /career compute failed/);
+  drainer.stop();
 });

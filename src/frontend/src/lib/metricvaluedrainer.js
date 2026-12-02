@@ -1,16 +1,22 @@
-// The match-view metric value read queue. One drainer per process, alive for
-// the life of the page: it blocks while nothing is queued and wakes on the
-// next enqueue, so a read after any idle gap resolves with no re-spawn. Each
-// pass takes everything queued at its start and sends backend calls grouped
-// by match; each caller resolves once all of its ids have arrived.
+// The metric value read queue, for the match view and the profile view. One
+// drainer per process, alive for the life of the page: it blocks while nothing
+// is queued and wakes on the next enqueue, so a read after any idle gap
+// resolves with no re-spawn. Each pass takes everything queued at its start
+// and sends backend calls grouped by scope; each caller resolves once all of
+// its ids have arrived.
 //
-// The newest request wins. The scope of the most recent read (latestScope:
-// "match:<id>" today) is served first, and a chunk of any other scope is held
+// A read has a kind and a subject, and its scope is the key "<kind>:<subject>":
+// "match:<matchID>" for a match read, "player:<steamID>" for a profile read.
+// Each kind has its own fetcher (fetchers.match, fetchers.player). Reads of the
+// same scope in one pass share one backend call per chunk.
+//
+// The newest request wins, across both kinds. The scope of the most recent
+// read (latestScope) is served first, and a chunk of any other scope is held
 // back while a read for latestScope is waiting. A held-back caller is
 // re-queued, never rejected, and completes in a later pass. A chunk already
 // in flight is not aborted.
 //
-// A match's ids go out in chunks of BATCH_CHUNK. The first pass is a
+// A scope's ids go out in chunks of BATCH_CHUNK. The first pass is a
 // microtask (the wake), not a synchronous call, so reads enqueued in the same
 // tick join it. No timers anywhere in this module.
 //
@@ -23,16 +29,23 @@
 
 export const STOPPED_MESSAGE = 'the metric value reader was stopped';
 
-// Ids per backend call. A match with more ids is read in chunks of this size.
+// Ids per backend call. A scope with more ids is read in chunks of this size.
 export const BATCH_CHUNK = 8;
 
 /**
- * @param {(matchID: number, metricIDs: number[]) => Promise<Array<{metricId: number, values: any[], error: string}>>} fetchBatch
- *   one backend call for one match; returns one entry per requested metric id.
- * @param {{signal?: AbortSignal}} [opts] aborting the signal is the same as stop().
- * @returns {{read: (matchID: number, metricIDs: number[]) => Promise<any[]>, stop: () => void, stopped: () => boolean}}
+ * @typedef {(subject: any, metricIDs: number[]) => Promise<Array<{metricId: number, values: any[], error: string}>>} FetchBatch
+ *   one backend call for one subject (a match id or a steam id); returns one
+ *   entry per requested metric id.
  */
-export function createMetricValueDrainer(fetchBatch, { signal } = {}) {
+
+/**
+ * @param {{match: FetchBatch, player: FetchBatch}} fetchers one fetcher per kind.
+ * @param {{signal?: AbortSignal}} [opts] aborting the signal is the same as stop().
+ * @returns {{read: (matchID: number, metricIDs: number[]) => Promise<any[]>,
+ *   readPlayer: (steamID: string, metricIDs: number[]) => Promise<any[]>,
+ *   stop: () => void, stopped: () => boolean}}
+ */
+export function createMetricValueDrainer(fetchers, { signal } = {}) {
   let queue = [];
   const inflight = new Set(); // requests in a pass, not yet settled
   let started = false;
@@ -104,10 +117,10 @@ export function createMetricValueDrainer(fetchBatch, { signal } = {}) {
     await Promise.all(groups.map(([scope, reqs]) => runGroup(scope, reqs)));
   }
 
-  // One match's reads of this pass, in chunks of BATCH_CHUNK ids. A held-back
+  // One scope's reads of this pass, in chunks of BATCH_CHUNK ids. A held-back
   // chunk re-queues the callers still waiting; they keep the ids they got.
   async function runGroup(scope, reqs) {
-    const matchID = reqs[0].matchID; // every req in a scope shares one key
+    const { kind, subject } = reqs[0]; // every req in a scope shares one key
     const need = [...new Set(reqs.flatMap((r) => r.metricIDs.filter((id) => !r.got.has(id))))];
     for (let i = 0; i < need.length && !stopped; i += BATCH_CHUNK) {
       if (preempted(scope)) {
@@ -117,7 +130,7 @@ export function createMetricValueDrainer(fetchBatch, { signal } = {}) {
       const ids = need.slice(i, i + BATCH_CHUNK);
       let entries;
       try {
-        entries = await fetchBatch(matchID, ids);
+        entries = await fetchers[kind](subject, ids);
       } catch (e) {
         for (const r of reqs) finish(r, false, e);
         return;
@@ -181,25 +194,29 @@ export function createMetricValueDrainer(fetchBatch, { signal } = {}) {
     else signal.addEventListener('abort', stop, { once: true });
   }
 
+  // One read of kind for subject. The scope is the key the newest-wins rule
+  // compares; two reads share a scope only when kind and subject both match.
+  function makeRead(kind, subject, metricIDs) {
+    const ids = [...new Set(metricIDs)];
+    return new Promise((resolve, reject) => {
+      const req = {
+        kind,
+        subject,
+        scope: `${kind}:${subject}`,
+        metricIDs: ids,
+        got: new Map(),
+        resolve,
+        reject,
+        done: false,
+      };
+      if (stopped) return finish(req, false, new Error(STOPPED_MESSAGE));
+      enqueue(req);
+    });
+  }
+
   return {
-    read(matchID, metricIDs) {
-      const ids = [...new Set(metricIDs)];
-      return new Promise((resolve, reject) => {
-        // The scope is the key the newest-wins rule compares. Only match
-        // scopes exist today; a profile scope would get its own prefix.
-        const req = {
-          matchID,
-          scope: `match:${matchID}`,
-          metricIDs: ids,
-          got: new Map(),
-          resolve,
-          reject,
-          done: false,
-        };
-        if (stopped) return finish(req, false, new Error(STOPPED_MESSAGE));
-        enqueue(req);
-      });
-    },
+    read: (matchID, metricIDs) => makeRead('match', matchID, metricIDs),
+    readPlayer: (steamID, metricIDs) => makeRead('player', steamID, metricIDs),
     stop,
     stopped: () => stopped,
   };
