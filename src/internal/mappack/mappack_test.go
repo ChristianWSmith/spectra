@@ -749,7 +749,7 @@ func TestExtractMapPacks(t *testing.T) {
 	})
 
 	out := t.TempDir()
-	maps, errs, err := ExtractMapPacks(install, out)
+	maps, _, errs, err := ExtractMapPacksAndGeometry(install, out)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -942,7 +942,7 @@ func TestExtractMapPacksLayers(t *testing.T) {
 	})
 
 	out := t.TempDir()
-	maps, errs, err := ExtractMapPacks(install, out)
+	maps, _, errs, err := ExtractMapPacksAndGeometry(install, out)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1048,7 +1048,7 @@ func TestPreserveElevation(t *testing.T) {
 `),
 	})
 	out := t.TempDir()
-	if _, errs, err := ExtractMapPacks(install, out); err != nil || len(errs) > 0 {
+	if _, _, errs, err := ExtractMapPacksAndGeometry(install, out); err != nil || len(errs) > 0 {
 		t.Fatalf("first extract: err=%v errs=%v", err, errs)
 	}
 	metaPath := filepath.Join(out, "de_dust2", "meta.json")
@@ -1080,7 +1080,7 @@ func TestPreserveElevation(t *testing.T) {
 	}
 
 	// Re-extract (idempotent refresh) → the config survives.
-	if _, errs, err := ExtractMapPacks(install, out); err != nil || len(errs) > 0 {
+	if _, _, errs, err := ExtractMapPacksAndGeometry(install, out); err != nil || len(errs) > 0 {
 		t.Fatalf("re-extract: err=%v errs=%v", err, errs)
 	}
 	raw, err = os.ReadFile(metaPath)
@@ -1164,7 +1164,7 @@ func TestExtractBundledElevation(t *testing.T) {
 	// the written data-dir meta.
 	extract := func(t *testing.T, out string, b []byte) packMeta {
 		t.Helper()
-		if _, errs, err := ExtractMapPacks(install, out, WithBundledMeta(reader(b))); err != nil || len(errs) > 0 {
+		if _, _, errs, err := ExtractMapPacksAndGeometry(install, out, WithBundledMeta(reader(b))); err != nil || len(errs) > 0 {
 			t.Fatalf("extract: err=%v errs=%v", err, errs)
 		}
 		raw, err := os.ReadFile(filepath.Join(out, "de_dust2", "meta.json"))

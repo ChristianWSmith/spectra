@@ -24,7 +24,8 @@ func TestUnknownTouchedReadsBehind(t *testing.T) {
 	m, err := s.SaveMetricWithDeps(models.MetricRow{
 		Name: "unknown_touched", Title: "unknown_touched",
 		Expr: rawCountSQL("events", "match"), Origin: "user",
-	}, nil, nil, false)
+	}, nil, false)
+
 	if err != nil {
 		t.Fatalf("SaveMetricWithDeps: %v", err)
 	}
@@ -57,7 +58,8 @@ func TestRawRunRecordsCoverTheirUnits(t *testing.T) {
 		Name: "lib_raw", Title: "lib_raw", Origin: "user",
 		Expr:    "SELECT '' AS subject_key, '' AS dim, COUNT(*) AS value FROM events WHERE 1 = 0",
 		Touched: []string{"events"},
-	}, nil, nil, false)
+	}, nil, false)
+
 	if err != nil {
 		t.Fatalf("SaveMetricWithDeps: %v", err)
 	}
@@ -98,7 +100,8 @@ func TestRawRoundScopeCoveredWhenMatchHasNoRounds(t *testing.T) {
 		Name: "round_raw", Title: "round_raw", Origin: "user",
 		Expr:    "SELECT '' AS subject_key, '' AS dim, COUNT(*) AS value FROM rounds WHERE match_id = :match_id AND number = :round",
 		Touched: []string{"rounds"},
-	}, nil, nil, false)
+	}, nil, false)
+
 	if err != nil {
 		t.Fatalf("SaveMetricWithDeps: %v", err)
 	}

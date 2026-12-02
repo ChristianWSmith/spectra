@@ -62,6 +62,19 @@ type scan struct {
 	// satisfies.
 	ifaceSat map[string][]string
 
+	// embedKeys marks package-level vars backed by a go:embed directive;
+	// embedReaders marks the non-test functions whose bodies read one.
+	embedKeys    map[string]bool
+	embedReaders map[string]bool
+	// infra holds the keys of test-only functions that exist to feed tests
+	// (see markTestInfra).
+	infra map[string]bool
+	// useFuncs lists, per non-function declaration, the test-reached
+	// functions that use it; testFileUse marks declarations a _test.go file
+	// uses. A declaration used only by infrastructure is infrastructure.
+	useFuncs    map[string][]string
+	testFileUse map[string]bool
+
 	// bound maps "Type.Method" to every exported method of a Wails service
 	// registered with application.NewService.
 	bound      map[string]*boundMethod
@@ -128,19 +141,24 @@ func loadScan(root string) (*scan, error) {
 		return nil, fmt.Errorf("%d package errors; the tree must build before the scan runs", n)
 	}
 	s := &scan{
-		root:        abs,
-		pkgs:        pkgs,
-		plainT:      map[*types.Package]bool{},
-		declared:    map[string]bool{},
-		prodSet:     map[string]bool{},
-		testSet:     map[string]bool{},
-		testCallers: map[string][]string{},
-		prodUse:     map[string]bool{},
-		reflFed:     map[string]bool{},
-		testUse:     map[string][]string{},
-		ifaceSat:    map[string][]string{},
-		bound:       map[string]*boundMethod{},
-		boundTypes:  map[string]bool{},
+		root:         abs,
+		pkgs:         pkgs,
+		plainT:       map[*types.Package]bool{},
+		declared:     map[string]bool{},
+		prodSet:      map[string]bool{},
+		testSet:      map[string]bool{},
+		testCallers:  map[string][]string{},
+		prodUse:      map[string]bool{},
+		reflFed:      map[string]bool{},
+		testUse:      map[string][]string{},
+		ifaceSat:     map[string][]string{},
+		embedKeys:    map[string]bool{},
+		embedReaders: map[string]bool{},
+		infra:        map[string]bool{},
+		useFuncs:     map[string][]string{},
+		testFileUse:  map[string]bool{},
+		bound:        map[string]*boundMethod{},
+		boundTypes:   map[string]bool{},
 	}
 	if len(pkgs) > 0 {
 		s.fset = pkgs[0].Fset
@@ -201,6 +219,9 @@ func (s *scan) collectDecls() {
 							for _, nm := range sp.Names {
 								if nm.Name != "_" {
 									s.addDecl(file, nm.Pos(), nm.Name, nm.Name, strings.ToLower(x.Tok.String()))
+									if hasEmbedDirective(sp.Doc) || hasEmbedDirective(x.Doc) {
+										s.embedKeys[keyOf(file, s.fset.Position(nm.Pos()).Line, nm.Name)] = true
+									}
 								}
 							}
 						}
@@ -237,6 +258,19 @@ func isGenerated(f *ast.File) bool {
 			if strings.Contains(c.Text, "Code generated") && strings.Contains(c.Text, "DO NOT EDIT") {
 				return true
 			}
+		}
+	}
+	return false
+}
+
+// hasEmbedDirective reports whether a doc comment carries a go:embed directive.
+func hasEmbedDirective(cg *ast.CommentGroup) bool {
+	if cg == nil {
+		return false
+	}
+	for _, c := range cg.List {
+		if strings.HasPrefix(c.Text, "//go:embed") {
+			return true
 		}
 	}
 	return false

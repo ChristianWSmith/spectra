@@ -3,6 +3,7 @@ package metrics
 import (
 	"database/sql"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/ChristianWSmith/spectra/internal/store"
@@ -207,4 +208,43 @@ func TestProfileStyleMetricsKnownAnswers(t *testing.T) {
 func TestProfileUtilityMetricsKnownAnswers(t *testing.T) {
 	st, _ := seedUtilityTwoMatches(t)
 	checkCellsKnown(t, st, utilityKnown, cellFamilyScopes(utilSubject))
+}
+
+// cloneUtilityMatch copies match 1's rows of each table into match 2 (the
+// match_id column is rewritten to 2; every other column is copied as is).
+func cloneUtilityMatch(t *testing.T, db *sql.DB, tables []string) {
+	t.Helper()
+	for _, tb := range tables {
+		info, err := db.Query(`PRAGMA table_info(` + tb + `)`)
+		if err != nil {
+			t.Fatalf("table_info %s: %v", tb, err)
+		}
+		var cols []string
+		for info.Next() {
+			var cid, notnull, pk int
+			var name, typ string
+			var dflt any
+			if err := info.Scan(&cid, &name, &typ, &notnull, &dflt, &pk); err != nil {
+				t.Fatalf("scan table_info %s: %v", tb, err)
+			}
+			cols = append(cols, name)
+		}
+		_ = info.Close()
+		var names, sel []string
+		for _, c := range cols {
+			if c == "id" {
+				continue // an autoincrement key: the copy takes new ids
+			}
+			names = append(names, c)
+			if c == "match_id" {
+				sel = append(sel, "2")
+			} else {
+				sel = append(sel, c)
+			}
+		}
+		q := `INSERT INTO ` + tb + ` (` + strings.Join(names, ", ") + `) SELECT ` + strings.Join(sel, ", ") + ` FROM ` + tb + ` WHERE match_id = 1`
+		if _, err := db.Exec(q); err != nil {
+			t.Fatalf("clone %s: %v", tb, err)
+		}
+	}
 }

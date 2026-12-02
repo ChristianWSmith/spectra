@@ -76,9 +76,7 @@ func TestBotsExcludedFromRosterReads(t *testing.T) {
 	})
 
 	t.Run("career rollup and list", func(t *testing.T) {
-		if err := s.RebuildCareer(); err != nil {
-			t.Fatalf("RebuildCareer: %v", err)
-		}
+		rebuildAllCareers(t, s)
 		if c, err := s.GetCareer(botSteamID); !errors.Is(err, ErrNotFound) {
 			t.Errorf("GetCareer(bot) = %+v, %v; want ErrNotFound", c, err)
 		}
@@ -205,9 +203,7 @@ func TestCareerRebuildDropsBotRowsFromExistingData(t *testing.T) {
 	if list, err := s.ListPlayers(""); err != nil || hasCareerSteam(list, botSteamID) {
 		t.Fatalf("ListPlayers before rebuild = %+v (err %v), want the stale bot row already hidden", list, err)
 	}
-	if err := s.RebuildCareer(); err != nil {
-		t.Fatalf("RebuildCareer: %v", err)
-	}
+	rebuildAllCareers(t, s)
 	if _, err := s.GetCareer(botSteamID); !errors.Is(err, ErrNotFound) {
 		t.Errorf("GetCareer(bot) after rebuild err = %v, want ErrNotFound", err)
 	}

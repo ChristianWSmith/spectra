@@ -38,16 +38,13 @@ func TestPlayerColorsRideTheSlotTable(t *testing.T) {
 			t.Errorf("slot %d (steamId %d) color = %d, want %d", i, id, meta.PlayerColors[i], want[id])
 		}
 	}
-	if c, ok := meta.ColorAt(0); !ok || c != 3 {
-		t.Errorf("ColorAt(0) = (%d, %v), want (3, true)", c, ok)
-	}
 	// Re-opened from disk (meta.json round trip).
 	r, err := Open(dir)
 	if err != nil {
 		t.Fatalf("Open: %v", err)
 	}
-	if c, ok := r.Meta().ColorAt(1); !ok || c != 0 {
-		t.Errorf("reopened ColorAt(1) = (%d, %v), want (0, true)", c, ok)
+	if pc := r.Meta().PlayerColors; len(pc) != 2 || pc[1] != 0 {
+		t.Errorf("reopened PlayerColors = %v, want slot 1 colour 0 of 2 slots", pc)
 	}
 }
 
@@ -72,9 +69,6 @@ func TestPlayerColorsFailSoft(t *testing.T) {
 	}
 	if meta.PlayerColors != nil {
 		t.Errorf("PlayerColors = %v, want nil (no key in meta.json)", meta.PlayerColors)
-	}
-	if c, ok := meta.ColorAt(0); ok {
-		t.Errorf("ColorAt(0) = (%d, true), want ok=false for a sidecar without the field", c)
 	}
 
 	// Roster that never reported B: B's slot records -1, not 0/blue.
@@ -113,11 +107,5 @@ func TestPlayerColorsAbsentFromMetaJSON(t *testing.T) {
 	}
 	if m.PlayerColors != nil {
 		t.Errorf("PlayerColors = %v, want nil", m.PlayerColors)
-	}
-	if _, ok := m.ColorAt(0); ok {
-		t.Error("ColorAt(0) must report ok=false for a sidecar without the field")
-	}
-	if _, ok := m.ColorAt(-1); ok {
-		t.Error("ColorAt(-1) must report ok=false")
 	}
 }

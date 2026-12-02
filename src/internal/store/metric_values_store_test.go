@@ -21,7 +21,8 @@ func seedValueMetric(t *testing.T, s *Store, name, scope string) models.MetricRo
 	m, err := s.SaveMetricWithDeps(models.MetricRow{
 		Name: name, Title: name, Expr: rawCountSQL("events", scope),
 		Origin: "user",
-	}, nil, nil, false)
+	}, nil, false)
+
 	if err != nil {
 		t.Fatalf("SaveMetricWithDeps(%s): %v", name, err)
 	}
@@ -148,7 +149,7 @@ func TestMetricCoverageBehindPredicate(t *testing.T) {
 	if _, err := s.SaveMetricWithDeps(models.MetricRow{
 		ID: m.ID, Name: m.Name, Title: m.Title, Expr: rawCountSQL("events", "match"),
 		Origin: "user",
-	}, nil, nil, true); err != nil {
+	}, nil, true); err != nil {
 		t.Fatalf("semantic save: %v", err)
 	}
 	if c := coverageOf(t, s, m.ID, live+1); !c.Behind || c.FreshRows != 0 {
@@ -270,7 +271,7 @@ func TestBumpMetricAndDependentsCascade(t *testing.T) {
 		if _, err := s.SaveMetricWithDeps(models.MetricRow{
 			ID: e.m.ID, Name: e.m.Name, Title: e.m.Title, Expr: e.m.Expr,
 			Origin: "user",
-		}, e.edges, nil, false); err != nil {
+		}, e.edges, false); err != nil {
 			t.Fatalf("wire edges for %s: %v", e.m.Name, err)
 		}
 	}
@@ -309,13 +310,13 @@ func TestBumpMetricAndDependentsCascade(t *testing.T) {
 	if _, err := s.SaveMetricWithDeps(models.MetricRow{
 		ID: up.ID, Name: up.Name, Title: up.Title, Expr: up.Expr,
 		Origin: "user",
-	}, []string{"bump_other"}, nil, false); err != nil {
+	}, []string{"bump_other"}, false); err != nil {
 		t.Fatalf("wire cycle edge: %v", err)
 	}
 	if _, err := s.SaveMetricWithDeps(models.MetricRow{
 		ID: other.ID, Name: other.Name, Title: other.Title, Expr: other.Expr,
 		Origin: "user",
-	}, []string{"bump_up"}, nil, false); err != nil {
+	}, []string{"bump_up"}, false); err != nil {
 		t.Fatalf("wire cycle edge 2: %v", err)
 	}
 	tx2, err := s.db.Begin()

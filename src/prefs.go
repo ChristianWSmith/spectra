@@ -25,13 +25,6 @@ const (
 	// nothing to persist but the folder.
 	prefsMapPackCS2PathKey = "mappack_cs2_path"
 
-	// prefsFontSizeKey is the app font-size setting: "small" | "medium" |
-	// "large". "medium" is the default (unset/corrupt values fall back to
-	// it in the frontend); "small" is today's hardcoded size. The frontend
-	// reads/writes it directly through the kvstore service — Go never
-	// consumes it.
-	prefsFontSizeKey = "font_size"
-
 	// The knife/warmup display pref (show knife + warmup rounds in the
 	// round lists) is RETIRED: the extractor discards knife/warmup
 	// rounds at ingest, so every stored round is a counted round and

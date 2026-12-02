@@ -132,7 +132,8 @@ func lazyUserCopy(t *testing.T, st *store.Store, builtin, name string) int64 {
 	}
 	m, err := st.SaveMetricWithDeps(models.MetricRow{
 		Name: name, Title: name, Expr: src.Expr, Origin: "user", Touched: g.Touched,
-	}, nil, nil, false)
+	}, nil, false)
+
 	if err != nil {
 		t.Fatalf("SaveMetricWithDeps(%s): %v", name, err)
 	}
@@ -156,7 +157,7 @@ func TestLazyReadRecomputesBehind(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetMetric: %v", err)
 	}
-	if _, err := st.SaveMetricWithDeps(row, nil, nil, true); err != nil {
+	if _, err := st.SaveMetricWithDeps(row, nil, true); err != nil {
 		t.Fatalf("SaveMetricWithDeps (semantic bump): %v", err)
 	}
 	bumped, err := st.GetMetric(id)
@@ -316,7 +317,8 @@ func TestLazyReadErrorNamesMetric(t *testing.T) {
 		Expr:    "SELECT '' AS subject_key, '' AS dim, 1 AS not_value FROM matches WHERE id = :match_id",
 		Origin:  "user",
 		Touched: []string{"matches"},
-	}, nil, nil, false)
+	}, nil, false)
+
 	if err != nil {
 		t.Fatalf("SaveMetricWithDeps: %v", err)
 	}

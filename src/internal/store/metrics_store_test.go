@@ -653,7 +653,8 @@ func TestMetricCRUD(t *testing.T) {
 	created, err := s.SaveMetricWithDeps(models.MetricRow{
 		Name: "my_rate", Title: "My rate", ShortName: "MR", Expr: "SELECT '' AS subject_key, '' AS dim, COUNT(*) AS value FROM events",
 		Format: "int", Doc: "d", Origin: "user",
-	}, nil, nil, false)
+	}, nil, false)
+
 	if err != nil {
 		t.Fatalf("SaveMetricWithDeps: %v", err)
 	}
@@ -672,10 +673,10 @@ func TestMetricCRUD(t *testing.T) {
 
 	// Uniqueness across ALL origins: colliding with a builtin is rejected
 	// with the friendly message (SaveMetric's builtin-collision rule).
-	if _, err := s.SaveMetricWithDeps(models.MetricRow{Name: "match_trade_rate", Expr: "SELECT '' AS subject_key, '' AS dim, COUNT(*) AS value FROM rounds WHERE match_id = :match_id", Origin: "user"}, nil, nil, false); err == nil || !strings.Contains(err.Error(), "already exists") {
+	if _, err := s.SaveMetricWithDeps(models.MetricRow{Name: "match_trade_rate", Expr: "SELECT '' AS subject_key, '' AS dim, COUNT(*) AS value FROM rounds WHERE match_id = :match_id", Origin: "user"}, nil, false); err == nil || !strings.Contains(err.Error(), "already exists") {
 		t.Errorf("builtin-name collision err = %v, want friendly uniqueness error", err)
 	}
-	if _, err := s.SaveMetricWithDeps(models.MetricRow{Name: "my_rate", Expr: "SELECT '' AS subject_key, '' AS dim, COUNT(*) AS value FROM events WHERE match_id = :match_id", Origin: "user"}, nil, nil, false); err == nil || !strings.Contains(err.Error(), "already exists") {
+	if _, err := s.SaveMetricWithDeps(models.MetricRow{Name: "my_rate", Expr: "SELECT '' AS subject_key, '' AS dim, COUNT(*) AS value FROM events WHERE match_id = :match_id", Origin: "user"}, nil, false); err == nil || !strings.Contains(err.Error(), "already exists") {
 		t.Errorf("duplicate-name err = %v, want friendly uniqueness error", err)
 	}
 
@@ -703,7 +704,8 @@ func TestMetricCRUD(t *testing.T) {
 	updated, err := s.SaveMetricWithDeps(models.MetricRow{
 		ID: created.ID, Name: "my_rate", Title: "Renamed", ShortName: "MR2", Expr: "SELECT '' AS subject_key, '' AS dim, COUNT(*) AS value FROM rounds WHERE match_id = :match_id",
 		Origin: "user",
-	}, nil, nil, false)
+	}, nil, false)
+
 	if err != nil {
 		t.Fatalf("SaveMetricWithDeps: %v", err)
 	}
@@ -725,7 +727,7 @@ func TestMetricCRUD(t *testing.T) {
 			break
 		}
 	}
-	if _, err := s.SaveMetricWithDeps(models.MetricRow{ID: builtinID, Name: "x", Expr: "SELECT '' AS subject_key, '' AS dim, COUNT(*) AS value FROM events WHERE match_id = :match_id"}, nil, nil, false); err == nil || !strings.Contains(err.Error(), "cannot be modified") {
+	if _, err := s.SaveMetricWithDeps(models.MetricRow{ID: builtinID, Name: "x", Expr: "SELECT '' AS subject_key, '' AS dim, COUNT(*) AS value FROM events WHERE match_id = :match_id"}, nil, false); err == nil || !strings.Contains(err.Error(), "cannot be modified") {
 		t.Errorf("builtin update err = %v, want immutability error", err)
 	}
 	if err := s.DeleteMetric(builtinID); err == nil || !strings.Contains(err.Error(), "can't be deleted") {
@@ -752,7 +754,7 @@ func TestMetricCRUD(t *testing.T) {
 	if pluginMetric.Version != 1 {
 		t.Errorf("plugin metric version = %d, want 1 (the INSERT omits the column — DEFAULT 1)", pluginMetric.Version)
 	}
-	if _, err := s.SaveMetricWithDeps(models.MetricRow{ID: pluginMetric.ID, Name: "hijack", Expr: "SELECT '' AS subject_key, '' AS dim, COUNT(*) AS value FROM events WHERE match_id = :match_id"}, nil, nil, false); err == nil || !strings.Contains(err.Error(), "cannot be modified") {
+	if _, err := s.SaveMetricWithDeps(models.MetricRow{ID: pluginMetric.ID, Name: "hijack", Expr: "SELECT '' AS subject_key, '' AS dim, COUNT(*) AS value FROM events WHERE match_id = :match_id"}, nil, false); err == nil || !strings.Contains(err.Error(), "cannot be modified") {
 		t.Errorf("plugin update err = %v, want immutability error", err)
 	}
 	// Plugin rows ARE deletable via the generic path (host re-seeds on enable).
@@ -795,7 +797,8 @@ func seedUserMetric(t *testing.T, s *Store, name, title string) int64 {
 	}
 	m, err := s.SaveMetricWithDeps(models.MetricRow{
 		Name: name, Title: title, Expr: "SELECT '' AS subject_key, '' AS dim, COUNT(*) AS value FROM events WHERE match_id = :match_id", Origin: "user",
-	}, nil, nil, false)
+	}, nil, false)
+
 	if err != nil {
 		t.Fatalf("SaveMetricWithDeps(%s): %v", name, err)
 	}
@@ -1330,7 +1333,8 @@ func seedTypedMetric(t *testing.T, s *Store, name, format string) int64 {
 	m, err := s.SaveMetricWithDeps(models.MetricRow{
 		Name: name, Title: name, Expr: "SELECT '' AS subject_key, '' AS dim, COUNT(*) AS value FROM events WHERE match_id = :match_id", Origin: "user",
 		Format: format,
-	}, nil, nil, false)
+	}, nil, false)
+
 	if err != nil {
 		t.Fatalf("SaveMetricWithDeps(%s): %v", name, err)
 	}

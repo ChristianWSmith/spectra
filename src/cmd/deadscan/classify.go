@@ -6,6 +6,7 @@ import (
 	"go/types"
 	"sort"
 
+	"golang.org/x/tools/go/callgraph"
 	"golang.org/x/tools/go/ssa"
 	"golang.org/x/tools/go/ssa/ssautil"
 )
@@ -28,7 +29,14 @@ func (s *scan) collectUses() {
 			for _, d := range f.Decls {
 				container := ""
 				if fd, ok := d.(*ast.FuncDecl); ok {
-					container = keyOf(file, s.fset.Position(fd.Name.Pos()).Line, fd.Name.Name)
+					// A package init runs in every production process (collectRoots
+					// makes it a production root), but it has no types.Object, so
+					// fnKey never puts it in prodSet. A use inside it is production
+					// use, the same as a package-level initializer.
+					isInit := fd.Recv == nil && fd.Name.Name == "init" && !testFile
+					if !isInit {
+						container = keyOf(file, s.fset.Position(fd.Name.Pos()).Line, fd.Name.Name)
+					}
 				}
 				ast.Inspect(d, func(n ast.Node) bool {
 					id, ok := n.(*ast.Ident)
@@ -51,10 +59,21 @@ func (s *scan) collectUses() {
 						return true
 					}
 					if testFile {
+						s.testFileUse[k] = true
 						line := s.fset.Position(id.Pos()).Line
 						s.testUse[k] = appendUnique(s.testUse[k], fmt.Sprintf("%s:%d  used in %s", file, line, containerName(container)))
 					} else if container == "" || s.prodSet[container] {
 						s.prodUse[k] = true
+					} else if s.testSet[container] {
+						// A use inside a function that only tests reach is a test use:
+						// the declaration is kept for tests and nothing in production
+						// can reach it.
+						line := s.fset.Position(id.Pos()).Line
+						s.testUse[k] = appendUnique(s.testUse[k], fmt.Sprintf("%s:%d  used in %s (reached only from tests)", file, line, container))
+						s.useFuncs[k] = appendUnique(s.useFuncs[k], container)
+					}
+					if s.embedKeys[k] && !testFile && container != "" {
+						s.embedReaders[container] = true
 					}
 					return true
 				})
@@ -68,6 +87,170 @@ func containerName(k string) string {
 		return "package-level declaration"
 	}
 	return k
+}
+
+// markTestInfra finds the test-only functions that exist to feed tests real
+// data, and classifies them as test infrastructure rather than test-only dead
+// code. Two sources seed the set, both by structure rather than by name:
+//
+//   - a function whose body reads a go:embed-backed var (an embedded fixture
+//     loaded for tests, such as a seed database);
+//   - a function of a package that no production package imports (a helper
+//     package that exists only for tests);
+//   - a byte-codec driver: a test-only function that takes a []byte and calls
+//     directly a production function that also takes a []byte, in a package
+//     where production code also returns a []byte (the encoder side of the
+//     same format). Such a driver decodes what production wrote, for an
+//     oracle; see codecDriver.
+//
+// The set then covers every function the test call graph reaches from a seed.
+// A seed that is itself production-reached is never infrastructure: the
+// production reach wins in classify.
+func (s *scan) markTestInfra() {
+	testOnlyPkg := map[string]bool{}
+	imported := map[string]bool{}
+	for _, p := range s.plain {
+		for path := range p.Imports {
+			imported[path] = true
+		}
+	}
+	for _, p := range s.plain {
+		if p.Name != "main" && !imported[p.PkgPath] {
+			testOnlyPkg[p.PkgPath] = true
+		}
+	}
+	if s.testRes == nil {
+		return
+	}
+	byteWriterPkgs := s.productionByteWriterPkgs()
+	var seeds []*ssa.Function
+	for fn := range s.testRes.CallGraph.Nodes {
+		k, ok := s.fnKey(fn)
+		if !ok {
+			continue
+		}
+		if s.prodSet[k] {
+			continue
+		}
+		if s.embedReaders[k] || (fn.Pkg != nil && testOnlyPkg[fn.Pkg.Pkg.Path()]) || s.codecDriver(fn, byteWriterPkgs) {
+			seeds = append(seeds, fn)
+		}
+	}
+	for fn := range staticReach(s.testRes.CallGraph, seeds) {
+		if k, ok := s.fnKey(fn); ok {
+			s.infra[k] = true
+		}
+	}
+}
+
+var byteSliceType = types.NewSlice(types.Typ[types.Byte])
+
+// hasByteSlice reports whether a parameter or result tuple holds a []byte.
+func hasByteSlice(t *types.Tuple) bool {
+	for i := 0; i < t.Len(); i++ {
+		if types.Identical(t.At(i).Type(), byteSliceType) {
+			return true
+		}
+	}
+	return false
+}
+
+// productionByteWriterPkgs returns, by import path (plain and test-variant
+// copies of a package differ as types.Package values), the packages in which
+// production code returns a []byte: the encoder side of a byte format.
+func (s *scan) productionByteWriterPkgs() map[string]bool {
+	out := map[string]bool{}
+	if s.prodRes == nil {
+		return out
+	}
+	for fn := range s.prodRes.CallGraph.Nodes {
+		if fn.Pkg == nil || fn.Signature == nil {
+			continue
+		}
+		if k, ok := s.fnKey(fn); ok && s.prodSet[k] && hasByteSlice(fn.Signature.Results()) {
+			out[fn.Pkg.Pkg.Path()] = true
+		}
+	}
+	return out
+}
+
+// codecDriver reports whether fn is a test-only byte-codec driver: it is not
+// production-reached, takes a []byte, and calls directly a production-reached
+// function that also takes a []byte, in a package whose production code also
+// produces a []byte (the inverse side of the same format). A whole-stream
+// walker over a record decoder is the case: production's encoder writes the
+// records the driver decodes, so the driver exists to check the format.
+func (s *scan) codecDriver(fn *ssa.Function, byteWriterPkgs map[string]bool) bool {
+	if fn.Signature == nil || !hasByteSlice(fn.Signature.Params()) {
+		return false
+	}
+	if k, ok := s.fnKey(fn); !ok || s.prodSet[k] {
+		return false
+	}
+	n := s.testRes.CallGraph.Nodes[fn]
+	if n == nil {
+		return false
+	}
+	for _, e := range n.Out {
+		if e.Site == nil {
+			continue
+		}
+		callee := e.Site.Common().StaticCallee()
+		if callee == nil || callee.Pkg == nil || callee.Signature == nil {
+			continue
+		}
+		if !byteWriterPkgs[callee.Pkg.Pkg.Path()] || !hasByteSlice(callee.Signature.Params()) {
+			continue
+		}
+		if k, ok := s.fnKey(callee); ok && s.prodSet[k] {
+			return true
+		}
+	}
+	return false
+}
+
+// isTestInfraDecl reports whether a non-function declaration exists only to
+// feed tests: an embed-backed var, or a declaration that no test file uses
+// directly and that only test infrastructure uses.
+func (s *scan) isTestInfraDecl(k string) bool {
+	if s.embedKeys[k] {
+		return true
+	}
+	if s.testFileUse[k] || len(s.useFuncs[k]) == 0 {
+		return false
+	}
+	for _, fk := range s.useFuncs[k] {
+		if !s.infra[fk] {
+			return false
+		}
+	}
+	return true
+}
+
+// staticReach is reach over direct calls only: RTA's dynamic-dispatch edges
+// are candidates, and a fixture loader must not pull in everything a candidate
+// might call.
+func staticReach(g *callgraph.Graph, roots []*ssa.Function) map[*ssa.Function]bool {
+	seen := map[*ssa.Function]bool{}
+	stack := append([]*ssa.Function(nil), roots...)
+	for len(stack) > 0 {
+		f := stack[len(stack)-1]
+		stack = stack[:len(stack)-1]
+		if seen[f] {
+			continue
+		}
+		seen[f] = true
+		stack = append(stack, f.AnonFuncs...)
+		if n := g.Nodes[f]; n != nil {
+			for _, e := range n.Out {
+				if e.Site == nil || e.Site.Common().StaticCallee() == nil {
+					continue
+				}
+				stack = append(stack, e.Callee.Func)
+			}
+		}
+	}
+	return seen
 }
 
 // collectIfaces returns the non-empty interfaces that production code uses. Two
@@ -171,8 +354,8 @@ type finding struct {
 
 // buckets are the report categories for module declarations.
 type buckets struct {
-	unreached, testOnly, ifaceKept []finding
-	live                           int
+	unreached, testOnly, ifaceKept, infra []finding
+	live                                  int
 }
 
 // classify assigns each production declaration to exactly one category:
@@ -193,6 +376,9 @@ func (s *scan) classify() buckets {
 			case s.prodSet[d.key]:
 				b.live++
 				continue
+			case s.testSet[d.key] && s.infra[d.key]:
+				f.callers = s.testCallers[d.key]
+				b.infra = append(b.infra, f)
 			case s.testSet[d.key]:
 				f.callers = s.testCallers[d.key]
 				b.testOnly = append(b.testOnly, f)
@@ -204,6 +390,9 @@ func (s *scan) classify() buckets {
 		switch {
 		case s.prodUse[d.key]:
 			b.live++
+		case len(s.testUse[d.key]) > 0 && s.isTestInfraDecl(d.key):
+			f.callers = s.testUse[d.key]
+			b.infra = append(b.infra, f)
 		case len(s.testUse[d.key]) > 0:
 			f.callers = s.testUse[d.key]
 			b.testOnly = append(b.testOnly, f)

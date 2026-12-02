@@ -904,7 +904,17 @@ func (s *Store) DeleteSavedFilter(id int64) error {
 
 // ---- career rollup ----
 
-// RebuildCareer recomputes the whole player_career table — raw counts
+// RebuildCareerFor rebuilds the career rollup for a change that touched only
+// the given players (their matches were analyzed or deleted). The career
+// values of every other player stay fresh; a player whose career row
+// disappears in the rebuild is invalidated too. Within those players, only the
+// career values of metrics whose touched set holds a match-data table are
+// cleared (invalidateCareerValues).
+func (s *Store) RebuildCareerFor(steamIDs []string) error {
+	return s.rebuildCareer(steamIDs)
+}
+
+// rebuildCareer recomputes the whole player_career table — raw counts
 // only: identity, name, match and win counts, all from player_stats ⋈
 // matches. Full rebuild in one transaction — at the practice scale (100
 // matches) this is well under the 5 s budget and is the only writer of
@@ -929,26 +939,11 @@ func (s *Store) DeleteSavedFilter(id int64) error {
 //   - name: the correlated subquery takes the player's LATEST name
 //     (latest match by extracted_at, then id), so a rename lands on the
 //     newest import — the name ListPlayers shows for the same id.
-func (s *Store) RebuildCareer() error {
-	return s.rebuildCareer(nil, true)
-}
-
-// RebuildCareerFor rebuilds the career rollup for a change that touched only
-// the given players (their matches were analyzed or deleted). The career
-// values of every other player stay fresh; a player whose career row
-// disappears in the rebuild is invalidated too. Within those players, only the
-// career values of metrics whose touched set holds a match-data table are
-// cleared (invalidateCareerValues).
-func (s *Store) RebuildCareerFor(steamIDs []string) error {
-	return s.rebuildCareer(steamIDs, false)
-}
-
-// rebuildCareer regenerates player_career. whole clears every career-grain
-// metric value (the rollup's full input changed); otherwise only the changed
-// players' values are cleared (invalidateCareerValues). Both in one
-// transaction with the rollup, so no crash leaves fresh-looking values built
-// on the pre-rebuild rollup.
-func (s *Store) rebuildCareer(steamIDs []string, whole bool) error {
+//
+// Only the changed players' career values are cleared (invalidateCareerValues),
+// in the same transaction as the rollup, so no crash leaves fresh-looking
+// values built on the pre-rebuild rollup.
+func (s *Store) rebuildCareer(steamIDs []string) error {
 	tx, err := s.db.Begin()
 	if err != nil {
 		return fmt.Errorf("couldn't rebuild the career: %w", err)
@@ -998,24 +993,20 @@ func (s *Store) rebuildCareer(steamIDs []string, whole bool) error {
 	// fresh-looking career values built from pre-rebuild data. The sweep
 	// re-derives them: absent → behind. No metric version moves here.
 	scope := steamIDs
-	if whole {
-		scope = nil
-	} else {
-		newIDs, err := careerSteamIDs(tx)
-		if err != nil {
-			return err
-		}
-		have := map[string]bool{}
-		for _, id := range newIDs {
-			have[id] = true
-		}
-		for _, id := range oldIDs {
-			if !have[id] {
-				scope = append(scope, id) // its career row is gone
-			}
+	newIDs, err := careerSteamIDs(tx)
+	if err != nil {
+		return err
+	}
+	have := map[string]bool{}
+	for _, id := range newIDs {
+		have[id] = true
+	}
+	for _, id := range oldIDs {
+		if !have[id] {
+			scope = append(scope, id) // its career row is gone
 		}
 	}
-	if err := invalidateCareerValues(tx, scope, whole); err != nil {
+	if err := invalidateCareerValues(tx, scope); err != nil {
 		return err
 	}
 	if err := tx.Commit(); err != nil {
@@ -1043,8 +1034,7 @@ func careerSteamIDs(tx *sql.Tx) ([]string, error) {
 }
 
 // invalidateCareerValues clears the career-grain (match_id = 0) values and run
-// records a rollup change reaches. whole clears every such value. Otherwise
-// only metrics whose touched set holds a match-data table (matchDataTables: the
+// records a rollup change reaches. Only metrics whose touched set holds a match-data table (matchDataTables: the
 // tables a match write or delete changes) are reached. A metric bound to
 // steam_id loses only the rows and runs of the changed players (its units are
 // per player, so the others stay fresh), and any other career metric (a
@@ -1052,16 +1042,7 @@ func careerSteamIDs(tx *sql.Tx) ([]string, error) {
 // bucket. A metric that reads none of those tables (a matches-only metric)
 // stays fresh. A metric with an unknown touched set (”) is reached
 // conservatively.
-func invalidateCareerValues(tx *sql.Tx, steamIDs []string, whole bool) error {
-	if whole {
-		if _, err := tx.Exec(`DELETE FROM metric_values WHERE match_id = 0`); err != nil {
-			return fmt.Errorf("couldn't rebuild the career: %w", err)
-		}
-		if _, err := tx.Exec(`DELETE FROM metric_runs WHERE match_id = 0`); err != nil {
-			return fmt.Errorf("couldn't rebuild the career: %w", err)
-		}
-		return nil
-	}
+func invalidateCareerValues(tx *sql.Tx, steamIDs []string) error {
 	rows, err := tx.Query(`SELECT id, run_expr, touched FROM metrics WHERE id IN (
 		SELECT metric_id FROM metric_values WHERE match_id = 0
 		UNION SELECT metric_id FROM metric_runs WHERE match_id = 0)`)

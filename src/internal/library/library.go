@@ -889,7 +889,7 @@ func (im *Importer) process(item queueItem, ctx context.Context, cancel context.
 		}
 		// With copy_on_import off: no copyDemo call ran above, no .info
 		// companion is copied either — chat was already decrypted at
-		// import (voice_presence.key_found, the key read off the SOURCE's
+		// import (the key read off the SOURCE's
 		// companion in netKeyFromInfoFile), and any later reprocess reads
 		// the companion beside the stored path (infoCompanionCandidates).
 		// Row content is identical either way: path = source, sha, size.
@@ -1052,7 +1052,7 @@ func (im *Importer) process(item queueItem, ctx context.Context, cancel context.
 	// Chat decryption key: a <demo>.info companion next to the
 	// demo supplies the GC key for svc_EncryptedData. Discovery/extraction
 	// failures never fail the import — the demo simply imports without
-	// decryption (KeyFound=false on the voice_presence row).
+	// decryption.
 	netKey := netKeyFromInfoFile(item.path)
 
 	em, err := im.parse(ctx, reader, extract.ParseOptions{
@@ -1138,8 +1138,8 @@ func (im *Importer) process(item queueItem, ctx context.Context, cancel context.
 	// ordering: ready implies voice/*.idx exists (strictly better than the
 	// old insert-after-save, which could leave ready with zero voice). The
 	// rows are serialized to the per-player .idx files right here. It closes
-	// before the sidecar's meta.json so the voice presence counts can be
-	// written into that header.
+	// before the sidecar's meta.json so the voice counts can be written
+	// into that header.
 	voiceMeta, _, cerr := vw.Close()
 	if cerr != nil {
 		cleanupPartial()
@@ -1147,7 +1147,7 @@ func (im *Importer) process(item queueItem, ctx context.Context, cancel context.
 		return
 	}
 	// Match facts the voice and replay readers take from the sidecar alone:
-	// the timeline length, the roster names and the voice presence header.
+	// the timeline length, the roster names and the voice counts.
 	names := make(map[string]string, len(em.Players))
 	for _, p := range em.Players {
 		names[p.SteamID] = p.Name
@@ -1218,23 +1218,6 @@ func (im *Importer) process(item queueItem, ctx context.Context, cancel context.
 	// saved match, not to this job (the deferred delete-on-fail above
 	// stops applying — including to the store/analyze failures below).
 	matchSaved = true
-
-	// Voice presence header: the chunk index is already on disk (vw.Close
-	// above, before the save), so this writes one row of provenance counts.
-	// SaveExtracted just cleared any stale row through childTables, so the
-	// delete-then-insert shape would delete nothing — a single INSERT is
-	// the whole write.
-	if err := im.st.SaveVoicePresence(matchID, models.VoicePresenceRow{
-		ChunkCount:    voiceMeta.Chunks,
-		PlayerCount:   voiceMeta.Players,
-		CasterCount:   voiceMeta.Casters,
-		KeyFound:      netKey != nil,
-		OutSampleRate: models.VoiceOutSampleRate,
-	}); err != nil {
-		cleanupPartial()
-		im.failJob(jobID, matchID, models.StageStore, err.Error(), false)
-		return
-	}
 
 	// M3 analytics pass: classification/KAST/clutch/kill tag/
 	// utility rows + career rebuild over the stored events. Failure
@@ -1447,7 +1430,7 @@ func findInfoFile(path string) string {
 // netKeyFromInfoFile discovers and extracts the chat decryption key from a
 // <demo>.info companion. Missing/unreadable/unparseable
 // companions never fail the import — they log and return nil (the demo
-// imports without decryption; presence.key_found records the miss).
+// imports without decryption).
 func netKeyFromInfoFile(path string) []byte {
 	infoPath := findInfoFile(path)
 	if infoPath == "" {

@@ -21,6 +21,10 @@
 //     referenced from production code). Not listed.
 //   - interface-satisfied: a method that satisfies an interface used as a type
 //     in production code (types.Implements). Kept even with no direct caller.
+//   - test infrastructure: test-only code that exists to feed tests real data:
+//     a function that reads a go:embed-backed var (an embedded fixture), or a
+//     function of a package that no production package imports, and the
+//     test-only declarations that only such code uses. Listed, not failing.
 //   - test-only: not reached from production, reached from tests. Listed with
 //     every test call site. A reviewer decides; it is not dead by default.
 //   - unreachable: reached from neither root set.
@@ -57,6 +61,7 @@ func main() {
 	s.collectServices()
 	s.buildGraphs()
 	s.collectUses()
+	s.markTestInfra()
 	s.markIfaceSatisfied()
 	s.markProdLiterals()
 	b := s.classify()
@@ -85,8 +90,8 @@ func failingCategories(b buckets, unfed []string, deadBound []string) int {
 // report prints the report and returns the number of findings in failing
 // categories.
 func (s *scan) report(b buckets, fe []feSite) int {
-	fmt.Printf("== Go summary: %d declarations; live %d; interface-satisfied %d; test-only %d; unreachable %d\n",
-		len(s.decls), b.live, len(b.ifaceKept), len(b.testOnly), len(b.unreached))
+	fmt.Printf("== Go summary: %d declarations; live %d; interface-satisfied %d; test infrastructure %d; test-only %d; unreachable %d\n",
+		len(s.decls), b.live, len(b.ifaceKept), len(b.infra), len(b.testOnly), len(b.unreached))
 
 	fmt.Printf("\n== Go 1. unreachable: no production or test path (%d)\n", len(b.unreached))
 	for _, f := range b.unreached {
@@ -104,6 +109,13 @@ func (s *scan) report(b buckets, fe []feSite) int {
 		}
 	}
 
+	fmt.Printf("\n== Go 1. test infrastructure: test-only code that feeds tests real data (an embedded fixture, or a package only tests import) (%d)\n", len(b.infra))
+	for _, f := range b.infra {
+		fmt.Printf("%s:%d  %s %s\n", f.d.file, f.d.line, f.d.kind, f.d.name)
+		for _, c := range f.callers {
+			fmt.Printf("      %s\n", c)
+		}
+	}
 	fmt.Printf("\n== Go 1. interface-satisfied: kept although no direct caller is needed (%d)\n", len(b.ifaceKept))
 	for _, f := range b.ifaceKept {
 		fmt.Printf("%s:%d  %s %s  satisfies %s\n", f.d.file, f.d.line, f.d.kind, f.d.name, strings.Join(f.ifaces, ", "))

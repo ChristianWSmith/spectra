@@ -69,13 +69,6 @@ type ReportTemplate struct {
 type PlatformService struct {
 	st  *store.Store
 	app *application.App
-	// promptPluginPick picks the plugin manifest file; nil = the native
-	// dialogs.go chooseFile picker (the ONE plugin-source affordance —
-	// w27's file-only ruling; no native dialog on Linux/Windows offers
-	// files AND folders at once anyway). Tests inject a fake so both
-	// cancel/failure contracts can be exercised without opening a real
-	// dialog (the DialogService.promptSave precedent).
-	promptPluginPick func() (string, error)
 }
 
 // --- Data explorer -----------------------------------------------------------
@@ -130,29 +123,15 @@ func (s *PlatformService) InstallPlugin(sourcePath string) (PluginState, error) 
 	}, nil
 }
 
-// choosePluginPath runs the plugin-source picker through the seam and
-// folds its result into the picker contract: the chosen path verbatim,
-// or "" on cancel AND on dialog failure — the
-// LibraryService.ChooseDemoDir / MapPackService.ChooseCS2Dir contract.
-func (s *PlatformService) choosePluginPath(native func() (string, error)) string {
-	choose := s.promptPluginPick
-	if choose == nil {
-		choose = native
-	}
-	path, err := choose()
-	if err != nil || path == "" {
-		return ""
-	}
-	return path
-}
-
 // ChoosePluginFile opens the native MANIFEST-FILE picker — THE plugin
 // source picker (w27: install takes a manifest FILE, never a folder) —
 // and returns the chosen path; "" means cancel or dialog failure.
 func (s *PlatformService) ChoosePluginFile() string {
-	return s.choosePluginPath(func() (string, error) {
-		return chooseFile(s.app, "Choose a plugin manifest file")
-	})
+	path, err := chooseFile(s.app, "Choose a plugin manifest file")
+	if err != nil || path == "" {
+		return ""
+	}
+	return path
 }
 
 // SetPluginEnabled toggles a plugin (metrics/templates appear/disappear on

@@ -422,15 +422,6 @@ type AnalysisDoneEvent struct {
 	Error   string `json:"error"`
 }
 
-// RecomputeState is RecomputeStates' answer: the in-flight background
-// recomputes, split by whether they hold the compute slot (running) or
-// wait for it (queued) — the remount rehydration read for Settings'
-// per-match indicator.
-type RecomputeState struct {
-	Running []int64 `json:"running"`
-	Queued  []int64 `json:"queued"`
-}
-
 // recomputeRunner tracks and serializes background recomputes. Zero value
 // ready to use (maps are created under mu on first submit); emit/compute
 // are passed per submit so the tests can drive it with a fake compute and
@@ -538,8 +529,8 @@ func (r *recomputeRunner) spawn(matchID int64, emit func(name string, payload an
 		// Machine-wide work token BEFORE the compute slot (token →
 		// lock order, never reversed — see recomputeRunner.budget). No
 		// cancel signal exists for a queued run, so this is a plain
-		// blocking Acquire; a run waiting for a token still reads
-		// "queued" in RecomputeStates (it hasn't started). The budget
+		// blocking Acquire; a run waiting for a token stays in
+		// the queued map (it hasn't started). The budget
 		// is read under mu (written only by set-once useBudget); nil
 		// budget (package tests) = no-op.
 		r.mu.Lock()
@@ -638,22 +629,6 @@ func (r *recomputeRunner) submitBatch(ids []int64, emit func(name string, payloa
 	return len(accepted), skipped
 }
 
-// states reports the in-flight matches (sorted — map order is random).
-func (r *recomputeRunner) states() RecomputeState {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	out := RecomputeState{Running: []int64{}, Queued: []int64{}}
-	for id := range r.running {
-		out.Running = append(out.Running, id)
-	}
-	for id := range r.queued {
-		out.Queued = append(out.Queued, id)
-	}
-	slices.Sort(out.Running)
-	slices.Sort(out.Queued)
-	return out
-}
-
 // RecomputeAnalysis re-runs classification + analytics for one match under
 // the current rules and refreshes career rollups — IN THE BACKGROUND: it
 // returns as soon as the run is queued (only the config read is
@@ -673,13 +648,6 @@ func (s *AnalyticsService) RecomputeAnalysis(matchID int64) error {
 		return analytics.Compute(st, matchID, cfg)
 	})
 	return nil
-}
-
-// RecomputeStates reports the in-flight background recomputes — what a
-// freshly (re)mounted Settings uses to keep an already-running run's
-// indicator honest.
-func (s *AnalyticsService) RecomputeStates() RecomputeState {
-	return s.rc.states()
 }
 
 // RecomputeAllResult is RecomputeAll's answer — honest k/N for the
@@ -768,11 +736,6 @@ func (s *AnalyticsService) GetEconomy(matchID int64) ([]models.EconomyRow, error
 // GetRoundClasses returns stored classifications.
 func (s *AnalyticsService) GetRoundClasses(matchID int64) ([]models.RoundClassification, error) {
 	return s.st.GetRoundClasses(matchID)
-}
-
-// GetPlayerRounds returns per-round rows for one player ("" = all players).
-func (s *AnalyticsService) GetPlayerRounds(matchID int64, steamID string) ([]models.PlayerRoundStat, error) {
-	return s.st.GetPlayerRounds(matchID, steamID)
 }
 
 // GetClutches returns a match's 1vN clutches, computed from player_ticks over

@@ -1,8 +1,6 @@
 package main
 
 import (
-	"strings"
-
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/services/kvstore"
 
@@ -72,29 +70,6 @@ func (s *IconService) GetIconManifest() IconManifest {
 	if !m.Extracted {
 		m.Note = "icons not extracted yet"
 	}
-	return m
-}
-
-// extractIcons is the testable core of ExtractIcons: detect the install
-// (explicit dir wins over detection via the saved manual path), extract
-// into outDir, and describe the outcome as a manifest. progress (nil =
-// no emission) is the per-item callback forwarded to
-// mappack.WithProgress; the honest denominator is mappack's job list —
-// the canonical icon table plus the map icons the VPK carries — known
-// before the first item.
-func extractIcons(cs2Dir, manual, outDir string, progress func(done, total int), opts ...mappack.ExtractOption) IconManifest {
-	if cs2Dir == "" {
-		cs2Dir = mappack.FindCS2(manual)
-	}
-	if cs2Dir == "" {
-		return IconManifest{
-			Icons: map[string]string{},
-			Note:  "Counter-Strike 2 not found (install it, or choose its folder in Settings)",
-		}
-	}
-	st := stepIcons(cs2Dir, outDir, progress, opts...)
-	m := buildIconManifest(outDir)
-	m.Note = strings.Join(st.Errors, " — ")
 	return m
 }
 

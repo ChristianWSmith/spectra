@@ -12,7 +12,7 @@ const toggleExpr = "SELECT '' AS subject_key, '' AS dim, COUNT(*) AS value FROM 
 // mustToggleMetric saves a user metric that reads deps, failing the test on error.
 func mustToggleMetric(t *testing.T, s *Store, name string, deps ...string) models.MetricRow {
 	t.Helper()
-	m, err := s.SaveMetricWithDeps(models.MetricRow{Name: name, Title: name, Expr: toggleExpr, Origin: "user"}, deps, nil, false)
+	m, err := s.SaveMetricWithDeps(models.MetricRow{Name: name, Title: name, Expr: toggleExpr, Origin: "user"}, deps, false)
 	if err != nil {
 		t.Fatalf("SaveMetricWithDeps(%q): %v", name, err)
 	}

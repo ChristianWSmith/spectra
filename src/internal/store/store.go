@@ -32,12 +32,10 @@ const interruptedJobErr = "interrupted by restart"
 // first) by SaveExtracted and DeleteMatchData. All FK to matches(id)
 // except metric_values, which keys a reprocessed match's stored metric
 // rows off its match_id column without a matches FK (it REFERENCES
-// metrics(id)) and is cleared the same way. voice_presence joins here
-// too (M4): SaveExtracted clears it before a
-// reprocess's SaveVoicePresence refills it; sound_events joins with the
+// metrics(id)) and is cleared the same way. sound_events joins with the
 // extract's other children (SaveExtracted re-inserts the rows every
-// reprocess). The voice CHUNK index is not
-// a table — it lives in the per-match sidecar (internal/sidecar).
+// reprocess). The voice CHUNK index is not a table — it lives in the
+// per-match sidecar (internal/sidecar).
 // player_ticks is deliberately NOT here: it streams in during the parse,
 // before SaveExtracted, so it rides streamedChildTables (ticks.go).
 var childTables = []string{
@@ -46,7 +44,7 @@ var childTables = []string{
 	"round_classifications", "round_side_classes", "player_round_stats",
 	"kill_tags", "utility_events", "match_trade_opps",
 	"encounter_window_samples", "encounters", "encounter_windows",
-	"voice_presence", "metric_values", "metric_runs",
+	"metric_values", "metric_runs",
 }
 
 // Store is a SQLite-backed persistence handle. The underlying database is

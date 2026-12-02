@@ -39,10 +39,10 @@ func TestPerfDevDB(t *testing.T) {
 
 	// Career rebuild (plan: <5 s for 100 matches; dev DB has fewer — record).
 	t0 = time.Now()
-	if err := st.RebuildCareer(); err != nil {
-		t.Fatalf("RebuildCareer: %v", err)
+	if err := st.RebuildCareerForMatches([]int64{matchID}); err != nil {
+		t.Fatalf("RebuildCareerForMatches: %v", err)
 	}
-	t.Logf("RebuildCareer: %s", time.Since(t0).Round(time.Millisecond))
+	t.Logf("RebuildCareerForMatches: %s", time.Since(t0).Round(time.Millisecond))
 
 	_ = filepath.Dir(dbPath)
 }

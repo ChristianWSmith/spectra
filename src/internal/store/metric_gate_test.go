@@ -52,7 +52,7 @@ func TestMetricReadableSettledList(t *testing.T) {
 	denied := []string{"sqlite_master", "sqlite_schema", "sqlite_sequence", "metric_values",
 		"jobs", "query_history", "saved_queries",
 		"saved_filters", "report_templates", "plugins", "analysis_config", "layout_placements",
-		"metrics", "metric_deps", "voice_presence", "warnings", "player_career", "no_such_table"}
+		"metrics", "metric_deps", "warnings", "player_career", "no_such_table"}
 	for _, n := range readable {
 		if !metricReadableTable(n) {
 			t.Errorf("%q must be readable", n)
@@ -82,7 +82,6 @@ func TestMetricGateRefusals(t *testing.T) {
 		{"metric store direct", "SELECT value FROM metric_values", `metrics can't read "metric_values"`},
 		{"sqlite master", "SELECT name FROM sqlite_master", `metrics can't read "sqlite_master"`},
 		{"sqlite schema mixed case", "SELECT name FROM SQLite_Schema", `metrics can't read "sqlite_schema"`},
-		{"voice", "SELECT * FROM voice_presence", `metrics can't read "voice_presence"`},
 		{"unknown table", "SELECT * FROM nope", `metrics can't read "nope"`},
 		{"pragma function", "SELECT * FROM pragma_table_info('players')", "pragma_table_info() can't be read"},
 		{"other schema", "SELECT * FROM temp.players", "only the library's own tables"},

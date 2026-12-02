@@ -123,8 +123,8 @@ func newProfileFixture(t *testing.T) *ProfileService {
 	}
 	save(1, "ct", 10, 5, 3, `{"ak47":10}`)
 	save(2, "t", 4, 0, 1, `{"ak47":4}`)
-	if err := st.RebuildCareer(); err != nil {
-		t.Fatalf("RebuildCareer: %v", err)
+	if err := st.RebuildCareerForMatches([]int64{1, 2}); err != nil {
+		t.Fatalf("RebuildCareerForMatches: %v", err)
 	}
 	return &ProfileService{st: st}
 }

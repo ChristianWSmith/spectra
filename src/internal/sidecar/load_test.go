@@ -19,9 +19,9 @@ func TestLoadProgressMatchesLoad(t *testing.T) {
 	dir := t.TempDir()
 	writeSynthetic(t, dir, 1000) // 1000 frames = 4 zstd blocks (BlockFrames = 256)
 
-	want, err := Load(dir, 0, 0)
+	want, err := LoadProgress(dir, 0, 0, nil)
 	if err != nil {
-		t.Fatalf("Load: %v", err)
+		t.Fatalf("LoadProgress(nil): %v", err)
 	}
 
 	var seen [][2]int
@@ -105,7 +105,7 @@ func TestLoadProgressErrorStage(t *testing.T) {
 	if seen != 0 {
 		t.Errorf("progress called %d times before a meta existed, want 0", seen)
 	}
-	if _, err := Load(t.TempDir(), 0, 0); !errors.Is(err, ErrNoSidecar) {
-		t.Errorf("Load err = %v, want ErrNoSidecar (Load is LoadProgress(nil))", err)
+	if _, err := LoadProgress(t.TempDir(), 0, 0, nil); !errors.Is(err, ErrNoSidecar) {
+		t.Errorf("LoadProgress(nil) err = %v, want ErrNoSidecar", err)
 	}
 }

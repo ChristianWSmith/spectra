@@ -34,7 +34,6 @@ func TestColumnListConstsMatchSchema(t *testing.T) {
 		{"utilityCols", "utility_events", utilityCols},
 		{"matchTradeOppsCols", "match_trade_opps", matchTradeOppsCols},
 		{"playerCareerCols", "player_career", playerCareerCols},
-		{"voicePresenceCols", "voice_presence", voicePresenceCols},
 		{"pluginCols", "plugins", pluginCols},
 		{"queryHistoryCols", "query_history", queryHistoryCols},
 		{"savedQueryCols", "saved_queries", savedQueryCols},

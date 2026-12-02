@@ -245,44 +245,6 @@ func TestAssetProgressStages(t *testing.T) {
 	}
 }
 
-// assertAssetProgressRun pins the shape of a COMPLETE extraction run's
-// recorded spectra:asset-progress emissions (used by the real-install
-// service tests below): the first canonical item and the closing call
-// always emit (the throttle withholds neither end of a run), done is
-// strictly increasing, the total never moves, and every payload carries
-// the run's family with stage "extract".
-func assertAssetProgressRun(t *testing.T, family string, seen []AssetProgressEvent) AssetProgressEvent {
-	t.Helper()
-	if len(seen) < 2 {
-		t.Fatalf("%s: %d emitted events, want ≥2 (first item + closing call): %+v", family, len(seen), seen)
-	}
-	first, last := seen[0], seen[len(seen)-1]
-	if first.Done != 1 {
-		t.Errorf("first event = %+v, want done 1", first)
-	}
-	if first.Total <= 1 {
-		t.Errorf("first event total = %d, want the run's item count (> 1)", first.Total)
-	}
-	if last.Done != last.Total {
-		t.Errorf("last event = %+v, want the closing call done == total", last)
-	}
-	if last.Total != first.Total {
-		t.Errorf("total changed mid-run: %+v", seen)
-	}
-	for i, ev := range seen {
-		if ev.Family != family || ev.Stage != "extract" {
-			t.Errorf("event %d = %+v, want family %q stage \"extract\"", i, ev, family)
-			break
-		}
-		if i > 0 && ev.Done <= seen[i-1].Done {
-			t.Errorf("done not strictly increasing: %+v", seen)
-			break
-		}
-	}
-	t.Logf("%s: %d emissions, first %+v, last %+v", family, len(seen), first, last)
-	return last
-}
-
 // TestSkipFirstRunPromptLeavesGateUnchanged pins the developer-only flag's
 // reach: with -skip-first-run-prompt the status reports SkipFirstRunPrompt
 // and nothing else changes. Completeness stays honest (Complete and every

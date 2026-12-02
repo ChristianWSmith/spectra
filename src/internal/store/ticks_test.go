@@ -169,7 +169,7 @@ func TestTickWriterChunksTransactions(t *testing.T) {
 	}
 	// The writer commits asynchronously: the full chunk lands while the
 	// parse keeps running, well before Close.
-	waitRows(t, w, tickChunkRows)
+	waitRows(t, s, id, tickChunkRows)
 	n, err := playerTickCount(s, id)
 	if err != nil {
 		t.Fatalf("playerTickCount: %v", err)
@@ -284,14 +284,21 @@ func TestTickWriterRepeatedTickFirstWins(t *testing.T) {
 	}
 }
 
-// waitRows polls until the writer has committed want rows (the writer is
-// asynchronous), failing the test after a generous bound.
-func waitRows(t *testing.T, w *TickWriter, want int64) {
+// waitRows polls the match's stored player_ticks until want rows are visible
+// (the writer is asynchronous), failing the test after a generous bound.
+func waitRows(t *testing.T, s *Store, id int64, want int) {
 	t.Helper()
 	deadline := time.Now().Add(90 * time.Second) // generous: SQLite commits are fsync-bound on slow disks
-	for w.Rows() < want {
+	for {
+		n, err := playerTickCount(s, id)
+		if err != nil {
+			t.Fatalf("playerTickCount: %v", err)
+		}
+		if n >= want {
+			return
+		}
 		if time.Now().After(deadline) {
-			t.Fatalf("writer committed %d rows, want %d", w.Rows(), want)
+			t.Fatalf("writer committed %d rows, want %d", n, want)
 		}
 		time.Sleep(time.Millisecond)
 	}

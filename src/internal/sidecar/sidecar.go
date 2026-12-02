@@ -85,12 +85,6 @@ const (
 	idxEntrySize = 16
 )
 
-// Player is one slot-table identity (kept as a typed JSON entry shape for
-// consumers of meta.json; Meta.Players stores the compact uint64 list).
-type Player struct {
-	SteamID uint64 `json:"steamId"`
-}
-
 // Meta is meta.json: the sidecar's self-describing header. It is the
 // source of truth for frame count and the slot table; matches.position_*
 // mirror it.
@@ -151,29 +145,6 @@ type MatchFacts struct {
 	DurationTicks int
 	PlayerNames   map[string]string
 	Voice         *VoiceHeader
-}
-
-// Slot returns the slot-table index for steamID, or -1 when the player is
-// not in the table (the helper Writer uses to resolve frames).
-func (m Meta) Slot(steamID uint64) int {
-	for i, id := range m.Players {
-		if id == steamID {
-			return i
-		}
-	}
-	return -1
-}
-
-// ColorAt returns the raw m_iCompTeammateColor recorded for a slot (CS2.md
-// "Player scoreboard/radar colors": 0 blue … 4 purple, -1 none) and
-// whether the sidecar carries a color row for it at all — a sidecar
-// written before PlayerColors reports ok=false, so callers render "no
-// color" instead of reading an absent entry as 0 (blue).
-func (m Meta) ColorAt(slot int) (int, bool) {
-	if slot < 0 || slot >= len(m.PlayerColors) {
-		return 0, false
-	}
-	return m.PlayerColors[slot], true
 }
 
 // idxEntry mirrors one 16-byte positions.idx record.

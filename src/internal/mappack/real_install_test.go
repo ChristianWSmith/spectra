@@ -23,7 +23,7 @@ func TestExtractRealCS2Install(t *testing.T) {
 	}
 	out := t.TempDir()
 
-	maps, errs, err := ExtractMapPacks(cs2Dir, out)
+	maps, _, errs, err := ExtractMapPacksAndGeometry(cs2Dir, out)
 	if err != nil {
 		t.Fatalf("extract: %v", err)
 	}
@@ -181,7 +181,7 @@ func TestExtractRealCS2Places(t *testing.T) {
 		t.Skip("no local CS2 install found")
 	}
 	out := t.TempDir()
-	if _, _, err := ExtractMapPacks(cs2Dir, out); err != nil {
+	if _, _, _, err := ExtractMapPacksAndGeometry(cs2Dir, out); err != nil {
 		t.Fatalf("extract: %v", err)
 	}
 	raw, err := os.ReadFile(filepath.Join(out, "de_mirage", "meta.json"))
@@ -218,7 +218,7 @@ func TestExtractRealCS2PlacesOtherMaps(t *testing.T) {
 		t.Skip("no local CS2 install found")
 	}
 	out := t.TempDir()
-	if _, _, err := ExtractMapPacks(cs2Dir, out); err != nil {
+	if _, _, _, err := ExtractMapPacksAndGeometry(cs2Dir, out); err != nil {
 		t.Fatalf("extract: %v", err)
 	}
 	wantCount := map[string]int{"de_mirage": 23, "de_dust2": 43, "de_inferno": 46}

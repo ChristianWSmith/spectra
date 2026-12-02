@@ -193,8 +193,9 @@ func (s *MetricsService) markEdited(rows []models.MetricRow) error {
 	return nil
 }
 
-// GetMetric returns one by id (or name).
-func (s *MetricsService) GetMetric(id int64) (models.MetricRow, error) {
+// getMetric returns one by id (or name). Unexported: the frontend never
+// calls it; PreviewMetric reads a saved statement through it.
+func (s *MetricsService) getMetric(id int64) (models.MetricRow, error) {
 	if id <= 0 {
 		return models.MetricRow{}, errors.New("metric id is required")
 	}
@@ -427,7 +428,7 @@ func (s *MetricsService) saveMetric(m models.MetricRow, ov *store.MetricOverride
 	if ov != nil {
 		saved, err = s.st.SaveBuiltinMetric(m, depNames, semantic, *ov)
 	} else {
-		saved, err = s.st.SaveMetricWithDeps(m, depNames, nil, semantic)
+		saved, err = s.st.SaveMetricWithDeps(m, depNames, semantic)
 	}
 	if err != nil {
 		return models.MetricRow{}, err
@@ -509,7 +510,7 @@ func (s *MetricsService) DeleteMetric(id int64) error {
 // reports its positioned refusal.
 func (s *MetricsService) PreviewMetric(id int64, expr string, limit int) (MetricPreview, error) {
 	if strings.TrimSpace(expr) == "" {
-		full, err := s.GetMetric(id)
+		full, err := s.getMetric(id)
 		if err != nil {
 			return MetricPreview{}, err
 		}

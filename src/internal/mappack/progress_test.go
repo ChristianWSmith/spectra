@@ -49,7 +49,7 @@ func TestExtractProgress(t *testing.T) {
 		buildVPK(t, csgo, files)
 
 		var calls []call
-		_, errs, err := ExtractMapPacks(install, t.TempDir(),
+		_, _, errs, err := ExtractMapPacksAndGeometry(install, t.TempDir(),
 			WithProgress(func(done, total int) { calls = append(calls, call{done, total}) }))
 		if err != nil {
 			t.Fatal(err)

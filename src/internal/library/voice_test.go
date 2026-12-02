@@ -166,8 +166,7 @@ func voiceParse(ctx context.Context, r io.Reader, opts extract.ParseOptions) (*m
 
 // TestImportWritesVoice proves the M4 import wiring end to end with a fake
 // parser: voice dir + per-player .opus payloads + .idx chunk index land in
-// the sidecar dir, and the store carries the voice_presence header (the
-// index itself is never in SQLite).
+// the sidecar dir (the index itself is never in SQLite).
 func TestImportWritesVoice(t *testing.T) {
 	im, st := newTestImporter(t, voiceParse)
 	path := writeDemo(t, "voice.dem", "not-really-a-demo")
@@ -181,26 +180,12 @@ func TestImportWritesVoice(t *testing.T) {
 		t.Fatal("job has no match link")
 	}
 
-	presence, err := st.GetVoicePresence(job.MatchID)
-	if err != nil {
-		t.Fatalf("GetVoicePresence: %v", err)
-	}
-	if presence.ChunkCount != 6 || presence.PlayerCount != 2 || presence.CasterCount != 0 {
-		t.Errorf("presence = %+v, want chunks 6 players 2 casters 0", presence)
-	}
-	if presence.KeyFound {
-		t.Error("KeyFound = true, want false (no .info companion)")
-	}
-	if presence.OutSampleRate != models.VoiceOutSampleRate {
-		t.Errorf("OutSampleRate = %d, want %d", presence.OutSampleRate, models.VoiceOutSampleRate)
-	}
-
 	matchDir := filepath.Join(im.sidecarDir, strconv.FormatInt(job.MatchID, 10))
 	rd, err := sidecar.OpenVoice(matchDir)
 	if err != nil {
 		t.Fatalf("OpenVoice: %v", err)
 	}
-	stats, err := rd.Players()
+	stats, err := rd.PlayersWithTicks()
 	if err != nil {
 		t.Fatalf("Players: %v", err)
 	}
@@ -209,11 +194,7 @@ func TestImportWritesVoice(t *testing.T) {
 	}
 	ticks := 0
 	for _, p := range stats {
-		playerTicks, err := rd.Ticks(p.SteamID)
-		if err != nil {
-			t.Fatalf("Ticks(%s): %v", p.SteamID, err)
-		}
-		ticks += len(playerTicks)
+		ticks += len(p.Ticks)
 	}
 	if ticks != 6 {
 		t.Fatalf("ticks = %d, want 6", ticks)

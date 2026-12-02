@@ -35,7 +35,8 @@ func seedOrderMetric(t *testing.T, s *Store, name, origin string) models.MetricR
 	m, err := s.SaveMetricWithDeps(models.MetricRow{
 		Name: name, Title: name, Expr: "SELECT '' AS subject_key, '' AS dim, COUNT(*) AS value FROM events WHERE match_id = :match_id",
 		Origin: origin,
-	}, nil, nil, false)
+	}, nil, false)
+
 	if err != nil {
 		t.Fatalf("SaveMetricWithDeps(%s): %v", name, err)
 	}

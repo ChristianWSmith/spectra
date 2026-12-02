@@ -42,8 +42,10 @@ func clutchBody(set string) string {
 	return strings.ReplaceAll(clutchBodyTemplate, "{{SCOPE}}", matchScope("match_id", set))
 }
 
-// clutchCTE is the per-match clutch CTE (:match_id), with its WITH.
-var clutchCTE = "WITH " + clutchBody("")
+// ClutchCTE is the per-match clutch CTE (:match_id), with its WITH. It is the
+// text the production clutch reads and the schema metric exprs splice in;
+// metric fixtures spell out a clutch expr with it.
+var ClutchCTE = "WITH " + clutchBody("")
 
 // ClutchSetFold is the clutch CTE body over the matches named by the set CTE
 // set (no WITH, no leading comma), for a query that joins it to its own WITH
@@ -52,15 +54,11 @@ func ClutchSetFold(set string) string { return clutchBody(set) }
 
 // clutchRowsSQL is the clutch rows statement: the CTE, then one row per clutch
 // in round and start_tick order.
-var clutchRowsSQL = clutchCTE + ` SELECT c.round, c.size, c.steam_id, COALESCE(c.name, '') AS name, c.start_tick, c.end_tick, c.bomb_state, c.hp_left, c.equip, c.won, c.kill_ticks FROM clutch c ORDER BY c.round, c.start_tick`
+var clutchRowsSQL = ClutchCTE + ` SELECT c.round, c.size, c.steam_id, COALESCE(c.name, '') AS name, c.start_tick, c.end_tick, c.bomb_state, c.hp_left, c.equip, c.won, c.kill_ticks FROM clutch c ORDER BY c.round, c.start_tick`
 
 // clutchPlaceholder marks where the clutch CTE goes inside a schema.sql
 // metric expr (a single-quoted SQL literal, so applySchema escapes the text).
 const clutchPlaceholder = "{{CLUTCH_CTE}}"
-
-// ClutchCTE is the shared clutch CTE text (no SQL quoting applied). Test
-// fixtures that spell out a clutch metric expr splice it in with this.
-func ClutchCTE() string { return clutchCTE }
 
 // ClutchRows returns a match's 1vN clutches by round and start_tick, computed
 // from player_ticks and events over every counted round (no stored rows).

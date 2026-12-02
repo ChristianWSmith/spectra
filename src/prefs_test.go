@@ -45,15 +45,6 @@ func TestShouldCheckUpdate(t *testing.T) {
 	}
 }
 
-// The frontend reads/writes these kvstore keys by their literal strings
-// through the kvstore service (Go never consumes them), so the strings ARE
-// the contract — a rename here silently breaks the Settings tab.
-func TestFrontendPrefKeyStrings(t *testing.T) {
-	if prefsFontSizeKey != "font_size" {
-		t.Errorf("font-size key = %q, want %q", prefsFontSizeKey, "font_size")
-	}
-}
-
 // The copy toggle is one of the few prefs Go CONSUMES (library.Options
 // CopyEnabled via copyOnImportPref, read per job) — but the string is
 // still the durable contract: a rename silently orphans every stored

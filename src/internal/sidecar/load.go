@@ -12,24 +12,14 @@ type Stream struct {
 	Frames []FrameWithPlayers
 }
 
-// Load opens the sidecar in dir and returns the header plus every decoded
-// frame in [fromFrame, toFrame) — the Open → walk → DecodeFrames boilerplate
-// every whole-stream consumer repeats (the presence heatmap in the root
-// services). 0, 0 means the whole match. The
-// error names the failing stage (open/read/decode); a missing sidecar is
-// ErrNoSidecar either way (errors.Is works through the wrap).
+// LoadProgress opens the sidecar in dir and returns the header plus every
+// decoded frame in [fromFrame, toFrame) (0, 0 = the whole match). The error
+// names the failing stage (open/read/decode); a missing sidecar is
+// ErrNoSidecar either way (errors.Is works through the wrap). Callers that
+// only need meta or RAW bytes (the replay asset route, the provenance panel)
+// keep using Open + ReadRange directly — decoding is pointless for them.
 //
-// It is LoadProgress without a callback; callers that want honest
-// progress read the sibling's doc instead.
-//
-// Callers that only need meta or RAW bytes (the replay asset route, the
-// provenance panel) keep using Open + ReadRange directly — decoding is
-// pointless for them.
-func Load(dir string, fromFrame, toFrame int) (Stream, error) {
-	return LoadProgress(dir, fromFrame, toFrame, nil)
-}
-
-// LoadProgress is Load with an honest progress callback. progress is
+// progress is
 // called once with (0, total) before the first block is read, then after
 // every DECODED block with the running count of frames read AND decoded
 // so far; total is the clamped range size — meta.Frames for a whole-match

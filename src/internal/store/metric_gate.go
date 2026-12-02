@@ -107,7 +107,6 @@ var metricReadable = map[string]bool{
 	"metrics":            false,
 	"metric_deps":        false,
 	"component_refs":     false,
-	"voice_presence":     false,
 	"player_career":      false,
 	// Avatar fetch bookkeeping (requested_at, status per steam_id): app
 	// state, not a match fact.

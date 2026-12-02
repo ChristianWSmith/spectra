@@ -580,9 +580,7 @@ func TestGetEconomyNetWorthInvariant(t *testing.T) {
 func TestCareerRebuildMath(t *testing.T) {
 	s := openMem(t)
 	id := saveTestMatch(t, s, "/d/career.dem", "sha-career", time.Now())
-	if err := s.RebuildCareer(); err != nil {
-		t.Fatalf("RebuildCareer: %v", err)
-	}
+	rebuildAllCareers(t, s)
 
 	alice, err := s.GetCareer("100")
 	if err != nil {
@@ -619,9 +617,7 @@ func TestCareerRebuildMath(t *testing.T) {
 	if err := s.SaveExtracted(id2, em2); err != nil {
 		t.Fatalf("SaveExtracted 2: %v", err)
 	}
-	if err := s.RebuildCareer(); err != nil {
-		t.Fatalf("RebuildCareer 2: %v", err)
-	}
+	rebuildAllCareers(t, s)
 	alice, err = s.GetCareer("100")
 	if err != nil {
 		t.Fatalf("GetCareer(alice) 2: %v", err)
@@ -839,9 +835,7 @@ func TestGetEventsAdvancedFilters(t *testing.T) {
 func TestDeleteMatchRebuildsCareer(t *testing.T) {
 	s := openMem(t)
 	id := saveTestMatch(t, s, "/d/del.dem", "sha-del", time.Now())
-	if err := s.RebuildCareer(); err != nil {
-		t.Fatalf("RebuildCareer: %v", err)
-	}
+	rebuildAllCareers(t, s)
 	if _, err := s.GetCareer("100"); err != nil {
 		t.Fatalf("GetCareer before delete: %v", err)
 	}
@@ -850,5 +844,27 @@ func TestDeleteMatchRebuildsCareer(t *testing.T) {
 	}
 	if _, err := s.GetCareer("100"); !errors.Is(err, ErrNotFound) {
 		t.Errorf("GetCareer after delete err = %v, want ErrNotFound (career rebuilt without the deleted match)", err)
+	}
+}
+
+// rebuildAllCareers rebuilds the career rollup for every player that has a
+// player_stats row: the whole-table rebuild the store tests need as a fixture.
+func rebuildAllCareers(t *testing.T, s *Store) {
+	t.Helper()
+	rows, err := s.db.Query(`SELECT DISTINCT steam_id FROM player_stats`)
+	if err != nil {
+		t.Fatalf("list career players: %v", err)
+	}
+	var ids []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			t.Fatalf("scan career player: %v", err)
+		}
+		ids = append(ids, id)
+	}
+	_ = rows.Close()
+	if err := s.RebuildCareerFor(ids); err != nil {
+		t.Fatalf("RebuildCareerFor: %v", err)
 	}
 }

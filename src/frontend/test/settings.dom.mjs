@@ -15,7 +15,7 @@ import { copyClosure } from './copy-closure.mjs';
 //   B. The re-run UI is gone: no "Re-run analysis…" subsection, no
 //      Re-run-all button, no per-row list, no Load more, no behind
 //      count line — and the view performs NO behind fetches at all
-//      (zero ListMatchesPage / CountMatches / RecomputeStates calls,
+//      (zero ListMatchesPage / CountMatches calls,
 //      including after a spectra:analysis-done event). The Stat
 //      definitions card is gone with it (its guide bullet died in the
 //      same change — docslockstep pins that census).
@@ -518,7 +518,6 @@ console.log('B. the re-run UI and the Stat definitions card are gone — and no 
   );
   check('no ListMatchesPage fetch on mount', callCount('ListMatchesPage') === 0, String(callCount('ListMatchesPage')));
   check('no CountMatches fetch on mount', callCount('CountMatches') === 0, String(callCount('CountMatches')));
-  check('no RecomputeStates read on mount', callCount('RecomputeStates') === 0, String(callCount('RecomputeStates')));
 
   // A stamped match no longer drives anything in this view: the event
   // still flushes services' read cache, but the card never re-queries.
