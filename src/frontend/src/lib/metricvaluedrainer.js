@@ -1,11 +1,18 @@
 // The match-view metric value read queue. One drainer per process, alive for
 // the life of the page: it blocks while nothing is queued and wakes on the
 // next enqueue, so a read after any idle gap resolves with no re-spawn. Each
-// pass takes everything queued at its start and sends ONE batch call per
-// distinct match; each match's callers resolve as that match's batch returns.
+// pass takes everything queued at its start and sends backend calls grouped
+// by match; each caller resolves once all of its ids have arrived.
 //
-// The first pass is a microtask (the wake), not a synchronous call, so reads
-// enqueued in the same tick join it. No timers anywhere in this module.
+// The newest request wins. The scope of the most recent read (latestScope:
+// "match:<id>" today) is served first, and a chunk of any other scope is held
+// back while a read for latestScope is waiting. A held-back caller is
+// re-queued, never rejected, and completes in a later pass. A chunk already
+// in flight is not aborted.
+//
+// A match's ids go out in chunks of BATCH_CHUNK. The first pass is a
+// microtask (the wake), not a synchronous call, so reads enqueued in the same
+// tick join it. No timers anywhere in this module.
 //
 // stop() is the teardown: it rejects every queued and in-flight caller with
 // one clear error, drops the queue, and makes later reads fail fast. Every
@@ -15,6 +22,9 @@
 // Run: node --test src/lib/metricvaluedrainer.test.js (from frontend/)
 
 export const STOPPED_MESSAGE = 'the metric value reader was stopped';
+
+// Ids per backend call. A match with more ids is read in chunks of this size.
+export const BATCH_CHUNK = 8;
 
 /**
  * @param {(matchID: number, metricIDs: number[]) => Promise<Array<{metricId: number, values: any[], error: string}>>} fetchBatch
@@ -28,6 +38,7 @@ export function createMetricValueDrainer(fetchBatch, { signal } = {}) {
   let started = false;
   let stopped = false;
   let wake = null; // resolves the blocked loop when a read is enqueued
+  let latestScope = null; // scope of the most recent read request
 
   function finish(req, ok, value) {
     if (req.done) return;
@@ -39,6 +50,7 @@ export function createMetricValueDrainer(fetchBatch, { signal } = {}) {
 
   function enqueue(req) {
     queue.push(req);
+    latestScope = req.scope;
     if (!started) {
       // Start as a microtask so the reads of this tick queue before the first pass.
       started = true;
@@ -66,42 +78,88 @@ export function createMetricValueDrainer(fetchBatch, { signal } = {}) {
     }
   }
 
-  async function runPass(pass) {
-    const byMatch = new Map(); // matchID -> reqs
-    for (const req of pass) {
-      let reqs = byMatch.get(req.matchID);
-      if (!reqs) byMatch.set(req.matchID, (reqs = []));
-      reqs.push(req);
-    }
-    // Each match's batch settles its own callers as it returns.
-    await Promise.all(
-      [...byMatch].map(async ([matchID, reqs]) => {
-        const ids = [...new Set(reqs.flatMap((r) => r.metricIDs))];
-        let entries;
-        try {
-          entries = await fetchBatch(matchID, ids);
-        } catch (e) {
-          for (const r of reqs) finish(r, false, e);
-          return;
-        }
-        if (stopped) return; // stop() already settled these callers
-        const byId = new Map((entries || []).map((en) => [en.metricId, en]));
-        for (const r of reqs) settle(r, byId);
-      }),
-    );
+  // True while a read for scope is queued or in this pass.
+  function hasPending(scope) {
+    for (const r of queue) if (r.scope === scope) return true;
+    for (const r of inflight) if (r.scope === scope) return true;
+    return false;
   }
 
-  // A caller gets the rows of its own ids, in its request order. One failing
-  // id rejects this caller only.
-  function settle(req, byId) {
-    const rows = [];
-    for (const id of req.metricIDs) {
-      const en = byId.get(id);
-      if (!en) return finish(req, false, new Error(`no value result for metric ${id}`));
-      if (en.error) return finish(req, false, new Error(en.error));
-      rows.push(...(en.values || []));
+  // A chunk of scope is held back while a different scope is the newest
+  // request and has reads waiting.
+  function preempted(scope) {
+    return latestScope !== scope && hasPending(latestScope);
+  }
+
+  async function runPass(pass) {
+    const byScope = new Map(); // scope -> reqs
+    for (const req of pass) {
+      let reqs = byScope.get(req.scope);
+      if (!reqs) byScope.set(req.scope, (reqs = []));
+      reqs.push(req);
     }
-    finish(req, true, rows);
+    // The newest scope's group is first, so its first chunk is issued before
+    // the other groups are considered.
+    const groups = [...byScope].sort(([a], [b]) => (b === latestScope) - (a === latestScope));
+    await Promise.all(groups.map(([scope, reqs]) => runGroup(scope, reqs)));
+  }
+
+  // One match's reads of this pass, in chunks of BATCH_CHUNK ids. A held-back
+  // chunk re-queues the callers still waiting; they keep the ids they got.
+  async function runGroup(scope, reqs) {
+    const matchID = reqs[0].matchID; // every req in a scope shares one key
+    const need = [...new Set(reqs.flatMap((r) => r.metricIDs.filter((id) => !r.got.has(id))))];
+    for (let i = 0; i < need.length && !stopped; i += BATCH_CHUNK) {
+      if (preempted(scope)) {
+        requeue(reqs);
+        return;
+      }
+      const ids = need.slice(i, i + BATCH_CHUNK);
+      let entries;
+      try {
+        entries = await fetchBatch(matchID, ids);
+      } catch (e) {
+        for (const r of reqs) finish(r, false, e);
+        return;
+      }
+      if (stopped) return; // stop() already settled these callers
+      deliver(reqs, ids, entries || []);
+    }
+  }
+
+  // Moves the callers still waiting back onto the queue for a later pass.
+  function requeue(reqs) {
+    for (const r of reqs) {
+      if (r.done) continue;
+      inflight.delete(r);
+      queue.push(r);
+    }
+  }
+
+  // Stores one chunk's entries on each caller that asked for those ids, and
+  // settles a caller once all of its ids are in. One failing id rejects only
+  // the callers that asked for it.
+  function deliver(reqs, ids, entries) {
+    const byId = new Map(entries.map((en) => [en.metricId, en]));
+    for (const r of reqs) {
+      if (r.done) continue;
+      for (const id of r.metricIDs) {
+        if (r.got.has(id) || !ids.includes(id)) continue;
+        const en = byId.get(id);
+        if (!en) {
+          finish(r, false, new Error(`no value result for metric ${id}`));
+          break;
+        }
+        if (en.error) {
+          finish(r, false, new Error(en.error));
+          break;
+        }
+        r.got.set(id, en);
+      }
+      if (!r.done && r.metricIDs.every((id) => r.got.has(id))) {
+        finish(r, true, r.metricIDs.flatMap((id) => r.got.get(id).values || []));
+      }
+    }
   }
 
   function stop() {
@@ -127,7 +185,17 @@ export function createMetricValueDrainer(fetchBatch, { signal } = {}) {
     read(matchID, metricIDs) {
       const ids = [...new Set(metricIDs)];
       return new Promise((resolve, reject) => {
-        const req = { matchID, metricIDs: ids, resolve, reject, done: false };
+        // The scope is the key the newest-wins rule compares. Only match
+        // scopes exist today; a profile scope would get its own prefix.
+        const req = {
+          matchID,
+          scope: `match:${matchID}`,
+          metricIDs: ids,
+          got: new Map(),
+          resolve,
+          reject,
+          done: false,
+        };
         if (stopped) return finish(req, false, new Error(STOPPED_MESSAGE));
         enqueue(req);
       });

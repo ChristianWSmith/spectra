@@ -3,7 +3,7 @@
 import test, { mock } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { createMetricValueDrainer, STOPPED_MESSAGE } from './metricvaluedrainer.js';
+import { BATCH_CHUNK, createMetricValueDrainer, STOPPED_MESSAGE } from './metricvaluedrainer.js';
 
 const ok = (metricId, values = [{ metricId, subjectKey: '', value: metricId }]) => ({ metricId, values, error: '' });
 const failed = (metricId, error) => ({ metricId, values: [], error });
@@ -63,7 +63,7 @@ test('streaming: a caller resolves when its match batch returns, before a slower
   });
   const fast = await drainer.read(2, [1]);
   assert.deepEqual(fast.map((r) => r.metricId), [1]);
-  assert.equal(slowDone, false, 'the fast match resolved while the slow match batch was still in flight');
+  assert.equal(slowDone, false, 'the newer (fast) match was served first; the older match resolved after it');
   await slowP;
   assert.equal(slowDone, true);
   drainer.stop();
@@ -162,13 +162,13 @@ test('a pass in flight at stop() settles all its callers exactly once, and a lat
   const drainer = createMetricValueDrainer(fetchBatch);
   const a = drainer.read(3, [1]);
   const b = drainer.read(3, [2]);
-  const c = drainer.read(4, [1]); // a second match, same pass
+  const c = drainer.read(4, [1]); // a second match, the newest: served first
   await tick();
-  assert.equal(calls.length, 2);
+  assert.equal(calls.length, 1, 'only the newest match is issued; match 3 is held back');
+  assert.equal(calls[0].matchID, 4);
   drainer.stop();
-  // The batches return after stop: they must not resolve or re-settle anyone.
-  calls[0].resolve([ok(1), ok(2)]);
-  calls[1].resolve([ok(1)]);
+  // The batch returns after stop: it must not resolve or re-settle anyone.
+  calls[0].resolve([ok(1)]);
   await Promise.all([a, b, c].map((p) => p.catch(() => {})));
   await assert.rejects(a, { message: STOPPED_MESSAGE });
   await assert.rejects(b, { message: STOPPED_MESSAGE });
@@ -177,6 +177,115 @@ test('a pass in flight at stop() settles all its callers exactly once, and a lat
   calls[0].reject(new Error('late ipc failure'));
   await tick();
   await assert.rejects(a, { message: STOPPED_MESSAGE });
+  assert.equal(calls.length, 1, 'the held-back match 3 is never issued after stop()');
+});
+
+test('a match with more than BATCH_CHUNK ids is issued in chunks, in order, when nothing newer arrives', async () => {
+  const { fetchBatch, calls } = recordingFetch();
+  const drainer = createMetricValueDrainer(fetchBatch);
+  const ids = Array.from({ length: BATCH_CHUNK * 2 + 3 }, (_, i) => i + 1); // 19 ids: 8, 8, 3
+  const p = drainer.read(3, ids);
+  await tick();
+  assert.equal(calls.length, 1);
+  assert.deepEqual(calls[0].metricIDs, ids.slice(0, BATCH_CHUNK));
+  calls[0].resolve(calls[0].metricIDs.map((id) => ok(id)));
+  await tick();
+  assert.equal(calls.length, 2);
+  assert.deepEqual(calls[1].metricIDs, ids.slice(BATCH_CHUNK, BATCH_CHUNK * 2));
+  calls[1].resolve(calls[1].metricIDs.map((id) => ok(id)));
+  await tick();
+  assert.deepEqual(calls[2].metricIDs, ids.slice(BATCH_CHUNK * 2));
+  calls[2].resolve(calls[2].metricIDs.map((id) => ok(id)));
+  const rows = await p;
+  assert.deepEqual(rows.map((r) => r.metricId), ids, 'every id, once, in request order');
+  assert.equal(calls.length, 3);
+  drainer.stop();
+});
+
+test('a read for match B enqueued while match A is mid-batch: B is issued before A remaining chunks', async () => {
+  const { fetchBatch, calls } = recordingFetch();
+  const drainer = createMetricValueDrainer(fetchBatch);
+  const ids = Array.from({ length: BATCH_CHUNK * 2 + 2 }, (_, i) => i + 1); // A: 3 chunks
+  const a = drainer.read(1, ids);
+  await tick(); // A chunk 1 in flight
+  assert.equal(calls[0].matchID, 1);
+  const b = drainer.read(2, [100]); // the newest request
+  calls[0].resolve(calls[0].metricIDs.map((id) => ok(id)));
+  await tick();
+  assert.equal(calls.length, 2, 'A chunk 2 is held back; B is next');
+  assert.equal(calls[1].matchID, 2);
+  assert.deepEqual(calls[1].metricIDs, [100]);
+  calls[1].resolve([ok(100)]);
+  assert.deepEqual((await b).map((r) => r.metricId), [100]);
+  await tick();
+  assert.equal(calls[2].matchID, 1, 'A resumes after B is served');
+  assert.deepEqual(calls[2].metricIDs, ids.slice(BATCH_CHUNK, BATCH_CHUNK * 2));
+  calls[2].resolve(calls[2].metricIDs.map((id) => ok(id)));
+  await tick();
+  calls[3].resolve(calls[3].metricIDs.map((id) => ok(id)));
+  assert.deepEqual((await a).map((r) => r.metricId), ids);
+  drainer.stop();
+});
+
+test('a newer match preempts a large batch: held-back callers are re-queued, not rejected, and settle once', async () => {
+  const { fetchBatch, calls } = recordingFetch();
+  const drainer = createMetricValueDrainer(fetchBatch);
+  const ids = Array.from({ length: BATCH_CHUNK * 2 + 4 }, (_, i) => i + 1); // 20 ids: 3 chunks
+  const a1 = drainer.read(1, ids);
+  const a2 = drainer.read(1, [3, ids.length]); // a second caller on match A
+  const counts = { a1: 0, a2: 0 };
+  a1.then(() => counts.a1++);
+  a2.then(() => counts.a2++);
+  await tick();
+  const b = drainer.read(2, [100]); // arrives mid-pass
+  calls[0].resolve(calls[0].metricIDs.map((id) => ok(id)));
+  await tick();
+  assert.deepEqual(calls.map((c) => c.matchID), [1, 2], 'B issued; A chunks 2 and 3 not issued');
+  calls[1].resolve([ok(100)]);
+  await b;
+  await tick();
+  assert.equal(calls.length, 3, 'A chunk 2 resumes after B');
+  calls[2].resolve(calls[2].metricIDs.map((id) => ok(id)));
+  await tick();
+  assert.equal(calls.length, 4, 'A chunk 3 follows chunk 2');
+  calls[3].resolve(calls[3].metricIDs.map((id) => ok(id)));
+  const rows1 = await a1;
+  const rows2 = await a2;
+  await tick();
+  assert.deepEqual(rows1.map((r) => r.metricId), ids, 'the large caller gets every id in order');
+  assert.deepEqual(rows2.map((r) => r.metricId), [3, ids.length]);
+  assert.deepEqual([counts.a1, counts.a2], [1, 1], 'each older caller settled exactly once');
+  drainer.stop();
+});
+
+test('a failing newer batch rejects only its own callers; the preempted older callers still complete', async () => {
+  const calls = [];
+  const drainer = createMetricValueDrainer((matchID, ids) => {
+    calls.push(matchID);
+    if (matchID === 2) return Promise.reject(new Error('ipc down for B'));
+    return Promise.resolve(ids.map((id) => ok(id)));
+  });
+  const ids = Array.from({ length: BATCH_CHUNK + 2 }, (_, i) => i + 1); // A: 2 chunks
+  const a = drainer.read(1, ids);
+  const b = drainer.read(2, [9]); // newest: fails
+  await assert.rejects(b, /ipc down for B/);
+  const rows = await a;
+  assert.deepEqual(rows.map((r) => r.metricId), ids);
+  assert.deepEqual(calls, [2, 1, 1], 'B first (and failed), then both A chunks');
+  drainer.stop();
+});
+
+test('reads for the same match in one tick with fewer than BATCH_CHUNK ids stay in one chunk', async () => {
+  const calls = [];
+  const drainer = createMetricValueDrainer((matchID, ids) => {
+    calls.push(ids);
+    return Promise.resolve(ids.map((id) => ok(id)));
+  });
+  const reads = [1, 2, 3, 4].map((id) => drainer.read(5, [id, id + 1]));
+  await Promise.all(reads);
+  assert.equal(calls.length, 1, 'one call for the tick');
+  assert.ok(calls[0].length < BATCH_CHUNK);
+  drainer.stop();
 });
 
 test('an AbortSignal stops the drainer the same way', async () => {
