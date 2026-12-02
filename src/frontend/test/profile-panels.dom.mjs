@@ -560,6 +560,39 @@ console.log('A. summary cells (P1): eight cells, the ADR sigma and spread on the
   m.cleanup();
 }
 
+console.log('A2. career cells fill in as each read arrives: the first render is every cell pending, the page is not held, values replace the markers one at a time');
+{
+  // Every career read waits on its own controllable promise: the mount draws the cells at once, and a release
+  // resolves one metric's read (the real binding answers it), so the cells fill in as the reads arrive.
+  const original = bindings.MetricsService.GetMetricValuesForPlayer;
+  const held = [];
+  bindings.MetricsService.GetMetricValuesForPlayer = (steam, ids) =>
+    new Promise((resolve) => held.push({ ids, go: () => resolve(original(steam, ids)) }));
+  invalidate();
+  const m = await mountComponent(panels['profile-career'], ctx(A));
+  const cells = () => [...m.target.querySelectorAll('.stat-cell')];
+  const dots = () => m.target.querySelectorAll('.pending-dot').length;
+  check('first render: the eight cells are drawn while every read is still in flight', cells().length === 8 && held.length === 13, cells().length + ' cells, ' + held.length + ' reads');
+  check('first render: every value is a pending marker (ADR and its sigma and spread included: 10 markers), no dash, no chip', dots() === 10 && !m.target.querySelector('.chip.status') && !cells().some((c) => text(c.children[1]) === '—'), dots() + ' markers');
+  check('first render: the pending marker is the CT dot in each value cell (role img, labelled loading)', cells()[0].querySelector('.pending-dot').getAttribute('aria-label') === 'loading' && cells()[0].querySelector('.pending-dot').getAttribute('role') === 'img');
+  check('first render: the panel is not held behind the spinner (no busy box)', !m.target.querySelector('.load-busy'), String(m.target.querySelector('.load-busy')?.className));
+  // Release the KPR read alone: its cell fills, the rest stay pending.
+  held.find((h) => h.ids.includes(86)).go();
+  await h.settle(30);
+  check('KPR read arrives: its cell shows the value and the others stay pending', text(cells()[0].children[1]) === '0.75' && dots() === 9, text(cells()[0].children[1]) + ' / ' + dots());
+  check('a cell with no marker left is not the dash: KPR shows no pending dot', !cells()[0].querySelector('.pending-dot'));
+  // Release the rest: the cells settle to the same values as the one-batch draw (section A).
+  for (const h of held) h.go();
+  await h.settle(60);
+  const values = cells().map((c) => text(c.children[1]));
+  check('all reads arrive: no marker remains', dots() === 0);
+  check('the final values match the one-batch draw: KPR, DPR, ADR with its sigma and spread, the dashes', values[0] === '0.75' && values[1] === '0.62' && values[3] === '37.2 σ 2.5 / 12.5%' && values[2] === '—', JSON.stringify(values));
+  check('the sample lines arrive with their counts (openings, clutches)', text(cells()[6].querySelector('.prof-sample')) === '5 openings' && text(cells()[7].querySelector('.prof-sample')) === '0 clutches');
+  m.cleanup();
+  bindings.MetricsService.GetMetricValuesForPlayer = original;
+  invalidate();
+}
+
 console.log('B. trend (P2): the chart, the outcome strip, the window line and the honest note under ten matches');
 {
   const m = await mountComponent(panels['profile-trend'], ctx(A));

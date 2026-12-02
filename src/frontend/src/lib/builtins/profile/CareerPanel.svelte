@@ -1,5 +1,5 @@
 <script>
-  import { loadThen, whileCurrent, liveMetrics, fmtMetric, fmtInt, DASH, S, StatCard, MetricCell, RateRing, CardPile, loadProfile, readCell, percentCell, sigmaOf } from 'spectra/helpers';
+  import { loadThen, whileCurrent, liveMetrics, fmtMetric, fmtInt, DASH, S, StatCard, MetricCell, RateRing, CardPile, loadProfile, readCell, percentCell, awaitedCell, sigmaOf } from 'spectra/helpers';
   // Summary cells (builtin profile panel, DESIGN 5.5): the headline rates,
   // each a stored career metric for the context's player, all time (the Profile's
   // scope does not reach this panel). A cell shows its value (with its sigma, when
@@ -64,8 +64,11 @@
           defs = rows || [];
           const have = new Set(defs.map((d) => d.name));
           const names = [...new Set([...CELLS.flatMap((c) => [...c.parts, c.sample]), ...CELLS.flatMap((c) => c.parts.map(sigmaOf).filter(Boolean))])].filter((n) => have.has(n));
-          const next = await spectra.readMetrics(names);
-          if (isCurrent()) reads = next;
+          // Each read draws its own cells as it settles: the page shows at once, the slow metric fills in last.
+          // A cell with no read yet is the pending marker; the values already drawn stay until they are replaced.
+          await spectra.readMetricsAsReady(names, (name, read) => {
+            if (isCurrent()) reads = new Map(reads).set(name, read);
+          });
         },
         (e) => spectra.report(e),
       );
@@ -88,8 +91,8 @@
         // Without a value the card shows the metric alone (no sigma symbol, no empty sigma).
         const sigmaName = sigmaOf(name);
         const sigmaDef = sigmaName ? byName.get(sigmaName) : null;
-        const sigmaPres = sigmaDef ? readCell(sigmaDef, reads.get(sigmaName), sweep.progress) : null;
-        const sigma = sigmaPres && sigmaPres.value != null ? { pres: sigmaPres, format: (v) => fmtMetric(v, sigmaDef.format) } : null;
+        const sigmaPres = sigmaDef ? awaitedCell(reads, sigmaName, sigmaDef, sweep.progress, readCell) : null;
+        const sigma = sigmaPres && (sigmaPres.kind === 'pending' || sigmaPres.value != null) ? { pres: sigmaPres, format: (v) => fmtMetric(v, sigmaDef.format) } : null;
         // A single percent with no sigma is a ring (RateRing, the shared Donut), on the 0..100 scale.
         const ring = def.format === 'percent' && shown.length === 1 && !sigma;
         return {
@@ -97,15 +100,17 @@
           doc: def.doc || name,
           label: def.title || def.name,
           ring,
-          pres: ring ? percentCell(def, reads.get(name), sweep.progress) : readCell(def, reads.get(name), sweep.progress),
+          pres: awaitedCell(reads, name, def, sweep.progress, ring ? percentCell : readCell),
           format: (v) => fmtMetric(v, def.format),
           chip: sweep.chip(def),
           sigma,
         };
       });
       const sampleDef = byName.get(c.sample);
-      const n = readCell(sampleDef, reads.get(c.sample), sweep.progress).value ?? null;
-      let sampleText = DASH;
+      const sample = awaitedCell(reads, c.sample, sampleDef, sweep.progress, readCell);
+      // The sample line waits with its value: no dash until the count has arrived.
+      let sampleText = sample.kind === 'pending' ? null : DASH;
+      const n = sample.value ?? null;
       if (n != null) {
         const P = S.profiles;
         // Each wording picks its singular for one (1 match, 1 opening, 1 clutch, 1 win).

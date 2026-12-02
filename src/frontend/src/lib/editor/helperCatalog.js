@@ -20,6 +20,7 @@ export const SPECTRA_HELPERS = [
   call('metricsByMatch', 'steamId, names, matchIds', "One player's values for several metrics across many matches, in one read: a Map from match id to a Map from metric name to that metric's read."),
   call('query', 'sql, binds?', 'A live, read-only statement over the library, with no freshness. Resolves to { columns, rows }.'),
   call('readMetrics', 'names', 'spectra.metric for each name at once: a Map from name to read. A failed read is its own failed state.'),
+  call('readMetricsAsReady', 'names, onRead', 'spectra.readMetrics, but onRead(name, read) runs as each read settles, so a panel fills in cell by cell.'),
   call('track', 'promise', 'Counts a load the component runs itself as a read in flight.'),
   value('busy', 'boolean', 'True while any read or tracked load is in flight.'),
   call('whileCurrent', 'run', 'For a load started in an effect: run receives isCurrent(), and a late result is dropped once the inputs change.'),
