@@ -67,7 +67,7 @@ func newProfileFixture(t *testing.T) *ProfileService {
 			},
 			models.Event{ // headshot stamped to a round with no round row
 				// (a discarded round — the extractor never stores one): the
-				// rounds JOIN in GetPlayerWeaponJSONs drops it, exactly the
+				// rounds JOIN in the retired weapon JSON fold drops it, exactly the
 				// exclusion the old warmup flag used to provide.
 				Tick: 50, Round: 0, Kind: models.EventKill,
 				Attacker: "100", Victim: "200", Weapon: "awp", Headshot: true,
@@ -259,7 +259,7 @@ func TestGetProfileHistoryStartingSide(t *testing.T) {
 // TestGetProfileCarriesNoWeaponFold pins the M7 migration on the DTO
 // (2026-11-18): the profile's Weapons table reads the weapon_* stored
 // rows in PlayerProfile.svelte, so the Go JSON fold (summed over
-// GetPlayerWeaponJSONs) must not survive here "not even as a field
+// the retired weapon JSON fold) must not survive here "not even as a field
 // name" (the TestListPlayersCarriesNoADR pattern). The fold's math
 // survives only as the equivalence oracle: the M7 gate (fold vs seeds
 // over the golden demo).

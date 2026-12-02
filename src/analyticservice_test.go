@@ -1,7 +1,6 @@
 package main
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -393,7 +392,7 @@ func TestSetConfigBumpsOnlyOnChange(t *testing.T) {
 // Full loop: run under the seeded 1000u default → save 200u (bump
 // v1→v2, match behind) → re-run → the 500u death leaves the count.
 func TestTradeOppDistanceChangeRecomputesStoredCounts(t *testing.T) {
-	st, err := store.Open(":memory:")
+	st, err := store.Open(filepath.Join(t.TempDir(), "testtradeoppdistancechangerecomputesstoredcounts.db"))
 	if err != nil {
 		t.Fatalf("store.Open: %v", err)
 	}
@@ -462,15 +461,12 @@ func TestTradeOppDistanceChangeRecomputesStoredCounts(t *testing.T) {
 	// The stored "trade opportunities missed" count the Combat column
 	// read through GetCombatStats until W2b (the column now reads the
 	// missed_trades builtin metric): one index seek over the rows
-	// analytics.Compute stores, never a threshold. QueryWrite (the write
-	// handle) because this fixture is :memory: and RunReadOnly needs a
-	// file-backed database; COALESCE so an absent row reads 0 exactly
+	// analytics.Compute stores, never a threshold. RunReadOnly (the
+	// read-only path; the fixture is file-backed); COALESCE so an absent row reads 0 exactly
 	// like the retired reader did.
 	missedRow := func(t *testing.T, sid string) int {
 		t.Helper()
-		res, err := st.QueryWrite(context.Background(),
-			`SELECT COALESCE(SUM(v), 0) FROM (SELECT MAX(COALESCE(mto.opps, 0) - ps.trade_kills, 0) AS v FROM player_stats ps LEFT JOIN match_trade_opps mto ON mto.match_id = ps.match_id AND mto.steam_id = ps.steam_id WHERE ps.match_id = ? AND ps.steam_id = ?)`,
-			[]any{id, sid}, 1)
+		res, err := st.RunReadOnly(`SELECT COALESCE(SUM(v), 0) FROM (SELECT MAX(COALESCE(mto.opps, 0) - ps.trade_kills, 0) AS v FROM player_stats ps LEFT JOIN match_trade_opps mto ON mto.match_id = ps.match_id AND mto.steam_id = ps.steam_id WHERE ps.match_id = ? AND ps.steam_id = ?)`, []any{id, sid}, 1, 0)
 		if err != nil {
 			t.Fatalf("stored missed(%s): %v", sid, err)
 		}
@@ -492,13 +488,10 @@ func TestTradeOppDistanceChangeRecomputesStoredCounts(t *testing.T) {
 	// The library-wide trade-opportunity SUM the store's
 	// CountPlayerTradeOpportunities used to serve — spelled inline here: one index seek
 	// over the rows analytics.Compute stores, never a threshold.
-	// QueryWrite (the write handle) because this fixture is :memory:
-	// and RunReadOnly needs a file-backed database.
+	// RunReadOnly (the read-only path; the fixture is file-backed).
 	opps := func(t *testing.T, sid string) int {
 		t.Helper()
-		res, err := st.QueryWrite(context.Background(),
-			`SELECT COALESCE(SUM(opps), 0) FROM match_trade_opps WHERE steam_id = ?`,
-			[]any{sid}, 1)
+		res, err := st.RunReadOnly(`SELECT COALESCE(SUM(opps), 0) FROM match_trade_opps WHERE steam_id = ?`, []any{sid}, 1, 0)
 		if err != nil {
 			t.Fatalf("stored opps(%s): %v", sid, err)
 		}
@@ -533,7 +526,7 @@ func TestTradeOppDistanceChangeRecomputesStoredCounts(t *testing.T) {
 	if n := opps(t, "100"); n != 2 {
 		t.Fatalf("alice opps @1000 = %d, want 2 (both teammate deaths)", n)
 	}
-	if v, err := st.GetMatchRuleVersion(id); err != nil || v != 2 {
+	if v, err := storedRuleVersion(st, id); err != nil || v != 2 {
 		t.Fatalf("stamp after first run = %d, %v, want 2 (seeded default rules — v2 since the 2026-11-18 enemy-damage bump)", v, err)
 	}
 
@@ -575,7 +568,7 @@ func TestTradeOppDistanceChangeRecomputesStoredCounts(t *testing.T) {
 	if n := opps(t, "100"); n != 1 {
 		t.Errorf("alice opps @200 = %d, want 1 (only the 150u death)", n)
 	}
-	if v, err := st.GetMatchRuleVersion(id); err != nil || v != 3 {
+	if v, err := storedRuleVersion(st, id); err != nil || v != 3 {
 		t.Errorf("stamp after re-run = %d, %v, want 3 (current rules)", v, err)
 	}
 	behind, err = st.ListMatches("", "", false, store.MatchListFilter{Behind: true})
@@ -603,7 +596,7 @@ func TestTradeOppDistanceChangeRecomputesStoredCounts(t *testing.T) {
 // full line (bump v1→v2, match behind) → the read still says force →
 // re-run → the read says full and the match is current again.
 func TestEcoThresholdChangeRecomputesStoredClasses(t *testing.T) {
-	st, err := store.Open(":memory:")
+	st, err := store.Open(filepath.Join(t.TempDir(), "testecothresholdchangerecomputesstoredclasses.db"))
 	if err != nil {
 		t.Fatalf("store.Open: %v", err)
 	}
@@ -677,7 +670,7 @@ func TestEcoThresholdChangeRecomputesStoredClasses(t *testing.T) {
 	if ct, tc, _, _ := round2(t); ct != "force" || tc != "eco" {
 		t.Fatalf("round 2 @20000/10000 = %q/%q, want force/eco", ct, tc)
 	}
-	if v, err := st.GetMatchRuleVersion(id); err != nil || v != 2 {
+	if v, err := storedRuleVersion(st, id); err != nil || v != 2 {
 		t.Fatalf("stamp after first run = %d, %v, want 2 (seeded default rules — v2 since the 2026-11-18 enemy-damage bump)", v, err)
 	}
 	if rows, err := st.GetRoundClasses(id); err != nil || len(rows) != 2 {
@@ -723,7 +716,7 @@ func TestEcoThresholdChangeRecomputesStoredClasses(t *testing.T) {
 	if ct, tc, _, _ := round2(t); ct != "full" || tc != "eco" {
 		t.Errorf("round 2 @12000/10000 = %q/%q, want full/eco (stored rows must follow the thresholds)", ct, tc)
 	}
-	if v, err := st.GetMatchRuleVersion(id); err != nil || v != 3 {
+	if v, err := storedRuleVersion(st, id); err != nil || v != 3 {
 		t.Errorf("stamp after re-run = %d, %v, want 3 (current rules)", v, err)
 	}
 	behind, err = st.ListMatches("", "", false, store.MatchListFilter{Behind: true})
@@ -805,7 +798,7 @@ func drainRecompute(t *testing.T, as *AnalyticsService) {
 // stamped at the ONE config version captured at submission, and a second
 // call therefore reports nothing behind.
 func TestRecomputeAllResolvesBehindSet(t *testing.T) {
-	st, err := store.Open(":memory:")
+	st, err := store.Open(filepath.Join(t.TempDir(), "testrecomputeallresolvesbehindset.db"))
 	if err != nil {
 		t.Fatalf("store.Open: %v", err)
 	}
@@ -856,14 +849,14 @@ func TestRecomputeAllResolvesBehindSet(t *testing.T) {
 	// since the 2026-11-18 enemy-damage bump);
 	// the rows outside the set are untouched.
 	for _, id := range []int64{id1, id2, id3} {
-		if v, err := st.GetMatchRuleVersion(id); err != nil || v != 2 {
+		if v, err := storedRuleVersion(st, id); err != nil || v != 2 {
 			t.Errorf("match %d stamp = %d, %v; want 2 (the batch's captured rule version)", id, v, err)
 		}
 	}
-	if v, err := st.GetMatchRuleVersion(idQueued); err != nil || v != 0 {
+	if v, err := storedRuleVersion(st, idQueued); err != nil || v != 0 {
 		t.Errorf("queued match stamp = %d, %v; want 0 (excluded from the behind set)", v, err)
 	}
-	if v, err := st.GetMatchRuleVersion(idCurrent); err != nil || v != 2 {
+	if v, err := storedRuleVersion(st, idCurrent); err != nil || v != 2 {
 		t.Errorf("current match stamp = %d, %v; want 2 (unchanged)", v, err)
 	}
 
@@ -1105,4 +1098,17 @@ func TestRecomputeRunnerBatchSkipsInFlight(t *testing.T) {
 	if rebuilds != 1 {
 		t.Errorf("career rebuilds = %d, want 1 (only the batch member's own — the in-flight single run owns its rebuild)", rebuilds)
 	}
+}
+
+// storedRuleVersion reads a match's analyzed_rule_version through the
+// read-only path; an unknown id yields store.ErrNotFound.
+func storedRuleVersion(st *store.Store, matchID int64) (int, error) {
+	res, err := st.RunReadOnly(`SELECT analyzed_rule_version FROM matches WHERE id = ?`, []any{matchID}, 1, 0)
+	if err != nil {
+		return 0, err
+	}
+	if len(res.Rows) == 0 {
+		return 0, store.ErrNotFound
+	}
+	return int(res.Rows[0][0].(int64)), nil
 }

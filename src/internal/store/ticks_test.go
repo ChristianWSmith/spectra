@@ -148,7 +148,7 @@ func TestTickWriterDeadFramesAreNull(t *testing.T) {
 // transactions of at most tickChunkRows — a chunk lands mid-stream,
 // inside AddTicks, never deferred to Close as one huge transaction.
 func TestTickWriterChunksTransactions(t *testing.T) {
-	s := openMem(t)
+	s, _ := openFileStore(t)
 	id := saveTestMatch(t, s, "/d/chunk.dem", "sha-ticks-chunk", time.Now())
 	w, err := s.NewTickWriter(id)
 	if err != nil {
@@ -170,9 +170,9 @@ func TestTickWriterChunksTransactions(t *testing.T) {
 	// The writer commits asynchronously: the full chunk lands while the
 	// parse keeps running, well before Close.
 	waitRows(t, w, tickChunkRows)
-	n, err := s.PlayerTickCount(id)
+	n, err := playerTickCount(s, id)
 	if err != nil {
-		t.Fatalf("PlayerTickCount: %v", err)
+		t.Fatalf("playerTickCount: %v", err)
 	}
 	if n != tickChunkRows {
 		t.Errorf("visible rows before Close = %d, want %d", n, tickChunkRows)
@@ -180,7 +180,7 @@ func TestTickWriterChunksTransactions(t *testing.T) {
 	if err := w.Close(); err != nil {
 		t.Fatalf("Close: %v", err)
 	}
-	if n, _ := s.PlayerTickCount(id); n != frames*10 {
+	if n, _ := playerTickCount(s, id); n != frames*10 {
 		t.Errorf("rows after Close = %d, want %d", n, frames*10)
 	}
 }
@@ -191,7 +191,7 @@ func TestTickWriterChunksTransactions(t *testing.T) {
 // parse's rows (reprocess), DeletePlayerTicks clears them (failure
 // cleanup), and DeleteMatchData removes them with the match.
 func TestPlayerTicksLifecycle(t *testing.T) {
-	s := openMem(t)
+	s, _ := openFileStore(t)
 	now := time.Now()
 	id := saveTestMatch(t, s, "/d/life.dem", "sha-ticks-life", now)
 	other := saveTestMatch(t, s, "/d/other.dem", "sha-ticks-other", now)
@@ -213,9 +213,9 @@ func TestPlayerTicksLifecycle(t *testing.T) {
 	}
 	count := func(matchID int64) int {
 		t.Helper()
-		n, err := s.PlayerTickCount(matchID)
+		n, err := playerTickCount(s, matchID)
 		if err != nil {
-			t.Fatalf("PlayerTickCount: %v", err)
+			t.Fatalf("playerTickCount: %v", err)
 		}
 		return n
 	}
@@ -338,7 +338,7 @@ func TestTickWriterAbortLeavesNoPartialTicks(t *testing.T) {
 	}
 	for name, feed := range cases {
 		t.Run(name, func(t *testing.T) {
-			s := openMem(t)
+			s, _ := openFileStore(t)
 			now := time.Now()
 			id := saveTestMatch(t, s, "/d/abort-"+name+".dem", "sha-abort-"+name, now)
 			other := saveTestMatch(t, s, "/d/keep-"+name+".dem", "sha-keep-"+name, now)
@@ -361,10 +361,10 @@ func TestTickWriterAbortLeavesNoPartialTicks(t *testing.T) {
 			if err := w.Abort(); err != nil {
 				t.Fatalf("Abort: %v", err)
 			}
-			if n, _ := s.PlayerTickCount(id); n != 0 {
+			if n, _ := playerTickCount(s, id); n != 0 {
 				t.Errorf("after abort: %d partial rows, want 0", n)
 			}
-			if n, _ := s.PlayerTickCount(other); n != 8 {
+			if n, _ := playerTickCount(s, other); n != 8 {
 				t.Errorf("other match rows = %d, want 8 (abort is match-scoped)", n)
 			}
 			if err := w.Abort(); err != nil {
@@ -382,7 +382,7 @@ func TestTickWriterAbortLeavesNoPartialTicks(t *testing.T) {
 // AddTicks on a later frame or at the latest from Close. The importer's
 // Abort then leaves no rows from the stream.
 func TestTickWriterWriteErrorReachesCaller(t *testing.T) {
-	s := openMem(t)
+	s, _ := openFileStore(t)
 	id := saveTestMatch(t, s, "/d/write-err.dem", "sha-write-err", time.Now())
 	if _, err := s.db.Exec(`CREATE TRIGGER fail_tick BEFORE INSERT ON player_ticks
 		WHEN NEW.tick = 2000 BEGIN SELECT RAISE(ABORT, 'injected write failure'); END`); err != nil {
@@ -403,7 +403,7 @@ func TestTickWriterWriteErrorReachesCaller(t *testing.T) {
 	if err := w.Abort(); err != nil {
 		t.Fatalf("Abort: %v", err)
 	}
-	if n, _ := s.PlayerTickCount(id); n != 0 {
+	if n, _ := playerTickCount(s, id); n != 0 {
 		t.Errorf("after write error and abort: %d rows, want 0", n)
 	}
 }
@@ -413,7 +413,7 @@ func TestTickWriterWriteErrorReachesCaller(t *testing.T) {
 // with the tick stream. The stream must finish within the timeout and
 // commit every row.
 func TestTickWriterNoDeadlockUnderProgressWrites(t *testing.T) {
-	s := openMem(t)
+	s, _ := openFileStore(t)
 	id := saveTestMatch(t, s, "/d/progress.dem", "sha-progress", time.Now())
 	job, err := s.CreateJob("import", "/d/progress.dem")
 	if err != nil {
@@ -463,7 +463,7 @@ func TestTickWriterNoDeadlockUnderProgressWrites(t *testing.T) {
 	if err := <-progressErr; err != nil {
 		t.Fatalf("progress write: %v", err)
 	}
-	if n, _ := s.PlayerTickCount(id); n != frames*2 {
+	if n, _ := playerTickCount(s, id); n != frames*2 {
 		t.Errorf("rows = %d, want %d", n, frames*2)
 	}
 }
@@ -518,4 +518,14 @@ func TestTickWriterStateChangeRule(t *testing.T) {
 	if len(gotB) != 1 || gotB[0].tick != 100 {
 		t.Errorf("B rows = %v, want only the first (tick 100)", gotB)
 	}
+}
+
+// playerTickCount counts one match's player_ticks rows through the
+// read-only path.
+func playerTickCount(s *Store, matchID int64) (int, error) {
+	res, err := s.RunReadOnly(`SELECT COUNT(*) FROM player_ticks WHERE match_id = ?`, []any{matchID}, 1, 0)
+	if err != nil {
+		return 0, err
+	}
+	return int(res.Rows[0][0].(int64)), nil
 }

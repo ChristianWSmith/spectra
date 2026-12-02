@@ -547,7 +547,6 @@ func TestMetricsSchemaFreshOpen(t *testing.T) {
 		t.Fatalf("reopen: %v", err)
 	}
 	t.Cleanup(func() {
-		_ = s2.CloseRO()
 		_ = s2.Close()
 	})
 

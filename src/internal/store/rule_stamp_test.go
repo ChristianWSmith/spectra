@@ -19,18 +19,18 @@ import (
 // re-stamps afterwards; until then the old stamp still describes the
 // rows that are there), and unknown ids yield ErrNotFound.
 func TestMatchRuleStamp(t *testing.T) {
-	s := openMem(t)
+	s, _ := openFileStore(t)
 	base := time.Now().Truncate(time.Second)
 	id := saveTestMatch(t, s, "/d/stamp.dem", "sha-stamp", base)
 
-	v, err := s.GetMatchRuleVersion(id)
+	v, err := storedRuleVersion(s, id)
 	if err != nil || v != 0 {
 		t.Fatalf("initial stamp = %d, %v; want 0, nil (SaveExtracted must leave the default standing)", v, err)
 	}
 	if err := s.SetMatchRuleVersion(id, 3); err != nil {
 		t.Fatalf("SetMatchRuleVersion: %v", err)
 	}
-	if v, err := s.GetMatchRuleVersion(id); err != nil || v != 3 {
+	if v, err := storedRuleVersion(s, id); err != nil || v != 3 {
 		t.Fatalf("stamp after set = %d, %v; want 3, nil", v, err)
 	}
 
@@ -39,12 +39,12 @@ func TestMatchRuleStamp(t *testing.T) {
 	if err := s.SaveExtracted(id, testExtracted("sha-stamp", base)); err != nil {
 		t.Fatalf("SaveExtracted: %v", err)
 	}
-	if v, err := s.GetMatchRuleVersion(id); err != nil || v != 3 {
+	if v, err := storedRuleVersion(s, id); err != nil || v != 3 {
 		t.Fatalf("stamp after reprocess = %d, %v; want 3, nil (SaveExtracted must not clobber it)", v, err)
 	}
 
-	if _, err := s.GetMatchRuleVersion(424242); !errors.Is(err, ErrNotFound) {
-		t.Errorf("GetMatchRuleVersion(unknown) = %v, want ErrNotFound", err)
+	if _, err := storedRuleVersion(s, 424242); !errors.Is(err, ErrNotFound) {
+		t.Errorf("storedRuleVersion(unknown) = %v, want ErrNotFound", err)
 	}
 	if err := s.SetMatchRuleVersion(424242, 1); !errors.Is(err, ErrNotFound) {
 		t.Errorf("SetMatchRuleVersion(unknown) = %v, want ErrNotFound", err)
@@ -139,4 +139,17 @@ func TestBehindFacetUnseededConfig(t *testing.T) {
 	if len(got) != 1 || got[0] != id {
 		t.Errorf("behind ids on an unseeded config = %v, want [%d]", got, id)
 	}
+}
+
+// storedRuleVersion reads a match's analyzed_rule_version through the
+// read-only path; an unknown id yields ErrNotFound.
+func storedRuleVersion(s *Store, matchID int64) (int, error) {
+	res, err := s.RunReadOnly(`SELECT analyzed_rule_version FROM matches WHERE id = ?`, []any{matchID}, 1, 0)
+	if err != nil {
+		return 0, err
+	}
+	if len(res.Rows) == 0 {
+		return 0, ErrNotFound
+	}
+	return int(res.Rows[0][0].(int64)), nil
 }

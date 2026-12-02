@@ -24,7 +24,6 @@ func mustSaveMetricDeps(t *testing.T, s *Store, m models.MetricRow, deps []strin
 
 func TestSaveMetricWithDepsRollsBackAtomically(t *testing.T) {
 	s, _ := openFileStore(t)
-	t.Cleanup(func() { _ = s.CloseRO() })
 
 	mustSaveMetricDeps(t, s, models.MetricRow{
 		Name: "atomic_up", Title: "up", Expr: "SELECT '' AS subject_key, '' AS dim, COUNT(*) AS value FROM events WHERE match_id = :match_id", Origin: "user",

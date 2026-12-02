@@ -72,7 +72,7 @@ func TestGoldenHeadlineMatchesStoredMetrics(t *testing.T) {
 	if err != nil {
 		t.Fatalf("open store: %v", err)
 	}
-	defer func() { _ = st.CloseRO(); _ = st.Close() }()
+	defer func() { _ = st.Close() }()
 	id, err := st.CreateMatchRow("golden-headline", "sha-golden-headline", 0)
 	if err != nil {
 		t.Fatalf("CreateMatchRow: %v", err)

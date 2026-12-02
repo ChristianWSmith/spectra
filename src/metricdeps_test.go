@@ -30,7 +30,7 @@ func newDepsFixture(t *testing.T) *depsFixture {
 	if err != nil {
 		t.Fatalf("store.Open: %v", err)
 	}
-	t.Cleanup(func() { _ = st.CloseRO(); _ = st.Close() })
+	t.Cleanup(func() { _ = st.Close() })
 	return &depsFixture{svc: &MetricsService{st: st}, st: st, path: path}
 }
 

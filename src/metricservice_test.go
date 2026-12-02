@@ -23,7 +23,7 @@ func TestSaveMetricScopeFromBinds(t *testing.T) {
 	if err != nil {
 		t.Fatalf("store.Open: %v", err)
 	}
-	t.Cleanup(func() { _ = st.CloseRO(); _ = st.Close() })
+	t.Cleanup(func() { _ = st.Close() })
 	svc := &MetricsService{st: st}
 
 	// Scope is derived from the binds (ruling 51): a :steam_id statement
@@ -73,7 +73,7 @@ func TestSaveMetricFormatEnum(t *testing.T) {
 	if err != nil {
 		t.Fatalf("store.Open: %v", err)
 	}
-	t.Cleanup(func() { _ = st.CloseRO(); _ = st.Close() })
+	t.Cleanup(func() { _ = st.Close() })
 	svc := &MetricsService{st: st}
 
 	for _, format := range []string{"", "int", "float1", "float2", "percent", "currency", "identity"} {
@@ -116,7 +116,7 @@ func TestSaveMetricShortNameCap(t *testing.T) {
 	if err != nil {
 		t.Fatalf("store.Open: %v", err)
 	}
-	t.Cleanup(func() { _ = st.CloseRO(); _ = st.Close() })
+	t.Cleanup(func() { _ = st.Close() })
 	svc := &MetricsService{st: st}
 
 	base := func(short string) models.MetricRow {
@@ -184,7 +184,7 @@ func TestSaveMetricBuiltinGuards(t *testing.T) {
 	if err != nil {
 		t.Fatalf("store.Open: %v", err)
 	}
-	t.Cleanup(func() { _ = st.CloseRO(); _ = st.Close() })
+	t.Cleanup(func() { _ = st.Close() })
 	svc := &MetricsService{st: st}
 
 	list, err := svc.ListMetrics()
@@ -311,7 +311,7 @@ func TestListMetricsPageArity(t *testing.T) {
 	if err != nil {
 		t.Fatalf("store.Open: %v", err)
 	}
-	t.Cleanup(func() { _ = st.CloseRO(); _ = st.Close() })
+	t.Cleanup(func() { _ = st.Close() })
 	svc := &MetricsService{st: st}
 
 	if _, err := svc.SaveMetric(models.MetricRow{

@@ -2,7 +2,6 @@ package store
 
 import (
 	"database/sql"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"sort"
@@ -179,24 +178,6 @@ func (s *Store) SetMatchRuleVersion(matchID int64, ruleVersion int) error {
 		return fmt.Errorf("couldn't save the analysis version: %w", err)
 	}
 	return affectedOrNotFound(res, "recording the analysis version")
-}
-
-// GetMatchRuleVersion returns the match's rule stamp: the rule_version
-// its derived rows were last computed under, 0 when it was never
-// analyzed (0 is never a real version — analysis_config starts at 1).
-// Unknown ids yield ErrNotFound.
-func (s *Store) GetMatchRuleVersion(matchID int64) (int, error) {
-	var v int
-	err := s.db.QueryRow(
-		`SELECT analyzed_rule_version FROM matches WHERE id = ?`, matchID,
-	).Scan(&v)
-	if errors.Is(err, sql.ErrNoRows) {
-		return 0, ErrNotFound
-	}
-	if err != nil {
-		return 0, fmt.Errorf("couldn't load the analysis version: %w", err)
-	}
-	return v, nil
 }
 
 // ReplaceRoundClassifications swaps a match's round_classifications rows in
@@ -1483,95 +1464,6 @@ func (s *Store) GetPlayerHistory(steamID string) ([]models.ProfileHistoryRow, er
 				out[i].KD = &scaled
 			}
 		}
-	}
-	return out, nil
-}
-
-// GetPlayerWeaponJSONs returns one player's per-match weapon-breakdown JSON
-// triplets (merge in the caller — ProfileService.GetProfile).
-//
-// HeadshotsByWeapon is derived from the stored kill events rather than an
-// extract column, with the SAME eligibility extract uses to credit
-// player_stats.headshots and kills_by_weapon (internal/extract/agg.go):
-//
-//   - kind='kill' with headshot=1 (kp.headshots++ next to weaponKills),
-//   - attacker = this player (killerKey != 0) and attacker <> victim
-//     (suicides get no credit),
-//   - NOT a teamkill: mirrors extract's sameSide gate — only two KNOWN,
-//     equal sides block credit. The sides come from round_player_sides
-//     (freeze-end samples) via LEFT JOINs, so a missing sample on either
-//     side behaves like extract's unknown "" side and passes.
-//   - a counted round (every stored round is counted — knife/warmup
-//     rounds are discarded at ingest, so the rounds join only guarantees
-//     the round row exists; extract's realPeriod used to gate those
-//     rounds' kills the same way while their kill rows still landed in
-//     events).
-//
-// The golden-demo acceptance test pins the sum of the folded per-weapon
-// headshots to player_stats.headshots for every player.
-func (s *Store) GetPlayerWeaponJSONs(steamID string) ([]models.ProfileWeaponJSONs, error) {
-	rows, err := s.db.Query(
-		`SELECT ps.match_id,
-			COALESCE((SELECT json_group_object(w.weapon, w.n) FROM (
-				SELECT e.weapon, COUNT(*) AS n
-				FROM events e
-				LEFT JOIN round_player_sides ka
-					ON ka.match_id = e.match_id AND ka.round = e.round AND ka.steam_id = e.attacker
-				LEFT JOIN round_player_sides kv
-					ON kv.match_id = e.match_id AND kv.round = e.round AND kv.steam_id = e.victim
-				JOIN rounds r ON r.match_id = e.match_id AND r.number = e.round
-				WHERE e.match_id = ps.match_id AND e.attacker = ps.steam_id
-					AND e.kind = 'kill' AND e.headshot = 1
-					AND e.attacker <> e.victim
-					AND (ka.side IS NULL OR kv.side IS NULL OR ka.side <> kv.side)
-				GROUP BY e.weapon) w), '')
-		 FROM player_stats ps
-		 WHERE ps.steam_id = ? ORDER BY ps.match_id ASC`, scrub(steamID),
-	)
-	if err != nil {
-		return nil, fmt.Errorf("couldn't load the weapon stats: %w", err)
-	}
-	defer rows.Close()
-	type weaponRow struct {
-		matchID int64
-		heads   string
-	}
-	var wrows []weaponRow
-	for rows.Next() {
-		var w weaponRow
-		if err := rows.Scan(&w.matchID, &w.heads); err != nil {
-			return nil, fmt.Errorf("couldn't load the weapon stats: %w", err)
-		}
-		wrows = append(wrows, w)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("couldn't load the weapon stats: %w", err)
-	}
-	kbw, found, err := s.seriesMetricFor("match_kills_by_weapon")
-	if err != nil {
-		return nil, fmt.Errorf("couldn't load the weapon stats: %w", err)
-	}
-	out := make([]models.ProfileWeaponJSONs, 0, len(wrows))
-	for _, w := range wrows {
-		r := models.ProfileWeaponJSONs{HeadshotsByWeapon: w.heads}
-		if found {
-			vals, err := s.GetMetricValuesForMatch(w.matchID, []int64{kbw.id})
-			if err != nil {
-				return nil, fmt.Errorf("couldn't load the weapon stats: %w", err)
-			}
-			byWeapon := map[string]int{}
-			for _, mv := range vals {
-				if mv.SubjectKey == steamID && mv.Value != nil {
-					byWeapon[mv.Dim] = int(*mv.Value)
-				}
-			}
-			j, err := json.Marshal(byWeapon)
-			if err != nil {
-				return nil, fmt.Errorf("couldn't load the weapon stats: %w", err)
-			}
-			r.KillsByWeapon = string(j)
-		}
-		out = append(out, r)
 	}
 	return out, nil
 }

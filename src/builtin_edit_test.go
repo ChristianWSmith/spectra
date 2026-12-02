@@ -33,9 +33,7 @@ func mustBuiltinMetric(t *testing.T, st *store.Store, name string) models.Metric
 // recompute can be compared with an earlier one.
 func valueSnapshot(t *testing.T, st *store.Store, metricID int64) string {
 	t.Helper()
-	res, err := st.QueryWrite(t.Context(),
-		`SELECT match_id, subject_key, dim, value FROM metric_values WHERE metric_id = ? ORDER BY match_id, subject_key, dim`,
-		[]any{metricID}, 1000000)
+	res, err := st.RunReadOnly(`SELECT match_id, subject_key, dim, value FROM metric_values WHERE metric_id = ? ORDER BY match_id, subject_key, dim`, []any{metricID}, 1000000, 0)
 	if err != nil {
 		t.Fatalf("snapshot: %v", err)
 	}

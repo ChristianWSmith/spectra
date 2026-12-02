@@ -52,7 +52,7 @@ func TestNoSweepOnImport(t *testing.T) {
 		t.Fatalf("match status = %q, want %q", match.Status, models.StatusReady)
 	}
 
-	res, err := st.QueryWrite(t.Context(), `SELECT COUNT(*) FROM metric_values WHERE metric_id = ?`, []any{m.ID}, 1)
+	res, err := st.RunReadOnly(`SELECT COUNT(*) FROM metric_values WHERE metric_id = ?`, []any{m.ID}, 1, 0)
 	if err != nil {
 		t.Fatalf("count metric_values: %v", err)
 	}

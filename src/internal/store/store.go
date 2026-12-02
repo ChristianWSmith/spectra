@@ -126,8 +126,15 @@ func Open(path string) (*Store, error) {
 	return s, nil
 }
 
-// Close releases the underlying database handle.
-func (s *Store) Close() error { return s.db.Close() }
+// Close releases the store's read-only handles (CloseRO) and then the
+// write handle, so no read-only handle outlives the store.
+func (s *Store) Close() error {
+	roErr := s.CloseRO()
+	if err := s.db.Close(); err != nil {
+		return err
+	}
+	return roErr
+}
 
 // scrub removes NUL bytes from demo-sourced strings before they are bound
 // into SQL.

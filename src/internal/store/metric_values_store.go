@@ -1,7 +1,6 @@
 package store
 
 import (
-	"context"
 	"database/sql"
 	"errors"
 	"fmt"
@@ -810,62 +809,6 @@ func (s *Store) GetPlayerMetricSeries(steamID string, metricIDs []int64) ([]mode
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("couldn't load the metric series: %w", err)
 	}
-	return out, nil
-}
-
-// QueryWrite executes a SELECT on the WRITE handle — a read for
-// fixtures that have no file to reopen read-only (":memory:" stores)
-// and for test assertions. Metric SQL never runs here: the writer is ONE
-// connection, so a statement open on it parks every write behind it
-// (TestQueryWriteHoldsTheWriter pins that) — the metric path is
-// QueryMetric (metric_exec.go). Validation is the SAME
-// ValidateReadOnlySQL gate as RunReadOnly, the row cap is the caller's,
-// and ctx cancels the statement mid-flight plus every row iteration.
-// Returns the shared ROResult shape (normalized JSON scalars).
-func (s *Store) QueryWrite(ctx context.Context, q string, args []any, limit int) (ROResult, error) {
-	if err := ValidateReadOnlySQL(q); err != nil {
-		return ROResult{}, err
-	}
-	if limit <= 0 {
-		limit = DefaultRowLimit
-	}
-	start := time.Now()
-	elapsed := func() int64 { return time.Since(start).Milliseconds() }
-	rows, err := s.db.QueryContext(ctx, q, args...)
-	if err != nil {
-		return ROResult{MS: elapsed()}, fmt.Errorf("couldn't run the query: %w", err)
-	}
-	defer rows.Close()
-	cols, err := rows.Columns()
-	if err != nil {
-		return ROResult{MS: elapsed()}, fmt.Errorf("couldn't run the query: %w", err)
-	}
-	out := ROResult{Columns: cols}
-	for rows.Next() {
-		if cerr := ctx.Err(); cerr != nil {
-			return ROResult{MS: elapsed()}, cerr
-		}
-		if len(out.Rows) >= limit {
-			out.Truncated = true // one row beyond the cap was fetched and discarded
-			break
-		}
-		vals := make([]any, len(cols))
-		ptrs := make([]any, len(cols))
-		for i := range vals {
-			ptrs[i] = &vals[i]
-		}
-		if err := rows.Scan(ptrs...); err != nil {
-			return ROResult{MS: elapsed()}, fmt.Errorf("couldn't run the query: %w", err)
-		}
-		for i, v := range vals {
-			vals[i] = normValue(v)
-		}
-		out.Rows = append(out.Rows, vals)
-	}
-	if err := rows.Err(); err != nil {
-		return ROResult{MS: elapsed()}, fmt.Errorf("couldn't run the query: %w", err)
-	}
-	out.MS = elapsed()
 	return out, nil
 }
 
