@@ -50,8 +50,8 @@ import { LIVE_OWNER, OwnerGoneError, isOwnerGone } from './owner.js';
  * real ones; tests pass their own).
  * @typedef {{
  *   listMetrics: () => Promise<any[]>,
- *   getMetricValuesForMatch: (matchId: number, ids: number[]) => Promise<any[]>,
- *   getMetricValuesForPlayer: (steamId: string, ids: number[]) => Promise<any[]>,
+ *   getMetricValuesForMatch: (matchId: number, ids: number[], owner?: object) => Promise<any[]>,
+ *   getMetricValuesForPlayer: (steamId: string, ids: number[], owner?: object) => Promise<any[]>,
  *   getMetricComputeState: () => Promise<any[]>,
  *   getMetricStates: (scope: 'match'|'player', id: number|string) => Promise<any[]>,
  *   getMetricSeries: (steamId: string, ids: number[]) => Promise<any[]>,
@@ -174,15 +174,16 @@ function unitStateRead(reads, scope, id) {
 // computes only that player's unit; the row lookup below still picks it out).
 // A round without its match, and an unbound (library-wide) read, have no
 // stored read and are refused — never served another scope's values (builtin
-// convention 3: no fabricated values).
-function storedRead(reads, def, binds) {
+// convention 3: no fabricated values). owner is the read's owner lifetime: the
+// drainer drops a queued drainer read when it ends (the round read is not drainer-backed).
+function storedRead(reads, def, binds, owner) {
   if (binds.round != null) {
     if (binds.match_id == null) throw new Error(S.fill(S.components.bindUnset, { name: 'match_id' }));
     return reads.getMetricValuesForRound(Number(binds.match_id), Number(binds.round), [def.id]);
   }
-  if (binds.match_id != null) return reads.getMetricValuesForMatch(Number(binds.match_id), [def.id]);
+  if (binds.match_id != null) return reads.getMetricValuesForMatch(Number(binds.match_id), [def.id], owner);
   if (binds.steam_id != null && binds.steam_id !== '') {
-    return reads.getMetricValuesForPlayer(String(binds.steam_id), [def.id]);
+    return reads.getMetricValuesForPlayer(String(binds.steam_id), [def.id], owner);
   }
   throw new Error(S.components.metricLibraryUnavailable);
 }
@@ -304,7 +305,10 @@ export function createReadApi({ reads, writes = null, report, nav, context = () 
       const stateRead = resolved.match_id != null
         ? unitStateRead(reads, 'match', Number(resolved.match_id))
         : unitStateRead(reads, 'player', steamBind);
-      const [values, states] = await Promise.all([storedRead(reads, def, resolved), stateRead]);
+      const [values, states] = await Promise.all([storedRead(reads, def, resolved, owner), stateRead]);
+      // The owner may have ended while the read was in flight (a shared drainer read is still
+      // delivered to its other waiters): a dead owner gets the quiet refusal, not the data.
+      if (!owner.alive()) throw new OwnerGoneError();
       const unit = (values || []).filter((v) => v.metricId === def.id);
       const entry = (states || []).find((s) => s.metricId === def.id) || null;
       const computeState = (entry && entry.state) || '';

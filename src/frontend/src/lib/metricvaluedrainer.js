@@ -25,7 +25,18 @@
 // caller settles exactly once (a per-request flag guards resolve and reject),
 // so a batch that returns after stop() is ignored.
 //
+// Owners. A read carries the owner lifetime of the component that made it
+// (componentruntime/owner.js; LIVE_OWNER when none is given). A request keeps
+// the set of live owners waiting on it: a caller that shares a request attaches
+// its owner, and when an owner ends it detaches. A request whose last owner has
+// ended is dropped: a queued one leaves the queue, an in-flight one rejects at
+// once with OwnerGoneError. An in-flight chunk is not aborted (there is no
+// cancel on the backend); its result is simply not delivered to a dropped
+// request. A request with any live owner still runs, whoever else shares it.
+//
 // Run: node --test src/lib/metricvaluedrainer.test.js (from frontend/)
+
+import { LIVE_OWNER, OwnerGoneError } from './componentruntime/owner.js';
 
 export const STOPPED_MESSAGE = 'the metric value reader was stopped';
 
@@ -52,13 +63,44 @@ export function createMetricValueDrainer(fetchers, { signal } = {}) {
   let stopped = false;
   let wake = null; // resolves the blocked loop when a read is enqueued
   let latestScope = null; // scope of the most recent read request
+  const reqOf = new WeakMap(); // returned promise -> its request
 
   function finish(req, ok, value) {
     if (req.done) return;
     req.done = true;
     inflight.delete(req);
+    for (const off of req.owners.values()) if (off) off();
+    req.owners.clear();
     if (ok) req.resolve(value);
     else req.reject(value);
+  }
+
+  // attach adds owner to the request's live owners (the waiter count is the
+  // set's size). The owner's end detaches it.
+  function attach(req, owner) {
+    if (req.done || req.owners.has(owner)) return;
+    req.owners.set(owner, null);
+    const off = owner.onEnd(() => detach(req, owner));
+    // A dead owner ends at once inside onEnd: then it is already detached.
+    if (req.owners.has(owner)) req.owners.set(owner, off);
+  }
+
+  // detach removes an ended owner; the last one gone drops the request.
+  function detach(req, owner) {
+    if (req.done || !req.owners.has(owner)) return;
+    const off = req.owners.get(owner);
+    req.owners.delete(owner);
+    if (off) off();
+    if (req.owners.size === 0) drop(req);
+  }
+
+  // drop settles a request nobody live waits on: it leaves the queue (a
+  // requeued one included) and rejects quietly. An in-flight chunk keeps
+  // running; finish() makes its result a no-op for this request.
+  function drop(req) {
+    queue = queue.filter((r) => r !== req);
+    req.dropped = true;
+    finish(req, false, new OwnerGoneError());
   }
 
   function enqueue(req) {
@@ -123,6 +165,7 @@ export function createMetricValueDrainer(fetchers, { signal } = {}) {
     const { kind, subject } = reqs[0]; // every req in a scope shares one key
     const need = [...new Set(reqs.flatMap((r) => r.metricIDs.filter((id) => !r.got.has(id))))];
     for (let i = 0; i < need.length && !stopped; i += BATCH_CHUNK) {
+      if (reqs.every((r) => r.done)) return; // every caller dropped: issue no more chunks
       if (preempted(scope)) {
         requeue(reqs);
         return;
@@ -194,12 +237,14 @@ export function createMetricValueDrainer(fetchers, { signal } = {}) {
     else signal.addEventListener('abort', stop, { once: true });
   }
 
-  // One read of kind for subject. The scope is the key the newest-wins rule
-  // compares; two reads share a scope only when kind and subject both match.
-  function makeRead(kind, subject, metricIDs) {
+  // One read of kind for subject, made by owner. The scope is the key the
+  // newest-wins rule compares; two reads share a scope only when kind and
+  // subject both match.
+  function makeRead(kind, subject, metricIDs, owner) {
     const ids = [...new Set(metricIDs)];
-    return new Promise((resolve, reject) => {
-      const req = {
+    let req;
+    const p = new Promise((resolve, reject) => {
+      req = {
         kind,
         subject,
         scope: `${kind}:${subject}`,
@@ -208,15 +253,34 @@ export function createMetricValueDrainer(fetchers, { signal } = {}) {
         resolve,
         reject,
         done: false,
+        dropped: false,
+        owners: new Map(), // live owner -> its unsubscribe (the waiter count)
       };
-      if (stopped) return finish(req, false, new Error(STOPPED_MESSAGE));
-      enqueue(req);
     });
+    reqOf.set(p, req);
+    if (stopped) finish(req, false, new Error(STOPPED_MESSAGE));
+    else if (!owner.alive()) finish(req, false, new OwnerGoneError()); // a dead owner starts nothing
+    else {
+      attach(req, owner);
+      enqueue(req);
+    }
+    return p;
   }
 
   return {
-    read: (matchID, metricIDs) => makeRead('match', matchID, metricIDs),
-    readPlayer: (steamID, metricIDs) => makeRead('player', steamID, metricIDs),
+    read: (matchID, metricIDs, owner = LIVE_OWNER) => makeRead('match', matchID, metricIDs, owner),
+    readPlayer: (steamID, metricIDs, owner = LIVE_OWNER) => makeRead('player', steamID, metricIDs, owner),
+    // share adds owner as a waiter on a request already returned by read or
+    // readPlayer (a shared cache hit). Nothing happens for any other promise.
+    share: (promise, owner) => {
+      const req = reqOf.get(promise);
+      if (req) attach(req, owner);
+    },
+    // dropped says whether a returned promise was dropped for lack of live owners.
+    dropped: (promise) => {
+      const req = reqOf.get(promise);
+      return Boolean(req && req.dropped);
+    },
     stop,
     stopped: () => stopped,
   };

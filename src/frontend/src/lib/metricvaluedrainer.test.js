@@ -4,6 +4,7 @@ import test, { mock } from 'node:test';
 import assert from 'node:assert/strict';
 
 import { BATCH_CHUNK, createMetricValueDrainer, STOPPED_MESSAGE } from './metricvaluedrainer.js';
+import { createOwner, OwnerGoneError } from './componentruntime/owner.js';
 
 const ok = (metricId, values = [{ metricId, subjectKey: '', value: metricId }]) => ({ metricId, values, error: '' });
 const failed = (metricId, error) => ({ metricId, values: [], error });
@@ -427,3 +428,81 @@ test('a per-id error from a player batch rejects only the callers that asked for
   await assert.rejects(bad, /career compute failed/);
   drainer.stop();
 });
+
+// Owner lifetimes: a read whose owners all end is dropped; a shared read with a
+// live waiter still runs.
+
+const waitFor = async (cond) => {
+  for (let i = 0; i < 100 && !cond(); i++) await tick();
+  assert.ok(cond(), 'condition reached');
+};
+
+test('a queued read whose only owner ends is removed, rejects with OwnerGoneError, and makes no backend call', async () => {
+  const seen = [];
+  const drainer = createDrainer((matchID, ids) => {
+    seen.push(matchID);
+    return Promise.resolve(ids.map((id) => ok(id)));
+  });
+  const owner = createOwner();
+  const p = drainer.read(3, [1], owner);
+  owner.end();
+  await assert.rejects(p, (e) => e instanceof OwnerGoneError);
+  await tick();
+  assert.deepEqual(seen, [], 'no backend call for the dropped read');
+  // The drainer keeps serving live reads.
+  assert.deepEqual((await drainer.read(4, [2])).map((r) => r.metricId), [2]);
+  assert.deepEqual(seen, [4]);
+  drainer.stop();
+});
+
+test('a queued request shared by a live owner and a dead one still runs; the dead owner ending drops nothing', async () => {
+  const seen = [];
+  const drainer = createDrainer((matchID, ids) => {
+    seen.push(matchID);
+    return Promise.resolve(ids.map((id) => ok(id)));
+  });
+  const live = createOwner();
+  const dead = createOwner();
+  const p = drainer.read(3, [1], dead);
+  drainer.share(p, live);
+  dead.end();
+  assert.deepEqual((await p).map((r) => r.metricId), [1]);
+  assert.deepEqual(seen, [3], 'one backend call, not dropped for the live waiter');
+  assert.equal(drainer.dropped(p), false);
+  drainer.stop();
+});
+
+test('an in-flight chunk whose owner ends completes; the dead owner gets OwnerGoneError and the drainer carries on', async () => {
+  const { fetchBatch, calls } = recordingFetch();
+  const drainer = createDrainer(fetchBatch);
+  const owner = createOwner();
+  const p = drainer.read(3, [1], owner);
+  await waitFor(() => calls.length === 1);
+  owner.end();
+  await assert.rejects(p, (e) => e instanceof OwnerGoneError);
+  calls[0].resolve([ok(1)]); // the chunk is not aborted: it settles, its result is ignored
+  const q = drainer.read(4, [2]);
+  await waitFor(() => calls.length === 2);
+  calls[1].resolve([ok(2)]);
+  assert.deepEqual((await q).map((r) => r.metricId), [2]);
+  drainer.stop();
+});
+
+test('a preempted request whose owner ends is dropped from the queue and never re-issued', async () => {
+  const { fetchBatch, calls } = recordingFetch();
+  const drainer = createDrainer(fetchBatch);
+  const older = createOwner();
+  const p3 = drainer.read(3, [1, 2, 3, 4, 5, 6, 7, 8, 9], older); // two chunks
+  await waitFor(() => calls.length === 1); // chunk 1 of match 3 in flight
+  const p4 = drainer.read(4, [1]); // a newer match preempts the rest of match 3
+  calls[0].resolve([1, 2, 3, 4, 5, 6, 7, 8].map((id) => ok(id)));
+  await waitFor(() => calls.length === 2); // match 4 issued; match 3 re-queued
+  older.end();
+  await assert.rejects(p3, (e) => e instanceof OwnerGoneError);
+  calls[1].resolve([ok(1)]);
+  await p4;
+  await tick();
+  assert.deepEqual(calls.map((c) => c.matchID), [3, 4], 'match 3 is not issued again');
+  drainer.stop();
+});
+

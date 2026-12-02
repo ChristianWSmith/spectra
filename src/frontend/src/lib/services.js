@@ -26,6 +26,7 @@ import { KVStoreService } from '../../bindings/github.com/wailsapp/wails/v3/pkg/
 import { resetIconManifest } from './replay/icons.js';
 import { resetSoundManifest } from './replay/sfx.js';
 import { createMetricValueDrainer } from './metricvaluedrainer.js';
+import { LIVE_OWNER } from './componentruntime/owner.js';
 // Background-work aggregation (the floating indicator): THE one source
 // wrapper runWork — see lib/workstate.svelte.js for the module contract
 // and the source list. The deliberate ⇄ cycle with this file is documented
@@ -938,11 +939,22 @@ export function stopMetricValueReads() {
 // Go-side window event, event id 1030), so this is the frontend event that
 // fires on close. Registered once per process beside the drainer.
 Events.On('common:WindowClosing', () => stopMetricValueReads());
-export function getMetricValuesForMatch(matchID, metricIDs) {
+// drainerRead is cachedRead for a read the drainer serves. The owner joins the
+// shared request (a cache hit counts as a waiter too), so the drainer drops the
+// request only when no live owner still waits on it. A shared request the
+// drainer already dropped is not returned again: a live owner reads afresh.
+function drainerRead(method, args, owner, read) {
+  const p = cachedRead(method, args, read);
+  if (metricValues.dropped(p)) return owner.alive() ? read() : p;
+  metricValues.share(p, owner);
+  return p;
+}
+// owner (componentruntime/owner.js) is the read's owner lifetime; it defaults
+// to a live owner, so callers without a frame are unchanged.
+export function getMetricValuesForMatch(matchID, metricIDs, owner = LIVE_OWNER) {
   const ids = metricIDs || [];
-  return cachedRead('GetMetricValuesForMatch', [matchID, ids], () =>
-    ids.length ? metricValues.read(matchID, ids) : MetricsService.GetMetricValuesForMatch(matchID, []),
-  );
+  if (!ids.length) return cachedRead('GetMetricValuesForMatch', [matchID, ids], () => MetricsService.GetMetricValuesForMatch(matchID, []));
+  return drainerRead('GetMetricValuesForMatch', [matchID, ids], owner, () => metricValues.read(matchID, ids, owner));
 }
 // getMetricValuesForRound is the ROUND-grain stored read (ruling 41): the
 // fresh rows of one round of one match for the round-bound metrics.
@@ -955,13 +967,13 @@ export function getMetricValuesForRound(matchID, round, metricIDs) {
 // Career ('' steam id) reads and empty-set reads keep their direct single
 // call: the career bucket is not a per-player scope, and an empty set means
 // every metric, so neither is batched.
-export function getMetricValuesForPlayer(steamID, metricIDs) {
+export function getMetricValuesForPlayer(steamID, metricIDs, owner = LIVE_OWNER) {
   const ids = metricIDs || [];
-  return cachedRead('GetMetricValuesForPlayer', [steamID || '', ids], () =>
-    steamID && ids.length
-      ? metricValues.readPlayer(steamID, ids)
-      : MetricsService.GetMetricValuesForPlayer(steamID || '', ids),
-  );
+  const args = [steamID || '', ids];
+  if (steamID && ids.length) {
+    return drainerRead('GetMetricValuesForPlayer', args, owner, () => metricValues.readPlayer(steamID, ids, owner));
+  }
+  return cachedRead('GetMetricValuesForPlayer', args, () => MetricsService.GetMetricValuesForPlayer(steamID || '', ids));
 }
 // getMetricSeries is the MATCH-grain SERIES read — the third canonical
 // grain of the same stored-value contract: one player's fresh rows across
