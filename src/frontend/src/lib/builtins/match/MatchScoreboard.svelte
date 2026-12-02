@@ -1,5 +1,5 @@
 <script>
-  import { PendingDot } from 'spectra/helpers';
+  import { Slot } from 'spectra/helpers';
   import { teamNameOf } from 'spectra/helpers';
   import { ProfileLink } from 'spectra/helpers';
   import { bestMarks, isBestMark } from 'spectra/helpers';
@@ -77,9 +77,15 @@
 
   // The reads, each its own slot: the roster, the team names, the stored team scores, one unit per column and one
   // unit per side metric. The table draws at once; each cell, header and score fills in as its read arrives.
+  // A read's state object, the one shape a Slot reads: pending until it settles, then its word.
+  const PENDING_READ = { state: 'pending', value: null, error: '' };
   let roster = $state(null);
   let teams = $state(null);
   let scores = $state(null);
+  // The roster, team and score reads as state objects (a failure shows in the team's name or score).
+  let rosterRead = $state(PENDING_READ);
+  let teamsRead = $state(PENDING_READ);
+  let scoresRead = $state(PENDING_READ);
   let byMetric = $state(new Map());
   let sideByMetric = $state(new Map());
   let sortStack = $state([{ key: 'match_kills', desc: true }]);
@@ -128,19 +134,44 @@
       roster = null;
       teams = null;
       scores = null;
+      rosterRead = PENDING_READ;
+      teamsRead = PENDING_READ;
+      scoresRead = PENDING_READ;
       byMetric = new Map();
       sideByMetric = new Map();
       if (matchId == null) return;
       const reads = progressive({ isCurrent });
       const failed = (_, slot) => spectra.report(slot.cause);
-      reads.add('roster', () => spectra.queryAsReady(SQL_ROSTER), { apply: (r) => (roster = r.rows), fail: failed });
-      reads.add('teams', () => spectra.queryAsReady(SQL_TEAMS), { apply: (r) => (teams = r.rows), fail: failed });
+      reads.add('roster', () => spectra.queryAsReady(SQL_ROSTER), {
+        apply: (r) => {
+          roster = r.rows;
+          rosterRead = { state: 'value', value: r.rows, error: '' };
+        },
+        fail: (e, slot) => {
+          failed(e, slot);
+          rosterRead = { state: 'failed', value: null, error: slot.error };
+        },
+      });
+      reads.add('teams', () => spectra.queryAsReady(SQL_TEAMS), {
+        apply: (r) => {
+          teams = r.rows;
+          teamsRead = { state: 'value', value: r.rows, error: '' };
+        },
+        fail: (e, slot) => {
+          failed(e, slot);
+          teamsRead = { state: 'failed', value: null, error: slot.error };
+        },
+      });
       reads.add('scores', () => spectra.queryAsReady(SQL_MATCH_SCORES), {
         apply: (r) => {
           const [ct = null, t = null] = r.rows[0] || [];
           scores = { ct, t };
+          scoresRead = { state: 'value', value: scores, error: '' };
         },
-        fail: failed,
+        fail: (e, slot) => {
+          failed(e, slot);
+          scoresRead = { state: 'failed', value: null, error: slot.error };
+        },
       });
       for (const c of COLUMNS) {
         reads.add(c.metric, () => unitAsReady(spectra, c.metric), { apply: (u) => (byMetric = new Map(byMetric).set(c.metric, u)) });
@@ -164,12 +195,19 @@
   // One block per team (the roster side), in CT, T, no-side order, under every side filter. A player's
   // team is not their round side, so a side never regroups them. A block with no visible row is not drawn.
   const blocks = $derived(teamBlocks(visible));
-  // A team block's name, and its stored score (a dash for the no-side block; undefined while the read is in flight).
-  const teamName = (side) => (teams && roster ? teamNameOf(namesOf(teams, rosterOf(roster)), side, S.match.rosterOther) : undefined);
-  const teamScore = (side) => {
-    if (!scores) return undefined;
-    const v = side === 'ct' ? scores.ct : side === 't' ? scores.t : null;
-    return v == null ? DASH : fmtInt(Number(v));
+  // A team block's name, and its stored score, each as the state object its Slot reads. The score of the
+  // no-side block is a dash (a value, not a read); a team's score with no stored value has no data.
+  const teamNameRead = (side) => {
+    const failedRead = [teamsRead, rosterRead].find((r) => r.state === 'failed');
+    if (failedRead) return failedRead;
+    if (!teams || !roster) return PENDING_READ;
+    return { state: 'value', value: teamNameOf(namesOf(teams, rosterOf(roster)), side, S.match.rosterOther), error: '' };
+  };
+  const teamScoreRead = (side) => {
+    if (scoresRead.state !== 'value') return scoresRead;
+    if (side !== 'ct' && side !== 't') return { state: 'value', value: DASH, error: '' };
+    const v = side === 'ct' ? scores.ct : scores.t;
+    return v == null ? { state: 'nodata', value: null, error: '' } : { state: 'value', value: fmtInt(Number(v)), error: '' };
   };
 
   // A click on the newest key reverses it; a click on any other key pushes it
@@ -239,8 +277,8 @@
         <tbody class="team-block">
           <tr class="team-head">
             <th class={teamClass(b.side)} scope="colgroup" colspan={COLUMNS.length + 1}>
-              <span class="team-name">{#if teamName(b.side) === undefined}<PendingDot />{:else}{teamName(b.side)}{/if}</span>
-              <span class="team-score">{#if teamScore(b.side) === undefined}<PendingDot />{:else}{teamScore(b.side)}{/if}</span>
+              <span class="team-name"><Slot read={teamNameRead(b.side)} /></span>
+              <span class="team-score"><Slot read={teamScoreRead(b.side)} /></span>
             </th>
           </tr>
           {#each b.rows as p (p.steam)}

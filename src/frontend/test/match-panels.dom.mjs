@@ -1438,8 +1438,9 @@ const roundGridCell = (player, round) => roundGridRows.find((tr) => text(tr.chil
 check('R: a stored damage shows as its value, with the kills, deaths and assists of that round',
   text(roundGridCell('Alpha', 1).querySelector('.round-dmg')) === '80' && text(roundGridCell('Alpha', 1).querySelector('.round-marks')) === 'K 2 D 1 A 0',
   text(roundGridCell('Alpha', 1).querySelector('.round-marks')));
-check('R: a missing round for a player shows the dash, not a zero (Delta, round 2)',
-  text(roundGridCell('Delta', 2).querySelector('.round-dmg')) === '—', text(roundGridCell('Delta', 2).querySelector('.round-dmg')));
+check('R: a missing round for a player shows the no-data dot, not a zero (Delta, round 2)',
+  !!roundGridCell('Delta', 2).querySelector('.round-dmg .pending-dot-nodata') && text(roundGridCell('Delta', 2).querySelector('.round-dmg')) === '',
+  text(roundGridCell('Delta', 2).querySelector('.round-dmg')));
 check('R: a round with no stored count shows dashes in its marks',
   text(roundGridCell('Alpha', 2).querySelector('.round-marks')) === 'K — D — A —',text(roundGridCell('Alpha', 2).querySelector('.round-marks')));
 check('R: a stored zero shows as 0, not a dash (Delta, round 1 damage)', text(roundGridCell('Delta', 1).querySelector('.round-dmg')) === '0', text(roundGridCell('Delta', 1).querySelector('.round-dmg')));
@@ -1802,7 +1803,7 @@ console.log('P6. round-events grid: the frame draws at once; the rounds and each
   killsGate.open();
   await settle();
   check('P6 the kill counts fill in when their reads settle: no pending marker is left, and round 1 Alpha has K 2',
-    pg.querySelectorAll('.pending-dot').length === 0 && text(roundGridCell2(pg, 'Alpha', 1)).includes('K 2'),
+    pg.querySelectorAll('.pending-dot:not(.pending-dot-nodata)').length === 0 && text(roundGridCell2(pg, 'Alpha', 1)).includes('K 2'),
     text(roundGridCell2(pg, 'Alpha', 1)));
 }
 

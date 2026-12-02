@@ -1,5 +1,5 @@
 <script>
-  import { PendingDot } from 'spectra/helpers';
+  import { PendingDot, Slot } from 'spectra/helpers';
   import { teamNameOf } from 'spectra/helpers';
   import { ProfileLink } from 'spectra/helpers';
   import { bestMarks, isBestMark } from 'spectra/helpers';
@@ -76,8 +76,13 @@
 
   // The reads, each its own slot: the roster and the team names, one unit per match metric and one per weapon
   // column. A unit still in flight is PENDING_UNIT: its cells draw the pending marker until it arrives.
+  // A read's state object, the one shape a Slot reads: pending until it settles, then its word.
+  const PENDING_READ = { state: 'pending', value: null, error: '' };
   let roster = $state(null);
   let teams = $state(null);
+  // The roster and team reads as state objects: a failed one shows in the team's header.
+  let rosterRead = $state(PENDING_READ);
+  let teamsRead = $state(PENDING_READ);
   const SCALAR_NAMES = [...new Set([...COLUMNS.map((c) => c.metric), ...WEAPON_COLUMNS.map((c) => c.summary).filter(Boolean)])];
   let byMetric = $state(new Map(SCALAR_NAMES.map((n) => [n, PENDING_UNIT])));
   let byWeapon = $state(new Map(DIM_COLUMNS.map((c) => [c.metric, PENDING_UNIT])));
@@ -123,13 +128,33 @@
       open = {};
       roster = null;
       teams = null;
+      rosterRead = PENDING_READ;
+      teamsRead = PENDING_READ;
       byMetric = new Map(SCALAR_NAMES.map((n) => [n, PENDING_UNIT]));
       byWeapon = new Map(DIM_COLUMNS.map((c) => [c.metric, PENDING_UNIT]));
       if (matchId == null) return;
       const reads = progressive({ isCurrent });
       const failed = (_, slot) => spectra.report(slot.cause);
-      reads.add('roster', () => spectra.queryAsReady(SQL_ROSTER), { apply: (r) => (roster = r.rows), fail: failed });
-      reads.add('teams', () => spectra.queryAsReady(SQL_TEAMS), { apply: (r) => (teams = r.rows), fail: failed });
+      reads.add('roster', () => spectra.queryAsReady(SQL_ROSTER), {
+        apply: (r) => {
+          roster = r.rows;
+          rosterRead = { state: 'value', value: r.rows, error: '' };
+        },
+        fail: (e, slot) => {
+          failed(e, slot);
+          rosterRead = { state: 'failed', value: null, error: slot.error };
+        },
+      });
+      reads.add('teams', () => spectra.queryAsReady(SQL_TEAMS), {
+        apply: (r) => {
+          teams = r.rows;
+          teamsRead = { state: 'value', value: r.rows, error: '' };
+        },
+        fail: (e, slot) => {
+          failed(e, slot);
+          teamsRead = { state: 'failed', value: null, error: slot.error };
+        },
+      });
       for (const n of SCALAR_NAMES) {
         reads.add(n, () => unitAsReady(spectra, n), { apply: (u) => (byMetric = new Map(byMetric).set(n, u)) });
       }
@@ -256,7 +281,12 @@
   }
 
   // A team block's name: undefined while the teams are in flight (the pending marker).
-  const headOf = (side) => (teamNames ? teamNameOf(teamNames, side, S.match.rosterOther) : undefined);
+  // A team's header name, as the state its Slot reads: pending while the team names are in flight, failed when a name read failed.
+  const headRead = (side) => {
+    const failedRead = [teamsRead, rosterRead].find((r) => r.state === 'failed');
+    if (failedRead) return failedRead;
+    return teamNames ? { state: 'value', value: teamNameOf(teamNames, side, S.match.rosterOther), error: '' } : PENDING_READ;
+  };
 </script>
 
 <div class="aim-view">
@@ -281,7 +311,7 @@
           {#each teamBlocks(data.weaponPlayers) as b (b.side)}
             <tbody class="weapon-team-block">
               <tr class="team-head">
-                <th class={teamClass(b.side)} colspan={1 + WEAPON_COLUMNS.length} scope="colgroup">{#if headOf(b.side) === undefined}<PendingDot />{:else}{headOf(b.side)}{/if}</th>
+                <th class={teamClass(b.side)} colspan={1 + WEAPON_COLUMNS.length} scope="colgroup"><Slot read={headRead(b.side)} /></th>
               </tr>
               {#each b.rows as p (p.steam)}
                 {@const cls = teamClass(p.side)}
@@ -355,7 +385,7 @@
         {#each teamBlocks(data.players) as b (b.side)}
           <tbody class="team-block">
             <tr class="team-head">
-              <th class={teamClass(b.side)} colspan={COLUMNS.length + 1} scope="colgroup">{#if headOf(b.side) === undefined}<PendingDot />{:else}{headOf(b.side)}{/if}</th>
+              <th class={teamClass(b.side)} colspan={COLUMNS.length + 1} scope="colgroup"><Slot read={headRead(b.side)} /></th>
             </tr>
             {#each b.rows as p (p.steam)}
               {@const cls = teamClass(p.side)}
