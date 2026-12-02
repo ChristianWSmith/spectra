@@ -2212,8 +2212,8 @@ const EMPTY_MANIFEST = Object.freeze({
 });
 
 // Session memo: one fetch per page load; resetSoundManifest() drops it
-// (the services.extractSounds wrapper does this after a successful
-// extraction). Mirrors icons.js's loadIconManifest.
+// (call it after a successful SoundService.ExtractSounds). Mirrors
+// icons.js's loadIconManifest.
 let manifestPromise = null;
 
 // normalizeManifest is the fail-soft boundary: any input (null, a 404
@@ -2266,7 +2266,7 @@ export function loadSoundManifest() {
 
 // resetSoundManifest drops the session memo so the next
 // loadSoundManifest refetches — call it after SoundService.ExtractSounds
-// (services.js's extractSounds() wrapper already does).
+// succeeds.
 export function resetSoundManifest() {
   manifestPromise = null;
 }
