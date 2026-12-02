@@ -82,6 +82,8 @@
     nav,
     depth,
     context: () => ctx,
+    // This frame's owned onMetricDone (the metricDoneListener of metricslive.svelte.js reads it).
+    onMetricDone: (callback) => api.onMetricDone(callback),
     // A nested frame registers here on mount and leaves on unmount.
     adopt: (delta) => untrack(() => (childCount += delta)),
   });

@@ -205,7 +205,6 @@ export const BUILTIN_HELPERS = Object.freeze({
     isCounted: 'a helper a built-in takes from spectra/helpers',
     fmt2: 'a helper a built-in takes from spectra/helpers',
     getPref: 'one stored preference (read)',
-    onMetricDone: 'listen for a metric finishing (event)',
     replayHash: 'the route to a replay at a point',
     combatPanel: 'the data layer of a Combat panel: the match’s list with its side data, the error line, the loop length and the replay a row opens',
     splitTable: 'the data of a profile split table (sides, maps, weapons) for the player, reloaded on change',

@@ -29,6 +29,7 @@ import {
   listMapNames,
   listReportTemplates,
   renderReport,
+  onMetricDone,
 } from '../services.js';
 import { downloadCanvasPNG, downloadText } from '../download.js';
 
@@ -42,6 +43,7 @@ export const serviceReads = Object.freeze({
   getMetricStates,
   getMetricSeries,
   componentQuery,
+  onMetricDone,
   getMatch,
   getScoreboard,
   getRounds,

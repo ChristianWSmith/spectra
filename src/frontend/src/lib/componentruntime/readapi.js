@@ -75,6 +75,7 @@ import { LIVE_OWNER, OwnerGoneError, isOwnerGone } from './owner.js';
  *   getMetricValuesForRound: (matchId: number, round: number, ids: number[], owner?: object) => Promise<any[]>,
  *   getMetricSeries: (steamId: string, ids: number[]) => Promise<any[]>,
  *   componentQuery: (sql: string) => Promise<{columns?: string[], rows?: any[][], err?: string}>,
+ *   onMetricDone: (callback: () => void) => () => void,
  * }} ReadServices
  *
  * @typedef {{
@@ -82,6 +83,7 @@ import { LIVE_OWNER, OwnerGoneError, isOwnerGone } from './owner.js';
  *   metricsByMatch: (steamId: string, names: string[], matchIds: number[]) => Promise<object>,
  *   query: (sql: string, binds?: MetricBinds) => Promise<QueryRead>,
  *   navigate: (route: string | {path: string, query?: object}) => void,
+ *   onMetricDone: (callback: () => void) => () => void,
  *   guard: <F extends (...args: any[]) => any>(fn: F) => F,
  *   isHuman: typeof isHuman,
  *   listedPlayers: typeof listedPlayers,
@@ -418,7 +420,29 @@ export function createReadApi({ reads, writes = null, report, nav, context = () 
 
   /** @type {ReadApi['navigate']} */
   function navigate(route) {
+    // An ended owner does not navigate. The refusal is quiet: navigate has no promise to reject,
+    // and a throw from a click handler would reach the frame's banner. So the call is a no-op.
+    if (!owner.alive()) return;
     go(typeof route === 'string' ? route : buildHash(route.path, route.query));
+  }
+
+  // onMetricDone(callback): the service listener for a finished metric, owned by this frame. The
+  // listener is removed when the owner ends. A call after that keeps no listener and returns a no-op.
+  // The returned function removes the listener at once, as the service's own unsubscribe does.
+  function onMetricDone(callback) {
+    if (!owner.alive()) return () => {};
+    const off = reads.onMetricDone(callback);
+    let removed = false;
+    const remove = () => {
+      if (removed) return;
+      removed = true;
+      off();
+    };
+    const unsubscribeEnd = owner.onEnd(remove);
+    return () => {
+      unsubscribeEnd();
+      remove();
+    };
   }
 
   /** @type {ReadApi['guard']} */
@@ -534,6 +558,7 @@ export function createReadApi({ reads, writes = null, report, nav, context = () 
     metricsByMatch: byMatch,
     query,
     navigate,
+    onMetricDone,
     guard,
     isHuman,
     listedPlayers,
