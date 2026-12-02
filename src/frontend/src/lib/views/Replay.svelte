@@ -4365,8 +4365,6 @@
           {feedLoading ? 'Loading…' : 'Load more…'}
         </button>
       {/if}
-      {#if feedLoading && feedRows.length > 0}
-      {/if}
       {/if}
       {#if selected}
         <div class="lm-detail" aria-label={S.replay.selectedEventAria}>
