@@ -3,6 +3,7 @@
   import { openReplay, matchPath, matchTab, entryLoopSpan, openRow, CONTROL_SELECTOR, whileCurrent, S } from 'spectra/helpers';
   import { sideSwitchesOf } from 'spectra/helpers';
   import { EmptyNote } from 'spectra/helpers';
+  import { Slot } from 'spectra/helpers';
   import { roundSideClassOf, teamClass, sideClassOf, namesOf, rosterOf } from 'spectra/helpers';
   import {
     SQL_ROSTER,
@@ -106,6 +107,8 @@
     teams: teams && roster ? namesOf(teams, rosterOf(roster)) : null,
     score,
   });
+  // The winner cell's read: pending until the team names (teams and roster both) have arrived.
+  const winnerRead = $derived(data.teams ? { state: 'fresh', value: true } : { state: 'pending' });
   // Per-round details, keyed by round number: 'loading', {failed: true}, or the loaded detail.
   let details = $state({});
   // The expanded rounds, in the order they were opened.
@@ -538,7 +541,7 @@
             </button>
           </td>
           <td class="num">{roundLabel(r.number)}</td>
-          <td>{#if data.teams}<WinnerCell name={winnerName(data, r)} team={winnerTeam(data, r)} winner={r.winner} />{:else}<span class="pending-dot" role="img" aria-label={S.profiles.p1PendingLabel}></span>{/if}</td>
+          <td>{#if data.teams}<WinnerCell name={winnerName(data, r)} team={winnerTeam(data, r)} winner={r.winner} />{:else}<Slot read={winnerRead} />{/if}</td>
           <td>{r.reason || DASH}</td>
           <td class="num">{fmtDuration(r.durationS)}</td>
           <td>{r.bombSite || DASH}</td>
@@ -567,7 +570,7 @@
             {/if}
           </td>
           <td class="num">{r.kills}</td>
-          <td class="num">{#if data.score.pending}<span class="pending-dot" role="img" aria-label={S.profiles.p1PendingLabel}></span>{:else}{scoreText(data, r.number)}{/if}</td>
+          <td class="num">{#if data.score.pending}<Slot read={data.score} />{:else}{scoreText(data, r.number)}{/if}</td>
         </tr>
         {#if open.includes(r.number)}
           <tr class="round-expand">
