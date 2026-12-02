@@ -388,7 +388,7 @@ type MetricValueRow struct {
 
 // ClearMetricValues removes ALL of one metric's stored rows in one small
 // transaction and commits. The sweep no longer calls it for a metric that
-// can run (its phase 1 is ClearMetricUnits, per unit, ruling 20); it is the
+// can run (its per-unit phase is ruling 20); it is the
 // whole-metric clear for a metric that cannot run at all (a gate or cycle
 // failure), where no unit of it is valid.
 //
@@ -408,37 +408,6 @@ func (s *Store) ClearMetricValues(metricID int64) error {
 	}
 	if _, err := tx.Exec(`DELETE FROM metric_runs WHERE metric_id = ?`, metricID); err != nil {
 		return fmt.Errorf("couldn't clear the metric values: %w", err)
-	}
-	if err := tx.Commit(); err != nil {
-		return fmt.Errorf("couldn't clear the metric values: %w", err)
-	}
-	return nil
-}
-
-// ClearMetricUnits is the sweep's phase 1 for a raw metric (ruling 20): it
-// removes the rows and run records of the given units ONLY, in one
-// transaction. Every other unit of the metric keeps its rows, so a sweep of
-// match M never deletes another match's values. The zero RawScope is the
-// library-wide unit and clears the metric's unbound result.
-func (s *Store) ClearMetricUnits(metricID int64, scopes []RawScope) error {
-	if len(scopes) == 0 {
-		return nil
-	}
-	tx, err := s.db.Begin()
-	if err != nil {
-		return fmt.Errorf("couldn't clear the metric values: %w", err)
-	}
-	defer func() { _ = tx.Rollback() }()
-	for _, sc := range scopes {
-		unit := append([]any{metricID, sc.MatchID}, scopeUnitArgs(sc)...)
-		if _, err := tx.Exec(`DELETE FROM metric_values WHERE metric_id = ? AND match_id = ? AND scope_steam_id = ? AND scope_round = ?
-			AND scope_window = ? AND scope_map = ? AND scope_side = ? AND scope_baseline = ?`, unit...); err != nil {
-			return fmt.Errorf("couldn't clear the metric values: %w", err)
-		}
-		if _, err := tx.Exec(`DELETE FROM metric_runs WHERE metric_id = ? AND match_id = ? AND scope_steam_id = ? AND scope_round = ?
-			AND scope_window = ? AND scope_map = ? AND scope_side = ? AND scope_baseline = ?`, unit...); err != nil {
-			return fmt.Errorf("couldn't clear the metric values: %w", err)
-		}
 	}
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("couldn't clear the metric values: %w", err)

@@ -449,7 +449,7 @@ func insertMetric(q metricsExec, m models.MetricRow) (int64, error) {
 	return id, nil
 }
 
-// updateMetric is UpdateMetric's UPDATE plus its origin gate (the plain
+// updateMetric is the metric UPDATE plus its origin gate (the plain
 // path calls it on the write handle, the atomic save on its transaction
 // — the gate reads the stored row through the SAME surface, so it sees
 // the transaction's own view).
@@ -505,29 +505,6 @@ func (s *Store) CreateMetric(m models.MetricRow) (models.MetricRow, error) {
 		return models.MetricRow{}, err
 	}
 	return s.GetMetric(id)
-}
-
-// UpdateMetric replaces one definition (id must exist). Builtin and plugin
-// rows are immutable through this path — the plugin loader writes its own
-// rows via ReplacePluginMetrics, and builtins are schema-seeded. scope is
-// written from the row; version is deliberately NOT touched here — the
-// +1 bump on semantic edits (expr/scope, with the
-// transitive-dependent cascade) lives in SaveMetricWithDeps' save
-// transaction (stored-metrics design §4), which is THE save path the
-// service routes through; this plain overwrite stays the raw store API
-// (no-history model — no shadow rows, no versioned copies).
-func (s *Store) UpdateMetric(m models.MetricRow) (models.MetricRow, error) {
-	if m.RunExpr == "" {
-		run, err := ExpandMetricMacros(m.Expr)
-		if err != nil {
-			return models.MetricRow{}, err
-		}
-		m.RunExpr = run
-	}
-	if err := updateMetric(s.db, m, false); err != nil {
-		return models.MetricRow{}, err
-	}
-	return s.GetMetric(m.ID)
 }
 
 // DeleteMetric removes one definition; builtins are protected (contract:

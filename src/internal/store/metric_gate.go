@@ -136,20 +136,6 @@ func knownTableName(name string) bool {
 	return ok
 }
 
-// UnclassifiedTables returns the names (sorted, as given) that the
-// allowlist does not classify. The schema pin uses it: a new table
-// appears here until someone classifies it.
-func UnclassifiedTables(names []string) []string {
-	var out []string
-	for _, n := range names {
-		if _, ok := metricReadable[strings.ToLower(n)]; !ok && !strings.HasPrefix(strings.ToLower(n), "sqlite_") {
-			out = append(out, n)
-		}
-	}
-	sort.Strings(out)
-	return out
-}
-
 // pureTableFunctions are the table-valued functions a statement may read
 // FROM: they expand their arguments (a payload column, a literal) and
 // read no table, so they add nothing to the touched set. Every other

@@ -56,47 +56,6 @@ func TestMatchUnitCoverageIsPerMatch(t *testing.T) {
 	}
 }
 
-// TestClearMetricUnitsDeletesOnlyItsUnits (test (b)): phase 1 of a sweep of
-// match C removes C's rows and run record and NOTHING of A or B.
-func TestClearMetricUnitsDeletesOnlyItsUnits(t *testing.T) {
-	s, _ := openFileStore(t)
-	a := seedReadyMatch(t, s, "unit-clr-a")
-	b := seedReadyMatch(t, s, "unit-clr-b")
-	c := seedReadyMatch(t, s, "unit-clr-c")
-	m := seedValueMetric(t, s, "unit_clr", "match")
-	cfg, err := s.GetConfig()
-	if err != nil {
-		t.Fatalf("GetConfig: %v", err)
-	}
-	for _, id := range []int64{a, b, c} {
-		if err := s.ReplaceRawMetricValues(m.ID, m.Version, cfg.RuleVersion, RawScope{MatchID: id}, unitRows(float64(id))); err != nil {
-			t.Fatalf("ReplaceRawMetricValues(%d): %v", id, err)
-		}
-	}
-	if err := s.ClearMetricUnits(m.ID, []RawScope{{MatchID: c}}); err != nil {
-		t.Fatalf("ClearMetricUnits(C): %v", err)
-	}
-	for _, id := range []int64{a, b} {
-		vals, err := s.GetMetricValuesForMatch(id, []int64{m.ID})
-		if err != nil {
-			t.Fatalf("GetMetricValuesForMatch(%d): %v", id, err)
-		}
-		if len(vals) != 1 {
-			t.Errorf("match %d fresh rows after clearing C = %d, want 1", id, len(vals))
-		}
-		ok, err := s.UnitFresh(m.ID, m.Version, m.Touched, cfg.RuleVersion, RawScope{MatchID: id})
-		if err != nil || !ok {
-			t.Errorf("match %d run record gone after clearing C: %v, %v", id, ok, err)
-		}
-	}
-	if vals, _ := s.GetMetricValuesForMatch(c, []int64{m.ID}); len(vals) != 0 {
-		t.Errorf("C's rows after clearing C = %d, want 0", len(vals))
-	}
-	if n := storedCount(t, s, m.ID); n != 2 {
-		t.Errorf("stored rows after clearing C = %d, want 2", n)
-	}
-}
-
 // TestLibraryWideRunReplacesWholeResult (test (c)): an unbound metric's run
 // replaces its whole stored result, so a row the new result omits is gone.
 func TestLibraryWideRunReplacesWholeResult(t *testing.T) {

@@ -591,15 +591,6 @@ func TestSaveExtractedRoundtrip(t *testing.T) {
 		t.Errorf("GetChat channels = %q/%q, want \"\"/\"all\"", chat[0].Channel, chat[1].Channel)
 	}
 
-	hist, err := s.GetGenericHistogram(id)
-	if err != nil {
-		t.Fatalf("GetGenericHistogram: %v", err)
-	}
-	if len(hist) != 2 || hist[0] != (models.NameCount{Name: "player_death", Count: 2}) ||
-		hist[1] != (models.NameCount{Name: "bomb_planted", Count: 1}) {
-		t.Errorf("histogram mismatch: %+v", hist)
-	}
-
 	warns, err := s.GetWarnings(id)
 	if err != nil {
 		t.Fatalf("GetWarnings: %v", err)
@@ -688,9 +679,8 @@ func TestSaveExtractedReplaces(t *testing.T) {
 		{"events", len(mustEvents(t, s, models.EventFilter{MatchID: id}))},
 		{"chat", len(mustChat(t, s, id, -1))},
 		{"warnings", len(mustWarnings(t, s, id).Messages)},
-		{"histogram", len(mustHist(t, s, id))},
 	}
-	want := map[string]int{"board": 2, "rounds": 1, "events": 5, "chat": 2, "warnings": 1, "histogram": 2}
+	want := map[string]int{"board": 2, "rounds": 1, "events": 5, "chat": 2, "warnings": 1}
 	for _, c := range checks {
 		if c.n != want[c.name] {
 			t.Errorf("%s count = %d, want %d (no duplicates)", c.name, c.n, want[c.name])
@@ -1705,15 +1695,6 @@ func mustWarnings(t *testing.T, s *Store, id int64) models.WarningListPage {
 		t.Fatalf("GetWarnings: %v", err)
 	}
 	return w
-}
-
-func mustHist(t *testing.T, s *Store, id int64) []models.NameCount {
-	t.Helper()
-	h, err := s.GetGenericHistogram(id)
-	if err != nil {
-		t.Fatalf("GetGenericHistogram: %v", err)
-	}
-	return h
 }
 
 // TestGetBlindFlashDetails pins the analytics payload side channel: only
