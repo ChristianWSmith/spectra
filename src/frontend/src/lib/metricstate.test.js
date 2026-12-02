@@ -26,15 +26,24 @@ test('the vocabulary is exactly the five design states', () => {
 
 // --- Precedence (design §5's table, in order) -------------------------------
 
-test('processing draws no chip: a row shows its value, no row shows the dash', () => {
+test('processing draws no chip: a row shows its value, no row shows the blue pending dot', () => {
   // Owner ruling (lazy metrics): most metrics are partly recomputed most of
   // the time, so the processing chip was noise. A row present shows its
-  // value; without one, the plain dash (never a chip).
+  // value; without one, the BLUE pending dot (a compute is running), never
+  // the yellow no-data dot.
   assert.deepEqual(metricPresentation('processing', ROW, true), {
     kind: 'value',
     value: 4.25,
   });
-  assert.deepEqual(metricPresentation('processing', null, false), { kind: 'nodata' });
+  assert.deepEqual(metricPresentation('processing', null, false), { kind: 'pending' });
+  assert.deepEqual(metricPresentation('processing', null, true), { kind: 'pending' });
+});
+
+test('the calculating-state presentation: processing + no row is pending, behind + no row is nodata, fresh + value is value, failed is failed', () => {
+  assert.deepEqual(metricPresentation('processing', null, false), { kind: 'pending' });
+  assert.deepEqual(metricPresentation('behind', null, false), { kind: 'nodata' });
+  assert.deepEqual(metricPresentation('fresh', ROW, true), { kind: 'value', value: 4.25 });
+  assert.deepEqual(metricPresentation('failed', null, false), { kind: 'chip', state: 'failed' });
 });
 
 test('failed wins over a row (no fresh row exists on a failure, but never a number)', () => {

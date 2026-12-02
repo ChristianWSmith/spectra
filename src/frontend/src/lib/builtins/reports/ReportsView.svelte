@@ -2,6 +2,7 @@
   import { indexBy, groupBy, compareAsc, latestOnly, whileCurrent, errText, listedPlayers, seed, remember, S, inSequence, composedSequence, rawItems, isRawId, metricPresentation, metricStateWord, metricStateTitle, liveMetricState, liveMetrics } from 'spectra/helpers';
   import { EmptyNote } from 'spectra/helpers';
   import { DASH } from 'spectra/helpers';
+  import { PendingDot } from 'spectra/helpers';
   import { ErrorBanner } from 'spectra/helpers';
   import { PlayerPicker } from 'spectra/helpers';
   import { findTemplate, profileReportTemplates, reportFilename, targetReady, compositeText } from 'spectra/helpers';
@@ -409,6 +410,8 @@
     if (!pres) return null;
     if (pres.kind === 'raw') return { kind: 'recorded' };
     if (pres.kind === 'value') return { kind: 'rows', n: appendix[id].rows.length };
+    // A metric being calculated (no row yet) is the blue pending dot.
+    if (pres.kind === 'pending') return { kind: 'pending' };
     // Only a failed entry draws a chip; no data is the plain dash.
     if (pres.kind === 'nodata') return { kind: 'dash' };
     const st = m.metricStates.get(id);
@@ -624,6 +627,8 @@
             <span class="chip">{chip.n}{S.reports.rowsSuffix}</span>
           {:else if chip && chip.kind === 'dash'}
             {DASH}
+          {:else if chip && chip.kind === 'pending'}
+            <PendingDot />
           {:else if chip}
             <StatusChip status={chip.state} title={chip.title} {...sweep.chip(x)} />
           {/if}
