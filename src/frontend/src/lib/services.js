@@ -1151,9 +1151,13 @@ export function getMetricTables() { return QueryService.MetricReadableTables(); 
 // componentQuery is a user component's query(sql) (lib/componentruntime/
 // readapi.js): the console's read-only connection with no row cap, no
 // timeout and no history entry. Deliberately NOT read-cached: a component
-// read is live and carries no freshness. Failures come
-// back in .err, like runQuery's.
-export function componentQuery(sql) { return QueryService.ComponentQuery(sql); }
+// read is live and carries no freshness. It goes through the drainer (kind
+// 'sql') so the reads of one pass share one call per bound text; the drainer
+// is coalescing only, nothing is kept once a read settles. owner is the
+// caller's owner lifetime. Failures come back in .err, like runQuery's.
+export function componentQuery(sql, owner = LIVE_OWNER) {
+  return metricValues.readSQL(sql, () => QueryService.ComponentQuery(sql), owner);
+}
 
 // --- ComponentService (Component builder) -----------------------------------
 // The user components the builder lists, saves and deletes. Not read-cached:

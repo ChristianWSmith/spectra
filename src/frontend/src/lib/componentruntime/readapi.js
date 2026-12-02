@@ -90,7 +90,7 @@ import { progressive } from '../progressive.js';
  *   getMetricStates: (scope: 'match'|'player', id: number|string, owner?: object) => Promise<any[]>,
  *   getMetricValuesForRound: (matchId: number, round: number, ids: number[], owner?: object) => Promise<any[]>,
  *   getMetricSeries: (steamId: string, ids: number[]) => Promise<any[]>,
- *   componentQuery: (sql: string) => Promise<{columns?: string[], rows?: any[][], err?: string}>,
+ *   componentQuery: (sql: string, owner?: object) => Promise<{columns?: string[], rows?: any[][], err?: string}>,
  *   onMetricDone: (callback: () => void) => () => void,
  * }} ReadServices
  *
@@ -427,7 +427,10 @@ export function createReadApi({ reads, writes = null, report, nav, context = () 
     try {
       if (!owner.alive()) throw new OwnerGoneError();
       const text = bindQuery(sql, resolveBinds(binds, context()));
-      const res = await reads.componentQuery(text);
+      const res = await reads.componentQuery(text, owner);
+      // The owner may have ended while the query was in flight (a shared drainer read is still
+      // delivered to its other waiters): a dead owner gets the quiet refusal, not the rows.
+      if (!owner.alive()) throw new OwnerGoneError();
       if (res && res.err) throw new Error(res.err);
       return { columns: (res && res.columns) || [], rows: (res && res.rows) || [] };
     } catch (e) {
