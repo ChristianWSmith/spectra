@@ -138,3 +138,14 @@ test('no Reports panel reads a retired preference', () => {
   }
   assert.deepEqual(hits, []);
 });
+
+// The Reports view reads its compute states PER UNIT: the match's (match scope) by the match id, and the
+// Profile's player (player scope) by the steam id. The owned read refuses an unscoped call, so the view must
+// never make one, and it has no library-wide total to sum (the view shows per-unit states only).
+test('ReportsView reads compute state per unit and never an unscoped state read', () => {
+  const src = readFileSync(join(here, 'builtins', 'reports', 'ReportsView.svelte'), 'utf8');
+  assert.equal(/getMetricComputeState\(\s*\)/.test(src), false, 'no unscoped getMetricComputeState() call');
+  assert.ok(src.includes("spectra.getMetricComputeState(scope, id)"), 'the state read names its scope and id');
+  assert.ok(src.includes("const stateScope = $derived(profile ? 'player' : 'match');"), 'match scope on the match Reports, player scope on the Profile');
+  assert.ok(src.includes('const stateId = $derived(profile ? context.steamId || \'\' : matchId);'), 'the unit id is the match id or the Profile player');
+});

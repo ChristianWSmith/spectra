@@ -71,7 +71,6 @@ import { LIVE_OWNER, OwnerGoneError, isOwnerGone } from './owner.js';
  *   renderReport: (templateId: string, matchId: number, steamId: string, round: number) => Promise<any>,
  *   getMetricValuesForMatch: (matchId: number, ids: number[], owner?: object) => Promise<any[]>,
  *   getMetricValuesForPlayer: (steamId: string, ids: number[], owner?: object) => Promise<any[]>,
- *   getMetricComputeState: () => Promise<any[]>,
  *   getMetricStates: (scope: 'match'|'player', id: number|string, owner?: object) => Promise<any[]>,
  *   getMetricValuesForRound: (matchId: number, round: number, ids: number[], owner?: object) => Promise<any[]>,
  *   getMetricSeries: (steamId: string, ids: number[]) => Promise<any[]>,
@@ -98,7 +97,7 @@ import { LIVE_OWNER, OwnerGoneError, isOwnerGone } from './owner.js';
  *   getHeatmapKD: (matchId: number, filter: object) => Promise<any>,
  *   getPlayerRefs: (matchId: number) => Promise<any[]>,
  *   getMetricValuesForMatch: (matchId: number, ids: number[]) => Promise<any[]>,
- *   getMetricComputeState: () => Promise<any[]>,
+ *   getMetricComputeState: (scope: 'match'|'player', id: number|string) => Promise<any[]>,
  *   getProfile: (steamId: string) => Promise<any>,
  *   getProfileClutches: (steamId: string) => Promise<any[]>,
  *   getCareerTrend: (steamId: string, metric: string, scope?: object) => Promise<any[]>,
@@ -198,6 +197,19 @@ function sharedRead(reads, method, args, fn) {
   };
   p.then(settle, settle);
   return p;
+}
+
+// stateUnit is the unit a state read names: a match (a positive id) or a player (a steam id). Anything
+// else (no scope, an unknown scope, a missing id) is null and the read is refused.
+function stateUnit(scope, id) {
+  if (scope === 'match') {
+    const n = Number(id);
+    return Number.isInteger(n) && n > 0 ? { scope, id: n } : null;
+  }
+  if (scope === 'player') {
+    return id != null && String(id) !== '' ? { scope, id: String(id) } : null;
+  }
+  return null;
 }
 
 // unitStateRead is one unit's compute states (every metric), coalesced per
@@ -340,7 +352,7 @@ export function createReadApi({ reads, writes = null, report, nav, context = () 
       const def = defs.find((d) => d && d.name === name);
       if (!def) throw new Error(S.fill(S.components.metricUnknown, { name }));
       // Refused before the state read below starts: a round without its match, and an unbound
-      // (library-wide) read, never reach getMetricComputeState or any stored read.
+      // (library-wide) read, never reach the state read or any stored read.
       if (resolved.round != null && resolved.match_id == null) {
         throw new Error(S.fill(S.components.bindUnset, { name: 'match_id' }));
       }
@@ -490,7 +502,17 @@ export function createReadApi({ reads, writes = null, report, nav, context = () 
   const getHeatmap = ownedRead('getHeatmap');
   const getHeatmapKD = ownedRead('getHeatmapKD');
   const getPlayerRefs = ownedRead('getPlayerRefs');
-  const getMetricComputeState = ownedRead('getMetricComputeState');
+  // The owned compute-state read: ONE unit's states (match or player), the drainer's state kind. An
+  // unscoped call is refused before any backend call (the owner ruling: every state read names a match
+  // or a player), as an unbound metric() read is. The library-wide word is not on the surface.
+  const getMetricComputeState = async (scope, id) => {
+    if (!owner.alive()) throw new OwnerGoneError();
+    const unit = stateUnit(scope, id);
+    if (unit == null) throw new Error(S.components.stateScopeRequired);
+    const states = await reads.getMetricStates(unit.scope, unit.id, owner);
+    if (!owner.alive()) throw new OwnerGoneError();
+    return states;
+  };
   const getProfile = ownedRead('getProfile');
   const getProfileClutches = ownedRead('getProfileClutches');
   const getCareerTrend = ownedRead('getCareerTrend');

@@ -36,10 +36,6 @@ function harness({ values = [], states = [], query = null } = {}) {
       calls.push(['player', s, ids]);
       return values;
     },
-    getMetricComputeState: async () => {
-      stateCalls.push(['library-state']);
-      return states;
-    },
     getMetricStates: async (scope, id) => {
       stateCalls.push([scope + '-state', id]);
       return states;
@@ -77,10 +73,6 @@ test('a metric behind for match A and fresh for match B reads per match', async 
     getMetricValuesForMatch: async (m, ids) => (ids.length ? valuesByMatch[m] : []),
     getMetricValuesForRound: async () => [],
     getMetricValuesForPlayer: async () => [],
-    getMetricComputeState: async () => {
-      calls.push('library');
-      return [{ metricId: 1, state: 'behind' }];
-    },
     getMetricStates: async (scope, id) => {
       calls.push([scope, id]);
       return scope === 'match' ? statesByMatch[id] : [];
@@ -93,7 +85,7 @@ test('a metric behind for match A and fresh for match B reads per match', async 
   assert.equal(a.state, 'behind');
   assert.equal(b.state, 'fresh');
   assert.equal(b.value, 81.5);
-  assert.deepEqual(calls, [['match', 5], ['match', 6]], 'the library word is never read for a match');
+  assert.deepEqual(calls, [['match', 5], ['match', 6]], 'each match reads its own unit state, and no library-wide state');
 });
 
 // A profile (player) read: a career metric behind for one player and fresh
@@ -106,9 +98,6 @@ test('a player behind for one player and fresh for another reads per player', as
     getMetricValuesForRound: async () => [],
     // The career bucket (the read passes no steam id): both players' rows.
     getMetricValuesForPlayer: async () => [{ metricId: 2, subjectKey: '7657', dim: '', value: 60, valueKey: '' }],
-    getMetricComputeState: async () => {
-      throw new Error('the library word is not read for a player');
-    },
     getMetricStates: async (scope, id) => (scope === 'player' ? statesByPlayer[id] : []),
     componentQuery: async () => ({ columns: [], rows: [] }),
   };
@@ -123,7 +112,7 @@ test('a player behind for one player and fresh for another reads per player', as
 test('a read with no bind never reads the library-wide word (refused before it starts)', async () => {
   const { api, stateCalls, calls } = harness({ states: [{ metricId: 2, state: 'behind' }] });
   await api.metric('career_adr', {}).catch(() => {});
-  assert.ok(!stateCalls.some((c) => c[0] === 'library-state'), 'getMetricComputeState is not called for an unbound read');
+  assert.deepEqual(stateCalls, [], 'no state read is made for an unbound read');
   assert.deepEqual(calls, [], 'no stored read either');
 });
 
@@ -262,6 +251,26 @@ test('the API surface is exactly the documented set', () => {
   const owned = ['getMatch', 'getScoreboard', 'getRounds', 'getClutches', 'getKillTags', 'getHeatmap', 'getHeatmapKD', 'getPlayerRefs', 'getMetricValuesForMatch', 'getMetricComputeState', 'getProfile', 'getProfileClutches', 'getCareerTrend', 'getCareerHeatmap', 'listMetrics', 'listPlayers', 'listMapNames', 'listReportTemplates', 'renderReport'];
   assert.deepEqual(Object.keys(api).sort(), ['freeDemoCopy', 'guard', 'isHuman', 'listedPlayers', 'metric', 'metricsByMatch', 'navigate', 'query', 'saveCanvasPNG', 'saveText', ...owned].sort());
   assert.ok(Object.isFrozen(api));
+});
+
+// ---- the owned compute-state read (getMetricComputeState) ------------------
+// Every state read names its unit (a match or a player). An unscoped call is refused before any backend call.
+test('an unscoped owned getMetricComputeState is refused with no backend call', async () => {
+  const { api, calls, stateCalls } = harness({ states: [{ metricId: 1, state: 'fresh' }] });
+  await assert.rejects(api.getMetricComputeState(), { message: S.components.stateScopeRequired });
+  await assert.rejects(api.getMetricComputeState(undefined, undefined), { message: S.components.stateScopeRequired });
+  await assert.rejects(api.getMetricComputeState('library', 5), { message: S.components.stateScopeRequired });
+  await assert.rejects(api.getMetricComputeState('match', 0), { message: S.components.stateScopeRequired });
+  await assert.rejects(api.getMetricComputeState('player', ''), { message: S.components.stateScopeRequired });
+  assert.deepEqual(stateCalls, [], 'no state read started');
+  assert.deepEqual(calls, [], 'no stored read started');
+});
+
+test('a scoped owned getMetricComputeState reads one unit through the state read', async () => {
+  const { api, stateCalls } = harness({ states: [{ metricId: 1, state: 'fresh' }] });
+  assert.deepEqual(await api.getMetricComputeState('match', '5'), [{ metricId: 1, state: 'fresh' }]);
+  await api.getMetricComputeState('player', '7656');
+  assert.deepEqual(stateCalls, [['match-state', 5], ['player-state', '7656']]);
 });
 
 // ---- the one write (freeDemoCopy) ------------------------------------------

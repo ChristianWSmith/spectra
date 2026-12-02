@@ -27,7 +27,7 @@ export const SPECTRA_HELPERS = [
   call('getHeatmapKD', 'matchId, filter', 'The signed kill and death heatmap raster of a match.'),
   call('getPlayerRefs', 'matchId', 'The roster of a match: each player’s identity, final side and bot flag.'),
   call('getMetricValuesForMatch', 'matchId, ids', 'The fresh stored rows of the metrics with these ids, for one match. spectra.metric gives one value with its state.'),
-  call('getMetricComputeState', '', 'The compute state of every metric in the library: one entry per metric id.'),
+  call('getMetricComputeState', 'scope, id', 'The compute state of every metric for one unit: scope is match (id = match id) or player (id = steam id). An unscoped call is refused.'),
   call('getProfile', 'steamId', "One player's profile: the career summary and the match history."),
   call('getProfileClutches', 'steamId', "One player's clutch situations across their matches, in match order."),
   call('getCareerTrend', 'steamId, metric, scope?', "One player's series for one metric across their matches (the scope narrows the matches)."),

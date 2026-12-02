@@ -28,6 +28,7 @@ export const components = {
   // Read API refusals (readapi.js).
   metricUnknown: 'No metric named {name}',
   metricLibraryUnavailable: 'Library-wide metric values are not available yet',
+  stateScopeRequired: 'A state read names a match or a player: give the scope and its id',
   writeUnavailable: 'This surface cannot change stored data',
   // Binds (readapi.js resolveBinds, bindQuery): one bind given twice, a
   // query bind the surface has no value for, and a value of the wrong shape.

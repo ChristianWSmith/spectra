@@ -103,13 +103,16 @@
     }
   }
 
-  // The metrics and compute-state reads (mount, metricsError's Retry and every metric-done) are two slots: the
-  // catalog and the compute states each land on their own, and neither holds the other. metricsReady: the catalog
-  // has settled (the appendix's empty claim waits for it).
+  // The compute states are read PER UNIT: the match's (match scope) in the match Reports, and the Profile's
+  // player (player scope) on the Profile. Every state read names its unit; there is no library-wide read.
+  const stateScope = $derived(profile ? 'player' : 'match');
+  const stateId = $derived(profile ? context.steamId || '' : matchId);
+
+  // The metrics catalog. metricsReady: the catalog has settled (the appendix's empty claim waits for it).
   let metricsReady = $state(false);
   async function loadMetricsList() {
     m.metricsError = '';
-    const catalog = Promise.resolve()
+    await Promise.resolve()
       .then(() => spectra.listMetrics())
       .then((rows) => {
         m.metrics = rows || [];
@@ -120,17 +123,41 @@
       .finally(() => {
         metricsReady = true;
       });
-    const states = Promise.resolve()
-      .then(() => spectra.getMetricComputeState())
-      .then((list) => {
-        m.metricStates = indexBy(list || [], 'metricId');
-      })
-      .catch((e) => {
-        m.metricsError = errText(e);
-      });
-    await Promise.all([catalog, states]);
   }
-  m.actions = { loadTemplates, loadMetricsList };
+
+  // The unit's compute states. Only the newest load applies: a unit change (or a metric-done) during a read drops the older one.
+  const runStates = latestOnly();
+  function loadStates() {
+    const scope = stateScope;
+    const id = stateId;
+    if (!id) {
+      m.metricStates = new Map();
+      return;
+    }
+    runStates(
+      Promise.resolve()
+        .then(() => spectra.getMetricComputeState(scope, id))
+        .then((list) => indexBy(list || [], 'metricId')),
+      (map) => {
+        m.metricStates = map;
+      },
+      (e) => {
+        m.metricsError = errText(e);
+      },
+    );
+  }
+
+  // Mount, metricsError's Retry and every metric-done reload both slots: the catalog and the unit's states.
+  function reloadMetrics() {
+    loadMetricsList();
+    loadStates();
+  }
+  m.actions = { loadTemplates, loadMetricsList: reloadMetrics };
+
+  // The unit's states load at mount and again when the view's unit changes (the match, or the Profile's player).
+  $effect(() => {
+    loadStates();
+  });
 
   $effect(() => {
     loadTemplates();
@@ -151,7 +178,7 @@
 
   // Completion is the refetch point: metric-done replaced the stored rows, so
   // the state map and the picked set reload, and the appendix re-reads.
-  const sweep = liveMetrics({ onDone: () => loadMetricsList() });
+  const sweep = liveMetrics({ onDone: () => reloadMetrics() });
 
   // The match's rounds: the round input's ceiling, and the clamp of a round
   // that the new match does not have.
