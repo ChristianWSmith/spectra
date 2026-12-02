@@ -299,3 +299,64 @@ func (s *Store) steamUnitBehind(metricID int64, steamID string, version, rule in
 	}
 	return behind, nil
 }
+
+// MatchesPending reports, for each id in matchIDs, whether some match-scope
+// metric is behind for that match: an enabled :match_id metric with a known
+// touched set and no fresh run record for the match (matchUnitBehind). It is
+// the per-row answer of the library list's pending column, computed for the
+// page's rows only. The answer equals BehindMatches of MetricBehindCoverage
+// for each row: the same enabled, known-touched, :match_id metrics, the same
+// rule adjustment (rule 0 for a fact-only metric), and the same ready-match
+// probe as staleMatchUnits. Only the rows' own units are read; the library-wide
+// round and library words are never computed here.
+func (s *Store) MatchesPending(liveRuleVersion int, matchIDs []int64) (map[int64]bool, error) {
+	out := map[int64]bool{}
+	if len(matchIDs) == 0 {
+		return out, nil
+	}
+	rows, err := s.db.Query(
+		// The run form, as MetricCoverage reads it (see there).
+		`SELECT m.id, CASE WHEN m.run_expr <> '' THEN m.run_expr ELSE m.expr END, m.touched, m.version
+		FROM metrics m
+		WHERE m.enabled <> 0 AND m.touched <> ''
+		ORDER BY ` + metricOrder,
+	)
+	if err != nil {
+		return nil, fmt.Errorf("couldn't load the match metric units: %w", err)
+	}
+	var metrics []unitMetric
+	for rows.Next() {
+		var m unitMetric
+		var expr, touched string
+		if err := rows.Scan(&m.id, &expr, &touched, &m.version); err != nil {
+			_ = rows.Close()
+			return nil, fmt.Errorf("couldn't load the match metric units: %w", err)
+		}
+		if classifyBinds(expr) != bindMatch {
+			continue
+		}
+		m.rule = liveRuleVersion
+		if !touchesAnalysis(touched) {
+			m.rule = 0
+		}
+		metrics = append(metrics, m)
+	}
+	if err := rows.Err(); err != nil {
+		_ = rows.Close()
+		return nil, fmt.Errorf("couldn't load the match metric units: %w", err)
+	}
+	_ = rows.Close()
+	for _, id := range matchIDs {
+		for _, m := range metrics {
+			behind, err := s.matchUnitBehind(m.id, id, m.version, m.rule)
+			if err != nil {
+				return nil, err
+			}
+			if behind {
+				out[id] = true
+				break
+			}
+		}
+	}
+	return out, nil
+}

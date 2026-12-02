@@ -223,7 +223,13 @@ func (s *LibraryService) ListMatchesPage(query, sortKey string, desc bool, after
 	for i := range page.Rows {
 		page.Rows[i].CopyState = s.imp.CopyState(page.Rows[i].SHA256, page.Rows[i].Path)
 	}
-	pending, err := s.metricsPendingMatches()
+	ids := make([]int64, 0, len(page.Rows))
+	for i := range page.Rows {
+		if page.Rows[i].Status == models.StatusReady {
+			ids = append(ids, page.Rows[i].ID)
+		}
+	}
+	pending, err := s.metricsPendingMatches(ids)
 	if err != nil {
 		return nil, err
 	}
@@ -233,26 +239,17 @@ func (s *LibraryService) ListMatchesPage(query, sortKey string, desc bool, after
 	return page, nil
 }
 
-// metricsPendingMatches returns the ids of the matches some match-scope metric
-// is still behind for: the rows whose metric values are being computed. It is
-// the same coverage the per-match metric states read, so the list and the
-// Match view agree.
-func (s *LibraryService) metricsPendingMatches() (map[int64]bool, error) {
+// metricsPendingMatches returns the subset of ids whose match some match-scope
+// metric is still behind for: the rows whose metric values are being computed.
+// It reads only the given matches' own units (no library-wide coverage scan),
+// and it is the same per-unit answer the match metric states read, so the list
+// and the Match view agree.
+func (s *LibraryService) metricsPendingMatches(ids []int64) (map[int64]bool, error) {
 	cfg, err := s.st.GetConfig()
 	if err != nil {
 		return nil, err
 	}
-	coverage, err := s.st.MetricBehindCoverage(cfg.RuleVersion)
-	if err != nil {
-		return nil, err
-	}
-	out := map[int64]bool{}
-	for _, c := range coverage {
-		for _, id := range c.BehindMatches {
-			out[id] = true
-		}
-	}
-	return out, nil
+	return s.st.MatchesPending(cfg.RuleVersion, ids)
 }
 
 // ListMapNames returns the distinct, non-empty map names in the library
