@@ -194,6 +194,31 @@
     draw();
   });
 
+  // Repaint when the canvas's pane becomes visible again. The owner's bug:
+  // the pane is hidden with `.warm-hidden` (height 0, overflow hidden,
+  // visibility hidden) when another tab is shown, and the canvas keeps its
+  // last pixels while hidden but comes back blank when the pane reopens —
+  // nothing repaints it. The observer sees the canvas clipped to an empty
+  // box while hidden (isIntersecting false) and unclipped when shown (true).
+  // Only the false → true transition repaints; the first callback (the
+  // initial observation) is covered by the draw effect above. draw() only
+  // paints: the canvas size is set by the same bw/bh logic, unchanged here.
+  // No IntersectionObserver (jsdom, old WebKit): no observer, no throw.
+  $effect(() => {
+    const c = canvas;
+    if (!c || typeof IntersectionObserver === 'undefined') return;
+    let wasVisible = null;
+    const io = new IntersectionObserver((entries) => {
+      for (const entry of entries) {
+        const visible = entry.isIntersecting;
+        if (visible && wasVisible === false) draw();
+        wasVisible = visible;
+      }
+    });
+    io.observe(c);
+    return () => io.disconnect();
+  });
+
   function draw() {
     const c = canvas;
     if (!c) return;
