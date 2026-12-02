@@ -774,21 +774,28 @@ export function deleteSavedFilter(id) { return AnalyticsService.DeleteSavedFilte
 // --- VoiceService (M4) -------------------------------------------------------
 // Bulk PCM/WAV audio does NOT ride the bindings — it is fetched from the
 // HTTP routes /api/sidecar/<id>/voice/pcm|wav (see replay/audio.js).
-// The index reads are cachedRead like the sound-event reads: every
-// spectra:* data event (import/reprocess) flushes them, so a reprocessed
-// match never serves a stale listing or window map.
+// The index reads are sidecar-only (meta.json and the voice index, never the
+// database), so they take sidecarRead: the read cache with no drainer. Every
+// spectra:* data event (import/reprocess) flushes them, so a reprocessed match
+// never serves a stale listing or window map.
+
+// sidecarRead is cachedRead for a read answered from the sidecar files. It stays
+// off the drainer: the drainer is for database reads only.
+function sidecarRead(method, args, fn) {
+  return cachedRead(method, args, fn);
+}
 
 export function getVoicePresence(id) {
-  return recordRead('GetVoicePresence', [id], id, {}, () => VoiceService.GetVoicePresence(id));
+  return sidecarRead('GetVoicePresence', [id], () => VoiceService.GetVoicePresence(id));
 }
 
 export function getVoicePlayers(id) {
-  return recordRead('GetVoicePlayers', [id], id, {}, () => VoiceService.GetVoicePlayers(id));
+  return sidecarRead('GetVoicePlayers', [id], () => VoiceService.GetVoicePlayers(id));
 }
 
 export function getVoiceLanes(id, buckets) {
   const b = buckets || 180;
-  return recordRead('GetVoiceLanes', [id, b], id, { buckets: b }, () => VoiceService.GetVoiceLanes(id, b));
+  return sidecarRead('GetVoiceLanes', [id, b], () => VoiceService.GetVoiceLanes(id, b));
 }
 
 // getVoiceIndex is the ONE match-load voice read: players + lane buckets +
@@ -796,7 +803,7 @@ export function getVoiceLanes(id, buckets) {
 // (buckets ≤ 0 → the Go default; windowTicks is the caller's window width
 // — voiceWindowTicks, the engine's own).
 export function getVoiceIndex(id, buckets, windowTicks) {
-  return recordRead('GetVoiceIndex', [id, buckets, windowTicks], id, { buckets, windowTicks }, () =>
+  return sidecarRead('GetVoiceIndex', [id, buckets, windowTicks], () =>
     VoiceService.GetVoiceIndex(id, buckets, windowTicks),
   );
 }
@@ -1214,10 +1221,31 @@ export function onMetricDone(callback) {
 // --- QueryService (M5) -------------------------------------------------------
 
 // runQuery is a user SQL read: the console's run (the drainer's sql kind, scope =
-// the bound text, the same route as componentQuery). Run also appends a history
-// entry on the Go side; that write is an action the drainer does not own.
+// the bound text, the same route as componentQuery). The history row is an
+// explicit action: the fetch closure records it once per run that executes, so a
+// drainer-coalesced read that shares this fetch records one row. A failed record
+// never fails the run.
 export function runQuery(sql, limit, timeoutMS) {
-  return metricValues.readSQL(sql, () => QueryService.Run(sql, limit || 0, timeoutMS || 0));
+  return metricValues.readSQL(sql, () => runAndRecord(sql, limit, timeoutMS));
+}
+async function runAndRecord(sql, limit, timeoutMS) {
+  const t0 = Date.now();
+  let res;
+  try {
+    res = await QueryService.Run(sql, limit || 0, timeoutMS || 0);
+  } catch (e) {
+    await recordHistory(sql, Date.now() - t0, 0, false);
+    throw e;
+  }
+  await recordHistory(sql, Date.now() - t0, res?.rowCount ?? 0, !res?.err);
+  return res;
+}
+async function recordHistory(sql, ms, rows, ok) {
+  try {
+    await QueryService.RecordHistory(sql, ms, rows, ok);
+  } catch {
+    // Best-effort: a history write failure is dropped, as Run's always was.
+  }
 }
 export function getSchema() {
   return metricValues.readRecordIn('library', 'GetSchema', {}, () => QueryService.GetSchema());
