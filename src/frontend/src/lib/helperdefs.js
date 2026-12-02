@@ -328,29 +328,6 @@ export function economyReads(spectra, matchId, { isCurrent = () => true, errText
   return reads;
 }
 
-// loadEconomy is the economy of one match as one promise (the batch form of economyReads): it resolves with
-// the whole economy once every piece has settled, and rejects with the first failed read's message.
-export function loadEconomy(spectra, matchId) {
-  if (matchId == null) return Promise.resolve(null);
-  return new Promise((resolve, reject) => {
-    const out = {};
-    let reads = null;
-    const check = () => {
-      if (reads && reads.all.every((s) => s.state !== 'pending')) resolve(out);
-    };
-    reads = economyReads(spectra, matchId, {
-      apply: (field, value) => {
-        out[field] = value;
-        check();
-      },
-      fail: (msg) => {
-        reject(new Error(msg));
-      },
-    });
-    check();
-  });
-}
-
 // Re-exports for the built-ins: a built-in takes every app helper it uses from this module.
 export { compareAsc } from './sortstate.js';
 export { latestOnly, loadForMatch, loadThen, whileCurrent } from './current.js';

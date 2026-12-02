@@ -681,11 +681,12 @@ console.log('H. rung-3 loading lines render the canonical block spinner (never a
     props: { steamId: '76561198000000001', nav: () => {} },
   });
   await sleep(80);
-  // The profile panels mount with the player: while the read is held, their frames are drawn and
-  // nothing holds them behind a spinner (one data path: the frame body is not held), and no percentage.
+  // The profile page draws its header and its panels while the read is held: each panel draws through its
+  // own progressive reads, and nothing holds the frame behind a spinner (one data path), and no percentage.
   check(
-    'PlayerProfile mid-load: the panels are mounted and not held (no .load-busy, no hold), never a %',
-    h2.querySelectorAll('.cframe').length > 0 &&
+    'PlayerProfile mid-load: the page draws its header and panels, not held (no .load-busy, no hold), never a %',
+    h2.querySelectorAll('.prof-head').length > 0 &&
+      h2.querySelectorAll('.cframe').length > 0 &&
       !h2.querySelector('.prof-hold') &&
       h2.querySelectorAll('.load-busy').length === 0 &&
       !h2.querySelector('.chip-ring') &&
@@ -1647,7 +1648,7 @@ console.log('N. the split tables render fresh numbers beside dashes for behind/p
 }
 
 // --- L. the pre-mount: the other profile tabs mount hidden, one per step, after the overview ---
-console.log('L. PlayerProfile: the other tabs pre-mount hidden, one per step after the overview; unmount stops the stagger');
+console.log('L2. PlayerProfile: the other tabs pre-mount hidden, one per step after the overview; unmount stops the stagger');
 {
   const LID = '76561198000000001';
   const pause = (ms) => new Promise((r) => setTimeout(r, ms));

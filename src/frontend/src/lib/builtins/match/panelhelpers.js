@@ -64,12 +64,6 @@ export const STATE_WORD = {
   behind: S.builtins.stateOutOfDate,
 };
 
-// A metric read for this match: its state and each player's value.
-// A partitioned read (readDimUnit) keys its values by keyOf(row) instead of the subject.
-export async function readUnit(spectra, name, keyOf = (r) => r.subject) {
-  return unitOf((await spectra.readMetrics([name])).get(name), keyOf);
-}
-
 // unitOf is one MetricRead as a unit (the map keyed by keyOf(row)).
 function unitOf(m, keyOf) {
   const map = new Map();
@@ -77,7 +71,7 @@ function unitOf(m, keyOf) {
   return { state: m.state, error: m.error || '', doc: m.doc || '', rows: m.rows, map };
 }
 
-// unitAsReady is readUnit for a progressive slot: the same unit, read untracked (readMetricsAsReady), so
+// unitAsReady is one metric read for this match as a unit (the map keyed by keyOf(row)) for a progressive slot, read untracked (readMetricsAsReady), so
 // the read does not hold the frame. It always resolves: a failed read is a unit in state 'failed'.
 export function unitAsReady(spectra, name, keyOf = (r) => r.subject) {
   return new Promise((resolve) => spectra.readMetricsAsReady([name], (_, m) => resolve(unitOf(m, keyOf))));
@@ -115,14 +109,7 @@ export function cellValue(u, key) {
   return u && u.state === 'fresh' && u.map.has(key) ? u.map.get(key) : null;
 }
 
-// readDimUnit is one metric read for this match, partitioned by a dim (the weapon, the
-// opponent): the read's rows keyed by subject and dim. A partitioned read is one
-// metric(), so its rows come back whole; the view orders and labels them.
-export function readDimUnit(spectra, name) {
-  return readUnit(spectra, name, (r) => dimKey(r.subject, r.dim));
-}
-
-// readDimUnitAsReady is readDimUnit for a progressive slot (unitAsReady, partitioned by subject and dim).
+// readDimUnitAsReady is unitAsReady partitioned by subject and dim: one metric read for this match, rows keyed by subject and dim.
 export function readDimUnitAsReady(spectra, name) {
   return unitAsReady(spectra, name, (r) => dimKey(r.subject, r.dim));
 }
@@ -153,12 +140,6 @@ export function dimPres(u, subject, dim) {
   if (!u || u.pending) return PENDING_PRES;
   const key = dimKey(subject, dim);
   return metricPresentation(u.state, u.map.has(key) ? { value: u.map.get(key) } : null, false);
-}
-
-// readFrameBase is the base reads of a match panel, in order: the roster, the team
-// rows and the side switches. A panel spreads it into its Promise.all.
-export function readFrameBase(spectra) {
-  return [spectra.query(SQL_ROSTER), spectra.query(SQL_TEAMS), spectra.query(SQL_SWITCHES)];
 }
 
 // The team blocks of a player list: CT, then T, then anyone with no side (side ''), each block

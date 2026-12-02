@@ -104,12 +104,6 @@ const DENYLIST_EXEMPT = {
       why: 'the Rounds tab’s round side-class component query (read-only SQL, scoped to the round) — not user copy',
     },
   ],
-  'frontend/src/lib/componentruntime/compile.js': [
-    {
-      text: 'load the profile’s seed values (read)',
-      why: 'a developer description of a curated helper name in the built-in registry (BUILTIN_HELPERS, ruling 45) — never rendered',
-    },
-  ],
   'internal/store/query_store.go': [
     {
       text: 'commit',

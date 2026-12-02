@@ -139,8 +139,8 @@
       const known = name != null && trendDefs.some((d) => d.name === name);
       windowRead = null;
       if (!sid || !known) return;
-      progressive({ isCurrent }).add('window', () => spectra.readMetrics([name]), {
-        apply: (m) => (windowRead = m.get(name) ?? null),
+      progressive({ isCurrent }).add('window', () => new Promise((resolve) => spectra.readMetricsAsReady([name], (_, r) => resolve(r))), {
+        apply: (r) => (windowRead = r ?? null),
         fail: (e, slot) => spectra.report(slot.cause),
       });
     }),
