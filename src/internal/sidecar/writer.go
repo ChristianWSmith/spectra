@@ -52,9 +52,18 @@ type Writer struct {
 	// sink ships no state.bin/idx at all.
 	st stateStream
 
+	// facts are the match-level fields Close copies into meta.json
+	// (SetMatchFacts; zero until the caller sets them).
+	facts MatchFacts
+
 	created time.Time
 	closed  bool
 }
+
+// SetMatchFacts records the match-level facts (timeline length, roster
+// names, voice header) that Close writes into meta.json. Call it before
+// Close; a later call replaces the earlier one.
+func (w *Writer) SetMatchFacts(f MatchFacts) { w.facts = f }
 
 // NewWriter creates dir if needed and truncates any previous
 // positions.bin/positions.idx (reprocessing replaces the sidecar in
@@ -266,6 +275,9 @@ func (w *Writer) Close(tickRate float64) (Meta, error) {
 		}
 		meta.PlayerColors = row
 	}
+	meta.DurationTicks = w.facts.DurationTicks
+	meta.PlayerNames = w.facts.PlayerNames
+	meta.Voice = w.facts.Voice
 	// State stream capability (state.go): weaponNames is written iff the
 	// stream exists — the honest capability marker. A match without the
 	// stream carries no key, and readers fail soft to "no state".

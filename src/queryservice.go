@@ -30,13 +30,22 @@ type QueryService struct {
 
 // Run executes one statement read-only (multi-statement input rejected).
 // limit ≤0 uses the default row cap; timeout ≤0 uses the 5 s default.
+// Run writes no history: the console calls RecordHistory after each run.
 //
 // Failures — single-statement/write-verb rejection, SQL errors, and the
 // statement timeout — are reported in QueryResult.Err (so the grid can
-// show them AND history records ok=false); the Go error stays reserved for
-// harness failures and is nil in practice.
+// show them); the Go error stays reserved for harness failures and is nil
+// in practice.
 func (s *QueryService) Run(sql string, limit int, timeoutMS int) (models.QueryResult, error) {
 	return query.New(s.st).Run(sql, limit, timeoutMS), nil
+}
+
+// RecordHistory appends one console run to the query history. The frontend
+// calls it once after each Run: ms = QueryResult.MS, rows = QueryResult.RowCount,
+// ok = QueryResult.Err == "". Best-effort (a write failure is dropped, as
+// Run's history write always was).
+func (s *QueryService) RecordHistory(sql string, ms int64, rows int, ok bool) {
+	query.New(s.st).RecordHistory(sql, ms, rows, ok)
 }
 
 // ComponentQuery is the user-component read (`query(sql)` in the

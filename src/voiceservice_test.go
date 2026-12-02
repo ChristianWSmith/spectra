@@ -1,6 +1,8 @@
 package main
 
 import (
+	"encoding/json"
+	"os"
 	"path/filepath"
 	"reflect"
 	"strconv"
@@ -39,6 +41,37 @@ func writeVoiceSidecar(t *testing.T, matchID int64) {
 	}
 }
 
+// voiceFixtureHeader is the meta.json voice header a current import writes
+// for the writeVoiceSidecar fixture: tick rate 64, a 1280-tick timeline,
+// roster names p0/p1 for steam IDs "1"/"2", and the presence block (4
+// chunks, 2 players, 1 caster, key found).
+func voiceFixtureHeader() sidecar.Meta {
+	return sidecar.Meta{
+		TickRate:      64,
+		DurationTicks: 1280,
+		PlayerNames:   map[string]string{"1": "p0", "2": "p1"},
+		Voice:         &sidecar.VoiceHeader{Chunks: 4, Players: 2, Casters: 1, KeyFound: true},
+	}
+}
+
+// writeVoiceHeader writes a match's sidecar meta.json — the header the voice
+// reads take their tick rate, duration, names and presence from. A meta with
+// zero fields models a sidecar written before those fields existed.
+func writeVoiceHeader(t *testing.T, matchID int64, meta sidecar.Meta) {
+	t.Helper()
+	dir := matchSidecarDir(matchID)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatalf("MkdirAll: %v", err)
+	}
+	raw, err := json.Marshal(meta)
+	if err != nil {
+		t.Fatalf("Marshal meta: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, sidecar.MetaName), raw, 0o644); err != nil {
+		t.Fatalf("WriteFile meta: %v", err)
+	}
+}
+
 // newVoiceFixture points XDG at a temp dir, opens a store with one seeded
 // match (id 1 — seedPlatformMatch's roster is SteamID "1".."4") and writes
 // the presence header the sidecar-less and sidecar-present cases gate on.
@@ -59,29 +92,24 @@ func newVoiceFixture(t *testing.T) (*store.Store, int64) {
 // not report counts nothing can play), presence + index is the real count,
 // and no presence row at all is badge-off too.
 func TestVoicePresenceGate(t *testing.T) {
-	st, id := newVoiceFixture(t)
-	svc := &VoiceService{st: st}
+	_, id := newVoiceFixture(t)
+	svc := &VoiceService{}
 
-	// No presence row, no index.
+	// No sidecar at all.
 	p, err := svc.GetVoicePresence(id)
 	if err != nil {
-		t.Fatalf("GetVoicePresence(no row): %v", err)
+		t.Fatalf("GetVoicePresence(no sidecar): %v", err)
 	}
 	if p.HasVoice || p.ChunkCount != 0 || p.PlayerCount != 0 || p.CasterCount != 0 {
-		t.Errorf("badge(no row) = %+v, want HasVoice=false and zero counts", p)
+		t.Errorf("badge(no sidecar) = %+v, want HasVoice=false and zero counts", p)
 	}
 	if p.OutSampleRate != models.VoiceOutSampleRate || p.Decoder != voiceDecoderName {
-		t.Errorf("badge(no row) rate/decoder = %d/%q, want %d/%q",
+		t.Errorf("badge(no sidecar) rate/decoder = %d/%q, want %d/%q",
 			p.OutSampleRate, p.Decoder, models.VoiceOutSampleRate, voiceDecoderName)
 	}
 
-	// Presence row WITHOUT an index — the "predates the sidecar" path.
-	if err := st.SaveVoicePresence(id, models.VoicePresenceRow{
-		ChunkCount: 4, PlayerCount: 2, CasterCount: 1, KeyFound: true,
-		OutSampleRate: models.VoiceOutSampleRate,
-	}); err != nil {
-		t.Fatalf("SaveVoicePresence: %v", err)
-	}
+	// Voice header WITHOUT an index — nothing can play it.
+	writeVoiceHeader(t, id, voiceFixtureHeader())
 	p, err = svc.GetVoicePresence(id)
 	if err != nil {
 		t.Fatalf("GetVoicePresence(no index): %v", err)
@@ -90,7 +118,7 @@ func TestVoicePresenceGate(t *testing.T) {
 		t.Errorf("badge(no index) = %+v, want badge-off (stale counts hidden)", p)
 	}
 
-	// Index present — the row's counts are now honest.
+	// Index present — the header's counts are the badge.
 	writeVoiceSidecar(t, id)
 	p, err = svc.GetVoicePresence(id)
 	if err != nil {
@@ -102,17 +130,13 @@ func TestVoicePresenceGate(t *testing.T) {
 }
 
 // TestVoicePlayersAndLanes pins the sidecar read surface: per-player
-// summaries (roster names via GetPlayerRefs, chunks DESC then steam ID,
+// summaries (roster names from the sidecar header, chunks DESC then steam ID,
 // seconds = chunks × 0.01) and the lane buckets, both empty without an
 // index and never an error.
 func TestVoicePlayersAndLanes(t *testing.T) {
-	st, id := newVoiceFixture(t)
-	svc := &VoiceService{st: st}
-	if err := st.SaveVoicePresence(id, models.VoicePresenceRow{
-		ChunkCount: 4, PlayerCount: 2, OutSampleRate: models.VoiceOutSampleRate,
-	}); err != nil {
-		t.Fatalf("SaveVoicePresence: %v", err)
-	}
+	_, id := newVoiceFixture(t)
+	svc := &VoiceService{}
+	writeVoiceHeader(t, id, voiceFixtureHeader())
 
 	// Before the index exists: empty listings, no error.
 	players, err := svc.GetVoicePlayers(id)
@@ -214,13 +238,9 @@ func TestVoiceIndexWindowsPinsWindowMath(t *testing.T) {
 // windowStarts per player — plus the fail-open shapes (no index → all
 // empty, windowTicks < 1 → no map rows).
 func TestVoiceIndexOnePass(t *testing.T) {
-	st, id := newVoiceFixture(t)
-	svc := &VoiceService{st: st}
-	if err := st.SaveVoicePresence(id, models.VoicePresenceRow{
-		ChunkCount: 4, PlayerCount: 2, OutSampleRate: models.VoiceOutSampleRate,
-	}); err != nil {
-		t.Fatalf("SaveVoicePresence: %v", err)
-	}
+	_, id := newVoiceFixture(t)
+	svc := &VoiceService{}
+	writeVoiceHeader(t, id, voiceFixtureHeader())
 
 	// Before the index exists: everything empty, no error (same gate the
 	// two wrappers already pin).
@@ -285,6 +305,39 @@ func TestVoiceIndexOnePass(t *testing.T) {
 	// buckets <= 0 still defaults (the wrapper's contract).
 	if def, err := svc.GetVoiceIndex(id, 0, 16); err != nil || def.Lanes.Buckets != voiceDefaultBuckets {
 		t.Errorf("GetVoiceIndex(buckets 0) = %+v, %v; want buckets %d", def, err, voiceDefaultBuckets)
+	}
+}
+
+// TestVoiceReadsPreChangeSidecar pins the degrade for a match imported before
+// the header carried duration, names and presence: the badge is off, the
+// lanes are empty (no timeline length), the player rows list the index with
+// blank names, and nothing errors.
+func TestVoiceReadsPreChangeSidecar(t *testing.T) {
+	_, id := newVoiceFixture(t)
+	svc := &VoiceService{}
+	writeVoiceHeader(t, id, sidecar.Meta{TickRate: 64})
+	writeVoiceSidecar(t, id)
+
+	p, err := svc.GetVoicePresence(id)
+	if err != nil || p.HasVoice || p.ChunkCount != 0 {
+		t.Fatalf("GetVoicePresence(pre-change) = %+v, %v; want badge off, nil", p, err)
+	}
+	lanes, err := svc.GetVoiceLanes(id, 16)
+	if err != nil || len(lanes.Players) != 0 {
+		t.Fatalf("GetVoiceLanes(pre-change) = %+v, %v; want no lanes, nil", lanes, err)
+	}
+	players, err := svc.GetVoicePlayers(id)
+	if err != nil || len(players) != 2 {
+		t.Fatalf("GetVoicePlayers(pre-change) = %+v, %v; want 2 players, nil", players, err)
+	}
+	for _, pl := range players {
+		if pl.Name != "" {
+			t.Errorf("player %s name = %q, want blank (no names in the header)", pl.SteamID, pl.Name)
+		}
+	}
+	idx, err := svc.GetVoiceIndex(id, 16, 16)
+	if err != nil || len(idx.Players) != 2 || len(idx.Lanes.Players) != 0 {
+		t.Fatalf("GetVoiceIndex(pre-change) = %+v, %v; want players without lanes, nil", idx, err)
 	}
 }
 

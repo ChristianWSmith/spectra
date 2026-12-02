@@ -38,11 +38,41 @@ func seededStore(t *testing.T) *store.Store {
 	return st
 }
 
+// runRecorded is the console's run-then-record loop: Run, then RecordHistory
+// with the run's own figures (the frontend makes the same two calls). Run
+// itself writes no history, so the history assertions below go through here.
+func runRecorded(s *query.Session, sqlText string, limit, timeoutMS int) models.QueryResult {
+	res := s.Run(sqlText, limit, timeoutMS)
+	s.RecordHistory(sqlText, res.MS, res.RowCount, res.Err == "")
+	return res
+}
+
+// TestSessionRunWritesNoHistory: a read has no history side effect — Run
+// returns the result and leaves query_history untouched until the caller
+// records the run.
+func TestSessionRunWritesNoHistory(t *testing.T) {
+	st := seededStore(t)
+	s := query.New(st)
+	if res := s.Run(`SELECT 1`, 0, 0); res.Err != "" {
+		t.Fatalf("run error: %s", res.Err)
+	}
+	if res := s.Run(`SELECT * FROM no_such_table`, 0, 0); res.Err == "" {
+		t.Fatal("unknown table ran; want an error result")
+	}
+	if hist, err := st.ListQueryHistory(0); err != nil || len(hist) != 0 {
+		t.Fatalf("history after bare Run = %d (err %v), want 0", len(hist), err)
+	}
+	s.RecordHistory(`SELECT 1`, 1, 1, true)
+	if hist, err := st.ListQueryHistory(0); err != nil || len(hist) != 1 || !hist[0].OK {
+		t.Fatalf("history after RecordHistory = %+v (err %v), want one ok entry", hist, err)
+	}
+}
+
 func TestSessionRunHappyPath(t *testing.T) {
 	st := seededStore(t)
 	s := query.New(st)
 
-	res := s.Run(`SELECT kind, COUNT(*) AS n FROM events GROUP BY kind ORDER BY kind`, 0, 0)
+	res := runRecorded(s, `SELECT kind, COUNT(*) AS n FROM events GROUP BY kind ORDER BY kind`, 0, 0)
 	if res.Err != "" {
 		t.Fatalf("run error: %s", res.Err)
 	}
@@ -83,7 +113,7 @@ func TestSessionRefusesMetricStoredTables(t *testing.T) {
 			`SELECT * FROM "` + table + `"`,
 			`WITH x AS (SELECT * FROM ` + table + `) SELECT COUNT(*) FROM x`,
 		} {
-			res := s.Run(q, 0, 0)
+			res := runRecorded(s, q, 0, 0)
 			if res.Err == "" {
 				t.Errorf("Run(%q) ran; want a refusal", q)
 				continue
@@ -118,7 +148,7 @@ func TestSessionMetricRefRunsThroughGate(t *testing.T) {
 	if err := store.ValidateConsoleReadSQL(q); err != nil {
 		t.Fatalf("ValidateConsoleReadSQL(%q) refused a metric reference: %v", q, err)
 	}
-	res := s.Run(q, 0, 0)
+	res := runRecorded(s, q, 0, 0)
 	if res.Err != "" {
 		t.Fatalf("Run(%q) err: %s", q, res.Err)
 	}
@@ -126,7 +156,7 @@ func TestSessionMetricRefRunsThroughGate(t *testing.T) {
 		t.Fatalf("Run(%q) returned no rows; want the builtin's career values", q)
 	}
 
-	bad := s.Run(`SELECT value FROM metric('no_such_metric_here')`, 0, 0)
+	bad := runRecorded(s, `SELECT value FROM metric('no_such_metric_here')`, 0, 0)
 	if !strings.Contains(bad.Err, "no metric named") {
 		t.Errorf("unknown metric err = %q, want \"no metric named ...\"", bad.Err)
 	}
@@ -141,7 +171,7 @@ func TestSessionFactsQueryStillRuns(t *testing.T) {
 		`SELECT COUNT(*) AS n FROM events`,
 		`SELECT name FROM metrics`,
 	} {
-		if res := s.Run(q, 0, 0); res.Err != "" {
+		if res := runRecorded(s, q, 0, 0); res.Err != "" {
 			t.Errorf("Run(%q) refused: %s", q, res.Err)
 		}
 	}
@@ -151,7 +181,7 @@ func TestSessionRejectsMultiStatement(t *testing.T) {
 	st := seededStore(t)
 	s := query.New(st)
 
-	res := s.Run(`SELECT 1; DROP TABLE matches`, 0, 0)
+	res := runRecorded(s, `SELECT 1; DROP TABLE matches`, 0, 0)
 	if res.Err == "" {
 		t.Fatal("multi-statement input accepted, want rejection")
 	}
@@ -181,7 +211,7 @@ func TestSessionRejectsWrites(t *testing.T) {
 		"UPDATE players SET name = 'pwned'",
 		"ATTACH DATABASE 'evil.db' AS evil",
 	} {
-		res := s.Run(q, 0, 0)
+		res := runRecorded(s, q, 0, 0)
 		if res.Err == "" {
 			t.Errorf("Run(%q) accepted, want rejection", q)
 		}
@@ -214,7 +244,7 @@ func TestSessionRejectsParameterizedStatements(t *testing.T) {
 	s := query.New(st)
 
 	const want = "this statement has parameters — replace them with values"
-	res := s.Run(`SELECT id FROM matches WHERE id = ?`, 0, 0)
+	res := runRecorded(s, `SELECT id FROM matches WHERE id = ?`, 0, 0)
 	if res.Err != want {
 		t.Errorf("err = %q, want %q", res.Err, want)
 	}
@@ -227,12 +257,12 @@ func TestSessionRejectsParameterizedStatements(t *testing.T) {
 	}
 
 	// A '?' inside a string literal is text, not a marker — it runs.
-	res = s.Run(`SELECT '?' AS s`, 0, 0)
+	res = runRecorded(s, `SELECT '?' AS s`, 0, 0)
 	if res.Err != "" {
 		t.Errorf("quoted '?' rejected: %s", res.Err)
 	}
 	// A plain statement still runs (and records its success).
-	res = s.Run(`SELECT kind FROM events GROUP BY kind ORDER BY kind`, 0, 0)
+	res = runRecorded(s, `SELECT kind FROM events GROUP BY kind ORDER BY kind`, 0, 0)
 	if res.Err != "" {
 		t.Fatalf("plain run error: %s", res.Err)
 	}
@@ -252,7 +282,7 @@ func TestSessionTimeout(t *testing.T) {
 	s := query.New(st)
 	const timeout = 400
 	start := time.Now()
-	res := s.Run(
+	res := runRecorded(s,
 		`WITH RECURSIVE c(x) AS (VALUES(1) UNION ALL SELECT x+1 FROM c) SELECT COUNT(*) FROM c`,
 		0, timeout,
 	)
@@ -274,14 +304,14 @@ func TestSessionRowCap(t *testing.T) {
 	st := seededStore(t)
 	s := query.New(st)
 
-	res := s.Run(`SELECT id, tick FROM events ORDER BY id`, 25, 0)
+	res := runRecorded(s, `SELECT id, tick FROM events ORDER BY id`, 25, 0)
 	if res.Err != "" {
 		t.Fatalf("err: %s", res.Err)
 	}
 	if res.RowCount != 25 || !res.Truncated {
 		t.Fatalf("rows=%d truncated=%v, want 25 + truncated", res.RowCount, res.Truncated)
 	}
-	res = s.Run(`SELECT id FROM events ORDER BY id`, 0, 0) // default 5000 < 1944? no: 1944 < 5000
+	res = runRecorded(s, `SELECT id FROM events ORDER BY id`, 0, 0) // default 5000 < 1944? no: 1944 < 5000
 	if res.Err != "" {
 		t.Fatalf("err: %s", res.Err)
 	}
@@ -367,7 +397,7 @@ func TestConsoleTypicalQuery(t *testing.T) {
 	}
 	for _, q := range queries {
 		start := time.Now()
-		res := s.Run(q, 5000, 0)
+		res := runRecorded(s, q, 5000, 0)
 		el := time.Since(start)
 		if res.Err != "" {
 			t.Fatalf("query %q: %s", q, res.Err)
@@ -386,8 +416,8 @@ func TestSavedQueriesAndHistoryServiceFlow(t *testing.T) {
 	st := seededStore(t)
 	s := query.New(st)
 
-	s.Run(`SELECT 1`, 0, 0)
-	s.Run(`SELECT * FROM no_such_table`, 0, 0) // failed → history ok=false
+	runRecorded(s, `SELECT 1`, 0, 0)
+	runRecorded(s, `SELECT * FROM no_such_table`, 0, 0) // failed → history ok=false
 	hist, err := st.ListQueryHistory(0)
 	if err != nil || len(hist) != 2 {
 		t.Fatalf("history = %d (err %v), want 2", len(hist), err)

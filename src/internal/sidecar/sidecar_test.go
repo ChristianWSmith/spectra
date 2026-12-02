@@ -483,6 +483,60 @@ func TestEmptySidecarRoundtrip(t *testing.T) {
 	}
 }
 
+// TestMatchFactsRoundtrip pins the header the voice and replay reads take
+// from meta.json alone: the timeline length, roster names and voice block
+// set through SetMatchFacts come back from ReadMeta and Open, and a
+// sidecar written without facts carries none of them (the pre-change shape).
+func TestMatchFactsRoundtrip(t *testing.T) {
+	dir := t.TempDir()
+	w, err := NewWriter(dir, 0)
+	if err != nil {
+		t.Fatalf("NewWriter: %v", err)
+	}
+	w.SetMatchFacts(MatchFacts{
+		DurationTicks: 1280,
+		PlayerNames:   map[string]string{"76561198000000001": "alpha"},
+		Voice:         &VoiceHeader{Chunks: 4, Players: 2, Casters: 1, KeyFound: true},
+	})
+	if _, err := w.Close(64); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+	m, err := ReadMeta(dir)
+	if err != nil {
+		t.Fatalf("ReadMeta: %v", err)
+	}
+	if m.DurationTicks != 1280 || m.PlayerNames["76561198000000001"] != "alpha" {
+		t.Errorf("facts = duration %d names %v", m.DurationTicks, m.PlayerNames)
+	}
+	if m.Voice == nil || *m.Voice != (VoiceHeader{Chunks: 4, Players: 2, Casters: 1, KeyFound: true}) {
+		t.Errorf("voice = %+v, want the set header", m.Voice)
+	}
+
+	bare := t.TempDir()
+	w, err = NewWriter(bare, 0)
+	if err != nil {
+		t.Fatalf("NewWriter(bare): %v", err)
+	}
+	if _, err := w.Close(64); err != nil {
+		t.Fatalf("Close(bare): %v", err)
+	}
+	r, err := Open(bare)
+	if err != nil {
+		t.Fatalf("Open(bare): %v", err)
+	}
+	if bm := r.Meta(); bm.DurationTicks != 0 || bm.PlayerNames != nil || bm.Voice != nil {
+		t.Errorf("bare meta carries facts: %+v", bm)
+	}
+}
+
+// TestReadMetaMissingSidecar: a directory without meta.json is ErrNoSidecar,
+// the gate the sidecar routes and voice reads answer 404 / badge-off on.
+func TestReadMetaMissingSidecar(t *testing.T) {
+	if _, err := ReadMeta(t.TempDir()); !errors.Is(err, ErrNoSidecar) {
+		t.Errorf("ReadMeta(empty dir) err = %v, want ErrNoSidecar", err)
+	}
+}
+
 // TestBlockIndependentDecode proves each positions.bin block is a
 // standalone zstd frame (the Range-serving path decompresses blocks
 // in isolation).

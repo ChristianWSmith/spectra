@@ -118,6 +118,39 @@ type Meta struct {
 	// field or in parses that carried no roster — consumers report "no
 	// color" for a missing or short entry, never a guessed one.
 	PlayerColors []int `json:"playerColors,omitempty"`
+
+	// DurationTicks is the match timeline length in ticks (the replay and
+	// voice clock). Written at extraction (MatchFacts); absent (0) in a
+	// sidecar written before the field.
+	DurationTicks int `json:"durationTicks,omitempty"`
+
+	// PlayerNames maps a player's SteamID (decimal) to the roster name
+	// (MatchFacts). A SteamID with no roster row (casters) has no entry.
+	// Absent in a sidecar written before the field — readers show "".
+	PlayerNames map[string]string `json:"playerNames,omitempty"`
+
+	// Voice is the voice presence header (MatchFacts). Nil = a sidecar
+	// written before the header — readers report no voice, never an error.
+	Voice *VoiceHeader `json:"voice,omitempty"`
+}
+
+// VoiceHeader is meta.json's voice block: the counts the voice badge and
+// the provenance panel read. The playable index stays in voice/*.idx; this
+// header only describes it.
+type VoiceHeader struct {
+	Chunks   int  `json:"chunks"`
+	Players  int  `json:"players"`
+	Casters  int  `json:"casters"`
+	KeyFound bool `json:"keyFound"`
+}
+
+// MatchFacts are the match-level facts meta.json carries beside the stream,
+// set on the Writer before Close (SetMatchFacts). Each field maps onto the
+// Meta field of the same name.
+type MatchFacts struct {
+	DurationTicks int
+	PlayerNames   map[string]string
+	Voice         *VoiceHeader
 }
 
 // Slot returns the slot-table index for steamID, or -1 when the player is
