@@ -27,7 +27,7 @@
   // passing its own placeholder as before.
   import Popover from './Popover.svelte';
   import { fmt1 } from '../fmt.js';
-  import { careerAdrRows } from '../services.js';
+  import { listMetrics, getMetricValuesForPlayer } from '../services.js';
   import { metricDoneListener } from '../metricslive.svelte.js';
   import * as S from '../strings/index.js'; // chrome copy (strings-audit Check B)
 
@@ -92,25 +92,48 @@
   });
 
   // The player row's career ADR reads the STORED `career_adr` metric
-  // rows through the one canonical career read (services.careerAdrRows
-  // — the same bucket Profiles' ADR column uses), never the ListPlayers
-  // row: ProfileSummary stopped carrying a Go-computed ADR in
-  // dogfooding W4 (adoption-means-migration — this was its last
-  // reader). No fresh row (absent or behind) renders the honest dash,
-  // the missing marker every metric value slot uses; a failed read
-  // lands on the same dash instead of a stale number.
+  // row of each SHOWN row only (the `matches` slice, at most `cap`),
+  // one per-player read each, batched by the value drainer into one
+  // call per pass. Never the whole career bucket: that scan is
+  // library-wide and a ten-row dropdown does not need it. The value is
+  // the same stored row the bucket carried, so the shown number is
+  // unchanged. ProfileSummary stopped carrying a Go-computed ADR in
+  // dogfooding W4 (adoption-means-migration). No fresh row (absent or
+  // behind) renders the honest dash, the missing marker every metric
+  // value slot uses; a failed read lands on the same dash instead of a
+  // stale number.
   let adrRows = $state(new Map());
   let adrReload = $state(0);
   const listenMetricDone = metricDoneListener();
   $effect(() => listenMetricDone(() => (adrReload += 1)));
   $effect(() => {
     if (kind !== 'player') return;
-    items; // refetch when the caller's list changes
+    const shown = matches.map((it) => it.steamId).filter(Boolean); // the rows on screen
     adrReload; // …and when a sweep replaces the stored rows
     let live = true;
-    careerAdrRows()
-      .then((rows) => {
-        if (live) adrRows = rows;
+    if (shown.length === 0) {
+      adrRows = new Map();
+      return () => (live = false);
+    }
+    listMetrics()
+      .then((defs) => {
+        const def = (defs || []).find((d) => d && d.name === 'career_adr' && (d.scope || 'match') === 'profile');
+        if (!def) return [];
+        return Promise.all(
+          shown.map((sid) =>
+            getMetricValuesForPlayer(sid, [def.id]).then(
+              (vals) => [sid, (vals || []).find((v) => v.metricId === def.id) || null],
+              (e) => {
+                if (live) onerror(e);
+                return [sid, null];
+              },
+            ),
+          ),
+        );
+      })
+      .then((pairs) => {
+        if (!live) return;
+        adrRows = new Map(pairs.filter(([, row]) => row).map(([sid, row]) => [sid, row]));
       })
       .catch((e) => {
         if (live) {
