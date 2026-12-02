@@ -57,21 +57,22 @@ func TestDecodeVoicePCMEmptyWindow(t *testing.T) {
 }
 
 // TestVoicePCMRouteEmptyWindow pins the HTTP contract end to end (one
-// handleSidecar pass — the single-GetMatch/single-OpenVoice request path):
+// handleSidecar pass — the single ReadMeta/single-OpenVoice request path):
 // a chunk-less window answers 200 with Content-Length 8 — the fixed
 // int32 fromTick | int32 sampleRate header and zero samples — while a
 // window with chunks answers 8 + the full-length PCM body. A missing
 // match stays 404.
 func TestVoicePCMRouteEmptyWindow(t *testing.T) {
-	st, id := newVoiceFixture(t)
+	_, id := newVoiceFixture(t)
 	writeVoiceSidecar(t, id)
+	writeVoiceHeader(t, id, voiceFixtureHeader())
 	p := fmt.Sprintf("%d/voice/pcm", id)
 	get := func(from, to int) *httptest.ResponseRecorder {
 		t.Helper()
 		req := httptest.NewRequest("GET",
 			fmt.Sprintf("/api/sidecar/%s?steamId=1&fromTick=%d&toTick=%d", p, from, to), nil)
 		rec := httptest.NewRecorder()
-		handleSidecar(st, rec, req, p)
+		handleSidecar(rec, req, p)
 		return rec
 	}
 
@@ -108,7 +109,7 @@ func TestVoicePCMRouteEmptyWindow(t *testing.T) {
 	// The match gate is unchanged: no such match → 404 (never 500).
 	req := httptest.NewRequest("GET", "/api/sidecar/999999/voice/pcm?steamId=1&fromTick=0&toTick=64", nil)
 	rec := httptest.NewRecorder()
-	handleSidecar(st, rec, req, "999999/voice/pcm")
+	handleSidecar(rec, req, "999999/voice/pcm")
 	if rec.Code != 404 {
 		t.Errorf("missing match status = %d, want 404", rec.Code)
 	}

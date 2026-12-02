@@ -1134,22 +1134,38 @@ func (im *Importer) process(item queueItem, ctx context.Context, cancel context.
 		return
 	}
 
-	meta, err := sw.Close(em.Match.TickRate)
-	if err != nil {
-		cleanupPartial()
-		im.failJob(jobID, matchID, models.StageStore, err.Error(), false)
-		return
-	}
-
 	// Voice index closes BEFORE the match row is saved — sidecar-first
 	// ordering: ready implies voice/*.idx exists (strictly better than the
 	// old insert-after-save, which could leave ready with zero voice). The
-	// rows are serialized to the per-player .idx files right here; only the
-	// presence header still needs the store, after SaveExtracted.
+	// rows are serialized to the per-player .idx files right here. It closes
+	// before the sidecar's meta.json so the voice presence counts can be
+	// written into that header.
 	voiceMeta, _, cerr := vw.Close()
 	if cerr != nil {
 		cleanupPartial()
 		im.failJob(jobID, matchID, models.StageStore, cerr.Error(), false)
+		return
+	}
+	// Match facts the voice and replay readers take from the sidecar alone:
+	// the timeline length, the roster names and the voice presence header.
+	names := make(map[string]string, len(em.Players))
+	for _, p := range em.Players {
+		names[p.SteamID] = p.Name
+	}
+	sw.SetMatchFacts(sidecar.MatchFacts{
+		DurationTicks: em.Match.DurationTicks,
+		PlayerNames:   names,
+		Voice: &sidecar.VoiceHeader{
+			Chunks:   voiceMeta.Chunks,
+			Players:  voiceMeta.Players,
+			Casters:  voiceMeta.Casters,
+			KeyFound: netKey != nil,
+		},
+	})
+	meta, err := sw.Close(em.Match.TickRate)
+	if err != nil {
+		cleanupPartial()
+		im.failJob(jobID, matchID, models.StageStore, err.Error(), false)
 		return
 	}
 

@@ -18,8 +18,9 @@ import (
 // does NOT go through bindings: PCM/WAV ride the asset-server HTTP routes
 // under /api/sidecar/<id>/voice/… (pcm?steamId&fromTick&toTick → s16le mono
 // @16 kHz with gaps zero-filled; wav?steamId → full-track download).
-// The chunk index itself is read from the sidecar (sidecar.OpenVoice) —
-// SQLite only answers the presence header.
+// The chunk index, the presence header, the timeline length and the roster
+// names are all read from the sidecar (sidecar.OpenVoice / meta.json) — the
+// voice reads never touch SQLite.
 
 // voiceDecoderName identifies the pinned pure-Go decoder for Settings.
 const voiceDecoderName = "pion/opus e7b8aa5 (pure Go)"
@@ -126,20 +127,33 @@ func (s *VoiceService) badgeOff(matchID int64) VoicePresence {
 	}
 }
 
-// GetVoicePresence returns badge + Settings status for a match. A match
-// with no voice rows is not an error: it yields the badge-off shape
-// (HasVoice=false, zero counts) so a Valve-MM demo degrades gracefully.
-// The row is additionally GATED on the sidecar index: a presence row whose
-// voice/*.idx is absent describes a match imported before the index moved
-// out of the database — nothing can play it, so it reports badge-off too
-// (old DBs show no voice until one reprocess; no nudge, one honest number).
-func (s *VoiceService) GetVoicePresence(matchID int64) (VoicePresence, error) {
-	p, err := s.st.GetVoicePresence(matchID)
-	if errors.Is(err, store.ErrNotFound) {
-		return s.badgeOff(matchID), nil
+// voiceHeader reads the match's sidecar meta.json for the voice reads: the
+// timeline length, the roster names and the voice presence block. A match
+// with no sidecar yields the zero Meta (no voice, no duration, no names) —
+// never an error, so a match without replay data degrades to "no voice".
+func voiceHeader(matchID int64) (sidecar.Meta, error) {
+	meta, err := sidecar.ReadMeta(matchSidecarDir(matchID))
+	if errors.Is(err, sidecar.ErrNoSidecar) {
+		return sidecar.Meta{}, nil
 	}
+	return meta, err
+}
+
+// GetVoicePresence returns badge + Settings status for a match. A match
+// with no voice is not an error: it yields the badge-off shape (HasVoice=
+// false, zero counts) so a Valve-MM demo degrades gracefully. The presence
+// block is the sidecar's meta.json voice header; a sidecar written before
+// that header carries none, and the badge is off for it (honest: the
+// counts are unknown until a reprocess). The badge is additionally GATED on
+// the sidecar index: a header whose voice/*.idx is absent describes a
+// match nothing can play, so it reports badge-off too.
+func (s *VoiceService) GetVoicePresence(matchID int64) (VoicePresence, error) {
+	meta, err := voiceHeader(matchID)
 	if err != nil {
 		return VoicePresence{}, err
+	}
+	if meta.Voice == nil {
+		return s.badgeOff(matchID), nil
 	}
 	if _, err := sidecar.OpenVoice(matchSidecarDir(matchID)); err != nil {
 		if errors.Is(err, sidecar.ErrNoVoiceIndex) {
@@ -147,14 +161,15 @@ func (s *VoiceService) GetVoicePresence(matchID int64) (VoicePresence, error) {
 		}
 		return VoicePresence{}, err
 	}
+	v := meta.Voice
 	return VoicePresence{
 		MatchID:       matchID,
-		HasVoice:      p.ChunkCount > 0,
-		ChunkCount:    p.ChunkCount,
-		PlayerCount:   p.PlayerCount,
-		CasterCount:   p.CasterCount,
-		KeyFound:      p.KeyFound,
-		OutSampleRate: p.OutSampleRate,
+		HasVoice:      v.Chunks > 0,
+		ChunkCount:    v.Chunks,
+		PlayerCount:   v.Players,
+		CasterCount:   v.Casters,
+		KeyFound:      v.KeyFound,
+		OutSampleRate: models.VoiceOutSampleRate,
 		Decoder:       voiceDecoderName,
 	}, nil
 }
@@ -188,34 +203,21 @@ func orderVoiceIndex(idx []sidecar.VoicePlayerIndex) {
 	})
 }
 
-// voiceNames maps SteamID → roster name through the canonical single-match
-// lookup (store.GetPlayerRefs — deliberately not playersJoin). Players
-// absent from the roster (casters) map to "".
-func (s *VoiceService) voiceNames(matchID int64) (map[string]string, error) {
-	refs, err := s.st.GetPlayerRefs(matchID)
+// GetVoicePlayers returns per-player voice summaries (empty slice when no
+// voice — never an error). Names come from the sidecar's roster names (a
+// caster, or a match whose sidecar predates the names, maps to ""). Thin
+// wrapper over the one index pass.
+func (s *VoiceService) GetVoicePlayers(matchID int64) ([]VoicePlayer, error) {
+	meta, err := voiceHeader(matchID)
 	if err != nil {
 		return nil, err
 	}
-	names := make(map[string]string, len(refs))
-	for _, ref := range refs {
-		names[ref.SteamID] = ref.Name
-	}
-	return names, nil
-}
-
-// GetVoicePlayers returns per-player voice summaries (empty slice when no
-// voice — never an error). Thin wrapper over the one index pass.
-func (s *VoiceService) GetVoicePlayers(matchID int64) ([]VoicePlayer, error) {
 	idx, err := voiceIndexRead(matchID)
 	if err != nil {
 		return nil, err
 	}
-	names, err := s.voiceNames(matchID)
-	if err != nil {
-		return nil, err
-	}
 	orderVoiceIndex(idx)
-	return voicePlayerRows(idx, names), nil
+	return voicePlayerRows(idx, meta.PlayerNames), nil
 }
 
 // voicePlayerRows maps the index-pass rows onto the binding DTO (roster
@@ -295,27 +297,28 @@ func windowStarts(ticks []int, windowTicks int) []int {
 
 // GetVoiceLanes returns density buckets across the match span for the
 // timeline lanes. The bucket window is the match timeline [0,
-// DurationTicks) — the same span the events/replay view uses — so lane
-// clicks seek the master clock directly. Players without voice are
-// omitted; buckets <= 0 defaults to 160. Thin wrapper over the one index
-// pass.
+// DurationTicks) — the sidecar's recorded duration, the same span the
+// events/replay view uses — so lane clicks seek the master clock directly.
+// A sidecar without a recorded duration yields empty lanes. Players without
+// voice are omitted; buckets <= 0 defaults to 160. Thin wrapper over the
+// one index pass.
 func (s *VoiceService) GetVoiceLanes(matchID int64, buckets int) (VoiceLanesResult, error) {
 	if buckets <= 0 {
 		buckets = voiceDefaultBuckets
 	}
-	m, err := s.st.GetMatch(matchID)
+	meta, err := voiceHeader(matchID)
 	if err != nil {
 		return VoiceLanesResult{}, err
 	}
-	if m.DurationTicks <= 0 {
-		return voiceLanes(m.DurationTicks, buckets, nil), nil
+	if meta.DurationTicks <= 0 {
+		return voiceLanes(meta.DurationTicks, buckets, nil), nil
 	}
 	idx, err := voiceIndexRead(matchID)
 	if err != nil {
 		return VoiceLanesResult{}, err
 	}
 	orderVoiceIndex(idx)
-	return voiceLanes(m.DurationTicks, buckets, idx), nil
+	return voiceLanes(meta.DurationTicks, buckets, idx), nil
 }
 
 // GetVoiceIndex is the ONE match-load voice read: per-player summaries,
@@ -331,14 +334,14 @@ func (s *VoiceService) GetVoiceIndex(matchID int64, buckets, windowTicks int) (V
 	if windowTicks < 0 {
 		windowTicks = 0
 	}
-	m, err := s.st.GetMatch(matchID)
+	meta, err := voiceHeader(matchID)
 	if err != nil {
 		return VoiceIndexResult{}, err
 	}
 	res := VoiceIndexResult{
 		MatchID: matchID,
 		Players: []VoicePlayer{},
-		Lanes:   voiceLanes(m.DurationTicks, buckets, nil),
+		Lanes:   voiceLanes(meta.DurationTicks, buckets, nil),
 		Windows: VoiceWindows{WindowTicks: windowTicks, Players: []VoicePlayerWindow{}},
 	}
 	idx, err := voiceIndexRead(matchID)
@@ -348,13 +351,9 @@ func (s *VoiceService) GetVoiceIndex(matchID int64, buckets, windowTicks int) (V
 	if len(idx) == 0 {
 		return res, nil
 	}
-	names, err := s.voiceNames(matchID)
-	if err != nil {
-		return VoiceIndexResult{}, err
-	}
 	orderVoiceIndex(idx)
-	res.Players = voicePlayerRows(idx, names)
-	res.Lanes = voiceLanes(m.DurationTicks, buckets, idx)
+	res.Players = voicePlayerRows(idx, meta.PlayerNames)
+	res.Lanes = voiceLanes(meta.DurationTicks, buckets, idx)
 	if windowTicks >= 1 {
 		for _, p := range idx {
 			res.Windows.Players = append(res.Windows.Players, VoicePlayerWindow{

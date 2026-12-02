@@ -32,21 +32,33 @@ type Reader struct {
 	hasState    bool
 }
 
+// ReadMeta reads only meta.json from a match's sidecar directory: the
+// sidecar's own existence gate for readers that need the header alone (the
+// voice routes and reads). A missing meta.json is ErrNoSidecar; a corrupt
+// one is a plain error.
+func ReadMeta(dir string) (Meta, error) {
+	raw, err := os.ReadFile(filepath.Join(dir, MetaName))
+	if err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return Meta{}, ErrNoSidecar
+		}
+		return Meta{}, fmt.Errorf("couldn't read the match metadata: %w", err)
+	}
+	var meta Meta
+	if err := json.Unmarshal(raw, &meta); err != nil {
+		return Meta{}, fmt.Errorf("couldn't read the match metadata: %w", err)
+	}
+	return meta, nil
+}
+
 // Open reads meta.json, positions.idx and stats positions.bin. Missing
 // files yield ErrNoSidecar; present-but-corrupt files yield other errors.
 // The state stream is optional: it is loaded only when its files exist (a
 // match without them keeps HasState=false, no error).
 func Open(dir string) (*Reader, error) {
-	metaRaw, err := os.ReadFile(filepath.Join(dir, MetaName))
+	meta, err := ReadMeta(dir)
 	if err != nil {
-		if errors.Is(err, fs.ErrNotExist) {
-			return nil, ErrNoSidecar
-		}
-		return nil, fmt.Errorf("couldn't read the match metadata: %w", err)
-	}
-	var meta Meta
-	if err := json.Unmarshal(metaRaw, &meta); err != nil {
-		return nil, fmt.Errorf("couldn't read the match metadata: %w", err)
+		return nil, err
 	}
 	idxRaw, err := os.ReadFile(filepath.Join(dir, IdxName))
 	if err != nil {

@@ -168,7 +168,7 @@ func main() {
 	bundled := application.AssetFileServerFS(assets)
 	assetsHandler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if p := strings.TrimPrefix(r.URL.Path, "/api/sidecar/"); p != r.URL.Path {
-			handleSidecar(st, w, r, p)
+			handleSidecar(w, r, p)
 			return
 		}
 		if p := strings.TrimPrefix(r.URL.Path, "/api/export/"); p != r.URL.Path {
@@ -667,10 +667,13 @@ func serveSoundFile(w http.ResponseWriter, r *http.Request, dir, name string) {
 //	                                             filled; ≤60 s windows
 //	/api/sidecar/<matchID>/voice/wav?steamId=    full-match WAV download
 //
-// A missing sidecar or match is 404 (HasSidecar=false territory, not an
-// error). No auth: the asset server is only reachable by the app's own
+// The sidecar's own files are the gate: a match directory without meta.json
+// (sidecar.Open / sidecar.ReadMeta → ErrNoSidecar), or a voice route whose
+// voice/*.idx is absent (sidecar.OpenVoice → ErrNoVoiceIndex), is 404 — an
+// unknown id is 404 the same way, since its directory does not exist. The
+// database is not consulted. No auth: the asset server is only reachable by the app's own
 // webview.
-func handleSidecar(st *store.Store, w http.ResponseWriter, r *http.Request, p string) {
+func handleSidecar(w http.ResponseWriter, r *http.Request, p string) {
 	idStr, rem, ok := strings.Cut(p, "/")
 	if !ok {
 		http.NotFound(w, r)
@@ -686,22 +689,16 @@ func handleSidecar(st *store.Store, w http.ResponseWriter, r *http.Request, p st
 		http.NotFound(w, r)
 		return
 	}
-	// The ONE match lookup per request: it gates every sub-route here and
-	// the voice routes reuse it below (never a second GetMatch).
-	m, err := st.GetMatch(id)
-	if err != nil {
-		http.NotFound(w, r)
-		return
-	}
+	matchDir := filepath.Join(data.MatchesDir(), idStr)
 	if sub == "voice" {
 		if !hasTail {
 			http.NotFound(w, r)
 			return
 		}
-		handleVoice(w, r, m, idStr, tail)
+		handleVoice(w, r, matchDir, idStr, tail)
 		return
 	}
-	rd, err := sidecar.Open(filepath.Join(data.MatchesDir(), idStr))
+	rd, err := sidecar.Open(matchDir)
 	if errors.Is(err, sidecar.ErrNoSidecar) {
 		http.NotFound(w, r)
 		return
@@ -859,15 +856,21 @@ func handleExportLibraryDB(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// handleVoice serves the /api/sidecar/<id>/voice/{pcm,wav} routes. The
-// match row (m) and the sidecar index are opened ONCE by the caller and
-// passed down — one GetMatch + one OpenVoice per PCM request, never two
-// of each.
-func handleVoice(w http.ResponseWriter, r *http.Request, m *models.Match, idStr, kind string) {
-	matchDir := filepath.Join(data.MatchesDir(), idStr)
+// handleVoice serves the /api/sidecar/<id>/voice/{pcm,wav} routes. Tick
+// rate and duration come from the sidecar's meta.json (the one header
+// read per request); the chunk index is the sidecar's voice/*.idx.
+func handleVoice(w http.ResponseWriter, r *http.Request, matchDir, idStr, kind string) {
+	meta, err := sidecar.ReadMeta(matchDir)
+	if errors.Is(err, sidecar.ErrNoSidecar) {
+		http.NotFound(w, r)
+		return
+	}
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
 	// The sidecar index is the chunk source: no voice/*.idx is a match
-	// without playable voice (or one imported before the index moved out
-	// of the database) — 404, exactly like the old presence-row gate.
+	// without playable voice — 404, the same gate the voice reads use.
 	rd, err := sidecar.OpenVoice(matchDir)
 	if err != nil {
 		if errors.Is(err, sidecar.ErrNoVoiceIndex) {
@@ -882,7 +885,7 @@ func handleVoice(w http.ResponseWriter, r *http.Request, m *models.Match, idStr,
 		http.Error(w, "voice: missing steamId", http.StatusBadRequest)
 		return
 	}
-	tickRate := m.TickRate
+	tickRate := meta.TickRate
 	if tickRate <= 0 {
 		tickRate = analytics.DefaultTickRate // CS2's fixed simulation rate
 	}
@@ -893,15 +896,17 @@ func handleVoice(w http.ResponseWriter, r *http.Request, m *models.Match, idStr,
 		if v := r.URL.Query().Get("fromTick"); v != "" {
 			from, _ = strconv.Atoi(v)
 		}
-		to := m.DurationTicks
+		to := meta.DurationTicks
 		if v := r.URL.Query().Get("toTick"); v != "" {
 			to, _ = strconv.Atoi(v)
 		}
 		if from < 0 {
 			from = 0
 		}
-		if to > m.DurationTicks {
-			to = m.DurationTicks
+		// A sidecar without a recorded duration (written before the field)
+		// clamps nothing: the caller's explicit toTick bounds the window.
+		if meta.DurationTicks > 0 && to > meta.DurationTicks {
+			to = meta.DurationTicks
 		}
 		if to <= from {
 			http.Error(w, "voice: empty tick range", http.StatusBadRequest)
@@ -936,7 +941,11 @@ func handleVoice(w http.ResponseWriter, r *http.Request, m *models.Match, idStr,
 			}
 		}
 	case "wav":
-		from, to := 0, m.DurationTicks
+		from, to := 0, meta.DurationTicks
+		if to <= 0 {
+			http.Error(w, "voice: the match duration is not recorded in this sidecar", http.StatusNotFound)
+			return
+		}
 		pcm, err := decodeVoicePCM(rd, matchDir, steamID, from, to, tickRate)
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusInternalServerError)

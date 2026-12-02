@@ -46,10 +46,11 @@ type Session struct {
 // New returns a console session bound to st.
 func New(st *store.Store) *Session { return &Session{st: st} }
 
-// Run validates sqlText (single statement, read verbs only), executes it
-// read-only with the row cap and statement timeout, and appends a history
-// entry — success or failure. A statement carrying parameters is refused
-// with errStatementParams (this session supplies no values — see below).
+// Run validates sqlText (single statement, read verbs only) and executes it
+// read-only with the row cap and statement timeout. It writes NO history:
+// a read has no side effect on the console's history — the caller records
+// the run explicitly through RecordHistory. A statement carrying parameters
+// is refused with errStatementParams (this session supplies no values — see below).
 // The result is models.QueryResult (row-major
 // JSON scalars + timing + truncation + an Err string instead of a rejected
 // call, so history can record failures too). Defaults are the store's
@@ -80,15 +81,21 @@ func (s *Session) Run(sqlText string, limit, timeoutMS int) models.QueryResult {
 	if err != nil {
 		out.Err = err.Error()
 	}
-	// History is best-effort: a persistence hiccup must never mask the
-	// query result (ClearHistory/ListHistory still surface store errors).
+	return out
+}
+
+// RecordHistory appends one console run (success or failure) to the query
+// history. The console calls it once after each Run, with the run's own
+// figures (ms, rows, ok = no error). Best-effort: a persistence hiccup is
+// dropped so it never masks the result on screen (ClearHistory/ListHistory
+// still surface store errors).
+func (s *Session) RecordHistory(sqlText string, ms int64, rows int, ok bool) {
 	_ = s.st.AppendQueryHistory(models.QueryHistoryRow{
 		SQL:  sqlText,
-		MS:   out.MS,
-		Rows: out.RowCount,
-		OK:   err == nil,
+		MS:   ms,
+		Rows: rows,
+		OK:   ok,
 	})
-	return out
 }
 
 // ComponentRead is a user component's `query(sql)`: the
