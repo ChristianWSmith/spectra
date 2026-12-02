@@ -70,7 +70,8 @@ export const SPECTRA_HELPERS = [
   call('report', 'error',"Shows a failure in the component's frame banner, which the reader can dismiss. Use it for a failed load the component has no banner of its own for."),
   call('fmtDate', 'd', 'A timestamp as a local date and time, or the dash when the match was never extracted.'),
   call('fmtDuration', 'seconds', 'A span in seconds, as a readable duration (1h02m03s over an hour), or the dash when it is unknown.'),
-  value('ui', 'object', 'The shared display pieces: spectra.ui.ErrorBanner, EmptyNote, EmptyTableRow, LoadBox, MetricCell, MetricTd, PendingDot, RetryButton, Slot, SortTh, WinnerCell, StatCard and StatusChip.'),
+  value('stateful', 'object', 'The stored-data reads as slots, the same names as the reads above (getMatch, getScoreboard, getRounds, getClutches, getKillTags, getHeatmap, getHeatmapKD, getPlayerRefs, getProfile, getProfileClutches, getCareerTrend, getCareerHeatmap, listMetrics, listPlayers, listMapNames): spectra.stateful.getMatch(matchId) returns at once a slot { name, state, value, error, done } with state pending until it settles to value, nodata (the value is null or an empty list), or failed (error is the message). done is a promise of the same slot once it settles. An owner-gone read leaves its slot pending. The raw reads are unchanged.'),
+  value('ui', 'object','The shared display pieces: spectra.ui.ErrorBanner, EmptyNote, EmptyTableRow, LoadBox, MetricCell, MetricTd, PendingDot, RetryButton, Slot, SortTh, WinnerCell, StatCard and StatusChip.'),
   value('Child', 'component', 'Mounts another named component inside this one: <spectra.Child name="…" props={…} />.'),
 ];
 
