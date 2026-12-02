@@ -65,37 +65,6 @@ func (s *SoundService) GetSoundManifest() SoundManifest {
 	return m
 }
 
-// ExtractSounds extracts every sound in mappack's table from the CS2
-// install at cs2Dir (empty = auto-detect: the saved mappack_cs2_path pref
-// first, then the conventional Steam roots — mappack.FindCS2, the same
-// detection MapPackService and IconService use) into the app data dir and
-// returns the refreshed manifest. Never panics and never fails the call: a
-// missing install or a VPK error comes back as extracted=false with a
-// human-readable note, because "no sounds" is a fallback state (silence),
-// not an error. Per-sound progress rides the shared
-// spectra:asset-progress emitter (assetProgressFor, family "sounds") so
-// the frontend can render a determinate bar.
-func (s *SoundService) ExtractSounds(cs2Dir string) SoundManifest {
-	manual, _ := s.kvs.Get(prefsMapPackCS2PathKey).(string)
-	run, err := beginStagingRun()
-	if err != nil {
-		return SoundManifest{Sounds: map[string][]string{}, Note: err.Error()}
-	}
-	defer run.end()
-	// The sounds are written into the staging root and promoted only when the
-	// run had no errors (extractSounds' Note is empty exactly then).
-	staged := extractSounds(cs2Dir, manual, run.staged.Sounds, assetProgressFor(s.app, assetFamilySounds), mappack.WithBudget(s.budget))
-	note := staged.Note
-	if note == "" {
-		if err := run.promote(unitSounds); err != nil {
-			note = err.Error()
-		}
-	}
-	m := buildSoundManifest(data.SoundsDir())
-	m.Note = note
-	return m
-}
-
 // extractSounds is the testable core of ExtractSounds: detect the install
 // (explicit dir wins over detection via the saved manual path), extract
 // into outDir, and describe the outcome as a manifest. progress (nil =

@@ -75,38 +75,6 @@ func (s *IconService) GetIconManifest() IconManifest {
 	return m
 }
 
-// ExtractIcons extracts every icon the manifest serves (equipment +
-// death-notice glyphs + the map logos) from the CS2 install at
-// cs2Dir (empty = auto-detect: the saved mappack_cs2_path pref first,
-// then the conventional Steam roots — mappack.FindCS2, the same
-// detection MapPackService uses) into the app data dir and returns the
-// refreshed manifest. Never panics and never fails the call: a missing
-// install or a VPK error comes back as extracted=false/Partial with a
-// human-readable note, because "no icons" is a fallback state (text
-// labels), not an error. Per-icon progress rides the shared
-// spectra:asset-progress emitter (assetProgressFor, family "icons") so
-// the frontend can render a determinate bar.
-func (s *IconService) ExtractIcons(cs2Dir string) IconManifest {
-	manual, _ := s.kvs.Get(prefsMapPackCS2PathKey).(string)
-	run, err := beginStagingRun()
-	if err != nil {
-		return IconManifest{Icons: map[string]string{}, Note: err.Error()}
-	}
-	defer run.end()
-	// The icons are written into the staging root and promoted only when the
-	// run had no errors (extractIcons' Note is empty exactly then).
-	staged := extractIcons(cs2Dir, manual, run.staged.Icons, assetProgressFor(s.app, assetFamilyIcons), mappack.WithBudget(s.budget))
-	note := staged.Note
-	if note == "" {
-		if err := run.promote(unitIcons); err != nil {
-			note = err.Error()
-		}
-	}
-	m := buildIconManifest(data.IconsDir())
-	m.Note = note
-	return m
-}
-
 // extractIcons is the testable core of ExtractIcons: detect the install
 // (explicit dir wins over detection via the saved manual path), extract
 // into outDir, and describe the outcome as a manifest. progress (nil =

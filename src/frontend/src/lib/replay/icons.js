@@ -99,8 +99,7 @@ export function loadIconManifest() {
 }
 
 // resetIconManifest drops the session memo so the next loadIconManifest
-// refetches — call it after IconService.ExtractIcons (services.js's
-// extractIcons() wrapper already does).
+// refetches — call it after IconService.ExtractIcons succeeds.
 export function resetIconManifest() {
   manifestPromise = null;
 }

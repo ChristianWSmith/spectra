@@ -508,7 +508,7 @@ func validPackFile(file string) bool {
 }
 
 // handleIcons serves the extracted equipment icons over the asset server
-// (written by IconService.ExtractIcons):
+// (written by the CS2 extraction run):
 //
 //	/api/icons/manifest.json    the IconManifest, rebuilt from the icons
 //	                             dir on every request (never stale)
@@ -597,7 +597,7 @@ func serveAvatarFile(w http.ResponseWriter, r *http.Request, dir, name string) {
 }
 
 // handleSounds serves the extracted weapon/utility audio over the asset
-// server (written by SoundService.ExtractSounds):
+// server (written by the CS2 extraction run):
 //
 //	/api/sounds/manifest.json    the SoundManifest, rebuilt from the
 //	                             sounds dir on every request (never stale)

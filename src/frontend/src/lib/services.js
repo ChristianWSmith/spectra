@@ -1487,7 +1487,7 @@ export function chooseCS2Dir() { return MapPackService.ChooseCS2Dir(); }
 // MapPackService.ExtractAll, which runs the same runCS2Extraction the CLI
 // runs (map packs + render geometry, icons, sounds, weapons). Resolves with
 // the step report {cs2Dir, steps: [{name, count, items, errors}]}. The
-// icon and sound memos reset on success, as their own wrappers did.
+// icon and sound memos reset on success.
 export function extractAll(cs2Dir) {
   return runWork(
     'assets',
@@ -1511,15 +1511,6 @@ export function extractAll(cs2Dir) {
 export function getIconManifest() {
   return metricValues.readRecordIn('library', 'GetIconManifest', {}, () => IconService.GetIconManifest());
 }
-export function extractIcons(cs2Dir) {
-  return runWork(
-    'assets',
-    IconService.ExtractIcons(cs2Dir || '').then((r) => {
-      resetIconManifest();
-      return r;
-    }),
-  );
-}
 
 // --- SoundService ------------------------------------------------------------
 // Weapon/utility sound extraction from the same local CS2 install (fire +
@@ -1532,15 +1523,6 @@ export function extractIcons(cs2Dir) {
 
 export function getSoundManifest() {
   return metricValues.readRecordIn('library', 'GetSoundManifest', {}, () => SoundService.GetSoundManifest());
-}
-export function extractSounds(cs2Dir) {
-  return runWork(
-    'assets',
-    SoundService.ExtractSounds(cs2Dir || '').then((r) => {
-      resetSoundManifest();
-      return r;
-    }),
-  );
 }
 
 // --- DialogService (native file dialogs) --------------------------------------
