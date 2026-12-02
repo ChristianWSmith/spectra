@@ -1,5 +1,5 @@
 <script>
-  import { S, DASH, fmtDate, fmtMetric, MetricCell, RateRing, StatCard, CardPile, getMatch, progressive, whileCurrent, splitTable, readCell, percentCell, openMatch } from 'spectra/helpers';
+  import { S, DASH, fmtDate, fmtMetric, MetricCell, RateRing, StatCard, CardPile, progressive, whileCurrent, splitTable, readCell, percentCell, openMatch } from 'spectra/helpers';
   import { untrack } from 'svelte';
   import { awaitedCell, pendingCell } from 'spectra/helpers';
   // Records (builtin profile panel, DESIGN 5.17 P13): the five all-time record metrics
@@ -47,7 +47,7 @@
       const fresh = untrack(() => ids.filter((id) => !matchRows.has(id)));
       if (fresh.length === 0) return;
       const slots = progressive({ isCurrent });
-      slots.each(fresh, (id) => id, (id) => getMatch(id), {
+      slots.each(fresh, (id) => id, (id) => spectra.getMatch(id), {
         apply: (row, slot) => (matchRows = new Map(matchRows).set(slot.name, row ?? null)),
         fail: (_, slot) => (matchRows = new Map(matchRows).set(slot.name, null)),
       });

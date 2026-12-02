@@ -1,4 +1,4 @@
-  import { whileCurrent, metricStateTitle, liveMetrics, listMetrics, progressive } from '../../helperdefs.js';
+  import { whileCurrent, metricStateTitle, liveMetrics, progressive } from '../../helperdefs.js';
 // splittable.svelte.js — the data of a profile split table (sides, maps,
 // weapons): the catalog and the seed metrics' reads for the context's player.
 // The table reloads when the player changes or a metric finishes, and a player
@@ -47,7 +47,7 @@ export function splitTable(getInputs) {
         reads = new Map(reads).set(name, read);
       };
       const table = progressive({ isCurrent, errText });
-            const catalog = table.add('catalog', () => listMetrics(), {
+            const catalog = table.add('catalog', () => spectra.listMetrics(), {
         apply: (rows) => {
           defs = new Map((rows || []).filter((d) => d && seeds.includes(d.name)).map((d) => [d.name, d]));
         },

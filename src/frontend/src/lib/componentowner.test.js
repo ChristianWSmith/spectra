@@ -168,3 +168,90 @@ test('a shared read: the dead owner rejects quietly with OwnerGoneError, the liv
   assert.deepEqual(reported, [], 'the owner-gone refusal is not reported');
 });
 
+
+// ---- the owned stored-data reads (getMatch, …, listMetrics, …) --------------
+// The same owner rule as metric()/query(): a dead owner starts no backend call and rejects quietly.
+function ownedHarness(owner, gate = null) {
+  const calls = [];
+  const reported = [];
+  const record = (name, value) => async (...args) => {
+    calls.push([name, ...args]);
+    if (gate) await gate;
+    return value;
+  };
+  const reads = {
+    listMetrics: record('listMetrics', DEFS),
+    listPlayers: record('listPlayers', []),
+    listMapNames: record('listMapNames', ['de_mirage']),
+    listReportTemplates: record('listReportTemplates', []),
+    getMatch: record('getMatch', { id: 5, map: 'de_mirage' }),
+    getScoreboard: record('getScoreboard', []),
+    getRounds: record('getRounds', []),
+    getClutches: record('getClutches', []),
+    getKillTags: record('getKillTags', []),
+    getHeatmap: record('getHeatmap', null),
+    getHeatmapKD: record('getHeatmapKD', null),
+    getPlayerRefs: record('getPlayerRefs', []),
+    getMetricValuesForMatch: record('getMetricValuesForMatch', []),
+    getMetricComputeState: record('getMetricComputeState', []),
+    getProfile: record('getProfile', { history: [] }),
+    getProfileClutches: record('getProfileClutches', []),
+    getCareerTrend: record('getCareerTrend', []),
+    getCareerHeatmap: record('getCareerHeatmap', null),
+    renderReport: record('renderReport', ''),
+  };
+  const api = createReadApi({ reads, report: (e) => reported.push(e.message), nav: () => {}, owner });
+  return { api, calls, reported };
+}
+
+test('an owned match read with a dead owner rejects quietly and starts no backend call', async () => {
+  const owner = createOwner();
+  const { api, calls, reported } = ownedHarness(owner);
+  owner.end();
+  await assert.rejects(api.getMatch(5), OwnerGoneError);
+  await assert.rejects(api.getClutches(5), OwnerGoneError);
+  await assert.rejects(api.getScoreboard(5, 'match_kills', true), OwnerGoneError);
+  await assert.rejects(api.getMetricValuesForMatch(5, [1]), OwnerGoneError);
+  await assert.rejects(api.getProfile('7656'), OwnerGoneError);
+  assert.deepEqual(calls, [], 'no backend call was made');
+  assert.deepEqual(reported, [], 'a dead owner is a quiet cancel: no banner report');
+});
+
+test('an owned catalogue read with a dead owner rejects quietly and starts no backend call', async () => {
+  const owner = createOwner();
+  const { api, calls, reported } = ownedHarness(owner);
+  owner.end();
+  await assert.rejects(api.listMetrics(), OwnerGoneError);
+  await assert.rejects(api.listPlayers(''), OwnerGoneError);
+  await assert.rejects(api.listMapNames(), OwnerGoneError);
+  await assert.rejects(api.listReportTemplates(), OwnerGoneError);
+  await assert.rejects(api.getMetricComputeState(), OwnerGoneError);
+  assert.deepEqual(calls, [], 'no catalogue or library-state call was made');
+  assert.deepEqual(reported, []);
+});
+
+test('an owned read with a live owner returns the service value, and the owner reaches the drainer read', async () => {
+  const owner = createOwner();
+  const { api, calls, reported } = ownedHarness(owner);
+  assert.equal((await api.getMatch(5)).map, 'de_mirage');
+  assert.deepEqual(await api.listMapNames(), ['de_mirage']);
+  await api.getMetricValuesForMatch('5', [1]);
+  const valueCall = calls.find((c) => c[0] === 'getMetricValuesForMatch');
+  assert.equal(valueCall[1], 5, 'the match id is a number');
+  assert.equal(valueCall[3], owner, 'the owner is passed to the drainer read');
+  assert.deepEqual(reported, []);
+});
+
+test('an owned read that settles after its owner ended gets the quiet refusal, not the value', async () => {
+  let release;
+  const gate = new Promise((r) => (release = r));
+  const owner = createOwner();
+  const { api, calls, reported } = ownedHarness(owner, gate);
+  const p = api.getMatch(5);
+  await new Promise((r) => setImmediate(r));
+  owner.end();
+  release();
+  await assert.rejects(p, (e) => e instanceof OwnerGoneError);
+  assert.equal(calls.length, 1, 'the call had started before the owner ended (cached reads are not cancelled)');
+  assert.deepEqual(reported, [], 'the refusal is quiet');
+});

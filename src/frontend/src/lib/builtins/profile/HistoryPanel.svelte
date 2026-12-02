@@ -32,7 +32,7 @@
       historyDone = false;
       defs = new Map();
       if (!sid) return;
-      historyRead(sid, METRICS, isCurrent, {
+      historyRead(spectra, sid, METRICS, isCurrent, {
         catalog: (catalog) => (defs = catalog),
         history: (list) => {
           history = list;

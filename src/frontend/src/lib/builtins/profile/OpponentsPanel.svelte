@@ -1,7 +1,7 @@
 <script>
   import { LoadMore, createPager, ProfileBasis } from 'spectra/helpers';
   import { pendingCell } from 'spectra/helpers';
-  import { S, DASH, fmt1, cellFormat, listPlayers, listedPlayers, progressive, whileCurrent, splitTable, MetricCell, dimsOf, EmptyTableRow, MetricTd, sortRows, sortHeaders, SortTh } from 'spectra/helpers';
+  import { S, DASH, fmt1, cellFormat, listedPlayers, progressive, whileCurrent, splitTable, MetricCell, dimsOf, EmptyTableRow, MetricTd, sortRows, sortHeaders, SortTh } from 'spectra/helpers';
   // Opponents (builtin profile panel, the Playstyle tab, analogous to the Teammates panel): the
   // players faced, with the matchup K/D and the round win rate with and without each opponent.
   // Every number is a stored metric read for the context's player (the opponent-scope metrics
@@ -36,7 +36,7 @@
   let namesDone = $state(false);
   $effect(() =>
     whileCurrent((isCurrent) => {
-      progressive({ isCurrent }).add('players', () => listPlayers(''), {
+      progressive({ isCurrent }).add('players', () => spectra.listPlayers(''), {
         apply: (rows) => {
           names = new Map(listedPlayers(rows || []).map((r) => [r.steamId, r.name || '']));
           namesDone = true;

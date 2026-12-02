@@ -1,5 +1,5 @@
 <script>
-  import { whileCurrent, liveMetrics, fmtMetric, fmtInt, DASH, S, StatCard, MetricCell, RateRing, CardPile, progressive, listMetrics, readCell, percentCell, awaitedCell, sigmaOf } from 'spectra/helpers';
+  import { whileCurrent, liveMetrics, fmtMetric, fmtInt, DASH, S, StatCard, MetricCell, RateRing, CardPile, progressive, readCell, percentCell, awaitedCell, sigmaOf } from 'spectra/helpers';
   // Summary cells (builtin profile panel, DESIGN 5.5): the headline rates,
   // each a stored career metric for the context's player, all time (the Profile's
   // scope does not reach this panel). A cell shows its value (with its sigma, when
@@ -56,7 +56,7 @@
         reads = new Map();
       }
       if (!sid) return;
-      progressive({ isCurrent }).add('catalog', () => listMetrics(), {
+      progressive({ isCurrent }).add('catalog', () => spectra.listMetrics(), {
         apply: (rows) => {
           defs = rows || [];
           const have = new Set(defs.map((d) => d.name));

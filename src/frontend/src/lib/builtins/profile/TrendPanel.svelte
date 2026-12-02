@@ -1,6 +1,6 @@
 <script>
   import { ProfileScope } from 'spectra/helpers';
-  import { EmptyNote, EChart, ErrorBanner, MetricCell, openMatch, whileCurrent, latestOnly, progressive, listMetrics, getCareerTrend, getProfile, errText, inSequence, fmtMetric, fmtPercent, fmtDate, fmtPatch, S, seed, remember } from 'spectra/helpers';
+  import { EmptyNote, EChart, ErrorBanner, MetricCell, openMatch, whileCurrent, latestOnly, progressive, errText, inSequence, fmtMetric, fmtPercent, fmtDate, fmtPatch, S, seed, remember } from 'spectra/helpers';
   import { pendingCell } from 'spectra/helpers';
   import { chartToken } from 'spectra/helpers';
   // Trend (builtin profile panel, DESIGN 5.6): one match-scope metric across the
@@ -50,7 +50,7 @@
   // Each read is its own slot: the catalog, the match history (the strip and tooltips) and the trend. Nothing waits on another.
   $effect(() =>
     whileCurrent((isCurrent) => {
-      progressive({ isCurrent }).add('catalog', () => listMetrics(), {
+      progressive({ isCurrent }).add('catalog', () => spectra.listMetrics(), {
         apply: (defs) => (trendDefs = defs || []),
         // A failed catalog read offers nothing (never a guess), and the frame says why.
         fail: (e, slot) => {
@@ -69,7 +69,7 @@
       history = new Map();
       historyDone = false;
       if (!sid) return;
-      progressive({ isCurrent }).add('history', () => getProfile(sid), {
+      progressive({ isCurrent }).add('history', () => spectra.getProfile(sid), {
         apply: (p) => {
           history = new Map((p?.history ?? []).map((h) => [h.matchId, h]));
           historyDone = true;
@@ -113,7 +113,7 @@
     trendPending = !!sid;
     if (!sid) return;
     runTrend(
-      getCareerTrend(sid, m, scope),
+      spectra.getCareerTrend(sid, m, scope),
       (rows) => {
         trend = rows || [];
         trendError = '';

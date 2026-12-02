@@ -6,7 +6,7 @@
 // level of the component.
 //
 //   const combat = combatPanel(() => spectra, () => id, {
-//     read: (matchId) => getClutches(matchId),
+//     read: (matchId) => spectra.getClutches(matchId),
 //     apply: (list) => (clutches = list),
 //   });
 
@@ -33,6 +33,7 @@ export function combatPanel(getSpectra, getMatchId, { read, apply }) {
   $effect(() =>
     whileCurrent((isCurrent) => {
       const matchId = getMatchId();
+      const spectra = getSpectra();
       error = '';
       listPending = true;
       players = [];
@@ -61,6 +62,7 @@ export function combatPanel(getSpectra, getMatchId, { read, apply }) {
         },
       });
       combatSideReads(
+        spectra,
         reads,
         matchId,
         (field, value) => {

@@ -1,5 +1,5 @@
 <script>
-  import { indexBy, groupBy, compareAsc, latestOnly, whileCurrent, listReportTemplates, listPlayers, getRounds, listMetrics, getMetricComputeState, errText, getScoreboard, getMetricValuesForMatch, renderReport, getPlayerRefs, listedPlayers, seed, remember, S, inSequence, composedSequence, rawItems, isRawId, metricPresentation, metricStateWord, metricStateTitle, liveMetricState, liveMetrics } from 'spectra/helpers';
+  import { indexBy, groupBy, compareAsc, latestOnly, whileCurrent, errText, listedPlayers, seed, remember, S, inSequence, composedSequence, rawItems, isRawId, metricPresentation, metricStateWord, metricStateTitle, liveMetricState, liveMetrics } from 'spectra/helpers';
   import { EmptyNote } from 'spectra/helpers';
   import { DASH } from 'spectra/helpers';
   import { ErrorBanner } from 'spectra/helpers';
@@ -91,7 +91,7 @@
   async function loadTemplates() {
     try {
       // Not spectra.track: the frame's busy hold would hide the grid's skeleton tiles on first paint.
-      const t = forThisView((await listReportTemplates()) || []);
+      const t = forThisView((await spectra.listReportTemplates()) || []);
       m.templates = t;
       const list = profile ? profileReportTemplates(t) : t;
       if (list.length && !list.some((x) => x.id === m.tplId)) m.tplId = list[0].id;
@@ -110,7 +110,7 @@
   async function loadMetricsList() {
     m.metricsError = '';
     const catalog = Promise.resolve()
-      .then(() => listMetrics())
+      .then(() => spectra.listMetrics())
       .then((rows) => {
         m.metrics = rows || [];
       })
@@ -121,7 +121,7 @@
         metricsReady = true;
       });
     const states = Promise.resolve()
-      .then(() => getMetricComputeState())
+      .then(() => spectra.getMetricComputeState())
       .then((list) => {
         m.metricStates = indexBy(list || [], 'metricId');
       })
@@ -136,7 +136,7 @@
     loadTemplates();
     loadMetricsList();
     if (profile) return;
-    listPlayers('')
+    spectra.listPlayers('')
       .then((rows) => {
         m.players = listedPlayers(rows) || [];
         if (m.players.length && !m.players.some((p) => p.steamId === m.steamId)) {
@@ -159,7 +159,7 @@
     whileCurrent((isCurrent) => {
       const id = matchId;
       if (!id) return;
-      getRounds(id)
+      spectra.getRounds(id)
         .then((rs) => {
           if (!isCurrent()) return;
           m.rounds = rs || [];
@@ -206,9 +206,9 @@
       spectra
         .track(
           Promise.all([
-            getScoreboard(id, '', false),
+            spectra.getScoreboard(id, '', false),
             matchDefs.length
-              ? getMetricValuesForMatch(
+              ? spectra.getMetricValuesForMatch(
                   id,
                   matchDefs.map((d) => d.id),
                 )
@@ -307,9 +307,9 @@
     const loading = spectra
       .track(
         Promise.all([
-          sel.length ? getMetricValuesForMatch(mid, sel) : Promise.resolve([]),
-          getPlayerRefs(mid),
-          rawSel.length ? getScoreboard(mid, '', false) : Promise.resolve(null),
+          sel.length ? spectra.getMetricValuesForMatch(mid, sel) : Promise.resolve([]),
+          spectra.getPlayerRefs(mid),
+          rawSel.length ? spectra.getScoreboard(mid, '', false) : Promise.resolve(null),
         ]),
       )
       .then(([values, refs, board]) => {
@@ -439,7 +439,7 @@
     m.rendering = true;
     m.docError = '';
     try {
-      const text = await renderReport(
+      const text = await spectra.renderReport(
         m.tplId,
         matchId,
         tpl && (tpl.scope === 'player' || tpl.scope === 'profile') ? m.steamId : '',

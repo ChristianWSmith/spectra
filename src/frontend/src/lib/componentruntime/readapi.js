@@ -6,6 +6,9 @@
 //
 //   metric(name, binds)  stored values with the five states
 //   query(sql, binds)    a live read-only SQL read (no freshness)
+//   getMatch, getRounds, ...  the owned stored-data reads (match, profile,
+//                        catalogue, report): one owner check each, the same
+//                        names built-ins and user components use (see below)
 //   context              the read-only context the surface mounted this
 //                        component with (04 §3, ruling 34), passed as a prop
 //                        by ComponentFrame; binds default from it
@@ -50,6 +53,22 @@ import { LIVE_OWNER, OwnerGoneError, isOwnerGone } from './owner.js';
  * real ones; tests pass their own).
  * @typedef {{
  *   listMetrics: () => Promise<any[]>,
+ *   listPlayers: (query: string) => Promise<any[]>,
+ *   listMapNames: () => Promise<any[]>,
+ *   listReportTemplates: () => Promise<any[]>,
+ *   getMatch: (matchId: number) => Promise<any>,
+ *   getScoreboard: (matchId: number, sortKey: string, desc: boolean) => Promise<any[]>,
+ *   getRounds: (matchId: number) => Promise<any[]>,
+ *   getClutches: (matchId: number) => Promise<any[]>,
+ *   getKillTags: (matchId: number, kind: string) => Promise<any[]>,
+ *   getHeatmap: (matchId: number, kind: string, filter: object) => Promise<any>,
+ *   getHeatmapKD: (matchId: number, filter: object) => Promise<any>,
+ *   getPlayerRefs: (matchId: number) => Promise<any[]>,
+ *   getProfile: (steamId: string) => Promise<any>,
+ *   getProfileClutches: (steamId: string) => Promise<any[]>,
+ *   getCareerTrend: (steamId: string, metric: string, scope?: object) => Promise<any[]>,
+ *   getCareerHeatmap: (steamId: string, window: string, map: string, side: string, kind: string, filter: object) => Promise<any>,
+ *   renderReport: (templateId: string, matchId: number, steamId: string, round: number) => Promise<any>,
  *   getMetricValuesForMatch: (matchId: number, ids: number[], owner?: object) => Promise<any[]>,
  *   getMetricValuesForPlayer: (steamId: string, ids: number[], owner?: object) => Promise<any[]>,
  *   getMetricComputeState: () => Promise<any[]>,
@@ -70,6 +89,25 @@ import { LIVE_OWNER, OwnerGoneError, isOwnerGone } from './owner.js';
  *   freeDemoCopy: (matchId: number) => Promise<any>,
  *   saveText: (filename: string, mime: string, text: string) => Promise<string>,
  *   saveCanvasPNG: (canvas: HTMLCanvasElement, filename: string) => Promise<string>,
+ *   getMatch: (matchId: number) => Promise<any>,
+ *   getScoreboard: (matchId: number, sortKey: string, desc: boolean) => Promise<any[]>,
+ *   getRounds: (matchId: number) => Promise<any[]>,
+ *   getClutches: (matchId: number) => Promise<any[]>,
+ *   getKillTags: (matchId: number, kind: string) => Promise<any[]>,
+ *   getHeatmap: (matchId: number, kind: string, filter: object) => Promise<any>,
+ *   getHeatmapKD: (matchId: number, filter: object) => Promise<any>,
+ *   getPlayerRefs: (matchId: number) => Promise<any[]>,
+ *   getMetricValuesForMatch: (matchId: number, ids: number[]) => Promise<any[]>,
+ *   getMetricComputeState: () => Promise<any[]>,
+ *   getProfile: (steamId: string) => Promise<any>,
+ *   getProfileClutches: (steamId: string) => Promise<any[]>,
+ *   getCareerTrend: (steamId: string, metric: string, scope?: object) => Promise<any[]>,
+ *   getCareerHeatmap: (steamId: string, window: string, map: string, side: string, kind: string, filter: object) => Promise<any>,
+ *   listMetrics: () => Promise<any[]>,
+ *   listPlayers: (query: string) => Promise<any[]>,
+ *   listMapNames: () => Promise<any[]>,
+ *   listReportTemplates: () => Promise<any[]>,
+ *   renderReport: (templateId: string, matchId: number, steamId: string, round: number) => Promise<any>,
  * }} ReadApi
  */
 
@@ -428,5 +466,76 @@ export function createReadApi({ reads, writes = null, report, nav, context = () 
   const byMatch = (steamId, names, matchIds) =>
     owner.alive() ? metricsByMatch(reads, steamId, names, matchIds) : Promise.reject(new OwnerGoneError());
 
-  return Object.freeze({ metric, metricsByMatch: byMatch, query, navigate, guard, isHuman, listedPlayers, freeDemoCopy, saveText, saveCanvasPNG });
+  // The owned stored-data reads. Each is the service read of the same name, with the owner's
+  // lifetime around it: a dead owner refuses before the service is called (no backend call), and
+  // a read that settles after the owner ended gets the quiet refusal instead of the value. The
+  // service is looked up on `reads` when called, so the read object stays the one source.
+  // Errors are not reported into the frame: the caller's own slot shows them, as it always did.
+  //
+  // Known limit: a read the service caches (cachedRead, services.js) is one shared promise. The
+  // owner ending does not cancel the backend call, and the other callers of that promise still
+  // get the value; only this owner's copy is refused. The drainer-routed reads (metric values,
+  // states) do drop a request once no live owner waits on it.
+  const ownedRead = (name) => async (...args) => {
+    if (!owner.alive()) throw new OwnerGoneError();
+    const value = await reads[name](...args);
+    if (!owner.alive()) throw new OwnerGoneError();
+    return value;
+  };
+  const getMatch = ownedRead('getMatch');
+  const getScoreboard = ownedRead('getScoreboard');
+  const getRounds = ownedRead('getRounds');
+  const getClutches = ownedRead('getClutches');
+  const getKillTags = ownedRead('getKillTags');
+  const getHeatmap = ownedRead('getHeatmap');
+  const getHeatmapKD = ownedRead('getHeatmapKD');
+  const getPlayerRefs = ownedRead('getPlayerRefs');
+  const getMetricComputeState = ownedRead('getMetricComputeState');
+  const getProfile = ownedRead('getProfile');
+  const getProfileClutches = ownedRead('getProfileClutches');
+  const getCareerTrend = ownedRead('getCareerTrend');
+  const getCareerHeatmap = ownedRead('getCareerHeatmap');
+  const listMetrics = ownedRead('listMetrics');
+  const listPlayers = ownedRead('listPlayers');
+  const listMapNames = ownedRead('listMapNames');
+  const listReportTemplates = ownedRead('listReportTemplates');
+  const renderReport = ownedRead('renderReport');
+
+  // The stored values of a match's named metrics: the drainer path, with the owner joined to the
+  // request (the drainer drops it when no live owner still waits). An empty id list is the
+  // service's own direct call, as in metric().
+  const matchValues = ownedRead('getMetricValuesForMatch');
+  const getMetricValuesForMatch = (matchId, ids) => matchValues(Number(matchId), ids || [], owner);
+
+  return Object.freeze({
+    metric,
+    metricsByMatch: byMatch,
+    query,
+    navigate,
+    guard,
+    isHuman,
+    listedPlayers,
+    freeDemoCopy,
+    saveText,
+    saveCanvasPNG,
+    getMatch,
+    getScoreboard,
+    getRounds,
+    getClutches,
+    getKillTags,
+    getHeatmap,
+    getHeatmapKD,
+    getPlayerRefs,
+    getMetricValuesForMatch,
+    getMetricComputeState,
+    getProfile,
+    getProfileClutches,
+    getCareerTrend,
+    getCareerHeatmap,
+    listMetrics,
+    listPlayers,
+    listMapNames,
+    listReportTemplates,
+    renderReport,
+  });
 }

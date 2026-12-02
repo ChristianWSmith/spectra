@@ -1,6 +1,6 @@
 <script>
   import { DataTable } from 'spectra/helpers';
-  import { DASH, S, getKillTags, roundClock, entryLoopAround, roundScoreLabel, roundsByNumber, matchRecord, KILL_TAG_DIST_DEF, KILL_TAG_KIND_TITLES } from 'spectra/helpers';
+  import { DASH, S, roundClock, entryLoopAround, roundScoreLabel, roundsByNumber, matchRecord, KILL_TAG_DIST_DEF, KILL_TAG_KIND_TITLES } from 'spectra/helpers';
   import { EmptyTableRow } from 'spectra/helpers';
   // Combat · Kill tags. The duels of
   // the match: round → time into round → killer vs victim → distance in
@@ -25,7 +25,7 @@
     () => spectra,
     () => id,
     {
-      read: (matchId) => getKillTags(matchId, ''),
+      read: (matchId) => spectra.getKillTags(matchId, ''),
       apply: (list) => {
         killTags = list;
       },

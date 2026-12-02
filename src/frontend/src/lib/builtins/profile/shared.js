@@ -1,4 +1,4 @@
-import { S, metricStateTitle, metricPresentation, listMetrics, getProfile, listPlayers, DEFAULT_CARDS, composedSequence, fmtMetric, fmtPercent, progressive, metricsByMatch } from '../../helperdefs.js';
+import { S, metricStateTitle, metricPresentation, DEFAULT_CARDS, composedSequence, fmtMetric, fmtPercent, progressive } from '../../helperdefs.js';
 // shared.js — the presentation rules the Profile panels share. A panel reads
 // its values through `spectra.metric()` (a MetricRead: state, value, rows),
 // and this module maps one read onto what a cell shows: a value, the honest
@@ -83,15 +83,15 @@ export function emptyChip(defs, reads, progress, names) {
 }
 
 // matchSlots defines one progressive slot per match id, each reading the named match-scope metrics of
-// the player for that match alone (metricsByMatch over one id). The slot's value is the match's
+// the player for that match alone (spectra.metricsByMatch over one id). The slot's value is the match's
 // Map(name -> MetricRead); store(id, byName) keeps it. A names list is filtered by the catalog rows the
 // slot waits on (after), so a name the catalog lacks is never read, and a failed read fills its names.
-export function matchSlots(reads, { sid, ids, names, after, store }) {
+export function matchSlots(spectra, reads, { sid, ids, names, after, store }) {
   return reads.each(
     ids,
     (id) => id,
     (id, catalogRows) =>
-      metricsByMatch(sid, names.filter((n) => (catalogRows || []).some((d) => d && d.name === n)), [id]).then((m) => m.get(id) ?? new Map()),
+      spectra.metricsByMatch(sid, names.filter((n) => (catalogRows || []).some((d) => d && d.name === n)), [id]).then((m) => m.get(id) ?? new Map()),
     {
       after,
       apply: (byName, slot) => store(slot.name, byName ?? new Map()),
@@ -101,20 +101,20 @@ export function matchSlots(reads, { sid, ids, names, after, store }) {
 }
 
 // historyRead reads a match-history panel's data for one player, each piece on its own: the metric
-// catalog (listMetrics) and the profile (getProfile, whose history lists the matches). Once the profile
+// catalog (spectra.listMetrics) and the profile (spectra.getProfile, whose history lists the matches). Once the profile
 // settles, each distinct match is a slot of the match-scope rates (matchSlots), after the catalog.
 // sinks: catalog(Map by name), history(list), match(matchId, Map by name), failed(error).
-export function historyRead(sid, names, isCurrent, sinks) {
+export function historyRead(spectra, sid, names, isCurrent, sinks) {
   const reads = progressive({ isCurrent });
-  const catalog = reads.add('catalog', () => listMetrics(), {
+  const catalog = reads.add('catalog', () => spectra.listMetrics(), {
     apply: (rows) => sinks.catalog(new Map((rows || []).filter((d) => d).map((d) => [d.name, d]))),
     fail: (_, slot) => sinks.failed(slot.cause),
   });
-  reads.add('profile', () => getProfile(sid), {
+  reads.add('profile', () => spectra.getProfile(sid), {
     apply: (profile) => {
       const list = profile ? profile.history || [] : [];
       sinks.history(list);
-      matchSlots(reads, { sid, ids: [...new Set(list.map((h) => h.matchId))], names, after: catalog, store: sinks.match });
+      matchSlots(spectra, reads, { sid, ids: [...new Set(list.map((h) => h.matchId))], names, after: catalog, store: sinks.match });
     },
     fail: (_, slot) => {
       sinks.history([]);
