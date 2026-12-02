@@ -1,0 +1,400 @@
+package main
+
+import (
+	"fmt"
+	"go/ast"
+	"go/token"
+	"go/types"
+	"path/filepath"
+	"sort"
+	"strings"
+
+	"golang.org/x/tools/go/callgraph"
+	"golang.org/x/tools/go/callgraph/rta"
+	"golang.org/x/tools/go/packages"
+	"golang.org/x/tools/go/ssa"
+	"golang.org/x/tools/go/ssa/ssautil"
+)
+
+// decl is one top-level declaration in a production (non-test) file.
+type decl struct {
+	key, file, name, kind string
+	line                  int
+}
+
+// scan holds the loaded module, its SSA program, the two reachability runs
+// and the per-symbol facts the report is built from.
+type scan struct {
+	root  string
+	fset  *token.FileSet
+	prog  *ssa.Program
+	pkgs  []*packages.Package
+	plain []*packages.Package // module packages without their test variants
+	// plainT marks the types.Package of each plain package.
+	plainT map[*types.Package]bool
+
+	decls    []decl
+	declared map[string]bool
+
+	prodRoots []*ssa.Function
+	testRoots []*ssa.Function
+	prodRes   *rta.Result
+	testRes   *rta.Result
+	// prodSet / testSet hold the declaration keys (see keyOf) of every
+	// top-level function reached from production / test roots.
+	prodSet map[string]bool
+	testSet map[string]bool
+	// testCallers maps a callee key to its call sites in the test run.
+	testCallers map[string][]string
+
+	// prodUse / testUse record references to non-function declarations
+	// (types, vars, consts) from production and test code.
+	prodUse map[string]bool
+	testUse map[string][]string
+
+	// reflFed holds "pkg.Type.field" keys of module fields written by code the
+	// SSA stores do not show: Wails decoding bound-method arguments, values
+	// handed to calls outside the module (encoding/json, database scanning),
+	// and fields set by a production composite literal.
+	reflFed map[string]bool
+
+	// ifaceSat maps a method key to the production-used interfaces it
+	// satisfies.
+	ifaceSat map[string][]string
+
+	// bound maps "Type.Method" to every exported method of a Wails service
+	// registered with application.NewService.
+	bound      map[string]*boundMethod
+	boundTypes map[string]bool
+}
+
+// keyOf is the identity of a declaration: file, line and name. SSA functions
+// and AST declarations of the same source produce the same key, so the
+// plain and test-variant copies of a package share keys.
+func keyOf(file string, line int, name string) string {
+	return fmt.Sprintf("%s:%d %s", file, line, name)
+}
+
+// relPos maps a position to a module-relative slash path and line. It
+// reports false for positions outside the module (stdlib, module cache).
+func (s *scan) relPos(pos token.Pos) (string, int, bool) {
+	if !pos.IsValid() {
+		return "", 0, false
+	}
+	p := s.fset.Position(pos)
+	rel, err := filepath.Rel(s.root, p.Filename)
+	if err != nil || filepath.IsAbs(rel) || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		return "", 0, false
+	}
+	return filepath.ToSlash(rel), p.Line, true
+}
+
+func isTestFile(file string) bool { return strings.HasSuffix(file, "_test.go") }
+
+// topFn returns the top-level function a closure belongs to.
+func topFn(fn *ssa.Function) *ssa.Function {
+	for fn.Parent() != nil {
+		fn = fn.Parent()
+	}
+	return fn
+}
+
+// fnKey is the declaration key of a declared function or method. It reports
+// false for synthetic functions (wrappers, package initializers) and for
+// functions outside the module.
+func (s *scan) fnKey(fn *ssa.Function) (string, bool) {
+	top := topFn(fn)
+	if top.Synthetic != "" || top.Object() == nil {
+		return "", false
+	}
+	file, line, ok := s.relPos(top.Pos())
+	if !ok {
+		return "", false
+	}
+	return keyOf(file, line, top.Name()), true
+}
+
+func loadScan(root string) (*scan, error) {
+	abs, err := filepath.Abs(root)
+	if err != nil {
+		return nil, err
+	}
+	cfg := &packages.Config{Mode: packages.LoadAllSyntax, Dir: abs, Tests: true}
+	pkgs, err := packages.Load(cfg, "./...")
+	if err != nil {
+		return nil, err
+	}
+	if n := packages.PrintErrors(pkgs); n > 0 {
+		return nil, fmt.Errorf("%d package errors; the tree must build before the scan runs", n)
+	}
+	s := &scan{
+		root:        abs,
+		pkgs:        pkgs,
+		plainT:      map[*types.Package]bool{},
+		declared:    map[string]bool{},
+		prodSet:     map[string]bool{},
+		testSet:     map[string]bool{},
+		testCallers: map[string][]string{},
+		prodUse:     map[string]bool{},
+		reflFed:     map[string]bool{},
+		testUse:     map[string][]string{},
+		ifaceSat:    map[string][]string{},
+		bound:       map[string]*boundMethod{},
+		boundTypes:  map[string]bool{},
+	}
+	if len(pkgs) > 0 {
+		s.fset = pkgs[0].Fset
+	}
+	for _, p := range pkgs {
+		if isPlain(p) {
+			s.plain = append(s.plain, p)
+			s.plainT[p.Types] = true
+		}
+	}
+	prog, _ := ssautil.AllPackages(pkgs, ssa.InstantiateGenerics)
+	prog.Build()
+	s.prog = prog
+	return s, nil
+}
+
+// isPlain reports whether p is a package's own build, not its test variant
+// (pkg [pkg.test]) or the generated test main (pkg.test).
+func isPlain(p *packages.Package) bool {
+	if p.ForTest != "" || strings.HasSuffix(p.ID, ".test") {
+		return false
+	}
+	for _, f := range p.GoFiles {
+		if isTestFile(f) {
+			return false // an external test package (pkg_test) with no test variant marker
+		}
+	}
+	return true
+}
+
+// collectDecls lists the top-level declarations of production files.
+// Generated files and init functions are skipped.
+func (s *scan) collectDecls() {
+	for _, p := range s.plain {
+		for _, f := range p.Syntax {
+			file, _, ok := s.relPos(f.Pos())
+			if !ok || isTestFile(file) || isGenerated(f) {
+				continue
+			}
+			for _, d := range f.Decls {
+				switch x := d.(type) {
+				case *ast.FuncDecl:
+					name := x.Name.Name
+					if name == "init" || name == "_" {
+						continue
+					}
+					kind, display := "func", name
+					if x.Recv != nil && len(x.Recv.List) > 0 {
+						kind, display = "method", recvName(x.Recv.List[0].Type)+"."+name
+					}
+					s.addDecl(file, x.Name.Pos(), name, display, kind)
+				case *ast.GenDecl:
+					for _, sp := range x.Specs {
+						switch sp := sp.(type) {
+						case *ast.TypeSpec:
+							s.addDecl(file, sp.Name.Pos(), sp.Name.Name, sp.Name.Name, "type")
+						case *ast.ValueSpec:
+							for _, nm := range sp.Names {
+								if nm.Name != "_" {
+									s.addDecl(file, nm.Pos(), nm.Name, nm.Name, strings.ToLower(x.Tok.String()))
+								}
+							}
+						}
+					}
+				}
+			}
+		}
+	}
+	sort.Slice(s.decls, func(i, j int) bool {
+		if s.decls[i].file != s.decls[j].file {
+			return s.decls[i].file < s.decls[j].file
+		}
+		return s.decls[i].line < s.decls[j].line
+	})
+}
+
+func (s *scan) addDecl(file string, pos token.Pos, name, display, kind string) {
+	line := s.fset.Position(pos).Line
+	k := keyOf(file, line, name)
+	if s.declared[k] {
+		return // the same file is in more than one plain package
+	}
+	s.declared[k] = true
+	s.decls = append(s.decls, decl{key: k, file: file, name: display, kind: kind, line: line})
+}
+
+// isGenerated reports whether f carries the standard generated-code marker.
+func isGenerated(f *ast.File) bool {
+	for _, cg := range f.Comments {
+		if cg.Pos() >= f.Package {
+			break
+		}
+		for _, c := range cg.List {
+			if strings.Contains(c.Text, "Code generated") && strings.Contains(c.Text, "DO NOT EDIT") {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func recvName(e ast.Expr) string {
+	switch t := e.(type) {
+	case *ast.StarExpr:
+		return recvName(t.X)
+	case *ast.IndexExpr:
+		return recvName(t.X)
+	case *ast.IndexListExpr:
+		return recvName(t.X)
+	case *ast.Ident:
+		return t.Name
+	}
+	return "?"
+}
+
+// collectRoots picks the two root sets. Production roots are main, init and
+// package initializers of module packages, plus the Wails-bound methods
+// (added by collectServices). Test roots are the top-level functions declared
+// in _test.go files and the initializers of test variants.
+func (s *scan) collectRoots() {
+	for fn := range ssautil.AllFunctions(s.prog) {
+		if fn.Parent() != nil {
+			continue // closures are reached through their parents
+		}
+		plain := fn.Pkg != nil && s.plainT[fn.Pkg.Pkg]
+		if fn.Synthetic == "package initializer" {
+			if plain {
+				s.prodRoots = append(s.prodRoots, fn)
+			} else if fn.Pkg != nil {
+				s.testRoots = append(s.testRoots, fn)
+			}
+			continue
+		}
+		if fn.Synthetic != "" || fn.Object() == nil {
+			continue
+		}
+		file, _, ok := s.relPos(fn.Pos())
+		if !ok {
+			continue
+		}
+		if isTestFile(file) {
+			s.testRoots = append(s.testRoots, fn)
+			continue
+		}
+		if plain && (fn.Name() == "init" || (fn.Name() == "main" && fn.Pkg.Pkg.Name() == "main")) {
+			s.prodRoots = append(s.prodRoots, fn)
+		}
+	}
+}
+
+// buildGraphs runs RTA once from production roots and once from test roots.
+// RTA follows interface dispatch through the types instantiated by its roots.
+// Reachability itself is then taken from call edges only (see reach): RTA also
+// marks every exported method of an instantiated type reachable whenever
+// reflection is reachable, and those methods have no caller in the graph.
+func (s *scan) buildGraphs() {
+	s.prodRes = analyze(dedupe(s.prodRoots))
+	s.testRes = analyze(dedupe(s.testRoots))
+	prodFns := reach(s.prodRes.CallGraph, s.prodRoots)
+	testFns := reach(s.testRes.CallGraph, s.testRoots)
+	s.prodSet = s.keysOf(prodFns)
+	s.testSet = s.keysOf(testFns)
+	for fn := range testFns {
+		n := s.testRes.CallGraph.Nodes[fn]
+		if n == nil {
+			continue
+		}
+		// Only direct calls from test code are listed. RTA's dynamic-call edges
+		// depend on the types the test roots instantiate, so they are candidates
+		// rather than evidence of a call.
+		callerName := fn.String()
+		if k, ok := s.fnKey(fn); ok {
+			callerName = k
+		}
+		if file, _, ok := s.relPos(topFn(fn).Pos()); !ok || !isTestFile(file) {
+			continue
+		}
+		for _, e := range n.Out {
+			if e.Site == nil || e.Site.Common().StaticCallee() == nil {
+				continue // interface and function-value edges are RTA candidates, not calls
+			}
+			file, line, ok := s.relPos(e.Site.Pos())
+			if !ok {
+				continue
+			}
+			ck, ok := s.fnKey(e.Callee.Func)
+			if !ok {
+				continue
+			}
+			s.testCallers[ck] = appendUnique(s.testCallers[ck], fmt.Sprintf("%s:%d  called from %s", file, line, callerName))
+		}
+	}
+}
+
+// analyze runs RTA from roots. RTA yields no call graph for an empty root set,
+// so that case gets an empty graph.
+func analyze(roots []*ssa.Function) *rta.Result {
+	if len(roots) == 0 {
+		return &rta.Result{CallGraph: callgraph.New(nil)}
+	}
+	return rta.Analyze(roots, true)
+}
+
+// keysOf returns the declaration keys of the given functions.
+func (s *scan) keysOf(fns map[*ssa.Function]bool) map[string]bool {
+	out := map[string]bool{}
+	for fn := range fns {
+		if k, ok := s.fnKey(fn); ok {
+			out[k] = true
+		}
+	}
+	return out
+}
+
+// reach returns the functions reachable from roots over call-graph edges and
+// anonymous-function nesting. Dispatch edges come from RTA; reflection-only
+// reachability has no edge and is not followed.
+func reach(g *callgraph.Graph, roots []*ssa.Function) map[*ssa.Function]bool {
+	seen := map[*ssa.Function]bool{}
+	stack := append([]*ssa.Function(nil), roots...)
+	for len(stack) > 0 {
+		f := stack[len(stack)-1]
+		stack = stack[:len(stack)-1]
+		if seen[f] {
+			continue
+		}
+		seen[f] = true
+		stack = append(stack, f.AnonFuncs...)
+		if n := g.Nodes[f]; n != nil {
+			for _, e := range n.Out {
+				stack = append(stack, e.Callee.Func)
+			}
+		}
+	}
+	return seen
+}
+
+func dedupe(fns []*ssa.Function) []*ssa.Function {
+	seen := map[*ssa.Function]bool{}
+	var out []*ssa.Function
+	for _, fn := range fns {
+		if !seen[fn] {
+			seen[fn] = true
+			out = append(out, fn)
+		}
+	}
+	return out
+}
+
+func appendUnique(xs []string, x string) []string {
+	for _, y := range xs {
+		if y == x {
+			return xs
+		}
+	}
+	return append(xs, x)
+}
