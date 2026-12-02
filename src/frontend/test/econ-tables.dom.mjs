@@ -815,7 +815,9 @@ const rowFor = (table, n) =>
 
 console.log('A. Rounds tab: far-left watch column, RD header, side-colored TEAM winner names, split-before');
 let root = await showMatch(dataFor(13), { routeTab: 'Rounds' });
-let table = root.querySelector('.data-table:not(.team-pair-table)');
+// The visible table: pre-mounted tabs (warm-hidden) come first in the DOM and hold their own data tables.
+const visibleTable = (r) => [...r.querySelectorAll('.data-table:not(.team-pair-table)')].find((t) => !t.closest('.warm-hidden'));
+let table = visibleTable(root);
 check('rounds table rendered', !!table);
 check(
   'round-number header is Round (RD spelled out; matches Economy)',
@@ -828,11 +830,11 @@ check(
 // winners, split after round 12 on match 9). Dropped here as stale.
 console.log('B. legacy rows never shift the boundary (the retired pref is gone — no kv scenario)');
 root = await showMatch(dataFor(13), { routeTab: 'Rounds' });
-table = root.querySelector('.data-table:not(.team-pair-table)');
+table = visibleTable(root);
 
 console.log('C. Rounds tab: 12 counted rounds → trailing suppression (no line at all)');
 root = await showMatch(dataFor(12), { routeTab: 'Rounds' });
-table = root.querySelector('.data-table:not(.team-pair-table)');
+table = visibleTable(root);
 check('no split-before row exists', splitRows(table).length === 0, JSON.stringify(splitRows(table).map(roundOf)));
 
 // C2 (W3a): the Rounds tab's Class column and its per-side chip pins
@@ -1434,15 +1436,14 @@ check(
   '',
 );
 // The loading lines in Match: the body is a LoadBox (the shared shell
-// draws the spinner); the warnings panel keeps its own centered spinner
-// with details underneath. Match's
-// DOM harness never HOLDS a loading window (its reads resolve at once),
-// so these are source pins over the view; the widget itself is pinned
-// mounted in library.dom.mjs Section G.
+// draws the spinner). The warnings panel is progressive now (Match.svelte
+// reads its warnings as a slot): it draws its pending marker in place while
+// the list is in flight, not a LoadBox hold. Source pins over the view; the
+// widget itself is pinned mounted in library.dom.mjs Section G.
 check(
-  'Match’s body and its warnings panel are LoadBoxes; no inline spinner is left',
+  'Match’s body is a LoadBox; the warnings panel draws its pending marker in place; no inline spinner is left',
   (matchSrc.match(/<StatusChip block detail="Loading…" \/>/g) || []).length === 0 &&
-    /<LoadBox [^>]*name="match-warnings"/.test(matchSrc) &&
+    /warnings == null\}[\s\S]{0,200}pending-dot/.test(matchSrc) &&
     /<LoadBox [^>]*name="view:match"/.test(matchSrc) &&
     !/role="status">Loading…<\/p>/.test(matchSrc),
   String((matchSrc.match(/<StatusChip block detail="Loading…" \/>/g) || []).length),
@@ -1458,8 +1459,9 @@ check(
 // content still rendered) and no navigation happened.
 console.log('I. error dismissals: Match top-level, Economy');
 const clickEl = (el) => el.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }));
-const alertP = (r, needle) =>
-  [...r.querySelectorAll('p.error[role="alert"]')].find((p) => p.textContent.includes(needle));
+// A visible alert: an alert in a pre-mounted hidden tab (warm-hidden) is not on screen, so it is not the Economy's.
+const visibleAlerts = (r) => [...r.querySelectorAll('p.error[role="alert"]')].filter((p) => !p.closest('.warm-hidden'));
+const alertP = (r, needle) => visibleAlerts(r).find((p) => p.textContent.includes(needle));
 const dismissInPlace = async (r, needle, stillThere) => {
   const p = alertP(r, needle);
   if (!p) return { found: false, detail: 'no alert with "' + needle + '"' };
@@ -1510,7 +1512,7 @@ const dismissInPlace = async (r, needle, stillThere) => {
   // alert with its own ✕ (ChildFrame). Each ✕ clears its own panel in place,
   // so dismiss every alert the failure raised, one click at a time.
   const needle = 'eco backend down';
-  const alertCount = [...root.querySelectorAll('p.error[role="alert"]')].filter((p) => p.textContent.includes(needle)).length;
+  const alertCount = visibleAlerts(root).filter((p) => p.textContent.includes(needle)).length;
   const results = [];
   for (let i = 0; i < alertCount; i++) {
     results.push(await dismissInPlace(root, needle, (r) => !!r.querySelector('.econ-view')));
@@ -1599,11 +1601,12 @@ console.log('Q. import-warnings render cap: bounded <li> count + honest "and {n}
     },
     { routeTab: 'Rounds' },
   );
-  const warnHold = root.querySelector('.warnings-panel .warn-hold.load-busy');
+  // Progressive (Match.svelte): the warnings panel draws its pending marker while the capped fetch is in flight.
+  const warnPending = root.querySelector('.warnings-panel .pending-dot');
   check(
-    'loading leg: the warnings panel is a busy shell while the capped fetch is in flight',
-    !!warnHold && warnHold.getAttribute('aria-busy') === 'true',
-    warnHold ? 'shell not busy' : 'no busy shell inside the warnings panel',
+    'loading leg: the warnings panel shows its pending marker while the capped fetch is in flight',
+    !!warnPending && !root.querySelector('.warnings-panel.load-busy'),
+    warnPending ? 'marker present but panel busy' : 'no pending marker inside the warnings panel',
   );
 }
 

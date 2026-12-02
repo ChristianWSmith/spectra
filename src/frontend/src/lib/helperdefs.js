@@ -30,6 +30,7 @@ import { roundsByNumber } from './replay/landmarks.js';
 import { buildHash } from './router.js';
 import { playerSideClassAt, sideClassOf, pickPlayer, resolveSide } from './teams.js';
 import * as S from './strings/index.js';
+import { progressive } from './progressive.js';
 import { barRow, bySide, econColumns, econValue, lossPips, verdictRanks, BUY_CLASSES } from './econ.js';
 import { asTick, entryLoopAround, entryLoopSpan, isSteam, openProfile, replayHash } from './nav.js';
 import { moneyResetIndexes, roundEndTick, roundIndexLabel, roundScoreLabel, roundStartTick, scoreThrough, separatorAfter, separatorFlags } from './rounds.js';
@@ -280,25 +281,74 @@ export function sideSwitchesOf(res, col = 0) {
   return Number((res.rows[0] || [])[col]) || 0;
 }
 
-export async function loadEconomy(spectra, matchId) {
-  if (matchId == null) return null;
-  const [m, roundRows, ecoRows, sideRows, teamRows, roster] = await Promise.all([
-    spectra.query(SQL_MATCH),
-    spectra.query(SQL_ROUND_SPANS),
-    spectra.query(SQL_ECON),
-    spectra.query(SQL_SIDES),
-    spectra.query(SQL_TEAMS),
-    spectra.query(SQL_ROSTER),
-  ]);
-  const head = m.rows[0] || [0, 0, 0];
-  const scoreCT = Number(head[0]) || 0;
-  const scoreT = Number(head[1]) || 0;
-  const sideSwitches = Number(head[2]) || 0;
-  const rounds = roundsOf(roundRows.rows);
-  const rows = buildEconRows(ecoRows.rows, sideRows.rows);
-  const names = namesOf(teamRows.rows, rosterOf(roster.rows));
-  const matchWinner = scoreCT === scoreT ? '' : scoreCT > scoreT ? 'ct' : 't';
-  return { rows, rounds, names, sideSwitches, matchWinner };
+// economyReads is the economy of one match as progressive slots (lib/progressive.js). The six queries are
+// read at once, untracked (queryAsReady: the panel draws at once and each piece fills in); rows wait on the
+// round economy and the side list, and names on the roster and the teams. Each settled piece is handed to
+// apply(field, value) as it arrives: rows, rounds, names, sideSwitches, matchWinner. A failed read is
+// fail(message, slot), and the other pieces carry on.
+export function economyReads(spectra, matchId, { isCurrent = () => true, errText: textOf, apply, fail }) {
+  const reads = progressive({ isCurrent, errText: textOf });
+  const Q = {
+    match: spectra.queryAsReady(SQL_MATCH),
+    roundRows: spectra.queryAsReady(SQL_ROUND_SPANS),
+    ecoRows: spectra.queryAsReady(SQL_ECON),
+    sideRows: spectra.queryAsReady(SQL_SIDES),
+    teamRows: spectra.queryAsReady(SQL_TEAMS),
+    roster: spectra.queryAsReady(SQL_ROSTER),
+  };
+  const on = (field) => (value) => apply(field, value);
+  const failed = (msg, slot) => fail?.(msg, slot);
+  reads.add('match', () => Q.match, {
+    apply: (m) => {
+      const head = m.rows[0] || [0, 0, 0];
+      const scoreCT = Number(head[0]) || 0;
+      const scoreT = Number(head[1]) || 0;
+      apply('sideSwitches', Number(head[2]) || 0);
+      apply('matchWinner', scoreCT === scoreT ? '' : scoreCT > scoreT ? 'ct' : 't');
+    },
+    fail: failed,
+  });
+  reads.add('rounds', () => Q.roundRows, { apply: (r) => apply('rounds', roundsOf(r.rows)), fail: failed });
+  const eco = reads.add('econ', () => Q.ecoRows, { fail: failed });
+  reads.add('rows', (ecoRes) => Q.sideRows.then((sides) => buildEconRows(ecoRes.rows, sides.rows)), {
+    after: eco,
+    apply: on('rows'),
+    fail: failed,
+  });
+  const roster = reads.add('roster', () => Q.roster, { fail: failed });
+  // The two lists the derived pieces read: their own slots carry a failure (a piece that is never chained
+  // to still reports it).
+  reads.add('sides', () => Q.sideRows, { fail: failed });
+  reads.add('teams', () => Q.teamRows, { fail: failed });
+  reads.add('names', (rosterRes) => Q.teamRows.then((teams) => namesOf(teams.rows, rosterOf(rosterRes.rows))), {
+    after: roster,
+    apply: on('names'),
+    fail: failed,
+  });
+  return reads;
+}
+
+// loadEconomy is the economy of one match as one promise (the batch form of economyReads): it resolves with
+// the whole economy once every piece has settled, and rejects with the first failed read's message.
+export function loadEconomy(spectra, matchId) {
+  if (matchId == null) return Promise.resolve(null);
+  return new Promise((resolve, reject) => {
+    const out = {};
+    let reads = null;
+    const check = () => {
+      if (reads && reads.all.every((s) => s.state !== 'pending')) resolve(out);
+    };
+    reads = economyReads(spectra, matchId, {
+      apply: (field, value) => {
+        out[field] = value;
+        check();
+      },
+      fail: (msg) => {
+        reject(new Error(msg));
+      },
+    });
+    check();
+  });
 }
 
 // Re-exports for the built-ins: a built-in takes every app helper it uses from this module.

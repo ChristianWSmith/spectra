@@ -13,7 +13,7 @@
   import { ProfileLink } from 'spectra/helpers';
   import { combatPanel } from 'spectra/helpers';
   import { clutchKillTicks } from 'spectra/helpers';
-  import { readFrameBase, readUnit, teamClass, cellValue, STATE_WORD, namesOf, rosterOf, whileCurrent } from 'spectra/helpers';
+  import { teamClass, cellValue, STATE_WORD, namesOf, rosterOf, whileCurrent, progressive, errText, unitAsReady, SQL_ROSTER, SQL_TEAMS } from 'spectra/helpers';
   import { isCounted, winnerTeamKey } from 'spectra/helpers';
 
   let { spectra, context } = $props();
@@ -32,6 +32,7 @@
     },
   );
   const error = $derived(combat.error);
+  const listPending = $derived(combat.listPending);
   const players = $derived(combat.players);
   const sideSwitches = $derived(combat.sideSwitches);
   const rounds = $derived(combat.rounds);
@@ -106,29 +107,43 @@
   ];
   // The stored team clutch win rate (subject = ct or t), shown beside the clutch counts as a rate per team.
   const TEAM_CLUTCH_RATE = 'team_clutch_win_rate';
-  let teamData = $state(null);
-  async function loadTeamClutches(matchId) {
-    const [roster, teamRows, , ...units] = await Promise.all([
-      ...readFrameBase(spectra),
-      ...TEAM_CLUTCH.map((c) => readUnit(spectra, c.metric)),
-      readUnit(spectra, TEAM_CLUTCH_RATE),
-    ]);
-    return {
-      teams: namesOf(teamRows.rows, rosterOf(roster.rows)),
-      units: new Map(TEAM_CLUTCH.map((c, i) => [c.metric, units[i]])),
-      rate: units[TEAM_CLUTCH.length],
-    };
-  }
+  // The team pies' reads, each a slot that draws as it settles (progressive): the team names after the roster
+  // and the teams list, each stored unit as its own read. A piece not yet here is the pending marker.
+  let teamNames = $state(null);
+  let teamUnits = $state(new Map());
+  let teamRate = $state(null);
+  const teamsOf = $derived(teamNames || {});
   $effect(() =>
     whileCurrent((isCurrent) => {
       const matchId = context.matchId;
+      teamNames = null;
+      teamUnits = new Map();
+      teamRate = null;
       if (matchId == null) return;
-      loadTeamClutches(matchId).then(
-        (d) => {
-          if (isCurrent()) teamData = d;
-        },
-        (e) => spectra.report(e),
+      // One failure is one report to the frame (the panel's banner), however many of its reads fail.
+      let reported = false;
+      const report = (msg, slot) => {
+        if (!isCurrent() || reported) return;
+        reported = true;
+        spectra.report(slot.cause);
+      };
+      const set = progressive({ isCurrent, errText });
+      const rosterP = spectra.queryAsReady(SQL_ROSTER);
+      const teamsP = spectra.queryAsReady(SQL_TEAMS);
+      const roster = set.add('roster', () => rosterP, { fail: report });
+      set.add('teams', () => teamsP, { fail: report });
+      set.add('names', (ros) => teamsP.then((t) => namesOf(t.rows, rosterOf(ros.rows))), {
+        after: roster,
+        apply: (n) => (teamNames = n),
+        fail: report,
+      });
+      set.each(
+        TEAM_CLUTCH,
+        (c) => c.metric,
+        (c) => unitAsReady(spectra, c.metric),
+        { apply: (u, slot) => (teamUnits = new Map(teamUnits).set(slot.name, u)) },
       );
+      set.add(TEAM_CLUTCH_RATE, () => unitAsReady(spectra, TEAM_CLUTCH_RATE), { apply: (u) => (teamRate = u) });
     }),
   );
 
@@ -141,7 +156,8 @@
   const PIE_SIDES = ['ct', 't'];
   // One pie's data: its slices (team, stored count, dash length and offset), or the state word when not fresh.
   function pieOf(metric) {
-    const u = teamData.units.get(metric);
+    const u = teamUnits.get(metric);
+    if (!u) return { pending: true, title: '' };
     if (u.state !== 'fresh') return { word: STATE_WORD[u.state] || u.state, title: u.error || '' };
     const vals = PIE_SIDES.map((k) => ({ key: k, n: cellValue(u, k) }));
     if (!vals.every((v) => Number.isFinite(v.n)) || vals[0].n + vals[1].n <= 0) return { word: DASH, title: '' };
@@ -149,11 +165,11 @@
     let acc = 0;
     const slices = vals.map((v) => {
       const frac = v.n / total;
-      const s = { key: v.key, n: v.n, cls: teamClass(v.key), name: teamData.teams[v.key] || DASH, len: frac * PIE_C, off: -acc * PIE_C };
+      const s = { key: v.key, n: v.n, cls: teamClass(v.key), name: teamsOf[v.key] || DASH, len: frac * PIE_C, off: -acc * PIE_C };
       acc += frac;
       return s;
     });
-    const aria = vals.map((v) => `${teamData.teams[v.key] || DASH}: ${v.n}`).join(', ');
+    const aria = vals.map((v) => `${teamsOf[v.key] || DASH}: ${v.n}`).join(', ');
     return { slices, aria, title: u.doc || metric };
   }
 
@@ -176,7 +192,8 @@
     return ct === t ? '' : ct > t ? 'ct' : 't';
   }
   function rateRingsOf() {
-    const u = teamData.rate;
+    const u = teamRate;
+    if (!u) return { pending: true, title: '' };
     if (u.state !== 'fresh') return { word: STATE_WORD[u.state] || u.state, title: u.error || '' };
     const vals = PIE_SIDES.map((k) => ({ key: k, r: cellValue(u, k) }));
     if (!vals.every((v) => Number.isFinite(v.r) && v.r >= 0 && v.r <= 1)) return { word: DASH, title: '' };
@@ -187,61 +204,63 @@
       const c = 2 * Math.PI * r;
       return { key: v.key, cls: teamClass(v.key), r, c, len: v.r * c };
     });
-    const aria = PIE_SIDES.map((k) => `${teamData.teams[k] || DASH}: ${cellText(u, k, 'percent')}`).join(', ');
+    const aria = PIE_SIDES.map((k) => `${teamsOf[k] || DASH}: ${cellText(u, k, 'percent')}`).join(', ');
     return { rings, aria, title: u.doc || TEAM_CLUTCH_RATE };
   }
+  const rateRings = $derived(rateRingsOf());
 </script>
 
 
 <div class="comb-sec">
   <h2>{S.combat.clutchesHeading}</h2>
-  {#if teamData}
-    {@const rings = rateRingsOf()}
-    <div class="clutch-pies">
-      {#each TEAM_CLUTCH as c (c.metric)}
-        {@const pie = pieOf(c.metric)}
-        <figure class="clutch-pie" title={pie.title}>
-          <figcaption>{c.label}</figcaption>
-          {#if pie.slices}
-            <svg class="clutch-pie-svg" viewBox="0 0 100 100" role="img" aria-label={`${c.label}: ${pie.aria}`}>
-              <g transform="rotate(-90 50 50)">
-                {#each pie.slices as s (s.key)}
-                  <circle class="pie-slice {s.cls}" cx="50" cy="50" r={PIE_RING} fill="none" stroke-width="50" stroke-dasharray="{s.len} {PIE_C}" stroke-dashoffset={s.off} />
-                {/each}
-              </g>
-            </svg>
-            <ul class="clutch-pie-legend">
-              {#each pie.slices as s (s.key)}
-                <li><span class="pie-swatch {s.cls}" aria-hidden="true"></span>{s.name}: {s.n}</li>
-              {/each}
-            </ul>
-          {:else}
-            <p class="muted">{pie.word}</p>
-          {/if}
-        </figure>
-      {/each}
-      <figure class="clutch-rate" title={rings.title}>
-        <figcaption>{S.combat.thTeamClutchRate}</figcaption>
-        {#if rings.rings}
-          <svg class="clutch-pie-svg" viewBox="0 0 100 100" role="img" aria-label={`${S.combat.thTeamClutchRate}: ${rings.aria}`}>
+  <div class="clutch-pies">
+    {#each TEAM_CLUTCH as c (c.metric)}
+      {@const pie = pieOf(c.metric)}
+      <figure class="clutch-pie" title={pie.title}>
+        <figcaption>{c.label}</figcaption>
+        {#if pie.pending}
+          <p class="muted"><span class="pending-dot" role="img" aria-label={S.profiles.p1PendingLabel}></span></p>
+        {:else if pie.slices}
+          <svg class="clutch-pie-svg" viewBox="0 0 100 100" role="img" aria-label={`${c.label}: ${pie.aria}`}>
             <g transform="rotate(-90 50 50)">
-              {#each rings.rings as g, i (g.key)}
-                <circle class="ring-track {g.cls}" cx="50" cy="50" r={g.r} fill="none" stroke-width={RING_WIDTH} />
-                <circle class="ring-fill {g.cls}" cx="50" cy="50" r={g.r} fill="none" stroke-width={RING_WIDTH} stroke-dasharray="{g.len} {g.c}" data-ring={i === 0 ? 'outer' : 'inner'} />
+              {#each pie.slices as s (s.key)}
+                <circle class="pie-slice {s.cls}" cx="50" cy="50" r={PIE_RING} fill="none" stroke-width="50" stroke-dasharray="{s.len} {PIE_C}" stroke-dashoffset={s.off} />
               {/each}
             </g>
           </svg>
+          <ul class="clutch-pie-legend">
+            {#each pie.slices as s (s.key)}
+              <li><span class="pie-swatch {s.cls}" aria-hidden="true"></span>{s.name}: {s.n}</li>
+            {/each}
+          </ul>
         {:else}
-          <p class="muted">{rings.word}</p>
+          <p class="muted">{pie.word}</p>
         {/if}
-        <ul class="clutch-rate-list">
-          {#each PIE_SIDES as side (side)}
-            <li><span class="pie-swatch {teamClass(side)}" aria-hidden="true"></span>{teamData.teams[side] || DASH}: {cellText(teamData.rate, side, 'percent')}</li>
-          {/each}
-        </ul>
       </figure>
-    </div>
-  {/if}
+    {/each}
+    <figure class="clutch-rate" title={rateRings.title}>
+      <figcaption>{S.combat.thTeamClutchRate}</figcaption>
+      {#if rateRings.pending}
+        <p class="muted"><span class="pending-dot" role="img" aria-label={S.profiles.p1PendingLabel}></span></p>
+      {:else if rateRings.rings}
+        <svg class="clutch-pie-svg" viewBox="0 0 100 100" role="img" aria-label={`${S.combat.thTeamClutchRate}: ${rateRings.aria}`}>
+          <g transform="rotate(-90 50 50)">
+            {#each rateRings.rings as g, i (g.key)}
+              <circle class="ring-track {g.cls}" cx="50" cy="50" r={g.r} fill="none" stroke-width={RING_WIDTH} />
+              <circle class="ring-fill {g.cls}" cx="50" cy="50" r={g.r} fill="none" stroke-width={RING_WIDTH} stroke-dasharray="{g.len} {g.c}" data-ring={i === 0 ? 'outer' : 'inner'} />
+            {/each}
+          </g>
+        </svg>
+      {:else}
+        <p class="muted">{rateRings.word}</p>
+      {/if}
+      <ul class="clutch-rate-list">
+        {#each PIE_SIDES as side (side)}
+          <li><span class="pie-swatch {teamClass(side)}" aria-hidden="true"></span>{teamsOf[side] || DASH}: {teamRate ? cellText(teamRate, side, 'percent') : DASH}</li>
+        {/each}
+      </ul>
+    </figure>
+  </div>
   <!-- Outcome TOGGLES: each flips its own boolean. Local state only, never
          route-query state. -->
   <ClutchToggles
@@ -251,7 +270,9 @@
     wonText={S.combat.wonToggle}
     lostText={S.combat.lostToggle}
   />
-  {#if clutches.length === 0 && error}
+  {#if listPending}
+    <p class="muted"><span class="pending-dot" role="img" aria-label={S.profiles.p1PendingLabel}></span></p>
+  {:else if clutches.length === 0 && error}
     <EmptyNote>{S.combat.clutchesUnavailable}</EmptyNote>
   {:else if clutches.length === 0}
     <EmptyNote>{S.combat.noClutches}</EmptyNote>
@@ -323,6 +344,15 @@
 </div>
 
 <style>
+  /* The pending marker (a read still in flight): the MetricCell dot, in the CT side colour. */
+  .pending-dot {
+    display: inline-block;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--ct);
+    vertical-align: middle;
+  }
   .clutch-pies {
     display: flex;
     flex-wrap: wrap;

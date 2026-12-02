@@ -1,5 +1,5 @@
 <script>
-  import { economySource, whileCurrent, S, fmtMetric, teamClass, readDimUnit, cellValue, dimKey, barRow } from 'spectra/helpers';
+  import { economySource, whileCurrent, progressive, errText, S, fmtMetric, teamClass, dimUnitAsReady, cellValue, dimKey, barRow } from 'spectra/helpers';
   import { StatCard, CardPile } from 'spectra/helpers';
   import { verdictRanks, winnerTeamKey } from 'spectra/helpers';
   // The Economy overview cards (the Economy overview sub-tab, under the curve): one paired card per buy
@@ -22,14 +22,20 @@
   const rows = $derived(src.rows);
   const names = $derived(src.names);
 
+  // The buy-class reads, each a unit as its read settles (progressive): the cards draw at once, and a
+  // card's bars show a pending marker until its metric has arrived.
   let reads = $state({});
 
   $effect(() =>
     whileCurrent((isCurrent) => {
       const matchId = context.matchId;
+      reads = {};
       if (matchId == null || BUY_METRICS.length === 0) return;
-      spectra.loadThen(isCurrent, Promise.all(BUY_METRICS.map((n) => readDimUnit(spectra, n))), (units) => {
-        reads = Object.fromEntries(BUY_METRICS.map((n, i) => [n, units[i]]));
+      const set = progressive({ isCurrent, errText });
+      set.each(BUY_METRICS, (n) => n, (n) => dimUnitAsReady(spectra, n), {
+        apply: (u, slot) => {
+          reads = { ...reads, [slot.name]: u };
+        },
       });
     }),
   );
@@ -45,7 +51,8 @@
   // A buy-class card's bars: one row per team, the team's stored win rate in the class scaled to the full
   // bar. A missing rate shows a dash and an empty bar.
   function buyBars(dim) {
-    return ['ct', 't'].map((team) => ({ team, ...barRow(teamVal('team_buy_class_win_rate', team, dim)) }));
+    const pending = reads.team_buy_class_win_rate === undefined;
+    return ['ct', 't'].map((team) => ({ team, pending, ...barRow(teamVal('team_buy_class_win_rate', team, dim)) }));
   }
 
   // Each team's rounds as favourite and as underdog, and its wins in each role (CR3-030). A team is the
@@ -76,6 +83,7 @@
   // team with no round in the role shows a dash and an empty bar.
   function rateBars(role) {
     return ['ct', 't'].map((team) => {
+      if (src.pending) return { team, pending: true, ...barRow(null), title: '' };
       const c = teamRoles[team];
       const n = role === 'fav' ? c.fav : c.und;
       const won = role === 'fav' ? c.favWon : c.undWon;
@@ -113,7 +121,7 @@
             <span class="pair-row" title={t.title || undefined}>
               <span class="pair-kind">{S.economy.cardBuyWinKind}</span>
               <span class="pair-track"><span class="pair-fill {teamClass(t.team)}" style:width={t.width}></span></span>
-              <span class="pair-num">{t.text}</span>
+              <span class="pair-num">{#if t.pending}<span class="pending-dot" role="img" aria-label={S.profiles.p1PendingLabel}></span>{:else}{t.text}{/if}</span>
             </span>
           </span>
         {/each}
@@ -162,5 +170,14 @@
   .pair-num {
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
+  }
+  /* The pending marker (a read still in flight): the MetricCell dot, in the CT side colour. */
+  .pending-dot {
+    display: inline-block;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--ct);
+    vertical-align: middle;
   }
 </style>

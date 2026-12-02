@@ -530,6 +530,45 @@ computeStates = [];
 root = await mountPanel({ source: panels.ECONOMY_SOURCE, context: { matchId: 8, steamId: null, round: null }, props: ECON_BACK });
 check('a match with no economy rows shows no rounds and no curve', root.querySelectorAll('table:not(.buy-matrix) tbody tr').length === 0 && root.querySelectorAll('.econ-strip-cell').length === 0);
 
+// --- H. first paint: the economy draws at once, each piece fills in as its read settles ---------
+console.log('H. first paint (match 9)');
+// A settled mount is the reference the held mount must end on.
+root = await mountPanel({ source: panels.ECONOMY_SOURCE, context: CTX, props: ECON_BACK });
+const settledCards = text(root.querySelector('.econ-summary'));
+const settledRounds = tableRows(root).length;
+// Every read the economy makes is held on a deferred until the check releases it: the component query
+// (the economy SQL) and the stored values (the buy-class metrics and the per-round deaths).
+const held = [];
+const hold = (fn) => (...args) =>
+  new Promise((resolve, reject) => held.push(() => Promise.resolve(fn(...args)).then(resolve, reject)));
+const heldReads = {
+  ...reads,
+  componentQuery: hold(reads.componentQuery),
+  getMetricValuesForMatch: hold(reads.getMetricValuesForMatch),
+  getMetricValuesForRound: hold(reads.getMetricValuesForRound),
+};
+unmountAll();
+navCalls.length = 0;
+target = document.createElement('div');
+document.body.appendChild(target);
+instance = mount(Harness, { target, props: { source: panels.ECONOMY_SOURCE, context: CTX, props: ECON_BACK, reads: heldReads, nav: (h) => navCalls.push(h), builtinDir: ECON_DIR } });
+// The panel compiles before it mounts (the reads it starts stay held): wait for the compile, not the reads.
+await sleep();
+flushSync();
+check('first paint: the six economy cards draw before any read has settled', target.querySelectorAll('.stat-cell').length === 6, String(target.querySelectorAll('.stat-cell').length));
+check('first paint: no load-busy class on the frame while its reads are in flight', document.querySelectorAll('.load-busy').length === 0);
+check('first paint: a pending marker stands where each value will be', target.querySelectorAll('.pending-dot').length > 0, String(target.querySelectorAll('.pending-dot').length));
+check('first paint: the rounds table has no rows yet (its frame is there, its rows are not)', tableRows(target).length === 0);
+check('first paint: the cards hold their reserved space (the six cards are drawn, no empty pile)', target.querySelector('.econ-summary') !== null);
+// Release the held reads as they come (a read can start another, the per-round deaths follow the rows).
+for (let i = 0; i < 30 && held.length; i++) {
+  for (const run of held.splice(0)) run();
+  await settle(4);
+}
+check('each read that settles replaces its marker: no pending marker once all have', target.querySelectorAll('.pending-dot').length === 0, String(target.querySelectorAll('.pending-dot').length));
+check('the held reads fill the same cards as a settled mount', text(target.querySelector('.econ-summary')) === settledCards, text(target.querySelector('.econ-summary')));
+check('the held reads fill the same rounds as a settled mount', tableRows(target).length === settledRounds, String(tableRows(target).length));
+
 unmountAll();
 console.log(failures === 0 && escaped.length === 0 ? 'ALL PASS' : `FAILURES: ${failures}, escaped: ${escaped.length}`);
 process.exit(failures === 0 && escaped.length === 0 ? 0 : 1);
