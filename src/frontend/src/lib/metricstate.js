@@ -24,8 +24,9 @@
 //               are deliberately indistinguishable)
 //
 // UI rule (owner ruling): only `failed` draws a chip. A row present shows
-// its value in any state; `processing` and `behind` without a row show the
-// plain dash. The read path (metricStateWord) keeps all five words.
+// its value in any state; `processing` without a row shows the BLUE pending
+// dot (a compute is running); `behind` without a row shows the yellow no-data
+// dash. The read path (metricStateWord) keeps all five words.
 //
 // `unitHasRows` is the SIBLING coverage the design derives from the
 // one read: for the match grain, rows the read returned for this match;
@@ -75,16 +76,19 @@ function valueOfRow(row) {
 //                                        §3.3, so the surface can
 //                                        resolve it to a name)
 //   {kind: 'nodata'}            the '—' (no fabricated 0)
+//   {kind: 'pending'}           processing with no stored row: the blue dot
+//                               (a compute is running; never the yellow dot)
 //   {kind: 'chip', state}       failed only
 // A value is shown whenever a row is present, whatever the state. Without a
-// row, processing and behind show the plain dash, never a chip (owner
-// ruling: most metrics are partly recomputed most of the time, so those chips
-// were noise). An unknown/absent state renders the neutral dash — never a
-// guessed chip and never a number.
+// row, processing shows the blue pending dot and behind the plain dash, never
+// a chip (owner ruling: most metrics are partly recomputed most of the time,
+// so those chips were noise). An unknown/absent state renders the neutral
+// dash — never a guessed chip and never a number.
 export function metricPresentation(state, row, unitHasRows) {
   const p = chipPrecedence(state, row, unitHasRows);
   if (p.kind !== 'chip' || p.state === 'failed') return p;
-  return row ? valueOfRow(row) : { kind: 'nodata' };
+  if (row) return valueOfRow(row);
+  return p.state === 'processing' ? { kind: 'pending' } : { kind: 'nodata' };
 }
 
 // metricStateWord is the five-state word the component read API serves

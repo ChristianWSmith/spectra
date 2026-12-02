@@ -53,6 +53,7 @@ function liveState(def, read, progress) {
 export function cell(def, read, progress, value) {
   const pres = metricPresentation(liveState(def, read, progress), value != null ? { value } : null, false);
   if (pres.kind === 'value') return { kind: 'value', value, title: def ? def.title || def.name : '' };
+  if (pres.kind === 'pending') return pendingCell();
   if (pres.kind === 'nodata') return { kind: 'nodata', title: NO_DATA_TITLE };
   return { kind: 'chip', state: pres.state, title: metricStateTitle(pres.state, read ? read.error : '') };
 }

@@ -794,8 +794,9 @@ root = await mountPanel({ source: panels.SCOREBOARD_SOURCE, context: MATCH, prop
 rows = tableRows(root);
 const kIdx = headers(root).indexOf('K');
 const adrIdx = headers(root).indexOf('ADR');
-check('a metric being calculated draws no state word: the no-data dot in every row (owner ruling, lazy metrics)',
-  rows.every((r) => r[kIdx] === 'no-data dot'), JSON.stringify(rows.map((r) => r[kIdx])));
+const kCells = [...root.querySelectorAll(`tbody tr td:nth-child(${kIdx + 1})`)];
+check('a metric being calculated draws no state word: the blue pending dot in every row (owner ruling: yellow is only nothing-to-compute)',
+  kCells.length === rows.length && kCells.every((td) => !!td.querySelector(PENDING_DOT)), JSON.stringify(rows.map((r) => r[kIdx])));
 const failedCells = [...root.querySelectorAll(`tbody tr td:nth-child(${adrIdx + 1})`)];
 check('a failed metric header names the failure in its tooltip',
   root.querySelectorAll('thead th')[adrIdx].title === 'Formula of match_adr — couldn’t calculate: adr engine error',
