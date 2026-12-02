@@ -22,6 +22,7 @@
   // Tier 1 of the loading ladder (PRODUCT.md "### Defaults"): the
   // replay's data bundle, warmed in the BACKGROUND from this screen.
   import { preloadReplay } from '../replay/preload.js';
+  import PendingDot from '../components/PendingDot.svelte';
 
   // routeTab: the deep-linked tab from App's route (#/match/:id/<slug> —
   // every tab is deep-linkable, see MATCH_TABS in lib/router.js); '' for
@@ -392,7 +393,7 @@
           </button>
         </div>
         {#if warnings == null}
-          <p class="muted" role="status"><span class="pending-dot" role="img" aria-label={S.profiles.p1PendingLabel}></span></p>
+          <p class="muted" role="status"><PendingDot box /></p>
         {:else if warnings.messages.length === 0}
           <p class="muted" role="status">{S.match.warningsNone}</p>
         {:else}

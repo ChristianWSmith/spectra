@@ -1,4 +1,5 @@
 <script>
+  import { PendingDot } from 'spectra/helpers';
   import { teamNameOf } from 'spectra/helpers';
   import { ProfileLink } from 'spectra/helpers';
   import { teamBlocks } from 'spectra/helpers';
@@ -169,7 +170,7 @@
       {/each}
       {#if !data.players}
         <tbody>
-          <tr><td colspan={1 + RATES.length + SIDES.length * 2}><span class="pending-dot" role="img" aria-label={S.profiles.p1PendingLabel}></span></td></tr>
+          <tr><td colspan={1 + RATES.length + SIDES.length * 2}><PendingDot box /></td></tr>
         </tbody>
       {/if}
     </table>
@@ -226,7 +227,7 @@
       {/each}
       {#if !data.players}
         <tbody>
-          <tr><td colspan={3}><span class="pending-dot" role="img" aria-label={S.profiles.p1PendingLabel}></span></td></tr>
+          <tr><td colspan={3}><PendingDot box /></td></tr>
         </tbody>
       {/if}
       <tfoot>
@@ -245,14 +246,6 @@
 
 <style>
   /* The pending marker (a read still in flight): the MetricCell dot, in the CT side colour. */
-  .pending-dot {
-    display: inline-block;
-    width: 6px;
-    height: 6px;
-    border-radius: 50%;
-    background: var(--ct);
-    vertical-align: middle;
-  }
   .duel-matrix tfoot th,
   .duel-matrix tfoot td {
     border-top: 1px solid var(--border, currentColor);

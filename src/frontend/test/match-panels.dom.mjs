@@ -935,8 +935,8 @@ root = await mountPanel({ source: panels.OVERVIEW_SOURCE, context: MATCH, props:
 // the frame around them does not.
 // (Progressive: the cards draw at once with their pending markers, and no card is held behind a spinner.)
 check('while the read is in flight, the five cards draw with pending markers and none is busy',
-  root.querySelectorAll('.match-summary-card').length === 5 && root.querySelectorAll('.match-summary-card-pending > .pending-dot').length === 5 &&
-  !root.querySelector('.load-busy'), String(root.querySelectorAll('.match-summary-card-pending > .pending-dot').length));
+  root.querySelectorAll('.match-summary-card').length === 5 && root.querySelectorAll('.match-summary-card-pending .pending-dot').length === 5 &&
+  !root.querySelector('.load-busy'), String(root.querySelectorAll('.match-summary-card-pending .pending-dot').length));
 held.forEach((r) => r({ columns: [], rows: [] }));
 await settle();
 check('once the read settles, the root is no longer busy',
@@ -1631,7 +1631,7 @@ console.log('P2. match overview: the cards draw at once (pending), the ranking a
     },
   };
   const po = await mountPanel({ source: panels.OVERVIEW_SOURCE, context: MATCH, props: BACK, reads: heldReads });
-  const placeholders = () => po.querySelectorAll('.match-summary-card.match-summary-card-pending > .pending-dot').length;
+  const placeholders = () => po.querySelectorAll('.match-summary-card.match-summary-card-pending .pending-dot').length;
   check('P2 the cards draw at once: five places, each with its pending marker, before any read has settled',
     po.querySelectorAll('.match-summary-card').length === 5 && placeholders() === 5, String(po.querySelectorAll('.match-summary-card').length));
   check('P2 nothing is held: no load-busy while the reads are in flight', po.querySelectorAll('.load-busy').length === 0,

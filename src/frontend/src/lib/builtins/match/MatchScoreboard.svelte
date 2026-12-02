@@ -1,4 +1,5 @@
 <script>
+  import { PendingDot } from 'spectra/helpers';
   import { teamNameOf } from 'spectra/helpers';
   import { ProfileLink } from 'spectra/helpers';
   import { bestMarks, isBestMark } from 'spectra/helpers';
@@ -238,8 +239,8 @@
         <tbody class="team-block">
           <tr class="team-head">
             <th class={teamClass(b.side)} scope="colgroup" colspan={COLUMNS.length + 1}>
-              <span class="team-name">{#if teamName(b.side) === undefined}<span class="pending-dot" role="img" aria-label={S.profiles.p1PendingLabel}></span>{:else}{teamName(b.side)}{/if}</span>
-              <span class="team-score">{#if teamScore(b.side) === undefined}<span class="pending-dot" role="img" aria-label={S.profiles.p1PendingLabel}></span>{:else}{teamScore(b.side)}{/if}</span>
+              <span class="team-name">{#if teamName(b.side) === undefined}<PendingDot />{:else}{teamName(b.side)}{/if}</span>
+              <span class="team-score">{#if teamScore(b.side) === undefined}<PendingDot />{:else}{teamScore(b.side)}{/if}</span>
             </th>
           </tr>
           {#each b.rows as p (p.steam)}

@@ -1,4 +1,5 @@
 <script>
+  import { PendingDot } from 'spectra/helpers';
   import { teamNameOf } from 'spectra/helpers';
   import { ProfileLink } from 'spectra/helpers';
   import { bestMarks, isBestMark } from 'spectra/helpers';
@@ -263,7 +264,7 @@
   <div class="table-scroll">
     {#if sub === 'weapons'}
       {#if !weaponsReady}
-        <p class="muted"><span class="pending-dot" role="img" aria-label={S.profiles.p1PendingLabel}></span></p>
+        <p class="muted"><PendingDot box /></p>
       {:else if data.weaponPlayers.length === 0}
         <p class="muted">{S.match.aimNoWeapons}</p>
       {:else}
@@ -280,7 +281,7 @@
           {#each teamBlocks(data.weaponPlayers) as b (b.side)}
             <tbody class="weapon-team-block">
               <tr class="team-head">
-                <th class={teamClass(b.side)} colspan={1 + WEAPON_COLUMNS.length} scope="colgroup">{#if headOf(b.side) === undefined}<span class="pending-dot" role="img" aria-label={S.profiles.p1PendingLabel}></span>{:else}{headOf(b.side)}{/if}</th>
+                <th class={teamClass(b.side)} colspan={1 + WEAPON_COLUMNS.length} scope="colgroup">{#if headOf(b.side) === undefined}<PendingDot />{:else}{headOf(b.side)}{/if}</th>
               </tr>
               {#each b.rows as p (p.steam)}
                 {@const cls = teamClass(p.side)}
@@ -354,7 +355,7 @@
         {#each teamBlocks(data.players) as b (b.side)}
           <tbody class="team-block">
             <tr class="team-head">
-              <th class={teamClass(b.side)} colspan={COLUMNS.length + 1} scope="colgroup">{#if headOf(b.side) === undefined}<span class="pending-dot" role="img" aria-label={S.profiles.p1PendingLabel}></span>{:else}{headOf(b.side)}{/if}</th>
+              <th class={teamClass(b.side)} colspan={COLUMNS.length + 1} scope="colgroup">{#if headOf(b.side) === undefined}<PendingDot />{:else}{headOf(b.side)}{/if}</th>
             </tr>
             {#each b.rows as p (p.steam)}
               {@const cls = teamClass(p.side)}

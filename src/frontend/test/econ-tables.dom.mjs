@@ -1443,7 +1443,7 @@ check(
 check(
   'Match’s body is a LoadBox; the warnings panel draws its pending marker in place; no inline spinner is left',
   (matchSrc.match(/<StatusChip block detail="Loading…" \/>/g) || []).length === 0 &&
-    /warnings == null\}[\s\S]{0,200}pending-dot/.test(matchSrc) &&
+    /warnings == null\}[\s\S]{0,200}<PendingDot/.test(matchSrc) &&
     /<LoadBox [^>]*name="view:match"/.test(matchSrc) &&
     !/role="status">Loading…<\/p>/.test(matchSrc),
   String((matchSrc.match(/<StatusChip block detail="Loading…" \/>/g) || []).length),
