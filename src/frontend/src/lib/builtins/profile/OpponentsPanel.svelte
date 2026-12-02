@@ -2,6 +2,9 @@
   import { LoadMore, createPager, ProfileBasis } from 'spectra/helpers';
   import { pendingCell } from 'spectra/helpers';
   import { S, DASH, fmt1, cellFormat, listedPlayers, progressive, whileCurrent, splitTable, MetricCell, dimsOf, EmptyTableRow, MetricTd, sortRows, sortHeaders, SortTh } from 'spectra/helpers';
+
+  // settled is the promise of a stateful read's settled value: a failed slot rejects with its cause, as the raw read did.
+  const settled = (slot) => slot.done.then((s) => (s.state === 'failed' ? Promise.reject(s.cause ?? new Error(s.error)) : s.value));
   // Opponents (builtin profile panel, the Playstyle tab, analogous to the Teammates panel): the
   // players faced, with the matchup K/D and the round win rate with and without each opponent.
   // Every number is a stored metric read for the context's player (the opponent-scope metrics
@@ -36,7 +39,7 @@
   let namesDone = $state(false);
   $effect(() =>
     whileCurrent((isCurrent) => {
-      progressive({ isCurrent }).add('players', () => spectra.listPlayers(''), {
+      progressive({ isCurrent }).add('players', () => settled(spectra.stateful.listPlayers('')), {
         apply: (rows) => {
           names = new Map(listedPlayers(rows || []).map((r) => [r.steamId, r.name || '']));
           namesDone = true;

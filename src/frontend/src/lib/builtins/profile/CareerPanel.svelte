@@ -1,5 +1,8 @@
 <script>
   import { whileCurrent, liveMetrics, fmtMetric, fmtInt, DASH, S, StatCard, MetricCell, RateRing, CardPile, progressive, readCell, percentCell, awaitedCell, sigmaOf } from 'spectra/helpers';
+
+  // settled is the promise of a stateful read's settled value: a failed slot rejects with its cause, as the raw read did.
+  const settled = (slot) => slot.done.then((s) => (s.state === 'failed' ? Promise.reject(s.cause ?? new Error(s.error)) : s.value));
   // Summary cells (builtin profile panel, DESIGN 5.5): the headline rates,
   // each a stored career metric for the context's player, all time (the Profile's
   // scope does not reach this panel). A cell shows its value (with its sigma, when
@@ -56,7 +59,7 @@
         reads = new Map();
       }
       if (!sid) return;
-      progressive({ isCurrent }).add('catalog', () => spectra.listMetrics(), {
+      progressive({ isCurrent }).add('catalog', () => settled(spectra.stateful.listMetrics()), {
         apply: (rows) => {
           defs = rows || [];
           const have = new Set(defs.map((d) => d.name));

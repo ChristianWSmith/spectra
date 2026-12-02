@@ -19,6 +19,9 @@
 
 import { cell, dimValue, emptyChip, pendingCell } from './shared.js';
 
+// settled is the promise of a stateful read's settled value: a failed slot rejects with its cause, as the raw read did.
+const settled = (slot) => slot.done.then((s) => (s.state === 'failed' ? Promise.reject(s.cause ?? new Error(s.error)) : s.value));
+
 // readSeed reads one seed through readMetricsAsReady, which is not a tracked read: a tracked spectra.metric
 // holds the whole panel behind its busy frame until the seed arrives. The read settles as a MetricRead
 // (a failure is its failed read), so the promise always resolves with it.
@@ -47,7 +50,7 @@ export function splitTable(getInputs) {
         reads = new Map(reads).set(name, read);
       };
       const table = progressive({ isCurrent, errText });
-            const catalog = table.add('catalog', () => spectra.listMetrics(), {
+            const catalog = table.add('catalog', () => settled(spectra.stateful.listMetrics()), {
         apply: (rows) => {
           defs = new Map((rows || []).filter((d) => d && seeds.includes(d.name)).map((d) => [d.name, d]));
         },

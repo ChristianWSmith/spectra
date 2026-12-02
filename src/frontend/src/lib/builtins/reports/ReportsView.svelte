@@ -8,6 +8,9 @@
   import { TokenSelect } from 'spectra/helpers';
   import { StatusChip } from 'spectra/helpers';
 
+  // settled is the promise of a stateful read's settled value: a failed slot rejects with its cause, as the raw read did.
+  const settled = (slot) => slot.done.then((s) => (s.state === 'failed' ? Promise.reject(s.cause ?? new Error(s.error)) : s.value));
+
   // The Reports builtin: the match
   // report's surface, composed from its panels. It owns the report's loads
   // and selection, and mounts two panels that share that model: the template
@@ -113,7 +116,7 @@
   async function loadMetricsList() {
     m.metricsError = '';
     await Promise.resolve()
-      .then(() => spectra.listMetrics())
+      .then(() => settled(spectra.stateful.listMetrics()))
       .then((rows) => {
         m.metrics = rows || [];
       })
@@ -163,7 +166,7 @@
     loadTemplates();
     loadMetricsList();
     if (profile) return;
-    spectra.listPlayers('')
+    settled(spectra.stateful.listPlayers(''))
       .then((rows) => {
         m.players = listedPlayers(rows) || [];
         if (m.players.length && !m.players.some((p) => p.steamId === m.steamId)) {
@@ -186,7 +189,7 @@
     whileCurrent((isCurrent) => {
       const id = matchId;
       if (!id) return;
-      spectra.getRounds(id)
+      settled(spectra.stateful.getRounds(id))
         .then((rs) => {
           if (!isCurrent()) return;
           m.rounds = rs || [];
@@ -233,7 +236,7 @@
       spectra
         .track(
           Promise.all([
-            spectra.getScoreboard(id, '', false),
+            settled(spectra.stateful.getScoreboard(id, '', false)),
             matchDefs.length
               ? spectra.getMetricValuesForMatch(
                   id,
@@ -335,8 +338,8 @@
       .track(
         Promise.all([
           sel.length ? spectra.getMetricValuesForMatch(mid, sel) : Promise.resolve([]),
-          spectra.getPlayerRefs(mid),
-          rawSel.length ? spectra.getScoreboard(mid, '', false) : Promise.resolve(null),
+          settled(spectra.stateful.getPlayerRefs(mid)),
+          rawSel.length ? settled(spectra.stateful.getScoreboard(mid, '', false)) : Promise.resolve(null),
         ]),
       )
       .then(([values, refs, board]) => {
