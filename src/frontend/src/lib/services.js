@@ -232,7 +232,7 @@ export function countMatches(query, filter) {
 // facet (store.ListMapNames). Read-cached like listMatches: a fresh
 // import flushes the cache through the spectra:* listeners above.
 export function listMapNames() {
-  return cachedRead('ListMapNames', [], () => LibraryService.ListMapNames());
+  return recordIn('library', 'ListMapNames', [], {}, () => LibraryService.ListMapNames());
 }
 
 // deleteMatch removes a match's extracted data; deleteDemo also removes
@@ -659,8 +659,10 @@ Events.On('spectra:analysis-done', () => invalidate());
 // Combat/Utility/Economy tabs, Match/CompareRounds collapse onto one
 // getRoundClasses entry and RoundDetail joins the getEconomy entry;
 // flush comes free from the listeners above).
-// getPlayerRounds/getHeatmap stay uncached: per-player/per-filter reads
-// with no repeated mount site.
+// getPlayerRounds stays uncached: a per-player read with no repeated mount site.
+// The heatmap reads (getHeatmap, getHeatmapKD, getCareerHeatmap) are uncached too,
+// by owner ruling A: each goes through the drainer's record kind, which dedupes
+// one pass only, so a later pass calls the backend again.
 export function getEconomy(matchId) {
   return cachedRead('GetEconomy', [matchId], () => AnalyticsService.GetEconomy(matchId));
 }
@@ -678,13 +680,27 @@ export function getKillTags(matchId, kind) {
 export function getUtility(matchId) {
   return cachedRead('GetUtility', [matchId], () => AnalyticsService.GetUtility(matchId));
 }
-export function getHeatmap(matchId, kind, filter) { return AnalyticsService.GetHeatmap(matchId, kind, filter || {}); }
-export function getHeatmapKD(matchId, filter) { return AnalyticsService.GetHeatmapKD(matchId, filter); }
+export function getHeatmap(matchId, kind, filter) {
+  return metricValues.readRecordIn(`match:${matchId}`, 'GetHeatmap', { kind, filter: filter || {} }, () =>
+    AnalyticsService.GetHeatmap(matchId, kind, filter || {}),
+  );
+}
+export function getHeatmapKD(matchId, filter) {
+  return metricValues.readRecordIn(`match:${matchId}`, 'GetHeatmapKD', { filter }, () =>
+    AnalyticsService.GetHeatmapKD(matchId, filter),
+  );
+}
 // getCareerHeatmap is the Profile's Positioning raster: one player's events over the
 // career on ONE map (ProfileService.GetCareerHeatmap). Wrapped in runWork('heatmap') as
 // the match generate is (the heatmap source is busy while it runs). map must be a map name.
+// Uncached, drainer-routed (player unit), like getHeatmap.
 export function getCareerHeatmap(steamId, window, map, side, kind, filter) {
-  return runWork('heatmap', ProfileService.GetCareerHeatmap(steamId, window, map, side, kind, filter || {}));
+  return runWork(
+    'heatmap',
+    metricValues.readRecordIn(`player:${steamId}`, 'GetCareerHeatmap', { window, map, side, kind, filter: filter || {} }, () =>
+      ProfileService.GetCareerHeatmap(steamId, window, map, side, kind, filter || {}),
+    ),
+  );
 }
 export function listSavedFilters() { return AnalyticsService.ListSavedFilters(); }
 export function saveFilter(name, scope, filterJson) { return AnalyticsService.SaveFilter(name, scope, filterJson); }
@@ -734,11 +750,11 @@ export function voiceWavURL(matchId, steamId) {
 // career list — per-query entries (CommandPalette's typed queries), same
 // bounded-FIFO handling as the library-search entries above.
 export function getProfile(steamId) {
-  return cachedRead('GetProfile', [steamId], () => ProfileService.GetProfile(steamId));
+  return recordIn(`player:${steamId}`, 'GetProfile', [steamId], {}, () => ProfileService.GetProfile(steamId));
 }
 export function listPlayers(query) {
   const q = query || '';
-  return cachedRead('ListPlayers', [q], () => ProfileService.ListPlayers(q));
+  return recordIn('library', 'ListPlayers', [q], { query: q }, () => ProfileService.ListPlayers(q));
 }
 // getProfileScope is the Profile's window and baseline read (DESIGN 3.1, 3.2):
 // the P1 summary for the scope, computed live in Go. A failed read rejects; the
@@ -755,14 +771,14 @@ export function getProfileScope(steamId, scope) {
 export function getCareerTrend(steamId, metric, scope = null) {
   const sc = scope ?? { window: 'all', map: 'all', side: 'all' };
   const args = [steamId, metric, sc.window, sc.map, sc.side];
-  return cachedRead('GetCareerTrend', args, () =>
+  return recordIn(`player:${steamId}`, 'GetCareerTrend', args, { metric, window: sc.window, map: sc.map, side: sc.side }, () =>
     ProfileService.GetCareerTrend(...args),
   );
 }
 // getProfileClutches is the Profile clutch situation list (DESIGN 5.9): one row per
 // clutch across the player's extracted matches, in match order, computed in Go.
 export function getProfileClutches(steamId) {
-  return cachedRead('GetProfileClutches', [steamId], () =>
+  return recordIn(`player:${steamId}`, 'GetProfileClutches', [steamId], {}, () =>
     ProfileService.GetProfileClutches(steamId),
   );
 }
@@ -803,7 +819,7 @@ export function warmProfile(steamId, nowMs) {
 // columns, Reports, CommandPalette) — refetched on every mount/tab
 // switch before this; one read-cached entry now, like listMapNames.
 export function listMetrics() {
-  return cachedRead('ListMetrics', [], () => MetricsService.ListMetrics());
+  return recordIn('library', 'ListMetrics', [], {}, () => MetricsService.ListMetrics());
 }
 // listMetricsPage is the Builder list's keyset window ("Load more"): the
 // same canonical order as listMetrics, ONE window of `limit` rows
@@ -916,7 +932,8 @@ export function validateExpr(expr) {
 // newest read's scope wins across all of them. Per-subject kinds (match, round,
 // series) make one call per subject; batched kinds (player, state) make one call
 // per pass for every subject or unit in it; the record kind (recordRead) makes
-// one call per scope for a whole-record match read.
+// one call per scope for a whole-record read (recordRead for a match, recordIn for a
+// player or the library).
 const metricValues = createMetricValueDrainer({
   match: (matchID, ids) => MetricsService.GetMetricValuesForMatchBatch(matchID, ids),
   round: async ({ matchID, round }, ids) => {
@@ -956,7 +973,13 @@ function drainerRead(method, args, owner, read) {
 // cachedRead stays the outer layer, and the drainer's one call is fetch, the
 // bare service call. nonIDArgs are the args beyond the match id.
 function recordRead(method, args, matchID, nonIDArgs, fetch) {
-  return drainerRead(method, args, LIVE_OWNER, () => metricValues.readRecord(matchID, method, nonIDArgs, fetch));
+  return recordIn(`match:${matchID}`, method, args, nonIDArgs, fetch);
+}
+// recordIn is recordRead for any record unit: "match:<id>", "player:<steamID>" or
+// "library". args is the cache key (cachedRead's outer layer); nonIDArgs is the
+// drainer scope's argument part.
+function recordIn(unit, method, args, nonIDArgs, fetch) {
+  return drainerRead(method, args, LIVE_OWNER, () => metricValues.readRecordIn(unit, method, nonIDArgs, fetch));
 }
 // owner (componentruntime/owner.js) is the read's owner lifetime; it defaults
 // to a live owner, so callers without a frame are unchanged.
@@ -1054,7 +1077,7 @@ export function careerAdrRows() {
 // read carries steam ids only; names stay a roster concern). Read-
 // cached like the other single-match reads.
 export function getPlayerRefs(matchID) {
-  return cachedRead('GetPlayerRefs', [matchID], () => MatchService.GetPlayerRefs(matchID));
+  return recordRead('GetPlayerRefs', [matchID], matchID, {}, () => MatchService.GetPlayerRefs(matchID));
 }
 
 // getMetricComputeState is DELIBERATELY NOT cached (design §5): the
@@ -1290,7 +1313,10 @@ export function removePlugin(id) {
     return r;
   });
 }
-export function listReportTemplates() { return PlatformService.ListReportTemplates(); }
+// Uncached (see the saveReportTemplate note below): a drainer read of the library unit.
+export function listReportTemplates() {
+  return metricValues.readRecordIn('library', 'ListReportTemplates', {}, () => PlatformService.ListReportTemplates());
+}
 export function renderReport(templateId, matchId, steamId, round) {
   return PlatformService.RenderReport(templateId, matchId || 0, steamId || '', round || 0);
 }

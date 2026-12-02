@@ -981,3 +981,50 @@ test('stop() rejects every queued and in-flight sql read', async () => {
   await tick();
   assert.equal(late.calls.length, 0, 'no call after stop()');
 });
+
+test('profile and library record scopes do not share with a match scope of the same read', async () => {
+  const drainer = createDrainer(() => Promise.reject(new Error('unexpected match read')));
+  const calls = [];
+  const fetchAs = (tag) => () => {
+    calls.push(tag);
+    return Promise.resolve(tag);
+  };
+  const values = await Promise.all([
+    drainer.readRecordIn('player:76561', 'GetProfile', {}, fetchAs('profile')),
+    drainer.readRecordIn('match:7', 'GetProfile', {}, fetchAs('match')),
+    drainer.readRecordIn('library', 'ListMapNames', {}, fetchAs('library')),
+    drainer.readRecordIn('library', 'ListMetrics', {}, fetchAs('metrics')),
+  ]);
+  assert.deepEqual(values, ['profile', 'match', 'library', 'metrics']);
+  assert.deepEqual(calls.slice().sort(), ['library', 'match', 'metrics', 'profile'], 'one call per scope');
+  drainer.stop();
+});
+
+test('two heatmap reads for the same match and args share one call in one pass', async () => {
+  const drainer = createDrainer(() => Promise.reject(new Error('unexpected match read')));
+  const d = deferredRecord();
+  const args = { kind: 'kill', filter: { side: 'ct' } };
+  const p1 = drainer.readRecordIn('match:7', 'GetHeatmap', args, d.fetch);
+  const p2 = drainer.readRecordIn('match:7', 'GetHeatmap', { kind: 'kill', filter: { side: 'ct' } }, deferredRecord().fetch);
+  await tick();
+  assert.equal(d.calls.length, 1, 'one backend call for the pass');
+  d.calls[0].resolve('raster');
+  assert.equal(await p1, 'raster');
+  assert.equal(await p2, 'raster', 'the second caller gets the shared result');
+  drainer.stop();
+});
+
+test('a heatmap read is not cached across passes: a second pass calls the backend again', async () => {
+  const drainer = createDrainer(() => Promise.reject(new Error('unexpected match read')));
+  let n = 0;
+  const fetch = () => {
+    n++;
+    return Promise.resolve(`pass ${n}`);
+  };
+  const first = await drainer.readRecordIn('match:7', 'GetHeatmapKD', { filter: {} }, fetch);
+  const second = await drainer.readRecordIn('match:7', 'GetHeatmapKD', { filter: {} }, fetch);
+  assert.equal(first, 'pass 1');
+  assert.equal(second, 'pass 2', 'the drainer keeps no result between passes');
+  assert.equal(n, 2);
+  drainer.stop();
+});
