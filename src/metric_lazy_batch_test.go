@@ -55,12 +55,26 @@ func TestBatchOfThreeImportsReadsComputeCurrent(t *testing.T) {
 			t.Fatalf("read of match %d: %v", id, err)
 		}
 	}
-	behind, fresh := coverageOf(t, f.st, m.ID)
+	behind, _ := coverageOf(t, f.st, m.ID)
 	if behind {
 		t.Fatal("the metric is still behind after every match was read")
 	}
-	if want := len(readyMatchIDs(t, f.st)); fresh != want {
-		t.Fatalf("fresh rows = %d, want one per ready match (%d)", fresh, want)
+	// Coverage reports fresh presence (FreshRows is 1 or 0), not a row count,
+	// so each match's unit is checked on its own: a fresh read returns one row
+	// per match whose value is that match's event count.
+	for _, id := range readyMatchIDs(t, f.st) {
+		vals, err := f.st.GetMetricValuesForMatch(id, []int64{m.ID})
+		if err != nil {
+			t.Fatalf("fresh read of match %d: %v", id, err)
+		}
+		res, err := f.st.RunReadOnly(`SELECT COUNT(*) FROM events WHERE match_id = ?`, []any{id}, 1, 0)
+		if err != nil {
+			t.Fatalf("event count of match %d: %v", id, err)
+		}
+		want := float64(res.Rows[0][0].(int64))
+		if len(vals) != 1 || vals[0].Value == nil || *vals[0].Value != want {
+			t.Fatalf("match %d: fresh values = %+v, want one row valued %v", id, vals, want)
+		}
 	}
 	if s := stateOf(t, f.svc, m.ID); s.State != MetricStateFresh {
 		t.Fatalf("state = %q, want %q", s.State, MetricStateFresh)
