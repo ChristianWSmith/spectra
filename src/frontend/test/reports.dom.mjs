@@ -1012,5 +1012,58 @@ console.log('K. match-subject + identity appendix entries: offered, subject-awar
   ];
 }
 
+// --- First paint (owner ruling: nothing holds first paint) -----------------------
+// With the template list and the metric catalog held on deferreds, the frame and
+// the template grid draw at once (skeleton tiles, no empty claim, no body hold);
+// the grid fills in when its read lands, without waiting on the catalog.
+console.log('First paint: the template grid draws at once and fills in, independent of the catalog');
+{
+  if (inst) {
+    await unmount(inst);
+    inst = null;
+    root.remove();
+  }
+  services.invalidate();
+  const prevTplRead = bindings.handlers.ListReportTemplates;
+  const prevMetricRead = bindings.handlers.ListMetrics;
+  let releaseTplRead;
+  let releaseMetricRead;
+  const tplHeld = new Promise((res) => (releaseTplRead = res));
+  const metricHeld = new Promise((res) => (releaseMetricRead = res));
+  bindings.handlers.ListReportTemplates = async () => {
+    await tplHeld;
+    return prevTplRead();
+  };
+  bindings.handlers.ListMetrics = async () => {
+    await metricHeld;
+    return prevMetricRead();
+  };
+  root = document.createElement('div');
+  document.body.appendChild(root);
+  inst = mount(mod.default, { target: root, props: { nav: () => {}, openDocs: () => {} } });
+  await sleep(40);
+  const skelTiles = () => root.querySelectorAll('.rep-skel').length;
+  const gridText = () => root.querySelector('.rep-tpl-grid')?.textContent.trim() ?? 'missing';
+  check(
+    'held template read: the grid draws skeleton tiles, no body hold, no empty claim',
+    skelTiles() === 3 && gridText() === '' && !root.querySelector('.load-busy'),
+    `skel=${skelTiles()} grid="${gridText()}" busy=${root.querySelector('.load-busy')?.outerHTML.slice(0, 220) ?? 'none'}`,
+  );
+  releaseTplRead();
+  for (let i = 0; i < 50 && skelTiles() > 0; i++) await sleep(20);
+  check(
+    'template read lands (catalog still held): skeleton leaves and the tiles fill in',
+    skelTiles() === 0 && root.querySelectorAll('.rep-tpl-grid .rep-tpl').length > 0,
+    `skel=${skelTiles()} tiles=${root.querySelectorAll('.rep-tpl-grid .rep-tpl').length}`,
+  );
+  releaseMetricRead();
+  await sleep(120);
+  bindings.handlers.ListReportTemplates = prevTplRead;
+  bindings.handlers.ListMetrics = prevMetricRead;
+  await unmount(inst);
+  inst = null;
+  root.remove();
+}
+
 console.log(failures ? `\n${failures} FAILURE(S)` : '\nALL PASS');
 process.exit(failures || errors.length ? 1 : 0);

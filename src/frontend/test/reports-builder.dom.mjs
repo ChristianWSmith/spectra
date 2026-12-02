@@ -705,6 +705,42 @@ console.log('J. the editor card owns the expand toggle; the body box has none');
   check('Escape collapses the expanded editor card', !card?.classList.contains('editor-expanded'));
 }
 
+// --- First paint (owner ruling: nothing holds first paint) --------------------
+// With the template list read held, the frame draws at once with skeleton rows
+// (no rb-hold body, no empty claim), and the rows fill in when the read lands.
+console.log('First paint: the template list draws at once and fills in');
+if (inst) {
+  await unmount(inst);
+  inst = null;
+  root.remove();
+}
+services.invalidate();
+const prevTplHandler = bindings.handlers.ListReportTemplates;
+let releaseTpl;
+const tplHeld = new Promise((res) => (releaseTpl = res));
+bindings.handlers.ListReportTemplates = async () => {
+  await tplHeld;
+  return TPLS.map((t) => ({ ...t }));
+};
+root = document.createElement('div');
+document.body.appendChild(root);
+inst = mount(mod.default, { target: root, props: { openDocs: () => {} } });
+await sleep(40);
+const skelTpl = () => root.querySelectorAll('.rb-skel-row').length;
+check(
+  'held template list: skeleton rows drawn, no empty claim',
+  skelTpl() === 5 && !root.querySelector('.rb-rows .rb-row') && !root.querySelector('[role="status"]'),
+  `skel=${skelTpl()}`,
+);
+releaseTpl();
+await sleep(120);
+check(
+  'template list lands: skeleton leaves and the rows fill in',
+  skelTpl() === 0 && root.querySelectorAll('.rb-row').length > 0,
+  `skel=${skelTpl()} rows=${root.querySelectorAll('.rb-row').length}`,
+);
+bindings.handlers.ListReportTemplates = prevTplHandler;
+
 check('no runtime errors', errors.length === 0, errors.map((e) => e.message).join(' | '));
 if (inst) await unmount(inst);
 console.log(failures ? `\n${failures} FAILURE(S)` : '\nALL PASS');
