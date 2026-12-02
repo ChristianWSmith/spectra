@@ -50,6 +50,7 @@
   import { errText } from '../services.js';
   import { loadComponent } from '../componentruntime/compile.js';
   import { createReadApi } from '../componentruntime/readapi.js';
+  import { createOwner } from '../componentruntime/owner.js';
   import LoadBox from './LoadBox.svelte';
   import { serviceReads, serviceWrites } from '../componentruntime/reads.js';
   import { attachFrame } from '../componentruntime/eventerrors.js';
@@ -94,9 +95,12 @@
   const report = (e) => {
     routed = errText(e);
   };
+  // One owner per mounted frame: its reads refuse once the frame is torn down (componentruntime/owner.js).
+  const owner = createOwner();
+  $effect(() => () => owner.end());
   // One read API per mounted frame (its failures belong to this frame).
   // svelte-ignore state_referenced_locally
-  const api = createReadApi({ reads: reads || serviceReads, writes: serviceWrites, report, nav, context: () => ctx });
+  const api = createReadApi({ reads: reads || serviceReads, writes: serviceWrites, report, nav, context: () => ctx, owner });
   // Nested frames mounted in this one (the layout class reads childCount).
   let childCount = $state(0);
   // What the panel shows, by identity: a new match or player is new content (its own held height).
