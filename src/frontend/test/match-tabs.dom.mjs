@@ -290,7 +290,7 @@ await new Promise((r) => setTimeout(r, 60));
 // The harness has no metric catalog, so the Weapons pane's data is not read here: its sub-tab is selected and the Encounters table is gone.
 const aimSel = [...root.querySelectorAll('.tab-pane:not(.warm-hidden) [role="tab"][aria-selected="true"]')].map((b) => text(b));
 check('the Weapons sub-tab is selected in the same pane, and the Encounters table is gone',
-  JSON.stringify(aimSel) === JSON.stringify([S.match.aimSubWeapons]) && !root.querySelector('table.aim-table'), JSON.stringify(aimSel));
+  JSON.stringify(aimSel) === JSON.stringify([S.match.aimSubWeapons]) && ![...root.querySelectorAll('table.aim-table')].some((t) => !t.closest('.warm-hidden')), JSON.stringify(aimSel));
 
 // --- (i) the sub-tab rides the URL: a pick writes the hash, and a URL sub-tab selects its sub-tab ---
 console.log('I. a sub-tab pick writes the hash (replaceState), and a URL sub-tab (aim/weapons) selects its sub-tab');
@@ -337,7 +337,7 @@ const pause = (ms) => new Promise((r) => setTimeout(r, ms));
   mountCounting();
   const firstSeen = new Map();
   const t0 = Date.now();
-  for (let i = 0; i < 130; i++) {
+  for (let i = 0; i < 300; i++) {
     await pause(15);
     for (const pane of target.querySelectorAll('.tab-pane[data-tab]')) {
       if (!firstSeen.has(pane.dataset.tab)) firstSeen.set(pane.dataset.tab, Date.now() - t0);
@@ -372,6 +372,38 @@ const pause = (ms) => new Promise((r) => setTimeout(r, ms));
   await pause(600);
   check('an unmount mid-stagger stops the timers: no tab mounts and no read runs after it',
     mountedAtUnmount < 9 && readCalls === readsAtUnmount, `mounted ${mountedAtUnmount} at unmount, reads ${readsAtUnmount} -> ${readCalls}`);
+}
+
+// --- K. the sub-tab pre-mount: each sub-tab panel not shown mounts hidden after its tab, one per sub step ---
+console.log('K. the sub-tab panels pre-mount hidden after their tab, one per PREMOUNT_SUBTAB_STEP_MS; the shown sub-tab is unchanged');
+{
+  const SUB_STEP_MS = 250; // lib/warm.js PREMOUNT_SUBTAB_STEP_MS
+  const TAB_NAME = { rounds: router.MATCH_TABS[2], economy: router.MATCH_TABS[3], combat: router.MATCH_TABS[4], utility: router.MATCH_TABS[5], aim: router.MATCH_TABS[7] };
+  mountCounting();
+  const firstSeen = new Map();
+  const t0 = Date.now();
+  for (let i = 0; i < 400; i++) {
+    await pause(10);
+    for (const p of target.querySelectorAll('.tab-subpane[data-sub]')) {
+      const key = `${p.closest('[data-tab]').dataset.tab}/${p.dataset.sub}`;
+      if (!firstSeen.has(key)) firstSeen.set(key, Date.now() - t0);
+    }
+  }
+  // The sub-tab panels that are not a tab's shown one (the shown one mounts with its tab).
+  const EXTRA = [
+    `${TAB_NAME.rounds}/grid`, `${TAB_NAME.economy}/rounds`,
+    `${TAB_NAME.combat}/openings`, `${TAB_NAME.combat}/trades`, `${TAB_NAME.combat}/duels`, `${TAB_NAME.combat}/clutches`,
+    `${TAB_NAME.utility}/charts`, `${TAB_NAME.utility}/log`, `${TAB_NAME.aim}/weapons`,
+  ];
+  check('every sub-tab panel not shown is pre-mounted (9 panels)',
+    EXTRA.every((k) => firstSeen.has(k)), [...firstSeen.keys()].join(' '));
+  const order = EXTRA.map((k) => [k, firstSeen.get(k)]).sort((a, b) => a[1] - b[1]);
+  const gaps = order.slice(1).map((e, k) => e[1] - order[k][1]);
+  check(`the pre-mounted sub-tab panels appear one per step: every gap is at least ${SUB_STEP_MS} ms (poll granularity 10 ms)`,
+    gaps.length === EXTRA.length - 1 && gaps.every((g) => g >= SUB_STEP_MS - 20), JSON.stringify(gaps));
+  const shownSub = [...target.querySelectorAll('.tab-pane:not(.warm-hidden) .tab-subpane[data-sub]:not(.warm-hidden)')].map((p) => p.dataset.sub);
+  check('the shown sub-tab of the visible tab is the only visible sub-tab panel (Overview has none)',
+    shownSub.length === 0, shownSub.join(','));
 }
 
 unmountAll();

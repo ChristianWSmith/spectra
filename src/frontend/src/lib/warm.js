@@ -20,6 +20,14 @@ import { listedPlayers } from './players.js';
 
 export const WARM_STEP_MS = 150;
 
+// Pre-mount steps (the match and profile tab sets, and their sub-tab panels). One
+// constant per level, so each surface reads the same values: the step between two
+// pre-mounted tabs keeps today's timing; a sub-tab panel is heavier and more numerous,
+// so its step is longer, and its panel does not compete with its tab's own loads.
+// Builtins take these through the curated surface (builtinhelpers.js).
+export const PREMOUNT_TAB_STEP_MS = 150;
+export const PREMOUNT_SUBTAB_STEP_MS = 250;
+
 // The order panes are mounted in (after the current route's pane).
 export const WARM_VIEWS = [
   'library',

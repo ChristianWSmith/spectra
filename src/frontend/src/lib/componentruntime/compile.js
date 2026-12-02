@@ -330,6 +330,8 @@ export const BUILTIN_HELPERS = Object.freeze({
     EChart: 'a chart over ECharts (a component)',
     RoundStrip: 'the round progression strip, one cell per round (a component)',
     SubTabs: 'the second-level tab bar of a view: its items, the selected id and onselect (a component)',
+    PREMOUNT_TAB_STEP_MS: 'the step in ms between two pre-mounted tabs (the warm pass’s step)',
+    PREMOUNT_SUBTAB_STEP_MS: 'the step in ms between two pre-mounted sub-tab panels',
     ProfileBasis: 'the basis line of a Profile panel: its own text when given, otherwise nothing (a component)',
     ProfileScope: 'the Profile scope controls (window, map, side) and their chips, as a row (a component)',
     rate: 'a 0..1 fraction as an integer percent (one decimal below a denominator of 20)',

@@ -1657,7 +1657,7 @@ console.log('L. PlayerProfile: the other tabs pre-mount hidden, one per step aft
   const t0 = Date.now();
   const firstSeen = new Map();
   const inst = mount(profileMod.default, { target: host, props: { steamId: LID, nav: () => {} } });
-  for (let i = 0; i < 130; i++) {
+  for (let i = 0; i < 220; i++) {
     await pause(15);
     for (const p of host.querySelectorAll('.prof-premount[data-tab]')) {
       if (!firstSeen.has(p.dataset.tab)) firstSeen.set(p.dataset.tab, Date.now() - t0);
@@ -1696,6 +1696,105 @@ console.log('L. PlayerProfile: the other tabs pre-mount hidden, one per step aft
   check('an unmount mid-stagger stops the timers: no tab mounts and no read runs after it',
     mountedAt < 9 && callsAtUnmount > 0 && bindings.calls.length === callsAtUnmount,
     `mounted ${mountedAt} at unmount, binding calls ${callsAtUnmount} -> ${bindings.calls.length}`);
+}
+
+// --- M. the sub-tab pre-mount: each sub-tab panel mounts hidden after its tab, one per sub step ---
+console.log('M. PlayerProfile: the sub-tab panels pre-mount hidden after their tab, one per PREMOUNT_SUBTAB_STEP_MS; unmount stops the stagger');
+{
+  const LID = '76561198000000001';
+  const SUB_STEP_MS = 250; // lib/warm.js PREMOUNT_SUBTAB_STEP_MS
+  const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+  // The sub-tab panels that are not a tab's first (the first is shown when its tab mounts).
+  const EXTRA = ['aim/weapons', 'combat/trades', 'combat/clutches', 'playstyle/opponents', 'matches/maps', 'matches/records'];
+  const FIRST = ['aim/encounters', 'combat/openings', 'playstyle/teammates', 'matches/matches'];
+  stubPlayerMetrics();
+  invalidate();
+  const host = document.createElement('div');
+  document.body.appendChild(host);
+  const t0 = Date.now();
+  const firstSeen = new Map();
+  const tabSeen = new Map();
+  const inst = mount(profileMod.default, { target: host, props: { steamId: LID, nav: () => {} } });
+  for (let i = 0; i < 400; i++) {
+    await pause(10);
+    for (const p of host.querySelectorAll('.prof-premount[data-tab]')) {
+      if (!tabSeen.has(p.dataset.tab)) tabSeen.set(p.dataset.tab, Date.now() - t0);
+    }
+    for (const p of host.querySelectorAll('.prof-subpane[data-sub]')) {
+      const key = `${p.closest('[data-tab]').dataset.tab}/${p.dataset.sub}`;
+      if (!firstSeen.has(key)) firstSeen.set(key, Date.now() - t0);
+    }
+  }
+  const keys = [...firstSeen.keys()];
+  check('every sub-tab panel of every profile tab is pre-mounted (10 panels, the first of each tab with its tab)',
+    keys.length === 10 && [...EXTRA, ...FIRST].every((k) => firstSeen.has(k)), keys.join(' '));
+  const extraOrder = EXTRA.map((k) => [k, firstSeen.get(k)]).sort((a, b) => a[1] - b[1]);
+  const gaps = extraOrder.slice(1).map((e, k) => e[1] - extraOrder[k][1]);
+  check(`the pre-mounted sub-tab panels appear one per step: every gap is at least ${SUB_STEP_MS} ms (poll granularity 10 ms)`,
+    gaps.length === EXTRA.length - 1 && gaps.every((g) => g >= SUB_STEP_MS - 20), JSON.stringify(gaps));
+  check('each sub-tab panel mounts after its tab (the tab shows its first panel at once)',
+    keys.every((k) => firstSeen.get(k) >= (tabSeen.get(k.split('/')[0]) ?? Infinity) - 10),
+    keys.map((k) => `${k}:${firstSeen.get(k)}/${tabSeen.get(k.split('/')[0])}`).join(' '));
+  const subs = [...host.querySelectorAll('.prof-subpane[data-sub]')];
+  check('the sub-tab panels sit in their hidden tab panes (warm-hidden), not in display: none',
+    subs.length === 10 && subs.every((p) => p.closest('.warm-hidden') && !p.closest('[style*="display: none"]')),
+    subs.map((p) => p.dataset.sub).join(','));
+  unmount(inst);
+  host.remove();
+
+  // The stagger stops on unmount: a profile unmounted mid-stagger reads nothing more.
+  invalidate();
+  const host2 = document.createElement('div');
+  document.body.appendChild(host2);
+  const inst2 = mount(profileMod.default, { target: host2, props: { steamId: LID, nav: () => {} } });
+  await pause(700);
+  const subsAtUnmount = host2.querySelectorAll('.prof-subpane[data-sub]').length;
+  unmount(inst2);
+  host2.remove();
+  const callsAtUnmount = bindings.calls.length;
+  await pause(900);
+  check('an unmount mid-stagger stops the sub-tab timers: no panel mounts and no read runs after it',
+    subsAtUnmount < 10 && callsAtUnmount > 0 && bindings.calls.length === callsAtUnmount,
+    `sub panels ${subsAtUnmount} at unmount, binding calls ${callsAtUnmount} -> ${bindings.calls.length}`);
+}
+
+// --- N. a sub-tab panel stays mounted once shown: switching away and back is a visibility change ---
+console.log('N2. PlayerProfile: a sub-tab panel stays mounted once shown; switching back shows the same panel with no pending markers and no new reads');
+{
+  const LID = '76561198000000001';
+  const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+  stubPlayerMetrics();
+  invalidate();
+  const host = document.createElement('div');
+  document.body.appendChild(host);
+  const inst = mount(profileMod.default, { target: host, props: { steamId: LID, query: { tab: 'combat' }, nav: () => {} } });
+  // Let the stagger finish (the tabs and sub-tab panels pre-mount) and the reads settle.
+  await pause(4500);
+  const pane = host.querySelector('.prof-premount[data-tab="combat"]');
+  const subBtns = [...pane.querySelectorAll('.subtabs [role="tab"]')]; // Openings, Trades, Clutches
+  const sub = (id) => pane.querySelector(`.prof-subpane[data-sub="${id}"]`);
+  const first = sub('openings');
+  check('combat opens on Openings: its panel is mounted and visible',
+    subBtns.length === 3 && !!first && !first.classList.contains('warm-hidden'), String(subBtns.length));
+  subBtns[1].click(); // Trades
+  await pause(150);
+  subBtns[2].click(); // Clutches
+  await pause(150);
+  const callsBeforeBack = bindings.calls.length;
+  subBtns[0].click(); // back to Openings
+  await pause(150);
+  const back = sub('openings');
+  check('switching back: the Openings panel is the same element, still mounted',
+    back === first && first.isConnected, '');
+  check('switching back: Openings is the only visible sub-tab panel of the Combat pane',
+    !back.classList.contains('warm-hidden') && [...pane.querySelectorAll('.prof-subpane:not(.warm-hidden)')].length === 1,
+    [...pane.querySelectorAll('.prof-subpane:not(.warm-hidden)')].map((p) => p.dataset.sub).join(','));
+  check('switching back shows no pending markers in the Openings panel',
+    back.querySelectorAll('.pending-dot').length === 0, String(back.querySelectorAll('.pending-dot').length));
+  check('switching back runs no new reads (the cached panel is not remounted)',
+    bindings.calls.length === callsBeforeBack, `${callsBeforeBack} -> ${bindings.calls.length}`);
+  unmount(inst);
+  host.remove();
 }
 
 console.log(failures ? `\n${failures} FAILURE(S)` : '\nALL PASS');
