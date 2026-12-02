@@ -112,10 +112,6 @@ func (r *Reader) openState() error {
 	return nil
 }
 
-// HasState reports whether the match carries the state stream (a match
-// without it returns false; capability for the /state route).
-func (r *Reader) HasState() bool { return r.hasState }
-
 // Meta returns the sidecar header read at Open.
 func (r *Reader) Meta() Meta { return r.meta }
 

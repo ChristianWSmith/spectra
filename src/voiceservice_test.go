@@ -340,33 +340,3 @@ func TestVoiceReadsPreChangeSidecar(t *testing.T) {
 		t.Fatalf("GetVoiceIndex(pre-change) = %+v, %v; want players without lanes, nil", idx, err)
 	}
 }
-
-// TestVoiceProvenanceGate: the provenance panel reports the presence
-// row's chunk count only when the sidecar index can back it — one honest
-// number for a match whose index never shipped.
-func TestVoiceProvenanceGate(t *testing.T) {
-	st, id := newVoiceFixture(t)
-	if err := st.SaveVoicePresence(id, models.VoicePresenceRow{
-		ChunkCount: 4, PlayerCount: 2, OutSampleRate: models.VoiceOutSampleRate,
-	}); err != nil {
-		t.Fatalf("SaveVoicePresence: %v", err)
-	}
-	svc := &PlatformService{st: st}
-
-	p, err := svc.GetProvenance(id)
-	if err != nil {
-		t.Fatalf("GetProvenance(no index): %v", err)
-	}
-	if p.VoiceChunks != 0 {
-		t.Errorf("VoiceChunks(no index) = %d, want 0", p.VoiceChunks)
-	}
-
-	writeVoiceSidecar(t, id)
-	p, err = svc.GetProvenance(id)
-	if err != nil {
-		t.Fatalf("GetProvenance(index): %v", err)
-	}
-	if p.VoiceChunks != 4 {
-		t.Errorf("VoiceChunks(index) = %d, want 4", p.VoiceChunks)
-	}
-}

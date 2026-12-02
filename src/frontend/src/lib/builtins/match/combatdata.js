@@ -6,7 +6,7 @@
 //
 // The side inputs are progressive slots (lib/progressive.js): each lands as its read settles, and a panel
 // draws at once. A failed read is a failed slot: the panel shows it through its error line.
-import { progressive, errText, listedPlayers } from '../../helperdefs.js';
+import { progressive, listedPlayers } from '../../helperdefs.js';
 import { DEFAULT_TICK_RATE } from './combatmodel.js';
 
 // settled is the promise of a stateful read's settled value: a failed slot rejects with its cause, as the raw read did.

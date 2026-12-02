@@ -57,7 +57,6 @@ export const MetricsService = {
   // The match-grain SERIES read (the profile history's per-match halves).
   GetMetricSeries: rec('GetMetricSeries'),
   GetMetricComputeState: rec('GetMetricComputeState'),
-  GetMetricStates: rec('GetMetricStates'),
   // The one-definition read the scope-routed pin resolves through.
   GetMetric: rec('GetMetric'),
 };

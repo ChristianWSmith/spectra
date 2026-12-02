@@ -487,8 +487,6 @@ function script() {
   bindings.MetricsService.GetMetricValuesForMatch = (matchId, ids) =>
     Promise.resolve((MATCH_ROWS[matchId] || []).filter((r) => ids.includes(r.metricId)).map((r) => ({ ...r, matchId })));
   bindings.MetricsService.GetMetricComputeState = () => Promise.resolve(STATES);
-  // The scoped read answers from the same states (every player reads them).
-  bindings.MetricsService.GetMetricStates = (scope, id) => bindings.MetricsService.GetMetricComputeState(scope, id);
   // History reads every match's stored values in ONE series read (S13); it is
   // scripted from the same match rows, so both reads agree.
   bindings.MetricsService.GetMetricSeries = (steam, ids) =>

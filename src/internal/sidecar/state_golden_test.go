@@ -118,9 +118,6 @@ func TestGoldenStateStream(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Open: %v", err)
 	}
-	if !r.HasState() {
-		t.Fatal("HasState = false after a wired parse")
-	}
 	posRaw, err := r.ReadRange(0, 0)
 	if err != nil {
 		t.Fatalf("ReadRange: %v", err)

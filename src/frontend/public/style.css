@@ -985,7 +985,6 @@ mark {
 /* Tones (PendingDot tone=): the same dot, a different colour. Pending is the blue .pending-dot above. */
 .pending-dot-nodata { background: var(--nodata); }
 .pending-dot-failed,
-.pending-dot-na { background: var(--danger); }
 
 /* --- Chips ----------------------------------------------------------------- */
 

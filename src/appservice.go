@@ -2,9 +2,7 @@ package main
 
 import (
 	"context"
-	"log"
 	"log/slog"
-	"unicode/utf8"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/services/kvstore"
@@ -36,30 +34,6 @@ func (s *AppService) SaveWindowSize(w, h int) {
 	if err := s.kvs.Set(prefsWindowHeightKey, h); err != nil {
 		slog.Warn("save window size", "error", err)
 	}
-}
-
-// frontendLogMaxBytes caps one frontend log line so a runaway caller cannot
-// flood the terminal.
-const frontendLogMaxBytes = 2000
-
-// FrontendLog writes one line to the terminal the app was launched from, so
-// frontend diagnostics (lib/frontendlog.js) show up next to the Go logs.
-// Unknown levels map to info. Messages longer than frontendLogMaxBytes are
-// cut at a UTF-8 boundary and end with "...".
-func (s *AppService) FrontendLog(level string, msg string) {
-	switch level {
-	case "debug", "warn", "error":
-	default:
-		level = "info"
-	}
-	if len(msg) > frontendLogMaxBytes {
-		cut := frontendLogMaxBytes
-		for cut > 0 && !utf8.RuneStart(msg[cut]) {
-			cut--
-		}
-		msg = msg[:cut] + "..."
-	}
-	log.Printf("[frontend] %s: %s", level, msg)
 }
 
 // maybeCheckForUpdates checks for a newer release on launch, silently. Any

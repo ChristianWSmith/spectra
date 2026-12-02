@@ -325,34 +325,6 @@ type ProfileHistoryRow struct {
 	KD          *float64  `json:"kd"`      // stored `match_kd` metric row (a rate); nil = no fresh row
 }
 
-// ProfileSideSplit is one side's per-ROUND rollup across a player's
-// matches (store.GetPlayerSideSplits) — the profile's Sides card. It is
-// a per-round split, not per match: players switch sides at halftime, so
-// every counted round contributes to exactly one side's row (unlike
-// ProfileHistoryRow.Side, which is one final side per match). ADR is the
-// HP-capped per-round damage summed and divided by rounds
-// (player_round_stats.dmg); KASTPct is 100 × mean(player_round_stats.kast)
-// over these rounds; Wins counts rounds this side's team won.
-type ProfileSideSplit struct {
-	Side    string  `json:"side"` // ct|t
-	Rounds  int     `json:"rounds"`
-	Wins    int     `json:"wins"`
-	Kills   int     `json:"kills"`
-	Deaths  int     `json:"deaths"`
-	ADR     float64 `json:"adr"`
-	KASTPct float64 `json:"kastPct"`
-}
-
-// ProfileMapADR is one map's pooled ADR (store.GetPlayerMapADR) — the
-// profile's Maps card cell. ADR is the POOLED micro-average over that
-// map's matches: Σ(their damage) ÷ Σ(those matches' counted rounds) —
-// never the unweighted mean of the per-match ADR values. nil = the
-// matches carry no rounds (the card renders "—"), never a fabricated 0.
-type ProfileMapADR struct {
-	Map string   `json:"map"`
-	ADR *float64 `json:"adr"`
-}
-
 // WinFor reports whether side won the match with the given final score —
 // the ONE Go implementation of the win predicate (a tie is not a win; an
 // unknown side never wins). Its SQL twin lives in store.RebuildCareer's

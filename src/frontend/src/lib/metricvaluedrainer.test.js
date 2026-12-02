@@ -1,6 +1,6 @@
 // Unit tests for the match value read drainer (metricvaluedrainer.js).
 // Run: node --test src/lib/metricvaluedrainer.test.js   (from frontend/)
-import test, { mock } from 'node:test';
+import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { BATCH_CHUNK, createMetricValueDrainer, STOPPED_MESSAGE } from './metricvaluedrainer.js';
