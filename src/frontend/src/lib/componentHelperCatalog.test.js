@@ -117,3 +117,14 @@ test('import completions offer the surface names inside braces, and the one modu
   assert.equal(componentCompletions("import X from '")[0].label, 'spectra/helpers');
   assert.equal(componentCompletions("import { fmt1 } from 'sp")[0].label, 'spectra/helpers');
 });
+
+// The raw service reads a component could import, with no built-in use, are off the surface: a
+// component reads stored data only through spectra.metric / query / metricsByMatch (the owned read
+// path). The rest of the raw reads stay listed because built-ins import them from the same surface
+// (see the blocker list in the change that pinned this).
+test('the raw reads with no built-in use are not offered as imports', () => {
+  const removed = ['getEntitySummary', 'getProvenance', 'getVoicePresence'];
+  const offered = new Set(componentCompletions('import { ').map((i) => i.label));
+  assert.ok(offered.has('getMatch'), 'the import list is offered (a kept raw read is listed)');
+  for (const n of removed) assert.ok(!offered.has(n), `${n} is off the helper surface`);
+});
