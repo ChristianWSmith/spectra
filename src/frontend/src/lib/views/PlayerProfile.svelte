@@ -269,7 +269,7 @@
       </SurfaceView>
     </div>
   {:else if !profileError}
-    <!-- No player yet: the profile's space is held and spins until one is chosen and its profile arrives. -->
-    <LoadBox tag="div" class="prof-hold" busy name="profile-view" key=""></LoadBox>
+    <!-- No player chosen yet: an identity placeholder (no steamId, so nothing to load). The shell draws at once. -->
+    <div class="prof-hold" aria-hidden="true"></div>
   {/if}
 </div>

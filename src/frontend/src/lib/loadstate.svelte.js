@@ -60,5 +60,9 @@ export function createLoadState() {
     get key() {
       return want;
     },
+    // settled: the first read has landed and its content is on screen (false while the first load is pending).
+    get settled() {
+      return shown !== null;
+    },
   };
 }

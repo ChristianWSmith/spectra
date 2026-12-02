@@ -408,6 +408,15 @@ let inst = mount(mod.default, {
   props: { openDocs: (s) => (globalThis.__docs = [...(globalThis.__docs || []), s]) },
 });
 
+// First paint (synchronous, before any read lands): every card draws its frame and controls at once; the
+// data cards carry a pending marker in the body, and nothing holds the view behind a spinner (owner rule).
+const firstPaint = {
+  panels: target.querySelectorAll('section.panel').length,
+  pending: target.querySelectorAll('.sett-pending[aria-busy="true"]').length,
+  holds: target.querySelectorAll('.sett-hold, .load-busy').length,
+  controls: target.querySelectorAll('input, select, button').length,
+};
+
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 await sleep(150); // mount + the config read
 
@@ -420,6 +429,11 @@ function check(name, cond, detail = '') {
   }
 }
 const $ = (sel) => [...document.querySelectorAll(sel)];
+check(
+  'first paint: the cards draw at once with pending markers and controls, no hold (no sett-hold, no load-busy)',
+  firstPaint.panels >= 2 && firstPaint.pending >= 2 && firstPaint.holds === 0 && firstPaint.controls > 0,
+  JSON.stringify(firstPaint),
+);
 // textContent collapses nothing — template line breaks survive as
 // whitespace runs, so match against a single-space-normalized copy.
 const body = () => document.body.textContent.replace(/\s+/g, ' ');
