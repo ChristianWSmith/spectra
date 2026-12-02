@@ -18,6 +18,7 @@ import (
 
 	"github.com/ChristianWSmith/spectra/internal/metrics"
 	"github.com/ChristianWSmith/spectra/internal/metrics/eagertest"
+	"github.com/ChristianWSmith/spectra/internal/models"
 	"github.com/ChristianWSmith/spectra/internal/query"
 	"github.com/ChristianWSmith/spectra/internal/store"
 )
@@ -194,6 +195,15 @@ func TestBuiltinMetricsPreview(t *testing.T) {
 	}
 }
 
+// runRecorded is the console's run-then-record loop (the frontend makes the
+// same two calls): Run, then RecordHistory with the run's own figures. Run
+// writes no history itself, so runs counted by the history check go through here.
+func runRecorded(s *query.Session, sqlText string) models.QueryResult {
+	res := s.Run(sqlText, 0, 0)
+	s.RecordHistory(sqlText, res.MS, res.RowCount, res.Err == "")
+	return res
+}
+
 // TestConsoleSafety composes the console session against the same
 // library: reads work, injection shapes die before execution, data stays
 // intact, history records every run, and the timeout interrupts.
@@ -202,17 +212,17 @@ func TestConsoleSafety(t *testing.T) {
 	s := query.New(st)
 
 	// Read path.
-	res := s.Run(`SELECT COUNT(*) FROM events`, 0, 0)
+	res := runRecorded(s, `SELECT COUNT(*) FROM events`)
 	if res.Err != "" || res.RowCount != 1 || res.Rows[0][0].(int64) != 1944 {
 		t.Fatalf("read = %+v err %q, want scalar 1944", res, res.Err)
 	}
 
 	// Injection shape: second statement must be rejected BEFORE execution.
-	res = s.Run(`SELECT 1; DROP TABLE matches`, 0, 0)
+	res = runRecorded(s, `SELECT 1; DROP TABLE matches`)
 	if !strings.Contains(res.Err, "single statement") {
 		t.Fatalf("multi-statement err = %q", res.Err)
 	}
-	if n := s.Run(`SELECT COUNT(*) FROM matches`, 0, 0); n.Err != "" || n.Rows[0][0].(int64) != 3 {
+	if n := runRecorded(s, `SELECT COUNT(*) FROM matches`); n.Err != "" || n.Rows[0][0].(int64) != 3 {
 		t.Fatalf("matches table after injection attempt: %+v", n)
 	}
 
@@ -222,15 +232,15 @@ func TestConsoleSafety(t *testing.T) {
 		"DROP TABLE rounds",
 		"INSERT INTO saved_queries (name, sql, created_at) VALUES ('pwn','x',CURRENT_TIMESTAMP)",
 	} {
-		if r := s.Run(q, 0, 0); r.Err == "" {
+		if r := runRecorded(s, q); r.Err == "" {
 			t.Errorf("write accepted: %q", q)
 		}
 	}
-	if n := s.Run(`SELECT COUNT(*) FROM events`, 0, 0); n.Rows[0][0].(int64) != 1944 {
+	if n := runRecorded(s, `SELECT COUNT(*) FROM events`); n.Rows[0][0].(int64) != 1944 {
 		t.Errorf("events count changed: %v", n.Rows[0][0])
 	}
 	// saved_queries untouched by the rejected INSERT (write handle owns it).
-	if r := s.Run(`SELECT COUNT(*) FROM saved_queries`, 0, 0); r.Err != "" || r.Rows[0][0].(int64) != 0 {
+	if r := runRecorded(s, `SELECT COUNT(*) FROM saved_queries`); r.Err != "" || r.Rows[0][0].(int64) != 0 {
 		t.Fatalf("saved_queries after rejected INSERT: %+v", r)
 	}
 
