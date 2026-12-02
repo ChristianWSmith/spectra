@@ -1465,6 +1465,11 @@ mark {
   opacity: 0.12;
 }
 /* Builder and component-builder first paint: the list's skeleton rows, one fixed-height row each. */
+/* Reports template grid: skeleton tiles keep the grid's shape while the catalog is in flight. */
+.rep-skel {
+  pointer-events: none;
+  min-height: 3.2em;
+}
 .bld-skel-row,
 .cb-skel-row,
 .rb-skel-row {

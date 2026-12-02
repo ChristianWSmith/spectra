@@ -86,30 +86,49 @@
   // Embedded in a Match (CR-100), the list keeps only the templates that can report on a match: the match,
   // round and player scopes read the match's stored data. The career (profile) scope reads career metrics only.
   const forThisView = (all) => (embedded ? all.filter((t) => t.scope !== 'profile') : all);
+  // tplsReady: the template read has settled. Until then the grid draws skeleton tiles, and the empty claim waits.
+  let tplsReady = $state(false);
   async function loadTemplates() {
     try {
-      const t = forThisView((await spectra.track(listReportTemplates())) || []);
+      // Not spectra.track: the frame's busy hold would hide the grid's skeleton tiles on first paint.
+      const t = forThisView((await listReportTemplates()) || []);
       m.templates = t;
       const list = profile ? profileReportTemplates(t) : t;
       if (list.length && !list.some((x) => x.id === m.tplId)) m.tplId = list[0].id;
       m.tplError = '';
     } catch (e) {
       m.tplError = errText(e);
+    } finally {
+      tplsReady = true;
     }
   }
 
-  // The metrics and compute-state read (mount, metricsError's Retry and every
-  // metric-done). Both land together, so the field and its readout settle
-  // from one attempt.
+  // The metrics and compute-state reads (mount, metricsError's Retry and every metric-done) are two slots: the
+  // catalog and the compute states each land on their own, and neither holds the other. metricsReady: the catalog
+  // has settled (the appendix's empty claim waits for it).
+  let metricsReady = $state(false);
   async function loadMetricsList() {
-    try {
-      const [rows, states] = await spectra.track(Promise.all([listMetrics(), getMetricComputeState()]));
-      m.metrics = rows || [];
-      m.metricStates = indexBy(states || [], 'metricId');
-      m.metricsError = '';
-    } catch (e) {
-      m.metricsError = errText(e);
-    }
+    m.metricsError = '';
+    const catalog = Promise.resolve()
+      .then(() => listMetrics())
+      .then((rows) => {
+        m.metrics = rows || [];
+      })
+      .catch((e) => {
+        m.metricsError = errText(e);
+      })
+      .finally(() => {
+        metricsReady = true;
+      });
+    const states = Promise.resolve()
+      .then(() => getMetricComputeState())
+      .then((list) => {
+        m.metricStates = indexBy(list || [], 'metricId');
+      })
+      .catch((e) => {
+        m.metricsError = errText(e);
+      });
+    await Promise.all([catalog, states]);
   }
   m.actions = { loadTemplates, loadMetricsList };
 
@@ -472,7 +491,12 @@
         </span>
       </button>
     {:else}
-      {#if !m.tplError}
+      {#if !tplsReady}
+        <!-- The grid draws now: skeleton tiles hold its shape until the template read lands. -->
+        {#each [0, 1, 2] as k (k)}
+          <div class="rep-tpl rep-skel" aria-hidden="true"><span class="lib-skel-bar"></span></div>
+        {/each}
+      {:else if !m.tplError}
         <!-- Gated on tplError: a failed template read is UNKNOWN, never "no templates". -->
         <EmptyNote>{S.reports.noTemplates}</EmptyNote>
       {/if}
@@ -533,7 +557,7 @@
   {:else if tpl}
     <h2>{S.reports.statsAppendix}</h2>
     <p class="muted">{S.reports.appendixHint}</p>
-    {#if matchMetrics.length === 0 && !m.metricsError}
+    {#if metricsReady && matchMetrics.length === 0 && !m.metricsError}
       <!-- A NOTE, not a gate: the recorded values are always on offer. -->
       <EmptyNote>{m.metrics.length ? S.reports.noMatchScopedStats : S.reports.noCustomStats}</EmptyNote>
     {/if}
