@@ -1423,7 +1423,8 @@ console.log('N. the split tables render fresh numbers beside dashes for behind/p
   mount(profileMod.default, { target, props: { steamId: '76561198000000001', nav: () => {}, query: { tab: 'overview' } } });
   await sleep(140);
   // Overview shows Career, Trend and Sides together, with no sub-tabs (the Sides table is on the page).
-  if (target.querySelector('.subtabs')) check('overview: no sub-tabs', false, 'a sub-tab strip is shown');
+  // Scoped to the visible content: the pre-mounted tabs (.warm-hidden) may already show their own sub-tab strips.
+  if ([...target.querySelectorAll('.subtabs')].some((el) => !el.closest('.warm-hidden'))) check('overview: no sub-tabs', false, 'a sub-tab strip is shown');
 
   // The Weapons panel is an Aim sub-tab (R-G: it moved out of Combat).
   const aimTarget = document.createElement('div');

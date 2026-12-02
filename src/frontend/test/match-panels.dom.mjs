@@ -320,6 +320,8 @@ const DEF_NAMES = [
   ...TRADE_NAMES, ...Object.keys(TRADE_TEAMS.ct), ...Object.keys(OPEN_TEAMS.ct),
   ...WEAPON_NAMES, ...DUEL_NAMES, ...AIM_NAMES, ...ZONE_NAMES, ...Object.keys(TEAM_BOMBS),
   'match_round_events_grid', 'raw_round_kills', 'raw_round_assists', 'raw_round_deaths',
+  // The economy panel (EconCards, in the pre-mounted hidden tabs) reads these buy-class metrics by name.
+  'team_buy_class_win_rate', 'team_buy_class_rounds', 'team_buy_class_avg_equip',
 ];
 // Each metric carries its formula as its doc (the header tooltip reads it).
 const DEFS = DEF_NAMES.map((name, i) => ({ id: i + 1, name, doc: `Formula of ${name}`, format: AIM_FORMATS[name] ?? ZONE_FORMATS[name] ?? OPEN_TEAM_FORMATS[name] }));
@@ -1481,7 +1483,10 @@ console.log('MH. match header (the Match view): the identity draws the header, t
   voiceGate.go();
   await settle(4);
   check('MH4 the voice slot settles, and the lock badge shows for an encrypted match without its key', !host.querySelector('.voice-slot.pending') && !!host.querySelector('.match-header .voice-badge'));
-  check('MH4 nothing on the view is held at any point (no load-busy)', !host.querySelector('.load-busy'));
+  // Scoped to the visible content. The pre-mounted tabs load hidden (.warm-hidden, height 0, never painted), and their
+  // own frames may still be busy here; holding the visible first paint is what this check owns.
+  const visibleBusy = [...host.querySelectorAll('.load-busy')].filter((el) => !el.closest('.warm-hidden'));
+  check('MH4 nothing visible on the view is held (no load-busy outside the hidden pre-mounted tabs)', visibleBusy.length === 0, visibleBusy.map((el) => el.className).join(' | '));
   unmount(view);
   host.remove();
 }
