@@ -1,12 +1,13 @@
 <script>
   import { ProfileLink, PlayerAvatar } from 'spectra/helpers';
-  import { loadForMatch, S, SQL_ROSTER, readUnit, STATE_WORD, isSteam } from 'spectra/helpers';
-  import { SQL_TEAMS, namesOf, rosterOf, cellValue, cellText, sortRows, DASH, teamClass } from 'spectra/helpers';
-  import { LoadBox } from 'spectra/helpers';
+  import { S, SQL_ROSTER, STATE_WORD, isSteam, whileCurrent, progressive } from 'spectra/helpers';
+  import { SQL_TEAMS, namesOf, rosterOf, cellValue, cellText, sortRows, DASH, teamClass, unitAsReady } from 'spectra/helpers';
   import { CardPile } from 'spectra/helpers';
 
   // The Overview: the big picture of the match. Its one block of stats is the top players, each
-  // card a player picked by the z-score over the favourable stats below, then the rosters.
+  // card a player picked by the z-score over the favourable stats below, then the rosters. The frame
+  // draws at once: the cards hold their places with pending markers until the ranking reads settle, and
+  // each card's stat value fills in as its read arrives.
   let { spectra, context, back = '' } = $props();
 
   // The player cards' favourable metrics: each z is the stored match z-score (the
@@ -30,10 +31,32 @@
   ];
   // The metrics a card shows: the two favourable ones with the largest z-score.
   const FAVOURABLE = 2;
-  // Before the data: one held, spinning card per top-player slot, so the row already has its space.
+  // Before the ranking: the card places, each with its pending marker, so the row already has its space.
   const HELD = Array.from({ length: TOP_PLAYERS }, (_, i) => i);
 
-  let summary = $state(null);
+  // The reads, each its own slot: the teams and the roster, the adr (the tie-break) and each z-score and
+  // base value. Null (or missing) until it arrives.
+  let roster = $state(null);
+  let teams = $state(null);
+  let units = $state({});
+
+  $effect(() =>
+    whileCurrent((isCurrent) => {
+      const matchId = context.matchId;
+      roster = null;
+      teams = null;
+      units = {};
+      if (matchId == null) return;
+      const reads = progressive({ isCurrent });
+      const failed = (_, slot) => spectra.report(slot.cause);
+      reads.add('teams', () => spectra.queryAsReady(SQL_TEAMS), { apply: (r) => (teams = r.rows), fail: failed });
+      reads.add('roster', () => spectra.queryAsReady(SQL_ROSTER), { apply: (r) => (roster = r.rows), fail: failed });
+      // Each name is one slot (match_adr is both the tie-break and the ADR card's base value).
+      for (const name of new Set(['match_adr', ...Z_METRICS.map((c) => c.z), ...Z_METRICS.map((c) => c.metric)])) {
+        reads.add(name, () => unitAsReady(spectra, name), { apply: (u) => (units = { ...units, [name]: u }) });
+      }
+    }),
+  );
 
   // The lobby's largest stored value of one base metric (the bar's full length); null when the
   // read is not fresh or holds no number.
@@ -47,19 +70,13 @@
     return max;
   }
 
-  async function loadSummary(matchId) {
-    if (matchId == null) return null;
-    const [teamRows, roster, adr, ...units] = await Promise.all([
-      spectra.query(SQL_TEAMS),
-      spectra.query(SQL_ROSTER),
-      readUnit(spectra, 'match_adr'),
-      ...Z_METRICS.map((c) => readUnit(spectra, c.z)),
-      ...Z_METRICS.map((c) => readUnit(spectra, c.metric)),
-    ]);
-    const names = namesOf(teamRows.rows, rosterOf(roster.rows));
-    const zUnits = units.slice(0, Z_METRICS.length);
-    const baseUnits = units.slice(Z_METRICS.length);
-    const candidates = rosterOf(roster.rows)
+  const zUnits = $derived(Z_METRICS.map((c) => units[c.z]));
+  const baseUnits = $derived(Z_METRICS.map((c) => units[c.metric]));
+  const names = $derived(teams && roster ? namesOf(teams, rosterOf(roster)) : null);
+  // The ranking needs the roster, the adr tie-break and every z-score; a base value only fills its cell.
+  const ranked = $derived.by(() => {
+    if (!roster || !units.match_adr || zUnits.some((u) => !u)) return null;
+    const candidates = rosterOf(roster)
       .map((p) => {
         const zs = zUnits.map((u) => cellValue(u, p.steamId)).filter((z) => z != null);
         return {
@@ -67,101 +84,95 @@
           name: p.name,
           side: p.side,
           zSum: zs.length ? zs.reduce((a, b) => a + b, 0) : null,
-          adr: cellValue(adr, p.steamId),
+          adr: cellValue(units.match_adr, p.steamId),
         };
       })
       .filter((p) => p.zSum != null);
-    const lobbyMax = baseUnits.map(lobbyMaxOf);
+    const lobbyMax = baseUnits.map((u) => (u ? lobbyMaxOf(u) : null));
     const top = sortRows(candidates, TOP_ORDER, (k, p) => p[k]).slice(0, TOP_PLAYERS).map((p) => {
       // The two favourable metrics with the largest z-score; a z of zero or below is not favourable.
       // Each shows its stored value with a bar: the value's share of the lobby's largest one.
       const favs = Z_METRICS.map((c, i) => {
-        const v = cellValue(baseUnits[i], p.steam);
+        const v = baseUnits[i] ? cellValue(baseUnits[i], p.steam) : null;
         const max = lobbyMax[i];
         return {
           key: c.z,
           label: c.label,
           z: cellValue(zUnits[i], p.steam),
-          value: cellText(baseUnits[i], p.steam, c.format),
+          value: baseUnits[i] ? cellText(baseUnits[i], p.steam, c.format) : null,
           pct: v != null && max > 0 ? Math.min(100, Math.max(0, (v / max) * 100)) : null,
         };
       }).filter((f) => f.z != null && f.z > 0);
-      const ranked = sortRows(favs, [{ key: 'z', desc: true }], (k, f) => f[k]).slice(0, FAVOURABLE);
+      const ranks = sortRows(favs, [{ key: 'z', desc: true }], (k, f) => f[k]).slice(0, FAVOURABLE);
       return {
         steam: p.steam,
         name: p.name,
         side: p.side,
-        team: p.side === 'ct' ? names.ct || S.match.summaryTeam1 : names.t || S.match.summaryTeam2,
+        team: names ? (p.side === 'ct' ? names.ct || S.match.summaryTeam1 : names.t || S.match.summaryTeam2) : null,
         // Every card shows the same number of metric rows: a missing one is an empty row.
-        favs: Array.from({ length: FAVOURABLE }, (_, i) => ranked[i] ?? null),
+        favs: Array.from({ length: FAVOURABLE }, (_, i) => ranks[i] ?? null),
       };
     });
-    // The text when no card shows: the state of the first z-score read that is not fresh, else a dash.
+    return top;
+  });
+  // The text when no card shows: the state of the first z-score read that is not fresh, else a dash.
+  const noneState = $derived.by(() => {
+    if (!ranked) return null;
     const bad = zUnits.find((u) => u.state !== 'fresh');
-    const topState = bad ? STATE_WORD[bad.state] || bad.state : DASH;
-    return { top, topState };
-  }
-
-  $effect(
-    loadForMatch(
-      () => context.matchId,
-      loadSummary,
-      (res) => {
-        summary = res;
-      },
-      (e) => spectra.report(e),
-    ),
-  );
+    return bad ? STATE_WORD[bad.state] || bad.state : DASH;
+  });
 </script>
 
 <section class="match-overview">
-  {#if !summary}
-    <div class="match-summary">
-      <h3 class="match-summary-head">{S.match.summaryTopHead}</h3>
+  <div class="match-summary">
+    <h3 class="match-summary-head">{S.match.summaryTopHead}</h3>
+    {#if !ranked}
       <CardPile cls="match-summary-cards">
         {#each HELD as i (i)}
-          <LoadBox tag="div" class="match-summary-card" busy name="match-overview-card" key=""></LoadBox>
+          <div class="match-summary-card">
+            <div class="match-summary-card-head"><span class="pending-dot" role="img" aria-label={S.profiles.p1PendingLabel}></span></div>
+            <ul class="match-summary-favs">
+              {#each Array.from({ length: FAVOURABLE }, (_, k) => k) as k (k)}
+                <li>&nbsp;</li>
+              {/each}
+            </ul>
+          </div>
         {/each}
       </CardPile>
-    </div>
-  {:else}
-    <div class="match-summary">
-      <h3 class="match-summary-head">{S.match.summaryTopHead}</h3>
-      {#if summary.top.length}
-        <CardPile cls="match-summary-cards">
-          {#each summary.top as p (p.steam)}
-            <div class="match-summary-card">
-              <div class="match-summary-card-head">
-                <PlayerAvatar steam={p.steam} />
-                {#if isSteam(p.steam)}
-                  <ProfileLink steam={p.steam} name={p.name} nav={spectra.navigate} variant="name-link" />
-                {:else}
-                  {p.name}
-                {/if}
-                <span class="match-summary-team {teamClass(p.side)}">{p.team}</span>
-              </div>
-              <ul class="match-summary-favs">
-                {#each p.favs as f, i (i)}
-                  <li>
-                    {#if f}
-                      <span>{f.label} {f.value}</span>
-                      {#if f.pct != null}
-                        <span class="match-summary-bar" aria-hidden="true"><span style="width: {f.pct}%"></span></span>
-                      {/if}
-                    {:else}
-                      <span>&nbsp;</span>
-                    {/if}
-                  </li>
-                {/each}
-              </ul>
+    {:else if ranked.length}
+      <CardPile cls="match-summary-cards">
+        {#each ranked as p (p.steam)}
+          <div class="match-summary-card">
+            <div class="match-summary-card-head">
+              <PlayerAvatar steam={p.steam} />
+              {#if isSteam(p.steam)}
+                <ProfileLink steam={p.steam} name={p.name} nav={spectra.navigate} variant="name-link" />
+              {:else}
+                {p.name}
+              {/if}
+              <span class="match-summary-team {teamClass(p.side)}">{#if p.team}{p.team}{:else}<span class="pending-dot" role="img" aria-label={S.profiles.p1PendingLabel}></span>{/if}</span>
             </div>
-          {/each}
-        </CardPile>
-      {:else}
-        <p class="match-summary-empty">{summary.topState}</p>
-      {/if}
-    </div>
-  {/if}
+            <ul class="match-summary-favs">
+              {#each p.favs as f, i (i)}
+                <li>
+                  {#if f}
+                    <span>{f.label} {#if f.value != null}{f.value}{:else}<span class="pending-dot" role="img" aria-label={S.profiles.p1PendingLabel}></span>{/if}</span>
+                    {#if f.pct != null}
+                      <span class="match-summary-bar" aria-hidden="true"><span style="width: {f.pct}%"></span></span>
+                    {/if}
+                  {:else}
+                    <span>&nbsp;</span>
+                  {/if}
+                </li>
+              {/each}
+            </ul>
+          </div>
+        {/each}
+      </CardPile>
+    {:else}
+      <p class="match-summary-empty">{noneState}</p>
+    {/if}
+  </div>
   <!-- The rosters (R-RS): the Scoreboard tab's rosters block, mounted as-is. Its per-team sections
        are drawn as plain blocks here, not as boxes: the Overview is one panel, so no panel in a panel. -->
   <div class="match-overview-rosters">

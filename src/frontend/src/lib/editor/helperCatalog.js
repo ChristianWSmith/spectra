@@ -21,6 +21,8 @@ export const SPECTRA_HELPERS = [
   call('query', 'sql, binds?', 'A live, read-only statement over the library, with no freshness. Resolves to { columns, rows }.'),
   call('readMetrics', 'names', 'spectra.metric for each name at once: a Map from name to read. A failed read is its own failed state.'),
   call('readMetricsAsReady', 'names, onRead', 'spectra.readMetrics, but onRead(name, read) runs as each read settles, so a panel fills in cell by cell.'),
+  call('queryAsReady', 'sql, binds?', 'spectra.query, but it does not count as a read in flight: the panel draws at once and the rows fill in when they arrive. Resolves to { columns, rows }.'),
+  call('metricAsReady', 'name, binds?', 'spectra.metric, but it does not count as a read in flight: the panel draws at once and the value fills in when it arrives.'),
   call('track', 'promise', 'Counts a load the component runs itself as a read in flight.'),
   value('busy', 'boolean', 'True while any read or tracked load is in flight.'),
   call('whileCurrent', 'run', 'For a load started in an effect: run receives isCurrent(), and a late result is dropped once the inputs change.'),
