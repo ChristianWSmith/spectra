@@ -1412,6 +1412,10 @@ check('DESIGN 11: focusable rows, interactive chips and chart points have a --fo
   /tr\.clickable:focus-visible > td \{[^}]*var\(--focus\)/.test(styleCss) &&
   /button\.chip:focus-visible \{[^}]*var\(--focus\)/.test(styleCss) &&
   /\.econ-hit:focus-visible \{[^}]*var\(--focus\)/.test(styleCss));
+// The pending dot's shared rule (source check only: this harness does not load style.css into jsdom, and jsdom
+// does not cascade width or background, so the rendered size is not asserted here).
+check('pending dot: the shared stylesheet defines a 6 px round dot in the CT colour for every view',
+  /(^|\n)\.pending-dot \{[^}]*width: 6px;[^}]*height: 6px;[^}]*border-radius: 50%;[^}]*background: var\(--ct\)/.test(styleCss));
 
 // --- R. the round-events grid (transposed, R-GRID): one row per round, one column per player, the dash for a missing round ---
 console.log('R. the round-events grid (match 7)');
