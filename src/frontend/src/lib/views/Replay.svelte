@@ -4353,7 +4353,7 @@
             {#if filter.cats.length === 0}
               {S.replay.noCategoriesEnabled}
             {:else if feedLoading}
-              <LoadBox tag="div" class="lm-hold" busy name="replay-feed" key=""></LoadBox>
+              <span class="lm-pending muted" aria-busy="true">…</span>
             {:else}
               {S.replay.noEventsMatch}
             {/if}
@@ -4366,7 +4366,6 @@
         </button>
       {/if}
       {#if feedLoading && feedRows.length > 0}
-        <LoadBox tag="div" class="lm-hint-hold" busy name="replay-feed-more" key=""></LoadBox>
       {/if}
       {/if}
       {#if selected}
@@ -4448,7 +4447,7 @@
               </details>
               <button class="btn small" onclick={copyDetail}>{copied ? S.replay.copied : S.replay.copyPayloads}</button>
             {:else if !detailError}
-              <LoadBox tag="div" class="payload-hold" busy name="replay-payloads" key=""></LoadBox>
+              <p class="payload-pending muted" aria-busy="true">…</p>
             {/if}
           {:else if selected.source === 'chat'}
             <dl class="facts lm-facts">

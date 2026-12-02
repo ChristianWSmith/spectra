@@ -69,19 +69,21 @@ console.log('B. Replay’s four loading sites (harness exists but never holds a 
     /<LoadBox [^>]*name="view:replay"/.test(replay) && replay.includes('load-progress'),
     '',
   );
+  // Owner rule: no view body is held for data. The feed and payload panels draw their chrome at once
+  // and show a pending marker (aria-busy) while their data loads; no LoadBox holds them.
   check(
-    'feed empty-state: the loading state of the feed is a shell',
-    /<LoadBox [^>]*name="replay-feed"/.test(replay),
+    'feed empty-state: the loading state of the feed is a pending marker, not a hold',
+    /class="lm-pending muted" aria-busy="true"/.test(replay) && !/<LoadBox [^>]*name="replay-feed"/.test(replay),
     '',
   );
   check(
-    'load-more follow-up: the hint under the button is a shell',
-    /<LoadBox [^>]*name="replay-feed-more"/.test(replay),
+    'load-more follow-up: no hint hold under the button (the button label carries the state)',
+    !/name="replay-feed-more"/.test(replay),
     '',
   );
   check(
-    'detail pane: the payloads loading is a shell',
-    /<LoadBox [^>]*name="replay-payloads"/.test(replay),
+    'detail pane: the payloads loading is a pending marker, not a hold',
+    /class="payload-pending muted" aria-busy="true"/.test(replay) && !/<LoadBox [^>]*name="replay-payloads"/.test(replay),
     '',
   );
   // The busy LOAD-MORE button keeps its label (the busy-button
@@ -107,13 +109,14 @@ console.log('C. busy-button labels stay plain text (owner ruling: the exemption)
 console.log('D. Settings + Explorer: the follow-up sites (block mode, copy preserved)');
 {
   const sett = src('views/Settings.svelte');
-  // The plugin list and the analysis rules are LoadBoxes (the shell draws their spinner); the data and
-  // CS2-asset lines remain block chips with their words as the details text.
+  // The plugin list and the analysis rules are LoadBoxes (busy only once settled); the data and
+  // map-pack cards draw their frame at once with a pending marker in the body (owner rule: no data hold).
   check(
-    'Settings: the data and map-pack lines are shells, none left as chips or raw <p>',
+    'Settings: the data and map-pack cards draw a pending marker, not a hold, and no chip or raw <p>',
     (sett.match(/<StatusChip block detail="Loading…" \/>/g) || []).length === 0 &&
-      /<LoadBox [^>]*name="settings-data"/.test(sett) &&
-      /<LoadBox [^>]*name="settings-mappacks"/.test(sett) &&
+      (sett.match(/class="muted sett-pending" aria-busy="true"/g) || []).length >= 3 &&
+      !/<LoadBox [^>]*name="settings-data"/.test(sett) &&
+      !/<LoadBox [^>]*name="settings-mappacks"/.test(sett) &&
       !/role="status">Loading…<\/p>/.test(sett),
     String((sett.match(/<StatusChip block detail="Loading…" \/>/g) || []).length),
   );

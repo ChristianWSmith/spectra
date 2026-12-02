@@ -5025,6 +5025,13 @@ svelteCompile(harnessTSrc, 'harnessT.svelte', harnessTOut);
 const modT = await import(pathToFileURL(harnessTOut).href);
 resetReplayPreload();
 mount(modT.default, { target: targetT });
+await sleep(60); // first paint, while the delayed feed is still in flight
+// Owner rule: the feed draws its chrome at once and marks its pending load; no LoadBox holds the view body.
+check(
+  'T first paint: the feed chrome is drawn with a pending marker while its read is in flight (no lm-hold)',
+  !!targetT.querySelector('.lm-toolbar') && !!targetT.querySelector('.lm-pending') && !targetT.querySelector('.lm-hold'),
+  String(targetT.querySelector('aside')?.className ?? 'no aside'),
+);
 await sleep(700); // load → startEngine (seed applies), then the delayed feed settles + the ?sel= effect runs
 const loopBtnT = () =>
   targetT.querySelector('.replay-transport button[aria-label="Loop range"]');

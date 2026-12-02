@@ -903,7 +903,7 @@
         <p class="error" role="alert">{dataError}</p>
       {/if}
     {:else if !error}
-      <LoadBox tag="div" class="sett-hold" busy name="settings-data" key=""></LoadBox>
+      <p class="muted sett-pending" aria-busy="true">…</p>
     {/if}
   </section>
 
@@ -1056,7 +1056,7 @@
         </div>
       </dl>
     {:else}
-      <LoadBox tag="div" class="sett-hold" busy name="settings-mappacks" key=""></LoadBox>
+      <p class="muted sett-pending" aria-busy="true">…</p>
     {/if}
     {#if mpMsg}<p class="sett-msg" role="status">{mpMsg}</p>{/if}
     {#if mpError}<p class="error" role="alert">{mpError}</p>{/if}
@@ -1188,8 +1188,10 @@
     {#if pluginMsg}
       <p class="sett-msg" role="status">{pluginMsg}</p>
     {/if}
-    <LoadBox tag="div" class="sett-plugins-body" busy={pluginsState.busy} key={pluginsState.key} name="view:settings-plugins">
-    {#if plugins.length === 0}
+    <LoadBox tag="div" class="sett-plugins-body" busy={pluginsState.busy && pluginsState.settled} key={pluginsState.key} name="view:settings-plugins">
+    {#if !pluginsState.settled}
+      <p class="muted sett-pending" aria-busy="true">…</p>
+    {:else if plugins.length === 0}
       {#if !pluginsError}
         <!-- Gated on the list error: a failed read is UNKNOWN, not
              "none installed" — the alert above carries the failure. -->
@@ -1387,7 +1389,7 @@
     {#if cfgError}
       <p class="error" role="alert">{cfgError}</p>
     {/if}
-    <LoadBox tag="div" class="sett-rules-body" busy={cfgState.busy} key={cfgState.key} name="view:settings-rules">
+    <LoadBox tag="div" class="sett-rules-body" busy={cfgState.busy && cfgState.settled} key={cfgState.key} name="view:settings-rules">
     <div class="sett-rules">
       <div class="sett-field">
         <label class="field-label" for="sett-trade">{S.settings.tradeWindowLabel}</label>

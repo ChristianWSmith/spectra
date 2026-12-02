@@ -457,7 +457,8 @@
           <button class="btn small" onclick={refreshSchema}>Retry</button>
         </p>
       {/if}
-      <LoadBox tag="div" class="sql-tables" busy={schemaState.busy} key={schemaState.key} name="view:sql-schema">
+      <LoadBox tag="div" class="sql-tables" busy={schemaState.busy && schemaState.settled} key={schemaState.key} name="view:sql-schema">
+        {#if !schemaState.settled}<p class="muted sql-pending" aria-busy="true">…</p>{/if}
         {#each schema as t (t.name)}
           <div class="sql-table" class:open={openTables[t.name]}>
             <button

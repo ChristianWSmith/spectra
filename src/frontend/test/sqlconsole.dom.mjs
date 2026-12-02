@@ -239,6 +239,13 @@ const inst = mount(mod.default, {
   props: { openDocs: (s) => (globalThis.__docs = [...(globalThis.__docs || []), s]) },
 });
 
+// First paint (synchronous, before the schema read lands): the schema list draws its frame with a pending
+// marker, and no LoadBox holds the body behind a spinner (owner rule: a data read never holds a view).
+const firstPaintSql = {
+  shell: !!target.querySelector('.sql-tables'),
+  pending: target.querySelectorAll('.sql-tables .sql-pending[aria-busy="true"]').length,
+  held: target.querySelectorAll('.sql-tables.load-busy').length,
+};
 const sleep = (ms = 40) => new Promise((r) => setTimeout(r, ms));
 await sleep(120); // mount + the schema/history/saved reads
 
@@ -250,6 +257,11 @@ function check(name, cond, detail = '') {
     console.log('  FAIL ' + name + (detail ? ' — ' + detail : ''));
   }
 }
+check(
+  'first paint: the schema list draws its frame with a pending marker at once, not held (no load-busy)',
+  firstPaintSql.shell && firstPaintSql.pending === 1 && firstPaintSql.held === 0,
+  JSON.stringify(firstPaintSql),
+);
 const click = (el) => el.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }));
 // bind:value listens for the delegated `input` event — set the value the
 // way a keystroke would leave it and dispatch it.
