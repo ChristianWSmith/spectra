@@ -1,7 +1,6 @@
 <script>
   import { LoadMore, createPager, ProfileBasis } from 'spectra/helpers';
-  import { pendingCell } from 'spectra/helpers';
-  import { S, DASH, fmt1, cellFormat, listedPlayers, progressive, whileCurrent, splitTable, MetricCell, dimsOf, EmptyTableRow, MetricTd, sortRows, sortHeaders, SortTh } from 'spectra/helpers';
+  import { S, DASH, fmt1, cellFormat, listedPlayers, progressive, whileCurrent, splitTable, PendingDot, dimsOf, EmptyTableRow, MetricTd, sortRows, sortHeaders, SortTh } from 'spectra/helpers';
 
   // settled is the promise of a stateful read's settled value: a failed slot rejects with its cause, as the raw read did.
   const settled = (slot) => slot.done.then((s) => (s.state === 'failed' ? Promise.reject(s.cause ?? new Error(s.error)) : s.value));
@@ -36,16 +35,16 @@
   // steamId → name, from the library's player list (bots are never listed). The list is one slot: the
   // table draws at once, and a name shows as its pending marker until the list lands.
   let names = $state(new Map());
-  let namesDone = $state(false);
+  let namesSlot = $state(undefined); // the list read's slot (undefined while in flight)
   $effect(() =>
     whileCurrent((isCurrent) => {
       progressive({ isCurrent }).add('players', () => settled(spectra.stateful.listPlayers('')), {
-        apply: (rows) => {
+        apply: (rows, slot) => {
           names = new Map(listedPlayers(rows || []).map((r) => [r.steamId, r.name || '']));
-          namesDone = true;
+          namesSlot = slot;
         },
         fail: (e, slot) => {
-          namesDone = true;
+          namesSlot = slot;
           spectra.report(slot.cause);
         },
       });
@@ -106,7 +105,7 @@
         {#each opponents as sid (sid)}
           {@const d = diffOf(sid)}
           <tr>
-            <td title={sid}>{#if namesDone || nameOf(sid)}{nameOf(sid) || DASH}{:else}<MetricCell pres={pendingCell()} format={(v) => v} />{/if}</td>
+            <td title={sid}>{#if nameOf(sid)}{nameOf(sid)}{:else if namesSlot?.state === 'failed'}<PendingDot tone="failed" />{:else if namesSlot && namesSlot.state !== 'pending'}<PendingDot tone="nodata" />{:else}<PendingDot />{/if}</td>
             <MetricTd pres={cellFor(KD, sid)} format={cellFormat(defs, KD)} chip={sweep.chip(defs.get(KD))} />
             <MetricTd pres={cellFor(WITH, sid)} format={cellFormat(defs, WITH)} chip={sweep.chip(defs.get(WITH))} />
             <MetricTd pres={cellFor(WITHOUT, sid)} format={cellFormat(defs, WITHOUT)} chip={sweep.chip(defs.get(WITHOUT))} />

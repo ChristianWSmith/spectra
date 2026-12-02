@@ -81,7 +81,7 @@ export const UI_PIECES = [
   { name: 'EmptyTableRow', detail: 'spectra.ui.EmptyTableRow', doc: 'The one row a table shows when it has nothing to list: a state chip, or the text. Props: colspan, empty, text, chip.' },
   { name: 'LoadBox', detail: 'spectra.ui.LoadBox', doc: 'The loading shell: holds its height while a load runs and shows a spinner over the content. Props: busy, name, key, tag, class; children.' },
   { name: 'RetryButton', detail: 'spectra.ui.RetryButton', doc: 'The button beside a failed read, to load it again. Props: onretry, label.' },
-  { name: 'MetricCell', detail: 'spectra.ui.MetricCell', doc: "A metric's cell. Props: pres (from metricPresentation), format, chip, words." },
+  { name: 'MetricCell', detail: 'spectra.ui.MetricCell', doc: "A metric's cell. Props: pres (from metricPresentation), format." },
   { name: 'WinnerCell', detail: 'spectra.ui.WinnerCell', doc: "A round's winning team, as a chip (team colour). Props: name, team, winner, title." },
   { name: 'StatCard', detail: 'spectra.ui.StatCard', doc: 'A labelled figure, with an optional sub-line. Props: label, labelTitle, value, sub, title, cls, subCls, badge, onclick (a card that is clicked becomes a button); slots subSlot and valueSlot.' },
   { name: 'PendingDot', detail: 'spectra.ui.PendingDot', doc: 'The marker for a read with no value to show: a 6 px dot. Blue while the read is in flight (the default). Inline in text by default; box fills a box it is given and centres the dot in it. Props: box, tone (pending, nodata for yellow no data, failed or na for red).' },

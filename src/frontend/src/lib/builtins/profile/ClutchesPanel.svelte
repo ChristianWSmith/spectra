@@ -1,6 +1,5 @@
 <script>
-  import { LoadMore, createPager, S, fmtDate, DASH, splitTable, MetricCell, StatCard, EmptyNote, openMatch, openRow, progressive, whileCurrent, cellFormat, MetricStatCard, RateRing, CardPile, OutcomeChip, ClutchToggles } from 'spectra/helpers';
-  import { pendingCell } from 'spectra/helpers';
+  import { LoadMore, createPager, S, fmtDate, DASH, splitTable, MetricCell, PendingDot, StatCard, EmptyNote, openMatch, openRow, progressive, whileCurrent, cellFormat, MetricStatCard, RateRing, CardPile, OutcomeChip, ClutchToggles } from 'spectra/helpers';
 
   // settled is the promise of a stateful read's settled value: a failed slot rejects with its cause, as the raw read did.
   const settled = (slot) => slot.done.then((s) => (s.state === 'failed' ? Promise.reject(s.cause ?? new Error(s.error)) : s.value));
@@ -24,8 +23,8 @@
   // match row of each distinct match it names. A failed list read shows its own note,
   // never the empty note.
   let clutchList = $state([]);
-  let listDone = $state(false);
-  let listFailed = $state(false);
+  // listSlot: the list read's slot (undefined while the list is in flight: the pending dot).
+  let listSlot = $state(undefined);
   // matchId → the match row (null when that match failed to load), one slot per distinct match.
   let matches = $state(new Map());
   // The list and each match draw on their own: the list's rows show at once, each match fills in its row.
@@ -34,15 +33,14 @@
       const sid = steamId;
       clutchList = [];
       matches = new Map();
-      listFailed = false;
-      listDone = false;
+      listSlot = undefined;
       if (!sid) return;
       const reads = progressive({ isCurrent });
       reads.add('list', () => settled(spectra.stateful.getProfileClutches(sid)), {
-        apply: (rows) => {
+        apply: (rows, slot) => {
           const list = rows || [];
           clutchList = list;
-          listDone = true;
+          listSlot = slot;
           // A match that fails to load shows the dash; it does not hide the list.
           const ids = [...new Set(list.map((c) => c.matchId))];
           reads.each(ids, (id) => id, (id) => settled(spectra.stateful.getMatch(id)), {
@@ -51,8 +49,7 @@
           });
         },
         fail: (e, slot) => {
-          listFailed = true;
-          listDone = true;
+          listSlot = slot;
           spectra.report(slot.cause);
         },
       });
@@ -125,10 +122,10 @@
   </CardPile>
 
   <h2>{S.profilePanels.clutchListHeading}</h2>
-  {#if listFailed}
+  {#if listSlot?.state === 'failed'}
     <EmptyNote>{S.profilePanels.clutchListFailed}</EmptyNote>
-  {:else if !listDone}
-    <MetricCell pres={pendingCell()} format={(v) => v} />
+  {:else if !listSlot || listSlot.state === 'pending'}
+    <PendingDot />
   {:else if clutchList.length === 0}
     <EmptyNote>{S.profilePanels.noClutchList}</EmptyNote>
   {:else}
@@ -169,14 +166,14 @@
                     }}>{m?.map || DASH}</button
                   >
                 {:else}
-                  <MetricCell pres={pendingCell()} format={(v) => v} />
+                  <PendingDot />
                 {/if}
               </td>
               <td>
                 {#if matches.has(c.matchId)}
                   {m ? fmtDate(m.extractedAt) : DASH}
                 {:else}
-                  <MetricCell pres={pendingCell()} format={(v) => v} />
+                  <PendingDot />
                 {/if}
               </td>
               <td class="num">{c.round}</td>

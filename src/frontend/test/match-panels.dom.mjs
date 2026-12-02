@@ -588,7 +588,16 @@ const mountPanel = async ({ source, context, props = {}, reads: readsOverride = 
   return target;
 };
 
-const text = (el) => (el ? el.textContent.replace(/\s+/g, ' ').trim() : '');
+// A cell that is only a Slot dot reads as its state: the yellow dot is 'no-data dot', the red one 'failed dot'.
+// The pending marker: a blue dot. The yellow no-data and red failed dots are not pending.
+const PENDING_DOT = '.pending-dot:not(.pending-dot-nodata):not(.pending-dot-failed)';
+const text = (el) => {
+  if (!el) return '';
+  const t = el.textContent.replace(/\s+/g, ' ').trim();
+  if (t === '' && el.querySelector('.pending-dot-nodata')) return 'no-data dot';
+  if (t === '' && el.querySelector('.pending-dot-failed')) return 'failed dot';
+  return t;
+};
 // The rows of a table: each row's cell texts.
 const tableRows = (root) =>
   [...root.querySelectorAll('tbody tr:not(.team-head)')].map((tr) => [...tr.children].map((td) => text(td)));
@@ -655,8 +664,8 @@ check('the team is the block header, not a column: the T block is named by the s
   [...root.querySelectorAll('tbody.team-block tr.team-head')].map((tr) => text(tr)).join('|'));
 check('the name cell carries the team colour class by final side (the team colour lives on the name)', !!root.querySelector('tbody tr td.name-cell.team-a'));
 check('no per-row team chip is drawn', root.querySelector('tbody tr td .chip') === null);
-check('a metric that was hidden before (K/D, KDA, 4K, Trade) is shown: a stored value, a zero, a dash for a missing one',
-  rows[0][hs.indexOf('K/D')] === '2.00' && rows[0][hs.indexOf('KDA')] === '2.30' && rows[0][hs.indexOf('4K')] === '0' && rows[5][hs.indexOf('Trade')] === '—',
+check('a metric that was hidden before (K/D, KDA, 4K, Trade) is shown: a stored value, a zero, the no-data dot for a missing one',
+  rows[0][hs.indexOf('K/D')] === '2.00' && rows[0][hs.indexOf('KDA')] === '2.30' && rows[0][hs.indexOf('4K')] === '0' && rows[5][hs.indexOf('Trade')] === 'no-data dot',
   JSON.stringify(rows[0]) + ' ' + JSON.stringify(rows[5]));
 
 check('Open +/-: each stored value as a plain int (no plus sign), Alpha 3, Bravo -2, Alice -1, Charlie -2, Delta -1, Echo 0',
@@ -785,15 +794,15 @@ root = await mountPanel({ source: panels.SCOREBOARD_SOURCE, context: MATCH, prop
 rows = tableRows(root);
 const kIdx = headers(root).indexOf('K');
 const adrIdx = headers(root).indexOf('ADR');
-check('a metric being calculated draws no state word: the plain dash in every row (owner ruling, lazy metrics)',
-  rows.every((r) => r[kIdx] === '—'), JSON.stringify(rows.map((r) => r[kIdx])));
+check('a metric being calculated draws no state word: the no-data dot in every row (owner ruling, lazy metrics)',
+  rows.every((r) => r[kIdx] === 'no-data dot'), JSON.stringify(rows.map((r) => r[kIdx])));
 const failedCells = [...root.querySelectorAll(`tbody tr td:nth-child(${adrIdx + 1})`)];
 check('a failed metric header names the failure in its tooltip',
   root.querySelectorAll('thead th')[adrIdx].title === 'Formula of match_adr — couldn’t calculate: adr engine error',
   root.querySelectorAll('thead th')[adrIdx].title);
-check('a failed metric shows Failed, with the engine error as its title',
-  failedCells.length === 6 && failedCells.every((td) => td.textContent.trim() === 'Failed' && td.title === 'adr engine error'),
-  failedCells.map((td) => td.textContent.trim() + '|' + td.title).join(' '));
+check('a failed metric shows the red failed dot, with the engine error as its title',
+  failedCells.length === 6 && failedCells.every((td) => !!td.querySelector('.pending-dot-failed') && td.title === 'adr engine error'),
+  failedCells.map((td) => text(td) + '|' + td.title).join(' '));
 
 // --- I. the match view reads its own match's state -----------------------------------
 console.log('I. per-match state (the library word says behind, this match is fresh)');
@@ -861,13 +870,13 @@ check('CT: kills, deaths, assists and damage are the CT sums',
   byName(sideRows, 'A') === 'Alpha:2|Bravo:1|Alice:1' && byName(sideRows, 'DMG') === 'Alpha:1,000|Bravo:500|Alice:240',
   [byName(sideRows, 'K'), byName(sideRows, 'D'), byName(sideRows, 'A'), byName(sideRows, 'DMG')].join(' / '));
 check('CT: ADR, KAST % and K/D are the CT ratios; Bravo has no CT KAST row, so a dash',
-  byName(sideRows, 'ADR') === 'Alpha:100.0|Bravo:50.0|Alice:20.0' && byName(sideRows, 'KAST %') === 'Alpha:70%|Bravo:—|Alice:50%' && byName(sideRows, 'K/D') === 'Alpha:2.80|Bravo:0.60|Alice:0.33',
+  byName(sideRows, 'ADR') === 'Alpha:100.0|Bravo:50.0|Alice:20.0' && byName(sideRows, 'KAST %') === 'Alpha:70%|Bravo:no-data dot|Alice:50%' && byName(sideRows, 'K/D') === 'Alpha:2.80|Bravo:0.60|Alice:0.33',
   [byName(sideRows, 'ADR'), byName(sideRows, 'KAST %'), byName(sideRows, 'K/D')].join(' / '));
 check('CT: KDA and +/- are the CT values, the plus-minus signed',
   byName(sideRows, 'KDA') === 'Alpha:3.20|Bravo:0.70|Alice:0.50' && byName(sideRows, '+/-') === 'Alpha:+9|Bravo:-4|Alice:0',
   [byName(sideRows, 'KDA'), byName(sideRows, '+/-')].join(' / '));
-check('CT: the columns with no per-side metric (Util, HS %, Open K, Open +/-, Trade, Streak) are dashes',
-  ['Util', 'HS %', 'Open K', 'Open +/-', 'Trade', 'Streak'].every((l) => sideRows.every((r) => colText(r, l) === '—')));
+check('CT: the columns with no per-side metric (Util, HS %, Open K, Open +/-, Trade, Streak) are the no-data dot',
+  ['Util', 'HS %', 'Open K', 'Open +/-', 'Trade', 'Streak'].every((l) => sideRows.every((r) => colText(r, l) === 'no-data dot')));
 check('CT: the best marks follow the CT values (Alpha: most kills, fewest deaths)', bestOfCol('K') === 'Alpha' && bestOfCol('D') === 'Alpha', bestOfCol('K') + ' / ' + bestOfCol('D'));
 await choose(sideSelN2(), 't');
 sideRows = tableRows(root);
@@ -876,8 +885,8 @@ check('T: kills, deaths, damage, ADR, KAST % and K/D are the T values',
   byName(sideRows, 'K') === 'Alice:2|Charlie:12|Delta:3' && byName(sideRows, 'D') === 'Alice:5|Charlie:4|Delta:12' && byName(sideRows, 'DMG') === 'Alice:200|Charlie:960|Delta:240' &&
   byName(sideRows, 'ADR') === 'Alice:16.7|Charlie:120.0|Delta:30.0' && byName(sideRows, 'KAST %') === 'Alice:41.7%|Charlie:75%|Delta:25%' && byName(sideRows, 'K/D') === 'Alice:0.40|Charlie:3.00|Delta:0.25',
   [byName(sideRows, 'K'), byName(sideRows, 'D'), byName(sideRows, 'ADR'), byName(sideRows, 'KAST %'), byName(sideRows, 'K/D')].join(' / '));
-check('T: KDA and +/- are the T values; Open +/- is a dash',
-  byName(sideRows, 'KDA') === 'Alice:0.60|Charlie:3.75|Delta:0.25' && byName(sideRows, '+/-') === 'Alice:-1|Charlie:+8|Delta:-9' && sideRows.every((r) => colText(r, 'Open +/-') === '—'),
+check('T: KDA and +/- are the T values; Open +/- is the no-data dot',
+  byName(sideRows, 'KDA') === 'Alice:0.60|Charlie:3.75|Delta:0.25' && byName(sideRows, '+/-') === 'Alice:-1|Charlie:+8|Delta:-9' && sideRows.every((r) => colText(r, 'Open +/-') === 'no-data dot'),
   [byName(sideRows, 'KDA'), byName(sideRows, '+/-')].join(' / '));
 check('T: the best marks follow the T values (Charlie: most kills, fewest deaths)', bestOfCol('K') === 'Charlie' && bestOfCol('D') === 'Charlie', bestOfCol('K') + ' / ' + bestOfCol('D'));
 await choose(sideSelN2(), 'both');
@@ -997,7 +1006,7 @@ check('Alpha: the effect values are formatted by their kind',
   cellOf('Alpha', 'Flash success %') === '60%' && cellOf('Alpha', 'Enemies blinded per flash') === '1.40',
   cellOf('Alpha', 'Flash success %'));
 check('Alpha: the unused value is a currency value', cellOf('Alpha', 'Unused utility at death') === fmt.fmtMetric(350, 'currency'), cellOf('Alpha', 'Unused utility at death'));
-check('Echo: a missing stored value is a dash', cellOf('Echo', 'Flash success %') === '—' && cellOf('Echo', 'Unused smoke at death') === '—',
+check('Echo: a missing stored value is a dash', cellOf('Echo', 'Flash success %') === 'no-data dot' && cellOf('Echo', 'Unused smoke at death') === 'no-data dot',
   cellOf('Echo', 'Flash success %'));
 check('the per-death unused rows are removed: no "value per death" row in the table',
   metricLabels.every((l) => !/value per death$/.test(l)),
@@ -1041,11 +1050,11 @@ check('Bravo: a stored zero is a value, not a dash (0 trade success, 0 traded-de
   tradeCell('Bravo', 'Trade success %') === '0%' && tradeCell('Bravo', 'Traded death %') === '0%' && tradeCell('Bravo', 'Trade kills') === '0',
   JSON.stringify(rows[1]));
 check('Delta: no opportunities leaves the rates as dashes',
-  tradeCell('Delta', 'Trade success %') === '—' && tradeCell('Delta', 'Trade attempt %') === '—' && tradeCell('Delta', 'Traded death %') === '—',
+  tradeCell('Delta', 'Trade success %') === 'no-data dot' && tradeCell('Delta', 'Trade attempt %') === 'no-data dot' && tradeCell('Delta', 'Traded death %') === 'no-data dot',
   JSON.stringify(rows[3]));
-check('Echo: no trade row at all is a dash in every trade column', TRADE_COLS.every((l) => tradeCell('Echo', l) === '—'), JSON.stringify(rows[4]));
+check('Echo: no trade row at all is a dash in every trade column', TRADE_COLS.every((l) => tradeCell('Echo', l) === 'no-data dot'), JSON.stringify(rows[4]));
 check('Delta: no stored involvement is a dash; Bravo: a stored zero reads 0.00',
-  tradeCell('Delta', 'Trade involvement per round') === '—' && tradeCell('Bravo', 'Trade involvement per round') === '0.00',
+  tradeCell('Delta', 'Trade involvement per round') === 'no-data dot' && tradeCell('Bravo', 'Trade involvement per round') === '0.00',
   JSON.stringify([rows[1], rows[3]]));
 check('CR-054: no team footer under the trades table',
   root.querySelectorAll('table tfoot').length === 0,
@@ -1083,7 +1092,7 @@ const SUMMARY = [
   ['Alpha', '800', '', '7', '4', '57.1%', '46', '21', '45.7%', '50%', '350', '900'],
   ['Bravo', '300', '', '2', '1', '50%', '30', '9', '30%', '25%', '420', '980'],
   ['Charlie', '420', '', '4', '3', '75%', '40', '12', '30%', '40%', '300', '850'],
-  ['Delta', '90', '', '1', '0', '0%', '5', '1', '20%', '0%', '—', '960'],
+  ['Delta', '90', '', '1', '0', '0%', '5', '1', '20%', '0%', 'no-data dot', '960'],
 ];
 check('collapsed by default: one summary row per player, the name then the totals, and no weapon rows',
   JSON.stringify(summaryRows()) === JSON.stringify(SUMMARY) && weaponRowsAll().length === 0, JSON.stringify(summaryRows()));
@@ -1109,7 +1118,7 @@ await setOpen('Alpha', true);
 check('expanded: the player shows one row per weapon (AK-47, AWP), the stored values formatted',
   JSON.stringify(weaponRowsAll().map((tr) => [...tr.children].map((td) => text(td)))) === JSON.stringify([
     ['AK-47', '600', '40.0', '5', '2', '40%', '40', '18', '45%', '20%', '300', '900'],
-    ['AWP', '200', '13.5', '2', '2', '100%', '6', '3', '50%', '50%', '500', '—'],
+    ['AWP', '200', '13.5', '2', '2', '100%', '6', '3', '50%', '50%', '500', 'no-data dot'],
   ]), JSON.stringify(weaponRowsAll().map((tr) => [...tr.children].map((td) => text(td)))));
 check('expanded: the weapons are grouped by type, rifle (AK-47) then sniper (AWP), under a heading each',
   JSON.stringify([...root.querySelectorAll('tr.weapon-type-head th')].map((th) => text(th))) === JSON.stringify(['Rifles', 'Snipers']),
@@ -1161,12 +1170,12 @@ check('the rate headers keep their full names as the tooltip',
 const openRows = [...openTable.querySelectorAll('tbody tr:not(.team-head)')].map((tr) => [...tr.children].map((td) => text(td)));
 check('openings: one row per human player (CT, T, no side), the stored rates, the traded-death rate, the by-side counts, dashes where none',
   JSON.stringify(openRows) === JSON.stringify([
-    ['Alice', '—', '—', '—', '—', '—', '—', '—', '—'],
-    ['Alpha', '50%', '60%', '25%', '50%', '3', '1', '2', '—'],
-    ['Bravo', '25%', '0%', '50%', '0%', '1', '2', '—', '2'],
-    ['Charlie', '40%', '50%', '25%', '—', '—', '1', '4', '—'],
-    ['Delta', '—', '—', '—', '—', '—', '—', '—', '—'],
-    ['Echo', '—', '—', '—', '—', '—', '—', '—', '—'],
+    ['Alice', 'no-data dot', 'no-data dot', 'no-data dot', 'no-data dot', 'no-data dot', 'no-data dot', 'no-data dot', 'no-data dot'],
+    ['Alpha', '50%', '60%', '25%', '50%', '3', '1', '2', 'no-data dot'],
+    ['Bravo', '25%', '0%', '50%', '0%', '1', '2', 'no-data dot', '2'],
+    ['Charlie', '40%', '50%', '25%', 'no-data dot', 'no-data dot', '1', '4', 'no-data dot'],
+    ['Delta', 'no-data dot', 'no-data dot', 'no-data dot', 'no-data dot', 'no-data dot', 'no-data dot', 'no-data dot', 'no-data dot'],
+    ['Echo', 'no-data dot', 'no-data dot', 'no-data dot', 'no-data dot', 'no-data dot', 'no-data dot', 'no-data dot', 'no-data dot'],
   ]), JSON.stringify(openRows));
 
 // The team footer is gone: the openings table has no tfoot, so no team opening kills row.
@@ -1215,12 +1224,12 @@ check('kill matrix: the killer-by-victim header, with the stored kills as the ro
   JSON.stringify(km.head) === JSON.stringify(['Killer / victim', 'Alice', 'Alpha', 'Bravo', 'Charlie', 'Delta', 'Echo', 'Kills']), JSON.stringify(km.head));
 check('kill matrix: the stored cells, each with the killed-by share beneath it where stored (the victim\'s deaths by that killer), the blank diagonal, a dash for no kills, and the stored kills per killer',
   JSON.stringify(km.body) === JSON.stringify([
-    ['Alice', '', '—', '—', '—', '—', '—', '4'],
-    ['Alpha', '—', '', '3 100%', '2', '4', '—', '20'],
-    ['Bravo', '—', '1 50%', '', '5', '—', '—', '12'],
-    ['Charlie', '—', '2 25%', '6', '', '3', '—', '20'],
-    ['Delta', '—', '1', '—', '—', '', '—', '5'],
-    ['Echo', '—', '3', '—', '—', '—', '', '3'],
+    ['Alice', '', 'no-data dot', 'no-data dot', 'no-data dot', 'no-data dot', 'no-data dot', '4'],
+    ['Alpha', 'no-data dot', '', '3 100%', '2', '4', 'no-data dot', '20'],
+    ['Bravo', 'no-data dot', '1 50%', '', '5', 'no-data dot', 'no-data dot', '12'],
+    ['Charlie', 'no-data dot', '2 25%', '6', '', '3', 'no-data dot', '20'],
+    ['Delta', 'no-data dot', '1', 'no-data dot', 'no-data dot', '', 'no-data dot', '5'],
+    ['Echo', 'no-data dot', '3', 'no-data dot', 'no-data dot', 'no-data dot', '', '3'],
   ]), JSON.stringify(km.body));
 check('kill matrix: the footer is the stored deaths per victim, not the sum of the cells', JSON.stringify(km.foot) === JSON.stringify([['Deaths', '11', '10', '14', '15', '16', '4', '']]), JSON.stringify(km.foot));
 check('kill matrix: six diagonal cells, blank', km.diag === 6, String(km.diag));
@@ -1306,12 +1315,12 @@ check('the aim columns are in the table, in order after Name',
 const aimRows = tableRows(aimMain);
 check('one row per human player: CT, then T, then the player with no side (the bot left out), each with the stored values and dashes where absent',
   JSON.stringify(aimRows) === JSON.stringify([
-    ['Alice', '—', '—', '—', '—', '—', '—', '—', '—', '—', '—'],
+    ['Alice', 'no-data dot', 'no-data dot', 'no-data dot', 'no-data dot', 'no-data dot', 'no-data dot', 'no-data dot', 'no-data dot', 'no-data dot', 'no-data dot'],
     ['Alpha', '6', '350', '900', '400', '4.5°', '40%', '60%', '50%', '45%', '50%'],
     ['Bravo', '4', '420', '980', '380', '6.0°', '30%', '50%', '25%', '30%', '25%'],
     ['Charlie', '5', '300', '850', '410', '3.2°', '35%', '45%', '50%', '30%', '40%'],
-    ['Delta', '3', '—', '960', '500', '8.0°', '10%', '20%', '10%', '20%', '0%'],
-    ['Echo', '—', '—', '—', '—', '—', '—', '—', '—', '—', '—'],
+    ['Delta', '3', 'no-data dot', '960', '500', '8.0°', '10%', '20%', '10%', '20%', '0%'],
+    ['Echo', 'no-data dot', 'no-data dot', 'no-data dot', 'no-data dot', 'no-data dot', 'no-data dot', 'no-data dot', 'no-data dot', 'no-data dot', 'no-data dot'],
   ]), JSON.stringify(aimRows));
 const aimBest = (col) => {
   const i = headers(aimMain).indexOf(col);
@@ -1371,10 +1380,10 @@ await subSetOpen('Delta', true);
 check('expanded: one row per (player, weapon) under each player, with the stored values and dashes',
   JSON.stringify(subWeaponRows().map((tr) => [...tr.children].map((td) => text(td)))) === JSON.stringify([
     ['AK-47', '600', '40.0', '5', '2', '40%', '40', '18', '45%', '20%', '300', '900'],
-    ['AWP', '200', '13.5', '2', '2', '100%', '6', '3', '50%', '50%', '500', '—'],
+    ['AWP', '200', '13.5', '2', '2', '100%', '6', '3', '50%', '50%', '500', 'no-data dot'],
     ['AK-47', '300', '20.0', '2', '1', '50%', '30', '9', '30%', '50%', '420', '980'],
-    ['AK-47', '420', '28.0', '4', '3', '75%', '40', '12', '30%', '60%', '250', '—'],
-    ['AWP', '90', '18.0', '1', '0', '—', '5', '1', '20%', '—', '—', '700'],
+    ['AK-47', '420', '28.0', '4', '3', '75%', '40', '12', '30%', '60%', '250', 'no-data dot'],
+    ['AWP', '90', '18.0', '1', '0', 'no-data dot', '5', '1', '20%', 'no-data dot', 'no-data dot', '700'],
   ]), JSON.stringify(subWeaponRows().map((tr) => [...tr.children].map((td) => text(td)))));
 check('the summary rows keep their values once expanded', JSON.stringify(subPlayerRows()) === JSON.stringify(SUMMARY), JSON.stringify(subPlayerRows()));
 check('time to damage by weapon is lower-is-better within each weapon: Alpha (AWP), Charlie (AK-47)', subBest('TTD (ms)') === 'Alpha/AWP|Charlie/AK-47', subBest('TTD (ms)'));
@@ -1439,7 +1448,7 @@ check('R: a stored damage shows as its value, with the kills, deaths and assists
   text(roundGridCell('Alpha', 1).querySelector('.round-dmg')) === '80' && text(roundGridCell('Alpha', 1).querySelector('.round-marks')) === 'K 2 D 1 A 0',
   text(roundGridCell('Alpha', 1).querySelector('.round-marks')));
 check('R: a missing round for a player shows the no-data dot, not a zero (Delta, round 2)',
-  !!roundGridCell('Delta', 2).querySelector('.round-dmg .pending-dot-nodata') && text(roundGridCell('Delta', 2).querySelector('.round-dmg')) === '',
+  !!roundGridCell('Delta', 2).querySelector('.round-dmg .pending-dot-nodata') && text(roundGridCell('Delta', 2).querySelector('.round-dmg')) === 'no-data dot',
   text(roundGridCell('Delta', 2).querySelector('.round-dmg')));
 check('R: a round with no stored count shows dashes in its marks',
   text(roundGridCell('Alpha', 2).querySelector('.round-marks')) === 'K — D — A —',text(roundGridCell('Alpha', 2).querySelector('.round-marks')));
@@ -1524,7 +1533,7 @@ const releaseAll = async (held) => {
     await settle(4);
   }
 };
-const pendingCount = (el) => el.querySelectorAll('.pending-dot').length;
+const pendingCount = (el) => el.querySelectorAll(PENDING_DOT).length;
 
 // The Trades table settled (the reference the held mount must end on).
 root = await mountPanel({ source: TRADES_SOURCE, context: MATCH, props: BACK });
@@ -1577,7 +1586,7 @@ console.log('P1. match rosters: the frame draws at once, each read fills in as i
       return reads.getMetricValuesForMatch(matchId, ids);
     },
   };
-  const pending = (el) => el.querySelectorAll('tbody .pending-dot').length;
+  const pending = (el) => el.querySelectorAll('tbody ' + PENDING_DOT).length;
   const pr = await mountPanel({ source: panels.ROSTERS_SOURCE, context: MATCH, props: BACK, reads: heldReads });
   check('P1 the frame draws at once: both team headings carry the pending marker, and no rows are drawn yet',
     pr.querySelectorAll('h2 .pending-dot').length === 2 && pr.querySelectorAll('tbody tr').length === 0, pr.innerHTML.slice(0, 300));
@@ -1603,7 +1612,7 @@ console.log('P1. match rosters: the frame draws at once, each read fills in as i
   for (const n of STAT_METRICS.slice(1)) metricGates[n].open();
   await settle();
   check('P1 every read settled: no pending marker is left, and the tables are the batch result (as above)',
-    pending(pr) === 0 && pr.querySelectorAll('.pending-dot').length === 0 && JSON.stringify(tableRows(pr.querySelectorAll('table')[0])) === JSON.stringify([['Alpha', '20', '10', '3', '90.5'], ['Bravo', '12', '14', '1', '64.2'], ['Alice', '4', '11', '2', '18.3']]) &&
+    pending(pr) === 0 && pr.querySelectorAll(PENDING_DOT).length === 0 && JSON.stringify(tableRows(pr.querySelectorAll('table')[0])) === JSON.stringify([['Alpha', '20', '10', '3', '90.5'], ['Bravo', '12', '14', '1', '64.2'], ['Alice', '4', '11', '2', '18.3']]) &&
     JSON.stringify(tableRows(pr.querySelectorAll('table')[2])) === JSON.stringify([['Echo', '3', '4', '0', '10.0']]),
     JSON.stringify(tableRows(pr.querySelectorAll('table')[0])));
 }
@@ -1688,7 +1697,7 @@ console.log('P3. utility summary: the rows and labels draw at once, the cells an
   await settle();
   const flashCells = [...pu.querySelectorAll('tbody tr')].find((tr) => text(tr.children[0]) === 'Flashes thrown');
   check('P3 the held row fills in when its read settles: no pending cell is left in the table',
-    pu.querySelectorAll('tbody .pending-dot').length === 0 && !!flashCells && text(flashCells.children[1]) !== '',
+    pu.querySelectorAll('tbody ' + PENDING_DOT).length === 0 && !!flashCells && text(flashCells.children[1]) !== '',
     pu.querySelectorAll('tbody .pending-dot').length + ' pending');
 }
 
@@ -1763,8 +1772,8 @@ console.log('P5. aim table: the frame draws at once; the rows and each stat fill
   ttdGate.open();
   await settle();
   check('P5 the held column fills in when its read settles: Alpha 350 ms, Charlie 300 ms, and a dash where stored no value',
-    text(aimRow('Alpha').children[2]) === '350' && text(aimRow('Charlie').children[2]) === '300' && text(aimRow('Alice').children[2]) === '—' &&
-    pa.querySelectorAll('table.aim-table tbody .pending-dot').length === 0,
+    text(aimRow('Alpha').children[2]) === '350' && text(aimRow('Charlie').children[2]) === '300' && text(aimRow('Alice').children[2]) === 'no-data dot' &&
+    pa.querySelectorAll('table.aim-table tbody ' + PENDING_DOT).length === 0,
     `${text(aimRow('Alpha').children[2])} ${text(aimRow('Charlie').children[2])} ${text(aimRow('Alice').children[2])}`);
 }
 

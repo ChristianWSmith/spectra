@@ -1,7 +1,6 @@
 <script>
   import { ProfileScope } from 'spectra/helpers';
-  import { EmptyNote, EChart, ErrorBanner, MetricCell, openMatch, whileCurrent, latestOnly, progressive, errText, inSequence, fmtMetric, fmtPercent, fmtDate, fmtPatch, S, seed, remember } from 'spectra/helpers';
-  import { pendingCell } from 'spectra/helpers';
+  import { EmptyNote, EChart, ErrorBanner, PendingDot, openMatch, whileCurrent, latestOnly, progressive, errText, inSequence, fmtMetric, fmtPercent, fmtDate, fmtPatch, S, seed, remember } from 'spectra/helpers';
   import { chartToken } from 'spectra/helpers';
 
   // settled is the promise of a stateful read's settled value: a failed slot rejects with its cause, as the raw read did.
@@ -296,7 +295,7 @@
       {/each}
     </div>
   {:else if trendPending}
-    <div class="prof-trend-pending" style="height: 280px"><MetricCell pres={pendingCell()} format={(v) => v} /></div>
+    <div class="prof-trend-pending" style="height: 280px"><PendingDot /></div>
   {:else if trend.length === 1}
     <EmptyNote>{S.profiles.onlyOneMatch}</EmptyNote>
   {:else}
