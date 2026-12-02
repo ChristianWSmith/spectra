@@ -65,9 +65,9 @@
     <StatCard label={def?.title || name} labelTitle={def?.doc || name} title={def?.doc || undefined}>
       {#snippet valueSlot()}
         {#if def?.format === 'percent'}
-          <RateRing pres={awaitedCell(reads, name, def, sweep.progress, percentCell)} chip={sweep.chip(def)} prefix={def?.title || name} />
+          <RateRing pres={awaitedCell(reads, name, def, sweep.progress, percentCell)} prefix={def?.title || name} />
         {:else}
-          <MetricCell pres={awaitedCell(reads, name, def, sweep.progress, readCell)} format={(v) => fmtMetric(v, def?.format)} chip={sweep.chip(def)} />
+          <MetricCell pres={awaitedCell(reads, name, def, sweep.progress, readCell)} format={(v) => fmtMetric(v, def?.format)} />
         {/if}
       {/snippet}
       {#snippet subSlot()}

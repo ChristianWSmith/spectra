@@ -81,7 +81,7 @@
           {/snippet}
         </StatCard>
       {:else}
-        <MetricStatCard name={row} {defs} pres={cellFor(row, '')} chip={sweep.chip(defs.get(row))} format={cellFormat(row)} />
+        <MetricStatCard name={row} {defs} pres={cellFor(row, '')} format={cellFormat(row)} />
       {/if}
     {/each}
   </CardPile>

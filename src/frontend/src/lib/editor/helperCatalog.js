@@ -78,7 +78,7 @@ export const SPECTRA_HELPERS = [
 export const UI_PIECES = [
   { name: 'ErrorBanner', detail: 'spectra.ui.ErrorBanner', doc: 'An error line, with an optional Retry and an optional dismiss. Props: onretry, retryLabel, ondismiss, dismissLabel; children.' },
   { name: 'EmptyNote', detail: 'spectra.ui.EmptyNote', doc: 'A muted note for an empty state. Children.' },
-  { name: 'EmptyTableRow', detail: 'spectra.ui.EmptyTableRow', doc: 'The one row a table shows when it has nothing to list: a state chip, or the text. Props: colspan, empty, text, chip.' },
+  { name: 'EmptyTableRow', detail: 'spectra.ui.EmptyTableRow', doc: 'The one row a table shows when it has nothing to list: a red dot for a failed metric, or the text. Props: colspan, empty, text.' },
   { name: 'LoadBox', detail: 'spectra.ui.LoadBox', doc: 'The loading shell: holds its height while a load runs and shows a spinner over the content. Props: busy, name, key, tag, class; children.' },
   { name: 'RetryButton', detail: 'spectra.ui.RetryButton', doc: 'The button beside a failed read, to load it again. Props: onretry, label.' },
   { name: 'MetricCell', detail: 'spectra.ui.MetricCell', doc: "A metric's cell. Props: pres (from metricPresentation), format." },

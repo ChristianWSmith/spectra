@@ -108,9 +108,9 @@
                 {(h.startSide || DASH).toUpperCase()}
               </span>
             </td>
-            <MetricTd pres={kd} format={(v) => fmtMetric(v, 'float2')} chip={sweep.chip(defs.get('match_kd'))} />
-            <MetricTd pres={adr} format={(v) => fmt1(v)} chip={sweep.chip(defs.get('match_adr'))} />
-            <MetricTd pres={kast} format={(v) => fmtMetric(v, 'percent')} chip={sweep.chip(defs.get('match_kast'))} />
+            <MetricTd pres={kd} format={(v) => fmtMetric(v, 'float2')} />
+            <MetricTd pres={adr} format={(v) => fmt1(v)} />
+            <MetricTd pres={kast} format={(v) => fmtMetric(v, 'percent')} />
           </tr>
         {:else}
           {#if historyDone}<EmptyTableRow colspan={7} text={S.profiles.noHistory} />{/if}

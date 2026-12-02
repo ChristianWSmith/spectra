@@ -6,7 +6,7 @@
   import { teamBlocks } from 'spectra/helpers';
   import { SortTh } from 'spectra/helpers';
   import { namesOf, rosterOf, openRow, CONTROL_SELECTOR, whileCurrent, progressive, S, fmtMetric, fmtInt } from 'spectra/helpers';
-  import { SQL_ROSTER, SQL_TEAMS, SQL_MATCH_SCORES, teamClass, unitAsReady, readDimUnitAsReady, cellValue, matchPres, STATE_WORD, sortRows } from 'spectra/helpers';
+  import { SQL_ROSTER, SQL_TEAMS, SQL_MATCH_SCORES, teamClass, unitAsReady, readDimUnitAsReady, cellValue, matchPres, sortRows } from 'spectra/helpers';
   import { MetricTd } from 'spectra/helpers';
   import { DASH, isSteam } from 'spectra/helpers';
   // The columns, in their order, all shown (no column toggles).
@@ -302,7 +302,6 @@
                 <MetricTd
                   pres={matchPres(u, p.steam)}
                   format={(v) => fmtCell(c.format, v)}
-                  words={STATE_WORD}
                   title={u?.error || (best ? S.match.scoreBest : '')}
                   cls={[best ? 'best' : '', sign].filter(Boolean).join(' ')}
                 />

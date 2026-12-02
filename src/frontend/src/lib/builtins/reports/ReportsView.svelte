@@ -7,7 +7,6 @@
   import { PlayerPicker } from 'spectra/helpers';
   import { findTemplate, profileReportTemplates, reportFilename, targetReady, compositeText } from 'spectra/helpers';
   import { TokenSelect } from 'spectra/helpers';
-  import { StatusChip } from 'spectra/helpers';
 
   // settled is the promise of a stateful read's settled value: a failed slot rejects with its cause, as the raw read did.
   const settled = (slot) => slot.done.then((s) => (s.state === 'failed' ? Promise.reject(s.cause ?? new Error(s.error)) : s.value));
@@ -218,6 +217,9 @@
   // Player-scoped targets: the scoreboard of the match gives the picker each
   // candidate's side (identity only); every statline half is a stored seed row
   // (the match-scope seeds, fresh rows only), so a missing half is the dash.
+  // The dot's tone for a metric's no-data and failed reads: constants, so the markup names no literal.
+  const NODATA = 'nodata';
+  const FAILED = 'failed';
   const STATLINE_SEEDS = ['match_kills', 'match_deaths', 'match_assists', 'match_adr', 'match_rounds_played'];
 
   $effect(() =>
@@ -626,11 +628,11 @@
           {#if chip && chip.kind === 'rows'}
             <span class="chip">{chip.n}{S.reports.rowsSuffix}</span>
           {:else if chip && chip.kind === 'dash'}
-            {DASH}
+            <PendingDot tone={NODATA} />
           {:else if chip && chip.kind === 'pending'}
             <PendingDot />
           {:else if chip}
-            <StatusChip status={chip.state} title={chip.title} {...sweep.chip(x)} />
+            <span title={chip.title}><PendingDot tone={FAILED} /></span>
           {/if}
         {/if}
       </div>

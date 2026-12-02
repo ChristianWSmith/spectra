@@ -75,7 +75,7 @@
     }),
   );
 
-  // The cells to draw: each part's presentation (value, dash or state chip)
+  // The cells to draw: each part's presentation (value, or the state dot)
   // and the sample line, all from the fetched reads.
   const cells = $derived.by(() => {
     const byName = new Map(defs.map((d) => [d.name, d]));
@@ -102,7 +102,6 @@
           ring,
           pres: awaitedCell(reads, name, def, sweep.progress, ring ? percentCell : readCell),
           format: (v) => fmtMetric(v, def.format),
-          chip: sweep.chip(def),
           sigma,
         };
       });
@@ -151,10 +150,10 @@
         {#snippet valueSlot()}
           {#each cell.parts as part, i (part.name)}
             {#if part.ring}
-              <RateRing pres={part.pres} chip={part.chip} prefix={part.label} />
+              <RateRing pres={part.pres} prefix={part.label} />
             {:else}
               {#if i > 0}<span class="prof-pair-sep">{S.profiles.p1PairSep}</span>{/if}
-              <MetricCell pres={part.pres} format={part.format} chip={part.chip} />
+              <MetricCell pres={part.pres} format={part.format} />
               {#if part.sigma}
                 <span class="prof-sigma-sep">{S.profiles.p1SigmaSymbol}</span>
                 <MetricCell pres={part.sigma.pres} format={part.sigma.format} />

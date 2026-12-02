@@ -98,7 +98,7 @@
 <div class="prof-clutches">
   <CardPile cls="prof-clutch-avg" label={S.profilePanels.clutchesHeading}>
     {#each AVERAGES as name (name)}
-      <MetricStatCard name={name} {defs} pres={cellFor(name, '')} chip={sweep.chip(defs.get(name))} />
+      <MetricStatCard name={name} {defs} pres={cellFor(name, '')} />
     {/each}
   </CardPile>
   <CardPile cls="prof-cards" label={S.profilePanels.clutchSizeHeading}>
@@ -109,12 +109,12 @@
           {#if row.situations === 0}
             <span class="muted">{S.profilePanels.noClutchSituations}</span>
           {:else}
-            <RateRing pres={win} chip={sweep.chip(defs.get(WIN_RATE))} />
+            <RateRing pres={win} />
           {/if}
         {/snippet}
         {#snippet subSlot()}
           <span class="prof-clutch-totals">
-            <span>{S.profilePanels.thSituations} <MetricCell pres={cellFor(SITUATIONS, row.dim)} format={cellFormat(defs, SITUATIONS)} chip={sweep.chip(defs.get(SITUATIONS))} /></span>
+            <span>{S.profilePanels.thSituations} <MetricCell pres={cellFor(SITUATIONS, row.dim)} format={cellFormat(defs, SITUATIONS)} /></span>
           </span>
         {/snippet}
       </StatCard>

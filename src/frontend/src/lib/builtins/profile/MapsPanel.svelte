@@ -68,11 +68,11 @@
             <td>{m.map || DASH}</td>
             {#each [['career_map_matches', fmtInt], ['career_map_win_pct', fmtPercent], ['career_map_adr', fmt1], ['career_map_kpr', fmt2], ['career_map_dpr', fmt2], ['career_map_apr', fmt2], ['career_map_kd', fmt2]] as [name, fmt] (name)}
               {@const p = cellFor(name, m.map)}
-              <MetricTd pres={p} format={(v) => fmt(v)} chip={sweep.chip(defs.get(name))} />
+              <MetricTd pres={p} format={(v) => fmt(v)} />
             {/each}
           </tr>
         {:else}
-          {#if !table.pendingOf(SEEDS)}<EmptyTableRow colspan={8} {empty} text={S.profiles.noMaps} chip={sweep.chip(empty?.def)} />{/if}
+          {#if !table.pendingOf(SEEDS)}<EmptyTableRow colspan={8} {empty} text={S.profiles.noMaps} />{/if}
         {/each}
       </tbody>
     </table>

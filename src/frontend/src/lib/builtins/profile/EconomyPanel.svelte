@@ -34,11 +34,11 @@
       {@const win = cellFor(WIN, cls.key)}
       <StatCard label={cls.label} labelTitle={defs.get(WIN)?.doc} title={defs.get(WIN)?.doc}>
         {#snippet valueSlot()}
-          <RateRing pres={win} chip={sweep.chip(defs.get(WIN))} prefix={S.profilePanels.thEconWinRate} />
+          <RateRing pres={win} prefix={S.profilePanels.thEconWinRate} />
         {/snippet}
         {#snippet subSlot()}
           <span class="prof-clutch-totals">
-            <span>{S.profilePanels.thEconRounds} <MetricCell pres={cellFor(ROUNDS, cls.key)} format={fmtInt} chip={sweep.chip(defs.get(ROUNDS))} /></span>
+            <span>{S.profilePanels.thEconRounds} <MetricCell pres={cellFor(ROUNDS, cls.key)} format={fmtInt} /></span>
           </span>
         {/snippet}
       </StatCard>

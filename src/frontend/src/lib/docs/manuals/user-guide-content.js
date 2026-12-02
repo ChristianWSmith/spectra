@@ -608,7 +608,7 @@ What a component can use, its \`spectra\` helpers and display pieces, is listed 
 |---|---|---|
 | \`ui.ErrorBanner\` | An error line, with an optional Retry and an optional dismiss | \`onretry\`, \`retryLabel\`, \`ondismiss\`, \`dismissLabel\`, children |
 | \`ui.EmptyNote\` | A muted note for an empty state | children |
-| \`ui.EmptyTableRow\` | The one row a table shows when it has nothing to list | \`colspan\`, \`empty\`, \`text\`, \`chip\` |
+| \`ui.EmptyTableRow\` | The one row a table shows when it has nothing to list (a red dot for a failed metric, or the text) | \`colspan\`, \`empty\`, \`text\` |
 | \`ui.LoadBox\` | The loading shell: holds its height while a load runs, and shows a spinner over the content | \`busy\`, \`name\`, \`key\`, \`tag\`, \`class\`, children |
 | \`ui.MetricCell\` | A metric's cell | \`pres\`, \`format\` |
 | \`ui.MetricTd\` | A numeric table cell for one stored value | \`pres\`, \`format\`, \`title\` |
