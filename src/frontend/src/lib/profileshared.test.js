@@ -51,11 +51,11 @@ test('awaitedCell: an arrived read with no value is the dash (a true no-data), n
   assert.equal(awaitedCell(reads, 'career_kpr', def, new Map(), readCell).kind, 'nodata');
 });
 
-test('awaitedCell: an arrived failed read is its chip', () => {
+test('awaitedCell: an arrived failed read is the failed (red dot) cell, never a chip', () => {
   const reads = new Map([['career_kpr', { state: 'failed', error: 'boom', value: null, rows: [] }]]);
   const c = awaitedCell(reads, 'career_kpr', def, new Map(), readCell);
-  assert.equal(c.kind, 'chip');
-  assert.equal(c.state, 'failed');
+  assert.equal(c.kind, 'failed');
+  assert.ok(c.title, 'the red dot carries its state title');
 });
 
 test('awaitedCell: a percent read arrives scaled to the 0..100 ring value', () => {
