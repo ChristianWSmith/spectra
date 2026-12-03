@@ -225,6 +225,19 @@ bindings.handlers.GetMetricValuesForMatch = (matchID, metricIDs) => {
   }
   return out;
 };
+// The drainer's match kind reads the batch method: one entry per metric id, served from whichever
+// single-read script is current (the sections below re-script the single read).
+bindings.handlers.GetMetricValuesForMatchBatch = (matchID, metricIDs) => {
+  const rows = bindings.handlers.GetMetricValuesForMatch(matchID, metricIDs) || [];
+  return (metricIDs || []).map((metricId) => ({ metricId, values: rows.filter((r) => r.metricId === metricId), error: '' }));
+};
+// The drainer's state kind reads the states batch: one entry per requested unit, from the current compute-state script.
+bindings.handlers.GetMetricStatesBatch = (units) =>
+  (units || []).map((u) => ({
+    scope: u.scope,
+    id: String(u.id),
+    states: bindings.handlers.GetMetricComputeState(u.scope, u.id) || [],
+  }));
 
 let root = null;
 let inst = null;
@@ -390,8 +403,8 @@ console.log('D. the field offers only the free stats; a non-fresh stat renders i
   const line = readout(r, 'Behind stat');
   const chip = line && line.querySelector('.chip.status');
   check(
-    'the behind stat draws no chip: the readout line is the plain dash, never a row count (owner ruling)',
-    !!line && !chip && line.textContent.replace(/\s+/g, ' ').includes('—'),
+    'the behind stat draws no chip: the readout line is the blue pending dot, never a row count (owner ruling)',
+    !!line && !chip && !!line.querySelector('.pending-dot') && !line.querySelector('.pending-dot-nodata'),
     line ? line.textContent.replace(/\s+/g, ' ') : 'no readout line',
   );
   const dl = await saveReport(r);
@@ -744,9 +757,10 @@ console.log('H. the player picker statline composes per half — every half is a
   services.invalidate();
   const r5 = await mountReports();
   const kda2 = await openTriple(r5);
+  // A metric with no data is the yellow dot in its slot (owner ruling: dashes are not metric states).
   check(
-    'an absent assists row renders 20/5/— — never the stored 9, never a 0',
-    !!kda2 && kda2.textContent === '20/5/—',
+    'an absent assists row renders 20/5/ with the yellow no-data dot — never the stored 9, never a 0',
+    !!kda2 && kda2.textContent === '20/5/' && kda2.querySelectorAll('.pending-dot-nodata').length === 1,
     kda2 ? kda2.textContent : 'no triple cell',
   );
   check(
@@ -765,8 +779,8 @@ console.log('H. the player picker statline composes per half — every half is a
   const r6 = await mountReports();
   const kda3 = await openTriple(r6);
   check(
-    'a half with no seed row dashes — the raw kills/deaths columns (20/5) never print',
-    !!kda3 && kda3.textContent === '—/—/7',
+    'a half with no seed row shows the yellow no-data dot — the raw kills/deaths columns (20/5) never print',
+    !!kda3 && kda3.textContent === '//7' && kda3.querySelectorAll('.pending-dot-nodata').length === 2,
     kda3 ? kda3.textContent : 'no triple cell',
   );
 
@@ -787,9 +801,11 @@ console.log('H. the player picker statline composes per half — every half is a
   const r7 = await mountReports();
   const kda4 = await openTriple(r7);
   check(
-    'a BEHIND K seed renders a dash — never the raw 20, and no state chip',
+    'a BEHIND K seed renders the blue pending dot — never the raw 20, and no state chip',
     !!kda4 &&
-      kda4.textContent.startsWith('—/') &&
+      kda4.textContent.startsWith('/') &&
+      kda4.querySelectorAll('.pending-dot').length === 1 &&
+      !kda4.querySelector('.pending-dot-nodata') &&
       !kda4.querySelector('.chip.status'),
     kda4 ? `${kda4.textContent} title=${kda4.getAttribute('title')}` : 'no triple cell',
   );

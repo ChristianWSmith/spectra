@@ -160,13 +160,29 @@ function answerSql(db, sql) {
   const objs = db.prepare(sql).all();
   return { columns: objs.length ? Object.keys(objs[0]) : [], rows: objs.map((o) => Object.values(o)) };
 }
+// The metric catalog the section O summary reads by name (UtilSummary's rows): each row's metric is
+// defined here, so its read resolves to a real state instead of 'unknown metric'.
+const SUMMARY_METRIC_NAMES = [
+  'match_flashes_thrown', 'match_smokes_thrown', 'match_he_thrown', 'match_molotovs_thrown',
+  'match_decoys_thrown', 'match_util_nades', 'match_flash_success_rate', 'match_enemies_blinded_per_flash',
+  'match_enemy_blind_time_per_flash', 'match_blind_kills', 'match_flash_assists', 'match_he_damage_per_he',
+  'match_util_dmg', 'match_util_flash_ms', 'match_flashed_times', 'team_flashes', 'team_flash_time',
+  'match_unused_smoke_total', 'match_unused_he_total', 'match_unused_molotov_total',
+  'match_unused_incendiary_total', 'match_unused_decoy_total', 'match_unused_utility_total',
+];
+const SUMMARY_METRICS = SUMMARY_METRIC_NAMES.map((name, i) => ({
+  id: 1001 + i, name, title: name, scope: name.startsWith('team_') ? 'team' : 'match',
+  format: '', doc: '', origin: 'builtin', expr: '', shortName: '', denominator: '', pluginId: '',
+}));
 const reads = {
-  listMetrics: async () => [],
-  getMetricValuesForMatch: async () => [],
+  listMetrics: async () => SUMMARY_METRICS,
+  // The summary's metrics are stored and fresh for the match: each row has one value per roster player.
+  getMetricValuesForMatch: async (matchId, metricIds) =>
+    metricIds.flatMap((metricId) => scoreboard.map((p) => ({ metricId, subjectKey: p.steamId, value: 1, valueKey: '' }))),
   getMetricValuesForRound: async () => [],
   getMetricValuesForPlayer: async () => [],
   getMetricComputeState: async () => [],
-  getMetricStates: async () => [],
+  getMetricStates: async () => SUMMARY_METRICS.map((m) => ({ metricId: m.id, state: 'fresh' })),
   // __utilityError (section I) makes the data read FAIL — the load-failure path
   // the frame's dismissible error is pinned against; unset it for plain reads.
   // __utilityGate (section O) holds a read until its test opens it, to pin the first paint.
@@ -840,12 +856,8 @@ console.log('O. first paint: the frame draws at once, and each read fills in its
   gates.teams.open();
   gates.roster.open();
   await settle();
-  // The blue pending dot is the marker of a read still in flight. The summary's metric cells here read an
-  // empty catalog (listMetrics: []), so each lands as its own state: a failed metric is the red dot (owner
-  // ruling), never a blue marker. Only the blue dot counts as "still loading".
-  const blueDots = (el) => el.querySelectorAll('.pending-dot:not(.pending-dot-failed):not(.pending-dot-nodata):not(.pending-dot-na)').length;
-  check('O every section is filled in once all five reads land: no pending (blue) marker left',
-    blueDots(held) === 0, String(blueDots(held)));
+  check('O every section is filled in once all five reads land: no pending marker left',
+    held.querySelectorAll('.pending-dot').length === 0, String(held.querySelectorAll('.pending-dot').length));
   check('O the held frame has no load-busy after the reads land', held.querySelectorAll('.load-busy').length === 0);
   globalThis.__utilityGate = null;
 }
