@@ -840,8 +840,12 @@ console.log('O. first paint: the frame draws at once, and each read fills in its
   gates.teams.open();
   gates.roster.open();
   await settle();
-  check('O every section is filled in once all five reads land: no pending marker left',
-    held.querySelectorAll('.pending-dot').length === 0, String(held.querySelectorAll('.pending-dot').length));
+  // The blue pending dot is the marker of a read still in flight. The summary's metric cells here read an
+  // empty catalog (listMetrics: []), so each lands as its own state: a failed metric is the red dot (owner
+  // ruling), never a blue marker. Only the blue dot counts as "still loading".
+  const blueDots = (el) => el.querySelectorAll('.pending-dot:not(.pending-dot-failed):not(.pending-dot-nodata):not(.pending-dot-na)').length;
+  check('O every section is filled in once all five reads land: no pending (blue) marker left',
+    blueDots(held) === 0, String(blueDots(held)));
   check('O the held frame has no load-busy after the reads land', held.querySelectorAll('.load-busy').length === 0);
   globalThis.__utilityGate = null;
 }

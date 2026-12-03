@@ -198,6 +198,19 @@ bindings.MetricsService.ListMetrics = () =>
   ]);
 bindings.MetricsService.GetMetricValuesForPlayer = () =>
   Promise.resolve([{ metricId: 71, subjectKey: '76561198000000002', value: 61.5, n: 1 }]);
+// The drainer's player kind reads the batch method: one entry per (steam id, metric id),
+// served from the single-read script above (the player's own rows only).
+bindings.MetricsService.GetMetricValuesForPlayerBatch = async (steamIDs, ids) => {
+  const out = [];
+  for (const steamId of steamIDs) {
+    const rows = (await bindings.MetricsService.GetMetricValuesForPlayer(steamId, ids)) || [];
+    for (const metricId of ids) {
+      const values = rows.filter((r) => r.metricId === metricId && (r.subjectKey ?? steamId) === steamId);
+      out.push({ steamId, metricId, values, error: '' });
+    }
+  }
+  return out;
+};
 
 // pageOf mimics the store's keyset window over a scripted row array:
 // start AFTER the cursor row (afterID), take one window, report whether

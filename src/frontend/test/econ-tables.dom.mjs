@@ -167,6 +167,18 @@ function servicesStub() {
     "export const errText = (e) => (e == null ? 'unknown error' : String((e && e.message) || e));",
   ];
   for (const n of names) {
+    // A subscription (onMetricDone, subscribeMetricProgress, ...) returns its
+    // unsubscribe function, as the real service does: a no-op unless scripted.
+    if (/^(on|subscribe)[A-Z]/.test(n)) {
+      lines.push(
+        `export const ${n} = (...args) => {\n` +
+          `  const raw = has('${n}') ? d().${n} : null;\n` +
+          `  if (typeof raw === 'function') raw(...args);\n` +
+          `  return () => {};\n` +
+          `};`,
+      );
+      continue;
+    }
     // A scripted Error is the FAILURE sentinel: that getter returns a
     // rejected promise (section I drives the views' error indications;
     // the fixtures above only ever script data). A scripted FUNCTION is
@@ -1088,16 +1100,17 @@ await econSub(root, 'Economy overview');
   check('six overview cards: Pistol, Eco, Force, Full buy, Favorite win %, Underdog win %',
     JSON.stringify(labels) === JSON.stringify(['Pistol', 'Eco', 'Force', 'Full buy', 'Favorite win %', 'Underdog win %']), JSON.stringify(labels));
   // The buy-class cards read the stored team_buy_class_* rows (dim = class). The fixture has no pistol-class
-  // round, so the Pistol card shows a dash for each team; eco, full and force carry the team values.
-  check('pistol: a dash for each team (no stored pistol-class rows in this fixture)',
-    val(0) === 'Alpha Win % — Beta Win % —', val(0));
+  // round, so the Pistol card shows the no-data slot (the yellow dot, no text) for each team; eco, full and
+  // force carry the team values. A dash is never a metric state (owner ruling: no data is the yellow dot).
+  check('pistol: the yellow no-data dot for each team (no stored pistol-class rows in this fixture)',
+    val(0) === 'Alpha Win % Beta Win %' && sumCards[0]?.querySelectorAll('.pending-dot-nodata').length === 2, val(0));
   check('eco: Alpha 4 of 5 rounds (80%), Beta 6 of 7 (85.7%)',
     val(1) === 'Alpha Win % 80% Beta Win % 85.7%', val(1));
   check('full buy: Alpha 1 of 1 (100%), Beta 1 of 5 (20%)',
     val(3) === 'Alpha Win % 100% Beta Win % 20%', val(3));
-  // Force: the stored team_buy_class_win_rate per team (Alpha 0%; Beta has no force rounds, a NULL rate: a dash).
+  // Force: the stored team_buy_class_win_rate per team (Alpha 0%; Beta has no force rounds, a NULL rate: the yellow dot).
   check('force: Alpha 0% · Beta — as paired bars (the stored team win rate in the class)',
-    val(2) === 'Alpha Win % 0% Beta Win % —' && sumCards[2]?.querySelectorAll('.pair-fill').length === 2, val(2));
+    val(2) === 'Alpha Win % 0% Beta Win %' && sumCards[2]?.querySelectorAll('.pair-fill').length === 2 && sumCards[2]?.querySelectorAll('.pending-dot-nodata').length === 1, val(2));
   // The favourite and underdog rates are split per team (CR3-030): each team's wins in the role over its
   // rounds in the role. Round 1 and 13 are full-buy CT rounds; the halftime switch (sideSwitches=1) puts
   // Beta on the CT side in rounds 1-12 and Alpha in round 13. Round 5 has no winner.
@@ -1639,9 +1652,11 @@ console.log('S. per-round death columns: no stored round rows (or NULL values) �
       !!tableS && headerTexts(tableS).includes('CT Deaths') && headerTexts(tableS).includes('T Deaths'),
       tableS ? JSON.stringify(headerTexts(tableS)) : 'no .econ-table',
     );
+    // No data is the yellow dot (a metric state goes through the slot, never a dash text), never a 0.
+    const deathNoData = (td) => !!td && td.textContent.trim() === '' && !!td.querySelector('.pending-dot-nodata');
     check(
-      `${label}: both death cells dash (never 0)`,
-      !!trS && trS.children[5]?.textContent.trim() === '—' && trS.children[6]?.textContent.trim() === '—',
+      `${label}: both death cells carry the yellow no-data dot (never 0)`,
+      !!trS && deathNoData(trS.children[5]) && deathNoData(trS.children[6]),
       trS ? `${trS.children[5]?.textContent.trim()} / ${trS.children[6]?.textContent.trim()}` : 'no round-1 row',
     );
   }
