@@ -130,13 +130,24 @@ for (const rel of ['landmarks.js', 'playercard.js', 'loadout.js', 'bullets.js', 
   writeFileSync(join(dir, 'replay', rel), readFileSync(join('src/lib', 'replay', rel), 'utf8'));
 }
 
+// PlayerCard imports its VoicePopover sibling: compile it first, and point the
+// card's import at the compiled output (same trick as TeamColumn below).
 svelteCompile(
-  // plumbing (Strings Stage 3): the card imports the strings catalog —
-  // resolve it from the real tree.
-  readFileSync('src/lib/components/PlayerCard.svelte', 'utf8').replace(
+  readFileSync('src/lib/components/VoicePopover.svelte', 'utf8').replace(
     "from '../strings/index.js'",
     `from '${pathToFileURL('src/lib/strings/index.js').href}'`,
   ),
+  'VoicePopover.svelte',
+  join(dir, 'components', 'VoicePopover.js'),
+  { css: 'injected' },
+);
+
+svelteCompile(
+  // plumbing (Strings Stage 3): the card imports the strings catalog —
+  // resolve it from the real tree.
+  readFileSync('src/lib/components/PlayerCard.svelte', 'utf8')
+    .replace("from './VoicePopover.svelte'", "from './VoicePopover.js'")
+    .replace("from '../strings/index.js'", `from '${pathToFileURL('src/lib/strings/index.js').href}'`),
   'PlayerCard.svelte',
   join(dir, 'components', 'PlayerCard.js'),
   { css: 'injected' },
@@ -145,6 +156,7 @@ svelteCompile(
 // compiled output (same trick as the combat driver's component imports).
 const tcSrc = readFileSync('src/lib/components/TeamColumn.svelte', 'utf8')
   .replace("from './PlayerCard.svelte'", "from './PlayerCard.js'")
+  .replace("from './VoicePopover.svelte'", "from './VoicePopover.js'")
   .replace("from '../strings/index.js'", `from '${pathToFileURL('src/lib/strings/index.js').href}'`);
 svelteCompile(tcSrc, 'TeamColumn.svelte', join(dir, 'components', 'TeamColumn.js'), {
   css: 'injected',
@@ -418,13 +430,19 @@ const rootMute = await show({ card: { ...fullCard, onToggleMute: () => globalThi
 const mute = q(rootMute, '.pc-mute');
 check('real button with the mute label', mute.tagName === 'BUTTON' && mute.getAttribute('aria-label') === 'Mute donk');
 check('unmuted: aria-pressed false, no warn', mute.getAttribute('aria-pressed') === 'false' && !mute.classList.contains('warn'));
+// The mute button opens the player's volume popover; the mute toggle is the popover's own button.
 click(mute);
+await sleep();
+check('the mute button opens the volume popover', !!q(rootMute, '.vp-pop'));
+click(q(rootMute, '.vp-pop button'));
 check('onToggleMute fired once', JSON.stringify(globalThis.__cardMutes) === '["donk"]', JSON.stringify(globalThis.__cardMutes));
 const rootB = await show({ card: { ...fullCard, muted: true, onToggleMute: () => {} } });
 const muteB = q(rootB, '.pc-mute');
 check('muted: aria-pressed true + warn class', muteB.getAttribute('aria-pressed') === 'true' && muteB.classList.contains('warn'));
 check('muted icon flips to codicon-mute', !!q(muteB, '.codicon-mute'));
-check('muted title says Unmute', muteB.getAttribute('title') === "Unmute donk's voice", muteB.getAttribute('title'));
+click(muteB);
+await sleep();
+check('muted: the popover toggle says Unmute', q(rootB, '.vp-pop button').getAttribute('aria-label') === 'Unmute donk voice',q(rootB, '.vp-pop button').getAttribute('aria-label'));
 
 console.log('C. voice: a red live dot beside the name — the player-color ring is the ONLY ring');
 const rootC = await show({ card: { ...fullCard, speaking: true, onToggleMute: () => {} } });
@@ -661,6 +679,8 @@ check('team name rendered', q(rootG, '.tc-name').textContent === 'Alpha');
 check('team name coloured by the team (final side ct = team-a; no side tint)', q(rootG, '.tc-name').classList.contains('team-a') && !q(rootG, '.tc-name').classList.contains('side-ct'));
 check('team mute button label + pressed', q(rootG, '.tc-mute').getAttribute('aria-label') === 'Mute Alpha voice' && q(rootG, '.tc-mute').getAttribute('aria-pressed') === 'false');
 click(q(rootG, '.tc-mute'));
+await sleep();
+click(q(rootG, '.vp-pop button'));
 check('onToggleTeamMute fired', JSON.stringify(globalThis.__teamMutes) === '["Alpha"]', JSON.stringify(globalThis.__teamMutes));
 const cards = qa(rootG, '.pc-card');
 check('five cards render', cards.length === 5, String(cards.length));
@@ -684,6 +704,8 @@ check(
 );
 check('per-player muted state passes through', qa(rootG, '.pc-mute')[2].getAttribute('aria-pressed') === 'true');
 click(qa(rootG, '.pc-mute')[4]);
+await sleep();
+click(q(qa(rootG, '.pc-card')[4], '.vp-pop button'));
 check('card mute callbacks stay per-player', JSON.stringify(globalThis.__cardMutes) === '["p5"]', JSON.stringify(globalThis.__cardMutes));
 const team2 = { ...team, teamMuted: true };
 const rootG2 = await show({ team: team2 });
@@ -1147,6 +1169,8 @@ const rootJ2 = await show({
   card: { ...fullCard, onFollow: () => followsJ2.push('f'), onToggleMute: () => mutesJ2.push('m') },
 });
 click(q(rootJ2, '.pc-mute'));
+await sleep();
+click(q(rootJ2, '.vp-pop button'));
 check(
   'a mute click fires onToggleMute once and NEVER onFollow (the root guard)',
   JSON.stringify(mutesJ2) === '["m"]' && followsJ2.length === 0,

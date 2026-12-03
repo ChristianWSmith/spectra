@@ -17,6 +17,7 @@ import path from 'node:path';
 import { BUILTIN_COMPONENTS, builtinShippedSource, builtinSourceDir, isBuiltinId } from './componentbuiltins.js';
 import { BUILTIN_HELPERS } from './componentruntime/compile.js';
 import { gateComponentSave } from './componentruntime/savegate.js';
+import { shipSource } from '../../scripts/gen-builtin-sources.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 
@@ -56,11 +57,13 @@ test('the Match view has its four panels, each a builtin under the builtin names
   }
 });
 
-test('every panel is a .svelte file in builtins/match', () => {
+test('every panel is a .svelte file in builtins/match', async () => {
   for (const [id, file] of Object.entries(PANELS)) {
     assert.equal(builtinSourceDir(id), 'src/lib/builtins/match', `${id} lives in builtins/match`);
     const src = readFileSync(path.join(HERE, 'builtins', 'match', file), 'utf8');
-    assert.equal(builtinShippedSource(id), src, `${id} ships its file's text`);
+    // The shipped text is the file with its comments stripped and the house style applied
+    // (gen-builtin-sources.mjs shipSource), so the file is compared through that same step.
+    assert.equal(builtinShippedSource(id), await shipSource(src), `${id} ships its file's text, shipped form`);
   }
 });
 

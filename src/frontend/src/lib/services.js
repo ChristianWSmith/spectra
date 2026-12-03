@@ -531,7 +531,9 @@ export function getSoundEventPresence(matchId) {
 // inside an encounter window with any enemy. Read the flag with
 // lib/replay/encounterwindows.js (rangesForPlayer + isVisibleToEnemyAt).
 export function getEnemyVisibility(matchId, round = 0) {
-  return cachedRead('EnemyVisibility', [matchId, round], () => ReplayService.EnemyVisibility(matchId, round));
+  return recordRead('EnemyVisibility', [matchId, round], matchId, { round }, () =>
+    ReplayService.EnemyVisibility(matchId, round),
+  );
 }
 
 // getReplayMeta is the replay's meta, composed from two reads. The match row and
