@@ -179,9 +179,18 @@ test('runWork reports a rejection as the held error line and rethrows for the ca
 
 test('the services wrappers are wired: listDemoFiles is a wrapped scan source', async () => {
   let release;
-  bindings.LibraryService.ListDemoFiles = () => new Promise((r) => (release = () => r([{ path: '/x.dem' }])));
+  // The read goes through the metric drainer, which issues the backend call in a later pass (a
+  // microtask), so wait for the call to land before releasing it.
+  const called = new Promise((resolve) => {
+    bindings.LibraryService.ListDemoFiles = () =>
+      new Promise((r) => {
+        release = () => r([{ path: '/x.dem' }]);
+        resolve();
+      });
+  });
   const p = services.listDemoFiles();
   assert.equal(last.visible, true, 'the call marks scan busy');
+  await called;
   release();
   await p;
   assert.equal(last.visible, true, 'settling, not gone');

@@ -178,16 +178,23 @@ test('hydration reads details in BULK chunks — never one call per row', async 
   assert.equal(bindings.callCount('GetEvent'), 0, 'the per-row read must be gone');
   const detailCalls = bindings.calls.filter((c) => c.method === 'GetEventDetails');
   assert.equal(detailCalls.length, 2, 'one call per BULK_CHUNK ids (400 + 1)');
+  // The drainer issues the newest scope's chunk first, so the calls land in either order: the
+  // chunks are checked by size and by content, not by call position.
   const chunksRead = detailCalls.map((c) => c.args[0]);
   assert.deepEqual(
-    chunksRead.map((c) => c.length),
+    chunksRead.map((c) => c.length).sort((a, b) => b - a),
     [BULK_CHUNK, 1],
     'the chunk boundary sits exactly at BULK_CHUNK',
   );
+  const ids = rows.map((r) => r.id);
+  const full = chunksRead.find((c) => c.length === BULK_CHUNK);
+  const rest = chunksRead.find((c) => c.length === 1);
+  assert.deepEqual(full, ids.slice(0, BULK_CHUNK), 'the full chunk is the first BULK_CHUNK ids, in input order');
+  assert.deepEqual(rest, ids.slice(BULK_CHUNK), 'the spill chunk is the last id');
   assert.deepEqual(
-    chunksRead.flat(),
-    rows.map((r) => r.id),
-    'every target id is read once, in input order, across the chunks',
+    chunksRead.flat().slice().sort((a, b) => a - b),
+    ids.slice().sort((a, b) => a - b),
+    'every target id is read once across the chunks',
   );
 
   // The stamps are byte-identical to the per-row path's: each row gets

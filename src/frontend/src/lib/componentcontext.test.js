@@ -58,9 +58,12 @@ test('an explicit { matchId } overrides the context match', async () => {
 test('an explicit bind set replaces the context set as a whole', async () => {
   // A career read (steamId only) must not pick up the context's match.
   const { api, calls } = harness({ matchId: 5, steamId: '7656' });
-  await api.metric('match_adr', { steamId: '7657' });
-  // The explicit steamId (7657) is what the read asks for; the context's 7656 is replaced.
-  assert.deepEqual(calls[0], ['player', '7657', [1]]);
+  const r = await api.metric('match_adr', { steamId: '7657' });
+  // The explicit set replaces the context's: the read is a player read (steamId 7657, not the
+  // context's match 5). match_adr is match-keyed, so a player read of it is not-applicable
+  // (notApplicableFor, readapi.js metric()) and no stored read starts.
+  assert.equal(r.state, 'not-applicable');
+  assert.deepEqual(calls, []);
 });
 
 test('a later context change is seen by the next read', async () => {
