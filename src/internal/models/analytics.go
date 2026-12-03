@@ -173,9 +173,9 @@ type Clutch struct {
 	ReplayAnchor int    `json:"replayAnchor"` // = StartTick
 }
 
-// Kill tag is one kill tags row (kinds: opening|traded|untraded — the entry
-// kind is deferred; extractor entry_kills already covers per-player entry
-// attribution. Trade kills are not kill tags: see tradeopps.go).
+// Kill tag is one kill tags row (kinds: opening|trade|traded|untraded — the
+// entry kind is deferred; extractor entry_kills already covers per-player
+// entry attribution. The trade kind is the trade-kill rule of tradeopps.go).
 type KillTag struct {
 	MatchID  int64   `json:"matchId"`
 	Seq      int     `json:"seq"`

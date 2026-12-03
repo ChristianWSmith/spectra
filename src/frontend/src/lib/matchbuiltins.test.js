@@ -144,13 +144,13 @@ test('the Match surface mounts the tabs as components, and the old views are gon
 test('groupKillTags: one row per kill, kinds kept in fetch order, first position kept', () => {
   const rows = groupKillTags([
     { round: 1, tick: 100, aSteam: 'A', aName: 'a', bSteam: 'B', bName: 'b', distance: 500, kind: 'opening' },
-    { round: 1, tick: 90, aSteam: 'C', aName: 'c', bSteam: 'D', bName: 'd', distance: 200, kind: 'traded' },
-    { round: 1, tick: 100, aSteam: 'A', aName: 'a', bSteam: 'B', bName: 'b', distance: 500, kind: 'traded' },
+    { round: 1, tick: 90, aSteam: 'C', aName: 'c', bSteam: 'D', bName: 'd', distance: 200, kind: 'trade' },
+    { round: 1, tick: 100, aSteam: 'A', aName: 'a', bSteam: 'B', bName: 'b', distance: 500, kind: 'trade' },
     { round: 1, tick: 100, aSteam: 'A', aName: 'a', bSteam: 'B', bName: 'b', distance: 500, kind: 'opening' },
     { round: 1, tick: 100, aSteam: 'A', aName: 'a', bSteam: 'B', bName: 'b', distance: 500, kind: 'untraded' },
   ]);
   assert.equal(rows.length, 2, 'two kills, one row each');
-  assert.deepEqual(rows[0].kinds, ['opening', 'traded', 'untraded'], 'distinct kinds, in fetch order');
+  assert.deepEqual(rows[0].kinds, ['opening', 'trade', 'untraded'], 'distinct kinds, in fetch order');
   assert.equal(rows[0].tick, 100);
   assert.equal(rows[1].aSteam, 'C', 'the second kill keeps its own position');
 });

@@ -2,8 +2,9 @@
 // per-kill grouping of kill tag rows and the clutch kill-tick parse. No
 // imports, so the unit tests and the panels share one definition.
 
-// The kill tag kinds the backend produces (analytics/kill tags.go).
-export const KILL_TAG_KINDS = ['opening', 'traded', 'untraded'];
+// The kill tag kinds the backend produces (analytics/kill_tags.go and the
+// trade rows of analytics/tradeopps.go).
+export const KILL_TAG_KINDS = ['opening', 'trade', 'traded', 'untraded'];
 
 // The tick rate a match with no recorded rate is read at (the Combat view's
 // long-standing default).

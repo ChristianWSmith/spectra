@@ -180,6 +180,16 @@ func compute(ctx context.Context, st *store.Store, matchID int64, cfg Config, re
 	}
 	prs := PlayerRounds(evs, rounds, players, cfg, sides, money)
 	engs := KillTags(evs, rounds, cfg, players, sides)
+	// Trade kill rows: tradeOppCounts is the ONE trade-kill definition. Its
+	// rows join the kill tags, and the per-player trade_kills are counted from
+	// the same rows.
+	deathPos, err := st.GetDeathPositions(matchID)
+	if err != nil {
+		return fmt.Errorf("couldn't load the death positions: %w", err)
+	}
+	tradeCounts, trades := tradeOppCounts(evs, rounds, sides, engs, deathPos, players, cfg)
+	engs = append(engs, trades...)
+	sortKillTags(engs)
 	utils := Utility(evs, players, cfg, sides, blindDetails)
 
 	// Replace* take matchID as their own argument (rows stay unstamped —
@@ -227,15 +237,10 @@ func compute(ctx context.Context, st *store.Store, matchID int64, cfg Config, re
 	// wrote (death_positions). Each table's transaction commits independently
 	// — a failed pass never stamps (RULE STAMP note above), so the next run
 	// rewrites every table.
-	deathPos, err := st.GetDeathPositions(matchID)
-	if err != nil {
-		return fmt.Errorf("couldn't load the death positions: %w", err)
-	}
-	tradeCounts, tradeKills := tradeOppCounts(evs, rounds, sides, engs, deathPos, players, cfg)
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	if err := st.ReplaceTradeKills(matchID, tradeKills); err != nil {
+	if err := st.ReplaceTradeKills(matchID, tradeKillCounts(trades)); err != nil {
 		return fmt.Errorf("couldn't save the trade kills: %w", err)
 	}
 	stepDone()

@@ -106,8 +106,29 @@ func TestTradeKillsOpportunityRuleOnDemo(t *testing.T) {
 	for _, n := range got {
 		total += n
 	}
+	// Total 30 at the default 5 s window and 1000u radius: one per credited
+	// opportunity (the rule counts opportunities, not distinct kills).
 	if total != 30 {
 		t.Errorf("trade_kills total = %d, want 30 (opportunity rule, default config)", total)
+	}
+
+	// The per-kill chips come from the same pass: the stored trade kill tag
+	// rows sum to the per-player trade_kills for every player.
+	chips, err := st.GetKillTags(id, analytics.KindTrade)
+	if err != nil {
+		t.Fatalf("GetKillTags(trade): %v", err)
+	}
+	chipsBy := map[string]int{}
+	for _, c := range chips {
+		chipsBy[c.ASteam]++
+	}
+	if len(chips) != total {
+		t.Errorf("trade kill tag rows = %d, want %d (one per credited opportunity)", len(chips), total)
+	}
+	for sid, n := range got {
+		if chipsBy[sid] != n {
+			t.Errorf("player %s: trade kill chips = %d, trade_kills = %d (must come from one pass)", sid, chipsBy[sid], n)
+		}
 	}
 	for sid, want := range goldenTradeKills {
 		if got[sid] != want {
@@ -134,6 +155,10 @@ func TestTradeKillsOpportunityRuleOnDemo(t *testing.T) {
 	}
 	if !changed {
 		t.Errorf("TradeWindowS 1s produced identical trade_kills (%d total) — window not applied", narrowTotal)
+	}
+	// 15 at the 1 s window (the default is 30).
+	if narrowTotal != 15 {
+		t.Errorf("trade_kills total at 1s = %d, want 15", narrowTotal)
 	}
 	t.Logf("trade_kills: default total=%d, 1s total=%d", total, narrowTotal)
 }

@@ -12,6 +12,7 @@ import (
 // map packs the pure pass does not own (documented re-scope).
 const (
 	KindOpening  = "opening"
+	KindTrade    = "trade"
 	KindTraded   = "traded"
 	KindUntraded = "untraded"
 )
@@ -35,9 +36,13 @@ const (
 // answered is never dropped from the feed (it used to be: the victim
 // side emitted only `untraded`, so an answered non-opening non-trade
 // kill produced no row at all).
-// There is no trade-kill kind here: a trade kill is the opportunity rule of
-// tradeopps.go (tradeOppCounts), the only definition of a trade kill, and
-// it is stored as player_stats.trade_kills and match_trade_opps.
+// The trade kind is NOT computed here. A trade row is produced by
+// tradeOppCounts (tradeopps.go), the ONE definition of a trade kill: a death
+// is traded when a living human teammate of the victim, within
+// cfg.TradeOppDistance, killed the killer within cfg.TradeWindowS. Each
+// credited opportunity yields one trade row on the teammate's kill, and
+// player_stats.trade_kills counts those same rows. Compute appends them and
+// calls sortKillTags.
 // One kill can yield multiple rows (kinds are independent detections: the
 // first kill can also be untraded or traded per victim). Kills of a discarded round
 // never reach this pass (the extractor does not store knife/warmup round
@@ -115,8 +120,13 @@ func KillTags(events []models.Event, rounds []RoundInfo, cfg Config, players []P
 			}
 		}
 	}
-	// Stable order: round, tick, kind.
-	kindOrder := map[string]int{KindOpening: 0, KindTraded: 1, KindUntraded: 2}
+	sortKillTags(out)
+	return out
+}
+
+// sortKillTags orders kill tags by round, tick and kind (stable).
+func sortKillTags(out []KillTag) {
+	kindOrder := map[string]int{KindOpening: 0, KindTrade: 1, KindTraded: 2, KindUntraded: 3}
 	sort.SliceStable(out, func(i, j int) bool {
 		if out[i].Round != out[j].Round {
 			return out[i].Round < out[j].Round
@@ -126,5 +136,4 @@ func KillTags(events []models.Event, rounds []RoundInfo, cfg Config, players []P
 		}
 		return kindOrder[out[i].Kind] < kindOrder[out[j].Kind]
 	})
-	return out
 }
