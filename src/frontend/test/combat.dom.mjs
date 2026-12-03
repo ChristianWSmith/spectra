@@ -217,10 +217,18 @@ const harnessSrc = `<script>
     match_clutch_situations_by_size: [['carol', '1', 2], ['carol', '2', 1]],
     match_clutch_wins_by_size: [['carol', '1', 1]],
   };
+  import { getKillTags, getClutches, getScoreboard, getMatch, getRounds } from './services.js';
+  // A stateful slot (readstate.js shape) over one scripted read: settled on its value, or failed with its cause.
+  const slotOf = (p) => ({ done: Promise.resolve(p).then((value) => ({ state: 'value', value }), (cause) => ({ state: 'failed', error: cause.message, cause })) });
   import KillTags from './builtins/match/CombatKillTags.js';
   import Clutches from './builtins/match/CombatClutches.js';
   const spectra = {
     navigate: (h) => (globalThis.__nav = (globalThis.__nav || []).concat(h)),
+    // The panels' list reads (the read API's kill tag and clutch lists) are the scripted services.
+    getKillTags: (matchId, kind) => getKillTags(matchId, kind),
+    getClutches: (matchId) => getClutches(matchId),
+    // The side reads (players, match, rounds) are the stateful namespace's slots.
+    stateful: { getScoreboard: (...a) => slotOf(getScoreboard(...a)), getMatch: (...a) => slotOf(getMatch(...a)), getRounds: (...a) => slotOf(getRounds(...a)) },
     track: (p) => p,
     busy: false,
     // The clutch team pair's reads: the teams table (side, name) and the stored team clutch counts.

@@ -1,9 +1,11 @@
 // The metric value read queue, for the match view, the profile view and the
 // round, series and state reads. One drainer per process, alive for the life of
 // the page: it blocks while nothing is queued and wakes on the next enqueue, so
-// a read after any idle gap resolves with no re-spawn. Each pass takes
-// everything queued at its start and sends backend calls grouped by kind; each
-// caller resolves once all of its ids (or its unit) have arrived.
+// a read after any idle gap resolves with no re-spawn. A pass takes the queued
+// reads whose scope no running pass holds, and sends backend calls grouped by
+// kind; passes of different scopes run at once, so a held read never holds the
+// reads queued behind it. Each caller resolves once all of its ids (or its
+// unit) have arrived.
 //
 // A read has a kind, a subject and a scope, the key the newest-wins rule
 // compares:
@@ -23,10 +25,15 @@
 //
 // The newest request wins, across all kinds. The scope of the most recent
 // read (latestScope) is served first, and a chunk of any other scope is held
-// back while a read for latestScope is waiting. A batched call is held back the
-// same way when latestScope is not one of its scopes. A held-back caller is
+// back while a read for latestScope is waiting: queued, or in the same pass,
+// or (for a later chunk) in flight in another pass. A read of another scope
+// that has not yet been sent is not held by a held call of an unrelated pass.
+// A batched call is held back the same way when latestScope is not one of its
+// scopes. A held-back caller is
 // re-queued, never rejected, and completes in a later pass. A chunk already in
-// flight is not aborted.
+// flight is not aborted. A re-queued caller is parked until a pass that issued
+// a call ends, or a read is enqueued: a parked caller is not picked again at
+// once, so a held-back read cannot spin the loop.
 //
 // A scope's ids go out in chunks of BATCH_CHUNK. The first pass is a
 // microtask (the wake), not a synchronous call, so reads enqueued in the same
@@ -133,6 +140,12 @@ export function createMetricValueDrainer(fetchers, { signal } = {}) {
       started = true;
       queueMicrotask(loop);
     }
+    kick();
+  }
+
+  // Unparks the queued reads and wakes the loop if it is blocked.
+  function kick() {
+    for (const r of queue) r.parked = false;
     if (wake) {
       const w = wake;
       wake = null;
@@ -140,35 +153,49 @@ export function createMetricValueDrainer(fetchers, { signal } = {}) {
     }
   }
 
+  // Starts a pass of every queued read whose scope no running pass holds, and
+  // does not wait for it: the loop goes on to the next pass at once. So a held
+  // read of one scope holds only the reads of that scope.
   async function loop() {
     while (!stopped) {
-      if (queue.length === 0) {
+      const busy = new Set([...inflight].map((r) => r.scope));
+      const pass = queue.filter((r) => !r.parked && !busy.has(r.scope));
+      if (pass.length === 0) {
         await new Promise((resolve) => {
           wake = resolve;
         });
         continue;
       }
-      const pass = queue;
-      queue = [];
-      for (const r of pass) inflight.add(r);
-      await runPass(pass);
+      const taken = new Set(pass);
+      queue = queue.filter((r) => !taken.has(r));
+      const ctx = { issued: false }; // set when the pass sends a backend call
+      for (const r of pass) {
+        inflight.add(r);
+        r.pass = ctx;
+      }
+      runPass(pass, ctx).then(() => {
+        if (ctx.issued) kick();
+      });
     }
   }
 
-  // True while a read for scope is queued or in this pass.
-  function hasPending(scope) {
+  // True while a read for scope is waiting in the queue, or is in flight in the
+  // same pass (ctx). A read in flight in another pass holds only a call that
+  // is already under way (mid): a read that has not yet been sent is not held
+  // by an unrelated pass's held call.
+  function hasPending(scope, ctx, mid) {
     for (const r of queue) if (r.scope === scope) return true;
-    for (const r of inflight) if (r.scope === scope) return true;
+    for (const r of inflight) if (r.scope === scope && (mid || r.pass === ctx)) return true;
     return false;
   }
 
   // A chunk (or batched call) over scopes is held back while a read of a scope
   // outside it is the newest request and has reads waiting.
-  function preempted(scopes) {
-    return !scopes.has(latestScope) && hasPending(latestScope);
+  function preempted(scopes, ctx, mid = false) {
+    return !scopes.has(latestScope) && hasPending(latestScope, ctx, mid);
   }
 
-  async function runPass(pass) {
+  async function runPass(pass, ctx) {
     const perScope = new Map(); // scope -> reqs of a per-subject kind
     const players = [];
     const states = [];
@@ -188,16 +215,16 @@ export function createMetricValueDrainer(fetchers, { signal } = {}) {
     }
     const tasks = [...perScope].map(([scope, reqs]) => ({
       scopes: new Set([scope]),
-      run: () => runGroup(scope, reqs),
+      run: () => runGroup(scope, reqs, ctx),
     }));
     if (players.length) {
-      tasks.push({ scopes: new Set(players.map((r) => r.scope)), run: () => runPlayers(players) });
+      tasks.push({ scopes: new Set(players.map((r) => r.scope)), run: () => runPlayers(players, ctx) });
     }
     if (states.length) {
-      tasks.push({ scopes: new Set(states.map((r) => r.scope)), run: () => runStates(states) });
+      tasks.push({ scopes: new Set(states.map((r) => r.scope)), run: () => runStates(states, ctx) });
     }
     for (const [scope, reqs] of records) {
-      tasks.push({ scopes: new Set([scope]), run: () => runRecord(scope, reqs) });
+      tasks.push({ scopes: new Set([scope]), run: () => runRecord(scope, reqs, ctx) });
     }
     // The newest scope's tasks go first, so their first call is issued before
     // the other tasks are considered.
@@ -207,18 +234,19 @@ export function createMetricValueDrainer(fetchers, { signal } = {}) {
 
   // One per-subject scope's reads of this pass, in chunks of BATCH_CHUNK ids. A
   // held-back chunk re-queues the callers still waiting; they keep the ids they got.
-  async function runGroup(scope, reqs) {
+  async function runGroup(scope, reqs, ctx) {
     const { kind, subject } = reqs[0]; // every req in a scope shares one key
     const scopes = new Set([scope]);
     const need = [...new Set(reqs.flatMap((r) => r.metricIDs.filter((id) => !r.got.has(id))))];
     for (let i = 0; i < need.length && !stopped; i += BATCH_CHUNK) {
       if (reqs.every((r) => r.done)) return; // every caller dropped: issue no more chunks
-      if (preempted(scopes)) {
+      if (preempted(scopes, ctx, i > 0 || reqs.some((r) => r.got.size > 0))) {
         requeue(reqs);
         return;
       }
       const ids = need.slice(i, i + BATCH_CHUNK);
       let entries;
+      ctx.issued = true;
       try {
         entries = await fetchers[kind](subject, ids);
       } catch (e) {
@@ -233,7 +261,7 @@ export function createMetricValueDrainer(fetchers, { signal } = {}) {
 
   // Every player read of the pass, in one backend call per chunk of metric ids.
   // The call names each steam id that still waits on one of the ids in the chunk.
-  async function runPlayers(reqs) {
+  async function runPlayers(reqs, ctx) {
     const scopes = new Set(reqs.map((r) => r.scope));
     const need = [...new Set(reqs.flatMap((r) => r.metricIDs.filter((id) => !r.got.has(id))))];
     for (let i = 0; i < need.length && !stopped; i += BATCH_CHUNK) {
@@ -242,12 +270,13 @@ export function createMetricValueDrainer(fetchers, { signal } = {}) {
       const ids = need.slice(i, i + BATCH_CHUNK);
       const wanting = live.filter((r) => r.metricIDs.some((id) => ids.includes(id) && !r.got.has(id)));
       if (wanting.length === 0) continue;
-      if (preempted(scopes)) {
+      if (preempted(scopes, ctx, i > 0 || reqs.some((r) => r.got.size > 0))) {
         requeue(reqs);
         return;
       }
       const steamIDs = [...new Set(wanting.map((r) => r.subject))];
       let entries;
+      ctx.issued = true;
       try {
         entries = await fetchers.player(steamIDs, ids);
       } catch (e) {
@@ -262,16 +291,17 @@ export function createMetricValueDrainer(fetchers, { signal } = {}) {
 
   // Every state read of the pass in ONE backend call. A state read names no
   // metric ids: its unit's whole result settles it.
-  async function runStates(reqs) {
+  async function runStates(reqs, ctx) {
     const live = reqs.filter((r) => !r.done);
     if (live.length === 0) return;
     const scopes = new Set(live.map((r) => r.scope));
-    if (preempted(scopes)) {
+    if (preempted(scopes, ctx)) {
       requeue(live);
       return;
     }
     const units = [...new Map(live.map((r) => [unitKey(r.subject.scope, r.subject.id), r.subject])).values()];
     let entries;
+    ctx.issued = true;
     try {
       entries = await fetchers.state(units);
     } catch (e) {
@@ -291,14 +321,15 @@ export function createMetricValueDrainer(fetchers, { signal } = {}) {
   // Every record or sql read of one scope in the pass, in ONE call: the scope names
   // the unit (and its args, or the bound sql text), so the callers share the first
   // caller's fetch. A held-back scope re-queues its callers, as the other kinds do.
-  async function runRecord(scope, reqs) {
+  async function runRecord(scope, reqs, ctx) {
     const live = reqs.filter((r) => !r.done);
     if (live.length === 0) return;
-    if (preempted(new Set([scope]))) {
+    if (preempted(new Set([scope]), ctx)) {
       requeue(live);
       return;
     }
     let value;
+    ctx.issued = true;
     try {
       value = await live[0].subject.fetch();
     } catch (e) {
@@ -314,6 +345,7 @@ export function createMetricValueDrainer(fetchers, { signal } = {}) {
     for (const r of reqs) {
       if (r.done) continue;
       inflight.delete(r);
+      r.parked = true;
       queue.push(r);
     }
   }
@@ -380,6 +412,8 @@ export function createMetricValueDrainer(fetchers, { signal } = {}) {
         reject,
         done: false,
         dropped: false,
+        parked: false, // re-queued by a held-back chunk; see kick()
+        pass: null, // the pass ctx that runs it, while in flight
         owners: new Map(), // live owner -> its unsubscribe (the waiter count)
       };
     });

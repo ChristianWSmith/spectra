@@ -60,6 +60,11 @@ bindings.MetricsService.ListMetrics = () => Promise.resolve(DEFS);
 bindings.MetricsService.GetMetricComputeState = () => Promise.resolve(STATES);
 bindings.MetricsService.GetMetricValuesForMatch = (matchId, ids) =>
   Promise.resolve(matchId === MATCH ? VALUES.filter((v) => ids.includes(v.metricId)) : []);
+// The drainer's match kind reads the batch method: one entry per metric id, served from the single read above.
+bindings.MetricsService.GetMetricValuesForMatchBatch = async (matchId, ids) => {
+  const rows = (await bindings.MetricsService.GetMetricValuesForMatch(matchId, ids)) || [];
+  return ids.map((metricId) => ({ metricId, values: rows.filter((r) => r.metricId === metricId), error: '' }));
+};
 bindings.MatchService.GetPlayerRefs = () => Promise.resolve(ROSTER.map((r) => ({ steamId: r.steamId, name: r.name })));
 bindings.MatchService.GetScoreboard = () => Promise.resolve(ROSTER);
 bindings.MatchService.GetRounds = () => Promise.resolve([{ number: 1 }, { number: 2 }]);

@@ -323,7 +323,17 @@ bindings.handlers.GetMetricValuesForMatch = (matchID, metricIDs) => {
   }
   return rows;
 };
-bindings.handlers.ListMatches = () => [{ id: 9, status: 'ready', map: 'de_cache' }];
+// The drainer (services.js) reads named-set match values through the batch
+// method: one entry per metric, served from the single-call stub above.
+bindings.handlers.GetMetricValuesForMatchBatch = (matchID, metricIDs) => {
+  const rows = bindings.handlers.GetMetricValuesForMatch(matchID, metricIDs) || [];
+  return (metricIDs || []).map((metricId) => ({
+    metricId,
+    values: rows.filter((r) => r.metricId === metricId),
+    error: '',
+  }));
+};
+bindings.handlers.ListMatches =() => [{ id: 9, status: 'ready', map: 'de_cache' }];
 bindings.handlers.ListPlayers = () => [{ steamId: '76561198000000001', name: 'alice' }];
 bindings.handlers.GetMetric = (id) => METRICS.find((m) => m.id === id) || null;
 
