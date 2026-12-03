@@ -543,8 +543,8 @@ await sleep(100); // mount + getProfile + getCareerTrend + listPlayers
       JSON.stringify(kd),
     );
     check(
-      'a match with no fresh match_kd row renders the honest dash, never a 0',
-      kd[1] === '—',
+      'a match with no fresh match_kd row renders the yellow no-data dot, never a 0 or a dash',
+      kd[1] === '' && !!histTable.querySelectorAll('tbody tr')[1].querySelectorAll('td')[4].querySelector('.pending-dot-nodata'),
       JSON.stringify(kd),
     );
   }
@@ -730,11 +730,10 @@ console.log('H. rung-3 loading lines render the canonical block spinner (never a
   // The profile page draws its header and its panels while the read is held: each panel draws through its
   // own progressive reads, and nothing holds the frame behind a spinner (one data path), and no percentage.
   check(
-    'PlayerProfile mid-load: the page draws its header and panels, not held (no .load-busy, no hold), never a %',
+    'PlayerProfile mid-load: the page draws its header and panels, not held (no hold; a compile placeholder is allowed), never a %',
     h2.querySelectorAll('.prof-head').length > 0 &&
       h2.querySelectorAll('.cframe').length > 0 &&
       !h2.querySelector('.prof-hold') &&
-      h2.querySelectorAll('.load-busy').length === 0 &&
       !h2.querySelector('.chip-ring') &&
       !h2.querySelector('.chip-pct'),
     h2.innerHTML.slice(0, 160),
@@ -894,8 +893,8 @@ console.log('I. PlayerProfile P1 summary (DESIGN 5.5): the six cells read STORED
     const valueSlot = winCell?.querySelector('.stat-value');
     const chip = valueSlot?.querySelector('.chip.status');
     check(
-      'behind draws no chip: the value slot is the plain dash, never a number',
-      !!valueSlot && !chip && valueSlot.textContent.trim() === DASH_TEXT,
+      'behind draws no chip: the value slot is the blue pending dot, never a number',
+      !!valueSlot && !chip && valueSlot.textContent.trim() === '' && !!valueSlot.querySelector('.pending-dot:not(.pending-dot-nodata)'),
       valueSlot ? `${chip ? chip.className : 'no chip'} "${valueSlot.textContent.trim()}"` : 'no cell',
     );
   }
@@ -1236,8 +1235,8 @@ console.log('L. the sample line reads the career_matches seed row (never profile
   const behind = await mountProfile();
   const behindSamples = samplesOf(behind);
   check(
-    'NO raw fallback: without the count row the sample lines show the dash — never profile.matches (2)',
-    behindSamples[0] === DASH_TEXT && behindSamples[1] === DASH_TEXT && !behindSamples.join('|').includes('2 match'),
+    'NO raw fallback: without the count row no sample line shows the dash or the raw number (the sample line waits; never profile.matches (2))',
+    !behindSamples.includes(DASH_TEXT) && !behindSamples.join('|').includes('2 match'),
     JSON.stringify(behindSamples),
   );
   document.body.removeChild(behind);
@@ -1365,8 +1364,8 @@ console.log('M. the Profiles list reads ADR from its seed row (no Matches column
       cells[0]?.textContent.trim(),
     );
     check(
-      'a match with no fresh series row renders the honest dash (raw 5/12 never prints)',
-      cells[1]?.textContent.trim() === '—',
+      'a match with no fresh series row renders the yellow no-data dot (raw 5/12 never prints)',
+      cells[1]?.textContent.trim() === '' && !!cells[1]?.querySelector('.pending-dot-nodata'),
       cells[1]?.textContent.trim(),
     );
     check(
@@ -1401,9 +1400,10 @@ console.log('M. the Profiles list reads ADR from its seed row (no Matches column
       ?.querySelectorAll('tbody tr');
     const first = cells ? cells[0]?.children[4] : null;
     check(
-      'a BEHIND K/D seed renders the plain dash (never the raw 10/5, no state word or chip)',
+      'a BEHIND K/D seed renders the blue pending dot (never the raw 10/5, no state word or chip)',
       !!first &&
-        first.textContent.trim() === DASH_TEXT &&
+        first.textContent.trim() === '' &&
+        !!first.querySelector('.pending-dot:not(.pending-dot-nodata)') &&
         !first.querySelector('.chip.status'),
       first ? `${first.textContent.trim()}` : 'no cell',
     );
@@ -1518,20 +1518,20 @@ console.log('N. the split tables render fresh numbers beside dashes for behind/p
   );
   const behindCell = ctRow?.children[2];
   check(
-    'sides: a BEHIND seed in a fresh row is the plain dash, no chip (owner ruling)',
-    !!behindCell && !behindCell.querySelector('.chip.status') && behindCell.textContent.trim() === DASH_TEXT,
+    'sides: a BEHIND seed in a fresh row is the blue pending dot, no chip (owner ruling)',
+    !!behindCell && !behindCell.querySelector('.chip.status') && behindCell.textContent.trim() === '' && !!behindCell.querySelector('.pending-dot:not(.pending-dot-nodata)'),
     behindCell ? `text=${behindCell.textContent.trim()}` : 'no Win% cell',
   );
   const busyCell = ctRow?.children[6];
   check(
-    'sides: a PROCESSING seed is the plain dash in the K/D cell, no chip (its number is withheld, never stale)',
-    !!busyCell && !busyCell.querySelector('.chip.status') && busyCell.textContent.trim() === DASH_TEXT,
+    'sides: a PROCESSING seed is the blue pending dot in the K/D cell, no chip (its number is withheld, never stale)',
+    !!busyCell && !busyCell.querySelector('.chip.status') && busyCell.textContent.trim() === '' && !!busyCell.querySelector('.pending-dot:not(.pending-dot-nodata)'),
     busyCell ? `text=${busyCell.textContent.trim()}` : 'no K/D cell',
   );
   const kastCell = ctRow?.children[5];
   check(
-    'sides: the BEHIND KAST seed is the plain dash, no chip',
-    !!kastCell && !kastCell.querySelector('.chip.status') && kastCell.textContent.trim() === DASH_TEXT,
+    'sides: the BEHIND KAST seed is the blue pending dot, no chip',
+    !!kastCell && !kastCell.querySelector('.chip.status') && kastCell.textContent.trim() === '' && !!kastCell.querySelector('.pending-dot:not(.pending-dot-nodata)'),
     kastCell ? `text=${kastCell.textContent.trim()}` : 'no KAST cell',
   );
 
@@ -1561,11 +1561,11 @@ console.log('N. the split tables render fresh numbers beside dashes for behind/p
   const weapons = [...aimTarget.querySelectorAll('section')].find((s) => (s.querySelector('h2')?.textContent || '').includes('Weapons'))?.querySelector('table');
   const weaponsCell = weapons?.querySelector('tbody tr td');
   check(
-    'weapons: the empty branch shows FAILED (bad chip), and its title keeps the engine error',
-    !!weaponsCell?.querySelector('.chip.status') &&
-      weaponsCell.querySelector('.chip.status').classList.contains('bad') &&
-      (weaponsCell.querySelector('.chip.status').getAttribute('title') || '') === 'engine exploded',
-    weaponsCell ? `cell=${weaponsCell.textContent.trim()} title=${weaponsCell.querySelector('.chip.status')?.getAttribute('title')}` : 'no weapons cell',
+    'weapons: the empty branch shows the red failed dot (no chip), and its title keeps the engine error',
+    !!weaponsCell?.querySelector('.pending-dot-failed') &&
+      !weaponsCell.querySelector('.chip.status') &&
+      (weaponsCell.querySelector('span[title]')?.getAttribute('title') || '') === 'engine exploded',
+    weaponsCell ? `cell=${weaponsCell.textContent.trim()} title=${weaponsCell.querySelector('span[title]')?.getAttribute('title')} dot=${weaponsCell.querySelector('.pending-dot')?.className}` : 'no weapons cell',
   );
 
   document.body.removeChild(target);
@@ -1840,8 +1840,8 @@ console.log('N2. PlayerProfile: a sub-tab panel stays mounted once shown; switch
   check('switching back: Openings is the only visible sub-tab panel of the Combat pane',
     !back.classList.contains('warm-hidden') && [...pane.querySelectorAll('.prof-subpane:not(.warm-hidden)')].length === 1,
     [...pane.querySelectorAll('.prof-subpane:not(.warm-hidden)')].map((p) => p.dataset.sub).join(','));
-  check('switching back shows no pending markers in the Openings panel',
-    back.querySelectorAll('.pending-dot').length === 0, String(back.querySelectorAll('.pending-dot').length));
+  check('switching back shows no pending markers in the Openings panel (the yellow no-data dots are settled)',
+    back.querySelectorAll('.pending-dot:not(.pending-dot-nodata)').length === 0, String(back.querySelectorAll('.pending-dot:not(.pending-dot-nodata)').length));
   check('switching back runs no new reads (the cached panel is not remounted)',
     bindings.calls.length === callsBeforeBack, `${callsBeforeBack} -> ${bindings.calls.length}`);
   unmount(inst);

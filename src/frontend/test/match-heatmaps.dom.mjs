@@ -212,10 +212,23 @@ document.body.appendChild(target);
 const navs = [];
 // track: the generate run is wrapped by the frame's busy tracker; the stub passes the promise through.
 // readMetrics: the zone table's stored reads (match_zone_kd, match_zone_share); this fixture stores none.
+// stateful: the whole-record reads as state slots, the way the read API builds them (readapi.js stateful:
+// stateOf over the raw read), over the scripted services above.
+const { stateOf } = await import(pathToFileURL(join('src', 'lib', 'componentruntime', 'readstate.js')).href);
+const scripted = await import(pathToFileURL(join(dir, 'services.js')).href);
+const slotOf = (name) => (...args) => stateOf(scripted[name](...args), { name });
+const stateful = Object.freeze({
+  getMatch: slotOf('getMatch'),
+  getScoreboard: slotOf('getScoreboard'),
+  getRounds: slotOf('getRounds'),
+  getHeatmap: slotOf('getHeatmap'),
+  getHeatmapKD: slotOf('getHeatmapKD'),
+});
 const spectra = Object.freeze({
   navigate: (h) => navs.push(h),
   track: (p) => p,
   readMetrics: async (names) => new Map(names.map((n) => [n, { state: 'fresh', error: '', doc: '', rows: [] }])),
+  stateful,
 });
 viewstate.resetViewState();
 mount(Harness, { target, props: { spectra, context: { matchId: 7, steamId: null, round: null } } });
@@ -459,6 +472,7 @@ console.log('G. the zone table renders one row per pack zone, with the selected 
     navigate: (h) => navs.push(h),
     track: (p) => p,
     report: (e) => errors.push(e),
+    stateful,
     readMetrics: async (names) =>
       new Map(
         names.map((n) => [
