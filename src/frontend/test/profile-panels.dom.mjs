@@ -484,6 +484,27 @@ function script() {
   bindings.MetricsService.ListMetrics = () => Promise.resolve(DEFS);
   bindings.MetricsService.GetMetricValuesForPlayer = (steam, ids) =>
     Promise.resolve([...CAREER, ...EXTRA].filter((r) => ids.includes(r.metricId)));
+  // The drainer reads players and states in one batch call per pass (services.js player and state; one entry per
+  // requested steam id and metric id, one per requested unit). These bridges answer the batch from the single-read
+  // scripts above, as profiles.dom.mjs does, so a held single read still gates the views.
+  bindings.MetricsService.GetMetricValuesForPlayerBatch = async (steamIDs, ids) => {
+    const out = [];
+    for (const steamId of steamIDs) {
+      const rows = (await bindings.MetricsService.GetMetricValuesForPlayer(steamId, ids)) || [];
+      for (const metricId of ids) {
+        out.push({ steamId, metricId, values: rows.filter((r) => r.metricId === metricId && (r.subjectKey ?? steamId) === steamId), error: '' });
+      }
+    }
+    return out;
+  };
+  bindings.MetricsService.GetMetricStatesBatch = async (units) => {
+    const out = [];
+    for (const u of units) {
+      const states = (await bindings.MetricsService.GetMetricComputeState(u.scope, u.id)) || [];
+      out.push({ scope: u.scope, id: String(u.id), states });
+    }
+    return out;
+  };
   bindings.MetricsService.GetMetricValuesForMatch = (matchId, ids) =>
     Promise.resolve((MATCH_ROWS[matchId] || []).filter((r) => ids.includes(r.metricId)).map((r) => ({ ...r, matchId })));
   bindings.MetricsService.GetMetricComputeState = () => Promise.resolve(STATES);
@@ -522,38 +543,52 @@ const ctx = (steamId) => ({ matchId: null, steamId, round: null });
 const text = (el) => (el ? el.textContent.replace(/\s+/g, ' ').trim() : '');
 const clickEl = (el) => el.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true, cancelable: true }));
 const tick = () => new Promise((r) => setTimeout(r, 0));
+// A player read is one batch call per drain pass (metricvaluedrainer.js runPlayers: its metric ids in chunks of
+// BATCH_CHUNK), and a career cell also waits on its state read, which the drainer issues after that pass. So the
+// held calls release in the order they are issued, each followed by a settle, rather than one read at a time.
+const releaseInOrder = async (held) => {
+  while (held.length) {
+    held.shift().go();
+    await h.settle(20);
+  }
+};
 const rowsOf = (root) => [...root.querySelectorAll('tbody tr')].map((tr) => [...tr.children].map(text));
 // A card panel's rows: each stat cell's label and value (the stat-grid pattern).
+// A rate cell draws its value as a ring: the shown value is the ring's label (its text is the aria-label's value).
+const shownOf = (c) => {
+  const ring = c.querySelector('.prof-ring');
+  return ring ? ring.getAttribute('aria-label').split(': ').pop() : text(c.children[1]);
+};
 const cardsOf = (root) => [...root.querySelectorAll('.stat-cell')].map((c) => [text(c.querySelector('.field-label')), text(c.querySelector('.stat-value'))]);
 
 script();
 
-console.log('A. summary cells (P1): eight cells, the ADR sigma and spread on the ADR card, values, sample lines, all time, a behind dash');
+console.log('A. summary cells (P1): eight cells, the ADR sigma and spread on the ADR card, values, sample lines, all time, a behind blue dot');
 {
   const m = await mountComponent(panels['profile-career'], ctx(A));
   const cells = [...m.target.querySelectorAll('.stat-cell')];
-  const values = cells.map((c) => text(c.children[1]));
+  const values = cells.map(shownOf);
   const samples = cells.map((c) => text(c.querySelector('.prof-sample')));
   check('eight P1 cards: KPR, DPR, K/D, ADR (with its spread), win, KAST, opening, clutch', cells.length === 8, JSON.stringify(cells.map(text)));
   check('KPR and DPR are separate cards, one value each', values[0] === '0.75' && values[1] === '0.62', values.slice(0, 2).join(' | '));
-  check('K/D is its own card: the behind K/D is the dash, no chip (owner ruling)', !cells[2].querySelector('.chip.status') && values[2] === '—', values[2]);
+  check('K/D is its own card: the behind K/D is the blue pending dot, no chip, no dash (owner ruling: behind with nothing stored)', !cells[2].querySelector('.chip.status') && !!cells[2].querySelector('.pending-dot:not(.pending-dot-nodata)') && values[2] === '', values[2]);
   check('the card is titled with the metric name only', text(cells[3].querySelector('.field-label')) === 'ADR', text(cells[3].querySelector('.field-label')));
   check('ADR shows its value, the sigma symbol, then the sigma value, then the spread share on the same card', values[3] === '37.2 σ 2.5 / 12.5%', values[3]);
-  check('the behind dash carries the no-data copy as the cell title', cells[2].getAttribute('title') === 'no data for this player', cells[2].getAttribute('title') || '');
+  check('the behind K/D has no no-data copy: the pending cell carries no title', !cells[2].querySelector('[title="no data for this player"]'), cells[2].getAttribute('title') || '');
   check('Win % renders the stored fraction as a percent, with no wins count (rates only)', values[4] === '50%' && !samples[4], values[4] + ' | ' + samples[4]);
   check('KAST renders its percent; the match count is not repeated on the tile (PF-07)', values[5] === '70%' && !samples[5], values[5] + ' | ' + samples[5]);
   check('no match count in the grid header (R1: a count is not shown)', !m.target.querySelector('.prof-grid-sample'), text(m.target.querySelector('.prof-grid-sample')));
   check('opening success renders its percent, sample in openings', values[6] === '40%' && samples[6] === '5 openings', values[6] + ' | ' + samples[6]);
-  check('clutch NULL is the dash, sample in clutches', values[7] === '—' && samples[7] === '0 clutches', values[7] + ' | ' + samples[7]);
+  check('clutch NULL is the yellow no-data dot (no dash, owner ruling), sample in clutches', !!cells[7].querySelector('.pending-dot-nodata') && values[7] === '' && samples[7] === '0 clutches', values[7] + ' | ' + samples[7]);
   check('Career is all time (CR-112): no cell carries a baseline line and the panel has no basis line', m.target.querySelectorAll('.prof-baseline').length === 0 && !m.target.querySelector('.prof-basis'), text(m.target).slice(0, 160));
   m.cleanup();
 }
 {
   const m = await mountComponent(panels['profile-career'], ctx(B));
   const cells = [...m.target.querySelectorAll('.stat-cell')];
-  const values = cells.map((c) => text(c.children[1]));
-  check('the same panel for another player shows that player (ADR 80.0, its spread the dash, no wins count)', values[3] === '80.0 / —' && !cells[4].querySelector('.prof-sample'), JSON.stringify(values));
-  check('a metric with no row for this player is the dash, never another player’s value', values[4] === '—' && values[5] === '—', JSON.stringify(values));
+  const values = cells.map(shownOf);
+  check('the same panel for another player shows that player (ADR 80.0, its spread the yellow no-data dot, no wins count)', values[3] === '80.0 /' && !!cells[3].querySelector('.pending-dot-nodata') && !cells[4].querySelector('.prof-sample'), JSON.stringify(values));
+  check('a metric with no row for this player is the yellow no-data dot, never another player’s value', !!cells[4].querySelector('.pending-dot-nodata') && !!cells[5].querySelector('.pending-dot-nodata') && values[4] === '' && values[5] === '', JSON.stringify(values));
   check('a sigma with no row for this player is omitted: ADR shows no sigma symbol', !cells[3].querySelector('.prof-sigma-sep'), text(cells[3]));
   m.cleanup();
 }
@@ -570,21 +605,16 @@ console.log('A2. career cells fill in as each read arrives: the first render is 
   const m = await mountComponent(panels['profile-career'], ctx(A));
   const cells = () => [...m.target.querySelectorAll('.stat-cell')];
   const dots = () => m.target.querySelectorAll('.pending-dot').length;
-  check('first render: the eight cells are drawn while every read is still in flight', cells().length === 8 && held.length === 13, cells().length + ' cells, ' + held.length + ' reads');
+  check('first render: the eight cells are drawn while the first read batch is still in flight', cells().length === 8 && held.length >= 1, cells().length + ' cells, ' + held.length + ' reads');
   check('first render: every value is a pending marker (ADR and its sigma and spread included: 10 markers), no dash, no chip', dots() === 10 && !m.target.querySelector('.chip.status') && !cells().some((c) => text(c.children[1]) === '—'), dots() + ' markers');
   check('first render: the pending marker is the CT dot in each value cell (role img, labelled loading)', cells()[0].querySelector('.pending-dot').getAttribute('aria-label') === 'loading' && cells()[0].querySelector('.pending-dot').getAttribute('role') === 'img');
   check('first render: the panel is not held behind the spinner (no busy box)', !m.target.querySelector('.load-busy'), String(m.target.querySelector('.load-busy')?.className));
-  // Release the KPR read alone: its cell fills, the rest stay pending.
-  held.find((h) => h.ids.includes(86)).go();
-  await h.settle(30);
-  check('KPR read arrives: its cell shows the value and the others stay pending', text(cells()[0].children[1]) === '0.75' && dots() === 9, text(cells()[0].children[1]) + ' / ' + dots());
-  check('a cell with no marker left is not the dash: KPR shows no pending dot', !cells()[0].querySelector('.pending-dot'));
-  // Release the rest: the cells settle to the same values as the one-batch draw (section A).
-  for (const h of held) h.go();
-  await h.settle(60);
-  const values = cells().map((c) => text(c.children[1]));
-  check('all reads arrive: no marker remains', dots() === 0);
-  check('the final values match the one-batch draw: KPR, DPR, ADR with its sigma and spread, the dashes', values[0] === '0.75' && values[1] === '0.62' && values[3] === '37.2 σ 2.5 / 12.5%' && values[2] === '—', JSON.stringify(values));
+  // Release the held batches in order: the cells fill as their passes land, and the rest of the markers settle.
+  await releaseInOrder(held);
+  // Once every read has landed, K/D is behind with nothing stored (the blue pending dot) and clutches has no row (the yellow no-data dot).
+  const values = cells().map(shownOf);
+  check('all reads arrive: only the behind K/D (blue) and the no-data clutch (yellow) dots remain', dots() === 2 && !!cells()[2].querySelector('.pending-dot:not(.pending-dot-nodata)') && !!cells()[7].querySelector('.pending-dot-nodata'), dots() + ' markers');
+  check('the final values match the one-batch draw: KPR, DPR, ADR with its sigma and spread, the rates as rings', values[0] === '0.75' && values[1] === '0.62' && values[3] === '37.2 σ 2.5 / 12.5%' && values[4] === '50%' && values[5] === '70%' && values[6] === '40%', JSON.stringify(values));
   check('the sample lines arrive with their counts (openings, clutches)', text(cells()[6].querySelector('.prof-sample')) === '5 openings' && text(cells()[7].querySelector('.prof-sample')) === '0 clutches');
   m.cleanup();
   bindings.MetricsService.GetMetricValuesForPlayer = original;
@@ -607,12 +637,9 @@ console.log('A3. split table (aim) draws at once: the cards and the by-weapon he
   check('A3 first render: the by-weapon table draws its three headers before any weapon row', m.target.querySelectorAll('table.prof-aim-weapons thead th').length === 3 && m.target.querySelectorAll('table.prof-aim-weapons tbody tr').length === 0, String(m.target.querySelectorAll('table.prof-aim-weapons thead th').length));
   check('A3 first render: the page is not held (no busy box)', !m.target.querySelector('.load-busy'), String(m.target.querySelector('.load-busy')?.className));
   check('A3 first render: no dash or chip while the reads are in flight', !m.target.querySelector('.chip.status') && !/—/.test(text(m.target.querySelector('.prof-aim'))));
-  held.find((x) => x.ids.includes(idOfMetric('career_aim_accuracy'))).go();
-  await h.settle(30);
-  check('A3 release of the accuracy seed: its cell fills in and the other card markers stay', dots() === 10, dots() + ' markers');
-  for (const x of held) x.go();
-  await h.settle(60);
-  check('A3 all seeds arrive: no marker remains', dots() === 0, dots() + ' markers');
+  await releaseInOrder(held);
+  // A seed with no row for this player is the yellow no-data dot, not a pending marker: the blue pending dots are what remain in flight.
+  check('A3 all seeds arrive: no pending marker remains (a seed with no row is the yellow dot)', m.target.querySelectorAll('.pending-dot:not(.pending-dot-nodata)').length === 0, dots() + ' markers');
   const streamed = text(m.target);
   m.cleanup();
   // The one-batch draw of the same panel (no hold) is the reference: the streamed table must match it exactly.
@@ -633,8 +660,7 @@ console.log('A4. a split table with rows from its reads (maps) shows no empty ro
   invalidate();
   const m = await mountComponent(panels['profile-maps'], ctx(A));
   check('A4 while the map reads are in flight: the headers are drawn and no empty row is', m.target.querySelectorAll('thead th').length > 0 && m.target.querySelectorAll('tbody tr').length === 0, String(m.target.querySelectorAll('tbody tr').length));
-  for (const x of held) x.go();
-  await h.settle(60);
+  await releaseInOrder(held);
   check('A4 once the reads settle: the two maps are the rows, as in section C', rowsOf(m.target).length === 2, String(rowsOf(m.target).length));
   m.cleanup();
   bindings.MetricsService.GetMetricValuesForPlayer = original;
@@ -674,13 +700,13 @@ console.log('C. sides, maps and weapons: stored dim rows, zero shows as 0, NULL 
   const m = await mountComponent(panels['profile-sides'], ctx(A));
   const rows = rowsOf(m.target);
   check('CT row: rounds, win %, ADR, APR, KAST, K/D, KPR, DPR from the stored side rows (no +/-)', JSON.stringify(rows[0]) === JSON.stringify(['CT', '10', '25%', '41.0', '0.20', '60%', '1.25', '0.80', '0.50']), JSON.stringify(rows[0]));
-  check('T row: a NULL K/D is the dash, never 0', rows[1] && rows[1][6] === '—', JSON.stringify(rows[1]));
+  check('T row: a NULL K/D is the yellow no-data dot, never 0 (no dash for a metric state)', rows[1] && rows[1][6] === '' && !!m.target.querySelectorAll('tbody tr')[1].children[6].querySelector('.pending-dot-nodata'), JSON.stringify(rows[1]));
   m.cleanup();
 }
 {
   const m = await mountComponent(panels['profile-maps'], ctx(A));
   const rows = rowsOf(m.target);
-  check('maps sort by matches (de_mirage first) and show their stored cells: the stored win rate, no win count', JSON.stringify(rows) === JSON.stringify([['de_mirage', '2', '50%', '38.5', '0.70', '0.60', '0.30', '1.20'], ['de_cache', '1', '0%', '0.0', '—', '—', '—', '—']]), JSON.stringify(rows));
+  check('maps sort by matches (de_mirage first) and show their stored cells: the stored win rate, no win count', JSON.stringify(rows) === JSON.stringify([['de_mirage', '2', '50%', '38.5', '0.70', '0.60', '0.30', '1.20'], ['de_cache', '1', '0%', '0.0', '', '', '', '']]), JSON.stringify(rows));
   // The zone kills and deaths are counts: no zone cards.
   check('no zone cards: the zone kills and deaths are counts and are not shown', m.target.querySelector('.prof-zones') === null && !/Zones/.test(text(m.target)), text(m.target).slice(0, 80));
   m.cleanup();
@@ -694,14 +720,14 @@ console.log('C. sides, maps and weapons: stored dim rows, zero shows as 0, NULL 
   };
   const weaponRows = (root) => [...root.querySelectorAll('tbody tr')].map((tr) => [...tr.children].map(pieOf));
   const rows = weaponRows(m.target);
-  check('weapons: the top rows by the stored counts, showing the HS % and accuracy rates (a NULL accuracy is the dash)', JSON.stringify(rows.map((r) => r.slice(0, 3))) === JSON.stringify([['ak47', '24%', '40%'], ['awp', '10%', '—']]), JSON.stringify(rows.map((r) => r.slice(0, 3))));
+  check('weapons: the top rows by the stored counts, showing the HS % and accuracy rates (a NULL accuracy is the yellow no-data dot)', JSON.stringify(rows.map((r) => r.slice(0, 3))) === JSON.stringify([['ak47', '24%', '40%'], ['awp', '10%', '']]), JSON.stringify(rows.map((r) => r.slice(0, 3))));
   const heads = [...m.target.querySelectorAll('thead th')].map(text);
   check('the hit-location groups from the catalog after HS %, Accuracy %: the body groups only, no Generic or Unknown', JSON.stringify(heads.slice(3)) === JSON.stringify(['Head', 'Chest', 'Stomach', 'Left arm', 'Right arm', 'Left leg', 'Right leg']), JSON.stringify(heads));
   check('no Generic or Unknown toggle is offered (the groups are not surfaced)', m.target.querySelector('button.hit-toggle') === null, String(m.target.querySelector('button.hit-toggle')));
   check('every row has ten cells (weapon, two rates, seven groups)', rows.every((r) => r.length === 10), JSON.stringify(rows[0]));
   check('every hit-location share is a pie: one svg per share (the group cells), its ring drawn', m.target.querySelectorAll('tbody svg.prof-pie').length === rows.flatMap((r) => r.slice(3)).filter((v) => v.endsWith('%')).length && m.target.querySelectorAll('tbody svg.prof-pie').length > 0 && m.target.querySelector('tbody svg.prof-pie circle.prof-pie-slice[stroke-dasharray]') !== null);
   check('a hit-location cell is the stored share as a percent (ak47 Head 25%, Chest 75%)', rows[0][3] === '25%' && rows[0][4] === '75%', JSON.stringify(rows[0]));
-  check('a weapon with no row for a group is an empty circle, 0% (CR3-111: no dash for zeroes; awp has Head only: Head is 50%)', rows[1][3] === '50%' && rows[1].slice(4).every((c) => c === '0%'), JSON.stringify(rows[1]));
+  check('a weapon with no row for a group is the yellow no-data dot, not a 0% circle (dd642210: the pie fabricates no zero; awp has Head only: Head is 50%)', rows[1][3] === '50%' && rows[1].slice(4).every((c) => c === '') && [...m.target.querySelectorAll('tbody tr')[1].children].slice(4).every((td) => !!td.querySelector('.pending-dot-nodata')), JSON.stringify(rows[1]));
   // XC-05: the header sort orders the chosen rows (headers: Weapon, HS %, Accuracy %, then the hit groups).
   const weaponNames = () => rowsOf(m.target).map((r) => r[0]);
   const headSort = (i) => m.target.querySelectorAll('thead th')[i].getAttribute('aria-sort');
@@ -726,7 +752,7 @@ console.log('D. match history: K/D/A, ADR and KAST are match-bound reads');
   check('seven columns: the start side is in the score cell (PF-13)', cells[0] && cells[0].length === 7 && m.target.querySelectorAll('thead th').length === 7, JSON.stringify(cells[0]));
   check('row one: K/D is the stored match_kd rate (no kills, deaths or assists halves)', cells[0] && cells[0][4] === '4.25', JSON.stringify(cells[0]));
   check('row one: ADR and KAST are the stored match values', cells[0] && cells[0][5] === '40.5' && cells[0][6] === '70%', JSON.stringify(cells[0]));
-  check('row two: no match_kd row is a dash, the rest are stored', cells[1] && cells[1][4] === '—' && cells[1][5] === '35.0', JSON.stringify(cells[1]));
+  check('row two: no match_kd row is the yellow no-data dot (no dash), the rest are stored', cells[1] && cells[1][4] === '' && !!rows[1].children[4].querySelector('.pending-dot-nodata') && cells[1][5] === '35.0', JSON.stringify(cells[1]));
   check('the W/L and the start side come from the match record', cells[0] && cells[0][2] === 'W' && cells[1][2] === 'L' && cells[0][3].endsWith(' CT'), JSON.stringify(cells.map((c) => c[2])));
   // R-SCORE (XT-05): the score reads the player's team first, and the cell's
   // tooltip names the side the player finished on.
@@ -742,7 +768,7 @@ console.log('E. the context picks the player: another player gets their own rows
   // B's only side row is CT (99 rounds); A's rows (10 rounds) never show.
   const m = await mountComponent(panels['profile-sides'], ctx(B));
   const rows = rowsOf(m.target);
-  check('the same panel for player B shows B’s CT row only', JSON.stringify(rows) === JSON.stringify([['CT', '99', '—', '—', '—', '—', '—', '—', '—']]), JSON.stringify(rows));
+  check('the same panel for player B shows B’s CT row only: every metric B has no row for is the yellow no-data dot', JSON.stringify(rows) === JSON.stringify([['CT', '99', '', '', '', '', '', '', '']]) && m.target.querySelectorAll('tbody tr')[0].querySelectorAll('.pending-dot-nodata').length === 7, JSON.stringify(rows));
   m.cleanup();
 }
 {
@@ -758,8 +784,8 @@ console.log('F. aim (P8): the aim_* values');
   const rows = cardsOf(m.target);
   check('the aim panel has no approximation notice and no All time text (CR3-110, CR3-161)', !text(m.target).includes("Engagements are approximated") && !/All time/.test(text(m.target)), text(m.target).slice(0, 160));
   check(
-    'aim values show as cards: the stored value; a NULL is the dash',
-    JSON.stringify(rows) === JSON.stringify([['Time to damage', '350 ms'], ['Time to kill', '—'], ['Time to first shot', '412 ms'], ['Crosshair placement', '3.5° / 1.8°'], ['Accuracy', '25%'], ['Head accuracy', '40%'], ['Spray accuracy', '—'], ['Spotted accuracy', '20%'], ['Spotted head accuracy', '10%'], ['Counter-strafing %', '60%']]),
+    'aim values show as cards: the stored value; a NULL is the yellow no-data dot',
+    JSON.stringify(rows) === JSON.stringify([['Time to damage', '350 ms'], ['Time to kill', ''], ['Time to first shot', '412 ms'], ['Crosshair placement', '3.5° / 1.8°'], ['Accuracy', '25%'], ['Head accuracy', '40%'], ['Spray accuracy', ''], ['Spotted accuracy', '20%'], ['Spotted head accuracy', '10%'], ['Counter-strafing %', '60%']]) && m.target.querySelectorAll('.stat-cell .pending-dot-nodata').length === 2,
     JSON.stringify(rows),
   );
   // The by-weapon values: one row per weapon that has a time (awp has none, so no row); the cells carry the unit.
@@ -797,15 +823,15 @@ console.log('I. teammates (P11): with and without per partner, the labelled diff
     JSON.stringify(teamRows) === JSON.stringify([
       ['bea', '60%', '50%', '+10.0 pts'],
       ['cal', '40%', '70%', '−30.0 pts'],
-      ['dee', '50%', '—', '—'],
-      ['eli', '—', '45%', '—'],
+      ['dee', '50%', '', ''],
+      ['eli', '', '45%', ''],
     ]),
     JSON.stringify(teamRows),
   );
   const diffCell = (i) => teamTable.querySelectorAll('tbody tr')[i].children[3];
   check('the difference is labelled: its title states the formula', diffCell(0).getAttribute('title') === 'Round win % with minus without, in percentage points', diffCell(0).getAttribute('title') || '');
   check('a positive difference is favourable, a negative one unfavourable', !!diffCell(0).querySelector('.cmp-good') && !!diffCell(1).querySelector('.cmp-bad'));
-  check('a missing side is a dash with no colour', !diffCell(2).querySelector('span'));
+  check('a missing side is the yellow no-data dot with no colour', !!diffCell(2).querySelector('.pending-dot-nodata') && !diffCell(2).querySelector('.cmp-good, .cmp-bad'));
   check('a partner cell carries the steam id as its title, and the bot in the list is never shown', teamTable.querySelector('tbody td[title="' + P_BEA + '"]') !== null && !text(teamTable).includes('bot'));
   check('the teammates panel holds one table (the matchups moved to their own panel, PF-11)', m.target.querySelectorAll('table').length === 1);
   // XC-05: the default is matches together descending; a click on that header flips it.
@@ -922,7 +948,7 @@ const shownDate = (iso) => new Date(iso).toLocaleString(undefined, { year: 'nume
   await new Promise((r) => setTimeout(r, 0));
   await new Promise((r) => setTimeout(r, 0));
   const cells = [...m.target.querySelectorAll('.prof-records .stat-cell')];
-  check('another player gets their own record, match and date; a missing record is the dash', text(cells[0].querySelector('.stat-value')) === '40' && !/Held by/.test(text(m.target)) && text(cells[0].querySelector('.prof-record-match')) === 'de_dust2' && text(cells[0].querySelector('.prof-record-date')) === shownDate(MATCH_STAMPS[12]) && text(cells[1].querySelector('.stat-value')) === '—' && text(cells[1].querySelector('.prof-record-match')) === '—' && text(cells[1].querySelector('.prof-record-date')) === '—', JSON.stringify(cells.map(text)));
+  check('another player gets their own record, match and date; a missing record is the yellow no-data dot, with no match or date', text(cells[0].querySelector('.stat-value')) === '40' && !/Held by/.test(text(m.target)) && text(cells[0].querySelector('.prof-record-match')) === 'de_dust2' && text(cells[0].querySelector('.prof-record-date')) === shownDate(MATCH_STAMPS[12]) && text(cells[1].querySelector('.stat-value')) === '' && cells[1].querySelectorAll('.pending-dot-nodata').length === 3 && text(cells[1].querySelector('.prof-record-match')) === '' && text(cells[1].querySelector('.prof-record-date')) === '', JSON.stringify(cells.map(text)));
   m.cleanup();
 }
 
@@ -944,14 +970,14 @@ console.log('K. openings (P4) and clutches (P5): headline values, per-match rate
     JSON.stringify(headRows),
   );
   const matchRows = [...perMatch.querySelectorAll('tbody tr')].map((tr) => [...tr.children].map(text));
-  check('per-match rates: each match row shows its map, attempt, success and death rate; a missing success is the dash', matchRows.length === 2 && matchRows[0].slice(1).join() === '25%,50%,25%' && matchRows[0][0].endsWith('de_mirage') && matchRows[1].slice(1).join() === '50%,—,50%' && matchRows[1][0].endsWith('de_cache'), JSON.stringify(matchRows));
+  check('per-match rates: each match row shows its map, attempt, success and death rate; a missing success is the yellow no-data dot', matchRows.length === 2 && matchRows[0].slice(1).join() === '25%,50%,25%' && matchRows[0][0].endsWith('de_mirage') && matchRows[1].slice(1).join() === '50%,,50%' && matchRows[1][0].endsWith('de_cache') && !!perMatch.querySelectorAll('tbody tr')[1].children[2].querySelector('.pending-dot-nodata'), JSON.stringify(matchRows));
   m.cleanup();
 }
 {
   const m = await mountComponent(panels['profile-openings'], ctx(B));
   await new Promise((r) => setTimeout(r, 0));
   const headRows = [...m.target.querySelectorAll('.prof-cards .stat-cell .stat-value')].map((v) => text(v));
-  check('openings for another player: no career rows of A, the dash', headRows.every((v) => v === '—'), JSON.stringify(headRows));
+  check('openings for another player: no career rows of A, the yellow no-data dots', headRows.every((v) => v === '') && m.target.querySelectorAll('.prof-cards .pending-dot-nodata').length === 3, JSON.stringify(headRows));
   m.cleanup();
 }
 {
@@ -968,7 +994,7 @@ console.log('K. openings (P4) and clutches (P5): headline values, per-match rate
       ['1v2', '33.3%', 'Situations 3'],
       ['1v3', 'None in this window', 'Situations 0'],
       ['1v4', '100%', 'Situations 1'],
-      ['1v5', '—', 'Situations —'],
+      ['1v5', '', 'Situations'],
     ]),
     JSON.stringify(sizeRows),
   );
@@ -978,7 +1004,7 @@ console.log('K. openings (P4) and clutches (P5): headline values, per-match rate
   const m = await mountComponent(panels['profile-clutches'], ctx(B));
   await new Promise((r) => setTimeout(r, 0));
   const sizeRows = [...m.target.querySelectorAll('.prof-cards .stat-cell')].map((c) => [text(c.querySelector('.stat-value')), ...[...c.querySelectorAll('.prof-clutch-totals > span')].map(text)]);
-  check('clutches for another player: every size is the dash, never the other player’s rows', sizeRows.every((r) => r.every((v) => v.endsWith('—') || v === '—')), JSON.stringify(sizeRows));
+  check('clutches for another player: every size and its situation count is the yellow no-data dot, never the other player’s rows', sizeRows.every((r) => r[0] === '' && r[1] === 'Situations') && m.target.querySelectorAll('.prof-cards .pending-dot-nodata').length === 10, JSON.stringify(sizeRows));
   m.cleanup();
 }
 
@@ -1043,7 +1069,7 @@ console.log('L. utility (P7): grouped career values as cards, own format, the da
   check('utility: two groups, Effect then Mistakes; no Thrown group (CR3-112)', JSON.stringify(groups) === JSON.stringify(['Effect', 'Mistakes']), JSON.stringify(groups));
   const rows = cardsOf(m.target);
   check(
-    'utility cards: the rates and per-round values, each in its own format; a missing or NULL row is the dash; a real zero shows 0; no counts',
+    'utility cards: the rates and per-round values, each in its own format; a missing or NULL row is the yellow no-data dot; a real zero shows 0; no counts',
     JSON.stringify(rows) === JSON.stringify([
       ['Flash success %', '50%'],
       ['Enemies blinded per flash', '1.50'],
@@ -1051,9 +1077,9 @@ console.log('L. utility (P7): grouped career values as cards, own format, the da
       ['Avg enemies flashed', '1.5'],
       ['Average flash assists', '2.5'],
       ['Avg util damage', '22.5'],
-      ['Utility damage per round', '—'],
+      ['Utility damage per round', ''],
       ['HE damage per HE', '12.5'],
-      ['Utility-enabled kill share', '—'],
+      ['Utility-enabled kill share', ''],
       ['Team flash rate', '0.00'],
       ['Unused utility per round', '$3'],
       ['Unused utility per death', '$45'],
@@ -1067,7 +1093,7 @@ console.log('L. utility (P7): grouped career values as cards, own format, the da
   const m = await mountComponent(panels['profile-utility'], ctx(B));
   await new Promise((r) => setTimeout(r, 0));
   const rows = cardsOf(m.target);
-  check('utility for another player: the rates are the dash (B has only a count, which is not shown), B’s own utility-enabled kill share is 60%, and no value of A', rows.length === 12 && rows.every((r) => r[0] === 'Utility-enabled kill share' ? r[1] === '60%' : r[1] === '—'), JSON.stringify(rows));
+  check('utility for another player: the rates are the yellow no-data dot (B has only a count, which is not shown), B’s own utility-enabled kill share is 60%, and no value of A', rows.length === 12 && rows.every((r) => r[0] === 'Utility-enabled kill share' ? r[1] === '60%' : r[1] === ''), JSON.stringify(rows));
   m.cleanup();
 }
 
@@ -1078,13 +1104,13 @@ console.log('T. trades (CR-121): the career trade rate and involvement as cards,
   await new Promise((r) => setTimeout(r, 0));
   check('trades: the card pile has no heading, with no All time text (CR3-161)', !m.target.querySelector('h2') && !/All time/.test(text(m.target)), text(m.target).slice(0, 80));
   check(
-    'trades cards: the five career trade rates (trade-kill share beside the trade rate), no trade opportunities card (a count, not on the trade rate card); a NULL rate is the dash',
+    'trades cards: the five career trade rates (trade-kill share beside the trade rate), no trade opportunities card (a count, not on the trade rate card); a NULL rate is the yellow no-data dot',
     JSON.stringify(cardsOf(m.target)) === JSON.stringify([
       ['Trade %', '50%'],
       ['Trade-kill share', '30%'],
       ['Trade involvement per round', '0.80'],
       ['Trade attempt %', '60%'],
-      ['Traded-death %', '—'],
+      ['Traded-death %', ''],
     ]),
     JSON.stringify(cardsOf(m.target)),
   );
@@ -1099,11 +1125,11 @@ console.log('P6. economy (P6): the win rate and rounds per buy class, the dash f
   check('economy is cards, no table; no average equipment line (T60)', m.target.querySelectorAll('table').length === 0 && !text(m.target).includes('Avg equipment') && !/All time/.test(text(m.target)), text(m.target).slice(0, 160));
   const rows = [...m.target.querySelectorAll('.prof-cards .stat-cell')].map((c) => [text(c.querySelector('.field-label')), text(c.querySelector('.stat-value')), text(c.querySelector('.prof-clutch-totals'))]);
   check(
-    'economy cards: pistol, eco, force, full in that order; the win rate ring and the rounds; the absent force card is the dash; no eco and force card (T59)',
+    'economy cards: pistol, eco, force, full in that order; the win rate ring and the rounds; the absent force card is the yellow no-data dot; no eco and force card (T59)',
     JSON.stringify(rows) === JSON.stringify([
       ['Pistol', '50%', 'Rounds 2'],
       ['Eco', '40%', 'Rounds 5'],
-      ['Force', '—', 'Rounds —'],
+      ['Force', '', 'Rounds'],
       ['Full', '75%', 'Rounds 8'],
     ]),
     JSON.stringify(rows),
@@ -1116,12 +1142,12 @@ console.log('P6. economy (P6): the win rate and rounds per buy class, the dash f
   await new Promise((r) => setTimeout(r, 0));
   const rows = [...m.target.querySelectorAll('.prof-cards .stat-cell')].map((c) => [text(c.querySelector('.field-label')), text(c.querySelector('.stat-value')), text(c.querySelector('.prof-clutch-totals'))]);
   check(
-    'economy for another player: their own classes, the dash where they have none, and none of A’s values',
+    'economy for another player: their own classes, the yellow no-data dot where they have none, and none of A’s values',
     JSON.stringify(rows) === JSON.stringify([
-      ['Pistol', '—', 'Rounds —'],
-      ['Eco', '—', 'Rounds —'],
+      ['Pistol', '', 'Rounds'],
+      ['Eco', '', 'Rounds'],
       ['Force', '10%', 'Rounds 4'],
-      ['Full', '—', 'Rounds —'],
+      ['Full', '', 'Rounds'],
     ]) &&!['50%', '40%', '75%', '30%'].some((v) => JSON.stringify(rows).includes(v)),
     JSON.stringify(rows),
   );
@@ -1271,13 +1297,18 @@ console.log('AV. profile picture in the profile header');
 
 // C. the remaining panels draw at once: a read is held on its own promise, the frame draws with pending markers
 // and no busy frame, and each value replaces its marker as its read resolves. A held answer is released in order.
+// A release lets the held calls go and passes the later calls of the same read through: the drainer issues a
+// batch's next chunk only after the previous one lands, so a held call can follow a released one.
 function holdReads(owner, method) {
   const original = owner[method];
   const held = [];
-  owner[method] = (...args) => new Promise((resolve, reject) => held.push(() => original(...args).then(resolve, reject)));
+  let released = false;
+  owner[method] = (...args) =>
+    released ? original(...args) : new Promise((resolve, reject) => held.push(() => original(...args).then(resolve, reject)));
   invalidate();
   return {
     release() {
+      released = true;
       for (const go of held.splice(0)) go();
     },
     restore() {
@@ -1286,7 +1317,8 @@ function holdReads(owner, method) {
     },
   };
 }
-const dotsIn = (root) => root.querySelectorAll('.pending-dot').length;
+// A marker in flight is a pending dot; the yellow no-data dot (pending-dot-nodata) is the settled state of a read with nothing stored.
+const dotsIn = (root) => root.querySelectorAll('.pending-dot:not(.pending-dot-nodata)').length;
 const busy = (root) => !!root.querySelector('.load-busy');
 const emptyRow = (root) => !!root.querySelector('tbody td[colspan]');
 
@@ -1321,7 +1353,9 @@ console.log('C2. openings: the headline cards and the per-match rates each fill 
   check('C2 reads held: the headline cards are pending markers, no table row, no empty row, no busy frame', m.target.querySelectorAll('.stat-cell').length === 3 && dotsIn(m.target) === 3 && m.target.querySelectorAll('tbody tr').length === 0 && !emptyRow(m.target) && !busy(m.target), dotsIn(m.target) + ' markers');
   values.release();
   await h.settle(40);
-  check('C2 headline values arrive: no card marker remains, the table still waits on its profile', dotsIn(m.target) === 0 && m.target.querySelectorAll('tbody tr').length === 0 && !emptyRow(m.target), dotsIn(m.target) + ' markers');
+  // The cells' state words queue behind the newest read (the held profile read): newest-wins across kinds
+  // (metricvaluedrainer.js header), so the headline markers stay until that read lands.
+  check('C2 headline values wait on the newest read: the three markers stay while the held profile read is the newest, the table waits on it too', dotsIn(m.target) === 3 && m.target.querySelectorAll('tbody tr').length === 0 && !emptyRow(m.target), dotsIn(m.target) + ' markers');
   profile.release();
   await h.settle(40);
   check('C2 profile arrived: one row per match, each rate a pending marker until its read lands', m.target.querySelectorAll('tbody tr').length === 2 && dotsIn(m.target) === 6, m.target.querySelectorAll('tbody tr').length + ' rows, ' + dotsIn(m.target) + ' markers');
@@ -1354,7 +1388,8 @@ console.log('C3. clutches: the situation list and each match row fill in as thei
   check('C3 list held: no list table, no empty note (the list is pending), no busy frame', m.target.querySelectorAll('table').length === 0 && !m.target.textContent.includes('No clutches') && !busy(m.target), text(m.target).slice(-80));
   list.release();
   await h.settle(40);
-  check('C3 list arrived: two rows, each map and date a pending marker until its match reads', m.target.querySelectorAll('table tbody tr').length === 2 && dotsIn(m.target) === 4, m.target.querySelectorAll('table tbody tr').length + ' rows, ' + dotsIn(m.target) + ' markers');
+  // Each row's map and date are pending markers until its match read lands; the cards wait on the newest read too.
+  check('C3 list arrived: two rows, each map and date a pending marker until its match reads', m.target.querySelectorAll('table tbody tr').length === 2 && m.target.querySelectorAll('table tbody .pending-dot:not(.pending-dot-nodata)').length === 4, m.target.querySelectorAll('table tbody tr').length + ' rows, ' + dotsIn(m.target) + ' markers');
   matchRead.release();
   await h.settle(60);
   check('C3 match reads arrive: no marker remains, the rows show the match maps', dotsIn(m.target) === 0 && rowsOf(m.target).length === 2, dotsIn(m.target) + ' markers');
@@ -1411,10 +1446,11 @@ for (const name of ['profile-opponents', 'profile-teammates']) {
   values.release();
   await h.settle(40);
   const rows = m.target.querySelectorAll('tbody tr').length;
-  check(`C6 ${name}: the rows arrive; each name is a pending marker while the player list is held`, rows > 0 && dotsIn(m.target) === rows, rows + ' rows, ' + dotsIn(m.target) + ' markers');
+  // The rows wait on the newest read (the held player list): newest-wins across kinds (metricvaluedrainer.js header).
+  check(`C6 ${name}: the rows wait on the newest read: the held player list holds them back, no empty row`, rows === 0 && !emptyRow(m.target), rows + ' rows, ' + dotsIn(m.target) + ' markers');
   players.release();
   await h.settle(60);
-  check(`C6 ${name}: the player list arrives: no marker remains and no busy frame`, dotsIn(m.target) === 0 && !busy(m.target), dotsIn(m.target) + ' markers');
+  check(`C6 ${name}: the player list arrives: the rows are drawn, no marker remains and no busy frame`, m.target.querySelectorAll('tbody tr').length > 0 && dotsIn(m.target) === 0 && !busy(m.target), dotsIn(m.target) + ' markers');
   m.cleanup();
   values.restore();
   players.restore();
