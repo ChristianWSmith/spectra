@@ -1474,6 +1474,12 @@ console.log('MH. match header (the Match view): the identity draws the header, t
   const matchGate = gate({ id: 7, map: 'de_mirage', playbackTimeS: 2400, patchVersion: '1.37', status: 'ready', scoreCT: 16, scoreT: 9, warningsCount: 0, encryptedMessages: 3 });
   const summaryGate = gate({ ctName: 'Alpha Gaming', tName: 'Bravo Esports' });
   const voiceGate = gate({ keyFound: false });
+  // The Overview's rosters panel resolves its component through ListBuiltinOverrides, a drainer read. Its compile
+  // placeholder (load-busy) is the in-flight load the view holds while the identity loads; the read is held here
+  // so the placeholder stays up for the checks, and released before the header's last reads settle.
+  const overridesGate = gate([]);
+  const listOverrides = bindings.ComponentService.ListBuiltinOverrides;
+  bindings.ComponentService.ListBuiltinOverrides = () => overridesGate.promise;
   bindings.MatchService.GetMatch = () => matchGate.promise;
   bindings.MatchService.GetMatchSummary = () => summaryGate.promise;
   bindings.VoiceService.GetVoicePresence = () => voiceGate.promise;
@@ -1491,6 +1497,7 @@ console.log('MH. match header (the Match view): the identity draws the header, t
   check('MH2 the team names are pending placeholders while the summary is in flight', host.querySelectorAll('.match-header .match-pending-name').length === 2);
   check('MH2 the voice slot is pending while the voice read is in flight', !!host.querySelector('.match-header .voice-slot.pending'));
   check('MH2 the tabs are drawn; the compile placeholder (load-busy) holds the view while the summary and voice are in flight', !!host.querySelector('.load-busy') && !!host.querySelector('nav.tabs'));
+  overridesGate.go();
   summaryGate.go();
   await settle(4);
   const names = text(host.querySelector('.match-header h1'));
@@ -1505,6 +1512,7 @@ console.log('MH. match header (the Match view): the identity draws the header, t
   check('MH4 nothing visible on the view is held (no load-busy outside the hidden pre-mounted tabs)', visibleBusy.length === 0, visibleBusy.map((el) => el.className).join(' | '));
   unmount(view);
   host.remove();
+  bindings.ComponentService.ListBuiltinOverrides = listOverrides;
 }
 
 // --- NC. the combat panels draw at once: each read held, each piece fills in as it settles -------
