@@ -151,7 +151,8 @@ export function createVoiceEngine({ engine, matchId, fetchPCM, onError, onStateC
   let winIndex = null;
   const muted = new Set();
   const solo = new Set();
-  const gains = new Map(); // steamId → GainNode (per-player mute/solo)
+  const gains = new Map(); // steamId → GainNode (per-player mute/solo/level)
+  const levels = new Map(); // steamId → 0..1 per-source level (setVolume); absent = 1
   const schedEnd = new Map(); // steamId → replay-tick cursor of scheduled audio
   const cache = new Map(); // `${speed}:${steamId}:${fromTick}` → {promise, buffer} LRU
   const active = new Set(); // live AudioBufferSourceNodes
@@ -182,16 +183,20 @@ export function createVoiceEngine({ engine, matchId, fetchPCM, onError, onStateC
     let g = gains.get(sid);
     if (!g) {
       g = ctx.createGain();
-      g.gain.value = audible(sid) ? 1 : 0;
+      g.gain.value = audible(sid) ? levelOf(sid) : 0;
       g.connect(master);
       gains.set(sid, g);
     }
     return g;
   }
 
+  function levelOf(sid) {
+    return levels.has(sid) ? levels.get(sid) : 1;
+  }
+
   function setGain(sid) {
     const g = gains.get(sid);
-    if (g) g.gain.value = audible(sid) ? 1 : 0;
+    if (g) g.gain.value = audible(sid) ? levelOf(sid) : 0;
   }
 
   function cancelAll() {
@@ -534,6 +539,13 @@ export function createVoiceEngine({ engine, matchId, fetchPCM, onError, onStateC
       mutedAll = !!m;
       for (const p of players) applyAudible(p.steamId);
       emit();
+    },
+    // setVolume(sid, v): the per-source level (0..1) of one player's
+    // voice. It scales the same gain node mute/solo drive, so muting
+    // keeps the level and unmuting restores it; 1 = unattenuated.
+    setVolume(sid, v) {
+      levels.set(sid, Math.max(0, Math.min(1, Number(v) || 0)));
+      setGain(sid);
     },
     setSolo(sid, s) {
       if (s) solo.add(sid);

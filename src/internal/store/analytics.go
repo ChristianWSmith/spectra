@@ -708,6 +708,40 @@ func (s *Store) GetPlayerRefs(matchID int64) ([]models.PlayerRef, error) {
 	return out, nil
 }
 
+// GetMatchRoster returns one match's human roster in the Match view's default
+// order (the frontend's SQL_ROSTER, ported verbatim): the players with a
+// player_stats row, most kills first (kills that were not team kills — the
+// attacker and victim were on different sides that round), then name. Bots are
+// excluded, as the views exclude them. Side is the final side (” unknown).
+func (s *Store) GetMatchRoster(matchID int64) ([]models.PlayerRef, error) {
+	rows, err := s.db.Query(
+		`SELECT ps.steam_id, p.name, p.side, p.is_bot FROM player_stats ps
+		 JOIN players p ON p.match_id = ps.match_id AND p.steam_id = ps.steam_id
+		 WHERE ps.match_id = ? AND p.is_bot = 0
+		 ORDER BY (SELECT COUNT(*) FROM events e WHERE e.match_id = ps.match_id AND e.kind = 'kill'
+		   AND e.attacker = ps.steam_id AND e.attacker <> e.victim AND NOT EXISTS (SELECT 1 FROM round_player_sides a
+		   JOIN round_player_sides v ON v.match_id = a.match_id AND v.round = a.round AND v.steam_id = e.victim
+		   WHERE a.match_id = e.match_id AND a.round = e.round AND a.steam_id = e.attacker AND a.side = v.side)) DESC, p.name ASC`,
+		matchID,
+	)
+	if err != nil {
+		return nil, fmt.Errorf("couldn't load the roster: %w", err)
+	}
+	defer rows.Close()
+	var out []models.PlayerRef
+	for rows.Next() {
+		var r models.PlayerRef
+		if err := rows.Scan(&r.SteamID, &r.Name, &r.Side, &r.IsBot); err != nil {
+			return nil, fmt.Errorf("couldn't load the roster: %w", err)
+		}
+		out = append(out, r)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("couldn't load the roster: %w", err)
+	}
+	return out, nil
+}
+
 // GetRoundEconomyViews returns the raw per-side economy samples for one
 // match (round ASC, side). The SELECT is hand-listed rather than
 // roundEconomyCols on purpose: the analytics view stops at the v1 fields

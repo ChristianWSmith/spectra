@@ -1,14 +1,16 @@
 // Report-only dead-code scan for the frontend. Stdlib-only; never edits.
 // Usage: node scripts/deadscan.mjs   (run from src/frontend; `make deadscan` in src/)
 //
-// Reports:
+// Reports (each finding names its section; any finding exits 1):
 //   1. modules under src/ not reachable from src/main.js (tests excluded)
 //   2. named/default imports used nowhere else in their file
 //   3. top-level declarations whose name occurs only once across src/ and test/
-//   4. CSS class selectors in public/*.css that no source file mentions
+//   4. CSS class selectors in public/*.css that no source file, and no JavaScript
+//      shipped by an installed dependency (node_modules), mentions
+//   5. keys of module-level object constants never read by key
 //
-// Every finding is a candidate. Known intentional cases (Wails runtime classes,
-// oracle/test-seam exports, and the like) are listed in ALLOW below.
+// Every finding is a candidate, not a verdict. The rules here are the only way
+// to clear one: there is no exception list, allowlist or name list.
 import fs from 'node:fs'
 import path from 'node:path'
 
@@ -17,11 +19,12 @@ const srcDir = path.join(root, 'src')
 const testDir = path.join(root, 'test')
 const publicDir = path.join(root, 'public')
 
-// Class names the runtime adds (not in repo source): keep their CSS rules.
-const ALLOW_CLASSES = new Set([
-  'file-drop-target-active', // added by @wailsio/runtime on native file drop
-  'section-title', // documented shared heading class for non-<h2> markup (style.css)
-])
+// Findings per section, printed and counted by finding().
+const findings = new Map()
+function finding(section, line) {
+  console.log(line)
+  findings.set(section, (findings.get(section) ?? 0) + 1)
+}
 
 function walk(dir, out = [], exts = /\.(m?js|svelte|ts)$/) {
   if (!fs.existsSync(dir)) return out
@@ -79,7 +82,7 @@ while (stack.length) {
   for (const d of edges.get(f) ?? []) stack.push(d)
 }
 console.log('== 1. src modules not reachable from src/main.js')
-for (const f of srcFiles) if (!reach.has(f) && !isTest(f) && !isGenerated(f) && !f.endsWith('.d.ts')) console.log(`  ${rel(f)}`)
+for (const f of srcFiles) if (!reach.has(f) && !isTest(f) && !isGenerated(f) && !f.endsWith('.d.ts')) finding(1, `  ${rel(f)}`)
 
 // ---- 2. imports used only at the import site ----
 // A use is any occurrence of the name not preceded by an identifier char or a
@@ -103,10 +106,10 @@ for (const f of [...srcFiles, ...testFiles]) {
   while ((m = named.exec(src)))
     for (const part of m[1].split(',')) {
       const id = part.replace(/^\s*type\s+/, '').trim().split(/\s+as\s+/).pop()
-      if (id && useCount(src, id) <= 1) console.log(`  ${rel(f)}: ${id}`)
+      if (id && useCount(src, id) <= 1) finding(2, `  ${rel(f)}: ${id}`)
     }
   const def = /^import\s+([A-Za-z_$][\w$]*)\s*(?:,\s*\{[^}]*\})?\s*from\s*['"][^'"]+['"]/gm
-  while ((m = def.exec(src))) if (useCount(src, m[1]) <= 1) console.log(`  ${rel(f)}: default ${m[1]}`)
+  while ((m = def.exec(src))) if (useCount(src, m[1]) <= 1) finding(2, `  ${rel(f)}: default ${m[1]}`)
 }
 
 // ---- 3. top-level declarations referenced nowhere else ----
@@ -124,7 +127,7 @@ for (const f of srcFiles) {
   let m
   declRe.lastIndex = 0
   while ((m = declRe.exec(text.get(f)))) {
-    if (countWord(m[1]) <= 1) console.log(`  ${rel(f)}: ${m[1]}`)
+    if (countWord(m[1]) <= 1) finding(3, `  ${rel(f)}: ${m[1]}`)
   }
 }
 
@@ -133,16 +136,434 @@ const sources = [...srcFiles, ...testFiles, path.join(root, 'index.html')].filte
 const sourceText = sources.map((f) => fs.readFileSync(f, 'utf8')).join('\n')
 const cssFiles = walk(publicDir, [], /\.css$/)
 // Source files that are not app modules (type declarations) are not reachability roots.
-console.log('\n== 4. CSS class selectors no source mentions')
+// A class is used when it is mentioned, as a string or an identifier, in a source
+// file or in the JavaScript an installed dependency ships. A runtime that adds a
+// class (a native drop, say) names it in its package, not in this repo.
+// The dependency text is read only when some class is not in the sources.
+function walkDependencyJs(dir, out = []) {
+  if (!fs.existsSync(dir)) return out
+  for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+    const p = path.join(dir, e.name)
+    if (e.isDirectory()) walkDependencyJs(p, out)
+    else if (/\.(m?js|cjs)$/.test(e.name)) out.push(p)
+  }
+  return out
+}
+let dependencyText = null
+const dependencies = () =>
+  (dependencyText ??= walkDependencyJs(path.join(root, 'node_modules'))
+    .map((f) => fs.readFileSync(f, 'utf8'))
+    .join('\n'))
+const mentions = (corpus, cls) => new RegExp(`(?<![\\w-])${cls.replace(/-/g, '\\-')}(?![\\w-])`).test(corpus)
+
+console.log('\n== 4. CSS class selectors no source or installed dependency mentions')
 for (const c of cssFiles) {
   // Blank comments and URLs first: `http://www.w3.org` is not a class selector.
   const css = fs.readFileSync(c, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/https?:\/\/\S+/g, '')
   const seen = new Set()
   for (const m of css.matchAll(/\.(-?[A-Za-z_][\w-]*)/g)) {
     const cls = m[1]
-    if (seen.has(cls) || ALLOW_CLASSES.has(cls)) continue
+    if (seen.has(cls)) continue
     seen.add(cls)
-    const re = new RegExp(`(?<![\\w-])${cls.replace(/-/g, '\\-')}(?![\\w-])`)
-    if (!re.test(sourceText)) console.log(`  ${rel(c)}: .${cls}`)
+    if (!mentions(sourceText, cls) && !mentions(dependencies(), cls)) finding(4, `  ${rel(c)}: .${cls}`)
   }
+}
+
+// ---- 5. keys of module-level object constants never read by key ----
+// Every finding is a candidate for a hand check. The rules only ever make a
+// report narrower: a key is reported when every mention of its object is
+// understood and none reads the key. Any mention that is not understood makes
+// the whole object silent. Reads are searched in raw text, so a mention in a
+// comment counts as a read (a missed dead key, never a false one).
+//
+// Tokenizing: strings, templates, comments and regex literals are skipped. A
+// `/` starts a regex when the token before it is not a value. A `/` in code
+// inside an object body (a regex or a division) makes that object unanalysable.
+const REGEX_AFTER_KEYWORD = new Set(['await', 'case', 'delete', 'do', 'else', 'in', 'instanceof', 'new', 'of', 'return', 'throw', 'typeof', 'void', 'yield'])
+// src is the text before position i; true when a `/` at i starts a regex.
+function regexStartsAt(src, i) {
+  let k = i - 1
+  while (k >= 0 && /\s/.test(src[k])) k--
+  if (k < 0) return true
+  const c = src[k]
+  if (/[\w$]/.test(c)) {
+    let s = k
+    while (s > 0 && /[\w$]/.test(src[s - 1])) s--
+    return REGEX_AFTER_KEYWORD.has(src.slice(s, k + 1))
+  }
+  return !')]}"\'`'.includes(c)
+}
+// src[i] is a quote or backtick; returns the index just past the literal.
+function skipLiteral(src, i) {
+  const q = src[i]
+  if (q === '`') return skipTemplate(src, i)
+  for (let j = i + 1; j < src.length; j++) {
+    if (src[j] === '\\') j++
+    else if (src[j] === q) return j + 1
+  }
+  return src.length
+}
+function skipTemplate(src, i) {
+  for (let j = i + 1; j < src.length; j++) {
+    if (src[j] === '\\') j++
+    else if (src[j] === '`') return j + 1
+    else if (src[j] === '$' && src[j + 1] === '{') j = skipGroup(src, j + 1) - 1
+  }
+  return src.length
+}
+// src[i] is a `/` that starts a regex; returns the index just past it and its flags.
+function skipRegex(src, i) {
+  let inClass = false
+  for (let j = i + 1; j < src.length; j++) {
+    const c = src[j]
+    if (c === '\\') j++
+    else if (c === '\n') return j
+    else if (inClass) {
+      if (c === ']') inClass = false
+    } else if (c === '[') inClass = true
+    else if (c === '/') {
+      j++
+      while (j < src.length && /[a-z]/i.test(src[j])) j++
+      return j
+    }
+  }
+  return src.length
+}
+// src[i] is an opener; returns the index just past its matching closer.
+function skipGroup(src, i) {
+  let depth = 0
+  for (let j = i; j < src.length; j++) {
+    const c = src[j]
+    if (c === '"' || c === "'" || c === '`') j = skipLiteral(src, j) - 1
+    else if (c === '/' && regexStartsAt(src, j)) j = skipRegex(src, j) - 1
+    else if (c === '{' || c === '(' || c === '[') depth++
+    else if (c === '}' || c === ')' || c === ']') {
+      depth--
+      if (depth === 0) return j + 1
+    }
+  }
+  return src.length
+}
+// Blanks comments (keeping newlines) so later scans see code only. The regex
+// test looks at the output so far, so a comment before a regex is not read as code.
+function maskComments(src) {
+  let out = ''
+  let i = 0
+  while (i < src.length) {
+    const c = src[i]
+    if (c === '"' || c === "'" || c === '`') {
+      const end = skipLiteral(src, i)
+      out += src.slice(i, end)
+      i = end
+    } else if (c === '/' && src[i + 1] === '/') {
+      const nl = src.indexOf('\n', i)
+      const end = nl < 0 ? src.length : nl
+      out += ' '.repeat(end - i)
+      i = end
+    } else if (c === '/' && src[i + 1] === '*') {
+      const close = src.indexOf('*/', i + 2)
+      const end = close < 0 ? src.length : close + 2
+      out += src.slice(i, end).replace(/[^\n]/g, ' ')
+      i = end
+    } else if (c === '/' && regexStartsAt(out, out.length)) {
+      const end = skipRegex(src, i)
+      out += src.slice(i, end)
+      i = end
+    } else {
+      out += c
+      i++
+    }
+  }
+  return out
+}
+// Blanks every string, template and regex literal (keeping newlines and length).
+function blankLiterals(src) {
+  let out = ''
+  let i = 0
+  while (i < src.length) {
+    const c = src[i]
+    let end = -1
+    if (c === '"' || c === "'" || c === '`') end = skipLiteral(src, i)
+    else if (c === '/' && regexStartsAt(src, i)) end = skipRegex(src, i)
+    if (end < 0) {
+      out += c
+      i++
+    } else {
+      out += src.slice(i, end).replace(/[^\n]/g, ' ')
+      i = end
+    }
+  }
+  return out
+}
+// True when [from, to) holds a `/` in code (outside strings): a regex or a division.
+function hasCodeSlash(src, from, to) {
+  for (let j = from; j < to; j++) {
+    const c = src[j]
+    if (c === '"' || c === "'" || c === '`') j = skipLiteral(src, j) - 1
+    else if (c === '/') return true
+  }
+  return false
+}
+// Top-level comma-separated entries of the object body [from, to).
+function topLevelEntries(src, from, to) {
+  const entries = []
+  let start = from
+  for (let j = from; j < to; j++) {
+    const c = src[j]
+    if (c === '"' || c === "'" || c === '`') j = skipLiteral(src, j) - 1
+    else if (c === '{' || c === '(' || c === '[') j = skipGroup(src, j) - 1
+    else if (c === ',') {
+      entries.push([start, j])
+      start = j + 1
+    }
+  }
+  entries.push([start, to])
+  return entries
+}
+// Import and export-list statements of a file, with each specifier's span.
+// A specifier list that is not plain names makes the statement opaque.
+function parseParts(inner, base) {
+  const parts = []
+  let pos = 0
+  for (const chunk of inner.split(',')) {
+    const start = pos
+    pos += chunk.length + 1
+    const trimmed = chunk.trim()
+    if (!trimmed) continue
+    const pm = /^(?:type\s+)?([\w$]+)(?:\s+as\s+([\w$]+))?$/.exec(trimmed)
+    if (!pm) return null
+    const lead = chunk.length - chunk.trimStart().length
+    parts.push({
+      s: base + start + lead,
+      e: base + start + lead + trimmed.length,
+      orig: pm[1],
+      name: pm[2] ?? pm[1], // local binding for an import, exported name for an export
+      aliased: pm[2] !== undefined,
+    })
+  }
+  return parts
+}
+function statement(m, inner, base, target) {
+  const parts = parseParts(inner, base)
+  return { s: m.index, e: m.index + m[0].length, target, parts: parts ?? [], opaque: parts === null }
+}
+function parseStatements(f, src) {
+  const out = []
+  for (const m of src.matchAll(/\bimport\s*(?:[\w$]+\s*,\s*)?\{([^}]*)\}\s*from\s*['"]([^'"\n]+)['"]/dg))
+    out.push(statement(m, m[1], m.indices[1][0], resolveSpec(f, m[2])))
+  for (const m of src.matchAll(/\bexport\s*\{([^}]*)\}(?:\s*from\s*['"]([^'"\n]+)['"])?/dg))
+    out.push(statement(m, m[1], m.indices[1][0], m[2] === undefined ? f : resolveSpec(f, m[2])))
+  return out
+}
+
+const escapeId = (id) => id.replace(/\$/g, '\\$')
+const stmtsOf = new Map()
+const starTargets = new Map() // plain `export * from`: names pass through
+const exposed = new Set() // modules whose namespace is taken whole (import * as, export * as, import())
+for (const f of text.keys()) {
+  const src = text.get(f)
+  stmtsOf.set(f, parseStatements(f, src))
+  const resolveAll = (re) => [...src.matchAll(re)].map((x) => resolveSpec(f, x[1])).filter(Boolean)
+  starTargets.set(f, resolveAll(/\bexport\s*\*\s*from\s*['"]([^'"\n]+)['"]/g))
+  for (const t of [
+    ...resolveAll(/\bexport\s*\*\s*as\s+[\w$]+\s*from\s*['"]([^'"\n]+)['"]/g),
+    ...resolveAll(/\bimport\s*\*\s*as\s+[\w$]+\s*from\s*['"]([^'"\n]+)['"]/g),
+    ...resolveAll(/\bimport\(\s*['"]([^'"\n]+)['"]\s*\)/g),
+  ])
+    exposed.add(t)
+}
+for (let grew = true; grew; ) {
+  grew = false
+  for (const f of [...exposed])
+    for (const t of starTargets.get(f) ?? [])
+      if (!exposed.has(t)) {
+        exposed.add(t)
+        grew = true
+      }
+}
+
+// The names each file uses for the object: its declaration, then every file
+// that imports or re-exports it by name, to a fixed point. Star re-exports
+// pass every name of their target through.
+function denotingGraph(name, declFile) {
+  const g = new Map()
+  const add = (f, n) => {
+    if (!g.has(f)) g.set(f, new Set())
+    const s = g.get(f)
+    if (s.has(n)) return false
+    s.add(n)
+    return true
+  }
+  const has = (f, n) => g.get(f)?.has(n) ?? false
+  add(declFile, name)
+  for (let changed = true; changed; ) {
+    changed = false
+    for (const f of text.keys()) {
+      for (const st of stmtsOf.get(f)) {
+        if (st.opaque || !st.target) continue
+        for (const p of st.parts) if (has(st.target, p.orig)) changed = add(f, p.name) || changed
+      }
+      for (const t of starTargets.get(f) ?? []) for (const n of g.get(t) ?? []) changed = add(f, n) || changed
+    }
+  }
+  return g
+}
+// The literal values `ident` can hold at each `objName[ident]` read in src, or
+// null. Proven only when every mention of ident is one of: its one
+// `const ident = 'literal'`, its one `for (const ident of ['literal', ...])`, or
+// the index of an `objName[ident]` read. Any other mention (a parameter, a let,
+// a property, a second binding) makes it unprovable.
+function provenIndexValues(src, objName, ident) {
+  let bindings = 0
+  let values = null
+  for (const o of src.matchAll(new RegExp(`(?<![\\w$])${escapeId(ident)}(?![\\w$])`, 'g'))) {
+    const i = o.index
+    const before = src.slice(Math.max(0, i - 80), i)
+    const after = src.slice(i + ident.length, i + ident.length + 400)
+    if (/(?<![\w$.])for\s*\(\s*const\s+$/.test(before)) {
+      values = literalArrayAfter(src, i + ident.length)
+      if (values === null) return null
+      bindings++
+    } else if (/(?<![\w$.])const\s+$/.test(before)) {
+      const lit = /^\s*=\s*(['"])([^'"\\\n\r]*)\1\s*(?=[;\r\n]|$)/.exec(after)
+      if (!lit) return null
+      values = [lit[2]]
+      bindings++
+    } else if (new RegExp(`(?<![\\w$.])${escapeId(objName)}\\s*(?:\\?\\.)?\\s*\\[\\s*$`).test(before) && /^\s*\]/.test(after)) {
+      // an index read of the object: not a binding
+    } else return null
+  }
+  return bindings === 1 ? values : null
+}
+// src[pos..] is ` of [ 'a', "b" ] )`: the literal strings, or null.
+function literalArrayAfter(src, pos) {
+  const head = /^\s+of\s*\[/.exec(src.slice(pos, pos + 200))
+  if (!head) return null
+  let j = pos + head[0].length
+  const values = []
+  const skipWs = () => {
+    while (j < src.length && /\s/.test(src[j])) j++
+  }
+  for (;;) {
+    skipWs()
+    if (src[j] === ']') {
+      j++
+      break
+    }
+    const lit = /(['"])([^'"\\\n\r]*)\1/y
+    lit.lastIndex = j
+    const lm = lit.exec(src)
+    if (!lm) return null
+    values.push(lm[2])
+    j = lit.lastIndex
+    skipWs()
+    if (src[j] === ',') {
+      j++
+      continue
+    }
+    if (src[j] === ']') {
+      j++
+      break
+    }
+    return null
+  }
+  return /^\s*\)/.test(src.slice(j, j + 50)) ? values : null
+}
+
+// Reads of the object `name` declared in declFile at declIdx. Reported keys are
+// the ones read by key; dynamic means some use cannot be followed, so no key
+// of the object may be reported.
+function objectReads(name, declFile, declIdx, declaredKeys) {
+  const g = denotingGraph(name, declFile)
+  const out = { dynamic: false, keys: new Set() }
+  for (const f of g.keys()) if (exposed.has(f)) return { dynamic: true, keys: out.keys }
+  for (const [f, src] of text) {
+    const names = new Set([name, ...(g.get(f) ?? [])])
+    for (const X of names) {
+      for (const occ of src.matchAll(new RegExp(`(?<![\\w$])${escapeId(X)}(?![\\w$])`, 'g'))) {
+        const i = occ.index
+        if (f === declFile && X === name && i === declIdx) continue
+        const stmt = stmtsOf.get(f).find((st) => i >= st.s && i < st.e)
+        if (stmt) {
+          // An import or export specifier: a use only when it binds a name the
+          // graph does not follow (an alias of something unresolved or unknown).
+          if (stmt.opaque) out.dynamic = true
+          const p = stmt.parts.find((q) => i >= q.s && i < q.e)
+          if (p && !(stmt.target && g.get(stmt.target)?.has(p.orig)) && p.aliased) out.dynamic = true
+          continue
+        }
+        if (src[i - 1] === '.' && src.slice(i - 3, i) !== '...') continue // another object's property
+        if (src.slice(i - 3, i) === '...') {
+          out.dynamic = true
+          continue
+        }
+        const after = src.slice(i + X.length, i + X.length + 400)
+        let pm = /^\s*(?:\?\.|\.)\s*([A-Za-z_$][\w$]*)/.exec(after)
+        if (pm) {
+          if (declaredKeys.has(pm[1])) out.keys.add(pm[1])
+          else out.dynamic = true // undeclared property: a prototype method or an unknown key
+          continue
+        }
+        pm = /^\s*(?:\?\.)?\s*\[\s*(['"])([^'"\n]*)\1\s*\]/.exec(after)
+        if (pm) {
+          if (declaredKeys.has(pm[2])) out.keys.add(pm[2])
+          else out.dynamic = true
+          continue
+        }
+        pm = /^\s*(?:\?\.)?\s*\[\s*([A-Za-z_$][\w$]*)\s*\]/.exec(after)
+        if (pm) {
+          const vals = provenIndexValues(src, X, pm[1])
+          if (vals === null) out.dynamic = true
+          else for (const v of vals) if (declaredKeys.has(v)) out.keys.add(v)
+          continue
+        }
+        out.dynamic = true
+      }
+    }
+  }
+  return out
+}
+
+console.log('\n== 5. keys of module-level object constants never read by key')
+const maskedAll = new Map([...text].map(([f, src]) => [f, maskComments(src)]))
+const constRe = /^(?:export\s+)?const\s+([A-Za-z_$][\w$]*)\s*=\s*\{/gmd
+for (const f of srcFiles) {
+  if (isTest(f) || isGenerated(f)) continue
+  const m = maskedAll.get(f)
+  const code = blankLiterals(m)
+  for (const decl of code.matchAll(constRe)) {
+    const open = decl.index + decl[0].length - 1
+    const close = skipGroup(m, open)
+    if (close >= m.length || !/^\s*(?:;|\r?\n|$)/.test(m.slice(close))) continue
+    if (hasCodeSlash(m, open + 1, close - 1)) continue
+    const keys = []
+    for (const [s, e] of topLevelEntries(m, open + 1, close - 1)) {
+      const seg = m.slice(s, e)
+      const km = /^\s*(?:(?:async\s+|get\s+|set\s+)?\*?\s*)?(?:([A-Za-z_$][\w$]*)|'([^']*)'|"([^"]*)")\s*(?=[:(]|$)/.exec(seg)
+      if (!km) continue // spread, computed key, or empty entry
+      keys.push({ key: km[1] ?? km[2] ?? km[3], idx: s + (seg.length - seg.trimStart().length) })
+    }
+    if (keys.length === 0) continue
+    const declaredKeys = new Set(keys.map((k) => k.key))
+    const reads = objectReads(decl[1], f, decl.indices[1][0], declaredKeys)
+    if (reads.dynamic) continue
+    for (const { key, idx } of keys) {
+      if (reads.keys.has(key)) continue
+      const line = m.slice(0, idx).split('\n').length
+      finding(5, `  ${rel(f)}:${line}: ${decl[1]}.${key}`)
+    }
+  }
+}
+
+// Any finding in any section fails the scan (and so the full suite).
+const total = [...findings.values()].reduce((a, b) => a + b, 0)
+if (total > 0) {
+  process.exitCode = 1
+  const bySection = [...findings].map(([s, n]) => `section ${s}: ${n}`).join(', ')
+  console.error(`deadscan: ${total} candidate(s) (${bySection}). Exit 1.`)
+  console.error('A flagged item is a candidate, not a verdict. Check it by hand before deleting anything.')
+  console.error('The rules in this scanner are the only way to clear a finding. Never add an exception list or an allowlist entry, an ignore entry, a name list, or a special case for a package or a class name.')
+  console.error('A false positive is a bug in the scanner: teach it the real use by a general rule (for example, a class added by an installed dependency is found by scanning that dependency\'s shipped JavaScript), never by changing the flagged code.')
+  console.error('A missed dead item is also a scanner bug: add a general detection rule that proves it.')
+  console.error('The scanner must not depend on which app it runs in: no names from this repo. A failing scan blocks the full test suite.')
 }

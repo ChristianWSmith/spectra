@@ -22,11 +22,7 @@ export const reportbuilder = {
   filterBuiltIn: 'Built-in',
   filterCustom: 'Custom',
   filterPlugin: 'Plugin',
-  filterFormatMd: 'md',
-  filterFormatHtml: 'html',
   filterScopeMatch: 'Match',
-  filterScopePlayer: 'Player',
-  filterScopeRound: 'Round',
   filterScopeProfile: 'Profile',
 
   // empty states
@@ -53,10 +49,7 @@ export const reportbuilder = {
   titlePlaceholder: 'Name this report template…',
   fieldScope: 'Scope',
   scopeMatchOption: 'match — one match',
-  scopePlayerOption: 'player — one player in a match',
-  scopeRoundOption: 'round — one round of a match',
   scopeProfileOption: 'profile — one player across all their matches',
-  fieldFormat: 'Format',
   fieldBody: 'Template body',
 
   // actions row (destructive left, positive actions right)
@@ -70,11 +63,8 @@ export const reportbuilder = {
   preview: 'Preview',
   running: 'Rendering…',
   targetHeading: 'Preview target',
-  roundPlaceholder: 'Enter round 1..{max}', // the round box's hint, naming its counted range
-  roundPlaceholderNone: 'Enter round',
   matchLabel: 'Match',
   playerLabel: 'Player',
-  roundLabel: 'Round',
   targetNeeded: 'Pick a target to preview — nothing is chosen for you.',
   noPreviewYet: 'Nothing previewed yet — press Preview to render the draft.',
 };

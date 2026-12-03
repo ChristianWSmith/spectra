@@ -38,6 +38,8 @@
 
 // The five state words — the complete vocabulary (GetMetricComputeState
 // on the Go side; this module is the display twin).
+import * as S from './strings/index.js';
+
 export const METRIC_STATES = ['processing', 'failed', 'fresh', 'no-data', 'behind'];
 
 // Titles for the states whose copy the design fixes. 'failed' takes the
@@ -46,9 +48,11 @@ export const METRIC_STATES = ['processing', 'failed', 'fresh', 'no-data', 'behin
 // a timestamp. Subject-neutral wording (lead ruling 2026-11-18): the
 // no-data title renders in match- and team-subject cells too (the
 // Reports appendix), so it names the metric's subject, never a player.
+// The copy lives in the strings catalog (S.common.metricNoDataTitle, S.common.metricDisabled);
+// the component read path (componentruntime/readstate.js) reads the disabled copy from there too.
 const STATE_TITLES = {
-  'no-data': 'no data for this subject',
-  disabled: 'disabled — stored, not computed; turn it on to compute it again',
+  'no-data': S.common.metricNoDataTitle,
+  disabled: S.common.metricDisabled,
 };
 
 // chipPrecedence is the five-state precedence as the component read API

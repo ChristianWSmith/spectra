@@ -105,12 +105,13 @@ func orName(format string) string {
 	return format
 }
 
-// TestSaveMetricShortNameCap pins the SIX-character short-name cap (N3):
-// it counts RUNES, never bytes (a short label is a width-constrained
-// header — 'σσσσσσ' is six characters, not twelve), an empty one stays
-// legal (the display fallback covers it), and an over-limit value is
-// REJECTED with a friendly service error rather than silently
-// truncated — the seeded built-ins honor the same cap (schema.sql).
+// TestSaveMetricShortNameCap pins the THIRTY-character short-name cap
+// (N3, raised from six so every seeded built-in label fits — the longest
+// is 27, schema.sql): it counts RUNES, never bytes (a short label is a
+// width-constrained header — thirty 'σ' are thirty characters, not
+// sixty), an empty one stays legal (the display fallback covers it), and
+// an over-limit value is REJECTED with a friendly service error rather
+// than silently truncated. The cap applies to all input, built-in or not.
 func TestSaveMetricShortNameCap(t *testing.T) {
 	st, err := store.Open(filepath.Join(t.TempDir(), "short-name.db"))
 	if err != nil {
@@ -132,15 +133,16 @@ func TestSaveMetricShortNameCap(t *testing.T) {
 		}
 	}
 
-	// Empty (the fallback case) and exactly six characters round-trip.
-	for _, short := range []string{"", "Trade%"} {
+	// Empty (the fallback case), a short label, and exactly thirty
+	// characters round-trip.
+	for _, short := range []string{"", "Trade%", strings.Repeat("a", 30)} {
 		m := base(short)
 		if short == "" {
 			m.Name = "cap_empty"
 		}
 		saved, err := svc.SaveMetric(m)
 		if err != nil {
-			t.Errorf("SaveMetric(short=%q): %v (empty and six characters must save)", short, err)
+			t.Errorf("SaveMetric(short=%q): %v (empty and thirty characters must save)", short, err)
 			continue
 		}
 		if saved.ShortName != short {
@@ -148,18 +150,18 @@ func TestSaveMetricShortNameCap(t *testing.T) {
 		}
 	}
 
-	// Rune count, not byte count: six multibyte characters pass, seven
-	// fail — a byte cap would answer the opposite way.
-	if _, err := svc.SaveMetric(base("σσσσσσ")); err != nil {
-		t.Errorf("six multibyte characters rejected: %v (the cap counts runes)", err)
+	// Rune count, not byte count: thirty multibyte characters pass (60
+	// bytes), thirty-one fail — a byte cap would answer the opposite way.
+	if _, err := svc.SaveMetric(base(strings.Repeat("σ", 30))); err != nil {
+		t.Errorf("thirty multibyte characters rejected: %v (the cap counts runes)", err)
 	}
-	over := base("σσσσσσσ")
-	over.Name = "cap_seven_multibyte"
+	over := base(strings.Repeat("σ", 31))
+	over.Name = "cap_thirtyone_multibyte"
 	_, err = svc.SaveMetric(over)
 	if err == nil {
-		t.Fatal("seven characters saved — the cap must reject")
+		t.Fatal("thirty-one characters saved — the cap must reject")
 	}
-	if !strings.Contains(err.Error(), "short name") || !strings.Contains(err.Error(), "6") {
+	if !strings.Contains(err.Error(), "short name") || !strings.Contains(err.Error(), "30") {
 		t.Errorf("over-limit err = %v, want the friendly short-name copy naming the cap", err)
 	}
 	if strings.Contains(err.Error(), "metricservice") {

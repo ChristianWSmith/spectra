@@ -1,5 +1,4 @@
-// strings/reports.js — Reports view chrome (template/target, stats
-// appendix, save)
+// strings/reports.js — Reports view chrome (template/target, save)
 // Extracted from views/Reports.svelte (Strings Stage 3, Sweep-B); values
 // are plain strings with {arg} placeholders — compose at the call site
 // with S.fill(...).
@@ -7,7 +6,7 @@
 
 export const reports = {
   title: 'Reports',
-  subtitle: 'Templated match / player / round reports.',
+  subtitle: 'Templated match and profile reports.',
   retry: 'Retry',
   templateAndTarget: 'Template & target',
   // The trailing space died with the trailing play glyph (W17, owner
@@ -20,30 +19,5 @@ export const reports = {
   targetThisMatch: 'Report target: this match.',
   matchLabel: 'Match',
   playerLabel: 'Player',
-  roundLabel: 'Round',
-  statsAppendix: 'Stats appendix',
-  appendixHint:
-    'Pick the stats to append under this match’s report: type to search and pick — each becomes a chip. Remove it with the chip’s ✕ or Backspace on an empty field; the save composes them into the file.',
-  metricHint: 'Search stats…',
-  metricAria: 'Stat to append',
-  removeStatAria: 'Remove {name}',
-  failedLabel: 'failed',
-  rowsSuffix: ' rows',
-  // N5 — the raw recorded-value item's provenance chip (a stored
-  // column, not a computed metric: static provenance, never a state).
-  recordedValue: 'Recorded value',
-  noMatchScopedStats: 'No match-scoped stats yet — profile-scoped ones live on profiles.',
-  noCustomStats: 'No custom stats yet — build one in the Builder.',
-  // Builtin panel copy.
-  rawRecorded: "recorded value · per player · {n} players",
-  unitPerMatch: "per match",
-  unitPerTeam: "per team",
-  unitPerPlayer: "per player",
   rendering: "Generating…",
-
-  // Builtin panel copy.
-  matchNumber: "match #{id}",
-  rowsMatch: "{unit} · {n} rows · match #{id}",
-  valueNotComputed: "value not computed — {word}",
-
 };

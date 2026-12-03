@@ -36,6 +36,7 @@ export { components } from './components.js';
 export { componentbuilder } from './componentbuilder.js';
 export { builtins } from './builtins.js';
 export { profilePanels } from './profilepanels.js';
+export { sqlconsole } from './sqlconsole.js';
 
 // fill() — the ONE composition helper: substitutes `{arg}` placeholders at
 // the call site so catalog values stay plain strings. Lives here beside the

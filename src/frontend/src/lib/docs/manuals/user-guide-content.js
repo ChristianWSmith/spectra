@@ -41,7 +41,7 @@ The bar on the left edge is the way around:
 Two more things are worth knowing on day one:
 
 - **Ctrl+K opens the command palette.** Jump to any of those views, or search matches, players, saved filters, metrics and saved queries in one box.
-- **This guide** opens from the Help button on the sidebar (directly above Settings) and floats over whatever you were doing — your work stays exactly where it was behind it. The \`?\` in the Metric builder's header opens the same guide straight at the **Metric language** reference. The view headers carry their own \`?\` too — **Replay**, **Match**, **Library**, **Reports**, **Settings** and the **SQL console** open the guide at the section that covers what you are looking at, and Match's follows the tab you are on. The contents list on the left shows every section in document order, and the section you last went to is highlighted. The header search marks the matching text in the section headings and the body, and never filters the list: press \`Enter\` for the next match, \`Shift+Enter\` for the previous one, or use the two arrow buttons beside the search box.
+- **This guide** opens from the Help button on the sidebar (directly above Settings) and floats over whatever you were doing — your work stays exactly where it was behind it. The \`?\` in the Metric builder's header opens the same guide straight at the **Metric language** reference. The view headers carry their own \`?\` too — **Replay**, **Match**, **Library**, **Reports**, the **Reports builder**, the **Component builder**, **Settings** and the **SQL console** open the guide at the section that covers what you are looking at, and Match's follows the tab you are on. The contents list on the left shows every section in document order, and the section you last went to is highlighted. The header search marks the matching text in the section headings and the body, and never filters the list: press \`Enter\` for the next match, \`Shift+Enter\` for the previous one, or use the two arrow buttons beside the search box.
 
 Nothing in Spectra needs the network to work. The one thing it will reach out for, on its own and
 silently, is a newer version of itself (see **Getting started**); you can also ask it to check
@@ -176,6 +176,9 @@ when there are none it says *None — this demo imported cleanly.*
 # The tabs
 
 **Overview · Scoreboard · Rounds · Economy · Combat · Utility · Positioning · Aim · Reports.**
+Some tabs hold sub-tabs, shown as a row under the tab bar: **Rounds** (Match rounds, Round events), **Economy**
+(Economy overview, Economy rounds), **Combat** (Kill tags, Openings, Trades, Duels, Clutches), **Utility** (Summary,
+Charts, Utility throw log) and **Aim** (Encounters, Weapons). Overview, Positioning and Reports have none.
 The tab you are on travels with you: open a round, a comparison, the replay or a player's
 profile from a tab, go back, and you land on that same tab again.
 
@@ -222,18 +225,18 @@ out* — a dotted header or an **inferred** badge means calculated, with the rul
 # Economy
 
 - **The curve** — *Equip value per round* or *Team net worth per round*, one line per team, with a legend and a round strip under it. Hover for values; click a column to open that round.
-- **Summary cards** — one card per stat the tab shows. The shipped set covers *Pistol → next round* (pistol wins held the next round), force rounds won and force rounds played per team, *Winner equipment value advantage* (average winner−loser equipment at freeze time end), and *Lost equipment* with its per-team split (marked **inferred**). The card set is the shipped one and does not change; each card's tooltip states the exact formula, and a card whose stat names a round watches that round in the replay.
+- **Summary cards** — four buy-class cards, **Pistol**, **Eco**, **Force** and **Full buy**, each with a win-rate bar per team (the team's win rate in that buy class; a class with no stored value shows a dash for each team), then the **favourite** and **underdog** win rates, split per team: each team's wins as favourite (or underdog) over its rounds as favourite (or underdog), using the curve's own upset rule. Each card's tooltip states its formula.
 - **Rounds** — one row per round: a ▶ that watches the round in the replay, both sides' buy-class chips (click a chip for the reason it was classified that way), each side's deaths in that round under **CT Deaths** / **T Deaths** (a dash where the round's deaths are not stored), and each side's round loss bonus drawn as a stack of five pips filled up to that side's step (hover a cell for the exact amount). The loss-bonus ladder runs $1400 → $3400 in $500 steps: a loss steps it up, a win steps it down (never a full reset), and every half starts one level up, so a pistol loss pays $1900.
 
 # Utility
 
-- **The throw log** — the first card, holding the **Kind**, **Thrower** and **Round** filters with a live *n of m grenades* count. The Round filter shows one round at a time — the first round with throws is selected to keep the log compact — and **All rounds** shows every throw in the filter: kind, thrower, time into the round, damage, total blind time, affected players and the throw coordinates, each with a ▶ that seeks to the throw, loops around it for your loop length, and follows the thrower.
+- **The throw log** — the **Utility throw log** sub-tab, the last of the three (after **Summary** and **Charts**). It holds the **Kind** and **Thrower** filters with a live *n of m grenades* count. The log is one summary row per round, showing the round's scoreline, its throw count and its kind mix; clicking a row expands it to that round's throws: kind, thrower, time into the round, damage, total blind time, affected players and the throw coordinates, each with a ▶ that seeks to the throw, loops around it for your loop length, and follows the thrower. The filters narrow which throws count; there is no round selector.
 - **Utility damage per round** — a bar per round, split by thrower team; while the current filter leaves nothing to plot, the card hides itself instead.
 - **Blind time per round** — the same bars for the total blind time each team's flashes applied (marked **inferred**: calculated from the demo's blind events); it hides itself too while the filter carries no blind time, and both cards return as soon as there is something to draw.
 
 # Combat
 
-- **Kill tags** — every detected kill, one row per kill, filtered through a **Kind** dropdown of checkboxes — **opening** / **trade** / **traded** / **untraded** (one kill can carry several; checked kinds combine as OR, so a kill matching any of them shows, and the closed dropdown states the current selection, reading **All kinds** whenever nothing narrows the list) and by a **Round** dropdown beside it — round 1 is selected by default, **All rounds** shows every kill, and each round option is labelled by its scoreline (**RD7 | 4-3**), with the killer and victim, distance, and a ▶ that follows the *killer*. With no kind checked — the default — no kind filter applies, so every kill of the selected round shows.
+- **Kill tags** — every detected kill, one row per kill, filtered through a **Kind** dropdown of checkboxes — **opening** / **trade** / **traded** / **untraded** (one kill can carry several; checked kinds combine as OR, so a kill matching any of them shows, and the closed dropdown states the current selection, reading **All kinds** whenever nothing narrows the list) and by a **Round** dropdown beside it — **All rounds** is selected by default, and each round option is labelled by its scoreline (**RD7 | 4-3**). Each row shows the killer and victim, distance, and a ▶ that follows the *killer*. By default the **opening** kind is the one checked, so the list opens on the opening kills of every round; check or uncheck kinds to change it. Unchecking every kind shows all kills, so no kind filter applies.
 - **Clutches** — the detected 1vN situations (found by counting who is still alive when a side drops to one player), with size, player, outcome, bomb state and HP left; **won** / **lost** toggles filter the list, and ▶ follows the lone player.
 
 # Positioning
@@ -253,7 +256,23 @@ two-sided scale). Once a heatmap is generated, **Save image** in the map card's 
 the picture — radar and heatmap together — to a file you choose. On kinds that carry event
 rows, dragging a box over the map opens the replay filtered to what happened there — a single
 click opens one square — while kinds with no rows behind them say so instead of pretending a
-selection did something.`,
+selection did something.
+
+# Aim
+
+The **Aim** tab has two sub-tabs. **Encounters** is one row per player, grouped by team, with the match's aim
+figures: engagements, time to damage, time to kill, time to first shot, the median crosshair placement in degrees,
+accuracy, counter-strafe rate, spray accuracy, and the spotted accuracy and spotted head accuracy (shots fired
+inside an encounter window). The best value in each column is marked. **Weapons** is grouped by team, then player:
+each player line expands to that player's weapons, grouped by weapon type and sorted by kills, grenades left out.
+
+# Trade kills
+
+A death is **traded** when a living human teammate of the victim, within **1000 game units** (the default) of the
+victim's death position at the moment of death, kills the killer within **5 seconds** (the default) after the death.
+That teammate's kill is a **trade kill**. The two numbers are Analysis rules: the trade window and the
+trade-opportunity distance can be changed in **Settings → Analysis rules**, and a change recalculates the numbers
+that depend on them.`,
   },
   {
     id: 'replay',
@@ -275,7 +294,7 @@ hides the top bar and the transport for a clean view.
 # Transport
 
 A full-width scrubber with event markers and the playhead time, then: play/pause, frame step,
-**−15 s / +15 s**, **previous / next round**, playback speed (**0.25× to 8×**), **Skip freeze
+**back / forward** (skip by the loop length set in **Settings → Replay**), **previous / next round**, playback speed (**0.25× to 8×**), **Skip freeze
 time** (auto-jump the pre-round freeze during playback), a **Loop range** control (set from/to
 times, toggle the loop, or loop around the playhead for the length set in **Settings →
 Replay**), camera mode, follow-player, UI overlay toggles, drop markers, volume, snapshot, clip
@@ -291,13 +310,46 @@ recording, and a keyboard-hints button.
 
 Two columns of player cards (finished-CT left, finished-T right) show each player's health,
 armour, dead/follow state, a speaking dot while voice plays, and — for the audio — a **mute
-button per player** plus a **team mute**. Toggle overlays individually: **Score/timer**, **Kill
+button per player** and a **team mute** (the team's button sits in its column's header, beside the team name). Toggle overlays individually: **Score/timer**, **Kill
 feed**, **Chat** (the in-game chat rendered in the scene) and **Stage indicators**. **Drops**
 shows dropped guns, utility and defuse kits on the map (off by default).
 
+# Volume popover
+
+Each player's mute button, and each team's, opens a volume popover: a 0–100 voice-volume slider and a
+mute toggle for that one player or team. Muting keeps the level, so unmuting returns to the slider's
+setting. A player's level and their team's level multiply, so both apply to that player's voice. The
+levels are **session-only**: they are not saved, so a reload starts every player and team back at 100.
+The popover closes on a click outside it or on \`Escape\`.
+
+# Team show and hide
+
+Each team column has an **eye** button beside its volume control. A shown team is the default: its players
+are drawn on the radar as usual. Hiding a team draws its players only while an enemy can see them, using
+the shot-based encounter windows: a player is drawn while they are inside a window with an enemy. The
+setting is **session-only** and is not saved.
+
+# Smoke and fire lifetime
+
+Each smoke or fire that is active on the radar carries a low-opacity white wedge over its circle. The wedge
+shrinks as the effect's remaining lifetime runs out, and it reaches nothing exactly when the effect disappears,
+including when a round ends early. A smoke or fire ends at the demo's recorded expiry when one was recorded. Where
+none was, the end is an estimate from the typical length of that effect (about 22 seconds for smoke; 5.5 seconds for
+an incendiary and 7 seconds for a Molotov fire), so the wedge on those is approximate.
+
+# Status rows
+
+The bottom-right of the stage lists the controls that are not at their default, one row each, and nothing
+when everything is at default: **Following <name>** while a player is followed; **loop: from–to** while a loop
+is set; **skip freeze: on** while skip freeze is on; **camera: Free** while the camera is in Free (a Follow with no
+player to follow shows **camera: Follow** instead; while a player is followed, the camera row is left out because the
+follow row already says so); and a warning note when the map's radar image is missing, and the stage falls back to a
+plain grid. Smart, the default camera, has no row. The rows are the **Stage indicators** overlay, so turning that
+overlay off hides them. They are display only: change the controls themselves.
+
 # Sound
 
-The volume popover carries six faders — **voice, guns, utility, C4, announcer, footsteps** — each
+The transport's volume button opens a popover with six faders — **voice, guns, utility, C4, announcer, footsteps** — each
 with its own mute (footsteps ship muted). The same faders live in Settings → Audio & voice and
 survive restarts. Sound effects come from your own CS2 install; voice is decoded as the replay
 plays and stays in sync, with no extra disk space. Some demo sources record no voice at all.
@@ -344,19 +396,65 @@ match "…"*. The sidebar's **Profiles** tab opens this directory the first time
 takes you back to the last player you had open.
 
 A player page opens with a back button (to wherever you came from), the player's name and Steam
-id, and a player search box to jump to someone else. Then:
+id, and a player search box to jump to someone else. Below the header is a row of **tabs**: **Overview · Aim ·
+Utility · Positioning · Combat · Economy · Others · Matches · Reports**. The tab you are on is kept in the address.
+Some tabs hold sub-tabs, shown as a row under the tab bar. The profile is not one long scrolling page: each tab
+shows only its own panels.
 
-- **Headline and career cards** — one block of square name/value cards, the same set in the
-  same order for every player: Matches played (with its wins sub-line), Win %, ADR with its σ, K/D, HS %,
-  KAST %, opening kill tags, trade rate, clutches, clutch win %, average enemies flashed and average
-  utility damage. Each card shows a number, a yellow dot when there is no data for this player, a blue dot while a
-  value with no stored number yet is being recomputed, or a red dot when it failed. The cards wrap outward from the center.
-- **Trend** — any match-scope metric you have (ADR, KAST%, K/D, HS%, …) across the player's
-  matches: search the metric picker for the one you want, then click a point to open that match.
+# Overview
+
+- **Headline cards** — eight square name/value cards, in the same order for every player: **Kills per round**,
+  **Deaths per round**, **K/D**, **ADR** (with its σ), **Win %**, **KAST**, **Opening success %** and **Clutch win %**.
+  The Opening and Clutch cards open the **Combat** tab, and the Kills per round, Deaths per round, Win % and KAST cards
+  scroll to the **Trend** panel. Each card shows a number, a yellow dot when there is no data for this player, a blue
+  dot while a value with no stored number yet is being recomputed, or a red dot when it failed.
+- **Trend** — any match-scope metric you have (ADR, KAST%, K/D, HS%, …) across the player's matches: search the metric
+  picker for the one you want, then click a point to open that match. The Trend is the one panel that follows the
+  profile's scope controls.
 - **Sides** — CT vs T rounds, win rate, ADR, KAST, K/D.
-- **Maps** — matches, wins and ADR per map; click a row to open the Library filtered to that player and map.
-- **Weapons** — kills, damage and headshots per weapon.
-- **Match history** — most recent first: import date (CS2 demos record no played time, so this is when Spectra read the file), map, win/loss, score, starting side, K/D/A, ADR and KAST%; click a row to open the match.`,
+
+# Aim
+
+Two sub-tabs. **Encounters** holds the player's aim cards: time to damage, time to kill, time to first shot, crosshair
+placement, accuracy, head accuracy, spray accuracy, and spotted accuracy and spotted head accuracy (the spotted figures
+count shots fired inside an encounter window). **Weapons** holds the headshot and accuracy rates and the hit-location
+share for each weapon.
+
+# Utility
+
+The player's career utility figures, in two groups, **Effect** and **Mistakes**: the rates, the per-flash and per-round
+values, and the unused utility per round and per death. Counts are not shown.
+
+# Positioning
+
+The player's career heatmap on one map. The panel has its own map control; the profile's scope does not reach it.
+
+# Combat
+
+Three sub-tabs. **Openings** gives the career opening rates in a headline table and the opening rates match by match.
+**Trades** gives the career trade figures, including the trade rate (see **Trade kills** under **Match analysis**).
+**Clutches** gives one card per size, from 1v1 to 1v5, with the win rate and the number of situations.
+
+# Economy
+
+One card per buy class, in the order pistol, eco, force, full: the round win rate as a ring, with the round count under it.
+
+# Others
+
+Two sub-tabs. **Teammates** lists the players the profile's player shared a team with, with the round win rate with and
+without each one. **Opponents** lists the players faced, with the matchup K/D and the round win rate with and without
+each one. The difference shown is one subtraction of two stored values.
+
+# Matches
+
+Three sub-tabs. **History** lists the matches, most recent first: import date (CS2 demos record no played time, so this is
+when Spectra read the file), map, win or loss, score, starting side, K/D/A, ADR and KAST%. Click a row to open the match.
+**Maps** gives matches, win rate and ADR per map; click a row to open the Library filtered to that player and map.
+**Records** shows the player's five all-time records, each with the match that set it.
+
+# Reports
+
+The Reports tab on a profile produces the **Career report** for this player. See **Reports**.`,
   },
   {
     id: 'metric-builder',
@@ -376,9 +474,9 @@ appear in their default order: there is no ordering dialog, pinning or hiding.
 
 The **editor** on the right has:
 
-- **Name** (the identifier other formulas reference), **Title** (the display label) and an optional **Short name**, six characters at most, for narrow columns.
+- **Name** (the identifier other formulas reference), **Title** (the display label) and an optional **Short name**, thirty characters at most, for narrow columns.
 - **Scope** is not a field you set. The binds in the statement decide it: a statement that reads \`:steam_id\` is a career (profile) metric, one value per player across their matches. Any other metric is a match metric. The editor shows the result.
-- **Format**: auto, integer, one or two decimals, percent, currency or identity.
+- **Format**: auto, integer, one or two decimals, percent or currency. **identity** is not offered here: it exists only as a filter, in the list's **Filters** dropdown under **Type**, which finds the metrics that name a player.
 - **Doc**: the plain-language formula shown in the ⓘ next to the number. It is required; saving without it is refused.
 - **Expression**: the statement itself. The live check reads *checking…*, then *Valid*, or the error and where it is in your text.
 
@@ -447,65 +545,53 @@ export const guideSectionsAfterManual = [
   {
     id: 'reports',
     title: 'Reports',
-    blocks: `**Reports** builds a document from a match, a player or a round. It lives as a tab on every match
+    blocks: `**Reports** builds a document from a match or from a player's career. It lives as a tab on every match
 (where the target is that match), and the same page is reachable on its own with a match picker.
 
-**Template & target** — pick one of the templates: **Match report**, **Match report (HTML)**,
-**Player report**, **Round report**, **Career report** (plus any a plugin contributes); each card shows its scope
-and format. Then pick the target the template needs — a player, or a round number —
-and press **Save report** — beside the stats field further down this panel — to write the
-document to disk. The match is the one the tab belongs to, or the one the match picker above
-the page holds.
+**Template & target** — pick one of the templates: **Match report** or **Career report** (plus any a plugin contributes);
+each card shows its scope. A match report reads the match the tab belongs to, or the one the match picker above the
+page holds. A career report reads one player: on a Player Profile's Reports tab that is the profile's player; on this
+page you pick the player beside the template.
 
-**Stats appendix** — type into the stats field to search and pick what goes under the report: it
-lands as a highlighted chip in the field, and each picked stat earns a line under the field
-carrying its expression and its row count — while it has no computed number for this match, that
-line shows its state chip instead. The field also offers the match's **recorded values** — the
-scoreboard's stored numbers with no formula behind them (today that is the match's **Score**),
-offered as recorded rather than computed: a recorded pick carries a *Recorded value* chip instead
-of an expression or a state, and its exported section says so plainly, with each player's stored
-round count beside the value. Every other scoreboard number offers through the metric list —
-one entity per stat, never a recorded twin beside it. Remove a chip with its ✕, or with Backspace
-while the field is
-empty; with no chips the saved document carries no appendix. Picked stats and their sections
-follow the default order of the stats, so the same picks always give the same sections.
+**Save report** renders the template's body and hands the document to the save dialog. Reports are
+Markdown; the filename ends in .md.
 
-**Save report** renders the template's body, composes every picked stat's table onto it and
-hands the whole document to the save dialog; the filename ends in .md or .html to match the
-template's format.`,
+# Built-in reports
+
+The two built-in templates are **Match report** and **Career report**. Each is a Markdown copy of the view it comes
+from: each tab becomes a heading, each sub-tab a subheading, and each panel a table (or, on a profile, a summary line). Charts are left out, the
+Positioning heatmaps are left out, and the Reports tab itself is left out. The Match report copies the match view
+and the Career report copies the player's profile.`,
   },
   {
     id: 'reports-builder',
     title: 'The Reports builder',
-    blocks: `**Reports builder** (sidebar) is where report templates are written. The templates a report is built from (the match,
-player and round documents, plus any a plugin contributes) are picked in **Reports**; this view writes them.
+    blocks: `**Reports builder** (sidebar) is where report templates are written. The templates a report is built from (the match
+and career documents, plus any a plugin contributes) are picked in **Reports**; this view writes them.
 
-The **left panel** lists every template: its title, then a **scope** chip (match, player or round) and a **format** chip
-(md or html). A template that is built-in or from a plugin also shows a marker naming that; one of yours shows none.
+The **left panel** lists every template: its title, then a **scope** chip (match or profile). A template that is built-in or from a plugin also shows a marker naming that; one of yours shows none.
 **New** starts a fresh template. The search box matches titles, and the **Filters** dropdown, beside it, groups
-**Origin**, **Format** and **Scope**: uncheck a box to hide that kind of template. Click a row to load it into the editor;
+**Origin** and **Scope**: uncheck a box to hide that kind of template. Click a row to load it into the editor;
 for a template you created, the row carries a trash button that deletes it.
 
-The **editor** has **Title**, **Scope**, **Format** and the **Template body**: the document itself, written with
-\`{{ … }}\` placeholders that fill in from the match, player or round the report points at. A body can be read off a
+The **editor** has **Title**, **Scope** and the **Template body**: the document itself, written with
+\`{{ … }}\` placeholders that fill in from the match or the player the report points at. A body can be read off a
 built-in and edited into your own. **Save** stores it as yours.
 
 The bottom-right corner of the editor holds the preview controls, in order: **Preview target**, **Preview**, **Save**.
-The target is a match for every scope, plus a player or a round where the scope needs one. **Preview** renders the body
+The target is a match for the match scope, and a player for the profile scope. **Preview** renders the body
 you are editing, unsaved, in a full-screen view that shows the document exactly as it would be written out, and the X or
 Escape closes it. Nothing is chosen for you: Preview stays off until you pick a target.
 
 **Inside the braces.** Every \`{{ … }}\` names one value by its path from the top of the data: \`{{.Match.Map}}\` is the
-match's map, \`{{.Detail.Round.Number}}\` a round's number. What sits at the top follows the template's **Scope**:
+match's map, \`{{.Rounds}}\` the match's rounds. What sits at the top follows the template's **Scope**:
 
 - **match**: \`{{.Match}}\` (the match itself: map, file, score, round count, duration, tick rate, import details), \`{{.CTName}}\` and \`{{.TName}}\` (the teams' display names), \`{{.Scoreboard}}\` (a row per player), \`{{.Rounds}}\` (a row per round), \`{{.Economy}}\` (each round's buys: equipment, money and loss bonus per side, buy class), \`{{.Clutches}}\` (round, player, size, outcome, HP left), \`{{.Utility}}\` (each throw: tick, thrower, kind, damage, flash, site), \`{{.Metrics}}\`, \`{{.GeneratedAt}}\` (when it rendered).
-- **player**: \`{{.Match}}\`, \`{{.SteamID}}\`, \`{{.Player}}\` (that player's own scoreboard row), \`{{.Rounds}}\` (their per-round rows), \`{{.Metrics}}\`, \`{{.GeneratedAt}}\`.
 - **profile**: \`{{.Name}}\`, \`{{.SteamID}}\`, \`{{.Matches}}\` (the player's match history: imported time, map, win, score, start side, kills, deaths, ADR, KAST), \`{{.Metrics}}\` (the career values, by name: \`{{index .Metrics "career_adr"}}\`, a dash where a value is not current) and \`{{.GeneratedAt}}\`. A profile report covers one player across every match they played, so it needs no match.
-- **round**: \`{{.Match}}\`, \`{{.GeneratedAt}}\` and \`{{.Detail}}\`: \`{{.Detail.Round}}\` (winner, reason, duration, site, MVP, first kill, equipment, ticks), \`{{.Detail.Economy}}\` (a row per side), \`{{.Detail.Events}}\` (tick, kind, attacker, victim, weapon, damage) and \`{{.Detail.Chat}}\` (tick, name, channel, text).
 
-To walk a list, \`{{range .Scoreboard}} … {{end}}\` loops it, and \`.\` becomes the row being printed (\`{{.Name}}\`, \`{{.Kills}}\`), with \`$\` still meaning the top of the data. \`{{.Metrics}}\` (match and player scopes) is looked up rather than looped: it carries the stat values the built-ins print (ADR, HS%, KD, KDA, assists, openings, trades, best streak, enemies flashed) under each player's \`SteamID\`, a dash where a value is not current, fetched as \`{{index $.Metrics .SteamID}}\`. Number formatting (\`{{printf "%.1f" .DurationS}}\`) and value tests (\`{{if eq .Channel "all"}}\`) appear in the built-ins as well, and each built-in's body loads in the editor, so the templates are worked examples to copy from.
+To walk a list, \`{{range .Scoreboard}} … {{end}}\` loops it, and \`.\` becomes the row being printed (\`{{.Name}}\`, \`{{.Kills}}\`), with \`$\` still meaning the top of the data. \`{{.Metrics}}\` (match scope) is looked up rather than looped: it carries the stat values the built-ins print (ADR, HS%, KD, KDA, assists, openings, trades, best streak, enemies flashed) under each player's \`SteamID\`, a dash where a value is not current, fetched as \`{{index $.Metrics .SteamID}}\`. Number formatting (\`{{printf "%.1f" .DurationS}}\`) and value tests (\`{{if eq .Channel "all"}}\`) appear in the built-ins as well, and each built-in's body loads in the editor, so the templates are worked examples to copy from.
 
-**Built-in templates are edited in place.** A built-in loads with a \`built-in\` chip. Change its **Template body** and **Save** keeps the edit: every report that uses the template shows it. Its title, scope and format stay as shipped. An edited built-in shows an *edited* chip, and **Restore to default** beside Save discards the edit and brings the shipped text back. You can still read and preview built-ins. Plugin templates carry a *read-only source* chip; saving one stores a copy as your own. Only your own templates can be deleted.`,
+**Built-in templates are edited in place.** A built-in loads with a \`built-in\` chip. Change its **Template body** and **Save** keeps the edit: every report that uses the template shows it. Its title and scope stay as shipped. An edited built-in shows an *edited* chip, and **Restore to default** beside Save discards the edit and brings the shipped text back. You can still read and preview built-ins. Plugin templates carry a *read-only source* chip; saving one stores a copy as your own. Only your own templates can be deleted.`,
   },
   {
     id: 'component-builder',

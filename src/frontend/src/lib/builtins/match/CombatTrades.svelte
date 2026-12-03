@@ -5,6 +5,7 @@
   import { bestMarks, isBestMark } from 'spectra/helpers';
   import { teamBlocks } from 'spectra/helpers';
   import { namesOf, rosterOf, whileCurrent, progressive, errText, unitAsReady, SQL_ROSTER, SQL_TEAMS, S, fmtMetric, isSteam } from 'spectra/helpers';
+  import { metricCatalog, metricHeader } from 'spectra/helpers';
   import { teamClass, MetricTd, matchPres } from 'spectra/helpers';
   // Combat · Trades (M7, DESIGN 6.9). One row per player (the match's human roster): the trade
   // opportunities, trade kills, trade success rate, trade attempt rate, traded deaths, traded-death
@@ -15,12 +16,15 @@
   // The table draws at once: the roster and the team names, and each column's metric, fill in as they settle
   // (progressive). A cell not yet read is the pending marker.
   let { spectra, context, back = '' } = $props();
+  // The metric catalog by name, read once per match: a header with no literal label reads the metric's own (metricHeader).
+  let catalog = $state(null);
+  const headerOf = (c) => (c.label != null ? c.label : catalog ? metricHeader(catalog.get(c.metric), c.metric) : '');
   const COLUMNS = [
     { metric: 'match_trade_opps', label: S.combat.thTradeOpps, format: 'int' },
     { metric: 'match_trade_kills', label: S.combat.thTradeKills, format: 'int' },
-    { metric: 'match_trade_rate', label: S.combat.thTradeRate, format: 'percent' },
-    { metric: 'match_trade_attempt_rate', label: S.combat.thTradeAttemptRate, format: 'percent' },
-    { metric: 'match_traded_deaths', label: S.combat.thTradedDeaths, format: 'int' },
+    { metric: 'match_trade_rate', label: null, format: 'percent' },
+    { metric: 'match_trade_attempt_rate', label: null, format: 'percent' },
+    { metric: 'match_traded_deaths', label: null, format: 'int' },
     { metric: 'match_trade_rate_deaths', label: S.combat.thTradedDeathRate, format: 'percent' },
     { metric: 'match_trade_involvement_per_round', label: S.combat.thTradeInvolvement, format: 'float2' },
   ];
@@ -47,6 +51,7 @@
       players = null;
       teams = null;
       byMetric = new Map();
+      catalog = null;
       if (matchId == null) return;
       // One failure is one report to the frame (the panel's banner), however many of its reads fail.
       let reported = false;
@@ -56,6 +61,7 @@
         spectra.report(slot.cause);
       };
       const set = progressive({ isCurrent, errText });
+      set.add('catalog', () => metricCatalog(spectra), { apply: (m) => (catalog = m) });
       const rosterP = spectra.queryAsReady(SQL_ROSTER);
       const teamsP = spectra.queryAsReady(SQL_TEAMS);
       const roster = set.add('roster', () => rosterP, { fail: report });
@@ -108,7 +114,7 @@
         <tr>
           <th scope="col">{S.match.colName}</th>
           {#each COLUMNS as c (c.metric)}
-            <th scope="col" class="num" title={headerTitle(c.metric)}>{c.label}</th>
+            <th scope="col" class="num" title={headerTitle(c.metric)}>{headerOf(c)}</th>
           {/each}
         </tr>
       </thead>

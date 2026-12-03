@@ -147,7 +147,10 @@ export const MatchService = {
   GetSoundEvents: rec('GetSoundEvents'),
   GetSoundEventPresence: rec('GetSoundEventPresence'),
 };
-export const ReplayService = {};
+export const ReplayService = {
+  // Per-player merged enemy-visibility ranges (the replay's encounter-window read).
+  EnemyVisibility: rec('EnemyVisibility'),
+};
 export const AnalyticsService = {
   // Background recompute (the cache tests pin its completion-driven flush).
   RecomputeAnalysis: rec('RecomputeAnalysis'),

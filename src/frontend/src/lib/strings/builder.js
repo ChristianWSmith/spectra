@@ -99,7 +99,7 @@ export const builder = {
   shortNamePlaceholder: 'Enter a short label for narrow columns…',
   // The six-character cap (N3) — the save guard's report when a loaded
   // value is already over it (the input's maxlength stops new typing).
-  shortNameTooLong: 'Short name must be 6 characters or fewer.',
+  shortNameTooLong: 'Short name must be 30 characters or fewer.',
   fieldFormat: 'Format',
   fieldDoc: 'Doc (formula, required)',
   docPlaceholder: 'Document the formula — what it counts, over what…',

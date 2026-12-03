@@ -62,6 +62,7 @@ import { buildDropWindows } from './drops.js';
 // draw loop ever re-scans the round rows — plus the two boundary SCANS
 // killEndTick delegates to (sameRoundEndTick / nextRoundStartTick).
 import { ROUND_POLICY, entityEndTick, sameRoundEndTick, nextRoundStartTick } from './roundcut.js';
+import { LIFETIME_OVERLAY_ALPHA, remainingLifetimeFraction } from './lifetime.js';
 // fmt.js chatTag — the ONE chat display rule's tag spelling (drawChat).
 // The seconds clock (fmtClock over tickSeconds) used to ride here too,
 // aliased as fmtClockSecs for the bottom playback readout's `loop:`
@@ -2461,6 +2462,21 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
     return img && typeof img === 'object' && (img.width || img.height) ? img : null;
   }
 
+  // lifetimeWedge — the white remaining-time overlay over ONE smoke/fire
+  // circle (centre x,y, radius r): a pie wedge from 12 o'clock, clockwise,
+  // covering `frac` of the circle. frac comes from remainingLifetimeFraction
+  // on the same end (areaEnd) and playhead tick the draw loop gates on, so
+  // it ticks down with the playhead and scrubs with it. frac 0 draws nothing.
+  function lifetimeWedge(x, y, r, frac) {
+    if (!(frac > 0)) return;
+    ctx.fillStyle = `rgba(255, 255, 255, ${LIFETIME_OVERLAY_ALPHA})`;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.arc(x, y, r, -Math.PI / 2, -Math.PI / 2 + frac * Math.PI * 2);
+    ctx.closePath();
+    ctx.fill();
+  }
+
   // drawGrenades — the utility layer: lingering smoke/fire areas first,
   // then each grenade's flight (the extracted icon interpolated linearly
   // between the pair's ticks — progress is pure tick math, so a scrub
@@ -2509,6 +2525,7 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
       ctx.arc(c.x, c.y, r, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
+      lifetimeWedge(c.x, c.y, r, remainingLifetimeFraction(l.tick, end, tick));
     }
     for (const l of fires) {
       if (!hasPos(l)) continue;
@@ -2531,6 +2548,7 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
       ctx.arc(c.x, c.y, r, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
+      lifetimeWedge(c.x, c.y, r, remainingLifetimeFraction(l.tick, end, tick));
     }
     // throw→detonate: the grenade's flight, visible while it is "in the
     // air" (from throw tick to detonation tick) — a MULTI-SEGMENT path

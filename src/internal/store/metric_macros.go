@@ -18,7 +18,7 @@ var unexpandedMacro = regexp.MustCompile(`\{\{[^}]*\}\}`)
 // A {{…}} the expander does not know is an error, never left in the text.
 func ExpandMetricMacros(expr string) (string, error) {
 	quoted := strings.ReplaceAll(expr, "'", "''")
-	out := expandSeedMacros(spliceFragments(quoted))
+	out := expandSeedMacros(spliceFragments(expandSetMacros(quoted)))
 	out = strings.ReplaceAll(out, "''", "'")
 	if m := unexpandedMacro.FindString(out); m != "" {
 		return "", fmt.Errorf("unknown macro %s", m)

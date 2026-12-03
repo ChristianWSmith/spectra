@@ -329,6 +329,11 @@ func (s *MetricsService) withEdited(m models.MetricRow) models.MetricRow {
 	return m
 }
 
+// shortNameMax is the short-name cap in characters (runes). It must cover
+// the longest seeded short_name (27, schema.sql); the client guard and
+// maxlength in Builder.svelte carry the same number.
+const shortNameMax = 30
+
 // saveMetric is SaveMetric's body. ov is nil for a user save; for a builtin
 // edit or restore it is the override write the save carries (the builtin's
 // origin is kept, and only its expr may change).
@@ -343,14 +348,14 @@ func (s *MetricsService) saveMetric(m models.MetricRow, ov *store.MetricOverride
 	}
 	// Optional short label (like title): trimmed, never required — an
 	// empty one keeps the display fallback (short_name || title || name).
-	// A filled one is capped at SIX characters (runes, not bytes — it is
-	// a width-constrained header label, and every seeded short_name
-	// honors the same cap; see schema.sql). Existing over-limit rows are
-	// rejected on save, never silently truncated: pre-release, the fix
-	// for a stale local seed is a wipe + re-import.
+	// A filled one is capped at THIRTY characters (runes, not bytes). The
+	// cap covers every seeded short_name (the longest, "Trade involvement
+	// per round", is 27; see schema.sql), so a built-in's seeded label
+	// passes the same check as user input. Over-limit values are rejected
+	// on save, never silently truncated.
 	m.ShortName = strings.TrimSpace(m.ShortName)
-	if n := utf8.RuneCountInString(m.ShortName); n > 6 {
-		return models.MetricRow{}, fmt.Errorf("short name must be 6 characters or fewer (yours has %d)", n)
+	if n := utf8.RuneCountInString(m.ShortName); n > shortNameMax {
+		return models.MetricRow{}, fmt.Errorf("short name must be %d characters or fewer (yours has %d)", shortNameMax, n)
 	}
 	m.Format = strings.TrimSpace(m.Format)
 	if !metricFormats[m.Format] {

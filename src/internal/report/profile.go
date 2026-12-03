@@ -15,10 +15,13 @@ import (
 // data reads as a dash, never as zero. Metric names are the keys a template reads with
 // (index .Metrics "career_adr").
 type ProfileReport struct {
-	SteamID     string
-	Name        string
-	Matches     []models.ProfileHistoryRow
-	Metrics     map[string]string
+	SteamID string
+	Name    string
+	Matches []models.ProfileHistoryRow
+	Metrics map[string]string
+	// Sections is the built-in Profile dump (buildProfileSections): the
+	// Profile view's default tabs and panels, in view order.
+	Sections    []Section
 	GeneratedAt time.Time
 }
 
@@ -93,7 +96,12 @@ func BuildProfileData(st *store.Store, steamID string) (*ProfileReport, error) {
 			cells[w.name] = reportCell(*v.Value, w.format)
 		}
 	}
+	sections, err := buildProfileSections(st, steamID, hist)
+	if err != nil {
+		return nil, err
+	}
 	return &ProfileReport{
-		SteamID: steamID, Name: name, Matches: hist, Metrics: cells, GeneratedAt: time.Now().UTC(),
+		SteamID: steamID, Name: name, Matches: hist, Metrics: cells, Sections: sections,
+		GeneratedAt: time.Now().UTC(),
 	}, nil
 }

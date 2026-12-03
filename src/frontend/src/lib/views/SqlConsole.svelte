@@ -33,8 +33,7 @@
 
   let { nav = () => {}, openDocs = () => {} } = $props();
 
-  // Server defaults echoed in the header (store.DefaultRowLimit / DefaultTimeoutMS).
-  const DEFAULTS = 'rows cap 5,000 · timeout 5 s';
+  // The header's server-defaults note (store.DefaultRowLimit / DefaultTimeoutMS) is catalog copy: sqlconsole.headNote.
   // Results page size: the grid renders ONE page of returned rows at a
   // time and the footer walks every row (there is no render cap and no
   // "first N rows" note — exports already carry the whole result, and
@@ -219,7 +218,7 @@
 
   function short(s, n) {
     const t = String(s || '');
-    return t.length > n ? t.slice(0, n) + '…' : t;
+    return t.length > n ? t.slice(0, n) + S.sqlconsole.ellipsis : t;
   }
 
   function truncateSql(s) {
@@ -264,15 +263,15 @@
     const name = saveName.trim();
     const description = saveDescription.trim();
     if (!name) {
-      saveError = 'Query name is required.';
+      saveError = S.sqlconsole.nameRequired;
       return;
     }
     if (!description) {
-      saveError = 'Query description is required.';
+      saveError = S.sqlconsole.descriptionRequired;
       return;
     }
     if (!sql.trim()) {
-      saveError = 'SQL is required.';
+      saveError = S.sqlconsole.sqlRequired;
       return;
     }
     try {
@@ -340,7 +339,7 @@
   // --- Result grid cell rendering --------------------------------------------
 
   function cellText(v) {
-    if (v === null || v === undefined) return '∅';
+    if (v === null || v === undefined) return S.sqlconsole.nullCell;
     if (typeof v === 'object') return JSON.stringify(v);
     return String(v);
   }
@@ -397,7 +396,7 @@
     try {
       await downloadText(`query-${stamp()}.${ext}`, mime, text);
     } catch (e) {
-      runError = `Export failed: ${errText(e)}`;
+      runError = S.fill(S.sqlconsole.exportFailed, { err: errText(e) });
     }
   }
 
@@ -428,14 +427,14 @@
 
 <div class="view sql-view">
   <header class="view-header">
-    <h1>SQL console</h1>
-    <p class="muted sql-head-note">{DEFAULTS} · read-only</p>
+    <h1>{S.sqlconsole.heading}</h1>
+    <p class="muted sql-head-note">{S.sqlconsole.headNote}</p>
     <!-- The header's own Run button was removed (N8, 2026-11-14): it was
          redundant with the editor card's Run below. The spacer stays —
          it still right-aligns the slow chip. -->
     <div class="spacer"></div>
     {#if slow}
-      <span class="chip sql-running">running…</span>
+      <span class="chip sql-running">{S.sqlconsole.slowChip}</span>
     {/if}
     <!-- The view's help affordance (HelpButton.svelte): the header's
          LAST element, right of the running chip — one `?`, primary
@@ -446,19 +445,19 @@
   <div class="sql-grid">
     <aside class="panel sql-side" use:fillHeight>
       <div class="row-between">
-        <h2>Schema</h2>
-        <span class="chip" title="The console opens a separate connection: mode=ro + query_only, single statement only — multi-statement and writes are rejected before execution."
-          >read-only connection · multi-statement and writes rejected</span
+        <h2>{S.sqlconsole.schemaHeading}</h2>
+        <span class="chip" title={S.sqlconsole.connectionTitle}
+          >{S.sqlconsole.connectionChip}</span
         >
       </div>
       {#if schemaError}
         <p class="error" role="alert">
           {schemaError}
-          <button class="btn small" onclick={refreshSchema}>Retry</button>
+          <button class="btn small" onclick={refreshSchema}>{S.sqlconsole.retry}</button>
         </p>
       {/if}
       <LoadBox tag="div" class="sql-tables" busy={schemaState.busy && schemaState.settled} key={schemaState.key} name="view:sql-schema">
-        {#if !schemaState.settled}<p class="muted sql-pending" aria-busy="true">…</p>{/if}
+        {#if !schemaState.settled}<p class="muted sql-pending" aria-busy="true">{S.sqlconsole.pending}</p>{/if}
         {#each schema as t (t.name)}
           <div class="sql-table" class:open={openTables[t.name]}>
             <button
@@ -477,7 +476,7 @@
                 {#each t.columns as c (c.name)}
                   <button
                     class="sql-col"
-                    title="{c.name} {c.type}{c.note ? ' — ' + c.note : ''} · click to insert"
+                    title={S.fill(S.sqlconsole.columnTitle, { name: c.name, type: c.type, note: c.note ? S.fill(S.sqlconsole.columnNote, { note: c.note }) : '' })}
                     onclick={() => insertAtCursor(c.name)}
                   >
                     <span class="mono">{c.name}</span>
@@ -487,7 +486,7 @@
                     {/if}
                   </button>
                 {:else}
-                  <p class="muted sql-col-empty" role="status">No columns.</p>
+                  <p class="muted sql-col-empty" role="status">{S.sqlconsole.noColumns}</p>
                 {/each}
               </div>
             {/if}
@@ -499,7 +498,7 @@
     <div class="sql-main" use:fillHeight>
       <section class="panel" class:editor-expanded={statementPanel.on}>
         <div class="row-between">
-          <h2>Statement</h2>
+          <h2>{S.sqlconsole.statementHeading}</h2>
           <div class="toolbar">
             <button
               type="button"
@@ -519,7 +518,7 @@
           cls="sql-editor"
           language="sql"
           rows={6}
-          ariaLabel="SQL statement"
+          ariaLabel={S.sqlconsole.statementAria}
           completions={consoleCompletions}
           onrun={() => run()}
           expandable={false}
@@ -536,19 +535,19 @@
         <div class="toolbar sql-save-bar">
           <input
             class="input"
-            placeholder="name…"
-            aria-label="Query name"
+            placeholder={S.sqlconsole.namePlaceholder}
+            aria-label={S.sqlconsole.nameAria}
             bind:value={saveName}
             onkeydown={(e) => e.key === 'Enter' && saveCurrent()}
           />
           <input
             class="input sql-save-desc"
-            placeholder="description…"
-            aria-label="Query description"
+            placeholder={S.sqlconsole.descriptionPlaceholder}
+            aria-label={S.sqlconsole.descriptionAria}
             bind:value={saveDescription}
             onkeydown={(e) => e.key === 'Enter' && saveCurrent()}
           />
-          <button class="btn small" onclick={saveCurrent} disabled={!sql.trim()}>Save</button>
+          <button class="btn small" onclick={saveCurrent} disabled={!sql.trim()}>{S.sqlconsole.save}</button>
           <span class="sql-actions-right">
             <!-- Export = ONE control offering both formats (JSON first),
                  as the canonical Popover (Replay's speed / Builder's
@@ -556,11 +555,11 @@
                  carries the aria trio, Escape returns focus to it. -->
             <button
               class="btn primary"
-              title="Ctrl/Cmd+Enter runs the statement."
+              title={S.sqlconsole.runTitle}
               onclick={run}
               disabled={running || !sql.trim()}
             >
-              {#if running}Running…{:else}<span class="codicon codicon-run" aria-hidden="true"></span> Run{/if}
+              {#if running}{S.sqlconsole.runningLabel}{:else}<span class="codicon codicon-run" aria-hidden="true"></span> {S.sqlconsole.run}{/if}
             </button>
           </span>
         </div>
@@ -570,7 +569,7 @@
         {#if runError}
           <p class="error" role="alert">
             {runError}
-            <button class="btn small" aria-label="Dismiss" onclick={() => (runError = '')}
+            <button class="btn small" aria-label={S.sqlconsole.dismiss} onclick={() => (runError = '')}
               ><span class="codicon codicon-close"></span></button
             >
           </p>
@@ -578,15 +577,15 @@
       </section>
 
       <!-- The run's results: Run opens them full screen (PreviewOverlay); the X or Escape closes them. -->
-      <PreviewOverlay open={resultsOpen} title="Results" onClose={() => (resultsOpen = false)}>
+      <PreviewOverlay open={resultsOpen} title={S.sqlconsole.resultsTitle} onClose={() => (resultsOpen = false)}>
         {#snippet chips()}
           {#if result}
             <div class="sql-chips">
-              <span class="chip">{result.ms} ms</span>
-              <span class="chip">{result.rowCount} rows</span>
+              <span class="chip">{S.fill(S.sqlconsole.msChip, { ms: result.ms })}</span>
+              <span class="chip">{S.fill(S.sqlconsole.rowsChip, { count: result.rowCount })}</span>
               {#if result.truncated}
-                <span class="chip sql-trunc" title="Hit the row limit — narrow the query for more."
-                  >showing first {result.rowCount} (truncated)</span
+                <span class="chip sql-trunc" title={S.sqlconsole.truncatedTitle}
+                  >{S.fill(S.sqlconsole.truncatedChip, { count: result.rowCount })}</span
                 >
               {/if}
             </div>
@@ -600,9 +599,9 @@
             aria-haspopup="true"
             aria-expanded={exportOpen}
             aria-controls={exportOpen ? 'sql-export-pop' : null}
-            title="Export every returned row as JSON or CSV"
+            title={S.sqlconsole.exportTitle}
             onclick={() => (exportOpen = !exportOpen)}
-            >Export <span class="codicon codicon-chevron-down"></span></button
+            >{S.sqlconsole.exportLabel} <span class="codicon codicon-chevron-down"></span></button
           >
           <Popover
             open={exportOpen}
@@ -614,21 +613,21 @@
               class="sql-pop"
               id="sql-export-pop"
               role="group"
-              aria-label="Export format"
+              aria-label={S.sqlconsole.exportFormatAria}
             >
               <button
                 class="btn small"
                 onclick={() => {
                   closeExport();
                   exportJSON();
-                }}>JSON</button
+                }}>{S.sqlconsole.json}</button
               >
               <button
                 class="btn small"
                 onclick={() => {
                   closeExport();
                   exportCSV();
-                }}>CSV</button
+                }}>{S.sqlconsole.csv}</button
               >
             </div>
           </Popover>
@@ -636,7 +635,7 @@
         {/snippet}
       {#if result}
         {#if result.rows.length === 0}
-        <p class="muted" role="status">0 rows.</p>
+        <p class="muted" role="status">{S.sqlconsole.zeroRows}</p>
       {:else}
         <DataTable wrapClass="sql-results">
           {#snippet thead()}
@@ -663,25 +662,25 @@
         {#if pageCount > 1}
           <div class="row-between">
             <span class="muted" role="status"
-              >Rows {pageStart}–{pageEnd} of {result.rows.length}</span
+              >{S.fill(S.sqlconsole.pageRange, { start: pageStart, end: pageEnd, total: result.rows.length })}</span
             >
             <span class="toolbar">
               <button
                 class="btn small"
                 disabled={resultPage <= 1}
-                onclick={() => (resultPage -= 1)}>Prev</button
+                onclick={() => (resultPage -= 1)}>{S.sqlconsole.prev}</button
               >
               <button
                 class="btn small"
                 disabled={resultPage >= pageCount}
-                onclick={() => (resultPage += 1)}>Next</button
+                onclick={() => (resultPage += 1)}>{S.sqlconsole.next}</button
               >
             </span>
           </div>
         {/if}
       {/if}
     {:else if !running && !runError}
-      <p class="muted" role="status">Run a statement to see rows here.</p>
+      <p class="muted" role="status">{S.sqlconsole.runHint}</p>
     {/if}
       </PreviewOverlay>
 
@@ -692,11 +691,11 @@
         <section class="panel">
           <!-- The save form moved to the Statement card (owner, 2026-11-15)
                — this card keeps its heading, list and footer. -->
-          <h2>Saved queries</h2>
+          <h2>{S.sqlconsole.savedHeading}</h2>
           {#if savedError}
             <p class="error" role="alert">
               {savedError}
-              <button class="btn small" onclick={refreshSaved}>Retry</button>
+              <button class="btn small" onclick={refreshSaved}>{S.sqlconsole.retry}</button>
             </p>
           {/if}
           <div class="sql-hist-list">
@@ -717,14 +716,14 @@
                 </button>
                 <button
                   class="btn small ghost"
-                  title="Delete saved query"
-                  aria-label="Delete {sq.name}"
+                  title={S.sqlconsole.deleteSavedTitle}
+                  aria-label={S.fill(S.sqlconsole.deleteSavedAria, { name: sq.name })}
                   onclick={() => removeSaved(sq)}><span class="codicon codicon-close"></span></button
                 >
               </div>
             {:else}
               {#if !savedError}
-                <p class="muted" role="status">Nothing saved yet — run a statement, name it, describe it, press Save.</p>
+                <p class="muted" role="status">{S.sqlconsole.savedEmpty}</p>
               {/if}
             {/each}
           </div>
@@ -733,9 +732,9 @@
                the ones already shown. -->
           {#if savedHasNext}
             <div class="row-between">
-              <span class="muted" role="status">Showing {saved.length} saved queries</span>
+              <span class="muted" role="status">{S.fill(S.sqlconsole.showingSaved, { count: saved.length })}</span>
               <button class="btn" disabled={loadingMore} onclick={loadMoreSaved}>
-                {loadingMore ? 'Loading…' : 'Load more'}
+                {loadingMore ? S.sqlconsole.loading : S.sqlconsole.loadMore}
               </button>
             </div>
           {/if}
@@ -743,8 +742,8 @@
 
         <section class="panel">
           <div class="row-between">
-            <h2>History (last 50)</h2>
-            <button class="btn small" onclick={clearHistory} disabled={!history.length}>Clear</button>
+            <h2>{S.sqlconsole.historyHeading}</h2>
+            <button class="btn small" onclick={clearHistory} disabled={!history.length}>{S.sqlconsole.clear}</button>
           </div>
           {#if historyError}
             <p class="error" role="alert">{historyError}</p>
@@ -767,22 +766,22 @@
                     class="sql-dot"
                     class:ok={h.ok}
                     class:bad={!h.ok}
-                    title={h.ok ? 'ok' : 'error'}
+                    title={h.ok ? S.sqlconsole.okTitle : S.sqlconsole.errorTitle}
                   ></span>
                   <span class="mono sql-hist-sql">{short(truncateSql(h.sql), 100)}</span>
-                  <span class="sql-hist-meta num">{h.ms} ms · {h.rows} rows</span>
+                  <span class="sql-hist-meta num">{S.fill(S.sqlconsole.historyMeta, { ms: h.ms, rows: h.rows })}</span>
                 </button>
                 <button
                   class="btn small ghost"
-                  title="Remove this line from history"
-                  aria-label="Remove history line: {short(truncateSql(h.sql), 40)}"
+                  title={S.sqlconsole.removeHistoryTitle}
+                  aria-label={S.fill(S.sqlconsole.removeHistoryAria, { sql: short(truncateSql(h.sql), 40) })}
                   onclick={() => removeHistory(h)}
                   ><span class="codicon codicon-close"></span></button
                 >
               </div>
             {:else}
               {#if !historyError}
-                <p class="muted" role="status">No runs yet.</p>
+                <p class="muted" role="status">{S.sqlconsole.noRuns}</p>
               {/if}
             {/each}
           </div>

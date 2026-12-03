@@ -15,7 +15,7 @@ func TestReportTemplateRoundTrip(t *testing.T) {
 
 	created, err := s.CreateReportTemplate(ReportTemplateRow{
 		ID: "match-summary", Title: "Match summary", Scope: "match",
-		Format: "md", Body: "{{.Match.Map}}", Origin: "user",
+		Body: "{{.Match.Map}}", Origin: "user",
 	})
 	if err != nil {
 		t.Fatalf("CreateReportTemplate: %v", err)
@@ -39,7 +39,7 @@ func TestReportTemplateRoundTrip(t *testing.T) {
 	// the service de-dupes before it gets here, so this can only fire if
 	// a caller bypasses the mint.
 	if _, err := s.CreateReportTemplate(ReportTemplateRow{
-		ID: "match-summary", Title: "Other", Scope: "match", Format: "md", Body: "x",
+		ID: "match-summary", Title: "Other", Scope: "match", Body: "x",
 	}); err == nil || err.Error() != `a report template named "Other" already exists` {
 		t.Fatalf("duplicate id error = %v, want the friendly uniqueness error", err)
 	}
@@ -49,13 +49,13 @@ func TestReportTemplateRoundTrip(t *testing.T) {
 	// untouched and updated_at moves.
 	time.Sleep(2 * time.Millisecond)
 	updated, err := s.UpdateReportTemplate(ReportTemplateRow{
-		ID: "match-summary", Title: "Match summary v2", Scope: "round",
-		Format: "html", Body: "<p>{{.Match.Map}}</p>", Origin: "user",
+		ID: "match-summary", Title: "Match summary v2", Scope: "profile",
+		Body: "<p>{{.Match.Map}}</p>", Origin: "user",
 	})
 	if err != nil {
 		t.Fatalf("UpdateReportTemplate: %v", err)
 	}
-	if updated.ID != "match-summary" || updated.Title != "Match summary v2" || updated.Format != "html" {
+	if updated.ID != "match-summary" || updated.Title != "Match summary v2" {
 		t.Fatalf("updated row = %+v", updated)
 	}
 	if !updated.CreatedAt.Equal(created.CreatedAt) {
@@ -65,7 +65,7 @@ func TestReportTemplateRoundTrip(t *testing.T) {
 		t.Fatalf("updated_at did not move: %v → %v", created.UpdatedAt, updated.UpdatedAt)
 	}
 
-	if _, err := s.UpdateReportTemplate(ReportTemplateRow{ID: "ghost", Title: "x", Scope: "match", Format: "md", Body: "x"}); !errors.Is(err, ErrNotFound) {
+	if _, err := s.UpdateReportTemplate(ReportTemplateRow{ID: "ghost", Title: "x", Scope: "match", Body: "x"}); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("update of an unknown id = %v, want ErrNotFound", err)
 	}
 
@@ -81,14 +81,15 @@ func TestReportTemplateRoundTrip(t *testing.T) {
 	}
 }
 
-// The schema floor: a scope or format outside the manifest's vocabulary
-// is refused by the CHECK constraint, so a hand-written row can never
-// hold a value the renderer's switch would reject.
+// The schema floor: a scope outside the manifest's vocabulary (match and
+// profile; the retired player and round scopes are refused too) is refused
+// by the CHECK constraint, so a hand-written row can never hold a value
+// the renderer's switch would reject.
 func TestReportTemplateCheckConstraints(t *testing.T) {
 	s := openMem(t)
 	for _, bad := range []ReportTemplateRow{
-		{ID: "a", Title: "a", Scope: "career", Format: "md", Body: "x"},
-		{ID: "b", Title: "b", Scope: "match", Format: "pdf", Body: "x"},
+		{ID: "a", Title: "a", Scope: "career", Body: "x"},
+		{ID: "b", Title: "b", Scope: "round", Body: "x"},
 	} {
 		if _, err := s.CreateReportTemplate(bad); err == nil {
 			t.Errorf("CreateReportTemplate(%+v) succeeded, want a CHECK rejection", bad)

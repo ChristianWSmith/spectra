@@ -3,7 +3,6 @@ package report
 import (
 	"context"
 	"path/filepath"
-	"strings"
 	"testing"
 
 	"github.com/ChristianWSmith/spectra/internal/metrics/eagertest"
@@ -13,7 +12,7 @@ import (
 // TestKDAZeroDeathDisplay pins the KDA cell's full display chain as a
 // Phase 0 characterization (metrics-expansion ME1): the seeded `match_kda`
 // metric as the PRODUCTION sweep computes it over seedMatch's fixture,
-// read back through MetricCells, rendered by player.md. seedMatch's
+// read back through MetricCells, rendered by the match document. seedMatch's
 // player A00 is the zero-death corner (10 kills + 1 assist, 0 deaths),
 // so this pins value 11 ((10+1)/MAX(0,1) — the floored seed) AND the
 // byte-identical float2 display "KDA 11.00". ME1 Phase 1 COLLAPSED into
@@ -57,30 +56,5 @@ func TestKDAZeroDeathDisplay(t *testing.T) {
 	}
 	if got := byID["B00"]; got != 10 {
 		t.Errorf("kda[B00] (1 death) = %v, want 10 ((9+1)/MAX(1,1))", got)
-	}
-
-	// The rendered player report for the zero-death subject.
-	pdata, err := BuildPlayerData(st, id, "A00")
-	if err != nil {
-		t.Fatalf("BuildPlayerData: %v", err)
-	}
-	ptpl, err := Find(Builtins(), "player.md")
-	if err != nil {
-		t.Fatalf("Find player.md: %v", err)
-	}
-	pout, err := Render(ptpl.ID, ptpl.Body, pdata)
-	if err != nil {
-		t.Fatalf("Render player.md: %v", err)
-	}
-	// The whole KDA line, byte for byte: the seeded K/D halves 10/0
-	// (the sweep stores their seeds — owner ruling 2026-11-17; same
-	// numbers the raw fields carried) plus the assists half 1, the kd
-	// metric floored at one death (owner ruling, K/D convention: kills /
-	// MAX(deaths,1)), so 10 deaths-free kills render 10.00, and the floored
-	// kda rendering 11.00
-	// (MAX(deaths,1) — the floor closes the edge for KDA).
-	want := "K/D/A: **10/0/1** (KD 10.00, KDA 11.00)"
-	if !strings.Contains(pout, want) {
-		t.Errorf("player.md missing %q:\n%s", want, pout)
 	}
 }

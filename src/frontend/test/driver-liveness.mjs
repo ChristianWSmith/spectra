@@ -185,7 +185,7 @@ const EXPECTED = {
   // +3 section A (N1: the rows ride one .bld-rows scroller with the
   // header/search/Filters outside it, the style-m3a calc source pin, and
   // N6's idle leg — the actions row always renders its empty validity
-  // slot); +2 section D (N3: the short-name maxlength=6 and the
+  // slot); +2 section D (N3: the short-name maxlength=30 and the
   // over-limit SAVE guard — its own message, no API call, no
   // truncation); +3 section F (N6 anatomy — the row is validity slot +
   // cluster, the indicator is NOT under the textarea any more, and the

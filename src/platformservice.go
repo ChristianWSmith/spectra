@@ -56,8 +56,7 @@ type PluginState struct {
 type ReportTemplate struct {
 	ID     string `json:"id"` // slug
 	Title  string `json:"title"`
-	Scope  string `json:"scope"`  // match|player|round
-	Format string `json:"format"` // md|html
+	Scope  string `json:"scope"`  // match|profile
 	Origin string `json:"origin"` // builtin|plugin
 	Body   string `json:"body"`   // template source (text/template)
 	// Edited is set on a builtin whose body the user has edited in place
@@ -185,7 +184,7 @@ func manifestFromPlugin(m plugin.Manifest) PluginManifest {
 // prefix on the id: ids are plain slugs the manifest owns.
 func reportTplFromPlugin(r plugin.ReportTemplate) ReportTemplate {
 	return ReportTemplate{
-		ID: r.ID, Title: r.Title, Scope: r.Scope, Format: r.Format,
+		ID: r.ID, Title: r.Title, Scope: r.Scope,
 		Origin: "plugin", Body: r.Body,
 	}
 }
@@ -213,7 +212,7 @@ func (s *PlatformService) ListReportTemplates() ([]ReportTemplate, error) {
 	for _, t := range builtins {
 		_, edited := edits[t.ID]
 		out = append(out, ReportTemplate{
-			ID: t.ID, Title: t.Title, Scope: t.Scope, Format: t.Format,
+			ID: t.ID, Title: t.Title, Scope: t.Scope,
 			Origin: t.Origin, Body: t.Body, Edited: edited,
 		})
 	}
@@ -243,15 +242,15 @@ func (s *PlatformService) ListReportTemplates() ([]ReportTemplate, error) {
 // frontend contract — the store row itself never leaves this layer).
 func reportTemplateFromRow(r store.ReportTemplateRow) ReportTemplate {
 	return ReportTemplate{
-		ID: r.ID, Title: r.Title, Scope: r.Scope, Format: r.Format,
+		ID: r.ID, Title: r.Title, Scope: r.Scope,
 		Origin: r.Origin, Body: r.Body,
 	}
 }
 
-// RenderReport renders templateID for a target (matchID/steamID/round as
+// RenderReport renders templateID for a target (matchID/steamID as
 // applicable to scope) → document text (md or html).
-func (s *PlatformService) RenderReport(templateID string, matchID int64, steamID string, round int) (string, error) {
-	out, _, err := renderReportDoc(s.st, templateID, matchID, steamID, round)
+func (s *PlatformService) RenderReport(templateID string, matchID int64, steamID string) (string, error) {
+	out, err := renderReportDoc(s.st, templateID, matchID, steamID)
 	return out, err
 }
 
@@ -262,7 +261,7 @@ func (s *PlatformService) RenderReport(templateID string, matchID int64, steamID
 // is validated here exactly like SaveReportTemplate (the frontend never
 // decides what the renderer accepts) and NOTHING is stored: the body
 // reaches the template engine and nowhere else.
-func (s *PlatformService) RenderReportDraft(scope, body string, matchID int64, steamID string, round int) (string, error) {
+func (s *PlatformService) RenderReportDraft(scope, body string, matchID int64, steamID string) (string, error) {
 	scope = strings.TrimSpace(scope)
 	if err := validateReportScope(scope); err != nil {
 		return "", err
@@ -270,12 +269,12 @@ func (s *PlatformService) RenderReportDraft(scope, body string, matchID int64, s
 	if err := validateReportBody(body); err != nil {
 		return "", err
 	}
-	return renderTemplateDoc(s.st, report.Template{ID: "draft", Title: "draft", Scope: scope, Body: body}, matchID, steamID, round)
+	return renderTemplateDoc(s.st, report.Template{ID: "draft", Title: "draft", Scope: scope, Body: body}, matchID, steamID)
 }
 
-// validateReportScope / validateReportFormat / validateReportBody are the
-// closed vocabularies a report template is stored and rendered under —
-// the SAME three the plugin manifest validates its reportTpls against
+// validateReportScope / validateReportBody are the closed vocabularies a
+// report template is stored and rendered under —
+// the SAME ones the plugin manifest validates its reportTpls against
 // (internal/plugin/manifest.go), so a stored row can never hold a value
 // the renderer's switch or a later bundle would reject. SaveReportTemplate
 // runs all three, RenderReportDraft the scope and body it actually reads.
@@ -283,18 +282,10 @@ func (s *PlatformService) RenderReportDraft(scope, body string, matchID int64, s
 // prefix, no implementation nouns).
 func validateReportScope(scope string) error {
 	switch scope {
-	case "match", "player", "round", "profile":
+	case "match", "profile":
 		return nil
 	}
-	return fmt.Errorf("a report template's scope must be match, player, round or profile")
-}
-
-func validateReportFormat(format string) error {
-	switch format {
-	case "md", "html":
-		return nil
-	}
-	return fmt.Errorf("a report template's format must be md or html")
+	return fmt.Errorf("a report template's scope must be match or profile")
 }
 
 func validateReportBody(body string) error {
@@ -317,15 +308,11 @@ func validateReportBody(body string) error {
 // attribution from the column, never from the request.
 func (s *PlatformService) SaveReportTemplate(t ReportTemplate) (ReportTemplate, error) {
 	scope := strings.TrimSpace(t.Scope)
-	format := strings.TrimSpace(t.Format)
 	title := strings.TrimSpace(t.Title)
 	if title == "" {
 		return ReportTemplate{}, fmt.Errorf("a report template needs a title")
 	}
 	if err := validateReportScope(scope); err != nil {
-		return ReportTemplate{}, err
-	}
-	if err := validateReportFormat(format); err != nil {
 		return ReportTemplate{}, err
 	}
 	if err := validateReportBody(t.Body); err != nil {
@@ -340,7 +327,7 @@ func (s *PlatformService) SaveReportTemplate(t ReportTemplate) (ReportTemplate, 
 		}
 		row, err := s.st.CreateReportTemplate(store.ReportTemplateRow{
 			ID: mintReportTemplateID(title, taken), Title: title,
-			Scope: scope, Format: format, Body: body, Origin: "user",
+			Scope: scope, Body: body, Origin: "user",
 		})
 		if err != nil {
 			return ReportTemplate{}, err
@@ -357,7 +344,7 @@ func (s *PlatformService) SaveReportTemplate(t ReportTemplate) (ReportTemplate, 
 		return ReportTemplate{}, fmt.Errorf("a report template's id must be 2-40 characters of lowercase letters, digits and hyphens")
 	}
 	row, err := s.st.UpdateReportTemplate(store.ReportTemplateRow{
-		ID: id, Title: title, Scope: scope, Format: format, Body: body, Origin: "user",
+		ID: id, Title: title, Scope: scope, Body: body, Origin: "user",
 	})
 	if err != nil {
 		if errors.Is(err, store.ErrNotFound) {
@@ -480,27 +467,23 @@ func mintReportTemplateID(title string, taken func(string) bool) string {
 // renderReportDoc resolves templateID against builtins, stored user
 // templates and enabled plugin templates, then renders it for the
 // target. Shared by PlatformService.RenderReport and the
-// /api/export/<id>/report HTTP route. Returns (text, format, error).
-func renderReportDoc(st *store.Store, templateID string, matchID int64, steamID string, round int) (string, string, error) {
+// /api/export/<id>/report HTTP route.
+func renderReportDoc(st *store.Store, templateID string, matchID int64, steamID string) (string, error) {
 	tpls, err := reportTemplatesFor(st)
 	if err != nil {
-		return "", "", err
+		return "", err
 	}
 	tpl, err := report.Find(tpls, templateID)
 	if err != nil {
-		return "", "", err
+		return "", err
 	}
-	out, err := renderTemplateDoc(st, tpl, matchID, steamID, round)
-	if err != nil {
-		return "", "", err
-	}
-	return out, tpl.Format, nil
+	return renderTemplateDoc(st, tpl, matchID, steamID)
 }
 
 // builtinReportsWithEdits returns the embedded builtin templates with each
 // one's edited body applied (owner ruling 44: an override stores the body
 // under report:<id> in builtin_overrides). The second value is the set of
-// edited ids, so a list can mark them. Title, scope and format stay shipped.
+// edited ids, so a list can mark them. Title and scope stay shipped.
 func builtinReportsWithEdits(st *store.Store) ([]report.Template, map[string]string, error) {
 	rows, err := st.ListBuiltinOverrides()
 	if err != nil {
@@ -532,7 +515,7 @@ func builtinReportByID(id string) (report.Template, error) {
 }
 
 // SaveBuiltinReport stores an edit of one builtin report's body as its
-// override (owner ruling 44). Title, scope and format are the shipped ones:
+// override (owner ruling 44). Title and scope are the shipped ones:
 // only the text and layout change. The body is validated as a user template's
 // is (a non-empty body); the override then applies wherever the template is
 // listed or rendered.
@@ -567,7 +550,7 @@ func (s *PlatformService) RestoreBuiltinReport(id string) (ReportTemplate, error
 // now to the service DTO.
 func builtinReportDTO(t report.Template, body string, edited bool) ReportTemplate {
 	return ReportTemplate{
-		ID: t.ID, Title: t.Title, Scope: t.Scope, Format: t.Format,
+		ID: t.ID, Title: t.Title, Scope: t.Scope,
 		Origin: t.Origin, Body: body, Edited: edited,
 	}
 }
@@ -589,7 +572,7 @@ func reportTemplatesFor(st *store.Store) ([]report.Template, error) {
 	}
 	for _, r := range rows {
 		tpls = append(tpls, report.Template{
-			ID: r.ID, Title: r.Title, Scope: r.Scope, Format: r.Format,
+			ID: r.ID, Title: r.Title, Scope: r.Scope,
 			Origin: r.Origin, Body: r.Body,
 		})
 	}
@@ -604,7 +587,7 @@ func reportTemplatesFor(st *store.Store) ([]report.Template, error) {
 		}
 		for _, r := range ps.Manifest.ReportTpls {
 			tpls = append(tpls, report.Template{
-				ID: r.ID, Title: r.Title, Scope: r.Scope, Format: r.Format,
+				ID: r.ID, Title: r.Title, Scope: r.Scope,
 				Origin: "plugin", Body: r.Body,
 			})
 		}
@@ -617,22 +600,10 @@ func reportTemplatesFor(st *store.Store) ([]report.Template, error) {
 // id-addressed render (renderReportDoc) and the Builder's draft preview
 // (RenderReportDraft) both land here, so a preview and a stored render
 // can never disagree about how a scope resolves.
-func renderTemplateDoc(st *store.Store, tpl report.Template, matchID int64, steamID string, round int) (string, error) {
+func renderTemplateDoc(st *store.Store, tpl report.Template, matchID int64, steamID string) (string, error) {
 	switch tpl.Scope {
 	case "match":
 		data, err := report.BuildMatchData(st, matchID)
-		if err != nil {
-			return "", err
-		}
-		return report.Render(tpl.ID, tpl.Body, data)
-	case "player":
-		data, err := report.BuildPlayerData(st, matchID, steamID)
-		if err != nil {
-			return "", err
-		}
-		return report.Render(tpl.ID, tpl.Body, data)
-	case "round":
-		data, err := report.BuildRoundData(st, matchID, round)
 		if err != nil {
 			return "", err
 		}
@@ -732,7 +703,7 @@ func (s *PlatformService) BuildPluginBundle(name, version string, metricIDs []in
 			}
 			found = true
 			man.ReportTpls = append(man.ReportTpls, plugin.ReportTemplate{
-				ID: r.ID, Title: r.Title, Scope: r.Scope, Format: r.Format, Body: r.Body,
+				ID: r.ID, Title: r.Title, Scope: r.Scope, Body: r.Body,
 			})
 		}
 		if !found {

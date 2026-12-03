@@ -22,7 +22,7 @@ func matchScope(col, set string) string {
 // keeps one row per kill. set "" is the per-match form (:match_id); a set name
 // is the set form the profile metrics read (see matchScope).
 func killsCountedCTEOver(set string) string {
-	return `k AS (SELECT e.match_id, e.round, e.attacker, e.victim, e.assister, e.weapon, e.headshot, e.assisted_flash, {{FAKE_KILL}}, sa.side AS a_side, sv.side AS v_side, ss.side AS s_side FROM events e LEFT JOIN (SELECT DISTINCT match_id, attacker, tick FROM events WHERE ` + matchScope("match_id", set) + ` AND kind = 'player_disconnect') dc ON dc.match_id = e.match_id AND dc.attacker = e.victim AND dc.tick = e.tick {{SIDE_JOIN:sa:e:attacker}} {{SIDE_JOIN:sv:e:victim}} {{SIDE_JOIN:ss:e:assister}} WHERE ` + matchScope("e.match_id", set) + ` AND e.kind = 'kill' AND e.post_match = 0)`
+	return `k AS (SELECT e.match_id, e.round, e.attacker, e.victim, e.assister, e.weapon, e.headshot, e.assisted_flash, {{FAKE_KILL}}, sa.side AS a_side, sv.side AS v_side, ss.side AS s_side FROM events e LEFT JOIN (SELECT DISTINCT match_id, attacker, tick FROM events WHERE ` + matchScope("match_id", set) + ` AND kind = 'player_disconnect') dc ON dc.match_id = e.match_id AND dc.attacker = e.victim AND dc.tick = e.tick {{SIDE_JOIN:sa:e:attacker}} {{SIDE_JOIN:sv:e:victim}} {{SIDE_JOIN:ss:e:assister}} WHERE ` + matchScope("e.match_id", set) + ` AND {{LIVE_EVENT:e:kill}})`
 }
 
 // killsCountedCTE is the per-match counted-kill fold (:match_id).

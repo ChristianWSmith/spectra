@@ -737,13 +737,13 @@
       saveError = 'Doc is required for user metrics — document the formula.';
       return;
     }
-    // The short-name cap (N3): six characters, counted as characters
+    // The short-name cap (N3): thirty characters, counted as characters
     // (never UTF-16 units) — the same bound SaveMetric enforces
     // server-side, surfaced here before the round trip. The input's
     // maxlength keeps new typing inside the cap; this guard is what
     // reports an EXISTING over-limit value on save (plain reject — no
     // validate-only-on-change, no truncation).
-    if ([...form.shortName.trim()].length > 6) {
+    if ([...form.shortName.trim()].length > 30) {
       saveError = S.builder.shortNameTooLong;
       return;
     }
@@ -924,17 +924,13 @@
 />
 
 {#snippet rowMain(m)}
-  <!-- Line 1 = the display title, the raw metric name, then the doc
-       info icon; line 2 holds ONLY chips (w19 row restructure). The
-       mono name's double-print guard follows the Order dialog's
-       short !== label pattern: when the title IS the name (empty title
-       falls back to it), the name already renders as the title, so the
-       mono slot stays out. -->
-  <span class="bld-row-title">
-    {m.title || m.name}
-    {#if m.title && m.title !== m.name}
-      <span class="mono">{m.name}</span>
-    {/if}
+  <!-- Line 1 = the display title, then the doc info icon; line 2 holds
+       ONLY chips. The raw metric name is not shown: an empty title falls
+       back to the name (the one case it renders). A long title truncates
+       with an ellipsis (.bld-row-title-text in style-m3a.css) and the
+       full text stays in the tooltip on the title element. -->
+  <span class="bld-row-title" title={m.title || m.name}>
+    <span class="bld-row-title-text">{m.title || m.name}</span>
     {#if m.doc}
       <span class="m5-ib" title={m.doc}><span class="codicon codicon-info"></span></span>
     {/if}
@@ -974,7 +970,7 @@
 {/snippet}
 
 {#snippet metricRow(m)}
-  <div class="bld-row" class:active={form.id === m.id}>
+  <div class="bld-row" class:active={form.id === m.id} data-metric-name={m.name}>
     <!-- Every stored row loads into the editor: a user row edits, a
          plugin row forks, a BUILT-IN loads read-only (Save disabled —
          owner wave, so the user can read how it is written). The switch
@@ -1332,7 +1328,7 @@
             <input
               id="bld-short"
               class="input"
-              maxlength="6"
+              maxlength="30"
               bind:value={form.shortName}
               placeholder={S.builder.shortNamePlaceholder}
               readonly={builtinLoaded}

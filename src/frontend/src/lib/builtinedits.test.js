@@ -146,8 +146,8 @@ test('(a) the builtin shipped source is the text the build embedded', () => {
 
 // The generator writes the module the app imports: the file on disk is the
 // generator's output, and the registry maps every panel to a real .svelte file.
-test('the generated module is the generator output', () => {
-  assert.equal(readFileSync(OUT_FILE, 'utf8'), generate(), 'run npm run build (regenerates sources.js)');
+test('the generated module is the generator output', async () => {
+  assert.equal(readFileSync(OUT_FILE, 'utf8'), await generate(), 'run npm run build (regenerates sources.js)');
   const reg = panelRegistry(readFileSync(new URL('./builtins/panels.js', import.meta.url), 'utf8'));
   assert.equal(reg.length, 39);
   for (const { id, file } of reg) assert.ok(file.endsWith('.svelte') && id.length > 0, id);

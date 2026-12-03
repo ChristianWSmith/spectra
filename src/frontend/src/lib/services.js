@@ -15,6 +15,7 @@ import {
   AnalyticsService,
   ProfileService,
   VoiceService,
+  ReplayService,
   MapPackService,
   IconService,
   SoundService,
@@ -524,6 +525,14 @@ export function getSoundEventPresence(matchId) {
 // --- ReplayService ------------------------------------------------------------
 // Bulk position bytes do NOT ride the bindings (base64-inflated); the Replay
 // view fetches them from HTTP /api/sidecar/<matchId>/positions directly.
+
+// getEnemyVisibility is the per-player enemy-visibility ranges of a match (all
+// rounds for round <= 0): the merged tick ranges during which each player is
+// inside an encounter window with any enemy. Read the flag with
+// lib/replay/encounterwindows.js (rangesForPlayer + isVisibleToEnemyAt).
+export function getEnemyVisibility(matchId, round = 0) {
+  return cachedRead('EnemyVisibility', [matchId, round], () => ReplayService.EnemyVisibility(matchId, round));
+}
 
 // getReplayMeta is the replay's meta, composed from two reads. The match row and
 // the roster are database reads (the drainer's record routes); the sidecar's
@@ -1415,12 +1424,11 @@ export function removePlugin(id) {
 export function listReportTemplates() {
   return metricValues.readRecordIn('library', 'ListReportTemplates', {}, () => PlatformService.ListReportTemplates());
 }
-export function renderReport(templateId, matchId, steamId, round) {
+export function renderReport(templateId, matchId, steamId) {
   const m = matchId || 0;
   const s = steamId || '';
-  const r = round || 0;
-  return metricValues.readRecordIn(m ? 'match:' + m : 'library', 'RenderReport', { templateId, matchId: m, steamId: s, round: r }, () =>
-    PlatformService.RenderReport(templateId, m, s, r),
+  return metricValues.readRecordIn(m ? 'match:' + m : 'library', 'RenderReport', { templateId, matchId: m, steamId: s }, () =>
+    PlatformService.RenderReport(templateId, m, s),
   );
 }
 
@@ -1443,13 +1451,12 @@ export function restoreBuiltinReport(id) { return PlatformService.RestoreBuiltin
 // renderReportDraft renders a DRAFT body (unsaved edits) through the
 // SAME Go render path renderReport takes — the builder's Preview. It
 // stores nothing; scope/body are re-validated server-side.
-export function renderReportDraft(scope, body, matchId, steamId, round) {
+export function renderReportDraft(scope, body, matchId, steamId) {
   const m = matchId || 0;
   const s = steamId || '';
-  const r = round || 0;
   const b = body || '';
-  return metricValues.readRecordIn(m ? 'match:' + m : 'library', 'RenderReportDraft', { scope, body: b, matchId: m, steamId: s, round: r }, () =>
-    PlatformService.RenderReportDraft(scope, b, m, s, r),
+  return metricValues.readRecordIn(m ? 'match:' + m : 'library', 'RenderReportDraft', { scope, body: b, matchId: m, steamId: s }, () =>
+    PlatformService.RenderReportDraft(scope, b, m, s),
   );
 }
 

@@ -121,10 +121,10 @@ func seedMatch(t *testing.T, st *store.Store) int64 {
 
 func TestBuiltinsAndFind(t *testing.T) {
 	b := Builtins()
-	if len(b) != 5 {
-		t.Fatalf("Builtins() = %d templates, want 5", len(b))
+	if len(b) != 2 {
+		t.Fatalf("Builtins() = %d templates, want 2", len(b))
 	}
-	want := map[string]bool{"match.md": true, "match.html": true, "player.md": true, "round.md": true, "profile.md": true}
+	want := map[string]bool{"match.md": true, "profile.md": true}
 	for _, tpl := range b {
 		if !want[tpl.ID] {
 			t.Fatalf("unexpected builtin %q", tpl.ID)
@@ -137,8 +137,8 @@ func TestBuiltinsAndFind(t *testing.T) {
 	if _, err := Find(b, "nope.md"); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("Find(missing) err = %v, want ErrNotFound", err)
 	}
-	if tpl, err := Find(b, "round.md"); err != nil || tpl.Scope != "round" {
-		t.Fatalf("Find(round.md) = %+v, %v", tpl, err)
+	if _, err := Find(b, "player.md"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("Find(player.md) err = %v, want ErrNotFound (the player scope is retired)", err)
 	}
 }
 
@@ -184,18 +184,30 @@ func TestRenderMatchSnapshot(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Render: %v", err)
 	}
+	// The dump is a Markdown copy of the Match view: the H1 first, then the
+	// tabs as level-2 headings in the view's tab order.
+	if !strings.HasPrefix(out, "# Match report — De_Mirage") {
+		t.Errorf("match.md does not open with the H1 heading\n---\n%s", out)
+	}
+	at := 0
+	for _, h := range []string{"## Overview", "## Scoreboard", "## Rounds", "## Economy", "## Combat", "## Utility", "## Aim"} {
+		i := strings.Index(out[at:], "\n"+h+"\n")
+		if i < 0 {
+			t.Errorf("match.md missing heading %q after offset %d\n---\n%s", h, at, out)
+			break
+		}
+		at += i + len(h)
+	}
 	for _, want := range []string{
-		"# Match report — De_Mirage",
 		"Alpha 3 – 2 Bravo", // team names, never the sides (sides switch)
 		"player0", "player9",
-		"## Scoreboard", "## Rounds", "## Economy", "## Clutches", "## Utility",
-		"| 1 | ct | ctWin |", // rounds table row
-		"| Class | CT buy | T buy |",
+		"| 1 | Alpha | ctWin |", // rounds table row: winner is the team name, reason the stored reason
+		"| Round | Winner | CT buy | T buy |",
 		// Unanalyzed fixture = the pre-change-DB statement: no stored
-		// round label and no stored side classes render EMPTY — the
-		// retired read-time fill would have shown "full/full" here
+		// round label and no stored side classes render as the dash —
+		// the retired read-time fill would have shown "full" here
 		// (behavior change, 2026-11-12: report rows are stored reads).
-		"|  |  |  |",
+		"| 1 | Alpha | — | — | 24000 | 21000 |",
 		"vtest-1",
 	} {
 		if !strings.Contains(out, want) {
@@ -213,6 +225,18 @@ func TestRenderMatchSnapshot(t *testing.T) {
 	if err := analytics.Compute(st, id, analytics.ConfigFrom(cfg, 0)); err != nil {
 		t.Fatalf("Compute: %v", err)
 	}
+	// The Scoreboard's kill count is a stored metric row, written by the
+	// metric sweep rather than the analyze pass, so seed it as the metric
+	// tests do. 10 is the fixture's kill events for A00 (seedMatch).
+	killsDef, err := st.GetMetricByName("match_kills")
+	if err != nil {
+		t.Fatalf("GetMetricByName(match_kills): %v", err)
+	}
+	killsV := 10.0
+	if err := st.ReplaceRawMetricValues(killsDef.ID, killsDef.Version, cfg.RuleVersion,
+		store.RawScope{MatchID: id}, []store.RawMetricRow{{SubjectKey: "A00", Value: &killsV}}); err != nil {
+		t.Fatalf("ReplaceRawMetricValues(match_kills): %v", err)
+	}
 	analyzedData, err := BuildMatchData(st, id)
 	if err != nil {
 		t.Fatalf("BuildMatchData (post-analyze): %v", err)
@@ -222,15 +246,18 @@ func TestRenderMatchSnapshot(t *testing.T) {
 		t.Fatalf("Render (post-analyze): %v", err)
 	}
 	for _, want := range []string{
-		"| pistol | pistol | pistol |", // round 1: stored label + stored side classes
-		"| full | full | full |",       // rounds 2-5
+		"| 1 | Alpha | pistol | pistol |", // round 1: stored label + stored side classes
+		"| 2 | Bravo | full | full |",     // round 2: a full buy on both sides
 	} {
 		if !strings.Contains(analyzed, want) {
 			t.Errorf("analyzed match.md missing %q\n---\n%s", want, analyzed)
 		}
 	}
-	if strings.Contains(analyzed, "|  |  |  |") {
-		t.Error("analyzed match.md still renders empty buy-class cells (stored rows not read)")
+	if strings.Contains(analyzed, "| 1 | Alpha | — | — |") {
+		t.Error("analyzed match.md still renders dash buy-class cells (stored rows not read)")
+	}
+	if got := scoreboardRow(analyzed, "player0"); !strings.HasPrefix(got, "| player0 | 10 | ") {
+		t.Errorf("analyzed match.md scoreboard row for player0 = %q; want kills 10", got)
 	}
 	// Stability: re-rendering the same data is byte-identical.
 	again, err := Render(tpl.ID, tpl.Body, data)
@@ -241,18 +268,6 @@ func TestRenderMatchSnapshot(t *testing.T) {
 		t.Error("match.md re-render differs from first render")
 	}
 
-	// HTML sibling renders too.
-	html, err := Find(Builtins(), "match.html")
-	if err != nil {
-		t.Fatalf("Find html: %v", err)
-	}
-	hout, err := Render(html.ID, html.Body, data)
-	if err != nil {
-		t.Fatalf("Render html: %v", err)
-	}
-	if !strings.Contains(hout, "<!DOCTYPE html>") || !strings.Contains(hout, "De_Mirage") {
-		t.Errorf("match.html incomplete:\n%s", hout)
-	}
 }
 
 // TestUtilityTickColumnIsEffective pins the match template's Utility
@@ -300,70 +315,6 @@ func TestUtilityTickColumnIsEffective(t *testing.T) {
 	}
 }
 
-func TestRenderPlayerAndRound(t *testing.T) {
-	st, err := store.Open(":memory:")
-	if err != nil {
-		t.Fatalf("store.Open: %v", err)
-	}
-	defer func() { _ = st.Close() }()
-	id := seedMatch(t, st)
-
-	pdata, err := BuildPlayerData(st, id, "A00")
-	if err != nil {
-		t.Fatalf("BuildPlayerData: %v", err)
-	}
-	ptpl, _ := Find(Builtins(), "player.md")
-	pout, err := Render(ptpl.ID, ptpl.Body, pdata)
-	if err != nil {
-		t.Fatalf("Render player: %v", err)
-	}
-	for _, want := range []string{"# Player report — player0", "A00", "## Per-round", "K/D/A"} {
-		if !strings.Contains(pout, want) {
-			t.Errorf("player.md missing %q", want)
-		}
-	}
-	if _, err := BuildPlayerData(st, id, "missing"); err == nil {
-		t.Error("BuildPlayerData(missing player) succeeded")
-	}
-
-	rdata, err := BuildRoundData(st, id, 2)
-	if err != nil {
-		t.Fatalf("BuildRoundData: %v", err)
-	}
-	rtpl, _ := Find(Builtins(), "round.md")
-	rout, err := Render(rtpl.ID, rtpl.Body, rdata)
-	if err != nil {
-		t.Fatalf("Render round: %v", err)
-	}
-	for _, want := range []string{"# Round 2", "## Economy", "## Events", "## Chat"} {
-		if !strings.Contains(rout, want) {
-			t.Errorf("round.md missing %q", want)
-		}
-	}
-	// The chat table carries the Channel column with its exact spellings:
-	// [ALL] for all chat, TEAM for team chat (the round report renders no
-	// side tag — it has no side inputs, so it never guesses one), and an
-	// empty cell for system rows.
-	for _, want := range []string{
-		"| Tick | Name | Channel | Text |",
-		"| 810 | player0 | [ALL] | gl hf |",
-		"| 820 | player5 | TEAM | b long |",
-		"| 830 |  |  | Match is live |",
-	} {
-		if !strings.Contains(rout, want) {
-			t.Errorf("round.md chat table missing %q", want)
-		}
-	}
-}
-
-// TestReportMetricReadBack pins the design §3.6 Go read-back end to end:
-// the builtin match/player templates render ADR / HS% / KD / KDA from the
-// STORED fresh metric rows (one canonical read — never a recomputation),
-// formatted through the format convention the trend/history series read
-// established (percent stores a 0..1 fraction and renders ×100 — the
-// same numbers today's printf "%.0f"/"%.1f"/"%.2f" spelled over
-// GetScoreboard's Go columns), and an ABSENT or BEHIND row renders the
-// honest dash — never a recomputed number, never a fabricated 0 (Q8).
 func TestReportMetricReadBack(t *testing.T) {
 	st, err := store.Open(":memory:")
 	if err != nil {
@@ -417,49 +368,30 @@ func TestReportMetricReadBack(t *testing.T) {
 
 	// 2) Fresh rows → the formatted numbers: adr float1 (42.5), hs_pct
 	// percent (0.2 ×100 → 20), kd float2 (2.5 → 2.50), kda float2
-	// (1.5 → 1.50 — w13d's conversion: player.md reads the stored
+	// (1.5 → 1.50 — w13d's conversion: the match document reads the stored
 	// `match_kda` row where it used to printf Go's computed ratio). A
 	// subject with no row keeps the dash beside them.
 	insert(adrDef, adrDef.Version, "A00", 42.5)
 	insert(hsDef, hsDef.Version, "A00", 0.2)
 	insert(kdDef, kdDef.Version, "A00", 2.5)
 	insert(kdaDef, kdaDef.Version, "A00", 1.5)
+	// In the dump's Scoreboard row the columns are ADR, KAST %, HS %, K/D,
+	// KDA: KAST is unseeded (dash), so the seeded run reads 42.5 | — | 20% | 2.50 | 1.50.
 	out := render(t)
-	if !strings.Contains(out, "| 42.5 | 20% | 2.50 |") {
-		t.Errorf("match.md fresh metric cells missing \"| 42.5 | 20%% | 2.50 |\":\n%s", out)
+	const freshCells = "| 42.5 | — | 20% | 2.50 | 1.50 |"
+	if row := scoreboardRow(out, "player0"); !strings.Contains(row, freshCells) {
+		t.Errorf("match.md scoreboard row for player0 missing %q (row %q):\n%s", freshCells, row, out)
 	}
 	if !strings.Contains(out, "| — | — | — |") {
 		t.Errorf("match.md subject without rows must keep the dash cells:\n%s", out)
-	}
-
-	// The player scope reads the SAME cells (one read, both documents).
-	pdata, err := BuildPlayerData(st, id, "A00")
-	if err != nil {
-		t.Fatalf("BuildPlayerData: %v", err)
-	}
-	ptpl, err := Find(Builtins(), "player.md")
-	if err != nil {
-		t.Fatalf("Find player.md: %v", err)
-	}
-	pout, err := Render(ptpl.ID, ptpl.Body, pdata)
-	if err != nil {
-		t.Fatalf("Render player.md: %v", err)
-	}
-	for _, want := range []string{"KD 2.50, KDA 1.50", "ADR 42.5 · HS% 20"} {
-		if !strings.Contains(pout, want) {
-			t.Errorf("player.md missing %q\n---\n%s", want, pout)
-		}
-	}
-	if strings.Contains(pout, "KD —, KDA") {
-		t.Errorf("player.md rendered the dash despite fresh rows:\n%s", pout)
 	}
 
 	// 3) A BEHIND row (stale metric_version — the read serves fresh rows
 	// only) drops back to the dash: never the old number (§3.7.4).
 	insert(kdDef, kdDef.Version-1, "A00", 99)
 	out = render(t)
-	if !strings.Contains(out, "| 42.5 | 20% | — |") {
-		t.Errorf("match.md behind kd did not render the dash:\n%s", out)
+	if row := scoreboardRow(out, "player0"); !strings.Contains(row, "| 42.5 | — | 20% | — | 1.50 |") {
+		t.Errorf("match.md behind kd did not render the K/D dash (row %q):\n%s", row, out)
 	}
 	if strings.Contains(out, "99.00") {
 		t.Errorf("match.md leaked a behind value:\n%s", out)
@@ -529,62 +461,19 @@ func TestReportCompoundCellsComposePerHalf(t *testing.T) {
 		}
 		return out
 	}
-	htmlDoc := func(t *testing.T) string {
-		t.Helper()
-		data, err := BuildMatchData(st, id)
-		if err != nil {
-			t.Fatalf("BuildMatchData: %v", err)
-		}
-		tpl, err := Find(Builtins(), "match.html")
-		if err != nil {
-			t.Fatalf("Find: %v", err)
-		}
-		out, err := Render(tpl.ID, tpl.Body, data)
-		if err != nil {
-			t.Fatalf("Render match.html: %v", err)
-		}
-		return out
-	}
-	playerDoc := func(t *testing.T) string {
-		t.Helper()
-		data, err := BuildPlayerData(st, id, "A00")
-		if err != nil {
-			t.Fatalf("BuildPlayerData: %v", err)
-		}
-		tpl, err := Find(Builtins(), "player.md")
-		if err != nil {
-			t.Fatalf("Find player.md: %v", err)
-		}
-		out, err := Render(tpl.ID, tpl.Body, data)
-		if err != nil {
-			t.Fatalf("Render player.md: %v", err)
-		}
-		return out
-	}
-
 	// 1) No stored rows at all (the unanalyzed fixture): EVERY cell is
 	// the honest dash — the count cells included (owner ruling
 	// 2026-11-17): player0's stored K 10 / D 0 / 5 rounds / 1 MVP no
 	// longer reach the document without their seed rows (the no-raw-
 	// fallback pin: the stored field is right there and never prints).
-	const noRows = "| player0 | ct | — | — | — | — | — | — | — | —/— | — | — |"
-	if out := matchDoc(t); !strings.Contains(out, noRows) {
-		t.Errorf("match.md without rows lost the per-half dashes:\n%s", out)
+	// dashRow is a whole Scoreboard row with every one of its 21 metric
+	// cells the dash (the row is "| name |" then 21 cells).
+	dashRow := func(name string) string {
+		return "| " + name + " | " + strings.Repeat("— | ", 20) + "— |"
 	}
-	pout := playerDoc(t)
-	for _, want := range []string{
-		"K/D/A: **—/—/—**",
-		// w13d: the KDA half reads the stored `match_kda` row too — with no
-		// rows it is the honest dash beside KD's.
-		"(KD —, KDA —)",
-		"Openings —/— · Open K/D —/— · Trades — · Best streak —",
-		"Enemies flashed —",
-		"Rounds played: —",
-		"Utility damage —",
-	} {
-		if !strings.Contains(pout, want) {
-			t.Errorf("player.md without rows missing %q\n---\n%s", want, pout)
-		}
+	noRows := dashRow("player0")
+	if out := matchDoc(t); scoreboardRow(out, "player0") != noRows {
+		t.Errorf("match.md without rows lost the per-half dashes (row %q):\n%s", scoreboardRow(out, "player0"), out)
 	}
 
 	// 2) Fresh rows → every cell renders its formatted number (the int
@@ -604,39 +493,16 @@ func TestReportCompoundCellsComposePerHalf(t *testing.T) {
 		insert(in.d, in.d.Version, "A00", in.v)
 	}
 	out := matchDoc(t)
-	const freshRow = "| player0 | ct | 10 | 0 | 7 | 42.5 | 20% | 2.50 | 5 | 3/4 | 9 | 1 |"
-	if !strings.Contains(out, freshRow) {
-		t.Errorf("match.md fresh converting cells missing %q:\n%s", freshRow, out)
+	// Scoreboard columns: Kills, Deaths, Assists, Damage, Utility damage,
+	// ADR, KAST %, HS %, K/D, KDA, +/-, 2K, 3K, 4K, 5K, Entry rate, Entry
+	// kills, Entry deaths, Entry +/-, Trade kills, Best streak. Unseeded
+	// metrics (Damage, KAST, KDA, Entry rate, Entry +/-) stay the dash.
+	const freshRow = "| player0 | 10 | 0 | 7 | — | 30 | 42.5 | — | 20% | 2.50 | — | — | — | — | — | — | — | 3 | 4 | — | 9 | 6 |"
+	if got := scoreboardRow(out, "player0"); got != freshRow {
+		t.Errorf("match.md fresh converting row = %q, want %q:\n%s", got, freshRow, out)
 	}
-	const otherRow = "| player1 | ct | — | — | — | — | — | — | — | —/— | — | — |"
-	if !strings.Contains(out, otherRow) {
-		t.Errorf("match.md subject without rows lost its dashes:\n%s", out)
-	}
-	pout = playerDoc(t)
-	for _, want := range []string{
-		"K/D/A: **10/0/7**",
-		"Openings 3/4 · Open K/D 3/4 · Trades 9 · Best streak 6",
-		"Enemies flashed 8",
-		// The count line members are seeded cells now (owner ruling
-		// 2026-11-17) — same numbers, one canonical read.
-		"Utility damage 30",
-		"Rounds played: 5",
-	} {
-		if !strings.Contains(pout, want) {
-			t.Errorf("player.md missing %q\n---\n%s", want, pout)
-		}
-	}
-	// The HTML export renders the SAME cells (design §3.2: the md/html
-	// exports follow the template dispositions — one presentation path
-	// per value).
-	hout := htmlDoc(t)
-	for _, want := range []string{
-		"<td>player0</td><td>ct</td><td>10</td><td>0</td><td>7</td><td>42.5</td><td>20%</td><td>2.50</td>",
-		"<td>3/4</td>",
-	} {
-		if !strings.Contains(hout, want) {
-			t.Errorf("match.html missing %q:\n%s", want, hout)
-		}
+	if got := scoreboardRow(out, "player1"); got != dashRow("player1") {
+		t.Errorf("match.md subject without rows row = %q, lost its dashes:\n%s", got, out)
 	}
 
 	// 3) Per-half independence inside the PAIR: entry_kills stays fresh
@@ -644,19 +510,12 @@ func TestReportCompoundCellsComposePerHalf(t *testing.T) {
 	// source (3/—), never the stored column, never a fabricated 0.
 	insert(edDef, edDef.Version-1, "A00", 888)
 	out = matchDoc(t)
-	const pairBehind = "| player0 | ct | 10 | 0 | 7 | 42.5 | 20% | 2.50 | 5 | 3/— | 9 | 1 |"
-	if !strings.Contains(out, pairBehind) {
-		t.Errorf("match.md behind entry_deaths did not dash ONLY its half:\n%s", out)
+	const pairBehind = "| player0 | 10 | 0 | 7 | — | 30 | 42.5 | — | 20% | 2.50 | — | — | — | — | — | — | — | 3 | — | — | 9 | 6 |"
+	if got := scoreboardRow(out, "player0"); got != pairBehind {
+		t.Errorf("match.md behind entry_deaths row = %q, want %q (did not dash ONLY its half):\n%s", got, pairBehind, out)
 	}
 	if strings.Contains(bodyOf(out), "888") {
 		t.Errorf("match.md leaked the behind entry_deaths value:\n%s", out)
-	}
-	pout = playerDoc(t)
-	if !strings.Contains(pout, "Openings 3/— · Open K/D 3/— · Trades 9 · Best streak 6") {
-		t.Errorf("player.md pairs not composed per half:\n%s", pout)
-	}
-	if strings.Contains(bodyOf(pout), "888") {
-		t.Errorf("player.md leaked the behind entry_deaths value:\n%s", pout)
 	}
 
 	// 4) The triple's A half behind → 10/0/— : the seeded K/D halves
@@ -664,18 +523,12 @@ func TestReportCompoundCellsComposePerHalf(t *testing.T) {
 	// number never reaches either document (Q8's 20/5/— semantics).
 	insert(assistsDef, assistsDef.Version-1, "A00", 999)
 	out = matchDoc(t)
-	if !strings.Contains(out, "| player0 | ct | 10 | 0 | — | 42.5 | 20% | 2.50 | 5 | 3/— | 9 | 1 |") {
-		t.Errorf("match.md behind assists did not dash ONLY the A half:\n%s", out)
+	const assistsBehind = "| player0 | 10 | 0 | — | — | 30 | 42.5 | — | 20% | 2.50 | — | — | — | — | — | — | — | 3 | — | — | 9 | 6 |"
+	if got := scoreboardRow(out, "player0"); got != assistsBehind {
+		t.Errorf("match.md behind assists row = %q, want %q (did not dash ONLY the A half):\n%s", got, assistsBehind, out)
 	}
 	if strings.Contains(bodyOf(out), "999") {
 		t.Errorf("match.md leaked the behind assists value:\n%s", out)
-	}
-	pout = playerDoc(t)
-	if !strings.Contains(pout, "K/D/A: **10/0/—**") {
-		t.Errorf("player.md behind assists did not dash the A half:\n%s", pout)
-	}
-	if strings.Contains(bodyOf(pout), "**10/0/999**") {
-		t.Errorf("player.md leaked the behind assists value:\n%s", pout)
 	}
 }
 
@@ -686,16 +539,30 @@ func TestReportCompoundCellsComposePerHalf(t *testing.T) {
 // must never false-positive against the clock (observed 2026-11-17:
 // intermittent full-suite failures whose fraction happened to contain
 // the leak digits, e.g. "...37.017846888 +0000 UTC" — the behind state
-// itself rendered correctly). Covers both footer markers: the markdown
-// templates' "Generated …" line and the HTML template's meta paragraph.
+// itself rendered correctly). The footer marker is the markdown
+// templates' "Generated …" line.
 func bodyOf(doc string) string {
 	if i := strings.Index(doc, "\nGenerated "); i >= 0 {
 		return doc[:i]
 	}
-	if i := strings.Index(doc, `<p class="meta">Generated `); i >= 0 {
-		return doc[:i]
-	}
 	return doc
+}
+
+// scoreboardRow is the Scoreboard table row of one player in a rendered Match
+// dump: the first "| name |" line after the "## Scoreboard" heading (the
+// Alpha block lists the player, so the first match is the scoreboard's).
+// Empty when the player has no row.
+func scoreboardRow(doc, name string) string {
+	i := strings.Index(doc, "\n## Scoreboard\n")
+	if i < 0 {
+		return ""
+	}
+	for _, line := range strings.Split(doc[i:], "\n") {
+		if strings.HasPrefix(line, "| "+name+" |") {
+			return line
+		}
+	}
+	return ""
 }
 
 // TestReportLeakCheckIgnoresGeneratedFooter pins the footer strip: a
@@ -709,13 +576,6 @@ func TestReportLeakCheckIgnoresGeneratedFooter(t *testing.T) {
 	}
 	if !strings.Contains(bodyOf("| player0 | 888 |"+footer), "888") {
 		t.Errorf("bodyOf dropped a REAL body leak:\n%q", bodyOf("| player0 | 888 |"+footer))
-	}
-	const htmlFooter = `<p class="meta">Generated 2026-11-18 03:36:34.367193888 +0000 UTC</p>`
-	if strings.Contains(bodyOf("<td>42</td>"+htmlFooter), "888") {
-		t.Errorf("bodyOf kept the html footer clock digits")
-	}
-	if !strings.Contains(bodyOf("<td>888</td>"+htmlFooter), "888") {
-		t.Errorf("bodyOf dropped a REAL html body leak")
 	}
 }
 
@@ -731,7 +591,7 @@ func TestRenderPluginTemplate(t *testing.T) {
 		t.Fatalf("BuildMatchData: %v", err)
 	}
 	pluginTpl := Template{
-		ID: "plug-match", Title: "Plug", Scope: "match", Format: "md",
+		ID: "plug-match", Title: "Plug", Scope: "match",
 		Origin: "plugin", Body: "plug report: {{.Match.Map}} {{.Match.ScoreCT}}-{{.Match.ScoreT}} ({{len .Scoreboard}} players)",
 	}
 	out, err := Render(pluginTpl.ID, pluginTpl.Body, data)

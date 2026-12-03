@@ -8,12 +8,20 @@
 // constants) to map each builtin id to its .svelte file, so the registry stays
 // the one place a builtin is declared. Nothing here is hand-maintained.
 //
+// The embedded text is user-readable, so it ships without our internal
+// comments: shipSource() strips every comment (JS, markup and CSS) with the
+// Svelte parser's comment positions, then formats the result with the house
+// style (src/lib/format/format.js). A svelte-ignore directive is kept: it is
+// read by the compiler, not a note.
+//
 // Run by the build (`npm run build`, `npm run dev`); the output is gitignored.
 // Usage: node scripts/gen-builtin-sources.mjs            (writes the module)
 // The test suite imports generate() to check the written file is current.
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { parse } from 'svelte/compiler';
+import { formatComponentSource } from '../src/lib/format/format.js';
 
 const FRONTEND = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const BUILTINS = join(FRONTEND, 'src', 'lib', 'builtins');
@@ -46,10 +54,60 @@ export function panelRegistry(src) {
   return out;
 }
 
+// A svelte-ignore comment is a compiler directive (it silences a warning for the
+// next node), so it stays: removing it would change what the compiler reports.
+const isDirective = (text) => /^\s*svelte-ignore\b/.test(text);
+
+// stripComments returns the Svelte source with every comment removed: the JS
+// comments the parser found in <script> and in {…} expressions (its root
+// `comments` list, which is positioned, so a // or /* inside a string, a regex or
+// template text is never one), the <!-- --> comments in the markup, and the CSS
+// comments of <style>. Each is cut out by its position, so nothing else moves.
+// A block comment that spans lines is replaced by a newline, and any other
+// block comment by a space, so tokens on either side never join (ASI safe).
+export function stripComments(text) {
+  const ast = parse(text, { modern: true });
+  const cuts = [];
+  const cut = (c, replacement) => {
+    if (!isDirective(c.value ?? c.data ?? '')) cuts.push({ start: c.start, end: c.end, replacement });
+  };
+  const blockCut = (c) => (c.value.includes('\n') ? '\n' : ' ');
+  for (const c of ast.comments ?? []) cut(c, c.type === 'Line' ? '' : blockCut(c));
+  for (const c of ast.css?.comments ?? []) cut(c, blockCut(c));
+  visit(ast.fragment, (n) => {
+    if (n.type === 'Comment') cut(n, '');
+  });
+  let out = '';
+  let pos = 0;
+  for (const c of cuts.sort((a, b) => a.start - b.start)) {
+    out += text.slice(pos, c.start) + c.replacement;
+    pos = c.end;
+  }
+  return out + text.slice(pos);
+}
+
+// visit calls fn on every node object under root (a modern-AST subtree).
+function visit(root, fn, seen = new Set()) {
+  if (!root || typeof root !== 'object' || seen.has(root)) return;
+  seen.add(root);
+  if (Array.isArray(root)) {
+    for (const c of root) visit(c, fn, seen);
+    return;
+  }
+  if (typeof root.type === 'string') fn(root);
+  for (const key of Object.keys(root)) visit(root[key], fn, seen);
+}
+
+// shipSource is the text a builtin panel ships with: comments stripped, then
+// formatted in the house style. Async (prettier).
+export async function shipSource(text) {
+  return formatComponentSource(stripComments(text));
+}
+
 // generate returns the module text for the given frontend root (defaults to
 // this checkout). Sources are JSON-encoded string literals, so no template
 // escaping is ever needed.
-export function generate(root = FRONTEND) {
+export async function generate(root = FRONTEND) {
   const dir = join(root, 'src', 'lib', 'builtins');
   const reg = panelRegistry(readFileSync(join(dir, 'panels.js'), 'utf8'));
   const lines = [];
@@ -57,7 +115,7 @@ export function generate(root = FRONTEND) {
   const idLines = [];
   for (const { id, file } of reg) {
     idLines.push(`  ${JSON.stringify(id)},`);
-    const text = readFileSync(resolve(dir, file), 'utf8');
+    const text = await shipSource(readFileSync(resolve(dir, file), 'utf8'));
     lines.push(`  ${JSON.stringify(id)}: ${JSON.stringify(text)},`);
     // The panel's directory, frontend-relative. Built-ins import only spectra/helpers, so
     // this is the compile-cache key that keeps a built-in's compile apart from a user component's.
@@ -85,6 +143,6 @@ export function generate(root = FRONTEND) {
 // Run as a script: write the module.
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   mkdirSync(dirname(OUT_FILE), { recursive: true });
-  writeFileSync(OUT_FILE, generate());
+  writeFileSync(OUT_FILE, await generate());
   console.log(`gen-builtin-sources: wrote ${OUT_FILE}`);
 }

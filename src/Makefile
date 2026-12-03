@@ -62,11 +62,13 @@ lint: | frontend/dist
 test-full: | frontend/dist
 	$(MAKE) vet lint test
 	go run ./cmd/deadscan -js frontend/src,frontend/test
+	cd frontend && node scripts/deadscan.mjs
 	cd frontend && npm test && npm run test:dom && npm run build
 
-# deadscan — report-only dead-code scan over Go (cmd/deadscan), the frontend
-# JS/Svelte and the CSS (frontend/scripts/deadscan.mjs). Never edits or fails:
-# every line is a candidate to verify by hand (see the script headers).
+# deadscan — dead-code scan over Go (cmd/deadscan), the frontend JS/Svelte and the
+# CSS (frontend/scripts/deadscan.mjs). Never edits. Exits 1 on any finding in either
+# scanner, and test-full runs both, so a finding fails the suite. Every finding is a
+# candidate to verify by hand (see the script headers).
 deadscan:
 	go run ./cmd/deadscan -js frontend/src,frontend/test
 	cd frontend && node scripts/deadscan.mjs

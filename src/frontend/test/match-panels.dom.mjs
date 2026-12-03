@@ -324,7 +324,27 @@ const DEF_NAMES = [
   'team_buy_class_win_rate', 'team_buy_class_rounds', 'team_buy_class_avg_equip',
 ];
 // Each metric carries its formula as its doc (the header tooltip reads it).
-const DEFS = DEF_NAMES.map((name, i) => ({ id: i + 1, name, doc: `Formula of ${name}`, format: AIM_FORMATS[name] ?? ZONE_FORMATS[name] ?? OPEN_TEAM_FORMATS[name] }));
+// The catalog's label fields mirror the schema seeds: a scoreboard or roster header reads its shortName, and a trade
+// header with none reads its title.
+const SEED_SHORT = {
+  match_kills: 'K', match_deaths: 'D', match_assists: 'A', match_adr: 'ADR', match_total_damage: 'DMG', match_utility_weapon_damage: 'Util',
+  match_kd: 'K/D', match_kda: 'KDA', match_entry_rate: 'Entry%', match_entry_kills: 'Open K', match_entry_deaths: 'Open D', match_entry_plus_minus: 'Open +/-',
+  match_trade_kills: 'Trade kills', match_best_streak: 'Streak', match_two_k: '2K', match_three_k: '3K', match_four_k: '4K', match_five_k: '5K',
+  match_kast: 'KAST %', match_hs_pct: 'HS %', match_plus_minus: '+/-', match_trade_opps: 'Opportunities',
+  match_trade_rate_deaths: 'Traded death %', match_trade_involvement_per_round: 'Trade involvement per round',
+  match_trade_rate: 'Trade success %', match_trade_attempt_rate: 'Trade attempt %', match_traded_deaths: 'Traded deaths',
+  match_aim_engagements: 'Engagements', match_aim_ttd_ms: 'TTD (ms)', match_aim_ttk_ms: 'TTK (ms)', match_aim_ttfs_ms: 'TTFS (ms)',
+  match_aim_crosshair_median_deg: 'Crosshair median', match_aim_accuracy: 'ACC. %', match_counter_strafe_rate: 'Counter-strafe %',
+  match_aim_spray_accuracy: 'Spray accuracy %', match_aim_spotted_accuracy: 'SP. ACC. %', match_aim_spotted_head_accuracy: 'Spotted head accuracy %',
+  match_aim_head_accuracy: 'Head accuracy %', match_aim_ttd_ms_by_weapon: 'TTD (ms)', match_aim_ttk_ms_by_weapon: 'TTK (ms)',
+  match_weapon_damage: 'Damage', match_weapon_dpr: 'Damage per round', match_weapon_kills: 'Kills', match_weapon_headshots: 'Headshots',
+  match_weapon_hs_pct: 'HS %', match_weapon_shots: 'Shots', match_weapon_hits: 'Hits', match_weapon_accuracy: 'Accuracy %',
+  match_weapon_head_accuracy: 'Head accuracy %', match_opening_attempt_pct: 'Attempt %', match_opening_success_rate: 'Success %',
+  match_opening_death_rate: 'Death %', match_opening_traded_death_rate: 'Traded death %', team_clutch_wins: 'Clutches won',
+  team_clutch_situations: 'Clutch situations',
+};
+const SEED_TITLE = { match_trade_rate: 'Trade success %', match_trade_attempt_rate: 'Trade attempt %', match_traded_deaths: 'Traded deaths' };
+const DEFS = DEF_NAMES.map((name, i) => ({ id: i + 1, name, title: SEED_TITLE[name] ?? name, shortName: SEED_SHORT[name] ?? '', doc: `Formula of ${name}`, format: AIM_FORMATS[name] ?? ZONE_FORMATS[name] ?? OPEN_TEAM_FORMATS[name] }));
 const idOf = (name) => DEFS.find((d) => d.name === name).id;
 
 const IDENTITY = {

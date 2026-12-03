@@ -207,12 +207,12 @@
       <h1>{S.profiles.h1Player}</h1>
     {/if}
     <div class="spacer"></div>
-    <label class="sr-only" for="prof-q">Search players</label>
+    <label class="sr-only" for="prof-q">{S.common.searchPlayersAria}</label>
     <SuggestInput
       onerror={(e) => (suggestError = errText(e))}
       id="prof-q"
       wrapClass="prof-picker"
-      ariaLabel="Search players"
+      ariaLabel={S.common.searchPlayersAria}
       items={players}
       kind="player"
       align="end"

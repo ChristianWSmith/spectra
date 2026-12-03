@@ -18,12 +18,12 @@
   // Ownership rules copied from the metric editor, not reinvented:
   //   * a BUILT-IN edits in place (owner ruling 44): only its text is
   //     editable, Save stores it as the built-in's override, and Restore to
-  //     default deletes the override. Its title, scope and format stay as
+  //     default deletes the override. Its title and scope stay as
   //     shipped. A PLUGIN row forks on save (payload id "" — Builder's
   //     `id: 0` payload), a USER row edits in place and is the only one
   //     with a delete;
   //   * validation is SERVER-side only (SaveReportTemplate re-checks
-  //     scope/format/title/body) — one gate, never a second frontend
+  //     scope/title/body) — one gate, never a second frontend
   //     copy that could drift from it;
   //   * the template list is fetched whole and narrowed HERE (client
   //     side): templates number in single digits, so the Builder's
@@ -38,7 +38,6 @@
     renderReportDraft,
     listMatches,
     listPlayers,
-    getRounds,
     errText,
   } from '../services.js';
   import { listedPlayers } from '../players.js';
@@ -57,14 +56,14 @@
   // shareable or durable); dialogs and the composed preview document
   // stay transient and never restore.
   function newForm() {
-    return { id: '', title: '', scope: 'match', format: 'md', body: '', origin: 'user', edited: false };
+    return { id: '', title: '', scope: 'match', body: '', origin: 'user', edited: false };
   }
 
   // The dirty check covers exactly the fields a save writes — id and
   // origin are the row's IDENTITY, never its content (Builder's
   // `snapshot`).
   function snapshot(f) {
-    return JSON.stringify({ title: f.title, scope: f.scope, format: f.format, body: f.body });
+    return JSON.stringify({ title: f.title, scope: f.scope, body: f.body });
   }
 
   const rbSeed = seed('reportbuilder', {
@@ -77,18 +76,13 @@
     showBuiltin: true,
     showYours: true,
     showPlugin: true,
-    // The format and scope filters start with every box on, like the origin group.
-    showMd: true,
-    showHtml: true,
+    // The scope filters start with every box on, like the origin group.
     showMatch: true,
-    showPlayer: true,
-    showRound: true,
     showProfile: true,
     // The preview target is NEVER chosen for you (the owner's rule): it
     // starts empty and Preview stays disabled until the user picks one.
     matchId: 0,
     steamId: '',
-    roundNo: 1,
   });
   let form = $state(rbSeed.form);
   let baseline = $state(rbSeed.baseline);
@@ -96,11 +90,7 @@
   let showBuiltin = $state(rbSeed.showBuiltin);
   let showYours = $state(rbSeed.showYours);
   let showPlugin = $state(rbSeed.showPlugin);
-  let showMd = $state(rbSeed.showMd);
-  let showHtml = $state(rbSeed.showHtml);
   let showMatch = $state(rbSeed.showMatch);
-  let showPlayer = $state(rbSeed.showPlayer);
-  let showRound = $state(rbSeed.showRound);
   let showProfile = $state(rbSeed.showProfile);
   // The filter dropdown (the metric builder's): open state and the popover's anchor and trigger.
   let filterOpen = $state(false);
@@ -115,7 +105,6 @@
   }
   let matchId = $state(rbSeed.matchId);
   let steamId = $state(rbSeed.steamId);
-  let roundNo = $state(rbSeed.roundNo);
   $effect(() =>
     remember('reportbuilder', {
       form,
@@ -124,15 +113,10 @@
       showBuiltin,
       showYours,
       showPlugin,
-      showMd,
-      showHtml,
       showMatch,
-      showPlayer,
-      showRound,
       showProfile,
       matchId,
       steamId,
-      roundNo,
     }),
   );
 
@@ -177,7 +161,7 @@
   });
 
   // visibleTemplates — the whole catalog narrowed in render (see the
-  // header note): the origin, format and scope filters + a title search, all client-side.
+  // header note): the origin and scope filters + a title search, all client-side.
   const visibleTemplates = $derived.by(() => {
     const q = query.trim().toLowerCase();
     return templates.filter((t) => {
@@ -185,11 +169,8 @@
       if (o === 'builtin' && !showBuiltin) return false;
       if (o === 'user' && !showYours) return false;
       if (o === 'plugin' && !showPlugin) return false;
-      if (t.format === 'html' ? !showHtml : !showMd) return false;
       const sc = t.scope;
       if (sc === 'match' && !showMatch) return false;
-      if (sc === 'player' && !showPlayer) return false;
-      if (sc === 'round' && !showRound) return false;
       if (sc === 'profile' && !showProfile) return false;
       if (q && !String(t.title || '').toLowerCase().includes(q)) return false;
       return true;
@@ -214,7 +195,6 @@
       id: t.id,
       title: t.title || '',
       scope: t.scope || 'match',
-      format: t.format || 'md',
       body: t.body || '',
       origin: t.origin || 'builtin',
       edited: !!t.edited,
@@ -250,7 +230,6 @@
         id: readOnly ? '' : form.id,
         title: form.title,
         scope: form.scope,
-        format: form.format,
         body: form.body,
         origin: 'user',
       });
@@ -301,15 +280,11 @@
   // --- The preview -----------------------------------------------------------
 
   // targetReady — THE gate: the draft renders against a real target the
-  // user picked, never a fabricated default (no newest-match fallback —
-  // match for every scope, plus a player / a round where the scope
-  // addresses one).
+  // user picked, never a fabricated default (no newest-match fallback): a
+  // match for the match scope, a player for the profile scope.
   const targetReady = $derived.by(() => {
     if (form.scope === 'profile') return steamId !== '';
-    if (!(matchId > 0)) return false;
-    if (form.scope === 'player') return steamId !== '';
-    if (form.scope === 'round') return roundNo >= 1;
-    return true;
+    return matchId > 0;
   });
   const previewDisabled = $derived(previewBusy || !targetReady || form.body.trim() === '');
 
@@ -324,7 +299,6 @@
     form.scope;
     matchId;
     steamId;
-    roundNo;
     previewGen += 1;
     preview = null;
     previewError = '';
@@ -336,7 +310,7 @@
     previewError = '';
     previewBusy = true;
     try {
-      const text = await renderReportDraft(form.scope, form.body, matchId, steamId, roundNo);
+      const text = await renderReportDraft(form.scope, form.body, matchId, steamId);
       if (gen !== previewGen) return; // the draft changed while this ran
       preview = text;
     } catch (e) {
@@ -366,7 +340,7 @@
       });
   });
 
-  // The player list for a player-scoped draft, bot-filtered through the
+  // The player list for the profile-scoped draft, bot-filtered through the
   // canonical selection helper (players.js listedPlayers — every roster
   // read routes through it).
   let players = $state([]);
@@ -382,28 +356,6 @@
       });
   });
 
-  // The round bound for a round-scoped draft — read only while the scope
-  // addresses one, so the field can state the counted range instead of
-  // guessing it (knife/warmup rounds are negative, hence max(1, …)).
-  let rounds = $state([]);
-  $effect(() => {
-    const id = matchId;
-    if (id > 0 && form.scope === 'round') {
-      getRounds(id)
-        .then((rs) => {
-          rounds = rs || [];
-          const maxRound = (rs || []).reduce((m, r) => Math.max(m, r.number), 0);
-          if (roundNo > maxRound) roundNo = Math.max(1, maxRound);
-        })
-        .catch((e) => {
-          rounds = [];
-          pickerError = errText(e);
-        });
-      return;
-    }
-    rounds = [];
-  });
-  const maxRound = $derived(rounds.reduce((m, r) => Math.max(m, r.number), 0));
   // The body's completions: the template functions and keywords, and the fields of
   // the data the form's scope renders against.
   async function bodyCompletions() {
@@ -427,7 +379,6 @@
       <span class="rb-row-title">{t.title}</span>
       <span class="rb-row-sub">
         <Chip>{t.scope}</Chip>
-        <Chip>{t.format}</Chip>
         <!-- The origin marker: a built-in and a plugin row say so; a user's own row carries none. -->
         {#if t.origin === 'builtin'}
           <Chip tone="accent">{S.common.chipBuiltin}</Chip>
@@ -527,30 +478,11 @@
                   {S.reportbuilder.filterPlugin}</label
                 >
               </div>
-              <div class="bld-filter-group" role="group" aria-label={S.reportbuilder.fieldFormat}>
-                <span class="filt-lab">{S.reportbuilder.fieldFormat}</span>
-                <label class="filt-check"
-                  ><input type="checkbox" checked={showMd} onchange={(e) => (showMd = e.currentTarget.checked)} />
-                  {S.reportbuilder.filterFormatMd}</label
-                >
-                <label class="filt-check"
-                  ><input type="checkbox" checked={showHtml} onchange={(e) => (showHtml = e.currentTarget.checked)} />
-                  {S.reportbuilder.filterFormatHtml}</label
-                >
-              </div>
               <div class="bld-filter-group" role="group" aria-label={S.reportbuilder.fieldScope}>
                 <span class="filt-lab">{S.reportbuilder.fieldScope}</span>
                 <label class="filt-check"
                   ><input type="checkbox" checked={showMatch} onchange={(e) => (showMatch = e.currentTarget.checked)} />
                   {S.reportbuilder.filterScopeMatch}</label
-                >
-                <label class="filt-check"
-                  ><input type="checkbox" checked={showPlayer} onchange={(e) => (showPlayer = e.currentTarget.checked)} />
-                  {S.reportbuilder.filterScopePlayer}</label
-                >
-                <label class="filt-check"
-                  ><input type="checkbox" checked={showRound} onchange={(e) => (showRound = e.currentTarget.checked)} />
-                  {S.reportbuilder.filterScopeRound}</label
                 >
                 <label class="filt-check"
                   ><input type="checkbox" checked={showProfile} onchange={(e) => (showProfile = e.currentTarget.checked)} />
@@ -640,16 +572,7 @@
             <label class="field-label" for="rb-scope">{S.reportbuilder.fieldScope}</label>
             <select id="rb-scope" class="input" bind:value={form.scope} disabled={builtinLoaded}>
               <option value="match">{S.reportbuilder.scopeMatchOption}</option>
-              <option value="player">{S.reportbuilder.scopePlayerOption}</option>
-              <option value="round">{S.reportbuilder.scopeRoundOption}</option>
               <option value="profile">{S.reportbuilder.scopeProfileOption}</option>
-            </select>
-          </div>
-          <div class="rb-field">
-            <label class="field-label" for="rb-format">{S.reportbuilder.fieldFormat}</label>
-            <select id="rb-format" class="input" bind:value={form.format} disabled={builtinLoaded}>
-              <option value="md">md</option>
-              <option value="html">html</option>
             </select>
           </div>
           <!-- The body is a POWER surface (template source), so it takes
@@ -695,12 +618,12 @@
           </span>
           </span>
           <span class="toolbar rb-bottom">
-            <!-- The preview target: the match, and the player or round the scope needs. -->
+            <!-- The preview target: the match, or the player a profile needs. -->
     <span class="rb-targets" role="group" aria-label={S.reportbuilder.targetHeading}>
       <span class="rb-target-row">
-        <!-- The controls name themselves: the match picker says "Select match…", the player
-             picker "Select player…", and the round box carries its label and range. -->
-        {#if form.scope !== 'profile'}
+        <!-- The controls name themselves: the match picker says "Select match…" and the
+             player picker "Select player…". -->
+        {#if form.scope === 'match'}
           <MatchPicker
             {matches}
             value={matchId}
@@ -708,25 +631,13 @@
             onselect={(mid) => (matchId = mid)}
           />
         {/if}
-        {#if form.scope === 'player' || form.scope === 'profile'}
+        {#if form.scope === 'profile'}
           <PlayerPicker
             onerror={(e) => (pickerError = errText(e))}
             {players}
             value={steamId}
             id="rb-player"
             onselect={(sid) => (steamId = sid)}
-          />
-        {/if}
-        {#if form.scope === 'round'}
-          <input
-            class="input rb-round"
-            id="rb-round"
-            type="number"
-            min="1"
-            max={Math.max(1, maxRound)}
-            aria-label={S.reportbuilder.roundLabel}
-            placeholder={maxRound > 0 ? S.fill(S.reportbuilder.roundPlaceholder, { max: maxRound }) : S.reportbuilder.roundPlaceholderNone}
-            bind:value={roundNo}
           />
         {/if}
       </span>
@@ -755,7 +666,7 @@
       {#if previewError}
         <p class="error" role="alert">{previewError}</p>
       {:else if preview !== null}
-        <!-- The composed document exactly as it renders — md or html
+        <!-- The composed document exactly as it renders — Markdown
              source, the same bytes Save + Reports would write. -->
         <pre class="mono rb-doc">{preview}</pre>
       {:else if !targetReady}

@@ -121,9 +121,20 @@ test('marker presence IS the card predicate (setSlotPresence(playerConnected))',
   );
   const pushes = view.match(/setSlotPresence\([^)]*\)/g) || [];
   assert.equal(pushes.length, 1, `setSlotPresence must be wired from exactly one site (${pushes.length})`);
+  // The pushed gate is radarPresence: playerConnected (the card rule) AND,
+  // for a hidden team only, radarShowsSlot over the player's enemy-visibility
+  // ranges (lib/replay/teamhide.js). The owner's 2026-12-03 ruling: a hidden
+  // team's player is drawn only while an enemy can see them, so the radar
+  // marker is no longer the card window for a hidden team. Shown teams (the
+  // default) still get exactly the card predicate.
   assert.ok(
-    /setSlotPresence\(playerConnected\)/.test(view),
-    `the push must be THE card predicate itself, got: ${pushes[0] || 'nothing'}`,
+    /setSlotPresence\(radarPresence\)/.test(view),
+    `the push must be the radar gate radarPresence, got: ${pushes[0] || 'nothing'}`,
+  );
+  assert.ok(
+    /function radarPresence\(slot, tick\) \{\s*if \(!playerConnected\(slot, tick\)\) return false;/.test(view) &&
+      /return radarShowsSlot\(hidden, ranges, tick\);/.test(view),
+    'radarPresence must compose the card rule (playerConnected) with radarShowsSlot (the hidden-team gate)',
   );
   assert.ok(
     /return presentAt\(connIndex, players, slot, tick, sideAtCoverage\)/.test(view),

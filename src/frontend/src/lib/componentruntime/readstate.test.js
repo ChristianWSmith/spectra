@@ -133,3 +133,15 @@ test('the raw read still resolves to a null value unchanged beside the stateful 
   const slot = await api.stateful.getMatch(5).done;
   assert.equal(slot.state, 'nodata');
 });
+
+// A disabled metric is never computed, so its read is a failure (the red dot), and the
+// error text says why: the same copy the cell's tooltip uses (strings catalog common.metricDisabled).
+test('a disabled metric read is a failed read carrying the disabled copy', async () => {
+  const { wordOfMetricRead } = await import('./readstate.js');
+  const S = await import('../strings/index.js');
+  const DISABLED_COPY = S.common.metricDisabled;
+  const w = wordOfMetricRead({ state: 'disabled' });
+  assert.equal(w.state, 'failed');
+  assert.equal(w.error, DISABLED_COPY);
+  assert.match(DISABLED_COPY, /turn it on/);
+});

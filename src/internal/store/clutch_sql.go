@@ -24,7 +24,7 @@ import (
 // before the kill tick, or with a player_disconnect from the round start
 // through that tick (inclusive). The survivor's HP read stays tick state.
 const clutchBodyTemplate = `kt AS (SELECT DISTINCT match_id, round, tick FROM events WHERE {{SCOPE}} AND kind = 'kill' AND victim <> ''),
-sd AS (SELECT 'ct' AS side UNION ALL SELECT 't'),
+{{SIDE_DOMAIN}},
 alv AS (SELECT kt.match_id AS match_id, kt.round AS round, kt.tick AS tick, rs.side AS side, rs.steam_id AS steam_id FROM kt JOIN round_player_sides rs ON rs.match_id = kt.match_id AND rs.round = kt.round LEFT JOIN rounds ro ON ro.match_id = kt.match_id AND ro.number = kt.round WHERE NOT EXISTS (SELECT 1 FROM events k WHERE k.match_id = kt.match_id AND k.round = kt.round AND k.kind = 'kill' AND k.victim = rs.steam_id AND k.tick <= kt.tick) AND NOT EXISTS (SELECT 1 FROM events dc WHERE dc.match_id = kt.match_id AND dc.kind = 'player_disconnect' AND dc.attacker = rs.steam_id AND dc.tick >= ro.start_tick AND dc.tick <= kt.tick)),
 cnt AS (SELECT kt.match_id AS match_id, kt.round AS round, kt.tick AS tick, sd.side AS side, (SELECT COUNT(*) FROM alv WHERE alv.match_id = kt.match_id AND alv.round = kt.round AND alv.tick = kt.tick AND alv.side = sd.side) AS n FROM kt CROSS JOIN sd),
 cand AS (SELECT a.match_id AS match_id, a.round AS round, a.tick AS tick, a.side AS side, b.n AS opp, (SELECT al.steam_id FROM alv al WHERE al.match_id = a.match_id AND al.round = a.round AND al.tick = a.tick AND al.side = a.side) AS solo FROM cnt a JOIN cnt b ON b.match_id = a.match_id AND b.round = a.round AND b.tick = a.tick AND b.side <> a.side WHERE a.n = 1 AND b.n >= 1),
@@ -42,15 +42,21 @@ func clutchBody(set string) string {
 	return strings.ReplaceAll(clutchBodyTemplate, "{{SCOPE}}", matchScope("match_id", set))
 }
 
+// clutchSQL is clutchBody with its sides CTE written in (the {{SIDE_DOMAIN}} fragment), for the
+// clutch statements that run the text as SQL (ClutchCTE, ClutchSetFold).
+func clutchSQL(set string) string {
+	return strings.ReplaceAll(clutchBody(set), sideDomainPlaceholder, sideDomainSQL)
+}
+
 // ClutchCTE is the per-match clutch CTE (:match_id), with its WITH. It is the
 // text the production clutch reads and the schema metric exprs splice in;
 // metric fixtures spell out a clutch expr with it.
-var ClutchCTE = "WITH " + clutchBody("")
+var ClutchCTE = "WITH " + clutchSQL("")
 
 // ClutchSetFold is the clutch CTE body over the matches named by the set CTE
 // set (no WITH, no leading comma), for a query that joins it to its own WITH
 // list (the profile clutches read). The same rules as the per-match clutch metrics.
-func ClutchSetFold(set string) string { return clutchBody(set) }
+func ClutchSetFold(set string) string { return clutchSQL(set) }
 
 // clutchRowsSQL is the clutch rows statement: the CTE, then one row per clutch
 // in round and start_tick order.

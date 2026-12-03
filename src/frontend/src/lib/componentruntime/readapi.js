@@ -88,7 +88,7 @@ import { stateOf, wordOfMetricRead, noRows, notApplicableFor } from './readstate
  *   getProfileClutches: (steamId: string) => Promise<any[]>,
  *   getCareerTrend: (steamId: string, metric: string, scope?: object) => Promise<any[]>,
  *   getCareerHeatmap: (steamId: string, window: string, map: string, side: string, kind: string, filter: object) => Promise<any>,
- *   renderReport: (templateId: string, matchId: number, steamId: string, round: number) => Promise<any>,
+ *   renderReport: (templateId: string, matchId: number, steamId: string) => Promise<any>,
  *   getMetricValuesForMatch: (matchId: number, ids: number[], owner?: object) => Promise<any[]>,
  *   getMetricValuesForPlayer: (steamId: string, ids: number[], owner?: object) => Promise<any[]>,
  *   getMetricStates: (scope: 'match'|'player', id: number|string, owner?: object) => Promise<any[]>,
@@ -128,7 +128,7 @@ import { stateOf, wordOfMetricRead, noRows, notApplicableFor } from './readstate
  *   listPlayers: (query: string) => Promise<any[]>,
  *   listMapNames: () => Promise<any[]>,
  *   listReportTemplates: () => Promise<any[]>,
- *   renderReport: (templateId: string, matchId: number, steamId: string, round: number) => Promise<any>,
+ *   renderReport: (templateId: string, matchId: number, steamId: string) => Promise<any>,
  *   stateful: StatefulReads,
  * }} ReadApi
  */

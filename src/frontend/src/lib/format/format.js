@@ -1,6 +1,6 @@
 // format.js: the one formatter for builtin and user components (Svelte source) and metrics (SQL).
 // The component builder formats a builtin when it opens it and before a save. The build embeds each
-// shipped builtin's file as written (scripts/gen-builtin-sources.mjs does not format). The same
+// shipped builtin's file stripped of comments and formatted (scripts/gen-builtin-sources.mjs). The same
 // module runs in the browser and in node (scripts/).
 import * as prettier from 'prettier/standalone';
 import * as estree from 'prettier/plugins/estree';

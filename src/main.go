@@ -764,13 +764,12 @@ const voiceMaxWindowSeconds = 60
 //	GET /api/export/library.db                best-effort WAL checkpoint,
 //	                                          then the SQLite file as a
 //	                                          download (application/vnd.sqlite3)
-//	GET /api/export/<matchID>/report          rendered report attachment
-//	        ?template=<id>[&format=md|html]   (template without an
-//	                                          extension resolves via
-//	                                          format, default md; ids like
-//	                                          match.md are used as-is),
-//	                                          optional &steamId= (player
-//	                                          scope) &round= (round scope)
+//	GET /api/export/<matchID>/report          rendered report attachment (Markdown)
+//	        ?template=<id>                    (ids like match.md are used
+//	                                          as-is), optional &steamId=
+//	                                          (profile scope; a profile
+//	                                          template reads no match, so
+//	                                          its matchID is not used)
 //
 // A missing match/template is 404. No auth: only the app's own webview
 // reaches the asset server. (Zip bundle of db + per-match reports is the
@@ -790,27 +789,15 @@ func handleExport(st *store.Store, w http.ResponseWriter, r *http.Request, p str
 		http.NotFound(w, r)
 		return
 	}
-	if _, err := st.GetMatch(id); err != nil {
-		http.NotFound(w, r)
-		return
-	}
 	q := r.URL.Query()
 	templateID := q.Get("template")
 	if templateID == "" {
 		http.Error(w, "export: missing template", http.StatusBadRequest)
 		return
 	}
-	if !strings.Contains(templateID, ".") {
-		format := q.Get("format")
-		if format == "" {
-			format = "md"
-		}
-		templateID += "." + format
-	}
 	steamID := q.Get("steamId")
-	round, _ := strconv.Atoi(q.Get("round"))
-	text, format, err := renderReportDoc(st, templateID, id, steamID, round)
-	if errors.Is(err, report.ErrNotFound) {
+	text, err := renderReportDoc(st, templateID, id, steamID)
+	if errors.Is(err, report.ErrNotFound) || errors.Is(err, store.ErrNotFound) {
 		http.NotFound(w, r)
 		return
 	}
@@ -818,11 +805,7 @@ func handleExport(st *store.Store, w http.ResponseWriter, r *http.Request, p str
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	contentType := "text/markdown; charset=utf-8"
-	if format == "html" {
-		contentType = "text/html; charset=utf-8"
-	}
-	w.Header().Set("Content-Type", contentType)
+	w.Header().Set("Content-Type", "text/markdown; charset=utf-8")
 	w.Header().Set("Content-Disposition", `attachment; filename="Spectra-`+idStr+`-`+templateID+`"`)
 	if _, err := io.WriteString(w, text); err != nil {
 		log.Printf("export: write report: %v", err)

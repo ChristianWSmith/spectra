@@ -47,7 +47,6 @@ export const match = {
   openProfile: 'Open {name} profile',
   rosterSuffix: 'roster',
   colPlayer: 'Player',
-  colAdr: 'ADR',
   rosterOther: 'Other',
 
 
@@ -131,16 +130,11 @@ export const match = {
   colScore: 'Player score',
   colRd: 'Round',
   colRoundScore: 'Score',
-  scoreK: 'K',
-  scoreD: 'D',
-  scoreDmg: 'DMG',
-  scoreUtil: 'Util',
-  scoreA: 'A',
   scoreKast: 'KAST %',
   scoreHs: 'HS %',
-  scoreKd: 'K/D',
-  scoreKda: 'KDA',
   scorePm: '+/-',
+  // The scoreboard's Trade column: its own label, not the metric's short name (Trade kills, Combat trades).
+  scoreTrade: 'Trade',
   scoreBest: 'Best in this column',
   // The scoreboard's team blocks and filters (DESIGN 6.5). A filter only orders or hides fetched rows.
   scoreFiltersAria: 'Scoreboard filters',
@@ -148,16 +142,6 @@ export const match = {
   scoreSideBoth: 'Both sides',
   scoreSideT: 'T side',
   scoreSideCt: 'CT side',
-  score2k: '2K',
-  score3k: '3K',
-  score4k: '4K',
-  score5k: '5K',
-  scoreEntry: 'Entry%',
-  scoreOpenK: 'Open K',
-  scoreOpenD: 'Open D',
-  scoreOpenPm: 'Open +/-',
-  scoreTrade: 'Trade',
-  scoreStreak: 'Streak',
   // The Aim tab (M11, DESIGN 6.13): the table's headings.
   aimHeading: 'Aim',
   aimEngagements: 'Engagements',

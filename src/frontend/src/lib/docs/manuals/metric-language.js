@@ -55,7 +55,8 @@ The reserved binds are \`:match_id\`, \`:steam_id\` and \`:round\`. The engine s
     blocks: `A statement may read these tables. Every table a statement reads must be on this list. A name that is not a table of the library is refused, and so is a table the list leaves out.
 
 - **Matches and players:** \`matches\`, \`teams\`, \`players\` (the roster, bots included).
-- **Match facts:** \`rounds\`, \`events\`, \`kill_tags\` (the kill tags), \`utility_events\`, \`chat\`, \`sound_events\`, \`player_ticks\`, \`round_player_money\`, \`encounters\`, \`encounter_windows\`, \`encounter_window_samples\`.
+- **Match facts:** \`rounds\`, \`events\`, \`kill_tags\` (the kill tags), \`utility_events\`, \`chat\`, \`sound_events\`, \`player_ticks\`, \`round_player_money\`, \`death_inventory\`, \`death_positions\`, \`encounters\`, \`encounter_windows\`, \`encounter_window_samples\`.
+- **Map and weapon reference:** \`map_zones\`, \`map_zone_planes\`, \`weapons\`.
 - **Per-player and per-round statistics:** \`player_stats\`, \`player_round_stats\`, \`round_economy\`, \`round_player_sides\`, \`round_classifications\`, \`round_side_classes\`, \`match_trade_opps\`.
 - **The raw event payload:** \`generic_events\`. Its \`payload_json\` keys come from the game's own event schema, so a statement that reads one key can break after a parser change.
 
@@ -78,6 +79,8 @@ A statement sees the players in the library as they are, bots included, because 
 | \`:round\` | a round of a match | one value per round; it needs \`:match_id\` as well |
 
 **Functions.** Besides SQLite's own functions, a statement may call **\`is_bot_key(steam_id)\`**, which is \`1\` for a bot and \`0\` for a human, so \`AND NOT is_bot_key(steam_id)\` leaves bots out. It may also call the JSON table functions \`json_each\` and \`json_tree\`.
+
+The engine also knows four live-only binds, \`:window\`, \`:map\`, \`:side\` and \`:baseline\`, which belong to its own live profile reads. A saved metric cannot use them, and saving one is refused.
 
 **Other metrics.** **\`metric('name')\`** reads a saved metric's stored value for the same match, player or round. See [Other metrics](#metric-references).
 
@@ -209,10 +212,23 @@ The built-in list grows with each release, so this chapter does not count it.`,
 | \`{{LIVE_EVENT:alias:kind}}\` | an event of one kind that is not after the match |
 | \`{{FAKE_KILL}}\` | a leaver's disconnect self-kill is a death, not a suicide |
 | \`{{TEAM_FREE}}\` | the rule that a kill is not a team kill |
+| \`{{PROFILE_WINDOW_MINE}}\` | the profile window's ranked matches, the \`mine\` CTE of the profile delta statements |
+| \`{{TRADE_OPPS}}\` | the join of a player's row to their trade opportunities (\`match_trade_opps\`) |
+| \`{{ROUND_CLASS_ROUNDS_JOIN}}\` | the join of a round side class (\`round_side_classes\`) to its round |
 | \`{{FOLD_PIVOT:x}}\`, \`{{ROUND_FOLD_PIVOT:x}}\` | a per-player, or per-round, pivot of one fold column |
 | \`{{TOP_PER_MATCH:col}}\` ... \`{{TOP_PER_MATCH_CLOSE}}\` | the head and tail of a statement that keeps the top subject of each match, ranked by \`col\` |
 | \`{{CLUTCH_STAT:agg}}\` | a clutch aggregate, for humans only |
 | \`{{ROUND_LABEL_COUNT:x}}\`, \`{{SIDE_CLASS_COUNT:x}}\` | the number of counted rounds labelled \`x\`, or of side rounds classed \`x\`, for each player |
+
+**More macros.** These are used by the built-in statements and work the same way in yours.
+
+- \`{{KILLS_SET:name}}\`, \`{{DAMAGE_SET:name}}\`, \`{{FLASH_SET:name}}\`, \`{{CLUTCH_SET:name}}\`: the kill, damage, flash and clutch rule over a set of matches, where \`name\` is a CTE in your statement whose \`match_id\` column lists the matches.
+- \`{{FLASH_PAIR_CTE}}\`: links each flash detonation to the blinds it caused.
+- \`{{BUY_CLASS_ROUNDS}}\`: one row per round a player played on a side with a classified buy, with the buy class and whether that side won.
+- \`{{AIM_ANGLE}}\`, \`{{AIM_ENGAGED}}\`, \`{{AIM_CROSSHAIR_CTE}}\`, \`{{AIM_HITS_CTE}}\`, \`{{AIM_SHOTS_CTE}}\`, \`{{AIM_BURST_CTES}}\`, \`{{AIM_SPOTTED_HITS_CTE}}\`, \`{{AIM_SPOTTED_SHOTS_CTE}}\` and their \`_MATCH\` forms: the aim building blocks (view angle, engagement, crosshair, counted hits, fired shots, bursts, and the shots inside encounter windows). The plain forms read \`:steam_id\`, the \`_MATCH\` forms read \`:match_id\`.
+- \`{{RATIO_STORED_FLOOR:num:den}}\`: as \`{{RATIO_STORED:num:den}}\`, but the denominator is floored at one, the K/D convention.
+- \`{{WEAPON_KEY_VALUES}}\`: the display-name to weapon-key pairs, as a \`VALUES\` list.
+- \`{{CONST:NAME}}\`: a named engine threshold. The names are \`COUNTER_STRAFE_FRACTION\`, \`UTIL_BLIND_FLOOR_MS\`, \`UTIL_BLIND_CAP_MS\`, \`UTIL_FLASH_WINDOW_MS\`, \`UTIL_DEFAULT_TICK_RATE\`, the \`UTIL_PRICE_*\` prices, \`AIM_ENGAGE_WINDOW_MS\`, \`AIM_SHOT_CONE_DEG\`, \`AIM_TTK_KILL_GRACE_MS\`, \`BURST_MIN_SHOTS\` and \`BURST_GAP_MS\`. An unknown name is refused with *unknown macro*.
 
 The argument forms above are exact. Some macros only make sense inside the statement shape they are written for (such as
 \`{{TOP_PER_MATCH:col}}\`, which needs its closing macro), so copy a built-in that uses one rather than writing it from this table.
@@ -269,7 +285,8 @@ Scope: match. One row for the match, with an empty subject because the value bel
 | \`update statements are not allowed\` (or \`insert\`, \`delete\`, \`create\`, \`drop\`) | A metric reads; it never writes. Remove the write. |
 | \`only the library's own tables can be read (got "x")\` | The name is not a table of the library. Check the spelling against [Tables you can read](#sources). |
 | \`metrics can't read "x"; only match data is readable\` | The table exists but is closed to metrics, such as the app's own tables. |
-| \`bind :x isn't available in a metric (the bind names are :match_id, :steam_id and :round)\` | Only the three reserved binds are accepted. |
+| \`bind :x isn't available in a metric (the bind names are :match_id, :steam_id, :round, :window, :map, :side and :baseline)\` | The name is not a bind the engine knows. Only the reserved binds are accepted (see [Helpers in a statement](#metric-helpers)). |
+| \`bind :x isn't supplied by this metric's run\` | A saved metric can use only :match_id, :steam_id and :round. The live-only binds :window, :map, :side and :baseline are refused at save, because a saved value is not keyed by them. Remove the bind. |
 | \`a metric that reads :steam_id is career-scoped and can't also bind :match_id or :round\` | A career statement selects the player by \`:steam_id\` alone. Drop the match or round bind. |
 | \`:round needs :match_id (a round is one round of one match)\` | A round statement binds the match as well. |
 | \`unknown metric reference "x": no metric has that name; save that metric first\` | Save the metric the reference reads, or fix the name (see [Other metrics](#metric-references)). |

@@ -12,7 +12,11 @@
 //   class 2 — domain-keyed table values             → stay with their table; scanned
 //   class 3 — content prose (glossary/seed docs/templates/docs manual)
 //                                                    → CONTENT_FILES; scanned, sweep scope
-//   class 4 — power surfaces (SQL console, cs2find) → POWER_SURFACES; exempt
+//   class 4 — developer-only CLI help text and generated code (cs2find, the
+//             metric-doc and devtool internals) → POWER_SURFACES / POWER_PREFIXES;
+//             exempt, each entry with its kind. The SQL console is not in that
+//             set: owner ruling — its copy is catalog-keyed (lib/strings/sqlconsole.js)
+//             and checked like any other view.
 // Check A (denylist over all five media) fails NEW violations anywhere;
 // pre-existing ones sit in the dated PENDING_DENYLIST ledger and are removed
 // as the sweep rewords them (a stale entry fails too — the ledger is a
@@ -46,37 +50,67 @@ const SRC = fileURLToPath(new URL('../../../', import.meta.url));
 const FE = path.join(SRC, 'frontend/src');
 
 // ---------------------------------------------------------------------------
-// Exemptions — ONE dated block. Power surfaces are exempt outright; content
-// files are scanned (content-shaped) but never fail; the denylist ledger is
-// the migration ratchet (it only ever shrinks).
+// Exemptions — ONE dated block. Every exemption entry carries a `kind` and a
+// `why`, so the entry itself says why it is exempt. The kinds (a closed set):
+//   power-surface  a developer- or power-user surface (the expression editor's
+//                  example, the SQL console's keyword validator). Its copy is
+//                  NOT exempt from the catalog: the console's strings live in
+//                  lib/strings/sqlconsole.js and are checked like any view.
+//   developer-cli  developer-only CLI help text (cs2find and its internals).
+//   generated-code output a build step writes; code, not authored copy.
+//   mini-label     a short field-only label — the placeholder is the field's
+//                  only visible label and is not a verb-style hint.
+//   passthrough    a placeholder whose text resolves at another checked site.
+//   content-prose  long-form prose with its own content model: scanned and
+//                  reported as sweep scope, never failing.
+//   sql-code       read-only SQL text in a component query, not copy.
+//   code-syntax    a drawing or date-format token (an SVG path command, an
+//                  ISO 8601 designator), not copy.
+//   mechanism-token a layering prefix read on purpose by a strip/classify list.
+//   hint-source    NOT an exemption: a declared hint const whose text is
+//                  verb-checked here (it has no placeholder attribute of its own).
+// The denylist ledger (PENDING_DENYLIST) is the migration ratchet; it only
+// ever shrinks.
 // ---------------------------------------------------------------------------
 
-// class 4 — deliberate developer-facing surfaces, exempt by construction
-// (AGENTS.md criterion bullet, "Exempt power surfaces").
-const POWER_SURFACES = new Set([
-  'frontend/src/lib/views/SqlConsole.svelte', // the SQL console (named product feature)
-  'frontend/src/lib/builtins/generated/sources.js', // the builtin panels' Svelte source, generated at build (code, not copy)
-  'internal/metrics/doc.go', // the expression grammar reference
-  'internal/mappack/devtool.go', // cs2find internals — a developer CLI
-]);
+// power-surface / developer-cli / generated-code — exempt from the copy scan
+// by construction (AGENTS.md criterion bullet, "Exempt power surfaces").
+const POWER_SURFACES = [
+  {
+    path: 'frontend/src/lib/builtins/generated/sources.js',
+    kind: 'generated-code',
+    why: 'the builtin panels’ Svelte source, written by the build generator — code, not authored copy',
+  },
+  {
+    path: 'internal/metrics/doc.go',
+    kind: 'power-surface',
+    why: 'the metric expression grammar reference, written for the people who author expressions',
+  },
+  {
+    path: 'internal/mappack/devtool.go',
+    kind: 'developer-cli',
+    why: 'cs2find internals — the developer CLI’s own text',
+  },
+];
 const POWER_PREFIXES = [
-  'cmd/cs2find/', // cs2find help text — a developer tool (AGENTS.md criterion bullet, "Exempt power surfaces")
+  {
+    prefix: 'cmd/cs2find/',
+    kind: 'developer-cli',
+    why: 'cs2find help text — a developer tool’s CLI help, not product copy',
+  },
 ];
 
-// class 3 — long-form prose with its own content model. Scanned (the content
-// test below enumerates them) but never failing: class 3 is content prose,
-// reported as sweep scope rather than blocked — chrome copy is class 1's
-// job. `lib/docs/` covers the docs manual (it exists — markdown.js,
-// registry.js and the manuals/ modules; the directory prefix covers its
-// content modules).
+// content-prose — scanned (the content test below enumerates them) but never
+// failing: reported as sweep scope rather than blocked. `lib/docs/` covers the
+// docs manual by directory prefix (markdown.js, registry.js and the manuals/
+// modules).
 const CONTENT_FILES = [
-  'frontend/src/lib/definitions.js', // glossary (AGENTS canonical home)
-  'frontend/src/lib/docs/', // the docs manual (content model)
-  'internal/store/schema.sql', // seed `doc` column (metrics tooltips)
-  'internal/report/templates/match.md',
-  'internal/report/templates/match.html',
-  'internal/report/templates/player.md',
-  'internal/report/templates/round.md',
+  { path: 'frontend/src/lib/definitions.js', kind: 'content-prose', why: 'the glossary, the AGENTS canonical home for term definitions' },
+  { prefix: 'frontend/src/lib/docs/', kind: 'content-prose', why: 'the docs manual — long-form guide prose and its content modules' },
+  { path: 'internal/store/schema.sql', kind: 'content-prose', why: 'the seed `doc` column — the metric tooltip text' },
+  { path: 'internal/report/templates/match.md', kind: 'content-prose', why: 'an exported match report template — a document, not chrome' },
+  { path: 'internal/report/templates/player.md', kind: 'content-prose', why: 'an exported player report template — a document, not chrome' },
+  { path: 'internal/report/templates/round.md', kind: 'content-prose', why: 'an exported round report template — a document, not chrome' },
 ];
 
 // Check A ledger — pre-existing denylist hits, keyed file → exact literal
@@ -92,48 +126,53 @@ const PENDING_DENYLIST = {};
 // Check A exemptions — denylist hits that are NOT user copy at all: their
 // context is code the user never reads, so they are not sweep scope and never
 // belong in the ledger. Same `file` → literal keying as PENDING_DENYLIST and
-// the same liveness contract (Check A-ledger); `why` is mandatory.
+// the same liveness contract (Check A-ledger). Each entry: `kind` + `why`.
 const DENYLIST_EXEMPT = {
   'frontend/src/lib/builtins/match/panelhelpers.js': [
     {
       text: 'SELECT side, equip_value FROM round_economy ',
-      why: 'the Rounds tab’s round economy component query (read-only SQL, scoped to the round by :match_id and :round) — not user copy',
+      kind: 'sql-code',
+      why: 'the Rounds tab’s round economy component query (read-only SQL, scoped to the round by :match_id and :round)',
     },
     {
       text: 'SELECT side, class, why FROM round_side_classes WHERE match_id = :match_id AND round = :round',
-      why: 'the Rounds tab’s round side-class component query (read-only SQL, scoped to the round) — not user copy',
+      kind: 'sql-code',
+      why: 'the Rounds tab’s round side-class component query (read-only SQL, scoped to the round)',
     },
   ],
   'internal/store/query_store.go': [
     {
       text: 'commit',
-      why: 'SQL keyword context — the read-only console validator rejects the SQLite identifier `commit`; it is SQL, not git tooling',
+      kind: 'power-surface',
+      why: 'a SQL keyword the read-only SQL console’s validator rejects (the SQLite identifier `commit`) — SQL text, not git tooling; the console’s own copy is catalog-keyed',
     },
   ],
 };
 
-// Check A exemptions for the PREFIX rule (mirrors DENYLIST_EXEMPT): a
+// Check A exemptions for the PREFIX rule (same shape as DENYLIST_EXEMPT): a
 // layering prefix that must stay, because the literal is not error copy the
-// UI ever renders. Same `file` → literal keying, same liveness contract
-// (Check A-ledger), `why` mandatory (asserted there too). Everything else
-// with a prefix was reworded at the source (2026-11-15, store-B) — this set
-// holds only the tokens of the ONE mechanism that reads them on purpose.
+// UI ever renders. Same liveness contract (Check A-ledger). Everything else
+// with a prefix was reworded at the source (2026-11-15, store-B).
 const PREFIX_EXEMPT = {
   'internal/library/library.go': [
     {
       text: 'store: ',
+      kind: 'mechanism-token',
       why: "playerJobError's strip/classify token (jobErrPrefixes + the frame arms) — the import-pipeline framing mechanism itself; rewriting it is a playerJobError behavior change, fenced out of store-B. A no-op for the reworded store family.",
     },
     {
       text: 'analytics: ',
+      kind: 'mechanism-token',
       why: "same strip/classify list — the analysis-failure frame arm; the compute family is reworded, so the token only ever matches nothing.",
     },
     {
       text: 'sidecar: ',
+      kind: 'mechanism-token',
       why: 'same strip/classify list — the save-failure frame arm; the sidecar family is reworded, so the token only ever matches nothing.',
     },
     {
       text: 'library: ',
+      kind: 'mechanism-token',
       why: 'same strip/classify list — the library token (errShuttingDown was already reworded in store-A, so it was already a no-op).',
     },
   ],
@@ -196,7 +235,6 @@ const HINT_KEYS = {
   'library.importDirsNote': 'footnote under the import listing (scan depth + copy semantics)',
   'profiles.sparkFootnote': 'footnote under the match-history sparkline',
   'replay.noSidecarNote': 'in-place note explaining missing position data',
-  'reports.appendixHint': 'token-field hint under the appendix stats picker (type → chip; ✕/Backspace removes)',
   'settings.updateCheckHint': 'hint beside the update check (what it contacts / reports)',
   'settings.demoCopyHint': 'hint under the demo-copies setting (what keeping a copy buys)',
   'settings.importDirsNote': 'footnote under the import-dirs list (scan depth + copy semantics)',
@@ -243,23 +281,12 @@ const TIER2_MAX = 200;
 // is a declared change (each entry carries its `why`).
 //
 // Exemptions are ONE dated HINT_* block below (never scattered whitelisting),
-// each entry with a non-empty `why` AND a liveness contract (an entry whose
-// site disappeared fails Check E's declaration assertions, like the
-// PENDING_DENYLIST ledger):
-//   • power surfaces — the SQL console's three placeholders go through
-//     POWER_SURFACES (class 4, checked by the isPower() filter); the
-//     expression editor's EXAMPLE sits in HINT_EXEMPT explicitly because
-//     Builder is not itself a POWER_SURFACES file (AGENTS.md exempts "metric
-//     expression text / Formula: content, the expression editor").
-//   • endpoint markers — from / to / min / max / start / stop (HINT_NONVERB),
-//     owner ruling: the placeholder IS the field's only visible per-field
-//     label (a mini-label, not a hint) — the full name lives in the
-//     aria-label or sr-only label (FilterBar, Replay's loop inputs).
-//   • unresolvable expressions — HINT_PASSTHROUGH (the rendered text resolves
-//     at another site, which is checked there).
-//   • hint consts — HINT_SOURCES: text that renders as a hint without sitting
-//     on a placeholder attribute of its own (SuggestInput's PLAYER_SEARCH_HINT,
-//     the owner's own canonical example — 'Search players...').
+// each entry carrying its `kind` and a non-empty `why`, plus a liveness
+// contract (an entry whose site disappeared fails Check E's declaration
+// assertions, like the PENDING_DENYLIST ledger). The kinds are defined in the
+// exemptions block above. HINT_NONVERB holds mini-labels, HINT_EXEMPT the
+// power-surface hint, HINT_PASSTHROUGH the unresolvable placeholders; the SQL
+// console's placeholders are catalog keys in HINT_NONVERB, not exempt copy.
 //
 // Orthogonal to Check D: this check never reads a length budget, and every
 // length tier still applies to the reworded hints independently.
@@ -280,52 +307,78 @@ const VERB_ALLOWLIST = {
   Document: 'the metric Doc field, which points at the Formula: convention (Document the formula — …)',
 };
 
-// Exempt class 1 — endpoint markers (owner ruling, 2026-11-15). Keyed by the
-// catalog key (the site's id); criterion repeated in every entry's why so no
-// one can extend the class without restating it.
+// mini-label — a short field-only label whose text is not a verb-style hint
+// (the owner's 2026-11-15 ruling for the endpoint markers, extended to the
+// SQL console's save form). Keyed by the catalog key (the site's id).
 const HINT_NONVERB = {
-  'common.filterBarFrom':
-    'endpoint marker (ruling 2026-11-15) — the placeholder IS the round-from field’s only visible per-field label (mini-label); the full name is its aria-label "First round"',
-  'common.filterBarTo':
-    'endpoint marker (ruling 2026-11-15) — the placeholder IS the round-to field’s only visible per-field label (mini-label); the full name is its aria-label "Last round"',
-  'common.filterBarMin':
-    'endpoint marker (ruling 2026-11-15) — the placeholder IS the distance-min field’s only visible per-field label (mini-label); the full name is its aria-label "Minimum distance"',
-  'common.filterBarMax':
-    'endpoint marker (ruling 2026-11-15) — the placeholder IS the distance-max field’s only visible per-field label (mini-label); the full name is its aria-label "Maximum distance"',
-  'replay.loopStartPlaceholder':
-    'endpoint marker (ruling 2026-11-15) — the placeholder IS the loop-from field’s only visible per-field label (mini-label); the full name is its sr-only label "Loop start time"',
-  'replay.loopStopPlaceholder':
-    'endpoint marker (ruling 2026-11-15) — the placeholder IS the loop-to field’s only visible per-field label (mini-label); the full name is its sr-only label "Loop stop time"',
+  'sqlconsole.namePlaceholder': {
+    kind: 'mini-label',
+    why: 'the placeholder is the Query name field’s only visible label (the save form has no visible label), so it is not a verb-style hint; the full name is its aria-label "Query name"',
+  },
+  'sqlconsole.descriptionPlaceholder': {
+    kind: 'mini-label',
+    why: 'the placeholder is the Query description field’s only visible label, so it is not a verb-style hint; the full name is its aria-label "Query description"',
+  },
+  'common.filterBarFrom': {
+    kind: 'mini-label',
+    why: 'endpoint marker (ruling 2026-11-15) — the placeholder is the round-from field’s only visible label; the full name is its aria-label "First round"',
+  },
+  'common.filterBarTo': {
+    kind: 'mini-label',
+    why: 'endpoint marker (ruling 2026-11-15) — the placeholder is the round-to field’s only visible label; the full name is its aria-label "Last round"',
+  },
+  'common.filterBarMin': {
+    kind: 'mini-label',
+    why: 'endpoint marker (ruling 2026-11-15) — the placeholder is the distance-min field’s only visible label; the full name is its aria-label "Minimum distance"',
+  },
+  'common.filterBarMax': {
+    kind: 'mini-label',
+    why: 'endpoint marker (ruling 2026-11-15) — the placeholder is the distance-max field’s only visible label; the full name is its aria-label "Maximum distance"',
+  },
+  'replay.loopStartPlaceholder': {
+    kind: 'mini-label',
+    why: 'endpoint marker (ruling 2026-11-15) — the placeholder is the loop-from field’s only visible label; the full name is its sr-only label "Loop start time"',
+  },
+  'replay.loopStopPlaceholder': {
+    kind: 'mini-label',
+    why: 'endpoint marker (ruling 2026-11-15) — the placeholder is the loop-to field’s only visible label; the full name is its sr-only label "Loop stop time"',
+  },
 };
 
-// Exempt class 2 — power surfaces that are NOT a POWER_SURFACES file: the
-// expression editor's example script (AGENTS.md criterion bullet, "Exempt
-// power surfaces"). Keyed `<rel file>#<site id>`.
+// Keyed `<rel file>#<site id>`.
 const HINT_EXEMPT = {
-  'frontend/src/lib/views/Builder.svelte#const:EXAMPLE':
-    'the expression editor’s EXAMPLE script — power-surface content (metric expression text / the expression editor); Builder is outside POWER_SURFACES, so the exemption is declared here',
+  'frontend/src/lib/views/Builder.svelte#const:EXAMPLE': {
+    kind: 'power-surface',
+    why: 'the expression editor’s EXAMPLE script — metric expression text for power users; Builder is outside POWER_SURFACES, so the exemption is declared here',
+  },
 };
 
-// Exempt class 3 — placeholder values that cannot be resolved statically; the
-// text they render is checked at the site that owns it (the caller's own
-// placeholder, or an HINT_SOURCES const below). Same `<rel file>#<site id>` key.
+// Keyed `<rel file>#<site id>`. The text is resolved and verb-checked at the
+// site that owns it (the caller’s own placeholder, or a HINT_SOURCES const).
 const HINT_PASSTHROUGH = {
-  'frontend/src/lib/components/SuggestInput.svelte#expr:hint':
-    'the $derived `hint` expression — resolves to the caller’s placeholder (checked at its own site) or to PLAYER_SEARCH_HINT (checked via HINT_SOURCES); no literal to classify here',
-  'frontend/src/lib/components/SourceEditor.svelte#expr:placeholder':
-    'the component’s placeholder prop — passes the caller’s own hint to Monaco’s placeholder option and the fallback textarea; resolved and verb-checked at the caller’s site (the Builder’s EXAMPLE, HINT_EXEMPT)',
-  'frontend/src/lib/components/TokenSelect.svelte#expr:placeholder':
-    'the component’s placeholder prop — passes the caller’s own hint through to the input (resolved and verb-checked at the caller’s site, reports.metricHint = "Search stats…"); no literal to classify here',
+  'frontend/src/lib/components/SuggestInput.svelte#expr:hint': {
+    kind: 'passthrough',
+    why: 'the $derived `hint` expression — resolves to the caller’s placeholder (checked at its own site) or to S.common.searchPlayersHint (checked via HINT_SOURCES)',
+  },
+  'frontend/src/lib/components/SourceEditor.svelte#expr:placeholder': {
+    kind: 'passthrough',
+    why: 'the component’s placeholder prop — passes the caller’s own hint to Monaco and the fallback textarea; resolved and verb-checked at the caller’s site (the Builder’s EXAMPLE, HINT_EXEMPT)',
+  },
+  'frontend/src/lib/components/TokenSelect.svelte#expr:placeholder': {
+    kind: 'passthrough',
+    why: 'the component’s placeholder prop — passes the caller’s own hint through to the input (resolved and verb-checked at the caller’s site, reports.metricHint = "Search stats…")',
+  },
 };
 
-// Not exemptions but declaration inputs: consts whose text renders as an input
-// hint WITHOUT sitting on a placeholder attribute — they must still pass the
-// verb rule (the owner’s canonical 'Search players...' lives here). Keyed by
-// file; `name` is the same-file const the extractor resolves.
+// hint-source — NOT an exemption: a const whose text renders as an input hint
+// WITHOUT sitting on a placeholder attribute of its own, so it must still pass
+// the verb rule. Keyed by file; `catalog` is the catalog key the hint is read
+// from, or `name` is the same-file const the extractor resolves.
 const HINT_SOURCES = {
   'frontend/src/lib/components/SuggestInput.svelte': {
-    name: 'PLAYER_SEARCH_HINT',
-    why: 'the owner’s canonical hint — rendered into placeholder={hint} by SuggestInput’s player kind without a placeholder attribute of its own',
+    kind: 'hint-source',
+    catalog: 'common.searchPlayersHint',
+    why: 'the owner’s canonical hint — rendered into placeholder={hint} by SuggestInput’s player kind without a placeholder attribute of its own (the catalog key, resolved and verb-checked here)',
   },
 };
 
@@ -388,8 +441,8 @@ const PREFIX_RE = /^(store|metrics|query|dialogs|platform|analytics|plugin|libra
 const SVC_FILE = /^[^/]*service\.go$|^dialogs\.go$/;
 
 const SRC_EXT = new Set(['.js', '.svelte']);
-const isPower = (rel) => POWER_SURFACES.has(rel) || POWER_PREFIXES.some((p) => rel.startsWith(p));
-const isContent = (f) => CONTENT_FILES.some((c) => (c.endsWith('/') ? f.startsWith(c) : f === c));
+const isPower = (rel) => POWER_SURFACES.some((e) => e.path === rel) || POWER_PREFIXES.some((e) => rel.startsWith(e.prefix));
+const isContent = (f) => CONTENT_FILES.some((e) => (e.prefix ? f.startsWith(e.prefix) : f === e.path));
 const isTestFile = (name) => name.endsWith('.test.js');
 
 // stripComments — quote-aware removal of /* … */ and // … tails. This is THE
@@ -763,7 +816,7 @@ for (const [file, lits] of svelteLits) {
 for (const f of jsFiles) {
   const file = rel(f);
   if (isContent(file)) continue; // class 3 — content report below
-  if (isPower(file)) continue; // class 4 — generated builtin Svelte source (code)
+  if (isPower(file)) continue; // POWER_SURFACES: a generated-code or developer-cli file
   for (const text of jsLiterals(f)) if (denyHits(text).length) add(file, text);
 }
 for (const f of goFiles) {
@@ -1213,6 +1266,10 @@ function placeholderHintSites(S) {
     visit(ast);
     for (const [declFile, decl] of Object.entries(HINT_SOURCES)) {
       if (declFile !== file) continue;
+      if (decl.catalog) {
+        sites.push({ file, id: decl.catalog, text: catalogValue(S, decl.catalog), source: 'source' });
+        continue;
+      }
       sites.push({
         file,
         id: `const:${decl.name}`,
@@ -1242,6 +1299,12 @@ test('Check E — input hints are verb-like: every placeholder’s first word is
   const classified = placeholderSites.filter((s) => s.text && !isPower(s.file));
   const declaredRefs = new Set(sites.map((s) => `${s.file}#${s.id}`));
 
+  // Verb-style hints: a resolved inline or catalog-resolved hint whose first
+  // word is a declared verb. Counted over BOTH media, so moving a hint into the
+  // catalog (SqlConsole's, 2026-12-03) never drops the scan's proof below the
+  // floor. The floor is 4 and stays 4.
+  const verbStyle = (s) => !!s.text && Object.hasOwn(VERB_ALLOWLIST, s.text.trim().split(/\s+/)[0]);
+  const verbHints = sites.filter((s) => (s.source === 'inline' || s.source === 'catalog') && verbStyle(s));
   // Anti-vacuity floors — real numbers from the 2026-11-15 inventory (24
   // placeholder sites across 12 files; 17 resolve through the barrel, 5 are
   // inline, 1 is a same-file const, 1 cannot resolve, and 1 HINT_SOURCES
@@ -1251,7 +1314,7 @@ test('Check E — input hints are verb-like: every placeholder’s first word is
   assert.ok(placeholderSites.length >= 20, `extracted only ${placeholderSites.length} placeholder sites — the scan is broken`);
   assert.ok(distinctTexts.size >= 20, `only ${distinctTexts.size} distinct hint texts — the scan is broken`);
   assert.ok(catalog.length >= 15, `only ${catalog.length} barrel-resolved hints — the scan is broken`);
-  assert.ok(inline.length >= 4, `only ${inline.length} inline hints — the scan is broken`);
+  assert.ok(verbHints.length >= 4, `only ${verbHints.length} verb-style hints (inline + catalog-resolved) — the scan is broken`);
   assert.ok(script.length >= 1, `only ${script.length} script-const hints — the scan is broken`);
   assert.ok(
     sources.length >= 1 && Object.keys(HINT_SOURCES).length >= 1,
@@ -1274,24 +1337,25 @@ test('Check E — input hints are verb-like: every placeholder’s first word is
     if (!why || !why.trim()) stale.push(`${what} is missing its mandatory why`);
   };
   for (const [key, why] of Object.entries(VERB_ALLOWLIST)) requireWhy(`VERB_ALLOWLIST ${key}`, why);
-  for (const [key, why] of Object.entries(HINT_NONVERB)) {
-    requireWhy(`HINT_NONVERB ${key}`, why);
+  for (const [key, e] of Object.entries(HINT_NONVERB)) {
+    requireWhy(`HINT_NONVERB ${key}`, e.why);
     if (!sites.some((s) => s.source === 'catalog' && s.id === key)) {
       stale.push(`HINT_NONVERB ${key} matches no live placeholder — drop the stale exemption`);
     }
   }
-  for (const [ref, why] of Object.entries(HINT_EXEMPT)) {
-    requireWhy(`HINT_EXEMPT ${ref}`, why);
+  for (const [ref, e] of Object.entries(HINT_EXEMPT)) {
+    requireWhy(`HINT_EXEMPT ${ref}`, e.why);
     if (!declaredRefs.has(ref)) stale.push(`HINT_EXEMPT ${ref} matches no live site — drop the stale exemption`);
   }
-  for (const [ref, why] of Object.entries(HINT_PASSTHROUGH)) {
-    requireWhy(`HINT_PASSTHROUGH ${ref}`, why);
+  for (const [ref, e] of Object.entries(HINT_PASSTHROUGH)) {
+    requireWhy(`HINT_PASSTHROUGH ${ref}`, e.why);
     if (!declaredRefs.has(ref)) stale.push(`HINT_PASSTHROUGH ${ref} matches no live site — drop the stale exemption`);
   }
   for (const [file, decl] of Object.entries(HINT_SOURCES)) {
-    requireWhy(`HINT_SOURCES ${file}#${decl.name}`, decl.why);
-    if (!declaredRefs.has(`${file}#const:${decl.name}`)) {
-      stale.push(`HINT_SOURCES ${file}#${decl.name} matches no live site — drop the stale declaration`);
+    const ref = decl.catalog ?? decl.name;
+    requireWhy(`HINT_SOURCES ${file}#${ref}`, decl.why);
+    if (!declaredRefs.has(`${file}#${decl.catalog ? decl.catalog : `const:${decl.name}`}`)) {
+      stale.push(`HINT_SOURCES ${file}#${ref} matches no live site — drop the stale declaration`);
     }
   }
   assert.deepEqual(stale, [], `stale or undescribed input-hint declarations:\n  ${stale.join('\n  ')}`);
@@ -1301,7 +1365,7 @@ test('Check E — input hints are verb-like: every placeholder’s first word is
   const exempted = [];
   for (const s of sites) {
     const ref = `${s.file}#${s.id}`;
-    if (isPower(s.file)) continue; // class 4 — the SQL console's own placeholders
+    if (isPower(s.file)) continue; // POWER_SURFACES / POWER_PREFIXES file — not scanned here
     if (Object.hasOwn(HINT_PASSTHROUGH, ref)) continue;
     if (Object.hasOwn(HINT_EXEMPT, ref)) {
       exempted.push(ref);
@@ -1370,18 +1434,19 @@ const BUILTIN_JS_MODULES = [
 const isBuiltinSvelte = (file) => file.startsWith('frontend/src/lib/builtins/') && !file.includes('/generated/');
 
 // BUILTIN_NONCOPY — panel literals the copy shape reads as copy but that are
-// not user-facing text. Keyed file → exact literal, mandatory `why`, liveness
-// pinned in Check F. Empty until a real non-copy hit needs one.
+// not user-facing text. Keyed file → exact literal, each entry with its `kind`
+// and mandatory `why`, liveness pinned in Check F. Empty until a real non-copy
+// hit needs one.
 const BUILTIN_NONCOPY = {
   'frontend/src/lib/builtins/econ/EconCurve.svelte': [
-    { text: 'M', why: 'the SVG path command (move-to) of the curve line — drawing syntax, not copy' },
-    { text: 'L', why: 'the SVG path command (line-to) of the curve line — drawing syntax, not copy' },
+    { text: 'M', kind: 'code-syntax', why: 'the SVG path command (move-to) of the curve line — drawing syntax, not copy' },
+    { text: 'L', kind: 'code-syntax', why: 'the SVG path command (line-to) of the curve line — drawing syntax, not copy' },
   ],
   'frontend/src/lib/helperdefs.js': [
   ],
   'frontend/src/lib/builtins/match/panelhelpers.js': [
-    { text: 'Z', why: 'the ISO 8601 UTC designator of the stored import time (date parsing), not copy' },
-    { text: 'T', why: 'the ISO 8601 date-time separator of the stored import time (date parsing), not copy' },
+    { text: 'Z', kind: 'code-syntax', why: 'the ISO 8601 UTC designator of the stored import time (date parsing), not copy' },
+    { text: 'T', kind: 'code-syntax', why: 'the ISO 8601 date-time separator of the stored import time (date parsing), not copy' },
   ],
 };
 

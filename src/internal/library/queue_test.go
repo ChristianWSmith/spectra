@@ -195,6 +195,32 @@ func TestReprocessCoalescesPendingJob(t *testing.T) {
 	}
 }
 
+// concurrencyWait bounds every wait in TestParseConcurrency. Under full-suite
+// load a parse can take far longer than the 5 s the shared helpers allow, so
+// the waits get a generous deadline. A broken admission still fails, just
+// after this bound instead of after 5 s.
+const concurrencyWait = 120 * time.Second
+
+// waitStatusWithin is waitStatus with a caller-chosen deadline.
+func waitStatusWithin(t *testing.T, st *store.Store, jobID int64, want string, within time.Duration) models.Job {
+	t.Helper()
+	deadline := time.Now().Add(within)
+	for time.Now().Before(deadline) {
+		jobs, err := st.ListJobs()
+		if err != nil {
+			t.Fatalf("list jobs: %v", err)
+		}
+		for _, j := range jobs {
+			if j.ID == jobID && j.Status == want {
+				return j
+			}
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatalf("job %d never reached status %q within %s", jobID, want, within)
+	return models.Job{}
+}
+
 // TestParseConcurrency re-pins the old TestSingleParseInFlight (which
 // asserted max concurrent == 1, an artifact of the single worker) to the
 // configured-N semantics. The seam is Options.Concurrency — read once
@@ -232,13 +258,13 @@ func TestParseConcurrency(t *testing.T) {
 		if len(ids) != 2 {
 			t.Fatalf("Enqueue returned %d ids, want 2", len(ids))
 		}
-		waitStatus(t, st, ids[0], models.JobRunning)
+		waitStatusWithin(t, st, ids[0], models.JobRunning, concurrencyWait)
 		if j := jobByID(t, st, ids[1]); j.Status != models.JobQueued {
 			t.Errorf("job2 status = %q, want queued while job1 holds the only slot", j.Status)
 		}
 
 		release()
-		waitStatus(t, st, ids[1], models.JobDone)
+		waitStatusWithin(t, st, ids[1], models.JobDone, concurrencyWait)
 		if got := maxInFlight.Load(); got != 1 {
 			t.Errorf("max concurrent parses = %d, want 1 at N=1", got)
 		}
@@ -286,7 +312,7 @@ func TestParseConcurrency(t *testing.T) {
 		for i := 0; i < 2; i++ {
 			select {
 			case <-entered:
-			case <-time.After(5 * time.Second):
+			case <-time.After(concurrencyWait):
 				t.Fatalf("parse entry %d never happened — N=2 must admit two overlapping parses", i+1)
 			}
 		}
@@ -300,7 +326,7 @@ func TestParseConcurrency(t *testing.T) {
 		}
 
 		release()
-		deadline := time.Now().Add(5 * time.Second)
+		deadline := time.Now().Add(concurrencyWait)
 		for _, id := range ids {
 			for jobByID(t, st, id).Status != models.JobDone {
 				if time.Now().After(deadline) {

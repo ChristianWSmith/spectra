@@ -1,4 +1,5 @@
 import './compile-worker-node.mjs';
+import * as S from '../src/lib/strings/index.js';
 // Source pins for the standard player-search hint (owner ruling): every
 // PLAYER-search input says exactly "Search players..." — three ASCII
 // periods, NOT the … glyph the old per-view hints used ("Search
@@ -32,14 +33,19 @@ console.log('A. SuggestInput owns the one spelling of the hint');
 {
   const si = src('components/SuggestInput.svelte');
   check(
-    'THE standard hint constant is exactly "Search players..." (three ASCII periods)',
-    /const PLAYER_SEARCH_HINT = 'Search players\.\.\.';/.test(si),
-    (si.match(/const PLAYER_SEARCH_HINT = [^\n]+/) || ['<absent>'])[0],
+    'THE standard hint is read from the catalog (S.common.searchPlayersHint), no local literal',
+    /S\.common\.searchPlayersHint/.test(si) && !/const PLAYER_SEARCH_HINT/.test(si),
+    (si.match(/const PLAYER_SEARCH_HINT[^\n]*/) || ['<no local constant>'])[0],
   );
-  check('it never uses the … glyph', !si.includes('Search players…'));
+  check(
+    'the catalog value is exactly "Search players..." (three ASCII periods)',
+    S.common.searchPlayersHint === 'Search players...',
+    JSON.stringify(S.common.searchPlayersHint),
+  );
+  check('it never uses the … glyph', !si.includes('Search players…') && !S.common.searchPlayersHint.includes('…'));
   check(
     'a kind="player" box falls back to it; a text-kind box gets nothing',
-    /kind === 'player' \? PLAYER_SEARCH_HINT : ''/.test(si),
+    /kind === 'player' \? S\.common\.searchPlayersHint : ''/.test(si),
   );
   check('the input renders the resolved hint', /placeholder=\{hint\}/.test(si));
   // An explicit caller placeholder still wins (Library's map facet relies
@@ -69,8 +75,8 @@ console.log('B. every player-search site renders it (no override, one accessible
       block.replace(/\s+/g, ' ').slice(0, 160),
     );
     check(
-      `${file} #${id}: accessible name is the same "Search players"`,
-      block.includes('ariaLabel="Search players"'),
+      `${file} #${id}: accessible name is the catalog's searchPlayersAria (not a literal)`,
+      block.includes('ariaLabel={S.common.searchPlayersAria}') && !block.includes('ariaLabel="'),
       block.replace(/\s+/g, ' ').slice(0, 160),
     );
   }
@@ -91,8 +97,13 @@ console.log('C. the retired per-view spellings are gone (old → new re-pin)');
   // its aria-label (it is overridden by aria-label when present, so a
   // stale word there would be a second spelling).
   check(
-    'PlayerProfile: the sr-only label says "Search players" too',
-    src('views/PlayerProfile.svelte').includes('<label class="sr-only" for="prof-q">Search players</label>'),
+    'PlayerProfile: the sr-only label reads the same catalog string ("Search players") too',
+    src('views/PlayerProfile.svelte').includes('<label class="sr-only" for="prof-q">{S.common.searchPlayersAria}</label>'),
+  );
+  check(
+    'the catalog searchPlayersAria value is exactly "Search players"',
+    S.common.searchPlayersAria === 'Search players',
+    JSON.stringify(S.common.searchPlayersAria),
   );
 }
 
@@ -103,22 +114,32 @@ console.log('D. non-player search hints are deliberate leave-alones');
   // MatchPicker and PlayerPicker are styled as a pair and both keep
   // "Filter …". Changing PlayerPicker alone would fork that pair.
   check(
-    'MatchPicker keeps "Filter matches…" (a match filter, out of scope)',
-    src('components/MatchPicker.svelte').includes('placeholder="Filter matches…"'),
+    'MatchPicker keeps the "Filter matches…" catalog placeholder (a match filter, out of scope)',
+    src('components/MatchPicker.svelte').includes('placeholder={S.common.matchPickerFilterPlaceholder}') &&
+      S.common.matchPickerFilterPlaceholder === 'Filter matches…',
+    JSON.stringify(S.common.matchPickerFilterPlaceholder),
   );
   check(
-    'PlayerPicker keeps "Filter players…" (picker option filter, not a search box)',
-    src('components/PlayerPicker.svelte').includes('placeholder="Filter players…"'),
+    'PlayerPicker keeps the "Filter players…" catalog placeholder (picker option filter, not a search box)',
+    src('components/PlayerPicker.svelte').includes('placeholder={S.common.playerPickerFilterPlaceholder}') &&
+      S.common.playerPickerFilterPlaceholder === 'Filter players…',
+    JSON.stringify(S.common.playerPickerFilterPlaceholder),
   );
 
   // App-wide: no OTHER placeholder anywhere mentions players, so the
-  // standard is the only player hint spelling left in the tree.
+  // standard is the only player hint spelling left in the tree. A
+  // placeholder is either a literal attribute or a catalog read
+  // (placeholder={S.<area>.<key>}); both are resolved to their text.
   const svelte = readdirSync('src/lib', { recursive: true }).filter((f) => String(f).endsWith('.svelte'));
   const playerHints = [];
   for (const f of svelte) {
     const text = readFileSync(`src/lib/${f}`, 'utf8');
     for (const m of text.matchAll(/placeholder="([^"]*[Pp]layer[^"]*)"/g)) {
       playerHints.push(`${f}: ${m[1]}`);
+    }
+    for (const m of text.matchAll(/placeholder=\{S\.(\w+)\.(\w+)\}/g)) {
+      const value = S[m[1]]?.[m[2]];
+      if (typeof value === 'string' && /[Pp]layer/.test(value)) playerHints.push(`${f}: ${value}`);
     }
   }
   check(

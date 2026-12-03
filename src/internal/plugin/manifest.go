@@ -71,8 +71,7 @@ type MetricDef struct {
 type ReportTemplate struct {
 	ID     string `json:"id"`
 	Title  string `json:"title"`
-	Scope  string `json:"scope"`  // match|player|round
-	Format string `json:"format"` // md|html
+	Scope  string `json:"scope"` // match|profile
 	Origin string `json:"origin"`
 	Body   string `json:"body"`
 }
@@ -146,11 +145,8 @@ func ValidateManifest(data []byte) (Manifest, error) {
 		if !slugRe.MatchString(r.ID) {
 			return Manifest{}, fmt.Errorf("plugin %q: reportTpls[%d] id %q must match %s", m.ID, i, r.ID, slugRe.String())
 		}
-		if r.Scope != "match" && r.Scope != "player" && r.Scope != "round" && r.Scope != "profile" {
-			return Manifest{}, fmt.Errorf("plugin %q: reportTpls[%d] scope %q must be match|player|round|profile", m.ID, i, r.Scope)
-		}
-		if r.Format != "md" && r.Format != "html" {
-			return Manifest{}, fmt.Errorf("plugin %q: reportTpls[%d] format %q must be md|html", m.ID, i, r.Format)
+		if r.Scope != "match" && r.Scope != "profile" {
+			return Manifest{}, fmt.Errorf("plugin %q: reportTpls[%d] scope %q must be match|profile", m.ID, i, r.Scope)
 		}
 		if strings.TrimSpace(r.Body) == "" {
 			return Manifest{}, fmt.Errorf("plugin %q: reportTpls[%d] has an empty body", m.ID, i)

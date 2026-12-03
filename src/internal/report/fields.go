@@ -18,16 +18,12 @@ type TemplateField struct {
 const templateFieldDepth = 2
 
 // TemplateFields lists the fields of the data a template of this scope is
-// rendered against (match, player or round). An unknown scope lists none.
+// rendered against (match or profile). An unknown scope lists none.
 func TemplateFields(scope string) []TemplateField {
 	var data any
 	switch scope {
 	case "match":
 		data = MatchReport{}
-	case "player":
-		data = PlayerReport{}
-	case "round":
-		data = RoundReport{}
 	case "profile":
 		data = ProfileReport{}
 	default:

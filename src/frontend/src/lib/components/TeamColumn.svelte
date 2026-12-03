@@ -20,8 +20,16 @@
   //                   is the caller's (roster slot order by default)
   //   teamMuted       every player on the team voice-muted → the team
   //                   mute button's state
-  //   onToggleTeamMute()  team mute click (caller applies setMutedMany
-  //                   and re-derives each card's `muted`)
+  //   onToggleTeamMute()  team mute toggle (caller applies setMutedMany
+  //                   and re-derives each card's `muted`); it sits inside
+  //                   the team's volume popover, which the mute button opens
+  //   teamVolume      0..100 — the team's voice slider in that popover (the
+  //                   caller composes it with each player's own volume)
+  //   onSetTeamVolume(pct)  slider input
+  //   teamHidden      true = the team is hidden on the radar (its players are
+  //                   drawn only while visible to the enemy team); the eye
+  //                   button's pressed state
+  //   onToggleTeamHidden()  the eye button's toggle (the caller owns the state)
   //
   // Layout: the card stack carries a gutter (~10px past the card) as
   // padding so the player-color rings (box-shadow, 3px past the card)
@@ -34,6 +42,7 @@
   // (a rewrap cascade is exactly the card jitter this stack must not
   // have).
   import PlayerCard from './PlayerCard.svelte';
+  import VoicePopover from './VoicePopover.svelte';
   import { teamClass } from '../teams.js';
   import * as S from '../strings/index.js'; // chrome copy (strings-audit Check B)
 
@@ -44,6 +53,10 @@
     players = [],
     teamMuted = false,
     onToggleTeamMute = () => {},
+    teamVolume = 100,
+    onSetTeamVolume = () => {},
+    teamHidden = false,
+    onToggleTeamHidden = () => {},
   } = $props();
 
   // Roster identity keys the each-block; a row without a steam id falls
@@ -59,13 +72,37 @@
     >
     <button
       type="button"
-      class="btn small ghost tc-mute"
-      class:warn={teamMuted}
-      aria-pressed={teamMuted}
-      aria-label={S.fill(S.common.teamColumnMuteLabel, { name: teamName })}
-      title={teamMuted ? `Unmute ${teamName} voice` : `Mute ${teamName} voice`}
-      onclick={onToggleTeamMute}
-    ><span class="codicon {teamMuted ? 'codicon-mute' : 'codicon-unmute'}" aria-hidden="true"></span></button>
+      class="btn small ghost tc-hide"
+      class:warn={teamHidden}
+      aria-pressed={teamHidden}
+      aria-label={S.fill(S.replay.teamHideAria, { name: teamName })}
+      title={S.fill(teamHidden ? S.replay.showTeamTitle : S.replay.hideTeamTitle, { name: teamName })}
+      onclick={onToggleTeamHidden}
+      ><span class="codicon {teamHidden ? 'codicon-eye-closed' : 'codicon-eye'}" aria-hidden="true"></span></button
+    >
+    <VoicePopover
+      name={teamName}
+      muted={teamMuted}
+      volume={teamVolume}
+      onToggleMute={onToggleTeamMute}
+      onSetVolume={onSetTeamVolume}
+    >
+      {#snippet trigger(v)}
+        <button
+          type="button"
+          class="btn small ghost tc-mute"
+          class:warn={teamMuted}
+          aria-pressed={teamMuted}
+          aria-expanded={v.open}
+          aria-haspopup="true"
+          aria-label={S.fill(S.common.teamColumnMuteLabel, { name: teamName })}
+          title={S.fill(S.replay.voiceVolumeTitle, { name: teamName })}
+          bind:this={v.ref.el}
+          onclick={v.toggle}
+          ><span class="codicon {teamMuted ? 'codicon-mute' : 'codicon-unmute'}" aria-hidden="true"></span></button
+        >
+      {/snippet}
+    </VoicePopover>
   </div>
   <div class="tc-cards">
     {#each players as p, i (keyOf(p, i))}
@@ -108,7 +145,8 @@
     font-size: var(--fs-section);
   }
 
-  .tc-mute {
+  .tc-mute,
+  .tc-hide {
     flex: none;
     padding: 0 5px;
     line-height: 1;

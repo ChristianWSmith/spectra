@@ -1,16 +1,13 @@
 # Career report — {{.Name}} ({{.SteamID}})
 
-- Win {{index .Metrics "career_win_pct"}}
-- ADR {{index .Metrics "career_adr"}} (σ {{index .Metrics "career_adr_sigma"}}) · HS% {{index .Metrics "career_hs_pct"}} · K/D {{index .Metrics "career_kd"}} · KAST {{index .Metrics "career_kast"}}
-- Opening kill tags {{index .Metrics "career_opening_rate"}} · Trade % {{index .Metrics "career_trade_rate"}}
-- Clutch win {{index .Metrics "career_clutch_win_rate"}} · Enemies flashed per match {{index .Metrics "career_avg_enemies_flashed"}} · Utility damage per match {{index .Metrics "career_avg_util_damage"}}
+{{range .Sections}}{{if .Level}}{{heading .Level}} {{.Title}}
 
-## Match history
+{{end}}{{if .Text}}{{.Text}}
 
-| Imported | Map | Result | Score | Start | KD | ADR | KAST |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-{{range .Matches}}| {{.ExtractedAt}} | {{.Map}} | {{if .Win}}win{{else}}loss{{end}} | {{.ScoreCT}}–{{.ScoreT}} | {{.StartSide}} | {{with .KD}}{{printf "%.2f" .}}{{else}}—{{end}} | {{with .ADR}}{{printf "%.1f" .}}{{else}}—{{end}} | {{with .KASTPct}}{{printf "%.1f" .}}%{{else}}—{{end}} |
+{{end}}{{if .Rows}}| {{join .Header}} |
+| {{dashes .Header}} |
+{{range .Rows}}| {{join .}} |
 {{end}}
----
+{{end}}{{end}}---
 
 Generated {{.GeneratedAt}} by Spectra from the local library.

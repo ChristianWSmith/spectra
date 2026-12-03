@@ -67,8 +67,12 @@ func main() {
 	b := s.classify()
 	failing := s.report(b, readFrontend(strings.Split(*jsDirs, ",")))
 	if failing > 0 {
-		fmt.Fprintf(os.Stderr, "deadscan: %d finding(s) in failing categories (see the failing list in the report above)\n", failing)
-		fmt.Fprintln(os.Stderr, "If any of these are flagged in error, update deadscan, but don't ever add explicit exceptions.")
+		fmt.Fprintf(os.Stderr, "deadscan: %d finding(s) in failing categories (see the failing list in the report above). Exit 1.\n", failing)
+		fmt.Fprintln(os.Stderr, "A flagged item is a candidate, not a verdict. Check it by hand before deleting anything.")
+		fmt.Fprintln(os.Stderr, "The rules in this scanner are the only way to clear a finding. Never add an exception list, an allowlist, an ignore entry, a name list, or a special case for a package or a class name.")
+		fmt.Fprintln(os.Stderr, "A false positive is a bug in the scanner: fix the scanner with a general rule, never by changing the flagged code.")
+		fmt.Fprintln(os.Stderr, "A missed dead item is also a scanner bug: add a general detection rule that proves it.")
+		fmt.Fprintln(os.Stderr, "The scanner must not depend on which app it runs in: no names from this repo. A failing scan blocks the full test suite.")
 		os.Exit(1)
 	}
 }

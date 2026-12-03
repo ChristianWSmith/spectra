@@ -1030,7 +1030,7 @@
           id="lib-filter-player"
           inputClass="lib-filter"
           kind="player"
-          ariaLabel="Search players"
+          ariaLabel={S.common.searchPlayersAria}
           items={libPlayers}
           bind:value={playerFilter}
           onselect={(p) => (playerFilter = p.steamId || p.name)}

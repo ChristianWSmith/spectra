@@ -31,9 +31,41 @@ func expandSideJoinMacros(seed string) string {
 	})
 }
 
+// The set-form macros, expanded by expandSetMacros before the fragments are spliced (see
+// ExpandMetricMacros). Each names the set CTE its matches come from and expands to the Go builder's
+// text for that set: the profile metrics' union-set folds.
+var (
+	killsSetMacro  = regexp.MustCompile(`\{\{KILLS_SET:(\w+)\}\}`)
+	damageSetMacro = regexp.MustCompile(`\{\{DAMAGE_SET:(\w+)\}\}`)
+	flashSetMacro  = regexp.MustCompile(`\{\{FLASH_SET:(\w+)\}\}`)
+	clutchSetMacro = regexp.MustCompile(`\{\{CLUTCH_SET:(\w+)\}\}`)
+)
+
+// expandSetMacros applies the set-form macros. The builders' text is written as a seed literal
+// (quotes doubled), like every other seed expansion.
+func expandSetMacros(seed string) string {
+	seed = expandMacro(seed, killsSetMacro, func(g []string) string {
+		return sqlLiteral(killsCountedCTEOver(g[1]))
+	})
+	seed = expandMacro(seed, damageSetMacro, func(g []string) string {
+		return sqlLiteral(damageCountedCTEOver(g[1]))
+	})
+	seed = expandMacro(seed, flashSetMacro, func(g []string) string {
+		return sqlLiteral(flashPairCTEOver(g[1]))
+	})
+	return expandMacro(seed, clutchSetMacro, func(g []string) string {
+		return sqlLiteral(clutchBody(g[1]))
+	})
+}
+
 // The parameterised macros, by the pass that expands them (see seedMacroPasses).
 // Each is documented where it is defined; this is the catalogue.
 //
+//	expandSetMacros (this file, before the fragments are spliced)
+//	  {{KILLS_SET:name}}           the counted-kill fold over the matches of set CTE name
+//	  {{DAMAGE_SET:name}}          the counted-damage pair over the matches of set CTE name
+//	  {{FLASH_SET:name}}           the flash-blind link over the matches of set CTE name
+//	  {{CLUTCH_SET:name}}          the clutch body over the matches of set CTE name
 //	expandRatioMacros (career_sql.go)
 //	  {{RATIO_STORED:num:den}}     career ratio of two stored metrics' guarded sums
 //	expandSideJoinMacros (this file)
@@ -59,6 +91,9 @@ func expandSideJoinMacros(seed string) string {
 //	  {{SUM_STORED:name}}          career guarded sum of one stored metric
 //	strings.ReplaceAll (expandRowMacros)
 //	  {{TEAM_FREE}}                the not-a-team-kill rule
+//	  {{PROFILE_WINDOW_MINE}}      the profile window's ranked matches (the mine CTE)
+//	  {{TRADE_OPPS}}               the player's trade-opportunity join (match_trade_opps)
+//	  {{ROUND_CLASS_ROUNDS_JOIN}}  the join of a round side class to its round
 //	expandConstMacros (metric_constants.go)
 //	  {{CONST:NAME}}               a named threshold from metricConstants
 //	  {{WEAPON_KEY_VALUES}}        the display-name to weapons-key pairs (models.WeaponDataKeys), as a VALUES list
@@ -99,9 +134,23 @@ func expandCountTemplate(tmpl, value string) string {
 // row is not a team kill (the attacker and victim are not on the same side).
 const teamFreeText = "NOT (COALESCE(a_side, '''') <> '''' AND a_side = v_side)"
 
+// profileWindowMineText is the mine CTE of the profile window: the player's matches under the
+// window's map and side filters, ranked newest first. It is the text the profile delta rows
+// state (rows whose CTE is written on one line, with the entry columns).
+const profileWindowMineText = `mine AS ( SELECT ps.match_id AS match_id, ps.won AS won, ps.entry_kills AS entry_kills, ps.entry_deaths AS entry_deaths, ROW_NUMBER() OVER ( ORDER BY (m.patch_version = 0) DESC, m.patch_version DESC, m.extracted_at DESC, m.id DESC ) AS rn FROM player_stats ps JOIN matches m ON m.id = ps.match_id WHERE ps.steam_id = :steam_id AND (:map = ''all'' OR m.map = :map) AND (:side = ''all'' OR ps.side = :side) )`
+
+// tradeOppsJoinText is the player's trade-opportunity row, joined to its player-stats row.
+const tradeOppsJoinText = "LEFT JOIN match_trade_opps mto ON mto.match_id = ps.match_id AND mto.steam_id = ps.steam_id"
+
+// roundClassRoundsJoinText joins a round_side_classes row to its round.
+const roundClassRoundsJoinText = "LEFT JOIN rounds ON round_side_classes.match_id = rounds.match_id AND round_side_classes.round = rounds.number"
+
 // expandRowMacros applies the dim, count and human-guard macros to a seed text.
 func expandRowMacros(seed string) string {
 	seed = strings.ReplaceAll(seed, "{{TEAM_FREE}}", teamFreeText)
+	seed = strings.ReplaceAll(seed, "{{PROFILE_WINDOW_MINE}}", profileWindowMineText)
+	seed = strings.ReplaceAll(seed, "{{TRADE_OPPS}}", tradeOppsJoinText)
+	seed = strings.ReplaceAll(seed, "{{ROUND_CLASS_ROUNDS_JOIN}}", roundClassRoundsJoinText)
 	seed = expandMacro(seed, dimSumMacro, func(g []string) string {
 		return dimSumText(g[1])
 	})

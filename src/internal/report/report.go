@@ -1,8 +1,7 @@
 // Package report implements M5 §2.5's templated report generation: Go
-// text/template documents (markdown + HTML) rendered in-process from
-// store getters — no frontend round-trip, printable, diffable. Builtin
-// templates cover the match/player/round scopes (acceptance: "save to a
-// report"); declarative plugins may register additional templates with
+// text/template documents (Markdown) rendered in-process from store getters
+// — no frontend round-trip, diffable. Builtin templates cover the match and
+// profile scopes; declarative plugins may register additional templates with
 // the same data maps.
 //
 // v1 deviation (documented): heatmap PNG embeds, clip links and the zip
@@ -26,8 +25,7 @@ import (
 type Template struct {
 	ID     string `json:"id"`
 	Title  string `json:"title"`
-	Scope  string `json:"scope"`  // match|player|round
-	Format string `json:"format"` // md|html
+	Scope  string `json:"scope"`  // match|profile
 	Origin string `json:"origin"` // builtin|plugin
 	Body   string `json:"body"`
 }
@@ -48,25 +46,18 @@ type Template struct {
 // detonation tick when unpaired), so the report's tick column is
 // throw-based like every other time the utility log shows.
 type MatchReport struct {
-	Match       models.Match
-	CTName      string
-	TName       string
-	Scoreboard  []models.PlayerStatsRow
-	Rounds      []models.RoundRow
-	Economy     []models.EconomyRow
-	Clutches    []models.Clutch
-	Utility     []models.UtilityEvent
-	Metrics     map[string]MetricCells
-	GeneratedAt time.Time
-}
-
-// PlayerReport is the player-scope data map.
-type PlayerReport struct {
-	Match       models.Match
-	SteamID     string
-	Player      models.PlayerStatsRow
-	Rounds      []models.PlayerRoundStat
-	Metrics     map[string]MetricCells
+	Match      models.Match
+	CTName     string
+	TName      string
+	Scoreboard []models.PlayerStatsRow
+	Rounds     []models.RoundRow
+	Economy    []models.EconomyRow
+	Clutches   []models.Clutch
+	Utility    []models.UtilityEvent
+	Metrics    map[string]MetricCells
+	// Sections is the built-in Match dump (buildMatchSections): the Match
+	// view's default tabs and panels, in view order.
+	Sections    []Section
 	GeneratedAt time.Time
 }
 
@@ -251,13 +242,6 @@ func metricCells(st *store.Store, matchID int64, sb []models.PlayerStatsRow) (ma
 	return cells, nil
 }
 
-// RoundReport is the round-scope data map.
-type RoundReport struct {
-	Match       models.Match
-	Detail      models.RoundDetail
-	GeneratedAt time.Time
-}
-
 // BuildMatchData composes the match-scope data from store getters.
 func BuildMatchData(st *store.Store, matchID int64) (*MatchReport, error) {
 	m, err := st.GetMatch(matchID)
@@ -300,12 +284,18 @@ func BuildMatchData(st *store.Store, matchID int64) (*MatchReport, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &MatchReport{
+	rep := &MatchReport{
 		Match: *m, CTName: ctName, TName: tName, Scoreboard: sb,
 		Rounds: rounds, Economy: econ,
 		Clutches: clutches, Utility: utility, Metrics: cells,
 		GeneratedAt: time.Now().UTC(),
-	}, nil
+	}
+	sections, err := buildMatchSections(st, rep)
+	if err != nil {
+		return nil, err
+	}
+	rep.Sections = sections
+	return rep, nil
 }
 
 // teamNames resolves display names for a match's two teams (the score line
@@ -364,67 +354,9 @@ func synthTeamNames(sb []models.PlayerStatsRow) (ctName, tName string) {
 	return pick("ct"), pick("t")
 }
 
-// BuildPlayerData composes the player-scope data: the aggregate row from
-// the match scoreboard + the per-round rows.
-func BuildPlayerData(st *store.Store, matchID int64, steamID string) (*PlayerReport, error) {
-	if steamID == "" {
-		return nil, fmt.Errorf("no player was selected for this report")
-	}
-	m, err := st.GetMatch(matchID)
-	if err != nil {
-		return nil, err
-	}
-	sb, err := st.GetScoreboard(matchID, "", false)
-	if err != nil {
-		return nil, err
-	}
-	var agg models.PlayerStatsRow
-	found := false
-	for _, r := range sb {
-		if r.SteamID == steamID {
-			agg, found = r, true
-			break
-		}
-	}
-	if !found {
-		return nil, fmt.Errorf("player %s is not in match %d", steamID, matchID)
-	}
-	prs, err := st.GetPlayerRounds(matchID, steamID)
-	if err != nil {
-		return nil, err
-	}
-	// Same read-back as the match scope (design §3.6 + Q2 + the
-	// 2026-11-17 count-seed conversion): the player's metric cells
-	// (ADR/HS%/KD/KDA, the converting K/D/A/Openings/Trades/Best
-	// streak/Enemies flashed halves AND the K/D/MVPs/Rounds/Damage
-	// count cells) come from the stored fresh rows for this match.
-	cells, err := metricCells(st, matchID, sb)
-	if err != nil {
-		return nil, err
-	}
-	return &PlayerReport{
-		Match: *m, SteamID: steamID, Player: agg, Rounds: prs,
-		Metrics: cells, GeneratedAt: time.Now().UTC(),
-	}, nil
-}
-
-// BuildRoundData composes the round-scope data (round + economy + events
-// + chat).
-func BuildRoundData(st *store.Store, matchID int64, round int) (*RoundReport, error) {
-	m, err := st.GetMatch(matchID)
-	if err != nil {
-		return nil, err
-	}
-	det, err := st.GetRoundDetail(matchID, round)
-	if err != nil {
-		return nil, err
-	}
-	return &RoundReport{Match: *m, Detail: *det, GeneratedAt: time.Now().UTC()}, nil
-}
-
 // Render executes template body against data and returns the document.
 func Render(id, body string, data any) (string, error) {
-	tpl, err := template.New(id).Parse(body)
+	tpl, err := template.New(id).Funcs(templateFuncs).Parse(body)
 	if err != nil {
 		return "", fmt.Errorf("couldn't parse the report template %s: %w", id, err)
 	}

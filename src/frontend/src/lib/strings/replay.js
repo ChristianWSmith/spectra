@@ -33,12 +33,15 @@ export const replay = {
   frameAria: 'Frame',
   readoutTitle: 'frame {frame}/{frames} · tick {tick}',
   prevRoundLabel: 'Previous round',
-  seekBackLabel: 'Seek −15 seconds',
+  // The back/forward skip amount is the loop-length pref (`loop_secs`),
+  // read at the call site with S.fill — the same number the loop
+  // quick-range button shows, so the two can never disagree.
+  seekBackLabel: 'Seek −{n} s',
   pause: 'Pause',
   play: 'Play',
   pauseSpace: 'Pause (Space)',
   playSpace: 'Play (Space)',
-  seekFwdLabel: 'Seek +15 seconds',
+  seekFwdLabel: 'Seek +{n} s',
   nextRoundLabel: 'Next round',
   speedTriggerTitle: 'Playback speed (, / .)',
   speedAria: 'Playback speed',
@@ -189,4 +192,17 @@ export const replay = {
   toggleRawJsonTitle: 'Toggle raw JSON',
   copyLabel: 'Copy',
   seekToEvent: 'Watch this event',
+
+  // per-player and per-team voice popovers (the card / team mute buttons
+  // open them; fill: name = the player or the team)
+  voiceVolumeTitle: 'Voice volume and mute for {name}',
+  // per-team show/hide on the radar (TeamColumn's eye button; the aria label
+  // stays fixed and aria-pressed carries the hidden state, like the mute button)
+  teamHideAria: 'Hide {name} on the radar',
+  hideTeamTitle: 'Hide {name} on the radar unless an enemy can see them',
+  showTeamTitle: 'Show {name} on the radar',
+  voicePopoverAria: 'Voice controls for {name}',
+  voiceSliderAria: 'Voice volume for {name}',
+  voiceMuteAria: 'Mute {name} voice',
+  voiceUnmuteAria: 'Unmute {name} voice',
 };

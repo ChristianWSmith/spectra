@@ -5,13 +5,12 @@ import { copyClosure } from './copy-closure.mjs';
 // the editor's read-only/fork/delete rules, the create flow, the
 // preview target gate and the viewstate round-trip.
 //   A. mount shape — header + help target, the two-panel grid;
-//   B. the list: one row per template carrying title, scope, format and
-//      ORIGIN chips in the served order, and a trash button on user rows
-//      only;
+//   B. the list: one row per template carrying title, scope and ORIGIN
+//      chips in the served order, and a trash button on user rows only;
 //   C. the origin group + title search narrow the list (client-side —
 //      the catalog is single-digit), each empty state distinct;
-//   D. the editor: field order (Title / Scope / Format / Template body),
-//      the scope + format vocabularies, the monospace power-surface body;
+//   D. the editor: field order (Title / Scope / Template body), the scope
+//      vocabulary, the monospace power-surface body;
 //   E. built-ins are read-only (Save disabled, fields readonly, the
 //      chip's title, no delete anywhere) and plugin rows fork on save
 //      (payload id "") — the metric editor's rule;
@@ -236,24 +235,20 @@ const setCheck = async (el, on) => {
 
 // --- The scripted backend ---------------------------------------------------
 const BUILTIN = {
-  id: 'match.md', title: 'Match report', scope: 'match', format: 'md',
+  id: 'match.md', title: 'Match report', scope: 'match',
   origin: 'builtin', body: 'builtin body',
 };
-const BUILTIN_HTML = {
-  id: 'match.html', title: 'Match report (HTML)', scope: 'match', format: 'html',
-  origin: 'builtin', body: '<h1>builtin</h1>',
-};
 const USER = {
-  id: 'my-summary', title: 'My summary', scope: 'player', format: 'html',
+  id: 'my-summary', title: 'My summary', scope: 'player',
   origin: 'user', body: 'user body',
 };
 const PLUGIN = {
-  id: 'plug-tpl', title: 'Plugin report', scope: 'round', format: 'md',
+  id: 'plug-tpl', title: 'Plugin report', scope: 'profile',
   origin: 'plugin', body: 'plugin body',
 };
 // The served catalog mutates with the mutators, exactly as the store
 // would: a create appends, an update replaces, a delete drops.
-let TPLS = [BUILTIN, BUILTIN_HTML, USER, PLUGIN];
+let TPLS = [BUILTIN, USER, PLUGIN];
 
 const savedPayloads = [];
 const deletedIds = [];
@@ -355,21 +350,21 @@ console.log('A. mount shape — header + help target over the two-panel grid');
 console.log('B. the list renders every template with its origin chip, in the served order');
 {
   const rows = $('.rb-row');
-  check('four rows, one per served template',
-    rows.length === 4, `${rows.length} rows`);
+  check('three rows, one per served template',
+    rows.length === 3, `${rows.length} rows`);
   check('titles render in the served order',
     rows.map((x) => x.querySelector('.rb-row-title').textContent.trim()).join('|') ===
-      'Match report|Match report (HTML)|My summary|Plugin report',
+      'Match report|My summary|Plugin report',
     rows.map((x) => x.querySelector('.rb-row-title').textContent.trim()).join('|'));
-  check('every row carries its scope and format chips; a built-in or plugin row adds its origin marker, a user row none',
+  check('every row carries its scope chip; a built-in or plugin row adds its origin marker, a user row none',
     rows.every((x) => {
       const chips = [...x.querySelectorAll('.rb-row-sub .chip')].map((c) => c.textContent.trim());
-      return chips.length >= 2 && chips.slice(0, 2).every((t) => t !== '');
+      return chips.length >= 1 && chips[0] !== '';
     }),
     rows.map((x) => [...x.querySelectorAll('.rb-row-sub .chip')].map((c) => c.textContent.trim()).join('/')).join(' | '));
-  const origins = rows.map((x) => x.querySelectorAll('.rb-row-sub .chip')[2]?.textContent.trim() ?? '');
+  const origins = rows.map((x) => x.querySelectorAll('.rb-row-sub .chip')[1]?.textContent.trim() ?? '');
   check('the origin markers read built-in / plugin; a user row carries none',
-    JSON.stringify(origins) === JSON.stringify(['built-in', 'built-in', '', 'plugin']),
+    JSON.stringify(origins) === JSON.stringify(['built-in', '', 'plugin']),
     JSON.stringify(origins));
   const withTrash = rows.filter((x) => x.querySelector('.rb-row-acts .codicon-trash'));
   check('only the user row carries a trash button (built-ins and plugins never do)',
@@ -406,7 +401,7 @@ console.log('C. the origin group and the title search narrow the list (client-si
   await setCheck(boxes[1], true);
   await setCheck(boxes[2], true);
   check('all three back on → the whole catalog returns',
-    $('.rb-row').length === 4, `${$('.rb-row').length} rows`);
+    $('.rb-row').length === 3, `${$('.rb-row').length} rows`);
   await setInput(search, 'my');
   check('the title search narrows by title',
     $('.rb-row').length === 1 &&
@@ -422,18 +417,16 @@ console.log('C. the origin group and the title search narrow the list (client-si
 console.log('D. the editor form — field order and vocabularies');
 {
   const labels = $('.rb-fields .field-label').map((l) => l.textContent.trim());
-  check('field order is Title, Scope, Format, Template body',
-    JSON.stringify(labels) === JSON.stringify(['Title', 'Scope', 'Format', 'Template body']),
+  check('field order is Title, Scope, Template body',
+    JSON.stringify(labels) === JSON.stringify(['Title', 'Scope', 'Template body']),
     JSON.stringify(labels));
   const scope = $('#rb-scope')[0];
   // Profile is a report scope too (a5626de: the career document for one player).
-  check('the Scope select offers match / player / round / profile in that order',
-    [...scope.options].map((o) => o.value).join(',') === 'match,player,round,profile',
+  check('the Scope select offers match / profile in that order (player and round are retired)',
+    [...scope.options].map((o) => o.value).join(',') === 'match,profile',
     [...scope.options].map((o) => o.value).join(','));
-  const format = $('#rb-format')[0];
-  check('the Format select offers exactly md / html',
-    [...format.options].map((o) => o.value).join(',') === 'md,html',
-    [...format.options].map((o) => o.value).join(','));
+  check('no Format select: a report is Markdown, one format',
+    $('#rb-format').length === 0);
   const body = $('#rb-body')[0];
   check('the body is a monospace, unspellchecked power surface with no chrome hint',
     body.classList.contains('mono') && body.getAttribute('spellcheck') === 'false' &&
@@ -457,9 +450,9 @@ console.log('E. built-ins edit in place (owner ruling 44); plugin rows fork on s
       !hasChip('edited') &&
       $('.rb-actions button.primary')[0].disabled === true,
     `${r.querySelector('.rb-editor .row-between .chip.accent')?.textContent.trim()} / disabled=${$('.rb-actions button.primary')[0].disabled}`);
-  check('its text is editable; its title, scope and format stay as shipped (readonly / disabled)',
+  check('its text is editable; its title and scope stay as shipped (readonly / disabled)',
     $('#rb-body')[0].readOnly === false && $('#rb-title')[0].readOnly === true &&
-      $('#rb-scope')[0].disabled === true && $('#rb-format')[0].disabled === true,
+      $('#rb-scope')[0].disabled === true,
     `body RO=${$('#rb-body')[0].readOnly} title RO=${$('#rb-title')[0].readOnly} scope disabled=${$('#rb-scope')[0].disabled}`);
   check('an unedited built-in offers no restore control',
     [...r.querySelectorAll('.rb-destructive button')].every((b) => b.textContent.trim() !== 'Restore to default'),
@@ -501,7 +494,7 @@ console.log('E. built-ins edit in place (owner ruling 44); plugin rows fork on s
       [...r.querySelectorAll('.rb-destructive button')].every((b) => b.textContent.trim() !== 'Restore to default'),
     '');
   // Load the plugin row (last row).
-  click($('.rb-row')[3].querySelector('.rb-row-main'));
+  click($('.rb-row')[2].querySelector('.rb-row-main'));
   await sleep();
   check('the plugin row wears the read-only source chip and keeps Save live (it forks)',
     r.querySelector('.rb-editor .row-between .chip.accent')?.textContent.trim() === 'read-only source' &&
@@ -568,9 +561,8 @@ console.log('G. create flow — New, the fields, Save sends id "" and the row la
       $('#rb-title')[0].value === '' && !r.querySelector('.rb-editor .row-between .chip.accent') &&
       $('.rb-actions .codicon-trash').length === 0,
     `${r.querySelector('.rb-right h2')?.textContent.trim()} trash=${$('.rb-actions .codicon-trash').length}`);
-  await setInput($('#rb-title')[0], 'Round recap');
-  await setSelect($('#rb-scope')[0], 'round');
-  await setSelect($('#rb-format')[0], 'md');
+  await setInput($('#rb-title')[0], 'Career recap');
+  await setSelect($('#rb-scope')[0], 'profile');
   await setInput($('#rb-body')[0], 'round body {{.Match.Map}}');
   const before = savedPayloads.length;
   click($('.rb-actions button.primary')[0]);
@@ -578,12 +570,12 @@ console.log('G. create flow — New, the fields, Save sends id "" and the row la
   const payload = savedPayloads[before];
   check('Save sends the whole form with id "" and origin "user" (Go mints the id)',
     !!payload && payload.id === '' && payload.origin === 'user' &&
-      payload.title === 'Round recap' && payload.scope === 'round' &&
-      payload.format === 'md' && payload.body === 'round body {{.Match.Map}}',
+      payload.title === 'Career recap' && payload.scope === 'profile' &&
+      !('format' in payload) && payload.body === 'round body {{.Match.Map}}',
     JSON.stringify(payload));
   check('the minted template lands in the list and the editor holds it',
     !!payload &&
-      $('.rb-row').some((x) => x.querySelector('.rb-row-title').textContent.trim() === 'Round recap') &&
+      $('.rb-row').some((x) => x.querySelector('.rb-row-title').textContent.trim() === 'Career recap') &&
       r.querySelector('.rb-right h2')?.textContent.trim() === 'Edit template',
     `${$('.rb-row').length} rows / ${r.querySelector('.rb-right h2')?.textContent.trim()}`);
   check('a clean stored row reads Saved on the button',
@@ -630,9 +622,9 @@ console.log('H. preview gating — never a fabricated target, the DRAFT body ren
     $('.rb-doc').length === 0 &&
       p.textContent.includes('Nothing previewed yet'),
     `${$('.rb-doc').length} docs`);
-  // Player scope: the player field appears and gates the preview.
-  await setSelect($('#rb-scope')[0], 'player');
-  check('player scope adds a player field and gates Preview until it is chosen',
+  // Profile scope: the player field appears and gates the preview.
+  await setSelect($('#rb-scope')[0], 'profile');
+  check('profile scope adds a player field and gates Preview until it is chosen',
     !!$('#rb-player')[0] && previewBtn().disabled === true,
     `player=${!!$('#rb-player')[0]} disabled=${previewBtn().disabled}`);
   click($('.pp-trigger')[0]);
@@ -646,11 +638,8 @@ console.log('H. preview gating — never a fabricated target, the DRAFT body ren
     previewBtn().disabled === false &&
       $('.pp-trigger')[0].textContent.includes('amy'),
     `disabled=${previewBtn().disabled} trigger=${$('.pp-trigger')[0].textContent.trim()}`);
-  // Round scope: the round field states the counted range.
-  await setSelect($('#rb-scope')[0], 'round');
-  check('round scope adds a round field whose placeholder states the counted range (Enter round 1..3)',
-    !!$('#rb-round')[0] && $('#rb-round')[0].placeholder === 'Enter round 1..3' && !p.querySelector('.rb-hint'),
-    $('#rb-round')[0]?.placeholder);
+  // The retired round scope has no round field in any scope (owner ruling, 2026-12-03).
+  check('no round field: the round scope is retired', !p.querySelector('#rb-round'));
 }
 
 console.log('I. viewstate round-trip through the process-scoped registry');

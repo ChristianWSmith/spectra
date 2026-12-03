@@ -3,14 +3,25 @@
 // & voice, Replay and Analysis rules panels.
 // Values are plain strings with {arg} placeholders (the catalog contract,
 // strings/index.js); the view composes them with S.fill at the call site.
-// The ten <h2> panel headings and the pinned loading-chip copy stay
-// inline (source-pinned by docslockstep.test.js's panel census and
-// progress-presentation.dom.mjs).
+// The nine <h2> panel headings are catalog keys (`*Heading`); the pinned
+// loading-chip copy stays inline (progress-presentation.dom.mjs pins it).
+// docslockstep.test.js's panel census resolves `{S.settings.*}` headings
+// back to their catalog values.
 // Audit: node --test src/lib/strings-audit.test.js   (from frontend/)
 
 export const settings = {
   // header + About
   settingsHeading: 'Settings',
+  // panel headings (Settings.svelte <h2>, in page order)
+  aboutHeading: 'About',
+  dataHeading: 'Data',
+  importDirsHeading: 'Import dirs',
+  backgroundWorkHeading: 'Background work',
+  appearanceHeading: 'Appearance',
+  pluginsHeading: 'Plugins',
+  audioVoiceHeading: 'Audio & voice',
+  replayHeading: 'Replay',
+  analysisRulesHeading: 'Analysis rules',
   dismissAria: 'Dismiss',
   spectraName: 'Spectra',
   aboutTagline: '— an offline CS2 demo viewer and match analysis toolkit.',
@@ -158,11 +169,12 @@ export const settings = {
     'Voice is decoded as the replay plays and streamed in small pieces — no\n      extra disk space, always in sync with the replay.',
 
   // Replay panel — the loop-length setting (the `loop_secs` pref): the
-  // ONE knob behind the loop popover's quick-range button and every
-  // event-level ▶ link in the analysis views.
+  // ONE knob behind the loop popover's quick-range button, every
+  // event-level ▶ link in the analysis views, AND the skip amount of the
+  // replay's back/forward transport buttons.
   loopSecsLabel: 'Loop length (seconds)',
   loopSecsHint:
-    'How many seconds a loop spans around the playhead or an event: 1–60, default 5. The loop popover’s quick-range button and every event ▶ link use it.',
+    'Sets the loop length (seconds either side of the playhead or an event, 1–60, default 5) and how far the replay’s back and forward buttons skip.',
 
   // Analysis rules panel
   tradeWindowLabel: 'Trade window (seconds)',

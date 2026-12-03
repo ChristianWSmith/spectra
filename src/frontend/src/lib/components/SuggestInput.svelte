@@ -31,8 +31,6 @@
   import { metricDoneListener } from '../metricslive.svelte.js';
   import * as S from '../strings/index.js'; // chrome copy (strings-audit Check B)
 
-  const PLAYER_SEARCH_HINT = 'Search players...';
-
   let {
     id = '',
     onerror = () => {},
@@ -72,7 +70,7 @@
 
   // The rendered hint: the caller's own placeholder wins; otherwise a
   // player-kind box gets the standard hint (see the header comment).
-  const hint = $derived(placeholder || (kind === 'player' ? PLAYER_SEARCH_HINT : ''));
+  const hint = $derived(placeholder || (kind === 'player' ? S.common.searchPlayersHint : ''));
 
   let open = $state(false);
   let active = $state(0);

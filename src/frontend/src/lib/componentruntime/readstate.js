@@ -31,6 +31,7 @@
 // keep their own return values.
 
 import { isOwnerGone } from './owner.js';
+import * as S from '../strings/index.js';
 
 export const SLOT_STATES = Object.freeze(['pending', 'value', 'nodata', 'failed', 'not-applicable']);
 
@@ -71,6 +72,10 @@ export function wordOfMetricRead(read) {
       return { state: 'not-applicable', value: null, error: '', cause: null };
     case 'failed':
       return { state: 'failed', value: null, error: (read && read.error) || '', cause: null };
+    case 'disabled':
+      // Not computed because the metric is off: it reads as a failure (the red
+      // dot), and the error text says why.
+      return { state: 'failed', value: null, error: S.common.metricDisabled, cause: null };
     default:
       return { state: 'failed', value: null, error: `unknown metric state: ${String(state)}`, cause: null };
   }

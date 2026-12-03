@@ -9,17 +9,14 @@ import (
 //go:embed templates/*
 var templatesFS embed.FS
 
-// builtinMeta maps template id → (title, scope, format) for the embedded
+// builtinMeta maps template id → (title, scope) for the embedded
 // template files. The body is read once at init (embed is compile-time
 // truth — a missing file is a build bug, surfaced as a panic).
 var builtinMeta = map[string]struct {
-	title, scope, format string
+	title, scope string
 }{
-	"match.md":   {"Match report", "match", "md"},
-	"match.html": {"Match report (HTML)", "match", "html"},
-	"player.md":  {"Player report", "player", "md"},
-	"round.md":   {"Round report", "round", "md"},
-	"profile.md": {"Career report", "profile", "md"},
+	"match.md":   {"Match report", "match"},
+	"profile.md": {"Career report", "profile"},
 }
 
 var builtins []Template
@@ -32,7 +29,7 @@ func init() {
 		}
 		builtins = append(builtins, Template{
 			ID: id, Title: meta.title, Scope: meta.scope,
-			Format: meta.format, Origin: "builtin", Body: string(body),
+			Origin: "builtin", Body: string(body),
 		})
 	}
 }

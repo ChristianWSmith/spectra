@@ -6,32 +6,33 @@
   import { teamBlocks } from 'spectra/helpers';
   import { SortTh } from 'spectra/helpers';
   import { namesOf, rosterOf, openRow, CONTROL_SELECTOR, whileCurrent, progressive, S, fmtMetric, fmtInt } from 'spectra/helpers';
+  import { metricCatalog, metricHeader } from 'spectra/helpers';
   import { SQL_ROSTER, SQL_TEAMS, SQL_MATCH_SCORES, teamClass, unitAsReady, readDimUnitAsReady, cellValue, matchPres, sortRows } from 'spectra/helpers';
   import { MetricTd } from 'spectra/helpers';
   import { isSteam } from 'spectra/helpers';
   // The columns, in their order, all shown (no column toggles).
   const SCOREBOARD_COLUMNS = [
-    ['match_kills', S.match.scoreK, 'int'],
-    ['match_deaths', S.match.scoreD, 'int'],
-    ['match_assists', S.match.scoreA, 'int'],
-    ['match_total_damage', S.match.scoreDmg, 'int'],
-    ['match_utility_weapon_damage', S.match.scoreUtil, 'int'],
-    ['match_adr', S.match.colAdr, 'float1'],
+    ['match_kills', null, 'int'],
+    ['match_deaths', null, 'int'],
+    ['match_assists', null, 'int'],
+    ['match_total_damage', null, 'int'],
+    ['match_utility_weapon_damage', null, 'int'],
+    ['match_adr', null, 'float1'],
     ['match_kast', S.match.scoreKast, 'percent'],
     ['match_hs_pct', S.match.scoreHs, 'percent'],
-    ['match_kd', S.match.scoreKd, 'float2'],
-    ['match_kda', S.match.scoreKda, 'float2'],
+    ['match_kd', null, 'float2'],
+    ['match_kda', null, 'float2'],
     ['match_plus_minus', S.match.scorePm, 'signed'],
-    ['match_two_k', S.match.score2k, 'int'],
-    ['match_three_k', S.match.score3k, 'int'],
-    ['match_four_k', S.match.score4k, 'int'],
-    ['match_five_k', S.match.score5k, 'int'],
-    ['match_entry_rate', S.match.scoreEntry, 'percent'],
-    ['match_entry_kills', S.match.scoreOpenK, 'int'],
-    ['match_entry_deaths', S.match.scoreOpenD, 'int'],
-    ['match_entry_plus_minus', S.match.scoreOpenPm, 'int'],
+    ['match_two_k', null, 'int'],
+    ['match_three_k', null, 'int'],
+    ['match_four_k', null, 'int'],
+    ['match_five_k', null, 'int'],
+    ['match_entry_rate', null, 'percent'],
+    ['match_entry_kills', null, 'int'],
+    ['match_entry_deaths', null, 'int'],
+    ['match_entry_plus_minus', null, 'int'],
     ['match_trade_kills', S.match.scoreTrade, 'int'],
-    ['match_best_streak', S.match.scoreStreak, 'int'],
+    ['match_best_streak', null, 'int'],
   ];
 
   // Match scoreboard: one block per team, the default layout (DESIGN 6.5). The
@@ -46,6 +47,10 @@
   let { spectra, context, back = '' } = $props();
 
   const COLUMNS = SCOREBOARD_COLUMNS.map(([metric, label, format]) => ({ metric, label, format }));
+  // The metric catalog by name, read once per match: a header reads the metric's own label (metricHeader).
+  let catalog = $state(null);
+  // A column's header: the metric's short name, else its title; a column given a literal keeps that text.
+  const headerOf = (c) => (c.label != null ? c.label : catalog ? metricHeader(catalog.get(c.metric), c.metric) : '');
   // The columns whose DESIGN wording says lower is better: their best value is the lowest.
   const LOWER_IS_BETTER = new Set(['match_deaths', 'match_entry_deaths']);
   // The team is the group header of each block, so it has no column.
@@ -139,9 +144,11 @@
       scoresRead = PENDING_READ;
       byMetric = new Map();
       sideByMetric = new Map();
+      catalog = null;
       if (matchId == null) return;
       const reads = progressive({ isCurrent });
       const failed = (_, slot) => spectra.report(slot.cause);
+      reads.add('catalog', () => metricCatalog(spectra), { apply: (m) => (catalog = m) });
       reads.add('roster', () => spectra.queryAsReady(SQL_ROSTER), {
         apply: (r) => {
           roster = r.rows;
@@ -269,7 +276,7 @@
         <tr>
           <SortTh label={S.match.colName} cls="num" ariaSort={ariaSort('name')} active={sortKey === 'name'} desc={sortDesc} onclick={() => toggleSort('name')} />
           {#each COLUMNS as c (c.metric)}
-            <SortTh label={c.label} cls="num" title={headerTitle(c.metric)} ariaSort={ariaSort(c.metric)} active={sortKey === c.metric} desc={sortDesc} onclick={() => toggleSort(c.metric)} />
+            <SortTh label={headerOf(c)} cls="num" title={headerTitle(c.metric)} ariaSort={ariaSort(c.metric)} active={sortKey === c.metric} desc={sortDesc} onclick={() => toggleSort(c.metric)} />
           {/each}
         </tr>
       </thead>

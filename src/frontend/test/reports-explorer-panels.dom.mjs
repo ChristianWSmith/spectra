@@ -6,11 +6,9 @@ import './compile-worker-node.mjs';
 //
 //   A. Reports: the template grid, the active template, and no match picker
 //      in the embedded tab (the Match view's context is the match);
-//   B. Reports appendix: a picked metric's readout counts its stored rows for
-//      the context's match; a match with no stored row shows its state chip,
-//      never a number (ruling 23);
-//   C. Reports context: the same view for another match reads that match's
-//      rows (the context, not a stored id, picks the match);
+//   B. Reports has no stats appendix: a remembered stat pick draws no readout
+//      and the template panel carries no appendix heading (the owner ruling
+//      that retired the appendix);
 //   D. Explorer: the import-details facts (a zero sample rate is the dash) and
 //      the entity summary render from their own reads;
 //   E. Explorer failure isolation: a failed provenance read shows its error in
@@ -25,7 +23,6 @@ import { resolve } from 'node:path';
 const HUMAN_A = '76561198000000001';
 const HUMAN_B = '76561198000000002';
 const MATCH = 7;
-const OTHER = 8;
 
 const h = await boot('reports-explorer-panels');
 const { bindings, services, panels, mountComponent, sleep } = h;
@@ -52,8 +49,8 @@ const ROSTER = [
 
 bindings.PlatformService.ListReportTemplates = () =>
   Promise.resolve([
-    { id: 'match-summary', title: 'Match summary', scope: 'match', format: 'md', origin: 'builtin' },
-    { id: 'player-card', title: 'Player card', scope: 'player', format: 'md', origin: 'builtin' },
+    { id: 'match-summary', title: 'Match summary', scope: 'match', origin: 'builtin' },
+    { id: 'career-card', title: 'Career card', scope: 'profile', origin: 'builtin' },
   ]);
 bindings.PlatformService.RenderReport = () => Promise.resolve('# report body\n');
 bindings.MetricsService.ListMetrics = () => Promise.resolve(DEFS);
@@ -83,8 +80,7 @@ function check(name, cond, detail = '') {
 const text = (el) => (el ? el.textContent.replace(/\s+/g, ' ').trim() : '');
 const ctx = (matchId) => ({ matchId, steamId: null, round: null });
 
-// The picked stats the appendix reads: the registry seeds the view's selection,
-// as a restored session would (viewstate.svelte.js seed()).
+// A remembered stat pick from an older session: the retired appendix must not read it.
 function pickKills() {
   viewstate.resetViewState();
   viewstate.remember('reports', { tplId: 'match-summary', stats: [1], rawStats: [] });
@@ -96,56 +92,42 @@ console.log('A. Reports: the template grid and the embedded tab');
   const m = await mountComponent(panels['match-reports'], ctx(MATCH), { embedded: true });
   await sleep(100);
   const tiles = [...m.target.querySelectorAll('.rep-tpl')];
-  check('two templates from the catalog', tiles.length === 2, tiles.map(text).join(' | '));
+  check('the match template is the one the Match tab offers (the career one is left out)', tiles.length === 1, tiles.map(text).join(' | '));
   check('the first template is the selected one by default', tiles[0] && tiles[0].getAttribute('aria-pressed') === 'true');
   check('the embedded tab has no match picker (the context is the match)', !m.target.querySelector('#rep-match'));
   m.cleanup();
 }
 
-console.log('B. Reports appendix: a picked metric counts its stored rows for the context match');
+console.log('B. Reports has no stats appendix: a remembered stat pick draws no readout');
 {
   pickKills();
   const m = await mountComponent(panels['match-reports'], ctx(MATCH), { embedded: true });
   await sleep(150);
-  const readouts = [...m.target.querySelectorAll('.rep-metric')];
-  check('one readout for the picked metric', readouts.length === 1, String(readouts.length));
-  check('the readout names the metric', readouts[0] && text(readouts[0]).startsWith('Kills'), readouts[0] && text(readouts[0]));
-  check('the readout counts the two stored rows (2 rows)', readouts[0] && text(readouts[0]).includes('2 rows'), readouts[0] && text(readouts[0]));
-  m.cleanup();
-}
-console.log('C. Reports context: another match reads its own rows (none: a state chip, not a number)');
-{
-  pickKills();
-  const m = await mountComponent(panels['match-reports'], ctx(OTHER), { embedded: true });
-  await sleep(150);
-  const readout = m.target.querySelector('.rep-metric');
-  check('the other match has no stored rows: no row count', readout && !text(readout).includes('rows'), readout && text(readout));
-  check('the other match shows a state chip, never a number', readout && !/\d/.test(text(readout).replace('Kills', '')), readout && text(readout));
+  check('no readout for the remembered stat pick', m.target.querySelectorAll('.rep-metric').length === 0);
+  check('no stats appendix heading', !text(m.target).includes('Stats appendix'));
+  check('the save button is offered', [...m.target.querySelectorAll('button')].some((b) => text(b).includes('Save report')));
   m.cleanup();
 }
 
-
-console.log('K. Reports in a Match: the templates that report on a match (the career template is left out)');
+console.log('K. Reports in a Match: the match template is listed (the career template is left out)');
 {
   const saved = bindings.PlatformService.ListReportTemplates;
   bindings.PlatformService.ListReportTemplates = () =>
     Promise.resolve([
-      { id: 'k-match', title: 'K match', scope: 'match', format: 'md', origin: 'builtin' },
-      { id: 'k-career', title: 'K career', scope: 'profile', format: 'md', origin: 'builtin' },
-      { id: 'k-round', title: 'K round', scope: 'round', format: 'md', origin: 'builtin' },
-      { id: 'k-player', title: 'K player', scope: 'player', format: 'md', origin: 'builtin' },
+      { id: 'k-match', title: 'K match', scope: 'match', origin: 'builtin' },
+      { id: 'k-career', title: 'K career', scope: 'profile', origin: 'builtin' },
     ]);
   const titles = (m) => [...m.target.querySelectorAll('.rep-tpl-title')].map((e) => text(e));
   viewstate.resetViewState();
   const inMatch = await mountComponent(panels['match-reports'], ctx(MATCH), { embedded: true });
   await sleep(100);
-  check('in a Match: the match, round and player templates are listed, the career one is not',
-    JSON.stringify(titles(inMatch)) === JSON.stringify(['K match', 'K round', 'K player']), JSON.stringify(titles(inMatch)));
+  check('in a Match: the match template is listed, the career one is not',
+    JSON.stringify(titles(inMatch)) === JSON.stringify(['K match']), JSON.stringify(titles(inMatch)));
   inMatch.cleanup();
   const standalone = await mountComponent(panels['match-reports'], ctx(MATCH), { embedded: false });
   await sleep(100);
   check('standalone: every template is listed, the career one included',
-    JSON.stringify(titles(standalone)) === JSON.stringify(['K match', 'K career', 'K round', 'K player']), JSON.stringify(titles(standalone)));
+    JSON.stringify(titles(standalone)) === JSON.stringify(['K match', 'K career']), JSON.stringify(titles(standalone)));
   standalone.cleanup();
   bindings.PlatformService.ListReportTemplates = saved;
 }

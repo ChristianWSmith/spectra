@@ -48,7 +48,7 @@ import { copyClosure } from './copy-closure.mjs';
 //      user-metric-only), pin/preview live —
 //      Save stays disabled through an edit (dirty never re-enables it)
 //      and loading a user row, a plugin row or New fully restores the
-//      editable state; the short-name field caps at SIX characters and
+//      editable state; the short-name field caps at THIRTY characters and
 //      an already-over-limit value refuses to save with its own field
 //      message (N3 — never a silent truncation, never an API call);
 //   E. a SAVED (unmodified) preview reads the canonical stored-value
@@ -554,14 +554,14 @@ async function mountBuilder() {
 }
 
 const rowsOf = (r) => [...r.querySelectorAll('.bld-row')];
-// The raw metric name rides line 1 (.bld-row-title) since the w19 row
-// restructure — it used to live in .bld-row-sub.
-const namesOf = (r) =>
-  rowsOf(r).map((x) => x.querySelector('.bld-row-title .mono')?.textContent.trim());
+// The list shows each metric's TITLE only (the raw name is not rendered in
+// the row). The internal name rides the row as data-metric-name, which the
+// helpers read so a row can still be found by its stored name.
+const namesOf = (r) => rowsOf(r).map((x) => x.getAttribute('data-metric-name'));
 const headersOf = (r) =>
   [...r.querySelectorAll('.bld-group h3')].map((h) => h.textContent.trim());
 const rowNamed = (r, name) =>
-  rowsOf(r).find((x) => x.querySelector('.bld-row-title .mono')?.textContent.trim() === name);
+  rowsOf(r).find((x) => x.getAttribute('data-metric-name') === name);
 const click = (el) => el.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }));
 // The filter multi-select (replaces the three toggle lines): the
 // trigger owns the canonical Popover's anchor, so openFilters/closeFilters
@@ -748,23 +748,24 @@ check(
   JSON.stringify(namesOf(r)) + ' headers=' + JSON.stringify(headersOf(r)),
 );
 {
-  // The w19 row restructure, pinned as DOM ORDER: line 1 runs title
-  // text → raw mono name → the ⓘ doc icon (the mono slot only when the
-  // title is not already the name — the double-print guard), line 2
-  // holds chips ONLY (never a second copy of the name).
+  // The list item shows the TITLE only: line 1 runs title text → the ⓘ
+  // doc icon with no raw name anywhere in the row; line 2 holds chips
+  // only. The title text sits in .bld-row-title-text (the ellipsis
+  // element) and the full title is the tooltip on .bld-row-title.
   const row = rowNamed(r, 'adr_avg');
   const title = row?.querySelector('.bld-row-title');
+  const text = title?.querySelector('.bld-row-title-text');
   const sub = row?.querySelector('.bld-row-sub');
   const kids = title ? [...title.children] : [];
   check(
-    'the row runs title → mono name → ⓘ on line 1, and line 2 holds chips only',
+    'the row shows the title only (no raw name), with ⓘ after it, and line 2 holds chips only',
     !!title &&
-      title.firstChild?.nodeType === 3 &&
-      title.firstChild.textContent.includes('ADR average') &&
       kids.length === 2 &&
-      kids[0].classList.contains('mono') &&
-      kids[0].textContent.trim() === 'adr_avg' &&
+      kids[0] === text &&
+      text.textContent.trim() === 'ADR average' &&
       kids[1].classList.contains('m5-ib') &&
+      !row.querySelector('.mono') &&
+      !row.querySelector('.bld-row-main').textContent.includes('adr_avg') &&
       !!sub &&
       sub.children.length > 0 &&
       [...sub.children].every((el) => el.classList.contains('chip')) &&
@@ -772,6 +773,22 @@ check(
     title
       ? `title-kids=${kids.map((k) => k.className || k.tagName).join('|')} sub=${sub?.textContent.replace(/\s+/g, ' ')}`
       : 'no .bld-row-title',
+  );
+  // The overflow pin: the full title is the tooltip on the title element,
+  // and the text element carries the ellipsis class. jsdom does not load
+  // stylesheets, so computed style is not read here; the rule itself is
+  // checked in public/style-m3a.css (single line, overflow hidden,
+  // text-overflow ellipsis, min-width 0 on the flex child).
+  const cssSrc = readFileSync('public/style-m3a.css', 'utf8');
+  const ellipsisRule = /\.bld-row-title-text\s*\{[^}]*min-width:\s*0[^}]*\}/.exec(cssSrc)?.[0] ?? '';
+  check(
+    'the title element carries the full title as its tooltip, and the text truncates with an ellipsis',
+    title?.getAttribute('title') === 'ADR average' &&
+      text?.classList.contains('bld-row-title-text') &&
+      /overflow:\s*hidden/.test(ellipsisRule) &&
+      /text-overflow:\s*ellipsis/.test(ellipsisRule) &&
+      /white-space:\s*nowrap/.test(ellipsisRule),
+    `title-attr=${title?.getAttribute('title')} rule=${ellipsisRule.replace(/\s+/g, ' ')}`,
   );
 }
 check(
@@ -1211,26 +1228,27 @@ console.log('D. a built-in row loads with its expression editable (owner ruling 
   }
 
   // --- N3: the short-name cap -----------------------------------------------
-  // maxlength stops new typing at six characters; this guard is what
+  // maxlength stops new typing at thirty characters; this guard is what
   // reports a value that is ALREADY over it (loaded from a stale seed
   // or pasted): a plain reject through saveError with the field-level
   // message, before any round trip — never a silent truncation.
   check(
-    'the short-name field caps typing at six characters (maxlength)',
-    r.querySelector('#bld-short')?.getAttribute('maxlength') === '6',
+    'the short-name field caps typing at thirty characters (maxlength)',
+    r.querySelector('#bld-short')?.getAttribute('maxlength') === '30',
     r.querySelector('#bld-short')?.getAttribute('maxlength'),
   );
   {
     const savesBefore = bindings.callCount('SaveMetric');
-    type(r.querySelector('#bld-short'), '1234567');
+    const overShort = '1234567890123456789012345678901'; // 31 characters
+    type(r.querySelector('#bld-short'), overShort);
     await sleep(20);
     click(saveButton(r));
     await sleep(60);
     check(
       'an over-limit short name refuses to save with its own message (no API call, no truncation)',
-      (r.querySelector('p.error')?.textContent || '').includes('Short name must be 6 characters or fewer') &&
+      (r.querySelector('p.error')?.textContent || '').includes('Short name must be 30 characters or fewer') &&
         bindings.callCount('SaveMetric') === savesBefore &&
-        r.querySelector('#bld-short').value === '1234567',
+        r.querySelector('#bld-short').value === overShort,
       `err="${r.querySelector('p.error')?.textContent}" saves ${savesBefore} -> ${bindings.callCount('SaveMetric')}`,
     );
   }

@@ -2,6 +2,7 @@ package store
 
 import (
 	"fmt"
+	"sort"
 
 	"github.com/ChristianWSmith/spectra/internal/models"
 )
@@ -83,4 +84,84 @@ func nullWeapon(w string) any {
 		return nil
 	}
 	return w
+}
+
+// EnemyVisibilityRange is a span of ticks in one round during which SteamID is
+// inside at least one encounter window with any enemy. Ranges are inclusive and
+// merged: overlapping or touching spans (adjacent integer ticks) become one.
+type EnemyVisibilityRange struct {
+	SteamID   string `json:"steam_id"`
+	Round     int    `json:"round"`
+	StartTick int    `json:"start_tick"`
+	EndTick   int    `json:"end_tick"`
+}
+
+// ListEnemyVisibility returns, per player of a match, the merged ranges during
+// which that player is inside a window with any enemy. round <= 0 lists every
+// round. Ordered by steam id, round, then start tick.
+func (s *Store) ListEnemyVisibility(matchID int64, round int) ([]EnemyVisibilityRange, error) {
+	q := `SELECT p1, p2, round, start_tick, end_tick FROM encounter_windows WHERE match_id = ?`
+	args := []any{matchID}
+	if round > 0 {
+		q += ` AND round = ?`
+		args = append(args, round)
+	}
+	rows, err := s.db.Query(q, args...)
+	if err != nil {
+		return nil, fmt.Errorf("listing enemy visibility: %w", err)
+	}
+	defer rows.Close()
+	type key struct {
+		steam string
+		round int
+	}
+	raw := map[key][]EnemyVisibilityRange{}
+	for rows.Next() {
+		var p1, p2 string
+		var rnd, start, end int
+		if err := rows.Scan(&p1, &p2, &rnd, &start, &end); err != nil {
+			return nil, fmt.Errorf("listing enemy visibility: %w", err)
+		}
+		raw[key{p1, rnd}] = append(raw[key{p1, rnd}], EnemyVisibilityRange{SteamID: p1, Round: rnd, StartTick: start, EndTick: end})
+		raw[key{p2, rnd}] = append(raw[key{p2, rnd}], EnemyVisibilityRange{SteamID: p2, Round: rnd, StartTick: start, EndTick: end})
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("listing enemy visibility: %w", err)
+	}
+	var out []EnemyVisibilityRange
+	for _, rs := range raw {
+		out = append(out, mergeVisibility(rs)...)
+	}
+	sort.Slice(out, func(i, j int) bool {
+		a, b := out[i], out[j]
+		if a.SteamID != b.SteamID {
+			return a.SteamID < b.SteamID
+		}
+		if a.Round != b.Round {
+			return a.Round < b.Round
+		}
+		return a.StartTick < b.StartTick
+	})
+	return out, nil
+}
+
+// mergeVisibility merges the ranges of one player in one round. Input order is
+// irrelevant; a range starting at most one tick after the running end joins it.
+func mergeVisibility(rs []EnemyVisibilityRange) []EnemyVisibilityRange {
+	if len(rs) == 0 {
+		return nil
+	}
+	sort.Slice(rs, func(i, j int) bool { return rs[i].StartTick < rs[j].StartTick })
+	out := []EnemyVisibilityRange{rs[0]}
+	for _, r := range rs[1:] {
+		last := &out[len(out)-1]
+		if r.StartTick <= last.EndTick+1 {
+			if r.EndTick > last.EndTick {
+				last.EndTick = r.EndTick
+			}
+			continue
+		}
+		out = append(out, r)
+	}
+	return out
 }

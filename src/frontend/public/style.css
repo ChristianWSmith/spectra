@@ -102,7 +102,7 @@
   --radius: 2px; /* VS Code control radius */
   --radius-md: 4px; /* cards, popovers, chart tiles */
   --radius-pill: 999px; /* chips, pills */
-  --fs-section: 0.85rem; /* section headings (.panel h2 / .section-title) */
+  --fs-section: 0.85rem; /* section headings (.panel h2) */
   font-family:
     system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial,
     sans-serif;
@@ -816,13 +816,11 @@ input[type='checkbox']:focus-visible {
   gap: 10px;
 }
 
-/* Section headings — ONE body. `.panel h2` is the canonical spelling;
-   `.section-title` is the same heading for markup that is not an <h2>
-   inside a .panel. Headings whose size carries a real hierarchy step
+/* Section headings — ONE body. `.panel h2` is the canonical spelling.
+   Headings whose size carries a real hierarchy step
    (.bld-group h3), a dense overlay's density (.cp-section)
    or table chrome (.data-table th) keep their own font-size. */
-.panel h2,
-.section-title {
+.panel h2 {
   font-size: var(--fs-section);
   font-weight: 600;
   text-transform: uppercase;
@@ -2625,6 +2623,11 @@ mark {
 .replay-transport {
   position: sticky;
   bottom: 0;
+  /* Above the stage's .rp-ctrl-list tier (z-index 2): the sticky transport
+     is its own stacking context, so its popovers (.rp-pop, z-index 30) are
+     confined to it and would otherwise paint under the bottom-right status
+     text. */
+  z-index: 3;
   padding: 8px 10px;
   background: var(--panel);
   border: 1px solid var(--border);

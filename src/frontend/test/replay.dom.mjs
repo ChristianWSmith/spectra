@@ -186,6 +186,10 @@ for (const rel of [
   // sfx.js and audio-real.js graphs fail to link above.
   'audioresume.js',
   'sfx.js', 'stretch.js', 'bullets.js', 'decoy.js', 'bomb.js', 'roundcut.js',
+  // voicelevel.js is the voice volume sliders' gain math (player slider x
+  // team slider) — Replay imports it beside audio.js; copy it or the view
+  // graph fails to link above.
+  'voicelevel.js',
   // kits.js is the defuse-kit evidence Replay builds (buildKitEvidence
   // over the draw feed + the buytime_ended read) and pushes through
   // setKitEvidence; it imports drops.js for the position rule — copy
@@ -213,6 +217,10 @@ for (const rel of [
   // it; the memo is reset before every mount below) — copy it or the
   // view graph fails to link above.
   'preload.js',
+  // The hidden-team radar gate (Replay's radarPresence): the pure ranges
+  // helper and the per-slot decision it composes — pure, no I/O.
+  'encounterwindows.js',
+  'teamhide.js',
 ]) {
   writeFileSync(join(dir, 'replay', rel), readFileSync(join('src/lib/replay', rel), 'utf8'));
 }
@@ -548,6 +556,9 @@ export const subscribeJobProgress = (cb) => {
   return () => {};
 };
 export const warmProfile = () => {};
+// Enemy-visibility ranges for section W (per-player merged tick ranges, the
+// Go EnemyVisibility shape). Empty by default; section W sets __enemyVis.
+export const getEnemyVisibility = () => Promise.resolve(globalThis.__enemyVis ?? []);
 `, readFileSync('src/lib/services.js', 'utf8')),
 );
 
@@ -899,6 +910,7 @@ export const createVoiceEngine = () => ({
   setMasterVolume() {},
   setMuted() {},
   setMutedMany() {},
+  setVolume() {},
   setEnabled() { return Promise.resolve(false); },
   destroy() {},
 });
@@ -942,6 +954,10 @@ export const downloadCanvasPNG = (...a) => stage('png', a);
 for (const name of [
   'ProfileLink', 'FilterBar', 'EventFlags', 'PayloadTree', 'LandmarkRow', 'Popover', 'RoundStrip',
   'PlayerCard', 'TeamColumn',
+  // VoicePopover — the volume popover the card and team mute buttons open
+  // (PlayerCard and TeamColumn both import it; the card graph fails to
+  // link without it).
+  'VoicePopover',
   // StatusChip — the loading ladder's tier-2 progress renderer (the
   // ONE progress widget; MapPackPrompt's non-job precedent).
   'StatusChip',
@@ -1293,7 +1309,7 @@ const controls = lines[1];
 // mirrors the PLAYING state and reads Pause.
 check('replay autoplays on launch — play button reads Pause', !!controls.querySelector('button[aria-label="Pause"]'));
 check(
-  'transport cluster order: prev round, −15s, play, +15s, next round, speed…',
+  'transport cluster order: prev round, −5s, play, +5s, next round, speed…',
   (() => {
     const ids = ['rp-round-prev', 'rp-seek-back', null, 'rp-seek-fwd', 'rp-round-next'];
     const kids = children(controls);
@@ -1305,9 +1321,11 @@ check(
   children(controls).map((el) => el.id || el.getAttribute('aria-label') || el.className).join(' | '),
 );
 check(
-  '±15s buttons are icon-only with their second-count titles',
-  controls.querySelector('#rp-seek-back[title="Seek −15 seconds"] .codicon-arrow-small-left') &&
-    controls.querySelector('#rp-seek-fwd[title="Seek +15 seconds"] .codicon-arrow-small-right') &&
+  // The skip amount is the loop_secs pref (fresh profile → the default 5):
+  // the titles and aria-labels carry that amount, not a literal 15.
+  'the back/forward buttons are icon-only, titled with the loop-length skip (−5 s / +5 s)',
+  controls.querySelector('#rp-seek-back[title="Seek −5 s"][aria-label="Seek −5 s"] .codicon-arrow-small-left') &&
+    controls.querySelector('#rp-seek-fwd[title="Seek +5 s"][aria-label="Seek +5 s"] .codicon-arrow-small-right') &&
     !controls.querySelector('#rp-seek-back').textContent.trim() &&
     !controls.querySelector('#rp-seek-fwd').textContent.trim(),
 );
@@ -1519,25 +1537,43 @@ click(volBtn); // close again — later checks see the original cluster
 await sleep();
 check('volume popover closes on a second trigger click', !controls.querySelector('#rp-vol-voice'));
 
-// The transport buttons drive the engine (stubbed): ±15s at the match
-// tick rate (64), then the round transport through the round→tick rule.
-// The reset below is safe: nothing before this section clicks the ±15
-// buttons (earlier sections only query their ids/titles).
+// Preference-driven skip, through the source read (the harness mounts once
+// with the pref at its fresh-profile default, so a runtime pref change
+// cannot be driven here): the skip amount is uiLoopSecs, which the load()
+// apply fills from the loop_secs pref through prefLoopSecs — and the
+// seek handler carries no literal 15.
+check(
+  'the skip amount is the loop_secs pref: seekBySeconds multiplies uiLoopSecs (set from prefLoopSecs in load), no literal 15',
+  (() => {
+    const body = (replaySrc.match(/function seekBySeconds\(sign\) \{[\s\S]*?\n  \}/) || [''])[0];
+    return (
+      /engine\.seekRelative\(sign \* uiLoopSecs \* engine\.tickRate\)/.test(body) &&
+      !/\b15\b/.test(body) &&
+      /uiLoopSecs = prefLoopSecs\(loopSecsPref\)/.test(replaySrc) &&
+      /getPref\('loop_secs'\)/.test(replaySrc)
+    );
+  })(),
+);
+// The transport buttons drive the engine (stubbed): ±uiLoopSecs (the
+// loop_secs pref, fresh profile → 5 s) at the match tick rate (64), then
+// the round transport through the round→tick rule. The reset below is
+// safe: nothing before this section clicks the skip buttons (earlier
+// sections only query their ids/titles).
 const readoutTick = () => target.querySelector('.replay-readout')?.getAttribute('title') || '';
 globalThis.__relativeSeeks = [];
 click(controls.querySelector('#rp-seek-fwd'));
 await sleep();
-check('+15s seeks 15 × tickRate ahead (640 → 1600)', readoutTick().includes('tick 1600'), readoutTick());
+check('+5s seeks 5 × tickRate ahead (640 → 960)', readoutTick().includes('tick 960'), readoutTick());
 click(controls.querySelector('#rp-seek-back'));
 await sleep();
-check('−15s seeks 15 × tickRate back (1600 → 640)', readoutTick().includes('tick 640'), readoutTick());
+check('−5s seeks 5 × tickRate back (960 → 640)', readoutTick().includes('tick 640'), readoutTick());
 // Route-proof: both clicks must have gone through engine.seekRelative —
 // the freeze-zero walk's entry point. A view still calling seekTick
 // directly leaves this log empty (or partial) and fails here, even
 // though the readout pins above would still pass.
 check(
-  'both ±15 buttons route through engine.seekRelative (the freeze-zero entry point)',
-  JSON.stringify(globalThis.__relativeSeeks || []) === JSON.stringify([15 * 64, -15 * 64]),
+  'both skip buttons route through engine.seekRelative at the pref amount (the freeze-zero entry point)',
+  JSON.stringify(globalThis.__relativeSeeks || []) === JSON.stringify([5 * 64, -5 * 64]),
   JSON.stringify(globalThis.__relativeSeeks || []),
 );
 click(controls.querySelector('#rp-round-prev'));
@@ -1690,10 +1726,10 @@ check(
   loopBtn.getAttribute('aria-pressed') === 'true',
   loopBtn.getAttribute('aria-pressed'),
 );
-click(controls.querySelector('#rp-seek-fwd')); // 640 → 1600, landing frame 9 > loopTo 2
+click(controls.querySelector('#rp-seek-fwd')); // 640 → 960, landing frame 9 > loopTo 2
 await sleep();
 check(
-  'a +15s seek landing past loopTo cancels the loop (trigger un-warns)',
+  'a +5s seek landing past loopTo cancels the loop (trigger un-warns)',
   loopBtn.getAttribute('aria-pressed') === 'false' && !loopBtn.classList.contains('warn'),
   `${loopBtn.getAttribute('aria-pressed')} warn=${loopBtn.classList.contains('warn')}`,
 );
@@ -1715,7 +1751,7 @@ await sleep();
 click(controls.querySelector('#rp-seek-back')); // restore the round-2 playhead
 await sleep();
 check(
-  'the playhead is restored for the sections below (+15s/−15s → tick 640)',
+  'the playhead is restored for the sections below (+5s/−5s → tick 640)',
   readoutTick().includes('tick 640'),
   readoutTick(),
 );
@@ -2414,39 +2450,110 @@ check(
   [...leftCards.slice(1), ...rightCards].every((c) => !kitBadge(c)),
   [...leftCards.slice(1), ...rightCards].map((c) => (kitBadge(c) ? 'BADGE' : '-')).join(','),
 );
-// Per-player mute (spec 22): the card button flips exactly that player.
+// Per-player mute + volume: the card's mute button OPENS its volume
+// popover (a panel rendered in the card's head); the popover's toggle
+// flips exactly that player's mute and its slider sets the level. This
+// fixture has no voice engine, so the level is pinned on the slider and
+// its percentage readout; the engine gain is pinned by voicelevel.test.js.
 const cardMute = () => leftCards[0].querySelector('.pc-mute');
-check('card mute starts unmuted', cardMute()?.getAttribute('aria-pressed') === 'false');
+const cardPop = () => leftCards[0].querySelector('.vp-pop');
+const cardSlider = () => cardPop()?.querySelector('input[type="range"]');
+const inputTo = (el, v) => {
+  el.value = String(v);
+  el.dispatchEvent(new dom.window.Event('input', { bubbles: true }));
+};
+check('card mute starts unmuted, popover closed', cardMute()?.getAttribute('aria-pressed') === 'false' && !cardPop());
 click(cardMute());
 await sleep();
 check(
-  'per-player mute wires to that card only',
+  'card mute button opens the popover without muting (aria-expanded=true)',
+  !!cardPop() &&
+    cardMute()?.getAttribute('aria-expanded') === 'true' &&
+    cardMute()?.getAttribute('aria-pressed') === 'false',
+);
+check(
+  'popover slider starts at 100 and its toggle is labelled for this player',
+  cardSlider()?.value === '100' &&
+    cardPop().querySelector('button')?.getAttribute('aria-label') === 'Mute Alpha1 voice',
+  `${cardSlider()?.value} / ${cardPop()?.querySelector('button')?.getAttribute('aria-label')}`,
+);
+click(cardPop().querySelector('button'));
+await sleep();
+check(
+  'popover mute toggle mutes that card only, popover stays open',
   cardMute()?.getAttribute('aria-pressed') === 'true' &&
+    !!cardPop() &&
     leftCards[1].querySelector('.pc-mute')?.getAttribute('aria-pressed') === 'false' &&
     rightCards[0].querySelector('.pc-mute')?.getAttribute('aria-pressed') === 'false',
 );
+inputTo(cardSlider(), 50);
+await sleep();
+check(
+  'slider sets the card level (50) and reads it back as 50% — the mute is untouched',
+  cardSlider()?.value === '50' &&
+    cardPop().querySelector('.vp-value')?.textContent === '50%' &&
+    cardMute()?.getAttribute('aria-pressed') === 'true',
+  `${cardSlider()?.value} / ${cardPop().querySelector('.vp-value')?.textContent}`,
+);
+click(cardPop().querySelector('button'));
+await sleep();
+check(
+  'unmute restores audibility and keeps the slider level (50)',
+  cardMute()?.getAttribute('aria-pressed') === 'false' && cardSlider()?.value === '50',
+);
+document.body.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+await sleep();
+check('Escape closes the card popover', !cardPop() && cardMute()?.getAttribute('aria-expanded') === 'false');
 click(cardMute());
 await sleep();
-check('per-player unmute restores', cardMute()?.getAttribute('aria-pressed') === 'false');
-// Per-team mute (spec 22): the column button mutes every card in it.
+document.body.dispatchEvent(new dom.window.Event('pointerdown', { bubbles: true }));
+await sleep();
+check('an outside pointerdown closes the card popover', !cardPop());
+// Per-team mute + volume: the column button opens the team popover; its
+// toggle mutes every card in the column; its slider sets the team level
+// (the engine multiplies it into each member's own level).
 const teamBtn = () => leftCol.querySelector('.tc-mute');
+const teamPop = () => leftCol.querySelector('.tc-head > .vp-pop');
 check('team mute starts unpressed', teamBtn()?.getAttribute('aria-pressed') === 'false');
 click(teamBtn());
 await sleep();
+check('team mute button opens the team popover without muting', !!teamPop() && teamBtn()?.getAttribute('aria-pressed') === 'false');
+click(teamPop().querySelector('button'));
+await sleep();
 check(
-  'team mute presses the team button + every left card, right column untouched',
+  'team popover toggle presses the team button + every left card, right column untouched',
   teamBtn()?.getAttribute('aria-pressed') === 'true' &&
     leftCol.querySelectorAll('.pc-mute[aria-pressed="true"]').length === 4 &&
     rightCol.querySelectorAll('.pc-mute[aria-pressed="true"]').length === 0,
   String(leftCol.querySelectorAll('.pc-mute[aria-pressed="true"]').length),
 );
-click(teamBtn());
+inputTo(teamPop().querySelector('input[type="range"]'), 40);
+await sleep();
+check(
+  'team slider sets the team level (40) and reads it back as 40%',
+  teamPop().querySelector('input[type="range"]').value === '40' &&
+    teamPop().querySelector('.vp-value')?.textContent === '40%',
+);
+click(teamPop().querySelector('button'));
 await sleep();
 check(
   'team unmute restores every card',
   teamBtn()?.getAttribute('aria-pressed') === 'false' &&
     target.querySelectorAll('.pc-mute[aria-pressed="true"]').length === 0,
 );
+click(teamBtn());
+await sleep();
+check('team popover closes on a second trigger click', !teamPop());
+// Team mute from the popover (the reconnect pins below mute the column that way).
+const teamMuteFromPopover = async () => {
+  click(teamBtn());
+  await sleep();
+  click(teamPop().querySelector('button'));
+  await sleep();
+  click(teamBtn());
+  await sleep();
+};
+
 // An absent state stream (the stub's fail-soft loadState) must render
 // silently: no reprocess note — the cards show their state-less
 // placeholders, exactly like a match that never had a stream.
@@ -2516,8 +2623,7 @@ await chooseCam('Free');
 // mutes the unfiltered roster), so the card that comes back on a
 // reconnect must read muted — the voice engine and the card never
 // disagree about a player who was out while the toggle flipped.
-click(teamBtn());
-await sleep();
+await teamMuteFromPopover();
 await scrubTo(5); // tick 320 — Alpha3 reconnected (Lone present throughout)
 check(
   'the reconnect at 320 unhides Alpha3 (roster order kept, Lone still listed)',
@@ -2535,8 +2641,7 @@ check(
     cardByName(leftCol, 'Alpha3')?.querySelector('.pc-mute')?.getAttribute('aria-pressed') === 'true',
   String(leftCol.querySelectorAll('.pc-mute[aria-pressed="true"]').length),
 );
-click(teamBtn());
-await sleep();
+await teamMuteFromPopover();
 await scrubTo(0); // tick 0 — before Lone's surviving 448 connect row
 // BEHAVIOR RE-PIN, labeled (knife/warmup discard, Phase 3): the old
 // "late joiner has NO card before its connect" pin DIED with the
@@ -2564,17 +2669,22 @@ check(
   leftNames(),
 );
 // Back to the round-2 playhead, then the TAIL disconnect through the
-// +15s transport (1000 is past the scrubber's last frame).
+// skip transport (1000 is past the scrubber's last frame). One +5s skip
+// lands at 960 (still inside), so two land at 1280 (past it).
 click(controls.querySelector('#rp-round-next'));
 await sleep();
 check('round transport restores the round-2 playhead', readoutTick().includes('tick 640'), readoutTick());
 click(controls.querySelector('#rp-seek-fwd'));
 await sleep();
+click(controls.querySelector('#rp-seek-fwd'));
+await sleep();
 check(
-  'the tail disconnect hides Bravo1 (+15s → tick 1600 > 1000)',
-  readoutTick().includes('tick 1600') && rightNames() === 'Bravo2',
+  'the tail disconnect hides Bravo1 (+5s ×2 → tick 1280 > 1000)',
+  readoutTick().includes('tick 1280') && rightNames() === 'Bravo2',
   readoutTick() + ' | ' + rightNames(),
 );
+click(controls.querySelector('#rp-seek-back'));
+await sleep();
 click(controls.querySelector('#rp-seek-back'));
 await sleep();
 check(
@@ -5161,6 +5271,101 @@ delete globalThis.__voicePresence; // restore the no-voice fixture default
     String(!!targetV.querySelector('.replay-stage-wait')),
   );
   delete globalThis.__metaGate;
+}
+
+// W. per-team show/hide on the radar: the column's eye button hides a team (default
+// shown). A hidden team's players are drawn only while an enemy can see them
+// (getEnemyVisibility ranges); a player with no ranges is hidden, not dimmed. The
+// other team and the cards are unaffected. The gate is read via the renderer stub.
+console.log('W. per-team show/hide: default shown; a hidden team draws only while visible to the enemy');
+{
+  // Alpha1 (slot 0, left) is visible to an enemy over ticks 100..150 in round 1.
+  globalThis.__enemyVis = [{ steam_id: '76561198000000001', round: 1, start_tick: 100, end_tick: 150 }];
+  globalThis.__slotPresence = null;
+  const targetW = document.createElement('div');
+  document.body.appendChild(targetW);
+  const harnessWSrc = `<script>
+    import Replay from './views/Replay.js';
+    let query = $state({});
+  </script>
+  <Replay id={1} {query} nav={() => {}} />`;
+  const harnessWOut = join(dir, 'harnessW.js');
+  svelteCompile(harnessWSrc, 'harnessW.svelte', harnessWOut);
+  const modW = await import(pathToFileURL(harnessWOut).href);
+  resetReplayPreload();
+  mount(modW.default, { target: targetW });
+  for (let i = 0; i < 4 && !globalThis.__slotPresence; i++) await sleep();
+  await sleep();
+  const wCols = [...targetW.querySelectorAll('.replay-body > .tc-col')];
+  const wL = wCols[0];
+  const wR = wCols[1];
+  const wHideL = () => wL?.querySelector('.tc-hide');
+  const wHideR = () => wR?.querySelector('.tc-hide');
+  const gate = (slot, tick) => (globalThis.__slotPresence ? globalThis.__slotPresence(slot, tick) : null);
+  check(
+    'W: the eye button sits in each team header beside the volume trigger',
+    !!wHideL() && !!wHideR() &&
+      wHideL().parentElement === wL.querySelector('.tc-head') &&
+      !!wL.querySelector('.tc-head .tc-mute') &&
+      !!wHideR().parentElement.querySelector('.tc-mute'),
+  );
+  check(
+    'W: default is SHOWN (aria-pressed false, codicon-eye) on both columns',
+    wHideL()?.getAttribute('aria-pressed') === 'false' &&
+      wHideR()?.getAttribute('aria-pressed') === 'false' &&
+      !!wHideL()?.querySelector('.codicon-eye') && !wHideL()?.querySelector('.codicon-eye-closed'),
+  );
+  check(
+    'W: shown teams are drawn as before (Alpha1 and Lone at tick 120, no ranges needed)',
+    gate(0, 120) === true && gate(5, 120) === true,
+    `gate0=${gate(0, 120)} gate5=${gate(5, 120)}`,
+  );
+  click(wHideL());
+  await sleep();
+  check(
+    'W: clicking hides the left team (aria-pressed true, codicon-eye-closed, label names the team)',
+    wHideL()?.getAttribute('aria-pressed') === 'true' &&
+      !!wHideL()?.querySelector('.codicon-eye-closed') &&
+      wHideL()?.getAttribute('aria-label') === 'Hide Alpha on the radar',
+    String(wHideL()?.getAttribute('aria-label')),
+  );
+  check(
+    'W: the other team is unaffected (right button still shown)',
+    wHideR()?.getAttribute('aria-pressed') === 'false',
+  );
+  check(
+    'W: hidden team player inside an enemy-visibility range is drawn (Alpha1, tick 120)',
+    gate(0, 120) === true,
+    String(gate(0, 120)),
+  );
+  check(
+    'W: hidden team player outside every range is NOT drawn (Alpha1, tick 200)',
+    gate(0, 200) === false,
+    String(gate(0, 200)),
+  );
+  check(
+    'W: hidden team player with no ranges is NOT drawn (Alpha2, tick 120)',
+    gate(1, 120) === false,
+    String(gate(1, 120)),
+  );
+  check(
+    'W: the unknown-side player on the hidden team is NOT drawn (Lone, tick 120)',
+    gate(5, 120) === false,
+    String(gate(5, 120)),
+  );
+  check(
+    'W: the shown right team is still drawn at tick 120 (Bravo1, Bravo2)',
+    gate(3, 120) === true && gate(4, 120) === true,
+    `g3=${gate(3, 120)} g4=${gate(4, 120)}`,
+  );
+  click(wHideL());
+  await sleep();
+  check(
+    'W: a second click shows the left team again (aria-pressed false, Alpha2 drawn)',
+    wHideL()?.getAttribute('aria-pressed') === 'false' && gate(1, 120) === true,
+    `pressed=${wHideL()?.getAttribute('aria-pressed')} g1=${gate(1, 120)}`,
+  );
+  delete globalThis.__enemyVis;
 }
 
 check('no runtime errors', errors.length === 0, errors.map((e) => e.message).join(' | '));

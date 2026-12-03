@@ -24,6 +24,7 @@
     getMatch,
     getRounds,
     getTeamNames,
+    getEnemyVisibility,
     getVoicePresence,
     getVoiceIndex,
     listSavedFilters,
@@ -34,6 +35,8 @@
     errText,
   } from '../services.js';
   import { createEngine, SPEEDS } from '../replay/engine.js';
+  import { rangesForPlayer } from '../replay/encounterwindows.js';
+  import { radarShowsSlot } from '../replay/teamhide.js';
   import { createRenderer, sideFromFlags, hudTeamNames, hudTeamSlots } from '../replay/renderer.js';
   import {
     CATEGORIES,
@@ -64,6 +67,7 @@
   } from '../replay/feed.js';
   import { attachReplayInput, snapshot } from '../replay/input.js';
   import { createVoiceEngine, fetchVoicePCM } from '../replay/audio.js';
+  import { voiceLevel } from '../replay/voicelevel.js';
   // The early-context prime at load() entry (first-load audio timing).
   import { primeAudioContext } from '../replay/audioresume.js';
   import { voiceWindowTicks } from '../replay/voicewindows.js';
@@ -153,6 +157,9 @@
   //                    the renderer instead of re-deriving pack fields
   let data = $state(null); // parsed position store
   let rounds = $state([]);
+  // Match-wide enemy-visibility ranges (getEnemyVisibility, all rounds): the
+  // hidden-team radar gate reads them per player (see radarPresence).
+  let enemyVis = $state([]);
   let loading = $state(true);
   let loadError = $state('');
   let noSidecar = $state(false);
@@ -186,6 +193,11 @@
   let uiVoiceErr = $state('');
   let uiVoiceMutedAll = $state(false);
   const uiVoiceMute = $state({}); // steamId → bool (per-player mute — card phase)
+  // Voice LEVEL sliders (the card / team mute popovers): per-player and
+  // per-team 0..100, session-only like the mute maps. The engine gets the
+  // product of the two (voicelevel.js voiceLevel) — never a stored value.
+  const uiVoiceVolPlayer = $state({}); // steamId → 0..100 (default 100)
+  const uiTeamVol = $state({ left: 100, right: 100 }); // column → 0..100
 
   // --- Replay audio (voice + guns + utility + C4 + announcer + footsteps) ---
   // The volume popover under the scrubber drives SIX independent
@@ -256,6 +268,9 @@
   // Per-column voice mute (spec 22) — view-owned like uiVoiceMute: it
   // survives engine rebuilds and is re-applied in startEngine.
   const teamMuted = $state({ left: false, right: false });
+  // Per-column radar show/hide (session-only, not persisted). false = shown,
+  // the default; a hidden team's players are drawn only while an enemy can see them.
+  const teamHidden = $state({ left: false, right: false });
 
   // Transport-bar mirror of the engine state (updated via onChange).
   let uiFrame = $state(0);
@@ -1154,18 +1169,18 @@
     return { prev, next };
   });
 
-  // Fixed-step transport: ±15 seconds at the match's tick rate —
-  // engine.seekRelative reads state.tick (uiTick is only its mirror, so
-  // the view deliberately passes no from-tick) and, with skip-freeze
-  // armed, runs the freeze-zero walk (rounds.seekTargetTick): the
-  // interceding freeze time counts as 0, so the landing never sits
-  // inside a freeze and playback's snap can never bump the seek.
-  // Plain arithmetic with the skip off; the seek still clamps to the
-  // stream, so the buttons can never overshoot (or seek to a negative
-  // tick).
+  // Fixed-step transport: ±uiLoopSecs (the `loop_secs` pref) at the
+  // match's tick rate — engine.seekRelative reads state.tick (uiTick is
+  // only its mirror, so the view deliberately passes no from-tick) and,
+  // with skip-freeze armed, runs the freeze-zero walk
+  // (rounds.seekTargetTick): the interceding freeze time counts as 0, so
+  // the landing never sits inside a freeze and playback's snap can never
+  // bump the seek. Plain arithmetic with the skip off; the seek still
+  // clamps to the stream, so the buttons can never overshoot (or seek to
+  // a negative tick).
   function seekBySeconds(sign) {
     if (!engine) return;
-    engine.seekRelative(sign * 15 * engine.tickRate);
+    engine.seekRelative(sign * uiLoopSecs * engine.tickRate);
   }
 
   // hudFor builds the renderer's setHud payload for a playhead tick —
@@ -1320,6 +1335,37 @@
   function playerConnected(slot, tick) {
     return presentAt(connIndex, players, slot, tick, sideAtCoverage);
   }
+
+  // The radar's per-slot gate (renderer setSlotPresence): the card presence
+  // rule (playerConnected) AND, for a hidden team only, the enemy-visibility
+  // ranges of that player in the current round at this tick. A shown team
+  // (the default) is exactly playerConnected. Read live, so a toggle or a
+  // late enemyVis load only needs pushRadarPresence() to redraw.
+  function columnOfSlot(slot) {
+    if (cardGroups.left.includes(slot)) return 'left';
+    if (cardGroups.right.includes(slot)) return 'right';
+    return null;
+  }
+  function radarPresence(slot, tick) {
+    if (!playerConnected(slot, tick)) return false;
+    const col = columnOfSlot(slot);
+    const hidden = !!col && teamHidden[col];
+    let ranges = null;
+    if (hidden) {
+      const sid = players[slot] && players[slot].steamId != null ? String(players[slot].steamId) : '';
+      ranges = sid ? rangesForPlayer(enemyVis, sid, roundContaining(tick)?.number ?? 0) : [];
+    }
+    return radarShowsSlot(hidden, ranges, tick);
+  }
+  function pushRadarPresence() {
+    renderer?.setSlotPresence(radarPresence);
+  }
+  function toggleTeamHidden(col) {
+    teamHidden[col] = !teamHidden[col];
+    pushRadarPresence();
+  }
+  const toggleLeftTeamHidden = () => toggleTeamHidden('left');
+  const toggleRightTeamHidden = () => toggleTeamHidden('right');
 
   const cardGroups = $derived.by(() => {
     const left = [];
@@ -1517,6 +1563,21 @@
     };
   })();
 
+  // Per-player volume-slider handlers, stable per steamId like the mute
+  // handlers above (the slider's pct arrives as the only argument).
+  const volumeHandlerFor = (() => {
+    const cache = new Map();
+    return (sid) => {
+      const key = sid == null ? '' : String(sid);
+      let h = cache.get(key);
+      if (!h) {
+        h = (pct) => setPlayerVolume(key, pct);
+        cache.set(key, h);
+      }
+      return h;
+    };
+  })();
+
   // The steam ids a column's team mute applies to (roster order, one
   // spelling shared by the toggle and startEngine's rebuild re-apply).
   // Deliberately over the UNFILTERED cardGroups: muting a team is a
@@ -1626,6 +1687,8 @@
             // as a fact.
             kit: kitEv ? kitEv.hasKitAt(sid, tick) : null,
             onToggleMute: muteHandlerFor(sid),
+            volume: uiVoiceVolPlayer[sid] ?? 100,
+            onSetVolume: volumeHandlerFor(sid),
             // Card click → follow/release that slot (the stable-closure
             // handler above — TeamColumn spreads it through).
             onFollow: followHandlerFor(slot),
@@ -2222,6 +2285,15 @@
           sideSwitches = (match && match.sideSwitches) || 0;
         },
       });
+      // Enemy-visibility ranges (match-wide, cached by the loader): the
+      // hidden-team radar gate. Fail-soft: no ranges = a hidden team's players
+      // stay hidden, a shown team is unaffected.
+      reads.add('enemyVis', () => getEnemyVisibility(id).catch(() => []), {
+        apply: (rs) => {
+          enemyVis = Array.isArray(rs) ? rs : [];
+          pushRadarPresence();
+        },
+      });
       reads.add('teamNames', () => getTeamNames(id).catch(() => null), {
         apply: (tn) => {
           teamNames = tn || null;
@@ -2449,7 +2521,7 @@
     // a covering bot's marker lives in exactly its card's window and
     // hands off to the controlling human at the takeover (owner ruling
     // 2026-11-17 — card and marker can never disagree).
-    renderer.setSlotPresence(playerConnected);
+    pushRadarPresence();
     renderer.setStateIndex(stateIndex);
     // Tracer rows: the ONE bullet derivation (lib/replay/bullets.js —
     // gun-only, freeze-filtered, `draw` picks the lines) over the
@@ -2575,6 +2647,9 @@
       for (const col of ['left', 'right']) {
         if (teamMuted[col]) voiceEngine.setMutedMany(teamSteamIds(col), true);
       }
+      // The volume sliders survive the rebuild the same way: each player's
+      // level is pushed again from the view-owned slider maps.
+      for (const p of voicePlayers) pushVoiceLevel(p.steamId);
       voiceEngine.setEnabled(true).catch(() => {});
     }
     // Sound effects (guns + utility + C4 + announcer — the sound half
@@ -3147,6 +3222,32 @@
   const toggleLeftTeamMute = () => toggleTeamMute('left');
   const toggleRightTeamMute = () => toggleTeamMute('right');
 
+  // The voice level sliders. A player's level is their slider times their
+  // team's slider; a player in neither column (no roster row) takes the
+  // player slider alone. The engine's per-source gain is the only place
+  // the product lives (audio.js setVolume).
+  function teamOfSid(sid) {
+    if (teamSteamIds('left').includes(sid)) return 'left';
+    if (teamSteamIds('right').includes(sid)) return 'right';
+    return null;
+  }
+  function pushVoiceLevel(sid) {
+    const key = String(sid);
+    const team = teamOfSid(key);
+    voiceEngine?.setVolume(key, voiceLevel(uiVoiceVolPlayer[key] ?? 100, team ? uiTeamVol[team] : 100));
+  }
+  function setPlayerVolume(sid, pct) {
+    const key = String(sid);
+    uiVoiceVolPlayer[key] = pct;
+    pushVoiceLevel(key);
+  }
+  function setTeamVolume(col, pct) {
+    uiTeamVol[col] = pct;
+    for (const sid of teamSteamIds(col)) pushVoiceLevel(sid);
+  }
+  const setLeftTeamVolume = (pct) => setTeamVolume('left', pct);
+  const setRightTeamVolume = (pct) => setTeamVolume('right', pct);
+
   // Mute all (spec 18) — now the VOICE row's mute inside the volume
   // popover. The engine owns the flag — setMutedAll emits and the
   // onStateChange mirror updates uiVoiceMutedAll (aria-pressed/styling),
@@ -3430,6 +3531,10 @@
           players={cardColumns.left}
           teamMuted={teamMuted.left}
           onToggleTeamMute={toggleLeftTeamMute}
+          teamVolume={uiTeamVol.left}
+          onSetTeamVolume={setLeftTeamVolume}
+          teamHidden={teamHidden.left}
+          onToggleTeamHidden={toggleLeftTeamHidden}
         />
         {/if}
         <div class="replay-stage" bind:this={stageEl}>
@@ -3511,6 +3616,10 @@
           players={cardColumns.right}
           teamMuted={teamMuted.right}
           onToggleTeamMute={toggleRightTeamMute}
+          teamVolume={uiTeamVol.right}
+          onSetTeamVolume={setRightTeamVolume}
+          teamHidden={teamHidden.right}
+          onToggleTeamHidden={toggleRightTeamHidden}
         />
         {/if}
       </div>
@@ -3576,8 +3685,8 @@
           <button
             class="btn"
             id="rp-seek-back"
-            aria-label={S.replay.seekBackLabel}
-            title={S.replay.seekBackLabel}
+            aria-label={S.fill(S.replay.seekBackLabel, { n: uiLoopSecs })}
+            title={S.fill(S.replay.seekBackLabel, { n: uiLoopSecs })}
             disabled={!ready}
             onclick={() => seekBySeconds(-1)}
             ><span class="codicon codicon-arrow-small-left" aria-hidden="true"></span></button
@@ -3591,8 +3700,8 @@
           <button
             class="btn"
             id="rp-seek-fwd"
-            aria-label={S.replay.seekFwdLabel}
-            title={S.replay.seekFwdLabel}
+            aria-label={S.fill(S.replay.seekFwdLabel, { n: uiLoopSecs })}
+            title={S.fill(S.replay.seekFwdLabel, { n: uiLoopSecs })}
             disabled={!ready}
             onclick={() => seekBySeconds(1)}
             ><span class="codicon codicon-arrow-small-right" aria-hidden="true"></span></button

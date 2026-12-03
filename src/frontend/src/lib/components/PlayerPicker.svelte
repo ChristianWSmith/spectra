@@ -259,7 +259,7 @@
       <input
         class="input pp-search"
         type="search"
-        placeholder="Filter players…"
+        placeholder={S.common.playerPickerFilterPlaceholder}
         aria-label={S.common.playerPickerFilterLabel}
         role="combobox"
         aria-expanded="true"

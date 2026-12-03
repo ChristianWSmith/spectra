@@ -206,7 +206,8 @@ func TestInstallValidationMatrix(t *testing.T) {
 		{"missing version", `{"id":"no-ver","name":"B"}`, "version is required"},
 		{"empty metric expr", `{"id":"no-expr","name":"B","version":"1","metrics":[{"name":"m1","expr":"  "}]}`, "empty expr"},
 		{"bad tpl scope", `{"id":"bad-scope","name":"B","version":"1","reportTpls":[{"id":"tpl-r","scope":"deck","format":"md","body":"x"}]}`, "scope"},
-		{"bad tpl format", `{"id":"bad-fmt","name":"B","version":"1","reportTpls":[{"id":"tpl-r","scope":"match","format":"pdf","body":"x"}]}`, "format"},
+		{"retired player scope", `{"id":"player-scope","name":"B","version":"1","reportTpls":[{"id":"tpl-r","scope":"player","body":"x"}]}`, "match|profile"},
+		{"retired round scope", `{"id":"round-scope","name":"B","version":"1","reportTpls":[{"id":"tpl-r","scope":"round","body":"x"}]}`, "match|profile"},
 		{"not json", `not json at all`, "not valid JSON"},
 	}
 	for _, tc := range cases {

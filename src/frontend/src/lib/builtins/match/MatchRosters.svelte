@@ -3,6 +3,7 @@
   import { ProfileLink } from 'spectra/helpers';
   import { namesOf, rosterOf, openRow, CONTROL_SELECTOR, whileCurrent, progressive, S, fmtMetric } from 'spectra/helpers';
   import { SQL_ROSTER, SQL_TEAMS, teamClass, unitAsReady } from 'spectra/helpers';
+  import { metricCatalog, metricHeader } from 'spectra/helpers';
 
   // Match rosters, on the Overview: each side's players, with their K, D, A and ADR. Players sit in
   // the default order (kills, then name). The "Other" table appears only when a player has no
@@ -11,11 +12,14 @@
 
   // The stat columns after the player's name: the stored value of each, as its cell text.
   const STAT_COLS = [
-    { key: 'match_kills', label: S.match.scoreK, format: 'int' },
-    { key: 'match_deaths', label: S.match.scoreD, format: 'int' },
-    { key: 'match_assists', label: S.match.scoreA, format: 'int' },
-    { key: 'match_adr', label: S.match.colAdr, format: 'float1' },
+    { key: 'match_kills', format: 'int' },
+    { key: 'match_deaths', format: 'int' },
+    { key: 'match_assists', format: 'int' },
+    { key: 'match_adr', format: 'float1' },
   ];
+  // The metric catalog by name, read once per match: a column's header is the metric's short name, else its title.
+  let catalog = $state(null);
+  const headerOf = (c) => (catalog ? metricHeader(catalog.get(c.key), c.key) : '');
 
   // A read's state object, the one shape a Slot reads: pending until it settles, then its word.
   const PENDING_READ = { state: 'pending', value: null, error: '' };
@@ -35,9 +39,11 @@
       rosterRead = PENDING_READ;
       teamsRead = PENDING_READ;
       units = {};
+      catalog = null;
       if (matchId == null) return;
       const reads = progressive({ isCurrent });
       const failed = (_, slot) => spectra.report(slot.cause);
+      reads.add('catalog', () => metricCatalog(spectra), { apply: (m) => (catalog = m) });
       reads.add('roster', () => spectra.queryAsReady(SQL_ROSTER), {
         apply: (r) => {
           roster = r.rows;
@@ -101,7 +107,7 @@
           <tr>
             <th scope="col">{S.match.colPlayer}</th>
             {#each STAT_COLS as c (c.key)}
-              <th scope="col" class="num">{c.label}</th>
+              <th scope="col" class="num">{headerOf(c)}</th>
             {/each}
           </tr>
         </thead>
@@ -128,7 +134,7 @@
           <tr>
             <th scope="col">{S.match.colPlayer}</th>
             {#each STAT_COLS as c (c.key)}
-              <th scope="col" class="num">{c.label}</th>
+              <th scope="col" class="num">{headerOf(c)}</th>
             {/each}
           </tr>
         </thead>

@@ -224,7 +224,7 @@ func TestBuiltinReportEditRendersAndRestores(t *testing.T) {
 	if shipped == "" {
 		t.Fatal("match.md builtin missing")
 	}
-	before, err := svc.RenderReport("match.md", matchID, "", 0)
+	before, err := svc.RenderReport("match.md", matchID, "")
 	if err != nil {
 		t.Fatalf("RenderReport(shipped): %v", err)
 	}
@@ -247,7 +247,7 @@ func TestBuiltinReportEditRendersAndRestores(t *testing.T) {
 	if !got.Edited || got.Body != edited || got.Title != "Match report" || got.Origin != "builtin" {
 		t.Fatalf("saved DTO = %+v", got)
 	}
-	out, err := svc.RenderReport("match.md", matchID, "", 0)
+	out, err := svc.RenderReport("match.md", matchID, "")
 	if err != nil {
 		t.Fatalf("RenderReport(edited): %v", err)
 	}
@@ -275,7 +275,7 @@ func TestBuiltinReportEditRendersAndRestores(t *testing.T) {
 	if restored.Edited || restored.Body != shipped {
 		t.Fatalf("restore did not bring the shipped text back: edited=%v", restored.Edited)
 	}
-	after, err := svc.RenderReport("match.md", matchID, "", 0)
+	after, err := svc.RenderReport("match.md", matchID, "")
 	if err != nil {
 		t.Fatalf("RenderReport(restored): %v", err)
 	}

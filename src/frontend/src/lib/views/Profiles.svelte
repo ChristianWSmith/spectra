@@ -242,7 +242,7 @@
       onerror={(e) => (adrError = errText(e))}
       id="pf-search"
       wrapClass="pf-search"
-      ariaLabel="Search players"
+      ariaLabel={S.common.searchPlayersAria}
       items={players}
       kind="player"
       align="start"

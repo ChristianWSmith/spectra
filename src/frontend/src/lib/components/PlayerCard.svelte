@@ -1,5 +1,6 @@
 <script>
   import { DASH } from '../fmt.js';
+  import VoicePopover from './VoicePopover.svelte';
   // PlayerCard — ONE player's live card beside the replay render area:
   // name (+ the voice live dot), HP + bar with the armor/helmet chip at
   // the row's right edge, the equipped weapon (icon + mag/reserve ammo —
@@ -107,7 +108,9 @@
     icons = null,
     iconURLs = null,
     kit = null,
+    volume = 100,
     onToggleMute = () => {},
+    onSetVolume = () => {},
     onFollow = () => {},
   } = $props();
 
@@ -210,7 +213,13 @@
   // activation. Enter/Space mirror the click; they are redundant with
   // the Replay view's own follow controls (F, 1-9/0, the follow
   // popover) — never a second source of follow state.
-  const cardRow = openRow(() => onFollow(), { ignore: CONTROL_SELECTOR, enterOnly: true });
+  // The volume popover's panel is a fixed-position child of the card: a
+  // click on its padding is not a follow either, so it joins the ignore
+  // list (its slider and toggle are controls already).
+  const cardRow = openRow(() => onFollow(), {
+    ignore: `${CONTROL_SELECTOR}, .vp-pop`,
+    enterOnly: true,
+  });
 </script>
 
 <div
@@ -241,15 +250,27 @@
     {:else if !hasState}
       <span class="pc-nostate" title={S.common.playerCardNoStreamTitle}>{S.common.playerCardNoStateLabel}</span>
     {/if}
-    <button
-      type="button"
-      class="btn small ghost pc-mute"
-      class:warn={muted}
-      aria-pressed={muted}
-      aria-label={S.fill(S.common.playerCardMuteLabel, { name })}
-      title={muted ? `Unmute ${name}'s voice` : `Mute ${name}'s voice`}
-      onclick={onToggleMute}
-    ><span class="codicon {muted ? 'codicon-mute' : 'codicon-unmute'}" aria-hidden="true"></span></button>
+    <!-- The mute button OPENS the player's volume popover (slider + mute
+         toggle, VoicePopover); the button itself keeps its mute state,
+         icon and label, and the trigger markup stays here for the .pc-mute
+         styles. -->
+    <VoicePopover {name} {muted} {volume} {onToggleMute} {onSetVolume}>
+      {#snippet trigger(v)}
+        <button
+          type="button"
+          class="btn small ghost pc-mute"
+          class:warn={muted}
+          aria-pressed={muted}
+          aria-expanded={v.open}
+          aria-haspopup="true"
+          aria-label={S.fill(S.common.playerCardMuteLabel, { name })}
+          title={S.fill(S.replay.voiceVolumeTitle, { name })}
+          bind:this={v.ref.el}
+          onclick={v.toggle}
+          ><span class="codicon {muted ? 'codicon-mute' : 'codicon-unmute'}" aria-hidden="true"></span></button
+        >
+      {/snippet}
+    </VoicePopover>
   </div>
 
   <div class="pc-hp-row">

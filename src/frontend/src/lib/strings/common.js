@@ -179,6 +179,7 @@ export const common = {
   // match picker (MatchPicker.svelte — the Explorer/Reports match selector)
   matchPickerTriggerLabel: 'Match', // the trigger button's aria-label
   matchPickerFilterLabel: 'Filter matches', // the filter input's aria-label
+  matchPickerFilterPlaceholder: 'Filter matches…', // the filter input's placeholder
   matchPickerListLabel: 'Matches', // the listbox's aria-label
   matchPickerRoundsTitle: 'Rounds', // the rounds-count cell's tooltip
   matchPickerDurationTitle: 'Duration', // the duration cell's tooltip
@@ -212,6 +213,7 @@ export const common = {
   playerPickerTriggerLabel: 'Player', // the trigger button's aria-label
   playerPickerSelectPlayer: 'Select player…', // the trigger's empty-selection text
   playerPickerFilterLabel: 'Filter players', // the filter input's aria-label
+  playerPickerFilterPlaceholder: 'Filter players…', // the filter input's placeholder
   playerPickerListLabel: 'Players', // the listbox's aria-label
   playerPickerKdaTitle: 'K / D / A in this match', // the K/D/A cell's tooltip
   playerPickerMatchesSuffix: ' matches', // after the career-matches count
@@ -233,6 +235,14 @@ export const common = {
   suggestInputSuggestions: 'Suggestions', // the listbox's fallback aria-label
   suggestInputMatchWord: ' match', // the player row's count word, before the plural morpheme
   suggestInputAdrPrefix: 'ADR ', // the player row's career ADR prefix
+
+  // player search (Profiles, PlayerProfile, Library's player facet, SuggestInput's player hint)
+  searchPlayersAria: 'Search players', // the search box's aria-label (and PlayerProfile's sr-only label)
+  searchPlayersHint: 'Search players...', // the player-search box's placeholder (three ASCII periods)
+
+  // metric value state (metricstate.js — the value-slot tooltip; componentruntime/readstate.js — a disabled read's error text)
+  metricNoDataTitle: 'no data for this subject', // the value slot's no-data tooltip (subject-neutral)
+  metricDisabled: 'disabled — stored, not computed; turn it on to compute it again', // the disabled metric's tooltip and failed-read text
 
   // team column (TeamColumn.svelte — one team's card stack)
   teamColumnMuteLabel: 'Mute {name} voice', // the team mute button's aria-label (fill: name = the team)

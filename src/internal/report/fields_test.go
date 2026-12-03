@@ -29,13 +29,17 @@ func TestTemplateFieldsMatchScope(t *testing.T) {
 	}
 }
 
-// Each scope names its own root, and an unknown scope lists nothing.
+// Each scope names its own root, and an unknown scope lists nothing. The
+// player and round scopes are retired (owner ruling, 2026-12-03): they list
+// nothing, exactly like any unknown scope.
 func TestTemplateFieldsScopes(t *testing.T) {
-	if _, ok := findField(TemplateFields("player"), "Player"); !ok {
-		t.Errorf("player scope has no Player field")
+	if _, ok := findField(TemplateFields("profile"), "Name"); !ok {
+		t.Errorf("profile scope has no Name field")
 	}
-	if _, ok := findField(TemplateFields("round"), "Detail"); !ok {
-		t.Errorf("round scope has no Detail field")
+	for _, retired := range []string{"player", "round"} {
+		if got := TemplateFields(retired); got != nil {
+			t.Errorf("retired scope %q lists %d fields, want none", retired, len(got))
+		}
 	}
 	if got := TemplateFields("nope"); got != nil {
 		t.Errorf("unknown scope lists %d fields, want none", len(got))

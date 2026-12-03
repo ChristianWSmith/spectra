@@ -20,7 +20,7 @@ import (
 // reportTemplateCols is the report_templates column list in scan order:
 // every column except id (the PRIMARY KEY the readers address rows by),
 // pinned to the DDL by TestColumnListConstsMatchSchema.
-const reportTemplateCols = `title, scope, format, body, origin, created_at, updated_at`
+const reportTemplateCols = `title, scope, body, origin, created_at, updated_at`
 
 // ReportTemplateRow is one stored user report template. The SERVICE maps
 // it to its own ReportTemplate DTO (the frontend contract) — the store
@@ -29,7 +29,6 @@ type ReportTemplateRow struct {
 	ID        string
 	Title     string
 	Scope     string
-	Format    string
 	Body      string
 	Origin    string
 	CreatedAt time.Time
@@ -41,7 +40,7 @@ type ReportTemplateRow struct {
 func scanReportTemplate(row interface{ Scan(...any) error }) (ReportTemplateRow, error) {
 	var r ReportTemplateRow
 	if err := row.Scan(
-		&r.ID, &r.Title, &r.Scope, &r.Format, &r.Body, &r.Origin,
+		&r.ID, &r.Title, &r.Scope, &r.Body, &r.Origin,
 		&r.CreatedAt, &r.UpdatedAt,
 	); err != nil {
 		return ReportTemplateRow{}, err
@@ -88,9 +87,9 @@ func (s *Store) CreateReportTemplate(t ReportTemplateRow) (ReportTemplateRow, er
 		t.Origin = "user"
 	}
 	if _, err := s.db.Exec(
-		`INSERT INTO report_templates (id, title, scope, format, body, origin, created_at, updated_at)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-		scrub(t.ID), scrub(t.Title), t.Scope, t.Format, scrub(t.Body), t.Origin, now, now,
+		`INSERT INTO report_templates (id, title, scope, body, origin, created_at, updated_at)
+			VALUES (?, ?, ?, ?, ?, ?, ?)`,
+		scrub(t.ID), scrub(t.Title), t.Scope, scrub(t.Body), t.Origin, now, now,
 	); err != nil {
 		if isUniqueErr(err) {
 			return ReportTemplateRow{}, fmt.Errorf("a report template named %q already exists", scrub(t.Title))
@@ -103,7 +102,7 @@ func (s *Store) CreateReportTemplate(t ReportTemplateRow) (ReportTemplateRow, er
 	var out ReportTemplateRow
 	if err := s.db.QueryRow(
 		`SELECT id, `+reportTemplateCols+` FROM report_templates WHERE id = ?`, scrub(t.ID),
-	).Scan(&out.ID, &out.Title, &out.Scope, &out.Format, &out.Body, &out.Origin, &out.CreatedAt, &out.UpdatedAt); err != nil {
+	).Scan(&out.ID, &out.Title, &out.Scope, &out.Body, &out.Origin, &out.CreatedAt, &out.UpdatedAt); err != nil {
 		return ReportTemplateRow{}, fmt.Errorf("couldn't save the report template: %w", err)
 	}
 	return out, nil
@@ -117,9 +116,9 @@ func (s *Store) CreateReportTemplate(t ReportTemplateRow) (ReportTemplateRow, er
 // lives on id).
 func (s *Store) UpdateReportTemplate(t ReportTemplateRow) (ReportTemplateRow, error) {
 	res, err := s.db.Exec(
-		`UPDATE report_templates SET title = ?, scope = ?, format = ?, body = ?, updated_at = ?
+		`UPDATE report_templates SET title = ?, scope = ?, body = ?, updated_at = ?
 			WHERE id = ?`,
-		scrub(t.Title), t.Scope, t.Format, scrub(t.Body), time.Now(), scrub(t.ID),
+		scrub(t.Title), t.Scope, scrub(t.Body), time.Now(), scrub(t.ID),
 	)
 	if err != nil {
 		return ReportTemplateRow{}, fmt.Errorf("couldn't update the report template: %w", err)
@@ -130,7 +129,7 @@ func (s *Store) UpdateReportTemplate(t ReportTemplateRow) (ReportTemplateRow, er
 	var out ReportTemplateRow
 	if err := s.db.QueryRow(
 		`SELECT id, `+reportTemplateCols+` FROM report_templates WHERE id = ?`, scrub(t.ID),
-	).Scan(&out.ID, &out.Title, &out.Scope, &out.Format, &out.Body, &out.Origin, &out.CreatedAt, &out.UpdatedAt); err != nil {
+	).Scan(&out.ID, &out.Title, &out.Scope, &out.Body, &out.Origin, &out.CreatedAt, &out.UpdatedAt); err != nil {
 		return ReportTemplateRow{}, fmt.Errorf("couldn't update the report template: %w", err)
 	}
 	return out, nil

@@ -835,7 +835,7 @@
   {/if}
 
   <section class="panel">
-    <h2>About</h2>
+    <h2>{S.settings.aboutHeading}</h2>
     <p>
       {S.settings.spectraName} <span class="muted">v{version}</span> {S.settings.aboutTagline}
     </p>
@@ -851,7 +851,7 @@
   </section>
 
   <section class="panel">
-    <h2>Data</h2>
+    <h2>{S.settings.dataHeading}</h2>
     {#if info}
       <dl class="facts">
         <div class="fact-wide">
@@ -908,7 +908,7 @@
   </section>
 
   <section class="panel">
-    <h2>Import dirs</h2>
+    <h2>{S.settings.importDirsHeading}</h2>
     <p class="muted">
       {S.settings.libraryListsLead} <span class="mono">{S.settings.extDem}</span> /
       <span class="mono">{S.settings.extDemZst}</span> {S.settings.importDirsNote}
@@ -980,7 +980,7 @@
        imports). Each setting is one .row-between row, so a second knob
        can drop in beside this one later without restructuring. -->
   <section class="panel">
-    <h2>Background work</h2>
+    <h2>{S.settings.backgroundWorkHeading}</h2>
     <p class="muted">
       {S.settings.backgroundWorkNote}
     </p>
@@ -1089,7 +1089,7 @@
   </section>
 
   <section class="panel">
-    <h2>Appearance</h2>
+    <h2>{S.settings.appearanceHeading}</h2>
     <div class="row-between">
       <span class="muted"
         >{S.settings.themeHint}</span>
@@ -1143,7 +1143,7 @@
          heading beside the Build-plugin trigger (w23) — clear of the
          source/install row below, which stays the install path. -->
     <div class="row-between">
-      <h2>Plugins</h2>
+      <h2>{S.settings.pluginsHeading}</h2>
       <button class="btn small" onclick={() => (buildOpen = true)}>
         <span class="codicon codicon-export" aria-hidden="true"></span>
         {S.settings.buildPlugin}
@@ -1249,7 +1249,7 @@
   </section>
 
   <section class="panel">
-    <h2>Audio &amp; voice</h2>
+    <h2>{S.settings.audioVoiceHeading}</h2>
     <div class="row-between">
       <span class="muted"
         >{S.settings.audioSelfTestHint}</span>
@@ -1366,7 +1366,7 @@
        bounds and the default, so this control can never disagree with the
        surfaces it drives). -->
   <section class="panel">
-    <h2>Replay</h2>
+    <h2>{S.settings.replayHeading}</h2>
     <div class="row-between">
       <div class="sett-field">
         <label class="field-label" for="sett-loop-secs">{S.settings.loopSecsLabel}</label>
@@ -1385,7 +1385,7 @@
   </section>
 
   <section class="panel">
-    <h2>Analysis rules</h2>
+    <h2>{S.settings.analysisRulesHeading}</h2>
     {#if cfgError}
       <p class="error" role="alert">{cfgError}</p>
     {/if}

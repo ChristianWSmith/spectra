@@ -85,7 +85,7 @@ const rootTestPlugin = `{
     {"name": "root_count", "title": "Root count", "expr": "SELECT '' AS subject_key, '' AS dim, COUNT(*) AS value FROM events WHERE match_id = :match_id"}
   ],
   "reportTpls": [
-    {"id": "root-match", "title": "Root match", "scope": "match", "format": "md", "body": "root plugin: {{.Match.Map}}"}
+    {"id": "root-match", "title": "Root match", "scope": "match", "body": "root plugin: {{.Match.Map}}"}
   ]
 }`
 
@@ -145,7 +145,7 @@ func TestPluginLifecycleViaService(t *testing.T) {
 	}
 
 	// Render the plugin template against the seeded match.
-	out, err := svc.RenderReport("root-match", id, "", 0)
+	out, err := svc.RenderReport("root-match", id, "")
 	if err != nil {
 		t.Fatalf("RenderReport(plugin): %v", err)
 	}
@@ -153,14 +153,14 @@ func TestPluginLifecycleViaService(t *testing.T) {
 		t.Fatalf("plugin render = %q", out)
 	}
 	// Builtin template renders through the same path.
-	mout, err := svc.RenderReport("match.md", id, "", 0)
+	mout, err := svc.RenderReport("match.md", id, "")
 	if err != nil {
 		t.Fatalf("RenderReport(builtin): %v", err)
 	}
 	if !strings.Contains(mout, "De_Inferno") {
 		t.Fatalf("builtin match.md missing map:\n%s", mout)
 	}
-	if _, err := svc.RenderReport("nope.md", id, "", 0); err == nil {
+	if _, err := svc.RenderReport("nope.md", id, ""); err == nil {
 		t.Fatal("RenderReport(missing template) succeeded")
 	}
 
@@ -339,32 +339,15 @@ func TestHandleExportRoutes(t *testing.T) {
 		t.Fatalf("report body missing map:\n%s", rec.Body.String())
 	}
 
-	// Extension-less template resolved via format=html.
-	req = httptest.NewRequest("GET", "/api/export/1/report?template=match&format=html", nil)
-	rec = httptest.NewRecorder()
-	handleExport(st, rec, req, "1/report")
-	if rec.Code != 200 {
-		t.Fatalf("html report code = %d, body %s", rec.Code, rec.Body.String())
-	}
-	if ct := rec.Header().Get("Content-Type"); !strings.Contains(ct, "html") {
-		t.Fatalf("html Content-Type = %q", ct)
-	}
-	if !strings.Contains(rec.Body.String(), "<!DOCTYPE html>") {
-		t.Fatal("html report body is not HTML")
-	}
-
-	// Player + round scopes.
-	req = httptest.NewRequest("GET", "/api/export/1/report?template=player.md&steamId=1", nil)
-	rec = httptest.NewRecorder()
-	handleExport(st, rec, req, "1/report")
-	if rec.Code != 200 || !strings.Contains(rec.Body.String(), "Player report") {
-		t.Fatalf("player report code = %d body %s", rec.Code, rec.Body.String())
-	}
-	req = httptest.NewRequest("GET", "/api/export/1/report?template=round.md&round=1", nil)
-	rec = httptest.NewRecorder()
-	handleExport(st, rec, req, "1/report")
-	if rec.Code != 200 || !strings.Contains(rec.Body.String(), "Round 1") {
-		t.Fatalf("round report code = %d body %s", rec.Code, rec.Body.String())
+	// The player and round scopes are retired (owner ruling, 2026-12-03):
+	// their builtins are gone, so the route answers them 404.
+	for _, retired := range []string{"player.md", "round.md"} {
+		req = httptest.NewRequest("GET", "/api/export/1/report?template="+retired+"&steamId=1&round=1", nil)
+		rec = httptest.NewRecorder()
+		handleExport(st, rec, req, "1/report")
+		if rec.Code != 404 {
+			t.Fatalf("retired template %s code = %d, want 404", retired, rec.Code)
+		}
 	}
 
 	// Missing template → 404; missing param → 400; missing match → 404.
@@ -420,13 +403,12 @@ func TestReportTemplateLifecycleViaService(t *testing.T) {
 	matchID := seedPlatformMatch(t, st)
 	svc := &PlatformService{st: st}
 
-	// Server-side validation: scope, format, title and body are all
-	// required, and the vocabularies are the manifest's own.
+	// Server-side validation: scope, title and body are all required,
+	// and the vocabulary is the manifest's own.
 	for _, bad := range []ReportTemplate{
-		{Title: "T", Scope: "career", Format: "md", Body: "x"},
-		{Title: "T", Scope: "match", Format: "pdf", Body: "x"},
-		{Title: "", Scope: "match", Format: "md", Body: "x"},
-		{Title: "T", Scope: "match", Format: "md", Body: "   "},
+		{Title: "T", Scope: "career", Body: "x"},
+		{Title: "", Scope: "match", Body: "x"},
+		{Title: "T", Scope: "match", Body: "   "},
 	} {
 		if _, err := svc.SaveReportTemplate(bad); err == nil {
 			t.Errorf("SaveReportTemplate(%+v) succeeded, want a validation error", bad)
@@ -436,7 +418,7 @@ func TestReportTemplateLifecycleViaService(t *testing.T) {
 	// Create: the id is minted from the title, in the manifest's slug
 	// shape, with origin "user" whatever the caller claimed.
 	created, err := svc.SaveReportTemplate(ReportTemplate{
-		Title: "Match Summary!", Scope: "match", Format: "md", Body: "map={{.Match.Map}}",
+		Title: "Match Summary!", Scope: "match", Body: "map={{.Match.Map}}",
 		Origin: "builtin", // ignored — the stored row is always the user's
 	})
 	if err != nil {
@@ -454,7 +436,7 @@ func TestReportTemplateLifecycleViaService(t *testing.T) {
 
 	// De-dupe: the same title mints a distinct id instead of colliding.
 	two, err := svc.SaveReportTemplate(ReportTemplate{
-		Title: "Match Summary!", Scope: "match", Format: "md", Body: "second",
+		Title: "Match Summary!", Scope: "match", Body: "second",
 	})
 	if err != nil {
 		t.Fatalf("SaveReportTemplate(dup): %v", err)
@@ -484,7 +466,7 @@ func TestReportTemplateLifecycleViaService(t *testing.T) {
 	}
 
 	// A stored user template renders through the SAME path as a builtin.
-	out, err := svc.RenderReport("match-summary", matchID, "", 0)
+	out, err := svc.RenderReport("match-summary", matchID, "")
 	if err != nil {
 		t.Fatalf("RenderReport(user): %v", err)
 	}
@@ -496,16 +478,16 @@ func TestReportTemplateLifecycleViaService(t *testing.T) {
 	// the slug shape, an unknown slug names no stored row — and the
 	// builtin itself still renders afterwards.
 	if _, err := svc.SaveReportTemplate(ReportTemplate{
-		ID: "match.md", Title: "x", Scope: "match", Format: "md", Body: "x",
+		ID: "match.md", Title: "x", Scope: "match", Body: "x",
 	}); err == nil {
 		t.Fatal("saving against a builtin id succeeded")
 	}
 	if _, err := svc.SaveReportTemplate(ReportTemplate{
-		ID: "no-such-template", Title: "x", Scope: "match", Format: "md", Body: "x",
+		ID: "no-such-template", Title: "x", Scope: "match", Body: "x",
 	}); err == nil {
 		t.Fatal("saving against an unknown id succeeded")
 	}
-	if _, err := svc.RenderReport("match.md", matchID, "", 0); err != nil {
+	if _, err := svc.RenderReport("match.md", matchID, ""); err != nil {
 		t.Fatalf("builtin render after rejected saves: %v", err)
 	}
 
@@ -516,7 +498,7 @@ func TestReportTemplateLifecycleViaService(t *testing.T) {
 	if err := svc.DeleteReportTemplate("match.md"); err == nil {
 		t.Fatal("deleting a builtin id succeeded")
 	}
-	if _, err := svc.RenderReport("match-summary", matchID, "", 0); err == nil {
+	if _, err := svc.RenderReport("match-summary", matchID, ""); err == nil {
 		t.Fatal("deleted template still renders")
 	}
 	rows, err := st.ListReportTemplates()
@@ -526,17 +508,17 @@ func TestReportTemplateLifecycleViaService(t *testing.T) {
 
 	// The draft preview runs the SAME render path against a target and
 	// stores NOTHING (its scope is validated like a stored row's).
-	draft, err := svc.RenderReportDraft("match", "draft map={{.Match.Map}}", matchID, "", 0)
+	draft, err := svc.RenderReportDraft("match", "draft map={{.Match.Map}}", matchID, "")
 	if err != nil {
 		t.Fatalf("RenderReportDraft: %v", err)
 	}
 	if draft != "draft map=De_Inferno" {
 		t.Fatalf("draft render = %q, want draft map=De_Inferno", draft)
 	}
-	if _, err := svc.RenderReportDraft("career", "x", matchID, "", 0); err == nil {
+	if _, err := svc.RenderReportDraft("career", "x", matchID, ""); err == nil {
 		t.Fatal("draft with an unknown scope succeeded")
 	}
-	if _, err := svc.RenderReportDraft("match", "   ", matchID, "", 0); err == nil {
+	if _, err := svc.RenderReportDraft("match", "   ", matchID, ""); err == nil {
 		t.Fatal("draft with an empty body succeeded")
 	}
 	rows, err = st.ListReportTemplates()
@@ -574,7 +556,7 @@ func TestBuildPluginBundle(t *testing.T) {
 		t.Fatalf("SaveMetricWithDeps: %v", err)
 	}
 	tpl, err := svc.SaveReportTemplate(ReportTemplate{
-		Title: "My report", Scope: "match", Format: "md", Body: "map={{.Match.Map}}",
+		Title: "My report", Scope: "match", Body: "map={{.Match.Map}}",
 	})
 	if err != nil {
 		t.Fatalf("SaveReportTemplate: %v", err)
@@ -678,8 +660,8 @@ func TestBuildPluginBundle(t *testing.T) {
 	// output through (plugin_test.go pins the gate itself; this documents
 	// it as THIS method's chain).
 	if _, err := plugin.ValidateManifest([]byte(
-		`{"id":"scope-plug","name":"S","version":"1","reportTpls":[{"id":"tpl-x","title":"t","scope":"career","format":"md","body":"x"}]}`,
-	)); err == nil || !strings.Contains(err.Error(), "match|player|round") {
+		`{"id":"scope-plug","name":"S","version":"1","reportTpls":[{"id":"tpl-x","title":"t","scope":"career","body":"x"}]}`,
+	)); err == nil || !strings.Contains(err.Error(), "match|profile") {
 		t.Errorf("manifest gate let an unknown template scope through: %v", err)
 	}
 }

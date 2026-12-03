@@ -77,6 +77,21 @@ export function unitAsReady(spectra, name, keyOf = (r) => r.subject) {
   return new Promise((resolve) => spectra.readMetricsAsReady([name], (_, m) => resolve(unitOf(m, keyOf))));
 }
 
+// metricCatalog is the metric catalog (spectra.stateful.listMetrics) as a Map by name, for a panel whose headers read
+// a metric's own label (metricHeader). A failed read is an empty Map, so each header falls back to its metric name.
+export function metricCatalog(spectra) {
+  return spectra.stateful.listMetrics().done.then((s) => {
+    const defs = s.state === 'failed' || !s.value ? [] : s.value;
+    return new Map(defs.filter((d) => d).map((d) => [d.name, d]));
+  });
+}
+
+// metricHeader is a metric's width-constrained column header: its short name, else its title, else its name
+// (the display criterion short_name || title || name). The header of an unknown metric is its name.
+export function metricHeader(def, name) {
+  return def ? def.shortName || def.title || def.name || name : name;
+}
+
 // matchPres is one subject's cell presentation (metricstate.js metricPresentation):
 // the value, the dash, or the state. The read carries rows only when fresh.
 // PENDING_UNIT is the unit of a read still in flight: no rows, every cell pending. A panel seeds its unit maps with it,

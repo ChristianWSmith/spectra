@@ -1,4 +1,5 @@
 <script>
+  import { untrack } from 'svelte';
   import { SQL_ROSTER, SQL_TEAMS, SQL_ROUND_SPANS, roundsOf, rosterOf, namesOf, whileCurrent, progressive, S } from 'spectra/helpers';
   const SQL_UTIL =
     'SELECT seq, tick, throw_tick, round, thrower, thrower_name, kind, throw_x, throw_y, det_x, det_y, ' +
@@ -45,12 +46,14 @@
   const utilPending = $derived(util === null && !utilFailed);
   // The filters are seeded from the Match view's remembered copy once, at mount;
   // after that the panel owns them (setFilt writes back through onfilters).
-  // svelte-ignore state_referenced_locally
-  let filt = $state({
-    kindOff: kindList(filters && filters.kindOff),
-    throwerF: (filters && filters.throwerF) || '',
-    roundSel: (filters && filters.roundSel) || '',
-  });
+  // untrack: the seed is read once here, at init, and never tracked.
+  let filt = $state(
+    untrack(() => ({
+      kindOff: kindList(filters && filters.kindOff),
+      throwerF: (filters && filters.throwerF) || '',
+      roundSel: (filters && filters.roundSel) || '',
+    })),
+  );
 
   function setFilt(next) {
     filt = next;

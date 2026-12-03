@@ -1,5 +1,7 @@
 package store
 
+import "strings"
+
 // damageCountedCTEOver is the ONE copy of the counted-damage fold: every damage
 // event of the matches in scope outside post-match time, joined to the attacker's
 // and victim's sides, with self-damage and same-side (team) damage dropped. `dmg`
@@ -11,7 +13,7 @@ package store
 // schema.sql holds damagePlaceholder where the pair goes (the metric's own
 // `WITH dmg AS (...), edmg AS (...)`); applySchema splices this text in.
 func damageCountedCTEOver(set string) string {
-	return `dmg AS (SELECT e.match_id, e.round, e.attacker, e.victim, e.weapon, e.capped_dmg, e.detail_json, sa.side AS a_side, sv.side AS v_side FROM events e {{SIDE_JOIN:sa:e:attacker}} {{SIDE_JOIN:sv:e:victim}} WHERE ` + matchScope("e.match_id", set) + ` AND e.kind = 'damage' AND e.post_match = 0), edmg AS (SELECT * FROM dmg WHERE attacker <> '' AND attacker <> victim AND {{TEAM_FREE}})`
+	return `dmg AS (SELECT e.match_id, e.round, e.attacker, e.victim, e.weapon, e.capped_dmg, e.detail_json, sa.side AS a_side, sv.side AS v_side FROM events e {{SIDE_JOIN:sa:e:attacker}} {{SIDE_JOIN:sv:e:victim}} WHERE ` + matchScope("e.match_id", set) + ` AND {{LIVE_EVENT:e:damage}}), edmg AS (SELECT * FROM dmg WHERE attacker <> '' AND attacker <> victim AND {{TEAM_FREE}})`
 }
 
 // damageCountedCTE is the per-match counted-damage fold (:match_id).
@@ -55,3 +57,14 @@ const flashPairCTE = `fl AS (SELECT u.match_id AS match_id, u.round AS round, u.
 
 // flashPairPlaceholder marks the flash-blind link inside a schema.sql metric expr.
 const flashPairPlaceholder = "{{FLASH_PAIR_CTE}}"
+
+// flashPairCTEOver is flashPairCTE over the matches in scope: the per-match form (set "")
+// binds :match_id, a set name reads the matches of that CTE (see matchScope). Only the two
+// match filters differ between the forms (the fl and bn reads).
+func flashPairCTEOver(set string) string {
+	if set == "" {
+		return flashPairCTE
+	}
+	s := strings.ReplaceAll(flashPairCTE, "u.match_id = :match_id", matchScope("u.match_id", set))
+	return strings.ReplaceAll(s, "e.match_id = :match_id", matchScope("e.match_id", set))
+}

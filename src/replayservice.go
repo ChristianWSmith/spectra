@@ -21,3 +21,11 @@ type ReplayService struct {
 	st  *store.Store
 	app *application.App
 }
+
+// EnemyVisibility returns, per player of a match, the merged tick ranges during
+// which that player is inside an encounter window with any enemy (round <= 0:
+// every round). The replay answers "visible to the enemy team at tick t" from
+// this short list; see frontend lib/replay/encounterwindows.js.
+func (r *ReplayService) EnemyVisibility(matchID int64, round int) ([]store.EnemyVisibilityRange, error) {
+	return r.st.ListEnemyVisibility(matchID, round)
+}

@@ -150,7 +150,7 @@
       <input
         class="input mp-search"
         type="search"
-        placeholder="Filter matches…"
+        placeholder={S.common.matchPickerFilterPlaceholder}
         aria-label={S.common.matchPickerFilterLabel}
         role="combobox"
         aria-expanded="true"
