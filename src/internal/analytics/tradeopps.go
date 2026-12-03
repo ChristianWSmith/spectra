@@ -10,7 +10,22 @@ import (
 // Trade counts of one match (DESIGN 4.4), stored in match_trade_opps and
 // player_stats.trade_kills by Compute. Every rules-derived value is STORED
 // at analyze time (AGENTS.md "Analysis-rule derived values"); this file is
-// the ONE implementation of the predicates.
+// the ONE implementation of the trade-kill rule and of its predicates.
+//
+// THE TRADE-KILL RULE (the only definition of a trade kill in Spectra):
+//
+//	A death is TRADED when a living human teammate of the victim, within
+//	cfg.TradeOppDistance world units (default models.DefaultTradeOppDistance
+//	= 1000u, inclusive) of the victim's death position at the death tick,
+//	killed the killer within cfg.TradeWindowS seconds after the death
+//	(default models.DefaultTradeWindowS = 5 s, converted to ticks by
+//	cfg.ticks; the window is inclusive at its edge).
+//	That teammate's kill is a TRADE KILL (player_stats.trade_kills).
+//
+// Both defaults are the constants in internal/models (analytics.go); the
+// store's seeded DefaultConfig and every doc refer to them. The window and
+// the radius are read from analysis_config, so a change bumps rule_version
+// and RecomputeAll rewrites the stored counts.
 //
 // Definitions, with cfg.TradeWindowS (window, in ticks) and
 // cfg.TradeOppDistance (radius, world units, inclusive):
@@ -25,6 +40,7 @@ import (
 //     the window after the death tick ('damage' events, player → killer).
 //   - kills (player_stats.trade_kills): opportunities in which the player
 //     killed the killer within the window ('kill' events, player → killer).
+//     This is the trade-kill rule above, counted per opportunity.
 //   - traded: the player's deaths answered inside the window — a teammate of
 //     the victim killed the killer (the 'traded' kill tag, victim side), for
 //     enemy kills only.
@@ -40,8 +56,12 @@ import (
 // Zero counts write no row (ReplaceTradeOpps is sparse): a match with
 // nothing to count leaves no rows, and every read treats "no row" as 0.
 
-// tradeOppCounts derives the per-player trade counts and the per-player trade
-// kills of one match. Inputs: the typed events (kills and damage), the
+// tradeOppCounts derives the per-player trade counts and the trade kills of
+// one match. Each credited opportunity yields ONE trade kill tag row, attributed
+// to the kill it answers: the teammate's kill of the killer (a = teammate,
+// b = killer) inside the window. The per-player trade_kills are counted from
+// those same rows (tradeKillCounts), so the chips and the totals come from one
+// pass. Inputs: the typed events (kills and damage), the
 // counted rounds, the freeze-end sides, the kill tags (for 'traded'), the
 // death positions, the roster and the config (window and radius).
 func tradeOppCounts(
@@ -52,7 +72,7 @@ func tradeOppCounts(
 	deathPos []models.DeathPosition,
 	players []PlayerRef,
 	cfg Config,
-) (counts map[string]store.TradeCounts, kills map[string]int) {
+) (counts map[string]store.TradeCounts, trades []KillTag) {
 	humans := map[string]bool{}
 	for _, p := range players {
 		if !p.IsBot && p.SteamID != "" {
@@ -85,7 +105,7 @@ func tradeOppCounts(
 	}
 	// Damage and kill ticks per (round, attacker, victim) of counted rounds.
 	damageTicks := map[pairKey][]int{}
-	killTicks := map[pairKey][]int{}
+	killEvs := map[pairKey][]models.Event{}
 	for _, e := range evs {
 		if !counted[e.Round] || e.Attacker == "" || e.Victim == "" || e.Attacker == e.Victim {
 			continue
@@ -93,7 +113,7 @@ func tradeOppCounts(
 		pk := pairKey{e.Round, e.Attacker, e.Victim}
 		switch e.Kind {
 		case models.EventKill:
-			killTicks[pk] = append(killTicks[pk], e.Tick)
+			killEvs[pk] = append(killEvs[pk], e)
 			k := tickKey{e.Round, e.Tick}
 			if diedAt[k] == nil {
 				diedAt[k] = map[string]bool{}
@@ -117,7 +137,7 @@ func tradeOppCounts(
 	}
 
 	counts = map[string]store.TradeCounts{}
-	kills = map[string]int{}
+	names := nameOf(players)
 	bump := func(sid string, f func(*store.TradeCounts)) {
 		if !humans[sid] {
 			return
@@ -215,12 +235,42 @@ func tradeOppCounts(
 			if hasTickIn(damageTicks[pk], lo, hi) {
 				bump(m.steam, func(c *store.TradeCounts) { c.Attempts++ })
 			}
-			if hasTickIn(killTicks[pk], lo, hi) {
-				kills[m.steam]++
+			if ke, ok := firstKillIn(killEvs[pk], lo, hi); ok {
+				trades = append(trades, KillTag{
+					Tick:     ke.Tick,
+					Round:    ke.Round,
+					Kind:     KindTrade,
+					ASteam:   m.steam,
+					AName:    names[m.steam],
+					BSteam:   e.Attacker,
+					BName:    names[e.Attacker],
+					Distance: ke.Distance,
+					WonBy:    rs[m.steam],
+				})
 			}
 		}
 	}
-	return counts, kills
+	return counts, trades
+}
+
+// firstKillIn returns the first kill of the list whose tick lies in [lo, hi].
+func firstKillIn(kills []models.Event, lo, hi int) (models.Event, bool) {
+	for _, k := range kills {
+		if k.Tick >= lo && k.Tick <= hi {
+			return k, true
+		}
+	}
+	return models.Event{}, false
+}
+
+// tradeKillCounts is player_stats.trade_kills: the trade kill rows per killer
+// (a = teammate who made the trade kill).
+func tradeKillCounts(trades []KillTag) map[string]int {
+	out := map[string]int{}
+	for _, t := range trades {
+		out[t.ASteam]++
+	}
+	return out
 }
 
 // dist3 is the Euclidean distance between two world positions.

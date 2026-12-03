@@ -20,10 +20,12 @@ import (
 // DefaultConfig is the seeded analysis_config row (configurable
 // definitions with transparent rules). The eco thresholds are TEAM
 // equipment values at freeze-time end (a full buy for five sits around
-// $20k, a force around $10k). TradeOppDistance is the trade-opportunity
-// radius in world units (a teammate of the victim within it of the death
-// position, alive at the death tick, is a trade opportunity). The
-// 1000 u default (~25 m) is the range in which trades actually happen:
+// $20k, a force around $10k). TradeWindowS and TradeOppDistance default to
+// models.DefaultTradeWindowS and models.DefaultTradeOppDistance, the one
+// definition of the trade-kill rule's defaults (tradeopps.go). The
+// TradeOppDistance default is the radius in world units (a living teammate
+// of the victim within it of the death position is a trade opportunity).
+// 1000 u (~25 m) is the range in which trades actually happen:
 // teammates close that much ground inside the default 5 s trade window at
 // CS2 run speeds (215 u/s with a rifle, 250 u/s knife), and a radius
 // inside the melee zone (5 m ≈ 200 u) would only ever select deaths that
@@ -42,10 +44,10 @@ import (
 // v2 at first GetConfig); no ensure/ALTER path exists (AGENTS
 // "Version nothing until the first release").
 var DefaultConfig = models.AnalysisConfig{
-	TradeWindowS:     5.0,
+	TradeWindowS:     models.DefaultTradeWindowS,
 	EcoFullBuy:       20000,
 	EcoForce:         10000,
-	TradeOppDistance: 1000,
+	TradeOppDistance: models.DefaultTradeOppDistance,
 	RuleVersion:      2,
 }
 
@@ -248,15 +250,13 @@ func (s *Store) ReplaceUtility(matchID int64, rows []models.UtilityEvent) error 
 }
 
 // ReplaceTradeKills rewrites one match's player_stats.trade_kills from the
-// cfg-aware analytics pass — the ONE trade-window rule (analytics.
-// Kill tags KindTrade rows counted per killer). Every player row resets
-// to 0 first so a recompute under a smaller window leaves no stale counts;
-// steam IDs without a player_stats row are ignored. The extractor's
-// import-time value (hardcoded 5 s) is the seed this overwrites on every
-// Compute, which is what makes the column — and every consumer of it
-// (scoreboard Trade, career trades, profile trade rate, the trade_rate
-// and trade_rate_deaths builtin metrics) — follow
-// analysis_config.TradeWindowS.
+// trade-kill rule of analytics.tradeOppCounts (tradeopps.go), the ONE
+// definition of a trade kill. It is the only writer of the column. Every
+// player row resets to 0 first so a recompute under a smaller window leaves
+// no stale counts; steam IDs without a player_stats row are ignored. Every
+// consumer of the column (scoreboard Trade, career trades, profile trade
+// rate, the trade_rate and trade_rate_deaths builtin metrics) follows
+// analysis_config.TradeWindowS and TradeOppDistance.
 func (s *Store) ReplaceTradeKills(matchID int64, counts map[string]int) error {
 	const op = "couldn't save the trade kills"
 	tx, err := s.db.Begin()

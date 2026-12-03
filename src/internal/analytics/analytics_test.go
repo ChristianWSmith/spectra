@@ -231,17 +231,20 @@ func TestKillTagsKinds(t *testing.T) {
 		ev(2, 200, 1, models.EventKill, "Y", "B"), // NOT a trade (B never killed a T teammate) — but answered → traded row
 		ev(3, 250, 1, models.EventKill, "C", "Y"), // trade: C traded teammate A; Y's death untraded
 	}
-	got := KillTags(events, rounds, testCfg, players, exactSides(rounds, players))
+	got := allKillTags(events, rounds, testCfg, players, exactSides(rounds, players))
 	counts := map[string]int{}
 	for _, e := range got {
 		counts[e.Kind]++
 	}
-	// Strict rule: only kills whose VICTIM killed one of the killer's
-	// teammates inside the window count as trades — Y→B is NOT a trade.
-	// Coverage rule: Y→B still gets its victim-side row with kind
-	// `traded` (it was answered by C→Y at tick 250).
-	if counts[KindOpening] != 1 || counts[KindTrade] != 2 || counts[KindTraded] != 3 || counts[KindUntraded] != 1 {
-		t.Errorf("kill tag counts = %v, want opening=1 trade=2 traded=3 untraded=1 (rows: %+v)", counts, got)
+	// Trade rule (tradeopps.go): one trade row per credited opportunity, on
+	// the teammate's kill. Y→A (t150) answers X's death by A: C is alive
+	// and kills Y at t250, inside the window. C→Y (t250) is credited twice:
+	// it answers A's death (Y killed A at t150) and B's death (Y killed B at
+	// t200, A already dead, C alive). Y→B is NOT a trade: B killed no teammate
+	// of Y's victims. Coverage rule: Y→B still gets its victim-side row with
+	// kind `traded` (answered by C→Y at tick 250).
+	if counts[KindOpening] != 1 || counts[KindTrade] != 3 || counts[KindTraded] != 3 || counts[KindUntraded] != 1 {
+		t.Errorf("kill tag counts = %v, want opening=1 trade=3 traded=3 untraded=1 (rows: %+v)", counts, got)
 	}
 	// Opening row: A killed X.
 	tradedB := false
@@ -291,7 +294,7 @@ func TestKillTagsEveryKillHasARow(t *testing.T) {
 		ev(1, 200, 1, models.EventKill, "Y", "Z"), // answered by A→Y → traded (was: no row)
 		ev(2, 300, 1, models.EventKill, "A", "Y"), // trade + untraded (A never dies)
 	}
-	got := KillTags(events, rounds, testCfg, players, exactSides(rounds, players))
+	got := allKillTags(events, rounds, testCfg, players, exactSides(rounds, players))
 
 	// (a) Every kill event (round, tick, killer, victim) is present in ≥1 row.
 	kills := 0

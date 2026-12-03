@@ -16,7 +16,7 @@ func TestKillStoresDeathPositions(t *testing.T) {
 	a := newAgg()
 	a.roundStart(0, false, false, 115, "BOMB TARGET")
 	a.kill(killInfo{
-		tick: 100, tickRate: 64, real: true,
+		tick: 100, real: true,
 		killerKey: 3, killerName: "killer", killerSide: "t",
 		victimKey: 2, victimName: "victim", victimSide: "ct",
 		weapon: "AK-47",
@@ -53,7 +53,7 @@ func TestRenumberRemapsDeathPositions(t *testing.T) {
 	a.roundEnd(500, "t", "TerroristsWin", "", 64)
 	a.roundStart(1000, false, false, 115, "BOMB TARGET")
 	a.kill(killInfo{
-		tick: 1100, tickRate: 64, real: true,
+		tick: 1100, real: true,
 		killerKey: 3, killerName: "killer", killerSide: "t",
 		victimKey: 2, victimName: "victim", victimSide: "ct",
 		weapon:   "AK-47",
@@ -62,7 +62,7 @@ func TestRenumberRemapsDeathPositions(t *testing.T) {
 	a.roundEnd(1500, "t", "TerroristsWin", "", 64)
 	a.roundStart(2000, false, false, 115, "BOMB TARGET")
 	a.kill(killInfo{
-		tick: 2100, tickRate: 64, real: true,
+		tick: 2100, real: true,
 		killerKey: 3, killerName: "killer", killerSide: "t",
 		victimKey: 2, victimName: "victim", victimSide: "ct",
 		weapon: "AK-47",
@@ -108,7 +108,7 @@ func TestKillDiscardedWritesNoDeathPositions(t *testing.T) {
 	a := newAgg()
 	a.roundStart(0, true, false, 115, "BOMB TARGET")
 	a.kill(killInfo{
-		tick: 100, tickRate: 64, real: false,
+		tick: 100, real: false,
 		killerKey: 3, victimKey: 2, victimSide: "ct", killerSide: "t",
 		alivePos: []livingPos{{key: 4, known: true, pos: r3.Vector{X: 1, Y: 1, Z: 1}}},
 	})

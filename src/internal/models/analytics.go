@@ -8,6 +8,16 @@ import "time"
 // (Compute orchestration) so store cannot import analytics — models is the
 // shared vocabulary both sides may depend on (package docs).
 
+// The trade-kill rule's defaults (tradeopps.go): a teammate of the victim
+// who kills the killer within DefaultTradeWindowS seconds of the death,
+// while living within DefaultTradeOppDistance world units (inclusive) of
+// the death position, is a trade kill. These are the ONE source of the
+// defaults: store.DefaultConfig seeds from them and the docs refer to them.
+const (
+	DefaultTradeWindowS     = 5.0
+	DefaultTradeOppDistance = 1000
+)
+
 // AnalysisConfig is the single-row analysis_config: the versioned
 // heuristic thresholds. Every threshold here is an analysis-rule INPUT
 // whose OUTPUTS are stored at analyze time — trade window →
@@ -163,9 +173,9 @@ type Clutch struct {
 	ReplayAnchor int    `json:"replayAnchor"` // = StartTick
 }
 
-// Kill tag is one kill tags row (kinds: opening|trade|traded|untraded
-// — the entry kind is deferred; extractor entry_kills already covers
-// per-player entry attribution).
+// Kill tag is one kill tags row (kinds: opening|trade|traded|untraded — the
+// entry kind is deferred; extractor entry_kills already covers per-player
+// entry attribution. The trade kind is the trade-kill rule of tradeopps.go).
 type KillTag struct {
 	MatchID  int64   `json:"matchId"`
 	Seq      int     `json:"seq"`

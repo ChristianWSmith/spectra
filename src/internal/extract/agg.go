@@ -110,16 +110,6 @@ type roundInfo struct {
 	firstDeathSteam string
 }
 
-// tradeRec remembers one enemy kill for the strict trade-window rule: the
-// killer (victimKey of a later kill trades them), when, and which side the
-// dead player was on (a trade requires the later killer to be on that
-// side — i.e. the death was a teammate's).
-type tradeRec struct {
-	tick       int
-	killerKey  uint64
-	victimSide string
-}
-
 // playerAgg is one participant's accumulator (models.Player + models.PlayerStats
 // at build time), keyed by SteamID64 (synthetic key for bots).
 type playerAgg struct {
@@ -137,7 +127,6 @@ type playerAgg struct {
 	score         int
 	entryKills    int
 	entryDeaths   int
-	tradeKills    int
 	killStreak    int
 	bestStreak    int
 }
@@ -213,10 +202,6 @@ type agg struct {
 
 	ctTeam teamFinal
 	tTeam  teamFinal
-
-	// tradeWindow keys recent victims → who killed them and when (the
-	// strict trade-kill rule; reset every RoundStart).
-	tradeWindow map[uint64]tradeRec
 
 	// lastMVP tracks each player's scoreboard MVP counter for per-round
 	// delta attribution at RoundEnd (RoundMVPAnnouncement is absent in
@@ -320,7 +305,6 @@ func newAgg() *agg {
 		finalPresent:  make(map[uint64]bool),
 		participation: make(map[uint64]map[int]bool),
 		victimHP:      make(map[uint64]int),
-		tradeWindow:   make(map[uint64]tradeRec),
 		lastMVP:       make(map[uint64]int),
 		lastSpent:     make(map[uint64]int),
 		lastHeldUtil:  make(map[uint64]string),
@@ -431,7 +415,7 @@ func (a *agg) applyFinal(finals []finalPlayer) {
 // (extract.roundSeeds) read it, and build.renumber then renumbers the
 // stored (counted) rounds onto the dense 1..N numbering.
 //
-// Per-round state (roundKills, tradeWindow, victimHP, lastHeldUtil) is
+// Per-round state (roundKills, victimHP, lastHeldUtil) is
 // reset at EVERY round start, counted or not — roundStart is the ONE
 // round-reset home, and a discarded round still closes a stretch of play
 // the next round must not inherit.
@@ -452,7 +436,6 @@ func (a *agg) roundStart(tick int, warmup, pregame bool, timeLimit int, objectiv
 			startTick: tick,
 		})
 	}
-	a.tradeWindow = make(map[uint64]tradeRec)
 	// Health resets with the round: every player spawns back at 100 HP.
 	a.victimHP = make(map[uint64]int)
 	// The last-held util is a PER-ROUND fact (the death-drop rule scopes
@@ -752,7 +735,6 @@ func (a *agg) mvpScan(key uint64, name string, count int) {
 type killInfo struct {
 	tick          int
 	real          bool
-	tickRate      float64
 	killerKey     uint64
 	killerName    string
 	killerSide    string
@@ -943,32 +925,6 @@ func (a *agg) kill(k killInfo) {
 		return
 	}
 
-	// Strict trade: a kill answers a teammate's death when the victim is
-	// the player who killed one of the killer's teammates within the
-	// 5 s window (HLTV/Leetify rule — the KAST "T" rule mirrored).
-	//
-	// This is the IMPORT-TIME DEFAULT only: the extractor has no access
-	// to analysis_config, so analytics.Compute rewrites
-	// player_stats.trade_kills from the cfg-aware kill tags pass right
-	// after import (and on every rule recompute). The two rules must stay
-	// equivalent at 5 s — pinned by the golden trade-rule test — and the
-	// gates here (enemy kills only: no teamkills, no suicides, no
-	// post-match kills) are mirrored in analytics.Kill tags.
-	if k.victimKey != 0 && k.killerSide != "" {
-		tr := k.tickRate
-		if tr <= 0 {
-			tr = analytics.DefaultTickRate
-		}
-		window := int(5 * tr)
-		for _, rec := range a.tradeWindow {
-			if rec.killerKey == k.victimKey && k.tick-rec.tick <= window &&
-				rec.victimSide == k.killerSide {
-				kp.tradeKills++
-				break
-			}
-		}
-	}
-
 	// First blood of the round: entry attribution (a detector, item 21).
 	if n := len(a.rounds); n > 0 {
 		r := &a.rounds[n-1]
@@ -982,11 +938,6 @@ func (a *agg) kill(k killInfo) {
 	kp.killStreak++
 	if kp.killStreak > kp.bestStreak {
 		kp.bestStreak = kp.killStreak
-	}
-
-	// Record the death for future trade checks (who killed whom, when).
-	if k.victimKey != 0 {
-		a.tradeWindow[k.victimKey] = tradeRec{tick: k.tick, killerKey: k.killerKey, victimSide: k.victimSide}
 	}
 
 	// Entry death: the first-blood victim. (The opening_deaths twin

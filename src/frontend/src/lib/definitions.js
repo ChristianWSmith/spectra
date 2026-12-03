@@ -15,8 +15,9 @@
 // Verified against the Go side:
 //   - internal/store/analytics.go   — RebuildCareer SQL,
 //     plus the profile queries (GetPlayerSideSplits, GetPlayerHistory)
-//   - internal/extract/agg.go       — entry/opening/trade attribution
-//   - internal/analytics/kill tags.go — opening|trade|traded|untraded kinds
+//   - internal/extract/agg.go       — entry/opening attribution
+//   - internal/analytics/kill_tags.go — opening|traded|untraded kinds
+//   - internal/analytics/tradeopps.go — the trade kind (the trade-kill rule)
 // (The profile's Trade rate and per-match averages are metric rows now —
 // career_trade_rate / career_avg_* — and W3a finished the job: the
 // profile's Opening-duels rate and Clutches count are metric rows too
@@ -116,8 +117,8 @@ export const KILL_TAG_DIST_DEF =
   'Kill distance — how far the killer stood from the victim when the kill happened, in metres (the game’s own player_death distance field; 1 m ≈ 39.37 world units).';
 
 // Kill-tag-kind chips (Combat's kill tag deep-dive). Only the kinds
-// analytics/kill tags.go produces live here — "entry" is deferred
-// (models.go), so it is deliberately absent. Wording is PERSPECTIVE-
+// analytics/kill tags.go and tradeopps.go produce live here — "entry" is
+// deferred (models.go), so it is deliberately absent. Wording is PERSPECTIVE-
 // explicit (killer side / victim side): one kill can carry several of
 // these facts at once (Combat merges a kill's rows into ONE row), so
 // each title reads as a statement about the kill from its own side rather

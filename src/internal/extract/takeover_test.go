@@ -276,7 +276,7 @@ func TestDisconnectWorldKillNotCountedAsDeathOrSuicide(t *testing.T) {
 	a := newAgg()
 	a.roundStart(0, false, false, 115, "BOMB TARGET")
 	a.kill(killInfo{
-		tick: 100, tickRate: 64, real: true, samePlayer: true,
+		tick: 100, real: true, samePlayer: true,
 		killerKey: 1, killerName: "bvcket", killerSide: "ct",
 		victimKey: 1, victimName: "bvcket", victimSide: "ct",
 		weapon: world,
@@ -305,7 +305,7 @@ func TestDisconnectWorldKillNotCountedAsDeathOrSuicide(t *testing.T) {
 	b.roundStart(0, false, false, 115, "BOMB TARGET")
 	b.disconnect(200, 18374686479671623694, "Rebel")
 	b.kill(killInfo{
-		tick: 200, tickRate: 64, real: true, samePlayer: true,
+		tick: 200, real: true, samePlayer: true,
 		killerKey: 18374686479671623694, killerName: "Rebel", killerSide: "t",
 		victimKey: 18374686479671623694, victimName: "Rebel", victimSide: "t",
 		weapon: world,
@@ -318,7 +318,7 @@ func TestDisconnectWorldKillNotCountedAsDeathOrSuicide(t *testing.T) {
 	c := newAgg()
 	c.roundStart(0, false, false, 115, "BOMB TARGET")
 	c.kill(killInfo{
-		tick: 300, tickRate: 64, real: true, samePlayer: true,
+		tick: 300, real: true, samePlayer: true,
 		killerKey: 7, killerName: "faller", killerSide: "ct",
 		victimKey: 7, victimName: "faller", victimSide: "ct",
 		weapon: world,
