@@ -155,7 +155,7 @@ test('a pickup before the drop, or in another round, never claims it', () => {
   const end8 = roundEnd(19000, 8);
   const { drops } = build([roundStart(0), drop, early, nextRound, end, start8, end8]);
 
-  assert.equal(drops.get(drop).to, 9000, 'neither pickup terminates the round-7 drop');
+  assert.equal(drops.get(drop).to, 10000, 'neither pickup terminates the round-7 drop; the cut is the next freeze time');
 });
 
 // --- buytime (the buy / ground split) -------------------------------------

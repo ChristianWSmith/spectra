@@ -164,7 +164,7 @@ export function bombEvidenceAt(ev, tick) {
   // planted directly — the player stream / plant path owns those.
 
   // Round scope — the canonical composition (roundcut.js roundCutTick):
-  // same-round round_end at/after the drop, else the next round_start,
+  // the next round_start after the drop, else the same-round round_end,
   // else null (no boundary rows loaded → the item's own evidence keeps
   // answering — never a fabricated boundary).
   const cut = roundCutTick(d, e.roundEnds, e.roundStarts);

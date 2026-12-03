@@ -570,11 +570,11 @@ test('killEndTick: the death X lives exactly as long as its round', () => {
   // without them, and the pre-fix behavior, are unchanged)
   assert.equal(killEndTick(kill, tr, ends), 5000);
   assert.equal(killEndTick(kill, tr, ends, []), 5000);
-  // with round_starts the cutoff is MIN(round_end, next round_start):
-  // 5000 < 6000 → the round end still wins…
-  assert.equal(killEndTick(kill, tr, ends, starts), 5000);
-  // …and a same-round round_end AFTER the next round's start never
-  // wins (the only same-round end left here is 7000 > the 6000 start)
+  // with round_starts the cutoff is the next round_start (the end of the
+  // post-round extra time), 6000 — past the round end at 5000…
+  assert.equal(killEndTick(kill, tr, ends, starts), 6000);
+  // …and a same-round round_end AFTER the next round's start is irrelevant
+  // (the only same-round end left here is 7000 > the 6000 start)
   assert.equal(
     killEndTick(kill, tr, [ends[0], ends[1], ends[3], { round: 3, tick: 7000 }], starts),
     6000,
@@ -1439,11 +1439,12 @@ test('death X: gone AT the next round_start (the ribbon seek), a kill on the rou
   engine.seekTick(400);
   r.draw();
   assert.ok(deathX(mark).length > 0, 'a kill on the round_end tick still marks its spot');
-  // …and gone the very next tick (the round ended on that tick)
+  // …and still marked through the post-round extra time (the cut is the
+  // next freeze time, 450, not the round end)
   mark = canvas.log.length;
   engine.seekTick(401);
   r.draw();
-  assert.equal(deathX(mark).length, 0, 'the round_end-tick kill is gone after its one tick');
+  assert.ok(deathX(mark).length > 0, 'the round_end-tick kill stays through the post-round time');
   r.destroy();
 });
 
@@ -1527,7 +1528,7 @@ test('planted C4: drawn before its cutoff, gone AT round_end / bomb_explode / th
 // so a paused ribbon seek clears the entity and a backwards scrub
 // re-derives it — nothing sticky.
 
-test('round-end cleanup: the lingering smoke area dies AT round_end (boundary, scrub, lifetime outrun)', () => {
+test('round cut: the lingering smoke area clears AT the next freeze time (boundary, scrub, lifetime outrun)', () => {
   headlessGlobals();
   const data = synthStore(1300, 2);
   const engine = createEngine(data, 64);
@@ -1543,9 +1544,9 @@ test('round-end cleanup: the lingering smoke area dies AT round_end (boundary, s
   const mk = (ev) => normalizeEvent(ev, {});
   r.setLandmarks([
     // one smoke at tick 128: its own end (the 1412-tick fallback — the
-    // demo-recorded areaEndTick when paired) runs to 1540, but round 1
-    // ENDS at 400 — the round cut wins (the leak the evidence found:
-    // smoke past the end rode into the next round's freezetime)
+    // demo-recorded areaEndTick when paired) runs to 1540, but the round
+    // cut is the next freeze time (round 2's start, 450): the smoke stays
+    // through round 1's post-round extra time and clears when freeze begins
     mk({ id: 1, seq: 1, tick: 128, round: 1, kind: 'grenade', attacker: '1', weapon: 'Smoke Grenade', posX: 50, posY: 50 }),
     mk({ id: 2, seq: 2, tick: 400, round: 1, kind: 'round_end' }),
     mk({ id: 3, seq: 3, tick: 450, round: 2, kind: 'round_start' }),
@@ -1561,9 +1562,11 @@ test('round-end cleanup: the lingering smoke area dies AT round_end (boundary, s
     return canvas.log.slice(mark).some((e) => e.op === 'fill' && e.fillStyle === AREA_FILL);
   };
 
-  assert.equal(at(399), true, 'the smoke is drawn the tick BEFORE its round_end');
-  assert.equal(at(400), false, 'gone AT round_end — not one tick after it (the boundary spelling)');
-  assert.equal(at(401), false, 'still gone a tick into the next frame');
+  assert.equal(at(399), true, 'the smoke is drawn before round 1 ends');
+  assert.equal(at(400), true, 'still drawn AT round_end (post-round extra time)');
+  assert.equal(at(401), true, 'still drawn through the post-round extra time');
+  assert.equal(at(449), true, 'still drawn one tick before the next freeze time');
+  assert.equal(at(450), false, 'gone AT the next round_start — the boundary spelling');
   assert.equal(at(300), true, 'a backwards scrub re-derives the area (nothing sticky)');
   assert.equal(
     at(500),
@@ -1573,7 +1576,7 @@ test('round-end cleanup: the lingering smoke area dies AT round_end (boundary, s
   assert.equal(
     at(1299),
     false,
-    'still gone long after — the round cut (400) owns this, its natural end is 1540',
+    'still gone long after — the round cut (450) owns this, its natural end is 1540',
   );
   r.destroy();
 });
@@ -1768,8 +1771,9 @@ test('a recorded areaEndTick wins over the natural window (paired), and the roun
     mk({ id: 5, seq: 5, tick: 450, round: 2, kind: 'round_start' }),
   ]);
   assert.equal(at(399, SMOKE_FILL), true, 'drawn the tick before round_end');
-  assert.equal(at(400, SMOKE_FILL), false, 'the round cut bounds the recorded end (gone AT round_end)');
-  assert.equal(at(449, SMOKE_FILL), false, 'and never resurfaces before the next round_start');
+  assert.equal(at(400, SMOKE_FILL), true, 'through the post-round extra time (the round end is not the cut)');
+  assert.equal(at(449, SMOKE_FILL), true, 'still drawn one tick before the next freeze time');
+  assert.equal(at(450, SMOKE_FILL), false, 'the round cut bounds the recorded end: gone AT the next round_start');
   r.destroy();
 });
 
@@ -6339,10 +6343,14 @@ test('drop layer: guns and util gate independently; pickup and round end clean u
   seq = dropSeek(h, 350);
   assert.equal(gunBody(seq).length, 0, 'the picked-up gun is gone');
   assert.ok(utilBody(seq).length > 0, 'the util was not picked up — still on the ground');
-  // The round ends (500): both clean up, like death markers / dropped C4.
+  // The round ends (500): the items stay through the post-round extra time
+  // and clean up AT the next freeze time (round 2's start, 550), like death
+  // markers and dropped C4.
   seq = dropSeek(h, 500);
-  assert.equal(gunBody(seq).length, 0, 'gone AT the round_end tick');
-  assert.equal(utilBody(seq).length, 0, 'util gone AT the round_end tick');
+  assert.ok(utilBody(seq).length > 0, 'util still on the ground at the round_end tick (post-round)');
+  seq = dropSeek(h, 550);
+  assert.equal(utilBody(seq).length, 0, 'util gone AT the next round_start');
+  assert.equal(gunBody(seq).length, 0, 'gun gone AT the next round_start');
   seq = dropSeek(h, 560);
   assert.equal(gunBody(seq).length + utilBody(seq).length, 0, 'nothing bleeds into round 2');
   // Backward scrub re-derives — nothing sticky (the util's round is over
@@ -7110,9 +7118,9 @@ test('drops: the precomputed window answers exactly what dropEvidenceAt answers'
   }
   // The cases the sweep is made of, spelled out:
   assert.deepEqual(dropWindow(ev.drops[0], ev), { from: 100, to: 300 }, 'pickup-terminated');
-  assert.deepEqual(dropWindow(ev.drops[1], ev), { from: 120, to: 600 }, 'round-end-terminated (the earlier end)');
+  assert.deepEqual(dropWindow(ev.drops[1], ev), { from: 120, to: 650 }, 'past its round end (600): the next freeze time (650) is the cut');
   assert.equal(dropWindow(ev.drops[2], ev), null, 'no position → never visible');
-  assert.deepEqual(dropWindow(ev.drops[3], ev), { from: 700, to: 800 }, 'a wrong-round pickup never hides');
+  assert.deepEqual(dropWindow(ev.drops[3], ev), { from: 700, to: 850 }, 'a wrong-round pickup never hides; the next freeze time (850) is the cut');
   assert.deepEqual(
     dropWindow(ev.drops[4], ev),
     { from: 900, to: Infinity },

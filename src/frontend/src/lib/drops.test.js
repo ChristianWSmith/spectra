@@ -166,10 +166,10 @@ test('dropWindow / buildDropWindows: the post-round window ends at the next roun
   }
 });
 
-test('a drop stamped ON its round_end is a degenerate [t,t) window — never draws', () => {
-  // Windows are half-open [from, to): when the cut lands on the drop's
-  // own tick (a same-round round_end at/after the row — >=), from === to
-  // and the row can never draw; the query side agrees (null AT the tick).
+test('a drop stamped ON its round_end stays through the post-round time, clears at the next freeze time', () => {
+  // The cut is the next round_start (the end of the post-round extra time),
+  // so a drop that lands on its round's end is still on the ground until the
+  // next round's freeze time begins. Half-open [from, to).
   const d = wdrop(14930, 'Desert Eagle', 2);
   const ev = {
     drops: [d],
@@ -177,9 +177,10 @@ test('a drop stamped ON its round_end is a degenerate [t,t) window — never dra
     roundEnds: [roundEnd(14930, 2)],
     roundStarts: [roundStart(15378, 3)],
   };
-  assert.deepEqual(dropWindow(d, ev), { from: 14930, to: 14930 }, 'degenerate: the cut is the drop tick itself');
-  assert.equal(dropEvidenceAt(ev, 14930), null, 'never visible — the two rules agree');
-  assert.equal(dropEvidenceAt(ev, 14931), null, '…at every later tick too');
+  assert.deepEqual(dropWindow(d, ev), { from: 14930, to: 15378 });
+  assert.equal(dropEvidenceAt(ev, 14930).state, 'dropped', 'visible on its own tick');
+  assert.equal(dropEvidenceAt(ev, 15377).state, 'dropped', 'still visible through the post-round time');
+  assert.equal(dropEvidenceAt(ev, 15378), null, 'gone AT the next freeze time');
 });
 
 // --- duplicate-name best-evidence matching -----------------------------------

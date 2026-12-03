@@ -7,8 +7,9 @@
 // THE RULE (AGENTS one-canonical-way, "Round-boundary terminators"):
 // no module may scan roundEnds/roundStarts itself. Every transient
 // entity's round-scoped visibility ends at the canonical composition in
-// this file — roundCutTick (same-round round_end at/after the row, else
-// next round_start, else nothing for a live/truncated round) — MIN'd
+// this file — roundCutTick (the next round_start after the row: the end
+// of the post-round extra time; the same-round round_end only when the
+// match has no later round; nothing for a live/truncated round) — MIN'd
 // with the entity's own terminators (pickup / detonation / own
 // lifetime / action completion). P2 buckets keep the ratified
 // nextRoundStartTick-only rule in ROUND_POLICY. Two compositions are
@@ -36,7 +37,7 @@
 //   nextRoundStartTick  — the FIRST round_start strictly AFTER the row's
 //                         tick, else null (the round that CONTAINS the row
 //                         started before it — that start cannot kill it);
-//   roundCutTick        — P1: end ?? start ?? null. Never a fabricated
+//   roundCutTick        — start ?? end ?? null. Never a fabricated
 //                         boundary: a live or truncated round (no rows
 //                         loaded) returns null and the caller keeps its
 //                         own lifetime;
@@ -68,8 +69,8 @@
 // table IS the classification: no runtime classification ever happens in
 // the render path. Buckets absent from the table are NEVER round-cut:
 //
-//   P1 'area' — the LINGERING smoke/fire area dies AT its round's
-//       round_end, capped by its OWN end (renderer.js areaOwnEndTick: the
+//   P1 'area' — the LINGERING smoke/fire area dies at the next round_start
+//       (the end of the post-round extra time), capped by its OWN end (renderer.js areaOwnEndTick: the
 //       demo-recorded `areaEndTick` when world.js paired one, else the
 //       measured natural-lifetime fallback — smoke 1412 ticks, fire 352/450
 //       by weapon). Evidence motivating the round half: smoke leaked in
@@ -161,19 +162,21 @@ export function nextRoundStartTick(tick, roundStarts) {
   return next;
 }
 
-// roundCutTick — the P1 boundary: the same-round round_end at/after the
-// row, else the next round_start, else null (a live/truncated round is
-// never cut). Post-round rows (stamped past their own round_end — the
-// C4-detonation shape) fall through to the next start exactly like
-// killEndTick's fix for them.
+// roundCutTick — THE round-boundary cut for every round-scoped entity
+// (death X, dropped guns/util/kits, dropped C4, lingering smoke/fire):
+// the next round_start strictly after the row, i.e. the end of the
+// post-round extra time, when the freeze time of the next round begins.
+// Only the LAST round of a match has no following round_start; there the
+// cut falls back to the row's same-round round_end, and with neither
+// boundary loaded it is null (a live/truncated round is never cut).
 export function roundCutTick(row, roundEnds, roundStarts) {
-  const end = sameRoundEndTick(row, roundEnds);
-  return end !== null ? end : nextRoundStartTick(row && row.tick, roundStarts);
+  const next = nextRoundStartTick(row && row.tick, roundStarts);
+  return next !== null ? next : sameRoundEndTick(row, roundEnds);
 }
 
 // entityEndTick — min(own end, cut) with the fallback semantics (the
 // unified per-row end every gated draw loop reads):
-//   policy 'area' → roundCutTick (round_end else next round_start);
+//   policy 'area' → roundCutTick (next round_start, else round_end);
 //   policy 'pop'  → nextRoundStartTick only (round_end is NOT a
 //                   terminator — see ROUND_POLICY P2);
 //   any other     → no round rule at all (P3/P4 buckets are never routed

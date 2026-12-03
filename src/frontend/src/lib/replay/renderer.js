@@ -60,8 +60,8 @@ import { buildDropWindows } from './drops.js';
 // The ONE round-boundary cleanup rule (ROUND_POLICY + entityEndTick) —
 // setLandmarks precomputes its cutoffs beside killEnds/dropWins so no
 // draw loop ever re-scans the round rows — plus the two boundary SCANS
-// killEndTick delegates to (sameRoundEndTick / nextRoundStartTick).
-import { ROUND_POLICY, entityEndTick, sameRoundEndTick, nextRoundStartTick } from './roundcut.js';
+// killEndTick delegates to (roundCutTick).
+import { ROUND_POLICY, entityEndTick, roundCutTick } from './roundcut.js';
 import { LIFETIME_OVERLAY_ALPHA, remainingLifetimeFraction } from './lifetime.js';
 // fmt.js chatTag — the ONE chat display rule's tag spelling (drawChat).
 // The seconds clock (fmtClock over tickSeconds) used to ride here too,
@@ -884,24 +884,15 @@ export function shotBloom(tick, startTick, tickRate, anchorR) {
 // deliberately LONGER than any round — keeps the marker from outliving
 // the demo without ever cutting a live round short.
 //
-// The two boundary SCANS are delegated to roundcut.js (sameRoundEndTick /
-// nextRoundStartTick — the primitives roundCutTick composes), so this
-// rule and the round-cut cleanup of roundcut.js can never drift. What
-// stays here is the MIN between the two: killEndTick is pinned to it by
-// its characterization test (a same-round round_end landing AFTER the
-// next round's start must still lose to that start) — behavior pins win
-// over consolidation, so the roundCutTick ELSE semantics is NOT adopted
-// here. Pure — head-tested in src/lib/renderer.test.js; drawn by
-// drawDeaths.
+// The cut is roundcut.js roundCutTick — the next round_start (the end of
+// the post-round extra time), so a death marker stays through the round's
+// end and clears when the next freeze time begins. Pure — head-tested in
+// src/lib/renderer.test.js; drawn by drawDeaths.
 export function killEndTick(row, tickRate, roundEnds, roundStarts) {
   if (!row || !Number.isFinite(row.tick)) return 0;
   const tr = tickRate > 0 ? tickRate : 64;
-  const end = sameRoundEndTick(row, roundEnds);
-  const next = nextRoundStartTick(row.tick, roundStarts);
-  if (end === null && next === null) return row.tick + KILL_MARKER_FALLBACK_S * tr;
-  if (end === null) return next;
-  if (next === null) return end;
-  return Math.min(end, next);
+  const cut = roundCutTick(row, roundEnds, roundStarts);
+  return cut === null ? row.tick + KILL_MARKER_FALLBACK_S * tr : cut;
 }
 
 // --- Top-box HUD layout (pure) -----------------------------------------------
@@ -1051,7 +1042,7 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
   // The dropped-C4 evidence bundle consumed by bomb.js bombEvidenceAt
   // (the smart camera's bomb point and drawBomb's dropped marker).
   // roundStarts rides along: bombEvidenceAt's round scope is the
-  // canonical roundcut.js roundCutTick (round_end, else next round_start).
+  // canonical roundcut.js roundCutTick (next round_start, else round_end).
   let bombEv = { drops: [], pickups: [], plants: [], roundEnds: [], roundStarts: [] };
   // The death-drop evidence (lib/replay/drops.js dropEvidenceAt) —
   // weapon_drop / weapon_pickup rows in their OWN 'wdrop'/'wpickup'
@@ -1655,7 +1646,7 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
     // planted round-end cleanup). One rebuild per setLandmarks call —
     // the per-frame paths only scan these small arrays. roundStarts
     // rides along for bombEvidenceAt's round scope (roundcut.js
-    // roundCutTick — same-round round_end, else the next round_start).
+    // roundCutTick — the next round_start, else the same-round round_end).
     bombEv = { drops, pickups, plants, roundEnds, roundStarts };
     // The drop-layer evidence bundle (drops.js dropEvidenceAt) — built
     // with the bomb one above; roundEnds/roundStarts are the shared
@@ -2500,7 +2491,7 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
       // of its OWN end (the demo-recorded areaEndTick when world.js
       // paired one — smokegrenade_expired — else the 1412-tick natural
       // fallback, see SMOKE_AREA_FALLBACK_TICKS) and the round cut
-      // (round_end, else the next round_start) — gone AT the cutoff, its
+      // (the next round_start, else round_end) — gone AT the cutoff, its
       // own tick always draws, so a paused seek to the boundary clears it
       // and a backwards scrub re-derives it (nothing sticky).
       const end = areaEnd(l);

@@ -92,10 +92,9 @@ export function dropEvidenceAt(ev, tick) {
   if (!d) return null; // nothing dropped at/before T
 
   // Round scoping — the canonical composition (roundcut.js roundCutTick:
-  // same-round round_end at/after the drop, else the next round_start,
-  // else null for a live/truncated round): a previous round's drop must
-  // never anchor the current frame, and a post-round drop (stamped past
-  // its own round_end — the C4-kill shape) ends at the next round_start
+  // the next round_start, else the same-round round_end, else null for a
+  // live/truncated round): a previous round's drop must never anchor the
+  // current frame, and a drop clears when the next freeze time begins
   // instead of outliving the replay. Null = no boundary rows loaded →
   // keep the item's own lifetime (the never-fabricate-a-boundary rule).
   const cut = roundCutTick(d, e.roundEnds, e.roundStarts);
@@ -129,10 +128,9 @@ export function dropEvidenceAt(ev, tick) {
 // because the three gates are independent thresholds on the same row:
 //   1. selection     d.tick <= tick                    → from = d.tick
 //   2. round cut     tick < roundCutTick(d, roundEnds, roundStarts) —
-//                    the canonical composition (roundcut.js): the
-//                    same-round round_end at/after d.tick, else the
-//                    next round_start (a post-round drop — stamped past
-//                    its own round_end — ends THERE, not forever)
+//                    the canonical composition (roundcut.js): the next
+//                    round_start after d.tick (the end of the post-round
+//                    extra time), else the same-round round_end
 //   3. pickup        tick < the earliest same-name pickup in the round
 //                    after d.tick
 //   4. position      hasDropPos(d) — a position-less row is never

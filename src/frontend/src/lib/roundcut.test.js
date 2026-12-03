@@ -35,21 +35,15 @@ const starts0 = () => [{ round: 2, tick: 450 }];
 
 // --- P1: roundCutTick (the areas' rule) --------------------------------------
 
-test('roundCutTick: the FIRST same-round round_end at/after the row is the cut', () => {
+test('roundCutTick: the next round_start after the row is the cut (the end of the post-round extra time)', () => {
   const row = { round: 1, tick: 100 };
-  const ends = [
-    { round: 2, tick: 900 }, // a later round's end — ignored (foreign)
-    { round: 1, tick: 900 }, // a same-round end AFTER the first one — not the earliest
-    { round: 1, tick: 400 }, // THE round end
-  ];
-  const starts = [{ round: 2, tick: 450 }];
-  // round_end (400) wins over the next round's start (450): the round's
-  // own end is the boundary for an entity inside that round.
-  assert.equal(roundCutTick(row, ends, starts), 400);
-  // order-independent: the earliest same-round end at/after the row wins
-  assert.equal(roundCutTick(row, [...ends].reverse(), starts), 400);
-  // a same-round end AT the row's own tick cuts at that very tick (>=)
-  assert.equal(roundCutTick({ round: 1, tick: 400 }, ends, starts), 400);
+  const ends = [{ round: 1, tick: 400 }]; // round 1 is won here…
+  const starts = [{ round: 2, tick: 450 }]; // …and the next freeze time begins here
+  assert.equal(roundCutTick(row, ends, starts), 450, 'the cut is the next freeze time, not the round end');
+  // order-independent: the earliest start after the row wins
+  assert.equal(roundCutTick(row, ends, [{ round: 3, tick: 900 }, ...starts]), 450);
+  // a row stamped ON the round end is still cut at the next freeze time
+  assert.equal(roundCutTick({ round: 1, tick: 400 }, ends, starts), 450);
 });
 
 test('roundCutTick: a same-round end BEFORE the row cannot terminate it', () => {
@@ -127,12 +121,12 @@ test('entityEndTick: the own lifetime caps the cut, and vice versa', () => {
   const row = { round: 1, tick: 128 };
   const ends = [{ round: 1, tick: 400 }];
   const starts = [{ round: 2, tick: 450 }];
-  // own = 128 + 18 s · 64 = 1280; the round cut is 400 → the round wins
-  // (a synthetic lifetime outrunning its round — the smoke's REAL own end
-  // is the recorded 1412 ticks, see the endTick test below)
+  // own = 128 + 18 s · 64 = 1280; the cut is the next freeze time (450) → the
+  // cut wins (a synthetic lifetime outrunning its round — the smoke's REAL own
+  // end is the recorded 1412 ticks, see the endTick test below)
   assert.equal(
     entityEndTick(row, { policy: 'area', lifetimeS: 18, tickRate: 64 }, ends, starts),
-    400,
+    450,
   );
   // no cut (truncated round) → the lifetime alone ends the entity
   assert.equal(entityEndTick(row, { policy: 'area', lifetimeS: 18, tickRate: 64 }, [], []), 1280);
@@ -174,7 +168,7 @@ test('entityEndTick: a recorded absolute endTick is the own end (beats lifetimeS
   // as opts.endTick. The seconds-based lifetimeS stays the fallback form.
   const row = { round: 1, tick: 128 };
   const ends = [{ round: 1, tick: 900 }];
-  const starts = [{ round: 2, tick: 950 }];
+  const starts = [{ round: 2, tick: 950 }]; // the next freeze time is the cut
   // no round rows → the recorded end alone, EXACT (never re-derived from
   // a lifetime: a smoke's recorded expiry is 1412 ticks, not 18 s)
   assert.equal(entityEndTick(row, { policy: 'area', endTick: 1540, tickRate: 64 }, [], []), 1540);
@@ -190,7 +184,7 @@ test('entityEndTick: a recorded absolute endTick is the own end (beats lifetimeS
   // cut (the roundcut standard: the cut only ever shortens)
   assert.equal(
     entityEndTick(row, { policy: 'area', endTick: 5000, tickRate: 64 }, ends, starts),
-    900,
+    950,
     'the round cut bounds a recorded end that would outlive the round',
   );
   assert.equal(
@@ -205,7 +199,7 @@ test('entityEndTick: a recorded absolute endTick is the own end (beats lifetimeS
     1280,
   );
   // no recorded end and no lifetime → the cut alone (or null)
-  assert.equal(entityEndTick(row, { policy: 'area', endTick: undefined }, ends, starts), 900);
+  assert.equal(entityEndTick(row, { policy: 'area', endTick: undefined }, ends, starts), 950);
   assert.equal(entityEndTick(row, { policy: 'area', endTick: undefined }, [], []), null);
   // a NaN row tick still ends at 0 whatever own end is supplied
   assert.equal(entityEndTick({ round: 1, tick: NaN }, { policy: 'area', endTick: 5000 }, [], []), 0);

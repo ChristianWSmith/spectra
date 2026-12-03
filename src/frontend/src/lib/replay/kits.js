@@ -169,10 +169,10 @@ function roundContaining(tick, roundStarts) {
 //                      null for a drop nobody claimed), and
 //                    - roundCutTick(d, roundEnds, roundStarts) — the
 //                      canonical round boundary (roundcut.js): the
-//                      FIRST same-round round_end at/after d.tick,
-//                      else the next round_start (a kit dropped AFTER
-//                      its round ended — the post-round tail — ends
-//                      THERE), else null for a live/truncated round
+//                      next round_start after d.tick (the freeze time
+//                      that ends the post-round extra time), else the
+//                      same-round round_end (the match's last round),
+//                      else null for a live/truncated round
 //                      (kept as Infinity — never a fabricated
 //                      boundary). The two layers (drops/kits) can never
 //                      disagree about when a round's items vanish:
