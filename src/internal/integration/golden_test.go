@@ -30,6 +30,7 @@ import (
 	"github.com/ChristianWSmith/spectra/internal/extract"
 	"github.com/ChristianWSmith/spectra/internal/models"
 	"github.com/ChristianWSmith/spectra/internal/store"
+	"github.com/ChristianWSmith/spectra/internal/store/storetest"
 )
 
 const (
@@ -512,10 +513,7 @@ func runGoldenAnalytics(t *testing.T, m *models.ExtractedMatch, st *store.Store,
 		}
 	}
 
-	prs, err := st.GetPlayerRounds(id, "")
-	if err != nil {
-		t.Fatalf("GetPlayerRounds: %v", err)
-	}
+	prs := storetest.PlayerRounds(t, st, id, "")
 	kastTrue := 0
 	for _, r := range prs {
 		if r.KAST {

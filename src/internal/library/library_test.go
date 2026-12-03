@@ -15,6 +15,7 @@ import (
 	"github.com/ChristianWSmith/spectra/internal/models"
 	"github.com/ChristianWSmith/spectra/internal/sidecar"
 	"github.com/ChristianWSmith/spectra/internal/store"
+	"github.com/ChristianWSmith/spectra/internal/store/storetest"
 )
 
 func newTestImporter(t *testing.T, parse func(ctx context.Context, r io.Reader, opts extract.ParseOptions) (*models.ExtractedMatch, error)) (*Importer, *store.Store) {
@@ -337,9 +338,9 @@ func TestImportRunsAnalyzeStage(t *testing.T) {
 	if err != nil || len(classes) != 1 || classes[0].Label != "pistol" {
 		t.Fatalf("round classes = %+v, %v, want 1 pistol row", classes, err)
 	}
-	prs, err := st.GetPlayerRounds(job.MatchID, "")
-	if err != nil || len(prs) != 2 {
-		t.Fatalf("player rounds = %+v, %v, want 2 rows", prs, err)
+	prs := storetest.PlayerRounds(t, st, job.MatchID, "")
+	if len(prs) != 2 {
+		t.Fatalf("player rounds = %+v, want 2 rows", prs)
 	}
 	// A round kill makes the killer's KAST (kill component); the per-round kill
 	// count itself is an event-derived metric now, pinned by the metrics tests.

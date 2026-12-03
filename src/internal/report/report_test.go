@@ -90,7 +90,7 @@ func seedMatch(t *testing.T, st *store.Store) int64 {
 	)
 	// Chat in round 2 (the round the report test renders): one all-chat,
 	// one team-chat and one system row — pins the Channel column spellings
-	// ([ALL] / TEAM / empty) end to end through SaveExtracted → GetRoundDetail.
+	// ([ALL] / TEAM / empty) end to end through SaveExtracted → the round-detail readback.
 	em.Chat = []models.Chat{
 		{Tick: 810, Round: 2, SteamID: "A00", Name: "player0", Text: "gl hf", Kind: "chat", Channel: "all"},
 		{Tick: 820, Round: 2, SteamID: "A05", Name: "player5", Text: "b long", Kind: "chat", Channel: "team"},

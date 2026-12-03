@@ -389,50 +389,6 @@ func (s *Store) GetRoundClasses(matchID int64) ([]models.RoundClassification, er
 	return out, nil
 }
 
-// GetPlayerRounds returns one player's per-round rows (steamID "" = all
-// players), ordered by round ASC, steam_id.
-func (s *Store) GetPlayerRounds(matchID int64, steamID string) ([]models.PlayerRoundStat, error) {
-	q := `SELECT ` + playerRoundCols + `
-		FROM player_round_stats WHERE match_id = ?`
-	args := []any{matchID}
-	if sid := scrub(steamID); sid != "" {
-		q += ` AND steam_id = ?`
-		args = append(args, sid)
-	}
-	q += ` ORDER BY round ASC, steam_id ASC`
-	rows, err := s.db.Query(q, args...)
-	if err != nil {
-		return nil, fmt.Errorf("couldn't load the player rounds: %w", err)
-	}
-	defer rows.Close()
-	var out []models.PlayerRoundStat
-	for rows.Next() {
-		var r models.PlayerRoundStat
-		r.MatchID = matchID
-		if err := rows.Scan(
-			&r.Round, &r.SteamID, &r.Name,
-			&r.Traded, &r.KAST,
-			&r.MoneyStart, &r.Equip, &r.Spent, &r.RuleVersion, &r.Side,
-		); err != nil {
-			return nil, fmt.Errorf("couldn't load the player rounds: %w", err)
-		}
-		out = append(out, r)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("couldn't load the player rounds: %w", err)
-	}
-	folds, err := s.roundFolds(matchID, scrub(steamID))
-	if err != nil {
-		return nil, err
-	}
-	for i := range out {
-		f := folds[roundSteam{out[i].Round, out[i].SteamID}]
-		out[i].Kills, out[i].Assists, out[i].Deaths = f.Kills, f.Assists, f.Deaths
-		out[i].DMG, out[i].UtilDmg, out[i].Survived = f.DMG, f.UtilDmg, f.Survived
-	}
-	return out, nil
-}
-
 // GetKillTags returns a match's kill tags (kind "" = all kinds),
 // ordered by seq.
 func (s *Store) GetKillTags(matchID int64, kind string) ([]models.KillTag, error) {

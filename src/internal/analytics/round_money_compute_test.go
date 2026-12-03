@@ -1,10 +1,12 @@
 package analytics
 
 import (
+	"path/filepath"
 	"testing"
 
 	"github.com/ChristianWSmith/spectra/internal/models"
 	"github.com/ChristianWSmith/spectra/internal/store"
+	"github.com/ChristianWSmith/spectra/internal/store/storetest"
 )
 
 // TestPlayerRoundMoneyColumnsFromSamples pins the money-column writer
@@ -13,11 +15,11 @@ import (
 // synthetic stand-ins for m_iStartAccount / m_unRoundStartEquipmentValue /
 // m_iCashSpentThisRound) flow through SaveExtracted → round_player_money →
 // Compute → PlayerRounds into player_round_stats and come back through
-// GetPlayerRounds UNCHANGED and non-zero — the values the player report's
+// storetest.PlayerRounds (the player_round_stats readback) UNCHANGED and non-zero — the values the player report's
 // per-round Money start / Equip / Spent columns render. A player-round
 // WITHOUT a sample keeps the absence-as-zero default (Xim below).
 func TestPlayerRoundMoneyColumnsFromSamples(t *testing.T) {
-	st, err := store.Open(":memory:")
+	st, err := store.Open(filepath.Join(t.TempDir(), "round-money.db"))
 	if err != nil {
 		t.Fatalf("store.Open: %v", err)
 	}
@@ -46,10 +48,7 @@ func TestPlayerRoundMoneyColumnsFromSamples(t *testing.T) {
 		t.Fatalf("Compute: %v", err)
 	}
 
-	prs, err := st.GetPlayerRounds(id, "")
-	if err != nil {
-		t.Fatalf("GetPlayerRounds: %v", err)
-	}
+	prs := storetest.PlayerRounds(t, st, id, "")
 	byID := map[string]models.PlayerRoundStat{}
 	for _, r := range prs {
 		byID[r.SteamID] = r

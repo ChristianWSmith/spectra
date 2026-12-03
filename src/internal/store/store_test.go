@@ -433,9 +433,9 @@ func TestSaveExtractedRoundtrip(t *testing.T) {
 		t.Errorf("round 1 mismatch: %+v", r1)
 	}
 
-	detail, err := s.GetRoundDetail(id, 1)
+	detail, err := roundDetailOf(s, id, 1)
 	if err != nil {
-		t.Fatalf("GetRoundDetail: %v", err)
+		t.Fatalf("roundDetailOf: %v", err)
 	}
 	if detail.Round.Number != 1 {
 		t.Errorf("detail round = %+v", detail.Round)
@@ -468,14 +468,14 @@ func TestSaveExtractedRoundtrip(t *testing.T) {
 	// match never falls through to "every row of the match" (round 0
 	// never exists; negative numbers are ordinary unknowns since the
 	// knife/warmup discard).
-	if _, err := s.GetRoundDetail(id, 0); !errors.Is(err, ErrNotFound) {
-		t.Errorf("GetRoundDetail(0) err = %v, want ErrNotFound", err)
+	if _, err := roundDetailOf(s, id, 0); !errors.Is(err, ErrNotFound) {
+		t.Errorf("roundDetailOf(0) err = %v, want ErrNotFound", err)
 	}
-	if _, err := s.GetRoundDetail(id, -1); !errors.Is(err, ErrNotFound) {
-		t.Errorf("GetRoundDetail(-1) err = %v, want ErrNotFound", err)
+	if _, err := roundDetailOf(s, id, -1); !errors.Is(err, ErrNotFound) {
+		t.Errorf("roundDetailOf(-1) err = %v, want ErrNotFound", err)
 	}
-	if _, err := s.GetRoundDetail(id, 99); !errors.Is(err, ErrNotFound) {
-		t.Errorf("GetRoundDetail(99) err = %v, want ErrNotFound", err)
+	if _, err := roundDetailOf(s, id, 99); !errors.Is(err, ErrNotFound) {
+		t.Errorf("roundDetailOf(99) err = %v, want ErrNotFound", err)
 	}
 
 	sides, err := s.GetRoundPlayerSides(id)
@@ -536,7 +536,7 @@ func TestSaveExtractedRoundtrip(t *testing.T) {
 		t.Errorf("GetEvents plant positions = %+v, want 100/-200/1", all[3])
 	}
 	if detail.Events[0].PosX == nil || *detail.Events[0].PosX != 123.5 {
-		t.Errorf("GetRoundDetail event positions = %v, want 123.5", detail.Events[0].PosX)
+		t.Errorf("roundDetailOf event positions = %v, want 123.5", detail.Events[0].PosX)
 	}
 
 	// Landmarks (the Replay draw feed): the canonical drawable-kind set —

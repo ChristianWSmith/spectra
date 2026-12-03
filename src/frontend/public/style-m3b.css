@@ -673,22 +673,10 @@ label.filt-lab {
   min-width: 220px;
 }
 
-.rep-hint {
-  font-size: 0.8em;
-}
-
 .rep-metric {
   flex-wrap: wrap;
 }
 
-.rep-metric-expr {
-  font-size: 0.8em;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  max-width: 42ch;
-}
 
 /* --- Settings additions: appearance + plugins (sett-) ----------------------- */
 

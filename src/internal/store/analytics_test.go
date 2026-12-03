@@ -442,9 +442,9 @@ func TestGetEconomySpent(t *testing.T) {
 			rows[1].SpentCT, rows[1].SpentT)
 	}
 	// The round-detail read carries the same column.
-	det, err := s.GetRoundDetail(id, 1)
+	det, err := roundDetailOf(s, id, 1)
 	if err != nil {
-		t.Fatalf("GetRoundDetail: %v", err)
+		t.Fatalf("roundDetailOf: %v", err)
 	}
 	if len(det.Economy) != 2 || det.Economy[0].Spent != 4000 || det.Economy[1].Spent != 3400 {
 		t.Errorf("round detail economy = %+v, want spent 4000/3400", det.Economy)
@@ -505,9 +505,9 @@ func TestGetEconomyFreePistol(t *testing.T) {
 		t.Errorf("round 2 free pistols = CT %d / T %d, want 0/0 (no economy row)",
 			rows[1].FreePistolCT, rows[1].FreePistolT)
 	}
-	det, err := s.GetRoundDetail(id, 1)
+	det, err := roundDetailOf(s, id, 1)
 	if err != nil {
-		t.Fatalf("GetRoundDetail: %v", err)
+		t.Fatalf("roundDetailOf: %v", err)
 	}
 	if len(det.Economy) != 2 || det.Economy[0].FreePistolValue != 600 || det.Economy[1].FreePistolValue != 1000 {
 		t.Errorf("round detail economy = %+v, want free pistol 600/1000", det.Economy)

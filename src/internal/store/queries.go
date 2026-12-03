@@ -837,56 +837,6 @@ func (s *Store) GetRounds(id int64) ([]models.RoundRow, error) {
 	return out, nil
 }
 
-// GetRoundDetail returns one round with its economy, typed events and chat
-// lines (ErrNotFound when the round is absent). The round number is
-// matched EXACTLY through queryEvents' exactRound (never through the
-// range, whose 0 = open sentinel cannot express a round 0) and chat
-// through queryChat's exactRound switch — the exact-match discipline
-// predates the knife/warmup discard (rounds used to carry negative
-// numbers too) and stays: an unknown round is simply not found.
-func (s *Store) GetRoundDetail(id int64, round int) (*models.RoundDetail, error) {
-	rr, err := scanRoundRow(s.db.QueryRow(roundRowSelect+` AND r.number = ?`, id, round))
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil, ErrNotFound
-	}
-	if err != nil {
-		return nil, fmt.Errorf("couldn't load the round detail: %w", err)
-	}
-
-	econRows, err := s.db.Query(
-		`SELECT side, equip_value, money_sampled_sum, money_samples, spent, free_pistol_value
-		 FROM round_economy WHERE match_id = ? AND round = ? ORDER BY side`,
-		id, round,
-	)
-	if err != nil {
-		return nil, fmt.Errorf("couldn't load the round detail: %w", err)
-	}
-	defer econRows.Close()
-	var economy []models.RoundEconomy
-	for econRows.Next() {
-		var e models.RoundEconomy
-		if err := econRows.Scan(&e.Side, &e.EquipValue, &e.MoneySampledSum, &e.MoneySamples, &e.Spent, &e.FreePistolValue); err != nil {
-			return nil, fmt.Errorf("couldn't load the round detail: %w", err)
-		}
-		e.MatchID, e.Round = id, round
-		economy = append(economy, e)
-	}
-	if err := econRows.Err(); err != nil {
-		return nil, fmt.Errorf("couldn't load the round detail: %w", err)
-	}
-
-	events, err := s.queryEvents(models.EventFilter{MatchID: id}, &round)
-	if err != nil {
-		return nil, fmt.Errorf("couldn't load the round detail: %w", err)
-	}
-	chat, err := s.queryChat(id, round, true, "")
-	if err != nil {
-		return nil, fmt.Errorf("couldn't load the round detail: %w", err)
-	}
-
-	return &models.RoundDetail{Round: rr, Economy: economy, Events: events, Chat: chat}, nil
-}
-
 func scanRoundRow(row interface{ Scan(...any) error }) (models.RoundRow, error) {
 	var rr models.RoundRow
 	err := row.Scan(
@@ -1487,7 +1437,7 @@ func (s *Store) GetEventDetails(ids []int64) ([]models.EventDetail, error) {
 
 // GetBlindFlashDetails returns detail_json for every blind event of a
 // match, keyed by events.seq (UNIQUE (match_id, seq) — one entry per
-// blind row). This is the one payload read outside GetEvent/GetRoundDetail:
+// blind row). This is the one payload read outside GetEvent:
 // analytics.Compute needs the extractor's flashDurationMs to fill
 // utility_events.flash_ms, and widening eventRowCols would drag
 // detail_json into every timeline read (the typed-columns boundary —

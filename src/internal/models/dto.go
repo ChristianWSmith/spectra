@@ -118,15 +118,6 @@ type RoundRow struct {
 	FreezeEndTick   int     `json:"freezeEndTick"`
 }
 
-// RoundDetail is the round drill-down: the round + its economy + its
-// kill-feed (typed events), + chat lines that happened in the round.
-type RoundDetail struct {
-	Round   RoundRow       `json:"round"`
-	Economy []RoundEconomy `json:"economy"`
-	Events  []EventRow     `json:"events"`
-	Chat    []ChatRow      `json:"chat"`
-}
-
 // EventRow is one timeline row — typed columns only, no payloads (fetch
 // EventDetail on click so a 50 k-event filter stays cheap on the wire).
 // PosX/PosY/PosZ mirror events.pos_* (nil when the event has no position);
@@ -219,10 +210,9 @@ func EventFromRow(r EventRow) Event {
 // correct "unset" sentinel), both unset = every round of the match.
 // Negative bounds stay ordinary bounds of the same open range (a range
 // flag, not a warmup concept — no stored round carries them since the
-// knife/warmup discard). Round detail reads are NOT a filter
-// — store.GetRoundDetail matches its round EXACTLY through
-// store.queryEvents' exactRound, see
-// that function. Kind "" = all kinds; SteamID matches attacker OR
+// knife/warmup discard). A round is NOT a filter here as a
+// range: an exact round match goes through store.queryEvents'
+// exactRound, see that function. Kind "" = all kinds; SteamID matches attacker OR
 // victim (kind="kill" rows may be narrowed to ONE endpoint by KillRole —
 // see that field). Offset/Limit paginate (Limit <= 0 means "no limit" —
 // the store still applies a hard cap).
