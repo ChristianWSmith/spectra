@@ -102,69 +102,12 @@ func TestRoundStateMachine(t *testing.T) {
 	}
 }
 
-func TestTradeKillWindow(t *testing.T) {
-	a := newAgg()
-	a.roundStart(0, false, false, 115, "BOMB TARGET")
-
-	// A T player kills a CT at tick 100 — the CT's death enters the
-	// trade window keyed by the dead player: {killed-by, tick, side}.
-	a.kill(killInfo{
-		tick: 100, tickRate: 64, real: true,
-		killerKey: 3, killerName: "killer", killerSide: "t",
-		victimKey: 2, victimName: "victim1", victimSide: "ct",
-		weapon: "AK-47",
-	})
-
-	// The dead CT's teammate kills that T 4 s later → strict trade
-	// (the victim is the player who killed a teammate of the killer).
-	a.kill(killInfo{
-		tick: 100 + 4*64, tickRate: 64, real: true,
-		killerKey: 4, killerName: "trader", killerSide: "ct",
-		victimKey: 3, victimName: "killer", victimSide: "t",
-		weapon: "AK-47",
-	})
-	if p := a.players[4]; p == nil || p.tradeKills != 1 {
-		t.Fatalf("trade of the teammate's killer within 5s not counted: %+v", a.players[4])
-	}
-
-	// A second CT death at tick 200 killed by T11…
-	a.kill(killInfo{
-		tick: 200, tickRate: 64, real: true,
-		killerKey: 11, killerName: "t2", killerSide: "t",
-		victimKey: 12, victimName: "ct2", victimSide: "ct",
-		weapon: "AK-47",
-	})
-	// …and T11 is killed 11 s later: outside the 5 s window → not a trade.
-	a.kill(killInfo{
-		tick: 200 + 11*64, tickRate: 64, real: true,
-		killerKey: 13, killerName: "late", killerSide: "ct",
-		victimKey: 11, victimName: "t2", victimSide: "t",
-		weapon: "AK-47",
-	})
-	if p := a.players[13]; p == nil || p.tradeKills != 0 {
-		t.Fatalf("kill outside the 5s window must not be a trade: %+v", a.players[13])
-	}
-
-	// The window resets at every RoundStart: T3 (killer of CT2 in the
-	// previous round) dies to a CT in the new round — no stale trade.
-	a.roundStart(1100, false, false, 115, "BOMB TARGET")
-	a.kill(killInfo{
-		tick: 1100 + 4*64, tickRate: 64, real: true,
-		killerKey: 14, killerName: "after", killerSide: "ct",
-		victimKey: 15, victimName: "fresh", victimSide: "t",
-		weapon: "AK-47",
-	})
-	if p := a.players[14]; p == nil || p.tradeKills != 0 {
-		t.Fatalf("trade window must reset at RoundStart: %+v", a.players[14])
-	}
-}
-
 func TestEntryOpeningAttribution(t *testing.T) {
 	a := newAgg()
 	a.roundStart(0, false, false, 115, "BOMB TARGET")
 
 	a.kill(killInfo{
-		tick: 128, tickRate: 64, real: true,
+		tick: 128, real: true,
 		killerKey: 10, killerName: "entry", killerSide: "ct",
 		victimKey: 20, victimName: "firstdead", victimSide: "t",
 		weapon: "AK-47",
@@ -184,7 +127,7 @@ func TestEntryOpeningAttribution(t *testing.T) {
 
 	// Later kills do not re-attribute first blood.
 	a.kill(killInfo{
-		tick: 256, tickRate: 64, real: true,
+		tick: 256, real: true,
 		killerKey: 11, killerName: "second", killerSide: "ct",
 		victimKey: 21, victimName: "seconddead", victimSide: "t",
 		weapon: "AK-47",
@@ -203,7 +146,7 @@ func TestStreakAcrossDeaths(t *testing.T) {
 
 	kill := func(killer, victim uint64, tick int) {
 		a.kill(killInfo{
-			tick: tick, tickRate: 64, real: true,
+			tick: tick, real: true,
 			killerKey: killer, killerName: "k", killerSide: "ct",
 			victimKey: victim, victimName: "v", victimSide: "t",
 			weapon: "AK-47",
@@ -248,7 +191,7 @@ func TestNullByteNamesPassThrough(t *testing.T) {
 
 	a.roundStart(10, false, false, 115, "BOMB TARGET")
 	a.kill(killInfo{
-		tick: 11, tickRate: 64, real: true,
+		tick: 11, real: true,
 		killerKey: 76561198000000001, killerName: name, killerSide: "ct",
 		victimKey: 76561198000000002, victimName: "vic\x00tim", victimSide: "t",
 		weapon: "AK-47", headshot: true,
@@ -620,7 +563,7 @@ func TestPregameRoundDiscard(t *testing.T) {
 	a := newAgg()
 	a.roundStart(0, false, true, 115, "BOMB TARGET") // knife round
 	a.kill(killInfo{
-		tick: 10, tickRate: 64, real: false,
+		tick: 10, real: false,
 		killerKey: 1, killerName: "k", killerSide: "t",
 		victimKey: 2, victimName: "v", victimSide: "ct",
 		assisterKey: 3, assisterName: "a", assisterSide: "t",
@@ -648,7 +591,7 @@ func TestPregameRoundDiscard(t *testing.T) {
 	// First COUNTED round stores and its stats land.
 	a.roundStart(100, false, false, 115, "BOMB TARGET")
 	a.kill(killInfo{
-		tick: 200, tickRate: 64, real: true,
+		tick: 200, real: true,
 		killerKey: 1, killerName: "k", killerSide: "t",
 		victimKey: 2, victimName: "v", victimSide: "ct",
 		weapon: "AK-47",
@@ -691,7 +634,7 @@ func TestSuicideTeamkillCredit(t *testing.T) {
 	a.roundStart(0, false, false, 115, "BOMB TARGET")
 
 	a.kill(killInfo{
-		tick: 10, tickRate: 64, real: true, samePlayer: true,
+		tick: 10, real: true, samePlayer: true,
 		killerKey: 1, killerName: "s", killerSide: "ct",
 		victimKey: 1, victimName: "s", victimSide: "ct",
 		weapon: "World",
@@ -702,7 +645,7 @@ func TestSuicideTeamkillCredit(t *testing.T) {
 	}
 
 	a.kill(killInfo{
-		tick: 20, tickRate: 64, real: true,
+		tick: 20, real: true,
 		killerKey: 2, killerName: "tk", killerSide: "ct",
 		victimKey: 3, victimName: "mate", victimSide: "ct",
 		weapon: "M4A1",
@@ -710,7 +653,7 @@ func TestSuicideTeamkillCredit(t *testing.T) {
 
 	// First blood still opens on the first real enemy kill.
 	a.kill(killInfo{
-		tick: 30, tickRate: 64, real: true,
+		tick: 30, real: true,
 		killerKey: 4, killerName: "ek", killerSide: "t",
 		victimKey: 5, victimName: "foe", victimSide: "ct",
 		weapon: "AK-47",
@@ -1033,7 +976,7 @@ func TestDisconnectSelfKillCountsAsDeath(t *testing.T) {
 	a := newAgg()
 	a.roundStart(0, false, false, 115, "BOMB TARGET")
 	a.kill(killInfo{
-		tick: 10, tickRate: 64, real: true, samePlayer: true,
+		tick: 10, real: true, samePlayer: true,
 		killerKey: 1, killerName: "l", killerSide: "t",
 		victimKey: 1, victimName: "l", victimSide: "t",
 		weapon: "World",

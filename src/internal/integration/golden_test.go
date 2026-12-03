@@ -585,7 +585,7 @@ func runGoldenAnalytics(t *testing.T, m *models.ExtractedMatch, st *store.Store,
 	if err != nil {
 		t.Fatalf("GetKillTags: %v", err)
 	}
-	killTagsByKind := map[string]int{"opening": 0, "trade": 0, "traded": 0, "untraded": 0}
+	killTagsByKind := map[string]int{"opening": 0, "traded": 0, "untraded": 0}
 	for _, e := range engs {
 		if _, ok := killTagsByKind[e.Kind]; !ok {
 			t.Errorf("unexpected kill tag kind %q", e.Kind)
@@ -680,7 +680,7 @@ func compareAnalyticsGolden(t *testing.T, got, want *analyticsFixture) {
 	for _, k := range []string{"full", "force", "eco", "pistol"} {
 		cmpInt(t, "analytics.classCounts."+k, got.ClassCounts[k], want.ClassCounts[k])
 	}
-	for _, k := range []string{"opening", "trade", "traded", "untraded"} {
+	for _, k := range []string{"opening", "traded", "untraded"} {
 		cmpInt(t, "analytics.killTagsByKind."+k, got.KillTagsByKind[k], want.KillTagsByKind[k])
 	}
 	cmpInt(t, "analytics.utilityRows", got.UtilityRows, want.UtilityRows)

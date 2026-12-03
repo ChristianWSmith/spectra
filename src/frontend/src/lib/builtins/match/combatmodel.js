@@ -3,7 +3,7 @@
 // imports, so the unit tests and the panels share one definition.
 
 // The kill tag kinds the backend produces (analytics/kill tags.go).
-export const KILL_TAG_KINDS = ['opening', 'trade', 'traded', 'untraded'];
+export const KILL_TAG_KINDS = ['opening', 'traded', 'untraded'];
 
 // The tick rate a match with no recorded rate is read at (the Combat view's
 // long-standing default).

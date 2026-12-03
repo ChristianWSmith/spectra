@@ -98,7 +98,6 @@ func (a *agg) build() *models.ExtractedMatch {
 			Score:       p.score,
 			EntryKills:  p.entryKills,
 			EntryDeaths: p.entryDeaths,
-			TradeKills:  p.tradeKills,
 			BestStreak:  p.bestStreak,
 		})
 	}

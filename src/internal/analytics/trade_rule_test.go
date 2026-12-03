@@ -16,7 +16,7 @@ import (
 //	tick 100  V (t) teamkills X (t)
 //	tick 200  K (t) teamkills V (t)   — revenge, inside every window
 //	tick 300  Y (t) kills A (ct)
-//	tick 400  B (ct) kills Y (t)      — the one real trade (256+… ≤ 320)
+//	tick 400  B (ct) kills Y (t)      — answers A's death 100 ticks later
 func tradeScenario() ([]models.Event, []RoundInfo, []PlayerRef) {
 	players := []PlayerRef{
 		{SteamID: "A", Name: "Alice", Side: "ct"},
@@ -34,27 +34,6 @@ func tradeScenario() ([]models.Event, []RoundInfo, []PlayerRef) {
 		ev(3, 400, 1, models.EventKill, "B", "Y"), // trade: Y killed A (ct)
 	}
 	return events, rounds, players
-}
-
-// TestKillTagsTeamkillsNeverTrade pins the extractor's enemy-kill gate
-// on the ONE trade rule: neither the teamkill death (anchor) nor the
-// revenge teamkill (answer) may pair, while the enemy control still does.
-func TestKillTagsTeamkillsNeverTrade(t *testing.T) {
-	events, rounds, players := tradeScenario()
-	got := KillTags(events, rounds, testCfg, players, exactSides(rounds, players))
-
-	var trades []KillTag
-	for _, e := range got {
-		if e.Kind == KindTrade {
-			trades = append(trades, e)
-		}
-	}
-	if len(trades) != 1 {
-		t.Fatalf("trade rows = %+v, want exactly the enemy pair B→Y", trades)
-	}
-	if trades[0].ASteam != "B" || trades[0].BSteam != "Y" {
-		t.Errorf("trade row = %+v, want aSteam=B bSteam=Y", trades[0])
-	}
 }
 
 // TestPlayerRoundsTeamkillDeathNotTraded pins the mirror direction: a
@@ -76,14 +55,12 @@ func TestPlayerRoundsTeamkillDeathNotTraded(t *testing.T) {
 	}
 }
 
-// TestComputeTradeKillsDefaultAndConfigurable is the end-to-end proof for
-// the trade-window unification: on a fixture whose events yield exactly
-// one trade 4 s after the teammate's death, analytics.Compute at the
-// DEFAULT window (5 s) must leave player_stats.trade_kills equal to the
-// extractor's stored output (the import-time 5 s rule), while a narrower
-// TradeWindowS must change the recomputed value — configurability
-// proven through Compute → store → the stored column (read directly:
-// the scoreboard DTO dropped its zero-reader passthroughs, 2026-11-18).
+// TestComputeTradeKillsDefaultAndConfigurable pins the stored trade kills
+// under the one trade-kill rule (tradeopps.go): analytics.Compute writes
+// player_stats.trade_kills from the opportunity count. On the fixture B
+// kills X 4 s after X killed A, with B a living teammate of A within the
+// radius, so B has one trade kill at the default 5 s window and none at 1 s.
+// The stored column is read directly after each Compute.
 func TestComputeTradeKillsDefaultAndConfigurable(t *testing.T) {
 	// File-backed (not :memory:) so the assertions can read the stored
 	// column through the store's read-only session.
@@ -101,22 +78,15 @@ func TestComputeTradeKillsDefaultAndConfigurable(t *testing.T) {
 		t.Fatalf("SaveExtracted: %v", err)
 	}
 
-	// The fixture carries the extractor's import-time output (hardcoded
-	// 5 s): B traded once, nobody else.
-	if b := boardTrade(t, st, id)["B"]; b != 1 {
-		t.Fatalf("stored (extractor) trade_kills[B] = %d, want 1", b)
-	}
-
 	base := func(window float64) Config {
 		return Config{TradeWindowS: window, EcoFullBuy: 20000, EcoForce: 10000, TradeOppDistance: 1000, RuleVersion: 1}
 	}
-	// Default config: recomputed == extractor's stored output.
 	if err := Compute(st, id, base(5.0)); err != nil {
 		t.Fatalf("Compute(5s): %v", err)
 	}
 	at5 := boardTrade(t, st, id)
 	if at5["B"] != 1 || at5["A"] != 0 || at5["X"] != 0 {
-		t.Errorf("trade_kills@5s = %v, want {A:0 B:1 X:0} (equal to the extractor's stored output)", at5)
+		t.Errorf("trade_kills@5s = %v, want {A:0 B:1 X:0}", at5)
 	}
 
 	// Narrow window: the 4 s gap falls outside 1 s → the value changes.
@@ -129,9 +99,8 @@ func TestComputeTradeKillsDefaultAndConfigurable(t *testing.T) {
 	}
 }
 
-// boardTrade projects the stored trade_kills column per player — the
-// scoreboard DTO no longer carries the seed-backed passthroughs
-// (2026-11-18), so the raw column is read directly.
+// boardTrade projects the stored trade_kills column per player (the raw
+// column, read directly).
 func boardTrade(t *testing.T, st *store.Store, id int64) map[string]int {
 	t.Helper()
 	res, err := st.RunReadOnly(
@@ -157,9 +126,8 @@ func boardTrade(t *testing.T, st *store.Store, id int64) map[string]int {
 
 // tradeFixture is a synthetic extract: one counted round where X kills A
 // (ct) at tick 100 and B (ct) kills X at tick 356 (4 s later — inside the
-// default 320-tick/5 s window, outside a 64-tick/1 s window). The
-// PlayerStats rows mimic the extractor's import-time rule (hardcoded 5 s):
-// only B gets TradeKills = 1.
+// default 320-tick/5 s window, outside a 64-tick/1 s window). The extractor
+// writes no trade kills, so every PlayerStats row starts at 0.
 func tradeFixture() *models.ExtractedMatch {
 	return &models.ExtractedMatch{
 		Match: models.Match{
@@ -174,7 +142,7 @@ func tradeFixture() *models.ExtractedMatch {
 		},
 		PlayerStats: []models.PlayerStats{
 			{SteamID: "A", Side: "ct", Name: "Alice"},
-			{SteamID: "B", Side: "ct", Name: "Bob", TradeKills: 1},
+			{SteamID: "B", Side: "ct", Name: "Bob"},
 			{SteamID: "X", Side: "t", Name: "Xim"},
 		},
 		Rounds: []models.Round{

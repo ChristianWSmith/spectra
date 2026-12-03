@@ -3,9 +3,9 @@ import { aliasHelpers } from './helpers-alias.mjs';
 import { copyClosure, fillServiceStub } from './copy-closure.mjs';
 // jsdom driver for Combat: the Kill tags card's column order (round →
 // time into round → killer vs victim → distance in metres — no raw-tick
-// and no "won by" column), ONE-ROW-PER-KILL merging (a kill's trade +
-// traded/untraded facts share one row with its chips — section D — plus
-// the opening+untraded pair, the OR multi-select filter behaviour with
+// and no "won by" column), ONE-ROW-PER-KILL merging (a kill's opening +
+// untraded facts share one row with its chips — section D — plus the
+// same pair, the OR multi-select filter behaviour with
 // the KIND DROPDOWN chrome (a "Kind" field over a trigger, one checkbox
 // per kind in the anchored panel, closed state stating the effective
 // filter) and the none-checked = no-filter default pins, and the
@@ -318,7 +318,7 @@ const kindCheck = (sec, label) =>
   [...(sec?.querySelectorAll('#comb-kind-pop .filt-check') || [])]
     .find((l) => l.textContent.trim() === label)
     ?.querySelector('input');
-const ALL_KINDS = ['opening', 'trade', 'traded', 'untraded'];
+const ALL_KINDS = ['opening', 'traded', 'untraded'];
 
 // Round 7 starts at tick 10000 at 64 tick — the kill tag at 10640 is
 // 640/64 = 10 s INTO that round ("0:10"), never the match clock.
@@ -375,10 +375,10 @@ console.log('A0. R9 default: opening kind only, all rounds');
   );
   const popDef = await openKinds(engDef);
   check(
-    'default kind panel: opening checked, trade/traded/untraded unchecked',
+    'default kind panel: opening checked, traded/untraded unchecked',
     !!popDef &&
       kindCheck(engDef, 'opening')?.checked === true &&
-      ['trade', 'traded', 'untraded'].every((k) => kindCheck(engDef, k)?.checked === false),
+      ['traded', 'untraded'].every((k) => kindCheck(engDef, k)?.checked === false),
     popDef ? 'panel open' : 'no panel',
   );
   document.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
@@ -452,7 +452,7 @@ check(
   'opening offers one checkbox per kind, ALL unchecked (the legacy no-filter seed; the R9 default is A0)',
   !!kindPopA &&
     [...kindPopA.querySelectorAll('.filt-check')].map((l) => l.textContent.trim()).join(',') ===
-      'opening,trade,traded,untraded' &&
+      'opening,traded,untraded' &&
     [...kindPopA.querySelectorAll('input')].every((i) => !i.checked),
   kindPopA
     ? JSON.stringify(
@@ -662,7 +662,7 @@ check(
 // scoped per section); openKinds() above opens the panel first — a
 // scenario keeps it open while it works the boxes.
 
-console.log('D. one kill, one row: the same-tick trade+untraded pair merges (the reported bug)');
+console.log('D. one kill, one row: the same-tick opening+untraded pair merges (the reported bug)');
 document.body.removeChild(root2);
 // The real seq 30/31 shape: same round, tick, killer, victim AND
 // distance in BOTH fetched rows — only Kind differs (two true statements
@@ -681,7 +681,7 @@ const pairKill = {
 const rootD = await render({
   ...base,
   killTags: [
-    { ...pairKill, kind: 'trade' },
+    { ...pairKill, kind: 'opening' },
     { ...pairKill, kind: 'untraded' },
   ],
 });
@@ -699,7 +699,7 @@ check(
 const dChips = [...(dRows[0]?.querySelectorAll('.comb-kind-chip') || [])];
 check(
   'the single row carries BOTH kind chips, side by side',
-  JSON.stringify(dChips.map((c) => c.textContent.trim())) === '["trade","untraded"]',
+  JSON.stringify(dChips.map((c) => c.textContent.trim())) === '["opening","untraded"]',
   JSON.stringify(dChips.map((c) => c.textContent.trim())),
 );
 check(
@@ -733,33 +733,33 @@ check(
 );
 
 // The kind CHECKBOXES filter merged rows by CONTAINED kind, OR'd: the
-// row shows under trade AND under untraded (both checked → once, not
+// row shows under opening AND under untraded (both checked → once, not
 // twice), unchecking every box removes the filter (all rows — the
 // none-checked default), checking every box is the SAME every-row
 // filter (closed state reads "All kinds" either way), and checking only
 // a kind the pair does not carry empties the table.
 const dMatched = () => !tableD.textContent.includes('No kill tags match this filter.');
 const popD = await openKinds(engD);
-click(kindCheck(engD, 'trade'));
+click(kindCheck(engD, 'opening'));
 await sleep();
 check(
-  'checking trade → the merged row shows, its box is checked (opening stays clear)',
+  'checking opening → the merged row shows, its box is checked (traded stays clear)',
   rows(tableD).length === 1 && dMatched() &&
-    kindCheck(engD, 'trade')?.checked === true &&
-    kindCheck(engD, 'opening')?.checked === false,
+    kindCheck(engD, 'opening')?.checked === true &&
+    kindCheck(engD, 'traded')?.checked === false,
   String(rows(tableD).length),
 );
 click(kindCheck(engD, 'untraded'));
 await sleep();
 check(
-  'OR union: trade+untraded both checked → the SAME row shows once (both chips still on it)',
+  'OR union: opening+untraded both checked → the SAME row shows once (both chips still on it)',
   rows(tableD).length === 1 && dMatched() &&
     [...tableD.querySelectorAll('.comb-kind-chip')].length === 2 &&
-    kindCheck(engD, 'trade')?.checked === true &&
+    kindCheck(engD, 'opening')?.checked === true &&
     kindCheck(engD, 'untraded')?.checked === true,
   String(rows(tableD).length),
 );
-click(kindCheck(engD, 'trade'));
+click(kindCheck(engD, 'opening'));
 click(kindCheck(engD, 'untraded'));
 await sleep();
 check(
@@ -772,7 +772,7 @@ check(
 for (const k of ALL_KINDS) click(kindCheck(engD, k));
 await sleep();
 check(
-  'ALL FOUR checked → the same every-row filter as none checked, closed state still "All kinds"',
+  'ALL THREE checked → the same every-row filter as none checked, closed state still "All kinds"',
   rows(tableD).length === 1 && dMatched() &&
     [...popD.querySelectorAll('input')].every((i) => i.checked) &&
     /All kinds/.test(kindTriggerOf(engD)?.textContent || ''),
@@ -780,10 +780,10 @@ check(
 );
 for (const k of ALL_KINDS) click(kindCheck(engD, k));
 await sleep();
-click(kindCheck(engD, 'opening'));
+click(kindCheck(engD, 'traded'));
 await sleep();
 check(
-  'opening alone → no match (the pair carries no opening fact)',
+  'traded alone → no match (the pair carries no traded fact)',
   !dMatched() && tableD.textContent.includes('No kill tags match this filter.'),
   tableD.textContent.slice(-90),
 );
@@ -850,7 +850,7 @@ const rootF = await render({
     // an EARLIER single-kill row…
     { tick: 10500, round: 7, kind: 'untraded', aSteam: 'B', aName: 'bob', bSteam: 'A', bName: 'alice', distance: 0, wonBy: 't' },
     // …the merged pair (its two rows share round+tick+killer+victim)…
-    { ...pairKill, kind: 'trade' },
+    { ...pairKill, kind: 'opening' },
     { ...pairKill, kind: 'untraded' },
     // …and a DIFFERENT kill at the SAME tick (the other pair): the
     // grouping key carries killer+victim, so it must NOT merge.
@@ -991,20 +991,20 @@ const tradedKill = {
 const rootI = await render({
   ...base,
   killTags: [
-    // ONE kill answered on the killer side (trade) AND on the victim
-    // side (traded) — the merged row wears both chips.
-    { ...tradedKill, kind: 'trade' },
+    // ONE kill opened the round (opening, killer side) AND was answered on
+    // the victim side (traded) — the merged row wears both chips.
+    { ...tradedKill, kind: 'opening' },
     { ...tradedKill, kind: 'traded' },
   ],
 });
 const engI = sections(rootI, 'Kill tags')[0];
 const tableI = engI?.querySelector('table');
 const iRows = rows(tableI);
-check('trade+traded merge into ONE row', iRows.length === 1, String(iRows.length));
+check('opening+traded merge into ONE row', iRows.length === 1, String(iRows.length));
 const iChips = [...(iRows[0]?.querySelectorAll('.comb-kind-chip') || [])];
 check(
-  'the merged row carries the traded chip beside trade',
-  JSON.stringify(iChips.map((c) => c.textContent.trim())) === '["trade","traded"]',
+  'the merged row carries the traded chip beside opening',
+  JSON.stringify(iChips.map((c) => c.textContent.trim())) === '["opening","traded"]',
   JSON.stringify(iChips.map((c) => c.textContent.trim())),
 );
 check(

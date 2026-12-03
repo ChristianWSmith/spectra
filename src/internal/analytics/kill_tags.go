@@ -12,7 +12,6 @@ import (
 // map packs the pure pass does not own (documented re-scope).
 const (
 	KindOpening  = "opening"
-	KindTrade    = "trade"
 	KindTraded   = "traded"
 	KindUntraded = "untraded"
 )
@@ -21,13 +20,6 @@ const (
 //
 //	opening   the round's first kill (a = killer, b = victim; suicides
 //	          excluded)
-//	trade     a kill whose VICTIM is the player who killed one of the
-//	          killer's teammates ≤ cfg.TradeWindowS earlier (the strict
-//	          HLTV rule — mirrors KAST "T" and the extractor's
-//	          player_stats.trade_kills). Only ENEMY kills participate:
-//	          teamkills neither anchor a trade nor count as one (the
-//	          extractor's gate — a teamkill death writes no trade
-//	          record there).
 //	traded    a death ANSWERED: a teammate of the victim killed the
 //	          victim's killer within cfg.TradeWindowS after the death
 //	          (a = killer, b = victim). The natural pair of untraded,
@@ -43,13 +35,11 @@ const (
 // answered is never dropped from the feed (it used to be: the victim
 // side emitted only `untraded`, so an answered non-opening non-trade
 // kill produced no row at all).
-// The KindTrade row is THE trade-window rule (one owner):
-// analytics.Compute derives player_stats.trade_kills from these rows, so
-// the scoreboard Trade column, career trades, profile trade rate and the
-// trade_rate builtin metric all follow cfg.TradeWindowS too.
+// There is no trade-kill kind here: a trade kill is the opportunity rule of
+// tradeopps.go (tradeOppCounts), the only definition of a trade kill, and
+// it is stored as player_stats.trade_kills and match_trade_opps.
 // One kill can yield multiple rows (kinds are independent detections: the
-// first kill can also be untraded or traded per victim, a trade
-// kill's victim can themselves go untraded). Kills of a discarded round
+// first kill can also be untraded or traded per victim). Kills of a discarded round
 // never reach this pass (the extractor does not store knife/warmup round
 // rows); kills with an unknown-side killer or victim are skipped (team
 // attribution uses the per-round sides — sides carries the extractor's
@@ -72,12 +62,6 @@ func KillTags(events []models.Event, rounds []RoundInfo, cfg Config, players []P
 	names := nameOf(players)
 	window := cfg.ticks(cfg.TradeWindowS)
 
-	type deathRec struct {
-		tick      int
-		side      string // side of the DEATH's victim
-		killerKey string // who killed them (the trade target)
-	}
-
 	var out []KillTag
 	emit := func(e models.Event, kind, aSteam, bSteam, wonBy string) {
 		out = append(out, KillTag{
@@ -96,7 +80,6 @@ func KillTags(events []models.Event, rounds []RoundInfo, cfg Config, players []P
 	for _, r := range real {
 		teamR := resolveRoundSides(sides, r.Number)
 		roundEvents := byRound[r.Number]
-		var deaths []deathRec
 		firstKillDone := false
 		for _, e := range roundEvents {
 			// Suicides (attacker == victim) are not kill tags.
@@ -110,22 +93,6 @@ func KillTags(events []models.Event, rounds []RoundInfo, cfg Config, players []P
 			if !firstKillDone {
 				firstKillDone = true
 				emit(e, KindOpening, e.Attacker, e.Victim, kt)
-			}
-			// Trade: the victim is the player who killed one of the
-			// killer's teammates within the window (strict HLTV rule).
-			// Enemy kills only — a teamkill never answers a death (the
-			// extractor writes no trade record for one).
-			isTrade := false
-			if kt != vt {
-				for _, d := range deaths {
-					if d.killerKey == e.Victim && d.side == kt && e.Tick-d.tick <= window {
-						isTrade = true
-						break
-					}
-				}
-			}
-			if isTrade {
-				emit(e, KindTrade, e.Attacker, e.Victim, kt)
 			}
 			// Victim-side row: every kill with known sides gets exactly
 			// one — traded (a teammate of the victim answered inside
@@ -146,16 +113,10 @@ func KillTags(events []models.Event, rounds []RoundInfo, cfg Config, players []P
 			} else {
 				emit(e, KindUntraded, e.Attacker, e.Victim, kt)
 			}
-			// Anchor records feed ONLY trade detection: an enemy kill
-			// (teamkills/suicides excluded) whose victim may later be
-			// traded.
-			if kt != vt {
-				deaths = append(deaths, deathRec{tick: e.Tick, side: vt, killerKey: e.Attacker})
-			}
 		}
 	}
 	// Stable order: round, tick, kind.
-	kindOrder := map[string]int{KindOpening: 0, KindTrade: 1, KindTraded: 2, KindUntraded: 3}
+	kindOrder := map[string]int{KindOpening: 0, KindTraded: 1, KindUntraded: 2}
 	sort.SliceStable(out, func(i, j int) bool {
 		if out[i].Round != out[j].Round {
 			return out[i].Round < out[j].Round

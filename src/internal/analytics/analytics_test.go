@@ -227,21 +227,20 @@ func TestKillTagsKinds(t *testing.T) {
 	rounds := []RoundInfo{{Number: 1, Winner: "ct"}}
 	events := []models.Event{
 		ev(0, 100, 1, models.EventKill, "A", "X", withWeapon("AK-47")),
-		ev(1, 150, 1, models.EventKill, "Y", "A"), // trade: Y is A, who killed Y's teammate X
-		ev(2, 200, 1, models.EventKill, "Y", "B"), // NOT a trade (B never killed a T teammate) — but answered → traded row
-		ev(3, 250, 1, models.EventKill, "C", "Y"), // trade: C traded teammate A; Y's death untraded
+		ev(1, 150, 1, models.EventKill, "Y", "A"), // Y answers A's kill of X
+		ev(2, 200, 1, models.EventKill, "Y", "B"), // answered by C→Y → traded row
+		ev(3, 250, 1, models.EventKill, "C", "Y"), // C answers A's death; Y's death untraded
 	}
 	got := KillTags(events, rounds, testCfg, players, exactSides(rounds, players))
 	counts := map[string]int{}
 	for _, e := range got {
 		counts[e.Kind]++
 	}
-	// Strict rule: only kills whose VICTIM killed one of the killer's
-	// teammates inside the window count as trades — Y→B is NOT a trade.
-	// Coverage rule: Y→B still gets its victim-side row with kind
-	// `traded` (it was answered by C→Y at tick 250).
-	if counts[KindOpening] != 1 || counts[KindTrade] != 2 || counts[KindTraded] != 3 || counts[KindUntraded] != 1 {
-		t.Errorf("kill tag counts = %v, want opening=1 trade=2 traded=3 untraded=1 (rows: %+v)", counts, got)
+	// Trade kills are not kill tags (tradeopps.go owns that rule). Coverage
+	// rule: Y→B still gets its victim-side row with kind `traded` (it was
+	// answered by C→Y at tick 250).
+	if counts[KindOpening] != 1 || counts[KindTraded] != 3 || counts[KindUntraded] != 1 || len(counts) != 3 {
+		t.Errorf("kill tag counts = %v, want opening=1 traded=3 untraded=1 (rows: %+v)", counts, got)
 	}
 	// Opening row: A killed X.
 	tradedB := false
@@ -250,15 +249,11 @@ func TestKillTagsKinds(t *testing.T) {
 			t.Errorf("opening row = %+v", e)
 		}
 		if e.BSteam == "B" {
-			// Y killing B: present with kind traded (answered by C→Y),
-			// but never a trade row (B never killed a T teammate).
+			// Y killing B: present with kind traded (answered by C→Y).
 			if e.Kind != KindTraded || e.ASteam != "Y" || e.WonBy != "t" {
 				t.Errorf("Y killing B row = %+v, want kind traded from killer Y", e)
 			}
 			tradedB = true
-		}
-		if e.Kind == KindTrade && e.BSteam == "B" {
-			t.Errorf("Y killing B must NOT be a trade row: %+v", e)
 		}
 		if e.Kind == KindUntraded && (e.ASteam != "C" || e.BSteam != "Y") {
 			t.Errorf("untraded row = %+v, want killer C victim Y", e)
@@ -272,11 +267,10 @@ func TestKillTagsKinds(t *testing.T) {
 // TestKillTagsEveryKillHasARow pins the COVERAGE invariant: every
 // counted kill with known sides appears in ≥1 output row — exactly one
 // victim-side row (traded when a teammate of the victim answered inside
-// the window, untraded otherwise) plus optional opening/trade
-// killer-side rows. The fixture is shaped like golden-demo round 1:
-// A→X opens (and stays untraded — X is never answered), Y→Z (Z = A's
-// teammate) is answered by A→Y inside the window, and A→Y is both the
-// trade (Y killed Y's killer's teammate Z) and an untraded death (Y's
+// the window, untraded otherwise) plus an optional opening killer-side
+// row. The fixture is shaped like golden-demo round 1: A→X opens (and
+// stays untraded — X is never answered), Y→Z (Z = A's teammate) is
+// answered by A→Y inside the window, and A→Y is an untraded death (Y's
 // killer A never dies). Before the KindTraded fix the answered Y→Z kill
 // emitted ZERO rows — the gap the Combat card's "one row per kill"
 // contract exposed.
@@ -289,7 +283,7 @@ func TestKillTagsEveryKillHasARow(t *testing.T) {
 	events := []models.Event{
 		ev(0, 100, 1, models.EventKill, "A", "X"), // opening; X's death unanswered → untraded
 		ev(1, 200, 1, models.EventKill, "Y", "Z"), // answered by A→Y → traded (was: no row)
-		ev(2, 300, 1, models.EventKill, "A", "Y"), // trade + untraded (A never dies)
+		ev(2, 300, 1, models.EventKill, "A", "Y"), // untraded (A never dies)
 	}
 	got := KillTags(events, rounds, testCfg, players, exactSides(rounds, players))
 
@@ -322,7 +316,6 @@ func TestKillTagsEveryKillHasARow(t *testing.T) {
 		{Tick: 100, Round: 1, Kind: KindOpening, ASteam: "A", BSteam: "X", WonBy: "ct"},
 		{Tick: 100, Round: 1, Kind: KindUntraded, ASteam: "A", BSteam: "X", WonBy: "ct"},
 		{Tick: 200, Round: 1, Kind: KindTraded, ASteam: "Y", BSteam: "Z", WonBy: "t"},
-		{Tick: 300, Round: 1, Kind: KindTrade, ASteam: "A", BSteam: "Y", WonBy: "ct"},
 		{Tick: 300, Round: 1, Kind: KindUntraded, ASteam: "A", BSteam: "Y", WonBy: "ct"},
 	}
 	if !reflect.DeepEqual(got, want) {

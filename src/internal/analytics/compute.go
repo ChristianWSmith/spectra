@@ -15,11 +15,13 @@ import (
 // the player_career rollup (orchestration; the career rebuild
 // is the cheap full-aggregate path — see store.RebuildCareer).
 //
-// player_stats.trade_kills is rewritten here from the same kill tags
-// pass (KindTrade per killer), so the frozen extractor column (import-time
-// 5 s default) becomes cfg-aware for every consumer — the scoreboard
-// Trade column, profile trade rate and the trade_rate builtin metric —
-// without touching their SQL. match_trade_opps (the trade-opportunity
+// player_stats.trade_kills is written here from tradeOppCounts (tradeopps.go),
+// the ONE definition of a trade kill: a death is traded when a living human
+// teammate of the victim, within cfg.TradeOppDistance (default 1000u) of the
+// death position, killed the killer within cfg.TradeWindowS (default 5 s).
+// Every consumer of the column (the scoreboard Trade column, profile trade
+// rate and the trade_rate builtin metric) reads the stored value. The
+// extractor writes no trade kills. match_trade_opps (the trade-opportunity
 // counts, tradeopps.go) and round_side_classes (the per-side eco classes,
 // classify.go) are written the same way: cfg.TradeOppDistance /
 // cfg.TradeWindowS / cfg.EcoFullBuy / cfg.EcoForce are applied HERE, at
@@ -215,8 +217,9 @@ func compute(ctx context.Context, st *store.Store, matchID int64, cfg Config, re
 	}
 	stepDone()
 	// Trade counts — the ONE writer of match_trade_opps and of the trade
-	// kills (player_stats.trade_kills). Both gate on the trade window and the
-	// opportunity radius (cfg.TradeWindowS, cfg.TradeOppDistance), so a change
+	// kills (player_stats.trade_kills), both from tradeOppCounts. Both gate
+	// on the trade window and the opportunity radius (cfg.TradeWindowS,
+	// cfg.TradeOppDistance), so a change
 	// to either bumps rule_version (SetConfig) → the match goes behind →
 	// RecomputeAll rewrites these rows. Runs in Compute AND ComputeForBatch
 	// (shared body) and BEFORE the career rebuild like every other per-match

@@ -1,9 +1,11 @@
 package integration_test
 
-// Trade-rule unification acceptance: analytics.Compute must rewrite
-// player_stats.trade_kills from the cfg-aware kill tags pass so the
-// frozen extractor column (import-time hardcoded 5 s) becomes
-// analysis_config-aware — WITHOUT changing it at the default window.
+// Trade-kill rule acceptance (tradeopps.go, the ONE definition of a trade
+// kill): a death is traded when a living human teammate of the victim,
+// within cfg.TradeOppDistance (default 1000u) of the death position,
+// killed the killer within cfg.TradeWindowS (default 5 s) after the death.
+// analytics.Compute is the only writer of player_stats.trade_kills; the
+// extractor writes none.
 
 import (
 	"bytes"
@@ -20,13 +22,27 @@ import (
 	"github.com/ChristianWSmith/spectra/internal/store"
 )
 
-// TestTradeKillsMatchExtractorAtDefault pins option (a) on real data:
-// at TradeWindowS = 5 (default) the recomputed per-player trade_kills
-// equals the extractor's stored output for EVERY player of the golden
-// demo, and a non-default window changes the values (configurability
-// end-to-end). Skipped under -short / without the LFS demo, like
-// TestGolden.
-func TestTradeKillsMatchExtractorAtDefault(t *testing.T) {
+// goldenTradeKills is the stored trade_kills of the golden demo under the
+// default rule (5 s window, 1000u radius), per SteamID. Its total is 30.
+var goldenTradeKills = map[string]int{
+	"76561197968389863": 5,
+	"76561198050922008": 3,
+	"76561198061660686": 6,
+	"76561198136696922": 1,
+	"76561198210730700": 4,
+	"76561198296382419": 4,
+	"76561198296417934": 1,
+	"76561198372023214": 2,
+	"76561198386265483": 3,
+	"76561199063899602": 1,
+}
+
+// TestTradeKillsOpportunityRuleOnDemo pins the stored trade kills of the
+// golden demo under the opportunity rule: the extractor stores none, and
+// analytics.Compute at the default config writes the per-player counts
+// below (total 30); a 1 s window changes them (configurability end-to-end).
+// Skipped under -short / without the LFS demo, like TestGolden.
+func TestTradeKillsOpportunityRuleOnDemo(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping golden-demo parse in -short mode")
 	}
@@ -70,33 +86,36 @@ func TestTradeKillsMatchExtractorAtDefault(t *testing.T) {
 		t.Fatalf("SaveExtracted: %v", err)
 	}
 
-	// The extractor's stored output (import-time hardcoded 5 s rule).
-	want := map[string]int{}
-	var wantTotal int
-	for _, ps := range m.PlayerStats {
-		want[ps.SteamID] = ps.TradeKills
-		wantTotal += ps.TradeKills
-	}
-	if wantTotal == 0 {
-		t.Fatal("extractor trade_kills total = 0, fixture too weak to compare")
-	}
-
-	// Default config: the recompute must be a no-op for the column.
-	cfg := analytics.ConfigFrom(models.AnalysisConfig{
-		TradeWindowS: 5.0, EcoFullBuy: 20000, EcoForce: 10000,
-		TradeOppDistance: store.DefaultConfig.TradeOppDistance, RuleVersion: 1,
-	}, 0)
-	if err := analytics.Compute(st, id, cfg); err != nil {
-		t.Fatalf("analytics.Compute(5s): %v", err)
-	}
-	got := tradeKillsByPlayer(t, st, id)
-	for sid, w := range want {
-		if got[sid] != w {
-			t.Errorf("player %s: recomputed trade_kills = %d, extractor stored %d (default config must not change)", sid, got[sid], w)
+	// The extractor writes no trade kills: the column is 0 before Compute.
+	for sid, n := range tradeKillsByPlayer(t, st, id) {
+		if n != 0 {
+			t.Errorf("player %s: extractor stored trade_kills = %d, want 0 (Compute is the only writer)", sid, n)
 		}
 	}
-	if len(got) != len(want) {
-		t.Errorf("recomputed players = %d, extractor players = %d", len(got), len(want))
+
+	// Default config: the stored value is the opportunity rule's count.
+	cfg := analytics.ConfigFrom(models.AnalysisConfig{
+		TradeWindowS: models.DefaultTradeWindowS, EcoFullBuy: 20000, EcoForce: 10000,
+		TradeOppDistance: models.DefaultTradeOppDistance, RuleVersion: 1,
+	}, 0)
+	if err := analytics.Compute(st, id, cfg); err != nil {
+		t.Fatalf("analytics.Compute(default): %v", err)
+	}
+	got := tradeKillsByPlayer(t, st, id)
+	var total int
+	for _, n := range got {
+		total += n
+	}
+	if total != 30 {
+		t.Errorf("trade_kills total = %d, want 30 (opportunity rule, default config)", total)
+	}
+	for sid, want := range goldenTradeKills {
+		if got[sid] != want {
+			t.Errorf("player %s: trade_kills = %d, want %d (opportunity rule, default config)", sid, got[sid], want)
+		}
+	}
+	if len(got) != len(goldenTradeKills) {
+		t.Errorf("trade_kills players = %d, want %d", len(got), len(goldenTradeKills))
 	}
 
 	// Non-default window: the values must follow the config.
@@ -105,21 +124,18 @@ func TestTradeKillsMatchExtractorAtDefault(t *testing.T) {
 		t.Fatalf("analytics.Compute(1s): %v", err)
 	}
 	narrow := tradeKillsByPlayer(t, st, id)
-	changed := false
 	var narrowTotal int
-	for _, n := range narrow {
+	changed := false
+	for sid, n := range narrow {
 		narrowTotal += n
-	}
-	for sid, w := range want {
-		if narrow[sid] != w {
+		if n != goldenTradeKills[sid] {
 			changed = true
-			break
 		}
 	}
 	if !changed {
 		t.Errorf("TradeWindowS 1s produced identical trade_kills (%d total) — window not applied", narrowTotal)
 	}
-	t.Logf("trade_kills: extractor@5s total=%d, recomputed@1s total=%d", wantTotal, narrowTotal)
+	t.Logf("trade_kills: default total=%d, 1s total=%d", total, narrowTotal)
 }
 
 // tradeKillsByPlayer reads the stored trade_kills column per SteamID —

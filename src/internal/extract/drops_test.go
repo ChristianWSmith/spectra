@@ -199,7 +199,6 @@ func TestKillEmitsKitDrop(t *testing.T) {
 		a.kill(killInfo{
 			tick:       4200,
 			real:       true,
-			tickRate:   64,
 			victimKey:  76561198000000001,
 			victimName: "KitHolder",
 			victimSide: "ct",

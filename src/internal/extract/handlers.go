@@ -160,7 +160,6 @@ func registerHandlers(p *demoinfocs.Parser, a *agg) {
 		k := killInfoFor(e, newRemap(gs))
 		k.tick = gs.IngameTick()
 		k.real = realPeriod(gs)
-		k.tickRate = p.TickRate()
 		// Trade-opportunity input: every living participant's position at
 		// this death tick (death_positions; analytics.Compute gates the
 		// teammates against the radius at analyze time).

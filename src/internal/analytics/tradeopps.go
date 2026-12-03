@@ -10,7 +10,22 @@ import (
 // Trade counts of one match (DESIGN 4.4), stored in match_trade_opps and
 // player_stats.trade_kills by Compute. Every rules-derived value is STORED
 // at analyze time (AGENTS.md "Analysis-rule derived values"); this file is
-// the ONE implementation of the predicates.
+// the ONE implementation of the trade-kill rule and of its predicates.
+//
+// THE TRADE-KILL RULE (the only definition of a trade kill in Spectra):
+//
+//	A death is TRADED when a living human teammate of the victim, within
+//	cfg.TradeOppDistance world units (default models.DefaultTradeOppDistance
+//	= 1000u, inclusive) of the victim's death position at the death tick,
+//	killed the killer within cfg.TradeWindowS seconds after the death
+//	(default models.DefaultTradeWindowS = 5 s, converted to ticks by
+//	cfg.ticks; the window is inclusive at its edge).
+//	That teammate's kill is a TRADE KILL (player_stats.trade_kills).
+//
+// Both defaults are the constants in internal/models (analytics.go); the
+// store's seeded DefaultConfig and every doc refer to them. The window and
+// the radius are read from analysis_config, so a change bumps rule_version
+// and RecomputeAll rewrites the stored counts.
 //
 // Definitions, with cfg.TradeWindowS (window, in ticks) and
 // cfg.TradeOppDistance (radius, world units, inclusive):
@@ -25,6 +40,7 @@ import (
 //     the window after the death tick ('damage' events, player → killer).
 //   - kills (player_stats.trade_kills): opportunities in which the player
 //     killed the killer within the window ('kill' events, player → killer).
+//     This is the trade-kill rule above, counted per opportunity.
 //   - traded: the player's deaths answered inside the window — a teammate of
 //     the victim killed the killer (the 'traded' kill tag, victim side), for
 //     enemy kills only.

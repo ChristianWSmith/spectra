@@ -36,7 +36,7 @@ var tableNotes = map[string]string{
 	"round_classifications": "per-round buy classification with rule_version + human explanation",
 	"round_side_classes":    "per-round per-SIDE stored buy class + why (the eco rule's output — full|force|eco|save|pistol) — written by analytics.Compute at analyze time, read verbatim by GetEconomy",
 	"player_round_stats":    "per-player per-round stats: KAST components, traded/survived, damage, spend",
-	"kill_tags":             "detected kill tags (opening/trade/traded/untraded) between two players",
+	"kill_tags":             "detected kill tags (opening/traded/untraded) between two players",
 	"utility_events":        "grenade throws/detonations: damage, flash ms, site",
 	"match_trade_opps":      "per-match stored trade counts per player (opps = trade opportunities, attempts, traded = own deaths avenged, mate_deaths = own deaths with a teammate alive) — written by analytics.Compute under the match's rule version",
 	"death_positions":       "the death-tick positions: the victim (alive 0) at each death and every living participant at that tick (x, y, z NULL when unknown) — the trade-opportunity input",
@@ -82,7 +82,7 @@ var columnNotes = map[string]map[string]string{
 		"kast":   "KAST round component: kill/assist/traded-death/survived",
 	},
 	"kill_tags": {
-		"kind":    "opening|trade|traded|untraded (a = killer, b = victim)",
+		"kind":    "opening|traded|untraded (a = killer, b = victim)",
 		"won_by":  "side that won the kill tag (ct|t)",
 		"a_steam": "SteamID64 of the acting player (killer for all kinds)",
 		"b_steam": "SteamID64 of the counterpart (victim for all kinds)",
@@ -99,7 +99,7 @@ var columnNotes = map[string]map[string]string{
 		"kind": "he|flash|smoke|molotov|incendiary|decoy",
 	},
 	"player_stats": {
-		"trade_kills": "kills answering a teammate death inside the trade window",
+		"trade_kills": "trade kills: a teammate of the victim within the trade opportunity distance killed the killer inside the trade window (cfg.TradeOppDistance, cfg.TradeWindowS; tradeopps.go)",
 	},
 	"metrics": {
 		"origin":     "builtin|user|plugin — the builtin origin ships seeded with the app (exactly one row: match_trade_rate)",
