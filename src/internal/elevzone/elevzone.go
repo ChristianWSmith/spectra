@@ -32,6 +32,7 @@ import (
 	"fmt"
 	"math"
 	"sort"
+	"time"
 
 	"github.com/ChristianWSmith/spectra/internal/source2"
 )
@@ -106,6 +107,14 @@ const (
 // selection among them is model selection by symmetric-difference evaluation,
 // then frozen as the documented default.
 var GapCandidates = []int{18, 54, 65, 72}
+
+// DefaultGap is the FROZEN stage-4 clustering gap (world units): the
+// candidate selected by the symmetric-difference evaluation + Nuke
+// inspection (see the selection note in cmd/cs2find's zones output and the
+// tables in WORKING-DOC). Everything else about the pipeline is fixed by
+// gameplay bounds; this one number was chosen among defensible generic
+// candidates, then documented — never tuned per map.
+var DefaultGap = 65
 
 // Seed is one reachability seed: a spawn anchor or bomb-site center in WORLD
 // coordinates (converted from the pack's radar-fraction markers by the
@@ -212,6 +221,10 @@ type Analysis struct {
 	bvhs      []*source2.BVH
 	hulls     *hullIndex
 	nodeAt    map[nodeKey]int32
+	// Stages (seconds) and Probes (counts) are runtime diagnostics.
+	Stages    map[string]float64
+	Probes    int
+	OccProbes int
 }
 
 type nodeKey struct{ gx, gy int32 }
@@ -223,19 +236,28 @@ type WalkTri struct {
 	Patch int32 `json:"patch"`
 }
 
-// Analyze runs stages 1–3 over the input geometry.
+// Analyze runs stages 1–3 over the input geometry. Stage durations and
+// probe counters land in Stages/Probes (dev-tool diagnostics — never part of
+// any serialized output).
 func Analyze(in Input) (*Analysis, error) {
-	a := &Analysis{Meshes: in.Meshes, hulls: buildHullIndex(in.Hulls)}
+	a := &Analysis{Meshes: in.Meshes, hulls: buildHullIndex(in.Hulls),
+		Stages: map[string]float64{}}
+	t := time.Now()
 	if err := a.buildWalkable(); err != nil {
 		return nil, err
 	}
+	a.Stages["walkable"] = time.Since(t).Seconds()
+	t = time.Now()
 	if err := a.buildOccupancy(); err != nil {
 		return nil, err
 	}
+	a.Stages["occupancy"] = time.Since(t).Seconds()
 	a.buildHullSpaceCheck()
+	t = time.Now()
 	if err := a.reach(in.Seeds); err != nil {
 		return nil, err
 	}
+	a.Stages["reach"] = time.Since(t).Seconds()
 	return a, nil
 }
 

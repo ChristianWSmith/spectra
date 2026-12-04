@@ -212,6 +212,7 @@ func probeBox(x, y, z float64) (mn, mx [3]float64) {
 // mesh triangle or hull (contact excluded — source2 shrinks the probe by
 // boxContactEps before its overlap tests).
 func (a *Analysis) probeHit(x, y, z float64) bool {
+	a.Probes++
 	mn, mx := probeBox(x, y, z)
 	// Meshes, in index order (deterministic reason reporting).
 	for i := range a.bvhs {
@@ -251,12 +252,20 @@ func (a *Analysis) hullHit(mn, mx [3]float64) bool {
 	cx1 := int64(math.Floor(mx[0] / hullCell))
 	cy0 := int64(math.Floor(mn[1] / hullCell))
 	cy1 := int64(math.Floor(mx[1] / hullCell))
-	seen := map[int32]bool{} // a probe spanning several cells must test a hull once
-	var test = func(i int32) bool {
-		if seen[i] {
-			return false
+	// A probe spans at most a few 64u cells; dedupe in a stack buffer
+	// (no per-call allocation — this runs millions of times).
+	var seen [12]int32
+	seenN := 0
+	test := func(i int32) bool {
+		for k := 0; k < seenN; k++ {
+			if seen[k] == i {
+				return false
+			}
 		}
-		seen[i] = true
+		if seenN < len(seen) {
+			seen[seenN] = i
+			seenN++
+		}
 		h := &hx.hulls[i]
 		// AABB reject first (the bucket may over-list on cell bounds).
 		if float64(h.Min[0]) >= mx[0] || float64(h.Max[0]) <= mn[0] ||
@@ -286,6 +295,7 @@ func (a *Analysis) hullHit(mn, mx [3]float64) bool {
 // probeReason is probeHit plus WHY it blocked ("" = clear): which geometry
 // kind first reports the hit — meshes in index order, then hulls.
 func (a *Analysis) probeReason(x, y, z float64) string {
+	a.OccProbes++
 	mn, mx := probeBox(x, y, z)
 	for i := range a.bvhs {
 		b := a.bvhs[i]

@@ -65,16 +65,6 @@ func SymDiff(gen, ref []Rect) SymResult {
 	return res
 }
 
-// area is a plain sum of rectangle areas (overlaps double-count — used only
-// as a degenerate fallback).
-func area(rs []Rect) float64 {
-	var s float64
-	for _, r := range rs {
-		s += r.W * r.H
-	}
-	return s
-}
-
 func sortedKeys(m map[float64]bool) []float64 {
 	out := make([]float64, 0, len(m))
 	for k := range m {

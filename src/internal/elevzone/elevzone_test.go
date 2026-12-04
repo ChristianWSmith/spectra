@@ -1,0 +1,417 @@
+package elevzone
+
+import (
+	"encoding/json"
+	"math"
+	"testing"
+
+	"github.com/ChristianWSmith/spectra/internal/source2"
+)
+
+// --- synthetic fixtures ------------------------------------------------------
+
+// floorQuad returns an up-facing quad (two triangles) spanning XY
+// [0,size]×[0,size] at height z0 — the base walkable surface for fixtures.
+func floorQuad(size, z0 float32) source2.Mesh {
+	v := []source2.Vec3{
+		{0, 0, z0}, {size, 0, z0}, {size, size, z0}, {0, size, z0},
+	}
+	return source2.Mesh{
+		Min: source2.Vec3{0, 0, z0}, Max: source2.Vec3{size, size, z0},
+		Vertices: v,
+		Triangles: []source2.Triangle{
+			{0, 1, 2}, {0, 2, 3}, // CCW seen from above → up-facing
+		},
+	}
+}
+
+// box returns an axis-aligned box's 12 triangles (two meshes of quads is
+// enough for probes: this builds the 6-face soup).
+func boxMesh(x0, y0, z0, x1, y1, z1 float32) source2.Mesh {
+	v := []source2.Vec3{
+		{x0, y0, z0}, {x1, y0, z0}, {x1, y1, z0}, {x0, y1, z0},
+		{x0, y0, z1}, {x1, y0, z1}, {x1, y1, z1}, {x0, y1, z1},
+	}
+	t := []source2.Triangle{
+		// top (up-facing), bottom, four sides
+		{4, 6, 5}, {4, 7, 6},
+		{0, 1, 2}, {0, 2, 3},
+		{0, 4, 5}, {0, 5, 1},
+		{1, 5, 6}, {1, 6, 2},
+		{2, 6, 7}, {2, 7, 3},
+		{3, 7, 4}, {3, 4, 0},
+	}
+	return source2.Mesh{
+		Min: source2.Vec3{x0, y0, z0}, Max: source2.Vec3{x1, y1, z1},
+		Vertices: v, Triangles: t,
+	}
+}
+
+// --- jump envelope ----------------------------------------------------------
+
+// The coupled envelope is the owner-given quarter ellipse through
+// long-jump 250u and crouch-jump 65u: boundary points ON the ellipse pass,
+// any point outside fails, and the coupling must reject (250, 65) — the
+// rectangle corner the independent-maxima rule forbids.
+func TestJumpEnvelopeBoundaryPoints(t *testing.T) {
+	cases := []struct {
+		d, dz float64
+		ok    bool
+	}{
+		{0, 65, true},       // straight crouch jump, max rise
+		{0, 65.0001, false}, // one hair over the rise bound
+		{250, 0, true},      // max-distance flat jump
+		{250.1, 0, false},
+		{180, 45, true},  // just INSIDE: 0.5184 + 0.4793 = 0.9977 ≤ 1
+		{200, 50, false}, // just outside: 0.6400 + 0.5917 = 1.2317 > 1
+		{250, 65, false}, // THE rectangle corner: coupled, must fail
+	}
+	for i, c := range cases {
+		env := jumpEnvValue(c.d, c.dz)
+		if c.ok && env > 1 {
+			t.Errorf("case %d (%.4f, %.4f): env=%.6f want ≤1", i, c.d, c.dz, env)
+		}
+		if !c.ok && env <= 1 {
+			t.Errorf("case %d (%.4f, %.4f): env=%.6f want >1", i, c.d, c.dz, env)
+		}
+	}
+	// Exact boundary: a point exactly ON the ellipse passes (≤ 1).
+	d := 200.0
+	dz := 65 * math.Sqrt(1-(d/JumpDist)*(d/JumpDist))
+	if v := jumpEnvValue(d, dz); math.Abs(v-1) > 1e-9 {
+		t.Errorf("ellipse boundary value = %v, want 1", v)
+	}
+	// The independent rectangle corner the spec forbids: (250, 65) is
+	// outside the ellipse.
+	if jumpEnvValue(JumpDist, JumpRise) <= 1 {
+		t.Error("rectangle corner (250,65) must fail the coupled envelope")
+	}
+}
+
+// --- walk step edge ---------------------------------------------------------
+
+// A walk edge accepts |Δz| ≤ StepHeight and rejects above it; the flood only
+// claims occupied surfaces of 8-neighbours. Constructed on a two-level
+// floor split so the step is exactly at the bound.
+func TestWalkStepEdgeBound(t *testing.T) {
+	// Two surfaces 18 apart at adjacent nodes, both occupied, no blockers →
+	// walkFlood claims the neighbour. A third at +1 must not be claimed.
+	a := &Analysis{
+		Nodes: []node{
+			{gx: 0, gy: 0, x: 8, y: 8, surfStart: 0, surfEnd: 2},
+			{gx: 1, gy: 0, x: 24, y: 8, surfStart: 2, surfEnd: 4},
+			{gx: 2, gy: 0, x: 40, y: 8, surfStart: 4, surfEnd: 5},
+		},
+		Surfaces: []surface{
+			{node: 0, z: 0, occ: true, seed: -1, parent: -1, depth: -1},
+			{node: 0, z: 18, occ: true, seed: -1, parent: -1, depth: -1},
+			{node: 1, z: 18, occ: true, seed: -1, parent: -1, depth: -1}, // Δ18 from node 0
+			{node: 1, z: 19, occ: true, seed: -1, parent: -1, depth: -1}, // Δ19 from node 0's lower
+			{node: 2, z: 37, occ: true, seed: -1, parent: -1, depth: -1}, // Δ19 from node 1's 18
+		},
+		nodeAt: map[nodeKey]int32{{0, 0}: 0, {1, 0}: 1, {2, 0}: 2},
+		Stages: map[string]float64{},
+	}
+	a.Surfaces[0].reach = true
+	a.Surfaces[0].depth = 0
+	a.Surfaces[0].parent = -1
+	var offsets [][2]int32
+	for dx := int32(-1); dx <= 1; dx++ {
+		for dy := int32(-1); dy <= 1; dy++ {
+			if dx != 0 || dy != 0 {
+				offsets = append(offsets, [2]int32{dx, dy})
+			}
+		}
+	}
+	claimed := a.walkFlood(0, offsets)
+	got := map[int32]bool{}
+	for _, c := range claimed {
+		got[c] = true
+	}
+	if !got[2] {
+		t.Error("Δz=18 neighbour must be claimed (walk step bound is inclusive)")
+	}
+	if got[3] {
+		t.Error("Δz=19 from the standing surface must not be claimed")
+	}
+	if got[4] {
+		t.Error("Δz=19 chain via unclaimed surface must not be claimed")
+	}
+}
+
+// --- clearance: box vs triangle / box vs hull -------------------------------
+
+// source2.BVH.BoxHits: a triangle inside the probe blocks; a floor touching
+// only the bottom face (contact) does not; a wall flush with a side does not.
+func TestProbeBoxVsTriangleClearance(t *testing.T) {
+	// Wall: vertical quad above the floor, x = 40 plane, inside the probe.
+	wall := source2.Mesh{
+		Min: source2.Vec3{40, -10, 0}, Max: source2.Vec3{40, 10, 100},
+		Vertices: []source2.Vec3{
+			{40, -10, 0}, {40, 10, 0}, {40, 10, 100}, {40, -10, 100},
+		},
+		Triangles: []source2.Triangle{{0, 1, 2}, {0, 2, 3}},
+	}
+	bvh := source2.BuildBVH(&wall)
+	// Probe centred at origin: x ∈ [−16, 16]. The wall at x=40 is clear.
+	if bvh.BoxHits(source2.Vec3{-16, -16, 18}, source2.Vec3{16, 16, 54}) {
+		t.Error("wall outside the probe must not block")
+	}
+	// Move the wall into the probe (x = 0 plane cuts through): blocks.
+	wall.Vertices = []source2.Vec3{
+		{0, -10, 0}, {0, 10, 0}, {0, 10, 100}, {0, -10, 100},
+	}
+	bvh = source2.BuildBVH(&wall)
+	if !bvh.BoxHits(source2.Vec3{-16, -16, 18}, source2.Vec3{16, 16, 54}) {
+		t.Error("wall cutting the probe must block")
+	}
+	// Contact: a plane exactly on the probe's bottom face (the floor the
+	// player stands on, z = 0 vs probe bottom 0) must NOT read as a hit.
+	ground := floorQuad(200, 0)
+	bvh = source2.BuildBVH(&ground)
+	if bvh.BoxHits(source2.Vec3{-16, -16, 0}, source2.Vec3{16, 16, 54}) {
+		t.Error("floor touching the probe's bottom face is contact, not obstruction")
+	}
+	// Flush side contact: wall exactly on x = +16 side face.
+	wall.Vertices = []source2.Vec3{
+		{16, -10, 0}, {16, 10, 0}, {16, 10, 100}, {16, -10, 100},
+	}
+	bvh = source2.BuildBVH(&wall)
+	if bvh.BoxHits(source2.Vec3{-16, -16, 18}, source2.Vec3{16, 16, 54}) {
+		t.Error("wall flush with the probe's side is contact, not obstruction")
+	}
+}
+
+// boxHitsHull: a convex brush box overlapping the probe blocks; one beside
+// it does not; the hull-planes + edge-axes SAT must catch a rotated hull
+// whose corners all sit outside the probe... (kept to the two exact cases
+// the SAT contract states).
+func TestProbeBoxVsConvexHullClearance(t *testing.T) {
+	// Axis-aligned hull: x ∈ [−8, 8] ∩ probe x ∈ [−16,16], z over probe band.
+	h := source2.Hull{
+		Planes: [][4]float32{
+			{1, 0, 0, 8}, {-1, 0, 0, 8}, {0, 1, 0, 8}, {0, -1, 0, 8}, {0, 0, 1, 40}, {0, 0, -1, 40},
+		},
+		Vertices: []source2.Vec3{
+			{-8, -8, -40}, {8, -8, -40}, {8, 8, -40}, {-8, 8, -40},
+			{-8, -8, 40}, {8, -8, 40}, {8, 8, 40}, {-8, 8, 40},
+		},
+		Centroid: source2.Vec3{0, 0, 0},
+		Min:      source2.Vec3{-8, -8, -40}, Max: source2.Vec3{8, 8, 40},
+	}
+	edges := deriveEdges(h)
+	if len(edges) == 0 {
+		t.Fatal("deriveEdges found no edges on a box hull")
+	}
+	mn := [3]float64{-16, -16, 18}
+	mx := [3]float64{16, 16, 54}
+	if !boxHitsHull(mn, mx, &h, edges) {
+		t.Error("hull intersecting the probe must block")
+	}
+	// Translate the hull clear of the probe (x from 30..46).
+	for i := range h.Planes {
+		if h.Planes[i][0] != 0 {
+			// plane n·p ≤ d with n=±x shifted by 30: d becomes 46 / 38
+			if h.Planes[i][0] == 1 {
+				h.Planes[i][3] = 46
+			} else {
+				h.Planes[i][3] = 38
+			}
+		}
+	}
+	for i := range h.Vertices {
+		h.Vertices[i][0] += 30
+	}
+	h.Min[0] += 30
+	h.Max[0] += 30
+	edges = deriveEdges(h)
+	if boxHitsHull(mn, mx, &h, edges) {
+		t.Error("hull beside the probe must not block")
+	}
+}
+
+// --- clustering / gap split -------------------------------------------------
+
+// Cluster splitting is single-linkage on the gap: surfaces further apart
+// than the gap split, a chain of steps ≤ gap stays one cluster.
+func TestClusteringGapSplit(t *testing.T) {
+	// Built through Ambiguity on a two-node lattice: floors −768 and −416
+	// (catwalk-over-floor separation, splits at every candidate gap) vs a
+	// staircase chain 0,18,36,54 (one cluster at gap 18, splits at 54).
+	mk := func(zs ...float64) []surface {
+		out := make([]surface, len(zs))
+		for i, z := range zs {
+			out[i] = surface{z: z, occ: true, reach: true, seed: -1, parent: -1, depth: 0}
+		}
+		return out
+	}
+	stairs := mk(0, 18, 36, 54)
+	catwalk := mk(-416, -768)
+	all := append(append([]surface{}, stairs...), catwalk...)
+	n0 := node{gx: 0, gy: 0, x: 8, y: 8, surfStart: 0, surfEnd: int32(len(stairs))}
+	n1 := node{gx: 1, gy: 0, x: 24, y: 8, surfStart: int32(len(stairs)), surfEnd: int32(len(all))}
+	for i := range all {
+		if i < len(stairs) {
+			all[i].node = 0
+		} else {
+			all[i].node = 1
+		}
+	}
+	a := &Analysis{Nodes: []node{n0, n1}, Surfaces: all,
+		nodeAt: map[nodeKey]int32{{0, 0}: 0, {1, 0}: 1}, Stages: map[string]float64{}}
+	_, boxes := a.Ambiguity(18)
+	// Only node 1 (catwalk pair) is ambiguous at gap 18 — the stair chain
+	// (max step 18, not > 18) is one cluster.
+	if len(boxes) != 1 {
+		t.Fatalf("gap 18: want 1 box (catwalk pair only), got %d", len(boxes))
+	}
+	if boxes[0].ReferenceZ != (-416-768)/2 {
+		t.Errorf("box reference_z = %v, want %v", boxes[0].ReferenceZ, (-416.0-768)/2)
+	}
+	// gap 54: the stair chain (54−0 not > 54? chain steps are 18 each —
+	// still one cluster); force a real split by a wider gap test:
+	_, boxes54 := a.Ambiguity(54)
+	if len(boxes54) != 1 {
+		t.Fatalf("gap 54: stair chain still one cluster, want 1 box, got %d", len(boxes54))
+	}
+}
+
+// --- box merge: uniformity + pairwise sub-boxes -----------------------------
+
+// Cells of one signature merge into maximal rectangles whose thresholds are
+// uniform by construction; a ≥3-cluster cell contributes one box per pair.
+func TestMergeCellsUniformAndPairwise(t *testing.T) {
+	// L-shape of one signature: (0,0) (1,0) (2,0) (0,1) → greedy merge gives
+	// a 3-wide row + a 1-cell tail under (0,1) — both uniform (same signature).
+	keys := []nodeKey{{0, 0}, {1, 0}, {2, 0}, {0, 1}}
+	boxes := mergeCells(keys, -768, -416)
+	if len(boxes) != 2 {
+		t.Fatalf("want 2 boxes for an L, got %d", len(boxes))
+	}
+	for _, b := range boxes {
+		wantRef := float64(-768-416) / 2
+		if b.ReferenceZ != wantRef {
+			t.Errorf("box ref %v != %v (uniformity)", b.ReferenceZ, wantRef)
+		}
+		wantAbove := float64(-416-(-768))/2 - Headroom
+		if b.Above != wantAbove || b.Below != wantAbove {
+			t.Errorf("box above/below %v/%v != %v", b.Above, b.Below, wantAbove)
+		}
+		if b.ZMin == nil || b.ZMax == nil || *b.ZMin != -768-Headroom || *b.ZMax != -416+Headroom {
+			t.Errorf("box scope [%v,%v) want [−776,−408)", deref(b.ZMin), deref(b.ZMax))
+		}
+	}
+	// Coverage: every input cell exactly covered once.
+	area := 0.0
+	for _, b := range boxes {
+		area += b.W * b.H
+	}
+	if area != 4*CellSize*CellSize {
+		t.Errorf("covered area %v, want %v", area, 4*CellSize*CellSize)
+	}
+	// Pairwise: a 3-cluster cell yields one box per pair, all same XY.
+	cells, pboxes := triCellAmbiguity()
+	if len(cells) != 1 || len(cells[0].Pairs) != 3 {
+		t.Fatalf("want 1 cell with 3 pairs, got %d cells", len(cells))
+	}
+	if len(pboxes) != 3 {
+		t.Fatalf("want 3 pairwise boxes, got %d", len(pboxes))
+	}
+	for _, b := range pboxes {
+		if b.X != pboxes[0].X || b.Y != pboxes[0].Y || b.W != pboxes[0].W || b.H != pboxes[0].H {
+			t.Error("pairwise boxes share the same cell footprint")
+		}
+	}
+}
+
+func deref(p *float64) float64 {
+	if p == nil {
+		return math.NaN()
+	}
+	return *p
+}
+
+func triCellAmbiguity() ([]AmbCell, []Region) {
+	all := []surface{
+		{node: 0, z: -768, occ: true, reach: true, seed: -1, parent: -1},
+		{node: 0, z: -640, occ: true, reach: true, seed: -1, parent: -1},
+		{node: 0, z: -416, occ: true, reach: true, seed: -1, parent: -1},
+	}
+	a := &Analysis{
+		Nodes:    []node{{gx: 3, gy: 4, x: 56, y: 72, surfStart: 0, surfEnd: 3}},
+		Surfaces: all,
+		nodeAt:   map[nodeKey]int32{{3, 4}: 0},
+		Stages:   map[string]float64{},
+	}
+	return a.Ambiguity(65)
+}
+
+// --- exact symmetric difference --------------------------------------------
+
+// Hand-computed small cases: two partially-overlapping 10×10 squares, an
+// L ∩ rectangle, containment, and disjoint sets.
+func TestSymDiffExactAreas(t *testing.T) {
+	a := []Rect{{0, 0, 10, 10}}
+	b := []Rect{{5, 0, 10, 10}} // overlap [5,10)×[0,10) = 50
+	r := SymDiff(a, b)
+	if r.GenArea != 100 || r.RefArea != 100 {
+		t.Errorf("areas gen=%v ref=%v, want 100/100", r.GenArea, r.RefArea)
+	}
+	if r.FP != 50 || r.FN != 50 || r.SymDiff != 100 || r.Ratio != 1 {
+		t.Errorf("fp=%v fn=%v sym=%v ratio=%v, want 50/50/100/1", r.FP, r.FN, r.SymDiff, r.Ratio)
+	}
+	// Containment: gen inside ref.
+	g := []Rect{{2, 2, 4, 4}}
+	r = SymDiff(g, a)
+	if r.FP != 0 || r.FN != 84 || r.SymDiff != 84 {
+		t.Errorf("containment: fp=%v fn=%v, want 0/84", r.FP, r.FN)
+	}
+	// Union of two ref rects vs one gen rect covering both plus a gap:
+	// exact through grid lines (rasterization would miscount).
+	g2 := []Rect{{0, 0, 20, 10}}
+	r2 := []Rect{{0, 0, 8, 10}, {12, 0, 8, 10}} // ref area 160, gap 4×10=40
+	r = SymDiff(g2, r2)
+	if r.GenArea != 200 || r.RefArea != 160 || r.FP != 40 || r.FN != 0 {
+		t.Errorf("grid case: gen=%v ref=%v fp=%v fn=%v, want 200/160/40/0",
+			r.GenArea, r.RefArea, r.FP, r.FN)
+	}
+	// Disjoint.
+	r = SymDiff([]Rect{{0, 0, 1, 1}}, []Rect{{5, 5, 1, 1}})
+	if r.SymDiff != 2 || r.Ratio != 2 {
+		t.Errorf("disjoint: sym=%v ratio=%v, want 2/2", r.SymDiff, r.Ratio)
+	}
+}
+
+// --- determinism ------------------------------------------------------------
+
+// The same input run twice must produce byte-identical stage-4 output and
+// layer reports (fixed lattices, sorted iteration, stable sorts).
+func TestDeterministicOutput(t *testing.T) {
+	run := func() []byte {
+		meshes := []source2.Mesh{
+			floorQuad(64, 0),
+			boxMesh(0, 0, 30, 64, 64, 90), // a block above part of the floor
+		}
+		// Two-level reach: seeds snap to the floor; block top is a second
+		// walkable surface where the box's top face sits.
+		a, err := Analyze(Input{
+			Meshes: meshes,
+			Seeds:  []Seed{{Label: "a", X: 8, Y: 8}},
+		})
+		if err != nil {
+			t.Fatalf("Analyze: %v", err)
+		}
+		cells, boxes := a.Ambiguity(65)
+		out := a.Layers("synthetic", 65, cells, boxes)
+		b, err := json.Marshal(out)
+		if err != nil {
+			t.Fatalf("marshal: %v", err)
+		}
+		return b
+	}
+	first := run()
+	second := run()
+	if string(first) != string(second) {
+		t.Error("two runs of the same input differ — output is not deterministic")
+	}
+}

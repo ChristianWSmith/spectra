@@ -78,7 +78,7 @@ func maxState(a, b nodeState) nodeState {
 }
 
 // SVG renders the overlay.
-func (a *Analysis) SVG(in SVGInput, cells []AmbCell, boxes, ref []Region, gap int) []byte {
+func (a *Analysis) SVG(in SVGInput, cells []AmbCell, boxes []Region, ref []Rect, gap int) []byte {
 	px := func(wx, wy float64) (float64, float64) {
 		return (wx - in.PosX) / in.Scale, (in.PosY - wy) / in.Scale
 	}
