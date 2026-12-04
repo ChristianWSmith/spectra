@@ -71,7 +71,11 @@ func ExtractRenderGeometry(cs2Dir, mapName, outDir string) (string, int, error) 
 	}
 	all = append(all, pm...)
 	allMats = append(allMats, pmats...)
-	all, allMats = dropSkipMaterials(all, allMats, rm.table)
+	// The .render.mats sidecar below records rm.table in full: the material
+	// table is complete at this point (every draw call registered its name
+	// while the meshes were built), and only the triangle lists shrink in
+	// the drop.
+	all, allMats = dropSkippedMaterials(all, allMats, occlusionSkips(rm.table, v))
 	if len(all) == 0 {
 		return "", 0, fmt.Errorf("render: %s has no render meshes", mapName)
 	}
@@ -531,13 +535,30 @@ func worldNodePaths(mv *vpk, mapName string) ([]string, error) {
 	return out, nil
 }
 
-// dropSkipMaterials removes the triangles whose material is left out of the
-// render geometry, and their material ids with them.
-func dropSkipMaterials(ms []source2.Mesh, mats [][]uint16, table []string) ([]source2.Mesh, [][]uint16) {
+// occlusionSkips decides, once per distinct material in the table, whether
+// its triangles leave the render geometry (skipByDecl, FINDINGS.md §5). Each
+// distinct material is decoded at most once per map extraction — the result
+// is cached in-run, keyed by name — and an undecodable material (nil decl)
+// falls back to the name list. The full probe over a map's materials costs
+// under 0.5 s over cached VPK indexes (FINDINGS.md §5, "Cost").
+func occlusionSkips(table []string, v resourceReader) []bool {
+	decls := make(map[string]*materialDecl, len(table))
 	skip := make([]bool, len(table))
-	for i, n := range table {
-		skip[i] = skipMaterial(n)
+	for i, name := range table {
+		decl, ok := decls[name]
+		if !ok {
+			decl = readMaterialDecl(v, name)
+			decls[name] = decl
+		}
+		skip[i] = skipByDecl(decl, name)
 	}
+	return skip
+}
+
+// dropSkippedMaterials removes the triangles whose material is left out of
+// the render geometry (skip, indexed by material id), and their material ids
+// with them.
+func dropSkippedMaterials(ms []source2.Mesh, mats [][]uint16, skip []bool) ([]source2.Mesh, [][]uint16) {
 	for i := range ms {
 		var keep []source2.Triangle
 		var keepMats []uint16
