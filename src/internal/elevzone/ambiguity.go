@@ -1,0 +1,189 @@
+package elevzone
+
+import (
+	"math"
+	"sort"
+)
+
+// Stage 4 — ambiguity → elevation_regions boxes.
+//
+// Per lattice cell, the REACHABLE standing z's are clustered by the gap
+// parameter (single-linkage: a new cluster starts when consecutive z's are
+// more than gap apart — a staircase chains into one cluster, a catwalk over
+// a floor splits in two). A cell with ≥2 clusters is ambiguous; its cluster
+// means are quantized to ZQuantum so thresholds are uniform, and cells are
+// merged greedily into axis-aligned boxes per (pair) signature:
+//
+//   - reference_z = midpoint of the box's two cluster z's;
+//   - above = below = half the gap MINUS Headroom — the hand convention
+//     (README.md: "their midpoint", "half the gap minus headroom"; the
+//     value 8 is reverse-engineered from all three hand Nuke boxes);
+//   - z_min/z_max = the span of the box's OWN clusters ± Headroom, so both
+//     standing surfaces are always admitted while unrelated floors at the
+//     same XY are not (no floor-wide marking).
+//
+// A cell with ≥3 clusters contributes one box per cluster PAIR; the
+// contract's first-match ordering (smaller area first, then a total
+// coordinate order) resolves the overlap.
+
+// AmbCell is one ambiguous cell in the layer report: its cluster z's
+// (quantized, ascending) with member counts, and the pair signatures the
+// cell contributes boxes for.
+type AmbCell struct {
+	GX     int      `json:"gx"`
+	GY     int      `json:"gy"`
+	Z      []int    `json:"z"`
+	Counts []int    `json:"counts"`
+	Pairs  [][2]int `json:"pairs"`
+}
+
+// Ambiguity runs stage 4 at one gap candidate: the ambiguous cells and the
+// merged, threshold-uniform boxes built from them.
+func (a *Analysis) Ambiguity(gap int) (cells []AmbCell, boxes []Region) {
+	type sig struct{ lo, hi int64 } // quantized cluster pair, ZQuantum units
+	cellsOf := make(map[sig][]nodeKey)
+
+	for ni := range a.Nodes {
+		nd := &a.Nodes[ni]
+		var zs []float64
+		for j := nd.surfStart; j < nd.surfEnd; j++ {
+			if a.Surfaces[j].reach {
+				zs = append(zs, a.Surfaces[j].z)
+			}
+		}
+		if len(zs) < 2 {
+			continue
+		}
+		sort.Float64s(zs)
+		// Single-linkage split: new cluster when the step exceeds the gap.
+		var clusters [][]float64
+		cur := []float64{zs[0]}
+		for _, z := range zs[1:] {
+			if z-cur[len(cur)-1] > float64(gap) {
+				clusters = append(clusters, cur)
+				cur = []float64{z}
+			} else {
+				cur = append(cur, z)
+			}
+		}
+		clusters = append(clusters, cur)
+		if len(clusters) < 2 {
+			continue
+		}
+		qz := make([]int64, len(clusters))
+		counts := make([]int, len(clusters))
+		collapsed := false
+		for i, cl := range clusters {
+			sum := 0.0
+			for _, z := range cl {
+				sum += z
+			}
+			qz[i] = int64(math.Round(quantizeZ(sum / float64(len(cl)))))
+			counts[i] = len(cl)
+			if i > 0 && qz[i] == qz[i-1] {
+				collapsed = true
+			}
+		}
+		if collapsed {
+			continue // quantization collapsed the split — not ambiguous
+		}
+		// One signature per unordered cluster pair (≥3 clusters → pairwise).
+		n := len(qz)
+		pairs := make([][2]int, 0, n*(n-1)/2)
+		zsOut := make([]int, n)
+		for i := 0; i < n; i++ {
+			zsOut[i] = int(qz[i])
+			for j := i + 1; j < n; j++ {
+				lo, hi := qz[i], qz[j]
+				if lo > hi {
+					lo, hi = hi, lo
+				}
+				cellsOf[sig{lo, hi}] = append(cellsOf[sig{lo, hi}], nodeKey{nd.gx, nd.gy})
+				pairs = append(pairs, [2]int{int(lo), int(hi)})
+			}
+		}
+		cells = append(cells, AmbCell{
+			GX: int(nd.gx), GY: int(nd.gy), Z: zsOut, Counts: counts, Pairs: pairs,
+		})
+	}
+	// Deterministic cell report order.
+	sort.Slice(cells, func(i, j int) bool {
+		if cells[i].GY != cells[j].GY {
+			return cells[i].GY < cells[j].GY
+		}
+		return cells[i].GX < cells[j].GX
+	})
+	// Merge per signature (signature order: lo, then hi — deterministic).
+	sigs := make([]sig, 0, len(cellsOf))
+	for s := range cellsOf {
+		sigs = append(sigs, s)
+	}
+	sort.Slice(sigs, func(i, j int) bool {
+		if sigs[i].lo != sigs[j].lo {
+			return sigs[i].lo < sigs[j].lo
+		}
+		return sigs[i].hi < sigs[j].hi
+	})
+	for _, s := range sigs {
+		boxes = append(boxes, mergeCells(cellsOf[s], s.lo, s.hi)...)
+	}
+	sortRegions(boxes)
+	return cells, boxes
+}
+
+// mergeCells greedily merges one signature's cells into maximal
+// axis-aligned rectangles: scan cells in (gy, gx) order, grow right while
+// the whole run belongs to the signature and is unclaimed, then grow down
+// while every cell of each candidate row still is — deterministic, uniform
+// by construction (one signature per box).
+func mergeCells(keys []nodeKey, lo, hi int64) []Region {
+	in := make(map[nodeKey]bool, len(keys))
+	for _, k := range keys {
+		in[k] = true
+	}
+	owned := make(map[nodeKey]bool, len(keys))
+	var out []Region
+	for _, k := range keys { // keys arrive sorted (gy, gx) from Ambiguity
+		if owned[k] {
+			continue
+		}
+		maxX := k.gx
+		for in[nodeKey{maxX + 1, k.gy}] && !owned[nodeKey{maxX + 1, k.gy}] {
+			maxX++
+		}
+		maxY := k.gy
+		grow := true
+		for grow {
+			for gx := k.gx; gx <= maxX; gx++ {
+				nk := nodeKey{gx, maxY + 1}
+				if !in[nk] || owned[nk] {
+					grow = false
+					break
+				}
+			}
+			if grow {
+				maxY++
+			}
+		}
+		for gy := k.gy; gy <= maxY; gy++ {
+			for gx := k.gx; gx <= maxX; gx++ {
+				owned[nodeKey{gx, gy}] = true
+			}
+		}
+		zLo, zHi := float64(lo), float64(hi)
+		zMin := zLo - Headroom
+		zMax := zHi + Headroom
+		out = append(out, Region{
+			X:          float64(k.gx) * CellSize,
+			Y:          float64(k.gy) * CellSize,
+			W:          float64(maxX-k.gx+1) * CellSize,
+			H:          float64(maxY-k.gy+1) * CellSize,
+			ReferenceZ: (zLo + zHi) / 2,
+			Above:      (zHi-zLo)/2 - Headroom,
+			Below:      (zHi-zLo)/2 - Headroom,
+			ZMin:       &zMin,
+			ZMax:       &zMax,
+		})
+	}
+	return out
+}
