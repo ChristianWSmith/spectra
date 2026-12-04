@@ -50,6 +50,11 @@ make cs2find ARGS='find --prefix sounds/weapons/c4/'  # in-repo dev tool (read-o
 make deep-clean CONFIRM=1   # DESTRUCTIVE: wipes the XDG-selected instance's data+config dirs (library DB included); prints a dry-run listing and refuses without CONFIRM=1 or while spectra runs
 ```
 
+On Windows the same targets run from PowerShell or cmd: the Makefiles locate
+a POSIX shell for the recipes themselves (Git for Windows' bundled sh.exe and
+its coreutils, or any sh.exe already on PATH — `scripts/make/shell.mk`), and
+`make run` starts `bin/spectra.exe`.
+
 ### The canonical full suite
 
 `make test-full` is the one full suite (run it before a commit that touches Go

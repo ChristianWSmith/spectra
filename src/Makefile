@@ -1,3 +1,9 @@
+# Windows: give the recipes a POSIX shell to run under — scripts/make/shell.mk
+# finds Git for Windows' sh.exe (plus the coreutils the recipes call) or an
+# sh.exe already on PATH, and defines PATH_SEP for the PATH line below. On
+# Linux it only defines PATH_SEP (":") — no behaviour changes there.
+include ../scripts/make/shell.mk
+
 APP := spectra
 GOPATH_BIN := $(shell go env GOPATH)/bin
 # Pin the CLI to the same version the app imports: go.mod is the single
@@ -5,7 +11,9 @@ GOPATH_BIN := $(shell go env GOPATH)/bin
 WAILS_VERSION := $(shell go list -m -f '{{.Version}}' github.com/wailsapp/wails/v3)
 
 # The stock Taskfiles shell out to `wails3`, so the CLI must be on PATH.
-export PATH := $(GOPATH_BIN):$(PATH)
+# PATH_SEP is ':' on Linux and ';' on Windows (shell.mk) — a ':' would turn
+# the Windows PATH into one invalid entry.
+export PATH := $(GOPATH_BIN)$(PATH_SEP)$(PATH)
 
 .PHONY: build run dev build-assets test lint fmt vet deadscan linux-deps deps package artifact artifact-name cs2find clean deep-clean
 
@@ -16,7 +24,7 @@ export PATH := $(GOPATH_BIN):$(PATH)
 # `make linux-deps` (or build with `-tags gtk3` on older distros).
 deps:
 	@command -v wails3 >/dev/null 2>&1 && \
-	  [ "$$(wails3 version 2>/dev/null | head -1 | tr -d 'v' | grep -oE '^[0-9]+\.[0-9]+\.[0-9]+')" = "$(WAILS_VERSION:v%=%)" ] || \
+	  [ "$$(wails3 version 2>&1 | head -1 | tr -d 'v' | grep -oE '^[0-9]+\.[0-9]+\.[0-9]+')" = "$(WAILS_VERSION:v%=%)" ] || \
 	  go install github.com/wailsapp/wails/v3/cmd/wails3@$(WAILS_VERSION)
 	@major=$$(node -p 'process.versions.node.split(".")[0]' 2>/dev/null || echo 0); \
 	if [ "$$major" -lt 22 ]; then \
@@ -32,8 +40,13 @@ deps:
 build: deps
 	wails3 build
 
+# The built binary's name: bin/spectra on Linux, bin/spectra.exe on Windows.
+ifeq ($(OS),Windows_NT)
+EXE_EXT := .exe
+endif
+
 run: build
-	./bin/$(APP)
+	./bin/$(APP)$(EXE_EXT)
 
 dev: deps
 	wails3 dev
