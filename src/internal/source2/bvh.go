@@ -132,3 +132,144 @@ func (b *BVH) BlockedBy(seg Segment) (int, bool) {
 	}
 	return -1, false
 }
+
+// boxContactEps shrinks a probe box before a triangle/hull overlap test, in
+// world units. It exists so that RESTING CONTACT does not read as a hit: a
+// floor plane touching a probe's bottom face, or a wall flush with a probe's
+// side, is geometric contact, not obstruction. Source coordinates are float32
+// (~1e-3 ulp at ±10000), so 0.01 sits well above representation noise while
+// staying far below any gameplay-relevant thickness (1 unit = 1/16 grid).
+const boxContactEps = 0.01
+
+// BoxHits reports whether any triangle of the mesh overlaps the INTERIOR of
+// the given box: a positive-volume intersection. Contact (a triangle lying on
+// a box face, or flush against it) is not a hit — the box is shrunk by
+// boxContactEps on every side first, which is what makes "stand on the floor"
+// and "stand flush against a wall" clearance tests possible.
+func (b *BVH) BoxHits(mn, mx Vec3) bool {
+	if len(b.nodes) == 0 {
+		return false
+	}
+	smn := Vec3{mn[0] + boxContactEps, mn[1] + boxContactEps, mn[2] + boxContactEps}
+	smx := Vec3{mx[0] - boxContactEps, mx[1] - boxContactEps, mx[2] - boxContactEps}
+	if smn[0] >= smx[0] || smn[1] >= smx[1] || smn[2] >= smx[2] {
+		return false
+	}
+	var stack [128]int32
+	sp := 0
+	stack[sp] = 0
+	sp++
+	for sp > 0 {
+		sp--
+		i := stack[sp]
+		n := &b.nodes[i]
+		if n.lo[0] >= smx[0] || n.hi[0] <= smn[0] ||
+			n.lo[1] >= smx[1] || n.hi[1] <= smn[1] ||
+			n.lo[2] >= smx[2] || n.hi[2] <= smn[2] {
+			continue
+		}
+		if n.count > 0 {
+			for _, ti := range b.order[n.first : n.first+n.count] {
+				t := b.mesh.Triangles[ti]
+				if triBoxOverlap(b.mesh.Vertices[t[0]], b.mesh.Vertices[t[1]], b.mesh.Vertices[t[2]], smn, smx) {
+					return true
+				}
+			}
+			continue
+		}
+		stack[sp] = n.right
+		sp++
+		stack[sp] = i + 1
+		sp++
+	}
+	return false
+}
+
+// triBoxOverlap is the triangle/AABB separating-axis test: disjoint iff the
+// triangle and box are separated on the box's 3 face normals, the triangle
+// normal, or any of the 9 edge×axis cross products. Coordinates are the
+// already-shrunk probe box (contact tolerance handled by the caller).
+func triBoxOverlap(v0, v1, v2, mn, mx Vec3) bool {
+	cx := (mn[0] + mx[0]) / 2
+	cy := (mn[1] + mx[1]) / 2
+	cz := (mn[2] + mx[2]) / 2
+	hx := (mx[0] - mn[0]) / 2
+	hy := (mx[1] - mn[1]) / 2
+	hz := (mx[2] - mn[2]) / 2
+	var p [3][3]float32
+	for i, v := range [3]Vec3{v0, v1, v2} {
+		p[i] = [3]float32{v[0] - cx, v[1] - cy, v[2] - cz}
+	}
+	// Box face axes: the triangle's AABB must overlap the box's.
+	var triMin, triMax [3]float32
+	for i := 0; i < 3; i++ {
+		triMin[i] = p[0][i]
+		triMax[i] = p[0][i]
+		for k := 1; k < 3; k++ {
+			if p[k][i] < triMin[i] {
+				triMin[i] = p[k][i]
+			}
+			if p[k][i] > triMax[i] {
+				triMax[i] = p[k][i]
+			}
+		}
+	}
+	half := [3]float32{hx, hy, hz}
+	for i := 0; i < 3; i++ {
+		if triMin[i] > half[i] || triMax[i] < -half[i] {
+			return false
+		}
+	}
+	// Triangle normal (plane) axis.
+	e1 := [3]float32{p[1][0] - p[0][0], p[1][1] - p[0][1], p[1][2] - p[0][2]}
+	e2 := [3]float32{p[2][0] - p[0][0], p[2][1] - p[0][1], p[2][2] - p[0][2]}
+	n := [3]float32{
+		e1[1]*e2[2] - e1[2]*e2[1],
+		e1[2]*e2[0] - e1[0]*e2[2],
+		e1[0]*e2[1] - e1[1]*e2[0],
+	}
+	d := n[0]*p[0][0] + n[1]*p[0][1] + n[2]*p[0][2]
+	r := hx*abs32(n[0]) + hy*abs32(n[1]) + hz*abs32(n[2])
+	if d > r || d < -r {
+		return false
+	}
+	// The 9 edge × box-axis cross-product axes.
+	edges := [2][3]float32{e1, e2}
+	for _, e := range edges {
+		for axis := 0; axis < 3; axis++ {
+			var a [3]float32
+			// a = e × unit(axis)
+			switch axis {
+			case 0:
+				a = [3]float32{0, -e[2], e[1]}
+			case 1:
+				a = [3]float32{e[2], 0, -e[0]}
+			case 2:
+				a = [3]float32{-e[1], e[0], 0}
+			}
+			proj := p[0][0]*a[0] + p[0][1]*a[1] + p[0][2]*a[2]
+			minp, maxp := proj, proj
+			for k := 1; k < 3; k++ {
+				proj = p[k][0]*a[0] + p[k][1]*a[1] + p[k][2]*a[2]
+				if proj < minp {
+					minp = proj
+				}
+				if proj > maxp {
+					maxp = proj
+				}
+			}
+			rr := hx*abs32(a[0]) + hy*abs32(a[1]) + hz*abs32(a[2])
+			if minp > rr || maxp < -rr {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+func abs32(v float32) float32 {
+	if v < 0 {
+		return -v
+	}
+	return v
+}

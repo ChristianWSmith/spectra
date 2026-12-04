@@ -23,8 +23,9 @@ type worldcolStats struct {
 	Hulls     int
 }
 
-// ExtractWorldCollision reads a map's world collision meshes from the local
-// CS2 install and writes them to outDir/<map>.worldcol (atomic write). cs2Dir
+// ExtractWorldCollision reads a map's world collision geometry (physics
+// triangle meshes AND convex hulls) from the local CS2 install and writes it
+// to outDir/<map>.worldcol (atomic write). cs2Dir
 // is the folder holding pak01_dir.vpk (see FindCS2); the map VPK is
 // <cs2Dir>/maps/<map>.vpk. The world model is found through the map's
 // manifest (the RED2 block of maps/<map>.vmap_c), not a hard-coded name.
@@ -108,10 +109,11 @@ func extractWorldCollision(cs2Dir, mapName, outDir string) (string, worldcolStat
 	if err != nil {
 		return "", zero, fmt.Errorf("worldcol: %w", err)
 	}
-	// The hulls ride along for the summary (the convex pieces of the same
-	// rnShape; empty for a pure world mesh). Their parse walks the same
-	// m_meshes, so the mesh decode above is what gets written — never this
-	// second pass's copy.
+	// The hulls are the convex pieces of the same rnShape (brush clip
+	// geometry — both hulls and meshes block player space in the elevation
+	// pipeline), written after the mesh section by WriteShapes. Their parse
+	// walks the same m_meshes, so the mesh decode above is what gets written
+	// for meshes — never this second pass's copy.
 	hulls, _, err := source2.PhysicsShapes(kv)
 	if err != nil {
 		return "", zero, fmt.Errorf("worldcol: hulls: %w", err)
@@ -136,7 +138,7 @@ func extractWorldCollision(cs2Dir, mapName, outDir string) (string, worldcolStat
 		return "", zero, err
 	}
 	defer func() { _ = os.Remove(tmp.Name()) }()
-	if err := source2.WriteMeshes(tmp, meshes); err != nil {
+	if err := source2.WriteShapes(tmp, meshes, hulls); err != nil {
 		_ = tmp.Close()
 		return "", zero, err
 	}
