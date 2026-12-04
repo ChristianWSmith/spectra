@@ -226,7 +226,7 @@ func (dt *devTool) runZonesMap(name, metaDir, dir, wcDir string, writeGap int) (
 	// it) takes its transform + spawn/site fractions from the install's own
 	// resource/overviews/<map>.txt — the same source the extractor reads.
 	// Reference regions exist only for the six bundled maps.
-	if meta == nil || len(seeds) == 0 {
+	if meta == nil || len(seeds) < 4 {
 		if ov, err := dt.overviewFallback(name); err != nil {
 			dt.errorf("zones: %s: overview fallback: %v\n", name, err)
 			if meta == nil {
@@ -236,8 +236,17 @@ func (dt *devTool) runZonesMap(name, metaDir, dir, wcDir string, writeGap int) (
 			if meta == nil {
 				xf = packXform{PosX: ov.PosX, PosY: ov.PosY, Scale: ov.Scale}
 			}
-			if len(seeds) == 0 {
-				seeds = overviewSeedWorldPoints(ov)
+			// Merge: the overview carries every anchor the map ships; a
+			// label already present in the meta keeps the meta's value.
+			have := make(map[string]bool, len(seeds))
+			for _, s := range seeds {
+				have[s.Label] = true
+			}
+			for _, s := range overviewSeedWorldPoints(ov) {
+				if !have[s.Label] {
+					seeds = append(seeds, s)
+					have[s.Label] = true
+				}
 			}
 		}
 	}

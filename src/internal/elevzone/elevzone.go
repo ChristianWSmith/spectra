@@ -108,12 +108,55 @@ const (
 // then frozen as the documented default.
 var GapCandidates = []int{18, 54, 65, 72}
 
-// DefaultGap is the FROZEN stage-4 clustering gap (world units): the
-// candidate selected by the symmetric-difference evaluation + Nuke
-// inspection (see the selection note in cmd/cs2find's zones output and the
-// tables in WORKING-DOC). Everything else about the pipeline is fixed by
-// gameplay bounds; this one number was chosen among defensible generic
-// candidates, then documented — never tuned per map.
+// DefaultGap is the FROZEN stage-4 clustering gap (world units): 65, the
+// crouch-jump bound, selected in Phase 2 among the a-priori candidates by
+// Nuke inspection + the sample replay + the symmetric-difference table,
+// then documented — never tuned per map.
+//
+// The table (cs2find zones --all; exact symmetric difference, sums over the
+// six reference maps; the algorithm exercised on all 10 maps):
+//
+//	gap  aggregate sym/ref   gen area    FP          FN
+//	18   1.5863             3,188,992   2,445,310   2,158,786
+//	54   1.5863             3,188,992   2,445,310   2,158,786
+//	65   1.4551             2,808,320   2,064,638   2,158,786
+//	72   1.1993             2,059,264   1,318,910   2,162,114
+//
+// Why 65 despite 72's lower ratio — the ratio is an INVESTIGATION AID, not
+// the optimization target (owner rule), and Nuke's cluster structure shows
+// what 72's extra FP reduction is made of:
+//
+//   - The cell-cluster separations on Nuke run in bands: 60–69u (2,775
+//     cells — the Heaven-class band: surfaces one intra-level step apart,
+//     the exact "same broad level, different elevation" case the owner
+//     requires zones to handle), 128u (catwalk-over-floor), 210–220u,
+//     260–380u (rafter-class), 650–700u (stacked floors).
+//   - Gap 72 chains the whole 60–69u band into single clusters: every
+//     Heaven-class ambiguity on Nuke disappears (its 73 removed Nuke boxes
+//     are worth −733k FP — that is where 72 "wins"). The hand reference
+//     never walked those spots (12 boxes, all ≥128u pairs), so the
+//     symmetric difference counts genuine intra-level ambiguity as error
+//     against an admittedly incomplete reference.
+//   - Gap 65 keeps every pair the owner's requirement needs: Nuke's cells
+//     in that band separate 66–69u (gaps 18/54/65 give byte-identical Nuke
+//     output, so nothing there separates at ≤65), which is > 65 — split —
+//     but ≤ 72 — chained. It still cuts
+//     the 55–65u near-pair artifacts that inflate gap 54 on inferno (278 →
+//     138 boxes, ratio 2.4464 → 1.1593) and mirage (221 → 197).
+//   - Gaps 18 and 54 are indistinguishable on the table (identical
+//     aggregate areas, identical box counts on every map but train, 866 vs
+//     859 — same cells, different partition), so the real choice is
+//     54 vs 65 vs 72: 65 wins on the aid table among the choices that keep
+//     intra-level ambiguity, and 72 is rejected on the owner's constraint,
+//     not on the ratio.
+//   - The 50 transcribed Nuke setpos samples score identically at all four
+//     gaps (16/50 — every miss is a reachability gap, not gap-dependent),
+//     so samples do not discriminate.
+//
+// If a future phase re-opens this: the decision point is whether the
+// 60–69u band is Heaven-class surfaces (keep 65) or duplicate-surface
+// artifacts (72 is then justified) — adjudicate from the layers report's
+// cluster z's, not from the ratio.
 var DefaultGap = 65
 
 // Seed is one reachability seed: a spawn anchor or bomb-site center in WORLD
