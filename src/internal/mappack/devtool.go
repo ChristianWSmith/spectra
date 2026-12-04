@@ -11,6 +11,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/pierrec/lz4/v4"
 )
@@ -42,6 +43,11 @@ import (
 // table adjacency misses canonical events such as BaseGrenade.Explode.
 // Both commands self-check before they print: a plausible-but-wrong
 // digest is never emitted.
+//
+// `worldcol` implements no decoder of its own: it runs the product's own
+// ExtractWorldCollision (worldcol.go) per map — which opens each map's
+// maps/<map>.vpk, never this session's pak01 — and prints a per-map
+// report (mesh/vertex/triangle/hull counts, size, time).
 
 // devToolUsage is `cs2find --help`. The Posture block is the part an
 // agent must read before running anything.
@@ -57,6 +63,8 @@ Commands
   sound <vpk-path> [-o dir/]        decode .vsnd_c → .wav/.mp3, print format/rate/channels
   overview <map>                    resource/overviews/<map>.txt: pos_x/pos_y/scale/rotate,
                                     spawns, sites, verticalsections
+  worldcol [--map <m>] [-o dir/]    write <m>.worldcol (physics collision meshes) for one
+                                    map or every supported map
   icon <name>                       icon VPK path + family + whether extractTable knows it
   table sounds|icons                dump the canonical table mappings (read-only)
   hash <dotted-event-name>          MurmurHash2-32, LOWERCASED name, seed 0x53524332
@@ -132,6 +140,7 @@ var devToolUsageLine = map[string]string{
 	"get":      "usage: cs2find get <vpk-path> [-o file.png]  (PNG at native size; -o defaults to <tmp>/cs2find/)",
 	"sound":    "usage: cs2find sound <vpk-path> [-o dir/]    (.wav/.mp3; -o defaults to <tmp>/cs2find/)",
 	"overview": "usage: cs2find overview <map>   (e.g. cs2find overview de_nuke)",
+	"worldcol": "usage: cs2find worldcol [--map <map>] [-o dir/]   (<map>.worldcol per supported map; -o defaults to <tmp>/cs2find/)",
 	"icon":     "usage: cs2find icon <name>   (e.g. cs2find icon AK-47)",
 	"table":    "usage: cs2find table sounds|icons",
 }
@@ -190,6 +199,13 @@ func (dt *devTool) run(args []string) int {
 		return dt.cmdTable(rest)
 	case "icon":
 		return dt.cmdIcon(rest)
+	case "worldcol":
+		// Help first (no install needed), then the extraction — it opens
+		// each map's own maps/<map>.vpk, never the pak01 session below.
+		if devToolHelpRequested(rest) {
+			return dt.printUsageLine("worldcol")
+		}
+		return dt.cmdWorldcol(rest)
 	case "hash":
 		return dt.cmdHash(rest)
 	case "find", "get", "sound", "overview", "events":
@@ -488,9 +504,10 @@ func (dt *devTool) warnRepoWrite(dest string) {
 	dt.errorf("warning: writing Valve-derived bytes into the working tree (%s) — never commit them\n", rel)
 }
 
-// devToolValveIP is the notice EVERY decode prints (posture rule).
-func devToolValveIP(dest string) string {
-	return fmt.Sprintf("Valve IP — files under %s are from the user's local install; never commit them.", filepath.Dir(dest))
+// devToolValveIP is the notice EVERY decode prints (posture rule); dir is
+// the folder the decoded files land under.
+func devToolValveIP(dir string) string {
+	return fmt.Sprintf("Valve IP — files under %s are from the user's local install; never commit them.", dir)
 }
 
 // cmdGet decodes one .vtex_c to a PNG at its NATIVE size — a bare
@@ -536,7 +553,7 @@ func (dt *devTool) cmdGet(v *vpk, args []string) int {
 	}
 	dt.printf("%s: %dx%d (native)\n", vpkPath, img.Bounds().Dx(), img.Bounds().Dy())
 	dt.printf("wrote %s\n", dest)
-	dt.printf("%s\n", devToolValveIP(dest))
+	dt.printf("%s\n", devToolValveIP(filepath.Dir(dest)))
 	return 0
 }
 
@@ -579,7 +596,7 @@ func (dt *devTool) cmdSound(v *vpk, args []string) int {
 		dt.printf("%s: format=? rate=? channels=? → %s\n", vpkPath, filepath.Base(dest))
 	}
 	dt.printf("wrote %s\n", dest)
-	dt.printf("%s\n", devToolValveIP(dest))
+	dt.printf("%s\n", devToolValveIP(filepath.Dir(dest)))
 	return 0
 }
 
@@ -721,6 +738,107 @@ func devToolOverviewRotate(data []byte) string {
 // devToolFloat formats a parsed overview number without trailing zeros.
 func devToolFloat(f float64) string {
 	return strconv.FormatFloat(f, 'g', -1, 64)
+}
+
+// --- worldcol ---------------------------------------------------------------
+
+// devToolCS2Dir resolves the install folder (the one holding pak01_dir.vpk
+// and maps/) for a subcommand that reads per-map VPKs instead of the pak01
+// session. It mirrors devToolPak's rule exactly: a non-empty manual is
+// validated through resolvePak and NEVER falls back to auto-detection
+// (FindCS2 itself would keep scanning Steam roots — pointing at a folder
+// without a pak must say so); "" auto-detects, exactly like the product's
+// extractors.
+func devToolCS2Dir(manual string) (string, error) {
+	if manual != "" {
+		pak := resolvePak(manual)
+		if pak == "" {
+			return "", fmt.Errorf("no pak01_dir.vpk under %s", manual)
+		}
+		return filepath.Dir(pak), nil
+	}
+	dir := FindCS2("")
+	if dir == "" {
+		return "", fmt.Errorf("no pak01_dir.vpk found (no local CS2 install)")
+	}
+	return dir, nil
+}
+
+// cmdWorldcol extracts world collision: <map>.worldcol (the physics meshes)
+// for one map (--map <name>) or every supported map, into -o (default
+// <tmp>/cs2find/). Unlike the other decodes it never opens the pak01
+// session — each map lives in its own maps/<map>.vpk, opened by
+// extractWorldCollision. Prints one report line per map (the counts the
+// geometry wave consumes) and fails with exit 1 if any map failed.
+func (dt *devTool) cmdWorldcol(args []string) int {
+	var want string
+	var out string
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		switch a {
+		case "--map":
+			if i+1 >= len(args) {
+				dt.errorf("worldcol: --map needs a value\n")
+				return 2
+			}
+			i++
+			want = args[i]
+		case "-o", "--out":
+			if i+1 >= len(args) {
+				dt.errorf("worldcol: %s needs a value\n", a)
+				return 2
+			}
+			i++
+			out = args[i]
+		default:
+			dt.errorf("worldcol: unexpected argument %q\n", a)
+			return 2
+		}
+	}
+	maps := SupportedWorldCollisionMaps()
+	if want != "" {
+		if !supportedMaps[want] {
+			dt.errorf("worldcol: %q is not a supported map (have: %s)\n",
+				want, strings.Join(maps, " "))
+			return 1
+		}
+		maps = []string{want}
+	}
+	cs2, err := devToolCS2Dir(dt.manual)
+	if err != nil {
+		dt.errorf("cs2find: %v\n", err)
+		return 1
+	}
+	dir := out
+	if dir == "" {
+		dir = filepath.Join(os.TempDir(), "cs2find")
+	}
+	failed := 0
+	for _, m := range maps {
+		dest := filepath.Join(dir, m+".worldcol")
+		dt.warnRepoWrite(dest)
+		start := time.Now()
+		path, stats, err := extractWorldCollision(cs2, m, dir)
+		if err != nil {
+			dt.errorf("worldcol: %s: %v\n", m, err)
+			failed++
+			continue
+		}
+		size := int64(0)
+		if fi, serr := os.Stat(path); serr == nil {
+			size = fi.Size()
+		}
+		dt.printf("%s\tmeshes=%d verts=%d tris=%d hulls=%d bytes=%d time=%s\n",
+			m, stats.Meshes, stats.Vertices, stats.Triangles, stats.Hulls,
+			size, time.Since(start).Round(time.Millisecond))
+	}
+	if failed > 0 {
+		dt.errorf("worldcol: %d of %d maps failed\n", failed, len(maps))
+		return 1
+	}
+	dt.printf("wrote %d file(s) to %s\n", len(maps), dir)
+	dt.printf("%s\n", devToolValveIP(dir))
+	return 0
 }
 
 // --- hash / events (the only new implementations) -----------------------
