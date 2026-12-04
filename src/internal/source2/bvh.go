@@ -92,6 +92,87 @@ func (b *BVH) build(start, end int, cent []Vec3) int32 {
 	return idx
 }
 
+// Hit is one vertical-ray/mesh intersection: Z is the world Z of the hit
+// and Tri indexes Triangles (its face normal is the caller's to read).
+type Hit struct {
+	Z   float64
+	Tri int32
+}
+
+// VerticalHits casts the vertical segment (x, y, zTop) → (x, y, zBottom)
+// and returns EVERY triangle intersection, sorted by Z descending (highest
+// first). This is the traversal the elevation derivation runs — a vertical
+// ray must collect all surface Zs under a point, not the boolean answer
+// Blocked/BlockedBy give. It is a ray-vs-triangle test in the XY projection
+// (a vertical ray's XY is constant): a triangle with no XY extent is
+// skipped — it can only be grazed edge-on — and hits are open, so a ray
+// exactly through a shared edge counts once on either side; callers cluster
+// Zs within a tolerance instead of counting them.
+func (b *BVH) VerticalHits(x, y, zTop, zBottom float64) []Hit {
+	if len(b.nodes) == 0 || zTop <= zBottom {
+		return nil
+	}
+	var hits []Hit
+	stack := []int32{0}
+	for len(stack) > 0 {
+		i := stack[len(stack)-1]
+		stack = stack[:len(stack)-1]
+		n := &b.nodes[i]
+		if x < float64(n.lo[0]) || x > float64(n.hi[0]) || y < float64(n.lo[1]) || y > float64(n.hi[1]) {
+			continue
+		}
+		if float64(n.lo[2]) > zTop || float64(n.hi[2]) < zBottom {
+			continue
+		}
+		if n.count > 0 {
+			for _, ti := range b.order[n.first : n.first+n.count] {
+				z, ok := triAtXY(b.mesh, ti, x, y)
+				if !ok || z > zTop || z < zBottom {
+					continue
+				}
+				hits = append(hits, Hit{Z: z, Tri: ti})
+			}
+			continue
+		}
+		// Left child is the next node (built first); right child is stored.
+		stack = append(stack, n.right, i+1)
+	}
+	sort.Slice(hits, func(i, j int) bool { return hits[i].Z > hits[j].Z })
+	return hits
+}
+
+// triAtXY returns the world Z where the vertical line through (x, y)
+// crosses triangle ti, and whether it crosses at all (barycentric inside
+// the XY projection, plane not vertical).
+func triAtXY(m *Mesh, ti int32, x, y float64) (float64, bool) {
+	t := m.Triangles[ti]
+	v0, v1, v2 := m.Vertices[t[0]], m.Vertices[t[1]], m.Vertices[t[2]]
+	ax, ay := float64(v0[0]), float64(v0[1])
+	bx, by := float64(v1[0])-ax, float64(v1[1])-ay
+	cx, cy := float64(v2[0])-ax, float64(v2[1])-ay
+	det := bx*cy - by*cx
+	if det == 0 {
+		return 0, false
+	}
+	px, py := x-ax, y-ay
+	// Barycentric (u along AB, v along AC): inside when u >= 0, v >= 0,
+	// u + v <= 1, with a hair of slack — a ray exactly down a shared edge
+	// may then be claimed by either neighbour triangle.
+	u := (px*cy - py*cx) / det
+	v := (bx*py - by*px) / det
+	if u < -1e-9 || v < -1e-9 || u+v > 1+1e-9 {
+		return 0, false
+	}
+	// Plane n·(p − v0) = 0 solved for z. With b, c the XY edges and bz the
+	// Z edges: n = (by·bz2 − bz1·cy, bz1·cx − bx·bz2, det).
+	z0 := float64(v0[2])
+	bz1, bz2 := float64(v1[2])-z0, float64(v2[2])-z0
+	nx := by*bz2 - bz1*cy
+	ny := bz1*cx - bx*bz2
+	z := z0 - (nx*px+ny*py)/det
+	return z, true
+}
+
 // Blocked reports whether any triangle of the mesh is hit by the segment.
 func (b *BVH) Blocked(seg Segment) bool {
 	_, ok := b.BlockedBy(seg)

@@ -17,7 +17,8 @@ import (
 type assetCompleteness struct {
 	// Packs: every supported map has meta.json and radar.png.
 	Packs bool
-	// Shapes: every supported map has its render geometry (<map>.render).
+	// Shapes: every supported map has its render geometry (<map>.render)
+	// and its collision cache (<map>.worldcol).
 	Shapes bool
 	// Icons: the full icon table is on disk (mappack.MissingIcons).
 	Icons bool
@@ -42,7 +43,13 @@ func checkAssets() assetCompleteness {
 			c.Packs = false
 			c.missing = append(c.missing, fmt.Sprintf("map data (%s)", m))
 		}
-		if _, err := os.Stat(filepath.Join(data.RenderGeometryDir(), m+".render")); err != nil {
+		// The collision cache rides the same family: it is written by the
+		// same map job, and a pack built before it existed has no derived
+		// elevation regions — so a missing cache is an incomplete pack and
+		// the prompt re-opens until one re-extract lands both files.
+		_, renderErr := os.Stat(filepath.Join(data.RenderGeometryDir(), m+".render"))
+		_, collErr := os.Stat(filepath.Join(data.RenderGeometryDir(), m+mappack.WorldColExt))
+		if renderErr != nil || collErr != nil {
 			c.Shapes = false
 			c.missing = append(c.missing, fmt.Sprintf("map shapes (%s)", m))
 		}

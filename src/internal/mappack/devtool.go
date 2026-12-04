@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/ChristianWSmith/spectra/internal/source2"
 	"github.com/pierrec/lz4/v4"
 )
 
@@ -57,6 +58,8 @@ Commands
   sound <vpk-path> [-o dir/]        decode .vsnd_c → .wav/.mp3, print format/rate/channels
   overview <map>                    resource/overviews/<map>.txt: pos_x/pos_y/scale/rotate,
                                     spawns, sites, verticalsections
+  phys <map> [--pitch N]            world-collision probe: mesh/kd counts, bounds vs the
+                                    overview's coverage, vertical-ray histogram (print-only)
   icon <name>                       icon VPK path + family + whether extractTable knows it
   table sounds|icons                dump the canonical table mappings (read-only)
   hash <dotted-event-name>          MurmurHash2-32, LOWERCASED name, seed 0x53524332
@@ -192,6 +195,15 @@ func (dt *devTool) run(args []string) int {
 		return dt.cmdIcon(rest)
 	case "hash":
 		return dt.cmdHash(rest)
+	case "phys":
+		// Help first (no install needed), then the probe: it opens the
+		// install itself — pak01 for the overview, maps/<map>.vpk for
+		// the collision decode (the pipeline's own code path).
+		if devToolHelpRequested(rest) {
+			dt.printf("%s", devToolPhysHelp)
+			return 0
+		}
+		return dt.cmdPhys(rest)
 	case "find", "get", "sound", "overview", "events":
 		// Help first: it must work without a CS2 install (and without
 		// paying for the 137k-entry VPK index).
@@ -721,6 +733,180 @@ func devToolOverviewRotate(data []byte) string {
 // devToolFloat formats a parsed overview number without trailing zeros.
 func devToolFloat(f float64) string {
 	return strconv.FormatFloat(f, 'g', -1, 64)
+}
+
+// --- phys (the read-only collision probe) ---------------------------------
+
+// devToolPhysHelp is `cs2find phys --help`. The probe reads the SAME
+// code path the extraction pipeline's collision step runs
+// (loadWorldCollision → world_physics PHYS → mesh + kd decode); it
+// writes nothing, anywhere — it prints statistics for a human
+// confirming that the derivation's geometry input is world space,
+// complete and sane on a map.
+const devToolPhysHelp = `phys — world-collision probe (READ-ONLY, prints only)
+
+  cs2find phys <map> [--pitch N]
+
+Prints the map's physics mesh bounds (mesh / vertex / triangle / kd-node
+counts), the overview's world coverage for comparison (bounds matching
+that coverage is what "world space" means), and a vertical-ray histogram
+over the map extents at cell pitch N (default 64): rays by hit count,
+rays by surviving surface count (a surface = up-facing hit cluster), and
+how many cells show a player-scale two-height stack (the ambiguity the
+elevation derivation marks).
+
+Runs the extraction pipeline's own collision decode (internal/mappack:
+world_physics.vmdl_c PHYS block) — no cache file is written, nothing in
+the install or the repo is touched, and no output file is produced.
+`
+
+// cmdPhys runs the collision probe: same decode as the pipeline's
+// collision step, then print-only statistics.
+func (dt *devTool) cmdPhys(args []string) int {
+	if devToolHelpRequested(args) {
+		dt.printf("%s", devToolPhysHelp)
+		return 0
+	}
+	if len(args) == 0 || strings.HasPrefix(args[0], "-") && args[0] != "--pitch" {
+		dt.errorf("%s\n", "usage: cs2find phys <map> [--pitch N]   (cs2find phys --help for the full text)")
+		return 2
+	}
+	mapName := args[0]
+	pitch := 64.0
+	for i := 1; i < len(args); i++ {
+		if args[i] == "--pitch" && i+1 < len(args) {
+			v, err := strconv.ParseFloat(args[i+1], 64)
+			if err != nil || v < 4 || v > 1024 {
+				dt.errorf("phys: --pitch must be a number in [4, 1024]\n")
+				return 2
+			}
+			pitch = v
+			i++
+			continue
+		}
+		dt.errorf("phys: unknown argument %q\n", args[i])
+		return 2
+	}
+	pak, err := devToolPak(dt.manual)
+	if err != nil {
+		dt.errorf("phys: %v\n", err)
+		return 1
+	}
+	cs2Dir := filepath.Dir(pak)
+
+	meshes, err := loadWorldCollision(cs2Dir, mapName)
+	if err != nil {
+		dt.errorf("phys: %v\n", err)
+		return 1
+	}
+	var verts, tris, nodes int
+	var mn, mx source2.Vec3
+	for i, m := range meshes {
+		verts += len(m.Vertices)
+		tris += len(m.Triangles)
+		nodes += len(m.Nodes)
+		for k := 0; k < 3; k++ {
+			if i == 0 || m.Min[k] < mn[k] {
+				mn[k] = m.Min[k]
+			}
+			if i == 0 || m.Max[k] > mx[k] {
+				mx[k] = m.Max[k]
+			}
+		}
+	}
+	dt.printf("%s: %d meshes, %d verts, %d triangles, %d kd nodes\n",
+		mapName, len(meshes), verts, tris, nodes)
+	dt.printf("physics bounds: x [%g, %g]  y [%g, %g]  z [%g, %g]\n",
+		mn[0], mx[0], mn[1], mx[1], mn[2], mx[2])
+
+	// Overview coverage for the world-space check (same parser the pack
+	// extractor uses). The radar texture's logical size closes the rect.
+	if v, oerr := openVPK(pak); oerr == nil {
+		defer v.close()
+		if ov, _ := readOverview(v, mapName); ov != nil {
+			if raw, found, _ := v.read(radarPrefix + mapName + radarSuffix); found {
+				if img, derr := decodeVTex(raw); derr == nil {
+					w, h := float64(img.Bounds().Dx()), float64(img.Bounds().Dy())
+					dt.printf("overview coverage: x [%g, %g]  y [%g, %g]  (pos %g/%g scale %g, %gx%g)\n",
+						ov.PosX, ov.PosX+w*ov.Scale, ov.PosY-h*ov.Scale, ov.PosY,
+						ov.PosX, ov.PosY, ov.Scale, w, h)
+				}
+			}
+			if len(ov.Sections) > 0 {
+				for _, s := range ov.Sections {
+					dt.printf("  band %q: [%g, %g)\n", s.Name, s.ZMin, s.ZMax)
+				}
+			}
+		}
+	}
+
+	merged, ok := mergeMeshes(meshes)
+	if !ok {
+		dt.errorf("phys: no triangles in the collision meshes\n")
+		return 1
+	}
+	bvh := source2.BuildBVH(&merged)
+	// Ray histogram over the (physics) extents.
+	var rayCount, withHit int
+	hitHist := map[int]int{}
+	levelHist := map[int]int{}
+	ambiguous := 0
+	topFacingUp := 0
+	zTop, zBot := float64(merged.Max[2])+1, float64(merged.Min[2])-1
+	for y := float64(merged.Min[1]) + pitch/2; y < float64(merged.Max[1]); y += pitch {
+		for x := float64(merged.Min[0]) + pitch/2; x < float64(merged.Max[0]); x += pitch {
+			rayCount++
+			hits := bvh.VerticalHits(x, y, zTop, zBot)
+			if len(hits) == 0 {
+				hitHist[0]++
+				levelHist[0]++
+				continue
+			}
+			withHit++
+			if len(hits) >= 8 {
+				hitHist[8]++
+			} else {
+				hitHist[len(hits)]++
+			}
+			if nz := triNormalZ(&merged, hits[0].Tri); nz >= 0 {
+				topFacingUp++
+			}
+			levels := elevRayLevels(bvh, &merged, x, y, zTop, zBot)
+			if len(levels) >= 8 {
+				levelHist[8]++
+			} else {
+				levelHist[len(levels)]++
+			}
+			if len(elevPickPairs(levels, nil)) > 0 {
+				ambiguous++
+			}
+		}
+	}
+	dt.printf("rays: %d (pitch %g), %d with hits, %d with 2+ surfaces, %d player-scale stacks\n",
+		rayCount, pitch, withHit, rayCount-levelHist[0], ambiguous)
+	dt.printf("top-hit facing up: %d/%d\n", topFacingUp, withHit)
+	dt.printf("hits per ray: %s\n", devToolHist(hitHist))
+	dt.printf("surfaces per ray: %s\n", devToolHist(levelHist))
+	return 0
+}
+
+// devToolHist prints a histogram map in ascending key order as
+// "k:v k:v …".
+func devToolHist(h map[int]int) string {
+	keys := make([]int, 0, len(h))
+	for k := range h {
+		keys = append(keys, k)
+	}
+	sort.Ints(keys)
+	parts := make([]string, 0, len(keys))
+	for _, k := range keys {
+		if k == 8 {
+			parts = append(parts, fmt.Sprintf("8+:%d", h[k]))
+			continue
+		}
+		parts = append(parts, fmt.Sprintf("%d:%d", k, h[k]))
+	}
+	return strings.Join(parts, " ")
 }
 
 // --- hash / events (the only new implementations) -----------------------

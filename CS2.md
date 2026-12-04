@@ -770,6 +770,22 @@ at the end of the section.
   https://github.com/ValveSoftware/csgo-osx-linux/issues/986,
   https://github.com/CSGO-Analysis/CSGO-Analyzer (2026-11-09).
 
+- **Player hull dimensions: 32×32×72 standing, 32×32×54 crouched** — the
+  physical size of a player as a collision hull. The 54-unit crouched
+  height is the smallest gap that can still CONTAIN a player: two
+  surfaces closer together than 54 units are one level (nothing can
+  occupy the space between), while ≥54 is a real clearance a player can
+  stand under. Crouched eye height ≈48, standing eye height ≈64 — only
+  the hull numbers are precise figures. **Source** — Valve Mapper's
+  Reference (make "a temporary 32 x 32 x 72 (or 32 x 32 x 54) block
+  representing the dimensions of a player"),
+  https://developer.valvesoftware.com/wiki/Counter-Strike:_Global_Offensive/Mapper's_Reference;
+  CSGO-Movement-Technical-Reference ("standing hull is 32 × 32 × 72
+  units; the crouched hull is 32 × 32 × 54"),
+  https://github.com/EduardoCalvoUribe/CSMovementRust/blob/main/CSGO-Movement-Technical-Reference.md
+  (both retrieved 2026-12-04 via DuckDuckGo HTML through `agent-browser`
+  — websearch was unavailable).
+
 - **World units ↔ meters, and player movement speeds** — coordinate and
   distance units for any proximity math. One world unit is one inch
   (2.54 cm), so 1 m ≈ 39.37 units and a player model is 72 units tall;
