@@ -29,15 +29,25 @@ package mappack
 //     levels is a stacked-pair candidate; nothing is discarded for
 //     being too close or too far in the detection stage. CLEANUP (all
 //     global, map-agnostic, applied after detection): coherence rules
-//     only — both surfaces in one verticalsections band (two floors
-//     straddling a band boundary are not one spot), clearance within
-//     elevMaxGap (a roof over an open yard, not a bracketed spot), and
-//     a coherent XY footprint for the surviving candidate structure.
-//  4. Cells with the same emitted thresholds (and the same floor scope)
-//     connect 4-wise into structures; a structure's cells decompose
-//     into maximal vertical rectangles — one identical threshold set
-//     per structure, so first-match can never flip a verdict inside
-//     it. Structures under elevMinCells are sampling noise.
+//     only — a bracket joins ADJACENT levels (a third surface between
+//     the two makes the band swallow it, so the marker could not speak
+//     for a player standing there), both surfaces in one verticalsections
+//     band (two floors straddling a band boundary are not one spot),
+//     clearance within elevMaxGap (a roof over an open yard, not a
+//     bracketed spot), a cell inside the map's DRAWN footprint (the
+//     radar image the viewer reads — void is pure noise), and a coherent
+//     XY footprint for the surviving candidate structure.
+//  4. NEAR-DUPLICATE DISSOLUTION: neighbouring cells whose brackets
+//     agree within the crouch hull (both surfaces within elevClusterTol
+//     of each other — a crouching player cannot tell two such surfaces
+//     apart, so they are the same two levels read at adjacent samples)
+//     are re-keyed to the group's dominant thresholds before component
+//     building. Cells with the same emitted thresholds (and the same
+//     floor scope) then connect 4-wise into structures; a structure's
+//     cells decompose into maximal vertical rectangles — one identical
+//     threshold set per structure, so first-match can never flip a
+//     verdict inside it. Structures under elevMinCells are sampling
+//     noise.
 //  5. Thresholds: reference_z = the two surfaces' midpoint, above =
 //     below = half the gap − elevHeadroom (every retired hand-authored
 //     box encodes the same formula: gap/2 − 8).
@@ -92,11 +102,12 @@ const (
 	// standing z −401.59 that must read "below".
 	elevHeadroom = 16
 	// elevMinCells: a structure smaller than this (in grid cells) is
-	// sampling noise, not a place. 4 cells = 2×2 = 32×32 world units —
-	// one player hull footprint (CS2.md: 32×32×72/54) — the same floor
-	// elevMinSide expresses per-axis; together a candidate needs ≥2
-	// cells on BOTH axes (≥32×32), anything smaller cannot hold a player.
-	elevMinCells = 4
+	// sampling noise, not a place. 16 cells = 4×4 = 64×64 world units —
+	// a 2×2 block of player hulls (CS2.md: 32×32×72/54): the smallest
+	// footprint where a viewer could watch a player be at one of two
+	// levels and see it. elevMinSide (32, one hull wide) still guards
+	// each axis, so a 36-unit-wide catwalk strip survives on length.
+	elevMinCells = 16
 	// elevUpFacing: |n_z| below this is a wall, not a surface.
 	elevUpFacing = 0.5
 	// elevProbeInset: the four inset probes sit this far inside the cell,
@@ -318,11 +329,16 @@ func elevCellLevels(b *source2.BVH, m *source2.Mesh, cx, cy, zTop, zBot float64)
 
 // levels must be sorted descending.
 // ov may be nil (a map with no overview → no bands → every pair counts).
-// elevPickPairs: GAPLESS detection — every (i, j) combination of a
-// cell's distinct levels is a stacked-pair candidate (no minimum gap;
-// an intermediate ledge such as −128 … −329 … −420 pairs with the real
-// structure too, not just its immediate neighbours), followed by the
-// two coherence CLEANUP rules (both global, map-agnostic):
+// elevPickPairs: gapless-within-adjacency detection — a cell's distinct
+// levels are sorted, and every CONSECUTIVE pair is a stacked-pair
+// candidate (no minimum gap: the two surfaces may be any distance apart
+// the coherence rules below allow). The adjacency restriction is a
+// cleanup rule, not a gap number: a pair whose two levels have a third
+// surface between them would draw one band that swallows that middle
+// surface — a player standing on it reads "same level" as both, so the
+// bracket describes no two-level spot. The consecutive brackets cover
+// every surface instead. Two further coherence CLEANUP rules (both
+// global, map-agnostic):
 //
 //   - band coherence: both surfaces in one verticalsections band —
 //     a pair straddling a band boundary has one surface on each floor,
@@ -331,17 +347,15 @@ func elevCellLevels(b *source2.BVH, m *source2.Mesh, cx, cy, zTop, zBot float64)
 //     not a two-height spot.
 func elevPickPairs(levels []float64, ov *Overview) [][2]float64 {
 	var out [][2]float64
-	for i := 0; i < len(levels); i++ {
-		for j := i + 1; j < len(levels); j++ {
-			hi, lo := levels[i], levels[j]
-			if hi-lo > elevMaxGap {
-				continue // cleanup: roof-over-yard stack
-			}
-			if !sameBand(ov, hi, lo) {
-				continue // cleanup: one surface per floor
-			}
-			out = append(out, [2]float64{hi, lo})
+	for i := 0; i+1 < len(levels); i++ {
+		hi, lo := levels[i], levels[i+1]
+		if hi-lo > elevMaxGap {
+			continue // cleanup: roof-over-yard stack
 		}
+		if !sameBand(ov, hi, lo) {
+			continue // cleanup: one surface per floor
+		}
+		out = append(out, [2]float64{hi, lo})
 	}
 	return out
 }

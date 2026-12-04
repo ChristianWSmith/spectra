@@ -12,9 +12,11 @@ package mappack
 import (
 	"encoding/json"
 	"fmt"
+	"image"
 	"math"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"testing"
 
@@ -266,5 +268,265 @@ func TestElevationHarnessComp(t *testing.T) {
 		for _, r := range rects {
 			t.Logf("    rect x=%g y=%g w=%g h=%g ref=%g above=%g", r.X, r.Y, r.W, r.H, r.ReferenceZ, r.Above)
 		}
+	}
+}
+
+// TestElevationHarnessStats reports the fragmentation profile of the
+// derivation over a map (DEV harness): cells, components, rectangles,
+// component-size histogram, distinct threshold sets, multi-pair cells.
+func TestElevationHarnessStats(t *testing.T) {
+	if os.Getenv("SPECTRA_ELEV_HARNESS") == "" {
+		t.Skip("dev harness")
+	}
+	mapName := os.Getenv("SPECTRA_ELEV_MAP")
+	if mapName == "" {
+		mapName = "de_nuke"
+	}
+	cs2 := FindCS2("")
+	meshes, err := loadWorldCollision(cs2, mapName)
+	if err != nil {
+		t.Fatal(err)
+	}
+	merged, _ := mergeMeshes(meshes)
+	bvh := source2.BuildBVH(&merged)
+	zTop, zBot := float64(merged.Max[2])+1, float64(merged.Min[2])-1
+	v, verr := openVPK(filepath.Join(cs2, "pak01_dir.vpk"))
+	if verr != nil {
+		t.Fatal(verr)
+	}
+	ov, oerr := readOverview(v, mapName)
+	if oerr != nil {
+		t.Fatal(oerr)
+	}
+	v.close()
+	rw, rh := 1024, 1024
+	if f, e := os.Open(filepath.Join(os.Getenv("XDG_DATA_HOME"), "spectra", "maps", mapName, "radar.png")); e == nil {
+		if img, _, derr := image.Decode(f); derr == nil {
+			rw, rh = img.Bounds().Dx(), img.Bounds().Dy()
+		}
+		f.Close()
+	}
+	x0, y0 := float64(merged.Min[0]), float64(merged.Min[1])
+	x1, y1 := float64(merged.Max[0]), float64(merged.Max[1])
+	if ov != nil && rw > 0 && rh > 0 {
+		ox0, oy0 := ov.PosX, ov.PosY-float64(rh)*ov.Scale
+		ox1, oy1 := ov.PosX+float64(rw)*ov.Scale, ov.PosY
+		x0, y0 = math.Max(x0, ox0), math.Max(y0, oy0)
+		x1, y1 = math.Min(x1, ox1), math.Min(y1, oy1)
+	}
+	gx0, gy0 := int(math.Floor(x0/elevPitch)), int(math.Floor(y0/elevPitch))
+	gx1, gy1 := int(math.Ceil(x1/elevPitch))-1, int(math.Ceil(y1/elevPitch))-1
+
+	type cellKey struct{ gx, gy, ref, above, scope int }
+	present := map[cellKey]bool{}
+	var scopes []elevScope
+	cellsXY := map[[2]int]int{} // grid pos -> pair count
+	totalPairs := 0
+	for gy := gy0; gy <= gy1; gy++ {
+		for gx := gx0; gx <= gx1; gx++ {
+			cx := (float64(gx) + 0.5) * elevPitch
+			cy := (float64(gy) + 0.5) * elevPitch
+			levels := elevCellLevels(bvh, &merged, cx, cy, zTop, zBot)
+			pairs := elevPickPairs(levels, ov)
+			if len(pairs) > 0 {
+				cellsXY[[2]int{gx, gy}] = len(pairs)
+			}
+			for _, pair := range pairs {
+				totalPairs++
+				hi, lo := pair[0], pair[1]
+				ref := quantize8(math.Round((hi + lo) / 2))
+				half := math.Round((hi - lo) / 2)
+				above := quantize8(half - elevHeadroom)
+				if above < 1 {
+					continue
+				}
+				for si := range elevScopesFor(ov, hi, lo, &scopes) {
+					present[cellKey{gx, gy, ref, above, si}] = true
+				}
+			}
+		}
+	}
+	// components
+	visited := map[cellKey]bool{}
+	var sizes []int
+	rectTotal := 0
+	for c := range present {
+		if visited[c] {
+			continue
+		}
+		var comp []elevCell
+		queue := []elevCell{{gx: c.gx, gy: c.gy, ref: c.ref, above: c.above, scope: c.scope}}
+		visited[c] = true
+		for len(queue) > 0 {
+			n := queue[0]
+			queue = queue[1:]
+			comp = append(comp, n)
+			for _, d := range [][2]int{{1, 0}, {-1, 0}, {0, 1}, {0, -1}} {
+				neigh := cellKey{n.gx + d[0], n.gy + d[1], n.ref, n.above, n.scope}
+				if !present[neigh] || visited[neigh] {
+					continue
+				}
+				visited[neigh] = true
+				queue = append(queue, elevCell{gx: neigh.gx, gy: neigh.gy, ref: neigh.ref, above: neigh.above, scope: neigh.scope})
+			}
+		}
+		sizes = append(sizes, len(comp))
+		rectTotal += len(elevRectangles(comp, scopes))
+	}
+	sort.Ints(sizes)
+	// distinct threshold sets
+	thr := map[[2]int]bool{}
+	for c := range present {
+		thr[[2]int{c.ref, c.above}] = true
+	}
+	// multi-pair cells
+	multi := 0
+	for _, n := range cellsXY {
+		if n > 1 {
+			multi++
+		}
+	}
+	hist := map[int]int{}
+	for _, s := range sizes {
+		b := 1
+		for b*2 <= s {
+			b *= 2
+		}
+		hist[b]++
+	}
+	t.Logf("%s: grid %dx%d, cells-with-pairs=%d (multi=%d), totalPairs=%d, keycells=%d, distinct thresholds=%d", mapName, gx1-gx0+1, gy1-gy0+1, len(cellsXY), multi, totalPairs, len(present), len(thr))
+	t.Logf("  components=%d rects=%d, size histogram:", len(sizes), rectTotal)
+	for _, b := range []int{1, 2, 4, 8, 16, 32, 64, 128, 256, 512, 1024} {
+		if hist[b] > 0 {
+			t.Logf("    [%d..%d): %d", b, b*2, hist[b])
+		}
+	}
+	if len(sizes) > 0 {
+		t.Logf("  min=%d median=%d p90=%d max=%d", sizes[0], sizes[len(sizes)/2], sizes[len(sizes)*9/10], sizes[len(sizes)-1])
+	}
+}
+
+// TestElevationHarnessShapes classifies component shapes (DEV harness):
+// bbox fill ratio, min side, cells, and the thresholds of the largest.
+func TestElevationHarnessShapes(t *testing.T) {
+	if os.Getenv("SPECTRA_ELEV_HARNESS") == "" {
+		t.Skip("dev harness")
+	}
+	mapName := os.Getenv("SPECTRA_ELEV_MAP")
+	if mapName == "" {
+		mapName = "de_nuke"
+	}
+	cs2 := FindCS2("")
+	meshes, err := loadWorldCollision(cs2, mapName)
+	if err != nil {
+		t.Fatal(err)
+	}
+	merged, _ := mergeMeshes(meshes)
+	bvh := source2.BuildBVH(&merged)
+	zTop, zBot := float64(merged.Max[2])+1, float64(merged.Min[2])-1
+	v, verr := openVPK(filepath.Join(cs2, "pak01_dir.vpk"))
+	if verr != nil {
+		t.Fatal(verr)
+	}
+	ov, oerr := readOverview(v, mapName)
+	if oerr != nil {
+		t.Fatal(oerr)
+	}
+	v.close()
+	x0, y0 := float64(merged.Min[0]), float64(merged.Min[1])
+	x1, y1 := float64(merged.Max[0]), float64(merged.Max[1])
+	if ov != nil {
+		ox0, oy0 := ov.PosX, ov.PosY-float64(1024)*ov.Scale
+		ox1, oy1 := ov.PosX+float64(1024)*ov.Scale, ov.PosY
+		x0, y0 = math.Max(x0, ox0), math.Max(y0, oy0)
+		x1, y1 = math.Min(x1, ox1), math.Min(y1, oy1)
+	}
+	gx0, gy0 := int(math.Floor(x0/elevPitch)), int(math.Floor(y0/elevPitch))
+	gx1, gy1 := int(math.Ceil(x1/elevPitch))-1, int(math.Ceil(y1/elevPitch))-1
+	type cellKey struct{ gx, gy, ref, above, scope int }
+	present := map[cellKey]bool{}
+	var scopes []elevScope
+	for gy := gy0; gy <= gy1; gy++ {
+		for gx := gx0; gx <= gx1; gx++ {
+			cx := (float64(gx) + 0.5) * elevPitch
+			cy := (float64(gy) + 0.5) * elevPitch
+			for _, pair := range elevPickPairs(elevCellLevels(bvh, &merged, cx, cy, zTop, zBot), ov) {
+				hi, lo := pair[0], pair[1]
+				ref := quantize8(math.Round((hi + lo) / 2))
+				above := quantize8(math.Round((hi-lo)/2) - elevHeadroom)
+				if above < 1 {
+					continue
+				}
+				for si := range elevScopesFor(ov, hi, lo, &scopes) {
+					present[cellKey{gx, gy, ref, above, si}] = true
+				}
+			}
+		}
+	}
+	visited := map[cellKey]bool{}
+	type comp struct {
+		cells, bw, bh int
+		ref, above    int
+		mnx, mny      int
+	}
+	var comps []comp
+	for c := range present {
+		if visited[c] {
+			continue
+		}
+		var list []cellKey
+		queue := []cellKey{c}
+		visited[c] = true
+		for len(queue) > 0 {
+			n := queue[0]
+			queue = queue[1:]
+			list = append(list, n)
+			for _, d := range [][2]int{{1, 0}, {-1, 0}, {0, 1}, {0, -1}} {
+				neigh := cellKey{n.gx + d[0], n.gy + d[1], n.ref, n.above, n.scope}
+				if !present[neigh] || visited[neigh] {
+					continue
+				}
+				visited[neigh] = true
+				queue = append(queue, neigh)
+			}
+		}
+		mnx, mxx, mny, mxy := 1<<30, -1<<30, 1<<30, -1<<30
+		for _, k := range list {
+			mnx = min(mnx, k.gx)
+			mxx = max(mxx, k.gx)
+			mny = min(mny, k.gy)
+			mxy = max(mxy, k.gy)
+		}
+		comps = append(comps, comp{cells: len(list), bw: mxx - mnx + 1, bh: mxy - mny + 1, ref: c.ref, above: c.above, mnx: mnx, mny: mny})
+	}
+	// shape classification among comps that PASS current filters
+	pass := 0
+	var fillLow, diagonal int
+	var big []comp
+	for _, c := range comps {
+		if c.cells < elevMinCells || c.bw*elevPitch < int(elevMinSide) || c.bh*elevPitch < int(elevMinSide) {
+			continue
+		}
+		pass++
+		fill := float64(c.cells) / float64(c.bw*c.bh)
+		if fill < 0.5 {
+			fillLow++
+		}
+		// diagonal-ish: thin in BOTH rotated senses approx: cells small vs perimeter
+		if fill < 0.35 && c.bw > 4 && c.bh > 4 {
+			diagonal++
+		}
+		big = append(big, c)
+	}
+	sort.Slice(big, func(i, j int) bool { return big[i].cells > big[j].cells })
+	t.Logf("%s: comps=%d pass-filters=%d fill<0.5=%d fill<0.35&both>4=%d", mapName, len(comps), pass, fillLow, diagonal)
+	for i, c := range big {
+		if i >= 15 {
+			break
+		}
+		cxw := (float64(c.mnx) + float64(c.bw)/2) * elevPitch
+		cyw := (float64(c.mny) + float64(c.bh)/2) * elevPitch
+		lv := elevCellLevels(bvh, &merged, cxw, cyw, zTop, zBot)
+		t.Logf("  big#%d cells=%d bbox=%dx%d fill=%.2f ref=%d above=%d origin=(%d,%d) c=(%.0f,%.0f) levels=%v", i, c.cells, c.bw, c.bh, float64(c.cells)/float64(c.bw*c.bh), c.ref, c.above, c.mnx, c.mny, cxw, cyw, lv)
 	}
 }
