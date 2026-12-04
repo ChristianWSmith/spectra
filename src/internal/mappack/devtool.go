@@ -769,7 +769,7 @@ func devToolCS2Dir(manual string) (string, error) {
 // <tmp>/cs2find/). Unlike the other decodes it never opens the pak01
 // session — each map lives in its own maps/<map>.vpk, opened by
 // extractWorldCollision. Prints one report line per map (the counts the
-// geometry wave consumes) and fails with exit 1 if any map failed.
+// zone analysis consumes) and fails with exit 1 if any map failed.
 func (dt *devTool) cmdWorldcol(args []string) int {
 	var want string
 	var out string
