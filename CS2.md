@@ -1879,3 +1879,25 @@ at the end of the section.
   https://www.worldofleveldesign.com/categories/csgo-tutorials/csgo-sdk-beginner-03-scale-dimension-proportion.php
   (2026-12-04); https://docs.rs/cs2-nav/latest/src/cs2_nav/constants.rs.html
   (2026-12-04); https://s2v.app/SchemaExplorer/cs2/convars (2026-12-04).
+
+- **Foliage/leaves and sight lines (do leaf cards occlude?)** — leaves and
+  thin foliage are NOT occluders: sight through them is valid and bullets pass
+  through. CS2's physics config registers the collision group
+  `foliage_no_collision_pass_bullets` ("not solid to players or npc and passes
+  bullets"), and its `grating` twin ("Solid to everything but bullets") shows
+  the game distinguishes these cases explicitly. Competitive map maintenance
+  treats foliage as visual clutter to trim when it hides players (CS:GO
+  2019-12-13: Overpass "Pruned some shrubbery" after visibility complaints;
+  CS2 2024-11-13: Overpass "Removed large ivy-models", "Deleted a tree that
+  interfered with a line of sight", "Removed a chain link fence … that made
+  players hard to see"). Tree trunks/branches are ordinary solid geometry
+  (wallbangable like any surface) — only the leaf/branch cards are the
+  judgment class. Caveat: a community test found tree canopies block
+  smoke-grenade spread (the smoke volume collides with canopy geometry) —
+  that is a different system from bullet/visibility lines.
+  **Source** — https://cs2opendev.github.io/CS2OpenDev-Docs/props/
+  (collision groups, build 27045800, Steam date 2026-11-30; retrieved
+  2026-12-04); https://www.hltv.org/news/28643/csgo-update-brings-mirage-overpass-changes-tweaks-agent-visibility
+  (2019-12-14); https://www.talkesport.com/news/cs2/new-cs2-update-brings-massive-tweaks-to-overpass-changes-explained/
+  (2024-11-14); smoke-vs-trees community test
+  https://www.youtube.com/watch?v=GZPFIhBhj6Q (retrieved 2026-12-04).
