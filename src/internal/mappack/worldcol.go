@@ -1,0 +1,156 @@
+package mappack
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"github.com/ChristianWSmith/spectra/internal/source2"
+)
+
+// World-collision extraction: read a map's physics triangle meshes (the
+// world_physics model's PHYS block) out of the local install's maps/<map>.vpk
+// and write them as <outDir>/<map>.worldcol in the SWC1 mesh cache format
+// (source2.WriteMeshes, shared with the render geometry cache).
+
+// worldcolStats is one map's extraction summary — what cs2find's `worldcol`
+// command reports per map.
+type worldcolStats struct {
+	Meshes    int
+	Vertices  int
+	Triangles int
+	Hulls     int
+}
+
+// ExtractWorldCollision reads a map's world collision meshes from the local
+// CS2 install and writes them to outDir/<map>.worldcol (atomic write). cs2Dir
+// is the folder holding pak01_dir.vpk (see FindCS2); the map VPK is
+// <cs2Dir>/maps/<map>.vpk. The world model is found through the map's
+// manifest (the RED2 block of maps/<map>.vmap_c), not a hard-coded name.
+// Returns the output path and the number of meshes written.
+func ExtractWorldCollision(cs2Dir, mapName, outDir string) (string, int, error) {
+	out, stats, err := extractWorldCollision(cs2Dir, mapName, outDir)
+	if err != nil {
+		return "", 0, err
+	}
+	return out, stats.Meshes, nil
+}
+
+// extractWorldCollision is ExtractWorldCollision with the per-map summary
+// (mesh/vertex/triangle/hull counts) for the dev tool's report.
+func extractWorldCollision(cs2Dir, mapName, outDir string) (string, worldcolStats, error) {
+	var zero worldcolStats
+	if !supportedMaps[mapName] {
+		return "", zero, fmt.Errorf("worldcol: %s is not a supported map", mapName)
+	}
+	vpkPath := filepath.Join(cs2Dir, "maps", mapName+".vpk")
+	v, err := openVPK(vpkPath)
+	if err != nil {
+		return "", zero, fmt.Errorf("worldcol: %w", err)
+	}
+	defer v.close()
+
+	mapData, found, err := v.read("maps/" + mapName + ".vmap_c")
+	if err != nil || !found {
+		return "", zero, fmt.Errorf("worldcol: map resource maps/%s.vmap_c: found=%v err=%v", mapName, found, err)
+	}
+	blocks, err := source2.ParseResource(mapData)
+	if err != nil {
+		return "", zero, fmt.Errorf("worldcol: %w", err)
+	}
+	red2, ok := source2.FindBlock(blocks, "RED2")
+	if !ok {
+		return "", zero, fmt.Errorf("worldcol: %s has no manifest block", mapName)
+	}
+	manifest, err := source2.Decode(red2)
+	if err != nil {
+		return "", zero, fmt.Errorf("worldcol: manifest: %w", err)
+	}
+	root, _ := manifest.Root.(map[string]any)
+	children, _ := root["m_ChildResourceList"].([]any)
+	worldModel := ""
+	for _, c := range children {
+		name, _ := c.(string)
+		if strings.HasSuffix(name, "/world_physics.vmdl") {
+			worldModel = name
+			break
+		}
+	}
+	if worldModel == "" {
+		// Some maps (de_anubis, de_inferno, de_vertigo) ship the model in the
+		// VPK but do not list it in the top manifest. The conventional path
+		// is then the only source.
+		if fileExistsInVPK(v, "maps/"+mapName+"/world_physics.vmdl_c") {
+			worldModel = "maps/" + mapName + "/world_physics.vmdl"
+		} else {
+			return "", zero, fmt.Errorf("worldcol: %s has no world_physics.vmdl", mapName)
+		}
+	}
+
+	modelData, found, err := v.read(worldModel + "_c")
+	if err != nil || !found {
+		return "", zero, fmt.Errorf("worldcol: %s_c: found=%v err=%v", worldModel, found, err)
+	}
+	modelBlocks, err := source2.ParseResource(modelData)
+	if err != nil {
+		return "", zero, fmt.Errorf("worldcol: %w", err)
+	}
+	phys, ok := source2.FindBlock(modelBlocks, "PHYS")
+	if !ok {
+		return "", zero, fmt.Errorf("worldcol: %s has no PHYS block", worldModel)
+	}
+	kv, err := source2.Decode(phys)
+	if err != nil {
+		return "", zero, fmt.Errorf("worldcol: PHYS: %w", err)
+	}
+	meshes, err := source2.PhysicsMeshes(kv)
+	if err != nil {
+		return "", zero, fmt.Errorf("worldcol: %w", err)
+	}
+	// The hulls ride along for the summary (the convex pieces of the same
+	// rnShape; empty for a pure world mesh). Their parse walks the same
+	// m_meshes, so the mesh decode above is what gets written — never this
+	// second pass's copy.
+	hulls, _, err := source2.PhysicsShapes(kv)
+	if err != nil {
+		return "", zero, fmt.Errorf("worldcol: hulls: %w", err)
+	}
+
+	stats := worldcolStats{Meshes: len(meshes), Hulls: len(hulls)}
+	for i, m := range meshes {
+		stats.Vertices += len(m.Vertices)
+		stats.Triangles += len(m.Triangles)
+		// Refuse output whose triangles point outside their mesh: that means a
+		// decode error, not a map.
+		if at := m.Validate(); at >= 0 {
+			return "", zero, fmt.Errorf("worldcol: %s mesh %d triangle %d indexes outside its vertices", mapName, i, at)
+		}
+	}
+	if err := os.MkdirAll(outDir, 0o755); err != nil {
+		return "", zero, err
+	}
+	out := filepath.Join(outDir, mapName+".worldcol")
+	tmp, err := os.CreateTemp(outDir, mapName+".worldcol.*.tmp")
+	if err != nil {
+		return "", zero, err
+	}
+	defer func() { _ = os.Remove(tmp.Name()) }()
+	if err := source2.WriteMeshes(tmp, meshes); err != nil {
+		_ = tmp.Close()
+		return "", zero, err
+	}
+	if err := tmp.Close(); err != nil {
+		return "", zero, err
+	}
+	if err := os.Rename(tmp.Name(), out); err != nil {
+		return "", zero, err
+	}
+	return out, stats, nil
+}
+
+// fileExistsInVPK reports whether the VPK holds the named file (case-insensitive).
+func fileExistsInVPK(v *vpk, name string) bool {
+	_, ok := v.entries[strings.ToLower(name)]
+	return ok
+}

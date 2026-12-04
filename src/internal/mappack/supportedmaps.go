@@ -11,7 +11,15 @@ var supportedMaps = map[string]bool{
 }
 
 // SupportedRenderMaps returns the maps whose render geometry is extracted, sorted.
-func SupportedRenderMaps() []string {
+func SupportedRenderMaps() []string { return supportedMapNames() }
+
+// SupportedWorldCollisionMaps returns the maps whose world collision is
+// extracted, sorted — the same supported set, named for its surface.
+func SupportedWorldCollisionMaps() []string { return supportedMapNames() }
+
+// supportedMapNames is THE sorted view of supportedMaps (one loop, both
+// surfaces above).
+func supportedMapNames() []string {
 	out := make([]string, 0, len(supportedMaps))
 	for m := range supportedMaps {
 		out = append(out, m)
