@@ -1862,3 +1862,20 @@ at the end of the section.
   311,281 inner nodes satisfy the invariant under this reading.
   **Source** — the layout in VRF `Resource/ResourceTypes/RubikonPhysics/Shapes/Mesh.cs`
   (fetched 2026-11-22), plus the measurement in `src/internal/mappack/source2_raycast_test.go`.
+
+- **Player step height (walk up without jumping)** — 18 units is the
+  Source-engine default (`sv_stepsize`) across the CS lineage: CS 1.6 and
+  CS:Source list the default as 18, and the CS:GO mapper's reference gives
+  "maximum object height for stepping without jumping: 18" (stairs 16 deep ×
+  8 high). `sv_stepsize` exists in CS2's convar list (build 11268945,
+  Nov 2026); a CS2-specific default value was not directly confirmed — treat
+  18 as the conservative generic walk bound, not a measured CS2 value.
+  Related movement constants measured by the community (awpy/cs2-nav):
+  standing jump ≈ 55.8 units, crouch jump ≈ 66.0 units, gravity 800,
+  player 32 wide × 72 tall × 54 crouch.
+  **Source** — https://slashplay.gg/commands/counter-strike-source/sv_stepsize
+  and https://slashplay.gg/commands/counter-strike-1-6/sv_stepsize
+  (2026-12-04);
+  https://www.worldofleveldesign.com/categories/csgo-tutorials/csgo-sdk-beginner-03-scale-dimension-proportion.php
+  (2026-12-04); https://docs.rs/cs2-nav/latest/src/cs2_nav/constants.rs.html
+  (2026-12-04); https://s2v.app/SchemaExplorer/cs2/convars (2026-12-04).
