@@ -25,6 +25,8 @@ type Layers struct {
 	Surfaces [][]any `json:"surfaces"`
 	// Jumps: accepted jump transitions with their envelope values.
 	Jumps [][]any `json:"jumps"`
+	// Falls: accepted fall transitions (down-only, any drop depth).
+	Falls [][]any `json:"falls"`
 	// Ambiguous: stage-4 cells with cluster z's, counts, pair signatures.
 	Ambiguous [][]any `json:"ambiguous_cells"`
 	// Boxes: the generated regions for this gap.
@@ -41,6 +43,7 @@ func (a *Analysis) Layers(name string, gap int, cells []AmbCell, boxes []Region)
 			"triangles": {"mesh", "tri", "patch"},
 			"surfaces":  {"gx", "gy", "z", "occupied", "reject_reason", "reachable", "seed_index", "depth", "parent_gx", "parent_gy", "parent_z"},
 			"jumps":     {"from_gx", "from_gy", "from_z", "to_gx", "to_gy", "to_z", "d", "dz", "envelope", "clearance_samples"},
+			"falls":     {"from_gx", "from_gy", "from_z", "to_gx", "to_gy", "to_z", "d", "drop", "clearance_samples"},
 			"ambiguous": {"gx", "gy", "cluster_z", "cluster_counts", "pair_signatures"},
 		},
 		Counts: map[string]int{
@@ -48,7 +51,8 @@ func (a *Analysis) Layers(name string, gap int, cells []AmbCell, boxes []Region)
 			"walkable_triangles": len(a.Walkable), "patches": int(a.Patches),
 			"nodes": len(a.Nodes), "surfaces": len(a.Surfaces),
 			"occupied": occupied, "reachable": reachable,
-			"jump_edges": len(a.Jumps), "ambiguous_cells": len(cells), "boxes": len(boxes),
+			"jump_edges": len(a.Jumps), "fall_edges": len(a.Falls),
+			"ambiguous_cells": len(cells), "boxes": len(boxes),
 		},
 		A2:    a.HullSpace,
 		Seeds: a.Seeds,
@@ -83,6 +87,16 @@ func (a *Analysis) Layers(name string, gap int, cells []AmbCell, boxes []Region)
 	l.Ambiguous = make([][]any, 0, len(cells))
 	for _, c := range cells {
 		l.Ambiguous = append(l.Ambiguous, []any{c.GX, c.GY, c.Z, c.Counts, c.Pairs})
+	}
+	l.Falls = make([][]any, 0, len(a.Falls))
+	for _, f := range a.Falls {
+		fn := a.Nodes[a.Surfaces[f.from].node]
+		tn := a.Nodes[a.Surfaces[f.to].node]
+		l.Falls = append(l.Falls, []any{
+			int(fn.gx), int(fn.gy), a.Surfaces[f.from].z,
+			int(tn.gx), int(tn.gy), a.Surfaces[f.to].z,
+			round1(f.d), round1(f.dz), f.samples,
+		})
 	}
 	return l
 }

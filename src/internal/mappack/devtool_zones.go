@@ -283,8 +283,8 @@ func (dt *devTool) runZonesMap(name, metaDir, dir, wcDir string, writeGap int) (
 			"walkable_triangles": len(analysis.Walkable), "patches": int(analysis.Patches),
 			"nodes": len(analysis.Nodes), "surfaces": len(analysis.Surfaces),
 			"occupied": occupied, "reachable": reachable,
-			"jump_edges": len(analysis.Jumps),
-			"probes":     analysis.Probes, "occ_probes": analysis.OccProbes,
+			"jump_edges": len(analysis.Jumps), "fall_edges": len(analysis.Falls),
+			"probes": analysis.Probes, "occ_probes": analysis.OccProbes,
 		},
 		ByGap: map[string]*zonesGapEval{},
 	}
@@ -337,9 +337,10 @@ func (dt *devTool) runZonesMap(name, metaDir, dir, wcDir string, writeGap int) (
 		dt.errorf("zones: %s: %v\n", name, err)
 		return nil, 1
 	}
-	dt.printf("%s\ttris=%d patches=%d nodes=%d surfaces=%d occ=%d reach=%d jumps=%d hulls=%d hull_outside=%d seeds_ok=%d/%d probes=%d time=%s stages(walkable=%.1fs occ=%.1fs reach=%.1fs [walk %.1fs jump %.1fs])\n",
+	dt.printf("%s\ttris=%d patches=%d nodes=%d surfaces=%d occ=%d reach=%d jumps=%d falls=%d hulls=%d hull_outside=%d seeds_ok=%d/%d probes=%d time=%s stages(walkable=%.1fs occ=%.1fs reach=%.1fs [walk %.1fs jump %.1fs])\n",
 		name, len(analysis.Walkable), analysis.Patches, len(analysis.Nodes),
 		len(analysis.Surfaces), occupied, reachable, len(analysis.Jumps),
+		len(analysis.Falls),
 		ev.A2.Hulls, ev.A2.Outside, countSnapped(analysis.Seeds), len(analysis.Seeds),
 		analysis.Probes, time.Since(start).Round(time.Millisecond),
 		analysis.Stages["walkable"], analysis.Stages["occupancy"], analysis.Stages["reach"],

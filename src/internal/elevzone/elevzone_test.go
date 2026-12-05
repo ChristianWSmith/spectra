@@ -505,6 +505,202 @@ func TestSymDiffExactAreas(t *testing.T) {
 	}
 }
 
+// --- fall edges (down-only transitions) -------------------------------------
+
+// floorRect is an up-facing quad at [x0,x1]×[y0,y1], height z0 — a floor
+// plate at an arbitrary position (floorQuad only spans [0,size]²).
+func floorRect(x0, y0, x1, y1, z0 float32) source2.Mesh {
+	v := []source2.Vec3{{x0, y0, z0}, {x1, y0, z0}, {x1, y1, z0}, {x0, y1, z0}}
+	return source2.Mesh{
+		Min:       source2.Vec3{x0, y0, z0},
+		Max:       source2.Vec3{x1, y1, z0},
+		Vertices:  v,
+		Triangles: []source2.Triangle{{0, 1, 2}, {0, 2, 3}},
+	}
+}
+
+// surfacesAt returns the surface indices standing at lattice node (gx, gy).
+func surfacesAt(a *Analysis, gx, gy int32) []int32 {
+	var out []int32
+	for i := range a.Surfaces {
+		nd := a.Nodes[a.Surfaces[i].node]
+		if nd.gx == gx && nd.gy == gy {
+			out = append(out, int32(i))
+		}
+	}
+	return out
+}
+
+// A player walks off any ledge: a clear drop whose landing column carries
+// no geometry between the two levels is claimed as a FALL — down-only
+// (to.z < from.z), bounded by JumpDist, and recorded ONCE: the frozen
+// ellipse's down half is no longer evaluated, so Jumps stays empty for a
+// descent the old symmetric bound also used to consider (64u, d=32 —
+// env 0.986 inside the ellipse's lower half).
+func TestFallClearDropAccepted(t *testing.T) {
+	src := floorRect(0, 0, 16, 16, 0)      // source floor: node (0,0)
+	low := floorRect(16, 0, 200, 256, -64) // landing plate: nodes gx ≥ 1
+	a, err := Analyze(Input{
+		Meshes: []source2.Mesh{src, low},
+		Seeds:  []Seed{{Label: "s", X: 8, Y: 8}},
+	})
+	if err != nil {
+		t.Fatalf("Analyze: %v", err)
+	}
+	landed := false
+	for _, i := range surfacesAt(a, 2, 0) { // node (40, 8), z = -64
+		if s := &a.Surfaces[i]; s.z == -64 {
+			if !s.occ {
+				t.Fatal("landing surface must be occupied (walkable + clear)")
+			}
+			if !s.reach {
+				t.Fatal("clear drop must be claimed by a fall edge")
+			}
+			landed = true
+		}
+	}
+	if !landed {
+		t.Fatal("fixture: landing surface at node (40,8) missing")
+	}
+	if len(a.Falls) == 0 {
+		t.Fatal("no fall edge recorded for a clear drop")
+	}
+	wantDrop := false
+	for _, f := range a.Falls {
+		if f.dz == 64 && f.d == 32 {
+			wantDrop = true
+		}
+	}
+	for _, f := range a.Falls {
+		if a.Surfaces[f.to].z >= a.Surfaces[f.from].z {
+			t.Errorf("fall edge is not down-only: %v → %v",
+				a.Surfaces[f.from].z, a.Surfaces[f.to].z)
+		}
+		if f.d > JumpDist {
+			t.Errorf("fall edge d=%.1f exceeds JumpDist", f.d)
+		}
+	}
+	if !wantDrop {
+		t.Errorf("the 64u, 32u drop (inside the ellipse's old down half) missing from falls: %+v", a.Falls)
+	}
+	// THE PARTITION INVARIANT: no jump edge may ever descend (rise ≥ 0
+	// owns up and level, the fall rule owns every descent), so the 64u
+	// drop cannot appear in Jumps even though the ellipse's down half
+	// (env 0.986 at d=32) used to consider it. Flat same-level fill-ins
+	// (rise = 0) remain jump edges — they are not descents.
+	for _, j := range a.Jumps {
+		if a.Surfaces[j.to].z < a.Surfaces[j.from].z {
+			t.Errorf("jump edge descends: z=%v → z=%v",
+				a.Surfaces[j.from].z, a.Surfaces[j.to].z)
+		}
+	}
+}
+
+// Geometry in the landing's descent column between the two levels blocks
+// the fall: the lower floor stays unreachable and no fall edge is drawn to
+// anything under the blocker. The blocker sits outside the landing's own
+// standing box (so the landing stays occupied) and inside the column
+// sweep's step-band window.
+func TestFallBlockedDescentRejected(t *testing.T) {
+	src := floorRect(0, 0, 16, 16, 0)
+	low := floorRect(16, 0, 200, 256, -64)
+	// Plane at −11: above the landing's box top (−10) — the landing
+	// is still occupied — and inside the sweep sample at feet −32
+	// ([−14, 22]) — the descent below it is blocked.
+	blocker := floorRect(16, -64, 200, 320, -11)
+	a, err := Analyze(Input{
+		Meshes: []source2.Mesh{src, low, blocker},
+		Seeds:  []Seed{{Label: "s", X: 8, Y: 8}},
+	})
+	if err != nil {
+		t.Fatalf("Analyze: %v", err)
+	}
+	for _, i := range surfacesAt(a, 2, 0) {
+		s := &a.Surfaces[i]
+		if s.z == -64 && s.reach {
+			t.Fatal("surface under a blocked descent column must stay unreachable")
+		}
+	}
+	for _, f := range a.Falls {
+		if a.Surfaces[f.to].z == -64 {
+			t.Errorf("fall edge drawn into a blocked column: %v → %v",
+				a.Surfaces[f.from].z, a.Surfaces[f.to].z)
+		}
+	}
+	// A short drop onto the blocker's own top is a DIFFERENT column story:
+	// 11u is inside the walk step, so the walk flood must claim it — only
+	// the column BELOW the blocker is refused.
+	ctrl := false
+	for _, i := range surfacesAt(a, 1, 0) {
+		if s := &a.Surfaces[i]; s.z == -11 && s.occ && s.reach {
+			ctrl = true
+		}
+	}
+	if !ctrl {
+		t.Error("fixture: the 11u step onto the blocker top should be walked (control)")
+	}
+}
+
+// Down-only: a surface far ABOVE the seed is never claimed — a fall never
+// ascends, and the frozen jump envelope owns rises ≤ JumpRise (300 > 65).
+// No edge of either kind may reach it.
+func TestFallNeverAscends(t *testing.T) {
+	src := floorRect(0, 0, 16, 16, 0)
+	up := floorRect(32, 0, 200, 256, 300) // raised floor 300u above
+	a, err := Analyze(Input{
+		Meshes: []source2.Mesh{src, up},
+		Seeds:  []Seed{{Label: "s", X: 8, Y: 8}},
+	})
+	if err != nil {
+		t.Fatalf("Analyze: %v", err)
+	}
+	found, reached := false, false
+	for _, i := range surfacesAt(a, 2, 0) {
+		if s := &a.Surfaces[i]; s.z == 300 {
+			found = true
+			if !s.occ {
+				t.Fatal("fixture: raised floor must be occupied")
+			}
+			if s.reach {
+				reached = true
+			}
+		}
+	}
+	if !found {
+		t.Fatal("fixture: raised floor surface at node (40,8) missing")
+	}
+	if reached {
+		t.Error("a rise beyond JumpRise must not be claimed by any edge kind")
+	}
+	if len(a.Falls) != 0 {
+		t.Errorf("a fall must never ascend, got %d fall edges", len(a.Falls))
+	}
+	if len(a.Jumps) != 0 {
+		t.Errorf("rise 300 is outside the jump envelope, got %d jump edges", len(a.Jumps))
+	}
+}
+
+// The descent-column sampler honors the frozen sampling interval: n =
+// ceil(drop / JumpSampleStep) interior samples (minimum 2 with the
+// endpoints), so geometry anywhere in the column's step-band windows is
+// seen — the blocked-descent test above pins the behavior end to end.
+func TestFallSampleInterval(t *testing.T) {
+	cases := []struct {
+		drop float64
+		want int32
+	}{
+		{32, 2},   // ceil(1) = 2
+		{64, 2},   // ceil(2) = 2
+		{65, 3},   // ceil(2.03) = 3 — a drop the ellipse could not cross
+		{600, 19}, // ceil(18.75) = 19 — deep shaft
+	}
+	for _, c := range cases {
+		if got := jumpSamples(0, c.drop); got != c.want {
+			t.Errorf("drop %.0f: %d samples, want %d", c.drop, got, c.want)
+		}
+	}
+}
+
 // --- determinism ------------------------------------------------------------
 
 // The same input run twice must produce byte-identical stage-4 output and
