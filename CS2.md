@@ -1834,6 +1834,56 @@ at the end of the section.
   The VRF `MapExtract` method names come from the search snippet; check them
   against the repo before relying on them.
 
+- **CS2 navigation meshes ship in the map VPKs (`maps/<map>.nav`, 2026-12-05)** —
+  the bot pathfinding mesh is a DISTRIBUTED file, not runtime-generated:
+  every gameplay map VPK in the local install (23 of 23 `de_*`/`cs_*`/`ar_*`
+  plus `rush_001` and `lobby_mapveto`) contains an embedded
+  `maps/<map>.nav` entry (de_nuke.nav 588,987 B; lobby_mapveto.nav 970 B;
+  `_vanity` and `workshop_preview_*` shells have none or a 247-byte stub).
+  `pak01_dir.vpk` carries only global nav config (`scripts/nav_hulls.vdata_c`,
+  `scripts/navlinks.vdata_c`), never a per-map mesh. Format (VRF's reference
+  reader): LE magic 0xFEEDFACE, version 36 / sub-version 1 / navgen version
+  13 on all 10 competitive maps probed; then place names, a shared polygon
+  vertex table (v≥31), areas (id, int64 attribute flags, hull index, polygon
+  index → 3–4 corner polygon with per-corner z, per-corner connection lists
+  of (area-id, edge-id), hiding-spot records, ladders-above/below id lists),
+  a ladder table (id, width, top/bottom xyz, length, direction, and the
+  connected top-forward/left/right/behind + bottom/left/right area ids),
+  transformed bounds, generation params (per-hull radius/height/max-climb/
+  max-slope/jump bounds — measured dust2+nuke: radius 16, height 71, crouch
+  35.5, maxClimb 16, maxSlope 50°, jumpDown 157, jumpHorizBase 64,
+  jumpUp 68), then KV3 blocks (movable-mesh settings, game data, extra gen
+  params, custom data — CS2 stores bot analysis/hiding spots there).
+  Attribute 0x10000 = CrouchHeight (44 areas de_nuke, 83 de_cache, 14
+  de_dust2); the named flags (Jump 0x2, Stairs 0x1000, …) apply to v≥35,
+  and no area in the maps probed carried any flag other than CrouchHeight —
+  walk vs jump vs fall is NOT tagged per edge; it emerges from the hull's
+  gen params. Measured by a scratch decode of the local install's files
+  against VRF's reader: de_dust2 2,242 areas (exactly matches awpy's
+  published count), de_nuke 3,040 areas + 6 ladders (rises 93–271 u; all
+  ladder tops sit inside the single 3,032-area ground component — an
+  8-area island at (948,−1180) is unreachable even via ladders),
+  de_cache 2,209 + 1, de_mirage 2,544 + 2, de_inferno 2,739, de_overpass
+  3,938 + 1, de_train 2,154 + 11, de_ancient 1,969, de_anubis 2,633,
+  de_vertigo 2,105 (2,073 XY-stacked area pairs >48 u apart — the
+  multi-level ambiguity is explicit in nav). Point checks on de_nuke: the
+  documented walk-flood boundary crossing (2192,−576) and the east-edge
+  ledge (3240,−1016) are OUTSIDE the nav union; the ramp foot (1624,−536)
+  is inside with area z −412..−348 (pipeline: −416 floor → −352 ledge).
+  **Source** — local install probe + scratch parser (2026-12-05):
+  `maps/*.vpk` VPK v2 tree listing and a full decode of ten `.nav` files;
+  VRF `ValveResourceFormat/NavMesh/{NavMeshFile,NavMeshArea,NavMeshConnection,
+  NavMeshLadder,NavMeshGenerationParams,NavMeshGenerationHullParams,
+  NavMeshHidingSpot,NavMeshTransformedBounds,NavAttributeFlags}.cs`
+  (MIT, fetched 2026-12-05),
+  https://github.com/ValveResourceFormat/ValveResourceFormat/tree/master/ValveResourceFormat/NavMesh
+  and
+  https://s2v.app/ValveResourceFormat/api/ValveResourceFormat.NavMesh.NavMeshFile.html
+  (2026-12-05); awpy nav docs ("awpy-data supplies CS2 .nav files",
+  "CS2 ships 36", dust2 2,242 areas),
+  https://awpy.readthedocs.io/en/latest/nav.html (2026-12-05);
+  Rust parser cs2-nav, https://docs.rs/cs2-nav (2026-12-05).
+
 - **Binary KV3 v5 and the physics layout in CS2 map resources (2026-11-22, spike)**
   - Resource container: 16-byte header (file size, header version 12, version,
     block offset, block count). Directory entries are 12 bytes: FourCC, offset
