@@ -36,6 +36,20 @@ import (
 //
 // The label is deterministic (fixed raster, fixed threshold), generic
 // (no per-material or per-map parameters) and computed once per extraction.
+//
+// Why 0.5 (owner-ratified 2026-12-04 after a perception review): mean
+// coverage is the right STATISTIC — below visual resolution the eye
+// itself integrates to the space average (Talbot's law, spatial domain),
+// and engines model opacity the same way (alpha-to-coverage;
+// alphaCutoff defaults to 0.5 in glTF MASK mode, specified for leaves and
+// wire fences). Alpha is linear by specification (W3C PNG-3), so there is
+// no transfer function to apply. No background-independent perceptual
+// threshold exists in the literature — perceived transparency is a
+// contrast ratio against the background, which is not an input here — so
+// 0.5 is the symmetric majority point and a cross-engine convention, not
+// a perceptual prediction: perceived see-through-ness is view- and
+// background-dependent (spatial-frequency regime + Metelli contrast
+// conditions), while this label is a distance-free geometric rule.
 
 // Composed-coverage labels stored in the material sidecar.
 const (
