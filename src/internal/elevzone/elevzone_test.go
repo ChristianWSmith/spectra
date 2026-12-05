@@ -259,7 +259,7 @@ func TestClusteringGapSplit(t *testing.T) {
 	}
 	a := &Analysis{Nodes: []node{n0, n1}, Surfaces: all,
 		nodeAt: map[nodeKey]int32{{0, 0}: 0, {1, 0}: 1}, Stages: map[string]float64{}}
-	_, boxes := a.Ambiguity(18)
+	_, boxes := a.Ambiguity(18, nil)
 	// Only node 1 (catwalk pair) is ambiguous at gap 18 — the stair chain
 	// (max step 18, not > 18) is one cluster.
 	if len(boxes) != 1 {
@@ -270,9 +270,157 @@ func TestClusteringGapSplit(t *testing.T) {
 	}
 	// gap 54: the stair chain (54−0 not > 54? chain steps are 18 each —
 	// still one cluster); force a real split by a wider gap test:
-	_, boxes54 := a.Ambiguity(54)
+	_, boxes54 := a.Ambiguity(54, nil)
 	if len(boxes54) != 1 {
 		t.Fatalf("gap 54: stair chain still one cluster, want 1 box, got %d", len(boxes54))
+	}
+}
+
+// --- same-band formation rule (owner ruling, 2026-12-04) --------------------
+
+// nukeBands are Nuke's pack layers in display order (default/Upper
+// first): the boundary z −495 belongs to the Upper band's half-open
+// [−495, 10000), exactly as layers.js assigns it to a panel.
+var nukeBands = []Band{{ZMin: -495, ZMax: 10000}, {ZMin: -10000, ZMax: -495}}
+
+// ambFixture is one lattice node holding a reachable surface at each
+// given z — the minimal stage-4 input for the formation rule.
+func ambFixture(zs ...float64) *Analysis {
+	all := make([]surface, len(zs))
+	for i, z := range zs {
+		all[i] = surface{node: 0, z: z, occ: true, reach: true, seed: -1, parent: -1, depth: 0}
+	}
+	return &Analysis{
+		Nodes:    []node{{gx: 3, gy: 4, x: 56, y: 72, surfStart: 0, surfEnd: int32(len(zs))}},
+		Surfaces: all,
+		nodeAt:   map[nodeKey]int32{{3, 4}: 0},
+		Stages:   map[string]float64{},
+	}
+}
+
+// bandIndexFor is the port of layers.js layerIndexForZ: half-open, the
+// first band claiming z wins, a boundary value belongs to the band whose
+// zMin it is, a non-finite bound never claims, and anything unprovable
+// falls back to band 0.
+func TestBandIndexHalfOpenConvention(t *testing.T) {
+	cases := []struct {
+		z    float64
+		want int
+	}{
+		{-495, 0},      // exactly Upper's zMin → Upper (never both)
+		{-495.0001, 1}, // a hair below → Lower
+		{-496, 1},
+		{-10000, 1},     // Lower's own zMin → Lower
+		{-10000.1, 0},   // below every band → default panel
+		{10000, 0},      // Upper's exclusive top → outside → default panel
+		{9999.9, 0},     // inside Upper
+		{math.NaN(), 0}, // missing z proves no panel → default
+	}
+	for _, c := range cases {
+		if got := bandIndexFor(c.z, nukeBands); got != c.want {
+			t.Errorf("bandIndexFor(%v) = %d, want %d", c.z, got, c.want)
+		}
+	}
+	// No bands at all: one panel, everything is band 0.
+	if got := bandIndexFor(500, nil); got != 0 {
+		t.Errorf("bandIndexFor(500, no bands) = %d, want 0", got)
+	}
+	// A band with a non-finite bound never claims (layers.js skips it).
+	weird := []Band{{ZMin: math.Inf(-1), ZMax: math.Inf(1)}, {ZMin: -100, ZMax: 100}}
+	if got := bandIndexFor(0, weird); got != 1 {
+		t.Errorf("±Inf band claimed z=0 as band %d, want the finite band 1", got)
+	}
+}
+
+// A cell is ambiguous only when ≥2 clusters share one LEVEL BAND:
+// cross-band overlap is the multi-panel display's separation and never
+// becomes an indicator box; an intra-band pair is kept exactly as before.
+func TestSameBandRuleSplitsCrossAndIntraBand(t *testing.T) {
+	// Cross-band: floor −600 (Lower panel) with −400 over it (Upper
+	// panel) — different bands → suppressed entirely.
+	cells, boxes := ambFixture(-600, -400).Ambiguity(DefaultGap, nukeBands)
+	if len(cells) != 0 || len(boxes) != 0 {
+		t.Errorf("cross-band cell must be suppressed, got %d cells %d boxes",
+			len(cells), len(boxes))
+	}
+	// Intra-band control: −700 and −600 both in the Lower band → kept
+	// (box merge/threshold/scope unchanged: one pair, one box).
+	cells, boxes = ambFixture(-700, -600).Ambiguity(DefaultGap, nukeBands)
+	if len(cells) != 1 || len(boxes) != 1 {
+		t.Fatalf("intra-band cell must be kept, got %d cells %d boxes",
+			len(cells), len(boxes))
+	}
+	b := boxes[0]
+	if b.ReferenceZ != (-700-600)/2 || b.Above != 50-Headroom || b.Below != 50-Headroom {
+		t.Errorf("box thresholds changed: ref=%v above=%v below=%v",
+			b.ReferenceZ, b.Above, b.Below)
+	}
+	if b.ZMin == nil || *b.ZMin != -700-Headroom || b.ZMax == nil || *b.ZMax != -600+Headroom {
+		t.Errorf("box scope = [%v,%v), want [−708,−592)",
+			deref(b.ZMin), deref(b.ZMax))
+	}
+}
+
+// The half-open boundary decides panel membership: a cluster exactly at a
+// band's zMin is IN that band, so it pairs with its own band and never
+// with the band below it.
+func TestBandBoundaryClusterPairing(t *testing.T) {
+	// −600 (Lower) vs −495 (exactly Upper's zMin) → cross-band → no box.
+	if _, boxes := ambFixture(-600, -495).Ambiguity(DefaultGap, nukeBands); len(boxes) != 0 {
+		t.Errorf("boundary cluster must join the UPPER band, got %d boxes", len(boxes))
+	}
+	// −495 (Upper) vs −400 (Upper) → same band → box kept.
+	if _, boxes := ambFixture(-495, -400).Ambiguity(DefaultGap, nukeBands); len(boxes) != 1 {
+		t.Errorf("intra-Upper boundary pair must be kept, got %d boxes", len(boxes))
+	}
+	// −496 (just below the boundary, Lower) vs −600 (Lower) → box kept.
+	if _, boxes := ambFixture(-600, -496).Ambiguity(DefaultGap, nukeBands); len(boxes) != 1 {
+		t.Errorf("intra-Lower pair below the boundary must be kept, got %d boxes", len(boxes))
+	}
+}
+
+// A ≥3-cluster cell contributes only its SAME-BAND pairs: the cross-band
+// pair is dropped, and the report still lists every cluster with its band
+// (adjudication data for the residual-box histograms).
+func TestMixedBandCellKeepsOnlySameBandPairs(t *testing.T) {
+	cells, boxes := ambFixture(-768, -600, -400).Ambiguity(DefaultGap, nukeBands)
+	if len(cells) != 1 {
+		t.Fatalf("want 1 cell, got %d", len(cells))
+	}
+	c := cells[0]
+	if len(c.Pairs) != 1 || c.Pairs[0] != [2]int{-768, -600} {
+		t.Errorf("pairs = %v, want only the Lower-band pair (−768,−600)", c.Pairs)
+	}
+	if len(c.Bands) != 3 || c.Bands[0] != 1 || c.Bands[1] != 1 || c.Bands[2] != 0 {
+		t.Errorf("cluster bands = %v, want [1 1 0] (Lower, Lower, Upper)", c.Bands)
+	}
+	if len(boxes) != 1 {
+		t.Errorf("want exactly the one same-band box, got %d", len(boxes))
+	}
+}
+
+// A map with no declared sections is ONE band covering everything: every
+// multi-cluster cell stays eligible — on a single panel the indicator is
+// the only disambiguation (documented as correct in elevzone.Band).
+func TestSingleBandMapKeepsEveryCell(t *testing.T) {
+	// The same pair Nuke's bands suppress (−600/−400) stays ambiguous
+	// with no bands declared.
+	cells, boxes := ambFixture(-600, -400).Ambiguity(DefaultGap, nil)
+	if len(cells) != 1 || len(boxes) != 1 {
+		t.Fatalf("single-band map: every cell must be eligible, got %d cells %d boxes",
+			len(cells), len(boxes))
+	}
+	// Three clusters → all three pairs, pairwise boxes (the pre-ruling
+	// behaviour, unchanged for single-band maps).
+	cells, boxes = ambFixture(-768, -640, -416).Ambiguity(DefaultGap, nil)
+	if len(cells) != 1 || len(cells[0].Pairs) != 3 || len(boxes) != 3 {
+		t.Errorf("single-band 3-cluster cell: got %d cells, %d pairs, %d boxes; want 1/3/3",
+			len(cells), len(cells[0].Pairs), len(boxes))
+	}
+	for _, bnd := range cells[0].Bands {
+		if bnd != 0 {
+			t.Errorf("single-band map assigned cluster to band %d, want 0", bnd)
+		}
 	}
 }
 
@@ -343,7 +491,7 @@ func triCellAmbiguity() ([]AmbCell, []Region) {
 		nodeAt:   map[nodeKey]int32{{3, 4}: 0},
 		Stages:   map[string]float64{},
 	}
-	return a.Ambiguity(65)
+	return a.Ambiguity(65, nil)
 }
 
 // --- hull up-faces (stairs built as hull brushes) ---------------------------
@@ -775,7 +923,7 @@ func TestDeterministicOutput(t *testing.T) {
 		if err != nil {
 			t.Fatalf("Analyze: %v", err)
 		}
-		cells, boxes := a.Ambiguity(65)
+		cells, boxes := a.Ambiguity(65, nil)
 		out := a.Layers("synthetic", 65, cells, boxes)
 		b, err := json.Marshal(out)
 		if err != nil {

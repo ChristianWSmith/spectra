@@ -23,10 +23,12 @@
 //     only) and fall edges (down-only, any drop depth — the descent column
 //     swept with the crouch box). Occupied but unreachable surfaces are
 //     recorded separately — occupancy is not reachability.
-//  4. Ambiguity → boxes: per cell, the reachable standing z's are clustered;
-//     a cell with ≥2 clusters is ambiguous, cells merge greedily into
-//     axis-aligned boxes with uniform thresholds, and z_min/z_max scope each
-//     box to the span of its own clusters.
+//  4. Ambiguity → boxes: per cell, the reachable standing z's are clustered
+//     and partitioned by level band (the pack's layers[]); a cell with ≥2
+//     clusters in ONE band is ambiguous — cross-band overlap is the
+//     multi-panel display's separation, never a box — cells merge greedily
+//     into axis-aligned boxes with uniform thresholds, and z_min/z_max
+//     scope each box to the span of its own clusters.
 package elevzone
 
 import (
