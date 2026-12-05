@@ -35,6 +35,13 @@ import (
 // A cell with ≥3 clusters contributes one box per cluster PAIR; the
 // contract's first-match ordering (smaller area first, then a total
 // coordinate order) resolves the overlap.
+//
+// Stage 4b then fuses the per-signature boxes under the owner's
+// ZQuantum verdict tolerance (fusion.go): drifting signatures within
+// one quantization unit of a shared verdict edge merge into one box,
+// multi-class cells keep their boxes verbatim, and the XY union is
+// preserved exactly before sortRegions re-establishes first-match
+// order.
 
 // AmbCell is one ambiguous cell in the layer report: its cluster z's
 // (quantized, ascending) with member counts, the level band each cluster
@@ -55,8 +62,7 @@ type AmbCell struct {
 // with a same-band cluster pair — and the merged, threshold-uniform boxes
 // built from them.
 func (a *Analysis) Ambiguity(gap int, bands []Band) (cells []AmbCell, boxes []Region) {
-	type sig struct{ lo, hi int64 } // quantized cluster pair, ZQuantum units
-	cellsOf := make(map[sig][]nodeKey)
+	cellsOf := make(map[pairSig][]nodeKey)
 
 	for ni := range a.Nodes {
 		nd := &a.Nodes[ni]
@@ -126,7 +132,7 @@ func (a *Analysis) Ambiguity(gap int, bands []Band) (cells []AmbCell, boxes []Re
 				if lo > hi {
 					lo, hi = hi, lo
 				}
-				cellsOf[sig{lo, hi}] = append(cellsOf[sig{lo, hi}], nodeKey{nd.gx, nd.gy})
+				cellsOf[pairSig{lo, hi}] = append(cellsOf[pairSig{lo, hi}], nodeKey{nd.gx, nd.gy})
 				pairs = append(pairs, [2]int{int(lo), int(hi)})
 			}
 		}
@@ -146,7 +152,7 @@ func (a *Analysis) Ambiguity(gap int, bands []Band) (cells []AmbCell, boxes []Re
 		return cells[i].GX < cells[j].GX
 	})
 	// Merge per signature (signature order: lo, then hi — deterministic).
-	sigs := make([]sig, 0, len(cellsOf))
+	sigs := make([]pairSig, 0, len(cellsOf))
 	for s := range cellsOf {
 		sigs = append(sigs, s)
 	}
@@ -159,7 +165,11 @@ func (a *Analysis) Ambiguity(gap int, bands []Band) (cells []AmbCell, boxes []Re
 	for _, s := range sigs {
 		boxes = append(boxes, mergeCells(cellsOf[s], s.lo, s.hi)...)
 	}
-	sortRegions(boxes)
+	// Stage 4b — fusion under the ZQuantum verdict tolerance (fusion.go):
+	// fuse drifting signatures that stay within ZQuantum of one verdict
+	// edge, keep multi-class cells' boxes verbatim, exact XY area.
+	boxes = fuseRegions(cellsOf, boxes)
+	sortRegions(boxes) // first-match order re-established over the fused list
 	return cells, boxes
 }
 
