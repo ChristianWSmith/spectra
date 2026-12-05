@@ -1978,6 +1978,34 @@ at the end of the section.
   `pak01_dir.vpk` material declarations (2026-12-05); the physics-extract
   limitation in the entry above (2026-12-04).
 
+- **Out-of-bounds enforcement lives in neither the entity lumps nor
+  world_physics (2026-12-05, quality-pass follow-up)** — Question: do the
+  entity lumps carry boundary volumes (trigger_hurt / trigger_playerclip /
+  func_playerclip) the elevation-zone pipeline could read as generic
+  occupancy exclusions? Probe (scratch Go test over all ten maps'
+  `maps/<map>/entities/*.vents_c`, deleted after the run): **no
+  trigger_playerclip or func_playerclip on any map, and trigger_hurt only
+  on de_vertigo** — ×6 there: one full-map death floor (z 9472..9664,
+  x −4096..3296, y −3040..2560) plus five local hurt zones; the other
+  nine maps ship no kill/boundary volumes at all. What exists is
+  `func_brush` (1–53 per map, thin local blockers) and
+  `func_clip_vphysics` (0–16 per map), which is solid to VPhysics objects
+  only — "QPhysics objects (such as players) can pass freely". None of
+  these volumes covers any of the nine sampled flood-escape crossings
+  (nuke ×4, anubis ×2, dust2 ×3), and nuke's reachable set spans the
+  entire worldcol extent — so neither data source encloses the playable
+  area on the escape-heavy maps. `cs_minimap_boundary` (exactly four
+  point markers per map, no model) forms a quadrilateral covering only
+  69–89% of the drawn radar footprint (nuke 84.8 / anubis 89.2 /
+  dust2 69.2 percent) and does not separate the crossings — not a usable
+  boundary either. Consequence: the entity-volume exclusion fix
+  (occupancy rejection inside trigger volumes via readModelHull +
+  worldPlanes) is generic and cheap but has nothing to read on nine of
+  ten maps; the outside-flood stays a model limit there.
+  **Source** — local probe of the ten maps' entity lumps (2026-12-05);
+  https://developer.valvesoftware.com/wiki/Func_clip_vphysics
+  (2026-12-05).
+
 - **Server visibility vs alpha-tested materials (do window bars / a grating
   texture block the server's line of sight?)** — The server never samples
   texture alpha. Visibility/bullet traces test a brush's (or model's)
