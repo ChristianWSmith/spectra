@@ -2006,6 +2006,35 @@ at the end of the section.
   https://developer.valvesoftware.com/wiki/Func_clip_vphysics
   (2026-12-05).
 
+- **No unread collision source exists in the map archives (2026-12-05,
+  RED2 manifest probe)** — Question: the sampled escape crossings were
+  open in `world_physics`, but other data sources carry PHYS blocks
+  (entity models do) — is there a second collision tree the pipeline
+  never reads? Probe (scratch Go test, deleted after the run):
+  de_nuke's `maps/de_nuke.vmap_c` RED2 manifest has **820 children —
+  exactly one physics model** (`world_physics.vmdl`, PHYS 4.69 MB, 11
+  meshes / 5,988 hulls); the suffix histogram is 806 `.vmdl` (entity
+  brush models plus worldnode render models), 3 `.vrman`, 1 `.vwnod`,
+  1 `.vwrld`, 1 `.vvis`, 1 `.vents`, 6 `.vtex`, 1 `.vdata` — no clip or
+  player-clip model, no second physics file. The unread resources were
+  decoded and key-scanned recursively for collision markers
+  (collis/phys/clip/trace/hull/solid): `worldnodes/n0.vwnod` DATA is
+  the render scene graph (m_sceneObjects, m_aggregateSceneObjects,
+  vis clusters — zero hits), `world.vwrld` DATA holds only
+  m_entityLumps/m_worldNodes references, `world.vvis` is PVS, the
+  `.vrman` files are manifests, and every worldnode aggregate `.vmdl`
+  carries render blocks (MVTX/MIDX/MDAT) with **no PHYS block**. A
+  walk-band probe ([z+18, z+54], the walk-edge midpoint rule) at the
+  sampled crossings confirms `world_physics` is clear exactly where the
+  model walked; the taller-box hits there are overhangs above the walk
+  band and centre-probe blocks the model already resolves through
+  corner placements. Conclusion: the out-of-bounds flood crosses
+  geometry that is open in every collision source the archives carry —
+  no read-side (barrier-missing) fix exists; only model-bound tuning or
+  spatial rules can close it.
+  **Source** — local probe of de_nuke's vmap_c RED2 manifest, the map
+  VPK's 827 entries, and the unread resources' DATA blocks (2026-12-05).
+
 - **Server visibility vs alpha-tested materials (do window bars / a grating
   texture block the server's line of sight?)** — The server never samples
   texture alpha. Visibility/bullet traces test a brush's (or model's)
