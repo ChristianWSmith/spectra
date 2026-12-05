@@ -312,15 +312,34 @@ func quantizeZ(z float64) float64 {
 	return math.Round(z/ZQuantum) * ZQuantum
 }
 
+// zSpan is one box's z-scope width (ZMax−ZMin, half-open span). Boxes
+// without a scope fall back to the threshold span (2·(above+headroom)),
+// which is what their scope would be.
+func zSpan(r Region) float64 {
+	if r.ZMin != nil && r.ZMax != nil {
+		return *r.ZMax - *r.ZMin
+	}
+	return 2 * (r.Above + Headroom)
+}
+
 // sortRegions imposes the contract's first-match order: smaller area first
-// (a nested box must beat its container), then a total coordinate order so
-// the result is deterministic for equal areas (scoped-before-unscoped is a
-// no-op here — every generated box is z-scoped).
+// (a nested box must beat its container), then NARROWEST z-span first —
+// the pairwise sub-box rule: a ≥3-cluster cell emits one box per cluster
+// pair over the same footprint, and the narrowest pair's verdict must be
+// tested first (the wide pair's thresholds would swallow the sample with a
+// wrong verdict; Phase-2 recommendation, would flip the catwalk-above
+// sample misses) — then a total coordinate order so the result is
+// deterministic for equal area and span (scoped-before-unscoped is a no-op
+// here — every generated box is z-scoped).
 func sortRegions(rs []Region) {
 	sort.Slice(rs, func(i, j int) bool {
 		ai, aj := rs[i].W*rs[i].H, rs[j].W*rs[j].H
 		if ai != aj {
 			return ai < aj
+		}
+		si, sj := zSpan(rs[i]), zSpan(rs[j])
+		if si != sj {
+			return si < sj
 		}
 		if rs[i].X != rs[j].X {
 			return rs[i].X < rs[j].X

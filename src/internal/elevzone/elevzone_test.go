@@ -346,6 +346,129 @@ func triCellAmbiguity() ([]AmbCell, []Region) {
 	return a.Ambiguity(65)
 }
 
+// --- hull up-faces (stairs built as hull brushes) ---------------------------
+
+// A convex hull's up-facing plane (normal z ≥ WalkableNormalZ) is floor
+// geometry: its top enters the lattice as a standing surface, occupancy
+// probes it like any floor, and the walk flood steps onto it (Δz ≤ WalkStep)
+// — a staircase made of hull brushes gets intermediate walkable surfaces
+// instead of a z-transition with no floor between.
+func TestHullTopIsWalkableFloor(t *testing.T) {
+	// Mesh floor [0,256]² at z=0; a box hull (brush step) raised 18u over
+	// the x ≥ 128 half — its top face is horizontal (normal z=1).
+	floor := floorQuad(256, 0)
+	step := source2.Hull{
+		Planes: [][4]float32{
+			{1, 0, 0, 256}, {-1, 0, 0, 128}, {0, 1, 0, 256}, {0, -1, 0, 0},
+			{0, 0, 1, 18}, {0, 0, -1, 0},
+		},
+		Vertices: []source2.Vec3{
+			{128, 0, 0}, {256, 0, 0}, {256, 256, 0}, {128, 256, 0},
+			{128, 0, 18}, {256, 0, 18}, {256, 256, 18}, {128, 256, 18},
+		},
+		Centroid: source2.Vec3{192, 128, 9},
+		Min:      source2.Vec3{128, 0, 0}, Max: source2.Vec3{256, 256, 18},
+	}
+	a, err := Analyze(Input{
+		Meshes: []source2.Mesh{floor},
+		Hulls:  []source2.Hull{step},
+		Seeds:  []Seed{{Label: "s", X: 8, Y: 8}},
+	})
+	if err != nil {
+		t.Fatalf("Analyze: %v", err)
+	}
+	// The hull top (z=18) exists as an occupied surface on the step's side
+	// of the lattice (node centre x ≥ 136 → gx ≥ 8).
+	foundTop, topReach := false, false
+	for i := range a.Surfaces {
+		s := &a.Surfaces[i]
+		nd := a.Nodes[s.node]
+		if s.z == 18 && nd.x > 136 {
+			foundTop = true
+			if s.occ && s.reach {
+				topReach = true
+			}
+		}
+	}
+	if !foundTop {
+		t.Fatal("hull top face must rasterize as a standing surface")
+	}
+	if !topReach {
+		t.Error("hull top step must be occupied AND reachable by the walk flood")
+	}
+	// The step's side faces (vertical) must NOT become surfaces.
+	for i := range a.Surfaces {
+		if s := &a.Surfaces[i]; s.z > 18 || s.z < 0 {
+			t.Errorf("unexpected surface z=%v (only the top face is a floor)", s.z)
+		}
+	}
+}
+
+// --- pairwise sub-box ordering ----------------------------------------------
+
+// The first-match contract orders equal-area boxes by NARROWEST z-span
+// first: a ≥3-cluster cell's pairwise sub-boxes share a footprint, and the
+// narrow pair's verdict must be tested before a wider pair swallows the
+// sample with a wrong threshold.
+func TestPairwiseBoxesNarrowestSpanFirst(t *testing.T) {
+	_, boxes := triCellAmbiguity()
+	if len(boxes) < 2 {
+		t.Fatalf("want pairwise boxes, got %d", len(boxes))
+	}
+	for i := 1; i < len(boxes); i++ {
+		if zSpan(boxes[i]) < zSpan(boxes[i-1]) {
+			t.Fatalf("boxes not ordered narrowest z-span first: span %v then %v",
+				zSpan(boxes[i-1]), zSpan(boxes[i]))
+		}
+	}
+	// The narrowest pair of {−768, −640, −418} is (−768,−640) — it must
+	// come first, so a sample standing on the catwalk reads "above" off its
+	// thresholds rather than a wider pair's verdict.
+	if boxes[0].ReferenceZ != (-768-640)/2 {
+		t.Errorf("first box ref = %v, want %v (narrowest pair first)",
+			boxes[0].ReferenceZ, (-768.0-640)/2)
+	}
+}
+
+// --- seed snapping: void-floor exclusion ------------------------------------
+
+// A spawn marker XY stacks floors: the seed must take the play level, not
+// a bare void/death plane whose cell has no structure above it within half
+// the map's vertical extent. When NO candidate qualifies (an open-sky
+// spawn), snapping falls back to the unfiltered rule (nearest, lowest z).
+func TestSeedVoidFloorExclusion(t *testing.T) {
+	void := floorQuad(256, -1000) // death ground, nothing above at its far side
+	floorA := floorQuad(256, 0)   // play level: structure above (B) within bound
+	floorB := floorQuad(128, 100) // roof/upper level over the near half
+	a, err := Analyze(Input{
+		Meshes: []source2.Mesh{void, floorA, floorB},
+		Seeds: []Seed{
+			{Label: "stacked", X: 8, Y: 8},      // void + A + B stacked
+			{Label: "open-sky", X: 200, Y: 200}, // void + A, nothing above A
+		},
+	})
+	if err != nil {
+		t.Fatalf("Analyze: %v", err)
+	}
+	// extent [−1000, 100] → bound 550: the void candidate (1000u of gap)
+	// is excluded where a plausible one exists, so the stacked seed takes
+	// floor A (0), never the void plane (−1000).
+	for _, s := range a.Seeds {
+		switch s.Label {
+		case "stacked":
+			if s.Z != 0 {
+				t.Errorf("stacked seed snapped z=%v, want 0 (void plane excluded)", s.Z)
+			}
+		case "open-sky":
+			// Both candidates fail the test (nothing above A here) → the
+			// exclusion is void → the unfiltered rule: nearest, lowest z.
+			if s.Z != -1000 {
+				t.Errorf("open-sky seed snapped z=%v, want −1000 (fallback = unfiltered rule)", s.Z)
+			}
+		}
+	}
+}
+
 // --- exact symmetric difference --------------------------------------------
 
 // Hand-computed small cases: two partially-overlapping 10×10 squares, an

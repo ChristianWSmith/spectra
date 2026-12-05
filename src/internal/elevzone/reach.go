@@ -74,12 +74,27 @@ func (a *Analysis) reach(seeds []Seed) error {
 	}
 
 	// Seed snapping: nearest occupied surface by XY within SeedSnap
-	// (deterministic tie-break: lower z, then lower surface index).
+	// (deterministic tie-break: lower z, then lower surface index), with a
+	// void-floor exclusion first: a candidate whose cell has NO walkable
+	// geometry above it within half the map's own vertical extent is a bare
+	// void/death plane, not a play level (vertigo's ground sits 12,480u
+	// below the structure above its cell — beyond its 8,180u bound — while
+	// every spawn/site floor on all ten maps has structure above within
+	// this bound: the widest is cache's 901u against its 903u bound). When
+	// NO candidate survives — an open-sky spawn whose cell has nothing
+	// above it at all — the exclusion is void and snapping is exactly the
+	// unfiltered rule (evidenced: no seed changes on any map but vertigo).
 	a.Seeds = nil
+	bound := (a.HullSpace.MeshBounds[5] - a.HullSpace.MeshBounds[2]) / 2
 	var work []int32 // walk-closure queue (phase 1), then jump-scan queue
 	for si, sd := range ordered {
 		out := SeedOutcome{Label: sd.Label, X: sd.X, Y: sd.Y, Z: math.NaN()}
-		best, bestD := int32(-1), math.MaxFloat64
+		anyPlausible := false
+		var cands []struct {
+			i  int32
+			d2 float64
+			ok bool
+		}
 		for i := range a.Surfaces {
 			if !a.Surfaces[i].occ {
 				continue
@@ -90,10 +105,23 @@ func (a *Analysis) reach(seeds []Seed) error {
 			if d2 > SeedSnap*SeedSnap {
 				continue
 			}
-			s := &a.Surfaces[i]
-			if d2 < bestD || (d2 == bestD && best >= 0 &&
-				(s.z < a.Surfaces[best].z || (s.z == a.Surfaces[best].z && i < int(best)))) {
-				best, bestD = int32(i), d2
+			ok := a.hasStructureAbove(a.Surfaces[i].node, a.Surfaces[i].z, bound)
+			cands = append(cands, struct {
+				i  int32
+				d2 float64
+				ok bool
+			}{int32(i), d2, ok})
+			anyPlausible = anyPlausible || ok
+		}
+		best, bestD := int32(-1), math.MaxFloat64
+		for _, c := range cands {
+			if anyPlausible && !c.ok {
+				continue // void plane — a plausible candidate exists
+			}
+			s := &a.Surfaces[c.i]
+			if best < 0 || c.d2 < bestD || (c.d2 == bestD &&
+				(s.z < a.Surfaces[best].z || (s.z == a.Surfaces[best].z && c.i < best))) {
+				best, bestD = c.i, c.d2
 			}
 		}
 		if best >= 0 {
@@ -246,6 +274,23 @@ func (a *Analysis) jumpClear(x1, y1, z1, x2, y2, z2 float64) bool {
 		}
 	}
 	return true
+}
+
+// hasStructureAbove reports whether walkable geometry stands above the
+// surface at node ni within bound world units — the void-floor test for
+// seed snapping. All surfaces count (a rejected floor is still structure);
+// the bound is half the map's own vertical extent (see reach's comment).
+func (a *Analysis) hasStructureAbove(ni int32, z, bound float64) bool {
+	if bound <= 0 {
+		return true // degenerate extent: the exclusion is off
+	}
+	nd := &a.Nodes[ni]
+	for j := nd.surfStart; j < nd.surfEnd; j++ {
+		if s := &a.Surfaces[j]; s.z > z && s.z-z <= bound {
+			return true
+		}
+	}
+	return false
 }
 
 // ReachStats counts occupied and reachable surfaces.
