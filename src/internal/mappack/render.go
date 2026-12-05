@@ -21,7 +21,10 @@ const dxgiR32G32B32Float = 6
 // ExtractRenderGeometry reads a map's render geometry (the worldnodes render
 // models, which hold the textured world) from the local CS2 install and writes
 // it to outDir/<map>.render in the worldcol mesh format, with positions in map
-// space. cs2Dir is the install's game/csgo directory (the one holding maps/).
+// space. The map's door entities are written beside it to outDir/<map>.doors
+// (the door artifact: each door's closed pose and its own geometry) — see
+// render_policy.go for why doors are not part of the static world. cs2Dir is
+// the install's game/csgo directory (the one holding maps/).
 func ExtractRenderGeometry(cs2Dir, mapName, outDir string) (string, int, error) {
 	if !supportedMaps[mapName] {
 		return "", 0, fmt.Errorf("render: %s is not a supported map", mapName)
@@ -116,7 +119,65 @@ func ExtractRenderGeometry(cs2Dir, mapName, outDir string) (string, int, error) 
 	if err := writeMaterials(out+".mats", rm.table, allMats, labels); err != nil {
 		return "", 0, err
 	}
+	// The moved geometry: door entities leave the static world above and
+	// land in their own artifact beside it (<map>.doors), each door at its
+	// closed lump pose. A map with no doors writes no file — absence is the
+	// "no doors on this map" answer, not an error.
+	if err := writeDoorArtifact(v, outDir, mapName, children); err != nil {
+		return "", 0, err
+	}
 	return out, models, nil
+}
+
+// writeDoorArtifact extracts a map's door entities into outDir/<map>.doors
+// (the source2 door-artifact format). The material policy is the static
+// one — declarations first, then the composed-coverage label — computed over
+// the DOORS' geometry alone, so the static .render and its labels are
+// exactly what they were with doors excluded.
+func writeDoorArtifact(v resourceReader, outDir, mapName string, manifestChildren []any) error {
+	doors, drm, err := doorMeshes(v, manifestChildren)
+	if err != nil {
+		return fmt.Errorf("render: doors: %w", err)
+	}
+	if len(doors) == 0 {
+		return nil
+	}
+	var all []source2.Mesh
+	var allMats [][]uint16
+	for _, d := range doors {
+		all = append(all, d.meshes...)
+		allMats = append(allMats, d.mats...)
+	}
+	decls := materialDecls(drm.table, v)
+	labels := materialLabels(drm.table, decls, all, allMats, v)
+	skip := make([]bool, len(drm.table))
+	for i := range skip {
+		skip[i] = skipByDecl(decls[i], drm.table[i]) || labels[i] == labelClear
+	}
+	geom := make([]source2.DoorGeom, 0, len(doors))
+	for _, d := range doors {
+		d.meshes, d.mats = dropSkippedMaterials(d.meshes, d.mats, skip)
+		geom = append(geom, source2.DoorGeom{
+			Class: d.class, Model: d.model, Origin: d.origin, Angles: d.angles,
+			Meshes: d.meshes,
+		})
+	}
+	path := filepath.Join(outDir, mapName+".doors")
+	tmp := path + ".tmp"
+	f, err := os.Create(tmp)
+	if err != nil {
+		return err
+	}
+	if err := source2.WriteDoors(f, geom); err != nil {
+		f.Close()
+		_ = os.Remove(tmp) // best-effort cleanup; the original error is returned
+		return err
+	}
+	if err := f.Close(); err != nil {
+		_ = os.Remove(tmp) // best-effort cleanup; the original error is returned
+		return err
+	}
+	return os.Rename(tmp, path)
 }
 
 // drawCall is one range of a render model's index buffer, with its material.

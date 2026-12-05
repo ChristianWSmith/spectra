@@ -2,25 +2,42 @@ package mappack
 
 import "strings"
 
-// The render-geometry policy. The world used for sight lines is the map's render
-// geometry (the textured world the player sees), minus two kinds of geometry.
+// The render-geometry policy. The world used for sight lines is the map's
+// render geometry (the textured world the player sees), sorted into
+// three buckets: known-solid (kept — it occludes), known-clear (dropped) and
+// unknown (kept — only evidence of transparency takes geometry out; an
+// undecodable material behaves exactly as it did before the labels, see
+// render_alpha.go).
 //
-// Dynamic entities are left out. Doors, breakables, moving brushes and physics
-// props are placed in one state, but a kill can happen with them in another
-// (doors open, crates broken, brushes moved). With them in, lines the server
-// recorded as kills were blocked. Excluding them is the conservative choice: it
-// makes sight lines more permissive, and the random-pair control shows the cost.
+// Known-clear comes in two kinds. MATERIALS are decided from their own
+// compiled declarations (their shader and F_* flags, read in
+// readMaterialDecl), not from their name: the name is a human label, and the
+// substring rule dropped solid window frames and opaque twins while keeping
+// water and glow cards (FINDINGS.md §3, "the name is a human label"). A
+// material that cannot be decoded falls back to the name list (skipByDecl).
+// Parallax glass and legacy water stay (ratified owner calls, FINDINGS.md
+// §6); foliage stays (CS2.md). An alpha-tested material that the declaration
+// rule keeps is then labelled by its composed coverage over the map's
+// geometry — mostly holes ⇒ clear, mostly opaque ⇒ solid (see render_alpha.go).
 //
-// See-through materials are left out — glass, water surfaces, additive effect
-// cards and translucent geometry — decided from the material's own compiled
-// declarations (its shader and F_* flags, read in readMaterialDecl), not from
-// its name: the name is a human label, and the substring rule dropped solid
-// window frames and opaque twins while keeping water and glow cards
-// (FINDINGS.md §3, "the name is a human label"). A material that cannot be
-// decoded falls back to the name list (skipByDecl). Cut-outs (F_ALPHA_TEST),
-// parallax glass, water-edge cases and foliage are judgment calls that stay in
-// as they are today — owner calls, not rule changes (FINDINGS.md §6).
+// ENTITIES are the other kind. Breakables, moving brushes and physics props
+// are placed in one state, but a kill can happen with them in another (crates
+// broken, brushes moved); with them in, lines the server recorded as kills
+// were blocked, so they stay out — the conservative, more-permissive side
+// (the random-pair control shows the cost). DOORS are the ratified exception:
+// they are excluded from the static world (their leaf moves) and re-admitted
+// pose-gated through the per-map door artifact (<map>.doors), placed at the
+// leaf pose the demo actually transmitted at each tick. The gate probe
+// established why a single fixed state cannot serve: at their closed lump
+// pose doors blocked 3 of the 946 acceptance kills, and doors are open at
+// kills routinely (80 open observations at nuke kills) — with the swing
+// direction varying per opening, only pose-at-tick is truth. Doors with no
+// observed pose (PVS-absent, brush doors, unknown) fall back to the closed
+// lump pose — the conservative default for every unknown (CS2.md, "Door
+// entities in demos and in the entity lump").
 var renderExcludedClasses = map[string]bool{
+	// Doors: excluded from the static .render (the leaf moves) and routed
+	// into the door artifact instead — see renderDoorClasses.
 	"prop_door_rotating":       true,
 	"func_door":                true,
 	"func_door_rotating":       true,
@@ -35,6 +52,25 @@ var renderExcludedClasses = map[string]bool{
 	"prop_physics_multiplayer": true,
 	"prop_physics_override":    true,
 }
+
+// renderDoorClasses are the excluded classes whose geometry moves as one
+// leaf around a hinge: they are routed OUT of the static .render mesh and
+// INTO the per-map door artifact (<map>.doors), where each door keeps its
+// closed pose so the sight-line occluder can place it at the pose the demo
+// transmitted (pose-gated occlusion — the comment block above). Every other
+// excluded class stays out of both artifacts. The set is a subset of
+// renderExcludedClasses (TestRenderDoorRouting pins it): the static path
+// never carries door geometry.
+var renderDoorClasses = map[string]bool{
+	"prop_door_rotating": true,
+	"func_door":          true,
+	"func_door_rotating": true,
+}
+
+// doorClass reports whether an entity class is a door: excluded from the
+// static render geometry and re-admitted, pose-gated, through the door
+// artifact.
+func doorClass(class string) bool { return renderDoorClasses[class] }
 
 // renderSkipMaterials are name fragments of materials left out of the render
 // geometry. They are the FALLBACK ONLY, for materials whose compiled file
