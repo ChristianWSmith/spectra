@@ -682,10 +682,13 @@ func surfacesAt(a *Analysis, gx, gy int32) []int32 {
 // A player walks off any ledge: a clear drop whose path carries no
 // geometry between the two levels is claimed as a FALL — down-only
 // (to.z < from.z), bounded by JumpDist, and recorded ONCE: the frozen
-// ellipse's down half never sees the descent (the pair d=240, drop=64 has
-// env 1.89 > 1 — the old symmetric bound refused it entirely, which is
-// the flagged gain). The landing sits past the departing floor's
-// footprint, so the drop path clears it.
+// ellipse's down half never sees the descent (the accepted edge here is
+// d=96, drop=64 — env 1.117 > 1, which the old symmetric bound refused
+// entirely, which is the flagged gain). The landing sits past the
+// departing floor's footprint, so the drop path clears it. The landing's
+// whole plate is then claimed by the landing walk closure (reach.go
+// walkClosure), so edges record reachability CHANGES only — no second
+// fall is drawn to ground the closure already claims.
 func TestFallClearDropAccepted(t *testing.T) {
 	src := floorRect(4, 4, 10, 10, 0)      // source floor: node (0,0)
 	low := floorRect(16, 0, 264, 256, -64) // landing plate: nodes gx ≥ 1
@@ -703,7 +706,7 @@ func TestFallClearDropAccepted(t *testing.T) {
 				t.Fatal("landing surface must be occupied (walkable + clear)")
 			}
 			if !s.reach {
-				t.Fatal("clear drop must be claimed by a fall edge")
+				t.Fatal("clear drop must reach the far landing")
 			}
 			landed = true
 		}
@@ -714,9 +717,11 @@ func TestFallClearDropAccepted(t *testing.T) {
 	if len(a.Falls) == 0 {
 		t.Fatal("no fall edge recorded for a clear drop")
 	}
+	// The flagged gain: a drop OUTSIDE the frozen ellipse's down half
+	// (env > 1 — the old symmetric bound refused it entirely) accepted.
 	wantDrop := false
 	for _, f := range a.Falls {
-		if f.dz == 64 && f.d == 240 {
+		if f.dz == 64 && jumpEnvValue(f.d, f.dz) > 1 {
 			wantDrop = true
 		}
 	}
@@ -730,12 +735,22 @@ func TestFallClearDropAccepted(t *testing.T) {
 		}
 	}
 	if !wantDrop {
-		t.Errorf("the 64u, 32u drop (inside the ellipse's old down half) missing from falls: %+v", a.Falls)
+		t.Errorf("the 64u drop outside the ellipse's down half missing from falls: %+v", a.Falls)
+	}
+	// The far plate (240u from the seed) is reached by the landing's
+	// walk closure; a fall edge to ground the closure already claims
+	// would be a redundant bridge, and edges record reachability changes.
+	for _, f := range a.Falls {
+		if f.d == 240 {
+			t.Errorf("fall edge drawn to walk-claimed ground (d=240): " +
+				"edges only record reachability changes")
+		}
 	}
 	// THE PARTITION INVARIANT: no jump edge may ever descend (rise ≥ 0
 	// owns up and level, the fall rule owns every descent), so this
 	// refusal-by-envelope drop cannot appear in Jumps. Flat same-level
-	// fill-ins (rise = 0) remain jump edges — they are not descents.
+	// transitions (rise = 0) remain jump edges where they bridge ground
+	// the walk closure cannot claim — they are not descents.
 	for _, j := range a.Jumps {
 		if a.Surfaces[j.to].z < a.Surfaces[j.from].z {
 			t.Errorf("jump edge descends: z=%v → z=%v",
@@ -901,6 +916,76 @@ func TestOccupancyCellCornerPlacement(t *testing.T) {
 	}
 	if a.OccShifted == 0 {
 		t.Error("OccShifted must count the corner-placed surface")
+	}
+}
+
+// --- walk closure (Stage 3, phase-2 landing flood) --------------------------
+
+// ledgeFixture is the 3-node staircase of 18u steps: node 2 sits 36u
+// above the start — two walk hops, none within one hop of node 0.
+func ledgeFixture() *Analysis {
+	a := &Analysis{
+		Nodes: []node{
+			{gx: 0, gy: 0, x: 8, y: 8, surfStart: 0, surfEnd: 2},
+			{gx: 1, gy: 0, x: 24, y: 8, surfStart: 2, surfEnd: 4},
+			{gx: 2, gy: 0, x: 40, y: 8, surfStart: 4, surfEnd: 5},
+		},
+		Surfaces: []surface{
+			{node: 0, z: 0, occ: true, seed: -1, parent: -1, depth: -1},
+			{node: 0, z: 18, occ: true, seed: -1, parent: -1, depth: -1},
+			{node: 1, z: 18, occ: true, seed: -1, parent: -1, depth: -1},
+			{node: 1, z: 19, occ: true, seed: -1, parent: -1, depth: -1},
+			{node: 2, z: 37, occ: true, seed: -1, parent: -1, depth: -1},
+		},
+		nodeAt: map[nodeKey]int32{{0, 0}: 0, {1, 0}: 1, {2, 0}: 2},
+		Stages: map[string]float64{},
+	}
+	a.Surfaces[0].reach = true
+	a.Surfaces[0].depth = 0
+	a.Surfaces[0].parent = -1
+	return a
+}
+
+// walkOffsets is the deterministic 8-neighbour sequence (dx, then dy).
+func walkOffsets() [][2]int32 {
+	var offsets [][2]int32
+	for dx := int32(-1); dx <= 1; dx++ {
+		for dy := int32(-1); dy <= 1; dy++ {
+			if dx != 0 || dy != 0 {
+				offsets = append(offsets, [2]int32{dx, dy})
+			}
+		}
+	}
+	return offsets
+}
+
+// One hop claims only the landing's immediate neighbours; the closure
+// walks the frontier to the end of the ledge — node 2 is out of one-hop
+// range of the start yet walk-reachable step by step. (Separate fixtures:
+// walkFlood mutates reachability — that is what it is for.)
+func TestWalkClosureClaimsWholeLedge(t *testing.T) {
+	oneHop := map[int32]bool{}
+	for _, c := range ledgeFixture().walkFlood(0, walkOffsets()) {
+		oneHop[c] = true
+	}
+	if !oneHop[2] || oneHop[4] {
+		t.Fatalf("one hop: want node 1 only, claimed = %v", oneHop)
+	}
+	claimed := ledgeFixture().walkClosure(0, walkOffsets())
+	got := map[int32]bool{0: true}
+	for _, c := range claimed {
+		got[c] = true
+	}
+	for i := int32(1); i < 5; i++ {
+		if !got[i] {
+			t.Errorf("closure must claim surface %d, claimed = %v", i, got)
+		}
+	}
+	// Idempotence: a closure over already-claimed ground claims nothing new.
+	fresh := ledgeFixture()
+	fresh.walkClosure(0, walkOffsets())
+	if more := fresh.walkClosure(0, walkOffsets()); len(more) != 0 {
+		t.Errorf("second closure re-claimed %d surfaces", len(more))
 	}
 }
 
