@@ -189,8 +189,10 @@ type ParseOptions struct {
 	OnBuild func()
 	// WindowOccluder, when set, supplies the sight-line geometry for the map
 	// named in the match; the encounter windows are then built during the
-	// parse. Nil means no windows.
-	WindowOccluder func(mapName string) (encounter.Occluder, error)
+	// parse. doors carries the demo's per-door pose timeline (collected
+	// while the parse runs) so the occluder can place each door leaf at the
+	// pose it had at each tick. Nil means no windows.
+	WindowOccluder func(mapName string, doors []encounter.DoorTrack) (encounter.Occluder, error)
 }
 
 // Parse reads one raw .dem stream, aggregating a normalized ExtractedMatch.
@@ -399,7 +401,7 @@ func Parse(ctx context.Context, r io.Reader, opts ParseOptions) (*models.Extract
 		// feeds back into them), so taking them before the first AddFrame
 		// yields the same samples the per-sink reads used to take.
 		var ingame int32
-		if (wantPos || wantState) && sinkErr == nil {
+		if (wantPos || wantState || wc != nil) && sinkErr == nil {
 			gs := p.GameState()
 			// Takeover routing (takeover.go appendTargets): during a
 			// reconnect takeover the human's own pawn is the stale
@@ -413,6 +415,14 @@ func Parse(ctx context.Context, r io.Reader, opts ParseOptions) (*models.Extract
 			// 2026-11-17).
 			targetBuf = appendTargets(targetBuf[:0], gs.Participants().Playing(), demoinfocsControls)
 			ingame = int32(gs.IngameTick())
+			if wc != nil {
+				// The door timeline runs on every frame the parse delivers
+				// (ungated): the occluder queries it only at window ticks,
+				// which are a subset of these, and a door absent from the
+				// stream must be known as absent there.
+				wc.doors.beginFrame(int(ingame))
+				wc.doors.observeEntities(gs.Entities())
+			}
 			posBuf = posBuf[:0]
 			posOKBuf = posOKBuf[:0]
 			if wantPos {
@@ -607,7 +617,7 @@ func Parse(ctx context.Context, r io.Reader, opts ParseOptions) (*models.Extract
 	if wc != nil && len(wc.frames) > 0 {
 		// The map name is final only now. A missing geometry cache is a
 		// warning: the match still imports, without windows.
-		occ, err := opts.WindowOccluder(m.Match.Map)
+		occ, err := opts.WindowOccluder(m.Match.Map, wc.doors.tracks())
 		if err != nil {
 			m.Warnings = append(m.Warnings, "sight-line checks skipped: "+err.Error())
 		} else {

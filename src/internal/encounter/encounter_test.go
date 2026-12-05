@@ -8,7 +8,7 @@ func TestWindowSamplesCarryBothEyes(t *testing.T) {
 		{Tick: 101, Players: map[uint64]Pos{1: {X: 0, Y: 0, Side: "ct"}, 2: {X: 500, Y: 0, Side: "t"}}},
 		{Tick: 102, Players: map[uint64]Pos{1: {X: 0, Y: 0, Side: "ct"}, 2: {X: 500, Y: 0, Side: "t", Duck: true}}},
 	}
-	open := func(a, b [3]float64) bool { return false }
+	open := func(tick int, a, b [3]float64) bool { return false }
 	encs, _ := Build(frames, []Shot{{Round: 1, Tick: 101, Shooter: 1}}, map[int]Range{1: {Start: 0, End: 200}}, open, 0)
 	wins, out := BuildWindows(frames, encs)
 	if len(wins) != 1 || len(out) != 1 || out[0].Window != 0 {
@@ -64,7 +64,7 @@ func TestWindowSamplesOnePerTick(t *testing.T) {
 		{Tick: 101, Players: map[uint64]Pos{1: {Side: "ct"}, 2: {X: 500, Side: "t"}}},
 		{Tick: 102, Players: map[uint64]Pos{1: {Side: "ct"}, 2: {X: 500, Side: "t"}}},
 	}
-	open := func(a, b [3]float64) bool { return false }
+	open := func(tick int, a, b [3]float64) bool { return false }
 	encs, _ := Build(frames, []Shot{{Round: 1, Tick: 101, Shooter: 1}}, map[int]Range{1: {Start: 0, End: 200}}, open, 0)
 	wins, _ := BuildWindows(frames, encs)
 	if len(wins) != 1 || len(wins[0].Samples) != 3 {
@@ -79,7 +79,7 @@ func TestWindowSamplesCarryPitch(t *testing.T) {
 		{Tick: 100, Players: map[uint64]Pos{1: {Side: "ct", Pitch: -12.5, Yaw: 75}, 2: {X: 500, Side: "t", Pitch: 30, Yaw: -90}}},
 		{Tick: 101, Players: map[uint64]Pos{1: {Side: "ct", Pitch: -12.5, Yaw: 75}, 2: {X: 500, Side: "t", Pitch: 30, Yaw: -90}}},
 	}
-	open := func(a, b [3]float64) bool { return false }
+	open := func(tick int, a, b [3]float64) bool { return false }
 	encs, _ := Build(frames, []Shot{{Round: 1, Tick: 101, Shooter: 1}}, map[int]Range{1: {Start: 0, End: 200}}, open, 0)
 	wins, _ := BuildWindows(frames, encs)
 	if len(wins) != 1 || len(wins[0].Samples) != 2 {
