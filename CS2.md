@@ -1880,6 +1880,23 @@ at the end of the section.
   (2026-12-04); https://docs.rs/cs2-nav/latest/src/cs2_nav/constants.rs.html
   (2026-12-04); https://s2v.app/SchemaExplorer/cs2/convars (2026-12-04).
 
+- **Jump height: 56 moving vs 65 stationary crouch (2026-12-05, owner)** —
+  The crouch-jump max (65u) applies only to a STATIONARY vertical jump; a
+  normal jump with horizontal travel tops out at **56 units** (owner,
+  verbatim: "the max height is for a stationary vertical crouch jump.
+  Normal jumps have a max height of 56 units (without crouching)").
+  Corroboration: the awpy/cs2-nav constants cited in the step-height entry
+  above (JUMP_HEIGHT 55.83, CROUCH_JUMP_HEIGHT 66.02). Applied in
+  `internal/elevzone` as `NormalJumpRise = 56` — the moving quarter-ellipse
+  bound — with `JumpRise = 65` retained for the stationary case (horizontal
+  travel within one cell) and as the absolute rise cap; measured on the
+  ten-map corpus before adopting, 0 jump edges depend on the stationary
+  carve-out, while 2,742 of 6,836 recorded jump bridges fall outside the
+  tightened moving ellipse.
+  **Source** — owner ruling (2026-12-05);
+  https://docs.rs/cs2-nav/latest/src/cs2_nav/constants.rs.html
+  (2026-12-04).
+
 - **Foliage/leaves and sight lines (do leaf cards occlude?)** — leaves and
   thin foliage are NOT occluders: sight through them is valid and bullets pass
   through. CS2's physics config registers the collision group
@@ -1931,6 +1948,35 @@ at the end of the section.
   Design CS:GO ladder tutorial
   https://www.worldofleveldesign.com/categories/csgo-tutorials/csgo-ladders.php
   (2026-12-04).
+
+- **Ladder identification via RENDER materials — the signal exists
+  (2026-12-05, follow-up to the ladder entry above)** — The physics
+  extract carries no material fields, but the render cache does: the
+  `<map>.render.mats` sidecar names every render triangle's material, and
+  the ladder props' compiled materials declare the surface property.
+  Local probe (scratch Go test over the install, deleted after the run):
+  de_nuke's `materials/models/props/de_nuke/hr_nuke/metal_ladder_001/
+  metal_ladder_001{,b}.vmat_c` — in `pak01_dir.vpk`, NOT the map VPK —
+  carry `m_stringAttributes: [{m_name: PhysicsSurfaceProperties,
+  m_value: ladder}]`: declaration-based, not name-guessing. Sidecar
+  census: ladder materials on 9/10 maps (nuke metal_ladder_001{,b};
+  dust2/inferno/anubis dust_kasbah_ladder; inferno also
+  models/generic/ladder_01; mirage ladderaluminium + ladderwood; de_ancient
+  none). Those triangles sit in world coordinates in the render geometry
+  and SPAN the gaps the walk/jump model cannot: on de_nuke one cluster
+  covers x 926..1129, y −458..−138, z −398..98 (ground → the roof above
+  the mini area) and another x 242..301, y −715..−359, z −1056..−145
+  (ground → the roof above the T lobby, where the hand reference expects
+  its −172/−180 surfaces). Consequence: ladder connectivity IS generically
+  derivable — a climbable connection from the occupied nodes at a ladder's
+  base to the occupied nodes at/inside its footprint top, keyed by the
+  material declaration — but the elevation-zone pipeline reads only
+  world_physics (props excluded) and its wiring lives in the held
+  Phase-3 extraction files: designed, not wired; the mini/T-roof misses
+  remain ladder-class until that lands.
+  **Source** — local probe of the ten-map `.render.mats` sidecars and the
+  `pak01_dir.vpk` material declarations (2026-12-05); the physics-extract
+  limitation in the entry above (2026-12-04).
 
 - **Server visibility vs alpha-tested materials (do window bars / a grating
   texture block the server's line of sight?)** — The server never samples

@@ -50,20 +50,26 @@ func boxMesh(x0, y0, z0, x1, y1, z1 float32) source2.Mesh {
 // --- jump envelope ----------------------------------------------------------
 
 // The coupled envelope is the owner-given quarter ellipse through
-// long-jump 250u and crouch-jump 65u: boundary points ON the ellipse pass,
-// any point outside fails, and the coupling must reject (250, 65) — the
-// rectangle corner the independent-maxima rule forbids.
+// long-jump 250u and the case's rise bound — NormalJumpRise (56u) for any
+// horizontal travel, JumpRise (65u) only for the stationary case within
+// StationaryJumpHoriz (owner, 2026-12-05). Boundary points ON the ellipse
+// pass, any point outside fails, and the coupling must reject (250, 65) —
+// the rectangle corner the independent-maxima rule forbids.
 func TestJumpEnvelopeBoundaryPoints(t *testing.T) {
 	cases := []struct {
 		d, dz float64
 		ok    bool
 	}{
-		{0, 65, true},       // straight crouch jump, max rise
-		{0, 65.0001, false}, // one hair over the rise bound
+		{0, 65, true},       // straight crouch jump, stationary rise bound
+		{0, 65.0001, false}, // one hair over the stationary bound
+		{16, 64, true},      // stationary at the cell horizon: (16/250)²+(64/65)²=0.973
+		{17, 64, false},     // one cell further: moving bound — (17/250)²+(64/56)²=1.31
+		{17, 55, true},      // moving just inside: (17/250)²+(55/56)²=0.969
 		{250, 0, true},      // max-distance flat jump
 		{250.1, 0, false},
-		{180, 45, true},  // just INSIDE: 0.5184 + 0.4793 = 0.9977 ≤ 1
-		{200, 50, false}, // just outside: 0.6400 + 0.5917 = 1.2317 > 1
+		{180, 45, false}, // moving ellipse: 0.5184 + (45/56)² = 1.1641 > 1
+		{180, 38, true},  // just inside: 0.5184 + (38/56)² = 0.9796 ≤ 1
+		{200, 50, false}, // outside: 0.6400 + (50/56)² = 1.4372 > 1
 		{250, 65, false}, // THE rectangle corner: coupled, must fail
 	}
 	for i, c := range cases {
@@ -75,9 +81,9 @@ func TestJumpEnvelopeBoundaryPoints(t *testing.T) {
 			t.Errorf("case %d (%.4f, %.4f): env=%.6f want >1", i, c.d, c.dz, env)
 		}
 	}
-	// Exact boundary: a point exactly ON the ellipse passes (≤ 1).
+	// Exact boundary: a point exactly ON the moving ellipse passes (≤ 1).
 	d := 200.0
-	dz := 65 * math.Sqrt(1-(d/JumpDist)*(d/JumpDist))
+	dz := NormalJumpRise * math.Sqrt(1-(d/JumpDist)*(d/JumpDist))
 	if v := jumpEnvValue(d, dz); math.Abs(v-1) > 1e-9 {
 		t.Errorf("ellipse boundary value = %v, want 1", v)
 	}

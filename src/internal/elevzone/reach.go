@@ -18,8 +18,12 @@ import (
 //     the hop's midpoint (so a barrier between the two nodes — which would
 //     clip both endpoint probes — is caught explicitly).
 //   - Jump edge (rise ≥ 0 — UP only): COUPLED quarter-ellipse envelope
-//     (d/JumpDist)² + (rise/JumpRise)² ≤ 1 through the owner-given long-jump
-//     (250u) and crouch-jump (65u) bounds — never an independent rectangle.
+//     (d/JumpDist)² + (rise/Rise(d))² ≤ 1 through the owner-given long-jump
+//     (250u) horizontal bound and the case's rise bound — never an
+//     independent rectangle: NormalJumpRise (56u, a moving jump's max
+//     height) for any horizontal travel, JumpRise (65u) only for the
+//     stationary case within StationaryJumpHoriz (owner ruling,
+//     2026-12-05 — see the constants in elevzone.go).
 //     Takeoff AND landing occupied (the landing floor is walkable by
 //     construction — occupancy only exists on walkable triangles), and the
 //     crouch clearance is sampled along the trajectory at ≤ JumpSampleStep
@@ -330,12 +334,21 @@ func (a *Analysis) walkClosure(start int32, offsets [][2]int32) []int32 {
 	return claimed
 }
 
-// jumpEnvValue is THE coupled jump envelope: (d/JumpDist)² + (rise/JumpRise)².
-// A jump is possible iff the value is ≤ 1 — a quarter ellipse through the
-// long-jump (250u) and crouch-jump (65u) bounds, never an independent
-// rectangle of maxima (the owner rule; (250, 65) must fail).
+// jumpEnvValue is THE coupled jump envelope: (d/JumpDist)² + (rise/Rise(d))²
+// where Rise(d) is JumpRise (65u, the stationary crouch-jump bound) for a
+// jump with horizontal travel within StationaryJumpHoriz and NormalJumpRise
+// (56u, a normal moving jump's max height) for every jump with horizontal
+// travel — the owner's two-case rise ruling (2026-12-05, basis on the
+// constants in elevzone.go). A jump is possible iff the value is ≤ 1 — a
+// quarter ellipse through the long-jump (250u) and the case's rise bounds,
+// never an independent rectangle of maxima (the owner rule; (250, 65) must
+// fail).
 func jumpEnvValue(d, rise float64) float64 {
-	return (d/JumpDist)*(d/JumpDist) + (rise/JumpRise)*(rise/JumpRise)
+	bound := float64(NormalJumpRise)
+	if d <= StationaryJumpHoriz {
+		bound = float64(JumpRise)
+	}
+	return (d/JumpDist)*(d/JumpDist) + (rise/bound)*(rise/bound)
 }
 
 // jumpSamples is how many clearance samples a jump of (horiz, rise) takes:

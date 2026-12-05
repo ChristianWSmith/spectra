@@ -68,18 +68,39 @@ const (
 	// without jumping.
 	WalkStep = 18
 	// JumpDist is the long-jump horizontal bound (250u) — the coupling term
-	// of the jump envelope: (d/JumpDist)² + (rise/JumpRise)² ≤ 1. It is
+	// of the jump envelope: (d/JumpDist)² + (rise/Rise(d))² ≤ 1. It is
 	// also the CONSTANT horizontal bound of a fall: a real drop's horizontal
 	// travel (exit speed × fall time) grows with depth, so freezing it at
 	// the one existing horizontal gameplay bound never grants a descent
 	// more reach than a jump and adds no new tunable (see reach.go).
 	JumpDist = 250
-	// JumpRise is the crouch-jump vertical bound (65u) — the coupling term
-	// of the jump envelope. The envelope is a quarter ELLIPSE through both
-	// gameplay bounds, never an independent rectangle (owner rule), and
-	// applies to UP transitions only: every descent is a fall edge (the
-	// envelope's lower half is deliberately dead — see reach.go).
+	// JumpRise is the STATIONARY crouch-jump vertical bound (65u): the
+	// owner-given crouch-jump max, scoped by the owner on 2026-12-05 —
+	// "the max height is for a stationary vertical crouch jump" — to the
+	// stationary case only (horizontal travel within StationaryJumpHoriz:
+	// mounting a tall ledge from beside it). It also remains the absolute
+	// rise cap every jump edge is pre-checked against. The envelope is a
+	// quarter ELLIPSE through the case's bounds, never an independent
+	// rectangle (owner rule), and applies to UP transitions only: every
+	// descent is a fall edge (the envelope's lower half is deliberately
+	// dead — see reach.go).
 	JumpRise = 65
+	// NormalJumpRise is the MOVING-jump vertical bound (56u): a normal
+	// (non-crouch) jump's maximum height. Ruling basis: owner, 2026-12-05
+	// — "normal jumps have a max height of 56 units (without crouching)" —
+	// corroborated by awpy/cs2-nav's measured constants (JUMP_HEIGHT
+	// 55.83 / CROUCH_JUMP_HEIGHT 66.02, CS2.md "Player step height").
+	// Measured across the ten-map corpus before adopting: 2 edges have
+	// horizontal ≤ StationaryJumpHoriz at all and NONE of them rise above
+	// NormalJumpRise, so the stationary carve-out changes no edge today —
+	// the bite is the moving ellipse (2,742 of 6,836 recorded jump bridges
+	// fell outside it), exactly the over-tuned population the owner
+	// flagged.
+	NormalJumpRise = 56
+	// StationaryJumpHoriz is the horizontal extent of the stationary jump
+	// case: within one cell (CellSize) of standing still — the owner's
+	// "zero/within-cell horizontal".
+	StationaryJumpHoriz = CellSize
 	// JumpSampleStep is the clearance-sampling interval along a jump
 	// trajectory or a fall's descent column: at most one player width
 	// between samples.
