@@ -80,9 +80,9 @@ func alphaNeeded(d *materialDecl) bool {
 // decodeBaseTexture resolves a material's g_tColor texture through v (the
 // map's archive chained with the shared one) and decodes it once. It returns
 // nil when the material declares no color texture or the file cannot be
-// read/decoded — BC7 (format 20) and DXT1 (format 1) are not implemented in
-// decodeVTex, and materials whose texture is one of those fall to the
-// unknown bucket rather than having their alpha silently dropped.
+// read/decoded — a refused format (anything beyond BGRA8888/DXT5/PNG/BC7/
+// DXT1) falls to the unknown bucket rather than having its alpha silently
+// dropped.
 func decodeBaseTexture(d *materialDecl, v resourceReader) *image.NRGBA {
 	if d == nil || d.colorTex == "" {
 		return nil
