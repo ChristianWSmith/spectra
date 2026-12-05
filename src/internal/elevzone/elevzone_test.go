@@ -259,7 +259,7 @@ func TestClusteringGapSplit(t *testing.T) {
 	}
 	a := &Analysis{Nodes: []node{n0, n1}, Surfaces: all,
 		nodeAt: map[nodeKey]int32{{0, 0}: 0, {1, 0}: 1}, Stages: map[string]float64{}}
-	_, boxes := a.Ambiguity(18)
+	_, boxes := a.Ambiguity(18, nil)
 	// Only node 1 (catwalk pair) is ambiguous at gap 18 — the stair chain
 	// (max step 18, not > 18) is one cluster.
 	if len(boxes) != 1 {
@@ -270,9 +270,157 @@ func TestClusteringGapSplit(t *testing.T) {
 	}
 	// gap 54: the stair chain (54−0 not > 54? chain steps are 18 each —
 	// still one cluster); force a real split by a wider gap test:
-	_, boxes54 := a.Ambiguity(54)
+	_, boxes54 := a.Ambiguity(54, nil)
 	if len(boxes54) != 1 {
 		t.Fatalf("gap 54: stair chain still one cluster, want 1 box, got %d", len(boxes54))
+	}
+}
+
+// --- same-band formation rule (owner ruling, 2026-12-04) --------------------
+
+// nukeBands are Nuke's pack layers in display order (default/Upper
+// first): the boundary z −495 belongs to the Upper band's half-open
+// [−495, 10000), exactly as layers.js assigns it to a panel.
+var nukeBands = []Band{{ZMin: -495, ZMax: 10000}, {ZMin: -10000, ZMax: -495}}
+
+// ambFixture is one lattice node holding a reachable surface at each
+// given z — the minimal stage-4 input for the formation rule.
+func ambFixture(zs ...float64) *Analysis {
+	all := make([]surface, len(zs))
+	for i, z := range zs {
+		all[i] = surface{node: 0, z: z, occ: true, reach: true, seed: -1, parent: -1, depth: 0}
+	}
+	return &Analysis{
+		Nodes:    []node{{gx: 3, gy: 4, x: 56, y: 72, surfStart: 0, surfEnd: int32(len(zs))}},
+		Surfaces: all,
+		nodeAt:   map[nodeKey]int32{{3, 4}: 0},
+		Stages:   map[string]float64{},
+	}
+}
+
+// bandIndexFor is the port of layers.js layerIndexForZ: half-open, the
+// first band claiming z wins, a boundary value belongs to the band whose
+// zMin it is, a non-finite bound never claims, and anything unprovable
+// falls back to band 0.
+func TestBandIndexHalfOpenConvention(t *testing.T) {
+	cases := []struct {
+		z    float64
+		want int
+	}{
+		{-495, 0},      // exactly Upper's zMin → Upper (never both)
+		{-495.0001, 1}, // a hair below → Lower
+		{-496, 1},
+		{-10000, 1},     // Lower's own zMin → Lower
+		{-10000.1, 0},   // below every band → default panel
+		{10000, 0},      // Upper's exclusive top → outside → default panel
+		{9999.9, 0},     // inside Upper
+		{math.NaN(), 0}, // missing z proves no panel → default
+	}
+	for _, c := range cases {
+		if got := bandIndexFor(c.z, nukeBands); got != c.want {
+			t.Errorf("bandIndexFor(%v) = %d, want %d", c.z, got, c.want)
+		}
+	}
+	// No bands at all: one panel, everything is band 0.
+	if got := bandIndexFor(500, nil); got != 0 {
+		t.Errorf("bandIndexFor(500, no bands) = %d, want 0", got)
+	}
+	// A band with a non-finite bound never claims (layers.js skips it).
+	weird := []Band{{ZMin: math.Inf(-1), ZMax: math.Inf(1)}, {ZMin: -100, ZMax: 100}}
+	if got := bandIndexFor(0, weird); got != 1 {
+		t.Errorf("±Inf band claimed z=0 as band %d, want the finite band 1", got)
+	}
+}
+
+// A cell is ambiguous only when ≥2 clusters share one LEVEL BAND:
+// cross-band overlap is the multi-panel display's separation and never
+// becomes an indicator box; an intra-band pair is kept exactly as before.
+func TestSameBandRuleSplitsCrossAndIntraBand(t *testing.T) {
+	// Cross-band: floor −600 (Lower panel) with −400 over it (Upper
+	// panel) — different bands → suppressed entirely.
+	cells, boxes := ambFixture(-600, -400).Ambiguity(DefaultGap, nukeBands)
+	if len(cells) != 0 || len(boxes) != 0 {
+		t.Errorf("cross-band cell must be suppressed, got %d cells %d boxes",
+			len(cells), len(boxes))
+	}
+	// Intra-band control: −700 and −600 both in the Lower band → kept
+	// (box merge/threshold/scope unchanged: one pair, one box).
+	cells, boxes = ambFixture(-700, -600).Ambiguity(DefaultGap, nukeBands)
+	if len(cells) != 1 || len(boxes) != 1 {
+		t.Fatalf("intra-band cell must be kept, got %d cells %d boxes",
+			len(cells), len(boxes))
+	}
+	b := boxes[0]
+	if b.ReferenceZ != (-700-600)/2 || b.Above != 50-Headroom || b.Below != 50-Headroom {
+		t.Errorf("box thresholds changed: ref=%v above=%v below=%v",
+			b.ReferenceZ, b.Above, b.Below)
+	}
+	if b.ZMin == nil || *b.ZMin != -700-Headroom || b.ZMax == nil || *b.ZMax != -600+Headroom {
+		t.Errorf("box scope = [%v,%v), want [−708,−592)",
+			deref(b.ZMin), deref(b.ZMax))
+	}
+}
+
+// The half-open boundary decides panel membership: a cluster exactly at a
+// band's zMin is IN that band, so it pairs with its own band and never
+// with the band below it.
+func TestBandBoundaryClusterPairing(t *testing.T) {
+	// −600 (Lower) vs −495 (exactly Upper's zMin) → cross-band → no box.
+	if _, boxes := ambFixture(-600, -495).Ambiguity(DefaultGap, nukeBands); len(boxes) != 0 {
+		t.Errorf("boundary cluster must join the UPPER band, got %d boxes", len(boxes))
+	}
+	// −495 (Upper) vs −400 (Upper) → same band → box kept.
+	if _, boxes := ambFixture(-495, -400).Ambiguity(DefaultGap, nukeBands); len(boxes) != 1 {
+		t.Errorf("intra-Upper boundary pair must be kept, got %d boxes", len(boxes))
+	}
+	// −496 (just below the boundary, Lower) vs −600 (Lower) → box kept.
+	if _, boxes := ambFixture(-600, -496).Ambiguity(DefaultGap, nukeBands); len(boxes) != 1 {
+		t.Errorf("intra-Lower pair below the boundary must be kept, got %d boxes", len(boxes))
+	}
+}
+
+// A ≥3-cluster cell contributes only its SAME-BAND pairs: the cross-band
+// pair is dropped, and the report still lists every cluster with its band
+// (adjudication data for the residual-box histograms).
+func TestMixedBandCellKeepsOnlySameBandPairs(t *testing.T) {
+	cells, boxes := ambFixture(-768, -600, -400).Ambiguity(DefaultGap, nukeBands)
+	if len(cells) != 1 {
+		t.Fatalf("want 1 cell, got %d", len(cells))
+	}
+	c := cells[0]
+	if len(c.Pairs) != 1 || c.Pairs[0] != [2]int{-768, -600} {
+		t.Errorf("pairs = %v, want only the Lower-band pair (−768,−600)", c.Pairs)
+	}
+	if len(c.Bands) != 3 || c.Bands[0] != 1 || c.Bands[1] != 1 || c.Bands[2] != 0 {
+		t.Errorf("cluster bands = %v, want [1 1 0] (Lower, Lower, Upper)", c.Bands)
+	}
+	if len(boxes) != 1 {
+		t.Errorf("want exactly the one same-band box, got %d", len(boxes))
+	}
+}
+
+// A map with no declared sections is ONE band covering everything: every
+// multi-cluster cell stays eligible — on a single panel the indicator is
+// the only disambiguation (documented as correct in elevzone.Band).
+func TestSingleBandMapKeepsEveryCell(t *testing.T) {
+	// The same pair Nuke's bands suppress (−600/−400) stays ambiguous
+	// with no bands declared.
+	cells, boxes := ambFixture(-600, -400).Ambiguity(DefaultGap, nil)
+	if len(cells) != 1 || len(boxes) != 1 {
+		t.Fatalf("single-band map: every cell must be eligible, got %d cells %d boxes",
+			len(cells), len(boxes))
+	}
+	// Three clusters → all three pairs, pairwise boxes (the pre-ruling
+	// behaviour, unchanged for single-band maps).
+	cells, boxes = ambFixture(-768, -640, -416).Ambiguity(DefaultGap, nil)
+	if len(cells) != 1 || len(cells[0].Pairs) != 3 || len(boxes) != 3 {
+		t.Errorf("single-band 3-cluster cell: got %d cells, %d pairs, %d boxes; want 1/3/3",
+			len(cells), len(cells[0].Pairs), len(boxes))
+	}
+	for _, bnd := range cells[0].Bands {
+		if bnd != 0 {
+			t.Errorf("single-band map assigned cluster to band %d, want 0", bnd)
+		}
 	}
 }
 
@@ -343,7 +491,7 @@ func triCellAmbiguity() ([]AmbCell, []Region) {
 		nodeAt:   map[nodeKey]int32{{3, 4}: 0},
 		Stages:   map[string]float64{},
 	}
-	return a.Ambiguity(65)
+	return a.Ambiguity(65, nil)
 }
 
 // --- hull up-faces (stairs built as hull brushes) ---------------------------
@@ -534,10 +682,13 @@ func surfacesAt(a *Analysis, gx, gy int32) []int32 {
 // A player walks off any ledge: a clear drop whose path carries no
 // geometry between the two levels is claimed as a FALL — down-only
 // (to.z < from.z), bounded by JumpDist, and recorded ONCE: the frozen
-// ellipse's down half never sees the descent (the pair d=240, drop=64 has
-// env 1.89 > 1 — the old symmetric bound refused it entirely, which is
-// the flagged gain). The landing sits past the departing floor's
-// footprint, so the drop path clears it.
+// ellipse's down half never sees the descent (the accepted edge here is
+// d=96, drop=64 — env 1.117 > 1, which the old symmetric bound refused
+// entirely, which is the flagged gain). The landing sits past the
+// departing floor's footprint, so the drop path clears it. The landing's
+// whole plate is then claimed by the landing walk closure (reach.go
+// walkClosure), so edges record reachability CHANGES only — no second
+// fall is drawn to ground the closure already claims.
 func TestFallClearDropAccepted(t *testing.T) {
 	src := floorRect(4, 4, 10, 10, 0)      // source floor: node (0,0)
 	low := floorRect(16, 0, 264, 256, -64) // landing plate: nodes gx ≥ 1
@@ -555,7 +706,7 @@ func TestFallClearDropAccepted(t *testing.T) {
 				t.Fatal("landing surface must be occupied (walkable + clear)")
 			}
 			if !s.reach {
-				t.Fatal("clear drop must be claimed by a fall edge")
+				t.Fatal("clear drop must reach the far landing")
 			}
 			landed = true
 		}
@@ -566,9 +717,11 @@ func TestFallClearDropAccepted(t *testing.T) {
 	if len(a.Falls) == 0 {
 		t.Fatal("no fall edge recorded for a clear drop")
 	}
+	// The flagged gain: a drop OUTSIDE the frozen ellipse's down half
+	// (env > 1 — the old symmetric bound refused it entirely) accepted.
 	wantDrop := false
 	for _, f := range a.Falls {
-		if f.dz == 64 && f.d == 240 {
+		if f.dz == 64 && jumpEnvValue(f.d, f.dz) > 1 {
 			wantDrop = true
 		}
 	}
@@ -582,12 +735,22 @@ func TestFallClearDropAccepted(t *testing.T) {
 		}
 	}
 	if !wantDrop {
-		t.Errorf("the 64u, 32u drop (inside the ellipse's old down half) missing from falls: %+v", a.Falls)
+		t.Errorf("the 64u drop outside the ellipse's down half missing from falls: %+v", a.Falls)
+	}
+	// The far plate (240u from the seed) is reached by the landing's
+	// walk closure; a fall edge to ground the closure already claims
+	// would be a redundant bridge, and edges record reachability changes.
+	for _, f := range a.Falls {
+		if f.d == 240 {
+			t.Errorf("fall edge drawn to walk-claimed ground (d=240): " +
+				"edges only record reachability changes")
+		}
 	}
 	// THE PARTITION INVARIANT: no jump edge may ever descend (rise ≥ 0
 	// owns up and level, the fall rule owns every descent), so this
 	// refusal-by-envelope drop cannot appear in Jumps. Flat same-level
-	// fill-ins (rise = 0) remain jump edges — they are not descents.
+	// transitions (rise = 0) remain jump edges where they bridge ground
+	// the walk closure cannot claim — they are not descents.
 	for _, j := range a.Jumps {
 		if a.Surfaces[j.to].z < a.Surfaces[j.from].z {
 			t.Errorf("jump edge descends: z=%v → z=%v",
@@ -756,6 +919,76 @@ func TestOccupancyCellCornerPlacement(t *testing.T) {
 	}
 }
 
+// --- walk closure (Stage 3, phase-2 landing flood) --------------------------
+
+// ledgeFixture is the 3-node staircase of 18u steps: node 2 sits 36u
+// above the start — two walk hops, none within one hop of node 0.
+func ledgeFixture() *Analysis {
+	a := &Analysis{
+		Nodes: []node{
+			{gx: 0, gy: 0, x: 8, y: 8, surfStart: 0, surfEnd: 2},
+			{gx: 1, gy: 0, x: 24, y: 8, surfStart: 2, surfEnd: 4},
+			{gx: 2, gy: 0, x: 40, y: 8, surfStart: 4, surfEnd: 5},
+		},
+		Surfaces: []surface{
+			{node: 0, z: 0, occ: true, seed: -1, parent: -1, depth: -1},
+			{node: 0, z: 18, occ: true, seed: -1, parent: -1, depth: -1},
+			{node: 1, z: 18, occ: true, seed: -1, parent: -1, depth: -1},
+			{node: 1, z: 19, occ: true, seed: -1, parent: -1, depth: -1},
+			{node: 2, z: 37, occ: true, seed: -1, parent: -1, depth: -1},
+		},
+		nodeAt: map[nodeKey]int32{{0, 0}: 0, {1, 0}: 1, {2, 0}: 2},
+		Stages: map[string]float64{},
+	}
+	a.Surfaces[0].reach = true
+	a.Surfaces[0].depth = 0
+	a.Surfaces[0].parent = -1
+	return a
+}
+
+// walkOffsets is the deterministic 8-neighbour sequence (dx, then dy).
+func walkOffsets() [][2]int32 {
+	var offsets [][2]int32
+	for dx := int32(-1); dx <= 1; dx++ {
+		for dy := int32(-1); dy <= 1; dy++ {
+			if dx != 0 || dy != 0 {
+				offsets = append(offsets, [2]int32{dx, dy})
+			}
+		}
+	}
+	return offsets
+}
+
+// One hop claims only the landing's immediate neighbours; the closure
+// walks the frontier to the end of the ledge — node 2 is out of one-hop
+// range of the start yet walk-reachable step by step. (Separate fixtures:
+// walkFlood mutates reachability — that is what it is for.)
+func TestWalkClosureClaimsWholeLedge(t *testing.T) {
+	oneHop := map[int32]bool{}
+	for _, c := range ledgeFixture().walkFlood(0, walkOffsets()) {
+		oneHop[c] = true
+	}
+	if !oneHop[2] || oneHop[4] {
+		t.Fatalf("one hop: want node 1 only, claimed = %v", oneHop)
+	}
+	claimed := ledgeFixture().walkClosure(0, walkOffsets())
+	got := map[int32]bool{0: true}
+	for _, c := range claimed {
+		got[c] = true
+	}
+	for i := int32(1); i < 5; i++ {
+		if !got[i] {
+			t.Errorf("closure must claim surface %d, claimed = %v", i, got)
+		}
+	}
+	// Idempotence: a closure over already-claimed ground claims nothing new.
+	fresh := ledgeFixture()
+	fresh.walkClosure(0, walkOffsets())
+	if more := fresh.walkClosure(0, walkOffsets()); len(more) != 0 {
+		t.Errorf("second closure re-claimed %d surfaces", len(more))
+	}
+}
+
 // --- determinism ------------------------------------------------------------
 
 // The same input run twice must produce byte-identical stage-4 output and
@@ -775,7 +1008,7 @@ func TestDeterministicOutput(t *testing.T) {
 		if err != nil {
 			t.Fatalf("Analyze: %v", err)
 		}
-		cells, boxes := a.Ambiguity(65)
+		cells, boxes := a.Ambiguity(65, nil)
 		out := a.Layers("synthetic", 65, cells, boxes)
 		b, err := json.Marshal(out)
 		if err != nil {

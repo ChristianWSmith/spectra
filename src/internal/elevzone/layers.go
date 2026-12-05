@@ -44,7 +44,7 @@ func (a *Analysis) Layers(name string, gap int, cells []AmbCell, boxes []Region)
 			"surfaces":  {"gx", "gy", "z", "occupied", "reject_reason", "reachable", "seed_index", "depth", "parent_gx", "parent_gy", "parent_z"},
 			"jumps":     {"from_gx", "from_gy", "from_z", "to_gx", "to_gy", "to_z", "d", "dz", "envelope", "clearance_samples"},
 			"falls":     {"from_gx", "from_gy", "from_z", "to_gx", "to_gy", "to_z", "d", "drop", "clearance_samples"},
-			"ambiguous": {"gx", "gy", "cluster_z", "cluster_counts", "pair_signatures"},
+			"ambiguous": {"gx", "gy", "cluster_z", "cluster_counts", "cluster_bands", "pair_signatures"},
 		},
 		Counts: map[string]int{
 			"meshes": len(a.Meshes), "hulls": len(a.hulls.hulls),
@@ -86,7 +86,7 @@ func (a *Analysis) Layers(name string, gap int, cells []AmbCell, boxes []Region)
 	}
 	l.Ambiguous = make([][]any, 0, len(cells))
 	for _, c := range cells {
-		l.Ambiguous = append(l.Ambiguous, []any{c.GX, c.GY, c.Z, c.Counts, c.Pairs})
+		l.Ambiguous = append(l.Ambiguous, []any{c.GX, c.GY, c.Z, c.Counts, c.Bands, c.Pairs})
 	}
 	l.Falls = make([][]any, 0, len(a.Falls))
 	for _, f := range a.Falls {

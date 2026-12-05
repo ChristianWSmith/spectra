@@ -79,8 +79,12 @@ import (
 //	hash candidates ONCE (hash lookup + cheap arithmetic); the trajectory
 //	clearance is sampled only for a landing NO walk/jump/fall path has
 //	reached — the only bridges that change reachability, and the only ones
-//	worth drawing. A landing starts its own walk flood, so a bridge onto a
-//	walkable ledge claims the whole ledge.
+//	worth drawing. A landing starts its own walk CLOSURE: the flood
+//	continues from every surface it claims until no new one is claimed, so
+//	a bridge onto a walkable ledge claims the WHOLE ledge at once. The
+//	one-hop claim this replaces left the rest of the ledge to flat rise-0
+//	jump fill-ins — 75,220 of Nuke's 98,900 recorded jump edges were those
+//	fill-ins, and Anubis's scan took 128s chasing them.
 
 // hashKey is one spatial-hash cell of the jump candidate index.
 type hashKey struct{ cx, cy int32 }
@@ -250,7 +254,7 @@ func (a *Analysis) reach(seeds []Seed) error {
 					t.parent = si
 					t.depth = s.depth + 1
 					work = append(work, j)
-					work = append(work, a.walkFlood(j, offsets)...)
+					work = append(work, a.walkClosure(j, offsets)...)
 				}
 			}
 		}
@@ -272,9 +276,10 @@ func (a *Analysis) reach(seeds []Seed) error {
 	return nil
 }
 
-// walkFlood claims every walk-connected surface from start (with the
-// midpoint clearance check) and returns the newly claimed surface indices
-// in claim order. start must already be reachable.
+// walkFlood claims start's immediate walk-neighbour surfaces (one lattice
+// hop, with the midpoint clearance check) and returns the newly claimed
+// indices in claim order. start must already be reachable; walkClosure
+// composes these one-hop floods into the full component.
 func (a *Analysis) walkFlood(start int32, offsets [][2]int32) []int32 {
 	var claimed []int32
 	nd := &a.Nodes[a.Surfaces[start].node]
@@ -301,6 +306,26 @@ func (a *Analysis) walkFlood(start int32, offsets [][2]int32) []int32 {
 			t.seed = a.Surfaces[start].seed
 			claimed = append(claimed, j)
 		}
+	}
+	return claimed
+}
+
+// walkClosure claims the ENTIRE walk-connected component reachable from
+// start: walkFlood takes start's immediate neighbours, then each newly
+// claimed surface is flooded in turn (FIFO claim order — deterministic)
+// until no new surface is claimed. start must already be reachable; the
+// returned indices exclude start itself.
+//
+// This is what makes a landing claim its whole ledge: the eligibility
+// conditions a one-hop flood tests (occupied, within WalkStep, midpoint
+// clear) are static, so a surface the flood refuses at one hop is
+// refused at every hop — flooding the frontier to closure claims exactly
+// the walk-reachable component, and no jump edge is ever spent walking
+// along it.
+func (a *Analysis) walkClosure(start int32, offsets [][2]int32) []int32 {
+	claimed := a.walkFlood(start, offsets)
+	for i := 0; i < len(claimed); i++ {
+		claimed = append(claimed, a.walkFlood(claimed[i], offsets)...)
 	}
 	return claimed
 }

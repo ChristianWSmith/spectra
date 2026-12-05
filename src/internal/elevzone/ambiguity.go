@@ -10,9 +10,19 @@ import (
 // Per lattice cell, the REACHABLE standing z's are clustered by the gap
 // parameter (single-linkage: a new cluster starts when consecutive z's are
 // more than gap apart — a staircase chains into one cluster, a catwalk over
-// a floor splits in two). A cell with ≥2 clusters is ambiguous; its cluster
-// means are quantized to ZQuantum so thresholds are uniform, and cells are
-// merged greedily into axis-aligned boxes per (pair) signature:
+// a floor splits in two). Each cluster then takes the LEVEL BAND its
+// quantized mean falls in (bands.go, the pack's layers[] half-open
+// convention), and a cell is ambiguous only when ≥2 clusters share ONE
+// band (owner ruling, 2026-12-04): clusters in different bands are already
+// separated by the multi-panel display, so a cross-band overlap is never
+// indicator ambiguity — every hand-authored box is intra-band with
+// band-boundary z_min/z_max scopes. With no bands declared (a single-band
+// map) every cluster is band 0 and every multi-cluster cell is eligible —
+// on one panel the indicator is the only disambiguation.
+//
+// An ambiguous cell's cluster means are quantized to ZQuantum so
+// thresholds are uniform, and cells are merged greedily into axis-aligned
+// boxes per (pair) signature:
 //
 //   - reference_z = midpoint of the box's two cluster z's;
 //   - above = below = half the gap MINUS Headroom — the hand convention
@@ -27,19 +37,24 @@ import (
 // coordinate order) resolves the overlap.
 
 // AmbCell is one ambiguous cell in the layer report: its cluster z's
-// (quantized, ascending) with member counts, and the pair signatures the
-// cell contributes boxes for.
+// (quantized, ascending) with member counts, the level band each cluster
+// belongs to, and the pair signatures the cell contributes boxes for —
+// same-band pairs only (cross-band pairs are the display's separation,
+// never indicator ambiguity).
 type AmbCell struct {
 	GX     int      `json:"gx"`
 	GY     int      `json:"gy"`
 	Z      []int    `json:"z"`
 	Counts []int    `json:"counts"`
+	Bands  []int    `json:"bands"`
 	Pairs  [][2]int `json:"pairs"`
 }
 
-// Ambiguity runs stage 4 at one gap candidate: the ambiguous cells and the
-// merged, threshold-uniform boxes built from them.
-func (a *Analysis) Ambiguity(gap int) (cells []AmbCell, boxes []Region) {
+// Ambiguity runs stage 4 at one gap candidate over the map's level bands
+// (nil/empty = one band covering everything): the ambiguous cells — cells
+// with a same-band cluster pair — and the merged, threshold-uniform boxes
+// built from them.
+func (a *Analysis) Ambiguity(gap int, bands []Band) (cells []AmbCell, boxes []Region) {
 	type sig struct{ lo, hi int64 } // quantized cluster pair, ZQuantum units
 	cellsOf := make(map[sig][]nodeKey)
 
@@ -87,13 +102,26 @@ func (a *Analysis) Ambiguity(gap int) (cells []AmbCell, boxes []Region) {
 		if collapsed {
 			continue // quantization collapsed the split — not ambiguous
 		}
-		// One signature per unordered cluster pair (≥3 clusters → pairwise).
+		// Band partition: each cluster takes the band its quantized mean
+		// falls in (half-open — bands.go), so the same z's the box
+		// thresholds on decide panel membership.
 		n := len(qz)
+		bidx := make([]int, n)
+		for i := range qz {
+			bidx[i] = bandIndexFor(float64(qz[i]), bands)
+		}
+		// One signature per unordered SAME-BAND cluster pair (≥3 clusters →
+		// pairwise; a cross-band pair contributes nothing — the panels
+		// already separate it). A cell with no same-band pair is not
+		// ambiguous and never enters the report or the merge.
 		pairs := make([][2]int, 0, n*(n-1)/2)
 		zsOut := make([]int, n)
 		for i := 0; i < n; i++ {
 			zsOut[i] = int(qz[i])
 			for j := i + 1; j < n; j++ {
+				if bidx[i] != bidx[j] {
+					continue // cross-band overlap: the display's job
+				}
 				lo, hi := qz[i], qz[j]
 				if lo > hi {
 					lo, hi = hi, lo
@@ -102,8 +130,12 @@ func (a *Analysis) Ambiguity(gap int) (cells []AmbCell, boxes []Region) {
 				pairs = append(pairs, [2]int{int(lo), int(hi)})
 			}
 		}
+		if len(pairs) == 0 {
+			continue // every pair is cross-band — no same-panel ambiguity
+		}
 		cells = append(cells, AmbCell{
-			GX: int(nd.gx), GY: int(nd.gy), Z: zsOut, Counts: counts, Pairs: pairs,
+			GX: int(nd.gx), GY: int(nd.gy), Z: zsOut, Counts: counts,
+			Bands: bidx, Pairs: pairs,
 		})
 	}
 	// Deterministic cell report order.

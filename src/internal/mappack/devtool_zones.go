@@ -40,14 +40,31 @@ import (
 // zonesEvalMap is one map's evaluation: every gap candidate's symmetric
 // difference plus the Nuke sample replay.
 type zonesEvalMap struct {
-	Map    string                   `json:"map"`
-	A2     elevzone.HullSpaceCheck  `json:"a2_hull_space"`
-	Seeds  []elevzone.SeedOutcome   `json:"seeds"`
-	Counts map[string]int           `json:"counts"`
-	ByGap  map[string]*zonesGapEval `json:"by_gap"`
+	Map    string                  `json:"map"`
+	A2     elevzone.HullSpaceCheck `json:"a2_hull_space"`
+	Seeds  []elevzone.SeedOutcome  `json:"seeds"`
+	Counts map[string]int          `json:"counts"`
+	// Bands records the level-band structure stage 4 partitioned clusters
+	// by — the pack's layers[] when it declares panels, else the install
+	// overview's verticalsections, else one band covering everything.
+	Bands zonesBandReport          `json:"bands"`
+	ByGap map[string]*zonesGapEval `json:"by_gap"`
 	// HasReference is false for the four maps with no hand zones — they
 	// exercise the algorithm but contribute no symmetric difference.
 	HasReference bool `json:"has_reference"`
+}
+
+// zonesBandReport is one map's band structure (key report: which maps are
+// single-band, and the exact z-ranges of the multi-band ones).
+type zonesBandReport struct {
+	Source string           `json:"source"` // pack-layers | overview-sections | single
+	Bands  []zonesBandEntry `json:"bands"`
+}
+
+type zonesBandEntry struct {
+	Name string  `json:"name"`
+	ZMin float64 `json:"z_min"`
+	ZMax float64 `json:"z_max"`
 }
 
 type zonesGapEval struct {
@@ -225,31 +242,40 @@ func (dt *devTool) runZonesMap(name, metaDir, dir, wcDir string, writeGap int) (
 	// Fallbacks: a map without a bundled pack (or without marker anchors in
 	// it) takes its transform + spawn/site fractions from the install's own
 	// resource/overviews/<map>.txt — the same source the extractor reads.
-	// Reference regions exist only for the six bundled maps.
-	if meta == nil || len(seeds) < 4 {
-		if ov, err := dt.overviewFallback(name); err != nil {
+	// The overview is also fetched when the pack declares no `layers`: its
+	// verticalsections are the level bands stage 4 partitions clusters by
+	// (resolveBands below). Reference regions exist only for the six
+	// bundled maps.
+	var ov *Overview
+	if meta == nil || len(seeds) < 4 || len(meta.Layers) == 0 {
+		o, err := dt.overviewFallback(name)
+		if err != nil {
 			dt.errorf("zones: %s: overview fallback: %v\n", name, err)
 			if meta == nil {
 				return nil, 1
 			}
-		} else if ov != nil {
-			if meta == nil {
-				xf = packXform{PosX: ov.PosX, PosY: ov.PosY, Scale: ov.Scale}
-			}
-			// Merge: the overview carries every anchor the map ships; a
-			// label already present in the meta keeps the meta's value.
-			have := make(map[string]bool, len(seeds))
-			for _, s := range seeds {
+		} else {
+			ov = o
+		}
+	}
+	if ov != nil {
+		if meta == nil {
+			xf = packXform{PosX: ov.PosX, PosY: ov.PosY, Scale: ov.Scale}
+		}
+		// Merge: the overview carries every anchor the map ships; a
+		// label already present in the meta keeps the meta's value.
+		have := make(map[string]bool, len(seeds))
+		for _, s := range seeds {
+			have[s.Label] = true
+		}
+		for _, s := range overviewSeedWorldPoints(ov) {
+			if !have[s.Label] {
+				seeds = append(seeds, s)
 				have[s.Label] = true
-			}
-			for _, s := range overviewSeedWorldPoints(ov) {
-				if !have[s.Label] {
-					seeds = append(seeds, s)
-					have[s.Label] = true
-				}
 			}
 		}
 	}
+	bands, bandRep := resolveBands(meta, ov)
 	if len(seeds) == 0 {
 		dt.errorf("zones: %s: no seed anchors — reachability would be empty\n", name)
 		return nil, 1
@@ -278,6 +304,7 @@ func (dt *devTool) runZonesMap(name, metaDir, dir, wcDir string, writeGap int) (
 		A2:           analysis.HullSpace,
 		Seeds:        analysis.Seeds,
 		HasReference: len(ref) > 0,
+		Bands:        bandRep,
 		Counts: map[string]int{
 			"meshes": len(meshes), "hulls": len(hulls),
 			"walkable_triangles": len(analysis.Walkable), "patches": int(analysis.Patches),
@@ -291,7 +318,7 @@ func (dt *devTool) runZonesMap(name, metaDir, dir, wcDir string, writeGap int) (
 	}
 	refRects := packRegionsToRects(ref)
 	for _, gap := range elevzone.GapCandidates {
-		cells, boxes := analysis.Ambiguity(gap)
+		cells, boxes := analysis.Ambiguity(gap, bands)
 		gk := fmt.Sprintf("%d", gap)
 		ge := &zonesGapEval{Gap: gap, Boxes: len(boxes)}
 		if ev.HasReference {
@@ -338,6 +365,7 @@ func (dt *devTool) runZonesMap(name, metaDir, dir, wcDir string, writeGap int) (
 		dt.errorf("zones: %s: %v\n", name, err)
 		return nil, 1
 	}
+	dt.printf("%s bands(%s): %s\n", name, bandRep.Source, describeBands(bandRep))
 	dt.printf("%s\ttris=%d patches=%d nodes=%d surfaces=%d occ=%d reach=%d jumps=%d falls=%d hulls=%d hull_outside=%d seeds_ok=%d/%d probes=%d time=%s stages(walkable=%.1fs occ=%.1fs reach=%.1fs [walk %.1fs jump %.1fs])\n",
 		name, len(analysis.Walkable), analysis.Patches, len(analysis.Nodes),
 		len(analysis.Surfaces), occupied, reachable, len(analysis.Jumps),
@@ -347,6 +375,51 @@ func (dt *devTool) runZonesMap(name, metaDir, dir, wcDir string, writeGap int) (
 		analysis.Stages["walkable"], analysis.Stages["occupancy"], analysis.Stages["reach"],
 		analysis.Stages["reach_walk"], analysis.Stages["reach_jump"])
 	return ev, 0
+}
+
+// resolveBands derives the level bands stage 4 partitions clusters by:
+// the pack's `layers[]` when it declares panels (the display's own
+// bands — the ruling's evidence basis), else the install overview's
+// verticalsections (the same source the extractor derives layers from),
+// else one band covering everything — a map with no sections stays
+// single-band and every multi-cluster cell remains eligible (elevzone.Band
+// documents why that is correct: on one panel the indicator is the only
+// disambiguation).
+func resolveBands(meta *packMeta, ov *Overview) ([]elevzone.Band, zonesBandReport) {
+	if meta != nil && len(meta.Layers) > 0 {
+		rep := zonesBandReport{Source: "pack-layers",
+			Bands: make([]zonesBandEntry, 0, len(meta.Layers))}
+		out := make([]elevzone.Band, 0, len(meta.Layers))
+		for _, l := range meta.Layers {
+			out = append(out, elevzone.Band{ZMin: l.ZMin, ZMax: l.ZMax})
+			rep.Bands = append(rep.Bands, zonesBandEntry{Name: l.Name, ZMin: l.ZMin, ZMax: l.ZMax})
+		}
+		return out, rep
+	}
+	if ov != nil && len(ov.Sections) > 0 {
+		rep := zonesBandReport{Source: "overview-sections",
+			Bands: make([]zonesBandEntry, 0, len(ov.Sections))}
+		out := make([]elevzone.Band, 0, len(ov.Sections))
+		for _, s := range ov.Sections {
+			out = append(out, elevzone.Band{ZMin: s.ZMin, ZMax: s.ZMax})
+			rep.Bands = append(rep.Bands, zonesBandEntry(s))
+		}
+		return out, rep
+	}
+	return nil, zonesBandReport{Source: "single"}
+}
+
+// describeBands renders a band report for the run log (the key per-map
+// band-structure report).
+func describeBands(r zonesBandReport) string {
+	if len(r.Bands) == 0 {
+		return "one band covering everything (no sections declared)"
+	}
+	parts := make([]string, 0, len(r.Bands))
+	for _, b := range r.Bands {
+		parts = append(parts, fmt.Sprintf("%s [%g, %g)", b.Name, b.ZMin, b.ZMax))
+	}
+	return strings.Join(parts, "; ")
 }
 
 // overviewFallback reads the install's own resource/overviews/<map>.txt
