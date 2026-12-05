@@ -39,19 +39,21 @@ import (
 //     the drop path at ≤ JumpSampleStep intervals against meshes and hulls,
 //     landing surface occupied. Falling is DOWN-ONLY: a fall never ascends.
 //
-// Fall clearance is measured as the DESCENT COLUMN at the landing point,
-// not a straight S→T line, and that is deliberate: the horizontal phase of
-// a drop happens by walking on the departing surface (the walk closure has
-// already claimed every node of that patch) plus a short uniform-speed
-// air drift, while the vertical phase accelerates — a straight line mixes
-// the two and re-crosses the departing floor at the straddle samples (its
-// box still overlaps the floor it started from for the first CrouchHeight
-// of descent), self-blocking every fall from a broad platform. The column
-// sweep from the source standing plane down to the landing answers the one
-// geometric question that matters — is there floor in the landing's
-// column between the two levels? — with no self-hit and no map parameters.
-// Its known under-approximation (a blocker between the two columns that
-// stands at neither of them) is documented at fallClear.
+// Fall clearance is measured along the fall's actual PATH SHAPE — uniform
+// horizontal motion with an accelerating (quadratic) drop — and that is
+// deliberate: the horizontal phase of a drop happens by walking on the
+// departing surface (the walk closure already owns that patch) plus
+// uniform-speed air drift, while the vertical phase is gravity. A straight
+// S→T line descends too fast early and re-crosses the floor it started
+// from at the straddle samples (the box still overlaps the departing floor
+// for the first CrouchHeight of a straight-line descent), self-blocking
+// every fall from a broad platform. The curve z(f) = z1 − drop·f² with x
+// uniform in f stays near the standing level while the horizontal
+// position clears the departing floor, and — unlike a pure descent-column
+// model — samples the INTERMEDIATE AIRSPACE between the two points, so an
+// intermediate floor or wall the player would actually hit on the way
+// down still refuses the fall (a column-only sweep over-claimed across
+// stacked levels; measured, then corrected by this path).
 //
 // The constant horizontal bound: a real fall's horizontal travel is exit
 // speed × fall time, which GROWS with drop depth — an exact model would
@@ -228,8 +230,8 @@ func (a *Analysis) reach(seeds []Seed) error {
 						if !a.jumpClear(nd.x, nd.y, s.z, tgt.x, tgt.y, t.z) {
 							continue
 						}
-					} else if !a.fallClear(tgt.x, tgt.y, s.z, t.z) {
-						continue // descent column blocked
+					} else if !a.fallClear(nd.x, nd.y, s.z, tgt.x, tgt.y, t.z) {
+						continue // drop path blocked
 					}
 					// An accepted bridge: this edge CHANGED reachability.
 					if up {
@@ -240,7 +242,7 @@ func (a *Analysis) reach(seeds []Seed) error {
 					} else {
 						a.Falls = append(a.Falls, fallEdge{
 							from: si, to: j, d: d, dz: -rise,
-							samples: jumpSamples(0, -rise), // column path
+							samples: fallSamples(d, -rise),
 						})
 					}
 					t.reach = true
@@ -338,29 +340,45 @@ func (a *Analysis) jumpClear(x1, y1, z1, x2, y2, z2 float64) bool {
 	return true
 }
 
-// fallClear sweeps the crouch box down a fall's DROP PATH: the descent
-// column at the landing point (x, y), from the source standing plane z1
-// down to the landing standing plane z2 (z2 < z1 — callers pass only
-// descents). Samples sit at ≤ JumpSampleStep intervals in z, each probed
-// under the same standing rule as occupancy ([z+StepHeight, z+CrouchHeight]
-// against meshes AND hulls), so a fall is refused exactly when the landing's
-// column carries geometry between the two levels — a deck underside, an
-// intermediate floor, a wall through the shaft. The landing surface itself
-// is occupied by candidacy, and the source plane never self-blocks: the
-// horizontal phase was walked (the walk closure owns it), only the descent
-// is measured.
-//
-// Known under-approximation (documented, never tuned away): geometry
-// BETWEEN the two columns that stands at neither of them is not sampled —
-// a wall to the side of the landing column. The claim it makes is bounded
-// by d ≤ JumpDist and by the requirement that the landing's own column is
-// clear, and a blocker the player could actually stand on carries its own
-// occupied surfaces and edges.
-func (a *Analysis) fallClear(x, y, z1, z2 float64) bool {
-	n := jumpSamples(0, z1-z2) // column path: rise term is the drop itself
+// fallSamples is how many samples a fall of (horiz, drop) takes along its
+// quadratic path: ceil((d + drop) / JumpSampleStep), minimum 2 (the
+// endpoints are the standing points; at least one interior sample). The
+// arc length of the path is ≤ d + drop (sqrt(a²+b²) ≤ a + b under the
+// integral), so this count guarantees ≤ JumpSampleStep along the curve.
+func fallSamples(horiz, drop float64) int32 {
+	n := int32(math.Ceil((horiz + drop) / JumpSampleStep))
+	if n < 2 {
+		n = 2
+	}
+	return n
+}
+
+// fallClear samples the crouch box along a fall's drop path — uniform
+// horizontal motion (x(f) = x1 + dx·f) with a gravity drop (z(f) =
+// z1 − drop·f²), the shape an actual fall traces — at ≤ JumpSampleStep
+// arc intervals. Each sample probes the standing rule box
+// [z+StepHeight, z+CrouchHeight] against meshes AND hulls, so a fall is
+// refused when ANY geometry sits in the swept path: an intermediate
+// floor between two stacked levels, a wall mid-flight, or the departing
+// floor itself where the path has not yet cleared its footprint in XY
+// (the model's honest under-approximation: a walk-off-the-lip fall whose
+// path straddles the departing floor is refused once the box drops below
+// the standing level while still over it — it never fabricates a
+// connection).
+func (a *Analysis) fallClear(x1, y1, z1, x2, y2, z2 float64) bool {
+	dx, dy := x2-x1, y2-y1
+	drop := z1 - z2
+	n := fallSamples(math.Hypot(dx, dy), drop)
 	for k := int32(1); k < n; k++ {
 		f := float64(k) / float64(n)
-		if a.probeHit(x, y, z1+(z2-z1)*f) {
+		feet := z1 - drop*f*f
+		// FULL box [feet, feet+CrouchHeight]: the step band is a STANDING
+		// reservation (ground under a standing player's feet is steppable),
+		// and a falling player steps onto nothing — geometry inside a fall
+		// sample's band is a floor the path would have to pass through
+		// (the model refuses: a band-masked intermediate floor was measured
+		// tunneling stacked levels, so the descent probes in full).
+		if a.probeRange(x1+dx*f, y1+dy*f, feet, feet+CrouchHeight) {
 			return false
 		}
 	}

@@ -531,15 +531,16 @@ func surfacesAt(a *Analysis, gx, gy int32) []int32 {
 	return out
 }
 
-// A player walks off any ledge: a clear drop whose landing column carries
-// no geometry between the two levels is claimed as a FALL — down-only
+// A player walks off any ledge: a clear drop whose path carries no
+// geometry between the two levels is claimed as a FALL — down-only
 // (to.z < from.z), bounded by JumpDist, and recorded ONCE: the frozen
-// ellipse's down half is no longer evaluated, so Jumps stays empty for a
-// descent the old symmetric bound also used to consider (64u, d=32 —
-// env 0.986 inside the ellipse's lower half).
+// ellipse's down half never sees the descent (the pair d=240, drop=64 has
+// env 1.89 > 1 — the old symmetric bound refused it entirely, which is
+// the flagged gain). The landing sits past the departing floor's
+// footprint, so the drop path clears it.
 func TestFallClearDropAccepted(t *testing.T) {
-	src := floorRect(0, 0, 16, 16, 0)      // source floor: node (0,0)
-	low := floorRect(16, 0, 200, 256, -64) // landing plate: nodes gx ≥ 1
+	src := floorRect(4, 4, 10, 10, 0)      // source floor: node (0,0)
+	low := floorRect(16, 0, 264, 256, -64) // landing plate: nodes gx ≥ 1
 	a, err := Analyze(Input{
 		Meshes: []source2.Mesh{src, low},
 		Seeds:  []Seed{{Label: "s", X: 8, Y: 8}},
@@ -548,7 +549,7 @@ func TestFallClearDropAccepted(t *testing.T) {
 		t.Fatalf("Analyze: %v", err)
 	}
 	landed := false
-	for _, i := range surfacesAt(a, 2, 0) { // node (40, 8), z = -64
+	for _, i := range surfacesAt(a, 15, 0) { // node (248, 8), z = -64
 		if s := &a.Surfaces[i]; s.z == -64 {
 			if !s.occ {
 				t.Fatal("landing surface must be occupied (walkable + clear)")
@@ -560,14 +561,14 @@ func TestFallClearDropAccepted(t *testing.T) {
 		}
 	}
 	if !landed {
-		t.Fatal("fixture: landing surface at node (40,8) missing")
+		t.Fatal("fixture: landing surface at node (248,8) missing")
 	}
 	if len(a.Falls) == 0 {
 		t.Fatal("no fall edge recorded for a clear drop")
 	}
 	wantDrop := false
 	for _, f := range a.Falls {
-		if f.dz == 64 && f.d == 32 {
+		if f.dz == 64 && f.d == 240 {
 			wantDrop = true
 		}
 	}
@@ -584,10 +585,9 @@ func TestFallClearDropAccepted(t *testing.T) {
 		t.Errorf("the 64u, 32u drop (inside the ellipse's old down half) missing from falls: %+v", a.Falls)
 	}
 	// THE PARTITION INVARIANT: no jump edge may ever descend (rise ≥ 0
-	// owns up and level, the fall rule owns every descent), so the 64u
-	// drop cannot appear in Jumps even though the ellipse's down half
-	// (env 0.986 at d=32) used to consider it. Flat same-level fill-ins
-	// (rise = 0) remain jump edges — they are not descents.
+	// owns up and level, the fall rule owns every descent), so this
+	// refusal-by-envelope drop cannot appear in Jumps. Flat same-level
+	// fill-ins (rise = 0) remain jump edges — they are not descents.
 	for _, j := range a.Jumps {
 		if a.Surfaces[j.to].z < a.Surfaces[j.from].z {
 			t.Errorf("jump edge descends: z=%v → z=%v",
@@ -596,18 +596,19 @@ func TestFallClearDropAccepted(t *testing.T) {
 	}
 }
 
-// Geometry in the landing's descent column between the two levels blocks
-// the fall: the lower floor stays unreachable and no fall edge is drawn to
-// anything under the blocker. The blocker sits outside the landing's own
-// standing box (so the landing stays occupied) and inside the column
-// sweep's step-band window.
+// A floor plane the fall's drop path passes through blocks the fall: the
+// lower floor stays unreachable and no fall edge is drawn under it. The
+// blocker sits outside the landing's own standing box ([−46, −10] for a
+// landing at −64, blocker at −4), so the landing stays occupied and the
+// rejection is genuinely clearance — not occupancy.
 func TestFallBlockedDescentRejected(t *testing.T) {
-	src := floorRect(0, 0, 16, 16, 0)
-	low := floorRect(16, 0, 200, 256, -64)
-	// Plane at −11: above the landing's box top (−10) — the landing
-	// is still occupied — and inside the sweep sample at feet −32
-	// ([−14, 22]) — the descent below it is blocked.
-	blocker := floorRect(16, -64, 200, 320, -11)
+	src := floorRect(4, 4, 10, 10, 0)
+	low := floorRect(16, 0, 264, 256, -64)
+	// Floor plane at −4 over the landing plate's footprint: every drop path
+	// to the −64 plate crosses it (its sample windows all contain z = −4).
+	// It sits above the landing's standing box ([−46, −10]), so the
+	// landing stays occupied and the refusal is genuinely clearance.
+	blocker := floorRect(16, -64, 264, 320, -4)
 	a, err := Analyze(Input{
 		Meshes: []source2.Mesh{src, low, blocker},
 		Seeds:  []Seed{{Label: "s", X: 8, Y: 8}},
@@ -615,29 +616,34 @@ func TestFallBlockedDescentRejected(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Analyze: %v", err)
 	}
-	for _, i := range surfacesAt(a, 2, 0) {
+	for _, i := range surfacesAt(a, 15, 0) {
 		s := &a.Surfaces[i]
-		if s.z == -64 && s.reach {
-			t.Fatal("surface under a blocked descent column must stay unreachable")
+		if s.z == -64 {
+			if !s.occ {
+				t.Error("fixture: landing must be occupied — refusal must be clearance")
+			}
+			if s.reach {
+				t.Fatal("surface under a blocked drop path must stay unreachable")
+			}
 		}
 	}
 	for _, f := range a.Falls {
 		if a.Surfaces[f.to].z == -64 {
-			t.Errorf("fall edge drawn into a blocked column: %v → %v",
+			t.Errorf("fall edge drawn under the blocker: %v → %v",
 				a.Surfaces[f.from].z, a.Surfaces[f.to].z)
 		}
 	}
-	// A short drop onto the blocker's own top is a DIFFERENT column story:
-	// 11u is inside the walk step, so the walk flood must claim it — only
-	// the column BELOW the blocker is refused.
+	// Control: the blocker's own top (4u below the source level) is walked
+	// by the walk step — the fixture produces reachable surfaces, so the
+	// −64 refusal above is the drop path's verdict, not a dead fixture.
 	ctrl := false
 	for _, i := range surfacesAt(a, 1, 0) {
-		if s := &a.Surfaces[i]; s.z == -11 && s.occ && s.reach {
+		if s := &a.Surfaces[i]; s.z == -4 && s.occ && s.reach {
 			ctrl = true
 		}
 	}
 	if !ctrl {
-		t.Error("fixture: the 11u step onto the blocker top should be walked (control)")
+		t.Error("fixture: the 4u step onto the blocker top should be walked (control)")
 	}
 }
 
@@ -680,24 +686,73 @@ func TestFallNeverAscends(t *testing.T) {
 	}
 }
 
-// The descent-column sampler honors the frozen sampling interval: n =
-// ceil(drop / JumpSampleStep) interior samples (minimum 2 with the
-// endpoints), so geometry anywhere in the column's step-band windows is
-// seen — the blocked-descent test above pins the behavior end to end.
+// The drop-path sampler honors the frozen sampling interval: n =
+// ceil((horiz + drop) / JumpSampleStep) samples (minimum 2 with the
+// endpoints) bound the quadratic path's ARC (arc ≤ d + drop), so every
+// part of the swept path is probed at ≤ JumpSampleStep spacing.
 func TestFallSampleInterval(t *testing.T) {
 	cases := []struct {
-		drop float64
-		want int32
+		horiz, drop float64
+		want        int32
 	}{
-		{32, 2},   // ceil(1) = 2
-		{64, 2},   // ceil(2) = 2
-		{65, 3},   // ceil(2.03) = 3 — a drop the ellipse could not cross
-		{600, 19}, // ceil(18.75) = 19 — deep shaft
+		{0, 32, 2},     // ceil(1) = 2
+		{0, 64, 2},     // ceil(2) = 2
+		{0, 65, 3},     // ceil(2.03) = 3 — a drop the ellipse could not cross
+		{32, 64, 3},    // ceil(3) = 3
+		{250, 600, 27}, // the widest allowed fall
 	}
 	for _, c := range cases {
-		if got := jumpSamples(0, c.drop); got != c.want {
-			t.Errorf("drop %.0f: %d samples, want %d", c.drop, got, c.want)
+		if got := fallSamples(c.horiz, c.drop); got != c.want {
+			t.Errorf("fall (%.0f, %.0f): %d samples, want %d", c.horiz, c.drop, got, c.want)
 		}
+	}
+}
+
+// --- cell-corner placement (Stage 2) ----------------------------------------
+
+// A thin wall clipping the CENTRED probe but clearing a cell-corner
+// placement: the standing point is not pinned to the node centre, so the
+// surface is occupied when any placement of the cell fits. The wall at
+// x=52 blocks node (2,0)'s centred box [24,56] but not the −8 placement's
+// [16,48].
+func TestOccupancyCellCornerPlacement(t *testing.T) {
+	floor := floorRect(0, 0, 256, 256, 0)
+	wall := source2.Mesh{
+		Min:       source2.Vec3{52, -100, 0},
+		Max:       source2.Vec3{52, 150, 50},
+		Vertices:  []source2.Vec3{{52, -100, 0}, {52, 150, 0}, {52, 150, 50}, {52, -100, 50}},
+		Triangles: []source2.Triangle{{0, 1, 2}, {0, 2, 3}},
+	}
+	a, err := Analyze(Input{
+		Meshes: []source2.Mesh{floor, wall},
+		Seeds:  []Seed{{Label: "s", X: 8, Y: 8}},
+	})
+	if err != nil {
+		t.Fatalf("Analyze: %v", err)
+	}
+	var surf *surface
+	for _, i := range surfacesAt(a, 2, 0) { // node centre (40, 8)
+		if s := &a.Surfaces[i]; s.z == 0 {
+			surf = s
+		}
+	}
+	if surf == nil {
+		t.Fatal("fixture: floor surface at node (40,8) missing")
+	}
+	// The centred probe is blocked by the wall...
+	if r := a.probeReason(40, 8, 0); r == "" {
+		t.Fatal("fixture: the centred probe should be blocked by the wall")
+	}
+	// ...the −8,−8 corner placement fits (box [16,48] clears x=52)...
+	if r := a.probeReason(40-CellSize/2, 8-CellSize/2, 0); r != "" {
+		t.Errorf("corner placement should fit, got reason %q", r)
+	}
+	// ...so the surface is occupied through a placement shift.
+	if !surf.occ {
+		t.Error("surface must be occupied when a cell-corner placement fits")
+	}
+	if a.OccShifted == 0 {
+		t.Error("OccShifted must count the corner-placed surface")
 	}
 }
 

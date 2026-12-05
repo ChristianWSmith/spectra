@@ -1931,3 +1931,27 @@ at the end of the section.
   Design CS:GO ladder tutorial
   https://www.worldofleveldesign.com/categories/csgo-tutorials/csgo-ladders.php
   (2026-12-04).
+
+- **Falls: may a player descend any height, and does fall damage gate
+  movement? (the elevation pipeline's fall-edge basis)** — DESCENT IS
+  UNBOUNDED; fall damage is a LANDING COST, not a movement gate (it does
+  not prevent the fall, so it never bounds the drop height). The common
+  shorthand "CS2 has no fall damage" is FALSE: fall damage exists and
+  scales with drop height — the mapper reference's table lists 162u or
+  less as zero damage for every technique (the smallest listed damaging
+  drop is 151u, crouch-jump off while staying crouched), 200u deals
+  11–12, 400u deals 62–64 (50–51 running off), it caps at 695 under
+  sv_maxvelocity 3500, sv_falldamage_scale can scale it (down to 0),
+  and landing crouched costs slightly more than uncrouched. The
+  game-side signal exists in demos (spectra's SOS work: `Player.DamageFall`
+  ↔ `weapon:'World'` hurt rows, sourced earlier in this file), which is
+  damage attribution — nothing about it stops the fall. Movement-wise a
+  player leaving a ledge with open air below descends any depth with no
+  input and no height cap, so the reachability model may use an
+  ANY-depth fall edge (horizontal travel still needs a frozen bound —
+  see `internal/elevzone`'s JumpDist rationale).
+  **Source** — https://counter-strike.how/viewtopic.php?p=3081 (a
+  structured summary of Valve's Counter-Strike: Global Offensive
+  Mapper's Reference reachable-heights and fall-damage tables;
+  retrieved 2026-12-04) + this file's own SOS probe record of
+  `Player.DamageFall`/`weapon:'World'` (2026-11-09).

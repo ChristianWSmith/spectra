@@ -238,13 +238,14 @@ type jumpEdge struct {
 }
 
 // fallEdge is one accepted fall transition: down-only, any drop depth,
-// horizontal d ≤ JumpDist and a clear descent column (see fallClear).
-// dz is the POSITIVE drop depth (from.z − to.z).
+// horizontal d ≤ JumpDist and a clear drop path (the quadratic fall
+// trajectory — see fallClear). dz is the POSITIVE drop depth
+// (from.z − to.z).
 type fallEdge struct {
 	from, to int32   // surface indices
 	d        float64 // horizontal centre-to-centre distance
 	dz       float64 // positive drop depth
-	samples  int32   // clearance samples taken down the descent column
+	samples  int32   // clearance samples taken along the drop path
 }
 
 // SeedOutcome reports whether a seed snapped to an occupied node.
@@ -289,6 +290,10 @@ type Analysis struct {
 	Stages    map[string]float64
 	Probes    int
 	OccProbes int
+	// OccShifted counts surfaces occupied only because a CELL-CORNER
+	// placement fits where the centred probe was blocked (Stage-2
+	// placement diagnostics).
+	OccShifted int
 }
 
 type nodeKey struct{ gx, gy int32 }

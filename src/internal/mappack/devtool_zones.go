@@ -285,6 +285,7 @@ func (dt *devTool) runZonesMap(name, metaDir, dir, wcDir string, writeGap int) (
 			"occupied": occupied, "reachable": reachable,
 			"jump_edges": len(analysis.Jumps), "fall_edges": len(analysis.Falls),
 			"probes": analysis.Probes, "occ_probes": analysis.OccProbes,
+			"occ_shifted": analysis.OccShifted,
 		},
 		ByGap: map[string]*zonesGapEval{},
 	}
