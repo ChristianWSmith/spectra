@@ -1901,3 +1901,30 @@ at the end of the section.
   (2019-12-14); https://www.talkesport.com/news/cs2/new-cs2-update-brings-massive-tweaks-to-overpass-changes-explained/
   (2024-11-14); smoke-vs-trees community test
   https://www.youtube.com/watch?v=GZPFIhBhj6Q (retrieved 2026-12-04).
+
+- **Server visibility vs alpha-tested materials (do window bars / a grating
+  texture block the server's line of sight?)** — The server never samples
+  texture alpha. Visibility/bullet traces test a brush's (or model's)
+  CONTENTS flags, which the map/material compiler assigns from the
+  material's declarations (e.g. `$contents "grate"` /
+  `%CompilePassBullets` for alpha-tested textures). Valve documents
+  `CONTENTS_GRATE` as "alpha-tested 'grate' textures. Bullets/sight pass
+  through, but solids don't", and `MASK_VISIBLE` ("everything that blocks
+  line of sight for players" = `CONTENTS_SOLID|CONTENTS_MOVEABLE|
+  CONTENTS_OPAQUE`) does NOT include `CONTENTS_GRATE` or `CONTENTS_WINDOW`
+  — so a grate/alpha-cut brush is transparent to the engine's LOS trace,
+  while bullet traces (`MASK_SHOT`, which in the CS2 client headers still
+  lists `CONTENTS_GRATE`) stop on it. Two consequences for a sightline
+  model: (1) the server's ground truth is per-brush contents assigned at
+  compile time, never per-texel — a per-texel alpha model is a claim about
+  the RENDERED world (what a player sees and aims through), which is the
+  world Spectra's render-geometry occluder is validated against; (2) there
+  is no server-side "mostly opaque" middle ground — for a surface the
+  server deems sight-transparent, more openness never contradicts it, and
+  blocking is the assumption that needs the render-world evidence.
+  **Source** — https://developer.valvesoftware.com/wiki/CONTENTS_DETAIL
+  (grate flag description; retrieved 2026-12-04);
+  https://github.com/ValveSoftware/source-sdk-2013/blob/master/src/public/bspflags.h
+  (CONTENTS_*/MASK_VISIBLE/MASK_SHOT; retrieved 2026-12-04);
+  https://github.com/7sim/CS2-Internal/blob/main/core/sdk/interfaces/trace.h
+  (CS2 runtime masks — CONTENTS_GRATE in MASK_SHOT; retrieved 2026-12-04).
