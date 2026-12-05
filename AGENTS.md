@@ -306,9 +306,8 @@ After cloning, run `git lfs pull` if the golden demo is needed.
   handle is never reachable from the console. Keep that layering when
   touching either side.
 - **Metric pipeline (landed 2026-11-21):** metrics are raw SQL, and
-  components are Svelte source stored in the database. What the migration
-  did not finish is listed in `FOLLOWUP.md`. Where the code still differs
-  from a rule in this file, the rule says so. Do not extend the retired
+  components are Svelte source stored in the database. Where the code still
+  differs from a rule in this file, the rule says so. Do not extend the retired
   grammar, and do not add pref keys for layout or ordering.
 - **Save gate (one gate):** `internal/metrics` `CheckRawSave` (over
   `GateSQL`, reached from `metricservice.go`) validates a metric's SQL on
@@ -327,7 +326,7 @@ After cloning, run `git lfs pull` if the golden demo is needed.
   which units a metric's stored rows are keyed by (`internal/store/metric_scope.go`).
   A metric with no binds is library-wide. The `metrics` table still has
   legacy `scope`, `subject` and `partition` columns, and `ValidateExpr`
-  still takes them. Their removal is cleanup tracked in `FOLLOWUP.md`; the
+  still takes them. Their removal is axed (owner, 2026-12-04); the
   binds are the rule.
 - **Touched tables.** The save derives the physical tables the statement
   reads and stores them on the metric row (`metrics.touched`, comma-joined).
@@ -387,10 +386,10 @@ After cloning, run `git lfs pull` if the golden demo is needed.
      zero.
   4. Round-grain statistics are metrics keyed by round. Round records are
      shown as records.
-  5. Every builtin is verified against the pre-migration snapshot in
-     `~/Programming/spectra-home` (verification notes in `FOLLOWUP.md`). A
+  5. Every builtin is verified against the pre-migration snapshot; a
      value that differs from the snapshot is a bug, not an accepted
-     change. Copy the snapshot before opening it.
+     change. (The snapshot path and its verification notes retired with
+     the follow-up file, 2026-12-04.)
   6. A builtin's touched tables are stored at save like any metric, and
      every analysis-rule stub a builtin depends on is declared.
 - **Components (power surface).** A component is Svelte 5 source. User
@@ -407,7 +406,7 @@ After cloning, run `git lfs pull` if the golden demo is needed.
   `svelte/compiler` is loaded by dynamic import inside that worker, never
   on the main thread or at launch. Compiled modules are cached in memory
   by source hash, and their runtime imports are rewritten to the app's own
-  Svelte runtime. The WebKitGTK runtime check is still owed (FOLLOWUP.md).
+  Svelte runtime. The WebKitGTK runtime check was verified (owner, 2026-12-04).
   Each mounted component receives one read API as the `spectra` prop
   (`componentruntime/readapi.js`): `metric(name, binds)` (stored values
   with the five states), `query(sql, binds)` (a live read-only read with no
@@ -494,8 +493,9 @@ After cloning, run `git lfs pull` if the golden demo is needed.
   default** removes the row and returns the shipped source
   (`DeleteBuiltinOverride`, `RestoreBuiltinMetric`, `RestoreBuiltinReport`).
   Duplicate-to-edit is cancelled for builtins (owner ruling 43). The
-  Component Builder's leftover builtin Duplicate action is still present
-  and is tracked in `FOLLOWUP.md`.
+  Component Builder's leftover builtin Duplicate action was removed;
+  `component-builder.dom.mjs` pins that a built-in offers no copy action
+  (2026-12-04).
 - **Placements and "use as my view".** A surface renders its stored
   placements (`layout_placements`, read through `ComponentService.ListPlacements`
   and mounted by `components/SurfaceView.svelte`). Two surfaces exist:
@@ -509,8 +509,8 @@ After cloning, run `git lfs pull` if the golden demo is needed.
 - **Formatting belongs to components (target).** A metric carries no
   display format. Percent, millisecond, and money formatting live in the
   component that shows the value. The `metrics.format` tag and the Builder's
-  Format select still exist in code (`lib/metricformats.js`). Removing them
-  is not yet done, and `FOLLOWUP.md` does not list it.
+  Format select stay in code (`lib/metricformats.js`) — retirement axed
+  (owner, 2026-12-04).
 - **View computation (owner, 2026-11-28):** the rule is in PRODUCT.md
   ("Where a number may be computed"). A summarising value is a metric. A
   view may order, group, page, format and label fetched rows; shape a
