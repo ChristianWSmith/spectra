@@ -1901,3 +1901,33 @@ at the end of the section.
   (2019-12-14); https://www.talkesport.com/news/cs2/new-cs2-update-brings-massive-tweaks-to-overpass-changes-explained/
   (2024-11-14); smoke-vs-trees community test
   https://www.youtube.com/watch?v=GZPFIhBhj6Q (retrieved 2026-12-04).
+
+- **Ladder climbability and world physics geometry (can a ladder be
+  identified generically?)** — NO, not from collision geometry alone.
+  Climbability is not a geometric property: the Source convention is a
+  brush carrying the ladder material/texture (e.g.
+  `tools/toolsinvisibleladder`, surface property `ladder`) — the brush is
+  an ordinary solid clip whose *material* makes it climbable, so a ladder
+  brush is geometrically indistinguishable from any thin wall, and the
+  physics extract (meshes + convex hulls) carries no material, contents,
+  or surface-property fields (verified: `source2.Mesh`/`source2.Hull` are
+  vertices/planes only). CS2 does declare a `func_ladder` entity class
+  (`C_FuncLadder`, schema keyvalues `point1`/`m_vecLocalTop`,
+  `m_bFakeLadder`), but a local probe of all ten supported maps' entity
+  lumps (`maps/<map>/entities/*.vents_c` via the mappack decoder) found
+  **zero** ladder entities — the shipped maps do not use the class, so
+  even the generic classname signal never fires. Vents are not a separate
+  class: vent tunnels modeled as world brushes are ordinary walkable
+  geometry (their floors rasterize like any other); prop-built vent
+  pieces fall under the known props-not-in-world-physics
+  under-coverage. Consequence for the elevation-zone pipeline: a
+  connection that in-game is a ladder climb is outside the walk/jump
+  reachability model (assumption A3) and those regions stay
+  occupancy-only — documented limitation, no per-map identification.
+  **Source** — local entity-lump probe of the ten supported maps
+  (2026-12-04); https://s2v.app/SchemaExplorer/cs2/client/C_FuncLadder
+  (2026-12-04); TWHL func_ladder wiki
+  https://twhl.info/wiki/page/func_ladder (2026-12-04); World of Level
+  Design CS:GO ladder tutorial
+  https://www.worldofleveldesign.com/categories/csgo-tutorials/csgo-ladders.php
+  (2026-12-04).
