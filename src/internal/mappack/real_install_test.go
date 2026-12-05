@@ -254,3 +254,42 @@ func TestExtractRealCS2PlacesOtherMaps(t *testing.T) {
 		}
 	}
 }
+
+// TestRealInstallWindowBarsCoverageLabel extracts de_dust2's render
+// geometry from the local install, reads its material sidecar back through
+// readMaterials, and pins the composed-coverage label of the window-bars
+// material dust_window_bars_metal_01_alpha: the alpha-tested texture the
+// whole composition rule exists for (a whole-texture measure would call it
+// clear, since most of that texture no draw maps) must come out DECIDED
+// against real bytes — never unknown — and it composes to solid at the
+// 0.5 threshold (its mapped footprint is majority opaque). Skipped without
+// a local CS2 install — CI never has one, so the synthetic fixtures carry
+// the portable coverage; nothing Valve-derived is kept (temp dir only).
+func TestRealInstallWindowBarsCoverageLabel(t *testing.T) {
+	cs2Dir := FindCS2("")
+	if cs2Dir == "" {
+		t.Skip("no local CS2 install found")
+	}
+	out := t.TempDir()
+	if _, _, err := ExtractRenderGeometry(cs2Dir, "de_dust2", out); err != nil {
+		t.Fatalf("extract de_dust2 render geometry: %v", err)
+	}
+	table, _, labels, err := readMaterials(filepath.Join(out, "de_dust2.render.mats"))
+	if err != nil {
+		t.Fatalf("readMaterials: %v", err)
+	}
+	idx := -1
+	for i, name := range table {
+		if strings.Contains(name, "dust_window_bars_metal_01_alpha") {
+			idx = i
+			break
+		}
+	}
+	if idx < 0 {
+		t.Fatalf("dust_window_bars_metal_01_alpha not in the de_dust2 sidecar (%d materials)", len(table))
+	}
+	t.Logf("dust_window_bars_metal_01_alpha label = %s", labelNames[labels[idx]])
+	if labels[idx] == labelUnknown {
+		t.Errorf("window-bars label = unknown, want a decided label (composes to solid at 0.5)")
+	}
+}

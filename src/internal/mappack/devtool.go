@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/ChristianWSmith/spectra/internal/data"
 	"github.com/pierrec/lz4/v4"
 )
 
@@ -48,6 +49,13 @@ import (
 // ExtractWorldCollision (worldcol.go) per map — which opens each map's
 // maps/<map>.vpk, never this session's pak01 — and prints a per-map
 // report (mesh/vertex/triangle/hull counts, size, time).
+//
+// `mats` reads a map's material sidecar (<map>.render.mats — the product's
+// own writeMaterials/readMaterials format, written when the render
+// geometry was extracted) and prints each material's composed-coverage
+// label beside its name, then the per-label counts: the reader of a
+// format the product writes, checked against real extraction output, with
+// no install opened.
 
 // devToolUsage is `cs2find --help`. The Posture block is the part an
 // agent must read before running anything.
@@ -71,6 +79,8 @@ Commands
                                     the symmetric-difference table (see zones --help)
   icon <name>                       icon VPK path + family + whether extractTable knows it
   table sounds|icons                dump the canonical table mappings (read-only)
+  mats --map <m> [--render dir/]    read <map>.render.mats: each material's coverage label
+                                    + name, then the per-label counts (no install needed)
   hash <dotted-event-name>          MurmurHash2-32, LOWERCASED name, seed 0x53524332
   hash --resolve <hex>              reverse: hash → soundevent name
   events [pattern]                  soundevent names (+ .vsnd paths) from soundevents/*.vsndevts_c
@@ -148,6 +158,7 @@ var devToolUsageLine = map[string]string{
 	"icon":     "usage: cs2find icon <name>   (e.g. cs2find icon AK-47)",
 	"zones":    "usage: cs2find zones [--map <map>|--all] [-o dir/] [--worldcol dir] [--gap n]   (elevation-zone prototype: zones/layers/svg/eval per map; -o defaults to <tmp>/cs2find/)",
 	"table":    "usage: cs2find table sounds|icons",
+	"mats":     "usage: cs2find mats --map <map> [--render dir/]   (reads <map>.render.mats: label + material name per line, then per-label counts; --render defaults to the app's render dir)",
 }
 
 // RunDevTool runs cs2find. args excludes the program name, stdout/stderr
@@ -219,6 +230,13 @@ func (dt *devTool) run(args []string) int {
 			return dt.printUsageLine("zones")
 		}
 		return dt.cmdZones(rest)
+	case "mats":
+		// Help first (no install needed); the reader opens the product's
+		// own <map>.render.mats sidecar — never the pak01 session.
+		if devToolHelpRequested(rest) {
+			return dt.printUsageLine("mats")
+		}
+		return dt.cmdMats(rest)
 	case "hash":
 		return dt.cmdHash(rest)
 	case "find", "get", "sound", "overview", "events":
@@ -370,6 +388,84 @@ func (dt *devTool) cmdIcon(args []string) int {
 	}
 	dt.printf("%s\t%s\t%s\tin extractTable\n", name, family, iconVPKPath(name))
 	return 0
+}
+
+// cmdMats reads a map's material sidecar (<map>.render.mats — the file
+// writeMaterials produced when the render geometry was extracted) and
+// prints one line per material: its composed-coverage label and its name,
+// then the per-label counts. It is the sidecar's reader used against real
+// extraction output, so the label vocabulary and the format contract are
+// both inspectable map by map (an "unknown" count is where a material
+// could not be decided). Reads only: no install is opened and nothing is
+// written.
+func (dt *devTool) cmdMats(args []string) int {
+	var want, dir string
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		switch a {
+		case "--map":
+			if i+1 >= len(args) {
+				dt.errorf("mats: --map needs a value\n")
+				return 2
+			}
+			i++
+			want = args[i]
+		case "--render":
+			if i+1 >= len(args) {
+				dt.errorf("mats: --render needs a value\n")
+				return 2
+			}
+			i++
+			dir = args[i]
+		default:
+			dt.errorf("mats: unexpected argument %q\n", a)
+			return 2
+		}
+	}
+	if want == "" {
+		dt.errorf("%s\n", devToolUsageLine["mats"])
+		return 2
+	}
+	if dir == "" {
+		// The app's render-geometry root ($XDG_DATA_HOME/spectra/render —
+		// data.RenderGeometryDir, which creates it; this command reads, so
+		// it resolves the same path through RootDir without creating).
+		dir = filepath.Join(data.RootDir(), "render")
+	}
+	path := filepath.Join(dir, want+".render.mats")
+	table, _, labels, err := readMaterials(path)
+	if err != nil {
+		dt.errorf("mats: %s: %v\n", path, err)
+		return 1
+	}
+	counts := map[uint8]int{}
+	var order []uint8
+	for i, m := range table {
+		l := labels[i]
+		if _, seen := counts[l]; !seen {
+			order = append(order, l)
+		}
+		counts[l]++
+		dt.printf("%s\t%s\n", labelWord(l), m)
+	}
+	sort.Slice(order, func(i, j int) bool { return order[i] < order[j] })
+	var b strings.Builder
+	b.WriteString("summary")
+	for _, l := range order {
+		fmt.Fprintf(&b, "\t%s=%d", labelWord(l), counts[l])
+	}
+	dt.printf("%s\n", b.String())
+	dt.printf("materials\t%d\n", len(table))
+	return 0
+}
+
+// labelWord is a label's display name — an unrecognised bucket (a sidecar
+// written by a later label set) prints as its number, never as "".
+func labelWord(l uint8) string {
+	if s, ok := labelNames[l]; ok {
+		return s
+	}
+	return fmt.Sprintf("label%d", l)
 }
 
 // --- find ----------------------------------------------------------------
@@ -781,7 +877,7 @@ func devToolCS2Dir(manual string) (string, error) {
 // for one map (--map <name>) or every supported map, into -o (default
 // <tmp>/cs2find/). Unlike the other decodes it never opens the pak01
 // session — each map lives in its own maps/<map>.vpk, opened by
-// extractWorldCollision. Prints one report line per map (the counts the
+// ExtractWorldCollision. Prints one report line per map (the counts the
 // zone analysis consumes) and fails with exit 1 if any map failed.
 func (dt *devTool) cmdWorldcol(args []string) int {
 	var want string
@@ -831,7 +927,7 @@ func (dt *devTool) cmdWorldcol(args []string) int {
 		dest := filepath.Join(dir, m+".worldcol")
 		dt.warnRepoWrite(dest)
 		start := time.Now()
-		path, stats, err := extractWorldCollision(cs2, m, dir)
+		path, stats, err := ExtractWorldCollision(cs2, m, dir)
 		if err != nil {
 			dt.errorf("worldcol: %s: %v\n", m, err)
 			failed++

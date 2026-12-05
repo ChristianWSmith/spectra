@@ -29,18 +29,9 @@ type worldcolStats struct {
 // is the folder holding pak01_dir.vpk (see FindCS2); the map VPK is
 // <cs2Dir>/maps/<map>.vpk. The world model is found through the map's
 // manifest (the RED2 block of maps/<map>.vmap_c), not a hard-coded name.
-// Returns the output path and the number of meshes written.
-func ExtractWorldCollision(cs2Dir, mapName, outDir string) (string, int, error) {
-	out, stats, err := extractWorldCollision(cs2Dir, mapName, outDir)
-	if err != nil {
-		return "", 0, err
-	}
-	return out, stats.Meshes, nil
-}
-
-// extractWorldCollision is ExtractWorldCollision with the per-map summary
-// (mesh/vertex/triangle/hull counts) for the dev tool's report.
-func extractWorldCollision(cs2Dir, mapName, outDir string) (string, worldcolStats, error) {
+// Returns the output path and the per-map summary (mesh/vertex/triangle/
+// hull counts) the dev tool's `worldcol` report prints.
+func ExtractWorldCollision(cs2Dir, mapName, outDir string) (string, worldcolStats, error) {
 	var zero worldcolStats
 	if !supportedMaps[mapName] {
 		return "", zero, fmt.Errorf("worldcol: %s is not a supported map", mapName)

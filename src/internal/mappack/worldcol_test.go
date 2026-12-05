@@ -20,10 +20,11 @@ func TestExtractWorldCollisionRoundTrip(t *testing.T) {
 		t.Skip("no local CS2 install found")
 	}
 	out := t.TempDir()
-	path, n, err := ExtractWorldCollision(cs2, "de_cache", out)
+	path, stats, err := ExtractWorldCollision(cs2, "de_cache", out)
 	if err != nil {
 		t.Fatalf("ExtractWorldCollision: %v", err)
 	}
+	n := stats.Meshes
 	// The mesh count is a property of the shipped map file, not of this
 	// code — assert it is non-empty rather than pinning today's count
 	// (a CS2 map update would otherwise fail an unrelated test).

@@ -417,6 +417,61 @@ func TestDevToolIcon(t *testing.T) {
 	}
 }
 
+// --- mats (the material sidecar reader) -------------------------------------
+
+// TestDevToolMatsReadsSidecar points `cs2find mats` at a sidecar written
+// by writeMaterials: one label+name line per material, the per-label
+// summary in bucket order, the unknown-bucket fallback for a label set the
+// code does not know, and the exit codes for a missing sidecar and for a
+// missing --map. Needs no CS2 install — the reader opens the product's own
+// file.
+func TestDevToolMatsReadsSidecar(t *testing.T) {
+	dir := t.TempDir()
+	table := []string{
+		"materials/dust/dust_window_bars_metal_01_alpha.vmat",
+		"materials/brick/brick_wall001.vmat",
+		"materials/future/future_mat.vmat",
+	}
+	mats := [][]uint16{{0, 0, 1}, {1, 1}, {2}}
+	labels := []uint8{labelSolid, labelClear, 7} // 7 = a bucket this build does not know
+	if err := writeMaterials(filepath.Join(dir, "de_dust2.render.mats"), table, mats, labels); err != nil {
+		t.Fatalf("writeMaterials: %v", err)
+	}
+	code, stdout, stderr := runDevToolForTest(t, "", "mats", "--render", dir, "--map", "de_dust2")
+	if code != 0 {
+		t.Fatalf("mats: exit %d: %s", code, stderr)
+	}
+	for _, want := range []string{
+		"solid\tmaterials/dust/dust_window_bars_metal_01_alpha.vmat\n",
+		"clear\tmaterials/brick/brick_wall001.vmat\n",
+		"label7\tmaterials/future/future_mat.vmat\n",
+		"summary\tsolid=1\tclear=1\tlabel7=1\n",
+		"materials\t3\n",
+	} {
+		if !strings.Contains(stdout, want) {
+			t.Errorf("mats output missing %q:\n%s", want, stdout)
+		}
+	}
+	// A sidecar that is not there is an error naming the file, not a
+	// silent empty report.
+	code, _, stderr = runDevToolForTest(t, "", "mats", "--render", dir, "--map", "de_nuke")
+	if code != 1 {
+		t.Errorf("missing sidecar: exit %d, want 1", code)
+	}
+	if !strings.Contains(stderr, "de_nuke.render.mats") {
+		t.Errorf("missing sidecar stderr = %q, want it to name the file", stderr)
+	}
+	// --map is required, and --help answers without an install.
+	code, _, stderr = runDevToolForTest(t, "", "mats", "--render", dir)
+	if code != 2 || !strings.Contains(stderr, "cs2find mats --map") {
+		t.Errorf("no --map: exit %d stderr = %q, want 2 + the usage line", code, stderr)
+	}
+	code, stdout, _ = runDevToolForTest(t, "", "mats", "--help")
+	if code != 0 || !strings.Contains(stdout, "cs2find mats --map") {
+		t.Errorf("mats --help: exit %d out = %q, want 0 + the usage line", code, stdout)
+	}
+}
+
 // --- hash -------------------------------------------------------------------
 
 func TestMurmurHash2(t *testing.T) {
