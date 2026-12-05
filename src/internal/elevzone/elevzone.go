@@ -32,7 +32,6 @@
 package elevzone
 
 import (
-	"fmt"
 	"math"
 	"sort"
 	"time"
@@ -386,19 +385,4 @@ func sortRegions(rs []Region) {
 		}
 		return rs[i].Above < rs[j].Above
 	})
-}
-
-func (a *Analysis) String() string {
-	return fmt.Sprintf("elevzone: %d walkable tris, %d patches, %d nodes, %d surfaces, %d reachable",
-		len(a.Walkable), a.Patches, len(a.Nodes), len(a.Surfaces), a.countReachable())
-}
-
-func (a *Analysis) countReachable() int {
-	n := 0
-	for _, s := range a.Surfaces {
-		if s.reach {
-			n++
-		}
-	}
-	return n
 }
