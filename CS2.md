@@ -1932,6 +1932,8 @@ at the end of the section.
   https://www.worldofleveldesign.com/categories/csgo-tutorials/csgo-ladders.php
   (2026-12-04).
 
+  (2026-12-04).
+
 - **Server visibility vs alpha-tested materials (do window bars / a grating
   texture block the server's line of sight?)** — The server never samples
   texture alpha. Visibility/bullet traces test a brush's (or model's)
@@ -1958,3 +1960,104 @@ at the end of the section.
   (CONTENTS_*/MASK_VISIBLE/MASK_SHOT; retrieved 2026-12-04);
   https://github.com/7sim/CS2-Internal/blob/main/core/sdk/interfaces/trace.h
   (CS2 runtime masks — CONTENTS_GRATE in MASK_SHOT; retrieved 2026-12-04).
+
+- **Door entities in demos and in the entity lump (state, pose,
+  destructibility) — do demos transmit enough for state-aware door
+  occlusion?** — YES for the doors that exist on the shipped maps, on both
+  axes the render-geometry policy was worried about (state AND pose):
+  1. **Transmission.** `prop_door_rotating` entities appear in the demo
+     entity stream as server class `CPropDoorRotating` (in PVS; they
+     appear/disappear with PVS, and entity indices are recycled across the
+     match — a physical door is re-seen under new ids). Probed: golden
+     de_nuke (112 door entity instances), de_cache (26), de_inferno (26),
+     and a de_inferno download demo (25); de_ancient, de_anubis, de_dust2
+     and de_mirage demos had ZERO door entities, matching their lumps
+     (no door entities). On de_nuke, 205 of 206 kills had at least one
+     door entity in the stream at the kill tick, with states observed at
+     kills: closed 578, open 80, closing 3, opening 2 (per-door
+     observations) — doors are commonly NOT closed when a kill happens.
+  2. **State.** Prop doors carry `m_eDoorState` (`DoorState_t`:
+     0 DOOR_STATE_CLOSED, 1 OPENING, 2 OPEN, 3 CLOSING, 4 AJAR), NOT
+     `m_toggle_state` — `m_toggle_state` (`TOGGLE_STATE`, 0 DOOR_OPEN, 1
+     DOOR_CLOSED, 2 DOOR_OPENING, 3 DOOR_CLOSING) belongs to
+     `CBaseToggle`/`CBaseDoor` (func_door brush doors), which no local
+     demo contained, so **`m_toggle_state` transmission is unproven here**
+     (no brush-door demo available; brush entities in general ARE
+     transmitted — CFuncBrush/CBaseButton/CBreakable all appear in the
+     de_nuke demo). Golden de_nuke: 138 `m_eDoorState` transitions over
+     the match, states 0-3 all observed, with live opening→open→closing
+     sequences (e.g. tick 84850 opening, 84878 open, 85028 closing).
+  3. **Pose (the upgrade over open/closed gating).** The door leaf's
+     actual orientation IS transmitted: `CBodyComponent.m_angRotation`
+     updates EVERY TICK of a swing (yaw stepping ~3.125°/tick from 0° to
+     ±90°, both directions observed), plus
+     `CBodyComponent.m_cellX/Y/Z` + `m_vecX/Y/Z` origin. 1982 pose
+     updates on the golden nuke demo. `m_closedAngles`/`m_closedPosition`
+     are also in the stream. So an open door's leaf pose at a kill tick is
+     recoverable from the demo — "actual leaf pose gating" is viable, not
+     just open/closed gating. Swing direction varies per opening of the
+     SAME door (the same de_nuke door opened to +90° on most openings and
+     −90° on one),
+     consistent with the owner's rule that a door swings away from its
+     last opener — i.e. state alone never determines where the leaf is.
+  4. **Entity lump (local install, all ten supported maps).** Doors are
+     sparse: de_nuke 4× `prop_door_rotating`, de_vertigo 2×
+     `func_door_rotating`, de_cache/de_inferno/de_overpass 1× each, and
+     zero on de_ancient, de_anubis, de_dust2, de_mirage, de_train. Every
+     door entity carries a `model` key ending `.vmdl` (props:
+     `models/props/...vmdl`; the vertigo brush doors:
+     an entity-scoped `maps/<map>/entities/<door>.vmdl`), so re-adding the excluded
+     classes to `placedMeshes()` WOULD load their geometry (the `.vmdl`
+     suffix check passes). No start-open key exists in the lump: every
+     door has `spawnpos=0` (spawn-closed per `FuncDoorSpawnPos_t` /
+     `PropDoorRotatingSpawnPos_t`: 0=closed, 1=open[forward/back]) and no
+     start-open spawnflag bit, so the lump pose = closed assumption holds
+     for the shipped maps. Keyvalues also include `forceclosed`,
+     `distance`/`opendir`/`ajarangle`
+     and sound overrides; `health=0`, `dmg=0` on all probed doors.
+  5. **Destructibility / partial destruction — observable? Mostly NO.**
+     Door entities transmit NO health/lifeState/damage property at all
+     (m_iHealth exists in the schema and is transmitted for player pawns
+     — probed, only CCSPlayerPawn/CCSObserverPawn carry it — but not for
+     door entities), and no `m_bBroken`-style key exists in the lump
+     (`health=0`, `dmg=0`). The one candidate in the door's 120-property
+     set is `m_bvDisabledHitGroups.0000` (CBaseModelEntity's disabled
+     hitgroup list — the schema's destructible-parts mechanism), but it
+     never changed during the probed demos (no door was shot in them), so
+     partial-destruction observability is UNPROVEN. Schema corroborates
+     that destruction is a real, separate mechanism: `CPropDoorRotating`
+     is derived by `CPropDoorRotatingBreakable`, and `CBreakableProp`
+     (its ancestor) carries `m_iHealth`, `m_OnBreak`, `m_hBreaker` — but
+     none of these are in the demo's transmitted property set for doors.
+     Visibility implication (owner): a partially destroyed door has holes
+     — if only an intact/destroyed binary ever became observable, mid
+     states would still be unknowable and would land in the same
+     "pose/extent unknown → conservative default" bucket as other
+     unknowns; precise partial-hole occlusion is not representable from
+     the data observed here. **Owner-asserted** (not verified against a
+     demo where a door was destroyed): some doors can be destroyed, others
+     cannot, and destruction is partial, not binary.
+  6. **Double-hinged doors — owner-asserted** ("all doors in CS2 are
+     double-hinged"), NOT corroborated by the schema or lump: each door is
+     ONE entity with one origin/angles/model (a double doorway is two
+     separate one-leaf entities side by side, not one two-leaf entity;
+     `m_hDoorList` on `CBasePropDoor` links grouped doors). Whether the
+     leaf model itself contains both leaves could not be checked here.
+  **Source** — local demoinfocs-v6 probe of seven golden demos plus one
+  download demo (golden `de_nuke`, `de_cache`, `de_inferno`, …; 2026-12-04,
+  test `TestGoldenNukeDoorStateTransmitted` in `internal/extract` pins the
+  nuke result); local entity-lump probe of the ten supported maps via the
+  mappack decoder (2026-12-04);
+  https://cs2opendev.github.io/CS2OpenDev-Docs/schemas/server/TOGGLE_STATE/
+  (build 27045800, retrieved 2026-12-04);
+  https://cs2opendev.github.io/CS2OpenDev-Docs/schemas/server/DoorState_t/
+  (2026-12-04);
+  https://cs2opendev.github.io/CS2OpenDev-Docs/schemas/server/CBaseDoor/
+  (2026-12-04);
+  https://cs2opendev.github.io/CS2OpenDev-Docs/schemas/server/CPropDoorRotating/
+  (2026-12-04);
+  https://cs2opendev.github.io/CS2OpenDev-Docs/schemas/server/FuncDoorSpawnPos_t/
+  (2026-12-04);
+  https://cs2opendev.github.io/CS2OpenDev-Docs/schemas/server/PropDoorRotatingSpawnPos_t/
+  (2026-12-04); owner domain facts (destructible/partial, double-hinged,
+  swing-away-from-opener), marked above where unverified (2026-12-04).
