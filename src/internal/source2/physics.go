@@ -128,6 +128,10 @@ type Hull struct {
 	Planes   [][4]float32
 	Centroid Vec3 // mean of the hull's vertices, an interior point
 	Min, Max Vec3 // vertex bounds in local space
+	// Vertices are the hull's corner points (m_VertexPositions) — kept so
+	// a caller can derive edge directions for an exact box-vs-hull overlap
+	// test. Empty when the hull carried no vertex blob.
+	Vertices []Vec3
 }
 
 // PhysicsShapes returns the convex hulls and triangle meshes of every part of a
@@ -152,10 +156,18 @@ func PhysicsShapes(kv *KV3) ([]Hull, []Mesh, error) {
 				return nil, nil, fmt.Errorf("physics: hull m_Planes is not a plane blob")
 			}
 			hh := Hull{Planes: make([][4]float32, len(pb)/16)}
-			if vb, ok := hull["m_VertexPositions"].([]byte); ok && len(vb) >= 12 {
+			vb, hasVB := hull["m_VertexPositions"].([]byte)
+			if !hasVB {
+				vb, hasVB = hull["m_Vertices"].([]byte)
+			}
+			if hasVB && len(vb) >= 12 {
 				hh.Centroid, hh.Min, hh.Max = vertexStats(vb)
-			} else if vb, ok := hull["m_Vertices"].([]byte); ok && len(vb) >= 12 {
-				hh.Centroid, hh.Min, hh.Max = vertexStats(vb)
+				if len(vb)%12 == 0 {
+					hh.Vertices = make([]Vec3, len(vb)/12)
+					for i := range hh.Vertices {
+						hh.Vertices[i] = vec3Bytes(vb[i*12:])
+					}
+				}
 			}
 			for i := range hh.Planes {
 				for k := 0; k < 4; k++ {

@@ -65,6 +65,10 @@ Commands
                                     spawns, sites, verticalsections
   worldcol [--map <m>] [-o dir/]    write <m>.worldcol (physics collision meshes) for one
                                     map or every supported map
+  zones [--map <m>|--all] [-o dir/] elevation-zone prototype: run the geometry pipeline on
+                                    <m>.worldcol + the bundled meta, write zones_<m>.json,
+                                    layers_<m>.json, zones_<m>.svg, eval_<m>.json and print
+                                    the symmetric-difference table (see zones --help)
   icon <name>                       icon VPK path + family + whether extractTable knows it
   table sounds|icons                dump the canonical table mappings (read-only)
   hash <dotted-event-name>          MurmurHash2-32, LOWERCASED name, seed 0x53524332
@@ -142,6 +146,7 @@ var devToolUsageLine = map[string]string{
 	"overview": "usage: cs2find overview <map>   (e.g. cs2find overview de_nuke)",
 	"worldcol": "usage: cs2find worldcol [--map <map>] [-o dir/]   (<map>.worldcol per supported map; -o defaults to <tmp>/cs2find/)",
 	"icon":     "usage: cs2find icon <name>   (e.g. cs2find icon AK-47)",
+	"zones":    "usage: cs2find zones [--map <map>|--all] [-o dir/] [--worldcol dir] [--gap n]   (elevation-zone prototype: zones/layers/svg/eval per map; -o defaults to <tmp>/cs2find/)",
 	"table":    "usage: cs2find table sounds|icons",
 }
 
@@ -206,6 +211,14 @@ func (dt *devTool) run(args []string) int {
 			return dt.printUsageLine("worldcol")
 		}
 		return dt.cmdWorldcol(rest)
+	case "zones":
+		// Help first (no install needed); the runner reads a local
+		// <map>.worldcol cache and the repo's bundled map meta — never the
+		// pak01 session.
+		if devToolHelpRequested(rest) {
+			return dt.printUsageLine("zones")
+		}
+		return dt.cmdZones(rest)
 	case "hash":
 		return dt.cmdHash(rest)
 	case "find", "get", "sound", "overview", "events":
