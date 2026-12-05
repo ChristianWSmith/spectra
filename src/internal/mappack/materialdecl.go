@@ -1,6 +1,7 @@
 package mappack
 
 import (
+	"math"
 	"strings"
 
 	"github.com/ChristianWSmith/spectra/internal/source2"
@@ -10,10 +11,34 @@ import (
 // renders with and the F_* render flags it carries. A material states
 // whether it occludes; the render-geometry filter reads that instead of
 // guessing physics from the name (FINDINGS.md §4, "the finding — the
-// material already declares itself").
+// material already declares itself"). It also carries what the per-ray
+// alpha test needs: the alpha-test reference and the base color texture
+// (g_tColor), read in the same pass.
 type materialDecl struct {
-	shader string          // m_shaderName with the ".vfx" suffix stripped
-	flags  map[string]bool // m_intParams entries named F_*, by presence
+	shader      string          // m_shaderName with the ".vfx" suffix stripped
+	flags       map[string]bool // m_intParams entries named F_*, by presence
+	alphaRef    float64         // g_flAlphaTestReference (only when declared)
+	hasAlphaRef bool            // whether the material declares one
+	colorTex    string          // g_tColor texture resource path ("" when none)
+}
+
+// alphaReference is the material's alpha-test reference as a byte threshold
+// (texels with alpha >= this render opaque). The conventional 0.5 applies
+// when the material declares none; the value is scaled the way the renderer
+// compares it (0.5 → 128).
+func (d *materialDecl) alphaReference() uint8 {
+	ref := 0.5
+	if d != nil && d.hasAlphaRef {
+		ref = d.alphaRef
+	}
+	b := math.Ceil(ref * 255)
+	if b < 0 {
+		return 0
+	}
+	if b > 255 {
+		return 255
+	}
+	return uint8(b)
 }
 
 // materialFileCandidates lists the .vmat_c paths one render-geometry material
@@ -70,6 +95,33 @@ func readMaterialDecl(v resourceReader, name string) *materialDecl {
 				pm, _ := p.(map[string]any)
 				if n, ok := pm["m_name"].(string); ok && strings.HasPrefix(n, "F_") {
 					decl.flags[n] = true
+				}
+			}
+		}
+		// The per-ray alpha test's inputs: the alpha-test reference and the
+		// base color texture (g_tColor, else the first g_tColor* variant —
+		// the csgo shader convention; fancy water declares no albedo at all).
+		if params, ok := root["m_floatParams"].([]any); ok {
+			for _, p := range params {
+				pm, _ := p.(map[string]any)
+				if n, ok := pm["m_name"].(string); ok && n == "g_flAlphaTestReference" {
+					if v, ok := pm["m_flValue"].(float64); ok {
+						decl.alphaRef, decl.hasAlphaRef = v, true
+					}
+				}
+			}
+		}
+		if params, ok := root["m_textureParams"].([]any); ok {
+			for _, p := range params {
+				pm, _ := p.(map[string]any)
+				n, _ := pm["m_name"].(string)
+				v, _ := pm["m_pValue"].(string)
+				if n == "g_tColor" {
+					decl.colorTex = v
+					break
+				}
+				if decl.colorTex == "" && strings.HasPrefix(n, "g_tColor") {
+					decl.colorTex = v
 				}
 			}
 		}

@@ -117,7 +117,10 @@ func placementOf(origin, angles, scale [3]float64) affine {
 }
 
 func transformMesh(m source2.Mesh, tf affine) source2.Mesh {
-	out := source2.Mesh{Triangles: m.Triangles, Vertices: make([]source2.Vec3, len(m.Vertices))}
+	// UVs ride along unchanged: placement moves geometry in world space, and
+	// texture coordinates do not depend on where the mesh is placed.
+	out := source2.Mesh{Triangles: m.Triangles, UVs: m.UVs,
+		Vertices: make([]source2.Vec3, len(m.Vertices))}
 	for i, v := range m.Vertices {
 		x := float64(v[0]) * tf.scale[0]
 		y := float64(v[1]) * tf.scale[1]
