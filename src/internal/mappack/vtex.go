@@ -7,6 +7,7 @@ import (
 	"image"
 	"image/draw"
 	"image/png"
+	"math/bits"
 
 	"github.com/klauspost/compress/zstd"
 	"github.com/pierrec/lz4/v4"
@@ -23,8 +24,6 @@ import (
 
 // VTexFormat values used here (VTexFormat.cs).
 const (
-	// vtexFormatDXT1 and vtexFormatBC7 reach only the raw-mip walk (an
-	// external codec decodes them); decodePixels refuses both, as always.
 	vtexFormatDXT1     = 1
 	vtexFormatDXT5     = 2
 	vtexFormatRGBA8888 = 4
@@ -97,9 +96,9 @@ func decodeVTex(data []byte) (*image.NRGBA, error) {
 // vtexRawMip0 is decodeVTex's container/header parse, smaller-mip skip and
 // mip-0 decompression, stopping at the raw top-level pixel bytes. Formats
 // stored as complete PNG streams (PNG_RGBA8888) are decoded and returned as
-// raw RGBA8888. It exists so a caller can decode pixels its own decoder does
-// not implement (BC7/DXT1) through an external codec without re-deriving the
-// container walk.
+// raw RGBA8888. It exists as the container half of decodeVTex so a caller
+// can reach the raw blocks without re-deriving the walk (decodePixels
+// decodes every format the walk sizes).
 func vtexRawMip0(data []byte) (int, int, int, []byte, error) {
 	// --- resource container header (16 bytes: fileSize, headerVersion,
 	// version, blockOffset, blockCount) ---
@@ -336,8 +335,7 @@ func zstdDecompress(src []byte, want int) ([]byte, error) {
 
 // pixelBPP returns bytes per pixel for linear formats, or bytes per 4×4
 // block for the block-compressed ones (DXT1 8, DXT5/BC7 16); 0 when
-// unsupported. Block formats reach only an external codec — decodePixels
-// refuses them, as before.
+// unsupported.
 func pixelBPP(format int) int {
 	switch format {
 	case vtexFormatBGRA8888, vtexFormatRGBA8888:
@@ -352,7 +350,7 @@ func pixelBPP(format int) int {
 }
 
 // imageSize is the stored byte size of a w×h image at bpp (block sizes
-// round dimensions up to 4).
+// round dimensions up to 4 and multiply by the block's byte count).
 func imageSize(w, h, bpp int) int {
 	if bpp == 8 || bpp == 16 {
 		bw, bh := (w+3)/4, (h+3)/4
@@ -362,7 +360,7 @@ func imageSize(w, h, bpp int) int {
 		if bh < 1 {
 			bh = 1
 		}
-		return bw * bh * 16
+		return bw * bh * bpp
 	}
 	return w * h * bpp
 }
@@ -391,13 +389,96 @@ func decodePixels(raw []byte, w, h, format int) (*image.NRGBA, error) {
 		}
 		copy(img.Pix, raw[:want])
 		return img, nil
+	case vtexFormatDXT1:
+		if err := decodeDXT1(raw, img); err != nil {
+			return nil, err
+		}
+		return img, nil
 	case vtexFormatDXT5:
 		if err := decodeDXT5(raw, img); err != nil {
 			return nil, err
 		}
 		return img, nil
+	case vtexFormatBC7:
+		if err := decodeBC7(raw, img); err != nil {
+			return nil, err
+		}
+		return img, nil
 	}
 	return nil, fmt.Errorf("vtex: unsupported format %d", format)
+}
+
+// decodeDXT1 decodes BC1/DXT1 blocks (8 bytes per 4×4: two RGB565
+// endpoints then 32 index bits, 2 per texel in raster order) into img.
+// DXT1 has no separate alpha block — its 1-bit alpha is the BC1
+// three-color mode. When color0 > color1 (unsigned 16-bit compare) the
+// block carries four opaque colors. When color0 <= color1 the palette is
+// color0, color1, their average, and transparent black: texel index 3 then
+// decodes to RGBA (0,0,0,0), the classic S3TC punch-through. DXGI
+// BC1_UNORM — the format the external DDS bridge maps DXT1 to — decodes
+// identically.
+func decodeDXT1(raw []byte, img *image.NRGBA) error {
+	w, h := img.Bounds().Dx(), img.Bounds().Dy()
+	bw, bh := (w+3)/4, (h+3)/4
+	want := bw * bh * 8
+	if len(raw) < want {
+		return fmt.Errorf("vtex: DXT1 data %d < %d", len(raw), want)
+	}
+	var blk [8]byte
+	for by := 0; by < bh; by++ {
+		for bx := 0; bx < bw; bx++ {
+			copy(blk[:], raw[(by*bw+bx)*8:])
+			decodeDXT1Block(&blk, img, bx*4, by*4, w, h)
+		}
+	}
+	return nil
+}
+
+func decodeDXT1Block(blk *[8]byte, img *image.NRGBA, x0, y0, w, h int) {
+	c0 := binary.LittleEndian.Uint16(blk[0:2])
+	c1 := binary.LittleEndian.Uint16(blk[2:4])
+	r0, g0, b0 := rgb565(c0)
+	r1, g1, b1 := rgb565(c1)
+	var pal [4][4]byte // RGBA
+	pal[0] = [4]byte{r0, g0, b0, 255}
+	pal[1] = [4]byte{r1, g1, b1, 255}
+	if c0 > c1 {
+		// Four opaque colors (D3D11 BC1: color_2 = (2*c0+c1)/3, …).
+		pal[2] = [4]byte{
+			byte((2*int(r0) + int(r1)) / 3),
+			byte((2*int(g0) + int(g1)) / 3),
+			byte((2*int(b0) + int(b1)) / 3),
+			255,
+		}
+		pal[3] = [4]byte{
+			byte((int(r0) + 2*int(r1)) / 3),
+			byte((int(g0) + 2*int(g1)) / 3),
+			byte((int(b0) + 2*int(b1)) / 3),
+			255,
+		}
+	} else {
+		// Three-color + punch-through: index 3 is transparent black.
+		pal[2] = [4]byte{
+			byte((int(r0) + int(r1)) / 2),
+			byte((int(g0) + int(g1)) / 2),
+			byte((int(b0) + int(b1)) / 2),
+			255,
+		}
+		pal[3] = [4]byte{0, 0, 0, 0}
+	}
+	bits := binary.LittleEndian.Uint32(blk[4:8])
+	for t := 0; t < 16; t++ {
+		x, y := x0+t%4, y0+t/4
+		if x >= w || y >= h {
+			continue
+		}
+		c := pal[(bits>>(2*t))&3]
+		o := img.PixOffset(x, y)
+		img.Pix[o+0] = c[0]
+		img.Pix[o+1] = c[1]
+		img.Pix[o+2] = c[2]
+		img.Pix[o+3] = c[3]
+	}
 }
 
 // decodeDXT5 decodes BC3/DXT5 blocks (16 bytes per 4×4: 8 bytes alpha —
@@ -491,4 +572,433 @@ func rgb565(v uint16) (r, g, b byte) {
 	g6 := uint32((v >> 5) & 0x3f)
 	b5 := uint32(v & 0x1f)
 	return byte(r5<<3 | r5>>2), byte(g6<<2 | g6>>4), byte(b5<<3 | b5>>2)
+}
+
+// --- BC7 (DXGI format 20) ------------------------------------------------
+//
+// BC7 decodes per the D3D11 specification §19.5.14, whose tables match the
+// OpenGL BPTC extension's exactly (both transcribed here and cross-checked
+// against ImageMagick's and DirectXTex's implementations): an 8-mode block
+// layout of mode bits, optional partition/rotation/index-selection fields,
+// quantized endpoint pairs per subset, optional P-bits, then one or two
+// index streams. The mode is encoded as N zero bits then a 1 from the
+// block LSB; a low byte of zero (mode ≥ 8) is reserved — we error on it
+// rather than the spec's all-zero block, so a corrupt texture falls to the
+// unknown label bucket instead of rendering silently transparent.
+
+// bc7Mode is one BC7 block mode's field layout: subsets, field widths and
+// index stream widths (D3D11 Table 19.5.14.4 / BPTC Table.M).
+type bc7Mode struct {
+	subsets       int
+	partitionBits int
+	rotationBits  int
+	indexSelBits  int
+	colorBits     int
+	alphaBits     int
+	pbits         int  // total P-bit count (0 = none)
+	sharedP       bool // one P-bit per subset (mode 1) instead of per endpoint
+	indexBits     int  // primary index stream width
+	index2Bits    int  // secondary index stream width (0 = none)
+}
+
+var bc7Modes = [8]bc7Mode{
+	0: {subsets: 3, partitionBits: 4, colorBits: 4, pbits: 6, indexBits: 3},
+	1: {subsets: 2, partitionBits: 6, colorBits: 6, pbits: 2, sharedP: true, indexBits: 3},
+	2: {subsets: 3, partitionBits: 6, colorBits: 5, indexBits: 2},
+	3: {subsets: 2, partitionBits: 6, colorBits: 7, pbits: 4, indexBits: 2},
+	4: {subsets: 1, rotationBits: 2, indexSelBits: 1, colorBits: 5, alphaBits: 6, indexBits: 2, index2Bits: 3},
+	5: {subsets: 1, rotationBits: 2, colorBits: 7, alphaBits: 8, indexBits: 2, index2Bits: 2},
+	6: {subsets: 1, colorBits: 7, alphaBits: 7, pbits: 2, indexBits: 4},
+	7: {subsets: 2, partitionBits: 6, colorBits: 5, alphaBits: 5, pbits: 4, indexBits: 2},
+}
+
+// bc7Part2: the 64 two-subset partition patterns (OpenGL BPTC Table.P2;
+// row = partition id, entry = subset per texel in raster order).
+var bc7Part2 = [64][16]uint8{
+	{0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1},
+	{0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1},
+	{0, 1, 1, 1, 0, 1, 1, 1, 0, 1, 1, 1, 0, 1, 1, 1},
+	{0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 1, 1, 1},
+	{0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 1, 1},
+	{0, 0, 1, 1, 0, 1, 1, 1, 0, 1, 1, 1, 1, 1, 1, 1},
+	{0, 0, 0, 1, 0, 0, 1, 1, 0, 1, 1, 1, 1, 1, 1, 1},
+	{0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 1, 1, 0, 1, 1, 1},
+	{0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 1, 1},
+	{0, 0, 1, 1, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1},
+	{0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 1, 1, 1, 1, 1, 1},
+	{0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 1, 1},
+	{0, 0, 0, 1, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1},
+	{0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1},
+	{0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1},
+	{0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1},
+	{0, 0, 0, 0, 1, 0, 0, 0, 1, 1, 1, 0, 1, 1, 1, 1},
+	{0, 1, 1, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0},
+	{0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 1, 1, 0},
+	{0, 1, 1, 1, 0, 0, 1, 1, 0, 0, 0, 1, 0, 0, 0, 0},
+	{0, 0, 1, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0},
+	{0, 0, 0, 0, 1, 0, 0, 0, 1, 1, 0, 0, 1, 1, 1, 0},
+	{0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 1, 0, 0},
+	{0, 1, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 0, 1},
+	{0, 0, 1, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 0},
+	{0, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 1, 0, 0},
+	{0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0},
+	{0, 0, 1, 1, 0, 1, 1, 0, 0, 1, 1, 0, 1, 1, 0, 0},
+	{0, 0, 0, 1, 0, 1, 1, 1, 1, 1, 1, 0, 1, 0, 0, 0},
+	{0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0},
+	{0, 1, 1, 1, 0, 0, 0, 1, 1, 0, 0, 0, 1, 1, 1, 0},
+	{0, 0, 1, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 1, 0, 0},
+	{0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1},
+	{0, 0, 0, 0, 1, 1, 1, 1, 0, 0, 0, 0, 1, 1, 1, 1},
+	{0, 1, 0, 1, 1, 0, 1, 0, 0, 1, 0, 1, 1, 0, 1, 0},
+	{0, 0, 1, 1, 0, 0, 1, 1, 1, 1, 0, 0, 1, 1, 0, 0},
+	{0, 0, 1, 1, 1, 1, 0, 0, 0, 0, 1, 1, 1, 1, 0, 0},
+	{0, 1, 0, 1, 0, 1, 0, 1, 1, 0, 1, 0, 1, 0, 1, 0},
+	{0, 1, 1, 0, 1, 0, 0, 1, 0, 1, 1, 0, 1, 0, 0, 1},
+	{0, 1, 0, 1, 1, 0, 1, 0, 1, 0, 1, 0, 0, 1, 0, 1},
+	{0, 1, 1, 1, 0, 0, 1, 1, 1, 1, 0, 0, 1, 1, 1, 0},
+	{0, 0, 0, 1, 0, 0, 1, 1, 1, 1, 0, 0, 1, 0, 0, 0},
+	{0, 0, 1, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 1, 0, 0},
+	{0, 0, 1, 1, 1, 0, 1, 1, 1, 1, 0, 1, 1, 1, 0, 0},
+	{0, 1, 1, 0, 1, 0, 0, 1, 1, 0, 0, 1, 0, 1, 1, 0},
+	{0, 0, 1, 1, 1, 1, 0, 0, 1, 1, 0, 0, 0, 0, 1, 1},
+	{0, 1, 1, 0, 0, 1, 1, 0, 1, 0, 0, 1, 1, 0, 0, 1},
+	{0, 0, 0, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 0, 0, 0},
+	{0, 1, 0, 0, 1, 1, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0},
+	{0, 0, 1, 0, 0, 1, 1, 1, 0, 0, 1, 0, 0, 0, 0, 0},
+	{0, 0, 0, 0, 0, 0, 1, 0, 0, 1, 1, 1, 0, 0, 1, 0},
+	{0, 0, 0, 0, 0, 1, 0, 0, 1, 1, 1, 0, 0, 1, 0, 0},
+	{0, 1, 1, 0, 1, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 1},
+	{0, 0, 1, 1, 0, 1, 1, 0, 1, 1, 0, 0, 1, 0, 0, 1},
+	{0, 1, 1, 0, 0, 0, 1, 1, 1, 0, 0, 1, 1, 1, 0, 0},
+	{0, 0, 1, 1, 1, 0, 0, 1, 1, 1, 0, 0, 0, 1, 1, 0},
+	{0, 1, 1, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 0, 0, 1},
+	{0, 1, 1, 0, 0, 0, 1, 1, 0, 0, 1, 1, 1, 0, 0, 1},
+	{0, 1, 1, 1, 1, 1, 1, 0, 1, 0, 0, 0, 0, 0, 0, 1},
+	{0, 0, 0, 1, 1, 0, 0, 0, 1, 1, 1, 0, 0, 1, 1, 1},
+	{0, 0, 0, 0, 1, 1, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1},
+	{0, 0, 1, 1, 0, 0, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0},
+	{0, 0, 1, 0, 0, 0, 1, 0, 1, 1, 1, 0, 1, 1, 1, 0},
+	{0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 1, 1, 0, 1, 1, 1},
+}
+
+// bc7Part3: the 64 three-subset partition patterns (BPTC Table.P3).
+var bc7Part3 = [64][16]uint8{
+	{0, 0, 1, 1, 0, 0, 1, 1, 0, 2, 2, 1, 2, 2, 2, 2},
+	{0, 0, 0, 1, 0, 0, 1, 1, 2, 2, 1, 1, 2, 2, 2, 1},
+	{0, 0, 0, 0, 2, 0, 0, 1, 2, 2, 1, 1, 2, 2, 1, 1},
+	{0, 2, 2, 2, 0, 0, 2, 2, 0, 0, 1, 1, 0, 1, 1, 1},
+	{0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 2, 2, 1, 1, 2, 2},
+	{0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 2, 2, 0, 0, 2, 2},
+	{0, 0, 2, 2, 0, 0, 2, 2, 1, 1, 1, 1, 1, 1, 1, 1},
+	{0, 0, 1, 1, 0, 0, 1, 1, 2, 2, 1, 1, 2, 2, 1, 1},
+	{0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2},
+	{0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 2},
+	{0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 2, 2, 2, 2},
+	{0, 0, 1, 2, 0, 0, 1, 2, 0, 0, 1, 2, 0, 0, 1, 2},
+	{0, 1, 1, 2, 0, 1, 1, 2, 0, 1, 1, 2, 0, 1, 1, 2},
+	{0, 1, 2, 2, 0, 1, 2, 2, 0, 1, 2, 2, 0, 1, 2, 2},
+	{0, 0, 1, 1, 0, 1, 1, 2, 1, 1, 2, 2, 1, 2, 2, 2},
+	{0, 0, 1, 1, 2, 0, 0, 1, 2, 2, 0, 0, 2, 2, 2, 0},
+	{0, 0, 0, 1, 0, 0, 1, 1, 0, 1, 1, 2, 1, 1, 2, 2},
+	{0, 1, 1, 1, 0, 0, 1, 1, 2, 0, 0, 1, 2, 2, 0, 0},
+	{0, 0, 0, 0, 1, 1, 2, 2, 1, 1, 2, 2, 1, 1, 2, 2},
+	{0, 0, 2, 2, 0, 0, 2, 2, 0, 0, 2, 2, 1, 1, 1, 1},
+	{0, 1, 1, 1, 0, 1, 1, 1, 0, 2, 2, 2, 0, 2, 2, 2},
+	{0, 0, 0, 1, 0, 0, 0, 1, 2, 2, 2, 1, 2, 2, 2, 1},
+	{0, 0, 0, 0, 0, 0, 1, 1, 0, 1, 2, 2, 0, 1, 2, 2},
+	{0, 0, 0, 0, 1, 1, 0, 0, 2, 2, 1, 0, 2, 2, 1, 0},
+	{0, 1, 2, 2, 0, 1, 2, 2, 0, 0, 1, 1, 0, 0, 0, 0},
+	{0, 0, 1, 2, 0, 0, 1, 2, 1, 1, 2, 2, 2, 2, 2, 2},
+	{0, 1, 1, 0, 1, 2, 2, 1, 1, 2, 2, 1, 0, 1, 1, 0},
+	{0, 0, 0, 0, 0, 1, 1, 0, 1, 2, 2, 1, 1, 2, 2, 1},
+	{0, 0, 2, 2, 1, 1, 0, 2, 1, 1, 0, 2, 0, 0, 2, 2},
+	{0, 1, 1, 0, 0, 1, 1, 0, 2, 0, 0, 2, 2, 2, 2, 2},
+	{0, 0, 1, 1, 0, 1, 2, 2, 0, 1, 2, 2, 0, 0, 1, 1},
+	{0, 0, 0, 0, 2, 0, 0, 0, 2, 2, 1, 1, 2, 2, 2, 1},
+	{0, 0, 0, 0, 0, 0, 0, 2, 1, 1, 2, 2, 1, 2, 2, 2},
+	{0, 2, 2, 2, 0, 0, 2, 2, 0, 0, 1, 2, 0, 0, 1, 1},
+	{0, 0, 1, 1, 0, 0, 1, 2, 0, 0, 2, 2, 0, 2, 2, 2},
+	{0, 1, 2, 0, 0, 1, 2, 0, 0, 1, 2, 0, 0, 1, 2, 0},
+	{0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 0, 0, 0, 0},
+	{0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 0},
+	{0, 1, 2, 0, 2, 0, 1, 2, 1, 2, 0, 1, 0, 1, 2, 0},
+	{0, 0, 1, 1, 2, 2, 0, 0, 1, 1, 2, 2, 0, 0, 1, 1},
+	{0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 0, 0, 0, 0, 1, 1},
+	{0, 1, 0, 1, 0, 1, 0, 1, 2, 2, 2, 2, 2, 2, 2, 2},
+	{0, 0, 0, 0, 0, 0, 0, 0, 2, 1, 2, 1, 2, 1, 2, 1},
+	{0, 0, 2, 2, 1, 1, 2, 2, 0, 0, 2, 2, 1, 1, 2, 2},
+	{0, 0, 2, 2, 0, 0, 1, 1, 0, 0, 2, 2, 0, 0, 1, 1},
+	{0, 2, 2, 0, 1, 2, 2, 1, 0, 2, 2, 0, 1, 2, 2, 1},
+	{0, 1, 0, 1, 2, 2, 2, 2, 2, 2, 2, 2, 0, 1, 0, 1},
+	{0, 0, 0, 0, 2, 1, 2, 1, 2, 1, 2, 1, 2, 1, 2, 1},
+	{0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 2, 2, 2, 2},
+	{0, 2, 2, 2, 0, 1, 1, 1, 0, 2, 2, 2, 0, 1, 1, 1},
+	{0, 0, 0, 2, 1, 1, 1, 2, 0, 0, 0, 2, 1, 1, 1, 2},
+	{0, 0, 0, 0, 2, 1, 1, 2, 2, 1, 1, 2, 2, 1, 1, 2},
+	{0, 2, 2, 2, 0, 1, 1, 1, 0, 1, 1, 1, 0, 2, 2, 2},
+	{0, 0, 0, 2, 1, 1, 1, 2, 1, 1, 1, 2, 0, 0, 0, 2},
+	{0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 2, 2, 2, 2},
+	{0, 0, 0, 0, 0, 0, 0, 0, 2, 1, 1, 2, 2, 1, 1, 2},
+	{0, 1, 1, 0, 0, 1, 1, 0, 2, 2, 2, 2, 2, 2, 2, 2},
+	{0, 0, 2, 2, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 2, 2},
+	{0, 0, 2, 2, 1, 1, 2, 2, 1, 1, 2, 2, 0, 0, 2, 2},
+	{0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 1, 1, 2},
+	{0, 0, 0, 2, 0, 0, 0, 1, 0, 0, 0, 2, 0, 0, 0, 1},
+	{0, 2, 2, 2, 1, 2, 2, 2, 0, 2, 2, 2, 1, 2, 2, 2},
+	{0, 1, 0, 1, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2},
+	{0, 1, 1, 1, 2, 0, 1, 1, 2, 2, 0, 1, 2, 2, 2, 0},
+}
+
+// bc7Anchor2/3a/3b: the fix-up (anchor) texel of subset 1 / subsets 1
+// and 2 (BPTC Tables A2, A3a, A3b); subset 0's anchor is always texel 0.
+// An anchor texel's index is stored one bit short (its MSB is implied 0).
+var bc7Anchor2 = [64]uint8{15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 2, 8, 2, 2, 8, 8, 15, 2, 8, 2, 2, 8, 8, 2, 2, 15, 15, 6, 8, 2, 8, 15, 15, 2, 8, 2, 2, 2, 15, 15, 6, 6, 2, 6, 8, 15, 15, 2, 2, 15, 15, 15, 15, 15, 2, 2, 15}
+var bc7Anchor3a = [64]uint8{3, 3, 15, 15, 8, 3, 15, 15, 8, 8, 6, 6, 6, 5, 3, 3, 3, 3, 8, 15, 3, 3, 6, 10, 5, 8, 8, 6, 8, 5, 15, 15, 8, 15, 3, 5, 6, 10, 8, 15, 15, 3, 15, 5, 15, 15, 15, 15, 3, 15, 5, 5, 5, 8, 5, 10, 5, 10, 8, 13, 15, 12, 3, 3}
+var bc7Anchor3b = [64]uint8{15, 8, 8, 3, 15, 15, 3, 8, 15, 15, 15, 15, 15, 15, 15, 8, 15, 8, 15, 3, 15, 8, 15, 8, 3, 15, 6, 10, 15, 15, 10, 8, 15, 3, 15, 10, 10, 8, 9, 10, 6, 15, 8, 15, 3, 6, 6, 8, 15, 3, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 3, 15, 15, 8}
+
+// Interpolation weights for 2/3/4-bit indices (D3D11 / BPTC).
+var (
+	bc7Weight2 = [4]uint16{0, 21, 43, 64}
+	bc7Weight3 = [8]uint16{0, 9, 18, 27, 37, 46, 55, 64}
+	bc7Weight4 = [16]uint16{0, 4, 9, 13, 17, 21, 26, 30, 34, 38, 43, 47, 51, 55, 60, 64}
+)
+
+// bc7Reader reads LSB-first fields from a 16-byte BC7 block. A read past
+// bit 128 latches err instead of panicking; decodeBC7Block reports it.
+type bc7Reader struct {
+	blk *[16]byte
+	pos int // next bit to read
+	err bool
+}
+
+func (r *bc7Reader) get(n int) uint32 {
+	if n <= 0 || r.pos+n > 128 {
+		r.err = true
+		return 0
+	}
+	var v uint32
+	for i := 0; i < n; i++ {
+		b := r.pos + i
+		if r.blk[b>>3]&(1<<(b&7)) != 0 {
+			v |= 1 << i
+		}
+	}
+	r.pos += n
+	return v
+}
+
+// decodeBC7 decodes BC7 (format 20) blocks into img.
+func decodeBC7(raw []byte, img *image.NRGBA) error {
+	w, h := img.Bounds().Dx(), img.Bounds().Dy()
+	bw, bh := (w+3)/4, (h+3)/4
+	want := bw * bh * 16
+	if len(raw) < want {
+		return fmt.Errorf("vtex: BC7 data %d < %d", len(raw), want)
+	}
+	var blk [16]byte
+	for by := 0; by < bh; by++ {
+		for bx := 0; bx < bw; bx++ {
+			copy(blk[:], raw[(by*bw+bx)*16:])
+			if err := decodeBC7Block(&blk, img, bx*4, by*4, w, h); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// bc7Unquant expands a prec-bit endpoint component to 8 bits: shift the
+// MSB to bit 7, then replicate it into the revealed low bits.
+func bc7Unquant(v uint32, prec int) uint8 {
+	if prec >= 8 {
+		return uint8(v)
+	}
+	x := v << (8 - prec)
+	return uint8(x | (x >> prec))
+}
+
+// bc7Interp interpolates one channel: ((64-w)*e0 + w*e1 + 32) >> 6.
+func bc7Interp(e0, e1 uint8, idx, prec int) uint8 {
+	var w int
+	switch prec {
+	case 2:
+		w = int(bc7Weight2[idx])
+	case 3:
+		w = int(bc7Weight3[idx])
+	default:
+		w = int(bc7Weight4[idx])
+	}
+	return uint8(((64-w)*int(e0) + w*int(e1) + 32) >> 6)
+}
+
+// decodeBC7Block decodes one 16-byte BC7 block onto img at (x0,y0).
+func decodeBC7Block(blk *[16]byte, img *image.NRGBA, x0, y0, w, h int) error {
+	mode := bits.TrailingZeros8(blk[0])
+	if mode > 7 {
+		return fmt.Errorf("vtex: BC7 reserved block mode")
+	}
+	info := &bc7Modes[mode]
+	br := &bc7Reader{blk: blk, pos: mode + 1}
+
+	pid, rot, sel := 0, 0, 0
+	if info.partitionBits > 0 {
+		pid = int(br.get(info.partitionBits))
+	}
+	if info.rotationBits > 0 {
+		rot = int(br.get(info.rotationBits))
+	}
+	if info.indexSelBits > 0 {
+		sel = int(br.get(info.indexSelBits))
+	}
+
+	// Endpoints: channel-major (all R, then G, then B, then A), endpoint
+	// index = 2*subset + endpoint within each channel.
+	n := 2 * info.subsets
+	var raw [6][4]uint8
+	for ch := 0; ch < 3; ch++ {
+		for i := 0; i < n; i++ {
+			raw[i][ch] = uint8(br.get(info.colorBits))
+		}
+	}
+	if info.alphaBits > 0 {
+		for i := 0; i < n; i++ {
+			raw[i][3] = uint8(br.get(info.alphaBits))
+		}
+	}
+
+	// P-bits follow the endpoints: shared (one per subset, mode 1) or
+	// unique (one per endpoint). Each P-bit becomes the component LSB.
+	var pb [6]uint8
+	switch {
+	case info.sharedP:
+		pb[0], pb[1] = uint8(br.get(1)), uint8(br.get(1))
+	case info.pbits > 0:
+		for i := 0; i < n; i++ {
+			pb[i] = uint8(br.get(1))
+		}
+	}
+	precC := info.colorBits
+	precA := info.alphaBits
+	if info.pbits > 0 {
+		precC++
+		if precA > 0 {
+			precA++
+		}
+	}
+	var ep [6][4]uint8
+	for i := 0; i < n; i++ {
+		pi := i
+		if info.sharedP {
+			pi = i / 2
+		}
+		for ch := 0; ch < 3; ch++ {
+			v := uint32(raw[i][ch])
+			if info.pbits > 0 {
+				v = v<<1 | uint32(pb[pi])
+			}
+			ep[i][ch] = bc7Unquant(v, precC)
+		}
+		if info.alphaBits > 0 {
+			v := uint32(raw[i][3])
+			if info.pbits > 0 {
+				v = v<<1 | uint32(pb[pi])
+			}
+			ep[i][3] = bc7Unquant(v, precA)
+		} else {
+			ep[i][3] = 255
+		}
+	}
+
+	// Subset per texel (raster order) and each subset's anchor texel.
+	var subset [16]uint8
+	switch info.subsets {
+	case 2:
+		subset = bc7Part2[pid]
+	case 3:
+		subset = bc7Part3[pid]
+	}
+	anchor := func(s int) int {
+		if s == 0 {
+			return 0
+		}
+		switch info.subsets {
+		case 2:
+			return int(bc7Anchor2[pid])
+		case 3:
+			if s == 1 {
+				return int(bc7Anchor3a[pid])
+			}
+			return int(bc7Anchor3b[pid])
+		}
+		return 0 // single subset: only anchor is texel 0 (handled above)
+	}
+
+	// Primary index stream (all modes), then secondary (modes 4,5). The
+	// anchor texel of each subset stores one bit fewer; the secondary
+	// stream's single subset anchors texel 0.
+	var idx1, idx2 [16]uint8
+	for t := 0; t < 16; t++ {
+		nb := info.indexBits
+		if t == anchor(int(subset[t])) {
+			nb--
+		}
+		idx1[t] = uint8(br.get(nb))
+	}
+	if info.index2Bits > 0 {
+		for t := 0; t < 16; t++ {
+			nb := info.index2Bits
+			if t == 0 {
+				nb--
+			}
+			idx2[t] = uint8(br.get(nb))
+		}
+	}
+	if br.err || br.pos != 128 {
+		return fmt.Errorf("vtex: BC7 block field layout overruns 128 bits")
+	}
+
+	for t := 0; t < 16; t++ {
+		x, y := x0+t%4, y0+t/4
+		if x >= w || y >= h {
+			continue
+		}
+		s := int(subset[t])
+		e0, e1 := ep[2*s], ep[2*s+1]
+		// Color index: the selector (mode 4) routes the secondary
+		// stream to color when set; everyone else uses the primary.
+		ci, cp := int(idx1[t]), info.indexBits
+		if info.indexSelBits > 0 && sel == 1 {
+			ci, cp = int(idx2[t]), info.index2Bits
+		}
+		var out [4]uint8
+		for ch := 0; ch < 3; ch++ {
+			out[ch] = bc7Interp(e0[ch], e1[ch], ci, cp)
+		}
+		switch {
+		case info.alphaBits == 0:
+			out[3] = 255
+		case info.index2Bits == 0: // modes 6,7: one combined index
+			out[3] = bc7Interp(e0[3], e1[3], ci, cp)
+		case info.indexSelBits > 0 && sel == 1: // mode 4: alpha takes primary
+			out[3] = bc7Interp(e0[3], e1[3], int(idx1[t]), info.indexBits)
+		default: // modes 4 (sel 0) and 5: alpha takes secondary
+			out[3] = bc7Interp(e0[3], e1[3], int(idx2[t]), info.index2Bits)
+		}
+		// Rotation (modes 4,5) swaps the scalar channel back after
+		// interpolation: 1 = A↔R, 2 = A↔G, 3 = A↔B.
+		switch rot {
+		case 1:
+			out[0], out[3] = out[3], out[0]
+		case 2:
+			out[1], out[3] = out[3], out[1]
+		case 3:
+			out[2], out[3] = out[3], out[2]
+		}
+		o := img.PixOffset(x, y)
+		img.Pix[o+0] = out[0]
+		img.Pix[o+1] = out[1]
+		img.Pix[o+2] = out[2]
+		img.Pix[o+3] = out[3]
+	}
+	return nil
 }
