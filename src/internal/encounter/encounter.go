@@ -38,8 +38,13 @@ type Shot struct {
 // Range is a round's tick span (inclusive).
 type Range struct{ Start, End int }
 
-// Occluder reports whether the segment between two points is blocked.
-type Occluder func(a, b [3]float64) bool
+// Occluder reports whether the segment between two points is blocked at a
+// tick. The tick is part of the query, not of construction: the world's own
+// geometry ignores it, while a door's leaf sits at the pose the demo
+// transmitted at that tick (see doors.go). Callers always know the frame's
+// tick, so binding it per query keeps one closure-free shape instead of a
+// per-frame occluder factory.
+type Occluder func(tick int, a, b [3]float64) bool
 
 // WindowSample is one tick of a window: both participants' eye and world
 // positions. The enemy's eye is the canonical aim point for crosshair metrics
@@ -121,10 +126,10 @@ func Targets(p Pos) [][3]float64 {
 }
 
 // anyClear reports whether the shooter's eye reaches any of the enemy's sample
-// points without being blocked.
-func anyClear(from [3]float64, enemy Pos, occ Occluder) bool {
+// points without being blocked at tick.
+func anyClear(from [3]float64, enemy Pos, occ Occluder, tick int) bool {
 	for _, t := range Targets(enemy) {
-		if !occ(from, t) {
+		if !occ(tick, from, t) {
 			return true
 		}
 	}
@@ -165,7 +170,7 @@ func visibleEnemy(f Frame, shooter uint64, occ Occluder) (enemy uint64, ok bool)
 		if id == shooter || p.Side == "" || p.Side == s.Side {
 			continue
 		}
-		if anyClear(se, p, occ) {
+		if anyClear(se, p, occ, f.Tick) {
 			return id, true
 		}
 	}
@@ -180,7 +185,7 @@ func pairVisibleAt(f Frame, shooter, enemy uint64, occ Occluder) bool {
 	if !ok1 || !ok2 || s.Side == "" || e.Side == "" || s.Side == e.Side {
 		return false
 	}
-	return anyClear(eye(s), e, occ)
+	return anyClear(eye(s), e, occ, f.Tick)
 }
 
 // Build returns the encounters for the shots, in shot order. frames must be

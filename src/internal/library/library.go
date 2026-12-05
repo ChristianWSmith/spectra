@@ -260,10 +260,12 @@ type Options struct {
 	Budget        *budget.Budget
 	// WindowOccluder, when set, supplies the world collision for a map. Encounter
 	// windows are built during the parse, from the in-memory frame stream, and
-	// use this geometry for one-way sight-line checks. Encounters are never
+	// use this geometry for one-way sight-line checks. doors is the demo's
+	// per-door pose timeline (see extract.ParseOptions.WindowOccluder), which
+	// the provider binds to the map's door geometry. Encounters are never
 	// derived from the sidecar. A per-map error skips the match's encounter
 	// windows and adds a warning; it never fails the import.
-	WindowOccluder func(mapName string) (encounter.Occluder, error)
+	WindowOccluder func(mapName string, doors []encounter.DoorTrack) (encounter.Occluder, error)
 	// MapZones, when set, returns the named zones of a map (read from its map
 	// pack). The import stores them in map_zones; nil or an error keeps the
 	// map's existing zone rows.
@@ -322,14 +324,14 @@ type Importer struct {
 	parserVersion  string
 	sidecarDir     string
 	copyDir        string
-	copyEnabled    func() bool                                      // nil ⇒ copy (the default)
-	concurrency    func() int                                       // nil ⇒ 1 (sequential; see Options.Concurrency)
-	computeLock    *sync.Mutex                                      // nil ⇒ a private lock (see im.analyze)
-	budget         *budget.Budget                                   // nil ⇒ unbudgeted (see Options.Budget)
-	afterImport    func(matchID int64)                              // nil ⇒ no background step (see Options.AfterImport)
-	windowOccluder func(mapName string) (encounter.Occluder, error) // nil ⇒ no encounter windows
-	mapZones       func(mapName string) ([]store.MapZone, error)    // nil ⇒ no zone rows
-	weaponFacts    func() ([]store.WeaponFact, error)               // nil ⇒ no weapon rows
+	copyEnabled    func() bool                                                                   // nil ⇒ copy (the default)
+	concurrency    func() int                                                                    // nil ⇒ 1 (sequential; see Options.Concurrency)
+	computeLock    *sync.Mutex                                                                   // nil ⇒ a private lock (see im.analyze)
+	budget         *budget.Budget                                                                // nil ⇒ unbudgeted (see Options.Budget)
+	afterImport    func(matchID int64)                                                           // nil ⇒ no background step (see Options.AfterImport)
+	windowOccluder func(mapName string, doors []encounter.DoorTrack) (encounter.Occluder, error) // nil ⇒ no encounter windows
+	mapZones       func(mapName string) ([]store.MapZone, error)                                 // nil ⇒ no zone rows
+	weaponFacts    func() ([]store.WeaponFact, error)                                            // nil ⇒ no weapon rows
 
 	mu        sync.Mutex
 	cond      *sync.Cond // workers wait for work AND a free slot

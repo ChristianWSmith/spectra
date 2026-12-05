@@ -26,6 +26,11 @@ type windowCollector struct {
 	lastTick int32
 	have     bool
 
+	// doors is the per-door pose timeline the occluder reads at parse end
+	// (see doors.go): collected on every frame the parse delivers, gated
+	// only by the windows being on.
+	doors doorTimeline
+
 	// Tick-stream state: the dense per-tick values (speed, weapon, in-air)
 	// the windows carry. Counted frames only, as the tick sink delivers them.
 	prev       map[string]windowPrev

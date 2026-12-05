@@ -1,0 +1,123 @@
+package extract
+
+import (
+	"context"
+	"io"
+	"os"
+	"strconv"
+	"strings"
+	"testing"
+
+	"github.com/klauspost/compress/zstd"
+
+	"github.com/ChristianWSmith/spectra/internal/encounter"
+)
+
+// End-to-end (demo → timeline): the golden de_nuke parse must hand the
+// occluder one track per PHYSICAL door — the demo's 112 door entity
+// instances (indices recycled as doors enter and re-enter the PVS) collapse
+// to de_nuke's four lump doors — each with runs carrying the states and
+// poses the stream transmitted.
+//
+// Skip-if-absent: needs the LFS-pulled golden de_nuke demo; skips in -short
+// (it parses the whole demo, like the other golden tests).
+func TestGoldenNukeDoorTimeline(t *testing.T) {
+	if testing.Short() {
+		t.Skip("skipping full-demo parse in -short mode")
+	}
+	path := "../../../golden/de_nuke.dem.zst"
+	f, err := os.Open(path)
+	if err != nil {
+		t.Skipf("golden de_nuke demo absent (git lfs pull): %v", err)
+	}
+	defer f.Close()
+	magic := make([]byte, 4)
+	if _, err := io.ReadFull(f, magic); err != nil {
+		t.Fatal(err)
+	}
+	if magic[0] != 0x28 || magic[1] != 0xb5 {
+		t.Skip("golden de_nuke demo is an LFS pointer, not pulled")
+	}
+	src := io.MultiReader(magicReader(magic), f)
+	dec, err := zstd.NewReader(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer dec.Close()
+
+	var got []encounter.DoorTrack
+	opts := ParseOptions{
+		WindowOccluder: func(_ string, tracks []encounter.DoorTrack) (encounter.Occluder, error) {
+			got = tracks
+			// A pass-through occluder: this test pins the TIMELINE the
+			// parse collects, not the geometry it is read against.
+			return func(int, [3]float64, [3]float64) bool { return false }, nil
+		},
+	}
+	m, err := Parse(context.Background(), dec, opts)
+	if err != nil {
+		t.Fatalf("parse golden de_nuke: %v", err)
+	}
+	for _, w := range m.Warnings {
+		if strings.Contains(w, "sight-line") {
+			t.Errorf("unexpected sight-line warning: %s", w)
+		}
+	}
+	if len(got) != 4 {
+		t.Fatalf("door tracks = %d, want 4 physical doors (de_nuke's lump), keys: %+v", len(got), keys(got))
+	}
+	var runs, states int
+	openPose, maxRun := false, 0
+	for _, tr := range got {
+		if tr.Class != "prop_door_rotating" {
+			t.Errorf("track class = %q, want prop_door_rotating", tr.Class)
+		}
+		if len(tr.Runs) == 0 {
+			t.Errorf("door at %v has no runs", tr.Origin)
+		}
+		for i, r := range tr.Runs {
+			if r.End < r.Start {
+				t.Errorf("run %d runs backwards: %+v", i, r)
+			}
+			if r.State == 2 {
+				states++
+			}
+			if r.Yaw >= 80 || r.Yaw <= -80 {
+				openPose = true
+			}
+			if i > 0 && tr.Runs[i-1].End >= r.Start {
+				t.Errorf("runs overlap or touch without a frame between them: %+v then %+v", tr.Runs[i-1], r)
+			}
+		}
+		runs += len(tr.Runs)
+		if n := len(tr.Runs); n > maxRun {
+			maxRun = n
+		}
+	}
+	// The stream carries live transitions (138 state transitions and 1,982
+	// pose updates on this demo — CS2.md): a timeline of one run per door
+	// would mean the poses never arrived.
+	if runs < 500 {
+		t.Errorf("runs = %d, want the transmitted swings to show as runs", runs)
+	}
+	if states == 0 {
+		t.Error("no run observed DOOR_STATE_OPEN: doors never opened in the stream")
+	}
+	if !openPose {
+		t.Error("no run observed an open yaw (±90): pose never left the closed pose")
+	}
+	t.Logf("tracks=%d runs=%d openRuns=%d maxRunsPerDoor=%d", len(got), runs, states, maxRun)
+}
+
+// keys formats tracks' identity keys for a failure message.
+func keys(tracks []encounter.DoorTrack) []string {
+	out := make([]string, len(tracks))
+	for i, tr := range tracks {
+		parts := make([]string, len(tr.Origin))
+		for k, x := range tr.Origin {
+			parts[k] = strconv.FormatFloat(x, 'g', -1, 64)
+		}
+		out[i] = tr.Class + "@" + strings.Join(parts, ",")
+	}
+	return out
+}

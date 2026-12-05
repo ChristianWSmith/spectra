@@ -70,8 +70,8 @@ func TestGoldenPlayerTicks(t *testing.T) {
 	parseStart := time.Now()
 	// No geometry is needed to exercise the window samples' speed: a
 	// pass-through occluder builds the windows with nothing blocked.
-	noGeometry := func(string) (encounter.Occluder, error) {
-		return func(a, b [3]float64) bool { return false }, nil
+	noGeometry := func(string, []encounter.DoorTrack) (encounter.Occluder, error) {
+		return func(tick int, a, b [3]float64) bool { return false }, nil
 	}
 	m, err := extract.Parse(context.Background(), openGoldenDemo(t), extract.ParseOptions{Ticks: sink, WindowOccluder: noGeometry})
 	if err != nil {
