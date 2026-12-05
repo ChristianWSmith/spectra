@@ -19,9 +19,10 @@
 //     against the triangle meshes AND the convex hulls (brush clip geometry —
 //     both block player space). Occupied = walkable floor + free clearance.
 //  3. Reachability: BFS from spawn/bomb-site seeds over walk edges (8-neighbour,
-//     |Δz| ≤ step) and jump edges (coupled quarter-ellipse envelope). Occupied
-//     but unreachable surfaces are recorded separately — occupancy is not
-//     reachability.
+//     |Δz| ≤ step), jump edges (coupled quarter-ellipse envelope, rise ≥ 0
+//     only) and fall edges (down-only, any drop depth — the descent column
+//     swept with the crouch box). Occupied but unreachable surfaces are
+//     recorded separately — occupancy is not reachability.
 //  4. Ambiguity → boxes: per cell, the reachable standing z's are clustered;
 //     a cell with ≥2 clusters is ambiguous, cells merge greedily into
 //     axis-aligned boxes with uniform thresholds, and z_min/z_max scope each
@@ -66,14 +67,21 @@ const (
 	// without jumping.
 	WalkStep = 18
 	// JumpDist is the long-jump horizontal bound (250u) — the coupling term
-	// of the jump envelope: (d/JumpDist)² + (rise/JumpRise)² ≤ 1.
+	// of the jump envelope: (d/JumpDist)² + (rise/JumpRise)² ≤ 1. It is
+	// also the CONSTANT horizontal bound of a fall: a real drop's horizontal
+	// travel (exit speed × fall time) grows with depth, so freezing it at
+	// the one existing horizontal gameplay bound never grants a descent
+	// more reach than a jump and adds no new tunable (see reach.go).
 	JumpDist = 250
 	// JumpRise is the crouch-jump vertical bound (65u) — the coupling term
 	// of the jump envelope. The envelope is a quarter ELLIPSE through both
-	// gameplay bounds, never an independent rectangle (owner rule).
+	// gameplay bounds, never an independent rectangle (owner rule), and
+	// applies to UP transitions only: every descent is a fall edge (the
+	// envelope's lower half is deliberately dead — see reach.go).
 	JumpRise = 65
 	// JumpSampleStep is the clearance-sampling interval along a jump
-	// trajectory: at most one player width between samples.
+	// trajectory or a fall's descent column: at most one player width
+	// between samples.
 	JumpSampleStep = 32
 	// SeedSnap is how far (world units, horizontally) a spawn/site seed may
 	// be from an occupied node before it counts as failed: 2× player width.
@@ -219,12 +227,25 @@ type node struct {
 }
 
 // jumpEdge is one accepted jump transition (recorded for the layer report).
+// Jumps are rise ≥ 0 only — every down transition is a fallEdge (the
+// reach-stage partition), so the two never overlap.
 type jumpEdge struct {
 	from, to int32   // surface indices
 	d        float64 // horizontal centre-to-centre distance
-	dz       float64 // |rise| between the two standing z's
+	dz       float64 // rise between the two standing z's
 	env      float64 // envelope value (d/250)² + (dz/65)² — must be ≤ 1
 	samples  int32   // clearance samples taken along the trajectory
+}
+
+// fallEdge is one accepted fall transition: down-only, any drop depth,
+// horizontal d ≤ JumpDist and a clear drop path (the quadratic fall
+// trajectory — see fallClear). dz is the POSITIVE drop depth
+// (from.z − to.z).
+type fallEdge struct {
+	from, to int32   // surface indices
+	d        float64 // horizontal centre-to-centre distance
+	dz       float64 // positive drop depth
+	samples  int32   // clearance samples taken along the drop path
 }
 
 // SeedOutcome reports whether a seed snapped to an occupied node.
@@ -259,7 +280,8 @@ type Analysis struct {
 	Nodes     []node        // sorted (gy,gx)
 	Surfaces  []surface     // grouped by node, z descending within a node
 	Seeds     []SeedOutcome // sorted by label
-	Jumps     []jumpEdge    // accepted jump transitions (both ends reachable)
+	Jumps     []jumpEdge    // accepted jump transitions (rise ≥ 0)
+	Falls     []fallEdge    // accepted fall transitions (down-only, any depth)
 	HullSpace HullSpaceCheck
 	bvhs      []*source2.BVH
 	hulls     *hullIndex
@@ -268,6 +290,10 @@ type Analysis struct {
 	Stages    map[string]float64
 	Probes    int
 	OccProbes int
+	// OccShifted counts surfaces occupied only because a CELL-CORNER
+	// placement fits where the centred probe was blocked (Stage-2
+	// placement diagnostics).
+	OccShifted int
 }
 
 type nodeKey struct{ gx, gy int32 }

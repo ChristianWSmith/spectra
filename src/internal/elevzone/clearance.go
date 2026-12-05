@@ -20,6 +20,22 @@ import (
 // StepHeight), so ground geometry never reads as obstruction while a wall,
 // ledge or ceiling above the band still blocks. Occupied = walkable floor
 // AND free probe. Occupancy is geometric only — reachability is Stage 3.
+//
+// PLACEMENTS: a lattice node is a 16u cell, and a player may stand at any
+// point of it — the standing point is not pinned to the cell centre. The
+// probe therefore tries the centre first, then the four cell corners
+// (±CellSize/2 offsets), and the surface is occupied if ANY placement
+// fits. The Evidence (Phase-2 iteration, nuke): a large share of
+// clearance-rejected surfaces sit within one cell of a reachable surface
+// at the same level — thin geometry (railing bars, frame edges, pipe
+// runs) clipping the CENTRED 32×32 box by a few units while a placement
+// shifted within the same cell fits beside it. Allowing the shift is the
+// generic resolution of that artifact: no map parameters, one fixed
+// placement set, and a box that fits somewhere in the cell is a real
+// standing spot (the same "floor extent is not re-tested" simplification
+// the centred probe already relies on). Order is fixed (centre first), so
+// the result stays deterministic; the shift never moves the standing
+// point outside its own cell.
 
 // hullCell is the hull AABB hash cell (world units): small enough that a
 // probe touches only a handful of hulls' cells, and a hull bigger than
@@ -212,8 +228,18 @@ func probeBox(x, y, z float64) (mn, mx [3]float64) {
 // mesh triangle or hull (contact excluded — source2 shrinks the probe by
 // boxContactEps before its overlap tests).
 func (a *Analysis) probeHit(x, y, z float64) bool {
+	return a.probeRange(x, y, z+StepHeight, z+CrouchHeight)
+}
+
+// probeRange is the XY-centred box from bottom to top tested against all
+// geometry. An empty range (top ≤ bottom) is clear.
+func (a *Analysis) probeRange(x, y, bottom, top float64) bool {
 	a.Probes++
-	mn, mx := probeBox(x, y, z)
+	if top <= bottom {
+		return false
+	}
+	mn := [3]float64{x - PlayerWidth/2, y - PlayerWidth/2, bottom}
+	mx := [3]float64{x + PlayerWidth/2, y + PlayerWidth/2, top}
 	// Meshes, in index order (deterministic reason reporting).
 	for i := range a.bvhs {
 		b := a.bvhs[i]
@@ -313,7 +339,8 @@ func (a *Analysis) probeReason(x, y, z float64) string {
 	return ""
 }
 
-// buildOccupancy runs Stage 2 over every surface.
+// buildOccupancy runs Stage 2 over every surface (centre placement first,
+// then the cell corners — see the Stage 2 doc comment).
 func (a *Analysis) buildOccupancy() error {
 	a.bvhs = make([]*source2.BVH, len(a.Meshes))
 	for i := range a.Meshes {
@@ -322,14 +349,34 @@ func (a *Analysis) buildOccupancy() error {
 	for i := range a.Surfaces {
 		s := &a.Surfaces[i]
 		nd := a.Nodes[s.node]
-		if r := a.probeReason(nd.x, nd.y, s.z); r != "" {
-			s.occ = false
-			s.reason = r
-		} else {
-			s.occ = true
+		s.occ = false
+		s.reason = ""
+		for p, off := range placementOffsets {
+			r := a.probeReason(nd.x+off[0], nd.y+off[1], s.z)
+			if r == "" {
+				s.occ = true
+				if p > 0 {
+					a.OccShifted++ // occupied only thanks to a corner placement
+				}
+				break
+			}
+			if p == 0 {
+				s.reason = r // the centred probe's reason (still rejected at the end)
+			}
 		}
 	}
 	return nil
+}
+
+// placementOffsets are the standing-point candidates inside one cell, in
+// probe order: the node centre (the historical placement), then the four
+// corners. CellSize/2 keeps every placement inside the cell it belongs to.
+var placementOffsets = [][2]float64{
+	{0, 0}, // checked by the caller first; kept for a uniform list
+	{-CellSize / 2, -CellSize / 2},
+	{-CellSize / 2, CellSize / 2},
+	{CellSize / 2, -CellSize / 2},
+	{CellSize / 2, CellSize / 2},
 }
 
 // buildHullSpaceCheck validates assumption A2: every hull AABB must overlap

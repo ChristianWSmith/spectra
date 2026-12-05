@@ -9,20 +9,60 @@ import (
 // Stage 3 — reachability (BFS from seeds).
 //
 // Seeds are spawn anchors and bomb sites (extracted game data, generic per
-// map) snapped to the nearest occupied node within SeedSnap. Two edge kinds:
+// map) snapped to the nearest occupied node within SeedSnap. Three edge
+// kinds, PARTITIONED BY THE SIGN OF Δz so no transition is ever considered
+// by two rules and none falls between them:
 //
-//   - Walk edge: 8-neighbour lattice adjacency with |Δz| ≤ WalkStep (a step
-//     is walked, not jumped), both ends occupied, and the clearance probe
-//     re-checked at the hop's midpoint (so a barrier between the two nodes
-//     — which would clip both endpoint probes — is caught explicitly).
-//   - Jump edge: COUPLED quarter-ellipse envelope
+//   - Walk edge (|Δz| ≤ WalkStep, both directions): 8-neighbour lattice
+//     adjacency, both ends occupied, and the clearance probe re-checked at
+//     the hop's midpoint (so a barrier between the two nodes — which would
+//     clip both endpoint probes — is caught explicitly).
+//   - Jump edge (rise ≥ 0 — UP only): COUPLED quarter-ellipse envelope
 //     (d/JumpDist)² + (rise/JumpRise)² ≤ 1 through the owner-given long-jump
 //     (250u) and crouch-jump (65u) bounds — never an independent rectangle.
 //     Takeoff AND landing occupied (the landing floor is walkable by
 //     construction — occupancy only exists on walkable triangles), and the
 //     crouch clearance is sampled along the trajectory at ≤ JumpSampleStep
 //     intervals. Candidate pairs come from a JumpHashCell spatial hash (any
-//     pair within JumpDist shares a 3×3 cell neighbourhood) — never all-pairs.
+//     pair within JumpDist shares a 3×3 cell neighbourhood) — never
+//     all-pairs.
+//   - Fall edge (t.z < s.z — ALL down transitions, any depth): in game a
+//     player walks off any ledge and falls as far as the geometry drops;
+//     the model's symmetric |Δz| ≤ JumpRise bound therefore understates
+//     descents (measured: tens of thousands of z-transition pairs per map
+//     with no intermediate surface that neither walk nor the ellipse
+//     cross). The ellipse's LOWER half is deliberately no longer
+//     evaluated (jumpEnvValue is called only with rise ≥ 0) — the fall rule
+//     replaces it and subsumes everything it used to accept, so nothing
+//     double-counts. A fall requires horizontal d ≤ JumpDist (a CONSTANT
+//     bound — see below) and a descent clearance: the crouch box swept down
+//     the drop path at ≤ JumpSampleStep intervals against meshes and hulls,
+//     landing surface occupied. Falling is DOWN-ONLY: a fall never ascends.
+//
+// Fall clearance is measured along the fall's actual PATH SHAPE — uniform
+// horizontal motion with an accelerating (quadratic) drop — and that is
+// deliberate: the horizontal phase of a drop happens by walking on the
+// departing surface (the walk closure already owns that patch) plus
+// uniform-speed air drift, while the vertical phase is gravity. A straight
+// S→T line descends too fast early and re-crosses the floor it started
+// from at the straddle samples (the box still overlaps the departing floor
+// for the first CrouchHeight of a straight-line descent), self-blocking
+// every fall from a broad platform. The curve z(f) = z1 − drop·f² with x
+// uniform in f stays near the standing level while the horizontal
+// position clears the departing floor, and — unlike a pure descent-column
+// model — samples the INTERMEDIATE AIRSPACE between the two points, so an
+// intermediate floor or wall the player would actually hit on the way
+// down still refuses the fall (a column-only sweep over-claimed across
+// stacked levels; measured, then corrected by this path).
+//
+// The constant horizontal bound: a real fall's horizontal travel is exit
+// speed × fall time, which GROWS with drop depth — an exact model would
+// need a momentum simulation with no single frozen gameplay bound behind
+// it. Freezing the bound at the one existing horizontal constant
+// (JumpDist, the long-jump distance) is the conservative choice: it never
+// grants a transition more horizontal reach than the player's own jump,
+// adds no new tunable, and only under-claims the deepest drops (the model
+// never fabricates reach it can ground in a frozen bound).
 //
 // Reachable vs merely-occupiable are recorded separately: an occupied
 // surface no seed reaches stays reach=false (occupancy ≠ reachability).
@@ -35,12 +75,12 @@ import (
 //	stepwise movement"; re-measuring it as 250u jump trajectories would be
 //	pure redundancy — on a flat floor EVERY pair within 250u passes the
 //	envelope).
-//	Phase 2 — jump bridges: every reachable state scans its envelope
-//	candidates ONCE (hash lookup + cheap arithmetic); the trajectory
-//	clearance is sampled only for a landing NO walk/jump path has reached
-//	— the only jumps that change reachability, and the only ones worth
-//	drawing. A landing starts its own walk flood, so a jump onto a walkable
-//	ledge claims the whole ledge.
+//	Phase 2 — jump and fall bridges: every reachable state scans its
+//	hash candidates ONCE (hash lookup + cheap arithmetic); the trajectory
+//	clearance is sampled only for a landing NO walk/jump/fall path has
+//	reached — the only bridges that change reachability, and the only ones
+//	worth drawing. A landing starts its own walk flood, so a bridge onto a
+//	walkable ledge claims the whole ledge.
 
 // hashKey is one spatial-hash cell of the jump candidate index.
 type hashKey struct{ cx, cy int32 }
@@ -161,32 +201,50 @@ func (a *Analysis) reach(seeds []Seed) error {
 						continue
 					}
 					t := &a.Surfaces[j]
-					dz := math.Abs(t.z - s.z)
-					if dz > JumpRise {
-						continue
+					rise := t.z - s.z // SIGNED: >0 jump must rise, <0 fall
+					if rise > JumpRise {
+						continue // above a crouch-jump: no edge kind applies
 					}
 					tgt := a.Nodes[t.node]
 					dx, dy := tgt.x-nd.x, tgt.y-nd.y
 					d2 := dx*dx + dy*dy
 					if d2 > JumpDist*JumpDist {
-						continue
+						continue // both kinds share the horizontal bound
 					}
-					env := jumpEnvValue(math.Sqrt(d2), dz)
-					if env > 1 {
-						continue // outside the coupled envelope
-					}
+					d := math.Sqrt(d2)
+					up := rise >= 0
+					var env float64
+					if up {
+						// Jump: the frozen quarter ellipse, rise ≥ 0 half
+						// only — the envelope's down half is deliberately
+						// dead here (fall edges own every descent).
+						env = jumpEnvValue(d, rise)
+						if env > 1 {
+							continue // outside the coupled envelope
+						}
+					} // else fall: no envelope — depth is unbounded
 					if t.reach {
 						continue // connectivity already covers this landing
 					}
-					if !a.jumpClear(nd.x, nd.y, s.z, tgt.x, tgt.y, t.z) {
-						continue
+					if up {
+						if !a.jumpClear(nd.x, nd.y, s.z, tgt.x, tgt.y, t.z) {
+							continue
+						}
+					} else if !a.fallClear(nd.x, nd.y, s.z, tgt.x, tgt.y, t.z) {
+						continue // drop path blocked
 					}
-					// An accepted bridge: this jump CHANGED reachability.
-					d := math.Sqrt(d2)
-					a.Jumps = append(a.Jumps, jumpEdge{
-						from: si, to: j, d: d, dz: dz, env: env,
-						samples: jumpSamples(d, dz),
-					})
+					// An accepted bridge: this edge CHANGED reachability.
+					if up {
+						a.Jumps = append(a.Jumps, jumpEdge{
+							from: si, to: j, d: d, dz: rise, env: env,
+							samples: jumpSamples(d, rise),
+						})
+					} else {
+						a.Falls = append(a.Falls, fallEdge{
+							from: si, to: j, d: d, dz: -rise,
+							samples: fallSamples(d, -rise),
+						})
+					}
 					t.reach = true
 					t.seed = s.seed
 					t.parent = si
@@ -198,12 +256,18 @@ func (a *Analysis) reach(seeds []Seed) error {
 		}
 	}
 	a.Stages["reach_jump"] = time.Since(tPhase).Seconds()
-	// Deterministic report order for jump edges.
+	// Deterministic report order for jump and fall edges.
 	sort.Slice(a.Jumps, func(i, j int) bool {
 		if a.Jumps[i].from != a.Jumps[j].from {
 			return a.Jumps[i].from < a.Jumps[j].from
 		}
 		return a.Jumps[i].to < a.Jumps[j].to
+	})
+	sort.Slice(a.Falls, func(i, j int) bool {
+		if a.Falls[i].from != a.Falls[j].from {
+			return a.Falls[i].from < a.Falls[j].from
+		}
+		return a.Falls[i].to < a.Falls[j].to
 	})
 	return nil
 }
@@ -270,6 +334,51 @@ func (a *Analysis) jumpClear(x1, y1, z1, x2, y2, z2 float64) bool {
 	for k := int32(1); k < n; k++ {
 		f := float64(k) / float64(n)
 		if a.probeHit(x1+dx*f, y1+dy*f, z1+dz*f) {
+			return false
+		}
+	}
+	return true
+}
+
+// fallSamples is how many samples a fall of (horiz, drop) takes along its
+// quadratic path: ceil((d + drop) / JumpSampleStep), minimum 2 (the
+// endpoints are the standing points; at least one interior sample). The
+// arc length of the path is ≤ d + drop (sqrt(a²+b²) ≤ a + b under the
+// integral), so this count guarantees ≤ JumpSampleStep along the curve.
+func fallSamples(horiz, drop float64) int32 {
+	n := int32(math.Ceil((horiz + drop) / JumpSampleStep))
+	if n < 2 {
+		n = 2
+	}
+	return n
+}
+
+// fallClear samples the crouch box along a fall's drop path — uniform
+// horizontal motion (x(f) = x1 + dx·f) with a gravity drop (z(f) =
+// z1 − drop·f²), the shape an actual fall traces — at ≤ JumpSampleStep
+// arc intervals. Each sample probes the standing rule box
+// [z+StepHeight, z+CrouchHeight] against meshes AND hulls, so a fall is
+// refused when ANY geometry sits in the swept path: an intermediate
+// floor between two stacked levels, a wall mid-flight, or the departing
+// floor itself where the path has not yet cleared its footprint in XY
+// (the model's honest under-approximation: a walk-off-the-lip fall whose
+// path straddles the departing floor is refused once the box drops below
+// the standing level while still over it — it never fabricates a
+// connection).
+func (a *Analysis) fallClear(x1, y1, z1, x2, y2, z2 float64) bool {
+	dx, dy := x2-x1, y2-y1
+	drop := z1 - z2
+	n := fallSamples(math.Hypot(dx, dy), drop)
+	for k := int32(1); k < n; k++ {
+		f := float64(k) / float64(n)
+		feet := z1 - drop*f*f
+		// FULL box [feet, feet+CrouchHeight]: the step band is a STANDING
+		// reservation (ground under a standing player's feet is steppable),
+		// and a falling player steps onto nothing — geometry inside a fall
+		// sample's band is a floor the path would have to pass through
+		// (the model refuses: a band-masked intermediate floor was measured
+		// tunneling stacked levels, so the descent probes in full).
+		if a.probeRange(x1+dx*f, y1+dy*f, feet, feet+CrouchHeight) {
 			return false
 		}
 	}
