@@ -2,9 +2,11 @@ package mappack
 
 import (
 	"bufio"
+	"bytes"
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"io"
 	"math"
 	"os"
 	"path/filepath"
@@ -71,11 +73,22 @@ func ExtractRenderGeometry(cs2Dir, mapName, outDir string) (string, int, error) 
 	}
 	all = append(all, pm...)
 	allMats = append(allMats, pmats...)
+	// Declarations are read once per distinct material; from them and the
+	// pre-drop geometry the composed-coverage label of every material is
+	// computed (render_alpha.go). Option A's declaration rule takes
+	// precedence, and a material the label calls clear drops like a
+	// declaration drop.
+	decls := materialDecls(rm.table, v)
+	labels := materialLabels(rm.table, decls, all, allMats, v)
+	skip := make([]bool, len(rm.table))
+	for i := range skip {
+		skip[i] = skipByDecl(decls[i], rm.table[i]) || labels[i] == labelClear
+	}
 	// The .render.mats sidecar below records rm.table in full: the material
 	// table is complete at this point (every draw call registered its name
 	// while the meshes were built), and only the triangle lists shrink in
 	// the drop.
-	all, allMats = dropSkippedMaterials(all, allMats, occlusionSkips(rm.table, v))
+	all, allMats = dropSkippedMaterials(all, allMats, skip)
 	if len(all) == 0 {
 		return "", 0, fmt.Errorf("render: %s has no render meshes", mapName)
 	}
@@ -100,7 +113,7 @@ func ExtractRenderGeometry(cs2Dir, mapName, outDir string) (string, int, error) 
 	if err := os.Rename(tmp, out); err != nil {
 		return "", 0, err
 	}
-	if err := writeMaterials(out+".mats", rm.table, allMats); err != nil {
+	if err := writeMaterials(out+".mats", rm.table, allMats, labels); err != nil {
 		return "", 0, err
 	}
 	return out, models, nil
@@ -271,22 +284,28 @@ func embeddedMesh(blocks []source2.Block, em map[string]any, draws []drawCall, r
 		return source2.Mesh{}, nil, errors.New("embedded mesh without vertex or index buffers")
 	}
 	// The position buffer is the first vertex buffer with a POSITION field.
-	var posBuf map[string]any
-	var posOff int
+	// The texture coordinates (UV0) come from the buffer holding a TEXCOORD
+	// field — on the world meshes, the same buffer.
+	var posBuf, uvBuf map[string]any
+	var posOff, uvOff, uvFmt int
 	for _, b := range vbs {
 		bm, _ := b.(map[string]any)
 		fields, _ := bm["m_inputLayoutFields"].([]any)
 		for _, f := range fields {
 			fm, _ := f.(map[string]any)
-			if fmt.Sprint(fm["m_pSemanticName"]) == "POSITION" && kvInt(fm["m_nSlot"]) == 0 {
-				if kvInt(fm["m_Format"]) != dxgiR32G32B32Float {
-					return source2.Mesh{}, nil, fmt.Errorf("POSITION format %d not supported", kvInt(fm["m_Format"]))
+			switch fmt.Sprint(fm["m_pSemanticName"]) {
+			case "POSITION":
+				if posBuf == nil && kvInt(fm["m_nSlot"]) == 0 {
+					if kvInt(fm["m_Format"]) != dxgiR32G32B32Float {
+						return source2.Mesh{}, nil, fmt.Errorf("POSITION format %d not supported", kvInt(fm["m_Format"]))
+					}
+					posBuf, posOff = bm, kvInt(fm["m_nOffset"])
 				}
-				posBuf, posOff = bm, kvInt(fm["m_nOffset"])
+			case "TEXCOORD":
+				if uvBuf == nil && kvInt(fm["m_nSlot"]) == 0 {
+					uvBuf, uvOff, uvFmt = bm, kvInt(fm["m_nOffset"]), kvInt(fm["m_Format"])
+				}
 			}
-		}
-		if posBuf != nil {
-			break
 		}
 	}
 	if posBuf == nil {
@@ -301,8 +320,104 @@ func embeddedMesh(blocks []source2.Block, em map[string]any, draws []drawCall, r
 	if err != nil {
 		return source2.Mesh{}, nil, fmt.Errorf("indices: %w", err)
 	}
+	uvs := bufferUV0(blocks, posBuf, uvBuf, uvOff, uvFmt, vraw)
 	return buildMesh(vraw, kvInt(posBuf["m_nElementSizeInBytes"]), posOff, kvInt(posBuf["m_nElementCount"]),
-		iraw, kvInt(ib["m_nElementSizeInBytes"]), kvInt(ib["m_nElementCount"]), draws, rm)
+		uvs, iraw, kvInt(ib["m_nElementSizeInBytes"]), kvInt(ib["m_nElementCount"]), draws, rm)
+}
+
+// bufferUV0 extracts UV0 from the buffer holding the TEXCOORD field: the
+// position buffer's bytes when it is the same buffer (the common case),
+// a separate decode otherwise. Missing or unsupported TEXCOORD yields nil —
+// the mesh's alpha materials then fall to the unknown bucket (no UVs to
+// compose with), never to a misread coordinate.
+func bufferUV0(blocks []source2.Block, posBuf, uvBuf map[string]any, uvOff, uvFmt int, vraw []byte) []source2.Vec2 {
+	if uvBuf == nil {
+		return nil
+	}
+	uvRaw, uvSize, uvCount := vraw, kvInt(posBuf["m_nElementSizeInBytes"]), kvInt(posBuf["m_nElementCount"])
+	if kvInt(uvBuf["m_nBlockIndex"]) != kvInt(posBuf["m_nBlockIndex"]) ||
+		kvInt(uvBuf["m_nElementSizeInBytes"]) != kvInt(posBuf["m_nElementSizeInBytes"]) {
+		b, err := decodeBuffer(blocks, uvBuf, true)
+		if err != nil {
+			return nil
+		}
+		uvRaw, uvSize, uvCount = b, kvInt(uvBuf["m_nElementSizeInBytes"]), kvInt(uvBuf["m_nElementCount"])
+	}
+	return decodeUV0(uvRaw, uvSize, uvOff, uvCount, uvFmt)
+}
+
+// DXGI texture-coordinate formats the UV0 reader accepts (dxgiformat.h,
+// verified against DirectX-Headers): R32G32_FLOAT is CS2's world/model UV0
+// layout (observed on every probed worldnode mesh); the 16-bit forms are
+// accepted defensively. Any other TEXCOORD format returns nil.
+const (
+	dxgiR32G32Float = 16 // 2×float32
+	dxgiR16G16Float = 34 // 2×float16
+	dxgiR16G16UNorm = 35 // 2×uint16, normalized
+	dxgiR16G16SNorm = 37 // 2×int16, signed normalized (the prop models' UV0)
+)
+
+// decodeUV0 reads per-vertex texture coordinates from a vertex buffer's raw
+// bytes at the TEXCOORD field's offset.
+func decodeUV0(raw []byte, elemSize, off, count, format int) []source2.Vec2 {
+	var step int
+	switch format {
+	case dxgiR32G32Float:
+		step = 8
+	case dxgiR16G16Float, dxgiR16G16UNorm, dxgiR16G16SNorm:
+		step = 4
+	default:
+		return nil
+	}
+	if count <= 0 || elemSize < step || off < 0 || off+step > elemSize || len(raw) < count*elemSize {
+		return nil
+	}
+	out := make([]source2.Vec2, count)
+	for i := 0; i < count; i++ {
+		o := i*elemSize + off
+		switch format {
+		case dxgiR32G32Float:
+			out[i] = source2.Vec2{f32le(raw[o:]), f32le(raw[o+4:])}
+		case dxgiR16G16Float:
+			out[i] = source2.Vec2{f16to32le(raw[o], raw[o+1]), f16to32le(raw[o+2], raw[o+3])}
+		case dxgiR16G16SNorm:
+			out[i] = source2.Vec2{snorm16(raw[o], raw[o+1]), snorm16(raw[o+2], raw[o+3])}
+		default:
+			out[i] = source2.Vec2{float32(le16(raw[o], raw[o+1])) / 65535, float32(le16(raw[o+2], raw[o+3])) / 65535}
+		}
+	}
+	return out
+}
+
+// snorm16 is a little-endian signed-normalized half: int16 over 32767,
+// clamped at -1 (the -32768 endpoint maps to -1, not slightly beyond).
+func snorm16(b0, b1 byte) float32 {
+	v := int16(le16(b0, b1))
+	if v == -32768 {
+		return -1
+	}
+	return float32(v) / 32767
+}
+
+func le16(b0, b1 byte) uint16 { return uint16(b0) | uint16(b1)<<8 }
+
+// f16to32le converts a little-endian IEEE half to float32.
+func f16to32le(b0, b1 byte) float32 {
+	bits := uint32(b0) | uint32(b1)<<8
+	sign := float32(1)
+	if bits&0x8000 != 0 {
+		sign = -1
+		bits &^= 0x8000
+	}
+	exp := int(bits>>10) & 0x1f
+	mant := bits & 0x3ff
+	switch exp {
+	case 0:
+		return sign * float32(mant) * float32(math.Ldexp(1, -24))
+	case 31:
+		return sign * float32(math.Inf(1))
+	}
+	return sign * (1 + float32(mant)/1024) * float32(math.Ldexp(1, exp-15))
 }
 
 // classicEmbeddedMesh reads a mesh of the older format: its buffers are in the
@@ -340,19 +455,35 @@ func classicEmbeddedMesh(blocks []source2.Block, em map[string]any, draws []draw
 	if pos == nil {
 		return source2.Mesh{}, nil, errors.New("classic vertex buffer without POSITION")
 	}
+	var uv *source2.VBIBAttr
+	for k := range verts[0].Attrs {
+		a := verts[0].Attrs[k]
+		if a.Name == "TEXCOORD" && a.Slot == 0 {
+			uv = &verts[0].Attrs[k]
+		}
+	}
+	var uvs []source2.Vec2
+	if uv != nil {
+		uvs = decodeUV0(verts[0].Data, verts[0].ElemSize, int(uv.Offset), verts[0].Count, int(uv.Format))
+	}
 	ib := idxs[0]
-	return buildMesh(verts[0].Data, verts[0].ElemSize, posOff, verts[0].Count, ib.Data, ib.ElemSize, ib.Count, draws, rm)
+	return buildMesh(verts[0].Data, verts[0].ElemSize, posOff, verts[0].Count, uvs, ib.Data, ib.ElemSize, ib.Count, draws, rm)
 }
 
-// buildMesh assembles a mesh from decoded vertex positions and index triples, and
-// tags each triangle with its draw call's material, applying the base vertex.
-func buildMesh(vraw []byte, vsize, posOff, vcount int, iraw []byte, isize, icount int, draws []drawCall, rm *renderMaterials) (source2.Mesh, []uint16, error) {
+// buildMesh assembles a mesh from decoded vertex positions, UV0 coordinates
+// and index triples, and tags each triangle with its draw call's material,
+// applying the base vertex.
+func buildMesh(vraw []byte, vsize, posOff, vcount int, uvs []source2.Vec2, iraw []byte, isize, icount int, draws []drawCall, rm *renderMaterials) (source2.Mesh, []uint16, error) {
 	var out source2.Mesh
 	out.Vertices = make([]source2.Vec3, vcount)
 	for i := 0; i < vcount; i++ {
 		o := i*vsize + posOff
 		out.Vertices[i] = source2.Vec3{f32le(vraw[o:]), f32le(vraw[o+4:]), f32le(vraw[o+8:])}
 	}
+	if uvs != nil && len(uvs) != vcount {
+		uvs = nil // coordinates must index the same vertices; without them the alpha labels stay unknown
+	}
+	out.UVs = uvs
 	if icount%3 != 0 {
 		return out, nil, errors.New("index count not a multiple of 3")
 	}
@@ -454,11 +585,15 @@ func bounds(vs []source2.Vec3) (source2.Vec3, source2.Vec3) {
 
 func float32frombits(u uint32) float32 { return math.Float32frombits(u) }
 
-// writeMaterials writes the material sidecar: the name table, then each mesh's
-// triangle material ids. Layout (little-endian): uint32 table count, then per name
-// uint32 length and bytes; uint32 mesh count, then per mesh uint32 triangle count
-// and uint16 ids.
-func writeMaterials(path string, table []string, mats [][]uint16) error {
+// writeMaterials writes the material sidecar: the name table with each
+// material's composed-coverage label, then each mesh's triangle material ids.
+// Layout (little-endian): uint32 table count, then per material uint32 name
+// length, name bytes, uint8 label (labelSolid/labelClear/labelUnknown); uint32
+// mesh count, then per mesh uint32 triangle count and uint16 ids.
+func writeMaterials(path string, table []string, mats [][]uint16, labels []uint8) error {
+	if len(labels) != len(table) {
+		return fmt.Errorf("materials: %d labels for %d entries", len(labels), len(table))
+	}
 	tmp := path + ".tmp"
 	f, err := os.Create(tmp)
 	if err != nil {
@@ -467,12 +602,15 @@ func writeMaterials(path string, table []string, mats [][]uint16) error {
 	w := bufio.NewWriterSize(f, 1<<20)
 	put := func(v any) error { return binary.Write(w, binary.LittleEndian, v) }
 	err = put(uint32(len(table)))
-	for _, n := range table {
+	for i, n := range table {
 		if err == nil {
 			err = put(uint32(len(n)))
 		}
 		if err == nil {
 			_, err = w.WriteString(n)
+		}
+		if err == nil {
+			err = put(labels[i])
 		}
 	}
 	if err == nil {
@@ -497,6 +635,54 @@ func writeMaterials(path string, table []string, mats [][]uint16) error {
 		return err
 	}
 	return os.Rename(tmp, path)
+}
+
+// readMaterials is the reader for writeMaterials — the sidecar's format
+// contract (names with labels, then the per-mesh triangle ids).
+func readMaterials(path string) ([]string, [][]uint16, []uint8, error) {
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	r := bytes.NewReader(raw)
+	get := func(v any) error { return binary.Read(r, binary.LittleEndian, v) }
+	var count uint32
+	if err := get(&count); err != nil {
+		return nil, nil, nil, err
+	}
+	table := make([]string, count)
+	labels := make([]uint8, count)
+	for i := range table {
+		var n uint32
+		if err := get(&n); err != nil {
+			return nil, nil, nil, err
+		}
+		name := make([]byte, n)
+		if _, err := io.ReadFull(r, name); err != nil {
+			return nil, nil, nil, err
+		}
+		table[i] = string(name)
+		if err := get(&labels[i]); err != nil {
+			return nil, nil, nil, err
+		}
+	}
+	var meshes uint32
+	if err := get(&meshes); err != nil {
+		return nil, nil, nil, err
+	}
+	mats := make([][]uint16, meshes)
+	for i := range mats {
+		var n uint32
+		if err := get(&n); err != nil {
+			return nil, nil, nil, err
+		}
+		ids := make([]uint16, n)
+		if err := get(ids); err != nil {
+			return nil, nil, nil, err
+		}
+		mats[i] = ids
+	}
+	return table, mats, labels, nil
 }
 
 // worldNodePaths returns the world node files a map's world resource names: each
@@ -535,24 +721,23 @@ func worldNodePaths(mv *vpk, mapName string) ([]string, error) {
 	return out, nil
 }
 
-// occlusionSkips decides, once per distinct material in the table, whether
-// its triangles leave the render geometry (skipByDecl, FINDINGS.md §5). Each
-// distinct material is decoded at most once per map extraction — the result
-// is cached in-run, keyed by name — and an undecodable material (nil decl)
-// falls back to the name list. The full probe over a map's materials costs
-// under 0.5 s over cached VPK indexes (FINDINGS.md §5, "Cost").
-func occlusionSkips(table []string, v resourceReader) []bool {
-	decls := make(map[string]*materialDecl, len(table))
-	skip := make([]bool, len(table))
+// materialDecls reads each distinct material's compiled declarations once
+// per map extraction — the decodes are cached by name (the same in-run
+// caching occlusionSkips had), and an undecodable material (nil decl) falls
+// back to the name list. The full probe over a map's materials costs under
+// 0.5 s over cached VPK indexes (FINDINGS.md §5, "Cost").
+func materialDecls(table []string, v resourceReader) []*materialDecl {
+	decls := make([]*materialDecl, len(table))
+	cache := make(map[string]*materialDecl, len(table))
 	for i, name := range table {
-		decl, ok := decls[name]
+		d, ok := cache[name]
 		if !ok {
-			decl = readMaterialDecl(v, name)
-			decls[name] = decl
+			d = readMaterialDecl(v, name)
+			cache[name] = d
 		}
-		skip[i] = skipByDecl(decl, name)
+		decls[i] = d
 	}
-	return skip
+	return decls
 }
 
 // dropSkippedMaterials removes the triangles whose material is left out of

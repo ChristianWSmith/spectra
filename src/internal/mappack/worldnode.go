@@ -266,6 +266,9 @@ func drawSubmesh(m source2.Mesh, mats []uint16, d drawCall) (source2.Mesh, []uin
 	remap := map[int32]int32{}
 	var out source2.Mesh
 	var outMats []uint16
+	if m.UVs != nil {
+		out.UVs = make([]source2.Vec2, 0, len(m.Vertices))
+	}
 	first := d.start / 3
 	last := (d.start + d.count) / 3
 	if last > len(m.Triangles) {
@@ -279,6 +282,9 @@ func drawSubmesh(m source2.Mesh, mats []uint16, d drawCall) (source2.Mesh, []uin
 			if !ok {
 				ni = int32(len(out.Vertices))
 				out.Vertices = append(out.Vertices, m.Vertices[vi])
+				if m.UVs != nil {
+					out.UVs = append(out.UVs, m.UVs[vi])
+				}
 				remap[vi] = ni
 			}
 			tri[k] = ni
