@@ -23,8 +23,12 @@ import (
 
 // VTexFormat values used here (VTexFormat.cs).
 const (
+	// vtexFormatDXT1 and vtexFormatBC7 reach only the raw-mip walk (an
+	// external codec decodes them); decodePixels refuses both, as always.
+	vtexFormatDXT1     = 1
 	vtexFormatDXT5     = 2
 	vtexFormatRGBA8888 = 4
+	vtexFormatBC7      = 20
 	// vtexFormatPNGRGBA8888 (16) stores every mip as a complete PNG stream
 	// (VRF PNG_RGBA8888): no fixed size, decoded by readPNGMip0. The raster
 	// game icons (teamcounter_skull_png.vtex_c, 91×91, one mip) use it.
@@ -83,27 +87,41 @@ func resourceDataBlock(data []byte, kind string) (off, size int, err error) {
 // decodeVTex parses a Source 2 texture resource and returns mip 0 (the
 // full-resolution image) as NRGBA.
 func decodeVTex(data []byte) (*image.NRGBA, error) {
+	w, h, format, raw, err := vtexRawMip0(data)
+	if err != nil {
+		return nil, err
+	}
+	return decodePixels(raw, w, h, format)
+}
+
+// vtexRawMip0 is decodeVTex's container/header parse, smaller-mip skip and
+// mip-0 decompression, stopping at the raw top-level pixel bytes. Formats
+// stored as complete PNG streams (PNG_RGBA8888) are decoded and returned as
+// raw RGBA8888. It exists so a caller can decode pixels its own decoder does
+// not implement (BC7/DXT1) through an external codec without re-deriving the
+// container walk.
+func vtexRawMip0(data []byte) (int, int, int, []byte, error) {
 	// --- resource container header (16 bytes: fileSize, headerVersion,
 	// version, blockOffset, blockCount) ---
 	const resHeaderSize = 16
 	if len(data) < resHeaderSize {
-		return nil, fmt.Errorf("vtex: %d bytes is too short for a header", len(data))
+		return 0, 0, 0, nil, fmt.Errorf("vtex: %d bytes is too short for a header", len(data))
 	}
 	if headerVersion := binary.LittleEndian.Uint16(data[4:6]); headerVersion != 12 {
-		return nil, fmt.Errorf("vtex: header version %d (want 12)", headerVersion)
+		return 0, 0, 0, nil, fmt.Errorf("vtex: header version %d (want 12)", headerVersion)
 	}
 	dataOff, dataSize, err := resourceDataBlock(data, "vtex")
 	if err != nil {
-		return nil, err
+		return 0, 0, 0, nil, err
 	}
 	if dataSize < 40 {
-		return nil, fmt.Errorf("vtex: missing or truncated DATA block")
+		return 0, 0, 0, nil, fmt.Errorf("vtex: missing or truncated DATA block")
 	}
 
 	// --- texture header inside the DATA block (VRF Texture.Read) ---
 	d := data[dataOff : dataOff+dataSize]
 	if ver := binary.LittleEndian.Uint16(d[0:2]); ver != 1 {
-		return nil, fmt.Errorf("vtex: texture version %d (want 1)", ver)
+		return 0, 0, 0, nil, fmt.Errorf("vtex: texture version %d (want 1)", ver)
 	}
 	width := int(binary.LittleEndian.Uint16(d[20:22]))
 	height := int(binary.LittleEndian.Uint16(d[22:24]))
@@ -111,10 +129,10 @@ func decodeVTex(data []byte) (*image.NRGBA, error) {
 	format := int(d[26])
 	numMips := int(d[27])
 	if width <= 0 || height <= 0 || depth <= 0 {
-		return nil, fmt.Errorf("vtex: bad dimensions %dx%dx%d", width, height, depth)
+		return 0, 0, 0, nil, fmt.Errorf("vtex: bad dimensions %dx%dx%d", width, height, depth)
 	}
 	if numMips < 1 {
-		return nil, fmt.Errorf("vtex: numMips=%d", numMips)
+		return 0, 0, 0, nil, fmt.Errorf("vtex: numMips=%d", numMips)
 	}
 
 	// Extra data: extraDataOffset(u32)@32, extraDataCount(u32)@36; the
@@ -129,7 +147,7 @@ func decodeVTex(data []byte) (*image.NRGBA, error) {
 	pos := dataOff + 40 + (extraDataOffset - 8)
 	for i := 0; i < extraDataCount; i++ {
 		if pos+12 > len(data) {
-			return nil, fmt.Errorf("vtex: extra data table overruns file")
+			return 0, 0, 0, nil, fmt.Errorf("vtex: extra data table overruns file")
 		}
 		etype := binary.LittleEndian.Uint32(data[pos : pos+4])
 		eoff := int(binary.LittleEndian.Uint32(data[pos+4 : pos+8]))
@@ -137,7 +155,7 @@ func decodeVTex(data []byte) (*image.NRGBA, error) {
 		if etype == 4 { // COMPRESSED_MIP_SIZE
 			base := next + eoff - 8
 			if base+12 > len(data) {
-				return nil, fmt.Errorf("vtex: compressed mip table overruns file")
+				return 0, 0, 0, nil, fmt.Errorf("vtex: compressed mip table overruns file")
 			}
 			method := binary.LittleEndian.Uint32(data[base : base+4])
 			mipsOff := int(binary.LittleEndian.Uint32(data[base+4 : base+8]))
@@ -145,7 +163,7 @@ func decodeVTex(data []byte) (*image.NRGBA, error) {
 			switch method {
 			case mipCompressNone, mipCompressLZ4, mipCompressZstd:
 			default:
-				return nil, fmt.Errorf("vtex: unknown mip compression method %d", method)
+				return 0, 0, 0, nil, fmt.Errorf("vtex: unknown mip compression method %d", method)
 			}
 			mipMethod = method
 			if mips > 0 {
@@ -155,7 +173,7 @@ func decodeVTex(data []byte) (*image.NRGBA, error) {
 				// sizes array at (after the 12-byte header) + mipsOff - 8
 				sizesAt := base + 4 + mipsOff
 				if sizesAt+4*mips > len(data) {
-					return nil, fmt.Errorf("vtex: mip size array overruns file")
+					return 0, 0, 0, nil, fmt.Errorf("vtex: mip size array overruns file")
 				}
 				compressedSizes = make([]int, mips)
 				for m := 0; m < mips; m++ {
@@ -169,14 +187,23 @@ func decodeVTex(data []byte) (*image.NRGBA, error) {
 
 	// --- pixel data: mips stored smallest-first after the DATA block ---
 	pix := data[dataOff+dataSize:]
-	return readMip0(pix, width, height, format, numMips, compressedSizes, mipMethod)
+	raw, err := readMip0Raw(pix, width, height, format, numMips, compressedSizes, mipMethod)
+	if format == vtexFormatPNGRGBA8888 {
+		format = vtexFormatRGBA8888 // the PNG stream was decoded into an RGBA raster
+	}
+	return width, height, format, raw, err
 }
 
-// readMip0 skips the smaller mips (stored first), decompresses mip 0 if
-// needed, and decodes it to NRGBA.
-func readMip0(pix []byte, w, h, format, numMips int, compressed []int, method uint32) (*image.NRGBA, error) {
+// readMip0Raw skips the smaller mips (stored first) and decompresses mip 0,
+// returning its raw pixel bytes. PNG-stream textures are decoded here and
+// returned as RGBA8888 bytes (the one format the streams normalize to).
+func readMip0Raw(pix []byte, w, h, format, numMips int, compressed []int, method uint32) ([]byte, error) {
 	if format == vtexFormatPNGRGBA8888 {
-		return readPNGMip0(pix, w, h, numMips)
+		img, err := readPNGMip0(pix, w, h, numMips)
+		if err != nil {
+			return nil, err
+		}
+		return img.Pix, nil
 	}
 	bpp := pixelBPP(format)
 	if bpp == 0 {
@@ -231,7 +258,7 @@ func readMip0(pix []byte, w, h, format, numMips int, compressed []int, method ui
 		}
 		raw = dec
 	}
-	return decodePixels(raw, w, h, format)
+	return raw, nil
 }
 
 // readPNGMip0 is readMip0 for vtexFormatPNGRGBA8888. Each mip is a whole
@@ -308,12 +335,16 @@ func zstdDecompress(src []byte, want int) ([]byte, error) {
 }
 
 // pixelBPP returns bytes per pixel for linear formats, or bytes per 4×4
-// block (16) for DXT5; 0 when unsupported.
+// block for the block-compressed ones (DXT1 8, DXT5/BC7 16); 0 when
+// unsupported. Block formats reach only an external codec — decodePixels
+// refuses them, as before.
 func pixelBPP(format int) int {
 	switch format {
 	case vtexFormatBGRA8888, vtexFormatRGBA8888:
 		return 4
-	case vtexFormatDXT5:
+	case vtexFormatDXT1:
+		return 8
+	case vtexFormatDXT5, vtexFormatBC7:
 		return 16
 	default:
 		return 0
@@ -323,7 +354,7 @@ func pixelBPP(format int) int {
 // imageSize is the stored byte size of a w×h image at bpp (block sizes
 // round dimensions up to 4).
 func imageSize(w, h, bpp int) int {
-	if bpp == 16 {
+	if bpp == 8 || bpp == 16 {
 		bw, bh := (w+3)/4, (h+3)/4
 		if bw < 1 {
 			bw = 1
