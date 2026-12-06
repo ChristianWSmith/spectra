@@ -57,13 +57,27 @@ type AmbCell struct {
 	Pairs  [][2]int `json:"pairs"`
 }
 
-// Stage4Opts tunes stage 4's machinery for the meshlab tool: FusionOff
-// skips stage 4b (box fusion under the ZQuantum verdict tolerance).
-// The zero value is today's behavior (fusion ON) only through
-// AmbiguityWith's caller convention — Ambiguity always fuses; the meshlab
-// tool sends its choice explicitly.
+// Stage4Opts tunes stage 4's machinery for the dev tools: FusionOff
+// skips stage 4b (box fusion under the ZQuantum verdict tolerance), and
+// PairRadius widens the per-cell surface set (below). The zero value is
+// today's behavior (fusion ON, per-cell pairing) only through
+// AmbiguityWith's caller convention — Ambiguity always fuses and always
+// pairs per cell; the tools send their choice explicitly.
 type Stage4Opts struct {
 	FusionOff bool `json:"fusion_off"`
+	// PairRadius widens the cell's surface set to every reachable surface
+	// whose cell centre lies within PairRadius lattice steps in x and y
+	// (0 = today's per-cell set). Two standing surfaces whose footprints
+	// TOUCH across a cell boundary — a walkway narrower than one16u cell
+	// beside the floor it overlooks — never share a cell, so the cell that
+	// holds one of them finds no same-band partner and contributes no box
+	// (measured on de_nuke's rafter arms: the rafter areas rasterize and
+	// are directed-reachable, but the Upper floor sits in the adjacent
+	// column). The widened set only ever ADDS a pair to a cell that could
+	// not form one; a cell still needs ≥1 surface of its own to emit.
+	// Default off: every pre-existing pin and the geometric Analyze run
+	// with the per-cell set.
+	PairRadius int `json:"pair_radius,omitempty"`
 }
 
 // Ambiguity runs stage 4 at one gap candidate over the map's level bands
@@ -79,13 +93,49 @@ func (a *Analysis) Ambiguity(gap int, bands []Band) (cells []AmbCell, boxes []Re
 func (a *Analysis) AmbiguityWith(gap int, bands []Band, opts Stage4Opts) (cells []AmbCell, boxes []Region) {
 	cellsOf := make(map[pairSig][]nodeKey)
 
+	// PairRadius > 0: a read-only lookup of each cell's reachable surface
+	// z's, keyed by lattice coordinate (built once, node order — the
+	// widening below reads it by key, so iteration stays deterministic).
+	var reachZ map[nodeKey][]float64
+	if opts.PairRadius > 0 {
+		reachZ = make(map[nodeKey][]float64)
+		for ni := range a.Nodes {
+			nd := &a.Nodes[ni]
+			var zs []float64
+			for j := nd.surfStart; j < nd.surfEnd; j++ {
+				if a.Surfaces[j].reach {
+					zs = append(zs, a.Surfaces[j].z)
+				}
+			}
+			if len(zs) > 0 {
+				reachZ[nodeKey{nd.gx, nd.gy}] = zs
+			}
+		}
+	}
+
 	for ni := range a.Nodes {
 		nd := &a.Nodes[ni]
 		var zs []float64
+		var own int
 		for j := nd.surfStart; j < nd.surfEnd; j++ {
 			if a.Surfaces[j].reach {
 				zs = append(zs, a.Surfaces[j].z)
+				own++
 			}
+		}
+		if opts.PairRadius > 0 {
+			// Widen to the neighbourhood, then keep only cells that stand
+			// on something themselves (a box never lands on an empty cell).
+			if own == 0 {
+				continue
+			}
+			var wide []float64
+			for dy := -opts.PairRadius; dy <= opts.PairRadius; dy++ {
+				for dx := -opts.PairRadius; dx <= opts.PairRadius; dx++ {
+					wide = append(wide, reachZ[nodeKey{nd.gx + int32(dx), nd.gy + int32(dy)}]...)
+				}
+			}
+			zs = wide
 		}
 		if len(zs) < 2 {
 			continue
