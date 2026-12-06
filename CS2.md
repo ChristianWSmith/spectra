@@ -2236,3 +2236,49 @@ at the end of the section.
   Mapper's Reference reachable-heights and fall-damage tables;
   retrieved 2026-12-04) + this file's own SOS probe record of
   `Player.DamageFall`/`weapon:'World'` (2026-11-09).
+
+- **Grenade throw mechanics, and the smoke volume model (CS2)** — what the
+  demo cannot tell us, and what the game does. THROW STRENGTH: four input
+  forms — full (left-click), lob/short (right-click), medium (both buttons;
+  two orders give a longer L→R and shorter R→L medium), plus jump-throw,
+  and run-throw: **player movement velocity is added to the grenade's
+  initial velocity** (running forward throws further/flatter). None of this
+  is recorded in the demo — a stored throw type would have to be INFERRED
+  from the projectile's first position samples, never asserted.
+  SMOKE VOLUME: the cloud releases "instantly after a very short fuse
+  time" that starts ONLY on landing (never midair — so a smoke's
+  `smokegrenade_detonate` position ≈ its rest position). The volume
+  behaves as a **voxel flood fill from the rest cell bounded by solid
+  geometry**, but **no official constants exist to quote** — voxel size,
+  fill budget, radius, and bloom duration are unpublished (community
+  reimplementation values disagree); `SMOKE_RADIUS = 144` in the replay is
+  CS:GO's documented radius (288 u diameter), NOT a measured CS2 value.
+  Interactions: bullets punch temporary holes; HE/C4 explosions
+  temporarily dissipate the cloud (2026-07-20 patch extended this to the
+  bomb); smoke extinguishes molotov/incendiary fire and a firebomb thrown
+  into smoke never ignites (spectra stores the demo-side signals — see
+  "Smoke ⇄ fire interactions"). `sv_gravity` default = 800 u/s². An
+  external design doc's fitted constants (elasticity 0.45, overbounce 2.0,
+  ±2 u hull, 0.5 m/s rest stop, per-tick velocity scale 0.40) are ONE
+  project's telemetry fit, not published game values — its claimed
+  cross-confirmation against Source SDK 2013's `basegrenade_shared.cpp`
+  does not hold (that file defers bounce to engine physics and contains
+  none of those constants) — do not cite them as truth.
+  **Source** —
+  https://counterstrike.fandom.com/wiki/Smoke_Grenade ;
+  https://neuralboost.gg/blog/counter-strike-2-smoke-grenades-how-smokes-work ;
+  https://www.cs2tricks.com/posts/how-to-jump-throw-and-run-throw-grenades-in-cs2-7b46 ;
+  https://dignitas.gg/articles/the-5-different-ways-to-throw-a-grenade ;
+  https://morevfxacademy.com/counter-strike-2-smoke-in-unreal-engine-5/ ;
+  https://github.com/GarrettGunnell/CS2-Smoke-Grenades ;
+  https://totalcsgo.com/commands/svgravity ;
+  https://raw.githubusercontent.com/ValveSoftware/source-sdk-2013/master/src/game/shared/basegrenade_shared.cpp
+  (all retrieved 2026-12-05).
+
+- **awpy's CS2 nav parsing (status of a third-party tool)** — awpy lacked
+  support for nav format v36 (issue #485, opened 2026-03-04); CLOSED
+  2026-10-14 — "V3's native NavMesh parser supports NAV version 36". Not
+  an authority for spectra' own reader (internal/navmesh gates v36/navgen
+  13 itself), but the cross-reference exists.
+  **Source** — https://github.com/pnxenopoulos/awpy/issues/485 (retrieved
+  2026-12-05).
