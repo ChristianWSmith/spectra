@@ -1068,3 +1068,33 @@ test('closing the window (common:WindowClosing) stops the value drainer', async 
   fire('common:WindowClosing', null);
   await assert.rejects(services.getMetricValuesForMatch(9, [1]), /stopped/);
 });
+
+// The equipment catalog behind Settings' four loadout threshold cards is
+// a normal cachedRead: one backend call across passes, a data event
+// flushes it — and so does a completed extraction, because the prices
+// are read off the extracted game files (the wrapper invalidates beside
+// its own manifest resets, the same "close the refetch race inside the
+// wrapper" rule as every mutating wrapper here).
+test('getEquipmentCatalog caches, and an extraction flushes it', async () => {
+  services.invalidate();
+  bindings.resetCalls();
+  bindings.handlers.GetEquipmentCatalog = () => [{ id: 'AK-47', category: 'primary', price: 2700 }];
+  bindings.handlers.ExtractAll = () => Promise.resolve({ cs2Dir: '/cs2', steps: [] });
+  try {
+    const first = services.getEquipmentCatalog();
+    await first;
+    const second = services.getEquipmentCatalog();
+    assert.equal(second, first, 'the same call is a cache hit');
+    await second;
+    assert.equal(bindings.callCount('GetEquipmentCatalog'), 1, 'backend called once');
+
+    await services.extractAll('/cs2');
+    const third = services.getEquipmentCatalog();
+    assert.notEqual(third, first, 'a completed extraction flushes the catalog');
+    await third;
+    assert.equal(bindings.callCount('GetEquipmentCatalog'), 2, 'the flush refetches');
+  } finally {
+    delete bindings.handlers.GetEquipmentCatalog;
+    delete bindings.handlers.ExtractAll;
+  }
+});

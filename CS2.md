@@ -2331,3 +2331,23 @@ at the end of the section.
 - **Zone clustering (stage 4c) — `elevzone/cluster.go` (2026-12-06, owner: "way too many generated zones… some kind of clustering-style algorithm").** A nav-path post-step after stage 4, opt-in per tool (`cs2find navzones` default ON, `--no-cluster` off; the geometric `Analyze` never calls it, and meshlab keeps the raw stage-4 list). **Rule — one global parameter, no map-specifics:** two boxes LINK when the distance between their **centres** is ≤ `ClusterRadius` (= `2·CellSize`, derived from the lattice alone) **and** they are in the **same level band** (`bandIndexFor` over the pack's layers — a Lower zone never merges into an Upper one); linkage is single-linkage union-find over ascending index pairs. Centre distance, not edge distance: stage 4 tiles cells, so neighbours always touch and edge distance would chain the map at radius 0. **Output:** one axis-aligned region per group — bounding rectangle, `z_min/z_max` = the union of the members' scopes, `reference_z = (z_min+z_max)/2`, `above = below = (z_max−z_min)/2 − Headroom` (the region semantics' own formulas). A group of one passes through VERBATIM. Because the members' union is a subset of the bounding rectangle, **clustering only ever adds XY area: FN is monotonically non-increasing — coverage can never regress** (pinned in `cluster_test.go`). Determinism: index-ordered union-find, groups emitted in ascending minimum-member order, then `sortRegions`' total order — two runs are byte-identical. **The Mini roof zone survives whole** (`TestNavZonesClusteringKeepsTheMiniRoofZoneWhole`, install-gated): exactly one region sits at the roof anchor (nav cell (42,−104)), with the same footprint and reference as the unclustered run, still inside hand region [2], and its scope + thresholds still resolve the roof at z −236 as *above*; a cluster that absorbed or split it fails the pin. Radius sweep on de_nuke (pairing on): 32 → 221 boxes sym 0.4479 (default), 48 → 105 / 0.4131 (Mini absorbed), 65 → 61 / 0.3485 (Mini absorbed), 96 → 28 / 0.4433 — larger radii merge harder but swallow the Mini box, which is why the default sits at two lattice cells.
 
 - **Combined eval (`cs2find navzones --all`, islands + pairing + clustering, gap 65) vs the island baseline `/tmp/opencode/navisland/on_all`:** aggregate over the six referenced maps sym/ref **0.6812 → 0.5403** (gap 18: 0.6804 → 0.5634), **FN 1,912,526 → 1,340,426 (−572,100 — no map's FN grew)**, FP 64,778 → 227,654 (unjudged, as always), total boxes 905 → 483. Per map: nuke 403 → 221 (0.6328 → 0.4479), cache 158 → 38 (0.7530 → 0.6506), dust2 48 → 26 (0.4924 → 0.3950), inferno 15 → 15 (0.8225 → 0.6861), anubis 2 → 13 (0.5561 → 0.4784), mirage 18 → 33 (0.8179 → 0.8170) — anubis/mirage gain boxes (pairing adds cells there faster than radius-32 clusters them) while their sym still improves. Determinism: two full `--all` runs → 41 files, byte-identical except `eval_summary.json`'s `generated_at`.
+
+- **Grenade purchase / carry limits (per player, per round)** — how many
+  grenades one player may hold, used as the max-quantity caps in the
+  Settings loadout editor. In Competitive, Premier and Wingman a player
+  carries at most **4 grenades total**, of which at most **2 are
+  flashbangs** and **at most 1 of every other kind** (smoke, HE, molotov
+  or incendiary, decoy) — the buy menu refuses a second of any of them,
+  and a full 4-grenade inventory blocks a further purchase even after a
+  throw (the 2023-09-23 change made the 4 total a per-round purchase cap
+  as well as a carry cap). Casual differs (3 total, 1 flashbang) and is
+  not the mode spectra' demos come from. The limits are game-mode cvars:
+  `ammo_grenade_limit_total` (4) and `ammo_grenade_limit_flashbang` (2).
+  Non-grenade gear has no stacking: one of each weapon, one armor set,
+  one defuse kit.
+  **Source** — caseway.net CS2 grenade guide (carry limits + the two
+  cvars), counterstrike.fandom.com/wiki/Flashbang (2 flashes, the
+  4-grenade absolute maximum), csguess.com CS2 grenade purchase-limit
+  explainer (the 2023-09-23 four-per-round purchase rule), csdb.gg
+  grenade guide (per-type carry limits) and cs2tricks.com grenade guide
+  (four across three slots); all retrieved 2026-12-06.

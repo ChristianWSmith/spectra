@@ -179,15 +179,47 @@ export const settings = {
   // Analysis rules panel
   tradeWindowLabel: 'Trade window (seconds)',
   tradeWindowHint: 'Kill after a teammate death within this window = trade (default 5).',
-  fullBuyLabel: 'Full-buy threshold (equip $)',
-  fullBuyHint: 'Team equipment ≥ this = full buy (default 20000).',
   tradeOppTitle:
     'A death is a missed trade opportunity only if a living teammate of the victim was within this distance of the killer at the death tick. Measured at import; saving recomputes analyzed matches.',
   tradeOppLabel: 'Trade-opportunity distance (units)',
   tradeOppHint:
     '“Missed trades” counts a death nobody answered only when a living teammate of the victim was within this distance of the killer (default 1000).',
-  forceLabel: 'Force threshold (equip $)',
-  forceHint: 'Team equipment ≥ this = force buy (default 10000).',
+
+  // Loadout thresholds — the four side-specific buy definitions that
+  // replaced the two raw money inputs (T/CT × force/full).
+  loadoutForceTLabel: 'T Force',
+  loadoutForceCtLabel: 'CT Force',
+  loadoutFullTLabel: 'T Full',
+  loadoutFullCtLabel: 'CT Full',
+  loadoutPerPlayer: 'one player',
+  loadoutTeamOfFive: 'team of five',
+  loadoutEdit: 'Edit',
+  loadoutEditTitle: 'Edit this minimum loadout',
+  loadoutNoItems: 'No equipment yet',
+  loadoutNoPrices: 'Read CS2 data in the CS2 data section to value these loadouts.',
+  loadoutNoPricesTitle:
+    'Equipment prices come from your extracted Counter-Strike 2 data, so the dollar values cannot be shown yet.',
+  loadoutCardsHint:
+    'Each definition is one player’s cheapest full set of gear; the team figure is five of them.',
+  // The loadout editor dialog
+  loadoutEditorLabel: 'Minimum loadout editor',
+  loadoutEditorTitle: '{side} {tier} minimum loadout',
+  loadoutCancel: 'Cancel',
+  loadoutEditorIntro:
+    'The cheapest set of gear one player must hold for this buy. The team threshold is five times the value.',
+  loadoutEditorNoPrices: 'Equipment values need extracted CS2 data.',
+  loadoutCatPrimary: 'Primary weapons',
+  loadoutCatSecondary: 'Secondary weapons',
+  loadoutCatArmor: 'Armor',
+  loadoutCatUtility: 'Grenades and utility',
+  loadoutCatKit: 'Defuse kit',
+  loadoutPlayerValue: 'One player’s loadout',
+  loadoutTeamValue: 'Team threshold (five players)',
+  loadoutSaveLoadout: 'Save loadout',
+  loadoutQtyMaxed: 'At most {max} of these fit one player’s gear.',
+  loadoutUtilityMaxed: 'One player carries at most {max} grenades.',
+  loadoutOrderForceHigh: '{side} Force is above {side} Full — lower Force or raise Full.',
+  loadoutOrderFullLow: '{side} Full is below {side} Force — raise Full or lower Force.',
   saveRules: 'Save rules',
   noChanges: 'No changes — the rules above are already saved.',
   saveNoChanges: 'No changes — the rules were already saved with these values.',

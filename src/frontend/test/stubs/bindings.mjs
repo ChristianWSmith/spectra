@@ -163,6 +163,9 @@ export const AnalyticsService = {
   // SetConfig is the mutating wrapper the flush pin drives.
   GetConfig: rec('GetConfig'),
   SetConfig: rec('SetConfig'),
+  // The extracted equipment price list behind Settings' four loadout
+  // threshold cards and the loadout editor's item picker.
+  GetEquipmentCatalog: rec('GetEquipmentCatalog'),
   // The per-match analytics family (the five read-cached wrappers).
   GetEconomy: rec('GetEconomy'),
   GetRoundClasses: rec('GetRoundClasses'),
