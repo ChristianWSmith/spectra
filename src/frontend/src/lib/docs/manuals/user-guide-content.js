@@ -331,11 +331,13 @@ setting is **session-only** and is not saved.
 
 # Smoke and fire lifetime
 
-Each smoke or fire that is active on the radar carries a low-opacity white wedge over its circle. The wedge
+Each smoke or fire that is active on the radar carries a low-opacity white wedge over its area. The wedge
 shrinks as the effect's remaining lifetime runs out, and it reaches nothing exactly when the effect disappears,
 including when a round ends early. A smoke or fire ends at the demo's recorded expiry when one was recorded. Where
 none was, the end is an estimate from the typical length of that effect (about 22 seconds for smoke; 5.5 seconds for
-an incendiary and 7 seconds for a Molotov fire), so the wedge on those is approximate.
+an incendiary and 7 seconds for a Molotov fire), so the wedge on those is approximate. A fire draws the burning
+areas the demo recorded for it, one footprint per burning spot, so ground a smoke has smothered stops showing
+while the rest of the fire burns on; a fire without that recording draws as a plain circle instead.
 
 # Status rows
 
