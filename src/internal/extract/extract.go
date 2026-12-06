@@ -189,7 +189,12 @@ type ParseOptions struct {
 	// projectile thrown before that has no stored throw row to join, so
 	// its samples would serve nothing. Nil means no tracks.
 	GrenadePaths GrenadePathSink
-	NetKey       []byte
+	// FireCells, if non-nil, receives the per-frame CHANGED inferno
+	// cell states (FireCellSink — the firegrid the replay draws, see
+	// firecells.go), labeled with the stored round they belong to.
+	// Gated exactly like GrenadePaths. Nil means no cell stream.
+	FireCells FireCellSink
+	NetKey    []byte
 	// OnBuild, if non-nil, is called once when the parse has finished and the
 	// match is about to be assembled (a.build): the demo's frames are all read,
 	// and this is the tail work before the caller can save anything. Nil is safe.
@@ -372,6 +377,9 @@ func Parse(ctx context.Context, r io.Reader, opts ParseOptions) (*models.Extract
 	// Per-tick grenade flight tracks (grenadepath.go): the sampler's
 	// change-compression state lives beside the parse, one per Parse call.
 	grenSampler := &grenadePathSampler{}
+	// Per-frame inferno cell states (firecells.go): same shape — one
+	// sampler per Parse call, round-scoped inside.
+	fireSampler := &fireCellSampler{}
 	p.RegisterEventHandler(func(events.FrameDone) {
 		frames++
 		a.flushRaw()
@@ -414,13 +422,21 @@ func Parse(ctx context.Context, r io.Reader, opts ParseOptions) (*models.Extract
 		// never a frozen pose.
 		wantGren := gateOpen && !a.discarding && opts.GrenadePaths != nil && sinkErr == nil
 		var grenSamples []GrenadeSample
+		// Inferno cell states (FireCellSink — firecells.go): gated like
+		// the grenade tracks (a fire outside the counted rounds has no
+		// stored startburn row to serve), round-scoped by the stored
+		// round (len(a.rounds) — build.renumber's dense number for the
+		// current counted round), and PVS-gated inside the sampler.
+		wantFire := gateOpen && !a.discarding && opts.FireCells != nil && sinkErr == nil
+		var fireSamples []FireCellSample
+		fireRound := len(a.rounds)
 		// Sample once per frame (S11): one target walk, one position read
 		// and one state read per participant, shared by every sink that
 		// consumes them below. The reads are pure (nothing a sink does
 		// feeds back into them), so taking them before the first AddFrame
 		// yields the same samples the per-sink reads used to take.
 		var ingame int32
-		if (wantPos || wantState || wc != nil || wantGren) && sinkErr == nil {
+		if (wantPos || wantState || wc != nil || wantGren || wantFire) && sinkErr == nil {
 			gs := p.GameState()
 			// Takeover routing (takeover.go appendTargets): during a
 			// reconnect takeover the human's own pawn is the stale
@@ -454,6 +470,12 @@ func Parse(ctx context.Context, r io.Reader, opts ParseOptions) (*models.Extract
 					a.noteThrowSamples(grenSamples, p.TickRate())
 				}
 			}
+			if wantFire {
+				// Inferno cell states (firecells.go): change-compressed
+				// and PVS-gated inside the sampler — an unobservable
+				// frame (or an unreadable flag/position) emits nothing.
+				fireSamples = fireSampler.frame(fireRound, int(ingame), gs)
+			}
 			posBuf = posBuf[:0]
 			posOKBuf = posOKBuf[:0]
 			if wantPos {
@@ -482,6 +504,12 @@ func Parse(ctx context.Context, r io.Reader, opts ParseOptions) (*models.Extract
 		if wantGren && len(grenSamples) > 0 {
 			if err := opts.GrenadePaths.AddGrenades(grenSamples); err != nil {
 				sinkErr = fmt.Errorf("extract: grenade path sink: %w", err)
+				cancel()
+			}
+		}
+		if wantFire && len(fireSamples) > 0 {
+			if err := opts.FireCells.AddFireCells(fireRound, fireSamples); err != nil {
+				sinkErr = fmt.Errorf("extract: fire cell sink: %w", err)
 				cancel()
 			}
 		}

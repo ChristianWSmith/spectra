@@ -199,6 +199,10 @@ for (const rel of [
   // normalization + the renderer/sfx pushes) — Replay imports it next
   // to landmarks.js; copy it or the world graph fails to link above.
   'world.js',
+  // firecells.js is the inferno CELL stream's read model (world.js
+  // parses fires.json through it, renderer.js queries cellsAt per
+  // playhead tick) — copy it or both graphs fail to link above.
+  'firecells.js',
   // feed.js is THE feed runtime (the one filter → query composer, the
   // source descriptors with their paging/merge, the ?sel= + export
   // shaping) — Replay imports it beside landmarks.js; copy it or the
@@ -788,6 +792,12 @@ writeFileSync(
       // projectile tracks FIRST (setLandmarks builds the true flights
       // from them; null = no stream → the stored-endpoint chords).
       globalThis.__grenadeTracks = v || null;
+    },
+    setFireCells(v) {
+      // The inferno cell streams ride with the tracks (pushWorldToRenderer
+      // pushes both before the rows; null = no stream → the renderer's
+      // fixed-radius fire circle).
+      globalThis.__fireCells = v || null;
     },
     setKitEvidence(v) {
       // Recorded so the driver can pin the kit-evidence wiring: the

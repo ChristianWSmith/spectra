@@ -41,6 +41,7 @@ import { getEvents, getDropDetails, getGenericEvents, getEventDetails } from '..
 import { DRAW_KINDS, normalizeWorld } from './landmarks.js';
 import { slotAliveHelmetAt } from './sfx.js';
 import { buildKitEvidence, buyEndsFromRows } from './kits.js';
+import { parseFiresDoc } from './firecells.js';
 
 // The grenade kinds whose rows carry a projectile entity (the bulk
 // EventDetail read hydrates it — see hydrateGrenadeEntities).
@@ -163,13 +164,17 @@ export async function loadWorld({ matchId, players, stateIndex, ticks, tickRate,
   // every side channel — a rejected read yields an EMPTY map and every
   // smoke/fire row keeps NO `areaEndTick`, so the renderer falls back to
   // its measured natural lifetime (never an invented end).
-  const areaEnds = await loadAreaEnds(matchId);
+  const { ends: areaEnds, ents: areaEnts } = await loadAreaEnds(matchId);
   // The per-tick projectile flight tracks (sidecar tracks.json): fetched
   // with the recorded area ends — both are fail-soft side channels that
   // only shape what the replay draws. null (no stream / failed read) →
   // the renderer draws the stored-endpoint chords it draws today.
   const tracks = await loadGrenadeTracks(matchId);
-  return buildWorld(hydrated, buyEndsFromRows(bt), areaEnds, tickRate, tracks);
+  // The per-frame inferno cell streams (sidecar fires.json): the third
+  // fail-soft side channel — null (404 / failed read / malformed) → the
+  // renderer draws the fixed-radius fire circle it draws today.
+  const fires = await loadFireCells(matchId);
+  return buildWorld(hydrated, buyEndsFromRows(bt), areaEnds, areaEnts, tickRate, tracks, fires);
 }
 
 // buildWorld — raw (stamped) anchor rows → THE world object: the
@@ -179,11 +184,11 @@ export async function loadWorld({ matchId, players, stateIndex, ticks, tickRate,
 // rebuilds). kitEv stays null while there is no boundary at all — an
 // unknown answer, never a guessed one — exactly the tri-state the cards
 // read.
-function buildWorld(rawRows, buyEnds, areaEnds, tickRate, tracks) {
+function buildWorld(rawRows, buyEnds, areaEnds, areaEnts, tickRate, tracks, fires) {
   const rows = (rawRows || [])
     .map((r) => normalizeWorld(r))
     .filter(Boolean)
-    .map((r) => stampAreaEnd(r, areaEnds));
+    .map((r) => stampFireEntity(stampAreaEnd(r, areaEnds), areaEnts));
   return {
     rows,
     buyEnds: buyEnds || null,
@@ -193,6 +198,12 @@ function buildWorld(rawRows, buyEnds, areaEnds, tickRate, tracks) {
     // stream — the renderer then draws the stored-endpoint chord (never
     // a guessed path). A world key like the rest: absent = unknown.
     tracks: tracks || null,
+    // Per-frame inferno cell streams (loadFireCells → sidecar
+    // fires.json): a Map `${round}:${infernoEntity}` → the inferno's
+    // cells with their change events, or null when the match has no
+    // stream — the renderer then draws the fixed-radius circle (never
+    // a guessed footprint). Same absent = unknown world key.
+    fires: fires || null,
   };
 }
 
@@ -210,6 +221,23 @@ function stampAreaEnd(row, areaEnds) {
   const end = areaEnds && areaEnds.get(`${row.bucket}:${row.round}:${row.tick}`);
   if (!Number.isFinite(end) || end <= row.tick) return row;
   return { ...row, areaEndTick: end };
+}
+
+// stampFireEntity — the inferno ENTITY stamp on ONE normalized fire
+// row: fires.json keys a fire's cells by (round, inferno entity id),
+// and the id lives only on the generic inferno_startburn row (payload
+// `entityid`; extract stamps the TYPED blast row with the PROJECTILE id
+// instead — handlers.go, why the two differ for startburn). The world
+// reads it from the same start rows loadAreaEnds already fetched
+// (bucket/round/startTick keyed), so no extra read. A fire row with no
+// start row keeps NO field → the renderer draws the fixed-radius
+// circle (unknown, never a guessed id). Pure — only fire rows are
+// candidates, like stampAreaEnd.
+function stampFireEntity(row, areaEnts) {
+  if (row.bucket !== 'fire') return row;
+  const id = areaEnts && areaEnts.get(`fire:${row.round}:${row.tick}`);
+  if (!Number.isFinite(id) || id <= 0) return row;
+  return { ...row, fireEntity: id };
 }
 
 // genericEntityId — the pairing id out of one generic row's payload:
@@ -261,15 +289,22 @@ async function loadGrenadeTracks(matchId) {
   }
 }
 
-// loadAreaEnds — the recorded lingering-area ends: ONE map from
-// `${bucket}:${round}:${startTick}` → the recorded end tick, built from
-// the AREA_END_JOBS generic pairs (entityid + round, see there). The four
-// name reads run in parallel; a rejected read yields [] for that name
-// (→ no pairs for that job), so one failed side channel can never fail
-// the load or invent an end. Pairing is FIFO per key: start/end rows come
-// back in rowid order (chronological), a live entity id cannot repeat
-// inside a round, and each end consumes only a start that PRECEDES it —
-// an end before every waiting start is skipped, never force-matched.
+// loadAreaEnds — the recorded lingering-area ENDS and the START rows'
+// entity ids, both out of the AREA_END_JOBS generic reads:
+//   · ends — `${bucket}:${round}:${startTick}` → the recorded end tick;
+//   · ents — `${bucket}:${round}:${startTick}` → the generic row's
+//     `entityid` (the INFERNO entity id a fire's cell stream is keyed
+//     by — loadFireCells → sidecar fires.json — stamped by
+//     stampFireEntity; the smoke side records it too, unused).
+// The four name reads run in parallel; a rejected read yields [] for
+// that name (→ no pairs for that job), so one failed side channel can
+// never fail the load or invent an end. Pairing is FIFO per key:
+// start/end rows come back in rowid order (chronological), a live
+// entity id cannot repeat inside a round, and each end consumes only a
+// start that PRECEDES it — an end before every waiting start is
+// skipped, never force-matched. Two fires landing the SAME round+tick
+// share one slot (the last start row wins the ents entry) — the same
+// collision the end pairing already accepts.
 async function loadAreaEnds(matchId) {
   const names = [];
   for (const job of AREA_END_JOBS) names.push(job.start, job.end);
@@ -278,12 +313,14 @@ async function loadAreaEnds(matchId) {
   );
   const byName = new Map(names.map((n, i) => [n, lists[i] || []]));
   const out = new Map();
+  const ents = new Map();
   for (const job of AREA_END_JOBS) {
     // key → the start ticks still waiting for their end (row order)
     const waiting = new Map();
     for (const s of byName.get(job.start)) {
       const id = genericEntityId(s);
       if (id == null || !Number.isFinite(s.tick)) continue;
+      ents.set(`${job.bucket}:${s.round}:${s.tick}`, id);
       const key = `${job.bucket}:${s.round}:${id}`;
       const q = waiting.get(key);
       if (q) q.push(s.tick);
@@ -300,7 +337,24 @@ async function loadAreaEnds(matchId) {
       out.set(`${job.bucket}:${e.round}:${start}`, e.tick);
     }
   }
-  return out;
+  return { ends: out, ents };
+}
+
+// loadFireCells — the per-frame inferno cell streams (the sidecar's
+// fires.json through its HTTP route): the Map firecells.parseFiresDoc
+// builds, or null. Fail-soft like every side channel — 404 (a parse
+// before the stream existed, or no fire in a counted round), a
+// rejected read and a malformed document all answer null, and the
+// renderer then draws the fixed-radius circle it draws today (never a
+// fabricated footprint).
+async function loadFireCells(matchId) {
+  try {
+    const res = await fetch(`/api/sidecar/${matchId}/fires`);
+    if (!res.ok) return null; // 404 = ordinary absence
+    return parseFiresDoc(await res.json());
+  } catch {
+    return null;
+  }
 }
 
 // stampVictimHelmet — the headshot-cue input: every kill row gets
@@ -451,6 +505,9 @@ export function pushWorldToRenderer(renderer, world, decoyPlan) {
   // also rebuilds on a late arrival, so either order is correct — this
   // order just avoids the second pass).
   renderer.setGrenadeTracks(world.tracks);
+  // The inferno cell streams ride with the tracks (the same fail-soft
+  // contract: null = no stream → the fixed-radius fire circle).
+  renderer.setFireCells(world.fires);
   renderer.setLandmarks(world.rows);
   // Defuse-kit evidence beside the landmarks (the same additive-setter
   // contract): the precomputed [from,to) windows the kit marker reads.

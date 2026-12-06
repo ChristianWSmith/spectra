@@ -56,6 +56,10 @@ type Writer struct {
 	// buffered from AddGrenades, serialized once to tracks.json by Close.
 	grenades map[int][]extract.GrenadeSample
 
+	// fires are the per-frame inferno cell streams (fires.go): buffered
+	// from AddFireCells, serialized once to fires.json by Close.
+	fires map[fireKey][]extract.FireCellSample
+
 	// facts are the match-level fields Close copies into meta.json
 	// (SetMatchFacts; zero until the caller sets them).
 	facts MatchFacts
@@ -104,6 +108,9 @@ func NewWriter(dir string, tickRate float64) (*Writer, error) {
 	// this parse collected samples, so a stale file must go now (a failed
 	// reprocess must not serve the previous parse's tracks).
 	_ = os.Remove(filepath.Join(dir, TracksName))
+	// Same for the inferno cell streams: Close rewrites fires.json only
+	// when this parse collected samples, so a stale file must go now.
+	_ = os.Remove(filepath.Join(dir, FiresName))
 	return &Writer{
 		dir:      dir,
 		bin:      bin,
@@ -240,6 +247,12 @@ func (w *Writer) Close(tickRate float64) (Meta, error) {
 	// all when this parse collected none (a stale one was already removed
 	// at NewWriter).
 	if err := w.writeTracks(); err != nil {
+		return meta, err
+	}
+	// Inferno cell streams (fires.go): one JSON document, or no file at
+	// all when this parse collected none (a stale one was already removed
+	// at NewWriter).
+	if err := w.writeFires(); err != nil {
 		return meta, err
 	}
 	if err := w.bin.Close(); err != nil {

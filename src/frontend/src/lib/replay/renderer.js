@@ -63,6 +63,10 @@ import { buildDropWindows } from './drops.js';
 // killEndTick delegates to (roundCutTick).
 import { ROUND_POLICY, entityEndTick, roundCutTick } from './roundcut.js';
 import { LIFETIME_OVERLAY_ALPHA, remainingLifetimeFraction } from './lifetime.js';
+// The inferno CELL stream's read model (firecells.js): parsed by
+// world.js loadFireCells, pushed through setFireCells, queried per
+// playhead tick in drawGrenades — cellsAt answers which cells burn NOW.
+import { cellsAt, fireCellKey } from './firecells.js';
 // fmt.js chatTag — the ONE chat display rule's tag spelling (drawChat).
 // The seconds clock (fmtClock over tickSeconds) used to ride here too,
 // aliased as fmtClockSecs for the bottom playback readout's `loop:`
@@ -230,6 +234,13 @@ function areaOwnEndTick(l) {
 // stand until someone measures CS2's.
 const FIRE_RADIUS = 130; // world units
 const SMOKE_RADIUS = 144;
+// ONE fire cell's drawn radius — half the area circle's, so a full
+// ~16-cell grid's union approximates the same footprint the 130 u
+// circle covers. Like FIRE_RADIUS above, this is a drawn-size
+// APPROXIMATION (CS2's cell radius is unpublished); the cells'
+// POSITIONS are measured truth (the networked firegrid the sidecar
+// records), the radius only decides how fat each drawn blob is.
+const FIRE_CELL_RADIUS = FIRE_RADIUS / 2; // world units
 // Detonated-smoke TINT — the lingering area AND its detonation bloom ring
 // read the THROWER's side (smokeColorRGB below) instead of neutral gray:
 // the team color blended 50/50 with the existing smoke gray, so a known
@@ -1353,6 +1364,8 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
   const scr1 = { x: 0, y: 0 };
   const scr2 = { x: 0, y: 0 };
   const scr3 = { x: 0, y: 0 };
+  const scr4 = { x: 0, y: 0 }; // the fire-cell loop projects up to 16
+  // points while scr1 still holds the fire row's own centre (below)
   // panelToScreen — one panel's projection of a world point into screen
   // space: THE canonical world→screen step, shared by worldToScreen and
   // the per-panel flight segments (never a second copy of the formula).
@@ -1749,6 +1762,17 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
   // (setGrenadeTracks: world.js loadGrenadeTracks → sidecar tracks.json);
   // null = no stream (the stored-endpoint chords joinBounceVerts builds).
   let grenadeTracks = null;
+  // fireCells — the per-match inferno cell streams (setFireCells:
+  // world.js loadFireCells → sidecar fires.json): a Map
+  // `${round}:${infernoEntity}` → cells, or null/absent for no stream
+  // (the fixed-radius fire circle — today's draw, the chord equivalent).
+  let fireCells = null;
+
+  // setFireCells(cells) — the inferno cell streams. Additive like the
+  // other world setters; no rebuild (the lookup is per row per frame).
+  function setFireCells(cells) {
+    fireCells = cells || null;
+  }
 
   // rebuildPolylines — THE throw→det pairing pass (was setLandmarks'
   // tail): one polyline per throw, its vertices from the TRUE per-tick
@@ -2616,8 +2640,48 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
       if (tick >= end && tick !== l.tick) continue;
       const c = worldToScreen(l.x, l.y, l.z, scr1);
       const r = (FIRE_RADIUS / scaleForZ(l.z)) * cam.fit * cam.zoom;
-      // Molotov/incendiary areas read RED (not orange) — see the
-      // detonation ring below for the same hue family.
+      // The inferno CELL stream (sidecar fires.json — loadFireCells,
+      // keyed by round + the startburn row's inferno entity id): the
+      // TRUE firegrid. Each burning cell draws at its recorded position
+      // (z through the same scaleForZ path); a cell past its recorded
+      // death simply stops drawing — that IS the partial extinguish, a
+      // smoke chewing holes in the area the old single circle always
+      // painted whole. A fire row the stream cannot identify (no
+      // `fireEntity` stamp, no entry for it) falls through to today's
+      // fixed-radius circle — absence is ordinary, never a guess.
+      const cells =
+        fireCells && Number.isFinite(l.fireEntity)
+          ? fireCells.get(fireCellKey(l.round, l.fireEntity))
+          : null;
+      if (cells) {
+        // Molotov/incendiary areas read RED (not orange) — the SAME
+        // fill/stroke as the circle below, now per cell.
+        ctx.fillStyle = 'rgba(235, 70, 55, 0.3)';
+        ctx.strokeStyle = 'rgba(245, 90, 70, 0.55)';
+        ctx.lineWidth = 1;
+        let any = false;
+        for (const cell of cellsAt(cells, tick) || []) {
+          const cc = worldToScreen(cell.x, cell.y, cell.z, scr4);
+          const cr = (FIRE_CELL_RADIUS / scaleForZ(cell.z)) * cam.fit * cam.zoom;
+          ctx.beginPath();
+          ctx.arc(cc.x, cc.y, cr, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          any = true;
+        }
+        // The lifetime overlay keeps its meaning and footprint: the
+        // area's remaining time over the area's own centre/radius. Drawn
+        // only while a cell draws — a fire that has burned out cell-wise
+        // but whose recorded end has not landed yet shows no floating
+        // white wedge.
+        if (any) {
+          lifetimeWedge(c.x, c.y, r, remainingLifetimeFraction(l.tick, end, tick));
+        }
+        continue;
+      }
+      // No cell stream for this fire: the fixed-radius circle exactly as
+      // it has always drawn (the fallback, never removed — R2's CS:GO
+      // radius comments above stand for it too).
       ctx.fillStyle = 'rgba(235, 70, 55, 0.3)';
       ctx.strokeStyle = 'rgba(245, 90, 70, 0.55)';
       ctx.lineWidth = 1;
@@ -4786,6 +4850,7 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
     setBullets,
     setDecoyPlan,
     setGrenadeTracks,
+    setFireCells,
     setDropLayers,
     setKitEvidence,
     setStateIndex,
