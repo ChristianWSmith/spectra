@@ -21,18 +21,22 @@ const (
 // AnalysisConfig is the single-row analysis_config: the versioned
 // heuristic thresholds. Every threshold here is an analysis-rule INPUT
 // whose OUTPUTS are stored at analyze time — trade window →
-// player_stats.trade_kills, eco thresholds → round_classifications +
-// round_side_classes, trade-opp distance → match_trade_opps — so a save
+// player_stats.trade_kills, trade-opp distance → match_trade_opps — so a save
 // that changes a value bumps RuleVersion, the affected matches go behind
 // and RecomputeAll rewrites their stored rows (AGENTS.md
 // "Analysis-rule derived values": read-time thresholding of rule outputs
 // is forbidden). RuleVersion bumps by one whenever SetConfig stores
 // CHANGED values; saving identical values is a no-op (no bump — see
-// AnalyticsService.SetConfig).
+// AnalyticsService.SetAnalysisConfig).
+//
+// The buy thresholds are NOT here: they are the four loadout item-lists
+// (models.BuyLoadouts, persisted in buy_loadouts) DERIVED against the
+// current extracted prices on every read (models/buyloadouts.go). The
+// analysis_config eco_full_buy / eco_force columns are retired — nothing
+// reads them; an old database keeps them as dead columns (pre-release
+// policy: no ensure-column/ALTER path).
 type AnalysisConfig struct {
 	TradeWindowS float64 `json:"tradeWindowS"`
-	EcoFullBuy   int     `json:"ecoFullBuy"`
-	EcoForce     int     `json:"ecoForce"`
 	// TradeOppDistance is the trade-opportunity radius in world units
 	// (default 1000, inclusive): a living teammate of the victim within
 	// this distance of the victim's death position at the death tick is a

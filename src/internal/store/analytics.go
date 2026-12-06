@@ -18,9 +18,10 @@ import (
 // presets and the player_career rollup. Every string write passes scrub.
 
 // DefaultConfig is the seeded analysis_config row (configurable
-// definitions with transparent rules). The eco thresholds are TEAM
-// equipment values at freeze-time end (a full buy for five sits around
-// $20k, a force around $10k). TradeWindowS and TradeOppDistance default to
+// definitions with transparent rules). The buy thresholds are NOT part of
+// it: they are the loadout definitions (models.DefaultBuyLoadouts, seeded
+// by GetLoadouts) valued against the current extracted prices.
+// TradeWindowS and TradeOppDistance default to
 // models.DefaultTradeWindowS and models.DefaultTradeOppDistance, the one
 // definition of the trade-kill rule's defaults (tradeopps.go). The
 // TradeOppDistance default is the radius in world units (a living teammate
@@ -32,7 +33,8 @@ import (
 // get traded anyway — leaving the gated count at ~0 on real demos.
 //
 // RuleVersion is bumped only when an analysis RULE's output changes
-// (a threshold save bumps it too, through SetConfig): 1 → 2 on
+// (a threshold save bumps it too, through SetConfig; so does an
+// equipment-price change): 1 → 2 on
 // 2026-11-18 for the owner's 2026-11-17 enemy-damage ruling —
 // player_round_stats.dmg/util_dmg (analytics.rounds.go) and the
 // utility burn-window sum (analytics.utility.go) now fold same-side
@@ -45,8 +47,6 @@ import (
 // "Version nothing until the first release").
 var DefaultConfig = models.AnalysisConfig{
 	TradeWindowS:     models.DefaultTradeWindowS,
-	EcoFullBuy:       20000,
-	EcoForce:         10000,
 	TradeOppDistance: models.DefaultTradeOppDistance,
 	RuleVersion:      2,
 }
@@ -57,7 +57,7 @@ var DefaultConfig = models.AnalysisConfig{
 // savedFilterCols has no match_id (saved_filters is library-scoped): the
 // INSERT names it verbatim, the getters prefix `id, `.
 const (
-	analysisConfigCols = `trade_window_s, eco_full_buy, eco_force, trade_opp_distance, rule_version`
+	analysisConfigCols = `trade_window_s, trade_opp_distance, rule_version`
 
 	roundClassCols = `round, label, confidence, rule_version, explanation`
 
@@ -88,13 +88,13 @@ func (s *Store) GetConfig() (models.AnalysisConfig, error) {
 	var c models.AnalysisConfig
 	err := s.db.QueryRow(
 		`SELECT `+analysisConfigCols+` FROM analysis_config WHERE id = 1`,
-	).Scan(&c.TradeWindowS, &c.EcoFullBuy, &c.EcoForce, &c.TradeOppDistance, &c.RuleVersion)
+	).Scan(&c.TradeWindowS, &c.TradeOppDistance, &c.RuleVersion)
 	if errors.Is(err, sql.ErrNoRows) {
 		if _, err := s.db.Exec(
 			`INSERT INTO analysis_config (id, `+analysisConfigCols+`)
-			 VALUES (1, ?, ?, ?, ?, ?)
+			 VALUES (1, ?, ?, ?)
 			 ON CONFLICT(id) DO NOTHING`,
-			DefaultConfig.TradeWindowS, DefaultConfig.EcoFullBuy, DefaultConfig.EcoForce,
+			DefaultConfig.TradeWindowS,
 			DefaultConfig.TradeOppDistance, DefaultConfig.RuleVersion,
 		); err != nil {
 			return models.AnalysisConfig{}, fmt.Errorf("couldn't load the analysis rules: %w", err)
@@ -103,7 +103,7 @@ func (s *Store) GetConfig() (models.AnalysisConfig, error) {
 		// concurrent seeder's / SetConfig's that won the race.
 		if err := s.db.QueryRow(
 			`SELECT `+analysisConfigCols+` FROM analysis_config WHERE id = 1`,
-		).Scan(&c.TradeWindowS, &c.EcoFullBuy, &c.EcoForce, &c.TradeOppDistance, &c.RuleVersion); err != nil {
+		).Scan(&c.TradeWindowS, &c.TradeOppDistance, &c.RuleVersion); err != nil {
 			return models.AnalysisConfig{}, fmt.Errorf("couldn't load the analysis rules: %w", err)
 		}
 		return c, nil
@@ -114,7 +114,8 @@ func (s *Store) GetConfig() (models.AnalysisConfig, error) {
 	return c, nil
 }
 
-// SetConfig upserts the analysis_config row and returns the stored value.
+// SetConfig upserts the analysis_config row AND the buy-loadout definitions
+// in one transaction, and returns the stored pair.
 //
 // A rule-value edit is a direct recalculation of the affected metrics (ruling
 // 26, no stub metrics): in the same transaction, every metric whose touched
@@ -122,47 +123,70 @@ func (s *Store) GetConfig() (models.AnalysisConfig, error) {
 // through metric_deps. Metric values computed under the previous rule
 // generation are then restamped to the new one, so the metrics no edit reached
 // stay fresh (the rule axis would otherwise move every analysis metric).
-func (s *Store) SetConfig(c models.AnalysisConfig) (models.AnalysisConfig, error) {
+//
+// loadouts is the FOUR loadout definitions the buy thresholds derive from; a
+// change to any of them reaches the same tables the old eco-threshold pair
+// reached (round_classifications + round_side_classes), because the derived
+// team thresholds are what the classification stores. The derived dollar
+// values themselves are never written (models/buyloadouts.go).
+func (s *Store) SetConfig(c models.AnalysisConfig, loadouts models.BuyLoadouts) (models.AnalysisConfig, models.BuyLoadouts, error) {
 	old, err := s.GetConfig()
 	if err != nil {
-		return models.AnalysisConfig{}, err
+		return models.AnalysisConfig{}, models.BuyLoadouts{}, err
 	}
-	tables := affectedRuleTables(old, c)
+	oldLoadouts, err := s.GetLoadouts()
+	if err != nil {
+		return models.AnalysisConfig{}, models.BuyLoadouts{}, err
+	}
+	tables := affectedRuleTables(old, c, oldLoadouts, loadouts)
 	tx, err := s.db.Begin()
 	if err != nil {
-		return models.AnalysisConfig{}, fmt.Errorf("couldn't save the analysis rules: %w", err)
+		return models.AnalysisConfig{}, models.BuyLoadouts{}, fmt.Errorf("couldn't save the analysis rules: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
 	if _, err := tx.Exec(
 		`INSERT INTO analysis_config (id, `+analysisConfigCols+`)
-		 VALUES (1, ?, ?, ?, ?, ?)
+		 VALUES (1, ?, ?, ?)
 		 ON CONFLICT(id) DO UPDATE SET trade_window_s = excluded.trade_window_s,
-			eco_full_buy = excluded.eco_full_buy, eco_force = excluded.eco_force,
 			trade_opp_distance = excluded.trade_opp_distance,
 			rule_version = excluded.rule_version`,
-		c.TradeWindowS, c.EcoFullBuy, c.EcoForce, c.TradeOppDistance, c.RuleVersion,
+		c.TradeWindowS, c.TradeOppDistance, c.RuleVersion,
 	); err != nil {
-		return models.AnalysisConfig{}, fmt.Errorf("couldn't save the analysis rules: %w", err)
+		return models.AnalysisConfig{}, models.BuyLoadouts{}, fmt.Errorf("couldn't save the analysis rules: %w", err)
+	}
+	if _, err := tx.Exec(`DELETE FROM buy_loadouts WHERE id = 1`); err != nil {
+		return models.AnalysisConfig{}, models.BuyLoadouts{}, fmt.Errorf("couldn't save the buy loadouts: %w", err)
+	}
+	if err := s.insertLoadouts(tx, loadouts); err != nil {
+		return models.AnalysisConfig{}, models.BuyLoadouts{}, fmt.Errorf("couldn't save the buy loadouts: %w", err)
 	}
 	if len(tables) > 0 {
 		if err := bumpRuleAffectedMetrics(tx, tables); err != nil {
-			return models.AnalysisConfig{}, err
+			return models.AnalysisConfig{}, models.BuyLoadouts{}, err
 		}
 		if c.RuleVersion != old.RuleVersion {
 			if _, err := tx.Exec(`UPDATE metric_values SET rule_version = ? WHERE rule_version = ?`,
 				c.RuleVersion, old.RuleVersion); err != nil {
-				return models.AnalysisConfig{}, fmt.Errorf("couldn't save the analysis rules: %w", err)
+				return models.AnalysisConfig{}, models.BuyLoadouts{}, fmt.Errorf("couldn't save the analysis rules: %w", err)
 			}
 			if _, err := tx.Exec(`UPDATE metric_runs SET rule_version = ? WHERE rule_version = ?`,
 				c.RuleVersion, old.RuleVersion); err != nil {
-				return models.AnalysisConfig{}, fmt.Errorf("couldn't save the analysis rules: %w", err)
+				return models.AnalysisConfig{}, models.BuyLoadouts{}, fmt.Errorf("couldn't save the analysis rules: %w", err)
 			}
 		}
 	}
 	if err := tx.Commit(); err != nil {
-		return models.AnalysisConfig{}, fmt.Errorf("couldn't save the analysis rules: %w", err)
+		return models.AnalysisConfig{}, models.BuyLoadouts{}, fmt.Errorf("couldn't save the analysis rules: %w", err)
 	}
-	return s.GetConfig()
+	cfg, err := s.GetConfig()
+	if err != nil {
+		return models.AnalysisConfig{}, models.BuyLoadouts{}, err
+	}
+	stored, err := s.GetLoadouts()
+	if err != nil {
+		return models.AnalysisConfig{}, models.BuyLoadouts{}, err
+	}
+	return cfg, stored, nil
 }
 
 // SetMatchRuleVersion stamps matches.analyzed_rule_version — the
@@ -343,8 +367,9 @@ func (s *Store) ReplaceTradeOpps(matchID int64, counts map[string]TradeCounts) e
 // ends up with no rows at all.
 //
 // CONTRACT: the classes arrive pre-derived from analytics.Compute — the
-// ONE writer, which applies cfg.EcoFullBuy / cfg.EcoForce at analyze
-// time (see AGENTS.md "Analysis-rule derived values": every rules-derived
+// ONE writer, which applies cfg.Buy — the four side-specific team
+// thresholds, selected by the round's side — at analyze time
+// (see AGENTS.md "Analysis-rule derived values": every rules-derived
 // value is stored at analyze time; read-time thresholding is forbidden).
 // This writer applies no rule of its own. Like the neighboring Replace*
 // functions, each table's transaction commits INDEPENDENTLY: a failed

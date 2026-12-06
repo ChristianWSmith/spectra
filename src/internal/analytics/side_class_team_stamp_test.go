@@ -68,7 +68,7 @@ func TestComputeStampsSideClassTeams(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = st.Close() })
 	cfg := ecoCfg(20000, 10000)
-	if _, err := st.SetConfig(cfg); err != nil {
+	if _, _, err := st.SetConfig(cfg.analysis, models.DefaultBuyLoadouts()); err != nil {
 		t.Fatalf("SetConfig: %v", err)
 	}
 	id, err := st.CreateMatchRow("/d/side-team.dem", "sha-side-team", 1)
@@ -78,7 +78,7 @@ func TestComputeStampsSideClassTeams(t *testing.T) {
 	if err := st.SaveExtracted(id, sideClassTeamFixture()); err != nil {
 		t.Fatalf("SaveExtracted: %v", err)
 	}
-	if err := Compute(st, id, ConfigFrom(cfg, 0)); err != nil {
+	if err := Compute(st, id, cfg.config()); err != nil {
 		t.Fatalf("Compute: %v", err)
 	}
 

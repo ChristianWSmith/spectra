@@ -70,8 +70,8 @@ func TestConfigSeedAndSet(t *testing.T) {
 	}
 	// 2026-11-18: the seed version moved 1 → 2 with the enemy-damage
 	// folds (store.DefaultConfig.RuleVersion — owner ruling 2026-11-17).
-	if c.TradeWindowS != 5.0 || c.EcoFullBuy != 20000 || c.EcoForce != 10000 || c.RuleVersion != 2 {
-		t.Errorf("seeded config = %+v, want defaults 5/20000/10000/v2", c)
+	if c.TradeWindowS != 5.0 || c.RuleVersion != 2 {
+		t.Errorf("seeded config = %+v, want defaults 5/v2", c)
 	}
 	if c.TradeOppDistance != 1000 {
 		t.Errorf("seeded tradeOppDistance = %d, want the 1000u default", c.TradeOppDistance)
@@ -81,14 +81,18 @@ func TestConfigSeedAndSet(t *testing.T) {
 		t.Errorf("second GetConfig = %+v, %v", c2, err)
 	}
 	// Round-trip the new field with the rest of the config.
-	saved, err := s.SetConfig(models.AnalysisConfig{
-		TradeWindowS: 3.5, EcoFullBuy: 3500, EcoForce: 1800, TradeOppDistance: 350, RuleVersion: 2,
-	})
+	saved, loadouts, err := s.SetConfig(models.AnalysisConfig{
+		TradeWindowS: 3.5, TradeOppDistance: 350, RuleVersion: 2,
+	}, models.DefaultBuyLoadouts())
 	if err != nil {
 		t.Fatalf("SetConfig: %v", err)
 	}
 	if saved.TradeWindowS != 3.5 || saved.RuleVersion != 2 {
 		t.Errorf("saved = %+v", saved)
+	}
+	// The loadout definitions ride the same call: defaults round-trip.
+	if len(loadouts.Force.T) != 2 || loadouts.Full.T[1].ID != "AK-47" {
+		t.Errorf("saved loadouts = %+v, want the seeded T force/full item lists", loadouts)
 	}
 	if saved.TradeOppDistance != 350 {
 		t.Errorf("saved tradeOppDistance = %d, want 350 (round-trip)", saved.TradeOppDistance)
@@ -381,8 +385,6 @@ func TestAnalysisConfigDDLDefaultsMatchGoSeed(t *testing.T) {
 
 	cols := map[string]float64{
 		"trade_window_s":     DefaultConfig.TradeWindowS,
-		"eco_full_buy":       float64(DefaultConfig.EcoFullBuy),
-		"eco_force":          float64(DefaultConfig.EcoForce),
 		"trade_opp_distance": float64(DefaultConfig.TradeOppDistance),
 		"rule_version":       float64(DefaultConfig.RuleVersion),
 	}

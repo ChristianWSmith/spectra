@@ -4,33 +4,47 @@ import (
 	"fmt"
 )
 
-// buyClass classifies one side's buy for one round against the configured
-// equipment thresholds (transparent-rules requirement: the why string is
-// REQUIRED and is what the UI shows). Rules v1:
+// buyClass classifies one side's buy for one round against that SIDE's
+// configured equipment thresholds (transparent-rules requirement: the why
+// string is REQUIRED and is what the UI shows). Rules:
 //
 //	pistol (by half position) → "pistol"
-//	equip ≥ EcoFullBuy        → "full"
-//	equip ≥ EcoForce          → "force"
+//	equip ≥ side's full threshold → "full"
+//	equip ≥ side's force threshold → "force"
 //	else                      → "eco"
 //
-// Anti-eco and bonus classes are deferred: v1 keeps the rule
-// set minimal and documented.
+// The thresholds are side-specific (T and CT derive their own from their
+// own loadouts — owner brief 2026-12-06), so `side` picks which pair the
+// comparison uses; it never falls back to the other side's numbers. The
+// PISTOL short-circuit is untouched: it takes precedence over every
+// threshold, so a half-start round is "pistol" whatever the loadouts say
+// (owner precedence ruling: force detection takes precedence over Hero —
+// the Force/Full chain below is exactly the threshold chain, side-
+// parameterized and nothing more).
+//
+// Anti-eco and bonus classes are deferred: the rule
+// set stays minimal and documented.
 //
 // This is THE one implementation of the eco rule: it runs only inside the
 // analyze-time pass (Classify → store.ReplaceRoundSideClasses /
 // ReplaceRoundClassifications) and has NO read-time caller — the retired
 // read-time fill (EconomyRows) survives as a test-only reference oracle.
-func buyClass(equip int, cfg Config, pistol bool) (label, why string) {
+func buyClass(equip int, cfg Config, side string, pistol bool) (label, why string) {
 	if pistol {
 		return "pistol", fmt.Sprintf("half-start pistol round (equip %d)", equip)
 	}
-	if equip >= cfg.EcoFullBuy {
-		return "full", fmt.Sprintf("equip %d ≥ full-buy threshold %d → full buy", equip, cfg.EcoFullBuy)
+	force, full := cfg.thresholds(side)
+	tag := "T"
+	if side == "ct" {
+		tag = "CT"
 	}
-	if equip >= cfg.EcoForce {
-		return "force", fmt.Sprintf("equip %d ≥ force threshold %d → force buy", equip, cfg.EcoForce)
+	if equip >= full {
+		return "full", fmt.Sprintf("equip %d ≥ %s full-buy threshold %d → full buy", equip, tag, full)
 	}
-	return "eco", fmt.Sprintf("equip %d < force threshold %d → eco", equip, cfg.EcoForce)
+	if equip >= force {
+		return "force", fmt.Sprintf("equip %d ≥ %s force-buy threshold %d → force buy", equip, tag, force)
+	}
+	return "eco", fmt.Sprintf("equip %d < %s force threshold %d → eco", equip, tag, force)
 }
 
 // Classify derives one stored classification per non-warmup round, plus
@@ -40,12 +54,20 @@ func buyClass(equip int, cfg Config, pistol bool) (label, why string) {
 // Pistol rounds are detected by position in the non-warmup sequence
 // (MR12: index % 12 == 0). Every other round's label is the buy class of
 // the LOWER-equip side (ties → CT) — an "eco"/"force" round is defined by
-// the weaker side; both sides' reasoning lands in the explanation.
-// Confidence is always 1.0 in v1 (deterministic rules).
+// the weaker side; both sides' reasoning lands in the explanation, and
+// each side's class is judged against ITS OWN thresholds.
+// Confidence is always 1.0 (deterministic rules).
 //
 // The returned side rows are ordered round ASC, then ct before t, for a
 // deterministic insert order.
 func Classify(eco []RoundEconomyView, rounds []RoundInfo, cfg Config) ([]Classification, []RoundSideClass) {
+	// No usable prices → no thresholds → NO classes stored (never a guessed
+	// threshold): every row stays absent and the Economy view shows its
+	// honest "unknown" chip until prices land and a rule bump re-analyzes
+	// the match (store.SetEquipmentPrices / a loadout save).
+	if !cfg.Buy.Ready {
+		return nil, nil
+	}
 	// Equip fallback: RoundInfo carries the sampled team equip; fall back
 	// to the round_economy view when the round row has none.
 	equipCT := map[int]int{}

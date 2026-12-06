@@ -24,7 +24,8 @@ import (
 // extractor writes no trade kills. match_trade_opps (the trade-opportunity
 // counts, tradeopps.go) and round_side_classes (the per-side eco classes,
 // classify.go) are written the same way: cfg.TradeOppDistance /
-// cfg.TradeWindowS / cfg.EcoFullBuy / cfg.EcoForce are applied HERE, at
+// cfg.TradeWindowS / cfg.Buy (the four side-specific team thresholds,
+// derived from the loadout definitions) are applied HERE, at
 // analyze time, and read back by the trade metric rows and
 // store.GetEconomy respectively.
 //

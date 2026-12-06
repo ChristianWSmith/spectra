@@ -52,16 +52,18 @@ func touchesAnalysis(touched string) bool {
 // (ruling 26: the rule's analysis table, nothing else). Each rule's stored
 // outputs are listed on AnalysisConfig: the trade window reaches the trade
 // kills in player_stats and the kill tags, the trade-opportunity distance
-// reaches match_trade_opps, and the eco thresholds reach the round classes.
-func affectedRuleTables(old, cur models.AnalysisConfig) []string {
+// reaches match_trade_opps, and the buy loadouts — the definitions the four
+// team thresholds derive from (the old global eco_full_buy/eco_force pair)
+// — reach the round classes.
+func affectedRuleTables(oldCfg, curCfg models.AnalysisConfig, oldLoadouts, curLoadouts models.BuyLoadouts) []string {
 	var out []string
-	if old.TradeWindowS != cur.TradeWindowS {
+	if oldCfg.TradeWindowS != curCfg.TradeWindowS {
 		out = append(out, "kill_tags", "player_stats")
 	}
-	if old.TradeOppDistance != cur.TradeOppDistance {
+	if oldCfg.TradeOppDistance != curCfg.TradeOppDistance {
 		out = append(out, "match_trade_opps")
 	}
-	if old.EcoFullBuy != cur.EcoFullBuy || old.EcoForce != cur.EcoForce {
+	if !sameLoadouts(oldLoadouts, curLoadouts) {
 		out = append(out, "round_classifications", "round_side_classes")
 	}
 	return out

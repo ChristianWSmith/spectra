@@ -251,15 +251,16 @@ func main() {
 		Emit: func(name string, payload any) {
 			app.Event.Emit(name, payload)
 		},
-		ParserVersion:  extract.ParserVersion,
-		CopyEnabled:    copyOnImportPref(kvs),
-		Concurrency:    b.Size,
-		ComputeLock:    computeLock,
-		Budget:         b,
-		AfterImport:    avatarSvc.Enqueue,
-		WindowOccluder: windowOccluderFor(),
-		MapZones:       mapZonesFor(),
-		WeaponFacts:    weaponFactsFor(),
+		ParserVersion:   extract.ParserVersion,
+		CopyEnabled:     copyOnImportPref(kvs),
+		Concurrency:     b.Size,
+		ComputeLock:     computeLock,
+		Budget:          b,
+		AfterImport:     avatarSvc.Enqueue,
+		WindowOccluder:  windowOccluderFor(),
+		MapZones:        mapZonesFor(),
+		WeaponFacts:     weaponFactsFor(),
+		EquipmentPrices: equipmentPricesFor(),
 	})
 	defer imp.Shutdown()
 
@@ -384,15 +385,16 @@ func runImport(path string) {
 	// Headless import stores the match and marks it ready; no metric value
 	// is computed (the read gate computes values on the first read).
 	imp := library.New(library.Options{
-		Store:          st,
-		Parse:          extract.Parse,
-		ParserVersion:  extract.ParserVersion,
-		CopyEnabled:    copyOnImportPref(kvs),
-		Concurrency:    b.Size,
-		Budget:         b,
-		WindowOccluder: windowOccluderFor(),
-		MapZones:       mapZonesFor(),
-		WeaponFacts:    weaponFactsFor(),
+		Store:           st,
+		Parse:           extract.Parse,
+		ParserVersion:   extract.ParserVersion,
+		CopyEnabled:     copyOnImportPref(kvs),
+		Concurrency:     b.Size,
+		Budget:          b,
+		WindowOccluder:  windowOccluderFor(),
+		MapZones:        mapZonesFor(),
+		WeaponFacts:     weaponFactsFor(),
+		EquipmentPrices: equipmentPricesFor(),
 	})
 	defer imp.Shutdown()
 

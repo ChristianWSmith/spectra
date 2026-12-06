@@ -275,6 +275,14 @@ type Options struct {
 	// or an error keeps the table as it is; the counter-strafing rate is NULL
 	// while the table is empty.
 	WeaponFacts func() ([]store.WeaponFact, error)
+	// EquipmentPrices, when set, returns the extracted equipment prices
+	// (equipment_prices.json, canonical id → m_nPrice). The import syncs
+	// them into the equipment_prices table BEFORE analyze, so this pass and
+	// every threshold derived from them use the current prices; a set that
+	// differs bumps rule_version (store.SetEquipmentPrices) and every
+	// analyzed match goes behind. A nil func or an error keeps the stored
+	// prices as they are.
+	EquipmentPrices func() (map[string]int, error)
 	// AfterImport, when set, is called with the match id after the job's
 	// analyze pass and the ready status, before the job is marked done. It
 	// must not block: the profile-picture fetch (internal/avatars) only
@@ -318,20 +326,21 @@ var workerCount = budget.MachineTokens()
 // per-job cancellation contexts. Create with New; call Shutdown before
 // closing the store.
 type Importer struct {
-	st             *store.Store
-	parse          func(ctx context.Context, r io.Reader, opts extract.ParseOptions) (*models.ExtractedMatch, error)
-	emit           func(event string, data any)
-	parserVersion  string
-	sidecarDir     string
-	copyDir        string
-	copyEnabled    func() bool                                                                   // nil ⇒ copy (the default)
-	concurrency    func() int                                                                    // nil ⇒ 1 (sequential; see Options.Concurrency)
-	computeLock    *sync.Mutex                                                                   // nil ⇒ a private lock (see im.analyze)
-	budget         *budget.Budget                                                                // nil ⇒ unbudgeted (see Options.Budget)
-	afterImport    func(matchID int64)                                                           // nil ⇒ no background step (see Options.AfterImport)
-	windowOccluder func(mapName string, doors []encounter.DoorTrack) (encounter.Occluder, error) // nil ⇒ no encounter windows
-	mapZones       func(mapName string) ([]store.MapZone, error)                                 // nil ⇒ no zone rows
-	weaponFacts    func() ([]store.WeaponFact, error)                                            // nil ⇒ no weapon rows
+	st              *store.Store
+	parse           func(ctx context.Context, r io.Reader, opts extract.ParseOptions) (*models.ExtractedMatch, error)
+	emit            func(event string, data any)
+	parserVersion   string
+	sidecarDir      string
+	copyDir         string
+	copyEnabled     func() bool                                                                   // nil ⇒ copy (the default)
+	concurrency     func() int                                                                    // nil ⇒ 1 (sequential; see Options.Concurrency)
+	computeLock     *sync.Mutex                                                                   // nil ⇒ a private lock (see im.analyze)
+	budget          *budget.Budget                                                                // nil ⇒ unbudgeted (see Options.Budget)
+	afterImport     func(matchID int64)                                                           // nil ⇒ no background step (see Options.AfterImport)
+	windowOccluder  func(mapName string, doors []encounter.DoorTrack) (encounter.Occluder, error) // nil ⇒ no encounter windows
+	mapZones        func(mapName string) ([]store.MapZone, error)                                 // nil ⇒ no zone rows
+	weaponFacts     func() ([]store.WeaponFact, error)                                            // nil ⇒ no weapon rows
+	equipmentPrices func() (map[string]int, error)                                                // nil ⇒ no price sync
 
 	mu        sync.Mutex
 	cond      *sync.Cond // workers wait for work AND a free slot
@@ -360,25 +369,26 @@ func New(o Options) *Importer {
 		copyDir = data.DemosDir()
 	}
 	im := &Importer{
-		st:             o.Store,
-		parse:          o.Parse,
-		emit:           o.Emit,
-		parserVersion:  o.ParserVersion,
-		sidecarDir:     sidecarDir,
-		copyDir:        copyDir,
-		copyEnabled:    o.CopyEnabled,
-		concurrency:    o.Concurrency,
-		computeLock:    o.ComputeLock,
-		budget:         o.Budget,
-		afterImport:    o.AfterImport,
-		windowOccluder: o.WindowOccluder,
-		mapZones:       o.MapZones,
-		weaponFacts:    o.WeaponFacts,
-		queued:         map[int64]queueItem{},
-		cancels:        map[int64]context.CancelFunc{},
-		cancelled:      map[int64]bool{},
-		pending:        map[int64]matchLifecycle{},
-		sha:            newSHAGate(),
+		st:              o.Store,
+		parse:           o.Parse,
+		emit:            o.Emit,
+		parserVersion:   o.ParserVersion,
+		sidecarDir:      sidecarDir,
+		copyDir:         copyDir,
+		copyEnabled:     o.CopyEnabled,
+		concurrency:     o.Concurrency,
+		computeLock:     o.ComputeLock,
+		budget:          o.Budget,
+		afterImport:     o.AfterImport,
+		windowOccluder:  o.WindowOccluder,
+		mapZones:        o.MapZones,
+		weaponFacts:     o.WeaponFacts,
+		equipmentPrices: o.EquipmentPrices,
+		queued:          map[int64]queueItem{},
+		cancels:         map[int64]context.CancelFunc{},
+		cancelled:       map[int64]bool{},
+		pending:         map[int64]matchLifecycle{},
+		sha:             newSHAGate(),
 	}
 	if im.computeLock == nil {
 		im.computeLock = &sync.Mutex{}
@@ -1218,6 +1228,21 @@ func (im *Importer) process(item queueItem, ctx context.Context, cancel context.
 			slog.Error("library: weapon data", "error", err)
 		}
 	}
+	// Equipment prices sync BEFORE the analyze pass below: the four buy
+	// thresholds are derived from these rows, so this pass (and every later
+	// recompute) classifies under the CURRENT extracted prices. A set that
+	// differs from the stored one bumps rule_version inside the store call,
+	// which marks the other analyzed matches behind — that is the
+	// price-change → recompute wiring (owner brief 2026-12-06). Derived data
+	// too: a missing prices file or a read failure keeps the table as it is
+	// and never fails the import.
+	if im.equipmentPrices != nil {
+		if prices, err := im.equipmentPrices(); err != nil {
+			slog.Warn("library: equipment prices", "error", err)
+		} else if _, serr := im.st.SetEquipmentPrices(prices); serr != nil {
+			slog.Error("library: equipment prices", "error", serr)
+		}
+	}
 	if err := im.st.SettleMatchRows(matchID); err != nil {
 		cleanupPartial()
 		im.failJob(jobID, matchID, models.StageStore, err.Error(), false)
@@ -1290,7 +1315,7 @@ func (im *Importer) process(item queueItem, ctx context.Context, cancel context.
 // ComputeContextProgress, 0..1, monotone via rep.emit's clamp) are the analyze
 // bar's progress.
 func (im *Importer) analyze(ctx context.Context, matchID int64, rep *progressReporter) error {
-	cfg, err := im.st.GetConfig()
+	cfg, buy, err := im.analysisInput()
 	if err != nil {
 		return err
 	}
@@ -1298,9 +1323,22 @@ func (im *Importer) analyze(ctx context.Context, matchID int64, rep *progressRep
 	im.computeLock.Lock()
 	defer im.computeLock.Unlock()
 	rep.emit(models.StageAnalyze, 0)
-	return analytics.ComputeContextProgress(ctx, im.st, matchID, analytics.ConfigFrom(cfg, 0), func(f float64) {
+	return analytics.ComputeContextProgress(ctx, im.st, matchID, analytics.ConfigFrom(cfg, buy, 0), func(f float64) {
 		rep.emit(models.StageAnalyze, f)
 	})
+}
+
+// analysisInput reads the rules the pass classifies under — the ONE store
+// read (GetAnalysisInput) every analysis path shares, so the import
+// pipeline, RecomputeAnalysis and RecomputeAll can never disagree on the
+// thresholds: trade-rule row + loadout definitions + the team thresholds
+// derived from the current extracted prices.
+func (im *Importer) analysisInput() (models.AnalysisConfig, models.BuyRules, error) {
+	in, err := im.st.GetAnalysisInput()
+	if err != nil {
+		return models.AnalysisConfig{}, models.BuyRules{}, err
+	}
+	return in.Config, in.Buy, nil
 }
 
 // jobErrPrefixes are the package/context prefixes pipeline errors wrap

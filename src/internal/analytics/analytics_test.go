@@ -26,7 +26,7 @@ func exactSides(rounds []RoundInfo, players []PlayerRef) map[int]map[string]stri
 	return out
 }
 
-var testCfg = Config{TradeWindowS: 5.0, EcoFullBuy: 4000, EcoForce: 2000, RuleVersion: 1, TickRate: 64}
+var testCfg = Config{TradeWindowS: 5.0, Buy: testBuy(4000, 2000), RuleVersion: 1, TickRate: 64}
 
 func ev(seq, tick, round int, kind, attacker, victim string, extra ...func(*models.Event)) models.Event {
 	e := models.Event{Seq: seq, Tick: tick, Round: round, Kind: kind, Attacker: attacker, Victim: victim}
@@ -49,7 +49,7 @@ func withAssister(a string) func(*models.Event) {
 }
 
 func TestBuyClassThresholds(t *testing.T) {
-	cfg := Config{EcoFullBuy: 4000, EcoForce: 2000}
+	cfg := Config{Buy: testBuy(4000, 2000)}
 	cases := []struct {
 		name   string
 		equip  int
@@ -66,16 +66,21 @@ func TestBuyClassThresholds(t *testing.T) {
 		{"eco first round", 1200, false, "eco"},
 	}
 	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			got, why := buyClass(tc.equip, cfg, tc.pistol)
-			if got != tc.want {
-				t.Errorf("buyClass(%d, pistol=%v) = %q, want %q",
-					tc.equip, tc.pistol, got, tc.want)
-			}
-			if why == "" {
-				t.Error("explanation string is REQUIRED (transparent rules)")
-			}
-		})
+		// Both sides: testBuy gives them the same pair, so the class must
+		// be identical on T and CT — the side choice never changes a result
+		// when the two sides' thresholds agree.
+		for _, side := range []string{"t", "ct"} {
+			t.Run(tc.name+"/"+side, func(t *testing.T) {
+				got, why := buyClass(tc.equip, cfg, side, tc.pistol)
+				if got != tc.want {
+					t.Errorf("buyClass(%d, %s, pistol=%v) = %q, want %q",
+						tc.equip, side, tc.pistol, got, tc.want)
+				}
+				if why == "" {
+					t.Error("explanation string is REQUIRED (transparent rules)")
+				}
+			})
+		}
 	}
 }
 

@@ -102,7 +102,7 @@ func TestGoldenCombatProfileSurfaces(t *testing.T) {
 		t.Fatalf("stored trade_opp_distance = %d, want the %du default",
 			seeded.TradeOppDistance, store.DefaultConfig.TradeOppDistance)
 	}
-	cfg := analytics.ConfigFrom(seeded, 0)
+	cfg := analytics.ConfigFrom(seeded, defaultBuy(), 0)
 	if err := analytics.Compute(st, id, cfg); err != nil {
 		t.Fatalf("analytics.Compute: %v", err)
 	}

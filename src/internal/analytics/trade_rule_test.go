@@ -144,7 +144,7 @@ func TestComputeTradeKillsDefaultAndConfigurable(t *testing.T) {
 	}
 
 	base := func(window float64) Config {
-		return Config{TradeWindowS: window, EcoFullBuy: 20000, EcoForce: 10000, TradeOppDistance: 1000, RuleVersion: 1}
+		return Config{TradeWindowS: window, Buy: testBuy(20000, 10000), TradeOppDistance: 1000, RuleVersion: 1}
 	}
 	if err := Compute(st, id, base(5.0)); err != nil {
 		t.Fatalf("Compute(5s): %v", err)

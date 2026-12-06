@@ -24,7 +24,7 @@ package analytics
 //   - pistol by counted index (stored round label drives the oracle's
 //     pistol flag — classify.go's index stride and the stored label are
 //     the same computation, which is exactly why they cannot disagree);
-//   - full at/above EcoFullBuy, force at/above EcoForce but below full,
+//   - full at/above the full threshold, force at/above the force threshold but below full,
 //     eco below force, eco after a lost FULL buy (no prev-round class),
 //     eco after a WIN and after a lost non-full round;
 //   - exact-boundary values (equip == threshold on both the full and the
@@ -147,10 +147,26 @@ func ecoFixture() *models.ExtractedMatch {
 	return em
 }
 
-// seedEcoMatch stores ecoFixture, applies cfg (SetConfig — the production
-// shape: the config row and the Compute cfg are the same rules) and runs
-// Compute, returning the store + match id.
-func seedEcoMatch(t *testing.T, cfg models.AnalysisConfig) (*store.Store, int64) {
+// ecoRules is a fixture's rule pair: the analysis row AND the threshold
+// pair the classification runs under. They are kept together because the
+// analysis row used to carry the thresholds itself (AnalysisConfig's
+// retired EcoFullBuy/EcoForce fields) — a fixture must never apply row
+// rules and classification thresholds that disagree.
+type ecoRules struct {
+	analysis models.AnalysisConfig
+	buy      models.BuyRules
+}
+
+// config is the analytics Config these rules produce (the production
+// ConfigFrom shape).
+func (r ecoRules) config() Config {
+	return ConfigFrom(r.analysis, r.buy, 0)
+}
+
+// seedEcoMatch stores ecoFixture, applies the rules (SetConfig for the
+// analysis row — the production shape) and runs Compute, returning the
+// store + match id.
+func seedEcoMatch(t *testing.T, cfg ecoRules) (*store.Store, int64) {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "eco-equiv.db")
 	st, err := store.Open(path)
@@ -158,7 +174,7 @@ func seedEcoMatch(t *testing.T, cfg models.AnalysisConfig) (*store.Store, int64)
 		t.Fatalf("store.Open: %v", err)
 	}
 	t.Cleanup(func() { _ = st.Close() })
-	if _, err := st.SetConfig(cfg); err != nil {
+	if _, _, err := st.SetConfig(cfg.analysis, models.DefaultBuyLoadouts()); err != nil {
 		t.Fatalf("SetConfig: %v", err)
 	}
 	id, err := st.CreateMatchRow("/d/eco-equiv.dem", "sha-eco-equiv", 1)
@@ -168,7 +184,7 @@ func seedEcoMatch(t *testing.T, cfg models.AnalysisConfig) (*store.Store, int64)
 	if err := st.SaveExtracted(id, ecoFixture()); err != nil {
 		t.Fatalf("SaveExtracted: %v", err)
 	}
-	if err := Compute(st, id, ConfigFrom(cfg, 0)); err != nil {
+	if err := Compute(st, id, cfg.config()); err != nil {
 		t.Fatalf("Compute: %v", err)
 	}
 	return st, id
@@ -190,10 +206,7 @@ func TestEcoStoredMatchesLegacyReadTimeClassification(t *testing.T) {
 	}
 	for _, tc := range cfgs {
 		t.Run(tc.name, func(t *testing.T) {
-			cfg := models.AnalysisConfig{
-				TradeWindowS: 5, EcoFullBuy: tc.full, EcoForce: tc.force,
-				TradeOppDistance: 1000, RuleVersion: 1,
-			}
+			cfg := ecoCfg(tc.full, tc.force)
 			st, id := seedEcoMatch(t, cfg)
 			got, err := st.GetEconomy(id)
 			if err != nil {
@@ -215,7 +228,7 @@ func TestEcoStoredMatchesLegacyReadTimeClassification(t *testing.T) {
 			}
 			// The oracle runs on the pre-table row shape (class fields
 			// blank) — the exact input the retired fill consumed.
-			want := legacyEconomyRows(clearStoredClasses(got), ConfigFrom(cfg, 0))
+			want := legacyEconomyRows(clearStoredClasses(got), cfg.config())
 			if !reflect.DeepEqual(got, want) {
 				for i := range got {
 					if !reflect.DeepEqual(got[i], want[i]) {
@@ -234,10 +247,7 @@ func TestEcoStoredMatchesLegacyReadTimeClassification(t *testing.T) {
 // counted-rounds filter itself retired with the discard — every stored
 // round is counted).
 func TestEcoClassMatrixPins(t *testing.T) {
-	cfg := models.AnalysisConfig{
-		TradeWindowS: 5, EcoFullBuy: 20000, EcoForce: 10000,
-		TradeOppDistance: 1000, RuleVersion: 1,
-	}
+	cfg := ecoCfg(20000, 10000)
 	st, id := seedEcoMatch(t, cfg)
 	rows, err := st.GetEconomy(id)
 	if err != nil {
@@ -287,19 +297,19 @@ func TestEcoClassMatrixPins(t *testing.T) {
 	}
 	// Why strings name the thresholds (transparent rules) — spot pins on
 	// the boundary rows.
-	if !strings.Contains(byRound[3].ClassWhyCT, "equip 24000 ≥ full-buy threshold 20000 → full buy") {
+	if !strings.Contains(byRound[3].ClassWhyCT, "equip 24000 ≥ CT full-buy threshold 20000 → full buy") {
 		t.Errorf("round 3 CT why = %q", byRound[3].ClassWhyCT)
 	}
-	if !strings.Contains(byRound[4].ClassWhyCT, "equip 10000 ≥ force threshold 10000 → force buy") {
+	if !strings.Contains(byRound[4].ClassWhyCT, "equip 10000 ≥ CT force-buy threshold 10000 → force buy") {
 		t.Errorf("round 4 CT why (exact force boundary) = %q", byRound[4].ClassWhyCT)
 	}
-	if !strings.Contains(byRound[4].ClassWhyT, "equip 20000 ≥ full-buy threshold 20000 → full buy") {
+	if !strings.Contains(byRound[4].ClassWhyT, "equip 20000 ≥ T full-buy threshold 20000 → full buy") {
 		t.Errorf("round 4 T why (exact full boundary) = %q", byRound[4].ClassWhyT)
 	}
-	if !strings.Contains(byRound[5].ClassWhyT, "equip 8000 < force threshold 10000 → eco") {
+	if !strings.Contains(byRound[5].ClassWhyT, "equip 8000 < T force threshold 10000 → eco") {
 		t.Errorf("round 5 T why (eco after a lost full buy) = %q", byRound[5].ClassWhyT)
 	}
-	if !strings.Contains(byRound[3].ClassWhyT, "< force threshold 10000 → eco") {
+	if !strings.Contains(byRound[3].ClassWhyT, "< T force threshold 10000 → eco") {
 		t.Errorf("round 3 T why (eco after a lost pistol) = %q", byRound[3].ClassWhyT)
 	}
 }

@@ -21,3 +21,14 @@ func weaponFactsFor() func() ([]store.WeaponFact, error) {
 		return out, nil
 	}
 }
+
+// equipmentPricesFor returns the library's EquipmentPrices option: the
+// extracted equipment prices (data.EquipmentPricesPath) keyed by canonical
+// equipment id. A missing file yields the typed
+// *data.MissingWeaponDataError, which the import logs and treats as "keep
+// the stored prices".
+func equipmentPricesFor() func() (map[string]int, error) {
+	return func() (map[string]int, error) {
+		return data.LoadEquipmentPrices(data.EquipmentPricesPath())
+	}
+}

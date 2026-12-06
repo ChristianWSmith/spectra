@@ -169,9 +169,9 @@ func TestGoldenProfileWeaponsGate(t *testing.T) {
 		t.Fatalf("SetMatchStatus: %v", err)
 	}
 	cfg := analytics.ConfigFrom(models.AnalysisConfig{
-		TradeWindowS: 5.0, EcoFullBuy: 20000, EcoForce: 10000,
+		TradeWindowS:     5.0,
 		TradeOppDistance: store.DefaultConfig.TradeOppDistance, RuleVersion: 1,
-	}, 0)
+	}, defaultBuy(), 0)
 	if err := analytics.Compute(st, id, cfg); err != nil {
 		t.Fatalf("analytics.Compute: %v", err)
 	}

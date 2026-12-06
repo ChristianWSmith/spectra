@@ -450,8 +450,8 @@ CREATE TABLE IF NOT EXISTS round_classifications (
 	PRIMARY KEY (match_id, round)
 );
 
--- Per-side buy classes: the eco thresholds' (analysis_config.eco_full_buy
--- / eco_force) analysis-rule OUTPUT for ONE side of one counted round —
+-- Per-side buy classes: the derived side-specific buy thresholds'
+-- analysis-rule OUTPUT for ONE side of one counted round —
 -- the per-side chips and their why tooltips (Economy tab + match report).
 -- Owner ruling 2026-11-12 ("all-stored rule", AGENTS.md "Analysis-rule
 -- derived values"): analytics.Compute derives them from the run's config
@@ -818,24 +818,62 @@ CREATE TABLE IF NOT EXISTS saved_filters (
 );
 
 -- Single-row rules config (plan M3 §3): id is pinned to 1 by CHECK; the
--- Go GetConfig seeds DefaultConfig on first use (trade 5s / full 20000 /
--- force 10000 / trade-opp 1000u — the 2026-11-18 bump of
--- store.DefaultConfig.RuleVersion 1 → 2: the enemy-damage folds in
--- analytics.rounds.go / analytics.utility.go (owner ruling
--- 2026-11-17) changed stored analysis outputs).
+-- Go GetConfig seeds DefaultConfig on first use (trade 5s / trade-opp
+-- 1000u — the 2026-11-18 bump of store.DefaultConfig.RuleVersion 1 → 2:
+-- the enemy-damage folds in analytics.rounds.go / analytics.utility.go
+-- (owner ruling 2026-11-17) changed stored analysis outputs).
 -- The DEFAULTs MIRROR store.DefaultConfig — the Go seed is the ONE
 -- canonical source (GetConfig's explicit INSERT writes every column, so
--- these are never read in practice; the eco pair used to disagree here
--- at 4000/2000 — a dead value that made the file contradict the seed).
--- The mirror is pinned by TestAnalysisConfigDDLDefaultsMatchGoSeed, so
+-- these are never read in practice). The
+-- mirror is pinned by TestAnalysisConfigDDLDefaultsMatchGoSeed, so
 -- the two can never silently drift apart again.
+-- The buy thresholds that used to live here as eco_full_buy / eco_force are
+-- RETIRED (owner brief 2026-12-06): the four loadout definitions below are
+-- the rule, and the team thresholds are derived from them plus the current
+-- extracted prices on every read. An existing database keeps its two dead
+-- columns (nothing reads them; no ensure-column/ALTER path ever — AGENTS
+-- "Version nothing until the first release").
 CREATE TABLE IF NOT EXISTS analysis_config (
 	id INTEGER PRIMARY KEY CHECK (id = 1),
 	trade_window_s REAL NOT NULL DEFAULT 5.0,
-	eco_full_buy INTEGER NOT NULL DEFAULT 20000,
-	eco_force INTEGER NOT NULL DEFAULT 10000,
 	trade_opp_distance INTEGER NOT NULL DEFAULT 1000,
 	rule_version INTEGER NOT NULL DEFAULT 2
+);
+
+-- Buy loadout definitions (owner brief 2026-12-06): the FOUR one-player
+-- item lists a side buys to force / to full-buy. This IS the threshold
+-- rule — a team threshold is DERIVED at read time as (sum of one player's
+-- loadout prices) × 5 against equipment_prices, and the derived dollar
+-- values are never stored (one authoritative representation: the item
+-- lists). Each column is a JSON array of {id, qty} with the canonical
+-- equipment id as the key (models.LoadoutItem; the icon-manifest /
+-- demoinfocs equipment names). The Go GetLoadouts seeds
+-- models.DefaultBuyLoadouts insert-on-miss — its INSERT writes every
+-- column, so the '[]' DEFAULTs here are only a never-read placeholder for
+-- a row created outside that path (same convention as analysis_config,
+-- whose DDL mirrors store.DefaultConfig).
+-- NEW TABLE (the round_side_classes precedent): the baseline only CREATEs,
+-- so a new table reaches every existing database at Open while a new
+-- column on analysis_config would NOT.
+CREATE TABLE IF NOT EXISTS buy_loadouts (
+	id INTEGER PRIMARY KEY CHECK (id = 1),
+	force_t TEXT NOT NULL DEFAULT '[]',
+	force_ct TEXT NOT NULL DEFAULT '[]',
+	full_t TEXT NOT NULL DEFAULT '[]',
+	full_ct TEXT NOT NULL DEFAULT '[]'
+);
+
+-- Extracted equipment prices: the CS2 install's own m_nPrice for every
+-- loadout-able item, keyed by canonical equipment id (written from
+-- equipment_prices.json at import — store.SetEquipmentPrices). A set that
+-- differs from the stored one is a rule-input change: the writer bumps
+-- rule_version, so the derived thresholds move and every analyzed match
+-- goes behind → RecomputeAll re-classifies under the new prices. Empty
+-- until the CS2 data has been read: thresholds are then unavailable and no
+-- round classes are stored (never an estimated threshold).
+CREATE TABLE IF NOT EXISTS equipment_prices (
+	name TEXT PRIMARY KEY,
+	price INTEGER NOT NULL
 );
 
 -- Communications: the voice presence header + encrypted-chat provenance.

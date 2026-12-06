@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/ChristianWSmith/spectra/internal/data"
+	"github.com/ChristianWSmith/spectra/internal/models"
 	"github.com/ChristianWSmith/spectra/internal/source2"
 )
 
@@ -19,6 +20,7 @@ const weaponsEntry = "scripts/weapons.vdata_c"
 const (
 	weaponKeyMaxSpeed  = "m_flMaxSpeed"
 	weaponKeyMoveInacc = "m_flInaccuracyMove"
+	weaponKeyPrice     = "m_nPrice"
 	weaponKeyBase      = "_base"
 	weaponKeyClass     = "_class"
 	weaponNamePrefix   = "weapon_"
@@ -34,6 +36,30 @@ const weaponAbstractClass = "weapon_cs_base"
 // weapon_ entry whose _class is a weapon class other than the abstract base.
 // Values not set on the weapon are looked up through its _base chain.
 func ReadWeaponStats(cs2 string) (map[string]data.WeaponStats, error) {
+	root, err := weaponsRoot(cs2)
+	if err != nil {
+		return nil, err
+	}
+	return weaponStatsFromTree(root)
+}
+
+// ReadEquipmentPrices decodes the SAME scripts/weapons.vdata_c entry
+// (one VPK read + one KV3 decode — no second decoder) and returns the buy
+// price of every loadout-able item, keyed by the canonical equipment id
+// (models.EquipmentKeys). The prices are the game's own m_nPrice values,
+// resolved through each entry's _base chain like the movement stats. An
+// item the file does not price is left out — never estimated.
+func ReadEquipmentPrices(cs2 string) (map[string]int, error) {
+	root, err := weaponsRoot(cs2)
+	if err != nil {
+		return nil, err
+	}
+	return equipmentPricesFromTree(root)
+}
+
+// weaponsRoot reads and decodes scripts/weapons.vdata_c from the CS2
+// install (cs2 is the csgo directory) into its root KV3 map.
+func weaponsRoot(cs2 string) (map[string]any, error) {
 	v, err := openVPK(filepath.Join(cs2, "pak01_dir.vpk"))
 	if err != nil {
 		return nil, err
@@ -59,7 +85,27 @@ func ReadWeaponStats(cs2 string) (map[string]data.WeaponStats, error) {
 		return nil, fmt.Errorf("weapons: decode %s: %w", weaponsEntry, err)
 	}
 	root, _ := kv.Root.(map[string]any)
-	return weaponStatsFromTree(root)
+	return root, nil
+}
+
+// equipmentPricesFromTree prices the canonical equipment set out of the
+// decoded root: canonical id → game entry key (models.EquipmentKeys) →
+// m_nPrice, walking the entry's _base chain. Firearms, gear (item_kevlar /
+// item_assaultsuit / item_defuser) and the six grenades all carry m_nPrice
+// in this one file (verified against a real install 2026-12-06).
+func equipmentPricesFromTree(root map[string]any) (map[string]int, error) {
+	out := make(map[string]int, len(models.EquipmentKeys))
+	for name, key := range models.EquipmentKeys {
+		price, ok := resolveWeaponNumber(root, key, weaponKeyPrice)
+		if !ok || price <= 0 {
+			continue // unpriced (or free, e.g. a knife) — omitted, never estimated
+		}
+		out[name] = int(price)
+	}
+	if len(out) == 0 {
+		return nil, fmt.Errorf("weapons: no %s on any loadout item", weaponKeyPrice)
+	}
+	return out, nil
 }
 
 // weaponStatsFromTree picks the concrete weapon entries out of the decoded
@@ -136,11 +182,17 @@ func firstNumber(v any) (float64, bool) {
 	return 0, false
 }
 
-// ExtractWeaponData reads the weapon stats from the CS2 install and writes them
-// to outPath as JSON, keyed by weapon name. It returns the number of weapons
-// written. The file holds only the two fields analytics reads. opts.WithBudget
-// takes the shared "weapons" work token for the run, the same pool the icon
-// and sound jobs draw from (acquireSharedToken).
+// ExtractWeaponData reads the weapon stats AND the equipment prices from
+// the CS2 install and writes them next to each other (outPath is the
+// weapons.json path; the prices land beside it as equipment_prices.json):
+// ONE VPK read and ONE KV3 decode feed both files, so this is one
+// extraction step, never a second decoder. It returns the number of weapons
+// written. The stats file holds only the fields analytics reads. Prices
+// failing to resolve does not fail the step (the stats are still usable);
+// a missing prices file is reported by the asset gate, which asks for a
+// re-extraction. opts.WithBudget takes the shared "weapons" work token for
+// the run, the same pool the icon and sound jobs draw from
+// (acquireSharedToken).
 func ExtractWeaponData(cs2Dir, outPath string, opts ...ExtractOption) (int, error) {
 	extractMu.Lock()
 	defer extractMu.Unlock()
@@ -150,7 +202,11 @@ func ExtractWeaponData(cs2Dir, outPath string, opts ...ExtractOption) (int, erro
 	}
 	release := cfg.acquireSharedToken("weapons")
 	defer release()
-	stats, err := ReadWeaponStats(cs2Dir)
+	root, err := weaponsRoot(cs2Dir)
+	if err != nil {
+		return 0, err
+	}
+	stats, err := weaponStatsFromTree(root)
 	if err != nil {
 		return 0, err
 	}
@@ -165,6 +221,18 @@ func ExtractWeaponData(cs2Dir, outPath string, opts ...ExtractOption) (int, erro
 	// a truncated weapons.json that the completeness gate would accept.
 	if err := writeFileAtomic(outPath, raw); err != nil {
 		return 0, fmt.Errorf("weapons: write %s: %w", outPath, err)
+	}
+	// The equipment price table (canonical id → m_nPrice) sits BESIDE
+	// weapons.json in the data dir; writing it in the same step is what
+	// makes a game price change reach the derived buy thresholds on the
+	// next extraction.
+	if prices, err := equipmentPricesFromTree(root); err == nil {
+		if enc, err := json.Marshal(prices); err == nil {
+			pricePath := filepath.Join(filepath.Dir(outPath), data.EquipmentPriceFile)
+			if err := writeFileAtomic(pricePath, enc); err != nil {
+				return len(stats), fmt.Errorf("weapons: write %s: %w", pricePath, err)
+			}
+		}
 	}
 	return len(stats), nil
 }

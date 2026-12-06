@@ -42,7 +42,9 @@ var tableNotes = map[string]string{
 	"death_positions":       "the death-tick positions: the victim (alive 0) at each death and every living participant at that tick (x, y, z NULL when unknown) — the trade-opportunity input",
 	"player_career":         "cross-match career rollup per SteamID64 (rebuilt after imports)",
 	"saved_filters":         "saved analytics filter presets",
-	"analysis_config":       "single-row analysis rule thresholds (trade window, eco, rule version)",
+	"analysis_config":       "single-row analysis rule thresholds (trade window, trade-opp radius, rule version; buy thresholds are derived, see buy_loadouts)",
+	"buy_loadouts":          "the four buy loadout definitions (force/full × T/CT item lists) the side-specific thresholds derive from",
+	"equipment_prices":      "extracted CS2 buy prices per canonical equipment item (the loadout valuation input)",
 
 	// M4 communications.
 	"player_avatars": "profile-picture request log: one row per player (SteamID64) with when the picture was last requested and whether it was stored (ok) or the attempt failed",

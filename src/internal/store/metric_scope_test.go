@@ -104,24 +104,29 @@ func TestRuleValueEditRecalculatesExactlyTheAffected(t *testing.T) {
 		return f
 	}
 	// edit stores the rules with one value changed and the rule stamp bumped,
-	// as AnalyticsService.SetConfig does.
-	edit := func(t *testing.T, f fixture, change func(*models.AnalysisConfig)) {
+	// as AnalyticsService.SetAnalysisConfig does — either half of the rules
+	// (the trade row or the buy loadouts the thresholds derive from).
+	edit := func(t *testing.T, f fixture, change func(*models.AnalysisConfig, *models.BuyLoadouts)) {
 		t.Helper()
 		cur, err := f.s.GetConfig()
 		if err != nil {
 			t.Fatalf("GetConfig: %v", err)
 		}
-		next := cur
-		change(&next)
+		loadouts, err := f.s.GetLoadouts()
+		if err != nil {
+			t.Fatalf("GetLoadouts: %v", err)
+		}
+		next, nextLoad := cur, loadouts
+		change(&next, &nextLoad)
 		next.RuleVersion = cur.RuleVersion + 1
-		if _, err := f.s.SetConfig(next); err != nil {
+		if _, _, err := f.s.SetConfig(next, nextLoad); err != nil {
 			t.Fatalf("SetConfig: %v", err)
 		}
 	}
 
 	t.Run("trade window reaches player_stats, kill_tags and their dependents", func(t *testing.T) {
 		f := build(t)
-		edit(t, f, func(c *models.AnalysisConfig) { c.TradeWindowS += 1 })
+		edit(t, f, func(c *models.AnalysisConfig, _ *models.BuyLoadouts) { c.TradeWindowS += 1 })
 		next := f.live + 1
 		for _, tc := range []struct {
 			m      models.MetricRow
@@ -136,9 +141,13 @@ func TestRuleValueEditRecalculatesExactlyTheAffected(t *testing.T) {
 		}
 	})
 
-	t.Run("eco threshold reaches the round classes only", func(t *testing.T) {
+	t.Run("a buy-loadout edit reaches the round classes only", func(t *testing.T) {
 		f := build(t)
-		edit(t, f, func(c *models.AnalysisConfig) { c.EcoForce -= 1000 })
+		edit(t, f, func(_ *models.AnalysisConfig, l *models.BuyLoadouts) {
+			// A loadout edit — the thresholds' new home (the old
+			// eco-threshold pair) — reaches the round classes only.
+			l.Force.T = append(l.Force.T, models.LoadoutItem{ID: "AWP", Qty: 1})
+		})
 		next := f.live + 1
 		for _, tc := range []struct {
 			m      models.MetricRow
@@ -154,7 +163,7 @@ func TestRuleValueEditRecalculatesExactlyTheAffected(t *testing.T) {
 
 	t.Run("trade-opportunity distance reaches match_trade_opps only", func(t *testing.T) {
 		f := build(t)
-		edit(t, f, func(c *models.AnalysisConfig) { c.TradeOppDistance += 100 })
+		edit(t, f, func(c *models.AnalysisConfig, _ *models.BuyLoadouts) { c.TradeOppDistance += 100 })
 		next := f.live + 1
 		for _, tc := range []struct {
 			m      models.MetricRow

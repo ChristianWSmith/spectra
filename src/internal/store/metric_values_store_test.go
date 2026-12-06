@@ -123,7 +123,7 @@ func TestMetricCoverageBehindPredicate(t *testing.T) {
 	// its row stays fresh across the bump, with NO write of its own. The
 	// analysis-touched case is pinned in metric_scope_test.go.
 	cfg.RuleVersion = live + 1
-	if _, err := s.SetConfig(cfg); err != nil {
+	if _, _, err := s.SetConfig(cfg, models.DefaultBuyLoadouts()); err != nil {
 		t.Fatalf("SetConfig: %v", err)
 	}
 	if c := coverageOf(t, s, m.ID, live+1); c.Behind || c.FreshRows != 1 {

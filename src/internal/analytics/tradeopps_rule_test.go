@@ -130,7 +130,7 @@ func seedTradeRule(t *testing.T) (*store.Store, int64) {
 
 func tradeRuleCfg(distance int) Config {
 	return Config{
-		TradeWindowS: 5, EcoFullBuy: 20000, EcoForce: 10000,
+		TradeWindowS: 5, Buy: testBuy(20000, 10000),
 		TradeOppDistance: distance, RuleVersion: 1,
 	}
 }

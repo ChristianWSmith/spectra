@@ -32,10 +32,10 @@ func ecoSideClasses(t *testing.T, st *store.Store, matchID int64, round int) (ct
 }
 
 // ecoCfg is the fixture's rules input at the given thresholds.
-func ecoCfg(full, force int) models.AnalysisConfig {
-	return models.AnalysisConfig{
-		TradeWindowS: 5, EcoFullBuy: full, EcoForce: force,
-		TradeOppDistance: 1000, RuleVersion: 1,
+func ecoCfg(full, force int) ecoRules {
+	return ecoRules{
+		analysis: models.AnalysisConfig{TradeWindowS: 5, TradeOppDistance: 1000, RuleVersion: 1},
+		buy:      testBuy(full, force),
 	}
 }
 
@@ -52,7 +52,7 @@ func TestComputeWritesSideClasses(t *testing.T) {
 	}
 	// The batch twin shares the body: re-running through ComputeForBatch
 	// rewrites the same rows (idempotent — replace, never append).
-	if err := ComputeForBatch(st, id, ConfigFrom(ecoCfg(20000, 10000), 0)); err != nil {
+	if err := ComputeForBatch(st, id, ecoCfg(20000, 10000).config()); err != nil {
 		t.Fatalf("ComputeForBatch: %v", err)
 	}
 	if ct, tc := ecoSideClasses(t, st, id, 3); ct != "full" || tc != "eco" {
@@ -65,7 +65,7 @@ func TestComputeWritesSideClasses(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateMatchRow(bare): %v", err)
 	}
-	if err := Compute(st, bare, ConfigFrom(ecoCfg(20000, 10000), 0)); err != nil {
+	if err := Compute(st, bare, ecoCfg(20000, 10000).config()); err != nil {
 		t.Fatalf("Compute(zero rounds): %v", err)
 	}
 	rows, err := st.GetEconomy(bare)
@@ -96,7 +96,7 @@ func TestComputeSideClassesFollowThresholds(t *testing.T) {
 		{24000, 10000, "full", "eco"},  // CT exactly AT the full line again
 		{20000, 3000, "full", "force"}, // T's 3000 sits exactly ON the narrowed force line
 	} {
-		if err := Compute(st, id, ConfigFrom(ecoCfg(tc.full, tc.force), 0)); err != nil {
+		if err := Compute(st, id, ecoCfg(tc.full, tc.force).config()); err != nil {
 			t.Fatalf("Compute(@%d/%d): %v", tc.full, tc.force, err)
 		}
 		if ct, tc2 := ecoSideClasses(t, st, id, 3); ct != tc.wantCT || tc2 != tc.wantT {
