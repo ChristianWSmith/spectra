@@ -182,7 +182,14 @@ type ParseOptions struct {
 	State     StateSink
 	Voice     VoiceSink
 	Ticks     TickSink
-	NetKey    []byte
+	// GrenadePaths, if non-nil, receives the per-frame CHANGED positions
+	// of every live grenade projectile (GrenadePathSink — the per-tick
+	// flight tracks the replay draws, see grenadepath.go). Gated exactly
+	// like the other sidecar streams (first counted round on): a
+	// projectile thrown before that has no stored throw row to join, so
+	// its samples would serve nothing. Nil means no tracks.
+	GrenadePaths GrenadePathSink
+	NetKey       []byte
 	// OnBuild, if non-nil, is called once when the parse has finished and the
 	// match is about to be assembled (a.build): the demo's frames are all read,
 	// and this is the tail work before the caller can save anything. Nil is safe.
@@ -362,6 +369,9 @@ func Parse(ctx context.Context, r io.Reader, opts ParseOptions) (*models.Extract
 	// Round-start seeds for the state stream: the first frame after each
 	// round-counter change carries seed=true (see StateSink).
 	seeds := roundSeeds{}
+	// Per-tick grenade flight tracks (grenadepath.go): the sampler's
+	// change-compression state lives beside the parse, one per Parse call.
+	grenSampler := &grenadePathSampler{}
 	p.RegisterEventHandler(func(events.FrameDone) {
 		frames++
 		a.flushRaw()
@@ -395,13 +405,22 @@ func Parse(ctx context.Context, r io.Reader, opts ParseOptions) (*models.Extract
 		// The encounter windows need both samples on every gated frame.
 		wantPos := gateOpen && (opts.Positions != nil || countedTicks || wc != nil)
 		wantState := gateOpen && (opts.State != nil || countedTicks || wc != nil)
+		// Per-tick grenade flight tracks (GrenadePathSink): gated exactly
+		// like the row store — a throw row exists only when the gate is
+		// open and the round is not being discarded (agg.addEvent), so a
+		// projectile thrown outside those frames would have no row to
+		// join and its samples would serve nothing. "Not observable this
+		// frame" (left the PVS) is the door timeline's rule: no sample,
+		// never a frozen pose.
+		wantGren := gateOpen && !a.discarding && opts.GrenadePaths != nil && sinkErr == nil
+		var grenSamples []GrenadeSample
 		// Sample once per frame (S11): one target walk, one position read
 		// and one state read per participant, shared by every sink that
 		// consumes them below. The reads are pure (nothing a sink does
 		// feeds back into them), so taking them before the first AddFrame
 		// yields the same samples the per-sink reads used to take.
 		var ingame int32
-		if (wantPos || wantState || wc != nil) && sinkErr == nil {
+		if (wantPos || wantState || wc != nil || wantGren) && sinkErr == nil {
 			gs := p.GameState()
 			// Takeover routing (takeover.go appendTargets): during a
 			// reconnect takeover the human's own pawn is the stale
@@ -423,6 +442,12 @@ func Parse(ctx context.Context, r io.Reader, opts ParseOptions) (*models.Extract
 				wc.doors.beginFrame(int(ingame))
 				wc.doors.observeEntities(gs.Entities())
 			}
+			if wantGren {
+				// Per-tick projectile positions (grenadepath.go): live
+				// projectiles only, change-compressed and PVS-gated inside
+				// the sampler — an unobservable frame emits nothing.
+				grenSamples = grenSampler.frame(int(ingame), gs)
+			}
 			posBuf = posBuf[:0]
 			posOKBuf = posOKBuf[:0]
 			if wantPos {
@@ -443,6 +468,15 @@ func Parse(ctx context.Context, r io.Reader, opts ParseOptions) (*models.Extract
 				for _, t := range targetBuf {
 					stateBuf = append(stateBuf, sampleStatePlayer(t.identity, t.pawn))
 				}
+			}
+		}
+		// Grenade flight tracks: delivered after the shared sampling block
+		// (they read its ingame tick), with the same sink-failure abort as
+		// the position/state sinks.
+		if wantGren && len(grenSamples) > 0 {
+			if err := opts.GrenadePaths.AddGrenades(grenSamples); err != nil {
+				sinkErr = fmt.Errorf("extract: grenade path sink: %w", err)
+				cancel()
 			}
 		}
 		if wc != nil && gateOpen {
