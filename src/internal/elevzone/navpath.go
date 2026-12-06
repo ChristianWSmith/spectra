@@ -36,6 +36,7 @@ import (
 	"fmt"
 	"math"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/ChristianWSmith/spectra/internal/navmesh"
@@ -85,7 +86,7 @@ func AnalyzeNav(in Input, nav *navmesh.File) (*Analysis, NavDiag, error) {
 		return a, NavDiag{Fallback: true, Reason: "no nav mesh (missing or unsupported)"}, err
 	}
 	a := &Analysis{Meshes: in.Meshes, hulls: buildHullIndex(in.Hulls),
-		Stages: map[string]float64{}}
+		Stages: map[string]float64{}, p: resolveParams(in.Params)}
 	a.buildHullSpaceCheck() // geo bounds + A2 (Layers parity on both paths)
 	geo := frameFromMeshBounds(a.HullSpace.MeshBounds)
 	if err := navmesh.CheckFrame(nav.Bounds, geo); err != nil {
@@ -305,6 +306,13 @@ func (a *Analysis) navReach(seeds []Seed, nav *navmesh.File, diag *NavDiag) erro
 		snaps[si] = snap{}
 		diag.SeededAreas[si] = -1
 		out := SeedOutcome{Label: sd.Label, X: sd.X, Y: sd.Y, Z: math.NaN()}
+		if a.p.SpawnGate && !strings.HasPrefix(sd.Label, "spawn") {
+			// Spawn gate (Params.SpawnGate): not a BFS root on the nav
+			// path either — the same owner rule, both paths.
+			out.Gated = true
+			a.Seeds = append(a.Seeds, out)
+			continue
+		}
 		best, bestD := int32(-1), math.MaxFloat64
 		for i := range a.Surfaces {
 			if !a.Surfaces[i].occ {
@@ -313,7 +321,7 @@ func (a *Analysis) navReach(seeds []Seed, nav *navmesh.File, diag *NavDiag) erro
 			n := a.Nodes[a.Surfaces[i].node]
 			dx, dy := n.x-sd.X, n.y-sd.Y
 			d2 := dx*dx + dy*dy
-			if d2 > SeedSnap*SeedSnap {
+			if d2 > a.p.SeedSnap*a.p.SeedSnap {
 				continue
 			}
 			s := &a.Surfaces[i]

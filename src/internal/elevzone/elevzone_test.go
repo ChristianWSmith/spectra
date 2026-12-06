@@ -73,7 +73,7 @@ func TestJumpEnvelopeBoundaryPoints(t *testing.T) {
 		{250, 65, false}, // THE rectangle corner: coupled, must fail
 	}
 	for i, c := range cases {
-		env := jumpEnvValue(c.d, c.dz)
+		env := jumpEnvValue(c.d, c.dz, DefaultParams())
 		if c.ok && env > 1 {
 			t.Errorf("case %d (%.4f, %.4f): env=%.6f want ≤1", i, c.d, c.dz, env)
 		}
@@ -84,12 +84,12 @@ func TestJumpEnvelopeBoundaryPoints(t *testing.T) {
 	// Exact boundary: a point exactly ON the moving ellipse passes (≤ 1).
 	d := 200.0
 	dz := NormalJumpRise * math.Sqrt(1-(d/JumpDist)*(d/JumpDist))
-	if v := jumpEnvValue(d, dz); math.Abs(v-1) > 1e-9 {
+	if v := jumpEnvValue(d, dz, DefaultParams()); math.Abs(v-1) > 1e-9 {
 		t.Errorf("ellipse boundary value = %v, want 1", v)
 	}
 	// The independent rectangle corner the spec forbids: (250, 65) is
 	// outside the ellipse.
-	if jumpEnvValue(JumpDist, JumpRise) <= 1 {
+	if jumpEnvValue(JumpDist, JumpRise, DefaultParams()) <= 1 {
 		t.Error("rectangle corner (250,65) must fail the coupled envelope")
 	}
 }
@@ -116,7 +116,7 @@ func TestWalkStepEdgeBound(t *testing.T) {
 			{node: 2, z: 37, occ: true, seed: -1, parent: -1, depth: -1}, // Δ19 from node 1's 18
 		},
 		nodeAt: map[nodeKey]int32{{0, 0}: 0, {1, 0}: 1, {2, 0}: 2},
-		Stages: map[string]float64{},
+		Stages: map[string]float64{}, p: DefaultParams(),
 	}
 	a.Surfaces[0].reach = true
 	a.Surfaces[0].depth = 0
@@ -727,7 +727,7 @@ func TestFallClearDropAccepted(t *testing.T) {
 	// (env > 1 — the old symmetric bound refused it entirely) accepted.
 	wantDrop := false
 	for _, f := range a.Falls {
-		if f.dz == 64 && jumpEnvValue(f.d, f.dz) > 1 {
+		if f.dz == 64 && jumpEnvValue(f.d, f.dz, DefaultParams()) > 1 {
 			wantDrop = true
 		}
 	}
@@ -871,7 +871,7 @@ func TestFallSampleInterval(t *testing.T) {
 		{250, 600, 27}, // the widest allowed fall
 	}
 	for _, c := range cases {
-		if got := fallSamples(c.horiz, c.drop); got != c.want {
+		if got := fallSamples(c.horiz, c.drop, DefaultParams()); got != c.want {
 			t.Errorf("fall (%.0f, %.0f): %d samples, want %d", c.horiz, c.drop, got, c.want)
 		}
 	}
@@ -944,7 +944,7 @@ func ledgeFixture() *Analysis {
 			{node: 2, z: 37, occ: true, seed: -1, parent: -1, depth: -1},
 		},
 		nodeAt: map[nodeKey]int32{{0, 0}: 0, {1, 0}: 1, {2, 0}: 2},
-		Stages: map[string]float64{},
+		Stages: map[string]float64{}, p: DefaultParams(),
 	}
 	a.Surfaces[0].reach = true
 	a.Surfaces[0].depth = 0

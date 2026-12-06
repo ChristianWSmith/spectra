@@ -73,7 +73,7 @@ func (a *Analysis) buildWalkable() error {
 	for mi := range a.Meshes {
 		m := &a.Meshes[mi]
 		for ti := range m.Triangles {
-			if walkableZ2(m, m.Triangles[ti]) {
+			if walkableZ2(m, m.Triangles[ti], a.p.WalkableNormalZ) {
 				uf = append(uf, int32(len(walk)))
 				walk = append(walk, walkRef{int32(mi), int32(ti)})
 			}
@@ -120,8 +120,8 @@ func (a *Analysis) buildWalkable() error {
 }
 
 // walkableZ2 reports whether triangle t is up-facing with normal
-// z ≥ WalkableNormalZ (compared on |n|², no square roots).
-func walkableZ2(m *source2.Mesh, t source2.Triangle) bool {
+// z ≥ normalZ (compared on |n|², no square roots).
+func walkableZ2(m *source2.Mesh, t source2.Triangle, normalZ float64) bool {
 	v0, v1, v2 := m.Vertices[t[0]], m.Vertices[t[1]], m.Vertices[t[2]]
 	e1x, e1y, e1z := float64(v1[0]-v0[0]), float64(v1[1]-v0[1]), float64(v1[2]-v0[2])
 	e2x, e2y, e2z := float64(v2[0]-v0[0]), float64(v2[1]-v0[1]), float64(v2[2]-v0[2])
@@ -132,7 +132,7 @@ func walkableZ2(m *source2.Mesh, t source2.Triangle) bool {
 	cx := e1y*e2z - e1z*e2y
 	cy := e1z*e2x - e1x*e2z
 	len2 := cx*cx + cy*cy + cz*cz
-	return len2 > 0 && cz*cz >= WalkableNormalZ*WalkableNormalZ*len2
+	return len2 > 0 && cz*cz >= normalZ*normalZ*len2
 }
 
 func weld(v source2.Vec3) vkey {
@@ -305,7 +305,7 @@ func (a *Analysis) rasterizeHullFaces(byNode map[nodeKey][]surfCand) {
 				continue
 			}
 			nx, ny, nz, d = nx/l, ny/l, nz/l, d/l
-			if nz < WalkableNormalZ {
+			if nz < a.p.WalkableNormalZ {
 				continue // not a floor face (wall, slope, ceiling)
 			}
 			// Corner ring: on-plane vertices in hull order.

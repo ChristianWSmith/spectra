@@ -189,6 +189,136 @@ var GapCandidates = []int{18, 54, 65, 72}
 // cluster z's, not from the ratio.
 var DefaultGap = 65
 
+// Params are the tunable mesh-derivation parameters — the meshlab dev
+// tool's surface (cs2find meshlab) for tuning the reachability bounds
+// visually. Every field's zero value means "the documented default above",
+// so Params{} (or a nil *Params on Input) resolves to exactly today's
+// frozen behavior: production Analyze output is byte-identical with the
+// option off (pinned by TestParamsDefaultMatchesFrozenBehavior).
+//
+// The constants above stay THE documented defaults and the rule text;
+// Params is the knob set over them, never a map-specific branch. The
+// lattice spacing (CellSize) is deliberately NOT tunable: the rasterizer,
+// clearance placements and stage-4's region math all derive from it, so
+// changing it is a re-derivation, not a bound (the meshlab tool shows it
+// fixed at 16).
+type Params struct {
+	// PlayerWidth / CrouchHeight shape the clearance box (32 / 54).
+	PlayerWidth  float64 `json:"player_width"`
+	CrouchHeight float64 `json:"crouch_height"`
+	// StepHeight is the reserved step band (18); WalkStep the walk-edge
+	// Δz bound (18). Kept separate — they are two rulings that happen to
+	// share today's value.
+	StepHeight float64 `json:"step_height"`
+	WalkStep   float64 `json:"walk_step"`
+	// WalkableNormalZ is the face-normal z floor (0.7).
+	WalkableNormalZ float64 `json:"walkable_normal_z"`
+	// JumpDist is the long-jump horizontal bound (250) and, as today,
+	// the constant horizontal bound of a fall and the jump hash cell.
+	JumpDist float64 `json:"jump_dist"`
+	// JumpRise is the stationary crouch-jump rise bound (65);
+	// NormalJumpRise the moving-jump bound (56); StationaryJumpHoriz the
+	// horizontal extent of the stationary case (defaults to CellSize).
+	JumpRise            float64 `json:"jump_rise"`
+	NormalJumpRise      float64 `json:"normal_jump_rise"`
+	StationaryJumpHoriz float64 `json:"stationary_jump_horiz"`
+	// JumpSampleStep is the clearance-sampling interval (32).
+	JumpSampleStep float64 `json:"jump_sample_step"`
+	// SeedSnap is the spawn/site seed snapping radius (64).
+	SeedSnap float64 `json:"seed_snap"`
+	// EnvelopeOff replaces the coupled quarter-ellipse jump envelope
+	// with rectangular bounds (rise ≤ the case's bound, d ≤ JumpDist).
+	// Default false = the owner-ruled envelope.
+	EnvelopeOff bool `json:"envelope_off"`
+	// FallMaxDepth caps a fall's drop depth; 0 = any depth (today's
+	// unbounded-descend rule).
+	FallMaxDepth float64 `json:"fall_max_depth"`
+	// SpawnGate roots reachability ONLY at seeds whose label starts with
+	// "spawn" (the owner rule: "if you can't reach a spot from spawn, you
+	// can't reach it at all"). Default false — production is unchanged
+	// until the owner ratifies; the meshlab tool defaults it ON.
+	SpawnGate bool `json:"spawn_gate"`
+	// LadderMode: 0 = off (today), 1 = ladder candidates visualized only
+	// (no reachability effect), 2 = ladder spans act as vertical reach
+	// edges (Input.Ladders).
+	LadderMode int `json:"ladder_mode"`
+}
+
+// LadderSpan is one ladder candidate: an XY footprint with the climb's
+// bottom and top z — the vertical edge mode (Params.LadderMode 2) joins
+// occupied surfaces at the bottom to occupied surfaces at the top of a
+// span. Derived by the caller from the render geometry's ladder-material
+// triangles (CS2.md "Ladder identification via RENDER materials").
+type LadderSpan struct {
+	MinX    float64 `json:"min_x"`
+	MinY    float64 `json:"min_y"`
+	MaxX    float64 `json:"max_x"`
+	MaxY    float64 `json:"max_y"`
+	ZBottom float64 `json:"z_bottom"`
+	ZTop    float64 `json:"z_top"`
+}
+
+// DefaultParams resolves the zero Params to the documented defaults.
+func DefaultParams() Params {
+	return Params{}.normalized()
+}
+
+// resolveParams is Analyze's entry: nil = the documented defaults
+// (production behavior), non-nil = the caller's bounds, zero-filled.
+func resolveParams(p *Params) Params {
+	if p == nil {
+		return DefaultParams()
+	}
+	return p.normalized()
+}
+
+// normalized fills every zero-valued numeric bound with its documented
+// default (0 is never a legal gameplay bound) and clamps the ladders
+// mode to its declared range. Bool fields are taken as given — their zero
+// values ARE the production defaults (envelope on, spawn gate off).
+func (p Params) normalized() Params {
+	if p.PlayerWidth <= 0 {
+		p.PlayerWidth = PlayerWidth
+	}
+	if p.CrouchHeight <= 0 {
+		p.CrouchHeight = CrouchHeight
+	}
+	if p.StepHeight <= 0 {
+		p.StepHeight = StepHeight
+	}
+	if p.WalkStep <= 0 {
+		p.WalkStep = WalkStep
+	}
+	if p.WalkableNormalZ <= 0 {
+		p.WalkableNormalZ = WalkableNormalZ
+	}
+	if p.JumpDist <= 0 {
+		p.JumpDist = JumpDist
+	}
+	if p.JumpRise <= 0 {
+		p.JumpRise = JumpRise
+	}
+	if p.NormalJumpRise <= 0 {
+		p.NormalJumpRise = NormalJumpRise
+	}
+	if p.StationaryJumpHoriz <= 0 {
+		p.StationaryJumpHoriz = CellSize
+	}
+	if p.JumpSampleStep <= 0 {
+		p.JumpSampleStep = JumpSampleStep
+	}
+	if p.SeedSnap <= 0 {
+		p.SeedSnap = SeedSnap
+	}
+	if p.FallMaxDepth < 0 {
+		p.FallMaxDepth = 0
+	}
+	if p.LadderMode < 0 || p.LadderMode > 2 {
+		p.LadderMode = 0
+	}
+	return p
+}
+
 // Seed is one reachability seed: a spawn anchor or bomb-site center in WORLD
 // coordinates (converted from the pack's radar-fraction markers by the
 // caller). Label identifies it in the layer report.
@@ -202,6 +332,12 @@ type Input struct {
 	Meshes []source2.Mesh
 	Hulls  []source2.Hull
 	Seeds  []Seed
+	// Params are the tunable bounds (nil = the documented defaults —
+	// production behavior, byte-identical).
+	Params *Params
+	// Ladders are the ladder candidates for Params.LadderMode 2 (ignored
+	// otherwise; nil in production).
+	Ladders []LadderSpan
 }
 
 // Region is one generated elevation_regions box — the exact meta.json field
@@ -281,6 +417,9 @@ type SeedOutcome struct {
 	GX      int     `json:"gx"`
 	GY      int     `json:"gy"`
 	Z       float64 `json:"z"`
+	// Gated is true when Params.SpawnGate excluded this (non-spawn) seed
+	// from being a BFS root: it snapped, but contributes no reach.
+	Gated bool `json:"gated,omitempty"`
 }
 
 // HullSpaceCheck validates assumption A2 for one map: every hull's AABB must
@@ -312,6 +451,10 @@ type Analysis struct {
 	Stages    map[string]float64
 	Probes    int
 	OccProbes int
+	// p are the resolved mesh parameters (defaults when Input.Params is
+	// nil); ladders the candidate spans for LadderMode 2.
+	p       Params
+	ladders []LadderSpan
 	// OccShifted counts surfaces occupied only because a CELL-CORNER
 	// placement fits where the centred probe was blocked (Stage-2
 	// placement diagnostics).
@@ -332,7 +475,10 @@ type WalkTri struct {
 // any serialized output).
 func Analyze(in Input) (*Analysis, error) {
 	a := &Analysis{Meshes: in.Meshes, hulls: buildHullIndex(in.Hulls),
-		Stages: map[string]float64{}}
+		Stages: map[string]float64{}, p: resolveParams(in.Params)}
+	if a.p.LadderMode == 2 {
+		a.ladders = append([]LadderSpan(nil), in.Ladders...)
+	}
 	t := time.Now()
 	if err := a.buildWalkable(); err != nil {
 		return nil, err

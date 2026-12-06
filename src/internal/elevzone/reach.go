@@ -3,6 +3,7 @@ package elevzone
 import (
 	"math"
 	"sort"
+	"strings"
 	"time"
 )
 
@@ -99,6 +100,14 @@ func (a *Analysis) reach(seeds []Seed) error {
 	ordered := append([]Seed(nil), seeds...)
 	sort.Slice(ordered, func(i, j int) bool { return ordered[i].Label < ordered[j].Label })
 
+	// Spawn gate (Params.SpawnGate, owner rule): reachability is rooted
+	// ONLY at spawn anchors — a seed whose label does not start with
+	// "spawn" (the bombsites) snaps for the report but never becomes a
+	// BFS root, so a spot only a site can reach is unreachable.
+	gated := func(sd Seed) bool {
+		return a.p.SpawnGate && !strings.HasPrefix(sd.Label, "spawn")
+	}
+
 	// Jump candidate index over occupied surfaces (ascending index per
 	// cell — deterministic).
 	jumpCells := make(map[hashKey][]int32)
@@ -107,7 +116,7 @@ func (a *Analysis) reach(seeds []Seed) error {
 			continue
 		}
 		n := a.Nodes[a.Surfaces[i].node]
-		k := hashKey{cx: int32(math.Floor(n.x / JumpHashCell)), cy: int32(math.Floor(n.y / JumpHashCell))}
+		k := hashKey{cx: int32(math.Floor(n.x / a.p.JumpDist)), cy: int32(math.Floor(n.y / a.p.JumpDist))}
 		jumpCells[k] = append(jumpCells[k], int32(i))
 	}
 
@@ -137,6 +146,11 @@ func (a *Analysis) reach(seeds []Seed) error {
 	var work []int32 // walk-closure queue (phase 1), then jump-scan queue
 	for si, sd := range ordered {
 		out := SeedOutcome{Label: sd.Label, X: sd.X, Y: sd.Y, Z: math.NaN()}
+		if gated(sd) {
+			out.Gated = true // snapped-for-report only: never a BFS root
+			a.Seeds = append(a.Seeds, out)
+			continue
+		}
 		anyPlausible := false
 		var cands []struct {
 			i  int32
@@ -150,7 +164,7 @@ func (a *Analysis) reach(seeds []Seed) error {
 			n := a.Nodes[a.Surfaces[i].node]
 			dx, dy := n.x-sd.X, n.y-sd.Y
 			d2 := dx*dx + dy*dy
-			if d2 > SeedSnap*SeedSnap {
+			if d2 > a.p.SeedSnap*a.p.SeedSnap {
 				continue
 			}
 			ok := a.hasStructureAbove(a.Surfaces[i].node, a.Surfaces[i].z, bound)
@@ -200,8 +214,8 @@ func (a *Analysis) reach(seeds []Seed) error {
 		si := work[head]
 		s := &a.Surfaces[si]
 		nd := a.Nodes[s.node]
-		hx := int32(math.Floor(nd.x / JumpHashCell))
-		hy := int32(math.Floor(nd.y / JumpHashCell))
+		hx := int32(math.Floor(nd.x / a.p.JumpDist))
+		hy := int32(math.Floor(nd.y / a.p.JumpDist))
 		for cx := hx - 1; cx <= hx+1; cx++ {
 			for cy := hy - 1; cy <= hy+1; cy++ {
 				for _, j := range jumpCells[hashKey{cx, cy}] {
@@ -210,13 +224,16 @@ func (a *Analysis) reach(seeds []Seed) error {
 					}
 					t := &a.Surfaces[j]
 					rise := t.z - s.z // SIGNED: >0 jump must rise, <0 fall
-					if rise > JumpRise {
+					if rise > a.p.JumpRise {
 						continue // above a crouch-jump: no edge kind applies
+					}
+					if rise < 0 && a.p.FallMaxDepth > 0 && -rise > a.p.FallMaxDepth {
+						continue // drop deeper than the tuned fall bound
 					}
 					tgt := a.Nodes[t.node]
 					dx, dy := tgt.x-nd.x, tgt.y-nd.y
 					d2 := dx*dx + dy*dy
-					if d2 > JumpDist*JumpDist {
+					if d2 > a.p.JumpDist*a.p.JumpDist {
 						continue // both kinds share the horizontal bound
 					}
 					d := math.Sqrt(d2)
@@ -226,7 +243,7 @@ func (a *Analysis) reach(seeds []Seed) error {
 						// Jump: the frozen quarter ellipse, rise ≥ 0 half
 						// only — the envelope's down half is deliberately
 						// dead here (fall edges own every descent).
-						env = jumpEnvValue(d, rise)
+						env = jumpEnvValue(d, rise, a.p)
 						if env > 1 {
 							continue // outside the coupled envelope
 						}
@@ -245,12 +262,12 @@ func (a *Analysis) reach(seeds []Seed) error {
 					if up {
 						a.Jumps = append(a.Jumps, jumpEdge{
 							from: si, to: j, d: d, dz: rise, env: env,
-							samples: jumpSamples(d, rise),
+							samples: jumpSamples(d, rise, a.p),
 						})
 					} else {
 						a.Falls = append(a.Falls, fallEdge{
 							from: si, to: j, d: d, dz: -rise,
-							samples: fallSamples(d, -rise),
+							samples: fallSamples(d, -rise, a.p),
 						})
 					}
 					t.reach = true
@@ -295,7 +312,7 @@ func (a *Analysis) walkFlood(start int32, offsets [][2]int32) []int32 {
 		tgt := &a.Nodes[ti]
 		for j := tgt.surfStart; j < tgt.surfEnd; j++ {
 			t := &a.Surfaces[j]
-			if t.reach || !t.occ || math.Abs(t.z-a.Surfaces[start].z) > WalkStep {
+			if t.reach || !t.occ || math.Abs(t.z-a.Surfaces[start].z) > a.p.WalkStep {
 				continue
 			}
 			mx := (nd.x + tgt.x) / 2
@@ -343,19 +360,25 @@ func (a *Analysis) walkClosure(start int32, offsets [][2]int32) []int32 {
 // quarter ellipse through the long-jump (250u) and the case's rise bounds,
 // never an independent rectangle of maxima (the owner rule; (250, 65) must
 // fail).
-func jumpEnvValue(d, rise float64) float64 {
-	bound := float64(NormalJumpRise)
-	if d <= StationaryJumpHoriz {
-		bound = float64(JumpRise)
+func jumpEnvValue(d, rise float64, p Params) float64 {
+	bound := p.NormalJumpRise
+	if d <= p.StationaryJumpHoriz {
+		bound = p.JumpRise
 	}
-	return (d/JumpDist)*(d/JumpDist) + (rise/bound)*(rise/bound)
+	if p.EnvelopeOff {
+		if rise > bound {
+			return 2 // outside the rectangular bound (only ≤ 1 accepts)
+		}
+		return 0
+	}
+	return (d/p.JumpDist)*(d/p.JumpDist) + (rise/bound)*(rise/bound)
 }
 
 // jumpSamples is how many clearance samples a jump of (horiz, rise) takes:
 // ceil(3D length / JumpSampleStep), used for the report and the loop bound.
-func jumpSamples(horiz, rise float64) int32 {
+func jumpSamples(horiz, rise float64, p Params) int32 {
 	total := math.Sqrt(horiz*horiz + rise*rise)
-	n := int32(math.Ceil(total / JumpSampleStep))
+	n := int32(math.Ceil(total / p.JumpSampleStep))
 	if n < 2 {
 		n = 2 // endpoints are the standing points; at least one interior sample
 	}
@@ -368,7 +391,7 @@ func jumpSamples(horiz, rise float64) int32 {
 // the same standing rule the endpoints were occupied under.
 func (a *Analysis) jumpClear(x1, y1, z1, x2, y2, z2 float64) bool {
 	dx, dy, dz := x2-x1, y2-y1, z2-z1
-	n := jumpSamples(math.Sqrt(dx*dx+dy*dy), math.Abs(dz))
+	n := jumpSamples(math.Sqrt(dx*dx+dy*dy), math.Abs(dz), a.p)
 	for k := int32(1); k < n; k++ {
 		f := float64(k) / float64(n)
 		if a.probeHit(x1+dx*f, y1+dy*f, z1+dz*f) {
@@ -383,8 +406,8 @@ func (a *Analysis) jumpClear(x1, y1, z1, x2, y2, z2 float64) bool {
 // endpoints are the standing points; at least one interior sample). The
 // arc length of the path is ≤ d + drop (sqrt(a²+b²) ≤ a + b under the
 // integral), so this count guarantees ≤ JumpSampleStep along the curve.
-func fallSamples(horiz, drop float64) int32 {
-	n := int32(math.Ceil((horiz + drop) / JumpSampleStep))
+func fallSamples(horiz, drop float64, p Params) int32 {
+	n := int32(math.Ceil((horiz + drop) / p.JumpSampleStep))
 	if n < 2 {
 		n = 2
 	}
@@ -406,7 +429,7 @@ func fallSamples(horiz, drop float64) int32 {
 func (a *Analysis) fallClear(x1, y1, z1, x2, y2, z2 float64) bool {
 	dx, dy := x2-x1, y2-y1
 	drop := z1 - z2
-	n := fallSamples(math.Hypot(dx, dy), drop)
+	n := fallSamples(math.Hypot(dx, dy), drop, a.p)
 	for k := int32(1); k < n; k++ {
 		f := float64(k) / float64(n)
 		feet := z1 - drop*f*f
@@ -416,7 +439,7 @@ func (a *Analysis) fallClear(x1, y1, z1, x2, y2, z2 float64) bool {
 		// sample's band is a floor the path would have to pass through
 		// (the model refuses: a band-masked intermediate floor was measured
 		// tunneling stacked levels, so the descent probes in full).
-		if a.probeRange(x1+dx*f, y1+dy*f, feet, feet+CrouchHeight) {
+		if a.probeRange(x1+dx*f, y1+dy*f, feet, feet+a.p.CrouchHeight) {
 			return false
 		}
 	}
