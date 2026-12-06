@@ -8,12 +8,16 @@
 //     touching its siblings (never a fabricated sample);
 //   · cellsAt semantics: nothing before a cell's birth, its state at
 //     the last event at/before the tick, and NOT burning after its
-//     recorded death — the partial extinguish the replay draws.
+//     recorded death — the partial extinguish the replay draws;
+//   · parseFireOuts: the optional per-fire flame-out stamp (`o`) is
+//     read as ITS OWN projection — present → the (round, entity) tick,
+//     absent (every fire of a pre-`o` document) → not in the map (never
+//     a stamped 0), malformed document → null (absence, like a 404).
 //
 // Run: node --test src/lib/replay/firecells.test.js (from frontend/).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseFiresDoc, cellsAt, fireCellKey } from './firecells.js';
+import { parseFiresDoc, parseFireOuts, cellsAt, fireCellKey } from './firecells.js';
 
 const DOC = {
   fires: [
@@ -95,4 +99,37 @@ test('cellsAt: nothing before a cell\'s birth, state at the last event ≤ tick'
   // no stream → null (the caller falls back to the fixed-radius circle)
   assert.equal(cellsAt(undefined, 100), null);
   assert.equal(cellsAt(null, 100), null);
+});
+
+test('parseFireOuts: the optional `o` → Map keyed by round+entity (its own projection)', () => {
+  const outs = parseFireOuts({
+    fires: [
+      { r: 3, e: 42, s: [[100, 0, 1, 2, 3, 1], [155, 0, 1, 2, 3, 0]], o: 155 },
+      { r: 3, e: 7, s: [[100, 0, 1, 2, 3, 1]] }, // pre-`o` fire: no stamp
+      { r: 4, e: 42, s: [[200, 0, 9, 9, 9, 1]], o: 260 }, // entity id reused next round
+      { r: 4, e: 9, s: [[200, 0, 9, 9, 9, 1]], o: 'x' }, // malformed stamp → absent
+      { r: 4, e: 10 }, // no samples array → the whole fire is dropped
+    ],
+  });
+  assert.equal(outs.size, 2, 'only honestly stamped fires land in the map');
+  assert.equal(outs.get(fireCellKey(3, 42)), 155);
+  // the round scope, exactly like the cells: the same entity id in
+  // round 4 is its own stamp
+  assert.equal(outs.get(fireCellKey(4, 42)), 260);
+  assert.equal(outs.has(fireCellKey(3, 7)), false, 'an unstamped fire is ABSENT, never tick 0');
+});
+
+test('parseFireOuts: fail-soft — a malformed document is null (absence, like a 404)', () => {
+  assert.equal(parseFireOuts(null), null);
+  assert.equal(parseFireOuts(undefined), null);
+  assert.equal(parseFireOuts({}), null);
+  assert.equal(parseFireOuts({ fires: 'nope' }), null);
+});
+
+test('parseFireOuts: a document written before the field existed stamps nothing', () => {
+  const outs = parseFireOuts(DOC);
+  assert.equal(outs.size, 0, 'no `o` keys anywhere → an empty map (the renderer keeps today\'s end logic)');
+  // …while its cells still parse — the two projections never constrain
+  // each other
+  assert.equal(parseFiresDoc(DOC).size, 3);
 });

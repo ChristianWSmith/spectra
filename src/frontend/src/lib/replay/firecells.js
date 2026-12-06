@@ -6,7 +6,7 @@
 //
 // Wire format (the file header of sidecar/fires.go is the statement):
 //
-//	{"fires":[{"r":<round>,"e":<entityId>,"s":[[tick,cell,x,y,z,burning],…]},…]}
+//	{"fires":[{"r":<round>,"e":<entityId>,"s":[[tick,cell,x,y,z,burning],…],"o":<fireOutTick>},…]}
 //
 // fires ordered by (round, entity), samples by (tick, cell), `burning`
 // 0/1, coordinates on the 0.1 u grid. The stream is change-compressed:
@@ -14,7 +14,9 @@
 // position move), so a cell's state at tick T is the last event at or
 // before T — cells with no such event are not burning, cells past their
 // recorded death simply stop being drawn (that IS the partial
-// extinguish the replay finally shows).
+// extinguish the replay finally shows). The optional `o` is the fire's
+// FLAME-OUT tick (the frame its last cell died); a document written
+// before the field existed carries no key and reads as absence.
 
 // fireCellKey — the Map key of one inferno's cell stream: the stored
 // round plus the INFERNO entity id (payload `entityid` of its
@@ -59,6 +61,27 @@ export function parseFiresDoc(doc) {
     const indexes = [...byCell.keys()].sort((a, b2) => a - b2);
     for (const i of indexes) cells.push({ events: byCell.get(i) });
     if (cells.length) out.set(key, cells);
+  }
+  return out;
+}
+
+// parseFireOuts — the FLAME-OUT stamps of one fires.json document (the
+// optional per-fire `o`, sidecar fires.go): Map<fireCellKey, tick>, the
+// frame the fire's last cell died (events.InfernoFireOut). Fail-soft
+// like parseFiresDoc — a malformed document answers null (absence, the
+// same answer as a 404) — but per FIRE it is fail-ABSENT: a fire with no
+// finite `o` (every fire of a document written before the field existed)
+// is simply not in the map, and absence is the fallback signal the
+// renderer's end logic already runs on (never a stamped 0). Independent
+// projection of the same document: cells and stamps never constrain
+// each other, so a fire's stamp survives a dropped malformed sample.
+export function parseFireOuts(doc) {
+  if (!doc || typeof doc !== 'object' || !Array.isArray(doc.fires)) return null;
+  const out = new Map();
+  for (const f of doc.fires) {
+    if (!f || !Number.isFinite(f.r) || !Number.isFinite(f.e) || !Array.isArray(f.s)) continue;
+    if (!Number.isFinite(f.o)) continue; // absent / malformed → no stamp
+    out.set(fireCellKey(f.r, f.e), f.o);
   }
   return out;
 }

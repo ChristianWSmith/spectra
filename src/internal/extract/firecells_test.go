@@ -172,9 +172,11 @@ const goldenCellFlips = 9239
 
 // recordingFireSink captures the delivered samples (extract's own test
 // seam — sidecar cannot be imported from this package: it imports
-// extract). Round labels ride each delivery.
+// extract). Round labels ride each delivery, as they do the flame-out
+// stamps (AddFireOut).
 type recordingFireSink struct {
 	samples []deliveredFireSample
+	outs    []deliveredFireOut
 }
 
 type deliveredFireSample struct {
@@ -182,10 +184,21 @@ type deliveredFireSample struct {
 	Sample FireCellSample
 }
 
+type deliveredFireOut struct {
+	Round  int
+	Entity int
+	Tick   int
+}
+
 func (sn *recordingFireSink) AddFireCells(round int, samples []FireCellSample) error {
 	for _, s := range samples {
 		sn.samples = append(sn.samples, deliveredFireSample{Round: round, Sample: s})
 	}
+	return nil
+}
+
+func (sn *recordingFireSink) AddFireOut(round, entity, tick int) error {
+	sn.outs = append(sn.outs, deliveredFireOut{Round: round, Entity: entity, Tick: tick})
 	return nil
 }
 
