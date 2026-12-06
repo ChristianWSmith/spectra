@@ -24,6 +24,10 @@ type aimWindow struct {
 	enemyEye   [3]float64
 	yaw        func(tick int) float64
 	pitch      float64
+	// smoked stamps EVERY sample of the window as behind a live smoke
+	// (encounter_window_samples.smoked = 1): the stored sightline flag the
+	// visibility metrics read.
+	smoked bool
 }
 
 func constYaw(v float64) func(int) float64 { return func(int) float64 { return v } }
@@ -34,7 +38,7 @@ func (w aimWindow) samples() []models.WindowSample {
 	var out []models.WindowSample
 	shooterEye := [3]float64{0, 0, 64}
 	for tk := w.start; tk <= w.end; tk += 100 {
-		sm := models.WindowSample{Tick: tk}
+		sm := models.WindowSample{Tick: tk, Smoked: w.smoked}
 		y := w.yaw(tk)
 		if w.p1 == w.shooter {
 			sm.P1Eye, sm.P2Eye = shooterEye, w.enemyEye
@@ -216,6 +220,41 @@ func TestEncounterAimRowsKnownAnswers(t *testing.T) {
 	wantAim(t, s, "career_aim_ttfs_ms", "300", 500)
 	// No encounter for "400" as shooter.
 	wantAim(t, s, "career_aim_engagements", "400", 0)
+}
+
+// TestEncounterAimRowsSkipSmokedSightings: the smoke flag's consumption
+// (owner ruling 2026-12-05: smoke aware, NOT blind aware). W4's samples are
+// stamped smoked = 1 (the eye-to-eye segment passed a live smoke over that
+// span). The two visibility queries that read window samples drop it:
+//
+//   - crosshair placement reads the sighting-tick sample → W4's 30-degree
+//     sighting leaves the pool: median over [0, 0, 15, 20] = 7.5, spread
+//     (q1 0, q3 15) = 15 (was 15 / 20 over five sightings);
+//   - time to first shot joins the sighting sample (s0) → W4's 700 ms leaves:
+//     (500 + 200) / 2 = 350 (was (500 + 200 + 700) / 3).
+//
+// The encounter-row metrics (engagements, TTD) do NOT read samples and are
+// unchanged — the explicit scope boundary of this wave, pinned here so the
+// delta is visible: engagements still 5, TTD still 1900/3.
+func TestEncounterAimRowsSkipSmokedSightings(t *testing.T) {
+	s := openMem(t)
+	wins, evs := aimFixture()
+	wins[3].smoked = true // W4: sighting 50000, rounds 4
+	seedAimMatch(t, s, wins, evs)
+
+	wantAim(t, s, "career_aim_crosshair_median_deg", "100", 7.5)
+	wantAim(t, s, "career_aim_crosshair_spread_deg", "100", 15)
+	wantAim(t, s, "career_aim_ttfs_ms", "100", 350)
+
+	id := onlyMatchID(t, s)
+	wantMatchAim(t, matchAimRows(t, s, "match_aim_crosshair_median_deg", id),
+		"match_aim_crosshair_median_deg", "100", 7.5)
+	wantMatchAim(t, matchAimRows(t, s, "match_aim_ttfs_ms", id),
+		"match_aim_ttfs_ms", "100", 350)
+
+	// Unchanged by the flag (no sample join): the deferral this wave ships.
+	wantAim(t, s, "career_aim_engagements", "100", 5)
+	wantAim(t, s, "career_aim_ttd_ms", "100", 1900.0/3)
 }
 
 // TestEncounterAimSprayShowsSmallBurst: a burst of 40 shots with 30 hits gives 75%. A
