@@ -222,6 +222,12 @@ function areaOwnEndTick(l) {
       : FIRE_AREA_FALLBACK_TICKS[l.weapon] ?? FIRE_AREA_FALLBACK_UNKNOWN_TICKS;
   return l.tick + fb;
 }
+// Lingering-area radii, WORLD UNITS. Both are the CS:GO-documented
+// values (smoke 144 u, fire 130 u) used for CS2 WITHOUT measurement:
+// CS2's own radius values are unpublished, so these are an inherited
+// approximation, not a measured fact (CS2.md entry 2e8bbb3c). They
+// change nothing but the drawn circle's size — comment only, the values
+// stand until someone measures CS2's.
 const FIRE_RADIUS = 130; // world units
 const SMOKE_RADIUS = 144;
 // Detonated-smoke TINT — the lingering area AND its detonation bloom ring
