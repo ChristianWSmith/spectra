@@ -783,6 +783,12 @@ writeFileSync(
     setChat() {},
     setBullets() {},
     setDecoyPlan() {},
+    setGrenadeTracks(v) {
+      // Recorded beside the landmarks push: world.js pushes the per-tick
+      // projectile tracks FIRST (setLandmarks builds the true flights
+      // from them; null = no stream → the stored-endpoint chords).
+      globalThis.__grenadeTracks = v || null;
+    },
     setKitEvidence(v) {
       // Recorded so the driver can pin the kit-evidence wiring: the
       // view pushes the buildKitEvidence result beside setLandmarks.

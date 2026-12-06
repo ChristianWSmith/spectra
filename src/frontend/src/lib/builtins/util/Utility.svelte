@@ -4,6 +4,13 @@
     'SELECT seq, tick, throw_tick, round, thrower, thrower_name, kind, throw_x, throw_y, det_x, det_y, ' +
     'damage, flash_ms, affected, site, trajectory_ref FROM utility_events WHERE match_id = :match_id ORDER BY seq ASC';
   const SQL_MATCH = 'SELECT tick_rate, side_switches FROM matches WHERE id = :match_id';
+  // The inferred throw form (extract throwform.go): one (throw tick, form)
+  // pair per grenade_throw row whose detail_json carries the derived
+  // label. Joined onto the log rows by the PAIRED THROW's tick — a row
+  // with no throw (throw_tick 0) has no label, and a failed read leaves
+  // every chip off (unknown is never a guessed form).
+  const SQL_THROW_FORMS =
+    "SELECT tick, detail_json FROM events WHERE match_id = :match_id AND kind = 'grenade_throw'";
 
   // Utility view: the grenades, rounds, roster and match facts, loaded once. The
   // log and the two bar charts mount with this frame's context and the same data;
@@ -31,10 +38,11 @@
   let head = $state(null); // the match's [tick_rate, side_switches] row
   let teams = $state(null);
   let roster = $state(null);
+  let throwForms = $state(null); // throw tick → inferred form; null until the read settles
   const players = $derived(roster ? rosterOf(roster) : []);
   // Empty until the data lands: the panels mount with it and reserve their space while it loads.
   const view = $derived({
-    rows: util ? util.map(utilRow) : [],
+    rows: util ? util.map((r) => ({ ...utilRow(r), form: formFor(r[2]) })) : [],
     rounds: rounds ? roundsOf(rounds) : [],
     players,
     names: teams && roster ? namesOf(teams, players) : { ct: S.match.summaryTeam1, t: S.match.summaryTeam2 },
@@ -78,6 +86,27 @@
     };
   }
 
+  // detail_json → its `form` label (extract throwform.go): "" when the
+  // row carries none (or the payload does not parse) — a missing label
+  // shows NO chip, never a guessed one.
+  function formOfDetail(json) {
+    if (!json) return '';
+    try {
+      const f = JSON.parse(json).form;
+      return typeof f === 'string' && f ? f : '';
+    } catch {
+      return '';
+    }
+  }
+
+  // The inferred form for one log row: joined by the PAIRED THROW's tick
+  // (r[2] = utility_events.throw_tick). No paired throw → no label.
+  function formFor(throwTick) {
+    const t = Number(throwTick);
+    if (!throwForms || !Number.isFinite(t) || t <= 0) return '';
+    return throwForms.get(t) || '';
+  }
+
   $effect(() =>
     whileCurrent((isCurrent) => {
       const matchId = context.matchId;
@@ -87,6 +116,7 @@
       head = null;
       teams = null;
       roster = null;
+      throwForms = null;
       if (matchId == null) return;
       const reads = progressive({ isCurrent });
       const failed = (_, slot) => spectra.report(slot.cause);
@@ -101,6 +131,18 @@
       reads.add('match', () => spectra.queryAsReady(MATCH_SQL), { apply: (r) => (head = r.rows[0] || [0, 0]), fail: failed });
       reads.add('teams', () => spectra.queryAsReady(TEAMS_SQL), { apply: (r) => (teams = r.rows), fail: failed });
       reads.add('roster', () => spectra.queryAsReady(ROSTER_SQL), { apply: (r) => (roster = r.rows), fail: failed });
+      reads.add('forms', () => spectra.queryAsReady(SQL_THROW_FORMS), {
+        apply: (r) => {
+          const m = new Map();
+          for (const row of r.rows || []) {
+            const tick = Number(row[0]);
+            const form = formOfDetail(row[1]);
+            if (form && Number.isFinite(tick) && tick > 0) m.set(tick, form);
+          }
+          throwForms = m;
+        },
+        fail: failed,
+      });
     }),
   );
 

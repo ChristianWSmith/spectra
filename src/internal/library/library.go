@@ -1076,10 +1076,13 @@ func (im *Importer) process(item queueItem, ctx context.Context, cancel context.
 		// State stream rides the same Writer: it reuses the position
 		// stream's slot table and shares its lifecycle (cleanupPartial
 		// removes state.bin/idx with the rest on any failure below).
-		State:  sw,
-		Voice:  vw,
-		Ticks:  tw,
-		NetKey: netKey,
+		State: sw,
+		Voice: vw,
+		Ticks: tw,
+		// Per-tick grenade flight tracks ride the same Writer (tracks.go)
+		// — buffered during the parse, serialized to tracks.json at Close.
+		GrenadePaths: sw,
+		NetKey:       netKey,
 	})
 	if err != nil {
 		cleanupPartial()

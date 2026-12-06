@@ -90,6 +90,20 @@
 
   const playerCls = roundSideClassOf(() => ({ players, sideSwitches, rounds }));
 
+  // The inferred throw form's label (extract throwform.go → the throw
+  // row's detail_json `form`, joined in Utility.svelte). An unknown
+  // value renders NOTHING: a label the catalog does not know is never
+  // guessed into English, and the chip's tooltip always says the value
+  // is inferred.
+  const FORM_LABELS = {
+    jump: S.utility.formJump,
+    run: S.utility.formRun,
+    full: S.utility.formFull,
+    medium: S.utility.formMedium,
+    lob: S.utility.formLob,
+  };
+  const formLabel = (f) => FORM_LABELS[f] || '';
+
   function affectedCount(json) {
     if (!json) return 0;
     try {
@@ -214,6 +228,9 @@
                   cls="util-thrower {playerCls(r.round, r.thrower, r.throwerName)}"
                   title={S.utility.openPrefix + name + S.utility.profileSuffix}
                 />
+                {#if formLabel(r.form)}
+                  <span class="chip badge-inferred" title={S.utility.formTitle}>{formLabel(r.form)}</span>
+                {/if}
                 <span
                   class="mono muted util-tick"
                   title={S.utility.tickPrefix +

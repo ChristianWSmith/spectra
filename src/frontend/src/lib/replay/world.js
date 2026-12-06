@@ -7,17 +7,19 @@
 //           + its side channels (the death-drop payload projection, the
 //           per-kill victimHelmet stamp from the state stream, the
 //           grenade-entity hydration, the buytime_ended boundary the
-//           kit evidence needs, and the recorded lingering-area ends
+//           kit evidence needs, the recorded lingering-area ends
 //           — smokegrenade_expired / inferno_expire paired to their
-//           start rows and stamped as `areaEndTick`);
+//           start rows and stamped as `areaEndTick` — and the per-tick
+//           projectile flight tracks (sidecar tracks.json: the true
+//           grenade paths the renderer draws over the stored endpoints);
 //         · the canonical world NORMALIZATION (landmarks.normalizeWorld
 //           — no claim gate, no round policy, no category stamp: the
 //           feed's rules never reach the world);
-//         · the world PUSHES at startEngine: renderer.setLandmarks +
-//           setKitEvidence + setDecoyPlan, and the sfx engine's
-//           setLandmarks + setDecoyPlan — both halves take the SAME
-//           world object, so the two consumers can never see different
-//           rows.
+//         · the world PUSHES at startEngine: renderer.setGrenadeTracks
+//           + setLandmarks + setKitEvidence + setDecoyPlan, and the sfx
+//           engine's setLandmarks + setDecoyPlan — both halves take the
+//           SAME world object, so the two consumers can never see
+//           different rows.
 //
 //   LOADS ONCE, PUSHES ONCE: load() creates the world once per match
 //   load; the pushes run in startEngine (and the sfx microtask), never
@@ -162,7 +164,12 @@ export async function loadWorld({ matchId, players, stateIndex, ticks, tickRate,
   // smoke/fire row keeps NO `areaEndTick`, so the renderer falls back to
   // its measured natural lifetime (never an invented end).
   const areaEnds = await loadAreaEnds(matchId);
-  return buildWorld(hydrated, buyEndsFromRows(bt), areaEnds, tickRate);
+  // The per-tick projectile flight tracks (sidecar tracks.json): fetched
+  // with the recorded area ends — both are fail-soft side channels that
+  // only shape what the replay draws. null (no stream / failed read) →
+  // the renderer draws the stored-endpoint chords it draws today.
+  const tracks = await loadGrenadeTracks(matchId);
+  return buildWorld(hydrated, buyEndsFromRows(bt), areaEnds, tickRate, tracks);
 }
 
 // buildWorld — raw (stamped) anchor rows → THE world object: the
@@ -172,7 +179,7 @@ export async function loadWorld({ matchId, players, stateIndex, ticks, tickRate,
 // rebuilds). kitEv stays null while there is no boundary at all — an
 // unknown answer, never a guessed one — exactly the tri-state the cards
 // read.
-function buildWorld(rawRows, buyEnds, areaEnds, tickRate) {
+function buildWorld(rawRows, buyEnds, areaEnds, tickRate, tracks) {
   const rows = (rawRows || [])
     .map((r) => normalizeWorld(r))
     .filter(Boolean)
@@ -181,6 +188,11 @@ function buildWorld(rawRows, buyEnds, areaEnds, tickRate) {
     rows,
     buyEnds: buyEnds || null,
     kitEv: buyEnds ? buildKitEvidence(rows, buyEnds, tickRate) : null,
+    // Per-tick projectile flight tracks (loadGrenadeTracks): a Map
+    // entityId → [{tick,x,y,z}…], or null when the match has no track
+    // stream — the renderer then draws the stored-endpoint chord (never
+    // a guessed path). A world key like the rest: absent = unknown.
+    tracks: tracks || null,
   };
 }
 
@@ -215,6 +227,38 @@ function genericEntityId(row) {
   }
   const id = Number(raw);
   return Number.isFinite(id) && id > 0 ? id : null;
+}
+
+// loadGrenadeTracks — the per-tick projectile flight tracks (the
+// sidecar's tracks.json through its HTTP route): a Map entityId →
+// [{tick,x,y,z}…] ascending, for the renderer's TRUE grenade paths
+// (trackVerts). Fail-soft at two levels: a rejected fetch or a non-OK
+// response (404 = a match without the stream — the ordinary case before
+// the stream existed) yields null, and a malformed document drops only
+// the bad tracks — never a load error, never a fabricated sample. The
+// fetch is HTTP (sidecar bytes do not ride the bindings), exactly like
+// the positions/meta/state reads in lib/replay.
+async function loadGrenadeTracks(matchId) {
+  try {
+    const res = await fetch(`/api/sidecar/${matchId}/tracks`);
+    if (!res.ok) return null; // 404 = no stream; anything else = fail soft
+    const doc = await res.json();
+    const out = new Map();
+    for (const t of (doc && doc.tracks) || []) {
+      if (!t || !Number.isFinite(t.e) || !Array.isArray(t.s)) continue;
+      const pts = [];
+      for (const s of t.s) {
+        if (!Array.isArray(s) || s.length !== 4) continue;
+        const [tick, x, y, z] = s;
+        if (![tick, x, y, z].every(Number.isFinite)) continue;
+        pts.push({ tick, x, y, z });
+      }
+      if (pts.length >= 2) out.set(t.e, pts);
+    }
+    return out.size ? out : null;
+  } catch {
+    return null; // a failed read draws chords, never fails the load
+  }
 }
 
 // loadAreaEnds — the recorded lingering-area ends: ONE map from
@@ -402,6 +446,11 @@ async function hydrateGrenadeEntities(rows, onProgress) {
 // world.rows carry the recorded `areaEndTick` stamp (loadAreaEnds) the
 // renderer's areaOwnEndTick reads as the lingering area's own end.
 export function pushWorldToRenderer(renderer, world, decoyPlan) {
+  // Tracks BEFORE the rows: setLandmarks builds the throw flights, so
+  // the true paths are already in hand when it pairs them (the setter
+  // also rebuilds on a late arrival, so either order is correct — this
+  // order just avoids the second pass).
+  renderer.setGrenadeTracks(world.tracks);
   renderer.setLandmarks(world.rows);
   // Defuse-kit evidence beside the landmarks (the same additive-setter
   // contract): the precomputed [from,to) windows the kit marker reads.

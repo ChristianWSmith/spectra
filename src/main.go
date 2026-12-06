@@ -662,6 +662,10 @@ func serveSoundFile(w http.ResponseWriter, r *http.Request, dir, name string) {
 //	                                             match has no state
 //	                                             stream)
 //	/api/sidecar/<matchID>/meta                  meta.json as JSON
+//	/api/sidecar/<matchID>/tracks                grenade flight tracks
+//	                                             (tracks.json as JSON;
+//	                                             404 when the match has
+//	                                             no track stream)
 //	/api/sidecar/<matchID>/voice/pcm?steamId=&fromTick=&toTick=
 //	                                             s16le mono @16 kHz window
 //	                                             with a fixed 8-byte header
@@ -683,7 +687,7 @@ func handleSidecar(w http.ResponseWriter, r *http.Request, p string) {
 		return
 	}
 	sub, tail, hasTail := strings.Cut(rem, "/")
-	if sub != "positions" && sub != "meta" && sub != "voice" && sub != "state" {
+	if sub != "positions" && sub != "meta" && sub != "voice" && sub != "state" && sub != "tracks" {
 		http.NotFound(w, r)
 		return
 	}
@@ -748,6 +752,25 @@ func handleSidecar(w http.ResponseWriter, r *http.Request, p string) {
 		w.Header().Set("Content-Length", strconv.Itoa(len(buf)))
 		if _, err := w.Write(buf); err != nil {
 			log.Printf("sidecar: write state: %v", err)
+		}
+	case "tracks":
+		// Per-tick grenade flight tracks (sidecar tracks.go): the raw
+		// JSON document. A match without them (a parse before the stream
+		// existed, or no grenade flights) is 404 — absence, and the
+		// replay draws the straight chord between the stored endpoints.
+		doc, err := sidecar.ReadTracks(matchDir)
+		if errors.Is(err, sidecar.ErrNoTracks) {
+			http.NotFound(w, r)
+			return
+		}
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("Content-Length", strconv.Itoa(len(doc)))
+		if _, err := w.Write(doc); err != nil {
+			log.Printf("sidecar: write tracks: %v", err)
 		}
 	}
 }

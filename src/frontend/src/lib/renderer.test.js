@@ -86,6 +86,7 @@ import {
   trailBandIndex,
   trailBandAlpha,
   joinBounceVerts,
+  trackVerts,
   flightPointAt,
 } from './replay/renderer.js';
 import { dropEvidenceAt, dropWindow } from './replay/drops.js';
@@ -2638,6 +2639,71 @@ test('smoke tint: lingering area + bloom ring take the thrower team color, neutr
   engine.seekTick(140);
   r.draw();
   assert.ok(bloomRing(mark, 'rgba(180, 190, 205'), 'the bloom ring stays neutral gray too');
+  r.destroy();
+});
+
+// --- true grenade flight paths (the per-tick projectile track) ---------------
+//
+// When the sidecar's track stream covers a flight, the drawn path is the
+// TRUE per-tick polyline — one hop per stored sample, each hop feeding
+// flightSplits its real z — instead of the straight chord; with no track
+// (setGrenadeTracks(null)) the chord draws exactly as before, because
+// the stream's absence is ordinary behavior, never a broken draw.
+
+test('util flight: the per-tick track replaces the chord, null restores the chord', () => {
+  headlessGlobals();
+  const data = synthStore(1300, 2);
+  const engine = createEngine(data, 64);
+  const canvas = recordingCanvas();
+  const r = createRenderer(canvas, {
+    engine,
+    data,
+    players: [
+      { steamId: '1', name: 'alice', side: 'ct' },
+      { steamId: '2', name: 'bob', side: 't' },
+    ],
+  });
+  const mk = (ev) => normalizeEvent(ev, {});
+  r.setIcons({ 'Smoke Grenade': { width: 32, height: 32, src: 'smoke.svg' } });
+  const rows = () => [
+    mk({ id: 1, seq: 1, tick: 64, round: 1, kind: 'grenade_throw', attacker: '1', weapon: 'Smoke Grenade', posX: 10, posY: 10, entity: 77 }),
+    mk({ id: 2, seq: 2, tick: 128, round: 1, kind: 'grenade', attacker: '1', weapon: 'Smoke Grenade', posX: 50, posY: 50, entity: 77 }),
+  ];
+  // The in-flight trail's lineTo ops: the dashed stroke's OWN path (the
+  // ops between the [4,4] setLineDash and that stroke) — every hop of
+  // the flight draws one lineTo (a same-floor hop is one flightSplits
+  // span).
+  const flightLineTos = (from) => {
+    const ops = canvas.log.slice(from);
+    const at = ops.findIndex((e) => e.op === 'stroke' && e.lineDash.join(',') === '4,4');
+    assert.ok(at >= 0, 'the in-flight trail draws');
+    let dash = at;
+    while (dash > 0 && !(ops[dash].op === 'setLineDash' && ops[dash].args[0].join(',') === '4,4')) dash--;
+    return ops.slice(dash, at).filter((e) => e.op === 'lineTo');
+  };
+
+  // --- the track: interior samples 80/100/120 → four hops (64→80→100→120→128)
+  const track = new Map([
+    [77, [
+      { tick: 64, x: 10, y: 10, z: 0 },
+      { tick: 80, x: 25, y: 60, z: 20 },
+      { tick: 100, x: 40, y: 70, z: 40 },
+      { tick: 120, x: 50, y: 55, z: 10 },
+    ]],
+  ]);
+  r.setGrenadeTracks(track); // the push order: tracks, then rows
+  r.setLandmarks(rows());
+  r.resize();
+  engine.seekTick(100); // in flight (64 → 128)
+  let mark = canvas.log.length;
+  r.draw();
+  assert.equal(flightLineTos(mark).length, 4, 'the true path draws one hop per stored sample');
+
+  // --- no stream → the stored-endpoint chord, exactly today's drawing ---
+  r.setGrenadeTracks(null);
+  mark = canvas.log.length;
+  r.draw();
+  assert.equal(flightLineTos(mark).length, 1, 'without a track the throw→det chord draws');
   r.destroy();
 });
 
@@ -5762,6 +5828,60 @@ test('joinBounceVerts: an unpaired throw keeps no det vertex; hostile input neve
   assert.deepEqual(joinBounceVerts(null, null, []), []);
   assert.deepEqual(joinBounceVerts({ tick: NaN }, null, []), []);
   assert.deepEqual(joinBounceVerts(from, null, [null]).map((v) => v.tick), [10]);
+});
+
+// --- true flight tracks: the per-tick projectile samples ---------------------
+//
+// trackVerts replaces the stored-endpoint chord with the demo's per-tick
+// projectile positions when a track covers the flight (world.js
+// loadGrenadeTracks → sidecar tracks.json), and answers null whenever it
+// cannot — the caller then draws joinBounceVerts' chord, which is what
+// the replay drew before the stream existed (never a guessed path).
+
+const trackSamples = (ticks) =>
+  new Map([[512, ticks.map((t, i) => ({ tick: t, x: i * 10, y: i * 20, z: i * 5 }))]]);
+
+test('trackVerts: interior samples join between the stored endpoints (real z per hop)', () => {
+  const from = { kind: 'grenade_throw', bucket: 'throw', weapon: 'HE Grenade', round: 1, tick: 100, entity: 512 };
+  const to = { kind: 'grenade', bucket: 'he', weapon: 'HE Grenade', round: 1, tick: 200, entity: 512 };
+  const tracks = new Map([
+    [512, [
+      { tick: 50, x: 999, y: 999, z: 999 }, // BEFORE the flight — a recycled id's other life → no
+      { tick: 100, x: 0, y: 0, z: 0 }, // the throw tick itself → the ROW's origin opens the path
+      { tick: 120, x: 20, y: 40, z: 10 },
+      { tick: 150, x: 50, y: 80, z: 25 },
+      { tick: 200, x: 999, y: 999, z: 999 }, // the det tick itself → the ROW closes it
+      { tick: 260, x: 1, y: 1, z: 1 }, // AFTER the flight → no
+    ]],
+    [513, [{ tick: 130, x: 7, y: 7, z: 7 }]], // another projectile → no
+  ]);
+  const verts = trackVerts(from, to, tracks);
+  assert.deepEqual(verts.map((v) => v.tick), [100, 120, 150, 200]);
+  // Endpoints are the ROWS (identity), interior vertices are the SAMPLES
+  // — the true z each hop feeds flightSplits.
+  assert.equal(verts[0], from);
+  assert.equal(verts[verts.length - 1], to);
+  assert.equal(verts[1].z, 10);
+  assert.equal(verts[2].z, 25);
+});
+
+test('trackVerts: no usable track → null (the caller falls back to the chord)', () => {
+  const from = { kind: 'grenade_throw', bucket: 'throw', weapon: 'HE Grenade', round: 1, tick: 100, entity: 512 };
+  const to = { kind: 'grenade', bucket: 'he', weapon: 'HE Grenade', round: 1, tick: 200, entity: 512 };
+  const other = { ...to, entity: 777 };
+  // no tracks at all / no id on either row / a projectile the stream
+  // never sampled / a track whose samples all sit outside the window
+  // (a recycled id's other flight) / fewer than two samples.
+  assert.equal(trackVerts(from, to, null), null);
+  assert.equal(trackVerts({ ...from, entity: 0 }, { ...to, entity: 0 }, trackSamples([120])), null);
+  assert.equal(trackVerts(from, other, trackSamples([120, 140])), null);
+  assert.equal(trackVerts(from, to, trackSamples([50, 60])), null);
+  assert.equal(trackVerts(from, to, new Map([[512, [{ tick: 130, x: 1, y: 1, z: 1 }]]])), null);
+  // unpaired throw → no flight window at all; hostile input never throws.
+  assert.equal(trackVerts(from, null, trackSamples([120, 140])), null);
+  assert.equal(trackVerts(null, to, trackSamples([120, 140])), null);
+  assert.equal(trackVerts({ tick: NaN }, to, trackSamples([120, 140])), null);
+  assert.equal(trackVerts(from, { ...to, tick: 100 }, trackSamples([120, 140])), null);
 });
 
 test('flightPointAt: per-segment constant speed, then hold at rest past the last bounce', () => {

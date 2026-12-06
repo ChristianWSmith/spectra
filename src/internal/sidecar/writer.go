@@ -52,6 +52,10 @@ type Writer struct {
 	// sink ships no state.bin/idx at all.
 	st stateStream
 
+	// grenades are the per-tick projectile flight tracks (tracks.go):
+	// buffered from AddGrenades, serialized once to tracks.json by Close.
+	grenades map[int][]extract.GrenadeSample
+
 	// facts are the match-level fields Close copies into meta.json
 	// (SetMatchFacts; zero until the caller sets them).
 	facts MatchFacts
@@ -96,6 +100,10 @@ func NewWriter(dir string, tickRate float64) (*Writer, error) {
 	// parse fails before AddState must not keep the old state.bin).
 	_ = os.Remove(filepath.Join(dir, StateBinName))
 	_ = os.Remove(filepath.Join(dir, StateIdxName))
+	// Same for the grenade tracks: Close rewrites tracks.json only when
+	// this parse collected samples, so a stale file must go now (a failed
+	// reprocess must not serve the previous parse's tracks).
+	_ = os.Remove(filepath.Join(dir, TracksName))
 	return &Writer{
 		dir:      dir,
 		bin:      bin,
@@ -226,6 +234,12 @@ func (w *Writer) Close(tickRate float64) (Meta, error) {
 	// closes, then close state.bin (close is a no-op when the stream was
 	// never used — no state files ship).
 	if err := w.st.close(); err != nil {
+		return meta, err
+	}
+	// Grenade flight tracks (tracks.go): one JSON document, or no file at
+	// all when this parse collected none (a stale one was already removed
+	// at NewWriter).
+	if err := w.writeTracks(); err != nil {
 		return meta, err
 	}
 	if err := w.bin.Close(); err != nil {
