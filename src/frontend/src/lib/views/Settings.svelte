@@ -9,6 +9,7 @@
     getDataInfo,
     getAnalysisConfig,
     setAnalysisConfig,
+    getEquipmentCatalog,
     recomputeAll,
     listPlugins,
     installPlugin,
@@ -53,6 +54,8 @@
   // consumer like the replay transport and the event ▶ links.
   import { LOOP_SECS_DEFAULT, prefLoopSecs } from '../nav.js';
   import ConfirmDialog from '../components/ConfirmDialog.svelte';
+  import LoadoutEditor from '../components/LoadoutEditor.svelte';
+  import { iconURL } from '../replay/icons.js';
   import PluginBuildDialog from '../components/PluginBuildDialog.svelte';
   import StatusChip from '../components/StatusChip.svelte';
   import HelpButton from '../components/HelpButton.svelte';
@@ -600,26 +603,34 @@
 
   // Analysis rules (DoD: classification + trade window
   // configurable from Settings; rule_version recorded on save).
+  // The buy thresholds are no longer two money fields: they are the FOUR
+  // side-specific loadout definitions (T/CT × force/full) the backend
+  // derives its dollar values from (getAnalysisConfig's `loadouts` +
+  // `values`), edited in LoadoutEditor and shown on the four lo- cards.
   let cfg = $state({
     tradeWindowS: 5,
-    ecoFullBuy: 20000,
-    ecoForce: 10000,
     tradeOppDistance: 1000,
     ruleVersion: 0,
+    loadouts: null, // {force:{t,ct}, full:{t,ct}} — Item = {id, qty}
+    values: null, // derived: {force:{t,ct}, full:{t,ct}, teamForce, teamFull}
+    pricesAvailable: false,
   });
   let cfgError = $state('');
   let cfgMsg = $state('');
   const cfgState = createLoadState();
 
-  // Pristine tracking (save-UX honesty): cfgPristine snapshots the four
+  // Pristine tracking (save-UX honesty): cfgPristine snapshots the
   // editable fields as a save would submit them (Number(...) || 0 — the
   // exact payload saveCfg sends), set on load and re-set after every
   // successful save. cfgDirty is that comparison, so Save is disabled
   // while the form matches the stored rules and the status slot reads
-  // "No changes" instead of the post-save note. Bump semantics
+  // "No changes" instead of the post-save note. The loadout definitions
+  // are NOT in the snapshot: the editor persists them through its own
+  // Save the moment it closes, so they are never pending here (a save
+  // re-snapshots them anyway). Bump semantics
   // stay server-side (SetConfig no-ops an identical save); this only
   // reports them.
-  const CFG_FIELDS = ['tradeWindowS', 'ecoFullBuy', 'ecoForce', 'tradeOppDistance'];
+  const CFG_FIELDS = ['tradeWindowS', 'tradeOppDistance'];
   let cfgPristine = $state(null);
   const cfgDirty = $derived.by(() => {
     if (!cfgPristine) return false;
@@ -629,6 +640,69 @@
     const s = {};
     for (const f of CFG_FIELDS) s[f] = Number(cfg[f]) || 0;
     cfgPristine = s;
+  }
+
+  // The four threshold cards (label + where its numbers live) and the
+  // editor's open slot. One dialog instance serves all four: it is
+  // handed the slot on open, so its reset-per-open effect seeds the
+  // draft from that definition.
+  const LOADOUT_SLOTS = [
+    { kind: 'force', side: 't', label: S.settings.loadoutForceTLabel },
+    { kind: 'force', side: 'ct', label: S.settings.loadoutForceCtLabel },
+    { kind: 'full', side: 't', label: S.settings.loadoutFullTLabel },
+    { kind: 'full', side: 'ct', label: S.settings.loadoutFullCtLabel },
+  ];
+  let loSlot = $state(null); // {kind, side, label} | null — the open card
+  const loItems = $derived(
+    loSlot && cfg.loadouts ? (cfg.loadouts[loSlot.kind] || {})[loSlot.side] || [] : [],
+  );
+  let loCatalog = $state([]);
+  function loValue(slot, half) {
+    const v = cfg.values;
+    if (!v || !cfg.pricesAvailable) return null;
+    const t = v[half];
+    if (!t) return null;
+    const n = t[slot.side];
+    return typeof n === 'number' ? n : null;
+  }
+  function openLoadout(slot) {
+    loSlot = slot;
+  }
+  // saveLoadout is the editor's Save: persist the whole config with the
+  // one edited definition swapped in, then re-read the derived values
+  // from the reply (they come back recomputed) and follow the SAME bump
+  // flow as saveCfg — a bumped ruleVersion kicks the background
+  // recompute.
+  async function saveLoadout(items) {
+    const loadouts = {
+      force: { t: [], ct: [] },
+      full: { t: [], ct: [] },
+      ...(cfg.loadouts || {}),
+    };
+    const slot = loSlot;
+    if (!slot) return;
+    loadouts[slot.kind] = { ...(loadouts[slot.kind] || {}), [slot.side]: items };
+    cfgError = '';
+    cfgMsg = '';
+    const preVersion = cfg.ruleVersion;
+    const saved = await setAnalysisConfig({
+      tradeWindowS: Number(cfg.tradeWindowS) || 0,
+      tradeOppDistance: Number(cfg.tradeOppDistance) || 0,
+      loadouts,
+    });
+    if (saved) cfg = { ...cfg, ...saved };
+    snapCfg();
+    if (saved && Number(saved.ruleVersion) === Number(preVersion)) {
+      cfgMsg = S.settings.saveNoChanges;
+      return;
+    }
+    cfgMsg = S.settings.saveRecomputing;
+    try {
+      await recomputeAll();
+    } catch (e) {
+      cfgMsg = '';
+      cfgError = errText(e);
+    }
   }
 
   // M4 audio self-test: probe creates a throwaway AudioContext,
@@ -720,6 +794,17 @@
       .catch((e) => {
         cfgError = errText(e);
       });
+    // The equipment catalog behind the four loadout cards' dollar values
+    // and the editor's item list. A failed read leaves the catalog empty:
+    // the cards then show the setup note instead of numbers (never a
+    // guessed price) and the editor offers nothing to add.
+    getEquipmentCatalog()
+      .then((rows) => {
+        loCatalog = Array.isArray(rows) ? rows : [];
+      })
+      .catch(() => {
+        loCatalog = [];
+      });
     refreshPlugins();
     // Prefs: the font size re-reconciles against the durable kvstore (the
     // boot-time pass may still be in flight for a deep-linked Settings).
@@ -778,9 +863,8 @@
     try {
       const saved = await setAnalysisConfig({
         tradeWindowS: Number(cfg.tradeWindowS) || 0,
-        ecoFullBuy: Number(cfg.ecoFullBuy) || 0,
-        ecoForce: Number(cfg.ecoForce) || 0,
         tradeOppDistance: Number(cfg.tradeOppDistance) || 0,
+        loadouts: cfg.loadouts || undefined,
       });
       if (saved) cfg = { ...cfg, ...saved };
       // The pristine snapshot follows the save: whatever the form says now
@@ -1405,18 +1489,6 @@
         <span class="muted sett-hint">{S.settings.tradeWindowHint}</span>
       </div>
       <div class="sett-field">
-        <label class="field-label" for="sett-full">{S.settings.fullBuyLabel}</label>
-        <input
-          class="input"
-          id="sett-full"
-          type="number"
-          min="0"
-          step="100"
-          bind:value={cfg.ecoFullBuy}
-        />
-        <span class="muted sett-hint">{S.settings.fullBuyHint}</span>
-      </div>
-      <div class="sett-field">
         <label
           class="field-label"
           for="sett-trade-dist"
@@ -1432,20 +1504,80 @@
         <span class="muted sett-hint"
           >{S.settings.tradeOppHint}</span>
       </div>
-      <div class="sett-field">
-        <label class="field-label" for="sett-force">{S.settings.forceLabel}</label>
-        <input
-          class="input"
-          id="sett-force"
-          type="number"
-          min="0"
-          step="100"
-          bind:value={cfg.ecoForce}
-        />
-        <span class="muted sett-hint">{S.settings.forceHint}</span>
-      </div>
     </div>
+    <!-- The four side-specific buy thresholds (T/CT × force/full): each
+         card shows the definition's label, the equipment icons it holds,
+         ONE player's loadout value and the resulting five-player team
+         threshold (the two figures are deliberately spelled apart — a
+         per-player value is not a team threshold), plus the edit
+         affordance that opens LoadoutEditor. Without extracted prices
+         there are no dollar figures to show: the card says so instead
+         of guessing. -->
+    <div class="lo-grid">
+      {#each LOADOUT_SLOTS as slot (slot.kind + slot.side)}
+        {@const val = loValue(slot, slot.kind)}
+        {@const team = loValue(slot, slot.kind === 'force' ? 'teamForce' : 'teamFull')}
+        {@const items = (cfg.loadouts && cfg.loadouts[slot.kind] && cfg.loadouts[slot.kind][slot.side]) || []}
+        <div class="lo-card">
+          <div class="lo-card-head">
+            <span class="field-label">{slot.label}</span>
+            <button
+              class="btn small lo-edit"
+              title={S.settings.loadoutEditTitle}
+              aria-label={`${S.settings.loadoutEdit}: ${slot.label}`}
+              onclick={() => openLoadout(slot)}
+            >
+              <span class="codicon codicon-edit" aria-hidden="true"></span>
+              {S.settings.loadoutEdit}
+            </button>
+          </div>
+          <div class="lo-icons">
+            {#if items.length}
+              {#each items as it (it.id)}
+                {#if iconURL(it.id, iconManifest)}
+                  <img class="lo-ico" src={iconURL(it.id, iconManifest)} alt={it.id} title={it.id} />
+                {:else}
+                  <span class="lo-ico lo-ico-text" title={it.id}>{it.id}</span>
+                {/if}
+                {#if Number(it.qty) > 1}<span class="lo-qn">×{Number(it.qty)}</span>{/if}
+              {/each}
+            {:else}
+              <span class="muted lo-empty">{S.settings.loadoutNoItems}</span>
+            {/if}
+          </div>
+          {#if cfg.pricesAvailable && val != null}
+            <div class="lo-vals">
+              <span class="lo-val"
+                ><span class="lo-amt">${val}</span>
+                <span class="muted lo-unit">{S.settings.loadoutPerPlayer}</span></span
+              >
+              <span class="lo-val"
+                ><span class="lo-amt">${team != null ? team : '—'}</span>
+                <span class="muted lo-unit">{S.settings.loadoutTeamOfFive}</span></span
+              >
+            </div>
+          {:else}
+            <p class="muted lo-noprices" title={S.settings.loadoutNoPricesTitle}>
+              {S.settings.loadoutNoPrices}
+            </p>
+          {/if}
+        </div>
+      {/each}
+    </div>
+    <p class="muted sett-hint lo-hint">{S.settings.loadoutCardsHint}</p>
     </LoadBox>
+    <LoadoutEditor
+      open={!!loSlot}
+      kind={loSlot ? loSlot.kind : 'force'}
+      side={loSlot ? loSlot.side : 't'}
+      items={loItems}
+      loadouts={cfg.loadouts}
+      catalog={loCatalog}
+      pricesAvailable={cfg.pricesAvailable}
+      icons={iconManifest}
+      onSave={saveLoadout}
+      onClose={() => (loSlot = null)}
+    />
     <!-- Save is honest about dirtiness: pristine (loaded/saved values)
          → disabled, its status slot reading "No changes", never a
          nudge. A save that bumped the rules kicks the background

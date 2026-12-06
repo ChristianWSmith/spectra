@@ -697,6 +697,20 @@ export function setAnalysisConfig(cfg) {
     return r;
   });
 }
+
+// getEquipmentCatalog is the extracted CS2 equipment price list behind
+// the four loadout threshold controls: [{id, category, price}] where id
+// is the canonical demoinfocs equipment string (the same space as the
+// icon manifest's keys, so one id resolves both its price and its icon).
+// It is a READ through the same read cache as every other read here:
+// extraction changes it (prices are read off the extracted game files),
+// and a successful extraction resets this cache through invalidate() —
+// see the extractAll wrapper below. The editor's live total is computed
+// from this list for display only; SetAnalysisConfig stays the
+// validation authority.
+export function getEquipmentCatalog() {
+  return cachedRead('GetEquipmentCatalog', [], () => AnalyticsService.GetEquipmentCatalog());
+}
 // Recompute SUBMITS a background recompute — Go (analyticservice.go
 // RecomputeAnalysis) returns as soon as the run is queued, so the caller
 // resolves at SUBMISSION and the compute keeps running behind it. The
@@ -1503,6 +1517,10 @@ export function extractAll(cs2Dir) {
     MapPackService.ExtractAll(cs2Dir || '').then((r) => {
       resetIconManifest();
       resetSoundManifest();
+      // Extraction rewrites the equipment prices GetEquipmentCatalog
+      // reads (they come off the extracted game files), so the read
+      // cache flushes with the manifests above.
+      invalidate();
       return r;
     }),
   );

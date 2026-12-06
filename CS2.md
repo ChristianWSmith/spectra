@@ -2334,3 +2334,22 @@ at the end of the section.
 
 - **Radar PNG alpha: the playable/non-playable boundary (and section-radar footprints)** — what a map pack's radar alpha channel marks, measured for the zone-march mask (`cs2find marchzones`). The histogram over every pixel is bimodal: a mass at alpha < 8 (non-playable: the void outside the map, background) and a mass at alpha 250–255 (playable paint), with only ~1–4 % anti-aliased edge in between (six maps sampled: transparent 52–84 %, opaque 15–47 % of pixels). **CULL WHERE TRANSPARENT, KEEP WHERE OPAQUE** — bomb-site centres sample 255 (an inferno site-centre sample sits at 152, so a threshold of 128 keeps semi-transparent playable paint while culling the faint haze over void — nuke's image corners sample 18–30, not 0). The opposite reading (opaque = non-playable) is refuted by the same samples. Sectioned maps: nuke ships `radar_lower.png` beside `radar.png`, `layers[]` maps each file to a z band (Upper [−495, 10000), Lower [−10000, −495) from the overview's `verticalsections` AltitudeMin/Max) sharing one transform (verified: both radars same pos/scale). Footprints: the Lower radar's painted footprint is a strict subset of the primary's — 98.0 % of its painted pixels lie inside the primary radar's painted set (IoU 0.27, because Upper paints far more area) — so the PRIMARY radar's alpha is a safe XY playable bound for both sections on nuke; using one mask per map does not cull lower-floor playable XY. Pack rasters are written at 2× the logical radar dimensions (`radar.width` 1024, PNG 2048) — sample through px = (x−pos_x)/scale × pngWidth/logicalWidth.
   **Source** — measured from the locally extracted packs in `$XDG_DATA_HOME/spectra/maps/<map>/radar.png` (identical bytes to the durable zone-review copies) with the bundled metas' transforms; site-centre alpha, corner alpha and histograms over de_nuke/de_dust2/de_inferno/de_anubis/de_cache/de_mirage, plus de_nuke radar vs radar_lower footprint containment (2026-12-06).
+- **Grenade purchase / carry limits (per player, per round)** — how many
+  grenades one player may hold, used as the max-quantity caps in the
+  Settings loadout editor. In Competitive, Premier and Wingman a player
+  carries at most **4 grenades total**, of which at most **2 are
+  flashbangs** and **at most 1 of every other kind** (smoke, HE, molotov
+  or incendiary, decoy) — the buy menu refuses a second of any of them,
+  and a full 4-grenade inventory blocks a further purchase even after a
+  throw (the 2023-09-23 change made the 4 total a per-round purchase cap
+  as well as a carry cap). Casual differs (3 total, 1 flashbang) and is
+  not the mode spectra' demos come from. The limits are game-mode cvars:
+  `ammo_grenade_limit_total` (4) and `ammo_grenade_limit_flashbang` (2).
+  Non-grenade gear has no stacking: one of each weapon, one armor set,
+  one defuse kit.
+  **Source** — caseway.net CS2 grenade guide (carry limits + the two
+  cvars), counterstrike.fandom.com/wiki/Flashbang (2 flashes, the
+  4-grenade absolute maximum), csguess.com CS2 grenade purchase-limit
+  explainer (the 2023-09-23 four-per-round purchase rule), csdb.gg
+  grenade guide (per-type carry limits) and cs2tricks.com grenade guide
+  (four across three slots); all retrieved 2026-12-06.

@@ -1022,3 +1022,246 @@ label.filt-lab {
     grid-template-columns: 1fr;
   }
 }
+
+/* --- Loadout thresholds (lo-) ---------------------------------------------
+   The Analysis rules card's four side-specific buy definitions (T/CT ×
+   force/full) and the LoadoutEditor dialog they open. One prefix for both
+   the cards and the editor; the shared concept classes (.field-label,
+   .chip, .btn, .error, .muted) keep their own spellings. */
+
+.lo-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  gap: 12px;
+  margin-top: 14px;
+}
+
+.lo-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  background: var(--inset);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.lo-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+/* The icons row: the current minimum loadout's equipment silhouettes,
+   one line, wrapping; a missing icon falls back to its name as text. */
+.lo-icons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+}
+
+.lo-ico {
+  width: 28px;
+  height: 28px;
+  object-fit: contain;
+}
+
+.lo-ico-text {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  padding: 2px 6px;
+  font-size: 0.75em;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The quantity marker (a second flashbang): a small badge on the icon. */
+.lo-qn {
+  font-size: 0.72em;
+  padding: 0 4px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.lo-empty {
+  font-size: 0.82em;
+}
+
+/* The two figures, spelled apart: the per-player loadout value and the
+   five-player team threshold are never the same line. */
+.lo-vals {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.lo-val {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.lo-amt {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.lo-unit {
+  font-size: 0.78em;
+}
+
+.lo-noprices,
+.lo-hint {
+  font-size: 0.8em;
+  margin: 0;
+}
+
+.lo-hint {
+  margin-top: 10px;
+}
+
+/* --- LoadoutEditor (lo-) -------------------------------------------------- */
+
+.dlg-panel.lo-panel {
+  width: min(760px, 94vw);
+  max-height: 84vh;
+  gap: 10px;
+  padding: 14px 16px;
+}
+
+.lo-head {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.lo-title {
+  margin: 0;
+  font-size: 1.02em;
+}
+
+.lo-intro {
+  margin: 0;
+  font-size: 0.85em;
+}
+
+.lo-cats {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  overflow-y: auto;
+}
+
+.lo-cat-head {
+  margin: 0 0 6px;
+}
+
+.lo-items {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.lo-item {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--inset);
+}
+
+.lo-item.on {
+  border-color: var(--accent);
+}
+
+/* The whole tile is the add/remove toggle: icon, name and price together,
+   so the pick reads as one control. */
+.lo-pick {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 8px;
+  background: none;
+  border: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  border-radius: var(--radius);
+}
+
+.lo-pick:hover {
+  background: var(--list-hover);
+}
+
+.lo-pick .lo-ico {
+  width: 24px;
+  height: 24px;
+}
+
+.lo-name {
+  font-size: 0.84em;
+  max-width: 130px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lo-price {
+  font-size: 0.8em;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.75;
+}
+
+/* The quantity stepper, only on a selected grenade. */
+.lo-qty {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding-right: 6px;
+}
+
+.lo-step {
+  min-width: 22px;
+  padding: 0 4px;
+  line-height: 1.4;
+}
+
+.lo-totals {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 18px;
+  padding-top: 6px;
+  border-top: 1px solid var(--border);
+}
+
+.lo-total {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.lo-total .lo-amt {
+  font-size: 1.15em;
+}
+
+.lo-issue {
+  margin: 0;
+}
+
+.lo-actions {
+  margin-top: 4px;
+}
+
+.lo-btns {
+  display: flex;
+  gap: 8px;
+}
