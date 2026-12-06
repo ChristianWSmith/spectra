@@ -457,11 +457,21 @@ type Analysis struct {
 	// empty in production).
 	ladderEdges []ladderEdge
 	// ladderAt indexes ladder span footprints by node (mode 2 only).
-	ladderAt  map[nodeKey][]int32
-	HullSpace HullSpaceCheck
-	bvhs      []*source2.BVH
-	hulls     *hullIndex
-	nodeAt    map[nodeKey]int32
+	ladderAt map[nodeKey][]int32
+	// unreachedCells indexes the OCCUPIED surfaces NOT yet reached, per
+	// jump-hash cell (ascending per cell) — phase 2 iterates only these,
+	// so a claimed surface leaves its cell's candidate list instead of
+	// being re-tested as a no-op by every later source. pendingClaims are
+	// claims awaiting removal: removal is deferred to flush points (never
+	// mid-scan), because shifting elements under a live range would skip
+	// the entries the scan has not read yet. Nil outside the geometric
+	// reach (the nav path and direct walkFlood tests never build it).
+	unreachedCells map[hashKey][]int32
+	pendingClaims  []int32
+	HullSpace      HullSpaceCheck
+	bvhs           []*source2.BVH
+	hulls          *hullIndex
+	nodeAt         map[nodeKey]int32
 	// Stages (seconds) and Probes (counts) are runtime diagnostics.
 	Stages    map[string]float64
 	Probes    int

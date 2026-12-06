@@ -131,16 +131,20 @@ func (a *Analysis) reach(seeds []Seed) error {
 		}
 	}
 
-	// Jump candidate index over occupied surfaces (ascending index per
-	// cell — deterministic).
-	jumpCells := make(map[hashKey][]int32)
+	// Jump candidate index over occupied surfaces NOT yet reached
+	// (ascending index per cell — deterministic; the same pairs phase 2
+	// has always tested, minus the ones already claimed: skipping a
+	// reached candidate is a pure no-op, so the claim sequence — and
+	// every recorded edge — is unchanged).
+	a.unreachedCells = make(map[hashKey][]int32)
+	a.pendingClaims = a.pendingClaims[:0]
 	for i := range a.Surfaces {
 		if !a.Surfaces[i].occ {
 			continue
 		}
 		n := a.Nodes[a.Surfaces[i].node]
 		k := hashKey{cx: int32(math.Floor(n.x / a.p.JumpDist)), cy: int32(math.Floor(n.y / a.p.JumpDist))}
-		jumpCells[k] = append(jumpCells[k], int32(i))
+		a.unreachedCells[k] = append(a.unreachedCells[k], int32(i))
 	}
 
 	// Walk offsets, sorted (dx, then dy) — one deterministic sequence.
@@ -218,6 +222,7 @@ func (a *Analysis) reach(seeds []Seed) error {
 			a.Surfaces[best].seed = int32(si)
 			a.Surfaces[best].depth = 0
 			a.Surfaces[best].parent = -1
+			a.noteClaimed(best)
 			work = append(work, best)
 		}
 		a.Seeds = append(a.Seeds, out)
@@ -237,6 +242,7 @@ func (a *Analysis) reach(seeds []Seed) error {
 		si := work[head]
 		s := &a.Surfaces[si]
 		nd := a.Nodes[s.node]
+		a.flushClaims() // previous source's claims leave the lists here
 		if len(a.ladderAt) > 0 {
 			// Ladder spans: a surface at a span's bottom/top claims the
 			// other end (Params.LadderMode 2), joining the scan queue so a
@@ -248,7 +254,7 @@ func (a *Analysis) reach(seeds []Seed) error {
 		hy := int32(math.Floor(nd.y / a.p.JumpDist))
 		for cx := hx - 1; cx <= hx+1; cx++ {
 			for cy := hy - 1; cy <= hy+1; cy++ {
-				for _, j := range jumpCells[hashKey{cx, cy}] {
+				for _, j := range a.unreachedCells[hashKey{cx, cy}] {
 					if j == si {
 						continue
 					}
@@ -304,11 +310,16 @@ func (a *Analysis) reach(seeds []Seed) error {
 					t.seed = s.seed
 					t.parent = si
 					t.depth = s.depth + 1
+					a.noteClaimed(j)
 					work = append(work, j)
 					work = append(work, a.walkClosure(j, offsets)...)
 				}
 			}
 		}
+		// The source's scan is over: its claims (and its landing's walk
+		// closure and ladder climbs) may now leave the candidate lists —
+		// never during the scan, where a shift would skip unread entries.
+		a.flushClaims()
 	}
 	a.Stages["reach_jump"] = time.Since(tPhase).Seconds()
 	// Deterministic report order for jump and fall edges.
@@ -331,6 +342,45 @@ func (a *Analysis) reach(seeds []Seed) error {
 		return a.ladderEdges[i].to < a.ladderEdges[j].to
 	})
 	return nil
+}
+
+// noteClaimed records a surface that just became reachable so its jump-
+// hash cells drop it at the next flush point (see the field comment:
+// removal must never happen under a live scan). Nil outside the
+// geometric reach — the nav path and direct walkFlood tests never build
+// the index, and there is nothing to remove from.
+func (a *Analysis) noteClaimed(si int32) {
+	if a.unreachedCells == nil {
+		return
+	}
+	a.pendingClaims = append(a.pendingClaims, si)
+}
+
+// flushClaims applies the pending removals: each claimed surface leaves
+// its cell's candidate list with an order-preserving tail shift (the
+// lists stay ascending, so every later source tests the same pairs in
+// the same order a full scan would have — skipping a reached candidate
+// is a pure no-op, which is what makes this optimization output-
+// identical). O(tail) per claim; called only between scans.
+func (a *Analysis) flushClaims() {
+	if a.unreachedCells == nil || len(a.pendingClaims) == 0 {
+		return
+	}
+	for _, si := range a.pendingClaims {
+		n := a.Nodes[a.Surfaces[si].node]
+		key := hashKey{cx: int32(math.Floor(n.x / a.p.JumpDist)),
+			cy: int32(math.Floor(n.y / a.p.JumpDist))}
+		list := a.unreachedCells[key]
+		pos := sort.Search(len(list), func(k int) bool { return list[k] >= si })
+		if pos >= len(list) || list[pos] != si {
+			continue // not in the index (never occupied, or already gone)
+		}
+		if pos < len(list)-1 {
+			copy(list[pos:], list[pos+1:])
+		}
+		a.unreachedCells[key] = list[:len(list)-1]
+	}
+	a.pendingClaims = a.pendingClaims[:0]
 }
 
 // walkFlood claims start's immediate walk-neighbour surfaces (one lattice
@@ -361,6 +411,7 @@ func (a *Analysis) walkFlood(start int32, offsets [][2]int32) []int32 {
 			t.parent = start
 			t.depth = a.Surfaces[start].depth + 1
 			t.seed = a.Surfaces[start].seed
+			a.noteClaimed(j)
 			claimed = append(claimed, j)
 		}
 	}
@@ -434,6 +485,7 @@ func (a *Analysis) ladderClaims(start int32, offsets [][2]int32) []int32 {
 			t.seed = s.seed
 			t.parent = start
 			t.depth = s.depth + 1
+			a.noteClaimed(int32(i))
 			a.ladderEdges = append(a.ladderEdges, ladderEdge{
 				from: start, to: int32(i),
 				d:    math.Hypot(tn.x-nd.x, tn.y-nd.y),

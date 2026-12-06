@@ -52,6 +52,17 @@ const meshlabUsageLine = "usage: cs2find meshlab --map <map> [--port 8899] [--pa
 // the tool must never race the dev Vite server or the app).
 const meshlabDefaultPort = 8899
 
+// toolDefaultParams is the LAB's default preset: production bounds with
+// the owner's spawn-gating rule ON ("if you can't reach a spot from
+// spawn, you can't reach it at all" — the lab explores it, production
+// stays unchanged until the owner ratifies; a preset or the control can
+// turn it off).
+func toolDefaultParams() elevzone.Params {
+	p := elevzone.DefaultParams()
+	p.SpawnGate = true
+	return p
+}
+
 // meshlabEdgeCap is the largest number of jump/fall edge lines returned;
 // beyond it the edges are evenly subsampled (the SVG overlay's rule).
 const meshlabEdgeCap = 20000
@@ -187,7 +198,7 @@ type meshlabRun struct {
 func (dt *devTool) loadMeshlabLab(name, out, wcDir, paramsFile string) (*meshlabLab, int) {
 	lab := &meshlabLab{dt: dt, mapName: name, outDir: out,
 		gap: elevzone.DefaultGap, fusion: true,
-		initial: elevzone.DefaultParams()}
+		initial: toolDefaultParams()}
 	if paramsFile != "" {
 		raw, err := os.ReadFile(paramsFile)
 		if err != nil {
