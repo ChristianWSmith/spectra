@@ -20,6 +20,15 @@ package mappack
 // the console line — the eval file's counts carry nav_fallback too, so a
 // compare script can tell which maps actually exercised the nav path.
 //
+// Island admission (owner ruling, 2026-12-06 — "take nav and do our own
+// post-processing on it to find those drop-only islands") is ON by
+// default: after the directed area-graph reach, elevzone's undirected-
+// closure pass admits the drop-only islands, and their provenance lands
+// in the counts (nav_island_admit / nav_island_areas /
+// nav_island_surfaces) and the layers report. --no-islands runs the
+// pre-repair directed reach — the characterization baseline, whose
+// zones/layers/svg/eval files are byte-identical to the pre-repair run.
+//
 // Outputs are prototype artifacts derived from the local install: NEVER
 // commit them (the Valve-IP notice prints at the end).
 
@@ -40,6 +49,10 @@ import (
 func (dt *devTool) cmdNavZones(args []string) int {
 	var want, out, wcDir string
 	gapOverride := 0
+	// Island admission defaults ON (the owner ruling, 2026-12-06 — the
+	// nav path's drop-only-island post-processing); --no-islands is the
+	// characterization baseline (byte-identical to the pre-repair run).
+	islands := true
 	for i := 0; i < len(args); i++ {
 		a := args[i]
 		need := func(flag string) (string, bool) {
@@ -59,6 +72,10 @@ func (dt *devTool) cmdNavZones(args []string) int {
 			want = v
 		case "--all":
 			// explicit default — accepted for the usage line's shape
+		case "--islands":
+			islands = true
+		case "--no-islands":
+			islands = false
 		case "-o", "--out":
 			v, ok := need(a)
 			if !ok {
@@ -129,7 +146,7 @@ func (dt *devTool) cmdNavZones(args []string) int {
 	}
 	failed := 0
 	for _, m := range maps {
-		ev, code := dt.runNavZonesMap(m, metaDir, dir, wcDir, pak01, writeGap)
+		ev, code := dt.runNavZonesMap(m, metaDir, dir, wcDir, pak01, writeGap, islands)
 		if code != 0 {
 			failed++
 			continue
@@ -184,7 +201,7 @@ func readMapNavBytes(pak01, mapName string) (data []byte, found bool, err error)
 
 // runNavZonesMap runs stages 1–4 + evaluation for one map with the
 // nav-backed analysis (see runZonesMap for the shared shape).
-func (dt *devTool) runNavZonesMap(name, metaDir, dir, wcDir, pak01 string, writeGap int) (*zonesEvalMap, int) {
+func (dt *devTool) runNavZonesMap(name, metaDir, dir, wcDir, pak01 string, writeGap int, islands bool) (*zonesEvalMap, int) {
 	start := time.Now()
 	meta, err := readBundledMeta(filepath.Join(metaDir, name, "meta.json"))
 	if err != nil {
@@ -274,8 +291,11 @@ func (dt *devTool) runNavZonesMap(name, metaDir, dir, wcDir, pak01 string, write
 			return nil, 1
 		}
 	}
+	params := elevzone.DefaultParams()
+	params.IslandAdmit = islands // the drop-only-island post-processing
 	analysis, navDiag, aerr := elevzone.AnalyzeNav(
-		elevzone.Input{Meshes: meshes, Hulls: hulls, Seeds: seeds}, navFile)
+		elevzone.Input{Meshes: meshes, Hulls: hulls, Seeds: seeds, Params: &params},
+		navFile)
 	if aerr != nil {
 		dt.errorf("navzones: %s: %v\n", name, aerr)
 		return nil, 1
@@ -309,6 +329,9 @@ func (dt *devTool) runNavZonesMap(name, metaDir, dir, wcDir, pak01 string, write
 			"nav_cells":             navDiag.Cells,
 			"nav_reachable_areas":   navDiag.ReachableAreas,
 			"nav_unreachable_areas": navDiag.UnreachableAreas,
+			"nav_island_admit":      b2i(navDiag.IslandAdmit),
+			"nav_island_areas":      navDiag.IslandAreas,
+			"nav_island_surfaces":   navDiag.IslandSurfaces,
 			"nav_fallback":          b2i(navDiag.Fallback),
 		},
 		ByGap: map[string]*zonesGapEval{},
@@ -366,9 +389,9 @@ func (dt *devTool) runNavZonesMap(name, metaDir, dir, wcDir, pak01 string, write
 	if navDiag.Fallback {
 		fallback = "YES (" + navDiag.Reason + ")"
 	}
-	dt.printf("%s\tNAV areas=%d ladders=%d hops=%d cells=%d surfaces=%d occ=%d reach=%d fallback=%s seeds_ok=%d/%d time=%s\n",
+	dt.printf("%s\tNAV areas=%d ladders=%d hops=%d cells=%d surfaces=%d occ=%d reach=%d islands=%d fallback=%s seeds_ok=%d/%d time=%s\n",
 		name, navDiag.Areas, navDiag.Ladders, navDiag.LadderHops, navDiag.Cells,
-		len(analysis.Surfaces), occupied, reachable, fallback,
+		len(analysis.Surfaces), occupied, reachable, navDiag.IslandAreas, fallback,
 		countSnapped(analysis.Seeds), len(analysis.Seeds),
 		time.Since(start).Round(time.Millisecond))
 	return ev, 0

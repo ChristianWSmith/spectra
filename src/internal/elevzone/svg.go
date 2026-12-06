@@ -46,20 +46,27 @@ const (
 	StateRejectMesh                  // clearance blocked by mesh geometry
 	StateRejectHull                  // clearance blocked by hull geometry
 	StateOccUnreach                  // occupied, no seed reaches it
-	StateReach                       // reachable from a seed
+	StateReach                       // reachable from a seed (directed traversal)
+	StateIsland                      // island-admitted: reachable only through the undirected closure
 )
 
 var svgColors = [...]string{
-	"#e6e6e6", "#e05a5a", "#f0a032", "#6aa9ff", "#4cc94c",
+	"#e6e6e6", "#e05a5a", "#f0a032", "#6aa9ff", "#4cc94c", "#c77dff",
 }
 
 func (a *Analysis) nodeState(ni int) NodeState {
 	nd := &a.Nodes[ni]
 	st := StateWalkable
+	island, reach := false, false
 	for j := nd.surfStart; j < nd.surfEnd; j++ {
 		s := &a.Surfaces[j]
+		if s.island {
+			island = true // an island-admitted surface stands here
+			continue
+		}
 		if s.reach {
-			return StateReach // top priority — no need to look further
+			reach = true
+			continue
 		}
 		if s.occ {
 			st = maxState(st, StateOccUnreach)
@@ -68,6 +75,17 @@ func (a *Analysis) nodeState(ni int) NodeState {
 		} else {
 			st = maxState(st, StateRejectMesh)
 		}
+	}
+	// An island-admitted surface wins the node: the cell is where the
+	// post-processing changed reachability, and a directed-reachable
+	// floor stacked under it would otherwise hide the island entirely
+	// (Mini's roof sits over a reachable floor — the meshlab A/B must
+	// still flip that cell).
+	if island {
+		return StateIsland
+	}
+	if reach {
+		return StateReach
 	}
 	return st
 }
@@ -89,7 +107,7 @@ func (a *Analysis) SVG(in SVGInput, cells []AmbCell, boxes []Region, ref []Rect,
 	fmt.Fprintf(&b, `<svg xmlns="http://www.w3.org/2000/svg" width="%d" height="%d" viewBox="0 0 %d %d">`+"\n",
 		in.Width, in.Height, in.Width, in.Height)
 	fmt.Fprintf(&b, "<title>%s — elevation zone prototype layers</title>\n", xmlEsc(in.Title))
-	fmt.Fprintf(&b, "<desc>gap=%du; layers: walkable gray, mesh-rejected red, hull-rejected orange, occupied-unreachable blue, reachable green, jump edges violet, ambiguity yellow, generated boxes magenta fill, hand reference black dashed. </desc>\n", gap)
+	fmt.Fprintf(&b, "<desc>gap=%du; layers: walkable gray, mesh-rejected red, hull-rejected orange, occupied-unreachable blue, reachable green, island-admitted purple, jump edges violet, ambiguity yellow, generated boxes magenta fill, hand reference black dashed. </desc>\n", gap)
 	fmt.Fprintf(&b, `<rect width="100%%" height="100%%" fill="#ffffff"/>`+"\n")
 
 	// 1. Node cells, run-length-encoded per row (nodes are sorted gy,gx).
@@ -165,6 +183,7 @@ func (a *Analysis) SVG(in SVGInput, cells []AmbCell, boxes []Region, ref []Rect,
 		{svgColors[StateRejectHull], "clearance rejected (hull)"},
 		{svgColors[StateOccUnreach], "occupied, unreachable"},
 		{svgColors[StateReach], "reachable from seed"},
+		{svgColors[StateIsland], "island-admitted (drop-only reach)"},
 		{"#ffd800", "ambiguous cell (≥2 same-band clusters)"},
 		{"#d24bd2", "generated box"},
 		{"#101010", "hand reference box"},

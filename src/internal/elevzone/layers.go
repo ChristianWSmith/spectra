@@ -36,12 +36,18 @@ type Layers struct {
 // Layers builds the report for one run (gap = the stage-4 gap in effect).
 func (a *Analysis) Layers(name string, gap int, cells []AmbCell, boxes []Region) *Layers {
 	occupied, reachable := a.ReachStats()
+	islandSurfaces := 0
+	for i := range a.Surfaces {
+		if a.Surfaces[i].island {
+			islandSurfaces++
+		}
+	}
 	l := &Layers{
 		Map: name,
 		Gap: gap,
 		Columns: map[string][]string{
 			"triangles": {"mesh", "tri", "patch"},
-			"surfaces":  {"gx", "gy", "z", "occupied", "reject_reason", "reachable", "seed_index", "depth", "parent_gx", "parent_gy", "parent_z"},
+			"surfaces":  {"gx", "gy", "z", "occupied", "reject_reason", "reachable", "seed_index", "depth", "parent_gx", "parent_gy", "parent_z", "island"},
 			"jumps":     {"from_gx", "from_gy", "from_z", "to_gx", "to_gy", "to_z", "d", "dz", "envelope", "clearance_samples"},
 			"falls":     {"from_gx", "from_gy", "from_z", "to_gx", "to_gy", "to_z", "d", "drop", "clearance_samples"},
 			"ambiguous": {"gx", "gy", "cluster_z", "cluster_counts", "cluster_bands", "pair_signatures"},
@@ -53,6 +59,11 @@ func (a *Analysis) Layers(name string, gap int, cells []AmbCell, boxes []Region)
 			"occupied": occupied, "reachable": reachable,
 			"jump_edges": len(a.Jumps), "fall_edges": len(a.Falls),
 			"ambiguous_cells": len(cells), "boxes": len(boxes),
+			// Nav-path island admission (Params.IslandAdmit): admitted
+			// areas + their surfaces (0 on the geometric path and with
+			// the option off). Provenance only — never a zone shape.
+			"island_areas":    a.islandAreas,
+			"island_surfaces": islandSurfaces,
 		},
 		A2:    a.HullSpace,
 		Seeds: a.Seeds,
@@ -67,7 +78,7 @@ func (a *Analysis) Layers(name string, gap int, cells []AmbCell, boxes []Region)
 		s := &a.Surfaces[i]
 		nd := a.Nodes[s.node]
 		row := []any{int(nd.gx), int(nd.gy), s.z, s.occ, s.reason, s.reach,
-			int(s.seed), s.depth, nil, nil, nil}
+			int(s.seed), s.depth, nil, nil, nil, s.island}
 		if s.parent >= 0 {
 			pn := a.Nodes[a.Surfaces[s.parent].node]
 			row[8], row[9], row[10] = int(pn.gx), int(pn.gy), a.Surfaces[s.parent].z
@@ -217,9 +228,16 @@ type SurfaceInfo struct {
 	Seed   int         `json:"seed_index"`
 	Depth  int         `json:"depth"`
 	Parent *[3]float64 `json:"parent,omitempty"` // gx, gy, z of the BFS parent
-	Patch  int         `json:"patch"`
-	Mesh   int         `json:"mesh"`
-	Tri    int         `json:"tri"`
+	// Island is the nav path's island admission (Params.IslandAdmit):
+	// reachable ONLY through the undirected closure — a drop-only island.
+	// IslandEdge is [own nav area ID, admitting area ID] — the two ends
+	// of the one-way DROP edge whose reversal admitted it (nil unless
+	// Island; the flag is provenance, never part of a zone shape).
+	Island     bool    `json:"island,omitempty"`
+	IslandEdge *[2]int `json:"island_edge,omitempty"`
+	Patch      int     `json:"patch"`
+	Mesh       int     `json:"mesh"`
+	Tri        int     `json:"tri"`
 }
 
 // ProbeNode returns every surface at one lattice node (z descending) —
@@ -237,6 +255,11 @@ func (a *Analysis) ProbeNode(gx, gy int) ([]SurfaceInfo, bool) {
 			GX: gx, GY: gy, Z: s.z, Occ: s.occ, Reason: s.reason,
 			Reach: s.reach, Seed: int(s.seed), Depth: int(s.depth),
 			Patch: int(s.patch), Mesh: int(s.mesh), Tri: int(s.tri),
+			Island: s.island,
+		}
+		if s.island {
+			edge := [2]int{int(s.islandArea), int(s.islandVia)}
+			info.IslandEdge = &edge
 		}
 		if s.parent >= 0 {
 			pn := a.Nodes[a.Surfaces[s.parent].node]

@@ -79,7 +79,9 @@ Commands
                                     the symmetric-difference table (see zones --help)
   navzones [--map <m>|--all] [-o dir/] nav-backed elevation-zone runner: same outputs as
                                     zones, but stages 1-3 come from the map's shipped
-                                    maps/<m>.nav (fallback to geometry is reported)
+                                    maps/<m>.nav (fallback to geometry is reported);
+                                    drop-only islands are admitted by default
+                                    (--no-islands restores the directed-reach baseline)
   meshlab --map <m> [--port 8899] [--params f] [--out dir] [--worldcol dir]
                                     interactive reachability-tuning lab: layered canvas over
                                     the radar (cells by reach state, edges, spawns, ladders,
@@ -165,7 +167,7 @@ var devToolUsageLine = map[string]string{
 	"worldcol": "usage: cs2find worldcol [--map <map>] [-o dir/]   (<map>.worldcol per supported map; -o defaults to <tmp>/cs2find/)",
 	"icon":     "usage: cs2find icon <name>   (e.g. cs2find icon AK-47)",
 	"zones":    "usage: cs2find zones [--map <map>|--all] [-o dir/] [--worldcol dir] [--gap n]   (elevation-zone prototype: zones/layers/svg/eval per map; -o defaults to <tmp>/cs2find/)",
-	"navzones": "usage: cs2find navzones [--map <map>|--all] [-o dir/] [--worldcol dir] [--gap n]   (nav-backed elevation-zone runner: same outputs from the shipped .nav; -o defaults to <tmp>/cs2find/)",
+	"navzones": "usage: cs2find navzones [--map <map>|--all] [-o dir/] [--worldcol dir] [--gap n] [--no-islands]   (nav-backed elevation-zone runner: same outputs from the shipped .nav, island admission ON by default; -o defaults to <tmp>/cs2find/)",
 	"meshlab":  "usage: cs2find meshlab --map <map> [--port 8899] [--params <file>] [--out dir] [--worldcol dir]   (interactive reachability-tuning lab; serves http://127.0.0.1:<port> until Ctrl-C)",
 	"table":    "usage: cs2find table sounds|icons",
 	"mats":     "usage: cs2find mats --map <map> [--render dir/]   (reads <map>.render.mats: label + material name per line, then per-label counts; --render defaults to the app's render dir)",

@@ -1,6 +1,7 @@
 package elevzone
 
 import (
+	"errors"
 	"math"
 	"sort"
 	"strings"
@@ -633,6 +634,13 @@ func (a *Analysis) ReachStats() (occupied, reachable int) {
 // TestRerunReachMatchesFreshAnalyze. Stage durations restart; probe
 // counters accumulate (diagnostics only — never serialized output).
 func (a *Analysis) RerunReach(p Params, seeds []Seed, ladders []LadderSpan) error {
+	if a.navBacked {
+		// A nav-backed analysis has no geometric stage 1/2 to reuse: its
+		// lattice came from area polygons and its reach from the area
+		// graph, so re-running the geometric BFS over it would answer a
+		// different question under the same name. Call AnalyzeNav again.
+		return errors.New("elevzone: RerunReach on a nav-backed analysis (re-run AnalyzeNav)")
+	}
 	a.p = p.Normalized()
 	a.ladders = nil
 	if a.p.LadderMode == 2 {
@@ -644,7 +652,11 @@ func (a *Analysis) RerunReach(p Params, seeds []Seed, ladders []LadderSpan) erro
 		s.seed = -1
 		s.parent = -1
 		s.depth = -1
+		s.island = false
+		s.islandArea = 0
+		s.islandVia = 0
 	}
+	a.islandAreas = 0
 	a.Jumps = nil
 	a.Falls = nil
 	a.ladderEdges = nil

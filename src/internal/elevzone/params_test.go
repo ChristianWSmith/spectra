@@ -41,7 +41,7 @@ func TestDefaultParamsMatchFrozenConstants(t *testing.T) {
 			t.Errorf("%s = %v, want the frozen constant %v", c.name, c.got, c.want)
 		}
 	}
-	if p.EnvelopeOff || p.SpawnGate || p.LadderMode != 0 || p.FallMaxDepth != 0 {
+	if p.EnvelopeOff || p.SpawnGate || p.IslandAdmit || p.LadderMode != 0 || p.FallMaxDepth != 0 {
 		t.Errorf("non-default options in DefaultParams: %+v", p)
 	}
 }

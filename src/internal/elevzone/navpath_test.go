@@ -181,6 +181,195 @@ func TestAnalyzeNavRasterAndBFS(t *testing.T) {
 	}
 }
 
+// navIslandSynth extends navSynth with A5 — a DROP-ONLY ISLAND. A5 is the
+// roof stacked directly above A3 (the ladder-reachable floor, same XY) and
+// its ONLY mesh contact is the one-way connection A5 → A3: a jump-down OUT
+// of the island (the de_nuke one-way shape — every stored one-way edge on
+// that map points downward). Directed reach never enters A5; the
+// undirected closure does. A4 stays the seed-less control: no edge at all,
+// so no post-processing may admit it.
+func navIslandSynth() (Input, *navmesh.File) {
+	quad := func(x0, y0, z0, x1, y1, z1 float32) []navmesh.Vec3 {
+		return []navmesh.Vec3{
+			{X: x0, Y: y0, Z: z0}, {X: x1, Y: y0, Z: z0},
+			{X: x1, Y: y1, Z: z0}, {X: x0, Y: y1, Z: z0},
+		}
+	}
+	in, nav := navSynth()
+	nav.Areas = append(nav.Areas, navmesh.Area{
+		ID: 5, Corners: quad(128, 0, 120, 192, 64, 120),
+		Connections: [][]navmesh.Connection{{{Area: 3, Edge: 0}}, {}, {}, {}},
+	})
+	nav.AreaByID[5] = 4
+	return in, nav
+}
+
+// TestNavIslandAdmission pins the island post-processing (owner ruling,
+// 2026-12-06 — "take nav and do our own post-processing on it to find
+// those drop-only islands"):
+//
+//   - OFF (the default, Params.IslandAdmit false) is the pre-admission
+//     behavior byte-for-byte: the roof stays unreachable, no island
+//     counter fires, stage 4 sees only the original stack.
+//   - ON admits exactly the undirectedly-connected island, records the
+//     admitting drop edge as provenance, and keeps the seed-less
+//     component OUT (no edge ties it to a seed — no evidence a player
+//     ever stands there).
+//   - Stage 4 machinery is untouched: the admitted roof stacks over its
+//     floor and the ambiguity pass emits the island's zone.
+func TestNavIslandAdmission(t *testing.T) {
+	run := func(admit bool) (*Analysis, NavDiag) {
+		t.Helper()
+		in, nav := navIslandSynth()
+		p := DefaultParams()
+		p.IslandAdmit = admit
+		in.Params = &p
+		a, diag, err := AnalyzeNav(in, nav)
+		if err != nil {
+			t.Fatalf("AnalyzeNav(admit=%v): %v", admit, err)
+		}
+		if diag.Fallback {
+			t.Fatalf("unexpected fallback: %s", diag.Reason)
+		}
+		return a, diag
+	}
+
+	// --- OFF: the pre-admission baseline --------------------------------
+	off, offDiag := run(false)
+	if offDiag.IslandAdmit || offDiag.IslandAreas != 0 || offDiag.IslandSurfaces != 0 {
+		t.Errorf("off diag = %+v, want no island admission", offDiag)
+	}
+	if occ, reach := off.ReachStats(); occ != 76 || reach != 48 {
+		t.Errorf("off occ/reach = %d/%d, want 76/48 (A1+A2+A3 only)", occ, reach)
+	}
+	for i := range off.Surfaces {
+		if off.Surfaces[i].island {
+			t.Fatalf("off: surface %d flagged island with admission disabled", i)
+		}
+	}
+	if offCells, offBoxes := off.Ambiguity(DefaultGap, nil); len(offCells) != 16 || len(offBoxes) != 1 {
+		t.Errorf("off stage 4 = %d cells / %d boxes, want 16/1 (A1/A2 stack only)",
+			len(offCells), len(offBoxes))
+	}
+
+	// --- ON: the island is admitted, the seed-less component is not ----
+	on, onDiag := run(true)
+	if !onDiag.IslandAdmit || onDiag.IslandAreas != 1 || onDiag.IslandSurfaces != 16 {
+		t.Errorf("on diag = %+v, want island_admit with 1 area / 16 surfaces", onDiag)
+	}
+	if onDiag.ReachableAreas != 4 || onDiag.UnreachableAreas != 1 {
+		t.Errorf("on areas reach = %d/%d, want 4 reachable / 1 seed-less",
+			onDiag.ReachableAreas, onDiag.UnreachableAreas)
+	}
+	if occ, reach := on.ReachStats(); occ != 76 || reach != 64 {
+		t.Errorf("on occ/reach = %d/%d, want 76/64 (the island adds its 16)", occ, reach)
+	}
+	// The seed-less component (A4, patch 3) is untouched in every mode.
+	for i := range on.Surfaces {
+		s := &on.Surfaces[i]
+		if s.patch == 3 && (s.reach || s.island) {
+			t.Errorf("surface %d: seed-less area admitted (reach=%v island=%v)",
+				i, s.reach, s.island)
+		}
+	}
+	// The island's surfaces are reachable ONLY through the closure, with
+	// the drop edge (own area 5 → admitting area 3) as provenance.
+	island := 0
+	for i := range on.Surfaces {
+		s := &on.Surfaces[i]
+		if !s.island {
+			continue
+		}
+		island++
+		if !s.reach || s.patch != 4 {
+			t.Errorf("surface %d: island=%v reach=%v patch=%d, want admitted roof",
+				i, s.island, s.reach, s.patch)
+		}
+		if s.islandArea != 5 || s.islandVia != 3 {
+			t.Errorf("surface %d: island edge %d→%d, want 5→3",
+				i, s.islandArea, s.islandVia)
+		}
+	}
+	if island != 16 {
+		t.Errorf("island surfaces = %d, want 16", island)
+	}
+	// The probe readout carries the same provenance (the meshlab lab's
+	// island-admitted cell).
+	probes, ok := on.ProbeNode(8, 0) // centre (136, 8) — inside A3/A5
+	if !ok || len(probes) != 2 {
+		t.Fatalf("probe(8,0) = %v (%d surfaces), want the A3/A5 stack", ok, len(probes))
+	}
+	roof, floor := probes[0], probes[1] // z descending
+	if roof.Z != 120 || !roof.Island || roof.IslandEdge == nil ||
+		(*roof.IslandEdge)[0] != 5 || (*roof.IslandEdge)[1] != 3 {
+		t.Errorf("roof probe = %+v edge %v, want island-admitted 5→3", roof, roof.IslandEdge)
+	}
+	if floor.Z != 0 || floor.Island || floor.IslandEdge != nil {
+		t.Errorf("floor probe = %+v, want directed-reachable without island provenance", floor)
+	}
+
+	// Stage 4 is unchanged machinery: the admitted roof stacks over its
+	// floor (120u > gap 65 → two clusters) and emits the island's zone
+	// beside the original A1/A2 one.
+	cells, boxes := on.Ambiguity(DefaultGap, nil)
+	if len(cells) != 32 || len(boxes) != 2 {
+		t.Fatalf("on stage 4 = %d cells / %d boxes, want 32/2 (both stacks)", len(cells), len(boxes))
+	}
+	var islandBox *Region
+	for i := range boxes {
+		b := &boxes[i]
+		if b.X == 128 && b.Y == 0 {
+			islandBox = b
+		}
+	}
+	if islandBox == nil {
+		t.Fatalf("no zone over the admitted island (boxes = %+v)", boxes)
+	}
+	if islandBox.W != 64 || islandBox.H != 64 || islandBox.ReferenceZ != 60 {
+		t.Errorf("island box = %+v, want 64×64 at (128,0) ref z 60", islandBox)
+	}
+	if *islandBox.ZMin != -8 || *islandBox.ZMax != 128 {
+		t.Errorf("island box z scope = [%.0f,%.0f), want [-8,128)", *islandBox.ZMin, *islandBox.ZMax)
+	}
+
+	// The layer report carries the counts and the per-cell flag.
+	l := on.Layers("synthetic", DefaultGap, cells, boxes)
+	if l.Counts["island_areas"] != 1 || l.Counts["island_surfaces"] != 16 {
+		t.Errorf("layers island counts = %d/%d, want 1/16",
+			l.Counts["island_areas"], l.Counts["island_surfaces"])
+	}
+	flagged := 0
+	for _, row := range l.Surfaces {
+		if row[11] == true {
+			flagged++
+		}
+	}
+	if flagged != 16 {
+		t.Errorf("layers per-cell island flag = %d rows, want 16", flagged)
+	}
+	// And the SVG cell layer classifies the island distinctly (its own
+	// NodeState, so the tools can color it apart from directed reach).
+	if got := on.NodeStateCodes(); !containsState(got, StateIsland) {
+		t.Error("node state layer never reports StateIsland")
+	}
+
+	// Determinism under admission: two ON runs are byte-identical.
+	again, _ := run(true)
+	if s1, s2 := layersJSON(t, on), layersJSON(t, again); s1 != s2 {
+		t.Errorf("island admission is not deterministic (%d vs %d bytes)", len(s1), len(s2))
+	}
+}
+
+// containsState reports whether a state list holds at least one entry.
+func containsState(codes []NodeState, want NodeState) bool {
+	for _, c := range codes {
+		if c == want {
+			return true
+		}
+	}
+	return false
+}
+
 // TestAnalyzeNavDeterministic: two runs of the same nav input produce
 // byte-identical stage-4 output and layer reports.
 func TestAnalyzeNavDeterministic(t *testing.T) {

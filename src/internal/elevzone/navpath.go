@@ -28,8 +28,22 @@ package elevzone
 // loader passed through) is a loud error: never silently evaluate
 // geometry under a nav name.
 //
+// Island admission (owner ruling, 2026-12-06 — Params.IslandAdmit, OFF by
+// default): after the directed BFS, a second pass floods the UNDIRECTED
+// closure of the same area graph ∪ ladder links from every reachable area
+// and marks what it newly reaches as ISLANDS — areas undirectedly connected
+// to the seed component but blocked from it only by one-way edges (all 332
+// one-way connections on de_nuke are stored downward, i.e. jump-downs, so
+// the drop edge is itself the evidence that a player stands there). What
+// the closure does not reach — seed-less components — stays unreachable.
+// The admission is provenance only (NavDiag, the layers report, the tools'
+// cell/probe layers): stage 4 sees admitted areas as ordinary reachable
+// surfaces, and a zone shape never carries the flag.
+//
 // No map-specific parameters anywhere: every bound is shared with the
-// geometric path (CellSize, SeedSnap, SurfaceDedupe).
+// geometric path (CellSize, SeedSnap, SurfaceDedupe). IslandAdmit is the
+// one nav-only option — the geometric path has no area graph to close over
+// (it reads it as false and is byte-identical without it).
 
 import (
 	"errors"
@@ -60,6 +74,13 @@ type NavDiag struct {
 	ReachableAreas   int `json:"reachable_areas,omitempty"`
 	UnreachableAreas int `json:"unreachable_areas,omitempty"`
 	LadderHops       int `json:"ladder_hops,omitempty"` // ladder links the BFS traversed
+	// Island admission (Params.IslandAdmit): whether the post-processing
+	// ran, how many drop-only ISLANDS it admitted (areas) and how many
+	// surfaces those islands carry. Areas the undirected closure does
+	// not reach (seed-less components) stay in UnreachableAreas.
+	IslandAdmit    bool `json:"island_admit,omitempty"`
+	IslandAreas    int  `json:"island_areas,omitempty"`
+	IslandSurfaces int  `json:"island_surfaces,omitempty"`
 	// SeededAreas records which nav area each (sorted-label) seed snapped to
 	// (−1 = no snap).
 	SeededAreas []int `json:"seeded_areas,omitempty"`
@@ -95,7 +116,9 @@ func AnalyzeNav(in Input, nav *navmesh.File) (*Analysis, NavDiag, error) {
 		return a2, NavDiag{Fallback: true, Reason: err.Error()}, aerr
 	}
 
-	diag := NavDiag{Areas: len(nav.Areas), Ladders: len(nav.Ladders)}
+	diag := NavDiag{Areas: len(nav.Areas), Ladders: len(nav.Ladders),
+		IslandAdmit: a.p.IslandAdmit}
+	a.navBacked = true // stages 1–3 are nav-derived (RerunReach refuses)
 	t := time.Now()
 	if err := a.buildNavOccupancy(nav, &diag); err != nil {
 		return nil, NavDiag{}, err
@@ -354,6 +377,11 @@ func (a *Analysis) navReach(seeds []Seed, nav *navmesh.File, diag *NavDiag) erro
 		reached bool
 		seed    int32
 		depth   int32
+		// island = admitted by the post-processing below (never by
+		// directed traversal); via = the nav AREA ID of the reached area
+		// whose edge admitted it (the drop edge's far end, 0 = none).
+		island bool
+		via    int32
 	}
 	states := make([]areaState, len(nav.Areas))
 	type qItem struct{ area, seed, depth int32 }
@@ -383,6 +411,58 @@ func (a *Analysis) navReach(seeds []Seed, nav *navmesh.File, diag *NavDiag) erro
 			queue = append(queue, qItem{area: link.to, seed: it.seed, depth: it.depth + 1})
 		}
 	}
+	// Island admission (Params.IslandAdmit — the owner ruling, 2026-12-06:
+	// "why don't we just take nav and do our own post-processing on it to
+	// find those drop-only islands?"). A SECOND pass floods the UNDIRECTED
+	// closure of the very same graph — every stored connection read both
+	// ways, ladder links included — seeded from the whole directed-
+	// reachable set, in ascending area order. What it newly reaches is
+	// drop-only: undirectedly connected to the seed component, but every
+	// stored path into them runs against a one-way edge. All 332 one-way
+	// connections on de_nuke are stored DOWNWARD (measured, CS2.md "Nuke
+	// Mini's roof"), i.e. jump-downs — so a reversed traversal is a climb
+	// a player demonstrably made to be standing there, and the drop edge
+	// itself is the evidence for admission. Areas the closure does NOT
+	// reach (seed-less components — 8 on de_nuke) stay unreachable: no
+	// edge, direct or reversed, ties them to a seed, and nothing
+	// evidences a player ever standing on them.
+	//
+	// The admitted set is provenance only: it marks surfaces reachable
+	// (with island = true) so stage 4 — which reads reach/z and nothing
+	// else — forms zones over them exactly as over any other reachable
+	// surface. The zone shapes themselves never carry the flag.
+	if a.p.IslandAdmit {
+		undir := make([][]int32, len(nav.Areas))
+		for from, links := range adj {
+			for _, l := range links {
+				undir[from] = append(undir[from], l.to)
+				undir[l.to] = append(undir[l.to], int32(from))
+			}
+		}
+		var iqueue []int32
+		for ai := range states { // every directed-reachable area, in index order
+			if states[ai].reached {
+				iqueue = append(iqueue, int32(ai))
+			}
+		}
+		for head := 0; head < len(iqueue); head++ {
+			u := iqueue[head]
+			for _, v := range undir[u] {
+				if states[v].reached {
+					continue
+				}
+				states[v] = areaState{reached: true, seed: states[u].seed,
+					depth: states[u].depth + 1, island: true,
+					via: int32(nav.Areas[u].ID)}
+				iqueue = append(iqueue, v)
+				diag.IslandAreas++
+			}
+		}
+	}
+
+	// Area counts, AFTER admission: an admitted island counts as
+	// reachable, a seed-less component as unreachable (with the option
+	// off this is exactly the directed BFS's own tally).
 	for ai, st := range states {
 		if st.reached {
 			diag.ReachableAreas++
@@ -393,6 +473,8 @@ func (a *Analysis) navReach(seeds []Seed, nav *navmesh.File, diag *NavDiag) erro
 	}
 
 	// Stamp surfaces: an area's reachability is its surfaces' provenance.
+	// Island-admitted surfaces keep the same reach stamp (stage 4 reads
+	// reach only) plus the island flag the tools report.
 	for i := range a.Surfaces {
 		st := states[a.Surfaces[i].patch]
 		if st.reached {
@@ -400,7 +482,14 @@ func (a *Analysis) navReach(seeds []Seed, nav *navmesh.File, diag *NavDiag) erro
 			a.Surfaces[i].seed = st.seed
 			a.Surfaces[i].depth = st.depth
 			a.Surfaces[i].parent = -1
+			if st.island {
+				a.Surfaces[i].island = true
+				a.Surfaces[i].islandArea = int32(nav.Areas[a.Surfaces[i].patch].ID)
+				a.Surfaces[i].islandVia = st.via
+				diag.IslandSurfaces++
+			}
 		}
 	}
+	a.islandAreas = diag.IslandAreas
 	return nil
 }

@@ -238,6 +238,19 @@ type Params struct {
 	// (no reachability effect), 2 = ladder spans act as vertical reach
 	// edges (Input.Ladders).
 	LadderMode int `json:"ladder_mode"`
+	// IslandAdmit runs the NAV path's drop-only-island post-processing
+	// (owner ruling, 2026-12-06 — "shipped nav IS the substrate, with our
+	// own post-processing on it to find those drop-only islands"): after
+	// the directed area-graph BFS, the UNDIRECTED closure of the same
+	// graph (stored connections read both ways ∪ ladder links) is flooded
+	// from every directed-reachable area; areas it newly reaches are
+	// admitted as reachable with island provenance, so stage 4 forms
+	// zones over them. Areas the closure does NOT reach (seed-less
+	// components) stay unreachable — no evidence a player stands there.
+	// Only AnalyzeNav reads it; the geometric path has no area graph.
+	// Default false — production and every existing pin are byte-identical
+	// with it off; the meshlab lab and `cs2find navzones` default it ON.
+	IslandAdmit bool `json:"island_admit"`
 }
 
 // LadderSpan is one ladder candidate: an XY footprint with the climb's
@@ -370,6 +383,14 @@ type surface struct {
 	seed   int32   // Stage 3: seed index that reached it (-1 = none)
 	parent int32   // Stage 3: BFS parent surface index (-1 = seed itself)
 	depth  int32   // Stage 3: BFS hops from its seed (-1 = unreached)
+	// island marks a surface the nav path's island post-processing
+	// admitted (Params.IslandAdmit): reachable ONLY through the
+	// undirected closure, never by directed traversal. islandArea is its
+	// own nav area ID and islandVia the nav area ID whose edge admitted
+	// it (the drop edge's other end; 0 = not an island).
+	island     bool
+	islandArea int32
+	islandVia  int32
 }
 
 // node is one lattice cell centre with its surfaces (sorted z descending).
@@ -480,6 +501,14 @@ type Analysis struct {
 	// placement fits where the centred probe was blocked (Stage-2
 	// placement diagnostics).
 	OccShifted int
+	// islandAreas counts nav areas the island post-processing admitted
+	// (Params.IslandAdmit; 0 on the geometric path and with it off) —
+	// the layers report's island_areas (the per-surface flag lives on
+	// each surface).
+	islandAreas int
+	// navBacked marks an analysis whose stages 1–3 ran over the shipped
+	// nav mesh (AnalyzeNav) — RerunReach refuses it (see there).
+	navBacked bool
 }
 
 type nodeKey struct{ gx, gy int32 }
