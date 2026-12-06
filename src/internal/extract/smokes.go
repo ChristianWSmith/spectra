@@ -107,6 +107,7 @@ func smokeVolumes(m *models.ExtractedMatch) []encounter.SmokeVolume {
 				out = append(out, encounter.SmokeVolume{
 					Round: g.Round, Start: q[0].tick, End: g.Tick,
 					X: q[0].pos[0], Y: q[0].pos[1], Z: q[0].pos[2],
+					Entity: entity,
 				})
 			}
 			waiting[key] = q[1:]

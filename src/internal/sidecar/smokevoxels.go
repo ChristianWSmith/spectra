@@ -10,6 +10,7 @@ import (
 	"sort"
 
 	"github.com/ChristianWSmith/spectra/internal/extract"
+	"github.com/ChristianWSmith/spectra/internal/smokevox"
 )
 
 // smokevoxels.json: the per-match SMOKE VOXEL journals — every smoke
@@ -29,15 +30,25 @@ import (
 // Wire format (one JSON document, written at Writer.Close):
 //
 //	{"smokes":[{"r":<round>,"e":<entityId>,"dt":<detTick>,
-//	            "et":<expTick>,"p":[x,y,z],"log":"<base64>"},…]}
+//	            "et":<expTick>,"p":[x,y,z],"log":"<base64>",
+//	            "cells":[[<tick>,[<mortonIdx>,…],[<mortonIdx>,…]],…]},…]}
 //
 // `log` is the journal bytes EXACTLY as networked (m_VoxelFrameData walked
 // to m_nVoxelFrameDataSize) — no decoding, no derived values, so a better
-// decode or simulation can land later WITHOUT re-importing (the r11
-// storage contract). `et` (expiry) is omitted when the demo never sent
-// SmokeExpired for the smoke. Coordinates are quantized to 0.1 u at the
-// writer (the fires.json rule — sub-pixel at any radar zoom, and it keeps
-// the document from carrying float64's decimal tail).
+// decode or simulation can land later WITHOUT re-importing (r11 storage
+// contract kept). `cells` is the RESOLVED cell delta stream the canonical
+// Go reconstruction materializes at import (internal/smokevox: decode →
+// growth → HE carve — the owner's marriage ruling 2026-12-06): ascending
+// [tick, added, removed] entries of Morton indices (idx = spread5(x) |
+// spread5(y)<<1 | spread5(z)<<2, the smokevoxels.js encoding), the first
+// entry carrying the seed. `removed` covers the HE carve's temporary
+// removals; a later `added` restores them (regrow). The replay consumes
+// `cells` when present and falls back to reconstructing from `log` when a
+// record predates the stream — absence is ordinary, never a version
+// branch. `et` (expiry) is omitted when the demo never sent SmokeExpired
+// for the smoke. Coordinates are quantized to 0.1 u at the writer (the
+// fires.json rule — sub-pixel at any radar zoom, and it keeps the
+// document from carrying float64's decimal tail).
 //
 // Records are ordered by (round, entity, detTick) and a smoke's log is
 // byte-identical to what the parser read, so the same demo yields the
@@ -59,7 +70,12 @@ type wireSmoke struct {
 	ExpTick int        `json:"et,omitempty"` // 0 = never observed → no key
 	Det     [3]float64 `json:"p"`
 	Log     []byte     `json:"log"` // verbatim journal bytes (base64 in JSON)
+	Cells   []wireCell `json:"cells,omitempty"`
 }
+
+// wireCell is one resolved delta entry: [tick, added, removed] with
+// Morton cell indices (omitted when empty). See the file header.
+type wireCell []any
 
 type wireSmokeVoxels struct {
 	Smokes []wireSmoke `json:"smokes"`
@@ -112,6 +128,7 @@ func (w *Writer) writeSmokeVoxels() error {
 			ExpTick: r.ExpTick,
 			Det:     [3]float64{quantVox(r.DetX), quantVox(r.DetY), quantVox(r.DetZ)},
 			Log:     r.Log,
+			Cells:   wireCells(r.Cells),
 		})
 	}
 	raw, err := json.Marshal(out)
@@ -122,6 +139,38 @@ func (w *Writer) writeSmokeVoxels() error {
 		return fmt.Errorf("couldn't write the smoke voxel journals: %w", err)
 	}
 	return nil
+}
+
+// wireCells maps the materialized delta stream onto the wire shape
+// (empty deltas never occur — Deltas only emits a change — but a nil
+// stream stays an omitted field).
+func wireCells(deltas []smokevox.Delta) []wireCell {
+	if len(deltas) == 0 {
+		return nil
+	}
+	out := make([]wireCell, 0, len(deltas))
+	for _, d := range deltas {
+		e := wireCell{d.Tick}
+		if len(d.Added) > 0 {
+			e = append(e, cellsToInts(d.Added))
+		}
+		if len(d.Removed) > 0 {
+			for len(e) < 2 {
+				e = append(e, []int{})
+			}
+			e = append(e, cellsToInts(d.Removed))
+		}
+		out = append(out, e)
+	}
+	return out
+}
+
+func cellsToInts(cs []smokevox.Cell) []int {
+	out := make([]int, len(cs))
+	for i, c := range cs {
+		out[i] = int(c)
+	}
+	return out
 }
 
 // quantVox rounds a coordinate onto the 0.1 u grid smokevoxels.json

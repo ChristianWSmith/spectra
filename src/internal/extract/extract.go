@@ -23,6 +23,7 @@ import (
 
 	"github.com/ChristianWSmith/spectra/internal/encounter"
 	"github.com/ChristianWSmith/spectra/internal/models"
+	"github.com/ChristianWSmith/spectra/internal/smokevox"
 )
 
 // ParserVersion is recorded per match (matches.parser_version).
@@ -413,7 +414,11 @@ func Parse(ctx context.Context, r io.Reader, opts ParseOptions) (*models.Extract
 	// its lifecycle events pair at finish() after the parse, so no
 	// buffering (the pairing is window-based, like the format probe's).
 	voxSampler := &smokeVoxSampler{}
-	if opts.SmokeVoxels != nil {
+	// Journals are captured when EITHER consumer is wired: the sidecar
+	// sink stores them, and the window stamping reconstructs them (the
+	// marriage — one capture, both readers).
+	voxNeeds := opts.SmokeVoxels != nil || wc != nil
+	if voxNeeds {
 		p.RegisterEventHandler(func(e events.SmokeStart) {
 			voxSampler.noteDet(e, p.GameState().IngameTick())
 		})
@@ -474,7 +479,7 @@ func Parse(ctx context.Context, r io.Reader, opts ParseOptions) (*models.Extract
 		// Voxel journals (smokevox.go): same gate and stored round as the
 		// fire cells — a smoke outside the counted rounds has no stored
 		// row to join. The sampler keeps only observable, grown logs.
-		wantSmoke := gateOpen && !a.discarding && opts.SmokeVoxels != nil && sinkErr == nil
+		wantSmoke := gateOpen && !a.discarding && voxNeeds && sinkErr == nil
 		smokeRound := len(a.rounds)
 		// Sample once per frame (S11): one target walk, one position read
 		// and one state read per participant, shared by every sink that
@@ -681,14 +686,18 @@ func Parse(ctx context.Context, r io.Reader, opts ParseOptions) (*models.Extract
 
 	// Voxel journal capture (smokevox.go): the logs are final only now
 	// (the entities have left the stream, or the demo ended), so the one
-	// batch is delivered after the parse — paired with the lifecycle
-	// events by entity id and tick window inside finish().
-	if opts.SmokeVoxels != nil {
-		if recs := voxSampler.finish(); len(recs) > 0 {
-			if err := opts.SmokeVoxels.AddSmokeVoxels(recs); err != nil {
-				return nil, fmt.Errorf("extract: smoke voxel sink: %w", err)
-			}
-		}
+	// batch is finished after the parse — paired with the lifecycle
+	// events by entity id and tick window inside finish(). The batch is
+	// held, not delivered yet: the canonical reconstruction
+	// (internal/smokevox) materializes each record's resolved cell stream
+	// from the match's HE detonations (m.Events, only assembled by
+	// a.build() below), and BOTH consumers — the sidecar sink and the
+	// window stamping — read that one materialization (the owner's
+	// marriage ruling, 2026-12-06). Windows are on ⇒ journals are
+	// captured even when no sidecar sink is wired (visibility needs them).
+	var voxRecs []SmokeVoxRecord
+	if opts.SmokeVoxels != nil || wc != nil {
+		voxRecs = voxSampler.finish()
 	}
 
 	// Final-state snapshot: end-of-demo roster (provenance flag + scoreboard
@@ -763,6 +772,22 @@ func Parse(ctx context.Context, r io.Reader, opts ParseOptions) (*models.Extract
 		opts.OnBuild()
 	}
 	m := a.build()
+	// Smoke voxel journals: decode → reconstruct → HE carve, once, after
+	// the match (and its HE detonation rows) exists. The materialized
+	// cell deltas ride the records to the sidecar; the timelines join the
+	// window stamping below — one truth for both consumers.
+	var voxTLs map[smokeVoxKey]*smokevox.Timeline
+	if len(voxRecs) > 0 {
+		voxTLs = materializeSmokeVoxels(voxRecs, heBlasts(m))
+		if opts.SmokeVoxels != nil {
+			if err := opts.SmokeVoxels.AddSmokeVoxels(voxRecs); err != nil {
+				return nil, fmt.Errorf("extract: smoke voxel sink: %w", err)
+			}
+		}
+	}
+	if wc != nil {
+		wc.voxels = voxTLs
+	}
 	if wc != nil && len(wc.frames) > 0 {
 		// The map name is final only now. A missing geometry cache is a
 		// warning: the match still imports, without windows.

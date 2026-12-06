@@ -5,6 +5,7 @@ import (
 
 	"github.com/ChristianWSmith/spectra/internal/encounter"
 	"github.com/ChristianWSmith/spectra/internal/models"
+	"github.com/ChristianWSmith/spectra/internal/smokevox"
 )
 
 // windowPrev is the last positioned sample of one player on the tick stream —
@@ -36,6 +37,13 @@ type windowCollector struct {
 	prev       map[string]windowPrev
 	lastSample int32
 	haveSample bool
+
+	// voxels are the canonical smoke timelines (internal/smokevox,
+	// materialized post-parse in Parse — decode → growth → HE carve),
+	// keyed (round, entity). Set before build; nil means every volume
+	// stamps through the sphere fallback. This is the marriage: the
+	// stamped flag and the replay's drawn cells read ONE reconstruction.
+	voxels map[smokeVoxKey]*smokevox.Timeline
 }
 
 // add records one frame. A repeated tick (the parser re-observes a tick) is
@@ -124,7 +132,16 @@ func (c *windowCollector) build(m *models.ExtractedMatch) {
 	// Smoke coverage: paired once per match from the raw smoke rows, then
 	// stamped per window sample at window-build time (stored, never
 	// re-derived at read time). Blind/flash events play no part (smoke.go).
+	// Each volume is joined to its reconstructed voxel timeline by
+	// (round, entity) — the replay's own journal key — so the flag and
+	// the drawn cells are one truth; an unjoined volume keeps the
+	// documented sphere fallback.
 	smokes := smokeVolumes(m)
+	for i := range smokes {
+		if tl := c.voxels[smokeVoxKey{round: smokes[i].Round, entity: smokes[i].Entity}]; tl != nil {
+			smokes[i].Cells = tl
+		}
+	}
 	rows := make([]models.EncounterWindow, len(wins))
 	for i, w := range wins {
 		rows[i] = models.EncounterWindow{
