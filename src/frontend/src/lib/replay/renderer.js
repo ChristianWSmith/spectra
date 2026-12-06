@@ -67,6 +67,7 @@ import { LIFETIME_OVERLAY_ALPHA, remainingLifetimeFraction } from './lifetime.js
 // world.js loadFireCells, pushed through setFireCells, queried per
 // playhead tick in drawGrenades — cellsAt answers which cells burn NOW.
 import { cellsAt, fireCellKey } from './firecells.js';
+import { journalCellsAt, smokeVoxKey, VOX_CELL_U } from './smokevoxels.js';
 // fmt.js chatTag — the ONE chat display rule's tag spelling (drawChat).
 // The seconds clock (fmtClock over tickSeconds) used to ride here too,
 // aliased as fmtClockSecs for the bottom playback readout's `loop:`
@@ -1793,6 +1794,19 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
     fireCells = cells || null;
   }
 
+  // smokeVoxels — the per-match smoke voxel journals (setSmokeVoxels:
+  // world.js loadSmokeVoxels → sidecar smokevoxels.json): a Map
+  // `${round}:${projectileEntity}` → the smoke's reconstructed cloud
+  // steps, or null/absent for no stream (the fixed-radius smoke circle —
+  // today's draw, the chord equivalent).
+  let smokeVoxels = null;
+
+  // setSmokeVoxels(journals) — the smoke voxel journals. Additive like
+  // the other world setters; no rebuild (the lookup is per row per frame).
+  function setSmokeVoxels(journals) {
+    smokeVoxels = journals || null;
+  }
+
   // rebuildPolylines — THE throw→det pairing pass (was setLandmarks'
   // tail): one polyline per throw, its vertices from the TRUE per-tick
   // track when the projectile's samples cover the flight (trackVerts),
@@ -2638,6 +2652,36 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
       // SMOKE_CT/SMOKE_T) at the SAME 0.3/0.55 alphas as the old neutral;
       // an unresolvable thrower keeps that neutral gray verbatim.
       const rgb = smokeColorRGB(l);
+      // The SMOKE VOXEL journal (sidecar smokevoxels.json — world.js
+      // loadSmokeVoxels, keyed by round + the detonate row's `entityid`
+      // stamp): the cloud RECONSTRUCTED from the networked simulation
+      // inputs (smokevoxels.js — seed, rejection masks, stop-seeding),
+      // one 20 u cell per filled voxel, z through the same scaleForZ
+      // path. The cells share ONE path, so overlapping fills composite
+      // uniformly and every cell's outline draws the voxel grid. A row
+      // the stream cannot identify (no `smokeEntity` stamp, no journal
+      // for it, an undecodable log) falls through to the fixed-radius
+      // circle below — absence is ordinary, never a guess.
+      const vox =
+        smokeVoxels && Number.isFinite(l.smokeEntity)
+          ? smokeVoxels.get(smokeVoxKey(l.round, l.smokeEntity))
+          : null;
+      const voxCells = vox ? journalCellsAt(vox, tick) : null;
+      if (voxCells && voxCells.length) {
+        ctx.fillStyle = `rgba(${rgb}, ${0.3 * fade})`;
+        ctx.strokeStyle = `rgba(${rgb}, ${0.55 * fade})`;
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        for (const cell of voxCells) {
+          const cc = worldToScreen(cell.x, cell.y, cell.z, scr4);
+          const half = ((VOX_CELL_U / 2) / scaleForZ(cell.z)) * cam.fit * cam.zoom;
+          ctx.rect(cc.x - half, cc.y - half, half * 2, half * 2);
+        }
+        ctx.fill();
+        ctx.stroke();
+        lifetimeWedge(c.x, c.y, r, remainingLifetimeFraction(l.tick, end, tick));
+        continue;
+      }
       ctx.fillStyle = `rgba(${rgb}, ${0.3 * fade})`;
       ctx.strokeStyle = `rgba(${rgb}, ${0.55 * fade})`;
       ctx.lineWidth = 1.5;
@@ -4873,6 +4917,7 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
     setDecoyPlan,
     setGrenadeTracks,
     setFireCells,
+    setSmokeVoxels,
     setDropLayers,
     setKitEvidence,
     setStateIndex,

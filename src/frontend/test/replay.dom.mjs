@@ -203,6 +203,11 @@ for (const rel of [
   // parses fires.json through it, renderer.js queries cellsAt per
   // playhead tick) — copy it or both graphs fail to link above.
   'firecells.js',
+  // smokevoxels.js is the SMOKE VOXEL journal's read model (world.js
+  // parses smokevoxels.json through it, renderer.js queries
+  // journalCellsAt per playhead tick) — copy it or both graphs fail to
+  // link above.
+  'smokevoxels.js',
   // feed.js is THE feed runtime (the one filter → query composer, the
   // source descriptors with their paging/merge, the ?sel= + export
   // shaping) — Replay imports it beside landmarks.js; copy it or the
@@ -798,6 +803,12 @@ writeFileSync(
       // pushes both before the rows; null = no stream → the renderer's
       // fixed-radius fire circle).
       globalThis.__fireCells = v || null;
+    },
+    setSmokeVoxels(v) {
+      // The per-smoke voxel journals ride with the cell streams (the same
+      // fail-soft push; null = no stream → the renderer's fixed-radius
+      // smoke circle).
+      globalThis.__smokeVoxels = v || null;
     },
     setKitEvidence(v) {
       // Recorded so the driver can pin the kit-evidence wiring: the

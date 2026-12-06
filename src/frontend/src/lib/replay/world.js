@@ -42,6 +42,7 @@ import { DRAW_KINDS, normalizeWorld } from './landmarks.js';
 import { slotAliveHelmetAt } from './sfx.js';
 import { buildKitEvidence, buyEndsFromRows } from './kits.js';
 import { parseFiresDoc, parseFireOuts, fireCellKey } from './firecells.js';
+import { parseSmokeVoxDoc } from './smokevoxels.js';
 
 // The grenade kinds whose rows carry a projectile entity (the bulk
 // EventDetail read hydrates it — see hydrateGrenadeEntities).
@@ -176,7 +177,11 @@ export async function loadWorld({ matchId, players, stateIndex, ticks, tickRate,
   // projections of the one document ride together: the cell streams and
   // the per-fire flame-out stamps (`o`).
   const fires = await loadFireCells(matchId);
-  return buildWorld(hydrated, buyEndsFromRows(bt), areaEnds, areaEnts, tickRate, tracks, fires);
+  // The per-smoke voxel journals (sidecar smokevoxels.json): the fourth
+  // fail-soft side channel — null (404 / failed read / malformed) → the
+  // renderer draws the fixed-radius smoke circle it draws today.
+  const smokeVox = await loadSmokeVoxels(matchId);
+  return buildWorld(hydrated, buyEndsFromRows(bt), areaEnds, areaEnts, tickRate, tracks, fires, smokeVox);
 }
 
 // buildWorld — raw (stamped) anchor rows → THE world object: the
@@ -186,12 +191,12 @@ export async function loadWorld({ matchId, players, stateIndex, ticks, tickRate,
 // rebuilds). kitEv stays null while there is no boundary at all — an
 // unknown answer, never a guessed one — exactly the tri-state the cards
 // read.
-function buildWorld(rawRows, buyEnds, areaEnds, areaEnts, tickRate, tracks, fires) {
+function buildWorld(rawRows, buyEnds, areaEnds, areaEnts, tickRate, tracks, fires, smokeVox) {
   const fireOuts = (fires && fires.outs) || null;
   const rows = (rawRows || [])
     .map((r) => normalizeWorld(r))
     .filter(Boolean)
-    .map((r) => stampFireOut(stampFireEntity(stampAreaEnd(r, areaEnds), areaEnts), fireOuts));
+    .map((r) => stampFireOut(stampAreaEntity(stampAreaEnd(r, areaEnds), areaEnts), fireOuts));
   return {
     rows,
     buyEnds: buyEnds || null,
@@ -209,6 +214,12 @@ function buildWorld(rawRows, buyEnds, areaEnds, areaEnts, tickRate, tracks, fire
     // document's flame-out stamps are NOT here: they were merged into
     // the fire ROWS by stampFireOut, which is where the end is read.)
     fires: (fires && fires.cells) || null,
+    // Per-smoke voxel journals (loadSmokeVoxels → sidecar
+    // smokevoxels.json): a Map `${round}:${projectileEntity}` → the
+    // smoke's reconstructed cloud steps, or null when the match has no
+    // stream — the renderer then draws the fixed-radius circle (never
+    // a guessed footprint). Same absent = unknown world key.
+    smokeVoxels: smokeVox || null,
   };
 }
 
@@ -228,21 +239,26 @@ function stampAreaEnd(row, areaEnds) {
   return { ...row, areaEndTick: end };
 }
 
-// stampFireEntity — the inferno ENTITY stamp on ONE normalized fire
-// row: fires.json keys a fire's cells by (round, inferno entity id),
-// and the id lives only on the generic inferno_startburn row (payload
-// `entityid`; extract stamps the TYPED blast row with the PROJECTILE id
-// instead — handlers.go, why the two differ for startburn). The world
-// reads it from the same start rows loadAreaEnds already fetched
-// (bucket/round/startTick keyed), so no extra read. A fire row with no
-// start row keeps NO field → the renderer draws the fixed-radius
-// circle (unknown, never a guessed id). Pure — only fire rows are
-// candidates, like stampAreaEnd.
-function stampFireEntity(row, areaEnts) {
-  if (row.bucket !== 'fire') return row;
-  const id = areaEnts && areaEnts.get(`fire:${row.round}:${row.tick}`);
+// stampAreaEntity — the START row's entity id on the typed smoke/fire
+// row: BOTH sidecar cell streams (fires.json's inferno cells,
+// smokevoxels.json's smoke journals) are keyed (round, entity), and the
+// id lives only on the generic START row (payload `entityid`; extract
+// stamps the TYPED blast row with the PROJECTILE id instead — handlers.go,
+// why the two differ for startburn). The world reads it from the same
+// start rows loadAreaEnds already fetched (bucket/round/startTick keyed),
+// so no extra read. The stamp's FIELD is the bucket's own (`fireEntity`,
+// `smokeEntity` — the criterion is the sidecar key, not the stream). A
+// row with no start row keeps NO field → the renderer draws the
+// fixed-radius circle (unknown, never a guessed id). Pure — only smoke
+// and fire rows are candidates, like stampAreaEnd. Runs BEFORE
+// stampFireOut, which reads `fireEntity`.
+function stampAreaEntity(row, areaEnts) {
+  if (row.bucket !== 'fire' && row.bucket !== 'smoke') return row;
+  const id = areaEnts && areaEnts.get(`${row.bucket}:${row.round}:${row.tick}`);
   if (!Number.isFinite(id) || id <= 0) return row;
-  return { ...row, fireEntity: id };
+  return row.bucket === 'fire'
+    ? { ...row, fireEntity: id }
+    : { ...row, smokeEntity: id };
 }
 
 // stampFireOut — the FLAME-OUT stamp on ONE normalized fire row
@@ -318,9 +334,10 @@ async function loadGrenadeTracks(matchId) {
 // entity ids, both out of the AREA_END_JOBS generic reads:
 //   · ends — `${bucket}:${round}:${startTick}` → the recorded end tick;
 //   · ents — `${bucket}:${round}:${startTick}` → the generic row's
-//     `entityid` (the INFERNO entity id a fire's cell stream is keyed
-//     by — loadFireCells → sidecar fires.json — stamped by
-//     stampFireEntity; the smoke side records it too, unused).
+//     `entityid` (the ids the sidecar cell streams are keyed by —
+//     loadFireCells → sidecar fires.json stamped as `fireEntity`, and
+//     loadSmokeVoxels → sidecar smokevoxels.json stamped as
+//     `smokeEntity`, both by stampAreaEntity).
 // The four name reads run in parallel; a rejected read yields [] for
 // that name (→ no pairs for that job), so one failed side channel can
 // never fail the load or invent an end. Pairing is FIFO per key:
@@ -381,6 +398,25 @@ async function loadFireCells(matchId) {
     const cells = parseFiresDoc(doc);
     if (!cells) return null; // malformed document = absence (its stamps too)
     return { cells, outs: parseFireOuts(doc) };
+  } catch {
+    return null;
+  }
+}
+
+// loadSmokeVoxels — the per-smoke voxel journals (the sidecar's
+// smokevoxels.json through its HTTP route): the smokevoxels.js Map
+// (parse + reconstruction already run) or null. Fail-soft like every
+// side channel — 404 (a parse before the stream existed, or no smoke in
+// a counted round), a rejected read, a malformed document or a log that
+// fails the pinned frame layout all answer null, and the renderer then
+// draws the fixed-radius circle it draws today (never a fabricated
+// footprint).
+async function loadSmokeVoxels(matchId) {
+  try {
+    const res = await fetch(`/api/sidecar/${matchId}/smokevoxels`);
+    if (!res.ok) return null; // 404 = ordinary absence
+    const doc = await res.json();
+    return parseSmokeVoxDoc(doc);
   } catch {
     return null;
   }
@@ -538,6 +574,9 @@ export function pushWorldToRenderer(renderer, world, decoyPlan) {
   // The inferno cell streams ride with the tracks (the same fail-soft
   // contract: null = no stream → the fixed-radius fire circle).
   renderer.setFireCells(world.fires);
+  // The per-smoke voxel journals ride with them (the same fail-soft
+  // contract: null = no stream → the fixed-radius smoke circle).
+  renderer.setSmokeVoxels(world.smokeVoxels);
   renderer.setLandmarks(world.rows);
   // Defuse-kit evidence beside the landmarks (the same additive-setter
   // contract): the precomputed [from,to) windows the kit marker reads.
