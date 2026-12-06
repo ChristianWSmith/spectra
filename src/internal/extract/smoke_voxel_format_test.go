@@ -30,6 +30,12 @@ import (
 //	   m_nVoxelUpdate burst / size drop / byte-region clear at or just after
 //	   the HE tick, versus the baseline cadence? With a negative control
 //	   (deterministic non-HE ticks against the same live smokes).
+//	C. CELLS: what does a frame payload mean, and where do cells sit in the
+//	   world? The seed frame's occupancy list decodes to grid coordinates
+//	   in [0,32)³; the grid is 32³ cells of 20 u centred on the detonation
+//	   position (world = det + (cell − 15.5) · 20 per axis). See
+//	   decodeVoxLogCells for the payload layout and assertVoxCells for the
+//	   golden pins.
 //
 // Method: one parse of golden de_cache. Per smoke generation we keep the
 // per-frame (tick, m_nVoxelUpdate, m_nVoxelFrameDataSize) series and a byte
@@ -251,6 +257,9 @@ func TestGoldenSmokeVoxelFormat(t *testing.T) {
 	logSmokePropCensus(t, propUnion)
 	logVoxFormat(t, gens)
 	assertVoxFormat(t, gens)
+
+	// ---- C: cell semantics (index → world) ----
+	assertVoxCells(t, gens)
 
 	// ---- B: HE → update correlation ----
 	heTable := correlateHE(t, gens, hes)
@@ -1193,6 +1202,312 @@ func assertNoHEBlowOpen(t *testing.T, rows []heRow) {
 		t.Errorf("HE windows appended %.1f B vs %.1f B expected from the smoke's own cadence — extra payload?",
 			heGrow/float64(len(rows)), expGrow/float64(len(rows)))
 	}
+}
+
+// ---------------------------------------------------------------------------
+// C: cell semantics — seed cells → world positions
+// ---------------------------------------------------------------------------
+
+// voxCell is one decoded seed cell: grid coordinates in [0, 32) plus the
+// entry's 5 trailing state bytes (their meaning is not decoded here; the
+// seed list is a simulation INPUT, not the filled cloud).
+type voxCell struct {
+	x, y, z byte
+	state   [5]byte
+}
+
+// voxLogCells is the decoded cell semantics of one smoke's framed log.
+type voxLogCells struct {
+	seed        []voxCell // the occupancy list (golden: exactly one frame carries it)
+	seedOrdinal int       // ordinal of the frame that carried the FIRST occupancy list
+	occFrames   int       // frames carrying an occupancy list (golden: 1)
+	frames      int       // total frames walked
+	flagsSeen   int       // bitmask 1<<payload[1] over all frames (golden: {0,2,3})
+	stopFrac    float64   // ordinal fraction of the first stop-seeding frame; -1 if never
+	maxWord     int       // largest rejection-word index seen
+	auxRecords  int       // 20-byte auxiliary records (golden: 0)
+}
+
+// decodeVoxLogCells decodes the cell semantics of a framed log. The framing
+// itself (u16 ordinal | u16 payloadLen | payload, append-only) is pinned by
+// assertVoxFormat; here every payload is parsed under the layout established
+// on golden de_cache (structural facts only — no byte values):
+//
+//	payload[0] stop-seeding flag, 0 or 1
+//	payload[1] section flags: bit 0 = seed list, bit 1 = rejection words
+//	          (golden carries exactly {0, 2, 3}: heartbeats, deltas, seed)
+//	bit0 set: u8 count, then count × 8-byte cells [x y z state×5], x,y,z < 32
+//	bit1 set: u16 count, then count × 10-byte words
+//	          [u16 wordIndex (< 512)] [u64 rejection mask]
+//	tail:     u8 extraCount, then extraCount × 20-byte auxiliary records
+//	          (golden: extraCount == 0 on every frame)
+//
+// The occupancy list is transmitted ONCE (frame 0) and never replaced; the
+// evolving cloud is the client simulation's output and is NOT in this log.
+// Any structural violation returns an error instead of guessing.
+func decodeVoxLogCells(buf []byte, size int) (voxLogCells, error) {
+	var out voxLogCells
+	out.stopFrac = -1
+	pos, ord := 0, 0
+	firstStop := -1
+	for pos < size {
+		if pos+4 > size {
+			return out, fmt.Errorf("frame %d: header past size %d", ord, size)
+		}
+		pl := int(buf[pos+2]) | int(buf[pos+3])<<8
+		if pos+4+pl > size {
+			return out, fmt.Errorf("frame %d: payload %d overruns size %d", ord, pl, size)
+		}
+		p := buf[pos+4 : pos+4+pl]
+		if len(p) < 2 {
+			return out, fmt.Errorf("frame %d: payload %d too short", ord, len(p))
+		}
+		out.frames++
+		if p[0] > 1 {
+			return out, fmt.Errorf("frame %d: stop-seeding flag %d", ord, p[0])
+		}
+		if p[0] == 1 && firstStop < 0 {
+			firstStop = ord
+		}
+		flags := int(p[1])
+		if flags & ^3 != 0 {
+			return out, fmt.Errorf("frame %d: section flags %d", ord, flags)
+		}
+		out.flagsSeen |= 1 << flags
+		off := 2
+		if flags&1 != 0 {
+			if len(p) < 3 {
+				return out, fmt.Errorf("frame %d: seed count past payload", ord)
+			}
+			cnt := int(p[2])
+			off = 3
+			if off+cnt*8 > len(p) {
+				return out, fmt.Errorf("frame %d: %d seed cells overrun payload %d", ord, cnt, len(p))
+			}
+			if out.occFrames == 0 {
+				out.seedOrdinal = ord
+				out.seed = make([]voxCell, cnt)
+				for i := 0; i < cnt; i++ {
+					x, y, z := p[off+i*8], p[off+i*8+1], p[off+i*8+2]
+					if x >= 32 || y >= 32 || z >= 32 {
+						return out, fmt.Errorf("frame %d: cell %d (%d,%d,%d) outside the 32³ grid", ord, i, x, y, z)
+					}
+					out.seed[i] = voxCell{x: x, y: y, z: z}
+					copy(out.seed[i].state[:], p[off+i*8+3:off+i*8+8])
+				}
+			}
+			off += cnt * 8
+			out.occFrames++
+		}
+		if flags&2 != 0 {
+			if off+2 > len(p) {
+				return out, fmt.Errorf("frame %d: rejection-word count past payload", ord)
+			}
+			cnt := int(p[off]) | int(p[off+1])<<8
+			off += 2
+			if off+cnt*10 > len(p) {
+				return out, fmt.Errorf("frame %d: %d rejection words overrun payload %d", ord, cnt, len(p))
+			}
+			for i := 0; i < cnt; i++ {
+				wi := int(p[off+i*10]) | int(p[off+i*10+1])<<8
+				if wi >= 512 {
+					return out, fmt.Errorf("frame %d: rejection word index %d outside the 32³ grid", ord, wi)
+				}
+				if wi > out.maxWord {
+					out.maxWord = wi
+				}
+			}
+			off += cnt * 10
+		}
+		if off >= len(p) {
+			return out, fmt.Errorf("frame %d: missing auxiliary-record count", ord)
+		}
+		ec := int(p[off])
+		off++
+		if off+ec*20 > len(p) {
+			return out, fmt.Errorf("frame %d: %d auxiliary records overrun payload %d", ord, ec, len(p))
+		}
+		out.auxRecords += ec
+		off += ec * 20
+		if off != len(p) {
+			return out, fmt.Errorf("frame %d: %d trailing payload bytes", ord, len(p)-off)
+		}
+		pos += 4 + pl
+		ord++
+	}
+	if pos != size {
+		return out, fmt.Errorf("frame walk ended at %d, size %d", pos, size)
+	}
+	if firstStop >= 0 && ord > 1 {
+		out.stopFrac = float64(firstStop) / float64(ord-1)
+	}
+	return out, nil
+}
+
+// assertVoxCells pins the decoded cell semantics on golden de_cache:
+//
+//	Every frame parses exactly under the payload layout (23k+ frames, no
+//	trailing bytes, no coordinate outside [0,32)³, no rejection word outside
+//	[0,512)). Each smoke carries exactly ONE occupancy list, at frame 0, of
+//	40–44 seed cells, and that list is byte-stable for the smoke's whole life
+//	decoded from every snapshot. Mapped to the world as det + (cell − 15.5)·20
+//	per axis, the seed cells of every smoke sit on a sane cloud footprint:
+//	at least one cell within 20 u of the detonation centre, farthest cell
+//	80–160 u out (the known ~144 u smoke circle), vertical span ≤ 280 u with
+//	every cell within ±180 u of the detonation height, and the cell barycentre
+//	within 4 cells of the grid centre. Stop-seeding arrives only in the last
+//	fifth of a smoke's frame life. No 20-byte auxiliary record appears on
+//	golden (their semantics stay open).
+func assertVoxCells(t *testing.T, gens []*voxGen) {
+	t.Helper()
+	decoded, neverStop := 0, 0
+	var seedCounts, maxRads, minRads, zSpans, stopFracs []int
+	flagsUnion := 0
+	maxWordSeen := -1
+	cellsBelow, cellsTotal := 0, 0
+	states := map[[5]byte]bool{}
+	for _, g := range gens {
+		if len(g.snaps) == 0 {
+			continue
+		}
+		if !g.haveDetPos {
+			t.Errorf("entity %d: no detonation position — cannot map cells to the world", g.id)
+			continue
+		}
+		final := g.snaps[len(g.snaps)-1]
+		cells, err := decodeVoxLogCells(final.buf, int(final.size))
+		if err != nil {
+			t.Errorf("entity %d: cell decode of final log: %v", g.id, err)
+			continue
+		}
+		if cells.occFrames != 1 || cells.seedOrdinal != 0 {
+			t.Errorf("entity %d: occupancy list on %d frames (first at ordinal %d), want exactly frame 0",
+				g.id, cells.occFrames, cells.seedOrdinal)
+			continue
+		}
+		n := len(cells.seed)
+		if n < 40 || n > 44 {
+			t.Errorf("entity %d: seed cell count %d, want 40–44", g.id, n)
+		}
+		// determinism: the decoded seed is identical from EVERY snapshot that
+		// carries it (the list never changes for the smoke's whole life).
+		for i := range g.snaps {
+			s := g.snaps[i]
+			if s.size == 0 {
+				continue
+			}
+			again, err := decodeVoxLogCells(s.buf, int(s.size))
+			if err != nil {
+				t.Errorf("entity %d snap %d: cell decode: %v", g.id, i, err)
+				break
+			}
+			if len(again.seed) != len(cells.seed) {
+				t.Errorf("entity %d snap %d: seed cell count %d != final %d", g.id, i, len(again.seed), len(cells.seed))
+				break
+			}
+			for j := range again.seed {
+				if again.seed[j] != cells.seed[j] {
+					t.Errorf("entity %d snap %d: seed cell %d changed across the smoke's life", g.id, i, j)
+					break
+				}
+			}
+		}
+		// world geometry: det + (cell − 15.5) · 20 per axis.
+		rmin, rmax := math.MaxFloat64, 0.0
+		zlo, zhi := math.MaxFloat64, -math.MaxFloat64
+		var sx, sy float64
+		for _, c := range cells.seed {
+			dx := (float64(c.x) - 15.5) * 20
+			dy := (float64(c.y) - 15.5) * 20
+			dz := (float64(c.z) - 15.5) * 20
+			if c.z < 16 {
+				cellsBelow++
+			}
+			cellsTotal++
+			states[c.state] = true
+			r := math.Sqrt(dx*dx + dy*dy)
+			if r < rmin {
+				rmin = r
+			}
+			if r > rmax {
+				rmax = r
+			}
+			if dz < zlo {
+				zlo = dz
+			}
+			if dz > zhi {
+				zhi = dz
+			}
+			sx += float64(c.x)
+			sy += float64(c.y)
+		}
+		if n > 0 {
+			sx /= float64(n)
+			sy /= float64(n)
+		}
+		if rmin > 20 {
+			t.Errorf("entity %d: no seed cell within %.0f u of the detonation centre (closest %.0f u)",
+				g.id, 20.0, rmin)
+		}
+		if rmax < 80 || rmax > 160 {
+			t.Errorf("entity %d: farthest seed cell %.0f u from the detonation centre, want 80–160 u (known ~144 u cloud)", g.id, rmax)
+		}
+		if zhi-zlo > 280 {
+			t.Errorf("entity %d: seed vertical span %.0f u, want ≤ 280 u", g.id, zhi-zlo)
+		}
+		if zlo < -180 || zhi > 180 {
+			t.Errorf("entity %d: seed cells outside ±180 u of the detonation height [%.0f, %.0f]", g.id, zlo, zhi)
+		}
+		if math.Abs(sx-16) > 4 || math.Abs(sy-16) > 4 {
+			t.Errorf("entity %d: seed barycentre (%.1f, %.1f) more than 4 cells from the grid centre", g.id, sx, sy)
+		}
+		if cells.stopFrac < 0 {
+			neverStop++
+		} else if cells.stopFrac < 0.8 {
+			t.Errorf("entity %d: first stop-seeding frame at %.0f%% of frame life, want ≥ 80%%", g.id, 100*cells.stopFrac)
+		}
+		if cells.auxRecords != 0 {
+			t.Errorf("entity %d: %d auxiliary 20-byte records on golden (semantics unverified — do not skip them silently)", g.id, cells.auxRecords)
+		}
+		flagsUnion |= cells.flagsSeen
+		if cells.maxWord > maxWordSeen {
+			maxWordSeen = cells.maxWord
+		}
+		seedCounts = append(seedCounts, n)
+		maxRads = append(maxRads, int(rmax))
+		minRads = append(minRads, int(rmin))
+		zSpans = append(zSpans, int(zhi-zlo))
+		if cells.stopFrac >= 0 {
+			stopFracs = append(stopFracs, int(100*cells.stopFrac))
+		}
+		decoded++
+	}
+	if decoded == 0 {
+		t.Fatal("no smoke logs decoded for cell semantics")
+	}
+	// golden's frame payload flags are exactly {0 heartbeat, 2 delta, 3 seed};
+	// a flags==1 frame (occupancy without rejection words) never appears.
+	const wantFlags = 1<<0 | 1<<2 | 1<<3
+	if flagsUnion != wantFlags {
+		t.Errorf("frame payload flag set = %#b, want %#b (heartbeat/delta/seed only)", flagsUnion, wantFlags)
+	}
+	// Orientation of the vertical axis: cell z=16 is the first cell whose
+	// centre sits ABOVE the detonation height (world +10 u), z=15 spans
+	// [−20, 0] below it. Seeds below the origin are a small minority on
+	// golden (a smoke resting on elevated ground may seed a little under its
+	// own origin); a flipped z axis would put most cells underground.
+	if cellsTotal == 0 || cellsBelow*10 > cellsTotal {
+		t.Errorf("seed cells below the detonation height: %d/%d, want ≤10%% (the cloud grows upward from the ground)", cellsBelow, cellsTotal)
+	}
+	t.Logf("C: %d logs decoded — seed cells min/med/max=%d/%d/%d | farthest cell min/med/max=%d/%d/%d u | closest cell min/max=%d/%d u | z-span min/med/max=%d/%d/%d u",
+		decoded, intMin(seedCounts), intMed(seedCounts), intMax(seedCounts),
+		intMin(maxRads), intMed(maxRads), intMax(maxRads),
+		intMin(minRads), intMax(minRads),
+		intMin(zSpans), intMed(zSpans), intMax(zSpans))
+	t.Logf("C: first stop-seeding frame at %d–%d%% of frame life (%d/%d logs never stop) | max rejection word index=%d (<512) | auxiliary records=0",
+		intMin(stopFracs), intMax(stopFracs), neverStop, decoded, maxWordSeen)
+	t.Logf("C: seed cells below the detonation height %d/%d (%.1f%%) | distinct 5-byte seed state patterns=%d",
+		cellsBelow, cellsTotal, 100*float64(cellsBelow)/float64(maxInt(cellsTotal, 1)), len(states))
 }
 
 // ---------------------------------------------------------------------------
