@@ -666,6 +666,14 @@ func serveSoundFile(w http.ResponseWriter, r *http.Request, dir, name string) {
 //	                                             (tracks.json as JSON;
 //	                                             404 when the match has
 //	                                             no track stream)
+//	/api/sidecar/<matchID>/fires                 inferno cell streams
+//	                                             (fires.json as JSON;
+//	                                             404 when the match has
+//	                                             no cell stream)
+//	/api/sidecar/<matchID>/smokevoxels           smoke voxel journals
+//	                                             (smokevoxels.json as
+//	                                             JSON; 404 when the match
+//	                                             has no journal stream)
 //	/api/sidecar/<matchID>/voice/pcm?steamId=&fromTick=&toTick=
 //	                                             s16le mono @16 kHz window
 //	                                             with a fixed 8-byte header
@@ -687,7 +695,11 @@ func handleSidecar(w http.ResponseWriter, r *http.Request, p string) {
 		return
 	}
 	sub, tail, hasTail := strings.Cut(rem, "/")
-	if sub != "positions" && sub != "meta" && sub != "voice" && sub != "state" && sub != "tracks" {
+	// "fires" belongs here too: its case below was unreachable without it
+	// (the fire-cell stream's route 404'd at this guard) — fixed while
+	// adding "smokevoxels".
+	if sub != "positions" && sub != "meta" && sub != "voice" && sub != "state" &&
+		sub != "tracks" && sub != "fires" && sub != "smokevoxels" {
 		http.NotFound(w, r)
 		return
 	}
@@ -790,6 +802,26 @@ func handleSidecar(w http.ResponseWriter, r *http.Request, p string) {
 		w.Header().Set("Content-Length", strconv.Itoa(len(doc)))
 		if _, err := w.Write(doc); err != nil {
 			log.Printf("sidecar: write fires: %v", err)
+		}
+	case "smokevoxels":
+		// Per-smoke voxel journals (sidecar smokevoxels.go): the raw
+		// JSON document (verbatim m_VoxelFrameData logs, base64). A
+		// match without them (a parse before the stream existed, or no
+		// smoke in a counted round) is 404 — absence, and the replay
+		// draws the fixed-radius circle it draws today.
+		doc, err := sidecar.ReadSmokeVoxels(matchDir)
+		if errors.Is(err, sidecar.ErrNoSmokeVoxels) {
+			http.NotFound(w, r)
+			return
+		}
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("Content-Length", strconv.Itoa(len(doc)))
+		if _, err := w.Write(doc); err != nil {
+			log.Printf("sidecar: write smokevoxels: %v", err)
 		}
 	}
 }

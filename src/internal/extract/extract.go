@@ -194,7 +194,12 @@ type ParseOptions struct {
 	// firecells.go), labeled with the stored round they belong to.
 	// Gated exactly like GrenadePaths. Nil means no cell stream.
 	FireCells FireCellSink
-	NetKey    []byte
+	// SmokeVoxels, if non-nil, receives every smoke generation's
+	// m_VoxelFrameData journal VERBATIM in one batch after the parse
+	// (SmokeVoxSink — smokevox.go). Gated exactly like GrenadePaths.
+	// Nil means no journal capture.
+	SmokeVoxels SmokeVoxSink
+	NetKey      []byte
 	// OnBuild, if non-nil, is called once when the parse has finished and the
 	// match is about to be assembled (a.build): the demo's frames are all read,
 	// and this is the tail work before the caller can save anything. Nil is safe.
@@ -404,6 +409,18 @@ func Parse(ctx context.Context, r io.Reader, opts ParseOptions) (*models.Extract
 	// Per-frame inferno cell states (firecells.go): same shape — one
 	// sampler per Parse call, round-scoped inside.
 	fireSampler := &fireCellSampler{}
+	// Per-smoke voxel journals (smokevox.go): one sampler per Parse call;
+	// its lifecycle events pair at finish() after the parse, so no
+	// buffering (the pairing is window-based, like the format probe's).
+	voxSampler := &smokeVoxSampler{}
+	if opts.SmokeVoxels != nil {
+		p.RegisterEventHandler(func(e events.SmokeStart) {
+			voxSampler.noteDet(e, p.GameState().IngameTick())
+		})
+		p.RegisterEventHandler(func(e events.SmokeExpired) {
+			voxSampler.noteExp(e, p.GameState().IngameTick())
+		})
+	}
 	p.RegisterEventHandler(func(events.FrameDone) {
 		frames++
 		a.flushRaw()
@@ -454,13 +471,18 @@ func Parse(ctx context.Context, r io.Reader, opts ParseOptions) (*models.Extract
 		wantFire := gateOpen && !a.discarding && opts.FireCells != nil && sinkErr == nil
 		var fireSamples []FireCellSample
 		fireRound := len(a.rounds)
+		// Voxel journals (smokevox.go): same gate and stored round as the
+		// fire cells — a smoke outside the counted rounds has no stored
+		// row to join. The sampler keeps only observable, grown logs.
+		wantSmoke := gateOpen && !a.discarding && opts.SmokeVoxels != nil && sinkErr == nil
+		smokeRound := len(a.rounds)
 		// Sample once per frame (S11): one target walk, one position read
 		// and one state read per participant, shared by every sink that
 		// consumes them below. The reads are pure (nothing a sink does
 		// feeds back into them), so taking them before the first AddFrame
 		// yields the same samples the per-sink reads used to take.
 		var ingame int32
-		if (wantPos || wantState || wc != nil || wantGren || wantFire) && sinkErr == nil {
+		if (wantPos || wantState || wc != nil || wantGren || wantFire || wantSmoke) && sinkErr == nil {
 			gs := p.GameState()
 			// Takeover routing (takeover.go appendTargets): during a
 			// reconnect takeover the human's own pawn is the stale
@@ -499,6 +521,11 @@ func Parse(ctx context.Context, r io.Reader, opts ParseOptions) (*models.Extract
 				// and PVS-gated inside the sampler — an unobservable
 				// frame (or an unreadable flag/position) emits nothing.
 				fireSamples = fireSampler.frame(fireRound, int(ingame), gs)
+			}
+			if wantSmoke {
+				// Voxel journals (smokevox.go): observable smoke
+				// projectiles only, log re-read on append-only growth.
+				voxSampler.frame(smokeRound, int(ingame), gs)
 			}
 			posBuf = posBuf[:0]
 			posOKBuf = posOKBuf[:0]
@@ -651,6 +678,18 @@ func Parse(ctx context.Context, r io.Reader, opts ParseOptions) (*models.Extract
 	// Drain the deferred World self-kills still pending at the parse end
 	// (each is a real death).
 	a.flushWorldSelf()
+
+	// Voxel journal capture (smokevox.go): the logs are final only now
+	// (the entities have left the stream, or the demo ended), so the one
+	// batch is delivered after the parse — paired with the lifecycle
+	// events by entity id and tick window inside finish().
+	if opts.SmokeVoxels != nil {
+		if recs := voxSampler.finish(); len(recs) > 0 {
+			if err := opts.SmokeVoxels.AddSmokeVoxels(recs); err != nil {
+				return nil, fmt.Errorf("extract: smoke voxel sink: %w", err)
+			}
+		}
+	}
 
 	// Final-state snapshot: end-of-demo roster (provenance flag + scoreboard
 	// overwrites), teams, and header-derived match metadata. The roster is

@@ -63,6 +63,11 @@ type Writer struct {
 	// like the samples and joined onto a stream at writeFires.
 	fireOuts map[fireKey]int
 
+	// smokeVox are the per-smoke voxel journals (smokevoxels.go): the
+	// parse's one capture batch, serialized once to smokevoxels.json by
+	// Close.
+	smokeVox []extract.SmokeVoxRecord
+
 	// facts are the match-level fields Close copies into meta.json
 	// (SetMatchFacts; zero until the caller sets them).
 	facts MatchFacts
@@ -114,6 +119,9 @@ func NewWriter(dir string, tickRate float64) (*Writer, error) {
 	// Same for the inferno cell streams: Close rewrites fires.json only
 	// when this parse collected samples, so a stale file must go now.
 	_ = os.Remove(filepath.Join(dir, FiresName))
+	// Same for the smoke voxel journals: Close rewrites smokevoxels.json
+	// only when this parse captured logs, so a stale file must go now.
+	_ = os.Remove(filepath.Join(dir, SmokeVoxName))
 	return &Writer{
 		dir:      dir,
 		bin:      bin,
@@ -256,6 +264,12 @@ func (w *Writer) Close(tickRate float64) (Meta, error) {
 	// all when this parse collected none (a stale one was already removed
 	// at NewWriter).
 	if err := w.writeFires(); err != nil {
+		return meta, err
+	}
+	// Smoke voxel journals (smokevoxels.go): one JSON document, or no
+	// file at all when this parse captured none (a stale one was already
+	// removed at NewWriter).
+	if err := w.writeSmokeVoxels(); err != nil {
 		return meta, err
 	}
 	if err := w.bin.Close(); err != nil {

@@ -1082,6 +1082,7 @@ func (im *Importer) process(item queueItem, ctx context.Context, cancel context.
 		// Per-tick grenade flight tracks ride the same Writer (tracks.go)
 		// — buffered during the parse, serialized to tracks.json at Close.
 		GrenadePaths: sw,
+		SmokeVoxels:  sw,
 		// The inferno cell streams (fires.go) ride it too — buffered per
 		// frame, serialized to fires.json at Close.
 		FireCells: sw,
