@@ -42,7 +42,7 @@ const TracksName = "tracks.json"
 // ErrNoTracks is ReadTracks' absence answer: the match directory has no
 // tracks.json (a parse before the stream existed, or one with nothing to
 // write). Absence is not corruption — callers fail soft.
-var ErrNoTracks = errors.New("sidecar: no grenade tracks")
+var ErrNoTracks = errors.New("no recorded grenade flight paths for this match")
 
 // wireTrack / wireTracks describe tracks.json (see the file header).
 type wireTrack struct {

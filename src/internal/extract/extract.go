@@ -447,6 +447,12 @@ func Parse(ctx context.Context, r io.Reader, opts ParseOptions) (*models.Extract
 				// projectiles only, change-compressed and PVS-gated inside
 				// the sampler — an unobservable frame emits nothing.
 				grenSamples = grenSampler.frame(int(ingame), gs)
+				if len(grenSamples) > 0 {
+					// The throw-form inference (throwform.go) reads the
+					// SAME samples the sidecar sink receives: a
+					// projectile's first two are its release velocity.
+					a.noteThrowSamples(grenSamples, p.TickRate())
+				}
 			}
 			posBuf = posBuf[:0]
 			posOKBuf = posOKBuf[:0]

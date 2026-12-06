@@ -65,6 +65,15 @@ export const utility = {
   panelDamage: "Utility damage per round",
   loading: "Loading utility events…",
   titleCoords: "throw world coordinates",
+  // The inferred throw form (extract throwform.go): the demo records
+  // none of the input forms, so the chip's label is DERIVED and says so
+  // in its tooltip — never an asserted throw type.
+  formTitle: "inferred throw type — derived from the throw's first flight samples",
+  formJump: "Jump",
+  formRun: "Run",
+  formFull: "Full",
+  formMedium: "Medium",
+  formLob: "Lob",
   panelBlind: "Blind time per round",
   timeIntoRound: " — time into round ",
   panelLog: "Utility throw log",

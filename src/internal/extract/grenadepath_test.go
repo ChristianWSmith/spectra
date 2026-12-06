@@ -24,6 +24,11 @@ import (
 const grenadeRowDigestPin = "550fd4d7c023330a47f35bfad6c4666d6a1ec0dd900f858187d4d03fef6124a8"
 
 // grenadeRowDigest hashes the four grenade row kinds and counts them.
+// The throw row's INFERRED `form` label (throwform.go — the owner's R4
+// ruling) is stripped before hashing: the digest then pins everything
+// the rows carried BEFORE the label, so the pre-label baseline pin above
+// still proves the label is purely additive (every other field of every
+// grenade row is byte-identical to it).
 func grenadeRowDigest(m *models.ExtractedMatch) (string, map[string]int) {
 	counts := map[string]int{}
 	var buf bytes.Buffer
@@ -35,7 +40,23 @@ func grenadeRowDigest(m *models.ExtractedMatch) (string, map[string]int) {
 			continue
 		}
 		counts[e.Kind]++
-		raw, err := json.Marshal(e)
+		detail := []byte(e.DetailJSON)
+		if e.Kind == models.EventGrenadeThrow {
+			var probe map[string]any
+			if json.Unmarshal(detail, &probe) == nil {
+				if _, has := probe["form"]; has {
+					delete(probe, "form")
+					if b, err := json.Marshal(probe); err == nil {
+						detail = b // same sorted-map marshal the row was written with
+					}
+				}
+			}
+		}
+		// Rebuild the row with (possibly stripped) detail so the hash
+		// covers every OTHER field verbatim.
+		row := e
+		row.DetailJSON = string(detail)
+		raw, err := json.Marshal(row)
 		if err != nil {
 			return "marshal-error", counts
 		}
@@ -44,6 +65,23 @@ func grenadeRowDigest(m *models.ExtractedMatch) (string, map[string]int) {
 	}
 	sum := sha256.Sum256(buf.Bytes())
 	return hex.EncodeToString(sum[:]), counts
+}
+
+// throwFormsOf collects the inferred form labels off the throw rows.
+func throwFormsOf(m *models.ExtractedMatch) map[string]int {
+	out := map[string]int{}
+	for _, e := range m.Events {
+		if e.Kind != models.EventGrenadeThrow {
+			continue
+		}
+		var d struct {
+			Form string `json:"form"`
+		}
+		if json.Unmarshal([]byte(e.DetailJSON), &d) == nil && d.Form != "" {
+			out[d.Form]++
+		}
+	}
+	return out
 }
 
 // openGoldenDemo opens the repo-root golden demo, sniffing the zstd frame
@@ -126,6 +164,21 @@ func TestGrenadeRowsStableWithTracks(t *testing.T) {
 	t.Logf("grenade row digest: %s", digest)
 	if digest != grenadeRowDigestPin {
 		t.Errorf("grenade rows changed:\n got %s\nwant %s", digest, grenadeRowDigestPin)
+	}
+	// The inferred throw form (throwform.go): stamped, one of the five
+	// labels, and only ever on a throw row. The digest above already
+	// proves the label is additive (it hashes with `form` stripped).
+	forms := throwFormsOf(m)
+	t.Logf("inferred throw forms: %v", forms)
+	if len(forms) == 0 {
+		t.Error("no throw row carries an inferred form — the label never stamped")
+	}
+	for f := range forms {
+		switch f {
+		case "jump", "run", "full", "medium", "lob":
+		default:
+			t.Errorf("unknown throw form label %q", f)
+		}
 	}
 	if counts["grenade_throw"] == 0 || counts["grenade_bounce"] == 0 {
 		t.Fatalf("golden demo lost its grenade rows: %v", counts)

@@ -1,6 +1,8 @@
 package extract
 
 import (
+	"math"
+
 	demoinfocs "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/common"
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/events"
@@ -388,6 +390,15 @@ func registerHandlers(p *demoinfocs.Parser, a *agg) {
 			entity = e.Projectile.Entity.ID()
 		}
 		a.grenadeThrown(p.GameState().IngameTick(), key, name, entity, weapon, px, py, pz)
+		// The thrower's release-time state — the inferred throw form's
+		// second input (throwform.go): airborne (jump throw) and
+		// horizontal speed (a run-throw ADDS the player's velocity to
+		// the grenade's, CS2.md). A thrower the demo did not transmit
+		// records nothing: unknown is never read as "standing".
+		if entity > 0 && e.Projectile.Thrower != nil {
+			v := e.Projectile.Thrower.Velocity()
+			a.noteThrowerState(entity, e.Projectile.Thrower.IsAirborne(), math.Hypot(v.X, v.Y))
+		}
 	})
 
 	// ---- drops (weapon_drop / weapon_pickup) ----
