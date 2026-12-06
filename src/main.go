@@ -772,6 +772,25 @@ func handleSidecar(w http.ResponseWriter, r *http.Request, p string) {
 		if _, err := w.Write(doc); err != nil {
 			log.Printf("sidecar: write tracks: %v", err)
 		}
+	case "fires":
+		// Per-frame inferno cell streams (sidecar fires.go): the raw
+		// JSON document. A match without them (a parse before the stream
+		// existed, or no fire in a counted round) is 404 — absence, and
+		// the replay draws the fixed-radius circle it draws today.
+		doc, err := sidecar.ReadFires(matchDir)
+		if errors.Is(err, sidecar.ErrNoFires) {
+			http.NotFound(w, r)
+			return
+		}
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("Content-Length", strconv.Itoa(len(doc)))
+		if _, err := w.Write(doc); err != nil {
+			log.Printf("sidecar: write fires: %v", err)
+		}
 	}
 }
 
