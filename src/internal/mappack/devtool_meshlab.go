@@ -177,6 +177,7 @@ type meshlabLab struct {
 	// nav substrate) as well as outline it; nil with navErr set.
 	ladderErr string
 	navErr    string
+	radarErr  string
 	navFile   *navmesh.File
 	navPolys  [][][2]float64
 
@@ -283,13 +284,16 @@ func (dt *devTool) loadMeshlabLab(name, out, wcDir, paramsFile string) (*meshlab
 	}
 	lab.meshes, lab.hulls = meshes, hulls
 
-	// Radar base image (the data dir's own — read in place).
+	// Radar base image (the data dir's own — read in place). Best-effort
+	// like the other reference layers: a re-running asset extraction may
+	// not have written it yet, and the lab still computes without a
+	// background (the page draws its layers over an empty canvas).
 	radar, rerr := os.ReadFile(filepath.Join(data.MapsDir(), name, "radar.png"))
 	if rerr != nil {
-		dt.errorf("meshlab: radar: %v\n", rerr)
-		return nil, 1
+		lab.radarErr = rerr.Error()
+	} else {
+		lab.radar = radar
 	}
-	lab.radar = radar
 
 	// Best-effort reference layers — a missing one degrades to a reported
 	// error string in the response, never a failed load.
@@ -764,6 +768,7 @@ type meshlabMeta struct {
 	Counts           map[string]int  `json:"counts"`
 	LadderErr        string          `json:"ladder_err,omitempty"`
 	NavErr           string          `json:"nav_err,omitempty"`
+	RadarErr         string          `json:"radar_err,omitempty"`
 }
 
 func (lab *meshlabLab) handleMeta() meshlabMeta {
@@ -784,6 +789,7 @@ func (lab *meshlabLab) handleMeta() meshlabMeta {
 		Gap: lab.gap, Fusion: lab.fusion, DefaultSubstrate: substrate,
 		Presets: lab.listPresets(), Bands: lab.bands, Seeds: seeds,
 		LadderErr: lab.ladderErr, NavErr: lab.navErr,
+		RadarErr: lab.radarErr,
 	}
 }
 
@@ -805,6 +811,10 @@ func (lab *meshlabLab) handler() http.Handler {
 		_, _ = w.Write(meshlabPage)
 	})
 	mux.HandleFunc("/radar.png", func(w http.ResponseWriter, r *http.Request) {
+		if len(lab.radar) == 0 {
+			http.NotFound(w, r)
+			return
+		}
 		w.Header().Set("Content-Type", "image/png")
 		_, _ = w.Write(lab.radar)
 	})

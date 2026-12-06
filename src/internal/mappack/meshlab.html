@@ -461,11 +461,13 @@ async function boot() {
   setForm(meta.default_params);
   const img = new Image();
   img.src = "/radar.png";
+  img.onerror = () => { draw.radar = null; draw(); };
   draw.radar = img;
   img.onload = draw;
   const errs = [];
   if (meta.ladder_err) errs.push("ladder: " + meta.ladder_err);
   if (meta.nav_err) errs.push("nav: " + meta.nav_err);
+  if (meta.radar_err) errs.push("radar (background image): " + meta.radar_err);
   if (errs.length) $("#err").textContent = errs.join(" · ");
   await refreshPresets();
   resize();
