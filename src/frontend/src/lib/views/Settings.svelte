@@ -628,7 +628,7 @@
   // are NOT in the snapshot: the editor persists them through its own
   // Save the moment it closes, so they are never pending here (a save
   // re-snapshots them anyway). Bump semantics
-  // stay server-side (SetConfig no-ops an identical save); this only
+  // stay server-side (SetAnalysisConfig no-ops an identical save); this only
   // reports them.
   const CFG_FIELDS = ['tradeWindowS', 'tradeOppDistance'];
   let cfgPristine = $state(null);

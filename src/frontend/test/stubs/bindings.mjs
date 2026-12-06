@@ -159,10 +159,10 @@ export const AnalyticsService = {
   // saveCfg, save = recompute).
   RecomputeAll: rec('RecomputeAll'),
   // In-flight background-recompute read — the Go API's mirror in the
-  // Analysis rules: GetConfig seeds the form (and its pristine snapshot),
-  // SetConfig is the mutating wrapper the flush pin drives.
-  GetConfig: rec('GetConfig'),
-  SetConfig: rec('SetConfig'),
+  // Analysis rules: GetAnalysisConfig seeds the form (and its pristine snapshot),
+  // SetAnalysisConfig is the mutating wrapper the flush pin drives.
+  GetAnalysisConfig: rec('GetAnalysisConfig'),
+  SetAnalysisConfig: rec('SetAnalysisConfig'),
   // The extracted equipment price list behind Settings' four loadout
   // threshold cards and the loadout editor's item picker.
   GetEquipmentCatalog: rec('GetEquipmentCatalog'),

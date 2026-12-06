@@ -237,7 +237,7 @@ test('a mutating wrapper invalidates on success (no event needed)', async () => 
 
 // setAnalysisConfig is a mutating wrapper TOO (item 4): the save bumps
 // rule_version, which is an input to the cached stored-metric value
-// reads (fresh rows only) and the behind facet, SetConfig emits no
+// reads (fresh rows only) and the behind facet, SetAnalysisConfig emits no
 // event, and without the flush a rules edit served stale Combat/profile
 // numbers until an unrelated spectra:* event. The
 // full flush is the same rule every other mutating wrapper follows —
@@ -246,7 +246,7 @@ test('a mutating wrapper invalidates on success (no event needed)', async () => 
 test('setAnalysisConfig invalidates on success (mutating wrapper)', async () => {
   services.invalidate();
   bindings.resetCalls();
-  bindings.handlers.SetConfig = (c) => ({ ...c, ruleVersion: 3 });
+  bindings.handlers.SetAnalysisConfig = (c) => ({ ...c, ruleVersion: 3 });
   try {
     const first = services.getEconomy(7);
     await first;
@@ -265,7 +265,7 @@ test('setAnalysisConfig invalidates on success (mutating wrapper)', async () => 
     await after;
     assert.equal(bindings.callCount('GetEconomy'), 2, 'refetch after the save');
   } finally {
-    delete bindings.handlers.SetConfig;
+    delete bindings.handlers.SetAnalysisConfig;
   }
 });
 
@@ -310,7 +310,7 @@ test('the behind facet flows through list/page/count filter normalization', asyn
   assert.equal(n2, n, 'same count -> same promise (cache hit)');
 
   // Flush semantics come free: analysis-done (a row stamped out of the
-  // behind set) and a SetConfig save both invalidate.
+  // behind set) and a SetAnalysisConfig save both invalidate.
   fire('spectra:analysis-done', { matchId: 7, error: '' });
   const nAfter = services.countMatches('', { behind: true });
   assert.notEqual(nAfter, n, 'analysis-done flushes the count');

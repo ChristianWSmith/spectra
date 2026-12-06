@@ -678,21 +678,22 @@ export function onAssetProgress(callback) {
 // --- AnalyticsService (M3) ---------------------------------------------------
 
 export function getAnalysisConfig() {
-  return metricValues.readRecordIn('library', 'GetAnalysisConfig', {}, () => AnalyticsService.GetConfig());
+  return metricValues.readRecordIn('library', 'GetAnalysisConfig', {}, () => AnalyticsService.GetAnalysisConfig());
 }
 
-// setAnalysisConfig saves the four rule thresholds. The wrapper
+// setAnalysisConfig saves the four loadout definitions (and the two
+// scalar rules when present). The wrapper
 // INVALIDATES on success like every other mutating wrapper (see the
 // comment at the top of this file): a changed value bumps rule_version,
 // which is an input to the cached stored-metric value reads (fresh rows
-// only) and the behind facet, SetConfig emits no event, and without the
+// only) and the behind facet, SetAnalysisConfig emits no event, and without the
 // flush a rules edit served stale Combat/profile numbers until an
 // unrelated spectra:* event. The save NO-BUMP lives server-side
-// (AnalyticsService.SetConfig returns the current row untouched when the
-// four values are identical) — the caller compares ruleVersion to tell a
+// (AnalyticsService.SetAnalysisConfig returns the current row untouched when the
+// saved values are identical) — the caller compares ruleVersion to tell a
 // real bump from a no-op; this wrapper never touches bump semantics.
 export function setAnalysisConfig(cfg) {
-  return AnalyticsService.SetConfig(cfg).then((r) => {
+  return AnalyticsService.SetAnalysisConfig(cfg).then((r) => {
     invalidate();
     return r;
   });

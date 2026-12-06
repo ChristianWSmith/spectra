@@ -192,6 +192,13 @@ const DENYLIST_EXEMPT = {
       why: 'cs2find zones CLI diagnostic on stderr — developer tool output, the user never reads it',
     },
   ],
+  'internal/mappack/devtool_meshlab.go': [
+    {
+      text: 'json:"seeds"',
+      kind: 'serialization-key',
+      why: 'the meshlab lab’s layers-report JSON field for the flood-fill spawn anchors — served to the offline review page only, never rendered by the app; same field as the zones/layers reports',
+    },
+  ],
 };
 
 // Check A exemptions for the PREFIX rule (same shape as DENYLIST_EXEMPT): a

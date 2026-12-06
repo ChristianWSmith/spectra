@@ -1,22 +1,30 @@
 package mappack
 
 import (
+	"path/filepath"
 	"testing"
 
+	"github.com/ChristianWSmith/spectra/internal/data"
 	"github.com/ChristianWSmith/spectra/internal/models"
 )
 
-// TestEquipmentPricesRealInstall decodes the REAL scripts/weapons.vdata_c
+// TestEquipmentPricesRealInstall runs the REAL extraction path
+// (ExtractWeaponData writes equipment_prices.json beside weapons.json)
 // and checks the loadout-facing price set: every item the default
 // loadouts are built from must carry its game price (m_nPrice), so the
 // derived thresholds can exist at all. Skipped without a CS2 install.
 func TestEquipmentPricesRealInstall(t *testing.T) {
-	if FindCS2("") == "" {
+	cs2 := FindCS2("")
+	if cs2 == "" {
 		t.Skip("no CS2 install")
 	}
-	prices, err := ReadEquipmentPrices(FindCS2(""))
+	out := filepath.Join(t.TempDir(), data.WeaponDataFile)
+	if _, err := ExtractWeaponData(cs2, out); err != nil {
+		t.Fatalf("extract weapon data: %v", err)
+	}
+	prices, err := data.LoadEquipmentPrices(filepath.Join(filepath.Dir(out), data.EquipmentPriceFile))
 	if err != nil {
-		t.Fatalf("ReadEquipmentPrices: %v", err)
+		t.Fatalf("load equipment prices: %v", err)
 	}
 	// The default loadouts' items (models.DefaultBuyLoadouts) plus the
 	// armor/kit and a couple of grenades: names are canonical (the

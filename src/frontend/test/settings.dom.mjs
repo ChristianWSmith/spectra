@@ -91,7 +91,7 @@ import { copyClosure } from './copy-closure.mjs';
 //      the head ✕ closing the dialog. K runs after J, just before the
 //      whole-run error tail.
 //
-// Backend semantics live in AnalyticsService.SetConfig (the no-bump)
+// Backend semantics live in AnalyticsService.SetAnalysisConfig (the no-bump)
 // and RecomputeAll (server-side behind-set resolution) — this covers
 // the view wiring only.
 //
@@ -290,8 +290,8 @@ bindings.SoundService.GetSoundManifest = () => Promise.resolve(soundManifestMock
 
 // --- Scripted rules + the background-recompute submission --------------
 // The analysis config's loadout half (the four side-specific buy
-// definitions) rides alongside the two scalar rules: GetConfig answers
-// the whole contract shape, SetConfig echoes it back with a bumped
+// definitions) rides alongside the two scalar rules: GetAnalysisConfig answers
+// the whole contract shape, SetAnalysisConfig echoes it back with a bumped
 // version. pricesAvailable drives whether the four lo- cards show dollar
 // figures or the "run extraction" note.
 const RULES = {
@@ -327,8 +327,8 @@ const EQUIPMENT = [
 // the form loaded is 3, the answer carries 4); section D scripts the
 // no-bump answer (the server's current row, version 4 after C's save).
 let setConfigImpl = (c) => ({ ...RULES, ...c, ruleVersion: RULES.ruleVersion + 1 });
-bindings.handlers.GetConfig = () => ({ ...RULES });
-bindings.handlers.SetConfig = (c) => setConfigImpl(c);
+bindings.handlers.GetAnalysisConfig = () => ({ ...RULES });
+bindings.handlers.SetAnalysisConfig = (c) => setConfigImpl(c);
 bindings.handlers.GetEquipmentCatalog = () => EQUIPMENT;
 // RecomputeAll answers at SUBMISSION (services.js) with the honest
 // {submitted, skipped, total}; section C asserts it is kicked exactly
@@ -634,7 +634,7 @@ console.log('C. save = recompute: a bumped rules save kicks RecomputeAll in the 
   click(saveBtn());
   await sleep(50);
   {
-    const set = bindings.calls.find((c) => c.method === 'SetConfig');
+    const set = bindings.calls.find((c) => c.method === 'SetAnalysisConfig');
     check(
       'save submits the edited value',
       !!set && set.args[0].tradeWindowS === 11,
@@ -1544,12 +1544,12 @@ console.log('N. loadout editor: categories, quantities, the order block both way
   await sleep(10);
   check('back within order, Save re-arms', !btnByText('Save loadout').disabled);
 
-  // Cancel discards: nothing reaches SetConfig.
-  const setsBefore = bindings.callCount('SetConfig');
+  // Cancel discards: nothing reaches SetAnalysisConfig.
+  const setsBefore = bindings.callCount('SetAnalysisConfig');
   click(btnByText('Cancel'));
   await sleep(20);
   check('Cancel closes the dialog', !dialogOpen());
-  check('Cancel persisted nothing', bindings.callCount('SetConfig') === setsBefore, String(bindings.callCount('SetConfig')));
+  check('Cancel persisted nothing', bindings.callCount('SetAnalysisConfig') === setsBefore, String(bindings.callCount('SetAnalysisConfig')));
   check(
     'the card still shows the stored value ($1800)',
     /\$1800/.test(rulesCard().querySelectorAll('.lo-card')[0].textContent),
@@ -1565,7 +1565,7 @@ console.log('N. loadout editor: categories, quantities, the order block both way
   await sleep(10);
   click(btnByText('Save loadout'));
   await sleep(80);
-  const set = bindings.calls.filter((c) => c.method === 'SetConfig').at(-1);
+  const set = bindings.calls.filter((c) => c.method === 'SetAnalysisConfig').at(-1);
   check('Save closed the dialog', !dialogOpen());
   check(
     'Save sent the loadouts with the smoke added to T force',

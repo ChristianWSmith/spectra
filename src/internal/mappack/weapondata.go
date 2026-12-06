@@ -30,33 +30,6 @@ const (
 // weaponAbstractClass is the _class of the abstract CS base entry.
 const weaponAbstractClass = "weapon_cs_base"
 
-// ReadWeaponStats decodes scripts/weapons.vdata_c from the CS2 install (cs2 is
-// the csgo directory) and returns max run speed and movement inaccuracy for
-// every concrete weapon, keyed by weapon name. Concrete means a top-level
-// weapon_ entry whose _class is a weapon class other than the abstract base.
-// Values not set on the weapon are looked up through its _base chain.
-func ReadWeaponStats(cs2 string) (map[string]data.WeaponStats, error) {
-	root, err := weaponsRoot(cs2)
-	if err != nil {
-		return nil, err
-	}
-	return weaponStatsFromTree(root)
-}
-
-// ReadEquipmentPrices decodes the SAME scripts/weapons.vdata_c entry
-// (one VPK read + one KV3 decode — no second decoder) and returns the buy
-// price of every loadout-able item, keyed by the canonical equipment id
-// (models.EquipmentKeys). The prices are the game's own m_nPrice values,
-// resolved through each entry's _base chain like the movement stats. An
-// item the file does not price is left out — never estimated.
-func ReadEquipmentPrices(cs2 string) (map[string]int, error) {
-	root, err := weaponsRoot(cs2)
-	if err != nil {
-		return nil, err
-	}
-	return equipmentPricesFromTree(root)
-}
-
 // weaponsRoot reads and decodes scripts/weapons.vdata_c from the CS2
 // install (cs2 is the csgo directory) into its root KV3 map.
 func weaponsRoot(cs2 string) (map[string]any, error) {
