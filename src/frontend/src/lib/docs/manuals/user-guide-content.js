@@ -338,7 +338,9 @@ expiry pairing, and for a fire also the moment its last burning spot went out �
 earlier of the two wins. Where none was, the end is an estimate from the typical length of that effect (about 22 seconds for smoke; 5.5 seconds for
 an incendiary and 7 seconds for a Molotov fire), so the wedge on those is approximate. A fire draws the burning
 areas the demo recorded for it, one footprint per burning spot, so ground a smoke has smothered stops showing
-while the rest of the fire burns on; a fire without that recording draws as a plain circle instead.
+while the rest of the fire burns on; a fire without that recording draws as a plain circle instead. A smoke draws
+the voxel cloud its own recorded simulation data describes — its footprint, its height, and the geometry it
+refused to fill — and a smoke without that recording draws as a plain circle instead.
 
 # Status rows
 
