@@ -17,6 +17,14 @@ type WindowSample struct {
 	P2Pitch        float64
 	P1Yaw          float64 // degrees
 	P2Yaw          float64
+	// Smoked marks that the eye-to-eye segment between the pair passed
+	// through a live smoke volume (sphere of encounter.SmokeRadius at its
+	// detonation position) at this tick. Computed once at window build time
+	// (extract.windowCollector.build → encounter.SmokedAt) and stored with
+	// the row; consumers read the stored value — never thresholded at read
+	// time. Blind/flash events play NO part (owner ruling 2026-12-05: smoke
+	// aware, NOT blind aware).
+	Smoked bool
 }
 
 // EncounterWindow is the high-fidelity span for one pair of players in one round:

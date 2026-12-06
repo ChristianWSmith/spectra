@@ -121,6 +121,10 @@ func (c *windowCollector) build(m *models.ExtractedMatch) {
 	}
 	encs, _ := encounter.Build(c.frames, shots, rounds, c.occ, 0)
 	wins, encs := encounter.BuildWindows(c.frames, encs)
+	// Smoke coverage: paired once per match from the raw smoke rows, then
+	// stamped per window sample at window-build time (stored, never
+	// re-derived at read time). Blind/flash events play no part (smoke.go).
+	smokes := smokeVolumes(m)
 	rows := make([]models.EncounterWindow, len(wins))
 	for i, w := range wins {
 		rows[i] = models.EncounterWindow{
@@ -134,6 +138,7 @@ func (c *windowCollector) build(m *models.ExtractedMatch) {
 				P1Weapon: sm.P1Weapon, P2Weapon: sm.P2Weapon,
 				P1Pitch: sm.P1Pitch, P2Pitch: sm.P2Pitch,
 				P1Yaw: sm.P1Yaw, P2Yaw: sm.P2Yaw,
+				Smoked: encounter.SmokedAt(w.Round, sm.Tick, sm.P1Eye, sm.P2Eye, smokes),
 			})
 		}
 	}

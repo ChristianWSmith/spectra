@@ -43,7 +43,7 @@ var aimEngagedSQL = "(EXISTS (SELECT 1 FROM events AS d WHERE d.match_id = e.mat
 // aimCrosshairBody is the crosshair angle at each engaged encounter's sighting tick (the
 // window sample at e.start_tick), as ca(eid, a) (plus sh for the match rows).
 func aimCrosshairBody(sel, scope string) string {
-	return "ca AS (SELECT e.id AS eid, " + sel + aimAngleExpr + " AS a FROM encounters AS e JOIN matches AS m ON m.id = e.match_id JOIN encounter_windows AS w ON w.id = e.window_id JOIN encounter_window_samples AS s ON s.window_id = e.window_id AND s.tick = e.start_tick WHERE " + scope + "e.shooter <> '' AND " + aimEngagedSQL + ")"
+	return "ca AS (SELECT e.id AS eid, " + sel + aimAngleExpr + " AS a FROM encounters AS e JOIN matches AS m ON m.id = e.match_id JOIN encounter_windows AS w ON w.id = e.window_id JOIN encounter_window_samples AS s ON s.window_id = e.window_id AND s.tick = e.start_tick AND s.smoked = 0 WHERE " + scope + "e.shooter <> '' AND " + aimEngagedSQL + ")"
 }
 
 // aimCrosshairCTE is the profile crosshair CTE. Used by the median and spread rows.
