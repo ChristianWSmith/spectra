@@ -28,8 +28,8 @@ import (
 //     Takeoff AND landing occupied (the landing floor is walkable by
 //     construction — occupancy only exists on walkable triangles), and the
 //     crouch clearance is sampled along the trajectory at ≤ JumpSampleStep
-//     intervals. Candidate pairs come from a JumpHashCell spatial hash (any
-//     pair within JumpDist shares a 3×3 cell neighbourhood) — never
+//     intervals. Candidate pairs come from a JumpDist-sized spatial hash
+//     (any pair within JumpDist shares a 3×3 cell neighbourhood) — never
 //     all-pairs.
 //   - Fall edge (t.z < s.z — ALL down transitions, any depth): in game a
 //     player walks off any ledge and falls as far as the geometry drops;

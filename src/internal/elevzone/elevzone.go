@@ -125,10 +125,6 @@ const (
 	// barycentric noise is ~1e-4 here), so shared triangle edges do not
 	// double-count one plane.
 	SurfaceDedupe = 0.01
-	// JumpHashCell is the spatial-hash cell for jump-candidate pairs. It is
-	// exactly JumpDist so any pair within JumpDist shares a 3×3 neighbourhood
-	// — O(n·k), never all-pairs.
-	JumpHashCell = 250
 	// seedCellPad widens... (unused) — kept out deliberately.
 )
 
@@ -302,7 +298,7 @@ func (p Params) Normalized() Params {
 		p.NormalJumpRise = NormalJumpRise
 	}
 	if p.StationaryJumpHoriz <= 0 {
-		p.StationaryJumpHoriz = CellSize
+		p.StationaryJumpHoriz = StationaryJumpHoriz
 	}
 	if p.JumpSampleStep <= 0 {
 		p.JumpSampleStep = JumpSampleStep
