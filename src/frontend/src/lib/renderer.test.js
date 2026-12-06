@@ -82,6 +82,7 @@ import {
   scoreLineLayout,
   hudTeamNames,
   createRenderer,
+  areaOwnEndTick,
   TRAIL_BANDS,
   trailBandIndex,
   trailBandAlpha,
@@ -1775,6 +1776,90 @@ test('a recorded areaEndTick wins over the natural window (paired), and the roun
   assert.equal(at(400, SMOKE_FILL), true, 'through the post-round extra time (the round end is not the cut)');
   assert.equal(at(449, SMOKE_FILL), true, 'still drawn one tick before the next freeze time');
   assert.equal(at(450, SMOKE_FILL), false, 'the round cut bounds the recorded end: gone AT the next round_start');
+  r.destroy();
+});
+
+// --- flame-out end composition (fires.json `o` → row.fireOutTick) -----------
+//
+// world.js stamps a fire's FLAME-OUT tick (fires.json's `o` — the demo's
+// own record of when the fire's last cell died) onto the row as
+// `fireOutTick`, and areaOwnEndTick composes it with the paired
+// `areaEndTick`: the EARLIER of the two recorded ends, or the flame-out
+// alone when no expire pair was stamped — and only when NEITHER is
+// recorded does the measured natural-lifetime fallback run (today's
+// rule). Golden: both recorded ends are the same tick (FireOut == paired
+// inferno_expire on all 88 fires), so the observable change is the
+// unpaired case — a stamped fire dies at its flame-out, never at the
+// 352/450-tick guess.
+
+test('areaOwnEndTick: the flame-out stamp composes as the earlier recorded end; absence is today\'s logic', () => {
+  const fire = (extra) => ({ bucket: 'fire', tick: 100, weapon: 'Molotov', ...extra });
+  // Absence: neither recorded end → the measured fallback, byte-for-byte
+  // today's rule (the absence pin).
+  assert.equal(areaOwnEndTick(fire({})), 550, 'an unstamped fire keeps the 450-tick natural window');
+  assert.equal(areaOwnEndTick({ bucket: 'smoke', tick: 100 }), 1512, 'the smoke fallback is untouched');
+  assert.equal(areaOwnEndTick(fire({ fireOutTick: NaN })), 550, 'a non-finite stamp is ABSENT, never a zero end');
+  assert.equal(areaOwnEndTick(fire({ areaEndTick: 300 })), 300, 'a paired end alone behaves exactly as before');
+  // The flame-out alone (an expire pair that could not honestly match):
+  // it IS the recorded end — the natural guess is never consulted.
+  assert.equal(areaOwnEndTick(fire({ fireOutTick: 277 })), 277, 'the flame-out is its own end when unpaired');
+  // Both recorded ends → the earlier one (the min).
+  assert.equal(
+    areaOwnEndTick(fire({ areaEndTick: 300, fireOutTick: 277 })),
+    277,
+    'min picks the flame-out when it is earlier than the paired end',
+  );
+  assert.equal(
+    areaOwnEndTick(fire({ areaEndTick: 300, fireOutTick: 450 })),
+    300,
+    'min keeps an earlier paired end (a flame-out after it changes nothing)',
+  );
+  assert.equal(
+    areaOwnEndTick(fire({ areaEndTick: 300, fireOutTick: 300 })),
+    300,
+    'golden\'s measured case: both recorded ends are the same tick',
+  );
+});
+
+test('a fire stamped with only its flame-out dies THERE, never at the 450-tick window', () => {
+  headlessGlobals();
+  const data = synthStore(2000, 2);
+  const engine = createEngine(data, 64);
+  const canvas = recordingCanvas();
+  const r = createRenderer(canvas, {
+    engine,
+    data,
+    players: [
+      { steamId: '1', name: 'alice', side: 'ct' },
+      { steamId: '2', name: 'bob', side: 't' },
+    ],
+  });
+  const mk = (ev) => normalizeEvent(ev, {});
+  const FIRE_FILL = 'rgba(235, 70, 55, 0.3)';
+  const at = (tick, fill) => {
+    const mark = canvas.log.length;
+    engine.seekTick(tick);
+    r.draw();
+    return canvas.log.slice(mark).some((e) => e.op === 'fill' && e.fillStyle === fill);
+  };
+  // The smoke-killed shape: the fire's cells are gone at 277 (a 177-tick
+  // burn), but its expire pair is missing — without the stamp the circle
+  // would over-draw to 550.
+  r.setLandmarks([
+    mk({ id: 1, seq: 1, tick: 100, round: 1, kind: 'grenade', attacker: '1', weapon: 'Molotov', posX: 60, posY: 60, fireOutTick: 277 }),
+  ]);
+  r.resize();
+  assert.equal(at(276, FIRE_FILL), true, 'drawn the tick before the flame-out');
+  assert.equal(at(277, FIRE_FILL), false, 'gone AT the flame-out');
+  assert.equal(at(449, FIRE_FILL), false, 'and never reaches the natural 100+450 window');
+  // Absence: the SAME row without the stamp is exactly today's behavior
+  // (100 + 450 = 550 — the natural window the stamp replaced only when
+  // present).
+  r.setLandmarks([
+    mk({ id: 2, seq: 2, tick: 100, round: 1, kind: 'grenade', attacker: '1', weapon: 'Molotov', posX: 60, posY: 60 }),
+  ]);
+  assert.equal(at(549, FIRE_FILL), true, 'an unstamped fire lives to its natural 450-tick window');
+  assert.equal(at(550, FIRE_FILL), false, 'and dies AT it (today\'s fallback, unchanged)');
   r.destroy();
 });
 

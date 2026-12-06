@@ -175,13 +175,15 @@ const SMART_EPS_ZOOM = 0.002; // relative zoom tolerance
 // The demo's recorded end WINS per entity: world.js pairs the generic
 // smokegrenade_expired / inferno_expire rows with their start rows
 // (entityid + round) and stamps `areaEndTick` onto the typed smoke/fire
-// row; a row with that stamp draws to it (roundcut.js entityEndTick's
-// `endTick`, still MIN'd with the round cut). The constants below are the
-// FALLBACK for a row with NO recorded end — an unpaired start (a failed
-// side channel, a cross-round pair that could not honestly match, an
-// import without the expiry rows) — expressed in TICKS because that is
-// the domain every measurement was made in (CS2.md "Smoke ⇄ fire
-// interactions", re-verified 2026-11-12):
+// row, and stamps a fire's flame-out (`fireOutTick`, fires.json `o`) —
+// the earlier of the two recorded ends is the own end, see
+// areaOwnEndTick. A row with that stamp draws to it (roundcut.js
+// entityEndTick's `endTick`, still MIN'd with the round cut). The
+// constants below are the FALLBACK for a row with NO recorded end — an
+// unpaired start (a failed side channel, a cross-round pair that could
+// not honestly match, an import without the expiry rows) — expressed in
+// TICKS because that is the domain every measurement was made in (CS2.md
+// "Smoke ⇄ fire interactions", re-verified 2026-11-12):
 //   smoke 1412 — smokegrenade_detonate → smokegrenade_expired is EXACTLY
 //       1412 ticks = 22.06 s @64 tick, the modal value of all 7 pool
 //       demos' det→expired histograms (707 round-scoped pairs). The old
@@ -212,13 +214,30 @@ const FIRE_AREA_FALLBACK_TICKS = {
 // an odd row may overdraw a little, never die early on a guess.
 const FIRE_AREA_FALLBACK_UNKNOWN_TICKS = 450;
 // areaOwnEndTick — ONE smoke/fire area's OWN end, the `endTick` input of
-// roundcut.js entityEndTick: the demo-recorded end when the world dataset
-// paired one (row.areaEndTick), else the measured natural-lifetime
-// fallback above. Pure and tick-domain — the ROUND half is NOT applied
-// here; entityEndTick MINs this with the round cut (the one canonical
+// roundcut.js entityEndTick. Three sources, in order of authority —
+// both DEMO-RECORDED ends first, the measured guess last:
+//   · `fireOutTick` (world.js stampFireOut over fires.json's `o`: the
+//     tick the fire's LAST cell died, events.InfernoFireOut) — when a
+//     row carries it, the own end is the EARLIER of the two recorded
+//     ends, or the flame-out alone when no expire pair was stamped;
+//     the natural-lifetime guess below is then never consulted (the
+//     demo told us when this fire died — golden: the paired
+//     inferno_expire and the flame-out land on the SAME tick, so this
+//     only changes fires whose expire pair is missing);
+//   · `areaEndTick` (world.js stampAreaEnd: the paired
+//     smokegrenade_expired / inferno_expire) — exactly today's rule for
+//     a row with no flame-out stamp;
+//   · the measured natural-lifetime fallback above — only when NEITHER
+//     recorded end exists (unknown is an absent field, never a guess
+//     that pretends to be recorded).
+// Pure and tick-domain — the ROUND half is NOT applied here;
+// entityEndTick MINs this with the round cut (the one canonical
 // composition). A non-finite row tick yields NaN, which entityEndTick
 // turns into its 0 convention (never draws) at the row check.
-function areaOwnEndTick(l) {
+export function areaOwnEndTick(l) {
+  if (Number.isFinite(l.fireOutTick)) {
+    return Number.isFinite(l.areaEndTick) ? Math.min(l.areaEndTick, l.fireOutTick) : l.fireOutTick;
+  }
   if (Number.isFinite(l.areaEndTick)) return l.areaEndTick;
   const fb =
     l.bucket === 'smoke'
@@ -2633,9 +2652,12 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
       const age = (tick - l.tick) / tr;
       if (age < 0) continue;
       // same P1 rule as the smoke area above, with the fire's OWN end:
-      // the recorded early inferno_expire when paired (an extinguished
-      // fire dies there), else the measured natural lifetime for the
-      // weapon (352 Incendiary / 450 Molotov — FIRE_AREA_FALLBACK_TICKS)
+      // the EARLIER of the two recorded ends when the row carries a
+      // flame-out stamp (fireOutTick — the paired early inferno_expire
+      // vs fires.json's `o`; golden: the same tick), the recorded early
+      // inferno_expire when paired alone (an extinguished fire dies
+      // there), else the measured natural lifetime for the weapon
+      // (352 Incendiary / 450 Molotov — FIRE_AREA_FALLBACK_TICKS)
       const end = areaEnd(l);
       if (tick >= end && tick !== l.tick) continue;
       const c = worldToScreen(l.x, l.y, l.z, scr1);

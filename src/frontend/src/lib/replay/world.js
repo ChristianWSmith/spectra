@@ -41,7 +41,7 @@ import { getEvents, getDropDetails, getGenericEvents, getEventDetails } from '..
 import { DRAW_KINDS, normalizeWorld } from './landmarks.js';
 import { slotAliveHelmetAt } from './sfx.js';
 import { buildKitEvidence, buyEndsFromRows } from './kits.js';
-import { parseFiresDoc } from './firecells.js';
+import { parseFiresDoc, parseFireOuts, fireCellKey } from './firecells.js';
 
 // The grenade kinds whose rows carry a projectile entity (the bulk
 // EventDetail read hydrates it — see hydrateGrenadeEntities).
@@ -172,7 +172,9 @@ export async function loadWorld({ matchId, players, stateIndex, ticks, tickRate,
   const tracks = await loadGrenadeTracks(matchId);
   // The per-frame inferno cell streams (sidecar fires.json): the third
   // fail-soft side channel — null (404 / failed read / malformed) → the
-  // renderer draws the fixed-radius fire circle it draws today.
+  // renderer draws the fixed-radius fire circle it draws today. Both
+  // projections of the one document ride together: the cell streams and
+  // the per-fire flame-out stamps (`o`).
   const fires = await loadFireCells(matchId);
   return buildWorld(hydrated, buyEndsFromRows(bt), areaEnds, areaEnts, tickRate, tracks, fires);
 }
@@ -185,10 +187,11 @@ export async function loadWorld({ matchId, players, stateIndex, ticks, tickRate,
 // unknown answer, never a guessed one — exactly the tri-state the cards
 // read.
 function buildWorld(rawRows, buyEnds, areaEnds, areaEnts, tickRate, tracks, fires) {
+  const fireOuts = (fires && fires.outs) || null;
   const rows = (rawRows || [])
     .map((r) => normalizeWorld(r))
     .filter(Boolean)
-    .map((r) => stampFireEntity(stampAreaEnd(r, areaEnds), areaEnts));
+    .map((r) => stampFireOut(stampFireEntity(stampAreaEnd(r, areaEnds), areaEnts), fireOuts));
   return {
     rows,
     buyEnds: buyEnds || null,
@@ -202,8 +205,10 @@ function buildWorld(rawRows, buyEnds, areaEnds, areaEnts, tickRate, tracks, fire
     // fires.json): a Map `${round}:${infernoEntity}` → the inferno's
     // cells with their change events, or null when the match has no
     // stream — the renderer then draws the fixed-radius circle (never
-    // a guessed footprint). Same absent = unknown world key.
-    fires: fires || null,
+    // a guessed footprint). Same absent = unknown world key. (The
+    // document's flame-out stamps are NOT here: they were merged into
+    // the fire ROWS by stampFireOut, which is where the end is read.)
+    fires: (fires && fires.cells) || null,
   };
 }
 
@@ -238,6 +243,26 @@ function stampFireEntity(row, areaEnts) {
   const id = areaEnts && areaEnts.get(`fire:${row.round}:${row.tick}`);
   if (!Number.isFinite(id) || id <= 0) return row;
   return { ...row, fireEntity: id };
+}
+
+// stampFireOut — the FLAME-OUT stamp on ONE normalized fire row
+// (fires.json's optional `o` — the tick the fire's last cell died,
+// events.InfernoFireOut): the demo's own record of when this fire was
+// really over, keyed (round, inferno entity) exactly like its cell
+// stream — the same `fireEntity` stampFireEntity writes, so no extra
+// read. The renderer's areaOwnEndTick composes it with `areaEndTick`
+// (the earlier of the two recorded ends). Pure and additive: a row the
+// document does not stamp — an old parse without the field, a missing
+// event, no cell stream at all — keeps NO field, and the end logic runs
+// exactly as it does today (unknown stays an absent field, never a
+// stamped 0). An end at/before the row's own tick is nonsense → not
+// stamped, like stampAreaEnd.
+function stampFireOut(row, fireOuts) {
+  if (row.bucket !== 'fire') return row;
+  if (!fireOuts || !Number.isFinite(row.fireEntity)) return row;
+  const out = fireOuts.get(fireCellKey(row.round, row.fireEntity));
+  if (!Number.isFinite(out) || out <= row.tick) return row;
+  return { ...row, fireOutTick: out };
 }
 
 // genericEntityId — the pairing id out of one generic row's payload:
@@ -341,17 +366,21 @@ async function loadAreaEnds(matchId) {
 }
 
 // loadFireCells — the per-frame inferno cell streams (the sidecar's
-// fires.json through its HTTP route): the Map firecells.parseFiresDoc
-// builds, or null. Fail-soft like every side channel — 404 (a parse
-// before the stream existed, or no fire in a counted round), a
-// rejected read and a malformed document all answer null, and the
-// renderer then draws the fixed-radius circle it draws today (never a
-// fabricated footprint).
+// fires.json through its HTTP route): {cells, outs}, the two projections
+// firecells.js builds — the cells Map the renderer queries and the
+// flame-out stamps world.js merges into the fire rows — or null. Fail-
+// soft like every side channel — 404 (a parse before the stream existed,
+// or no fire in a counted round), a rejected read and a malformed
+// document all answer null, and the renderer then draws the fixed-radius
+// circle it draws today (never a fabricated footprint).
 async function loadFireCells(matchId) {
   try {
     const res = await fetch(`/api/sidecar/${matchId}/fires`);
     if (!res.ok) return null; // 404 = ordinary absence
-    return parseFiresDoc(await res.json());
+    const doc = await res.json();
+    const cells = parseFiresDoc(doc);
+    if (!cells) return null; // malformed document = absence (its stamps too)
+    return { cells, outs: parseFireOuts(doc) };
   } catch {
     return null;
   }
@@ -497,8 +526,9 @@ async function hydrateGrenadeEntities(rows, onProgress) {
 // rows); they are never called from a filter edit — the dataset has no
 // filter dependency. `decoyPlan` is computed by the caller (the plan
 // needs Replay's engine/sideAt closures — see decoyPlanFor there).
-// world.rows carry the recorded `areaEndTick` stamp (loadAreaEnds) the
-// renderer's areaOwnEndTick reads as the lingering area's own end.
+// world.rows carry the recorded `areaEndTick` stamp (loadAreaEnds) and
+// a fire's `fireOutTick` (fires.json `o`) — the inputs the renderer's
+// areaOwnEndTick composes into the lingering area's own end.
 export function pushWorldToRenderer(renderer, world, decoyPlan) {
   // Tracks BEFORE the rows: setLandmarks builds the throw flights, so
   // the true paths are already in hand when it pairs them (the setter

@@ -166,3 +166,55 @@ test('a rejected area-end read fails soft: no stamp for that pair, the load stil
   assert.equal('areaEndTick' in byId.get(4), false, '…for every smoke in that pair');
   assert.equal(byId.get(2).areaEndTick, 300, 'the fire pair (a different read) still stamps');
 });
+
+// The fire FLAME-OUT channel (sidecar fires.json `o` → row.fireOutTick):
+// loadFireCells fetches the document over HTTP (not the bindings), so
+// this harness stubs global fetch — /fires answers, everything else 404s
+// (the tracks channel stays absent, exactly like a match without it).
+// Row 2's fire (entity 11) is stamped, row 3's (entity 13) is not: a
+// document written before the field existed must leave the row EXACTLY
+// as it is today (the renderer's end logic runs unchanged), and only a
+// fire row can ever take the stamp.
+const realFetch = globalThis.fetch;
+function stubFires(doc) {
+  globalThis.fetch = async (url) =>
+    String(url).endsWith('/fires')
+      ? { ok: true, json: async () => doc }
+      : { ok: false, status: 404 };
+}
+
+test('a fire\'s flame-out stamp rides onto its row through fireEntity; absence stamps nothing', async () => {
+  scriptWorld();
+  stubFires({
+    fires: [
+      { r: 1, e: 11, s: [[200, 0, 60, 60, 0, 1], [250, 0, 60, 60, 0, 0]], o: 250 },
+      { r: 1, e: 13, s: [[800, 0, 95, 95, 0, 1]] }, // pre-`o` fire: no stamp
+    ],
+  });
+  try {
+    const world = await load();
+    const byId = rowsById(world);
+    assert.equal(byId.get(2).fireEntity, 11, 'the entity stamp is the bridge (unchanged)');
+    assert.equal(byId.get(2).fireOutTick, 250, 'the flame-out lands on the stamped fire row');
+    assert.equal(byId.get(2).areaEndTick, 300, 'the paired expire is NOT overwritten (both recorded ends ride)');
+    assert.equal('fireOutTick' in byId.get(7), false, 'a document without `o` stamps nothing (old parse → today\'s end)');
+    assert.equal('fireOutTick' in byId.get(1), false, 'a smoke never takes a fire stamp');
+    assert.equal('fireOutTick' in byId.get(5), false, 'a non-area row never takes it');
+    assert.equal('fireOutTick' in byId.get(3), false, 'a fire with no entity stamp has nothing to join');
+    assert.equal('fireEntity' in byId.get(3), false, '…and keeps no entity stamp either (unchanged)');
+    // The cells projection still reaches the renderer unchanged.
+    assert.ok(world.fires && world.fires.get('1:11'), 'world.fires stays the cells Map the renderer queries');
+    assert.equal(world.fires.get('1:11').length, 1, 'its one cell');
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
+
+test('no fires channel at all → no fireOutTick anywhere (absence is today\'s behavior)', async () => {
+  scriptWorld();
+  const world = await load(); // real fetch → relative URL fails → fail-soft null
+  for (const r of world.rows) {
+    assert.equal('fireOutTick' in r, false, `row ${r.id} must stay unstamped without the channel`);
+  }
+  assert.equal(world.fires, null, 'no channel → no cell stream (the fixed-radius circle)');
+});
