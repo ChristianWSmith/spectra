@@ -4,8 +4,12 @@ package models
 // strings demoinfocs' common.EquipmentType.String() emits for EqHE, EqFlash,
 // EqSmoke, EqMolotov, EqIncendiary and EqDecoy, which is what extract's
 // wepName/blastFor write into events.weapon — to the stored utility kind
-// (utility_events.kind). Molotov ≡ Incendiary: the detonation event records
-// "Incendiary Grenade" for both teams' flames, so they pair as one kind.
+// (utility_events.kind). Molotov ≡ Incendiary: both spellings denote the
+// same fire nade, so they pair as one kind — a burn row may carry either
+// (extract now labels it from the inferno entity's m_nInfernoType; rows
+// imported before that fix record "Incendiary Grenade" for both teams'
+// flames, the demo event's hardcoded label), and a throw always carries
+// the projectile's own name.
 //
 // This map is the ONE definition of the utility set, read by:
 //

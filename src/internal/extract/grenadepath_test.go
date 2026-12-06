@@ -16,12 +16,21 @@ import (
 )
 
 // grenadeRowDigestPin is the SHA-256 of every grenade row (throw, bounce,
-// detonation, land) serialized as JSON in stored order, captured on the
-// PRE-TRACK baseline (2026-12-05, before per-tick trajectory sampling
-// existed). The per-tick track stream is purely additive: a digest change
-// means a handler or the FrameDone wiring disturbed an existing row — a
-// bug, never an accepted change (characterization-first rule).
-const grenadeRowDigestPin = "550fd4d7c023330a47f35bfad6c4666d6a1ec0dd900f858187d4d03fef6124a8"
+// detonation, land) serialized as JSON in stored order. Baseline
+// 550fd4d7c023330a47f35bfad6c4666d6a1ec0dd900f858187d4d03fef6124a8
+// (2026-12-05, before per-tick trajectory sampling existed) was re-pinned
+// once, deliberately: the burn-row weapon correction (handlers.go —
+// demoinfocs hardcodes EqIncendiary on inferno_startburn, the fix reads
+// the inferno entity's m_nInfernoType; direction verified against the
+// thrower's grenade rows by TestGoldenInfernoTypeMatchesThrownWeapon)
+// changes the `weapon` field of the molotov-labeled startburn rows and
+// nothing else — counts are unchanged and the distribution pin
+// TestStartburnRowWeaponDistribution reads the same rows both sides.
+// The per-tick track and fire-cell streams are purely additive: any
+// OTHER digest change means a handler or the FrameDone wiring disturbed
+// an existing row — a bug, never an accepted change
+// (characterization-first rule).
+const grenadeRowDigestPin = "d9ddccaac84131232b6f7e1e1cb69f0c9ad7cfb178a7c57fc68c5ac9bed98e36"
 
 // grenadeRowDigest hashes the four grenade row kinds and counts them.
 // The throw row's INFERRED `form` label (throwform.go — the owner's R4

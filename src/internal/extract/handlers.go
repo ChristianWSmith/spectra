@@ -342,7 +342,20 @@ func registerHandlers(p *demoinfocs.Parser, a *agg) {
 	})
 
 	p.RegisterEventHandler(func(e events.FireGrenadeStart) {
-		a.grenadeBlast(blastFor(e.GrenadeEvent, "inferno_startburn", p))
+		b := blastFor(e.GrenadeEvent, "inferno_startburn", p)
+		// The event's GrenadeType is NOT the demo's truth: demoinfocs'
+		// nadeEvent hardcodes common.EqIncendiary for inferno_startburn
+		// (game_events.go), so every burn row shipped labeled
+		// "Incendiary Grenade" for both teams' flames. The INFERNO
+		// entity networks m_nInfernoType — 0 = Molotov, 1 = Incendiary,
+		// verified pure against the thrower's grenade rows over all 88
+		// golden startburns (extract TestGoldenInfernoTypeMatchesThrownWeapon,
+		// projectile-id reuse included in the join). Absent prop or
+		// unknown value → keep the event's own label, never a guess.
+		if w := infernoTypeWeapon(p, e.GrenadeEntityID); w != "" {
+			b.weapon = w
+		}
+		a.grenadeBlast(b)
 	})
 
 	p.RegisterEventHandler(func(e events.DecoyStart) {
@@ -734,6 +747,35 @@ func blastFor(ge events.GrenadeEvent, source string, p *demoinfocs.Parser) blast
 		g.throwerKey, g.throwerName, _, _ = participantRow(ge.Thrower, newRemap(p.GameState()))
 	}
 	return g
+}
+
+// infernoTypeWeapon reads the networked m_nInfernoType off the inferno
+// entity a startburn event names (0 = Molotov, 1 = Incendiary — the
+// direction pinned against the thrower's grenade rows in
+// TestGoldenInfernoTypeMatchesThrownWeapon). Returns "" when the entity
+// or the prop is absent or carries an unknown value: the caller then
+// keeps the event's own label — never a guessed weapon.
+func infernoTypeWeapon(p *demoinfocs.Parser, infernoID int) string {
+	inf, ok := p.GameState().Infernos()[infernoID]
+	if !ok || inf == nil || inf.Entity == nil {
+		return ""
+	}
+	v, ok := inf.Entity.PropertyValue("m_nInfernoType")
+	if !ok {
+		return ""
+	}
+	iv, ok := v.Any.(int32)
+	if !ok {
+		return ""
+	}
+	switch iv {
+	case 0:
+		return common.EqMolotov.String()
+	case 1:
+		return common.EqIncendiary.String()
+	default:
+		return ""
+	}
 }
 
 // decoyLanded emits the decoy ACTIVATION row (models.EventGrenadeLand —

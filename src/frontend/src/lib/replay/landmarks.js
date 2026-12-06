@@ -355,12 +355,15 @@ export function detonationStyleOf(row) {
 
 // sameUtilityWeapon — throw→detonate weapon equality for the renderer's
 // pairing (JS twin of the Molotov ≡ Incendiary rule in
-// internal/models/weapons.go utilityWeaponKinds): the throw records the
-// projectile's weapon ("Molotov") while the burn detonation records
-// "Incendiary Grenade" for BOTH teams' flames, so exact matching never
-// pairs a molotov and its flight never animates. Exact match otherwise;
-// an unknown side on either row never blocks a pair (the pairing's own
-// rule — absent data must not veto a match). Pure — unit-tested by
+// internal/models/weapons.go utilityWeaponKinds): a burn row and its
+// flight may carry different spellings of the same fire nade — the row
+// used to ship "Incendiary Grenade" for BOTH teams' flames (the demo
+// event's hardcoded label; extract now reads m_nInfernoType, so new
+// parses label each burn true, but rows imported earlier keep the old
+// label) — so exact matching would never pair such a molotov and its
+// flight never animates. Exact match otherwise; an unknown side on
+// either row never blocks a pair (the pairing's own rule — absent data
+// must not veto a pair). Pure — unit-tested by
 // src/lib/landmarks.test.js.
 export function sameUtilityWeapon(a, b) {
   if (!a || !b) return true;
