@@ -1,0 +1,484 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>meshlab — reachability tuning</title>
+<style>
+  :root { --bg:#14161a; --panel:#1d2026; --line:#2c313a; --fg:#dfe3ea; --dim:#8a93a3; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--fg);
+         font:13px/1.45 system-ui, sans-serif; display:flex; height:100vh; overflow:hidden; }
+  #side { width:320px; min-width:320px; background:var(--panel); border-right:1px solid var(--line);
+          overflow-y:auto; padding:10px 12px 40px; }
+  #main { flex:1; display:flex; flex-direction:column; min-width:0; }
+  #topbar { padding:6px 10px; border-bottom:1px solid var(--line); background:var(--panel);
+            display:flex; gap:14px; flex-wrap:wrap; align-items:center; font-size:12px; color:var(--dim); }
+  #topbar b { color:var(--fg); }
+  #err { color:#ff6b81; }
+  #canvaswrap { flex:1; position:relative; overflow:hidden; background:#0b0c0f; }
+  canvas { position:absolute; inset:0; width:100%; height:100%; cursor:crosshair; }
+  #probe { position:absolute; left:8px; bottom:8px; max-width:46%; background:rgba(20,22,26,.94);
+           border:1px solid var(--line); border-radius:6px; padding:8px 10px; font-size:12px;
+           display:none; max-height:46%; overflow:auto; }
+  #probe table { border-collapse:collapse; margin-top:4px; }
+  #probe td, #probe th { padding:1px 8px 1px 0; text-align:left; font-family:ui-monospace,monospace; }
+  #probe th { color:var(--dim); font-weight:600; }
+  h3 { font-size:11px; text-transform:uppercase; letter-spacing:.08em; color:var(--dim);
+       margin:14px 0 6px; border-bottom:1px solid var(--line); padding-bottom:3px; }
+  .row { display:flex; align-items:center; justify-content:space-between; margin:3px 0; gap:6px; }
+  .row label { flex:1; color:var(--fg); }
+  .row input[type=number] { width:84px; background:#12141a; color:var(--fg); border:1px solid var(--line);
+           border-radius:4px; padding:2px 5px; font-size:12px; }
+  .row select, .row input[type=text] { background:#12141a; color:var(--fg); border:1px solid var(--line);
+           border-radius:4px; padding:2px 5px; font-size:12px; }
+  .row input[type=checkbox] { accent-color:#4cc94c; }
+  .btn { background:#2b3240; color:var(--fg); border:1px solid var(--line); border-radius:5px;
+         padding:4px 10px; font-size:12px; cursor:pointer; }
+  .btn:hover { background:#39415220; background:#394152; }
+  .btn.primary { background:#2e6bd6; border-color:#2e6bd6; }
+  .btn.primary:hover { background:#3a7bf0; }
+  .toggles { display:grid; grid-template-columns:1fr 1fr; gap:2px 8px; }
+  .toggles .row { justify-content:flex-start; margin:1px 0; }
+  #legend { display:flex; gap:10px; flex-wrap:wrap; align-items:center; font-size:11px; color:var(--dim); }
+  #legend span.sw { display:inline-block; width:10px; height:10px; border-radius:2px; margin-right:3px;
+                    vertical-align:-1px; border:1px solid #0006; }
+  #stats { font-variant-numeric:tabular-nums; }
+  .hint { color:var(--dim); font-size:11px; margin:2px 0 6px; }
+</style>
+</head>
+<body>
+<div id="side">
+  <h3>Reachability bounds</h3>
+  <div id="g-reach"></div>
+  <h3>Jump / fall</h3>
+  <div id="g-jump"></div>
+  <h3>Spawn gating &amp; ladders</h3>
+  <div id="g-gate"></div>
+  <h3>Stage 4 (zones)</h3>
+  <div id="g-stage"></div>
+  <h3>Presets</h3>
+  <div class="row">
+    <select id="presetSel"><option value="">— none —</option></select>
+    <button class="btn" id="loadP">Load</button>
+  </div>
+  <div class="row">
+    <input type="text" id="presetName" placeholder="preset name">
+    <button class="btn" id="saveP">Save preset</button>
+  </div>
+  <div class="hint">Presets and the static bundle write to the lab dir. Recompute is automatic on change.</div>
+  <h3>Layers</h3>
+  <div class="toggles" id="layers"></div>
+  <div class="row" style="margin-top:6px">
+    <label>Color cells by</label>
+    <select id="colorMode">
+      <option value="reach">reachability</option>
+      <option value="band">level band</option>
+    </select>
+  </div>
+  <h3>Legend</h3>
+  <div id="legend"></div>
+</div>
+<div id="main">
+  <div id="topbar">
+    <span id="mapname"><b>…</b></span>
+    <span id="stats"></span>
+    <span id="err"></span>
+    <span style="flex:1"></span>
+    <span>click a cell to probe · wheel zoom · drag pan · double-click reset</span>
+  </div>
+  <div id="canvaswrap">
+    <canvas id="cv"></canvas>
+    <div id="probe"></div>
+  </div>
+</div>
+<script>
+"use strict";
+const $ = s => document.querySelector(s);
+const cv = $("#cv"), ctx = cv.getContext("2d");
+let meta = null, resp = null, pending = null, debounce = null;
+const view = { z: 1, tx: 0, ty: 0 };   // canvas transform: screen = img*k*z + t
+let k = 1;                              // base fit scale (canvas px per image px)
+
+const STATE_COLORS = ["#d9d9d9","#b04a4a","#e8963c","#ff1f5a","#2ecc40"];
+const BAND_COLORS  = ["#4fc3f7","#ffd54f","#ab47bc","#66bb6a","#ff7043","#26c6da","#ec407a","#9ccc65"];
+const EDGE_COLORS  = { jump:"#7a3fd0", fall:"#ff9f43", ladder:"#00e676" };
+
+const FIELDS = {
+  "g-reach": [
+    ["walk_step","Walk step Δz (u)","number",1],
+    ["step_height","Step height (u)","number",1],
+    ["walkable_normal_z","Walkable normal z","number",0.01],
+    ["seed_snap","Spawn snap radius (u)","number",1],
+    ["crouch_height","Crouch clearance (u)","number",1],
+    ["player_width","Hull width (u)","number",1],
+  ],
+  "g-jump": [
+    ["jump_dist","Jump horizontal (u)","number",1],
+    ["jump_rise","Stationary jump rise (u)","number",1],
+    ["normal_jump_rise","Moving jump rise (u)","number",1],
+    ["jump_sample_step","Sample step (u)","number",1],
+    ["fall_max_depth","Max fall depth (u, 0=any)","number",1],
+    ["envelope_off","Rectangular bounds (envelope off)","checkbox"],
+  ],
+  "g-gate": [
+    ["spawn_gate","Spawn gating (root at CT/T spawns)","checkbox"],
+    ["ladder_mode","Ladder mode","select",[["0","off"],["1","visualize candidates"],["2","vertical edges"]]],
+  ],
+  "g-stage": [
+    ["__gap","Clustering gap (u)","number",1],
+    ["fusion","Box fusion (stage 4b)","checkbox"],
+  ],
+};
+const LAYERS = [
+  ["cells","Cells"], ["jumps","Jump edges"], ["falls","Fall edges"],
+  ["ledges","Ladder edges"], ["lspans","Ladder spans"], ["zones","Zones (stage 4)"],
+  ["hand","Hand boxes"], ["nav","Valve nav outline"], ["seeds","Spawns"],
+];
+const layerOn = { cells:true, jumps:true, falls:true, ledges:true, lspans:true,
+                  zones:true, hand:true, nav:true, seeds:true };
+
+function buildForm() {
+  for (const [id, items] of Object.entries(FIELDS)) {
+    const host = document.getElementById(id);
+    for (const [key, label, type, extra] of items) {
+      const row = document.createElement("div"); row.className = "row";
+      const lab = document.createElement("label"); lab.textContent = label;
+      row.appendChild(lab);
+      let inp;
+      if (type === "checkbox") {
+        inp = document.createElement("input"); inp.type = "checkbox"; inp.dataset.key = key;
+        inp.id = "f_" + key;
+      } else if (type === "select") {
+        inp = document.createElement("select"); inp.id = "f_" + key; inp.dataset.key = key;
+        for (const [v, t] of extra) { const o = document.createElement("option");
+          o.value = v; o.textContent = t; inp.appendChild(o); }
+      } else {
+        inp = document.createElement("input"); inp.type = "number"; inp.id = "f_" + key;
+        inp.dataset.key = key; inp.step = extra; inp.style.width = "84px";
+      }
+      row.appendChild(inp); host.appendChild(row);
+    }
+  }
+  const lay = $("#layers");
+  for (const [key, label] of LAYERS) {
+    const row = document.createElement("div"); row.className = "row";
+    const inp = document.createElement("input"); inp.type = "checkbox";
+    inp.checked = layerOn[key]; inp.id = "l_" + key;
+    inp.addEventListener("change", () => { layerOn[key] = inp.checked; draw(); });
+    const lab = document.createElement("label"); lab.setAttribute("for", inp.id);
+    lab.textContent = label;
+    row.appendChild(inp); row.appendChild(lab); lay.appendChild(row);
+  }
+  $("#colorMode").addEventListener("change", draw);
+}
+
+function setForm(p) {
+  for (const items of Object.values(FIELDS))
+    for (const [key] of items) {
+      const el = document.getElementById("f_" + key);
+      if (!el) continue;
+      if (key === "__gap") el.value = resp ? resp.gap : (meta ? meta.gap : 65);
+      else if (el.type === "checkbox") el.checked = !!p[key];
+      else el.value = p[key];
+    }
+}
+function getForm() {
+  const p = {};
+  let gap = 65, fusion = true;
+  for (const items of Object.values(FIELDS))
+    for (const [key] of items) {
+      const el = document.getElementById("f_" + key);
+      if (key === "__gap") { gap = parseInt(el.value) || 65; continue; }
+      if (key === "fusion") { fusion = el.checked; continue; }
+      if (el.type === "checkbox") p[key] = el.checked;
+      else if (el.type === "select") p[key] = parseInt(el.value);
+      else p[key] = parseFloat(el.value);
+    }
+  return { params: p, gap, fusion };
+}
+
+function scheduleCompute() {
+  clearTimeout(debounce);
+  debounce = setTimeout(compute, 450);
+}
+async function compute() {
+  const body = getForm();
+  if (pending) pending.abort();
+  pending = new AbortController();
+  $("#err").textContent = "";
+  try {
+    const r = await fetch("/compute", { method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body), signal: pending.signal });
+    if (!r.ok) throw new Error(await r.text());
+    resp = await r.json();
+    pending = null;
+    fitIfNeeded();
+    draw(); stats();
+  } catch (e) {
+    if (e.name !== "AbortError") $("#err").textContent = "compute: " + e.message;
+  }
+}
+
+function stats() {
+  if (!resp) return;
+  const c = resp.counts;
+  $("#mapname").innerHTML = "<b>" + resp.map + "</b>";
+  let s = "nodes " + c.nodes + " · occ " + c.occupied + " · <b style='color:#2ecc40'>reach " +
+    c.reachable + "</b> · <b style='color:#ff1f5a'>unreach " + (c.occupied - c.reachable) +
+    "</b> · jumps " + c.jump_edges + " · falls " + c.fall_edges +
+    " · zones " + c.boxes + " · " + resp.compute_ms + " ms";
+  $("#stats").innerHTML = s;
+  const errs = [];
+  if (resp.ladder_err) errs.push("ladder: " + resp.ladder_err);
+  if (resp.nav_err) errs.push("nav: " + resp.nav_err);
+  $("#err").textContent = errs.join(" · ");
+}
+
+// --- drawing ---------------------------------------------------------------
+
+function fitIfNeeded() {
+  if (!meta) return;
+  const wrap = $("#canvaswrap");
+  k = wrap.clientWidth / meta.width;
+  view.z = 1;
+  view.tx = 0;
+  view.ty = (wrap.clientHeight - meta.height * k) / 2;
+}
+function resize() {
+  const wrap = $("#canvaswrap");
+  cv.width = wrap.clientWidth * devicePixelRatio;
+  cv.height = wrap.clientHeight * devicePixelRatio;
+  draw();
+}
+function draw() {
+  ctx.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0);
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  if (!resp) return;
+  const T = k * view.z;
+  ctx.setTransform(devicePixelRatio * T, 0, 0, devicePixelRatio * T,
+                   devicePixelRatio * view.tx, devicePixelRatio * view.ty);
+  // radar base
+  if (draw.radar && draw.radar.complete)
+    ctx.drawImage(draw.radar, 0, 0, resp.width, resp.height);
+  const mode = $("#colorMode").value;
+  if (layerOn.cells) {
+    const runs = mode === "band" ? resp.band_runs : resp.state_runs;
+    for (const r of runs) {
+      const v = r[4] | 0;
+      if (v < 0 && mode === "band") continue;
+      ctx.fillStyle = mode === "band"
+        ? (BAND_COLORS[v % BAND_COLORS.length]) : STATE_COLORS[v];
+      ctx.globalAlpha = mode === "band" ? 0.55 : 0.88;
+      ctx.fillRect(r[0], r[1], r[2] - r[0] + 0.5, r[3] - r[1] + 0.5);
+    }
+    ctx.globalAlpha = 1;
+  }
+  const lines = (arr, color, w) => {
+    ctx.strokeStyle = color; ctx.lineWidth = w; ctx.beginPath();
+    for (const e of arr) { ctx.moveTo(e[0], e[1]); ctx.lineTo(e[2], e[3]); }
+    ctx.stroke();
+  };
+  if (layerOn.jumps) lines(resp.jumps, EDGE_COLORS.jump, 0.7 / view.z);
+  if (layerOn.falls) lines(resp.falls, EDGE_COLORS.fall, 0.7 / view.z);
+  if (layerOn.ledges) lines(resp.ladder_edges, EDGE_COLORS.ladder, 1.4 / view.z);
+  if (layerOn.lspans) {
+    ctx.strokeStyle = "#ffd600"; ctx.setLineDash([6 / view.z, 4 / view.z]);
+    ctx.lineWidth = 1.4 / view.z; ctx.fillStyle = "rgba(255,214,0,0.08)";
+    for (const s of resp.ladders) {
+      ctx.fillRect(s[0], s[1], s[2] - s[0], s[3] - s[1]);
+      ctx.strokeRect(s[0], s[1], s[2] - s[0], s[3] - s[1]);
+      ctx.setLineDash([]);
+      ctx.fillStyle = "#ffd600"; ctx.font = (11 / view.z) + "px ui-monospace";
+      ctx.fillText("ladder " + s[5] + " → " + s[4], s[0] + 3, s[1] - 3 / view.z);
+      ctx.fillStyle = "rgba(255,214,0,0.08)"; ctx.setLineDash([6 / view.z, 4 / view.z]);
+    }
+    ctx.setLineDash([]);
+  }
+  if (layerOn.nav) {
+    ctx.strokeStyle = "rgba(0,229,255,0.85)"; ctx.lineWidth = 1 / view.z;
+    ctx.beginPath();
+    for (const poly of resp.nav) {
+      ctx.moveTo(poly[0][0], poly[0][1]);
+      for (let i = 1; i < poly.length; i++) ctx.lineTo(poly[i][0], poly[i][1]);
+      ctx.closePath();
+    }
+    ctx.stroke();
+  }
+  if (layerOn.zones) {
+    ctx.fillStyle = "rgba(210,75,210,0.16)"; ctx.strokeStyle = "#d24bd2";
+    ctx.lineWidth = 1.4 / view.z;
+    for (const r of resp.zones) {
+      ctx.fillRect(r[0], r[1], r[2] - r[0], r[3] - r[1]);
+      ctx.strokeRect(r[0], r[1], r[2] - r[0], r[3] - r[1]);
+    }
+  }
+  if (layerOn.hand) {
+    ctx.strokeStyle = "#101010"; ctx.setLineDash([7 / view.z, 4 / view.z]);
+    ctx.lineWidth = 1.6 / view.z;
+    for (const r of resp.hand) ctx.strokeRect(r[0], r[1], r[2] - r[0], r[3] - r[1]);
+    ctx.setLineDash([]);
+  }
+  if (layerOn.seeds) {
+    const R = 6 / view.z;
+    for (const s of resp.seeds) {
+      const ct = s.label.indexOf("ct") >= 0;
+      ctx.strokeStyle = ct ? "#2196f3" : "#ff9800";
+      ctx.fillStyle = s.gated ? "transparent" : (ct ? "rgba(33,150,243,.8)" : "rgba(255,152,0,.8)");
+      ctx.lineWidth = 2 / view.z;
+      if (ct) { ctx.beginPath(); ctx.arc(s.x, s.y, R, 0, 7); ctx.fill(); ctx.stroke(); }
+      else { ctx.fillRect(s.x - R, s.y - R, 2 * R, 2 * R); ctx.strokeRect(s.x - R, s.y - R, 2 * R, 2 * R); }
+      if (!s.snapped && s.label) {
+        ctx.beginPath(); ctx.moveTo(s.x - R, s.y - R); ctx.lineTo(s.x + R, s.y + R); ctx.stroke();
+      }
+      ctx.fillStyle = "#fff"; ctx.font = (11 / view.z) + "px ui-monospace";
+      ctx.fillText(s.label, s.x + R + 2 / view.z, s.y - R / 2);
+    }
+  }
+}
+
+function buildLegend() {
+  const mode = $("#colorMode").value;
+  const items = [];
+  if (mode === "reach") {
+    ["walkable","clearance: mesh","clearance: hull","OCCUPIED, UNREACHABLE","reachable from spawn"]
+      .forEach((t, i) => items.push([STATE_COLORS[i], t]));
+  } else {
+    BAND_COLORS.forEach((c, i) => items.push([c, "band " + i]));
+  }
+  items.push([EDGE_COLORS.jump, "jump edge"], [EDGE_COLORS.fall, "fall edge"],
+             [EDGE_COLORS.ladder, "ladder edge"], ["#d24bd2", "zone box"],
+             ["#101010", "hand box"], ["#00e5ff", "Valve nav"],
+             ["#2196f3", "CT spawn"], ["#ff9800", "T spawn"], ["#ffd600", "ladder span"]);
+  $("#legend").innerHTML = items.map(([c, t]) =>
+    `<span><span class="sw" style="background:${c}"></span>${t}</span>`).join("");
+}
+
+// --- probe / pointer --------------------------------------------------------
+
+function imgCoords(ev) {
+  const rect = cv.getBoundingClientRect();
+  const sx = ev.clientX - rect.left, sy = ev.clientY - rect.top;
+  const T = k * view.z;
+  return { x: (sx - view.tx) / T, y: (sy - view.ty) / T };
+}
+async function probe(ev) {
+  if (!resp) return;
+  const p = imgCoords(ev);
+  const wx = p.x * resp.transform.scale + resp.transform.pos_x;
+  const wy = resp.transform.pos_y - p.y * resp.transform.scale;
+  const gx = Math.floor(wx / 16), gy = Math.floor(wy / 16);
+  try {
+    const r = await fetch(`/probe?gx=${gx}&gy=${gy}`);
+    const j = await r.json();
+    const box = $("#probe");
+    if (!j.found) {
+      box.style.display = "block";
+      box.innerHTML = `cell (${gx}, ${gy}) — no walkable floor<br>world (${wx.toFixed(0)}, ${wy.toFixed(0)})`;
+      return;
+    }
+    let rows = j.surfaces.map(s => {
+      const state = s.reachable ? "REACHABLE" : (s.occupied ? "unreachable" :
+        "rejected:" + (s.reject_reason || "?"));
+      const par = s.parent ? ` ← (${s.parent[0]}, ${s.parent[1]}, ${s.parent[2]})` : "";
+      return `<tr><td>z=${s.z.toFixed(1)}</td><td>${state}</td>` +
+        `<td>${s.occupied ? "occ" : "—"}</td><td>seed ${s.seed_index}, d=${s.depth}${par}</td></tr>`;
+    }).join("");
+    box.style.display = "block";
+    box.innerHTML = `<b>cell (${gx}, ${gy})</b> world (${wx.toFixed(0)}, ${wy.toFixed(0)}) ` +
+      `<span style="color:#8a93a3">click × to close</span>` +
+      `<table><tr><th>surface</th><th>state</th><th>occ</th><th>BFS provenance</th></tr>${rows}</table>`;
+  } catch (e) { /* probe is best-effort */ }
+}
+
+// --- events -----------------------------------------------------------------
+
+let dragging = null;
+cv.addEventListener("wheel", ev => {
+  ev.preventDefault();
+  const p = imgCoords(ev);
+  const f = ev.deltaY < 0 ? 1.25 : 0.8;
+  view.z = Math.min(64, Math.max(0.5, view.z * f));
+  const T = k * view.z;
+  view.tx = ev.clientX - cv.getBoundingClientRect().left - p.x * T;
+  view.ty = ev.clientY - cv.getBoundingClientRect().top - p.y * T;
+  draw();
+}, { passive: false });
+cv.addEventListener("mousedown", ev => {
+  dragging = { x: ev.clientX, y: ev.clientY, tx: view.tx, ty: view.ty, moved: false };
+});
+window.addEventListener("mousemove", ev => {
+  if (!dragging) return;
+  const dx = ev.clientX - dragging.x, dy = ev.clientY - dragging.y;
+  if (Math.abs(dx) + Math.abs(dy) > 4) dragging.moved = true;
+  view.tx = dragging.tx + dx; view.ty = dragging.ty + dy;
+  draw();
+});
+window.addEventListener("mouseup", ev => {
+  if (dragging && !dragging.moved) probe(ev);
+  dragging = null;
+});
+cv.addEventListener("dblclick", () => { fitIfNeeded(); draw(); });
+
+// --- presets ----------------------------------------------------------------
+
+async function refreshPresets() {
+  const list = await (await fetch("/presets")).json();
+  const sel = $("#presetSel");
+  sel.innerHTML = '<option value="">— none —</option>' +
+    list.map(n => `<option value="${n}">${n}</option>`).join("");
+}
+$("#loadP").addEventListener("click", async () => {
+  const n = $("#presetSel").value;
+  if (!n) return;
+  const r = await fetch("/preset?name=" + encodeURIComponent(n));
+  if (!r.ok) { $("#err").textContent = "load preset: " + await r.text(); return; }
+  setForm(await r.json());
+  scheduleCompute();
+});
+$("#saveP").addEventListener("click", async () => {
+  const n = $("#presetName").value || $("#presetSel").value;
+  if (!n) { $("#err").textContent = "type a preset name first"; return; }
+  const body = getForm();
+  const r = await fetch("/preset?name=" + encodeURIComponent(n),
+    { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body.params) });
+  if (!r.ok) { $("#err").textContent = "save preset: " + await r.text(); return; }
+  $("#err").textContent = "";
+  await refreshPresets();
+  $("#presetSel").value = n;
+});
+
+// --- boot -------------------------------------------------------------------
+
+async function boot() {
+  buildForm();
+  buildLegend();
+  $("#colorMode").addEventListener("change", buildLegend);
+  meta = await (await fetch("/meta")).json();
+  $("#mapname").innerHTML = "<b>" + meta.map + "</b>";
+  setForm(meta.default_params);
+  const img = new Image();
+  img.src = "/radar.png";
+  draw.radar = img;
+  img.onload = draw;
+  const errs = [];
+  if (meta.ladder_err) errs.push("ladder: " + meta.ladder_err);
+  if (meta.nav_err) errs.push("nav: " + meta.nav_err);
+  if (errs.length) $("#err").textContent = errs.join(" · ");
+  await refreshPresets();
+  resize();
+  for (const items of Object.values(FIELDS))
+    for (const [key] of items) {
+      const el = document.getElementById("f_" + key);
+      el.addEventListener("input", scheduleCompute);
+      el.addEventListener("change", scheduleCompute);
+    }
+  $("#colorMode").addEventListener("change", draw);
+  await compute();
+}
+window.addEventListener("resize", resize);
+boot();
+</script>
+</body>
+</html>

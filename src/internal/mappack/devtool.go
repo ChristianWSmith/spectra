@@ -80,6 +80,11 @@ Commands
   navzones [--map <m>|--all] [-o dir/] nav-backed elevation-zone runner: same outputs as
                                     zones, but stages 1-3 come from the map's shipped
                                     maps/<m>.nav (fallback to geometry is reported)
+  meshlab --map <m> [--port 8899] [--params f] [--out dir] [--worldcol dir]
+                                    interactive reachability-tuning lab: layered canvas over
+                                    the radar (cells by reach state, edges, spawns, ladders,
+                                    zones, hand boxes, Valve-nav outline) with every
+                                    elevzone bound as a live control; serves 127.0.0.1 only
   icon <name>                       icon VPK path + family + whether extractTable knows it
   table sounds|icons                dump the canonical table mappings (read-only)
   mats --map <m> [--render dir/]    read <map>.render.mats: each material's coverage label
@@ -161,6 +166,7 @@ var devToolUsageLine = map[string]string{
 	"icon":     "usage: cs2find icon <name>   (e.g. cs2find icon AK-47)",
 	"zones":    "usage: cs2find zones [--map <map>|--all] [-o dir/] [--worldcol dir] [--gap n]   (elevation-zone prototype: zones/layers/svg/eval per map; -o defaults to <tmp>/cs2find/)",
 	"navzones": "usage: cs2find navzones [--map <map>|--all] [-o dir/] [--worldcol dir] [--gap n]   (nav-backed elevation-zone runner: same outputs from the shipped .nav; -o defaults to <tmp>/cs2find/)",
+	"meshlab":  "usage: cs2find meshlab --map <map> [--port 8899] [--params <file>] [--out dir] [--worldcol dir]   (interactive reachability-tuning lab; serves http://127.0.0.1:<port> until Ctrl-C)",
 	"table":    "usage: cs2find table sounds|icons",
 	"mats":     "usage: cs2find mats --map <map> [--render dir/]   (reads <map>.render.mats: label + material name per line, then per-label counts; --render defaults to the app's render dir)",
 }
@@ -241,6 +247,13 @@ func (dt *devTool) run(args []string) int {
 			return dt.printUsageLine("navzones")
 		}
 		return dt.cmdNavZones(rest)
+	case "meshlab":
+		// Help first (no install needed); the lab itself reads the local
+		// worldcol/radar/render sidecars and serves 127.0.0.1 only.
+		if devToolHelpRequested(rest) {
+			return dt.printUsageLine("meshlab")
+		}
+		return dt.cmdMeshlab(rest)
 	case "mats":
 		// Help first (no install needed); the reader opens the product's
 		// own <map>.render.mats sidecar — never the pak01 session.

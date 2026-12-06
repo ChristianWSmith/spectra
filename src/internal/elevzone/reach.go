@@ -108,6 +108,29 @@ func (a *Analysis) reach(seeds []Seed) error {
 		return a.p.SpawnGate && !strings.HasPrefix(sd.Label, "spawn")
 	}
 
+	// Ladder spans (Params.LadderMode 2): index the footprints per node so
+	// a claimed surface finds its span in O(1) — spans are few, their
+	// footprint cells are few, and the inner claim scan runs only over a
+	// span's own surfaces (never the whole lattice).
+	if a.p.LadderMode == 2 && len(a.ladders) > 0 {
+		a.ladderAt = make(map[nodeKey][]int32)
+		for k, sp := range a.ladders {
+			gx0 := int32(math.Floor(sp.MinX / CellSize))
+			gx1 := int32(math.Floor(sp.MaxX / CellSize))
+			gy0 := int32(math.Floor(sp.MinY / CellSize))
+			gy1 := int32(math.Floor(sp.MaxY / CellSize))
+			if int64(gx1-gx0+1)*int64(gy1-gy0+1) > 1<<22 {
+				continue // corrupt-scale span; never stall on it
+			}
+			for gy := gy0; gy <= gy1; gy++ {
+				for gx := gx0; gx <= gx1; gx++ {
+					kk := nodeKey{gx: gx, gy: gy}
+					a.ladderAt[kk] = append(a.ladderAt[kk], int32(k))
+				}
+			}
+		}
+	}
+
 	// Jump candidate index over occupied surfaces (ascending index per
 	// cell — deterministic).
 	jumpCells := make(map[hashKey][]int32)
@@ -214,6 +237,13 @@ func (a *Analysis) reach(seeds []Seed) error {
 		si := work[head]
 		s := &a.Surfaces[si]
 		nd := a.Nodes[s.node]
+		if len(a.ladderAt) > 0 {
+			// Ladder spans: a surface at a span's bottom/top claims the
+			// other end (Params.LadderMode 2), joining the scan queue so a
+			// climb enables the jump bridges above it exactly like a
+			// walk-on landing does.
+			work = append(work, a.ladderClaims(si, offsets)...)
+		}
 		hx := int32(math.Floor(nd.x / a.p.JumpDist))
 		hy := int32(math.Floor(nd.y / a.p.JumpDist))
 		for cx := hx - 1; cx <= hx+1; cx++ {
@@ -294,6 +324,12 @@ func (a *Analysis) reach(seeds []Seed) error {
 		}
 		return a.Falls[i].to < a.Falls[j].to
 	})
+	sort.Slice(a.ladderEdges, func(i, j int) bool {
+		if a.ladderEdges[i].from != a.ladderEdges[j].from {
+			return a.ladderEdges[i].from < a.ladderEdges[j].from
+		}
+		return a.ladderEdges[i].to < a.ladderEdges[j].to
+	})
 	return nil
 }
 
@@ -347,6 +383,66 @@ func (a *Analysis) walkClosure(start int32, offsets [][2]int32) []int32 {
 	claimed := a.walkFlood(start, offsets)
 	for i := 0; i < len(claimed); i++ {
 		claimed = append(claimed, a.walkFlood(claimed[i], offsets)...)
+	}
+	return claimed
+}
+
+// ladderClaims is the ladder-as-vertical-edge pass (Params.LadderMode 2):
+// when start sits inside a ladder span's footprint at its bottom (within
+// StepHeight) or its top, every occupied surface in the same footprint at
+// the OTHER end is claimed, with a ladderEdge recording the climb, and
+// each claim floods its own walk closure (a climb onto a ledge claims the
+// whole ledge — the jump-landing rule). Called from the BFS scan queue,
+// so a climb re-opens jump/fall scans from its landing. Returns the newly
+// claimed indices in claim order (deterministic).
+func (a *Analysis) ladderClaims(start int32, offsets [][2]int32) []int32 {
+	if a.p.LadderMode != 2 || len(a.ladderAt) == 0 {
+		return nil
+	}
+	s := &a.Surfaces[start]
+	if !s.occ {
+		return nil
+	}
+	nd := a.Nodes[s.node]
+	spans := a.ladderAt[nodeKey{gx: nd.gx, gy: nd.gy}]
+	if len(spans) == 0 {
+		return nil
+	}
+	tol := a.p.StepHeight
+	var claimed []int32
+	for _, k := range spans {
+		sp := &a.ladders[k]
+		var other float64
+		switch {
+		case math.Abs(s.z-sp.ZBottom) <= tol:
+			other = sp.ZTop
+		case math.Abs(s.z-sp.ZTop) <= tol:
+			other = sp.ZBottom
+		default:
+			continue // in the footprint but at neither end (mid-climb z)
+		}
+		for i := range a.Surfaces {
+			t := &a.Surfaces[i]
+			if t.reach || !t.occ || math.Abs(t.z-other) > tol {
+				continue
+			}
+			tn := a.Nodes[t.node]
+			if tn.x < sp.MinX || tn.x > sp.MaxX || tn.y < sp.MinY || tn.y > sp.MaxY {
+				continue
+			}
+			t.reach = true
+			t.seed = s.seed
+			t.parent = start
+			t.depth = s.depth + 1
+			a.ladderEdges = append(a.ladderEdges, ladderEdge{
+				from: start, to: int32(i),
+				d:    math.Hypot(tn.x-nd.x, tn.y-nd.y),
+				dz:   math.Abs(other - s.z),
+				span: k,
+			})
+			claimed = append(claimed, int32(i))
+			claimed = append(claimed, a.walkClosure(int32(i), offsets)...)
+		}
 	}
 	return claimed
 }
@@ -474,4 +570,38 @@ func (a *Analysis) ReachStats() (occupied, reachable int) {
 		}
 	}
 	return
+}
+
+// RerunReach clears stage 3's state (reachability, seeds, accepted
+// edges) and re-runs the BFS over the SAME stage-1/2 lattice with new
+// params — the meshlab lab's fast path when only reach bounds change
+// (stage 1/2 — walkable normal, clearance box — are unchanged by
+// definition of the caller's cache key). The result is byte-equivalent
+// to a fresh Analyze with the same input and params, pinned by
+// TestRerunReachMatchesFreshAnalyze. Stage durations restart; probe
+// counters accumulate (diagnostics only — never serialized output).
+func (a *Analysis) RerunReach(p Params, seeds []Seed, ladders []LadderSpan) error {
+	a.p = p.Normalized()
+	a.ladders = nil
+	if a.p.LadderMode == 2 {
+		a.ladders = append([]LadderSpan(nil), ladders...)
+	}
+	for i := range a.Surfaces {
+		s := &a.Surfaces[i]
+		s.reach = false
+		s.seed = -1
+		s.parent = -1
+		s.depth = -1
+	}
+	a.Jumps = nil
+	a.Falls = nil
+	a.ladderEdges = nil
+	a.ladderAt = nil
+	a.Seeds = nil
+	t := time.Now()
+	if err := a.reach(seeds); err != nil {
+		return err
+	}
+	a.Stages["reach"] = time.Since(t).Seconds()
+	return nil
 }

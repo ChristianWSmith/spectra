@@ -260,7 +260,7 @@ type LadderSpan struct {
 
 // DefaultParams resolves the zero Params to the documented defaults.
 func DefaultParams() Params {
-	return Params{}.normalized()
+	return Params{}.Normalized()
 }
 
 // resolveParams is Analyze's entry: nil = the documented defaults
@@ -269,14 +269,14 @@ func resolveParams(p *Params) Params {
 	if p == nil {
 		return DefaultParams()
 	}
-	return p.normalized()
+	return p.Normalized()
 }
 
-// normalized fills every zero-valued numeric bound with its documented
+// Normalized fills every zero-valued numeric bound with its documented
 // default (0 is never a legal gameplay bound) and clamps the ladders
 // mode to its declared range. Bool fields are taken as given — their zero
 // values ARE the production defaults (envelope on, spawn gate off).
-func (p Params) normalized() Params {
+func (p Params) Normalized() Params {
 	if p.PlayerWidth <= 0 {
 		p.PlayerWidth = PlayerWidth
 	}
@@ -406,6 +406,16 @@ type fallEdge struct {
 	samples  int32   // clearance samples taken along the drop path
 }
 
+// ladderEdge is one accepted ladder climb (Params.LadderMode 2): a
+// vertical transition between two surfaces inside one ladder span's
+// footprint — dz is the POSITIVE climb height.
+type ladderEdge struct {
+	from, to int32   // surface indices
+	d        float64 // horizontal centre-to-centre distance (footprint offset)
+	dz       float64 // positive climb height
+	span     int32   // the LadderSpan index that provided the connection
+}
+
 // SeedOutcome reports whether a seed snapped to an occupied node.
 type SeedOutcome struct {
 	Label string  `json:"label"`
@@ -435,14 +445,19 @@ type HullSpaceCheck struct {
 // Analysis is the stage-1..3 result for one map — reusable across gap
 // candidates (stage 4 is the only stage that consumes the gap).
 type Analysis struct {
-	Meshes    []source2.Mesh
-	Walkable  []WalkTri     // Stage 1
-	Patches   int32         // Stage 1 patch count
-	Nodes     []node        // sorted (gy,gx)
-	Surfaces  []surface     // grouped by node, z descending within a node
-	Seeds     []SeedOutcome // sorted by label
-	Jumps     []jumpEdge    // accepted jump transitions (rise ≥ 0)
-	Falls     []fallEdge    // accepted fall transitions (down-only, any depth)
+	Meshes   []source2.Mesh
+	Walkable []WalkTri     // Stage 1
+	Patches  int32         // Stage 1 patch count
+	Nodes    []node        // sorted (gy,gx)
+	Surfaces []surface     // grouped by node, z descending within a node
+	Seeds    []SeedOutcome // sorted by label
+	Jumps    []jumpEdge    // accepted jump transitions (rise ≥ 0)
+	Falls    []fallEdge    // accepted fall transitions (down-only, any depth)
+	// ladderEdges are accepted ladder climbs (Params.LadderMode 2 only;
+	// empty in production).
+	ladderEdges []ladderEdge
+	// ladderAt indexes ladder span footprints by node (mode 2 only).
+	ladderAt  map[nodeKey][]int32
 	HullSpace HullSpaceCheck
 	bvhs      []*source2.BVH
 	hulls     *hullIndex

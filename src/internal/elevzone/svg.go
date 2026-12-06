@@ -36,41 +36,43 @@ type SVGInput struct {
 	Title             string
 }
 
-// nodeState is the layered classification of one lattice node.
-type nodeState int
+// nodeState is the layered classification of one lattice node (the
+// exported NodeState type — the tooling read surface in layers.go shares
+// it with this overlay).
+type NodeState = int32
 
 const (
-	stateWalkable   nodeState = iota // has a walkable floor, nothing else
-	stateRejectMesh                  // clearance blocked by mesh geometry
-	stateRejectHull                  // clearance blocked by hull geometry
-	stateOccUnreach                  // occupied, no seed reaches it
-	stateReach                       // reachable from a seed
+	StateWalkable   NodeState = iota // has a walkable floor, nothing else
+	StateRejectMesh                  // clearance blocked by mesh geometry
+	StateRejectHull                  // clearance blocked by hull geometry
+	StateOccUnreach                  // occupied, no seed reaches it
+	StateReach                       // reachable from a seed
 )
 
 var svgColors = [...]string{
 	"#e6e6e6", "#e05a5a", "#f0a032", "#6aa9ff", "#4cc94c",
 }
 
-func (a *Analysis) nodeState(ni int) nodeState {
+func (a *Analysis) nodeState(ni int) NodeState {
 	nd := &a.Nodes[ni]
-	st := stateWalkable
+	st := StateWalkable
 	for j := nd.surfStart; j < nd.surfEnd; j++ {
 		s := &a.Surfaces[j]
 		if s.reach {
-			return stateReach // top priority — no need to look further
+			return StateReach // top priority — no need to look further
 		}
 		if s.occ {
-			st = maxState(st, stateOccUnreach)
+			st = maxState(st, StateOccUnreach)
 		} else if s.reason == ReasonHull {
-			st = maxState(st, stateRejectHull)
+			st = maxState(st, StateRejectHull)
 		} else {
-			st = maxState(st, stateRejectMesh)
+			st = maxState(st, StateRejectMesh)
 		}
 	}
 	return st
 }
 
-func maxState(a, b nodeState) nodeState {
+func maxState(a, b NodeState) NodeState {
 	if a > b {
 		return a
 	}
@@ -158,11 +160,11 @@ func (a *Analysis) SVG(in SVGInput, cells []AmbCell, boxes []Region, ref []Rect,
 
 	// 5. Legend.
 	legend := [][2]string{
-		{svgColors[stateWalkable], "walkable surface"},
-		{svgColors[stateRejectMesh], "clearance rejected (mesh)"},
-		{svgColors[stateRejectHull], "clearance rejected (hull)"},
-		{svgColors[stateOccUnreach], "occupied, unreachable"},
-		{svgColors[stateReach], "reachable from seed"},
+		{svgColors[StateWalkable], "walkable surface"},
+		{svgColors[StateRejectMesh], "clearance rejected (mesh)"},
+		{svgColors[StateRejectHull], "clearance rejected (hull)"},
+		{svgColors[StateOccUnreach], "occupied, unreachable"},
+		{svgColors[StateReach], "reachable from seed"},
 		{"#ffd800", "ambiguous cell (≥2 same-band clusters)"},
 		{"#d24bd2", "generated box"},
 		{"#101010", "hand reference box"},

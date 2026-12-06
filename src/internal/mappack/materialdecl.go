@@ -20,6 +20,11 @@ type materialDecl struct {
 	alphaRef    float64         // g_flAlphaTestReference (only when declared)
 	hasAlphaRef bool            // whether the material declares one
 	colorTex    string          // g_tColor texture resource path ("" when none)
+	// surfaceProp is the PhysicsSurfaceProperties string attribute — the
+	// declaration-based ladder signal (CS2.md "Ladder identification via
+	// RENDER materials": "PhysicsSurfaceProperties: ladder" decides, never
+	// the material's name). "" when the material declares none.
+	surfaceProp string
 }
 
 // alphaReference is the material's alpha-test reference as a byte threshold
@@ -122,6 +127,18 @@ func readMaterialDecl(v resourceReader, name string) *materialDecl {
 				}
 				if decl.colorTex == "" && strings.HasPrefix(n, "g_tColor") {
 					decl.colorTex = v
+				}
+			}
+		}
+		// The declaration-based surface property: PhysicsSurfaceProperties
+		// (ladder, etc.) lives in m_stringAttributes — read verbatim, no
+		// name matching (the ladder census keys off exactly this value).
+		if attrs, ok := root["m_stringAttributes"].([]any); ok {
+			for _, p := range attrs {
+				pm, _ := p.(map[string]any)
+				n, _ := pm["m_name"].(string)
+				if n == "PhysicsSurfaceProperties" {
+					decl.surfaceProp, _ = pm["m_value"].(string)
 				}
 			}
 		}
