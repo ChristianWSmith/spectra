@@ -87,7 +87,7 @@ func TestGoldenHeadlineMatchesStoredMetrics(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetConfig: %v", err)
 	}
-	if err := analytics.Compute(st, id, analytics.ConfigFrom(seeded, 0)); err != nil {
+	if err := analytics.Compute(st, id, analytics.ConfigFrom(seeded, defaultBuy(), 0)); err != nil {
 		t.Fatalf("analytics.Compute: %v", err)
 	}
 	if err := eagertest.All(context.Background(), st); err != nil {

@@ -15,7 +15,7 @@ import (
 
 // stampCfg is a valid rules input with a distinctive version.
 func stampCfg(version int) Config {
-	return Config{TradeWindowS: 5, EcoFullBuy: 20000, EcoForce: 10000, RuleVersion: version}
+	return Config{TradeWindowS: 5, Buy: testBuy(20000, 10000), RuleVersion: version}
 }
 
 // seedStampedMatch stores tradeFixture under a unique path/sha and

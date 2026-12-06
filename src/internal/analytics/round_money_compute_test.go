@@ -43,7 +43,7 @@ func TestPlayerRoundMoneyColumnsFromSamples(t *testing.T) {
 	if err := st.SaveExtracted(id, em); err != nil {
 		t.Fatalf("SaveExtracted: %v", err)
 	}
-	cfg := Config{TradeWindowS: 5, EcoFullBuy: 20000, EcoForce: 10000, TradeOppDistance: 1000, RuleVersion: 1}
+	cfg := Config{TradeWindowS: 5, Buy: testBuy(20000, 10000), TradeOppDistance: 1000, RuleVersion: 1}
 	if err := Compute(st, id, cfg); err != nil {
 		t.Fatalf("Compute: %v", err)
 	}

@@ -1,0 +1,266 @@
+package models
+
+import "sort"
+
+// Side-specific, loadout-derived buy thresholds (owner brief 2026-12-06).
+//
+// The analysis rule no longer takes two GLOBAL monetary thresholds from
+// analysis_config. Instead the user defines FOUR one-player loadouts (the
+// item list a player on that side buys to force / to full-buy), and each
+// team threshold is DERIVED at read time:
+//
+//	team threshold = (sum of one player's loadout prices) × 5
+//
+// Only the item lists persist (buy_loadouts, store). The derived dollar
+// values are never stored: the one authoritative representation is the item
+// lists, re-valued against the CURRENT extracted prices (equipment_prices,
+// written by the CS2 extractor from the game's own m_nPrice keys) on every
+// read. A price change therefore shifts every threshold with no migration.
+
+// LoadoutItem is one item in a loadout definition: the canonical equipment
+// id (the icon-manifest / demoinfocs equipment name — "AK-47",
+// "Kevlar + Helmet", "Defuse Kit") and how many the player buys (1 for
+// armor and weapons; utilities may stack).
+type LoadoutItem struct {
+	ID  string `json:"id"`
+	Qty int    `json:"qty"`
+}
+
+// SideLoadouts is one loadout definition's two sides. Side keys are the
+// stored side spellings ("t" / "ct").
+type SideLoadouts struct {
+	T  []LoadoutItem `json:"t"`
+	CT []LoadoutItem `json:"ct"`
+}
+
+// BuyLoadouts is the persisted definition set: which items a player on each
+// side buys to force-buy and to full-buy. This IS the rule definition — the
+// thresholds it derives are computed from it, never persisted.
+type BuyLoadouts struct {
+	Force SideLoadouts `json:"force"`
+	Full  SideLoadouts `json:"full"`
+}
+
+// SideValues carries one derived value per side.
+type SideValues struct {
+	T  int `json:"t"`
+	CT int `json:"ct"`
+}
+
+// BuyValues are the derived dollar values for one loadout pair: the
+// per-player loadout value and the team threshold it produces (× 5, a CS2
+// team of five). Computed live from current prices, never stored.
+type BuyValues struct {
+	Force     SideValues `json:"force"`
+	Full      SideValues `json:"full"`
+	TeamForce SideValues `json:"teamForce"`
+	TeamFull  SideValues `json:"teamFull"`
+}
+
+// BuyThresholds is what the classification rule consumes: the TEAM equipment
+// threshold per side, per class (each already multiplied by five).
+type BuyThresholds struct {
+	ForceT  int
+	ForceCT int
+	FullT   int
+	FullCT  int
+}
+
+// BuyRules is the analysis input bundle: the derived thresholds plus
+// whether the current prices covered every loadout item. Ready = false
+// means no threshold could be derived (prices not extracted yet), and the
+// classification pass stores no round classes rather than guessing one.
+type BuyRules struct {
+	Thresholds BuyThresholds
+	Ready      bool
+}
+
+// loadoutSides is the deterministic iteration order of a side pair.
+var loadoutSides = []struct {
+	key string
+	get func(SideLoadouts) []LoadoutItem
+}{
+	{"t", func(s SideLoadouts) []LoadoutItem { return s.T }},
+	{"ct", func(s SideLoadouts) []LoadoutItem { return s.CT }},
+}
+
+// loadoutValue prices one side's loadout: the sum of every item's unit
+// price × quantity. ok is false when any item's price is unknown — a
+// partial sum would fabricate a threshold, so the caller derives nothing.
+func loadoutValue(items []LoadoutItem, prices map[string]int) (int, bool) {
+	total := 0
+	for _, it := range items {
+		price, ok := prices[it.ID]
+		if !ok {
+			return 0, false
+		}
+		qty := it.Qty
+		if qty <= 0 {
+			qty = 1
+		}
+		total += price * qty
+	}
+	return total, true
+}
+
+// DeriveBuyValues values all four loadouts against the current prices. ok is
+// false when ANY of the four cannot be valued (an unknown item, or no
+// prices at all) — the caller then reports "prices unavailable" and shows
+// nothing rather than a half-derived answer.
+func DeriveBuyValues(l BuyLoadouts, prices map[string]int) (BuyValues, bool) {
+	var v BuyValues
+	for _, side := range loadoutSides {
+		force, ok := loadoutValue(side.get(l.Force), prices)
+		if !ok {
+			return BuyValues{}, false
+		}
+		full, ok := loadoutValue(side.get(l.Full), prices)
+		if !ok {
+			return BuyValues{}, false
+		}
+		switch side.key {
+		case "t":
+			v.Force.T, v.Full.T = force, full
+			v.TeamForce.T, v.TeamFull.T = force*5, full*5
+		case "ct":
+			v.Force.CT, v.Full.CT = force, full
+			v.TeamForce.CT, v.TeamFull.CT = force*5, full*5
+		}
+	}
+	return v, true
+}
+
+// DeriveBuyThresholds turns loadouts into the team thresholds the
+// classification rule compares a side's freeze-end equip against. Ready is
+// false when any loadout item's price is unknown (see DeriveBuyValues).
+func DeriveBuyThresholds(l BuyLoadouts, prices map[string]int) BuyRules {
+	v, ok := DeriveBuyValues(l, prices)
+	if !ok {
+		return BuyRules{}
+	}
+	return BuyRules{
+		Thresholds: BuyThresholds{
+			ForceT: v.TeamForce.T, ForceCT: v.TeamForce.CT,
+			FullT: v.TeamFull.T, FullCT: v.TeamFull.CT,
+		},
+		Ready: true,
+	}
+}
+
+// DefaultBuyLoadouts is THE seed of buy_loadouts (store.GetLoadouts' miss
+// path). One player's items, quantity 1 each:
+//
+//	T  force = Kevlar + Helmet + MAC-10     CT force = Kevlar Vest + MP9
+//	T  full  = Kevlar + Helmet + AK-47      CT full  = Kevlar Vest + M4A1
+//
+// Names are the canonical equipment names (the icon-manifest keys): the
+// owner's "vest + helmet" is "Kevlar + Helmet" (item_assaultsuit), "vest
+// without helmet" is "Kevlar Vest" (item_kevlar), and the silenced M4A1-S
+// is "M4A1" (demoinfocs' EquipmentType spelling for weapon_m4a1_silencer).
+func DefaultBuyLoadouts() BuyLoadouts {
+	return BuyLoadouts{
+		Force: SideLoadouts{
+			T:  []LoadoutItem{{ID: "Kevlar + Helmet", Qty: 1}, {ID: "MAC-10", Qty: 1}},
+			CT: []LoadoutItem{{ID: "Kevlar Vest", Qty: 1}, {ID: "MP9", Qty: 1}},
+		},
+		Full: SideLoadouts{
+			T:  []LoadoutItem{{ID: "Kevlar + Helmet", Qty: 1}, {ID: "AK-47", Qty: 1}},
+			CT: []LoadoutItem{{ID: "Kevlar Vest", Qty: 1}, {ID: "M4A1", Qty: 1}},
+		},
+	}
+}
+
+// Equipment categories (the GetEquipmentCatalog contract's vocabulary).
+const (
+	CategoryPrimary   = "primary"
+	CategorySecondary = "secondary"
+	CategoryArmor     = "armor"
+	CategoryUtility   = "utility"
+	CategoryKit       = "kit"
+)
+
+// equipmentExtras maps the catalog items WeaponDataKeys does not carry
+// (it holds firearms only): the armor, the defuse kit and the Zeus, plus
+// the six utility grenades. Values are the game-file entry keys of
+// scripts/weapons.vdata_c, whose m_nPrice is the item's buy price.
+var equipmentExtras = map[string]string{
+	"Zeus x27":           "weapon_taser",
+	"Kevlar Vest":        "item_kevlar",
+	"Kevlar + Helmet":    "item_assaultsuit",
+	"Defuse Kit":         "item_defuser",
+	"HE Grenade":         "weapon_hegrenade",
+	"Flashbang":          "weapon_flashbang",
+	"Smoke Grenade":      "weapon_smokegrenade",
+	"Molotov":            "weapon_molotov",
+	"Incendiary Grenade": "weapon_incgrenade",
+	"Decoy Grenade":      "weapon_decoy",
+}
+
+// EquipmentKeys is EVERY item a loadout may name, mapped to its game-file
+// entry key: the firearms (WeaponDataKeys) plus the armor/kit/Zeus and the
+// six grenades (equipmentExtras). It is THE id space of LoadoutItem.ID, of
+// GetEquipmentCatalog and of the extracted equipment price table — one
+// canonical map, never re-spelled at a call site.
+var EquipmentKeys = func() map[string]string {
+	out := make(map[string]string, len(WeaponDataKeys)+len(equipmentExtras))
+	for k, v := range WeaponDataKeys {
+		out[k] = v
+	}
+	for k, v := range equipmentExtras {
+		out[k] = v
+	}
+	return out
+}()
+
+// CatalogItem is one entry of GetEquipmentCatalog: the canonical id, its
+// category and the extracted buy price.
+type CatalogItem struct {
+	ID       string `json:"id"`
+	Category string `json:"category"`
+	Price    int    `json:"price"`
+}
+
+// catalogCategories lists each id in a stable order, grouped by category
+// (the contract's group order: primary, secondary, armor, utility, kit).
+func catalogCategories() []CatalogItem {
+	out := make([]CatalogItem, 0, len(EquipmentKeys))
+	add := func(ids map[string]struct{}, cat string) {
+		keys := make([]string, 0, len(ids))
+		for id := range ids {
+			if _, ok := EquipmentKeys[id]; ok {
+				keys = append(keys, id)
+			}
+		}
+		sort.Strings(keys)
+		for _, id := range keys {
+			out = append(out, CatalogItem{ID: id, Category: cat})
+		}
+	}
+	add(primaryWeapons, CategoryPrimary)
+	add(secondaryWeapons, CategorySecondary)
+	add(map[string]struct{}{"Kevlar Vest": {}, "Kevlar + Helmet": {}}, CategoryArmor)
+	util := make(map[string]struct{}, len(utilityWeaponKinds))
+	for name := range utilityWeaponKinds {
+		util[name] = struct{}{}
+	}
+	add(util, CategoryUtility)
+	add(map[string]struct{}{DefuseKitName: {}}, CategoryKit)
+	return out
+}
+
+// EquipmentCatalog returns every loadout-able item with its CURRENT price,
+// grouped primary → secondary → armor → utility → kit. An item whose price
+// the extraction has not produced is OMITTED (never a fabricated "$0"):
+// with no extracted prices the catalog is empty, which is the honest
+// "prices unavailable" signal beside AnalysisConfigView.PricesAvailable.
+func EquipmentCatalog(prices map[string]int) []CatalogItem {
+	out := catalogCategories()
+	kept := out[:0]
+	for _, c := range out {
+		if price, ok := prices[c.ID]; ok && price > 0 {
+			c.Price = price
+			kept = append(kept, c)
+		}
+	}
+	return kept
+}

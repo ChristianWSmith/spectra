@@ -297,67 +297,184 @@ func throttledHeatmapProgress(window time.Duration, emit func(HeatmapProgressEve
 	}
 }
 
-// GetConfig returns the active analysis rules (defaults seeded on first use).
-func (s *AnalyticsService) GetConfig() (models.AnalysisConfig, error) {
-	return s.st.GetConfig()
+// AnalysisConfigView is the ONE GetAnalysisConfig response (the API
+// contract buyui builds against): the trade rules, the four loadout
+// definitions, and the thresholds/values DERIVED from the current
+// extracted prices at read time. Values is null when the loadouts cannot
+// be priced (prices not extracted yet), and PricesAvailable says whether
+// any equipment price has been extracted at all.
+type AnalysisConfigView struct {
+	TradeWindowS     float64            `json:"tradeWindowS"`
+	TradeOppDistance int                `json:"tradeOppDistance"`
+	RuleVersion      int                `json:"ruleVersion"`
+	Loadouts         models.BuyLoadouts `json:"loadouts"`
+	Values           *models.BuyValues  `json:"values"`
+	PricesAvailable  bool               `json:"pricesAvailable"`
 }
 
-// SetConfig stores new rules and bumps rule_version ONLY when a value
-// actually changed: saving the four thresholds identical to the stored
-// row is a NO-OP — no store write, no bump, the current row returned
-// untouched (clicking Save must not push every match behind by itself).
-// When any of tradeWindowS / ecoFullBuy / ecoForce / tradeOppDistance
-// differs, the stored version bumps by exactly 1. The input's
-// RuleVersion is ignored in BOTH cases — the stored version is
-// authoritative. Does NOT recompute — call RecomputeAnalysis per match
-// (or RecomputeAll for the behind set) explicitly.
-//
-// Why every one of the four STAYS in the compare (owner ruling
-// 2026-11-12 — AGENTS.md "Analysis-rule derived values"): all four are
-// analysis-rule inputs whose outputs are STORED at analyze time, so a
-// save must bump → every analyzed match goes behind → RecomputeAll
-// rewrites the stored rows under the new rules. tradeOppDistance changes
-// the match_trade_opps counts (analytics.Compute applies it at analyze
-// time, not at read time); ecoFullBuy/ecoForce change the stored
-// round_classifications labels AND the per-side round_side_classes the
-// Economy tab and the reports read; tradeWindowS changes
-// player_stats.trade_kills. A value that only affected a read could be
-// excluded from this compare; none of the four is one of those — before
-// this ruling the eco pair still had a read-time consumer
-// (analytics.EconomyRows), which is exactly why the Economy tab could
-// show new thresholds while the round chips showed old labels until a
-// re-run.
-//
-// This is the single validation gate for analysis rules (the import
-// pipeline's analyze path and RecomputeAnalysis read the already-validated
-// row straight from the store).
-func (s *AnalyticsService) SetConfig(c models.AnalysisConfig) (models.AnalysisConfig, error) {
-	if c.TradeWindowS <= 0 {
-		return models.AnalysisConfig{}, errors.New("trade window must be at least 1 second")
-	}
-	if c.EcoForce <= 0 || c.EcoFullBuy <= 0 {
-		return models.AnalysisConfig{}, errors.New("buy thresholds must be at least $1")
-	}
-	if c.EcoForce > c.EcoFullBuy {
-		return models.AnalysisConfig{}, errors.New("force-buy threshold can't be higher than the full-buy threshold")
-	}
-	if c.TradeOppDistance < 0 {
-		return models.AnalysisConfig{}, errors.New("trade-opportunity distance can't be negative")
-	}
-	cur, err := s.st.GetConfig()
+// AnalysisConfigInput is the SetAnalysisConfig request. Loadouts is the
+// rule the save is about; the trade-rule fields are OPTIONAL (absent =
+// keep the stored value), so a loadout-only save never has to restate
+// them.
+type AnalysisConfigInput struct {
+	TradeWindowS     *float64            `json:"tradeWindowS"`
+	TradeOppDistance *int                `json:"tradeOppDistance"`
+	Loadouts         *models.BuyLoadouts `json:"loadouts"`
+}
+
+// GetAnalysisConfig returns the active analysis rules with the four
+// loadout definitions and their live-derived values (defaults seeded on
+// first use — the loadout miss path seeds models.DefaultBuyLoadouts).
+// The dollar values are recomputed from the current extracted prices on
+// EVERY read and never persisted (models/buyloadouts.go).
+func (s *AnalyticsService) GetAnalysisConfig() (AnalysisConfigView, error) {
+	return s.analysisView()
+}
+
+// analysisView composes the GetAnalysisConfig shape from the store.
+func (s *AnalyticsService) analysisView() (AnalysisConfigView, error) {
+	in, err := s.st.GetAnalysisInput()
 	if err != nil {
-		return models.AnalysisConfig{}, err
+		return AnalysisConfigView{}, err
 	}
-	// Identical values → return the stored row as-is: no SetConfig write,
-	// no bump (owner ruling — a Save that changes nothing must leave
-	// every match's behind-state alone). The caller's RuleVersion stays
-	// ignored here too, so a client-sent version can never leak through.
-	if c.TradeWindowS == cur.TradeWindowS && c.EcoFullBuy == cur.EcoFullBuy &&
-		c.EcoForce == cur.EcoForce && c.TradeOppDistance == cur.TradeOppDistance {
+	prices, err := s.st.EquipmentPrices()
+	if err != nil {
+		return AnalysisConfigView{}, err
+	}
+	view := AnalysisConfigView{
+		TradeWindowS:     in.Config.TradeWindowS,
+		TradeOppDistance: in.Config.TradeOppDistance,
+		RuleVersion:      in.Config.RuleVersion,
+		Loadouts:         in.Loadouts,
+		PricesAvailable:  len(prices) > 0,
+	}
+	if values, ok := models.DeriveBuyValues(in.Loadouts, prices); ok {
+		v := values
+		view.Values = &v
+	}
+	return view, nil
+}
+
+// SetAnalysisConfig stores the rules and bumps rule_version ONLY when
+// something actually changed: an identical save is a NO-OP — no store
+// write, no bump, the current view returned untouched (a Save that changes
+// nothing must leave every match's behind-state alone). The input's
+// ruleVersion is ignored; the stored one is authoritative.
+//
+// VALIDATION (the persistence boundary — this gate, not only the UI):
+//
+//   - trade window ≥ 1s, trade-opportunity distance ≥ 0;
+//   - per side, the full-buy loadout must be worth at least as much as the
+//     force-buy loadout, compared on the CALCULATED money from the current
+//     prices and SIDE-INDEPENDENTLY: T constrains T, CT constrains CT. Both
+//     editing directions are caught (raising Force can invalidate an
+//     existing Full, and lowering Full can invalidate an existing Force),
+//     and the error names the side and which threshold to adjust.
+//
+// When the prices are unavailable the money comparison cannot be made, so
+// it is skipped (the save still lands; Values stays null until extraction).
+//
+// Does NOT recompute — call RecomputeAnalysis per match (or RecomputeAll
+// for the behind set) explicitly, as the Settings save flow does.
+func (s *AnalyticsService) SetAnalysisConfig(in AnalysisConfigInput) (AnalysisConfigView, error) {
+	cur, err := s.analysisView()
+	if err != nil {
+		return AnalysisConfigView{}, err
+	}
+	next := models.AnalysisConfig{
+		TradeWindowS:     cur.TradeWindowS,
+		TradeOppDistance: cur.TradeOppDistance,
+		RuleVersion:      cur.RuleVersion,
+	}
+	if in.TradeWindowS != nil {
+		next.TradeWindowS = *in.TradeWindowS
+	}
+	if in.TradeOppDistance != nil {
+		next.TradeOppDistance = *in.TradeOppDistance
+	}
+	loadouts := cur.Loadouts
+	if in.Loadouts != nil {
+		loadouts = *in.Loadouts
+	}
+	if next.TradeWindowS <= 0 {
+		return AnalysisConfigView{}, errors.New("trade window must be at least 1 second")
+	}
+	if next.TradeOppDistance < 0 {
+		return AnalysisConfigView{}, errors.New("trade-opportunity distance can't be negative")
+	}
+	prices, err := s.st.EquipmentPrices()
+	if err != nil {
+		return AnalysisConfigView{}, err
+	}
+	if err := validateLoadoutThresholds(loadouts, prices); err != nil {
+		return AnalysisConfigView{}, err
+	}
+	// Identical rules → return the stored view as-is: no write, no bump.
+	if next.TradeWindowS == cur.TradeWindowS &&
+		next.TradeOppDistance == cur.TradeOppDistance &&
+		next.RuleVersion == cur.RuleVersion &&
+		sameLoadouts(loadouts, cur.Loadouts) {
 		return cur, nil
 	}
-	c.RuleVersion = cur.RuleVersion + 1 // input RuleVersion ignored — bump on CHANGE
-	return s.st.SetConfig(c)
+	next.RuleVersion = cur.RuleVersion + 1 // input ruleVersion ignored — bump on CHANGE
+	if _, _, err := s.st.SetConfig(next, loadouts); err != nil {
+		return AnalysisConfigView{}, err
+	}
+	return s.analysisView()
+}
+
+// validateLoadoutThresholds enforces full ≥ force per side on the
+// CALCULATED values, each side against its own numbers only. The message
+// names the side and the loadout to adjust (tier-2 hint length).
+func validateLoadoutThresholds(l models.BuyLoadouts, prices map[string]int) error {
+	v, ok := models.DeriveBuyValues(l, prices)
+	if !ok {
+		return nil // prices unavailable: the money comparison can't be made (see SetAnalysisConfig)
+	}
+	if v.Force.T <= 0 || v.Force.CT <= 0 || v.Full.T <= 0 || v.Full.CT <= 0 {
+		return errors.New("each loadout needs at least one priced item")
+	}
+	if v.Full.T < v.Force.T {
+		return fmt.Errorf("the T full-buy threshold ($%d) must be at least the T force-buy threshold ($%d) — add to the T full loadout or trim the T force loadout",
+			v.Full.T, v.Force.T)
+	}
+	if v.Full.CT < v.Force.CT {
+		return fmt.Errorf("the CT full-buy threshold ($%d) must be at least the CT force-buy threshold ($%d) — add to the CT full loadout or trim the CT force loadout",
+			v.Full.CT, v.Force.CT)
+	}
+	return nil
+}
+
+// sameLoadouts reports whether two definitions hold the same items.
+func sameLoadouts(a, b models.BuyLoadouts) bool {
+	return sameItems(a.Force.T, b.Force.T) && sameItems(a.Force.CT, b.Force.CT) &&
+		sameItems(a.Full.T, b.Full.T) && sameItems(a.Full.CT, b.Full.CT)
+}
+
+// sameItems reports whether two item lists hold the same sequence.
+func sameItems(a, b []models.LoadoutItem) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i] != b[i] {
+			return false
+		}
+	}
+	return true
+}
+
+// GetEquipmentCatalog returns every loadout-able item with its CURRENT
+// extracted price — the ids a loadout Item may name (the same canonical
+// equipment name space as the icon manifest). An item the extraction has
+// not priced is omitted, so an empty catalog means "prices not extracted
+// yet" beside GetAnalysisConfig's pricesAvailable.
+func (s *AnalyticsService) GetEquipmentCatalog() ([]models.CatalogItem, error) {
+	prices, err := s.st.EquipmentPrices()
+	if err != nil {
+		return nil, err
+	}
+	return models.EquipmentCatalog(prices), nil
 }
 
 // --- Background recompute ----------------------------------------------------
@@ -636,11 +753,11 @@ func (r *recomputeRunner) submitBatch(ids []int64, emit func(name string, payloa
 // already queued or running is a no-op. See the background-recompute
 // block above for the events and the serialization rule.
 func (s *AnalyticsService) RecomputeAnalysis(matchID int64) error {
-	c, err := s.st.GetConfig()
+	in, err := s.st.GetAnalysisInput()
 	if err != nil {
 		return err
 	}
-	cfg := analytics.ConfigFrom(c, 0)
+	cfg := analytics.ConfigFrom(in.Config, in.Buy, 0)
 	st := s.st
 	s.rc.useComputeLock(s.computeLock) // share the ONE lock with the importer
 	s.rc.useBudget(s.budget)           // + ONE machine work token per run (beside the lock)
@@ -692,11 +809,11 @@ func (s *AnalyticsService) RecomputeAll() (RecomputeAllResult, error) {
 		ids[i] = m.ID
 	}
 	// ONE config read for the whole batch (see the doc above).
-	c, err := s.st.GetConfig()
+	in, err := s.st.GetAnalysisInput()
 	if err != nil {
 		return RecomputeAllResult{}, err
 	}
-	cfg := analytics.ConfigFrom(c, 0)
+	cfg := analytics.ConfigFrom(in.Config, in.Buy, 0)
 	st := s.st
 	rebuild := func() error {
 		return st.RebuildCareerForMatches(ids)

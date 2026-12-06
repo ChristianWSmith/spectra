@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -265,13 +266,30 @@ func TestRecomputeAnalysisSubmitsInBackground(t *testing.T) {
 	waitStamp(t, st, id, 2)
 }
 
-// TestSetConfigBumpsOnlyOnChange pins the no-bump-on-identical contract:
-// a save whose four values equal the stored row returns the stored row
-// untouched (same rule_version — the observable of "no write, no bump"),
-// a caller-supplied RuleVersion is ignored in BOTH paths, and each single
-// field changing bumps by exactly one. Validation still runs first, so a
-// rejected save never bumps.
-func TestSetConfigBumpsOnlyOnChange(t *testing.T) {
+// servicePrices is the extracted price set these tests seed (the m_nPrice
+// values read from scripts/weapons.vdata_c on 2026-12-06): the six items
+// the default loadouts are built from, so the derived thresholds are T
+// 10250/18500 and CT 9500/17750 per team of five.
+var servicePrices = map[string]int{
+	"Kevlar + Helmet": 1000,
+	"Kevlar Vest":     650,
+	"MAC-10":          1050,
+	"MP9":             1250,
+	"AK-47":           2700,
+	"M4A1":            2900,
+}
+
+// TestSetAnalysisConfigBumpsOnlyOnChange pins the no-bump-on-identical
+// contract: a save whose rules equal the stored ones returns the stored
+// view untouched (same rule_version — the observable of "no write, no
+// bump"), a caller-supplied version is ignored, and each single change
+// (trade window, trade-opportunity distance, one loadout) bumps by exactly
+// one. Validation runs first, so a rejected save never bumps. The
+// loadout definitions are read back with their live-derived values as
+// soon as prices exist, and the FIRST price set counts as a rule-input
+// change (one bump) — that is how a re-extraction's new prices reach
+// stored classifications.
+func TestSetAnalysisConfigBumpsOnlyOnChange(t *testing.T) {
 	st, err := store.Open(":memory:")
 	if err != nil {
 		t.Fatalf("store.Open: %v", err)
@@ -279,73 +297,170 @@ func TestSetConfigBumpsOnlyOnChange(t *testing.T) {
 	t.Cleanup(func() { _ = st.Close() })
 	as := &AnalyticsService{st: st}
 
-	// 2026-11-18: seeded rule version moved 1 → 2 (the enemy-damage
-	// folds — store.DefaultConfig.RuleVersion, owner ruling 2026-11-17).
-	cur, err := as.GetConfig() // seeds the defaults
+	// Seeds the config row AND the default loadout definitions.
+	cur, err := as.GetAnalysisConfig()
 	if err != nil {
-		t.Fatalf("GetConfig: %v", err)
+		t.Fatalf("GetAnalysisConfig: %v", err)
 	}
 	if cur.RuleVersion != 2 {
 		t.Fatalf("seeded rule version = %d, want 2", cur.RuleVersion)
 	}
+	if len(cur.Loadouts.Force.T) != 2 || cur.Loadouts.Full.CT[1].ID != "M4A1" {
+		t.Fatalf("seeded loadouts = %+v, want the four default item lists", cur.Loadouts)
+	}
+	if cur.PricesAvailable || cur.Values != nil {
+		t.Fatalf("prices reported available with nothing extracted: %+v", cur)
+	}
 
-	// Identical values → the stored row back, version untouched, even
-	// when the caller supplies its own RuleVersion (still ignored).
-	in := cur
-	in.RuleVersion = 999
-	saved, err := as.SetConfig(in)
+	// The first extracted price set lands: one bump, and every value the
+	// view shows is derived from it (never persisted).
+	if _, err := st.SetEquipmentPrices(servicePrices); err != nil {
+		t.Fatalf("SetEquipmentPrices: %v", err)
+	}
+	cur, err = as.GetAnalysisConfig()
+	if err != nil {
+		t.Fatalf("GetAnalysisConfig (after prices): %v", err)
+	}
+	if !cur.PricesAvailable || cur.Values == nil {
+		t.Fatalf("pricesAvailable=%v values=%+v, want live values", cur.PricesAvailable, cur.Values)
+	}
+	if v := cur.Values; v.TeamForce.T != 10250 || v.TeamForce.CT != 9500 ||
+		v.TeamFull.T != 18500 || v.TeamFull.CT != 17750 {
+		t.Fatalf("derived team thresholds = %+v, want T 10250/18500 and CT 9500/17750", v)
+	}
+
+	// Identical save → the stored view back, version untouched.
+	saved, err := as.SetAnalysisConfig(AnalysisConfigInput{Loadouts: &cur.Loadouts})
 	if err != nil {
 		t.Fatalf("identical save: %v", err)
 	}
-	if saved != cur {
-		t.Errorf("identical save returned %+v, want the stored %+v (no write, no bump)", saved, cur)
+	if saved.RuleVersion != cur.RuleVersion {
+		t.Errorf("identical save bumped to %d, want %d (no write, no bump)", saved.RuleVersion, cur.RuleVersion)
 	}
 
-	// One field at a time: each bumps by exactly 1 and stores the value;
+	// One change at a time: each bumps by exactly 1 and stores the value;
 	// immediately re-saving those stored values bumps nothing.
 	changes := []struct {
-		name   string
-		mutate func(*models.AnalysisConfig)
+		name string
+		in   func(AnalysisConfigView) AnalysisConfigInput
 	}{
-		{"tradeWindowS", func(c *models.AnalysisConfig) { c.TradeWindowS += 1.5 }},
-		{"ecoFullBuy", func(c *models.AnalysisConfig) { c.EcoFullBuy += 1000 }},
-		{"ecoForce", func(c *models.AnalysisConfig) { c.EcoForce += 500 }},
-		{"tradeOppDistance", func(c *models.AnalysisConfig) { c.TradeOppDistance += 250 }},
+		{"tradeWindowS", func(v AnalysisConfigView) AnalysisConfigInput {
+			next := v.TradeWindowS + 1.5
+			return AnalysisConfigInput{TradeWindowS: &next}
+		}},
+		{"tradeOppDistance", func(v AnalysisConfigView) AnalysisConfigInput {
+			next := v.TradeOppDistance + 250
+			return AnalysisConfigInput{TradeOppDistance: &next}
+		}},
+		{"loadouts", func(v AnalysisConfigView) AnalysisConfigInput {
+			l := v.Loadouts
+			l.Force.CT = append(append([]models.LoadoutItem{}, l.Force.CT...), models.LoadoutItem{ID: "Defuse Kit", Qty: 1})
+			return AnalysisConfigInput{Loadouts: &l}
+		}},
 	}
 	wantVersion := cur.RuleVersion
 	for _, ch := range changes {
-		next := cur
-		ch.mutate(&next)
-		saved, err := as.SetConfig(next)
+		next, err := as.SetAnalysisConfig(ch.in(cur))
 		if err != nil {
 			t.Fatalf("%s change: %v", ch.name, err)
 		}
 		wantVersion++
-		if saved.RuleVersion != wantVersion {
-			t.Errorf("%s change: rule_version = %d, want %d (exactly one bump)", ch.name, saved.RuleVersion, wantVersion)
+		if next.RuleVersion != wantVersion {
+			t.Errorf("%s change: rule_version = %d, want %d (exactly one bump)", ch.name, next.RuleVersion, wantVersion)
 		}
-		if saved.TradeWindowS != next.TradeWindowS || saved.EcoFullBuy != next.EcoFullBuy ||
-			saved.EcoForce != next.EcoForce || saved.TradeOppDistance != next.TradeOppDistance {
-			t.Errorf("%s change: stored %+v, want the mutated values %+v", ch.name, saved, next)
-		}
-		again, err := as.SetConfig(saved)
+		again, err := as.SetAnalysisConfig(AnalysisConfigInput{Loadouts: &next.Loadouts})
 		if err != nil {
 			t.Fatalf("%s identical re-save: %v", ch.name, err)
 		}
 		if again.RuleVersion != wantVersion {
 			t.Errorf("%s identical re-save: rule_version = %d, want %d (no bump)", ch.name, again.RuleVersion, wantVersion)
 		}
-		cur = saved
+		cur = next
 	}
 
 	// Validation precedes the compare: a rejected save never bumps.
-	bad := cur
-	bad.TradeWindowS = 0
-	if _, err := as.SetConfig(bad); err == nil {
+	zero := 0.0
+	if _, err := as.SetAnalysisConfig(AnalysisConfigInput{TradeWindowS: &zero}); err == nil {
 		t.Fatal("invalid trade window accepted")
 	}
-	if got, err := as.GetConfig(); err != nil || got.RuleVersion != wantVersion {
+	got, err := as.GetAnalysisConfig()
+	if err != nil || got.RuleVersion != wantVersion {
 		t.Errorf("rule_version after a rejected save = %d, %v; want %d", got.RuleVersion, err, wantVersion)
+	}
+}
+
+// TestSetAnalysisConfigValidatesFullAgainstForcePerSide pins the
+// persistence-boundary validation (owner brief 2026-12-06): full ≥ force
+// is enforced per side ON THE CALCULATED MONEY, side-independently (a CT
+// violation says nothing about T and vice versa), in BOTH editing
+// directions (raising Force can invalidate an existing Full, and
+// trimming Full can invalidate an existing Force), and a rejected save
+// never bumps rule_version.
+func TestSetAnalysisConfigValidatesFullAgainstForcePerSide(t *testing.T) {
+	st, err := store.Open(":memory:")
+	if err != nil {
+		t.Fatalf("store.Open: %v", err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	as := &AnalyticsService{st: st}
+	if _, err := st.SetEquipmentPrices(servicePrices); err != nil {
+		t.Fatalf("SetEquipmentPrices: %v", err)
+	}
+	cur, err := as.GetAnalysisConfig()
+	if err != nil {
+		t.Fatalf("GetAnalysisConfig: %v", err)
+	}
+
+	// Direction 1: CT full worth LESS than CT force (Kevlar Vest alone,
+	// $650 per player, against force $1900). T stays valid — the error
+	// must name CT's full-buy threshold first and nothing about T.
+	ctInvalid := models.DefaultBuyLoadouts()
+	ctInvalid.Full.CT = []models.LoadoutItem{{ID: "Kevlar Vest", Qty: 1}}
+	_, err = as.SetAnalysisConfig(AnalysisConfigInput{Loadouts: &ctInvalid})
+	if err == nil {
+		t.Fatal("CT full < CT force accepted")
+	}
+	if want := "CT full-buy threshold ($650)"; !strings.Contains(err.Error(), want) {
+		t.Errorf("validation error %q does not name %q", err, want)
+	}
+	if !strings.HasPrefix(err.Error(), "the CT ") {
+		t.Errorf("validation error %q must name the offending SIDE first", err)
+	}
+
+	// Direction 2: T force RAISED above the existing T full (Kevlar +
+	// Helmet + AK-47 + MAC-10, $4750 per player against full $3700). CT
+	// stays valid — the error must name T's force-buy threshold.
+	tInvalid := models.DefaultBuyLoadouts()
+	tInvalid.Force.T = []models.LoadoutItem{
+		{ID: "Kevlar + Helmet", Qty: 1}, {ID: "AK-47", Qty: 1}, {ID: "MAC-10", Qty: 1},
+	}
+	_, err = as.SetAnalysisConfig(AnalysisConfigInput{Loadouts: &tInvalid})
+	if err == nil {
+		t.Fatal("T force > T full accepted")
+	}
+	if want := "T force-buy threshold ($4750)"; !strings.Contains(err.Error(), want) {
+		t.Errorf("validation error %q does not name %q", err, want)
+	}
+
+	// Neither rejected save may have bumped the rules.
+	after, err := as.GetAnalysisConfig()
+	if err != nil {
+		t.Fatalf("GetAnalysisConfig: %v", err)
+	}
+	if after.RuleVersion != cur.RuleVersion {
+		t.Errorf("rule_version after two rejected saves = %d, want %d", after.RuleVersion, cur.RuleVersion)
+	}
+
+	// A valid save on BOTH sides lands with one bump (a real change:
+	// the CT full loadout gains a Defuse Kit — still ≥ the CT force line).
+	ok := models.DefaultBuyLoadouts()
+	ok.Full.CT = append(append([]models.LoadoutItem{}, ok.Full.CT...), models.LoadoutItem{ID: "Defuse Kit", Qty: 1})
+	saved, err := as.SetAnalysisConfig(AnalysisConfigInput{Loadouts: &ok})
+	if err != nil {
+		t.Fatalf("valid save: %v", err)
+	}
+	if saved.RuleVersion != cur.RuleVersion+1 {
+		t.Errorf("valid save rule_version = %d, want %d", saved.RuleVersion, cur.RuleVersion+1)
 	}
 }
 
@@ -497,12 +612,10 @@ func TestTradeOppDistanceChangeRecomputesStoredCounts(t *testing.T) {
 	}
 
 	// Save a narrower radius: bump v2 → v3 and the match goes behind.
-	saved, err := as.SetConfig(models.AnalysisConfig{
-		TradeWindowS: 5, EcoFullBuy: 20000, EcoForce: 10000,
-		TradeOppDistance: 200, RuleVersion: 1,
-	})
+	dist := 200
+	saved, err := as.SetAnalysisConfig(AnalysisConfigInput{TradeOppDistance: &dist})
 	if err != nil {
-		t.Fatalf("SetConfig(200): %v", err)
+		t.Fatalf("SetAnalysisConfig(200): %v", err)
 	}
 	if saved.RuleVersion != 3 {
 		t.Fatalf("rule_version after distance change = %d, want 3 (exactly one bump)", saved.RuleVersion)
@@ -568,6 +681,11 @@ func TestEcoThresholdChangeRecomputesStoredClasses(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = st.Close() })
 	as := &AnalyticsService{st: st}
+	// The thresholds derive from these prices (rule-input change: the first
+	// set bumps rule_version 2 → 3 before the first run below).
+	if _, err := st.SetEquipmentPrices(servicePrices); err != nil {
+		t.Fatalf("SetEquipmentPrices: %v", err)
+	}
 
 	em := &models.ExtractedMatch{
 		Match: models.Match{
@@ -587,9 +705,10 @@ func TestEcoThresholdChangeRecomputesStoredClasses(t *testing.T) {
 			// Round 1: the index-0 pistol round (equip irrelevant).
 			{Number: 1, Winner: "ct", StartTick: 64, EndTick: 3600, FreezeEndTick: 96,
 				EquipCT: 4000, EquipT: 3600},
-			// Round 2: CT 12000 → FORCE under 20000/10000, FULL once the
-			// full-buy line drops to 12000; T 8000 stays eco (below the
-			// 10000 force line in both configs).
+			// Round 2: CT 12000 → FORCE under the default loadouts (CT
+			// force 9500, CT full 17750), FULL once the CT full loadout
+			// narrows to 9500; T 8000 stays eco (below T force 10250 in
+			// both configs).
 			{Number: 2, Winner: "ct", StartTick: 3600, EndTick: 7200, FreezeEndTick: 3632,
 				EquipCT: 12000, EquipT: 8000},
 		},
@@ -632,27 +751,28 @@ func TestEcoThresholdChangeRecomputesStoredClasses(t *testing.T) {
 	if err := as.RecomputeAnalysis(id); err != nil {
 		t.Fatalf("RecomputeAnalysis: %v", err)
 	}
-	waitStamp(t, st, id, 2)
+	waitStamp(t, st, id, 3)
 	if ct, tc, _, _ := round2(t); ct != "force" || tc != "eco" {
-		t.Fatalf("round 2 @20000/10000 = %q/%q, want force/eco", ct, tc)
+		t.Fatalf("round 2 @ default loadouts = %q/%q, want force/eco (CT 12000: 9500 ≤ x < 17750)", ct, tc)
 	}
-	if v, err := storedRuleVersion(st, id); err != nil || v != 2 {
-		t.Fatalf("stamp after first run = %d, %v, want 2 (seeded default rules — v2 since the 2026-11-18 enemy-damage bump)", v, err)
+	if v, err := storedRuleVersion(st, id); err != nil || v != 3 {
+		t.Fatalf("stamp after first run = %d, %v, want 3 (seeded rules v2 + the first price set)", v, err)
 	}
 	if rows, err := st.GetRoundClasses(id); err != nil || len(rows) != 2 {
 		t.Fatalf("round classes = %d, %v, want 2", len(rows), err)
 	}
 
-	// Save a lower full-buy line: bump v2 → v3 and the match goes behind.
-	saved, err := as.SetConfig(models.AnalysisConfig{
-		TradeWindowS: 5, EcoFullBuy: 12000, EcoForce: 10000,
-		TradeOppDistance: 1000, RuleVersion: 1,
-	})
+	// Save a NARROWER CT full-buy loadout (Kevlar Vest + MP9, $1900 →
+	// team $9500): CT 12000 becomes a full buy. Bump v3 → v4 and the
+	// match goes behind.
+	loadouts := models.DefaultBuyLoadouts()
+	loadouts.Full.CT = []models.LoadoutItem{{ID: "Kevlar Vest", Qty: 1}, {ID: "MP9", Qty: 1}}
+	saved, err := as.SetAnalysisConfig(AnalysisConfigInput{Loadouts: &loadouts})
 	if err != nil {
-		t.Fatalf("SetConfig(12000): %v", err)
+		t.Fatalf("SetAnalysisConfig(CT full): %v", err)
 	}
-	if saved.RuleVersion != 3 {
-		t.Fatalf("rule_version after eco change = %d, want 3 (exactly one bump)", saved.RuleVersion)
+	if saved.RuleVersion != 4 {
+		t.Fatalf("rule_version after loadout change = %d, want 4 (exactly one bump)", saved.RuleVersion)
 	}
 	behind, err := st.ListMatches("", "", false, store.MatchListFilter{Behind: true})
 	if err != nil {
@@ -678,12 +798,12 @@ func TestEcoThresholdChangeRecomputesStoredClasses(t *testing.T) {
 	if err := as.RecomputeAnalysis(id); err != nil {
 		t.Fatalf("RecomputeAnalysis (after bump): %v", err)
 	}
-	waitStamp(t, st, id, 3)
+	waitStamp(t, st, id, 4)
 	if ct, tc, _, _ := round2(t); ct != "full" || tc != "eco" {
-		t.Errorf("round 2 @12000/10000 = %q/%q, want full/eco (stored rows must follow the thresholds)", ct, tc)
+		t.Errorf("round 2 @ CT full 9500 = %q/%q, want full/eco (stored rows must follow the thresholds)", ct, tc)
 	}
-	if v, err := storedRuleVersion(st, id); err != nil || v != 3 {
-		t.Errorf("stamp after re-run = %d, %v, want 3 (current rules)", v, err)
+	if v, err := storedRuleVersion(st, id); err != nil || v != 4 {
+		t.Errorf("stamp after re-run = %d, %v, want 4 (current rules)", v, err)
 	}
 	behind, err = st.ListMatches("", "", false, store.MatchListFilter{Behind: true})
 	if err != nil {

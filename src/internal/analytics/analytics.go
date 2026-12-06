@@ -62,13 +62,31 @@ import (
 // means 64 (CS2's fixed simulation rate). TradeOppDistance is the
 // trade-opportunity radius (world units) the stored match_trade_opps
 // counts gate on — see tradeopps.go.
+//
+// Buy carries the four SIDE-SPECIFIC team thresholds (owner brief
+// 2026-12-06), derived by store.GetAnalysisInput from the loadout
+// definitions plus the current extracted prices — never a global pair.
+// Buy.Ready is false when the prices are unavailable (nothing extracted
+// yet): Classify then stores no round classes rather than guessing a
+// threshold, and the Economy view shows its honest "unknown" chip until a
+// price write bumps rule_version and the match re-analyzes.
 type Config struct {
 	TradeWindowS     float64
-	EcoFullBuy       int
-	EcoForce         int
+	Buy              models.BuyRules
 	TradeOppDistance int
 	RuleVersion      int
 	TickRate         float64
+}
+
+// thresholds returns the team equipment thresholds one side's freeze-end
+// equip is compared against — THE side selection of the buy rule (the
+// round's sides are "ct" / "t"; ties, unknown sides and everything else
+// never pick a threshold here).
+func (c Config) thresholds(side string) (force, full int) {
+	if side == "ct" {
+		return c.Buy.Thresholds.ForceCT, c.Buy.Thresholds.FullCT
+	}
+	return c.Buy.Thresholds.ForceT, c.Buy.Thresholds.FullT
 }
 
 // DefaultTickRate is the CS2 fixed simulation rate used when Config's is
@@ -97,11 +115,10 @@ const WorldWeapon = "World"
 // means "not known here": Compute then fills Config.TickRate from the
 // match row, and Config.tr falls back to DefaultTickRate (every current
 // caller passes 0 for that reason).
-func ConfigFrom(c models.AnalysisConfig, tickRate float64) Config {
+func ConfigFrom(c models.AnalysisConfig, buy models.BuyRules, tickRate float64) Config {
 	return Config{
 		TradeWindowS:     c.TradeWindowS,
-		EcoFullBuy:       c.EcoFullBuy,
-		EcoForce:         c.EcoForce,
+		Buy:              buy,
 		TradeOppDistance: c.TradeOppDistance,
 		RuleVersion:      c.RuleVersion,
 		TickRate:         tickRate,
@@ -201,10 +218,11 @@ func sameSide(a, b string) bool { return a != "" && a == b }
 const pistolEvery = 12
 
 // buyClassAllSides classifies both sides of one round via buyClass,
-// returning (ctLabel, ctWhy, tLabel, tWhy).
+// each against ITS side's thresholds (returning ctLabel, ctWhy, tLabel,
+// tWhy).
 func buyClassAllSides(equipCT, equipT int, cfg Config, pistol bool) (string, string, string, string) {
-	ct, ctWhy := buyClass(equipCT, cfg, pistol)
-	t, tWhy := buyClass(equipT, cfg, pistol)
+	ct, ctWhy := buyClass(equipCT, cfg, "ct", pistol)
+	t, tWhy := buyClass(equipT, cfg, "t", pistol)
 	return ct, ctWhy, t, tWhy
 }
 

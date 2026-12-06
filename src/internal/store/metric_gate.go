@@ -104,10 +104,16 @@ var metricReadable = map[string]bool{
 	"report_templates":   false,
 	"plugins":            false,
 	"analysis_config":    false,
-	"metrics":            false,
-	"metric_deps":        false,
-	"component_refs":     false,
-	"player_career":      false,
+	// The buy-threshold rule definitions and their extracted price input
+	// (models.BuyLoadouts / equipment_prices): denied like
+	// analysis_config — a metric must not read the rules its own
+	// freshness is gated on.
+	"buy_loadouts":     false,
+	"equipment_prices": false,
+	"metrics":          false,
+	"metric_deps":      false,
+	"component_refs":   false,
+	"player_career":    false,
 	// Avatar fetch bookkeeping (requested_at, status per steam_id): app
 	// state, not a match fact.
 	"player_avatars": false,
