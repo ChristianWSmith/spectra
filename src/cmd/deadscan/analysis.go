@@ -112,11 +112,16 @@ func topFn(fn *ssa.Function) *ssa.Function {
 	return fn
 }
 
-// fnKey is the declaration key of a declared function or method. It reports
-// false for synthetic functions (wrappers, package initializers) and for
-// functions outside the module.
+// fnKey is the declaration key of a declared function or method. An
+// instance of a generic function keys by its origin declaration — a call
+// site reaches nn[[]T], and the declaration that must count as live is nn.
+// It reports false for synthetic functions (wrappers, package
+// initializers) and for functions outside the module.
 func (s *scan) fnKey(fn *ssa.Function) (string, bool) {
 	top := topFn(fn)
+	if origin := top.Origin(); origin != nil {
+		top = origin
+	}
 	if top.Synthetic != "" || top.Object() == nil {
 		return "", false
 	}

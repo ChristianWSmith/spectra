@@ -12,6 +12,16 @@ import (
 	"testing"
 )
 
+// kv3Trailer is the Binary-KV3 trailer magic — synthetic-fixture encoding
+// only; the production reader derives each document's length from its
+// header, never from a trailer scan.
+const kv3Trailer = 0xFFEEDD00
+
+// attrCrouchHeight is the CrouchHeight format bit (VRF NavAttributeFlags
+// 0x10000): the fixture sets it and the structure pin reads it back.
+// Production preserves Area.Flags verbatim and names no bits.
+const attrCrouchHeight int64 = 0x10000
+
 // --- fixture builder ---------------------------------------------------------
 
 type fixtureArea struct {
@@ -56,7 +66,7 @@ func defaultFixture() fixture {
 		areas: []fixtureArea{
 			{id: 1, poly: 0, conns: [][]Connection{{{Area: 2, Edge: 0}}, {}, {}, {}}},
 			{id: 2, poly: 1, conns: [][]Connection{{{Area: 1, Edge: 0}}, {}, {}, {}}},
-			{id: 3, poly: 2, flags: AttrCrouchHeight, conns: [][]Connection{{}, {}, {}, {}}, above: []uint32{1}},
+			{id: 3, poly: 2, flags: attrCrouchHeight, conns: [][]Connection{{}, {}, {}, {}}, above: []uint32{1}},
 		},
 		ladders: []Ladder{{
 			ID: 1, Width: 24,
@@ -353,7 +363,7 @@ func TestParseSyntheticStructure(t *testing.T) {
 		a1.Connections[0][0] != (Connection{Area: 2, Edge: 0}) {
 		t.Errorf("area 1 connections = %v", a1.Connections)
 	}
-	if a3 := file.Areas[2]; a3.Flags != AttrCrouchHeight {
+	if a3 := file.Areas[2]; a3.Flags != attrCrouchHeight {
 		t.Errorf("area 3 flags = %#x, want CrouchHeight", a3.Flags)
 	}
 	if len(file.Ladders) != 1 {

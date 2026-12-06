@@ -65,29 +65,10 @@ func unsupported(reason string) error {
 	return &UnsupportedError{Reason: reason}
 }
 
-// AttributeFlags are NavAttributeFlags (VRF) — the per-area bitset stored
-// as int64, meaningful names for versions ≥ 35. Only bits the pipeline
-// consumes are named here; the value is always preserved verbatim on
-// Area.Flags.
-const (
-	AttrJump          int64 = 0x2
-	AttrNoJump        int64 = 0x8
-	AttrStop          int64 = 0x10
-	AttrRun           int64 = 0x20
-	AttrWalk          int64 = 0x40
-	AttrAvoid         int64 = 0x80
-	AttrTransient     int64 = 0x100
-	AttrDontHide      int64 = 0x200
-	AttrStand         int64 = 0x400
-	AttrNoHostages    int64 = 0x800
-	AttrStairs        int64 = 0x1000
-	AttrNoMerge       int64 = 0x2000
-	AttrObstacleTop   int64 = 0x4000
-	AttrNonZUp        int64 = 0x8000
-	AttrCrouchHeight  int64 = 0x10000
-	AttrNonZUpTransit int64 = 0x20000
-	AttrCrawlHeight   int64 = 0x40000
-)
+// NavAttributeFlags (VRF): the per-area int64 bitset stored verbatim on
+// Area.Flags (the named bits for versions ≥ 35 are documented in CS2.md's
+// nav entry). No code names a bit — the value is always preserved as
+// read.
 
 // Vec3 is a world-space position (Hammer units, z vertical).
 type Vec3 struct {

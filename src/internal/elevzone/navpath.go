@@ -264,7 +264,7 @@ func (a *Analysis) navReach(seeds []Seed, nav *navmesh.File, diag *NavDiag) erro
 		if v, ok := idx(l.BottomArea); ok {
 			le.base = append(le.base, v)
 		}
-		for _, id := range []uint32{l.TopForward, l.TopLeft, l.TopRight, l.TopBehind} {
+		for _, id := range l.TopAreas() {
 			if v, ok := idx(id); ok {
 				le.tops = append(le.tops, v)
 			}

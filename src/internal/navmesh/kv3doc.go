@@ -45,7 +45,6 @@ import (
 
 const (
 	kv3HeaderLenV5 = 120 // 4 magic + 16 GUID + 100 fixed header (v5 tail incl.)
-	kv3Trailer     = 0xFFEEDD00
 )
 
 // kv3 reads one aligned inline Binary-KV3 document at the cursor, decoding
