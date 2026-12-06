@@ -17,7 +17,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/ChristianWSmith/spectra/internal/data"
 	"github.com/ChristianWSmith/spectra/internal/elevzone"
+	"github.com/ChristianWSmith/spectra/internal/navmesh"
 	"github.com/ChristianWSmith/spectra/internal/source2"
 )
 
@@ -237,12 +239,18 @@ func TestMeshlabLabLoadsLocalWorldcol(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(wc, "de_nuke.worldcol")); err != nil {
 		t.Skip("no local de_nuke.worldcol (run `cs2find worldcol --map de_nuke` first)")
 	}
+	// The lab also needs the EXTRACTED radar (data.MapsDir), which a
+	// re-running asset extraction may not have written yet — skip when
+	// it is absent rather than fail before any pipeline code runs.
+	if _, err := os.Stat(filepath.Join(data.MapsDir(), "de_nuke", "radar.png")); err != nil {
+		t.Skip("no extracted de_nuke radar (run the app's asset extraction first)")
+	}
 	dt := &devTool{stdout: io.Discard, stderr: io.Discard}
 	lab, code := dt.loadMeshlabLab("de_nuke", t.TempDir(), wc, "")
 	if code != 0 {
 		t.Fatalf("loadMeshlabLab: exit %d", code)
 	}
-	resp, err := lab.compute(elevzone.DefaultParams(), elevzone.DefaultGap, true)
+	resp, err := lab.compute(elevzone.DefaultParams(), elevzone.DefaultGap, true, substrateGeo)
 	if err != nil {
 		t.Fatalf("compute: %v", err)
 	}
@@ -253,7 +261,7 @@ func TestMeshlabLabLoadsLocalWorldcol(t *testing.T) {
 	if len(resp.Seeds) != 4 {
 		t.Fatalf("real compute seeds: %d, want 4", len(resp.Seeds))
 	}
-	warm, err := lab.compute(elevzone.DefaultParams(), elevzone.DefaultGap, true)
+	warm, err := lab.compute(elevzone.DefaultParams(), elevzone.DefaultGap, true, substrateGeo)
 	if err != nil {
 		t.Fatalf("warm compute: %v", err)
 	}
@@ -262,5 +270,166 @@ func TestMeshlabLabLoadsLocalWorldcol(t *testing.T) {
 	w2, _ := json.Marshal(warm)
 	if string(w1) != string(w2) {
 		t.Fatalf("warm real recompute diverged (%d vs %d bytes)", len(w1), len(w2))
+	}
+}
+
+// TestMeshlabNavSubstrateNeedsANavFile: the nav substrate refuses loudly
+// when the map has no parsed .nav (the synthetic lab has none) — it never
+// quietly computes geometry under the nav name — and the geometry
+// substrate is unaffected by the refusal.
+func TestMeshlabNavSubstrateNeedsANavFile(t *testing.T) {
+	lab := meshlabSyntheticLab(t)
+	if _, err := lab.compute(elevzone.DefaultParams(), elevzone.DefaultGap, true,
+		substrateNav); err == nil || !strings.Contains(err.Error(), ".nav") {
+		t.Fatalf("nav substrate without a .nav: err = %v, want a refusal naming .nav", err)
+	}
+	resp, err := lab.compute(elevzone.DefaultParams(), elevzone.DefaultGap, true,
+		substrateGeo)
+	if err != nil || resp.Counts["nodes"] == 0 {
+		t.Fatalf("geo substrate after the refusal: resp=%v err=%v", resp, err)
+	}
+}
+
+// nukeNavLab builds the nav substrate's compute inputs for de_nuke by
+// hand — bundled meta (transform, seeds, hand zones, bands), the local
+// worldcol cache and the shipped .nav — WITHOUT the radar image, which
+// compute never reads (only the /radar.png route serves it), so the pin
+// runs on a machine whose asset extraction has not been run. Skips
+// without the worldcol cache or a CS2 install.
+func nukeNavLab(t *testing.T) *meshlabLab {
+	t.Helper()
+	wc := filepath.Join(os.TempDir(), "cs2find")
+	if _, err := os.Stat(filepath.Join(wc, "de_nuke.worldcol")); err != nil {
+		t.Skip("no local de_nuke.worldcol (run `cs2find worldcol --map de_nuke` first)")
+	}
+	metaDir, err := findBundledMetaDir()
+	if err != nil {
+		t.Fatalf("bundled meta dir: %v", err)
+	}
+	meta, err := readBundledMeta(filepath.Join(metaDir, "de_nuke", "meta.json"))
+	if err != nil || meta == nil || meta.Transform == nil {
+		t.Fatalf("bundled de_nuke meta: %v (%v)", meta, err)
+	}
+	f, err := os.Open(filepath.Join(wc, "de_nuke.worldcol"))
+	if err != nil {
+		t.Fatalf("worldcol: %v", err)
+	}
+	meshes, hulls, rerr := source2.ReadShapes(f)
+	_ = f.Close()
+	if rerr != nil {
+		t.Fatalf("read worldcol: %v", rerr)
+	}
+	pak, err := devToolPak("")
+	if err != nil {
+		t.Skip("no CS2 install (shipped .nav unreadable): " + err.Error())
+	}
+	raw, found, err := readMapNavBytes(pak, "de_nuke")
+	if err != nil || !found {
+		t.Skipf("no shipped de_nuke.nav (found=%v): %v", found, err)
+	}
+	nf, err := navmesh.Parse(raw)
+	if err != nil {
+		t.Fatalf("parse .nav: %v", err)
+	}
+	bands, _ := resolveBands(meta, nil)
+	return &meshlabLab{
+		mapName: "de_nuke", outDir: t.TempDir(),
+		xf: *meta.Transform, seeds: metaSeedWorldPoints(meta),
+		ref: packRegionsToRects(meta.ElevationRegions), bands: bands,
+		width: 1024, height: 1024, gap: elevzone.DefaultGap, fusion: true,
+		initial: toolDefaultParams(),
+		meshes:  meshes, hulls: hulls, navFile: nf,
+	}
+}
+
+// TestMeshlabNavSubstrateIslandsOnNukeRoof is the real-input A/B the lab
+// exists for: on de_nuke the nav substrate with island admission ON marks
+// Mini's roof cell (42,-104) island-admitted — reachable only through the
+// undirected closure — while OFF leaves that same roof surface unreachable
+// and unflagged on the SAME lattice, and the admitted roof makes stage 4
+// emit zones the directed reach could not. Skipped without the local
+// worldcol, a CS2 install or the shipped .nav (CI has none).
+func TestMeshlabNavSubstrateIslandsOnNukeRoof(t *testing.T) {
+	lab := nukeNavLab(t)
+	// The roof at the owner's Mini click: three nav surfaces stack at
+	// (42,-104) — the roof sits in the -236 band between the Upper floor
+	// (-412) and the sky, so the band identifies it uniquely.
+	roof := func() *elevzone.SurfaceInfo {
+		t.Helper()
+		if lab.cur == nil {
+			t.Fatal("no compute yet")
+		}
+		surfs, ok := lab.cur.analysis.ProbeNode(42, -104)
+		if !ok {
+			t.Fatal("cell (42,-104) has no walkable floor")
+		}
+		for i := range surfs {
+			if surfs[i].Z >= -260 && surfs[i].Z <= -210 {
+				return &surfs[i]
+			}
+		}
+		t.Fatalf("no roof surface in the -236 band at (42,-104): %+v", surfs)
+		return nil
+	}
+	p := elevzone.DefaultParams()
+
+	off, err := lab.compute(p, elevzone.DefaultGap, true, substrateNav)
+	if err != nil {
+		t.Fatalf("compute (islands off): %v", err)
+	}
+	if off.Substrate != substrateNav || off.NavFallback != "" {
+		t.Fatalf("substrate=%q fallback=%q, want nav without a fallback",
+			off.Substrate, off.NavFallback)
+	}
+	if off.Counts["island_admit"] != 0 || off.Counts["island_areas"] != 0 ||
+		off.Counts["island_surfaces"] != 0 {
+		t.Errorf("islands-off counts = %+v, want every island counter 0", off.Counts)
+	}
+	if offRoof := roof(); offRoof.Reach || offRoof.Island {
+		t.Errorf("islands off: roof z=%.1f reach=%v island=%v, want unreachable and unflagged",
+			offRoof.Z, offRoof.Reach, offRoof.Island)
+	}
+
+	on := p
+	on.IslandAdmit = true
+	onResp, err := lab.compute(on, elevzone.DefaultGap, true, substrateNav)
+	if err != nil {
+		t.Fatalf("compute (islands on): %v", err)
+	}
+	c := onResp.Counts
+	if c["island_admit"] != 1 || c["island_areas"] == 0 || c["island_surfaces"] == 0 {
+		t.Fatalf("islands-on counts = %+v, want admission with areas and surfaces", c)
+	}
+	if c["nav_fallback"] != 0 {
+		t.Errorf("nav fallback fired: %q", onResp.NavFallback)
+	}
+	if c["nodes"] != off.Counts["nodes"] || c["surfaces"] != off.Counts["surfaces"] {
+		t.Errorf("admission changed the lattice: nodes %d->%d surfaces %d->%d",
+			off.Counts["nodes"], c["nodes"], off.Counts["surfaces"], c["surfaces"])
+	}
+	onRoof := roof()
+	if !onRoof.Reach || !onRoof.Island {
+		t.Errorf("islands on: roof z=%.1f reach=%v island=%v, want island-admitted",
+			onRoof.Z, onRoof.Reach, onRoof.Island)
+	}
+	if onRoof.IslandEdge == nil {
+		t.Error("island-admitted roof carries no admitting drop edge")
+	}
+	// The admitted roof reaches stage 4: more zones than the directed
+	// run (Mini's box is among them — pinned by the navzones eval).
+	if len(onResp.Zones) <= len(off.Zones) {
+		t.Errorf("island admission added no zone: %d -> %d",
+			len(off.Zones), len(onResp.Zones))
+	}
+	// Warm recompute: the same request must be byte-equal.
+	warm, err := lab.compute(on, elevzone.DefaultGap, true, substrateNav)
+	if err != nil {
+		t.Fatalf("warm compute: %v", err)
+	}
+	onResp.ComputeMs, warm.ComputeMs = 0, 0
+	j1, _ := json.Marshal(onResp)
+	j2, _ := json.Marshal(warm)
+	if string(j1) != string(j2) {
+		t.Fatalf("warm nav recompute diverged (%d vs %d bytes)", len(j1), len(j2))
 	}
 }

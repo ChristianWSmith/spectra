@@ -60,6 +60,10 @@ const meshlabDefaultPort = 8899
 func toolDefaultParams() elevzone.Params {
 	p := elevzone.DefaultParams()
 	p.SpawnGate = true
+	// Island admission defaults ON in the lab (the owner ruling, 2026-12-06
+	// — shipped nav IS the substrate): the checkbox A/Bs it live, and the
+	// OFF side is byte-identical to the pre-repair run.
+	p.IslandAdmit = true
 	return p
 }
 
@@ -169,8 +173,11 @@ type meshlabLab struct {
 
 	// Best-effort reference layers (failure is reported in the response,
 	// never fatal): ladder material spans and the shipped nav polygons.
+	// navFile keeps the parsed .nav so the lab can COMPUTE on it (the
+	// nav substrate) as well as outline it; nil with navErr set.
 	ladderErr string
 	navErr    string
+	navFile   *navmesh.File
 	navPolys  [][][2]float64
 
 	initial elevzone.Params // the --params preset, or defaults
@@ -189,6 +196,11 @@ type meshlabRun struct {
 	params   elevzone.Params
 	gap      int
 	fusion   bool
+	// substrate is which pipeline produced the analysis ("nav" or
+	// "geo") — the cache must never reuse one under the other — and
+	// diag the nav path's provenance (island counts; zero on geometry).
+	substrate string
+	diag      elevzone.NavDiag
 }
 
 // loadMeshlabLab reads every input for one map: bundled meta (transform,
@@ -338,6 +350,12 @@ type meshlabResponse struct {
 	// Zones the generated stage-4 boxes; Hand the meta's hand reference.
 	Zones [][]float64 `json:"zones"`
 	Hand  [][]float64 `json:"hand"`
+	// Substrate is the pipeline that produced this run ("nav" = the
+	// shipped .nav + island admission, "geo" = the own-mesh geometry);
+	// NavFallback reports a fallback triad hit (geometry ran under a nav
+	// request, with the reason) — never silent.
+	Substrate   string `json:"substrate"`
+	NavFallback string `json:"nav_fallback,omitempty"`
 	// Nav is the shipped Valve-nav union (area outlines) — the reference
 	// overlay whose LACK of structure motivates this tool.
 	Nav       [][][]float64   `json:"nav"`
@@ -348,35 +366,56 @@ type meshlabResponse struct {
 	ComputeMs int64           `json:"compute_ms"`
 }
 
+// Substrates the lab can compute on: "geo" (the own-mesh geometry
+// pipeline) and "nav" (the shipped .nav — occupancy, reach and the
+// drop-only-island admission of Params.IslandAdmit).
+const (
+	substrateGeo = "geo"
+	substrateNav = "nav"
+)
+
 // compute runs the full pipeline for one params set and returns the
 // response (also keeping the analysis for /probe and writing the static
 // bundle when an out dir is set). Stages 1–2 are cached across computes:
 // a reach-bound change re-runs only the BFS (RerunReach), a stage-4-only
 // change re-runs only stage 4 — the interactive loop never pays the
-// full lattice twice.
-func (lab *meshlabLab) compute(p elevzone.Params, gap int, fusion bool) (*meshlabResponse, error) {
+// full lattice twice. The nav substrate has no partial re-run: a params
+// change rebuilds through AnalyzeNav (its raster ignores the geometry
+// bounds, and RerunReach refuses a nav-backed analysis by contract).
+func (lab *meshlabLab) compute(p elevzone.Params, gap int, fusion bool, substrate string) (*meshlabResponse, error) {
 	start := time.Now()
 	if gap <= 0 {
 		gap = elevzone.DefaultGap
 	}
 	p = p.Normalized()
+	if substrate == "" {
+		substrate = substrateGeo
+	}
+	if substrate != substrateGeo && substrate != substrateNav {
+		return nil, fmt.Errorf("unknown substrate %q (want %q or %q)",
+			substrate, substrateNav, substrateGeo)
+	}
 
 	lab.mu.Lock()
 	defer lab.mu.Unlock()
 
 	var analysis *elevzone.Analysis
+	var diag elevzone.NavDiag
+	navFallback := ""
 	reachReused := false
 	cached := lab.cur
-	if cached != nil && stage12Key(cached.params) == stage12Key(p) {
+	if cached != nil && cached.substrate == substrate &&
+		stage12Key(cached.params) == stage12Key(p) {
 		if reachKey(cached.params) == reachKey(p) {
 			analysis = cached.analysis // stages 1–3 all reusable
+			diag = cached.diag
 			reachReused = true
-		} else {
+		} else if substrate == substrateGeo {
 			if err := cached.analysis.RerunReach(p, lab.seeds, lab.ladders); err != nil {
 				return nil, err
 			}
 			analysis = cached.analysis
-		}
+		} // nav + reach change: fall through to a full AnalyzeNav
 	}
 	if analysis == nil {
 		in := elevzone.Input{
@@ -387,7 +426,26 @@ func (lab *meshlabLab) compute(p elevzone.Params, gap int, fusion bool) (*meshla
 			Ladders: lab.ladders,
 		}
 		var err error
-		analysis, err = elevzone.Analyze(in)
+		if substrate == substrateNav {
+			if lab.navFile == nil {
+				reason := lab.navErr
+				if reason == "" {
+					reason = "no shipped .nav entry"
+				}
+				return nil, fmt.Errorf("nav substrate unavailable for %s: %s",
+					lab.mapName, reason)
+			}
+			var d elevzone.NavDiag
+			analysis, d, err = elevzone.AnalyzeNav(in, lab.navFile)
+			diag = d
+			if err == nil && d.Fallback {
+				// The fallback triad ran geometry under a nav request —
+				// reported in the response, never silent.
+				navFallback = d.Reason
+			}
+		} else {
+			analysis, err = elevzone.Analyze(in)
+		}
 		if err != nil {
 			return nil, err
 		}
@@ -409,6 +467,7 @@ func (lab *meshlabLab) compute(p elevzone.Params, gap int, fusion bool) (*meshla
 		Map: lab.mapName, Width: lab.width, Height: lab.height,
 		Transform: tf, Params: p, Gap: gap, Fusion: fusion,
 		Bands: lab.bands, LadderErr: lab.ladderErr, NavErr: lab.navErr,
+		Substrate: substrate, NavFallback: navFallback,
 	}
 	occupied, reachable := analysis.ReachStats()
 	resp.Counts = map[string]int{
@@ -417,6 +476,18 @@ func (lab *meshlabLab) compute(p elevzone.Params, gap int, fusion bool) (*meshla
 		"jump_edges": len(analysis.Jumps), "fall_edges": len(analysis.Falls),
 		"ambiguous_cells": len(cells), "boxes": len(boxes),
 		"ladder_spans": len(lab.ladders), "nav_areas": len(lab.navPolys),
+	}
+	if substrate == substrateNav {
+		// The nav path's provenance in the stats bar: how many areas the
+		// directed reach got, how many the island admission added, how
+		// many stayed out (seed-less components), and whether the
+		// fallback triad ran instead.
+		resp.Counts["nav_reachable_areas"] = diag.ReachableAreas
+		resp.Counts["nav_unreachable_areas"] = diag.UnreachableAreas
+		resp.Counts["island_admit"] = b2i(diag.IslandAdmit)
+		resp.Counts["island_areas"] = diag.IslandAreas
+		resp.Counts["island_surfaces"] = diag.IslandSurfaces
+		resp.Counts["nav_fallback"] = b2i(diag.Fallback)
 	}
 	resp.Stages = analysis.Stages
 
@@ -526,7 +597,7 @@ func (lab *meshlabLab) compute(p elevzone.Params, gap int, fusion bool) (*meshla
 	resp.Bands = nn(resp.Bands)
 
 	lab.cur = &meshlabRun{analysis: analysis, cells: cells, boxes: boxes,
-		params: p, gap: gap, fusion: fusion}
+		params: p, gap: gap, fusion: fusion, substrate: substrate, diag: diag}
 
 	lab.writeBundle(resp, p, gap, fusion, analysis, cells, boxes)
 	return resp, nil
@@ -549,23 +620,26 @@ func stage12Key(p elevzone.Params) [4]float64 {
 }
 
 // reachKey is the params fingerprint over everything stage 3 reads on
-// top of the lattice (the BFS re-runs when it changes).
+// top of the lattice (the BFS re-runs when it changes). IslandAdmit is
+// part of it: the island admission runs inside navReach, so toggling it
+// must re-run reach (never reuse the other side's analysis).
 func reachKey(p elevzone.Params) struct {
 	WalkStep, JumpDist, JumpRise, NormalJumpRise  float64
 	StationaryJumpHoriz, JumpSampleStep, SeedSnap float64
 	FallMaxDepth                                  float64
-	EnvelopeOff, SpawnGate                        bool
+	EnvelopeOff, SpawnGate, IslandAdmit           bool
 	LadderMode                                    int
 } {
 	return struct {
 		WalkStep, JumpDist, JumpRise, NormalJumpRise  float64
 		StationaryJumpHoriz, JumpSampleStep, SeedSnap float64
 		FallMaxDepth                                  float64
-		EnvelopeOff, SpawnGate                        bool
+		EnvelopeOff, SpawnGate, IslandAdmit           bool
 		LadderMode                                    int
 	}{p.WalkStep, p.JumpDist, p.JumpRise, p.NormalJumpRise,
 		p.StationaryJumpHoriz, p.JumpSampleStep, p.SeedSnap,
-		p.FallMaxDepth, p.EnvelopeOff, p.SpawnGate, p.LadderMode}
+		p.FallMaxDepth, p.EnvelopeOff, p.SpawnGate, p.IslandAdmit,
+		p.LadderMode}
 }
 
 // topZ helper removed — the band scan owns its arrays.
@@ -680,12 +754,16 @@ type meshlabMeta struct {
 	DefaultParams elevzone.Params `json:"default_params"`
 	Gap           int             `json:"gap"`
 	Fusion        bool            `json:"fusion"`
-	Presets       []string        `json:"presets"`
-	Bands         []elevzone.Band `json:"bands"`
-	Seeds         []meshlabSeed   `json:"seeds"`
-	Counts        map[string]int  `json:"counts"`
-	LadderErr     string          `json:"ladder_err,omitempty"`
-	NavErr        string          `json:"nav_err,omitempty"`
+	// DefaultSubstrate is the pipeline the page boots on: "nav" when
+	// the shipped .nav parsed (the owner ruling — shipped nav IS the
+	// substrate), else "geo" (no .nav → the nav substrate would refuse).
+	DefaultSubstrate string          `json:"default_substrate"`
+	Presets          []string        `json:"presets"`
+	Bands            []elevzone.Band `json:"bands"`
+	Seeds            []meshlabSeed   `json:"seeds"`
+	Counts           map[string]int  `json:"counts"`
+	LadderErr        string          `json:"ladder_err,omitempty"`
+	NavErr           string          `json:"nav_err,omitempty"`
 }
 
 func (lab *meshlabLab) handleMeta() meshlabMeta {
@@ -696,10 +774,14 @@ func (lab *meshlabLab) handleMeta() meshlabMeta {
 		y := (tf.PosY - s.Y) / tf.Scale
 		seeds = append(seeds, meshlabSeed{Label: s.Label, X: round1px(x), Y: round1px(y)})
 	}
+	substrate := substrateGeo
+	if lab.navFile != nil {
+		substrate = substrateNav // the owner ruling: shipped nav first
+	}
 	return meshlabMeta{
 		Map: lab.mapName, Width: lab.width, Height: lab.height,
 		Transform: tf, DefaultParams: lab.initial,
-		Gap: lab.gap, Fusion: lab.fusion,
+		Gap: lab.gap, Fusion: lab.fusion, DefaultSubstrate: substrate,
 		Presets: lab.listPresets(), Bands: lab.bands, Seeds: seeds,
 		LadderErr: lab.ladderErr, NavErr: lab.navErr,
 	}
@@ -735,9 +817,10 @@ func (lab *meshlabLab) handler() http.Handler {
 			return
 		}
 		var req struct {
-			Params elevzone.Params `json:"params"`
-			Gap    int             `json:"gap"`
-			Fusion *bool           `json:"fusion"`
+			Params    elevzone.Params `json:"params"`
+			Gap       int             `json:"gap"`
+			Fusion    *bool           `json:"fusion"`
+			Substrate string          `json:"substrate"`
 		}
 		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 			http.Error(w, err.Error(), http.StatusBadRequest)
@@ -747,7 +830,7 @@ func (lab *meshlabLab) handler() http.Handler {
 		if req.Fusion != nil {
 			fusion = *req.Fusion
 		}
-		resp, err := lab.compute(req.Params, req.Gap, fusion)
+		resp, err := lab.compute(req.Params, req.Gap, fusion, req.Substrate)
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
@@ -866,6 +949,7 @@ func (lab *meshlabLab) loadNavPolys() {
 		lab.navErr = err.Error()
 		return
 	}
+	lab.navFile = nf // the nav SUBSTRATE: compute runs on this file too
 	polys := make([][][2]float64, 0, len(nf.Areas))
 	for i := range nf.Areas {
 		c := nf.Areas[i].Corners

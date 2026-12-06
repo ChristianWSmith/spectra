@@ -493,12 +493,30 @@ func Parse(data []byte) (*File, error) {
 		if l.Direction, err = r.u32(); err != nil {
 			return nil, fmt.Errorf("navmesh: ladders: ladder %d: %w", l.ID, err)
 		}
-		ids := []*uint32{&l.TopForward, &l.TopLeft, &l.TopRight, &l.TopBehind,
-			&l.BottomArea, &l.BottomLeft, &l.BottomRight}
-		for _, p := range ids {
-			if *p, err = r.u32(); err != nil {
-				return nil, fmt.Errorf("navmesh: ladders: ladder %d: %w", l.ID, err)
-			}
+		// Direct per-field stores: the ladder's area ids are written
+		// straight onto the struct (the former &l.TopForward → []*uint32
+		// indirection hid every one of these writes from static analysis,
+		// which then saw no production writer for them).
+		if l.TopForward, err = r.u32(); err != nil {
+			return nil, fmt.Errorf("navmesh: ladders: ladder %d top forward: %w", l.ID, err)
+		}
+		if l.TopLeft, err = r.u32(); err != nil {
+			return nil, fmt.Errorf("navmesh: ladders: ladder %d top left: %w", l.ID, err)
+		}
+		if l.TopRight, err = r.u32(); err != nil {
+			return nil, fmt.Errorf("navmesh: ladders: ladder %d top right: %w", l.ID, err)
+		}
+		if l.TopBehind, err = r.u32(); err != nil {
+			return nil, fmt.Errorf("navmesh: ladders: ladder %d top behind: %w", l.ID, err)
+		}
+		if l.BottomArea, err = r.u32(); err != nil {
+			return nil, fmt.Errorf("navmesh: ladders: ladder %d bottom area: %w", l.ID, err)
+		}
+		if l.BottomLeft, err = r.u32(); err != nil {
+			return nil, fmt.Errorf("navmesh: ladders: ladder %d bottom left: %w", l.ID, err)
+		}
+		if l.BottomRight, err = r.u32(); err != nil {
+			return nil, fmt.Errorf("navmesh: ladders: ladder %d bottom right: %w", l.ID, err)
 		}
 		f.Ladders = append(f.Ladders, l)
 	}
@@ -550,23 +568,28 @@ func Parse(data []byte) (*File, error) {
 			len(data)-r.pos, r.pos, len(data))
 	}
 
-	// Union bounds over area corners.
+	// Union bounds over area corners (accumulated in locals, then stored
+	// as ONE whole-Bounds write: a direct store keeps the write visible
+	// to static analysis, where the former per-component stores through
+	// f.Bounds.Min.X = … recorded only the innermost field).
+	lo, hi := Vec3{}, Vec3{}
 	first := true
 	for i := range f.Areas {
 		for _, c := range f.Areas[i].Corners {
 			if first {
-				f.Bounds.Min, f.Bounds.Max = c, c
+				lo, hi = c, c
 				first = false
 				continue
 			}
-			f.Bounds.Min.X = min(f.Bounds.Min.X, c.X)
-			f.Bounds.Min.Y = min(f.Bounds.Min.Y, c.Y)
-			f.Bounds.Min.Z = min(f.Bounds.Min.Z, c.Z)
-			f.Bounds.Max.X = max(f.Bounds.Max.X, c.X)
-			f.Bounds.Max.Y = max(f.Bounds.Max.Y, c.Y)
-			f.Bounds.Max.Z = max(f.Bounds.Max.Z, c.Z)
+			lo.X = min(lo.X, c.X)
+			lo.Y = min(lo.Y, c.Y)
+			lo.Z = min(lo.Z, c.Z)
+			hi.X = max(hi.X, c.X)
+			hi.Y = max(hi.Y, c.Y)
+			hi.Z = max(hi.Z, c.Z)
 		}
 	}
+	f.Bounds = Bounds{Min: lo, Max: hi}
 	return f, nil
 }
 
