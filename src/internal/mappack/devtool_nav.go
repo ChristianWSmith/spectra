@@ -37,6 +37,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -53,6 +54,12 @@ func (dt *devTool) cmdNavZones(args []string) int {
 	// nav path's drop-only-island post-processing); --no-islands is the
 	// characterization baseline (byte-identical to the pre-repair run).
 	islands := true
+	// Stage-4 levers (both default to today's behavior except pairing,
+	// the nav path's rafter fix): --no-fusion skips stage 4b, --pair n
+	// sets the pairing radius (0 = the per-cell baseline;1 = today's
+	// default, a cell may take a partner from its 8-neighbourhood —
+	// elevzone.Stage4Opts).
+	stage4 := elevzone.Stage4Opts{PairRadius: 1}
 	for i := 0; i < len(args); i++ {
 		a := args[i]
 		need := func(flag string) (string, bool) {
@@ -76,6 +83,19 @@ func (dt *devTool) cmdNavZones(args []string) int {
 			islands = true
 		case "--no-islands":
 			islands = false
+		case "--no-fusion":
+			stage4.FusionOff = true
+		case "--pair":
+			v, ok := need("--pair")
+			if !ok {
+				return 2
+			}
+			n, err := strconv.Atoi(v)
+			if err != nil || n < 0 {
+				dt.errorf("navzones: --pair: %q is not a non-negative integer\n", v)
+				return 2
+			}
+			stage4.PairRadius = n
 		case "-o", "--out":
 			v, ok := need(a)
 			if !ok {
@@ -146,7 +166,7 @@ func (dt *devTool) cmdNavZones(args []string) int {
 	}
 	failed := 0
 	for _, m := range maps {
-		ev, code := dt.runNavZonesMap(m, metaDir, dir, wcDir, pak01, writeGap, islands)
+		ev, code := dt.runNavZonesMap(m, metaDir, dir, wcDir, pak01, writeGap, islands, stage4)
 		if code != 0 {
 			failed++
 			continue
@@ -201,7 +221,7 @@ func readMapNavBytes(pak01, mapName string) (data []byte, found bool, err error)
 
 // runNavZonesMap runs stages 1–4 + evaluation for one map with the
 // nav-backed analysis (see runZonesMap for the shared shape).
-func (dt *devTool) runNavZonesMap(name, metaDir, dir, wcDir, pak01 string, writeGap int, islands bool) (*zonesEvalMap, int) {
+func (dt *devTool) runNavZonesMap(name, metaDir, dir, wcDir, pak01 string, writeGap int, islands bool, stage4 elevzone.Stage4Opts) (*zonesEvalMap, int) {
 	start := time.Now()
 	meta, err := readBundledMeta(filepath.Join(metaDir, name, "meta.json"))
 	if err != nil {
@@ -338,7 +358,7 @@ func (dt *devTool) runNavZonesMap(name, metaDir, dir, wcDir, pak01 string, write
 	}
 	refRects := packRegionsToRects(ref)
 	for _, gap := range elevzone.GapCandidates {
-		cells, boxes := analysis.Ambiguity(gap, bands)
+		cells, boxes := analysis.AmbiguityWith(gap, bands, stage4)
 		gk := fmt.Sprintf("%d", gap)
 		ge := &zonesGapEval{Gap: gap, Boxes: len(boxes)}
 		if ev.HasReference {
