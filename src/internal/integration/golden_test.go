@@ -571,13 +571,71 @@ func runGoldenAnalytics(t *testing.T, m *models.ExtractedMatch, st *store.Store,
 	if err != nil {
 		t.Fatalf("GetRoundClasses: %v", err)
 	}
-	classCounts := map[string]int{"full": 0, "force": 0, "eco": 0, "pistol": 0}
+	classCounts := map[string]int{"full": 0, "force": 0, "eco": 0, "pistol": 0, "hero": 0}
 	for _, c := range classes {
 		if _, ok := classCounts[c.Label]; !ok {
 			t.Errorf("unexpected classification label %q (round %d: %s)", c.Label, c.Round, c.Explanation)
 			continue
 		}
 		classCounts[c.Label]++
+	}
+
+	// ---- per-player freeze-end equipment (the Hero input, owner brief 2026-12-06) ----
+	// The parse stores one row per playing participant per counted round,
+	// and each side's rows must sum to the side total round_economy
+	// recorded at the same freeze end (demoinfocs' team total is exactly
+	// the sum of its members' own freeze-end values).
+	{
+		if len(m.RoundFreezeEquip) == 0 {
+			t.Error("no per-player freeze-end equipment rows — the Hero input never reached the extract")
+		}
+		type rk struct {
+			round int
+			side  string
+		}
+		sums := map[rk]int{}
+		for _, fe := range m.RoundFreezeEquip {
+			if fe.Side != "ct" && fe.Side != "t" {
+				t.Errorf("freeze-equip round %d side = %q, want ct|t", fe.Round, fe.Side)
+			}
+			sums[rk{fe.Round, fe.Side}] += fe.Equip
+		}
+		for _, e := range m.RoundEconomy {
+			if got := sums[rk{e.Round, e.Side}]; got != e.EquipValue {
+				t.Errorf("round %d %s: per-player freeze-end sum = %d, side total = %d",
+					e.Round, e.Side, got, e.EquipValue)
+			}
+		}
+		// Why no golden round classifies hero (classCounts carries the
+		// zero): count the sides that had exactly one qualifying player
+		// — those blocked only by the force-precedence rule (their team
+		// total reached force), and those below force (which would have
+		// become hero). The second count must stay zero for the fixture
+		// to keep its classCounts.
+		buy := defaultBuy()
+		blocked, below := 0, 0
+		for _, e := range m.RoundEconomy {
+			perPlayer, force := buy.Thresholds.PlayerFullT, buy.Thresholds.ForceT
+			if e.Side == "ct" {
+				perPlayer, force = buy.Thresholds.PlayerFullCT, buy.Thresholds.ForceCT
+			}
+			qual := 0
+			for _, fe := range m.RoundFreezeEquip {
+				if fe.Round == e.Round && fe.Side == e.Side && fe.Equip >= perPlayer {
+					qual++
+				}
+			}
+			if qual != 1 {
+				continue
+			}
+			if e.EquipValue >= force {
+				blocked++
+			} else {
+				below++
+			}
+		}
+		t.Logf("hero diagnostic: %d sides with exactly one qualifying player below force (would be hero), %d blocked by force detection",
+			below, blocked)
 	}
 
 	engs, err := st.GetKillTags(id, "")

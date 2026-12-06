@@ -169,6 +169,7 @@ var matchTeamUtility = []matchScoreCol{
 var matchBuyClasses = []struct{ dim, label string }{
 	{"pistol", "Pistol"},
 	{"eco", "Eco"},
+	{"hero", "Hero"},
 	{"force", "Force"},
 	{"full", "Full buy"},
 }

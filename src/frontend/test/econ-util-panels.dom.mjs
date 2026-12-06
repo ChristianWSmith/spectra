@@ -363,14 +363,17 @@ let root = await mountPanel({ source: panels.ECONOMY_SOURCE, context: CTX, props
 const labelOf = (c) => text(c.querySelector('.field-label')).replace(/computed|inferred/g, '').trim();
 const cardBy = (label) => [...root.querySelectorAll('.stat-cell')].find((c) => labelOf(c) === label);
 const cardVal = (label) => text(cardBy(label)?.querySelector('.stat-value'));
-check('six cards, in the overview order: four buy classes, then favourite and underdog win rates',
+check('overview cards, in order: every buy class, then favourite and underdog win rates',
   [...root.querySelectorAll('.stat-cell')].map(labelOf).join('|') ===
-    'Pistol|Eco|Force|Full buy|Favorite win %|Underdog win %',
+    'Pistol|Eco|Hero|Force|Full buy|Favorite win %|Underdog win %',
   [...root.querySelectorAll('.stat-cell')].map(labelOf).join('|'));
 check('pistol: the stored team win rate per team in the class (Alpha 100%, Charlie 0%)',
   cardVal('Pistol').startsWith('Alpha Squad Win % 100%') && cardVal('Pistol').includes('team_Charlie Win % 0%'), cardVal('Pistol'));
 check('eco: Alpha 50% stored, Charlie has no stored rate, so a no-data dot',
   cardVal('Eco') === 'Alpha Squad Win % 50% team_Charlie Win %' && !!cardBy('Eco')?.querySelector('.pair-num .pending-dot-nodata'), cardVal('Eco'));
+// Hero: the fixture holds no hero-class round, so the card draws the honest no-data slot per team.
+check('hero: no stored hero-class rows in this fixture → a no-data dot per team',
+  cardVal('Hero') === 'Alpha Squad Win % team_Charlie Win %' && cardBy('Hero')?.querySelectorAll('.pair-num .pending-dot-nodata').length === 2, cardVal('Hero'));
 check('force: the stored team win rate per team, in the paired-bar style (two bars, the team colour on each fill)',
   cardVal('Force') === 'Alpha Squad Win % 100% team_Charlie Win % 0%' && cardBy('Force')?.querySelectorAll('.pair-fill.team-a, .pair-fill.team-b').length === 2
   && cardBy('Force')?.querySelector('.pair-fill.team-a')?.style.width === '100%', cardVal('Force'));
@@ -556,11 +559,11 @@ instance = mount(Harness, { target, props: { source: panels.ECONOMY_SOURCE, cont
 // The panel compiles before it mounts (the reads it starts stay held): wait for the compile, not the reads.
 await sleep();
 flushSync();
-check('first paint: the six economy cards draw before any read has settled', target.querySelectorAll('.stat-cell').length === 6, String(target.querySelectorAll('.stat-cell').length));
+check('first paint: the economy cards draw before any read has settled', target.querySelectorAll('.stat-cell').length === 7, String(target.querySelectorAll('.stat-cell').length));
 check('first paint: no load-busy class on the frame while its reads are in flight', document.querySelectorAll('.load-busy').length === 0);
 check('first paint: a pending marker stands where each value will be', target.querySelectorAll('.pending-dot').length > 0, String(target.querySelectorAll('.pending-dot').length));
 check('first paint: the rounds table has no rows yet (its frame is there, its rows are not)', tableRows(target).length === 0);
-check('first paint: the cards hold their reserved space (the six cards are drawn, no empty pile)', target.querySelector('.econ-summary') !== null);
+check('first paint: the cards hold their reserved space (every card is drawn, no empty pile)', target.querySelector('.econ-summary') !== null);
 // Release the held reads as they come (a read can start another, the per-round deaths follow the rows).
 for (let i = 0; i < 30 && held.length; i++) {
   for (const run of held.splice(0)) run();

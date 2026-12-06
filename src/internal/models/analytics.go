@@ -99,7 +99,7 @@ type PlayerRef struct {
 type RoundClassification struct {
 	MatchID     int64   `json:"matchId"`
 	Round       int     `json:"round"`
-	Label       string  `json:"label"` // pistol|eco|force|full (v1)
+	Label       string  `json:"label"` // pistol|eco|hero|force|full (v1)
 	Confidence  float64 `json:"confidence"`
 	RuleVersion int     `json:"ruleVersion"`
 	Explanation string  `json:"explanation"`
@@ -120,7 +120,7 @@ type RoundSideClass struct {
 	MatchID int64  `json:"matchId"`
 	Round   int    `json:"round"`
 	Side    string `json:"side"`
-	Class   string `json:"class"` // pistol|eco|force|full (v1)
+	Class   string `json:"class"` // pistol|eco|hero|force|full (v1)
 	Why     string `json:"why"`
 	Team    string `json:"team"` // team key: the team's final side ('ct'|'t'), '' = unknown
 }

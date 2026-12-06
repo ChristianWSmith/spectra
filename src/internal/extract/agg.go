@@ -58,6 +58,9 @@ type finalPlayer struct {
 }
 
 // moneySample is one participant's freeze-time-end economy reading.
+// equip is the participant's OWN equipment value at this instant
+// (demoinfocs EquipmentValueFreezeTimeEnd) — the per-player split of the
+// side totals the same handler reads from the team entities.
 // spent is the live cumulative cash-spent counter (entity property
 // m_pInGameMoneyServices.m_iTotalCashSpent) at this freeze end — freezeEnd
 // diffs consecutive samples into the per-round side spend.
@@ -70,6 +73,7 @@ type moneySample struct {
 	name       string
 	side       string
 	money      int
+	equip      int
 	spent      int
 	freePistol int
 }
@@ -233,6 +237,12 @@ type agg struct {
 	takeovers []takeoverRec
 
 	roundSides []models.RoundPlayerSide
+
+	// freezeEquip holds the freeze-end per-player equipment values
+	// (moneySample.equip → models.RoundFreezeEquip) — one row per playing
+	// participant per counted round, the per-player split of economy's
+	// side totals and the Hero classification input.
+	freezeEquip []models.RoundFreezeEquip
 
 	// roundMoney holds the round-end per-player economy samples
 	// (moneyEndSample → models.RoundPlayerMoney) behind player_round_stats'
@@ -653,6 +663,9 @@ func (a *agg) freezeEnd(tick, equipCT, equipT, scoreCT, scoreT int, samples []mo
 			if r != nil {
 				a.roundSides = append(a.roundSides, models.RoundPlayerSide{
 					Round: r.number, SteamID: keyStr(s.key), Side: s.side,
+				})
+				a.freezeEquip = append(a.freezeEquip, models.RoundFreezeEquip{
+					Round: r.number, SteamID: keyStr(s.key), Side: s.side, Equip: s.equip,
 				})
 			}
 			sum[s.side] += s.money

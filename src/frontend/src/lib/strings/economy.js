@@ -8,6 +8,7 @@
 export const economy = {
   classPistol: 'Pistol',
   classEco: 'Eco',
+  classHero: 'Hero',
   classForce: 'Force',
   classFull: 'Full',
   // head / alerts

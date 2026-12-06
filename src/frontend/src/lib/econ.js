@@ -21,12 +21,14 @@ import { fmtMetric } from './fmt.js';
 // was smaller than the value of those granted pistols; pinned here so it
 // cannot come back. See CS2.md "Free spawn-issued default pistol".)
 
-// BUY_CLASSES — the buy classes in display order (pistol, eco, force, full). Semi-eco is not a buy class.
-export const BUY_CLASSES = ['pistol', 'eco', 'force', 'full'];
+// BUY_CLASSES — the buy classes in display order (pistol, eco, hero, force, full). Semi-eco is not a buy class.
+export const BUY_CLASSES = ['pistol', 'eco', 'hero', 'force', 'full'];
 
-// classRank — a buy class's rank in the buy-class verdict: full above force, and force above every
-// other class (pistol, eco). An unknown or missing class has no rank (null).
-const CLASS_RANK = { full: 2, force: 1 };
+// classRank — a buy class's rank in the buy-class verdict: the strict buy hierarchy
+// pistol < eco < hero < force < full (hero sits above eco and below force — a Hero buy is an
+// underdog against force and a favourite over eco, per the owner's ordering brief 2026-12-06).
+// An unknown or missing class has no rank (null); any non-class string ranks lowest (0).
+const CLASS_RANK = { pistol: 0, eco: 1, hero: 2, force: 3, full: 4 };
 export function classRank(c) {
   if (!c || c === 'unknown') return null;
   return CLASS_RANK[c] ?? 0;

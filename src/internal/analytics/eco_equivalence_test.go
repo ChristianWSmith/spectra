@@ -66,8 +66,13 @@ func legacyEconomyRows(rows []models.EconomyRow, cfg Config) []models.EconomyRow
 		r := &out[i]
 		pistol := r.Label == "pistol"
 		r.PistolRound = pistol
+		// The retired read-time fill had NO per-player freeze-end input
+		// (round_player_freeze_equip did not exist), so its re-derivation
+		// passes none: a side then counts zero qualifying players and the
+		// oracle can never emit Hero — the stored rows match it exactly
+		// because the fixture's freeze-equip rows are absent too.
 		r.ClassCT, r.ClassWhyCT, r.ClassT, r.ClassWhyT =
-			buyClassAllSides(r.EquipCT, r.EquipT, cfg, pistol)
+			buyClassAllSides(r.EquipCT, r.EquipT, nil, cfg, pistol)
 	}
 	return out
 }

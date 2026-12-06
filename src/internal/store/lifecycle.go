@@ -443,6 +443,19 @@ func (s *Store) SaveExtracted(matchID int64, em *models.ExtractedMatch) error {
 		}
 	}
 
+	freezeStmt, err := tx.Prepare(
+		`INSERT INTO round_player_freeze_equip (match_id, round, steam_id, side, equip) VALUES (?, ?, ?, ?, ?)`,
+	)
+	if err != nil {
+		return fmt.Errorf("saving the match data: %w", err)
+	}
+	defer freezeStmt.Close()
+	for _, fe := range em.RoundFreezeEquip {
+		if _, err := freezeStmt.Exec(matchID, fe.Round, scrub(fe.SteamID), scrub(fe.Side), fe.Equip); err != nil {
+			return fmt.Errorf("saving the match data: %w", err)
+		}
+	}
+
 	deathInvStmt, err := tx.Prepare(
 		`INSERT OR IGNORE INTO death_inventory (match_id, tick, round, steam_id, slot, kind, item, mag, reserve) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 	)
