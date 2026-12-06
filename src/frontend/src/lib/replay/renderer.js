@@ -661,6 +661,50 @@ export function joinBounceVerts(from, to, bounces) {
   return verts;
 }
 
+// trackVerts — the TRUE flight path for one paired throw when the demo's
+// per-tick projectile samples exist (world.js loadGrenadeTracks → the
+// sidecar tracks.json, extracted per frame in internal/extract/
+// grenadepath.go). Returns the vertex list [throw, sample…, det] in tick
+// order, or NULL when no usable track exists — the caller then falls back
+// to joinBounceVerts' stored-endpoint chord (a match imported before the
+// track stream, or a projectile the sampler never saw: the chord is what
+// the replay draws today, never an error and never a guessed path).
+//
+// Samples strictly INSIDE the [throw, det] window join: the throw row's
+// own origin opens the path (it IS the stored throw position) and the
+// paired detonation/landing closes it — the window is also what keeps a
+// RECYCLED entity id's later flight (the demo recycles indices across
+// rounds) out of this one: a projectile's id is live only while it flies,
+// so every sample inside the window belongs to this flight. The samples
+// carry real z, so each hop feeds flightSplits the true floor-crossing
+// answer instead of the chord's straight-line guess. Pure — unit-tested
+// by src/lib/renderer.test.js.
+export function trackVerts(from, to, tracks) {
+  if (!tracks || !from || !to) return null;
+  if (!Number.isFinite(from.tick) || !Number.isFinite(to.tick) || to.tick <= from.tick) return null;
+  const fromId = rowEntity(from);
+  const toId = rowEntity(to);
+  // A throw and a detonation carrying DIFFERENT projectile ids were
+  // mispaired (the same rule as joinBounceVerts' bounce filter): the
+  // track would be one projectile's path closed at another's position —
+  // never join it.
+  if (fromId && toId && fromId !== toId) return null;
+  const id = fromId || toId;
+  if (!id) return null;
+  const samples = tracks.get(id);
+  if (!samples || samples.length < 2) return null;
+  const verts = [from];
+  let interior = 0;
+  for (const p of samples) {
+    if (!(p.tick > from.tick) || !(p.tick < to.tick)) continue;
+    verts.push(p);
+    interior++;
+  }
+  if (!interior) return null; // nothing observed inside the flight → the chord
+  verts.push(to);
+  return verts;
+}
+
 // flightPointAt — the flight icon's world position at `tick` over a
 // vertex list (pure; the renderer draws the icon here and the tests pin
 // the geometry through it). The segment CONTAINING the playhead is
@@ -1685,6 +1729,31 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
     // position while the explosion still animates from the UNPAIRED
     // detonation row (the HE-style ring at decoy_detonate).
     const pairPool = lands.length ? dets.concat(lands) : dets;
+    // Kept for rebuildPolylines: the pairing inputs survive setLandmarks
+    // so a later setGrenadeTracks (the track stream arriving after the
+    // rows) can rebuild the flights without re-bucketing the world.
+    pairBasis = { throws, pairPool, bounces };
+    rebuildPolylines();
+  }
+
+  // pairBasis — the inputs rebuildPolylines needs ({throws, pairPool,
+  // bounces}), set by setLandmarks. Null until the first setLandmarks.
+  let pairBasis = null;
+  // grenadeTracks — the per-match projectile flight tracks
+  // (setGrenadeTracks: world.js loadGrenadeTracks → sidecar tracks.json);
+  // null = no stream (the stored-endpoint chords joinBounceVerts builds).
+  let grenadeTracks = null;
+
+  // rebuildPolylines — THE throw→det pairing pass (was setLandmarks'
+  // tail): one polyline per throw, its vertices from the TRUE per-tick
+  // track when the projectile's samples cover the flight (trackVerts),
+  // else from the stored endpoints (joinBounceVerts — throw → bounces →
+  // detonation, today's chord). Called from setLandmarks (rows changed)
+  // and from setGrenadeTracks (tracks changed after the rows).
+  function rebuildPolylines() {
+    polylines = [];
+    if (!pairBasis) return;
+    const { throws, pairPool, bounces } = pairBasis;
     for (const l of throws) {
       // pair with the nearest detonation/landing of same
       // round+thrower+weapon (weapon equality is sameUtilityWeapon —
@@ -1702,8 +1771,19 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
           best = d;
         }
       }
-      polylines.push({ from: l, to: best, verts: joinBounceVerts(l, best, bounces) });
+      const verts = trackVerts(l, best, grenadeTracks) ?? joinBounceVerts(l, best, bounces);
+      polylines.push({ from: l, to: best, verts });
     }
+  }
+
+  // setGrenadeTracks(tracks) — the per-tick projectile flight tracks
+  // (a Map entityId → [{tick,x,y,z}…], or null/absent for no stream).
+  // Additive like the other world setters; if the rows were already
+  // pushed the flights are rebuilt from the new tracks (the draw order
+  // pushes tracks first, so normally rebuildPolylines simply sees them).
+  function setGrenadeTracks(tracks) {
+    grenadeTracks = tracks || null;
+    rebuildPolylines();
   }
 
   // rebuildRoundCuts — the unified round-boundary cutoffs (roundcut.js:
@@ -4699,6 +4779,7 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
     setChat,
     setBullets,
     setDecoyPlan,
+    setGrenadeTracks,
     setDropLayers,
     setKitEvidence,
     setStateIndex,
