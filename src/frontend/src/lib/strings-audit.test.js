@@ -147,6 +147,51 @@ const DENYLIST_EXEMPT = {
       why: 'a SQL keyword the read-only SQL console’s validator rejects (the SQLite identifier `commit`) — SQL text, not git tooling; the console’s own copy is catalog-keyed',
     },
   ],
+  'internal/elevzone/layers.go': [
+    {
+      text: 'json:"seeds"',
+      kind: 'serialization-key',
+      why: 'the layers report’s JSON field for the flood-fill spawn anchors — the report is devtool/eval output (cs2find zones), never rendered by the app; "seeds" is developer vocabulary in developer output',
+    },
+  ],
+  'internal/elevzone/navpath.go': [
+    {
+      text: 'seed ',
+      kind: 'diagnostic',
+      why: 'SeedOutsideError’s message — surfaced only as the navzones devtool’s fallback reason; AnalyzeNav has no production caller yet (extraction wiring is deferred), so no errText path exists today',
+    },
+    {
+      text: 'seed outside the nav union (',
+      kind: 'diagnostic',
+      why: 'NavDiag.Reason written into the navzones devtool JSON (which spawn fell outside the mesh) — eval/diagnostic output, not app copy',
+    },
+  ],
+  'internal/elevzone/svg.go': [
+    {
+      text: 'reachable from seed',
+      kind: 'devtool-output',
+      why: 'legend label inside the devtool-generated zones SVG (the offline review artifact) — not an app-rendered surface',
+    },
+  ],
+  'internal/mappack/devtool_nav.go': [
+    {
+      text: 'navzones: %s: no seed anchors — reachability would be empty\\n',
+      kind: 'cli',
+      why: 'cs2find navzones CLI diagnostic on stderr — developer tool output, the user never reads it',
+    },
+  ],
+  'internal/mappack/devtool_zones.go': [
+    {
+      text: 'json:"seeds"',
+      kind: 'serialization-key',
+      why: 'the devtool zones eval JSON’s spawn-anchor field — offline eval tooling, never rendered by the app',
+    },
+    {
+      text: 'zones: %s: no seed anchors — reachability would be empty\\n',
+      kind: 'cli',
+      why: 'cs2find zones CLI diagnostic on stderr — developer tool output, the user never reads it',
+    },
+  ],
 };
 
 // Check A exemptions for the PREFIX rule (same shape as DENYLIST_EXEMPT): a
