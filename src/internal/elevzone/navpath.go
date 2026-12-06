@@ -32,6 +32,7 @@ package elevzone
 // geometric path (CellSize, SeedSnap, SurfaceDedupe).
 
 import (
+	"errors"
 	"fmt"
 	"math"
 	"sort"
@@ -63,6 +64,17 @@ type NavDiag struct {
 	SeededAreas []int `json:"seeded_areas,omitempty"`
 }
 
+// SeedOutsideError reports a reachability seed whose anchor sits outside
+// the nav union within SeedSnap — the mesh cannot answer reachability from
+// that spawn, so AnalyzeNav falls back (reported, never a partial-BFS lie).
+type SeedOutsideError struct {
+	Label string
+}
+
+func (e *SeedOutsideError) Error() string {
+	return "seed " + e.Label + " is not within SeedSnap of the nav union"
+}
+
 // AnalyzeNav runs stages 1–3 from nav when it is usable, else the geometric
 // Analyze verbatim (see the fallback triad above). Stage durations and the
 // path's counters land in Stages / the returned NavDiag (diagnostics —
@@ -90,6 +102,12 @@ func AnalyzeNav(in Input, nav *navmesh.File) (*Analysis, NavDiag, error) {
 	a.Stages["nav_occupancy"] = time.Since(t).Seconds()
 	t = time.Now()
 	if err := a.navReach(in.Seeds, nav, &diag); err != nil {
+		var so *SeedOutsideError
+		if errors.As(err, &so) {
+			a2, aerr := Analyze(in)
+			return a2, NavDiag{Fallback: true,
+				Reason: "seed outside the nav union (" + so.Label + ")"}, aerr
+		}
 		return nil, NavDiag{}, err
 	}
 	a.Stages["nav_reach"] = time.Since(t).Seconds()
@@ -304,7 +322,13 @@ func (a *Analysis) navReach(seeds []Seed, nav *navmesh.File, diag *NavDiag) erro
 				best, bestD = int32(i), d2
 			}
 		}
-		if best >= 0 {
+		if best < 0 {
+			// No occupied nav cell within SeedSnap of a spawn/site anchor:
+			// the mesh cannot answer reachability from here (measured:
+			// train's T-spawn marker sits in a ~80u+ nav-coverage gap).
+			return &SeedOutsideError{Label: sd.Label}
+		}
+		{
 			nd := a.Nodes[a.Surfaces[best].node]
 			out.Snapped = true
 			out.GX = int(nd.gx)

@@ -1884,6 +1884,30 @@ at the end of the section.
   https://awpy.readthedocs.io/en/latest/nav.html (2026-12-05);
   Rust parser cs2-nav, https://docs.rs/cs2-nav (2026-12-05).
 
+- **Nav corpus census, frame margins, and the train T-spawn gap
+  (2026-12-05, adoption run)** — measured while landing the nav-backed
+  zone path (owner ruling, 2026-12-05, FULL ADOPT):
+  - Every shipped `.nav` parses CLEAN through the v36/navgen-13 gate on
+    all ten supported maps; the four inline Binary-KV3 blocks' length
+    arithmetic matched the decoder's ground truth on **40/40 blocks**
+    across those files (no comp-with-blobs refusal ever fires).
+  - **Ladder census** (climbable ladder table entries): de_train 11,
+    de_nuke 6, de_mirage 2, de_cache / de_overpass / de_vertigo 1 each;
+    de_ancient, de_anubis, de_dust2, de_inferno 0.
+  - **Frame containment** (nav union vs physics-geometry AABB): margins
+    ≥ 62u on every axis — de_nuke min 444u (z low), de_cache min 62u
+    (z low; nav z 1586..1906 sits inside the elevated world 1524..3331).
+    A +4096z stale-frame shift is refused (CheckFrame's 16u tolerance is
+    far inside real in-frame slack).
+  - **Coverage gap:** de_train's overview T-spawn marker (−1806, 1033)
+    has NO nav area within ≥80u (cross-pattern probe), while geometry
+    has occupied floor at z −232 only 14u away — a playable floor outside
+    the nav union. A reachability seed anchored there cannot snap, and the
+    nav path falls back to geometry for that map (reported, not silent).
+  **Source** — install-gated tests `src/internal/navmesh/
+  real_install_test.go` and the kv3DocLen cross-check against the
+  research probe (2026-12-05); spawn probe points (2026-12-05).
+
 - **Binary KV3 v5 and the physics layout in CS2 map resources (2026-11-22, spike)**
   - Resource container: 16-byte header (file size, header version 12, version,
     block offset, block count). Directory entries are 12 bytes: FourCC, offset

@@ -77,6 +77,9 @@ Commands
                                     <m>.worldcol + the bundled meta, write zones_<m>.json,
                                     layers_<m>.json, zones_<m>.svg, eval_<m>.json and print
                                     the symmetric-difference table (see zones --help)
+  navzones [--map <m>|--all] [-o dir/] nav-backed elevation-zone runner: same outputs as
+                                    zones, but stages 1-3 come from the map's shipped
+                                    maps/<m>.nav (fallback to geometry is reported)
   icon <name>                       icon VPK path + family + whether extractTable knows it
   table sounds|icons                dump the canonical table mappings (read-only)
   mats --map <m> [--render dir/]    read <map>.render.mats: each material's coverage label
@@ -157,6 +160,7 @@ var devToolUsageLine = map[string]string{
 	"worldcol": "usage: cs2find worldcol [--map <map>] [-o dir/]   (<map>.worldcol per supported map; -o defaults to <tmp>/cs2find/)",
 	"icon":     "usage: cs2find icon <name>   (e.g. cs2find icon AK-47)",
 	"zones":    "usage: cs2find zones [--map <map>|--all] [-o dir/] [--worldcol dir] [--gap n]   (elevation-zone prototype: zones/layers/svg/eval per map; -o defaults to <tmp>/cs2find/)",
+	"navzones": "usage: cs2find navzones [--map <map>|--all] [-o dir/] [--worldcol dir] [--gap n]   (nav-backed elevation-zone runner: same outputs from the shipped .nav; -o defaults to <tmp>/cs2find/)",
 	"table":    "usage: cs2find table sounds|icons",
 	"mats":     "usage: cs2find mats --map <map> [--render dir/]   (reads <map>.render.mats: label + material name per line, then per-label counts; --render defaults to the app's render dir)",
 }
@@ -230,6 +234,13 @@ func (dt *devTool) run(args []string) int {
 			return dt.printUsageLine("zones")
 		}
 		return dt.cmdZones(rest)
+	case "navzones":
+		// Help first (no install needed); same inputs as zones, but stages
+		// 1-3 run from the map's shipped .nav (elevzone.AnalyzeNav).
+		if devToolHelpRequested(rest) {
+			return dt.printUsageLine("navzones")
+		}
+		return dt.cmdNavZones(rest)
 	case "mats":
 		// Help first (no install needed); the reader opens the product's
 		// own <map>.render.mats sidecar — never the pak01 session.
