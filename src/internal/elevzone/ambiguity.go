@@ -57,11 +57,26 @@ type AmbCell struct {
 	Pairs  [][2]int `json:"pairs"`
 }
 
+// Stage4Opts tunes stage 4's machinery for the meshlab tool: FusionOff
+// skips stage 4b (box fusion under the ZQuantum verdict tolerance).
+// The zero value is today's behavior (fusion ON) only through
+// AmbiguityWith's caller convention — Ambiguity always fuses; the meshlab
+// tool sends its choice explicitly.
+type Stage4Opts struct {
+	FusionOff bool `json:"fusion_off"`
+}
+
 // Ambiguity runs stage 4 at one gap candidate over the map's level bands
 // (nil/empty = one band covering everything): the ambiguous cells — cells
 // with a same-band cluster pair — and the merged, threshold-uniform boxes
-// built from them.
+// built from them. Production behavior: fusion ON (today's Ambiguity).
 func (a *Analysis) Ambiguity(gap int, bands []Band) (cells []AmbCell, boxes []Region) {
+	return a.AmbiguityWith(gap, bands, Stage4Opts{})
+}
+
+// AmbiguityWith is Ambiguity with stage-4 options (the meshlab tool's
+// fusion toggle).
+func (a *Analysis) AmbiguityWith(gap int, bands []Band, opts Stage4Opts) (cells []AmbCell, boxes []Region) {
 	cellsOf := make(map[pairSig][]nodeKey)
 
 	for ni := range a.Nodes {
@@ -168,7 +183,9 @@ func (a *Analysis) Ambiguity(gap int, bands []Band) (cells []AmbCell, boxes []Re
 	// Stage 4b — fusion under the ZQuantum verdict tolerance (fusion.go):
 	// fuse drifting signatures that stay within ZQuantum of one verdict
 	// edge, keep multi-class cells' boxes verbatim, exact XY area.
-	boxes = fuseRegions(cellsOf, boxes)
+	if !opts.FusionOff {
+		boxes = fuseRegions(cellsOf, boxes)
+	}
 	sortRegions(boxes) // first-match order re-established over the fused list
 	return cells, boxes
 }

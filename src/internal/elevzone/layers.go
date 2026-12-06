@@ -103,3 +103,147 @@ func (a *Analysis) Layers(name string, gap int, cells []AmbCell, boxes []Region)
 
 func round1(v float64) float64 { return math.Round(v*10) / 10 }
 func round4(v float64) float64 { return math.Round(v*10000) / 10000 }
+
+// --- tooling read surface (the meshlab dev tool) ----------------------------
+
+// NodeStateCodes returns every node's state in node order (sorted
+// (gy, gx)) — the meshlab cell layer's color key (NodeState and its
+// states are declared in svg.go, the overlay that draws them).
+func (a *Analysis) NodeStateCodes() []NodeState {
+	out := make([]NodeState, len(a.Nodes))
+	for i := range a.Nodes {
+		out[i] = a.nodeState(i)
+	}
+	return out
+}
+
+// NodeRef is one lattice node's grid identity — the meshlab run builder's
+// row/column input (nodes are stored sorted (gy, gx)).
+type NodeRef struct {
+	GX, GY int
+	X, Y   float64
+}
+
+// NodeRefs returns every node's grid identity in node order.
+func (a *Analysis) NodeRefs() []NodeRef {
+	out := make([]NodeRef, len(a.Nodes))
+	for i := range a.Nodes {
+		nd := &a.Nodes[i]
+		out[i] = NodeRef{GX: int(nd.gx), GY: int(nd.gy), X: nd.x, Y: nd.y}
+	}
+	return out
+}
+
+// NodeTopOccupiedZ returns each node's highest OCCUPIED standing z
+// (-1e30 where no surface is occupied) — the meshlab band-color key.
+func (a *Analysis) NodeTopOccupiedZ() []float64 {
+	out := make([]float64, len(a.Nodes))
+	for i := range out {
+		out[i] = -1e30
+	}
+	for si := range a.Surfaces {
+		s := &a.Surfaces[si]
+		if !s.occ || s.z <= out[s.node] {
+			continue
+		}
+		out[s.node] = s.z
+	}
+	return out
+}
+
+// EdgeClass distinguishes the graph edge kinds a tool overlays.
+type EdgeClass string
+
+const (
+	EdgeJump   EdgeClass = "jump"
+	EdgeFall   EdgeClass = "fall"
+	EdgeLadder EdgeClass = "ladder"
+)
+
+// Edge is one accepted graph transition in node coordinates — the
+// meshlab edge layer (jump: Dz is the rise; fall: Dz is the drop).
+type Edge struct {
+	FromGX, FromGY int
+	ToGX, ToGY     int
+	D, Dz          float64
+	Class          EdgeClass
+}
+
+// JumpEdges / FallEdges / LadderEdges export the accepted transitions
+// (sorted as recorded — deterministic) for the tool overlay.
+func (a *Analysis) JumpEdges() []Edge {
+	out := make([]Edge, len(a.Jumps))
+	for i, j := range a.Jumps {
+		fn, tn := a.Nodes[a.Surfaces[j.from].node], a.Nodes[a.Surfaces[j.to].node]
+		out[i] = Edge{FromGX: int(fn.gx), FromGY: int(fn.gy),
+			ToGX: int(tn.gx), ToGY: int(tn.gy),
+			D: j.d, Dz: j.dz, Class: EdgeJump}
+	}
+	return out
+}
+
+func (a *Analysis) FallEdges() []Edge {
+	out := make([]Edge, len(a.Falls))
+	for i, f := range a.Falls {
+		fn, tn := a.Nodes[a.Surfaces[f.from].node], a.Nodes[a.Surfaces[f.to].node]
+		out[i] = Edge{FromGX: int(fn.gx), FromGY: int(fn.gy),
+			ToGX: int(tn.gx), ToGY: int(tn.gy),
+			D: f.d, Dz: f.dz, Class: EdgeFall}
+	}
+	return out
+}
+
+func (a *Analysis) LadderEdges() []Edge {
+	out := make([]Edge, len(a.ladderEdges))
+	for i, e := range a.ladderEdges {
+		fn, tn := a.Nodes[a.Surfaces[e.from].node], a.Nodes[a.Surfaces[e.to].node]
+		out[i] = Edge{FromGX: int(fn.gx), FromGY: int(fn.gy),
+			ToGX: int(tn.gx), ToGY: int(tn.gy),
+			D: e.d, Dz: e.dz, Class: EdgeLadder}
+	}
+	return out
+}
+
+// SurfaceInfo is one standing surface's probe record — the meshlab
+// hover/click readout ("why is this cell in or out", the faulty-
+// reachability debuggability the tool exists for).
+type SurfaceInfo struct {
+	GX     int         `json:"gx"`
+	GY     int         `json:"gy"`
+	Z      float64     `json:"z"`
+	Occ    bool        `json:"occupied"`
+	Reason string      `json:"reject_reason,omitempty"`
+	Reach  bool        `json:"reachable"`
+	Seed   int         `json:"seed_index"`
+	Depth  int         `json:"depth"`
+	Parent *[3]float64 `json:"parent,omitempty"` // gx, gy, z of the BFS parent
+	Patch  int         `json:"patch"`
+	Mesh   int         `json:"mesh"`
+	Tri    int         `json:"tri"`
+}
+
+// ProbeNode returns every surface at one lattice node (z descending) —
+// false when the node holds no walkable floor.
+func (a *Analysis) ProbeNode(gx, gy int) ([]SurfaceInfo, bool) {
+	ni, ok := a.nodeAt[nodeKey{gx: int32(gx), gy: int32(gy)}]
+	if !ok {
+		return nil, false
+	}
+	nd := a.Nodes[ni]
+	out := make([]SurfaceInfo, 0, nd.surfEnd-nd.surfStart)
+	for j := nd.surfStart; j < nd.surfEnd; j++ {
+		s := &a.Surfaces[j]
+		info := SurfaceInfo{
+			GX: gx, GY: gy, Z: s.z, Occ: s.occ, Reason: s.reason,
+			Reach: s.reach, Seed: int(s.seed), Depth: int(s.depth),
+			Patch: int(s.patch), Mesh: int(s.mesh), Tri: int(s.tri),
+		}
+		if s.parent >= 0 {
+			pn := a.Nodes[a.Surfaces[s.parent].node]
+			pz := a.Surfaces[s.parent].z
+			info.Parent = &[3]float64{float64(pn.gx), float64(pn.gy), pz}
+		}
+		out = append(out, info)
+	}
+	return out, true
+}

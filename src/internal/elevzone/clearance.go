@@ -219,16 +219,16 @@ func boxHitsHull(mn, mx [3]float64, h *source2.Hull, edges [][3]float64) bool {
 // probeBox is the clearance box above a standing point: XY centred on the
 // point, z ∈ [z+StepHeight, z+CrouchHeight] (the step band below is
 // standing space — see the Stage 2 doc comment).
-func probeBox(x, y, z float64) (mn, mx [3]float64) {
-	return [3]float64{x - PlayerWidth/2, y - PlayerWidth/2, z + StepHeight},
-		[3]float64{x + PlayerWidth/2, y + PlayerWidth/2, z + CrouchHeight}
+func probeBox(x, y, z float64, p Params) (mn, mx [3]float64) {
+	return [3]float64{x - p.PlayerWidth/2, y - p.PlayerWidth/2, z + p.StepHeight},
+		[3]float64{x + p.PlayerWidth/2, y + p.PlayerWidth/2, z + p.CrouchHeight}
 }
 
 // probeHit reports whether the clearance box above (x, y, z) intersects any
 // mesh triangle or hull (contact excluded — source2 shrinks the probe by
 // boxContactEps before its overlap tests).
 func (a *Analysis) probeHit(x, y, z float64) bool {
-	return a.probeRange(x, y, z+StepHeight, z+CrouchHeight)
+	return a.probeRange(x, y, z+a.p.StepHeight, z+a.p.CrouchHeight)
 }
 
 // probeRange is the XY-centred box from bottom to top tested against all
@@ -322,7 +322,7 @@ func (a *Analysis) hullHit(mn, mx [3]float64) bool {
 // kind first reports the hit — meshes in index order, then hulls.
 func (a *Analysis) probeReason(x, y, z float64) string {
 	a.OccProbes++
-	mn, mx := probeBox(x, y, z)
+	mn, mx := probeBox(x, y, z, a.p)
 	for i := range a.bvhs {
 		b := a.bvhs[i]
 		if b == nil {
