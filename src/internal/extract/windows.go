@@ -1,10 +1,12 @@
 package extract
 
 import (
+	"sort"
 	"strconv"
 
 	"github.com/ChristianWSmith/spectra/internal/encounter"
 	"github.com/ChristianWSmith/spectra/internal/models"
+	"github.com/ChristianWSmith/spectra/internal/smokevox"
 )
 
 // windowPrev is the last positioned sample of one player on the tick stream —
@@ -36,6 +38,13 @@ type windowCollector struct {
 	prev       map[string]windowPrev
 	lastSample int32
 	haveSample bool
+
+	// voxels are the canonical smoke timelines (internal/smokevox,
+	// materialized post-parse in Parse — decode → growth → HE carve),
+	// keyed (round, entity). Set before build; nil means every volume
+	// stamps through the sphere fallback. This is the marriage: the
+	// stamped flag and the replay's drawn cells read ONE reconstruction.
+	voxels map[smokeVoxKey]*smokevox.Timeline
 }
 
 // add records one frame. A repeated tick (the parser re-observes a tick) is
@@ -99,11 +108,76 @@ func (c *windowCollector) addTicks(tick int32, round int, tickRate float64, samp
 	c.lastSample, c.haveSample = tick, true
 }
 
-// build writes the match's encounter windows into m.Windows.
-func (c *windowCollector) build(m *models.ExtractedMatch) {
-	if len(c.frames) == 0 {
-		return
+// smokeGate wraps the map/door occluder with the smoke model — the owner's
+// detection gate (2026-12-06: "the only thing smokes do is impact visibility
+// DURING that detection"). A segment is blocked when geometry blocks it OR a
+// live smoke cloud covers it (the canonical voxel reconstruction incl. the
+// HE carve; the 144u sphere only as the no-journal fallback — encounter.
+// SmokedAt is THE test, the same one the stored flag stamps with).
+//
+// Because smoke is an occluder here, the UNCHANGED detection logic does the
+// rest: Build's visibleEnemy fails when every segment to the enemy is smoked
+// → the shot seeds nothing (NoLineOfSight); pairVisibleAt fails the same way
+// → a window stops extending at the tick the pair is fully enveloped (and a
+// later clear tick can re-seed a new window — split falls out of the
+// shot-seeded design). A blown-open (carved) cloud reads clear, so the
+// sighting qualifies during the carve window.
+//
+// The occluder only carries a tick, so the volumes' round is resolved from
+// it (rounds are tick-disjoint in production; the resolution also keeps a
+// foreign round's cloud out of this round's windows when a fixture overlaps
+// ranges — TestWindowBuildRoundScopesSmoke's pin). Volumes are indexed by
+// round first: the occluder runs on every visibility segment of the parse,
+// and only the tick's round's clouds are ever consulted.
+func smokeGate(occ encounter.Occluder, rounds map[int]encounter.Range, smokes []encounter.SmokeVolume) encounter.Occluder {
+	if len(smokes) == 0 {
+		return occ
 	}
+	byRound := make(map[int][]encounter.SmokeVolume, len(smokes))
+	for _, v := range smokes {
+		byRound[v.Round] = append(byRound[v.Round], v)
+	}
+	spans := make([]roundSpan, 0, len(rounds))
+	for r, rng := range rounds {
+		spans = append(spans, roundSpan{round: r, start: rng.Start, end: rng.End})
+	}
+	sort.Slice(spans, func(i, j int) bool { return spans[i].start < spans[j].start })
+	return func(tick int, a, b [3]float64) bool {
+		if occ(tick, a, b) {
+			return true
+		}
+		r, ok := roundOfTick(spans, tick)
+		if !ok {
+			return false // outside every round: no window can live here
+		}
+		return encounter.SmokedAt(r, tick, a, b, byRound[r])
+	}
+}
+
+// roundSpan is one counted round's tick range, for resolving a tick to its
+// round inside the gate's occluder closure.
+type roundSpan struct {
+	round      int
+	start, end int
+}
+
+// roundOfTick resolves tick to its round: the last span starting at or
+// before the tick that also contains it (spans are tick-disjoint in
+// production — one candidate; the backward walk only matters for
+// overlapping fixtures and is bounded by the round count). ok=false when
+// the tick is in no round.
+func roundOfTick(spans []roundSpan, tick int) (int, bool) {
+	for i := sort.Search(len(spans), func(k int) bool { return spans[k].start > tick }) - 1; i >= 0; i-- {
+		if tick <= spans[i].end {
+			return spans[i].round, true
+		}
+	}
+	return 0, false
+}
+
+// shotSeeds extracts the shot seeds detection starts from: every
+// weapon_fire event of a counted round with a parseable shooter.
+func shotSeeds(m *models.ExtractedMatch) []encounter.Shot {
 	var shots []encounter.Shot
 	for _, e := range m.Events {
 		if e.Kind != "weapon_fire" || e.Round <= 0 || e.Attacker == "" {
@@ -115,16 +189,37 @@ func (c *windowCollector) build(m *models.ExtractedMatch) {
 		}
 		shots = append(shots, encounter.Shot{Round: e.Round, Tick: e.Tick, Shooter: id})
 	}
+	return shots
+}
+
+// roundRanges maps each counted round to its tick span, for the gate's
+// tick→round resolution and Build's round bounds.
+func roundRanges(m *models.ExtractedMatch) map[int]encounter.Range {
 	rounds := make(map[int]encounter.Range, len(m.Rounds))
 	for _, r := range m.Rounds {
 		rounds[r.Number] = encounter.Range{Start: r.StartTick, End: r.EndTick}
 	}
-	encs, _ := encounter.Build(c.frames, shots, rounds, c.occ, 0)
-	wins, encs := encounter.BuildWindows(c.frames, encs)
-	// Smoke coverage: paired once per match from the raw smoke rows, then
-	// stamped per window sample at window-build time (stored, never
-	// re-derived at read time). Blind/flash events play no part (smoke.go).
+	return rounds
+}
+
+// joinedSmokes pairs the match's raw smoke rows with their reconstructed
+// voxel timelines by (round, entity) — the replay's own journal key. An
+// unjoined volume keeps the documented sphere fallback.
+func joinedSmokes(m *models.ExtractedMatch, voxels map[smokeVoxKey]*smokevox.Timeline) []encounter.SmokeVolume {
 	smokes := smokeVolumes(m)
+	for i := range smokes {
+		if tl := voxels[smokeVoxKey{round: smokes[i].Round, entity: smokes[i].Entity}]; tl != nil {
+			smokes[i].Cells = tl
+		}
+	}
+	return smokes
+}
+
+// windowRows converts built windows + encounters into the stored rows,
+// stamping the smoke flag per sample at build time (stored, never
+// re-derived at read time) — the detection's recorded determination
+// (data for replay/exports; metrics never read it).
+func windowRows(wins []encounter.Window, encs []encounter.Encounter, smokes []encounter.SmokeVolume) []models.EncounterWindow {
 	rows := make([]models.EncounterWindow, len(wins))
 	for i, w := range wins {
 		rows[i] = models.EncounterWindow{
@@ -151,5 +246,43 @@ func (c *windowCollector) build(m *models.ExtractedMatch) {
 			StartTick: e.Start, EndTick: e.End, SeedTick: e.Seed,
 		})
 	}
-	m.Windows = rows
+	return rows
+}
+
+// build writes the match's encounter windows into m.Windows. occ is the
+// map/door occluder; smokeGate composes the smoke model into it (the
+// owner's detection gate), so the UNCHANGED encounter.Build logic does
+// the rest: a sighting whose every segment to the enemy is smoked seeds
+// nothing, and a window stops extending where the pair is fully
+// enveloped.
+func (c *windowCollector) build(m *models.ExtractedMatch) {
+	m.Windows, _ = c.detect(m, true)
+}
+
+// detect runs the detection pipeline and returns the stored window rows
+// plus Build's sighting stats (seeds qualified / rejected). gate=false
+// skips the smoke gate — the PRE-gate baseline the golden
+// characterization compares against (same frames, same shots, same
+// occluder; only smoke's participation in visibility differs). Production
+// always calls detect(m, true).
+func (c *windowCollector) detect(m *models.ExtractedMatch, gate bool) ([]models.EncounterWindow, encounter.Stats) {
+	return c.detectWith(m, gate, joinedSmokes(m, c.voxels))
+}
+
+// detectWith is detect's body with the smoke volumes supplied — the test
+// seam for clouds the voxels map cannot carry (fake SmokeClouds pin the
+// HE-carve and eye-to-eye behavior without a full reconstruction).
+func (c *windowCollector) detectWith(m *models.ExtractedMatch, gate bool, smokes []encounter.SmokeVolume) ([]models.EncounterWindow, encounter.Stats) {
+	if len(c.frames) == 0 {
+		return nil, encounter.Stats{}
+	}
+	shots := shotSeeds(m)
+	rounds := roundRanges(m)
+	occ := c.occ
+	if gate {
+		occ = smokeGate(c.occ, rounds, smokes)
+	}
+	encs, st := encounter.Build(c.frames, shots, rounds, occ, 0)
+	wins, encs := encounter.BuildWindows(c.frames, encs)
+	return windowRows(wins, encs, smokes), st
 }

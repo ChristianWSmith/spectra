@@ -16,6 +16,20 @@ package encounter
 // nothing more precise is claimed.
 const SmokeRadius = 144.0
 
+// SmokeCloud is a smoke's RECONSTRUCTED voxel cloud (smokevox.Timeline —
+// the owner's marriage ruling, 2026-12-06: visibility and the replay's
+// voxel propagation are ONE truth). An interface here keeps this package
+// dependency-free; nil Cells falls back to the sphere model below.
+type SmokeCloud interface {
+	// SegHits reports whether the eye-to-eye segment passes through a
+	// filled cell of the cloud at tick (the HE carve is already inside the
+	// cloud: a sightline through a blown-open hole reads clear).
+	SegHits(tick int, a, b [3]float64) bool
+	// FirstTick is the first tick any cell exists (growth start); before
+	// it the cloud has not formed yet.
+	FirstTick() int
+}
+
 // SmokeVolume is one smoke cloud's live span in one round: from its
 // smokegrenade_detonate tick to its smokegrenade_expired tick, both
 // inclusive, at the detonation position (the cloud releases on landing, so
@@ -24,6 +38,13 @@ type SmokeVolume struct {
 	Round      int
 	Start, End int // inclusive ticks: det → expired
 	X, Y, Z    float64
+	// Entity is the projectile entity id the detonation row carried (the
+	// pairing key the replay's journal map uses — smokeVoxKey(round,
+	// entity)); 0 when the row had none.
+	Entity int
+	// Cells is the reconstructed voxel cloud for this volume (joined by
+	// (round, entity) at window build). nil ⇒ the sphere fallback.
+	Cells SmokeCloud
 }
 
 // live reports whether the cloud exists at tick (inclusive on both ends).
@@ -52,20 +73,38 @@ func segPointDist2(a, b, c [3]float64) float64 {
 	return px*px + py*py + pz*pz
 }
 
-// SmokedAt reports whether the eye-to-eye segment a-b passes within
-// SmokeRadius of a LIVE smoke at tick — the per-tick sightline coverage test.
-// The cloud is treated as a sphere of radius SmokeRadius centered at its
-// detonation position (documented approximation, see SmokeRadius): the
-// segment intersects it exactly when the sphere's center is within SmokeRadius
-// of the segment (segPointDist2). Multiple live smokes are ANY-match; round
-// must equal the window's round, so a cloud in another round never counts.
-// Blind/flash events never reach this function (owner ruling: not
-// blind-aware).
+// SmokedAt reports whether the eye-to-eye segment a-b passes through the
+// smoke at tick. When the volume carries its reconstructed voxel cloud
+// (Cells, the married model — owner 2026-12-06) the cloud decides: the
+// segment must cross a FILLED cell at that tick, so a sightline through
+// an HE-carved hole reads clear, and the wall-clipped footprint decides
+// instead of the bounding sphere. A cloud that has not started growing
+// yet (tick < FirstTick) and a volume with NO cloud (POV PVS gap, an
+// import before the stream existed) fall back to the documented sphere
+// model: the cloud treated as a sphere of radius SmokeRadius centred at
+// its detonation position (see SmokeRadius). Multiple live smokes are
+// ANY-match; round must equal the window's round, so a cloud in another
+// round never counts. Blind/flash events never reach this function
+// (owner ruling: not blind-aware).
 func SmokedAt(round, tick int, a, b [3]float64, vols []SmokeVolume) bool {
 	r2 := SmokeRadius * SmokeRadius
 	for _, v := range vols {
 		if v.Round != round || !v.live(tick) {
 			continue
+		}
+		if v.Cells != nil {
+			if tick < v.Cells.FirstTick() {
+				// The journal has not grown a cell yet — the sphere
+				// fallback covers the detonation sliver.
+				if segPointDist2(a, b, [3]float64{v.X, v.Y, v.Z}) <= r2 {
+					return true
+				}
+				continue
+			}
+			if v.Cells.SegHits(tick, a, b) {
+				return true
+			}
+			continue // the cloud is the truth for this smoke
 		}
 		if segPointDist2(a, b, [3]float64{v.X, v.Y, v.Z}) <= r2 {
 			return true

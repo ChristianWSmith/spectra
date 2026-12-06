@@ -2667,19 +2667,30 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
           ? smokeVoxels.get(smokeVoxKey(l.round, l.smokeEntity))
           : null;
       const voxCells = vox ? journalCellsAt(vox, tick) : null;
-      if (voxCells && voxCells.length) {
-        ctx.fillStyle = `rgba(${rgb}, ${0.3 * fade})`;
-        ctx.strokeStyle = `rgba(${rgb}, ${0.55 * fade})`;
-        ctx.lineWidth = 1;
-        ctx.beginPath();
-        for (const cell of voxCells) {
-          const cc = worldToScreen(cell.x, cell.y, cell.z, scr4);
-          const half = ((VOX_CELL_U / 2) / scaleForZ(cell.z)) * cam.fit * cam.zoom;
-          ctx.rect(cc.x - half, cc.y - half, half * 2, half * 2);
+      // A record the stream cannot identify (no `smokeEntity` stamp, no
+      // journal for it, an undecodable log) falls through to the fixed-
+      // radius circle below — absence is ordinary, never a guess. Before
+      // the first growth step the cloud has not formed yet: the circle
+      // (the same sphere fallback visibility uses for that sliver). A
+      // record that IS present draws its cells even when they are EMPTY
+      // after formation: an HE-carved-open cloud is clear (the same truth
+      // visibility stamped), and the circle would draw smoke where there
+      // is none.
+      if (vox && vox.steps.length && tick >= vox.steps[0].tick) {
+        if (voxCells && voxCells.length) {
+          ctx.fillStyle = `rgba(${rgb}, ${0.3 * fade})`;
+          ctx.strokeStyle = `rgba(${rgb}, ${0.55 * fade})`;
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          for (const cell of voxCells) {
+            const cc = worldToScreen(cell.x, cell.y, cell.z, scr4);
+            const half = ((VOX_CELL_U / 2) / scaleForZ(cell.z)) * cam.fit * cam.zoom;
+            ctx.rect(cc.x - half, cc.y - half, half * 2, half * 2);
+          }
+          ctx.fill();
+          ctx.stroke();
+          lifetimeWedge(c.x, c.y, r, remainingLifetimeFraction(l.tick, end, tick));
         }
-        ctx.fill();
-        ctx.stroke();
-        lifetimeWedge(c.x, c.y, r, remainingLifetimeFraction(l.tick, end, tick));
         continue;
       }
       ctx.fillStyle = `rgba(${rgb}, ${0.3 * fade})`;

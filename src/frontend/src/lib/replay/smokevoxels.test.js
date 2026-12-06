@@ -293,3 +293,79 @@ test('reconstruct answers absence for a journal with no seed', () => {
   assert.equal(reconstruct(decodeLog(empty), 10), null);
   assert.equal(parseSmokeVoxDoc({ smokes: [{ r: 1, e: 1, dt: 10, p: [0, 0, 0], log: b64(empty) }] }), null);
 });
+
+// ---- Go↔JS cross-pin (the smoke-unity wave) ----------------------------
+// testdata/crosspin.json carries a SYNTHETIC journal (built by
+// internal/smokevox/crosspin_gen_test.go — no demo bytes) and the cells
+// the canonical Go reconstruction produces at sampled ticks. This test
+// runs the SAME journal through the JS path: if either implementation
+// drifts, its own test fails. Regenerate the fixture only deliberately
+// (SMOKEVOX_UPDATE_CROSSPIN=1).
+
+test('cross-pin: the JS reconstruction matches the canonical Go cells', async () => {
+  const { readFileSync } = await import('node:fs');
+  const fx = JSON.parse(
+    readFileSync(new URL('../../../../internal/smokevox/testdata/crosspin.json', import.meta.url), 'utf8'),
+  );
+  const doc = parseSmokeVoxDoc({ smokes: [{ r: 1, e: 1, dt: fx.detTick, p: [0, 0, 0], log: fx.log }] });
+  assert.ok(doc, 'the shared synthetic journal must decode on the JS side');
+  const j = doc.get(smokeVoxKey(1, 1));
+  for (const s of fx.samples) {
+    // journalCellsAt answers WORLD positions; back to grid cells (the
+    // fixture's det is the origin) → Morton, the fixture's encoding.
+    const got = journalCellsAt(j, s.tick)
+      .map((c) => mortonEncode(Math.round(c.x / VOX_CELL_U + VOX_CENTER), Math.round(c.y / VOX_CELL_U + VOX_CENTER), Math.round(c.z / VOX_CELL_U + VOX_CENTER)))
+      .sort((a, b) => a - b);
+    assert.deepEqual(got, [...s.cells].sort((a, b) => a - b), `cells at tick ${s.tick}`);
+  }
+});
+
+test('stored cells: the resolved delta stream drives journalCellsAt (carve + regrow)', () => {
+  // The sidecar's `cells` field: [tick, added, removed] of Morton indices.
+  // The HE carve removes cells at the blast tick and a later added entry
+  // restores them (regrow) — the replay draws the same truth visibility
+  // stamped against.
+  const det = { x: 10, y: -20, z: 30 };
+  const c1 = mortonEncode(16, 16, 16);
+  const c2 = mortonEncode(17, 16, 16);
+  const doc = parseSmokeVoxDoc({
+    smokes: [
+      {
+        r: 2,
+        e: 5,
+        dt: 100,
+        p: [det.x, det.y, det.z],
+        log: 'AAAA', // undecodable — `cells` must win and never need the log
+        cells: [
+          [100, [c1, c2]],
+          [150, [], [c1]], // HE carve removes c1
+          [150 + 129, [c1]], // regrow: the removal expires
+        ],
+      },
+    ],
+  });
+  assert.ok(doc, 'a cells-only record parses without a decodable log');
+  const j = doc.get(smokeVoxKey(2, 5));
+  // journalCellsAt answers world positions → back to grid → Morton.
+  const at = (t) =>
+    journalCellsAt(j, t)
+      .map((c) =>
+        mortonEncode(
+          Math.round((c.x - det.x) / VOX_CELL_U + VOX_CENTER),
+          Math.round((c.y - det.y) / VOX_CELL_U + VOX_CENTER),
+          Math.round((c.z - det.z) / VOX_CELL_U + VOX_CENTER),
+        ),
+      )
+      .sort((a, b) => a - b);
+  assert.deepEqual(at(100), [c1, c2].sort((a, b) => a - b));
+  assert.deepEqual(at(149), [c1, c2].sort((a, b) => a - b));
+  assert.deepEqual(at(150), [c2]); // carved
+  assert.deepEqual(at(150 + 128), [c2]); // still carved (D = 128 ticks)
+  assert.deepEqual(at(150 + 129), [c1, c2].sort((a, b) => a - b)); // restored
+  // backwards scrubbing replays the removals too
+  assert.deepEqual(at(100), [c1, c2].sort((a, b) => a - b));
+  // an odd cells entry fails soft to the log path (which then fails
+  // soft to absence) — never a half-applied stream
+  const odd = parseSmokeVoxDoc({ smokes: [{ r: 9, e: 9, dt: 1, p: [0, 0, 0], log: 'AAAA', cells: [['x']] }] });
+  assert.equal(odd, null);
+});

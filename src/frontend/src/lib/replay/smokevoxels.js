@@ -9,7 +9,8 @@
 // statement):
 //
 //	{"smokes":[{"r":<round>,"e":<entityId>,"dt":<detTick>,
-//	            "et":<expTick>,"p":[x,y,z],"log":"<base64>"},…]}
+//	            "et":<expTick>,"p":[x,y,z],"log":"<base64>",
+//	            "cells":[[tick,[idx…],[idx…]],…]},…]}
 //
 // `log` is the networked CSmokeGrenadeProjectile.m_VoxelFrameData journal
 // VERBATIM: an append-only walk of frames
@@ -23,6 +24,16 @@
 //	          [u16 wordIndex < 512][u64 rejection mask, little-endian]
 //	tail     → u8 extraCount + extraCount × 20-byte aux records
 //	          (golden: 0 everywhere)
+//
+// `cells` is the RESOLVED delta stream the canonical Go reconstruction
+// (internal/smokevox) materialized at import — decode → growth → HE
+// carve — as [tick, added, removed] entries of Morton indices (idx =
+// spread5(x) | spread5(y)<<1 | spread5(z)<<2). It PREFERRED when
+// present: the replay then draws exactly the cells visibility stamped
+// against (the marriage — owner 2026-12-06). A record with only `log`
+// (predating the stream) reconstructs below — uncarved, since old
+// sidecars carry no blast data; absence is ordinary, never a version
+// branch.
 //
 // SIMULATION (the reconstruction gate's verdict — extract
 // TestGoldenSmokeVoxelReconstruction pins it on golden): the journal
@@ -302,47 +313,81 @@ function base64Bytes(s) {
 
 // parseSmokeVoxDoc — one smokevoxels.json document → Map<smokeVoxKey,
 // journal>, each journal {round, entity, detTick, expTick, det: {x,y,z},
-// steps, final} with the reconstruction ALREADY run (parse cost paid
-// once at load). Fail-soft per record, per document: a malformed record
+// steps, final}. Fail-soft per record, per document: a malformed record
 // (bad field, undecodable log, no seed) is DROPPED — absence is the
 // renderer's circle-fallback signal, never a fabricated journal — and a
 // malformed document (not an object, no `smokes` array) yields null (the
 // same answer as a 404).
+//
+// TWO input paths, one output shape (the marriage — owner 2026-12-06):
+//
+//   - `cells` — the RESOLVED delta stream the canonical Go reconstruction
+//     (internal/smokevox) materialized at import: [tick, added, removed]
+//     entries of Morton indices, the HE carve already applied (removed =
+//     carved cells, a later added = regrow). Preferred when present: the
+//     replay draws exactly what visibility stamped against.
+//   - `log` only — a record predating the stream: reconstruct here (the
+//     pinned model below), uncarved — old sidecars carry no blast data,
+//     and pre-migration absence is ordinary, never a version branch.
 export function parseSmokeVoxDoc(doc) {
   if (!doc || typeof doc !== 'object' || !Array.isArray(doc.smokes)) return null;
   const out = new Map();
   for (const s of doc.smokes) {
     if (!s || !Number.isFinite(s.r) || !Number.isFinite(s.e) || !Number.isFinite(s.dt)) continue;
     if (!Array.isArray(s.p) || s.p.length !== 3 || !s.p.every(Number.isFinite)) continue;
+    const base = {
+      round: s.r,
+      entity: s.e,
+      detTick: s.dt,
+      expTick: Number.isFinite(s.et) ? s.et : 0,
+      det: { x: s.p[0], y: s.p[1], z: s.p[2] },
+      _cache: { upto: -1, set: new Set() },
+    };
+    if (Array.isArray(s.cells) && s.cells.length) {
+      const steps = deltaSteps(s.cells);
+      if (steps) {
+        out.set(smokeVoxKey(s.r, s.e), { ...base, steps, final: null });
+        continue;
+      }
+    }
     const bytes = base64Bytes(s.log);
     if (!bytes) continue;
     const frames = decodeLog(bytes);
     if (!frames) continue;
     const sim = reconstruct(frames, s.dt);
     if (!sim) continue;
-    out.set(smokeVoxKey(s.r, s.e), {
-      round: s.r,
-      entity: s.e,
-      detTick: s.dt,
-      expTick: Number.isFinite(s.et) ? s.et : 0,
-      det: { x: s.p[0], y: s.p[1], z: s.p[2] },
-      steps: sim.steps,
-      final: sim.final,
-      _cache: { upto: -1, set: new Set() },
-    });
+    out.set(smokeVoxKey(s.r, s.e), { ...base, steps: sim.steps, final: sim.final });
   }
   return out.size ? out : null;
 }
 
-// journalCellsAt — ONE smoke's cloud at tick T: the union of every growth
-// step at or before T (binary search over the steps' ticks), mapped to
+// deltaSteps — the stored `cells` stream → the journal's step shape
+// ({tick, added, removed} of Morton indices). Each entry is
+// [tick, added?, removed?] (removed omitted when the entry only adds).
+// A structurally odd entry (no tick, non-array payload) makes the whole
+// record fall back to the log path — never a half-applied stream.
+function deltaSteps(cells) {
+  const steps = [];
+  for (const e of cells) {
+    if (!Array.isArray(e) || !Number.isFinite(e[0])) return null;
+    const step = { tick: e[0], added: e[1] || [], removed: e[2] || [] };
+    if (!Array.isArray(step.added) || !Array.isArray(step.removed)) return null;
+    steps.push(step);
+  }
+  return steps.length ? steps : null;
+}
+
+// journalCellsAt — ONE smoke's cloud at tick T: apply every step at or
+// before T (binary search over the steps' ticks), then map the set to
 // WORLD positions (det + (cell − 15.5) · 20 per axis — the pinned grid
-// mapping; see the header's orientation note). Returns [] before the
-// detonation, and after the last step the final set (hold — the journal
-// carries no decay; the renderer's existing end fade handles the visual
-// death). A small forward cache keeps the per-frame cost to the delta:
-// scrubbing backwards rebuilds from the seed (cheap — one smoke's whole
-// life is a few thousand adds).
+// mapping; see the header's orientation note). Steps carry added AND
+// removed cells (the HE carve's removals and their regrows), so a step
+// applies both — the set is replayed in order, never unioned blind.
+// Returns [] before the detonation, and after the last step the final
+// set (hold — the journal carries no decay; the renderer's existing end
+// fade handles the visual death). A small forward cache keeps the
+// per-frame cost to the delta: scrubbing backwards rebuilds from the
+// seed (cheap — one smoke's whole life is a few thousand adds).
 export function journalCellsAt(journal, tick) {
   if (!journal || !Number.isFinite(tick)) return [];
   const steps = journal.steps;
@@ -365,7 +410,9 @@ export function journalCellsAt(journal, tick) {
     cache.set.clear();
   }
   for (let i = cache.upto + 1; i <= found; i++) {
-    for (const idx of steps[i].added) cache.set.add(idx);
+    const s = steps[i];
+    for (const idx of s.removed || []) cache.set.delete(idx);
+    for (const idx of s.added || []) cache.set.add(idx);
   }
   cache.upto = found;
   if (cache.set.size === 0) return [];
