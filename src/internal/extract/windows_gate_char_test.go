@@ -135,11 +135,11 @@ func metricValueDump(t *testing.T, label string, m *models.ExtractedMatch, wins 
 	if err := st.SetMatchStatus(id, "ready", ""); err != nil {
 		t.Fatalf("SetMatchStatus(%s): %v", label, err)
 	}
-	cfg, err := st.GetConfig()
+	in, err := st.GetAnalysisInput()
 	if err != nil {
-		t.Fatalf("GetConfig(%s): %v", label, err)
+		t.Fatalf("GetAnalysisInput(%s): %v", label, err)
 	}
-	if err := analytics.Compute(st, id, analytics.ConfigFrom(cfg, 0)); err != nil {
+	if err := analytics.Compute(st, id, analytics.ConfigFrom(in.Config, in.Buy, 0)); err != nil {
 		t.Fatalf("analytics.Compute(%s): %v", label, err)
 	}
 	if err := eagertest.All(ctx, st); err != nil {

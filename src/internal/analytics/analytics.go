@@ -89,6 +89,19 @@ func (c Config) thresholds(side string) (force, full int) {
 	return c.Buy.Thresholds.ForceT, c.Buy.Thresholds.FullT
 }
 
+// playerFull returns the PER-PLAYER full-buy loadout value of one side —
+// the Hero buy's threshold (owner brief 2026-12-06): one player at or
+// above it (with the side's team total under force) makes the side a Hero
+// buy. It is the full loadout's own one-player value, never ×5 like the
+// team threshold, never independently configurable, and never scaled by
+// how many players are connected.
+func (c Config) playerFull(side string) int {
+	if side == "ct" {
+		return c.Buy.Thresholds.PlayerFullCT
+	}
+	return c.Buy.Thresholds.PlayerFullT
+}
+
 // DefaultTickRate is the CS2 fixed simulation rate used when Config's is
 // unset.
 const DefaultTickRate = 64.0
@@ -220,9 +233,9 @@ const pistolEvery = 12
 // buyClassAllSides classifies both sides of one round via buyClass,
 // each against ITS side's thresholds (returning ctLabel, ctWhy, tLabel,
 // tWhy).
-func buyClassAllSides(equipCT, equipT int, cfg Config, pistol bool) (string, string, string, string) {
-	ct, ctWhy := buyClass(equipCT, cfg, "ct", pistol)
-	t, tWhy := buyClass(equipT, cfg, "t", pistol)
+func buyClassAllSides(equipCT, equipT int, players map[string][]int, cfg Config, pistol bool) (string, string, string, string) {
+	ct, ctWhy := buyClass(equipCT, players["ct"], cfg, "ct", pistol)
+	t, tWhy := buyClass(equipT, players["t"], cfg, "t", pistol)
 	return ct, ctWhy, t, tWhy
 }
 

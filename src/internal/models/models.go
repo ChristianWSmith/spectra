@@ -554,6 +554,22 @@ type RoundPlayerMoney struct {
 	Spent      int    `json:"spent"`
 }
 
+// RoundFreezeEquip is one player's freeze-time-end equipment value
+// (round_player_freeze_equip) — the per-player split of the side totals in
+// round_economy.equip_value: sampled for every participant playing at the
+// same instant the side totals are taken (extract.agg.freezeEnd), so a
+// side's rows sum to its total. Side is a per-round fact (same sample as
+// round_player_sides). THE Hero input: the round's classification counts
+// how many players on one side reached the per-player full-buy threshold
+// (models.BuyThresholds.PlayerFull*).
+type RoundFreezeEquip struct {
+	MatchID int64  `json:"matchId"`
+	Round   int    `json:"round"`
+	SteamID string `json:"steamId"`
+	Side    string `json:"side"` // "ct" | "t"
+	Equip   int    `json:"equip"`
+}
+
 // DeathPosition is one participant's place at a death tick: the victim
 // (Alive false) at the death position, or a living participant (Alive
 // true). X/Y/Z are nil when the source had no position for that player.
@@ -603,6 +619,10 @@ type ExtractedMatch struct {
 	// (RoundPlayerMoney — start account, carried equipment value, the
 	// round's spend) that fill player_round_stats' money columns.
 	RoundMoney []RoundPlayerMoney `json:"roundMoney"`
+	// RoundFreezeEquip are the freeze-end per-player equipment values
+	// (RoundFreezeEquip — one row per playing participant per round),
+	// written to round_player_freeze_equip; the Hero classification input.
+	RoundFreezeEquip []RoundFreezeEquip `json:"roundFreezeEquip"`
 	// DeathInventory is the full inventory each victim held at the kill
 	// tick (DeathInventoryItem) — persisted to death_inventory.
 	DeathInventory []DeathInventoryItem `json:"deathInventory"`

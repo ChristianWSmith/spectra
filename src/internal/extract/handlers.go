@@ -92,6 +92,13 @@ func registerHandlers(p *demoinfocs.Parser, a *agg) {
 				name:  pl.Name,
 				side:  sideString(pl.Team),
 				money: pl.Money(),
+				// The participant's OWN freeze-time-end equipment value at
+				// this same instant (m_unFreezeTimeEndEquipmentValue per
+				// player) — the per-player split of equipCT/equipT above
+				// (the team total is the sum of its players' values), and
+				// the Hero classification's "exactly one player ≥ the
+				// per-player full-buy threshold" input.
+				equip: pl.EquipmentValueFreezeTimeEnd(),
 				// Live cumulative cash-spent counter (entity property
 				// m_pInGameMoneyServices.m_iTotalCashSpent): freezeEnd
 				// diffs it against the previous freeze end for the

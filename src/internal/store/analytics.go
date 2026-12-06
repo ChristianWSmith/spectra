@@ -779,6 +779,44 @@ func (s *Store) GetRoundInfos(matchID int64) ([]models.RoundInfo, error) {
 	return out, nil
 }
 
+// GetRoundFreezeEquip returns one match's freeze-end per-player equipment
+// values, keyed round → side → the players' values (the Hero
+// classification input: how many players on a side reached the per-player
+// full-buy threshold). A round or side with no rows is absent — the
+// caller then counts zero qualifying players there and never invents a
+// value (a match imported before the table existed simply has no rows).
+func (s *Store) GetRoundFreezeEquip(matchID int64) (map[int]map[string][]int, error) {
+	rows, err := s.db.Query(
+		`SELECT round, side, equip FROM round_player_freeze_equip
+		 WHERE match_id = ? ORDER BY round ASC, side ASC, equip ASC`, matchID,
+	)
+	if err != nil {
+		return nil, fmt.Errorf("couldn't load the freeze-end equipment: %w", err)
+	}
+	defer rows.Close()
+	out := map[int]map[string][]int{}
+	for rows.Next() {
+		var (
+			round int
+			side  string
+			equip int
+		)
+		if err := rows.Scan(&round, &side, &equip); err != nil {
+			return nil, fmt.Errorf("couldn't load the freeze-end equipment: %w", err)
+		}
+		m := out[round]
+		if m == nil {
+			m = map[string][]int{}
+			out[round] = m
+		}
+		m[side] = append(m[side], equip)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("couldn't load the freeze-end equipment: %w", err)
+	}
+	return out, nil
+}
+
 // GetRoundPlayerSides returns the extractor's per-round side samples as
 // round → steamID → side (round ASC). Empty map when the match has no
 // stored samples (e.g. an import that failed before they were written) —

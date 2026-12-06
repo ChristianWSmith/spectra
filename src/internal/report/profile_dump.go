@@ -101,6 +101,7 @@ var profileSideOrder = []string{"ct", "t"}
 var profileBuyClasses = []struct{ dim, label string }{
 	{"pistol", "Pistol"},
 	{"eco", "Eco"},
+	{"hero", "Hero"},
 	{"force", "Force"},
 	{"full", "Full buy"},
 }

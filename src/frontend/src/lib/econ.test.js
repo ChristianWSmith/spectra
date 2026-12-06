@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { econColumns, econValue, lossPips, verdictRanks } from './econ.js';
+import { econColumns, econValue, lossPips, verdictRanks, BUY_CLASSES } from './econ.js';
 
 // Golden-demo shaped rows: equip/money pairs straight from the stored
 // economy view, including the rows where the side's cash is smaller than
@@ -93,10 +93,18 @@ test('lossPips: out-of-ladder and unparseable values never guess a step', () => 
 });
 
 // verdictRanks: the winner's buy rank against the loser's; no winner, or an unknown class, has no rank.
-test('verdictRanks ranks the winner and loser by their buy class (full > force > the rest)', () => {
-  assert.deepEqual(verdictRanks({ winner: 'ct', classCT: 'full', classT: 'force' }), [2, 1]);
-  assert.deepEqual(verdictRanks({ winner: 't', classCT: 'full', classT: 'eco' }), [0, 2]);
-  assert.deepEqual(verdictRanks({ winner: 'ct', classCT: 'pistol', classT: 'full' }), [0, 2]);
-  assert.deepEqual(verdictRanks({ winner: 'ct', classCT: 'unknown', classT: 'full' }), [null, 2]);
+test('verdictRanks ranks by the strict buy hierarchy (full > force > hero > eco > pistol)', () => {
+  assert.deepEqual(BUY_CLASSES, ['pistol', 'eco', 'hero', 'force', 'full']);
+  assert.deepEqual(verdictRanks({ winner: 'ct', classCT: 'full', classT: 'force' }), [4, 3]);
+  assert.deepEqual(verdictRanks({ winner: 't', classCT: 'full', classT: 'eco' }), [1, 4]);
+  assert.deepEqual(verdictRanks({ winner: 'ct', classCT: 'pistol', classT: 'full' }), [0, 4]);
+  assert.deepEqual(verdictRanks({ winner: 'ct', classCT: 'unknown', classT: 'full' }), [null, 4]);
   assert.equal(verdictRanks({ winner: '', classCT: 'full', classT: 'full' }), null);
+  // Hero vs every other class: favourite over eco and pistol, underdog against force and full,
+  // even against hero (owner brief 2026-12-06).
+  assert.deepEqual(verdictRanks({ winner: 'ct', classCT: 'hero', classT: 'eco' }), [2, 1]);
+  assert.deepEqual(verdictRanks({ winner: 't', classCT: 'hero', classT: 'pistol' }), [0, 2]);
+  assert.deepEqual(verdictRanks({ winner: 'ct', classCT: 'force', classT: 'hero' }), [3, 2]);
+  assert.deepEqual(verdictRanks({ winner: 't', classCT: 'hero', classT: 'full' }), [4, 2]);
+  assert.deepEqual(verdictRanks({ winner: 'ct', classCT: 'hero', classT: 'hero' }), [2, 2]);
 });

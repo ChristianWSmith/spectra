@@ -181,6 +181,29 @@ CREATE TABLE IF NOT EXISTS round_player_money (
 	PRIMARY KEY (match_id, round, steam_id)
 );
 
+-- Freeze-end per-player equipment samples (ingest-owned, SaveExtracted's
+-- only writer — same family as round_player_sides / round_player_money):
+-- one row per participant PLAYING at freeze time end, carrying their own
+-- equipment value at that instant (the game's per-player
+-- m_unFreezeTimeEndEquipmentValue) — the per-player split of
+-- round_economy.equip_value (a side's rows sum to its side total, sampled
+-- in the same handler). THE Hero classification input: exactly one player
+-- at or above the side's per-player full-buy threshold while the side's
+-- team total stays under its force threshold.
+-- Sampled only for players connected at freeze end; a player-round without
+-- a row was not playing then (the side totals do not count them either).
+-- Written only by a fresh extract: a match imported before this table
+-- existed has no rows, so its below-force rounds classify eco (a Hero
+-- claim needs evidence — an absent player set counts zero, never a guess).
+CREATE TABLE IF NOT EXISTS round_player_freeze_equip (
+	match_id INTEGER NOT NULL REFERENCES matches(id) ON DELETE CASCADE,
+	round INTEGER NOT NULL,
+	steam_id TEXT NOT NULL,
+	side TEXT NOT NULL DEFAULT '',
+	equip INTEGER NOT NULL DEFAULT 0,
+	PRIMARY KEY (match_id, round, steam_id)
+);
+
 -- death_inventory: the full inventory each victim held at the kill tick,
 -- one row per item (kind primary|secondary|util|knife_or_other|kit; the
 -- kit row is not inventory). Slot is the inventory index (kit after it);
@@ -1719,6 +1742,11 @@ INSERT OR IGNORE INTO metrics (name, title, short_name, expr, format, doc, origi
  '{{ROLLUP_OPEN}}round_side_classes.match_id AS mid, round_side_classes.team AS grp, 1.0*(SUM(CASE WHEN ((round_side_classes.class = ''full'') AND (rounds.winner = round_side_classes.side)) THEN 1 ELSE 0 END)) / NULLIF((SUM(CASE WHEN (round_side_classes.class = ''full'') THEN 1 ELSE 0 END)), 0) AS v FROM round_side_classes {{ROUND_CLASS_ROUNDS_JOIN}} WHERE round_side_classes.match_id = :match_id AND (round_side_classes.team <> '''') {{ROLLUP_CLOSE}}',
  'percent',
  'Formula: full-buy rounds won ÷ that team''s own full-buy rounds — per-team full buy win rate, addressed per team (no partition), over the joined sources — a percent.',
+ 'builtin', CURRENT_TIMESTAMP),
+('team_hero_win_rate', 'Hero buy win %', '',
+ '{{ROLLUP_OPEN}}round_side_classes.match_id AS mid, round_side_classes.team AS grp, 1.0*(SUM(CASE WHEN ((round_side_classes.class = ''hero'') AND (rounds.winner = round_side_classes.side)) THEN 1 ELSE 0 END)) / NULLIF((SUM(CASE WHEN (round_side_classes.class = ''hero'') THEN 1 ELSE 0 END)), 0) AS v FROM round_side_classes {{ROUND_CLASS_ROUNDS_JOIN}} WHERE round_side_classes.match_id = :match_id AND (round_side_classes.team <> '''') {{ROLLUP_CLOSE}}',
+ 'percent',
+ 'Formula: hero-buy rounds won ÷ that team''s own hero-buy rounds — per-team hero buy win rate, addressed per team (no partition), over the joined sources — a percent.',
  'builtin', CURRENT_TIMESTAMP),
 ('team_buy_class_win_rate', 'Buy class win %', '',
  'WITH pc AS (SELECT rsc.team AS team, rsc.class AS cls, CASE WHEN rd.winner = rsc.side THEN 1 ELSE 0 END AS won, re.equip_value AS equip FROM round_side_classes AS rsc JOIN rounds AS rd ON rd.match_id = rsc.match_id AND rd.number = rsc.round LEFT JOIN round_economy AS re ON re.match_id = rsc.match_id AND re.round = rsc.round AND re.side = rsc.side WHERE rsc.match_id = :match_id AND rsc.side <> '''' AND rsc.class <> '''' AND rsc.team <> '''' AND rd.winner <> '''') SELECT pc.team AS subject_key, pc.cls AS dim, 1.0 * SUM(pc.won) / COUNT(*) AS value FROM pc GROUP BY pc.team, pc.cls',

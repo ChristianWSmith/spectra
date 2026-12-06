@@ -57,13 +57,24 @@ type BuyValues struct {
 	TeamFull  SideValues `json:"teamFull"`
 }
 
-// BuyThresholds is what the classification rule consumes: the TEAM equipment
-// threshold per side, per class (each already multiplied by five).
+// BuyThresholds is what the classification rule consumes: the TEAM
+// equipment threshold per side, per class (each already multiplied by
+// five), plus the PER-PLAYER full-buy values the Hero rule compares each
+// individual player against.
 type BuyThresholds struct {
 	ForceT  int
 	ForceCT int
 	FullT   int
 	FullCT  int
+	// PlayerFullT / PlayerFullCT are the full loadout's own per-player
+	// value — the Hero buy's threshold (owner brief 2026-12-06): exactly
+	// one player at or above it, with the side's team total under the
+	// force threshold, is a Hero. NOT ×5, never independently
+	// configurable (it IS FullT/FullCT ÷ 5's source — both derive from
+	// the same one-player loadout in DeriveBuyValues), and never scaled
+	// by connected players.
+	PlayerFullT  int
+	PlayerFullCT int
 }
 
 // BuyRules is the analysis input bundle: the derived thresholds plus
@@ -142,6 +153,7 @@ func DeriveBuyThresholds(l BuyLoadouts, prices map[string]int) BuyRules {
 		Thresholds: BuyThresholds{
 			ForceT: v.TeamForce.T, ForceCT: v.TeamForce.CT,
 			FullT: v.TeamFull.T, FullCT: v.TeamFull.CT,
+			PlayerFullT: v.Full.T, PlayerFullCT: v.Full.CT,
 		},
 		Ready: true,
 	}

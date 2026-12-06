@@ -151,8 +151,16 @@ func compute(ctx context.Context, st *store.Store, matchID int64, cfg Config, re
 	if err != nil {
 		return fmt.Errorf("couldn't load the round money: %w", err)
 	}
+	// Freeze-end per-player equipment values (round_player_freeze_equip) —
+	// the Hero classification input. A match imported before the table
+	// existed has no rows: every side counts zero qualifying players and
+	// no Hero is ever claimed for it (evidence-first, never a guess).
+	freeze, err := st.GetRoundFreezeEquip(matchID)
+	if err != nil {
+		return fmt.Errorf("couldn't load the freeze-end equipment: %w", err)
+	}
 
-	classes, sideClasses := Classify(eco, rounds, cfg)
+	classes, sideClasses := Classify(eco, rounds, freeze, cfg)
 	// Team stamp (metrics expansion §5): round_side_classes is a
 	// side-grained row — it names ONE team, unlike the round-grain
 	// classification above — so it carries the sideparity teamKeyAt key

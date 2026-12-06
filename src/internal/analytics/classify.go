@@ -11,16 +11,29 @@ import (
 //	pistol (by half position) → "pistol"
 //	equip ≥ side's full threshold → "full"
 //	equip ≥ side's force threshold → "force"
+//	exactly one player ≥ side's PER-PLAYER full threshold → "hero"
 //	else                      → "eco"
 //
 // The thresholds are side-specific (T and CT derive their own from their
 // own loadouts — owner brief 2026-12-06), so `side` picks which pair the
 // comparison uses; it never falls back to the other side's numbers. The
 // PISTOL short-circuit is untouched: it takes precedence over every
-// threshold, so a half-start round is "pistol" whatever the loadouts say
-// (owner precedence ruling: force detection takes precedence over Hero —
-// the Force/Full chain below is exactly the threshold chain, side-
-// parameterized and nothing more).
+// threshold, so a half-start round is "pistol" whatever the loadouts say.
+//
+// Hero (owner brief 2026-12-06) needs the per-player freeze-end equipment
+// values of THAT side's players (players): a Hero buy is exactly one
+// player at or above the side's PER-PLAYER full-buy loadout value
+// (cfg.playerFull — unscaled: there is no connected-player scaling of this
+// threshold anywhere), with the side's TEAM total still under the force
+// threshold. The other four players' values are irrelevant to the
+// qualifying count but still contribute to the team total that kept it
+// under force. Ordering inside the rule: force detection takes precedence
+// over Hero (owner's precedence ruling) — the `equip ≥ force` branch above
+// is reached first — and the team being at or above the full threshold is
+// a full buy, so Hero is only reachable in the below-force region
+// (hero-vs-eco: a side with no qualifying player, or two or more, stays
+// eco). A side with no stored per-player samples counts zero qualifying
+// players and never claims a Hero it cannot evidence.
 //
 // Anti-eco and bonus classes are deferred: the rule
 // set stays minimal and documented.
@@ -29,11 +42,12 @@ import (
 // analyze-time pass (Classify → store.ReplaceRoundSideClasses /
 // ReplaceRoundClassifications) and has NO read-time caller — the retired
 // read-time fill (EconomyRows) survives as a test-only reference oracle.
-func buyClass(equip int, cfg Config, side string, pistol bool) (label, why string) {
+func buyClass(equip int, players []int, cfg Config, side string, pistol bool) (label, why string) {
 	if pistol {
 		return "pistol", fmt.Sprintf("half-start pistol round (equip %d)", equip)
 	}
 	force, full := cfg.thresholds(side)
+	heroFull := cfg.playerFull(side)
 	tag := "T"
 	if side == "ct" {
 		tag = "CT"
@@ -43,6 +57,17 @@ func buyClass(equip int, cfg Config, side string, pistol bool) (label, why strin
 	}
 	if equip >= force {
 		return "force", fmt.Sprintf("equip %d ≥ %s force-buy threshold %d → force buy", equip, tag, force)
+	}
+	qualifying := 0
+	for _, v := range players {
+		if v >= heroFull {
+			qualifying++
+		}
+	}
+	if qualifying == 1 {
+		return "hero", fmt.Sprintf(
+			"equip %d < %s force threshold %d and exactly 1 of %d players ≥ %s per-player full-buy threshold %d → hero buy",
+			equip, tag, force, len(players), tag, heroFull)
 	}
 	return "eco", fmt.Sprintf("equip %d < %s force threshold %d → eco", equip, tag, force)
 }
@@ -55,12 +80,15 @@ func buyClass(equip int, cfg Config, side string, pistol bool) (label, why strin
 // (MR12: index % 12 == 0). Every other round's label is the buy class of
 // the LOWER-equip side (ties → CT) — an "eco"/"force" round is defined by
 // the weaker side; both sides' reasoning lands in the explanation, and
-// each side's class is judged against ITS OWN thresholds.
+// each side's class is judged against ITS OWN thresholds. freeze carries
+// that round's per-player freeze-end equipment values (by side — the Hero
+// input); an absent round counts zero qualifying players, so a Hero claim
+// needs stored per-player samples and never a guess.
 // Confidence is always 1.0 (deterministic rules).
 //
 // The returned side rows are ordered round ASC, then ct before t, for a
 // deterministic insert order.
-func Classify(eco []RoundEconomyView, rounds []RoundInfo, cfg Config) ([]Classification, []RoundSideClass) {
+func Classify(eco []RoundEconomyView, rounds []RoundInfo, freeze map[int]map[string][]int, cfg Config) ([]Classification, []RoundSideClass) {
 	// No usable prices → no thresholds → NO classes stored (never a guessed
 	// threshold): every row stays absent and the Economy view shows its
 	// honest "unknown" chip until prices land and a rule bump re-analyzes
@@ -80,6 +108,8 @@ func Classify(eco []RoundEconomyView, rounds []RoundInfo, cfg Config) ([]Classif
 			equipT[e.Round] = e.EquipValue
 		}
 	}
+	// freeze (the Hero input) is keyed round → side and absent for a round
+	// with no stored per-player samples.
 
 	real := CountedRounds(rounds)
 	out := make([]Classification, 0, len(real))
@@ -94,7 +124,7 @@ func Classify(eco []RoundEconomyView, rounds []RoundInfo, cfg Config) ([]Classif
 		}
 		pistol := idx%pistolEvery == 0
 
-		ct, ctWhy, t, tWhy := buyClassAllSides(ctEquip, tEquip, cfg, pistol)
+		ct, ctWhy, t, tWhy := buyClassAllSides(ctEquip, tEquip, freeze[r.Number], cfg, pistol)
 		label := ct
 		if tEquip < ctEquip {
 			label = t

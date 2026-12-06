@@ -872,6 +872,7 @@ const PALETTE = {
   full: 'var(--accent)',
   force: '#e8833a',
   eco: 'var(--success)',
+  hero: '#e05fa8',
   pistol: '#f2c94c',
   'anti-eco': '#4cc9c0',
   bonus: '#b48ce8',
@@ -893,7 +894,7 @@ check(
 );
 check(
   'cascade: the palette selectors are compound (0,2,0) over m3b flat .cmp-class (0,1,0) — palette wins, load order irrelevant',
-  /\.cmp-class\.(full|force|eco|pistol|anti-eco|bonus|unknown)\s*\{/.test(m3a) &&
+  /\.cmp-class\.(full|force|eco|hero|pistol|anti-eco|bonus|unknown)\s*\{/.test(m3a) &&
     /\.cmp-class\s*\{/.test(m3b) &&
     !/\.cmp-class\.[a-z]/.test(m3b),
   'm3a palette selector or m3b flat rule missing/overridden',
@@ -1084,7 +1085,7 @@ check(
 
 // Open round 12's WHY row: it must stay attached ABOVE the boundary line
 // (round row → why row → line → next round row).
-console.log('D2. Economy overview cards (CR-042, CR-043, CR-044): six cards, computed from the stored rows');
+console.log('D2. Economy overview cards (CR-042, CR-043, CR-044): one card per buy class plus the verdict rates, computed from the stored rows');
 globalThis.__nav = [];
 await econSub(root, 'Economy overview');
 {
@@ -1097,8 +1098,8 @@ await econSub(root, 'Economy overview');
     console.log(`    card${i}: value=${JSON.stringify(val(i))} sub=${JSON.stringify(sub(i))} title=${JSON.stringify(ttl(i).slice(0, 60))}`);
   }
   const labels = sumCards.map((c) => norm(c.querySelector('.field-label')?.textContent).replace(/computed|inferred/g, '').trim());
-  check('six overview cards: Pistol, Eco, Force, Full buy, Favorite win %, Underdog win %',
-    JSON.stringify(labels) === JSON.stringify(['Pistol', 'Eco', 'Force', 'Full buy', 'Favorite win %', 'Underdog win %']), JSON.stringify(labels));
+  check('overview cards: Pistol, Eco, Hero, Force, Full buy, Favorite win %, Underdog win %',
+    JSON.stringify(labels) === JSON.stringify(['Pistol', 'Eco', 'Hero', 'Force', 'Full buy', 'Favorite win %', 'Underdog win %']), JSON.stringify(labels));
   // The buy-class cards read the stored team_buy_class_* rows (dim = class). The fixture has no pistol-class
   // round, so the Pistol card shows the no-data slot (the yellow dot, no text) for each team; eco, full and
   // force carry the team values. A dash is never a metric state (owner ruling: no data is the yellow dot).
@@ -1106,19 +1107,22 @@ await econSub(root, 'Economy overview');
     val(0) === 'Alpha Win % Beta Win %' && sumCards[0]?.querySelectorAll('.pending-dot-nodata').length === 2, val(0));
   check('eco: Alpha 4 of 5 rounds (80%), Beta 6 of 7 (85.7%)',
     val(1) === 'Alpha Win % 80% Beta Win % 85.7%', val(1));
+  // Hero: the fixture has no hero-class round, so the card shows the honest no-data slot per team.
+  check('hero: the yellow no-data dot for each team (no stored hero-class rows in this fixture)',
+    val(2) === 'Alpha Win % Beta Win %' && sumCards[2]?.querySelectorAll('.pending-dot-nodata').length === 2, val(2));
   check('full buy: Alpha 1 of 1 (100%), Beta 1 of 5 (20%)',
-    val(3) === 'Alpha Win % 100% Beta Win % 20%', val(3));
+    val(4) === 'Alpha Win % 100% Beta Win % 20%', val(4));
   // Force: the stored team_buy_class_win_rate per team (Alpha 0%; Beta has no force rounds, a NULL rate: the yellow dot).
   check('force: Alpha 0% · Beta — as paired bars (the stored team win rate in the class)',
-    val(2) === 'Alpha Win % 0% Beta Win %' && sumCards[2]?.querySelectorAll('.pair-fill').length === 2 && sumCards[2]?.querySelectorAll('.pending-dot-nodata').length === 1, val(2));
+    val(3) === 'Alpha Win % 0% Beta Win %' && sumCards[3]?.querySelectorAll('.pair-fill').length === 2 && sumCards[3]?.querySelectorAll('.pending-dot-nodata').length === 1, val(3));
   // The favourite and underdog rates are split per team (CR3-030): each team's wins in the role over its
   // rounds in the role. Round 1 and 13 are full-buy CT rounds; the halftime switch (sideSwitches=1) puts
   // Beta on the CT side in rounds 1-12 and Alpha in round 13. Round 5 has no winner.
   // Favourite: Alpha won 1 of its 7 (round 13), Beta won 1 of its 5 (round 1). Underdog: Alpha won 4 of 5, Beta 6 of 7.
   check('favorite win rate: each team’s wins as favourite over its favourite rounds (Alpha 1 of 7, Beta 1 of 5)',
-    val(4) === 'Alpha Win % 14.3% Beta Win % 20%', val(4) + ' / ' + sub(4));
+    val(5) === 'Alpha Win % 14.3% Beta Win % 20%', val(5) + ' / ' + sub(5));
   check('underdog win rate: each team’s wins as underdog over its underdog rounds (Alpha 4 of 5, Beta 6 of 7)',
-    val(5) === 'Alpha Win % 80% Beta Win % 85.7%', val(5) + ' / ' + sub(5));
+    val(6) === 'Alpha Win % 80% Beta Win % 85.7%', val(6) + ' / ' + sub(6));
   check('every overview card is computed (its tooltip carries the Formula); none is inferred',
     sumCards.every((c) => (c.getAttribute('title') || '').includes('Formula:')) && !root.querySelector('.econ-summary .badge-inferred'),
     sumCards.map((c) => c.getAttribute('title')).join(' || '));

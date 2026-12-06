@@ -828,6 +828,14 @@ var builtinSeed = []struct {
 		rows:           0,
 	},
 	{
+		// Buy-class team win rate (CR-043): the team_force_win_rate definition for the hero class.
+		name:  "team_hero_win_rate",
+		expr:  "SELECT grp AS subject_key, '' AS dim, v AS value FROM (SELECT round_side_classes.match_id AS mid, round_side_classes.team AS grp, 1.0*(SUM(CASE WHEN ((round_side_classes.class = 'hero') AND (rounds.winner = round_side_classes.side)) THEN 1 ELSE 0 END)) / NULLIF((SUM(CASE WHEN (round_side_classes.class = 'hero') THEN 1 ELSE 0 END)), 0) AS v FROM round_side_classes LEFT JOIN rounds ON round_side_classes.match_id = rounds.match_id AND round_side_classes.round = rounds.number WHERE round_side_classes.match_id = :match_id AND (round_side_classes.team <> '') GROUP BY mid, grp ORDER BY mid, grp) WHERE mid = :match_id",
+		scope: "match", subject: "team", format: "percent", shortName: "",
+		interpretation: "hero-buy rounds won ÷ that team's own hero-buy rounds — per-team hero buy win rate (over the joined sources)",
+		rows:           0,
+	},
+	{
 		name: "team_buy_class_win_rate", expr: `WITH pc AS (SELECT rsc.team AS team, rsc.class AS cls, CASE WHEN rd.winner = rsc.side THEN 1 ELSE 0 END AS won, re.equip_value AS equip FROM round_side_classes AS rsc JOIN rounds AS rd ON rd.match_id = rsc.match_id AND rd.number = rsc.round LEFT JOIN round_economy AS re ON re.match_id = rsc.match_id AND re.round = rsc.round AND re.side = rsc.side WHERE rsc.match_id = :match_id AND rsc.side <> '' AND rsc.class <> '' AND rsc.team <> '' AND rd.winner <> '') SELECT pc.team AS subject_key, pc.cls AS dim, 1.0 * SUM(pc.won) / COUNT(*) AS value FROM pc GROUP BY pc.team, pc.cls`,
 		scope: "match", subject: "team", partition: "class", format: "percent", shortName: "",
 		interpretation: "Buy class win % — rounds won ÷ rounds played in each buy class by that team (dim = class), over the joined sources.",

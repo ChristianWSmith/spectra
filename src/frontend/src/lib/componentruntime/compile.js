@@ -266,7 +266,7 @@ export const BUILTIN_HELPERS = Object.freeze({
     matchCell: 'the cell of one match’s stored read: the pending marker until that match has settled, then its cell',
     historyRead: 'a match-history panel’s reads for one player: the catalog and the profile, then one slot per match (progressive)',
     defaultCardDefs: 'the profile-scope definitions of the default career cards',
-    BUY_CLASSES: 'the buy classes in display order (pistol, eco, force, full)',
+    BUY_CLASSES: 'the buy classes in display order (pistol, eco, hero, force, full)',
     cellFormat: 'the formatter of a metric value cell, by its catalog format (percent scaled, else fmtMetric)',
     sortHeaders: 'a table’s header sort: the sort stack, its primary key and direction, aria-sort, and the header click (a column’s default direction on a new column)',
     findTemplate: 'find a report template by id',

@@ -340,7 +340,7 @@
    shows. The flat rule stays as the no-class-key fallback.
    The class key is the value itself (models.RoundClassification.label
    and models.EconomyRow.classCT/ClassT are the palette keys:
-   pistol|eco|force|full, empty → `unknown` — no label mapping). */
+   pistol|eco|hero|force|full, empty → `unknown` — no label mapping). */
 .econ-cls.full,
 .cmp-class.full {
   color: var(--accent);
@@ -368,6 +368,14 @@
 .cmp-class.pistol {
   color: #f2c94c;
   border-color: rgba(242, 201, 76, 0.6);
+}
+
+/* hero — the one-player full buy over an under-funded team: a rose that
+   sits between eco's green and force's orange, clear of both. */
+.econ-cls.hero,
+.cmp-class.hero {
+  color: #e05fa8;
+  border-color: rgba(224, 95, 168, 0.55);
 }
 
 .econ-cls.anti-eco,

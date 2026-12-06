@@ -124,6 +124,7 @@ func (a *agg) build() *models.ExtractedMatch {
 	out.RoundEconomy = a.economy
 	out.RoundSides = a.roundSides
 	out.RoundMoney = a.roundMoney
+	out.RoundFreezeEquip = a.freezeEquip
 	out.DeathInventory = a.deathInventory
 	out.DeathPositions = a.deathPositions
 	out.Events = a.events
@@ -182,6 +183,9 @@ func (a *agg) renumber() {
 	}
 	for i := range a.roundMoney {
 		a.roundMoney[i].Round = remap(a.roundMoney[i].Round)
+	}
+	for i := range a.freezeEquip {
+		a.freezeEquip[i].Round = remap(a.freezeEquip[i].Round)
 	}
 	for i := range a.deathInventory {
 		a.deathInventory[i].Round = remap(a.deathInventory[i].Round)

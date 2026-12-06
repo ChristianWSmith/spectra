@@ -71,7 +71,7 @@ func TestBuyClassThresholds(t *testing.T) {
 		// when the two sides' thresholds agree.
 		for _, side := range []string{"t", "ct"} {
 			t.Run(tc.name+"/"+side, func(t *testing.T) {
-				got, why := buyClass(tc.equip, cfg, side, tc.pistol)
+				got, why := buyClass(tc.equip, nil, cfg, side, tc.pistol)
 				if got != tc.want {
 					t.Errorf("buyClass(%d, %s, pistol=%v) = %q, want %q",
 						tc.equip, side, tc.pistol, got, tc.want)
@@ -93,7 +93,7 @@ func TestClassifyPistolAndLabels(t *testing.T) {
 		{Number: 2, Winner: "ct", EquipCT: 5200, EquipT: 1400},
 		{Number: 3, Winner: "t", EquipCT: 2500, EquipT: 4200},
 	}
-	got, gotSides := Classify(nil, rounds, testCfg)
+	got, gotSides := Classify(nil, rounds, nil, testCfg)
 	if len(got) != 3 {
 		t.Fatalf("len = %d, want 3", len(got))
 	}
@@ -142,7 +142,7 @@ func TestClassifyPistolStride12(t *testing.T) {
 	for i := 0; i < 13; i++ {
 		rounds = append(rounds, RoundInfo{Number: i + 1, Winner: "ct", EquipCT: 5000, EquipT: 4500})
 	}
-	got, _ := Classify(nil, rounds, testCfg)
+	got, _ := Classify(nil, rounds, nil, testCfg)
 	if got[0].Label != "pistol" || got[12].Label != "pistol" {
 		t.Errorf("pistols at idx 0/12: got %q / %q", got[0].Label, got[12].Label)
 	}

@@ -4,7 +4,7 @@
   import { StatCard, CardPile } from 'spectra/helpers';
   import { verdictRanks, winnerTeamKey } from 'spectra/helpers';
   // The Economy overview cards (the Economy overview sub-tab, under the curve): one paired card per buy
-  // class (Pistol, Eco, Force, Full buy), each with a win-rate bar per team, then the favourite and
+  // class (Pistol, Eco, Hero, Force, Full buy), each with a win-rate bar per team, then the favourite and
   // underdog win rates of the decided rounds. The buy-class values read the stored team-keyed buy-class
   // metrics (team_buy_class_*, dim = class): the bar is the team's win rate in that class, with its
   // A class with no stored value shows a dash for each team. The favourite and underdog rates
@@ -13,6 +13,7 @@
   const BUY_CARDS = [
     { key: 'pistol', label: S.economy.classPistol, dim: 'pistol' },
     { key: 'eco', label: S.economy.classEco, dim: 'eco' },
+    { key: 'hero', label: S.economy.classHero, dim: 'hero' },
     { key: 'force', label: S.economy.classForce, dim: 'force' },
     { key: 'full', label: S.economy.cardFullBuyLabel, dim: 'full' },
   ];
