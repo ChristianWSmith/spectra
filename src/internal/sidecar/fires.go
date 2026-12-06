@@ -31,7 +31,7 @@ import (
 //
 // Wire format (one JSON document, written at Writer.Close):
 //
-//	{"fires":[{"r":<round>,"e":<entityId>,"s":[[tick,cell,x,y,z,burning],…]},…]}
+//	{"fires":[{"r":<round>,"e":<entityId>,"s":[[tick,cell,x,y,z,burning],…],"o":<fireOutTick>},…]}
 //
 // fires are ordered by (round, entity) and samples by (tick, cell)
 // (deterministic: the same demo yields the same bytes). `burning` is
@@ -40,6 +40,16 @@ import (
 // decimal tail (the same quantize-for-display reasoning as the q16
 // position stream, at a much coarser grid than tracks.json's 0.01 u —
 // fire cells are ~50 u blobs, a tenth of a unit is invisible).
+//
+// `o` is the fire's FLAME-OUT tick — events.InfernoFireOut, the frame
+// the fire's last cell died (AddFireOut), strictly before the inferno
+// entity's destruction. It is ADDITIVE and OPTIONAL: a fire whose event
+// never arrived (a parse before the stamp existed, an event the demo
+// never sent) carries NO `o` key — the document byte-identical to what
+// that parse wrote before the field existed — and the replay falls back
+// to the end logic it has today. It is written only for a fire whose
+// cell stream this document carries (an `o` with no `s` would describe
+// a fire the document does not hold).
 const FiresName = "fires.json"
 
 // ErrNoFires is ReadFires' absence answer: the match directory has no
@@ -51,7 +61,8 @@ var ErrNoFires = errors.New("no recorded inferno cell streams for this match")
 type wireFire struct {
 	Round   int         `json:"r"`
 	Entity  int         `json:"e"`
-	Samples [][]float64 `json:"s"` // [tick, cell, x, y, z, burning]
+	Samples [][]float64 `json:"s"`           // [tick, cell, x, y, z, burning]
+	FireOut *int        `json:"o,omitempty"` // flame-out tick (nil = never stamped → no key)
 }
 
 type wireFires struct {
@@ -86,6 +97,28 @@ func (w *Writer) AddFireCells(round int, samples []extract.FireCellSample) error
 	for _, s := range samples {
 		key.entity = s.Entity
 		w.fires[key] = append(w.fires[key], s)
+	}
+	return nil
+}
+
+// AddFireOut stamps ONE inferno's flame-out tick onto its cell stream
+// (extract.FireCellSink): the stored round plus the INFERNO entity id —
+// the key its samples use. Buffered in memory and serialized once at
+// Close like the samples. A record whose fire never delivered samples is
+// dropped at writeFires (an `o` with no stream would describe a fire the
+// document does not carry), and a repeat for the same key keeps the
+// FIRST stamp (demoinfocs dispatches InfernoFireOut once per inferno;
+// the first is the observed flame-out).
+func (w *Writer) AddFireOut(round, entity, tick int) error {
+	if w.closed {
+		return errors.New("cannot add a fire-out stamp after the writer is closed")
+	}
+	if w.fireOuts == nil {
+		w.fireOuts = make(map[fireKey]int, 32)
+	}
+	key := fireKey{round: round, entity: entity}
+	if _, seen := w.fireOuts[key]; !seen {
+		w.fireOuts[key] = tick
 	}
 	return nil
 }
@@ -125,6 +158,12 @@ func (w *Writer) writeFires() error {
 		})
 		row := wireFire{Round: k.round, Entity: k.entity,
 			Samples: make([][]float64, 0, len(samples))}
+		// The flame-out stamp joins only a stream this document carries
+		// (see the header): an orphan AddFireOut — a fire that left the
+		// gate's round, say — is dropped here, never written alone.
+		if out, ok := w.fireOuts[k]; ok {
+			row.FireOut = &out
+		}
 		for _, s := range samples {
 			b := 0.0
 			if s.Burning {

@@ -360,6 +360,30 @@ func Parse(ctx context.Context, r io.Reader, opts ParseOptions) (*models.Extract
 	})
 
 	pt := &progressTracker{cb: opts.Progress}
+	// Inferno flame-out stamps (events.InfernoFireOut → FireCellSink's
+	// AddFireOut, firecells.go): dispatched from processFrameGameEvents,
+	// i.e. BEFORE the same frame's FrameDone, so records are BUFFERED
+	// here and flushed in the FrameDone handler below with the same
+	// stored round label and gate the frame's cell samples get (a round
+	// boundary's RoundStart is a delayed handler that runs between the
+	// two — stamping the round at event time would race it). Registered
+	// only when the sink is wired: a demo-independent no-op otherwise.
+	// demoinfocs dispatches it once per inferno, in entity-id order.
+	var fireOuts []fireOutRec
+	if opts.FireCells != nil {
+		p.RegisterEventHandler(func(e events.InfernoFireOut) {
+			if sinkErr != nil {
+				return
+			}
+			if e.Inferno == nil || e.Inferno.Entity == nil {
+				return // no entity → no honest key (never a guessed id)
+			}
+			fireOuts = append(fireOuts, fireOutRec{
+				entity: e.Inferno.Entity.ID(),
+				tick:   p.GameState().IngameTick(),
+			})
+		})
+	}
 	frames := 0
 	// Reused across frames: the sinks consume their slices synchronously.
 	// The per-frame reads (targets, position rows, state samples) are taken
@@ -512,6 +536,24 @@ func Parse(ctx context.Context, r io.Reader, opts ParseOptions) (*models.Extract
 				sinkErr = fmt.Errorf("extract: fire cell sink: %w", err)
 				cancel()
 			}
+		}
+		// Flame-out stamps (AddFireOut): the same gate and stored round
+		// as the samples above, delivered after them so a fire's stream
+		// exists before its `o` does. A pending record the gate excludes
+		// (pre-first-round, a discarded round) is dropped — it has no
+		// stream to join, and a stamp without samples would describe a
+		// fire the sidecar does not carry.
+		if len(fireOuts) > 0 {
+			if wantFire {
+				for _, fo := range fireOuts {
+					if err := opts.FireCells.AddFireOut(fireRound, fo.entity, fo.tick); err != nil {
+						sinkErr = fmt.Errorf("extract: fire cell sink: %w", err)
+						cancel()
+						break
+					}
+				}
+			}
+			fireOuts = fireOuts[:0]
 		}
 		if wc != nil && gateOpen {
 			frameBuf = frameBuf[:0]

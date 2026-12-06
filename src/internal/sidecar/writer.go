@@ -59,6 +59,9 @@ type Writer struct {
 	// fires are the per-frame inferno cell streams (fires.go): buffered
 	// from AddFireCells, serialized once to fires.json by Close.
 	fires map[fireKey][]extract.FireCellSample
+	// fireOuts are the per-fire flame-out stamps (fires.go `o`), keyed
+	// like the samples and joined onto a stream at writeFires.
+	fireOuts map[fireKey]int
 
 	// facts are the match-level fields Close copies into meta.json
 	// (SetMatchFacts; zero until the caller sets them).

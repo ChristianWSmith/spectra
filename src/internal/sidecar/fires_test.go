@@ -43,6 +43,11 @@ func TestInfernoCellStreamsRoundTrip(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("AddFireCells: %v", err)
 	}
+	// One flame-out stamp (the `o` field): entity 7 round 1 only — the
+	// other two fires decode as absent.
+	if err := w.AddFireOut(1, 7, 105); err != nil {
+		t.Fatalf("AddFireOut: %v", err)
+	}
 	if _, err := w.Close(64); err != nil {
 		t.Fatalf("Close: %v", err)
 	}
@@ -87,6 +92,13 @@ func TestInfernoCellStreamsRoundTrip(t *testing.T) {
 	if cell7[2][5] != 0 {
 		t.Errorf("death sample burning = %v, want 0", cell7[2][5])
 	}
+	// The `o` stamp round-trips onto exactly the fire it names.
+	if doc.Fires[1].FireOut == nil || *doc.Fires[1].FireOut != 105 {
+		t.Errorf("entity 7 round 1 fireOut = %v, want 105", doc.Fires[1].FireOut)
+	}
+	if doc.Fires[0].FireOut != nil || doc.Fires[2].FireOut != nil {
+		t.Errorf("unstamped fires decoded an o: %v / %v", doc.Fires[0].FireOut, doc.Fires[2].FireOut)
+	}
 }
 
 // TestInfernoCellStreamsAbsence pins absence as ordinary behavior: no
@@ -111,6 +123,57 @@ func TestInfernoCellStreamsAbsence(t *testing.T) {
 	}
 	if _, err := ReadFires(dir); !errors.Is(err, ErrNoFires) {
 		t.Errorf("after a sample-less parse err = %v, want ErrNoFires", err)
+	}
+}
+
+// TestInfernoCellStreamsFireOutOptional pins the ADDITIVE `o` field
+// (the per-fire flame-out stamp, extract FireCellSink's AddFireOut): a
+// stream stamped for no fire serializes byte-identically to the format
+// before the field existed — the exact document literal below, no `o`
+// key anywhere — a stamped fire carries its tick right after its samples,
+// and an ORPHAN stamp (a fire whose cell stream this parse never
+// delivered) is dropped instead of being written alone.
+func TestInfernoCellStreamsFireOutOptional(t *testing.T) {
+	build := func(stamp func(*Writer) error) []byte {
+		dir := t.TempDir()
+		w, err := NewWriter(dir, 64)
+		if err != nil {
+			t.Fatalf("NewWriter: %v", err)
+		}
+		if err := w.AddFireCells(1, []extract.FireCellSample{
+			{Entity: 7, Cell: 3, Tick: 100, X: 1.24, Y: -5.55, Z: 9.86, Burning: true},
+		}); err != nil {
+			t.Fatalf("AddFireCells: %v", err)
+		}
+		if stamp != nil {
+			if err := stamp(w); err != nil {
+				t.Fatalf("AddFireOut: %v", err)
+			}
+		}
+		if _, err := w.Close(64); err != nil {
+			t.Fatalf("Close: %v", err)
+		}
+		raw, err := ReadFires(dir)
+		if err != nil {
+			t.Fatalf("ReadFires: %v", err)
+		}
+		return raw
+	}
+	plain := build(nil)
+	want := `{"fires":[{"r":1,"e":7,"s":[[100,3,1.2,-5.6,9.9,1]]}]}`
+	if string(plain) != want {
+		t.Errorf("unstamped fires.json = %s\nwant %s (the pre-`o` bytes must not change)", plain, want)
+	}
+	// The stamp joins its fire's stream: `o` sits after `s`, nothing else moves.
+	stamped := build(func(w *Writer) error {
+		if err := w.AddFireOut(1, 7, 105); err != nil {
+			return err
+		}
+		return w.AddFireOut(2, 9, 500) // orphan: no round-2 stream → dropped
+	})
+	wantStamped := `{"fires":[{"r":1,"e":7,"s":[[100,3,1.2,-5.6,9.9,1]],"o":105}]}`
+	if string(stamped) != wantStamped {
+		t.Errorf("stamped fires.json = %s\nwant %s", stamped, wantStamped)
 	}
 }
 

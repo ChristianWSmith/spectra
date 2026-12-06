@@ -55,10 +55,34 @@ type FireCellSample struct {
 
 // FireCellSink receives the frame's CHANGED inferno cell states
 // (round-scoped: samples are labeled with the stored round they belong
-// to). Implementations must not retain the slice. An error returned
-// aborts the parse, exactly like PositionSink.
+// to) and each fire's flame-out stamp (AddFireOut — events.InfernoFireOut,
+// the frame the fire's LAST cell died, written to that fire's stream as
+// fires.json's optional `o`). Implementations must not retain the slice.
+// An error returned aborts the parse, exactly like PositionSink.
 type FireCellSink interface {
 	AddFireCells(round int, samples []FireCellSample) error
+	// AddFireOut stamps ONE inferno's flame-out: the stored round, the
+	// INFERNO entity id (the same key its cell samples carry) and the
+	// frame's tick when events.InfernoFireOut dispatched — the active
+	// set first reached zero, strictly before the entity's destruction
+	// (demoinfocs dispatches it ONCE per inferno). Called only for
+	// frames that passed the cell stream's gate, with the same round
+	// label those samples got; a fire whose event never arrives simply
+	// gets no stamp and its stream keeps no `o` (absence is ordinary —
+	// the reader falls back to the end logic it has today).
+	AddFireOut(round, entity, tick int) error
+}
+
+// fireOutRec is one buffered events.InfernoFireOut delivery waiting for
+// its frame's FrameDone (extract.go): the INFERNO entity id and the
+// frame's tick. The round is deliberately NOT resolved at event time —
+// processInfernoFireOut runs BEFORE the frame's delayed handlers
+// (RoundStart/RoundEnd), so stamping the round there could disagree with
+// the stored round the frame's cell samples are labeled with; the flush
+// stamps both together.
+type fireOutRec struct {
+	entity int
+	tick   int
 }
 
 // cellGrid is the quantization grid (in world units) the sampler
