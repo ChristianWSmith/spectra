@@ -266,9 +266,11 @@ func drawSubmesh(m source2.Mesh, mats []uint16, d drawCall) (source2.Mesh, []uin
 	remap := map[int32]int32{}
 	var out source2.Mesh
 	var outMats []uint16
-	if m.UVs != nil {
-		out.UVs = make([]source2.Vec2, 0, len(m.Vertices))
-	}
+	// No UV pre-size to len(m.Vertices): a fragment uses only its own
+	// remapped vertices, and sizing each fragment's array to the WHOLE
+	// source mesh's vertex count made N fragments reserve N×sourceVerts
+	// — the extraction OOM's dominant live term (heap-at-4GB profile:
+	// drawSubmesh 95% of inuse). Appending grows to the actual need.
 	first := d.start / 3
 	last := (d.start + d.count) / 3
 	if last > len(m.Triangles) {
