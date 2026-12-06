@@ -275,6 +275,7 @@ function draw() {
     ctx.globalAlpha = 1;
   }
   const lines = (arr, color, w) => {
+    if (!arr || !arr.length) return;
     ctx.strokeStyle = color; ctx.lineWidth = w; ctx.beginPath();
     for (const e of arr) { ctx.moveTo(e[0], e[1]); ctx.lineTo(e[2], e[3]); }
     ctx.stroke();
@@ -423,7 +424,7 @@ cv.addEventListener("dblclick", () => { fitIfNeeded(); draw(); });
 // --- presets ----------------------------------------------------------------
 
 async function refreshPresets() {
-  const list = await (await fetch("/presets")).json();
+  const list = (await (await fetch("/presets")).json()) || [];
   const sel = $("#presetSel");
   sel.innerHTML = '<option value="">— none —</option>' +
     list.map(n => `<option value="${n}">${n}</option>`).join("");

@@ -511,11 +511,34 @@ func (lab *meshlabLab) compute(p elevzone.Params, gap int, fusion bool) (*meshla
 	}
 	resp.ComputeMs = time.Since(start).Milliseconds()
 
+	// Never null: an absent layer is an EMPTY array — the page iterates
+	// every layer unconditionally (a nil slice would marshal to null).
+	resp.StateRuns = nn(resp.StateRuns)
+	resp.BandRuns = nn(resp.BandRuns)
+	resp.Jumps = nn(resp.Jumps)
+	resp.Falls = nn(resp.Falls)
+	resp.LadderEdges = nn(resp.LadderEdges)
+	resp.Ladders = nn(resp.Ladders)
+	resp.Zones = nn(resp.Zones)
+	resp.Hand = nn(resp.Hand)
+	resp.Nav = nn(resp.Nav)
+	resp.Seeds = nn(resp.Seeds)
+	resp.Bands = nn(resp.Bands)
+
 	lab.cur = &meshlabRun{analysis: analysis, cells: cells, boxes: boxes,
 		params: p, gap: gap, fusion: fusion}
 
 	lab.writeBundle(resp, p, gap, fusion, analysis, cells, boxes)
 	return resp, nil
+}
+
+// nn coalesces a nil slice to an empty one — JSON null never reaches the
+// page's layer loops.
+func nn[T any](s []T) []T {
+	if s == nil {
+		return []T{}
+	}
+	return s
 }
 
 // stage12Key is the params fingerprint over the bounds stages 1–2 read
@@ -634,9 +657,9 @@ func presetName(n string) (string, bool) {
 func (lab *meshlabLab) listPresets() []string {
 	entries, err := os.ReadDir(filepath.Join(lab.outDir, "presets"))
 	if err != nil {
-		return nil
+		return []string{} // never null — the page maps this list at boot
 	}
-	var out []string
+	out := []string{}
 	for _, e := range entries {
 		if !e.IsDir() && strings.HasSuffix(e.Name(), ".json") {
 			out = append(out, strings.TrimSuffix(e.Name(), ".json"))

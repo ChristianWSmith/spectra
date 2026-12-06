@@ -7,6 +7,7 @@ package mappack
 // real-worldcol end-to-end run when the local cache exists.
 
 import (
+	"bytes"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -158,6 +159,15 @@ func TestMeshlabAPIEndToEnd(t *testing.T) {
 		t.Fatal("gap 72 produced no boxes")
 	}
 
+	// Absent layers must be EMPTY arrays, never null: the page iterates
+	// every layer unconditionally (a ladder-off compute has no ladder
+	// edges, a hand-less synthetic lab has no hand boxes).
+	off := compute(`{"params":{},"gap":65,"fusion":true}`)
+	offJSON, _ := json.Marshal(off)
+	if bytes.Contains(offJSON, []byte(":null")) {
+		t.Fatalf("compute response carries null layer arrays: %s", offJSON)
+	}
+
 	// /probe on the spawn node (gx=0, gy=0 → centre (8, 8)).
 	res, err = http.Get(srv.URL + "/probe?gx=0&gy=0")
 	if err != nil {
@@ -171,7 +181,12 @@ func TestMeshlabAPIEndToEnd(t *testing.T) {
 		t.Fatalf("probe decode: %v", err)
 	}
 	_ = res.Body.Close()
-	if !probe.Found || len(probe.Surfaces) == 0 || !probe.Surfaces[0].Reach {
+	// The cell stacks ground (z0, spawn-rooted → reachable) under the
+	// roof (z200, ladder-only → unreachable under the last compute's
+	// ladder-off params); surfaces come back z-descending: roof first
+	// (unreachable), ground second (reachable).
+	if !probe.Found || len(probe.Surfaces) != 2 ||
+		probe.Surfaces[0].Reach || !probe.Surfaces[1].Reach {
 		t.Fatalf("probe: %+v", probe)
 	}
 
