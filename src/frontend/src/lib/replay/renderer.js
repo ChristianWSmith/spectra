@@ -66,7 +66,10 @@ import { LIFETIME_OVERLAY_ALPHA, remainingLifetimeFraction } from './lifetime.js
 // The inferno CELL stream's read model (firecells.js): parsed by
 // world.js loadFireCells, pushed through setFireCells, queried per
 // playhead tick in drawGrenades — cellsAt answers which cells burn NOW.
-import { cellsAt, fireCellKey } from './firecells.js';
+// FIRE_CELL_PITCH (the grid spacing of the squares the cells draw as)
+// lives there too, beside the read model it describes — the same
+// ownership smokevoxels.js has over VOX_CELL_U.
+import { cellsAt, fireCellKey, FIRE_CELL_PITCH } from './firecells.js';
 import { journalCellsAt, smokeVoxKey, VOX_CELL_U } from './smokevoxels.js';
 // fmt.js chatTag — the ONE chat display rule's tag spelling (drawChat).
 // The seconds clock (fmtClock over tickSeconds) used to ride here too,
@@ -254,13 +257,14 @@ export function areaOwnEndTick(l) {
 // stand until someone measures CS2's.
 const FIRE_RADIUS = 130; // world units
 const SMOKE_RADIUS = 144;
-// ONE fire cell's drawn radius — half the area circle's, so a full
-// ~16-cell grid's union approximates the same footprint the 130 u
-// circle covers. Like FIRE_RADIUS above, this is a drawn-size
-// APPROXIMATION (CS2's cell radius is unpublished); the cells'
-// POSITIONS are measured truth (the networked firegrid the sidecar
-// records), the radius only decides how fat each drawn blob is.
-const FIRE_CELL_RADIUS = FIRE_RADIUS / 2; // world units
+// ONE fire cell's drawn extent is its GRID PITCH — the squares' size
+// comes from FIRE_CELL_PITCH (firecells.js — the read model, mirroring
+// how smokevoxels.js owns VOX_CELL_U), NOT from a drawn-radius
+// approximation: the old FIRE_CELL_RADIUS = 65 u circles stacked alpha
+// in dense fire (65 u radius on a ~48 u grid = 3–6 deep → a solid-red
+// blob). The cells' POSITIONS are measured truth (the networked
+// firegrid the sidecar records); the pitch is CS2's documented grid
+// spacing (see firecells.js).
 // Detonated-smoke TINT — the lingering area AND its detonation bloom ring
 // read the THROWER's side (smokeColorRGB below) instead of neutral gray:
 // the team color blended 50/50 with the existing smoke gray, so a known
@@ -2719,39 +2723,50 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
       const r = (FIRE_RADIUS / scaleForZ(l.z)) * cam.fit * cam.zoom;
       // The inferno CELL stream (sidecar fires.json — loadFireCells,
       // keyed by round + the startburn row's inferno entity id): the
-      // TRUE firegrid. Each burning cell draws at its recorded position
-      // (z through the same scaleForZ path); a cell past its recorded
-      // death simply stops drawing — that IS the partial extinguish, a
-      // smoke chewing holes in the area the old single circle always
-      // painted whole. A fire row the stream cannot identify (no
-      // `fireEntity` stamp, no entry for it) falls through to today's
-      // fixed-radius circle — absence is ordinary, never a guess.
+      // TRUE firegrid. Each burning cell draws as a square at its
+      // recorded position (z through the same scaleForZ path), all
+      // cells on ONE shared path filled once — a cell past its
+      // recorded death simply stops drawing — that IS the partial
+      // extinguish, a smoke chewing holes in the area the old single
+      // circle always painted whole. A fire row the stream cannot
+      // identify (no `fireEntity` stamp, no entry for it) falls through
+      // to today's fixed-radius circle — absence is ordinary, never a
+      // guess.
       const cells =
         fireCells && Number.isFinite(l.fireEntity)
           ? fireCells.get(fireCellKey(l.round, l.fireEntity))
           : null;
       if (cells) {
         // Molotov/incendiary areas read RED (not orange) — the SAME
-        // fill/stroke as the circle below, now per cell.
-        ctx.fillStyle = 'rgba(235, 70, 55, 0.3)';
-        ctx.strokeStyle = 'rgba(245, 90, 70, 0.55)';
-        ctx.lineWidth = 1;
-        let any = false;
-        for (const cell of cellsAt(cells, tick) || []) {
-          const cc = worldToScreen(cell.x, cell.y, cell.z, scr4);
-          const cr = (FIRE_CELL_RADIUS / scaleForZ(cell.z)) * cam.fit * cam.zoom;
+        // fill/stroke as the circle below.
+        // The cell draw MIRRORS the smoke's voxel cells above (same
+        // construction, same visual language): ONE shared path holding
+        // every burning cell as an axis-aligned square at the recorded
+        // grid pitch (FIRE_CELL_PITCH, half-pitch extent so neighbours
+        // tile edge-to-edge), filled ONCE — a flat union alpha, so
+        // overlapping cells can never stack into a solid-red blob —
+        // and stroked ONCE, which draws every square's border and so
+        // the voxel-grid outline. Squares are centred on each cell's
+        // RECORDED position (measured truth); the old per-cell 65 u
+        // circles (FIRE_CELL_RADIUS) are gone with this rework.
+        const burning = cellsAt(cells, tick) || [];
+        if (burning.length) {
+          ctx.fillStyle = 'rgba(235, 70, 55, 0.3)';
+          ctx.strokeStyle = 'rgba(245, 90, 70, 0.55)';
+          ctx.lineWidth = 1;
           ctx.beginPath();
-          ctx.arc(cc.x, cc.y, cr, 0, Math.PI * 2);
+          for (const cell of burning) {
+            const cc = worldToScreen(cell.x, cell.y, cell.z, scr4);
+            const half = ((FIRE_CELL_PITCH / 2) / scaleForZ(cell.z)) * cam.fit * cam.zoom;
+            ctx.rect(cc.x - half, cc.y - half, half * 2, half * 2);
+          }
           ctx.fill();
           ctx.stroke();
-          any = true;
-        }
-        // The lifetime overlay keeps its meaning and footprint: the
-        // area's remaining time over the area's own centre/radius. Drawn
-        // only while a cell draws — a fire that has burned out cell-wise
-        // but whose recorded end has not landed yet shows no floating
-        // white wedge.
-        if (any) {
+          // The lifetime overlay keeps its meaning and footprint: the
+          // area's remaining time over the area's own centre/radius.
+          // Drawn only while a cell draws — a fire that has burned out
+          // cell-wise but whose recorded end has not landed yet shows
+          // no floating white wedge.
           lifetimeWedge(c.x, c.y, r, remainingLifetimeFraction(l.tick, end, tick));
         }
         continue;

@@ -25,6 +25,21 @@ export function fireCellKey(round, entity) {
   return `${round}:${entity}`;
 }
 
+// FIRE_CELL_PITCH — CS2's firegrid nominal cell spacing, WORLD UNITS
+// (~48 u, ≤ ~16 burning cells at once: CS2.md's inferno entry, measured
+// from the same networked per-cell data this stream records —
+// m_firePositions / m_fireXDelta/Y/ZDelta). The wire carries only
+// absolute cell positions (extract/firecells.go quantizes at cellGrid
+// = 0.1 u purely for change compression), so NO pitch constant exists
+// in the recording itself; this is the documented grid spacing of the
+// format the recording samples. Cell placement is position-hashed, not
+// a strict lattice, so squares at half-pitch extent centred on each
+// RECORDED position are the truthful drawn footprint. The renderer
+// draws every burning cell as one shared path of these squares
+// (filled once — no alpha stacking — with a voxel-grid outline),
+// mirroring the smoke's VOX_CELL_U cell draw.
+export const FIRE_CELL_PITCH = 48;
+
 // parseFiresDoc — one fires.json document → Map<fireCellKey, cells>
 // where each cell is {events: [[tick, x, y, z, burning], …]} in tick
 // order. Fail-soft per field, never per document: a malformed fire or

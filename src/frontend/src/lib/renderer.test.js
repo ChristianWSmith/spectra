@@ -97,6 +97,7 @@ import { buildKitEvidence } from './replay/kits.js';
 import { isBotId } from './players.js';
 import { createEngine } from './replay/engine.js';
 import { normalizeEvent } from './replay/landmarks.js';
+import { fireCellKey } from './replay/firecells.js';
 import { buildStateIndex } from './replay/state.js';
 // The frame-time probe singleton: renderer draw() samples the raster
 // split through it (the raster sync-probe pin below).
@@ -700,6 +701,7 @@ function recordingCanvas(cssW = 800, cssH = 600, measure = () => 40) {
     'stroke',
     'fill',
     'arc',
+    'rect',
     'drawImage',
     'fillText',
     'roundRect',
@@ -1860,6 +1862,87 @@ test('a fire stamped with only its flame-out dies THERE, never at the 450-tick w
   ]);
   assert.equal(at(549, FIRE_FILL), true, 'an unstamped fire lives to its natural 450-tick window');
   assert.equal(at(550, FIRE_FILL), false, 'and dies AT it (today\'s fallback, unchanged)');
+  r.destroy();
+});
+
+// --- fire cells: ONE shared path of squares (no alpha stacking) --------------
+//
+// The firecells wave drew each burning cell as its OWN 65 u circle
+// (FIRE_CELL_RADIUS), filled + stroked per cell — dense fire (3–6 cells
+// deep on a ~48 u grid) stacked alpha into a solid-red blob. The rework
+// mirrors the smoke's voxel cells: every burning cell is an axis-aligned
+// square at FIRE_CELL_PITCH with half-pitch extent (neighbours tile
+// edge-to-edge), ALL on ONE path — filled exactly once (flat union
+// alpha, zero stacking, ever) and stroked once (the voxel-grid
+// outline).
+
+test('fire cells draw as one shared path of squares: a single fill, one rect per burning cell, no per-cell circles', () => {
+  headlessGlobals();
+  const data = synthStore(1300, 2);
+  const engine = createEngine(data, 64);
+  const canvas = recordingCanvas();
+  const r = createRenderer(canvas, {
+    engine,
+    data,
+    players: [
+      { steamId: '1', name: 'alice', side: 'ct' },
+      { steamId: '2', name: 'bob', side: 't' },
+    ],
+  });
+  const mk = (ev) => normalizeEvent(ev, {});
+  const FIRE_FILL = 'rgba(235, 70, 55, 0.3)';
+  const cells = (deadTick) => {
+    const c = [
+      { events: [[100, 60, 60, 0, true]] },
+      { events: [[100, 108, 60, 0, true]] },
+      { events: [[100, 60, 108, 0, true]] },
+    ];
+    if (deadTick != null) c[1].events.push([deadTick, 108, 60, 0, false]);
+    return new Map([[fireCellKey(1, 42), c]]);
+  };
+  r.setFireCells(cells());
+  r.setLandmarks([
+    mk({ id: 1, seq: 1, tick: 100, round: 1, kind: 'grenade', attacker: '1', weapon: 'Molotov', posX: 60, posY: 60, fireEntity: 42 }),
+  ]);
+  r.resize();
+  const at = (tick) => {
+    const mark = canvas.log.length;
+    engine.seekTick(tick);
+    r.draw();
+    return canvas.log.slice(mark);
+  };
+  const seq = at(200);
+  assert.equal(
+    seq.filter((e) => e.op === 'fill' && e.fillStyle === FIRE_FILL).length,
+    1,
+    'ONE fill paints the whole cell set — overlapping cells can never stack alpha',
+  );
+  const rects = seq.filter((e) => e.op === 'rect' && e.fillStyle === FIRE_FILL);
+  assert.equal(rects.length, 3, 'one axis-aligned square per burning cell');
+  for (const q of rects) {
+    assert.equal(q.args[2], q.args[3], 'the cell footprint is a SQUARE (equal sides)');
+    assert.ok(q.args[2] > 0, 'and has a positive extent');
+  }
+  assert.equal(
+    seq.filter((e) => e.op === 'arc' && e.fillStyle === FIRE_FILL).length,
+    0,
+    'no per-cell circle survives — the old 65 u arcs are gone',
+  );
+  // Partial extinguish: one cell dies → its square stops drawing, and
+  // the shared fill is STILL exactly one (the rework changed the
+  // footprint, not the extinguish semantics).
+  r.setFireCells(cells(150));
+  const seq2 = at(200);
+  assert.equal(
+    seq2.filter((e) => e.op === 'rect' && e.fillStyle === FIRE_FILL).length,
+    2,
+    'the dead cell stops drawing (the partial extinguish is preserved)',
+  );
+  assert.equal(
+    seq2.filter((e) => e.op === 'fill' && e.fillStyle === FIRE_FILL).length,
+    1,
+    'still one shared fill after the cell dies',
+  );
   r.destroy();
 });
 
