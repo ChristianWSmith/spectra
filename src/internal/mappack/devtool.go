@@ -89,6 +89,9 @@ Commands
                                     the radar (cells by reach state, edges, spawns, ladders,
                                     zones, hand boxes, Valve-nav outline) with every
                                     elevzone bound as a live control; serves 127.0.0.1 only
+  marchzones [--map <m>|--all] [-o dir/] radar-masked zone march: cull non-playable radar
+                                    alpha, flag 16x16 cells with ≥2 walkable surface levels
+                                    in the collision mesh, merge (no nav, no reach)
   icon <name>                       icon VPK path + family + whether extractTable knows it
   table sounds|icons                dump the canonical table mappings (read-only)
   mats --map <m> [--render dir/]    read <map>.render.mats: each material's coverage label
@@ -161,18 +164,19 @@ untouched by this command.
 // devToolUsageLine is `<cmd> -h` for the subcommands without their own
 // help text (hash and events carry the CS2.md citations above).
 var devToolUsageLine = map[string]string{
-	"where":    "usage: cs2find where",
-	"find":     "usage: cs2find find --prefix <p> [--suffix <s>]   |   cs2find find --contains <substr>",
-	"get":      "usage: cs2find get <vpk-path> [-o file.png]  (PNG at native size; -o defaults to <tmp>/cs2find/)",
-	"sound":    "usage: cs2find sound <vpk-path> [-o dir/]    (.wav/.mp3; -o defaults to <tmp>/cs2find/)",
-	"overview": "usage: cs2find overview <map>   (e.g. cs2find overview de_nuke)",
-	"worldcol": "usage: cs2find worldcol [--map <map>] [-o dir/]   (<map>.worldcol per supported map; -o defaults to <tmp>/cs2find/)",
-	"icon":     "usage: cs2find icon <name>   (e.g. cs2find icon AK-47)",
-	"zones":    "usage: cs2find zones [--map <map>|--all] [-o dir/] [--worldcol dir] [--gap n]   (elevation-zone prototype: zones/layers/svg/eval per map; -o defaults to <tmp>/cs2find/)",
-	"navzones": "usage: cs2find navzones [--map <map>|--all] [-o dir/] [--worldcol dir] [--gap n] [--no-islands] [--no-fusion] [--pair n] [--no-cluster] [--cluster-radius n]   (nav-backed elevation-zone runner: same outputs from the shipped .nav; island admission, pairing and clustering ON by default; -o defaults to <tmp>/cs2find/)",
-	"meshlab":  "usage: cs2find meshlab --map <map> [--port 8899] [--params <file>] [--out dir] [--worldcol dir]   (interactive reachability-tuning lab; serves http://127.0.0.1:<port> until Ctrl-C)",
-	"table":    "usage: cs2find table sounds|icons",
-	"mats":     "usage: cs2find mats --map <map> [--render dir/]   (reads <map>.render.mats: label + material name per line, then per-label counts; --render defaults to the app's render dir)",
+	"where":      "usage: cs2find where",
+	"find":       "usage: cs2find find --prefix <p> [--suffix <s>]   |   cs2find find --contains <substr>",
+	"get":        "usage: cs2find get <vpk-path> [-o file.png]  (PNG at native size; -o defaults to <tmp>/cs2find/)",
+	"sound":      "usage: cs2find sound <vpk-path> [-o dir/]    (.wav/.mp3; -o defaults to <tmp>/cs2find/)",
+	"overview":   "usage: cs2find overview <map>   (e.g. cs2find overview de_nuke)",
+	"worldcol":   "usage: cs2find worldcol [--map <map>] [-o dir/]   (<map>.worldcol per supported map; -o defaults to <tmp>/cs2find/)",
+	"icon":       "usage: cs2find icon <name>   (e.g. cs2find icon AK-47)",
+	"zones":      "usage: cs2find zones [--map <map>|--all] [-o dir/] [--worldcol dir] [--gap n]   (elevation-zone prototype: zones/layers/svg/eval per map; -o defaults to <tmp>/cs2find/)",
+	"navzones":   "usage: cs2find navzones [--map <map>|--all] [-o dir/] [--worldcol dir] [--gap n] [--no-islands] [--no-fusion] [--pair n] [--no-cluster] [--cluster-radius n]   (nav-backed elevation-zone runner: same outputs from the shipped .nav; island admission, pairing and clustering ON by default; -o defaults to <tmp>/cs2find/)",
+	"marchzones": "usage: cs2find marchzones [--map <map>|--all] [-o dir/] [--worldcol dir] [--radar dir] [--gap n]   (radar-masked from-above zone march: alpha cull + walkable-surface flags + clustering; zones_<m>.json/eval_<m>.json/eval_summary.json; -o defaults to <tmp>/cs2find/)",
+	"meshlab":    "usage: cs2find meshlab --map <map> [--port 8899] [--params <file>] [--out dir] [--worldcol dir]   (interactive reachability-tuning lab; serves http://127.0.0.1:<port> until Ctrl-C)",
+	"table":      "usage: cs2find table sounds|icons",
+	"mats":       "usage: cs2find mats --map <map> [--render dir/]   (reads <map>.render.mats: label + material name per line, then per-label counts; --render defaults to the app's render dir)",
 }
 
 // RunDevTool runs cs2find. args excludes the program name, stdout/stderr
@@ -251,6 +255,13 @@ func (dt *devTool) run(args []string) int {
 			return dt.printUsageLine("navzones")
 		}
 		return dt.cmdNavZones(rest)
+	case "marchzones":
+		// Help first (no install needed); same inputs as zones (a local
+		// <map>.worldcol cache + the pack radar alpha) — never pak01.
+		if devToolHelpRequested(rest) {
+			return dt.printUsageLine("marchzones")
+		}
+		return dt.cmdMarchZones(rest)
 	case "meshlab":
 		// Help first (no install needed); the lab itself reads the local
 		// worldcol/radar/render sidecars and serves 127.0.0.1 only.

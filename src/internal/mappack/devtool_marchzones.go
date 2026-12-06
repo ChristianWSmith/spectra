@@ -1,0 +1,488 @@
+package mappack
+
+// `cs2find marchzones` — the radar-masked, from-above zone march (dev
+// tool only; owner spec, 2026-12-06). The replacement prototype after
+// BOTH prior substrates were shelved ("I'm categorically axing
+// nav-based zone detection AND reachability-seeded zone detection"):
+//
+//	take the collision mesh, cull the non-playable area based on the
+//	alpha in the radar, march the remainder in 16x16 from-above squares
+//	per-layer, flag spots with multiple walkable surfaces, merge the
+//	flagged cells.
+//
+// Pipeline per map (no BFS, no nav parse, no texture work — the march
+// is O(cells × rasterized surfaces)):
+//
+//  1. Radar alpha mask: the extracted pack's own radar.png (canonical
+//     source, $XDG_DATA_HOME/spectra/maps/<map>/), falling back to the
+//     durable zone-review copy. Alpha ≥ 128 = playable paint; cull where
+//     the radar is (near-)transparent — polarity verified empirically
+//     (bomb-site centres alpha 255, void corners alpha 0–30 on every
+//     radar sampled; see the report). One mask per map: v1 uses the
+//     primary radar for every layer — for the one sectioned map (nuke)
+//     the Lower section's painted footprint is 98% inside the primary
+//     radar's, so the primary mask never culls lower-floor playable XY
+//     (measured; the mapping is layers[] → file → one mask).
+//  2. Collision mesh: <map>.worldcol via source2.ReadShapes (the same
+//     cache `cs2find worldcol` writes) → elevzone.March: stage 1 only —
+//     walkable faces (normal z ≥ WalkableNormalZ), rasterized onto the
+//     16-unit lattice at each cell centre. No occupancy, no reach.
+//  3. Flag: stage 4 over the kept cells (elevzone.Ambiguity per gap
+//     candidate): level clustering at the gap (DefaultGap 65 in
+//     production — one canonical constant set with ZQuantum/Headroom),
+//     same-band pairs only, and the pack format's exact region semantics
+//     (x/y/w/h from the merged cells, reference_z = midpoint, above/below
+//     = half the gap − Headroom, z_min/z_max = the pair's span ± Headroom).
+//  4. Merge: elevzone.ClusterRegions (radius 2·CellSize, same bands) —
+//     one region per place, exactly `cs2find navzones`' stage 4c.
+//  5. Output: the SAME files as `zones`/`navzones` — zones_<map>.json,
+//     eval_<map>.json, eval_summary.json — so the symmetric-difference
+//     instrument and eval_report.py apply unchanged.
+//
+// Outputs are prototype artifacts derived from the local install: NEVER
+// commit them (the Valve-IP notice prints at the end).
+
+import (
+	"fmt"
+	"image"
+	"image/png"
+	"math"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/ChristianWSmith/spectra/internal/data"
+	"github.com/ChristianWSmith/spectra/internal/elevzone"
+	"github.com/ChristianWSmith/spectra/internal/source2"
+)
+
+// marchPlayableAlpha is the alpha threshold separating playable radar
+// paint from non-playable transparency. The alpha histogram is bimodal
+// (mass at <8 and >250, ~1–4% anti-aliased edge in between); 128 sits in
+// the gap and keeps semi-transparent playable paint (measured: an
+// inferno site-centre sample at alpha 152) while culling the faint haze
+// over void (measured: nuke image corners at alpha 18–30). One threshold
+// for every map — never tuned per map.
+const marchPlayableAlpha = 128
+
+// marchMask is one map's radar alpha mask: the alpha plane at PNG pixel
+// resolution plus the world→pixel transform (README convention:
+// px = (x − pos_x)/scale, py = (pos_y − y)/scale, over the logical radar
+// raster — the PNG may be a 2× upscale of it, so the ratio px/logical is
+// applied).
+type marchMask struct {
+	alpha  []uint8 // row-major, pw*ph
+	pw, ph int
+	lw, lh int     // logical radar dims (the transform's raster)
+	posx   float64 // packXform
+	posy   float64
+	scale  float64
+	path   string // the file it was read from (reported)
+}
+
+// kept reports whether a cell centre at world (x, y) is inside the
+// playable mask. Outside the radar image = non-playable (cull).
+func (m *marchMask) kept(x, y float64) bool {
+	if m == nil {
+		return true // no mask available — warned once by the caller
+	}
+	px := (x - m.posx) / m.scale * float64(m.pw) / float64(m.lw)
+	py := (m.posy - y) / m.scale * float64(m.ph) / float64(m.lh)
+	if px < 0 || py < 0 || px >= float64(m.pw) || py >= float64(m.ph) {
+		return false
+	}
+	return m.alpha[int(py)*m.pw+int(px)] >= marchPlayableAlpha
+}
+
+// loadMarchMask reads <map>/radar.png's alpha. Sources, in order: the
+// extracted pack (canonical), the durable zone-review copy, then an
+// explicit extraDir (--radar). "" = no mask (kept() keeps everything and
+// the run says so).
+func loadMarchMask(name string, xf packXform, lw, lh int, extraDir string) *marchMask {
+	if xf.Scale == 0 || lw <= 0 || lh <= 0 {
+		return nil
+	}
+	var path string
+	for _, dir := range []string{extraDir, data.MapsDir(),
+		filepath.Join(os.Getenv("HOME"), "Desktop", "zone-review", "_assets", "radar")} {
+		if dir == "" {
+			continue
+		}
+		p := filepath.Join(dir, name, "radar.png")
+		if fi, err := os.Stat(p); err == nil && !fi.IsDir() {
+			path = p
+			break
+		}
+	}
+	if path == "" {
+		return nil
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return nil
+	}
+	defer f.Close()
+	img, err := png.Decode(f)
+	if err != nil {
+		return nil
+	}
+	b := img.Bounds()
+	pw, ph := b.Dx(), b.Dy()
+	alpha := make([]uint8, pw*ph)
+	if na, ok := img.(*image.NRGBA); ok {
+		for y := 0; y < ph; y++ {
+			row := y * na.Stride
+			for x := 0; x < pw; x++ {
+				alpha[y*pw+x] = na.Pix[row+x*4+3]
+			}
+		}
+	} else {
+		for y := 0; y < ph; y++ {
+			for x := 0; x < pw; x++ {
+				_, _, _, a := img.At(b.Min.X+x, b.Min.Y+y).RGBA()
+				alpha[y*pw+x] = uint8(a >> 8)
+			}
+		}
+	}
+	return &marchMask{alpha: alpha, pw: pw, ph: ph, lw: lw, lh: lh,
+		posx: xf.PosX, posy: xf.PosY, scale: xf.Scale, path: path}
+}
+
+// marchMaskAudit is the mask-quality report for one map: the IoU of the
+// alpha-kept cell area against the worldcol walkable footprint (cells
+// with ≥1 walkable surface), plus its parts — kept∩footprint,
+// alpha-kept only (painted but no walkable floor — skybox paint, roofs),
+// footprint only (walkable but culled — section mismatch, faint paint,
+// map edges).
+type marchMaskAudit struct {
+	KeptCells    int     `json:"kept_cells"`   // |A| alpha-kept cells in radar extent
+	Footprint    int     `json:"footprint"`    // |B| cells with a walkable surface
+	Intersection int     `json:"intersection"` // |A ∩ B|
+	IoU          float64 `json:"iou"`          // |A ∩ B| / |A ∪ B|
+}
+
+// auditMarchMask sweeps the radar's world extent on the cell lattice
+// and returns |A|; the caller combines it with MarchStats for the IoU
+// (|A ∪ B| = |A| + |B| − |A ∩ B|).
+func auditMarchMask(m *marchMask) int {
+	if m == nil || m.scale == 0 {
+		return 0
+	}
+	x0 := m.posx
+	x1 := m.posx + float64(m.lw)*m.scale
+	y0 := m.posy - float64(m.lh)*m.scale
+	y1 := m.posy
+	gx0, gx1 := int(math.Floor(x0/elevzone.CellSize)), int(math.Floor((x1-1e-9)/elevzone.CellSize))
+	gy0, gy1 := int(math.Floor(y0/elevzone.CellSize)), int(math.Floor((y1-1e-9)/elevzone.CellSize))
+	n := 0
+	for gy := gy0; gy <= gy1; gy++ {
+		for gx := gx0; gx <= gx1; gx++ {
+			if m.kept((float64(gx)+0.5)*elevzone.CellSize, (float64(gy)+0.5)*elevzone.CellSize) {
+				n++
+			}
+		}
+	}
+	return n
+}
+
+// cmdMarchZones is the runner: flags mirror `zones` (--map/--all/-o/
+// --worldcol/--gap) plus --radar (an extra mask-source directory).
+func (dt *devTool) cmdMarchZones(args []string) int {
+	var want, out, wcDir, radarDir string
+	gapOverride := 0
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		need := func(flag string) (string, bool) {
+			if i+1 >= len(args) {
+				dt.errorf("marchzones: %s needs a value\n", flag)
+				return "", false
+			}
+			i++
+			return args[i], true
+		}
+		switch a {
+		case "--map":
+			v, ok := need("--map")
+			if !ok {
+				return 2
+			}
+			want = v
+		case "--all":
+			// explicit default — accepted for the usage line's shape
+		case "-o", "--out":
+			v, ok := need(a)
+			if !ok {
+				return 2
+			}
+			out = v
+		case "--worldcol":
+			v, ok := need("--worldcol")
+			if !ok {
+				return 2
+			}
+			wcDir = v
+		case "--radar":
+			v, ok := need("--radar")
+			if !ok {
+				return 2
+			}
+			radarDir = v
+		case "--gap":
+			v, ok := need("--gap")
+			if !ok {
+				return 2
+			}
+			g, err := atoiPos(v)
+			if err != nil {
+				dt.errorf("marchzones: --gap: %v\n", err)
+				return 2
+			}
+			gapOverride = g
+		default:
+			dt.errorf("marchzones: unexpected argument %q\n", a)
+			return 2
+		}
+	}
+	maps := SupportedWorldCollisionMaps()
+	if want != "" {
+		if !supportedMaps[want] {
+			dt.errorf("marchzones: %q is not a supported map (have: %s)\n",
+				want, strings.Join(maps, " "))
+			return 1
+		}
+		maps = []string{want}
+	}
+	dir := out
+	if dir == "" {
+		dir = filepath.Join(os.TempDir(), "cs2find")
+	}
+	if wcDir == "" {
+		wcDir = dir
+	}
+	writeGap := elevzone.DefaultGap
+	if gapOverride > 0 {
+		writeGap = gapOverride
+	}
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		dt.errorf("marchzones: %v\n", err)
+		return 1
+	}
+	metaDir, err := findBundledMetaDir()
+	if err != nil {
+		dt.errorf("marchzones: %v\n", err)
+		return 1
+	}
+	summary := zonesEvalSummary{
+		GeneratedAt: time.Now().UTC().Format(time.RFC3339),
+		Gaps:        elevzone.GapCandidates,
+		PerMap:      map[string]*zonesEvalMap{},
+		Aggregate:   map[string]elevzone.SymResult{},
+	}
+	failed := 0
+	for _, m := range maps {
+		ev, code := dt.runMarchMap(m, metaDir, dir, wcDir, radarDir, writeGap)
+		if code != 0 {
+			failed++
+			continue
+		}
+		summary.PerMap[m] = ev
+		if ev.HasReference {
+			for gk, ge := range ev.ByGap {
+				agg := summary.Aggregate[gk]
+				agg.GenArea += ge.Sym.GenArea
+				agg.RefArea += ge.Sym.RefArea
+				agg.FP += ge.Sym.FP
+				agg.FN += ge.Sym.FN
+				agg.SymDiff += ge.Sym.SymDiff
+				summary.Aggregate[gk] = agg
+			}
+		}
+	}
+	for gk, agg := range summary.Aggregate {
+		if agg.RefArea > 0 {
+			agg.Ratio = agg.SymDiff / agg.RefArea
+			summary.Aggregate[gk] = agg
+		}
+	}
+	dt.printEvalTable(summary)
+	if err := writeJSON(filepath.Join(dir, "eval_summary.json"), summary); err != nil {
+		dt.errorf("marchzones: eval_summary.json: %v\n", err)
+		failed++
+	}
+	if failed > 0 {
+		dt.errorf("marchzones: %d of %d maps failed\n", failed, len(maps))
+		return 1
+	}
+	dt.printf("wrote marched zones/eval for %d map(s) to %s\n", len(maps), dir)
+	dt.printf("%s\n", devToolValveIP(dir))
+	return 0
+}
+
+// runMarchMap runs the march for one map and writes its files.
+func (dt *devTool) runMarchMap(name, metaDir, dir, wcDir, radarDir string, writeGap int) (*zonesEvalMap, int) {
+	start := time.Now()
+	// Bundled meta: the hand reference + transform (the eval's own
+	// source). Extracted-pack meta: the radar file/dims (canonical mask
+	// source) and a transform fallback for maps without a bundle.
+	meta, err := readBundledMeta(filepath.Join(metaDir, name, "meta.json"))
+	if err != nil {
+		dt.errorf("marchzones: %s: %v\n", name, err)
+		return nil, 1
+	}
+	extracted, xerr := readBundledMeta(filepath.Join(data.MapsDir(), name, "meta.json"))
+	if xerr != nil {
+		extracted = nil // absent or shapeless — the mask then falls back or is absent
+	}
+	var xf packXform
+	switch {
+	case meta != nil && meta.Transform != nil:
+		xf = *meta.Transform
+	case extracted != nil && extracted.Transform != nil:
+		xf = *extracted.Transform
+	}
+	var ref []packRegion
+	if meta != nil {
+		ref = meta.ElevationRegions
+	}
+	bandsMeta := meta
+	if (bandsMeta == nil || len(bandsMeta.Layers) == 0) && extracted != nil && len(extracted.Layers) > 0 {
+		bandsMeta = extracted
+	}
+	// Overview fallback: transform when neither meta has one, and the
+	// verticalsection bands when no pack declares layers (resolveBands
+	// uses it exactly as `zones` does).
+	var ov *Overview
+	if xf.Scale == 0 || bandsMeta == nil || len(bandsMeta.Layers) == 0 {
+		o, oerr := dt.overviewFallback(name)
+		if oerr != nil {
+			if xf.Scale == 0 {
+				dt.errorf("marchzones: %s: overview fallback: %v\n", name, oerr)
+				return nil, 1
+			}
+		} else {
+			ov = o
+			if xf.Scale == 0 {
+				xf = packXform{PosX: ov.PosX, PosY: ov.PosY, Scale: ov.Scale}
+			}
+		}
+	}
+	bands, bandRep := resolveBands(bandsMeta, ov)
+	// Radar mask: extracted pack first (canonical), then the durable
+	// zone-review copy, then --radar. dims: the pack's own logical radar
+	// raster (the PNG is a 2× upscale of it; the mask applies the ratio).
+	lw, lh := 0, 0
+	if extracted != nil {
+		if extracted.Radar != nil {
+			lw, lh = extracted.Radar.Width, extracted.Radar.Height
+		} else if len(extracted.Layers) > 0 {
+			lw, lh = extracted.Layers[0].Width, extracted.Layers[0].Height
+		}
+	}
+	if meta != nil {
+		if lw == 0 && meta.Radar != nil {
+			lw, lh = meta.Radar.Width, meta.Radar.Height
+		} else if lw == 0 && len(meta.Layers) > 0 {
+			lw, lh = meta.Layers[0].Width, meta.Layers[0].Height
+		}
+	}
+	if lw == 0 || lh == 0 {
+		lw, lh = 1024, 1024 // the CS2 overview raster convention
+	}
+	mask := loadMarchMask(name, xf, lw, lh, radarDir)
+	// The worldcol cache (`cs2find worldcol` writes it).
+	wcPath := filepath.Join(wcDir, name+".worldcol")
+	f, err := os.Open(wcPath)
+	if err != nil {
+		dt.errorf("marchzones: %s: %v (run `cs2find worldcol --map %s -o %s` first)\n",
+			name, err, name, wcDir)
+		return nil, 1
+	}
+	meshes, hulls, err := source2.ReadShapes(f)
+	_ = f.Close()
+	if err != nil {
+		dt.errorf("marchzones: %s: read worldcol: %v\n", name, err)
+		return nil, 1
+	}
+	// Stage 1 + mask cull (march.go) — no occupancy, no reach.
+	tMarch := time.Now()
+	analysis, stats, merr := elevzone.March(elevzone.Input{Meshes: meshes, Hulls: hulls}, mask.kept)
+	marchDur := time.Since(tMarch)
+	if merr != nil {
+		dt.errorf("marchzones: %s: %v\n", name, merr)
+		return nil, 1
+	}
+	// Mask quality: IoU of the alpha-kept cell area vs the walkable
+	// footprint (keptCells ∩ footprint = stats.Kept; union = A + B − ∩).
+	keptArea := auditMarchMask(mask)
+	audit := marchMaskAudit{KeptCells: keptArea, Footprint: stats.Cells,
+		Intersection: stats.Kept}
+	if u := keptArea + stats.Cells - stats.Kept; u > 0 {
+		audit.IoU = float64(stats.Kept) / float64(u)
+	}
+	ev := &zonesEvalMap{
+		Map:          name,
+		HasReference: len(ref) > 0,
+		Bands:        bandRep,
+		Counts: map[string]int{
+			"meshes": len(meshes), "hulls": len(hulls),
+			"walkable_triangles": len(analysis.Walkable), "patches": int(analysis.Patches),
+			"nodes": len(analysis.Nodes), "surfaces": len(analysis.Surfaces),
+			// march provenance (machine-readable audit):
+			"march_cells":       stats.Cells,
+			"march_kept":        stats.Kept,
+			"march_culled":      stats.Cells - stats.Kept,
+			"mask_kept_cells":   audit.KeptCells,
+			"mask_intersection": audit.Intersection,
+			"mask_iou_bp":       int(math.Round(audit.IoU * 10000)),
+			"mask_present":      b2i(mask != nil),
+		},
+		ByGap: map[string]*zonesGapEval{},
+	}
+	refRects := packRegionsToRects(ref)
+	tAmb := time.Now()
+	for _, gap := range elevzone.GapCandidates {
+		cells, boxes := analysis.Ambiguity(gap, bands)
+		// Stage 4c: one region per place (the spec's "merge the flagged
+		// cells" — ClusterRegions, radius 2·CellSize, same bands).
+		boxes = elevzone.ClusterRegions(boxes, bands, elevzone.ClusterRadius)
+		gk := fmt.Sprintf("%d", gap)
+		ge := &zonesGapEval{Gap: gap, Boxes: len(boxes)}
+		if ev.HasReference {
+			ge.Sym = elevzone.SymDiff(regionsToRects(boxes), refRects)
+		}
+		if name == "de_nuke" {
+			ge.Samples = replayNukeSamples(boxes)
+		}
+		ev.ByGap[gk] = ge
+		if gap == writeGap {
+			if err := writeJSON(filepath.Join(dir, "zones_"+name+".json"), boxes); err != nil {
+				dt.errorf("marchzones: %s: %v\n", name, err)
+				return nil, 1
+			}
+			// The flagged cells (their level pairs) — the audit trail for
+			// the junk review (multi-surface flags and what they sit on).
+			if err := writeJSON(filepath.Join(dir, "march_cells_"+name+".json"), cells); err != nil {
+				dt.errorf("marchzones: %s: %v\n", name, err)
+				return nil, 1
+			}
+		}
+	}
+	ambDur := time.Since(tAmb)
+	evPath := filepath.Join(dir, "eval_"+name+".json")
+	if err := writeJSON(evPath, ev); err != nil {
+		dt.errorf("marchzones: %s: %v\n", name, err)
+		return nil, 1
+	}
+	maskDesc := "NONE (whole area marched — install the pack radar or pass --radar)"
+	if mask != nil {
+		maskDesc = mask.path
+	}
+	dt.printf("%s bands(%s): %s\n", name, bandRep.Source, describeBands(bandRep))
+	dt.printf("%s\tmarch cells=%d kept=%d culled=%d surfaces=%d mask=%s iou=%.4f (kept=%d fp=%d ∩=%d) time=%s (march=%s flag+merge=%s)\n",
+		name, stats.Cells, stats.Kept, stats.Cells-stats.Kept, len(analysis.Surfaces),
+		maskDesc, audit.IoU, audit.KeptCells, audit.Footprint, audit.Intersection,
+		time.Since(start).Round(time.Millisecond), marchDur.Round(time.Millisecond),
+		ambDur.Round(time.Millisecond))
+	return ev, 0
+}
