@@ -66,6 +66,54 @@ import (
 // for every map — never tuned per map.
 const marchPlayableAlpha = 128
 
+// marchExtentShareMax is the largest share of the map's MARCHED PLAYABLE
+// FOOTPRINT (the mask-kept cells × CellSize² — the pipeline's own bound
+// on "the map", owner spec: cull on the radar alpha) that one region's
+// bounding rectangle may claim.
+//
+// WHY this is the artifact rule (the "global bounding box", owner review
+// 2026-12-06): stage 4 emits only small per-signature rectangles (largest
+// measured 464×432 on de_nuke, 480×480 on de_overpass), but stage 4c's
+// single-linkage links any two same-band boxes whose CENTRES fall within
+// ClusterRadius, and thousands of them chain into one component whose
+// bounding rectangle spans the map — de_overpass's largest claims 94% of
+// the whole playable footprint, de_nuke's 31%. No extent-derived box
+// exists at any earlier stage: the artifact IS the cluster's bbox, so it
+// can only be excluded once the cluster exists and before the regions are
+// matched against the hand reference (the eval) or rendered.
+//
+// One dimensionless share for every map — never a per-map constant, and
+// never tuned to a map's size: a single region claiming a quarter of the
+// entire playable footprint is the extent, not a place. Measured margin:
+// the two regions this drops claim 0.306 (de_nuke) and 0.943
+// (de_overpass) of their footprint; the largest region anywhere else on
+// any supported map claims 0.221.
+const marchExtentShareMax = 0.25
+
+// dropExtentRegions removes the extent-spanning regions (see
+// marchExtentShareMax) from the region list the eval and the renderer
+// consume. keptCells is the march's kept-cell count — the footprint the
+// share is measured against. Order is preserved, so the first-match
+// contract and byte-determinism are untouched; the dropped count is for
+// the run's audit line.
+func dropExtentRegions(boxes []elevzone.Region, keptCells int) ([]elevzone.Region, int) {
+	footprint := float64(keptCells) * float64(elevzone.CellSize) * float64(elevzone.CellSize)
+	if footprint <= 0 || len(boxes) == 0 {
+		return boxes, 0
+	}
+	limit := marchExtentShareMax * footprint
+	out := make([]elevzone.Region, 0, len(boxes))
+	dropped := 0
+	for _, r := range boxes {
+		if r.W*r.H > limit {
+			dropped++
+			continue
+		}
+		out = append(out, r)
+	}
+	return out, dropped
+}
+
 // marchMask is one map's radar alpha mask: the alpha plane at PNG pixel
 // resolution plus the world→pixel transform (README convention:
 // px = (x − pos_x)/scale, py = (pos_y − y)/scale, over the logical radar
@@ -191,6 +239,7 @@ func auditMarchMask(m *marchMask) int {
 func (dt *devTool) cmdMarchZones(args []string) int {
 	var want, out, wcDir, radarDir string
 	gapOverride := 0
+	dumpPre := false
 	for i := 0; i < len(args); i++ {
 		a := args[i]
 		need := func(flag string) (string, bool) {
@@ -202,6 +251,11 @@ func (dt *devTool) cmdMarchZones(args []string) int {
 			return args[i], true
 		}
 		switch a {
+		case "--dump-precluster":
+			// Diagnostic: also write precluster_<map>.json — stage 4's boxes
+			// exactly as ClusterRegions receives them (the report's
+			// provenance trace for a fused region).
+			dumpPre = true
 		case "--map":
 			v, ok := need("--map")
 			if !ok {
@@ -281,7 +335,7 @@ func (dt *devTool) cmdMarchZones(args []string) int {
 	}
 	failed := 0
 	for _, m := range maps {
-		ev, code := dt.runMarchMap(m, metaDir, dir, wcDir, radarDir, writeGap)
+		ev, code := dt.runMarchMap(m, metaDir, dir, wcDir, radarDir, writeGap, dumpPre)
 		if code != 0 {
 			failed++
 			continue
@@ -320,7 +374,7 @@ func (dt *devTool) cmdMarchZones(args []string) int {
 }
 
 // runMarchMap runs the march for one map and writes its files.
-func (dt *devTool) runMarchMap(name, metaDir, dir, wcDir, radarDir string, writeGap int) (*zonesEvalMap, int) {
+func (dt *devTool) runMarchMap(name, metaDir, dir, wcDir, radarDir string, writeGap int, dumpPre bool) (*zonesEvalMap, int) {
 	start := time.Now()
 	// Bundled meta: the hand reference + transform (the eval's own
 	// source). Extracted-pack meta: the radar file/dims (canonical mask
@@ -443,9 +497,23 @@ func (dt *devTool) runMarchMap(name, metaDir, dir, wcDir, radarDir string, write
 	tAmb := time.Now()
 	for _, gap := range elevzone.GapCandidates {
 		cells, boxes := analysis.Ambiguity(gap, bands)
+		if dumpPre && gap == writeGap {
+			if err := writeJSON(filepath.Join(dir, "precluster_"+name+".json"), boxes); err != nil {
+				dt.errorf("marchzones: %s: %v\n", name, err)
+				return nil, 1
+			}
+		}
 		// Stage 4c: one region per place (the spec's "merge the flagged
 		// cells" — ClusterRegions, radius 2·CellSize, same bands).
 		boxes = elevzone.ClusterRegions(boxes, bands, elevzone.ClusterRadius)
+		// Exclude the extent-spanning cluster (the "global bounding box")
+		// before the regions are matched against the hand reference below
+		// and before they are written for the gallery.
+		var dropped int
+		boxes, dropped = dropExtentRegions(boxes, stats.Kept)
+		if gap == writeGap {
+			ev.Counts["extent_regions_dropped"] = dropped
+		}
 		gk := fmt.Sprintf("%d", gap)
 		ge := &zonesGapEval{Gap: gap, Boxes: len(boxes)}
 		if ev.HasReference {
@@ -484,5 +552,9 @@ func (dt *devTool) runMarchMap(name, metaDir, dir, wcDir, radarDir string, write
 		maskDesc, audit.IoU, audit.KeptCells, audit.Footprint, audit.Intersection,
 		time.Since(start).Round(time.Millisecond), marchDur.Round(time.Millisecond),
 		ambDur.Round(time.Millisecond))
+	if n := ev.Counts["extent_regions_dropped"]; n > 0 {
+		dt.printf("%s\texcluded %d extent-spanning region(s) claiming >%.0f%% of the marched footprint before eval\n",
+			name, n, marchExtentShareMax*100)
+	}
 	return ev, 0
 }

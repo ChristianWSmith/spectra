@@ -7,6 +7,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/ChristianWSmith/spectra/internal/elevzone"
 )
 
 // writeMaskRadar writes a synthetic <name>/radar.png under dir for
@@ -73,6 +75,45 @@ func TestMarchMaskPolarity(t *testing.T) {
 	var nilMask *marchMask
 	if !nilMask.kept(1, 1) {
 		t.Error("a nil mask must keep everything (the no-radar fallback)")
+	}
+}
+
+// dropExtentRegions' rule: a region whose bounding rectangle claims more
+// than marchExtentShareMax of the marched footprint (kept cells ×
+// CellSize²) is the extent, not a place, and leaves the set the eval and
+// the renderer consume; everything else passes through in order. keptCells
+// = 0 (no mask, no march) must never drop anything.
+func TestDropExtentRegions(t *testing.T) {
+	const cells = 1000 // 1000 × 16² = 256000 u² of playable footprint
+	limit := marchExtentShareMax * float64(cells) * elevzone.CellSize * elevzone.CellSize
+	mk := func(w, h float64) elevzone.Region { return elevzone.Region{X: 0, Y: 0, W: w, H: h} }
+	in := []elevzone.Region{
+		mk(16, 16),   // trivially inside
+		mk(512, 512), // 262144 > limit — the extent artifact
+		mk(384, 160), // 61440 ≤ limit — a place
+		mk(400, 160), // 64000 ≤ limit, still a place
+	}
+	out, dropped := dropExtentRegions(in, cells)
+	if dropped != 1 {
+		t.Fatalf("dropped = %d, want 1 (only the 512×512 extent box)", dropped)
+	}
+	if len(out) != 3 {
+		t.Fatalf("len(out) = %d, want 3", len(out))
+	}
+	want := []float64{16 * 16, 384 * 160, 400 * 160}
+	for i, w := range want {
+		if out[i].W*out[i].H != w {
+			t.Errorf("out[%d] area = %v, want %v (order must be preserved)", i, out[i].W*out[i].H, w)
+		}
+	}
+	// Exactly at the share stays (the bound is strictly greater than):
+	// 400×160 = 64000 = marchExtentShareMax × footprint, kept above.
+	if out[2].W*out[2].H != limit {
+		t.Fatalf("fixture drift: 400×160 = %v, want the limit %v", out[2].W*out[2].H, limit)
+	}
+	// No footprint (nil mask / no march) → nothing is ever dropped.
+	if _, d := dropExtentRegions(in, 0); d != 0 {
+		t.Errorf("keptCells=0 dropped %d regions, want 0", d)
 	}
 }
 
