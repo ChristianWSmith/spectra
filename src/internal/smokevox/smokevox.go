@@ -196,7 +196,7 @@ func DecodeLog(log []byte) ([]Frame, error) {
 		off := 2
 		if flags&1 != 0 {
 			if len(p) < 3 {
-				return nil, fmt.Errorf("frame %d: seed count past payload", ord)
+				return nil, fmt.Errorf("frame %d: occupancy count past payload", ord)
 			}
 			cnt := int(p[2])
 			off = 3
@@ -611,7 +611,7 @@ func (tl *Timeline) SegHits(tick int, a, b [3]float64) bool {
 		}
 	}
 	for {
-		if tl.visible(Cell(Morton(cur[0], cur[1], cur[2])), tick, active) {
+		if tl.visible(Morton(cur[0], cur[1], cur[2]), tick, active) {
 			return true
 		}
 		axis := 0
