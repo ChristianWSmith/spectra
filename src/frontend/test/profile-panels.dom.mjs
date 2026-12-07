@@ -15,8 +15,9 @@ import './compile-worker-node.mjs';
 //      with no value the dash, and another player's rows never shown;
 //   S. style (P3): the frequency and share rows, each in its format, an absent row
 //      the dash, and another player's values never shown;
-//   P6. economy: the round win rate, rounds and average equipment per buy class in class
-//      order, an absent class the dash, and another player's values never shown.
+//   P6. economy: the round win rate and rounds per buy class in class order (pistol,
+//      eco, hero, force, full), an absent class the yellow no-data dot, and another
+//      player's values never shown.
 //
 // Run (from frontend/):  node test/profile-panels.dom.mjs
 // Then grep the log for FAIL and UNCAUGHT: the exit code is not the verdict.
@@ -1117,22 +1118,34 @@ console.log('T. trades (CR-121): the career trade rate and involvement as cards,
   m.cleanup();
 }
 
-// P6. economy: the round win rate, rounds and average equipment by buy class, in the order pistol, eco, force, full.
-console.log('P6. economy (P6): the win rate and rounds per buy class, the dash for an absent class');
+// P6. economy: the round win rate and rounds by buy class, in the five-class order
+// pistol, eco, hero, force, full (econ.js BUY_CLASSES; the hero class joined the buy
+// classes end-to-end, so a class the fixture has no rows for is the no-data state).
+console.log('P6. economy (P6): the win rate and rounds per buy class, the no-data dot for an absent class');
 {
   const m = await mountComponent(panels['profile-economy'], ctx(A));
   await new Promise((r) => setTimeout(r, 0));
   check('economy is cards, no table; no average equipment line (T60)', m.target.querySelectorAll('table').length === 0 && !text(m.target).includes('Avg equipment') && !/All time/.test(text(m.target)), text(m.target).slice(0, 160));
-  const rows = [...m.target.querySelectorAll('.prof-cards .stat-cell')].map((c) => [text(c.querySelector('.field-label')), text(c.querySelector('.stat-value')), text(c.querySelector('.prof-clutch-totals'))]);
+  const cells = [...m.target.querySelectorAll('.prof-cards .stat-cell')];
+  const rows = cells.map((c) => [text(c.querySelector('.field-label')), text(c.querySelector('.stat-value')), text(c.querySelector('.prof-clutch-totals'))]);
+  // The fixture stores A's win rate and rounds for pistol, eco and full only (CAREER metric 170/171:
+  // no hero row, no force row), so hero and force are the no-data cards — in the five-class order.
   check(
-    'economy cards: pistol, eco, force, full in that order; the win rate ring and the rounds; the absent force card is the yellow no-data dot; no eco and force card (T59)',
+    'economy cards: pistol, eco, hero, force, full in that order; the win rate ring and the rounds; the hero and force cards (no fixture rows) are the yellow no-data dot; no eco and force card (T59)',
     JSON.stringify(rows) === JSON.stringify([
       ['Pistol', '50%', 'Rounds 2'],
       ['Eco', '40%', 'Rounds 5'],
+      ['Hero', '', 'Rounds'],
       ['Force', '', 'Rounds'],
       ['Full', '75%', 'Rounds 8'],
     ]),
     JSON.stringify(rows),
+  );
+  check(
+    'economy: the two classes A has no rows for draw the yellow no-data dot (never a fabricated 0%), the three with rows do not',
+    !!cells[2].querySelector('.pending-dot-nodata') && !!cells[3].querySelector('.pending-dot-nodata') &&
+      cells.slice(0, 5).filter((c, i) => i !== 2 && i !== 3).every((c) => !c.querySelector('.pending-dot-nodata')),
+    JSON.stringify(cells.map((c) => c.querySelector('.pending-dot-nodata') ? 'dot' : text(c.querySelector('.stat-value')))),
   );
   check('economy: the card pile has no heading (the cards are the panel)', !m.target.querySelector('h2'), text(m.target.querySelector('h2')));
   m.cleanup();
@@ -1140,16 +1153,25 @@ console.log('P6. economy (P6): the win rate and rounds per buy class, the dash f
 {
   const m = await mountComponent(panels['profile-economy'], ctx(B));
   await new Promise((r) => setTimeout(r, 0));
-  const rows = [...m.target.querySelectorAll('.prof-cards .stat-cell')].map((c) => [text(c.querySelector('.field-label')), text(c.querySelector('.stat-value')), text(c.querySelector('.prof-clutch-totals'))]);
+  const cells = [...m.target.querySelectorAll('.prof-cards .stat-cell')];
+  const rows = cells.map((c) => [text(c.querySelector('.field-label')), text(c.querySelector('.stat-value')), text(c.querySelector('.prof-clutch-totals'))]);
+  // The fixture stores B's force row only (CAREER metric 170/171 dim 'force'), so the other
+  // four classes — hero included — are the no-data state; A's rows never show (subject filter).
   check(
-    'economy for another player: their own classes, the yellow no-data dot where they have none, and none of A’s values',
+    'economy for another player: their own class (force), the yellow no-data dot in the other four classes, and none of A’s values',
     JSON.stringify(rows) === JSON.stringify([
       ['Pistol', '', 'Rounds'],
       ['Eco', '', 'Rounds'],
+      ['Hero', '', 'Rounds'],
       ['Force', '10%', 'Rounds 4'],
       ['Full', '', 'Rounds'],
-    ]) &&!['50%', '40%', '75%', '30%'].some((v) => JSON.stringify(rows).includes(v)),
+    ]) && !['50%', '40%', '75%', '30%'].some((v) => JSON.stringify(rows).includes(v)),
     JSON.stringify(rows),
+  );
+  check(
+    'economy for another player: the four classes B has no rows for are the yellow no-data dot each, and the force card has none',
+    cells.filter((c, i) => i !== 3).every((c) => !!c.querySelector('.pending-dot-nodata')) && !cells[3].querySelector('.pending-dot-nodata'),
+    JSON.stringify(cells.map((c) => c.querySelector('.pending-dot-nodata') ? 'dot' : text(c.querySelector('.stat-value')))),
   );
   m.cleanup();
 }
