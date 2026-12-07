@@ -2666,6 +2666,18 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
   // neutral smoke gray (SMOKE_CT / SMOKE_T constants above). Unknown or
   // unresolvable thrower → SMOKE_GRAY verbatim (the pre-tint color): a
   // side is NEVER guessed. Pure — unit-tested by renderer.test.js.
+  // smokeLetter — the colorblind mode's side mark for a voxel smoke: 'CT' or 'T' at the centre.
+  function smokeLetter(x, y, side) {
+    ctx.font = 'bold 10px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.shadowColor = 'rgba(0,0,0,0.9)';
+    ctx.shadowBlur = 3;
+    ctx.fillStyle = 'rgba(240, 242, 246, 0.95)';
+    ctx.fillText(side === 'ct' ? 'CT' : 'T', x, y);
+    ctx.shadowBlur = 0;
+    ctx.textBaseline = 'alphabetic';
+  }
   function smokeColorRGB(l) {
     const side = throwerSideAt(l.attacker, l.tick);
     if (side === 'ct') return SMOKE_CT;
@@ -2684,9 +2696,7 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
       // "spontaneously appearing bot" leak (owner report 2026-11-17).
       if (slotPresence && !slotPresence(slot, tick)) continue;
       const p = store.slots[slot].pos;
-      const trailSide = sideAtFrame(slot, frame);
-      const color = teamColor(trailSide);
-      const dashedTrail = cbMode && trailSide === 't';
+      const color = teamColor(sideAtFrame(slot, frame));
       // Previous point as SCALARS (the old prev = [x, y] allocated one
       // array per step — ~1,400 per frame): read straight into moveTo.
       let hasPrev = false;
@@ -2734,10 +2744,6 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
             ctx.strokeStyle = color;
             ctx.globalAlpha = trailBandAlpha(band);
             ctx.lineWidth = 2;
-            // Colorblind mode: a T trail is dashed. Each step is its own subpath, so the dash
-            // restarts at every sample point: the pattern is fixed to the trail, not to the
-            // band edges, and does not shimmer as the playhead advances.
-            if (dashedTrail) ctx.setLineDash([3, 3]);
             ctx.beginPath();
             open = true;
           }
@@ -2750,7 +2756,6 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
         prevPanel = panel;
       }
       if (open) ctx.stroke();
-      if (dashedTrail) ctx.setLineDash([]);
     }
     ctx.globalAlpha = 1;
   }
@@ -2862,8 +2867,10 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
       // SMOKE_CT/SMOKE_T) at SMOKE_FILL_A/SMOKE_STROKE_A, as the neutral;
       // an unresolvable thrower keeps that neutral gray verbatim.
       const rgb = smokeColorRGB(l);
-      // Colorblind mode: a T smoke's outline is dashed; CT stays solid, unknown as before.
-      const smokeDash = cbMode && throwerSideAt(l.attacker, l.tick) === 't';
+      // Colorblind mode: a T smoke's outline is dashed; CT stays solid, unknown as before. A voxel
+      // cloud's edges are too short for a dash to read, so it carries a CT/T letter at its centre.
+      const smokeSide = throwerSideAt(l.attacker, l.tick);
+      const smokeDash = cbMode && smokeSide === 't';
       // The SMOKE VOXEL journal (sidecar smokevoxels.json — world.js
       // loadSmokeVoxels, keyed by round + the detonate row's `entityid`
       // stamp): the cloud RECONSTRUCTED from the networked simulation
@@ -2954,9 +2961,8 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
               ctx.lineTo(right, top);
             }
           }
-          if (smokeDash) ctx.setLineDash([3, 2]);
           ctx.stroke();
-          if (smokeDash) ctx.setLineDash([]);
+          if (cbMode && (smokeSide === 'ct' || smokeSide === 't')) smokeLetter(c.x, c.y, smokeSide);
           lifetimeWedge(c.x, c.y, r, remainingLifetimeFraction(l.tick, end, tick));
         }
         continue;
@@ -3180,14 +3186,14 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
         if (!drawn) {
           // no icon for this weapon (or no drawable vertex) — today's
           // vector drawing (the orange origin dot), never an error.
-          ctx.fillStyle = unknownOrigin(0.8);
+          ctx.fillStyle = originTone(0.8, side);
           ctx.beginPath();
           ctx.arc(a.x, a.y, 3, 0, Math.PI * 2);
           ctx.fill();
         }
       } else {
         // unpaired throw / unknown ticks: today's origin dot, no motion.
-        ctx.fillStyle = unknownOrigin(0.8);
+        ctx.fillStyle = originTone(0.8, throwerSideAt(pl.from.steamId, pl.from.tick));
         ctx.beginPath();
         ctx.arc(a.x, a.y, 3, 0, Math.PI * 2);
         ctx.fill();
@@ -3228,9 +3234,9 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
       if (elev) drawElevationIndicator(c.x, c.y, elev);
       const team = p.side === 'ct' || p.side === 't' ? teamColor(p.side) : null;
       const img = iconFor('Decoy Grenade');
-      const drawn = img ? drawIcon(img, c.x, c.y, NADE_ICON_PX, team || unknownOrigin(0.85)) : false;
+      const drawn = img ? drawIcon(img, c.x, c.y, NADE_ICON_PX, team || originTone(0.85, p.side)) : false;
       if (!drawn) {
-        ctx.fillStyle = unknownOrigin(0.8);
+        ctx.fillStyle = originTone(0.8, p.side);
         ctx.beginPath();
         ctx.arc(c.x, c.y, 3, 0, Math.PI * 2);
         ctx.fill();
@@ -3700,6 +3706,11 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
   function unknownOrigin(alpha) {
     return cbMode ? `rgba(154, 164, 181, ${alpha})` : `rgba(251, 172, 24, ${alpha})`;
   }
+  // originTone — the origin dot and icon tone: amber as today for a known thrower; only an UNKNOWN
+  // thrower (no ct/t side) turns grey (OTHER_COLOR) in colorblind mode, since amber reads as T.
+  function originTone(alpha, side) {
+    return cbMode && side !== 'ct' && side !== 't' ? unknownOrigin(alpha) : `rgba(251, 172, 24, ${alpha})`;
+  }
   // haloShape — haloRing for the body's outline: the same ring, following the diamond for a T in
   // colorblind mode, so the rim sits on the body it outlines.
   function haloShape(x, y, r, color, width, side) {
@@ -3736,7 +3747,7 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
     ctx.strokeStyle = action === 'defuse' ? stageTones().success : ACTION_RING_PLANT;
     // Colorblind mode: the defuse arc is segmented, so plant and defuse differ without hue.
     const dashed = cbMode && action === 'defuse';
-    if (dashed) ctx.setLineDash([3, 2.5]);
+    if (dashed) ctx.setLineDash([4, 4]);
     ctx.beginPath();
     ctx.arc(x, y, radius, -Math.PI / 2, -Math.PI / 2 + progress * Math.PI * 2);
     ctx.stroke();
