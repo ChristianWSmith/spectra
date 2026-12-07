@@ -733,6 +733,16 @@
       {:else}
         <StatusChip status={work.status} progress={work.progress} stage={work.stage} />
         <span class="wk-label">{S.common.workIndicatorLabel}</span>
+        {#if work.hold > 0}
+          <!-- The free-memory addendum (owner 2026-12-07): shown ONLY
+               while the gate is actually holding a job back — Go's hold
+               count, which a job merely queued for its turn never raises.
+               .note-amber is THE warning-note spelling (no new class),
+               riding its own line inside the pill (.wk-pill wraps). -->
+          <span class="note-amber" title={S.common.workIndicatorHoldTitle}
+            >{S.common.workIndicatorHoldNote}</span
+          >
+        {/if}
       {/if}
       <button
         type="button"

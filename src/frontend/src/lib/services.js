@@ -350,6 +350,21 @@ export function setParallelWork(n) {
   return LibraryService.SetParallelWork(n);
 }
 
+// getMemoryHeadroom is Settings' "Memory headroom" control read:
+// {value, max} — value is how many GB of system free memory must
+// remain before background work is allowed to START (0 = the gate is
+// off), max the ceiling the control can offer. Go stores the pref in
+// bytes (the gate's unit) and converts on both sides, so the frontend
+// only ever speaks GB. Go re-gates the live budget on set, so a change
+// applies to work already held — no restart.
+export function getMemoryHeadroom() {
+  return metricValues.readRecordIn('library', 'GetMemoryHeadroom', {}, () => LibraryService.GetMemoryHeadroom());
+}
+
+export function setMemoryHeadroom(gb) {
+  return LibraryService.SetMemoryHeadroom(gb);
+}
+
 // listDemoFiles scans the configured import dirs; rows are demos NOT
 // already in the library (recognised imports are omitted, newest first),
 // so deleting the match brings its file back on the next scan. Wrapped
@@ -641,6 +656,35 @@ export function subscribeJobProgress(cb) {
   jobSubs.add(cb);
   cb(new Map(jobProgress));
   return () => jobSubs.delete(cb);
+}
+
+// --- Work-hold store ----------------------------------------------------------
+// The background-work gate's held-job count, published by Go on
+// budget.EventWorkHold ("spectra:work-hold") — a job that is queued
+// BECAUSE system memory is at/below the user's headroom setting, as
+// opposed to a job merely waiting its turn. Same store shape as
+// jobProgress: one process-lifetime subscription, immediate snapshot,
+// notify on CHANGE only (Go publishes on 0<->N and count transitions,
+// never per tick). Payload is the count itself; an object {held} is
+// accepted too so the shape can grow without a second wiring.
+const workHoldSubs = new Set();
+let workHold = 0;
+let holdEventOn = false;
+
+export function subscribeWorkHold(cb) {
+  if (!holdEventOn) {
+    holdEventOn = true;
+    Events.On('spectra:work-hold', (ev) => {
+      const d = ev && ev.data;
+      const n = typeof d === 'number' ? d : d && typeof d.held === 'number' ? d.held : 0;
+      if (n === workHold) return;
+      workHold = n;
+      for (const fn of workHoldSubs) fn(workHold);
+    });
+  }
+  workHoldSubs.add(cb);
+  cb(workHold);
+  return () => workHoldSubs.delete(cb);
 }
 
 // onJobDone / onLibraryChanged / onFilesDropped are the refresh triggers.

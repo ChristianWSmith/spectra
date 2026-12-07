@@ -237,6 +237,12 @@ func main() {
 	// every token is acquired BEFORE the compute lock, never after.
 	computeLock := &sync.Mutex{}
 	b := budget.New(parallelWorkPref(kvs))
+	// Startup half of the "memory headroom" setting (the stored gate on
+	// budgeted starts) plus the hold publication behind the background
+	// work indicator's "system memory low" line (budget.EventWorkHold) —
+	// the SetParallelWork wiring precedent, applied here so no restart is
+	// needed for either half.
+	wireHeadroom(b, kvs, func(held int) { app.Event.Emit(budget.EventWorkHold, held) })
 
 	// Metric service: values are computed by the read gate when a read asks
 	// for them (LAZY-METRICS-PLAN.md), so nothing here starts a background
@@ -388,6 +394,7 @@ func runImport(path string) {
 	}
 
 	b := budget.New(parallelWorkPref(kvs))
+	wireHeadroom(b, kvs, nil) // the stored gate applies; there is no frontend to tell
 	// Headless import stores the match and marks it ready; no metric value
 	// is computed (the read gate computes values on the first read).
 	imp := library.New(library.Options{

@@ -9,7 +9,8 @@
 // import (App copies the snapshot into its own $state through
 // subscribeWork).
 //
-// The seven sources (owner ruling 2026-11-17 — all of them):
+// The eight sources (owner ruling 2026-11-17 — all of them; hold added
+// 2026-12-07 with the free-memory gate):
 //   jobs      — spectra:job-progress / job-done through services.js's
 //               canonical jobProgress store (map empty = done).
 //   metrics   — spectra:metric-progress / metric-done through the
@@ -17,6 +18,12 @@
 //               operations schedule that sweep, so they fold in here.
 //   analysis  — spectra:analysis-progress / -done keyed by match (a run
 //               announces its start, each member announces completion).
+//   hold      — spectra:work-hold through services.js's work-hold store:
+//               how many jobs the free-memory gate is holding back. A
+//               VISIBILITY source only — a held job is not running, so it
+//               carries no progress point (never in determinate()'s
+//               activeSources); it exists so the pill stays up and can
+//               show its "system memory low" line while work waits.
 //   assets    — runWork-wrapped: services.js's three extractors (the
 //               canonical wrapper layer — covers extractAllAssets callers
 //               AND Replay's direct auto-extract of icons).
@@ -62,7 +69,7 @@
 // (progress 0 = the indeterminate bar per StatusChip's contract). Two
 // determinate stores, or any other active source, shows indeterminate —
 // no invented cross-source math.
-import { subscribeJobProgress, subscribeMetricProgress, onEvent, errText } from './services.js';
+import { subscribeJobProgress, subscribeMetricProgress, subscribeWorkHold, onEvent, errText } from './services.js';
 import { setCompileTracker } from './componentruntime/compileclient.js';
 
 // The settle window: hide only after the aggregate stays empty this long.
@@ -81,6 +88,14 @@ let wrappedLive = 0; // how many wrapped sources currently have count > 0
 let jobsActive = false;
 let metricsActive = false;
 let analysisActive = false;
+// holdCount — how many jobs the free-memory gate is holding back right
+// now (spectra:work-hold, services.js's work-hold store). It is a
+// VISIBILITY source, not a progress source: a held job is not running,
+// so it never contributes a determinate point (it is deliberately not
+// in determinate()'s activeSources) — it only keeps the pill up so its
+// "system memory low" line can be seen, and it lifts dismissal on its
+// 0→N transition like every other source.
+let holdCount = 0;
 let jobsSnap = new Map(); // jobId -> payload (determinate read)
 let metricsSnap = new Map(); // metricId -> payload (determinate read)
 const analysisRuns = new Set(); // matchId -> in-flight run
@@ -94,11 +109,13 @@ const subs = new Set();
 let wired = false;
 
 function anyActive() {
-  return jobsActive || metricsActive || analysisActive || wrappedLive > 0;
+  return jobsActive || metricsActive || analysisActive || wrappedLive > 0 || holdCount > 0;
 }
 
 // The pill's display snapshot. status 'failed' + the held message when an
-// error is in hand; 'running' + the aggregate point otherwise.
+// error is in hand; 'running' + the aggregate point otherwise. `hold` is
+// the free-memory gate's held-job count (0 = nothing held) — the
+// addendum line's condition.
 function snapshot() {
   const det = determinate();
   return {
@@ -107,6 +124,7 @@ function snapshot() {
     status: error ? 'failed' : 'running',
     progress: error ? null : det.progress,
     stage: error ? '' : det.stage,
+    hold: holdCount,
   };
 }
 
@@ -198,6 +216,17 @@ function setAnalysisActive(next) {
   if (next === analysisActive) return;
   analysisActive = next;
   if (next) clearDismissed();
+}
+
+// setHold — the free-memory gate's count. A 0→N transition is a NEW
+// source, so it re-shows a dismissed pill (Q3) and keeps it up until the
+// hold clears; a count change (1→2) never re-shows anything (a same-
+// source update, Q3) — it only refreshes the number the addendum shows.
+function setHold(next) {
+  if (next === holdCount) return;
+  const rising = next > 0 && holdCount === 0;
+  holdCount = next;
+  if (rising) clearDismissed();
 }
 
 // runWork — THE one source wrapper (cited by the wrapping sites):
@@ -299,6 +328,14 @@ function wire() {
     setAnalysisActive(analysisRuns.size > 0);
     evaluate();
   });
+  // hold: the free-memory gate's held-job count (services.js's work-hold
+  // store — the canonical event path, same shape as the job store). The
+  // count arriving here is ALWAYS the truth: Go publishes on changes
+  // only, and the store hands the current value on subscribe.
+  subscribeWorkHold((n) => {
+    setHold(n);
+    evaluate();
+  });
 }
 
 // resetWorkState — the cross-test isolation hook (the resetViewState()
@@ -312,6 +349,7 @@ export function resetWorkState() {
   jobsActive = false;
   metricsActive = false;
   analysisActive = false;
+  holdCount = 0;
   jobsSnap = new Map();
   metricsSnap = new Map();
   analysisRuns.clear();

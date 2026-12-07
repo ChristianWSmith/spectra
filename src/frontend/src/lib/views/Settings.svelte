@@ -32,6 +32,8 @@
     setDemoCopyOnImport,
     getParallelWork,
     setParallelWork,
+    getMemoryHeadroom,
+    setMemoryHeadroom,
     freeAllDemoCopies,
     listJobs,
     onAssetProgress,
@@ -307,6 +309,53 @@
     const n = Math.min(Math.max(Number.parseInt(e.target.value, 10) || 1, 1), parallelMax);
     e.target.value = String(n); // snap the DOM even when state doesn't move
     saveParallelWork(n);
+  }
+
+  // Memory headroom (the memory_headroom pref — Go re-gates the live
+  // work-token budget on set, so a change applies to work already held,
+  // no restart). The control speaks GB; the pref stores bytes (the
+  // gate's own unit) and Go converts on both sides, so the frontend
+  // never carries a byte figure. The default (1 GB) and the ceiling come
+  // from the backend — never guessed here. 0 = the gate off (never wait
+  // for memory). A read failure keeps the floor view and says so in the
+  // card's own error slot, exactly like Parallel work above.
+  let headroomGB = $state(1);
+  let headroomMax = $state(1024);
+  let headroomError = $state('');
+
+  async function refreshMemoryHeadroom() {
+    try {
+      const h = await getMemoryHeadroom();
+      headroomGB = h.value;
+      headroomMax = h.max;
+      headroomError = '';
+    } catch (e) {
+      headroomError = errText(e);
+    }
+  }
+
+  async function saveMemoryHeadroom(gb) {
+    const prev = headroomGB;
+    headroomGB = gb; // optimistic: the input paints immediately
+    try {
+      await setMemoryHeadroom(gb);
+      headroomError = '';
+    } catch (e) {
+      headroomGB = prev; // roll back — the pref didn't take
+      headroomError = errText(e);
+    }
+  }
+
+  // onHeadroomChange snaps out-of-range input to the honest clamped
+  // value BEFORE saving (typed values land on [0, headroomMax]; 0 is a
+  // legal reading — the gate off). Unparseable input snaps BACK to the
+  // current value instead of falling to the floor: the floor here would
+  // silently switch the gate off, which is not what an empty box means.
+  function onHeadroomChange(e) {
+    const parsed = Number.parseInt(e.target.value, 10);
+    const n = Number.isNaN(parsed) ? headroomGB : Math.min(Math.max(parsed, 0), headroomMax);
+    e.target.value = String(n); // snap the DOM even when state doesn't move
+    saveMemoryHeadroom(n);
   }
 
   // Replay loop length (the loop_secs pref — frontend-owned kvstore, the
@@ -878,6 +927,7 @@
     refreshDemoDirs();
     refreshCopyOnImport();
     refreshParallelWork();
+    refreshMemoryHeadroom();
   });
 
   async function saveCfg() {
@@ -1083,10 +1133,10 @@
     </div>
   </section>
 
-  <!-- Background work: the ONE machine-level concurrency knob, in its
-       own card (it governs every heavy background task, not just
-       imports). Each setting is one .row-between row, so a second knob
-       can drop in beside this one later without restructuring. -->
+  <!-- Background work: the machine-level concurrency knob and the
+       free-memory gate, in their own card (they govern every heavy
+       background task, not just imports). Each setting is one
+       .row-between row, so knobs stack without restructuring. -->
   <section class="panel">
     <h2>{S.settings.backgroundWorkHeading}</h2>
     <p class="muted">
@@ -1109,10 +1159,31 @@
         >{S.fill(S.settings.parallelWorkHint, { max: parallelMax })}</span
       >
     </div>
+    <div class="row-between">
+      <div class="sett-field">
+        <label class="field-label" for="sett-memory-headroom">{S.settings.memoryHeadroomLabel}</label>
+        <input
+          class="input"
+          id="sett-memory-headroom"
+          type="number"
+          min="0"
+          max={headroomMax}
+          value={headroomGB}
+          onchange={onHeadroomChange}
+        />
+      </div>
+      <span class="muted">{S.settings.memoryHeadroomHint}</span>
+    </div>
     {#if parallelError}
       <p class="error" role="alert">
         {parallelError}
         <button class="btn small" onclick={refreshParallelWork}>{S.settings.retry}</button>
+      </p>
+    {/if}
+    {#if headroomError}
+      <p class="error" role="alert">
+        {headroomError}
+        <button class="btn small" onclick={refreshMemoryHeadroom}>{S.settings.retry}</button>
       </p>
     {/if}
   </section>

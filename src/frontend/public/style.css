@@ -3334,12 +3334,21 @@ mark {
   display: flex;
   align-items: center;
   gap: 8px;
+  flex-wrap: wrap; /* the hold addendum rides its own full-width line */
   max-width: min(460px, calc(100vw - 72px));
   padding: 5px 6px 5px 10px;
   border: 1px solid var(--border);
   border-radius: var(--radius);
   background: var(--panel);
   box-shadow: 0 8px 28px var(--overlay-55);
+}
+
+/* The "system memory low" addendum (workstate's hold count > 0): an
+   existing concept class scoped into the pill — a full-width row of its
+   own, so it reads as a line under the chip rather than a fifth chip
+   beside it. */
+.wk-pill .note-amber {
+  flex-basis: 100%;
 }
 
 /* Corner occupied → raise (the block comment above: the keep-alive

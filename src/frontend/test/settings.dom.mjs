@@ -32,6 +32,11 @@ import { copyClosure } from './copy-closure.mjs';
 //      bounds seeded from the backend, in-range values passed
 //      verbatim, out-of-range clamped to the ceiling before the Set,
 //      garbage clamped to 1 (never 0 — it would stall the budget).
+//   E2. Memory headroom: the 0..max GB control BESIDE it in the same
+//      card — backend-seeded bounds and value (1 GB default), in-range
+//      values passed verbatim in GB, above-ceiling clamped to the max
+//      before the Set, garbage re-saving the current value (never 0 by
+//      accident — that would silently switch the gate off).
 //   N. Loadout editor + the four threshold cards: the card anatomy
 //      (label · equipment icons · one-player value · five-player
 //      threshold · Edit), the editor's five categories, the CS2
@@ -183,6 +188,13 @@ bindings.LibraryService.GetDemoCopyOnImport = () => Promise.resolve(true);
 bindings.LibraryService.GetParallelWork = () => Promise.resolve({ value: 1, max: 4 });
 bindings.LibraryService.SetParallelWork = (n) => {
   bindings.calls.push({ method: 'SetParallelWork', args: [n] });
+  return Promise.resolve();
+};
+// Memory-headroom control: same shape in GB (the pref stores bytes and
+// Go converts); Set records the exact GB the view hands back.
+bindings.LibraryService.GetMemoryHeadroom = () => Promise.resolve({ value: 1, max: 1024 });
+bindings.LibraryService.SetMemoryHeadroom = (gb) => {
+  bindings.calls.push({ method: 'SetMemoryHeadroom', args: [gb] });
   return Promise.resolve();
 };
 // Plugin fixture (w20 icon-wave): ListPlugins was stubbed EMPTY until
@@ -724,6 +736,45 @@ console.log('E. parallel work: 1..max numeric control in its own Background work
   await sleep(20);
   check('non-numeric clamps to 1', pwSets().length === 3 && JSON.stringify(pwSets()[2].args) === '[1]', JSON.stringify(pwSets().map((c) => c.args)));
   check('input snaps to 1', pwInput().value === '1', pwInput().value);
+}
+
+console.log('E2. memory headroom: the 0..max GB control beside Parallel work, same card');
+{
+  const mhInput = () => document.getElementById('sett-memory-headroom');
+  const mhSets = () => bindings.calls.filter((c) => c.method === 'SetMemoryHeadroom');
+  check('control present in the Background work card', !!mhInput());
+  check('label names it honestly', body().includes('Memory headroom'));
+  check('min = 0 (0 = the gate off, a legal reading)', mhInput() && mhInput().min === '0', mhInput() && String(mhInput().min));
+  check('max = the backend ceiling (1024)', mhInput() && mhInput().max === '1024', mhInput() && mhInput().max);
+  check('value seeded from the backend read (1 GB default)', mhInput() && mhInput().value === '1', mhInput() && mhInput().value);
+  check('hint spells out what it holds and the units', body().includes('In GB; 0 = never wait.'));
+  check('no Set call on plain mount', mhSets().length === 0, String(mhSets().length));
+
+  // An in-range change reaches the backend verbatim, in GB.
+  type(mhInput(), '4');
+  mhInput().dispatchEvent(new dom.window.Event('change', { bubbles: true }));
+  await sleep(20);
+  check(
+    'SetMemoryHeadroom(4) for an in-range value',
+    mhSets().length === 1 && JSON.stringify(mhSets()[0].args) === '[4]',
+    JSON.stringify(mhSets().map((c) => c.args)),
+  );
+
+  // Above the ceiling clamps BEFORE it reaches Go (never a value the
+  // control cannot show), and the input snaps to what was stored.
+  type(mhInput(), '5000');
+  mhInput().dispatchEvent(new dom.window.Event('change', { bubbles: true }));
+  await sleep(20);
+  check('5000 clamps to max (1024)', mhSets().length === 2 && JSON.stringify(mhSets()[1].args) === '[1024]', JSON.stringify(mhSets().map((c) => c.args)));
+  check('input snaps to the clamped value', mhInput().value === '1024', mhInput().value);
+
+  // Garbage snaps back to the CURRENT value rather than falling to the
+  // floor — the floor here would silently switch the gate off.
+  type(mhInput(), 'banana');
+  mhInput().dispatchEvent(new dom.window.Event('change', { bubbles: true }));
+  await sleep(20);
+  check('non-numeric re-saves the current value (never 0 by accident)', mhSets().length === 3 && JSON.stringify(mhSets()[2].args) === '[1024]', JSON.stringify(mhSets().map((c) => c.args)));
+  check('input snaps back to 1024', mhInput().value === '1024', mhInput().value);
 }
 
 console.log('F. the header `?` opens the guide at the settings section (help-buttons)');
