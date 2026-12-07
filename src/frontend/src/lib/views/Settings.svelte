@@ -313,20 +313,21 @@
 
   // Memory headroom (the memory_headroom pref — Go re-gates the live
   // work-token budget on set, so a change applies to work already held,
-  // no restart). The control speaks GB; the pref stores bytes (the
-  // gate's own unit) and Go converts on both sides, so the frontend
-  // never carries a byte figure. The default (1 GB) and the ceiling come
-  // from the backend — never guessed here. 0 = the gate off (never wait
-  // for memory). A read failure keeps the floor view and says so in the
-  // card's own error slot, exactly like Parallel work above.
-  let headroomGB = $state(1);
-  let headroomMax = $state(1024);
+  // no restart). The control speaks MB; the pref stores bytes (the
+  // gate's own unit) and Go converts at the service boundary, so the
+  // frontend never carries a byte figure. The default (1024 MB) and the
+  // ceiling come from the backend — never guessed here. 0 = the gate
+  // off (never wait for memory). A read failure keeps the floor view
+  // and says so in the card's own error slot, exactly like Parallel
+  // work above.
+  let headroomMB = $state(1024);
+  let headroomMax = $state(1048576);
   let headroomError = $state('');
 
   async function refreshMemoryHeadroom() {
     try {
       const h = await getMemoryHeadroom();
-      headroomGB = h.value;
+      headroomMB = h.value;
       headroomMax = h.max;
       headroomError = '';
     } catch (e) {
@@ -334,14 +335,14 @@
     }
   }
 
-  async function saveMemoryHeadroom(gb) {
-    const prev = headroomGB;
-    headroomGB = gb; // optimistic: the input paints immediately
+  async function saveMemoryHeadroom(mb) {
+    const prev = headroomMB;
+    headroomMB = mb; // optimistic: the input paints immediately
     try {
-      await setMemoryHeadroom(gb);
+      await setMemoryHeadroom(mb);
       headroomError = '';
     } catch (e) {
-      headroomGB = prev; // roll back — the pref didn't take
+      headroomMB = prev; // roll back — the pref didn't take
       headroomError = errText(e);
     }
   }
@@ -353,7 +354,7 @@
   // silently switch the gate off, which is not what an empty box means.
   function onHeadroomChange(e) {
     const parsed = Number.parseInt(e.target.value, 10);
-    const n = Number.isNaN(parsed) ? headroomGB : Math.min(Math.max(parsed, 0), headroomMax);
+    const n = Number.isNaN(parsed) ? headroomMB : Math.min(Math.max(parsed, 0), headroomMax);
     e.target.value = String(n); // snap the DOM even when state doesn't move
     saveMemoryHeadroom(n);
   }
@@ -1168,7 +1169,7 @@
           type="number"
           min="0"
           max={headroomMax}
-          value={headroomGB}
+          value={headroomMB}
           onchange={onHeadroomChange}
         />
       </div>

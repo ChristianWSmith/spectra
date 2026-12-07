@@ -18,51 +18,76 @@ func TestMemoryHeadroomPrefKey(t *testing.T) {
 	}
 }
 
+// TestMemoryHeadroomDefaultDrift pins the two representations of the
+// default together, so they can never drift apart: the BYTE value the
+// pipeline stores/gates with (budget.DefaultHeadroom, unchanged by the
+// GB→MB UI move) and the MB figure the Settings control displays
+// (1073741824 bytes == 1024 MB — the owner's "default be 1024 mb").
+// If either side changes alone, this test fails.
+func TestMemoryHeadroomDefaultDrift(t *testing.T) {
+	const defaultBytes int64 = 1073741824 // 1 GiB — the wave's byte default
+	if budget.DefaultHeadroom != defaultBytes {
+		t.Errorf("budget.DefaultHeadroom = %d, want %d (the byte default must not move)", budget.DefaultHeadroom, defaultBytes)
+	}
+	if got := int(budget.DefaultHeadroom >> 20); got != 1024 {
+		t.Errorf("default display = %d MB, want 1024 MB (1073741824 bytes)", got)
+	}
+
+	svc := &LibraryService{kvs: kvstore.New()}
+	if got := svc.GetMemoryHeadroom(); got.Value != 1024 {
+		t.Errorf("unset pref displays %+v, want Value:1024 (the default in MB)", got)
+	}
+}
+
 // TestMemoryHeadroomRoundTrip pins the Settings control's contract,
 // mirroring TestParallelWorkRoundTrip: unset (or corrupt) reads as the
-// DEFAULT (1 GiB — the owner's spec, the same constant the budget
-// defaults to), Set sticks, out-of-range values clamp into [0, Max] on
-// the way in, the pipeline-side read (memoryHeadroomPref — what main
-// wires the budget with) reads the SAME key, and Set re-gates the LIVE
-// budget (b.Headroom follows): display half, stored pref and gate never
-// disagree. The pref stores BYTES, the control speaks GB.
+// DEFAULT (1024 MB — the owner's spec, backed by the same byte
+// constant the budget defaults to), Set sticks, out-of-range values
+// clamp into [0, Max] on the way in, the pipeline-side read
+// (memoryHeadroomPref — what main wires the budget with) reads the
+// SAME key, and Set re-gates the LIVE budget (b.Headroom follows):
+// display half, stored pref and gate never disagree. The pref stores
+// BYTES, the control speaks MB (MB⇄bytes converts at the service
+// boundary, ×1048576).
 func TestMemoryHeadroomRoundTrip(t *testing.T) {
 	b := budget.New(budget.MachineTokens())
 	svc := &LibraryService{kvs: kvstore.New(), budget: b}
 
-	if got := svc.GetMemoryHeadroom(); got.Value != 1 || got.Max != memoryHeadroomMaxGB {
-		t.Errorf("unset pref = %+v, want {Value:1 Max:%d} (default = 1 GiB)", got, memoryHeadroomMaxGB)
+	if got := svc.GetMemoryHeadroom(); got.Value != 1024 || got.Max != memoryHeadroomMaxMB {
+		t.Errorf("unset pref = %+v, want {Value:1024 Max:%d} (default = 1024 MB)", got, memoryHeadroomMaxMB)
 	}
 	if got := memoryHeadroomPref(svc.kvs); got != budget.DefaultHeadroom {
-		t.Errorf("pipeline read = %d, want the default %d (1 GiB)", got, budget.DefaultHeadroom)
+		t.Errorf("pipeline read = %d, want the default %d (1 GiB in bytes)", got, budget.DefaultHeadroom)
 	}
 	if got := b.Headroom(); got != budget.DefaultHeadroom {
 		t.Errorf("live budget gate = %d, want the default %d", got, budget.DefaultHeadroom)
 	}
 
-	// Set sticks, in the control's unit (GB) and the gate's (bytes).
-	if err := svc.SetMemoryHeadroom(4); err != nil {
-		t.Fatalf("SetMemoryHeadroom(4): %v", err)
+	// Set sticks, in the control's unit (MB) and the gate's (bytes).
+	if err := svc.SetMemoryHeadroom(4096); err != nil {
+		t.Fatalf("SetMemoryHeadroom(4096): %v", err)
 	}
-	if got := svc.GetMemoryHeadroom().Value; got != 4 {
-		t.Errorf("Get after Set(4) = %d, want 4", got)
+	if got := svc.GetMemoryHeadroom().Value; got != 4096 {
+		t.Errorf("Get after Set(4096) = %d, want 4096", got)
 	}
-	if got := memoryHeadroomPref(svc.kvs); got != 4<<30 {
-		t.Errorf("pipeline read after Set(4) = %d, want %d (4 GiB in bytes)", got, int64(4)<<30)
+	if got := memoryHeadroomPref(svc.kvs); got != 4096<<20 {
+		t.Errorf("pipeline read after Set(4096) = %d, want %d (4096 MB in bytes)", got, int64(4096)<<20)
 	}
-	if got := b.Headroom(); got != 4<<30 {
-		t.Errorf("live gate after Set(4) = %d, want %d — the save must re-gate without a restart", got, int64(4)<<30)
+	if got := b.Headroom(); got != 4096<<20 {
+		t.Errorf("live gate after Set(4096) = %d, want %d — the save must re-gate without a restart", got, int64(4096)<<20)
 	}
 
 	// Above the ceiling clamps — never a value the control cannot show.
-	if err := svc.SetMemoryHeadroom(memoryHeadroomMaxGB + 5); err != nil {
+	// The MB ceiling (1048576) is byte-identical to the old GiB one
+	// (1024 GiB), so the clamp's real-world bound did not move.
+	if err := svc.SetMemoryHeadroom(memoryHeadroomMaxMB + 5); err != nil {
 		t.Fatalf("SetMemoryHeadroom(max+5): %v", err)
 	}
-	if got := svc.GetMemoryHeadroom().Value; got != memoryHeadroomMaxGB {
-		t.Errorf("Get after Set(max+5) = %d, want the ceiling %d", got, memoryHeadroomMaxGB)
+	if got := svc.GetMemoryHeadroom().Value; got != memoryHeadroomMaxMB {
+		t.Errorf("Get after Set(max+5) = %d, want the ceiling %d", got, memoryHeadroomMaxMB)
 	}
-	if got, gate := memoryHeadroomPref(svc.kvs), b.Headroom(); got != int64(memoryHeadroomMaxGB)<<30 || gate != got {
-		t.Errorf("pipeline = %d, live gate = %d, want both at the ceiling %d", got, gate, int64(memoryHeadroomMaxGB)<<30)
+	if got, gate := memoryHeadroomPref(svc.kvs), b.Headroom(); got != int64(memoryHeadroomMaxMB)<<20 || gate != got {
+		t.Errorf("pipeline = %d, live gate = %d, want both at the ceiling %d", got, gate, int64(memoryHeadroomMaxMB)<<20)
 	}
 
 	// Below the floor clamps to 0 — the gate off, never a negative
@@ -75,11 +100,11 @@ func TestMemoryHeadroomRoundTrip(t *testing.T) {
 			svc.GetMemoryHeadroom().Value, memoryHeadroomPref(svc.kvs), b.Headroom())
 	}
 
-	// A corrupt value falls back to the DEFAULT (1 GiB) the next time the
-	// budget is wired (wireHeadroom — what main runs at startup), never
-	// to 0 (which would silently disable the gate the user asked for).
-	// Until that startup the live gate keeps the last good value, which
-	// is what Get reports (the effective setting).
+	// A corrupt value falls back to the DEFAULT (1024 MB) the next time
+	// the budget is wired (wireHeadroom — what main runs at startup),
+	// never to 0 (which would silently disable the gate the user asked
+	// for). Until that startup the live gate keeps the last good value,
+	// which is what Get reports (the effective setting).
 	if err := svc.kvs.Set(prefsMemoryHeadroomKey, "lots"); err != nil {
 		t.Fatalf("seed corrupt pref: %v", err)
 	}
@@ -87,8 +112,40 @@ func TestMemoryHeadroomRoundTrip(t *testing.T) {
 		t.Errorf("pipeline read with a corrupt pref = %d, want the default %d (1 GiB)", got, budget.DefaultHeadroom)
 	}
 	wireHeadroom(b, svc.kvs, nil) // the startup half
-	if got := svc.GetMemoryHeadroom().Value; got != 1 {
-		t.Errorf("Get after startup with a corrupt pref = %d, want the default 1", got)
+	if got := svc.GetMemoryHeadroom().Value; got != 1024 {
+		t.Errorf("Get after startup with a corrupt pref = %d, want the default 1024", got)
+	}
+}
+
+// TestMemoryHeadroomWholeGiBStoredValueIsWholeMB confirms the
+// granularity change needs NO migration: the pre-MB setter only ever
+// wrote whole GiB (gb<<30), and every whole GiB is exactly a whole MB
+// (GiB = 1024 MiB), so an existing stored value converts losslessly
+// through the new MB display — the byte value and its meaning are
+// untouched.
+func TestMemoryHeadroomWholeGiBStoredValueIsWholeMB(t *testing.T) {
+	for _, gib := range []int64{1, 2, 4, 8} {
+		stored := gib << 30
+		if stored%(1<<20) != 0 {
+			t.Fatalf("%d GiB is not a whole number of MB — migration would be needed", gib)
+		}
+		if got := int(stored >> 20); got != int(gib)*1024 {
+			t.Errorf("%d bytes displays as %d MB, want %d", stored, got, int(gib)*1024)
+		}
+	}
+
+	// End to end: the stored pref read (what wireHeadroom applies) and
+	// the control's display agree on a legacy whole-GiB value.
+	kvs := kvstore.New()
+	if err := kvs.Set(prefsMemoryHeadroomKey, int64(2)<<30); err != nil {
+		t.Fatalf("seed pref: %v", err)
+	}
+	if got := memoryHeadroomPref(kvs); got != 2147483648 {
+		t.Errorf("pipeline read of a legacy 2 GiB value = %d, want 2147483648 (bytes unchanged)", got)
+	}
+	svc := &LibraryService{kvs: kvs}
+	if got := svc.GetMemoryHeadroom().Value; got != 2048 {
+		t.Errorf("control display of a legacy 2 GiB value = %d MB, want 2048", got)
 	}
 }
 
@@ -107,7 +164,7 @@ func TestWireHeadroomAppliesStoredPref(t *testing.T) {
 		t.Errorf("gate after wireHeadroom = %d, want %d (the stored 3 GiB)", got, int64(3)<<30)
 	}
 
-	// Unset → the 1 GiB default, from the same wire.
+	// Unset → the 1024 MB (1 GiB) default, from the same wire.
 	b2 := budget.New(budget.MachineTokens())
 	wireHeadroom(b2, kvstore.New(), nil)
 	if got := b2.Headroom(); got != budget.DefaultHeadroom {

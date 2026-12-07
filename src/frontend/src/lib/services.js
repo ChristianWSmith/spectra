@@ -351,18 +351,19 @@ export function setParallelWork(n) {
 }
 
 // getMemoryHeadroom is Settings' "Memory headroom" control read:
-// {value, max} — value is how many GB of system free memory must
+// {value, max} — value is how many MB of system free memory must
 // remain before background work is allowed to START (0 = the gate is
 // off), max the ceiling the control can offer. Go stores the pref in
-// bytes (the gate's unit) and converts on both sides, so the frontend
-// only ever speaks GB. Go re-gates the live budget on set, so a change
-// applies to work already held — no restart.
+// bytes (the gate's unit) and converts at the service boundary
+// (MB⇄bytes), so the frontend only ever speaks MB. Go re-gates the
+// live budget on set, so a change applies to work already held — no
+// restart.
 export function getMemoryHeadroom() {
   return metricValues.readRecordIn('library', 'GetMemoryHeadroom', {}, () => LibraryService.GetMemoryHeadroom());
 }
 
-export function setMemoryHeadroom(gb) {
-  return LibraryService.SetMemoryHeadroom(gb);
+export function setMemoryHeadroom(mb) {
+  return LibraryService.SetMemoryHeadroom(mb);
 }
 
 // listDemoFiles scans the configured import dirs; rows are demos NOT

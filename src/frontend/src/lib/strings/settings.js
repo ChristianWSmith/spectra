@@ -69,7 +69,7 @@ export const settings = {
     'How many heavy background tasks run at once: 1 = one at a time; default and maximum = this machine’s parallelism ({max}), so Spectra never runs more at once than your hardware can handle.',
   memoryHeadroomLabel: 'Memory headroom',
   memoryHeadroomHint:
-    'System free memory that must stay available before background work starts: jobs wait instead of starting while memory is at or below this. In GB; 0 = never wait.',
+    'System free memory that must stay available before background work starts: jobs wait instead of starting while memory is at or below this. In MB; 0 = never wait.',
 
   // CS2 assets panel
   cs2AssetsNote:
