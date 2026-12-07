@@ -139,6 +139,59 @@ export function doorLeafPoints(door, delta) {
   return door.p.map(([x, y]) => [ox + x * c - y * s, oy + x * s + y * c]);
 }
 
+// doorLeafSegment — the leaf's MIDLINE as one segment: the hull's
+// principal long axis, through the middle of its width. Any hull of 3+
+// [x, y] points in ONE frame (closed-pose or posed points in, the same
+// frame out) → [[x1, y1], [x2, y2]], ordered by x then y so the ends
+// never swap as the leaf turns. The axis is the vertices' principal
+// direction (closed-form 2×2 covariance, no iteration), so a rigid
+// rotation of the hull rotates the segment rigidly; no axis-aligned box
+// of the rotated leaf is used. Its extent is the hull's projection onto
+// that axis; its offset is the midpoint of the projection onto the
+// normal. A square has no long axis: the x axis is taken, deterministically.
+export function doorLeafSegment(hull) {
+  const n = hull.length;
+  let cx = 0;
+  let cy = 0;
+  for (const [x, y] of hull) {
+    cx += x;
+    cy += y;
+  }
+  cx /= n;
+  cy /= n;
+  let sxx = 0;
+  let syy = 0;
+  let sxy = 0;
+  for (const [x, y] of hull) {
+    const dx = x - cx;
+    const dy = y - cy;
+    sxx += dx * dx;
+    syy += dy * dy;
+    sxy += dx * dy;
+  }
+  const th = 0.5 * Math.atan2(2 * sxy, sxx - syy);
+  const ux = Math.cos(th);
+  const uy = Math.sin(th);
+  const vx = -uy;
+  const vy = ux;
+  let lo = Infinity;
+  let hi = -Infinity;
+  let nlo = Infinity;
+  let nhi = -Infinity;
+  for (const [x, y] of hull) {
+    const a = (x - cx) * ux + (y - cy) * uy;
+    const b = (x - cx) * vx + (y - cy) * vy;
+    lo = Math.min(lo, a);
+    hi = Math.max(hi, a);
+    nlo = Math.min(nlo, b);
+    nhi = Math.max(nhi, b);
+  }
+  const m = (nlo + nhi) / 2;
+  const p1 = [cx + ux * lo + vx * m, cy + uy * lo + vy * m];
+  const p2 = [cx + ux * hi + vx * m, cy + uy * hi + vy * m];
+  return p2[0] < p1[0] || (p2[0] === p1[0] && p2[1] < p1[1]) ? [p2, p1] : [p1, p2];
+}
+
 // wrapYaw — a yaw difference into (-180, 180]: the two ends of one
 // rotation, so a door whose closed yaw reads 180 and a demo that
 // transmits −180 differ by 0, not 360 (encounter's wrapYaw).

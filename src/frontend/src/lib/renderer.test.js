@@ -955,8 +955,8 @@ test('world layers follow the tick: smoke/fire, death X, C4 icon, bullet tracer,
   r.draw();
   assert.ok(smokeCloud(mark).length > 0, 'the smoke cloud reaches the renderer (typed bucket)');
   assert.ok(
-    since(mark).some((e) => e.fillStyle === 'rgba(135, 180, 218, 0.3)'),
-    'the lingering smoke is clearly visible (fill 0.3, was 0.18) and CT-tinted by its thrower',
+    since(mark).some((e) => e.fillStyle === 'rgba(135, 180, 218, 0.45)'),
+    'the lingering smoke is clearly visible (fill 0.45) and CT-tinted by its thrower',
   );
   assert.ok(deathX(mark).length > 0, 'the death X marks where bob died');
   assert.ok(
@@ -1569,7 +1569,7 @@ test('round cut: the lingering smoke area clears AT the next freeze time (bounda
   r.resize();
   // alice is CT → the 50/50 CT blend of the neutral smoke gray
   // (smokeColorRGB / SMOKE_CT in renderer.js)
-  const AREA_FILL = 'rgba(135, 180, 218, 0.3)';
+  const AREA_FILL = 'rgba(135, 180, 218, 0.45)';
   const at = (tick) => {
     const mark = canvas.log.length;
     engine.seekTick(tick);
@@ -1621,7 +1621,7 @@ test('round-end cleanup: a smoke/fire detonated AFTER round_end survives to the 
     mk({ id: 4, seq: 4, tick: 450, round: 2, kind: 'round_start' }),
   ]);
   r.resize();
-  const SMOKE_FILL = 'rgba(135, 180, 218, 0.3)';
+  const SMOKE_FILL = 'rgba(135, 180, 218, 0.45)';
   const FIRE_FILL = 'rgba(235, 70, 55, 0.3)';
   const at = (tick, fill) => {
     const mark = canvas.log.length;
@@ -1666,7 +1666,7 @@ test('unpaired areas die at their measured natural lifetimes (1412 smoke / 352 i
     ],
   });
   const mk = (ev) => normalizeEvent(ev, {});
-  const SMOKE_FILL = 'rgba(135, 180, 218, 0.3)'; // alice is CT → the CT blend
+  const SMOKE_FILL = 'rgba(135, 180, 218, 0.45)'; // alice is CT → the CT blend
   const FIRE_FILL = 'rgba(235, 70, 55, 0.3)';
   const at = (tick, fill) => {
     const mark = canvas.log.length;
@@ -1701,7 +1701,7 @@ test('unpaired areas die at their measured natural lifetimes (1412 smoke / 352 i
   r.setLandmarks(areaRow('Smoke Grenade'));
   r.resize();
   assert.equal(at(1300, SMOKE_FILL), true, 'still drawing past the retired 1152-tick window');
-  assert.equal(smokeAlpha(1300), 0.3, '…at FULL alpha — the 2 s fade is anchored to 1412, not to 1152');
+  assert.equal(smokeAlpha(1300), 0.45, '…at FULL alpha — the 2 s fade is anchored to 1412, not to 1152');
   assert.equal(drawnAt(1511, 'rgba(135, 180, 218'), true, 'the unpaired smoke lives to det + 1411');
   assert.equal(drawnAt(1512, 'rgba(135, 180, 218'), false, 'and dies AT det + 1412 (the measured constant)');
   assert.equal(drawnAt(1513, 'rgba(135, 180, 218'), false, 'gone a tick later too');
@@ -1734,7 +1734,7 @@ test('a recorded areaEndTick wins over the natural window (paired), and the roun
     ],
   });
   const mk = (ev) => normalizeEvent(ev, {});
-  const SMOKE_FILL = 'rgba(135, 180, 218, 0.3)';
+  const SMOKE_FILL = 'rgba(135, 180, 218, 0.45)';
   const FIRE_FILL = 'rgba(235, 70, 55, 0.3)';
   const at = (tick, fill) => {
     const mark = canvas.log.length;
@@ -1774,7 +1774,7 @@ test('a recorded areaEndTick wins over the natural window (paired), and the roun
     mk({ id: 2, seq: 2, tick: 100, round: 1, kind: 'grenade', attacker: '1', weapon: 'Smoke Grenade', posX: 50, posY: 50, areaEndTick: 1700 }),
   ]);
   assert.equal(at(1513, SMOKE_FILL), true, 'past the 1412 fallback — the recorded end keeps it alive');
-  assert.equal(smokeAlpha(1572), 0.3, 'full alpha until exactly 2 s before the recorded end (1700 − 128)');
+  assert.equal(smokeAlpha(1572), 0.45, 'full alpha until exactly 2 s before the recorded end (1700 − 128)');
   assert.equal(drawnAt(1700, 'rgba(135, 180, 218'), false, 'dies AT the recorded end');
   const fading = smokeAlpha(1699);
   assert.ok(fading !== null && fading > 0 && fading < 0.3, `fading over its last 2 s toward the recorded end (got ${fading})`);
@@ -2484,8 +2484,8 @@ test('smoke cells: one flat fill + a silhouette-only stroke (no interior voxel l
     const ownLeft = (OWN_END - tick) / 64;
     return ownLeft < 2 ? Math.max(0, ownLeft / 2) : 1;
   };
-  const FILL = (t) => `rgba(135, 180, 218, ${0.3 * fadeAt(t)})`; // alice is CT → the CT blend
-  const STROKE = (t) => `rgba(135, 180, 218, ${0.55 * fadeAt(t)})`;
+  const FILL = (t) => `rgba(135, 180, 218, ${0.45 * fadeAt(t)})`; // alice is CT → the CT blend
+  const STROKE = (t) => `rgba(135, 180, 218, ${0.7 * fadeAt(t)})`;
   const mi = ([x, y, z]) => mortonEncode(x, y, z);
   // Fixture: a solid 3×3 footprint + an appendage cell at ANOTHER z
   // adjacent in x (the z-collapse case: same panel, different z →
@@ -3433,12 +3433,12 @@ test('smoke tint: lingering area + bloom ring take the thrower team color, neutr
   // one lone smoke detonation (no throw pair → no flight line to filter)
   const smokeRow = (attacker) =>
     mk({ id: 1, seq: 1, tick: 128, round: 1, kind: 'grenade', attacker, weapon: 'Smoke Grenade', posX: 50, posY: 50 });
-  const AREA_FILL = 'rgba(135, 180, 218, 0.3)'; // the CT 50/50 blend, fill alpha 0.3
-  const AREA_STROKE = 'rgba(135, 180, 218, 0.55)'; // …and the outline alpha 0.55
-  const T_FILL = 'rgba(205, 177, 148, 0.3)';
-  const T_STROKE = 'rgba(205, 177, 148, 0.55)';
-  const NEUTRAL_FILL = 'rgba(180, 190, 205, 0.3)'; // the pre-tint gray, verbatim
-  const NEUTRAL_STROKE = 'rgba(180, 190, 205, 0.55)';
+  const AREA_FILL = 'rgba(135, 180, 218, 0.45)'; // the CT 50/50 blend, fill alpha 0.45
+  const AREA_STROKE = 'rgba(135, 180, 218, 0.7)'; // …and the outline alpha 0.7
+  const T_FILL = 'rgba(205, 177, 148, 0.45)';
+  const T_STROKE = 'rgba(205, 177, 148, 0.7)';
+  const NEUTRAL_FILL = 'rgba(180, 190, 205, 0.45)'; // the pre-tint gray, verbatim
+  const NEUTRAL_STROKE = 'rgba(180, 190, 205, 0.7)';
   // the lingering area at the playhead: fill + stroke with a given color
   const area = (from, fill, stroke) =>
     canvas.log.slice(from).some((e) => e.op === 'fill' && e.fillStyle === fill) &&
@@ -3457,7 +3457,7 @@ test('smoke tint: lingering area + bloom ring take the thrower team color, neutr
   engine.seekTick(200); // 1.125 s old: lingering area at full alpha, bloom done
   let mark = canvas.log.length;
   r.draw();
-  assert.ok(area(mark, AREA_FILL, AREA_STROKE), 'the CT thrower tints the lingering smoke CT blue-gray at the SAME 0.3/0.55 alphas');
+  assert.ok(area(mark, AREA_FILL, AREA_STROKE), 'the CT thrower tints the lingering smoke CT blue-gray at the same alphas as the neutral');
   assert.ok(
     !canvas.log.slice(mark).some((e) => String(e.fillStyle).startsWith('rgba(180, 190, 205')),
     'a KNOWN side never falls back to the neutral gray (non-vacuous pin)',
@@ -9095,29 +9095,36 @@ test('the movement trail and dot obey the same presence gate across the window t
   r.destroy();
 });
 
-// --- Doors (the leaf outline at its pose) -----------------------------------
+// --- Doors (the leaf's midline at its pose) ---------------------------------
 //
 // The map's door geometry (GET /api/doorgeom/<map> → setDoorGeom) draws
-// as a thin neutral outline of the leaf's hull AT its closed pose; the
-// match timeline (GET /api/sidecar/<id>/doors → setDoorRuns) spins that
-// hull about the hinge by the observed yaw delta — the step function and
-// rotation math are pinned in replay/doors.test.js; this pins the wiring:
-// the path draws, and the pose changes the path.
+// as ONE plain solid black line along the leaf's long axis (the midline
+// of its hull, doorLeafSegment) AT its closed pose; the match timeline
+// (GET /api/sidecar/<id>/doors → setDoorRuns) spins that hull about the
+// hinge by the observed yaw delta — the step function, rotation and
+// midline math are pinned in replay/doors.test.js; this pins the wiring:
+// the line draws, and the pose changes it.
 
 const DOOR_GEOM = [
   { c: 'prop_door_rotating', o: [0, 0, 0], y: 0, p: [[0, 0], [64, 0], [64, 10], [0, 10]] },
 ];
 
+// sameSegment — the two ends match in either order (the midline's end
+// order is canonical per pose, not something the test should pin).
+const sameSegment = (got, want) =>
+  got &&
+  ((Math.abs(got[0][0] - want[0][0]) < 1e-6 && Math.abs(got[0][1] - want[0][1]) < 1e-6 &&
+    Math.abs(got[1][0] - want[1][0]) < 1e-6 && Math.abs(got[1][1] - want[1][1]) < 1e-6) ||
+    (Math.abs(got[0][0] - want[1][0]) < 1e-6 && Math.abs(got[0][1] - want[1][1]) < 1e-6 &&
+      Math.abs(got[1][0] - want[0][0]) < 1e-6 && Math.abs(got[1][1] - want[0][1]) < 1e-6));
+
 // doorPathPoints — the vertices of the frame's DOOR stroke: the path
-// whose stroke carries the door outline color (the first such stroke
-// from `from`), read back as the moveTo/lineTo ops before it. null when
-// the frame drew no door stroke.
+// whose stroke is the door line color (the first such stroke from
+// `from`), read back as the moveTo/lineTo ops before it. null when the
+// frame drew no door stroke.
 function doorPathPoints(log, from = 0) {
   const idx = log.findIndex(
-    (e, i) =>
-      i >= from &&
-      e.op === 'stroke' &&
-      String(e.strokeStyle).startsWith('rgba(215, 221, 232, 0.85'),
+    (e, i) => i >= from && e.op === 'stroke' && e.strokeStyle === '#000',
   );
   if (idx < 0) return null;
   const pts = [];
@@ -9143,25 +9150,19 @@ test('doors: the leaf draws at its closed pose, and the timeline spins it about 
   const mark = canvas.log.length;
   r.resize();
 
-  // CLOSED pose: every hull vertex lands on its world→screen projection.
+  // CLOSED pose: the midline of the 64 × 10 leaf is y = 5 along x, and
+  // both ends land on their world→screen projection.
   const closed = doorPathPoints(canvas.log, mark);
-  assert.ok(closed, 'the door outline strokes');
-  assert.equal(closed.length, 4, 'the whole hull path draws');
-  const wantClosed = [
-    r.worldToScreen(0, 0),
-    r.worldToScreen(64, 0),
-    r.worldToScreen(64, 10),
-    r.worldToScreen(0, 10),
-  ];
-  closed.forEach((p, i) => {
-    assert.ok(
-      Math.abs(p[0] - wantClosed[i].x) < 1e-6 && Math.abs(p[1] - wantClosed[i].y) < 1e-6,
-      `closed vertex ${i}: got ${p}, want [${wantClosed[i].x}, ${wantClosed[i].y}]`,
-    );
-  });
+  assert.ok(closed, 'the door line strokes');
+  assert.equal(closed.length, 2, 'one midline: two ends');
+  assert.ok(
+    sameSegment(closed, [r.worldToScreen(0, 5), r.worldToScreen(64, 5)].map((p) => [p.x, p.y])),
+    `closed midline: got ${JSON.stringify(closed)}`,
+  );
 
   // OPEN pose (a run covering the playhead's tick, absolute yaw 90 with
-  // the closed yaw 0 → delta +90): (64, 0) swings to (0, 64).
+  // the closed yaw 0 → delta +90): the leaf swings to a vertical
+  // midline at x = -5 from y 0 to y 64.
   engine.seekTick(600);
   const tick = engine.state.tick;
   r.setDoorRuns([
@@ -9170,20 +9171,12 @@ test('doors: the leaf draws at its closed pose, and the timeline spins it about 
   const mark2 = canvas.log.length;
   r.draw();
   const open = doorPathPoints(canvas.log, mark2);
-  assert.ok(open, 'the pose change repaints the outline');
-  assert.equal(open.length, 4, 'the pose change repaints the hull');
-  const wantOpen = [
-    r.worldToScreen(0, 0), // the hinge never moves
-    r.worldToScreen(0, 64), // (64,0) rotated +90° about it
-    r.worldToScreen(-10, 64), // (64,10) likewise
-    r.worldToScreen(-10, 0), // (0,10) likewise
-  ];
+  assert.ok(open, 'the pose change repaints the door line');
+  assert.equal(open.length, 2, 'the pose change repaints the midline');
   assert.ok(
-    Math.abs(open[1][0] - wantOpen[1].x) < 1e-6 && Math.abs(open[1][1] - wantOpen[1].y) < 1e-6,
-    `spun vertex: got ${open[1]}, want [${wantOpen[1].x}, ${wantOpen[1].y}]`,
+    sameSegment(open, [r.worldToScreen(-5, 0), r.worldToScreen(-5, 64)].map((p) => [p.x, p.y])),
+    `open midline: got ${JSON.stringify(open)}`,
   );
-  // …and the run's own tick is covered: the very same pose at s = e.
-  assert.ok(open[0][0] === wantOpen[0].x && open[0][1] === wantOpen[0].y, 'the hinge is fixed');
 
   // No geometry → nothing to draw (a timeline alone never invents a
   // leaf): clear the geom, the next frame has no door stroke at all.
