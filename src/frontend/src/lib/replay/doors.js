@@ -58,7 +58,9 @@ export function parseDoorGeom(doc) {
 // origin and runs {s, e, st, y} (start, end, state, ABSOLUTE yaw),
 // runs sorted by start tick (defensive: the writer already sorts).
 // `st` (the transmitted m_eDoorState) rides along for provenance; the
-// POSE (`y`) is what places a leaf.
+// POSE (`y`) is what places a leaf. `gone` is the door's destroyed
+// spans {s, e} ([s, e) ticks; the key is absent in older documents and
+// reads as none).
 export function parseDoorRuns(doc) {
   const out = [];
   for (const t of (doc && doc.doors) || []) {
@@ -75,13 +77,21 @@ export function parseDoorRuns(doc) {
     }
     if (!runs.length) continue;
     runs.sort((a, b) => a.s - b.s);
-    out.push({ c: t.c, o: [t.o[0], t.o[1], t.o[2]], runs });
+    const gone = [];
+    for (const g of Array.isArray(t.g) ? t.g : []) {
+      if (!Array.isArray(g) || g.length !== 2) continue;
+      const [s, e] = g;
+      if (![s, e].every(Number.isFinite) || e <= s) continue;
+      gone.push({ s, e });
+    }
+    out.push({ c: t.c, o: [t.o[0], t.o[1], t.o[2]], runs, gone });
   }
   return out.length ? out : null;
 }
 
 // composeDoorDraws — geometry + timeline → the draw list: each door
-// with its MATCHED runs as yaw deltas from its closed pose. The match is
+// with its MATCHED runs as yaw deltas from its closed pose and its
+// matched destroyed spans. The match is
 // the occluder's matchTracks (encounter/doors.go): same classname and an
 // origin within DOOR_ORIGIN_TOLERANCE — by identity, never by index
 // (the demo recycles entity indices). Several tracks may match one door
@@ -100,7 +110,14 @@ export function composeDoorDraws(geom, runs) {
       }
       matched.sort((a, b) => (a.s !== b.s ? a.s - b.s : a.e - b.e));
     }
-    return { c: d.c, o: d.o, y: d.y, p: d.p, runs: matched };
+    const gone = [];
+    if (Array.isArray(runs)) {
+      for (const t of runs) {
+        if (t.c !== d.c || dist3(t.o, d.o) > DOOR_ORIGIN_TOLERANCE) continue;
+        for (const g of t.gone || []) gone.push(g);
+      }
+    }
+    return { c: d.c, o: d.o, y: d.y, p: d.p, runs: matched, gone };
   });
 }
 
@@ -124,6 +141,14 @@ export function doorYawAt(runs, tick) {
   const p = runs[lo - 1];
   if (tick > p.e) return 0;
   return p.dy;
+}
+
+// doorDestroyedAt — whether a destroyed span covers tick: a door is gone
+// from the world over [s, e) (encounter's destroyedAt, verbatim in JS).
+// A destroyed door is not drawn and blocks nothing.
+export function doorDestroyedAt(gone, tick) {
+  if (!gone || !gone.length || !Number.isFinite(tick)) return false;
+  return gone.some((g) => tick >= g.s && tick < g.e);
 }
 
 // doorLeafPoints — the door's hull at yaw delta, in WORLD XY: every

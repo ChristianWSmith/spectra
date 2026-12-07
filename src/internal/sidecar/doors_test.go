@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/ChristianWSmith/spectra/internal/encounter"
@@ -189,5 +190,65 @@ func TestDoorTimelineStaleAndAbsent(t *testing.T) {
 	// A directory that never carried the stream answers the same way.
 	if _, err := ReadDoors(t.TempDir()); !errors.Is(err, ErrNoDoors) {
 		t.Fatalf("want ErrNoDoors for an empty match dir, got %v", err)
+	}
+}
+
+// TestDoorDestroyedSpansRoundTrip pins the "g" key: a destroyed door carries
+// its [start,end) spans, a door never destroyed omits the key entirely, and a
+// document written before the key existed decodes to no destroyed spans.
+func TestDoorDestroyedSpansRoundTrip(t *testing.T) {
+	dir := t.TempDir()
+	w, err := NewWriter(dir, 64)
+	if err != nil {
+		t.Fatalf("NewWriter: %v", err)
+	}
+	tracks := []encounter.DoorTrack{
+		{
+			Class:  "prop_door_rotating",
+			Origin: [3]float64{1, 2, 3},
+			Runs:   []encounter.DoorRun{{Start: 10, End: 20, State: 0, Yaw: 0}},
+			Gone:   []encounter.DoorSpan{{Start: 30, End: 40}, {Start: 50, End: 60}},
+		},
+		{
+			Class:  "prop_door_rotating",
+			Origin: [3]float64{4, 5, 6},
+			Runs:   []encounter.DoorRun{{Start: 10, End: 20, State: 0, Yaw: 0}},
+		},
+	}
+	if err := w.AddDoors(tracks); err != nil {
+		t.Fatalf("AddDoors: %v", err)
+	}
+	if _, err := w.Close(64); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+	raw, err := ReadDoors(dir)
+	if err != nil {
+		t.Fatalf("ReadDoors: %v", err)
+	}
+	var doc struct {
+		Doors []struct {
+			Gone [][]int `json:"g"`
+		} `json:"doors"`
+	}
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	if len(doc.Doors) != 2 {
+		t.Fatalf("doors = %d, want 2", len(doc.Doors))
+	}
+	if want := [][]int{{30, 40}, {50, 60}}; !reflect.DeepEqual(doc.Doors[0].Gone, want) {
+		t.Fatalf("destroyed spans = %v, want %v", doc.Doors[0].Gone, want)
+	}
+	if !strings.Contains(string(raw), `"g":`) || doc.Doors[1].Gone != nil {
+		t.Fatalf("the never-destroyed door carries a g key: %s", raw)
+	}
+
+	// A file from before the key existed: no g key, so no destroyed spans.
+	var old wireDoors
+	if err := json.Unmarshal([]byte(`{"doors":[{"c":"prop_door_rotating","o":[1,2,3],"r":[[10,20,0,0]]}]}`), &old); err != nil {
+		t.Fatalf("old format does not decode: %v", err)
+	}
+	if len(old.Doors) != 1 || old.Doors[0].Gone != nil {
+		t.Fatalf("old format read %+v, want no destroyed spans", old.Doors)
 	}
 }

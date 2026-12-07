@@ -253,3 +253,35 @@ func TestDoorOccluderWithoutArtifact(t *testing.T) {
 func shift(p [3]float64, dx float64) [3]float64 {
 	return [3]float64{p[0] + dx, p[1], p[2]}
 }
+
+// TestDoorOccluderSkipsDestroyedDoor pins the destroyed-door half of the
+// occluder: a closed door blocks the crossing ray, a destroyed span over that
+// tick lets it through, and the door blocks again from the respawn tick. A
+// track of another door never reaches this one.
+func TestDoorOccluderSkipsDestroyedDoor(t *testing.T) {
+	path := writeDoorFile(t, closedDoor("prop_door_rotating", [3]float64{0, 0, 0}))
+	geom, err := LoadDoorGeometry(path)
+	if err != nil {
+		t.Fatalf("LoadDoorGeometry: %v", err)
+	}
+	tracks := []DoorTrack{
+		{Class: "prop_door_rotating", Origin: [3]float64{0, 0, 0}, Gone: []DoorSpan{{Start: 100, End: 200}}},
+		{Class: "prop_door_rotating", Origin: [3]float64{500, 0, 0}, Gone: []DoorSpan{{Start: 300, End: 400}}},
+	}
+	occ := geom.Occluder(tracks)
+	cases := []struct {
+		tick      int
+		wantBlock bool
+	}{
+		{99, true},   // standing, closed
+		{100, false}, // destroyed from its first tick
+		{199, false}, // ...still destroyed
+		{200, true},  // a door stands at the origin again
+		{350, true},  // the other door's span never reaches this one
+	}
+	for _, c := range cases {
+		if got := occ(c.tick, acrossCrosses, acrossBeyond); got != c.wantBlock {
+			t.Errorf("tick %d: blocked = %v, want %v", c.tick, got, c.wantBlock)
+		}
+	}
+}

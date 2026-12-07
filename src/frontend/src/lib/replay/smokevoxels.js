@@ -53,9 +53,11 @@
 //     7-tick heartbeat: frame n lands at detTick + 7n — the journal
 //     carries no per-frame ticks, and heartbeat drift over a smoke's life
 //     only shifts the inert tail, since growth finishes in the first
-//     ~10 frames), adding only cells that are inside the grid, unblocked,
-//     within the ≤144 u horizontal radius (the replay's SMOKE_RADIUS)
-//     and within the SEED's own z-envelope (the seed spans the cloud's
+//     ~10 frames), adding only TRAVEL-ELIGIBLE cells (the ≤144 u reach
+//     is spent on travel: horizontal distance from the detonation plus the
+//     detour around blocked cells, ≤ the replay's SMOKE_RADIUS; an open
+//     smoke has no detour, so it is the plain horizontal disc) and within
+//     the SEED's own z-envelope (the seed spans the cloud's
 //     height at frame 0 — pinned 60–260 u — so growth fills it and never
 //     extends it; growing below the seed's lowest cell is not modeled —
 //     the journal carries no floor data beneath the cloud's own bottom).
@@ -246,6 +248,10 @@ export function reconstruct(frames, detTick) {
     return z >= seedZLo && z <= seedZHi;
   };
 
+  // travel-budget eligibility (the canonical rule, mirrored from
+  // smokevox.go travelEligible): the ≤144 u reach is spent on travel.
+  const elig = travelEligible(seed, blocked, inBounds);
+
   const filled = new Uint32Array(1024);
   const steps = [];
   let seeded = false;
@@ -272,13 +278,11 @@ export function reconstruct(frames, detTick) {
       neigh.length = 0;
       growNeighbors(x, y, z, neigh);
       for (const ni of neigh) {
-        if (bitHas(filled, ni) || bitHas(blocked, ni)) continue;
-        const [nx, ny, nz] = idxToCell(ni);
-        if (!inBounds(nx, ny, nz)) continue;
+        if (bitHas(filled, ni) || !bitHas(elig, ni)) continue;
         layer.push(ni);
       }
     }
-    // An empty layer means every reachable, unblocked, in-bounds cell is
+    // An empty layer means every reachable, eligible cell is
     // already filled — the graph and bounds are static, so no later frame
     // can ever add again. Growth is done; skip the remaining ~190 frames
     // (the load-time cost of scanning the grid per frame).
@@ -295,6 +299,120 @@ export function reconstruct(frames, detTick) {
   const final = [];
   for (let idx = 0; idx < 32768; idx++) if (bitHas(filled, idx)) final.push(idx);
   return { steps, final };
+}
+
+// Geodesic step costs (world units, integer so Go and JS agree bit-for-bit):
+// face 20, edge 28 (≈20√2), corner 35 (≈20√3). GEO_INF = unreachable.
+const GEO_COST_FACE = 20;
+const GEO_COST_EDGE = 28;
+const GEO_COST_CORNER = 35;
+const GEO_INF = 0x7fffffff;
+
+// geodesic — least travel cost from the seed cells to every grid cell over
+// the in-bounds cells (inB), 26-neighbour steps. blocked === null is the
+// open field; otherwise a step may not enter a blocked cell nor cut between
+// blocked cells (forbidden if any lattice point strictly inside its box is
+// blocked). Mirrors smokevox.go geodesic.
+function geodesic(seed, blocked, inB) {
+  const dist = new Int32Array(32768).fill(GEO_INF);
+  const hd = []; // binary min-heap of [cost, idx]
+  const hpush = (d, idx) => {
+    hd.push([d, idx]);
+    let i = hd.length - 1;
+    while (i > 0) {
+      const p = (i - 1) >> 1;
+      if (hd[p][0] <= hd[i][0]) break;
+      [hd[p], hd[i]] = [hd[i], hd[p]];
+      i = p;
+    }
+  };
+  const hpop = () => {
+    const top = hd[0];
+    const last = hd.pop();
+    if (hd.length) {
+      hd[0] = last;
+      let i = 0;
+      for (;;) {
+        const l = 2 * i + 1;
+        const r = l + 1;
+        let m = i;
+        if (l < hd.length && hd[l][0] < hd[m][0]) m = l;
+        if (r < hd.length && hd[r][0] < hd[m][0]) m = r;
+        if (m === i) break;
+        [hd[m], hd[i]] = [hd[i], hd[m]];
+        i = m;
+      }
+    }
+    return top;
+  };
+  for (const c of seed) {
+    if (dist[c] !== 0) {
+      dist[c] = 0;
+      hpush(0, c);
+    }
+  }
+  while (hd.length) {
+    const [d, idx] = hpop();
+    if (d !== dist[idx]) continue;
+    const [x, y, z] = idxToCell(idx);
+    for (let dz = -1; dz <= 1; dz++)
+      for (let dy = -1; dy <= 1; dy++)
+        for (let dx = -1; dx <= 1; dx++) {
+          if (dx === 0 && dy === 0 && dz === 0) continue;
+          const nx = x + dx;
+          const ny = y + dy;
+          const nz = z + dz;
+          if (nx < 0 || ny < 0 || nz < 0 || nx > 31 || ny > 31 || nz > 31) continue;
+          if (!inB(nx, ny, nz)) continue;
+          const nc = mortonEncode(nx, ny, nz);
+          if (blocked && (bitHas(blocked, nc) || squeezesBlocked(x, y, z, dx, dy, dz, blocked))) continue;
+          const nz3 = (dx !== 0) + (dy !== 0) + (dz !== 0);
+          const cost = nz3 === 1 ? GEO_COST_FACE : nz3 === 2 ? GEO_COST_EDGE : GEO_COST_CORNER;
+          const nd = d + cost;
+          if (nd < dist[nc]) {
+            dist[nc] = nd;
+            hpush(nd, nc);
+          }
+        }
+  }
+  return dist;
+}
+
+// squeezesBlocked — a diagonal step passes between blocked cells: any
+// lattice point strictly inside its box (the non-empty proper subsets of its
+// nonzero axis offsets) is blocked. Mirrors smokevox.go squeezesBlocked.
+function squeezesBlocked(x, y, z, dx, dy, dz, blocked) {
+  for (const ox of [0, dx])
+    for (const oy of [0, dy])
+      for (const oz of [0, dz]) {
+        if ((ox === 0 && oy === 0 && oz === 0) || (ox === dx && oy === dy && oz === dz)) continue;
+        const px = x + ox;
+        const py = y + oy;
+        const pz = z + oz;
+        if (px < 0 || py < 0 || pz < 0 || px > 31 || py > 31 || pz > 31) continue;
+        if (bitHas(blocked, mortonEncode(px, py, pz))) return true;
+      }
+  return false;
+}
+
+// travelEligible — the growth's fill set (seed cells excluded: always filled).
+// A cell is eligible when the seed reaches it over in-bounds unblocked cells
+// and horizontalDistance(cell, det) + detour ≤ VOX_RADIUS_U, detour =
+// gFree − gOpen. Mirrors smokevox.go travelEligible.
+function travelEligible(seed, blocked, inB) {
+  const gOpen = geodesic(seed, null, inB);
+  const gFree = geodesic(seed, blocked, inB);
+  const elig = new Uint32Array(1024);
+  for (let idx = 0; idx < 32768; idx++) {
+    if (gFree[idx] === GEO_INF) continue;
+    const [x, y] = idxToCell(idx);
+    const dx = (x - VOX_CENTER) * VOX_CELL_U;
+    const dy = (y - VOX_CENTER) * VOX_CELL_U;
+    const hdist = Math.sqrt(dx * dx + dy * dy);
+    const detour = gFree[idx] - gOpen[idx];
+    if (hdist + detour <= VOX_RADIUS_U) bitSet(elig, idx);
+  }
+  return elig;
 }
 
 // base64Bytes — one wire `log` string → bytes. Browsers and node both
