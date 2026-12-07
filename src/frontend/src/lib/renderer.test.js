@@ -6094,12 +6094,14 @@ test('decoy throw arc ends at the REST position; the blast animates from the unp
 //
 // Multi-floor packs (meta.layers) lay their layer images side by side in
 // this one canvas; every world-positioned element must project through
-// ITS OWN layer's panel, the layer labels only appear on multi-panel
-// packs, and the CS2 T/⊥ elevation marks (orientation SETTLED 2026-11-08:
+// ITS OWN layer's panel, and the CS2 T/⊥ elevation marks (orientation
+// SETTLED 2026-11-08:
 // above → ⊥ BELOW the marker, below → T ABOVE it) draw behind the entity
 // ONLY when an elevation_regions box claims its XY (region-only — there
 // is no per-floor threshold anymore). The single-layer path keeps
-// its exact pre-layers geometry.
+// its exact pre-layers geometry. (The panel NAME labels — "Upper"/
+// "Lower" over the radar — were removed by owner ruling 2026-12-07: the
+// panel an entity lands on is its floor, so nothing draws the name.)
 
 // layerMeta — a nuke-shaped two-layer pack (real bands: default
 // [-495, 10000) upper, lower [-10000, -495); shared transform).
@@ -6135,7 +6137,7 @@ const LAYER_PLAYERS = [
   { steamId: '2', name: 'bob', side: 't' },
 ];
 
-test('multi-layer pack: side-by-side panels, layer labels, per-layer projection', () => {
+test('multi-layer pack: side-by-side panels, no layer labels, per-layer projection', () => {
   headlessGlobals();
   const data = synthStore(1300, 2);
   // slot0 walks the LOWER floor (z = -600 ∈ [-10000, -495)); slot1 stays
@@ -6164,10 +6166,11 @@ test('multi-layer pack: side-by-side panels, layer labels, per-layer projection'
   );
   assert.equal(radars[0].args[2], radars[1].args[2], 'panels share the top edge');
 
-  // Layer labels — only on the multi-panel pack.
+  // Layer labels are GONE (owner ruling 2026-12-07): neither panel's
+  // name is ever painted over the radar.
   const texts = textsSince(canvas.log);
-  assert.ok(texts.includes('Upper'), 'the default layer is labelled');
-  assert.ok(texts.includes('Lower'), 'the lower layer is labelled');
+  assert.ok(!texts.includes('Upper'), 'the default layer draws no label');
+  assert.ok(!texts.includes('Lower'), 'the lower layer draws no label');
 
   // Per-layer projection: the SAME world point lands on its own panel —
   // z on the lower band shifts by exactly one panel pitch, unknown z
@@ -6194,53 +6197,10 @@ test('multi-layer pack: side-by-side panels, layer labels, per-layer projection'
   r.destroy();
 });
 
-// C5: the layer label never lands in the TOP BAND (the score box / kill
-// feed region): its natural spot is just above the panel's top edge, but
-// when that edge rides up under LAYER_LABEL_MIN_Y the label drops to the
-// panel's VERTICAL CENTRE — still over its own floor — and the final
-// floor keeps the invariant for a panel riding entirely above it.
-test('layer label: never draws at y < 40 — it drops to the panel centre when its top edge enters the band', () => {
-  headlessGlobals();
-  const data = synthStore(1300, 2);
-  const engine = createEngine(data, 64);
-  const canvas = recordingCanvas(); // 800×600
-  const r = createRenderer(canvas, { engine, data, players: LAYER_PLAYERS });
-  const upper = { width: 1024, height: 1024, src: 'radar.png' };
-  const lower = { width: 1024, height: 1024, src: 'radar_lower.png' };
-  r.setPack(layerMeta(), upper, null, [upper, lower]);
-  r.resize();
-
-  const radarBox = (from = 0) =>
-    opsSince(canvas.log, 'drawImage', from).find((e) => e.args[0] && e.args[0].src === 'radar.png');
-  const label = (name, from = 0) =>
-    opsSince(canvas.log, 'fillText', from).find((e) => e.args[0] === name);
-
-  // NORMAL placement (unchanged): the panel's top edge is well clear of
-  // the band, so the label sits just above it.
-  const top0 = radarBox().args[2];
-  assert.ok(top0 - 6 >= 40, `fixture must start below the band (panel top ${top0})`);
-  assert.equal(label('Upper').args[2], top0 - 6, 'above the panel top edge by default');
-
-  // Pan the camera up until the panel's top edge rides INTO the band —
-  // the label must drop to the panel's vertical centre instead.
-  const mark = canvas.log.length;
-  r.panBy(0, 20 - top0); // panelTop_new = panelTop_old + dy → 20
-  r.draw();
-  const img = radarBox(mark);
-  const movedTop = img.args[2];
-  assert.ok(movedTop - 6 < 40, `the top edge is in the band now (${movedTop})`);
-  for (const name of ['Upper', 'Lower']) {
-    const l = label(name, mark);
-    assert.ok(l, `${name} still labels its panel`);
-    assert.ok(l.args[2] >= 40, `${name} never draws at y < 40 (got ${l.args[2]})`);
-    assert.equal(
-      l.args[2],
-      movedTop + img.args[4] / 2,
-      `${name} dropped to the panel's vertical centre`,
-    );
-  }
-  r.destroy();
-});
+// C5 (layer-label placement — the label draw it pinned was removed by
+// owner ruling 2026-12-07): nothing paints a layer name, so the TOP BAND
+// rule it enforced has no writer; the band itself is unchanged for the
+// score box / kill feed. The multi-layer test above pins the absence.
 
 test('elevation indicators: ⊥ below the marker when above, T above when below — region boxes only', () => {
   headlessGlobals();
@@ -7868,12 +7828,14 @@ test('radar layer cache: without an offscreen factory the cache disarms fail-sof
 test('radar layer cache: a hit replays the radar layer context residue (layers above see a miss’s state)', () => {
   headlessGlobals();
   const data = synthStore(1300, 2);
-  // MOVING slots (4 u/tick = 256 u/s): the trail layer strokes every
+  // MOVING slots (4 u/tick = 256 u/t): the trail layer strokes every
   // frame, and its stroke op records the fillStyle/font IN FORCE — which
-  // on a miss is drawLayerLabels' residue (labels set fillStyle
-  // '#d7dde8' + font 'bold 11px …' and leave them). Without the replay,
-  // the hit frame's trails would carry the previous frame's END state
-  // instead — the observable this pin exists for.
+  // on a miss is whatever state the radar pass left in force (the panel-
+  // name labels it used to leave — '#d7dde8' / 'bold 11px …' — were
+  // removed, owner ruling 2026-12-07, so the pass writes no text state
+  // at all: the snapshot captures the state the frame ENTERED with).
+  // Without the replay, the hit frame's trails would carry the previous
+  // frame's END state instead — the observable this pin exists for.
   for (let s = 0; s < data.slots.length; s++) {
     for (let f = 0; f < data.frames; f++) data.slots[s].pos[f * 4] = 10 + s * 40 + f * 4;
   }
@@ -7886,20 +7848,24 @@ test('radar layer cache: a hit replays the radar layer context residue (layers a
   engine.seekTick(200); // a real trail window (frame 200 → [8, 200])
 
   const firstTrailStroke = (from) => {
-    // The first stroke of the frame: labels only fillText, so on the miss
-    // frame the first stroke IS the trail layer's band stroke (and on the
-    // hit frame the blit is a drawImage — also after nothing that strokes).
+    // The first stroke of the frame: nothing before the trail layer
+    // strokes on this frame (the radar pass draws images only — no text
+    // state, no labels), so on both the miss frame and the hit frame the
+    // first stroke IS the trail layer's band stroke (on the hit frame the
+    // blit is a drawImage — also after nothing that strokes).
     const op = canvas.log.slice(from).find((e) => e.op === 'stroke');
     assert.ok(op, 'the trail layer strokes on this frame');
     return op;
   };
 
-  // MISS (cold): the labels draw and leave their residue.
+  // MISS (cold): the radar pass paints no text (the layer labels are
+  // gone), so the residue is the state the frame entered with — the
+  // recording context's defaults on this first frame.
   const missAt = canvas.log.length;
   r.resize();
   const missStroke = firstTrailStroke(missAt);
-  assert.equal(missStroke.fillStyle, '#d7dde8', 'sanity: the labels’ residue is in force on the miss frame');
-  assert.equal(missStroke.font, 'bold 11px system-ui, sans-serif', 'sanity: …font included');
+  assert.equal(missStroke.fillStyle, '', 'sanity: no label residue — nothing has written a fillStyle yet');
+  assert.equal(missStroke.font, '', 'sanity: …and no font either');
 
   // HIT (static camera): the same layer must see the SAME residue.
   const hitAt = canvas.log.length;
@@ -9126,5 +9092,108 @@ test('the movement trail and dot obey the same presence gate across the window t
   seq = canvas.log.slice(mark);
   assert.ok(trailStrokes(seq).length > 0, 'the trail appears when the window opens');
   assert.ok(names(seq).includes('alice'), 'the dot/label appear with it');
+  r.destroy();
+});
+
+// --- Doors (the leaf outline at its pose) -----------------------------------
+//
+// The map's door geometry (GET /api/doorgeom/<map> → setDoorGeom) draws
+// as a thin neutral outline of the leaf's hull AT its closed pose; the
+// match timeline (GET /api/sidecar/<id>/doors → setDoorRuns) spins that
+// hull about the hinge by the observed yaw delta — the step function and
+// rotation math are pinned in replay/doors.test.js; this pins the wiring:
+// the path draws, and the pose changes the path.
+
+const DOOR_GEOM = [
+  { c: 'prop_door_rotating', o: [0, 0, 0], y: 0, p: [[0, 0], [64, 0], [64, 10], [0, 10]] },
+];
+
+// doorPathPoints — the vertices of the frame's DOOR stroke: the path
+// whose stroke carries the door outline color (the first such stroke
+// from `from`), read back as the moveTo/lineTo ops before it. null when
+// the frame drew no door stroke.
+function doorPathPoints(log, from = 0) {
+  const idx = log.findIndex(
+    (e, i) =>
+      i >= from &&
+      e.op === 'stroke' &&
+      String(e.strokeStyle).startsWith('rgba(215, 221, 232, 0.85'),
+  );
+  if (idx < 0) return null;
+  const pts = [];
+  for (let i = idx - 1; i >= from; i--) {
+    const e = log[i];
+    if (e.op === 'moveTo') {
+      pts.unshift([e.args[0], e.args[1]]);
+      break;
+    }
+    if (e.op === 'lineTo') pts.unshift([e.args[0], e.args[1]]);
+  }
+  return pts;
+}
+
+test('doors: the leaf draws at its closed pose, and the timeline spins it about the hinge', () => {
+  headlessGlobals();
+  const data = synthStore(1300, 2);
+  const engine = createEngine(data, 64);
+  const canvas = recordingCanvas(); // 800×600
+  const r = createRenderer(canvas, { engine, data, players: LAYER_PLAYERS });
+  r.setPack(singlePackMeta(), { width: 1024, height: 1024, src: 'radar.png' });
+  r.setDoorGeom(DOOR_GEOM);
+  const mark = canvas.log.length;
+  r.resize();
+
+  // CLOSED pose: every hull vertex lands on its world→screen projection.
+  const closed = doorPathPoints(canvas.log, mark);
+  assert.ok(closed, 'the door outline strokes');
+  assert.equal(closed.length, 4, 'the whole hull path draws');
+  const wantClosed = [
+    r.worldToScreen(0, 0),
+    r.worldToScreen(64, 0),
+    r.worldToScreen(64, 10),
+    r.worldToScreen(0, 10),
+  ];
+  closed.forEach((p, i) => {
+    assert.ok(
+      Math.abs(p[0] - wantClosed[i].x) < 1e-6 && Math.abs(p[1] - wantClosed[i].y) < 1e-6,
+      `closed vertex ${i}: got ${p}, want [${wantClosed[i].x}, ${wantClosed[i].y}]`,
+    );
+  });
+
+  // OPEN pose (a run covering the playhead's tick, absolute yaw 90 with
+  // the closed yaw 0 → delta +90): (64, 0) swings to (0, 64).
+  engine.seekTick(600);
+  const tick = engine.state.tick;
+  r.setDoorRuns([
+    { c: 'prop_door_rotating', o: [0, 0, 0], runs: [{ s: tick, e: tick, st: 1, y: 90 }] },
+  ]);
+  const mark2 = canvas.log.length;
+  r.draw();
+  const open = doorPathPoints(canvas.log, mark2);
+  assert.ok(open, 'the pose change repaints the outline');
+  assert.equal(open.length, 4, 'the pose change repaints the hull');
+  const wantOpen = [
+    r.worldToScreen(0, 0), // the hinge never moves
+    r.worldToScreen(0, 64), // (64,0) rotated +90° about it
+    r.worldToScreen(-10, 64), // (64,10) likewise
+    r.worldToScreen(-10, 0), // (0,10) likewise
+  ];
+  assert.ok(
+    Math.abs(open[1][0] - wantOpen[1].x) < 1e-6 && Math.abs(open[1][1] - wantOpen[1].y) < 1e-6,
+    `spun vertex: got ${open[1]}, want [${wantOpen[1].x}, ${wantOpen[1].y}]`,
+  );
+  // …and the run's own tick is covered: the very same pose at s = e.
+  assert.ok(open[0][0] === wantOpen[0].x && open[0][1] === wantOpen[0].y, 'the hinge is fixed');
+
+  // No geometry → nothing to draw (a timeline alone never invents a
+  // leaf): clear the geom, the next frame has no door stroke at all.
+  r.setDoorGeom(null);
+  const mark3 = canvas.log.length;
+  r.draw();
+  assert.equal(
+    doorPathPoints(canvas.log, mark3),
+    null,
+    'no geometry, no outline',
+  );
   r.destroy();
 });

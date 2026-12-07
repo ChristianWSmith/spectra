@@ -4,6 +4,7 @@ import (
 	"context"
 	"io"
 	"os"
+	"reflect"
 	"strconv"
 	"strings"
 	"testing"
@@ -12,6 +13,17 @@ import (
 
 	"github.com/ChristianWSmith/spectra/internal/encounter"
 )
+
+// doorCaptureSink is the extract.DoorSink test double: it records the
+// one delivery so a test can compare it against the occluder's tracks.
+type doorCaptureSink struct {
+	tracks []encounter.DoorTrack
+}
+
+func (s *doorCaptureSink) AddDoors(tracks []encounter.DoorTrack) error {
+	s.tracks = tracks
+	return nil
+}
 
 // End-to-end (demo → timeline): the golden de_nuke parse must hand the
 // occluder one track per PHYSICAL door — the demo's 112 door entity
@@ -46,6 +58,7 @@ func TestGoldenNukeDoorTimeline(t *testing.T) {
 	defer dec.Close()
 
 	var got []encounter.DoorTrack
+	sink := &doorCaptureSink{}
 	opts := ParseOptions{
 		WindowOccluder: func(_ string, tracks []encounter.DoorTrack) (encounter.Occluder, error) {
 			got = tracks
@@ -53,10 +66,20 @@ func TestGoldenNukeDoorTimeline(t *testing.T) {
 			// parse collects, not the geometry it is read against.
 			return func(int, [3]float64, [3]float64) bool { return false }, nil
 		},
+		// The sidecar stream's ONE delivery (extract.DoorSink): the
+		// same tracks the occluder above receives — the parse's two
+		// timeline consumers can never diverge.
+		Doors: sink,
 	}
 	m, err := Parse(context.Background(), dec, opts)
 	if err != nil {
 		t.Fatalf("parse golden de_nuke: %v", err)
+	}
+	if sink.tracks == nil {
+		t.Fatal("DoorSink never called: the parse collected a timeline but delivered no stream")
+	}
+	if !reflect.DeepEqual(sink.tracks, got) {
+		t.Fatalf("DoorSink tracks differ from the occluder's:\nsink:    %+v\noccluder: %+v", sink.tracks, got)
 	}
 	for _, w := range m.Warnings {
 		if strings.Contains(w, "sight-line") {

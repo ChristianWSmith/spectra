@@ -200,7 +200,15 @@ type ParseOptions struct {
 	// (SmokeVoxSink — smokevox.go). Gated exactly like GrenadePaths.
 	// Nil means no journal capture.
 	SmokeVoxels SmokeVoxSink
-	NetKey      []byte
+	// Doors, if non-nil, receives the parse's complete door pose
+	// timeline ONCE at parse end (DoorSink — doors.go): the same
+	// tracks the WindowOccluder call below serves, so the stored
+	// stream (doors.json) and the in-memory occluder carry identical
+	// poses. Collected while the window collector runs (a parse with
+	// no WindowOccluder collects none and never calls the sink).
+	// Nil means no timeline stream.
+	Doors  DoorSink
+	NetKey []byte
 	// OnBuild, if non-nil, is called once when the parse has finished and the
 	// match is about to be assembled (a.build): the demo's frames are all read,
 	// and this is the tail work before the caller can save anything. Nil is safe.
@@ -787,16 +795,26 @@ func Parse(ctx context.Context, r io.Reader, opts ParseOptions) (*models.Extract
 	}
 	if wc != nil {
 		wc.voxels = voxTLs
-	}
-	if wc != nil && len(wc.frames) > 0 {
-		// The map name is final only now. A missing geometry cache is a
-		// warning: the match still imports, without windows.
-		occ, err := opts.WindowOccluder(m.Match.Map, wc.doors.tracks())
-		if err != nil {
-			m.Warnings = append(m.Warnings, "sight-line checks skipped: "+err.Error())
-		} else {
-			wc.occ = occ
-			wc.build(m)
+		// The door timeline's tracks feed BOTH consumers from here:
+		// the stored stream (the DoorSink below — doors.json, the
+		// replay's animated leaves) and the sight-line occluder. One
+		// slice, one sort — the two can never disagree about a pose.
+		doorTracks := wc.doors.tracks()
+		if opts.Doors != nil && len(doorTracks) > 0 {
+			if err := opts.Doors.AddDoors(doorTracks); err != nil {
+				return nil, fmt.Errorf("extract: door sink: %w", err)
+			}
+		}
+		if len(wc.frames) > 0 {
+			// The map name is final only now. A missing geometry cache is a
+			// warning: the match still imports, without windows.
+			occ, err := opts.WindowOccluder(m.Match.Map, doorTracks)
+			if err != nil {
+				m.Warnings = append(m.Warnings, "sight-line checks skipped: "+err.Error())
+			} else {
+				wc.occ = occ
+				wc.build(m)
+			}
 		}
 	}
 	return m, nil

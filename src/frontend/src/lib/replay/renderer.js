@@ -50,6 +50,10 @@ import { disconnectSet, isDisconnectSelfKill } from './selfkill.js';
 // Layer assignment + the T/⊥ elevation rules (pure — node-tested in
 // src/lib/layers.test.js).
 import { elevationFor, layerIndexForZ } from './layers.js';
+// Door leaves: the pure pose math (document parse, identity match, the
+// yaw step function and the hull rotation — node-tested in
+// src/lib/replay/doors.test.js).
+import { composeDoorDraws, doorLeafPoints, doorYawAt } from './doors.js';
 import { slotStateAt } from './state.js';
 // The additive frame-time probe (frameprobe.js — what it measures and
 // how to dump it is documented at the top of that module). Draw timing
@@ -367,6 +371,17 @@ const DROP_AMMO_ELEV = 5; // px — extra baseline drop when an elevation bar
 const LAYER_GAP = 32; // image px between side-by-side layer panels: the
 //                     // camera space spans the combined extent, so the
 //                     // gutter scales with zoom like the panels do
+// --- Doors (the leaf outline over its floor's panel) --------------------------
+// Map furniture, not a gameplay layer: a thin NEUTRAL outline in the
+// existing light-neutral family (the #d7dde8 text/neutral — no new
+// color language, no state colors: the ROTATION is the open/closed
+// read, owner rule). The dark under-stroke is the same halo every
+// colored stroke here uses, so the outline reads over bright radar.
+const DOOR_STROKE = 'rgba(215, 221, 232, 0.85)'; // the leaf outline
+const DOOR_UNDER = 'rgba(0, 0, 0, 0.5)'; // its dark halo
+const DOOR_FILL = 'rgba(215, 221, 232, 0.10)'; // a whisper of interior
+const DOOR_LINE_W = 1.25; // px — the outline itself
+const DOOR_UNDER_W = 3; // px — the halo's width (halo → color, one path)
 // --- Elevation indicators (T / ⊥ — CS2.md "Radar elevation indicators") -------
 // Fixed CSS-px geometry: the marks never scale with zoom, so they stay
 // legible at every camera level. Orientation is the SETTLED CS2 rule:
@@ -1579,7 +1594,6 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
       );
       if (d) {
         p.id = d.id || 'default';
-        p.name = d.name || null;
         p.zMin = d.zMin; // makeTransform already normalized to number|null
         p.zMax = d.zMax;
       }
@@ -1905,6 +1919,29 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
   // the other world setters; no rebuild (the lookup is per row per frame).
   function setSmokeVoxels(journals) {
     smokeVoxels = journals || null;
+  }
+
+  // Door geometry + timeline → the door draw list. The two arrive on
+  // different channels — the MAP geometry with the radar pack
+  // (setDoorGeom: preload.js loadPackStage → GET /api/doorgeom/<map>)
+  // and the MATCH timeline with the world side channels (setDoorRuns:
+  // world.js loadDoors → GET /api/sidecar/<id>/doors) — so either may
+  // land first and every assignment recomposes the list from whatever
+  // both sides currently hold (composeDoorDraws keeps both inputs).
+  // Geometry null (a map without door artifacts) → empty list: there is
+  // no honest leaf to draw, timeline or not. Timeline null (the common
+  // case: a demo without door entities) → every door at its closed lump
+  // pose.
+  let doorGeom = null;
+  let doorRuns = null;
+  let doorDraws = [];
+  function setDoorGeom(list) {
+    doorGeom = list || null;
+    doorDraws = composeDoorDraws(doorGeom, doorRuns);
+  }
+  function setDoorRuns(list) {
+    doorRuns = list || null;
+    doorDraws = composeDoorDraws(doorGeom, doorRuns);
   }
 
   // rebuildPolylines — THE throw→det pairing pass (was setLandmarks'
@@ -2430,14 +2467,15 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
     ctx.drawImage(radarCache.canvas, 0, 0);
     ctx.restore();
     // …then replay the context residue the skipped path would have left —
-    // drawRadar's smoothing state plus drawLayerLabels' text/shadow/fill
-    // writes, captured VERBATIM at snapshot time (whatever they actually
+    // drawRadar's smoothing state plus any context state a radar pass
+    // writes, captured VERBATIM at snapshot time (whatever it actually
     // left, culling included — no re-derived list to drift): the layers
     // above must see EXACTLY the state a miss would leave — a trail
     // stroke records the fillStyle in force, hudBox captures ctx.font as
     // its baseFont — or a hit would paint differently from a miss. The
-    // blit runs FIRST: today's radar drawImage happens before the labels
-    // paint anything, and a replayed shadowBlur could otherwise shadow it.
+    // blit runs FIRST: today's radar drawImage happens before any dynamic
+    // layer paints anything, and a replayed shadowBlur could otherwise
+    // shadow it.
     const r = radarCache.residue;
     ctx.imageSmoothingEnabled = r.imageSmoothingEnabled;
     ctx.imageSmoothingQuality = r.imageSmoothingQuality;
@@ -2458,10 +2496,13 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
   // leak the previous entry's pixels through the source-over blit. The
   // cache canvas is resized in place whenever the backing store changed —
   // one canvas total, never accumulated. The residue capture is the
-  // complete set drawRadar/drawLayerLabels can write (the smoothing
-  // state + the labels' font/align/baseline/fill/shadow): if either grows
-  // a new state write, add it here — a missed field means a hit would
-  // diverge from a miss.
+  // complete set the radar pass can write (the smoothing state, plus the
+  // font/align/baseline/fill/shadow the pass leaves in force — today only
+  // the smoothing fields are written here, the panel-label draw being
+  // retired 2026-12-07, but a miss must still hand the layers above
+  // exactly the state a miss has always handed them): if the radar pass
+  // grows a new state write, add it here — a missed field means a hit
+  // would diverge from a miss.
   function snapshotRadarCache(key) {
     if (radarCache.dead) return; // disarmed below: every draw misses (today's path)
     if (!radarCache.ctx) {
@@ -2499,10 +2540,11 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
     radarCache.key = key;
   }
 
-  // drawRadar — every panel's image at its side-by-side offset, then the
-  // layer LABELS (multi-panel packs only — a single-layer map must look
-  // exactly as it did before layers existed). Returns whether any panel
-  // pixels were drawn (false → the caller draws the grid instead).
+  // drawRadar — every panel's image at its side-by-side offset. Returns
+  // whether any panel pixels were drawn (false → the caller draws the
+  // grid instead). No panel LABELS draw: the owner ruled them off the
+  // radar (2026-12-07) — the floor an entity is on is the panel it
+  // lands on, and the name over the image only restated it.
   // (The radar LAYER cache lives in draw(): this function only runs on a
   // cache miss, so its cost — the full-canvas resample — is paid only
   // when something about the layer actually changed.)
@@ -2536,43 +2578,7 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
       ctx.drawImage(p.img, x, y, p.width * s, p.height * s);
       drew = true;
     }
-    if (panels.length > 1) drawLayerLabels(s);
     return drew;
-  }
-
-  // LAYER_LABEL_MIN_Y — px floor for a layer label's y (C5 of the
-  // overlay audit): everything above this line is the TOP BAND the
-  // score box and the kill feed own (region map above), so a label
-  // never paints into it — see drawLayerLabels.
-  const LAYER_LABEL_MIN_Y = 40;
-
-  // drawLayerLabels — "Upper"/"Lower" over each panel's top edge, canvas-
-  // drawn (no DOM). The label's natural spot is just above the panel's
-  // top edge, but when zooming INTO a panel pushes that edge up into the
-  // top band (sy < LAYER_LABEL_MIN_Y) the label drops to the PANEL'S
-  // VERTICAL CENTRE instead of pinning to the band — it stays over its
-  // own floor either way; the final floor keeps the invariant when a
-  // panel rides entirely above the line. Culled horizontally when the
-  // panel is out of sight. Dark-shadowed like the name labels so it
-  // reads on radar and light theme alike.
-  function drawLayerLabels(s) {
-    ctx.font = 'bold 11px system-ui, sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'alphabetic';
-    for (const p of panels) {
-      if (!p.name) continue;
-      const sx = cssW / 2 + (p.offsetX + p.width / 2 - cam.cx) * s;
-      if (sx < -60 || sx > cssW + 60) continue;
-      const panelTop = cssH / 2 - cam.cy * s; // the same y drawRadar paints at
-      let sy = panelTop - 6; // just above the panel's top edge
-      if (sy < LAYER_LABEL_MIN_Y) sy = panelTop + (p.height * s) / 2; // → its centre
-      sy = Math.max(LAYER_LABEL_MIN_Y, sy);
-      ctx.shadowColor = 'rgba(0,0,0,0.9)';
-      ctx.shadowBlur = 3;
-      ctx.fillStyle = '#d7dde8';
-      ctx.fillText(p.name, sx, sy);
-      ctx.shadowBlur = 0;
-    }
   }
 
   // sideAtFrame resolves a slot's side at frame f through the ONE
@@ -5003,6 +5009,44 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
     ctx.textBaseline = 'alphabetic';
   }
 
+  // drawDoors — every door's LEAF as an outline on its own floor's
+  // panel (panelForZ over the door's hinge Z — layers.js), posed by the
+  // match timeline at `tick`: doorYawAt is the occluder's step function
+  // (pose at the run's own tick, no interpolation; a tick no run covers
+  // — a PVS gap, a demo without doors — reads 0 = the CLOSED LUMP
+  // POSE, render_policy.go's unknown default) and doorLeafPoints spins
+  // the stored closed-pose hull about the hinge by that delta (Source
+  // yaw convention, encounter/doors.go rotateSegment's signs). The
+  // ROTATION is the whole open/closed read — no state colors (owner
+  // rule: pose is truth). save/restore keeps the stroke vocabulary out
+  // of every layer above.
+  function drawDoors(tick) {
+    if (!doorDraws.length) return;
+    ctx.save();
+    const pt = { x: 0, y: 0 };
+    for (const d of doorDraws) {
+      const pts = doorLeafPoints(d, doorYawAt(d.runs, tick));
+      const panel = panelForZ(d.o[2]);
+      ctx.beginPath();
+      for (let i = 0; i < pts.length; i++) {
+        panelToScreen(panel, pts[i][0], pts[i][1], pt);
+        if (i === 0) ctx.moveTo(pt.x, pt.y);
+        else ctx.lineTo(pt.x, pt.y);
+      }
+      ctx.closePath();
+      ctx.lineJoin = 'round';
+      ctx.fillStyle = DOOR_FILL;
+      ctx.fill();
+      ctx.lineWidth = DOOR_UNDER_W;
+      ctx.strokeStyle = DOOR_UNDER;
+      ctx.stroke();
+      ctx.lineWidth = DOOR_LINE_W;
+      ctx.strokeStyle = DOOR_STROKE;
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
   function draw() {
     if (!cssW || !cssH) return;
     const now = performance.now();
@@ -5070,6 +5114,11 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
       if (drawRadar()) snapshotRadarCache(rkey);
       else drawGrid();
     }
+    // Doors — map furniture under every gameplay layer: each leaf at
+    // its pose for this tick, drawn OUTSIDE the radar-layer cache (it
+    // animates with the playhead, so its pixels must never be captured
+    // into the static layer).
+    drawDoors(st.tick);
     if (store && store.frames > 0) {
       drawTrails(st.frame);
       drawGrenades(st.tick);
@@ -5167,6 +5216,8 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
     setGrenadeTracks,
     setFireCells,
     setSmokeVoxels,
+    setDoorGeom,
+    setDoorRuns,
     setDropLayers,
     setKitEvidence,
     setStateIndex,

@@ -11,6 +11,7 @@ import (
 
 	"github.com/klauspost/compress/zstd"
 
+	"github.com/ChristianWSmith/spectra/internal/encounter"
 	"github.com/ChristianWSmith/spectra/internal/extract"
 )
 
@@ -68,6 +69,11 @@ type Writer struct {
 	// Close.
 	smokeVox []extract.SmokeVoxRecord
 
+	// doorTracks is the parse's door pose timeline (doors.go): buffered
+	// from the ONE AddDoors call at parse end, serialized once to
+	// doors.json by Close.
+	doorTracks []encounter.DoorTrack
+
 	// facts are the match-level fields Close copies into meta.json
 	// (SetMatchFacts; zero until the caller sets them).
 	facts MatchFacts
@@ -122,6 +128,10 @@ func NewWriter(dir string, tickRate float64) (*Writer, error) {
 	// Same for the smoke voxel journals: Close rewrites smokevoxels.json
 	// only when this parse captured logs, so a stale file must go now.
 	_ = os.Remove(filepath.Join(dir, SmokeVoxName))
+	// Same for the door timeline: Close rewrites doors.json only when
+	// this parse observed doors, so a stale file must go now (a failed
+	// reprocess must not serve the previous parse's poses).
+	_ = os.Remove(filepath.Join(dir, DoorsName))
 	return &Writer{
 		dir:      dir,
 		bin:      bin,
@@ -270,6 +280,12 @@ func (w *Writer) Close(tickRate float64) (Meta, error) {
 	// file at all when this parse captured none (a stale one was already
 	// removed at NewWriter).
 	if err := w.writeSmokeVoxels(); err != nil {
+		return meta, err
+	}
+	// Door pose timeline (doors.go): one JSON document, or no file at
+	// all when this parse observed no door entities (a stale one was
+	// already removed at NewWriter).
+	if err := w.writeDoors(); err != nil {
 		return meta, err
 	}
 	if err := w.bin.Close(); err != nil {

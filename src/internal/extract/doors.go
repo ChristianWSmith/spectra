@@ -179,6 +179,22 @@ func (d *doorTimeline) tracks() []encounter.DoorTrack {
 	return out
 }
 
+// DoorSink receives the parse's COMPLETE door pose timeline in one call
+// at parse end (sidecar.Writer.AddDoors — doors.json, the stream the
+// replay draws the animated leaves from). It is fed from the same
+// doorTimeline tracks the sight-line occluder gets, so the stored stream
+// and the in-memory occluder can never disagree about a pose. An error
+// returned from AddDoors fails the parse (a match whose timeline could
+// not be stored must not ship half a sidecar).
+//
+// The timeline is collected while the window collector runs
+// (ParseOptions.WindowOccluder — every import path wires it), so a
+// parse with no window occluder collects no timeline and delivers
+// nothing: absence is the same answer a door-less demo gives.
+type DoorSink interface {
+	AddDoors(tracks []encounter.DoorTrack) error
+}
+
 // doorServerClass normalizes a demo server class name to the entity-lump
 // classname form so a timeline key matches the extracted door artifact:
 // a leading "C" of a C-style name is dropped when a capital follows

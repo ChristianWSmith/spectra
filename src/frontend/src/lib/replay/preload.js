@@ -65,6 +65,7 @@ import { loadWorld } from './world.js';
 import { parsePositions } from './engine.js';
 import { voiceWindowTicks } from './voicewindows.js';
 import { loadMapPack } from '../components/mapxform.js';
+import { parseDoorGeom } from './doors.js';
 import { normTickRate } from '../fmt.js';
 
 // --- The stage ledger --------------------------------------------------------
@@ -355,7 +356,7 @@ export function dropRejectedReplayPreload(id) {
 // positions, state, pack or world read ever fires for it.
 //   meta       getReplayMeta — the gate itself; a rejection is a hard failure
 //   state      loadState — null when absent/corrupt (fail-soft)
-//   pack       radar pack after the match row names the map — {pack, transform, img, layerImgs} or null
+//   pack       radar pack after the match row names the map — {pack, transform, img, layerImgs, doors} or null (doors = the map's door geometry, GET /api/doorgeom/<map>, fail-soft null)
 //   positions  positions fetch + parsePositions — the parsed store, or null
 //   world      loadWorld — after state AND positions; null when gated
 //   events     conn/blind/chat rows — {connRows, blinds, chatLines} or null
@@ -484,6 +485,7 @@ async function assembleBundle(s) {
     packTf: packParts ? packParts.transform : null,
     radarImg: packParts ? packParts.img : null,
     layerImgs: packParts ? packParts.layerImgs : null,
+    doorGeom: packParts ? packParts.doors : null,
     data,
     world,
     connRows: ev ? ev.connRows : [],
@@ -568,15 +570,30 @@ async function fetchPositions(id, entry) {
 // null — the renderer skips that panel's pixels (the grid shows
 // through), never an error.
 async function loadPackStage(map, entry) {
-  const empty = { pack: null, transform: null, img: null, layerImgs: null };
+  const empty = { pack: null, transform: null, img: null, layerImgs: null, doors: null };
   if (!map) {
     completeStage(entry, 'pack');
     return empty;
   }
+  // Door geometry (GET /api/doorgeom/<map> — mappack/doorgeom.go): the
+  // MAP-static door list rides the pack stage because both are keyed by
+  // the map name. Fail-soft like every side channel: a map without a
+  // <map>.doors artifact (no door entities on it — the common case), a
+  // rejected read and a malformed document all answer null (no doors
+  // drawn), and it NEVER rejects the stage — the radar still loads.
+  const doorGeomP = (async () => {
+    try {
+      const res = await fetch(`/api/doorgeom/${encodeURIComponent(map)}`);
+      if (!res.ok) return null; // 404 = the map has no door artifact
+      return parseDoorGeom(await res.json());
+    } catch {
+      return null;
+    }
+  })();
   const p = await loadMapPack(map);
   if (!p || !p.meta) {
     completeStage(entry, 'pack');
-    return empty;
+    return { ...empty, doors: await doorGeomP };
   }
   const files = [];
   if (Array.isArray(p.meta.layers) && p.meta.layers.length) {
@@ -607,6 +624,7 @@ async function loadPackStage(map, entry) {
     transform: p.transform,
     img: imgs.length ? imgs[0] : null,
     layerImgs: imgs,
+    doors: await doorGeomP,
   };
 }
 
