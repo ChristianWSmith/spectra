@@ -13,7 +13,9 @@ const WEAPON_TYPE_OF = Object.freeze({
   'SSG 08': 'sniper', 'AWP': 'sniper', 'SCAR-20': 'sniper', 'G3SG1': 'sniper',
 });
 // The grenades: thrown utility, never a weapon of a player's expansion.
-const GRENADES = new Set(['HE Grenade', 'Flashbang', 'Smoke Grenade', 'Molotov', 'Incendiary Grenade', 'Decoy Grenade']);
+// The grenades in the app's canonical order (the Go utilityWeaponKinds order, models/weapons.go).
+export const GRENADE_ORDER = Object.freeze(['HE Grenade', 'Flashbang', 'Smoke Grenade', 'Molotov', 'Incendiary Grenade', 'Decoy Grenade']);
+const GRENADES = new Set(GRENADE_ORDER);
 
 export const WEAPON_TYPE_ORDER = Object.freeze(['rifle', 'smg', 'heavy', 'sniper', 'pistol', 'other']);
 
