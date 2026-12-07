@@ -129,6 +129,7 @@ export const BUILTIN_HELPERS = Object.freeze({
     scoreThrough: 'the scoreline through a round',
     sideAtRound: 'the side a team held in a round',
     lossPips: 'the loss-bonus pips of an equip value',
+    gearLoadout: 'one player’s gear for the gear table: knives and the C4 left out, in its side’s order',
     moneyResetIndexes: 'the money-reset rounds of a match',
     openPlayer: 'open a player’s profile',
     playerSideClassAt: 'the team colour class of a player on a round',
