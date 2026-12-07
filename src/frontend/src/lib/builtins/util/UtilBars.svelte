@@ -1,9 +1,9 @@
 <script>
   import { PendingDot } from 'spectra/helpers';
-  import { groupBy, sideBySteam, S, EChart, chartToken, teamKeyAt, teamClass, openRoundsTab } from 'spectra/helpers';
+  import { groupBy, sideBySteam, S, EChart, chartToken, colorblindOn, teamBarItemStyle, teamKeyAt, teamClass, openRoundsTab } from 'spectra/helpers';
   // Utility per-round bars, one card per measure: `measure` is 'damage' (utility
   // damage) or 'blind' (blind time). One bar per team per round, its colour the
-  // team (lime or magenta, owner ruling R5); no pattern overlay. The card hides when the
+  // team (lime or magenta, owner ruling R5); the colourblind mode adds a stripe to team-b. The card hides when the
   // filtered throws have nothing to draw. The bars are an EChart over every round of the
   // match, so the round ribbon under each chart shares their round axis.
   import {
@@ -53,7 +53,10 @@
     ct: chartToken('--team-a', '#94cd2b'),
     t: chartToken('--team-b', '#ef3cb3'),
     muted: chartToken('--muted', '#888888'),
+    panel: chartToken('--panel', '#181818'),
   });
+  // Colourblind mode: team-b's bars are striped (a decal) and the legend below names the teams.
+  const CB = $derived(colorblindOn());
 
   function amount(r) {
     return MEASURE === 'damage' ? r.damage || 0 : r.flashMsTotal || 0;
@@ -157,8 +160,8 @@
     barCategoryGap: '24%',
     barGap: '8%',
     series: [
-      { name: names.ct, type: 'bar', data: series.cts, itemStyle: { color: COLOR.ct }, z: 2 },
-      { name: names.t, type: 'bar', data: series.ts, itemStyle: { color: COLOR.t }, z: 2 },
+      { name: names.ct, type: 'bar', data: series.cts, itemStyle: teamBarItemStyle(COLOR.ct), z: 2 },
+      { name: names.t, type: 'bar', data: series.ts, itemStyle: teamBarItemStyle(COLOR.t, CB ? COLOR.panel : null), z: 2 },
     ],
   });
 
@@ -178,6 +181,13 @@
       captionHidden={true}
       height={110}
     />
+    {#if CB}
+      <!-- The colourblind legend: the bar's team by name and swatch (solid = team-a, striped = team-b). -->
+      <div class="util-legend" aria-hidden="true">
+        <span class="util-legend-item"><span class="util-swatch team-a"></span>{names.ct}</span>
+        <span class="util-legend-item"><span class="util-swatch team-b"></span>{names.t}</span>
+      </div>
+    {/if}
     <div class="util-ribbon" aria-label={S.economy.stripLabel}>
       {#each ribbon as c (c.round)}
         <button

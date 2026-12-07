@@ -15,3 +15,10 @@ export function chartToken(name, fallback = '') {
   void version;
   return readChartToken(name, fallback);
 }
+
+// colorblindOn reads the colourblind mode (data-colorblind on <html>) reactively: a derivation that
+// calls it re-runs when the mode is switched, the same way chartToken re-reads a token.
+export function colorblindOn() {
+  void version;
+  return typeof document !== 'undefined' && document.documentElement.getAttribute('data-colorblind') === 'on';
+}

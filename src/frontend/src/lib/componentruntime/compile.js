@@ -218,6 +218,8 @@ export const BUILTIN_HELPERS = Object.freeze({
     readMetrics: 'read several stored metrics by name, a failed read shown as its own state',
     readMetricsAsReady: 'read several stored metrics by name, each handed to a callback as it settles',
     chartToken: 'a CSS colour token of the page, read for a chart (re-read on a theme switch)',
+    colorblindOn: 'whether the colourblind mode is on, reactive: a derivation that calls it re-runs on the switch',
+    teamBarItemStyle: 'the ECharts itemStyle of a team bar: its colour, striped with a decal when given a stripe colour',
     SQL_FACTS: 'the stored facts read of the details panel',
     SQL_ROUNDS: 'the rounds read of the rounds panel',
     SQL_SWITCHES: 'the side-switch count read',
