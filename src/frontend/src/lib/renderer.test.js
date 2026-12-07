@@ -955,8 +955,8 @@ test('world layers follow the tick: smoke/fire, death X, C4 icon, bullet tracer,
   r.draw();
   assert.ok(smokeCloud(mark).length > 0, 'the smoke cloud reaches the renderer (typed bucket)');
   assert.ok(
-    since(mark).some((e) => e.fillStyle === 'rgba(135, 180, 218, 0.3)'),
-    'the lingering smoke is clearly visible (fill 0.3, was 0.18) and CT-tinted by its thrower',
+    since(mark).some((e) => e.fillStyle === 'rgba(135, 180, 218, 0.45)'),
+    'the lingering smoke is clearly visible (fill 0.45) and CT-tinted by its thrower',
   );
   assert.ok(deathX(mark).length > 0, 'the death X marks where bob died');
   assert.ok(
@@ -1569,7 +1569,7 @@ test('round cut: the lingering smoke area clears AT the next freeze time (bounda
   r.resize();
   // alice is CT → the 50/50 CT blend of the neutral smoke gray
   // (smokeColorRGB / SMOKE_CT in renderer.js)
-  const AREA_FILL = 'rgba(135, 180, 218, 0.3)';
+  const AREA_FILL = 'rgba(135, 180, 218, 0.45)';
   const at = (tick) => {
     const mark = canvas.log.length;
     engine.seekTick(tick);
@@ -1621,7 +1621,7 @@ test('round-end cleanup: a smoke/fire detonated AFTER round_end survives to the 
     mk({ id: 4, seq: 4, tick: 450, round: 2, kind: 'round_start' }),
   ]);
   r.resize();
-  const SMOKE_FILL = 'rgba(135, 180, 218, 0.3)';
+  const SMOKE_FILL = 'rgba(135, 180, 218, 0.45)';
   const FIRE_FILL = 'rgba(235, 70, 55, 0.3)';
   const at = (tick, fill) => {
     const mark = canvas.log.length;
@@ -1666,7 +1666,7 @@ test('unpaired areas die at their measured natural lifetimes (1412 smoke / 352 i
     ],
   });
   const mk = (ev) => normalizeEvent(ev, {});
-  const SMOKE_FILL = 'rgba(135, 180, 218, 0.3)'; // alice is CT → the CT blend
+  const SMOKE_FILL = 'rgba(135, 180, 218, 0.45)'; // alice is CT → the CT blend
   const FIRE_FILL = 'rgba(235, 70, 55, 0.3)';
   const at = (tick, fill) => {
     const mark = canvas.log.length;
@@ -1701,7 +1701,7 @@ test('unpaired areas die at their measured natural lifetimes (1412 smoke / 352 i
   r.setLandmarks(areaRow('Smoke Grenade'));
   r.resize();
   assert.equal(at(1300, SMOKE_FILL), true, 'still drawing past the retired 1152-tick window');
-  assert.equal(smokeAlpha(1300), 0.3, '…at FULL alpha — the 2 s fade is anchored to 1412, not to 1152');
+  assert.equal(smokeAlpha(1300), 0.45, '…at FULL alpha — the 2 s fade is anchored to 1412, not to 1152');
   assert.equal(drawnAt(1511, 'rgba(135, 180, 218'), true, 'the unpaired smoke lives to det + 1411');
   assert.equal(drawnAt(1512, 'rgba(135, 180, 218'), false, 'and dies AT det + 1412 (the measured constant)');
   assert.equal(drawnAt(1513, 'rgba(135, 180, 218'), false, 'gone a tick later too');
@@ -1734,7 +1734,7 @@ test('a recorded areaEndTick wins over the natural window (paired), and the roun
     ],
   });
   const mk = (ev) => normalizeEvent(ev, {});
-  const SMOKE_FILL = 'rgba(135, 180, 218, 0.3)';
+  const SMOKE_FILL = 'rgba(135, 180, 218, 0.45)';
   const FIRE_FILL = 'rgba(235, 70, 55, 0.3)';
   const at = (tick, fill) => {
     const mark = canvas.log.length;
@@ -1774,7 +1774,7 @@ test('a recorded areaEndTick wins over the natural window (paired), and the roun
     mk({ id: 2, seq: 2, tick: 100, round: 1, kind: 'grenade', attacker: '1', weapon: 'Smoke Grenade', posX: 50, posY: 50, areaEndTick: 1700 }),
   ]);
   assert.equal(at(1513, SMOKE_FILL), true, 'past the 1412 fallback — the recorded end keeps it alive');
-  assert.equal(smokeAlpha(1572), 0.3, 'full alpha until exactly 2 s before the recorded end (1700 − 128)');
+  assert.equal(smokeAlpha(1572), 0.45, 'full alpha until exactly 2 s before the recorded end (1700 − 128)');
   assert.equal(drawnAt(1700, 'rgba(135, 180, 218'), false, 'dies AT the recorded end');
   const fading = smokeAlpha(1699);
   assert.ok(fading !== null && fading > 0 && fading < 0.3, `fading over its last 2 s toward the recorded end (got ${fading})`);
@@ -2484,8 +2484,8 @@ test('smoke cells: one flat fill + a silhouette-only stroke (no interior voxel l
     const ownLeft = (OWN_END - tick) / 64;
     return ownLeft < 2 ? Math.max(0, ownLeft / 2) : 1;
   };
-  const FILL = (t) => `rgba(135, 180, 218, ${0.3 * fadeAt(t)})`; // alice is CT → the CT blend
-  const STROKE = (t) => `rgba(135, 180, 218, ${0.55 * fadeAt(t)})`;
+  const FILL = (t) => `rgba(135, 180, 218, ${0.45 * fadeAt(t)})`; // alice is CT → the CT blend
+  const STROKE = (t) => `rgba(135, 180, 218, ${0.7 * fadeAt(t)})`;
   const mi = ([x, y, z]) => mortonEncode(x, y, z);
   // Fixture: a solid 3×3 footprint + an appendage cell at ANOTHER z
   // adjacent in x (the z-collapse case: same panel, different z →
@@ -3433,12 +3433,12 @@ test('smoke tint: lingering area + bloom ring take the thrower team color, neutr
   // one lone smoke detonation (no throw pair → no flight line to filter)
   const smokeRow = (attacker) =>
     mk({ id: 1, seq: 1, tick: 128, round: 1, kind: 'grenade', attacker, weapon: 'Smoke Grenade', posX: 50, posY: 50 });
-  const AREA_FILL = 'rgba(135, 180, 218, 0.3)'; // the CT 50/50 blend, fill alpha 0.3
-  const AREA_STROKE = 'rgba(135, 180, 218, 0.55)'; // …and the outline alpha 0.55
-  const T_FILL = 'rgba(205, 177, 148, 0.3)';
-  const T_STROKE = 'rgba(205, 177, 148, 0.55)';
-  const NEUTRAL_FILL = 'rgba(180, 190, 205, 0.3)'; // the pre-tint gray, verbatim
-  const NEUTRAL_STROKE = 'rgba(180, 190, 205, 0.55)';
+  const AREA_FILL = 'rgba(135, 180, 218, 0.45)'; // the CT 50/50 blend, fill alpha 0.45
+  const AREA_STROKE = 'rgba(135, 180, 218, 0.7)'; // …and the outline alpha 0.7
+  const T_FILL = 'rgba(205, 177, 148, 0.45)';
+  const T_STROKE = 'rgba(205, 177, 148, 0.7)';
+  const NEUTRAL_FILL = 'rgba(180, 190, 205, 0.45)'; // the pre-tint gray, verbatim
+  const NEUTRAL_STROKE = 'rgba(180, 190, 205, 0.7)';
   // the lingering area at the playhead: fill + stroke with a given color
   const area = (from, fill, stroke) =>
     canvas.log.slice(from).some((e) => e.op === 'fill' && e.fillStyle === fill) &&
@@ -3457,7 +3457,7 @@ test('smoke tint: lingering area + bloom ring take the thrower team color, neutr
   engine.seekTick(200); // 1.125 s old: lingering area at full alpha, bloom done
   let mark = canvas.log.length;
   r.draw();
-  assert.ok(area(mark, AREA_FILL, AREA_STROKE), 'the CT thrower tints the lingering smoke CT blue-gray at the SAME 0.3/0.55 alphas');
+  assert.ok(area(mark, AREA_FILL, AREA_STROKE), 'the CT thrower tints the lingering smoke CT blue-gray at the same alphas as the neutral');
   assert.ok(
     !canvas.log.slice(mark).some((e) => String(e.fillStyle).startsWith('rgba(180, 190, 205')),
     'a KNOWN side never falls back to the neutral gray (non-vacuous pin)',

@@ -280,6 +280,10 @@ const FIRE_CELL_RADIUS = FIRE_RADIUS / 2; // world units (65)
 // An UNRESOLVABLE thrower keeps SMOKE_GRAY exactly — a side is never
 // guessed (the repo's no-guessed-fallback rule).
 const SMOKE_GRAY = '180, 190, 205'; // rgba base — the neutral/unknown tint
+// Nominally above the fire's 0.3/0.55: the pale smoke tint reads fainter over
+// the radar than the saturated fire red at equal alpha (owner, 2026-12-07).
+const SMOKE_FILL_A = 0.45;
+const SMOKE_STROKE_A = 0.7;
 const SMOKE_CT = '135, 180, 218'; // 50% CT color + 50% smoke gray
 const SMOKE_T = '205, 177, 148'; // 50% T color + 50% smoke gray
 // --- World-layer effect windows (all TICK-derived — seek-correct) -----------
@@ -2794,7 +2798,7 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
       const ownLeft = (areaOwnEndTick(l) - tick) / tr;
       const fade = ownLeft < 2 ? Math.max(0, ownLeft / 2) : 1;
       // team-tinted (the thrower's side, 50/50 with the smoke gray — see
-      // SMOKE_CT/SMOKE_T) at the SAME 0.3/0.55 alphas as the old neutral;
+      // SMOKE_CT/SMOKE_T) at SMOKE_FILL_A/SMOKE_STROKE_A, as the neutral;
       // an unresolvable thrower keeps that neutral gray verbatim.
       const rgb = smokeColorRGB(l);
       // The SMOKE VOXEL journal (sidecar smokevoxels.json — world.js
@@ -2835,8 +2839,8 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
           // is simply not in the set — its rim's far side is empty, so
           // the carve reads as an opening, exactly like visibility
           // stamped it.
-          ctx.fillStyle = `rgba(${rgb}, ${0.3 * fade})`;
-          ctx.strokeStyle = `rgba(${rgb}, ${0.55 * fade})`;
+          ctx.fillStyle = `rgba(${rgb}, ${SMOKE_FILL_A * fade})`;
+          ctx.strokeStyle = `rgba(${rgb}, ${SMOKE_STROKE_A * fade})`;
           ctx.lineWidth = 1;
           ctx.beginPath();
           // One entry per DRAWN RECT (key → any cell that drew it): a
@@ -2892,8 +2896,8 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
         }
         continue;
       }
-      ctx.fillStyle = `rgba(${rgb}, ${0.3 * fade})`;
-      ctx.strokeStyle = `rgba(${rgb}, ${0.55 * fade})`;
+      ctx.fillStyle = `rgba(${rgb}, ${SMOKE_FILL_A * fade})`;
+      ctx.strokeStyle = `rgba(${rgb}, ${SMOKE_STROKE_A * fade})`;
       ctx.lineWidth = 1.5;
       ctx.beginPath();
       ctx.arc(c.x, c.y, r, 0, Math.PI * 2);
