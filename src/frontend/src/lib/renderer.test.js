@@ -73,6 +73,7 @@ import {
   chevronPath,
   crossPath,
   muzzleRays,
+  unionArcs,
   windowAlpha,
   blindAlpha,
   voiceBloom,
@@ -1865,18 +1866,116 @@ test('a fire stamped with only its flame-out dies THERE, never at the 450-tick w
   r.destroy();
 });
 
-// --- fire cells: ONE shared path of squares (no alpha stacking) --------------
+// --- fire cells: ONE flat union blob (circles, no alpha stacking) ------------
 //
-// The firecells wave drew each burning cell as its OWN 65 u circle
-// (FIRE_CELL_RADIUS), filled + stroked per cell — dense fire (3–6 cells
-// deep on a ~48 u grid) stacked alpha into a solid-red blob. The rework
-// mirrors the smoke's voxel cells: every burning cell is an axis-aligned
-// square at FIRE_CELL_PITCH with half-pitch extent (neighbours tile
-// edge-to-edge), ALL on ONE path — filled exactly once (flat union
-// alpha, zero stacking, ever) and stroked once (the voxel-grid
-// outline).
+// Owner ruling 2026-12-06 (the squares were rejected within hours): the
+// cells draw as CIRCLES again — the pre-existing FIRE_CELL_RADIUS = 65 u
+// — merged into a SINGLE blob. What that means mechanically, pinned
+// below: (1) every burning cell's circle rides ONE shared path FILLED
+// EXACTLY ONCE, so the alpha is flat across the whole set (the original
+// sin was per-cell fills stacking to solid red); (2) the fill's circles
+// overlap heavily (65 u radius on a ~48 u grid → median neighbour
+// distance ≈ 40 u), so the union is gap-free — unlike the squares-at-pitch
+// the owner saw slivers between; (3) the OUTLINE is the union's
+// SILHOUETTE (unionArcs) — only rim arcs are stroked, never a circle's
+// full circumference, so no interior arc shows through inside the blob
+// (stroking the shared path itself would draw all of them); (4) circle
+// geometry, organic — no squares. Partial extinguish (a dead cell leaves
+// the union) is unchanged.
 
-test('fire cells draw as one shared path of squares: a single fill, one rect per burning cell, no per-cell circles', () => {
+test('unionArcs: a neighbour covers its facing rim; the far rim stays silhouette', () => {
+  const TAU = Math.PI * 2;
+  const arcs = unionArcs([
+    { x: 0, y: 0, r: 65 },
+    { x: 48, y: 0, r: 65 },
+  ]);
+  const of = (k) => arcs.filter((s) => s.i === k);
+  const covers = (list, ang) => list.some((s) => ang >= s.a0 - 1e-9 && ang <= s.a1 + 1e-9);
+  for (const k of [0, 1]) {
+    const list = of(k);
+    assert.ok(list.length >= 1, `disc ${k} keeps a silhouette`);
+    for (const s of list) {
+      assert.ok(s.a1 > s.a0, 'an arc has width');
+      assert.ok(s.a1 - s.a0 < TAU, 'the covered span is gone — never the full circumference');
+    }
+  }
+  assert.equal(covers(of(0), 0), false, "disc 0's rim facing disc 1 is INTERIOR — no interior arc survives");
+  assert.equal(covers(of(0), Math.PI), true, 'disc 0\'s far rim is on the silhouette');
+  assert.equal(covers(of(1), Math.PI), false, "disc 1's rim facing disc 0 is interior too");
+  assert.equal(covers(of(1), 0), true, 'disc 1\'s far rim is on the silhouette');
+  assert.ok(
+    of(0).every((s) => s.a1 - s.a0 > Math.PI / 8),
+    'what survives is the bulk of the rim, not a sliver',
+  );
+});
+
+test('unionArcs: topology edge cases — disjoint, contained, coincident', () => {
+  const TAU = Math.PI * 2;
+  // Disjoint: each disc is its own whole circle (nothing covers anything).
+  const apart = unionArcs([
+    { x: 0, y: 0, r: 10 },
+    { x: 500, y: 0, r: 10 },
+  ]);
+  assert.equal(apart.length, 2, 'two independent circles');
+  for (const s of apart) assert.ok(Math.abs(s.a1 - s.a0 - TAU) < 1e-9, 'full circumference — it IS the silhouette');
+  // Contained: the buried disc contributes NOTHING (its whole rim is interior).
+  const buried = unionArcs([
+    { x: 0, y: 0, r: 100 },
+    { x: 50, y: 0, r: 10 },
+  ]);
+  assert.equal(buried.length, 1, 'only the outer disc outlines');
+  assert.equal(buried[0].i, 0);
+  // Coincident centres (equal radius): ONE of them draws — dropping both
+  // (a naive "covered by my twin" rule) would outline nothing at all.
+  const twins = unionArcs([
+    { x: 0, y: 0, r: 65 },
+    { x: 0, y: 0, r: 65 },
+  ]);
+  assert.equal(twins.length, 1, 'the union is one circle; its silhouette is one circle');
+  assert.ok(Math.abs(twins[0].a1 - twins[0].a0 - TAU) < 1e-9);
+  // Three in a row: each disc's rim facing its neighbour(s) is interior,
+  // the top/bottom flanks stay silhouette — ends keep one arc each, the
+  // middle disc two (one per flank), none of them a whole circle.
+  const row = unionArcs([
+    { x: 0, y: 0, r: 65 },
+    { x: 48, y: 0, r: 65 },
+    { x: 96, y: 0, r: 65 },
+  ]);
+  const mid = row.filter((s) => s.i === 1);
+  assert.equal(mid.length, 2, 'the middle disc faces a neighbour on EACH side: one surviving arc per flank');
+  assert.ok(mid.every((s) => s.a1 - s.a0 < Math.PI), 'neither flank is a full circumference');
+  // Two neighbours on the SAME side: their covered spans overlap and
+  // MERGE into one cut, so what survives is a single arc — never a chain
+  // of slivers.
+  const side = unionArcs([
+    { x: 0, y: 0, r: 65 },
+    { x: 40, y: 0, r: 65 },
+    { x: 40, y: 10, r: 65 },
+  ]);
+  const base = side.filter((s) => s.i === 0);
+  assert.equal(base.length, 1, 'overlapping neighbour spans merge into one cut → one surviving arc');
+  assert.ok(base[0].a1 - base[0].a0 > Math.PI, 'and it keeps the majority of the rim');
+});
+
+test('unionArcs cost: a full 16-cell fire set is microseconds a frame', () => {
+  // The densest fire CS2 ever records (≤16 burning cells, CS2.md) on the
+  // documented ~48 u grid at the drawn 65 u radius. Bound is deliberately
+  // loose (1 ms/call ≈ 1000× the measured cost and ~1/16 of a 60 fps
+  // frame) so parallel machine load can never flake it — the assertion
+  // that matters is that the O(n²) trig never approaches frame scale.
+  const discs = [];
+  for (let i = 0; i < 16; i++) discs.push({ x: (i % 4) * 48, y: Math.floor(i / 4) * 48, r: 65 });
+  let sink = 0;
+  for (let k = 0; k < 100; k++) sink += unionArcs(discs).length; // warm-up
+  const N = 5000;
+  const t0 = process.hrtime.bigint();
+  for (let k = 0; k < N; k++) sink += unionArcs(discs).length;
+  const perCallMs = Number(process.hrtime.bigint() - t0) / 1e6 / N;
+  assert.ok(sink > 0, 'the set outlines (never an empty silhouette)');
+  assert.ok(perCallMs < 1, `unionArcs averaged ${perCallMs.toFixed(4)} ms per 16-cell call (bound 1 ms)`);
+});
+
+test('fire cells draw as ONE blob: a single flat fill of full circles, silhouette stroke, no squares', () => {
   headlessGlobals();
   const data = synthStore(1300, 2);
   const engine = createEngine(data, 64);
@@ -1891,6 +1990,7 @@ test('fire cells draw as one shared path of squares: a single fill, one rect per
   });
   const mk = (ev) => normalizeEvent(ev, {});
   const FIRE_FILL = 'rgba(235, 70, 55, 0.3)';
+  const FIRE_STROKE = 'rgba(245, 90, 70, 0.55)';
   const cells = (deadTick) => {
     const c = [
       { events: [[100, 60, 60, 0, true]] },
@@ -1911,37 +2011,67 @@ test('fire cells draw as one shared path of squares: a single fill, one rect per
     r.draw();
     return canvas.log.slice(mark);
   };
+  const TAU = Math.PI * 2;
   const seq = at(200);
+  const fillAt = seq.findIndex((e) => e.op === 'fill' && e.fillStyle === FIRE_FILL);
+  assert.ok(fillAt >= 0, 'the cell set paints');
+  const strokeAt = seq.findIndex((e, k) => k > fillAt && e.op === 'stroke' && e.strokeStyle === FIRE_STROKE);
+  assert.ok(strokeAt >= 0, 'the blob gets its outline');
+  // The fill path's arcs are the arc RUN immediately before its fill
+  // (beginPath isn't recorded — nothing else interleaves inside a draw):
+  // exactly the circles pushed since the previous painted op.
+  let run = fillAt - 1;
+  while (run >= 0 && seq[run].op === 'arc') run--;
+  const fillArcs = seq.slice(run + 1, fillAt);
+  const strokeArcs = seq.slice(fillAt + 1, strokeAt).filter((e) => e.op === 'arc');
+  // (1) ZERO alpha stacking: the whole set is painted by exactly one fill.
   assert.equal(
     seq.filter((e) => e.op === 'fill' && e.fillStyle === FIRE_FILL).length,
     1,
     'ONE fill paints the whole cell set — overlapping cells can never stack alpha',
   );
-  const rects = seq.filter((e) => e.op === 'rect' && e.fillStyle === FIRE_FILL);
-  assert.equal(rects.length, 3, 'one axis-aligned square per burning cell');
-  for (const q of rects) {
-    assert.equal(q.args[2], q.args[3], 'the cell footprint is a SQUARE (equal sides)');
-    assert.ok(q.args[2] > 0, 'and has a positive extent');
+  // (2)+(4) circle-derived geometry on the fill path: one full circle per
+  // burning cell, union-filled as one shape; the squares are gone.
+  assert.equal(fillArcs.length, 3, 'one circle per burning cell on the shared path');
+  for (const a of fillArcs) {
+    assert.ok(a.args[2] > 0, 'and has a positive radius');
+    assert.ok(a.args[4] - a.args[3] >= TAU - 1e-9, 'the FILL path carries whole circles (the union, one winding)');
   }
   assert.equal(
-    seq.filter((e) => e.op === 'arc' && e.fillStyle === FIRE_FILL).length,
+    seq.filter((e) => e.op === 'rect' && e.fillStyle === FIRE_FILL).length,
     0,
-    'no per-cell circle survives — the old 65 u arcs are gone',
+    'no square anywhere — the rejected pitch footprint is gone',
   );
-  // Partial extinguish: one cell dies → its square stops drawing, and
-  // the shared fill is STILL exactly one (the rework changed the
-  // footprint, not the extinguish semantics).
+  // (3) BLOB OUTLINE: the stroke is the union's SILHOUETTE only — in this
+  // dense set (48 u apart, 65 u radius) every disc has a neighbour sitting
+  // on part of its rim, so NO circle may be stroked whole: a full-circle
+  // stroke here would be an interior arc showing through the blob.
+  assert.equal(strokeArcs.length >= 3, true, 'each burning cell contributes rim arc(s)');
+  for (const a of strokeArcs) {
+    assert.ok(a.args[4] > a.args[3], 'a silhouette arc has width');
+    assert.ok(
+      a.args[4] - a.args[3] < TAU - 1e-9,
+      'and is NOT the full circumference — no interior arc survives inside the blob',
+    );
+  }
+  // Partial extinguish: one cell dies → it leaves the union, the fill
+  // stays EXACTLY one, and the remaining pair still outlines as a blob.
   r.setFireCells(cells(150));
   const seq2 = at(200);
-  assert.equal(
-    seq2.filter((e) => e.op === 'rect' && e.fillStyle === FIRE_FILL).length,
-    2,
-    'the dead cell stops drawing (the partial extinguish is preserved)',
-  );
+  const fillAt2 = seq2.findIndex((e) => e.op === 'fill' && e.fillStyle === FIRE_FILL);
+  assert.ok(fillAt2 >= 0, 'the surviving cells still paint');
+  let run2 = fillAt2 - 1;
+  while (run2 >= 0 && seq2[run2].op === 'arc') run2--;
+  const fillArcs2 = seq2.slice(run2 + 1, fillAt2);
+  assert.equal(fillArcs2.length, 2, 'the dead cell stops drawing (the partial extinguish is preserved)');
   assert.equal(
     seq2.filter((e) => e.op === 'fill' && e.fillStyle === FIRE_FILL).length,
     1,
     'still one shared fill after the cell dies',
+  );
+  assert.ok(
+    seq2.slice(fillAt2 + 1).some((e) => e.op === 'arc' && e.strokeStyle === FIRE_STROKE),
+    'the two survivors still carry a silhouette stroke',
   );
   r.destroy();
 });

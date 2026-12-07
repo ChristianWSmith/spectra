@@ -66,10 +66,7 @@ import { LIFETIME_OVERLAY_ALPHA, remainingLifetimeFraction } from './lifetime.js
 // The inferno CELL stream's read model (firecells.js): parsed by
 // world.js loadFireCells, pushed through setFireCells, queried per
 // playhead tick in drawGrenades — cellsAt answers which cells burn NOW.
-// FIRE_CELL_PITCH (the grid spacing of the squares the cells draw as)
-// lives there too, beside the read model it describes — the same
-// ownership smokevoxels.js has over VOX_CELL_U.
-import { cellsAt, fireCellKey, FIRE_CELL_PITCH } from './firecells.js';
+import { cellsAt, fireCellKey } from './firecells.js';
 import { journalCellsAt, smokeVoxKey, VOX_CELL_U } from './smokevoxels.js';
 // fmt.js chatTag — the ONE chat display rule's tag spelling (drawChat).
 // The seconds clock (fmtClock over tickSeconds) used to ride here too,
@@ -257,14 +254,18 @@ export function areaOwnEndTick(l) {
 // stand until someone measures CS2's.
 const FIRE_RADIUS = 130; // world units
 const SMOKE_RADIUS = 144;
-// ONE fire cell's drawn extent is its GRID PITCH — the squares' size
-// comes from FIRE_CELL_PITCH (firecells.js — the read model, mirroring
-// how smokevoxels.js owns VOX_CELL_U), NOT from a drawn-radius
-// approximation: the old FIRE_CELL_RADIUS = 65 u circles stacked alpha
-// in dense fire (65 u radius on a ~48 u grid = 3–6 deep → a solid-red
-// blob). The cells' POSITIONS are measured truth (the networked
-// firegrid the sidecar records); the pitch is CS2's documented grid
-// spacing (see firecells.js).
+// ONE fire cell's drawn radius — half the area circle's, so a full
+// ~16-cell grid's union approximates the same footprint the 130 u
+// circle covers. Like FIRE_RADIUS above, this is a drawn-size
+// APPROXIMATION (CS2's cell radius is unpublished and the recorded
+// stream carries no radius at all — only positions); the cells'
+// POSITIONS are measured truth (the networked firegrid the sidecar
+// records), the radius only decides how fat each drawn blob is.
+// Every burning cell's circle goes on ONE path filled once (the union,
+// flat alpha — never per-cell fills, which stacked to solid red in
+// dense fire) and outlined by unionArcs below (the union's silhouette,
+// so the blob shows no interior arcs).
+const FIRE_CELL_RADIUS = FIRE_RADIUS / 2; // world units (65)
 // Detonated-smoke TINT — the lingering area AND its detonation bloom ring
 // read the THROWER's side (smokeColorRGB below) instead of neutral gray:
 // the team color blended 50/50 with the existing smoke gray, so a known
@@ -852,6 +853,101 @@ export function muzzleRays(cx, cy, angleRad, inner, outer, count = 5, spreadRad 
     const ca = Math.cos(a);
     const sa = Math.sin(a);
     out.push([cx + inner * ca, cy + inner * sa, cx + outer * ca, cy + outer * sa]);
+  }
+  return out;
+}
+
+// unionArcs — the SILHOUETTE of a set of screen-space discs: every arc
+// of every circle's circumference that is NOT inside another circle,
+// i.e. exactly the boundary of the discs' union (outer contour and any
+// hole contour alike — an arc borders empty space on one side, so it is
+// on the silhouette no matter which contour it belongs to). Used by the
+// fire cell draw: the discs are all filled on ONE path (the union, one
+// flat alpha — never per-cell fills, which stacked into a solid-red
+// blob), and these arcs are the ONLY things stroked, so the outline
+// traces the blob's edge with NO interior arc ever showing through
+// (stroking the shared path itself would paint every circle's full
+// circumference inside the blob).
+//
+// Input: [{x, y, r}] in one space (the fire draw passes SCREEN px).
+// Returns {i, x, y, r, a0, a1} per surviving arc — `i` is the disc's
+// index, angles in radians with a1 > a0 (a full 0..2π circle when the
+// disc has no neighbour covering any of it). Pure, no canvas, no state
+// — head-tested in src/lib/renderer.test.js (geometry pins + cost).
+//
+// Method: for each disc, the part of its circumference covered by
+// neighbour j is the angular span whose points satisfy |X(θ) − p_j| <
+// r_j — a single contiguous span [α − φ, α + φ] (α = direction to p_j,
+// φ from the law of cosines; only for circles that properly INTERSECT —
+// disjoint and one-inside-the-other cases cover nothing, and a disc
+// fully inside another is dropped whole). Subtract the merged covered
+// spans from [0, 2π); what remains is that disc's silhouette arc. Cost
+// is O(n²) trig — n ≤ ~16 burning cells (CS2.md inferno), a few
+// microseconds a frame; no offscreen pass, no raster contour trace.
+export function unionArcs(discs) {
+  const TAU = Math.PI * 2;
+  const out = [];
+  const n = discs ? discs.length : 0;
+  for (let i = 0; i < n; i++) {
+    const a = discs[i];
+    if (!a || !(a.r > 0) || !Number.isFinite(a.x) || !Number.isFinite(a.y)) continue;
+    const cut = [];
+    let hidden = false;
+    for (let j = 0; j < n && !hidden; j++) {
+      if (j === i) continue;
+      const b = discs[j];
+      if (!b || !(b.r > 0)) continue;
+      const dx = b.x - a.x;
+      const dy = b.y - a.y;
+      const d = Math.hypot(dx, dy);
+      // coincident centres: a's rim is interior iff b's disc covers it —
+      // a strictly fatter twin always, an EQUAL twin only the lower-index
+      // one claims, so a set of identical coincident discs still leaves
+      // exactly ONE silhouette (never none — that would outline nothing).
+      if (d === 0) {
+        if (b.r > a.r || (b.r === a.r && j < i)) hidden = true;
+        continue;
+      }
+      if (d + a.r <= b.r) {
+        hidden = true; // a sits entirely inside b — no silhouette of its own
+        break;
+      }
+      if (d >= a.r + b.r) continue; // disjoint — covers nothing
+      if (d + b.r <= a.r) continue; // b inside a — b's disc can't touch a's rim
+      // proper intersection: the span of a's rim facing b
+      let cos = (d * d + a.r * a.r - b.r * b.r) / (2 * d * a.r);
+      if (cos < -1) cos = -1;
+      else if (cos > 1) cos = 1;
+      const phi = Math.acos(cos);
+      const alpha = Math.atan2(dy, dx);
+      const norm = (t) => ((t % TAU) + TAU) % TAU;
+      const s = norm(alpha - phi);
+      const e = norm(alpha + phi);
+      if (s <= e) cut.push([s, e]);
+      else {
+        cut.push([s, TAU]);
+        cut.push([0, e]);
+      }
+    }
+    if (hidden) continue;
+    if (!cut.length) {
+      out.push({ i, x: a.x, y: a.y, r: a.r, a0: 0, a1: TAU });
+      continue;
+    }
+    cut.sort((p, q) => p[0] - q[0]);
+    const merged = [];
+    for (const iv of cut) {
+      const last = merged[merged.length - 1];
+      if (last && iv[0] <= last[1]) {
+        if (iv[1] > last[1]) last[1] = iv[1];
+      } else merged.push([iv[0], iv[1]]);
+    }
+    let cursor = 0;
+    for (const iv of merged) {
+      if (iv[0] > cursor + 1e-9) out.push({ i, x: a.x, y: a.y, r: a.r, a0: cursor, a1: iv[0] });
+      if (iv[1] > cursor) cursor = iv[1];
+    }
+    if (cursor < TAU - 1e-9) out.push({ i, x: a.x, y: a.y, r: a.r, a0: cursor, a1: TAU });
   }
   return out;
 }
@@ -2723,15 +2819,17 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
       const r = (FIRE_RADIUS / scaleForZ(l.z)) * cam.fit * cam.zoom;
       // The inferno CELL stream (sidecar fires.json — loadFireCells,
       // keyed by round + the startburn row's inferno entity id): the
-      // TRUE firegrid. Each burning cell draws as a square at its
-      // recorded position (z through the same scaleForZ path), all
-      // cells on ONE shared path filled once — a cell past its
-      // recorded death simply stops drawing — that IS the partial
-      // extinguish, a smoke chewing holes in the area the old single
-      // circle always painted whole. A fire row the stream cannot
-      // identify (no `fireEntity` stamp, no entry for it) falls through
-      // to today's fixed-radius circle — absence is ordinary, never a
-      // guess.
+      // TRUE firegrid. Each burning cell draws as a CIRCLE at its
+      // recorded position (z through the same scaleForZ path) — the
+      // owner's ruled primitive — all cells on ONE shared path filled
+      // once: the union, a flat alpha, so overlapping cells can never
+      // stack into a solid-red blob (the original sin this whole rework
+      // exists to kill). A cell past its recorded death simply stops
+      // drawing — that IS the partial extinguish, a smoke chewing holes
+      // in the area the old single circle always painted whole. A fire
+      // row the stream cannot identify (no `fireEntity` stamp, no entry
+      // for it) falls through to today's fixed-radius circle — absence
+      // is ordinary, never a guess.
       const cells =
         fireCells && Number.isFinite(l.fireEntity)
           ? fireCells.get(fireCellKey(l.round, l.fireEntity))
@@ -2739,28 +2837,38 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
       if (cells) {
         // Molotov/incendiary areas read RED (not orange) — the SAME
         // fill/stroke as the circle below.
-        // The cell draw MIRRORS the smoke's voxel cells above (same
-        // construction, same visual language): ONE shared path holding
-        // every burning cell as an axis-aligned square at the recorded
-        // grid pitch (FIRE_CELL_PITCH, half-pitch extent so neighbours
-        // tile edge-to-edge), filled ONCE — a flat union alpha, so
-        // overlapping cells can never stack into a solid-red blob —
-        // and stroked ONCE, which draws every square's border and so
-        // the voxel-grid outline. Squares are centred on each cell's
-        // RECORDED position (measured truth); the old per-cell 65 u
-        // circles (FIRE_CELL_RADIUS) are gone with this rework.
+        // Drawn as ONE BLOB (owner ruling 2026-12-06, after the squares
+        // rework was rejected): every burning cell is a circle of
+        // FIRE_CELL_RADIUS on a single compound path — circles at the
+        // recorded radius overlap heavily (65 u on a ~48 u grid), so the
+        // union is CONNECTED and gap-free, organic rather than a lattice
+        // of squares — filled EXACTLY ONCE (one flat union alpha; the
+        // fill paints the whole set at 0.3, never once per cell), then
+        // outlined ONCE from unionArcs: only the arcs on the union's
+        // boundary are stroked, so the silhouette shows no interior arc
+        // (stroking the shared path would draw every circle's full
+        // circumference through the middle of the blob).
         const burning = cellsAt(cells, tick) || [];
         if (burning.length) {
+          const discs = burning.map((cell) => {
+            const cc = worldToScreen(cell.x, cell.y, cell.z, scr4);
+            return {
+              x: cc.x,
+              y: cc.y,
+              r: (FIRE_CELL_RADIUS / scaleForZ(cell.z)) * cam.fit * cam.zoom,
+            };
+          });
           ctx.fillStyle = 'rgba(235, 70, 55, 0.3)';
+          ctx.beginPath();
+          for (const d of discs) ctx.arc(d.x, d.y, d.r, 0, Math.PI * 2);
+          ctx.fill();
           ctx.strokeStyle = 'rgba(245, 90, 70, 0.55)';
           ctx.lineWidth = 1;
           ctx.beginPath();
-          for (const cell of burning) {
-            const cc = worldToScreen(cell.x, cell.y, cell.z, scr4);
-            const half = ((FIRE_CELL_PITCH / 2) / scaleForZ(cell.z)) * cam.fit * cam.zoom;
-            ctx.rect(cc.x - half, cc.y - half, half * 2, half * 2);
+          for (const s of unionArcs(discs)) {
+            ctx.moveTo(s.x + s.r * Math.cos(s.a0), s.y + s.r * Math.sin(s.a0));
+            ctx.arc(s.x, s.y, s.r, s.a0, s.a1);
           }
-          ctx.fill();
           ctx.stroke();
           // The lifetime overlay keeps its meaning and footprint: the
           // area's remaining time over the area's own centre/radius.

@@ -17,7 +17,10 @@
 // Run: node --test src/lib/replay/firecells.test.js (from frontend/).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseFiresDoc, parseFireOuts, cellsAt, fireCellKey, FIRE_CELL_PITCH } from './firecells.js';
+import { parseFiresDoc, parseFireOuts, cellsAt, fireCellKey } from './firecells.js';
+// namespace import — the export-ABSENCE pin at the bottom of the file
+// (the read model carries no drawn-size constant of its own).
+import * as firecells from './firecells.js';
 
 const DOC = {
   fires: [
@@ -134,12 +137,15 @@ test('parseFireOuts: a document written before the field existed stamps nothing'
   assert.equal(parseFiresDoc(DOC).size, 3);
 });
 
-// FIRE_CELL_PITCH — the firegrid's nominal cell spacing (CS2.md's
-// inferno entry: ~48 u, ≤ ~16 burning cells). The wire carries only
-// absolute positions, so this documented spacing is the ONE place the
-// square footprint's extent comes from (the renderer's shared-path cell
-// draw); pin it so a stray edit shows up here, beside the read model.
-test('FIRE_CELL_PITCH is the 48 u firegrid spacing the squares draw at', () => {
-  assert.equal(FIRE_CELL_PITCH, 48);
-  assert.ok(Number.isFinite(FIRE_CELL_PITCH) && FIRE_CELL_PITCH > 0);
+// The DRAWN footprint's size is deliberately NOT part of this read
+// model: the wire carries only absolute cell positions (no radius, no
+// pitch — extract quantizes at 0.1 u for change compression alone). The
+// squares rework put a FIRE_CELL_PITCH = 48 here; the blob rework
+// (owner, 2026-12-06 — circles again, merged into one union) retired it,
+// and the drawn size is once again the renderer's FIRE_CELL_RADIUS
+// approximation (see its provenance comment in renderer.js). Pin the
+// ABSENCE so the square footprint's constant never creeps back.
+test('the read model exports no drawn-size constant (FIRE_CELL_PITCH is gone)', () => {
+  assert.ok(!('FIRE_CELL_PITCH' in firecells), 'no pitch constant — nothing square-shaped to draw from');
 });
+
