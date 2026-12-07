@@ -258,7 +258,7 @@ and **Generate** waits in the card's bottom-right corner from the first open onw
 - **Grenade detonation** — one per grenade type.
 
 The map carries a legend showing the value range the colours stand for (K/D is drawn on a
-two-sided scale). Once a heatmap is generated, **Save image** in the map card's corner writes
+two-sided scale). With **Colorblind mode** on, the kills ramp runs from dark amber to pale cream, and K/D zones show orange above 1 and blue below it, each marked ▲ or ▼. Once a heatmap is generated, **Save image** in the map card's corner writes
 the picture — radar and heatmap together — to a file you choose. On kinds that carry event
 rows, dragging a box over the map opens the replay filtered to what happened there — a single
 click opens one square — while kinds with no rows behind them say so instead of pretending a
@@ -289,6 +289,8 @@ of its own, so a player's trade rate can never exceed 100%.`,
     title: 'The replay',
     blocks: `The replay is Spectra's 2D viewer: a radar map of the demo playing out in real time, no CS2
 install required.
+
+With **Colorblind mode** on, the map adds shapes and dashes to the colours: T players are diamonds and CT players circles, T tracers are dotted, grenade flight lines use long dashes for CT and short dots for T, smokes show whose they are (a CT or T label, or a dashed outline for T), a defuse arc and a damaged door are dashed, and kill-feed names carry a CT or T tag.
 
 # Opening it
 

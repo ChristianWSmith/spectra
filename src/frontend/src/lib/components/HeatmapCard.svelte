@@ -4,7 +4,8 @@
   import { DASH, fmt1, fmtInt, fmtMetric } from '../fmt.js';
   import { dimPres } from '../builtins/match/panelhelpers.js';
   import { heatKindLabel, heatRegionTakesBBox } from '../heatkinds.js';
-  import { HEAT_STOPS, DEATH_STOPS, rampCss, signedRampCss } from '../heatramp.js';
+  import { HEAT_STOPS, HEAT_STOPS_CB, DEATH_STOPS, rampCss, signedRampCss } from '../heatramp.js';
+  import { colorblindOn } from '../chartcolors.svelte.js';
   import { isCounted, roundScoreLabel } from '../rounds.js';
   import { seed, remember } from '../viewstate.svelte.js';
   import { whileCurrent } from '../current.js';
@@ -142,6 +143,12 @@
   // the table read), per the zone's label, for the zone subject.
   const ZONE_GREEN = '74, 200, 120';
   const ZONE_RED = '224, 91, 91';
+  // Colorblind mode: orange above break-even, blue below (Okabe-Ito pair), with an up/down mark.
+  const ZONE_CB_UP = '230, 159, 0';
+  const ZONE_CB_DOWN = '0, 114, 178';
+  // The kills ramp the canvas and the legend both draw: the colorblind ramp in the mode.
+  const cb = $derived(colorblindOn());
+  const killsRamp = $derived(cb ? HEAT_STOPS_CB : HEAT_STOPS);
   const zoneKdOf = (label) => {
     const u = zoneReads && zoneReads.kd;
     if (!u || u.state !== 'fresh' || !zoneWho) return null;
@@ -151,12 +158,19 @@
   const zoneMarks = $derived.by(() => {
     if (!zoneOverlay) return null;
     const m = new Map();
+    const colorblind = cb;
     for (const z of zoneRows) {
       const key = z.label || z.name;
       const v = zoneKdOf(key);
       if (v === null) continue;
       const s = Math.max(-1, Math.min(1, v - 1));
-      m.set(key, { t: Math.abs(s), rgb: s >= 0 ? ZONE_GREEN : ZONE_RED, text: `K/D ${fmtMetric(v, 'float2')}` });
+      const up = s >= 0;
+      const text = `K/D ${fmtMetric(v, 'float2')}`;
+      m.set(key, {
+        t: Math.abs(s),
+        rgb: colorblind ? (up ? ZONE_CB_UP : ZONE_CB_DOWN) : up ? ZONE_GREEN : ZONE_RED,
+        text: colorblind ? `${text} ${up ? '▲' : '▼'}` : text,
+      });
     }
     return m;
   });
@@ -589,12 +603,12 @@
              kills (+) amber→red→white-hot on the right. -->
         {#if unitKind === 'kd'}
           <span class="mono heat-legend-label heat-legend-neg">−{maxLabel}</span>
-          <span class="heat-ramp signed" aria-hidden="true" style={signedRampCss(DEATH_STOPS, HEAT_STOPS)}
+          <span class="heat-ramp signed" aria-hidden="true" style={signedRampCss(DEATH_STOPS, killsRamp)}
           ></span>
           <span class="mono heat-legend-label heat-legend-pos">+{maxLabel}</span>
         {:else}
           <span class="mono heat-legend-label">0</span>
-          <span class="heat-ramp" aria-hidden="true" style={rampCss(HEAT_STOPS)}></span>
+          <span class="heat-ramp" aria-hidden="true" style={rampCss(killsRamp)}></span>
           <span class="mono heat-legend-label">{maxLabel}</span>
         {/if}
         <span class="chip heat-unit">{unit}</span>

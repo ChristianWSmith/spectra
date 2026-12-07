@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 
 import {
   HEAT_STOPS,
+  HEAT_STOPS_CB,
   DEATH_STOPS,
   intensity,
   signedIntensity,
@@ -244,3 +245,59 @@ test('renderHeatField with no signal is fully transparent', () => {
   assert.equal(out.length, 8 * 8 * 4);
   for (let i = 3; i < out.length; i += 4) assert.equal(out[i], 0);
 });
+
+// Colorblind kills ramp (data-colorblind="on"): the lightness rises monotonically over the dark
+// stage and a tan map, so the ramp reads without hue. The CIEDE2000 separation under deutan,
+// protan and tritan was checked offline (adjacent stops >= 11 apart over both backgrounds).
+const relLum = (r, g, b) => {
+  const lin = (c) => {
+    const v = c / 255;
+    return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+  };
+  return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+};
+const compositeOver = ([, r, g, b, a], [br, bg, bb]) => [
+  r * a + br * (1 - a),
+  g * a + bg * (1 - a),
+  b * a + bb * (1 - a),
+];
+
+test('colorblind kills ramp: ascending stops, lightness rising over the dark stage and tan', () => {
+  let prev = -1;
+  for (const [t] of HEAT_STOPS_CB) {
+    assert.ok(t > prev && t <= 1, 'stop t ascending in (0,1]');
+    prev = t;
+  }
+  assert.deepEqual(HEAT_STOPS_CB[0].slice(0, 1), [0], 'starts at the zero stop');
+  assert.equal(HEAT_STOPS_CB[0][4], 0, 'the zero stop is transparent');
+  for (const bg of [
+    [0x0a, 0x0d, 0x12],
+    [0x8e, 0x7c, 0x5c],
+  ]) {
+    const lum = HEAT_STOPS_CB.map((s) => relLum(...compositeOver(s, bg)));
+    for (let i = 1; i < lum.length; i++) {
+      assert.ok(lum[i] > lum[i - 1], `lightness rises at stop ${i} over bg ${bg.join(',')}`);
+    }
+  }
+});
+
+test('renderHeatField picks the kills ramp by colorblind; mode off is the default', () => {
+  const hot = [0, 0, 0, 1];
+  const off = renderHeatField(hot, 2, 2, 1, false, 4, 4);
+  assert.deepEqual(renderHeatField(hot, 2, 2, 1, false, 4, 4, false), off, 'explicit false = default');
+  const on = renderHeatField(hot, 2, 2, 1, false, 4, 4, true);
+  // the hot cell at the ramp's end: the colorblind ramp's pale-cream core, not the amber-white
+  assert.deepEqual([...on.subarray(12, 16)], [255, 245, 200, 255]);
+  assert.deepEqual([...off.subarray(12, 16)], [255, 242, 214, 255]);
+  assert.notDeepEqual(on, off);
+});
+
+test('signed legend and plain legend take the stops they are given (the mode ramp when passed)', () => {
+  const plain = rampCss(HEAT_STOPS_CB);
+  assert.ok(plain.startsWith('background: linear-gradient(90deg, '));
+  assert.ok(plain.includes('rgba(255, 245, 200, 1) 100.0%'));
+  const signed = signedRampCss(DEATH_STOPS, HEAT_STOPS_CB);
+  assert.ok(signed.includes('rgba(255, 245, 200, 1) 100.0%'), 'the signed legend shows the kills end');
+  assert.ok(signed.includes('rgba(26, 80, 237, 1) 0.0%'), 'deaths stay blue');
+});
+

@@ -125,6 +125,14 @@ function stageTones() {
   }
   return stage;
 }
+// Colorblind mode (data-colorblind="on", lib/colorblind.js) adds NON-COLOUR cues: T shapes and
+// dash patterns. draw() reads the attribute once per frame into cbMode; with the mode off every
+// path issues the same canvas calls as before.
+let cbMode = false;
+function readColorblindMode() {
+  const el = typeof document === 'undefined' ? null : document.documentElement;
+  return el?.getAttribute?.('data-colorblind') === 'on';
+}
 // Side colours (CT, T) are SIDE data (R5): the side at that moment.
 function sideTone() {
   const s = stageTones();
@@ -509,6 +517,13 @@ function teamColor(side) {
   if (side === 'ct') return sideTone().ct;
   if (side === 't') return sideTone().t;
   return OTHER_COLOR;
+}
+
+// sideTag — colorblind mode (cbMode) prefixes a feed name with its side ("CT " / "T ") so the
+// side reads without hue. The tag is part of the cell text, so the measurement pass sizes it.
+function sideTag(side, name) {
+  if (!cbMode || (side !== 'ct' && side !== 't')) return name;
+  return `${side === 'ct' ? 'CT' : 'T'} ${name}`;
 }
 
 // sideFromFlags — THE canonical per-frame side rule:
@@ -2658,6 +2673,19 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
     return SMOKE_GRAY;
   }
 
+  // smokeLetter — the colorblind mode's side mark for a voxel smoke: 'CT' or 'T' at the centre.
+  function smokeLetter(x, y, side) {
+    ctx.save();
+    ctx.font = 'bold 10px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.shadowColor = 'rgba(0,0,0,0.9)';
+    ctx.shadowBlur = 3;
+    ctx.fillStyle = 'rgba(240, 242, 246, 0.95)';
+    ctx.fillText(side === 'ct' ? 'CT' : 'T', x, y);
+    ctx.restore();
+  }
+
   function drawTrails(frame) {
     const from = Math.max(0, frame - TRAIL_FRAMES);
     const s = cam.fit * cam.zoom;
@@ -2840,6 +2868,10 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
       // SMOKE_CT/SMOKE_T) at SMOKE_FILL_A/SMOKE_STROKE_A, as the neutral;
       // an unresolvable thrower keeps that neutral gray verbatim.
       const rgb = smokeColorRGB(l);
+      // Colorblind mode: a T smoke's outline is dashed; CT stays solid, unknown as before. A voxel
+      // cloud's edges are too short for a dash to read, so it carries a CT/T letter at its centre.
+      const smokeSide = throwerSideAt(l.attacker, l.tick);
+      const smokeDash = cbMode && smokeSide === 't';
       // The SMOKE VOXEL journal (sidecar smokevoxels.json — world.js
       // loadSmokeVoxels, keyed by round + the detonate row's `entityid`
       // stamp): the cloud RECONSTRUCTED from the networked simulation
@@ -2931,6 +2963,7 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
             }
           }
           ctx.stroke();
+          if (cbMode && (smokeSide === 'ct' || smokeSide === 't')) smokeLetter(c.x, c.y, smokeSide);
           lifetimeWedge(c.x, c.y, r, remainingLifetimeFraction(l.tick, end, tick));
         }
         continue;
@@ -2941,7 +2974,9 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
       ctx.beginPath();
       ctx.arc(c.x, c.y, r, 0, Math.PI * 2);
       ctx.fill();
+      if (smokeDash) ctx.setLineDash([4, 3]);
       ctx.stroke();
+      if (smokeDash) ctx.setLineDash([]);
       lifetimeWedge(c.x, c.y, r, remainingLifetimeFraction(l.tick, end, tick));
     }
     for (const l of fires) {
@@ -3093,10 +3128,13 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
           Array.isArray(pl.verts) && pl.verts.length >= 2 ? pl.verts : [pl.from, pl.to];
         const side = throwerSideAt(pl.from.steamId, pl.from.tick);
         const team = side === 'ct' || side === 't' ? teamColor(side) : null;
-        ctx.strokeStyle = team || 'rgba(251, 172, 24, 0.4)';
+        // Unknown thrower: amber reads as T, so the colorblind mode uses OTHER_COLOR grey.
+        ctx.strokeStyle = team || unknownOrigin(0.4);
         if (team) ctx.globalAlpha = 0.55; // same subtlety as the movement trails
         ctx.lineWidth = 1.5;
-        ctx.setLineDash([4, 4]);
+        // Flight lines are all dashed, so the mode separates the sides by dash length: CT long
+        // dashes, T short dots (unknown keeps the 4/4 dash).
+        ctx.setLineDash(cbMode && side === 'ct' ? [12, 4] : cbMode && side === 't' ? [2, 3] : [4, 4]);
         ctx.beginPath();
         // Per-SEGMENT, per-LAYER spans: every consecutive vertex pair is
         // its own flight, so flightSplits runs with THAT hop's z ends (a
@@ -3149,14 +3187,14 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
         if (!drawn) {
           // no icon for this weapon (or no drawable vertex) — today's
           // vector drawing (the orange origin dot), never an error.
-          ctx.fillStyle = 'rgba(251, 172, 24, 0.8)';
+          ctx.fillStyle = originTone(0.8, side);
           ctx.beginPath();
           ctx.arc(a.x, a.y, 3, 0, Math.PI * 2);
           ctx.fill();
         }
       } else {
         // unpaired throw / unknown ticks: today's origin dot, no motion.
-        ctx.fillStyle = 'rgba(251, 172, 24, 0.8)';
+        ctx.fillStyle = originTone(0.8, throwerSideAt(pl.from.steamId, pl.from.tick));
         ctx.beginPath();
         ctx.arc(a.x, a.y, 3, 0, Math.PI * 2);
         ctx.fill();
@@ -3197,9 +3235,9 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
       if (elev) drawElevationIndicator(c.x, c.y, elev);
       const team = p.side === 'ct' || p.side === 't' ? teamColor(p.side) : null;
       const img = iconFor('Decoy Grenade');
-      const drawn = img ? drawIcon(img, c.x, c.y, NADE_ICON_PX, team || 'rgba(251, 172, 24, 0.85)') : false;
+      const drawn = img ? drawIcon(img, c.x, c.y, NADE_ICON_PX, team || originTone(0.85, p.side)) : false;
       if (!drawn) {
-        ctx.fillStyle = 'rgba(251, 172, 24, 0.8)';
+        ctx.fillStyle = originTone(0.8, p.side);
         ctx.beginPath();
         ctx.arc(c.x, c.y, 3, 0, Math.PI * 2);
         ctx.fill();
@@ -3647,6 +3685,50 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
     ctx.stroke();
   }
 
+  // Colorblind shape cue (cbMode only): a T player is a DIAMOND, a square rotated 45 degrees,
+  // of the same area as the circle (half-diagonal r * sqrt(pi / 2)). CT and unknown sides stay
+  // circles. bodyPath leaves a path open for the caller to fill or stroke.
+  const DIAMOND_K = Math.sqrt(Math.PI / 2);
+  function bodyPath(x, y, r, side) {
+    ctx.beginPath();
+    if (!cbMode || side !== 't') {
+      ctx.arc(x, y, r, 0, Math.PI * 2);
+      return;
+    }
+    const d = r * DIAMOND_K;
+    ctx.moveTo(x, y - d);
+    ctx.lineTo(x + d, y);
+    ctx.lineTo(x, y + d);
+    ctx.lineTo(x - d, y);
+    ctx.closePath();
+  }
+  // unknownOrigin — the amber origin/fallback tone (an unresolvable side reads as T in amber);
+  // colorblind mode swaps it for OTHER_COLOR grey.
+  function unknownOrigin(alpha) {
+    return cbMode ? `rgba(154, 164, 181, ${alpha})` : `rgba(251, 172, 24, ${alpha})`;
+  }
+  // originTone — the origin dot and icon tone: amber as today for a known thrower; only an UNKNOWN
+  // thrower (no ct/t side) turns grey (OTHER_COLOR) in colorblind mode, since amber reads as T.
+  function originTone(alpha, side) {
+    return cbMode && side !== 'ct' && side !== 't' ? unknownOrigin(alpha) : `rgba(251, 172, 24, ${alpha})`;
+  }
+  // haloShape — haloRing for the body's outline: the same ring, following the diamond for a T in
+  // colorblind mode, so the rim sits on the body it outlines.
+  function haloShape(x, y, r, color, width, side) {
+    if (!cbMode || side !== 't') {
+      haloRing(x, y, r, color, width);
+      return;
+    }
+    ctx.strokeStyle = 'rgba(0,0,0,0.5)';
+    ctx.lineWidth = width + 2;
+    bodyPath(x, y, r, side);
+    ctx.stroke();
+    ctx.strokeStyle = color;
+    ctx.lineWidth = width;
+    bodyPath(x, y, r, side);
+    ctx.stroke();
+  }
+
   // drawActionRing — the plant/defuse PROGRESS arc around a player dot:
   // a partial arc from 12 o'clock sweeping CLOCKWISE by `progress` of a
   // full turn, ROUND-capped (the first partial-arc stroke in this file —
@@ -3664,9 +3746,13 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
     ctx.lineCap = 'round';
     ctx.lineWidth = ACTION_RING_W;
     ctx.strokeStyle = action === 'defuse' ? stageTones().success : ACTION_RING_PLANT;
+    // Colorblind mode: the defuse arc is segmented, so plant and defuse differ without hue.
+    const dashed = cbMode && action === 'defuse';
+    if (dashed) ctx.setLineDash([4, 4]);
     ctx.beginPath();
     ctx.arc(x, y, radius, -Math.PI / 2, -Math.PI / 2 + progress * Math.PI * 2);
     ctx.stroke();
+    if (dashed) ctx.setLineDash([]);
     ctx.lineCap = 'butt'; // restore the default for everything after it
   }
 
@@ -3704,9 +3790,31 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
       const c = worldToScreen(k.x, k.y, k.z, scr1);
       if (c.x < -60 || c.y < -60 || c.x > cssW + 60 || c.y > cssH + 60) continue;
       const frame = engine.frameForTick(Math.max(engine.firstTick, k.tick - 1));
-      const color = teamColor(sideAtFrame(slot, frame));
+      const deadSide = sideAtFrame(slot, frame);
+      const color = teamColor(deadSide);
       const segs = crossPath(c.x, c.y, DEATH_X_HALF);
       ctx.lineCap = 'round';
+      // Colorblind mode: a T death keeps the X inside a small diamond outline (the T body shape),
+      // so the two sides' X markers differ by form as well as colour.
+      if (cbMode && deadSide === 't') {
+        const d = DEATH_X_HALF + 4;
+        const diamond = () => {
+          ctx.beginPath();
+          ctx.moveTo(c.x, c.y - d);
+          ctx.lineTo(c.x + d, c.y);
+          ctx.lineTo(c.x, c.y + d);
+          ctx.lineTo(c.x - d, c.y);
+          ctx.closePath();
+        };
+        ctx.strokeStyle = 'rgba(0,0,0,0.55)';
+        ctx.lineWidth = 3.5;
+        diamond();
+        ctx.stroke();
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 1.5;
+        diamond();
+        ctx.stroke();
+      }
       ctx.strokeStyle = 'rgba(0,0,0,0.55)';
       ctx.lineWidth = 5;
       ctx.beginPath();
@@ -3768,7 +3876,9 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
   // the trailing setLineDash([])/lineDashOffset=0 is a belt-and-braces
   // reset so no consumer (or future canvas state) can leave the NEXT
   // stroke dashed.
-  function strokeTracer(ax, ay, bx, by, progress, color) {
+  // Colorblind mode: a T tracer's colour stroke is dotted (the same traveling dash, short dots);
+  // CT and unknown stay solid. The dots reset with the trailing setLineDash([]) below.
+  function strokeTracer(ax, ay, bx, by, progress, color, side) {
     const dx = bx - ax;
     const dy = by - ay;
     const len = Math.hypot(dx, dy);
@@ -3790,6 +3900,7 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
     ctx.stroke();
     ctx.strokeStyle = color;
     ctx.lineWidth = 2;
+    if (cbMode && side === 't') ctx.setLineDash([2, 2]);
     ctx.beginPath();
     ctx.moveTo(x1, y1);
     ctx.lineTo(x2, y2);
@@ -3849,7 +3960,8 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
       const rays = muzzleRays(a.x, a.y, angle, 0, r + MUZZLE_REACH, 1, 0);
       if (!rays.length) continue;
       ctx.globalAlpha = 1 - p; // MISS fade — 0 exactly at the end point
-      strokeTracer(a.x, a.y, rays[0][2], rays[0][3], p, tracerColor(sideAtFrame(slot, f)));
+      const shooterSide = sideAtFrame(slot, f);
+      strokeTracer(a.x, a.y, rays[0][2], rays[0][3], p, tracerColor(shooterSide), shooterSide);
       ctx.globalAlpha = 1;
     }
   }
@@ -3898,7 +4010,8 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
       const a = worldToScreen(ppos[b], ppos[b + 1], ppos[b + 2], scr1);
       const v = worldToScreen(h.x, h.y, h.z, scr2); // both ends live until strokeTracer
       ctx.globalAlpha = 1; // HIT — no fade, full alpha until arrival
-      strokeTracer(a.x, a.y, v.x, v.y, p, tracerColor(throwerSideAt(h.attacker, h.tick)));
+      const throwerSide = throwerSideAt(h.attacker, h.tick);
+      strokeTracer(a.x, a.y, v.x, v.y, p, tracerColor(throwerSide), throwerSide);
       ctx.globalAlpha = 1;
     }
   }
@@ -3940,7 +4053,8 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
       // elevationFor returns null — no guessed indicator).
       const elev = elevationFor(tmp.x, tmp.y, tmp.z, regions);
       if (elev) drawElevationIndicator(c.x, c.y, elev);
-      const color = teamColor(sideAtFrame(slot, st.frame));
+      const side = sideAtFrame(slot, st.frame);
+      const color = teamColor(side);
       // Constant radius (DOT_R): a crouching player's dot is the same
       // size as a standing one (the duck flag stays on `tmp` for every
       // other consumer — it only ever shrank the dot here).
@@ -4000,8 +4114,7 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
       // read on the dark radar and the light theme alike.
       const voice = voiceColors[slot] || null;
       ctx.fillStyle = color;
-      ctx.beginPath();
-      ctx.arc(c.x, c.y, r, 0, Math.PI * 2);
+      bodyPath(c.x, c.y, r, side);
       ctx.fill();
       // Flash overlay: while a blind window is open a WHITE layer lifts
       // the dot toward white — PEAK alpha 0.6 (BLIND_PEAK_ALPHA: the
@@ -4020,13 +4133,12 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
         if (flash > 0) {
           ctx.globalAlpha = flash;
           ctx.fillStyle = '#ffffff';
-          ctx.beginPath();
-          ctx.arc(c.x, c.y, r, 0, Math.PI * 2);
+          bodyPath(c.x, c.y, r, side);
           ctx.fill();
           ctx.globalAlpha = 1;
         }
       }
-      haloRing(c.x, c.y, r, voice || 'rgba(255,255,255,0.85)', 1);
+      haloShape(c.x, c.y, r, voice || 'rgba(255,255,255,0.85)', 1, side);
 
       // 25 — damage flash: a white pop over the dot plus a red ring
       // that eases outward, purely from the damage tick window (never
@@ -4822,7 +4934,7 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
         cells = [];
         const dcImg = iconFor('disconnect');
         if (dcImg) cells.push({ img: dcImg }); // same skip-a-missing-glyph rule
-        cells.push({ text: k.attackerName || k.attacker || '?', fill: teamColor(kSide) });
+        cells.push({ text: sideTag(kSide, k.attackerName || k.attacker || '?'), fill: teamColor(kSide) });
       } else if (k.weapon === 'C4') {
         // Bomb death: NO killer name, NO assister, NO attacker-side
         // flags. Outlined in T ORANGE — the bomb belongs to the T side
@@ -4839,7 +4951,7 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
         cells = [];
         const c4Img = iconFor('C4');
         if (c4Img) cells.push({ img: c4Img }); // same skip-a-missing-glyph rule
-        cells.push({ text: victim, fill: teamColor(vSide) });
+        cells.push({ text: sideTag(vSide, victim), fill: teamColor(vSide) });
       } else if (!k.attacker || k.attacker === k.victim) {
         // Suicide: world/fall (weapon 'World'), own utility, plain
         // self-kills — the killer IS the victim or does not exist, so
@@ -4849,7 +4961,7 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
         cells = [];
         const suicide = iconFor('suicide');
         if (suicide) cells.push({ img: suicide });
-        cells.push({ text: victim, fill: teamColor(vSide) });
+        cells.push({ text: sideTag(vSide, victim), fill: teamColor(vSide) });
       } else {
         const killer = k.attackerName || k.attacker || '?';
         // spec's "killer (+ assister)": the addition FOLLOWS the killer in
@@ -4857,7 +4969,7 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
         const killerCell = k.assisterName ? `${killer} + ${k.assisterName}` : killer;
         cells = [];
         if (blindImg) cells.push({ img: blindImg }); // before the killer's name
-        cells.push({ text: killerCell, fill: teamColor(kSide) });
+        cells.push({ text: sideTag(kSide, killerCell), fill: teamColor(kSide) });
         if (airborneImg) cells.push({ img: airborneImg }); // after the name
         // no image for this weapon — a simple arrow, never an error
         cells.push(img ? { img } : { text: '→', fill: SECONDARY_TEXT });
@@ -4865,7 +4977,7 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
         if (smokeImg) cells.push({ img: smokeImg });
         if (wbImg) cells.push({ img: wbImg });
         if (hsImg) cells.push({ img: hsImg }); // after the weapon's flags
-        cells.push({ text: victim, fill: teamColor(vSide) });
+        cells.push({ text: sideTag(vSide, victim), fill: teamColor(vSide) });
       }
       // cellWidth — an image cell reserves its ACTUAL painted width
       // (KILL_FEED_ICON · iconAspect + 2: drawIcon paints the body
@@ -5070,7 +5182,11 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
     const pt = { x: 0, y: 0 };
     for (const d of doorDraws) {
       if (doorDestroyedAt(d.gone, tick)) continue; // destroyed: gone until it respawns
-      ctx.strokeStyle = doorDamagedAt(d.damaged, tick) ? DOOR_DAMAGED_LINE : DOOR_LINE;
+      const damaged = doorDamagedAt(d.damaged, tick);
+      ctx.strokeStyle = damaged ? DOOR_DAMAGED_LINE : DOOR_LINE;
+      // Colorblind mode: the damaged door is dashed (still yellow), so it reads without hue.
+      const dashed = cbMode && damaged;
+      if (dashed) ctx.setLineDash([5, 3]);
       const seg = doorLeafSegment(doorLeafPoints(d, doorYawAt(d.runs, tick)));
       const panel = panelForZ(d.o[2]);
       ctx.beginPath();
@@ -5079,12 +5195,14 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
       panelToScreen(panel, seg[1][0], seg[1][1], pt);
       ctx.lineTo(pt.x, pt.y);
       ctx.stroke();
+      if (dashed) ctx.setLineDash([]);
     }
     ctx.restore();
   }
 
   function draw() {
     if (!cssW || !cssH) return;
+    cbMode = readColorblindMode();
     const now = performance.now();
     const st = engine.state;
     // Smart mode eases toward its fitted target BEFORE the frame renders
