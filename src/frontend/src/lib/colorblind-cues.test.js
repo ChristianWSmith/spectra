@@ -33,3 +33,51 @@ test('status dots: no data is a ring, failed a square, n/a a dash; pending keeps
   assert.match(section, /:root\[data-colorblind="on"\] \.pending-dot-na \{[^}]*linear-gradient/);
   assert.doesNotMatch(section, /pending-dot\s*\{/, 'pending dot is not restyled');
 });
+
+// Light-theme chip contrast, computed from the light token block in style-m3b.css. A chip's fill is
+// its rgba(0,0,0,.04) over the surface, so the worst case is checked over #ffffff, #f8f8f8 and #f0f0f0.
+const m3a = readFileSync(new URL('../../public/style-m3a.css', import.meta.url), 'utf8');
+function lightTokens() {
+  const block = css.match(/:root\[data-theme="light"\] \{([\s\S]*?)\n\}/)[1];
+  const out = {};
+  for (const m of block.matchAll(/(--chip-[\w-]+):\s*(#[0-9a-f]{6});/gi)) out[m[1]] = m[2];
+  return out;
+}
+function lum(hex) {
+  const c = [1, 3, 5]
+    .map((i) => parseInt(hex.slice(i, i + 2), 16) / 255)
+    .map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+  return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+}
+function ratio(a, b) {
+  const [hi, lo] = [lum(a), lum(b)].sort((x, y) => y - x);
+  return (hi + 0.05) / (lo + 0.05);
+}
+// The chip fill: rgba(0,0,0,.04) over the surface.
+function chipFill(surface) {
+  const v = Math.round(parseInt(surface.slice(1, 3), 16) * 0.96).toString(16).padStart(2, '0');
+  return `#${v}${v}${v}`;
+}
+const SURFACES = ['#ffffff', '#f8f8f8', '#f0f0f0'];
+const worst = (hex) => Math.min(...SURFACES.map((s) => ratio(hex, chipFill(s))));
+
+test('every light chip token reaches 4.5:1 on the chip fill (worst surface)', () => {
+  const tokens = lightTokens();
+  assert.ok(Object.keys(tokens).length >= 15, 'the light chip tokens are present');
+  for (const [name, hex] of Object.entries(tokens)) {
+    assert.ok(worst(hex) >= 4.5, `${name} ${hex} is ${worst(hex).toFixed(2)}:1`);
+  }
+});
+
+test('light borders are opaque tokens, so the 3:1 border minimum follows from the text bar', () => {
+  // A 50%-alpha border would fail 3:1 on the light panel; the light overrides use the token itself.
+  assert.match(css, /\[data-theme="light"\] \.econ-cls\.force,\n\[data-theme="light"\] \.cmp-class\.force \{\n  border-color: var\(--chip-force\);/);
+});
+
+test('dark chip tokens keep the dark values the chips showed before the light fix', () => {
+  const dark = m3a.match(/:root \{\n  --chip-amber[\s\S]*?\n\}/)[0];
+  assert.match(dark, /--chip-force: #e8833a;/);
+  assert.match(dark, /--chip-pistol: #f2c94c;/);
+  assert.match(dark, /--chip-flash: #f2e14c;/);
+  assert.match(dark, /--chip-amber: var\(--accent\);/);
+});

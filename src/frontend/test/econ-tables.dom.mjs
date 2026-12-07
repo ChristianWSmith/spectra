@@ -910,13 +910,13 @@ const paletteRule = (src, sel) => {
   return close < 0 ? null : src.slice(open + 1, close);
 };
 const PALETTE = {
-  full: 'var(--accent)',
-  force: '#e8833a',
-  eco: 'var(--success)',
-  hero: '#e05fa8',
-  pistol: '#f2c94c',
-  'anti-eco': '#4cc9c0',
-  bonus: '#b48ce8',
+  full: 'var(--chip-amber)',
+  force: 'var(--chip-force)',
+  eco: 'var(--chip-ok)',
+  hero: 'var(--chip-hero)',
+  pistol: 'var(--chip-pistol)',
+  'anti-eco': 'var(--chip-anti-eco)',
+  bonus: 'var(--chip-bonus)',
   unknown: 'var(--muted)',
 };
 for (const [key, color] of Object.entries(PALETTE)) {
@@ -937,7 +937,8 @@ check(
   'cascade: the palette selectors are compound (0,2,0) over m3b flat .cmp-class (0,1,0) — palette wins, load order irrelevant',
   /\.cmp-class\.(full|force|eco|hero|pistol|anti-eco|bonus|unknown)\s*\{/.test(m3a) &&
     /\.cmp-class\s*\{/.test(m3b) &&
-    !/\.cmp-class\.[a-z]/.test(m3b),
+    // m3b may carry per-class rules for the light and colorblind chip borders, but only as tokens: no literal colour.
+    !/\.cmp-class\.[a-z][^{}]*\{[^}]*(#[0-9a-f]{3,8}\b|rgba?\()/i.test(m3b),
   'm3a palette selector or m3b flat rule missing/overridden',
 );
 
