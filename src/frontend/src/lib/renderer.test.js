@@ -9325,7 +9325,7 @@ test('colorblind: a T body is a diamond of the circle area, CT stays a circle, t
   r.destroy();
 });
 
-test('colorblind: T trails are dashed and the dash resets; CT and mode-off trails stay solid', () => {
+test('colorblind: trails stay solid in the mode (no per-sample dash noise)', () => {
   headlessGlobals();
   const data = movingStore(400, 2);
   const engine = createEngine(data, 64);
@@ -9354,11 +9354,10 @@ test('colorblind: T trails are dashed and the dash resets; CT and mode-off trail
     mark = canvas.log.length;
     r.draw();
     seq = canvas.log.slice(mark);
+    // Trails stay solid in the mode as well: a 2 px dash restarted per sample reads as noise.
     const tTrails = trails(seq, '#e6a35a');
-    assert.ok(tTrails.length > 0 && tTrails.every((e) => e.lineDash.length === 2), 'mode on: T trail bands are dashed');
+    assert.ok(tTrails.length > 0 && tTrails.every((e) => e.lineDash.length === 0), 'mode on: T trails stay solid');
     assert.ok(trails(seq, '#5aa9e6').every((e) => e.lineDash.length === 0), 'mode on: CT trails stay solid');
-    const after = seq.filter((e) => e.op === 'setLineDash').at(-1);
-    assert.ok(after && after.lineDash.length === 0, 'the dash is reset after the T trail');
   } finally {
     delete globalThis.document.documentElement;
   }
@@ -9456,6 +9455,210 @@ test('colorblind: kill feed names carry a CT/T side tag; the measured row widens
     r.draw();
     const on = texts(mark);
     assert.ok(on.includes('CT alice') && on.includes('T bob'), 'mode on: the side tags prefix the names');
+  } finally {
+    delete globalThis.document.documentElement;
+  }
+  r.destroy();
+});
+
+test('colorblind: T tracers are dotted, CT tracers solid, the dash resets after the stroke', () => {
+  headlessGlobals();
+  const data = synthStore(1300, 2);
+  const engine = createEngine(data, 64);
+  const canvas = recordingCanvas();
+  const r = createRenderer(canvas, { engine, data, players: LAYER_PLAYERS });
+  r.resize();
+  r.setBullets([
+    { tick: 1198, frame: 1198, slot: 0, weapon: 'AK-47' },
+    { tick: 1198, frame: 1198, slot: 1, weapon: 'AK-47' },
+  ]);
+  engine.seekTick(1200);
+  try {
+    setColorblindAttr(false);
+    let mark = canvas.log.length;
+    r.draw();
+    let seq = canvas.log.slice(mark);
+    assert.ok(seq.filter((e) => e.op === 'stroke' && e.lineWidth === 2).every((e) => e.lineDash.length === 0), 'mode off: tracers solid');
+    setColorblindAttr(true);
+    mark = canvas.log.length;
+    r.draw();
+    seq = canvas.log.slice(mark);
+    const tracer = (color) => seq.filter((e) => e.op === 'stroke' && e.lineWidth === 2 && e.strokeStyle === color);
+    assert.ok(tracer('#e6a35a').length > 0 && tracer('#e6a35a').every((e) => e.lineDash.join(',') === '2,2'), 'mode on: the T tracer is dotted');
+    assert.ok(tracer('#5aa9e6').length > 0 && tracer('#5aa9e6').every((e) => e.lineDash.length === 0), 'mode on: the CT tracer is solid');
+  } finally {
+    delete globalThis.document.documentElement;
+  }
+  r.destroy();
+});
+
+test('colorblind: flight lines use CT long dashes and T short dots; unknown keeps its 4/4 dash and grey', () => {
+  headlessGlobals();
+  const data = synthStore(1300, 2);
+  const engine = createEngine(data, 64);
+  const canvas = recordingCanvas();
+  const r = createRenderer(canvas, { engine, data, players: LAYER_PLAYERS });
+  const mk = (ev) => normalizeEvent(ev, {});
+  r.setIcons({ 'Smoke Grenade': { width: 32, height: 32, src: 'smoke.svg' } });
+  const pair = (id, attacker) => [
+    mk({ id, seq: id * 2, tick: 64, round: 1, kind: 'grenade_throw', attacker, weapon: 'Smoke Grenade', posX: 10, posY: 10 }),
+    mk({ id: id + 1, seq: id * 2 + 1, tick: 128, round: 1, kind: 'grenade', attacker, weapon: 'Smoke Grenade', posX: 50, posY: 50 }),
+  ];
+  r.setLandmarks([...pair(1, '1'), ...pair(3, '2'), ...pair(5, '')]);
+  r.resize();
+  engine.seekTick(100);
+  try {
+    const dashes = (seq) => seq.filter((e) => e.op === 'stroke' && e.lineWidth === 1.5).map((e) => `${e.strokeStyle}|${e.lineDash.join(',')}`);
+    setColorblindAttr(false);
+    let mark = canvas.log.length;
+    r.draw();
+    const off = dashes(canvas.log.slice(mark));
+    assert.ok(off.length > 0 && off.every((d) => d.endsWith('|4,4')), 'mode off: every flight is the 4/4 dash');
+    setColorblindAttr(true);
+    mark = canvas.log.length;
+    r.draw();
+    const on = dashes(canvas.log.slice(mark));
+    assert.ok(on.some((d) => d.endsWith('|12,4')), 'mode on: a CT flight is a long dash');
+    assert.ok(on.some((d) => d.endsWith('|2,3')), 'mode on: a T flight is a short dot');
+    assert.ok(on.some((d) => d.startsWith('rgba(154, 164, 181') && d.endsWith('|4,4')), 'mode on: the unknown flight is OTHER_COLOR grey, 4/4');
+    assert.ok(!on.some((d) => d.startsWith('rgba(251, 172, 24')), 'mode on: no amber flight');
+  } finally {
+    delete globalThis.document.documentElement;
+  }
+  r.destroy();
+});
+
+test('colorblind: a T death keeps a diamond outline under its X; CT deaths and mode-off are unchanged', () => {
+  headlessGlobals();
+  const data = synthStore(1300, 2);
+  const engine = createEngine(data, 64);
+  const canvas = recordingCanvas();
+  const r = createRenderer(canvas, { engine, data, players: LAYER_PLAYERS });
+  const mk = (ev) => normalizeEvent(ev, {});
+  r.setLandmarks([
+    mk({ id: 1, seq: 1, tick: 50, round: 1, kind: 'kill', attacker: '1', attackerName: 'alice', victim: '2', victimName: 'bob', weapon: 'AK-47', posX: 60, posY: 60, posZ: 0 }),
+  ]);
+  r.resize();
+  engine.seekTick(100);
+  try {
+    const diamondStrokes = (seq) => seq.filter((e) => e.op === 'stroke' && e.lineWidth === 3.5 && e.strokeStyle === 'rgba(0,0,0,0.55)');
+    setColorblindAttr(false);
+    let mark = canvas.log.length;
+    r.draw();
+    assert.equal(diamondStrokes(canvas.log.slice(mark)).length, 0, 'mode off: no diamond outline');
+    setColorblindAttr(true);
+    mark = canvas.log.length;
+    r.draw();
+    const seq = canvas.log.slice(mark);
+    const outline = seq.filter((e) => e.op === 'stroke' && e.lineWidth === 1.5 && e.strokeStyle === '#e6a35a');
+    assert.ok(outline.length > 0, 'mode on: the T death has a diamond outline in the T colour');
+    // the dark underlay is the diamond too: a closed four-vertex path under the X
+    assert.ok(diamondStrokes(seq).length > 0, 'mode on: the diamond underlay is stroked under the X');
+  } finally {
+    delete globalThis.document.documentElement;
+  }
+  r.destroy();
+});
+
+test('colorblind: the origin dot is grey for an UNKNOWN thrower only; a known thrower stays amber', () => {
+  headlessGlobals();
+  const data = synthStore(1300, 2);
+  const engine = createEngine(data, 64);
+  const canvas = recordingCanvas();
+  const r = createRenderer(canvas, { engine, data, players: LAYER_PLAYERS });
+  const mk = (ev) => normalizeEvent(ev, {});
+  r.setIcons({});
+  // unpaired throws (no detonation row): the origin dot for each thrower
+  r.setLandmarks([
+    mk({ id: 1, seq: 1, tick: 50, round: 1, kind: 'grenade_throw', attacker: '1', weapon: 'Smoke Grenade', posX: 10, posY: 10 }),
+    mk({ id: 2, seq: 2, tick: 60, round: 1, kind: 'grenade_throw', weapon: 'Smoke Grenade', posX: 40, posY: 40 }),
+  ]);
+  r.resize();
+  engine.seekTick(100);
+  try {
+    const originFills = (seq) => seq.filter((e) => e.op === 'arc' && e.args[2] === 3).map((e) => e.fillStyle);
+    setColorblindAttr(false);
+    let mark = canvas.log.length;
+    r.draw();
+    const off = originFills(canvas.log.slice(mark));
+    assert.ok(off.length >= 2 && off.every((c) => c === 'rgba(251, 172, 24, 0.8)'), 'mode off: every origin dot is amber');
+    setColorblindAttr(true);
+    mark = canvas.log.length;
+    r.draw();
+    const on = originFills(canvas.log.slice(mark));
+    assert.ok(on.includes('rgba(251, 172, 24, 0.8)'), 'mode on: the known thrower keeps its amber origin dot');
+    assert.ok(on.includes('rgba(154, 164, 181, 0.8)'), 'mode on: the unknown thrower is OTHER_COLOR grey');
+  } finally {
+    delete globalThis.document.documentElement;
+  }
+  r.destroy();
+});
+
+test('colorblind: a T smoke outline is dashed, a CT smoke outline solid; mode off unchanged', () => {
+  headlessGlobals();
+  const data = synthStore(1300, 2);
+  const engine = createEngine(data, 64);
+  const canvas = recordingCanvas();
+  const r = createRenderer(canvas, { engine, data, players: LAYER_PLAYERS });
+  const mk = (ev) => normalizeEvent(ev, {});
+  r.setLandmarks([
+    mk({ id: 1, seq: 1, tick: 100, round: 1, kind: 'grenade', attacker: '1', weapon: 'Smoke Grenade', posX: 50, posY: 50 }),
+    mk({ id: 2, seq: 2, tick: 100, round: 1, kind: 'grenade', attacker: '2', weapon: 'Smoke Grenade', posX: 90, posY: 50 }),
+  ]);
+  r.resize();
+  engine.seekTick(300);
+  try {
+    const outlines = (seq, rgb) => seq.filter((e) => e.op === 'stroke' && e.strokeStyle.startsWith(`rgba(${rgb},`));
+    setColorblindAttr(false);
+    let mark = canvas.log.length;
+    r.draw();
+    let seq = canvas.log.slice(mark);
+    assert.ok(outlines(seq, '205, 177, 148').length > 0 && outlines(seq, '205, 177, 148').every((e) => e.lineDash.length === 0), 'mode off: the T smoke outline is solid');
+    setColorblindAttr(true);
+    mark = canvas.log.length;
+    r.draw();
+    seq = canvas.log.slice(mark);
+    const tOut = outlines(seq, '205, 177, 148');
+    const ctOut = outlines(seq, '135, 180, 218');
+    assert.ok(tOut.length > 0 && tOut.every((e) => e.lineDash.join(',') === '4,3'), 'mode on: the T smoke outline is dashed');
+    assert.ok(ctOut.length > 0 && ctOut.every((e) => e.lineDash.length === 0), 'mode on: the CT smoke outline is solid');
+  } finally {
+    delete globalThis.document.documentElement;
+  }
+  r.destroy();
+});
+
+test('colorblind: a voxel smoke carries a CT/T letter at its centre (no dashes), mode off has none', () => {
+  headlessGlobals();
+  const data = synthStore(1300, 2);
+  const engine = createEngine(data, 64);
+  const canvas = recordingCanvas();
+  const r = createRenderer(canvas, { engine, data, players: LAYER_PLAYERS });
+  const mk = (ev) => normalizeEvent(ev, {});
+  const rows = [
+    mk({ id: 1, seq: 1, tick: 150, round: 1, kind: 'grenade', attacker: '2', weapon: 'Smoke Grenade', posX: 100, posY: 100, posZ: 64 }),
+  ];
+  rows[0].smokeEntity = 42;
+  r.setLandmarks(rows);
+  const journal = parseSmokeVoxDoc({
+    smokes: [{ r: 1, e: 42, dt: 150, p: [100, 100, 64], cells: [[160, [mortonEncode(9, 9, 10), mortonEncode(10, 9, 10)]]] }],
+  });
+  r.setSmokeVoxels(journal);
+  r.resize();
+  engine.seekTick(300);
+  try {
+    const letters = (seq) => seq.filter((e) => e.op === 'fillText' && (e.args[0] === 'T' || e.args[0] === 'CT'));
+    setColorblindAttr(false);
+    let mark = canvas.log.length;
+    r.draw();
+    assert.equal(letters(canvas.log.slice(mark)).length, 0, 'mode off: no side letter');
+    setColorblindAttr(true);
+    mark = canvas.log.length;
+    r.draw();
+    const seq = canvas.log.slice(mark);
+    const hit = letters(seq);
+    assert.ok(hit.length === 1 && hit[0].args[0] === 'T', 'mode on: one T letter at the voxel smoke');
+    assert.ok(seq.filter((e) => e.op === 'stroke').every((e) => e.lineDash.length === 0 || e.lineWidth !== 1), 'mode on: no dashed voxel edge');
   } finally {
     delete globalThis.document.documentElement;
   }

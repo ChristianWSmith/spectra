@@ -2,7 +2,7 @@
   import { makeTransform } from './mapxform.js';
   import { finalZoneGroups } from './zonefootprint.js';
   import { renderHeatField } from '../heatramp.js';
-  import { colorblindActive } from '../chartcolors.svelte.js';
+  import { colorblindOn } from '../chartcolors.svelte.js';
   import { heatRegionTakesBBox } from '../heatkinds.js';
   import {
     isBareClick,
@@ -222,7 +222,7 @@
 
   // The colorblind flag is read by draw() so the draw effect repaints on a toggle; the raster
   // and the zone colours both follow it.
-  const cb = $derived(colorblindActive());
+  const cb = $derived(colorblindOn());
 
   function draw() {
     const c = canvas;

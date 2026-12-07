@@ -323,6 +323,29 @@
   cursor: pointer;
 }
 
+/* Chip colour tokens (the buy-class, util-kind and kill-tag chips). The dark value is what the
+   chip showed before the light fix, so the dark theme is unchanged; the light values (style-m3b.css,
+   the light theme block) darken each hue to 4.5:1 on the chip fill over the light panels. */
+:root {
+  --chip-amber: var(--accent);
+  --chip-ok: var(--success);
+  --chip-danger: var(--danger);
+  --chip-info: var(--info);
+  --chip-force: #e8833a;
+  --chip-molotov: #e8833a;
+  --chip-pistol: #f2c94c;
+  --chip-hero: #e05fa8;
+  --chip-anti-eco: #4cc9c0;
+  --chip-bonus: #b48ce8;
+  --chip-flash: #f2e14c;
+  --chip-smoke: #9fb3c8;
+  --chip-he: var(--danger);
+  --chip-ct: var(--ct);
+  --chip-t: var(--t);
+  --chip-team-a: var(--team-a);
+  --chip-team-b: var(--team-b);
+}
+
 /* THE buy-class palette — ONE block, ONE set of values (never forked).
    Consumers: Economy/EconCurve through `econ-cls <class>` and the
    round-classification chips (Match's Rounds tab, Round detail header,
@@ -339,14 +362,14 @@
    pistol|eco|hero|force|full, empty → `unknown` — no label mapping). */
 .econ-cls.full,
 .cmp-class.full {
-  color: var(--accent);
-  border-color: var(--accent-55);
+  color: var(--chip-amber);
+  border-color: color-mix(in srgb, var(--chip-amber) 55%, transparent);
 }
 
 .econ-cls.force,
 .cmp-class.force {
-  color: #e8833a;
-  border-color: rgba(232, 131, 58, 0.55);
+  color: var(--chip-force);
+  border-color: color-mix(in srgb, var(--chip-force) 55%, transparent);
 }
 
 /* eco is a BUY CLASS, not a side — it wore var(--ct) (side vocabulary on
@@ -356,34 +379,34 @@
    pair, and the border follows the token (color-mix, the same 55%). */
 .econ-cls.eco,
 .cmp-class.eco {
-  color: var(--success);
-  border-color: color-mix(in srgb, var(--success) 55%, transparent);
+  color: var(--chip-ok);
+  border-color: color-mix(in srgb, var(--chip-ok) 55%, transparent);
 }
 
 .econ-cls.pistol,
 .cmp-class.pistol {
-  color: #f2c94c;
-  border-color: rgba(242, 201, 76, 0.6);
+  color: var(--chip-pistol);
+  border-color: color-mix(in srgb, var(--chip-pistol) 60%, transparent);
 }
 
 /* hero — the one-player full buy over an under-funded team: a rose that
    sits between eco's green and force's orange, clear of both. */
 .econ-cls.hero,
 .cmp-class.hero {
-  color: #e05fa8;
-  border-color: rgba(224, 95, 168, 0.55);
+  color: var(--chip-hero);
+  border-color: color-mix(in srgb, var(--chip-hero) 55%, transparent);
 }
 
 .econ-cls.anti-eco,
 .cmp-class.anti-eco {
-  color: #4cc9c0;
-  border-color: rgba(76, 201, 192, 0.5);
+  color: var(--chip-anti-eco);
+  border-color: color-mix(in srgb, var(--chip-anti-eco) 50%, transparent);
 }
 
 .econ-cls.bonus,
 .cmp-class.bonus {
-  color: #b48ce8;
-  border-color: rgba(180, 140, 232, 0.5);
+  color: var(--chip-bonus);
+  border-color: color-mix(in srgb, var(--chip-bonus) 50%, transparent);
 }
 
 /* unknown is the empty class — dashed + muted on the CHIP's default
@@ -724,24 +747,24 @@
 }
 
 .util-kind.he {
-  color: var(--danger);
-  border-color: color-mix(in srgb, var(--danger) 50%, transparent);
+  color: var(--chip-he);
+  border-color: color-mix(in srgb, var(--chip-he) 50%, transparent);
 }
 
 .util-kind.flash {
-  color: #f2e14c;
-  border-color: rgba(242, 225, 76, 0.5);
+  color: var(--chip-flash);
+  border-color: color-mix(in srgb, var(--chip-flash) 50%, transparent);
 }
 
 .util-kind.smoke {
-  color: #9fb3c8;
-  border-color: rgba(159, 179, 200, 0.5);
+  color: var(--chip-smoke);
+  border-color: color-mix(in srgb, var(--chip-smoke) 50%, transparent);
 }
 
 .util-kind.molotov,
 .util-kind.incendiary {
-  color: #e8833a;
-  border-color: rgba(232, 131, 58, 0.5);
+  color: var(--chip-molotov);
+  border-color: color-mix(in srgb, var(--chip-molotov) 50%, transparent);
 }
 
 .util-kind.decoy {

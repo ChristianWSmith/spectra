@@ -1,7 +1,7 @@
 // chartcolors.svelte.js: the reactive wrapper over chartcolors.js. A theme or colorblind switch bumps `version`,
 // and a derivation that called chartToken re-runs with the new palette. The token reader itself
 // lives in the plain chartcolors.js so node-loaded modules (the replay renderer) can import it.
-import { chartToken as readChartToken, colorblindOn, onChartThemeChange } from './chartcolors.js';
+import { chartToken as readChartToken, onChartThemeChange } from './chartcolors.js';
 
 let version = $state(0);
 
@@ -16,8 +16,9 @@ export function chartToken(name, fallback = '') {
   return readChartToken(name, fallback);
 }
 
-// colorblindActive is the reactive colorblind flag: a derivation that calls it re-runs on a switch.
-export function colorblindActive() {
+// colorblindOn reads the colourblind mode (data-colorblind on <html>) reactively: a derivation that
+// calls it re-runs when the mode is switched, the same way chartToken re-reads a token.
+export function colorblindOn() {
   void version;
-  return colorblindOn();
+  return typeof document !== 'undefined' && document.documentElement.getAttribute('data-colorblind') === 'on';
 }

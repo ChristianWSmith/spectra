@@ -733,14 +733,17 @@ function econDb(countedN, switches) {
     // (the whole t side is absent → the pair pads with dashes and its total is
     // the dash), and round 3 has bob's value row with no gear rows (his loadout
     // cell is the dash, never a fabricated item).
+    // The C4 and the knife are carried but never shown (the gear table's display
+    // filter); B's Zeus shows between the rifle and the grenade (the T order).
     const GEAR = {
-      A: [['AK-47', 1], ['Flashbang', 2], ['Kevlar + Helmet', 1]],
-      B: [['Galil AR', 1], ['Smoke Grenade', 1]],
+      A: [['AK-47', 1], ['Flashbang', 2], ['Kevlar + Helmet', 1], ['Knife', 1], ['C4', 1]],
+      B: [['Galil AR', 1], ['Smoke Grenade', 1], ['Zeus x27', 1]],
     };
     const VALUE = { A: 3600, B: 1400 };
     for (const [steam, all] of Object.entries(GEAR)) {
       if (steam === 'B' && r.number === 2) continue;
-      const items = steam === 'B' && r.number === 3 ? [] : all;
+      // Round 3: bob holds only a knife and the C4, so his loadout is the dash.
+      const items = steam === 'B' && r.number === 3 ? [['Knife', 1], ['C4', 1]] : all;
       run(
         'INSERT INTO round_player_freeze_equip (match_id, round, steam_id, side, equip) VALUES (3, ?, ?, ?, ?)',
         r.number, steam, steam === 'A' ? 'ct' : 't', VALUE[steam],
@@ -910,13 +913,13 @@ const paletteRule = (src, sel) => {
   return close < 0 ? null : src.slice(open + 1, close);
 };
 const PALETTE = {
-  full: 'var(--accent)',
-  force: '#e8833a',
-  eco: 'var(--success)',
-  hero: '#e05fa8',
-  pistol: '#f2c94c',
-  'anti-eco': '#4cc9c0',
-  bonus: '#b48ce8',
+  full: 'var(--chip-amber)',
+  force: 'var(--chip-force)',
+  eco: 'var(--chip-ok)',
+  hero: 'var(--chip-hero)',
+  pistol: 'var(--chip-pistol)',
+  'anti-eco': 'var(--chip-anti-eco)',
+  bonus: 'var(--chip-bonus)',
   unknown: 'var(--muted)',
 };
 for (const [key, color] of Object.entries(PALETTE)) {
@@ -937,7 +940,8 @@ check(
   'cascade: the palette selectors are compound (0,2,0) over m3b flat .cmp-class (0,1,0) — palette wins, load order irrelevant',
   /\.cmp-class\.(full|force|eco|hero|pistol|anti-eco|bonus|unknown)\s*\{/.test(m3a) &&
     /\.cmp-class\s*\{/.test(m3b) &&
-    !/\.cmp-class\.[a-z]/.test(m3b),
+    // m3b may carry per-class rules for the light and colorblind chip borders, but only as tokens: no literal colour.
+    !/\.cmp-class\.[a-z][^{}]*\{[^}]*(#[0-9a-f]{3,8}\b|rgba?\()/i.test(m3b),
   'm3a palette selector or m3b flat rule missing/overridden',
 );
 
@@ -1241,15 +1245,37 @@ console.log('E2. Economy rounds: the row expansion — one 6-column gear table, 
     p1.length === 6 && p1[0] === 'alice' && p1[5] === 'bob' && p1[1] === '$3,600' && p1[4] === '$1,400',
     JSON.stringify(p1),
   );
+  // The CT loadout is the reverse of the canonical order (the midline end is the primary):
+  // utility, armor, primary, left to right; the knife and the C4 are never shown.
+  const itemsOf = (cell) => [...(cell?.querySelectorAll('.econ-gear-item') || [])].map((el) => el.textContent.replace(/\s+/g, ' ').trim());
+  const ctCell = body[0]?.querySelectorAll('td')[2];
+  const tCell = body[0]?.querySelectorAll('td')[3];
+  const ctItems = itemsOf(ctCell);
+  const tItems = itemsOf(tCell);
   check(
-    'alice’s loadout carries AK-47, the two flashes and the helmet (icon, name or both)',
-    p1[2]?.includes('AK-47') && p1[2]?.includes('Flashbang') && p1[2]?.includes('Kevlar + Helmet') && p1[2]?.includes('×2'),
-    JSON.stringify(p1[2]),
+    'alice (CT) loadout reads utility, armor, primary: the reverse of the canonical order',
+    ctItems.length === 3 && ctItems[0].includes('Flashbang') && ctItems[0].includes('×2') && ctItems[1].includes('Kevlar + Helmet') && ctItems[2].includes('AK-47'),
+    JSON.stringify(ctItems),
   );
   check(
-    'bob’s loadout carries his rifle and smoke',
-    p1[3]?.includes('Galil AR') && p1[3]?.includes('Smoke Grenade'),
-    JSON.stringify(p1[3]),
+    'the knife and the C4 are absent from the gear table',
+    !nt.textContent.includes('Knife') && !nt.textContent.includes('C4'),
+    (nt.textContent || '').replace(/\s+/g, ' ').slice(0, 200),
+  );
+  check(
+    'bob (T) loadout reads primary, secondary/Zeus, utility: Galil AR, Zeus x27, Smoke Grenade',
+    tItems.length === 3 && tItems[0].includes('Galil AR') && tItems[1].includes('Zeus x27') && tItems[2].includes('Smoke Grenade'),
+    JSON.stringify(tItems),
+  );
+  check(
+    'the midline split is the loadout pair: each side has its three columns, headers included',
+    ['econ-gear-ct', 'econ-gear-ct', 'econ-gear-ct', 'econ-gear-t', 'econ-gear-t', 'econ-gear-t'].every((c, i) => nt.querySelectorAll('thead th')[i]?.classList.contains(c)),
+    '',
+  );
+  check(
+    'the player names are the shared name-link button (btn ghost small name-link, as the match tables), one per side',
+    nt.querySelectorAll('button.btn.ghost.small.name-link').length === 2,
+    String(nt.querySelectorAll('button.name-link').length),
   );
   const tot = cells(body[1] || document.createElement('tr'));
   check(
@@ -1281,7 +1307,7 @@ console.log('E2. Economy rounds: the row expansion — one 6-column gear table, 
   };
   const p3 = cells(rowsOfTable(gear[0])[0] || document.createElement('tr'));
   check(
-    'round 3: bob keeps his value and his stored-nothing loadout is the dash (never a fabricated item)',
+    'round 3: bob keeps his value; a loadout of only a knife and the C4 is the dash (never a fabricated item)',
     p3[3] === '—' && p3[4] === '$1,400',
     JSON.stringify(p3),
   );

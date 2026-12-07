@@ -1,4 +1,6 @@
 import { fmtMetric } from './fmt.js';
+import { isPrimaryWeapon, isSecondaryWeapon } from './replay/loadout.js';
+import { GRENADE_ORDER, isGrenade } from './weapontypes.js';
 // Canonical economy math for the Economy view: the two per-team series
 // the chart plots (EconCurve), the two columns its hover tooltip shows,
 // and the loss-bonus pip count the buy-types table's Loss cells render
@@ -85,4 +87,51 @@ export function lossPips(v) {
   if (!Number.isFinite(n)) return 0;
   const p = Math.round((n - 1400) / 500) + 1;
   return Math.min(5, Math.max(0, p));
+}
+
+// gearLoadout — one player's freeze-end items as the economy gear table shows them.
+// Display only: the C4 and every knife leave the list (the value and totals are the
+// stored equip figures, never this list). The canonical order is primary, secondary,
+// armor, kit, Zeus, utility (grenades in GRENADE_ORDER); within a category the input
+// order holds (the query sorts by item name, so it is deterministic); an unknown item
+// goes last, never dropped. side 'ct' returns the exact reverse, so the CT loadout
+// reads right to left from the midline. Returns [] for no items.
+const ARMOR = new Set(['Kevlar Vest', 'Kevlar + Helmet']); // models/buyloadouts.go CategoryArmor
+const KIT = 'Defuse Kit'; // models.DefuseKitName
+const ZEUS = 'Zeus x27'; // the Zeus rides with the pistols in the weapon sets but is its own category here
+const RANK = { primary: 0, secondary: 1, armor: 2, kit: 3, zeus: 4, utility: 5, unknown: 6 };
+
+// isKnifeOrC4 — the C4 and any knife, by the demoinfocs names a freeze gear row can carry:
+// "Knife" (EqKnife's String), the raw class names (weapon_knife_*, weapon_bayonet, weapon_c4)
+// and the display names of the skinned knives. demoinfocs' MapEquipment matches the same
+// 'knife' / 'bayonet' substrings.
+export function isKnifeOrC4(name) {
+  const n = String(name || '').toLowerCase().replace(/^weapon_/, '');
+  if (n === 'c4' || n === 'planted_c4') return true;
+  return ['knife', 'bayonet', 'karambit', 'daggers'].some((w) => n.includes(w));
+}
+
+function gearCategory(name) {
+  if (name === ZEUS) return 'zeus';
+  if (isPrimaryWeapon(name)) return 'primary';
+  if (isSecondaryWeapon(name)) return 'secondary';
+  if (ARMOR.has(name)) return 'armor';
+  if (name === KIT) return 'kit';
+  if (isGrenade(name)) return 'utility';
+  return 'unknown';
+}
+
+export function gearLoadout(items, side = 't') {
+  const kept = (items || []).filter((it) => it && !isKnifeOrC4(it.name));
+  const key = (it) => {
+    const cat = gearCategory(it.name);
+    const sub = cat === 'utility' ? GRENADE_ORDER.indexOf(it.name) : 0;
+    return [RANK[cat], sub];
+  };
+  // Array.prototype.sort is stable: equal keys keep the input order.
+  const ordered = kept
+    .map((it, i) => ({ it, i, k: key(it) }))
+    .sort((a, b) => a.k[0] - b.k[0] || a.k[1] - b.k[1] || a.i - b.i)
+    .map((x) => x.it);
+  return side === 'ct' ? ordered.reverse() : ordered;
 }

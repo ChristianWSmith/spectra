@@ -20,16 +20,6 @@ export function onChartThemeChange(fn) {
   return () => listeners.delete(fn);
 }
 
-// colorblindOn reports the colorblind setting as the canvas and charts read it: data-colorblind="on"
-// on <html>. Callers that cache a result key it on this flag.
-export function colorblindOn() {
-  try {
-    return document.documentElement.getAttribute('data-colorblind') === 'on';
-  } catch {
-    return false;
-  }
-}
-
 // chartToken returns the computed value of one token (e.g. '--team-a'), or the fallback when
 // the token is unset or no document exists. Callers that cache the result key it on data-theme.
 export function chartToken(name, fallback = '') {
@@ -39,4 +29,24 @@ export function chartToken(name, fallback = '') {
   } catch {
     return fallback;
   }
+}
+
+// teamBarItemStyle is the ECharts itemStyle of one team's bars. Mode off (stripeColor null) it is
+// the plain colour, exactly as before. With a stripe colour (the colourblind mode's team-b bars) it
+// adds a decal: diagonal stripes in stripeColor over the team's colour. The decal is a pattern fill,
+// which ECharts' SVG renderer draws too.
+export function teamBarItemStyle(color, stripeColor = null) {
+  if (!stripeColor) return { color };
+  return {
+    color,
+    decal: {
+      symbol: 'line',
+      symbolSize: 1,
+      rotation: Math.PI / 4,
+      dashArrayX: [6, 4],
+      dashArrayY: [6, 4],
+      color: stripeColor,
+      backgroundColor: color,
+    },
+  };
 }

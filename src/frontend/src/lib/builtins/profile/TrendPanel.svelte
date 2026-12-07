@@ -1,7 +1,7 @@
 <script>
   import { ProfileScope } from 'spectra/helpers';
   import { EmptyNote, EChart, ErrorBanner, PendingDot, openMatch, whileCurrent, latestOnly, progressive, errText, inSequence, fmtMetric, fmtPercent, fmtDate, fmtPatch, S, seed, remember } from 'spectra/helpers';
-  import { chartToken } from 'spectra/helpers';
+  import { chartToken, colorblindOn } from 'spectra/helpers';
 
   // settled is the promise of a stateful read's settled value: a failed slot rejects with its cause, as the raw read did.
   const settled = (slot) => slot.done.then((s) => (s.state === 'failed' ? Promise.reject(s.cause ?? new Error(s.error)) : s.value));
@@ -216,6 +216,9 @@
       pending: chartToken('--muted'),
       rolling: chartToken('--accent'),
     };
+    // Colourblind mode: each match's point takes a shape too (win circle, loss triangle, no result a square).
+    const cbOn = colorblindOn();
+    const SHAPE = { win: 'circle', loss: 'triangle', none: 'rect', pending: 'rect' };
     const values = pts.map((p) => p.value);
     const roll = rollingMean(values, ROLL);
     // x is the trend's sequence (patch order), so the labels are the sequence numbers.
@@ -232,7 +235,11 @@
         name: names.match,
         type: 'line',
         z: 2,
-        data: pts.map((p) => ({ value: p.value, itemStyle: { color: COLOR[outcomeOf(p.matchId)] } })),
+        data: pts.map((p) => {
+          const outcome = outcomeOf(p.matchId);
+          const point = { value: p.value, itemStyle: { color: COLOR[outcome] } };
+          return cbOn ? { ...point, symbol: SHAPE[outcome] } : point;
+        }),
         symbol: 'circle',
         symbolSize: 6,
         lineStyle: { width: 1, color: COLOR.none, opacity: 0.5 },

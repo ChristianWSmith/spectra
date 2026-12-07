@@ -5,7 +5,7 @@
   import { dimPres } from '../builtins/match/panelhelpers.js';
   import { heatKindLabel, heatRegionTakesBBox } from '../heatkinds.js';
   import { HEAT_STOPS, HEAT_STOPS_CB, DEATH_STOPS, rampCss, signedRampCss } from '../heatramp.js';
-  import { colorblindActive } from '../chartcolors.svelte.js';
+  import { colorblindOn } from '../chartcolors.svelte.js';
   import { isCounted, roundScoreLabel } from '../rounds.js';
   import { seed, remember } from '../viewstate.svelte.js';
   import { whileCurrent } from '../current.js';
@@ -147,7 +147,7 @@
   const ZONE_CB_UP = '230, 159, 0';
   const ZONE_CB_DOWN = '0, 114, 178';
   // The kills ramp the canvas and the legend both draw: the colorblind ramp in the mode.
-  const cb = $derived(colorblindActive());
+  const cb = $derived(colorblindOn());
   const killsRamp = $derived(cb ? HEAT_STOPS_CB : HEAT_STOPS);
   const zoneKdOf = (label) => {
     const u = zoneReads && zoneReads.kd;

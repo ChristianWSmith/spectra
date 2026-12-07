@@ -236,6 +236,11 @@
   {...cardRow}
 >
   <div class="pc-head">
+    <!-- The side as text for the colourblind mode (CSS shows it; hidden otherwise). aria-hidden:
+         the name is the card's announcement, and the side has never been announced here. -->
+    {#if side === 'ct' || side === 't'}
+      <span class="chip side {side} pc-side" aria-hidden="true">{side === 'ct' ? 'CT' : 'T'}</span>
+    {/if}
     <span class="pc-name" title={name}>{name}</span>
     {#if speaking}
       <!-- Voice activity as a recording dot — pure paint, sized under
@@ -443,6 +448,10 @@
   }
   .pc-t {
     --pc-side: var(--t);
+  }
+  /* The CT/T text is the colourblind mode's cue (style-m3b.css shows it); off, it is not drawn. */
+  .pc-side {
+    display: none;
   }
 
   .pc-card {
