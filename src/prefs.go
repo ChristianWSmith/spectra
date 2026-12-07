@@ -71,9 +71,9 @@ const (
 	// Integer BYTES, DEFAULT budget.DefaultHeadroom (1 GiB, unset ⇒
 	// memoryHeadroomPref below decides). Stored in bytes — the gate's
 	// own unit — so ONE constant is the whole default story and no
-	// second unit can drift; the Settings control converts to/from GB
-	// for display (GB is the unit a user reasons in, and the pref's
-	// value is always a whole GiB). Written by
+	// second unit can drift; the Settings control converts to/from MB
+	// for display (MB is the unit a user reasons in, and the pref's
+	// value is always a whole MiB). Written by
 	// LibraryService.SetMemoryHeadroom (which also re-gates the live
 	// budget), read at startup through wireHeadroom and on every
 	// setting read — surfaced by GetMemoryHeadroom; the frontend never
@@ -211,23 +211,28 @@ func parallelWorkPref(kvs *kvstore.KVStoreService) int {
 	return clampParallelWork(n)
 }
 
-// memoryHeadroomMaxGB is the ceiling on the "memory headroom" control:
+// memoryHeadroomMaxMB is the ceiling on the "memory headroom" control:
 // it exists only to bound a fat-fingered number (any value at or above
 // a machine's total RAM already means "never start", which is a legal
 // if odd choice — the hint copy says so). The clamp lives in ONE place
 // (clampMemoryHeadroom, bytes) and the control's max attr mirrors it
 // through GetMemoryHeadroom, so the input can never land outside it.
-const memoryHeadroomMaxGB = 1024
+// 1048576 MB is the byte-identical analogue of the ceiling this setting
+// shipped with ([0, 1024] GiB): the UI moved to MB, but the byte
+// ceiling (1 TiB) is unchanged, so no stored value changes meaning
+// with the unit (owner, 2026-12-07 — "express it in MB, at least
+// through the UI").
+const memoryHeadroomMaxMB = 1024 * 1024
 
 // clampMemoryHeadroom folds a requested headroom in bytes into
-// [0, memoryHeadroomMaxGB<<30] — negative becomes 0 (the gate off)
+// [0, memoryHeadroomMaxMB<<20] — negative becomes 0 (the gate off)
 // instead of an error, mirroring clampParallelWork's "a number out of
 // range lands at the nearest bound, never an error".
 func clampMemoryHeadroom(v int64) int64 {
 	if v < 0 {
 		return 0
 	}
-	if max := int64(memoryHeadroomMaxGB) << 30; v > max {
+	if max := int64(memoryHeadroomMaxMB) << 20; v > max {
 		return max
 	}
 	return v
