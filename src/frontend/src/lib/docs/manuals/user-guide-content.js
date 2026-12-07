@@ -272,7 +272,11 @@ A death is **traded** when a living human teammate of the victim, within **1000 
 victim's death position at the moment of death, kills the killer within **5 seconds** (the default) after the death.
 That teammate's kill is a **trade kill**. The two numbers are Analysis rules: the trade window and the
 trade-opportunity distance can be changed in **Settings → Analysis rules**, and a change recalculates the numbers
-that depend on them.`,
+that depend on them.
+
+A teammate can also answer a death without ever being counted as an opportunity — too far from it, or with the
+position of the death or of that teammate unknown. That kill counts as both a **trade kill** and an opportunity
+of its own, so a player's trade rate can never exceed 100%.`,
   },
   {
     id: 'replay',
