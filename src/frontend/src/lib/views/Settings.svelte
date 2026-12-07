@@ -52,7 +52,7 @@
   import { fmtBytes } from '../fmt.js';
   import { getTheme, applyTheme } from '../theme.js';
   import { getFontSize, applyFontSize, reconcileFontSize, FONT_SIZES } from '../fontsize.js';
-  import { replaceBlock, insertText, resetText } from '../cssoverrides.js';
+  import { applyPreset, resetText } from '../cssoverrides.js';
   import {
     getCachedOverrides,
     applyOverrideCSS,
@@ -125,7 +125,6 @@
   // `persisted` is the last text applied or saved, so a plain mount writes nothing.
   let overrides = $state(getCachedOverrides());
   let persisted = untrack(() => overrides);
-  let overrideEditor = null;
   const overrideSaver = createOverrideSaver((e) => (error = errText(e)));
   $effect(() => {
     const text = overrides;
@@ -136,16 +135,14 @@
   onDestroy(() => overrideSaver.flush());
 
   // insertOverride: a light/dark or size button sets the base as well (the same
-  // setters the command palette and the size control use), then inserts its rule.
-  // A rule already in the text is replaced in place, so a second click never
-  // duplicates it; otherwise the rule goes in at the cursor (or the end).
+  // setters the command palette and the size control use), then applies its rule
+  // to the current text. applyPreset replaces the category's block, so the theme
+  // (or size) rule is never stacked.
   function insertOverride(key) {
     error = ''; // clears-on-retry
     if (key === 'light' || key === 'dark') setTheme(key);
     else setFontSize(key);
-    const next = replaceBlock(overrides, key);
-    if (next !== null) overrides = next;
-    else overrideEditor?.insert(insertText(key));
+    overrides = applyPreset(overrides, key);
   }
 
   function resetOverrides() {
@@ -1387,7 +1384,6 @@
       <button class="btn" onclick={resetOverrides}>{S.settings.overridesReset}</button>
     </div>
     <SourceEditor
-      bind:this={overrideEditor}
       bind:value={overrides}
       language="css"
       id="css-overrides"

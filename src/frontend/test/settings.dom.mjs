@@ -1450,8 +1450,9 @@ console.log('M. CSS overrides: the Appearance buttons insert their rules; the st
   const styleEl = () => document.getElementById('spectra-overrides');
   const occurrences = (hay, needle) => (hay ? hay.split(needle).length - 1 : -1);
   const overrideSets = () => bindings.calls.filter((c) => c.method === 'SetPref' && c.args[0] === 'css_overrides');
-  const LIGHT = '/* Spectra override: Light */';
-  const SMALL = '/* Spectra override: Small */';
+  const LIGHT = '/* Spectra override start (theme: light) */';
+  const DARK = '/* Spectra override start (theme: dark) */';
+  const SMALL = '/* Spectra override start (size: small) */';
   await sleep(30);
   check(
     'the Appearance panel carries the Dark, Light, Small, Medium and Large buttons',
@@ -1473,6 +1474,15 @@ console.log('M. CSS overrides: the Appearance buttons insert their rules; the st
     occurrences(ta().value, LIGHT) === 1 && occurrences(ta().value, '--bg: #ffffff;') === 1,
     ta().value,
   );
+  abtn('Dark').click();
+  await sleep(20);
+  check(
+    'Dark after Light leaves only the Dark block, in the Light block\'s place',
+    occurrences(ta().value, DARK) === 1 && occurrences(ta().value, LIGHT) === 0 && occurrences(ta().value, '--bg: #1f1f1f;') === 1,
+    ta().value,
+  );
+  abtn('Light').click();
+  await sleep(20);
   await sleep(250);
   check('the style element follows the text (debounced)', !!styleEl() && styleEl().textContent === ta().value, styleEl() && styleEl().textContent);
 
