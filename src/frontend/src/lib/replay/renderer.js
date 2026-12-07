@@ -2666,8 +2666,16 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
   // neutral smoke gray (SMOKE_CT / SMOKE_T constants above). Unknown or
   // unresolvable thrower → SMOKE_GRAY verbatim (the pre-tint color): a
   // side is NEVER guessed. Pure — unit-tested by renderer.test.js.
+  function smokeColorRGB(l) {
+    const side = throwerSideAt(l.attacker, l.tick);
+    if (side === 'ct') return SMOKE_CT;
+    if (side === 't') return SMOKE_T;
+    return SMOKE_GRAY;
+  }
+
   // smokeLetter — the colorblind mode's side mark for a voxel smoke: 'CT' or 'T' at the centre.
   function smokeLetter(x, y, side) {
+    ctx.save();
     ctx.font = 'bold 10px system-ui, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
@@ -2675,14 +2683,7 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
     ctx.shadowBlur = 3;
     ctx.fillStyle = 'rgba(240, 242, 246, 0.95)';
     ctx.fillText(side === 'ct' ? 'CT' : 'T', x, y);
-    ctx.shadowBlur = 0;
-    ctx.textBaseline = 'alphabetic';
-  }
-  function smokeColorRGB(l) {
-    const side = throwerSideAt(l.attacker, l.tick);
-    if (side === 'ct') return SMOKE_CT;
-    if (side === 't') return SMOKE_T;
-    return SMOKE_GRAY;
+    ctx.restore();
   }
 
   function drawTrails(frame) {

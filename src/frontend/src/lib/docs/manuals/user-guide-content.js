@@ -290,7 +290,7 @@ of its own, so a player's trade rate can never exceed 100%.`,
     blocks: `The replay is Spectra's 2D viewer: a radar map of the demo playing out in real time, no CS2
 install required.
 
-With **Colorblind mode** on, the map adds shapes and dashes to the colours: T players are diamonds and CT players circles, T trails, tracers and smoke outlines are dashed (flight lines use long dashes for CT and short dots for T), a defuse arc and a damaged door are dashed, and kill-feed names carry a CT or T tag.
+With **Colorblind mode** on, the map adds shapes and dashes to the colours: T players are diamonds and CT players circles, T tracers are dotted, grenade flight lines use long dashes for CT and short dots for T, smokes show whose they are (a CT or T label, or a dashed outline for T), a defuse arc and a damaged door are dashed, and kill-feed names carry a CT or T tag.
 
 # Opening it
 
