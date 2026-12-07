@@ -208,6 +208,11 @@ for (const rel of [
   // journalCellsAt per playhead tick) — copy it or both graphs fail to
   // link above.
   'smokevoxels.js',
+  // doors.js is the DOOR read model (world.js parses doors.json through
+  // it, preload.js parses the map's door geometry through it, renderer.js
+  // composes the draw list from both) — copy it or those graphs fail to
+  // link above.
+  'doors.js',
   // feed.js is THE feed runtime (the one filter → query composer, the
   // source descriptors with their paging/merge, the ?sel= + export
   // shaping) — Replay imports it beside landmarks.js; copy it or the
@@ -809,6 +814,18 @@ writeFileSync(
       // fail-soft push; null = no stream → the renderer's fixed-radius
       // smoke circle).
       globalThis.__smokeVoxels = v || null;
+    },
+    setDoorGeom(v) {
+      // The MAP's door geometry rides the pack stage (Replay pushes it
+      // beside setPack); null = a map without a door artifact → nothing
+      // to draw.
+      globalThis.__doorGeom = v || null;
+    },
+    setDoorRuns(v) {
+      // The MATCH door timeline rides the world push (beside the other
+      // side channels); null = no stream → every door at its closed
+      // lump pose.
+      globalThis.__doorRuns = v || null;
     },
     setKitEvidence(v) {
       // Recorded so the driver can pin the kit-evidence wiring: the

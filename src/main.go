@@ -186,6 +186,10 @@ func main() {
 			handleMapPack(w, r, p)
 			return
 		}
+		if p := strings.TrimPrefix(r.URL.Path, "/api/doorgeom/"); p != r.URL.Path {
+			handleDoorGeom(w, r, p)
+			return
+		}
 		if p := strings.TrimPrefix(r.URL.Path, "/api/icons/"); p != r.URL.Path {
 			handleIcons(w, r, p)
 			return
@@ -484,6 +488,52 @@ func handleMapPack(w http.ResponseWriter, r *http.Request, p string) {
 	http.ServeFile(w, r, path)
 }
 
+// handleDoorGeom serves one map's DOOR GEOMETRY (the <map>.doors
+// artifact the asset extraction writes beside the render cache) as the
+// replay's draw payload — a separate route from /api/mappack/ so the
+// pack's meta.json contract stays untouched:
+//
+//	/api/doorgeom/<map>    doors at their closed lump pose: hinge
+//	                       origin + closed yaw + the leaf's 2D hull
+//	                       relative to the hinge (mappack/
+//	                       doorgeom.go is the format contract)
+//
+// The map name passes the same [a-z0-9_]+ validation as the pack route;
+// the directory is a parameter (the icons/sounds route pattern — the
+// route passes data.RenderGeometryDir()). 404 when the map has no
+// artifact — a map without door entities writes none, and the replay
+// then draws no door (never a guessed leaf).
+func handleDoorGeom(w http.ResponseWriter, r *http.Request, p string) {
+	if r.Method != http.MethodGet {
+		http.NotFound(w, r)
+		return
+	}
+	if !validPackName(p) {
+		http.NotFound(w, r)
+		return
+	}
+	serveDoorGeom(w, r, p, data.RenderGeometryDir())
+}
+
+// serveDoorGeom is handleDoorGeom's body with the render-geometry
+// directory injected (a parameter for tests, like serveIconFile).
+func serveDoorGeom(w http.ResponseWriter, r *http.Request, mapName, dir string) {
+	doc, err := mappack.DoorGeometryJSON(dir, mapName)
+	if err != nil {
+		if os.IsNotExist(err) {
+			http.NotFound(w, r)
+			return
+		}
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Content-Length", strconv.Itoa(len(doc)))
+	if _, err := w.Write(doc); err != nil {
+		log.Printf("doorgeom: write: %v", err)
+	}
+}
+
 // validPackName reports whether s is a safe map-pack directory name
 // (mirrors the extractor's map-name shape: lowercase, digits, _).
 func validPackName(s string) bool {
@@ -688,6 +738,10 @@ func serveSoundFile(w http.ResponseWriter, r *http.Request, dir, name string) {
 //	                                             (smokevoxels.json as
 //	                                             JSON; 404 when the match
 //	                                             has no journal stream)
+//	/api/sidecar/<matchID>/doors                  door pose timeline
+//	                                             (doors.json as JSON;
+//	                                             404 when the match
+//	                                             carried no doors)
 //	/api/sidecar/<matchID>/voice/pcm?steamId=&fromTick=&toTick=
 //	                                             s16le mono @16 kHz window
 //	                                             with a fixed 8-byte header
@@ -713,7 +767,7 @@ func handleSidecar(w http.ResponseWriter, r *http.Request, p string) {
 	// (the fire-cell stream's route 404'd at this guard) — fixed while
 	// adding "smokevoxels".
 	if sub != "positions" && sub != "meta" && sub != "voice" && sub != "state" &&
-		sub != "tracks" && sub != "fires" && sub != "smokevoxels" {
+		sub != "tracks" && sub != "fires" && sub != "smokevoxels" && sub != "doors" {
 		http.NotFound(w, r)
 		return
 	}
@@ -836,6 +890,27 @@ func handleSidecar(w http.ResponseWriter, r *http.Request, p string) {
 		w.Header().Set("Content-Length", strconv.Itoa(len(doc)))
 		if _, err := w.Write(doc); err != nil {
 			log.Printf("sidecar: write smokevoxels: %v", err)
+		}
+	case "doors":
+		// The per-match door pose timeline (sidecar doors.go): the raw
+		// JSON document. A match without it (a parse before the stream
+		// existed, or a demo whose entity stream carried no doors — the
+		// common case) is 404 — absence, and the replay draws every
+		// door of the map at its closed lump pose (the occluder's
+		// unknown default, render_policy.go).
+		doc, err := sidecar.ReadDoors(matchDir)
+		if errors.Is(err, sidecar.ErrNoDoors) {
+			http.NotFound(w, r)
+			return
+		}
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("Content-Length", strconv.Itoa(len(doc)))
+		if _, err := w.Write(doc); err != nil {
+			log.Printf("sidecar: write doors: %v", err)
 		}
 	}
 }

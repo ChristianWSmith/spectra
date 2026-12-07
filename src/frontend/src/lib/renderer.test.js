@@ -9094,3 +9094,106 @@ test('the movement trail and dot obey the same presence gate across the window t
   assert.ok(names(seq).includes('alice'), 'the dot/label appear with it');
   r.destroy();
 });
+
+// --- Doors (the leaf outline at its pose) -----------------------------------
+//
+// The map's door geometry (GET /api/doorgeom/<map> → setDoorGeom) draws
+// as a thin neutral outline of the leaf's hull AT its closed pose; the
+// match timeline (GET /api/sidecar/<id>/doors → setDoorRuns) spins that
+// hull about the hinge by the observed yaw delta — the step function and
+// rotation math are pinned in replay/doors.test.js; this pins the wiring:
+// the path draws, and the pose changes the path.
+
+const DOOR_GEOM = [
+  { c: 'prop_door_rotating', o: [0, 0, 0], y: 0, p: [[0, 0], [64, 0], [64, 10], [0, 10]] },
+];
+
+// doorPathPoints — the vertices of the frame's DOOR stroke: the path
+// whose stroke carries the door outline color (the first such stroke
+// from `from`), read back as the moveTo/lineTo ops before it. null when
+// the frame drew no door stroke.
+function doorPathPoints(log, from = 0) {
+  const idx = log.findIndex(
+    (e, i) =>
+      i >= from &&
+      e.op === 'stroke' &&
+      String(e.strokeStyle).startsWith('rgba(215, 221, 232, 0.85'),
+  );
+  if (idx < 0) return null;
+  const pts = [];
+  for (let i = idx - 1; i >= from; i--) {
+    const e = log[i];
+    if (e.op === 'moveTo') {
+      pts.unshift([e.args[0], e.args[1]]);
+      break;
+    }
+    if (e.op === 'lineTo') pts.unshift([e.args[0], e.args[1]]);
+  }
+  return pts;
+}
+
+test('doors: the leaf draws at its closed pose, and the timeline spins it about the hinge', () => {
+  headlessGlobals();
+  const data = synthStore(1300, 2);
+  const engine = createEngine(data, 64);
+  const canvas = recordingCanvas(); // 800×600
+  const r = createRenderer(canvas, { engine, data, players: LAYER_PLAYERS });
+  r.setPack(singlePackMeta(), { width: 1024, height: 1024, src: 'radar.png' });
+  r.setDoorGeom(DOOR_GEOM);
+  const mark = canvas.log.length;
+  r.resize();
+
+  // CLOSED pose: every hull vertex lands on its world→screen projection.
+  const closed = doorPathPoints(canvas.log, mark);
+  assert.ok(closed, 'the door outline strokes');
+  assert.equal(closed.length, 4, 'the whole hull path draws');
+  const wantClosed = [
+    r.worldToScreen(0, 0),
+    r.worldToScreen(64, 0),
+    r.worldToScreen(64, 10),
+    r.worldToScreen(0, 10),
+  ];
+  closed.forEach((p, i) => {
+    assert.ok(
+      Math.abs(p[0] - wantClosed[i].x) < 1e-6 && Math.abs(p[1] - wantClosed[i].y) < 1e-6,
+      `closed vertex ${i}: got ${p}, want [${wantClosed[i].x}, ${wantClosed[i].y}]`,
+    );
+  });
+
+  // OPEN pose (a run covering the playhead's tick, absolute yaw 90 with
+  // the closed yaw 0 → delta +90): (64, 0) swings to (0, 64).
+  engine.seekTick(600);
+  const tick = engine.state.tick;
+  r.setDoorRuns([
+    { c: 'prop_door_rotating', o: [0, 0, 0], runs: [{ s: tick, e: tick, st: 1, y: 90 }] },
+  ]);
+  const mark2 = canvas.log.length;
+  r.draw();
+  const open = doorPathPoints(canvas.log, mark2);
+  assert.ok(open, 'the pose change repaints the outline');
+  assert.equal(open.length, 4, 'the pose change repaints the hull');
+  const wantOpen = [
+    r.worldToScreen(0, 0), // the hinge never moves
+    r.worldToScreen(0, 64), // (64,0) rotated +90° about it
+    r.worldToScreen(-10, 64), // (64,10) likewise
+    r.worldToScreen(-10, 0), // (0,10) likewise
+  ];
+  assert.ok(
+    Math.abs(open[1][0] - wantOpen[1].x) < 1e-6 && Math.abs(open[1][1] - wantOpen[1].y) < 1e-6,
+    `spun vertex: got ${open[1]}, want [${wantOpen[1].x}, ${wantOpen[1].y}]`,
+  );
+  // …and the run's own tick is covered: the very same pose at s = e.
+  assert.ok(open[0][0] === wantOpen[0].x && open[0][1] === wantOpen[0].y, 'the hinge is fixed');
+
+  // No geometry → nothing to draw (a timeline alone never invents a
+  // leaf): clear the geom, the next frame has no door stroke at all.
+  r.setDoorGeom(null);
+  const mark3 = canvas.log.length;
+  r.draw();
+  assert.equal(
+    doorPathPoints(canvas.log, mark3),
+    null,
+    'no geometry, no outline',
+  );
+  r.destroy();
+});

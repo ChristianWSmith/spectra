@@ -406,6 +406,10 @@
   // to radarImg for panel 0). Plain let, like radarImg: only the
   // renderer reads it.
   let layerImgs = null;
+  // The map's door geometry (pack stage — GET /api/doorgeom/<map>,
+  // fail-soft null): pushed to the renderer beside the pack in
+  // startEngine. Plain let, like radarImg.
+  let doorGeom = null;
 
   const frames = $derived(data ? data.frames : (meta?.frames || 0));
 
@@ -2369,6 +2373,7 @@
           packTf = p ? p.transform : null;
           radarImg = p ? p.img : null;
           layerImgs = p ? p.layerImgs : null;
+          doorGeom = (p && p.doors) || null;
           maybeStart();
         },
       });
@@ -2500,6 +2505,10 @@
       },
     });
     renderer.setPack(pack, radarImg, packTf, layerImgs);
+    // The map's door geometry (pack stage, fail-soft null): the leaves
+    // draw with the timeline pushed just below — either arrival order
+    // recomposes the renderer's draw list.
+    renderer.setDoorGeom(doorGeom);
     // THE world pushes (landmarks + kit evidence + the decoy plan) — one
     // call, one world object, ONCE per startEngine (never on a filter
     // edit: the dataset has no filter dependency). load() always

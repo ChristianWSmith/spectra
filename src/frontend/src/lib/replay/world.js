@@ -43,6 +43,7 @@ import { slotAliveHelmetAt } from './sfx.js';
 import { buildKitEvidence, buyEndsFromRows } from './kits.js';
 import { parseFiresDoc, parseFireOuts, fireCellKey } from './firecells.js';
 import { parseSmokeVoxDoc } from './smokevoxels.js';
+import { parseDoorRuns } from './doors.js';
 
 // The grenade kinds whose rows carry a projectile entity (the bulk
 // EventDetail read hydrates it — see hydrateGrenadeEntities).
@@ -181,7 +182,22 @@ export async function loadWorld({ matchId, players, stateIndex, ticks, tickRate,
   // fail-soft side channel — null (404 / failed read / malformed) → the
   // renderer draws the fixed-radius smoke circle it draws today.
   const smokeVox = await loadSmokeVoxels(matchId);
-  return buildWorld(hydrated, buyEndsFromRows(bt), areaEnds, areaEnts, tickRate, tracks, fires, smokeVox);
+  // The per-match door pose timeline (sidecar doors.json): the fifth
+  // fail-soft side channel — null (404 / failed read / malformed, e.g.
+  // a demo with no door entities) → the renderer draws every door of
+  // the map at its closed lump pose.
+  const doors = await loadDoors(matchId);
+  return buildWorld(
+    hydrated,
+    buyEndsFromRows(bt),
+    areaEnds,
+    areaEnts,
+    tickRate,
+    tracks,
+    fires,
+    smokeVox,
+    doors,
+  );
 }
 
 // buildWorld — raw (stamped) anchor rows → THE world object: the
@@ -191,7 +207,7 @@ export async function loadWorld({ matchId, players, stateIndex, ticks, tickRate,
 // rebuilds). kitEv stays null while there is no boundary at all — an
 // unknown answer, never a guessed one — exactly the tri-state the cards
 // read.
-function buildWorld(rawRows, buyEnds, areaEnds, areaEnts, tickRate, tracks, fires, smokeVox) {
+function buildWorld(rawRows, buyEnds, areaEnds, areaEnts, tickRate, tracks, fires, smokeVox, doors) {
   const fireOuts = (fires && fires.outs) || null;
   const rows = (rawRows || [])
     .map((r) => normalizeWorld(r))
@@ -220,6 +236,13 @@ function buildWorld(rawRows, buyEnds, areaEnds, areaEnts, tickRate, tracks, fire
     // stream — the renderer then draws the fixed-radius circle (never
     // a guessed footprint). Same absent = unknown world key.
     smokeVoxels: smokeVox || null,
+    // Per-match door pose timeline (loadDoors → sidecar doors.json): the
+    // track list ({c, o, runs}), or null when the match has no stream —
+    // a demo without door entities, or a parse before the stream
+    // existed. The renderer then draws the map's doors at their CLOSED
+    // LUMP POSE (never a guessed open pose). Same absent = unknown
+    // world key as every side channel here.
+    doors: doors || null,
   };
 }
 
@@ -422,6 +445,25 @@ async function loadSmokeVoxels(matchId) {
   }
 }
 
+// loadDoors — the per-match door pose timeline (the sidecar's
+// doors.json through its HTTP route): the track list replay/doors.js
+// parses (parseDoorRuns — class, hinge origin, run-compressed absolute
+// yaws) or null. Fail-soft like every side channel — 404 (a demo whose
+// entity stream carried no doors — the common case — or a parse before
+// the stream existed), a rejected read and a malformed document all
+// answer null, and the renderer then draws the map's doors at their
+// CLOSED LUMP POSE (the occluder's unknown default, render_policy.go).
+async function loadDoors(matchId) {
+  try {
+    const res = await fetch(`/api/sidecar/${matchId}/doors`);
+    if (!res.ok) return null; // 404 = ordinary absence
+    const doc = await res.json();
+    return parseDoorRuns(doc);
+  } catch {
+    return null;
+  }
+}
+
 // stampVictimHelmet — the headshot-cue input: every kill row gets
 // `victimHelmet` (true/false/null) from the sidecar state stream —
 // sfx.js headshotKillCues keys its dink/bare pair off it, and
@@ -577,6 +619,9 @@ export function pushWorldToRenderer(renderer, world, decoyPlan) {
   // The per-smoke voxel journals ride with them (the same fail-soft
   // contract: null = no stream → the fixed-radius smoke circle).
   renderer.setSmokeVoxels(world.smokeVoxels);
+  // The per-match door pose timeline: null (no stream) keeps every door
+  // of the map at its closed lump pose — the same absent = unknown key.
+  renderer.setDoorRuns(world.doors);
   renderer.setLandmarks(world.rows);
   // Defuse-kit evidence beside the landmarks (the same additive-setter
   // contract): the precomputed [from,to) windows the kit marker reads.
