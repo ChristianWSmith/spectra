@@ -2435,3 +2435,15 @@ at the end of the section.
   GameTracking-CS2, checked 2026-11-09); csdb.gg/weapons ("Loadouts:
   CT vs T Access", retrieved 2026-12-07); local probe of
   `scripts/weapons.vdata_c` KV3 keys (no team field, 2026-12-07).
+- **Native radar PNG recipe + upscale baseline** — `cs2find get
+  panorama/images/overheadmaps/<map>_radar_psd.vtex_c` decodes a map's
+  radar at its native 1024×1024 RGBA (never upscaled; the vtex has one
+  mip and no larger source — confirmed again on dust2/mirage/nuke/anubis,
+  2026-12-07), which is the right read-only input for any
+  radar-resolution work. For reference, spectra' shipped extraction
+  path (`radarUpscale` = Lanczos-3 ×2 + unsharp in
+  `internal/mappack/extract.go`) costs ≈258 ms median per 1024² image on
+  this 16-core box (2026-12-07, timed via the research harness) — the
+  yardstick any AI-upscale alternative is measured against.
+  **Source** — local `cs2find get` decodes + in-package timing harness
+  (2026-12-07).
