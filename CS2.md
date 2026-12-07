@@ -2220,6 +2220,27 @@ at the end of the section.
      the swaps do not all follow nearby damage (5 of 8 have no HE within
      300 units in the 600 ticks before; bullet and knife damage were not
      recorded per event, only counted).
+     Shot test (2026-12-07, `TestDoorShotDump`, golden de_nuke, 3,841
+     weapon_fire events incl. knives; a shot counts when its eye ray passes
+     within 40 units of the leaf posed at that tick, ignoring occlusion):
+     within the 64 ticks before each of the 8 swaps, 1 of 8 had such a shot
+     (63056: Tec-9 and M4A1 misses of 29-40 units) and 0 had an HE within
+     400 units; at 128 ticks, 3 of 8 had a damage-capable hit, all three on
+     the top-layer door (63056 shots; 62125 a knife swing at 2 units;
+     61959 HE detonations 197-281 units away). The two swaps at 149758 and
+     149835 rest only on flashbangs, which do not damage. Controls: 10 of 200 random
+     mid-round ticks on the same doors hit the same 64-tick test (5%).
+     Clearly shot doors without a swap: the top-layer door took 516 shots
+     within 40 units over the demo, and only 6 were followed by a swap
+     within 64 ticks; the (1047,-920,-768) and (1047,-1040,-768) doors took
+     69 and 63 such shots, none followed by a swap. Occlusion is ignored,
+     so these counts overstate hits.
+     Verdict: damage cannot be read off a model swap. Damage is not
+     adopted in the replay or the timeline, because the swaps do not follow
+     shots or blasts reliably, and the 2 unexplained swaps at tick 22342
+     have no shot, HE or bomb nearby. The install has de_nuke door
+     variants named `metal_door_001_br_dm0N_0M`, which suggests damage
+     models exist, but the handle hashes are not matched to them.
      So a damaged state is not built; a swap is at most a candidate for
      "damaged", pending a named model. The schema corroborates that
      destruction is a separate mechanism: `CPropDoorRotating` is derived
