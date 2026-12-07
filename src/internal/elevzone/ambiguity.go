@@ -141,18 +141,10 @@ func (a *Analysis) AmbiguityWith(gap int, bands []Band, opts Stage4Opts) (cells 
 			continue
 		}
 		sort.Float64s(zs)
-		// Single-linkage split: new cluster when the step exceeds the gap.
-		var clusters [][]float64
-		cur := []float64{zs[0]}
-		for _, z := range zs[1:] {
-			if z-cur[len(cur)-1] > float64(gap) {
-				clusters = append(clusters, cur)
-				cur = []float64{z}
-			} else {
-				cur = append(cur, z)
-			}
-		}
-		clusters = append(clusters, cur)
+		// Single-linkage split: new cluster when the step exceeds the gap
+		// (splitLevelClusters — the one split, shared with the island
+		// cull, so both cut levels by exactly this rule).
+		clusters := splitLevelClusters(zs, gap)
 		if len(clusters) < 2 {
 			continue
 		}

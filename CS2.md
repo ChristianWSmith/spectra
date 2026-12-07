@@ -2355,3 +2355,30 @@ at the end of the section.
   (four across three slots); all retrieved 2026-12-06.
 - **HE carve model constants RATIFIED, and ONE canonical smoke reconstruction (owner, 2026-12-06)** — the "owner sign-off required" open in the HE⇄smoke entry above is now granted: **D = 128 ticks, R_HE = 144 u, HE `grenadeBlast` rows only** (no C4/flash/decoy carve in the model; shot-hole carve not modeled). These remain MODEL constants — Valve still publishes no radius or duration (see above) — but they are the ratified spectra model. **Single-source rule:** the reconstruction lives once in `internal/smokevox` (decode `m_VoxelFrameData` → per-heartbeat flood growth → HE carve over `[blast, blast+128]` within 144 u; a carved cell reads CLEAR) and every consumer reads it: the replay draws the sidecar `cells` stream (`replay/smokevoxels.js`), and encounter-window detection gates on the SAME clouds (`extract.smokeGate` → `encounter.SmokedAt`, the 144 u sphere only as the no-journal fallback), so a sightline through a blown-open hole qualifies. A Go↔JS cross-pin (`internal/smokevox/testdata/crosspin.json`, asserted by `TestCrossPinGoReconstruction` and `smokevoxels.test.js`) keeps the two readers byte-identical. Golden pins: reconstruction 127/127 smokes; flag sphere-vs-cells delta 986,952 samples / 118 volumes joined / 81 HE blasts (`TestGoldenSmokedFlagSphereVsCells`); detection-gate characterization (`TestGoldenDetectionGateCharacterization`) windows 248 → 453, samples 986,952 → 790,477, 180 stored metric values moved — every shift sourced from detection, never from metric SQL (no metric mentions smoke).
   **Source** — owner ruling 2026-12-06; repo pins `src/internal/smokevox/`, `src/internal/extract/windows.go` (gate), `src/internal/encounter/smoke.go` (`SmokedAt`), `src/internal/sidecar/smokevoxels.go` (wire `cells`); no new external source — the underlying constants stay unpublished (HE⇄smoke entry above, its sources retrieved 2026-12-05).
+
+- **Island-cull jump bounds: crouch-jump height 65 u, jump range 250 u
+  horizontal (2026-12-06)** — Question: which GLOBAL constants may the
+  zone-march island cull's jump edges cite (the owner's no-magic-numbers,
+  no-per-map-config rule)? Answer: the two already-ratified
+  `internal/elevzone` constants, no new numbers. **JumpRise = 65 u** is
+  the stationary vertical crouch-jump max (owner ruling 2026-12-05 — "the
+  max height is for a stationary vertical crouch jump"; awpy/cs2-nav
+  `CROUCH_JUMP_HEIGHT` 66.02 corroborates), with `NormalJumpRise = 56 u`
+  for any horizontal travel; **JumpDist = 250 u** is the long-jump
+  horizontal bound (owner-given), and community measurement agrees a
+  normal long jump covers 250–260 u (practical absolute limit ≈ 250 u).
+  The cull's edge test is the canonical coupled envelope
+  `jumpEnvValue` — (d/250)² + (rise/bound)² ≤ 1 — never the (250, 65)
+  rectangle (the owner's own ruling on that pair: it must fail).
+  **Crouch-jump vs the stage-2 crouch probe [z+18, z+54]:** those are the
+  step band (sv_stepsize 18) and the crouched-hull clearance (54) —
+  standing clearance, NOT jump height; the island cull compares LEVEL
+  rises against 65 and never reads hull clearance.
+  **Source** — owner rulings 2026-12-05 (recorded in the "Jump height:
+  56 moving vs 65 stationary crouch" entry above);
+  https://docs.rs/cs2-nav/latest/src/cs2_nav/constants.rs.html
+  (CROUCH_JUMP_HEIGHT 66.02, retrieved 2026-12-04);
+  https://steamcommunity.com/sharedfiles/filedetails/?id=3591379257
+  ("A normal Long jump is 250–260 units", retrieved 2026-12-06);
+  https://www.youtube.com/watch?v=xqvXCOGTSOQ (long-jump distances,
+  "the absolute limit is around 250 units", retrieved 2026-12-06).
