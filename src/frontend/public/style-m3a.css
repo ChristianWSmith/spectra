@@ -149,10 +149,6 @@
   vector-effect: non-scaling-stroke;
 }
 
-.econ-pistol-band {
-  fill: rgba(251, 172, 24, 0.07);
-}
-
 .econ-hit {
   fill: transparent;
   cursor: pointer;

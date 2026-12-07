@@ -33,7 +33,7 @@ import * as S from './strings/index.js';
 import { progressive } from './progressive.js';
 import { barRow, bySide, econColumns, econValue, lossPips, verdictRanks, BUY_CLASSES } from './econ.js';
 import { asTick, entryLoopAround, entryLoopSpan, isSteam, openProfile, replayHash } from './nav.js';
-import { moneyResetIndexes, roundEndTick, roundIndexLabel, roundScoreLabel, roundStartTick, scoreThrough, separatorAfter, separatorFlags } from './rounds.js';
+import { moneyResetIndexes, pistolRounds, roundEndTick, roundIndexLabel, roundScoreLabel, roundStartTick, scoreThrough, separatorAfter, separatorFlags } from './rounds.js';
 import { eraOf, flipIndexes, sideAtRound, sideInEra, startSideFor, teamKeyAt, winnerTeamKey } from './sideparity.js';
 import { synthTeamName, teamNames, teamClass } from './teams.js';
 export { econColumns, econValue, verdictRanks, entryLoopAround, entryLoopSpan, eraOf, flipIndexes, isSteam, lossPips, moneyResetIndexes, roundEndTick, roundIndexLabel, roundScoreLabel, roundStartTick, scoreThrough, separatorAfter, separatorFlags, sideAtRound, sideInEra, startSideFor, synthTeamName, teamKeyAt, teamNames, teamClass, winnerTeamKey };
@@ -175,6 +175,17 @@ export function applyLossBonuses(rows, flips) {
 // buildEconRows shapes the economy query's rows (see ECON_SQL in the
 // economy panels) and the round-side samples into the view's economy rows.
 export function buildEconRows(ecoRows, sideRows) {
+  // The TRUE pistol rounds (rounds.pistolRounds — round 1 + the round the
+  // first side flip lands on, derived from the stored side samples; round 1
+  // only when the samples cannot say). Stamped per row as `pistolRound`, so
+  // every reader (EconCurve's strip buttons, tooltip chip and cell title)
+  // shares ONE derivation. The round's buy-class label (x[10]) still rides
+  // along as `label`, but no longer decides the flag: an OT round whose
+  // teams both bought pistols is not a pistol round.
+  const pistol = pistolRounds(
+    ecoRows.map((x) => Number(x[0])),
+    sideRows,
+  );
   const rows = ecoRows.map((x) => ({
     round: Number(x[0]),
     winner: x[1] || '',
@@ -193,7 +204,7 @@ export function buildEconRows(ecoRows, sideRows) {
     classWhyCT: x[14] || '',
     classT: x[15] || '',
     classWhyT: x[16] || '',
-    pistolRound: (x[10] || '') === 'pistol',
+    pistolRound: pistol.has(Number(x[0])),
     wonCT: x[1] === 'ct',
     wonT: x[1] === 't',
   }));

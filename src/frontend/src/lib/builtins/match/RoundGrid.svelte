@@ -3,7 +3,7 @@
   import { teamNameOf, dimKey } from 'spectra/helpers';
   import { ProfileLink, namesOf, rosterOf, whileCurrent, progressive, S, fmtMetric, isSteam } from 'spectra/helpers';
   import { SQL_ROSTER, SQL_TEAMS, readDimUnitAsReady, PENDING_UNIT, dimPres, teamClass, DASH } from 'spectra/helpers';
-  import { openReplay, matchPath, entryLoopSpan, openRow, SQL_ROUNDS, roundOf, fill } from 'spectra/helpers';
+  import { openRoundsTab, openRow, fill } from 'spectra/helpers';
 
   // The round-events grid (DESIGN 4.15), on the Rounds tab, transposed (R-GRID): one row per round, one column
   // per player (the match's human roster, grouped by team under a team header row), the round number as the
@@ -13,12 +13,14 @@
   // raw_round_deaths, read per round (the same counting rules as the grid's row_json; a panel cannot read
   // row_json). A missing value is a dash, never a zero. The view orders, groups, formats and labels; it
   // sums nothing. The shade is a presentation scale of the stored value, not a number shown.
-  let { spectra, context, back = '' } = $props();
-  // A cell opens the replay following that player at that round (CR3-021).
+  let { spectra, context } = $props();
+  // A cell opens the Match rounds table expanded at that round — the same
+  // ?round=N route the economy curve's round buttons take (openRoundsTab),
+  // never the replay.
 
   const SIDE_RANK = { ct: 0, t: 1 };
 
-  // The reads, each its own slot: the roster and the team names, the round spans, the round-events grid, and then
+  // The reads, each its own slot: the roster and the team names, the round-events grid, and then
   // the per-round counts (one slot per round and count, started once the grid names the rounds). A unit still in
   // flight is PENDING_UNIT, and a count not yet arrived is pending; the grid draws its frame at once.
   // A read's state object, the one shape a Slot reads: pending until it settles, then its word.
@@ -28,7 +30,6 @@
   // The roster and team reads as state objects: a failed one shows in the team's header.
   let rosterRead = $state(PENDING_READ);
   let teamsRead = $state(PENDING_READ);
-  let roundRows = $state(null);
   let grid = $state(PENDING_UNIT);
   let counts = $state(new Map()); // round -> { kills, assists, deaths }: each a Map of subject -> value
 
@@ -39,7 +40,6 @@
       teams = null;
       rosterRead = PENDING_READ;
       teamsRead = PENDING_READ;
-      roundRows = null;
       grid = PENDING_UNIT;
       counts = new Map();
       if (matchId == null) return;
@@ -65,7 +65,6 @@
           teamsRead = { state: 'failed', value: null, error: slot.error };
         },
       });
-      reads.add('rounds', () => spectra.queryAsReady(SQL_ROUNDS), { apply: (r) => (roundRows = r.rows), fail: failed });
       reads.add('grid', () => readDimUnitAsReady(spectra, 'match_round_events_grid'), {
         apply: (u) => {
           grid = u;
@@ -99,8 +98,6 @@
     counts = next;
   }
 
-  // Each round's tick span, for the replay a cell opens.
-  const spans = $derived(new Map((roundRows ?? []).map(roundOf).map((r) => [r.number, { start: r.startTick, end: r.endTick }])));
   const players = $derived.by(() => {
     if (!roster) return [];
     const list = rosterOf(roster).map((p) => ({ steam: p.steamId, name: p.name, side: p.side }));
@@ -124,7 +121,6 @@
   const teamNames = $derived(teams && roster ? namesOf(teams, rosterOf(roster)) : null);
   const data = $derived({
     id: context.matchId,
-    spans,
     teams: teamNames,
     grid,
     max: max && max.value != null ? max.value : null,
@@ -148,18 +144,9 @@
     return Math.min(1, Math.sqrt(value / data.max));
   }
 
-  // The replay at the round, its span looped, following the player; back to this tab.
-  function watchPlayerRound(steam, round) {
-    const r = data.spans.get(round);
-    const start = r && Number.isFinite(r.start) ? r.start : null;
-    const end = r && Number.isFinite(r.end) ? r.end : null;
-    openReplay(spectra, data.id, {
-      tick: start,
-      loop: entryLoopSpan(start, end),
-      follow: steam,
-      back: back || matchPath(data.id),
-    });
-  }
+  // The Match rounds table expanded at this round — the same ?round=N route
+  // the economy curve's round buttons take (openRoundsTab), never the replay.
+  const openRound = (round) => openRoundsTab(spectra, data.id, round);
 
   // One cell of the grid as the state its Slot reads (the metric presentation's precedence: pending while the
   // unit is in flight, failed with its error, else the subject's stored value or no data).
@@ -210,9 +197,9 @@
                 <td
                   class="num round-cell clickable"
                   tabindex="0"
-                  title={fill(S.match.watchRoundFollow, { name: p.name })}
+                  title={fill(S.match.roundGridOpenRound, { round })}
                   style:--shade={shadeOf(pres.kind === 'value' ? pres.value : 0)}
-                  {...openRow(() => watchPlayerRound(p.steam, round), { enterOnly: true })}
+                  {...openRow(() => openRound(round), { enterOnly: true })}
                 >
                   <span class="round-dmg" title={S.match.roundGridDamageTitle}>
                     <Slot read={cellRead(data.grid, dimKey(p.steam, String(round)))} format={intOf} />

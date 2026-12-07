@@ -1,5 +1,6 @@
 // Round helpers — the ONE frontend home for round rules: the
-// round-number predicate (isCounted), the round-number → start/end-tick
+// round-number predicate (isCounted), the true-pistol-round rule
+// (pistolRounds — round 1 + the first side flip), the round-number → start/end-tick
 // lookups behind every "jump to round N" link and every round-span loop
 // range, the scoreline-through-a-round aggregate, the round-option label
 // every round <select> renders (roundScoreLabel), the round-group
@@ -36,6 +37,68 @@
 // the filter lives (never re-spell `number >= 1` at a call site).
 export function isCounted(r) {
   return !!r && r.number >= 1;
+}
+
+// pistolRounds — THE true-pistol-round rule: the rounds a match starts
+// with the free-pistol economy. Exactly two qualify, for ANY MR format:
+// round 1 (the first half's pistol — structurally true under every
+// format), and the round the FIRST SIDE FLIP lands on (the second
+// half's pistol, i.e. half_length + 1: 13 under MR12, 16 under a legacy
+// MR15, 9 under Wingman MR8). The flip is DERIVED from the match's own
+// stored per-round sides — never hardcoded as 1 and 13 — so a format
+// change cannot silently mark the wrong rounds. An overtime start is
+// NEVER a pistol round: OT half starts reset money to $10,000, not the
+// $800 pistol buy (CS2.md "Money resets"), and there is no side switch
+// at OT start (CS2.md "MR12 regulation + MR3 overtime"), so round 25's
+// sides differ from round 1's but round 25 is not the FIRST differing
+// round and stays unmarked.
+//
+// Inputs, matching how the economy view loads them (helperdefs
+// economyReads → SQL_SIDES): `roundNumbers` are the counted round
+// numbers in order; `sideSamples` are the stored side rows as SQL
+// returns them — [round, steam_id, side]. A round with no stored sample
+// proves nothing and is skipped.
+//
+// FALLBACK: when the derivation is impossible — no side samples at all,
+// or round 1 itself unsampled — the set is {1} only. Round 1 is a
+// pistol round under every format, and UNDER-highlighting is the
+// intended failure direction (the bug this rule fixed was overzealous
+// marking of OT rounds).
+//
+// Cross-references: helperdefs.buildEconRows stamps `pistolRound` on
+// every economy row from this ONE set (EconCurve's strip buttons,
+// tooltip chip and cell title read the field — never re-derive at a
+// call site); the money-reset cadence it must agree with is
+// moneyResetIndexes below, and sideparity.flipIndexes is the canonical
+// switch cadence this derivation observes without hardcoding. FE-only
+// today (like separatorAfter): a future Go consumer moves it to
+// internal/rules with the cross-language twin discipline.
+export function pistolRounds(roundNumbers, sideSamples) {
+  const rounds = (roundNumbers || []).map(Number).filter((n) => Number.isFinite(n));
+  // Round 1 is a pistol round under every format, sampled or not.
+  const set = new Set([1]);
+  const sidesByRound = new Map();
+  for (const s of sideSamples || []) {
+    const n = Number(s[0]);
+    if (!Number.isFinite(n) || s[1] == null || s[1] === '') continue;
+    if (!sidesByRound.has(n)) sidesByRound.set(n, new Map());
+    sidesByRound.get(n).set(String(s[1]), s[2] || '');
+  }
+  const base = sidesByRound.get(1);
+  if (!base || base.size === 0) return set; // fallback: missing side data → round 1 only
+  for (const n of rounds) {
+    if (!(n > 1)) continue;
+    const cur = sidesByRound.get(n);
+    if (!cur || cur.size === 0) continue;
+    for (const [steam, side] of base) {
+      const now = cur.get(steam);
+      if (now !== undefined && side !== '' && now !== '' && now !== side) {
+        set.add(n); // the first round whose stored sides differ from round 1 IS half_length + 1
+        return set;
+      }
+    }
+  }
+  return set;
 }
 
 // separatorAfter — THE one round-ribbon separator rule (RoundStrip's

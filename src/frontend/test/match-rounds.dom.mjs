@@ -394,11 +394,30 @@ const open4 = () => rowsOf(root)[4] && rowsOf(root)[4].classList.contains('round
 check('a click on the row expands that round in place, with no navigation', navCalls.length === 0 && open4(), JSON.stringify(navCalls));
 check('round 4 expansion renders the kill, the chat and the HS flag', open4() && rowsOf(root)[4].textContent.includes('ak47') && rowsOf(root)[4].textContent.includes('gg') && rowsOf(root)[4].textContent.includes('HS'), open4() ? rowsOf(root)[4].textContent.slice(0, 200) : 'no expansion');
 check('the expanded row carries the three detail parts (kills, bomb, chat) and no economy table', open4() && rowsOf(root)[4].querySelectorAll('h3').length === 3 && ![...rowsOf(root)[4].querySelectorAll('th')].some((th) => /Side|Equip|Money|Class/.test(th.textContent)), open4() ? String(rowsOf(root)[4].querySelectorAll('h3').length) + ' :: ' + rowsOf(root)[4].textContent.slice(0, 160) : 'no expansion');
-const econLink = open4() ? rowsOf(root)[4].querySelector('.round-economy-link a') : null;
-check('the expansion links to the round on the Economy tab, with the round number in the link', !!econLink && econLink.getAttribute('href') === '#/match/7/economy' && text(econLink).startsWith('Round 4:'), econLink ? econLink.getAttribute('href') + ' "' + text(econLink) + '"' : 'no link');
+// The Economy-tab cross-link in the expansion was removed (owner, 2026-12-07):
+// the expanded row carries no `.round-economy-link` at all.
+check('the expansion carries no cross-link to the Economy tab',
+  open4() && !rowsOf(root)[4].querySelector('.round-economy-link'),
+  open4() ? rowsOf(root)[4].querySelector('.round-economy-link')?.textContent ?? 'absent' : 'no expansion');
 click(rowsOf(root)[3].children[3]);
 await settle(2);
 check('a second click on the row folds the round again', !open4(), String(rowsOf(root).length));
+// One expanded row at a time (the expandable-row rule): opening another
+// round collapses the one already open.
+const roundRow = (n) =>
+  rowsOf(root).find((tr) => !tr.classList.contains('round-expand') && tr.children[1] && tr.children[1].textContent.trim() === String(n));
+const expandRows = () => rowsOf(root).filter((tr) => tr.classList.contains('round-expand'));
+click(roundRow(4).children[3]);
+await settle(2);
+click(roundRow(6).children[3]);
+await settle(4);
+check('opening a second round collapses the first (one expansion at a time)',
+  expandRows().length === 1 &&
+    rowsOf(root).indexOf(expandRows()[0]) === rowsOf(root).indexOf(roundRow(6)) + 1,
+  JSON.stringify(rowsOf(root).map((tr) => tr.className)));
+click(roundRow(6).children[3]);
+await settle(2);
+check('a click folds the single open round again', expandRows().length === 0, String(expandRows().length));
 navCalls = [];
 click(rowsOf(root)[3].querySelector('td .name-link'));
 await settle(4);
