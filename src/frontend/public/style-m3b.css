@@ -1531,3 +1531,14 @@ label.filt-lab {
   --chip-ok: var(--success);
   --chip-danger: var(--danger);
 }
+
+/* Replay scrub-bar markers (.scrub-marker, style.css): kill stays the round dot, plant becomes a
+   square and detonation/defuse a diamond. The marks are pointer-events:none, so the clip-path
+   changes neither the position nor any hit area. */
+:root[data-colorblind="on"] .scrub-marker.plant {
+  border-radius: 0;
+}
+:root[data-colorblind="on"] .scrub-marker.det {
+  border-radius: 0;
+  clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%);
+}

@@ -81,3 +81,10 @@ test('dark chip tokens keep the dark values the chips showed before the light fi
   assert.match(dark, /--chip-flash: #f2e14c;/);
   assert.match(dark, /--chip-amber: var\(--accent\);/);
 });
+
+test('scrub markers: plant is a square and detonation/defuse a diamond; the kill dot is kept', () => {
+  const section = css.slice(rulesFrom);
+  assert.match(section, /:root\[data-colorblind="on"\] \.scrub-marker\.plant \{[^}]*border-radius: 0/);
+  assert.match(section, /:root\[data-colorblind="on"\] \.scrub-marker\.det \{[^}]*clip-path: polygon\(50% 0, 100% 50%, 50% 100%, 0 50%\)/);
+  assert.doesNotMatch(section, /scrub-marker\.kill/, 'kill keeps the round dot');
+});
