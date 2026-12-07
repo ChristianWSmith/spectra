@@ -1,9 +1,15 @@
 <script>
   // LoadoutEditor — Settings' minimum-loadout editor (the Analysis rules'
   // side-specific buy thresholds). Built on Dialog.svelte: Escape /
-  // outside-click / focus-return come free; the busy gate (Save disabled
-  // while the save is in flight) and the validation block are this
+  // outside-click / focus-return come free; the busy gate (Accept disabled
+  // while the hand-off is in flight) and the validation block are this
   // component's.
+  //
+  // The primary action is ACCEPT, not a save (owner brief 2026-12-07): it
+  // hands the draft to the parent, which STAGES it on the card (a
+  // saved/unsaved chip) and commits nothing — Save rules in Settings is the
+  // ONE commit, so N accepted edits produce one rule bump and one
+  // background recompute.
   //
   // The definition being edited is ONE player's cheapest set of gear for
   // one side and one tier (force/full). Categories come from
@@ -26,7 +32,7 @@
   // item the side filter would drop still shows as selected (user data
   // is never stripped) — it simply is not offered as a new pick.
   //
-  // Validation blocks Save in BOTH directions (§9): raising Force above
+  // Validation blocks Accept in BOTH directions (§9): raising Force above
   // the stored Full, or lowering Full below the stored Force, names the
   // side and the threshold to adjust. A backend rejection keeps the
   // dialog open with its own message — never a silent accept.
@@ -84,10 +90,10 @@
       ? orderIssue({ side, tier: kind, items: draft, loadouts, byId })
       : null,
   );
-  // Save is blocked while a quantity or an order rule is broken — the
+  // Accept is blocked while a quantity or an order rule is broken — the
   // message under the buttons names which one. Without prices neither
-  // check can run, so Save is blocked too: an un-priceable loadout can
-  // never be validated (the backend would reject it anyway).
+  // check can run, so Accept is blocked too: an un-priceable loadout can
+  // never be validated (the backend would reject it at commit anyway).
   const blocked = $derived(!!qtyErr || !!orderErr || !pricesAvailable);
 
   const sideWord = $derived(side === 'ct' ? 'CT' : 'T');
@@ -120,7 +126,8 @@
     })).filter((g) => g.rows.length),
   );
 
-  // Reset + seed the draft from the stored definition on every open.
+  // Reset + seed the draft from the definition being edited on every open
+  // (the staged one when the card carries an uncommitted accept).
   $effect(() => {
     if (!open) return;
     draft = (items || []).map((it) => ({ id: it.id, qty: Number(it.qty) || 1 }));
@@ -190,7 +197,8 @@
     return fill(S.settings.loadoutGrenadeFull, { max: MAX_UTILITY });
   }
 
-  async function save() {
+  // accept hands the draft to the parent (staged, never persisted here).
+  async function accept() {
     if (blocked || busy) return;
     busy = true;
     error = '';
@@ -200,7 +208,7 @@
       onClose();
     } catch (e) {
       busy = false;
-      error = errText(e); // backend rejection — stay open, say why
+      error = errText(e); // hand-off failure — stay open, say why
     }
   }
 
@@ -316,9 +324,9 @@
     <span></span>
     <span class="lo-btns">
       <button class="btn" disabled={busy} onclick={cancel}>{S.settings.loadoutCancel}</button>
-      <button class="btn primary" disabled={busy || blocked} onclick={save}>
-        <span class="codicon codicon-save" aria-hidden="true"></span>
-        {S.settings.loadoutSaveLoadout}
+      <button class="btn primary" disabled={busy || blocked} onclick={accept}>
+        <span class="codicon codicon-check" aria-hidden="true"></span>
+        {S.settings.loadoutAccept}
       </button>
     </span>
   </div>

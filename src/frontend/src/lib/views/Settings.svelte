@@ -40,6 +40,13 @@
     errText,
   } from '../services.js';
   import { extractAllAssets, assetFamilyForStep, FINISHING_LABEL } from '../assets.js';
+  // The staged-rule edits are view-local working state (AGENTS "State
+  // placement"): the process-scoped registry keeps an accepted-but-
+  // uncommitted loadout across navigation, so returning to Settings still
+  // shows its Unsaved chip — never the URL, never web storage, and never
+  // a silent write (Save rules is the only commit).
+  import { seed, remember } from '../viewstate.svelte.js';
+  import { catalogMap, loadoutValue, TEAM_SIZE } from '../loadoutdefs.js';
   import { probeAudio } from '../replay/audio.js';
   import { AUDIO_VOL_DEFAULT, FOOTSTEPS_VOL_DEFAULT, prefVolume } from '../replay/sfx.js';
   import { fmtBytes } from '../fmt.js';
@@ -557,8 +564,10 @@
       // during the run. Re-read both, or the mount-time answer ("prices
       // not extracted yet") sticks for the rest of the visit and the
       // loadout editor stays blocked even though extraction succeeded.
-      // A pristine form only — an unsaved rule edit is never clobbered.
-      if (!cfgDirty) {
+      // A pristine form only — an unsaved trade edit is never clobbered.
+      // Staged loadout definitions live OUTSIDE cfg (stagedLoadouts), so
+      // this refresh cannot touch them either.
+      if (!tradeDirty) {
         cfgState
           .track(getAnalysisConfig(), 'cfg', (c) => {
             if (c) cfg = { ...cfg, ...c };
@@ -696,17 +705,15 @@
   // Pristine tracking (save-UX honesty): cfgPristine snapshots the
   // editable fields as a save would submit them (Number(...) || 0 — the
   // exact payload saveCfg sends), set on load and re-set after every
-  // successful save. cfgDirty is that comparison, so Save is disabled
-  // while the form matches the stored rules and the status slot reads
-  // "No changes" instead of the post-save note. The loadout definitions
-  // are NOT in the snapshot: the editor persists them through its own
-  // Save the moment it closes, so they are never pending here (a save
-  // re-snapshots them anyway). Bump semantics
-  // stay server-side (SetAnalysisConfig no-ops an identical save); this only
-  // reports them.
+  // successful save. tradeDirty is that comparison, so the scalar fields
+  // never re-arm Save on their own. The loadout definitions are NOT in
+  // the snapshot: the editor's Accept stages them in stagedLoadouts
+  // (below) and Save rules is the one commit, so they are never pending
+  // in cfg. Bump semantics stay server-side (SetAnalysisConfig no-ops an
+  // identical save); this only reports them.
   const CFG_FIELDS = ['tradeWindowS', 'tradeOppDistance'];
   let cfgPristine = $state(null);
-  const cfgDirty = $derived.by(() => {
+  const tradeDirty = $derived.by(() => {
     if (!cfgPristine) return false;
     return CFG_FIELDS.some((f) => Number(cfg[f]) !== cfgPristine[f]);
   });
@@ -715,6 +722,42 @@
     for (const f of CFG_FIELDS) s[f] = Number(cfg[f]) || 0;
     cfgPristine = s;
   }
+
+  // --- The accept/commit flow for the four loadout definitions ----------
+  // (owner brief 2026-12-07). The editor's Accept STAGES: it writes this
+  // working copy and touches nothing server-side — no SetAnalysisConfig,
+  // no rule bump, no recompute. Save rules (saveCfg) commits EVERY staged
+  // definition in the ONE SetAnalysisConfig call it already makes, so N
+  // accepts → one commit → one rule bump → one RecomputeAll. The staged
+  // copy lives in the viewstate registry (view-local, process-scoped):
+  // navigation away keeps it and its Unsaved chip, an app restart drops it
+  // (the stored rules simply apply again) — never silently persisted.
+  const RULES_STATE_KEY = 'settings-rules';
+  let stagedLoadouts = $state(seed(RULES_STATE_KEY, { loadouts: null }).loadouts);
+  $effect(() => remember(RULES_STATE_KEY, { loadouts: stagedLoadouts }));
+
+  // sameItemsJs — staged-vs-stored equality for ONE definition (the same
+  // shape models.sameItems pins server-side): same ids, same order, same
+  // quantities. An accept that changes nothing leaves the card Saved.
+  function sameItemsJs(a, b) {
+    const x = a || [];
+    const y = b || [];
+    if (x.length !== y.length) return false;
+    return x.every(
+      (it, i) => !!it && !!y[i] && it.id === y[i].id && (Number(it.qty) || 0) === (Number(y[i].qty) || 0),
+    );
+  }
+
+  // stagedOf is one definition's staged items, or null when nothing is
+  // staged for that slot (the card then reads the stored definition).
+  function stagedOf(kind, side) {
+    const half = stagedLoadouts && stagedLoadouts[kind];
+    return half ? half[side] || null : null;
+  }
+
+  // loadoutsNow is what a commit would send: the staged set when anything
+  // is staged, else the stored one.
+  const loadoutsNow = $derived(stagedLoadouts || cfg.loadouts || null);
 
   // The four threshold cards (label + where its numbers live) and the
   // editor's open slot. One dialog instance serves all four: it is
@@ -727,9 +770,39 @@
     { kind: 'full', side: 'ct', label: S.settings.loadoutFullCtLabel },
   ];
   let loSlot = $state(null); // {kind, side, label} | null — the open card
-  const loItems = $derived(
-    loSlot && cfg.loadouts ? (cfg.loadouts[loSlot.kind] || {})[loSlot.side] || [] : [],
-  );
+
+  // A slot is unsaved when its staged definition differs from the stored
+  // one (an accept that mirrors storage is not a change). Derived after
+  // LOADOUT_SLOTS, the one slot list.
+  const stagedSlots = $derived.by(() => {
+    const out = [];
+    if (!stagedLoadouts || !cfg.loadouts) return out;
+    for (const slot of LOADOUT_SLOTS) {
+      const staged = stagedOf(slot.kind, slot.side);
+      if (staged && !sameItemsJs(staged, (cfg.loadouts[slot.kind] || {})[slot.side])) {
+        out.push(slot.kind + slot.side);
+      }
+    }
+    return out;
+  });
+  const loadoutsDirty = $derived(stagedSlots.length > 0);
+  // Save rules arms on EITHER half: a typed trade value or any accepted
+  // loadout. One button commits both.
+  const cfgDirty = $derived(tradeDirty || loadoutsDirty);
+
+  // stageSlot reports whether one card carries an uncommitted accept —
+  // the chip's saved/unsaved switch.
+  function stageSlot(slot) {
+    return stagedSlots.includes(slot.kind + slot.side);
+  }
+  // The editor seeds from the STAGED definition when the card carries an
+  // uncommitted accept, else from the stored one.
+  const loItems = $derived.by(() => {
+    if (!loSlot) return [];
+    const staged = stagedOf(loSlot.kind, loSlot.side);
+    if (staged) return staged;
+    return cfg.loadouts ? (cfg.loadouts[loSlot.kind] || {})[loSlot.side] || [] : [];
+  });
   let loCatalog = $state([]);
   function loValue(slot, half) {
     const v = cfg.values;
@@ -739,44 +812,44 @@
     const n = t[slot.side];
     return typeof n === 'number' ? n : null;
   }
+  // loShownValue is a card's displayed figure: the STORED definition's
+  // server-derived value, or — while that card carries a staged accept —
+  // the staged items priced client-side from the SAME extracted catalog
+  // the editor shows (display-only arithmetic, the backend stays the
+  // derivation authority; see loadoutdefs.js). Unknown price → null, the
+  // dash, never a fabricated number. The catalog must have arrived or the
+  // card keeps the stored figure rather than flashing a dash.
+  function loShownValue(slot, half) {
+    const staged = stagedOf(slot.kind, slot.side);
+    if (!staged || !cfg.pricesAvailable || !loCatalog.length) return loValue(slot, half);
+    const per = loadoutValue(staged, catalogMap(loCatalog));
+    if (per == null) return null;
+    return half === 'force' || half === 'full' ? per : per * TEAM_SIZE;
+  }
   function openLoadout(slot) {
     loSlot = slot;
   }
-  // saveLoadout is the editor's Save: persist the whole config with the
-  // one edited definition swapped in, then re-read the derived values
-  // from the reply (they come back recomputed) and follow the SAME bump
-  // flow as saveCfg — a bumped ruleVersion kicks the background
-  // recompute.
-  async function saveLoadout(items) {
-    const loadouts = {
-      force: { t: [], ct: [] },
-      full: { t: [], ct: [] },
-      ...(cfg.loadouts || {}),
-    };
+  // acceptLoadout is the editor's Accept: stage the definition on its
+  // card and close — no SetAnalysisConfig, no rule bump, no recompute.
+  // Save rules (saveCfg) is the commit that persists every staged
+  // definition at once. Nothing here is written to the store, so a
+  // navigation away can never leave a half-committed rule behind.
+  function acceptLoadout(items) {
     const slot = loSlot;
     if (!slot) return;
-    loadouts[slot.kind] = { ...(loadouts[slot.kind] || {}), [slot.side]: items };
-    cfgError = '';
-    cfgMsg = '';
-    const preVersion = cfg.ruleVersion;
-    const saved = await setAnalysisConfig({
-      tradeWindowS: Number(cfg.tradeWindowS) || 0,
-      tradeOppDistance: Number(cfg.tradeOppDistance) || 0,
-      loadouts,
-    });
-    if (saved) cfg = { ...cfg, ...saved };
-    snapCfg();
-    if (saved && Number(saved.ruleVersion) === Number(preVersion)) {
-      cfgMsg = S.settings.saveNoChanges;
-      return;
-    }
-    cfgMsg = S.settings.saveRecomputing;
-    try {
-      await recomputeAll();
-    } catch (e) {
-      cfgMsg = '';
-      cfgError = errText(e);
-    }
+    const base = stagedLoadouts || cfg.loadouts || {};
+    const next = {
+      force: { t: [], ct: [], ...(base.force || {}) },
+      full: { t: [], ct: [], ...(base.full || {}) },
+    };
+    next[slot.kind] = { ...(next[slot.kind] || {}), [slot.side]: items };
+    const stored = cfg.loadouts || {};
+    // An accept that mirrors the stored definitions stages NOTHING — the
+    // card stays Saved and Save rules has nothing to apply.
+    const unchanged = LOADOUT_SLOTS.every((s) =>
+      sameItemsJs((next[s.kind] || {})[s.side], (stored[s.kind] || {})[s.side]),
+    );
+    stagedLoadouts = unchanged ? null : next;
   }
 
   // M4 audio self-test: probe creates a throwaway AudioContext,
@@ -936,12 +1009,19 @@
     cfgMsg = '';
     const preVersion = cfg.ruleVersion; // for the defensive no-bump check
     try {
+      // THE commit (owner brief 2026-12-07): every accepted loadout plus
+      // the two trade values go in ONE SetAnalysisConfig — one rule bump
+      // for the whole batch, then ONE RecomputeAll below. N accepts and a
+      // single accept behave identically.
       const saved = await setAnalysisConfig({
         tradeWindowS: Number(cfg.tradeWindowS) || 0,
         tradeOppDistance: Number(cfg.tradeOppDistance) || 0,
-        loadouts: cfg.loadouts || undefined,
+        loadouts: loadoutsNow || undefined,
       });
       if (saved) cfg = { ...cfg, ...saved };
+      // The staged set is committed with it (or the server judged the
+      // rules identical): every card goes back to Saved.
+      stagedLoadouts = null;
       // The pristine snapshot follows the save: whatever the form says now
       // IS the stored rules (bumped or byte-identical), so Save goes back
       // to disabled until the next edit.
@@ -1602,21 +1682,33 @@
       </div>
     </div>
     <!-- The four side-specific buy thresholds (T/CT × force/full): each
-         card shows the definition's label, the equipment icons it holds,
-         ONE player's loadout value and the resulting five-player team
-         threshold (the two figures are deliberately spelled apart — a
-         per-player value is not a team threshold), plus the edit
-         affordance that opens LoadoutEditor. Without extracted prices
-         there are no dollar figures to show: the card says so instead
-         of guessing. -->
+         card shows the definition's label, its saved/unsaved chip (an
+         accepted-but-uncommitted edit reads Unsaved until Save rules
+         commits it), the equipment icons it holds, ONE player's loadout
+         value and the resulting five-player team threshold (the two
+         figures are deliberately spelled apart — a per-player value is
+         not a team threshold), plus the edit affordance that opens
+         LoadoutEditor. Without extracted prices there are no dollar
+         figures to show: the card says so instead of guessing. -->
     <div class="lo-grid">
       {#each LOADOUT_SLOTS as slot (slot.kind + slot.side)}
-        {@const val = loValue(slot, slot.kind)}
-        {@const team = loValue(slot, slot.kind === 'force' ? 'teamForce' : 'teamFull')}
-        {@const items = (cfg.loadouts && cfg.loadouts[slot.kind] && cfg.loadouts[slot.kind][slot.side]) || []}
+        {@const val = loShownValue(slot, slot.kind)}
+        {@const team = loShownValue(slot, slot.kind === 'force' ? 'teamForce' : 'teamFull')}
+        {@const staged = stageSlot(slot)}
+        {@const items =
+          stagedOf(slot.kind, slot.side) ||
+          (cfg.loadouts && cfg.loadouts[slot.kind] && cfg.loadouts[slot.kind][slot.side]) ||
+          []}
         <div class="lo-card">
           <div class="lo-card-head">
             <span class="field-label">{slot.label}</span>
+            {#if staged}
+              <span class="chip bad" title={S.settings.loadoutCardUnsavedTitle}
+                >{S.settings.loadoutCardUnsaved}</span
+              >
+            {:else}
+              <span class="chip ok">{S.settings.loadoutCardSaved}</span>
+            {/if}
             <button
               class="btn small lo-edit"
               title={S.settings.loadoutEditTitle}
@@ -1667,20 +1759,22 @@
       kind={loSlot ? loSlot.kind : 'force'}
       side={loSlot ? loSlot.side : 't'}
       items={loItems}
-      loadouts={cfg.loadouts}
+      loadouts={loadoutsNow}
       catalog={loCatalog}
       pricesAvailable={cfg.pricesAvailable}
       icons={iconManifest}
-      onSave={saveLoadout}
+      onSave={acceptLoadout}
       onClose={() => (loSlot = null)}
     />
-    <!-- Save is honest about dirtiness: pristine (loaded/saved values)
-         → disabled, its status slot reading "No changes", never a
-         nudge. A save that bumped the rules kicks the background
-         recompute (saveCfg). The status and the button share ONE
-         .row-between so the button sizes to its label and parks right
-         in every state: the post-save message, the pristine "No
-         changes", or an empty left slot while the form is dirty. -->
+    <!-- Save rules is the ONE commit: honest about dirtiness —
+         pristine (loaded/saved values, nothing accepted) → disabled,
+         its status slot reading "No changes", never a nudge. A save
+         that bumped the rules commits every accepted loadout with the
+         trade values in ONE call and kicks ONE background recompute
+         (saveCfg). The status and the button share ONE .row-between so
+         the button sizes to its label and parks right in every state:
+         the post-save message, the pristine "No changes", or an empty
+         left slot while the form is dirty. -->
     <div class="row-between">
       {#if cfgMsg}
         <p class="sett-msg" role="status">{cfgMsg}</p>
