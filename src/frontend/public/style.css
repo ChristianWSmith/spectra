@@ -79,17 +79,27 @@
   --tab-strip: #181818;
   --tab-active-bg: #1f1f1f;
   --tab-inactive-fg: #9d9d9d;
-  /* Game-domain semantics */
+  /* Game-domain semantics. SIDE (--ct blue, --t orange) and TEAM identity (--team-a, --team-b)
+     are two codes. T and CT sit near OKLCh hues 65 and 245, so the team colours use the two
+     gaps between them: lime (hue ~128) and magenta (~345). Contrast on the panel (#181818):
+     team-a 9.3:1, team-b 5.1:1. Colorblind mode (style-m3b.css) swaps the side, team, success and danger tokens.
+     A team is keyed by its FINAL side (team-a = the team that ends on CT, team-b = the team
+     that ends on T, owner ruling R5). */
   --ct: #5aa9e6;
   --t: #e6a35a;
-  /* Chart TEAM colours (owner ruling R5): yellow and magenta name the two teams. A team is
-     keyed by its FINAL side (team-a = the team that ends on CT, team-b = the team that ends on
-     T); CT and T stay SIDE-only. Dark-theme contrast on the panel (#181818): 9.6:1 and 3.8:1. */
-  --team-a: #e8b923;
-  --team-b: #c2409a;
+  --team-a: #94cd2b;
+  --team-b: #ef3cb3;
   --success: #4caf7d;
   --danger: #e05b5b;
-  --nodata: #e8b923; /* no-data dot: the yellow of --team-a, a separate token (a team colour, not a state) */
+  --nodata: #e8b923; /* no-data dot: its own yellow, not a team colour */
+  /* Replay canvas stage. The canvas paints its own dark ground in BOTH themes, so it reads these
+     (never the light theme's values). Colorblind mode redefines them in style-m3b.css. */
+  --stage-ct: #5aa9e6;
+  --stage-t: #e6a35a;
+  --stage-team-a: #94cd2b;
+  --stage-team-b: #ef3cb3;
+  --stage-success: #4caf7d;
+  --stage-danger: #e05b5b;
   /* Semantic info hue — the kill tag `traded` chip (the answered-death
      kind). Violet, so all four kill tag kinds stay glanceably distinct
      (gold opening / green trade+traded / red untraded would collide);
@@ -248,7 +258,7 @@ textarea.mono {
 }
 
 /* Team identity colours for NAMES, headers and chips (R5): the team that
-   finished on CT is team-a (yellow), the team that finished on T is team-b
+   finished on CT is team-a (lime), the team that finished on T is team-b
    (magenta). Derived by lib/teams.js teamClass from the team's FINAL side,
    so the colour never flips at halftime; never paint these by hand from the
    live side. The :root prefix raises specificity over same-class component
@@ -284,7 +294,7 @@ textarea.mono {
   padding: 6px 10px;
   border: 1px solid var(--danger);
   border-radius: var(--radius);
-  background: rgba(224, 91, 91, 0.08);
+  background: color-mix(in srgb, var(--danger) 8%, transparent);
 }
 
 .error-text {
@@ -1018,7 +1028,7 @@ mark {
 
 .chip.bad {
   color: var(--danger);
-  border-color: rgba(224, 91, 91, 0.5);
+  border-color: color-mix(in srgb, var(--danger) 50%, transparent);
 }
 
 .chip.busy {
@@ -1795,7 +1805,7 @@ mark {
 }
 
 .round-cell.team-a {
-  /* the round's winning TEAM (R5): team-a yellow, tokens via color-mix so the
+  /* the round's winning TEAM (R5): team-a lime, tokens via color-mix so the
      light theme follows --team-a */
   background: color-mix(in srgb, var(--team-a) 18%, transparent);
   border-color: color-mix(in srgb, var(--team-a) 45%, transparent);

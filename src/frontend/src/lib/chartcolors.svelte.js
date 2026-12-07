@@ -1,4 +1,4 @@
-// chartcolors.svelte.js: the reactive wrapper over chartcolors.js. A theme switch bumps `version`,
+// chartcolors.svelte.js: the reactive wrapper over chartcolors.js. A theme or colorblind switch bumps `version`,
 // and a derivation that called chartToken re-runs with the new palette. The token reader itself
 // lives in the plain chartcolors.js so node-loaded modules (the replay renderer) can import it.
 import { chartToken as readChartToken, onChartThemeChange } from './chartcolors.js';

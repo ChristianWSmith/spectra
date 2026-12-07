@@ -3,7 +3,7 @@
   import { groupBy, sideBySteam, S, EChart, chartToken, teamKeyAt, teamClass, openRoundsTab } from 'spectra/helpers';
   // Utility per-round bars, one card per measure: `measure` is 'damage' (utility
   // damage) or 'blind' (blind time). One bar per team per round, its colour the
-  // team (yellow or magenta, owner ruling R5); no pattern overlay. The card hides when the
+  // team (lime or magenta, owner ruling R5); no pattern overlay. The card hides when the
   // filtered throws have nothing to draw. The bars are an EChart over every round of the
   // match, so the round ribbon under each chart shares their round axis.
   import {
@@ -50,8 +50,8 @@
   // ECharts cannot read CSS variables: the team colours come from the page tokens, re-read on a
   // theme switch (chartToken is reactive, so the option below re-derives in light and dark).
   const COLOR = $derived({
-    ct: chartToken('--team-a', '#8a6d00'),
-    t: chartToken('--team-b', '#c2409a'),
+    ct: chartToken('--team-a', '#94cd2b'),
+    t: chartToken('--team-b', '#ef3cb3'),
     muted: chartToken('--muted', '#888888'),
   });
 

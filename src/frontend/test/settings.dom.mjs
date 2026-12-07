@@ -443,7 +443,7 @@ svelteCompile(buildDlgSrc, 'PluginBuildDialog.svelte', join(dir, 'plugindialog.j
 const rewrite = (src, from, to) => src.split(`from '${from}'`).join(`from '${to}'`);
 let settSrc = readFileSync('src/lib/views/Settings.svelte', 'utf8');
 for (const rel of [
-  'services.js', 'assets.js', 'fmt.js', 'definitions.js', 'theme.js', 'fontsize.js',
+  'services.js', 'assets.js', 'fmt.js', 'definitions.js', 'theme.js', 'fontsize.js', 'colorblind.js',
   'cssoverrides.js', 'cssoverrides-apply.js',
   'replay/audio.js', 'replay/sfx.js', 'strings/index.js', 'nav.js',
 ]) {
@@ -1493,6 +1493,23 @@ console.log('M. CSS overrides: the Appearance buttons insert their rules; the st
   check('the Light block stays beside the Small block', occurrences(ta().value, LIGHT) === 1);
   await sleep(250);
   check('the style element carries the size rule', !!styleEl() && styleEl().textContent.includes('font-size: 13px !important;'));
+
+  // Colorblind mode: the switch sets and clears data-colorblind, persists the pref, and leaves
+  // the CSS override text alone.
+  const cbBox = () => document.querySelector('#sett-colorblind');
+  const overrideTextBefore = ta().value;
+  const cbSets = () => bindings.calls.filter((c) => c.method === 'SetPref' && c.args[0] === 'colorblind');
+  check('the colorblind switch is unchecked by default', !!cbBox() && cbBox().checked === false);
+  check('colorblind mode is off: no data-colorblind attribute', !document.documentElement.hasAttribute('data-colorblind'));
+  cbBox().click();
+  await sleep(20);
+  check('turning colorblind on sets data-colorblind="on" on <html>', document.documentElement.getAttribute('data-colorblind') === 'on');
+  check('the switch paints on and the pref is written true', cbBox().checked === true && cbSets().length === 1 && cbSets()[0].args[1] === true, JSON.stringify(cbSets()));
+  check('turning colorblind on leaves the CSS override text alone', ta().value === overrideTextBefore, ta().value);
+  cbBox().click();
+  await sleep(20);
+  check('turning colorblind off removes the attribute', !document.documentElement.hasAttribute('data-colorblind'));
+  check('the pref is written false on the way off', cbSets().length === 2 && cbSets()[1].args[1] === false, JSON.stringify(cbSets()));
 
   // A malformed override is just text: the element takes it, nothing throws.
   type(ta(), 'p { color: ; } }}} {{{ not css');

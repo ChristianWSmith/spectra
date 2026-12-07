@@ -80,7 +80,7 @@ export function displayHalfScore(match) {
 
 // --- Team identity colors ----------------------------------------------------
 // A TEAM is coloured by the side it FINISHED on (owner ruling R5): the team
-// whose final side is CT is team-a (yellow, --team-a), the team whose final
+// whose final side is CT is team-a (lime, --team-a), the team whose final
 // side is T is team-b (magenta, --team-b). The same rule colours the chart
 // series (teamKeyAt). Side swaps at halftime never move a team's colour, and
 // CT / T colours stay side data only (side-ct / side-t, sideClassOf below).

@@ -52,6 +52,7 @@
   import { fmtBytes } from '../fmt.js';
   import { getTheme, applyTheme } from '../theme.js';
   import { getFontSize, applyFontSize, reconcileFontSize, FONT_SIZES } from '../fontsize.js';
+  import { getColorblind, applyColorblind, reconcileColorblind } from '../colorblind.js';
   import { applyPreset, resetText } from '../cssoverrides.js';
   import {
     getCachedOverrides,
@@ -118,6 +119,16 @@
   }
 
   const FONT_LABELS = { small: 'Small', medium: 'Medium', large: 'Large' };
+
+  // Colorblind mode: one on/off switch. applyColorblind sets data-colorblind on <html> at once
+  // (the replay canvas repaints through its chart-theme listener); the kvstore pref is durable.
+  let colorblind = $state(getColorblind());
+
+  function setColorblind(on) {
+    error = '';
+    colorblind = applyColorblind(on);
+    setPref('colorblind', colorblind).catch((e) => (error = errText(e)));
+  }
 
   // CSS overrides: a stylesheet layered on the base theme and size. The text is
   // the source of truth for the editor; the <style id="spectra-overrides"> element
@@ -955,6 +966,9 @@
     reconcileFontSize()
       .then((v) => (fontSize = v))
       .catch(() => {});
+    reconcileColorblind()
+      .then((v) => (colorblind = v))
+      .catch(() => {});
     // CSS overrides: the kvstore copy wins over the cache. Applied only if the
     // user has not typed into the editor while the read was in flight.
     const seenOverrides = overrides;
@@ -1378,6 +1392,18 @@
           >
         {/each}
       </div>
+    </div>
+    <div class="row-between">
+      <label class="filt-check" for="sett-colorblind">
+        <input
+          id="sett-colorblind"
+          type="checkbox"
+          checked={colorblind}
+          onchange={(e) => setColorblind(e.target.checked)}
+        />
+        <span>{S.settings.colorblindLabel}</span>
+      </label>
+      <span class="muted">{S.settings.colorblindHint}</span>
     </div>
     <div class="row-between">
       <span class="muted">{S.settings.overridesHint}</span>
