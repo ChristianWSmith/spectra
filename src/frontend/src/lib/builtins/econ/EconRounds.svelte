@@ -309,8 +309,8 @@
       <tr>
         <th scope="col" class="econ-gear-ct">{gearTeamName('ct', ri)}</th>
         <th scope="col" class="num econ-gear-ct">{S.economy.gearColValue}</th>
-        <th scope="col" class="econ-gear-ct">{S.economy.gearColLoadout}</th>
-        <th scope="col" class="econ-gear-t">{S.economy.gearColLoadout}</th>
+        <th scope="col" class="econ-gear-ct econ-gear-loadout">{S.economy.gearColLoadout}</th>
+        <th scope="col" class="econ-gear-t econ-gear-loadout">{S.economy.gearColLoadout}</th>
         <th scope="col" class="econ-gear-t">{S.economy.gearColValue}</th>
         <th scope="col" class="econ-gear-t">{gearTeamName('t', ri)}</th>
       </tr>
@@ -352,8 +352,8 @@
         <tr class="econ-gear-totals">
           <td class="econ-gear-ct">{DASH}<span class="sr-only">{S.economy.gearTotal}</span></td>
           <td class="num mono econ-gear-ct">{g.value.totalCT == null ? DASH : fmtMoney(g.value.totalCT)}</td>
-          <td class="econ-gear-ct">{DASH}</td>
-          <td class="econ-gear-t">{DASH}</td>
+          <td class="econ-gear-ct econ-gear-loadout">{DASH}</td>
+          <td class="econ-gear-t econ-gear-loadout">{DASH}</td>
           <td class="mono econ-gear-t">{g.value.totalT == null ? DASH : fmtMoney(g.value.totalT)}</td>
           <td class="econ-gear-t">{DASH}</td>
         </tr>
@@ -513,20 +513,22 @@
 </div>
 
 <style>
-  /* The gear expansion: one table, full width of the expanded row. The midline is the
-     table's centre: CT's three columns end there, T's three start there. Fixed layout:
-     the name and value columns are fixed widths (names wrap), the two loadout columns
+  /* The gear expansion: one table, centred in the expanded row and capped in width so the
+     columns stay near the midline. The midline is the table's centre: CT's three columns end there, T's three start there. Fixed layout:
+     the name and value columns take a fixed share (names wrap), the two loadout columns
      share the rest equally, so each half is exactly half the table whatever the content.
      Loadouts wrap between items; an item's icon and count never split. */
   .econ-gear {
     width: 100%;
+    max-width: 76em;
+    margin-inline: auto;
     table-layout: fixed;
   }
   .econ-gear-name-col {
-    width: 12em;
+    width: 14%;
   }
   .econ-gear-val-col {
-    width: 9em;
+    width: 11%;
   }
   .econ-gear th,
   .econ-gear td {
@@ -534,6 +536,9 @@
   }
   .econ-gear th {
     white-space: normal;
+  }
+  .econ-gear td.mono {
+    white-space: nowrap;
   }
   /* A long player name wraps inside its column (the shared name-link button is nowrap). */
   .econ-gear .name-link {
@@ -550,10 +555,10 @@
     text-align: left;
   }
   /* The gap at the midline: each loadout keeps clear of the other half. */
-  .econ-gear td.econ-gear-ct.econ-gear-loadout {
+  .econ-gear .econ-gear-ct.econ-gear-loadout {
     padding-right: 1.25rem;
   }
-  .econ-gear td.econ-gear-t.econ-gear-loadout {
+  .econ-gear .econ-gear-t.econ-gear-loadout {
     padding-left: 1.25rem;
   }
   .econ-gear-list {
