@@ -24,7 +24,6 @@ export const match = {
   bombPickedUp: 'Picked up',
   watchKillFollow: 'Watch this kill — follow {name}',
   watchBombFollow: 'Watch this bomb event — follow {name}',
-  watchRoundFollow: 'Watch this round — follow {name}',
   // header + meta line (watch action, patch/status, chat-key badge)
   dismissError: 'Dismiss error',
   replayReturnTitle: 'Return to the replay (resumes where you left it)',
@@ -100,7 +99,6 @@ export const match = {
   bombHeading: 'Bomb',
   noBombEvents: 'No bomb events this round.',
   colEvent: 'Event',
-  economyLinkLabel: 'Round {n}: buy class and equipment on the Economy tab',
   roundChatHeading: 'Round chat',
   noChat: 'No chat this round.',
   prevRoundLabel: 'Previous round',
@@ -178,6 +176,7 @@ export const match = {
   aimNoWeapons: 'No weapon aim rows in this match.',
   // The round-events grid (DESIGN 4.15), on the Rounds tab: one row per player, one column per round.
   roundGridHeading: 'Round events',
+  roundGridOpenRound: 'Open round {round} in Match rounds',
   roundGridDamageTitle: 'Damage to enemies in the round',
   roundGridKillsShort: 'K',
   roundGridAssistsShort: 'A',

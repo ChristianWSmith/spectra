@@ -19,7 +19,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { isCounted, roundStartTick, roundEndTick, roundIndexLabel, roundScoreLabel, scoreThrough, inFreezeTime, freezeWindowAt, freezeWindows, seekTargetTick, separatorAfter, separatorFlags, moneyResetIndexes } from './rounds.js';
+import { isCounted, pistolRounds, roundStartTick, roundEndTick, roundIndexLabel, roundScoreLabel, scoreThrough, inFreezeTime, freezeWindowAt, freezeWindows, seekTargetTick, separatorAfter, separatorFlags, moneyResetIndexes } from './rounds.js';
 import { flipIndexes } from './sideparity.js';
 
 const ROUNDS = [
@@ -233,6 +233,69 @@ test('moneyResetIndexes: side switches are a strict subset of money resets', () 
   const resets28 = moneyResetIndexes(28);
   assert.ok(resets28.includes(24));
   assert.ok(!flipIndexes(28, 2).includes(24));
+});
+
+// pistolRounds — the true-pistol-round rule (round 1 + the first side flip).
+// Fixtures are shaped how the economy view loads them: the counted round
+// numbers in order, and side samples as SQL_SIDES returns them
+// ([round, steam_id, side]). sidesFor gives two players the same sides
+// through regulation, flipping at `flipAt` (the halftime switch) and again
+// at every entry of `later` (the OT cadence: no switch at OT start).
+const roundsUpTo = (n) => Array.from({ length: n }, (_, i) => i + 1);
+const sidesFor = (rounds, flipAt, later = []) => {
+  const flips = [flipAt, ...later];
+  const out = [];
+  for (const n of rounds) {
+    const switched = flips.filter((f) => n >= f).length % 2 === 1;
+    const alice = switched ? 't' : 'ct';
+    out.push([n, 'alice', alice], [n, 'bob', alice === 'ct' ? 't' : 'ct']);
+  }
+  return out;
+};
+const marked = (p) => [...p].sort((a, b) => a - b);
+
+test('pistolRounds: MR12 regulation marks rounds 1 and 13, never 12 or 14', () => {
+  const rounds = roundsUpTo(24);
+  const p = pistolRounds(rounds, sidesFor(rounds, 13));
+  assert.deepEqual(marked(p), [1, 13]);
+  assert.ok(!p.has(12) && !p.has(14));
+});
+
+test('pistolRounds: OT rounds are never pistol rounds (25, 26 and 37 stay unmarked)', () => {
+  const rounds = roundsUpTo(40);
+  // CS2 cadence (CS2.md "MR12 regulation + MR3 overtime"): the switches land
+  // at 13, 28, 31, 34, 37 — none at OT start, so round 25 differs from
+  // round 1's sides but is NOT the first round that does.
+  const p = pistolRounds(rounds, sidesFor(rounds, 13, [28, 31, 34, 37]));
+  assert.deepEqual(marked(p), [1, 13]);
+  assert.ok(!p.has(25) && !p.has(26) && !p.has(37));
+});
+
+test('pistolRounds: a hypothetical MR15 marks rounds 1 and 16', () => {
+  // The derivation is the first side flip, never a hardcoded 1/13: an MR15
+  // demo (legacy first-to-16 format) flips after round 15 instead.
+  const rounds = roundsUpTo(30);
+  const p = pistolRounds(rounds, sidesFor(rounds, 16));
+  assert.deepEqual(marked(p), [1, 16]);
+  assert.ok(!p.has(15) && !p.has(17));
+});
+
+test('pistolRounds: missing side data falls back to round 1 only', () => {
+  const rounds = roundsUpTo(24);
+  // No samples at all → the derivation cannot start.
+  assert.deepEqual(marked(pistolRounds(rounds, [])), [1]);
+  // Round 1 itself unsampled → no baseline to compare against.
+  const noBaseline = sidesFor(rounds, 13).filter((s) => s[0] !== 1);
+  assert.deepEqual(marked(pistolRounds(rounds, noBaseline)), [1]);
+  // Junk samples degrade the same way.
+  assert.deepEqual(marked(pistolRounds(rounds, [[null, '', ''], [undefined, undefined, undefined]])), [1]);
+});
+
+test('pistolRounds: a match that never reaches halftime marks round 1 only', () => {
+  // A full first half with the flip still ahead of the last round: round 1
+  // is the only pistol round played so far.
+  const rounds = roundsUpTo(12);
+  assert.deepEqual(marked(pistolRounds(rounds, sidesFor(rounds, 13))), [1]);
 });
 
 test('roundStartTick resolves a round number to its start tick', () => {

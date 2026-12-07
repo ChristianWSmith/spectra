@@ -202,11 +202,6 @@
         S.economy.curveAriaSuffix}
     >
       <svg viewBox="0 0 {W} {H}" preserveAspectRatio="none">
-        {#each rows as r, i (r.round)}
-          {#if r.pistolRound}
-            <rect class="econ-pistol-band" x={i * (W / n)} y="0" width={W / n} height={H} />
-          {/if}
-        {/each}
         {#each gridLines as y, i (i)}
           <line class="econ-grid-line" x1="0" x2={W} y1={y} y2={y} />
         {/each}

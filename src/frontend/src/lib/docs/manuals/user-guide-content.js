@@ -208,8 +208,7 @@ open the scoreboard in the Component builder and edit it. **Restore to default**
 **Rounds** — one row per round: a ▶ that watches the round in the replay, the number, winner, win reason, duration, bomb site, MVP, the first blood, and the kill count. The ▶
 opens the replay at that round's own start with the round's span looped and a return to this tab;
 clicking the row (or pressing Enter on it) expands it in place to the round's details:
-the kill feed, the bomb timeline, the economy by side (per-side buy class, equipment and money) and
-the round's chat, with the scoreline and the MVP's reason in its header. The kill feed and the bomb
+the kill feed, the bomb timeline and the round's chat, with the scoreline and the MVP's reason in its header. The kill feed and the bomb
 timeline each start with a ▶ that watches that event. A dash is a round fact the demo does not
 record, such as a round with no bomb site. The rounds table is a component like the scoreboard:
 to change its columns or its layout, open it in the Component builder and edit it.

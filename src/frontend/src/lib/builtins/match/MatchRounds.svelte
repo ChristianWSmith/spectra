@@ -1,6 +1,6 @@
 <script>
   import { DataTable } from 'spectra/helpers';
-  import { openReplay, matchPath, matchTab, entryLoopSpan, openRow, CONTROL_SELECTOR, whileCurrent, S } from 'spectra/helpers';
+  import { openReplay, matchPath, entryLoopSpan, openRow, CONTROL_SELECTOR, whileCurrent, S } from 'spectra/helpers';
   import { sideSwitchesOf } from 'spectra/helpers';
   import { EmptyNote } from 'spectra/helpers';
   import { Slot } from 'spectra/helpers';
@@ -56,9 +56,10 @@
   // Match rounds: one row per round, in round order. The ▶ watches the round in the replay
   // from its own start, its span looped, back to this tab. A click on the row (or Enter or
   // Space on it) expands it in place to the round's details: the kill feed, the bomb
-  // timeline, a link to the round's economy on the Economy tab and the round's chat. The details of
+  // timeline and the round's chat. The details of
   // every round are read in the background once the rounds are, so an expansion opens without a loading flash.
-  // expandRound: the round the URL asks open (?round=N), from the economy links.
+  // expandRound: the round the URL asks open (?round=N) — the economy curve's
+  // round buttons and the Round events grid both take this route.
   // loopSecs: the loop length a replay entry stamps (Settings → Replay, read by the tabs).
   let { spectra, context, back = '', expandRound = null, loopSecs = 5 } = $props();
   // Kill-event flags: the event column, its chip code and its tooltip.
@@ -111,8 +112,9 @@
   const winnerRead = $derived(data.teams ? { state: 'fresh', value: true } : { state: 'pending' });
   // Per-round details, keyed by round number: 'loading', {failed: true}, or the loaded detail.
   let details = $state({});
-  // The expanded rounds, in the order they were opened.
-  let open = $state([]);
+  // The ONE expanded round (null = none): opening a row collapses any other
+  // (the expandable-row rule — one open row by default).
+  let open = $state(null);
   let seededFor = null;
 
   $effect(() =>
@@ -120,7 +122,7 @@
       const id = context.matchId;
       matchId = id;
       details = {};
-      open = [];
+      open = null;
       seededFor = null;
       rounds = null;
       roster = null;
@@ -150,16 +152,16 @@
     if (want === seededFor || !rounds) return;
     seededFor = want;
     if (want != null && rounds.some((x) => x.number === want)) {
-      open = [want];
+      open = want;
     }
   });
 
   function toggleRound(n) {
-    if (open.includes(n)) {
-      open = open.filter((x) => x !== n);
+    if (open === n) {
+      open = null;
       return;
     }
-    open = [...open, n];
+    open = n;
     ensureDetail(n);
   }
 
@@ -473,12 +475,6 @@
 
         <div class="round-detail-col">
           <section>
-            <p class="round-economy-link">
-              <a href={'#/' + matchTab(data.id, 'economy')}>{fill(S.match.economyLinkLabel, { n: n })}</a>
-            </p>
-          </section>
-
-          <section>
             <h3>{S.match.roundChatHeading}</h3>
             {#if d.chat.length === 0}
               <EmptyNote>{S.match.noChat}</EmptyNote>
@@ -530,7 +526,7 @@
           class="clickable"
           class:split-before={ri > 0 && data.seps[ri - 1]}
           tabindex="0"
-          aria-expanded={open.includes(r.number)}
+          aria-expanded={open === r.number}
           {...openRow(() => toggleRound(r.number), { ignore: CONTROL_SELECTOR, enterOnly: true })}
         >
           <td>
@@ -575,7 +571,7 @@
           <td class="num">{r.kills}</td>
           <td class="num"><Slot read={scoreRead(data, r.number)} format={scoreFmt} /></td>
         </tr>
-        {#if open.includes(r.number)}
+        {#if open === r.number}
           <tr class="round-expand">
             <td colspan="10">{@render roundDetail(r.number)}</td>
           </tr>
