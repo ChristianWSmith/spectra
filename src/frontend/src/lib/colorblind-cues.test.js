@@ -4,6 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { teamBarItemStyle } from './chartcolors.js';
 
 const css = readFileSync(new URL('../../public/style-m3b.css', import.meta.url), 'utf8');
 const marker = '=== Colorblind mode: non-colour cues';
@@ -95,4 +96,35 @@ test('selected rows carry a solid left accent bar in the mode (inset shadow, no 
     assert.ok(section.includes(`:root[data-colorblind="on"] ${sel},`) || section.includes(`:root[data-colorblind="on"] ${sel} {`), sel);
   }
   assert.match(section, /:root\[data-colorblind="on"\] \.data-table tbody tr\.active > td:first-child \{\s*box-shadow: inset 3px 0 0 var\(--accent\)/);
+});
+
+// The ECharts bar style: mode off the team bar is the plain colour (the option is unchanged); mode on
+// the team-b bar carries a stripe decal over its colour.
+test('mode-off ECharts team bars keep the plain itemStyle (the option is unchanged)', () => {
+  assert.deepEqual(teamBarItemStyle('#fec0f7'), { color: '#fec0f7' });
+  assert.deepEqual(teamBarItemStyle('#fec0f7', null), { color: '#fec0f7' });
+});
+test('mode-on team-b bars are striped: a decal over the team colour, pattern fill for the SVG renderer', () => {
+  const st = teamBarItemStyle('#fec0f7', '#181818');
+  assert.equal(st.color, '#fec0f7');
+  assert.equal(st.decal.backgroundColor, '#fec0f7');
+  assert.equal(st.decal.color, '#181818');
+  assert.equal(st.decal.symbol, 'line');
+  assert.deepEqual(st.decal.dashArrayX, [6, 4]);
+});
+
+test('team-b bars and ribbon cells carry a stripe in the mode; the legend is mode-only', () => {
+  const section = css.slice(rulesFrom);
+  assert.match(section, /:root\[data-colorblind="on"\] \.pair-fill\.team-b \{[^}]*repeating-linear-gradient/);
+  assert.match(section, /:root\[data-colorblind="on"\] \.util-ribbon-cell\.team-b \{[^}]*repeating-linear-gradient/);
+  assert.match(section, /:root\[data-colorblind="on"\] \.util-legend \{/);
+});
+test('the W/L strip letters take the page background in the mode (4.5:1 on the bright fills)', () => {
+  const section = css.slice(rulesFrom);
+  assert.match(section, /:root\[data-colorblind="on"\] \.prof-strip-cell\.win,\s*:root\[data-colorblind="on"\] \.prof-strip-cell\.loss \{\s*color: var\(--bg\)/);
+});
+
+test('body-text links are underlined in the mode (colour alone does not mark a link)', () => {
+  const section = css.slice(rulesFrom);
+  assert.match(section, /:root\[data-colorblind="on"\] \.doc-content a \{\s*text-decoration: underline/);
 });

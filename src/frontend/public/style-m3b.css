@@ -848,7 +848,7 @@ label.filt-lab {
   --team-a: #5d7b0f;
   --team-b: #462e69;
   --success: #09816b;
-  --danger: #864130;
+  --danger: #b0123f;
 }
 
 [data-theme="light"] .chip {
@@ -1553,4 +1553,65 @@ label.filt-lab {
 }
 :root[data-colorblind="on"] .data-table tbody tr.active > td:first-child {
   box-shadow: inset 3px 0 0 var(--accent);
+}
+
+/* Utility team bars (builtins/util/UtilBars.svelte): the mode's legend (team names with a solid or
+   striped swatch; the bars themselves are the ECharts decal) and a stripe on the team-b ribbon cells. */
+:root[data-colorblind="on"] .util-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin-top: 2px;
+  font-size: 0.85em;
+  color: var(--muted);
+}
+:root[data-colorblind="on"] .util-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+:root[data-colorblind="on"] .util-swatch {
+  display: inline-block;
+  width: 12px;
+  height: 8px;
+  border-radius: 2px;
+}
+:root[data-colorblind="on"] .util-swatch.team-a {
+  background: var(--team-a);
+}
+:root[data-colorblind="on"] .util-swatch.team-b {
+  background: repeating-linear-gradient(45deg, var(--team-b) 0 3px, var(--panel) 3px 5px);
+}
+:root[data-colorblind="on"] .util-ribbon-cell.team-b {
+  background-image: repeating-linear-gradient(45deg, color-mix(in srgb, var(--team-b) 30%, transparent) 0 2px, transparent 2px 7px);
+}
+
+/* Profile trend (builtins/profile/TrendPanel.svelte): the W/L strip's letters take the page
+   background, so they read on the mode's bright win and loss fills in both themes (white on the
+   light theme's fills, near-black on the dark theme's). The chart points take shapes (TrendPanel). */
+:root[data-colorblind="on"] .prof-strip-cell.win,
+:root[data-colorblind="on"] .prof-strip-cell.loss {
+  color: var(--bg);
+}
+
+/* Buy-class and rate bars (builtins/econ/EconCards.svelte): team-b's fill is striped in the mode;
+   each row already names its team in text (.pair-name). */
+:root[data-colorblind="on"] .pair-fill.team-b {
+  background: repeating-linear-gradient(45deg, var(--team-b) 0 4px, var(--panel) 4px 7px);
+}
+
+/* Links in body text (docs, popups, notes): the accent colour alone does not say "link" in the mode,
+   so they are underlined. Buttons and table name links keep their look. .doc-link is already
+   underlined (DocBlocks.svelte). */
+:root[data-colorblind="on"] .doc-content a {
+  text-decoration: underline;
+}
+
+/* Loadout tiles (components/LoadoutEditor.svelte): the picked tile gets the selected-row accent bar,
+   and a blocked tile a dashed border, so the state is not colour alone. */
+:root[data-colorblind="on"] .lo-item.on {
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+:root[data-colorblind="on"] .lo-item.lo-off {
+  border-style: dashed;
 }
