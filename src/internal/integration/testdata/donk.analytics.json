@@ -11,7 +11,7 @@
   },
   "killTagsByKind": {
     "opening": 23,
-    "trade": 30,
+    "trade": 35,
     "traded": 35,
     "untraded": 124
   },

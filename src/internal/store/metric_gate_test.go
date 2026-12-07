@@ -52,7 +52,7 @@ func TestMetricReadableSettledList(t *testing.T) {
 	denied := []string{"sqlite_master", "sqlite_schema", "sqlite_sequence", "metric_values",
 		"jobs", "query_history", "saved_queries",
 		"saved_filters", "report_templates", "plugins", "analysis_config", "layout_placements",
-		"metrics", "metric_deps", "warnings", "player_career", "no_such_table"}
+		"metrics", "metric_deps", "warnings", "player_career", "match_trade_forced_opps", "no_such_table"}
 	for _, n := range readable {
 		if !metricReadableTable(n) {
 			t.Errorf("%q must be readable", n)

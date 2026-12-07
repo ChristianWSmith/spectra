@@ -115,6 +115,11 @@ var metricReadable = map[string]bool{
 	"metric_deps":      false,
 	"component_refs":   false,
 	"player_career":    false,
+	// Forced trade opportunities — provenance of the forced subset of
+	// match_trade_opps.opps (which already includes it). No metric needs
+	// the split: denied like app state; flip deliberately if a breakdown
+	// metric ever ships.
+	"match_trade_forced_opps": false,
 	// Avatar fetch bookkeeping (requested_at, status per steam_id): app
 	// state, not a match fact.
 	"player_avatars": false,

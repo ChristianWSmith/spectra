@@ -7,7 +7,8 @@ import (
 	"github.com/ChristianWSmith/spectra/internal/store"
 )
 
-// Trade counts of one match (DESIGN 4.4), stored in match_trade_opps and
+// Trade counts of one match (DESIGN 4.4), stored in match_trade_opps (the
+// forced subset beside it in match_trade_forced_opps) and in
 // player_stats.trade_kills by Compute. Every rules-derived value is STORED
 // at analyze time (AGENTS.md "Analysis-rule derived values"); this file is
 // the ONE implementation of the trade-kill rule and of its predicates.
@@ -35,12 +36,23 @@ import (
 //     position. The death is an enemy kill in a counted round (killer and
 //     victim both have freeze-end sides, in ct/t, and they differ). One
 //     opportunity per teammate death; humans only.
-//   - opps: the opportunities of the player.
+//   - FORCED OPPORTUNITIES (owner, 2026-12-06): a teammate's kill of the
+//     killer inside the window that the rule above did NOT credit —
+//     outside the radius, an unknown death position, or no position row
+//     for the teammate — is a success without an opportunity. It is
+//     tallied as BOTH a forced opportunity (in opps, the forced subset
+//     stored in match_trade_forced_opps) and a trade kill, so every
+//     opportunity-denominated trade rate is ≤ 100% by construction, for
+//     any opportunity model. The pair's evidence is the kill itself: no
+//     range, distance or position is read — or fabricated — for it.
+//   - opps: the opportunities of the player (radius-model + forced).
 //   - attempts: opportunities in which the player damaged the killer within
 //     the window after the death tick ('damage' events, player → killer).
 //   - kills (player_stats.trade_kills): opportunities in which the player
-//     killed the killer within the window ('kill' events, player → killer).
-//     This is the trade-kill rule above, counted per opportunity.
+//     killed the killer within the window ('kill' events, player → killer),
+//     plus the forced successes above (a window kill that received no
+//     opportunity). This is the trade-kill rule above, counted per
+//     opportunity — so kills ≤ opps always.
 //   - traded: the player's deaths answered inside the window — a teammate of
 //     the victim killed the killer (the 'traded' kill tag, victim side), for
 //     enemy kills only.
@@ -95,6 +107,12 @@ func tradeOppCounts(
 		attacker string
 		victim   string
 	}
+	// vicKey addresses the kills OF one player in one round — the scan a
+	// forced opportunity runs over (the killer's deaths, answered or not).
+	type vicKey struct {
+		round  int
+		victim string
+	}
 
 	// Death-tick snapshot: the rows of each tick, and who died at it.
 	atTick := map[tickKey][]models.DeathPosition{}
@@ -106,6 +124,7 @@ func tradeOppCounts(
 	// Damage and kill ticks per (round, attacker, victim) of counted rounds.
 	damageTicks := map[pairKey][]int{}
 	killEvs := map[pairKey][]models.Event{}
+	killsByVictim := map[vicKey][]models.Event{}
 	for _, e := range evs {
 		if !counted[e.Round] || e.Attacker == "" || e.Victim == "" || e.Attacker == e.Victim {
 			continue
@@ -114,6 +133,7 @@ func tradeOppCounts(
 		switch e.Kind {
 		case models.EventKill:
 			killEvs[pk] = append(killEvs[pk], e)
+			killsByVictim[vicKey{e.Round, e.Victim}] = append(killsByVictim[vicKey{e.Round, e.Victim}], e)
 			k := tickKey{e.Round, e.Tick}
 			if diedAt[k] == nil {
 				diedAt[k] = map[string]bool{}
@@ -200,7 +220,12 @@ func tradeOppCounts(
 	}
 
 	// Opportunities: each enemy kill of a counted round, measured against the
-	// victim's death position.
+	// victim's death position — then the FORCED pass (owner, 2026-12-06):
+	// a window kill by a teammate that received no opportunity above is
+	// tallied as BOTH a forced opportunity and a trade success, so every
+	// trade rate (successes ÷ opportunities) is ≤ 100% whatever the
+	// opportunity model. The forced pair's evidence is the kill itself —
+	// no range or position is read, and none is fabricated.
 	for _, e := range evs {
 		if e.Kind != models.EventKill || !counted[e.Round] || e.Attacker == "" || e.Victim == "" || e.Attacker == e.Victim {
 			continue
@@ -211,6 +236,11 @@ func tradeOppCounts(
 			continue
 		}
 		k := tickKey{e.Round, e.Tick}
+		// credited: the (death, teammate) pairs that received an
+		// opportunity below. The forced pass counts a pair at most once
+		// and never one already credited, so a success is tallied exactly
+		// once — normal or forced, never both.
+		credited := map[string]bool{}
 		var victimAt *models.DeathPosition
 		for i := range atTick[k] {
 			if atTick[k][i].SteamID == e.Victim {
@@ -218,36 +248,69 @@ func tradeOppCounts(
 				break
 			}
 		}
-		if victimAt == nil || victimAt.X == nil || victimAt.Y == nil || victimAt.Z == nil {
-			continue // the death position is unknown: no opportunities
-		}
-		deathAt := [3]float64{*victimAt.X, *victimAt.Y, *victimAt.Z}
 		lo, hi := e.Tick, e.Tick+window
-		for _, m := range aliveMates(k, vs, e.Victim, rs) {
-			if !humans[m.steam] || m.pos.X == nil || m.pos.Y == nil || m.pos.Z == nil {
+		// An unknown death position means no radius-model opportunities for
+		// this death — it does NOT suppress the forced pass below: the
+		// window kill is the evidence.
+		if victimAt != nil && victimAt.X != nil && victimAt.Y != nil && victimAt.Z != nil {
+			deathAt := [3]float64{*victimAt.X, *victimAt.Y, *victimAt.Z}
+			for _, m := range aliveMates(k, vs, e.Victim, rs) {
+				if !humans[m.steam] || m.pos.X == nil || m.pos.Y == nil || m.pos.Z == nil {
+					continue
+				}
+				if dist3(deathAt, [3]float64{*m.pos.X, *m.pos.Y, *m.pos.Z}) > radius {
+					continue
+				}
+				pk := pairKey{e.Round, m.steam, e.Attacker}
+				credited[m.steam] = true
+				bump(m.steam, func(c *store.TradeCounts) { c.Opps++ })
+				if hasTickIn(damageTicks[pk], lo, hi) {
+					bump(m.steam, func(c *store.TradeCounts) { c.Attempts++ })
+				}
+				if ke, ok := firstKillIn(killEvs[pk], lo, hi); ok {
+					trades = append(trades, KillTag{
+						Tick:     ke.Tick,
+						Round:    ke.Round,
+						Kind:     KindTrade,
+						ASteam:   m.steam,
+						AName:    names[m.steam],
+						BSteam:   e.Attacker,
+						BName:    names[e.Attacker],
+						Distance: ke.Distance,
+						WonBy:    rs[m.steam],
+					})
+				}
+			}
+		}
+		// FORCED OPPORTUNITIES: a human teammate of the victim (the same
+		// side, never the victim himself) killed the killer inside the
+		// window while the pair above credited no opportunity — out of
+		// range, an unknown death position, or no position row for the
+		// teammate. The kill proves the trade: tally the pair as one
+		// forced opportunity and one trade success. The kill tag carries
+		// the kill's own distance (as every trade tag does) — never a
+		// fabricated distance to the death position.
+		for _, ke := range killsByVictim[vicKey{e.Round, e.Attacker}] {
+			if ke.Tick < lo || ke.Tick > hi {
 				continue
 			}
-			if dist3(deathAt, [3]float64{*m.pos.X, *m.pos.Y, *m.pos.Z}) > radius {
+			m := ke.Attacker
+			if m == e.Victim || !humans[m] || rs[m] != vs || credited[m] {
 				continue
 			}
-			pk := pairKey{e.Round, m.steam, e.Attacker}
-			bump(m.steam, func(c *store.TradeCounts) { c.Opps++ })
-			if hasTickIn(damageTicks[pk], lo, hi) {
-				bump(m.steam, func(c *store.TradeCounts) { c.Attempts++ })
-			}
-			if ke, ok := firstKillIn(killEvs[pk], lo, hi); ok {
-				trades = append(trades, KillTag{
-					Tick:     ke.Tick,
-					Round:    ke.Round,
-					Kind:     KindTrade,
-					ASteam:   m.steam,
-					AName:    names[m.steam],
-					BSteam:   e.Attacker,
-					BName:    names[e.Attacker],
-					Distance: ke.Distance,
-					WonBy:    rs[m.steam],
-				})
-			}
+			credited[m] = true // one tally per (death, teammate) pair
+			bump(m, func(c *store.TradeCounts) { c.Opps++; c.Forced++ })
+			trades = append(trades, KillTag{
+				Tick:     ke.Tick,
+				Round:    ke.Round,
+				Kind:     KindTrade,
+				ASteam:   m,
+				AName:    names[m],
+				BSteam:   e.Attacker,
+				BName:    names[e.Attacker],
+				Distance: ke.Distance,
+				WonBy:    rs[m],
+			})
 		}
 	}
 	return counts, trades

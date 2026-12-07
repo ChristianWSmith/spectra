@@ -124,7 +124,7 @@ func TestRuleValueEditRecalculatesExactlyTheAffected(t *testing.T) {
 		}
 	}
 
-	t.Run("trade window reaches player_stats, kill_tags and their dependents", func(t *testing.T) {
+	t.Run("trade window reaches player_stats, kill_tags, match_trade_opps and their dependents", func(t *testing.T) {
 		f := build(t)
 		edit(t, f, func(c *models.AnalysisConfig, _ *models.BuyLoadouts) { c.TradeWindowS += 1 })
 		next := f.live + 1
@@ -133,7 +133,11 @@ func TestRuleValueEditRecalculatesExactlyTheAffected(t *testing.T) {
 			behind bool
 		}{
 			{f.trade, true}, {f.tradeDep, true}, // the table and its dependent
-			{f.eco, false}, {f.facts, false}, {f.distOne, false}, // nothing else moves
+			// match_trade_opps moves with the window since the forced-
+			// opportunity rule (owner, 2026-12-06): a forced opportunity is
+			// a window success, so the opps count is window-bound.
+			{f.distOne, true},
+			{f.eco, false}, {f.facts, false}, // nothing else moves
 		} {
 			if c := coverageOf(t, f.s, tc.m.ID, next); c.Behind != tc.behind {
 				t.Errorf("%s behind = %v, want %v (%+v)", tc.m.Name, c.Behind, tc.behind, c)

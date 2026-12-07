@@ -73,6 +73,10 @@ const (
 	playerCareerCols = `steam_id, name, matches, wins, updated_at`
 
 	matchTradeOppsCols = `steam_id, opps, attempts, traded, mate_deaths`
+	// matchTradeForcedOppsCols is the forced-opportunity provenance row
+	// (the forced subset of match_trade_opps.opps — schema.sql's
+	// match_trade_forced_opps).
+	matchTradeForcedOppsCols = `steam_id, forced_opps`
 
 	savedFilterCols = `name, scope, filter_json, created_at`
 )
@@ -315,31 +319,45 @@ func (s *Store) ReplaceTradeKills(matchID int64, counts map[string]int) error {
 
 // TradeCounts is one player's match_trade_opps row (schema.sql documents
 // each count): opportunities, attempts, traded deaths and the deaths with a
-// teammate alive.
+// teammate alive. Forced is the PROVENANCE subset of Opps: the opportunities
+// synthesized for a window success the radius model did not credit (owner,
+// 2026-12-06) — Opps already includes it, so every denominator reads
+// match_trade_opps unchanged and the forced subset is stored beside it in
+// match_trade_forced_opps.
 type TradeCounts struct {
 	Opps       int
 	Attempts   int
 	Traded     int
 	MateDeaths int
+	Forced     int
 }
 
-// ReplaceTradeOpps swaps a match's match_trade_opps rows in one
-// transaction (canonical replaceMatchRows — delete-then-insert, so a
-// recompute under a smaller distance leaves no stale count). Rows are
-// SPARSE: a steam ID whose counts are all ≤ 0 writes no row (reads treat
-// absence as 0 — the same rule as a missing player_stats row), and a match
-// with nothing to count ends up with no rows at all.
+// ReplaceTradeOpps swaps a match's match_trade_opps rows, and beside them
+// the match's match_trade_forced_opps rows (the forced subset of opps —
+// see TradeCounts.Forced), each table in its own transaction (canonical
+// replaceMatchRows — delete-then-insert, so a recompute under a smaller
+// distance leaves no stale count). Rows are SPARSE: a steam ID whose
+// counts are all ≤ 0 writes no row (reads treat absence as 0 — the same
+// rule as a missing player_stats row), and a match with nothing to count
+// ends up with no rows at all; the forced table is sparser still (only a
+// forced opportunity writes a row).
 //
 // CONTRACT: the counts arrive pre-derived from analytics.Compute — the
-// ONE writer, which applies cfg.TradeOppDistance and the trade window at
-// analyze time (see AGENTS.md "Analysis-rule derived values": every
-// rules-derived value is stored at analyze time; read-time thresholding is
-// forbidden). This writer applies no rule of its own. Like the neighboring
-// Replace* functions, each table's transaction commits INDEPENDENTLY: a
-// failed pass may have already committed this table, or failed here while
-// earlier replaces committed — no cross-table rollback is attempted; the
-// pass never stamps (compute.go's RULE STAMP note), so the match stays
-// behind and the next run rewrites every table.
+// ONE writer, which applies cfg.TradeOppDistance, the trade window and
+// the forced-opportunity rule at analyze time (see AGENTS.md "Analysis-rule
+// derived values": every rules-derived value is stored at analyze time;
+// read-time thresholding is forbidden). This writer applies no rule of its
+// own; both tables derive from the SAME map, so one run cannot disagree
+// with itself. Like the neighboring Replace* functions, each table's
+// transaction commits INDEPENDENTLY: a failed pass may have already
+// committed a table — no cross-table rollback is attempted; the pass never
+// stamps (compute.go's RULE STAMP note), so the match stays behind and the
+// next run rewrites every table.
+//
+// The forced count lives in its own TABLE on purpose: a new column on
+// match_trade_opps would not reach an existing database (the baseline
+// schema only CREATEs — pre-release policy: wipe + re-import), while a new
+// table reaches every database through CREATE IF NOT EXISTS.
 func (s *Store) ReplaceTradeOpps(matchID int64, counts map[string]TradeCounts) error {
 	const op = "couldn't save the trade opportunities"
 	keys := make([]string, 0, len(counts))
@@ -349,11 +367,28 @@ func (s *Store) ReplaceTradeOpps(matchID int64, counts map[string]TradeCounts) e
 		}
 	}
 	sort.Strings(keys) // deterministic insert order (row errors name no index, but reproducibility is free)
-	return s.replaceMatchRows(op, "match_trade_opps", "match_id, "+matchTradeOppsCols, matchID, len(keys),
+	if err := s.replaceMatchRows(op, "match_trade_opps", "match_id, "+matchTradeOppsCols, matchID, len(keys),
 		func(stmt *sql.Stmt, i int) error {
 			sid := keys[i]
 			c := counts[sid]
 			if _, err := stmt.Exec(matchID, scrub(sid), c.Opps, c.Attempts, c.Traded, c.MateDeaths); err != nil {
+				return fmt.Errorf("%s: %w", op, err)
+			}
+			return nil
+		}); err != nil {
+		return err
+	}
+	forcedKeys := make([]string, 0, len(counts))
+	for sid, c := range counts {
+		if c.Forced > 0 {
+			forcedKeys = append(forcedKeys, sid)
+		}
+	}
+	sort.Strings(forcedKeys)
+	return s.replaceMatchRows(op, "match_trade_forced_opps", "match_id, "+matchTradeForcedOppsCols, matchID, len(forcedKeys),
+		func(stmt *sql.Stmt, i int) error {
+			sid := forcedKeys[i]
+			if _, err := stmt.Exec(matchID, scrub(sid), counts[sid].Forced); err != nil {
 				return fmt.Errorf("%s: %w", op, err)
 			}
 			return nil
