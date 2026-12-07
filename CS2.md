@@ -2242,6 +2242,32 @@ at the end of the section.
   (2026-12-04); owner domain facts (destructible/partial, double-hinged,
   swing-away-from-opener), marked above where unverified (2026-12-04).
 
+- **Door leaf orientation: render mesh vs collision hull (prop doors)** —
+  for the door models probed, the render mesh and the PHYS collision hull
+  of the SAME model can disagree on the leaf's horizontal axis. On
+  `models/props/de_nuke/hr_nuke/metal_door_001/metal_door_001_br.vmdl` (all
+  four nuke doors) the render leaf is 60 u along model +X (bounds X 0..60,
+  Y ±5.6, Z 0.5..110) while the PHYS hull is 60 u along model +Y (X ±1,
+  Y 0..60, Z 0..110). On `models/props_downtown/metal_door_112.vmdl`
+  (de_overpass, yaw 270) the render bounds are Y-up (X 0..55, Y 0..111,
+  Z ±4) while the hull is Z-up (X ±1, Y 0.8..55, Z 0.2..111). The
+  inferno and cache door models agree (render and hull both 54-57 u along
+  X). In the static world, the vertical faces of the nuke doors at
+  (305,-1350) and (257,-1310) (yaw 0) lie in planes of constant X, i.e. the
+  doorway runs along Y, matching the hull, not the render. The two bottom
+  nuke doors' hulls tile the plane x=1047 from y=-920 to -1040, meeting at
+  y=-980 when shut. Bones: every model here has one bone with rest rotation
+  (0.7071, 0, 0, 0.7071) (90 deg about X) and, where present, an inverse bind
+  pose of the inverse of that rotation; these cancel at rest, so the bone
+  data alone does NOT explain the render/hull gap (the nuke and inferno
+  models carry the same bone). The cause of the render-side difference is
+  not established; `mappack.physLeafOf` takes the collision hull as the leaf.
+  **Source** — local install, `cs2find model` (block and KV3 dump of the
+  models above) and `cs2find doorwall` (static render world and lump doors,
+  de_nuke/de_cache/de_inferno/de_overpass/de_vertigo), 2026-12-07. Observed
+  on the local install's build only; the Valve/VRF skinning rule was not
+  looked up in this pass.
+
 - **Falls: may a player descend any height, and does fall damage gate
   movement? (the elevation pipeline's fall-edge basis)** — DESCENT IS
   UNBOUNDED; fall damage is a LANDING COST, not a movement gate (it does

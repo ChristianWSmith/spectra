@@ -64,6 +64,7 @@ func doorMeshes(v resourceReader, manifestChildren []any) ([]doorInstance, *rend
 	cache := map[string][]source2.Mesh{}
 	cacheMats := map[string][][]uint16{}
 	var out []doorInstance
+	leaves := map[string]physLeaf{}
 	err := eachPlacedEntity(v, manifestChildren, func(vals map[string]any) error {
 		class := fmt.Sprint(vals["classname"])
 		if !doorClass(class) {
@@ -74,6 +75,17 @@ func doorMeshes(v resourceReader, manifestChildren []any) ([]doorInstance, *rend
 			return nil
 		}
 		ms, mt := modelAt(v, model, cache, cacheMats, drm)
+		leaf, ok := leaves[model]
+		if !ok {
+			leaf = physLeafOf(v, model)
+			leaves[model] = leaf
+		}
+		if leaf.ok {
+			// The leaf's own collision hull replaces the render meshes: see
+			// physLeafOf for why the render frame is not trusted for a door.
+			ms = []source2.Mesh{leaf.mesh}
+			mt = [][]uint16{physLeafMats(drm, len(leaf.mesh.Triangles))}
+		}
 		tf := placement(vals)
 		d := doorInstance{
 			class:  class,
@@ -92,6 +104,107 @@ func doorMeshes(v resourceReader, manifestChildren []any) ([]doorInstance, *rend
 		return nil, nil, err
 	}
 	return out, drm, nil
+}
+
+// physLeafMaterial names the material of a door's collision-hull leaf. It is
+// not a real material: the name has no declaration and no texture, so the
+// material policy leaves its triangles in (see materialLabels).
+const physLeafMaterial = "<physics-hull>"
+
+// physLeaf is a door model's leaf as its PHYS collision hull: the box of the
+// hull's vertices in model space, or not ok when the model has no hull
+// vertices to box.
+type physLeaf struct {
+	mesh source2.Mesh
+	ok   bool
+}
+
+// physLeafOf reads a door model's PHYS hull(s) and returns their bounding box
+// as a 12-triangle mesh in model space.
+//
+// Why the physics hull and not the render mesh: the door's render vertices
+// and its collision hull disagree in the model's own frame. On de_nuke's
+// metal_door_001_br the render leaf runs 60 u along model +X (its bounds
+// X 0..60, Y ±5.6, Z 0.5..110) while the PHYS hull runs 60 u along +Y (X ±1,
+// Y 0..60, Z 0..110). The four nuke doors share that model; the static world
+// walls at the two nuke doors whose wall axis is unambiguous (305,-1350) and
+// (257,-1310) run along Y, which is the hull's axis, not the render's. The
+// bind-pose transforms do not explain the gap (the bone's rest rotation
+// cancels against its inverse bind pose), so the cause is not yet established;
+// the hull is the choice the evidence supports (cs2find doorwall, CS2.md).
+func physLeafOf(v resourceReader, model string) physLeaf {
+	data, found, err := v.read(model + "_c")
+	if err != nil || !found {
+		return physLeaf{}
+	}
+	blocks, err := source2.ParseResource(data)
+	if err != nil {
+		return physLeaf{}
+	}
+	d, ok := source2.FindBlock(blocks, "PHYS")
+	if !ok {
+		return physLeaf{}
+	}
+	kv, err := source2.Decode(d)
+	if err != nil {
+		return physLeaf{}
+	}
+	hulls, _, err := source2.PhysicsShapes(kv)
+	if err != nil {
+		return physLeaf{}
+	}
+	var lo, hi source2.Vec3
+	n := 0
+	for _, h := range hulls {
+		for _, p := range h.Vertices {
+			if n == 0 {
+				lo, hi = p, p
+			}
+			for k := 0; k < 3; k++ {
+				lo[k] = float32(math.Min(float64(lo[k]), float64(p[k])))
+				hi[k] = float32(math.Max(float64(hi[k]), float64(p[k])))
+			}
+			n++
+		}
+	}
+	if n == 0 {
+		return physLeaf{}
+	}
+	return physLeaf{mesh: boxMesh(lo, hi), ok: true}
+}
+
+// boxMesh is the axis-aligned box [lo, hi] as a 12-triangle mesh. Corner i
+// takes x from bit 0, y from bit 1 and z from bit 2 of i.
+func boxMesh(lo, hi source2.Vec3) source2.Mesh {
+	var vs []source2.Vec3
+	for i := 0; i < 8; i++ {
+		vs = append(vs, source2.Vec3{
+			pick(i&1 != 0, hi[0], lo[0]), pick(i&2 != 0, hi[1], lo[1]), pick(i&4 != 0, hi[2], lo[2]),
+		})
+	}
+	tris := []source2.Triangle{
+		{0, 2, 6}, {0, 6, 4}, {1, 5, 7}, {1, 7, 3}, // x faces
+		{0, 4, 5}, {0, 5, 1}, {2, 3, 7}, {2, 7, 6}, // y faces
+		{0, 1, 3}, {0, 3, 2}, {4, 6, 7}, {4, 7, 5}, // z faces
+	}
+	return source2.Mesh{Min: lo, Max: hi, Vertices: vs, Triangles: tris}
+}
+
+func pick(hi bool, a, b float32) float32 {
+	if hi {
+		return a
+	}
+	return b
+}
+
+// physLeafMats is the material id of each of a leaf's n triangles.
+func physLeafMats(rm *renderMaterials, n int) []uint16 {
+	id := rm.id(physLeafMaterial)
+	out := make([]uint16, n)
+	for i := range out {
+		out[i] = id
+	}
+	return out
 }
 
 // eachPlacedEntity walks the entity lumps a map's manifest names (the .vents
