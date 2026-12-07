@@ -35,6 +35,18 @@ export const HEAT_STOPS = [
   [1.0, 255, 242, 214, 1],
 ];
 
+// Colorblind kills ramp (data-colorblind="on"): the same position and role as HEAT_STOPS, but
+// the lightness rises monotonically from the dark stage up over a tan map (#8e7c5c), so the
+// ramp reads without hue. Tuned with CIEDE2000 (adjacent stops >= 11 apart under deutan, protan
+// and tritan, composited over both backgrounds); deaths stay the blue DEATH_STOPS.
+export const HEAT_STOPS_CB = [
+  [0.0, 200, 110, 0, 0],
+  [0.2, 211, 124, 0, 0.49],
+  [0.45, 251, 184, 50, 0.67],
+  [0.7, 255, 215, 89, 1],
+  [1.0, 255, 245, 200, 1],
+];
+
 // Deaths side of the signed kd ramp (magnitude 0..1): transparent →
 // blue → a SOLID deep-blue core — the hue deepens monotonically (r, g,
 // b never rise) from the pale-blue t=0 stop; the last stop continues the
@@ -194,12 +206,13 @@ export function rampLut(stops, n = 512) {
 // Row 0 (grid.minY) lands at the BOTTOM of the buffer (image space
 // flips Y). max is the normalization radius (g.max: |v|max for the
 // signed kd kind); a zero/absent max yields a fully transparent buffer.
-export function renderHeatField(cells, w, h, max, signed, outW, outH) {
+// colorblind picks the kills ramp (HEAT_STOPS_CB) for the positive side.
+export function renderHeatField(cells, w, h, max, signed, outW, outH, colorblind = false) {
   const ow = Math.max(0, outW | 0);
   const oh = Math.max(0, outH | 0);
   const out = new Uint8ClampedArray(ow * oh * 4);
   if (!(max > 0) || ow === 0 || oh === 0) return out;
-  const pos = rampLut(HEAT_STOPS);
+  const pos = rampLut(colorblind ? HEAT_STOPS_CB : HEAT_STOPS);
   const neg = signed ? rampLut(DEATH_STOPS) : null;
   const last = pos.length / 4 - 1;
   // Binding grids arrive as plain Arrays; the inner loop reads them as

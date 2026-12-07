@@ -996,6 +996,33 @@
   );
 }
 
+/* Colorblind mode: the fallbacks mirror HEAT_STOPS_CB (kills) over the same deaths blue. The
+   inline background from heatramp.js paints the legend whenever it is present. */
+:root[data-colorblind="on"] .heat-ramp:not(.signed) {
+  background: linear-gradient(
+    90deg,
+    rgba(200, 110, 0, 0) 0%,
+    rgba(211, 124, 0, 0.49) 20%,
+    rgba(251, 184, 50, 0.67) 45%,
+    rgba(255, 215, 89, 1) 70%,
+    rgba(255, 245, 200, 1) 100%
+  );
+}
+
+:root[data-colorblind="on"] .heat-ramp.signed {
+  background: linear-gradient(
+    90deg,
+    rgba(26, 80, 237, 1) 0%,
+    rgba(86, 144, 255, 1) 27.5%,
+    rgba(130, 180, 255, 1) 50%,
+    rgba(200, 110, 0, 1) 50%,
+    rgba(211, 124, 0, 1) 60%,
+    rgba(251, 184, 50, 1) 72.5%,
+    rgba(255, 215, 89, 1) 85%,
+    rgba(255, 245, 200, 1) 100%
+  );
+}
+
 /* Width cap = HEIGHT cap (C16): the canvas is aspect-driven off its
    WIDTH (canvas.heat-canvas is width:100% / height:auto), so bounding
    the wrap bounds the canvas — 100vh minus everything else that shares

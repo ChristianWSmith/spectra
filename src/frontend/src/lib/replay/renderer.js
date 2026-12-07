@@ -519,6 +519,13 @@ function teamColor(side) {
   return OTHER_COLOR;
 }
 
+// sideTag — colorblind mode (cbMode) prefixes a feed name with its side ("CT " / "T ") so the
+// side reads without hue. The tag is part of the cell text, so the measurement pass sizes it.
+function sideTag(side, name) {
+  if (!cbMode || (side !== 'ct' && side !== 't')) return name;
+  return `${side === 'ct' ? 'CT' : 'T'} ${name}`;
+}
+
 // sideFromFlags — THE canonical per-frame side rule:
 // the q16 side bits (flags bits 2-3: 1 = t, 2 = ct) with a
 // caller-supplied fallback for frames whose bits are 0 — a dead player's
@@ -3771,9 +3778,31 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
       const c = worldToScreen(k.x, k.y, k.z, scr1);
       if (c.x < -60 || c.y < -60 || c.x > cssW + 60 || c.y > cssH + 60) continue;
       const frame = engine.frameForTick(Math.max(engine.firstTick, k.tick - 1));
-      const color = teamColor(sideAtFrame(slot, frame));
+      const deadSide = sideAtFrame(slot, frame);
+      const color = teamColor(deadSide);
       const segs = crossPath(c.x, c.y, DEATH_X_HALF);
       ctx.lineCap = 'round';
+      // Colorblind mode: a T death keeps the X inside a small diamond outline (the T body shape),
+      // so the two sides' X markers differ by form as well as colour.
+      if (cbMode && deadSide === 't') {
+        const d = DEATH_X_HALF + 4;
+        const diamond = () => {
+          ctx.beginPath();
+          ctx.moveTo(c.x, c.y - d);
+          ctx.lineTo(c.x + d, c.y);
+          ctx.lineTo(c.x, c.y + d);
+          ctx.lineTo(c.x - d, c.y);
+          ctx.closePath();
+        };
+        ctx.strokeStyle = 'rgba(0,0,0,0.55)';
+        ctx.lineWidth = 3.5;
+        diamond();
+        ctx.stroke();
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 1.5;
+        diamond();
+        ctx.stroke();
+      }
       ctx.strokeStyle = 'rgba(0,0,0,0.55)';
       ctx.lineWidth = 5;
       ctx.beginPath();
@@ -4893,7 +4922,7 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
         cells = [];
         const dcImg = iconFor('disconnect');
         if (dcImg) cells.push({ img: dcImg }); // same skip-a-missing-glyph rule
-        cells.push({ text: k.attackerName || k.attacker || '?', fill: teamColor(kSide) });
+        cells.push({ text: sideTag(kSide, k.attackerName || k.attacker || '?'), fill: teamColor(kSide) });
       } else if (k.weapon === 'C4') {
         // Bomb death: NO killer name, NO assister, NO attacker-side
         // flags. Outlined in T ORANGE — the bomb belongs to the T side
@@ -4910,7 +4939,7 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
         cells = [];
         const c4Img = iconFor('C4');
         if (c4Img) cells.push({ img: c4Img }); // same skip-a-missing-glyph rule
-        cells.push({ text: victim, fill: teamColor(vSide) });
+        cells.push({ text: sideTag(vSide, victim), fill: teamColor(vSide) });
       } else if (!k.attacker || k.attacker === k.victim) {
         // Suicide: world/fall (weapon 'World'), own utility, plain
         // self-kills — the killer IS the victim or does not exist, so
@@ -4920,7 +4949,7 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
         cells = [];
         const suicide = iconFor('suicide');
         if (suicide) cells.push({ img: suicide });
-        cells.push({ text: victim, fill: teamColor(vSide) });
+        cells.push({ text: sideTag(vSide, victim), fill: teamColor(vSide) });
       } else {
         const killer = k.attackerName || k.attacker || '?';
         // spec's "killer (+ assister)": the addition FOLLOWS the killer in
@@ -4928,7 +4957,7 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
         const killerCell = k.assisterName ? `${killer} + ${k.assisterName}` : killer;
         cells = [];
         if (blindImg) cells.push({ img: blindImg }); // before the killer's name
-        cells.push({ text: killerCell, fill: teamColor(kSide) });
+        cells.push({ text: sideTag(kSide, killerCell), fill: teamColor(kSide) });
         if (airborneImg) cells.push({ img: airborneImg }); // after the name
         // no image for this weapon — a simple arrow, never an error
         cells.push(img ? { img } : { text: '→', fill: SECONDARY_TEXT });
@@ -4936,7 +4965,7 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
         if (smokeImg) cells.push({ img: smokeImg });
         if (wbImg) cells.push({ img: wbImg });
         if (hsImg) cells.push({ img: hsImg }); // after the weapon's flags
-        cells.push({ text: victim, fill: teamColor(vSide) });
+        cells.push({ text: sideTag(vSide, victim), fill: teamColor(vSide) });
       }
       // cellWidth — an image cell reserves its ACTUAL painted width
       // (KILL_FEED_ICON · iconAspect + 2: drawIcon paints the body

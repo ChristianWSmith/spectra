@@ -20,6 +20,16 @@ export function onChartThemeChange(fn) {
   return () => listeners.delete(fn);
 }
 
+// colorblindOn reports the colorblind setting as the canvas and charts read it: data-colorblind="on"
+// on <html>. Callers that cache a result key it on this flag.
+export function colorblindOn() {
+  try {
+    return document.documentElement.getAttribute('data-colorblind') === 'on';
+  } catch {
+    return false;
+  }
+}
+
 // chartToken returns the computed value of one token (e.g. '--team-a'), or the fallback when
 // the token is unset or no document exists. Callers that cache the result key it on data-theme.
 export function chartToken(name, fallback = '') {

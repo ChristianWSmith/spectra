@@ -2,6 +2,7 @@
   import { makeTransform } from './mapxform.js';
   import { finalZoneGroups } from './zonefootprint.js';
   import { renderHeatField } from '../heatramp.js';
+  import { colorblindActive } from '../chartcolors.svelte.js';
   import { heatRegionTakesBBox } from '../heatkinds.js';
   import {
     isBareClick,
@@ -219,9 +220,14 @@
     return () => io.disconnect();
   });
 
+  // The colorblind flag is read by draw() so the draw effect repaints on a toggle; the raster
+  // and the zone colours both follow it.
+  const cb = $derived(colorblindActive());
+
   function draw() {
     const c = canvas;
     if (!c) return;
+    const colorblind = cb;
     if (c.width !== bw || c.height !== bh) {
       c.width = bw;
       c.height = bh;
@@ -243,7 +249,7 @@
       ctx.fillRect(0, 0, bw, bh);
       drawPlainGrid(ctx);
     }
-    drawOverlay(ctx);
+    drawOverlay(ctx, colorblind);
     if (showZones) drawZones(ctx);
   }
 
@@ -333,8 +339,8 @@
   // grid object and the device-pixel rect size — are unchanged.
   let overlay = null; // { grid, ow, oh, cv } | null
 
-  function overlayCanvas(g, ow, oh) {
-    if (overlay && overlay.grid === g && overlay.ow === ow && overlay.oh === oh) {
+  function overlayCanvas(g, ow, oh, colorblind) {
+    if (overlay && overlay.grid === g && overlay.ow === ow && overlay.oh === oh && overlay.cb === colorblind) {
       return overlay.cv;
     }
     const cv = document.createElement('canvas');
@@ -343,13 +349,13 @@
     const octx = cv.getContext('2d');
     if (!octx) return null;
     const img = octx.createImageData(ow, oh);
-    img.data.set(renderHeatField(g.cells, g.w, g.h, g.max, g.kind === 'kd', ow, oh));
+    img.data.set(renderHeatField(g.cells, g.w, g.h, g.max, g.kind === 'kd', ow, oh, colorblind));
     octx.putImageData(img, 0, 0);
-    overlay = { grid: g, ow, oh, cv };
+    overlay = { grid: g, ow, oh, cb: colorblind, cv };
     return cv;
   }
 
-  function drawOverlay(ctx) {
+  function drawOverlay(ctx, colorblind) {
     // Floor-mismatch gate (owner rule): the raster draws ONLY while the
     // live floor is the floor it was fetched for — a floor switch clears
     // the overlay from view (the new floor has no data yet) while the
@@ -384,7 +390,7 @@
     const oy = p0.y * sy;
     const ow = Math.max(1, Math.round((p1.x - p0.x) * sx));
     const oh = Math.max(1, Math.round((p1.y - p0.y) * sy));
-    const off = overlayCanvas(g, ow, oh);
+    const off = overlayCanvas(g, ow, oh, colorblind);
     if (!off) return;
     ctx.save();
     ctx.imageSmoothingEnabled = true;

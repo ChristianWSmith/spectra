@@ -9429,3 +9429,35 @@ test('colorblind: a damaged door strokes a dashed yellow line; intact doors stay
   }
   r.destroy();
 });
+
+test('colorblind: kill feed names carry a CT/T side tag; the measured row widens with it', () => {
+  headlessGlobals();
+  const data = synthStore(1300, 2);
+  const engine = createEngine(data, 64);
+  const canvas = recordingCanvas();
+  const r = createRenderer(canvas, { engine, data, players: HUD_PLAYERS });
+  const mk = (ev) => normalizeEvent(ev, {});
+  const round1 = { number: 1, label: 'R1', startTick: 0, freezeEndTick: 640, endTick: 1200, bombSite: '' };
+  r.setLandmarks([
+    mk({ id: 1, seq: 1, tick: 50, round: 1, kind: 'kill', attacker: '1', attackerName: 'alice', victim: '2', victimName: 'bob', weapon: 'awp' }),
+  ]);
+  r.setHud({ score: { ct: 0, t: 0 }, teamNames: { ct: '', t: '' }, round: round1, tickRate: 64 });
+  r.resize();
+  engine.seekTick(100);
+  try {
+    const texts = (from) => canvas.log.slice(from).filter((e) => e.op === 'fillText').map((e) => e.args[0]);
+    setColorblindAttr(false);
+    let mark = canvas.log.length;
+    r.draw();
+    const off = texts(mark);
+    assert.ok(off.includes('alice') && off.includes('bob'), 'mode off: the plain names');
+    setColorblindAttr(true);
+    mark = canvas.log.length;
+    r.draw();
+    const on = texts(mark);
+    assert.ok(on.includes('CT alice') && on.includes('T bob'), 'mode on: the side tags prefix the names');
+  } finally {
+    delete globalThis.document.documentElement;
+  }
+  r.destroy();
+});
