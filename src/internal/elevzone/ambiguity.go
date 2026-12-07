@@ -142,9 +142,11 @@ func (a *Analysis) AmbiguityWith(gap int, bands []Band, opts Stage4Opts) (cells 
 		}
 		sort.Float64s(zs)
 		// Single-linkage split: new cluster when the step exceeds the gap
+		// OR the surfaces straddle a global band boundary
 		// (splitLevelClusters — the one split, shared with the island
-		// cull, so both cut levels by exactly this rule).
-		clusters := splitLevelClusters(zs, gap)
+		// cull, so both cut levels by exactly this rule; bounds are
+		// BuildZBands' partition, nil when no histogram was built).
+		clusters := splitLevelClusters(zs, gap, a.zBounds)
 		if len(clusters) < 2 {
 			continue
 		}
