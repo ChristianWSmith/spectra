@@ -1325,3 +1325,24 @@ label.filt-lab {
   border-radius: 0;
   background: linear-gradient(var(--danger), var(--danger)) center / 100% 2px no-repeat;
 }
+
+/* Player cards (components/PlayerCard.svelte): the side as text and a solid edge. The CT/T chip
+   is hidden in the mode-off card; the edge is a pseudo-element, so no box grows. */
+:root[data-colorblind="on"] .pc-card .pc-side {
+  display: inline-flex;
+  flex: none;
+  font-size: 0.85em;
+  line-height: 1.3;
+  padding: 0 5px;
+}
+:root[data-colorblind="on"] .pc-card.pc-ct::before,
+:root[data-colorblind="on"] .pc-card.pc-t::before {
+  content: "";
+  position: absolute;
+  top: -1px;
+  bottom: -1px;
+  left: -1px;
+  width: 3px;
+  border-radius: var(--radius-md) 0 0 var(--radius-md);
+  background: var(--pc-side);
+}

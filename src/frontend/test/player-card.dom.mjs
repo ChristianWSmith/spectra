@@ -252,6 +252,10 @@ const root = await show({
 });
 check('root is one card', !!q(root, '.pc-card'));
 check('side class from prop (ct)', q(root, '.pc-card').classList.contains('pc-ct'));
+// Colourblind cue: the side as text (CT/T), hidden from screen readers (the name announces the card).
+const sideMark = q(root, '.pc-card .pc-side');
+check('side text marker reads CT for side ct', !!sideMark && sideMark.textContent.trim() === 'CT');
+check('side text marker is aria-hidden (no double announcement)', !!sideMark && sideMark.getAttribute('aria-hidden') === 'true');
 check(
   'color ring armed only by playerColor (inline custom prop + class)',
   q(root, '.pc-card').classList.contains('pc-color') &&
@@ -460,7 +464,8 @@ check(
   q(cardC, '.pc-live')?.tagName === 'SPAN' &&
     q(cardC, '.pc-live')?.getAttribute('aria-hidden') === 'true',
 );
-const headKids = [...q(cardC, '.pc-head').children].map(pcClass);
+// The side marker (pc-side) is the colourblind cue, present only for a known side; it leads the head.
+const headKids = [...q(cardC, '.pc-head').children].map(pcClass).filter((c) => c !== 'pc-side');
 check(
   'head order: name → live dot → follow marker → mute',
   JSON.stringify(headKids) === JSON.stringify(['pc-name', 'pc-live', 'pc-mark', 'pc-mute']),
