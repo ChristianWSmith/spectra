@@ -1579,7 +1579,6 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
       );
       if (d) {
         p.id = d.id || 'default';
-        p.name = d.name || null;
         p.zMin = d.zMin; // makeTransform already normalized to number|null
         p.zMax = d.zMax;
       }
@@ -2430,14 +2429,15 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
     ctx.drawImage(radarCache.canvas, 0, 0);
     ctx.restore();
     // …then replay the context residue the skipped path would have left —
-    // drawRadar's smoothing state plus drawLayerLabels' text/shadow/fill
-    // writes, captured VERBATIM at snapshot time (whatever they actually
+    // drawRadar's smoothing state plus any context state a radar pass
+    // writes, captured VERBATIM at snapshot time (whatever it actually
     // left, culling included — no re-derived list to drift): the layers
     // above must see EXACTLY the state a miss would leave — a trail
     // stroke records the fillStyle in force, hudBox captures ctx.font as
     // its baseFont — or a hit would paint differently from a miss. The
-    // blit runs FIRST: today's radar drawImage happens before the labels
-    // paint anything, and a replayed shadowBlur could otherwise shadow it.
+    // blit runs FIRST: today's radar drawImage happens before any dynamic
+    // layer paints anything, and a replayed shadowBlur could otherwise
+    // shadow it.
     const r = radarCache.residue;
     ctx.imageSmoothingEnabled = r.imageSmoothingEnabled;
     ctx.imageSmoothingQuality = r.imageSmoothingQuality;
@@ -2458,10 +2458,13 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
   // leak the previous entry's pixels through the source-over blit. The
   // cache canvas is resized in place whenever the backing store changed —
   // one canvas total, never accumulated. The residue capture is the
-  // complete set drawRadar/drawLayerLabels can write (the smoothing
-  // state + the labels' font/align/baseline/fill/shadow): if either grows
-  // a new state write, add it here — a missed field means a hit would
-  // diverge from a miss.
+  // complete set the radar pass can write (the smoothing state, plus the
+  // font/align/baseline/fill/shadow the pass leaves in force — today only
+  // the smoothing fields are written here, the panel-label draw being
+  // retired 2026-12-07, but a miss must still hand the layers above
+  // exactly the state a miss has always handed them): if the radar pass
+  // grows a new state write, add it here — a missed field means a hit
+  // would diverge from a miss.
   function snapshotRadarCache(key) {
     if (radarCache.dead) return; // disarmed below: every draw misses (today's path)
     if (!radarCache.ctx) {
@@ -2499,10 +2502,11 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
     radarCache.key = key;
   }
 
-  // drawRadar — every panel's image at its side-by-side offset, then the
-  // layer LABELS (multi-panel packs only — a single-layer map must look
-  // exactly as it did before layers existed). Returns whether any panel
-  // pixels were drawn (false → the caller draws the grid instead).
+  // drawRadar — every panel's image at its side-by-side offset. Returns
+  // whether any panel pixels were drawn (false → the caller draws the
+  // grid instead). No panel LABELS draw: the owner ruled them off the
+  // radar (2026-12-07) — the floor an entity is on is the panel it
+  // lands on, and the name over the image only restated it.
   // (The radar LAYER cache lives in draw(): this function only runs on a
   // cache miss, so its cost — the full-canvas resample — is paid only
   // when something about the layer actually changed.)
@@ -2536,43 +2540,7 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
       ctx.drawImage(p.img, x, y, p.width * s, p.height * s);
       drew = true;
     }
-    if (panels.length > 1) drawLayerLabels(s);
     return drew;
-  }
-
-  // LAYER_LABEL_MIN_Y — px floor for a layer label's y (C5 of the
-  // overlay audit): everything above this line is the TOP BAND the
-  // score box and the kill feed own (region map above), so a label
-  // never paints into it — see drawLayerLabels.
-  const LAYER_LABEL_MIN_Y = 40;
-
-  // drawLayerLabels — "Upper"/"Lower" over each panel's top edge, canvas-
-  // drawn (no DOM). The label's natural spot is just above the panel's
-  // top edge, but when zooming INTO a panel pushes that edge up into the
-  // top band (sy < LAYER_LABEL_MIN_Y) the label drops to the PANEL'S
-  // VERTICAL CENTRE instead of pinning to the band — it stays over its
-  // own floor either way; the final floor keeps the invariant when a
-  // panel rides entirely above the line. Culled horizontally when the
-  // panel is out of sight. Dark-shadowed like the name labels so it
-  // reads on radar and light theme alike.
-  function drawLayerLabels(s) {
-    ctx.font = 'bold 11px system-ui, sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'alphabetic';
-    for (const p of panels) {
-      if (!p.name) continue;
-      const sx = cssW / 2 + (p.offsetX + p.width / 2 - cam.cx) * s;
-      if (sx < -60 || sx > cssW + 60) continue;
-      const panelTop = cssH / 2 - cam.cy * s; // the same y drawRadar paints at
-      let sy = panelTop - 6; // just above the panel's top edge
-      if (sy < LAYER_LABEL_MIN_Y) sy = panelTop + (p.height * s) / 2; // → its centre
-      sy = Math.max(LAYER_LABEL_MIN_Y, sy);
-      ctx.shadowColor = 'rgba(0,0,0,0.9)';
-      ctx.shadowBlur = 3;
-      ctx.fillStyle = '#d7dde8';
-      ctx.fillText(p.name, sx, sy);
-      ctx.shadowBlur = 0;
-    }
   }
 
   // sideAtFrame resolves a slot's side at frame f through the ONE
