@@ -362,6 +362,11 @@ type Region struct {
 	Below      float64  `json:"below"`
 	ZMin       *float64 `json:"z_min,omitempty"`
 	ZMax       *float64 `json:"z_max,omitempty"`
+	// ID is the deterministic content hash of the box above (see
+	// regionid.go — the naming handle, owner ruling 2026-12-07). Empty
+	// until AssignRegionIDs stamps it, so every pre-existing producer
+	// serializes byte-identically; it never feeds a computation.
+	ID string `json:"id,omitempty"`
 }
 
 // Rejection reasons attached to a clearance-rejected surface.
@@ -372,17 +377,21 @@ const (
 
 // surface is one standing candidate: a walkable plane under one lattice node.
 type surface struct {
-	node   int32   // node index (nodes are sorted (gy,gx))
-	z      float64 // standing z (the plane's height at the node centre)
-	patch  int32   // Stage-1 patch of the representative triangle
-	mesh   int32   // provenance: representative triangle's mesh index
-	tri    int32   // provenance: representative triangle index
-	occ    bool    // Stage 2: walkable floor + free crouch clearance
-	reason string  // Stage 2 rejection reason ("" when occupied)
-	reach  bool    // Stage 3: reachable from a seed
-	seed   int32   // Stage 3: seed index that reached it (-1 = none)
-	parent int32   // Stage 3: BFS parent surface index (-1 = seed itself)
-	depth  int32   // Stage 3: BFS hops from its seed (-1 = unreached)
+	node int32   // node index (nodes are sorted (gy,gx))
+	z    float64 // standing z (the plane's height at the node centre)
+	nz   float64 // face normal z — the floor angle (cosine of the slope
+	// angle from horizontal; stage 1's walkable predicate compared it to
+	// WalkableNormalZ). 0 = unknown (the nav rasterization carries no
+	// face normal).
+	patch  int32  // Stage-1 patch of the representative triangle
+	mesh   int32  // provenance: representative triangle's mesh index
+	tri    int32  // provenance: representative triangle index
+	occ    bool   // Stage 2: walkable floor + free crouch clearance
+	reason string // Stage 2 rejection reason ("" when occupied)
+	reach  bool   // Stage 3: reachable from a seed
+	seed   int32  // Stage 3: seed index that reached it (-1 = none)
+	parent int32  // Stage 3: BFS parent surface index (-1 = seed itself)
+	depth  int32  // Stage 3: BFS hops from its seed (-1 = unreached)
 	// island marks a surface the nav path's island post-processing
 	// admitted (Params.IslandAdmit): reachable ONLY through the
 	// undirected closure, never by directed traversal. islandArea is its
@@ -582,30 +591,52 @@ func zSpan(r Region) float64 {
 // deterministic for equal area and span (scoped-before-unscoped is a no-op
 // here — every generated box is z-scoped).
 func sortRegions(rs []Region) {
-	sort.Slice(rs, func(i, j int) bool {
-		ai, aj := rs[i].W*rs[i].H, rs[j].W*rs[j].H
-		if ai != aj {
-			return ai < aj
-		}
-		si, sj := zSpan(rs[i]), zSpan(rs[j])
-		if si != sj {
-			return si < sj
-		}
-		if rs[i].X != rs[j].X {
-			return rs[i].X < rs[j].X
-		}
-		if rs[i].Y != rs[j].Y {
-			return rs[i].Y < rs[j].Y
-		}
-		if rs[i].W != rs[j].W {
-			return rs[i].W < rs[j].W
-		}
-		if rs[i].H != rs[j].H {
-			return rs[i].H < rs[j].H
-		}
-		if rs[i].ReferenceZ != rs[j].ReferenceZ {
-			return rs[i].ReferenceZ < rs[j].ReferenceZ
-		}
-		return rs[i].Above < rs[j].Above
-	})
+	sort.Slice(rs, func(i, j int) bool { return regionLess(rs[i], rs[j]) })
+}
+
+// regionLess is sortRegions' total order, extracted so a parallel sort
+// (ClusterRegionsTraced's merge groups) can reorder alongside its regions.
+func regionLess(a, b Region) bool {
+	ai, aj := a.W*a.H, b.W*b.H
+	if ai != aj {
+		return ai < aj
+	}
+	si, sj := zSpan(a), zSpan(b)
+	if si != sj {
+		return si < sj
+	}
+	if a.X != b.X {
+		return a.X < b.X
+	}
+	if a.Y != b.Y {
+		return a.Y < b.Y
+	}
+	if a.W != b.W {
+		return a.W < b.W
+	}
+	if a.H != b.H {
+		return a.H < b.H
+	}
+	if a.ReferenceZ != b.ReferenceZ {
+		return a.ReferenceZ < b.ReferenceZ
+	}
+	return a.Above < b.Above
+}
+
+// ZScope returns the region's z-scope as the dump prints it: the stored
+// z_min/z_max when set (stage 4 always sets them), else the threshold
+// span derived from reference_z ± (above+Headroom) — the same fallback
+// zSpan uses.
+func (r Region) ZScope() (lo, hi float64) {
+	if r.ZMin != nil {
+		lo = *r.ZMin
+	} else {
+		lo = r.ReferenceZ - r.Above - Headroom
+	}
+	if r.ZMax != nil {
+		hi = *r.ZMax
+	} else {
+		hi = r.ReferenceZ + r.Above + Headroom
+	}
+	return lo, hi
 }

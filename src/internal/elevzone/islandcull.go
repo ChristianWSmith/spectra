@@ -85,6 +85,38 @@ type cullIsland struct {
 	members []int32
 }
 
+// IslandProv is one island's reach provenance — the --zoneprov dump's
+// "why did this level survive" record (owner ruling, 2026-12-07). Every
+// island the graph judged carries its cell, band, quantized z, member
+// surface z's, and how validity arrived:
+//
+//   - Origin "cell-bottom": the cell's lowest island in its band — a
+//     seed by standing on your own floor (Span unused).
+//   - Origin "ladder-touch": inside a render-material ladder span's
+//     footprint at a z of its climb (Span = the span's index).
+//   - Origin "jump": reached from Parent by one jump-envelope edge —
+//     D (horizontal), Rise (vertical) and Env (the coupled envelope
+//     value, ≤ 1 by construction) document that edge against the
+//     250/65 bound.
+//   - Origin "" : no seed reached it — the island was culled.
+//
+// Parent chains walk back to a seed, so the dump can print the full
+// chain of islands a level used ("the chain of islands it used").
+type IslandProv struct {
+	GX      int32     `json:"gx"` // lattice cell of the island's node
+	GY      int32     `json:"gy"`
+	Band    int       `json:"band"`
+	Z       float64   `json:"z"`
+	Members []float64 `json:"members"` // member surface z's, ascending
+	Origin  string    `json:"origin"`  // cell-bottom | ladder-touch | jump | ""
+	Span    int       `json:"span"`    // ladder span index (-1 unless ladder-touch)
+	Parent  int       `json:"parent"`  // parent island index (-1 = seed itself)
+	D       float64   `json:"d"`       // edge horizontal distance (0 for seeds)
+	Rise    float64   `json:"rise"`    // edge rise (0 for seeds)
+	Env     float64   `json:"env"`     // jumpEnvValue of the edge (0 for seeds)
+	Culled  bool      `json:"culled"`
+}
+
 // CullIslands runs the scoped island graph over the march's counted
 // surfaces and removes every island no jump chain or ladder reaches.
 // bands is the pack's layers (nil/empty = one band), ladders the render
@@ -92,6 +124,19 @@ type cullIsland struct {
 // It mutates only Surfaces[].reach; nodes, geometry and every other stage
 // stay untouched, so a run that culls nothing is a no-op byte-for-byte.
 func (a *Analysis) CullIslands(bands []Band, ladders []LadderSpan) CullStats {
+	stats, _ := a.cullIslandsTraced(bands, ladders, nil)
+	return stats
+}
+
+// CullIslandsTraced is CullIslands plus the per-island provenance the
+// --zoneprov dump serializes (nil trace = no recording, zero behavior
+// change — the flood is identical either way).
+func (a *Analysis) CullIslandsTraced(bands []Band, ladders []LadderSpan) (CullStats, []IslandProv) {
+	return a.cullIslandsTraced(bands, ladders, &[]IslandProv{})
+}
+
+// cullIslandsTraced is the one cull; trace nil = no provenance record.
+func (a *Analysis) cullIslandsTraced(bands []Band, ladders []LadderSpan, trace *[]IslandProv) (CullStats, []IslandProv) {
 	stats := CullStats{}
 
 	// --- Islands: stage 4's level split per cell, band-tagged the way
@@ -137,7 +182,25 @@ func (a *Analysis) CullIslands(bands []Band, ladders []LadderSpan) CullStats {
 	}
 	stats.Islands = len(isl)
 	if len(isl) == 0 {
-		return stats
+		return stats, nil
+	}
+
+	// Provenance skeleton (one record per island, in graph order — the
+	// flood below fills Origin/Parent as validity arrives).
+	var prov []IslandProv
+	if trace != nil {
+		prov = make([]IslandProv, len(isl))
+		for i := range isl {
+			nd := &a.Nodes[isl[i].node]
+			members := make([]float64, len(isl[i].members))
+			for k, s := range isl[i].members {
+				members[k] = a.Surfaces[s].z
+			}
+			prov[i] = IslandProv{
+				GX: nd.gx, GY: nd.gy, Band: isl[i].band, Z: isl[i].z,
+				Members: members, Origin: "", Span: -1, Parent: -1,
+			}
+		}
 	}
 
 	// --- Seeds: each cell's LOWEST island in each band (the layer's
@@ -160,6 +223,9 @@ func (a *Analysis) CullIslands(bands []Band, ladders []LadderSpan) CullStats {
 		if lowest[cellBand{node: isl[i].node, band: isl[i].band}] == i {
 			seeded[i] = true
 			stats.Seeds++
+			if trace != nil {
+				prov[i].Origin = "cell-bottom"
+			}
 		}
 	}
 
@@ -194,6 +260,10 @@ func (a *Analysis) CullIslands(bands []Band, ladders []LadderSpan) CullStats {
 			if !seeded[i] {
 				seeded[i] = true
 				stats.LadderSeeds++
+				if trace != nil {
+					prov[i].Origin = "ladder-touch"
+					prov[i].Span = k
+				}
 			}
 			break
 		}
@@ -259,11 +329,19 @@ func (a *Analysis) CullIslands(bands []Band, ladders []LadderSpan) CullStats {
 					}
 					td := &a.Nodes[t.node]
 					d := math.Hypot(td.x-nd.x, td.y-nd.y)
-					if jumpEnvValue(d, t.z-src.z, a.p) > 1 {
+					env := jumpEnvValue(d, t.z-src.z, a.p)
+					if env > 1 {
 						continue // outside the coupled jump envelope
 					}
 					reached[j] = true
 					queue = append(queue, j)
+					if trace != nil {
+						prov[j].Origin = "jump"
+						prov[j].Parent = i
+						prov[j].D = d
+						prov[j].Rise = t.z - src.z
+						prov[j].Env = env
+					}
 				}
 			}
 		}
@@ -275,6 +353,9 @@ func (a *Analysis) CullIslands(bands []Band, ladders []LadderSpan) CullStats {
 			continue
 		}
 		stats.Culled++
+		if trace != nil {
+			prov[i].Culled = true
+		}
 		for _, s := range isl[i].members {
 			if a.Surfaces[s].reach {
 				a.Surfaces[s].reach = false
@@ -282,7 +363,7 @@ func (a *Analysis) CullIslands(bands []Band, ladders []LadderSpan) CullStats {
 			}
 		}
 	}
-	return stats
+	return stats, prov
 }
 
 // splitLevelClusters is stage 4's single-linkage level split (the loop

@@ -49,6 +49,10 @@ type zonesEvalMap struct {
 	// overview's verticalsections, else one band covering everything.
 	Bands zonesBandReport          `json:"bands"`
 	ByGap map[string]*zonesGapEval `json:"by_gap"`
+	// RegionIDs are the zone IDs (elevzone.ContentID) of the regions
+	// written to zones_<map>.json at the write gap, in file order — the
+	// eval table's names for the same boxes (owner ruling, 2026-12-07).
+	RegionIDs []string `json:"region_ids,omitempty"`
 	// HasReference is false for the four maps with no hand zones — they
 	// exercise the algorithm but contribute no symmetric difference.
 	HasReference bool `json:"has_reference"`

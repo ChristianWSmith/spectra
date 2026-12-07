@@ -59,3 +59,8 @@ func bandIndexFor(z float64, bands []Band) int {
 func finite(v float64) bool {
 	return !math.IsNaN(v) && !math.IsInf(v, 0)
 }
+
+// BandIndexFor is bandIndexFor's exported form — the --zoneprov dump
+// labels each region's band with exactly the rule stage 4 partitions by
+// (half-open [ZMin,ZMax), fallback 0 — see bandIndexFor).
+func BandIndexFor(z float64, bands []Band) int { return bandIndexFor(z, bands) }

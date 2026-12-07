@@ -57,8 +57,22 @@ const ClusterRadius = 2 * CellSize
 // linkage) and returns one region per group — a group of one verbatim.
 // radius ≤ 0 disables grouping and returns the input unchanged.
 func ClusterRegions(boxes []Region, bands []Band, radius float64) []Region {
+	out, _ := ClusterRegionsTraced(boxes, bands, radius)
+	return out
+}
+
+// ClusterRegionsTraced is ClusterRegions plus the merge group of each
+// output region: groups[i] holds the INPUT box indices whose union made
+// out[i] (one index per member, ascending) — the --zoneprov dump's
+// "ClusterRadius 32 merge group" field. Order matches out exactly,
+// including sortRegions' reordering.
+func ClusterRegionsTraced(boxes []Region, bands []Band, radius float64) ([]Region, [][]int) {
 	if radius <= 0 || len(boxes) < 2 {
-		return boxes
+		groups := make([][]int, len(boxes))
+		for i := range boxes {
+			groups[i] = []int{i}
+		}
+		return boxes, groups
 	}
 	// Union-find over ascending index pairs: the root of a group is always
 	// its minimum member index, so group order never depends on map
@@ -115,17 +129,27 @@ func ClusterRegions(boxes []Region, bands []Band, radius float64) []Region {
 	}
 	sort.Ints(roots) // ascending minimum-member order
 
-	out := make([]Region, 0, len(boxes))
+	type grp struct {
+		r Region
+		m []int
+	}
+	out := make([]grp, 0, len(boxes))
 	for _, r := range roots {
 		m := groups[r]
 		if len(m) == 1 {
-			out = append(out, boxes[m[0]]) // verbatim — clustering adds nothing
+			out = append(out, grp{r: boxes[m[0]], m: m}) // verbatim
 			continue
 		}
-		out = append(out, fuseGroup(boxes, m))
+		out = append(out, grp{r: fuseGroup(boxes, m), m: m})
 	}
-	sortRegions(out)
-	return out
+	sort.Slice(out, func(i, j int) bool { return regionLess(out[i].r, out[j].r) })
+	regions := make([]Region, len(out))
+	members := make([][]int, len(out))
+	for i, g := range out {
+		regions[i] = g.r
+		members[i] = g.m
+	}
+	return regions, members
 }
 
 // fuseGroup is one group's region: bounding rectangle over the members'

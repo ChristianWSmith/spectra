@@ -105,22 +105,28 @@ const marchExtentShareMax = 0.25
 // share is measured against. Order is preserved, so the first-match
 // contract and byte-determinism are untouched; the dropped count is for
 // the run's audit line.
-func dropExtentRegions(boxes []elevzone.Region, keptCells int) ([]elevzone.Region, int) {
+func dropExtentRegions(boxes []elevzone.Region, keptCells int) ([]elevzone.Region, int, []int) {
 	footprint := float64(keptCells) * float64(elevzone.CellSize) * float64(elevzone.CellSize)
 	if footprint <= 0 || len(boxes) == 0 {
-		return boxes, 0
+		keep := make([]int, len(boxes))
+		for i := range keep {
+			keep[i] = i
+		}
+		return boxes, 0, keep
 	}
 	limit := marchExtentShareMax * footprint
 	out := make([]elevzone.Region, 0, len(boxes))
+	keep := make([]int, 0, len(boxes))
 	dropped := 0
-	for _, r := range boxes {
+	for i, r := range boxes {
 		if r.W*r.H > limit {
 			dropped++
 			continue
 		}
 		out = append(out, r)
+		keep = append(keep, i)
 	}
-	return out, dropped
+	return out, dropped, keep
 }
 
 // marchMask is one map's radar alpha mask: the alpha plane at PNG pixel
@@ -150,6 +156,20 @@ func (m *marchMask) kept(x, y float64) bool {
 		return false
 	}
 	return m.alpha[int(py)*m.pw+int(px)] >= marchPlayableAlpha
+}
+
+// alphaAt is the radar alpha at a world point (value, inside-extent) —
+// the --zoneprov dump's per-cell mask-keep evidence at threshold 128.
+func (m *marchMask) alphaAt(x, y float64) (int, bool) {
+	if m == nil || m.scale == 0 {
+		return -1, false
+	}
+	px := (x - m.posx) / m.scale * float64(m.pw) / float64(m.lw)
+	py := (m.posy - y) / m.scale * float64(m.ph) / float64(m.lh)
+	if px < 0 || py < 0 || px >= float64(m.pw) || py >= float64(m.ph) {
+		return -1, false
+	}
+	return int(m.alpha[int(py)*m.pw+int(px)]), true
 }
 
 // loadMarchMask reads <map>/radar.png's alpha. Sources, in order: the
@@ -337,6 +357,7 @@ func (dt *devTool) cmdMarchZones(args []string) int {
 	dumpPre := false
 	dumpSV := false
 	zhistOn := false
+	provOn := false
 	for i := 0; i < len(args); i++ {
 		a := args[i]
 		need := func(flag string) (string, bool) {
@@ -358,6 +379,14 @@ func (dt *devTool) cmdMarchZones(args []string) int {
 			// cells' raw surface stacks, cluster levels/pairs and per-level
 			// standability, for the x–z / y–z side-view plots (report-only).
 			dumpSV = true
+		case "--zoneprov":
+			// Diagnostic: also write zoneprov_<map>.json — the
+			// click-to-provenance dump: per region its id, merge group,
+			// extent state and pair derivations, per covered cell the raw
+			// surface stack (floor angles, standability, hull-vs-mesh),
+			// the level clusters and every island's reach chain back to
+			// its seed (owner ruling, 2026-12-07).
+			provOn = true
 		case "--zhist":
 			// The area-weighted z-histogram (elevzone stage 3.4): build the
 			// map-global band partition over the counted surfaces BEFORE the
@@ -444,7 +473,7 @@ func (dt *devTool) cmdMarchZones(args []string) int {
 	}
 	failed := 0
 	for _, m := range maps {
-		ev, code := dt.runMarchMap(m, metaDir, dir, wcDir, radarDir, writeGap, dumpPre, dumpSV, zhistOn)
+		ev, code := dt.runMarchMap(m, metaDir, dir, wcDir, radarDir, writeGap, dumpPre, dumpSV, zhistOn, provOn)
 		if code != 0 {
 			failed++
 			continue
@@ -483,7 +512,7 @@ func (dt *devTool) cmdMarchZones(args []string) int {
 }
 
 // runMarchMap runs the march for one map and writes its files.
-func (dt *devTool) runMarchMap(name, metaDir, dir, wcDir, radarDir string, writeGap int, dumpPre, dumpSV, zhistOn bool) (*zonesEvalMap, int) {
+func (dt *devTool) runMarchMap(name, metaDir, dir, wcDir, radarDir string, writeGap int, dumpPre, dumpSV, zhistOn, provOn bool) (*zonesEvalMap, int) {
 	start := time.Now()
 	// Bundled meta: the hand reference + transform (the eval's own
 	// source). Extracted-pack meta: the radar file/dims (canonical mask
@@ -632,7 +661,13 @@ func (dt *devTool) runMarchMap(name, metaDir, dir, wcDir, radarDir string, write
 	}
 	tCull := time.Now()
 	ladders, ladderReason := deriveLadderSpans(dt, name)
-	cull := analysis.CullIslands(bands, ladders)
+	var cull elevzone.CullStats
+	var provTrace []elevzone.IslandProv
+	if provOn {
+		cull, provTrace = analysis.CullIslandsTraced(bands, ladders)
+	} else {
+		cull = analysis.CullIslands(bands, ladders)
+	}
 	cullDur := time.Since(tCull)
 	ev.Counts["island_islands"] = cull.Islands
 	ev.Counts["island_seeds"] = cull.Seeds
@@ -643,6 +678,11 @@ func (dt *devTool) runMarchMap(name, metaDir, dir, wcDir, radarDir string, write
 	tAmb := time.Now()
 	for _, gap := range elevzone.GapCandidates {
 		cells, boxes := analysis.Ambiguity(gap, bands)
+		// Zone IDs (owner ruling, 2026-12-07): every box is named by its
+		// content hash before any stage fuses or drops it, so the merge
+		// members, the precluster trace and the final regions all speak
+		// the same names (regionid.go).
+		elevzone.AssignRegionIDs(boxes)
 		if dumpPre && gap == writeGap {
 			if err := writeJSON(filepath.Join(dir, "precluster_"+name+".json"), boxes); err != nil {
 				dt.errorf("marchzones: %s: %v\n", name, err)
@@ -650,15 +690,36 @@ func (dt *devTool) runMarchMap(name, metaDir, dir, wcDir, radarDir string, write
 			}
 		}
 		// Stage 4c: one region per place (the spec's "merge the flagged
-		// cells" — ClusterRegions, radius 2·CellSize, same bands).
-		boxes = elevzone.ClusterRegions(boxes, bands, elevzone.ClusterRadius)
+		// cells" — ClusterRegions, radius 2·CellSize, same bands). The
+		// traced form carries each output region's merge group (the
+		// --zoneprov dump's provenance); the regions are identical.
+		inputs := append([]elevzone.Region(nil), boxes...)
+		var groups [][]int
+		boxes, groups = elevzone.ClusterRegionsTraced(boxes, bands, elevzone.ClusterRadius)
 		// Exclude the extent-spanning cluster (the "global bounding box")
 		// before the regions are matched against the hand reference below
 		// and before they are written for the gallery.
 		var dropped int
-		boxes, dropped = dropExtentRegions(boxes, stats.Kept)
+		var keep []int
+		boxes, dropped, keep = dropExtentRegions(boxes, stats.Kept)
+		if provOn {
+			kept := make([][]int, 0, len(keep))
+			for _, k := range keep {
+				kept = append(kept, groups[k])
+			}
+			groups = kept
+		} else {
+			groups = nil
+		}
+		// The surviving regions are new values (fused or copied) — stamp
+		// their own IDs last so every serialized region carries one.
+		elevzone.AssignRegionIDs(boxes)
 		if gap == writeGap {
 			ev.Counts["extent_regions_dropped"] = dropped
+			ev.RegionIDs = make([]string, len(boxes))
+			for i := range boxes {
+				ev.RegionIDs[i] = boxes[i].ID
+			}
 		}
 		gk := fmt.Sprintf("%d", gap)
 		ge := &zonesGapEval{Gap: gap, Boxes: len(boxes)}
@@ -679,6 +740,17 @@ func (dt *devTool) runMarchMap(name, metaDir, dir, wcDir, radarDir string, write
 			if err := writeJSON(filepath.Join(dir, "march_cells_"+name+".json"), cells); err != nil {
 				dt.errorf("marchzones: %s: %v\n", name, err)
 				return nil, 1
+			}
+			// Diagnostic: the click-to-provenance dump (owner ruling,
+			// 2026-12-07) — every assumption behind every zone.
+			if provOn {
+				pd := buildZoneProv(name, gap, stats.Kept, bands, bandRep, zhist,
+					zhistOn, ladders, analysis, cells, boxes, groups, inputs,
+					mask, ref, provTrace)
+				if err := writeJSON(filepath.Join(dir, "zoneprov_"+name+".json"), pd); err != nil {
+					dt.errorf("marchzones: %s: %v\n", name, err)
+					return nil, 1
+				}
 			}
 			// Diagnostic: the side-view projection dump (raw surface stack
 			// per flagged cell + per-level standability + hand boxes).
