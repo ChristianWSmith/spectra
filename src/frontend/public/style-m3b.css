@@ -1305,3 +1305,23 @@ label.filt-lab {
   display: flex;
   gap: 8px;
 }
+
+/* === Colorblind mode: non-colour cues (cvd-ui) ==============================
+   Every rule here applies only under :root[data-colorblind="on"]; with the mode off nothing in
+   this section matches, so the pixels are unchanged. Shapes keep each element's 6px box, so the
+   layout does not move. */
+
+/* Status dots (components/PendingDot.svelte): pending stays the round filled dot; no data is a
+   hollow ring; failed is a filled square; not applicable is a short dash. */
+:root[data-colorblind="on"] .pending-dot-nodata {
+  background: transparent;
+  border: 2px solid var(--nodata);
+  box-sizing: border-box;
+}
+:root[data-colorblind="on"] .pending-dot-failed {
+  border-radius: 0;
+}
+:root[data-colorblind="on"] .pending-dot-na {
+  border-radius: 0;
+  background: linear-gradient(var(--danger), var(--danger)) center / 100% 2px no-repeat;
+}
