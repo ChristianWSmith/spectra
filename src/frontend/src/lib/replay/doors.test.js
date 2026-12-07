@@ -9,6 +9,7 @@ import {
   DOOR_ORIGIN_TOLERANCE,
   composeDoorDraws,
   doorLeafPoints,
+  doorLeafSegment,
   doorYawAt,
   parseDoorGeom,
   parseDoorRuns,
@@ -170,4 +171,72 @@ test('doorLeafPoints: spins the closed-pose hull about the hinge, Source yaw sig
   assert.ok(Math.abs(other[1][0] - 100) < 1e-9 && Math.abs(other[1][1] - 198) < 1e-9, `${other[1]}`);
   // The hinge vertex itself never moves.
   assert.deepEqual(open[0], [100, 200]);
+});
+
+// --- doorLeafSegment --------------------------------------------------------
+
+// near — |a - b| ≤ 1e-9 per coordinate (the segment's ends, order-free).
+const near = (a, b) => Math.abs(a[0] - b[0]) < 1e-9 && Math.abs(a[1] - b[1]) < 1e-9;
+
+test('doorLeafSegment: a closed leaf is its midline along the long axis', () => {
+  // 64 × 10 leaf hinged at the origin: the long axis is x, the midline y = 5.
+  const hull = [[0, 0], [64, 0], [64, 10], [0, 10]];
+  assert.deepEqual(doorLeafSegment(hull), [[0, 5], [64, 5]]);
+});
+
+test('doorLeafSegment: the midline is the same at any yaw (rigid, never an AABB)', () => {
+  const hull = [[0, 0], [64, 0], [64, 10], [0, 10]];
+  for (const deg of [0, 17, 45, 90, 135, -30, 180, 270]) {
+    const posed = doorLeafPoints({ o: [0, 0, 0], p: hull }, deg);
+    const [a, b] = doorLeafSegment(posed);
+    // Length is the leaf's long side, the midpoint is the rotated centre
+    // of the rectangle (32, 5) — exact for any rotation.
+    assert.ok(Math.abs(Math.hypot(b[0] - a[0], b[1] - a[1]) - 64) < 1e-9, `len @${deg}`);
+    const mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+    const want = doorLeafPoints({ o: [0, 0, 0], p: [[32, 5]] }, deg)[0];
+    assert.ok(near(mid, want), `mid @${deg}: ${mid} vs ${want}`);
+    // Direction is the rotated long axis, up to sign.
+    const r = (deg * Math.PI) / 180;
+    const ux = Math.cos(r);
+    const uy = Math.sin(r);
+    const dx = (b[0] - a[0]) / 64;
+    const dy = (b[1] - a[1]) / 64;
+    assert.ok(Math.abs(Math.abs(dx * ux + dy * uy) - 1) < 1e-9, `axis @${deg}`);
+  }
+});
+
+test('doorLeafSegment: ends are ordered by x then y, so they never swap as the leaf turns', () => {
+  const posed = doorLeafPoints({ o: [100, 200, 0], p: [[0, 0], [64, 0], [64, 10], [0, 10]] }, 90);
+  const [a, b] = doorLeafSegment(posed);
+  assert.ok(a[0] < b[0] || (a[0] === b[0] && a[1] <= b[1]), `${a} ${b}`);
+  // Swung 90°: a vertical midline at x = 95 from y 200 to y 264.
+  assert.ok(near(a, [95, 200]) && near(b, [95, 264]), `${a} ${b}`);
+});
+
+test('doorLeafSegment: a rotated rectangle has its long axis, not the box diagonal', () => {
+  // A 40 × 4 leaf at 30°: the midline must be parallel to the leaf's
+  // long side, which an axis-aligned box of the rotated leaf would not give.
+  const posed = doorLeafPoints({ o: [0, 0, 0], p: [[0, 0], [40, 0], [40, 4], [0, 4]] }, 30);
+  const [a, b] = doorLeafSegment(posed);
+  const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+  assert.ok(Math.abs(len - 40) < 1e-9, `len ${len}`);
+  const ux = Math.cos(Math.PI / 6);
+  const uy = Math.sin(Math.PI / 6);
+  assert.ok(Math.abs(Math.abs(((b[0] - a[0]) * ux + (b[1] - a[1]) * uy) / len) - 1) < 1e-9);
+});
+
+test('doorLeafSegment: a triangle hull works (3+ points, any shape)', () => {
+  // Right triangle, long side along x.
+  const [a, b] = doorLeafSegment([[0, 0], [10, 0], [0, 2]]);
+  // The long side (x, length 10) spans the segment; both ends stay inside
+  // the triangle's box.
+  assert.ok(b[0] - a[0] > 9, `${a} ${b}`);
+  for (const [x, y] of [a, b]) assert.ok(x > -0.5 && x < 10.5 && y > -0.5 && y < 2.5, `${x},${y}`);
+});
+
+test('doorLeafSegment: a square (no long axis) is deterministic', () => {
+  const sq = [[0, 0], [10, 0], [10, 10], [0, 10]];
+  assert.deepEqual(doorLeafSegment(sq), doorLeafSegment(sq));
+  const [a, b] = doorLeafSegment(sq);
+  assert.ok(near(a, [0, 5]) && near(b, [10, 5]), `${a} ${b}`);
 });

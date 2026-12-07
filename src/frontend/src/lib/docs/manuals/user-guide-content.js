@@ -354,7 +354,7 @@ refused to fill — and a smoke without that recording draws as a plain circle i
 
 # Doors
 
-Where a map has doors, the radar draws each one as a thin outline of the door at the angle the demo
+Where a map has doors, the radar draws each one as a thin black line along the door at the angle the demo
 actually had it — shut, swung open, or part-way through a swing — turning on its hinge while it moves.
 That angle always comes from the demo: where the demo recorded none, the door stays at the closed
 position it was placed in — and on a multi-level map each door draws on the floor it belongs to. A map

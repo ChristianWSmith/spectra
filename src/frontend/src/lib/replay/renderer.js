@@ -53,7 +53,7 @@ import { elevationFor, layerIndexForZ } from './layers.js';
 // Door leaves: the pure pose math (document parse, identity match, the
 // yaw step function and the hull rotation — node-tested in
 // src/lib/replay/doors.test.js).
-import { composeDoorDraws, doorLeafPoints, doorYawAt } from './doors.js';
+import { composeDoorDraws, doorLeafPoints, doorLeafSegment, doorYawAt } from './doors.js';
 import { slotStateAt } from './state.js';
 // The additive frame-time probe (frameprobe.js — what it measures and
 // how to dump it is documented at the top of that module). Draw timing
@@ -280,6 +280,10 @@ const FIRE_CELL_RADIUS = FIRE_RADIUS / 2; // world units (65)
 // An UNRESOLVABLE thrower keeps SMOKE_GRAY exactly — a side is never
 // guessed (the repo's no-guessed-fallback rule).
 const SMOKE_GRAY = '180, 190, 205'; // rgba base — the neutral/unknown tint
+// Nominally above the fire's 0.3/0.55: the pale smoke tint reads fainter over
+// the radar than the saturated fire red at equal alpha (owner, 2026-12-07).
+const SMOKE_FILL_A = 0.45;
+const SMOKE_STROKE_A = 0.7;
 const SMOKE_CT = '135, 180, 218'; // 50% CT color + 50% smoke gray
 const SMOKE_T = '205, 177, 148'; // 50% T color + 50% smoke gray
 // --- World-layer effect windows (all TICK-derived — seek-correct) -----------
@@ -371,17 +375,13 @@ const DROP_AMMO_ELEV = 5; // px — extra baseline drop when an elevation bar
 const LAYER_GAP = 32; // image px between side-by-side layer panels: the
 //                     // camera space spans the combined extent, so the
 //                     // gutter scales with zoom like the panels do
-// --- Doors (the leaf outline over its floor's panel) --------------------------
-// Map furniture, not a gameplay layer: a thin NEUTRAL outline in the
-// existing light-neutral family (the #d7dde8 text/neutral — no new
-// color language, no state colors: the ROTATION is the open/closed
-// read, owner rule). The dark under-stroke is the same halo every
-// colored stroke here uses, so the outline reads over bright radar.
-const DOOR_STROKE = 'rgba(215, 221, 232, 0.85)'; // the leaf outline
-const DOOR_UNDER = 'rgba(0, 0, 0, 0.5)'; // its dark halo
-const DOOR_FILL = 'rgba(215, 221, 232, 0.10)'; // a whisper of interior
-const DOOR_LINE_W = 1.25; // px — the outline itself
-const DOOR_UNDER_W = 3; // px — the halo's width (halo → color, one path)
+// --- Doors (the leaf's midline over its floor's panel) ------------------------
+// Map furniture, not a gameplay layer: ONE plain solid black line per
+// door along the leaf's long axis (doorLeafSegment — doors.js). No
+// fill, no halo, no state colors: the ROTATION is the open/closed read
+// (owner rule). A screen-constant 2 px line, so it reads at every zoom.
+const DOOR_LINE = '#000';
+const DOOR_LINE_W = 2; // px — the line itself
 // --- Elevation indicators (T / ⊥ — CS2.md "Radar elevation indicators") -------
 // Fixed CSS-px geometry: the marks never scale with zoom, so they stay
 // legible at every camera level. Orientation is the SETTLED CS2 rule:
@@ -2798,7 +2798,7 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
       const ownLeft = (areaOwnEndTick(l) - tick) / tr;
       const fade = ownLeft < 2 ? Math.max(0, ownLeft / 2) : 1;
       // team-tinted (the thrower's side, 50/50 with the smoke gray — see
-      // SMOKE_CT/SMOKE_T) at the SAME 0.3/0.55 alphas as the old neutral;
+      // SMOKE_CT/SMOKE_T) at SMOKE_FILL_A/SMOKE_STROKE_A, as the neutral;
       // an unresolvable thrower keeps that neutral gray verbatim.
       const rgb = smokeColorRGB(l);
       // The SMOKE VOXEL journal (sidecar smokevoxels.json — world.js
@@ -2839,8 +2839,8 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
           // is simply not in the set — its rim's far side is empty, so
           // the carve reads as an opening, exactly like visibility
           // stamped it.
-          ctx.fillStyle = `rgba(${rgb}, ${0.3 * fade})`;
-          ctx.strokeStyle = `rgba(${rgb}, ${0.55 * fade})`;
+          ctx.fillStyle = `rgba(${rgb}, ${SMOKE_FILL_A * fade})`;
+          ctx.strokeStyle = `rgba(${rgb}, ${SMOKE_STROKE_A * fade})`;
           ctx.lineWidth = 1;
           ctx.beginPath();
           // One entry per DRAWN RECT (key → any cell that drew it): a
@@ -2896,8 +2896,8 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
         }
         continue;
       }
-      ctx.fillStyle = `rgba(${rgb}, ${0.3 * fade})`;
-      ctx.strokeStyle = `rgba(${rgb}, ${0.55 * fade})`;
+      ctx.fillStyle = `rgba(${rgb}, ${SMOKE_FILL_A * fade})`;
+      ctx.strokeStyle = `rgba(${rgb}, ${SMOKE_STROKE_A * fade})`;
       ctx.lineWidth = 1.5;
       ctx.beginPath();
       ctx.arc(c.x, c.y, r, 0, Math.PI * 2);
@@ -5009,7 +5009,7 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
     ctx.textBaseline = 'alphabetic';
   }
 
-  // drawDoors — every door's LEAF as an outline on its own floor's
+  // drawDoors — every door's LEAF as one midline on its own floor's
   // panel (panelForZ over the door's hinge Z — layers.js), posed by the
   // match timeline at `tick`: doorYawAt is the occluder's step function
   // (pose at the run's own tick, no interpolation; a tick no run covers
@@ -5017,31 +5017,25 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
   // POSE, render_policy.go's unknown default) and doorLeafPoints spins
   // the stored closed-pose hull about the hinge by that delta (Source
   // yaw convention, encounter/doors.go rotateSegment's signs). The
-  // ROTATION is the whole open/closed read — no state colors (owner
-  // rule: pose is truth). save/restore keeps the stroke vocabulary out
-  // of every layer above.
+  // posed hull's long-axis midline (doorLeafSegment) is what is drawn;
+  // it rotates with the leaf, so the ROTATION is the whole open/closed
+  // read — no state colors (owner rule: pose is truth). save/restore
+  // keeps the stroke vocabulary out of every layer above.
   function drawDoors(tick) {
     if (!doorDraws.length) return;
     ctx.save();
+    ctx.lineCap = 'round';
+    ctx.lineWidth = DOOR_LINE_W;
+    ctx.strokeStyle = DOOR_LINE;
     const pt = { x: 0, y: 0 };
     for (const d of doorDraws) {
-      const pts = doorLeafPoints(d, doorYawAt(d.runs, tick));
+      const seg = doorLeafSegment(doorLeafPoints(d, doorYawAt(d.runs, tick)));
       const panel = panelForZ(d.o[2]);
       ctx.beginPath();
-      for (let i = 0; i < pts.length; i++) {
-        panelToScreen(panel, pts[i][0], pts[i][1], pt);
-        if (i === 0) ctx.moveTo(pt.x, pt.y);
-        else ctx.lineTo(pt.x, pt.y);
-      }
-      ctx.closePath();
-      ctx.lineJoin = 'round';
-      ctx.fillStyle = DOOR_FILL;
-      ctx.fill();
-      ctx.lineWidth = DOOR_UNDER_W;
-      ctx.strokeStyle = DOOR_UNDER;
-      ctx.stroke();
-      ctx.lineWidth = DOOR_LINE_W;
-      ctx.strokeStyle = DOOR_STROKE;
+      panelToScreen(panel, seg[0][0], seg[0][1], pt);
+      ctx.moveTo(pt.x, pt.y);
+      panelToScreen(panel, seg[1][0], seg[1][1], pt);
+      ctx.lineTo(pt.x, pt.y);
       ctx.stroke();
     }
     ctx.restore();
