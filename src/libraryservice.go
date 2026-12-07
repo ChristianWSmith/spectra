@@ -21,9 +21,11 @@ import (
 // LibraryService is the frontend-facing library surface: import (dialog +
 // paths), the import-dir demo list, the match list, delete/reprocess,
 // job control, and the raw-data inspectors. Thin delegate over
-// internal/store and the import pipeline. It also owns the machine-level
-// "parallel work" setting (GetParallelWork/SetParallelWork) — the
-// resize path for the ONE shared work-token budget main wires in.
+// internal/store and the import pipeline. It also owns the two
+// machine-level background-work settings (GetParallelWork/
+// SetParallelWork and GetMemoryHeadroom/SetMemoryHeadroom) — the live
+// resize and re-gate paths for the ONE shared work-token budget main
+// wires in.
 type LibraryService struct {
 	st  *store.Store
 	imp *library.Importer
@@ -156,6 +158,58 @@ func (s *LibraryService) SetParallelWork(n int) error {
 	if s.imp != nil {   // nil importer (pref-only tests): nothing parked to wake
 		s.imp.Wake()
 	}
+	return nil
+}
+
+// MemoryHeadroom is Settings' "Memory headroom" read: Value is the
+// stored gate in GB (the control's unit), Max is the ceiling the
+// control can offer (memoryHeadroomMaxGB — the backend owns both
+// numbers, the frontend never guesses). One round trip so the control
+// always shows its bounds with its value, exactly like ParallelWork.
+type MemoryHeadroom struct {
+	Value int `json:"value"`
+	Max   int `json:"max"`
+}
+
+// GetMemoryHeadroom reports the free-memory gate — how much system
+// memory must remain free before background work is allowed to start
+// (0 = the gate is off) — and the control's ceiling, both in GB. The
+// EFFECTIVE value is the live gate (what the budget is enforcing right
+// now — the pref is how it is persisted, and startup applies it through
+// wireHeadroom); a service built without a budget (the pref-only tests)
+// reads the stored pref instead. Both halves are whole GiB, so the byte
+// shift is exact. This is the display half; the live gate follows
+// SetMemoryHeadroom.
+func (s *LibraryService) GetMemoryHeadroom() MemoryHeadroom {
+	gb := memoryHeadroomPref(s.kvs)
+	if s.budget != nil {
+		gb = s.budget.Headroom()
+	}
+	return MemoryHeadroom{
+		Value: int(gb >> 30),
+		Max:   memoryHeadroomMaxGB,
+	}
+}
+
+// SetMemoryHeadroom stores the headroom in GB (converted to bytes —
+// the gate's unit), clamped to [0, Max], then re-gates the LIVE budget
+// immediately (budget.SetHeadroom): a lowering starts held work at
+// once, a raising applies to the next start — no restart, and no
+// importer Wake (unlike a resize, a headroom change needs no claim
+// re-check: held jobs sit inside the budget's own wait queue, which
+// SetHeadroom grants from). Persist first, then re-gate — a failed
+// write never leaves the live gate disagreeing with the stored pref.
+func (s *LibraryService) SetMemoryHeadroom(gb int) error {
+	if gb < 0 {
+		gb = 0
+	}
+	if gb > memoryHeadroomMaxGB {
+		gb = memoryHeadroomMaxGB
+	}
+	if err := s.kvs.Set(prefsMemoryHeadroomKey, int64(gb)<<30); err != nil {
+		return err
+	}
+	s.budget.SetHeadroom(int64(gb) << 30) // nil budget (pref-only tests): no-op
 	return nil
 }
 

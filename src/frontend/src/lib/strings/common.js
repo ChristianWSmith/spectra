@@ -53,6 +53,12 @@ export const common = {
   workIndicatorLabel: 'Background work', // the pill's short label beside the chip
   workIndicatorDismissLabel: 'Hide indicator', // the pill's icon-only ✕: aria-label
   workIndicatorDismissTitle: 'Hide the indicator — background work keeps running', // the ✕: title
+  // The addendum line shown while the free-memory gate is holding work
+  // back (the "system memory low" line the owner asked for, 2026-12-07):
+  // tier 1 as rendered copy, its title explanation tier 2.
+  workIndicatorHoldNote: 'System memory low — work starts when memory frees',
+  workIndicatorHoldTitle:
+    'Background work is waiting to start until system memory rises above your Memory headroom setting.',
 
   // command palette (CommandPalette.svelte — Ctrl/Cmd-K overlay)
   commandPaletteLabel: 'Command palette', // Dialog accessible name

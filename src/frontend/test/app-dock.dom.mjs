@@ -763,6 +763,31 @@ check('the next run shows fresh (dismissal reset at hide)', !!pill());
 fire('spectra:job-done', { jobId: 902 });
 await sleep(500);
 
+// The free-memory addendum (owner 2026-12-07): while the gate is
+// actually holding a job back, the pill carries its "system memory
+// low" line; the count clearing takes the line — and, with nothing
+// else running, the pill — with it.
+fire('spectra:work-hold', 2);
+await sleep();
+check(
+  'a held job brings the pill up with the memory addendum',
+  !!pill() &&
+    (pill()?.querySelector('.note-amber')?.textContent || '') ===
+      'System memory low — work starts when memory frees',
+  pill()?.textContent || '',
+);
+check(
+  'the addendum carries its title explanation (what it means + that it resumes)',
+  (pill()?.querySelector('.note-amber')?.getAttribute('title') || '') ===
+    'Background work is waiting to start until system memory rises above your Memory headroom setting.',
+  pill()?.querySelector('.note-amber')?.getAttribute('title') || '',
+);
+fire('spectra:work-hold', 0);
+await sleep();
+check('hold cleared → the addendum line is gone while the pill settles', !pill()?.querySelector('.note-amber') && !!pill());
+await sleep(500);
+check('nothing held, nothing running → the pill settles away', !pill());
+
 // A held failure (Q2): the failed chip + message, never settled away.
 work.reportWorkError('icons: VPK unreadable.');
 await sleep();
@@ -799,6 +824,12 @@ check(
     /\.probe-hud\s*\{[^}]*z-index:\s*50/s.test(cssI) &&
     /\.dlg-back\s*\{[^}]*z-index:\s*60/s.test(cssI),
   'cover/probe/dialog z-index literals moved',
+);
+check(
+  'style.css: the pill wraps so the memory addendum rides its own full-width row',
+  /\.wk-pill\s*\{[^}]*flex-wrap:\s*wrap/s.test(cssI) &&
+    /\.wk-pill\s+\.note-amber\s*\{\s*flex-basis:\s*100%/s.test(cssI),
+  'no wrap on .wk-pill or no full-width .wk-pill .note-amber row',
 );
 
 console.log('J. the power-user folder: collapsed by default, the code button reveals the four builder/console tabs in order');

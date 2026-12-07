@@ -63,6 +63,23 @@ const (
 	// policy), so there is exactly ONE concurrency knob now.
 	prefsParallelWorkKey = "parallel_work"
 
+	// prefsMemoryHeadroomKey is the machine-level "memory headroom"
+	// setting: system free memory must be ABOVE this before budgeted
+	// background work (imports, rules re-runs, asset extraction) is
+	// allowed to START — it stays queued, never failed or cancelled,
+	// until memory frees (internal/budget's gate; owner 2026-12-07).
+	// Integer BYTES, DEFAULT budget.DefaultHeadroom (1 GiB, unset ⇒
+	// memoryHeadroomPref below decides). Stored in bytes — the gate's
+	// own unit — so ONE constant is the whole default story and no
+	// second unit can drift; the Settings control converts to/from GB
+	// for display (GB is the unit a user reasons in, and the pref's
+	// value is always a whole GiB). Written by
+	// LibraryService.SetMemoryHeadroom (which also re-gates the live
+	// budget), read at startup through wireHeadroom and on every
+	// setting read — surfaced by GetMemoryHeadroom; the frontend never
+	// touches the raw key. 0 = the gate is off (never hold work).
+	prefsMemoryHeadroomKey = "memory_headroom"
+
 	// The replay-audio fader levels (voice, guns, utility, C4, announcer and
 	// footsteps; 0..1, default 0.8) and the replay loop length ("loop_secs",
 	// integer seconds, DEFAULT 5) are read and written by the frontend directly
@@ -192,4 +209,56 @@ func parallelWorkPref(kvs *kvstore.KVStoreService) int {
 		return budget.MachineTokens()
 	}
 	return clampParallelWork(n)
+}
+
+// memoryHeadroomMaxGB is the ceiling on the "memory headroom" control:
+// it exists only to bound a fat-fingered number (any value at or above
+// a machine's total RAM already means "never start", which is a legal
+// if odd choice — the hint copy says so). The clamp lives in ONE place
+// (clampMemoryHeadroom, bytes) and the control's max attr mirrors it
+// through GetMemoryHeadroom, so the input can never land outside it.
+const memoryHeadroomMaxGB = 1024
+
+// clampMemoryHeadroom folds a requested headroom in bytes into
+// [0, memoryHeadroomMaxGB<<30] — negative becomes 0 (the gate off)
+// instead of an error, mirroring clampParallelWork's "a number out of
+// range lands at the nearest bound, never an error".
+func clampMemoryHeadroom(v int64) int64 {
+	if v < 0 {
+		return 0
+	}
+	if max := int64(memoryHeadroomMaxGB) << 30; v > max {
+		return max
+	}
+	return v
+}
+
+// memoryHeadroomPref reads the memory_headroom pref in bytes: the gate
+// internal/budget enforces at job start. Unset or corrupt ⇒
+// budget.DefaultHeadroom (1 GiB — the owner's spec, and the same
+// constant the budget itself defaults to); an out-of-range integer
+// clamps into [0, ceiling] instead of falling back, so a stale or
+// fat-fingered value degrades to something sane rather than silently
+// resetting the setting. The kvstore is internally locked (RWMutex), so
+// any goroutine may call this while Settings writes.
+func memoryHeadroomPref(kvs *kvstore.KVStoreService) int64 {
+	n, ok := prefInt(kvs.Get(prefsMemoryHeadroomKey))
+	if !ok {
+		return budget.DefaultHeadroom
+	}
+	return clampMemoryHeadroom(int64(n))
+}
+
+// wireHeadroom is the STARTUP half of the setting (the SetParallelWork
+// precedent's other half): it applies the stored pref to the live
+// budget, and — when publish is non-nil — registers the hold
+// publication that carries budget.EventWorkHold to the frontend. main
+// calls it once per budget it wires (the GUI and the headless import);
+// publish is nil where there is no frontend to tell (headless), and a
+// nil budget is a no-op (the pref-only tests' seam).
+func wireHeadroom(b *budget.Budget, kvs *kvstore.KVStoreService, publish func(held int)) {
+	b.SetHeadroom(memoryHeadroomPref(kvs))
+	if publish != nil {
+		b.SetHoldNotify(publish)
+	}
 }

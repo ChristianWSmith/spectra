@@ -46,6 +46,7 @@ test.beforeEach(() => {
   for (const jobId of [1, 2, 3]) fire('spectra:job-done', { jobId });
   fire('spectra:metric-done');
   fire('spectra:analysis-done', { matchId: 5, error: '' });
+  fire('spectra:work-hold', 0); // the free-memory hold store is process-scoped too
   work.resetWorkState();
   bindings.resetCalls();
   // The bindings stub only implements the methods other suites use;
@@ -111,6 +112,37 @@ test('a NEW source starting re-shows a dismissed pill', () => {
   assert.equal(last.visible, false);
   work.runWork('heatmap', new Promise(() => {})); // stays open for the rest of the test
   assert.equal(last.visible, true, 'heatmap’s idle→busy transition clears the dismissal (Q3)');
+});
+
+// The free-memory hold (the background-work gate's held-job count,
+// spectra:work-hold through services.js's work-hold store): a VISIBILITY
+// source with a number attached — it never carries a progress point, and
+// it clears like any other source.
+test('the free-memory hold: visible with its count, indeterminate, settles away when cleared', async () => {
+  assert.equal(last.visible, false, 'fresh state is hidden');
+  assert.equal(last.hold, 0, 'no hold at rest');
+  fire('spectra:work-hold', 2);
+  assert.equal(last.visible, true, 'a held job is a source — the pill shows');
+  assert.equal(last.hold, 2, 'the held-job count rides the snapshot');
+  assert.equal(last.progress, 0, 'a held job carries no progress point (indeterminate)');
+  fire('spectra:work-hold', 3);
+  assert.equal(last.hold, 3, 'a count change refreshes the number');
+  fire('spectra:work-hold', 0);
+  assert.equal(last.hold, 0, 'the count clears');
+  assert.equal(last.visible, true, 'still up inside the settle window');
+  await sleep(SETTLE + 50);
+  assert.equal(last.visible, false, 'nothing held and nothing running → the pill settles away');
+});
+
+test('a rising hold re-shows a dismissed pill (a NEW source, Q3); a count change does not', () => {
+  fire('spectra:work-hold', 1);
+  work.dismissWork();
+  assert.equal(last.visible, false, 'the ✕ hides the pill');
+  fire('spectra:work-hold', 2);
+  assert.equal(last.visible, false, 'a count change is a same-source update — no re-show (Q3)');
+  fire('spectra:work-hold', 0);
+  fire('spectra:work-hold', 1);
+  assert.equal(last.visible, true, 'the 0→N transition is a NEW source and clears dismissal (Q3)');
 });
 
 test('last-idle hides after the settle window AND resets dismissal so the next start shows fresh', async () => {
