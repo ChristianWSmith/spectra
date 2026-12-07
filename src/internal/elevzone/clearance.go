@@ -342,10 +342,7 @@ func (a *Analysis) probeReason(x, y, z float64) string {
 // buildOccupancy runs Stage 2 over every surface (centre placement first,
 // then the cell corners — see the Stage 2 doc comment).
 func (a *Analysis) buildOccupancy() error {
-	a.bvhs = make([]*source2.BVH, len(a.Meshes))
-	for i := range a.Meshes {
-		a.bvhs[i] = source2.BuildBVH(&a.Meshes[i])
-	}
+	a.ensureBVHs() // shared with the diagnostic clearance probe (marchdiag.go)
 	for i := range a.Surfaces {
 		s := &a.Surfaces[i]
 		nd := a.Nodes[s.node]
