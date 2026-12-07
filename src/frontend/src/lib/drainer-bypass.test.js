@@ -35,6 +35,7 @@ const DRAINER_FETCHES = ['runAndRecord'];
 const ACTIONS = [
   'importDialog', 'importPaths', 'cancelJob', 'reprocess', 'deleteMatch', 'evictDemoCopy',
   'setDemoDirs', 'resetDemoDirs', 'chooseDemoDir', 'setDemoCopyOnImport', 'setParallelWork',
+  'setMemoryHeadroom',
   'deleteDemoFile', 'freeAllDemoCopies', 'setAnalysisConfig', 'recomputeAnalysis', 'recomputeAll',
   'checkForUpdateNow', 'saveFilter', 'deleteSavedFilter', 'saveMetric', 'deleteMetric',
   'setMetricEnabled', 'saveBuiltinMetric', 'restoreBuiltinMetric', 'cancelMetric',
