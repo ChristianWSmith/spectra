@@ -33,6 +33,10 @@ type doorTimeline struct {
 	// openFrom is each physical door's destruction onset (parallel to list):
 	// the tick its entity was deleted, -1 while a door stands at the origin.
 	openFrom []int
+	// dmgFrom is each physical door's damage onset (parallel to list): the
+	// tick its entity's model first differed from the model it was created
+	// with, -1 while the door is intact.
+	dmgFrom []int
 }
 
 // doorObservation is one entity index's place in its physical door's
@@ -42,6 +46,11 @@ type doorObservation struct {
 	track int // index into doorTimeline.list
 	frame int // frame index of the last observation
 	run   int // index into the track's Runs of the open run
+	// base is the model handle the entity carried when it was first seen
+	// (its creation, for a door seen from its spawn); haveBase is false
+	// until the first model observation of this entity.
+	base     uint64
+	haveBase bool
 }
 
 // beginFrame advances the frame counter for the parse's next frame, whose
@@ -92,6 +101,9 @@ func (d *doorTimeline) observeEntities(ents map[int]*st.Entity) {
 		pos := ent.Position()
 		d.observe(d.tick, id, doorServerClass(name),
 			[3]float64{pos.X, pos.Y, pos.Z}, state, yaw)
+		if m, ok := modelHandle(ent); ok {
+			d.model(id, m, d.tick)
+		}
 	}
 }
 
@@ -108,7 +120,68 @@ func (d *doorTimeline) dropAbsent(present func(id int) bool) {
 		if d.openFrom[o.track] < 0 {
 			d.openFrom[o.track] = d.tick
 		}
+		d.endDamage(o.track, d.tick)
 		delete(d.byID, id)
+	}
+}
+
+// modelHandle reads an entity's body model handle (CBodyComponent.m_hModel).
+// The handle is a resource hash: it is compared for equality only, never
+// decoded. ok is false when the demo carried no handle for the entity.
+func modelHandle(ent *st.Entity) (uint64, bool) {
+	v, ok := ent.PropertyValue("CBodyComponent.m_hModel")
+	if !ok || v.Any == nil {
+		return 0, false
+	}
+	switch n := v.Any.(type) {
+	case uint64:
+		return n, true
+	case int64:
+		return uint64(n), true
+	case uint32:
+		return uint64(n), true
+	case int32:
+		return uint64(n), true
+	case int:
+		return uint64(n), true
+	}
+	return 0, false
+}
+
+// model records one door observation's model handle at tick. Damage is the
+// door's model differing from the one its entity was created with (its
+// first handle seen, per entity generation): the same-first-model swap that
+// the destroyed door steps through (CS2.md, "Destructibility"). The damaged
+// span opens on the first differing handle and ends when the handle is
+// back at the baseline, or at the entity's deletion or respawn (endDamage).
+// A door first seen already damaged (a POV demo joined late) reads intact.
+func (d *doorTimeline) model(id int, m uint64, tick int) {
+	o := d.byID[id]
+	if o == nil {
+		return
+	}
+	t := o.track
+	if !o.haveBase {
+		// A new entity generation: its baseline. A span still open from the
+		// previous generation ends here, where the respawn is seen.
+		o.haveBase, o.base = true, m
+		d.endDamage(t, tick)
+		return
+	}
+	if m != o.base {
+		if d.dmgFrom[t] < 0 {
+			d.dmgFrom[t] = tick
+		}
+		return
+	}
+	d.endDamage(t, tick)
+}
+
+// endDamage closes a physical door's open damaged span at tick.
+func (d *doorTimeline) endDamage(t, tick int) {
+	if from := d.dmgFrom[t]; from >= 0 {
+		d.list[t].Damaged = append(d.list[t].Damaged, encounter.DoorSpan{Start: from, End: tick})
+		d.dmgFrom[t] = -1
 	}
 }
 
@@ -189,6 +262,7 @@ func (d *doorTimeline) trackFor(class string, origin [3]float64) int {
 	}
 	d.list = append(d.list, encounter.DoorTrack{Class: class, Origin: origin})
 	d.openFrom = append(d.openFrom, -1)
+	d.dmgFrom = append(d.dmgFrom, -1)
 	return len(d.list) - 1
 }
 
@@ -210,6 +284,7 @@ func (d *doorTimeline) tracks(starts, ends []int) []encounter.DoorTrack {
 	out := make([]encounter.DoorTrack, len(d.list))
 	copy(out, d.list)
 	spans := make([][]encounter.DoorSpan, len(out))
+	dmg := make([][]encounter.DoorSpan, len(out))
 	var onsets []int
 	for i := range out {
 		runs := out[i].Runs
@@ -218,6 +293,11 @@ func (d *doorTimeline) tracks(starts, ends []int) []encounter.DoorTrack {
 		if from := d.openFrom[i]; from >= 0 {
 			spans[i] = append(spans[i], encounter.DoorSpan{Start: from, End: d.tick + 1})
 		}
+		dmg[i] = append([]encounter.DoorSpan(nil), out[i].Damaged...)
+		if from := d.dmgFrom[i]; from >= 0 {
+			dmg[i] = append(dmg[i], encounter.DoorSpan{Start: from, End: d.tick + 1})
+		}
+		out[i].Damaged = nil
 		for _, g := range spans[i] {
 			onsets = append(onsets, g.Start)
 		}
@@ -225,6 +305,21 @@ func (d *doorTimeline) tracks(starts, ends []int) []encounter.DoorTrack {
 	}
 	sort.Ints(onsets)
 	for i := range out {
+		// A damaged span ends at the door's destruction, deletion or respawn
+		// (set when it closed); it is clamped only at round starts, where the
+		// doors are recreated. A round end alone does not end it.
+		for _, g := range dmg[i] {
+			if g.End <= g.Start {
+				continue
+			}
+			for _, b := range starts {
+				if b > g.Start {
+					g.End = min(g.End, b)
+					break
+				}
+			}
+			out[i].Damaged = append(out[i].Damaged, g)
+		}
 		for _, g := range spans[i] {
 			if g.End <= g.Start || nearBound(starts, g.Start, doorBoundaryWindow) || teardown(ends, onsets, g.Start) {
 				continue

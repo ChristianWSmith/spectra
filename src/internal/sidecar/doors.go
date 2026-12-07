@@ -30,13 +30,16 @@ import (
 //
 // Wire format (one JSON document, written at Writer.Close):
 //
-//	{"doors":[{"c":<class>,"o":[x,y,z],"r":[[start,end,state,yaw],…],"g":[[start,end],…]},…]}
+//	{"doors":[{"c":<class>,"o":[x,y,z],"r":[[start,end,state,yaw],…],"g":[[start,end],…],"d":[[start,end],…]},…]}
 //
 // "g" lists the door's DESTROYED intervals: half-open [start, end) tick
 // spans over which its entity was deleted mid-round and no door stood at
 // its origin again (the round restart ends the span). The key is omitted
 // when the door was never destroyed, and a file written before it existed
-// reads as no destroyed spans.
+// reads as no destroyed spans. "d" lists the DAMAGED intervals the same way:
+// spans over which the door's model was not the one its entity was created
+// with (extract/doors.go). Damaged doors still block sight lines; the replay
+// draws them yellow. Omitted when empty, read as none when absent.
 //
 // tracks are ordered by (class, origin) and runs by start tick
 // (deterministic: the same demo yields the same bytes). Origins are
@@ -59,6 +62,7 @@ type wireDoor struct {
 	Origin []float64 `json:"o"`           // [x, y, z], quantized to 0.01 u
 	Runs   [][]any   `json:"r"`           // [start, end, state, yaw] per run
 	Gone   [][]int   `json:"g,omitempty"` // [start, end) destroyed spans
+	Damage [][]int   `json:"d,omitempty"` // [start, end) damaged spans
 }
 
 type wireDoors struct {
@@ -82,10 +86,11 @@ func (w *Writer) AddDoors(tracks []encounter.DoorTrack) error {
 			continue
 		}
 		w.doorTracks = append(w.doorTracks, encounter.DoorTrack{
-			Class:  t.Class,
-			Origin: t.Origin,
-			Runs:   append([]encounter.DoorRun(nil), t.Runs...),
-			Gone:   append([]encounter.DoorSpan(nil), t.Gone...),
+			Class:   t.Class,
+			Origin:  t.Origin,
+			Runs:    append([]encounter.DoorRun(nil), t.Runs...),
+			Gone:    append([]encounter.DoorSpan(nil), t.Gone...),
+			Damaged: append([]encounter.DoorSpan(nil), t.Damaged...),
 		})
 	}
 	return nil
@@ -133,6 +138,9 @@ func (w *Writer) writeDoors() error {
 		}
 		for _, g := range t.Gone {
 			row.Gone = append(row.Gone, []int{g.Start, g.End})
+		}
+		for _, g := range t.Damaged {
+			row.Damage = append(row.Damage, []int{g.Start, g.End})
 		}
 		out.Doors = append(out.Doors, row)
 	}

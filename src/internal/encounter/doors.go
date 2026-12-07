@@ -50,6 +50,9 @@ type DoorTrack struct {
 	// mid-round and no door stood at its origin again (extract/doors.go).
 	// A destroyed door blocks no sight line; it is not a closed door.
 	Gone []DoorSpan
+	// Damaged lists the spans the door's model was not the one it was created
+	// with (extract/doors.go). Drawn yellow; it does not change the occluder.
+	Damaged []DoorSpan
 }
 
 // DoorSpan is a half-open tick interval [Start, End): the door is absent
