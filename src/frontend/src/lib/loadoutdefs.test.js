@@ -7,12 +7,19 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   LOADOUT_CATEGORIES,
+  RADIO_CATEGORIES,
   TEAM_SIZE,
   MAX_UTILITY,
   catalogMap,
+  isRadioCategory,
   loadoutValue,
   maxQty,
+  pickBlocked,
+  pickerRows,
+  qtyOf,
   qtyIssue,
+  sideAllowed,
+  utilityCount,
   orderIssue,
 } from './loadoutdefs.js';
 
@@ -189,4 +196,101 @@ test('the team threshold is five players’ worth of one loadout', () => {
   assert.equal(TEAM_SIZE, 5);
   const v = loadoutValue([{ id: 'MP9', qty: 1 }, { id: 'Kevlar + Helmet', qty: 1 }], FIXTURE_BY_ID);
   assert.equal(v * TEAM_SIZE, (1250 + 1000) * 5);
+});
+
+// --- side restrictions, sorting, radio behavior, picker enforcement -------
+
+test('sideAllowed: the cited T-only / CT-only purchase set (CS2.md)', () => {
+  for (const id of ['AK-47', 'Galil AR', 'Molotov', 'Tec-9', 'Glock-18', 'MAC-10', 'Sawed-Off', 'SG 553', 'G3SG1']) {
+    assert.equal(sideAllowed(id, 't'), true, id);
+    assert.equal(sideAllowed(id, 'ct'), false, id);
+  }
+  for (const id of ['M4A1', 'M4A4', 'FAMAS', 'Incendiary Grenade', 'Defuse Kit', 'MP9', 'MAG-7', 'Five-SeveN', 'USP-S', 'AUG', 'SCAR-20', 'P2000']) {
+    assert.equal(sideAllowed(id, 'ct'), true, id);
+    assert.equal(sideAllowed(id, 't'), false, id);
+  }
+  // Both sides: the Zeus (a player may buy it on either side), both armor
+  // sets, the both-side guns and the shared grenades.
+  for (const id of ['Zeus x27', 'Kevlar Vest', 'Kevlar + Helmet', 'AWP', 'SSG 08', 'P250', 'Desert Eagle', 'Flashbang', 'Smoke Grenade', 'HE Grenade', 'Decoy Grenade', 'Nova', 'UMP-45']) {
+    assert.equal(sideAllowed(id, 't'), true, id);
+    assert.equal(sideAllowed(id, 'ct'), true, id);
+  }
+});
+
+test('pickerRows: side-filtered and sorted price high → low within a category', () => {
+  const util = CATALOG.filter((c) => c.category === 'utility');
+  // T: the Molotov is offered and leads (400); CT: it is filtered out and
+  // the smoke leads. Equal prices keep their catalog order (stable sort).
+  assert.deepEqual(
+    pickerRows(util, 't', []).map((r) => r.id),
+    ['Molotov', 'Smoke Grenade', 'HE Grenade', 'Flashbang', 'Decoy Grenade'],
+  );
+  assert.deepEqual(
+    pickerRows(util, 'ct', []).map((r) => r.id),
+    ['Smoke Grenade', 'HE Grenade', 'Flashbang', 'Decoy Grenade'],
+  );
+  // Primary: AK (T-only) and MP9 (CT-only) never appear together.
+  const prim = CATALOG.filter((c) => c.category === 'primary');
+  assert.deepEqual(pickerRows(prim, 't', []).map((r) => r.id), ['AK-47']);
+  assert.deepEqual(pickerRows(prim, 'ct', []).map((r) => r.id), ['MP9']);
+});
+
+test('pickerRows: a saved side-filtered item is shown, never stripped', () => {
+  const kit = CATALOG.filter((c) => c.category === 'kit'); // Defuse Kit only
+  // CT: offered. T: not offered — unless the draft already saves it, in
+  // which case it stays visible (user data) and can only be removed.
+  assert.equal(pickerRows(kit, 'ct', []).length, 1);
+  assert.equal(pickerRows(kit, 't', []).length, 0);
+  assert.deepEqual(
+    pickerRows(kit, 't', [{ id: 'Defuse Kit', qty: 1 }]).map((r) => r.id),
+    ['Defuse Kit'],
+  );
+  // Removing it takes it out of the offer too (it cannot be re-picked).
+  assert.equal(pickerRows(kit, 't', []).length, 0);
+  // The same rule on a radio category: a saved MP9 on the T side stays.
+  const prim = CATALOG.filter((c) => c.category === 'primary');
+  assert.deepEqual(
+    pickerRows(prim, 't', [{ id: 'MP9', qty: 1 }]).map((r) => r.id),
+    ['AK-47', 'MP9'],
+  );
+});
+
+test('radio categories: primary, secondary and armor are single-select', () => {
+  assert.deepEqual(RADIO_CATEGORIES, ['primary', 'secondary', 'armor']);
+  for (const cat of ['primary', 'secondary', 'armor']) {
+    assert.equal(isRadioCategory(cat), true, cat);
+  }
+  // Grenades and Miscellaneous (kit + zeus) stay multi-select.
+  for (const cat of ['utility', 'kit']) {
+    assert.equal(isRadioCategory(cat), false, cat);
+  }
+});
+
+test('maxQty: a draft item carries no category — a flashbang still reports 2', () => {
+  // The stored/draft shape is {id, qty} only. Deriving the cap from the
+  // id alone is what keeps the "At most N" copy truthful for flashbangs.
+  assert.equal(maxQty({ id: 'Flashbang', qty: 2 }), 2);
+  assert.equal(maxQty({ id: 'Flashbang', qty: 1 }), 2);
+  assert.equal(maxQty({ id: 'Smoke Grenade', qty: 1 }), 1);
+  assert.equal(qtyOf([{ id: 'Flashbang', qty: 2 }], 'Flashbang'), 2);
+  assert.equal(qtyOf([{ id: 'Flashbang', qty: 2 }], 'Smoke Grenade'), 0);
+  assert.equal(qtyOf([], 'Flashbang'), 0);
+});
+
+test('pickBlocked: four grenades disable the remaining picks, never an error', () => {
+  const four = [
+    { id: 'Flashbang', qty: 2 },
+    { id: 'Smoke Grenade', qty: 1 },
+    { id: 'HE Grenade', qty: 1 },
+  ];
+  assert.equal(utilityCount(four, byId), MAX_UTILITY);
+  const smoke = CATALOG.find((c) => c.id === 'Smoke Grenade');
+  const molotov = CATALOG.find((c) => c.id === 'Molotov');
+  // An unselected grenade cannot be added any more — the picker says why.
+  assert.deepEqual(pickBlocked(molotov, four, byId), { kind: 'utility', max: MAX_UTILITY });
+  // A SELECTED item is never blocked: clicking it removes it (legal).
+  assert.equal(pickBlocked(smoke, four, byId), null);
+  // Before the ceiling everything is pickable, and non-utility never blocks.
+  assert.equal(pickBlocked(molotov, [], byId), null);
+  assert.equal(pickBlocked(CATALOG.find((c) => c.id === 'AK-47'), four, byId), null);
 });

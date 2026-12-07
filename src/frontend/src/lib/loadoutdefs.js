@@ -15,8 +15,83 @@
 // ONLY from GetEquipmentCatalog — there is no second price table in the
 // frontend (a price we do not know is unknown, never guessed).
 
-// The catalog's five categories, in the editor's display order.
+// The catalog's five categories, in the editor's display order. The last
+// one is the editor's "Miscellaneous" heading (defuse kit + Zeus x27 —
+// the category id stays `kit`, the label is the strings catalog's).
 export const LOADOUT_CATEGORIES = ['primary', 'secondary', 'armor', 'utility', 'kit'];
+
+// The mutually exclusive categories: one primary, one sidearm and one
+// armor set is a legal set of gear, so the picker behaves like a radio
+// group there (picking one clears the others; clicking the picked one
+// clears it — an empty slot is legal). Grenades, and the Miscellaneous
+// pair (a player may hold a defuse kit AND a zeus), stay multi-select.
+export const RADIO_CATEGORIES = ['primary', 'secondary', 'armor'];
+
+export function isRadioCategory(cat) {
+  return RADIO_CATEGORIES.includes(cat);
+}
+
+// --- Side purchase restrictions -------------------------------------------
+// Which side may BUY each item (CS2 facts, cited): scripts/weapons.vdata_c
+// carries NO team field (a full KV3 key dump of weapon_ak47/item_defuser
+// shows only price/gear-slot/weapon-type/taxonomy — local probe 2026-12-07),
+// so the restriction lives here as a cited constant set, recorded in
+// CS2.md "Team purchase restrictions (which side may BUY which item)"
+// (counterstrike.fandom.com/wiki/Buy_menu, cs2.gs/weapons,
+// pickorban.com/games/cs2/weapons, csdb.gg/weapons — retrieved 2026-12-07).
+// Ids are the canonical catalog ids (models.EquipmentKeys spellings).
+// Everything not named below is purchasable by BOTH sides — including the
+// Zeus x27, both armor sets and the flashbang / HE / smoke / decoy. Only
+// PURCHASE is side-restricted: a picked-up weapon may be used by either side.
+
+const T_ONLY = new Set([
+  'Glock-18',
+  'Tec-9',
+  'Galil AR',
+  'AK-47',
+  'SG 553',
+  'G3SG1',
+  'MAC-10',
+  'Sawed-Off',
+  'Molotov',
+]);
+
+const CT_ONLY = new Set([
+  'P2000',
+  'USP-S',
+  'Five-SeveN',
+  'FAMAS',
+  'M4A4',
+  'M4A1',
+  'AUG',
+  'SCAR-20',
+  'MP9',
+  'MAG-7',
+  'Incendiary Grenade',
+  'Defuse Kit',
+]);
+
+// sideAllowed reports whether `side` ('t' | 'ct') may PURCHASE `id`. An id
+// outside both sets is a both-sides item; an unknown id is treated as
+// allowed (the picker offers what the catalog holds — no silent hiding of
+// something we have no restriction record for).
+export function sideAllowed(id, side) {
+  if (side === 'ct') return !T_ONLY.has(id);
+  return !CT_ONLY.has(id);
+}
+
+// pickerRows is THE picker's offer list for one category: items the edited
+// side cannot buy are dropped, EXCEPT an item the draft already selects
+// (saved user data is shown, never silently stripped — it just cannot be
+// picked again once removed), then sorted price high → low. Prices come
+// only from the catalog; an unpriced row keeps its relative place (the
+// sort is stable), never a fabricated value.
+export function pickerRows(rows, side, draft) {
+  const out = (rows || []).filter(
+    (r) => r && (sideAllowed(r.id, side) || qtyOf(draft, r.id) > 0),
+  );
+  return out.sort((a, b) => (Number(b.price) || 0) - (Number(a.price) || 0));
+}
 
 // The team threshold is five players' worth of one loadout (the analysis
 // classifies a SIDE, whose buy is what its five players hold).
@@ -31,23 +106,45 @@ export const TEAM_SIZE = 5;
 const FLASHBANG_ID = 'flashbang';
 
 // maxQty is the most of `item` one player may hold in the minimum
-// loadout this definition describes.
+// loadout this definition describes. The flashbang is matched on its id
+// ALONE (case-insensitively, so a catalog spelling difference can never
+// quietly raise the cap): the two-flash rule needs no category check, and
+// matching on the id alone keeps the cap correct for the draft items too
+// (a stored {id, qty} row carries no category — deriving it here is why
+// flashbangs correctly report 2, not 1).
 export function maxQty(item) {
-  if (!item || item.category !== 'utility') return 1;
+  if (!item) return 1;
   return String(item.id || '').toLowerCase() === FLASHBANG_ID ? 2 : 1;
+}
+
+// qtyOf is how many of `id` the draft carries (0 for an unselected id).
+export function qtyOf(draft, id) {
+  const hit = (draft || []).find((d) => d && d.id === id);
+  return hit ? Number(hit.qty) || 0 : 0;
 }
 
 // The whole-utility ceiling: four grenades, however they are split.
 export const MAX_UTILITY = 4;
 
 // utilityCount is the total number of grenades in a loadout (each item's
-// qty counted; non-utility items do not count toward the ceiling).
-export function utilityCount(items) {
+// qty counted; non-utility items do not count toward the ceiling). The
+// item's category comes from the item itself when it carries one, else
+// from `byId` (the catalog) — a draft {id, qty} row carries no category.
+export function utilityCount(items, byId) {
   let n = 0;
   for (const it of items || []) {
-    if (it && it.category === 'utility') n += Number(it.qty) || 0;
+    if (it && categoryOf(it, byId) === 'utility') n += Number(it.qty) || 0;
   }
   return n;
+}
+
+// categoryOf is the ONE category resolver for the helpers below: the
+// item's own category (a catalog row), else the catalog row `byId` says
+// its id is. Nothing else may re-derive an id's category.
+function categoryOf(item, byId) {
+  if (item.category) return item.category;
+  const row = byId && typeof byId.get === 'function' ? byId.get(item.id) : null;
+  return row ? row.category : undefined;
 }
 
 // catalogMap indexes the catalog array by id for price lookups.
@@ -76,15 +173,35 @@ export function loadoutValue(items, byId) {
 //   { kind: 'item', id, max }   — more of one item than one player may carry
 //   { kind: 'utility', max }    — more grenades in total than one player may carry
 // null = the quantities are all legal.
-export function qtyIssue(items) {
+// The picker enforces both rules while selecting (pickBlocked + the
+// stepper caps), so a loadout built in the editor cannot reach these —
+// this stays as the defensive block for a pre-existing saved definition
+// that somehow exceeds a cap (it blocks Save and names the rule).
+export function qtyIssue(items, byId) {
   for (const it of items || []) {
     const max = maxQty(it);
     const qty = Number(it.qty) || 0;
     if (qty > max) return { kind: 'item', id: it.id, max };
     if (qty < 0) return { kind: 'item', id: it.id, max: 0 };
   }
-  const total = utilityCount(items);
+  const total = utilityCount(items, byId);
   if (total > MAX_UTILITY) return { kind: 'utility', max: MAX_UTILITY };
+  return null;
+}
+
+// pickBlocked is why a row cannot be NEWLY selected with `draft`, or null
+// when it can. This is the picker's in-selection enforcement (the 4-grenade
+// ceiling reached through the picker, not surfaced as an error after the
+// fact): once the draft carries MAX_UTILITY grenades, every unselected
+// grenade row is disabled. An already-selected row is never blocked —
+// clicking it REMOVES it, which is always legal. Per-item caps are enforced
+// by the quantity stepper's own disabled state (a fresh selection is
+// always within the per-item cap).
+export function pickBlocked(row, draft, byId) {
+  if (!row || row.category !== 'utility') return null;
+  if (qtyOf(draft, row.id) > 0) return null;
+  if (utilityCount(draft, byId) >= MAX_UTILITY)
+    return { kind: 'utility', max: MAX_UTILITY };
   return null;
 }
 

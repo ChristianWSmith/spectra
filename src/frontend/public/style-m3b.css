@@ -1202,6 +1202,18 @@ label.filt-lab {
   background: var(--list-hover);
 }
 
+/* Blocked pick: the picker refuses the selection (the 4-grenade ceiling)
+   instead of erroring after it, so the tile reads as inert — hover gives
+   nothing back, the reason is its title. */
+.lo-pick:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.lo-pick:disabled:hover {
+  background: none;
+}
+
 .lo-pick .lo-ico {
   width: 24px;
   height: 24px;

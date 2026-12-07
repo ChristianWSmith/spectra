@@ -233,7 +233,10 @@ type CatalogItem struct {
 }
 
 // catalogCategories lists each id in a stable order, grouped by category
-// (the contract's group order: primary, secondary, armor, utility, kit).
+// (the contract's group order: primary, secondary, armor, utility, kit —
+// `kit` is the editor's "Miscellaneous" heading: the defuse kit and the
+// Zeus x27, since a player may hold both and "Defuse kit" would no longer
+// name the category).
 func catalogCategories() []CatalogItem {
 	out := make([]CatalogItem, 0, len(EquipmentKeys))
 	add := func(ids map[string]struct{}, cat string) {
@@ -249,14 +252,24 @@ func catalogCategories() []CatalogItem {
 		}
 	}
 	add(primaryWeapons, CategoryPrimary)
-	add(secondaryWeapons, CategorySecondary)
+	// secondaryWeapons keeps the Zeus (it rides with the pistols for the
+	// state stream's classification — see weapons.go), but the CATALOG
+	// puts the Zeus in the Miscellaneous category below.
+	secondary := make(map[string]struct{}, len(secondaryWeapons))
+	for id := range secondaryWeapons {
+		if id == "Zeus x27" {
+			continue
+		}
+		secondary[id] = struct{}{}
+	}
+	add(secondary, CategorySecondary)
 	add(map[string]struct{}{"Kevlar Vest": {}, "Kevlar + Helmet": {}}, CategoryArmor)
 	util := make(map[string]struct{}, len(utilityWeaponKinds))
 	for name := range utilityWeaponKinds {
 		util[name] = struct{}{}
 	}
 	add(util, CategoryUtility)
-	add(map[string]struct{}{DefuseKitName: {}}, CategoryKit)
+	add(map[string]struct{}{DefuseKitName: {}, "Zeus x27": {}}, CategoryKit)
 	return out
 }
 

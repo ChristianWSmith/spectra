@@ -334,7 +334,13 @@ const EQUIPMENT = [
   { id: 'Kevlar + Helmet', category: 'armor', price: 1000 },
   { id: 'Flashbang', category: 'utility', price: 200 },
   { id: 'Smoke Grenade', category: 'utility', price: 300 },
+  { id: 'HE Grenade', category: 'utility', price: 300 },
+  { id: 'Decoy Grenade', category: 'utility', price: 50 },
+  { id: 'Molotov', category: 'utility', price: 400 },
   { id: 'Defuse Kit', category: 'kit', price: 400 },
+  // The Miscellaneous category's second item: buyable on BOTH sides, so
+  // the T-side editor still has a row under that heading.
+  { id: 'Zeus x27', category: 'kit', price: 200 },
 ];
 // setConfigImpl: section C runs the default (a real bump — the version
 // the form loaded is 3, the answer carries 4); section D scripts the
@@ -1519,10 +1525,35 @@ console.log('N. loadout editor: categories, quantities, the order block both way
   );
   const catHeads = [...(dlg()?.querySelectorAll('.lo-cat-head') ?? [])].map((h) => h.textContent.trim());
   check(
-    'all five categories render in order',
+    'all five categories render in order, the fifth renamed Miscellaneous',
     JSON.stringify(catHeads) ===
-      JSON.stringify(['Primary weapons', 'Secondary weapons', 'Armor', 'Grenades and utility', 'Defuse kit']),
+      JSON.stringify([
+        'Primary weapons',
+        'Secondary weapons',
+        'Armor',
+        'Grenades and utility',
+        'Miscellaneous',
+      ]),
     JSON.stringify(catHeads),
+  );
+  const tiles = () => [...(dlg()?.querySelectorAll('.lo-item') ?? [])];
+  const tileNames = () => tiles().map((i) => i.querySelector('.lo-name')?.textContent);
+  check(
+    'the T editor offers ONLY what T can buy: no MP9, no Defuse Kit, but the Zeus',
+    !tiles().some((i) => /MP9|Defuse Kit/.test(i.textContent)) &&
+      tiles().some((i) => /Zeus x27/.test(i.textContent)),
+    tileNames().join(' | '),
+  );
+  check(
+    'each category sorts its gear by price, high to low (AK-47 2700 before Galil 1800, Molotov 400 before Smoke 300)',
+    tileNames().indexOf('AK-47') < tileNames().indexOf('Galil AR') &&
+      tileNames().indexOf('Smoke Grenade') < tileNames().indexOf('Decoy Grenade'),
+    tileNames().join(' | '),
+  );
+  check(
+    'the stored seed survives the side filter (Galil AR still offered)',
+    tileNames().includes('Galil AR'),
+    tileNames().join(' | '),
   );
   check(
     'the stored definition is seeded (Galil AR is offered as picked)',
@@ -1566,9 +1597,55 @@ console.log('N. loadout editor: categories, quantities, the order block both way
     'a smoke shows NO stepper (one is the cap)',
     smoke2.classList.contains('on') && smoke2.querySelectorAll('.lo-step').length === 0,
   );
-  // Drop the flashbang pair and the smoke again: back to the stored set.
+  // The owner's copy fix: two flashbangs is LEGAL, so no max-quantity
+  // error may be on screen (the old draft-shape path reported "At most 1"
+  // for a flashbang — the cap must read 2 here).
+  check(
+    'two flashbangs raise no quantity error (the cap copy says 2, never 1)',
+    !/At most 1 of these/.test(dlg().textContent),
+    dlg().textContent.replace(/\s+/g, ' ').slice(0, 300),
+  );
+  // The four-grenade ceiling is enforced IN the picker: 2 flashes + smoke
+  // + HE = 4, so every unselected grenade tile is disabled (with the
+  // reason as its title) and the flashbang's step-up gives way too.
+  const he = [...dlg().querySelectorAll('.lo-item')].find((i) => /HE Grenade/.test(i.textContent));
+  click(he.querySelector('.lo-pick'));
+  await sleep(10);
+  const itemNamed = (re) =>
+    [...dlg().querySelectorAll('.lo-item')].find((i) => re.test(i.textContent));
+  const decoy = itemNamed(/Decoy/);
+  const molotov = itemNamed(/Molotov/);
+  check(
+    'at four grenades the remaining grenade picks are DISABLED',
+    !!decoy?.querySelector('.lo-pick')?.disabled && !!molotov?.querySelector('.lo-pick')?.disabled,
+    `${decoy?.querySelector('.lo-pick')?.disabled} / ${molotov?.querySelector('.lo-pick')?.disabled}`,
+  );
+  check(
+    'the disabled pick carries the reason',
+    !!decoy && /4 grenade slots/.test(decoy.querySelector('.lo-pick').title),
+    decoy?.querySelector('.lo-pick')?.title,
+  );
+  const flashAt4 = itemNamed(/Flashbang/);
+  check(
+    'the flashbang step-up is inert at the ceiling too',
+    !!flashAt4 && flashAt4.querySelectorAll('.lo-step')[1].disabled,
+    flashAt4 ? String(flashAt4.querySelectorAll('.lo-step')[1].disabled) : 'missing',
+  );
+  check(
+    'no post-hoc grenade-ceiling error is surfaced — the picker never lets it happen',
+    !/One player carries at most/.test(dlg().textContent),
+  );
+  click(decoy.querySelector('.lo-pick'));
+  await sleep(10);
+  check(
+    'a click on a disabled pick adds nothing',
+    !itemNamed(/Decoy/).classList.contains('on'),
+    itemNamed(/Decoy/).textContent.replace(/\s+/g, ' '),
+  );
+  // Drop the flashbang pair, the smoke and the HE again: back to the
+  // stored set.
   const onItems = () => [...dlg().querySelectorAll('.lo-item.on')];
-  for (const it of onItems().filter((i) => /Flashbang|Smoke/.test(i.textContent))) {
+  for (const it of onItems().filter((i) => /Flashbang|Smoke|HE Grenade/.test(i.textContent))) {
     click(it.querySelector('.lo-pick'));
     await sleep(5);
   }
@@ -1578,12 +1655,41 @@ console.log('N. loadout editor: categories, quantities, the order block both way
     onItems().map((i) => i.textContent.replace(/\s+/g, ' ')).join(' | '),
   );
 
+  // Radio behavior in the mutually exclusive categories: picking a
+  // primary replaces the one already picked, and clicking the picked tile
+  // clears it (an empty slot is legal — that is how a selection is
+  // removed; there is no separate clear affordance).
+  const catItems = (label) =>
+    [...dlg().querySelectorAll('.lo-cat')]
+      .find((c) => c.getAttribute('aria-label') === label)
+      ?.querySelectorAll('.lo-item');
+  const primaryOn = () =>
+    [...(catItems('Primary weapons') ?? [])].filter((i) => i.classList.contains('on'));
+  const akTile = () => [...dlg().querySelectorAll('.lo-item')].find((i) => /AK-47/.test(i.textContent));
+  click(akTile().querySelector('.lo-pick'));
+  await sleep(10);
+  check(
+    'picking AK-47 clears the stored Galil — one primary only',
+    primaryOn().length === 1 && /AK-47/.test(primaryOn()[0].textContent),
+    primaryOn().map((i) => i.textContent.replace(/\s+/g, ' ')).join(' | '),
+  );
+  click(akTile().querySelector('.lo-pick'));
+  await sleep(10);
+  check(
+    'clicking the picked tile deselects it (empty slot is legal)',
+    primaryOn().length === 0,
+    primaryOn().map((i) => i.textContent.replace(/\s+/g, ' ')).join(' | '),
+  );
+
   // The §9 order block, BOTH directions, on the T side (force 1800,
-  // full 3700 from the fixture). Raise T Force above T Full → blocked.
-  const ak = [...dlg().querySelectorAll('.lo-item')].find((i) => /AK-47/.test(i.textContent));
+  // full 3700 from the fixture). One primary + the armor + a smoke puts
+  // the candidate above the stored Full → blocked.
+  const ak = akTile();
   const helm = [...dlg().querySelectorAll('.lo-item')].find((i) => /Kevlar \+ Helmet/.test(i.textContent));
+  const smokeTile = [...dlg().querySelectorAll('.lo-item')].find((i) => /Smoke Grenade/.test(i.textContent));
   click(ak.querySelector('.lo-pick'));
   click(helm.querySelector('.lo-pick'));
+  click(smokeTile.querySelector('.lo-pick'));
   await sleep(10);
   const save1 = btnByText('Save loadout');
   check(
@@ -1591,8 +1697,11 @@ console.log('N. loadout editor: categories, quantities, the order block both way
     save1.disabled && /T Force is above T Full/.test(dlg().textContent),
     dlg().textContent.replace(/\s+/g, ' ').slice(0, 200),
   );
+  // Reverting: the radio tile clears (no Galil to restore — it was
+  // replaced, not stacked), the armor tile clears, the smoke is removed.
   click(ak.querySelector('.lo-pick'));
   click(helm.querySelector('.lo-pick'));
+  click(smokeTile.querySelector('.lo-pick'));
   await sleep(10);
   check('back within order, Save re-arms', !btnByText('Save loadout').disabled);
 
