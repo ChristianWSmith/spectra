@@ -49,7 +49,7 @@ registerHooks({
 });
 
 const { JSDOM } = await import('jsdom');
-const { compile } = await import('svelte/compiler');
+const { compile, compileModule } = await import('svelte/compiler');
 const { readFileSync, writeFileSync, mkdirSync } = await import('node:fs');
 const { join } = await import('node:path');
 const { pathToFileURL } = await import('node:url');
@@ -224,6 +224,15 @@ writeFileSync(
 // heatselect.js is its pointer/selection math — both plain ESM with no
 // further app imports beyond heatkinds' own chain (replay/landmarks.js →
 // rounds.js), the same verbatim-copy chain the other drivers use.
+// chartcolors.svelte.js: the colorblind-mode read (runes, so compiled) over its plain half.
+writeFileSync(join(dir, 'chartcolors.js'), readFileSync('src/lib/chartcolors.js', 'utf8'));
+writeFileSync(
+  join(dir, 'chartcolors.svelte.js'),
+  compileModule(readFileSync('src/lib/chartcolors.svelte.js', 'utf8'), {
+    filename: 'chartcolors.svelte.js',
+    generate: 'client',
+  }).js.code,
+);
 mkdirSync(join(dir, 'replay'), { recursive: true });
 for (const rel of ['heatkinds.js', 'heatselect.js', 'rounds.js']) {
   writeFileSync(join(dir, rel), readFileSync(join('src/lib', rel), 'utf8'));
