@@ -99,6 +99,7 @@ import { isBotId } from './players.js';
 import { createEngine } from './replay/engine.js';
 import { normalizeEvent } from './replay/landmarks.js';
 import { fireCellKey } from './replay/firecells.js';
+import { parseSmokeVoxDoc, mortonEncode, journalCellsAt, smokeVoxKey } from './replay/smokevoxels.js';
 import { buildStateIndex } from './replay/state.js';
 // The frame-time probe singleton: renderer draw() samples the raster
 // split through it (the raster sync-probe pin below).
@@ -2341,6 +2342,297 @@ test('the fire blob paints solidly when a new cell joins the set (no connector-c
         'a joined chord winds against the union and cancels it',
     );
   }
+  r.destroy();
+});
+
+// --- the smoke's voxel SILHOUETTE (owner ruling 2026-12-06) ---------------
+//
+// The fire blob's treatment applied to the voxel cloud, in the smoke's own
+// vocabulary (stepped squares, never smoothed): the fill stays ONE fill
+// over every cell's rect (the union — rect() starts its own subpath, so
+// the nonzero fill cannot cancel into a hole), and the stroke carries ONLY
+// boundary edges. An edge whose far side has a present cell is INTERIOR
+// and must not draw (the voxel grid lines the owner wants gone); an edge
+// whose far side is EMPTY draws — the outer silhouette AND a carved-open
+// cell's rim (the HE carve reads as an opening, exactly as visibility
+// stamped it).
+//
+// The fixtures run through a REAL journal (parseSmokeVoxDoc over the
+// stored `cells` delta stream), and the assertions read the RECORDING
+// LOG's geometry back: every fill-path rect is a cell, every stroke
+// segment is matched to its owner rect, and the far side is looked up in
+// the rect set. The pins therefore fail on ANY interior line, any stray
+// segment off the grid, any missing boundary edge (a gap in the outline)
+// and any duplicate stroke (a double-darkened edge).
+
+const SMOKE_EPS = 1e-6;
+const smokeNear = (a, b) => Math.abs(a - b) <= SMOKE_EPS;
+function smokeSameCell(a, b) {
+  return smokeNear(a.x, b.x) && smokeNear(a.y, b.y) && smokeNear(a.w, b.w) && smokeNear(a.h, b.h);
+}
+
+// pathOpsBack — the ops on the path painted at `at`, back to the
+// beginPath that started it (beginPath is recorded, so the boundary is
+// exact), keeping only `wanted`.
+function pathOpsBack(seq, at, wanted) {
+  const out = [];
+  for (let i = at - 1; i >= 0; i--) {
+    const op = seq[i].op;
+    if (op === 'beginPath') break;
+    if (wanted.includes(op)) out.push(seq[i]);
+  }
+  return out.reverse();
+}
+
+// smokeRects — the fill-path rect ops → cell rects (draw space).
+function smokeRects(rectOps) {
+  return rectOps.map((e) => ({ x: e.args[0], y: e.args[1], w: e.args[2], h: e.args[3] }));
+}
+
+// smokeDedupe — one rect per DRAWN cell (a vertical stack draws the
+// identical rect twice on the fill path; the outline must still trace
+// each edge once).
+function smokeDedupe(rects) {
+  const out = [];
+  for (const r of rects) if (!out.some((o) => smokeSameCell(o, r))) out.push(r);
+  return out;
+}
+
+// SMOKE_RECT_SIDES — a rect's four edges as draw-space descriptors
+// (fixed coordinate + span) and the cell rect that would sit on the FAR
+// side of each (the grid's uniform pitch: the neighbour is this rect
+// translated by one width/height).
+const SMOKE_RECT_SIDES = [
+  { id: 'L', edge: (r) => ({ vertical: true, fixed: r.x, from: r.y, to: r.y + r.h }), far: (r) => ({ ...r, x: r.x - r.w }) },
+  { id: 'R', edge: (r) => ({ vertical: true, fixed: r.x + r.w, from: r.y, to: r.y + r.h }), far: (r) => ({ ...r, x: r.x + r.w }) },
+  { id: 'T', edge: (r) => ({ vertical: false, fixed: r.y, from: r.x, to: r.x + r.w }), far: (r) => ({ ...r, y: r.y - r.h }) },
+  { id: 'B', edge: (r) => ({ vertical: false, fixed: r.y + r.h, from: r.x, to: r.x + r.w }), far: (r) => ({ ...r, y: r.y + r.h }) },
+];
+
+// smokeEdgeMatches — a stroke segment IS this edge (same orientation,
+// same line, same full span).
+function smokeEdgeMatches(seg, e) {
+  return seg.vertical === e.vertical && smokeNear(seg.fixed, e.fixed) && smokeNear(seg.from, e.from) && smokeNear(seg.to, e.to);
+}
+
+// smokeEdgeSegments — a stroke path of moveTo/lineTo pairs → segments
+// (axis-aligned by construction; anything else is a bug, so it fails).
+function smokeEdgeSegments(ops) {
+  const segs = [];
+  let cur = null;
+  for (const { op, args } of ops) {
+    if (op === 'moveTo') cur = { x: args[0], y: args[1] };
+    else if (op === 'lineTo' && cur) {
+      const [x0, y0] = [cur.x, cur.y];
+      const [x1, y1] = [args[0], args[1]];
+      if (Math.abs(x0 - x1) < 1e-9) segs.push({ vertical: true, fixed: x0, from: Math.min(y0, y1), to: Math.max(y0, y1) });
+      else if (Math.abs(y0 - y1) < 1e-9) segs.push({ vertical: false, fixed: y0, from: Math.min(x0, x1), to: Math.max(x0, x1) });
+      else assert.fail(`a smoke outline segment must be axis-aligned (got ${x0},${y0} → ${x1},${y1})`);
+      cur = { x: x1, y: y1 };
+    }
+  }
+  return segs;
+}
+
+// assertSmokeSilhouette — THE interior-line pin, mechanical over draw
+// space: `rects` are the deduped fill-path cells, `segs` the stroke
+// path's segments. (1) every segment lies FULLY on one drawn cell's
+// edge whose far side has NO cell (the silhouette — never interior);
+// (2) every edge whose far side has no cell carries EXACTLY one segment
+// (no gaps, no double-darkened duplicates).
+function assertSmokeSilhouette(rects, segs, label) {
+  for (const seg of segs) {
+    const owner = rects.find((r) => SMOKE_RECT_SIDES.some((sd) => smokeEdgeMatches(seg, sd.edge(r))));
+    assert.ok(owner, `${label}: every stroked segment sits on a drawn cell's edge (stray segment: ${JSON.stringify(seg)})`);
+    const side = SMOKE_RECT_SIDES.find((sd) => smokeEdgeMatches(seg, sd.edge(owner)));
+    assert.ok(
+      !rects.some((r) => smokeSameCell(r, side.far(owner))),
+      `${label}: INTERIOR LINE — a cell covers the far side of the ${side.id} edge ${JSON.stringify(seg)} (the voxel grid must not draw)`,
+    );
+  }
+  for (const r of rects) {
+    for (const sd of SMOKE_RECT_SIDES) {
+      if (rects.some((o) => smokeSameCell(o, sd.far(r)))) continue; // interior edge
+      const n = segs.filter((sg) => smokeEdgeMatches(sg, sd.edge(r))).length;
+      assert.equal(
+        n,
+        1,
+        `${label}: boundary edge ${sd.id} of ${JSON.stringify(r)} must be stroked exactly ONCE (found ${n} — a gap or a double-darkened duplicate)`,
+      );
+    }
+  }
+}
+
+test('smoke cells: one flat fill + a silhouette-only stroke (no interior voxel lines, carve hole rim outlined)', () => {
+  headlessGlobals();
+  const data = synthStore(1300, 2);
+  const engine = createEngine(data, 64);
+  const canvas = recordingCanvas();
+  const r = createRenderer(canvas, {
+    engine,
+    data,
+    players: [
+      { steamId: '1', name: 'alice', side: 'ct' },
+      { steamId: '2', name: 'bob', side: 't' },
+    ],
+  });
+  const mk = (ev) => normalizeEvent(ev, {});
+  // The row's recorded own end — a controlled 2 s fade window so the
+  // fade pin below reads the SAME arithmetic the renderer runs.
+  const OWN_END = 264;
+  const fadeAt = (tick) => {
+    const ownLeft = (OWN_END - tick) / 64;
+    return ownLeft < 2 ? Math.max(0, ownLeft / 2) : 1;
+  };
+  const FILL = (t) => `rgba(135, 180, 218, ${0.3 * fadeAt(t)})`; // alice is CT → the CT blend
+  const STROKE = (t) => `rgba(135, 180, 218, ${0.55 * fadeAt(t)})`;
+  const mi = ([x, y, z]) => mortonEncode(x, y, z);
+  // Fixture: a solid 3×3 footprint + an appendage cell at ANOTHER z
+  // adjacent in x (the z-collapse case: same panel, different z →
+  // screen-adjacent rects, so its shared edge is interior) + a cell
+  // stacking the same footprint at a third z (the outline must still
+  // trace each edge exactly once). Step 2 HE-carves the centre out —
+  // the carved cell leaves the set, so its rim must read as an opening.
+  const RING = [
+    [8, 8, 10], [9, 8, 10], [10, 8, 10],
+    [8, 9, 10], [10, 9, 10],
+    [8, 10, 10], [9, 10, 10], [10, 10, 10],
+  ];
+  const CENTRE = [9, 9, 10];
+  const APPENDAGE = [11, 9, 20]; // x-neighbour of the ring's (10,9), ANOTHER z
+  const STACK = [8, 8, 15]; // the same footprint as (8,8,10), another z
+  const journal = parseSmokeVoxDoc({
+    smokes: [
+      {
+        r: 1,
+        e: 42,
+        dt: 128,
+        p: [100, 100, 64],
+        cells: [
+          [150, [...RING, CENTRE, APPENDAGE, STACK].map(mi)],
+          [170, [], [mi(CENTRE)]],
+        ],
+      },
+    ],
+  });
+  assert.ok(journal && journal.size === 1, 'the fixture journal parses (the stored cells-stream path)');
+  r.setSmokeVoxels(journal);
+  r.setLandmarks([
+    mk({
+      id: 1, seq: 1, tick: 128, round: 1, kind: 'grenade', attacker: '1',
+      weapon: 'Smoke Grenade', posX: 100, posY: 100, posZ: 64,
+      smokeEntity: 42, areaEndTick: OWN_END,
+    }),
+  ]);
+  r.resize();
+  const at = (tick) => {
+    const mark = canvas.log.length;
+    engine.seekTick(tick);
+    r.draw();
+    return canvas.log.slice(mark);
+  };
+  // the cell draw's own paint pair: its rect fill, then the stroke the
+  // draw issues right after it (the bloom ring and the fallback circle
+  // draw elsewhere/later and carry their own styles).
+  const cellPaint = (seq, t) => {
+    const fillAt = seq.findIndex((e) => e.op === 'fill' && e.fillStyle === FILL(t));
+    assert.ok(fillAt >= 0, `the cloud paints its union fill at tick ${t}`);
+    const strokeAt = seq.findIndex((e, i) => i > fillAt && e.op === 'stroke' && e.strokeStyle === STROKE(t));
+    assert.ok(strokeAt >= 0, `the cloud gets its outline at tick ${t}`);
+    return { fillAt, strokeAt };
+  };
+
+  // --- formation gate: before the first growth step the circle fallback --
+  const pre = at(140);
+  const preFillAt = pre.findIndex((e) => e.op === 'fill' && e.fillStyle === FILL(140));
+  assert.ok(preFillAt >= 0, 'before formation the area still draws');
+  assert.equal(pathOpsBack(pre, preFillAt, ['rect']).length, 0, 'no cells before the first growth step (the circle fallback, unchanged)');
+  assert.ok(pathOpsBack(pre, preFillAt, ['arc']).length >= 1, '…and the fallback IS the circle');
+  assert.ok(
+    pre.some((e, i) => i > preFillAt && e.op === 'stroke' && e.strokeStyle === STROKE(140) && e.lineWidth === 1.5),
+    'the fallback keeps its 1.5 px circle outline',
+  );
+
+  // --- control (tick 160): the SOLID cloud — outer silhouette only -------
+  const solid = at(160);
+  const s = cellPaint(solid, 160);
+  const solidOps = pathOpsBack(solid, s.fillAt, ['rect']);
+  assert.equal(solidOps.length, 11, 'one rect per cell on the ONE fill path (11 cells: the 3×3 + centre + appendage + stack)');
+  const solidRects = smokeDedupe(smokeRects(solidOps));
+  assert.equal(solidRects.length, 10, '…collapsing to 10 drawn rects (the stacked duplicate draws the identical rect)');
+  const solidSegs = smokeEdgeSegments(pathOpsBack(solid, s.strokeAt, ['moveTo', 'lineTo']));
+  assert.equal(
+    solidSegs.length,
+    14,
+    'the solid shape outlines 14 edges: the 3×3 rim (12), less the edge the appendage makes interior, plus the appendage\'s 3 free edges',
+  );
+  assertSmokeSilhouette(solidRects, solidSegs, 'solid cloud');
+  assert.equal(
+    solid.filter((e) => e.op === 'fill' && e.fillStyle === FILL(160)).length,
+    1,
+    'EXACTLY one fill paints the cell set (no per-cell stacking, no circle alongside)',
+  );
+  assert.ok(
+    !solid.some((e) => e.op === 'stroke' && e.strokeStyle === STROKE(160) && e.lineWidth === 1.5),
+    'the fixed-radius circle never draws where the journal resolves (no fallback outline)',
+  );
+
+  // --- the carved cloud (tick 200): the hole's rim IS the outline --------
+  const carved = at(200);
+  assert.equal(journalCellsAt(journal.get(smokeVoxKey(1, 42)), 200).length, 10, 'the carve really removed the centre from the drawn set');
+  const c = cellPaint(carved, 200);
+  const carveOps = pathOpsBack(carved, c.fillAt, ['rect']);
+  assert.equal(carveOps.length, 10, 'one rect per surviving cell on the single fill path');
+  const carveRects = smokeDedupe(smokeRects(carveOps));
+  assert.equal(carveRects.length, 9, '9 drawn rects after the carve');
+  const carveSegs = smokeEdgeSegments(pathOpsBack(carved, c.strokeAt, ['moveTo', 'lineTo']));
+  assert.equal(
+    carveSegs.length,
+    18,
+    'the carved shape outlines 18 edges (12 outer + 4 hole rim + 3 appendage − the edge the appendage shares inward)',
+  );
+  assertSmokeSilhouette(carveRects, carveSegs, 'carved cloud');
+  // THE carve-hole pin: exactly one empty cell inside the shape, and all
+  // four of its rim edges are stroked (the opening reads as an opening).
+  const holes = [];
+  for (const r0 of carveRects) {
+    for (const [dx, dy] of [[-r0.w, 0], [r0.w, 0], [0, -r0.h], [0, r0.h]]) {
+      const cand = { x: r0.x + dx, y: r0.y + dy, w: r0.w, h: r0.h };
+      if (carveRects.some((o) => smokeSameCell(o, cand))) continue;
+      const ring = [[-r0.w, 0], [r0.w, 0], [0, -r0.h], [0, r0.h]].every(([ex, ey]) =>
+        carveRects.some((o) => smokeSameCell(o, { x: cand.x + ex, y: cand.y + ey, w: r0.w, h: r0.h })),
+      );
+      if (ring && !holes.some((h) => smokeSameCell(h, cand))) holes.push(cand);
+    }
+  }
+  assert.equal(holes.length, 1, 'the carved-open centre is exactly one empty cell inside the shape');
+  for (const sd of SMOKE_RECT_SIDES) {
+    const n = carveSegs.filter((sg) => smokeEdgeMatches(sg, sd.edge(holes[0]))).length;
+    assert.equal(n, 1, `the carve hole's ${sd.id} rim edge is stroked exactly once (the opening is outlined, ${n})`);
+  }
+  // THE z-collapse pin: the appendage cell sits at ANOTHER z from its
+  // x-neighbour, so their shared edge is interior in draw space and must
+  // never be stroked (a (x, y, z) key would draw it — the interior line).
+  const east = Math.max(...carveRects.map((r0) => r0.x));
+  const eastRects = carveRects.filter((r0) => smokeNear(r0.x, east));
+  assert.equal(eastRects.length, 1, 'the appendage is the shape\'s single east-most cell');
+  const appendage = eastRects[0];
+  assert.equal(
+    carveSegs.filter((sg) => smokeEdgeMatches(sg, SMOKE_RECT_SIDES[0].edge(appendage))).length,
+    0,
+    'the edge shared with the ring cell at ANOTHER z is interior — never stroked (z collapses to the panel)',
+  );
+  // --- fade + tint survive on the cell path ------------------------------
+  assert.equal(
+    carved.filter((e) => e.op === 'fill' && e.fillStyle === FILL(200)).length,
+    1,
+    'the 2 s fade and the team tint still drive the cell fill (alpha from the same arithmetic)',
+  );
+  assert.ok(
+    carveSegs.length > 0 && carved.some((e, i) => i > c.fillAt && e.op === 'stroke' && e.strokeStyle === STROKE(200)),
+    '…and the outline takes the same faded, tinted stroke',
+  );
+  assert.ok(fadeAt(200) < 1 && fadeAt(200) > 0, 'the fixture really is inside the fade window (non-vacuous)');
   r.destroy();
 });
 
