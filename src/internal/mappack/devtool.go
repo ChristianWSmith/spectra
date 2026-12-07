@@ -69,6 +69,9 @@ Commands
   find --contains <substr>          substring over every VPK name (~137k)
   get <vpk-path> [-o file.png]      decode .vtex_c → PNG at NATIVE size (never upscaled)
   sound <vpk-path> [-o dir/]        decode .vsnd_c → .wav/.mp3, print format/rate/channels
+  model <vmdl-path>                 block list + KV3 tree of one compiled model
+  doorwall --map <map> [--render d] wall-normal split around each door entity
+  framecheck --map <map>            render-vs-hull axis order of placed prop models
   overview <map>                    resource/overviews/<map>.txt: pos_x/pos_y/scale/rotate,
                                     spawns, sites, verticalsections
   worldcol [--map <m>] [-o dir/]    write <m>.worldcol (physics collision meshes) for one
@@ -166,6 +169,9 @@ untouched by this command.
 var devToolUsageLine = map[string]string{
 	"where":      "usage: cs2find where",
 	"find":       "usage: cs2find find --prefix <p> [--suffix <s>]   |   cs2find find --contains <substr>",
+	"framecheck": "usage: cs2find framecheck --map <map>   (prop models: render-mesh bounds vs PHYS hull bounds, mismatched largest/smallest axis)",
+	"doorwall":   "usage: cs2find doorwall --map <map> [--render dir/]   (door entities: the static render world's wall-normal split around each door, i.e. which axis a shut leaf spans)",
+	"model":      "usage: cs2find model <vmdl-path>   (block list + KV3 tree of one compiled model: bones, bind pose, scene transforms)",
 	"get":        "usage: cs2find get <vpk-path> [-o file.png]  (PNG at native size; -o defaults to <tmp>/cs2find/)",
 	"sound":      "usage: cs2find sound <vpk-path> [-o dir/]    (.wav/.mp3; -o defaults to <tmp>/cs2find/)",
 	"overview":   "usage: cs2find overview <map>   (e.g. cs2find overview de_nuke)",
@@ -276,9 +282,19 @@ func (dt *devTool) run(args []string) int {
 			return dt.printUsageLine("mats")
 		}
 		return dt.cmdMats(rest)
+	case "framecheck":
+		if devToolHelpRequested(rest) {
+			return dt.printUsageLine("framecheck")
+		}
+		return dt.cmdFrameCheck(rest)
+	case "doorwall":
+		if devToolHelpRequested(rest) {
+			return dt.printUsageLine("doorwall")
+		}
+		return dt.cmdDoorWall(rest)
 	case "hash":
 		return dt.cmdHash(rest)
-	case "find", "get", "sound", "overview", "events":
+	case "find", "get", "sound", "overview", "events", "model":
 		// Help first: it must work without a CS2 install (and without
 		// paying for the 137k-entry VPK index).
 		if devToolHelpRequested(rest) {
@@ -303,6 +319,8 @@ func (dt *devTool) run(args []string) int {
 			return dt.cmdSound(v, rest)
 		case "overview":
 			return dt.cmdOverview(v, rest)
+		case "model":
+			return dt.cmdModel(v, rest)
 		default: // "events"
 			return dt.cmdEvents(v, rest)
 		}

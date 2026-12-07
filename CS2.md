@@ -2253,6 +2253,52 @@ at the end of the section.
   (2026-12-04); owner domain facts (destructible/partial, double-hinged,
   swing-away-from-opener), marked above where unverified (2026-12-04).
 
+- **Door leaf orientation: render mesh vs collision hull (prop doors)** —
+  for the door models probed, the render mesh and the PHYS collision hull
+  of the SAME model can disagree on the leaf's horizontal axis. On
+  `models/props/de_nuke/hr_nuke/metal_door_001/metal_door_001_br.vmdl` (all
+  four nuke doors) the render leaf is 60 u along model +X (bounds X 0..60,
+  Y ±5.6, Z 0.5..110) while the PHYS hull is 60 u along model +Y (X ±1,
+  Y 0..60, Z 0..110). On `models/props_downtown/metal_door_112.vmdl`
+  (de_overpass, yaw 270) the render bounds are Y-up (X 0..55, Y 0..111,
+  Z ±4) while the hull is Z-up (X ±1, Y 0.8..55, Z 0.2..111). The
+  inferno and cache door models agree (render and hull both 54-57 u along
+  X). In the static world, the vertical faces of the nuke doors at
+  (305,-1350) and (257,-1310) (yaw 0) lie in planes of constant X, i.e. the
+  doorway runs along Y, matching the hull, not the render. The two bottom
+  nuke doors' hulls tile the plane x=1047 from y=-920 to -1040, meeting at
+  y=-980 when shut. Bones: every model here has one bone with rest rotation
+  (0.7071, 0, 0, 0.7071) (90 deg about X) and, where present, an inverse bind
+  pose of the inverse of that rotation; these cancel at rest, so the bone
+  data alone does NOT explain the render/hull gap (the nuke and inferno
+  models carry the same bone). The cause of the render-side difference is
+  not established. The door leaf is chosen per model (`mappack`
+  `doorLeafGeometry`): render box within 8 u of the PHYS hull box (min and
+  max, each axis) keeps the render meshes ("agree": cache, inferno, the
+  vertigo models); else the render meshes are rotated by the one of the 24
+  axis-aligned rotations that fits within 8 u ("rotate": nuke, overpass);
+  else the hull box alone ("fallback", not hit on the probed models).
+  Measured per model (u): nuke render (0..60, ±5.6, 0.5..110) rotated +90
+  deg about Z vs hull (±1, 0..60, 0..110), max component difference 4.6;
+  cache 3.6; inferno 4.2; overpass rotated (decision "rotate"; the exact
+  rotation was not printed), within 8. The two vertigo func_door_rotating
+  models are tiny in their model (render about 3×0.4×6 u, hull about
+  4×1.4×7 u), so they "agree" at a size far below a door leaf; their
+  geometry is not a door leaf and was left as extracted. No probed door
+  material was dropped as see-through.
+  **Animation question (open).** Whether the gap comes from the model's
+  default or closed animation sequence (the `ref` ANIM, one frame, not
+  decoded here) rather than the bind pose: not verified. A WebSearch for the
+  ValveResourceFormat skinning/rest-pose code returned no source. The general
+  skinning rule (pose world × inverse bind = identity at rest) would make the
+  rest pose the bind pose, which predicts no gap; so a non-bind rest pose
+  would have to come from the animation data, which has not been checked.
+  **Source** — local install, `cs2find model` (block and KV3 dump of the
+  models above), `cs2find doorwall` (static render world, lump doors and the
+  per-model leaf decision and materials) and `cs2find framecheck` (prop
+  models), de_nuke/de_cache/de_inferno/de_overpass/de_vertigo, 2026-12-07.
+  Observed on the local install's build only.
+
 - **Falls: may a player descend any height, and does fall damage gate
   movement? (the elevation pipeline's fall-edge basis)** — DESCENT IS
   UNBOUNDED; fall damage is a LANDING COST, not a movement gate (it does
