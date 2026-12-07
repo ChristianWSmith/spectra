@@ -67,7 +67,7 @@ import { LIFETIME_OVERLAY_ALPHA, remainingLifetimeFraction } from './lifetime.js
 // world.js loadFireCells, pushed through setFireCells, queried per
 // playhead tick in drawGrenades — cellsAt answers which cells burn NOW.
 import { cellsAt, fireCellKey } from './firecells.js';
-import { journalCellsAt, smokeVoxKey, VOX_CELL_U } from './smokevoxels.js';
+import { journalCellsAt, smokeVoxKey, VOX_CELL_U, VOX_CENTER } from './smokevoxels.js';
 // fmt.js chatTag — the ONE chat display rule's tag spelling (drawChat).
 // The seconds clock (fmtClock over tickSeconds) used to ride here too,
 // aliased as fmtClockSecs for the bottom playback readout's `loop:`
@@ -2711,6 +2711,49 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
     ctx.fill();
   }
 
+  // smokeCellGrid + voxKey — the DRAW-SPACE identity of one smoke cell's
+  // rect, as one Map key for the silhouette stroke below. The coordinate
+  // math that makes this exact (read before changing the key):
+  //
+  //   screen x = cssW/2 + ((wx − pos_x)/scale + offsetX − cam.cx)·s,
+  //   screen y = cssH/2 + ((pos_y − wy)/scale − cam.cy)·s,  s = fit·zoom,
+  //   half     = (10/scale(z))·s            (VOX_CELL_U/2 over scaleForZ)
+  //
+  // so inside ONE panel the rect is a pure function of (x, y): cells
+  // 20 u apart in world x/y land exactly 2·half apart on screen (edges
+  // meet), and z enters ONLY through panelForZ. Two consequences:
+  //
+  //   1. z must COLLAPSE to the panel: cells at different z in the same
+  //      panel with the same (x, y) draw the IDENTICAL rect, and cells
+  //      at (x±1, y) at any z are screen-adjacent — an (x, y, z) key
+  //      would stroke the edge between them (an interior line, the very
+  //      artifact this stroke exists to kill).
+  //   2. the panel index must STAY in the key: buildPanels lays panels
+  //      LEFT→RIGHT (LAYER_GAP apart), so cells in different z bands
+  //      project to DISJOINT screen regions — band A's cell must not
+  //      suppress band B's boundary edge for the same (x, y).
+  //
+  // gx/gy are re-derived as the exact INTEGER grid indices (the fill
+  // keys off the same det anchor: cell = det + (i − VOX_CENTER)·20), so
+  // adjacency never depends on float-equal screen coordinates (a 1-ulp
+  // edge mismatch would re-open an interior line). Same treatment
+  // philosophy as the fire blob's unionArcs (flat fill + outline only);
+  // unionArcs is disc-specific (law of cosines over angular spans), so
+  // the squares take this local cell-space rule instead — fire blobs
+  // stay organic, smoke stays voxel-honest and stepped. `out` is the
+  // one reused scratch (no per-frame allocation beyond the footprint
+  // Map).
+  const voxGrid = { layer: 0, gx: 0, gy: 0 };
+  function smokeCellGrid(det, cell, out) {
+    out.gx = Math.round((cell.x - det.x) / VOX_CELL_U + VOX_CENTER);
+    out.gy = Math.round((cell.y - det.y) / VOX_CELL_U + VOX_CENTER);
+    out.layer = layerIndexForZ(cell.z, panels);
+    return out;
+  }
+  function voxKey(layer, gx, gy) {
+    return `${layer}|${gx}|${gy}`;
+  }
+
   // drawGrenades — the utility layer: lingering smoke/fire areas first,
   // then each grenade's flight (the extracted icon interpolated linearly
   // between the pair's ticks — progress is pure tick math, so a scrub
@@ -2758,7 +2801,9 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
       // inputs (smokevoxels.js — seed, rejection masks, stop-seeding),
       // one 20 u cell per filled voxel, z through the same scaleForZ
       // path. The cells share ONE path, so overlapping fills composite
-      // uniformly and every cell's outline draws the voxel grid. A row
+      // uniformly; the stroke that follows is the union's SILHOUETTE
+      // only (boundary edges — see smokeCellGrid/voxKey and the loop
+      // below), never every cell's border. A row
       // the stream cannot identify (no `smokeEntity` stamp, no journal
       // for it, an undecodable log) falls through to the fixed-radius
       // circle below — absence is ordinary, never a guess.
@@ -2778,16 +2823,68 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
       // is none.
       if (vox && vox.steps.length && tick >= vox.steps[0].tick) {
         if (voxCells && voxCells.length) {
+          // ONE flat fill over the whole set (the union — rect() starts
+          // its own subpath, so the nonzero fill can never cancel into a
+          // hole), then the SILHOUETTE stroke (owner ruling 2026-12-06,
+          // the fire blob's treatment applied to the voxel cloud): an
+          // edge is stroked only when the neighbouring cell is ABSENT,
+          // so the outer outline and every interior hole rim draw and
+          // NO interior voxel segment line survives. A carved-open cell
+          // is simply not in the set — its rim's far side is empty, so
+          // the carve reads as an opening, exactly like visibility
+          // stamped it.
           ctx.fillStyle = `rgba(${rgb}, ${0.3 * fade})`;
           ctx.strokeStyle = `rgba(${rgb}, ${0.55 * fade})`;
           ctx.lineWidth = 1;
           ctx.beginPath();
+          // One entry per DRAWN RECT (key → any cell that drew it): a
+          // vertical stack of cells collapses to one footprint (same
+          // panel, same (x, y) → the identical rect), so every boundary
+          // edge below is emitted EXACTLY once — stroking the same
+          // segment twice would double the outline alpha.
+          const footprint = new Map();
           for (const cell of voxCells) {
             const cc = worldToScreen(cell.x, cell.y, cell.z, scr4);
             const half = ((VOX_CELL_U / 2) / scaleForZ(cell.z)) * cam.fit * cam.zoom;
             ctx.rect(cc.x - half, cc.y - half, half * 2, half * 2);
+            const g = smokeCellGrid(vox.det, cell, voxGrid);
+            footprint.set(voxKey(g.layer, g.gx, g.gy), cell);
           }
           ctx.fill();
+          // Boundary-edge extraction: one pass over the deduped
+          // footprint, four axis-aligned edges each, stroked only where
+          // the far-side cell is missing (O(4n), the Map is the only
+          // per-frame allocation) — the union's rim traced once,
+          // stepped and voxel-honest, no smoothing.
+          ctx.beginPath();
+          for (const cell of footprint.values()) {
+            const cc = worldToScreen(cell.x, cell.y, cell.z, scr4);
+            const half = ((VOX_CELL_U / 2) / scaleForZ(cell.z)) * cam.fit * cam.zoom;
+            const g = smokeCellGrid(vox.det, cell, voxGrid);
+            const left = cc.x - half;
+            const right = cc.x + half;
+            const top = cc.y - half;
+            const bottom = cc.y + half;
+            if (!footprint.has(voxKey(g.layer, g.gx - 1, g.gy))) {
+              ctx.moveTo(left, top);
+              ctx.lineTo(left, bottom);
+            }
+            if (!footprint.has(voxKey(g.layer, g.gx + 1, g.gy))) {
+              ctx.moveTo(right, top);
+              ctx.lineTo(right, bottom);
+            }
+            // The y sides are FLIPPED on screen: worldToScreen maps
+            // world +y to screen −y, so the gy+1 neighbour draws ABOVE
+            // this cell (sharing its TOP edge) and gy−1 below it.
+            if (!footprint.has(voxKey(g.layer, g.gx, g.gy - 1))) {
+              ctx.moveTo(left, bottom);
+              ctx.lineTo(right, bottom);
+            }
+            if (!footprint.has(voxKey(g.layer, g.gx, g.gy + 1))) {
+              ctx.moveTo(left, top);
+              ctx.lineTo(right, top);
+            }
+          }
           ctx.stroke();
           lifetimeWedge(c.x, c.y, r, remainingLifetimeFraction(l.tick, end, tick));
         }
