@@ -47,7 +47,9 @@ import (
 //	assists (not flash)    P 0  Q 0  R 0  S 1
 //	flash_assists          P 1  Q 0  R 0  S 0
 //	blind_kills            P 1  Q 0  R 0  S 0
-//	trade_kills            P 1  Q 1  R 0  S 0   (player_stats.trade_kills)
+//	trade_kills            P 2  Q 1  R 0  S 0   (player_stats.trade_kills; P's
+//	                       single kill answered two deaths — see the kill_tags
+//	                       trade rows the fixture seeds below)
 //	traded_deaths          P 0  Q 1  R 0  S 1   (match_trade_opps.traded)
 //	match_rounds           2 each
 //
@@ -61,9 +63,10 @@ import (
 // Expected career rows (one match, so each sum is the match value):
 //
 //	career_trade_involvement_per_round   (trade kills + traded deaths) / 2
-//	    P (1 + 0) / 2 = 0.5    Q (1 + 1) / 2 = 1.0    R 0 / 2 = 0    S (0 + 1) / 2 = 0.5
-//	career_kill_after_death_share        trade kills / kills
-//	    P 1 / 1 = 1.0    Q 1 / 2 = 0.5    R 0 / 1 = 0    S 0 / 0 = NULL
+//	    P (2 + 0) / 2 = 1.0    Q (1 + 1) / 2 = 1.0    R 0 / 2 = 0    S (0 + 1) / 2 = 0.5
+//	career_kill_after_death_share        DISTINCT trade-tagged kills / kills
+//	    P 1 / 1 = 1.0 (two tags, one kill — the old sum read 2/1 = 200%)
+//	    Q 1 / 2 = 0.5    R 0 / 1 = 0    S 0 / 0 = NULL
 //	career_utility_enabled_kill_share    (flash assists + blind kills) / team kills
 //	    P (1 + 1) / 3 = 2/3    Q 0 / 3 = 0    R 0 / 1 = 0    S 0 / 1 = 0
 //	career_damage_share                  total damage / team damage
@@ -101,7 +104,13 @@ func seedStyleFixture(t *testing.T, path string) {
 		trade             int
 	}
 	players := []roster{
-		{styleP, "ct", "Alpha", 1},
+		// P's trade_kills is 2 from ONE kill (the two-deaths-one-kill case):
+		// kill_tags below carries two trade tags sharing one kill identity
+		// (match 1, tick 1050, P→S) — the per-answered-death column credits
+		// 2, the distinct kill set holds 1. The old share numerator summed
+		// trade_kills (2/1 = 200%); the fixed numerator counts distinct
+		// trade-tagged kills (1/1 = 100%).
+		{styleP, "ct", "Alpha", 2},
 		{styleQ, "ct", "Alpha", 1},
 		{styleR, "t", "Bravo", 0},
 		{styleS, "t", "Bravo", 0},
@@ -155,6 +164,21 @@ func seedStyleFixture(t *testing.T, path string) {
 	damage(1040, 1, styleP, styleS, 40)
 	damage(1090, 1, styleQ, styleR, 30)
 	damage(2000, 2, styleS, styleP, 10)
+
+	// kill_tags kind='trade', one row per credited (death, killer) pair —
+	// the shape tradeOppCounts writes. P's single kill of S (tick 1050)
+	// answered TWO deaths, so it carries TWO tags with the SAME kill
+	// identity (match/tick/a/b): trade_kills counts 2, the distinct kill
+	// set holds 1. Q's one trade credit is one tag on one kill. This is
+	// the fixture the share seeds are pinned against: the fixed numerator
+	// counts DISTINCT identities, so P reads 1/1, never 2/1.
+	tradeTag := func(seq, tick int, a, b string) {
+		exec(`INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam) VALUES (1, ?, ?, 1, 'trade', ?, ?)`,
+			seq, tick, a, b)
+	}
+	tradeTag(0, 1050, styleP, styleS) // P's one kill, credited twice (two deaths answered)
+	tradeTag(1, 1050, styleP, styleS) // same kill identity — collapses under DISTINCT
+	tradeTag(2, 1100, styleQ, styleR) // Q's single trade kill
 }
 
 func styleStore(t *testing.T) *store.Store {
@@ -179,7 +203,7 @@ func TestProfileStyleCareerKnownAnswer(t *testing.T) {
 		want map[string]*float64
 	}{
 		{"career_trade_involvement_per_round", clutchDims(
-			styleP+"|", 0.5, styleQ+"|", 1.0, styleR+"|", 0.0, styleS+"|", 0.5)},
+			styleP+"|", 1.0, styleQ+"|", 1.0, styleR+"|", 0.0, styleS+"|", 0.5)},
 		{"career_kill_after_death_share", clutchDims(
 			styleP+"|", 1.0, styleQ+"|", 0.5, styleR+"|", 0.0, styleS+"|", nil)},
 		{"career_utility_enabled_kill_share", clutchDims(
@@ -265,7 +289,8 @@ func styleMatchRows(t *testing.T, st *store.Store, expr string) []store.RawMetri
 // One match, so each career sum is the match value. Expected:
 //
 //	career_trade_opps             P 1  Q 1  R 1  S 1
-//	career_trade_kills            P 1  Q 1  R 0  S 0
+//	career_trade_kills            P 2  Q 1  R 0  S 0 (P's two trade credits are
+//	                                two tags on ONE distinct kill)
 //	career_trade_attempt_rate     attempts / opps: P 1.0  Q 1.0  R 0.0  S 0.0
 //	career_traded_deaths          P 0  Q 1  R 0  S 1
 //	career_trade_rate_deaths      traded / mate deaths: P 0 / 1 = 0  Q 1 / 2 = 0.5
@@ -299,7 +324,7 @@ func TestProfileTradeCareerKnownAnswer(t *testing.T) {
 		want map[string]*float64
 	}{
 		{"career_trade_opps", clutchDims(styleP+"|", 1, styleQ+"|", 1, styleR+"|", 1, styleS+"|", 1)},
-		{"career_trade_kills", clutchDims(styleP+"|", 1, styleQ+"|", 1, styleR+"|", 0, styleS+"|", 0)},
+		{"career_trade_kills", clutchDims(styleP+"|", 2, styleQ+"|", 1, styleR+"|", 0, styleS+"|", 0)},
 		{"career_trade_attempt_rate", clutchDims(styleP+"|", 1.0, styleQ+"|", 1.0, styleR+"|", 0.0, styleS+"|", 0.0)},
 		{"career_traded_deaths", clutchDims(styleP+"|", 0, styleQ+"|", 1, styleR+"|", 0, styleS+"|", 1)},
 		{"career_trade_rate_deaths", clutchDims(styleP+"|", 0.0, styleQ+"|", 0.5, styleR+"|", nil, styleS+"|", 1.0)},

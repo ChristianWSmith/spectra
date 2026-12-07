@@ -19,6 +19,7 @@ package analytics
 //   tick 1200  bob kills X. X's death position is the origin; yuri at 10u.
 
 import (
+	"context"
 	"fmt"
 	"math"
 	"path/filepath"
@@ -27,6 +28,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ChristianWSmith/spectra/internal/metrics"
 	"github.com/ChristianWSmith/spectra/internal/models"
 	"github.com/ChristianWSmith/spectra/internal/store"
 )
@@ -132,6 +134,60 @@ func tradeRuleCfg(distance int) Config {
 	return Config{
 		TradeWindowS: 5, Buy: testBuy(20000, 10000),
 		TradeOppDistance: distance, RuleVersion: 1,
+	}
+}
+
+// TestTradeKillShareDistinctAtMostOne pins the profile Trade-kill share
+// (career_kill_after_death_share) over the bob fixture — the case where the
+// OLD numerator (the sum of player_stats.trade_kills, credited per ANSWERED
+// DEATH) read 2/1 = 200%: bob's ONE kill of X answered both dan's and
+// alice's deaths (checkTrade pins trade_kills = 2 above), so the per-death
+// sum doubled a single kill. The fixed seed counts DISTINCT trade-tagged
+// kills (match/tick/attacker/victim identity in kill_tags), so the share is
+// exactly the distinct ratio 1/1 and ≤ 100% by construction: the numerator
+// is a subset of the denominator's kill set. The opportunity-denominated
+// rate guard is TestTradeRateNoMinimum above; this is its kill-denominated
+// twin. The share reads metric('match_kills'), so that input is stored
+// through the production run first.
+func TestTradeKillShareDistinctAtMostOne(t *testing.T) {
+	st, id := seedTradeRule(t)
+	if err := Compute(st, id, tradeRuleCfg(1000)); err != nil {
+		t.Fatalf("Compute: %v", err)
+	}
+	ctx := context.Background()
+	cfg, err := st.GetConfig()
+	if err != nil {
+		t.Fatalf("GetConfig: %v", err)
+	}
+	km, err := st.GetMetricByName("match_kills")
+	if err != nil {
+		t.Fatalf("GetMetricByName(match_kills): %v", err)
+	}
+	if err := metrics.RunRaw(ctx, st, km.ID, km.Version, cfg.RuleVersion, km.RunExpr, store.RawScope{MatchID: id}); err != nil {
+		t.Fatalf("store match_kills: %v", err)
+	}
+	share, err := st.GetMetricByName("career_kill_after_death_share")
+	if err != nil {
+		t.Fatalf("GetMetricByName(career_kill_after_death_share): %v", err)
+	}
+	if err := metrics.RunRaw(ctx, st, share.ID, share.Version, cfg.RuleVersion, share.RunExpr, store.RawScope{SteamID: "101"}); err != nil {
+		t.Fatalf("run career_kill_after_death_share: %v", err)
+	}
+	vals, err := st.GetMetricValuesForPlayer("101", []int64{share.ID})
+	if err != nil {
+		t.Fatalf("read share value: %v", err)
+	}
+	if len(vals) != 1 || vals[0].Value == nil {
+		t.Fatalf("share rows = %d, want exactly one non-NULL row for bob", len(vals))
+	}
+	got := *vals[0].Value
+	// The distinct ratio: one distinct trade-tagged kill (two kill_tags rows
+	// share bob's kill identity) over bob's one kill.
+	if got != 1.0 {
+		t.Errorf("career_kill_after_death_share[bob] = %v, want 1.0 (1 distinct trade kill / 1 kill; the old per-death sum read 2/1 = 200%%)", got)
+	}
+	if got > 1.0 {
+		t.Errorf("career_kill_after_death_share[bob] = %v, want ≤ 1.0 — the share must never top 100%%", got)
 	}
 }
 
