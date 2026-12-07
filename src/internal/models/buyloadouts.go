@@ -162,22 +162,39 @@ func DeriveBuyThresholds(l BuyLoadouts, prices map[string]int) BuyRules {
 // DefaultBuyLoadouts is THE seed of buy_loadouts (store.GetLoadouts' miss
 // path). One player's items, quantity 1 each:
 //
-//	T  force = Kevlar + Helmet + MAC-10     CT force = Kevlar Vest + MP9
-//	T  full  = Kevlar + Helmet + AK-47      CT full  = Kevlar Vest + M4A1
+//	T  force = Glock-18 + Kevlar + Helmet + MAC-10     CT force = USP-S + Kevlar Vest + MP9
+//	T  full  = Glock-18 + Kevlar + Helmet + AK-47      CT full  = USP-S + Kevlar Vest + M4A1
 //
 // Names are the canonical equipment names (the icon-manifest keys): the
 // owner's "vest + helmet" is "Kevlar + Helmet" (item_assaultsuit), "vest
 // without helmet" is "Kevlar Vest" (item_kevlar), and the silenced M4A1-S
 // is "M4A1" (demoinfocs' EquipmentType spelling for weapon_m4a1_silencer).
+//
+// SPAWN PISTOL PRICE SEMANTICS (owner brief 2026-12-07): every player is
+// ISSUED their sidearm at round start (Glock-18 on T, USP-S on CT — the
+// side sets in loadoutdefs.js), so both defaults carry it — omitting it
+// "subtly throws off the numbers". It is listed at its FULL BUY PRICE, not
+// at $0, and that is the reading the model already uses: a loadout is a
+// list of the EQUIPMENT one player HOLDS, valued like the equipment value
+// it is compared against (the freeze-end / round-start equipment value the
+// classification reads counts the granted pistol at $200 although nobody
+// spent it — CS2.md "Free spawn-issued default pistol inside equipment
+// value"). A $0-priced row would therefore make the threshold and the
+// measured equip disagree by exactly the granted pistols on both sides.
+// The loadout is an equipment-value model, never a spend model: nothing
+// here records what a player SPENT. The granted pistol also vanishes from
+// equipment value the moment the player upgrades their sidearm, so a
+// player who bought a real sidearm does not carry this $200 any more —
+// which is precisely why the item belongs on the default list.
 func DefaultBuyLoadouts() BuyLoadouts {
 	return BuyLoadouts{
 		Force: SideLoadouts{
-			T:  []LoadoutItem{{ID: "Kevlar + Helmet", Qty: 1}, {ID: "MAC-10", Qty: 1}},
-			CT: []LoadoutItem{{ID: "Kevlar Vest", Qty: 1}, {ID: "MP9", Qty: 1}},
+			T:  []LoadoutItem{{ID: "Glock-18", Qty: 1}, {ID: "Kevlar + Helmet", Qty: 1}, {ID: "MAC-10", Qty: 1}},
+			CT: []LoadoutItem{{ID: "USP-S", Qty: 1}, {ID: "Kevlar Vest", Qty: 1}, {ID: "MP9", Qty: 1}},
 		},
 		Full: SideLoadouts{
-			T:  []LoadoutItem{{ID: "Kevlar + Helmet", Qty: 1}, {ID: "AK-47", Qty: 1}},
-			CT: []LoadoutItem{{ID: "Kevlar Vest", Qty: 1}, {ID: "M4A1", Qty: 1}},
+			T:  []LoadoutItem{{ID: "Glock-18", Qty: 1}, {ID: "Kevlar + Helmet", Qty: 1}, {ID: "AK-47", Qty: 1}},
+			CT: []LoadoutItem{{ID: "USP-S", Qty: 1}, {ID: "Kevlar Vest", Qty: 1}, {ID: "M4A1", Qty: 1}},
 		},
 	}
 }

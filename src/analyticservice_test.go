@@ -267,10 +267,13 @@ func TestRecomputeAnalysisSubmitsInBackground(t *testing.T) {
 }
 
 // servicePrices is the extracted price set these tests seed (the m_nPrice
-// values read from scripts/weapons.vdata_c on 2026-12-06): the six items
+// values read from scripts/weapons.vdata_c on 2026-12-06): the eight items
 // the default loadouts are built from, so the derived thresholds are T
-// 10250/18500 and CT 9500/17750 per team of five.
+// 11250/19500 and CT 10500/18750 per team of five (the spawn pistol rides
+// at its $200 list price — models.DefaultBuyLoadouts).
 var servicePrices = map[string]int{
+	"Glock-18":        200,
+	"USP-S":           200,
 	"Kevlar + Helmet": 1000,
 	"Kevlar Vest":     650,
 	"MAC-10":          1050,
@@ -305,8 +308,14 @@ func TestSetAnalysisConfigBumpsOnlyOnChange(t *testing.T) {
 	if cur.RuleVersion != 2 {
 		t.Fatalf("seeded rule version = %d, want 2", cur.RuleVersion)
 	}
-	if len(cur.Loadouts.Force.T) != 2 || cur.Loadouts.Full.CT[1].ID != "M4A1" {
-		t.Fatalf("seeded loadouts = %+v, want the four default item lists", cur.Loadouts)
+	if len(cur.Loadouts.Force.T) != 3 || cur.Loadouts.Full.CT[2].ID != "M4A1" {
+		t.Fatalf("seeded loadouts = %+v, want the four default item lists (spawn pistol first)", cur.Loadouts)
+	}
+	// The spawn pistols ride in the defaults (owner brief 2026-12-07): a
+	// player is issued their sidearm, so both tiers of the side list it.
+	if cur.Loadouts.Force.T[0].ID != "Glock-18" || cur.Loadouts.Full.CT[0].ID != "USP-S" {
+		t.Errorf("seeded sidearms = %q / %q, want Glock-18 (T) and USP-S (CT)",
+			cur.Loadouts.Force.T[0].ID, cur.Loadouts.Full.CT[0].ID)
 	}
 	if cur.PricesAvailable || cur.Values != nil {
 		t.Fatalf("prices reported available with nothing extracted: %+v", cur)
@@ -324,9 +333,9 @@ func TestSetAnalysisConfigBumpsOnlyOnChange(t *testing.T) {
 	if !cur.PricesAvailable || cur.Values == nil {
 		t.Fatalf("pricesAvailable=%v values=%+v, want live values", cur.PricesAvailable, cur.Values)
 	}
-	if v := cur.Values; v.TeamForce.T != 10250 || v.TeamForce.CT != 9500 ||
-		v.TeamFull.T != 18500 || v.TeamFull.CT != 17750 {
-		t.Fatalf("derived team thresholds = %+v, want T 10250/18500 and CT 9500/17750", v)
+	if v := cur.Values; v.TeamForce.T != 11250 || v.TeamForce.CT != 10500 ||
+		v.TeamFull.T != 19500 || v.TeamFull.CT != 18750 {
+		t.Fatalf("derived team thresholds = %+v, want T 11250/19500 and CT 10500/18750", v)
 	}
 
 	// Identical save → the stored view back, version untouched.
@@ -412,7 +421,7 @@ func TestSetAnalysisConfigValidatesFullAgainstForcePerSide(t *testing.T) {
 	}
 
 	// Direction 1: CT full worth LESS than CT force (Kevlar Vest alone,
-	// $650 per player, against force $1900). T stays valid — the error
+	// $650 per player, against force $2100). T stays valid — the error
 	// must name CT's full-buy threshold first and nothing about T.
 	ctInvalid := models.DefaultBuyLoadouts()
 	ctInvalid.Full.CT = []models.LoadoutItem{{ID: "Kevlar Vest", Qty: 1}}
@@ -428,7 +437,7 @@ func TestSetAnalysisConfigValidatesFullAgainstForcePerSide(t *testing.T) {
 	}
 
 	// Direction 2: T force RAISED above the existing T full (Kevlar +
-	// Helmet + AK-47 + MAC-10, $4750 per player against full $3700). CT
+	// Helmet + AK-47 + MAC-10, $4750 per player against full $3900). CT
 	// stays valid — the error must name T's force-buy threshold.
 	tInvalid := models.DefaultBuyLoadouts()
 	tInvalid.Force.T = []models.LoadoutItem{
@@ -706,8 +715,8 @@ func TestEcoThresholdChangeRecomputesStoredClasses(t *testing.T) {
 			{Number: 1, Winner: "ct", StartTick: 64, EndTick: 3600, FreezeEndTick: 96,
 				EquipCT: 4000, EquipT: 3600},
 			// Round 2: CT 12000 → FORCE under the default loadouts (CT
-			// force 9500, CT full 17750), FULL once the CT full loadout
-			// narrows to 9500; T 8000 stays eco (below T force 10250 in
+			// force 10500, CT full 18750), FULL once the CT full loadout
+			// narrows to 10500; T 8000 stays eco (below T force 11250 in
 			// both configs).
 			{Number: 2, Winner: "ct", StartTick: 3600, EndTick: 7200, FreezeEndTick: 3632,
 				EquipCT: 12000, EquipT: 8000},
@@ -753,7 +762,7 @@ func TestEcoThresholdChangeRecomputesStoredClasses(t *testing.T) {
 	}
 	waitStamp(t, st, id, 3)
 	if ct, tc, _, _ := round2(t); ct != "force" || tc != "eco" {
-		t.Fatalf("round 2 @ default loadouts = %q/%q, want force/eco (CT 12000: 9500 ≤ x < 17750)", ct, tc)
+		t.Fatalf("round 2 @ default loadouts = %q/%q, want force/eco (CT 12000: 10500 ≤ x < 18750)", ct, tc)
 	}
 	if v, err := storedRuleVersion(st, id); err != nil || v != 3 {
 		t.Fatalf("stamp after first run = %d, %v, want 3 (seeded rules v2 + the first price set)", v, err)
@@ -762,11 +771,13 @@ func TestEcoThresholdChangeRecomputesStoredClasses(t *testing.T) {
 		t.Fatalf("round classes = %d, %v, want 2", len(rows), err)
 	}
 
-	// Save a NARROWER CT full-buy loadout (Kevlar Vest + MP9, $1900 →
-	// team $9500): CT 12000 becomes a full buy. Bump v3 → v4 and the
-	// match goes behind.
+	// Save a NARROWER CT full-buy loadout (USP-S + Kevlar Vest + MP9,
+	// $2100 → team $10500, exactly the CT force line): CT 12000 becomes a
+	// full buy. Bump v3 → v4 and the match goes behind.
 	loadouts := models.DefaultBuyLoadouts()
-	loadouts.Full.CT = []models.LoadoutItem{{ID: "Kevlar Vest", Qty: 1}, {ID: "MP9", Qty: 1}}
+	loadouts.Full.CT = []models.LoadoutItem{
+		{ID: "USP-S", Qty: 1}, {ID: "Kevlar Vest", Qty: 1}, {ID: "MP9", Qty: 1},
+	}
 	saved, err := as.SetAnalysisConfig(AnalysisConfigInput{Loadouts: &loadouts})
 	if err != nil {
 		t.Fatalf("SetAnalysisConfig(CT full): %v", err)
@@ -800,7 +811,7 @@ func TestEcoThresholdChangeRecomputesStoredClasses(t *testing.T) {
 	}
 	waitStamp(t, st, id, 4)
 	if ct, tc, _, _ := round2(t); ct != "full" || tc != "eco" {
-		t.Errorf("round 2 @ CT full 9500 = %q/%q, want full/eco (stored rows must follow the thresholds)", ct, tc)
+		t.Errorf("round 2 @ CT full 10500 = %q/%q, want full/eco (stored rows must follow the thresholds)", ct, tc)
 	}
 	if v, err := storedRuleVersion(st, id); err != nil || v != 4 {
 		t.Errorf("stamp after re-run = %d, %v, want 4 (current rules)", v, err)
