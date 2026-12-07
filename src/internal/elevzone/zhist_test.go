@@ -75,9 +75,6 @@ func TestZHistogramBandsAndPeaks(t *testing.T) {
 	if !reflect.DeepEqual(stats.Peaks, wantPeaks) {
 		t.Errorf("Peaks = %v, want %v (peak-bin centres)", stats.Peaks, wantPeaks)
 	}
-	if got := a.ZBandStats(); !reflect.DeepEqual(got.Bounds, wantBounds) {
-		t.Errorf("ZBandStats().Bounds = %v, want %v (stored audit)", got.Bounds, wantBounds)
-	}
 	if !(stats.Threshold > 8192 && stats.Threshold < 65536) {
 		t.Errorf("Threshold = %v, want (8192, 65536) — valley bin below it, the low mid level above", stats.Threshold)
 	}

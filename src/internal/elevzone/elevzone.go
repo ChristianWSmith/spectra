@@ -515,8 +515,6 @@ type Analysis struct {
 	// forever on a map with no detectable band structure) — the level
 	// split then behaves exactly as without the histogram.
 	zBounds []float64
-	// zstats is the BuildZBands audit (ZBandStats).
-	zstats ZHistStats
 }
 
 type nodeKey struct{ gx, gy int32 }

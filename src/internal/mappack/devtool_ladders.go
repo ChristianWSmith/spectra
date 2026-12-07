@@ -46,22 +46,37 @@ func deriveLadderSpans(dt *devTool, mapName string) ([]elevzone.LadderSpan, stri
 	if err != nil {
 		return nil, "render geometry: " + err.Error()
 	}
-	// Which materials declare PhysicsSurfaceProperties=ladder (via the
-	// pak01 session — the declarations live in the shared materials).
-	v, code := dt.openSession()
-	if code != 0 {
+	// Which materials declare PhysicsSurfaceProperties=ladder. The
+	// declaration may live in EITHER archive — a map-shipped ladder
+	// material sits in the map's own VPK, shared props in pak01 — so the
+	// reader is the chain readMaterialDecl documents: the map's archive
+	// first, then the shared one. Resolving against pak01 alone (what this
+	// derivation did before 2026-12-06) silently missed every map-local
+	// ladder material: 9/10 maps name ladder materials in their
+	// .render.mats sidecar, yet spans derived on only 3.
+	cs2, cerr := devToolCS2Dir(dt.manual)
+	if cerr != nil {
 		return nil, "no CS2 install (material declarations unreadable)"
 	}
-	defer v.close()
+	shared, err := openVPK(filepath.Join(cs2, "pak01_dir.vpk"))
+	if err != nil {
+		return nil, "shared archive: " + err.Error()
+	}
+	defer shared.close()
+	var chain resourceReader = shared
+	if mv, merr := openVPK(filepath.Join(cs2, "maps", mapName+".vpk")); merr == nil {
+		defer mv.close()
+		chain = chainedVPK{mv, shared}
+	}
 	ladderMat := make(map[uint16]bool)
 	for i, name := range table {
-		d := readMaterialDecl(v, name)
+		d := readMaterialDecl(chain, name)
 		if d != nil && d.surfaceProp == "ladder" {
 			ladderMat[uint16(i)] = true
 		}
 	}
 	if len(ladderMat) == 0 {
-		return nil, "no ladder-material triangles in the render sidecar"
+		return nil, "no material in the sidecar declares PhysicsSurfaceProperties=ladder"
 	}
 	// Collect ladder triangles, then cluster them into spans: triangles
 	// sharing a 128-unit XY bucket union (transitively) — one climbable
