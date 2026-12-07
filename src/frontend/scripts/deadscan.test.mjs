@@ -154,12 +154,33 @@ test('a CSS class named only in an installed dependency JavaScript is not report
   assert.equal(r.status, 0)
 })
 
+test('a class named only by a scoped package the dependency tree ships is not reported', () => {
+  const r = runScan({
+    'public/app.css': '.runtime-drop-class { color: red }\n',
+    'node_modules/@fake/runtime/dist/window.js': "const C = 'runtime-drop-class'\nel.classList.add(C)\n",
+  })
+  assert.doesNotMatch(CSS_SECTION(r.stdout), /runtime-drop-class/)
+  assert.equal(r.status, 0)
+})
+
 test('a CSS class that no source and no dependency names is reported under section 4', () => {
   const r = runScan({
     'public/app.css': '.lonely-class { color: red }\n',
     'node_modules/fake-pkg/dist/index.js': "export const x = 'unrelated'\n",
   })
   assert.match(CSS_SECTION(r.stdout), /public\/app\.css: \.lonely-class/)
+  assert.equal(r.status, 1)
+  assert.match(r.stderr, /section 4: 1/)
+})
+
+test('clearing one class from a dependency does not clear its still-unmentioned sibling', () => {
+  const r = runScan({
+    'public/app.css': '.kept-by-dep { color: red }\n.orphan-class { color: blue }\n',
+    'node_modules/fake-pkg/dist/index.js': "export function add(el) { el.classList.add('kept-by-dep') }\n",
+  })
+  const section = CSS_SECTION(r.stdout)
+  assert.doesNotMatch(section, /kept-by-dep/)
+  assert.match(section, /public\/app\.css: \.orphan-class/)
   assert.equal(r.status, 1)
   assert.match(r.stderr, /section 4: 1/)
 })
@@ -173,8 +194,35 @@ test('a dependency file that is not JavaScript does not clear a class', () => {
   assert.equal(r.status, 1)
 })
 
+// Without an installed dependency tree the claim "no dependency mentions it"
+// cannot be made, so the class is reported as unchecked — an environment note,
+// never a verdict on the code — and the scan stays clean.
+test('a class with no installed dependency tree to search is not reported, and the reason is', () => {
+  const r = runScan({ 'public/app.css': '.unverifiable-class { color: red }\n' })
+  assert.doesNotMatch(CSS_SECTION(r.stdout), /unverifiable-class/)
+  assert.equal(r.status, 0)
+  assert.match(r.stderr, /not checked against installed dependencies/)
+  assert.match(r.stderr, /no installed dependencies found/)
+})
+
+// A tree missing a package package.json declares is an install that has not been
+// run — the same unprovable state, even though files exist to read.
+test('a class with an incomplete installed dependency tree is not reported, and the gap is', () => {
+  const r = runScan({
+    'public/app.css': '.half-installed-class { color: red }\n',
+    'package.json': JSON.stringify({ name: 'x', dependencies: { 'some-dep': '1.0.0' } }),
+    'node_modules/other-pkg/index.js': "export const x = 'unrelated'\n",
+  })
+  assert.doesNotMatch(CSS_SECTION(r.stdout), /half-installed-class/)
+  assert.equal(r.status, 0)
+  assert.match(r.stderr, /1 of 1 declared dependencies are not installed/)
+})
+
 test('the failure message states the no-exception-lists rule', () => {
-  const r = runScan({ 'public/app.css': '.lonely-class { color: red }\n' })
+  const r = runScan({
+    'public/app.css': '.lonely-class { color: red }\n',
+    'node_modules/fake-pkg/index.js': "export const x = 'unrelated'\n",
+  })
   assert.match(r.stderr, /Never add an exception list or an allowlist entry/)
   assert.match(r.stderr, /A flagged item is a candidate, not a verdict/)
 })

@@ -6,7 +6,9 @@
 //   2. named/default imports used nowhere else in their file
 //   3. top-level declarations whose name occurs only once across src/ and test/
 //   4. CSS class selectors in public/*.css that no source file, and no JavaScript
-//      shipped by an installed dependency (node_modules), mentions
+//      shipped by an installed dependency (node_modules), mentions. Checked only
+//      when the dependency tree is installed and complete; otherwise the classes
+//      are reported as unchecked (a note), never as dead.
 //   5. keys of module-level object constants never read by key
 //
 // Every finding is a candidate, not a verdict. The rules here are the only way
@@ -138,25 +140,85 @@ const cssFiles = walk(publicDir, [], /\.css$/)
 // Source files that are not app modules (type declarations) are not reachability roots.
 // A class is used when it is mentioned, as a string or an identifier, in a source
 // file or in the JavaScript an installed dependency ships. A runtime that adds a
-// class (a native drop, say) names it in its package, not in this repo.
-// The dependency text is read only when some class is not in the sources.
-function walkDependencyJs(dir, out = []) {
-  if (!fs.existsSync(dir)) return out
-  for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
-    const p = path.join(dir, e.name)
-    if (e.isDirectory()) walkDependencyJs(p, out)
-    else if (/\.(m?js|cjs)$/.test(e.name)) out.push(p)
+// class (a native drop, say) names it in its package, not in this repo — the
+// installed tree, not package.json, is where that lives, so every JavaScript
+// file under it counts whether the package is declared or injected.
+//
+// The dependency tree is the other half of the claim, so the claim is only made
+// when that tree is actually there to search: the search runs for the classes the
+// sources did not clear, reads one dependency file at a time, and stops as soon as
+// every one of them is found. When the installed tree is absent or incomplete
+// (dependencies not installed), "no installed dependency mentions it" cannot be
+// shown, and the class is reported as unchecked rather than dead — an environment
+// to fix, never a verdict on the code.
+function* walkDependencyFiles(dir, seenDirs = new Set()) {
+  let entries
+  try {
+    entries = fs.readdirSync(dir, { withFileTypes: true })
+  } catch {
+    return // missing or unreadable directory (a broken symlink, a permission error)
   }
-  return out
+  for (const e of entries) {
+    const p = path.join(dir, e.name)
+    if (e.isDirectory()) {
+      yield* walkDependencyFiles(p, seenDirs)
+    } else if (e.isSymbolicLink()) {
+      // A symlinked package (workspace, link farm) is part of the tree too; the
+      // visited set keeps a cycle from turning the walk into a loop.
+      let st
+      try {
+        st = fs.statSync(p)
+      } catch {
+        continue // broken link
+      }
+      if (st.isDirectory()) {
+        let real
+        try {
+          real = fs.realpathSync(p)
+        } catch {
+          continue
+        }
+        if (seenDirs.has(real)) continue
+        seenDirs.add(real)
+        yield* walkDependencyFiles(p, seenDirs)
+      } else if (/\.(m?js|cjs)$/.test(e.name)) yield p
+    } else if (/\.(m?js|cjs)$/.test(e.name)) yield p
+  }
 }
-let dependencyText = null
-const dependencies = () =>
-  (dependencyText ??= walkDependencyJs(path.join(root, 'node_modules'))
-    .map((f) => fs.readFileSync(f, 'utf8'))
-    .join('\n'))
-const mentions = (corpus, cls) => new RegExp(`(?<![\\w-])${cls.replace(/-/g, '\\-')}(?![\\w-])`).test(corpus)
+// The installed tree must be present AND complete for the negative to hold: a tree
+// missing a package that package.json declares is an install that has not been run,
+// not evidence that nothing references the class.
+function dependencyTreeGap(depRoot) {
+  let entries = null
+  try {
+    entries = fs.readdirSync(depRoot)
+  } catch {
+    entries = null // missing or unreadable: dependencies have not been installed
+  }
+  if (!entries || entries.length === 0) return 'no installed dependencies found'
+  const pkgPath = path.join(root, 'package.json')
+  if (fs.existsSync(pkgPath)) {
+    let pkg = null
+    try {
+      pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8'))
+    } catch {
+      pkg = null // unreadable package.json: the tree itself is the only declaration there is
+    }
+    if (pkg) {
+      const declared = Object.keys({ ...pkg.dependencies, ...pkg.devDependencies })
+      const missing = declared.filter((n) => !fs.existsSync(path.join(depRoot, n)))
+      if (missing.length) return `${missing.length} of ${declared.length} declared dependencies are not installed`
+    }
+  }
+  return ''
+}
+// One mention test per class: the class as a whole token, so `a-b` is not cleared
+// by `a-b-c`.
+const mentionRe = (cls) => new RegExp(`(?<![\\w-])${cls.replace(/-/g, '\\-')}(?![\\w-])`)
 
 console.log('\n== 4. CSS class selectors no source or installed dependency mentions')
+// Pass 1: the classes no source file mentions, in CSS order.
+const unclaimed = []
 for (const c of cssFiles) {
   // Blank comments and URLs first: `http://www.w3.org` is not a class selector.
   const css = fs.readFileSync(c, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/https?:\/\/\S+/g, '')
@@ -165,7 +227,31 @@ for (const c of cssFiles) {
     const cls = m[1]
     if (seen.has(cls)) continue
     seen.add(cls)
-    if (!mentions(sourceText, cls) && !mentions(dependencies(), cls)) finding(4, `  ${rel(c)}: .${cls}`)
+    if (!mentionRe(cls).test(sourceText)) unclaimed.push({ cls, file: c })
+  }
+}
+// Pass 2: clear what the installed dependencies mention — one tree walk, per file
+// every still-unclaimed class, stopping when nothing is left to prove.
+if (unclaimed.length) {
+  const depRoot = path.join(root, 'node_modules')
+  const gap = dependencyTreeGap(depRoot)
+  if (gap) {
+    console.error(`note: ${unclaimed.length} class(es) not checked against installed dependencies (${gap}). Install the dependencies and re-run the scan.`)
+  } else {
+    const res = unclaimed.map((u) => ({ ...u, re: mentionRe(u.cls), cleared: false }))
+    let pending = res.length
+    for (const f of walkDependencyFiles(depRoot)) {
+      const body = fs.readFileSync(f, 'utf8')
+      for (const r of res) {
+        if (r.cleared) continue
+        if (r.re.test(body)) {
+          r.cleared = true
+          pending--
+        }
+      }
+      if (pending === 0) break // every candidate found in a dependency: stop reading
+    }
+    for (const r of res) if (!r.cleared) finding(4, `  ${rel(r.file)}: .${r.cls}`)
   }
 }
 
