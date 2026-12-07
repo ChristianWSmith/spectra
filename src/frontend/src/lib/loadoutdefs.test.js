@@ -215,6 +215,14 @@ test('sideAllowed: the cited T-only / CT-only purchase set (CS2.md)', () => {
     assert.equal(sideAllowed(id, 't'), true, id);
     assert.equal(sideAllowed(id, 'ct'), true, id);
   }
+  // Fail-open by construction (owner question, 2026-12-07): the sets are
+  // DENYLISTS, so an id in neither set — a weapon Valve ships tomorrow —
+  // is offered to BOTH sides. An unlisted id can never be filtered in
+  // either direction; the synthetic id can never collide with a real one.
+  for (const id of ['__unlisted_weapon__']) {
+    assert.equal(sideAllowed(id, 't'), true, id);
+    assert.equal(sideAllowed(id, 'ct'), true, id);
+  }
 });
 
 test('pickerRows: side-filtered and sorted price high → low within a category', () => {
