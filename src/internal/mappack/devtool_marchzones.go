@@ -267,15 +267,16 @@ type sideViewCell struct {
 // --sideviews, so a plot can render the before/after pair — Cull carries
 // the island cull's audit counts either way.
 type sideViewDump struct {
-	Map      string              `json:"map"`
-	Gap      int                 `json:"gap"`
-	CellSize float64             `json:"cell_size"`
-	Marched  int                 `json:"marched_cells"`
-	Kept     int                 `json:"kept_cells"`
-	Hand     []packRegion        `json:"hand"` // the hand reference boxes (z extents)
-	Cull     *elevzone.CullStats `json:"cull,omitempty"`
-	Cells    []sideViewCell      `json:"cells"`
-	CellsPre []sideViewCell      `json:"cells_pre,omitempty"`
+	Map      string               `json:"map"`
+	Gap      int                  `json:"gap"`
+	CellSize float64              `json:"cell_size"`
+	Marched  int                  `json:"marched_cells"`
+	Kept     int                  `json:"kept_cells"`
+	Hand     []packRegion         `json:"hand"` // the hand reference boxes (z extents)
+	Cull     *elevzone.CullStats  `json:"cull,omitempty"`
+	ZHist    *elevzone.ZHistStats `json:"zhist,omitempty"`
+	Cells    []sideViewCell       `json:"cells"`
+	CellsPre []sideViewCell       `json:"cells_pre,omitempty"`
 }
 
 // buildSideViewDump projects the flagged cells into the dump: raw surface
@@ -333,6 +334,7 @@ func (dt *devTool) cmdMarchZones(args []string) int {
 	gapOverride := 0
 	dumpPre := false
 	dumpSV := false
+	zhistOn := false
 	for i := 0; i < len(args); i++ {
 		a := args[i]
 		need := func(flag string) (string, bool) {
@@ -354,6 +356,13 @@ func (dt *devTool) cmdMarchZones(args []string) int {
 			// cells' raw surface stacks, cluster levels/pairs and per-level
 			// standability, for the x–z / y–z side-view plots (report-only).
 			dumpSV = true
+		case "--zhist":
+			// The area-weighted z-histogram (elevzone stage 3.4): build the
+			// map-global band partition over the counted surfaces BEFORE the
+			// island cull, so both the cull's islands and stage 4's clusters
+			// cut at the histogram's valleys (zhist.go). Default off: the
+			// run is byte-identical to the island-cull wave without it.
+			zhistOn = true
 		case "--map":
 			v, ok := need("--map")
 			if !ok {
@@ -433,7 +442,7 @@ func (dt *devTool) cmdMarchZones(args []string) int {
 	}
 	failed := 0
 	for _, m := range maps {
-		ev, code := dt.runMarchMap(m, metaDir, dir, wcDir, radarDir, writeGap, dumpPre, dumpSV)
+		ev, code := dt.runMarchMap(m, metaDir, dir, wcDir, radarDir, writeGap, dumpPre, dumpSV, zhistOn)
 		if code != 0 {
 			failed++
 			continue
@@ -472,7 +481,7 @@ func (dt *devTool) cmdMarchZones(args []string) int {
 }
 
 // runMarchMap runs the march for one map and writes its files.
-func (dt *devTool) runMarchMap(name, metaDir, dir, wcDir, radarDir string, writeGap int, dumpPre, dumpSV bool) (*zonesEvalMap, int) {
+func (dt *devTool) runMarchMap(name, metaDir, dir, wcDir, radarDir string, writeGap int, dumpPre, dumpSV, zhistOn bool) (*zonesEvalMap, int) {
 	start := time.Now()
 	// Bundled meta: the hand reference + transform (the eval's own
 	// source). Extracted-pack meta: the radar file/dims (canonical mask
@@ -592,6 +601,22 @@ func (dt *devTool) runMarchMap(name, metaDir, dir, wcDir, radarDir string, write
 		ByGap: map[string]*zonesGapEval{},
 	}
 	refRects := packRegionsToRects(ref)
+	// z-histogram (elevzone stage 3.4 — --zhist): the map-global band
+	// partition over the COUNTED surfaces, built before the cull so the
+	// island granularity and stage 4's clusters both cut at the same
+	// valleys (one level rule — zhist.go). The counts enter the eval only
+	// when the flag is on, so a run without it stays byte-identical to
+	// the island-cull wave.
+	var zhist elevzone.ZHistStats
+	tZhist := time.Now()
+	if zhistOn {
+		zhist = analysis.BuildZBands()
+		ev.Counts["zhist_surfaces"] = zhist.Surfaces
+		ev.Counts["zhist_bins"] = zhist.Bins
+		ev.Counts["zhist_full_bins"] = zhist.Full
+		ev.Counts["zhist_bands"] = zhist.Bands
+	}
+	zhistDur := time.Since(tZhist)
 	// Island cull (elevzone stage 3.5 — the scoped jump+ladder island
 	// graph): drop the levels no jump chain or ladder reaches BEFORE
 	// stage 4 sees them. Under --sideviews the PRE-cull flag state is
@@ -657,6 +682,9 @@ func (dt *devTool) runMarchMap(name, metaDir, dir, wcDir, radarDir string, write
 			if dumpSV {
 				sv := buildSideViewDump(name, gap, stats.Cells, stats.Kept, ref, analysis, cells)
 				sv.Cull = &cull
+				if zhistOn {
+					sv.ZHist = &zhist
+				}
 				sv.CellsPre = buildSideViewCells(analysis, preCells)
 				if err := writeJSON(filepath.Join(dir, "sideviews_"+name+".json"), sv); err != nil {
 					dt.errorf("marchzones: %s: %v\n", name, err)
@@ -684,9 +712,24 @@ func (dt *devTool) runMarchMap(name, metaDir, dir, wcDir, radarDir string, write
 	dt.printf("%s\tisland cull: islands=%d seeds=%d ladder_seeds=%d culled=%d surfaces=%d ladders=%d time=%s\n",
 		name, cull.Islands, cull.Seeds, cull.LadderSeeds, cull.Culled,
 		cull.CulledSurfaces, len(ladders), cullDur.Round(time.Millisecond))
+	if zhistOn {
+		dt.printf("%s\tz-histogram: surfaces=%d bins=%d full=%d bands=%d threshold=%.0f bounds=%v peaks=%v time=%s\n",
+			name, zhist.Surfaces, zhist.Bins, zhist.Full, zhist.Bands,
+			zhist.Threshold, zhist.Bounds, zhist.Peaks, zhistDur.Round(time.Millisecond))
+	}
 	if ladderReason != "" {
 		dt.printf("%s\tladder spans unavailable (%s) — the island cull runs without ladder edges\n",
 			name, ladderReason)
+	}
+	if len(ladders) > 0 {
+		// Report-only: each span's climb top — the ladder-touch audit line
+		// (which heights the cull's ladder seeds can vouch for; the
+		// overpass shell's z≈1700 survival check reads this).
+		tops := make([]float64, len(ladders))
+		for i := range ladders {
+			tops[i] = ladders[i].ZTop
+		}
+		dt.printf("%s\tladder spans: n=%d ztops=%v\n", name, len(ladders), tops)
 	}
 	if n := ev.Counts["extent_regions_dropped"]; n > 0 {
 		dt.printf("%s\texcluded %d extent-spanning region(s) claiming >%.0f%% of the marched footprint before eval\n",

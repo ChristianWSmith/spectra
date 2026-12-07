@@ -509,6 +509,14 @@ type Analysis struct {
 	// navBacked marks an analysis whose stages 1–3 ran over the shipped
 	// nav mesh (AnalyzeNav) — RerunReach refuses it (see there).
 	navBacked bool
+	// zBounds is the global band partition BuildZBands stored (zhist.go):
+	// the valley boundaries splitLevelClusters cuts at, shared by
+	// Ambiguity and the island cull. Nil until BuildZBands runs (and
+	// forever on a map with no detectable band structure) — the level
+	// split then behaves exactly as without the histogram.
+	zBounds []float64
+	// zstats is the BuildZBands audit (ZBandStats).
+	zstats ZHistStats
 }
 
 type nodeKey struct{ gx, gy int32 }

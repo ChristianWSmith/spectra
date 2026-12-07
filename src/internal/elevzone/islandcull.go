@@ -118,7 +118,7 @@ func (a *Analysis) CullIslands(bands []Band, ladders []LadderSpan) CullStats {
 		for k, s := range order {
 			zs[k] = a.Surfaces[s].z
 		}
-		clusters := splitLevelClusters(zs, DefaultGap)
+		clusters := splitLevelClusters(zs, DefaultGap, a.zBounds)
 		off := 0
 		for _, cl := range clusters {
 			sum := 0.0
@@ -286,20 +286,30 @@ func (a *Analysis) CullIslands(bands []Band, ladders []LadderSpan) CullStats {
 }
 
 // splitLevelClusters is stage 4's single-linkage level split (the loop
-// Ambiguity has always run): a new cluster starts when consecutive z's
-// exceed the gap — a staircase chains into one cluster, a catwalk over a
-// floor splits in two. zs must be sorted ascending. Shared by Ambiguity
-// and the island cull so both cut islands at exactly one rule.
-func splitLevelClusters(zs []float64, gap int) [][]float64 {
+// Ambiguity has always run), extended by the z-histogram seam: a new
+// cluster starts when consecutive z's exceed the gap OR when they fall
+// in DIFFERENT global bands (bounds — BuildZBands' valley partition,
+// nil = no histogram, today's behavior byte-for-byte). A staircase
+// chains into one cluster while it stays inside one band, a catwalk over
+// a floor splits in two, and two surfaces straddling a map-global valley
+// never chain even when they are within the gap — the global planes the
+// histogram measured cut every cell's stack at the same z. zs must be
+// sorted ascending. Shared by Ambiguity and the island cull so both cut
+// islands at exactly one rule — the histogram never forks the level
+// definition, it feeds it.
+func splitLevelClusters(zs []float64, gap int, bounds []float64) [][]float64 {
 	if len(zs) == 0 {
 		return nil
 	}
 	var clusters [][]float64
 	cur := []float64{zs[0]}
+	curBand := bandOfZ(zs[0], bounds)
 	for _, z := range zs[1:] {
-		if z-cur[len(cur)-1] > float64(gap) {
+		b := bandOfZ(z, bounds)
+		if z-cur[len(cur)-1] > float64(gap) || b != curBand {
 			clusters = append(clusters, cur)
 			cur = []float64{z}
+			curBand = b
 		} else {
 			cur = append(cur, z)
 		}
