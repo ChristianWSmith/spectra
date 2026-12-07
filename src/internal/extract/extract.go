@@ -799,7 +799,7 @@ func Parse(ctx context.Context, r io.Reader, opts ParseOptions) (*models.Extract
 		// the stored stream (the DoorSink below — doors.json, the
 		// replay's animated leaves) and the sight-line occluder. One
 		// slice, one sort — the two can never disagree about a pose.
-		doorTracks := wc.doors.tracks()
+		doorTracks := wc.doors.tracks(a.doorStarts, a.doorEnds)
 		if opts.Doors != nil && len(doorTracks) > 0 {
 			if err := opts.Doors.AddDoors(doorTracks); err != nil {
 				return nil, fmt.Errorf("extract: door sink: %w", err)

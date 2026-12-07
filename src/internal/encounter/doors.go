@@ -46,6 +46,17 @@ type DoorTrack struct {
 	Class  string
 	Origin [3]float64
 	Runs   []DoorRun
+	// Gone lists the spans the door was DESTROYED: its entity was deleted
+	// mid-round and no door stood at its origin again (extract/doors.go).
+	// A destroyed door blocks no sight line; it is not a closed door.
+	Gone []DoorSpan
+}
+
+// DoorSpan is a half-open tick interval [Start, End): the door is absent
+// from the world over it. End is the tick a door stood at the origin again
+// (or the round's restart, or the parse's end).
+type DoorSpan struct {
+	Start, End int
 }
 
 // DoorGeometry is a map's extracted doors (the <map>.doors artifact): each
@@ -63,6 +74,7 @@ type extractedDoor struct {
 	closedYaw float64    // the lump yaw the mesh was written at, degrees
 	trees     []*source2.BVH
 	poses     []doorPose // the matched timeline's runs, as deltas from closedYaw
+	gone      []DoorSpan // the matched timeline's destroyed spans
 }
 
 // doorPose is one run as a yaw DELTA from the door's closed pose.
@@ -113,7 +125,7 @@ func (g *DoorGeometry) Occluder(tracks []DoorTrack) Occluder {
 	doors := make([]extractedDoor, len(g.doors))
 	for i := range g.doors {
 		doors[i] = g.doors[i]
-		doors[i].poses = matchTracks(g.doors[i], tracks)
+		doors[i].poses, doors[i].gone = matchTracks(g.doors[i], tracks)
 	}
 	return func(tick int, a, b [3]float64) bool {
 		for i := range doors {
@@ -132,12 +144,14 @@ func (g *DoorGeometry) Occluder(tracks []DoorTrack) Occluder {
 // the same physical door under recycled ids); a track matching no extracted
 // door is ignored. Runs come out sorted by tick, so the pose lookup and the
 // whole occluder stay deterministic.
-func matchTracks(d extractedDoor, tracks []DoorTrack) []doorPose {
+func matchTracks(d extractedDoor, tracks []DoorTrack) ([]doorPose, []DoorSpan) {
 	var out []doorPose
+	var gone []DoorSpan
 	for _, t := range tracks {
 		if t.Class != d.class || dist3(t.Origin, d.origin) > DoorOriginTolerance {
 			continue
 		}
+		gone = append(gone, t.Gone...)
 		for _, r := range t.Runs {
 			if r.End < r.Start {
 				continue
@@ -151,7 +165,7 @@ func matchTracks(d extractedDoor, tracks []DoorTrack) []doorPose {
 		}
 		return out[i].end < out[j].end
 	})
-	return out
+	return out, gone
 }
 
 // poseAt returns the door's yaw delta from its closed pose at tick and
@@ -172,10 +186,23 @@ func (d *extractedDoor) poseAt(tick int) (float64, bool) {
 	return p.yaw, true
 }
 
+// destroyedAt reports whether the timeline has the door destroyed at tick.
+func (d *extractedDoor) destroyedAt(tick int) bool {
+	for _, g := range d.gone {
+		if tick >= g.Start && tick < g.End {
+			return true
+		}
+	}
+	return false
+}
+
 // blocked reports whether the door's leaf meets the segment at tick.
 func (d *extractedDoor) blocked(tick int, a, b [3]float64) bool {
 	if len(d.trees) == 0 {
 		return false // the model carried no render geometry: nothing to occlude with
+	}
+	if d.destroyedAt(tick) {
+		return false // a destroyed door is gone from the world: it blocks nothing
 	}
 	yaw, _ := d.poseAt(tick) // unknown ⇒ 0 ⇒ the closed lump pose
 	seg := segmentBetween(a, b)

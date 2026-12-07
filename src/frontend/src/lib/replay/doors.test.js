@@ -8,6 +8,7 @@ import assert from 'node:assert/strict';
 import {
   DOOR_ORIGIN_TOLERANCE,
   composeDoorDraws,
+  doorDestroyedAt,
   doorLeafPoints,
   doorLeafSegment,
   doorYawAt,
@@ -239,4 +240,43 @@ test('doorLeafSegment: a square (no long axis) is deterministic', () => {
   assert.deepEqual(doorLeafSegment(sq), doorLeafSegment(sq));
   const [a, b] = doorLeafSegment(sq);
   assert.ok(near(a, [0, 5]) && near(b, [10, 5]), `${a} ${b}`);
+});
+
+// --- destroyed spans ----------------------------------------------------------
+
+test('parseDoorRuns: destroyed spans parse; a missing or junk g is none', () => {
+  const doc = {
+    doors: [
+      { c: 'prop_door_rotating', o: [1, 2, 3], r: [[10, 20, 0, 0]], g: [[30, 40], [50, 50], ['x', 60], [70, 80]] },
+      { c: 'prop_door_rotating', o: [4, 5, 6], r: [[10, 20, 0, 0]] },
+      { c: 'prop_door_rotating', o: [7, 8, 9], r: [[10, 20, 0, 0]], g: 'nope' },
+    ],
+  };
+  const tracks = parseDoorRuns(doc);
+  assert.deepEqual(tracks[0].gone, [{ s: 30, e: 40 }, { s: 70, e: 80 }]);
+  assert.deepEqual(tracks[1].gone, []);
+  assert.deepEqual(tracks[2].gone, []);
+});
+
+test('composeDoorDraws: a door carries the destroyed spans of its matched tracks', () => {
+  const geom = [{ c: 'prop_door_rotating', o: [0, 0, 0], y: 0, p: [[0, 0], [1, 0], [0, 1]] }];
+  const runs = parseDoorRuns({
+    doors: [
+      { c: 'prop_door_rotating', o: [0.5, 0, 0], r: [[10, 20, 0, 0]], g: [[100, 200]] },
+      { c: 'prop_door_rotating', o: [9, 0, 0], r: [[10, 20, 0, 0]], g: [[300, 400]] },
+    ],
+  });
+  const [door] = composeDoorDraws(geom, runs);
+  assert.deepEqual(door.gone, [{ s: 100, e: 200 }]);
+});
+
+test('doorDestroyedAt: destroyed over [s, e) and a pure function of tick (scrubbing backwards)', () => {
+  const gone = [{ s: 100, e: 200 }];
+  // Scrub forwards, then backwards: the answer depends on the tick alone.
+  const ticks = [150, 50, 199, 200, 100, 99, 250, 150];
+  const want = [true, false, true, false, true, false, false, true];
+  ticks.forEach((t, i) => assert.equal(doorDestroyedAt(gone, t), want[i], `tick ${t}`));
+  assert.equal(doorDestroyedAt([], 150), false);
+  assert.equal(doorDestroyedAt(null, 150), false);
+  assert.equal(doorDestroyedAt(gone, Number.NaN), false);
 });

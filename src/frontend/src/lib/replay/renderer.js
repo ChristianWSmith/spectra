@@ -53,7 +53,13 @@ import { elevationFor, layerIndexForZ } from './layers.js';
 // Door leaves: the pure pose math (document parse, identity match, the
 // yaw step function and the hull rotation — node-tested in
 // src/lib/replay/doors.test.js).
-import { composeDoorDraws, doorLeafPoints, doorLeafSegment, doorYawAt } from './doors.js';
+import {
+  composeDoorDraws,
+  doorDestroyedAt,
+  doorLeafPoints,
+  doorLeafSegment,
+  doorYawAt,
+} from './doors.js';
 import { slotStateAt } from './state.js';
 // The additive frame-time probe (frameprobe.js — what it measures and
 // how to dump it is documented at the top of that module). Draw timing
@@ -5011,7 +5017,8 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
 
   // drawDoors — every door's LEAF as one midline on its own floor's
   // panel (panelForZ over the door's hinge Z — layers.js), posed by the
-  // match timeline at `tick`: doorYawAt is the occluder's step function
+  // match timeline at `tick`; a door destroyed at `tick` (doorDestroyedAt)
+  // is not drawn: doorYawAt is the occluder's step function
   // (pose at the run's own tick, no interpolation; a tick no run covers
   // — a PVS gap, a demo without doors — reads 0 = the CLOSED LUMP
   // POSE, render_policy.go's unknown default) and doorLeafPoints spins
@@ -5029,6 +5036,7 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
     ctx.strokeStyle = DOOR_LINE;
     const pt = { x: 0, y: 0 };
     for (const d of doorDraws) {
+      if (doorDestroyedAt(d.gone, tick)) continue; // destroyed: gone until it respawns
       const seg = doorLeafSegment(doorLeafPoints(d, doorYawAt(d.runs, tick)));
       const panel = panelForZ(d.o[2]);
       ctx.beginPath();
