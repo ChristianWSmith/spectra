@@ -19,6 +19,7 @@
   entryLoopSpan,
   DASH,
   teamKeyAt,
+  gearLoadout,
 } from 'spectra/helpers';
 
   // Economy rounds: one row per counted round. Deaths are the stored round-grain
@@ -296,44 +297,52 @@
   {@const g = gear[r.round]}
   <table class="data-table econ-gear">
     <caption class="sr-only">{S.economy.gearCaption}</caption>
+    <colgroup>
+      <col class="econ-gear-name-col" />
+      <col class="econ-gear-val-col" />
+      <col />
+      <col />
+      <col class="econ-gear-val-col" />
+      <col class="econ-gear-name-col" />
+    </colgroup>
     <thead>
       <tr>
-        <th scope="col">{gearTeamName('ct', ri)}</th>
-        <th scope="col" class="num">{S.economy.gearColValue}</th>
-        <th scope="col">{S.economy.gearColLoadout}</th>
-        <th scope="col">{S.economy.gearColLoadout}</th>
-        <th scope="col" class="num">{S.economy.gearColValue}</th>
-        <th scope="col">{gearTeamName('t', ri)}</th>
+        <th scope="col" class="econ-gear-ct">{gearTeamName('ct', ri)}</th>
+        <th scope="col" class="num econ-gear-ct">{S.economy.gearColValue}</th>
+        <th scope="col" class="econ-gear-ct econ-gear-loadout">{S.economy.gearColLoadout}</th>
+        <th scope="col" class="econ-gear-t econ-gear-loadout">{S.economy.gearColLoadout}</th>
+        <th scope="col" class="econ-gear-t">{S.economy.gearColValue}</th>
+        <th scope="col" class="econ-gear-t">{gearTeamName('t', ri)}</th>
       </tr>
     </thead>
     <tbody>
       {#if g && g.state === 'value'}
         {#each gearPairs(g.value) as p, i (i)}
           <tr>
-            <td>
+            <td class="econ-gear-ct">
               {#if p.l}
-                <button class="btn small ghost econ-gear-name" onclick={() => openPlayer(spectra, p.l.steamId)}>{p.l.name}</button>
+                <button class="btn ghost small name-link" onclick={() => openPlayer(spectra, p.l.steamId)}>{p.l.name}</button>
               {:else}{DASH}{/if}
             </td>
-            <td class="num mono">{p.l ? fmtMoney(p.l.equip) : DASH}</td>
-            <td>
-              {#if p.l && p.l.items.length}
-                {#each p.l.items as it (it.name)}
+            <td class="num mono econ-gear-ct">{p.l ? fmtMoney(p.l.equip) : DASH}</td>
+            <td class="econ-gear-ct econ-gear-loadout">
+              <span class="econ-gear-list">
+                {#each gearLoadout(p.l?.items, 'ct') as it (it.name)}
                   <span class="econ-gear-item"><WeaponCell name={it.name} manifest={icons} />{#if it.qty > 1}<span class="econ-gear-qty">×{it.qty}</span>{/if}</span>
-                {/each}
-              {:else}{DASH}{/if}
+                {:else}{DASH}{/each}
+              </span>
             </td>
-            <td>
-              {#if p.r && p.r.items.length}
-                {#each p.r.items as it (it.name)}
+            <td class="econ-gear-t econ-gear-loadout">
+              <span class="econ-gear-list">
+                {#each gearLoadout(p.r?.items, 't') as it (it.name)}
                   <span class="econ-gear-item"><WeaponCell name={it.name} manifest={icons} />{#if it.qty > 1}<span class="econ-gear-qty">×{it.qty}</span>{/if}</span>
-                {/each}
-              {:else}{DASH}{/if}
+                {:else}{DASH}{/each}
+              </span>
             </td>
-            <td class="num mono">{p.r ? fmtMoney(p.r.equip) : DASH}</td>
-            <td>
+            <td class="mono econ-gear-t">{p.r ? fmtMoney(p.r.equip) : DASH}</td>
+            <td class="econ-gear-t">
               {#if p.r}
-                <button class="btn small ghost econ-gear-name" onclick={() => openPlayer(spectra, p.r.steamId)}>{p.r.name}</button>
+                <button class="btn ghost small name-link" onclick={() => openPlayer(spectra, p.r.steamId)}>{p.r.name}</button>
               {:else}{DASH}{/if}
             </td>
           </tr>
@@ -341,12 +350,12 @@
         <!-- The totals: the sum of the rows SHOWN above (never the stored side
              total), so a bot-laden match cannot disagree with the table. -->
         <tr class="econ-gear-totals">
-          <td>{DASH}<span class="sr-only">{S.economy.gearTotal}</span></td>
-          <td class="num mono">{g.value.totalCT == null ? DASH : fmtMoney(g.value.totalCT)}</td>
-          <td>{DASH}</td>
-          <td>{DASH}</td>
-          <td class="num mono">{g.value.totalT == null ? DASH : fmtMoney(g.value.totalT)}</td>
-          <td>{DASH}</td>
+          <td class="econ-gear-ct">{DASH}<span class="sr-only">{S.economy.gearTotal}</span></td>
+          <td class="num mono econ-gear-ct">{g.value.totalCT == null ? DASH : fmtMoney(g.value.totalCT)}</td>
+          <td class="econ-gear-ct econ-gear-loadout">{DASH}</td>
+          <td class="econ-gear-t econ-gear-loadout">{DASH}</td>
+          <td class="mono econ-gear-t">{g.value.totalT == null ? DASH : fmtMoney(g.value.totalT)}</td>
+          <td class="econ-gear-t">{DASH}</td>
         </tr>
       {:else}
         <tr>
@@ -504,12 +513,61 @@
 </div>
 
 <style>
-  /* The gear expansion: the nested table shrinks to its own content and centers
-     in the full-width row cell (.data-table is width:100% everywhere — the
-     expansion is a centered block under its round, never a stretched one). */
+  /* The gear expansion: one table, centred in the expanded row and capped in width so the
+     columns stay near the midline. The midline is the table's centre: CT's three columns end there, T's three start there. Fixed layout:
+     the name and value columns take a fixed share (names wrap), the two loadout columns
+     share the rest equally, so each half is exactly half the table whatever the content.
+     Loadouts wrap between items; an item's icon and count never split. */
   .econ-gear {
-    width: auto;
+    width: 100%;
+    max-width: 76em;
     margin-inline: auto;
+    table-layout: fixed;
+  }
+  .econ-gear-name-col {
+    width: 14%;
+  }
+  .econ-gear-val-col {
+    width: 11%;
+  }
+  .econ-gear th,
+  .econ-gear td {
+    overflow-wrap: anywhere;
+  }
+  .econ-gear th {
+    white-space: normal;
+  }
+  .econ-gear td.mono {
+    white-space: nowrap;
+  }
+  /* A long player name wraps inside its column (the shared name-link button is nowrap). */
+  .econ-gear .name-link {
+    white-space: normal;
+    text-align: inherit;
+    max-width: 100%;
+  }
+  .econ-gear th.econ-gear-ct,
+  .econ-gear td.econ-gear-ct {
+    text-align: right;
+  }
+  .econ-gear th.econ-gear-t,
+  .econ-gear td.econ-gear-t {
+    text-align: left;
+  }
+  /* The gap at the midline: each loadout keeps clear of the other half. */
+  .econ-gear .econ-gear-ct.econ-gear-loadout {
+    padding-right: 1.25rem;
+  }
+  .econ-gear .econ-gear-t.econ-gear-loadout {
+    padding-left: 1.25rem;
+  }
+  .econ-gear-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 12px;
+  }
+  .econ-gear-ct .econ-gear-list {
+    justify-content: flex-end;
   }
   .econ-gear-totals td {
     border-top: 1px solid var(--border);
@@ -520,7 +578,6 @@
     display: inline-flex;
     align-items: center;
     gap: 2px;
-    margin-right: 6px;
     white-space: nowrap;
   }
   .econ-gear-qty {
