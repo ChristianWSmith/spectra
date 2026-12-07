@@ -63,6 +63,7 @@ func registerHandlers(p *demoinfocs.Parser, a *agg) {
 		// not ingested (no round row, no events/chat/sounds of that
 		// round — the owner's knife/warmup discard).
 		pregame := !warmup && !realPeriod(gs)
+		a.doorStarts = append(a.doorStarts, gs.IngameTick())
 		a.roundStart(gs.IngameTick(), warmup, pregame, e.TimeLimit, e.Objective)
 	})
 
@@ -121,6 +122,7 @@ func registerHandlers(p *demoinfocs.Parser, a *agg) {
 
 	p.RegisterEventHandler(func(e events.RoundEnd) {
 		gs := p.GameState()
+		a.doorEnds = append(a.doorEnds, gs.IngameTick())
 		a.roundEnd(
 			gs.IngameTick(),
 			sideString(e.Winner),

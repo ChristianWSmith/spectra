@@ -2195,28 +2195,39 @@ at the end of the section.
      for the shipped maps. Keyvalues also include `forceclosed`,
      `distance`/`opendir`/`ajarangle`
      and sound overrides; `health=0`, `dmg=0` on all probed doors.
-  5. **Destructibility / partial destruction — observable? Mostly NO.**
-     Door entities transmit NO health/lifeState/damage property at all
-     (m_iHealth exists in the schema and is transmitted for player pawns
-     — probed, only CCSPlayerPawn/CCSObserverPawn carry it — but not for
-     door entities), and no `m_bBroken`-style key exists in the lump
-     (`health=0`, `dmg=0`). The one candidate in the door's 120-property
-     set is `m_bvDisabledHitGroups.0000` (CBaseModelEntity's disabled
-     hitgroup list — the schema's destructible-parts mechanism), but it
-     never changed during the probed demos (no door was shot in them), so
-     partial-destruction observability is UNPROVEN. Schema corroborates
-     that destruction is a real, separate mechanism: `CPropDoorRotating`
-     is derived by `CPropDoorRotatingBreakable`, and `CBreakableProp`
-     (its ancestor) carries `m_iHealth`, `m_OnBreak`, `m_hBreaker` — but
-     none of these are in the demo's transmitted property set for doors.
-     Visibility implication (owner): a partially destroyed door has holes
-     — if only an intact/destroyed binary ever became observable, mid
-     states would still be unknowable and would land in the same
-     "pose/extent unknown → conservative default" bucket as other
-     unknowns; precise partial-hole occlusion is not representable from
-     the data observed here. **Owner-asserted** (not verified against a
-     demo where a door was destroyed): some doors can be destroyed, others
-     cannot, and destruction is partial, not binary.
+  5. **Destructibility — destruction IS observable; partial damage is not
+     (2026-12-07).** A door is destroyed by deleting its entity: on golden
+     de_nuke, the entity disappears from the demo's entity stream
+     mid-round (no door stood at its origin again before the next round)
+     24 times, all on the top-layer door at (257,-1310,-416) — the
+     first at tick 11861, the last at 179282 — and 23 of those 24 had an
+     HE detonation within 300 units and 300 ticks before. Every door
+     entity is deleted and recreated as a new entity at each round start,
+     and every recreated door carries its intact `m_hModel` (the 124
+     generations' initial model is one value), so a respawn restores the
+     intact door. Extraction records these as destroyed spans (doors.json
+     key `g`; the replay does not draw them; the sight-line occluder lets
+     them through). Round-boundary churn is excluded: deletions at a round
+     start, and the teardown of several doors at a round end.
+     **Partial damage: still unproven.** Door entities transmit no
+     health/lifeState/damage property (`m_iHealth` is transmitted for
+     player pawns only). `CBodyComponent.m_hModel` changed on 8 door
+     instances in the same demo (ticks 22342, 61959, 62125, 63056, 70626,
+     149758, 149835; one door went through three values before its
+     deletion at 63893). Those values are NOT named: the handle hashes did
+     not match a MurmurHash64A of any door model path in the install
+     (1,424 path forms; seeds 0, 0xEDABCDEF, 0x31415926, 0x53524332), and
+     the swaps do not all follow nearby damage (5 of 8 have no HE within
+     300 units in the 600 ticks before; bullet and knife damage were not
+     recorded per event, only counted).
+     So a damaged state is not built; a swap is at most a candidate for
+     "damaged", pending a named model. The schema corroborates that
+     destruction is a separate mechanism: `CPropDoorRotating` is derived
+     from `CPropDoorRotatingBreakable`, and `CBreakableProp` carries
+     `m_iHealth`, `m_OnBreak`, `m_hBreaker`, none of which are transmitted
+     for doors. Earlier text said "mostly NO" (2026-12-04, no door shot in
+     the probed demos); the 2026-12-07 de_nuke evidence supersedes it for
+     whole-door destruction.
   6. **Double-hinged doors — owner-asserted** ("all doors in CS2 are
      double-hinged"), NOT corroborated by the schema or lump: each door is
      ONE entity with one origin/angles/model (a double doorway is two

@@ -179,6 +179,11 @@ type agg struct {
 	header headerInfo
 	meta   metaInfo
 
+	// doorStarts and doorEnds are the RoundStart and RoundEnd ticks, warmup
+	// included: the round boundaries the door timeline's destroyed spans are
+	// cut at (doors.go tracks).
+	doorStarts, doorEnds []int
+
 	players       map[uint64]*playerAgg
 	finalPresent  map[uint64]bool
 	participation map[uint64]map[int]bool

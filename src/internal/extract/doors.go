@@ -30,6 +30,9 @@ type doorTimeline struct {
 	tick  int                      // the current frame's tick
 	byID  map[int]*doorObservation // entity index → what that index is doing now
 	list  []encounter.DoorTrack    // physical doors, in first-sight order
+	// openFrom is each physical door's destruction onset (parallel to list):
+	// the tick its entity was deleted, -1 while a door stands at the origin.
+	openFrom []int
 }
 
 // doorObservation is one entity index's place in its physical door's
@@ -55,6 +58,7 @@ func (d *doorTimeline) beginFrame(tick int) {
 // instead of freezing a stale pose, so "not in the stream" reaches the
 // consumer as unknown rather than as a remembered pose.
 func (d *doorTimeline) observeEntities(ents map[int]*st.Entity) {
+	d.dropAbsent(func(id int) bool { _, ok := ents[id]; return ok })
 	for id, ent := range ents {
 		if ent == nil || ent.ServerClass() == nil || !ent.InPVS() {
 			continue
@@ -88,6 +92,23 @@ func (d *doorTimeline) observeEntities(ents map[int]*st.Entity) {
 		pos := ent.Position()
 		d.observe(d.tick, id, doorServerClass(name),
 			[3]float64{pos.X, pos.Y, pos.Z}, state, yaw)
+	}
+}
+
+// dropAbsent ends the observations of the tracked indices that are no longer
+// in the entity stream (present reports membership). Such an index was
+// DELETED — an entity that merely left the PVS stays in the stream with
+// InPVS false — so its physical door goes missing from this tick until a door
+// stands at its origin again; observe closes the span.
+func (d *doorTimeline) dropAbsent(present func(id int) bool) {
+	for id, o := range d.byID {
+		if present(id) {
+			continue
+		}
+		if d.openFrom[o.track] < 0 {
+			d.openFrom[o.track] = d.tick
+		}
+		delete(d.byID, id)
 	}
 }
 
@@ -142,6 +163,10 @@ func (d *doorTimeline) observe(tick, id int, class string, origin [3]float64, st
 		d.byID[id] = o
 	}
 	t := &d.list[o.track]
+	if from := d.openFrom[o.track]; from >= 0 {
+		t.Gone = append(t.Gone, encounter.DoorSpan{Start: from, End: tick})
+		d.openFrom[o.track] = -1
+	}
 	if o.run >= 0 && o.frame == d.frame-1 &&
 		t.Runs[o.run].State == state && t.Runs[o.run].Yaw == yaw {
 		t.Runs[o.run].End = tick
@@ -163,20 +188,98 @@ func (d *doorTimeline) trackFor(class string, origin [3]float64) int {
 		}
 	}
 	d.list = append(d.list, encounter.DoorTrack{Class: class, Origin: origin})
+	d.openFrom = append(d.openFrom, -1)
 	return len(d.list) - 1
 }
 
 // tracks returns the collected timeline for the parse's occluder, each
 // track's runs in tick order (they are appended in frame order; the sort
 // keeps that guarantee explicit and deterministic).
-func (d *doorTimeline) tracks() []encounter.DoorTrack {
+//
+// starts and ends are the RoundStart and RoundEnd ticks (warmup included).
+// The doors are deleted and recreated at a round start, so a deletion within
+// doorBoundaryWindow of one is that restart's churn: dropped. At a round end
+// the doors go together (see teardown). A span that outlives its round ends
+// at the next boundary, where the restart recreates the doors. A door still
+// missing at the parse's end is destroyed to the last tick.
+func (d *doorTimeline) tracks(starts, ends []int) []encounter.DoorTrack {
+	sort.Ints(starts)
+	sort.Ints(ends)
+	bounds := append(append([]int(nil), starts...), ends...)
+	sort.Ints(bounds)
 	out := make([]encounter.DoorTrack, len(d.list))
 	copy(out, d.list)
+	spans := make([][]encounter.DoorSpan, len(out))
+	var onsets []int
 	for i := range out {
 		runs := out[i].Runs
 		sort.SliceStable(runs, func(a, b int) bool { return runs[a].Start < runs[b].Start })
+		spans[i] = append([]encounter.DoorSpan(nil), out[i].Gone...)
+		if from := d.openFrom[i]; from >= 0 {
+			spans[i] = append(spans[i], encounter.DoorSpan{Start: from, End: d.tick + 1})
+		}
+		for _, g := range spans[i] {
+			onsets = append(onsets, g.Start)
+		}
+		out[i].Gone = nil
+	}
+	sort.Ints(onsets)
+	for i := range out {
+		for _, g := range spans[i] {
+			if g.End <= g.Start || nearBound(starts, g.Start, doorBoundaryWindow) || teardown(ends, onsets, g.Start) {
+				continue
+			}
+			for _, b := range bounds {
+				if b > g.Start {
+					g.End = min(g.End, b)
+					break
+				}
+			}
+			out[i].Gone = append(out[i].Gone, g)
+		}
 	}
 	return out
+}
+
+// doorBoundaryWindow is how close (ticks) a deletion must be to a round
+// boundary to count as that boundary's churn: two seconds at 64 ticks.
+const doorBoundaryWindow = 128
+
+// nearBound reports whether tick lies within window ticks of a bound.
+func nearBound(bounds []int, tick, window int) bool {
+	for _, b := range bounds {
+		if tick-b <= window && b-tick <= window {
+			return true
+		}
+	}
+	return false
+}
+
+// teardown reports whether a deletion just after a round end is that round's
+// teardown: the doors go at the round end together, so a deletion within the
+// window after an end is churn when at least two doors' deletions fall in
+// that window. A lone deletion there is one door going and stays.
+func teardown(ends, onsets []int, tick int) bool {
+	if !afterBound(ends, tick) {
+		return false
+	}
+	n := 0
+	for _, o := range onsets {
+		if o >= tick-doorBoundaryWindow && o <= tick+doorBoundaryWindow && afterBound(ends, o) {
+			n++
+		}
+	}
+	return n >= 2
+}
+
+// afterBound reports whether tick falls within doorBoundaryWindow after a bound.
+func afterBound(bounds []int, tick int) bool {
+	for _, b := range bounds {
+		if tick >= b && tick-b <= doorBoundaryWindow {
+			return true
+		}
+	}
+	return false
 }
 
 // DoorSink receives the parse's COMPLETE door pose timeline in one call

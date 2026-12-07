@@ -28,7 +28,7 @@ func TestDoorTimelineRunsAreFrameContiguous(t *testing.T) {
 	d.beginFrame(106) // ...and comes back under a NEW entity index
 	d.observe(106, 9, "prop_door_rotating", origin, 2, 90)
 
-	tracks := d.tracks()
+	tracks := d.tracks(nil, nil)
 	if len(tracks) != 1 {
 		t.Fatalf("tracks = %d, want 1 physical door", len(tracks))
 	}
@@ -80,7 +80,7 @@ func TestDoorTimelineKeysSurviveRecycledIndices(t *testing.T) {
 	d.beginFrame(4)
 	d.observe(4, 9, "prop_door_rotating", doorA, 0, 0)
 
-	tracks := d.tracks()
+	tracks := d.tracks(nil, nil)
 	if len(tracks) != 2 {
 		t.Fatalf("tracks = %d, want 2 physical doors", len(tracks))
 	}
@@ -114,7 +114,7 @@ func TestDoorTimelineOriginSeparatesSameClassDoors(t *testing.T) {
 	d.observe(1, 5, "prop_door_rotating", [3]float64{0, 0, 0}, 0, 0)
 	d.observe(1, 6, "prop_door_rotating", [3]float64{0, 0.5, 0}, 0, 0) // the same door
 	d.observe(1, 7, "prop_door_rotating", [3]float64{400, 0, 0}, 0, 0)
-	tracks := d.tracks()
+	tracks := d.tracks(nil, nil)
 	if len(tracks) != 2 {
 		t.Fatalf("tracks = %d, want 2 (a 0.5-unit offset folds, a 400-unit one does not)", len(tracks))
 	}
@@ -139,5 +139,94 @@ func TestDoorServerClassNormalization(t *testing.T) {
 		if got := doorServerClass(in); got != want {
 			t.Errorf("doorServerClass(%q) = %q, want %q", in, got, want)
 		}
+	}
+}
+
+// doorGoneFixture is one door seen from tick 1000 to 1010 at origin, with
+// round boundaries at 0 and 5000. present decides, per deletion check, which
+// entity indices the stream still holds.
+func doorGoneFixture(t *testing.T) (*doorTimeline, [3]float64) {
+	t.Helper()
+	var d doorTimeline
+	origin := [3]float64{10, 0, 0}
+	for tick := 1000; tick <= 1010; tick++ {
+		d.beginFrame(tick)
+		d.observe(tick, 5, "prop_door_rotating", origin, 0, 0)
+	}
+	return &d, origin
+}
+
+// TestDoorTimelineDestroyedUntilParseEnd pins a mid-round deletion with no
+// door standing at the origin again: the door is destroyed from the frame it
+// went missing to the parse's last tick.
+func TestDoorTimelineDestroyedUntilParseEnd(t *testing.T) {
+	d, _ := doorGoneFixture(t)
+	d.beginFrame(1200)
+	d.dropAbsent(func(int) bool { return false })
+	d.beginFrame(1500)
+	got := d.tracks([]int{0}, []int{5000})[0].Gone
+	want := []encounter.DoorSpan{{Start: 1200, End: 1501}}
+	if len(got) != 1 || got[0] != want[0] {
+		t.Fatalf("gone = %+v, want %+v", got, want)
+	}
+}
+
+// TestDoorTimelineRespawnEndsDestroyed pins that a door standing at its origin
+// again ends the destroyed span on that tick (the span is [1200, 1300)).
+func TestDoorTimelineRespawnEndsDestroyed(t *testing.T) {
+	d, origin := doorGoneFixture(t)
+	d.beginFrame(1200)
+	d.dropAbsent(func(int) bool { return false })
+	d.beginFrame(1300)
+	d.observe(1300, 7, "prop_door_rotating", origin, 0, 0)
+	d.beginFrame(1400)
+	d.observe(1400, 7, "prop_door_rotating", origin, 0, 0)
+	got := d.tracks([]int{0}, []int{5000})[0].Gone
+	if len(got) != 1 || got[0] != (encounter.DoorSpan{Start: 1200, End: 1300}) {
+		t.Fatalf("gone = %+v, want [1200,1300)", got)
+	}
+}
+
+// TestDoorTimelineRoundBoundaryChurnDropped pins what is NOT a destruction:
+// the deletions at a round restart (every door is recreated there), and the
+// teardown of several doors at a round end. A lone deletion just after a round
+// end is one door going and stays; its span ends at the next round start.
+func TestDoorTimelineRoundBoundaryChurnDropped(t *testing.T) {
+	d, _ := doorGoneFixture(t)
+	d.beginFrame(5010)
+	d.dropAbsent(func(int) bool { return false })
+	d.beginFrame(5050)
+	if got := d.tracks([]int{5000}, nil)[0].Gone; len(got) != 0 {
+		t.Fatalf("restart churn kept as destruction: %+v", got)
+	}
+
+	// Two doors go together at a round end: teardown, not destruction.
+	var e doorTimeline
+	a := [3]float64{10, 0, 0}
+	b := [3]float64{500, 0, 0}
+	for tick := 1000; tick <= 1010; tick++ {
+		e.beginFrame(tick)
+		e.observe(tick, 5, "prop_door_rotating", a, 0, 0)
+		e.observe(tick, 6, "prop_door_rotating", b, 0, 0)
+	}
+	e.beginFrame(1012)
+	e.dropAbsent(func(int) bool { return false })
+	e.beginFrame(3000)
+	for i, tr := range e.tracks(nil, []int{1005}) {
+		if len(tr.Gone) != 0 {
+			t.Fatalf("door %d: teardown kept as destruction: %+v", i, tr.Gone)
+		}
+	}
+
+	// A lone deletion after a round end stays, cut at the next round start.
+	var f doorTimeline
+	f.beginFrame(1000)
+	f.observe(1000, 5, "prop_door_rotating", a, 0, 0)
+	f.beginFrame(1200)
+	f.dropAbsent(func(int) bool { return false })
+	f.beginFrame(9000)
+	got := f.tracks([]int{1400}, []int{1100})[0].Gone
+	if len(got) != 1 || got[0] != (encounter.DoorSpan{Start: 1200, End: 1400}) {
+		t.Fatalf("gone = %+v, want the span cut at the next round start [1200,1400)", got)
 	}
 }

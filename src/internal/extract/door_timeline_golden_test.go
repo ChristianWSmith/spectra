@@ -129,7 +129,29 @@ func TestGoldenNukeDoorTimeline(t *testing.T) {
 	if !openPose {
 		t.Error("no run observed an open yaw (±90): pose never left the closed pose")
 	}
-	t.Logf("tracks=%d runs=%d openRuns=%d maxRunsPerDoor=%d", len(got), runs, states, maxRun)
+	// Destroyed spans: the top-layer door (257,-1310,-416) is deleted alone at
+	// tick 63893, twenty-one ticks after its round ended, and no door stands
+	// at its origin again before the next round start.
+	var destroyed int
+	topDestroyed := false
+	for _, tr := range got {
+		for _, g := range tr.Gone {
+			destroyed++
+			if g.End <= g.Start {
+				t.Errorf("destroyed span runs backwards: %+v at %v", g, tr.Origin)
+			}
+			if tr.Origin == [3]float64{257, -1310, -416} && g.Start == 63893 {
+				topDestroyed = true
+			}
+		}
+	}
+	if destroyed != 24 {
+		t.Errorf("destroyed spans = %d, want 24", destroyed)
+	}
+	if !topDestroyed {
+		t.Error("the top-layer door's destruction at tick 63893 is not a destroyed span")
+	}
+	t.Logf("tracks=%d runs=%d openRuns=%d maxRunsPerDoor=%d destroyed=%d", len(got), runs, states, maxRun, destroyed)
 }
 
 // keys formats tracks' identity keys for a failure message.
