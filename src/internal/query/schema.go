@@ -59,6 +59,14 @@ var tableNotes = map[string]string{
 	"components":        "user components: Svelte 5 source stored by name (builtin components are code, not rows)",
 	"layout_placements": "per-surface component placements (surface, position, component, props JSON, hidden); a surface with no rows renders its builtin",
 	"builtin_overrides": "in-place edits of builtin components (builtin id, source); a builtin with no row renders its shipped source",
+
+	// Trade provenance: the forced subset of the stored trade counts.
+	"match_trade_forced_opps": "per-match FORCED trade opportunities (a teammate's window kill the position model could not credit — out of range or no death position); provenance only, the count is already inside match_trade_opps.opps",
+
+	// Freeze-end per-player samples: the Hero buy-class input and the loadout
+	// the Economy rounds expansion reads (the same instant, the same key).
+	"round_player_freeze_equip": "per-player equipment value at freeze-time end (the per-player split of the side totals; the Hero buy-class input)",
+	"round_player_freeze_gear":  "per-player loadout at freeze-time end: one row per item type held (canonical item name + quantity) — the gear breakdown behind the Economy rounds expansion",
 }
 
 // columnNotes maps table → column → note.

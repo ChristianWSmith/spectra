@@ -3,7 +3,9 @@ package extract
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"math"
+	"slices"
 	"strconv"
 
 	"github.com/ChristianWSmith/spectra/internal/models"
@@ -268,6 +270,66 @@ func freeSpawnPistolValue(weapons []*common.Equipment) int {
 		}
 	}
 	return v
+}
+
+// gearItem is one item type in a player's freeze-time-end loadout: the
+// canonical name and how many the player held of it — the quantized row
+// models.FreezeGearItem stores (round_player_freeze_gear).
+type gearItem struct {
+	name string
+	qty  int
+}
+
+// freezeGearOf reads one participant's freeze-time-end loadout as
+// quantized item types in ascending name order: every inventory entry
+// (Weapons()'s canonical demoinfocs EquipmentType.String() spelling — the
+// same names events.weapon, the mappack icon table and the loadout
+// definitions use) plus the three possession flags the inventory never
+// carries: the defuse kit (models.DefuseKitName), armor and the helmet
+// over it (the exact "Kevlar Vest" / "Kevlar + Helmet" spellings
+// EqKevlar/EqHelmet stringify to). The handler reads those three off the
+// pawn's item services (the death-drop kit read's path) — they are
+// arguments here so this half stays pure and plain-node testable.
+//
+// An entry with no name (EqUnknown, whose String() is the literal
+// "UNKNOWN") is dropped: a loadout row only ever holds a name a reader or
+// the icon map can resolve. The flags never duplicate an inventory
+// spelling of the same item, and the vest row is the helmet row's
+// subsumed case (never both). Sampled at the same instant and from the
+// same participant as moneySample.equip (the handler below), so the two
+// row sets share their key. Pure — freeze_equip_test.go pins it.
+func freezeGearOf(weapons []*common.Equipment, kit, helmet bool, armor int) []gearItem {
+	counts := map[string]int{}
+	for _, w := range weapons {
+		if w == nil {
+			continue
+		}
+		name := w.Type.String()
+		if name == "" || name == "UNKNOWN" {
+			continue
+		}
+		counts[name]++
+	}
+	pose := func(name string) { // one row, never twice
+		if counts[name] == 0 {
+			counts[name] = 1
+		}
+	}
+	if kit {
+		pose(models.DefuseKitName)
+	}
+	if armor > 0 {
+		if helmet {
+			pose("Kevlar + Helmet")
+		} else {
+			pose("Kevlar Vest")
+		}
+	}
+	out := make([]gearItem, 0, len(counts))
+	for _, name := range slices.Sorted(maps.Keys(counts)) {
+		out = append(out, gearItem{name: name, qty: counts[name]})
+	}
+	return out
 }
 
 // utilEquipmentTypes is extract's copy of the utility set: the equipment

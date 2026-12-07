@@ -259,7 +259,7 @@ build('views/Match.svelte'); // hosts both tables as tabs (Rounds / Economy)
 const harnessSrc = `<script>
   import Match from './views/Match.js';
 </script>
-<Match id={3} routeTab={globalThis.__routeTab} nav={(h) => (globalThis.__nav = (globalThis.__nav || []).concat(h))} openDocs={(s) => (globalThis.__docs = (globalThis.__docs || []).concat(s))} />`;
+<Match id={3} routeTab={globalThis.__routeTab} routeSub={globalThis.__routeSub} routeRound={globalThis.__routeRound} nav={(h) => (globalThis.__nav = (globalThis.__nav || []).concat(h))} openDocs={(s) => (globalThis.__docs = (globalThis.__docs || []).concat(s))} />`;
 const harnessOut = join(dir, 'harness.js');
 svelteCompile(harnessSrc, 'harness.svelte', harnessOut);
 
@@ -286,7 +286,7 @@ function check(name, cond, detail = '') {
 }
 
 let inst = null;
-async function showMatch(data, { routeTab = 'Rounds', kv = {} } = {}) {
+async function showMatch(data, { routeTab = 'Rounds', routeSub = '', routeRound = null, kv = {} } = {}) {
   if (inst) {
     unmount(inst);
     inst = null;
@@ -294,6 +294,8 @@ async function showMatch(data, { routeTab = 'Rounds', kv = {} } = {}) {
   globalThis.__svc = data;
   globalThis.__kv = kv;
   globalThis.__routeTab = routeTab;
+  globalThis.__routeSub = routeSub;
+  globalThis.__routeRound = routeRound;
   const target = document.createElement('div');
   document.body.appendChild(target);
   inst = mount(mod.default, { target });
@@ -705,7 +707,7 @@ const identitySeedValues = (ids) => {
 const { DatabaseSync } = await import('node:sqlite');
 const STORE_DDL = readFileSync(join(realpathSync(import.meta.dirname), '..', '..', 'internal', 'store', 'schema.sql'), 'utf8');
 function econDb(countedN, switches) {
-  const tables = ['matches', 'rounds', 'round_economy', 'round_classifications', 'round_side_classes', 'round_player_sides', 'players', 'player_stats', 'teams', 'events'];
+  const tables = ['matches', 'rounds', 'round_economy', 'round_classifications', 'round_side_classes', 'round_player_sides', 'round_player_freeze_equip', 'round_player_freeze_gear', 'players', 'player_stats', 'teams', 'events'];
   const db = new DatabaseSync(':memory:');
   for (const t of tables) {
     const m = new RegExp('CREATE TABLE IF NOT EXISTS ' + t + ' \\([\\s\\S]*?\\n\\);').exec(STORE_DDL);
@@ -724,6 +726,43 @@ function econDb(countedN, switches) {
     run('INSERT INTO round_classifications (match_id, round, label, explanation, rule_version) VALUES (3, ?, ?, ?, ?)', r.number, e.pistolRound ? 'pistol' : '', e.classWhyCT, e.ruleVersion);
     run("INSERT INTO round_side_classes (match_id, round, side, class, why) VALUES (3, ?, 'ct', ?, ?)", r.number, e.classCT, e.classWhyCT);
     run("INSERT INTO round_side_classes (match_id, round, side, class, why) VALUES (3, ?, 't', ?, ?)", r.number, e.classT, e.classWhyT);
+    // The gear expansion's reads: the freeze-end roster values and the loadouts
+    // (round_player_freeze_equip ⋈ round_player_freeze_gear — one row per item
+    // type). alice outranks bob on value, so each side sorts by value. Two
+    // missing-data shapes are seeded deliberately: round 2 has NO row for bob
+    // (the whole t side is absent → the pair pads with dashes and its total is
+    // the dash), and round 3 has bob's value row with no gear rows (his loadout
+    // cell is the dash, never a fabricated item).
+    const GEAR = {
+      A: [['AK-47', 1], ['Flashbang', 2], ['Kevlar + Helmet', 1]],
+      B: [['Galil AR', 1], ['Smoke Grenade', 1]],
+    };
+    const VALUE = { A: 3600, B: 1400 };
+    for (const [steam, all] of Object.entries(GEAR)) {
+      if (steam === 'B' && r.number === 2) continue;
+      const items = steam === 'B' && r.number === 3 ? [] : all;
+      run(
+        'INSERT INTO round_player_freeze_equip (match_id, round, steam_id, side, equip) VALUES (3, ?, ?, ?, ?)',
+        r.number, steam, steam === 'A' ? 'ct' : 't', VALUE[steam],
+      );
+      for (const [item, qty] of items) {
+        run(
+          'INSERT INTO round_player_freeze_gear (match_id, round, steam_id, item, qty) VALUES (3, ?, ?, ?, ?)',
+          r.number, steam, item, qty,
+        );
+      }
+    }
+    // A BOT's freeze-end rows: the roster join filters them out (the roster
+    // rule — a roster snapshot, not an event record), so the expansion never
+    // lists this player however complete its gear is.
+    run(
+      'INSERT INTO round_player_freeze_equip (match_id, round, steam_id, side, equip) VALUES (3, ?, ?, ?, ?)',
+      r.number, 'BOT', 'ct', 5000,
+    );
+    run(
+      'INSERT INTO round_player_freeze_gear (match_id, round, steam_id, item, qty) VALUES (3, ?, ?, ?, ?)',
+      r.number, 'BOT', 'AWP', 1,
+    );
   });
   let seq = 0;
   for (const p of scoreboard) {
@@ -736,6 +775,8 @@ function econDb(countedN, switches) {
   }
   run("INSERT INTO teams (match_id, side, name) VALUES (3, 'ct', 'Alpha')");
   run("INSERT INTO teams (match_id, side, name) VALUES (3, 't', 'Beta')");
+  // The bot roster row the freeze-end inserts above belong to (is_bot = 1).
+  run("INSERT INTO players (match_id, steam_id, name, side, is_bot) VALUES (3, 'BOT', 'botty', 'ct', 1)");
   return db;
 }
 const dbCache = new Map();
@@ -1164,6 +1205,107 @@ check(
   ),
 );
 
+console.log('E2. Economy rounds: the row expansion — one 6-column gear table, roster rule, one at a time');
+{
+  const roundRow = (n) =>
+    rowsOf(table)
+      .filter((tr) => !tr.classList.contains('econ-why-row') && !tr.classList.contains('econ-gear-row'))
+      .find((tr) => roundOf(tr) === String(n));
+  const openGear = () => rowsOf(table).filter((tr) => tr.classList.contains('econ-gear-row'));
+  const click = (el) => el?.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }));
+  const cells = (tr) => [...tr.querySelectorAll('td')].map((td) => td.textContent.replace(/\s+/g, ' ').trim());
+
+  const r1 = roundRow(1);
+  check('round 1 starts collapsed', !!r1 && r1.getAttribute('aria-expanded') === 'false', String(r1?.getAttribute('aria-expanded')));
+  click(r1);
+  await sleep();
+  let gear = openGear();
+  check('one gear expansion opens under round 1', gear.length === 1, String(gear.length));
+  const cell = gear[0]?.querySelector('td');
+  check('the expansion spans every column (colspan 9)', cell?.getAttribute('colspan') === '9', String(cell?.getAttribute('colspan')));
+  const nt = gear[0]?.querySelector('table.econ-gear');
+  check('the gear table is a data-table carrying its own econ-gear class', !!nt && nt.classList.contains('data-table'), String(nt?.className));
+  const heads = nt ? [...nt.querySelectorAll('thead th')].map((th) => th.textContent.trim()) : [];
+  check(
+    'six headers: team · Value · Loadout · Loadout · Value · team',
+    heads.length === 6 && heads[1] === 'Value' && heads[2] === 'Loadout' && heads[3] === 'Loadout' && heads[4] === 'Value',
+    JSON.stringify(heads),
+  );
+  check('the outer headers are the two team names', [heads[0], heads[5]].sort().join(',') === 'Alpha,Beta', JSON.stringify([heads[0], heads[5]]));
+
+  const body = nt ? [...nt.tBodies[0].rows] : [];
+  check('two paired rows + the totals row', body.length === 2, String(body.length));
+  const p1 = cells(body[0] || document.createElement('tr'));
+  check(
+    'row 1 pairs alice against bob, each with her own equipment value',
+    p1.length === 6 && p1[0] === 'alice' && p1[5] === 'bob' && p1[1] === '$3,600' && p1[4] === '$1,400',
+    JSON.stringify(p1),
+  );
+  check(
+    'alice’s loadout carries AK-47, the two flashes and the helmet (icon, name or both)',
+    p1[2]?.includes('AK-47') && p1[2]?.includes('Flashbang') && p1[2]?.includes('Kevlar + Helmet') && p1[2]?.includes('×2'),
+    JSON.stringify(p1[2]),
+  );
+  check(
+    'bob’s loadout carries his rifle and smoke',
+    p1[3]?.includes('Galil AR') && p1[3]?.includes('Smoke Grenade'),
+    JSON.stringify(p1[3]),
+  );
+  const tot = cells(body[1] || document.createElement('tr'));
+  check(
+    'the totals row: -, team total, -, -, team total, -',
+    tot.length === 6 && tot[0] === '—Team total' && tot[1] === '$3,600' && tot[2] === '—' && tot[3] === '—' && tot[4] === '$1,400' && tot[5] === '—',
+    JSON.stringify(tot),
+  );
+  check(
+    'the bot’s rows never reach the roster (a roster snapshot, not an event record)',
+    gear[0] && !gear[0].textContent.includes('botty') && !gear[0].textContent.includes('AWP'),
+    (gear[0]?.textContent || '').replace(/\s+/g, ' ').slice(0, 200),
+  );
+  check('round 1 reports expanded', r1.getAttribute('aria-expanded') === 'true', String(r1?.getAttribute('aria-expanded')));
+
+  // One at a time (rowexpand.js): opening another row collapses this one.
+  const r3 = roundRow(3);
+  click(r3);
+  await sleep();
+  gear = openGear();
+  check(
+    'opening round 3 collapses round 1 (ONE expanded row at a time)',
+    gear.length === 1 && r1.getAttribute('aria-expanded') === 'false' && r3.getAttribute('aria-expanded') === 'true',
+    `${gear.length}/${r1.getAttribute('aria-expanded')}/${r3.getAttribute('aria-expanded')}`,
+  );
+  const tableOf = (g) => g?.querySelector('table.econ-gear');
+  const rowsOfTable = (g) => {
+    const t = tableOf(g);
+    return t && t.tBodies[0] ? [...t.tBodies[0].rows] : [];
+  };
+  const p3 = cells(rowsOfTable(gear[0])[0] || document.createElement('tr'));
+  check(
+    'round 3: bob keeps his value and his stored-nothing loadout is the dash (never a fabricated item)',
+    p3[3] === '—' && p3[4] === '$1,400',
+    JSON.stringify(p3),
+  );
+
+  // Round 2: the whole t side is absent → the pair pads with dashes and the
+  // side total is the dash, never $0.
+  click(roundRow(2));
+  await sleep();
+  gear = openGear();
+  const body2 = rowsOfTable(gear[0]);
+  const pad = cells(body2[0] || document.createElement('tr'));
+  const tot2 = cells(body2[1] || document.createElement('tr'));
+  check(
+    'round 2 pads the absent side with the dash cells',
+    pad.length === 6 && pad[3] === '—' && pad[4] === '—' && pad[5] === '—',
+    JSON.stringify(pad),
+  );
+  check('…and its total is the dash, never a fabricated $0', tot2[4] === '—' && tot2[1] === '$3,600', JSON.stringify(tot2));
+
+  click(roundRow(2));
+  await sleep();
+  check('clicking the open row collapses it', openGear().length === 0, String(openGear().length));
+}
+
 await econSub(root, 'Economy overview');
 console.log('F. EconCurve: one path per team per MONEY era — gaps at resets, one side color each');
 const paths = [...root.querySelectorAll('.econ-line')];
@@ -1228,15 +1370,16 @@ check(
   !root.textContent.includes('solid = match winner') &&
     !root.textContent.includes('match winner undecided'),
 );
-// W3a (V5c): BOTH round links out of the curve carry the Economy origin.
+// The curve's round buttons deep-link THIS table's expansion: the economy
+// rounds sub-tab with ?round=N (the reroute off the Rounds tab's round detail).
 {
   globalThis.__nav = [];
   root.querySelectorAll('.econ-hit')[0]?.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }));
   await sleep();
   const hitNav = (globalThis.__nav || []).slice();
   check(
-    'the curve hit-rect opens the Rounds tab with that round expanded',
-    hitNav.length === 1 && hitNav[0] === '/match/3/rounds?round=1',
+    'the curve hit-rect opens the economy rounds sub-tab with that round expanded',
+    hitNav.length === 1 && hitNav[0] === '/match/3/economy/rounds?round=1',
     JSON.stringify(hitNav),
   );
 }
@@ -1246,8 +1389,8 @@ check(
   await sleep();
   const stripNav = (globalThis.__nav || []).slice();
   check(
-    'the winner-strip button opens the Rounds tab with that round expanded',
-    stripNav.length === 1 && stripNav[0] === '/match/3/rounds?round=1',
+    'the winner-strip button opens the economy rounds sub-tab with that round expanded',
+    stripNav.length === 1 && stripNav[0] === '/match/3/economy/rounds?round=1',
     JSON.stringify(stripNav),
   );
 }
@@ -1668,6 +1811,36 @@ console.log('S. per-round death columns: no stored round rows (or NULL values) �
       trS ? `${trS.children[5]?.textContent.trim()} / ${trS.children[6]?.textContent.trim()}` : 'no round-1 row',
     );
   }
+}
+
+// ---------------------------------------------------------------------------
+// Section T: a link-reached expansion is ROUTE STATE — ?round=N on the economy
+// rounds sub-tab opens that round's row on arrival (the deep link the
+// overview's round buttons now carry, F0 above).
+console.log('T. a ?round=N deep link opens that round’s gear expansion on arrival');
+{
+  const rootT = await showMatch(dataFor(13), { routeTab: 'Economy', routeSub: 'rounds', routeRound: 3 });
+  await sleep();
+  await sleep();
+  const tableT = rootT.querySelector('.econ-table');
+  const gearT = tableT ? rowsOf(tableT).filter((tr) => tr.classList.contains('econ-gear-row')) : [];
+  check('the rounds sub-tab opens with exactly one expansion', gearT.length === 1, String(gearT.length));
+  const rowT = tableT ? rowFor(tableT, 3) : null;
+  check(
+    'it is round 3’s row that reports expanded',
+    !!rowT && rowT.getAttribute('aria-expanded') === 'true',
+    String(rowT?.getAttribute('aria-expanded')),
+  );
+  check(
+    'its gear table holds the round’s loadout (alice’s AK-47)',
+    !!gearT[0] && gearT[0].textContent.includes('AK-47') && gearT[0].textContent.includes('alice'),
+    (gearT[0]?.textContent || '').replace(/\s+/g, ' ').slice(0, 160),
+  );
+  check(
+    'no OTHER round reports expanded (one at a time, seeded once)',
+    [...tableT.querySelectorAll('tr[aria-expanded="true"]')].length === 1,
+    String(tableT.querySelectorAll('tr[aria-expanded="true"]').length),
+  );
 }
 
 check('no runtime errors', errors.length === 0, errors.map((e) => e.message).join(' | '));

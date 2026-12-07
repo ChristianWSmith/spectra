@@ -1,5 +1,5 @@
 <script>
-  import { openRoundsTab, openRow, economySource, S, verdictRanks } from 'spectra/helpers';
+  import { openEconRoundsTab, openRow, economySource, S, verdictRanks } from 'spectra/helpers';
   import { EmptyNote } from 'spectra/helpers';
   import { DASH } from 'spectra/helpers';
   import { WinnerCell } from 'spectra/helpers';
@@ -135,7 +135,10 @@
     );
   }
 
-  const openRound = (round) => openRoundsTab(spectra, context.matchId, round);
+  // The round buttons (chart columns and the round strip) deep-link the Economy
+  // rounds SUB-TAB with this round's gear expansion asked open (?round=N) — the
+  // expansion of THIS table, not the Rounds tab's round detail.
+  const openRound = (round) => openEconRoundsTab(spectra, context.matchId, round);
 
   function columns(r, key) {
     return econColumns(r, key);

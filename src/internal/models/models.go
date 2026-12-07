@@ -570,6 +570,23 @@ type RoundFreezeEquip struct {
 	Equip   int    `json:"equip"`
 }
 
+// FreezeGearItem is ONE item type in one player's freeze-time-end loadout
+// (round_player_freeze_gear): the canonical equipment name (demoinfocs'
+// EquipmentType.String() — the same spelling the mappack icon table keys
+// on) and how many of them the player held at that instant. The kit, armor
+// and helmet ride as their own canonical names (DefuseKitName and the two
+// Kevlar spellings) because Weapons() never carries them — extract reads
+// them off the pawn's item services beside the inventory (extract
+// freezeGearOf). Quantized (name → count), one row per item type per
+// player per round; the set sampled at the same instant as
+// RoundFreezeEquip, so the two row sets share their key.
+type FreezeGearItem struct {
+	Round   int    `json:"round"`
+	SteamID string `json:"steamId"`
+	Item    string `json:"item"`
+	Qty     int    `json:"qty"`
+}
+
 // DeathPosition is one participant's place at a death tick: the victim
 // (Alive false) at the death position, or a living participant (Alive
 // true). X/Y/Z are nil when the source had no position for that player.
@@ -623,6 +640,14 @@ type ExtractedMatch struct {
 	// (RoundFreezeEquip — one row per playing participant per round),
 	// written to round_player_freeze_equip; the Hero classification input.
 	RoundFreezeEquip []RoundFreezeEquip `json:"roundFreezeEquip"`
+	// RoundFreezeGear are the freeze-end per-player loadouts
+	// (FreezeGearItem — one row per item type per player per round),
+	// written to round_player_freeze_gear: the gear list behind the Economy
+	// rounds expansion's per-player loadout columns. Same sample instant
+	// (and the same key) as RoundFreezeEquip; a match imported before this
+	// table existed has no rows, so its expansion shows no gear (never a
+	// guessed loadout).
+	RoundFreezeGear []FreezeGearItem `json:"roundFreezeGear"`
 	// DeathInventory is the full inventory each victim held at the kill
 	// tick (DeathInventoryItem) — persisted to death_inventory.
 	DeathInventory []DeathInventoryItem `json:"deathInventory"`

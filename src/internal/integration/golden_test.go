@@ -638,6 +638,46 @@ func runGoldenAnalytics(t *testing.T, m *models.ExtractedMatch, st *store.Store,
 			below, blocked)
 	}
 
+	// ---- per-player freeze-end LOADOUTS (the gear expansion's source) ----
+	// The same freeze-end samples store each playing participant's loadout
+	// (round_player_freeze_gear, one row per item type): the capture must
+	// reach the extract, every row must be a quantized named item, and every
+	// gear row's player round must have the equip-value row it was sampled
+	// beside (the two sets are gated together).
+	{
+		if len(m.RoundFreezeGear) == 0 {
+			t.Error("no freeze-end gear rows — the loadout capture never reached the extract")
+		}
+		type rk struct {
+			round int
+			steam string
+		}
+		valued := map[rk]bool{}
+		for _, fe := range m.RoundFreezeEquip {
+			valued[rk{fe.Round, fe.SteamID}] = true
+		}
+		items := map[string]int{}
+		for _, g := range m.RoundFreezeGear {
+			if g.Qty < 1 {
+				t.Errorf("gear round %d %s item %q qty = %d, want >= 1", g.Round, g.SteamID, g.Item, g.Qty)
+			}
+			if g.Item == "" || g.Item == "UNKNOWN" {
+				t.Errorf("gear round %d %s holds an unnamed item", g.Round, g.SteamID)
+			}
+			if !valued[rk{g.Round, g.SteamID}] {
+				t.Errorf("gear round %d %s (%q) has no freeze-equip row of the same key", g.Round, g.SteamID, g.Item)
+			}
+			items[g.Item]++
+		}
+		// The kit/armor/helmet flags Weapons() never carries are folded in as
+		// their own canonical names — at least one of the three appears in a
+		// full-buy-heavy match like the golden one.
+		if items["Kevlar + Helmet"]+items["Kevlar Vest"]+items["Defuse Kit"] == 0 {
+			t.Errorf("no armor or kit row in the freeze-end loadouts (%d items total)", len(m.RoundFreezeGear))
+		}
+		t.Logf("freeze-end loadouts: %d rows over %d distinct items", len(m.RoundFreezeGear), len(items))
+	}
+
 	engs, err := st.GetKillTags(id, "")
 	if err != nil {
 		t.Fatalf("GetKillTags: %v", err)

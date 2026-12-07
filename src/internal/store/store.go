@@ -40,7 +40,7 @@ const interruptedJobErr = "interrupted by restart"
 // before SaveExtracted, so it rides streamedChildTables (ticks.go).
 var childTables = []string{
 	"events", "generic_events", "chat", "sound_events", "round_economy", "rounds",
-	"round_player_sides", "round_player_money", "round_player_freeze_equip", "death_inventory", "death_positions", "player_stats", "players", "teams", "warnings",
+	"round_player_sides", "round_player_money", "round_player_freeze_equip", "round_player_freeze_gear", "death_inventory", "death_positions", "player_stats", "players", "teams", "warnings",
 	"round_classifications", "round_side_classes", "player_round_stats",
 	"kill_tags", "utility_events", "match_trade_opps", "match_trade_forced_opps",
 	"encounter_window_samples", "encounters", "encounter_windows",

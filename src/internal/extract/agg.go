@@ -68,6 +68,9 @@ type finalPlayer struct {
 // pistols this participant still holds at the same instant
 // (extract.freeSpawnPistolValue) — freezeEnd sums it per side into
 // round_economy.free_pistol_value.
+// gear is the participant's whole loadout at the same instant
+// (extract.freezeGearOf, quantized name → count) — freezeEnd stores it
+// per row (round_player_freeze_gear) beside the equip value above.
 type moneySample struct {
 	key        uint64
 	name       string
@@ -76,6 +79,7 @@ type moneySample struct {
 	equip      int
 	spent      int
 	freePistol int
+	gear       []gearItem
 }
 
 // moneyEndSample is one participant's round-END economy reading — the
@@ -243,6 +247,13 @@ type agg struct {
 	// participant per counted round, the per-player split of economy's
 	// side totals and the Hero classification input.
 	freezeEquip []models.RoundFreezeEquip
+
+	// freezeGear holds the freeze-end per-player LOADOUTS
+	// (moneySample.gear → models.FreezeGearItem, one row per item type per
+	// participant per counted round) — round_player_freeze_gear, the gear list
+	// behind the Economy rounds expansion's per-player loadout columns.
+	// Same gate as freezeEquip (a row exists iff a freeze-equip row does).
+	freezeGear []models.FreezeGearItem
 
 	// roundMoney holds the round-end per-player economy samples
 	// (moneyEndSample → models.RoundPlayerMoney) behind player_round_stats'
@@ -667,6 +678,14 @@ func (a *agg) freezeEnd(tick, equipCT, equipT, scoreCT, scoreT int, samples []mo
 				a.freezeEquip = append(a.freezeEquip, models.RoundFreezeEquip{
 					Round: r.number, SteamID: keyStr(s.key), Side: s.side, Equip: s.equip,
 				})
+				// The same instant's loadout (kit/armor/helmet included):
+				// round_player_freeze_gear's rows are keyed exactly like the
+				// equip rows above, one row per item type held.
+				for _, g := range s.gear {
+					a.freezeGear = append(a.freezeGear, models.FreezeGearItem{
+						Round: r.number, SteamID: keyStr(s.key), Item: g.name, Qty: g.qty,
+					})
+				}
 			}
 			sum[s.side] += s.money
 			cnt[s.side]++

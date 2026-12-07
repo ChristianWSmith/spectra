@@ -64,6 +64,12 @@ export function openReplay(spectra, matchId, { filter, ...extras } = {}) {
 export function openRoundsTab(spectra, matchId, round) {
   spectra.navigate(roundsTabHash(matchId, round));
 }
+// openEconRoundsTab navigates to a match's economy rounds SUB-TAB at a round,
+// with ?round=N — the route state the rounds panel seeds that round's gear
+// expansion from (the Economy overview's round buttons deep-link here).
+export function openEconRoundsTab(spectra, matchId, round) {
+  spectra.navigate(hashOf('/' + matchTab(matchId, 'economy') + '/rounds', { round }));
+}
 // rowOf shapes one result row (an array of columns) into an object. Each spec entry is
 // [column, kind]: 'str' is the text (or '' when absent), 'count' a number (0 when
 // absent), 'num' a number (NaN when absent) and 'raw' the column as a Number.
@@ -353,6 +359,9 @@ export { economySource } from './economysource.svelte.js';
 export { iconURL, loadIconManifest } from './replay/icons.js';
 export { fmtBytes, fmtDate, fmtDuration, fmtMetric, fmtPatch, fmtPercent, plural } from './fmt.js';
 export { CONTROL_SELECTOR, openRow } from './keys.js';
+// Expandable-row tables: THE one-at-a-time rule over the host's own open-row
+// array (rowexpand.js holds the documented pattern).
+export { toggleExpanded, seedExpanded } from './rowexpand.js';
 export { HEAT_CORE_KINDS, HEAT_GRENADE_DET_KINDS, HEAT_GRENADE_THROW_KINDS, heatKindLabel, heatRegionFilter, heatRegionTakesBBox } from './heatkinds.js';
 export { DEATH_STOPS, HEAT_STOPS, rampCss, signedRampCss } from './heatramp.js';
 export { loadMapPack } from './components/mapxform.js';

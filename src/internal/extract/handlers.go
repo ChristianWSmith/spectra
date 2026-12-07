@@ -108,6 +108,12 @@ func registerHandlers(p *demoinfocs.Parser, a *agg) {
 				// instant — never paid for, yet counted at $200 each in
 				// the game's equipment value (see freeSpawnPistolValue).
 				freePistol: freeSpawnPistolValue(pl.Weapons()),
+				// The whole loadout at this instant — inventory plus the
+				// kit/armor/helmet flags Weapons() never carries (the
+				// pawn reads are the death-drop kit read's path). Read off
+				// the same participant as the equip value above, so the two
+				// row sets agree.
+				gear: freezeGearOf(pl.Weapons(), pl.HasDefuseKit(), pl.HasHelmet(), pl.Armor()),
 			})
 		}
 		a.freezeEnd(gs.IngameTick(), equipCT, equipT, scoreCT, scoreT, samples)

@@ -204,6 +204,37 @@ CREATE TABLE IF NOT EXISTS round_player_freeze_equip (
 	PRIMARY KEY (match_id, round, steam_id)
 );
 
+-- Freeze-end per-player LOADOUTS (ingest-owned, SaveExtracted's only
+-- writer — same family as round_player_freeze_equip, sampled in the same
+-- handler at the same instant): ONE row per item type a playing
+-- participant held at freeze time end (post-buy — the moment the
+-- equipment value and the Hero/buy classification already sample),
+-- quantized name → count. The name is canonical: demoinfocs'
+-- EquipmentType.String(), the same spelling the mappack icon table and
+-- the loadout definitions key on ("AK-47", "Smoke Grenade", "Zeus x27",
+-- …), with the three possession Weapons() never carries folded in as
+-- their own canonical names — the defuse kit, armor and the helmet over
+-- it (extract.freezeGearOf). THE gear list behind the Economy rounds
+-- expansion's per-player loadout columns, read through players like any
+-- roster read (humans only).
+-- Sampled only for players playing at freeze end — keyed exactly like
+-- round_player_freeze_equip, so the value and the gear of one player
+-- round always pair. A match imported before this table existed has no
+-- rows: its expansion shows the missing-value dash, never a guessed
+-- loadout (reprocessing it is what fills them).
+-- NEW TABLE (the round_side_classes / round_player_freeze_equip
+-- precedent): the baseline only CREATEs, so a new table reaches every
+-- existing database at Open while a new column on an existing table
+-- would NOT.
+CREATE TABLE IF NOT EXISTS round_player_freeze_gear (
+	match_id INTEGER NOT NULL REFERENCES matches(id) ON DELETE CASCADE,
+	round INTEGER NOT NULL,
+	steam_id TEXT NOT NULL,
+	item TEXT NOT NULL,
+	qty INTEGER NOT NULL DEFAULT 1,
+	PRIMARY KEY (match_id, round, steam_id, item)
+);
+
 -- death_inventory: the full inventory each victim held at the kill tick,
 -- one row per item (kind primary|secondary|util|knife_or_other|kit; the
 -- kit row is not inventory). Slot is the inventory index (kit after it);

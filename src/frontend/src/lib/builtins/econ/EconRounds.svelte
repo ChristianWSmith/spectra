@@ -4,6 +4,7 @@
   import { bySide, openReplay, matchTab, openRoundsTab, economySource, whileCurrent, progressive, errText, S } from 'spectra/helpers';
   import { EmptyNote } from 'spectra/helpers';
   import { WinnerCell, sideAtRound } from 'spectra/helpers';
+  import { openRow, CONTROL_SELECTOR, toggleExpanded, seedExpanded, loadThen, openPlayer, WeaponCell } from 'spectra/helpers';
   import {
   fmtInt,
   fmtMoney,
@@ -16,14 +17,20 @@
   roundWinnerTeam,
   lossPips,
   entryLoopSpan,
+  DASH,
+  teamKeyAt,
 } from 'spectra/helpers';
 
   // Economy rounds: one row per counted round. Deaths are the stored round-grain
   // metric raw_player_round_deaths, read per round and summed per side; a round
   // with no stored value shows a dash.
+  // A row is expandable: it opens the round's gear breakdown — the loadout both
+  // sides held at freeze time end, one column per side (rowexpand.js's one-row-
+  // at-a-time rule). `expandRound` is the round the URL asks open (?round=N), the
+  // same route state the Rounds tab's expansion is seeded from.
   // Mounted by a composer, the economy comes from it (the props below). Mounted alone (a component preview),
   // the panel loads the match's economy itself, so it shows the real data either way.
-  let { spectra, context, back = '', ...given } = $props();
+  let { spectra, context, back = '', expandRound = null, ...given } = $props();
   const src = economySource(() => ({ spectra, context, given }));
   const rows = $derived(src.rows);
   const rounds = $derived(src.rounds);
@@ -109,6 +116,134 @@
     return { n, text: n == null ? '' : fmtInt(n), read };
   }
 
+  // --- The gear expansion: one round's loadout per side --------------------
+
+  // SQL_GEAR: one round's freeze-end roster — each playing human's equipment
+  // value (round_player_freeze_equip) with their items (round_player_freeze_gear,
+  // LEFT joined, so a player with no stored loadout keeps their row and the
+  // missing items read as the dash, never fabricated). The players join filters
+  // bots: this is a roster snapshot, not an event record. An econ panel reads
+  // its own tables — never player_round_stats (econutilpanels.test.js).
+  const SQL_GEAR =
+    'SELECT f.steam_id, p.name, f.side, f.equip, g.item, g.qty ' +
+    'FROM round_player_freeze_equip f ' +
+    'JOIN players p ON p.match_id = f.match_id AND p.steam_id = f.steam_id AND p.is_bot = 0 ' +
+    'LEFT JOIN round_player_freeze_gear g ON g.match_id = f.match_id AND g.round = f.round AND g.steam_id = f.steam_id ' +
+    'WHERE f.match_id = :match_id AND f.round = :round ' +
+    'ORDER BY f.side, f.equip DESC, f.steam_id, g.item';
+
+  // The expanded row: ONE at a time by default (rowexpand.js holds the shared
+  // rule and the pattern; this table takes the default, no override).
+  let open = $state([]);
+  // One round's gear read, keyed by round: a Slot-shaped state (pending, failed,
+  // nodata) or { state: 'value', value: { ct, t, totalCT, totalT } }.
+  let gear = $state({});
+  // The rounds a load has already started — a plain Set, so the load effect below
+  // never re-runs (and never restarts a round) when a gear read lands.
+  const gearStarted = new Set();
+  let seededFor = null; // the URL seed runs once per round it names
+  // The loads' currency: false once the panel's inputs changed (a new match) or
+  // the panel unmounted, so a late gear read never lands on the wrong match.
+  let gearCurrent = () => true;
+
+  // A new match clears every expansion and its reads, and re-arms the currency.
+  $effect(() => {
+    void context.matchId;
+    gear = {};
+    gearStarted.clear();
+    open = [];
+    seededFor = null;
+    let live = true;
+    gearCurrent = () => live;
+    return () => {
+      live = false;
+    };
+  });
+
+  // The gear read runs as rows expand (a URL-seeded expansion loads the same
+  // way): one read per round, kept for the panel's life, applied only while the
+  // inputs that started it still hold (loadThen's isCurrent gate).
+  $effect(() => {
+    const rounds = open;
+    const matchId = context.matchId;
+    for (const round of rounds) {
+      if (matchId == null || gearStarted.has(round)) continue;
+      gearStarted.add(round);
+      gear = { ...gear, [round]: { state: 'pending', value: null, error: '' } };
+      loadThen(
+        gearCurrent,
+        spectra.queryAsReady(SQL_GEAR, { match_id: matchId, round }),
+        (res) => {
+          gear = { ...gear, [round]: gearState(res.rows) };
+        },
+        (e) => {
+          spectra.report(e);
+          gear = { ...gear, [round]: { state: 'failed', value: null, error: errText(e) } };
+        },
+      );
+    }
+  });
+
+  // The URL asks a round open (?round=N), seeded once its rows are here; a user's
+  // own collapse stands (this panel never writes the URL).
+  $effect(() => {
+    const want = expandRound == null || expandRound === '' ? null : Number(expandRound);
+    const list = rows.map((x) => x.round);
+    if (want === seededFor || list.length === 0) return;
+    seededFor = want;
+    const next = seedExpanded(want, (n) => list.includes(n));
+    if (next.length) open = next;
+  });
+
+  // gearState: one round's gear rows → the two per-side rosters and the team
+  // totals. Each roster is sorted by equipment value, HIGHEST FIRST (the owner's
+  // ruling) so the sides pair positionally; the totals are the sum of the SHOWN
+  // rows — never round_economy.equip_value — so a bot-laden match can never
+  // disagree with what is on screen. A round with no rows at all is nodata: the
+  // missing-loadout line, never a fabricated zero.
+  function gearState(rs) {
+    const bySteam = new Map();
+    for (const r of rs) {
+      const [steam, name, side, equip, item, qty] = r;
+      let p = bySteam.get(steam);
+      if (!p) {
+        p = {
+          steamId: steam,
+          name: name || steam,
+          side: side === 't' ? 't' : 'ct',
+          equip: Number(equip) || 0,
+          items: [],
+        };
+        bySteam.set(steam, p);
+      }
+      if (item) p.items.push({ name: item, qty: Number(qty) || 1 });
+    }
+    const roster = (s) => [...bySteam.values()].filter((p) => p.side === s).sort((a, b) => b.equip - a.equip);
+    const ct = roster('ct');
+    const t = roster('t');
+    if (ct.length === 0 && t.length === 0) return { state: 'nodata', value: null, error: '' };
+    const total = (ps) => (ps.length ? ps.reduce((sum, p) => sum + p.equip, 0) : null);
+    return { state: 'value', value: { ct, t, totalCT: total(ct), totalT: total(t) }, error: '' };
+  }
+
+  // The paired rows of an open round: both sides zip-joined positionally, the
+  // shorter side padded with the canonical dash cells.
+  function gearPairs(v) {
+    const n = Math.max(v.ct.length, v.t.length);
+    return Array.from({ length: n }, (_, i) => ({ l: v.ct[i] || null, r: v.t[i] || null }));
+  }
+
+  // The team each side's column belongs to AT this round (its final-side name
+  // through side parity); the side itself when the team cannot be placed.
+  function gearTeamName(side, index) {
+    const key = teamKeyAt(side, index, rows.length, sideSwitches);
+    return (key && names[key]) || side.toUpperCase();
+  }
+
+  function toggleGear(round) {
+    open = toggleExpanded(open, round);
+  }
+
   const sepFlags = $derived(separatorFlags(rows.map((r) => ({ number: r.round }))));
 
   function winnerName(r) {
@@ -154,6 +289,74 @@
   });
 </script>
 
+<!-- The expansion's content: the round's two team columns (one per side, each
+     roster sorted by equipment value and paired positionally) with the totals
+     row of the shown rows. Declared before the table renders it. -->
+{#snippet gearBlock(r, ri)}
+  {@const g = gear[r.round]}
+  <table class="data-table econ-gear">
+    <caption class="sr-only">{S.economy.gearCaption}</caption>
+    <thead>
+      <tr>
+        <th scope="col">{gearTeamName('ct', ri)}</th>
+        <th scope="col" class="num">{S.economy.gearColValue}</th>
+        <th scope="col">{S.economy.gearColLoadout}</th>
+        <th scope="col">{S.economy.gearColLoadout}</th>
+        <th scope="col" class="num">{S.economy.gearColValue}</th>
+        <th scope="col">{gearTeamName('t', ri)}</th>
+      </tr>
+    </thead>
+    <tbody>
+      {#if g && g.state === 'value'}
+        {#each gearPairs(g.value) as p, i (i)}
+          <tr>
+            <td>
+              {#if p.l}
+                <button class="btn small ghost econ-gear-name" onclick={() => openPlayer(spectra, p.l.steamId)}>{p.l.name}</button>
+              {:else}{DASH}{/if}
+            </td>
+            <td class="num mono">{p.l ? fmtMoney(p.l.equip) : DASH}</td>
+            <td>
+              {#if p.l && p.l.items.length}
+                {#each p.l.items as it (it.name)}
+                  <span class="econ-gear-item"><WeaponCell name={it.name} manifest={icons} />{#if it.qty > 1}<span class="econ-gear-qty">×{it.qty}</span>{/if}</span>
+                {/each}
+              {:else}{DASH}{/if}
+            </td>
+            <td>
+              {#if p.r && p.r.items.length}
+                {#each p.r.items as it (it.name)}
+                  <span class="econ-gear-item"><WeaponCell name={it.name} manifest={icons} />{#if it.qty > 1}<span class="econ-gear-qty">×{it.qty}</span>{/if}</span>
+                {/each}
+              {:else}{DASH}{/if}
+            </td>
+            <td class="num mono">{p.r ? fmtMoney(p.r.equip) : DASH}</td>
+            <td>
+              {#if p.r}
+                <button class="btn small ghost econ-gear-name" onclick={() => openPlayer(spectra, p.r.steamId)}>{p.r.name}</button>
+              {:else}{DASH}{/if}
+            </td>
+          </tr>
+        {/each}
+        <!-- The totals: the sum of the rows SHOWN above (never the stored side
+             total), so a bot-laden match cannot disagree with the table. -->
+        <tr class="econ-gear-totals">
+          <td>{DASH}<span class="sr-only">{S.economy.gearTotal}</span></td>
+          <td class="num mono">{g.value.totalCT == null ? DASH : fmtMoney(g.value.totalCT)}</td>
+          <td>{DASH}</td>
+          <td>{DASH}</td>
+          <td class="num mono">{g.value.totalT == null ? DASH : fmtMoney(g.value.totalT)}</td>
+          <td>{DASH}</td>
+        </tr>
+      {:else}
+        <tr>
+          <td colspan="6" class="econ-gear-state"><Slot read={g} fallback={S.economy.gearNone} /></td>
+        </tr>
+      {/if}
+    </tbody>
+  </table>
+{/snippet}
+
 <div>
   <h2>{S.economy.colRounds}</h2>
   {#if rows.length === 0}
@@ -179,7 +382,13 @@
           {@const tc = classChip('t', r)}
           {@const dCT = deathCell(r.round, 'ct')}
           {@const dT = deathCell(r.round, 't')}
-          <tr class:split-before={ri > 0 && sepFlags[ri - 1]}>
+          <tr
+            class="clickable"
+            class:split-before={ri > 0 && sepFlags[ri - 1]}
+            tabindex="0"
+            aria-expanded={open.includes(r.round)}
+            {...openRow(() => toggleGear(r.round), { ignore: CONTROL_SELECTOR, enterOnly: true })}
+          >
             <td>
               <button
                 class="btn small ghost"
@@ -283,6 +492,11 @@
               </td>
             </tr>
           {/if}
+          {#if open.includes(r.round)}
+            <tr class="econ-gear-row">
+              <td colspan="9">{@render gearBlock(r, ri)}</td>
+            </tr>
+          {/if}
         {/each}
       {/snippet}
     </DataTable>
@@ -290,6 +504,29 @@
 </div>
 
 <style>
+  /* The gear expansion: the nested table shrinks to its own content and centers
+     in the full-width row cell (.data-table is width:100% everywhere — the
+     expansion is a centered block under its round, never a stretched one). */
+  .econ-gear {
+    width: auto;
+    margin-inline: auto;
+  }
+  .econ-gear-totals td {
+    border-top: 1px solid var(--border);
+    font-weight: 600;
+  }
+  /* One item's icon and its repeat count: kept on one line, never split. */
+  .econ-gear-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    margin-right: 6px;
+    white-space: nowrap;
+  }
+  .econ-gear-qty {
+    font-size: 0.8em;
+    color: var(--muted);
+  }
   /* The pending marker (a read still in flight): the MetricCell dot, in the CT side colour. */
   .econ-skulls {
     white-space: nowrap;

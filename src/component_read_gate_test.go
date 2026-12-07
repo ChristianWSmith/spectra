@@ -41,6 +41,14 @@ func TestComponentQueryRefusesMetricValuesMetricRefReadsFresh(t *testing.T) {
 		t.Fatalf("raw-table component read refused: err=%v res.Err=%q", err, raw.Err)
 	}
 
+	// The freeze-end loadout table (the gear expansion's read) is a fact
+	// table like events: a component may read it directly, and only the
+	// stored-value tables above are refused.
+	gear, err := qs.ComponentQuery(`SELECT COUNT(*) AS n FROM round_player_freeze_gear`)
+	if err != nil || gear.Err != "" {
+		t.Fatalf("round_player_freeze_gear component read refused: err=%v res.Err=%q", err, gear.Err)
+	}
+
 	stored := rawStored(t, f.st, x.ID)
 	if len(stored) == 0 {
 		t.Fatal("sweep stored no rows for the source metric")

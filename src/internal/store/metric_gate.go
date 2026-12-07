@@ -71,6 +71,11 @@ var metricReadable = map[string]bool{
 	"round_side_classes":        true,
 	"round_player_sides":        true,
 	"round_player_freeze_equip": true,
+	// round_player_freeze_gear is the freeze-end loadout snapshot (the
+	// kit/armor/helmet-inclusive gear list beside the values above): a
+	// fact table like its sibling — readable, so a metric may break the
+	// same instant's gear down; a roster read still filters bots.
+	"round_player_freeze_gear": true,
 	// Engine-read tables.
 	"matches": true,
 	"players": true,

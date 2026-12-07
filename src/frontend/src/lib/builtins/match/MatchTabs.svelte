@@ -337,7 +337,7 @@
       <spectra.Child name="match-round-grid" props={panelProps} />
     {/if}
   {:else if t === TAB.economy}
-    <spectra.Child name="match-economy" props={{ ...panelProps, sub: id }} />
+    <spectra.Child name="match-economy" props={{ ...panelProps, sub: id, expandRound }} />
   {:else if t === TAB.combat}
     {#if id === 'killTags'}
       <spectra.Child name="match-combat-kill-tags" />

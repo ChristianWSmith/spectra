@@ -113,6 +113,12 @@ export const economy = {
 
   // Builtin panel copy.
   chipPistol: "pistol",
+  // Economy rounds — the per-round gear expansion (one column per side).
+  gearCaption: "The loadout each side held that round",
+  gearColValue: "Value",
+  gearColLoadout: "Loadout",
+  gearTotal: "Team total",
+  gearNone: "No loadout recorded for this round.",
   tipEquip: "equip",
   titleDeaths: "Deaths suffered by that side's players in this round",
   ruleOpen: " (rules v",

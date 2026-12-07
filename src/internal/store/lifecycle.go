@@ -456,6 +456,21 @@ func (s *Store) SaveExtracted(matchID int64, em *models.ExtractedMatch) error {
 		}
 	}
 
+	// The freeze-end loadouts (round_player_freeze_gear): one row per item
+	// type per player per round, keyed exactly like the value rows above.
+	gearStmt, err := tx.Prepare(
+		`INSERT INTO round_player_freeze_gear (match_id, round, steam_id, item, qty) VALUES (?, ?, ?, ?, ?)`,
+	)
+	if err != nil {
+		return fmt.Errorf("saving the match data: %w", err)
+	}
+	defer gearStmt.Close()
+	for _, g := range em.RoundFreezeGear {
+		if _, err := gearStmt.Exec(matchID, g.Round, scrub(g.SteamID), scrub(g.Item), g.Qty); err != nil {
+			return fmt.Errorf("saving the match data: %w", err)
+		}
+	}
+
 	deathInvStmt, err := tx.Prepare(
 		`INSERT OR IGNORE INTO death_inventory (match_id, tick, round, steam_id, slot, kind, item, mag, reserve) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 	)
