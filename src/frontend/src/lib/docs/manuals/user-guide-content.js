@@ -53,14 +53,14 @@ from Settings.`,
     blocks: `**1. The app opens on the Library.** That is your home base: the list of matches you have
 imported, the **Import…** button, and anything currently importing.
 
-**2. Set up CS2 data the first time.** Spectra reads four kinds of data from *your* Counter-Strike 2 installation: **Map data** (the map images and the map shapes used for sight-line checks), **Icons** (equipment and map icons), and **Sounds** (the replay's gun, utility, bomb and footstep sounds). Together they are **CS2 data**. The setup screen shows each kind as Ready or Missing. It says so plainly: *nothing from Counter-Strike ships with the app, and nothing is uploaded — your game files are read locally and the data is stored in Spectra's data folder on this machine.*
+**2. Set up CS2 data the first time.** Spectra reads your Counter-Strike 2 installation for its data: **Map data** (the map images and the map shapes used for sight-line checks), **Icons** (equipment and map icons), **Sounds** (the replay's gun, utility, bomb and footstep sounds) and **Weapon data** (weapon stats — speed and accuracy — that the analysis reads). Together they are **CS2 data**. The setup screen shows each kind as Ready or Missing. It says so plainly: *nothing from Counter-Strike ships with the app, and nothing is uploaded — your game files are read locally and the data is stored in Spectra's data folder on this machine.*
 
 Setup is required. The screen cannot be dismissed: there is no "Not now", and Escape and clicking outside it do nothing. It offers these actions:
 
-- **Read CS2 data** — reads every missing kind. The screen stays open with its progress until reading finishes and all four kinds are Ready, then it closes. The floating work indicator is hidden while the screen is up.
+- **Read CS2 data** — reads every missing kind. The screen stays open with its progress until reading finishes and every kind is Ready, then it closes. The floating work indicator is hidden while the screen is up.
 - **Choose folder…** — point Spectra at your CS2 install, if it was not found. If CS2 is not found, this is the only action on the screen.
 
-Until all of the CS2 data is present, Spectra cannot import matches. A demo needs the map data (including the map shapes) and the icons and sounds before it will import. If CS2 is updated or the data folder is deleted, the same screen returns on the next launch. You can also read the data any time from **Settings → CS2 data** (it is safe to run again, and worth re-running after a CS2 update).
+Until all of the CS2 data is present, Spectra cannot import matches. A demo needs all of it — the map data (including the map shapes), the icons, the sounds and the weapon data — before it will import. If CS2 is updated or the data folder is deleted, the same screen returns on the next launch. You can also read the data any time from **Settings → CS2 data** (it is safe to run again, and worth re-running after a CS2 update).
 
 **3. Import a demo** — see **Importing demos** below.
 
@@ -76,9 +76,9 @@ the event browser), metrics (jumps to the Metric builder) and saved queries (jum
     id: 'importing-demos',
     title: 'Importing demos',
     blocks: `Spectra reads \`.dem\` and \`.dem.zst\` demo files. Anything else is refused with *"unsupported file
-type (expected .dem or .dem.zst)"*. There are three ways in.
+type (expected .dem or .dem.zst)"*.
 
-# Three ways in
+# Ways in
 
 - **Import…** (Library header) — opens your system's file picker; select one or several demos.
 - **Drop files** anywhere on the Library panel — the whole panel is a drop target.
@@ -136,9 +136,9 @@ never a made-up 0.
 
 # Filtering and sorting
 
-Two filters sit in the header, and they combine: **Map** (type or pick a suggestion, e.g.
+Filters sit in the header, and they combine: **Map** (type or pick a suggestion, e.g.
 \`de_mirage\`) and **Player** (every player in your library). A filled input is an active filter;
-each has its own clear, and **Clear filters** resets both. The list loads in pages — **Load more**
+each has its own clear, and **Clear filters** resets them. The list loads in pages — **Load more**
 appends the next window beneath the rows already on screen.
 
 # Status and actions
@@ -154,7 +154,7 @@ state you get:
 
 # Problems and empty states
 
-**Recent import problems** lists the ten most recent failed or cancelled imports with their status and the
+**Recent import problems** lists the most recent failed or cancelled imports with their status and the
 reason. When the library is empty the panel says *No matches yet* and points at the Import button
 or a drag-and-drop — and a failed load never masquerades as an empty library; the error is shown
 instead.`,
@@ -179,10 +179,10 @@ when there are none it says *None — this demo imported cleanly.*
 Some tabs hold sub-tabs, shown as a row under the tab bar: **Rounds** (Match rounds, Round events), **Economy**
 (Economy overview, Economy rounds), **Combat** (Kill tags, Openings, Trades, Duels, Clutches), **Utility** (Summary,
 Charts, Utility throw log) and **Aim** (Encounters, Weapons). Overview, Positioning and Reports have none.
-The tab you are on travels with you: open a round, a comparison, the replay or a player's
+The tab you are on travels with you: open a round, the replay or a player's
 profile from a tab, go back, and you land on that same tab again.
 
-**Overview** — five top-player cards. Each card is one player, picked by the z-score over the
+**Overview** — top-player cards. Each card is one player, picked by the z-score over the
 favourable stats (kills, deaths and assists per round, ADR, KAST %, opening success, trade rate and
 clutch wins), with ADR breaking ties. The card names the player and their team, then shows the two
 favourable stats where that player's z-score is highest: each with its stored value and a small bar
@@ -193,12 +193,11 @@ states why.
 **Scoreboard** — one row per human player (bots never appear here). Each team is a block under a
 header that names the team and its score. The columns are name, then kills, deaths, assists,
 damage, utility damage, ADR, KAST%, HS%, K/D, KDA, plus-minus, the multi-kill counts (2K to 5K),
-opening kills, opening deaths, opening plus-minus, trade kills and best streak. They are always
+Entry%, opening kills, opening deaths, opening plus-minus, trade kills and best streak. They are always
 all shown, with no column control. The **Side** filter above the table shows both sides, T only or
 CT only; under a side, each figure is that side's own, and a player with no rounds on that side is
 hidden. It opens sorted by kills, highest first. Click a header to sort on it. A newly clicked column becomes the
-main sort, and the columns you sorted on before break its ties; clicking the main column again reverses it. The
-list starts sorted by kills, highest first. A yellow dot is a stat with no data for that player. A value that is being
+main sort, and the columns you sorted on before break its ties; clicking the main column again reverses it. A yellow dot is a stat with no data for that player. A value that is being
 worked out, or is out of date, shows its last stored number; a stat with no stored number yet shows a blue dot while it
 is being worked out, and a yellow dot otherwise. Only a stat that failed to calculate shows a red dot; hover over the dot to read the error.
 A row click opens the replay following that player, and the name cell opens their profile.
@@ -207,11 +206,15 @@ open the scoreboard in the Component builder and edit it. **Restore to default**
 
 **Rounds** — one row per round: a ▶ that watches the round in the replay, the number, winner, win reason, duration, bomb site, MVP, the first blood, and the kill count. The ▶
 opens the replay at that round's own start with the round's span looped and a return to this tab;
-clicking the row (or pressing Enter on it) expands it in place to the round's details:
-the kill feed, the bomb timeline and the round's chat, with the scoreline and the MVP's reason in its header. The kill feed and the bomb
+clicking the row (or pressing Enter on it) expands it in place to the round's details — one round
+expands at a time, expanding another collapses the one you had open: the kill feed, the bomb timeline
+and the round's chat, with the scoreline and the MVP's reason in its header. The kill feed and the bomb
 timeline each start with a ▶ that watches that event. A dash is a round fact the demo does not
 record, such as a round with no bomb site. The rounds table is a component like the scoreboard:
-to change its columns or its layout, open it in the Component builder and edit it.
+to change its columns or its layout, open it in the Component builder and edit it. The **Round events**
+sub-tab beside it draws one row per round and one column per player (the roster grouped by team), each
+cell that player's capped damage in that round shaded toward the match maximum, with the round's kill,
+assist and death counts; a cell opens the Match rounds table expanded at that round — never the replay.
 `,
   },
   {
@@ -223,12 +226,13 @@ out* — a dotted header or an **inferred** badge means calculated, with the rul
 
 # Economy
 
-- **The curve** — *Equip value per round* or *Team net worth per round*, one line per team, with a legend and a round strip under it. Hover for values; click a column or a round strip button to open that round's row in **Economy rounds**, expanded.
+- **The curve** — *Equip value per round* or *Team net worth per round*, one line per team, with a legend and a round strip under it (the strip's key marks pistol rounds and each round's verdict — favourite, upset, even or no verdict). Hover for values; click a column or a round strip button to open that round's row in **Economy rounds**, expanded.
 - **Summary cards** — a card per buy class, **Pistol**, **Eco**, **Hero**, **Force** and **Full buy**, each with a win-rate bar per team (the team's win rate in that buy class; a class with no stored value shows a dash for each team), then the **favourite** and **underdog** win rates, split per team: each team's wins as favourite (or underdog) over its rounds as favourite (or underdog), using the curve's own upset rule. A **Hero** buy is a side where exactly one player reaches the full-buy loadout while the side's total equipment value stays below the force-buy threshold. Each card's tooltip states its formula.
-- **Rounds** — one row per round: a ▶ that watches the round in the replay, both sides' buy-class chips (click a chip for the reason it was classified that way), each side's deaths in that round under **CT Deaths** / **T Deaths** (a dash where the round's deaths are not stored), and each side's round loss bonus drawn as a stack of five pips filled up to that side's step (hover a cell for the exact amount). The loss-bonus ladder runs $1400 → $3400 in $500 steps: a loss steps it up, a win steps it down (never a full reset), and every half starts one level up, so a pistol loss pays $1900. Click a round's row (or press Enter on it) to expand it in place: the gear both sides held that round, two columns — one per side — with each player's name, their equipment value and their loadout drawn as the item icons (the plain name shows when an icon is missing). Each side's roster is sorted by equipment value, highest first, and the two are paired line against line, the shorter side padded with a dash; the last line is each side's total over the rows shown. One row expands at a time — expanding another collapses the one you had open — and clicking the open row again collapses it. A match imported before loadouts were recorded shows no gear rather than guessed gear; reprocessing it records the loadouts.
+- **Rounds** — one row per round: a ▶ that watches the round in the replay, the round's winner, both sides' buy-class chips (click a chip for the reason it was classified that way), each side's deaths in that round under **CT Deaths** / **T Deaths** drawn as skull icons (a dash where the round's deaths are not stored), and each side's round loss bonus drawn as a stack of five pips filled up to that side's step (hover a cell for the exact amount). The round number is a button that opens that round in **Match rounds**, expanded. The loss-bonus ladder runs $1400 → $3400 in $500 steps: a loss steps it up, a win steps it down (never a full reset), and every half starts one level up, so a pistol loss pays $1900. Click a round's row (or press Enter on it) to expand it in place: the gear both sides held that round — each side's player, their equipment value and their loadout drawn as the item icons, mirrored across the two sides (the plain name shows when an icon is missing). Each side's roster is sorted by equipment value, highest first, and the two are paired line against line, the shorter side padded with a dash; the last line is each side's total over the rows shown. One row expands at a time — expanding another collapses the one you had open — and clicking the open row again collapses it. A match imported before loadouts were recorded shows no gear rather than guessed gear; reprocessing it records the loadouts.
 
 # Utility
 
+- **Summary** — the first sub-tab: how many of each kind were thrown (flashes, smokes, HE, molotovs, decoys and the total) and how well they worked — flash success, enemies blinded and blind time per flash, blind kills, flash assists, HE damage per HE and the other per-nade effect measures.
 - **The throw log** — the **Utility throw log** sub-tab, the last of the three (after **Summary** and **Charts**). It holds the **Kind** and **Thrower** filters with a live *n of m grenades* count. The log is one summary row per round, showing the round's scoreline, its throw count and its kind mix; clicking a row expands it to that round's throws: kind, thrower, an inferred throw-type chip (**Full**, **Medium**, **Lob**, **Jump**, **Run** — the demo never records how a grenade was thrown, so Spectra derives the type from the throw's first flight samples and the dashed chip says the value is inferred), time into the round, damage, total blind time, affected players and the throw coordinates, each with a ▶ that seeks to the throw, loops around it for your loop length, and follows the thrower. The filters narrow which throws count; there is no round selector.
 - **Utility damage per round** — a bar per round, split by thrower team; while the current filter leaves nothing to plot, the card hides itself instead.
 - **Blind time per round** — the same bars for the total blind time each team's flashes applied (marked **inferred**: calculated from the demo's blind events); it hides itself too while the filter carries no blind time, and both cards return as soon as there is something to draw.
@@ -236,6 +240,9 @@ out* — a dotted header or an **inferred** badge means calculated, with the rul
 # Combat
 
 - **Kill tags** — every detected kill, one row per kill, filtered through a **Kind** dropdown of checkboxes — **opening** / **trade** / **traded** / **untraded** (one kill can carry several; checked kinds combine as OR, so a kill matching any of them shows, and the closed dropdown states the current selection, reading **All kinds** whenever nothing narrows the list) and by a **Round** dropdown beside it — **All rounds** is selected by default, and each round option is labelled by its scoreline (**RD7 | 4-3**). Each row shows the killer and victim, distance, and a ▶ that follows the *killer*. By default the **opening** kind is the one checked, so the list opens on the opening kills of every round; check or uncheck kinds to change it. Unchecking every kind shows all kills, so no kind filter applies.
+- **Openings** — one row per player: opening attempt, success, death and traded-death rates, with each side's attempts and deaths in that side's colour.
+- **Trades** — one row per player: trade opportunities, trade kills, trade success and attempt rates, traded deaths, the traded-death rate and trade involvement per round — every figure a stored metric, with the best value marked on the higher-is-better columns.
+- **Duels** — the kill matrix: rows are killers, columns victims, with each pair's stored kill and death totals.
 - **Clutches** — the detected 1vN situations (found by counting who is still alive when a side drops to one player), with size, player, outcome, bomb state and HP left; **won** / **lost** toggles filter the list, and ▶ follows the lone player.
 
 # Positioning
@@ -244,7 +251,7 @@ The Positioning tab is the heatmap view. Pick a **Kind**, choose **Floor** (on m
 round range, then press **Generate** — heatmaps are computed on demand, and changing a control marks
 the one on screen as needing a **Regenerate**. The filter controls sit on the map card itself,
 and **Generate** waits in the card's bottom-right corner from the first open onward — beside
-**Save image** once a heatmap exists — with the round options labelled by their scoreline (**RD7 | 4-3**). Kinds are grouped as:
+**Save image** and **Clear** once a heatmap exists (**Clear** drops the generated raster back to the pre-generate state) — with the round options labelled by their scoreline (**RD7 | 4-3**). The **Zones** toggle draws the map's elevation-zone outlines over the card; with zones shown, pick a player to see their zone K/D and share (a map whose zones have not been extracted says so — the radar and heatmap still work). Kinds are grouped as:
 
 - **Overview** — Presence, Kills, Deaths, Damage and K/D.
 - **Grenade thrown** — one per grenade type.
@@ -349,9 +356,9 @@ refused to fill — and a smoke without that recording draws as a plain circle i
 
 Where a map has doors, the radar draws each one as a thin outline of the door at the angle the demo
 actually had it — shut, swung open, or part-way through a swing — turning on its hinge while it moves.
-That angle always comes from the demo: where the demo recorded none, or the demo or map carries no door
-data at all, the door stays at the closed position it was placed in — and on a multi-level map each door
-draws on the floor it belongs to.
+That angle always comes from the demo: where the demo recorded none, the door stays at the closed
+position it was placed in — and on a multi-level map each door draws on the floor it belongs to. A map
+with no door data of its own draws no doors at all.
 
 # Status rows
 
@@ -365,7 +372,7 @@ overlay off hides them. They are display only: change the controls themselves.
 
 # Sound
 
-The transport's volume button opens a popover with six faders — **voice, guns, utility, C4, announcer, footsteps** — each
+The transport's volume button opens a popover with faders — **voice, guns, utility, C4, announcer, footsteps** — each
 with its own mute (footsteps ship muted). The same faders live in Settings → Audio & voice and
 survive restarts. Sound effects come from your own CS2 install; voice is decoded as the replay
 plays and stays in sync, with no extra disk space. Some demo sources record no voice at all.
@@ -419,7 +426,7 @@ shows only its own panels.
 
 # Overview
 
-- **Headline cards** — eight square name/value cards, in the same order for every player: **Kills per round**,
+- **Headline cards** — square name/value cards, in the same order for every player: **Kills per round**,
   **Deaths per round**, **K/D**, **ADR** (with its σ), **Win %**, **KAST**, **Opening success %** and **Clutch win %**.
   The Opening and Clutch cards open the **Combat** tab, and the Kills per round, Deaths per round, Win % and KAST cards
   scroll to the **Trend** panel. Each card shows a number, a yellow dot when there is no data for this player, a blue
@@ -466,7 +473,7 @@ each one. The difference shown is one subtraction of two stored values.
 Three sub-tabs. **History** lists the matches, most recent first: import date (CS2 demos record no played time, so this is
 when Spectra read the file), map, win or loss, score, starting side, K/D/A, ADR and KAST%. Click a row to open the match.
 **Maps** gives matches, win rate and ADR per map; click a row to open the Library filtered to that player and map.
-**Records** shows the player's five all-time records, each with the match that set it.
+**Records** shows the player's all-time records, each with the match that set it.
 
 # Reports
 
@@ -732,7 +739,7 @@ terms. It is read-only by construction: the statement runs on a separate read-on
 and writes and multi-statement scripts are rejected before they run.
 
 - **Schema** (left): every table with its note. Expand one to see its columns and types, and click a column name to insert it into your statement.
-- **Statement**: the editor, with the name, description and **Save** fields for keeping the statement, and **Run** (or **Ctrl/Cmd+Enter**). The stated limits are *rows cap 5,000 · timeout 5 s*. A statement with parameters (\`?\` or \`:name\`) is refused with *this statement has parameters — replace them with values*: the console is never given values, so write them into the statement yourself.
+- **Statement**: the editor, with the name, description and **Save** fields for keeping the statement, and **Run** (or **Ctrl/Cmd+Enter**). The stated limits are *rows cap 5,000 · timeout 5 s · read-only*. A statement with parameters (\`?\` or \`:name\`) is refused with *this statement has parameters — replace them with values*: the console is never given values, so write them into the statement yourself.
 - **Results**: **Run** opens them full screen. The view shows the query time, the row count, and a *truncated* chip when the row cap was hit. The grid pages through every returned row, with a footer that names the rows on screen and **Prev** and **Next** to step through them. **Export** saves every returned row as **JSON** or **CSV**, from this view. The X or Escape closes it. A failed run shows its error in the Statement card and opens no results.
 - **Saved queries**: the queries you have saved. Click one to load it, with its name and description, back into the statement, or delete one you no longer need.
 - **History (last 50)**: the statements you have run, newest first. Click a line to load it into the statement with the name and description cleared, so you can name it afresh. **Remove** drops that one line, and **Clear** drops them all.`,
@@ -746,11 +753,11 @@ and writes and multi-statement scripts are rejected before they run.
 - **Data** — where your database, matches folder and demo copies live (with the copy count and total size), the parser version, and **Free all demo copies**. Matches keep everything they saved; Re-parse then needs your original file.
 - **Import dirs** — add or remove folders (**Add folder…**), **Reset to defaults**, and the **Copy demos into Spectra's data folder** toggle (on by default — see **Importing demos**).
 - **Background work** — **Parallel work**: how many heavy background tasks (imports, rules re-runs, asset extraction) run at once. 1 = one at a time; the default and maximum are this machine's parallelism, and a change applies to work already queued. **Memory headroom**: how much system memory must stay free before those tasks are allowed to start — in MB, default one gigabyte, 0 = never wait. While memory is at or below it, work waits instead of starting (nothing is cancelled or failed) and starts on its own as soon as memory frees; the background-work indicator shows "System memory low" while work is held back.
-- **CS2 data** — detects your Counter-Strike 2 install and reports what has been read (map data, icons, sounds), with **Choose folder…** and **Read CS2 data**. Safe to re-run; worth re-running after a CS2 update.
+- **CS2 data** — detects your Counter-Strike 2 install and reports what has been read (map data, icons, sounds, weapon data), with **Choose folder…** and **Read CS2 data**. Safe to re-run; worth re-running after a CS2 update.
 - **Appearance** — theme (**Dark** / **Light**) and font size (small / medium / large — the whole UI scales). Both apply immediately and are remembered.
 - **Plugins** — **Build plugin…** opens a dialog where you name the plugin (its id derives from the name), pick your own metrics, report templates and components into it (type to search, click to add a chip — built-ins and installed plugin content stay with their source) and **Save plugin** writes the file — \`spectra-plugin.json\` by default — that you can hand to someone else. **Browse…** picks the plugin's \`spectra-plugin.json\` file (install takes that file — never a folder), and **Install from path** installs the file showing; enable, disable and remove them. They contribute metrics, report templates and components on the next list — no restart, and a plugin change recomputes the metric values it affects in the background right away: a re-enabled plugin's numbers refresh on their own, and a metric of yours that referenced one you removed reports the missing reference instead of keeping its old numbers. The panel's own warning stands: install only bundles you built or got from someone you trust; there is no auto-update.
-- **Audio & voice** — a **Run audio self-test** that checks Spectra can open your audio device, and the same six volume faders the replay uses (they stay in sync). Sound effects are extracted from your local CS2 install; voice is decoded as the replay plays.
+- **Audio & voice** — a **Run audio self-test** that checks Spectra can open your audio device, and the same volume faders the replay uses (they stay in sync). Sound effects are extracted from your local CS2 install; voice is decoded as the replay plays.
 - **Replay** — **Loop length (seconds)**: how long a loop spans around the playhead or an event (1–60, default 5). The transport's loop popover quick-range button and every event ▶ link — in the analysis views and in the replay's own event feed — arm exactly this width.
-- **Analysis rules** — the thresholds that decide Spectra's analysis: **Trade window (seconds)**, **Trade-opportunity distance (units)** and four **loadout** definitions — **T Force**, **CT Force**, **T Full** and **CT Full**. Each loadout card shows that definition's equipment, what it costs one player, and what five of them come to (the two figures are separate: a per-player value is not the team threshold), plus whether the definition is **Saved** or **Unsaved** — an edit you accepted but have not applied yet. **Edit** on a card opens the loadout editor: the gear grouped as primary weapons, secondary weapons, armor, grenades and utility, and Miscellaneous (the defuse kit and the zeus) — and only equipment the edited side can buy is offered, sorted by price from highest to lowest under each heading. Primary, secondary and armor are single choices: picking one replaces the one already there, and clicking the choice again clears it, so an empty slot stays legal. Grenades stay multi-select with a stepper (a player carries at most four in total, at most two of them flashbangs, one of every other kind): once four are picked the remaining grenades are shown but cannot be picked, with the reason on the tile. Equipment already saved stays in the selection even where the side filter would no longer offer it — it simply cannot be picked again. A live total sits under the gear, and **Accept** keeps the definition on its card as **Unsaved** — nothing is applied yet, and a card you leave untouched stays **Saved**. A definition whose Full value would fall below its Force value on the same side is refused, naming the side to fix. **Save rules** applies them all at once: it stores the trade window and distance together with every **Unsaved** loadout in one step and, when a rule actually changed, recomputes the matches behind the new rules in the background — their numbers refresh as each match finishes, so there is no manual re-run step. Saved metrics are worked out again only where they read what the changed rule decides: a metric over facts alone (a count of kills, say) keeps its value, while a metric that reads the trade window, the trade-opportunity distance or the buy thresholds is recalculated, together with the metrics built on it. If the dollar values are missing, Spectra has not read your Counter-Strike 2 data yet — **Read CS2 data** in the CS2 data section supplies the equipment prices.`,
+- **Analysis rules** — the thresholds that decide Spectra's analysis: **Trade window (seconds)**, **Trade-opportunity distance (units)** and the **loadout** definitions — **T Force**, **CT Force**, **T Full** and **CT Full**. Each loadout card shows that definition's equipment, what it costs one player, and what five of them come to (the two figures are separate: a per-player value is not the team threshold), plus whether the definition is **Saved** or **Unsaved** — an edit you accepted but have not applied yet. **Edit** on a card opens the loadout editor: the gear grouped as primary weapons, secondary weapons, armor, grenades and utility, and Miscellaneous (the defuse kit and the zeus) — and only equipment the edited side can buy is offered, sorted by price from highest to lowest under each heading. Primary, secondary and armor are single choices: picking one replaces the one already there, and clicking the choice again clears it, so an empty slot stays legal. Grenades stay multi-select (a player carries at most four in total, at most two of them flashbangs — the flashbang has a stepper for its count — and one of every other kind): once four are picked the remaining grenades are shown but cannot be picked, with the reason on the tile. Equipment already saved stays in the selection even where the side filter would no longer offer it — it simply cannot be picked again. Live totals sit under the gear — one player's loadout and the team-of-five threshold — and **Accept** keeps the definition on its card as **Unsaved** — nothing is applied yet, and a card you leave untouched stays **Saved**. A definition whose Full value would fall below its Force value — or whose Force value would rise above its Full — is refused, naming the side to fix. **Save rules** applies them all at once: it stores the trade window and distance together with every **Unsaved** loadout in one step and, when a rule actually changed, recomputes the matches behind the new rules in the background — their numbers refresh as each match finishes, so there is no manual re-run step. Saved metrics are worked out again where they read what the changed rule decides: a metric that reads the trade window, the trade-opportunity distance or the buy thresholds is recalculated, together with the metrics built on it, while a metric over facts the rule leaves alone keeps its value. If the dollar values are missing, Spectra has not read your Counter-Strike 2 data yet — **Read CS2 data** in the CS2 data section supplies the equipment prices.`,
   },
 ];
