@@ -5,7 +5,7 @@
 // Settings buttons insert those rules into the editor.
 //
 // This module is pure (no DOM, no bindings) so node --test can pin the snippet
-// builder, the idempotent replace and the reset. The DOM and kvstore glue lives
+// builder, the preset application and the reset. The DOM and kvstore glue lives
 // in cssoverrides-apply.js.
 
 export const STYLE_ID = 'spectra-overrides'; // the <style> element in <head>
@@ -18,8 +18,12 @@ export const FONT_SIZE_PX = { small: '13px', medium: '15px', large: '17px' };
 // The buttons, in the order the Settings panel shows them.
 export const OVERRIDE_KEYS = ['light', 'dark', 'small', 'medium', 'large'];
 
-// Each block is wrapped in a begin/end comment pair named after the button, so
-// a second click finds the block and replaces it rather than appending.
+// A category is a group of presets of which at most one block may exist: a click
+// on one preset removes the others of its category and adds the chosen one.
+const CATEGORY = { light: 'theme', dark: 'theme', small: 'size', medium: 'size', large: 'size' };
+
+// The rule bodies. Each block is wrapped in a start/end comment pair that names
+// its category and variant, so the block can be found and removed whole.
 const BODY = {
   // Colour rules are scoped to the base attribute, so they only apply while
   // that theme is the base (the button sets both, so they agree).
@@ -46,12 +50,16 @@ const BODY = {
   large: [':root {', `  font-size: ${FONT_SIZE_PX.large} !important;`, '}'],
 };
 
-const NAME = { light: 'Light', dark: 'Dark', small: 'Small', medium: 'Medium', large: 'Large' };
+// The label names of the previous app version's markers. Those blocks have no
+// category and no end name of their own, so they are matched by exact text only.
+const LEGACY_NAME = { light: 'Light', dark: 'Dark', small: 'Small', medium: 'Medium', large: 'Large' };
 
 const isKey = (key) => Object.prototype.hasOwnProperty.call(BODY, key);
 
-const beginMarker = (key) => `/* Spectra override: ${NAME[key]} */`;
-const endMarker = (key) => `/* end Spectra override: ${NAME[key]} */`;
+const beginMarker = (key) => `/* Spectra override start (${CATEGORY[key]}: ${key}) */`;
+const endMarker = (key) => `/* Spectra override end (${CATEGORY[key]}: ${key}) */`;
+const legacyBegin = (key) => `/* Spectra override: ${LEGACY_NAME[key]} */`;
+const legacyEnd = (key) => `/* end Spectra override: ${LEGACY_NAME[key]} */`;
 
 // blockText is the full CSS block a button inserts (begin marker, rules, end marker).
 export function blockText(key) {
@@ -59,30 +67,81 @@ export function blockText(key) {
   return [beginMarker(key), ...BODY[key], endMarker(key)].join('\n');
 }
 
-// insertText is what a first click inserts at the cursor: the block on its own
-// lines, so it does not run into the text around it.
-export function insertText(key) {
-  return `\n${blockText(key)}\n`;
+// legacyBlockText is the exact block the previous app version inserted. Only this
+// text is removed when it is found; an edited copy is left alone.
+const legacyBlockText = (key) => [legacyBegin(key), ...BODY[key], legacyEnd(key)].join('\n');
+
+// legacyRegExp matches legacyBlockText(key) with either line ending, so a CRLF
+// document still matches its old blocks.
+function legacyRegExp(key) {
+  const escaped = legacyBlockText(key).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return new RegExp(escaped.split('\n').join('\\r?\\n'), 'g');
 }
 
-// blockBounds finds an existing block for key: { start, end } offsets (end is
-// exclusive), or null when the text has no block for it.
-export function blockBounds(text, key) {
-  if (!isKey(key)) return null;
-  const s = text.indexOf(beginMarker(key));
-  if (s < 0) return null;
-  const e = text.indexOf(endMarker(key), s);
-  if (e < 0) return null;
-  return { start: s, end: e + endMarker(key).length };
+// findBlocks returns { start, end } spans (end exclusive) of every block in the
+// category, in text order. A new-format block runs from its start marker to its
+// end marker, edited or not. A start with no end before the next start of the
+// same variant is not a block: it is left alone, so it never swallows the text
+// that follows it.
+function findBlocks(text, category) {
+  const spans = [];
+  for (const key of Object.keys(CATEGORY)) {
+    if (CATEGORY[key] !== category) continue;
+    const begin = beginMarker(key);
+    const end = endMarker(key);
+    const starts = [];
+    for (let s = text.indexOf(begin); s >= 0; s = text.indexOf(begin, s + 1)) starts.push(s);
+    starts.forEach((s, i) => {
+      const limit = i + 1 < starts.length ? starts[i + 1] : text.length;
+      const e = text.indexOf(end, s + begin.length);
+      if (e >= 0 && e < limit) spans.push({ start: s, end: e + end.length });
+    });
+    for (const m of text.matchAll(legacyRegExp(key))) {
+      spans.push({ start: m.index, end: m.index + m[0].length });
+    }
+  }
+  return spans.sort((a, b) => a.start - b.start);
 }
 
-// replaceBlock swaps the existing block for key with a fresh copy and returns the
-// new text. It returns null when there is no block for key, so the caller inserts
-// instead. Clicking the same button twice gives the same text both times.
-export function replaceBlock(text, key) {
-  const b = blockBounds(text, key);
-  if (!b) return null;
-  return text.slice(0, b.start) + blockText(key) + text.slice(b.end);
+// wholeLines widens a span to the full lines it sits on, but only when nothing
+// but blank space is beside it on those lines. Removing a block then removes its
+// own lines and no blank lines are left behind.
+function wholeLines(text, span) {
+  let { start, end } = span;
+  const lineStart = start === 0 ? 0 : text.lastIndexOf('\n', start - 1) + 1;
+  if (/^[ \t\r]*$/.test(text.slice(lineStart, start))) start = lineStart;
+  const lineEnd = text.indexOf('\n', end);
+  const stop = lineEnd < 0 ? text.length : lineEnd;
+  if (/^[ \t\r]*$/.test(text.slice(end, stop))) end = lineEnd < 0 ? text.length : lineEnd + 1;
+  return { start, end };
+}
+
+// applyPreset is the one function every preset button uses: (text, key) -> text.
+// It removes every block of the key's category (theme: light, dark; size: small,
+// medium, large), current or from the previous version, then adds the chosen
+// block. The block goes where the first removed one was, or at the end when
+// there was none. Other categories and all user text are left as they are, so
+// clicking the active preset again gives the same text, with one copy.
+export function applyPreset(text, key) {
+  if (!isKey(key)) throw new Error(`unknown override: ${key}`);
+  const eol = text.includes('\r\n') ? '\r\n' : '\n';
+  const block = blockText(key).split('\n').join(eol);
+  const spans = findBlocks(text, CATEGORY[key]).map((s) => wholeLines(text, s));
+  if (spans.length === 0) {
+    const lead = text === '' || text.endsWith('\n') ? '' : eol;
+    return text + lead + block + eol;
+  }
+  let out = '';
+  let pos = 0;
+  spans.forEach((span, i) => {
+    out += text.slice(pos, span.start);
+    if (i === 0) {
+      if (out !== '' && !out.endsWith('\n')) out += eol;
+      out += block + eol;
+    }
+    pos = span.end;
+  });
+  return out + text.slice(pos);
 }
 
 // resetText is the cleared override: no rules, the base theme and size only.
