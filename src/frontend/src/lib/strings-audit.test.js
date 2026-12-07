@@ -199,13 +199,6 @@ const DENYLIST_EXEMPT = {
       why: 'cs2find zones CLI diagnostic on stderr — developer tool output, the user never reads it',
     },
   ],
-  'internal/mappack/devtool_marchzones.go': [
-    {
-      text: '%s\\tisland cull: islands=%d seeds=%d ladder_seeds=%d culled=%d surfaces=%d ladders=%d time=%s\\n',
-      kind: 'cli',
-      why: 'cs2find marchzones CLI diagnostic on stderr — developer tool output, the user never reads it',
-    },
-  ],
   'internal/mappack/devtool_meshlab.go': [
     {
       text: 'json:"seeds"',

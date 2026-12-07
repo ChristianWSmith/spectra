@@ -62,7 +62,7 @@ or the frontend, and before any push to main). It runs, in order:
 
 1. `make vet`, `make lint`, `make test` (Go).
 2. `cd frontend && npm test`: generates the builtin sources, then the node unit suite
-   (`src/**/*.test.js`).
+   (`src/**/*.test.js` plus `scripts/deadscan.test.mjs`).
 3. `npm run test:dom`: every jsdom harness (`test/*.dom.mjs`). A harness fails on a
    non-zero exit **or** any `FAIL`/`UNCAUGHT` line, because a harness can print a failure
    and still exit 0. `scripts/test-dom.mjs` is the runner; CI calls the same script.
