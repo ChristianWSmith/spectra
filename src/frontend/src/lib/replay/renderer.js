@@ -2860,7 +2860,25 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
           });
           ctx.fillStyle = 'rgba(235, 70, 55, 0.3)';
           ctx.beginPath();
-          for (const d of discs) ctx.arc(d.x, d.y, d.r, 0, Math.PI * 2);
+          for (const d of discs) {
+            // Each disc starts its OWN subpath at the arc's start point.
+            // This moveTo is load-bearing: canvas's arc() JOINS the last
+            // point of the current subpath to the arc's start with a
+            // straight line (WHATWG ellipse steps) whenever the path
+            // already has a subpath. Without it the circles fuse into ONE
+            // subpath — circle₁—chord—circle₂—…—circleₙ, closed back to
+            // circle₁ — and the chords form a connector polygon whose
+            // winding can run AGAINST the circles'. Where the nonzero rule
+            // cancels (winding 0) the fill paints NOTHING: a hole inside
+            // the union, a splotch of the blob. The polygon follows the
+            // disc ORDER, so a hole appears/shifts the moment a new cell
+            // joins the set (the reported artifact). The stroke below has
+            // always done this (its moveTo before each rim arc) — the fill
+            // now matches it. The smoke's voxel rects need no equivalent:
+            // rect() starts a new subpath by itself.
+            ctx.moveTo(d.x + d.r, d.y);
+            ctx.arc(d.x, d.y, d.r, 0, Math.PI * 2);
+          }
           ctx.fill();
           ctx.strokeStyle = 'rgba(245, 90, 70, 0.55)';
           ctx.lineWidth = 1;

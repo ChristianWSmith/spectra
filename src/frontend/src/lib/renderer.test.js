@@ -691,6 +691,7 @@ function recordingCanvas(cssW = 800, cssH = 600, measure = () => 40) {
     lineDash: [],
     lineDashOffset: 0,
     globalAlpha: 1,
+    globalCompositeOperation: 'source-over',
     font: '',
     textAlign: '',
     textBaseline: '',
@@ -698,6 +699,10 @@ function recordingCanvas(cssW = 800, cssH = 600, measure = () => 40) {
     shadowBlur: 0,
     imageSmoothingEnabled: true,
   };
+  // beginPath/closePath/clip are recorded as PATH-SPLIT BOUNDARIES: a
+  // fill's path is exactly the path ops after the last beginPath, which
+  // is what lets a test reconstruct the path the canvas actually fills
+  // (WHATWG arc() JOINS to the previous point — see fillPathSubpaths).
   const RECORD = new Set([
     'stroke',
     'fill',
@@ -709,6 +714,9 @@ function recordingCanvas(cssW = 800, cssH = 600, measure = () => 40) {
     'moveTo',
     'lineTo',
     'setLineDash',
+    'beginPath',
+    'closePath',
+    'clip',
   ]);
   const ctx = new Proxy(styles, {
     get(t, prop) {
@@ -730,6 +738,7 @@ function recordingCanvas(cssW = 800, cssH = 600, measure = () => 40) {
             lineDash: t.lineDash,
             lineDashOffset: t.lineDashOffset,
             alpha: t.globalAlpha,
+            composite: t.globalCompositeOperation,
             font: t.font,
             textAlign: t.textAlign,
             args,
@@ -2017,12 +2026,10 @@ test('fire cells draw as ONE blob: a single flat fill of full circles, silhouett
   assert.ok(fillAt >= 0, 'the cell set paints');
   const strokeAt = seq.findIndex((e, k) => k > fillAt && e.op === 'stroke' && e.strokeStyle === FIRE_STROKE);
   assert.ok(strokeAt >= 0, 'the blob gets its outline');
-  // The fill path's arcs are the arc RUN immediately before its fill
-  // (beginPath isn't recorded — nothing else interleaves inside a draw):
-  // exactly the circles pushed since the previous painted op.
-  let run = fillAt - 1;
-  while (run >= 0 && seq[run].op === 'arc') run--;
-  const fillArcs = seq.slice(run + 1, fillAt);
+  // The fill path's arcs are the path ops since the beginPath that
+  // started it (beginPath is recorded, so the boundary is exact): one
+  // circle per burning cell, each on its own subpath (moveTo + arc).
+  const fillArcs = fillPathOps(seq, fillAt).filter((e) => e.op === 'arc');
   const strokeArcs = seq.slice(fillAt + 1, strokeAt).filter((e) => e.op === 'arc');
   // (1) ZERO alpha stacking: the whole set is painted by exactly one fill.
   assert.equal(
@@ -2060,9 +2067,7 @@ test('fire cells draw as ONE blob: a single flat fill of full circles, silhouett
   const seq2 = at(200);
   const fillAt2 = seq2.findIndex((e) => e.op === 'fill' && e.fillStyle === FIRE_FILL);
   assert.ok(fillAt2 >= 0, 'the surviving cells still paint');
-  let run2 = fillAt2 - 1;
-  while (run2 >= 0 && seq2[run2].op === 'arc') run2--;
-  const fillArcs2 = seq2.slice(run2 + 1, fillAt2);
+  const fillArcs2 = fillPathOps(seq2, fillAt2).filter((e) => e.op === 'arc');
   assert.equal(fillArcs2.length, 2, 'the dead cell stops drawing (the partial extinguish is preserved)');
   assert.equal(
     seq2.filter((e) => e.op === 'fill' && e.fillStyle === FIRE_FILL).length,
@@ -2073,6 +2078,269 @@ test('fire cells draw as ONE blob: a single flat fill of full circles, silhouett
     seq2.slice(fillAt2 + 1).some((e) => e.op === 'arc' && e.strokeStyle === FIRE_STROKE),
     'the two survivors still carry a silhouette stroke',
   );
+  r.destroy();
+});
+
+// --- the fill path the canvas ACTUALLY fills (WHATWG arc joining) -----------
+//
+// Canvas's arc() JOINS the last point of the current subpath to the arc's
+// start point with a straight line whenever the path already has a
+// subpath (WHATWG, ellipse steps: "If canvasPath's path has any
+// subpaths, then add a straight line from the last point in the subpath
+// to the start point of the arc"). rect() does NOT — it starts a new
+// subpath of its own — so the smoke's voxel squares are safe by
+// construction. A compound path of circles WITHOUT a moveTo per disc is
+// therefore ONE subpath: circle₁ — chord — circle₂ — … — circleₙ, closed
+// by fill back to circle₁. The chords form a connector polygon whose
+// winding can run AGAINST the circles', and where the nonzero rule
+// cancels (winding 0) the fill paints NOTHING: a hole inside the union
+// — a splotch of the blob that does not draw solidly. The polygon's
+// geometry follows the disc ORDER, so it changes the moment a new cell
+// joins the set. These helpers rebuild that path from the recording log
+// and score its winding — the mechanical reproduction.
+
+// fillPathOps — the ops on the path painted by the paint op at `fillAt`:
+// everything back to the beginPath that started it (beginPath is
+// recorded, so the boundary is exact; a non-path op stops the walk).
+function fillPathOps(seq, fillAt) {
+  const out = [];
+  for (let i = fillAt - 1; i >= 0; i--) {
+    const op = seq[i].op;
+    if (op === 'beginPath') return out;
+    if (op === 'arc' || op === 'moveTo' || op === 'lineTo' || op === 'closePath') {
+      out.unshift(seq[i]);
+      continue;
+    }
+    break;
+  }
+  return out;
+}
+
+// arcPoints — one arc tessellated into the point list the canvas walks:
+// the START point first, then `N` steps along the sweep.
+function arcPoints(x, y, r, a0, a1, N = 64) {
+  const pts = [[x + r * Math.cos(a0), y + r * Math.sin(a0)]];
+  for (let k = 1; k <= N; k++) {
+    const a = a0 + ((a1 - a0) * k) / N;
+    pts.push([x + r * Math.cos(a), y + r * Math.sin(a)]);
+  }
+  return pts;
+}
+
+// fillPathSubpaths — the subpaths a `fill()` over `ops` rasterizes,
+// following the spec's point-adding rules: moveTo starts a new subpath;
+// arc JOINS the last point to the arc's start (the connector chord) and
+// appends the arc; fill closes each subpath back to its own first point.
+function fillPathSubpaths(ops) {
+  const subs = [];
+  let cur = null;
+  for (const { op, args } of ops) {
+    if (op === 'moveTo') {
+      cur = [[args[0], args[1]]];
+      subs.push(cur);
+    } else if (op === 'lineTo') {
+      if (!cur) {
+        cur = [[args[0], args[1]]];
+        subs.push(cur);
+      } else cur.push([args[0], args[1]]);
+    } else if (op === 'arc') {
+      const pts = arcPoints(args[0], args[1], args[2], args[3], args[4]);
+      // the spec's connector: only when the path already has a subpath
+      if (subs.length) cur.push(pts[0]);
+      else {
+        cur = [];
+        subs.push(cur);
+      }
+      for (const p of pts) cur.push(p);
+    } else if (op === 'closePath' && cur && cur.length) {
+      cur.push([cur[0][0], cur[0][1]]);
+    }
+  }
+  return subs;
+}
+
+// windingAt — the nonzero winding number of `p` under the closed
+// subpaths (each subpath is implicitly closed by the fill).
+function windingAt(subs, p) {
+  let w = 0;
+  for (const sub of subs) {
+    for (let i = 0; i < sub.length; i++) {
+      const [x1, y1] = sub[i];
+      const [x2, y2] = i + 1 < sub.length ? sub[i + 1] : sub[0];
+      const cross = (x2 - x1) * (p[1] - y1) - (y2 - y1) * (p[0] - x1);
+      if (y1 <= p[1]) {
+        if (y2 > p[1] && cross > 0) w++;
+      } else if (y2 <= p[1] && cross < 0) w--;
+    }
+  }
+  return w;
+}
+
+// unionHoles — sample the union of the path's circles and collect the
+// sample points a nonzero fill would leave UNPAINTED (total winding 0):
+// the holes. Membership is judged against each disc's TESSELLATED
+// subpath — the same polygon the canvas fills — so the sliver between
+// the tessellation and the true rim can never masquerade as a hole.
+function unionHoles(ops, maxSamples = 12000) {
+  const discs = ops
+    .filter((o) => o.op === 'arc')
+    .map((o) => ({ x: o.args[0], y: o.args[1], r: o.args[2], a0: o.args[3], a1: o.args[4] }));
+  const discSubs = discs.map((d) => arcPoints(d.x, d.y, d.r, d.a0, d.a1));
+  let minx = Infinity;
+  let maxx = -Infinity;
+  let miny = Infinity;
+  let maxy = -Infinity;
+  for (const sub of discSubs) {
+    for (const [x, y] of sub) {
+      minx = Math.min(minx, x);
+      maxx = Math.max(maxx, x);
+      miny = Math.min(miny, y);
+      maxy = Math.max(maxy, y);
+    }
+  }
+  if (!discSubs.length || !(maxx > minx) || !(maxy > miny)) return [];
+  const step = Math.max(1, Math.sqrt(((maxx - minx) * (maxy - miny)) / maxSamples));
+  const subs = fillPathSubpaths(ops);
+  const holes = [];
+  for (let x = minx; x <= maxx; x += step) {
+    for (let y = miny; y <= maxy; y += step) {
+      const p = [x + step / 2, y + step / 2];
+      let covered = 0;
+      for (const sub of discSubs) if (windingAt([sub], p) !== 0) covered++;
+      if (!covered) continue; // outside the union — nothing to paint there
+      if (windingAt(subs, p) === 0) holes.push(p);
+    }
+  }
+  return holes;
+}
+
+test('the fire blob paints solidly when a new cell joins the set (no connector-chord holes under the wedge)', () => {
+  // The owner's report (2026-12-06, the blob rework): a splotch of the
+  // blob that does not draw solidly, exactly where the lifetime wedge
+  // crossed, the moment a new circle joined the blob. Frame N draws the
+  // three cells that have burned since tick 100; frame N+1 is the
+  // SET-CHANGE frame — a fourth cell's birth event lands at tick 300 —
+  // and its fill path is rebuilt here and scored for winding.
+  headlessGlobals();
+  const data = synthStore(1300, 2);
+  const engine = createEngine(data, 64);
+  const canvas = recordingCanvas();
+  const r = createRenderer(canvas, {
+    engine,
+    data,
+    players: [
+      { steamId: '1', name: 'alice', side: 'ct' },
+      { steamId: '2', name: 'bob', side: 't' },
+    ],
+  });
+  const mk = (ev) => normalizeEvent(ev, {});
+  const FIRE_FILL = 'rgba(235, 70, 55, 0.3)';
+  const cells = (withNew) => {
+    // three cells in a row (the firegrid's ~48 u pitch, drawn as 65 u
+    // discs): the blob is one connected union and fills solidly.
+    const c = [
+      { events: [[100, 60, 60, 0, true]] },
+      { events: [[100, 108, 60, 0, true]] },
+      { events: [[100, 156, 60, 0, true]] },
+    ];
+    // the NEW cell: its birth event lands mid-frame-set, adjacent to the
+    // middle cell (connected, as a real inferno's next cell is) and
+    // north-east of the area's centre — inside the wedge's sweep at this
+    // tick, so the splotch the fix removes lands where the wedge crosses.
+    if (withNew) c.push({ events: [[300, 108, 108, 0, true]] });
+    return new Map([[fireCellKey(1, 42), c]]);
+  };
+  r.setFireCells(cells(false));
+  r.setLandmarks([
+    mk({ id: 1, seq: 1, tick: 100, round: 1, kind: 'grenade', attacker: '1', weapon: 'Molotov', posX: 60, posY: 60, fireEntity: 42 }),
+  ]);
+  r.resize();
+  const at = (tick) => {
+    const mark = canvas.log.length;
+    engine.seekTick(tick);
+    r.draw();
+    return canvas.log.slice(mark);
+  };
+  const fillPath = (seq) => {
+    const fillAt = seq.findIndex((e) => e.op === 'fill' && e.fillStyle === FIRE_FILL);
+    assert.ok(fillAt >= 0, 'the cell set paints');
+    return { fillAt, ops: fillPathOps(seq, fillAt) };
+  };
+  const wholeCircle = (e) => e.op === 'arc' && e.args[4] - e.args[3] >= Math.PI * 2 - 1e-9;
+
+  // FRAME N — three cells, wedge visible: the shape is clean (a control,
+  // so the pin below fails on the SET CHANGE and nothing else).
+  const before = at(299);
+  const b = fillPath(before);
+  assert.ok(
+    b.ops.filter((e) => e.op === 'arc').every(wholeCircle),
+    'frame N fill path is whole circles only',
+  );
+  assert.equal(
+    unionHoles(b.ops).length,
+    0,
+    'frame N: the three-cell union fills solidly (control)',
+  );
+  // the wedge draws ONCE, AFTER the fill, on its own path, and only
+  // touches fillStyle — which the next fill sets for itself.
+  const wedgeAt = before.findIndex((e, i) => i > b.fillAt && e.op === 'fill' && String(e.fillStyle).startsWith('rgba(255, 255, 255'));
+  assert.ok(wedgeAt > b.fillAt, 'the lifetime wedge draws over the blob, never before it');
+  assert.ok(
+    fillPathOps(before, wedgeAt).every((e) => e.op !== 'arc' || !wholeCircle(e)),
+    'the wedge pie is its own path — it never enters the blob fill path',
+  );
+
+  // FRAME N+1 — the set-change frame: a fourth circle joins the blob.
+  r.setFireCells(cells(true));
+  const after = at(300);
+  const a = fillPath(after);
+  assert.equal(
+    a.ops.filter(wholeCircle).length,
+    4,
+    'the new cell is on the fill path (the set really did change)',
+  );
+  // STATE DISCIPLINE across the set change: one flat fill, at full
+  // alpha, source-over, no clip — nothing the wedge leaves behind.
+  assert.equal(
+    after.filter((e) => e.op === 'fill' && e.fillStyle === FIRE_FILL).length,
+    1,
+    'still EXACTLY one fill (flat union alpha — no stacking)',
+  );
+  assert.equal(a.ops.filter((e) => e.op === 'clip').length, 0, 'the blob fill is never clipped');
+  const fillOp = after[a.fillAt];
+  assert.equal(fillOp.alpha, 1, 'the blob fill runs at full globalAlpha');
+  assert.equal(
+    fillOp.composite,
+    'source-over',
+    'no erase/mask composite touches the blob fill',
+  );
+  // THE DEFECT (the owner's splotch): sample the union and demand every
+  // point paints. Without a moveTo per disc, arc() joins each circle to
+  // the previous one — ONE subpath whose chords wind against the union
+  // and cancel it (nonzero → 0 → unpainted), and the chord polygon
+  // changes when a cell joins the set. A hole under the white wedge
+  // shows the wedge over the raw radar — "part of it doesn't draw
+  // solidly where the wedge was crossing".
+  const holes = unionHoles(a.ops);
+  assert.equal(
+    holes.length,
+    0,
+    `the set-change frame's blob must fill solidly — ${holes.length} ` +
+      `sample(s) inside the union wind to 0 and paint nothing ` +
+      `(first at ${holes[0] ? holes[0].map((v) => Math.round(v)).join(',') : 'n/a'})`,
+  );
+  // STRUCTURE: every circle starts its OWN subpath (a moveTo at the
+  // arc's start point), so no chord can ever be joined between discs.
+  for (let i = 0; i < a.ops.length; i++) {
+    const e = a.ops[i];
+    if (e.op !== 'arc') continue;
+    const prev = a.ops[i - 1];
+    assert.ok(
+      prev && prev.op === 'moveTo',
+      `circle ${i} on the fill path starts its own subpath (found ${prev && prev.op}) — ` +
+        'a joined chord winds against the union and cancels it',
+    );
+  }
   r.destroy();
 });
 
