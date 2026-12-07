@@ -147,6 +147,13 @@ const DENYLIST_EXEMPT = {
       why: 'a SQL keyword the read-only SQL console’s validator rejects (the SQLite identifier `commit`) — SQL text, not git tooling; the console’s own copy is catalog-keyed',
     },
   ],
+  'internal/elevzone/islandcull.go': [
+    {
+      text: 'json:"seeds"',
+      kind: 'serialization-key',
+      why: 'the island-cull audit JSON’s root-set count — CullStats rides the marchzones run line and the side-view dump’s provenance (devtool/eval output), never rendered by the app; its seeds are the cell-bottom islands each flood starts from',
+    },
+  ],
   'internal/elevzone/layers.go': [
     {
       text: 'json:"seeds"',
@@ -190,6 +197,13 @@ const DENYLIST_EXEMPT = {
       text: 'zones: %s: no seed anchors — reachability would be empty\\n',
       kind: 'cli',
       why: 'cs2find zones CLI diagnostic on stderr — developer tool output, the user never reads it',
+    },
+  ],
+  'internal/mappack/devtool_marchzones.go': [
+    {
+      text: '%s\\tisland cull: islands=%d seeds=%d ladder_seeds=%d culled=%d surfaces=%d ladders=%d time=%s\\n',
+      kind: 'cli',
+      why: 'cs2find marchzones CLI diagnostic on stderr — developer tool output, the user never reads it',
     },
   ],
   'internal/mappack/devtool_meshlab.go': [

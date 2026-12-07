@@ -703,14 +703,17 @@ export function setAnalysisConfig(cfg) {
 // the four loadout threshold controls: [{id, category, price}] where id
 // is the canonical demoinfocs equipment string (the same space as the
 // icon manifest's keys, so one id resolves both its price and its icon).
-// It is a READ through the same read cache as every other read here:
-// extraction changes it (prices are read off the extracted game files),
-// and a successful extraction resets this cache through invalidate() —
-// see the extractAll wrapper below. The editor's live total is computed
-// from this list for display only; SetAnalysisConfig stays the
-// validation authority.
+// It is a READ through the routed pattern the other library reads take:
+// recordIn layers the shared read cache (cachedRead, the drainer's own
+// outer layer — never called directly here) over the drainer's record
+// kind, so the binding call sits in the fetch thunk where the drainer
+// can serve it. Extraction changes it (prices are read off the extracted
+// game files), and a successful extraction resets this cache through
+// invalidate() — see the extractAll wrapper below. The editor's live
+// total is computed from this list for display only; SetAnalysisConfig
+// stays the validation authority.
 export function getEquipmentCatalog() {
-  return cachedRead('GetEquipmentCatalog', [], () => AnalyticsService.GetEquipmentCatalog());
+  return recordIn('library', 'GetEquipmentCatalog', [], {}, () => AnalyticsService.GetEquipmentCatalog());
 }
 // Recompute SUBMITS a background recompute — Go (analyticservice.go
 // RecomputeAnalysis) returns as soon as the run is queued, so the caller

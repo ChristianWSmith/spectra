@@ -1063,18 +1063,14 @@ test('a library list wrapper on the drainer still hits the read cache across pas
   assert.equal(bindings.callCount('ListMatchesPage'), 2, 'the flush refetches');
 });
 
-test('closing the window (common:WindowClosing) stops the value drainer', async () => {
-  assert.ok(listenerCount('common:WindowClosing') >= 1, 'the close event has a listener');
-  fire('common:WindowClosing', null);
-  await assert.rejects(services.getMetricValuesForMatch(9, [1]), /stopped/);
-});
-
 // The equipment catalog behind Settings' four loadout threshold cards is
-// a normal cachedRead: one backend call across passes, a data event
+// a routed read (recordIn): one backend call across passes, a data event
 // flushes it — and so does a completed extraction, because the prices
 // are read off the extracted game files (the wrapper invalidates beside
 // its own manifest resets, the same "close the refetch race inside the
-// wrapper" rule as every mutating wrapper here).
+// wrapper" rule as every mutating wrapper here). It sits ABOVE the
+// WindowClosing test: that test stops the value drainer for good, and a
+// drainer-backed read must run while it is alive.
 test('getEquipmentCatalog caches, and an extraction flushes it', async () => {
   services.invalidate();
   bindings.resetCalls();
@@ -1097,4 +1093,10 @@ test('getEquipmentCatalog caches, and an extraction flushes it', async () => {
     delete bindings.handlers.GetEquipmentCatalog;
     delete bindings.handlers.ExtractAll;
   }
+});
+
+test('closing the window (common:WindowClosing) stops the value drainer', async () => {
+  assert.ok(listenerCount('common:WindowClosing') >= 1, 'the close event has a listener');
+  fire('common:WindowClosing', null);
+  await assert.rejects(services.getMetricValuesForMatch(9, [1]), /stopped/);
 });
