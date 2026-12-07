@@ -790,8 +790,6 @@ label.filt-lab {
   --tab-strip: #f8f8f8;
   --tab-active-bg: #ffffff;
   --tab-inactive-fg: #616161;
-  --ct: #2d76b6; /* was #2f7bbd: 4.22:1 on panel */
-  --t: #a26429; /* was #b9722f: 3.59:1 on panel */
   /* Side and team colours, light theme. Each is darkened from the dark-theme value to meet
      the graphics contrast minimum on white and the panel (on white: --ct 4.80:1, --t 4.78:1,
      team-a 5.89:1, team-b 5.33:1). --nodata keeps its own darkened yellow (4.92:1 on white). */
