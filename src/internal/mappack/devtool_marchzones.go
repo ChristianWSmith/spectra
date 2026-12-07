@@ -27,6 +27,13 @@ package mappack
 //     cache `cs2find worldcol` writes) → elevzone.March: stage 1 only —
 //     walkable faces (normal z ≥ WalkableNormalZ), rasterized onto the
 //     16-unit lattice at each cell centre. No occupancy, no reach.
+//  2.5. Island cull (elevzone.CullIslands, stage 3.5): the scoped
+//     jump+ladder island graph — per layer (the pack's bands), from each
+//     cell's ground island upward through the canonical jump envelope and
+//     the render-material ladder spans — removes every island no seed
+//     reaches (the map-wide roofs/shells,644–1750u up, fall out; the
+//     owner's rule, 2026-12-06). Only Surfaces[].reach changes, so a map
+//     with nothing to cull is byte-identical.
 //  3. Flag: stage 4 over the kept cells (elevzone.Ambiguity per gap
 //     candidate): level clustering at the gap (DefaultGap 65 in
 //     production — one canonical constant set with ZQuantum/Headroom),
@@ -255,14 +262,20 @@ type sideViewCell struct {
 // sideViewDump is sideviews_<map>.json — everything the side-view plots
 // need, plus run provenance. Byte-deterministic for identical inputs (fixed
 // cell order from Ambiguity, fixed placement order in the clearance probe).
+// Cells is the POST-cull flag state (what the eval scored); CellsPre is
+// the same projection of the PRE-cull state, present only under
+// --sideviews, so a plot can render the before/after pair — Cull carries
+// the island cull's audit counts either way.
 type sideViewDump struct {
-	Map      string         `json:"map"`
-	Gap      int            `json:"gap"`
-	CellSize float64        `json:"cell_size"`
-	Marched  int            `json:"marched_cells"`
-	Kept     int            `json:"kept_cells"`
-	Hand     []packRegion   `json:"hand"` // the hand reference boxes (z extents)
-	Cells    []sideViewCell `json:"cells"`
+	Map      string              `json:"map"`
+	Gap      int                 `json:"gap"`
+	CellSize float64             `json:"cell_size"`
+	Marched  int                 `json:"marched_cells"`
+	Kept     int                 `json:"kept_cells"`
+	Hand     []packRegion        `json:"hand"` // the hand reference boxes (z extents)
+	Cull     *elevzone.CullStats `json:"cull,omitempty"`
+	Cells    []sideViewCell      `json:"cells"`
+	CellsPre []sideViewCell      `json:"cells_pre,omitempty"`
 }
 
 // buildSideViewDump projects the flagged cells into the dump: raw surface
@@ -273,8 +286,16 @@ func buildSideViewDump(name string, gap, marched, kept int, hand []packRegion,
 	d := sideViewDump{
 		Map: name, Gap: gap, CellSize: elevzone.CellSize,
 		Marched: marched, Kept: kept, Hand: hand,
-		Cells: make([]sideViewCell, 0, len(cells)),
+		Cells: buildSideViewCells(analysis, cells),
 	}
+	return d
+}
+
+// buildSideViewCells is buildSideViewDump's per-cell projection alone, so
+// the same projection renders both flag states (pre-cull and post-cull)
+// through one code path.
+func buildSideViewCells(analysis *elevzone.Analysis, cells []elevzone.AmbCell) []sideViewCell {
+	out := make([]sideViewCell, 0, len(cells))
 	for _, c := range cells {
 		sv := sideViewCell{
 			GX: c.GX, GY: c.GY,
@@ -288,9 +309,9 @@ func buildSideViewDump(name string, gap, marched, kept int, hand []packRegion,
 		for i, lz := range c.Z {
 			sv.Stand[i] = analysis.DiagStandable(sv.X, sv.Y, float64(lz))
 		}
-		d.Cells = append(d.Cells, sv)
+		out = append(out, sv)
 	}
-	return d
+	return out
 }
 
 // mustSurfaces reads the cell's raw surface stack (never fails: a flagged
@@ -571,6 +592,26 @@ func (dt *devTool) runMarchMap(name, metaDir, dir, wcDir, radarDir string, write
 		ByGap: map[string]*zonesGapEval{},
 	}
 	refRects := packRegionsToRects(ref)
+	// Island cull (elevzone stage 3.5 — the scoped jump+ladder island
+	// graph): drop the levels no jump chain or ladder reaches BEFORE
+	// stage 4 sees them. Under --sideviews the PRE-cull flag state is
+	// captured first so the dump carries the before/after pair; without
+	// the flag nothing extra runs and the zone output is the cull's own
+	// product alone.
+	var preCells []elevzone.AmbCell
+	if dumpSV {
+		preCells, _ = analysis.Ambiguity(writeGap, bands)
+	}
+	tCull := time.Now()
+	ladders, ladderReason := deriveLadderSpans(dt, name)
+	cull := analysis.CullIslands(bands, ladders)
+	cullDur := time.Since(tCull)
+	ev.Counts["island_islands"] = cull.Islands
+	ev.Counts["island_seeds"] = cull.Seeds
+	ev.Counts["island_ladder_seeds"] = cull.LadderSeeds
+	ev.Counts["island_culled"] = cull.Culled
+	ev.Counts["island_culled_surfaces"] = cull.CulledSurfaces
+	ev.Counts["ladder_spans"] = len(ladders)
 	tAmb := time.Now()
 	for _, gap := range elevzone.GapCandidates {
 		cells, boxes := analysis.Ambiguity(gap, bands)
@@ -615,6 +656,8 @@ func (dt *devTool) runMarchMap(name, metaDir, dir, wcDir, radarDir string, write
 			// per flagged cell + per-level standability + hand boxes).
 			if dumpSV {
 				sv := buildSideViewDump(name, gap, stats.Cells, stats.Kept, ref, analysis, cells)
+				sv.Cull = &cull
+				sv.CellsPre = buildSideViewCells(analysis, preCells)
 				if err := writeJSON(filepath.Join(dir, "sideviews_"+name+".json"), sv); err != nil {
 					dt.errorf("marchzones: %s: %v\n", name, err)
 					return nil, 1
@@ -638,6 +681,13 @@ func (dt *devTool) runMarchMap(name, metaDir, dir, wcDir, radarDir string, write
 		maskDesc, audit.IoU, audit.KeptCells, audit.Footprint, audit.Intersection,
 		time.Since(start).Round(time.Millisecond), marchDur.Round(time.Millisecond),
 		ambDur.Round(time.Millisecond))
+	dt.printf("%s\tisland cull: islands=%d seeds=%d ladder_seeds=%d culled=%d surfaces=%d ladders=%d time=%s\n",
+		name, cull.Islands, cull.Seeds, cull.LadderSeeds, cull.Culled,
+		cull.CulledSurfaces, len(ladders), cullDur.Round(time.Millisecond))
+	if ladderReason != "" {
+		dt.printf("%s\tladder spans unavailable (%s) — the island cull runs without ladder edges\n",
+			name, ladderReason)
+	}
 	if n := ev.Counts["extent_regions_dropped"]; n > 0 {
 		dt.printf("%s\texcluded %d extent-spanning region(s) claiming >%.0f%% of the marched footprint before eval\n",
 			name, n, marchExtentShareMax*100)
