@@ -534,8 +534,8 @@ CREATE TABLE IF NOT EXISTS player_round_stats (
 CREATE INDEX IF NOT EXISTS idx_player_round_stats_player ON player_round_stats(match_id, steam_id);
 
 -- Trade counts per player per match, written by analytics.Compute
--- (store.ReplaceTradeOpps — one tx per match) under the match's rule version.
--- Every rules-derived value is STORED at analyze time (AGENTS.md
+-- (store.ReplaceTradeOpps — one transaction per table) under the match's
+-- rule version. Every rules-derived value is STORED at analyze time (AGENTS.md
 -- "Analysis-rule derived values"). Defined ABOVE the Tier-1 index block so
 -- its steam_id-leading index can live there (library-wide convention).
 --
@@ -544,7 +544,14 @@ CREATE INDEX IF NOT EXISTS idx_player_round_stats_player ON player_round_stats(m
 -- TRADE OPPORTUNITY is a teammate death (an enemy kill in a counted round)
 -- for which the player was alive at the death tick (death_positions) and
 -- within the radius of the victim's death position. One opportunity per
--- teammate death.
+-- teammate death. FORCED OPPORTUNITIES (owner, 2026-12-06) are folded into
+-- `opps`: a teammate's window kill the radius model did not credit (out of
+-- range, an unknown death position, no position row for the teammate) is a
+-- success without an opportunity, tallied as BOTH an opportunity and a
+-- trade kill, so every trade rate (successes ÷ opportunities) is ≤ 100% by
+-- construction whatever the opportunity model. The forced subset of each
+-- player's `opps` is stored in match_trade_forced_opps (provenance — no
+-- denominator joins it; `opps` already includes it).
 --
 --   opps         opportunities (above).
 --   attempts     opportunities in which the player damaged the killer
@@ -558,7 +565,9 @@ CREATE INDEX IF NOT EXISTS idx_player_round_stats_player ON player_round_stats(m
 --                (death_positions). Denominator of Traded-death rate.
 --
 -- The trade KILL count is not stored here: a kill by an opportunity within
--- the window is counted into player_stats.trade_kills (analytics.Compute).
+-- the window — and a forced window kill that received no opportunity — is
+-- counted into player_stats.trade_kills (analytics.Compute), so
+-- trade_kills ≤ opps for every player and match.
 --
 -- HUMANS ONLY (is_bot = 0): bots are not stored. SPARSE: a player with all
 -- four counts at 0 writes no row — reads treat "no row" as 0.
@@ -573,6 +582,27 @@ CREATE TABLE IF NOT EXISTS match_trade_opps (
 	attempts INTEGER NOT NULL DEFAULT 0,
 	traded INTEGER NOT NULL DEFAULT 0,
 	mate_deaths INTEGER NOT NULL DEFAULT 0,
+	PRIMARY KEY (match_id, steam_id)
+);
+
+-- FORCED trade opportunities (owner, 2026-12-06): the provenance of the
+-- forced subset of match_trade_opps.opps — the opportunities synthesized
+-- at analyze time for a window SUCCESS the radius model did not credit as
+-- an opportunity (out of range, an unknown death position, no position row
+-- for the teammate). Every success carries an opportunity, so every
+-- opportunity-denominated trade rate is ≤ 100% by construction. `opps`
+-- already includes this count: no metric joins this table — it exists so
+-- the split stays observable (tests, debug, a future breakdown). It is a
+-- TABLE, not a column, on purpose: a new column would not reach an
+-- existing database (the baseline only CREATEs — pre-release policy: wipe
+-- + re-import), while CREATE IF NOT EXISTS reaches every database.
+-- SPARSE (no forced opportunity, no row), HUMANS ONLY, written by
+-- store.ReplaceTradeOpps beside match_trade_opps; per-match rows are
+-- cleared with the match's other children (childTables).
+CREATE TABLE IF NOT EXISTS match_trade_forced_opps (
+	match_id INTEGER NOT NULL REFERENCES matches(id) ON DELETE CASCADE,
+	steam_id TEXT NOT NULL,
+	forced_opps INTEGER NOT NULL DEFAULT 0,
 	PRIMARY KEY (match_id, steam_id)
 );
 
@@ -1330,7 +1360,7 @@ ORDER BY p.steam_id',
  'float2',
  'Formula: sum(kills) / max(sum(deaths), 1) — kills per death pooled over the player''s career, addressed per player; the denominator is floored at one.',
  'builtin', CURRENT_TIMESTAMP),
-('career_trade_rate', 'Trade %', 'Trade%', '{{CAREER_HEAD}}{{RATIO_STORED:match_trade_kills:match_trade_opps}} AS value {{EXISTS_STORED:match_trade_kills}}', 'percent', 'Formula: sum(trade_kills) / sum(trade opportunities) — trade kills ÷ trade opportunities over the career, addressed per player — a ratio; may top 100%.', 'builtin', CURRENT_TIMESTAMP),
+('career_trade_rate', 'Trade %', 'Trade%', '{{CAREER_HEAD}}{{RATIO_STORED:match_trade_kills:match_trade_opps}} AS value {{EXISTS_STORED:match_trade_kills}}', 'percent', 'Formula: sum(trade_kills) / sum(trade opportunities) — trade kills ÷ trade opportunities over the career, addressed per player — at most 100%: every success carries an opportunity.', 'builtin', CURRENT_TIMESTAMP),
 ('career_trade_opps', 'Trade opportunities', '', '{{CAREER_HEAD}}{{SUM_STORED:match_trade_opps}} AS value {{EXISTS_STORED:match_trade_opps}}', 'int', 'Formula: sum(match_trade_opps.opps) — career trade opportunities, addressed per player.', 'builtin', CURRENT_TIMESTAMP),
 ('career_trade_kills', 'Trade kills', '', '{{CAREER_HEAD}}{{SUM_STORED:match_trade_kills}} AS value {{EXISTS_STORED:match_trade_kills}}', 'int', 'Formula: sum(trade_kills) — career kills that avenged a teammate inside the trade window, addressed per player.', 'builtin', CURRENT_TIMESTAMP),
 ('career_trade_attempt_rate', 'Trade attempt %', '', '{{CAREER_HEAD}}{{RATIO_STORED:match_trade_attempts:match_trade_opps}} AS value {{EXISTS_STORED:match_trade_attempts}}', 'percent', 'Formula: sum(match_trade_opps.attempts) / sum(match_trade_opps.opps) — career trade attempts over trade opportunities, addressed per player.', 'builtin', CURRENT_TIMESTAMP),

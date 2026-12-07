@@ -23,24 +23,29 @@ import (
 )
 
 // goldenTradeKills is the stored trade_kills of the golden demo under the
-// default rule (5 s window, 1000u radius), per SteamID. Its total is 30.
+// default rule (5 s window, 1000u radius), per SteamID. Its total is 35:
+// 30 radius-model credited successes plus 5 FORCED opportunities (owner,
+// 2026-12-06 — a window kill with no opportunity counted, tallied as both
+// a success and an opportunity; was 30 before the rule, when those 5 were
+// dropped from both tallies).
 var goldenTradeKills = map[string]int{
-	"76561197968389863": 5,
+	"76561197968389863": 6,
 	"76561198050922008": 3,
-	"76561198061660686": 6,
+	"76561198061660686": 7,
 	"76561198136696922": 1,
 	"76561198210730700": 4,
 	"76561198296382419": 4,
 	"76561198296417934": 1,
-	"76561198372023214": 2,
+	"76561198372023214": 4,
 	"76561198386265483": 3,
-	"76561199063899602": 1,
+	"76561199063899602": 2,
 }
 
 // TestTradeKillsOpportunityRuleOnDemo pins the stored trade kills of the
 // golden demo under the opportunity rule: the extractor stores none, and
 // analytics.Compute at the default config writes the per-player counts
-// below (total 30); a 1 s window changes them (configurability end-to-end).
+// below (total 35 = 30 radius-credited + 5 forced); a 1 s window changes
+// them (configurability end-to-end).
 // Skipped under -short / without the LFS demo, like TestGolden.
 func TestTradeKillsOpportunityRuleOnDemo(t *testing.T) {
 	if testing.Short() {
@@ -106,10 +111,13 @@ func TestTradeKillsOpportunityRuleOnDemo(t *testing.T) {
 	for _, n := range got {
 		total += n
 	}
-	// Total 30 at the default 5 s window and 1000u radius: one per credited
-	// opportunity (the rule counts opportunities, not distinct kills).
-	if total != 30 {
-		t.Errorf("trade_kills total = %d, want 30 (opportunity rule, default config)", total)
+	// Total 35 at the default 5 s window and 1000u radius: one per credited
+	// opportunity (the rule counts opportunities, not distinct kills),
+	// plus the 5 forced opportunities — window successes the radius model
+	// did not credit, tallied as both a success and an opportunity
+	// (owner, 2026-12-06; was 30 when they were dropped).
+	if total != 35 {
+		t.Errorf("trade_kills total = %d, want 35 (opportunity rule + forced, default config)", total)
 	}
 
 	// The per-kill chips come from the same pass: the stored trade kill tag
@@ -156,9 +164,10 @@ func TestTradeKillsOpportunityRuleOnDemo(t *testing.T) {
 	if !changed {
 		t.Errorf("TradeWindowS 1s produced identical trade_kills (%d total) — window not applied", narrowTotal)
 	}
-	// 15 at the 1 s window (the default is 30).
-	if narrowTotal != 15 {
-		t.Errorf("trade_kills total at 1s = %d, want 15", narrowTotal)
+	// 16 at the 1 s window (the default is 35): one forced success lands
+	// inside the narrow window too.
+	if narrowTotal != 16 {
+		t.Errorf("trade_kills total at 1s = %d, want 16", narrowTotal)
 	}
 	t.Logf("trade_kills: default total=%d, 1s total=%d", total, narrowTotal)
 }

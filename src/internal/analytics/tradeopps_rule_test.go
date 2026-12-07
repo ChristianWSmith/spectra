@@ -221,8 +221,14 @@ func TestTradeDeadTeammateNeverOpportunity(t *testing.T) {
 	}
 }
 
-// TestTradeOutsideRadiusNotCounted: carl at 1500u never gains an opportunity,
-// and at a 400u radius bob's 500u teammate position drops out too.
+// TestTradeOutsideRadiusNotCounted: carl at 1500u never gains an opportunity
+// from position alone, and at a 400u radius bob's 500u teammate position
+// drops out of the radius model too — but bob's window kill of X still
+// counts: a success without an opportunity is a FORCED opportunity (owner,
+// 2026-12-06), tallied as both an opportunity and a trade success. Bob's
+// one kill answers both dan's and alice's deaths (both inside the window),
+// so both pairs are forced: opps = 2, kills = 2, attempts = 0 (attempts
+// come from radius-model opportunities only).
 func TestTradeRadiusGate(t *testing.T) {
 	st, id := seedTradeRule(t)
 	if err := Compute(st, id, tradeRuleCfg(1000)); err != nil {
@@ -232,12 +238,14 @@ func TestTradeRadiusGate(t *testing.T) {
 		t.Errorf("carl (1500u) opps = %d, want 0", n)
 	}
 
-	// Re-run under a 400u radius: bob (500u) leaves the opportunities, alice
-	// (0u) stays. The rows are rewritten, not summed.
+	// Re-run under a 400u radius: bob (500u) leaves the radius-model
+	// opportunities, alice (0u) stays. The rows are rewritten, not summed.
+	// Bob's kill of X is out of range for both deaths it answers — forced
+	// opportunities now, never dropped.
 	if err := Compute(st, id, tradeRuleCfg(400)); err != nil {
 		t.Fatalf("Compute at 400u: %v", err)
 	}
-	checkTrade(t, st, "101", wantTrade{})
+	checkTrade(t, st, "101", wantTrade{opps: 2, attempts: 0, kills: 2, traded: 0, mate: 0})
 	checkTrade(t, st, "100", wantTrade{opps: 1, attempts: 1, kills: 0, traded: 1, mate: 1})
 }
 

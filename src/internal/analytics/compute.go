@@ -235,9 +235,11 @@ func compute(ctx context.Context, st *store.Store, matchID int64, cfg Config, re
 		return err
 	}
 	stepDone()
-	// Trade counts — the ONE writer of match_trade_opps and of the trade
-	// kills (player_stats.trade_kills), both from tradeOppCounts. Both gate
-	// on the trade window and the opportunity radius (cfg.TradeWindowS,
+	// Trade counts — the ONE writer of match_trade_opps (with the forced
+	// provenance beside it in match_trade_forced_opps) and of the trade
+	// kills (player_stats.trade_kills), both from tradeOppCounts. Both
+	// gate on the trade window and, for the radius-model half, the
+	// opportunity radius (cfg.TradeWindowS,
 	// cfg.TradeOppDistance), so a change
 	// to either bumps rule_version (SetConfig) → the match goes behind →
 	// RecomputeAll rewrites these rows. Runs in Compute AND ComputeForBatch
