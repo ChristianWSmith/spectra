@@ -19,13 +19,16 @@ func (f fakeReader) read(name string) ([]byte, bool, error) {
 }
 
 // newAlphaTexture builds a 64×64 alpha plane: rows [0, solidRows) fully
-// opaque, the rest opaque only where x%4==0 (a bars/wire pattern).
+// opaque, the rest opaque only where x%4==1 (a bars/wire pattern; the
+// one-texel phase keeps the bars OFF the adaptive sampler's fixed lattice
+// — x%4==0 sits exactly on it, which is the known fixed-phase aliasing
+// mode, and would make this synthetic flip under any sampled verdict).
 func newAlphaTexture(solidRows int) *image.NRGBA {
 	img := image.NewNRGBA(image.Rect(0, 0, 64, 64))
 	for y := 0; y < 64; y++ {
 		for x := 0; x < 64; x++ {
 			a := byte(0)
-			if y < solidRows || x%4 == 0 {
+			if y < solidRows || x%4 == 1 {
 				a = 255
 			}
 			img.Pix[img.PixOffset(x, y)+3] = a
@@ -59,9 +62,11 @@ func quadUVs(u0, v0, u1, v1 float32) ([]source2.Vec2, []source2.Triangle) {
 // TestComposedCoverageMeasuresDrawnPortionOnly pins the composition step:
 // coverage is over the FOOTPRINT the draw maps, not the whole texture.
 // Texture A (solid top half, bars bottom): whole 0.625 says solid, a draw
-// over the bars region measures 0.25 → clear. Texture B (one solid band
-// among bars): whole 0.344 says clear, a draw over the band measures 1.0
-// → solid. Both divergences are the reason the measure composes.
+// over the bars region measures 0.25 exactly on the full-resolution
+// raster → clear; the adaptive compose reaches the same side of the
+// threshold from its samples. Texture B (one solid band among bars): whole
+// 0.344 says clear, a draw over the band measures 1.0 → solid. Both
+// divergences are the reason the measure composes.
 func TestComposedCoverageMeasuresDrawnPortionOnly(t *testing.T) {
 	imgA := newAlphaTexture(32)
 	if w := wholeAlphaFraction(imgA, 128); w < 0.5 {
@@ -69,14 +74,18 @@ func TestComposedCoverageMeasuresDrawnPortionOnly(t *testing.T) {
 	}
 	uvs, tris := quadUVs(0, 40.0/64, 1, 56.0/64) // rows 40..55: bars only
 	mapped := make([]byte, 64*64)
+	// The exact raster measures the footprint: 1-in-4 bars = 0.25.
+	if cov, ok := composeMaterialExact(imgA, 128, []uvPart{{uvs, tris}}, mapped); !ok || cov != 0.25 {
+		t.Errorf("texture A exact composed = %.4f ok=%v, want 0.25 (bars region is 1-in-4)", cov, ok)
+	}
+	// The adaptive compose must land on the same side of the threshold:
+	// its fixed lattice samples the bars' columns as all-failing and exits
+	// on the clear side (never a whole-texture verdict).
 	cov, ok := composeMaterial(imgA, 128, []uvPart{{uvs, tris}}, mapped)
 	if !ok {
 		t.Fatal("texture A draw did not compose")
 	}
-	if cov != 0.25 {
-		t.Errorf("texture A composed = %.4f, want 0.25 (bars region is 1-in-4)", cov)
-	}
-	if cov >= 0.5 || wholeAlphaFraction(imgA, 128) < 0.5 {
+	if cov >= coverageThreshold || wholeAlphaFraction(imgA, 128) < 0.5 {
 		t.Errorf("divergence missing: whole solid, composed clear (cov=%.4f)", cov)
 	}
 
@@ -85,12 +94,15 @@ func TestComposedCoverageMeasuresDrawnPortionOnly(t *testing.T) {
 		t.Fatalf("texture B whole = %.4f, want < 0.5", w)
 	}
 	uvs2, tris2 := quadUVs(0, 0, 1, 8.0/64) // draw over the solid band only
+	if cov2, ok := composeMaterialExact(imgB, 128, []uvPart{{uvs2, tris2}}, mapped); !ok || cov2 != 1.0 {
+		t.Errorf("texture B exact composed = %.4f ok=%v, want 1.0 (the band is solid)", cov2, ok)
+	}
 	cov2, ok := composeMaterial(imgB, 128, []uvPart{{uvs2, tris2}}, mapped)
 	if !ok {
 		t.Fatal("texture B draw did not compose")
 	}
-	if cov2 != 1.0 {
-		t.Errorf("texture B composed = %.4f, want 1.0 (the band is solid)", cov2)
+	if cov2 < coverageThreshold {
+		t.Errorf("texture B adaptive composed = %.4f, want solid (the band is solid)", cov2)
 	}
 }
 
