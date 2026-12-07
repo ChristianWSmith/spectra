@@ -9274,3 +9274,158 @@ test('stage fallbacks: the canvas tones with no token read equal the dark stage 
   assert.equal(fill('FURY'), stage('--stage-team-b'), 'team-b fallback = --stage-team-b');
   r.destroy();
 });
+
+// Colorblind mode (data-colorblind="on"): the non-colour cues. Mode off must issue today's calls;
+// draw() reads the attribute once per frame, so a live toggle takes effect on the next draw.
+function setColorblindAttr(on) {
+  globalThis.document.documentElement = {
+    getAttribute: (k) => (k === 'data-colorblind' && on ? 'on' : null),
+  };
+}
+
+test('colorblind: a T body is a diamond of the circle area, CT stays a circle, toggling live', () => {
+  headlessGlobals();
+  const data = synthStore(1300, 2); // slot 0 CT, slot 1 T
+  const engine = createEngine(data, 64);
+  const canvas = recordingCanvas();
+  const r = createRenderer(canvas, { engine, data, players: LAYER_PLAYERS });
+  r.resize();
+  engine.seekTick(600);
+  try {
+    setColorblindAttr(false);
+    let mark = canvas.log.length;
+    r.draw();
+    let seq = canvas.log.slice(mark);
+    assert.ok(
+      seq.some((e) => e.op === 'arc' && e.fillStyle === '#e6a35a' && e.args[2] === 9),
+      'mode off: the T body is the circle arc (today)',
+    );
+    assert.equal(seq.filter((e) => e.op === 'closePath').length, 0, 'mode off: no diamond path');
+
+    setColorblindAttr(true);
+    mark = canvas.log.length;
+    r.draw();
+    seq = canvas.log.slice(mark);
+    assert.ok(
+      !seq.some((e) => e.op === 'arc' && e.fillStyle === '#e6a35a' && e.args[2] === 9),
+      'mode on: the T body is no longer a circle',
+    );
+    const fillAt = seq.findIndex((e) => e.op === 'fill' && e.fillStyle === '#e6a35a');
+    assert.ok(fillAt > 5 && seq[fillAt - 1].op === 'closePath', 'mode on: the T body is a closed path');
+    const top = seq[fillAt - 5];
+    const right = seq[fillAt - 4];
+    assert.equal(top.op, 'moveTo');
+    const d = right.args[0] - top.args[0];
+    assert.ok(Math.abs(d - 9 * Math.sqrt(Math.PI / 2)) < 1e-6, 'the diamond half-diagonal gives the circle area');
+    const ct = seq.find((e) => e.op === 'arc' && e.fillStyle === '#5aa9e6' && e.args[2] === 9);
+    assert.ok(ct, 'mode on: the CT body stays a circle of radius 9');
+  } finally {
+    delete globalThis.document.documentElement;
+  }
+  r.destroy();
+});
+
+test('colorblind: T trails are dashed and the dash resets; CT and mode-off trails stay solid', () => {
+  headlessGlobals();
+  const data = movingStore(400, 2);
+  const engine = createEngine(data, 64);
+  const canvas = recordingCanvas();
+  const r = createRenderer(canvas, {
+    engine,
+    data,
+    players: [
+      { steamId: '1', name: 'alice', side: 'ct' },
+      { steamId: '2', name: 'bob', side: 't' },
+    ],
+  });
+  r.resize();
+  r.setCameraMode('free');
+  engine.seekTick(300);
+  try {
+    const trails = (seq, color) => seq.filter((e) => e.op === 'stroke' && e.lineWidth === 2 && e.strokeStyle === color);
+    setColorblindAttr(false);
+    let mark = canvas.log.length;
+    r.draw();
+    let seq = canvas.log.slice(mark);
+    assert.ok(trails(seq, '#e6a35a').length > 0, 'the T trail draws');
+    assert.ok(seq.every((e) => e.lineDash.length === 0), 'mode off: no stroke is dashed');
+
+    setColorblindAttr(true);
+    mark = canvas.log.length;
+    r.draw();
+    seq = canvas.log.slice(mark);
+    const tTrails = trails(seq, '#e6a35a');
+    assert.ok(tTrails.length > 0 && tTrails.every((e) => e.lineDash.length === 2), 'mode on: T trail bands are dashed');
+    assert.ok(trails(seq, '#5aa9e6').every((e) => e.lineDash.length === 0), 'mode on: CT trails stay solid');
+    const after = seq.filter((e) => e.op === 'setLineDash').at(-1);
+    assert.ok(after && after.lineDash.length === 0, 'the dash is reset after the T trail');
+  } finally {
+    delete globalThis.document.documentElement;
+  }
+  r.destroy();
+});
+
+test('colorblind: the defuse arc is dashed, the plant arc stays solid', () => {
+  headlessGlobals();
+  const data = synthStore(1300, 2);
+  const engine = createEngine(data, 64);
+  const canvas = recordingCanvas();
+  const r = createRenderer(canvas, { engine, data, players: LAYER_PLAYERS });
+  r.resize();
+  const mk = (ev) => normalizeEvent(ev, {});
+  r.setLandmarks([
+    mk({ id: 1, seq: 1, tick: 100, round: 1, kind: 'bomb_plant_begin', attacker: '1' }),
+    mk({ id: 2, seq: 2, tick: 300, round: 1, kind: 'bomb_plant', attacker: '1' }),
+    mk({ id: 3, seq: 3, tick: 600, round: 1, kind: 'bomb_defuse_start', attacker: '2' }),
+    mk({ id: 4, seq: 4, tick: 920, round: 1, kind: 'bomb_defuse', attacker: '2' }),
+  ]);
+  try {
+    const ringsAt = (tick, color) => {
+      const mark = canvas.log.length;
+      engine.seekTick(tick);
+      r.draw();
+      return canvas.log.slice(mark).filter((e) => e.op === 'stroke' && e.strokeStyle === color && e.lineCap === 'round');
+    };
+    setColorblindAttr(false);
+    const off = ringsAt(750, '#4caf7d');
+    assert.ok(off.length > 0 && off.every((e) => e.lineDash.length === 0), 'mode off: the defuse arc is solid');
+    setColorblindAttr(true);
+    const on = ringsAt(760, '#4caf7d');
+    assert.ok(on.length > 0 && on.every((e) => e.lineDash.length === 2), 'mode on: the defuse arc is dashed');
+    const plant = ringsAt(200, '#ff4d4d');
+    assert.ok(plant.every((e) => e.lineDash.length === 0), 'mode on: the plant arc stays solid');
+  } finally {
+    delete globalThis.document.documentElement;
+  }
+  r.destroy();
+});
+
+test('colorblind: a damaged door strokes a dashed yellow line; intact doors stay solid', () => {
+  headlessGlobals();
+  const data = synthStore(1300, 2);
+  const engine = createEngine(data, 64);
+  const canvas = recordingCanvas();
+  const r = createRenderer(canvas, { engine, data, players: LAYER_PLAYERS });
+  r.setPack(singlePackMeta(), { width: 1024, height: 1024, src: 'radar.png' });
+  r.setDoorGeom(DOOR_GEOM);
+  r.resize();
+  engine.seekTick(600);
+  const tick = engine.state.tick;
+  try {
+    r.setDoorRuns([{ c: 'prop_door_rotating', o: [0, 0, 0], runs: [], damaged: [{ s: tick - 5, e: tick + 5 }] }]);
+    setColorblindAttr(false);
+    let mark = canvas.log.length;
+    r.draw();
+    let door = canvas.log.slice(mark).find((e) => e.op === 'stroke' && e.strokeStyle === '#e8b923');
+    assert.ok(door && door.lineDash.length === 0, 'mode off: the damaged line is solid');
+    setColorblindAttr(true);
+    mark = canvas.log.length;
+    r.draw();
+    door = canvas.log.slice(mark).find((e) => e.op === 'stroke' && e.strokeStyle === '#e8b923');
+    assert.ok(door && door.lineDash.length === 2, 'mode on: the damaged line is dashed, still yellow');
+    assert.equal(canvas.log.slice(mark).filter((e) => e.op === 'setLineDash').at(-1).lineDash.length, 0, 'dash reset after the door');
+  } finally {
+    delete globalThis.document.documentElement;
+  }
+  r.destroy();
+});

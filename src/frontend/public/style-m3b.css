@@ -814,8 +814,10 @@ label.filt-lab {
   --team-b: #fec0f7;
   --success: #a3fad4;
   --danger: #f65b72;
-  --stage-ct: #4886fe;
-  --stage-t: #ba7f14;
+  /* Replay stage sides: the darker T was hard to see on real tan radars; this blue/orange
+     pair stays far apart under every colour-blindness type. */
+  --stage-ct: #5aa9e6;
+  --stage-t: #e6a35a;
   --stage-team-a: #d5e52a;
   --stage-team-b: #fec0f7;
   --stage-success: #a3fad4;
