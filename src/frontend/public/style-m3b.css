@@ -1542,3 +1542,15 @@ label.filt-lab {
   border-radius: 0;
   clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%);
 }
+
+/* Selected rows (landmark feed, comparison/clutch rows, the command palette, data tables): a solid
+   3px accent bar on the left edge, drawn as an inset shadow so no box or column moves. Table rows
+   paint the bar on their first cell (box-shadow on a <tr> is not drawn by every engine). */
+:root[data-colorblind="on"] .lm-row.active,
+:root[data-colorblind="on"] .cb-row.active,
+:root[data-colorblind="on"] .cp-item.active {
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+:root[data-colorblind="on"] .data-table tbody tr.active > td:first-child {
+  box-shadow: inset 3px 0 0 var(--accent);
+}
