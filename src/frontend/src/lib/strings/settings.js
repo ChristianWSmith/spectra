@@ -91,7 +91,7 @@ export const settings = {
   fontSizeHint: 'Text size — sets the base. The button also inserts a size rule.',
   fontSizeAria: 'Text size',
   colorblindLabel: 'Colorblind mode',
-  colorblindHint: 'Uses team, side and win/loss colours that are easier to tell apart with colour blindness.',
+  colorblindHint: 'Swaps the colours for ones easier to tell apart, and adds shapes, patterns and labels across the app, the replay and heatmaps.',
   overridesHint: 'CSS overrides — layered on the base theme and text size.',
   overridesAria: 'CSS overrides',
   overridesNote: 'Clicking a button again replaces its rule. Edits apply as you type.',

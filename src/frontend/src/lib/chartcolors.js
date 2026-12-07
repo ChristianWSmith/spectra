@@ -30,3 +30,23 @@ export function chartToken(name, fallback = '') {
     return fallback;
   }
 }
+
+// teamBarItemStyle is the ECharts itemStyle of one team's bars. Mode off (stripeColor null) it is
+// the plain colour, exactly as before. With a stripe colour (the colourblind mode's team-b bars) it
+// adds a decal: diagonal stripes in stripeColor over the team's colour. The decal is a pattern fill,
+// which ECharts' SVG renderer draws too.
+export function teamBarItemStyle(color, stripeColor = null) {
+  if (!stripeColor) return { color };
+  return {
+    color,
+    decal: {
+      symbol: 'line',
+      symbolSize: 1,
+      rotation: Math.PI / 4,
+      dashArrayX: [6, 4],
+      dashArrayY: [6, 4],
+      color: stripeColor,
+      backgroundColor: color,
+    },
+  };
+}

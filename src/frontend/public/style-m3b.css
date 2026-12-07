@@ -203,23 +203,23 @@ label.filt-lab {
    (--info; victim-side answered, the natural pair of untraded's red),
    untraded = red. */
 .comb-kind-chip.opening {
-  color: var(--accent);
-  border-color: var(--accent-50);
+  color: var(--chip-amber);
+  border-color: color-mix(in srgb, var(--chip-amber) 50%, transparent);
 }
 
 .comb-kind-chip.trade {
-  color: var(--success);
-  border-color: rgba(76, 175, 125, 0.5);
+  color: var(--chip-ok);
+  border-color: color-mix(in srgb, var(--chip-ok) 50%, transparent);
 }
 
 .comb-kind-chip.traded {
-  color: var(--info);
-  border-color: rgba(181, 138, 245, 0.5);
+  color: var(--chip-info);
+  border-color: color-mix(in srgb, var(--chip-info) 50%, transparent);
 }
 
 .comb-kind-chip.untraded {
-  color: var(--danger);
-  border-color: color-mix(in srgb, var(--danger) 50%, transparent);
+  color: var(--chip-danger);
+  border-color: color-mix(in srgb, var(--chip-danger) 50%, transparent);
 }
 
 .comb-name-btn {
@@ -801,6 +801,26 @@ label.filt-lab {
   --danger: #c94040;
   --nodata: #8a6d00; /* light: its own darkened yellow (4.92:1 on white, above the 3:1 graphics minimum) */
   --info: #6d3fd4;
+  /* Chip text and border tokens (style-m3a.css :root has the dark values). Each light hue is
+     darkened in OKLCh to >= 4.5:1 on the chip fill over #ffffff, #f8f8f8 and #f0f0f0 (the chip's own
+     4% black fill). The CT/T and team chips get their own darker text colours. */
+  --chip-amber: #8d5d05; /* 4.55:1 (accent #966303 was 4.12:1) */
+  --chip-ok: #1f754b; /* 4.54:1 (success #2e8156 was 3.83:1) */
+  --chip-danger: #bd3436; /* 4.54:1 */
+  --chip-info: #6d3fd4; /* 5.08:1 */
+  --chip-force: #a1510c; /* 4.55:1, buy class force */
+  --chip-molotov: #a1510c; /* 4.55:1, util molotov/incendiary */
+  --chip-pistol: #5a5012; /* 6.49:1, olive: the darkest yellow that keeps force/full apart (dE2000 14.8) */
+  --chip-hero: #b33580; /* 4.50:1 */
+  --chip-anti-eco: #14736e; /* 4.54:1 */
+  --chip-bonus: #7c54ab; /* 4.53:1 */
+  --chip-flash: #726803; /* 4.55:1, olive: dE2000 23.7 from molotov, 41 from he */
+  --chip-smoke: #57697c; /* 4.53:1 */
+  --chip-he: #bd3436; /* 4.54:1 */
+  --chip-ct: #2b6ba3; /* 4.51:1 (CT text on the chip fill; --ct stays for graphics) */
+  --chip-t: #95581b; /* 4.56:1 */
+  --chip-team-a: #4a6f00; /* 4.72:1 */
+  --chip-team-b: #bd1398; /* 4.5:1 (team-b was 4.27:1) */
 }
 
 /* Colorblind mode: one setting (lib/colorblind.js) sets data-colorblind="on" on <html>. It swaps
@@ -828,7 +848,7 @@ label.filt-lab {
   --team-a: #5d7b0f;
   --team-b: #462e69;
   --success: #09816b;
-  --danger: #864130;
+  --danger: #b0123f;
 }
 
 [data-theme="light"] .chip {
@@ -1304,4 +1324,294 @@ label.filt-lab {
 .lo-btns {
   display: flex;
   gap: 8px;
+}
+
+/* === Light-theme chip contrast ==============================================
+   The chip text and borders use the light --chip-* tokens (the light theme block above). The
+   borders are opaque in the light theme: a 50% border on the light panel fails the 3:1 minimum.
+   Dark theme rules are not touched here. */
+[data-theme="light"] .econ-cls.full,
+[data-theme="light"] .cmp-class.full,
+[data-theme="light"] .comb-kind-chip.opening {
+  border-color: var(--chip-amber);
+}
+[data-theme="light"] .econ-cls.force,
+[data-theme="light"] .cmp-class.force {
+  border-color: var(--chip-force);
+}
+[data-theme="light"] .econ-cls.eco,
+[data-theme="light"] .cmp-class.eco,
+[data-theme="light"] .comb-kind-chip.trade {
+  border-color: var(--chip-ok);
+}
+[data-theme="light"] .econ-cls.pistol,
+[data-theme="light"] .cmp-class.pistol {
+  border-color: var(--chip-pistol);
+}
+[data-theme="light"] .econ-cls.hero,
+[data-theme="light"] .cmp-class.hero {
+  border-color: var(--chip-hero);
+}
+[data-theme="light"] .econ-cls.anti-eco,
+[data-theme="light"] .cmp-class.anti-eco {
+  border-color: var(--chip-anti-eco);
+}
+[data-theme="light"] .econ-cls.bonus,
+[data-theme="light"] .cmp-class.bonus {
+  border-color: var(--chip-bonus);
+}
+[data-theme="light"] .util-kind.he {
+  border-color: var(--chip-he);
+}
+[data-theme="light"] .util-kind.flash {
+  border-color: var(--chip-flash);
+}
+[data-theme="light"] .util-kind.smoke {
+  border-color: var(--chip-smoke);
+}
+[data-theme="light"] .util-kind.molotov,
+[data-theme="light"] .util-kind.incendiary {
+  border-color: var(--chip-molotov);
+}
+[data-theme="light"] .comb-kind-chip.traded {
+  border-color: var(--chip-info);
+}
+[data-theme="light"] .comb-kind-chip.untraded {
+  border-color: var(--chip-danger);
+}
+[data-theme="light"] .chip.ok {
+  color: var(--chip-ok);
+  border-color: var(--chip-ok);
+}
+[data-theme="light"] .chip.bad {
+  color: var(--chip-danger);
+  border-color: var(--chip-danger);
+}
+[data-theme="light"] .chip.busy {
+  color: var(--chip-amber);
+  border-color: var(--chip-amber);
+}
+[data-theme="light"] .chip.side.ct {
+  color: var(--chip-ct);
+  border-color: var(--chip-ct);
+}
+[data-theme="light"] .chip.side.t {
+  color: var(--chip-t);
+  border-color: var(--chip-t);
+}
+[data-theme="light"] .chip.team-a {
+  color: var(--chip-team-a);
+  border-color: var(--chip-team-a);
+}
+[data-theme="light"] .chip.team-b {
+  color: var(--chip-team-b);
+  border-color: var(--chip-team-b);
+}
+
+/* === Colorblind mode: non-colour cues ===================================
+   Every rule here applies only under :root[data-colorblind="on"]; with the mode off nothing in
+   this section matches, so the pixels are unchanged. Shapes keep each element's 6px box, so the
+   layout does not move. */
+
+/* Status dots (components/PendingDot.svelte): pending stays the round filled dot; no data is a
+   hollow ring; failed is a filled square; not applicable is a short dash. */
+:root[data-colorblind="on"] .pending-dot-nodata {
+  background: transparent;
+  border: 2px solid var(--nodata);
+  box-sizing: border-box;
+}
+:root[data-colorblind="on"] .pending-dot-failed {
+  border-radius: 0;
+}
+:root[data-colorblind="on"] .pending-dot-na {
+  border-radius: 0;
+  background: linear-gradient(var(--danger), var(--danger)) center / 100% 2px no-repeat;
+}
+
+/* Player cards (components/PlayerCard.svelte): the side as text and a solid edge. The CT/T chip
+   is hidden in the mode-off card; the edge is a pseudo-element, so no box grows. */
+:root[data-colorblind="on"] .pc-card .pc-side {
+  display: inline-flex;
+  flex: none;
+  font-size: 0.85em;
+  line-height: 1.3;
+  padding: 0 5px;
+}
+:root[data-colorblind="on"] .pc-card.pc-ct::before,
+:root[data-colorblind="on"] .pc-card.pc-t::before {
+  content: "";
+  position: absolute;
+  top: -1px;
+  bottom: -1px;
+  left: -1px;
+  width: 3px;
+  border-radius: var(--radius-md) 0 0 var(--radius-md);
+  background: var(--pc-side);
+}
+
+/* Chips whose meaning is in their text (buy class, util kind, kill tag, chip states): the text is
+   the theme's text colour and the border is a solid token at full strength, so the hue is a
+   border, not the reading. Side and team chips keep their colours (mode-light tokens below). */
+:root[data-colorblind="on"] .econ-cls.full,
+:root[data-colorblind="on"] .cmp-class.full,
+:root[data-colorblind="on"] .comb-kind-chip.opening {
+  color: var(--text);
+  border: 1px solid var(--chip-amber);
+}
+:root[data-colorblind="on"] .econ-cls.force,
+:root[data-colorblind="on"] .cmp-class.force {
+  color: var(--text);
+  border: 1px solid var(--chip-force);
+}
+:root[data-colorblind="on"] .econ-cls.eco,
+:root[data-colorblind="on"] .cmp-class.eco,
+:root[data-colorblind="on"] .comb-kind-chip.trade,
+:root[data-colorblind="on"] .chip.ok {
+  color: var(--text);
+  border: 1px solid var(--chip-ok);
+}
+:root[data-colorblind="on"] .econ-cls.pistol,
+:root[data-colorblind="on"] .cmp-class.pistol {
+  color: var(--text);
+  border: 1px solid var(--chip-pistol);
+}
+:root[data-colorblind="on"] .econ-cls.hero,
+:root[data-colorblind="on"] .cmp-class.hero {
+  color: var(--text);
+  border: 1px solid var(--chip-hero);
+}
+:root[data-colorblind="on"] .econ-cls.anti-eco,
+:root[data-colorblind="on"] .cmp-class.anti-eco {
+  color: var(--text);
+  border: 1px solid var(--chip-anti-eco);
+}
+:root[data-colorblind="on"] .econ-cls.bonus,
+:root[data-colorblind="on"] .cmp-class.bonus {
+  color: var(--text);
+  border: 1px solid var(--chip-bonus);
+}
+:root[data-colorblind="on"] .util-kind.he {
+  color: var(--text);
+  border: 1px solid var(--chip-he);
+}
+:root[data-colorblind="on"] .util-kind.flash {
+  color: var(--text);
+  border: 1px solid var(--chip-flash);
+}
+:root[data-colorblind="on"] .util-kind.smoke {
+  color: var(--text);
+  border: 1px solid var(--chip-smoke);
+}
+:root[data-colorblind="on"] .util-kind.molotov,
+:root[data-colorblind="on"] .util-kind.incendiary {
+  color: var(--text);
+  border: 1px solid var(--chip-molotov);
+}
+:root[data-colorblind="on"] .comb-kind-chip.traded {
+  color: var(--text);
+  border: 1px solid var(--chip-info);
+}
+:root[data-colorblind="on"] .comb-kind-chip.untraded,
+:root[data-colorblind="on"] .chip.bad {
+  color: var(--text);
+  border: 1px solid var(--chip-danger);
+}
+:root[data-colorblind="on"] .chip.busy {
+  color: var(--text);
+  border: 1px solid var(--chip-amber);
+}
+
+/* The mode's side, team, success and danger colours apply to the chips too (the light chip tokens
+   above are the mode-off darkened values). */
+:root[data-colorblind="on"][data-theme="light"] {
+  --chip-ct: var(--ct);
+  --chip-t: var(--t);
+  --chip-team-a: var(--team-a);
+  --chip-team-b: var(--team-b);
+  --chip-ok: var(--success);
+  --chip-danger: var(--danger);
+}
+
+/* Replay scrub-bar markers (.scrub-marker, style.css): kill stays the round dot, plant becomes a
+   square and detonation/defuse a diamond. The marks are pointer-events:none, so the clip-path
+   changes neither the position nor any hit area. */
+:root[data-colorblind="on"] .scrub-marker.plant {
+  border-radius: 0;
+}
+:root[data-colorblind="on"] .scrub-marker.det {
+  border-radius: 0;
+  clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%);
+}
+
+/* Selected rows (landmark feed, comparison/clutch rows, the command palette, data tables): a solid
+   3px accent bar on the left edge, drawn as an inset shadow so no box or column moves. Table rows
+   paint the bar on their first cell (box-shadow on a <tr> is not drawn by every engine). */
+:root[data-colorblind="on"] .lm-row.active,
+:root[data-colorblind="on"] .cb-row.active,
+:root[data-colorblind="on"] .cp-item.active {
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+:root[data-colorblind="on"] .data-table tbody tr.active > td:first-child {
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
+/* Utility team bars (builtins/util/UtilBars.svelte): the mode's legend (team names with a solid or
+   striped swatch; the bars themselves are the ECharts decal) and a stripe on the team-b ribbon cells. */
+:root[data-colorblind="on"] .util-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin-top: 2px;
+  font-size: 0.85em;
+  color: var(--muted);
+}
+:root[data-colorblind="on"] .util-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+:root[data-colorblind="on"] .util-swatch {
+  display: inline-block;
+  width: 12px;
+  height: 8px;
+  border-radius: 2px;
+}
+:root[data-colorblind="on"] .util-swatch.team-a {
+  background: var(--team-a);
+}
+:root[data-colorblind="on"] .util-swatch.team-b {
+  background: repeating-linear-gradient(45deg, var(--team-b) 0 3px, var(--panel) 3px 5px);
+}
+:root[data-colorblind="on"] .util-ribbon-cell.team-b {
+  background-image: repeating-linear-gradient(45deg, color-mix(in srgb, var(--team-b) 30%, transparent) 0 2px, transparent 2px 7px);
+}
+
+/* Profile trend (builtins/profile/TrendPanel.svelte): the W/L strip's letters take the page
+   background, so they read on the mode's bright win and loss fills in both themes (white on the
+   light theme's fills, near-black on the dark theme's). The chart points take shapes (TrendPanel). */
+:root[data-colorblind="on"] .prof-strip-cell.win,
+:root[data-colorblind="on"] .prof-strip-cell.loss {
+  color: var(--bg);
+}
+
+/* Buy-class and rate bars (builtins/econ/EconCards.svelte): team-b's fill is striped in the mode;
+   each row already names its team in text (.pair-name). */
+:root[data-colorblind="on"] .pair-fill.team-b {
+  background: repeating-linear-gradient(45deg, var(--team-b) 0 4px, var(--panel) 4px 7px);
+}
+
+/* Links in body text (docs, popups, notes): the accent colour alone does not say "link" in the mode,
+   so they are underlined. Buttons and table name links keep their look. .doc-link is already
+   underlined (DocBlocks.svelte). */
+:root[data-colorblind="on"] .doc-content a {
+  text-decoration: underline;
+}
+
+/* Loadout tiles (components/LoadoutEditor.svelte): the picked tile gets the selected-row accent bar,
+   and a blocked tile a dashed border, so the state is not colour alone. */
+:root[data-colorblind="on"] .lo-item.on {
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+:root[data-colorblind="on"] .lo-item.lo-off {
+  border-style: dashed;
 }
