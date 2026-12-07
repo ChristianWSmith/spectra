@@ -31,6 +31,10 @@
     nav = () => {},
     // The round the URL asks open on the Rounds tab (?round=N).
     expandRound = null,
+    // The round the URL asks open on the ECONOMY tab's rounds sub-tab
+    // (?round=N on its own route — the two tables' params are scoped per
+    // route by the view, so each surface gets only its own).
+    expandEconRound = null,
     // The sub-tab the URL names for the active tab (#/match/:id/<tab>/<sub>), '' when
     // the URL names none. A sub-tab the user picks is written back into the hash (replaceState).
     sub = '',
@@ -337,7 +341,7 @@
       <spectra.Child name="match-round-grid" props={panelProps} />
     {/if}
   {:else if t === TAB.economy}
-    <spectra.Child name="match-economy" props={{ ...panelProps, sub: id, expandRound }} />
+    <spectra.Child name="match-economy" props={{ ...panelProps, sub: id, expandRound: expandEconRound }} />
   {:else if t === TAB.combat}
     {#if id === 'killTags'}
       <spectra.Child name="match-combat-kill-tags" />

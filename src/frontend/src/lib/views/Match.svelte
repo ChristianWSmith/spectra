@@ -47,7 +47,15 @@
     tab,
     ontab: selectTab,
     sub: routeSub,
-    expandRound: routeRound,
+    // The route's ?round=N names ONE surface — the tab its path carries (the
+    // router attaches any query to any route, so the scoping is here): the
+    // Rounds tab's round detail, or the Economy tab's gear expansion, never
+    // both. Scoped by the ROUTE's tab (not the local tab state), so a tab
+    // click's one-flush window before the hashchange can never hand the old
+    // route's round to the panel it is switching to — that window is how the
+    // two tables used to seed each other's expansion.
+    expandRound: routeTab === 'Rounds' ? routeRound : null,
+    expandEconRound: routeTab === 'Economy' ? routeRound : null,
     warm,
   });
 

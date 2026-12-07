@@ -1,6 +1,6 @@
 <script>
   import { DataTable } from 'spectra/helpers';
-  import { openReplay, matchPath, entryLoopSpan, openRow, CONTROL_SELECTOR, whileCurrent, S } from 'spectra/helpers';
+  import { openReplay, matchPath, entryLoopSpan, openRow, CONTROL_SELECTOR, whileCurrent, S, toggleExpanded, seedExpanded } from 'spectra/helpers';
   import { sideSwitchesOf } from 'spectra/helpers';
   import { EmptyNote } from 'spectra/helpers';
   import { Slot } from 'spectra/helpers';
@@ -58,8 +58,9 @@
   // Space on it) expands it in place to the round's details: the kill feed, the bomb
   // timeline and the round's chat. The details of
   // every round are read in the background once the rounds are, so an expansion opens without a loading flash.
-  // expandRound: the round the URL asks open (?round=N) — the economy curve's
-  // round buttons and the Round events grid both take this route.
+  // expandRound: the round the URL asks open (?round=N) — this route's own
+  // param, the Round events grid's cells (openRoundsTab); the economy curve's
+  // buttons take the Economy rounds sub-tab's route, never this one.
   // loopSecs: the loop length a replay entry stamps (Settings → Replay, read by the tabs).
   let { spectra, context, back = '', expandRound = null, loopSecs = 5 } = $props();
   // Kill-event flags: the event column, its chip code and its tooltip.
@@ -112,9 +113,10 @@
   const winnerRead = $derived(data.teams ? { state: 'fresh', value: true } : { state: 'pending' });
   // Per-round details, keyed by round number: 'loading', {failed: true}, or the loaded detail.
   let details = $state({});
-  // The ONE expanded round (null = none): opening a row collapses any other
-  // (the expandable-row rule — one open row by default).
-  let open = $state(null);
+  // The expanded rounds (rowexpand.js — THE shared expandable-row mechanism):
+  // one open row by default, so opening a row collapses any other. The route
+  // seed and the toggle are the shared functions over this array.
+  let open = $state([]);
   let seededFor = null;
 
   $effect(() =>
@@ -122,7 +124,7 @@
       const id = context.matchId;
       matchId = id;
       details = {};
-      open = null;
+      open = [];
       seededFor = null;
       rounds = null;
       roster = null;
@@ -146,23 +148,20 @@
     }),
   );
 
-  // Open the round the URL asks for, once per request (a user's own collapse stands).
+  // Open the round the URL asks for, once per request (a user's own collapse
+  // stands): seedExpanded is THE route seed, has() decides the row exists.
   $effect(() => {
     const want = expandRound == null || expandRound === '' ? null : Number(expandRound);
     if (want === seededFor || !rounds) return;
     seededFor = want;
-    if (want != null && rounds.some((x) => x.number === want)) {
-      open = want;
-    }
+    const next = seedExpanded(want, (n) => rounds.some((x) => x.number === n));
+    if (next.length) open = next;
   });
 
   function toggleRound(n) {
-    if (open === n) {
-      open = null;
-      return;
-    }
-    open = n;
-    ensureDetail(n);
+    const opening = !open.includes(n);
+    open = toggleExpanded(open, n);
+    if (opening) ensureDetail(n);
   }
 
   // The round's detail reads: the same SQL the other match tabs use, scoped to this round.
@@ -526,7 +525,7 @@
           class="clickable"
           class:split-before={ri > 0 && data.seps[ri - 1]}
           tabindex="0"
-          aria-expanded={open === r.number}
+          aria-expanded={open.includes(r.number)}
           {...openRow(() => toggleRound(r.number), { ignore: CONTROL_SELECTOR, enterOnly: true })}
         >
           <td>
@@ -571,7 +570,7 @@
           <td class="num">{r.kills}</td>
           <td class="num"><Slot read={scoreRead(data, r.number)} format={scoreFmt} /></td>
         </tr>
-        {#if open === r.number}
+        {#if open.includes(r.number)}
           <tr class="round-expand">
             <td colspan="10">{@render roundDetail(r.number)}</td>
           </tr>

@@ -1841,6 +1841,22 @@ console.log('T. a ?round=N deep link opens that round’s gear expansion on arri
     [...tableT.querySelectorAll('tr[aria-expanded="true"]')].length === 1,
     String(tableT.querySelectorAll('tr[aria-expanded="true"]').length),
   );
+  // Cross-talk pin (the ?round=N routing fix): the SAME route state must not
+  // reach the OTHER table. The ?round param belongs to the route that carries
+  // it — this Economy route's param seeds this table only — so the pre-mounted
+  // Rounds tab (hidden, one tab per PREMOUNT_TAB_STEP_MS) must hold its rows
+  // with NOTHING expanded. Before the fix the view handed routeRound to both
+  // panels at once, and the hidden Rounds table seeded round 3's expansion
+  // from the economy deep link.
+  await sleep(1600);
+  const paneT = [...rootT.querySelectorAll('.tab-pane')].find((p) => p.dataset.tab === 'Rounds');
+  const rowsT = paneT ? paneT.querySelectorAll('tr[aria-expanded]').length : 0;
+  const expandT = paneT ? paneT.querySelectorAll('.round-expand').length : -1;
+  check(
+    'the economy route seeds ONLY its table: the pre-mounted Rounds tab holds its rows with nothing expanded',
+    rowsT > 0 && expandT === 0,
+    `rows=${rowsT} expansions=${expandT}`,
+  );
 }
 
 check('no runtime errors', errors.length === 0, errors.map((e) => e.message).join(' | '));
