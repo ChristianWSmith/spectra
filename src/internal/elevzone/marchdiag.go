@@ -1,6 +1,11 @@
 package elevzone
 
-import "github.com/ChristianWSmith/spectra/internal/source2"
+import (
+	"math"
+	"sort"
+
+	"github.com/ChristianWSmith/spectra/internal/source2"
+)
 
 // Diagnostic reads for the marchzones side-view dump (report-only: these
 // expose stage-1 rasterization and stage-2 clearance facts to the dev
@@ -55,4 +60,81 @@ func (a *Analysis) DiagStandable(x, y, z float64) bool {
 		}
 	}
 	return false
+}
+
+// CellSurfInfo is one raw surface of a cell for the --zoneprov dump: the
+// stage-1 stack entry with its floor angle (nz vs WalkableNormalZ), its
+// hull-vs-mesh provenance, and whether the island cull still counts it.
+type CellSurfInfo struct {
+	Z       float64 `json:"z"`
+	NZ      float64 `json:"normal_z"`  // face normal z (cosine of the slope angle)
+	Angle   float64 `json:"angle_deg"` // degrees from horizontal: acos(nz)
+	Walk    bool    `json:"walkable"`  // nz ≥ WalkableNormalZ (stage 1's rule)
+	Hull    bool    `json:"hull"`      // hull (brush clip) face, not a mesh triangle
+	Counted bool    `json:"counted"`   // still in the cull's counted set (reach)
+}
+
+// DiagCellSurfacesInfo is DiagCellSurfaces plus the floor angle and the
+// counted flag — the raw surface stack the --zoneprov dump prints per
+// covered cell (report-only, same contract as the other Diag reads).
+func (a *Analysis) DiagCellSurfacesInfo(gx, gy int) ([]CellSurfInfo, bool) {
+	ni, found := a.nodeAt[nodeKey{int32(gx), int32(gy)}]
+	if !found {
+		return nil, false
+	}
+	nd := &a.Nodes[ni]
+	out := make([]CellSurfInfo, 0, nd.surfEnd-nd.surfStart)
+	for j := nd.surfStart; j < nd.surfEnd; j++ {
+		s := &a.Surfaces[j]
+		angle := 0.0
+		if s.nz > 0 && s.nz <= 1 {
+			angle = math.Acos(s.nz) * 180 / math.Pi
+		}
+		out = append(out, CellSurfInfo{
+			Z: s.z, NZ: s.nz, Angle: angle,
+			Walk: s.nz >= WalkableNormalZ, Hull: s.mesh < 0, Counted: s.reach,
+		})
+	}
+	return out, true
+}
+
+// CellCluster is one level cluster of a cell at the evaluated gap: the
+// member surface z's (ascending) and the cluster's quantized mean — the
+// island the cull judged and stage 4 thresholds on.
+type CellCluster struct {
+	Z       float64   `json:"z"` // quantized mean (the threshold z)
+	Members []float64 `json:"members"`
+}
+
+// DiagCellClusters re-runs the one level split (splitLevelClusters at
+// DefaultGap over the cell's COUNTED surfaces) so the --zoneprov dump can
+// show which surfaces chained into which island. Mirrors the cull's and
+// stage 4's own rule exactly — same function, same gap, same bounds.
+func (a *Analysis) DiagCellClusters(gx, gy int) ([]CellCluster, bool) {
+	ni, found := a.nodeAt[nodeKey{int32(gx), int32(gy)}]
+	if !found {
+		return nil, false
+	}
+	nd := &a.Nodes[ni]
+	var zs []float64
+	for j := nd.surfStart; j < nd.surfEnd; j++ {
+		if a.Surfaces[j].reach {
+			zs = append(zs, a.Surfaces[j].z)
+		}
+	}
+	if len(zs) == 0 {
+		return nil, true
+	}
+	sort.Float64s(zs)
+	clusters := splitLevelClusters(zs, DefaultGap, a.zBounds)
+	out := make([]CellCluster, 0, len(clusters))
+	for _, cl := range clusters {
+		sum := 0.0
+		for _, z := range cl {
+			sum += z
+		}
+		members := append([]float64(nil), cl...)
+		out = append(out, CellCluster{Z: quantizeZ(sum / float64(len(cl))), Members: members})
+	}
+	return out, true
 }

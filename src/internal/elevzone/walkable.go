@@ -145,6 +145,7 @@ func weld(v source2.Vec3) vkey {
 
 type surfCand struct {
 	z                float64
+	nz               float64 // face normal z (the floor angle — stage 1's walkable input)
 	patch, mesh, tri int32
 }
 
@@ -164,6 +165,18 @@ func (a *Analysis) rasterizeMeshSurfaces(walk []walkRef, byNode map[nodeKey][]su
 		area := (x1-x0)*(y2-y0) - (x2-x0)*(y1-y0)
 		if area == 0 {
 			continue
+		}
+		// Face normal z (the floor angle's cosine) — the same cross
+		// product walkableZ2 judged; recorded for the --zoneprov dump.
+		ecx, ecy, ecz := x1-x0, y1-y0, z1-z0
+		fcx, fcy, fcz := x2-x0, y2-y0, z2-z0
+		ncx := ecy*fcz - ecz*fcy
+		ncy := ecz*fcx - ecx*fcz
+		nz := math.Abs(ecx*fcy - ecy*fcx)
+		if nlen := math.Sqrt(ncx*ncx + ncy*ncy + nz*nz); nlen > 0 {
+			nz /= nlen
+		} else {
+			nz = 0
 		}
 		// XY bounds → candidate node range (centre x ∈ [gx·CellSize,
 		// (gx+1)·CellSize) for node gx).
@@ -197,7 +210,7 @@ func (a *Analysis) rasterizeMeshSurfaces(walk []walkRef, byNode map[nodeKey][]su
 				z := (c0*z0 + c1*z1 + c2*z2) / area
 				key := nodeKey{gx, gy}
 				byNode[key] = append(byNode[key], surfCand{
-					z: z, patch: a.Walkable[id].Patch, mesh: wr.mesh, tri: wr.tri,
+					z: z, nz: nz, patch: a.Walkable[id].Patch, mesh: wr.mesh, tri: wr.tri,
 				})
 			}
 		}
@@ -244,7 +257,7 @@ func (a *Analysis) assembleNodes(byNode map[nodeKey][]surfCand) {
 				}
 			}
 			a.Surfaces = append(a.Surfaces, surface{
-				node: int32(i), z: c.z, patch: c.patch, mesh: c.mesh, tri: c.tri,
+				node: int32(i), z: c.z, nz: c.nz, patch: c.patch, mesh: c.mesh, tri: c.tri,
 				seed: -1, parent: -1, depth: -1,
 			})
 		}
@@ -404,7 +417,7 @@ func rasterizeRing(ring []ringPt, nx, ny, nz, d float64, hull int32, byNode map[
 			}
 			z := (d - nx*cx - ny*cy) / nz
 			byNode[nodeKey{gx, gy}] = append(byNode[nodeKey{gx, gy}], surfCand{
-				z: z, patch: -1, mesh: -1, tri: hull,
+				z: z, nz: nz, patch: -1, mesh: -1, tri: hull,
 			})
 		}
 	}

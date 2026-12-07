@@ -151,7 +151,14 @@ const DENYLIST_EXEMPT = {
     {
       text: 'json:"seeds"',
       kind: 'serialization-key',
-      why: 'the island-cull audit JSON’s root-set count — CullStats rides the marchzones run line and the side-view dump’s provenance (devtool/eval output), never rendered by the app; its seeds are the cell-bottom islands each flood starts from',
+      why: 'the island-cull audit JSON’s seed-island count — CullStats rides the marchzones run line and the side-view dump’s provenance (devtool/eval output), never rendered by the app; its seeds are the cell-bottom islands each flood starts from',
+    },
+  ],
+  'internal/mappack/devtool_marchzones.go': [
+    {
+      text: '%s\\tisland cull: islands=%d seeds=%d ladder_seeds=%d culled=%d surfaces=%d ladders=%d time=%s\\n',
+      kind: 'cli',
+      why: 'cs2find marchzones CLI diagnostic on stderr — developer tool output, the user never reads it; the seed count is the cull audit (cell-bottom + ladder-touch seed islands)',
     },
   ],
   'internal/elevzone/layers.go': [

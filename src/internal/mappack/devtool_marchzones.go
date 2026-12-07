@@ -29,11 +29,13 @@ package mappack
 //     16-unit lattice at each cell centre. No occupancy, no reach.
 //  2.5. Island cull (elevzone.CullIslands, stage 3.5): the scoped
 //     jump+ladder island graph — per layer (the pack's bands), from each
-//     cell's ground island upward through the canonical jump envelope and
-//     the render-material ladder spans — removes every island no seed
-//     reaches (the map-wide roofs/shells,644–1750u up, fall out; the
-//     owner's rule, 2026-12-06). Only Surfaces[].reach changes, so a map
-//     with nothing to cull is byte-identical.
+//     cell's own floor island upward through the canonical jump
+//     envelope, seeded also by every island a render-material ladder span
+//     touches — removes every island no seed reaches (the map-wide
+//     roofs/shells,644–1750u up, fall out; the owner's rule,
+//     2026-12-06). The spawn-root model that briefly replaced these seeds
+//     is dropped (owner ruling, 2026-12-07). Only Surfaces[].reach
+//     changes, so a map with nothing to cull is byte-identical.
 //  3. Flag: stage 4 over the kept cells (elevzone.Ambiguity per gap
 //     candidate): level clustering at the gap (DefaultGap 65 in
 //     production — one canonical constant set with ZQuantum/Headroom),
@@ -56,7 +58,6 @@ import (
 	"math"
 	"os"
 	"path/filepath"
-	"sort"
 	"strings"
 	"time"
 
@@ -104,22 +105,28 @@ const marchExtentShareMax = 0.25
 // share is measured against. Order is preserved, so the first-match
 // contract and byte-determinism are untouched; the dropped count is for
 // the run's audit line.
-func dropExtentRegions(boxes []elevzone.Region, keptCells int) ([]elevzone.Region, int) {
+func dropExtentRegions(boxes []elevzone.Region, keptCells int) ([]elevzone.Region, int, []int) {
 	footprint := float64(keptCells) * float64(elevzone.CellSize) * float64(elevzone.CellSize)
 	if footprint <= 0 || len(boxes) == 0 {
-		return boxes, 0
+		keep := make([]int, len(boxes))
+		for i := range keep {
+			keep[i] = i
+		}
+		return boxes, 0, keep
 	}
 	limit := marchExtentShareMax * footprint
 	out := make([]elevzone.Region, 0, len(boxes))
+	keep := make([]int, 0, len(boxes))
 	dropped := 0
-	for _, r := range boxes {
+	for i, r := range boxes {
 		if r.W*r.H > limit {
 			dropped++
 			continue
 		}
 		out = append(out, r)
+		keep = append(keep, i)
 	}
-	return out, dropped
+	return out, dropped, keep
 }
 
 // marchMask is one map's radar alpha mask: the alpha plane at PNG pixel
@@ -149,6 +156,20 @@ func (m *marchMask) kept(x, y float64) bool {
 		return false
 	}
 	return m.alpha[int(py)*m.pw+int(px)] >= marchPlayableAlpha
+}
+
+// alphaAt is the radar alpha at a world point (value, inside-extent) —
+// the --zoneprov dump's per-cell mask-keep evidence at threshold 128.
+func (m *marchMask) alphaAt(x, y float64) (int, bool) {
+	if m == nil || m.scale == 0 {
+		return -1, false
+	}
+	px := (x - m.posx) / m.scale * float64(m.pw) / float64(m.lw)
+	py := (m.posy - y) / m.scale * float64(m.ph) / float64(m.lh)
+	if px < 0 || py < 0 || px >= float64(m.pw) || py >= float64(m.ph) {
+		return -1, false
+	}
+	return int(m.alpha[int(py)*m.pw+int(px)]), true
 }
 
 // loadMarchMask reads <map>/radar.png's alpha. Sources, in order: the
@@ -327,86 +348,6 @@ func mustSurfaces(analysis *elevzone.Analysis, c elevzone.AmbCell) ([]float64, [
 	return zs, hull
 }
 
-// spawnRoots resolves a map's CT/T spawn points into island-graph roots
-// (elevzone.Root — the dependency-chain model's only genuine roots, owner
-// 2026-12-06: "the base case for known valid islands is CT/T spawns").
-//
-// Two sources, in order, and the caller always reports which one won:
-//
-//  1. The map's own entity lumps — info_player_counterterrorist /
-//     info_player_terrorist origins. These are the real spawn points with
-//     full world positions (x, y AND the foot height z), read from the
-//     same `maps/<map>/entities/*.vents_c` lumps the places pipeline
-//     decodes (entities.go). Every spawn entity counts: they are all
-//     places a player appears.
-//  2. The pack meta's spawns {ct, t} radar fractions (metaSeedWorldPoints'
-//     transform) — the meta's canonical field, but x/y ONLY: packMeta's
-//     fracPoint carries no z, so these roots arrive ZKnown=false and the
-//     cull maps them with the cell-floor rule (elevzone.rootIsland).
-//
-// "" is returned as the reason only when neither source yields a root.
-// Order inside a source is fixed (lump order, then sorted), so identical
-// input yields identical roots.
-func spawnRoots(dt *devTool, mapName string, metas ...*packMeta) (roots []elevzone.Root, source, reason string) {
-	if cs2, err := devToolCS2Dir(dt.manual); err == nil {
-		if lumps, err := entityValues(cs2, mapName); err == nil {
-			for _, lump := range lumps {
-				for _, vals := range lump {
-					class, _ := vals["classname"].(string)
-					if class != "info_player_counterterrorist" && class != "info_player_terrorist" {
-						continue
-					}
-					o, ok := vec3Value(vals["origin"])
-					if !ok {
-						continue
-					}
-					roots = append(roots, elevzone.Root{X: o[0], Y: o[1], Z: o[2], ZKnown: true})
-				}
-			}
-			if len(roots) > 0 {
-				sort.Slice(roots, func(i, j int) bool {
-					if roots[i].X != roots[j].X {
-						return roots[i].X < roots[j].X
-					}
-					if roots[i].Y != roots[j].Y {
-						return roots[i].Y < roots[j].Y
-					}
-					return roots[i].Z < roots[j].Z
-				})
-				// Exact duplicates (a lump overlap) are the same spawn.
-				out := roots[:0]
-				for i := range roots {
-					if i > 0 && roots[i].X == roots[i-1].X && roots[i].Y == roots[i-1].Y &&
-						roots[i].Z == roots[i-1].Z {
-						continue
-					}
-					out = append(out, roots[i])
-				}
-				return out, fmt.Sprintf("entity lumps (%d spawn points)", len(out)), ""
-			}
-		}
-	}
-	for _, m := range metas {
-		if m == nil {
-			continue
-		}
-		var spawns []elevzone.Seed
-		for _, p := range metaSeedWorldPoints(m) {
-			if p.Label == "spawn-ct" || p.Label == "spawn-t" {
-				spawns = append(spawns, p)
-			}
-		}
-		if len(spawns) == 0 {
-			continue
-		}
-		for _, p := range spawns {
-			roots = append(roots, elevzone.Root{X: p.X, Y: p.Y}) // no z: cell-floor rule
-		}
-		return roots, fmt.Sprintf("pack meta spawns (%d fractions, no z)", len(roots)), ""
-	}
-	return nil, "", "no spawn entities readable and no pack spawns"
-}
-
 // cmdMarchZones is the runner: flags mirror `zones` (--map/--all/-o/
 // --worldcol/--gap) plus --radar (an extra mask-source directory) and
 // --sideviews (the diagnostic projection dump).
@@ -416,6 +357,7 @@ func (dt *devTool) cmdMarchZones(args []string) int {
 	dumpPre := false
 	dumpSV := false
 	zhistOn := false
+	provOn := false
 	for i := 0; i < len(args); i++ {
 		a := args[i]
 		need := func(flag string) (string, bool) {
@@ -437,6 +379,14 @@ func (dt *devTool) cmdMarchZones(args []string) int {
 			// cells' raw surface stacks, cluster levels/pairs and per-level
 			// standability, for the x–z / y–z side-view plots (report-only).
 			dumpSV = true
+		case "--zoneprov":
+			// Diagnostic: also write zoneprov_<map>.json — the
+			// click-to-provenance dump: per region its id, merge group,
+			// extent state and pair derivations, per covered cell the raw
+			// surface stack (floor angles, standability, hull-vs-mesh),
+			// the level clusters and every island's reach chain back to
+			// its seed (owner ruling, 2026-12-07).
+			provOn = true
 		case "--zhist":
 			// The area-weighted z-histogram (elevzone stage 3.4): build the
 			// map-global band partition over the counted surfaces BEFORE the
@@ -523,7 +473,7 @@ func (dt *devTool) cmdMarchZones(args []string) int {
 	}
 	failed := 0
 	for _, m := range maps {
-		ev, code := dt.runMarchMap(m, metaDir, dir, wcDir, radarDir, writeGap, dumpPre, dumpSV, zhistOn)
+		ev, code := dt.runMarchMap(m, metaDir, dir, wcDir, radarDir, writeGap, dumpPre, dumpSV, zhistOn, provOn)
 		if code != 0 {
 			failed++
 			continue
@@ -562,7 +512,7 @@ func (dt *devTool) cmdMarchZones(args []string) int {
 }
 
 // runMarchMap runs the march for one map and writes its files.
-func (dt *devTool) runMarchMap(name, metaDir, dir, wcDir, radarDir string, writeGap int, dumpPre, dumpSV, zhistOn bool) (*zonesEvalMap, int) {
+func (dt *devTool) runMarchMap(name, metaDir, dir, wcDir, radarDir string, writeGap int, dumpPre, dumpSV, zhistOn, provOn bool) (*zonesEvalMap, int) {
 	start := time.Now()
 	// Bundled meta: the hand reference + transform (the eval's own
 	// source). Extracted-pack meta: the radar file/dims (canonical mask
@@ -698,41 +648,41 @@ func (dt *devTool) runMarchMap(name, metaDir, dir, wcDir, radarDir string, write
 		ev.Counts["zhist_bands"] = zhist.Bands
 	}
 	zhistDur := time.Since(tZhist)
-	// Island cull (elevzone stage 3.5 — the owner's dependency-chain
-	// island graph): only spawn roots, jump edges and ACTIVATED ladder
-	// spans validate an island; every island no chain reaches loses its
-	// surfaces before stage 4 sees it. Under --sideviews the PRE-cull flag
-	// state is captured first so the dump carries the before/after pair;
-	// without the flag nothing extra runs and the zone output is the
-	// cull's own product alone.
+	// Island cull (elevzone stage 3.5 — the scoped jump+ladder island
+	// graph): cell-bottom seeds per band plus unconditional ladder-touch
+	// seeds, jump edges upward through the canonical envelope; every
+	// island no seed reaches loses its surfaces before stage 4 sees it.
+	// Under --sideviews the PRE-cull flag state is captured first so the
+	// dump carries the before/after pair; without the flag nothing extra
+	// runs and the zone output is the cull's own product alone.
 	var preCells []elevzone.AmbCell
 	if dumpSV {
 		preCells, _ = analysis.Ambiguity(writeGap, bands)
 	}
 	tCull := time.Now()
 	ladders, ladderReason := deriveLadderSpans(dt, name)
-	roots, rootSource, rootReason := spawnRoots(dt, name, meta, extracted)
 	var cull elevzone.CullStats
-	if len(roots) == 0 {
-		// A rootless graph would cull every island — never fake that
-		// result: skip the cull (the pre-cull state stands) and say so.
-		dt.printf("%s\tisland cull SKIPPED: no spawn roots (%s)\n", name, rootReason)
+	var provTrace []elevzone.IslandProv
+	if provOn {
+		cull, provTrace = analysis.CullIslandsTraced(bands, ladders)
 	} else {
-		cull = analysis.CullIslands(bands, ladders, roots)
+		cull = analysis.CullIslands(bands, ladders)
 	}
 	cullDur := time.Since(tCull)
 	ev.Counts["island_islands"] = cull.Islands
 	ev.Counts["island_seeds"] = cull.Seeds
-	ev.Counts["island_unmapped_roots"] = cull.UnmappedRoots
 	ev.Counts["island_ladder_seeds"] = cull.LadderSeeds
-	ev.Counts["island_ladder_spans_active"] = cull.LadderSpans
 	ev.Counts["island_culled"] = cull.Culled
 	ev.Counts["island_culled_surfaces"] = cull.CulledSurfaces
 	ev.Counts["ladder_spans"] = len(ladders)
-	ev.Counts["spawn_roots"] = len(roots)
 	tAmb := time.Now()
 	for _, gap := range elevzone.GapCandidates {
 		cells, boxes := analysis.Ambiguity(gap, bands)
+		// Zone IDs (owner ruling, 2026-12-07): every box is named by its
+		// content hash before any stage fuses or drops it, so the merge
+		// members, the precluster trace and the final regions all speak
+		// the same names (regionid.go).
+		elevzone.AssignRegionIDs(boxes)
 		if dumpPre && gap == writeGap {
 			if err := writeJSON(filepath.Join(dir, "precluster_"+name+".json"), boxes); err != nil {
 				dt.errorf("marchzones: %s: %v\n", name, err)
@@ -740,15 +690,36 @@ func (dt *devTool) runMarchMap(name, metaDir, dir, wcDir, radarDir string, write
 			}
 		}
 		// Stage 4c: one region per place (the spec's "merge the flagged
-		// cells" — ClusterRegions, radius 2·CellSize, same bands).
-		boxes = elevzone.ClusterRegions(boxes, bands, elevzone.ClusterRadius)
+		// cells" — ClusterRegions, radius 2·CellSize, same bands). The
+		// traced form carries each output region's merge group (the
+		// --zoneprov dump's provenance); the regions are identical.
+		inputs := append([]elevzone.Region(nil), boxes...)
+		var groups [][]int
+		boxes, groups = elevzone.ClusterRegionsTraced(boxes, bands, elevzone.ClusterRadius)
 		// Exclude the extent-spanning cluster (the "global bounding box")
 		// before the regions are matched against the hand reference below
 		// and before they are written for the gallery.
 		var dropped int
-		boxes, dropped = dropExtentRegions(boxes, stats.Kept)
+		var keep []int
+		boxes, dropped, keep = dropExtentRegions(boxes, stats.Kept)
+		if provOn {
+			kept := make([][]int, 0, len(keep))
+			for _, k := range keep {
+				kept = append(kept, groups[k])
+			}
+			groups = kept
+		} else {
+			groups = nil
+		}
+		// The surviving regions are new values (fused or copied) — stamp
+		// their own IDs last so every serialized region carries one.
+		elevzone.AssignRegionIDs(boxes)
 		if gap == writeGap {
 			ev.Counts["extent_regions_dropped"] = dropped
+			ev.RegionIDs = make([]string, len(boxes))
+			for i := range boxes {
+				ev.RegionIDs[i] = boxes[i].ID
+			}
 		}
 		gk := fmt.Sprintf("%d", gap)
 		ge := &zonesGapEval{Gap: gap, Boxes: len(boxes)}
@@ -769,6 +740,17 @@ func (dt *devTool) runMarchMap(name, metaDir, dir, wcDir, radarDir string, write
 			if err := writeJSON(filepath.Join(dir, "march_cells_"+name+".json"), cells); err != nil {
 				dt.errorf("marchzones: %s: %v\n", name, err)
 				return nil, 1
+			}
+			// Diagnostic: the click-to-provenance dump (owner ruling,
+			// 2026-12-07) — every assumption behind every zone.
+			if provOn {
+				pd := buildZoneProv(name, gap, stats.Kept, bands, bandRep, zhist,
+					zhistOn, ladders, analysis, cells, boxes, groups, inputs,
+					mask, ref, provTrace)
+				if err := writeJSON(filepath.Join(dir, "zoneprov_"+name+".json"), pd); err != nil {
+					dt.errorf("marchzones: %s: %v\n", name, err)
+					return nil, 1
+				}
 			}
 			// Diagnostic: the side-view projection dump (raw surface stack
 			// per flagged cell + per-level standability + hand boxes).
@@ -802,33 +784,9 @@ func (dt *devTool) runMarchMap(name, metaDir, dir, wcDir, radarDir string, write
 		maskDesc, audit.IoU, audit.KeptCells, audit.Footprint, audit.Intersection,
 		time.Since(start).Round(time.Millisecond), marchDur.Round(time.Millisecond),
 		ambDur.Round(time.Millisecond))
-	dt.printf("%s\tisland cull: islands=%d roots=%d unmapped=%d ladder_seeds=%d ladders_active=%d culled=%d surfaces=%d time=%s\n",
-		name, cull.Islands, cull.Seeds, cull.UnmappedRoots, cull.LadderSeeds, cull.LadderSpans,
-		cull.Culled, cull.CulledSurfaces, cullDur.Round(time.Millisecond))
-	if len(roots) > 0 {
-		zlo, zhi := math.Inf(1), math.Inf(-1)
-		for i := range roots {
-			if roots[i].ZKnown {
-				zlo, zhi = math.Min(zlo, roots[i].Z), math.Max(zhi, roots[i].Z)
-			}
-		}
-		zs := "no z"
-		if !math.IsInf(zlo, 1) {
-			zs = fmt.Sprintf("z %.0f..%.0f", zlo, zhi)
-		}
-		audit := ""
-		if n := len(cull.RootDzs); n > 0 {
-			far := 0
-			for _, dz := range cull.RootDzs {
-				if math.Abs(dz) > elevzone.StepHeight {
-					far++
-				}
-			}
-			audit = fmt.Sprintf(", mapped dz %+.0f..%+.0f (%d beyond StepHeight)",
-				cull.RootDzs[0], cull.RootDzs[n-1], far)
-		}
-		dt.printf("%s\tspawn roots: %s, %s%s\n", name, rootSource, zs, audit)
-	}
+	dt.printf("%s\tisland cull: islands=%d seeds=%d ladder_seeds=%d culled=%d surfaces=%d ladders=%d time=%s\n",
+		name, cull.Islands, cull.Seeds, cull.LadderSeeds, cull.Culled,
+		cull.CulledSurfaces, len(ladders), cullDur.Round(time.Millisecond))
 	if zhistOn {
 		dt.printf("%s\tz-histogram: surfaces=%d bins=%d full=%d bands=%d threshold=%.0f bounds=%v peaks=%v time=%s\n",
 			name, zhist.Surfaces, zhist.Bins, zhist.Full, zhist.Bands,

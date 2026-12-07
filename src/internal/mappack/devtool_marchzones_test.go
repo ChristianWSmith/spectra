@@ -93,7 +93,7 @@ func TestDropExtentRegions(t *testing.T) {
 		mk(384, 160), // 61440 ≤ limit — a place
 		mk(400, 160), // 64000 ≤ limit, still a place
 	}
-	out, dropped := dropExtentRegions(in, cells)
+	out, dropped, keep := dropExtentRegions(in, cells)
 	if dropped != 1 {
 		t.Fatalf("dropped = %d, want 1 (only the 512×512 extent box)", dropped)
 	}
@@ -111,9 +111,14 @@ func TestDropExtentRegions(t *testing.T) {
 	if out[2].W*out[2].H != limit {
 		t.Fatalf("fixture drift: 400×160 = %v, want the limit %v", out[2].W*out[2].H, limit)
 	}
+	// The keep indices are the survivor's input positions (the --zoneprov
+	// merge groups follow them through the drop).
+	if len(keep) != 3 || keep[0] != 0 || keep[1] != 2 || keep[2] != 3 {
+		t.Errorf("keep = %v, want [0 2 3]", keep)
+	}
 	// No footprint (nil mask / no march) → nothing is ever dropped.
-	if _, d := dropExtentRegions(in, 0); d != 0 {
-		t.Errorf("keptCells=0 dropped %d regions, want 0", d)
+	if _, d, k := dropExtentRegions(in, 0); d != 0 || len(k) != len(in) {
+		t.Errorf("keptCells=0 dropped %d regions (keep %v), want 0 and every index", d, k)
 	}
 }
 
