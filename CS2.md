@@ -2408,3 +2408,30 @@ at the end of the section.
   ladder material to be seen at all.
   **Source** — local probe of the ten-map `.render.mats` sidecars and
   both VPKs' material declarations (2026-12-07).
+
+- **Team purchase restrictions (which side may BUY which item)** — the
+  side-exclusive buy-menu items, used as the loadout editor's picker
+  filter. `scripts/weapons.vdata_c` does **NOT** carry them: a full key
+  dump of `weapon_ak47` / `item_defuser` (and the filtered scan of every
+  loadout-able entry) shows `m_nPrice`, `m_GearSlot`, `m_WeaponType`,
+  `taxonomy` … and no team/allowed-purchaser field, so the restriction
+  is a cited constant set in `frontend/src/lib/loadoutdefs.js`, not
+  extracted data. **T-only:** Glock-18, Tec-9, Galil AR, AK-47, SG 553,
+  G3SG1, MAC-10, Sawed-Off, Molotov. **CT-only:** P2000, USP-S,
+  Five-SeveN, FAMAS, M4A4, M4A1 (the M4A1-S), AUG, SCAR-20, MP9,
+  MAG-7, Incendiary Grenade, Defuse Kit. **Both sides:** every other
+  catalog item — AWP, SSG 08, MP7, MP5-SD, PP-Bizon, UMP-45, P90, Nova,
+  XM1014, M249, Negev, P250, Desert Eagle, Dual Berettas, CZ75 Auto,
+  R8 Revolver, **Zeus x27**, Kevlar Vest, Kevlar + Helmet, and the
+  flashbang / HE / smoke / decoy grenades. (A picked-up weapon may be
+  used by either side; only PURCHASE is restricted.) Note the loadout
+  slots are a separate layer (M4A4 vs M4A1-S, USP-S vs P2000 …) —
+  spectra' catalog lists every purchasable item, so the picker filter
+  is the side restriction only.
+  **Source** — counterstrike.fandom.com/wiki/Buy_menu (T/CT weapon
+  columns, retrieved 2026-12-07); cs2.gs/weapons (per-weapon Team
+  column, retrieved 2026-12-07); pickorban.com/games/cs2/weapons (side
+  column, read from the game files via SteamDatabase
+  GameTracking-CS2, checked 2026-11-09); csdb.gg/weapons ("Loadouts:
+  CT vs T Access", retrieved 2026-12-07); local probe of
+  `scripts/weapons.vdata_c` KV3 keys (no team field, 2026-12-07).

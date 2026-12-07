@@ -7,13 +7,24 @@
   //
   // The definition being edited is ONE player's cheapest set of gear for
   // one side and one tier (force/full). Categories come from
-  // GetEquipmentCatalog (primary · secondary · armor · utility · kit);
-  // quantities follow the CS2 carry limits in lib/loadoutdefs.js (maxQty /
-  // MAX_UTILITY — weapons, armor and the kit are one, a flashbang two,
-  // every other grenade one, four grenades in total). The live total is
-  // computed client-side from the catalog for DISPLAY only: the backend
-  // remains the validation authority (SetAnalysisConfig rejects a side
-  // whose Full value falls below its Force value).
+  // GetEquipmentCatalog (primary · secondary · armor · utility ·
+  // Miscellaneous); quantities follow the CS2 carry limits in
+  // lib/loadoutdefs.js (maxQty / MAX_UTILITY — weapons, armor and the
+  // misc pair are one, a flashbang two, every other grenade one, four
+  // grenades in total). The picker OFFERS only what the edited side may
+  // buy (sideAllowed / pickerRows, the cited side-restriction set) and
+  // enforces the caps while selecting (pickBlocked / the stepper's
+  // disabled state), so an illegal set cannot be built here; the live
+  // total is computed client-side from the catalog for DISPLAY only: the
+  // backend remains the validation authority (SetAnalysisConfig rejects
+  // a side whose Full value falls below its Force value).
+  //
+  // primary · secondary · armor are mutually exclusive (radio behavior:
+  // picking one clears the others; clicking the picked one clears it —
+  // an empty slot is legal). Grenades and Miscellaneous stay
+  // multi-select (a player may hold a defuse kit AND a zeus). A saved
+  // item the side filter would drop still shows as selected (user data
+  // is never stripped) — it simply is not offered as a new pick.
   //
   // Validation blocks Save in BOTH directions (§9): raising Force above
   // the stored Full, or lowering Full below the stored Force, names the
@@ -31,8 +42,13 @@
     catalogMap,
     loadoutValue,
     maxQty,
+    utilityCount,
+    pickerRows,
+    pickBlocked,
+    qtyOf,
     qtyIssue,
     orderIssue,
+    isRadioCategory,
   } from '../loadoutdefs.js';
   import { errText } from '../services.js';
 
@@ -62,7 +78,7 @@
 
   const byId = $derived(catalogMap(catalog));
   const total = $derived(loadoutValue(draft, byId));
-  const qtyErr = $derived(qtyIssue(draft));
+  const qtyErr = $derived(qtyIssue(draft, byId));
   const orderErr = $derived(
     pricesAvailable
       ? orderIssue({ side, tier: kind, items: draft, loadouts, byId })
@@ -78,10 +94,14 @@
   const tierWord = $derived(kind === 'force' ? 'Force' : 'Full');
   const title = $derived(fill(S.settings.loadoutEditorTitle, { side: sideWord, tier: tierWord }));
 
-  // Categories in the fixed order, each with the catalog's rows.
+  // Categories in the fixed order, each with the catalog's rows: the
+  // side filter drops what this side cannot buy (a saved item stays —
+  // pickerRows keeps a draft selection), then each category sorts by
+  // price high → low. An EMPTY category does not render a heading.
   const groups = $derived(
     LOADOUT_CATEGORIES.map((cat) => ({
       cat,
+      radio: isRadioCategory(cat),
       label:
         cat === 'primary'
           ? S.settings.loadoutCatPrimary
@@ -91,8 +111,12 @@
               ? S.settings.loadoutCatArmor
               : cat === 'utility'
                 ? S.settings.loadoutCatUtility
-                : S.settings.loadoutCatKit,
-      rows: (catalog || []).filter((c) => c && c.category === cat),
+                : S.settings.loadoutCatMisc,
+      rows: pickerRows(
+        (catalog || []).filter((c) => c && c.category === cat),
+        side,
+        draft,
+      ),
     })).filter((g) => g.rows.length),
   );
 
@@ -104,29 +128,36 @@
     busy = false;
   });
 
-  function qtyOf(id) {
-    const hit = draft.find((d) => d.id === id);
-    return hit ? Number(hit.qty) || 0 : 0;
-  }
-
-  // add/remove: a toggle for one-unit gear, an increment for grenades.
-  function toggle(id) {
-    const row = byId.get(id);
-    if (qtyOf(id) > 0) {
+  // toggle is the picker's one action: click a picked item to remove it
+  // (always legal — that is how a radio slot empties too), click an
+  // unpicked one to add it. In a radio category (primary · secondary ·
+  // armor) adding CLEARS the category's other item first, so the
+  // selection stays single; grenades and Miscellaneous accumulate.
+  function toggle(row) {
+    const id = row.id;
+    if (qtyOf(draft, id) > 0) {
       draft = draft.filter((d) => d.id !== id);
       return;
     }
-    const cap = maxQty(row || { id });
-    draft = [...draft, { id, qty: Math.min(1, cap) }];
+    // A blocked pick refuses here too, not only through the disabled
+    // button: the ceiling is an invariant of the draft, not of the event.
+    if (pickBlocked(row, draft, byId)) return;
+    const cat = row.category;
+    const base = isRadioCategory(cat)
+      ? draft.filter((d) => (byId.get(d.id) || {}).category !== cat)
+      : draft;
+    const cap = maxQty(row);
+    draft = [...base, { id, qty: Math.min(1, cap) }];
   }
 
   // bump moves a grenade's quantity by delta, clamped to its own cap and
   // to the whole-utility ceiling (a fourth grenade is refused whatever
-  // kind it is).
+  // kind it is — the same rule the picker's disabled state enforces, so
+  // this is the defensive twin of pickBlocked).
   function bump(id, delta) {
     const row = byId.get(id);
     const cap = maxQty(row || { id });
-    const cur = qtyOf(id);
+    const cur = qtyOf(draft, id);
     const next = Math.max(0, Math.min(cap, cur + delta));
     if (next === 0) {
       draft = draft.filter((d) => d.id !== id);
@@ -138,6 +169,25 @@
     );
     if (delta > 0 && others + next > MAX_UTILITY) return; // whole-utility ceiling
     draft = draft.map((d) => (d.id === id ? { ...d, qty: next } : d));
+  }
+
+  // Why a row cannot be picked right now (null = it can). The picker
+  // blocks the selection instead of erroring after it (the utility
+  // ceiling and the per-item caps are physical here).
+  function pickTitle(row) {
+    const blocked = pickBlocked(row, draft, byId);
+    if (blocked) return fill(S.settings.loadoutGrenadeFull, { max: blocked.max });
+    return row.id;
+  }
+
+  // Why the quantity stepper's "+" is inert: at this item's own cap, or
+  // at the four-grenade ceiling. (The stepper only exists for a cap > 1,
+  // so this is the flashbang's second slot.)
+  function stepTitle(row) {
+    const cap = maxQty(row);
+    if (qtyOf(draft, row.id) >= cap)
+      return fill(S.settings.loadoutQtyMaxed, { max: cap });
+    return fill(S.settings.loadoutGrenadeFull, { max: MAX_UTILITY });
   }
 
   async function save() {
@@ -179,17 +229,22 @@
     {#each groups as g (g.cat)}
       <section class="lo-cat" aria-label={g.label}>
         <h4 class="field-label lo-cat-head">{g.label}</h4>
-        <div class="lo-items">
+        <div class="lo-items" role={g.radio ? 'radiogroup' : undefined} aria-label={g.radio ? g.label : undefined}>
           {#each g.rows as row (row.id)}
-            {@const q = qtyOf(row.id)}
+            {@const q = qtyOf(draft, row.id)}
             {@const cap = maxQty(row)}
-            <div class="lo-item" class:on={q > 0}>
+            {@const blocked = pickBlocked(row, draft, byId)}
+            {@const full = g.cat === 'utility' && utilityCount(draft, byId) >= MAX_UTILITY}
+            <div class="lo-item" class:on={q > 0} class:lo-off={!!blocked}>
               <button
                 type="button"
                 class="lo-pick"
-                aria-pressed={q > 0}
-                title={row.id}
-                onclick={() => toggle(row.id)}
+                role={g.radio ? 'radio' : undefined}
+                aria-checked={g.radio ? q > 0 : undefined}
+                aria-pressed={g.radio ? undefined : q > 0}
+                disabled={!!blocked}
+                title={pickTitle(row)}
+                onclick={() => toggle(row)}
               >
                 {#if iconURL(row.id, icons)}
                   <img class="lo-ico" src={iconURL(row.id, icons)} alt="" />
@@ -212,8 +267,9 @@
                   <button
                     type="button"
                     class="btn small lo-step"
-                    aria-label={fill(S.settings.loadoutQtyMaxed, { max: cap })}
-                    disabled={q >= cap}
+                    aria-label={stepTitle(row)}
+                    title={stepTitle(row)}
+                    disabled={q >= cap || full}
                     onclick={() => bump(row.id, 1)}>+</button
                   >
                 </span>
