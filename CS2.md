@@ -2195,8 +2195,8 @@ at the end of the section.
      for the shipped maps. Keyvalues also include `forceclosed`,
      `distance`/`opendir`/`ajarangle`
      and sound overrides; `health=0`, `dmg=0` on all probed doors.
-  5. **Destructibility — destruction IS observable; partial damage is not
-     (2026-12-07).** A door is destroyed by deleting its entity: on golden
+  5. **Destructibility — destruction IS observable; damage is an inferred
+     model swap (2026-12-07).** A door is destroyed by deleting its entity: on golden
      de_nuke, the entity disappears from the demo's entity stream
      mid-round (no door stood at its origin again before the next round)
      24 times, all on the top-layer door at (257,-1310,-416) — the
@@ -2209,19 +2209,47 @@ at the end of the section.
      key `g`; the replay does not draw them; the sight-line occluder lets
      them through). Round-boundary churn is excluded: deletions at a round
      start, and the teardown of several doors at a round end.
-     **Partial damage: still unproven.** Door entities transmit no
-     health/lifeState/damage property (`m_iHealth` is transmitted for
-     player pawns only). `CBodyComponent.m_hModel` changed on 8 door
-     instances in the same demo (ticks 22342, 61959, 62125, 63056, 70626,
-     149758, 149835; one door went through three values before its
-     deletion at 63893). Those values are NOT named: the handle hashes did
-     not match a MurmurHash64A of any door model path in the install
-     (1,424 path forms; seeds 0, 0xEDABCDEF, 0x31415926, 0x53524332), and
-     the swaps do not all follow nearby damage (5 of 8 have no HE within
-     300 units in the 600 ticks before; bullet and knife damage were not
-     recorded per event, only counted).
-     So a damaged state is not built; a swap is at most a candidate for
-     "damaged", pending a named model. The schema corroborates that
+     Door entities transmit no health/lifeState/damage property
+     (`m_iHealth` is transmitted for player pawns only); damage is seen only
+     through `CBodyComponent.m_hModel` (below). The schema corroborates a
+     separate destruction mechanism: `CPropDoorRotating` is derived from
+     `CPropDoorRotatingBreakable`, and `CBreakableProp` carries `m_iHealth`,
+     `m_OnBreak`, `m_hBreaker`, none of which are transmitted for doors.
+     **Damage, inferred (2026-12-07).** `CBodyComponent.m_hModel` is a
+     resource handle compared for equality only; its names are not
+     recovered (the handles did not match a MurmurHash64A of any door
+     model path in the install, but the known-intact handle did not match
+     either, so that test is no counter-evidence). Evidence on golden
+     de_nuke: every door entity is created with one handle (the intact
+     model, 13506340285893956814); six door entities change to a different
+     handle, first to 11854304573097678638 at 22342 (two doors), 61959 (the
+     top-layer door), 70626, 149758 and 149835; no change happens at a round
+     start; every recreated door is intact again. The top-layer door then
+     steps 11854… -> 5550701383053343002 (62125) -> 14367283058860035795
+     (63056) and is deleted at 63893 (destroyed). The install ships de_nuke
+     door models named `metal_door_001_br_dm01_01`, `_br_dm02_01`,
+     `_br_dm02_02`, `_br_dm03_01`, `_br_dm03_02` beside `metal_door_001`
+     (the `dm` variants are the likely damage stages; the handles are not
+     matched to them). Inference, not verified: a changed model means the
+     door took damage, and the handle goes back to intact on respawn. The
+     rule the replay uses is per entity: damaged = its model differs from
+     the one its entity was created with, until destroyed, deleted or
+     recreated. A door first seen already damaged (a POV demo joined late)
+     reads as intact. Shot test (`TestDoorShotDump`, 3,841 weapon_fire
+     events incl. knives, a shot counts within 40 units of the posed leaf,
+     occlusion ignored): within 64 ticks before the 8 swap events, 1 had a
+     shot (63056, Tec-9 and M4A1 misses of 29-40 units); within 128 ticks,
+     3 had a damage-capable hit (all on the top-layer door; the others
+     rest on flashbangs or nothing); 2 at 22342 have no shot, HE or bomb
+     nearby. Controls: 10 of 200 random mid-round ticks hit the same 64-tick
+     test (5%). Doors clearly shot without a swap are common (516 shots on
+     the top-layer door, 6 followed by a swap). The shot test is therefore
+     INCONCLUSIVE, neither confirming nor refuting the rule: it depends on
+     guessed windows, ignores occlusion, and misses unknown damage sources
+     (explosions outside the HE list, bombs, other players' damage not
+     tied to a shot).
+     Built on this inference: doors.json key `d` (damaged spans), drawn
+     yellow by the replay; the sight-line occluder is unchanged. The schema corroborates that
      destruction is a separate mechanism: `CPropDoorRotating` is derived
      from `CPropDoorRotatingBreakable`, and `CBreakableProp` carries
      `m_iHealth`, `m_OnBreak`, `m_hBreaker`, none of which are transmitted

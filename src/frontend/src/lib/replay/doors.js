@@ -52,6 +52,19 @@ export function parseDoorGeom(doc) {
   return out.length ? out : null;
 }
 
+// parseSpans — a [[s, e], …] interval list → [{s, e}] keeping only finite,
+// non-empty pairs; anything else (absent, junk) is none.
+function parseSpans(list) {
+  const out = [];
+  for (const g of Array.isArray(list) ? list : []) {
+    if (!Array.isArray(g) || g.length !== 2) continue;
+    const [s, e] = g;
+    if (![s, e].every(Number.isFinite) || e <= s) continue;
+    out.push({ s, e });
+  }
+  return out;
+}
+
 // parseDoorRuns — the timeline document → the track list, or null when
 // there is none (404 = a demo without door entities — the common case —
 // or a parse before the stream existed). Each track keeps its class,
@@ -77,14 +90,9 @@ export function parseDoorRuns(doc) {
     }
     if (!runs.length) continue;
     runs.sort((a, b) => a.s - b.s);
-    const gone = [];
-    for (const g of Array.isArray(t.g) ? t.g : []) {
-      if (!Array.isArray(g) || g.length !== 2) continue;
-      const [s, e] = g;
-      if (![s, e].every(Number.isFinite) || e <= s) continue;
-      gone.push({ s, e });
-    }
-    out.push({ c: t.c, o: [t.o[0], t.o[1], t.o[2]], runs, gone });
+    const gone = parseSpans(t.g);
+    const damaged = parseSpans(t.d);
+    out.push({ c: t.c, o: [t.o[0], t.o[1], t.o[2]], runs, gone, damaged });
   }
   return out.length ? out : null;
 }
@@ -111,13 +119,15 @@ export function composeDoorDraws(geom, runs) {
       matched.sort((a, b) => (a.s !== b.s ? a.s - b.s : a.e - b.e));
     }
     const gone = [];
+    const damaged = [];
     if (Array.isArray(runs)) {
       for (const t of runs) {
         if (t.c !== d.c || dist3(t.o, d.o) > DOOR_ORIGIN_TOLERANCE) continue;
         for (const g of t.gone || []) gone.push(g);
+        for (const g of t.damaged || []) damaged.push(g);
       }
     }
-    return { c: d.c, o: d.o, y: d.y, p: d.p, runs: matched, gone };
+    return { c: d.c, o: d.o, y: d.y, p: d.p, runs: matched, gone, damaged };
   });
 }
 
@@ -143,12 +153,24 @@ export function doorYawAt(runs, tick) {
   return p.dy;
 }
 
+// doorSpanAt — whether a [s, e) span list covers tick (a pure function of
+// the tick, so scrubbing backwards reads the same answer).
+function doorSpanAt(spans, tick) {
+  if (!spans || !spans.length || !Number.isFinite(tick)) return false;
+  return spans.some((g) => tick >= g.s && tick < g.e);
+}
+
 // doorDestroyedAt — whether a destroyed span covers tick: a door is gone
 // from the world over [s, e) (encounter's destroyedAt, verbatim in JS).
 // A destroyed door is not drawn and blocks nothing.
 export function doorDestroyedAt(gone, tick) {
-  if (!gone || !gone.length || !Number.isFinite(tick)) return false;
-  return gone.some((g) => tick >= g.s && tick < g.e);
+  return doorSpanAt(gone, tick);
+}
+
+// doorDamagedAt — whether a damaged span covers tick: the door's model is
+// not the one it was created with. Drawn yellow; still blocks nothing extra.
+export function doorDamagedAt(damaged, tick) {
+  return doorSpanAt(damaged, tick);
 }
 
 // doorLeafPoints — the door's hull at yaw delta, in WORLD XY: every

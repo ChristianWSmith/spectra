@@ -151,7 +151,36 @@ func TestGoldenNukeDoorTimeline(t *testing.T) {
 	if !topDestroyed {
 		t.Error("the top-layer door's destruction at tick 63893 is not a destroyed span")
 	}
-	t.Logf("tracks=%d runs=%d openRuns=%d maxRunsPerDoor=%d destroyed=%d", len(got), runs, states, maxRun, destroyed)
+	// Damaged spans: six door entities change their model away from the one
+	// they were created with (22342 x2, 61959, 70626, 149758, 149835 — the
+	// top-layer door steps 61959 -> 62125 -> 63056 and is destroyed at 63893,
+	// so one span runs 61959 to 63893 across its round end).
+	var damaged, firstDamaged int
+	topDamaged := false
+	for _, tr := range got {
+		for _, g := range tr.Damaged {
+			damaged++
+			if g.Start == 22342 {
+				firstDamaged++
+			}
+			if g.End <= g.Start {
+				t.Errorf("damaged span runs backwards: %+v at %v", g, tr.Origin)
+			}
+			if tr.Origin == [3]float64{257, -1310, -416} && g.Start == 61959 && g.End == 63893 {
+				topDamaged = true
+			}
+		}
+	}
+	if damaged != 6 {
+		t.Errorf("damaged spans = %d, want 6", damaged)
+	}
+	if firstDamaged != 2 {
+		t.Errorf("damaged spans starting at tick 22342 = %d, want 2 (the two doors of the first swap)", firstDamaged)
+	}
+	if !topDamaged {
+		t.Error("the top-layer door's damage is not one span [61959, 63893)")
+	}
+	t.Logf("tracks=%d runs=%d openRuns=%d maxRunsPerDoor=%d destroyed=%d damaged=%d", len(got), runs, states, maxRun, destroyed, damaged)
 }
 
 // keys formats tracks' identity keys for a failure message.

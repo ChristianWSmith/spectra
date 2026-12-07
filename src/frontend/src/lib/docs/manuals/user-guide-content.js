@@ -359,7 +359,9 @@ actually had it — shut, swung open, or part-way through a swing — turning on
 That angle always comes from the demo: where the demo recorded none, the door stays at the closed
 position it was placed in — and on a multi-level map each door draws on the floor it belongs to. A door the
 demo shows destroyed (its entity removed mid-round) is not drawn until the next round starts, when every
-door comes back. A map with no door data of its own draws no doors at all.
+door comes back. A door whose model the demo shows changed from its original one (the door is damaged) is
+drawn as a yellow line instead of a black one, until it is destroyed or the round restarts. A map with no
+door data of its own draws no doors at all.
 
 # Status rows
 

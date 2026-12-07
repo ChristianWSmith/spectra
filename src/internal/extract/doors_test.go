@@ -230,3 +230,94 @@ func TestDoorTimelineRoundBoundaryChurnDropped(t *testing.T) {
 		t.Fatalf("gone = %+v, want the span cut at the next round start [1200,1400)", got)
 	}
 }
+
+// doorDamageFixture: one door (index 5) created at tick 1000 with model m0,
+// observed each tick to 1010; model() gets the handle each tick.
+func doorDamageFixture(t *testing.T, m0 uint64) (*doorTimeline, [3]float64) {
+	t.Helper()
+	var d doorTimeline
+	origin := [3]float64{10, 0, 0}
+	for tick := 1000; tick <= 1010; tick++ {
+		d.beginFrame(tick)
+		d.observe(tick, 5, "prop_door_rotating", origin, 0, 0)
+		d.model(5, m0, tick)
+	}
+	return &d, origin
+}
+
+// TestDoorTimelineDamageSpanEndsAtDeletion pins the damaged span: it opens on
+// the first handle that differs from the creation handle, stays open through
+// later changes, and ends where the entity is deleted.
+func TestDoorTimelineDamageSpanEndsAtDeletion(t *testing.T) {
+	d, _ := doorDamageFixture(t, 100)
+	d.beginFrame(1020)
+	d.observe(1020, 5, "prop_door_rotating", [3]float64{10, 0, 0}, 0, 0)
+	d.model(5, 200, 1020)
+	d.beginFrame(1030)
+	d.observe(1030, 5, "prop_door_rotating", [3]float64{10, 0, 0}, 0, 0)
+	d.model(5, 300, 1030)
+	d.beginFrame(1050)
+	d.dropAbsent(func(int) bool { return false })
+	d.beginFrame(9000)
+	got := d.tracks([]int{}, []int{})[0].Damaged
+	if len(got) != 1 || got[0] != (encounter.DoorSpan{Start: 1020, End: 1050}) {
+		t.Fatalf("damaged = %+v, want [1020,1050)", got)
+	}
+}
+
+// TestDoorTimelineDamageReturnsToBaseline: a handle back at the creation handle
+// ends the span on that tick.
+func TestDoorTimelineDamageReturnsToBaseline(t *testing.T) {
+	d, origin := doorDamageFixture(t, 100)
+	d.beginFrame(1020)
+	d.observe(1020, 5, "prop_door_rotating", origin, 0, 0)
+	d.model(5, 200, 1020)
+	d.beginFrame(1030)
+	d.observe(1030, 5, "prop_door_rotating", origin, 0, 0)
+	d.model(5, 100, 1030)
+	got := d.tracks(nil, nil)[0].Damaged
+	if len(got) != 1 || got[0] != (encounter.DoorSpan{Start: 1020, End: 1030}) {
+		t.Fatalf("damaged = %+v, want [1020,1030)", got)
+	}
+}
+
+// TestDoorTimelineDamageBaselinePerGeneration pins the baseline: a respawned
+// entity's first handle is its creation handle, so a door first seen already
+// carrying another handle reads intact, and the old generation's damage ends at
+// the respawn's first sight.
+func TestDoorTimelineDamageBaselinePerGeneration(t *testing.T) {
+	d, origin := doorDamageFixture(t, 100)
+	d.beginFrame(1020)
+	d.observe(1020, 5, "prop_door_rotating", origin, 0, 0)
+	d.model(5, 200, 1020)
+	d.beginFrame(1030)
+	d.dropAbsent(func(int) bool { return false })
+	d.beginFrame(1040)
+	d.observe(1040, 9, "prop_door_rotating", origin, 0, 0)
+	d.model(9, 200, 1040) // new generation, first seen with handle 200: its baseline
+	d.beginFrame(1050)
+	d.observe(1050, 9, "prop_door_rotating", origin, 0, 0)
+	d.model(9, 200, 1050)
+	got := d.tracks(nil, nil)[0].Damaged
+	if len(got) != 1 || got[0] != (encounter.DoorSpan{Start: 1020, End: 1030}) {
+		t.Fatalf("damaged = %+v, want only the first generation's [1020,1030)", got)
+	}
+}
+
+// TestDoorTimelineDamageClampsAtRoundStart: damage still open at a round start
+// ends there (the doors are recreated); a round end alone does not end it.
+func TestDoorTimelineDamageClampsAtRoundStart(t *testing.T) {
+	d, origin := doorDamageFixture(t, 100)
+	d.beginFrame(1020)
+	d.observe(1020, 5, "prop_door_rotating", origin, 0, 0)
+	d.model(5, 200, 1020)
+	d.beginFrame(3000)
+	d.observe(3000, 5, "prop_door_rotating", origin, 0, 0)
+	d.model(5, 200, 3000)
+	if got := d.tracks(nil, []int{1500})[0].Damaged; len(got) != 1 || got[0] != (encounter.DoorSpan{Start: 1020, End: 3001}) {
+		t.Fatalf("round end must not end damage; got %+v", got)
+	}
+	if got := d.tracks([]int{1400}, nil)[0].Damaged; len(got) != 1 || got[0] != (encounter.DoorSpan{Start: 1020, End: 1400}) {
+		t.Fatalf("round start must end damage at 1400; got %+v", got)
+	}
+}

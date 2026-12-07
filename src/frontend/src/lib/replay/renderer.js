@@ -55,6 +55,7 @@ import { elevationFor, layerIndexForZ } from './layers.js';
 // src/lib/replay/doors.test.js).
 import {
   composeDoorDraws,
+  doorDamagedAt,
   doorDestroyedAt,
   doorLeafPoints,
   doorLeafSegment,
@@ -387,6 +388,9 @@ const LAYER_GAP = 32; // image px between side-by-side layer panels: the
 // fill, no halo, no state colors: the ROTATION is the open/closed read
 // (owner rule). A screen-constant 2 px line, so it reads at every zoom.
 const DOOR_LINE = '#000';
+// A damaged door (its model is not the one it was created with) strokes the
+// palette's yellow: the team-a fallback, the one yellow the replay draws.
+const DOOR_DAMAGED_LINE = TEAM_FALLBACK.a;
 const DOOR_LINE_W = 2; // px — the line itself
 // --- Elevation indicators (T / ⊥ — CS2.md "Radar elevation indicators") -------
 // Fixed CSS-px geometry: the marks never scale with zoom, so they stay
@@ -5017,8 +5021,9 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
 
   // drawDoors — every door's LEAF as one midline on its own floor's
   // panel (panelForZ over the door's hinge Z — layers.js), posed by the
-  // match timeline at `tick`; a door destroyed at `tick` (doorDestroyedAt)
-  // is not drawn: doorYawAt is the occluder's step function
+  // match timeline at `tick`. A damaged door (doorDamagedAt) strokes
+  // yellow; a destroyed one (doorDestroyedAt) is not drawn; both are pure
+  // functions of tick. doorYawAt is the occluder's step function
   // (pose at the run's own tick, no interpolation; a tick no run covers
   // — a PVS gap, a demo without doors — reads 0 = the CLOSED LUMP
   // POSE, render_policy.go's unknown default) and doorLeafPoints spins
@@ -5033,10 +5038,10 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
     ctx.save();
     ctx.lineCap = 'round';
     ctx.lineWidth = DOOR_LINE_W;
-    ctx.strokeStyle = DOOR_LINE;
     const pt = { x: 0, y: 0 };
     for (const d of doorDraws) {
       if (doorDestroyedAt(d.gone, tick)) continue; // destroyed: gone until it respawns
+      ctx.strokeStyle = doorDamagedAt(d.damaged, tick) ? DOOR_DAMAGED_LINE : DOOR_LINE;
       const seg = doorLeafSegment(doorLeafPoints(d, doorYawAt(d.runs, tick)));
       const panel = panelForZ(d.o[2]);
       ctx.beginPath();

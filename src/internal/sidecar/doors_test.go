@@ -252,3 +252,58 @@ func TestDoorDestroyedSpansRoundTrip(t *testing.T) {
 		t.Fatalf("old format read %+v, want no destroyed spans", old.Doors)
 	}
 }
+
+// TestDoorDamagedSpansRoundTrip pins the "d" key beside "g": a damaged door
+// carries its [start,end) spans, an intact door omits the key, and a file
+// without the key reads as no damaged spans.
+func TestDoorDamagedSpansRoundTrip(t *testing.T) {
+	dir := t.TempDir()
+	w, err := NewWriter(dir, 64)
+	if err != nil {
+		t.Fatalf("NewWriter: %v", err)
+	}
+	tracks := []encounter.DoorTrack{
+		{
+			Class:   "prop_door_rotating",
+			Origin:  [3]float64{1, 2, 3},
+			Runs:    []encounter.DoorRun{{Start: 10, End: 20, State: 0, Yaw: 0}},
+			Damaged: []encounter.DoorSpan{{Start: 15, End: 18}},
+		},
+		{
+			Class:  "prop_door_rotating",
+			Origin: [3]float64{4, 5, 6},
+			Runs:   []encounter.DoorRun{{Start: 10, End: 20, State: 0, Yaw: 0}},
+		},
+	}
+	if err := w.AddDoors(tracks); err != nil {
+		t.Fatalf("AddDoors: %v", err)
+	}
+	if _, err := w.Close(64); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+	raw, err := ReadDoors(dir)
+	if err != nil {
+		t.Fatalf("ReadDoors: %v", err)
+	}
+	var doc struct {
+		Doors []struct {
+			Damage [][]int `json:"d"`
+		} `json:"doors"`
+	}
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	if want := [][]int{{15, 18}}; !reflect.DeepEqual(doc.Doors[0].Damage, want) {
+		t.Fatalf("damaged spans = %v, want %v", doc.Doors[0].Damage, want)
+	}
+	if !strings.Contains(string(raw), `"d":`) || doc.Doors[1].Damage != nil {
+		t.Fatalf("the intact door carries a d key: %s", raw)
+	}
+	var old wireDoors
+	if err := json.Unmarshal([]byte(`{"doors":[{"c":"prop_door_rotating","o":[1,2,3],"r":[[10,20,0,0]],"g":[[30,40]]}]}`), &old); err != nil {
+		t.Fatalf("old format does not decode: %v", err)
+	}
+	if old.Doors[0].Damage != nil {
+		t.Fatalf("a file without d read %v, want none", old.Doors[0].Damage)
+	}
+}

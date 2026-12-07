@@ -8,6 +8,7 @@ import assert from 'node:assert/strict';
 import {
   DOOR_ORIGIN_TOLERANCE,
   composeDoorDraws,
+  doorDamagedAt,
   doorDestroyedAt,
   doorLeafPoints,
   doorLeafSegment,
@@ -279,4 +280,35 @@ test('doorDestroyedAt: destroyed over [s, e) and a pure function of tick (scrubb
   assert.equal(doorDestroyedAt([], 150), false);
   assert.equal(doorDestroyedAt(null, 150), false);
   assert.equal(doorDestroyedAt(gone, Number.NaN), false);
+});
+
+// --- damaged spans ------------------------------------------------------------
+
+test('parseDoorRuns: damaged spans parse from d; absent d is none', () => {
+  const tracks = parseDoorRuns({
+    doors: [
+      { c: 'prop_door_rotating', o: [1, 2, 3], r: [[10, 20, 0, 0]], d: [[30, 40], [50, 50], [70, 80]] },
+      { c: 'prop_door_rotating', o: [4, 5, 6], r: [[10, 20, 0, 0]] },
+    ],
+  });
+  assert.deepEqual(tracks[0].damaged, [{ s: 30, e: 40 }, { s: 70, e: 80 }]);
+  assert.deepEqual(tracks[1].damaged, []);
+});
+
+test('composeDoorDraws: a door carries the damaged spans of its matched tracks', () => {
+  const geom = [{ c: 'prop_door_rotating', o: [0, 0, 0], y: 0, p: [[0, 0], [1, 0], [0, 1]] }];
+  const runs = parseDoorRuns({
+    doors: [{ c: 'prop_door_rotating', o: [0.5, 0, 0], r: [[10, 20, 0, 0]], d: [[100, 200]] }],
+  });
+  const [door] = composeDoorDraws(geom, runs);
+  assert.deepEqual(door.damaged, [{ s: 100, e: 200 }]);
+});
+
+test('doorDamagedAt: a span [s, e) is damaged and the answer is a pure function of tick', () => {
+  const damaged = [{ s: 61959, e: 63893 }];
+  const ticks = [63000, 61958, 61959, 63892, 63893, 62125, 61959];
+  const want = [true, false, true, true, false, true, true];
+  ticks.forEach((t, i) => assert.equal(doorDamagedAt(damaged, t), want[i], `tick ${t}`));
+  assert.equal(doorDamagedAt([], 62000), false);
+  assert.equal(doorDamagedAt(undefined, 62000), false);
 });
