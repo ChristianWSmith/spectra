@@ -80,12 +80,7 @@ func doorMeshes(v resourceReader, manifestChildren []any) ([]doorInstance, *rend
 			leaf = physLeafOf(v, model)
 			leaves[model] = leaf
 		}
-		if leaf.ok {
-			// The leaf's own collision hull replaces the render meshes: see
-			// physLeafOf for why the render frame is not trusted for a door.
-			ms = []source2.Mesh{leaf.mesh}
-			mt = [][]uint16{physLeafMats(drm, len(leaf.mesh.Triangles))}
-		}
+		ms, mt, _ = doorLeafGeometry(ms, mt, leaf, drm)
 		tf := placement(vals)
 		d := doorInstance{
 			class:  class,
@@ -408,4 +403,125 @@ func (c chainedVPK) read(name string) ([]byte, bool, error) {
 // excluded reports whether an entity class is left out of the render geometry.
 func excluded(class string) bool {
 	return renderExcludedClasses[class]
+}
+
+// doorTolerance is how far (u, per min/max component) the render box and the
+// collision hull may differ and still count as the same leaf. The nuke and
+// inferno models agree to 4.2 u on their thin axis, so 8 u separates them
+// from the 60 u axis swap with room on both sides.
+const doorTolerance = 8.0
+
+// doorLeafGeometry picks a door model's leaf geometry in model space:
+//   - "agree": render box within doorTolerance of the hull box -> the render
+//     meshes unchanged (windows, mesh and see-through parts survive);
+//   - "rotate": some 90-degree rotation of the render meshes about the model
+//     origin (the hinge) brings the render box within doorTolerance of the
+//     hull box -> the render meshes rotated by it;
+//   - "fallback": neither -> the hull box alone (opaque).
+func doorLeafGeometry(ms []source2.Mesh, mt [][]uint16, leaf physLeaf, drm *renderMaterials) ([]source2.Mesh, [][]uint16, string) {
+	if !leaf.ok {
+		return ms, mt, "render"
+	}
+	rb, ok := meshesBox(ms)
+	if !ok {
+		return []source2.Mesh{leaf.mesh}, [][]uint16{physLeafMats(drm, len(leaf.mesh.Triangles))}, "fallback"
+	}
+	if boxesAgree(rb, leaf.mesh, doorTolerance) {
+		return ms, mt, "agree"
+	}
+	for _, r := range cubeRotations() {
+		rot := rotateMeshes(ms, r)
+		rotb, _ := meshesBox(rot)
+		if boxesAgree(rotb, leaf.mesh, doorTolerance) {
+			return rot, mt, "rotate"
+		}
+	}
+	return []source2.Mesh{leaf.mesh}, [][]uint16{physLeafMats(drm, len(leaf.mesh.Triangles))}, "fallback"
+}
+
+// meshesBox is the bounding box of the meshes' vertices.
+func meshesBox(ms []source2.Mesh) (frameBox, bool) {
+	var pts []source2.Vec3
+	for _, m := range ms {
+		pts = append(pts, m.Vertices...)
+	}
+	if len(pts) == 0 {
+		return frameBox{}, false
+	}
+	lo, hi := bounds(pts)
+	return frameBox{Min: lo, Max: hi}, true
+}
+
+// boxesAgree reports whether every min/max component of a and b is within tol.
+func boxesAgree(a frameBox, b source2.Mesh, tol float64) bool {
+	for k := 0; k < 3; k++ {
+		if math.Abs(float64(a.Min[k])-float64(b.Min[k])) > tol ||
+			math.Abs(float64(a.Max[k])-float64(b.Max[k])) > tol {
+			return false
+		}
+	}
+	return true
+}
+
+// cubeRotations returns the 24 axis-aligned rotations (signed permutation
+// matrices with determinant +1). The identity comes first.
+func cubeRotations() [][3][3]float64 {
+	perms := [][3]int{{0, 1, 2}, {0, 2, 1}, {1, 0, 2}, {1, 2, 0}, {2, 0, 1}, {2, 1, 0}}
+	var out [][3][3]float64
+	for _, p := range perms {
+		for sg := 0; sg < 8; sg++ {
+			var m [3][3]float64
+			det := 1.0
+			for i := 0; i < 3; i++ {
+				sign := 1.0
+				if sg&(1<<i) != 0 {
+					sign = -1
+				}
+				det *= sign
+				m[i][p[i]] = sign
+			}
+			// The permutation's own sign: (-1) to the number of inversions.
+			inv := 0
+			for i := 0; i < 3; i++ {
+				for j := i + 1; j < 3; j++ {
+					if p[i] > p[j] {
+						inv++
+					}
+				}
+			}
+			if inv%2 == 1 {
+				det = -det
+			}
+			if det > 0 {
+				out = append(out, m)
+			}
+		}
+	}
+	// Put the identity first.
+	for i, r := range out {
+		if r == [3][3]float64{{1, 0, 0}, {0, 1, 0}, {0, 0, 1}} {
+			out[0], out[i] = out[i], out[0]
+			break
+		}
+	}
+	return out
+}
+
+// rotateMeshes returns copies of the meshes with every vertex multiplied by r
+// (about the model origin). Triangles, UVs and materials are shared.
+func rotateMeshes(ms []source2.Mesh, r [3][3]float64) []source2.Mesh {
+	out := make([]source2.Mesh, len(ms))
+	for i, m := range ms {
+		nv := make([]source2.Vec3, len(m.Vertices))
+		for j, v := range m.Vertices {
+			var w source2.Vec3
+			for a := 0; a < 3; a++ {
+				w[a] = float32(r[a][0])*v[0] + float32(r[a][1])*v[1] + float32(r[a][2])*v[2]
+			}
+			nv[j] = w
+		}
+		out[i] = source2.Mesh{Triangles: m.Triangles, UVs: m.UVs, Vertices: nv}
+		out[i].Min, out[i].Max = bounds(nv)
+	}
+	return out
 }

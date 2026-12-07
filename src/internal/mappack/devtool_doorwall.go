@@ -112,6 +112,7 @@ func (dt *devTool) cmdDoorWall(args []string) int {
 			}
 			model, _ := vs["model"].(string)
 			model = strings.TrimSuffix(model, "_c")
+			doorModelReport(dt, v, model)
 			rAxis, pAxis := doorLeafAxes(v, drm, model, vs)
 			dt.printf("%s model=%s origin=(%.1f,%.1f,%.1f) yaw=%.1f\n    wall: in-plane area xplane=%.0f yplane=%.0f -> %s\n    leaf long axis: render=%s physics=%s\n",
 				class, model, o[0], o[1], o[2], ang[1], nx, ny, verdict, rAxis, pAxis)
@@ -221,4 +222,34 @@ func longAxis(pts [][2]float64) string {
 		return fmt.Sprintf("X (%.0fx%.0f)", maxX-minX, maxY-minY)
 	}
 	return fmt.Sprintf("Y (%.0fx%.0f)", maxX-minX, maxY-minY)
+}
+
+// doorModelReport prints one door model's leaf decision (agree / rotate /
+// fallback, see doorLeafGeometry) with the render and hull boxes, and each
+// material with whether the door artifact drops it as see-through.
+func doorModelReport(dt *devTool, v resourceReader, model string) {
+	rm := &renderMaterials{index: map[string]uint16{}}
+	ms, mats, _, err := renderModelParts(v, model, rm)
+	if err != nil {
+		dt.printf("    render: %v\n", err)
+		return
+	}
+	leaf := physLeafOf(v, model)
+	rb, _ := meshesBox(ms)
+	_, _, how := doorLeafGeometry(ms, mats, leaf, &renderMaterials{index: map[string]uint16{}})
+	dt.printf("    decision=%s render=%s..%s", how, boxText(rb.Min), boxText(rb.Max))
+	if leaf.ok {
+		dt.printf(" hull=%s..%s", boxText(leaf.mesh.Min), boxText(leaf.mesh.Max))
+	}
+	dt.printf("\n")
+	decls := materialDecls(rm.table, v)
+	labels := materialLabels(rm.table, decls, ms, mats, v)
+	for i, name := range rm.table {
+		skip := skipByDecl(decls[i], name) || labels[i] == labelClear
+		dt.printf("    material %s label=%d seethrough-dropped=%v\n", name, labels[i], skip)
+	}
+}
+
+func boxText(p source2.Vec3) string {
+	return fmt.Sprintf("(%.1f,%.1f,%.1f)", p[0], p[1], p[2])
 }
