@@ -38,7 +38,10 @@ func cellFamilyScopes(steam string) []LiveScope {
 // match and a baseline match (the first, second, third and fifth scopes of
 // cellFamilyScopes). Each cell not listed is NULL for that scope.
 var styleCellsKnown = map[string]float64{
-	"profile_style_trade_involvement_per_round": 0.5,
+	// Trade involvement: window (match 2) = (1 trade kill + 0 traded) / 1 round
+	// = 1.0; baseline (match 1) = (2 + 0) / 2 = 1.0 → delta 0 (P's match-1
+	// trade_kills is the two-deaths-one-kill credit of seedStyleFixture).
+	"profile_style_trade_involvement_per_round": 0,
 	"profile_style_kill_after_death_share":      0,
 	"profile_style_utility_enabled_kill_share":  -0.5,
 	"profile_style_damage_share":                -11.0 / 65.0, // P's 30/50 window share minus 100/130
@@ -152,6 +155,9 @@ func seedStyleTwoMatches(t *testing.T) (*store.Store, *ReadGate) {
 	// subject kill in the window (match 2 has none in the fixture above).
 	exec(`INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon) VALUES (2, 10, 110, 1, 'kill', ?, ?, 'AK-47')`, styleP, styleR)
 	exec(`UPDATE player_stats SET trade_kills = 1 WHERE match_id = 2 AND steam_id = ?`, styleP)
+	// The window half of the share cell reads DISTINCT trade tags now, so the
+	// match-2 trade credit needs its tag row too (one credit, one kill).
+	exec(`INSERT INTO kill_tags (match_id, seq, tick, round, kind, a_steam, b_steam) VALUES (2, 0, 110, 1, 'trade', ?, ?)`, styleP, styleR)
 	// Q's kill of R, assisted by P, in both matches: the assist share is NULL
 	// when the team has no counted assist, so each set needs one.
 	exec(`INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim, weapon, assister, assisted_flash) VALUES (2, 11, 111, 1, 'kill', ?, ?, 'AK-47', ?, 0)`, styleQ, styleR, styleP)
