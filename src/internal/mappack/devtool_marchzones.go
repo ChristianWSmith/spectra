@@ -234,12 +234,84 @@ func auditMarchMask(m *marchMask) int {
 	return n
 }
 
+// sideViewCell is one flagged cell in the --sideviews dump: its raw
+// walkable stack (stage-1 rasterization, z descending), the stage-4 cluster
+// levels/pairs the boxes threshold on, and per-level standability (stage 2's
+// clearance placement rule — can a player actually stand on that level).
+// Report-only output: it exists so an external plot can project the flagged
+// above/below surfaces onto x–z / y–z side views.
+type sideViewCell struct {
+	GX     int       `json:"gx"`
+	GY     int       `json:"gy"`
+	X      float64   `json:"x"` // cell centre, world units
+	Y      float64   `json:"y"`
+	Z      []float64 `json:"z"`      // raw walkable surfaces, z descending
+	Hull   []bool    `json:"hull"`   // per surface: true = hull (brush) face
+	Levels []int     `json:"levels"` // cluster means (ascending), box threshold z's
+	Pairs  [][2]int  `json:"pairs"`  // same-band level pairs this cell flags
+	Stand  []bool    `json:"stand"`  // per level: clearance-clear (true = standable)
+}
+
+// sideViewDump is sideviews_<map>.json — everything the side-view plots
+// need, plus run provenance. Byte-deterministic for identical inputs (fixed
+// cell order from Ambiguity, fixed placement order in the clearance probe).
+type sideViewDump struct {
+	Map      string         `json:"map"`
+	Gap      int            `json:"gap"`
+	CellSize float64        `json:"cell_size"`
+	Marched  int            `json:"marched_cells"`
+	Kept     int            `json:"kept_cells"`
+	Hand     []packRegion   `json:"hand"` // the hand reference boxes (z extents)
+	Cells    []sideViewCell `json:"cells"`
+}
+
+// buildSideViewDump projects the flagged cells into the dump: raw surface
+// stack per cell, cluster levels/pairs verbatim from Ambiguity, and a
+// clearance probe per level (the standability role split).
+func buildSideViewDump(name string, gap, marched, kept int, hand []packRegion,
+	analysis *elevzone.Analysis, cells []elevzone.AmbCell) sideViewDump {
+	d := sideViewDump{
+		Map: name, Gap: gap, CellSize: elevzone.CellSize,
+		Marched: marched, Kept: kept, Hand: hand,
+		Cells: make([]sideViewCell, 0, len(cells)),
+	}
+	for _, c := range cells {
+		sv := sideViewCell{
+			GX: c.GX, GY: c.GY,
+			X:      (float64(c.GX) + 0.5) * elevzone.CellSize,
+			Y:      (float64(c.GY) + 0.5) * elevzone.CellSize,
+			Levels: c.Z,
+			Pairs:  c.Pairs,
+			Stand:  make([]bool, len(c.Z)),
+		}
+		sv.Z, sv.Hull = mustSurfaces(analysis, c)
+		for i, lz := range c.Z {
+			sv.Stand[i] = analysis.DiagStandable(sv.X, sv.Y, float64(lz))
+		}
+		d.Cells = append(d.Cells, sv)
+	}
+	return d
+}
+
+// mustSurfaces reads the cell's raw surface stack (never fails: a flagged
+// cell exists by construction — false returns empty slices, reported as
+// such rather than omitted).
+func mustSurfaces(analysis *elevzone.Analysis, c elevzone.AmbCell) ([]float64, []bool) {
+	zs, hull, ok := analysis.DiagCellSurfaces(c.GX, c.GY)
+	if !ok {
+		return []float64{}, []bool{}
+	}
+	return zs, hull
+}
+
 // cmdMarchZones is the runner: flags mirror `zones` (--map/--all/-o/
-// --worldcol/--gap) plus --radar (an extra mask-source directory).
+// --worldcol/--gap) plus --radar (an extra mask-source directory) and
+// --sideviews (the diagnostic projection dump).
 func (dt *devTool) cmdMarchZones(args []string) int {
 	var want, out, wcDir, radarDir string
 	gapOverride := 0
 	dumpPre := false
+	dumpSV := false
 	for i := 0; i < len(args); i++ {
 		a := args[i]
 		need := func(flag string) (string, bool) {
@@ -256,6 +328,11 @@ func (dt *devTool) cmdMarchZones(args []string) int {
 			// exactly as ClusterRegions receives them (the report's
 			// provenance trace for a fused region).
 			dumpPre = true
+		case "--sideviews":
+			// Diagnostic: also write sideviews_<map>.json — the flagged
+			// cells' raw surface stacks, cluster levels/pairs and per-level
+			// standability, for the x–z / y–z side-view plots (report-only).
+			dumpSV = true
 		case "--map":
 			v, ok := need("--map")
 			if !ok {
@@ -335,7 +412,7 @@ func (dt *devTool) cmdMarchZones(args []string) int {
 	}
 	failed := 0
 	for _, m := range maps {
-		ev, code := dt.runMarchMap(m, metaDir, dir, wcDir, radarDir, writeGap, dumpPre)
+		ev, code := dt.runMarchMap(m, metaDir, dir, wcDir, radarDir, writeGap, dumpPre, dumpSV)
 		if code != 0 {
 			failed++
 			continue
@@ -374,7 +451,7 @@ func (dt *devTool) cmdMarchZones(args []string) int {
 }
 
 // runMarchMap runs the march for one map and writes its files.
-func (dt *devTool) runMarchMap(name, metaDir, dir, wcDir, radarDir string, writeGap int, dumpPre bool) (*zonesEvalMap, int) {
+func (dt *devTool) runMarchMap(name, metaDir, dir, wcDir, radarDir string, writeGap int, dumpPre, dumpSV bool) (*zonesEvalMap, int) {
 	start := time.Now()
 	// Bundled meta: the hand reference + transform (the eval's own
 	// source). Extracted-pack meta: the radar file/dims (canonical mask
@@ -533,6 +610,15 @@ func (dt *devTool) runMarchMap(name, metaDir, dir, wcDir, radarDir string, write
 			if err := writeJSON(filepath.Join(dir, "march_cells_"+name+".json"), cells); err != nil {
 				dt.errorf("marchzones: %s: %v\n", name, err)
 				return nil, 1
+			}
+			// Diagnostic: the side-view projection dump (raw surface stack
+			// per flagged cell + per-level standability + hand boxes).
+			if dumpSV {
+				sv := buildSideViewDump(name, gap, stats.Cells, stats.Kept, ref, analysis, cells)
+				if err := writeJSON(filepath.Join(dir, "sideviews_"+name+".json"), sv); err != nil {
+					dt.errorf("marchzones: %s: %v\n", name, err)
+					return nil, 1
+				}
 			}
 		}
 	}
