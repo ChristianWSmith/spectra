@@ -329,6 +329,25 @@ func TestImportRunsAnalyzeStage(t *testing.T) {
 		}, nil
 	}
 	im, st := newTestImporter(t, parse)
+	// The classify rule stores NO round classes without extracted prices
+	// (Buy.Ready — never a guessed threshold; production gets them from
+	// extraction via SetEquipmentPrices). Seed coverage for every item the
+	// default loadouts reference, so the analyze stage has real thresholds
+	// to classify under; any positive price satisfies coverage — the label
+	// this test asserts is positional (round index 0 = pistol), not
+	// threshold-derived.
+	loadouts := models.DefaultBuyLoadouts()
+	prices := map[string]int{}
+	for _, pair := range []models.SideLoadouts{loadouts.Force, loadouts.Full} {
+		for _, side := range [][]models.LoadoutItem{pair.T, pair.CT} {
+			for _, it := range side {
+				prices[it.ID] = 1000
+			}
+		}
+	}
+	if _, err := st.SetEquipmentPrices(prices); err != nil {
+		t.Fatalf("seeding equipment prices: %v", err)
+	}
 	ids := im.Enqueue([]string{writeDemo(t, "analyze.dem", "x")})
 	job := waitStatus(t, st, ids[0], models.JobDone)
 	if job.MatchID == 0 {
