@@ -2447,3 +2447,25 @@ at the end of the section.
   yardstick any AI-upscale alternative is measured against.
   **Source** — local `cs2find get` decodes + in-package timing harness
   (2026-12-07).
+
+- **Smoke reach: travel budget vs straight-line radius (model rule, not a
+  game constant)** — how far a smoke spreads round walls in the replay.
+  This is an OWNER RULING (2026-12-07) about the reconstruction model, NOT a
+  measured Valve constant: the 144 u reach is spent on travel. A cell fills
+  only if its horizontal distance from the detonation plus its detour
+  (geodesic cost around blocked cells, minus the open-space cost) is ≤ 144 u.
+  An open smoke has zero detour, so it keeps the plain 144 u disc.
+  **Source** — owner ruling in the smoke-growth work, 2026-12-07; implemented
+  in `internal/smokevox/smokevox.go` (travelEligible) and mirrored in
+  `frontend/src/lib/replay/smokevoxels.js`.
+
+- **Smoke rejection masks vs the growing front (measurement)** — can the
+  per-frame rejection masks calibrate smoke growth speed? No: the masks do
+  not track the growing front. The reconstruction unions every frame's
+  rejection words over the smoke's life (a cell refused at any time stays
+  blocked), so the masks cannot say when the front reached a cell and
+  cannot calibrate speed. **Source** — measured 2026-12-07 with the
+  opt-in diagnostic `TestSmokeGrowthEvidence`
+  (`src/internal/extract/smokegrowth_diag_test.go`, commit c48a1a51 on
+  branch `work/smoke-growth`), which dumps per-frame rejection cells and
+  our model's births per smoke from a demo.

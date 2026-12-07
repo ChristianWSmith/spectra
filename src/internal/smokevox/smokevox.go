@@ -24,10 +24,14 @@
 //     the SEED subtracted (filled is filled — the seed wins).
 //   - growth = one 6-neighbour flood LAYER PER FRAME (the networked
 //     7-tick heartbeat: frame n lands at detTick + 7n), adding only cells
-//     inside the grid, unblocked, within the ≤144 u horizontal radius and
-//     within the SEED's own z-envelope. Expansion HALTS at the first
-//     stop-seeding frame, or at the first empty layer (every reachable
-//     cell is already filled — the graph and bounds are static).
+//     inside the grid and within the SEED's own z-envelope that are
+//     TRAVEL-ELIGIBLE (see travelEligible): the ≤144 u reach is spent on
+//     travel, not straight-line distance — a cell's horizontal distance
+//     from the detonation plus its detour around blocked cells must fit
+//     in RadiusU. An unobstructed smoke has zero detour everywhere, so its
+//     eligible set is exactly the old horizontal disc. Expansion HALTS at
+//     the first stop-seeding frame, or at the first empty layer (every
+//     reachable cell is already filled — the graph and bounds are static).
 //   - the HE CARVE (ratified 2026-12-06): for each HE grenadeBlast row,
 //     cells within CarveRadiusU of the blast position are removed on
 //     [blastTick, blastTick+CarveTicks] and restore when the removal
@@ -51,6 +55,7 @@
 package smokevox
 
 import (
+	"container/heap"
 	"fmt"
 	"math"
 	"sort"
@@ -328,6 +333,8 @@ func Reconstruct(frames []Frame, detTick int) *Timeline {
 		}
 	}
 
+	elig := travelEligible(seed, blocked[:], seedZLo, seedZHi)
+
 	tl := &Timeline{DetTick: detTick, birth: make(map[Cell]int32, voxBits/8)}
 	var filled [voxBits / 64]uint64
 	seeded := false
@@ -353,8 +360,8 @@ func Reconstruct(frames []Frame, detTick int) *Timeline {
 		if f.Stop {
 			break // stop-seeding: the journal's own end-of-growth signal
 		}
-		// One flood layer: every in-grid, unblocked, in-bound cell that is
-		// 6-adjacent to a filled cell.
+		// One flood layer: every travel-eligible cell that is 6-adjacent to a
+		// filled cell.
 		var layer []Cell
 		for idx := 0; idx < voxBits; idx++ {
 			if !has(filled[:], Cell(idx)) {
@@ -363,16 +370,13 @@ func Reconstruct(frames []Frame, detTick int) *Timeline {
 			x, y, z := Decode(Cell(idx))
 			for _, n := range neighbors(x, y, z) {
 				nc := Morton(n[0], n[1], n[2])
-				if has(filled[:], nc) || has(blocked[:], nc) {
-					continue
-				}
-				if !inBounds(n[0], n[1], n[2], seedZLo, seedZHi) {
+				if has(filled[:], nc) || !has(elig, nc) {
 					continue
 				}
 				layer = append(layer, nc)
 			}
 		}
-		// An empty layer means every reachable, unblocked, in-bound cell is
+		// An empty layer means every reachable, eligible cell is
 		// already filled — the graph and bounds are static, so no later frame
 		// can ever add again.
 		if len(layer) == 0 {
@@ -410,6 +414,161 @@ func inBounds(x, y, z, seedZLo, seedZHi int) bool {
 		return false
 	}
 	return z >= seedZLo && z <= seedZHi
+}
+
+// Geodesic step costs in world units: a face step is one CellU; an edge
+// diagonal (√2) and a corner diagonal (√3) are rounded to integers so the
+// Go and JS fields are bit-identical (20·√2 = 28.28 → 28, 20·√3 = 34.64 → 35).
+const (
+	costFace   = 20
+	costEdge   = 28
+	costCorner = 35
+	geoInf     = math.MaxInt32
+)
+
+// travelEligible is the growth's fill set (seed cells excluded — a seed is
+// always filled). A cell is eligible when the seed reaches it over in-bounds
+// unblocked cells (gFree finite) and horizontalDistance(cell, det) +
+// detour ≤ RadiusU, where detour = gFree − gOpen (gOpen ignores blocked
+// cells). With nothing blocked the detour is 0 everywhere and the set is the
+// horizontal disc of the old model, exactly.
+func travelEligible(seed []Cell, blocked []uint64, seedZLo, seedZHi int) []uint64 {
+	gOpen := geodesic(seed, nil, seedZLo, seedZHi)
+	gFree := geodesic(seed, blocked, seedZLo, seedZHi)
+	elig := make([]uint64, voxBits/64)
+	for idx := 0; idx < voxBits; idx++ {
+		if gFree[idx] == geoInf {
+			continue // unreachable: infinite detour
+		}
+		x, y, _ := Decode(Cell(idx))
+		dx := (float64(x) - Center) * CellU
+		dy := (float64(y) - Center) * CellU
+		hd := math.Sqrt(dx*dx + dy*dy)
+		detour := float64(gFree[idx] - gOpen[idx])
+		if hd+detour <= RadiusU {
+			set(elig, Cell(idx))
+		}
+	}
+	return elig
+}
+
+// geodesic is the least travel cost from the seed cells to every grid cell
+// (geoInf when unreachable), over the in-bounds cells with 26-neighbour
+// steps costed costFace / costEdge / costCorner. The seeds are sources even
+// outside the bounds; every other node must be in bounds. With blocked
+// non-nil, a step may not enter a blocked cell, and a diagonal step may not
+// cut between blocked cells: it is forbidden when any lattice point strictly
+// inside its box (the face-adjacent cells it squeezes past) is blocked.
+// blocked == nil is the open field.
+func geodesic(seed []Cell, blocked []uint64, seedZLo, seedZHi int) []int32 {
+	dist := make([]int32, voxBits)
+	for i := range dist {
+		dist[i] = geoInf
+	}
+	h := &geoHeap{}
+	for _, c := range seed {
+		if dist[c] != 0 {
+			dist[c] = 0
+			heap.Push(h, geoItem{0, c})
+		}
+	}
+	for h.Len() > 0 {
+		it := heap.Pop(h).(geoItem)
+		if it.d != dist[it.c] {
+			continue
+		}
+		x, y, z := Decode(it.c)
+		for dz := -1; dz <= 1; dz++ {
+			for dy := -1; dy <= 1; dy++ {
+				for dx := -1; dx <= 1; dx++ {
+					if dx == 0 && dy == 0 && dz == 0 {
+						continue
+					}
+					nx, ny, nz := x+dx, y+dy, z+dz
+					if nx < 0 || ny < 0 || nz < 0 || nx >= Dim || ny >= Dim || nz >= Dim {
+						continue
+					}
+					if !inBounds(nx, ny, nz, seedZLo, seedZHi) {
+						continue
+					}
+					nc := Morton(nx, ny, nz)
+					if blocked != nil {
+						if has(blocked, nc) || squeezesBlocked(x, y, z, dx, dy, dz, blocked) {
+							continue
+						}
+					}
+					var cost int32
+					switch nonzeroAxes(dx, dy, dz) {
+					case 1:
+						cost = costFace
+					case 2:
+						cost = costEdge
+					default:
+						cost = costCorner
+					}
+					if nd := it.d + cost; nd < dist[nc] {
+						dist[nc] = nd
+						heap.Push(h, geoItem{nd, nc})
+					}
+				}
+			}
+		}
+	}
+	return dist
+}
+
+// nonzeroAxes counts the axes a step moves along (1 face, 2 edge, 3 corner).
+func nonzeroAxes(dx, dy, dz int) int {
+	n := 0
+	for _, d := range [3]int{dx, dy, dz} {
+		if d != 0 {
+			n++
+		}
+	}
+	return n
+}
+
+// squeezesBlocked reports whether a step from (x,y,z) by (dx,dy,dz) passes
+// between blocked cells: the lattice points strictly inside the step's box
+// (the face-adjacent cells it squeezes past) are the non-empty proper
+// subsets of its nonzero axis offsets. Face steps have none.
+func squeezesBlocked(x, y, z, dx, dy, dz int, blocked []uint64) bool {
+	for _, ox := range [2]int{0, dx} {
+		for _, oy := range [2]int{0, dy} {
+			for _, oz := range [2]int{0, dz} {
+				if (ox == 0 && oy == 0 && oz == 0) || (ox == dx && oy == dy && oz == dz) {
+					continue
+				}
+				px, py, pz := x+ox, y+oy, z+oz
+				if px < 0 || py < 0 || pz < 0 || px >= Dim || py >= Dim || pz >= Dim {
+					continue
+				}
+				if has(blocked, Morton(px, py, pz)) {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+
+// geoItem and geoHeap: the binary min-heap the geodesic runs on.
+type geoItem struct {
+	d int32
+	c Cell
+}
+
+type geoHeap []geoItem
+
+func (h geoHeap) Len() int           { return len(h) }
+func (h geoHeap) Less(i, j int) bool { return h[i].d < h[j].d }
+func (h geoHeap) Swap(i, j int)      { h[i], h[j] = h[j], h[i] }
+func (h *geoHeap) Push(x any)        { *h = append(*h, x.(geoItem)) }
+func (h *geoHeap) Pop() any {
+	old := *h
+	it := old[len(old)-1]
+	*h = old[:len(old)-1]
+	return it
 }
 
 // neighbors is the in-grid 6-neighbourhood of a cell.
