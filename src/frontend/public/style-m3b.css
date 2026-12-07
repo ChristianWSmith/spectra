@@ -1408,7 +1408,7 @@ label.filt-lab {
   border-color: var(--chip-team-b);
 }
 
-/* === Colorblind mode: non-colour cues (cvd-ui) ==============================
+/* === Colorblind mode: non-colour cues ===================================
    Every rule here applies only under :root[data-colorblind="on"]; with the mode off nothing in
    this section matches, so the pixels are unchanged. Shapes keep each element's 6px box, so the
    layout does not move. */
