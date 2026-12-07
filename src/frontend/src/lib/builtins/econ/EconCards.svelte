@@ -150,7 +150,7 @@
 
 <style>
   /* The paired card: one block per team, each with a win-rate bar. Each bar is a track with a fill in
-     the team's colour (team-a yellow, team-b magenta). */
+     the team's colour (team-a lime, team-b magenta). */
   .pair-bars {
     display: grid;
     gap: 0.4rem;

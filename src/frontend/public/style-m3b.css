@@ -219,7 +219,7 @@ label.filt-lab {
 
 .comb-kind-chip.untraded {
   color: var(--danger);
-  border-color: rgba(224, 91, 91, 0.5);
+  border-color: color-mix(in srgb, var(--danger) 50%, transparent);
 }
 
 .comb-name-btn {
@@ -792,15 +792,45 @@ label.filt-lab {
   --tab-inactive-fg: #616161;
   --ct: #2d76b6; /* was #2f7bbd: 4.22:1 on panel */
   --t: #a26429; /* was #b9722f: 3.59:1 on panel */
-  /* Chart TEAM colours, light theme (R5). The dark yellow #e8b923 is 1.84:1 on white, below
-     the 3:1 graphics minimum, so the light token is darkened to #8a6d00 (4.92:1 on white,
-     4.63:1 on the panel #f8f8f8). Magenta #c2409a is 4.67:1 on white and kept as is. */
-  --team-a: #8a6d00;
-  --team-b: #c2409a;
+  /* Side and team colours, light theme. Each is darkened from the dark-theme value to meet
+     the graphics contrast minimum on white and the panel (on white: --ct 4.80:1, --t 4.78:1,
+     team-a 5.89:1, team-b 5.33:1). --nodata keeps its own darkened yellow (4.92:1 on white). */
+  --ct: #2d76b6; /* was #2f7bbd: 4.22:1 on panel */
+  --t: #a26429; /* was #b9722f: 3.59:1 on panel */
+  --team-a: #4a6f00;
+  --team-b: #c6099f;
   --success: #2e8156; /* was #2f8558: 4.28:1 on panel */
   --danger: #c94040;
-  --nodata: #8a6d00; /* light: the darkened yellow of --team-a (4.92:1 on white, above the 3:1 graphics minimum) */
+  --nodata: #8a6d00; /* light: its own darkened yellow (4.92:1 on white, above the 3:1 graphics minimum) */
   --info: #6d3fd4;
+}
+
+/* Colorblind mode: one setting (lib/colorblind.js) sets data-colorblind="on" on <html>. It swaps
+   the side (--ct/--t), team (--team-a/--team-b), success and danger tokens and the replay stage
+   tokens. --nodata and the damaged-door yellow are not swapped. The dark block (0,2,0) beats
+   style.css :root and the light theme block; the light block (0,3,0) beats the dark block. */
+:root[data-colorblind="on"] {
+  --t: #ba7f14;
+  --ct: #4886fe;
+  --team-a: #d5e52a;
+  --team-b: #fec0f7;
+  --success: #a3fad4;
+  --danger: #f65b72;
+  --stage-ct: #4886fe;
+  --stage-t: #ba7f14;
+  --stage-team-a: #d5e52a;
+  --stage-team-b: #fec0f7;
+  --stage-success: #a3fad4;
+  --stage-danger: #f65b72;
+}
+
+:root[data-theme="light"][data-colorblind="on"] {
+  --t: #662703;
+  --ct: #2168f2;
+  --team-a: #5d7b0f;
+  --team-b: #462e69;
+  --success: #09816b;
+  --danger: #864130;
 }
 
 [data-theme="light"] .chip {

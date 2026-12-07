@@ -725,7 +725,7 @@
 
 .util-kind.he {
   color: var(--danger);
-  border-color: rgba(224, 91, 91, 0.5);
+  border-color: color-mix(in srgb, var(--danger) 50%, transparent);
 }
 
 .util-kind.flash {
@@ -975,7 +975,7 @@
     90deg,
     rgba(251, 172, 24, 0) 0%,
     rgba(251, 172, 24, 0.9) 45%,
-    rgba(224, 91, 91, 1) 100%
+    var(--danger) 100%
   );
 }
 
@@ -991,7 +991,7 @@
     rgba(86, 144, 255, 1) 27.5%,
     rgba(130, 180, 255, 1) 50%,
     rgba(251, 172, 24, 1) 50%,
-    rgba(224, 91, 91, 1) 85%,
+    var(--danger) 85%,
     rgba(255, 242, 214, 1) 100%
   );
 }

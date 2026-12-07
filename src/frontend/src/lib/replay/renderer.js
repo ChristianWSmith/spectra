@@ -86,34 +86,59 @@ import { journalCellsAt, smokeVoxKey, VOX_CELL_U, VOX_CENTER } from './smokevoxe
 // (Replay.svelte .rp-ctrl-list), which formats the SAME times through
 // fmt.js itself; the renderer no longer owns any clock text.
 import { chatTag } from '../fmt.js';
-import { chartToken } from '../chartcolors.js';
+import { chartToken, onChartThemeChange } from '../chartcolors.js';
 import { teamNames } from '../teams.js';
 
-// Side colours (CT, T) are SIDE data (R5), read from the --ct / --t tokens. The draw loop asks
-// for a side colour per entity, so the tokens are read once per theme (data-theme) and kept.
-const SIDE_FALLBACK = { ct: '#5aa9e6', t: '#e6a35a' };
-let sideTones = null;
-let sideTonesTheme = null;
-function sideTone() {
-  const theme = typeof document === 'undefined' ? '' : document.documentElement?.getAttribute?.('data-theme') || '';
-  if (!sideTones || theme !== sideTonesTheme) {
-    sideTones = { ct: chartToken('--ct', SIDE_FALLBACK.ct), t: chartToken('--t', SIDE_FALLBACK.t) };
-    sideTonesTheme = theme;
+// The canvas paints its own dark ground in BOTH themes, so every tone it draws reads the STAGE
+// tokens (style.css :root, redefined for colorblind mode in style-m3b.css), never the theme's
+// --ct/--t/--team-*/--success/--danger, which are tuned for the light surface too. The tokens are
+// read once per (data-theme, data-colorblind) pair and kept; a change to either redraws via
+// onChartThemeChange (chartcolors.js) and the next read picks up the new values.
+const STAGE_TOKEN = {
+  ct: '--stage-ct',
+  t: '--stage-t',
+  teamA: '--stage-team-a',
+  teamB: '--stage-team-b',
+  success: '--stage-success',
+  danger: '--stage-danger',
+};
+const STAGE_FALLBACK = {
+  ct: '#5aa9e6',
+  t: '#e6a35a',
+  teamA: '#94cd2b',
+  teamB: '#ef3cb3',
+  success: '#4caf7d',
+  danger: '#e05b5b',
+};
+let stage = null;
+let stageKey = null;
+function stageTones() {
+  const el = typeof document === 'undefined' ? null : document.documentElement;
+  const key = `${el?.getAttribute?.('data-theme') || ''}|${el?.getAttribute?.('data-colorblind') || ''}`;
+  if (!stage || key !== stageKey) {
+    stage = {};
+    for (const k of Object.keys(STAGE_TOKEN)) {
+      const v = chartToken(STAGE_TOKEN[k], '');
+      stage[k] = /^#[0-9a-f]{6}$/i.test(v) ? v : STAGE_FALLBACK[k];
+    }
+    stageKey = key;
   }
-  return sideTones;
+  return stage;
 }
-// Team identity colours (owner ruling R5): the team-a (yellow, the team that finished on CT)
-// and team-b (magenta) tokens, read per theme exactly like the side tones above.
-const TEAM_FALLBACK = { a: '#e8b923', b: '#c2409a' };
-let teamTones = null;
-let teamTonesTheme = null;
+// Side colours (CT, T) are SIDE data (R5): the side at that moment.
+function sideTone() {
+  const s = stageTones();
+  return { ct: s.ct, t: s.t };
+}
+// Team identity colours (owner ruling R5): team-a (the team that finished on CT) and team-b.
 function teamTone() {
-  const theme = typeof document === 'undefined' ? '' : document.documentElement?.getAttribute?.('data-theme') || '';
-  if (!teamTones || theme !== teamTonesTheme) {
-    teamTones = { a: chartToken('--team-a', TEAM_FALLBACK.a), b: chartToken('--team-b', TEAM_FALLBACK.b) };
-    teamTonesTheme = theme;
-  }
-  return teamTones;
+  const s = stageTones();
+  return { a: s.teamA, b: s.teamB };
+}
+// rgbaOf('#e05b5b', 0.9) → 'rgba(224, 91, 91, 0.9)': a stage tone at a tint's alpha.
+function rgbaOf(hex, alpha) {
+  const n = parseInt(hex.slice(1), 16);
+  return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${alpha})`;
 }
 const OTHER_COLOR = '#9aa4b5';
 // SECONDARY_TEXT — the canvas's neutral secondary-text tone: every HUD
@@ -352,11 +377,10 @@ const DEATH_X_HALF = 7; // px — half-diagonal of a death marker
 // Plant/defuse PROGRESS ring (drawPlayers, after the follow ring): a
 // partial arc around the arming planter / defusing CT. The color names
 // the ACTION, never the player's side: RED while planting, GREEN while
-// defusing (the defuse green is style.css's --success).
+// defusing (the defuse green is the --stage-success tone).
 const ACTION_RING_R = DOT_R + 4; // px — radius (inside the follow ring's r+5)
 const ACTION_RING_W = 3; // px — stroke width (round caps)
 const ACTION_RING_PLANT = '#ff4d4d';
-const ACTION_RING_DEFUSE = '#4caf7d';
 const BOMB_ICON_PX = 12; // px — the extracted C4 icon's screen size
 const DOT_C4_ICON_PX = 10; // px — the carried-C4 badge on a player dot
 const NADE_ICON_PX = 16; // px — the extracted utility icon's screen size
@@ -388,9 +412,9 @@ const LAYER_GAP = 32; // image px between side-by-side layer panels: the
 // fill, no halo, no state colors: the ROTATION is the open/closed read
 // (owner rule). A screen-constant 2 px line, so it reads at every zoom.
 const DOOR_LINE = '#000';
-// A damaged door (its model is not the one it was created with) strokes the
-// palette's yellow: the team-a fallback, the one yellow the replay draws.
-const DOOR_DAMAGED_LINE = TEAM_FALLBACK.a;
+// A damaged door (its model is not the one it was created with) strokes yellow. Its own literal:
+// it is a state marker, not a team colour, so it does not follow --team-a and is not colourblind-swapped.
+const DOOR_DAMAGED_LINE = '#e8b923';
 const DOOR_LINE_W = 2; // px — the line itself
 // --- Elevation indicators (T / ⊥ — CS2.md "Radar elevation indicators") -------
 // Fixed CSS-px geometry: the marks never scale with zoom, so they stay
@@ -2372,7 +2396,12 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
     draw();
   }
 
+  // A theme or colorblind switch repaints a paused replay: the stage tones are re-read on the
+  // next draw, and nothing else in the canvas redraws on its own.
+  const offChartTheme = onChartThemeChange(() => requestDraw());
+
   function destroy() {
+    offChartTheme();
     cancelEase();
     if (drawRaf) {
       cancelAnimationFrame(drawRaf);
@@ -3257,7 +3286,7 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
         const dur = 1.3;
         if (age > dur) continue;
         const r = 4 + age * (20 / dur);
-        ctx.strokeStyle = `rgba(224, 91, 91, ${0.9 - age * 0.4})`;
+        ctx.strokeStyle = rgbaOf(stageTones().danger, 0.9 - age * 0.4);
         ctx.lineWidth = 2;
         ctx.beginPath();
         ctx.arc(c.x, c.y, r, 0, Math.PI * 2);
@@ -3490,7 +3519,7 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
       if (age < 0 || age > 3) continue;
       const c = worldToScreen(l.x, l.y, l.z, scr1);
       const r = 12 + age * 28;
-      ctx.strokeStyle = `rgba(224, 91, 91, ${0.9 - age * 0.3})`;
+      ctx.strokeStyle = rgbaOf(stageTones().danger, 0.9 - age * 0.3);
       ctx.lineWidth = 3;
       ctx.beginPath();
       ctx.arc(c.x, c.y, r, 0, Math.PI * 2);
@@ -3503,7 +3532,7 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
       const age = (tick - l.tick) / tr;
       if (age < 0 || age > 2) continue;
       const c = worldToScreen(l.x, l.y, l.z, scr1);
-      ctx.fillStyle = `rgba(90, 169, 230, ${0.8 - age * 0.4})`;
+      ctx.fillStyle = rgbaOf(stageTones().ct, 0.8 - age * 0.4);
       ctx.beginPath();
       ctx.arc(c.x, c.y, 6, 0, Math.PI * 2);
       ctx.fill();
@@ -3634,7 +3663,7 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
   function drawActionRing(x, y, radius, action, progress) {
     ctx.lineCap = 'round';
     ctx.lineWidth = ACTION_RING_W;
-    ctx.strokeStyle = action === 'defuse' ? ACTION_RING_DEFUSE : ACTION_RING_PLANT;
+    ctx.strokeStyle = action === 'defuse' ? stageTones().success : ACTION_RING_PLANT;
     ctx.beginPath();
     ctx.arc(x, y, radius, -Math.PI / 2, -Math.PI / 2 + progress * Math.PI * 2);
     ctx.stroke();

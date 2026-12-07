@@ -27,6 +27,7 @@ import { fileURLToPath } from 'node:url';
 const PREF_SITES = new Set([
   'lib/theme.js', // 'spectra:theme' — the only store the theme has
   'lib/fontsize.js', // 'spectra:font-size' — pre-paint cache; kvstore is truth
+  'lib/colorblind.js', // 'spectra:colorblind' — pre-paint cache; kvstore is truth
   'lib/cssoverrides-apply.js', // 'spectra:css-overrides' — pre-paint cache of a preference; kvstore is truth
   // Builder and the Profile panels left this list with pinning (ruling 33):
   // no view reads or writes a localStorage pref any more.

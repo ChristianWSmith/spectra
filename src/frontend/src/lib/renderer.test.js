@@ -61,6 +61,7 @@
 // Run: node --test src/lib/renderer.test.js (from frontend/; the lib test
 // glob src/lib/*.test.js picks it up too).
 import test from 'node:test';
+import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 
 import {
@@ -3757,7 +3758,7 @@ test('HUD: score-anchored line in colored segments, label-free clock, no tick/fr
   // string at x + HUD_PAD; the old top-left box started at HUD_TOP_X = 52)
   assert.equal(ctName.args[1], 332 + HUD_PAD);
   assert.equal(ctName.args[2], HUD_PAD + HUD_PAD); // box top + first line
-  assert.equal(ctName.fillStyle, '#e8b923', 'the CT team name draws in its TEAM colour (team-a, R5), not the CT side colour');
+  assert.equal(ctName.fillStyle, '#94cd2b', 'the CT team name draws in its TEAM colour (team-a, R5), not the CT side colour');
   const scorePart = seg(' 3 – 2 ');
   assert.ok(scorePart, 'the score + its – separator is its own segment');
   assert.equal(scorePart.args[1], 332 + HUD_PAD + 40, 'segments step by their measured widths');
@@ -3769,7 +3770,7 @@ test('HUD: score-anchored line in colored segments, label-free clock, no tick/fr
   const tName = seg('FURY');
   assert.ok(tName, 'the T team name follows the score');
   assert.equal(tName.args[1], 332 + HUD_PAD + 80);
-  assert.equal(tName.fillStyle, '#c2409a', 'the T team name draws in its TEAM colour (team-b, R5), not the T side colour');
+  assert.equal(tName.fillStyle, '#ef3cb3', 'the T team name draws in its TEAM colour (team-b, R5), not the T side colour');
 
   const texts = textsSince(canvas.log);
   const freeze = canvas.log.find((e) => e.op === 'fillText' && e.args[0] === 'freeze 0:10');
@@ -3803,16 +3804,16 @@ test('HUD: score-anchored line in colored segments, label-free clock, no tick/fr
   // an empty team name falls back to the neutral 'Team 1' / 'Team 2' (teams.js), in the SAME
   // team colors (the default slots: the CT slot is team-a, the T slot is team-b)
   r.setHud({ score: { ct: 3, t: 2 }, teamNames: { ct: '', t: '' }, round, tickRate: 64 });
-  const fbCT = canvas.log.find((e) => e.op === 'fillText' && e.args[0] === 'Team 1' && e.fillStyle === '#e8b923');
-  const fbT = canvas.log.find((e) => e.op === 'fillText' && e.args[0] === 'Team 2' && e.fillStyle === '#c2409a');
+  const fbCT = canvas.log.find((e) => e.op === 'fillText' && e.args[0] === 'Team 1' && e.fillStyle === '#94cd2b');
+  const fbT = canvas.log.find((e) => e.op === 'fillText' && e.args[0] === 'Team 2' && e.fillStyle === '#ef3cb3');
   assert.ok(fbCT && fbT, "'Team 1' / 'Team 2' fallbacks are team-colored (team-a / team-b)");
 
   // after hudFor's halftime re-pairing (hudTeamNames) the payload's ct
   // slot carries the OTHER team: the renderer paints whatever name sits
   // in the slot with that slot's TEAM color (team-a / team-b), so pairing is all it takes
   r.setHud({ score: { ct: 3, t: 2 }, teamNames: { ct: 'FURY', t: 'NAVY' }, round, tickRate: 64 });
-  const swapCT = canvas.log.find((e) => e.op === 'fillText' && e.args[0] === 'FURY' && e.fillStyle === '#e8b923');
-  const swapT = canvas.log.find((e) => e.op === 'fillText' && e.args[0] === 'NAVY' && e.fillStyle === '#c2409a');
+  const swapCT = canvas.log.find((e) => e.op === 'fillText' && e.args[0] === 'FURY' && e.fillStyle === '#94cd2b');
+  const swapT = canvas.log.find((e) => e.op === 'fillText' && e.args[0] === 'NAVY' && e.fillStyle === '#ef3cb3');
   assert.ok(swapCT && swapT, 'the swapped payload keeps the slot colors trivially correct');
 
   // a mid-round playhead: the 115 s round clock, still label-free
@@ -9188,5 +9189,88 @@ test('doors: the leaf draws at its closed pose, and the timeline spins it about 
     null,
     'no geometry, no outline',
   );
+  r.destroy();
+});
+
+test('doors: a damaged door strokes yellow at its damaged span, black otherwise', () => {
+  headlessGlobals();
+  const data = synthStore(1300, 2);
+  const engine = createEngine(data, 64);
+  const canvas = recordingCanvas();
+  const r = createRenderer(canvas, { engine, data, players: LAYER_PLAYERS });
+  r.setPack(singlePackMeta(), { width: 1024, height: 1024, src: 'radar.png' });
+  r.setDoorGeom(DOOR_GEOM);
+  r.resize();
+  engine.seekTick(600);
+  const tick = engine.state.tick;
+  // The damaged span covers the playhead: the door line is the palette's yellow, its own
+  // literal (a state marker, not the team colour), and it stays yellow in colorblind mode too.
+  r.setDoorRuns([
+    { c: 'prop_door_rotating', o: [0, 0, 0], runs: [], damaged: [{ s: tick - 5, e: tick + 5 }] },
+  ]);
+  const mark = canvas.log.length;
+  r.draw();
+  const yellow = canvas.log.slice(mark).some((e) => e.op === 'stroke' && e.strokeStyle === '#e8b923');
+  assert.ok(yellow, 'a damaged door strokes #e8b923');
+  r.setDoorRuns([
+    { c: 'prop_door_rotating', o: [0, 0, 0], runs: [], damaged: [{ s: tick + 50, e: tick + 60 }] },
+  ]);
+  const mark2 = canvas.log.length;
+  r.draw();
+  assert.ok(
+    canvas.log.slice(mark2).some((e) => e.op === 'stroke' && e.strokeStyle === '#000'),
+    'outside the damaged span the door is the plain black line',
+  );
+  r.destroy();
+});
+
+test('stage tones follow data-colorblind without a theme change', () => {
+  headlessGlobals();
+  const attrs = { 'data-theme': 'dark' };
+  let tokens = { '--stage-team-b': '#ef3cb3' };
+  globalThis.document.documentElement = { getAttribute: (k) => attrs[k] ?? null };
+  globalThis.getComputedStyle = () => ({ getPropertyValue: (n) => tokens[n] ?? '' });
+  try {
+    const data = synthStore(1300, 2);
+    const engine = createEngine(data, 64);
+    const canvas = recordingCanvas();
+    const r = createRenderer(canvas, { engine, data, players: HUD_PLAYERS });
+    const round = { number: 1, label: 'R1', startTick: 0, freezeEndTick: 640, endTick: 1200, bombSite: '' };
+    r.setHud({ score: { ct: 3, t: 2 }, teamNames: { ct: 'NAVY', t: 'FURY' }, round, tickRate: 64 });
+    r.resize();
+    const lastFill = (from) => {
+      const hits = canvas.log.slice(from).filter((e) => e.op === 'fillText' && e.args[0] === 'FURY');
+      return hits.at(-1)?.fillStyle;
+    };
+    assert.equal(lastFill(0), '#ef3cb3', 'default: team-b draws its dark-theme magenta');
+    // Colorblind on, the theme unchanged: the same stage token now reads the colorblind value.
+    attrs['data-colorblind'] = 'on';
+    tokens = { '--stage-team-b': '#fec0f7' };
+    const mark = canvas.log.length;
+    r.draw();
+    assert.equal(lastFill(mark), '#fec0f7', 'colorblind on repaints team-b from the stage token');
+    r.destroy();
+  } finally {
+    delete globalThis.getComputedStyle;
+    delete globalThis.document.documentElement;
+  }
+});
+
+test('stage fallbacks: the canvas tones with no token read equal the dark stage tokens in style.css', () => {
+  // The renderer's fallbacks are the dark :root stage values; a headless draw (no computed
+  // style) falls back to them, so they must match the stylesheet's literals.
+  const css = readFileSync(new URL('../../public/style.css', import.meta.url), 'utf8');
+  const stage = (name) => css.match(new RegExp(`${name}:\\s*(#[0-9a-f]{6})`, 'i'))?.[1];
+  headlessGlobals();
+  const data = synthStore(1300, 2);
+  const engine = createEngine(data, 64);
+  const canvas = recordingCanvas();
+  const r = createRenderer(canvas, { engine, data, players: HUD_PLAYERS });
+  const round = { number: 1, label: 'R1', startTick: 0, freezeEndTick: 640, endTick: 1200, bombSite: '' };
+  r.setHud({ score: { ct: 3, t: 2 }, teamNames: { ct: 'NAVY', t: 'FURY' }, round, tickRate: 64 });
+  r.resize();
+  const fill = (text) => canvas.log.filter((e) => e.op === 'fillText' && e.args[0] === text).at(-1)?.fillStyle;
+  assert.equal(fill('NAVY'), stage('--stage-team-a'), 'team-a fallback = --stage-team-a');
+  assert.equal(fill('FURY'), stage('--stage-team-b'), 'team-b fallback = --stage-team-b');
   r.destroy();
 });

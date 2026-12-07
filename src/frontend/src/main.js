@@ -5,6 +5,7 @@ import '@vscode/codicons/dist/codicon.css'
 import App from './App.svelte'
 import { applyTheme, getTheme } from './lib/theme.js'
 import { applyFontSize, getFontSize, reconcileFontSize } from './lib/fontsize.js'
+import { applyColorblind, getColorblind, reconcileColorblind } from './lib/colorblind.js'
 import { applyStoredOverrides, reconcileOverrides } from './lib/cssoverrides-apply.js'
 
 // Theme boot (M5 §2.6): resolve + apply before first paint so the dark
@@ -17,6 +18,10 @@ applyTheme(getTheme())
 // mount (never-set / corrupt → "medium").
 applyFontSize(getFontSize())
 
+// Colorblind mode: the same pre-paint cache pattern. The attribute swaps the team/side/win-loss
+// tokens before the first frame; the kvstore pref reconciles after mount.
+applyColorblind(getColorblind())
+
 // CSS overrides: the cached text is applied before first paint, on top of the
 // base theme and size. The kvstore copy reconciles after mount.
 applyStoredOverrides()
@@ -26,4 +31,5 @@ mount(App, { target: document.getElementById("app") })
 // Rejections are already handled inside reconcileFontSize; the catch keeps
 // the boot path free of unhandled-rejection noise.
 reconcileFontSize().catch(() => {})
+reconcileColorblind().catch(() => {})
 reconcileOverrides().catch(() => {})
