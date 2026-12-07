@@ -917,13 +917,15 @@ CREATE TABLE IF NOT EXISTS buy_loadouts (
 );
 
 -- Extracted equipment prices: the CS2 install's own m_nPrice for every
--- loadout-able item, keyed by canonical equipment id (written from
--- equipment_prices.json at import — store.SetEquipmentPrices). A set that
--- differs from the stored one is a rule-input change: the writer bumps
--- rule_version, so the derived thresholds move and every analyzed match
--- goes behind → RecomputeAll re-classifies under the new prices. Empty
--- until the CS2 data has been read: thresholds are then unavailable and no
--- round classes are stored (never an estimated threshold).
+-- loadout-able item, keyed by canonical equipment id (DELIVERED at weapon
+-- job completion by the extraction's price sink — store.SetEquipmentPrices;
+-- extraction is the only path prices arrive on, and there is no price
+-- file). A set that differs from the stored one is a rule-input change:
+-- the writer bumps rule_version, so the derived thresholds move and every
+-- analyzed match goes behind → RecomputeAll re-classifies under the new
+-- prices. Empty until the CS2 data has been read: thresholds are then
+-- unavailable and no round classes are stored (never an estimated
+-- threshold).
 CREATE TABLE IF NOT EXISTS equipment_prices (
 	name TEXT PRIMARY KEY,
 	price INTEGER NOT NULL

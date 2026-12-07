@@ -7,6 +7,7 @@ import (
 
 	"github.com/ChristianWSmith/spectra/internal/data"
 	"github.com/ChristianWSmith/spectra/internal/mappack"
+	"github.com/ChristianWSmith/spectra/internal/store"
 )
 
 // runExtract runs every CS2 asset extractor headlessly: radar map packs (keep
@@ -25,6 +26,23 @@ func runExtract(cs2Dir string) {
 		fmt.Fprintln(os.Stderr, "extract: Counter-Strike 2 not found (pass -cs2 <dir>)")
 		os.Exit(1)
 	}
+	// The weapon job delivers its decoded prices into the store's
+	// equipment_prices table (the sole price path — see equipmentPriceSink),
+	// so the headless run fills the table exactly like the in-app one.
+	// Opening the store here carries the same caveat as `spectra -import`:
+	// a second process on a live db marks that instance's queued jobs
+	// failed (restart repair). The sink is restored on return, so the
+	// caller that continues into runImport (which opens its own store)
+	// never holds a sink over a closed handle.
+	st, err := store.Open(data.DBPath())
+	if err != nil {
+		log.Fatal(err)
+	}
+	prevSink := mappack.SetEquipmentPriceSink(equipmentPriceSink(st))
+	defer func() {
+		mappack.SetEquipmentPriceSink(prevSink)
+		_ = st.Close()
+	}()
 	fmt.Printf("extract: CS2 install %s\n", cs2Dir)
 
 	// The same steps the app runs (cs2extract.go), in the same order. The

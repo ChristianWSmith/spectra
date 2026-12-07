@@ -501,6 +501,30 @@
       await refreshMapPacks();
       await refreshIcons();
       await refreshSounds();
+      // The loadout cards, the editor and the equipment catalog read the
+      // analysis config + catalog, and THIS run just changed what they
+      // answer: the weapon job writes the extracted prices into the store
+      // during the run. Re-read both, or the mount-time answer ("prices
+      // not extracted yet") sticks for the rest of the visit and the
+      // loadout editor stays blocked even though extraction succeeded.
+      // A pristine form only — an unsaved rule edit is never clobbered.
+      if (!cfgDirty) {
+        cfgState
+          .track(getAnalysisConfig(), 'cfg', (c) => {
+            if (c) cfg = { ...cfg, ...c };
+            snapCfg();
+          })
+          .catch((e) => {
+            cfgError = errText(e);
+          });
+        getEquipmentCatalog()
+          .then((rows) => {
+            loCatalog = Array.isArray(rows) ? rows : [];
+          })
+          .catch(() => {
+            loCatalog = [];
+          });
+      }
       // Step label + progress die with the run — the row below renders
       // only while mpBusy AND a step is armed.
       mpStep = '';

@@ -75,11 +75,15 @@ func TestLoadWeaponDataMissingFile(t *testing.T) {
 
 // TestReadWeaponStatsRealInstall decodes the real scripts/weapons.vdata_c,
 // writes weapons.json, and loads it back. Skipped without a CS2 install.
+// A no-op price sink is registered because the job always delivers its
+// decoded prices (an unwired sink is a failure) — the price assertions live
+// in TestEquipmentPricesRealInstall.
 func TestReadWeaponStatsRealInstall(t *testing.T) {
 	cs2 := FindCS2("")
 	if cs2 == "" {
 		t.Skip("no local CS2 install found")
 	}
+	noopPriceSink(t)
 	out := filepath.Join(t.TempDir(), data.WeaponDataFile)
 	n, err := ExtractWeaponData(cs2, out)
 	if err != nil {

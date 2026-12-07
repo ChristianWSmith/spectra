@@ -155,6 +155,13 @@ func main() {
 		log.Fatal(err)
 	}
 	defer func() { _ = st.Close() }()
+	// Extraction is the SOLE price path (owner ruling 2026-12-07): the
+	// weapon job delivers its decoded equipment prices straight into the
+	// store's equipment_prices table through this sink, so a re-extraction
+	// reaches the loadout editor (PricesAvailable) with no import in the
+	// loop. SetEquipmentPriceSink returns the previous sink for restore
+	// (tests); this registration lives for the process's lifetime.
+	mappack.SetEquipmentPriceSink(equipmentPriceSink(st))
 	// The metric value read gate: a read computes what it asks for that is
 	// missing or behind (metrics.InstallReadGate, LAZY-METRICS-PLAN.md phase 1).
 	readGate := metrics.InstallReadGate(st)
@@ -251,16 +258,15 @@ func main() {
 		Emit: func(name string, payload any) {
 			app.Event.Emit(name, payload)
 		},
-		ParserVersion:   extract.ParserVersion,
-		CopyEnabled:     copyOnImportPref(kvs),
-		Concurrency:     b.Size,
-		ComputeLock:     computeLock,
-		Budget:          b,
-		AfterImport:     avatarSvc.Enqueue,
-		WindowOccluder:  windowOccluderFor(),
-		MapZones:        mapZonesFor(),
-		WeaponFacts:     weaponFactsFor(),
-		EquipmentPrices: equipmentPricesFor(),
+		ParserVersion:  extract.ParserVersion,
+		CopyEnabled:    copyOnImportPref(kvs),
+		Concurrency:    b.Size,
+		ComputeLock:    computeLock,
+		Budget:         b,
+		AfterImport:    avatarSvc.Enqueue,
+		WindowOccluder: windowOccluderFor(),
+		MapZones:       mapZonesFor(),
+		WeaponFacts:    weaponFactsFor(),
 	})
 	defer imp.Shutdown()
 
@@ -385,16 +391,15 @@ func runImport(path string) {
 	// Headless import stores the match and marks it ready; no metric value
 	// is computed (the read gate computes values on the first read).
 	imp := library.New(library.Options{
-		Store:           st,
-		Parse:           extract.Parse,
-		ParserVersion:   extract.ParserVersion,
-		CopyEnabled:     copyOnImportPref(kvs),
-		Concurrency:     b.Size,
-		Budget:          b,
-		WindowOccluder:  windowOccluderFor(),
-		MapZones:        mapZonesFor(),
-		WeaponFacts:     weaponFactsFor(),
-		EquipmentPrices: equipmentPricesFor(),
+		Store:          st,
+		Parse:          extract.Parse,
+		ParserVersion:  extract.ParserVersion,
+		CopyEnabled:    copyOnImportPref(kvs),
+		Concurrency:    b.Size,
+		Budget:         b,
+		WindowOccluder: windowOccluderFor(),
+		MapZones:       mapZonesFor(),
+		WeaponFacts:    weaponFactsFor(),
 	})
 	defer imp.Shutdown()
 
