@@ -133,7 +133,6 @@ func (a *Analysis) BuildZBands() ZHistStats {
 		}
 	}
 	if !have {
-		a.zstats = stats
 		return stats
 	}
 	// Pass 2: area mass per bin (each counted surface = CellSize² of
@@ -184,7 +183,6 @@ func (a *Analysis) BuildZBands() ZHistStats {
 	stats.Bands = len(comps)
 	if len(comps) <= 1 {
 		// No (or one) band: nothing to partition — H is a no-op.
-		a.zstats = stats
 		return stats
 	}
 	for k, c := range comps {
@@ -211,13 +209,8 @@ func (a *Analysis) BuildZBands() ZHistStats {
 		stats.Bounds = append(stats.Bounds, binCentre(int(lo)+valley))
 	}
 	a.zBounds = stats.Bounds
-	a.zstats = stats
 	return stats
 }
-
-// ZBandStats returns the stored partition audit (zero value when no
-// histogram was built) — the dev tool's run line and dump provenance.
-func (a *Analysis) ZBandStats() ZHistStats { return a.zstats }
 
 // zBin is the DefaultGap-wide bin a quantized z falls in (edges at
 // multiples of DefaultGap — the level rule's own scale).

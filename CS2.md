@@ -2382,3 +2382,29 @@ at the end of the section.
   ("A normal Long jump is 250–260 units", retrieved 2026-12-06);
   https://www.youtube.com/watch?v=xqvXCOGTSOQ (long-jump distances,
   "the absolute limit is around 250 units", retrieved 2026-12-06).
+
+- **Ladder census vs the ladder DECLARATION (2026-12-07, island-cull
+  roots follow-up)** — Question: the sidecar census reports ladder-NAMED
+  materials on 9/10 maps, yet climbable spans derive on only 3
+  (nuke/overpass/vertigo) — is the span derivation broken or the census
+  over-claiming? Probe (scratch test over the ten `.render.mats` tables
+  with the chained map-VPK → pak01 declaration reader, deleted after the
+  run): every ladder-named material RESOLVES — the split is in the
+  declaration itself. de_nuke `metal_ladder_001{,b}` and de_overpass
+  `construction/ladder/ladder_stand_1` declare
+  `PhysicsSurfaceProperties: ladder` (spans derive; overpass's spans top
+  out at z≈399.5 — no ladder geometry reaches its z≈1700 shell). The
+  rest: dust2/anubis/inferno `dust_kasbah_ladder` declares **wood**,
+  inferno `models/generic/ladder_01` declares none, mirage
+  `ladderaluminium` declares none and `ladderwood` **woodladder**,
+  de_train `train_ladder_old_wood_01` **woodladder**; de_ancient has
+  none. So the census is name-level and the derivation is
+  declaration-correct: only `ladder` counts, `woodladder` is a DISTINCT
+  surface property that this code does not treat as climbable, and
+  whether CS2 climbs `woodladder` is an OPEN question (nothing in this
+  repo answers it — do not assume). Resolving declarations through the
+  map VPK as well as pak01 (the reader's documented chain) changes no
+  span count on the ten maps today but is required for a map-local
+  ladder material to be seen at all.
+  **Source** — local probe of the ten-map `.render.mats` sidecars and
+  both VPKs' material declarations (2026-12-07).
