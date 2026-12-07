@@ -24,35 +24,50 @@ func testBuy(full, force int) models.BuyRules {
 	}
 }
 
+// defaultSeededPrices is the price set the default loadouts value to in
+// these tests (the m_nPrice values read from scripts/weapons.vdata_c on
+// 2026-12-06): the spawn pistol rides at its $200 list price, see
+// models.DefaultBuyLoadouts.
+var defaultSeededPrices = map[string]int{
+	"Glock-18":        200,
+	"USP-S":           200,
+	"Kevlar + Helmet": 1000,
+	"Kevlar Vest":     650,
+	"MAC-10":          1050,
+	"MP9":             1250,
+	"AK-47":           2700,
+	"M4A1":            2900,
+}
+
+// defaultBuyRules derives the four DEFAULT loadouts' thresholds from
+// models.DefaultBuyLoadouts at those prices — the production derivation —
+// so these pins can never drift from the shipped defaults.
+func defaultBuyRules() models.BuyRules {
+	return models.DeriveBuyThresholds(models.DefaultBuyLoadouts(), defaultSeededPrices)
+}
+
 // TestBuyClassIsSideSpecific is THE side-selection pin: a team's buy is
 // judged against ITS OWN side's thresholds, the two sides' thresholds may
 // differ, and each why-string cites only its own side's numbers. The same
 // equip value therefore lands in different classes on T and on CT. The
 // pistol short-circuit stays threshold-free.
 func TestBuyClassIsSideSpecific(t *testing.T) {
-	cfg := Config{Buy: models.BuyRules{
-		Ready: true,
-		Thresholds: models.BuyThresholds{
-			ForceT: 10250, FullT: 18500, // T defaults: Kevlar+Helmet+MAC-10 / +AK-47 × 5
-			ForceCT: 9500, FullCT: 17750, // CT defaults: Kevlar Vest+MP9 / +M4A1 × 5
-			PlayerFullT: 3700, PlayerFullCT: 3550, // per-player full loadouts (team ÷ 5) — the Hero thresholds
-		},
-	}}
+	cfg := Config{Buy: defaultBuyRules()} // T force 11250 / full 19500, CT force 10500 / full 18750
 	cases := []struct {
 		equip  int
 		side   string
 		label  string
 		whyHas string
 	}{
-		{10000, "t", "eco", "< T force threshold 10250"},        // just under T force
-		{10000, "ct", "force", "≥ CT force-buy threshold 9500"}, // same equip, CT's own (lower) pair
-		{9400, "ct", "eco", "< CT force threshold 9500"},        // just under CT force…
-		{9400, "t", "eco", "< T force threshold 10250"},         // …and under T's
-		{9600, "ct", "force", "≥ CT force-buy threshold 9500"},  // just over CT force, still T eco
-		{18500, "t", "full", "≥ T full-buy threshold 18500"},    // T full line
-		{18499, "t", "force", "≥ T force-buy threshold 10250"},  // one below T full
-		{17750, "ct", "full", "≥ CT full-buy threshold 17750"},  // CT full line
-		{17749, "ct", "force", "≥ CT force-buy threshold 9500"}, // one below CT full
+		{10600, "t", "eco", "< T force threshold 11250"},         // just under T force
+		{10600, "ct", "force", "≥ CT force-buy threshold 10500"}, // same equip, CT's own (lower) pair
+		{10499, "ct", "eco", "< CT force threshold 10500"},       // just under CT force…
+		{10499, "t", "eco", "< T force threshold 11250"},         // …and under T's
+		{10500, "ct", "force", "≥ CT force-buy threshold 10500"}, // just over CT force, still T eco
+		{19500, "t", "full", "≥ T full-buy threshold 19500"},     // T full line
+		{19499, "t", "force", "≥ T force-buy threshold 11250"},   // one below T full
+		{18750, "ct", "full", "≥ CT full-buy threshold 18750"},   // CT full line
+		{18749, "ct", "force", "≥ CT force-buy threshold 10500"}, // one below CT full
 	}
 	for _, tc := range cases {
 		label, why := buyClass(tc.equip, nil, cfg, tc.side, false)

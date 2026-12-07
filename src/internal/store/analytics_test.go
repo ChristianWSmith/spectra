@@ -91,8 +91,8 @@ func TestConfigSeedAndSet(t *testing.T) {
 		t.Errorf("saved = %+v", saved)
 	}
 	// The loadout definitions ride the same call: defaults round-trip.
-	if len(loadouts.Force.T) != 2 || loadouts.Full.T[1].ID != "AK-47" {
-		t.Errorf("saved loadouts = %+v, want the seeded T force/full item lists", loadouts)
+	if len(loadouts.Force.T) != 3 || loadouts.Full.T[2].ID != "AK-47" {
+		t.Errorf("saved loadouts = %+v, want the seeded T force/full item lists (spawn pistol first)", loadouts)
 	}
 	if saved.TradeOppDistance != 350 {
 		t.Errorf("saved tradeOppDistance = %d, want 350 (round-trip)", saved.TradeOppDistance)

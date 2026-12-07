@@ -470,6 +470,12 @@ settSrc = settSrc.replace("from '../loadstate.svelte.js'", `from '${fileURL(join
 svelteCompile(settSrc.replace(/from '\.\.\/components\/(\w+)\.svelte'/g, "from './components/$1.js'").replace(/from '\.\.\//g, "from './"), 'Settings.svelte', join(dir, 'settings-bundle.js'));
 
 const { mount, unmount } = await import('svelte');
+// Settings reads its staged rule edits from the viewstate registry (the
+// accepted-but-uncommitted loadouts behind the saved/unsaved chips), so
+// the driver resets it before the first mount — the convention every
+// registry-using driver follows (AGENTS "State placement").
+const viewstate = await import(pathToFileURL(join(dir, 'viewstate.svelte.js')).href);
+viewstate.resetViewState();
 const mod = await import(pathToFileURL(join(dir, 'settings-bundle.js')).href);
 const target = document.createElement('div');
 document.body.appendChild(target);
@@ -1499,10 +1505,10 @@ console.log('M. CSS overrides: the Appearance buttons insert their rules; the st
   );
 }
 
-console.log('N. loadout editor: categories, quantities, the order block both ways, save hand-off, cancel');
+console.log('N. loadout editor: categories, quantities, the order block both ways, accept staging, commit, cancel');
 {
   // Section D left the no-bump script in place; this section needs a
-  // bumping server again (the editor's Save follows the same flow).
+  // bumping server again (Save rules commits the accepted definitions).
   setConfigImpl = (c) => ({ ...RULES, ...c, ruleVersion: 99 });
   const editBtn = (label) => {
     const card = rulesCard()?.querySelectorAll('.lo-card')[label];
@@ -1691,9 +1697,9 @@ console.log('N. loadout editor: categories, quantities, the order block both way
   click(helm.querySelector('.lo-pick'));
   click(smokeTile.querySelector('.lo-pick'));
   await sleep(10);
-  const save1 = btnByText('Save loadout');
+  const save1 = btnByText('Accept');
   check(
-    'raising T Force above T Full blocks Save and names the side',
+    'raising T Force above T Full blocks Accept and names the side',
     save1.disabled && /T Force is above T Full/.test(dlg().textContent),
     dlg().textContent.replace(/\s+/g, ' ').slice(0, 200),
   );
@@ -1703,9 +1709,9 @@ console.log('N. loadout editor: categories, quantities, the order block both way
   click(helm.querySelector('.lo-pick'));
   click(smokeTile.querySelector('.lo-pick'));
   await sleep(10);
-  check('back within order, Save re-arms', !btnByText('Save loadout').disabled);
+  check('back within order, Accept re-arms', !btnByText('Accept').disabled);
 
-  // Cancel discards: nothing reaches SetAnalysisConfig.
+  // Cancel discards: nothing is staged, nothing reaches SetAnalysisConfig.
   const setsBefore = bindings.callCount('SetAnalysisConfig');
   click(btnByText('Cancel'));
   await sleep(20);
@@ -1716,51 +1722,142 @@ console.log('N. loadout editor: categories, quantities, the order block both way
     /\$1800/.test(rulesCard().querySelectorAll('.lo-card')[0].textContent),
   );
 
-  // Save hands the WHOLE loadout config over and the bump kicks the
-  // recompute (the same flow as the scalar Save).
+  // ACCEPT stages: the definition lands on its card as Unsaved and
+  // NOTHING reaches the backend — Save rules is the one apply step
+  // (owner brief 2026-12-07).
   const recomputeBefore = callCount('RecomputeAll');
+  const cardsOf = () => [...rulesCard().querySelectorAll('.lo-card')];
   click(editBtn(0));
   await sleep(20);
   const smoke3 = [...dlg().querySelectorAll('.lo-item')].find((i) => /Smoke Grenade/.test(i.textContent));
   click(smoke3.querySelector('.lo-pick'));
   await sleep(10);
-  click(btnByText('Save loadout'));
-  await sleep(80);
-  const set = bindings.calls.filter((c) => c.method === 'SetAnalysisConfig').at(-1);
-  check('Save closed the dialog', !dialogOpen());
+  click(btnByText('Accept'));
+  await sleep(30);
+  check('Accept closed the dialog', !dialogOpen());
   check(
-    'Save sent the loadouts with the smoke added to T force',
-    !!set &&
-      Array.isArray(set.args[0].loadouts?.force?.t) &&
-      set.args[0].loadouts.force.t.some((i) => i.id === 'Smoke Grenade'),
-    JSON.stringify(set && set.args[0].loadouts),
+    'Accept persisted nothing — no SetAnalysisConfig, no recompute',
+    bindings.callCount('SetAnalysisConfig') === setsBefore &&
+      callCount('RecomputeAll') === recomputeBefore,
+    `sets=${bindings.callCount('SetAnalysisConfig') - setsBefore} recomputes=${callCount('RecomputeAll') - recomputeBefore}`,
   );
   check(
-    'the bumped save kicked the background recompute',
+    'the accepted card reads Unsaved, the other three stay Saved',
+    /Unsaved/.test(cardsOf()[0].textContent) &&
+      cardsOf()
+        .slice(1)
+        .every((c) => /Saved/.test(c.textContent) && !/Unsaved/.test(c.textContent)),
+    cardsOf()
+      .map((c) => /Unsaved/.test(c.textContent))
+      .join(','),
+  );
+  check(
+    'the accepted item shows on its card immediately',
+    /Smoke Grenade/.test(cardsOf()[0].textContent),
+    cardsOf()[0].textContent.replace(/\s+/g, ' ').slice(0, 200),
+  );
+
+  // A SECOND accept on another card: still zero backend calls.
+  click(editBtn(1));
+  await sleep(20);
+  const smokeCT = [...dlg().querySelectorAll('.lo-item')].find((i) => /Smoke Grenade/.test(i.textContent));
+  click(smokeCT.querySelector('.lo-pick'));
+  await sleep(10);
+  click(btnByText('Accept'));
+  await sleep(30);
+  check(
+    'two accepts still reached the backend zero times',
+    bindings.callCount('SetAnalysisConfig') === setsBefore &&
+      callCount('RecomputeAll') === recomputeBefore,
+    `sets=${bindings.callCount('SetAnalysisConfig') - setsBefore} recomputes=${callCount('RecomputeAll') - recomputeBefore}`,
+  );
+  check(
+    'both accepted cards read Unsaved',
+    /Unsaved/.test(cardsOf()[0].textContent) && /Unsaved/.test(cardsOf()[1].textContent),
+    cardsOf()
+      .map((c) => (/Unsaved/.test(c.textContent) ? 'U' : 'S'))
+      .join(''),
+  );
+
+  // THE commit: Save rules applies BOTH staged definitions in ONE call
+  // and kicks EXACTLY ONE recompute — the batch guard (a batch of N
+  // accepts must never fire N refreshes).
+  click(saveBtn());
+  await sleep(80);
+  const set = bindings.calls.filter((c) => c.method === 'SetAnalysisConfig').at(-1);
+  check(
+    'one commit → exactly one SetAnalysisConfig',
+    bindings.callCount('SetAnalysisConfig') === setsBefore + 1,
+    String(bindings.callCount('SetAnalysisConfig') - setsBefore),
+  );
+  check(
+    'one commit → EXACTLY ONE RecomputeAll for both edits (never one each)',
     callCount('RecomputeAll') === recomputeBefore + 1,
     String(callCount('RecomputeAll') - recomputeBefore),
   );
   check(
-    'the card now shows the new item and its value',
-    /Smoke Grenade/.test(rulesCard().querySelectorAll('.lo-card')[0].textContent),
-    rulesCard().querySelectorAll('.lo-card')[0].textContent.replace(/\s+/g, ' ').slice(0, 200),
+    'the single call carried both accepted definitions',
+    !!set &&
+      Array.isArray(set.args[0].loadouts?.force?.t) &&
+      set.args[0].loadouts.force.t.some((i) => i.id === 'Smoke Grenade') &&
+      Array.isArray(set.args[0].loadouts?.force?.ct) &&
+      set.args[0].loadouts.force.ct.some((i) => i.id === 'Smoke Grenade'),
+    JSON.stringify(set && set.args[0].loadouts),
   );
-  // A backend rejection keeps the dialog open with its message.
+  check(
+    'every card reads Saved again after the commit',
+    cardsOf().every((c) => /Saved/.test(c.textContent) && !/Unsaved/.test(c.textContent)),
+    cardsOf()
+      .map((c) => c.textContent.replace(/\s+/g, ' ').slice(0, 40))
+      .join(' | '),
+  );
+  check('Save disarmed after the commit', saveBtn() && saveBtn().disabled);
+
+  // A rejected commit keeps the staged edit and says why — the editor
+  // itself never calls the backend any more, so the rejection lands on
+  // the card, not in the dialog.
   const goodImpl = setConfigImpl;
   setConfigImpl = () => Promise.reject(new Error('loadouts: full buy is below force buy'));
   click(editBtn(0));
   await sleep(20);
-  click(btnByText('Save loadout'));
-  await sleep(40);
+  const he3 = [...dlg().querySelectorAll('.lo-item')].find((i) => /HE Grenade/.test(i.textContent));
+  click(he3.querySelector('.lo-pick'));
+  await sleep(10);
+  click(btnByText('Accept'));
+  await sleep(30);
+  const rcBefore = callCount('RecomputeAll');
+  click(saveBtn());
+  await sleep(60);
   check(
-    'a rejected save keeps the editor open and shows the reason',
-    dialogOpen() && /full buy is below force buy/.test(dlg().textContent),
-    dlg() ? dlg().textContent.replace(/\s+/g, ' ').slice(0, 200) : 'closed',
+    'a rejected commit shows the reason on the card',
+    body().includes('full buy is below force buy'),
+    body().includes('full buy is below force buy') ? 'shown' : 'missing',
   );
-  click(btnByText('Cancel'));
-  await sleep(20);
+  check(
+    'a rejected commit recomputes nothing',
+    callCount('RecomputeAll') === rcBefore,
+    String(callCount('RecomputeAll') - rcBefore),
+  );
+  check(
+    'the staged edit survives the rejection (card still Unsaved)',
+    /Unsaved/.test(cardsOf()[0].textContent),
+    cardsOf()[0].textContent.replace(/\s+/g, ' ').slice(0, 120),
+  );
   setConfigImpl = goodImpl;
-  check('Cancel closes it again', !dialogOpen());
+  // Clean up: re-accept the stored definition so nothing stays staged
+  // for the next section's remount.
+  click(editBtn(0));
+  await sleep(20);
+  const heBack = [...dlg().querySelectorAll('.lo-item')].find((i) => /HE Grenade/.test(i.textContent));
+  click(heBack.querySelector('.lo-pick'));
+  await sleep(10);
+  click(btnByText('Accept'));
+  await sleep(30);
+  check(
+    'reverting to the stored definition clears the chip',
+    !/Unsaved/.test(cardsOf()[0].textContent) && saveBtn().disabled,
+    cardsOf()[0].textContent.replace(/\s+/g, ' ').slice(0, 120),
+  );
 }
 
 console.log('N2. pricesAvailable false: the cards show the setup note instead of dollar values');
@@ -1805,14 +1902,14 @@ console.log('N2. pricesAvailable false: the cards show the setup note instead of
     }),
     cards.map((c) => c.querySelector('.lo-icons')?.textContent.replace(/\s+/g, ' ')).join(' || '),
   );
-  // The editor opens but its Save is blocked: an un-priceable loadout
+  // The editor opens but its Accept is blocked: an un-priceable loadout
   // can never be validated, so it is not offered one.
   click(cards[0].querySelector('.lo-edit'));
   await sleep(20);
   const panel = t2.querySelector('.dlg-panel.lo-panel');
   check('N2: the editor opens with the prices note', !!panel && /need extracted CS2 data/.test(panel.textContent));
-  const save = [...(panel?.querySelectorAll('button') ?? [])].find((b) => b.textContent.includes('Save loadout'));
-  check('N2: Save is blocked while prices are unknown', !!save && save.disabled, String(save && save.disabled));
+  const save = [...(panel?.querySelectorAll('button') ?? [])].find((b) => b.textContent.includes('Accept'));
+  check('N2: Accept is blocked while prices are unknown', !!save && save.disabled, String(save && save.disabled));
   check(
     'N2: the totals read a dash, never a number',
     !!panel &&

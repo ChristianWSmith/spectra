@@ -217,7 +217,7 @@ func TestRenderMatchSnapshot(t *testing.T) {
 	// After the analyze pass (what the import pipeline runs) the SAME
 	// report carries the stored label next to the stored side classes:
 	// round 1 is the index-0 pistol round, rounds 2-5 are full buys on
-	// both sides (CT 24000 / T 21000 against CT 17750/9500, T 18500/10250).
+	// both sides (CT 24000 / T 21000 against CT 18750/10500, T 19500/11250).
 	cfg, err := st.GetConfig()
 	if err != nil {
 		t.Fatalf("GetConfig: %v", err)
@@ -639,7 +639,7 @@ func TestMatchReportEconomyBuyClasses(t *testing.T) {
 		t.Fatalf("economy rows = %d, want 5", len(data.Economy))
 	}
 	// Fixture buys: CT 24000 / T 21000, judged against the DERIVED default
-	// thresholds (CT full 17750 / force 9500, T full 18500 / force 10250 —
+	// thresholds (CT full 18750 / force 10500, T full 19500 / force 11250 —
 	// the default loadouts at the extracted prices): round 1 is the
 	// index-0 PISTOL round, rounds 2-5 are full buys on both sides, with
 	// the why string populated.
@@ -655,7 +655,7 @@ func TestMatchReportEconomyBuyClasses(t *testing.T) {
 			t.Errorf("round %d why strings empty: %q/%q", r.Round, r.ClassWhyCT, r.ClassWhyT)
 		}
 	}
-	if data.Economy[1].ClassWhyCT != "equip 24000 ≥ CT full-buy threshold 17750 → full buy" {
+	if data.Economy[1].ClassWhyCT != "equip 24000 ≥ CT full-buy threshold 18750 → full buy" {
 		t.Errorf("ClassWhyCT = %q", data.Economy[1].ClassWhyCT)
 	}
 	// The same rows the Economy tab serves — both are stored reads now, so
