@@ -457,6 +457,11 @@ func ExtractMapPacksAndGeometry(cs2Dir, outDir string, opts ...ExtractOption) (m
 		}
 		if job.geometry {
 			_, _, geoErr[i] = ExtractRenderGeometry(cs2Dir, job.mapName, cfg.geometryDir)
+			if geoErr[i] == nil {
+				// The floor map rides the same job and token; its failure is a
+				// geometry error for this map, like the other artifacts.
+				geoErr[i] = writeFloorArtifact(cs2Dir, job.mapName, cfg.geometryDir)
+			}
 		}
 		cfg.budget.Release()
 		if job.radarPath != "" {
