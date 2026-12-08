@@ -227,22 +227,24 @@ const (
 const heatmapProgressMinInterval = 100 * time.Millisecond
 
 // The presence heatmap's two phases (the payload's stage values). "load"
-// reads + decodes the sidecar stream — its denominator is real: the frame
-// count out of the stream's total (sidecar meta Frames for a whole
-// match). "raster" builds extents/cells over the already-decoded frames
-// in memory — a phase with no honest work denominator the payload could
-// carry, so it rides done/total 0/0 (indeterminate + truthful stage,
-// exactly what the loading ladder allows — never an invented percent).
+// reads + decodes the sidecar streams; "raster" builds extents and cells.
+// The stage names the phase; the figure is one monotone value across both
+// (see presenceRaster), so a stage change never restarts the figure.
 const (
 	heatmapStageLoad   = "load"
 	heatmapStageRaster = "raster"
 )
 
+// heatmapUnitScale is the thousandths a presence unit is reported in: the
+// figure is done/total with total = 2 units per source × this scale.
+const heatmapUnitScale = 1000
+
 // HeatmapProgressEvent is the payload of spectra:heatmap-progress: one
-// generate's phase progress ({stage, done, total} — the shape
-// AssetProgressEvent set for progress payloads, minus the family key:
-// one emitter, one family, the heatmap). done/total count frames during
-// "load"; total 0 marks an indeterminate phase.
+// generate's progress ({stage, done, total} — the shape AssetProgressEvent
+// set for progress payloads, minus the family key: one emitter, one family,
+// the heatmap). done/total is ONE monotone figure over load and raster
+// (thousandths of the generate's 2-units-per-source total); stage only
+// names the phase. A presence generate never sends total 0.
 type HeatmapProgressEvent struct {
 	Stage string `json:"stage"`
 	Done  int    `json:"done"`
@@ -1048,10 +1050,21 @@ func presenceSourceFor(st *store.Store, matchID int64) (presenceSource, error) {
 // nothing when true; when false its load error stands (the match heatmap's
 // "couldn't load the heatmap").
 //
-// progress reports spectra:heatmap-progress for the one-source case: "load"
-// rides sidecar LoadProgress's real frame denominator, "raster" starts with
-// the indeterminate 0/0 (see the heatmapStage consts). A multi-source raster
-// reports no load progress, since its denominators would reset per match.
+// progress reports spectra:heatmap-progress as ONE figure over the whole
+// generate, load and raster alike. Every source owns two units (its load
+// and its raster), each a fraction in [0,1], so the total is 2·len(srcs)
+// units whatever the sources hold: a multi-source generate counts sources,
+// never frames, and the figure only grows. A source with no sidecar
+// (skipped under skipNoSidecar) completes both units at once. A raster unit
+// covers the extent pass (first half), a multi-source sidecar reload (to
+// three quarters) and the add pass (to the end). The stage is "load" until
+// every source's load unit is complete, then "raster"; the figure does not
+// restart at the stage change. done/total arrive in thousandths of a unit
+// (heatmapUnitScale).
+//
+// skipNoSidecar: a match with no sidecar (no replay positions) contributes
+// nothing when true; when false its load error stands (the match heatmap's
+// "couldn't load the heatmap").
 //
 // Memory: a one-source raster keeps its decoded stream between the passes
 // (one decode). A multi-source raster decodes one match at a time and reloads
@@ -1062,6 +1075,24 @@ func presenceRaster(srcs []presenceSource, f HeatmapFilter, progress func(stage 
 		emit = func(string, int, int) {}
 	}
 	single := len(srcs) == 1
+	// frac[2i] is source i's load unit, frac[2i+1] its raster unit (see the
+	// doc above). report emits the one whole-generate figure.
+	frac := make([]float64, 2*len(srcs))
+	report := func() {
+		sum, loaded := 0.0, true
+		for i := range srcs {
+			sum += frac[2*i] + frac[2*i+1]
+			if frac[2*i] < 1 {
+				loaded = false
+			}
+		}
+		stage := heatmapStageRaster
+		if !loaded {
+			stage = heatmapStageLoad
+		}
+		emit(stage, int(math.Round(sum*heatmapUnitScale)), len(frac)*heatmapUnitScale)
+	}
+	report()
 	// Whole sidecar stream, decoded with honest per-block progress
 	// (sidecar.LoadProgress = Open → block walk → DecodeFrames per block).
 	load := func(src presenceSource, cb func(done, total int)) (sidecar.Stream, bool, error) {
@@ -1074,10 +1105,6 @@ func presenceRaster(srcs []presenceSource, f HeatmapFilter, progress func(stage 
 			return sidecar.Stream{}, false, fmt.Errorf("couldn't load the heatmap: %w", err)
 		}
 		return stream, true, nil
-	}
-	var loadCB func(done, total int)
-	if single {
-		loadCB = func(done, total int) { emit(heatmapStageLoad, done, total) }
 	}
 	keep := func(src presenceSource, steamID string, round int) bool {
 		if !f.admitsPlayer(steamID) {
@@ -1095,28 +1122,38 @@ func presenceRaster(srcs []presenceSource, f HeatmapFilter, progress func(stage 
 		return true
 	}
 
-	// Extent pass: sampled extents (every 8th frame) for the bounds. Raster
-	// phase: extents → cells over the decoded frames in memory — honestly
-	// indeterminate (0/0) with a truthful stage; the load phase's frame
-	// numbers must not be shown against it.
+	// Extent pass: sampled extents (every 8th frame) for the bounds. The
+	// per-frame loop feeds the raster unit's first half.
 	streams := make([]*sidecar.Stream, len(srcs))
 	present := make([]bool, len(srcs))
 	minX, minY := math.Inf(1), math.Inf(1)
 	maxX, maxY := math.Inf(-1), math.Inf(-1)
 	for i, src := range srcs {
-		stream, ok, err := load(src, loadCB)
+		stream, ok, err := load(src, func(done, total int) {
+			if total > 0 {
+				frac[2*i] = float64(done) / float64(total)
+				report()
+			}
+		})
 		if err != nil {
 			return HeatmapGrid{}, err
 		}
 		if !ok {
+			frac[2*i], frac[2*i+1] = 1, 1
+			report()
 			continue
 		}
+		frac[2*i] = 1
 		present[i] = true
 		if single {
 			streams[i] = &stream
 		}
-		emit(heatmapStageRaster, 0, 0)
+		n := float64(len(stream.Frames))
 		for j, fr := range stream.Frames {
+			if j&63 == 0 && n > 0 {
+				frac[2*i+1] = 0.5 * float64(j) / n
+				report()
+			}
 			if j%8 != 0 {
 				continue
 			}
@@ -1139,22 +1176,39 @@ func presenceRaster(srcs []presenceSource, f HeatmapFilter, progress func(stage 
 				maxX, maxY = math.Max(maxX, p.X), math.Max(maxY, p.Y)
 			}
 		}
+		frac[2*i+1] = 0.5
+		report()
 	}
 	if math.IsInf(minX, 1) {
+		for i := range frac {
+			frac[i] = 1
+		}
+		report()
 		return HeatmapGrid{Kind: "presence", W: heatmapGridSide, H: heatmapGridSide,
 			Pad: heatmapPad, Cells: make([]float64, heatmapGridSide*heatmapGridSide)}, nil
 	}
 
 	// Add pass: the shared raster (bounds → pad → cells; see heatmap.go).
+	// A multi-source add pass reloads each sidecar first; the reload fills
+	// the raster unit's third quarter, so the add pass runs to the end.
 	g := newHeatmapRaster(minX, minY, maxX, maxY)
 	samples := 0
+	addBase, addWidth := 0.5, 0.5
+	if !single {
+		addBase, addWidth = 0.75, 0.25
+	}
 	for i, src := range srcs {
 		if !present[i] {
 			continue
 		}
 		stream := streams[i]
 		if stream == nil {
-			reloaded, _, err := load(src, nil)
+			reloaded, _, err := load(src, func(done, total int) {
+				if total > 0 {
+					frac[2*i+1] = 0.5 + 0.25*float64(done)/float64(total)
+					report()
+				}
+			})
 			if err != nil {
 				return HeatmapGrid{}, err
 			}
@@ -1165,7 +1219,12 @@ func presenceRaster(srcs []presenceSource, f HeatmapFilter, progress func(stage 
 			sampleRate = sidecar.SampleRate
 		}
 		dt := 1.0 / float64(sampleRate)
-		for _, fr := range stream.Frames {
+		n := float64(len(stream.Frames))
+		for j, fr := range stream.Frames {
+			if j&63 == 0 && n > 0 {
+				frac[2*i+1] = addBase + addWidth*float64(j)/n
+				report()
+			}
 			rn, found := store.RoundForTick(src.rounds, fr.Tick)
 			if !found || !inRoundRange(rn) {
 				continue
@@ -1186,6 +1245,8 @@ func presenceRaster(srcs []presenceSource, f HeatmapFilter, progress func(stage 
 				}
 			}
 		}
+		frac[2*i+1] = 1
+		report()
 	}
 	return g.grid("presence", samples), nil
 }

@@ -423,7 +423,7 @@ func (s *LibraryService) GetContentNotices(id int64) ([]models.ContentNotice, er
 	// weapons table: that table is rewritten only by an import, so a re-read
 	// of the CS2 data would not clear a notice until the next import.
 	stats, statsErr := data.LoadWeaponData(data.WeaponDataPath())
-	mapSupported := contentMapSupport(mappack.IsSupportedMap, mapPackOnDisk, s.activeDutyPool)
+	mapSupported := func(name string) bool { return mapPackOnDisk(name) || s.mapOffered(name) }
 	return models.EvaluateContent(facts, func(k string) bool {
 		_, ok := stats[k]
 		return statsErr == nil && ok
@@ -431,15 +431,24 @@ func (s *LibraryService) GetContentNotices(id int64) ([]models.ContentNotice, er
 		mapSupported, mapPackOnDisk), nil
 }
 
-// activeDutyPool reads the active-duty pool from the CS2 install: the manual
-// path pref when set, else auto-detection (the same resolution the extraction
-// uses). An install that is missing or unreadable is an empty pool.
-func (s *LibraryService) activeDutyPool() []string {
+// mapOffered reports whether the CS2 install offers the named map (the probe:
+// its map VPK and overview are present). The install is the manual path pref
+// when set, else auto-detection. A missing or unreadable install offers none.
+func (s *LibraryService) mapOffered(name string) bool {
 	manual := ""
 	if s.kvs != nil {
 		manual, _ = s.kvs.Get(prefsMapPackCS2PathKey).(string)
 	}
-	return mappack.ActiveDutyPool(mappack.FindCS2(manual))
+	cs2 := mappack.FindCS2(manual)
+	if cs2 == "" {
+		return false
+	}
+	for _, o := range mappack.ProbeMaps(cs2, []string{name}).Offered {
+		if o.Name == name {
+			return o.Offered
+		}
+	}
+	return false
 }
 
 // DataInfo describes where Spectra keeps its state — Settings shows it.

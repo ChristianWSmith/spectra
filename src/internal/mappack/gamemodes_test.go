@@ -88,7 +88,7 @@ const gamemodesSnippet = `"GameModes.txt"
 `
 
 func TestParseActiveDutyPoolRule(t *testing.T) {
-	got, err := parseActiveDutyPool([]byte(gamemodesSnippet))
+	got, err := parseActiveDutyPoolForTest([]byte(gamemodesSnippet))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -102,13 +102,13 @@ func TestParseActiveDutyPoolRule(t *testing.T) {
 }
 
 func TestParseActiveDutyPoolMalformedAndMissing(t *testing.T) {
-	if _, err := parseActiveDutyPool([]byte(`"GameModes.txt" { "mapgroups" { "mg_x" { "maps" {`)); err == nil {
+	if _, err := parseActiveDutyPoolForTest([]byte(`"GameModes.txt" { "mapgroups" { "mg_x" { "maps" {`)); err == nil {
 		t.Error("malformed file parsed without error")
 	}
-	if _, err := parseActiveDutyPool([]byte(`"Other" { }`)); err == nil {
+	if _, err := parseActiveDutyPoolForTest([]byte(`"Other" { }`)); err == nil {
 		t.Error("file without a GameModes.txt block parsed without error")
 	}
-	if _, err := parseActiveDutyPool([]byte(`"GameModes.txt" { "mapgroups" { } }`)); err == nil {
+	if _, err := parseActiveDutyPoolForTest([]byte(`"GameModes.txt" { "mapgroups" { } }`)); err == nil {
 		t.Error("file without a competitive template parsed without error")
 	}
 	if pool := poolFromVPK(nil); pool != nil {
@@ -119,67 +119,12 @@ func TestParseActiveDutyPoolMalformedAndMissing(t *testing.T) {
 	}
 }
 
-func TestSupportedMapsUnion(t *testing.T) {
-	got := unionSorted(supportedMapNames(), []string{"de_zeta", "de_dust2"}, []string{"de_zeta", "de_remembered"})
-	if len(got) != 12 {
-		t.Fatalf("union has %d maps, want 12 (ten, one pool-only, one remembered): %v", len(got), got)
+// parseActiveDutyPoolForTest is the pool of a gamemodes.txt body: the maps of
+// the competitive template's active groups (see parseCompetitiveGroups).
+func parseActiveDutyPoolForTest(data []byte) ([]string, error) {
+	groups, err := parseCompetitiveGroups(data)
+	if err != nil {
+		return nil, err
 	}
-	for _, m := range []string{"de_zeta", "de_remembered", "de_train"} {
-		if !contains(got, m) {
-			t.Errorf("union misses %s", m)
-		}
-	}
-}
-
-func TestRunMapSetKeepsRememberedMapsOutOfTheTen(t *testing.T) {
-	set := runMapSet(nil, []string{"de_gone"})
-	if !set["de_gone"] || !set["de_ancient"] || len(set) != 11 {
-		t.Fatalf("run set = %v, want the ten plus the remembered map", sortedSet(set))
-	}
-}
-
-func TestIsMapNameSanityLimit(t *testing.T) {
-	for _, ok := range []string{"de_dust2", "cs_office", "de_a_1"} {
-		if !IsMapName(ok) {
-			t.Errorf("IsMapName(%q) = false", ok)
-		}
-	}
-	for _, bad := range []string{"", "dust2", "de_", "DE_dust2", "de_../x", "mg_active", "de_dust2 "} {
-		if IsMapName(bad) {
-			t.Errorf("IsMapName(%q) = true", bad)
-		}
-	}
-}
-
-func contains(list []string, s string) bool {
-	for _, x := range list {
-		if x == s {
-			return true
-		}
-	}
-	return false
-}
-
-// TestRealInstallPoolOverlapsTheTen is the install-gated check: on a real CS2
-// install the rule yields at least five of the built-in ten. It skips when no
-// install is found.
-func TestRealInstallPoolOverlapsTheTen(t *testing.T) {
-	cs2Dir := FindCS2("")
-	if cs2Dir == "" {
-		t.Skip("no local CS2 install found")
-	}
-	pool := ActiveDutyPool(cs2Dir)
-	t.Logf("real install active-duty pool (%d): %v", len(pool), pool)
-	if len(pool) == 0 {
-		t.Fatal("real install yielded an empty pool")
-	}
-	overlap := 0
-	for _, m := range BuiltinMaps() {
-		if contains(pool, m) {
-			overlap++
-		}
-	}
-	if overlap < 5 {
-		t.Errorf("pool %v overlaps the built-in ten in %d maps, want at least 5", pool, overlap)
-	}
+	return activeDutyPool(groups), nil
 }

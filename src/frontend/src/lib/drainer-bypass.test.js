@@ -43,7 +43,7 @@ const ACTIONS = [
   'setPlacements', 'resetPlacements', 'saveQuery', 'updateQuery', 'deleteQuery',
   'deleteQueryHistory', 'clearQueryHistory', 'recordHistory', 'installPlugin', 'setPluginEnabled', 'removePlugin',
   'saveReportTemplate', 'deleteReportTemplate', 'saveBuiltinReport', 'restoreBuiltinReport',
-  'setCS2Dir', 'chooseCS2Dir', 'extractAll',
+  'setCS2Dir', 'chooseCS2Dir', 'extractAll', 'setMapsSelected',
   'choosePluginFile', 'recordPluginRefs', 'saveFile', 'writeFile', 'saveExport', 'setPref',
 ];
 

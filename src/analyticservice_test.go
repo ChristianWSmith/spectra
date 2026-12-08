@@ -88,12 +88,10 @@ func TestHeatmapProgressEmitter(t *testing.T) {
 	}
 }
 
-// TestHeatmapPresenceProgressDenominators pins the honest numbers of the
-// end-to-end presence path: every "load" event carries the sidecar's real
-// frame count as its total (meta.Frames for a whole-match read), done
-// starts at 0 before the first byte and lands exactly on the total (frames
-// fully read AND decoded), and the run ends by handing the indeterminate
-// 0/0 "raster" stage to the renderer — never a fabricated fraction.
+// TestHeatmapPresenceProgressDenominators pins the presence path's progress
+// figure end to end: one monotone done/total over load and raster (2 units
+// per source), starting at 0, never going back, ending exactly on the total,
+// with the stage moving load → raster once and the figure carried across it.
 func TestHeatmapPresenceProgressDenominators(t *testing.T) {
 	useTempXDG(t)
 	st, id := seedHeatmapMatch(t, nil)
@@ -144,17 +142,42 @@ func TestHeatmapPresenceProgressDenominators(t *testing.T) {
 		t.Errorf("presence samples = %d, want 200 (2 players × 100 frames) — progress must not disturb the raster", g.Samples)
 	}
 
-	want := []HeatmapProgressEvent{
-		{Stage: heatmapStageLoad, Done: 0, Total: 100},
-		{Stage: heatmapStageLoad, Done: 100, Total: 100},
-		{Stage: heatmapStageRaster, Done: 0, Total: 0},
+	// One figure over load and raster: 2 units for the one source, in
+	// thousandths. It starts at 0, never goes back, reaches the total exactly
+	// at the end, and the stage moves load → raster only once, with the
+	// figure carried across the change (no restart, no indeterminate 0/0).
+	const total = 2 * heatmapUnitScale
+	if len(seen) == 0 {
+		t.Fatal("no progress events")
 	}
-	if !slices.Equal(seen, want) {
-		t.Fatalf("progress = %+v, want %+v", seen, want)
-	}
+	last := -1
+	stageSeen := heatmapStageLoad
 	for _, ev := range seen {
-		if ev.Stage == heatmapStageLoad && ev.Total != 100 {
-			t.Errorf("load event total = %d, want the stream's 100 frames (sidecar meta)", ev.Total)
+		if ev.Total != total {
+			t.Errorf("event total = %d, want the whole generate's %d (2 units × %d)", ev.Total, total, heatmapUnitScale)
+		}
+		if ev.Done < last {
+			t.Errorf("figure went backward: %d after %d (%+v)", ev.Done, last, seen)
+		}
+		last = ev.Done
+		if ev.Stage == heatmapStageLoad && stageSeen == heatmapStageRaster {
+			t.Errorf("stage went back to load after raster: %+v", seen)
+		}
+		stageSeen = ev.Stage
+	}
+	if seen[0].Done != 0 || seen[0].Stage != heatmapStageLoad {
+		t.Errorf("first event = %+v, want load at 0", seen[0])
+	}
+	if end := seen[len(seen)-1]; end.Done != total || end.Stage != heatmapStageRaster {
+		t.Errorf("last event = %+v, want raster at %d", end, total)
+	}
+	// The load unit completes before the raster stage begins.
+	for _, ev := range seen {
+		if ev.Stage == heatmapStageRaster {
+			if ev.Done < heatmapUnitScale {
+				t.Errorf("raster began at %d, before the load unit (%d) completed", ev.Done, heatmapUnitScale)
+			}
+			break
 		}
 	}
 }

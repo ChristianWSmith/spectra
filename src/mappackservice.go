@@ -137,6 +137,9 @@ type MapPackService struct {
 	// onCS2Read, when set, runs after each CS2 data read (the floor scan
 	// rescans against any new floor files). nil = nothing.
 	onCS2Read func()
+	// libraryMaps lists the map names the library has matches on (the map
+	// list offers them, so a map a match needs can be turned on). nil = none.
+	libraryMaps func() []string
 }
 
 // MapPackStatus reports what the frontend needs to decide whether to
@@ -249,7 +252,8 @@ func (s *MapPackService) extractAll(cs2Dir string, app *application.App) Extract
 			fn(done, total)
 		}
 	}
-	rep := runCS2Extraction(cs2Dir, progress, s.budget)
+	on, off := savedMapDeltas(s.kvs)
+	rep := runCS2Extraction(cs2Dir, mapSelectionFor(cs2Dir, on, off), progress, s.budget)
 	if s.onCS2Read != nil {
 		s.onCS2Read()
 	}
@@ -258,6 +262,35 @@ func (s *MapPackService) extractAll(cs2Dir string, app *application.App) Extract
 		out.Steps = append(out.Steps, ExtractStepOutcome(st))
 	}
 	return out
+}
+
+// resolveCS2Dir is cs2Dir when given, else the saved install (the manual pref
+// wins) or auto-detection: the same resolution ExtractAll uses.
+func (s *MapPackService) resolveCS2Dir(cs2Dir string) string {
+	if cs2Dir != "" {
+		return cs2Dir
+	}
+	manual, _ := s.kvs.Get(prefsMapPackCS2PathKey).(string)
+	return mappack.FindCS2(manual)
+}
+
+// GetMapChoices probes the install (cs2Dir, or the saved one when empty) for
+// the map list: the active-duty pool, every offered map, and what is selected
+// now. It reads the install on every call (about a fifth of a second), so the
+// list follows a changed install folder and a Valve pool change.
+func (s *MapPackService) GetMapChoices(cs2Dir string) MapChoices {
+	var known []string
+	if s.libraryMaps != nil {
+		known = s.libraryMaps()
+	}
+	return probeMapChoices(s.resolveCS2Dir(cs2Dir), known, s.kvs)
+}
+
+// SetMapsSelected records whether each named map is selected for future reads.
+// It saves at once and changes no data: the next read (ExtractAll or the CLI)
+// applies it. Turning a map off keeps its extracted data.
+func (s *MapPackService) SetMapsSelected(cs2Dir string, names []string, selected bool) error {
+	return setMapsSelected(s.resolveCS2Dir(cs2Dir), names, selected, s.kvs)
 }
 
 // SetCS2Dir validates a manually chosen CS2 folder (path) and persists

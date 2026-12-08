@@ -40,7 +40,7 @@ func TestWorldCollisionWithinOverviewBounds(t *testing.T) {
 	defer pak.close()
 	out := t.TempDir()
 
-	for _, name := range SupportedWorldCollisionMaps() {
+	for _, name := range OfferedMapNames(cs2) {
 		path, _, err := ExtractWorldCollision(cs2, name, out)
 		if err != nil {
 			t.Errorf("%s: extract: %v", name, err)

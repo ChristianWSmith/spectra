@@ -203,7 +203,7 @@ func TestExtractMapPacksRunsMapsConcurrently(t *testing.T) {
 	}
 	done := make(chan outcome, 1)
 	go func() {
-		maps, _, errs, err := ExtractMapPacksAndGeometry(install, out)
+		maps, _, errs, err := ExtractMapPacksAndGeometry(install, out, WithMapSet([]string{"de_ancient", "de_anubis", "de_cache", "de_dust2"}))
 		done <- outcome{len(maps), errs, err}
 	}()
 
@@ -286,7 +286,7 @@ func TestExtractMapPacksBudgetSerializesMaps(t *testing.T) {
 	}
 	done := make(chan outcome, 1)
 	go func() {
-		maps, _, errs, err := ExtractMapPacksAndGeometry(install, out, WithBudget(budget.New(1)))
+		maps, _, errs, err := ExtractMapPacksAndGeometry(install, out, WithMapSet([]string{"de_ancient", "de_anubis", "de_cache", "de_dust2"}), WithBudget(budget.New(1)))
 		done <- outcome{len(maps), errs, err}
 	}()
 

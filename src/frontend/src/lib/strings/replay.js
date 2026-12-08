@@ -126,6 +126,8 @@ export const replay = {
   recordClipTitle:
     'Record a WebM clip — loop range if set, else 10s from the playhead (video only)',
   encodingState: 'encoding…',
+  savingState: 'saving…',
+  recordingProgress: 'recording · {elapsed} / {length} s',
 
   // mini dock
   playheadTitle: 'Playhead',

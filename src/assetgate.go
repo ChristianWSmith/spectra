@@ -1,10 +1,8 @@
 package main
 
 import (
-	"fmt"
 	"os"
 	"path/filepath"
-	"strings"
 
 	"github.com/ChristianWSmith/spectra/internal/data"
 	"github.com/ChristianWSmith/spectra/internal/mappack"
@@ -36,17 +34,15 @@ func (c assetCompleteness) complete() bool { return len(c.missing) == 0 }
 
 // checkAssets checks every CS2-derived family against its complete table. A
 // family with any gap is incomplete as a whole; the gaps are listed in missing.
+// Map data is ready when at least one map is complete (its pack and its render
+// geometry): the maps are chosen by the user (Settings > Maps), so no map is
+// required. A match on a map without data gets a content notice instead.
 func checkAssets() assetCompleteness {
 	c := assetCompleteness{Packs: true, Shapes: true, Icons: true, Sounds: true, Weapons: true}
-	for _, m := range requiredMaps() {
-		if !mapPackComplete(m) {
-			c.Packs = false
-			c.missing = append(c.missing, fmt.Sprintf("map data (%s)", m))
-		}
-		if _, err := os.Stat(filepath.Join(data.RenderGeometryDir(), m+".render")); err != nil {
-			c.Shapes = false
-			c.missing = append(c.missing, fmt.Sprintf("map shapes (%s)", m))
-		}
+	if len(completeMaps()) == 0 {
+		c.Packs = false
+		c.Shapes = false
+		c.missing = append(c.missing, "map data (no map is complete: turn a map on under Maps and read the CS2 data)")
 	}
 	if len(mappack.MissingIcons(data.IconsDir())) > 0 {
 		c.Icons = false
@@ -71,23 +67,21 @@ func assetsReady() (ok bool, missing []string) {
 	return c.complete(), c.missing
 }
 
-// requiredMaps is the set the import gate requires: the built-in ten minus the
-// maps the last extraction recorded as absent from the install (absent.txt in
-// the maps directory). Pool-only and remembered maps are never required, so a
-// map Valve adds does not block anyone; a map Valve removes stops being
-// required once a run records it. With no record, every built-in map is
-// required.
-func requiredMaps() []string {
-	absent := map[string]bool{}
-	if raw, err := os.ReadFile(filepath.Join(data.MapsDir(), absentRecordName)); err == nil {
-		for _, line := range strings.Split(string(raw), "\n") {
-			absent[strings.TrimSpace(line)] = true
-		}
+// completeMaps lists the maps whose data is complete on disk (mapPackComplete
+// and the render geometry), sorted.
+func completeMaps() []string {
+	entries, err := os.ReadDir(data.MapsDir())
+	if err != nil {
+		return nil
 	}
 	var out []string
-	for _, m := range mappack.BuiltinMaps() {
-		if !absent[m] {
-			out = append(out, m)
+	for _, e := range entries {
+		name := e.Name()
+		if !e.IsDir() || !mappack.IsMapName(name) || !mapPackComplete(name) {
+			continue
+		}
+		if _, err := os.Stat(filepath.Join(data.RenderGeometryDir(), name+".render")); err == nil {
+			out = append(out, name)
 		}
 	}
 	return out

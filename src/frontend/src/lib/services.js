@@ -1559,6 +1559,23 @@ export function setCS2Dir(path) {
 }
 export function chooseCS2Dir() { return MapPackService.ChooseCS2Dir(); }
 
+// getMapChoices probes the CS2 install ('' = the saved one) for the map list:
+// the active-duty pool, every offered map, and what the next read selects. A
+// read, so it takes the drainer's library unit like the other status reads.
+export function getMapChoices(cs2Dir) {
+  return metricValues.readRecordIn('library', 'GetMapChoices', { cs2Dir: cs2Dir || '' }, () =>
+    MapPackService.GetMapChoices(cs2Dir || ''),
+  );
+}
+// setMapsSelected turns the named maps on or off for the next read. It saves
+// the choice only (no data changes); the cached map probe is dropped after.
+export function setMapsSelected(cs2Dir, names, selected) {
+  return MapPackService.SetMapsSelected(cs2Dir || '', names, !!selected).then((r) => {
+    invalidate();
+    return r;
+  });
+}
+
 // extractAll is THE in-app CS2 extraction: one call into
 // MapPackService.ExtractAll, which runs the same runCS2Extraction the CLI
 // runs (map packs + render geometry, icons, sounds, weapons). Resolves with

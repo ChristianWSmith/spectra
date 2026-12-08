@@ -3,7 +3,6 @@ package mappack
 import (
 	"os"
 	"path/filepath"
-	"strings"
 
 	"github.com/ChristianWSmith/spectra/internal/floors"
 )
@@ -36,12 +35,11 @@ func (dt *devTool) cmdFloors(args []string) int {
 		}
 	}
 	if want == "" {
-		dt.errorf("floors: --map is required (one of: %s)\n", strings.Join(SupportedWorldCollisionMaps(), " "))
+		dt.errorf("floors: --map is required (a map name such as de_dust2)\n")
 		return 2
 	}
 	if !IsMapName(want) {
-		dt.errorf("floors: %q is not a supported map (have: %s)\n",
-			want, strings.Join(SupportedWorldCollisionMaps(), " "))
+		dt.errorf("floors: %q is not a map name\n", want)
 		return 1
 	}
 	cs2, err := devToolCS2Dir(dt.manual)

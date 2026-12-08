@@ -83,6 +83,9 @@ type cliOptions struct {
 	importPath string
 	doExtract  bool
 	cs2Dir     string
+	// maps is the -maps list for -extract: the maps this run extracts instead
+	// of the saved selection (comma-separated map names). Empty = saved.
+	maps string
 	// skipFirstRunPrompt is the developer-only -skip-first-run-prompt flag.
 	skipFirstRunPrompt bool
 }
@@ -96,6 +99,7 @@ func parseCLIArgs(args []string) (cliOptions, error) {
 	fs.StringVar(&o.importPath, "import", "", "import a demo, print the result, exit (reads the CS2 data first if it is missing)")
 	fs.BoolVar(&o.doExtract, "extract", false, "read the CS2 data (map data, icons, sounds), print the result, exit")
 	fs.StringVar(&o.cs2Dir, "cs2", "", "CS2 install folder for -extract and -import (default: auto-detect)")
+	fs.StringVar(&o.maps, "maps", "", "with -extract: the maps to extract this run, comma-separated (e.g. de_dust2,cs_office); default the saved selection (Settings > Maps)")
 	fs.BoolVar(&o.skipFirstRunPrompt, "skip-first-run-prompt", false,
 		"DEVELOPMENT ONLY: hide the first-run CS2 data prompt for this launch. Extracts nothing and changes no stored data; the app otherwise behaves as normal")
 	if err := fs.Parse(args); err != nil {
@@ -116,13 +120,13 @@ func main() {
 	// runs the full pipeline headlessly, prints the result, and exits —
 	// used by dev smoke tests and useful for batch import scripting.
 	if opts.doExtract {
-		runExtract(opts.cs2Dir)
+		runExtract(opts.cs2Dir, parseMapList(opts.maps))
 		return
 	}
 	if opts.importPath != "" {
 		if ok, _ := assetsReady(); !ok {
 			fmt.Println("import: CS2 data missing, reading it first")
-			runExtract(opts.cs2Dir)
+			runExtract(opts.cs2Dir, nil)
 		}
 		runImport(opts.importPath)
 		return
@@ -318,7 +322,7 @@ func main() {
 	app.RegisterService(application.NewService(&QueryService{st: st, app: app}))
 	app.RegisterService(application.NewService(&ComponentService{st: st}))
 	app.RegisterService(application.NewService(&PlatformService{st: st, app: app}))
-	app.RegisterService(application.NewService(&MapPackService{kvs: kvs, app: app, budget: b, skipFirstRunPrompt: opts.skipFirstRunPrompt, onCS2Read: kickFloorScan}))
+	app.RegisterService(application.NewService(&MapPackService{kvs: kvs, app: app, budget: b, skipFirstRunPrompt: opts.skipFirstRunPrompt, onCS2Read: kickFloorScan, libraryMaps: libraryMapNames(st)}))
 	app.RegisterService(application.NewService(&IconService{kvs: kvs, app: app, budget: b}))
 	app.RegisterService(application.NewService(&SoundService{kvs: kvs, app: app, budget: b}))
 	// DialogService: native save dialogs + writes. SaveExport serves the

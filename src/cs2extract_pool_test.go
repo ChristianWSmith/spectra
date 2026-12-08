@@ -1,7 +1,6 @@
 package main
 
 import (
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -10,100 +9,130 @@ import (
 	"github.com/ChristianWSmith/spectra/internal/mappack"
 )
 
-// builtinFive is five of the built-in ten, enough for an install to count as
-// real (see minInstallMaps).
-func builtinFive() []mappack.ExtractResult {
-	var out []mappack.ExtractResult
-	for _, m := range mappack.BuiltinMaps()[:5] {
-		out = append(out, mappack.ExtractResult{Map: m})
-	}
-	return out
+// testSelection is a small fixed selection for the tests: three Active Duty
+// maps, all selected. The names are fixtures, not the install's list.
+var testSelection = mapSelection{
+	Pool:     []string{"de_ancient", "de_dust2", "de_mirage"},
+	Selected: []string{"de_ancient", "de_dust2", "de_mirage"},
 }
 
-// TestPoolOnlyFailureIsANoteNotAnError pins requirement 5: a pool-only map that
-// fails to extract is reported as a note and the run's errors stay empty.
-func TestPoolOnlyFailureIsANoteNotAnError(t *testing.T) {
-	failed, notes := splitPoolFailures([]string{"de_zeta: unknown format"}, nil)
+// TestNonPoolFailureIsANoteNotAnError pins the failure rule: a selected map
+// outside the Active Duty pool that fails to extract is a note, and the run's
+// errors stay empty.
+func TestNonPoolFailureIsANoteNotAnError(t *testing.T) {
+	failed, notes := splitPoolFailures([]string{"cs_office: unknown format"}, testSelection.Pool, nil)
 	if len(failed) != 0 {
-		t.Errorf("pool-only failure became an error: %v", failed)
+		t.Errorf("non-pool failure became an error: %v", failed)
 	}
-	if len(notes) != 1 || !strings.Contains(notes[0], "de_zeta") {
-		t.Errorf("notes = %v, want one note naming de_zeta", notes)
+	if len(notes) != 1 || !strings.Contains(notes[0], "cs_office") {
+		t.Errorf("notes = %v, want one note naming cs_office", notes)
 	}
 }
 
-// TestBuiltinFailureStaysAnError pins that failures among the built-in ten, and
-// fatal errors that name no map, still fail the run as before.
-func TestBuiltinFailureStaysAnError(t *testing.T) {
-	failed, notes := splitPoolFailures([]string{"de_dust2: broken radar", "couldn't read the radar files"}, nil)
+// TestActiveDutyFailureStaysAnError pins that a failed Active Duty map, and a
+// fatal error that names no map, still fail the run.
+func TestActiveDutyFailureStaysAnError(t *testing.T) {
+	failed, notes := splitPoolFailures([]string{"de_dust2: broken radar", "couldn't read the radar files"}, testSelection.Pool, nil)
 	if len(failed) != 2 || len(notes) != 0 {
 		t.Errorf("failed = %v notes = %v, want both errors kept", failed, notes)
 	}
 }
 
+// TestActiveDutyFailureStaysAnErrorWhenRemembered pins the stale-data fix: an
+// Active Duty map the user already has still fails the run when its re-extract
+// fails, because the run is not promoted.
+func TestActiveDutyFailureStaysAnErrorWhenRemembered(t *testing.T) {
+	failed, notes := splitPoolFailures([]string{"de_mirage: geometry broke"}, testSelection.Pool, []string{"de_mirage"})
+	if len(failed) != 1 || len(notes) != 0 {
+		t.Errorf("failed = %v notes = %v, want the Active Duty failure kept as an error", failed, notes)
+	}
+}
+
 // TestRememberedMapFailureIsANote pins the fallback: a map the user already has
-// whose re-extract fails keeps its previous data and does not fail the run.
+// outside Active Duty, whose re-extract fails, keeps its previous data.
 func TestRememberedMapFailureIsANote(t *testing.T) {
-	failed, notes := splitPoolFailures([]string{"de_zeta: parse error"}, []string{"de_zeta"})
+	failed, notes := splitPoolFailures([]string{"cs_italy: parse error"}, testSelection.Pool, []string{"cs_italy"})
 	if len(failed) != 0 || len(notes) != 1 || !strings.Contains(notes[0], "previous data kept") {
 		t.Errorf("failed = %v notes = %v, want a previous-data note only", failed, notes)
 	}
 }
 
-// TestMissingBuiltinMapIsASkip pins requirement 4: a built-in map the install
-// does not have is a skip with a note, not a failure.
-func TestMissingBuiltinMapIsASkip(t *testing.T) {
-	built := mappack.BuiltinMaps()
-	var maps []mappack.ExtractResult
-	for _, m := range built[:6] {
-		maps = append(maps, mappack.ExtractResult{Map: m})
-	}
-	skipped := built[6:]
-	missing, notes := missingPackErrors(maps, nil, skipped)
+// TestMissingActiveDutyMapIsASkipWithNote pins that an Active Duty map the
+// install does not have (no map VPK) is a skip with a note, not a failure.
+func TestMissingActiveDutyMapIsASkipWithNote(t *testing.T) {
+	maps := []mappack.ExtractResult{{Map: "de_ancient"}, {Map: "de_dust2"}}
+	missing, notes := missingPackErrors(maps, nil, []string{"de_mirage"}, testSelection)
 	if len(missing) != 0 {
-		t.Fatalf("skipped maps failed the run: %v", missing)
+		t.Fatalf("skipped map failed the run: %v", missing)
 	}
-	if len(notes) != len(skipped) {
-		t.Errorf("notes = %d, want one per skipped map (%d)", len(notes), len(skipped))
-	}
-}
-
-// TestEmptyOrPartialInstallFails pins that an install with too few built-in
-// maps fails clearly instead of succeeding with nothing.
-func TestEmptyOrPartialInstallFails(t *testing.T) {
-	missing, _ := missingPackErrors(nil, nil, nil)
-	if len(missing) == 0 || !strings.Contains(missing[0], "only 0 of the 10") {
-		t.Errorf("empty install missing = %v, want a partial-install failure first", missing)
-	}
-	missing, _ = missingPackErrors(builtinFive()[:2], nil, nil)
-	if len(missing) == 0 || !strings.Contains(missing[0], "only 2 of the 10") {
-		t.Errorf("two-map install missing = %v, want a partial-install failure", missing)
+	if len(notes) != 1 || !strings.Contains(notes[0], "de_mirage") {
+		t.Errorf("notes = %v, want one note naming de_mirage", notes)
 	}
 }
 
-// TestRequiredMapsFollowsAbsentRecord pins requirement 3: the import gate
-// requires the built-in ten minus what the last extraction recorded as absent,
-// and never a pool-only map.
-func TestRequiredMapsFollowsAbsentRecord(t *testing.T) {
+// TestActiveDutyMapWithoutPackFails pins that an Active Duty map the install has
+// a VPK for, but that wrote no pack and reported no failure, fails the run.
+func TestActiveDutyMapWithoutPackFails(t *testing.T) {
+	missing, _ := missingPackErrors([]mappack.ExtractResult{{Map: "de_ancient"}}, nil, nil, testSelection)
+	if len(missing) != 2 || !strings.Contains(missing[0], "de_dust2: no radar pack") {
+		t.Errorf("missing = %v, want the two Active Duty maps without packs", missing)
+	}
+}
+
+// TestNoReadableMapIsAnErrorInPlainWords pins the rule that a run in which no
+// selected map can be read fails, with the reason in plain words.
+func TestNoReadableMapIsAnErrorInPlainWords(t *testing.T) {
+	prev := extractMapPacks
+	extractMapPacks = func(cs2Dir, outDir string, opts ...mappack.ExtractOption) ([]mappack.ExtractResult, mappack.GeometryOutcome, []string, error) {
+		return nil, mappack.GeometryOutcome{}, nil, nil
+	}
+	t.Cleanup(func() { extractMapPacks = prev })
 	useTempXDG(t)
 	if err := data.EnsureDirs(); err != nil {
 		t.Fatal(err)
 	}
-	if got := requiredMaps(); len(got) != 10 {
-		t.Fatalf("no record: required = %v, want all ten", got)
+	sel := mapSelection{Pool: nil, Selected: []string{"cs_office"}}
+	rep := runCS2Extraction(t.TempDir(), sel, nil, nil)
+	if !rep.Failed(stepNameMapPacks) {
+		t.Fatalf("no readable map passed: %+v", rep.Steps)
 	}
-	writeAbsentRecord(data.MapsDir(), []string{"de_train", "de_zeta"})
-	got := requiredMaps()
-	if len(got) != 9 {
-		t.Fatalf("with one absent record: required = %v, want nine", got)
+	if got := rep.Steps[0].Errors; len(got) == 0 || !strings.Contains(got[len(got)-1], "none of the selected maps could be read") {
+		t.Errorf("errors = %v, want the plain-words none-readable message", got)
 	}
-	for _, m := range got {
-		if m == "de_train" || m == "de_zeta" {
-			t.Errorf("required still includes %s", m)
-		}
+}
+
+// TestEmptySelectionIsAnError pins that a run with no selected maps does not
+// run and says why.
+func TestEmptySelectionIsAnError(t *testing.T) {
+	rep := runCS2Extraction(t.TempDir(), mapSelection{}, nil, nil)
+	if !rep.Failed(stepNameMapPacks) || !strings.Contains(rep.Steps[0].Errors[0], "no maps are selected") {
+		t.Errorf("empty selection: steps = %+v, want the no-maps message", rep.Steps)
 	}
-	if raw, err := os.ReadFile(filepath.Join(data.MapsDir(), absentRecordName)); err != nil || !strings.Contains(string(raw), "de_train") {
-		t.Errorf("absent record not written: %v", err)
+}
+
+// TestAnyCompleteMapIsReady pins the import gate: map data is ready when at
+// least one map has its pack and render geometry, and a map Valve adds or
+// removes never blocks anyone.
+func TestAnyCompleteMapIsReady(t *testing.T) {
+	useTempXDG(t)
+	if err := data.EnsureDirs(); err != nil {
+		t.Fatal(err)
+	}
+	if got := completeMaps(); len(got) != 0 {
+		t.Fatalf("empty data: complete = %v, want none", got)
+	}
+	live := dirsUnder(data.RootDir())
+	writeStagingTestFile(t, filepath.Join(live.Maps, "de_dust2", "meta.json"), "{}")
+	writeStagingTestFile(t, filepath.Join(live.Maps, "de_dust2", "radar.png"), "x")
+	if got := completeMaps(); len(got) != 0 {
+		t.Errorf("pack without geometry: complete = %v, want none", got)
+	}
+	writeStagingTestFile(t, filepath.Join(live.Render, "de_dust2.render"), "x")
+	if got := completeMaps(); len(got) != 1 || got[0] != "de_dust2" {
+		t.Errorf("complete = %v, want de_dust2 alone", got)
+	}
+	if c := checkAssets(); !c.Packs || !c.Shapes {
+		t.Errorf("one complete map: Packs=%v Shapes=%v, want both true", c.Packs, c.Shapes)
 	}
 }
 
@@ -118,15 +147,5 @@ func TestRememberedMapsReadsLiveData(t *testing.T) {
 	got := rememberedMaps(mapsDir, renderDir)
 	if len(got) != 2 || got[0] != "de_radaronly" || got[1] != "de_renderonly" {
 		t.Errorf("remembered = %v, want the two partial maps", got)
-	}
-}
-
-// TestBuiltinFailureStaysAnErrorWhenRemembered pins the fix for the silent
-// stale-data bug: a built-in map the user already has still fails the run when
-// its re-extract fails, because the run is not promoted.
-func TestBuiltinFailureStaysAnErrorWhenRemembered(t *testing.T) {
-	failed, notes := splitPoolFailures([]string{"de_nuke: geometry broke"}, []string{"de_nuke"})
-	if len(failed) != 1 || len(notes) != 0 {
-		t.Errorf("failed = %v notes = %v, want the built-in failure kept as an error", failed, notes)
 	}
 }

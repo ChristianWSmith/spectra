@@ -118,6 +118,18 @@ export function onAssetProgress(cb) {
   };
 }
 export function errText(e) { return String((e && e.message) || e); }
+// The map list (MapChoices): the probe is the stub's choices() and a save is
+// recorded in setMapsCalls, then applied to the stub's own selection.
+export async function getMapChoices(cs2Dir) {
+  const s = stub();
+  (s.mapChoiceCalls ||= []).push(cs2Dir);
+  return s.choices ? s.choices() : { cs2Dir, found: true, selected: 0, maps: [] };
+}
+export async function setMapsSelected(cs2Dir, names, selected) {
+  const s = stub();
+  (s.setMapsCalls ||= []).push({ names: [...names], selected });
+  if (s.applyMaps) s.applyMaps(names, selected);
+}
 `,
 );
 
@@ -165,7 +177,15 @@ const promptSrc = readFileSync('src/lib/components/MapPackPrompt.svelte', 'utf8'
   // plumbing (Strings Stage 3): the prompt imports the strings catalog —
   // resolve it from the real tree.
   .replace("from '../strings/index.js'", `from '${pathToFileURL('src/lib/strings/index.js').href}'`);
-svelteCompile(promptSrc, 'MapPackPrompt.svelte', join(dir, 'mappackprompt-bundle.js'));
+const mapChoicesSrc = readFileSync('src/lib/components/MapChoices.svelte', 'utf8')
+  .replace("'../services.js'", "'./services-stub.js'")
+  .replace("from '../strings/index.js'", `from '${pathToFileURL('src/lib/strings/index.js').href}'`);
+svelteCompile(mapChoicesSrc, 'MapChoices.svelte', join(dir, 'mapchoices-bundle.js'));
+svelteCompile(
+  promptSrc.replace("'./MapChoices.svelte'", "'./mapchoices-bundle.js'"),
+  'MapPackPrompt.svelte',
+  join(dir, 'mappackprompt-bundle.js'),
+);
 svelteCompile(
   readFileSync('test/map-pack-prompt.harness.svelte', 'utf8'),
   'harness.svelte',
@@ -432,6 +452,97 @@ check('Icons is not Reading… after its closing payload', midRunLabels[1] !== '
 releaseRun();
 await sleep(80);
 check('the screen stays up with the run finished (sounds still missing)', open());
+
+// The map list: a fixed install with a pool (the active-duty maps), two other
+// offered maps and one the install does not offer. selected is a mutable set
+// the stub's applyMaps changes, as the Go save would.
+const mapRows = [
+  { name: 'de_ancient', activeDuty: true, groupType: 'active', offered: true, extracted: true },
+  { name: 'de_dust2', activeDuty: true, groupType: 'active', offered: true, extracted: true },
+  { name: 'de_mirage', activeDuty: true, groupType: 'active', offered: true, extracted: false },
+  { name: 'cs_office', activeDuty: false, groupType: 'hostage', offered: true, extracted: false },
+  { name: 'de_cbble', activeDuty: false, groupType: 'reserves', offered: true, extracted: false },
+  { name: 'de_zeta', activeDuty: false, groupType: '', offered: false, extracted: false },
+];
+const mapsFixture = (selectedNames) => {
+  const sel = new Set(selectedNames);
+  const st = {
+    ...allPresent(),
+    status: { ...allPresent().status, icons: false },
+    choices: () => ({
+      cs2Dir: '/games/cs2',
+      found: true,
+      selected: sel.size,
+      maps: mapRows.map((m) => ({ ...m, selected: sel.has(m.name) })),
+    }),
+    applyMaps: (names, selected) => names.forEach((n) => (selected ? sel.add(n) : sel.delete(n))),
+  };
+  return st;
+};
+
+console.log('L. the map list: one collapsed line, expandable groups, shortcuts, saves at once');
+// Close the screen first, so the next open mounts the list afresh (Dialog
+// unmounts its content when closed, as it does in the app).
+globalThis.__stub = allPresent();
+await maybePrompt();
+check('closed before the map cases', !open());
+globalThis.__stub = mapsFixture(['de_ancient', 'de_dust2', 'de_mirage']);
+await maybePrompt();
+check('the prompt opens for the icon read', open());
+const line = () => $('.maps-line')[0];
+check('collapsed to one line naming the count', line()?.textContent.includes('Maps: 3 selected'), line()?.textContent);
+check('collapsed: aria-expanded is false', line()?.getAttribute('aria-expanded') === 'false');
+check('collapsed: no checkbox grid rendered', $('.maps-grid').length === 0);
+click(line());
+await sleep();
+check('expanded: aria-expanded is true', line().getAttribute('aria-expanded') === 'true');
+const groups = () => $('.maps-group').map((h) => h.textContent.trim());
+check('two groups: Active Duty and Other maps', JSON.stringify(groups()) === '["Active Duty","Other maps"]', JSON.stringify(groups()));
+check('six rows, one per offered or known map', $('.maps-grid input[type=checkbox]').length === 6);
+check('the offered-but-unlisted map is disabled', $('.maps-grid input[type=checkbox]').some((i) => i.disabled && i.closest('label').textContent.includes('de_zeta')));
+check('filter box hidden at six maps', $('.maps-filter').length === 0);
+check('the hostage map is tagged', $('.maps-tag').some((t) => t.textContent.trim() === 'hostage'));
+check('Read stays enabled with three selected', !primary().disabled);
+const byShortcut = (t) => $('.maps-tools button').find((b) => b.textContent.trim() === t);
+click(byShortcut('All'));
+await sleep(60);
+check('All saves the offered maps not yet selected, in one call', globalThis.__stub.setMapsCalls?.[0]?.selected === true && JSON.stringify(globalThis.__stub.setMapsCalls[0].names) === '["cs_office","de_cbble"]', JSON.stringify(globalThis.__stub.setMapsCalls));
+check('the line follows the save (5 selected)', line().textContent.includes('Maps: 5 selected'), line().textContent);
+click(byShortcut('Active Duty only'));
+await sleep(60);
+check('Active Duty only turns the others off in one call', globalThis.__stub.setMapsCalls[1]?.selected === false && JSON.stringify(globalThis.__stub.setMapsCalls[1].names) === '["cs_office","de_cbble"]', JSON.stringify(globalThis.__stub.setMapsCalls));
+check('back to three selected', line().textContent.includes('Maps: 3 selected'), line().textContent);
+
+console.log('M. zero selected disables Read and says why');
+globalThis.__stub = allPresent();
+await maybePrompt();
+globalThis.__stub = mapsFixture([]);
+await maybePrompt();
+await sleep();
+check('Read disabled at zero', primary()?.disabled === true);
+check('the reason is shown', $('.pk-fine').some((p) => p.textContent.includes('Select at least one map to read.')));
+
+console.log('N. an optional map that did not read is named in a note');
+globalThis.__stub = allPresent();
+await maybePrompt();
+globalThis.__stub = mapsFixture(['de_ancient', 'de_dust2', 'de_mirage']);
+globalThis.__stub.extractAll = async () => ({
+  cs2Dir: '',
+  steps: [
+    {
+      name: 'map packs',
+      count: 2,
+      items: ['de_dust2'],
+      errors: [],
+      notes: ['cs_office (not extracted; the other maps are unaffected): radar pack missing'],
+    },
+  ],
+});
+await maybePrompt();
+check('the prompt opens for the note case', open());
+click(primary());
+await sleep(120);
+check('the note names the map', $('[role=status]').some((p) => p.textContent.includes('Note: cs_office')), JSON.stringify($('[role=status]').map((p) => p.textContent)));
 
 // Uncaught errors and rejections anywhere in the run fail it.
 if (errors.length) failures += errors.length;

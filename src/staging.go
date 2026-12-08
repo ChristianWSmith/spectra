@@ -147,7 +147,7 @@ func (r *stagingRun) end() {
 // (<map>.render, its .mats sidecar, <map>.doors, ...). A group is carried whole
 // only when this run staged no entry of that map, so a map is either all from
 // this run or all from the previous data, never mixed. Names must pass
-// mappack.IsMapName; other live entries (absent.txt) are not carried.
+// mappack.IsMapName; other live entries (such as a leftover absent.txt) are not carried.
 func (r *stagingRun) carryOver(units ...extractUnit) error {
 	for _, u := range units {
 		if !u.isDir() {
