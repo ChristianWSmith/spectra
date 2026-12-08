@@ -722,7 +722,7 @@ label.filt-lab {
   --brand-active: #000000;
   /* Accent: near-black in light (white in dark). Text on an accent fill is --bg (white). */
   --accent: #1f1f1f;
-  --accent-tint: rgba(0, 0, 0, 0.07);
+  --accent-tint: rgba(0, 0, 0, 0.04); /* selected-row wash: lighter keeps the side and team text above 4.5:1 */
   /* Fixed accent alpha steps, black in light (the dark block declares them white). */
   --accent-55: rgba(0, 0, 0, 0.4);
   --accent-50: rgba(0, 0, 0, 0.36);
