@@ -21,8 +21,8 @@ export const guideSectionsBeforeManual = [
     id: 'introduction',
     title: 'Introduction',
     blocks: `Spectra is an **offline Counter-Strike 2 demo viewer and match analysis toolkit**. Everything runs
-on your machine: no account, no sign-in, no upload, no subscription. The About panel in Settings
-says it in one line — *everything runs on your machine; nothing is uploaded anywhere.*
+on your machine: no account, no sign-in, no upload, no subscription. The CS2 data section of
+Settings says it plainly: *nothing is uploaded, and no Valve assets ship with the app.*
 
 The whole app is built around one loop: **import a demo → watch it → learn from it.** Every
 screen exists to serve that loop.
@@ -37,6 +37,8 @@ The bar on the left edge is the way around:
 - **Component builder**: where the pieces of a view are written.
 - **SQL console**: read-only queries over your whole library.
 - **Settings**: at the bottom of the bar.
+
+The Metric builder, Reports builder, Component builder and SQL console sit in one folder: the code button above Help opens it. Help is the button directly above Settings.
 
 Two more things are worth knowing on day one:
 
@@ -53,7 +55,7 @@ from Settings.`,
     blocks: `**1. The app opens on the Library.** That is your home base: the list of matches you have
 imported, the **Import…** button, and anything currently importing.
 
-**2. Set up CS2 data the first time.** Spectra reads your Counter-Strike 2 installation for its data: **Map data** (the map images and the map shapes used for sight-line checks), **Icons** (equipment and map icons), **Sounds** (the replay's gun, utility, bomb and footstep sounds) and **Weapon data** (weapon stats — speed and accuracy — that the analysis reads). Together they are **CS2 data**. **Which maps Spectra reads:** the ten maps of the competitive map list, plus whichever maps are in your install's current **Active Duty** pool, so a new pool map works after a normal read with no Spectra update. A map you already have extracted is refreshed from your install every time you read the CS2 data, and it stays available even after it leaves the pool. A map that was removed from your install keeps its last data. A map that cannot be read is listed as a note, not an error. The setup screen shows each kind as Ready or Missing. It says so plainly: *nothing from Counter-Strike ships with the app, and nothing is uploaded — your game files are read locally and the data is stored in Spectra's data folder on this machine.*
+**2. Set up CS2 data the first time.** Spectra reads your Counter-Strike 2 installation for its data: **Map data** (the map images and the map shapes used for sight-line checks), **Icons** (equipment and map icons), **Sounds** (the replay's gun, utility, bomb and footstep sounds) and **Weapon data** (weapon stats — speed and accuracy — that the analysis reads). Together they are **CS2 data**. **Which maps Spectra reads:** the built-in competitive map list, plus whichever maps are in your install's current **Active Duty** pool, so a new pool map works after a normal read with no Spectra update. A map you already have extracted is refreshed from your install every time you read the CS2 data, and it stays available even after it leaves the pool. A map that was removed from your install keeps its last data. A pool map that cannot be read is listed as a note, not an error; a failure on a built-in map is an error. The setup screen shows each kind as Ready or Missing. It says so plainly: *Data is read from your game files and stored in Spectra's data folder on this machine. Nothing is uploaded, and nothing from Counter-Strike ships with the app.*
 
 Setup is required. The screen cannot be dismissed: there is no "Not now", and Escape and clicking outside it do nothing. It offers these actions:
 
@@ -260,7 +262,7 @@ out* — a dotted header or an **inferred** badge means calculated, with the rul
 
 # Positioning
 
-The Positioning tab is the heatmap view. Pick a **Kind**, choose **Floor** (on multi-floor maps), narrow by **Player**, **Side** and a
+The Positioning tab is the heatmap view. Pick a **Kind**, choose **Floor** (on multi-floor maps), narrow by **Player**, **Side at round** and a
 round range, then press **Generate** — heatmaps are computed on demand, and changing a control marks
 the one on screen as needing a **Regenerate**. The filter controls sit on the map card itself,
 and **Generate** waits in the card's bottom-right corner from the first open onward — beside
@@ -305,7 +307,7 @@ install required.
 
 With **Colorblind mode** on, the map adds shapes and dashes to the colours: T players are diamonds and CT players circles, T tracers are dotted, grenade flight lines use long dashes for CT and short dots for T, smokes show whose they are (a CT or T label, or a dashed outline for T), a defuse arc and a damaged door are dashed, and kill-feed names carry a CT or T tag.
 
-**Above** and **below** marks show where two floors overlap on one radar picture. A player, or a dropped item, standing on the upper floor of such a spot gets a ⊥ mark under it; one standing on the lower floor gets a T mark above it. The marks come from floors players have stood on in your imported matches, so more matches on a map can only add to them. They need your CS2 data to have been read first. Where a spot has three or more floors, only the top and bottom ones are marked.
+**Above** and **below** marks show where two floors overlap on one radar picture. A player, or a dropped item, standing on the upper floor of such a spot gets a ⊥ mark under it; one standing on the lower floor gets a T mark above it. The marks come from floors that players have stood on in any imported match on that map. Spectra learns them in the background, so more matches on a map can only add to them. They need your CS2 data to have been read: after you upgrade Spectra, read the CS2 data once (**Settings → CS2 data**) for the marks to appear. Where a spot has three or more floors, only the top and bottom ones are marked.
 
 # Opening it
 
@@ -325,7 +327,7 @@ A full-width scrubber with event markers and the playhead time, then: play/pause
 time** (auto-jump the pre-round freeze during playback), a **Loop range** control (set from/to
 times, toggle the loop, or loop around the playhead for the length set in **Settings →
 Replay**), camera mode, follow-player, UI overlay toggles, drop markers, volume, snapshot, clip
-recording, and a keyboard-hints button.
+recording, and a keyboard-hints icon whose tooltip lists the keys.
 
 # Camera
 
@@ -377,7 +379,7 @@ That angle always comes from the demo: where the demo recorded none, the door st
 position it was placed in — and on a multi-level map each door draws on the floor it belongs to. A door the
 demo shows destroyed (its entity removed mid-round) is not drawn until the next round starts, when every
 door comes back. A door whose model the demo shows changed from its original one (the door is damaged) is
-drawn as a yellow line instead of a black one, until it is destroyed or the round restarts. A map with no
+drawn as a yellow line instead of a black one (dashed in colorblind mode), until it is destroyed or the round restarts. A map with no
 door data of its own draws no doors at all.
 
 # Status rows
@@ -386,8 +388,8 @@ The bottom-right of the stage lists the controls that are not at their default, 
 when everything is at default: **Following <name>** while a player is followed; **loop: from–to** while a loop
 is set; **skip freeze: on** while skip freeze is on; **camera: Free** while the camera is in Free (a Follow with no
 player to follow shows **camera: Follow** instead; while a player is followed, the camera row is left out because the
-follow row already says so); and a warning note when the map's radar image is missing, and the stage falls back to a
-plain grid. Smart, the default camera, has no row. The rows are the **Stage indicators** overlay, so turning that
+follow row already says so); and a note when the match's map has no radar image, and the stage falls back to a
+plain grid. For a map Spectra does not support, or one whose CS2 data is not read, the note is the same text as the match's content notice (see **Understanding a match**); otherwise it says the map has no radar image. Smart, the default camera, has no row. The rows are the **Stage indicators** overlay, so turning that
 overlay off hides them. They are display only: change the controls themselves.
 
 # Sound
@@ -400,7 +402,7 @@ plays and stays in sync, with no extra disk space. Some demo sources record no v
 # Capturing
 
 - **Snapshot** (\`S\`) saves a PNG of the current frame.
-- **Record clip** records a WebM clip — the loop range if one is set, otherwise 10 seconds from the playhead. On Linux, WebM encoding needs the GStreamer \`gst-plugins-good\` package; the button says so if it's missing.
+- **Record clip** records a WebM clip — the loop range if one is set, otherwise 10 seconds from the playhead. The clip is picture only, with no sound. On Linux, WebM encoding needs the GStreamer \`gst-plugins-good\` package; the button says so if it's missing.
 
 # The event feed
 
@@ -480,7 +482,7 @@ Three sub-tabs. **Openings** gives the career opening rates in a headline table 
 
 # Economy
 
-One card per buy class, in the order pistol, eco, force, full: the round win rate as a ring, with the round count under it.
+One card per buy class, in the order pistol, eco, hero, force, full: the round win rate as a ring, with the round count under it.
 
 # Others
 
@@ -619,9 +621,9 @@ for a template you created, the row carries a trash button that deletes it.
 
 The **editor** has **Title**, **Scope** and the **Template body**: the document itself, written with
 \`{{ … }}\` placeholders that fill in from the match or the player the report points at. A body can be read off a
-built-in and edited into your own. **Save** stores it as yours.
+built-in and edited into your own. **Save template** stores it as yours.
 
-The bottom-right corner of the editor holds the preview controls, in order: **Preview target**, **Preview**, **Save**.
+The bottom-right corner of the editor holds the preview controls, in order: **Preview target**, **Preview**, **Save template**.
 The target is a match for the match scope, and a player for the profile scope. **Preview** renders the body
 you are editing, unsaved, in a full-screen view that shows the document exactly as it would be written out, and the X or
 Escape closes it. Nothing is chosen for you: Preview stays off until you pick a target.
@@ -655,9 +657,9 @@ chip from the start. A built-in wears a **built-in** chip, and an edited built-i
 
 **Built-in components are edited in place.** Open one, change its source, and **Save** keeps the edit: it replaces the
 shipped version wherever that component appears. **Restore to default** discards the edit and brings the shipped version
-back. It sits beside **Use as my…**. A built-in's name stays as it is, and it can't be deleted.
+back. It sits beside **Use as my...**. A built-in's name stays as it is, and it can't be deleted.
 
-New content animates in by itself: a component's markup fades and rises in as it appears. Add \`data-no-animate\` to an element to leave it, and everything inside it, out of that.
+New content fades and rises in across the app, as set in **Settings → Appearance → Animate new content**. In a component's markup, add \`data-no-animate\` to an element to leave it, and everything inside it, out of that.
 
 The **editor** has the **Name** and the **Source** of the component. Under the source, the check reads **Valid** when the
 source is sound, or names the line that needs fixing. **Save** stays off until the check passes. A name is at most 60
@@ -679,7 +681,7 @@ redraws a component whose display failed, and the box's ✕ dismisses the error.
 **Delete** removes one of yours: the red button in the editor, or the trash button on the row. A component that a view
 uses can't be deleted until that view stops using it; the message names the view.
 
-**Use as my…** sets a view to one component. The menu lists **Match View** and **Profile View**, and marks the view the
+**Use as my...** sets a view to one component. The menu lists **Match View** and **Profile View**, and marks the view the
 open component already shows. Choosing a view writes it. Choosing the view the component already shows removes it, and the
 view goes back to its default. **Match View** replaces the tabs below the match header, and **Profile View** replaces the
 profile's panels. The header and the warnings stay where they are. A component you have not saved yet
@@ -771,12 +773,12 @@ and writes and multi-statement scripts are rejected before they run.
     title: 'Settings',
     blocks: `**Settings** (bottom of the sidebar), section by section:
 
-- **About** — the version, the one-line privacy statement, and **Check for Updates…**.
+- **About** — the version, a one-line description, and **Check for Updates…**, which checks GitHub Releases for a newer version.
 - **Data** — where your database, matches folder and demo copies live (with the copy count and total size), the parser version, and **Free all demo copies**. Matches keep everything they saved; Re-parse then needs your original file.
 - **Import dirs** — add or remove folders (**Add folder…**), **Reset to defaults**, and the **Copy demos into Spectra's data folder** toggle (on by default — see **Importing demos**).
 - **Background work** — **Parallel work**: how many heavy background tasks (imports, rules re-runs, asset extraction) run at once. 1 = one at a time; the default and maximum are this machine's parallelism, and a change applies to work already queued. **Memory headroom**: how much system memory must stay free before those tasks are allowed to start — in MB, default one gigabyte, 0 = never wait. While memory is at or below it, work waits instead of starting (nothing is cancelled or failed) and starts on its own as soon as memory frees; the background-work indicator shows "System memory low" while work is held back.
-- **CS2 data** — detects your Counter-Strike 2 install and reports what has been read (map data, icons, sounds, weapon data), with **Choose folder…** and **Read CS2 data**. Safe to re-run; worth re-running after a CS2 update.
-- **Appearance** — **Animate new content** comes first: **Match system** (the default) fades new pages, panels and rows in as they arrive unless the system asks for reduced motion, and **On** and **Off** override that. Below it are the presets that write CSS into the editor: theme (**Dark** / **Light**), font size (small / medium / large — the whole UI scales) and **Colorblind mode** (**On** / **Off**: it swaps the colours for ones easier to tell apart, adds shapes, patterns and labels across the app, the replay and heatmaps, and writes its colour rules into the CSS overrides; **Off** removes them). All apply immediately and are remembered.
+- **CS2 data** — detects your Counter-Strike 2 install (its path, or *not found*) and reports how many maps, icons and sounds have been read. **Choose folder…** points Spectra at the install, and **Read CS2 data** reads all of CS2 data, weapon data included; it stays off until an install is found. Safe to re-run; worth re-running after a CS2 update.
+- **Appearance** — **Animate new content** comes first: **Match system** (the default) fades new pages, panels and rows in as they arrive unless the system asks for reduced motion, and **On** and **Off** override that. Below it are the presets that write CSS into the editor: theme (**Dark** / **Light**), font size (small / medium / large — the whole UI scales) and **Colorblind mode** (**On** / **Off**: it swaps the colours for ones easier to tell apart, adds shapes, patterns and labels across the app, the replay and heatmaps, and writes its colour rules into the CSS overrides; **Off** removes them). Under the presets is the **CSS overrides** editor, a stylesheet layered on the base theme and text size: a preset button writes its rule into the editor, clicking it again replaces that rule, and edits apply as you type. **Reset overrides** clears the editor. It leaves **Colorblind mode** as it is, so colorblind mode stays on after a reset. All apply immediately and are remembered.
 - **Plugins** — **Build plugin…** opens a dialog where you name the plugin (its id derives from the name), pick your own metrics, report templates and components into it (type to search, click to add a chip — built-ins and installed plugin content stay with their source) and **Save plugin** writes the file — \`spectra-plugin.json\` by default — that you can hand to someone else. **Browse…** picks the plugin's \`spectra-plugin.json\` file (install takes that file — never a folder), and **Install from path** installs the file showing; enable, disable and remove them. They contribute metrics, report templates and components on the next list — no restart, and a plugin change recomputes the metric values it affects in the background right away: a re-enabled plugin's numbers refresh on their own, and a metric of yours that referenced one you removed reports the missing reference instead of keeping its old numbers. The panel's own warning stands: install only bundles you built or got from someone you trust; there is no auto-update.
 - **Audio & voice** — a **Run audio self-test** that checks Spectra can open your audio device, and the same volume faders the replay uses (they stay in sync). Sound effects are extracted from your local CS2 install; voice is decoded as the replay plays.
 - **Replay** — **Loop length (seconds)**: how long a loop spans around the playhead or an event (1–60, default 5). The transport's loop popover quick-range button and every event ▶ link — in the analysis views and in the replay's own event feed — arm exactly this width.
