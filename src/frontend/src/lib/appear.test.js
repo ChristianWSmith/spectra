@@ -262,3 +262,114 @@ test('missing element.animate is a no-op and does not throw', async () => {
     window.Element.prototype.animate = saved;
   }
 });
+
+// Becoming visible: a hide marker coming off animates the element. A pane that is display:
+// contents has no box, so its children animate instead.
+test('a hidden attribute removed shows its element, which animates', async () => {
+  const host = await makeHost();
+  const pane = document.createElement('div');
+  pane.hidden = true;
+  host.appendChild(pane);
+  await flush();
+  assert.equal(calls.length, 0, 'a premounted hidden pane is not animated on arrival');
+  pane.hidden = false;
+  await flush();
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].el, pane);
+});
+
+test('details gaining open animates the details element', async () => {
+  const host = await makeHost();
+  const details = document.createElement('details');
+  details.innerHTML = '<summary>s</summary><p>body</p>';
+  host.appendChild(details);
+  await flush();
+  calls.length = 0;
+  // The arrival above counts for the host's repeat window; wait it out so this one is judged alone.
+  await new Promise((r) => setTimeout(r, 1100));
+  details.setAttribute('open', '');
+  await flush();
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].el, details);
+});
+
+test('a warm-hidden tab pane shown by removing its class animates', async () => {
+  const host = await makeHost();
+  const pane = document.createElement('div');
+  pane.className = 'tab-pane warm-hidden';
+  host.appendChild(pane);
+  await flush();
+  calls.length = 0;
+  pane.classList.remove('warm-hidden');
+  await flush();
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].el, pane);
+});
+
+test('a display:contents pane animates its children, not the pane', async () => {
+  const host = await makeHost();
+  const pane = document.createElement('div');
+  pane.className = 'tab-pane warm-hidden';
+  pane.innerHTML = '<p>one</p><p>two</p>';
+  host.appendChild(pane);
+  await flush();
+  calls.length = 0;
+  pane.classList.remove('warm-hidden');
+  pane.style.display = 'contents';
+  await flush();
+  assert.equal(calls.length, 2, 'both children animate');
+  assert.deepEqual(calls.map((c) => c.el), [...pane.children]);
+});
+
+test('unrelated class and style writes never animate', async () => {
+  const host = await makeHost();
+  const pane = document.createElement('div');
+  pane.className = 'chart';
+  pane.style.display = 'block';
+  host.appendChild(pane);
+  await flush();
+  calls.length = 0;
+  pane.classList.add('active');
+  pane.style.width = '40px';
+  pane.style.display = 'flex';
+  await flush();
+  assert.equal(calls.length, 0);
+});
+
+test('a data-no-animate pane shown by class does not animate', async () => {
+  const host = await makeHost();
+  const pane = document.createElement('div');
+  pane.className = 'warm-hidden';
+  pane.setAttribute('data-no-animate', '');
+  host.appendChild(pane);
+  await flush();
+  pane.classList.remove('warm-hidden');
+  await flush();
+  assert.equal(calls.length, 0);
+});
+
+test('nested toggles in one batch animate only the outermost', async () => {
+  const host = await makeHost();
+  const outer = document.createElement('div');
+  outer.className = 'warm-hidden';
+  const inner = document.createElement('div');
+  inner.hidden = true;
+  outer.appendChild(inner);
+  host.appendChild(outer);
+  await flush();
+  calls.length = 0;
+  outer.classList.remove('warm-hidden');
+  inner.hidden = false;
+  await flush();
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].el, outer);
+});
+
+test('a pane added while hidden by class does not animate on arrival', async () => {
+  const host = await makeHost();
+  const pane = document.createElement('div');
+  pane.className = 'tab-pane warm-hidden';
+  host.appendChild(pane);
+  await flush();
+  assert.equal(calls.length, 0);
+});

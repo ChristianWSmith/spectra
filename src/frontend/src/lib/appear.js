@@ -34,6 +34,10 @@ const FULL = [
   { opacity: 1, translate: '0 0' },
 ];
 
+// The app's hide classes (style.css): a pane hidden with one of these has a box and is visibility
+// hidden, so its becoming visible is an arrival. Defined once here.
+export const HIDE_CLASSES = ['warm-hidden'];
+
 const SKIP = 'svg, canvas, [_echarts_instance_], .monaco-editor';
 const INSIDE_SKIP = 'canvas, [_echarts_instance_], .monaco-editor';
 const NO_TRANSLATE_TAGS = new Set(['TR', 'TBODY', 'THEAD', 'TFOOT', 'TD', 'TH']);
@@ -106,7 +110,13 @@ export function startAppear() {
     },
     { capture: true, passive: true },
   );
-  new MutationObserver(onMutations).observe(document.body, { childList: true, subtree: true });
+  new MutationObserver(onMutations).observe(document.body, {
+    childList: true,
+    subtree: true,
+    attributes: true,
+    attributeFilter: ['class', 'style', 'hidden', 'open'],
+    attributeOldValue: true,
+  });
 }
 
 // isTextTarget: is the event's target a field the user types into?
@@ -129,6 +139,8 @@ function typingScope() {
 // hatch live here; `opacityOnly` is set for elements whose own box must not move.
 function eligible(el) {
   if (!el.isConnected || el.closest('[data-no-animate]') || el.closest(SKIP)) return false;
+  // Premounted panes arrive hidden: nothing to show yet, so nothing to animate.
+  if (isHidden(el)) return false;
   const scope = typingScope();
   if (scope && (scope.contains(el) || el.contains(document.activeElement))) return false;
   return true;
@@ -147,17 +159,62 @@ function hasAncestorIn(el, set) {
   return false;
 }
 
+// isHidden: does the element carry one of the app's hide markers right now?
+function isHidden(el) {
+  if (el.hasAttribute('hidden') || el.style.display === 'none') return true;
+  return HIDE_CLASSES.some((c) => el.classList.contains(c));
+}
+
+// becameVisible: did this one attribute change show its element? Cheap by design: the old value
+// is a string test, and only the four watched attributes reach it. Charts and live views write
+// style constantly, so anything that is not a hide marker going away returns false at once.
+function becameVisible(rec) {
+  const el = rec.target;
+  const old = rec.oldValue;
+  if (old === null) return false;
+  switch (rec.attributeName) {
+    case 'hidden':
+      return !el.hasAttribute('hidden');
+    case 'open':
+      return false; // see onMutations: an added open is checked against its old value there
+    case 'class':
+      return HIDE_CLASSES.some((c) => old.includes(c)) && !isHidden(el);
+    case 'style':
+      return old.includes('display') && /display:\s*none/.test(old) && el.style.display !== 'none';
+    default:
+      return false;
+  }
+}
+
 function onMutations(records) {
   if (mode === 'off' || typeof Element.prototype.animate !== 'function') return;
   if (mode === 'system' && systemReducesMotion()) return;
   const removed = new Set();
   const added = new Set();
+  const shown = new Set();
   for (const r of records) {
+    if (r.type === 'attributes') {
+      const el = r.target;
+      if (r.attributeName === 'open') {
+        // open added on a disclosure or dialog: the old value was null, the new one is set.
+        if (r.oldValue === null && el.hasAttribute('open') && (el.tagName === 'DETAILS' || el.tagName === 'DIALOG')) shown.add(el);
+      } else if (becameVisible(r)) {
+        shown.add(el);
+      }
+      continue;
+    }
     for (const n of r.removedNodes) if (n instanceof Element) removed.add(n);
     for (const n of r.addedNodes) if (n instanceof Element) added.add(n);
   }
   // Still connected and not also removed in this batch (a move or reorder is not an arrival).
   const live = new Set([...added].filter((n) => n.isConnected && !removed.has(n)));
+  // A pane that became visible. display: contents has no box, so its children animate instead.
+  for (const el of shown) {
+    if (!el.isConnected || el.closest('[data-no-animate]')) continue;
+    const display = getComputedStyle(el).display;
+    if (display === 'contents') for (const c of el.children) live.add(c);
+    else live.add(el);
+  }
   // Outermost arrivals only: a page arrives as one piece.
   const top = [...live].filter((n) => !hasAncestorIn(n, live));
   if (!top.length) return;
