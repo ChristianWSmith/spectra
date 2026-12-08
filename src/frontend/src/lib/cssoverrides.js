@@ -71,8 +71,6 @@ const BODY = {
     '  --muted: #989898;',
     '}',
   ],
-  // !important is needed: applyFontSize writes an inline font-size on :root,
-  // which beats any stylesheet rule that is not important.
   // The colorblind block mirrors style-m3b.css exactly, so inserting it changes nothing by itself.
   // Both rules have the built-in selectors and specificity, and this sheet comes after it.
   on: [
@@ -83,6 +81,8 @@ const BODY = {
     ...Object.entries(COLORBLIND_TOKENS.light).map(([k, v]) => `  ${k}: ${v};`),
     '}',
   ],
+  // !important is needed: applyFontSize writes an inline font-size on :root,
+  // which beats any stylesheet rule that is not important.
   small: [':root {', `  font-size: ${FONT_SIZE_PX.small} !important;`, '}'],
   medium: [':root {', `  font-size: ${FONT_SIZE_PX.medium} !important;`, '}'],
   large: [':root {', `  font-size: ${FONT_SIZE_PX.large} !important;`, '}'],
@@ -167,8 +167,6 @@ export function applyPreset(text, key) {
   const block = blockText(key).split('\n').join(eol);
   const spans = findBlocks(text, CATEGORY[key]).map((s) => wholeLines(text, s));
   if (spans.length === 0) {
-    // The colorblind block goes first, so the user's own rules (later in the text) still win.
-    if (CATEGORY[key] === 'colorblind') return block + eol + text;
     const lead = text === '' || text.endsWith('\n') ? '' : eol;
     return text + lead + block + eol;
   }

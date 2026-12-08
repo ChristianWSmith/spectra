@@ -221,11 +221,11 @@ test('the colorblind block uses the built-in selectors, so it changes nothing by
   for (const [k, v] of Object.entries(COLORBLIND_TOKENS.dark)) assert.ok(C.includes(`  ${k}: ${v};`));
 });
 
-test('applyPreset(on) adds one colorblind block, first, and keeps user text after it', () => {
+test('applyPreset(on) adds one colorblind block after the user text, like the other presets', () => {
   const user = ':root { --bg: #000; }\n';
   const once = applyPreset(user, 'on');
   assert.equal(count(once, blockText('on')), 1);
-  assert.ok(once.indexOf(blockText('on')) < once.indexOf(':root { --bg'), 'the user rule comes later and wins');
+  assert.ok(once.startsWith(user), 'an @import at the top of the text stays first');
   assert.equal(applyPreset(once, 'on'), once, 'clicking On again gives the same text');
   assert.equal(count(applyPreset(applyPreset(once, 'light'), 'on'), blockText('on')), 1, 'theme clicks leave it alone');
 });
