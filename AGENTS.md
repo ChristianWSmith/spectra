@@ -155,6 +155,9 @@ spectacle -b -n -o /tmp/shot.png         # then Read the PNG
 All perf figures and visual smoke runs are Linux/X11 only — Windows
 timings are unmeasured.
 
+**New worktrees:** `scripts/new-worktree NAME [BASE]`. It leaves the golden demos out of the
+checkout and links `golden/` to the main checkout's copy, which is read-only by rule.
+
 ## Instance isolation (XDG)
 
 All runtime state lives in three XDG dirs, resolved exactly like the app

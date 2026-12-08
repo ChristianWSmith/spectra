@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+# new-worktree NAME [BASE] — add a worktree for an agent without copying the
+# golden demos. They are over 1 GB and never change, so the checkout leaves them
+# out (sparse checkout) and golden/ is a link to the main checkout's copy. Treat
+# it as read-only. The frontend's node_modules is linked the same way.
+#
+# With NAME starting "r-" the worktree is detached (research); otherwise it is
+# on a new branch work/NAME. BASE defaults to main.
+set -euo pipefail
+
+name=${1:?usage: new-worktree NAME [BASE]}
+base=${2:-main}
+repo=$(cd "$(dirname "$(git -C "$(dirname "$0")" rev-parse --path-format=absolute --git-common-dir)")" && pwd)
+dir=${SPECTRA_WORKTREES:-$HOME/.local/share/spectra-worktrees}/$name
+
+case $name in
+  r-*) git -C "$repo" worktree add -q --no-checkout --detach "$dir" "$base" ;;
+  *) git -C "$repo" worktree add -q --no-checkout -b "work/$name" "$dir" "$base" ;;
+esac
+
+# Everything below is set for this worktree only.
+git -C "$dir" sparse-checkout set --no-cone '/*' '!/golden/'
+# Without this, git sees the demos through the link and stops skipping them.
+git -C "$dir" config --worktree sparse.expectFilesOutsideOfPatterns true
+excludes=$(git -C "$dir" rev-parse --path-format=absolute --git-dir)/excludes
+printf '/golden\n/src/frontend/node_modules\n' >"$excludes"
+git -C "$dir" config --worktree core.excludesFile "$excludes"
+git -C "$dir" read-tree -mu HEAD
+ln -s "$repo/golden" "$dir/golden"
+[ -d "$repo/src/frontend/node_modules" ] && ln -s "$repo/src/frontend/node_modules" "$dir/src/frontend/node_modules"
+echo "$dir"
