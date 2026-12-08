@@ -202,8 +202,9 @@ test('groupZones leaves the bigger piece of a gap-bridged pair unchanged', () =>
   assert.deepEqual(g.cy, 50);
 });
 
-test('groupZones does not stretch a gap-bridged piece when another name lies in the stretch', () => {
-  // The gap box (x 100..110) is free, but the stretch strip (x 100..120) would cover Ramp at x 112..115.
+test('groupZones stretches a gap-bridged piece when another name already overlaps it', () => {
+  // The gap box (x 100..110) is free. The stretch strip (x 100..120) covers Ramp at x 112..115, but
+  // Ramp already lies over the small Long piece, so the stretch adds no new collision there.
   const zones = [
     { name: 'Long', label: 'Long', cz: 0, poly: rect(0, 0, 100, 100), cx: 50, cy: 50 },
     { name: 'Long', label: 'Long', cz: 0, poly: rect(110, 40, 120, 50), cx: 115, cy: 45 },
@@ -211,8 +212,45 @@ test('groupZones does not stretch a gap-bridged piece when another name lies in 
   ];
   const groups = groupZones(zones);
   const long = groups.find((g) => g.label === 'Long');
-  assert.deepEqual(long.outlines, [zones[0].poly, zones[1].poly]);
+  assert.deepEqual(long.outlines, [zones[0].poly, rect(100, 40, 120, 50)]);
   assert.equal(groups.length, 2);
+});
+
+test('groupZones does not join a gap-bridged pair when the gap brings new ground under another name', () => {
+  // Ramp reaches into the stretch's new ground (x 100..110) as well as over the small piece: the
+  // part in the new ground is a new collision, so the pair stays apart.
+  const zones = [
+    { name: 'Long', label: 'Long', cz: 0, poly: rect(0, 0, 100, 100), cx: 50, cy: 50 },
+    { name: 'Long', label: 'Long', cz: 0, poly: rect(110, 40, 120, 50), cx: 115, cy: 45 },
+    { name: 'Ramp', label: 'Ramp', cz: 0, poly: rect(104, 42, 115, 48), cx: 110, cy: 45 },
+  ];
+  const groups = groupZones(zones);
+  assert.equal(groups.length, 3, 'the two Long pieces stay apart');
+  assert.deepEqual(groups[0].outlines, [zones[0].poly]);
+  assert.deepEqual(groups[1].outlines, [zones[1].poly]);
+});
+
+test('groupZones keeps a stretch apart when its new ground reaches another name, though the gap is free', () => {
+  // Diagonal pieces: the gap box (x 100..110, y 100..110) is free of Ramp, but the stretch also
+  // adds x 110..120, y 100..110, where Ramp at x 112..116 sits: a new collision, so no stretch.
+  const zones = [
+    { name: 'Long', label: 'Long', cz: 0, poly: rect(0, 0, 100, 100), cx: 50, cy: 50 },
+    { name: 'Long', label: 'Long', cz: 0, poly: rect(110, 110, 120, 120), cx: 115, cy: 115 },
+    { name: 'Ramp', label: 'Ramp', cz: 0, poly: rect(112, 102, 116, 106), cx: 114, cy: 104 },
+  ];
+  const [long] = groupZones(zones).filter((g) => g.label === 'Long');
+  assert.deepEqual(long.outlines, [zones[0].poly, zones[1].poly]);
+});
+
+test('groupZones keeps a sliver of another name that touches the new ground from blocking a join', () => {
+  // Ramp reaches 0.1 units into the gap (x 100..110), over 6 units tall: 0.6 square units, no collision.
+  const zones = [
+    { name: 'Long', label: 'Long', cz: 0, poly: rect(0, 0, 100, 100), cx: 50, cy: 50 },
+    { name: 'Long', label: 'Long', cz: 0, poly: rect(110, 40, 120, 50), cx: 115, cy: 45 },
+    { name: 'Ramp', label: 'Ramp', cz: 0, poly: rect(109.9, 42, 115, 48), cx: 112, cy: 45 },
+  ];
+  const [long] = groupZones(zones).filter((g) => g.label === 'Long');
+  assert.deepEqual(long.outlines[1], rect(100, 40, 120, 50));
 });
 
 test('groupZones leaves a single piece unchanged', () => {
