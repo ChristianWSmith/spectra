@@ -79,18 +79,6 @@ func activeDutyPool(groups []MapGroup) []string {
 	return unionSorted(lists...)
 }
 
-// parseActiveDutyPool returns the active-duty pool named by a gamemodes.txt
-// body, sorted. The rule: a map group counts when it is named in the
-// "competitive" template AND its grouptype is "active" (see
-// parseCompetitiveGroups).
-func parseActiveDutyPool(data []byte) ([]string, error) {
-	groups, err := parseCompetitiveGroups(data)
-	if err != nil {
-		return nil, err
-	}
-	return activeDutyPool(groups), nil
-}
-
 // groupsFromVPK reads gamemodes.txt from an open pak01 and returns the
 // competitive map groups. A missing or unparsable file is an error the caller
 // reports; the probe then offers only the maps it already has.

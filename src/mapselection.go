@@ -9,6 +9,7 @@ import (
 
 	"github.com/ChristianWSmith/spectra/internal/data"
 	"github.com/ChristianWSmith/spectra/internal/mappack"
+	"github.com/ChristianWSmith/spectra/internal/store"
 )
 
 // mapSelectionFor resolves the map set of a run at cs2Dir from the saved
@@ -143,6 +144,40 @@ func setMapsSelected(cs2Dir string, names []string, selected bool, kvs *kvstore.
 		return err
 	}
 	return kvs.Set(prefsMapsOffKey, off)
+}
+
+// libraryMapNames returns a function that lists the distinct map names of the
+// library's matches (a workshop header's "workshop/<id>/" prefix is dropped).
+// A failed read is an empty list: the list then offers the maps on disk only.
+func libraryMapNames(st *store.Store) func() []string {
+	return func() []string {
+		if st == nil {
+			return nil
+		}
+		rows, err := st.MatchesByMap()
+		if err != nil {
+			return nil
+		}
+		set := map[string]bool{}
+		for _, r := range rows {
+			name := r.Map
+			if i := strings.LastIndex(name, "/"); i >= 0 {
+				name = name[i+1:]
+			}
+			set[name] = true
+		}
+		return sortedKeys(set)
+	}
+}
+
+// sortedKeys returns the keys of a set, sorted.
+func sortedKeys(set map[string]bool) []string {
+	out := make([]string, 0, len(set))
+	for k := range set {
+		out = append(out, k)
+	}
+	slices.Sort(out)
+	return out
 }
 
 // savedMapDeltasHeadless reads the saved map deltas for a headless run (the

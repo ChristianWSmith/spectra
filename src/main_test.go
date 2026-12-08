@@ -130,3 +130,22 @@ func TestSkipFirstRunPromptFlagParses(t *testing.T) {
 		t.Error("an unknown flag parsed without error")
 	}
 }
+
+// TestMapsFlagParses pins -maps: it takes the run's map list with -extract and
+// is empty by default (the saved selection applies).
+func TestMapsFlagParses(t *testing.T) {
+	def, err := parseCLIArgs([]string{"-extract"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if def.maps != "" {
+		t.Errorf("maps = %q without the flag, want empty (the saved selection)", def.maps)
+	}
+	o, err := parseCLIArgs([]string{"-extract", "-maps", "de_dust2,cs_office"})
+	if err != nil {
+		t.Fatalf("parse -maps: %v", err)
+	}
+	if got := parseMapList(o.maps); len(got) != 2 || got[0] != "de_dust2" || got[1] != "cs_office" {
+		t.Errorf("parsed maps = %v, want de_dust2 and cs_office", got)
+	}
+}

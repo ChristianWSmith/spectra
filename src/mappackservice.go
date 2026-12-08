@@ -137,6 +137,9 @@ type MapPackService struct {
 	// onCS2Read, when set, runs after each CS2 data read (the floor scan
 	// rescans against any new floor files). nil = nothing.
 	onCS2Read func()
+	// libraryMaps lists the map names the library has matches on (the map
+	// list offers them, so a map a match needs can be turned on). nil = none.
+	libraryMaps func() []string
 }
 
 // MapPackStatus reports what the frontend needs to decide whether to
@@ -276,7 +279,11 @@ func (s *MapPackService) resolveCS2Dir(cs2Dir string) string {
 // now. It reads the install on every call (about a fifth of a second), so the
 // list follows a changed install folder and a Valve pool change.
 func (s *MapPackService) GetMapChoices(cs2Dir string) MapChoices {
-	return probeMapChoices(s.resolveCS2Dir(cs2Dir), nil, s.kvs)
+	var known []string
+	if s.libraryMaps != nil {
+		known = s.libraryMaps()
+	}
+	return probeMapChoices(s.resolveCS2Dir(cs2Dir), known, s.kvs)
 }
 
 // SetMapsSelected records whether each named map is selected for future reads.

@@ -88,7 +88,7 @@ const gamemodesSnippet = `"GameModes.txt"
 `
 
 func TestParseActiveDutyPoolRule(t *testing.T) {
-	got, err := parseActiveDutyPool([]byte(gamemodesSnippet))
+	got, err := parseActiveDutyPoolForTest([]byte(gamemodesSnippet))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -102,13 +102,13 @@ func TestParseActiveDutyPoolRule(t *testing.T) {
 }
 
 func TestParseActiveDutyPoolMalformedAndMissing(t *testing.T) {
-	if _, err := parseActiveDutyPool([]byte(`"GameModes.txt" { "mapgroups" { "mg_x" { "maps" {`)); err == nil {
+	if _, err := parseActiveDutyPoolForTest([]byte(`"GameModes.txt" { "mapgroups" { "mg_x" { "maps" {`)); err == nil {
 		t.Error("malformed file parsed without error")
 	}
-	if _, err := parseActiveDutyPool([]byte(`"Other" { }`)); err == nil {
+	if _, err := parseActiveDutyPoolForTest([]byte(`"Other" { }`)); err == nil {
 		t.Error("file without a GameModes.txt block parsed without error")
 	}
-	if _, err := parseActiveDutyPool([]byte(`"GameModes.txt" { "mapgroups" { } }`)); err == nil {
+	if _, err := parseActiveDutyPoolForTest([]byte(`"GameModes.txt" { "mapgroups" { } }`)); err == nil {
 		t.Error("file without a competitive template parsed without error")
 	}
 	if pool := poolFromVPK(nil); pool != nil {
@@ -117,4 +117,14 @@ func TestParseActiveDutyPoolMalformedAndMissing(t *testing.T) {
 	if pool := ActiveDutyPool(t.TempDir()); pool != nil {
 		t.Errorf("empty dir pool = %v, want nil", pool)
 	}
+}
+
+// parseActiveDutyPoolForTest is the pool of a gamemodes.txt body: the maps of
+// the competitive template's active groups (see parseCompetitiveGroups).
+func parseActiveDutyPoolForTest(data []byte) ([]string, error) {
+	groups, err := parseCompetitiveGroups(data)
+	if err != nil {
+		return nil, err
+	}
+	return activeDutyPool(groups), nil
 }
