@@ -46,7 +46,7 @@
 }
 
 .econ-toggle-btn.active {
-  background: rgba(251, 172, 24, 0.14);
+  background: var(--accent-tint);
   color: var(--accent);
   font-weight: 600;
 }
@@ -143,7 +143,7 @@
 }
 
 .econ-guide {
-  stroke: rgba(251, 172, 24, 0.75);
+  stroke: var(--accent-55);
   stroke-width: 1;
   stroke-dasharray: 4 4;
   vector-effect: non-scaling-stroke;
@@ -292,9 +292,10 @@
    chip showed before the light fix, so the dark theme is unchanged; the light values (style-m3b.css,
    the light theme block) darken each hue to 4.5:1 on the chip fill over the light panels. */
 :root {
-  --chip-amber: var(--accent);
+  --chip-amber: var(--warn); /* warning-yellow chip (name kept from the amber era) */
+  --chip-full: #e6e6e6; /* buy class full: neutral, so it does not repeat pistol's yellow */
   --chip-ok: var(--success);
-  --chip-danger: var(--danger);
+  --chip-danger: var(--danger); /* follows --danger, so colourblind mode swaps it too */
   --chip-info: var(--info);
   --chip-force: #e8833a;
   --chip-molotov: #e8833a;
@@ -327,8 +328,8 @@
    pistol|eco|hero|force|full, empty → `unknown` — no label mapping). */
 .econ-cls.full,
 .cmp-class.full {
-  color: var(--chip-amber);
-  border-color: color-mix(in srgb, var(--chip-amber) 55%, transparent);
+  color: var(--chip-full);
+  border-color: color-mix(in srgb, var(--chip-full) 55%, transparent);
 }
 
 .econ-cls.force,
@@ -338,8 +339,9 @@
 }
 
 /* eco is a BUY CLASS, not a side — it wore var(--ct) (side vocabulary on
-   a non-side value). The buy-class palette is full=--accent,
-   force=#e8833a, pistol=#f2c94c; eco takes --success (a
+   a non-side value). The buy-class palette is full=--chip-full (neutral; it
+   was amber, which pistol's yellow then repeated), force=#e8833a, pistol=#f2c94c;
+   eco takes --success (a
    non-side token): green reads "saving money", stays clear of the CT/T
    pair, and the border follows the token (color-mix, the same 55%). */
 .econ-cls.eco,
@@ -965,7 +967,7 @@ canvas.heat-canvas {
 }
 
 .heat-stale {
-  color: var(--accent);
+  color: var(--warn);
 }
 
 /* M5 builder/console */
@@ -1254,12 +1256,12 @@ canvas.heat-canvas {
 }
 
 .bld-missing td {
-  opacity: 0.75;
+  opacity: 0.9;
 }
 
 .bld-missing td:nth-child(3),
 .bld-missing td:nth-child(4) {
-  color: var(--accent);
+  color: var(--warn);
 }
 
 .bld-egroup td {
@@ -1350,7 +1352,7 @@ canvas.heat-canvas {
 }
 
 .sql-col:hover {
-  background: rgba(251, 172, 24, 0.1);
+  background: var(--accent-12);
 }
 
 .sql-type {
@@ -1408,8 +1410,8 @@ canvas.heat-canvas {
 }
 
 .sql-trunc {
-  color: var(--accent);
-  border-color: var(--accent-50);
+  color: var(--warn);
+  border-color: var(--warn-50);
 }
 
 .sql-results {

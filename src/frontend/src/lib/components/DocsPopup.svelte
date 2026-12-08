@@ -236,16 +236,14 @@
 {/if}
 
 <style>
-  /* The search marks in the content: every match in the accent tint, the current one solid. */
+  /* The search marks in the content: every match takes the global mark wash (style.css), the current one solid. */
   .doc-body :global(mark.doc-hit) {
-    background: var(--accent-40);
     color: inherit;
-    border-radius: 2px;
   }
   .doc-body :global(mark.doc-hit.current) {
-    background: var(--accent);
+    background: var(--warn);
     color: var(--bg);
-    box-shadow: 0 0 0 2px var(--accent);
+    box-shadow: 0 0 0 2px var(--warn);
   }
 
   /* Dialog owns the backdrop/panel ELEMENTS, hence :global() — the

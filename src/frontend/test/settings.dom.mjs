@@ -983,12 +983,12 @@ console.log('I. plugin rows (the fixture renders them — structure, the text to
   const toggle = btns[0];
   const rm = btns[1];
   check(
-    'the toggle keeps its TEXT form: "Enabled" + aria-pressed + its hint title + .warn',
+    'the toggle keeps its TEXT form: "Enabled" + aria-pressed + its hint title + .on',
     !!toggle &&
       toggle.textContent.trim() === 'Enabled' &&
       toggle.getAttribute('aria-pressed') === 'true' &&
       toggle.title === 'Disable plugin' &&
-      toggle.classList.contains('warn'),
+      toggle.classList.contains('on'),
     toggle ? toggle.outerHTML.slice(0, 240) : 'no toggle',
   );
   check(

@@ -1750,8 +1750,8 @@ fromNow.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
 await sleep();
 check(
   'editing a bound while looping turns it off',
-  loopBtn.getAttribute('aria-pressed') === 'false' && !loopBtn.classList.contains('warn'),
-  `${loopBtn.getAttribute('aria-pressed')} warn=${loopBtn.classList.contains('warn')}`,
+  loopBtn.getAttribute('aria-pressed') === 'false' && !loopBtn.classList.contains('on'),
+  `${loopBtn.getAttribute('aria-pressed')} warn=${loopBtn.classList.contains('on')}`,
 );
 check(
   'the edit itself still landed (from 0:01)',
@@ -1778,8 +1778,8 @@ check(
   skipBtn ? JSON.stringify(skipBtn.textContent) : 'missing',
 );
 check(
-  'skip-freeze starts OFF on a fresh profile (aria-pressed=false, no warn)',
-  skipBtn?.getAttribute('aria-pressed') === 'false' && !skipBtn.classList.contains('warn'),
+  'skip-freeze starts OFF on a fresh profile (aria-pressed=false, no on)',
+  skipBtn?.getAttribute('aria-pressed') === 'false' && !skipBtn.classList.contains('on'),
   skipBtn?.getAttribute('aria-pressed'),
 );
 check(
@@ -1790,11 +1790,11 @@ check(
 click(skipBtn);
 await sleep();
 check(
-  'clicking arms it (aria-pressed + warn) and persists the skip_freeze pref',
+  'clicking arms it (aria-pressed + on) and persists the skip_freeze pref',
   skipBtn.getAttribute('aria-pressed') === 'true' &&
-    skipBtn.classList.contains('warn') &&
+    skipBtn.classList.contains('on') &&
     globalThis.__prefs['skip_freeze'] === true,
-  `${skipBtn.getAttribute('aria-pressed')} warn=${skipBtn.classList.contains('warn')} pref=${JSON.stringify(globalThis.__prefs['skip_freeze'])}`,
+  `${skipBtn.getAttribute('aria-pressed')} warn=${skipBtn.classList.contains('on')} pref=${JSON.stringify(globalThis.__prefs['skip_freeze'])}`,
 );
 click(skipBtn); // back OFF — the sections below must never skip a freeze
 await sleep();
@@ -1814,8 +1814,8 @@ click(controls.querySelector('#rp-seek-fwd')); // 640 → 960, landing frame 9 >
 await sleep();
 check(
   'a +5s seek landing past loopTo cancels the loop (trigger un-warns)',
-  loopBtn.getAttribute('aria-pressed') === 'false' && !loopBtn.classList.contains('warn'),
-  `${loopBtn.getAttribute('aria-pressed')} warn=${loopBtn.classList.contains('warn')}`,
+  loopBtn.getAttribute('aria-pressed') === 'false' && !loopBtn.classList.contains('on'),
+  `${loopBtn.getAttribute('aria-pressed')} warn=${loopBtn.classList.contains('on')}`,
 );
 // Bounds RETAIN: the guard only flips the flag, so reopening the
 // popover shows the same times (only a bound EDIT rewrites them). The
@@ -2098,8 +2098,8 @@ check(
 );
 check(
   'it ARMS the loop (bounds-then-arm — never the bound-edit rule that disables)',
-  loopBtn.getAttribute('aria-pressed') === 'true' && loopBtn.classList.contains('warn'),
-  `${loopBtn.getAttribute('aria-pressed')} warn=${loopBtn.classList.contains('warn')}`,
+  loopBtn.getAttribute('aria-pressed') === 'true' && loopBtn.classList.contains('on'),
+  `${loopBtn.getAttribute('aria-pressed')} warn=${loopBtn.classList.contains('on')}`,
 );
 check(
   'the quick range writes no navigation (the harness query carries no loop= promise)',

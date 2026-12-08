@@ -481,13 +481,13 @@
   }
 
   /* Follow is UI STATE (the camera's target), not side/identity — the
-     same amber (--accent) the stage's follow ring wears, as a BORDER
+     same amber (--replay-amber) the stage's follow ring wears, as a BORDER
      tint so the player-color box-shadow stays the card's ONLY ring:
      never outline on any .pc-card rule (player-card.dom.mjs's one-ring
      pin scans them all), and no second shadow that could fight the
      .pc-color ring it may sit beside. */
   .pc-card.pc-follow {
-    border-color: var(--accent-55);
+    border-color: var(--replay-amber-55);
   }
 
   /* --- Fixed-height rows (no card may ever resize) ----------------------
@@ -677,7 +677,7 @@
   }
 
   .pc-fill-mid {
-    background: var(--accent);
+    background: var(--replay-amber);
   }
 
   .pc-fill-low {

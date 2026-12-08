@@ -913,7 +913,7 @@ const paletteRule = (src, sel) => {
   return close < 0 ? null : src.slice(open + 1, close);
 };
 const PALETTE = {
-  full: 'var(--chip-amber)',
+  full: 'var(--chip-full)',
   force: 'var(--chip-force)',
   eco: 'var(--chip-ok)',
   hero: 'var(--chip-hero)',

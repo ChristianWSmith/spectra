@@ -1762,7 +1762,7 @@
             {:else}
               <button
                 class="btn small"
-                class:warn={p.enabled}
+                class:on={p.enabled}
                 disabled={op === 'busy'}
                 aria-pressed={p.enabled}
                 onclick={() => togglePlugin(p)}

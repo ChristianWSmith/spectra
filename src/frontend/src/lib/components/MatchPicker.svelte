@@ -12,6 +12,7 @@
   // buttons; aria-activedescendant on the combobox points at the
   // highlighted option.
   import { fmtDate, fmtDuration } from '../fmt.js';
+  import { teamClass } from '../teams.js';
   import * as S from '../strings/index.js'; // chrome copy (strings-audit Check B)
   import StatusChip from './StatusChip.svelte';
   import Popover from './Popover.svelte';
@@ -136,7 +137,7 @@
     {#if cur}
       <span class="mp-trigger-map">{cur.map || 'unknown'}</span>
       <span class="mp-trigger-score num"
-        ><span class="ct">{cur.scoreCT}</span>–<span class="t">{cur.scoreT}</span></span
+        ><span class={teamClass('ct')}>{cur.scoreCT}</span>–<span class={teamClass('t')}>{cur.scoreT}</span></span
       >
       <span class="mp-trigger-id mono muted">#{cur.id}</span>
     {:else}
@@ -178,7 +179,7 @@
               <span class="mp-line1">
                 <span class="mp-map">{m.map || 'unknown'}</span>
                 <span class="mp-score num"
-                  ><span class="ct">{m.scoreCT}</span>–<span class="t">{m.scoreT}</span></span
+                  ><span class={teamClass('ct')}>{m.scoreCT}</span>–<span class={teamClass('t')}>{m.scoreT}</span></span
                 >
                 <span class="spacer"></span>
                 <span class="chip round-chip" title={S.common.matchPickerRoundsTitle}>{m.realRounds}</span>

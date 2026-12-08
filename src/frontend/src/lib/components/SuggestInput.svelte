@@ -293,13 +293,13 @@
   }
 
   .sg-opt:hover {
-    background: var(--accent-12);
+    background: var(--accent-06);
   }
 
   /* Keyboard highlight: the row Enter would pick keeps an accent guide
      so it stays visible while the pointer hovers elsewhere. */
   .sg-opt.active {
-    background: var(--accent-12);
+    background: var(--accent-tint);
     box-shadow: inset 2px 0 0 var(--accent);
   }
 

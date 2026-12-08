@@ -1,11 +1,12 @@
 /* spectra — VS Code-derived dark modern theme (default).
    Surfaces/chrome follow VS Code Dark Modern (editor #1f1f1f, sidebar/list
    #181818, inputs #313131/#3b3b3b, secondary-button hover #2b2b2b, selection
-   #04395e → indigo-shifted, focus #007fd4 → indigo-shifted); the brand pair
-   #28397F (indigo) / #FBAC18 (amber)
-   substitutes VS Code's #007ACC/#0078d4 blues: indigo for primary
-   buttons / focus / badges / status-bar-like fills, amber for active
-   highlights (tabs, selected rows, sorted headers). Light mode lives in
+   #04395e → neutral-shifted, focus #007fd4 → white). Colour belongs to DATA:
+   the sides (CT blue, T orange) and teams (lime, magenta) are the only hues in
+   the chrome. Solid fill = action (primary button: white in dark, near-black in
+   light, with the text flipped to match). Outline or underline = selection or
+   a link, never a fill. Warning yellow appears only on real warnings and
+   cautions (muted audio, stale data). Light mode lives in
    style-m3b.css under [data-theme="light"], derived from Light+.
 
    Layering (index.html loads in this order): this file is the base layer —
@@ -36,33 +37,47 @@
   --text: #cccccc; /* terminal/default foreground */
   --muted: #989898; /* descriptions, placeholders (was #969696: 4.40:1 on input-bg #313131, now 4.51:1) */
   /* Brand pair — VS Code's #007ACC/#0078d4 substitutions */
-  --brand: #28397f;
-  --brand-hover: #334892; /* lightened, per button.hoverBackground dark */
-  --brand-active: #1f2d63;
-  --accent: #fbac18;
-  --accent-tint: rgba(251, 172, 24, 0.12); /* theme-adjusted wash (0.14 in light) */
-  /* Fixed accent alpha steps — theme-independent (light does not re-declare) */
-  --accent-55: rgba(251, 172, 24, 0.55);
-  --accent-50: rgba(251, 172, 24, 0.5);
-  --accent-45: rgba(251, 172, 24, 0.45);
-  --accent-40: rgba(251, 172, 24, 0.4);
-  --accent-12: rgba(251, 172, 24, 0.12); /* fixed step, unlike --accent-tint */
-  --accent-06: rgba(251, 172, 24, 0.06);
-  /* A component placed on a view (the match or profile view): a blue marker, distinct from the amber accent. */
-  --view: #5aa9e6;
-  /* Lists (list.* — neutral hover per Dark Modern, indigo selection) */
+  /* Brand = the PRIMARY ACTION fill. Neutral: near-white in dark (text on it is --btn-primary-fg,
+     near-black), so the primary button reads as the action without a hue. Hover/active dim it. */
+  --brand: #f2f2f2;
+  --brand-hover: #d6d6d6;
+  --brand-active: #bdbdbd;
+  /* Accent: WHITE in dark (light re-declares it near-black). Active tab edge, selected markers,
+     hover borders. Text on an accent fill uses --bg (dark on white, white on near-black). */
+  --accent: #f2f2f2;
+  --accent-tint: rgba(255, 255, 255, 0.07); /* theme-adjusted wash (selected rows, nav active): 0.07 keeps muted text above 4.5:1 and team text no worse than main on a selected row; the selected edge bar carries the state */
+  /* Fixed accent alpha steps (white here, black in light). Theme-independent steps. */
+  --accent-55: rgba(255, 255, 255, 0.44);
+  --accent-50: rgba(255, 255, 255, 0.4);
+  --accent-45: rgba(255, 255, 255, 0.36);
+  --accent-40: rgba(255, 255, 255, 0.32);
+  --accent-12: rgba(255, 255, 255, 0.1); /* fixed step, unlike --accent-tint */
+  --accent-06: rgba(255, 255, 255, 0.05);
+  /* Warning / caution / flagged / unsaved: a yellow a little yellower than the T orange
+     (OKLCh hue 93). Light re-declares it darker. */
+  --warn: #e8c547;
+  --warn-50: rgba(232, 197, 71, 0.5);
+  --warn-40: rgba(232, 197, 71, 0.4);
+  --warn-06: rgba(232, 197, 71, 0.06);
+  /* The replay's own amber (the follow ring and PlayerCard's mid-health fill). Kept literally
+     amber: the replay drawing is outside the palette change. */
+  --replay-amber: #fbac18;
+  --replay-amber-55: rgba(251, 172, 24, 0.55);
+  /* A component placed on a view (the match or profile view): a neutral light grey (10.2:1 on the panel). */
+  --view: #c4c4c4;
+  /* Lists (list.* — neutral hover per Dark Modern, violet-grey selection) */
   --list-hover: #2a2d2e; /* list.hoverBackground */
-  --list-hover-strong: #343e5f;
+  --list-hover-strong: #383838;
   /* Controls */
   --input-bg: #313131; /* input.background */
   --input-border: #3b3b3b; /* input.border */
   /* Dark focus ring is the accent (DESIGN 7.8: 2 px accent outline). The former
      indigo #0029d4 was about 1.9:1 against the dark surfaces (WCAG 1.4.11 needs 3:1). */
-  --focus: #fbac18;
+  --focus: #f2f2f2;
   --btn-border: rgba(255, 255, 255, 0.1); /* button.border #ffffff1a */
   --btn-bg: transparent; /* button.secondaryBackground #00000000 */
   --btn-hover-bg: #2b2b2b; /* button.secondaryHoverBackground */
-  --btn-primary-fg: #ffffff;
+  --btn-primary-fg: #161616; /* text AND icons AND check marks drawn on a --brand fill (16.2:1) */
   /* Floating widgets (editorWidget.background — popovers/modals/tooltips) */
   --widget-bg: #202020;
   /* Dark render stage (replay stage, heat canvas) */
@@ -74,7 +89,7 @@
   /* Editor / terminal surfaces (editor.*, terminal.*) */
   --editor-bg: #1f1f1f;
   --editor-fg: #cccccc;
-  --editor-sel: #264f78; /* terminal.selectionBackground */
+  --editor-sel: #3d3d3d; /* terminal.selectionBackground (neutral grey) */
   /* Tabs (editorGroupHeader.tabs* / tab.*) */
   --tab-strip: #181818;
   --tab-active-bg: #1f1f1f;
@@ -98,7 +113,7 @@
   --team-b-fill: #ef3cb3;
   --on-fill: #111111;
   --success: #4caf7d;
-  --danger: #e05b5b;
+  --danger: #ee6e6e; /* destructive red; 5.0:1 on the chip fill, 6.0:1 on the panel (was #e05b5b, 4.1:1 on the chip) */
   --nodata: #e8b923; /* no-data dot: its own yellow, not a team colour */
   /* Replay canvas stage. The canvas paints its own dark ground in BOTH themes, so it reads these
      (never the light theme's values). Colorblind mode redefines them in style-m3b.css. */
@@ -318,12 +333,12 @@ textarea.mono {
 
 /* Amber note — one-off informational callout (replay/heat/explorer). */
 .note-amber {
-  color: var(--accent);
+  color: var(--warn);
   font-size: 0.88em;
   padding: 4px 10px;
-  border: 1px solid var(--accent-40);
+  border: 1px solid var(--warn-40);
   border-radius: var(--radius);
-  background: var(--accent-06);
+  background: var(--warn-06);
 }
 
 .sr-only {
@@ -375,10 +390,11 @@ textarea.mono {
   color: var(--text);
 }
 
-/* Active highlight: amber wash + amber glyph (no ASCII brackets). */
+/* Active highlight: accent wash + accent glyph (no ASCII brackets). */
 .nav-item.active {
   color: var(--accent);
   background: var(--accent-tint);
+  box-shadow: inset 2px 0 0 var(--accent); /* the selected edge (hover is a wash only) */
 }
 
 /* Disabled action — the Match tab before a match has been opened this
@@ -619,6 +635,12 @@ button.chip:focus-visible {
   font-weight: 400;
 }
 
+/* Muted counts and hints inside a primary button sit on the white/near-black fill: they take its
+   text colour (a muted grey on the white fill is 2.6:1 in the replay Filters toggle). */
+.btn.primary .muted {
+  color: var(--btn-primary-fg);
+}
+
 .btn.primary:hover {
   background: var(--brand-hover);
   border-color: transparent;
@@ -643,9 +665,10 @@ button.chip:focus-visible {
   color: var(--danger);
 }
 
+/* WARN: a real caution state only (audio muted, a source muted). Never an ordinary action. */
 .btn.warn {
-  border-color: var(--accent);
-  color: var(--accent);
+  border-color: var(--warn);
+  color: var(--warn);
 }
 
 .btn.small {
@@ -663,9 +686,46 @@ button.chip:focus-visible {
   background: var(--btn-hover-bg);
 }
 
-.btn:disabled {
-  opacity: 0.4;
+/* Disabled: muted text on the normal surface (4.9:1 dark, 5.2:1 light), not a dimmed label. */
+
+/* DISABLED, every button kind (secondary, primary, warn, on, danger, ghost): no fill, a dashed
+   outline and muted text, in both themes (muted 6.2:1 dark, 5.8:1 light on the panel). Hover and
+   active are suppressed, and the rule sits after the kind rules so it wins at equal specificity. */
+.btn:disabled,
+.btn:disabled:hover,
+.btn:disabled:active,
+.btn.primary:disabled,
+.btn.primary:disabled:hover,
+.btn.primary:disabled:active,
+.btn.danger:disabled,
+.btn.danger:disabled:hover,
+.btn.warn:disabled,
+.btn.warn:disabled:hover,
+.btn.on:disabled,
+.btn.on:disabled:hover {
+  opacity: 1;
+  background: transparent;
+  border: 1px dashed color-mix(in srgb, var(--muted) 60%, transparent);
+  color: var(--muted);
   cursor: not-allowed;
+}
+
+/* The focus ring sits 2 px outside a button, with a gap, so it stays visible on a white primary. */
+.btn:focus-visible {
+  outline-offset: 2px;
+}
+
+/* Links: text colour with an underline, never the browser default blue. */
+a {
+  color: var(--text);
+  text-decoration: underline;
+}
+
+/* A toggled-on button (a state, not a warning): outline and accent text, never a fill. */
+.btn.on {
+  color: var(--accent);
+  border-color: var(--accent);
+  background: var(--accent-tint);
 }
 
 .input {
@@ -761,24 +821,44 @@ input[type='checkbox'] {
   width: 14px;
   height: 14px;
   margin: 0;
-  border: 1px solid var(--input-border);
+  /* the box outline is a graphic: --muted (6:1 dark, 6:1 light), not the faint input border (1.5:1) */
+  border: 1px solid var(--muted);
   border-radius: var(--radius);
   background: var(--input-bg);
   cursor: pointer;
   position: relative;
 }
 
-input[type='checkbox']:checked {
+input[type='checkbox']:checked,
+input[type='checkbox']:indeterminate {
   background: var(--brand);
   border-color: var(--brand);
 }
 
-input[type='checkbox']:checked::after {
+input[type='checkbox']:checked:hover,
+input[type='checkbox']:indeterminate:hover {
+  background: var(--brand-hover);
+  border-color: var(--brand-hover);
+}
+
+/* The mark is a MASK filled with --btn-primary-fg (near-black on the white box in dark, white on
+   the near-black box in light), so it is never a fixed white that vanishes on a white fill. */
+input[type='checkbox']:checked::after,
+input[type='checkbox']:indeterminate::after {
   content: '';
   position: absolute;
   inset: 0;
-  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='none' stroke='%23ffffff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' d='M3.5 8.5l3 3 6-6'/%3E%3C/svg%3E")
-    center / 10px 10px no-repeat;
+  background: var(--btn-primary-fg);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' d='M3.5 8.5l3 3 6-6'/%3E%3C/svg%3E") center / 10px 10px no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' d='M3.5 8.5l3 3 6-6'/%3E%3C/svg%3E") center / 10px 10px no-repeat;
+}
+input[type='checkbox']:indeterminate::after {
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' d='M3.5 8h9'/%3E%3C/svg%3E") center / 10px 10px no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' d='M3.5 8h9'/%3E%3C/svg%3E") center / 10px 10px no-repeat;
+}
+input[type='checkbox']:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
 }
 
 input[type='checkbox']:focus-visible {
@@ -880,9 +960,14 @@ input[type='checkbox']:focus-visible {
    at "selected row" strength reads as a hit without shouting, and
    `color: inherit` beats the UA stylesheet's black-on-yellow so the text
    keeps the colour the surrounding surface already gave it. */
+mark.doc-hit.current {
+  background: var(--warn);
+  color: var(--bg); /* the current hit: solid yellow with dark text, 9.8:1 */
+}
+
 mark {
-  background: var(--accent-40);
-  color: inherit;
+  background: color-mix(in srgb, var(--warn) 14%, transparent);
+  color: var(--text);
   border-radius: 2px;
   padding: 0 1px;
 }
@@ -961,8 +1046,8 @@ mark {
   opacity: 1;
 }
 
-/* The pending marker (a read still in flight): one 6 px round dot in the CT side colour (--ct,
-   theme-switched by style-m3b.css). Its only styling lives here; components render it through
+/* The pending marker (a read still in flight): one 6 px round dot in neutral grey (--muted). It was
+   the CT side blue, but a read in flight is a state, not a side. Its only styling lives here; components render it through
    components/PendingDot.svelte and carry no copy of the rule. Text form (.pending-dot alone): inline,
    on its line, centred vertically. Box form (.pending-dot-box, <PendingDot box />): a flex wrapper
    that fills the box it is given and centres the dot in it. */
@@ -971,7 +1056,7 @@ mark {
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: var(--ct);
+  background: var(--muted);
   vertical-align: middle;
 }
 .pending-dot-box {
@@ -982,7 +1067,7 @@ mark {
   height: 100%;
   min-width: 0;
 }
-/* Tones (PendingDot tone=): the same dot, a different colour. Pending is the blue .pending-dot above. */
+/* Tones (PendingDot tone=): the same dot, a different colour. Pending is the grey .pending-dot above. */
 .pending-dot-nodata { background: var(--nodata); }
 .pending-dot-failed,
 .pending-dot-na { background: var(--danger); }
@@ -1032,7 +1117,7 @@ mark {
 }
 
 .chip.bad {
-  color: var(--danger);
+  color: var(--chip-danger);
   border-color: color-mix(in srgb, var(--danger) 50%, transparent);
 }
 
@@ -1095,8 +1180,8 @@ mark {
 }
 
 .chip.flag {
-  color: var(--accent);
-  border-color: var(--accent-40);
+  color: var(--muted);
+  border-color: var(--border);
   padding: 0 5px;
   font-size: 0.7em;
 }
@@ -1113,8 +1198,8 @@ mark {
 /* Fact/inference badge (PRD §6.1): the throw log's inferred form chip. The computed twin
    (.chip.badge-computed) had no user and is gone. Its case is the chip rule's (lowercase). */
 .chip.badge-inferred {
-  color: var(--accent);
-  border-color: var(--accent-55);
+  color: var(--warn);
+  border-color: var(--warn-50);
   border-style: dashed;
   letter-spacing: 0.05em;
   font-size: 0.66em;
@@ -1422,6 +1507,11 @@ mark {
 .data-table tbody tr.active {
   background: var(--accent-tint);
 }
+/* Selected vs hovered: the hover wash is the list grey, so the selected row also wears a white
+   edge bar on its first cell (the marker colourblind mode already used). */
+.data-table tbody tr.active > td:first-child {
+  box-shadow: inset 3px 0 0 var(--accent);
+}
 
 .data-table .name-cell {
   white-space: nowrap;
@@ -1477,7 +1567,7 @@ mark {
    [data-file-drop-target] element (the whole Library view). */
 .view.file-drop-target-active .dropzone {
   border-color: var(--accent);
-  background: rgba(251, 172, 24, 0.05);
+  background: var(--accent-06);
 }
 
 .empty {
@@ -1645,6 +1735,9 @@ mark {
 
 .lib-filter.active {
   border-color: var(--accent);
+  background: var(--accent-tint);
+  box-shadow: inset 2px 0 0 var(--accent);
+  font-weight: 600;
 }
 
 /* Focus must still show on an ACTIVE facet (the accent border would
@@ -1652,6 +1745,13 @@ mark {
    paints the border, and this rule outranks .lib-filter.active by order). */
 .lib-filter:focus-visible {
   border-color: var(--focus);
+}
+
+/* Focus is an OUTSIDE ring with a 2 px gap; selection is an INSET edge bar or a border. Keeping
+   the two shapes apart is what lets a focused item that is also selected read as both. */
+:is(.tab, .lib-filter, .rep-tpl, .nav-item, .lm-row, .cb-row, .th-sort):focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
 }
 
 /* Row-action separators, both library tables: the actions <td> must STAY
@@ -1758,7 +1858,7 @@ mark {
 }
 
 .warnings-panel {
-  border-color: var(--accent-40);
+  border-color: var(--warn-40);
 }
 
 .content-panel {
@@ -1781,7 +1881,7 @@ mark {
   content: '\ea6c' ' ';
   font-family: 'codicon';
   font-weight: normal;
-  color: var(--accent);
+  color: var(--warn);
 }
 
 /* Round strip */
@@ -2458,7 +2558,10 @@ button.rcut.rcut-side-t {
    — a ~32% gap over the canvas chat's bottom-left 40% cap (CHAT_MAX_W),
    the only other overlay down there (the renderer draws nothing in the
    bottom-right region). Rows ellipsize instead of widening past it. */
+/* The replay controls sit on a FIXED dark glass in both themes (rgba(14,17,22,.85) below), so their
+   text is fixed light, not the theme's --text (which is dark in light mode). */
 .rp-ctrl-list {
+  color: #e6e6e6; /* the one text colour of the fixed dark glass (both themes); .rp-ctrl-warn overrides it */
   position: absolute;
   bottom: 8px;
   right: 8px;
@@ -2469,10 +2572,9 @@ button.rcut.rcut-side-t {
   max-width: calc(28% - 8px);
   padding: 2px 8px 2px 4px;
   background: rgba(14, 17, 22, 0.85);
-  border: 1px solid var(--accent-40);
+  border: 1px solid rgba(255, 255, 255, 0.32); /* fixed light edge: the theme accent is near-black in light */
   border-radius: var(--radius);
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
-  color: var(--text);
   font-size: 0.78em;
   line-height: 1.6;
 }
@@ -2528,7 +2630,7 @@ button.rcut.rcut-side-t {
    backdrop (a nested callout box inside the pill would double the
    chrome). */
 .rp-ctrl-warn {
-  color: var(--accent);
+  color: #e8c547; /* the dark-glass warn (10.7:1), not the light-theme --warn */
 }
 
 .replay-side {
@@ -2821,7 +2923,7 @@ button.rcut.rcut-side-t {
 }
 
 .scrub-marker.plant {
-  background: var(--accent);
+  background: var(--warn);
 }
 
 .scrub-marker.det {
@@ -3028,6 +3130,7 @@ button.rcut.rcut-side-t {
 
 .lm-row.active {
   background: var(--accent-tint);
+  box-shadow: inset 2px 0 0 var(--accent); /* selected = edge bar; hover is the list wash */
 }
 
 /* The row's main hit area (select → detail) — a real button so the ▶
