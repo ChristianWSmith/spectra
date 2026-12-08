@@ -136,7 +136,6 @@ export const BUILTIN_HELPERS = Object.freeze({
     openPlayer: 'open a player’s profile',
     playerSideAt: 'the side (ct or t) a player held in a round, empty when unknown (the chat tag’s side)',
     playerTeamClass: 'the team colour class of a player by name or steam id (never the side colour)',
-    roundSideClassOf: 'a panel’s name colour class of a player (the team colour), bound to its match data',
     roundWinnerName: 'the team name of a round’s winner side (empty when the round cannot place it)',
     roundWinnerTeam: 'the winning team’s final side (ct or t) of a round, empty when the round cannot place it',
     roundClock: 'a round time as a clock',

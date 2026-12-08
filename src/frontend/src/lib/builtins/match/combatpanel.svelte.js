@@ -11,7 +11,7 @@
 //   });
 
 import { onMount } from 'svelte';
-import { roundSideClassOf, openReplay, matchTab, errText, loadLoopSecs, LOOP_SECS_DEFAULT, whileCurrent, progressive } from '../../helperdefs.js';
+import { playerTeamClass, openReplay, matchTab, errText, loadLoopSecs, LOOP_SECS_DEFAULT, whileCurrent, progressive } from '../../helperdefs.js';
 import { combatSideReads } from './combatdata.js';
 
 export function combatPanel(getSpectra, getMatchId, { read, apply }) {
@@ -27,7 +27,8 @@ export function combatPanel(getSpectra, getMatchId, { read, apply }) {
     loadLoopSecs().then((v) => (loopSecs = v));
   });
   // A name's colour is its team's (fixed all match), never the side of the round.
-  const nameCls = roundSideClassOf(() => ({ players }));
+  // The name colour class of a player (the team colour, never the side): by steam id, else by name.
+  const nameCls = (steamId, name) => playerTeamClass(players, steamId, name);
 
   // The list and the side inputs are progressive slots: each draws as its read settles (lib/progressive.js).
   // A read failure is the error line of the panel (no retry here), and it is reported to the frame.
