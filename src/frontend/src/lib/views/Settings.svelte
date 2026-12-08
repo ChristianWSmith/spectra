@@ -47,7 +47,7 @@
   // shows its Unsaved chip — never the URL, never web storage, and never
   // a silent write (Save rules is the only commit).
   import { seed, remember } from '../viewstate.svelte.js';
-  import { catalogMap, loadoutValue, TEAM_SIZE } from '../loadoutdefs.js';
+  import { catalogMap, loadoutOrder, loadoutValue, TEAM_SIZE } from '../loadoutdefs.js';
   import { probeAudio } from '../replay/audio.js';
   import { AUDIO_VOL_DEFAULT, FOOTSTEPS_VOL_DEFAULT, MUTE_DEFAULTS, MUTE_PREFS, prefMute, prefVolume } from '../replay/sfx.js';
   import { fmtBytes } from '../fmt.js';
@@ -1395,7 +1395,7 @@
           </div>
           <div class="lo-icons">
             {#if items.length}
-              {#each items as it (it.id)}
+              {#each loadoutOrder(items) as it (it.id)}
                 {#if iconURL(it.id, iconManifest)}
                   <img class="lo-ico" src={iconURL(it.id, iconManifest)} alt={it.id} title={it.id} />
                 {:else}

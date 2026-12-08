@@ -2022,6 +2022,63 @@ console.log('N2. pricesAvailable false: the cards show the setup note instead of
   await sleep(150);
 }
 
+console.log('N2b. stored loadouts shuffled: the cards draw primary, secondary, armor, kit, Zeus, utility (display only)');
+{
+  // The stored order is kept in the config (the dirty check compares it); the cards alone reorder.
+  // Mount with shuffled stored items, then restore the fixture.
+  unmount();
+  const wasLoadouts = RULES.loadouts;
+  RULES.loadouts = {
+    force: {
+      t: [{ id: 'Glock-18', qty: 1 }, { id: 'Kevlar + Helmet', qty: 1 }, { id: 'Galil AR', qty: 1 }],
+      ct: [{ id: 'MP9', qty: 1 }],
+    },
+    full: {
+      t: [{ id: 'Flashbang', qty: 2 }, { id: 'Defuse Kit', qty: 1 }, { id: 'AK-47', qty: 1 }, { id: 'Zeus x27', qty: 1 }],
+      ct: [{ id: 'Defuse Kit', qty: 1 }, { id: 'Flashbang', qty: 2 }, { id: 'Zeus x27', qty: 1 }, { id: 'Kevlar + Helmet', qty: 1 }, { id: 'M4A1', qty: 1 }, { id: 'USP-S', qty: 1 }],
+    },
+  };
+  const t3 = document.createElement('div');
+  document.body.appendChild(t3);
+  inst = mount(mod.default, {
+    target: t3,
+    props: { openDocs: () => {} },
+  });
+  await sleep(150);
+  const cards = [...t3.querySelectorAll('.lo-card')];
+  // Cards read T Force, CT Force, T Full, CT Full.
+  const shown = (c) => [...c.querySelectorAll('.lo-ico')].map((e) => e.getAttribute('title'));
+  const want = {
+    tForce: ['Galil AR', 'Glock-18', 'Kevlar + Helmet'],
+    tFull: ['AK-47', 'Defuse Kit', 'Zeus x27', 'Flashbang'],
+    ctFull: ['M4A1', 'USP-S', 'Kevlar + Helmet', 'Defuse Kit', 'Zeus x27', 'Flashbang'],
+  };
+  check('N2b: four cards render for the shuffled loadouts', cards.length === 4, String(cards.length));
+  check(
+    'N2b: a T card reads primary, secondary, armor first, then the kit, Zeus and grenades',
+    JSON.stringify(shown(cards[0])) === JSON.stringify(want.tForce),
+    JSON.stringify(shown(cards[0])),
+  );
+  check(
+    'N2b: a T full card reads the rifle first, then kit, Zeus and the grenades',
+    JSON.stringify(shown(cards[2])) === JSON.stringify(want.tFull),
+    JSON.stringify(shown(cards[2])),
+  );
+  check(
+    'N2b: a CT full card reads primary, secondary, armor, kit, Zeus, then grenades (no mirror)',
+    JSON.stringify(shown(cards[3])) === JSON.stringify(want.ctFull),
+    JSON.stringify(shown(cards[3])),
+  );
+  check(
+    'N2b: no item dropped and the grenade quantity stays ×2',
+    /×2/.test(cards[3].querySelector('.lo-icons')?.textContent || '') &&
+      shown(cards[2]).length === 4 && shown(cards[3]).length === 6,
+  );
+  RULES.loadouts = wasLoadouts;
+  unmount();
+  t3.remove();
+}
+
 console.log('N3. first-run extraction: the loadout cards re-read the prices and catalog with no remount and no Settings button');
 {
   // Mounted on a fresh install: no extracted prices, empty catalog.

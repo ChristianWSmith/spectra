@@ -21,7 +21,9 @@ import {
   sideAllowed,
   utilityCount,
   orderIssue,
+  loadoutOrder,
 } from './loadoutdefs.js';
+import { gearCategory } from './econ.js';
 
 const CATALOG = [
   { id: 'AK-47', category: 'primary', price: 2700 },
@@ -301,4 +303,42 @@ test('pickBlocked: four grenades disable the remaining picks, never an error', (
   // Before the ceiling everything is pickable, and non-utility never blocks.
   assert.equal(pickBlocked(molotov, [], byId), null);
   assert.equal(pickBlocked(CATALOG.find((c) => c.id === 'AK-47'), four, byId), null);
+});
+
+// loadoutOrder — the card order is the economy gear table's order (econ.js gearCompare).
+// The catalog ids are the canonical spellings, so each must land in its own category,
+// never "unknown" (an unknown id would sort last and read as a missing item).
+const CATALOG_CATEGORIES = {
+  primary: ['Galil AR', 'FAMAS', 'AK-47', 'M4A4', 'M4A1', 'SG 553', 'AUG', 'SSG 08', 'AWP', 'SCAR-20', 'G3SG1',
+    'MP7', 'MP9', 'PP-Bizon', 'MAC-10', 'UMP-45', 'P90', 'MP5-SD', 'Sawed-Off', 'Nova', 'MAG-7', 'XM1014', 'M249', 'Negev'],
+  secondary: ['P2000', 'Glock-18', 'P250', 'Desert Eagle', 'Five-SeveN', 'Dual Berettas', 'Tec-9', 'CZ75 Auto', 'USP-S', 'R8 Revolver'],
+  armor: ['Kevlar Vest', 'Kevlar + Helmet'],
+  kit: ['Defuse Kit'],
+  zeus: ['Zeus x27'],
+  utility: ['HE Grenade', 'Flashbang', 'Smoke Grenade', 'Molotov', 'Incendiary Grenade', 'Decoy Grenade'],
+};
+
+test('every catalog id has its economy category, never unknown', () => {
+  for (const [cat, ids] of Object.entries(CATALOG_CATEGORIES)) {
+    for (const id of ids) assert.equal(gearCategory(id), cat, id);
+  }
+});
+
+test('loadoutOrder: a shuffled card reads primary, secondary, armor, kit, Zeus, utility', () => {
+  const stored = [
+    { id: 'Flashbang', qty: 2 }, { id: 'Defuse Kit', qty: 1 }, { id: 'Kevlar + Helmet', qty: 1 },
+    { id: 'Zeus x27', qty: 1 }, { id: 'Glock-18', qty: 1 }, { id: 'M4A1', qty: 1 },
+  ];
+  assert.deepEqual(
+    loadoutOrder(stored).map((x) => [x.id, x.qty]),
+    [['M4A1', 1], ['Glock-18', 1], ['Kevlar + Helmet', 1], ['Defuse Kit', 1], ['Zeus x27', 1], ['Flashbang', 2]],
+  );
+});
+
+test('loadoutOrder: within a category the stored order holds; nothing dropped; input not mutated', () => {
+  const stored = [{ id: 'MP9', qty: 1 }, { id: 'AK-47', qty: 1 }, { id: 'Mystery', qty: 3 }, { id: 'Galil AR', qty: 1 }];
+  const before = JSON.stringify(stored);
+  assert.deepEqual(loadoutOrder(stored).map((x) => x.id), ['MP9', 'AK-47', 'Galil AR', 'Mystery']);
+  assert.equal(JSON.stringify(stored), before);
+  assert.deepEqual(loadoutOrder(undefined), []);
 });
