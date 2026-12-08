@@ -1108,12 +1108,15 @@ console.log('J. the plugin source row: the read-only display, the ONE file picke
   // this button — once InstallPlugin resolves it must read Install from
   // path again (disabled only because the cleared display has no path),
   // never stick on Installing….
+  // The label swap keeps both words in the DOM (the hidden stage holds its
+  // width), so the check reads only the visible stage.
+  const visibleInstall = install
+    ? [...install.querySelectorAll('.swap-label > span:not(.swap-off)')].map((n) => n.textContent).join('')
+    : '';
   check(
     'the button leaves Installing… once the call resolves (the reported stall must not recur)',
-    !!install &&
-      install.textContent.includes('Install from path') &&
-      !body().includes('Installing…'),
-    install ? `text=${install.textContent.trim()} disabled=${install.disabled}` : 'missing',
+    !!install && visibleInstall.includes('Install from path') && !visibleInstall.includes('Installing'),
+    install ? `text=${visibleInstall.trim()} disabled=${install.disabled}` : 'missing',
   );
 
   // A second round: the row re-arms from a fresh pick and installs again.

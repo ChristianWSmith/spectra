@@ -117,8 +117,8 @@ function newEntry() {
     bundle: null, // the resolved bundle (eviction counts these)
     rejected: false,
     stages,
-    progress: { stage: STAGE_LABEL.meta, done: 0, total: 0, unit: '' },
-    sig: `${STAGE_LABEL.meta}|0||0`,
+    progress: { stage: STAGE_LABEL.meta, done: 0, total: 0, unit: '', pct: 0 },
+    sig: `${STAGE_LABEL.meta}|0||0|0|0`,
     subs: new Set(),
   };
 }
@@ -135,6 +135,14 @@ function headStage(entry) {
 // only when something a viewer can SEE changed: the stage, the denominator
 // or the PERMILLE bucket. The positions stream arrives in hundreds of
 // chunks and subscribers are Svelte state writes, not a firehose.
+//
+// Two figures ride the snapshot. done/total/unit are the head stage's own
+// (the detail line names its bytes or images). pct is the OVERALL fraction
+// the bar shows: each stage is one share of the ledger, completed stages
+// count whole and the head counts its own fraction (0 while indeterminate).
+// Stages never reopen, so pct only grows, and it does not restart at a
+// stage boundary the way the head's done/total does. pct is 0 whenever the
+// head is indeterminate, which keeps the spinner's contract.
 function publish(entry) {
   const st = headStage(entry);
   const p = {
@@ -142,9 +150,18 @@ function publish(entry) {
     done: st ? st.done : 0,
     total: st ? st.total : 0,
     unit: st ? st.unit : '',
+    pct: 0,
   };
-  const bucket = p.total > 0 ? Math.floor((p.done / p.total) * 1000) : 0;
-  const sig = `${p.stage}|${p.total}|${p.unit}|${bucket}`;
+  const headFrac = p.total > 0 ? Math.min(1, p.done / p.total) : 0;
+  if (!st) {
+    p.pct = 1; // every stage settled: the figure stays at its end, it does not reset
+  } else if (p.total > 0) {
+    let completed = 0;
+    for (const name of STAGES) if (entry.stages.get(name).complete) completed++;
+    p.pct = (completed + headFrac) / STAGES.length;
+  }
+  const bucket = Math.floor(headFrac * 1000);
+  const sig = `${p.stage}|${p.total}|${p.unit}|${bucket}|${Math.floor(p.pct * 1000)}`;
   if (sig === entry.sig) return;
   entry.sig = sig;
   entry.progress = p;

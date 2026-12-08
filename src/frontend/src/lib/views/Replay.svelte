@@ -2165,11 +2165,9 @@
     if (p.total > 0) return ` ${p.stage} — ${p.done} of ${p.total} images`;
     return ` ${p.stage}…`;
   });
-  const loadPct = $derived(
-    preloadProgress && preloadProgress.total > 0
-      ? Math.min(1, preloadProgress.done / preloadProgress.total)
-      : 0,
-  );
+  // The bar's figure is the preload's overall pct (monotone across stages);
+  // the detail line above keeps the head stage's own count.
+  const loadPct = $derived(preloadProgress && preloadProgress.pct > 0 ? Math.min(1, preloadProgress.pct) : 0);
 
   async function load() {
     loading = true;
@@ -2608,6 +2606,10 @@
       // setHud carries the score/round payload AND redraws (one draw per
       // engine change — it replaces the plain draw() that lived here).
       renderer.setHud(hudFor(st.tick));
+      if (recState === 'recording') {
+        const done = Math.min(recLenSec, Math.max(0, (st.tick - recStartTick) / recTickRate));
+        recElapsed = Math.max(recElapsed, done);
+      }
       if (recState === 'recording' && recEndFrame >= 0 && st.frame >= recEndFrame) stopClip();
     });
     input = attachReplayInput({
@@ -3063,6 +3065,12 @@
   let recChunks = [];
   let recAudioTap = null;
   let recStartTick = 0;
+  // Progress of the clip being recorded: game seconds captured so far (never
+  // goes back, so a seek during recording cannot rewind the chip) out of the
+  // clip's game-time length. Both are set in startClip.
+  let recElapsed = $state(0);
+  let recLenSec = $state(0);
+  let recTickRate = 1;
 
   function pickClipMime() {
     if (typeof MediaRecorder === 'undefined') return null;
@@ -3128,6 +3136,9 @@
     recChunks = [];
     recStartTick = data.ticks[startFrame];
     recEndFrame = endFrame;
+    recTickRate = tr;
+    recLenSec = (data.ticks[endFrame] - recStartTick) / tr;
+    recElapsed = 0;
     try {
       recorder = mime ? new MediaRecorder(stream, { mimeType: mime }) : new MediaRecorder(stream);
     } catch (e) {
@@ -3188,7 +3199,9 @@
       return;
     }
     // Native save dialog (lib/save.js): on cancel the clip is discarded
-    // silently, on write failure the error lands in the status chip.
+    // silently, on write failure the error lands in the status chip. The
+    // dialog can stay open for a while, so the chip says saving until it closes.
+    recState = 'saving';
     try {
       const path = await downloadBlob(`clip-${id}-${recStartTick}.webm`, blob);
       if (path) {
@@ -4230,7 +4243,7 @@
             <button
               class="btn clip-btn"
               class:primary={recState === 'recording'}
-              disabled={recState === 'encoding'}
+              disabled={recState === 'encoding' || recState === 'saving'}
               onclick={toggleRecord}
               aria-label={recState === 'recording' ? S.replay.stopClip : S.replay.recordClip}
               title={S.replay.recordClipTitle}
@@ -4240,20 +4253,25 @@
               <span
                 class="chip clip-state {recState === 'recording'
                   ? 'recording'
-                  : recState === 'encoding'
+                  : recState === 'encoding' || recState === 'saving'
                     ? 'busy'
                     : recState === 'saved'
                       ? 'ok'
                       : 'bad'}"
                 title={recNote}
                 role="status"
-                >{recState === 'recording'
-                  ? `recording · ${recNote}`
+                >{#if recState === 'encoding' || recState === 'saving'}<span
+                    class="chip-spin chip-spin-inline"
+                    aria-hidden="true"
+                  ></span>{/if}{recState === 'recording'
+                  ? S.fill(S.replay.recordingProgress, { elapsed: recElapsed.toFixed(1), length: recLenSec.toFixed(1) })
                   : recState === 'encoding'
                     ? S.replay.encodingState
-                    : recState === 'saved'
-                      ? `saved · ${recNote}`
-                      : recNote}</span
+                    : recState === 'saving'
+                      ? S.replay.savingState
+                      : recState === 'saved'
+                        ? `saved · ${recNote}`
+                        : recNote}</span
               >
               {#if recState === 'saved' || recState === 'error'}
                 <button class="btn small ghost" onclick={discardClip} title={S.replay.dismissLabel}><span class="codicon codicon-close"></span></button>

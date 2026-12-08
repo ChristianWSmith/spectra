@@ -251,8 +251,9 @@ test('a rejected preload nobody awaits never surfaces as an unhandled rejection'
 // reaches done === total — instead of staying indeterminate. The other
 // loadWorld phases (anchor/drop/buytime reads) report nothing, so the
 // stage's denominator is exactly the hydration work.
-test('the world stage carries a real denominator while the bundle hydrates grenades', async () => {
-  fresh();
+// The grenade-hydrating bundle script shared by the world-stage and the
+// overall-figure tests: a sidecar match whose anchor read carries three grenades.
+function scriptGrenadeBundle() {
   handlers.GetReplayMeta = () => ({
     hasSidecar: true,
     tickRate: 64,
@@ -279,6 +280,11 @@ test('the world stage carries a real denominator while the bundle hydrates grena
   handlers.GetGenericEvents = () => [];
   handlers.GetChat = () => [];
   handlers.GetBlindDurations = () => [];
+}
+
+test('the world stage carries a real denominator while the bundle hydrates grenades', async () => {
+  fresh();
+  scriptGrenadeBundle();
 
   const seen = [];
   const p = preloadReplay(55, { force: true });
@@ -303,6 +309,30 @@ test('the world stage carries a real denominator while the bundle hydrates grena
   } finally {
     off();
   }
+});
+
+// The overall bar figure (pct) is one ledger-wide fraction: it grows across
+// stage boundaries instead of restarting at each head stage's own 0. Stages
+// never reopen, so every snapshot's pct is >= the one before it, and the
+// figure ends at the last determinate reading instead of resetting.
+test('the overall preload figure only grows across stage boundaries', async () => {
+  fresh();
+  scriptGrenadeBundle();
+  const seen = [];
+  const p = preloadReplay(56, { force: true });
+  const off = onReplayPreloadProgress(56, (snap) => seen.push({ ...snap }));
+  try {
+    await p;
+  } finally {
+    off();
+  }
+  assert.ok(seen.length > 1, 'the ledger published more than once');
+  let last = 0;
+  for (const snap of seen) {
+    assert.ok(snap.pct >= last, `overall pct went backward: ${snap.pct} after ${last} (${JSON.stringify(snap)})`);
+    last = snap.pct;
+  }
+  assert.ok(last > 0, 'the overall figure moved');
 });
 
 // --- The per-stage form (replayStages): the progressive slots' promises. ---

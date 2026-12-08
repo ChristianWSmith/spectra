@@ -525,6 +525,9 @@ func TestScanEmitsProgressEvents(t *testing.T) {
 	if last == 0 {
 		t.Error("every hash point read 0 — no honest byte progress was reported")
 	}
+	if last != 1 {
+		t.Errorf("hash phase ended at %v, want 1 (the closing point lands the bar on its end)", last)
+	}
 
 	// The jobs table is untouched: a scan never creates or updates a job.
 	jobs, jerr := st.ListJobs()

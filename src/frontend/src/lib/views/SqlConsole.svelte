@@ -66,6 +66,8 @@
   let runError = $state('');
   let running = $state(false);
   let slow = $state(false);
+  // Whole seconds the running statement has taken; ticks while `slow` shows the chip.
+  let elapsed = $state(0);
 
   let history = $state([]);
   let historyError = $state('');
@@ -177,7 +179,12 @@
     slow = false;
     runError = '';
     resultPage = 1; // every run starts its grid at the first page
-    const timer = setTimeout(() => (slow = true), 200);
+    const started = Date.now();
+    let ticker = null;
+    const timer = setTimeout(() => {
+      slow = true;
+      ticker = setInterval(() => (elapsed = Math.floor((Date.now() - started) / 1000)), 250);
+    }, 200);
     try {
       const r = await runQuery(sql, 0, 0);
       if (r && r.err) {
@@ -195,8 +202,10 @@
       resultsOpen = false;
     } finally {
       clearTimeout(timer);
+      if (ticker) clearInterval(ticker);
       running = false;
       slow = false;
+      elapsed = 0;
       refreshHistory();
     }
   }
@@ -434,7 +443,10 @@
          it still right-aligns the slow chip. -->
     <div class="spacer"></div>
     {#if slow}
-      <span class="chip sql-running">{S.sqlconsole.slowChip}</span>
+      <span class="chip sql-running" role="status">
+        <span class="chip-spin chip-spin-inline" aria-hidden="true"></span>
+        {S.sqlconsole.slowChip} {S.fill(S.sqlconsole.slowElapsed, { s: elapsed })}
+      </span>
     {/if}
     <!-- The view's help affordance (HelpButton.svelte): the header's
          LAST element, right of the running chip — one `?`, primary
