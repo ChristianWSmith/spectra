@@ -347,9 +347,9 @@ CREATE TABLE IF NOT EXISTS events (
 	-- (extract.agg.capDamage), so a query-time SUM(events.dmg) can
 	-- never reproduce it (round 5 of the golden demo: 206 raw dmg on
 	-- one victim, fold credits <=100); the fact is row-local at ingest.
-	-- The enemy gate stays OFF this column: the tick join (player_ticks
-	-- sides) and the actor columns carry it (the weapon_damage seed
-	-- spells all three).
+	-- The enemy gate stays OFF this column: the round_player_sides join
+	-- and the actor columns carry it (the weapon_damage seed spells all
+	-- three).
 	-- No migration: the baseline only CREATEs — a stale dev DB lacks
 	-- the column and must be re-imported (wipe + re-import).
 	capped_dmg INTEGER NOT NULL DEFAULT 0,
@@ -695,42 +695,6 @@ CREATE TABLE IF NOT EXISTS metric_deps (
 	PRIMARY KEY (metric_id, dep_name)
 );
 
--- Per-tick player state: one row per (match, tick, present participant) at
--- the state-change grain. A row is written only when a participant's round,
--- side or alive changes (the first observation of a participant is
--- always written). "No row" therefore means "no change in these fields",
--- never "absent": the alive count and the clutch survivor read the roster
--- (round_player_sides, kills, disconnects), not row presence.
---
--- Position, movement and weapon are NOT here. They are dense per-tick facts
--- and live on encounter_window_samples (see below). Raw positions and the
--- full sparse state stream stay in the per-match sidecar (internal/sidecar).
---
--- Population: the per-frame state population (every playing participant,
--- dead included, through the takeover routing), restricted to COUNTED rounds:
--- frames before the first counted round's start tick and frames while a
--- discarded (knife/warmup/post-match) round is current are never written.
--- steam_id is the accumulator key (a bot keeps its synthetic 0xFF key).
--- round is the stored (counted, 1..N) round number at that frame.
---
--- Lifecycle: the rows STREAM in during the parse (store.TickWriter, in
--- chunked transactions of at most tickChunkRows rows so no single
--- transaction holds the writer long), so the table is deliberately NOT a
--- childTables entry — SaveExtracted runs after the parse and would erase
--- the freshly streamed rows. A reprocess wipes the match's rows when its
--- writer is created, every import failure path deletes them with the
--- half-written sidecar, and DeleteMatchData clears them through
--- streamedChildTables (the FK cascade is the backstop).
-CREATE TABLE IF NOT EXISTS player_ticks (
-	match_id INTEGER NOT NULL REFERENCES matches(id) ON DELETE CASCADE,
-	tick     INTEGER NOT NULL,
-	steam_id TEXT    NOT NULL,
-	round    INTEGER NOT NULL DEFAULT 0,
-	side     TEXT    NOT NULL DEFAULT '',
-	alive    INTEGER NOT NULL DEFAULT 1,
-	PRIMARY KEY (match_id, tick, steam_id)
-);
-
 -- Tier 1 index pass (library-wide reads). Placed here because every table
 -- they target now exists (the baseline script runs top-to-bottom).
 --
@@ -787,14 +751,6 @@ CREATE INDEX IF NOT EXISTS idx_metric_values_match ON metric_values(match_id, me
 CREATE INDEX IF NOT EXISTS idx_metric_values_subject ON metric_values(subject_key, match_id, metric_id, dim);
 CREATE INDEX IF NOT EXISTS idx_metric_deps_dep ON metric_deps(dep_name);
 CREATE INDEX IF NOT EXISTS idx_match_trade_opps_steam ON match_trade_opps(steam_id, match_id);
--- idx_player_ticks_steam serves the library-wide per-player reads of the
--- tick table (one player's frames in one match, or across the library):
--- the match_id-first primary key cannot seek on steam_id, and a scan of
--- a ~1.3M-row-per-match table is the cost this block exists to avoid
--- Same leading-column mirror of the match_id-first key as the
--- other steam_id members.
-CREATE INDEX IF NOT EXISTS idx_player_ticks_steam ON player_ticks(steam_id, match_id);
-
 CREATE TABLE IF NOT EXISTS kill_tags (
 	match_id INTEGER NOT NULL REFERENCES matches(id) ON DELETE CASCADE,
 	seq INTEGER NOT NULL,
@@ -1245,9 +1201,8 @@ CREATE TABLE IF NOT EXISTS builtin_overrides (
 -- match); profile rows run library-wide (match_id 0). The bot predicate
 -- (store.HumanOnlyBySteamID's SQL form) is in every statement. A NULL value
 -- means no data and shows as a dash (ruling 23). dmg_no_kill, kill_conversion
--- and match_weapon_damage read round_player_sides (S09), and shots reads
--- player_ticks and is checked the same way: it is checked at the owner's
--- wipe gate, not before it (ruling 24).
+-- and match_weapon_damage read round_player_sides (S09). They are checked at
+-- the owner's wipe gate, not before it (ruling 24).
 INSERT OR IGNORE INTO metrics (name, title, short_name, expr, format, doc, origin, created_at) VALUES
 ('match_trade_rate', 'Trade success %', 'Trade success %',
  'SELECT ps.steam_id AS subject_key, '''' AS dim, 1.0*ps.trade_kills / mto.opps AS value FROM player_stats ps {{TRADE_OPPS}} WHERE ps.match_id = :match_id AND {{HUMAN:ps.steam_id}}',
@@ -2629,19 +2584,18 @@ ORDER BY prs.steam_id',
  'Formula: 1 when the player''s side is the round''s winner, else 0 — addressed per player per round — a flag; ties and unknown sides count as no win.',
  'builtin', CURRENT_TIMESTAMP);
 
--- XvY (alive-count family, reads the clutch CTE's cnt step) and the clutch builtin. Both are raw round-grain statements over player_ticks
--- (binds :match_id and :round). The clutch statement is the retired detector's
--- definition re-expressed as SQL; it reproduces the stored clutches rows of the detector
--- (183 of 183, every field, on the snapshot via a player_ticks proxy). The six clutch metrics
--- below compute the same logic over every round through the clutch CTE that clutch_sql.go splices in.
+-- XvY (alive-count family, reads the alive-count CTE's cnt step) and the clutch builtin. Both are raw round-grain statements (binds :match_id and
+-- :round) over the roster and the kill events (round_player_sides, events, rounds), not a per-tick table. The clutch statement is the 1vN
+-- clutch CTE (clutch_sql.go) filtered to :round; it reproduces the stored clutches rows of the retired detector (183 of 183, every field, on the
+-- snapshot). The six clutch metrics below compute the same logic over every round through the clutch CTE that clutch_sql.go splices in.
 INSERT OR IGNORE INTO metrics (name, title, short_name, expr, format, doc, origin, created_at) VALUES
 ('raw_round_xvy', 'XvY (raw SQL)', '',
- '{{CLUTCH_CTE}} SELECT cnt.side AS subject_key, CAST(cnt.tick AS TEXT) AS dim, cnt.n AS value FROM cnt WHERE cnt.match_id = :match_id AND cnt.round = :round ORDER BY cnt.tick, cnt.side',
+ '{{ALIVE_CTE}} SELECT cnt.side AS subject_key, CAST(cnt.tick AS TEXT) AS dim, cnt.n AS value FROM cnt WHERE cnt.match_id = :match_id AND cnt.round = :round ORDER BY cnt.tick, cnt.side',
  'int',
  'Formula: roster (round_player_sides) players per side alive at each kill tick, minus those killed by that tick or disconnected since round start.',
  'builtin', CURRENT_TIMESTAMP),
 ('raw_round_clutch', 'Clutch (raw SQL)', '',
- 'WITH kt AS (SELECT DISTINCT tick FROM events WHERE match_id = :match_id AND round = :round AND kind = ''kill'' AND victim <> ''''), {{SIDE_DOMAIN}}, alv AS (SELECT kt.tick AS tick, rs.side AS side, rs.steam_id AS steam_id FROM kt CROSS JOIN round_player_sides rs LEFT JOIN rounds ro ON ro.match_id = :match_id AND ro.number = :round WHERE rs.match_id = :match_id AND rs.round = :round AND NOT EXISTS (SELECT 1 FROM events k WHERE k.match_id = :match_id AND k.round = :round AND k.kind = ''kill'' AND k.victim = rs.steam_id AND k.tick <= kt.tick) AND NOT EXISTS (SELECT 1 FROM events dc WHERE dc.match_id = :match_id AND dc.kind = ''player_disconnect'' AND dc.attacker = rs.steam_id AND dc.tick >= ro.start_tick AND dc.tick <= kt.tick)), cnt AS (SELECT kt.tick AS tick, sd.side AS side, (SELECT COUNT(*) FROM alv WHERE alv.tick = kt.tick AND alv.side = sd.side) AS n FROM kt CROSS JOIN sd), cand AS (SELECT a.tick AS tick, a.side AS side, b.n AS opp, (SELECT al.steam_id FROM alv al WHERE al.tick = a.tick AND al.side = a.side) AS solo FROM cnt a JOIN cnt b ON b.tick = a.tick AND b.side <> a.side WHERE a.n = 1 AND b.n >= 1), starts AS (SELECT solo, side, MIN(tick) AS start_tick, opp AS size FROM cand GROUP BY solo, side), deaths AS (SELECT victim AS solo, MIN(tick) AS dtick FROM events WHERE match_id = :match_id AND round = :round AND kind = ''kill'' AND victim <> '''' GROUP BY victim), wont AS (SELECT s.solo AS solo, MIN(z.tick) AS wtick FROM starts s JOIN cnt z ON z.side <> s.side AND z.n = 0 AND z.tick > s.start_tick GROUP BY s.solo), ended AS (SELECT s.solo AS solo, s.side AS side, s.start_tick AS start_tick, s.size AS size, CASE WHEN d.dtick IS NOT NULL AND (w.wtick IS NULL OR d.dtick <= w.wtick) THEN ''lost'' WHEN w.wtick IS NOT NULL THEN ''won'' ELSE ''round'' END AS how, CASE WHEN d.dtick IS NOT NULL AND (w.wtick IS NULL OR d.dtick <= w.wtick) THEN d.dtick WHEN w.wtick IS NOT NULL THEN w.wtick ELSE r.end_tick END AS end_tick, r.winner AS winner, r.equip_ct AS equip_ct, r.equip_t AS equip_t FROM starts s LEFT JOIN deaths d ON d.solo = s.solo LEFT JOIN wont w ON w.solo = s.solo JOIN rounds r ON r.match_id = :match_id AND r.number = :round), clutch AS (SELECT e.solo AS steam_id, e.side AS side, e.start_tick AS start_tick, e.end_tick AS end_tick, e.size AS size, e.how AS how, CASE WHEN e.how = ''won'' THEN 1 WHEN e.how = ''lost'' THEN 0 WHEN e.winner = e.side THEN 1 ELSE 0 END AS won, CASE WHEN e.side = ''ct'' THEN e.equip_ct ELSE e.equip_t END AS equip FROM ended e) SELECT c.steam_id AS subject_key, '''' AS dim, c.size AS value, :round AS round, c.size AS size, c.start_tick AS start_tick, c.end_tick AS end_tick, c.won AS won, (SELECT CASE WHEN bs.p >= 0 THEN CASE WHEN bs.en < 0 THEN ''planted'' ELSE ''none'' END WHEN bs.dr >= 0 AND bs.dr > bs.pu THEN ''dropped'' ELSE ''carried'' END FROM (SELECT COALESCE(MAX(CASE WHEN kind = ''bomb_plant'' THEN tick END), -1) AS p, COALESCE(MAX(CASE WHEN kind IN (''bomb_explode'', ''bomb_defuse'') THEN tick END), -1) AS en, COALESCE(MAX(CASE WHEN kind = ''bomb_drop'' THEN tick END), -1) AS dr, COALESCE(MAX(CASE WHEN kind = ''bomb_pickup'' THEN tick END), -1) AS pu FROM events WHERE match_id = :match_id AND round = :round AND kind IN (''bomb_plant'', ''bomb_explode'', ''bomb_defuse'', ''bomb_drop'', ''bomb_pickup'') AND tick <= c.start_tick) bs) AS bomb_state, c.equip AS equip, (SELECT CASE WHEN COUNT(*) = 0 THEN ''null'' ELSE ''['' || group_concat(k.tick, '','') || '']'' END FROM (SELECT ev.tick AS tick FROM events ev WHERE ev.match_id = :match_id AND ev.round = :round AND ev.kind = ''kill'' AND ev.attacker = c.steam_id AND ev.victim <> '''' AND ev.tick > c.start_tick AND (ev.tick < c.end_tick OR (c.how <> ''lost'' AND ev.tick <= c.end_tick)) ORDER BY ev.tick) k) AS kill_ticks, (SELECT p.name FROM players p WHERE p.match_id = :match_id AND p.steam_id = c.steam_id LIMIT 1) AS name, c.start_tick AS replay_anchor FROM clutch c ORDER BY c.start_tick',
+ '{{CLUTCH_CTE}} SELECT c.steam_id AS subject_key, '''' AS dim, c.size AS value, c.round AS round, c.size AS size, c.start_tick AS start_tick, c.end_tick AS end_tick, c.won AS won, c.bomb_state AS bomb_state, c.equip AS equip, c.kill_ticks AS kill_ticks, c.name AS name, c.start_tick AS replay_anchor FROM clutch c WHERE c.round = :round ORDER BY c.start_tick',
  'int',
  'Formula: one row per 1vN clutch: the sole alive player on a side with an opponent alive, ending at their death, the last opponent''s death or round end — value = opponents alive at start (N).',
  'builtin', CURRENT_TIMESTAMP);

@@ -54,6 +54,7 @@ var (
 	damageSetMacro = regexp.MustCompile(`\{\{DAMAGE_SET:(\w+)\}\}`)
 	flashSetMacro  = regexp.MustCompile(`\{\{FLASH_SET:(\w+)\}\}`)
 	clutchSetMacro = regexp.MustCompile(`\{\{CLUTCH_SET:(\w+)\}\}`)
+	aliveSetMacro  = regexp.MustCompile(`\{\{ALIVE_SET:(\w+)\}\}`)
 )
 
 // expandSetMacros applies the set-form macros. The builders' text is written as a seed literal
@@ -68,8 +69,11 @@ func expandSetMacros(seed string) string {
 	seed = expandMacro(seed, flashSetMacro, func(g []string) string {
 		return sqlLiteral(flashPairCTEOver(g[1]))
 	})
-	return expandMacro(seed, clutchSetMacro, func(g []string) string {
+	seed = expandMacro(seed, clutchSetMacro, func(g []string) string {
 		return sqlLiteral(clutchBody(g[1]))
+	})
+	return expandMacro(seed, aliveSetMacro, func(g []string) string {
+		return sqlLiteral(aliveBody(g[1]))
 	})
 }
 
@@ -81,6 +85,7 @@ func expandSetMacros(seed string) string {
 //	  {{DAMAGE_SET:name}}          the counted-damage pair over the matches of set CTE name
 //	  {{FLASH_SET:name}}           the flash-blind link over the matches of set CTE name
 //	  {{CLUTCH_SET:name}}          the clutch body over the matches of set CTE name
+//	  {{ALIVE_SET:name}}           the alive-count body over the matches of set CTE name
 //	expandRatioMacros (career_sql.go)
 //	  {{RATIO_STORED:num:den}}     career ratio of two stored metrics' guarded sums
 //	expandSideJoinMacros (this file)

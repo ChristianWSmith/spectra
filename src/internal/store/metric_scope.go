@@ -287,12 +287,12 @@ func bindsOf(expr string) (byMatch, bySteam bool) {
 }
 
 // matchDataTables are the tables a match's own rows live in, the ones a write
-// to that match changes: the child tables and the streamed tick table, minus
+// to that match changes: the child tables, minus
 // the derived metric stores (metric_values and metric_runs are outputs a
 // metric produces, not inputs it reads). The matches header is excluded: its
 // lifecycle columns (status, path, sha) are not facts a metric reads.
 func matchDataTables() []string {
-	out := []string{"player_ticks"}
+	var out []string
 	for _, t := range childTables {
 		if t == "metric_values" || t == "metric_runs" {
 			continue

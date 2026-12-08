@@ -19,6 +19,7 @@ var schemaFragments = []struct {
 	sql         string
 }{
 	{clutchPlaceholder, ClutchCTE},
+	{alivePlaceholder, AliveCTE},
 	{killsPlaceholder, killsCountedCTE},
 	{killsEKPlaceholder, killsCountedEKCTE},
 	{killsAKPlaceholder, killsCountedAKCTE},

@@ -311,7 +311,7 @@ var builtinSeed = []struct {
 	},
 	{
 		// D10 (re-pinned, backlog S10): the clutch alive count reads the
-		// roster (round_player_sides) and the kill events, not player_ticks.
+		// roster (round_player_sides) and the kill events, not a per-tick table.
 		// The corpus has 72 clutches under that rule, all lost, so the
 		// share is 0 over two subjects.
 		name: "career_clutch_win_rate", expr: "SELECT :steam_id AS subject_key, '' AS dim, 1.0 * (SELECT CASE WHEN COUNT(*) = COUNT(value) THEN SUM(value) END FROM metric('match_clutch_wins')) / NULLIF((SELECT CASE WHEN COUNT(*) = COUNT(value) THEN SUM(value) END FROM metric('match_clutches')), 0) AS value WHERE EXISTS (SELECT 1 FROM metric('match_clutches'))",

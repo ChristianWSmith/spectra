@@ -323,8 +323,8 @@ func TestGolden(t *testing.T) {
 	}
 
 	start := time.Now()
-	// The clutch SQL reads player_ticks, so the golden parse streams the tick
-	// table into the store the analytics pass runs on.
+	// The analytics pass (clutches, XvY) runs on the store the parse's facts are
+	// saved into.
 	gst, err := store.Open(filepath.Join(t.TempDir(), "golden.db"))
 	if err != nil {
 		t.Fatalf("open analytics store: %v", err)
@@ -334,21 +334,14 @@ func TestGolden(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateMatchRow: %v", err)
 	}
-	tw, err := gst.NewTickWriter(gid)
-	if err != nil {
-		t.Fatalf("NewTickWriter: %v", err)
-	}
 	voice := &countingVoiceSink{}
-	m, err := extract.Parse(context.Background(), reader, extract.ParseOptions{Voice: voice, Ticks: tw})
+	m, err := extract.Parse(context.Background(), reader, extract.ParseOptions{Voice: voice})
 	parseSeconds := time.Since(start).Seconds()
 	if err != nil {
 		t.Fatalf("extract.Parse: %v", err)
 	}
 	if m == nil {
 		t.Fatal("extract.Parse returned nil ExtractedMatch")
-	}
-	if err := tw.Close(); err != nil {
-		t.Fatalf("TickWriter.Close: %v", err)
 	}
 	t.Logf("parsed golden/de_cache.dem.zst in %.1fs (%d voice chunks)", parseSeconds, voice.chunks)
 

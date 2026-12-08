@@ -802,7 +802,7 @@ at the end of the section.
   CS:GO (cstrike15) source; CS2 guides describe the same horizontal
   `cl_showpos` vel readout but quote inconsistent stop thresholds
   (~73–88 u/s for rifles) — do not hard-code a threshold from them.
-  Spectra's `player_ticks.speed` is this horizontal quantity, derived from
+  Spectra's encounter-window speed (`encounter_window_samples`) is this horizontal quantity, derived from
   consecutive frame positions (a frame-difference, not the engine's
   velocity prop).
   **Source** — demoinfocs issue #318 quoting cstrike15_src

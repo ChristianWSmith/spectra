@@ -104,7 +104,7 @@ func TestBuiltinMetricsPreview(t *testing.T) {
 		// The profile per-weapon aim rows group by weapon, so an empty corpus stores no row
 		// (the ungrouped aim_ttd_ms and aim_ttk_ms store one NULL row, which is why they pass).
 		"career_aim_ttd_ms_by_weapon": true, "career_aim_ttk_ms_by_weapon": true,
-		// The fixture has no player_ticks or kill rounds to fold.
+		// The fixture has no kill rounds to fold.
 		"raw_round_clutch": true,
 		// The corpus's kill_tags ticks do not match its event ticks, so the
 		// weapon join finds no openings. Synthetic fixture covers the rule.

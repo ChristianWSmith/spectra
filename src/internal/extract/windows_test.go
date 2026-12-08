@@ -31,8 +31,7 @@ func windowAlive(id string, x, y float64, air bool) models.TickSample {
 // TestWindowCollectorSpeedRule pins the dense speed the windows carry: the
 // horizontal distance between consecutive positioned samples of the same
 // player over Δtick/tickRate, nil on the first sample of a stretch, after a
-// gap, across a round change and with an unknown tick rate. The same rule the
-// player_ticks writer used before the move.
+// gap, across a round change and with an unknown tick rate.
 func TestWindowCollectorSpeedRule(t *testing.T) {
 	const rate = 64.0
 	var c windowCollector

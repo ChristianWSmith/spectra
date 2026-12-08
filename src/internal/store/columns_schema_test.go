@@ -42,7 +42,6 @@ func TestColumnListConstsMatchSchema(t *testing.T) {
 		{"savedFilterCols", "saved_filters", savedFilterCols},
 		{"chatCols", "chat", chatCols},
 		{"soundEventsCols", "sound_events", soundEventsCols},
-		{"playerTicksCols", "player_ticks", playerTicksCols},
 		{"jobsCols", "jobs", jobsCols},
 		{"metricColumns", "metrics", metricColumns},
 		{"componentCols", "components", componentCols},
@@ -127,7 +126,7 @@ func TestDiscardedWarmupColumnsGone(t *testing.T) {
 }
 
 // TestStampDropsColumnsGone pins the stamp drops that remain: events.same_side
-// is not a column any more (its seeds read the player_ticks side join, so a
+// is not a column any more (its seeds read the round_player_sides side join, so a
 // fresh database must not grow it back). events.attacker_inair stays a stored
 // game fact, and events.capped_dmg stays an ingest stamp
 // (ruling 18): no per-tick row can reproduce it.

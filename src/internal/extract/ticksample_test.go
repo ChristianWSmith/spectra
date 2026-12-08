@@ -2,10 +2,10 @@ package extract
 
 import "testing"
 
-// TestTickSampleMerge pins the tick sink's merge rule: the state sample is
-// the spine (identity, side, alive, money carry over as sampled), the
+// TestTickSampleMerge pins the counted-frame sample's merge rule: the state
+// sample is the spine (identity, side, alive, money carry over as sampled), the
 // weapon only exists while alive, and the position fields are set ONLY
-// when a position was sampled — a dead frame can never hand the store a
+// when a position was sampled — a dead frame can never hand the windows a
 // position, in-air flag or (downstream) speed.
 func TestTickSampleMerge(t *testing.T) {
 	alive := buildStateSample(76561198000000001, true, 87, 100, 2350, true, "ak47", []string{"ak47"}, 30, 90, 30, 90, false, false)
