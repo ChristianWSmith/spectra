@@ -46,8 +46,8 @@ type ContentNotice struct {
 }
 
 // contentUnnamed is the parser's fallback for a weapon it could not resolve
-// (extract's wepName/throw paths). The raw name is lost at that point, so it
-// is never reported as content.
+// (extract's wepName/throw paths). ContentFacts.Unnamed reports it, so the
+// name lists skip it.
 const contentUnnamed = "Unknown"
 
 // contentKnife is demoinfocs' name for every knife model (eqElementToName

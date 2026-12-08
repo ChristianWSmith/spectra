@@ -400,8 +400,6 @@
       <HelpButton section={helpSection} {openDocs} />
     </header>
 
-    <!-- Warnings: no button — the panel is present iff the match has
-         warnings (fetched on load), open until dismissed. -->
     {#if contentNotices.length > 0}
       <div class="panel content-panel" role="alert">
         <h2>{S.match.contentTitle}</h2>
@@ -413,6 +411,8 @@
       </div>
     {/if}
 
+    <!-- Warnings: no button — the panel is present iff the match has
+         warnings (fetched on load), open until dismissed. -->
     {#if match.warningsCount > 0 && !warningsDismissed}
       <div class="panel warnings-panel">
         <div class="row-between">
