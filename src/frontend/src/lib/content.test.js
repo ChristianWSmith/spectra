@@ -21,6 +21,17 @@ test('an unsupported gun and an unsupported grenade each say what is affected', 
   assert.match(contentNoticeText({ kind: 'grenade', name: 'Test Grenade' }), /Utility stats/);
 });
 
+test('a parser-unnamed weapon names its raw name, or says it has no name', () => {
+  assert.match(contentNoticeText({ kind: 'weapon', name: 'xyz_new' }), /\(xyz_new\)/);
+  assert.match(contentNoticeText({ kind: 'weapon', name: '' }), /could not name/);
+});
+
+test('a supported map whose data is not read asks for a re-read, not an update', () => {
+  const text = contentNoticeText({ kind: 'map', name: 'de_dust2', missing: true });
+  assert.match(text, /CS2 data/);
+  assert.doesNotMatch(text, /Spectra update/);
+});
+
 test('an unknown kind yields no line', () => {
   assert.equal(contentNoticeText({ kind: 'other', name: 'x' }), '');
 });

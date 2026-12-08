@@ -7,7 +7,12 @@ import * as S from './strings/index.js';
 // data lacks asks for a re-read; anything Spectra does not know names the
 // effect on the stats or the replay and says a Spectra update is needed.
 export function contentNoticeText(n) {
-  if (n.kind === 'map') return S.fill(S.match.contentMapUnsupported, { name: n.name });
+  if (n.kind === 'map') {
+    return S.fill(n.missing ? S.match.contentMapMissing : S.match.contentMapUnsupported, { name: n.name });
+  }
+  if (n.kind === 'weapon') {
+    return n.name ? S.fill(S.match.contentWeaponUnknown, { name: n.name }) : S.match.contentWeaponNoName;
+  }
   if (n.kind === 'gun') {
     return S.fill(n.missing ? S.match.contentGunMissing : S.match.contentGunUnsupported, { name: n.name });
   }

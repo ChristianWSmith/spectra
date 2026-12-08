@@ -15,6 +15,9 @@ const (
 	ContentMap     = "map"
 	ContentGun     = "gun"
 	ContentGrenade = "grenade"
+	// ContentWeapon is a weapon the parser could not name and that cannot be
+	// told gun from grenade: a raw name on a shot row only, or no name at all.
+	ContentWeapon = "weapon"
 )
 
 // ContentFacts is the distinct content one match's counted play uses:
@@ -26,6 +29,10 @@ type ContentFacts struct {
 	Map      string
 	Guns     []string
 	Grenades []string
+	// Unnamed reports a shot or throw row whose weapon the parser gave no name
+	// ("Unknown" or "UNKNOWN", extract's fallbacks). Measured zero on the golden
+	// demos, so it is the signal for a weapon the parser does not know.
+	Unnamed bool
 }
 
 // ContentNotice is one thing a match uses that Spectra cannot fully use.
@@ -59,16 +66,28 @@ const contentKnife = "Knife"
 // so a name there is never a gun; the knife is the one parser name for every
 // knife model; a grenade is content only if it is a utility grenade, which
 // the throw rows of every grenade carry (ContentFacts keeps them out of Guns).
-func EvaluateContent(f ContentFacts, gunDataPresent func(weaponKey string) bool, mapSupported func(name string) bool) []ContentNotice {
+func EvaluateContent(f ContentFacts, gunDataPresent func(weaponKey string) bool, mapSupported, mapExtracted func(name string) bool) []ContentNotice {
 	var out []ContentNotice
-	if m := mapBaseName(f.Map); m != "" && !mapSupported(m) {
-		out = append(out, ContentNotice{Kind: ContentMap, Name: m})
+	if m := mapBaseName(f.Map); m != "" {
+		switch {
+		case !mapSupported(m):
+			out = append(out, ContentNotice{Kind: ContentMap, Name: m})
+		case !mapExtracted(m):
+			out = append(out, ContentNotice{Kind: ContentMap, Name: m, Missing: true})
+		}
+	}
+	if f.Unnamed {
+		out = append(out, ContentNotice{Kind: ContentWeapon})
 	}
 	for _, g := range f.Guns {
 		if g == "" || g == contentUnnamed || g == contentKnife {
 			continue
 		}
 		if _, equipment := equipmentExtras[g]; equipment {
+			continue
+		}
+		if isRawWeaponName(g) {
+			out = append(out, ContentNotice{Kind: ContentWeapon, Name: g})
 			continue
 		}
 		key, ok := WeaponDataKeys[g]
@@ -86,6 +105,18 @@ func EvaluateContent(f ContentFacts, gunDataPresent func(weaponKey string) bool,
 		out = append(out, ContentNotice{Kind: ContentGrenade, Name: g})
 	}
 	return out
+}
+
+// isRawWeaponName reports whether a weapon name is the game's raw class name
+// (lowercase letters, digits and underscores, e.g. "xyz_new") rather than a
+// parser display name. Every demoinfocs EquipmentType spelling has a capital
+// letter ("AK-47", "Knife", "Zeus x27"), and extract writes the raw name only
+// for a weapon the parser could not name (eventWeaponName).
+func isRawWeaponName(name string) bool {
+	if name == "" || strings.ToLower(name) != name {
+		return false
+	}
+	return strings.ContainsAny(name, "abcdefghijklmnopqrstuvwxyz")
 }
 
 // mapBaseName strips a workshop header's "workshop/<id>/" prefix, so a

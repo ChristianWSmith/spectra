@@ -419,11 +419,15 @@ func (s *LibraryService) GetContentNotices(id int64) ([]models.ContentNotice, er
 	if err != nil {
 		return nil, err
 	}
-	keys, err := s.st.WeaponFactKeys()
-	if err != nil {
-		return nil, err
-	}
-	return models.EvaluateContent(facts, func(k string) bool { return keys[k] }, mappack.IsSupportedMap), nil
+	// The firearm check reads the extracted weapons.json itself, not the
+	// weapons table: that table is rewritten only by an import, so a re-read
+	// of the CS2 data would not clear a notice until the next import.
+	stats, statsErr := data.LoadWeaponData(data.WeaponDataPath())
+	return models.EvaluateContent(facts, func(k string) bool {
+		_, ok := stats[k]
+		return statsErr == nil && ok
+	},
+		mappack.IsSupportedMap, mapPackOnDisk), nil
 }
 
 // DataInfo describes where Spectra keeps its state — Settings shows it.
@@ -527,4 +531,11 @@ func (s *LibraryService) GetGenericEvents(id int64, name string, round int, limi
 		rows[i].Who, rows[i].Label = labelGenericEvent(rows[i].Name, rows[i].PayloadJSON)
 	}
 	return rows, nil
+}
+
+// mapPackOnDisk reports whether a map's extracted pack is in the data dir
+// (the same meta.json the replay reads through data.MapsDir).
+func mapPackOnDisk(name string) bool {
+	_, err := os.Stat(filepath.Join(data.MapsDir(), name, "meta.json"))
+	return err == nil
 }

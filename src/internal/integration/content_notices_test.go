@@ -57,7 +57,8 @@ func TestGoldenContentNotices(t *testing.T) {
 			t.Fatalf("ContentFacts: %v", err)
 		}
 		notices := models.EvaluateContent(facts,
-			func(k string) bool { return complete[k] }, mappack.IsSupportedMap)
+			func(k string) bool { return complete[k] }, mappack.IsSupportedMap,
+			func(string) bool { return true }) // complete data: every supported map's pack is read
 		t.Logf("%s: map %q, guns %v, grenades %v", filepath.Base(path), facts.Map, facts.Guns, facts.Grenades)
 		for _, n := range notices {
 			t.Errorf("%s: unexpected content notice %+v", filepath.Base(path), n)

@@ -51,7 +51,7 @@ func TestContentFactsReadCountedRowsOnly(t *testing.T) {
 	// Through the evaluation: only the unsupported map, the unsupported firearm
 	// and the unsupported grenade are notices (no data is read yet, so the
 	// known AK-47 is Missing too).
-	got := models.EvaluateContent(f, func(string) bool { return false }, func(string) bool { return false })
+	got := models.EvaluateContent(f, func(string) bool { return false }, func(string) bool { return false }, func(string) bool { return true })
 	want := []models.ContentNotice{
 		{Kind: models.ContentMap, Name: "de_new"},
 		{Kind: models.ContentGun, Name: "AK-47", Missing: true},
@@ -63,26 +63,40 @@ func TestContentFactsReadCountedRowsOnly(t *testing.T) {
 	}
 }
 
-// TestWeaponFactKeysTrackExtractedData pins that the data half of the gun
-// rule reads the weapons table as it stands: empty before the CS2 data is
-// read, and the extracted keys after.
-func TestWeaponFactKeysTrackExtractedData(t *testing.T) {
+// TestContentFactsUnnamedRows pins the parser-unnamed signal: an "Unknown" or
+// "UNKNOWN" weapon on a counted shot or throw row sets Unnamed; the same name in
+// an uncounted round does not.
+func TestContentFactsUnnamedRows(t *testing.T) {
 	s := openMem(t)
-	keys, err := s.WeaponFactKeys()
+	id, err := s.CreateMatchRow("/d/unnamed.dem", "sha-unnamed", 1)
 	if err != nil {
-		t.Fatalf("WeaponFactKeys: %v", err)
+		t.Fatalf("CreateMatchRow: %v", err)
 	}
-	if len(keys) != 0 {
-		t.Fatalf("before extraction: keys = %v, want none", keys)
+	em := testExtracted("sha-unnamed", time.Now())
+	em.Events = append(em.Events,
+		models.Event{Tick: 100, Round: 0, Kind: models.EventWeaponFire, Attacker: "100", Weapon: "Unknown"},
+		models.Event{Tick: 110, Round: 1, Kind: models.EventKill, Attacker: "100", Victim: "200", Weapon: "Unknown"},
+	)
+	if err := s.SaveExtracted(id, em); err != nil {
+		t.Fatalf("SaveExtracted: %v", err)
 	}
-	if err := s.ReplaceWeaponFacts([]WeaponFact{{Key: "weapon_ak47", MaxRunSpeed: 215, MoveInaccuracy: 1}}); err != nil {
-		t.Fatalf("ReplaceWeaponFacts: %v", err)
-	}
-	keys, err = s.WeaponFactKeys()
+	f, err := s.ContentFacts(id)
 	if err != nil {
-		t.Fatalf("WeaponFactKeys: %v", err)
+		t.Fatalf("ContentFacts: %v", err)
 	}
-	if !keys["weapon_ak47"] || len(keys) != 1 {
-		t.Fatalf("after extraction: keys = %v, want weapon_ak47 only", keys)
+	if f.Unnamed {
+		t.Fatalf("Unnamed = true from an uncounted round and a kill row, want false")
+	}
+	em2 := testExtracted("sha-unnamed-2", time.Now())
+	em2.Events = append(em2.Events, models.Event{Tick: 120, Round: 1, Kind: models.EventWeaponFire, Attacker: "100", Weapon: "UNKNOWN"})
+	id2, err := s.CreateMatchRow("/d/unnamed2.dem", "sha-unnamed-2", 1)
+	if err != nil {
+		t.Fatalf("CreateMatchRow: %v", err)
+	}
+	if err := s.SaveExtracted(id2, em2); err != nil {
+		t.Fatalf("SaveExtracted: %v", err)
+	}
+	if f, err = s.ContentFacts(id2); err != nil || !f.Unnamed {
+		t.Fatalf("counted UNKNOWN shot: Unnamed = %v (err %v), want true", f.Unnamed, err)
 	}
 }

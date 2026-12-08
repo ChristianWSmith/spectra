@@ -28,6 +28,11 @@ func (s *Store) ContentFacts(matchID int64) (models.ContentFacts, error) {
 		return models.ContentFacts{}, err
 	}
 	f.Guns, f.Grenades = guns, grenades
+	if err := s.db.QueryRow(`SELECT EXISTS (SELECT 1 FROM events
+		WHERE match_id = ? AND kind IN (?, ?) AND post_match = 0 AND round >= 1
+		AND weapon IN ('Unknown', 'UNKNOWN'))`, matchID, models.EventWeaponFire, models.EventGrenadeThrow).Scan(&f.Unnamed); err != nil {
+		return models.ContentFacts{}, fmt.Errorf("couldn't read the match's weapons: %w", err)
+	}
 	return f, nil
 }
 
@@ -60,26 +65,4 @@ func (s *Store) countedWeaponNames(matchID int64, kind string, exceptThrown bool
 		return nil, fmt.Errorf("couldn't read the match's weapons: %w", err)
 	}
 	return out, nil
-}
-
-// WeaponFactKeys returns the set of weapons.json keys in the user's extracted
-// weapon data (the weapons table). An empty set means no CS2 data is read yet.
-func (s *Store) WeaponFactKeys() (map[string]bool, error) {
-	rows, err := s.db.Query(`SELECT weapon_key FROM weapons`)
-	if err != nil {
-		return nil, fmt.Errorf("couldn't read the weapon data: %w", err)
-	}
-	defer func() { _ = rows.Close() }()
-	keys := map[string]bool{}
-	for rows.Next() {
-		var k string
-		if err := rows.Scan(&k); err != nil {
-			return nil, fmt.Errorf("couldn't read the weapon data: %w", err)
-		}
-		keys[k] = true
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("couldn't read the weapon data: %w", err)
-	}
-	return keys, nil
 }
