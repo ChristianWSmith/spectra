@@ -895,7 +895,7 @@ export function sideVal(v) {
 // It runs at BOTH ends of the filter<->URL round trip, which is what
 // makes "clear" cover every arrival path with one rule:
 //   - parseLandmarkFilter — every arrival (route URL, saved-preset
-//     apply, CommandPalette jumps, Heatmaps drills) parses here, so an
+//     apply, same-id jumps, Heatmaps drills) parses here, so an
 //     inapplicable key in a deep link/preset normalizes away and can
 //     never invisibly filter the list, the markers or the URL;
 //   - serializeLandmarkFilter — every write goes through here, so a

@@ -5,8 +5,7 @@
   // Profiles: the sidebar's player directory — every player in the
   // library, searchable by name, one click away from the
   // canonical player profile. Rows come from the one player-list service
-  // (listPlayers('') — the same source PlayerProfile's picker and the
-  // command palette use); the search is a client-side filter over that
+  // (listPlayers('') — the same source PlayerProfile's picker uses); the search is a client-side filter over that
   // fetched list AND offers the same suggestion rows (SuggestInput) the
   // profile finder does — picking one opens the profile straight away.
   // A row only navigates when its id is a well-formed

@@ -94,7 +94,7 @@
             <td>{fmtDate(h.extractedAt)}</td>
             <td>{h.map || DASH}</td>
             <td>
-              <span class="chip status {h.win ? 'ok' : 'bad'}">
+              <span class="chip keep-case status {h.win ? 'ok' : 'bad'}">
                 {h.win ? S.profiles.winLetter : S.profiles.lossLetter}
               </span>
             </td>
@@ -104,7 +104,7 @@
                    side colour (side-ct / side-t), never a team colour. The start
                    side sits in the score cell (PF-13) to keep the table within
                    the default width; no value is dropped. -->
-              <span class="chip {sideClassOf(h.startSide)}" title={S.profiles.startSideTitle}>
+              <span class="chip keep-case {sideClassOf(h.startSide)}" title={S.profiles.startSideTitle}>
                 {(h.startSide || DASH).toUpperCase()}
               </span>
             </td>

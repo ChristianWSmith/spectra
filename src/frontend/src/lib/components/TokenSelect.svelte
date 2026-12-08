@@ -141,7 +141,7 @@
 
 <span class="tk {wrapClass}" bind:this={root}>
   {#each tokens as tok (tok.id)}
-    <span class="chip tk-tok">
+    <span class="chip keep-case tk-tok">
       {tok.label}
       <button
         type="button"

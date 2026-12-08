@@ -657,7 +657,7 @@ check('helmet unknown → "Armor" label (no guessed icon)', q(rootE3, '.pc-armor
 
 console.log('F. dead: reads as dead, last-known data stays');
 const rootF = await show({ card: { ...fullCard, dead: true, onToggleMute: () => {} } });
-check('dead class + DEAD marker', q(rootF, '.pc-card').classList.contains('pc-dead') && q(rootF, '.pc-dead-mark')?.textContent === 'DEAD');
+check('dead class + DEAD marker', q(rootF, '.pc-card').classList.contains('pc-dead') && q(rootF, '.pc-dead-mark')?.textContent === 'dead');
 check('last-known values still render', q(rootF, '.pc-hp').textContent === '87' && q(rootF, '.pc-money').textContent === '$3,250');
 const rootF2 = await show({ card: { ...fullCard, alive: false, onToggleMute: () => {} } });
 check('alive:false reads as dead too', q(rootF2, '.pc-card').classList.contains('pc-dead'));

@@ -154,10 +154,10 @@ test('#/profiles is a prefix route (the player directory)', () => {
   assert.deepEqual(parseHash('#/profiles?q=donk'), { name: 'profiles', query: { q: 'donk' } });
 });
 
-test('a palette jump between match tabs keeps route.name stable (no remount)', () => {
+test('a same-id jump between match tabs keeps route.name stable (no remount)', () => {
   // App.svelte switches views on route.name only, and re-seeds Match's
   // active tab from route.tab — so "#/match/A/aim" → "#/match/B/
-  // economy" (CommandPalette's "jump to another match" path) must keep
+  // economy" (the "jump to another match" path) must keep
   // name: 'match' on both sides of the navigation.
   const from = parseHash('#/match/42/aim');
   const to = parseHash('#/match/7/economy');

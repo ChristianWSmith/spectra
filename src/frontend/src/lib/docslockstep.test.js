@@ -69,8 +69,8 @@ const sectionIds = new Set(guide.sections.map((s) => s.id));
 // needs its own section.
 // ---------------------------------------------------------------------------
 
-// Nav destinations — lib/nav.js NAV_ACTIONS (App's sidebar and the command
-// palette render this one list).
+// Nav destinations — lib/nav.js NAV_ACTIONS (App's sidebar renders this
+// one list).
 const NAV_SECTIONS = {
   Library: 'library',
   Match: 'understanding-a-match', // the match view's own section (L4: Match became its own sidebar tab)

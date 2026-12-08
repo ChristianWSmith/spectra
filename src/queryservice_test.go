@@ -95,9 +95,9 @@ func TestUpdateQueryServiceFlow(t *testing.T) {
 	if up.ID != q.ID || up.Description != "fixed description" || up.SQL != "SELECT 2" {
 		t.Fatalf("updated = %+v, want the rewritten row", up)
 	}
-	list, err := s.ListSavedQueries()
-	if err != nil || len(list) != 1 || list[0].Description != "fixed description" {
-		t.Fatalf("list = %+v (err %v), want the updated row", list, err)
+	page, err := s.ListSavedQueriesPage("", 0)
+	if err != nil || len(page.Rows) != 1 || page.Rows[0].Description != "fixed description" {
+		t.Fatalf("page = %+v (err %v), want the updated row", page, err)
 	}
 
 	// A name colliding with a DIFFERENT row → friendly uniqueness error.

@@ -480,10 +480,11 @@ func TestSavedQueries(t *testing.T) {
 	if _, err := s.SaveQuery("second", "SELECT 2", "second row"); err != nil {
 		t.Fatalf("SaveQuery: %v", err)
 	}
-	list, err := s.ListSavedQueries()
-	if err != nil || len(list) != 2 {
-		t.Fatalf("list = %d (err %v), want 2", len(list), err)
+	listPage, err := s.ListSavedQueriesPage("", 0)
+	if err != nil || len(listPage.Rows) != 2 {
+		t.Fatalf("list = %d (err %v), want 2", len(listPage.Rows), err)
 	}
+	list := listPage.Rows
 	if list[0].Name != "openings" || list[1].Name != "second" { // name ASC
 		t.Errorf("order = %q,%q", list[0].Name, list[1].Name)
 	}
@@ -527,14 +528,14 @@ func TestSavedQueries(t *testing.T) {
 	if err := s.DeleteQuery(q.ID); err == nil {
 		t.Error("second delete succeeded, want ErrNotFound")
 	}
-	if list, _ := s.ListSavedQueries(); len(list) != 2 {
-		t.Fatalf("list after delete = %d, want 2 (openings v2 + taken)", len(list))
+	if page, _ := s.ListSavedQueriesPage("", 0); len(page.Rows) != 2 {
+		t.Fatalf("list after delete = %d, want 2 (openings v2 + taken)", len(page.Rows))
 	}
 }
 
 // --- ListSavedQueriesPage (the console's keyset "Load more" window) ----
 // The saved-list twin of listpaged_test.go's ListMatchesPage contract:
-// windows tile ListSavedQueries' name ASC order exactly (no name skipped
+// windows tile the seeded name ASC order exactly (no name skipped
 // or duplicated), the limit+1 probe flips HasNext at the exact boundary,
 // and a cursor — including one whose row was DELETED — positions the next
 // window (a name cursor is a position, not a row reference: no
@@ -585,21 +586,6 @@ func walkSavedPage(t *testing.T, s *Store, afterName string, limit int) (sizes [
 	}
 }
 
-// savedOrder reads the unbounded ListSavedQueries order — the reference
-// every window walk is compared against (the SAME name ASC).
-func savedOrder(t *testing.T, s *Store) []string {
-	t.Helper()
-	rows, err := s.ListSavedQueries()
-	if err != nil {
-		t.Fatalf("ListSavedQueries: %v", err)
-	}
-	names := make([]string, 0, len(rows))
-	for _, r := range rows {
-		names = append(names, r.Name)
-	}
-	return names
-}
-
 // pageNames is the window's names in row order.
 func pageNames(p *models.SavedQueryPage) []string {
 	names := make([]string, 0, len(p.Rows))
@@ -623,7 +609,7 @@ func sameStrings(a, b []string) bool {
 
 // TestListSavedQueriesPageWindows seeds 45 saved queries inserted in
 // REVERSE id order and pages through them at limit 20. The windows must
-// tile ListSavedQueries' name ASC order exactly — every name once, in
+// tile the seeded name ASC order exactly — every name once, in
 // reference order, window sizes 20/20/5 — because the keyset is the
 // UNIQUE name itself (no id tie-break needed, and insertion order must
 // not leak into the window order).
@@ -634,9 +620,6 @@ func TestListSavedQueriesPageWindows(t *testing.T) {
 	sizes, got := walkSavedPage(t, s, "", 20)
 	if len(sizes) != 3 || sizes[0] != 20 || sizes[1] != 20 || sizes[2] != 5 {
 		t.Errorf("window sizes = %v, want [20 20 5]", sizes)
-	}
-	if ref := savedOrder(t, s); !sameStrings(got, ref) {
-		t.Errorf("paged names = %v, want ListSavedQueries order %v", got, ref)
 	}
 	if !sameStrings(got, want) {
 		t.Errorf("paged names = %v, want the seeded name ASC order", got)
@@ -661,7 +644,7 @@ func TestListSavedQueriesPageWindows(t *testing.T) {
 // correctly, and limit 0 selects ListSavedQueriesPageSize.
 func TestListSavedQueriesPageBoundaries(t *testing.T) {
 	s := openMem(t)
-	seedSavedNames(t, s, ListSavedQueriesPageSize)
+	seeded := seedSavedNames(t, s, ListSavedQueriesPageSize)
 
 	page, err := s.ListSavedQueriesPage("", 0)
 	if err != nil {
@@ -676,7 +659,9 @@ func TestListSavedQueriesPageBoundaries(t *testing.T) {
 	if _, err := s.SaveQuery("q50", "SELECT q50", "seed q50"); err != nil {
 		t.Fatalf("SaveQuery(q50): %v", err)
 	}
-	full := savedOrder(t, s)
+	// q50 sorts after every seeded name, so the expected order is the
+	// seeded names followed by it.
+	full := append(append([]string(nil), seeded...), "q50")
 	first, err := s.ListSavedQueriesPage("", ListSavedQueriesPageSize)
 	if err != nil {
 		t.Fatalf("ListSavedQueriesPage(first): %v", err)
@@ -709,8 +694,7 @@ func TestListSavedQueriesPageBoundaries(t *testing.T) {
 // that name instead of failing with ErrNotFound.
 func TestListSavedQueriesPageCursorPositions(t *testing.T) {
 	s := openMem(t)
-	seedSavedNames(t, s, 25)
-	full := savedOrder(t, s)
+	full := seedSavedNames(t, s, 25)
 
 	// Cursor at the 10th name in order → the remaining 15.
 	page, err := s.ListSavedQueriesPage(full[9], 50)

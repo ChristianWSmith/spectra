@@ -19,10 +19,10 @@ import (
 
 // ProfileSummary is one row of the player picker. KEPT twin (models.
 // CareerSummary is field-identical but its LastSeen is time.Time): this
-// LastSeen is a display-ready "" | YYYY-MM-DD short date the picker and
-// command palette render raw — time.Time would JSON-marshal the zero
-// value as "0001-01-01T00:00:00Z" (indistinguishable from a real value
-// for those readers) and add a time-of-day they don't want.
+// LastSeen is a display-ready "" | YYYY-MM-DD short date the picker renders
+// raw — time.Time would JSON-marshal the zero value as
+// "0001-01-01T00:00:00Z" (indistinguishable from a real value for those
+// readers) and add a time-of-day they don't want.
 //
 // Deliberately NO ADR field: the picker and the
 // suggestion rows read the stored `career_adr` metric rows through

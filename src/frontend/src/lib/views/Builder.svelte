@@ -884,7 +884,7 @@
   // toPreviewRows shapes stored rows exactly like a preview's (group =
   // the subject key, label = the player's name) so the SAME table
   // renders both — names come from the library-wide player list (one
-  // cached read, shared with the palette/profile finder).
+  // cached read, shared with the profile finder).
   function toPreviewRows(values, names) {
     return (values || []).map((v) => ({
       group: v.subjectKey,

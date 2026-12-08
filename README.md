@@ -48,7 +48,7 @@ A powerful, feature-rich CS2 demo viewer and match analysis toolkit.
   schema sidebar, CSV/JSON export
 - CSV/JSON export of the event feed
 - Read radar maps, icons, sounds, and weapon data from your own CS2 install
-- Command palette and saved filter presets
+- Saved filter presets
 
 ## Download
 

@@ -166,7 +166,7 @@ copyJs('src/lib', join(dir, 'lib'));
 
 // Stub views/components — inert markup. runes:true so `export const`
 // (the maybePrompt App calls) and $props() are unambiguous; the props
-// App passes are either declared (Replay/CommandPalette) or ignored.
+// App passes are either declared (Replay) or ignored.
 const compileSvelte = (src, filename, out, opts = {}) =>
   writeFileSync(out, compile(src, { filename, generate: 'client', ...opts }).js.code);
 const writeStub = (rel, src) => {
@@ -207,15 +207,6 @@ writeStub(
   globalThis.__replayClose = (e) => onClose?.(e);
 </script>
 <div class="stub-replay" data-id={String(id)} data-active={String(active)} />
-`,
-);
-// CommandPalette — always mounted by App; inert here.
-writeStub(
-  'lib/components/CommandPalette.svelte',
-  `<script>
-  let { nav = () => {} } = $props();
-</script>
-<div class="stub-palette" />
 `,
 );
 // MapPackPrompt — App calls mapPackPrompt?.maybePrompt() on mount (the
@@ -692,7 +683,7 @@ check(
 console.log('H. the Profiles sidebar tab (N7): the session memory remembers the last place in the tab');
 // Enter the family with a full hash (path + query), leave it, then the
 // click must return to that exact hash through the SAME resolveNavTarget
-// the rail and the palette share.
+// the rail uses.
 await go('#/player/76561198012345678?back=match/5/scoreboard');
 await go('#/library');
 click(navBtn('Profiles'));

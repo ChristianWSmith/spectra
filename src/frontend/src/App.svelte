@@ -16,7 +16,6 @@
   import SqlConsole from './lib/views/SqlConsole.svelte';
   import Reports from './lib/views/Reports.svelte';
   import Profiles from './lib/views/Profiles.svelte';
-  import CommandPalette from './lib/components/CommandPalette.svelte';
   import MapPackPrompt from './lib/components/MapPackPrompt.svelte';
   import DocsPopup from './lib/components/DocsPopup.svelte';
   // The floating background-work indicator's chip — App-level inline
@@ -106,8 +105,8 @@
   // is a "where was I" breadcrumb). Seeded from the boot route and
   // written in the hashchange handler below IN THE SAME FLUSH as
   // `route`/`alive`/`originHash`; lib/nav.js's isNavEnabled/resolveNavTarget
-  // read it through the derived ctx, so the rail and the command palette
-  // can never diverge.
+  // read it through the derived ctx, so the rail's disabled states and
+  // targets can never diverge from the click.
   let lastMatchHash = $state(MATCH_FAMILY.has(firstRoute.name) ? location.hash : '');
   // The Profiles tab's TARGET memory (N7) — the exact twin of the Match
   // memory above: the last PROFILE_FAMILY hash the user visited this
@@ -181,7 +180,7 @@
   // the string parsed here — so the identical parse lands and the
   // displaced instance simply BECOMES the live route view (same branch,
   // same props, still no remount). Off-replay, viewRoute === route (the
-  // chain is byte-identical to today); replay WITHOUT ?back (palette
+  // chain is byte-identical to today); replay WITHOUT ?back (same-id
   // jumps, hand-edited links) → null → the {#if viewRoute} guard renders
   // nothing beneath = today's behavior (minimize then falls back to
   // goBack's /match/:id, which mounts fresh). The degenerate
@@ -341,9 +340,9 @@
   // Sidebar layout partitions the shared action list (lib/nav.js):
   // `bottom` entries (Settings) pin to the rail's foot as a gear; every
   // other action renders in the main icon list. Membership itself stays
-  // in NAV_ACTIONS — the command palette renders the same list.
+  // in NAV_ACTIONS, the one list.
   // Power-user tabs fold under a code button above Help (owner request).
-  // Their NAV_ACTIONS entries stay in the shared list (palette, route
+  // Their NAV_ACTIONS entries stay in the shared list (route
   // highlight); the rail renders them in the folder, in this fixed order.
   const POWER_USER_LABELS = ['Reports builder', 'Component builder', 'Metric builder', 'SQL console'];
   const mainActions = NAV_ACTIONS.filter((a) => !a.bottom && !POWER_USER_LABELS.includes(a.label));
@@ -359,7 +358,7 @@
   // The ctx every nav click resolves through (lib/nav.js
   // isNavEnabled/resolveNavTarget): derived so the rail's disabled
   // states, tooltips and targets re-evaluate the moment the memory flips
-  // — one object, both surfaces (the palette receives it as a prop).
+  // — one object for the rail.
   const navCtx = $derived({ lastMatchHash, lastProfilesHash });
 
   // Frame-probe HUD — the ?probe=1 operator readout (App-level so it
@@ -478,8 +477,7 @@
          asset is the favicon (/wails.png): the same bracket mark as the
          window icon (build/appicon.png). -->
     <img class="sidebar-mark" src="/wails.png" alt={S.common.appMarkAlt} width="30" height="30" />
-    <!-- One action list, shared with CommandPalette's Actions section
-         (lib/nav.js NAV_ACTIONS) — membership, order, labels and icons
+    <!-- One action list (lib/nav.js NAV_ACTIONS) — membership, order, labels and icons
          live there; active(route) drives the highlight here and
          isNavEnabled/resolveNavTarget (through navCtx) drive the
          disabled state, its tooltip and the click's target. The button
@@ -489,7 +487,7 @@
       <!-- Disabled actions (the Match tab before a match has been opened
            this session): lib/nav.js isNavEnabled/resolveNavTarget are the
            ONE decision — the rail disables the button and explains why in
-           the tooltip, the palette omits the row (never a dead one). -->
+           the tooltip. -->
       {@const enabled = isNavEnabled(a, navCtx)}
       <button
         class="nav-item"
@@ -709,7 +707,6 @@
       {/if}
     </div>
   </main>
-  <CommandPalette {nav} ctx={navCtx} />
   <MapPackPrompt bind:this={mapPackPrompt} bind:active={setupActive} />
   <!-- The help side-sheet — transient overlay state (see openDocs
        above), mounted beside the other App-level overlays. -->

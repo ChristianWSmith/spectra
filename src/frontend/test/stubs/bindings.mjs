@@ -71,7 +71,6 @@ export const QueryService = {
   // The user-component read (componentruntime/reads.js → componentQuery).
   ComponentQuery: rec('ComponentQuery'),
   GetSchema: rec('GetSchema'),
-  ListSavedQueries: rec('ListSavedQueries'),
   ListSavedQueriesPage: rec('ListSavedQueriesPage'),
   SaveQuery: rec('SaveQuery'),
   UpdateQuery: rec('UpdateQuery'),

@@ -40,9 +40,8 @@ The bar on the left edge is the way around:
 
 The Metric builder, Reports builder, Component builder and SQL console sit in one folder: the code button above Help opens it. Help is the button directly above Settings.
 
-Two more things are worth knowing on day one:
+One more thing is worth knowing on day one:
 
-- **Ctrl+K opens the command palette.** Jump to any of those views, or search matches, players, saved filters, metrics and saved queries in one box.
 - **This guide** opens from the Help button on the sidebar (directly above Settings) and floats over whatever you were doing — your work stays exactly where it was behind it. The \`?\` in the Metric builder's header opens the same guide straight at the **Metric language** reference. The view headers carry their own \`?\` too — **Replay**, **Match**, **Library**, **Reports**, the **Reports builder**, the **Component builder**, **Settings** and the **SQL console** open the guide at the section that covers what you are looking at, and Match's follows the tab you are on. The contents list on the left shows every section in document order, and the section you last went to is highlighted. The header search marks the matching text in the section headings and the body, and never filters the list: press \`Enter\` for the next match, \`Shift+Enter\` for the previous one, or use the two arrow buttons beside the search box.
 
 Nothing in Spectra needs the network to work. Two things reach out on their own. At launch, Spectra
@@ -70,11 +69,7 @@ Until all of the CS2 data is present, Spectra cannot import matches. A demo need
 
 **4. Open a match and press Watch replay** — see **Understanding a match** and **The replay**.
 
-**5. Learn the command palette (Ctrl+K).** One box for: the nav actions (plus *Toggle theme*),
-matches (\`de_mirage · 13–9\`), players (with match counts), saved filters (applies the filter in
-the event browser), metrics (jumps to the Metric builder) and saved queries (jumps to the SQL console).
-
-**6. Updates.** When Spectra launches it checks GitHub Releases for a newer version, silently, and offers to install one when it exists. **Settings → About → Check for Updates…** checks on demand, and tells you when you are already up to date. Development builds skip the check on launch; the Settings button still works.`,
+**5. Updates.** When Spectra launches it checks GitHub Releases for a newer version, silently, and offers to install one when it exists. **Settings → About → Check for Updates…** checks on demand, and tells you when you are already up to date. Development builds skip the check on launch; the Settings button still works.`,
   },
   {
     id: 'importing-demos',
@@ -767,6 +762,8 @@ Three untracked variants draw a panel that fills in piece by piece, without hold
 | \`ui.WinnerCell\` | A round's winning team, as a chip | \`name\`, \`team\`, \`winner\`, \`title\` |
 | \`ui.StatCard\` | A labelled figure, with an optional sub-line | \`label\`, \`labelTitle\`, \`value\`, \`sub\`, \`title\`, \`cls\`, \`subCls\`, \`badge\`, \`onclick\`, and the \`subSlot\` and \`valueSlot\` slots |
 | \`ui.StatusChip\` | A status chip, with optional progress | \`status\`, \`progress\`, \`stage\`, \`block\`, \`detail\`, \`title\` |
+
+Chips are lowercase: a chip's text shows in lowercase because the global \`chip\` class sets it. A chip whose text is a name or a code, such as a team, keeps its case when its markup adds the \`keep-case\` class. Plugin components get both through the same classes.
 
 Other helpers: \`spectra.openMatch(matchId)\` and \`spectra.openPlayer(steamId)\` open a match or a player's profile; \`spectra.fmtDate(d)\` and \`spectra.fmtDuration(seconds)\` format a timestamp and a span. \`spectra.onMetricDone(callback)\` runs the callback each time a metric finishes and returns an unsubscribe. \`spectra.saveText(filename, mime, text)\` and \`spectra.saveCanvasPNG(canvas, filename)\` save through the native save dialog, and resolve to an empty string when the user cancels. \`spectra.freeDemoCopy(matchId)\` frees Spectra's own copy of a match's demo, the one write a component can make.
 

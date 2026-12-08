@@ -895,7 +895,7 @@ export function getVoiceIndex(id, buckets, windowTicks) {
 // the hover-warmed cheap read below, getCareerTrend's (steamId, metric)
 // args become part of the key automatically — it stays CLICK-driven (only
 // getProfile is prefetched on hover). listPlayers is the library-wide
-// career list — per-query entries (CommandPalette's typed queries), same
+// career list — per-query entries (each typed player search), same
 // bounded-FIFO handling as the library-search entries above.
 export function getProfile(steamId) {
   return recordIn(`player:${steamId}`, 'GetProfile', [steamId], {}, () => ProfileService.GetProfile(steamId));
@@ -955,7 +955,7 @@ export function warmProfile(steamId, nowMs) {
 // --- MetricsService (M5) -----------------------------------------------------
 
 // listMetrics is the library-wide metric-definition list (Match's pinned
-// columns, Reports, CommandPalette) — refetched on every mount/tab
+// columns, Reports) — refetched on every mount/tab
 // switch before this; one read-cached entry now, like listMapNames.
 export function listMetrics() {
   return recordIn('library', 'ListMetrics', [], {}, () => MetricsService.ListMetrics());
@@ -1387,9 +1387,6 @@ export function listPlacements(surface) {
 }
 export function setPlacements(surface, rows) { return ComponentService.SetPlacements(surface || '', rows); }
 export function resetPlacements(surface) { return ComponentService.ResetPlacements(surface || ''); }
-export function listSavedQueries() {
-  return metricValues.readRecordIn('library', 'ListSavedQueries', {}, () => QueryService.ListSavedQueries());
-}
 // listSavedQueriesPage is the console saved list's keyset window ("Load
 // more"): `limit` rows strictly after `afterName` ("" = the first
 // window), name ASC — saved names are unique, so the cursor is just the
