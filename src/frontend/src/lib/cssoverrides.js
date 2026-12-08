@@ -1,5 +1,5 @@
 // CSS overrides: a small user-editable stylesheet layered on top of the base
-// theme and text size. The base stays where it was: the light/dark attribute on
+// theme and UI scale. The base stays where it was: the light/dark attribute on
 // :root (theme.js applyTheme) and the inline font size on :root (fontsize.js
 // applyFontSize). The override text adds colour and size rules on top, and the
 // Settings buttons insert those rules into the editor.

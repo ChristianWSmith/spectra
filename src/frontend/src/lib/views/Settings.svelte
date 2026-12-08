@@ -84,7 +84,7 @@
   // would take its title from the page ("JavaScript - wails://…").
   let confirmDlg = $state(null);
 
-  // Settings → Updates → Check for Updates: hands off to the framework's
+  // Settings → About → Check for Updates: hands off to the framework's
   // update window (it reports "up to date" and failures itself), so this
   // only guards the button while the check is kicked off.
   async function checkForUpdates() {
@@ -180,7 +180,7 @@
   }
 
   // Reset removes the user's own rules. It does not turn the base settings off (theme,
-  // text size and colorblind mode keep their values), so an On colorblind mode writes its
+  // UI scale and colorblind mode keep their values), so an On colorblind mode writes its
   // block back, the same block setColorblind inserts. The editor and the mode then agree.
   function resetOverrides() {
     overrides = colorblind ? applyPreset(resetText(), 'on') : resetText();
@@ -1109,6 +1109,19 @@
     </p>
   {/if}
 
+  <section class="panel sett-about">
+    <h2>{S.settings.aboutHeading}</h2>
+    <img class="sett-about-mark" src="/wails.png" alt={S.common.appMarkAlt} width="96" height="96" />
+    <p>
+      {S.settings.spectraName} <span class="muted">v{version}</span> {S.settings.aboutTagline}
+    </p>
+    <p class="muted">{S.settings.updateCheckHint}</p>
+    <button class="btn" disabled={updateBusy} onclick={checkForUpdates}>
+      <span class="codicon codicon-sync" aria-hidden="true"></span>
+      {updateBusy ? S.settings.checking : S.settings.checkForUpdates}
+    </button>
+  </section>
+
   <section class="panel">
     <h2>{S.settings.appearanceHeading}</h2>
     <!-- JavaScript, not CSS: the animations switch sits above the CSS-bound presets below. -->
@@ -1673,8 +1686,7 @@
   </section>
   </div>
 
-  <div class="sett-pair">
-    <section class="panel">
+  <section class="panel">
       <h2>{S.settings.backgroundWorkHeading}</h2>
       <p class="muted">{S.settings.backgroundWorkNote}</p>
       <div class="row-between">
@@ -1720,17 +1732,6 @@
         </p>
       {/if}
     </section>
-    <section class="panel">
-      <h2>{S.settings.updatesHeading}</h2>
-      <div class="row-between">
-        <span class="muted">{S.settings.updateCheckHint}</span>
-        <button class="btn" disabled={updateBusy} onclick={checkForUpdates}>
-          <span class="codicon codicon-sync" aria-hidden="true"></span>
-          {updateBusy ? S.settings.checking : S.settings.checkForUpdates}
-        </button>
-      </div>
-    </section>
-  </div>
 
   <section class="panel">
     <!-- The card header row (the Reports-builder header idiom): the
@@ -1860,14 +1861,6 @@
       expandable={false}
     />
     <span class="muted">{S.settings.overridesNote}</span>
-  </section>
-
-  <section class="panel sett-about">
-    <h2>{S.settings.aboutHeading}</h2>
-    <img class="sett-about-mark" src="/wails.png" alt={S.common.appMarkAlt} width="96" height="96" />
-    <p>
-      {S.settings.spectraName} <span class="muted">v{version}</span> {S.settings.aboutTagline}
-    </p>
   </section>
 
   <ConfirmDialog bind:this={confirmDlg} />
