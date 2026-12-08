@@ -61,9 +61,6 @@
     reconcileOverrides,
     createOverrideSaver,
   } from '../cssoverrides-apply.js';
-  // The loop-length pref's ONE home (default + coercer) — Settings is a
-  // consumer like the replay transport and the event ▶ links.
-  import { LOOP_SECS_DEFAULT, prefLoopSecs } from '../nav.js';
   import ConfirmDialog from '../components/ConfirmDialog.svelte';
   import LoadoutEditor from '../components/LoadoutEditor.svelte';
   import { iconURL } from '../replay/icons.js';
@@ -86,7 +83,7 @@
   // would take its title from the page ("JavaScript - wails://…").
   let confirmDlg = $state(null);
 
-  // Settings → About → Check for Updates: hands off to the framework's
+  // Settings → Updates → Check for Updates: hands off to the framework's
   // update window (it reports "up to date" and failures itself), so this
   // only guards the button while the check is kicked off.
   async function checkForUpdates() {
@@ -396,33 +393,6 @@
     saveMemoryHeadroom(n);
   }
 
-  // Replay loop length (the loop_secs pref — frontend-owned kvstore, the
-  // font_size pattern): how many seconds a loop spans around the
-  // playhead or an event. The SAME number drives the replay transport's
-  // quick-range button and every event-level ▶ link (nav.prefLoopSecs is
-  // the one coercer, LOOP_SECS_DEFAULT the one default), so this control
-  // and those surfaces can never disagree; an unset/corrupt pref reads
-  // back as the default. Bounds are the coercer's own — min/max below.
-  let loopSecs = $state(LOOP_SECS_DEFAULT);
-
-  function saveLoopSecs(n) {
-    error = ''; // clears-on-retry
-    loopSecs = n; // optimistic: the input paints immediately
-    setPref('loop_secs', n).catch((e) => (error = errText(e)));
-  }
-
-  // onLoopSecsChange snaps out-of-range or non-numeric input through the
-  // SAME coercer the read path uses BEFORE saving (the input's own
-  // min/max are advisory — typed values still land on [1, 60] rounded to
-  // whole seconds, and garbage — an empty number field — lands on the
-  // default, never 0).
-  function onLoopSecsChange(e) {
-    const raw = e.target.value;
-    const n = prefLoopSecs(raw === '' ? NaN : Number(raw));
-    e.target.value = String(n); // snap the DOM even when state doesn't move
-    saveLoopSecs(n);
-  }
-
   // Plugins: declarative bundles installed by
   // path; enable/disable/remove reflected on the next list — no restart.
   let plugins = $state([]);  let pluginsError = $state('');
@@ -458,6 +428,12 @@
   let mpRun = $state(null);
   const mpPct = $derived(mpRun ? mpRun.value : 0);
   const mpDetail = $derived(mpRun ? mpRun.detail : '');
+  // A CS2 data kind's one word: reading while its run step is live, else
+  // ready or missing. No counts: the user only needs the state.
+  function cs2KindState(ready, key) {
+    if (mpBusy && mpRun && mpRun.kind === key) return S.common.kindStateReading;
+    return ready ? S.common.kindStateReady : S.common.kindStateMissing;
+  }
 
   // Subscribe for the whole view lifetime; the unsubscribe is the $effect
   // cleanup (the pattern documented at services.js onEvent). Only the
@@ -976,13 +952,10 @@
         }
       })
       .catch(() => {});
-    // Replay-audio faders + the loop length: read the persisted values
-    // back (the boot-time pass may still be in flight for a deep-linked
-    // Settings); never-set/corrupt falls to each key's OWN default — the
-    // shared 0.8 for five of them, FOOTSTEPS_VOL_DEFAULT (0.8 = 80 %) for
-    // footsteps (muted by the replay popover's session mute, not by the
-    // fader), LOOP_SECS_DEFAULT for the loop length — so a broken pref
-    // can never bind a wrong control value.
+    // Replay-audio faders: read the persisted values back (the boot-time
+    // pass may still be in flight for a deep-linked Settings); never-set
+    // or corrupt falls to each key's OWN default, so a broken pref can
+    // never bind a wrong control value.
     Promise.all([
       getPref('voice_volume').catch(() => null),
       getPref('guns_volume').catch(() => null),
@@ -990,17 +963,14 @@
       getPref('c4_volume').catch(() => null),
       getPref('announcer_volume').catch(() => null),
       getPref('footsteps_volume').catch(() => null),
-      getPref('loop_secs').catch(() => null),
     ])
-      .then(([v, g, u, c, a, s, ls]) => {
+      .then(([v, g, u, c, a, s]) => {
         volVoice = prefVolume(v);
         volGuns = prefVolume(g);
         volUtil = prefVolume(u);
         volC4 = prefVolume(c);
         volAnnouncer = prefVolume(a);
         volSteps = prefVolume(s, FOOTSTEPS_VOL_DEFAULT);
-        // Loop length: unset/corrupt → the default (nav.prefLoopSecs).
-        loopSecs = prefLoopSecs(ls);
       })
       .catch(() => {
         /* keep the defaults */
@@ -1081,300 +1051,6 @@
   {/if}
 
   <section class="panel">
-    <h2>{S.settings.aboutHeading}</h2>
-    <p>
-      {S.settings.spectraName} <span class="muted">v{version}</span> {S.settings.aboutTagline}
-    </p>
-    <div class="row-between">
-      <span class="muted"
-        >{S.settings.updateCheckHint}</span
-      >
-      <button class="btn" disabled={updateBusy} onclick={checkForUpdates}>
-        <span class="codicon codicon-sync" aria-hidden="true"></span>
-        {updateBusy ? S.settings.checking : S.settings.checkForUpdates}
-      </button>
-    </div>
-  </section>
-
-  <section class="panel">
-    <h2>{S.settings.dataHeading}</h2>
-    {#if info}
-      <dl class="facts">
-        <div class="fact-wide">
-          <dt>{S.settings.factDatabase}</dt>
-          <dd class="mono">{info.dbPath}</dd>
-        </div>
-        <div class="fact-wide">
-          <dt>{S.settings.factMatchesDir}</dt>
-          <dd class="mono">{info.matchesDir}</dd>
-        </div>
-        <div class="fact-wide">
-          <dt>{S.settings.factDemoCopies}</dt>
-          <dd class="mono">
-            {info.demosDir}
-            <span class="muted">
-              — {info.demoCount === 0
-                ? 'none'
-                : `${info.demoCount} files · ${fmtBytes(info.demoBytes)}`}
-            </span>
-          </dd>
-        </div>
-        <div>
-          <dt>{S.settings.factParserVersion}</dt>
-          <dd class="mono">{info.parserVersion}</dd>
-        </div>
-      </dl>
-      <div class="row-between">
-        <span class="muted"
-          >{S.settings.demoCopyHint}</span
-        >
-        <button
-          class="btn danger"
-          disabled={dataBusy || jobsPending || info.demoCount === 0}
-          title={jobsPending
-            ? S.settings.freeCopiesBusyTitle
-            : info.demoCount === 0
-              ? S.settings.freeCopiesEmptyTitle
-              : S.settings.freeCopiesTitle}
-          onclick={onFreeAllCopies}
-        >
-          <span class="swap-label">
-            <span class:swap-off={dataBusy} aria-hidden={dataBusy}><span class="codicon codicon-trash" aria-hidden="true"></span> {S.settings.freeAllCopies}</span>
-            <span class:swap-off={!dataBusy} aria-hidden={!dataBusy}><span class="chip-spin chip-spin-inline" aria-hidden="true"></span> {S.settings.freeing}</span>
-          </span>
-        </button>
-      </div>
-      {#if dataMsg}
-        <p class="muted" role="status">{dataMsg}</p>
-      {/if}
-      {#if dataError}
-        <p class="error" role="alert">{dataError}</p>
-      {/if}
-    {:else if !error}
-      <p class="muted sett-pending" aria-busy="true">…</p>
-    {/if}
-  </section>
-
-  <section class="panel">
-    <h2>{S.settings.importDirsHeading}</h2>
-    <p class="muted">
-      {S.settings.libraryListsLead} <span class="mono">{S.settings.extDem}</span> /
-      <span class="mono">{S.settings.extDemZst}</span> {S.settings.importDirsNote}
-    </p>
-    {#if demoDirs.length === 0}
-      {#if !demoDirError}
-        <!-- Gated on the panel's error: a failed read means the dirs are
-             UNKNOWN, never "none" — the alert below carries the failure. -->
-        <p class="muted" role="status">
-          {S.settings.noImportDirs}
-        </p>
-      {/if}
-    {:else}
-      <div class="sett-dirs">
-        {#each demoDirs as dir (dir)}
-          <div class="sett-dir-row">
-            <span class="mono sett-dir-path" title={dir}>{dir}</span>
-            <button
-              class="btn small danger"
-              aria-label={`Remove ${dir}`}
-              title={S.settings.remove}
-              onclick={() => removeDemoDir(dir)}
-              ><span class="codicon codicon-trash" aria-hidden="true"></span></button
-            >
-          </div>
-        {/each}
-      </div>
-    {/if}
-    {#if demoDirError}
-      <p class="error" role="alert">
-        {demoDirError}
-        <button class="btn small" onclick={refreshDemoDirs}>{S.settings.retry}</button>
-      </p>
-    {/if}
-    <div class="row-between">
-      <span class="muted">
-        {demoDirsCustom
-          ? S.settings.defaultsCustom
-          : S.settings.defaultsEffect}
-      </span>
-      <div class="sett-seg">
-        <button class="btn" onclick={addDemoDir}
-          ><span class="codicon codicon-folder" aria-hidden="true"></span>
-          {S.settings.addFolder}</button
-        >
-        <button class="btn" disabled={!demoDirsCustom} onclick={onResetDemoDirs}
-          ><span class="codicon codicon-discard" aria-hidden="true"></span>
-          {S.settings.resetDefaults}</button
-        >
-      </div>
-    </div>
-    <div class="row-between">
-      <label class="filt-check" for="sett-copy-on-import">
-        <input
-          id="sett-copy-on-import"
-          type="checkbox"
-          checked={copyOnImport}
-          onchange={(e) => setCopyOnImport(e.target.checked)}
-        />
-        <span>{S.settings.copyOnImportLabel}</span>
-      </label>
-      <span class="muted"
-        >{S.settings.copyOnImportHint}</span>
-    </div>
-  </section>
-
-  <!-- Background work: the machine-level concurrency knob and the
-       free-memory gate, in their own card (they govern every heavy
-       background task, not just imports). Each setting is one
-       .row-between row, so knobs stack without restructuring. -->
-  <section class="panel">
-    <h2>{S.settings.backgroundWorkHeading}</h2>
-    <p class="muted">
-      {S.settings.backgroundWorkNote}
-    </p>
-    <div class="row-between">
-      <div class="sett-field">
-        <label class="field-label" for="sett-parallel-work">{S.settings.parallelWorkLabel}</label>
-        <input
-          class="input"
-          id="sett-parallel-work"
-          type="number"
-          min="1"
-          max={parallelMax}
-          value={parallelWork}
-          onchange={onParallelWorkChange}
-        />
-      </div>
-      <span class="muted"
-        >{S.fill(S.settings.parallelWorkHint, { max: parallelMax })}</span
-      >
-    </div>
-    <div class="row-between">
-      <div class="sett-field">
-        <label class="field-label" for="sett-memory-headroom">{S.settings.memoryHeadroomLabel}</label>
-        <input
-          class="input"
-          id="sett-memory-headroom"
-          type="number"
-          min="0"
-          max={headroomMax}
-          value={headroomMB}
-          onchange={onHeadroomChange}
-        />
-      </div>
-      <span class="muted">{S.settings.memoryHeadroomHint}</span>
-    </div>
-    {#if parallelError}
-      <p class="error" role="alert">
-        {parallelError}
-        <button class="btn small" onclick={refreshParallelWork}>{S.settings.retry}</button>
-      </p>
-    {/if}
-    {#if headroomError}
-      <p class="error" role="alert">
-        {headroomError}
-        <button class="btn small" onclick={refreshMemoryHeadroom}>{S.settings.retry}</button>
-      </p>
-    {/if}
-  </section>
-
-  <section class="panel">
-    <h2>{S.common.cs2DataName}</h2>
-    <p class="muted">
-      {S.settings.cs2AssetsNote}
-    </p>
-    {#if mpStatus}
-      <dl class="facts">
-        <div class="fact-wide">
-          <dt>{S.settings.factCs2Install}</dt>
-          <dd class="mono">
-            {mpStatus.found ? mpStatus.path : S.settings.notFound}
-            {#if mpStatus.manual}<span class="chip">{S.settings.manualChip}</span>{/if}
-          </dd>
-        </div>
-        <div>
-          <dt>{S.common.mapDataName}</dt>
-          <dd class="mono">
-            {mpStatus.packs && mpStatus.shapes ? mpStatus.maps.length : 'none'}{#if mpStatus.maps && mpStatus.maps.length && !mpStatus.shapes}
-              — {S.settings.mapShapesMissing}{/if}
-          </dd>
-        </div>
-        <div>
-          <dt>{S.common.iconsName}</dt>
-          <dd class="mono">
-            {#if !iconManifest || !mpStatus}
-              …
-            {:else if mpStatus.icons}
-              {iconManifest.count}
-            {:else}
-              {S.settings.noneExtractedYet}{#if iconNote} — {iconNote}{/if}
-            {/if}
-          </dd>
-        </div>
-        <div>
-          <dt>{S.common.soundsName}</dt>
-          <dd class="mono">
-            {#if !soundManifest || !mpStatus}
-              …
-            {:else if mpStatus.sounds}
-              {soundManifest.count}
-            {:else}
-              {S.settings.noneExtractedYet}{#if soundNote} — {soundNote}{/if}
-            {/if}
-          </dd>
-        </div>
-        <div>
-          <dt>{S.common.weaponsName}</dt>
-          <dd class="mono">
-            {mpStatus.weapons ? S.common.kindStateReady : S.settings.noneExtractedYet}
-          </dd>
-        </div>
-      </dl>
-    {:else}
-      <p class="muted sett-pending" aria-busy="true">…</p>
-    {/if}
-    {#if mpMsg}<p class="sett-msg" role="status">{mpMsg}</p>{/if}
-    {#each mpNotes as note}<p class="sett-msg" role="status">{S.fill(S.settings.mapNoteLine, { note })}</p>{/each}
-    {#if mpError}<p class="error" role="alert">{mpError}</p>{/if}
-    <!-- Live extraction progress: the app's ONE progress widget
-         (StatusChip) in BLOCK mode — the centered ring/spinner with its
-         details text underneath, the presentation every progress display
-         outside a table cell uses (PRODUCT.md "### Defaults"). It shows
-         the one overall read (assets.js), so it never resets between
-         steps; before the first payload it is the spinner. -->
-    {#if mpBusy && mpRun}
-      <p class="muted" role="status">
-        <StatusChip block progress={mpPct} detail={mpDetail} />
-      </p>
-    {/if}
-    <MapChoices
-      cs2Dir={mpStatus?.path || ''}
-      disabled={mpBusy}
-      bind:count={mapCount}
-      bind:noneReason={mapNone}
-    />
-    {#if mapNone}<p class="muted sett-msg">{mapNone}</p>{/if}
-    <div class="row-between">
-      <span class="muted"
-        >{S.settings.extractHint}</span>
-      <div class="sett-seg">
-        <button class="btn" disabled={mpBusy} onclick={mpChooseFolder}>
-          <span class="codicon codicon-folder" aria-hidden="true"></span>
-          {S.settings.chooseFolder}
-        </button>
-        <button
-          class="btn primary"
-          disabled={mpBusy || !mpStatus?.found || mapCount === 0}
-          title={mapNone || undefined}
-          onclick={doExtract}>
-          <span class="codicon codicon-download" aria-hidden="true"></span>
-          {mpBusy ? S.common.mapPackExtracting : S.common.mapPackExtractAll}
-        </button>
-      </div>
-    </div>
-  </section>
-
-  <section class="panel">
     <h2>{S.settings.appearanceHeading}</h2>
     <!-- JavaScript, not CSS: the animations switch sits above the CSS-bound presets below. -->
     <div class="row-between">
@@ -1392,7 +1068,7 @@
         {/each}
       </div>
     </div>
-    <!-- The CSS presets: each one inserts its rules into the editor below. -->
+    <!-- The presets: each one also writes its rules into the Custom CSS panel. -->
     <div class="row-between">
       <span class="muted"
         >{S.settings.themeHint}</span>
@@ -1409,20 +1085,6 @@
           aria-pressed={theme === 'light'}
           onclick={() => insertOverride('light')}>{S.settings.themeLight}</button
         >
-      </div>
-    </div>
-    <div class="row-between">
-      <span class="muted"
-        >{S.settings.fontSizeHint}</span>
-      <div class="sett-seg" role="group" aria-label={S.settings.fontSizeAria}>
-        {#each FONT_SIZES as sz (sz)}
-          <button
-            class="btn"
-            class:primary={fontSize === sz}
-            aria-pressed={fontSize === sz}
-            onclick={() => insertOverride(sz)}>{FONT_LABELS[sz]}</button
-          >
-        {/each}
       </div>
     </div>
     <div class="row-between">
@@ -1443,131 +1105,19 @@
       </div>
     </div>
     <div class="row-between">
-      <span class="muted">{S.settings.overridesHint}</span>
-      <button class="btn" onclick={resetOverrides}>{S.settings.overridesReset}</button>
-    </div>
-    <SourceEditor
-      bind:value={overrides}
-      language="css"
-      id="css-overrides"
-      ariaLabel={S.settings.overridesAria}
-      rows={10}
-      expandable={false}
-    />
-    <span class="muted">{S.settings.overridesNote}</span>
-  </section>
-
-  <section class="panel">
-    <!-- The card header row (the Reports-builder header idiom): the
-         heading beside the Build-plugin trigger (w23) — clear of the
-         source/install row below, which stays the install path. -->
-    <div class="row-between">
-      <h2>{S.settings.pluginsHeading}</h2>
-      <button class="btn small" onclick={() => (buildOpen = true)}>
-        <span class="codicon codicon-export" aria-hidden="true"></span>
-        {S.settings.buildPlugin}
-      </button>
-    </div>
-    <p class="muted">
-      {S.settings.pluginsNoteLead}
-      <span class="mono">{S.settings.pluginManifestName}</span> {S.settings.pluginsNoteTail}
-    </p>
-    <!-- The source row is a READ-ONLY display + ONE native file picker
-         (w27 file-only ruling): no free typing — install takes a single
-         spectra-plugin.json, so Browse… picks that manifest file, the
-         display shows the picked path, and Install hands it straight to
-         PlatformService.InstallPlugin. -->
-    <div class="row-between">
-      <input
-        class="input sett-plugin-path"
-        readonly
-        value={installPath}
-        aria-label={S.settings.pluginPathAria}
-      />
-      <div class="sett-seg">
-        <button
-          class="btn"
-          title={S.settings.choosePluginFileTitle}
-          onclick={browsePlugin}
-        >
-          <span class="codicon codicon-search" aria-hidden="true"></span>
-          {S.settings.browsePlugin}
-        </button>
-        <button class="btn primary" disabled={installBusy || !installPath.trim()} onclick={doInstall}>
-          <span class="swap-label">
-            <span class:swap-off={installBusy} aria-hidden={installBusy}>{S.settings.installFromPath}</span>
-            <span class:swap-off={!installBusy} aria-hidden={!installBusy}><span class="chip-spin chip-spin-inline" aria-hidden="true"></span> {S.settings.installing}</span>
-          </span>
-        </button>
-      </div>
-    </div>
-    {#if pluginsError}
-      <p class="error" role="alert">
-        {pluginsError}
-        <button class="btn small" onclick={refreshPlugins}>{S.settings.retry}</button>
-      </p>
-    {/if}
-    {#if pluginMsg}
-      <p class="sett-msg" role="status">{pluginMsg}</p>
-    {/if}
-    <LoadBox tag="div" class="sett-plugins-body" busy={pluginsState.busy && pluginsState.settled} key={pluginsState.key} name="view:settings-plugins">
-    {#if !pluginsState.settled}
-      <p class="muted sett-pending" aria-busy="true">…</p>
-    {:else if plugins.length === 0}
-      {#if !pluginsError}
-        <!-- Gated on the list error: a failed read is UNKNOWN, not
-             "none installed" — the alert above carries the failure. -->
-        <p class="muted" role="status">{S.settings.noPluginsYet}</p>
-      {/if}
-    {:else}
-      <div class="sett-plugins">
-        {#each plugins as p (p.manifest.id)}
-          {@const op = pluginOp[p.manifest.id]}
-          <div class="plugin-row" class:plugin-disabled={!p.enabled}>
-            <span class="plugin-name">
-              <strong>{p.manifest.name || p.manifest.id}</strong>
-              <span class="mono muted"> {p.manifest.id} · v{p.manifest.version}</span>
-            </span>
-            <span class="chip" title={S.settings.metricsContributedTitle}>{(p.manifest.metrics || []).length} {S.settings.metricsWord}</span>
-            <span class="chip" title={S.settings.reportTplsContributedTitle}
-              >{(p.manifest.reportTpls || []).length} {S.settings.templatesWord}</span
-            >
-            {#if p.error}
-              <span class="error-text" title={p.error}>{S.settings.invalid}</span>
-            {:else}
-              <button
-                class="btn small"
-                class:warn={p.enabled}
-                disabled={op === 'busy'}
-                aria-pressed={p.enabled}
-                onclick={() => togglePlugin(p)}
-                title={p.enabled ? S.settings.disablePlugin : S.settings.enablePlugin}
-                >{p.enabled ? S.settings.enabled : S.settings.disabled}</button
-              >
-            {/if}
-            {#if op && op !== 'busy'}
-              <span class="error-text" title={op}>{S.settings.failed}</span>
-            {/if}
-            <span class="spacer"></span>
-            <button
-              class="btn small danger"
-              disabled={op === 'busy'}
-              title={S.settings.removePluginTitle}
-              aria-label={S.settings.removePluginLabel}
-              onclick={() => doRemove(p)}
-              ><span class="codicon codicon-trash" aria-hidden="true"></span></button
-            >
-            {#if p.error}
-              <p class="plugin-err error-text">{p.error}</p>
-            {/if}
-          </div>
+      <span class="muted"
+        >{S.settings.fontSizeHint}</span>
+      <div class="sett-seg" role="group" aria-label={S.settings.fontSizeAria}>
+        {#each FONT_SIZES as sz (sz)}
+          <button
+            class="btn"
+            class:primary={fontSize === sz}
+            aria-pressed={fontSize === sz}
+            onclick={() => insertOverride(sz)}>{FONT_LABELS[sz]}</button
+          >
         {/each}
       </div>
-    {/if}
-    </LoadBox>
-    <p class="muted">
-      {S.settings.trustModelNote}
-    </p>
+    </div>
   </section>
 
   <section class="panel">
@@ -1680,30 +1230,6 @@
     <p class="muted">
       {S.settings.voiceDecodeNote}
     </p>
-  </section>
-
-  <!-- Replay: the loop-length setting — ONE number behind the transport
-       loop popover's quick-range button and every event-level ▶ link in
-       the analysis views (the `loop_secs` pref; nav.prefLoopSecs owns the
-       bounds and the default, so this control can never disagree with the
-       surfaces it drives). -->
-  <section class="panel">
-    <h2>{S.settings.replayHeading}</h2>
-    <div class="row-between">
-      <div class="sett-field">
-        <label class="field-label" for="sett-loop-secs">{S.settings.loopSecsLabel}</label>
-        <input
-          class="input"
-          id="sett-loop-secs"
-          type="number"
-          min="1"
-          max="60"
-          value={loopSecs}
-          onchange={onLoopSecsChange}
-        />
-      </div>
-      <span class="muted">{S.settings.loopSecsHint}</span>
-    </div>
   </section>
 
   <section class="panel">
@@ -1850,6 +1376,409 @@
         {S.settings.saveRules}
       </button>
     </div>
+  </section>
+
+  <section class="panel">
+    <h2>{S.common.cs2DataName}</h2>
+    <p class="muted">{S.settings.cs2AssetsNote}</p>
+    {#if mpStatus}
+      <dl class="facts">
+        <div class="fact-wide">
+          <dt>{S.settings.factCs2Install}</dt>
+          <dd class="mono">
+            {mpStatus.found ? mpStatus.path : S.settings.notFound}
+            {#if mpStatus.manual}<span class="chip">{S.settings.manualChip}</span>{/if}
+          </dd>
+        </div>
+        <div>
+          <dt>{S.common.mapDataName}</dt>
+          <dd>
+            {cs2KindState(!!(mpStatus.packs && mpStatus.shapes), 'maps')}
+            {#if mpStatus.maps && mpStatus.maps.length && !mpStatus.shapes}<span class="muted"> — {S.settings.mapShapesMissing}</span>{/if}
+          </dd>
+        </div>
+        <div>
+          <dt>{S.common.iconsName}</dt>
+          <dd>
+            {cs2KindState(!!mpStatus.icons, 'icons')}{#if !mpStatus.icons && iconNote}<span class="muted"> — {iconNote}</span>{/if}
+          </dd>
+        </div>
+        <div>
+          <dt>{S.common.soundsName}</dt>
+          <dd>
+            {cs2KindState(!!mpStatus.sounds, 'sounds')}{#if !mpStatus.sounds && soundNote}<span class="muted"> — {soundNote}</span>{/if}
+          </dd>
+        </div>
+        <div>
+          <dt>{S.common.weaponsName}</dt>
+          <dd>{cs2KindState(!!mpStatus.weapons, 'weapons')}</dd>
+        </div>
+      </dl>
+    {:else}
+      <p class="muted sett-pending" aria-busy="true">…</p>
+    {/if}
+    {#if mpMsg}<p class="sett-msg" role="status">{mpMsg}</p>{/if}
+    {#each mpNotes as note}<p class="sett-msg" role="status">{S.fill(S.settings.mapNoteLine, { note })}</p>{/each}
+    {#if mpError}<p class="error" role="alert">{mpError}</p>{/if}
+    <!-- Live extraction progress: the app's ONE progress widget
+         (StatusChip) in BLOCK mode — the centered ring/spinner with its
+         details text underneath, the presentation every progress display
+         outside a table cell uses (PRODUCT.md "### Defaults"). It shows
+         the one overall read (assets.js), so it never resets between
+         steps; before the first payload it is the spinner. -->
+    {#if mpBusy && mpRun}
+      <p class="muted" role="status">
+        <StatusChip block progress={mpPct} detail={mpDetail} />
+      </p>
+    {/if}
+    <MapChoices
+      cs2Dir={mpStatus?.path || ''}
+      disabled={mpBusy}
+      bind:count={mapCount}
+      bind:noneReason={mapNone}
+    />
+    {#if mapNone}<p class="muted sett-msg">{mapNone}</p>{/if}
+    <div class="row-between">
+      <span class="muted">{S.settings.extractHint}</span>
+      <div class="sett-seg">
+        <button class="btn" disabled={mpBusy} onclick={mpChooseFolder}>
+          <span class="codicon codicon-folder" aria-hidden="true"></span>
+          {S.settings.chooseFolder}
+        </button>
+        <button
+          class="btn primary"
+          disabled={mpBusy || !mpStatus?.found || mapCount === 0}
+          title={mapNone || undefined}
+          onclick={doExtract}>
+          <span class="codicon codicon-download" aria-hidden="true"></span>
+          {mpBusy ? S.common.mapPackExtracting : S.common.mapPackExtractAll}
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <div class="sett-pair">
+    <section class="panel">
+      <h2>{S.settings.backgroundWorkHeading}</h2>
+      <p class="muted">{S.settings.backgroundWorkNote}</p>
+      <div class="row-between">
+        <div class="sett-field">
+          <label class="field-label" for="sett-parallel-work">{S.settings.parallelWorkLabel}</label>
+          <input
+            class="input"
+            id="sett-parallel-work"
+            type="number"
+            min="1"
+            max={parallelMax}
+            value={parallelWork}
+            onchange={onParallelWorkChange}
+          />
+        </div>
+        <span class="muted">{S.fill(S.settings.parallelWorkHint, { max: parallelMax })}</span>
+      </div>
+      <div class="row-between">
+        <div class="sett-field">
+          <label class="field-label" for="sett-memory-headroom">{S.settings.memoryHeadroomLabel}</label>
+          <input
+            class="input"
+            id="sett-memory-headroom"
+            type="number"
+            min="0"
+            max={headroomMax}
+            value={headroomMB}
+            onchange={onHeadroomChange}
+          />
+        </div>
+        <span class="muted">{S.settings.memoryHeadroomHint}</span>
+      </div>
+      {#if parallelError}
+        <p class="error" role="alert">
+          {parallelError}
+          <button class="btn small" onclick={refreshParallelWork}>{S.settings.retry}</button>
+        </p>
+      {/if}
+      {#if headroomError}
+        <p class="error" role="alert">
+          {headroomError}
+          <button class="btn small" onclick={refreshMemoryHeadroom}>{S.settings.retry}</button>
+        </p>
+      {/if}
+    </section>
+    <section class="panel">
+      <h2>{S.settings.updatesHeading}</h2>
+      <div class="row-between">
+        <span class="muted">{S.settings.updateCheckHint}</span>
+        <button class="btn" disabled={updateBusy} onclick={checkForUpdates}>
+          <span class="codicon codicon-sync" aria-hidden="true"></span>
+          {updateBusy ? S.settings.checking : S.settings.checkForUpdates}
+        </button>
+      </div>
+    </section>
+  </div>
+
+  <section class="panel">
+    <!-- The card header row (the Reports-builder header idiom): the
+         heading beside the Build-plugin trigger (w23) — clear of the
+         source/install row below, which stays the install path. -->
+    <div class="row-between">
+      <h2>{S.settings.pluginsHeading}</h2>
+      <button class="btn small" onclick={() => (buildOpen = true)}>
+        <span class="codicon codicon-export" aria-hidden="true"></span>
+        {S.settings.buildPlugin}
+      </button>
+    </div>
+    <p class="muted">
+      {S.settings.pluginsNoteLead}
+      <span class="mono">{S.settings.pluginManifestName}</span> {S.settings.pluginsNoteTail}
+    </p>
+    <!-- The source row is a READ-ONLY display + ONE native file picker
+         (w27 file-only ruling): no free typing — install takes a single
+         spectra-plugin.json, so Browse… picks that manifest file, the
+         display shows the picked path, and Install hands it straight to
+         PlatformService.InstallPlugin. -->
+    <div class="row-between">
+      <input
+        class="input sett-plugin-path"
+        readonly
+        value={installPath}
+        aria-label={S.settings.pluginPathAria}
+      />
+      <div class="sett-seg">
+        <button
+          class="btn"
+          title={S.settings.choosePluginFileTitle}
+          onclick={browsePlugin}
+        >
+          <span class="codicon codicon-search" aria-hidden="true"></span>
+          {S.settings.browsePlugin}
+        </button>
+        <button class="btn primary" disabled={installBusy || !installPath.trim()} onclick={doInstall}>
+          <span class="swap-label">
+            <span class:swap-off={installBusy} aria-hidden={installBusy}>{S.settings.installFromPath}</span>
+            <span class:swap-off={!installBusy} aria-hidden={!installBusy}><span class="chip-spin chip-spin-inline" aria-hidden="true"></span> {S.settings.installing}</span>
+          </span>
+        </button>
+      </div>
+    </div>
+    {#if pluginsError}
+      <p class="error" role="alert">
+        {pluginsError}
+        <button class="btn small" onclick={refreshPlugins}>{S.settings.retry}</button>
+      </p>
+    {/if}
+    {#if pluginMsg}
+      <p class="sett-msg" role="status">{pluginMsg}</p>
+    {/if}
+    <LoadBox tag="div" class="sett-plugins-body" busy={pluginsState.busy && pluginsState.settled} key={pluginsState.key} name="view:settings-plugins">
+    {#if !pluginsState.settled}
+      <p class="muted sett-pending" aria-busy="true">…</p>
+    {:else if plugins.length === 0}
+      {#if !pluginsError}
+        <!-- Gated on the list error: a failed read is UNKNOWN, not
+             "none installed" — the alert above carries the failure. -->
+        <p class="muted" role="status">{S.settings.noPluginsYet}</p>
+      {/if}
+    {:else}
+      <div class="sett-plugins">
+        {#each plugins as p (p.manifest.id)}
+          {@const op = pluginOp[p.manifest.id]}
+          <div class="plugin-row" class:plugin-disabled={!p.enabled}>
+            <span class="plugin-name">
+              <strong>{p.manifest.name || p.manifest.id}</strong>
+              <span class="mono muted"> {p.manifest.id} · v{p.manifest.version}</span>
+            </span>
+            <span class="chip" title={S.settings.metricsContributedTitle}>{(p.manifest.metrics || []).length} {S.settings.metricsWord}</span>
+            <span class="chip" title={S.settings.reportTplsContributedTitle}
+              >{(p.manifest.reportTpls || []).length} {S.settings.templatesWord}</span
+            >
+            {#if p.error}
+              <span class="error-text" title={p.error}>{S.settings.invalid}</span>
+            {:else}
+              <button
+                class="btn small"
+                class:warn={p.enabled}
+                disabled={op === 'busy'}
+                aria-pressed={p.enabled}
+                onclick={() => togglePlugin(p)}
+                title={p.enabled ? S.settings.disablePlugin : S.settings.enablePlugin}
+                >{p.enabled ? S.settings.enabled : S.settings.disabled}</button
+              >
+            {/if}
+            {#if op && op !== 'busy'}
+              <span class="error-text" title={op}>{S.settings.failed}</span>
+            {/if}
+            <span class="spacer"></span>
+            <button
+              class="btn small danger"
+              disabled={op === 'busy'}
+              title={S.settings.removePluginTitle}
+              aria-label={S.settings.removePluginLabel}
+              onclick={() => doRemove(p)}
+              ><span class="codicon codicon-trash" aria-hidden="true"></span></button
+            >
+            {#if p.error}
+              <p class="plugin-err error-text">{p.error}</p>
+            {/if}
+          </div>
+        {/each}
+      </div>
+    {/if}
+    </LoadBox>
+    <p class="muted">
+      {S.settings.trustModelNote}
+    </p>
+  </section>
+
+  <section class="panel">
+    <h2>{S.settings.overridesHeading}</h2>
+    <div class="row-between">
+      <span class="muted">{S.settings.overridesHint}</span>
+      <button class="btn" onclick={resetOverrides}>{S.settings.overridesReset}</button>
+    </div>
+    <SourceEditor
+      bind:value={overrides}
+      language="css"
+      id="css-overrides"
+      ariaLabel={S.settings.overridesAria}
+      rows={10}
+      expandable={false}
+    />
+    <span class="muted">{S.settings.overridesNote}</span>
+  </section>
+
+  <section class="panel">
+    <h2>{S.settings.importDirsHeading}</h2>
+    <p class="muted">
+      {S.settings.libraryListsLead} <span class="mono">{S.settings.extDem}</span> /
+      <span class="mono">{S.settings.extDemZst}</span> {S.settings.importDirsNote}
+    </p>
+    {#if demoDirs.length === 0}
+      {#if !demoDirError}
+        <!-- Gated on the panel's error: a failed read means the dirs are
+             UNKNOWN, never "none" — the alert below carries the failure. -->
+        <p class="muted" role="status">
+          {S.settings.noImportDirs}
+        </p>
+      {/if}
+    {:else}
+      <div class="sett-dirs">
+        {#each demoDirs as dir (dir)}
+          <div class="sett-dir-row">
+            <span class="mono sett-dir-path" title={dir}>{dir}</span>
+            <button
+              class="btn small danger"
+              aria-label={`Remove ${dir}`}
+              title={S.settings.remove}
+              onclick={() => removeDemoDir(dir)}
+              ><span class="codicon codicon-trash" aria-hidden="true"></span></button
+            >
+          </div>
+        {/each}
+      </div>
+    {/if}
+    {#if demoDirError}
+      <p class="error" role="alert">
+        {demoDirError}
+        <button class="btn small" onclick={refreshDemoDirs}>{S.settings.retry}</button>
+      </p>
+    {/if}
+    <div class="row-between">
+      <span class="muted">
+        {demoDirsCustom
+          ? S.settings.defaultsCustom
+          : S.settings.defaultsEffect}
+      </span>
+      <div class="sett-seg">
+        <button class="btn" onclick={addDemoDir}
+          ><span class="codicon codicon-folder" aria-hidden="true"></span>
+          {S.settings.addFolder}</button
+        >
+        <button class="btn" disabled={!demoDirsCustom} onclick={onResetDemoDirs}
+          ><span class="codicon codicon-discard" aria-hidden="true"></span>
+          {S.settings.resetDefaults}</button
+        >
+      </div>
+    </div>
+    <div class="row-between">
+      <label class="filt-check" for="sett-copy-on-import">
+        <input
+          id="sett-copy-on-import"
+          type="checkbox"
+          checked={copyOnImport}
+          onchange={(e) => setCopyOnImport(e.target.checked)}
+        />
+        <span>{S.settings.copyOnImportLabel}</span>
+      </label>
+      <span class="muted"
+        >{S.settings.copyOnImportHint}</span>
+    </div>
+  </section>
+
+  <section class="panel">
+    <h2>{S.settings.dataHeading}</h2>
+    {#if info}
+      <dl class="facts">
+        <div class="fact-wide">
+          <dt>{S.settings.factDatabase}</dt>
+          <dd class="mono">{info.dbPath}</dd>
+        </div>
+        <div class="fact-wide">
+          <dt>{S.settings.factMatchesDir}</dt>
+          <dd class="mono">{info.matchesDir}</dd>
+        </div>
+        <div class="fact-wide">
+          <dt>{S.settings.factDemoCopies}</dt>
+          <dd class="mono">
+            {info.demosDir}
+            <span class="muted">
+              — {info.demoCount === 0
+                ? 'none'
+                : `${info.demoCount} files · ${fmtBytes(info.demoBytes)}`}
+            </span>
+          </dd>
+        </div>
+        <div>
+          <dt>{S.settings.factParserVersion}</dt>
+          <dd class="mono">{info.parserVersion}</dd>
+        </div>
+      </dl>
+      <div class="row-between">
+        <span class="muted"
+          >{S.settings.demoCopyHint}</span
+        >
+        <button
+          class="btn danger"
+          disabled={dataBusy || jobsPending || info.demoCount === 0}
+          title={jobsPending
+            ? S.settings.freeCopiesBusyTitle
+            : info.demoCount === 0
+              ? S.settings.freeCopiesEmptyTitle
+              : S.settings.freeCopiesTitle}
+          onclick={onFreeAllCopies}
+        >
+          <span class="swap-label">
+            <span class:swap-off={dataBusy} aria-hidden={dataBusy}><span class="codicon codicon-trash" aria-hidden="true"></span> {S.settings.freeAllCopies}</span>
+            <span class:swap-off={!dataBusy} aria-hidden={!dataBusy}><span class="chip-spin chip-spin-inline" aria-hidden="true"></span> {S.settings.freeing}</span>
+          </span>
+        </button>
+      </div>
+      {#if dataMsg}
+        <p class="muted" role="status">{dataMsg}</p>
+      {/if}
+      {#if dataError}
+        <p class="error" role="alert">{dataError}</p>
+      {/if}
+    {:else if !error}
+      <p class="muted sett-pending" aria-busy="true">…</p>
+    {/if}
+  </section>
+
+  <section class="panel sett-about">
+    <img class="sett-about-mark" src="/wails.png" alt={S.common.appMarkAlt} width="96" height="96" />
+    <h2>{S.settings.aboutHeading}</h2>
+    <p>
+      {S.settings.spectraName} <span class="muted">v{version}</span> {S.settings.aboutTagline}
+    </p>
   </section>
 
   <ConfirmDialog bind:this={confirmDlg} />

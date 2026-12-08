@@ -155,7 +155,7 @@
      place; CompareRounds' actor-less rows stamp the same anchor as their
      entry ?loop=), so it may name neither a landing position (no "jump
      to it", no tick — the labels identify the EVENT, per the same
-     ruling) nor a second count (the length is the `loop_secs` pref). The
+     ruling) nor a second count (the length is LOOP_SECS). The
      aria-label reuses the catalog's one spelling of the watch action
      (strings/replay.js seekToEvent). -->
 <li class="lm-row" class:lm-compact={compact} class:active={selected}>

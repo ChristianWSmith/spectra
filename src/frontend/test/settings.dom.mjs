@@ -47,11 +47,9 @@ import { copyClosure } from './copy-closure.mjs';
 //      backend rejection keeping the dialog open with its reason.
 //      N runs last, before the whole-run error tail.
 //   F. No runtime errors over the whole run.
-//   G. Replay loop length: the 1..60 numeric control in its OWN
-//      "Replay" card — present with its label, min/max, seeded from the
-//      pref read (unset → the default 5), NO write on a plain mount,
-//      an in-range value written verbatim, and the clamps (above the
-//      ceiling → 60, below the floor → 1, garbage → the default).
+//   G. The panel order (DOM order = reading order), the two-wide
+//      Background work | Updates pair, the About icon at the top of its
+//      panel, and no replay loop-length control (the length is a constant).
 //      G runs just BEFORE F's whole-run error check (F stays last —
 //      H, I and J sit in front of it too).
 //   H. Settings action buttons (w20 icon-wave): the About/Data/
@@ -749,7 +747,7 @@ console.log('E. parallel work: 1..max numeric control in its own Background work
   check('min = 1 (the one-at-a-time floor)', pwInput() && pwInput().min === '1', pwInput() && String(pwInput().min));
   check('max = the backend ceiling (4)', pwInput() && pwInput().max === '4', pwInput() && pwInput().max);
   check('value seeded from the backend read', pwInput() && pwInput().value === '1', pwInput() && pwInput().value);
-  check('never-oversubscribes spelled out', body().includes('never runs more at once than your hardware can handle'));
+  check('the hint names this machine’s parallelism as the maximum', body().includes('Maximum 4, this machine’s parallelism.'));
   check('no Set call on plain mount', pwSets().length === 0, String(pwSets().length));
   check('old import-scoped control gone', !document.getElementById('sett-concurrent-imports'));
 
@@ -789,7 +787,7 @@ console.log('E2. memory headroom: the 0..max MB control beside Parallel work, sa
   check('min = 0 (0 = the gate off, a legal reading)', mhInput() && mhInput().min === '0', mhInput() && String(mhInput().min));
   check('max = the backend ceiling (1048576)', mhInput() && mhInput().max === '1048576', mhInput() && mhInput().max);
   check('value seeded from the backend read (1024 MB default)', mhInput() && mhInput().value === '1024', mhInput() && mhInput().value);
-  check('hint spells out what it holds and the units', body().includes('In MB; 0 = never wait.'));
+  check('hint spells out the units and 0 = never wait', body().includes('Free memory (MB) that must stay available before work starts. 0 = never wait.'));
   check('no Set call on plain mount', mhSets().length === 0, String(mhSets().length));
 
   // An in-range change reaches the backend verbatim, in MB.
@@ -844,60 +842,21 @@ console.log('F. the header `?` opens the guide at the settings section (help-but
   );
 }
 
-console.log('G. replay loop length: the 1..60 numeric control in its own Replay card');
+console.log('G. the panel order, the two-wide pair, the About icon, and no replay loop setting');
 {
-  const lsCard = () =>
-    $('section.panel').find((s) => {
-      const h = s.querySelector('h2');
-      return h && h.textContent.trim() === 'Replay';
-    });
-  const lsInput = () => document.getElementById('sett-loop-secs');
-  const lsSets = () => bindings.calls.filter((c) => c.method === 'SetPref' && c.args[0] === 'loop_secs');
-  check('the Replay card exists', !!lsCard());
-  check('control present in the Replay card', !!lsInput());
-  check('label names it', body().includes('Loop length (seconds)'));
-  check('min = 1 (the floor)', lsInput() && lsInput().min === '1', lsInput() && String(lsInput().min));
-  check('max = 60 (the ceiling)', lsInput() && lsInput().max === '60', lsInput() && lsInput().max);
-  check(
-    'value seeded from the pref read (unset → the default 5)',
-    lsInput() && lsInput().value === '5',
-    lsInput() && lsInput().value,
-  );
-  check('no loop_secs write on a plain mount', lsSets().length === 0, String(lsSets().length));
-
-  // An in-range change reaches the kvstore verbatim.
-  type(lsInput(), '12');
-  lsInput().dispatchEvent(new dom.window.Event('change', { bubbles: true }));
-  await sleep(20);
-  check(
-    'setPref(loop_secs, 12) for an in-range value',
-    lsSets().length === 1 && JSON.stringify(lsSets()[0].args) === '["loop_secs",12]',
-    JSON.stringify(lsSets().map((c) => c.args)),
-  );
-
-  // Above the ceiling clamps to 60 BEFORE the write; the input snaps to
-  // what was actually stored.
-  type(lsInput(), '99');
-  lsInput().dispatchEvent(new dom.window.Event('change', { bubbles: true }));
-  await sleep(20);
-  check('99 clamps to 60', lsSets().length === 2 && JSON.stringify(lsSets()[1].args) === '["loop_secs",60]', JSON.stringify(lsSets().map((c) => c.args)));
-  check('input snaps to 60', lsInput().value === '60', lsInput().value);
-
-  // Below the floor clamps to 1 — never 0 (a zero-length loop).
-  type(lsInput(), '0');
-  lsInput().dispatchEvent(new dom.window.Event('change', { bubbles: true }));
-  await sleep(20);
-  check('0 clamps to 1', lsSets().length === 3 && JSON.stringify(lsSets()[2].args) === '["loop_secs",1]', JSON.stringify(lsSets().map((c) => c.args)));
-  check('input snaps to 1', lsInput().value === '1', lsInput().value);
-
-  // Garbage (a number input yields "" for it) lands on the DEFAULT
-  // through the same coercer the read path uses — never 0, never
-  // out of range.
-  type(lsInput(), 'banana');
-  lsInput().dispatchEvent(new dom.window.Event('change', { bubbles: true }));
-  await sleep(20);
-  check('non-numeric falls back to the default 5', lsSets().length === 4 && JSON.stringify(lsSets()[3].args) === '["loop_secs",5]', JSON.stringify(lsSets().map((c) => c.args)));
-  check('input snaps to 5', lsInput().value === '5', lsInput().value);
+  const panelsNow = [...document.querySelectorAll('section.panel')];
+  const headingOf = (sec) => sec.querySelector('h2')?.textContent.trim() ?? '';
+  const order = panelsNow.map(headingOf);
+  const EXPECTED = ['Appearance', 'Audio & voice', 'Analysis rules', 'CS2 data', 'Background work', 'Updates', 'Plugins', 'Custom CSS', 'Import dirs', 'Data', 'About'];
+  check('the panels read in the planned order (DOM order = reading order)', JSON.stringify(order) === JSON.stringify(EXPECTED), JSON.stringify(order));
+  const pair = document.querySelector('.sett-pair');
+  const pairHeads = pair ? [...pair.children].map((c) => headingOf(c)) : [];
+  check('Background work and Updates sit side by side in one .sett-pair', JSON.stringify(pairHeads) === JSON.stringify(['Background work', 'Updates']), JSON.stringify(pairHeads));
+  const about = panelsNow.find((p) => headingOf(p) === 'About');
+  const mark = about?.querySelector(':scope > img.sett-about-mark');
+  check('About carries the Spectra icon as the first thing in its panel', !!mark && about.firstElementChild === mark && mark.getAttribute('src') === '/wails.png');
+  check('no Replay panel and no loop-length control', !panelsNow.some((p) => headingOf(p) === 'Replay') && !document.getElementById('sett-loop-secs') && !body().includes('Loop length'));
+  check('no loop_secs write on a plain mount', bindings.calls.filter((c) => c.method === 'SetPref' && c.args[0] === 'loop_secs').length === 0);
 }
 
 console.log('H. Settings action buttons (w20 icon-wave: the label keeps its glyph, the remove row goes icon-only)');
@@ -1406,8 +1365,8 @@ console.log('L. CS2 data re-reads when an extraction closes, whichever surface s
   const dlBefore = cs2Panel()?.querySelector('dl.facts');
   const before = ddVals();
   check(
-    'L: before any payload the icons, sounds and weapon data rows read "nothing read yet"',
-    before.length === 5 && before[2] === 'nothing read yet' && before[3] === 'nothing read yet' && before[4] === 'nothing read yet',
+    'L: before any payload the icons, sounds and weapon data rows read "Missing"',
+    before.length === 5 && before[2] === 'Missing' && before[3] === 'Missing' && before[4] === 'Missing',
     JSON.stringify(before),
   );
   // The Go side now holds finished data: map 1 complete pack, 5 sounds
@@ -1423,7 +1382,7 @@ console.log('L. CS2 data re-reads when an extraction closes, whichever surface s
   const partial = ddVals();
   check(
     'L: a partial payload (done < total) re-reads nothing',
-    partial[1] === 'none' && partial[2] === 'nothing read yet' && partial[3] === 'nothing read yet',
+    partial[1] === 'Missing' && partial[2] === 'Missing' && partial[3] === 'Missing',
     JSON.stringify(partial),
   );
   // The closing payload of ONE family (icons, here) re-reads all three.
@@ -1431,8 +1390,8 @@ console.log('L. CS2 data re-reads when an extraction closes, whichever surface s
   await sleep(40);
   const after = ddVals();
   check(
-    'L: the closing payload re-reads all three (map data 1, icons missing, sounds 5)',
-    after[1] === '1' && after[2] === 'nothing read yet' && after[3] === '5',
+    'L: the closing payload re-reads all three (map data Ready, icons Missing, sounds Ready)',
+    after[1] === 'Ready' && after[2] === 'Missing' && after[3] === 'Ready',
     JSON.stringify(after),
   );
   check(
@@ -1461,12 +1420,12 @@ console.log('L2. the post-promote closing payload re-reads the live status (Sett
   await sleep(40);
   const live = ddVals();
   check(
-    'L2: after the promote closing payload no row reads none or nothing read yet',
-    live.length === 5 && live[1] !== 'none' && live[2] !== 'nothing read yet' && live[3] !== 'nothing read yet',
+    'L2: after the promote closing payload the map, icon and sound rows read Ready',
+    live.length === 5 && live[1] === 'Ready' && live[2] === 'Ready' && live[3] === 'Ready',
     JSON.stringify(live),
   );
   check('L2: the weapon data row reads Ready once weapons.json is on disk', live[4] === 'Ready', JSON.stringify(live));
-  check('L2: the map data row shows the live pack count', live[1] === '1', JSON.stringify(live));
+  check('L2: the map data row reads Ready, with no count', live[1] === 'Ready', JSON.stringify(live));
 }
 
 // M. CSS overrides (the Appearance panel): the Light/Dark/Small/Medium/Large
@@ -1556,8 +1515,8 @@ console.log('M. CSS overrides: the Appearance buttons insert their rules; the st
 
   const order = [...document.querySelectorAll('[role="group"]')].map((g) => g.getAttribute('aria-label'));
   const at = (label) => order.indexOf(label);
-  check('the animations choice sits above the CSS presets: animations, theme, text size, colorblind', at('Animate new content') >= 0 && at('Animate new content') < at('Theme') && at('Theme') < at('Text size') && at('Text size') < at('Colorblind mode'), JSON.stringify(order));
-  const resetBtn = [...(appearance()?.querySelectorAll('button') ?? [])].find((b) => b.textContent.trim() === 'Reset overrides');
+  check('the presets run animations, theme, colorblind, text size, in that order', at('Animate new content') >= 0 && at('Animate new content') < at('Theme') && at('Theme') < at('Colorblind mode') && at('Colorblind mode') < at('Text size'), JSON.stringify(order));
+  const resetBtn = [...document.querySelectorAll('section.panel')].find((s) => s.querySelector('h2')?.textContent === 'Custom CSS')?.querySelector('button');
   check('the Reset overrides button is present', !!resetBtn);
   resetBtn?.click();
   await sleep(20);

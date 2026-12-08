@@ -16,8 +16,8 @@
   // Props: `context` (the match), `nav` (the navigation the panels use), and
   // the active tab with its select, `tab` and `ontab`, which only the URL can
   // supply (see the note at `tab` below).
-  import { onMount, untrack } from 'svelte';
-  import { matchPath, matchTab, loadLoopSecs, S, MATCH_TABS, matchTabSlug, LOOP_SECS_DEFAULT, seed, remember, matchKey, matchRecord, SubTabs, PREMOUNT_TAB_STEP_MS, PREMOUNT_SUBTAB_STEP_MS } from 'spectra/helpers';
+  import { untrack } from 'svelte';
+  import { matchPath, matchTab, S, MATCH_TABS, matchTabSlug, seed, remember, matchKey, matchRecord, SubTabs, PREMOUNT_TAB_STEP_MS, PREMOUNT_SUBTAB_STEP_MS } from 'spectra/helpers';
 
   let {
     spectra,
@@ -58,13 +58,8 @@
   );
   const panelProps = $derived({ back: backPath });
 
-  // The Utility builtin's loop length, read once: a builtin's preference read
-  // is the one plain pref the tabs share (ruling 33), and this match's filters
-  // (kind, thrower, round) are kept in the view registry under the match.
-  let loopSecs = $state(LOOP_SECS_DEFAULT);
-  onMount(() => {
-    loadLoopSecs().then((v) => (loopSecs = v));
-  });
+  // This match's Utility filters (kind, thrower, round) are kept in the view
+  // registry under the match.
   // The tab names, by key, from the canonical list (router MATCH_TABS), so the
   // markup never compares against a bare string.
   const TAB = Object.freeze({
@@ -229,10 +224,9 @@
   const subPanelKey = (t, id) => `${t}/${id}`;
   // The active tab mounts at once; the others mount on their first showing.
   const isShown = (t) => t === tab || !!seen[t];
-  const roundsProps = $derived({ back: backPath, loopSecs, expandRound });
+  const roundsProps = $derived({ back: backPath, expandRound });
   const utilityProps = $derived({
     ...panelProps,
-    loopSecs,
     filters: seed(matchKey('utility', matchId), { kindOff: [], throwerF: '', roundSel: '' }),
     expandRound: expandUtilRound,
     kinds: utilKinds,

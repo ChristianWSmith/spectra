@@ -19,7 +19,7 @@
   // 'charts' (the damage and blind-time charts together) or 'summary'. Null shows all of them.
   // expandRound / kinds: the route's request from a chart's bar (?round=N&kinds=a,b, openUtilityLog): the
   // round the log expands and scrolls to, and the grenade types it shows. Both belong to the log sub-tab.
-  let { spectra, context, back = '', loopSecs = 5, filters = null, onfilters = null, sub = null, expandRound = null, kinds = null } = $props();
+  let { spectra, context, back = '', filters = null, onfilters = null, sub = null, expandRound = null, kinds = null } = $props();
   const UTIL_SQL = SQL_UTIL;
   const ROUNDS_SQL = SQL_ROUND_SPANS;
   const MATCH_SQL = SQL_MATCH;
@@ -230,7 +230,6 @@
         names: view.names,
         sideSwitches: view.sideSwitches,
         tickRate: view.tickRate,
-        loopSecs,
         back,
         filt,
         setFilt,

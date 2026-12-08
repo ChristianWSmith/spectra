@@ -161,8 +161,8 @@ export const getMetricValuesForMatch = () => { hit('getMetricValuesForMatch'); r
 export const getMetricComputeState = () => { hit('getMetricComputeState'); return wait(d().metricStates || []); };
 export const subscribeMetricProgress = () => { hit('subscribeMetricProgress'); return () => {}; };
 export const onMetricDone = () => { hit('onMetricDone'); return () => {}; };
-// The one pref read at mount (the loop length) — unset, so the view
-// seeds LOOP_SECS_DEFAULT; a link-level getPref is a link error without.
+// The prefs the view reads at mount come back unset, so its defaults apply;
+// a link-level getPref is a link error without.
 export const getPref = () => Promise.resolve(undefined);
 export const errText = (e) => (e == null ? 'unknown error' : String((e && e.message) || e));
 export const warmProfile = () => {};

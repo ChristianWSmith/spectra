@@ -152,7 +152,7 @@ export function getVersion() {
   return metricValues.readRecordIn('library', 'GetVersion', {}, () => AppService.GetVersion());
 }
 
-// Immediate update check (Settings → About → Check for Updates). Unlike the
+// Immediate update check (Settings → Updates → Check for Updates). Unlike the
 // silent startup check this always reports an outcome — the framework's
 // update window opens even when already up to date.
 export function checkForUpdateNow() {

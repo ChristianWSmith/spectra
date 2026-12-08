@@ -453,7 +453,7 @@ check('the economy view has no buy-class matrix section', root.querySelector('se
 
 // --- D. the Utility throw log -----------------------------------------------------------------
 console.log('D. utility throw log (match 9)');
-root = await mountPanel({ source: upanels.UTILITY_SOURCE, context: CTX, props: { ...UTIL_BACK, loopSecs: 5 }, builtinDir: UTIL_DIR });
+root = await mountPanel({ source: upanels.UTILITY_SOURCE, context: CTX, props: { ...UTIL_BACK }, builtinDir: UTIL_DIR });
 const count = text(root.querySelector('.util-filters .muted'));
 check('the count reads five of five grenades', count === '5 of 5 grenades', count);
 // R-UTL: no round is preselected; each round is one summary row, collapsed until clicked.
@@ -521,7 +521,7 @@ await settle(6);
 
 // --- F. a throw's ▶ watches it with its thrower followed -----------------------------------------
 console.log('F. watch a throw');
-root = await mountPanel({ source: upanels.UTILITY_SOURCE, context: CTX, props: { ...UTIL_BACK, loopSecs: 5 }, builtinDir: UTIL_DIR });
+root = await mountPanel({ source: upanels.UTILITY_SOURCE, context: CTX, props: { ...UTIL_BACK }, builtinDir: UTIL_DIR });
 click(root.querySelector('.util-round'));
 await settle(6);
 click(root.querySelector('.util-nade button.btn'));
