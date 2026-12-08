@@ -121,6 +121,18 @@ function gearCategory(name) {
   return 'unknown';
 }
 
+// gearLoadoutLines — gearLoadout split into the two lines the economy gear table draws: the guns
+// and armour (primary, secondary, armor) on `top`, everything else (kit, Zeus, grenades) on `rest`.
+// Each line keeps gearLoadout's order, so the CT side still reads right to left in both. A line
+// with nothing on it is empty; the table draws no line for it.
+const TOP_LINE = new Set(['primary', 'secondary', 'armor']);
+export function gearLoadoutLines(items, side = 't') {
+  const top = [];
+  const rest = [];
+  for (const it of gearLoadout(items, side)) (TOP_LINE.has(gearCategory(it.name)) ? top : rest).push(it);
+  return { top, rest };
+}
+
 export function gearLoadout(items, side = 't') {
   const kept = (items || []).filter((it) => it && !isKnifeOrC4(it.name));
   const key = (it) => {

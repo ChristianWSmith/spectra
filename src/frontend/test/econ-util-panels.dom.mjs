@@ -420,14 +420,15 @@ const rows = tableRows(root);
 check('four rounds, numbered 1-4', rows.map((r) => r[1]).join(',') === '1,2,3,4', rows.map((r) => r[1]).join(','));
 check('the winners are named by their team, each with the CT or T chip of the side that team held (CR3-031)',
   rows.map((r) => r[2]).join('|') === 'CT Alpha Squad|T team_Charlie|CT Alpha Squad|T team_Charlie', rows.map((r) => r[2]).join('|'));
-check('the buy chips show each side’s class', rows.map((r) => r[3] + '/' + r[4]).join('|') === 'full/eco|eco/full|force/force|full/full', rows.map((r) => r[3] + '/' + r[4]).join('|'));
+check('the buy chips show each team’s class with the side it held (Alpha is CT in every round here: no switch)', rows.map((r) => r[3] + '/' + r[4]).join('|') === 'CT full/T eco|CT eco/T full|CT force/T force|CT full/T full', rows.map((r) => r[3] + '/' + r[4]).join('|'));
 check('deaths come from the stored round metric; a missing value is a no-data dot, a zero is 0',
   rows.map((r) => r[5] + '/' + r[6]).join('|') === '3/4|5/0|/2|/' && root.querySelectorAll('table:not(.buy-matrix) .pending-dot-nodata').length === 3,
   rows.map((r) => r[5] + '/' + r[6]).join('|'));
 const trs = [...root.querySelectorAll('table:not(.buy-matrix) tbody tr')].filter((tr) => !tr.classList.contains('econ-why-row'));
+// The pips are the TEAM colours: team-a is Alpha (finished CT), team-b is Charlie (finished T).
 const pipCount = (tr, cls) => tr.querySelectorAll(`.econ-loss-pip.${cls}`).length;
-check('loss pips: round 1 CT 2 and T 2 (the 1900 bonus)', pipCount(trs[0], 'ct') === 2 && pipCount(trs[0], 't') === 2, `${pipCount(trs[0], 'ct')}/${pipCount(trs[0], 't')}`);
-check('loss pips: round 2 CT 1 (the base 1400) and T 3 (2400)', pipCount(trs[1], 'ct') === 1 && pipCount(trs[1], 't') === 3, `${pipCount(trs[1], 'ct')}/${pipCount(trs[1], 't')}`);
+check('loss pips: round 1 team-a 2 and team-b 2 (the 1900 bonus)', pipCount(trs[0], 'team-a') === 2 && pipCount(trs[0], 'team-b') === 2, `${pipCount(trs[0], 'team-a')}/${pipCount(trs[0], 'team-b')}`);
+check('loss pips: round 2 team-a 1 (the base 1400) and team-b 3 (2400)', pipCount(trs[1], 'team-a') === 1 && pipCount(trs[1], 'team-b') === 3, `${pipCount(trs[1], 'team-a')}/${pipCount(trs[1], 'team-b')}`);
 check('the pistol round is marked on the strip', strip[0].classList.contains('pistol'));
 check('the round number opens the Rounds tab with that round expanded',
   (() => {

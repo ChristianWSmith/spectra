@@ -573,7 +573,10 @@ const EXPECTED = {
   // econ-tables 198 → 106 (2026-11-21, C5c follow-up): the C5c rewrite
   // deleted the Economy view these sections drove (its panels now run in
   // econ-util-panels.dom.mjs); the measured count is the pin.
-  'econ-tables.dom.mjs': 105,
+  // econ-tables 105 → 128 (2026-12-08, econ rounds team columns): +23 — the team-keyed
+  // columns (the Alpha/Beta headers, the halftime side chips, the team-keyed deaths and pips),
+  // the two-line loadouts and the team-named gear columns.
+  'econ-tables.dom.mjs': 128,
   // heatmap-layer 49 → 71 (2026-11-15, heatmap drag area-select): +22 in
   // the new section O — the rubber-band gesture's two shapes: the overlay
   // while held (presence + CSS-px geometry) with nothing emitted until the

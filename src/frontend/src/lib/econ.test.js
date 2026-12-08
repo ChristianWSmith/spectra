@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { econColumns, econValue, gearLoadout, isKnifeOrC4, lossPips, verdictRanks, BUY_CLASSES } from './econ.js';
+import { econColumns, econValue, gearLoadout, gearLoadoutLines, isKnifeOrC4, lossPips, verdictRanks, BUY_CLASSES } from './econ.js';
 
 // Golden-demo shaped rows: equip/money pairs straight from the stored
 // economy view, including the rows where the side's cash is smaller than
@@ -132,6 +132,26 @@ test('gearLoadout: every category lands in its own slot, the M249, Negev and sho
   assert.deepEqual(names(got).slice(9, 10), ['Defuse Kit']);
   assert.deepEqual(names(got).slice(10, 11), ['Zeus x27']);
   assert.deepEqual(names(got).slice(11), ['HE Grenade', 'Flashbang', 'Smoke Grenade', 'Molotov', 'Incendiary Grenade', 'Decoy Grenade']);
+});
+
+// gearLoadoutLines — the two lines of a loadout cell: guns and armour, then the rest.
+test('gearLoadoutLines: guns and armour on the first line, the rest under them, each in gearLoadout order', () => {
+  const items = [it('Flashbang', 2), it('Zeus x27'), it('Kevlar + Helmet'), it('AK-47'), it('Defuse Kit')];
+  const t = gearLoadoutLines(items, 't');
+  assert.deepEqual(names(t.top), ['AK-47', 'Kevlar + Helmet']);
+  assert.deepEqual(names(t.rest), ['Defuse Kit', 'Zeus x27', 'Flashbang']);
+  assert.equal(t.rest[2].qty, 2);
+  // The CT side reads right to left from the midline: each line reverses, nothing moves between them.
+  const ct = gearLoadoutLines(items, 'ct');
+  assert.deepEqual(names(ct.top), ['Kevlar + Helmet', 'AK-47']);
+  assert.deepEqual(names(ct.rest), ['Flashbang', 'Zeus x27', 'Defuse Kit']);
+});
+
+test('gearLoadoutLines: a player with nothing on one line gets an empty line, never a blank one', () => {
+  assert.deepEqual(gearLoadoutLines([it('Smoke Grenade')], 't'), { top: [], rest: [it('Smoke Grenade')] });
+  assert.deepEqual(gearLoadoutLines([it('Glock-18')], 't'), { top: [it('Glock-18')], rest: [] });
+  assert.deepEqual(gearLoadoutLines([], 'ct'), { top: [], rest: [] });
+  assert.deepEqual(gearLoadoutLines([it('Knife'), it('C4')], 't'), { top: [], rest: [] });
 });
 
 test('gearLoadout: stable within a category, and the qty travels with its item', () => {

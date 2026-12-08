@@ -130,6 +130,7 @@ export const BUILTIN_HELPERS = Object.freeze({
     sideAtRound: 'the side a team held in a round',
     lossPips: 'the loss-bonus pips of an equip value',
     gearLoadout: 'one player’s gear for the gear table: knives and the C4 left out, in its side’s order',
+    gearLoadoutLines: 'one player’s gear split for the gear table: the guns and armour line, then the rest',
     moneyResetIndexes: 'the money-reset rounds of a match',
     openPlayer: 'open a player’s profile',
     playerSideAt: 'the side (ct or t) a player held in a round, empty when unknown (the chat tag’s side)',
