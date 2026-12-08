@@ -37,6 +37,18 @@ const (
 type Input struct {
 	Meshes []source2.Mesh
 	Hulls  []source2.Hull
+	// Keep limits the build to the lattice cells it keeps (see Keeper). Nil
+	// keeps every cell.
+	Keep Keeper
+}
+
+// Keeper says which parts of the world can change the floor map. Keeps
+// reports whether any part of the world XY box [x0, x1] x [y0, y1] may
+// matter; false means every point of the box is known not to. A build
+// skips the cells the keeper rejects and drops the geometry that cannot
+// reach a kept cell, so the answer must be conservative (true when unsure).
+type Keeper interface {
+	Keeps(x0, y0, x1, y1 float64) bool
 }
 
 // surface is one walkable plane over one lattice point.
@@ -67,4 +79,11 @@ type Analysis struct {
 	hulls    *hullIndex
 	nodeAt   map[nodeKey]int32
 	bvhs     []*source2.BVH
+	// keep is Input.Keep (nil keeps every cell).
+	keep Keeper
+	// triOrig[mesh][tri] is the input index of a kept triangle, and hullOrig[h]
+	// the input index of a kept hull: provenance for SurfaceDedupe's tie-break
+	// stays the input's order when geometry was dropped. Nil when nothing was.
+	triOrig  [][]int32
+	hullOrig []int32
 }

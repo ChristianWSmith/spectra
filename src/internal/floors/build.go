@@ -18,8 +18,13 @@ type Stats struct {
 // StepHeight and the clearance probe is clear at the midpoint at both
 // heights; a floor is one connected component of the joined surfaces.
 func Build(in Input) (*File, Stats, error) {
+	return build(in, true)
+}
+
+// build is Build with the face drop switchable (see march).
+func build(in Input, dropFaces bool) (*File, Stats, error) {
 	t0 := time.Now()
-	a, err := March(in)
+	a, err := march(in, dropFaces)
 	if err != nil {
 		return nil, Stats{}, err
 	}
