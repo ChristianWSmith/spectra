@@ -6,6 +6,7 @@ import App from './App.svelte'
 import { applyTheme, getTheme } from './lib/theme.js'
 import { applyFontSize, getFontSize, reconcileFontSize } from './lib/fontsize.js'
 import { applyColorblind, getColorblind, reconcileColorblind } from './lib/colorblind.js'
+import { startAppear, reconcileAppear } from './lib/appear.js'
 import { applyStoredOverrides, reconcileOverrides } from './lib/cssoverrides-apply.js'
 
 // Theme boot (M5 §2.6): resolve + apply before first paint so the dark
@@ -28,8 +29,13 @@ applyStoredOverrides()
 
 mount(App, { target: document.getElementById("app") })
 
+// Appear animations start after mount, so the boot render is not animated. The observer covers
+// the whole body, so dialogs, menus and toasts mounted outside #app animate too.
+startAppear()
+
 // Rejections are already handled inside reconcileFontSize; the catch keeps
 // the boot path free of unhandled-rejection noise.
 reconcileFontSize().catch(() => {})
 reconcileColorblind().catch(() => {})
+reconcileAppear().catch(() => {})
 reconcileOverrides().catch(() => {})

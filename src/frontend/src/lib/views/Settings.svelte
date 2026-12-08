@@ -53,7 +53,8 @@
   import { getTheme, applyTheme } from '../theme.js';
   import { getFontSize, applyFontSize, reconcileFontSize, FONT_SIZES } from '../fontsize.js';
   import { getColorblind, applyColorblind, reconcileColorblind } from '../colorblind.js';
-  import { applyPreset, resetText } from '../cssoverrides.js';
+  import { getAppear, applyAppear, reconcileAppear, systemReducesMotion } from '../appear.js';
+  import { applyPreset, clearCategory, resetText } from '../cssoverrides.js';
   import {
     getCachedOverrides,
     applyOverrideCSS,
@@ -120,14 +121,31 @@
 
   const FONT_LABELS = { small: 'Small', medium: 'Medium', large: 'Large' };
 
-  // Colorblind mode: one on/off switch. applyColorblind sets data-colorblind on <html> at once
+  // Colorblind mode: an Off/On preset (see setColorblind). applyColorblind sets data-colorblind on <html> at once
   // (the replay canvas repaints through its chart-theme listener); the kvstore pref is durable.
   let colorblind = $state(getColorblind());
 
+  // On is a preset like theme and size: it also writes the mode's colour block into the CSS
+  // overrides (replacing an old one). Off removes that block and inserts nothing.
   function setColorblind(on) {
     error = '';
     colorblind = applyColorblind(on);
     setPref('colorblind', colorblind).catch((e) => (error = errText(e)));
+    overrides = colorblind ? applyPreset(overrides, 'on') : clearCategory(overrides, 'colorblind');
+  }
+
+  // Appear animations: one on/off switch, default on. applyAppear takes effect on the next
+  // arrival; the kvstore pref is durable and reconciles on boot like the colorblind mode.
+  let appear = $state(getAppear());
+  const APPEAR_MODES = ['system', 'on', 'off'];
+  const APPEAR_LABELS = { system: 'Match system', on: 'On', off: 'Off' };
+  // Shown in the hint when the OS asks for reduced motion, so "Match system" is not a mystery.
+  const systemMotionOff = systemReducesMotion();
+
+  function setAppear(mode) {
+    error = '';
+    appear = applyAppear(mode);
+    setPref('animations', appear).catch((e) => (error = errText(e)));
   }
 
   // CSS overrides: a stylesheet layered on the base theme and size. The text is
@@ -969,6 +987,9 @@
     reconcileColorblind()
       .then((v) => (colorblind = v))
       .catch(() => {});
+    reconcileAppear()
+      .then((v) => (appear = v))
+      .catch(() => {});
     // CSS overrides: the kvstore copy wins over the cache. Applied only if the
     // user has not typed into the editor while the read was in flight.
     const seenOverrides = overrides;
@@ -1361,6 +1382,23 @@
 
   <section class="panel">
     <h2>{S.settings.appearanceHeading}</h2>
+    <!-- JavaScript, not CSS: the animations switch sits above the CSS-bound presets below. -->
+    <div class="row-between">
+      <span class="muted">
+        {systemMotionOff ? S.settings.appearHintSystemOff : S.settings.appearHint}
+      </span>
+      <div class="sett-seg" role="group" aria-label={S.settings.appearLabel}>
+        {#each APPEAR_MODES as m (m)}
+          <button
+            class="btn"
+            class:primary={appear === m}
+            aria-pressed={appear === m}
+            onclick={() => setAppear(m)}>{APPEAR_LABELS[m]}</button
+          >
+        {/each}
+      </div>
+    </div>
+    <!-- The CSS presets: each one inserts its rules into the editor below. -->
     <div class="row-between">
       <span class="muted"
         >{S.settings.themeHint}</span>
@@ -1394,16 +1432,21 @@
       </div>
     </div>
     <div class="row-between">
-      <label class="filt-check" for="sett-colorblind">
-        <input
-          id="sett-colorblind"
-          type="checkbox"
-          checked={colorblind}
-          onchange={(e) => setColorblind(e.target.checked)}
-        />
-        <span>{S.settings.colorblindLabel}</span>
-      </label>
       <span class="muted">{S.settings.colorblindHint}</span>
+      <div class="sett-seg" role="group" aria-label={S.settings.colorblindLabel}>
+        <button
+          class="btn"
+          class:primary={!colorblind}
+          aria-pressed={!colorblind}
+          onclick={() => setColorblind(false)}>{S.settings.colorblindOff}</button
+        >
+        <button
+          class="btn"
+          class:primary={colorblind}
+          aria-pressed={colorblind}
+          onclick={() => setColorblind(true)}>{S.settings.colorblindOn}</button
+        >
+      </div>
     </div>
     <div class="row-between">
       <span class="muted">{S.settings.overridesHint}</span>
