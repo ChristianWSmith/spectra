@@ -340,6 +340,10 @@ window.history.replaceState(null, '', '#/match/7/combat/clutches');
 root = await mountTabs({ context: M7, props: { tab: 'Combat', sub: 'clutches' } });
 check('a URL sub-tab wins over the remembered one (Clutches, not Trades)',
   JSON.stringify(selectedSubs(root)) === JSON.stringify([S.combat.clutchesHeading]), JSON.stringify(selectedSubs(root)));
+subTabNamed(root, S.combat.tradesHeading)?.click();
+await settle(20);
+check('a pick after arriving on a URL sub-tab shows the picked one',
+  JSON.stringify(selectedSubs(root)) === JSON.stringify([S.combat.tradesHeading]), JSON.stringify(selectedSubs(root)));
 window.history.replaceState(null, '', '#/library');
 
 // --- (j) the pre-mount: the other tabs mount hidden, one per step, after the overview ---

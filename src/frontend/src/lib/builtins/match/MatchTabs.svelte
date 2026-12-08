@@ -118,7 +118,17 @@
   });
   let picks = $state(subRec.subs);
   const validSub = (t, id) => !!id && !!SUBS[t]?.some((s) => s.id === id);
+  // A pick rewrites the hash without a hashchange, so the `sub` prop still names the old sub-tab:
+  // the pick stands over it until the route next changes the tab, the sub-tab or the match.
+  let picked = $state('');
+  $effect.pre(() => {
+    void tab;
+    void sub;
+    void matchId;
+    picked = '';
+  });
   const subOf = (t) => {
+    if (t === tab && validSub(t, picked)) return picked;
     if (t === tab && validSub(t, sub)) return sub;
     if (validSub(t, picks[t])) return picks[t];
     return SUBS[t]?.[0]?.id;
@@ -152,6 +162,7 @@
     // The sub-tab being left stays mounted (hidden), as a pre-mounted one does.
     const left = subPanelKey(tab, subOf(tab));
     if (!subSeen[left]) subSeen = { ...subSeen, [left]: true };
+    picked = id;
     picks = { ...picks, [tab]: id };
     writeSubHash(id);
   }
