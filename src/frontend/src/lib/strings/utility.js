@@ -75,6 +75,12 @@ export const utility = {
   formMedium: "medium",
   formLob: "lob",
   panelBlind: "Blind time per round",
+  panelSmokes: "Smokes thrown per round",
+  smokesTeamTitle: "Team smokes thrown per round",
+  smokesSuffix: " smokes",
+  // A round button under a chart: it shows that round's throws in the Utility throw log.
+  roundLogSuffix: ": show its throws in the throw log",
+  openRoundLogAria: "Show the throw log for round ",
   timeIntoRound: " — time into round ",
   panelLog: "Utility throw log",
   titleTotalBlind: "total blind time",

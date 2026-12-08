@@ -1,8 +1,8 @@
 <script>
   import { PendingDot } from 'spectra/helpers';
-  import { groupBy, sideBySteam, S, EChart, chartToken, colorblindOn, teamBarItemStyle, teamKeyAt, teamClass, openRoundsTab, roundCutClasses } from 'spectra/helpers';
+  import { groupBy, sideBySteam, S, EChart, chartToken, colorblindOn, teamBarItemStyle, teamKeyAt, teamClass, openUtilityLog, roundCutClasses } from 'spectra/helpers';
   // Utility per-round bars, one card per measure: `measure` is 'damage' (utility
-  // damage) or 'blind' (blind time). One bar per team per round, its colour the
+  // damage), 'blind' (blind time) or 'smokes' (smokes thrown). One bar per team per round, its colour the
   // team (lime or magenta, owner ruling R5); the colourblind mode adds a stripe to team-b. The card hides when the
   // filtered throws have nothing to draw. The bars are an EChart over every round of the
   // match, so the round ribbon under each chart shares their round axis.
@@ -33,12 +33,24 @@
           panelClass: 'util-card-damage',
           unit: ' damage',
         }
-      : {
-          heading: S.utility.panelBlind,
-          aria: S.utility.blindTeamTitle,
-          panelClass: 'util-card-blind',
-          unit: S.utility.blindSuffix,
-        },
+      : MEASURE === 'smokes'
+        ? {
+            heading: S.utility.panelSmokes,
+            aria: S.utility.smokesTeamTitle,
+            panelClass: 'util-card-smokes',
+            unit: S.utility.smokesSuffix,
+          }
+        : {
+            heading: S.utility.panelBlind,
+            aria: S.utility.blindTeamTitle,
+            panelClass: 'util-card-blind',
+            unit: S.utility.blindSuffix,
+          },
+  );
+  // The grenade types a round's button asks the throw log for (openUtilityLog's kinds): the damage
+  // card's kinds are the damaging grenades (incendiary is stored as 'molotov'), the blind card's the flashes.
+  const LOG_KINDS = $derived(
+    MEASURE === 'damage' ? ['he', 'molotov'] : MEASURE === 'smokes' ? ['smoke'] : ['flash'],
   );
 
   const rbn = $derived(roundsByNumber(rounds));
@@ -59,11 +71,13 @@
   const CB = $derived(colorblindOn());
 
   function amount(r) {
-    return MEASURE === 'damage' ? r.damage || 0 : r.flashMsTotal || 0;
+    if (MEASURE === 'damage') return r.damage || 0;
+    if (MEASURE === 'smokes') return r.kind === 'smoke' ? 1 : 0;
+    return r.flashMsTotal || 0;
   }
 
   function valueText(v) {
-    return MEASURE === 'damage' ? v + COPY.unit : fmtMs(v) + COPY.unit;
+    return MEASURE === 'blind' ? fmtMs(v) + COPY.unit : v + COPY.unit;
   }
 
   function escapeHtml(s) {
@@ -101,7 +115,8 @@
     });
   });
 
-  const openRound = (round) => openRoundsTab(spectra, context.matchId, round);
+  // A round button opens the throw log filtered to this card's grenades, with the round expanded.
+  const openRound = (round) => openUtilityLog(spectra, context.matchId, { kinds: LOG_KINDS, round });
 
   const bars = $derived.by(() => {
     const per = groups.map(([round, list]) => {
@@ -193,8 +208,8 @@
       {#each ribbon as c (c.round)}
         <button
           class="util-ribbon-cell {c.cut}"
-          title={S.economy.cellRound + c.label}
-          aria-label={S.economy.openRoundAria + c.label}
+          title={S.utility.roundTitlePrefix + c.label + S.utility.roundLogSuffix}
+          aria-label={S.utility.openRoundLogAria + c.label}
           onclick={() => openRound(c.round)}
         >
           <span class="util-ribbon-num">{c.label}</span>

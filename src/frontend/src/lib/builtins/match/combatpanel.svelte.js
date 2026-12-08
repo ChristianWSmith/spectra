@@ -10,7 +10,7 @@
 //     apply: (list) => (clutches = list),
 //   });
 
-import { roundSideClassOf, openReplay, matchTab, errText, whileCurrent, progressive } from '../../helperdefs.js';
+import { playerTeamClass, openReplay, matchTab, errText, whileCurrent, progressive } from '../../helperdefs.js';
 import { combatSideReads } from './combatdata.js';
 
 export function combatPanel(getSpectra, getMatchId, { read, apply }) {
@@ -21,8 +21,8 @@ export function combatPanel(getSpectra, getMatchId, { read, apply }) {
   let tickRate = $state(64);
   // The list is pending until its read settles (the panel draws its frame and a pending marker at once).
   let listPending = $state(true);
-  // A name's colour is its team's (fixed all match), never the side of the round.
-  const nameCls = roundSideClassOf(() => ({ players }));
+  // The name colour class of a player (the team colour, never the side): by steam id, else by name.
+  const nameCls = (steamId, name) => playerTeamClass(players, steamId, name);
 
   // The list and the side inputs are progressive slots: each draws as its read settles (lib/progressive.js).
   // A read failure is the error line of the panel (no retry here), and it is reported to the frame.

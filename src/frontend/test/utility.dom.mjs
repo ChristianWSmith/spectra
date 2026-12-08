@@ -393,16 +393,17 @@ const setSel = async (el, value) => {
 };
 const panels = $$('.frame-panel:not(.frame-composer)');
 check(
-  'four panels: the M8 utility summary table, the two summary charts, and the throw log (last)',
-  panels.length === 4,
+  'five panels: the M8 utility summary table, the three summary charts, and the throw log (last)',
+  panels.length === 5,
   panels.map((p) => p.className).join(' | '),
 );
 check(
-  'the order is summary, then damage and blind bars, then the throw log (MA2-01; reverses the W17 log-first placement)',
+  'the order is summary, then damage, blind and smokes bars, then the throw log (MA2-01; reverses the W17 log-first placement)',
   panels[0]?.querySelector('table.utility-summary') &&
     panels[1]?.querySelector('.util-card-damage') &&
     panels[2]?.querySelector('.util-card-blind') &&
-    panels[3]?.querySelector('.util-throwlog'),
+    panels[3]?.querySelector('.util-card-smokes') &&
+    panels[4]?.querySelector('.util-throwlog'),
   panels.map((p) => p.className).join(' | ') || 'no panels',
 );
 check(
@@ -909,6 +910,37 @@ check(
   mHeads.length === 1 && mHeads[0]?.getAttribute('data-round') === '1' && mHeads[0]?.getAttribute('aria-expanded') === 'true',
   mHeads.map((h) => h.getAttribute('aria-expanded')).join(','),
 );
+
+// A request also clears the thrower filter (the round's throws must really show): a filter naming no one
+// hides the smoke, and the link's request brings it back.
+const tRoot = await show({ kinds: 'smoke', expandRound: 13, filters: { kindOff: [], throwerF: 'nobody', roundSel: '' } });
+check(
+  'a link request clears a thrower filter that names no one: round 13 and its smoke show again',
+  [...tRoot.querySelectorAll('.util-round')].length === 1 && tRoot.querySelectorAll('.util-nade').length === 1,
+  `${tRoot.querySelectorAll('.util-round').length} rounds / ${tRoot.querySelectorAll('.util-nade').length} rows`,
+);
+// The charts are not filtered by a link's preset: the log's request is the log's own, so the smokes card still
+// draws beside the damage card (a smokes-only filter would have emptied the damage card).
+const cRoot = await show({ sub: 'charts', kinds: 'smoke', expandRound: 13 });
+check(
+  'the charts are not filtered by a link preset: the damage and smokes cards are both drawn',
+  !!cRoot.querySelector('.util-card-damage') && !!cRoot.querySelector('.util-card-smokes'),
+  String(cRoot.querySelector('.util-card-damage')?.className),
+);
+// A round button under each chart asks the log for that chart's grenades, with the round.
+const linkOf = async (cls) => {
+  const root = await show({ sub: 'charts' });
+  globalThis.__nav = [];
+  root.querySelector(`.${cls} .util-ribbon-cell`)?.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true, cancelable: true }));
+  await settle();
+  return (globalThis.__nav || []).at(-1) || '';
+};
+const smokeLink = await linkOf('util-card-smokes');
+check('a round button under the smokes chart opens the log for smokes with its round', /\/utility\/log\?kinds=smoke&round=\d+$/.test(smokeLink), smokeLink);
+const blindLink = await linkOf('util-card-blind');
+check('a round button under the blind chart opens the log for flashes with its round', /\/utility\/log\?kinds=flash&round=\d+$/.test(blindLink), blindLink);
+const damageLink = await linkOf('util-card-damage');
+check('a round button under the damage chart opens the log for HE and molotov with its round', /\/utility\/log\?kinds=he%2Cmolotov&round=\d+$|\/utility\/log\?kinds=he,molotov&round=\d+$/.test(damageLink), damageLink);
 
 check('no runtime errors', errors.length === 0, errors.map((e) => e.message).join(' | '));
 if (inst) unmount(inst);

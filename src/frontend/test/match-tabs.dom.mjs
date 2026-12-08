@@ -319,6 +319,20 @@ root = await mountTabs({ context: M7, props: { tab: 'Aim', sub: 'nope' } });
 check('an unknown URL sub-tab falls back to Encounters',
   JSON.stringify(selectedSubs(root)) === JSON.stringify([S.match.aimSubEncounters]), JSON.stringify(selectedSubs(root)));
 
+// --- (m) a pick off a chart link drops the link's query and fires a hashchange (App's route follows the hash) ---
+vs.resetViewState();
+console.log('M. a sub-tab pick off a chart link drops the old kinds/round, and fires a hashchange (App route follows)');
+window.history.replaceState(null, '', '#/match/7/utility/log?kinds=he,molotov&round=5');
+let hashChanges = 0;
+const onHashChange = () => { hashChanges += 1; };
+window.addEventListener('hashchange', onHashChange);
+root = await mountTabs({ context: M7, props: { tab: 'Utility', sub: 'log', utilKinds: 'he,molotov', expandUtilRound: 5 } });
+subTabNamed(root, S.utility.panelCharts)?.click();
+await settle(20);
+check('picking Charts drops the log link query: #/match/7/utility/charts', window.location.hash === '#/match/7/utility/charts', window.location.hash);
+check('the pick fires a hashchange, so the app route follows the hash', hashChanges > 0, String(hashChanges));
+window.removeEventListener('hashchange', onHashChange);
+
 // --- (l) each tab remembers its own sub-tab: a pick holds when the tab is left and returned to; a URL sub-tab wins ---
 vs.resetViewState();
 console.log('L. each tab remembers its own sub-tab across a tab switch; a URL sub-tab wins over the remembered one');

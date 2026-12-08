@@ -103,6 +103,7 @@ test('the registry names the Profile, Reports, Match-tab, Economy and Utility co
       'match-utility',
       'match-utility-blind',
       'match-utility-damage',
+      'match-utility-smokes',
       'match-utility-log',
       'match-utility-summary',
     ].sort(),

@@ -121,18 +121,6 @@ export function roundWinnerName(rounds, sideSwitches, roundNumber, winnerSide, n
 export function roundWinnerTeam(rounds, sideSwitches, roundNumber, winnerSide) {
   return winnerTeamKey(rounds, sideSwitches, roundNumber, winnerSide) || '';
 }
-// roundSideClassOf binds playerTeamClass to a panel's match data: the returned
-// (roundNumber, steamId, name) → the player's TEAM colour class, read from the data
-// as it is at each call. The name colour never depends on the round (a team keeps its
-// colour all match); roundNumber is taken only so existing (round, steam, name) callers
-// keep their shape. The name is historical: the util panel (builtins/util/UtilLog) calls it.
-export function roundSideClassOf(getScope) {
-  return (_roundNumber, steamId, name) => {
-    const { players } = getScope();
-    return playerTeamClass(players, steamId, name);
-  };
-}
-
 // sideFlips: per row index, whether the side-to-team mapping changed from the
 // row before (a player observed on the other side proves the switch).
 export function sideFlips(rows, exact) {

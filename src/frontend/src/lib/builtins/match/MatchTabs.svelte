@@ -40,7 +40,7 @@
     expandUtilRound = null,
     utilKinds = null,
     // The sub-tab the URL names for the active tab (#/match/:id/<tab>/<sub>), '' when
-    // the URL names none. A sub-tab the user picks is written back into the hash (replaceState).
+    // the URL names none. A sub-tab the user picks is written back into the hash (location.replace).
     sub = '',
     // A warm mount (lib/warm.js) takes the same staggered pre-mount as any other mount.
     warm = false,
@@ -146,16 +146,27 @@
       }
     });
   });
-  // Writes the picked sub-tab into the hash, keeping the query, with no new history entry. Only
-  // when the hash is this match's route (a warm, off-route mount never rewrites another route).
-  function writeSubHash(id) {
+  // Writes the sub-tab into the hash, with no new history entry. Only when the hash is this match's
+  // route (a warm, off-route mount never rewrites another route). location.replace (not
+  // history.replaceState) so the browser fires hashchange: App's route then always equals the hash.
+  // `keepQuery` false (a user's pick) drops the query the old sub-tab was asked for (kinds, round);
+  // other params (back=…) stay.
+  function writeSubHash(id, keepQuery = true) {
     const hash = window.location.hash;
     const [, route, routeId] = hash.replace(/^#/, '').split(/[/?]/);
     if (matchId == null || route !== 'match' || routeId !== String(matchId)) return;
     const q = hash.indexOf('?');
-    const query = q >= 0 ? hash.slice(q) : '';
+    let query = q >= 0 ? hash.slice(q) : '';
+    if (!keepQuery && query) {
+      const params = new URLSearchParams(query.slice(1));
+      params.delete('kinds');
+      params.delete('round');
+      const rest = params.toString();
+      query = rest ? `?${rest}` : '';
+    }
     const path = ['', 'match', matchId, matchTabSlug(tab), id.toLowerCase()].join('/');
-    window.history.replaceState(window.history.state, '', `#${path}${query}`);
+    const next = `#${path}${query}`;
+    if (next !== hash) window.location.replace(next);
   }
   function pickSub(id) {
     // The sub-tab being left stays mounted (hidden), as a pre-mounted one does.
@@ -163,7 +174,7 @@
     if (!subSeen[left]) subSeen = { ...subSeen, [left]: true };
     picked = id;
     picks = { ...picks, [tab]: id };
-    writeSubHash(id);
+    writeSubHash(id, false);
   }
 
   // A pane is laid out (display: contents) only while its tab is active. An

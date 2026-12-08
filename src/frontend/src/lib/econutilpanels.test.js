@@ -28,7 +28,7 @@ import { gateComponentSave } from './componentruntime/savegate.js';
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 
 const ECONOMY = ['match-economy', 'match-economy-curve', 'match-economy-cards', 'match-economy-rounds'];
-const UTILITY = ['match-utility', 'match-utility-summary', 'match-utility-log', 'match-utility-damage', 'match-utility-blind'];
+const UTILITY = ['match-utility', 'match-utility-summary', 'match-utility-log', 'match-utility-damage', 'match-utility-blind', 'match-utility-smokes'];
 const COMPOSERS = ['match-economy', 'match-utility'];
 const PANELS = [...ECONOMY, ...UTILITY];
 
