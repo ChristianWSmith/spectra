@@ -29,10 +29,12 @@ type MapProbe struct {
 }
 
 // ProbeMaps reads the install at cs2Dir and returns the maps it offers: every
-// map in the competitive template's groups plus the known names (maps already
-// on disk or matched by the library), each one only when IsMapName holds, its
-// map VPK exists and pak01 has its overview. No map name is hardcoded: a new
-// map in the install is offered on the first probe after the update.
+// defuse map (IsMapName) the competitive template names, the active-duty and
+// reserve groups together, each one only when its map VPK exists and pak01 has
+// its overview. Known names (maps already on disk or matched by the library)
+// are not offered: a map outside those groups is kept by SelectMaps but is not
+// a choice the install offers. No map name is hardcoded: a new map in the
+// install is offered on the first probe after the update.
 //
 // When pak01 or gamemodes.txt cannot be read, the probe offers only the known
 // names that have a map VPK (Pool is nil and Err says why).
@@ -65,7 +67,7 @@ func ProbeMaps(cs2Dir string, known []string) MapProbe {
 		}
 	}
 	var offered []MapOffer
-	for _, m := range unionSorted(keysOf(first), known) {
+	for _, m := range keysOf(first) {
 		if !IsMapName(m) {
 			continue
 		}

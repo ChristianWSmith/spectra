@@ -141,11 +141,11 @@ func TestMapsFlagParses(t *testing.T) {
 	if def.maps != "" {
 		t.Errorf("maps = %q without the flag, want empty (the saved selection)", def.maps)
 	}
-	o, err := parseCLIArgs([]string{"-extract", "-maps", "de_dust2,cs_office"})
+	o, err := parseCLIArgs([]string{"-extract", "-maps", "de_dust2,de_nuke"})
 	if err != nil {
 		t.Fatalf("parse -maps: %v", err)
 	}
-	if got := parseMapList(o.maps); len(got) != 2 || got[0] != "de_dust2" || got[1] != "cs_office" {
-		t.Errorf("parsed maps = %v, want de_dust2 and cs_office", got)
+	if got := parseMapList(o.maps); len(got) != 2 || got[0] != "de_dust2" || got[1] != "de_nuke" {
+		t.Errorf("parsed maps = %v, want de_dust2 and de_nuke", got)
 	}
 }

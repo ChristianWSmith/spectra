@@ -99,7 +99,7 @@ func parseCLIArgs(args []string) (cliOptions, error) {
 	fs.StringVar(&o.importPath, "import", "", "import a demo, print the result, exit (reads the CS2 data first if it is missing)")
 	fs.BoolVar(&o.doExtract, "extract", false, "read the CS2 data (map data, icons, sounds), print the result, exit")
 	fs.StringVar(&o.cs2Dir, "cs2", "", "CS2 install folder for -extract and -import (default: auto-detect)")
-	fs.StringVar(&o.maps, "maps", "", "with -extract: the maps to extract this run, comma-separated (e.g. de_dust2,cs_office); default the saved selection (Settings > Maps)")
+	fs.StringVar(&o.maps, "maps", "", "with -extract: the maps to extract this run, comma-separated (e.g. de_dust2,de_nuke); default the saved selection (Settings > Maps)")
 	fs.BoolVar(&o.skipFirstRunPrompt, "skip-first-run-prompt", false,
 		"DEVELOPMENT ONLY: hide the first-run CS2 data prompt for this launch. Extracts nothing and changes no stored data; the app otherwise behaves as normal")
 	if err := fs.Parse(args); err != nil {

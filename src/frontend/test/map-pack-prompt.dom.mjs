@@ -460,7 +460,7 @@ const mapRows = [
   { name: 'de_ancient', activeDuty: true, groupType: 'active', offered: true, extracted: true },
   { name: 'de_dust2', activeDuty: true, groupType: 'active', offered: true, extracted: true },
   { name: 'de_mirage', activeDuty: true, groupType: 'active', offered: true, extracted: false },
-  { name: 'cs_office', activeDuty: false, groupType: 'hostage', offered: true, extracted: false },
+  { name: 'de_nuke', activeDuty: false, groupType: 'reserves', offered: true, extracted: false },
   { name: 'de_cbble', activeDuty: false, groupType: 'reserves', offered: true, extracted: false },
   { name: 'de_zeta', activeDuty: false, groupType: '', offered: false, extracted: false },
 ];
@@ -501,16 +501,15 @@ check('two groups: Active Duty and Other maps', JSON.stringify(groups()) === '["
 check('six rows, one per offered or known map', $('.maps-grid input[type=checkbox]').length === 6);
 check('the offered-but-unlisted map is disabled', $('.maps-grid input[type=checkbox]').some((i) => i.disabled && i.closest('label').textContent.includes('de_zeta')));
 check('filter box hidden at six maps', $('.maps-filter').length === 0);
-check('the hostage map is tagged', $('.maps-tag').some((t) => t.textContent.trim() === 'hostage'));
 check('Read stays enabled with three selected', !primary().disabled);
 const byShortcut = (t) => $('.maps-tools button').find((b) => b.textContent.trim() === t);
 click(byShortcut('All'));
 await sleep(60);
-check('All saves the offered maps not yet selected, in one call', globalThis.__stub.setMapsCalls?.[0]?.selected === true && JSON.stringify(globalThis.__stub.setMapsCalls[0].names) === '["cs_office","de_cbble"]', JSON.stringify(globalThis.__stub.setMapsCalls));
+check('All saves the offered maps not yet selected, in one call', globalThis.__stub.setMapsCalls?.[0]?.selected === true && JSON.stringify(globalThis.__stub.setMapsCalls[0].names) === '["de_nuke","de_cbble"]', JSON.stringify(globalThis.__stub.setMapsCalls));
 check('the line follows the save (5 selected)', line().textContent.includes('Maps: 5 selected'), line().textContent);
 click(byShortcut('Active Duty only'));
 await sleep(60);
-check('Active Duty only turns the others off in one call', globalThis.__stub.setMapsCalls[1]?.selected === false && JSON.stringify(globalThis.__stub.setMapsCalls[1].names) === '["cs_office","de_cbble"]', JSON.stringify(globalThis.__stub.setMapsCalls));
+check('Active Duty only turns the others off in one call', globalThis.__stub.setMapsCalls[1]?.selected === false && JSON.stringify(globalThis.__stub.setMapsCalls[1].names) === '["de_nuke","de_cbble"]', JSON.stringify(globalThis.__stub.setMapsCalls));
 check('back to three selected', line().textContent.includes('Maps: 3 selected'), line().textContent);
 
 console.log('M. zero selected disables Read and says why');
@@ -534,7 +533,7 @@ globalThis.__stub.extractAll = async () => ({
       count: 2,
       items: ['de_dust2'],
       errors: [],
-      notes: ['cs_office (not extracted; the other maps are unaffected): radar pack missing'],
+      notes: ['de_nuke (not extracted; the other maps are unaffected): radar pack missing'],
     },
   ],
 });
@@ -542,7 +541,7 @@ await maybePrompt();
 check('the prompt opens for the note case', open());
 click(primary());
 await sleep(120);
-check('the note names the map', $('[role=status]').some((p) => p.textContent.includes('Note: cs_office')), JSON.stringify($('[role=status]').map((p) => p.textContent)));
+check('the note names the map', $('[role=status]').some((p) => p.textContent.includes('Note: de_nuke')), JSON.stringify($('[role=status]').map((p) => p.textContent)));
 
 console.log('P. one overall read: never backward, no 100% until the promote closes');
 globalThis.__stub = withStatus({ icons: false, sounds: false });

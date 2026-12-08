@@ -151,7 +151,6 @@
                   />
                   <span class="mono">{m.name}</span>
                   {#if m.extracted}<span class="chip">{S.common.mapChoiceData}</span>{/if}
-                  {#if m.groupType === 'hostage'}<span class="muted maps-tag">{S.common.mapChoiceHostage}</span>{/if}
                   {#if !m.offered}<span class="muted maps-tag">{S.common.mapChoiceNotOffered}</span>{/if}
                 </label>
               </li>

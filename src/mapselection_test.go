@@ -106,18 +106,18 @@ func TestTurnedOnMapWithoutPoolIsSelected(t *testing.T) {
 		t.Fatal(err)
 	}
 	kvs := testPrefs(t)
-	if err := setMapsSelected("", []string{"cs_office"}, true, kvs); err != nil {
+	if err := setMapsSelected("", []string{"de_nuke"}, true, kvs); err != nil {
 		t.Fatal(err)
 	}
 	on, off := savedMapDeltas(kvs)
-	if sel := mapSelectionFor("", on, off); !reflect.DeepEqual(sel.Selected, []string{"cs_office"}) {
-		t.Errorf("selection = %v, want cs_office", sel.Selected)
+	if sel := mapSelectionFor("", on, off); !reflect.DeepEqual(sel.Selected, []string{"de_nuke"}) {
+		t.Errorf("selection = %v, want de_nuke", sel.Selected)
 	}
 }
 
 // TestParseMapList pins the -maps flag: comma-separated, blanks dropped.
 func TestParseMapList(t *testing.T) {
-	if got := parseMapList(" de_dust2, cs_office ,,"); !reflect.DeepEqual(got, []string{"de_dust2", "cs_office"}) {
+	if got := parseMapList(" de_dust2, de_nuke ,,"); !reflect.DeepEqual(got, []string{"de_dust2", "de_nuke"}) {
 		t.Errorf("parseMapList = %v", got)
 	}
 	if got := parseMapList(""); got != nil {
@@ -143,7 +143,7 @@ func TestLibraryMapNamesReadsTheLibrary(t *testing.T) {
 	rows := []struct {
 		id int
 		mp string
-	}{{1, "de_dust2"}, {2, "workshop/3070/cs_italy"}, {3, "de_dust2"}, {4, "cs_office"}}
+	}{{1, "de_dust2"}, {2, "workshop/3070/de_overpass"}, {3, "de_dust2"}, {4, "de_nuke"}}
 	for _, r := range rows {
 		_, err := db.Exec(`INSERT INTO matches (id, path, sha256, size, map, status, side_switches) VALUES (?, ?, ?, 1024, ?, 'ready', 0)`,
 			r.id, "m"+string(rune('a'+r.id))+".dem", "sha-"+string(rune('a'+r.id)), r.mp)
@@ -152,11 +152,23 @@ func TestLibraryMapNamesReadsTheLibrary(t *testing.T) {
 		}
 	}
 	got := libraryMapNames(st)()
-	want := []string{"cs_italy", "cs_office", "de_dust2"}
+	want := []string{"de_dust2", "de_nuke", "de_overpass"}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("libraryMapNames = %v, want %v", got, want)
 	}
 	if libraryMapNames(nil)() != nil {
 		t.Errorf("a nil store should report no maps")
+	}
+}
+
+// TestStringListPrefDropsNonDefuseNames: a stale cs_ name saved in prefs is
+// dropped on read; defuse names are kept.
+func TestStringListPrefDropsNonDefuseNames(t *testing.T) {
+	kvs := testPrefs(t)
+	if err := kvs.Set(prefsMapsOnKey, []string{"de_nuke", "cs_office", "workshop/1/cs_italy"}); err != nil {
+		t.Fatal(err)
+	}
+	if got := stringListPref(kvs, prefsMapsOnKey); !reflect.DeepEqual(got, []string{"de_nuke"}) {
+		t.Errorf("stringListPref = %v, want [de_nuke]", got)
 	}
 }
