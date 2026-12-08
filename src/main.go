@@ -17,6 +17,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/pion/opus"
@@ -31,6 +32,7 @@ import (
 	"github.com/ChristianWSmith/spectra/internal/budget"
 	"github.com/ChristianWSmith/spectra/internal/data"
 	"github.com/ChristianWSmith/spectra/internal/extract"
+	"github.com/ChristianWSmith/spectra/internal/floorlearn"
 	"github.com/ChristianWSmith/spectra/internal/library"
 	"github.com/ChristianWSmith/spectra/internal/mappack"
 	"github.com/ChristianWSmith/spectra/internal/metrics"
@@ -190,6 +192,10 @@ func main() {
 			handleDoorGeom(w, r, p)
 			return
 		}
+		if p := strings.TrimPrefix(r.URL.Path, "/api/elevation/"); p != r.URL.Path {
+			handleElevation(w, r, p)
+			return
+		}
 		if p := strings.TrimPrefix(r.URL.Path, "/api/icons/"); p != r.URL.Path {
 			handleIcons(w, r, p)
 			return
@@ -273,12 +279,23 @@ func main() {
 		Concurrency:    b.Size,
 		ComputeLock:    computeLock,
 		Budget:         b,
-		AfterImport:    avatarSvc.Enqueue,
+		AfterImport:    func(matchID int64) { avatarSvc.Enqueue(matchID); kickFloorScan() },
 		WindowOccluder: windowOccluderFor(),
 		MapZones:       mapZonesFor(),
 		WeaponFacts:    weaponFactsFor(),
 	})
 	defer imp.Shutdown()
+
+	// Floor scan (internal/floorlearn): confirms the floors players stood on,
+	// in the background. Kicked at start, after each import and reprocess
+	// (AfterImport), and after CS2 data is read (MapPackService.onCS2Read).
+	floorSvc := floorlearn.Start(floorlearn.Options{
+		Store: st, MatchesDir: data.MatchesDir(), FloorsDir: data.RenderGeometryDir(),
+		Budget: b, Busy: imp.Busy,
+	})
+	defer floorSvc.Close()
+	floorSvcRef.Store(floorSvc)
+	elevationStore.Store(st)
 
 	// Watched-folder scanner (Library's not-yet-imported demos): shares
 	// the store's match index and keeps its own hash cache for the life
@@ -301,7 +318,7 @@ func main() {
 	app.RegisterService(application.NewService(&QueryService{st: st, app: app}))
 	app.RegisterService(application.NewService(&ComponentService{st: st}))
 	app.RegisterService(application.NewService(&PlatformService{st: st, app: app}))
-	app.RegisterService(application.NewService(&MapPackService{kvs: kvs, app: app, budget: b, skipFirstRunPrompt: opts.skipFirstRunPrompt}))
+	app.RegisterService(application.NewService(&MapPackService{kvs: kvs, app: app, budget: b, skipFirstRunPrompt: opts.skipFirstRunPrompt, onCS2Read: kickFloorScan}))
 	app.RegisterService(application.NewService(&IconService{kvs: kvs, app: app, budget: b}))
 	app.RegisterService(application.NewService(&SoundService{kvs: kvs, app: app, budget: b}))
 	// DialogService: native save dialogs + writes. SaveExport serves the
@@ -493,6 +510,7 @@ func handleMapPack(w http.ResponseWriter, r *http.Request, p string) {
 // replay's draw payload — a separate route from /api/mappack/ so the
 // pack's meta.json contract stays untouched:
 //
+//	/api/elevation/<map>   confirmed elevation columns (elevation.go)
 //	/api/doorgeom/<map>    doors at their closed lump pose: hinge
 //	                       origin + closed yaw + the leaf's 2D hull
 //	                       relative to the hinge (mappack/
@@ -1254,5 +1272,16 @@ func initUpdater(app *application.App) {
 		Providers:      []updater.Provider{gh},
 	}); err != nil {
 		log.Fatalf("updater: %v", err)
+	}
+}
+
+// floorSvcRef holds the floor scan service once it is started; kickFloorScan
+// asks it for a pass and does nothing before then.
+var floorSvcRef atomic.Pointer[floorlearn.Service]
+
+// kickFloorScan asks the floor scan for a pass (see floorlearn.Service.Kick).
+func kickFloorScan() {
+	if f := floorSvcRef.Load(); f != nil {
+		f.Kick()
 	}
 }

@@ -77,27 +77,9 @@ Commands
                                     spawns, sites, verticalsections
   worldcol [--map <m>] [-o dir/]    write <m>.worldcol (physics collision meshes) for one
                                     map or every supported map
-  zones [--map <m>|--all] [-o dir/] elevation-zone prototype: run the geometry pipeline on
-                                    <m>.worldcol + the bundled meta, write zones_<m>.json,
-                                    layers_<m>.json, zones_<m>.svg, eval_<m>.json and print
-                                    the symmetric-difference table (see zones --help)
-  navzones [--map <m>|--all] [-o dir/] nav-backed elevation-zone runner: same outputs as
-                                    zones, but stages 1-3 come from the map's shipped
-                                    maps/<m>.nav (fallback to geometry is reported);
-                                    drop-only islands are admitted by default
-                                    (--no-islands restores the directed-reach baseline);
-                                    --no-fusion skips stage 4b, --pair n widens a cell's
-                                    surface set to its n-cell neighbourhood
-  meshlab --map <m> [--port 8899] [--params f] [--out dir] [--worldcol dir]
-                                    interactive reachability-tuning lab: layered canvas over
-                                    the radar (cells by reach state, edges, spawns, ladders,
-                                    zones, hand boxes, Valve-nav outline) with every
-                                    elevzone bound as a live control; serves 127.0.0.1 only
-  marchzones [--map <m>|--all] [-o dir/] radar-masked zone march: cull non-playable radar
-                                    alpha, flag 16x16 cells with ≥2 walkable surface levels
-                                    in the collision mesh, merge (no nav, no reach)
   icon <name>                       icon VPK path + family + whether extractTable knows it
   table sounds|icons                dump the canonical table mappings (read-only)
+  floors --map <m> [-o dir/]        build <m>.floors (the floor map) from the install
   mats --map <m> [--render dir/]    read <map>.render.mats: each material's coverage label
                                     + name, then the per-label counts (no install needed)
   hash <dotted-event-name>          MurmurHash2-32, LOWERCASED name, seed 0x53524332
@@ -179,11 +161,8 @@ var devToolUsageLine = map[string]string{
 	"overview":   "usage: cs2find overview <map>   (e.g. cs2find overview de_nuke)",
 	"worldcol":   "usage: cs2find worldcol [--map <map>] [-o dir/]   (<map>.worldcol per supported map; -o defaults to <tmp>/cs2find/)",
 	"icon":       "usage: cs2find icon <name>   (e.g. cs2find icon AK-47)",
-	"zones":      "usage: cs2find zones [--map <map>|--all] [-o dir/] [--worldcol dir] [--gap n]   (elevation-zone prototype: zones/layers/svg/eval per map; -o defaults to <tmp>/cs2find/)",
-	"navzones":   "usage: cs2find navzones [--map <map>|--all] [-o dir/] [--worldcol dir] [--gap n] [--no-islands] [--no-fusion] [--pair n] [--no-cluster] [--cluster-radius n]   (nav-backed elevation-zone runner: same outputs from the shipped .nav; island admission, pairing and clustering ON by default; -o defaults to <tmp>/cs2find/)",
-	"marchzones": "usage: cs2find marchzones [--map <map>|--all] [-o dir/] [--worldcol dir] [--radar dir] [--gap n] [--dump-precluster] [--sideviews] [--zhist] [--zoneprov]   (radar-masked from-above zone march: alpha cull + walkable-surface flags + clustering; extent-spanning regions excluded before eval; zones_<m>.json/eval_<m>.json/eval_summary.json; --sideviews adds sideviews_<m>.json, the flagged cells' surface stacks + per-level standability for the x-z/y-z projections; --zhist builds the map-global z-histogram band partition that the level split and the island cull share; --zoneprov adds zoneprov_<m>.json, the per-region click-to-provenance dump — zone id, merge group, pair derivation, per-cell surface stack with floor angles and standability, and each island's reach chain to its seed; -o defaults to <tmp>/cs2find/)",
-	"meshlab":    "usage: cs2find meshlab --map <map> [--port 8899] [--params <file>] [--out dir] [--worldcol dir]   (interactive reachability-tuning lab; serves http://127.0.0.1:<port> until Ctrl-C)",
 	"table":      "usage: cs2find table sounds|icons",
+	"floors":     "usage: cs2find floors --map <map> [-o dir/]   (builds <map>.floors, the floor map the app extracts, from the install's collision geometry; -o defaults to <tmp>/cs2find/)",
 	"mats":       "usage: cs2find mats --map <map> [--render dir/]   (reads <map>.render.mats: label + material name per line, then per-label counts; --render defaults to the app's render dir)",
 }
 
@@ -248,35 +227,13 @@ func (dt *devTool) run(args []string) int {
 			return dt.printUsageLine("worldcol")
 		}
 		return dt.cmdWorldcol(rest)
-	case "zones":
-		// Help first (no install needed); the runner reads a local
-		// <map>.worldcol cache and the repo's bundled map meta — never the
-		// pak01 session.
+	case "floors":
+		// Help first (no install needed); the build reads the install's
+		// <map>.vpk collision meshes, never the pak01 session.
 		if devToolHelpRequested(rest) {
-			return dt.printUsageLine("zones")
+			return dt.printUsageLine("floors")
 		}
-		return dt.cmdZones(rest)
-	case "navzones":
-		// Help first (no install needed); same inputs as zones, but stages
-		// 1-3 run from the map's shipped .nav (elevzone.AnalyzeNav).
-		if devToolHelpRequested(rest) {
-			return dt.printUsageLine("navzones")
-		}
-		return dt.cmdNavZones(rest)
-	case "marchzones":
-		// Help first (no install needed); same inputs as zones (a local
-		// <map>.worldcol cache + the pack radar alpha) — never pak01.
-		if devToolHelpRequested(rest) {
-			return dt.printUsageLine("marchzones")
-		}
-		return dt.cmdMarchZones(rest)
-	case "meshlab":
-		// Help first (no install needed); the lab itself reads the local
-		// worldcol/radar/render sidecars and serves 127.0.0.1 only.
-		if devToolHelpRequested(rest) {
-			return dt.printUsageLine("meshlab")
-		}
-		return dt.cmdMeshlab(rest)
+		return dt.cmdFloors(rest)
 	case "mats":
 		// Help first (no install needed); the reader opens the product's
 		// own <map>.render.mats sidecar — never the pak01 session.

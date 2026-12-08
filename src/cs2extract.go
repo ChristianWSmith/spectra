@@ -169,8 +169,7 @@ func notFoundStep(name string) extractStep {
 // inside that map's job under its budget token (mappack.WithRenderGeometry).
 // progress is the map-packs extract stage; geoProgress is its geometry stage.
 // It returns the two report rows: map packs, then render geometry (the
-// geometry row's Errors are the per-map geometry failures). The bundled meta
-// rides along so the hand-authored elevation_regions land in the pack.
+// geometry row's Errors are the per-map geometry failures).
 func stepMapPacks(cs2Dir string, d extractDirs, remembered []string, progress, geoProgress func(done, total int), b *budget.Budget) (packs, render extractStep) {
 	if cs2Dir == "" {
 		return notFoundStep(stepNameMapPacks), notFoundStep(stepNameRender)
@@ -178,7 +177,6 @@ func stepMapPacks(cs2Dir string, d extractDirs, remembered []string, progress, g
 	maps, geo, errs, err := extractMapPacks(cs2Dir, d.Maps,
 		mappack.WithProgress(progress),
 		mappack.WithGeometryProgress(geoProgress),
-		mappack.WithBundledMeta(bundledMapMeta),
 		mappack.WithBudget(b),
 		mappack.WithRenderGeometry(d.Render),
 		mappack.WithRememberedMaps(remembered))

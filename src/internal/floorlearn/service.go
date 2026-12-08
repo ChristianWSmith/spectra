@@ -1,0 +1,249 @@
+package floorlearn
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"log/slog"
+	"os"
+	"path/filepath"
+	"sync"
+	"time"
+
+	"github.com/ChristianWSmith/spectra/internal/budget"
+	"github.com/ChristianWSmith/spectra/internal/floors"
+	"github.com/ChristianWSmith/spectra/internal/sidecar"
+	"github.com/ChristianWSmith/spectra/internal/store"
+)
+
+// chunkFrames is how many sidecar frames one read decodes (a multiple of every
+// sample stride, so the absolute frame numbers line up across chunks).
+const chunkFrames = 8192
+
+// Options wires the scanner to the app.
+type Options struct {
+	Store      *store.Store
+	MatchesDir string // data.MatchesDir(): <dir>/<match id>/ holds a sidecar
+	FloorsDir  string // data.RenderGeometryDir(): <dir>/<map>.floors
+	Budget     *budget.Budget
+	// Busy reports whether imports are running; the scan yields while it is
+	// true. nil = never busy.
+	Busy func() bool
+	// Poll is how often a yielding scan re-checks Busy (default 500ms).
+	Poll time.Duration
+}
+
+// Service scans matches against their map's floor file in the background: one
+// goroutine, one match at a time, interruptible. Kick asks for a pass; a
+// pass scans every match whose recorded floor hash differs from its map's
+// current hash, or that has none.
+type Service struct {
+	o      Options
+	kick   chan struct{}
+	cancel context.CancelFunc
+	done   chan struct{}
+	mu     sync.Mutex // serializes passes (Pass may be called from tests)
+}
+
+// Start starts the background worker and queues the first pass.
+func Start(o Options) *Service {
+	if o.Poll <= 0 {
+		o.Poll = 500 * time.Millisecond
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	s := &Service{o: o, kick: make(chan struct{}, 1), cancel: cancel, done: make(chan struct{})}
+	go s.loop(ctx)
+	s.Kick()
+	return s
+}
+
+// Kick asks for a pass. It never blocks; several kicks while a pass runs
+// coalesce into one more pass.
+func (s *Service) Kick() {
+	select {
+	case s.kick <- struct{}{}:
+	default:
+	}
+}
+
+// Close stops the worker and waits for the current match to stop.
+func (s *Service) Close() {
+	s.cancel()
+	<-s.done
+}
+
+func (s *Service) loop(ctx context.Context) {
+	defer close(s.done)
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-s.kick:
+			if _, err := s.Pass(ctx); err != nil && ctx.Err() == nil {
+				slog.Error("floorlearn: pass", "error", err)
+			}
+		}
+	}
+}
+
+// Pass runs one scan pass and reports how many matches it scanned. It is what
+// the worker runs on each kick; tests call it directly.
+func (s *Service) Pass(ctx context.Context) (int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	matches, err := s.o.Store.MatchesByMap()
+	if err != nil {
+		return 0, err
+	}
+	hashes := map[string]string{}
+	files := map[string]*floors.File{}
+	scanned := 0
+	for _, m := range matches {
+		if err := ctx.Err(); err != nil {
+			return scanned, err
+		}
+		if m.Map == "" {
+			continue
+		}
+		h, ok := hashes[m.Map]
+		if !ok {
+			h, err = floorHash(s.floorPath(m.Map))
+			if err != nil {
+				return scanned, err
+			}
+			hashes[m.Map] = h // "" when the map has no floor file
+		}
+		if h == "" {
+			continue // nothing to scan against yet; no record
+		}
+		rec, has, err := s.o.Store.FloorScanHash(m.ID)
+		if err != nil {
+			slog.Error("floorlearn: scan record", "match", m.ID, "error", err)
+			continue
+		}
+		if has && rec == h {
+			continue
+		}
+		if !s.waitIdle(ctx) {
+			return scanned, ctx.Err()
+		}
+		f, ok := files[m.Map]
+		if !ok {
+			f, err = floors.ReadFile(s.floorPath(m.Map))
+			if err != nil {
+				slog.Error("floorlearn: floor file", "map", m.Map, "error", err)
+				files[m.Map] = nil
+				continue
+			}
+			files[m.Map] = f
+		}
+		if f == nil {
+			continue
+		}
+		if !s.acquire(ctx) {
+			return scanned, ctx.Err()
+		}
+		err = s.scanMatch(ctx, m, f, h)
+		s.release()
+		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+			return scanned, err // interrupted: no record, the match is retried later
+		}
+		if err != nil {
+			slog.Error("floorlearn: scan", "match", m.ID, "error", err)
+		}
+		scanned++
+	}
+	return scanned, nil
+}
+
+// scanMatch confirms the floors one match stands on and records its scan. A
+// missing or broken sidecar is logged and recorded, so it is not retried every
+// start. Spots are saved per chunk, so an interrupted scan keeps its progress.
+func (s *Service) scanMatch(ctx context.Context, m store.MatchMap, f *floors.File, hash string) error {
+	dir := filepath.Join(s.o.MatchesDir, fmt.Sprint(m.ID))
+	r, err := sidecar.Open(dir)
+	if err != nil {
+		slog.Info("floorlearn: no usable position sidecar; match recorded", "match", m.ID, "error", err)
+		return s.o.Store.SetFloorScanHash(m.ID, hash)
+	}
+	meta := r.Meta()
+	stored, err := s.o.Store.FloorSpots(m.Map)
+	if err != nil {
+		return err
+	}
+	known := Confirmed(f, stored)
+	stride := meta.SampleRate / SamplesPerSecond
+	if stride < 1 {
+		stride = 1
+	}
+	for from := 0; from < meta.Frames; from += chunkFrames {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		to := from + chunkFrames
+		raw, err := r.ReadRange(from, to)
+		if err != nil {
+			slog.Warn("floorlearn: unreadable position sidecar; match recorded", "match", m.ID, "frame", from, "error", err)
+			break
+		}
+		frames, err := sidecar.DecodeFrames(raw, meta.Players)
+		if err != nil {
+			slog.Warn("floorlearn: unreadable position sidecar; match recorded", "match", m.ID, "frame", from, "error", err)
+			break
+		}
+		spots := Confirm(f, known, m.Map, m.ID, frames, from, stride)
+		if err := s.o.Store.AddFloorSpots(spots); err != nil {
+			return err
+		}
+	}
+	return s.o.Store.SetFloorScanHash(m.ID, hash)
+}
+
+// waitIdle blocks while imports run. It returns false when ctx ends first.
+func (s *Service) waitIdle(ctx context.Context) bool {
+	if s.o.Busy == nil {
+		return true
+	}
+	for s.o.Busy() {
+		select {
+		case <-ctx.Done():
+			return false
+		case <-time.After(s.o.Poll):
+		}
+	}
+	return true
+}
+
+// acquire takes one machine work token for a match scan (budget.Acquire
+// precedent: the token is held for the whole scan of one match).
+func (s *Service) acquire(ctx context.Context) bool {
+	if s.o.Budget == nil {
+		return true
+	}
+	return s.o.Budget.AcquireWait(ctx.Done())
+}
+
+func (s *Service) release() {
+	if s.o.Budget != nil {
+		s.o.Budget.Release()
+	}
+}
+
+func (s *Service) floorPath(mapName string) string {
+	return filepath.Join(s.o.FloorsDir, mapName+".floors")
+}
+
+// floorHash is the SHA-256 of a floor file ("" when the file does not exist).
+func floorHash(path string) (string, error) {
+	data, err := os.ReadFile(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	sum := sha256.Sum256(data)
+	return hex.EncodeToString(sum[:]), nil
+}
