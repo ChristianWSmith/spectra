@@ -597,6 +597,15 @@ After cloning, run `git lfs pull` if the golden demo is needed.
   before wording it. Surface→section coverage is pinned by
   `src/lib/docslockstep.test.js` (run from `frontend/`).
 
+### New builtins share from the start (owner, 2026-12-08)
+
+- **Metrics:** write a new builtin metric with the existing macros wherever one
+  fits. If the new metrics repeat a shape that no macro covers, add the macro in
+  the same change. Never ship raw SQL to convert to macros in a later pass.
+- **Components:** the same. Build a new builtin component from the shared
+  components and helpers, and add the shared piece in the same change when the
+  new work justifies one.
+
 ### Adopting principles (meta)
 
 - **Adoption means migration:** adopting a principle includes converting the
