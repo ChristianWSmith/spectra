@@ -218,3 +218,150 @@ test('no fires channel at all → no fireOutTick anywhere (absence is today\'s b
   }
   assert.equal(world.fires, null, 'no channel → no cell stream (the fixed-radius circle)');
 });
+
+// SAME-SLOT COLLISIONS: two starts of one bucket on one round+tick (the
+// de_anubis round 2 tick 12488 pair: fire entity 158 at (166.31, 493.49)
+// expiring 12938, fire entity 264 at (-83, 99) flaming out 12840). Each
+// typed row must take ITS start (entity, end, flame-out) — chosen by the
+// nearest position to the typed row's detonation x/y — whatever order the
+// generic rows come back in. Without a usable position the slot stays
+// unknown: no stamp, never a guessed one.
+function loadSlot(rows, generic) {
+  scriptWorld();
+  bindings.handlers.GetEvents = () => rows.map((r) => ({ ...r }));
+  bindings.handlers.GetGenericEvents = (id, name) =>
+    (generic[name] || []).map((r) => ({ matchId: id, name, ...r }));
+  return load();
+}
+
+const ANUBIS_FIRE_ROWS = [
+  { id: 101, seq: 1, tick: 12488, round: 2, kind: 'grenade', attacker: '1', weapon: 'Molotov', posX: 166.31, posY: 493.49 },
+  { id: 102, seq: 2, tick: 12488, round: 2, kind: 'grenade', attacker: '1', weapon: 'Molotov', posX: -83, posY: 99 },
+];
+const ANUBIS_FIRE_STARTS = [
+  { rowId: 201, tick: 12488, round: 2, payloadJson: '{"entityid":158,"x":166.31,"y":493.49,"z":0}' },
+  { rowId: 202, tick: 12488, round: 2, payloadJson: '{"entityid":264,"x":-83,"y":99,"z":0}' },
+];
+const ANUBIS_FIRE_ENDS = [
+  { rowId: 301, tick: 12938, round: 2, payloadJson: '{"entityid":158}' },
+  { rowId: 302, tick: 12840, round: 2, payloadJson: '{"entityid":264}' },
+];
+const ANUBIS_FIRES_DOC = {
+  fires: [
+    { r: 2, e: 158, s: [[12488, 0, 166.31, 493.49, 0, 1]], o: 12900 }, // fixture flame-out
+    { r: 2, e: 264, s: [[12488, 0, -83, 99, 0, 1]], o: 12840 },
+  ],
+};
+
+test('two fires on one round+tick: each typed row takes its own entity, end and flame-out, in any start order', async () => {
+  const startOrders = [ANUBIS_FIRE_STARTS, [...ANUBIS_FIRE_STARTS].reverse()];
+  const endOrders = [ANUBIS_FIRE_ENDS, [...ANUBIS_FIRE_ENDS].reverse()];
+  for (const starts of startOrders) {
+    for (const ends of endOrders) {
+      stubFires(ANUBIS_FIRES_DOC);
+      try {
+        const world = await loadSlot(ANUBIS_FIRE_ROWS, { inferno_startburn: starts, inferno_expire: ends });
+        const a = rowsById(world).get(101);
+        const b = rowsById(world).get(102);
+        assert.equal(a.fireEntity, 158, 'the (166.31, 493.49) fire is entity 158');
+        assert.equal(a.areaEndTick, 12938, 'its own expire, not the other fire’s');
+        assert.equal(a.fireOutTick, 12900, 'its own flame-out');
+        assert.equal(b.fireEntity, 264, 'the (-83, 99) fire is entity 264');
+        assert.equal(b.areaEndTick, 12840, 'its own early expire');
+        assert.equal(b.fireOutTick, 12840, 'its own flame-out');
+      } finally {
+        globalThis.fetch = realFetch;
+      }
+    }
+  }
+});
+
+test('two smokes on one round+tick: each typed row takes its own entity and end, in any start order', async () => {
+  const rows = [
+    { id: 111, seq: 1, tick: 3000, round: 2, kind: 'grenade', attacker: '1', weapon: 'Smoke Grenade', posX: 500, posY: 500 },
+    { id: 112, seq: 2, tick: 3000, round: 2, kind: 'grenade', attacker: '1', weapon: 'Smoke Grenade', posX: -300, posY: 200 },
+  ];
+  const starts = [
+    { rowId: 211, tick: 3000, round: 2, payloadJson: '{"entityid":7,"x":500,"y":500,"z":0}' },
+    { rowId: 212, tick: 3000, round: 2, payloadJson: '{"entityid":9,"x":-300,"y":200,"z":0}' },
+  ];
+  const ends = [
+    { rowId: 311, tick: 4500, round: 2, payloadJson: '{"entityid":7}' },
+    { rowId: 312, tick: 4200, round: 2, payloadJson: '{"entityid":9}' },
+  ];
+  for (const s of [starts, [...starts].reverse()]) {
+    const world = await loadSlot(rows, { smokegrenade_detonate: s, smokegrenade_expired: ends });
+    const byId = rowsById(world);
+    assert.equal(byId.get(111).smokeEntity, 7, 'the (500, 500) smoke is entity 7');
+    assert.equal(byId.get(111).areaEndTick, 4500, 'its own expire');
+    assert.equal(byId.get(112).smokeEntity, 9, 'the (-300, 200) smoke is entity 9');
+    assert.equal(byId.get(112).areaEndTick, 4200, 'its own expire');
+  }
+});
+
+test('a single start in the slot stamps with NO positions (today’s behavior)', async () => {
+  const rows = [
+    { id: 121, seq: 1, tick: 3000, round: 2, kind: 'grenade', attacker: '1', weapon: 'Smoke Grenade', posX: 1, posY: 1 },
+  ];
+  const world = await loadSlot(rows, {
+    smokegrenade_detonate: [{ rowId: 221, tick: 3000, round: 2, payloadJson: '{"entityid":7}' }],
+    smokegrenade_expired: [{ rowId: 321, tick: 4500, round: 2, payloadJson: '{"entityid":7}' }],
+  });
+  const row = rowsById(world).get(121);
+  assert.equal(row.smokeEntity, 7, 'one start → its entity, whatever its position');
+  assert.equal(row.areaEndTick, 4500, 'and its end');
+});
+
+test('ambiguous slot with NO candidate positions: no stamp (unknown is never guessed)', async () => {
+  const rows = [
+    { id: 131, seq: 1, tick: 3000, round: 2, kind: 'grenade', attacker: '1', weapon: 'Smoke Grenade', posX: 500, posY: 500 },
+  ];
+  const world = await loadSlot(rows, {
+    smokegrenade_detonate: [
+      { rowId: 231, tick: 3000, round: 2, payloadJson: '{"entityid":7}' },
+      { rowId: 232, tick: 3000, round: 2, payloadJson: '{"entityid":9}' },
+    ],
+    smokegrenade_expired: [
+      { rowId: 331, tick: 4500, round: 2, payloadJson: '{"entityid":7}' },
+      { rowId: 332, tick: 4200, round: 2, payloadJson: '{"entityid":9}' },
+    ],
+  });
+  const row = rowsById(world).get(131);
+  assert.equal('smokeEntity' in row, false, 'no position → no entity');
+  assert.equal('areaEndTick' in row, false, 'no position → no end');
+});
+
+test('ambiguous slot with NO row position: no stamp', async () => {
+  const rows = [
+    { id: 141, seq: 1, tick: 3000, round: 2, kind: 'grenade', attacker: '1', weapon: 'Smoke Grenade' },
+  ];
+  const world = await loadSlot(rows, {
+    smokegrenade_detonate: [
+      { rowId: 241, tick: 3000, round: 2, payloadJson: '{"entityid":7,"x":500,"y":500}' },
+      { rowId: 242, tick: 3000, round: 2, payloadJson: '{"entityid":9,"x":-300,"y":200}' },
+    ],
+    smokegrenade_expired: [{ rowId: 341, tick: 4500, round: 2, payloadJson: '{"entityid":7}' }],
+  });
+  const row = rowsById(world).get(141);
+  assert.equal('smokeEntity' in row, false, 'the typed row has no x/y → unknown');
+  assert.equal('areaEndTick' in row, false);
+});
+
+test('ambiguous slot with an EXACT distance tie: no stamp', async () => {
+  const rows = [
+    { id: 151, seq: 1, tick: 3000, round: 2, kind: 'grenade', attacker: '1', weapon: 'Smoke Grenade', posX: 0, posY: 50 },
+  ];
+  const world = await loadSlot(rows, {
+    smokegrenade_detonate: [
+      { rowId: 251, tick: 3000, round: 2, payloadJson: '{"entityid":7,"x":0,"y":0}' },
+      { rowId: 252, tick: 3000, round: 2, payloadJson: '{"entityid":9,"x":0,"y":100}' },
+    ],
+    smokegrenade_expired: [
+      { rowId: 351, tick: 4500, round: 2, payloadJson: '{"entityid":7}' },
+      { rowId: 352, tick: 4200, round: 2, payloadJson: '{"entityid":9}' },
+    ],
+  });
+  const row = rowsById(world).get(151);
+  assert.equal('smokeEntity' in row, false, 'equidistant → unknown, never a coin flip');
+  assert.equal('areaEndTick' in row, false);
+});

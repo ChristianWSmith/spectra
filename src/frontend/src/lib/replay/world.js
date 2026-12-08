@@ -166,7 +166,7 @@ export async function loadWorld({ matchId, players, stateIndex, ticks, tickRate,
   // every side channel — a rejected read yields an EMPTY map and every
   // smoke/fire row keeps NO `areaEndTick`, so the renderer falls back to
   // its measured natural lifetime (never an invented end).
-  const { ends: areaEnds, ents: areaEnts } = await loadAreaEnds(matchId);
+  const { starts: areaStarts } = await loadAreaEnds(matchId);
   // The per-tick projectile flight tracks (sidecar tracks.json): fetched
   // with the recorded area ends — both are fail-soft side channels that
   // only shape what the replay draws. null (no stream / failed read) →
@@ -190,8 +190,7 @@ export async function loadWorld({ matchId, players, stateIndex, ticks, tickRate,
   return buildWorld(
     hydrated,
     buyEndsFromRows(bt),
-    areaEnds,
-    areaEnts,
+    areaStarts,
     tickRate,
     tracks,
     fires,
@@ -207,12 +206,12 @@ export async function loadWorld({ matchId, players, stateIndex, ticks, tickRate,
 // rebuilds). kitEv stays null while there is no boundary at all — an
 // unknown answer, never a guessed one — exactly the tri-state the cards
 // read.
-function buildWorld(rawRows, buyEnds, areaEnds, areaEnts, tickRate, tracks, fires, smokeVox, doors) {
+function buildWorld(rawRows, buyEnds, areaStarts, tickRate, tracks, fires, smokeVox, doors) {
   const fireOuts = (fires && fires.outs) || null;
   const rows = (rawRows || [])
     .map((r) => normalizeWorld(r))
     .filter(Boolean)
-    .map((r) => stampFireOut(stampAreaEntity(stampAreaEnd(r, areaEnds), areaEnts), fireOuts));
+    .map((r) => stampFireOut(stampAreaEntity(stampAreaEnd(r, areaStarts), areaStarts), fireOuts));
   return {
     rows,
     buyEnds: buyEnds || null,
@@ -254,12 +253,43 @@ function buildWorld(rawRows, buyEnds, areaEnds, areaEnts, tickRate, tracks, fire
 // field, never a stamped 0 (the world contract's unknown-stamp rule),
 // and the renderer's areaOwnEndTick then applies its measured fallback.
 // An end at/before the row's own tick is nonsense → not stamped (never a
-// backwards window). Pure — unit-tested by world-area-ends.test.js.
-function stampAreaEnd(row, areaEnds) {
+// backwards window). The end comes from the SAME start pickAreaStart
+// chooses for the entity stamp. Pure — unit-tested by world-area-ends.test.js.
+function stampAreaEnd(row, areaStarts) {
   if (row.bucket !== 'smoke' && row.bucket !== 'fire') return row;
-  const end = areaEnds && areaEnds.get(`${row.bucket}:${row.round}:${row.tick}`);
+  const start = pickAreaStart(areaStarts, row);
+  const end = start && start.endTick;
   if (!Number.isFinite(end) || end <= row.tick) return row;
   return { ...row, areaEndTick: end };
+}
+
+// pickAreaStart — the ONE generic START a typed smoke/fire row pairs with,
+// shared by the entity and the end stamps (so they can never disagree).
+// One start in the (bucket, round, tick) slot → that start, whatever its
+// position. Several → the start nearest the typed row's detonation x/y;
+// unknown (null) when the row or any candidate lacks a finite position,
+// or when the nearest is tied (an exact distance tie is never a coin
+// flip). No start → null.
+function pickAreaStart(areaStarts, row) {
+  const list = areaStarts && areaStarts.get(`${row.bucket}:${row.round}:${row.tick}`);
+  if (!list || list.length === 0) return null;
+  if (list.length === 1) return list[0];
+  if (!Number.isFinite(row.x) || !Number.isFinite(row.y)) return null;
+  let best = null;
+  let bestD = Infinity;
+  let tie = false;
+  for (const rec of list) {
+    if (!Number.isFinite(rec.x) || !Number.isFinite(rec.y)) return null;
+    const d = (rec.x - row.x) ** 2 + (rec.y - row.y) ** 2;
+    if (d < bestD) {
+      best = rec;
+      bestD = d;
+      tie = false;
+    } else if (d === bestD) {
+      tie = true;
+    }
+  }
+  return tie ? null : best;
 }
 
 // stampAreaEntity — the START row's entity id on the typed smoke/fire
@@ -268,16 +298,18 @@ function stampAreaEnd(row, areaEnds) {
 // id lives only on the generic START row (payload `entityid`; extract
 // stamps the TYPED blast row with the PROJECTILE id instead — handlers.go,
 // why the two differ for startburn). The world reads it from the same
-// start rows loadAreaEnds already fetched (bucket/round/startTick keyed),
-// so no extra read. The stamp's FIELD is the bucket's own (`fireEntity`,
-// `smokeEntity` — the criterion is the sidecar key, not the stream). A
-// row with no start row keeps NO field → the renderer draws the
-// fixed-radius circle (unknown, never a guessed id). Pure — only smoke
-// and fire rows are candidates, like stampAreaEnd. Runs BEFORE
+// start rows loadAreaEnds already fetched, so no extra read. Several
+// starts on one round+tick (two fires or two smokes) are told apart by
+// position through pickAreaStart. The stamp's FIELD is the bucket's own
+// (`fireEntity`, `smokeEntity` — the criterion is the sidecar key, not
+// the stream). A row with no chosen start keeps NO field → the renderer
+// draws the fixed-radius circle (unknown, never a guessed id). Pure —
+// only smoke and fire rows are candidates, like stampAreaEnd. Runs BEFORE
 // stampFireOut, which reads `fireEntity`.
-function stampAreaEntity(row, areaEnts) {
+function stampAreaEntity(row, areaStarts) {
   if (row.bucket !== 'fire' && row.bucket !== 'smoke') return row;
-  const id = areaEnts && areaEnts.get(`${row.bucket}:${row.round}:${row.tick}`);
+  const start = pickAreaStart(areaStarts, row);
+  const id = start && start.entity;
   if (!Number.isFinite(id) || id <= 0) return row;
   return row.bucket === 'fire'
     ? { ...row, fireEntity: id }
@@ -321,6 +353,22 @@ function genericEntityId(row) {
   return Number.isFinite(id) && id > 0 ? id : null;
 }
 
+// genericPosition — the detonation x/y out of one generic START row's
+// payload (the game event's own `x`/`y`, the same fields smokes.go reads).
+// null = absent or non-numeric → that candidate cannot be told apart by
+// position (pickAreaStart then leaves an ambiguous slot unstamped).
+function genericPosition(row) {
+  if (!row || !row.payloadJson) return null;
+  let p;
+  try {
+    p = JSON.parse(row.payloadJson);
+  } catch {
+    return null;
+  }
+  if (!p || !Number.isFinite(p.x) || !Number.isFinite(p.y)) return null;
+  return { x: p.x, y: p.y };
+}
+
 // loadGrenadeTracks — the per-tick projectile flight tracks (the
 // sidecar's tracks.json through its HTTP route): a Map entityId →
 // [{tick,x,y,z}…] ascending, for the renderer's TRUE grenade paths
@@ -353,23 +401,25 @@ async function loadGrenadeTracks(matchId) {
   }
 }
 
-// loadAreaEnds — the recorded lingering-area ENDS and the START rows'
-// entity ids, both out of the AREA_END_JOBS generic reads:
-//   · ends — `${bucket}:${round}:${startTick}` → the recorded end tick;
-//   · ents — `${bucket}:${round}:${startTick}` → the generic row's
-//     `entityid` (the ids the sidecar cell streams are keyed by —
-//     loadFireCells → sidecar fires.json stamped as `fireEntity`, and
-//     loadSmokeVoxels → sidecar smokevoxels.json stamped as
-//     `smokeEntity`, both by stampAreaEntity).
+// loadAreaEnds — the recorded lingering-area STARTS, each with its own
+// recorded end, out of the AREA_END_JOBS generic reads:
+//   · starts — `${bucket}:${round}:${startTick}` → the list of starts in
+//     that slot, each `{entity, x, y, endTick}`: `entity` is the generic
+//     row's `entityid` (the id the sidecar cell streams are keyed by —
+//     loadFireCells → fires.json `fireEntity`, loadSmokeVoxels →
+//     smokevoxels.json `smokeEntity`, both by stampAreaEntity), x/y the
+//     payload's detonation position (null when absent), and `endTick`
+//     the recorded end paired to THIS start (null when none paired).
+// Several starts can share one slot (two fires or two smokes on the same
+// round+tick); pickAreaStart tells them apart for each typed row, so
+// nothing is overwritten here.
 // The four name reads run in parallel; a rejected read yields [] for
 // that name (→ no pairs for that job), so one failed side channel can
-// never fail the load or invent an end. Pairing is FIFO per key:
+// never fail the load or invent an end. Pairing is FIFO per entity:
 // start/end rows come back in rowid order (chronological), a live
 // entity id cannot repeat inside a round, and each end consumes only a
 // start that PRECEDES it — an end before every waiting start is
-// skipped, never force-matched. Two fires landing the SAME round+tick
-// share one slot (the last start row wins the ents entry) — the same
-// collision the end pairing already accepts.
+// skipped, never force-matched.
 async function loadAreaEnds(matchId) {
   const names = [];
   for (const job of AREA_END_JOBS) names.push(job.start, job.end);
@@ -377,32 +427,36 @@ async function loadAreaEnds(matchId) {
     names.map((n) => getGenericEvents(matchId, n, -1, GENERIC_PAGE, 0).catch(() => [])),
   );
   const byName = new Map(names.map((n, i) => [n, lists[i] || []]));
-  const out = new Map();
-  const ents = new Map();
+  const starts = new Map();
   for (const job of AREA_END_JOBS) {
-    // key → the start ticks still waiting for their end (row order)
+    // entity key → the start records still waiting for their end (row order)
     const waiting = new Map();
     for (const s of byName.get(job.start)) {
       const id = genericEntityId(s);
       if (id == null || !Number.isFinite(s.tick)) continue;
-      ents.set(`${job.bucket}:${s.round}:${s.tick}`, id);
+      const pos = genericPosition(s);
+      const rec = { entity: id, x: pos ? pos.x : null, y: pos ? pos.y : null, endTick: null };
+      const slot = `${job.bucket}:${s.round}:${s.tick}`;
+      const list = starts.get(slot);
+      if (list) list.push(rec);
+      else starts.set(slot, [rec]);
       const key = `${job.bucket}:${s.round}:${id}`;
       const q = waiting.get(key);
-      if (q) q.push(s.tick);
-      else waiting.set(key, [s.tick]);
+      if (q) q.push(rec);
+      else waiting.set(key, [rec]);
     }
     for (const e of byName.get(job.end)) {
       const id = genericEntityId(e);
       if (id == null || !Number.isFinite(e.tick)) continue;
       const q = waiting.get(`${job.bucket}:${e.round}:${id}`);
       if (!q || q.length === 0) continue;
-      const start = q[0]; // the earliest waiting start (row order = chronological)
-      if (e.tick <= start) continue; // end precedes its start → not this area's end
+      const rec = q[0]; // the earliest waiting start (row order = chronological)
+      if (e.tick <= rec.tick) continue; // end precedes its start → not this area's end
       q.shift();
-      out.set(`${job.bucket}:${e.round}:${start}`, e.tick);
+      rec.endTick = e.tick;
     }
   }
-  return { ends: out, ents };
+  return { starts };
 }
 
 // loadFireCells — the per-frame inferno cell streams (the sidecar's
