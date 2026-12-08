@@ -183,6 +183,7 @@ func stepMapPacks(cs2Dir string, d extractDirs, remembered []string, progress, g
 		mappack.WithRenderGeometry(d.Render),
 		mappack.WithRememberedMaps(remembered))
 	var notes []string
+	dropPartialPoolOutput(d, append(append([]string{}, errs...), geo.Errors...))
 	if err != nil {
 		errs = append(errs, err.Error())
 	} else {
@@ -257,14 +258,12 @@ const absentRecordName = "absent.txt"
 const minInstallMaps = 5
 
 // splitPoolFailures separates per-map failures of maps outside the built-in
-// ten (pool-only maps, which may be new to the install's format) into notes,
-// so they neither fail the run nor block the others. Every other error stays
-// an error, including fatal ones that name no map.
+// ten into notes: a pool-only map that could not be extracted (it may be new
+// to the install's format), and a remembered non-built-in map whose re-extract
+// failed (its previous files are kept). A failure among the built-in ten always
+// stays an error, so a broken built-in map never passes silently. Fatal errors
+// that name no map stay errors too.
 func splitPoolFailures(errs []string, remembered []string) (failed, notes []string) {
-	builtin := map[string]bool{}
-	for _, m := range mappack.BuiltinMaps() {
-		builtin[m] = true
-	}
 	kept := map[string]bool{}
 	for _, m := range remembered {
 		kept[m] = true
@@ -272,16 +271,30 @@ func splitPoolFailures(errs []string, remembered []string) (failed, notes []stri
 	for _, e := range errs {
 		name, detail, ok := strings.Cut(e, ": ")
 		switch {
-		case ok && kept[name]:
-			// The user already has this map: its previous files are kept.
+		case ok && !mappack.IsSupportedMap(name) && mappack.IsMapName(name) && kept[name]:
 			notes = append(notes, fmt.Sprintf("%s (re-extract failed; previous data kept): %s", name, detail))
-		case ok && !builtin[name] && mappack.IsMapName(name):
+		case ok && !mappack.IsSupportedMap(name) && mappack.IsMapName(name):
 			notes = append(notes, fmt.Sprintf("%s (pool map, not extracted; the other maps are unaffected): %s", name, detail))
 		default:
 			failed = append(failed, e)
 		}
 	}
 	return failed, notes
+}
+
+// dropPartialPoolOutput removes the staged output of every non-built-in map
+// that failed in this run, its pack directory and its render file together, so
+// the staged run holds either the whole new map or nothing for it. A remembered
+// map then carries its previous pack and geometry as a pair, never a mix.
+func dropPartialPoolOutput(d extractDirs, errs []string) {
+	for _, e := range errs {
+		name, _, ok := strings.Cut(e, ": ")
+		if !ok || mappack.IsSupportedMap(name) || !mappack.IsMapName(name) {
+			continue
+		}
+		_ = os.RemoveAll(filepath.Join(d.Maps, name))
+		_ = os.Remove(filepath.Join(d.Render, name+".render"))
+	}
 }
 
 // writeAbsentRecord records, in the staged maps directory, which built-in maps
@@ -291,7 +304,7 @@ func splitPoolFailures(errs []string, remembered []string) (failed, notes []stri
 func writeAbsentRecord(mapsDir string, absent []string) {
 	var buf strings.Builder
 	for _, m := range absent {
-		if mappack.IsBuiltinMap(m) {
+		if mappack.IsSupportedMap(m) {
 			buf.WriteString(m + "\n")
 		}
 	}

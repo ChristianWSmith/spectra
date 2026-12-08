@@ -120,3 +120,13 @@ func TestRememberedMapsReadsLiveData(t *testing.T) {
 		t.Errorf("remembered = %v, want the two partial maps", got)
 	}
 }
+
+// TestBuiltinFailureStaysAnErrorWhenRemembered pins the fix for the silent
+// stale-data bug: a built-in map the user already has still fails the run when
+// its re-extract fails, because the run is not promoted.
+func TestBuiltinFailureStaysAnErrorWhenRemembered(t *testing.T) {
+	failed, notes := splitPoolFailures([]string{"de_nuke: geometry broke"}, []string{"de_nuke"})
+	if len(failed) != 1 || len(notes) != 0 {
+		t.Errorf("failed = %v notes = %v, want the built-in failure kept as an error", failed, notes)
+	}
+}

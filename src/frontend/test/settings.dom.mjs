@@ -443,7 +443,7 @@ svelteCompile(buildDlgSrc, 'PluginBuildDialog.svelte', join(dir, 'plugindialog.j
 const rewrite = (src, from, to) => src.split(`from '${from}'`).join(`from '${to}'`);
 let settSrc = readFileSync('src/lib/views/Settings.svelte', 'utf8');
 for (const rel of [
-  'services.js', 'assets.js', 'fmt.js', 'definitions.js', 'theme.js', 'fontsize.js', 'colorblind.js',
+  'services.js', 'assets.js', 'fmt.js', 'definitions.js', 'theme.js', 'fontsize.js', 'colorblind.js', 'appear.js',
   'cssoverrides.js', 'cssoverrides-apply.js',
   'replay/audio.js', 'replay/sfx.js', 'strings/index.js', 'nav.js',
 ]) {
@@ -1494,28 +1494,36 @@ console.log('M. CSS overrides: the Appearance buttons insert their rules; the st
   await sleep(250);
   check('the style element carries the size rule', !!styleEl() && styleEl().textContent.includes('font-size: 13px !important;'));
 
-  // Colorblind mode: the switch sets and clears data-colorblind, persists the pref, and leaves
-  // the CSS override text alone.
-  const cbBox = () => document.querySelector('#sett-colorblind');
+  // Colorblind mode is a CSS preset now: On sets data-colorblind, persists the pref and inserts
+  // its colour block into the editor; Off clears the attribute and removes that block only.
+  const cbGroup = () => document.querySelector('[role="group"][aria-label="Colorblind mode"]');
+  const cbBtn = (label) => [...(cbGroup()?.querySelectorAll('button') ?? [])].find((b) => b.textContent.trim() === label);
   const overrideTextBefore = ta().value;
   const cbSets = () => bindings.calls.filter((c) => c.method === 'SetPref' && c.args[0] === 'colorblind');
-  check('the colorblind switch is unchecked by default', !!cbBox() && cbBox().checked === false);
+  check('the colorblind choice is Off-pressed by default', !!cbBtn('Off') && cbBtn('Off').getAttribute('aria-pressed') === 'true' && cbBtn('On').getAttribute('aria-pressed') === 'false');
   check('colorblind mode is off: no data-colorblind attribute', !document.documentElement.hasAttribute('data-colorblind'));
-  cbBox().click();
+  cbBtn('On').click();
   await sleep(20);
-  check('turning colorblind on sets data-colorblind="on" on <html>', document.documentElement.getAttribute('data-colorblind') === 'on');
-  check('the switch paints on and the pref is written true', cbBox().checked === true && cbSets().length === 1 && cbSets()[0].args[1] === true, JSON.stringify(cbSets()));
-  check('turning colorblind on leaves the CSS override text alone', ta().value === overrideTextBefore, ta().value);
-  cbBox().click();
+  check('On sets data-colorblind="on" on <html>', document.documentElement.getAttribute('data-colorblind') === 'on');
+  check('On is pressed and the pref is written true', cbBtn('On').getAttribute('aria-pressed') === 'true' && cbSets().length === 1 && cbSets()[0].args[1] === true, JSON.stringify(cbSets()));
+  check('On inserts the colorblind block into the editor', ta().value.includes('(colorblind: on)') && ta().value.includes(':root[data-colorblind="on"] {'), ta().value);
+  cbBtn('On').click();
   await sleep(20);
-  check('turning colorblind off removes the attribute', !document.documentElement.hasAttribute('data-colorblind'));
-  check('the pref is written false on the way off', cbSets().length === 2 && cbSets()[1].args[1] === false, JSON.stringify(cbSets()));
+  check('a second On leaves exactly one colorblind block', ta().value.split('(colorblind: on)').length - 1 === 2, ta().value);
+  cbBtn('Off').click();
+  await sleep(20);
+  check('Off removes the attribute', !document.documentElement.hasAttribute('data-colorblind'));
+  check('Off removes the colorblind block and nothing else', ta().value === overrideTextBefore, ta().value);
+  check('the pref is written false on the way off', cbSets().length === 3 && cbSets()[2].args[1] === false, JSON.stringify(cbSets()));
 
   // A malformed override is just text: the element takes it, nothing throws.
   type(ta(), 'p { color: ; } }}} {{{ not css');
   await sleep(250);
   check('malformed override text reaches the style element without throwing', !!styleEl() && styleEl().textContent === 'p { color: ; } }}} {{{ not css');
 
+  const order = [...document.querySelectorAll('[role="group"]')].map((g) => g.getAttribute('aria-label'));
+  const at = (label) => order.indexOf(label);
+  check('the animations choice sits above the CSS presets: animations, theme, text size, colorblind', at('Animate new content') >= 0 && at('Animate new content') < at('Theme') && at('Theme') < at('Text size') && at('Text size') < at('Colorblind mode'), JSON.stringify(order));
   const resetBtn = [...(appearance()?.querySelectorAll('button') ?? [])].find((b) => b.textContent.trim() === 'Reset overrides');
   check('the Reset overrides button is present', !!resetBtn);
   resetBtn?.click();

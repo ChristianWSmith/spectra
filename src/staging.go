@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -9,6 +10,7 @@ import (
 	"time"
 
 	"github.com/ChristianWSmith/spectra/internal/data"
+	"github.com/ChristianWSmith/spectra/internal/mappack"
 )
 
 // Extraction is atomic from the user's side. Every run writes into a staging
@@ -139,28 +141,28 @@ func (r *stagingRun) end() {
 	extractRunMu.Unlock()
 }
 
-// carryOver keeps the remembered data of the map units that this run did not
-// write: every live entry of a unit's directory that the staged directory
-// lacks is hard-linked into the staging root, so the whole-unit swap in promote
-// keeps it. A staged entry always wins. Hard links cost no space and no copy,
-// and the live files stay in place until promote renames the unit, so a
-// cancelled or failed run (which never promotes) leaves the live data untouched.
+// carryOver keeps the remembered maps of the map and render units. Each
+// remembered map is carried WHOLE: its map directory (maps unit) or its
+// <map>.render file (render unit) is hard-linked into the staging root when
+// this run staged no entry of that name. A map this run did stage is fresh and
+// is never merged with the live copy, so its files are exactly what this run
+// wrote. Names must pass mappack.IsMapName; other live entries (absent.txt) are
+// rewritten by every run and are not carried.
 func (r *stagingRun) carryOver(units ...extractUnit) error {
 	for _, u := range units {
 		if !u.isDir() {
 			continue
 		}
-		if err := mergeMissing(r.live.of(u), r.staged.of(u)); err != nil {
+		if err := carryWholeMaps(r.live.of(u), r.staged.of(u)); err != nil {
 			return fmt.Errorf("carry over %s: %w", u.name(), err)
 		}
 	}
 	return nil
 }
 
-// mergeMissing hard-links into staged every entry of live that staged lacks.
-// Where both have a directory, it recurses, so a re-extracted map keeps the
-// old files it did not rewrite. A file present in staged always wins.
-func mergeMissing(live, staged string) error {
+// carryWholeMaps links into staged every whole map entry of live that staged
+// lacks. An entry is a map directory or a <map>.render file.
+func carryWholeMaps(live, staged string) error {
 	entries, err := os.ReadDir(live)
 	if err != nil {
 		if os.IsNotExist(err) {
@@ -169,30 +171,33 @@ func mergeMissing(live, staged string) error {
 		return err
 	}
 	for _, e := range entries {
-		src, dst := filepath.Join(live, e.Name()), filepath.Join(staged, e.Name())
-		fi, err := os.Lstat(dst)
-		switch {
-		case err != nil:
-			if err := linkTree(src, dst); err != nil {
-				return fmt.Errorf("%s: %w", e.Name(), err)
-			}
-		case fi.IsDir() && e.IsDir():
-			if err := mergeMissing(src, dst); err != nil {
-				return err
-			}
+		stem := strings.TrimSuffix(e.Name(), ".render")
+		if !mappack.IsMapName(stem) {
+			continue
+		}
+		dst := filepath.Join(staged, e.Name())
+		if _, err := os.Lstat(dst); err == nil {
+			continue
+		}
+		if err := linkTree(filepath.Join(live, e.Name()), dst); err != nil {
+			return fmt.Errorf("%s: %w", e.Name(), err)
 		}
 	}
 	return nil
 }
 
-// linkTree hard-links the file or directory tree at src to dst.
+// linkTree hard-links the file or directory tree at src to dst. A file that
+// cannot be hard-linked (some filesystems, exFAT, refuse) is copied instead.
 func linkTree(src, dst string) error {
 	fi, err := os.Lstat(src)
 	if err != nil {
 		return err
 	}
 	if !fi.IsDir() {
-		return os.Link(src, dst)
+		if err := os.Link(src, dst); err == nil {
+			return nil
+		}
+		return copyFile(src, dst)
 	}
 	if err := os.MkdirAll(dst, 0o755); err != nil {
 		return err
@@ -207,6 +212,24 @@ func linkTree(src, dst string) error {
 		}
 	}
 	return nil
+}
+
+// copyFile copies a regular file (the fallback when a hard link is refused).
+func copyFile(src, dst string) error {
+	in, err := os.Open(src)
+	if err != nil {
+		return err
+	}
+	defer in.Close()
+	out, err := os.OpenFile(dst, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+	if err != nil {
+		return err
+	}
+	if _, err := io.Copy(out, in); err != nil {
+		out.Close()
+		return err
+	}
+	return out.Close()
 }
 
 // swap is one unit's promote step, kept so a failed promote can roll back.

@@ -198,7 +198,7 @@ func registerHandlers(p *demoinfocs.Parser, a *agg) {
 			return
 		}
 		who, _ := newRemap(gs).pair(e.Shooter)
-		a.shot(gs.IngameTick(), playerKey(who), who.Name, wepName(e.Weapon))
+		a.shot(gs.IngameTick(), playerKey(who), who.Name, eventWeaponName(e.Weapon))
 	})
 
 	p.RegisterEventHandler(func(e events.PlayerFlashed) {
@@ -402,7 +402,7 @@ func registerHandlers(p *demoinfocs.Parser, a *agg) {
 		key, name, _, _ := participantRow(e.Projectile.Thrower, newRemap(p.GameState()))
 		weapon := "Unknown"
 		if e.Projectile.WeaponInstance != nil {
-			weapon = e.Projectile.WeaponInstance.Type.String()
+			weapon = eventWeaponName(e.Projectile.WeaponInstance)
 		}
 		var px, py, pz *float64
 		if e.Projectile.Entity != nil {
@@ -626,7 +626,7 @@ func registerHandlers(p *demoinfocs.Parser, a *agg) {
 // inputs (tick, real, tickRate, alivePos) stay in the handler.
 func killInfoFor(e events.Kill, r *remap) killInfo {
 	k := killInfo{
-		weapon:        wepName(e.Weapon),
+		weapon:        eventWeaponName(e.Weapon),
 		headshot:      e.IsHeadshot,
 		wallbang:      e.IsWallBang(),
 		noscope:       e.NoScope,

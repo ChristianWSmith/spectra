@@ -232,6 +232,21 @@ func mvpReasonName(r events.RoundMVPReason) string {
 	}
 }
 
+// eventWeaponName is the name a weapon EVENT row stores (shot, kill, throw):
+// wepName, except a weapon the parser could not name (EqUnknown) keeps the
+// raw name its game event carried (OriginalString, e.g. "xyz_new" for a
+// weapon demoinfocs does not know yet). A new CS2 weapon therefore reaches the
+// events table under its own name, which the content check reads
+// (models.EvaluateContent); "Unknown" remains only for an entity with no raw
+// name. The replay's state stream keeps wepName: its sentinel is the literal
+// "Unknown" (sidecar unknownWeaponName, playercard.js).
+func eventWeaponName(w *common.Equipment) string {
+	if w != nil && w.Type == common.EqUnknown && w.OriginalString != "" {
+		return w.OriginalString
+	}
+	return wepName(w)
+}
+
 func wepName(w *common.Equipment) string {
 	if w == nil {
 		return "Unknown"

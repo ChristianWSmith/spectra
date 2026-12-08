@@ -92,16 +92,20 @@ func TestRememberedMapSurvivesPoolChanges(t *testing.T) {
 	}
 }
 
-// TestCarryOverNeverOverwritesStagedData pins the rule that a staged entry
-// always wins over the live copy: a re-extracted map replaces its old files.
-func TestCarryOverNeverOverwritesStagedData(t *testing.T) {
+// TestCarryOverCarriesWholeMapsOnly pins the whole-entry rule: a remembered
+// map is carried as a whole directory only when this run staged nothing for
+// it; a re-extracted map is never merged with its old files; and a live entry
+// whose name is not a map (absent.txt) is not carried.
+func TestCarryOverCarriesWholeMapsOnly(t *testing.T) {
 	useTempXDG(t)
 	if err := data.EnsureDirs(); err != nil {
 		t.Fatal(err)
 	}
 	live := dirsUnder(data.RootDir())
 	writeStagingTestFile(t, filepath.Join(live.Maps, "de_zeta", "meta.json"), "old")
-	writeStagingTestFile(t, filepath.Join(live.Maps, "de_zeta", "extra.bin"), "kept")
+	writeStagingTestFile(t, filepath.Join(live.Maps, "de_zeta", "extra.bin"), "old-only")
+	writeStagingTestFile(t, filepath.Join(live.Maps, "de_yankee", "meta.json"), "yankee")
+	writeStagingTestFile(t, filepath.Join(live.Maps, "absent.txt"), "de_x\n")
 	run, err := beginStagingRun()
 	if err != nil {
 		t.Fatal(err)
@@ -112,9 +116,61 @@ func TestCarryOverNeverOverwritesStagedData(t *testing.T) {
 		t.Fatal(err)
 	}
 	if got := readStagingTestFile(t, filepath.Join(run.staged.Maps, "de_zeta", "meta.json")); got != "new" {
-		t.Errorf("staged meta.json = %q, want new", got)
+		t.Errorf("re-extracted meta.json = %q, want new", got)
 	}
-	if got := readStagingTestFile(t, filepath.Join(run.staged.Maps, "de_zeta", "extra.bin")); got != "kept" {
-		t.Errorf("carried extra.bin = %q, want kept", got)
+	if got := readStagingTestFile(t, filepath.Join(run.staged.Maps, "de_zeta", "extra.bin")); got != "<absent>" {
+		t.Errorf("stale extra.bin = %q, want it not merged into the re-extracted map", got)
+	}
+	if got := readStagingTestFile(t, filepath.Join(run.staged.Maps, "de_yankee", "meta.json")); got != "yankee" {
+		t.Errorf("remembered de_yankee = %q, want carried whole", got)
+	}
+	if got := readStagingTestFile(t, filepath.Join(run.staged.Maps, "absent.txt")); got != "<absent>" {
+		t.Errorf("absent.txt carried = %q, want not carried", got)
+	}
+}
+
+// TestPartialPoolMapKeepsOldPairTogether pins requirement 2's consistency: a
+// remembered non-built-in map whose geometry failed partway keeps its previous
+// pack and geometry together, never a new pack with an old render.
+func TestPartialPoolMapKeepsOldPairTogether(t *testing.T) {
+	useTempXDG(t)
+	if err := data.EnsureDirs(); err != nil {
+		t.Fatal(err)
+	}
+	live := dirsUnder(data.RootDir())
+	writeStagingTestFile(t, filepath.Join(live.Maps, "de_zeta", "meta.json"), "v2")
+	writeStagingTestFile(t, filepath.Join(live.Render, "de_zeta.render"), "v2")
+	run, err := beginStagingRun()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer run.end()
+	// This run wrote a new pack, then the geometry failed partway.
+	writeStagingTestFile(t, filepath.Join(run.staged.Maps, "de_zeta", "meta.json"), "v3")
+	writeStagingTestFile(t, filepath.Join(run.staged.Render, "de_zeta.render.tmp"), "half")
+	dropPartialPoolOutput(run.staged, []string{"de_zeta: geometry: broke"})
+	if err := run.carryOver(unitMaps, unitRender); err != nil {
+		t.Fatal(err)
+	}
+	if got := readStagingTestFile(t, filepath.Join(run.staged.Maps, "de_zeta", "meta.json")); got != "v2" {
+		t.Errorf("pack = %q, want the previous v2 (pair kept whole)", got)
+	}
+	if got := readStagingTestFile(t, filepath.Join(run.staged.Render, "de_zeta.render")); got != "v2" {
+		t.Errorf("render = %q, want the previous v2 (pair kept whole)", got)
+	}
+}
+
+// TestCopyFileFallbackCopiesContent pins the fallback for filesystems that
+// refuse hard links: the copy carries the same bytes.
+func TestCopyFileFallbackCopiesContent(t *testing.T) {
+	dir := t.TempDir()
+	src := filepath.Join(dir, "a")
+	writeStagingTestFile(t, src, "bytes")
+	dst := filepath.Join(dir, "b")
+	if err := copyFile(src, dst); err != nil {
+		t.Fatal(err)
+	}
+	if got := readStagingTestFile(t, dst); got != "bytes" {
+		t.Errorf("copy = %q, want bytes", got)
 	}
 }

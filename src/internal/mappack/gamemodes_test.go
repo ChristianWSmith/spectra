@@ -127,7 +127,7 @@ func TestSupportedMapsIsTenWithNoInstall(t *testing.T) {
 }
 
 func TestSupportedMapsUnion(t *testing.T) {
-	got := unionSorted(builtinMaps, []string{"de_zeta", "de_dust2"}, []string{"de_zeta", "de_remembered"})
+	got := unionSorted(supportedMapNames(), []string{"de_zeta", "de_dust2"}, []string{"de_zeta", "de_remembered"})
 	if len(got) != 12 {
 		t.Fatalf("union has %d maps, want 12 (ten, one pool-only, one remembered): %v", len(got), got)
 	}

@@ -2572,3 +2572,14 @@ at the end of the section.
   announcement). **Source** — https://turbosmurfs.gg/article/cs2-map-pool
   (fetched 2026-12-07). Single web source for the July change; the
   install's grouptypes agree with it.
+- **Weapon names on fire and grenade-throw events** — which demo event
+  names are firearms? The parser fires its shot event for a grenade throw
+  and for a knife swing too, so a fired name is not always a gun. Every
+  knife model maps to one equipment type whose name is `Knife`
+  (`eqElementToName[EqKnife]`), and a thrown grenade's name is its
+  utility name (`HE Grenade`, `Molotov`, `Incendiary Grenade`, …). **Answer**
+  — in the golden demo's weapon-fire rows, the names beside the firearms are
+  the six utility grenades and `Knife`. **Source** — demoinfocs-golang v6
+  (`pkg/demoinfocs/common/equipment.go`, `knife.go`, v6.0.0-rc.2), read
+  2026-12-07; the golden observation is from a parse on 2026-12-07 (the
+  `TestGoldenContentNotices` run).

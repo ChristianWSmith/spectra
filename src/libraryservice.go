@@ -14,6 +14,7 @@ import (
 	"github.com/ChristianWSmith/spectra/internal/data"
 	"github.com/ChristianWSmith/spectra/internal/extract"
 	"github.com/ChristianWSmith/spectra/internal/library"
+	"github.com/ChristianWSmith/spectra/internal/mappack"
 	"github.com/ChristianWSmith/spectra/internal/models"
 	"github.com/ChristianWSmith/spectra/internal/store"
 )
@@ -409,6 +410,38 @@ func (s *LibraryService) GetWarnings(id int64) (models.WarningListPage, error) {
 	return s.st.GetWarnings(id)
 }
 
+// GetContentNotices evaluates a match's content (its map, firearms and
+// grenades) against the current CS2 data and Spectra's support, on every
+// read: nothing is stored, so a notice clears when the data is extracted
+// and changes when Spectra is updated (models.EvaluateContent).
+func (s *LibraryService) GetContentNotices(id int64) ([]models.ContentNotice, error) {
+	facts, err := s.st.ContentFacts(id)
+	if err != nil {
+		return nil, err
+	}
+	// The firearm check reads the extracted weapons.json itself, not the
+	// weapons table: that table is rewritten only by an import, so a re-read
+	// of the CS2 data would not clear a notice until the next import.
+	stats, statsErr := data.LoadWeaponData(data.WeaponDataPath())
+	mapSupported := contentMapSupport(mappack.IsSupportedMap, mapPackOnDisk, s.activeDutyPool)
+	return models.EvaluateContent(facts, func(k string) bool {
+		_, ok := stats[k]
+		return statsErr == nil && ok
+	},
+		mapSupported, mapPackOnDisk), nil
+}
+
+// activeDutyPool reads the active-duty pool from the CS2 install: the manual
+// path pref when set, else auto-detection (the same resolution the extraction
+// uses). An install that is missing or unreadable is an empty pool.
+func (s *LibraryService) activeDutyPool() []string {
+	manual := ""
+	if s.kvs != nil {
+		manual, _ = s.kvs.Get(prefsMapPackCS2PathKey).(string)
+	}
+	return mappack.ActiveDutyPool(mappack.FindCS2(manual))
+}
+
 // DataInfo describes where Spectra keeps its state — Settings shows it.
 // DemosDir/DemoCount/DemoBytes describe the managed copy dir from ONE
 // readdir: everything under data.DemosDir is spectra' own property
@@ -510,4 +543,11 @@ func (s *LibraryService) GetGenericEvents(id int64, name string, round int, limi
 		rows[i].Who, rows[i].Label = labelGenericEvent(rows[i].Name, rows[i].PayloadJSON)
 	}
 	return rows, nil
+}
+
+// mapPackOnDisk reports whether a map's extracted pack is in the data dir
+// (the same meta.json the replay reads through data.MapsDir).
+func mapPackOnDisk(name string) bool {
+	_, err := os.Stat(filepath.Join(data.MapsDir(), name, "meta.json"))
+	return err == nil
 }

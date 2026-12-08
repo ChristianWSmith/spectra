@@ -385,6 +385,13 @@ export function deleteDemoFile(path) {
   return LibraryService.DeleteDemoFile(path);
 }
 
+// getContentNotices returns a match's content notices ({kind, name, missing}):
+// the map, firearms and grenades Spectra cannot fully use. Evaluated on every
+// read against the current CS2 data (models.EvaluateContent), never stored.
+export function getContentNotices(id) {
+  return LibraryService.GetContentNotices(id);
+}
+
 // getWarnings returns the match-warnings PAGE: {messages, total} — the
 // messages are the store's fetch-capped window (seq order), total is
 // the match's full warning count (the honest number the view's cap

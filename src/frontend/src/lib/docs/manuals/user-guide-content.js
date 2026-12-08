@@ -173,6 +173,19 @@ and the match's status chip. If the import produced warnings, a dismissible **Im
 panel lists them — a very long list shows its opening entries and says how many more there are;
 when there are none it says *None — this demo imported cleanly.*
 
+# This match has content Spectra doesn't know
+
+Above the import warnings, a red panel **This match has content Spectra doesn't know** appears when the
+demo uses a map, a firearm or a grenade that Spectra does not fully support, or a weapon the CS2 parser
+could not name. A map Spectra does not support has no radar, zone or line-of-sight data. A firearm it
+does not support is left out of the counter-strafing stats, and the replay shows no tracers for it. A
+grenade it does not support adds nothing to the utility stats. A weapon the parser could not name is
+reported by the name the game gave it, when there is one. Each of these needs a Spectra update. A map
+or firearm whose CS2 data you have not read asks you to read the CS2 data again in Settings, then
+reprocess the match. The panel is computed each time you open the match, so it clears once the data is
+read, and it never needs a re-import. When an import or a reprocess finishes, the Library shows one line
+saying how many of the finished matches have such content; open the match to see what it is.
+
 # The tabs
 
 **Overview · Scoreboard · Rounds · Economy · Combat · Utility · Positioning · Aim · Reports.**
@@ -642,6 +655,8 @@ chip from the start. A built-in wears a **built-in** chip, and an edited built-i
 shipped version wherever that component appears. **Restore to default** discards the edit and brings the shipped version
 back. It sits beside **Use as my…**. A built-in's name stays as it is, and it can't be deleted.
 
+New content animates in by itself: a component's markup fades and rises in as it appears. Add \`data-no-animate\` to an element to leave it, and everything inside it, out of that.
+
 The **editor** has the **Name** and the **Source** of the component. Under the source, the check reads **Valid** when the
 source is sound, or names the line that needs fixing. **Save** stays off until the check passes. A name is at most 60
 characters, must not be empty, and can't be the name of a built-in component.
@@ -759,7 +774,7 @@ and writes and multi-statement scripts are rejected before they run.
 - **Import dirs** — add or remove folders (**Add folder…**), **Reset to defaults**, and the **Copy demos into Spectra's data folder** toggle (on by default — see **Importing demos**).
 - **Background work** — **Parallel work**: how many heavy background tasks (imports, rules re-runs, asset extraction) run at once. 1 = one at a time; the default and maximum are this machine's parallelism, and a change applies to work already queued. **Memory headroom**: how much system memory must stay free before those tasks are allowed to start — in MB, default one gigabyte, 0 = never wait. While memory is at or below it, work waits instead of starting (nothing is cancelled or failed) and starts on its own as soon as memory frees; the background-work indicator shows "System memory low" while work is held back.
 - **CS2 data** — detects your Counter-Strike 2 install and reports what has been read (map data, icons, sounds, weapon data), with **Choose folder…** and **Read CS2 data**. Safe to re-run; worth re-running after a CS2 update.
-- **Appearance** — theme (**Dark** / **Light**), font size (small / medium / large — the whole UI scales) and **Colorblind mode** (a switch that swaps the colours for ones easier to tell apart, and adds shapes, patterns and labels across the app, the replay and heatmaps). All apply immediately and are remembered.
+- **Appearance** — **Animate new content** comes first: **Match system** (the default) fades new pages, panels and rows in as they arrive unless the system asks for reduced motion, and **On** and **Off** override that. Below it are the presets that write CSS into the editor: theme (**Dark** / **Light**), font size (small / medium / large — the whole UI scales) and **Colorblind mode** (**On** / **Off**: it swaps the colours for ones easier to tell apart, adds shapes, patterns and labels across the app, the replay and heatmaps, and writes its colour rules into the CSS overrides; **Off** removes them). All apply immediately and are remembered.
 - **Plugins** — **Build plugin…** opens a dialog where you name the plugin (its id derives from the name), pick your own metrics, report templates and components into it (type to search, click to add a chip — built-ins and installed plugin content stay with their source) and **Save plugin** writes the file — \`spectra-plugin.json\` by default — that you can hand to someone else. **Browse…** picks the plugin's \`spectra-plugin.json\` file (install takes that file — never a folder), and **Install from path** installs the file showing; enable, disable and remove them. They contribute metrics, report templates and components on the next list — no restart, and a plugin change recomputes the metric values it affects in the background right away: a re-enabled plugin's numbers refresh on their own, and a metric of yours that referenced one you removed reports the missing reference instead of keeping its old numbers. The panel's own warning stands: install only bundles you built or got from someone you trust; there is no auto-update.
 - **Audio & voice** — a **Run audio self-test** that checks Spectra can open your audio device, and the same volume faders the replay uses (they stay in sync). Sound effects are extracted from your local CS2 install; voice is decoded as the replay plays.
 - **Replay** — **Loop length (seconds)**: how long a loop spans around the playhead or an event (1–60, default 5). The transport's loop popover quick-range button and every event ▶ link — in the analysis views and in the replay's own event feed — arm exactly this width.

@@ -17,13 +17,6 @@ const gamemodesPath = "gamemodes.txt"
 // map name.
 var mapNamePattern = regexp.MustCompile(`^(de|cs)_[a-z0-9_]+$`)
 
-// builtinMaps is the ten maps that are always supported. Anything else comes
-// from the active-duty pool or from maps already extracted on disk.
-var builtinMaps = []string{
-	"de_ancient", "de_anubis", "de_cache", "de_dust2", "de_inferno",
-	"de_mirage", "de_nuke", "de_overpass", "de_train", "de_vertigo",
-}
-
 // parseActiveDutyPool returns the active-duty pool named by a gamemodes.txt
 // body, sorted. The rule: a map group counts when it is named in the
 // "competitive" template of the templates block (the Competitive queue's map
@@ -110,18 +103,7 @@ func ActiveDutyPool(cs2Dir string) []string {
 // maps already on disk). The result is sorted and de-duplicated. Callers that
 // run once per job should call it once and reuse the answer.
 func SupportedMaps(cs2Dir string, extracted []string) []string {
-	return unionSorted(builtinMaps, ActiveDutyPool(cs2Dir), extracted)
-}
-
-// IsSupportedMap reports whether mapName is in SupportedMaps(cs2Dir, extracted).
-// Prefer SupportedMaps when checking many maps in one run.
-func IsSupportedMap(cs2Dir string, extracted []string, mapName string) bool {
-	for _, m := range SupportedMaps(cs2Dir, extracted) {
-		if m == mapName {
-			return true
-		}
-	}
-	return false
+	return unionSorted(supportedMapNames(), ActiveDutyPool(cs2Dir), extracted)
 }
 
 // unionSorted returns the sorted union of the given name lists.
@@ -144,7 +126,7 @@ func unionSorted(lists ...[]string) []string {
 // pool read from the open pak01 v, and the remembered maps (those the user
 // already has). Nothing here drops a map.
 func runMapSet(v *vpk, remembered []string) map[string]bool {
-	return setOf(unionSorted(builtinMaps, poolFromVPK(v), remembered))
+	return setOf(unionSorted(supportedMapNames(), poolFromVPK(v), remembered))
 }
 
 // mapVPKPresent reports whether the install has the per-map VPK that render
@@ -173,19 +155,14 @@ func sortedSet(set map[string]bool) []string {
 	return out
 }
 
-// BuiltinMaps returns the built-in ten, sorted.
-func BuiltinMaps() []string { return unionSorted(builtinMaps) }
-
-// IsBuiltinMap reports whether name is one of the built-in ten.
-func IsBuiltinMap(name string) bool {
-	for _, m := range builtinMaps {
-		if m == name {
-			return true
-		}
-	}
-	return false
-}
-
 // IsMapName reports whether name passes the sanity limit on map names read
 // from an install (^(de|cs)_[a-z0-9_]+$). It does not check the install.
 func IsMapName(name string) bool { return mapNamePattern.MatchString(name) }
+
+// MapAllowed reports whether a map may be extracted or read from this install:
+// one of the built-in ten, or a sanity-checked name with its own VPK in the
+// install (pool and remembered maps). It is the one guard the render, worldcol
+// and dev-tool paths use.
+func MapAllowed(cs2Dir, name string) bool {
+	return supportedMaps[name] || (IsMapName(name) && mapVPKPresent(cs2Dir, name))
+}
