@@ -2,8 +2,6 @@
 // Match Heatmaps panel and the Profile career heatmap read one definition. The card
 // (components/HeatmapCard.svelte) owns the state; these functions only compute from it.
 import * as S from './strings/index.js';
-import { DASH, fmtMetric } from './fmt.js';
-import { STATE_WORD, dimPres } from './builtins/match/panelhelpers.js';
 import { HEAT_CORE_KINDS, HEAT_GRENADE_DET_KINDS, HEAT_GRENADE_THROW_KINDS, heatRegionFilter } from './heatkinds.js';
 
 // The kind registry groups (lib/heatkinds.js, pinned to Go's grenadeHeatmapKinds by its
@@ -81,10 +79,3 @@ export function regionFilter(src, value, source, grid) {
   return { filter, pad };
 }
 
-// One zone's stored value for a player, as its text: the value, a dash, or the state word.
-export function zoneText(u, zone, format, player) {
-  if (!u) return DASH;
-  if (u.state !== 'fresh') return STATE_WORD[u.state] || u.state;
-  const p = dimPres(u, player, zone);
-  return p.kind === 'value' ? fmtMetric(p.value, format) : DASH;
-}

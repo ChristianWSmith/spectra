@@ -422,8 +422,28 @@ console.log('H. Clear drops the generated raster back to the pre-generate state,
   check('the legend says to generate again (the pre-generate hint)', target.querySelector('.heat-legend') && target.querySelector('.heat-legend').textContent.includes('Pick a kind'));
 }
 
-console.log('G. the zone table renders one row per pack zone, with the selected player\'s kd and share');
+console.log('G. the zones: names on the radar, one label per area, and the Zones toggle paints them on the layer canvas');
 {
+  // The Save button exports the layer's own canvas (HeatmapCard saveRaster -> onCanvas), so the zone
+  // names drawn on that canvas are the ones a saved image carries. A recording 2d context logs the
+  // text and fill calls of every canvas, so the test reads what the layer paints.
+  const zoneCalls = [];
+  const method = (name) =>
+    new Proxy(function () {}, {
+      apply: (_t, _this, args) => {
+        zoneCalls.push([name, args]);
+        return recCtx;
+      },
+      get: (_t, p) => (p === 'canvas' ? null : recCtx),
+      set: () => true,
+    });
+  const recCtx = new Proxy(function () {}, {
+    get: (_t, p) => (p === 'canvas' ? null : method(String(p))),
+    set: () => true,
+    apply: () => recCtx,
+  });
+  dom.window.HTMLCanvasElement.prototype.getContext = () => recCtx;
+  globalThis.__zoneCalls = zoneCalls;
   // A second mount, with a map pack: loadMapPack reads meta.json over fetch, so the
   // driver answers that one URL. The zone values come from the stored zone reads.
   const META = {
@@ -494,9 +514,7 @@ console.log('G. the zone table renders one row per pack zone, with the selected 
   await settle();
   // T27/T28: the Match panel has NO zone table; its zone K/D is drawn on the radar.
   const rowsOf = () => [...zoneTarget.querySelectorAll('.heat-zone-table tbody tr')].map((tr) => [...tr.children].map(text));
-  // The pick-a-player sentence leads the legend row's no-run line (the zone table no longer carries it).
   const hintText = () => [...zoneTarget.querySelectorAll('.heat-hint, .heat-legend')].map(text).join(' | ');
-  const hint = 'Choose a player to see their zone K/D and share.';
 
   check('T27: the Match zone table is gone (no .heat-zone-table, zones are on the radar)', rowsOf().length === 0 && !zoneTarget.querySelector('.heat-zone-table'), JSON.stringify(rowsOf()));
   check('T53: the Match card has no Profile map select (#prof-pos-map) and no reserved radar frame', !zoneTarget.querySelector('#prof-pos-map') && !zoneTarget.querySelector('.heat-radar-reserve'), zoneTarget.innerHTML.length + '');
@@ -505,14 +523,32 @@ console.log('G. the zone table renders one row per pack zone, with the selected 
   check('the map select is in the DOM and hidden (its wrapper carries the hidden attribute)', !!mapSel && mapSel.parentElement.hidden === true, mapSel ? String(mapSel.parentElement.hidden) : 'no #heat-match-map');
   check('the map select value is the match map (zonefixture)', !!mapSel && mapSel.value === 'zonefixture', mapSel ? mapSel.value : 'none');
   check('the radar image is the match map pack, not the placeholder', imgSrcs.some((s) => s.includes('/zonefixture/') && s.endsWith('/radar.png')), imgSrcs.join(' | '));
-  check('T28: no player selected: the pick-a-player hint is shown', hintText().includes(hint), hintText());
+  check('zones carry no statistic: no pick-a-player hint with no player selected', !hintText().includes('Choose a player'), hintText());
   const playerSel = zoneTarget.querySelector('#heat-player');
   playerSel.value = ALPHA;
   playerSel.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
   await settle();
-  check('T28: Alpha selected: the pick-a-player hint is gone', !hintText().includes(hint), hintText());
   check('T27: Alpha selected: still no zone table', !zoneTarget.querySelector('.heat-zone-table'), JSON.stringify(rowsOf()));
 
+  const labelsPainted = () => zoneCalls.filter(([name]) => name === 'fillText').map(([, args]) => String(args[0]));
+  // A Site (two pieces that touch) is one area, so each paint names it once: as many A Site as Mid labels.
+  const countOf = (t) => labelsPainted().filter((x) => x === t).length;
+  check(
+    'Zones on: each zone name is painted on the radar canvas (A Site once per paint, as Mid)',
+    countOf('A Site') > 0 && countOf('A Site') === countOf('Mid'),
+    labelsPainted().join(','),
+  );
+  const zonesBox = zoneTarget.querySelector('#heat-zones');
+  zoneCalls.length = 0;
+  zonesBox.checked = false;
+  zonesBox.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
+  await settle(5);
+  check('Zones off: the radar canvas is repainted with no zone name', zoneCalls.length > 0 && labelsPainted().length === 0, labelsPainted().join(','));
+  zoneCalls.length = 0;
+  zonesBox.checked = true;
+  zonesBox.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
+  await settle(5);
+  check('Zones back on: the zone names are painted again', labelsPainted().includes('Mid'), labelsPainted().join(','));
   unmount(zoneApp);
   globalThis.fetch = realFetch;
   globalThis.Image = realImage;

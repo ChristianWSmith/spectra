@@ -56,10 +56,6 @@
     // over the radar, filtered to the live floor's Z band. Off by default,
     // so every other user of this layer paints exactly as before.
     showZones = false,
-    // Zone values (MA-01, Positioning): (label) → { t, text } | null. t in [0, 1]
-    // sets the hull's tint, text is the value shown with the label. Null (the
-    // default) keeps the plain outline and name, so the heatmap is unchanged.
-    zoneMark = null,
     // Region drill callback: (bbox, value, source) — `source` is 'drag'
     // (the drawn world rect, queried as-is) or 'cell' (the clicked cell,
     // which the view expands by grid.pad). See Heatmaps.onRegion.
@@ -256,7 +252,8 @@
   // Zone outlines: each zone's XY footprint through the LIVE floor's
   // transform (the same world→image mapping as the radar), filled faintly
   // and outlined, with its label at the centroid. Neutral colours only:
-  // CT/T colours are reserved for side data (owner ruling R5).
+  // CT/T colours are reserved for side data (owner ruling R5). The zones carry
+  // no statistic: the Zones toggle only shows or hides outlines and names.
   // zoneGroups holds each zone as one set of loops (finalZoneGroups): the
   // smaller of two overlapping zones wins, the larger is cut, and a contained
   // zone is a hole. Each zone is one path, filled even-odd.
@@ -271,7 +268,6 @@
     ctx.save();
     ctx.lineWidth = Math.max(1, dpr);
     ctx.strokeStyle = 'rgba(240, 242, 246, 0.7)';
-    ctx.fillStyle = 'rgba(240, 242, 246, 0.07)';
     ctx.font = `${Math.round(11 * dpr)}px sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
@@ -289,19 +285,15 @@
       ctx.stroke();
     };
     for (const g of zoneGroups) {
-      // A zone value (zoneMark) tints the shape by its strength and adds the
-      // value to the label; no mark leaves the plain outline and name. The
-      // tint key is the group's label (its first in-band piece's label).
-      const mark = zoneMark ? zoneMark(g.label) : null;
-      // A mark may carry its own tint (rgb "r, g, b"; T28 K/D red/green); none keeps the neutral one.
-      const tint = mark && mark.rgb ? mark.rgb : '240, 242, 246';
-      ctx.fillStyle = mark ? `rgba(${tint}, ${0.07 + 0.45 * mark.t})` : 'rgba(240, 242, 246, 0.07)';
+      ctx.fillStyle = 'rgba(240, 242, 246, 0.07)';
       if (g.loops.length) paint(g.loops);
-      const text = mark ? (g.label ? `${g.label}: ${mark.text}` : mark.text) : g.label;
-      if (text) {
-        const [lx, ly] = at(g.cx, g.cy);
+      // The name is drawn at each label anchor: one per separate area of the zone.
+      if (g.label) {
         ctx.fillStyle = 'rgba(240, 242, 246, 0.9)';
-        ctx.fillText(text, lx, ly);
+        for (const [ax, ay] of g.anchors) {
+          const [lx, ly] = at(ax, ay);
+          ctx.fillText(g.label, lx, ly);
+        }
       }
     }
     ctx.restore();

@@ -1,5 +1,5 @@
 <script>
-  import { S, HeatmapCard, readDimUnitAsReady, zoneForMap, progressive, whileCurrent, HEAT_GRENADE_THROW_KINDS, HEAT_GRENADE_DET_KINDS } from 'spectra/helpers';
+  import { S, HeatmapCard, progressive, whileCurrent, HEAT_GRENADE_THROW_KINDS, HEAT_GRENADE_DET_KINDS } from 'spectra/helpers';
   // Positioning (builtin profile panel): the context's player's career heatmap on ONE map,
   // drawn by the shared heatmap card (components/HeatmapCard.svelte) that the Match Heatmaps
   // tab also uses. The panel owns its map control: the profile scope (Matches, Map, Side)
@@ -40,27 +40,6 @@
   const key = $derived(`profile:${steamId}:positioning:${map}`);
   const generate = (kind, filter) => settled(spectra.stateful.getCareerHeatmap(steamId, 'all', map, 'all', kind, filter));
 
-  // The zone overlay's stored values for this player: the career zone K/D and share, pooled over
-  // the player's matches, one row per map and zone (dim = 'map|zone'). The radar shows the
-  // selected map's zones only, so the card gets the rows of that map, keyed by zone name.
-  // The pair is two slots: the overlay draws once both have landed (the card has no zones until then).
-  let zoneRaw = $state({ kd: null, share: null });
-  const zoneReads = $derived(zoneRaw.kd && zoneRaw.share && map ? { kd: zoneForMap(zoneRaw.kd, map), share: zoneForMap(zoneRaw.share, map) } : null);
-  $effect(() =>
-    whileCurrent((isCurrent) => {
-      zoneRaw = { kd: null, share: null };
-      if (steamId == null) return;
-      const slots = progressive({ isCurrent });
-      slots.add('zone-kd', () => readDimUnitAsReady(spectra, 'career_zone_kd'), {
-        apply: (kd) => (zoneRaw = { ...zoneRaw, kd }),
-        fail: (e, slot) => spectra.report(slot.cause),
-      });
-      slots.add('zone-share', () => readDimUnitAsReady(spectra, 'career_zone_share'), {
-        apply: (share) => (zoneRaw = { ...zoneRaw, share }),
-        fail: (e, slot) => spectra.report(slot.cause),
-      });
-    }),
-  );
 </script>
 
 <!-- T53: the map select is the first field of the card's control group (Profile only). -->
@@ -82,9 +61,6 @@
     {spectra}
     {map}
     registryKey={key}
-    {zoneReads}
-    zoneSubject={steamId}
-    zoneOverlay={true}
     {generate}
     showMap={!!map}
     showTeam={false}

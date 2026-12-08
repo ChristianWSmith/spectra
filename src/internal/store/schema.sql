@@ -255,14 +255,6 @@ CREATE TABLE IF NOT EXISTS death_inventory (
 	PRIMARY KEY (match_id, round, steam_id, slot)
 );
 
--- Named map zones (DESIGN 4.9, Q18): the env_cs_place entities of a map,
--- read from the map pack at import. One row per zone entity; a zone name may
--- repeat, so zone_id (the entity's index in the lump) keys the entity. Replaced
--- per map on every import of that map. x, y, z is the origin (the label
--- point); cx, cy, cz is the hull centroid in world space, or the origin when
--- the zone has no hull. Membership is decided at query time in the metric's
--- SQL: among the zones whose hull (map_zone_planes) contains the point, the
--- one whose centroid is nearest; else the zone whose centroid is nearest.
 -- death_positions: where every living player stood at each counted death
 -- tick, and where the victim fell (the trade-opportunity input). Written at
 -- import (store.SaveExtracted from the extractor's kill handler) for the
@@ -283,20 +275,6 @@ CREATE TABLE IF NOT EXISTS death_positions (
 	PRIMARY KEY (match_id, tick, steam_id)
 );
 
-CREATE TABLE IF NOT EXISTS map_zones (
-	map TEXT NOT NULL,
-	zone_id INTEGER NOT NULL DEFAULT 0,
-	place TEXT NOT NULL,
-	label TEXT NOT NULL,
-	x REAL NOT NULL,
-	y REAL NOT NULL,
-	z REAL NOT NULL,
-	cx REAL NOT NULL,
-	cy REAL NOT NULL,
-	cz REAL NOT NULL
-);
-CREATE INDEX IF NOT EXISTS idx_map_zones_map ON map_zones (map);
-
 -- Weapon facts (DESIGN 4.8, counter-strafing): one row per firearm from the CS2 install's
 -- weapons.json, written at import (library.Options.WeaponStats). Facts only, from the game
 -- files; no rows until the CS2 data has been read, so the counter-strafing rate is NULL.
@@ -307,20 +285,6 @@ CREATE TABLE IF NOT EXISTS weapons (
 	max_run_speed REAL NOT NULL,
 	move_inaccuracy REAL NOT NULL
 );
-
--- The convex hull of each zone in world space: one row per outward plane,
--- nx*x + ny*y + nz*z <= d for every plane of the zone means the point is in
--- the zone. Zones with no rows have no volume.
-CREATE TABLE IF NOT EXISTS map_zone_planes (
-	map TEXT NOT NULL,
-	zone_id INTEGER NOT NULL,
-	plane INTEGER NOT NULL,
-	nx REAL NOT NULL,
-	ny REAL NOT NULL,
-	nz REAL NOT NULL,
-	d REAL NOT NULL
-);
-CREATE INDEX IF NOT EXISTS idx_map_zone_planes_zone ON map_zone_planes (map, zone_id);
 
 CREATE TABLE IF NOT EXISTS round_economy (
 	match_id INTEGER NOT NULL REFERENCES matches(id) ON DELETE CASCADE,
@@ -2164,10 +2128,6 @@ INSERT OR IGNORE INTO metrics (name, title, short_name, expr, format, doc, origi
 INSERT OR IGNORE INTO metrics (name, title, short_name, expr, format, doc, origin, created_at) VALUES
 ('career_weapon_kills', 'Weapon kills', '', '{{DIM_SUM:match_weapon_kills}}', 'int', 'Formula: sum(kills) — enemy kills with that weapon across the career, addressed per player, partitioned by weapon.', 'builtin', CURRENT_TIMESTAMP),
 ('career_weapon_damage', 'Weapon damage', '', 'SELECT :steam_id AS subject_key, dim AS dim, SUM(value) AS value FROM metric(''match_weapon_damage'') GROUP BY dim', 'int', 'Formula: sum(capped_dmg) — HP-capped enemy damage with that weapon across the career, addressed per player, partitioned by weapon; NULL where no such damage exists.', 'builtin', CURRENT_TIMESTAMP),
-('career_zone_kills', 'Zone kills', '', 'WITH ev AS (SELECT e.id AS id, e.apos_x AS x, e.apos_y AS y, e.apos_z AS z, m.map AS map FROM events AS e JOIN matches AS m ON m.id = e.match_id WHERE e.kind = ''kill'' AND e.attacker = :steam_id), placed AS (SELECT ev.id AS id, CASE WHEN NOT EXISTS (SELECT 1 FROM map_zones AS z WHERE z.map = ev.map) THEN ''Whole map'' ELSE COALESCE((SELECT z.label FROM map_zones AS z WHERE z.map = ev.map AND EXISTS (SELECT 1 FROM map_zone_planes AS p WHERE p.map = z.map AND p.zone_id = z.zone_id) AND NOT EXISTS (SELECT 1 FROM map_zone_planes AS p WHERE p.map = z.map AND p.zone_id = z.zone_id AND p.nx * ev.x + p.ny * ev.y + p.nz * ev.z > p.d) ORDER BY (z.cx - ev.x) * (z.cx - ev.x) + (z.cy - ev.y) * (z.cy - ev.y) + (z.cz - ev.z) * (z.cz - ev.z), z.zone_id LIMIT 1), (SELECT z.label FROM map_zones AS z WHERE z.map = ev.map ORDER BY (z.cx - ev.x) * (z.cx - ev.x) + (z.cy - ev.y) * (z.cy - ev.y) + (z.cz - ev.z) * (z.cz - ev.z), z.zone_id LIMIT 1)) END AS zone FROM ev WHERE ev.x IS NOT NULL) SELECT :steam_id AS subject_key, ev.map || ''|'' || COALESCE(placed.zone, ''unplaced'') AS dim, COUNT(*) AS value FROM ev LEFT JOIN placed ON placed.id = ev.id GROUP BY dim', 'int', 'Formula: kills by the player, placed by the killer''s position (hull, else nearest centre); no zones on the map: ''Whole map''; no position: ''unplaced''; addressed per player, partitioned by map|zone.', 'builtin', CURRENT_TIMESTAMP),
-('career_zone_deaths', 'Zone deaths', '', 'WITH ev AS (SELECT e.id AS id, e.pos_x AS x, e.pos_y AS y, e.pos_z AS z, m.map AS map FROM events AS e JOIN matches AS m ON m.id = e.match_id WHERE e.kind = ''kill'' AND e.victim = :steam_id), placed AS (SELECT ev.id AS id, CASE WHEN NOT EXISTS (SELECT 1 FROM map_zones AS z WHERE z.map = ev.map) THEN ''Whole map'' ELSE COALESCE((SELECT z.label FROM map_zones AS z WHERE z.map = ev.map AND EXISTS (SELECT 1 FROM map_zone_planes AS p WHERE p.map = z.map AND p.zone_id = z.zone_id) AND NOT EXISTS (SELECT 1 FROM map_zone_planes AS p WHERE p.map = z.map AND p.zone_id = z.zone_id AND p.nx * ev.x + p.ny * ev.y + p.nz * ev.z > p.d) ORDER BY (z.cx - ev.x) * (z.cx - ev.x) + (z.cy - ev.y) * (z.cy - ev.y) + (z.cz - ev.z) * (z.cz - ev.z), z.zone_id LIMIT 1), (SELECT z.label FROM map_zones AS z WHERE z.map = ev.map ORDER BY (z.cx - ev.x) * (z.cx - ev.x) + (z.cy - ev.y) * (z.cy - ev.y) + (z.cz - ev.z) * (z.cz - ev.z), z.zone_id LIMIT 1)) END AS zone FROM ev WHERE ev.x IS NOT NULL) SELECT :steam_id AS subject_key, ev.map || ''|'' || COALESCE(placed.zone, ''unplaced'') AS dim, COUNT(*) AS value FROM ev LEFT JOIN placed ON placed.id = ev.id GROUP BY dim', 'int', 'Formula: deaths of the player, placed by the victim''s position (hull, else nearest centre); no zones on the map: ''Whole map''; no position: ''unplaced''; addressed per player, partitioned by map|zone.', 'builtin', CURRENT_TIMESTAMP),
-('career_zone_kd', 'Zone K/D', '', 'WITH k AS (SELECT dim, SUM(value) AS value FROM metric(''career_zone_kills'') GROUP BY dim), d AS (SELECT dim, SUM(value) AS value FROM metric(''career_zone_deaths'') GROUP BY dim), dims AS (SELECT dim FROM k UNION SELECT dim FROM d) SELECT :steam_id AS subject_key, dims.dim AS dim, CASE WHEN COALESCE(k.value, 0) = 0 AND COALESCE(d.value, 0) = 0 THEN NULL ELSE 1.0 * COALESCE(k.value, 0) / MAX(COALESCE(d.value, 0), 1) END AS value FROM dims LEFT JOIN k ON k.dim = dims.dim LEFT JOIN d ON d.dim = dims.dim', 'float2', 'Formula: sum(zone kills) / max(sum(zone deaths), 1) — kills per death in that zone pooled over the career, addressed per player, partitioned by map and zone (dim = map|zone).', 'builtin', CURRENT_TIMESTAMP),
-('career_zone_share', 'Zone share of events', '', 'WITH k AS (SELECT dim, SUM(value) AS value FROM metric(''career_zone_kills'') GROUP BY dim), d AS (SELECT dim, SUM(value) AS value FROM metric(''career_zone_deaths'') GROUP BY dim), dims AS (SELECT dim FROM k UNION SELECT dim FROM d), tot AS (SELECT SUM(value) AS t FROM (SELECT value FROM k UNION ALL SELECT value FROM d)) SELECT :steam_id AS subject_key, dims.dim AS dim, CASE WHEN tot.t > 0 THEN 1.0 * (COALESCE(k.value, 0) + COALESCE(d.value, 0)) / tot.t END AS value FROM dims LEFT JOIN k ON k.dim = dims.dim LEFT JOIN d ON d.dim = dims.dim CROSS JOIN tot', 'percent', 'Formula: (zone kills + zone deaths) / (all kills + deaths) across the career — the zone share of the player events, addressed per player, partitioned by map|zone — a percent.', 'builtin', CURRENT_TIMESTAMP),
 ('career_weapon_headshots', 'Weapon headshots', '', '{{DIM_SUM:match_weapon_headshots}}', 'int', 'Formula: sum(headshot kills) — enemy headshot kills with that weapon across the career, addressed per player, partitioned by weapon.', 'builtin', CURRENT_TIMESTAMP),
 ('career_weapon_shots', 'Weapon shots', '', '{{DIM_SUM:match_weapon_shots}}',
  'int',
@@ -2946,14 +2906,6 @@ INSERT OR IGNORE INTO metrics (name, title, short_name, expr, format, doc, origi
 ('career_buy_class_rounds', 'Rounds by buy class', '', 'WITH {{BUY_CLASS_ROUNDS}} SELECT :steam_id AS subject_key, pr.cls AS dim, COUNT(*) AS value FROM pr GROUP BY pr.cls', 'int', 'Formula: count of rounds played, per buy class (round_side_classes), with a recorded winner. addressed per player, partitioned by buy class.', 'builtin', CURRENT_TIMESTAMP),
 ('career_buy_class_avg_equip', 'Average equipment by buy class', '', 'WITH pr AS (SELECT rsc.class AS cls, re.equip_value AS equip FROM round_player_sides AS me JOIN rounds AS rd ON rd.match_id = me.match_id AND rd.number = me.round JOIN round_side_classes AS rsc ON rsc.match_id = me.match_id AND rsc.round = me.round AND rsc.side = me.side LEFT JOIN round_economy AS re ON re.match_id = me.match_id AND re.round = me.round AND re.side = me.side WHERE me.steam_id = :steam_id AND me.side <> '''' AND rd.winner <> '''' AND rsc.class <> '''') SELECT :steam_id AS subject_key, pr.cls AS dim, AVG(pr.equip) AS value FROM pr GROUP BY pr.cls', 'currency', 'Formula: avg(round_economy.equip_value) over those rounds, per buy class. addressed per player, partitioned by buy class.', 'builtin', CURRENT_TIMESTAMP);
 
--- Match-scope zone counts, zone K/D and zone share (DESIGN.md 6.11, M9 positioning view).
--- Same placement and counting rules as the profile zone_kills and zone_deaths seeds
--- (the placed CTE is shared text); match scope binds :match_id and addresses each player.
-INSERT OR IGNORE INTO metrics (name, title, short_name, expr, format, doc, origin, created_at) VALUES
-('match_zone_kills', 'Zone kills in match', '', 'WITH ev AS (SELECT e.id AS id, e.attacker AS who, e.apos_x AS x, e.apos_y AS y, e.apos_z AS z, m.map AS map FROM events AS e JOIN matches AS m ON m.id = e.match_id WHERE e.kind = ''kill'' AND e.match_id = :match_id AND {{HUMAN:e.attacker}}), placed AS (SELECT ev.id AS id, CASE WHEN NOT EXISTS (SELECT 1 FROM map_zones AS z WHERE z.map = ev.map) THEN ''Whole map'' ELSE COALESCE((SELECT z.label FROM map_zones AS z WHERE z.map = ev.map AND EXISTS (SELECT 1 FROM map_zone_planes AS p WHERE p.map = z.map AND p.zone_id = z.zone_id) AND NOT EXISTS (SELECT 1 FROM map_zone_planes AS p WHERE p.map = z.map AND p.zone_id = z.zone_id AND p.nx * ev.x + p.ny * ev.y + p.nz * ev.z > p.d) ORDER BY (z.cx - ev.x) * (z.cx - ev.x) + (z.cy - ev.y) * (z.cy - ev.y) + (z.cz - ev.z) * (z.cz - ev.z), z.zone_id LIMIT 1), (SELECT z.label FROM map_zones AS z WHERE z.map = ev.map ORDER BY (z.cx - ev.x) * (z.cx - ev.x) + (z.cy - ev.y) * (z.cy - ev.y) + (z.cz - ev.z) * (z.cz - ev.z), z.zone_id LIMIT 1)) END AS zone FROM ev WHERE ev.x IS NOT NULL) SELECT ev.who AS subject_key, COALESCE(placed.zone, ''unplaced'') AS dim, COUNT(*) AS value FROM ev LEFT JOIN placed ON placed.id = ev.id GROUP BY ev.who, dim', 'int', 'Formula: kills by the player in this match, placed by the killer position in the nearest hull, else nearest centre; no position is unplaced; addressed per player, partitioned by zone.', 'builtin', CURRENT_TIMESTAMP),
-('match_zone_deaths', 'Zone deaths in match', '', 'WITH ev AS (SELECT e.id AS id, e.victim AS who, e.pos_x AS x, e.pos_y AS y, e.pos_z AS z, m.map AS map FROM events AS e JOIN matches AS m ON m.id = e.match_id WHERE e.kind = ''kill'' AND e.match_id = :match_id AND {{HUMAN:e.victim}}), placed AS (SELECT ev.id AS id, CASE WHEN NOT EXISTS (SELECT 1 FROM map_zones AS z WHERE z.map = ev.map) THEN ''Whole map'' ELSE COALESCE((SELECT z.label FROM map_zones AS z WHERE z.map = ev.map AND EXISTS (SELECT 1 FROM map_zone_planes AS p WHERE p.map = z.map AND p.zone_id = z.zone_id) AND NOT EXISTS (SELECT 1 FROM map_zone_planes AS p WHERE p.map = z.map AND p.zone_id = z.zone_id AND p.nx * ev.x + p.ny * ev.y + p.nz * ev.z > p.d) ORDER BY (z.cx - ev.x) * (z.cx - ev.x) + (z.cy - ev.y) * (z.cy - ev.y) + (z.cz - ev.z) * (z.cz - ev.z), z.zone_id LIMIT 1), (SELECT z.label FROM map_zones AS z WHERE z.map = ev.map ORDER BY (z.cx - ev.x) * (z.cx - ev.x) + (z.cy - ev.y) * (z.cy - ev.y) + (z.cz - ev.z) * (z.cz - ev.z), z.zone_id LIMIT 1)) END AS zone FROM ev WHERE ev.x IS NOT NULL) SELECT ev.who AS subject_key, COALESCE(placed.zone, ''unplaced'') AS dim, COUNT(*) AS value FROM ev LEFT JOIN placed ON placed.id = ev.id GROUP BY ev.who, dim', 'int', 'Formula: deaths of the player in this match, placed by the victim position in the nearest hull, else nearest centre; no position is unplaced; addressed per player, partitioned by zone.', 'builtin', CURRENT_TIMESTAMP),
-('match_zone_kd', 'Zone K/D in match', '', 'WITH k AS (SELECT subject_key, dim, value FROM metric(''match_zone_kills'')), d AS (SELECT subject_key, dim, value FROM metric(''match_zone_deaths'')), dims AS (SELECT subject_key, dim FROM k UNION SELECT subject_key, dim FROM d) SELECT dims.subject_key AS subject_key, dims.dim AS dim, CASE WHEN COALESCE(k.value, 0) = 0 AND COALESCE(d.value, 0) = 0 THEN NULL ELSE 1.0 * COALESCE(k.value, 0) / MAX(COALESCE(d.value, 0), 1) END AS value FROM dims LEFT JOIN k ON k.subject_key = dims.subject_key AND k.dim = dims.dim LEFT JOIN d ON d.subject_key = dims.subject_key AND d.dim = dims.dim WHERE :match_id > 0', 'float2', 'Formula: zone kills / max(zone deaths, 1) in this match, kills per death in that zone with the death floor of one; NULL with no kills and no deaths; addressed per player, partitioned by zone.', 'builtin', CURRENT_TIMESTAMP),
-('match_zone_share', 'Zone share of events in match', '', 'WITH k AS (SELECT subject_key, dim, value FROM metric(''match_zone_kills'')), d AS (SELECT subject_key, dim, value FROM metric(''match_zone_deaths'')), dims AS (SELECT subject_key, dim FROM k UNION SELECT subject_key, dim FROM d), tot AS (SELECT subject_key, SUM(value) AS t FROM (SELECT subject_key, value FROM k UNION ALL SELECT subject_key, value FROM d) GROUP BY subject_key) SELECT dims.subject_key AS subject_key, dims.dim AS dim, CASE WHEN tot.t > 0 THEN 1.0 * (COALESCE(k.value, 0) + COALESCE(d.value, 0)) / tot.t END AS value FROM dims LEFT JOIN k ON k.subject_key = dims.subject_key AND k.dim = dims.dim LEFT JOIN d ON d.subject_key = dims.subject_key AND d.dim = dims.dim LEFT JOIN tot ON tot.subject_key = dims.subject_key WHERE :match_id > 0', 'percent', 'Formula: (zone kills + zone deaths) / (all kills + deaths of the player in this match) — the zone share of the player events; NULL with none; addressed per player, partitioned by zone.', 'builtin', CURRENT_TIMESTAMP);
 -- Records (DESIGN.md 5.17, owner rulings 2026-11-28). Profile scope: subject = the player
 -- (:steam_id), one value per player, ALL TIME (not windowed). Each per-match record is the
 -- MAX of a stored match row through metric('...'). match_kd is the match-scope K/D

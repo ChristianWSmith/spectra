@@ -288,7 +288,6 @@ func main() {
 		Budget:         b,
 		AfterImport:    func(matchID int64) { avatarSvc.Enqueue(matchID); kickFloorScan() },
 		WindowOccluder: windowOccluderFor(),
-		MapZones:       mapZonesFor(),
 		WeaponFacts:    weaponFactsFor(),
 	})
 	defer imp.Shutdown()
@@ -449,7 +448,6 @@ func runImport(path string) {
 		Concurrency:    b.Size,
 		Budget:         b,
 		WindowOccluder: windowOccluderFor(),
-		MapZones:       mapZonesFor(),
 		WeaponFacts:    weaponFactsFor(),
 	})
 	defer imp.Shutdown()

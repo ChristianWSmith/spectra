@@ -1036,7 +1036,7 @@ console.log('P. Heatmaps view: floor <select>, controls+content card, floating G
   // over the same offsets). The empty-state hint line is gone (V8c), so
   // the content order is toolbar, progress, legend, radar, hint.
   const toolbarAt = heatSrc.indexOf('<div class="toolbar heat-controls">');
-    const panelAt = heatSrc.indexOf('<section>');
+    const panelAt = heatSrc.indexOf('<section use:fitRadar>');
   const panelEnd = heatSrc.indexOf('</section>', panelAt);
   const legendAt = heatSrc.indexOf('class="heat-legend"', panelAt);
   const radarAt = heatSrc.indexOf('<HeatmapLayer', panelAt);
@@ -1049,7 +1049,7 @@ console.log('P. Heatmaps view: floor <select>, controls+content card, floating G
   );
   check(
     'exactly one section (the card) wraps controls + content in order — toolbar, legend, radar, hint',
-    (heatSrc.match(/<section>/g) || []).length === 1 &&
+    (heatSrc.match(/<section\b/g) || []).length === 1 &&
       panelAt > 0 &&
       panelEnd > panelAt &&
       legendAt > toolbarAt &&
@@ -1076,8 +1076,8 @@ console.log('P. Heatmaps view: floor <select>, controls+content card, floating G
   const cssNorm = cssMain.replace(/\s+/g, ' ');
   const capRule = /\.heat-canvas-wrap \{[^}]*\}/.exec(m3a)?.[0] || '';
   check(
-    'height cap: the wrap bounds width by (100vh − ~330px chrome) × --heat-aspect, overflow/box untouched',
-    /max-width: calc\(\(100vh - 330px\) \* var\(--heat-aspect, 1\)\)/.test(capRule) &&
+    'height cap: the wrap bounds width by the measured --radar-h × --heat-aspect, overflow/box untouched',
+    /max-width: calc\(var\(--radar-h, 60vh\) \* var\(--heat-aspect, 1\)\)/.test(capRule) &&
       /overflow: hidden/.test(capRule) &&
       /width: 100%/.test(capRule) &&
       !/padding|object-fit/.test(capRule),
@@ -1097,7 +1097,7 @@ console.log('P. Heatmaps view: floor <select>, controls+content card, floating G
   // (1) Kind, Side; (2) Team, Player; (3) Rounds from, Rounds to; (4) Floor (multi-floor packs), Zones.
   {
     const at = (s) => heatSrc.indexOf(s);
-    const cardAt = at('<section>');
+    const cardAt = at('<section use:fitRadar>');
     const h2At = at('<h2>{S.match.heatmapsHeading}</h2>');
     const rowAts = [...heatSrc.matchAll(/class="heat-row"/g)].map((m) => m.index);
     const order = [
@@ -1112,10 +1112,8 @@ console.log('P. Heatmaps view: floor <select>, controls+content card, floating G
     );
   }
   check(
-    'centering: the hint row hugs its content and takes auto margins (the empty-state twin rule is gone), capped clear of the floating Save',
-    /\.heat-view \.heat-hint \{ width: fit-content; max-width: calc\(100% - 240px\); margin-inline: auto; \}/.test(
-      cssNorm,
-    ) && !/heat-empty/.test(cssNorm),
+    'hint: left-justified in the foot row beside the floating cluster, which wraps below it rather than overlap',
+    /\.heat-foot \{[^}]*flex-wrap: wrap/.test(m3a.replace(/\s+/g, ' ')) && /\.heat-hint \{[^}]*text-align: left/.test(m3a.replace(/\s+/g, ' ')) && !/240px/.test(cssNorm) && !/heat-empty/.test(cssNorm),
     '',
   );
   check(
@@ -1176,9 +1174,9 @@ console.log('P. Heatmaps view: floor <select>, controls+content card, floating G
   );
   const m3aNorm = m3a.replace(/\s+/g, ' ');
   check(
-    'Save positioning: .heat-view .panel is the positioning context and the .heat-float cluster parks bottom-right (Save left of Generate)',
+    'Save positioning: the .heat-float cluster sits at the foot row’s right, in flow (Save left of Generate)',
     /\.heat-view \.panel \{ position: relative; \}/.test(m3aNorm) &&
-      /\.heat-float \{ position: absolute; right: 12px; bottom: 10px;/.test(m3aNorm) &&
+      /\.heat-float \{ position: relative;/.test(m3aNorm) &&
       /\.heat-save \{ background: var\(--panel\);/.test(m3aNorm) &&
       !/\.heat-save \{[^}]*position: absolute/.test(m3aNorm),
     '',
@@ -1205,12 +1203,12 @@ console.log('P. Heatmaps view: floor <select>, controls+content card, floating G
 }
 
 // T27-T32 (Match Heatmaps card) — source pins for the layout the tickets asked for.
-console.log('R. Heatmaps card: zone overlay wiring (T27/T28), zones checkbox left of label (T30), stale note above Generate (T32)');
+console.log('R. Heatmaps card: zones carry no statistic (no zoneMark), zones checkbox left of label (T30), stale note above Generate (T32)');
 {
   const normHeat = heatSrc.replace(/\s+/g, ' ');
   check(
-    'T28: the card hands the radar a zoneMark built from the stored zone K/D (zoneOverlay gate)',
-    /zoneOverlay = false/.test(normHeat) && /\{zoneMark\}/.test(normHeat) && /zoneKdOf\(key\)/.test(normHeat),
+    'the card passes the radar no zone statistic (zoneMark and zoneKdOf are gone)',
+    !/zoneMark/.test(normHeat) && !/zoneKdOf/.test(normHeat),
     '',
   );
   const checkAt = normHeat.indexOf('class="heat-field heat-check"');

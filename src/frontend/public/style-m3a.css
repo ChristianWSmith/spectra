@@ -786,18 +786,23 @@
   position: relative;
 }
 
-/* W17 (owner, 2026-11-16) — the floating bottom-right CLUSTER replaces
-   .heat-save's own absolute park: Generate rides it from the first
-   render (the card's primary action) and Save image sits to its LEFT
-   once a raster exists (Heatmaps gates it on `grid && heatCanvas`).
-   Absolute → out of the panel's flex flow, so the legend/radar/hint
-   rows never shift; the cluster rides ON the card above the radar art,
-   with the overlay shadow the floating buttons share (.cmp-float) so
-   both read as actionable over any map. */
+/* The foot row under the radar: the hint text at the left, the button cluster at the right. Both sit
+   in one flex row and the row wraps, so the cluster never runs under the hint at any width (on a
+   narrow window the cluster drops below the hint). */
+.heat-foot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 8px 12px;
+}
+
+/* W17 — the bottom-right CLUSTER: Generate, and Save image to its LEFT once a raster exists
+   (Heatmaps gates it on `grid && heatCanvas`). The note above the buttons is absolute, so the
+   cluster takes no height beyond its buttons. */
 .heat-float {
-  position: absolute;
-  right: 12px;
-  bottom: 10px;
+  position: relative;
+  flex: 0 0 auto;
   display: flex;
   flex-direction: column;
   align-items: flex-end;
@@ -814,7 +819,11 @@
 
 /* T32: the note sits above the Generate button, on the opaque card surface so it reads over the radar. */
 .heat-stale-float {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  right: 0;
   margin: 0;
+  white-space: nowrap;
   padding: 4px 8px;
   background: var(--panel);
   border: 1px solid var(--border);
@@ -919,30 +928,18 @@
   );
 }
 
-/* Width cap = HEIGHT cap (C16): the canvas is aspect-driven off its
-   WIDTH (canvas.heat-canvas is width:100% / height:auto), so bounding
-   the wrap bounds the canvas — 100vh minus everything else that shares
-   the scroll area, times --heat-aspect (width ÷ height, set by Heatmaps
-   from the pack's radar dims; a square radar → 1, unset → 1). What the
-   ~330px constant covers: the ~277px of row chrome the research measured
-   around the old fixed 860px canvas (Match's header + round strip + tab
-   bar with the view gaps, and this view's toolbar, legend and hint rows
-   with their gaps; the floating controls take no row, so this budget
-   over-reserves their height — safe, it only under-sizes the radar),
-   + the card's ~20px padding/border/gap delta (C18),
-   + the .content scroll padding (16px top/bottom, which every `100vh −`
-   cap must subtract itself — the .sql-side precedent), + rounding
-   headroom. Raise it when a row is ADDED around the radar — the
-   transient error/note/progress rows sit OUTSIDE this budget by
-   decision, so they may still scroll the view slightly in exception
-   states (accepted trade). */
+/* Width cap = HEIGHT cap (C16): the canvas is aspect-driven off its WIDTH (canvas.heat-canvas is
+   width:100% / height:auto), so bounding the wrap bounds the canvas. --radar-h is the radar's
+   height cap, measured by lib/fitradar.js from the room left in the viewport; the cap is that
+   height times --heat-aspect (width ÷ height, set by Heatmaps from the pack's radar dims). The
+   radar is therefore as tall as the window allows and never taller than its width. */
 .heat-canvas-wrap {
   position: relative;
   background: var(--stage-bg);
   border: 1px solid var(--border);
   border-radius: var(--radius);
   overflow: hidden;
-  max-width: calc((100vh - 330px) * var(--heat-aspect, 1));
+  max-width: calc(var(--radar-h, 60vh) * var(--heat-aspect, 1));
   width: 100%;
 }
 
@@ -974,9 +971,17 @@ canvas.heat-canvas {
   font-size: 0.86em;
 }
 
-/* Reserved row under the radar (empty until a raster lands). */
+/* Reserved row under the radar (empty until a raster lands). Left-justified: the cluster is at the right. */
 .heat-hint {
+  margin: 0;
+  text-align: left;
   min-height: 1.5em;
+  overflow-wrap: anywhere;
+}
+
+.heat-foot .heat-hint {
+  flex: 1 1 0;
+  min-width: 0;
 }
 
 .heat-stale {

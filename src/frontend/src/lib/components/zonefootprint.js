@@ -64,9 +64,8 @@ export function zonesInBand(zones, zMin, zMax) {
 // no zone of a DIFFERENT name overlaps it. Same-name pieces need not touch.
 // The caller passes the zones of the floor in view only, so the gap test sees
 // one floor. Groups keep the order of first appearance. A group's label is its
-// first piece's label (the key a zone value tints by); its anchor (cx, cy) is
-// the centroid of the largest piece by footprint area, where the label is
-// drawn once. A group's outlines are the pieces' drawn outlines: a gap-bridged
+// first piece's label; its cx, cy is the centroid of the largest piece by
+// footprint area (finalizeZones adds the label points of each separate area). A group's outlines are the pieces' drawn outlines: a gap-bridged
 // piece is stretched so the group is one shape (see stretchPieces). A zone
 // without a name is a group of its own.
 export function groupZones(zones) {
@@ -255,8 +254,11 @@ function axisGap(a0, a1, b0, b1) {
 // another contained zone is already inside that hole). A hole that does not
 // lie in the zone's remaining region (its area went to a smaller zone) is
 // dropped. Same-name pieces of one group are made disjoint the same way.
-// Returns [{ name, label, cx, cy, loops }] in groupZones order; loops are
-// drawn together with even-odd fill, so no point lies in two zones.
+// Returns [{ name, label, anchors, loops }] in groupZones order; loops are
+// drawn together with even-odd fill, so no point lies in two zones. anchors
+// are the label points: one per separate area of the group (pieces that touch
+// are one area), each inside its area and outside the group's holes (see
+// labelAnchors). A group's label is drawn at each anchor.
 export function finalizeZones(zones) {
   const cur = groupZones(zones).map((g, i) => ({
     g,
@@ -293,10 +295,131 @@ export function finalizeZones(zones) {
   return cur.map((z) => ({
     name: z.g.pieces[0].name,
     label: z.g.label,
-    cx: z.g.cx,
-    cy: z.g.cy,
+    anchors: labelAnchors(z.region, z.holes),
     loops: regionLoops(z.region).concat(z.holes),
   }));
+}
+
+// A separate area this small (a share of the group's total area below this) is
+// too thin to hold a name: it gets no label when the group has another one.
+const LABEL_MIN_SHARE = 0.02;
+// Two pieces touch when their outlines lie within this distance (world units).
+const TOUCH_EPS = 0.5;
+
+// labelAnchors: the label points of one group's final region. The region's
+// pieces are split into areas (connected through touching pieces); each area
+// gets one anchor, a point inside the area and outside the holes: the centroid
+// of its largest piece that qualifies, else the best sampled point (the one
+// farthest from every edge). An area with no such point gets none. The largest
+// area always keeps its label; a smaller one keeps its label only when its
+// share of the group's area reaches LABEL_MIN_SHARE.
+function labelAnchors(region, holes) {
+  if (!region.length) return [];
+  const total = region.reduce((s, p) => s + areaOf(p), 0);
+  const found = [];
+  for (const pieces of touchingAreas(region)) {
+    const anchor = areaAnchor(pieces, holes);
+    if (anchor) found.push({ area: pieces.reduce((s, p) => s + areaOf(p), 0), anchor });
+  }
+  found.sort((a, b) => b.area - a.area);
+  return found.filter((f, i) => i === 0 || f.area >= LABEL_MIN_SHARE * total).map((f) => f.anchor);
+}
+
+// touchingAreas: the pieces grouped into connected areas (a piece joins every
+// piece it touches). Areas keep the order of their first piece.
+function touchingAreas(pieces) {
+  const seen = new Array(pieces.length).fill(false);
+  const out = [];
+  for (let i = 0; i < pieces.length; i++) {
+    if (seen[i]) continue;
+    seen[i] = true;
+    const comp = [];
+    const stack = [i];
+    while (stack.length) {
+      const k = stack.pop();
+      comp.push(pieces[k]);
+      for (let j = 0; j < pieces.length; j++) {
+        if (!seen[j] && polysTouch(pieces[k], pieces[j])) {
+          seen[j] = true;
+          stack.push(j);
+        }
+      }
+    }
+    out.push(comp);
+  }
+  return out;
+}
+
+// areaAnchor: a point inside the area's pieces and outside the holes.
+function areaAnchor(pieces, holes) {
+  const inArea = (pt) => pieces.some((p) => inPoly(pt, p)) && !holes.some((h) => inPoly(pt, h));
+  const byArea = [...pieces].sort((a, b) => areaOf(b) - areaOf(a));
+  for (const p of byArea) {
+    const c = centroidOf(p);
+    if (inArea(c)) return c;
+  }
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+  for (const p of pieces) {
+    for (const [x, y] of p) {
+      minX = Math.min(minX, x);
+      minY = Math.min(minY, y);
+      maxX = Math.max(maxX, x);
+      maxY = Math.max(maxY, y);
+    }
+  }
+  const N = 24;
+  const edges = [...pieces, ...holes];
+  let best = null;
+  let bestD = -1;
+  for (let i = 0; i <= N; i++) {
+    for (let j = 0; j <= N; j++) {
+      const pt = [minX + ((maxX - minX) * i) / N, minY + ((maxY - minY) * j) / N];
+      if (!inArea(pt)) continue;
+      const d = Math.min(...edges.map((e) => edgeDist(pt, e)));
+      if (d > bestD) {
+        bestD = d;
+        best = pt;
+      }
+    }
+  }
+  return best;
+}
+
+// polysTouch: two outlines touch or overlap, by their edges (within TOUCH_EPS)
+// or by one holding a vertex of the other.
+function polysTouch(a, b) {
+  if (a.some((p) => edgeDist(p, b) <= TOUCH_EPS)) return true;
+  if (b.some((p) => edgeDist(p, a) <= TOUCH_EPS)) return true;
+  return inPoly(a[0], b) || inPoly(b[0], a);
+}
+
+// edgeDist: the distance from a point to the nearest edge of an outline.
+function edgeDist(pt, poly) {
+  let d = Infinity;
+  for (let i = 0; i < poly.length; i++) d = Math.min(d, segDist(pt, poly[i], poly[(i + 1) % poly.length]));
+  return d;
+}
+
+function segDist([px, py], [ax, ay], [bx, by]) {
+  const dx = bx - ax;
+  const dy = by - ay;
+  const len = dx * dx + dy * dy;
+  const t = len ? Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / len)) : 0;
+  return Math.hypot(px - (ax + t * dx), py - (ay + t * dy));
+}
+
+// inPoly: even-odd point-in-outline test (any simple outline, convex or not).
+function inPoly([x, y], poly) {
+  let inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [xi, yi] = poly[i];
+    const [xj, yj] = poly[j];
+    if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
 }
 
 // regionLoops: the outline loops of disjoint region pieces, merged into one
