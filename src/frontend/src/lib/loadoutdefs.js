@@ -15,6 +15,8 @@
 // ONLY from GetEquipmentCatalog — there is no second price table in the
 // frontend (a price we do not know is unknown, never guessed).
 
+import { gearCompare } from './econ.js';
+
 // The catalog's five categories, in the editor's display order. The last
 // one is the editor's "Miscellaneous" heading (defuse kit + Zeus x27 —
 // the category id stays `kit`, the label is the strings catalog's).
@@ -145,6 +147,17 @@ function categoryOf(item, byId) {
   if (item.category) return item.category;
   const row = byId && typeof byId.get === 'function' ? byId.get(item.id) : null;
   return row ? row.category : undefined;
+}
+
+// loadoutOrder — a card's items in the economy gear table's order (econ.js gearCompare: primary,
+// secondary, armor, kit, Zeus, utility, grenades in GRENADE_ORDER). Display only: it returns a new
+// array of the same {id, qty} rows (nothing dropped, quantities kept, the input not mutated), and
+// within a category the stored order holds. The stored loadout keeps its own order.
+export function loadoutOrder(items) {
+  return (items || [])
+    .map((it, i) => ({ it, i }))
+    .sort((a, b) => gearCompare(a.it.id, b.it.id) || a.i - b.i)
+    .map((x) => x.it);
 }
 
 // catalogMap indexes the catalog array by id for price lookups.

@@ -111,7 +111,7 @@ export function isKnifeOrC4(name) {
   return ['knife', 'bayonet', 'karambit', 'daggers'].some((w) => n.includes(w));
 }
 
-function gearCategory(name) {
+export function gearCategory(name) {
   if (name === ZEUS) return 'zeus';
   if (isPrimaryWeapon(name)) return 'primary';
   if (isSecondaryWeapon(name)) return 'secondary';
@@ -133,17 +133,26 @@ export function gearLoadoutLines(items, side = 't') {
   return { top, rest };
 }
 
+// gearCompare — the economy gear order between two catalog names: category rank first, then the
+// grenade's GRENADE_ORDER slot. It returns 0 for two items in the same slot, so a caller sorting with
+// it keeps the input order (Array sort is stable). Shared by gearLoadout and the Analysis rules'
+// loadout cards (loadoutdefs.js loadoutOrder), so the two cannot drift apart.
+export function gearCompare(a, b) {
+  const key = (name) => {
+    const cat = gearCategory(name);
+    return [RANK[cat], cat === 'utility' ? GRENADE_ORDER.indexOf(name) : 0];
+  };
+  const ka = key(a);
+  const kb = key(b);
+  return ka[0] - kb[0] || ka[1] - kb[1];
+}
+
 export function gearLoadout(items, side = 't') {
   const kept = (items || []).filter((it) => it && !isKnifeOrC4(it.name));
-  const key = (it) => {
-    const cat = gearCategory(it.name);
-    const sub = cat === 'utility' ? GRENADE_ORDER.indexOf(it.name) : 0;
-    return [RANK[cat], sub];
-  };
   // Array.prototype.sort is stable: equal keys keep the input order.
   const ordered = kept
-    .map((it, i) => ({ it, i, k: key(it) }))
-    .sort((a, b) => a.k[0] - b.k[0] || a.k[1] - b.k[1] || a.i - b.i)
+    .map((it, i) => ({ it, i }))
+    .sort((a, b) => gearCompare(a.it.name, b.it.name) || a.i - b.i)
     .map((x) => x.it);
   return side === 'ct' ? ordered.reverse() : ordered;
 }
