@@ -130,10 +130,9 @@ Career values are built from the statement, not from other metrics: a career sta
 A saved metric is **behind** when the work it needs is missing, and the sweep works it out again. The rules are:
 
 - **An import or a re-parse of a match** marks behind the metrics whose touched tables that match wrote. A per-match metric goes behind only for that match.
-- **An edit to an analysis rule's value** recalculates the metrics that touch the rule's analysis table, and the metrics that depend on them. Nothing else moves.
-- **A change to the analysis code** marks behind every metric that touches an analysis table. A metric that reads only the facts (the tables an import writes) stays fresh.
+- **An edit to an analysis rule's value** marks behind the metrics that touch the analysis tables that rule reaches, and the metrics that depend on them; they are worked out again when read. Nothing else moves. A metric that reads only the facts (the tables an import writes) stays fresh.
 - **Saving the metric** changes the value only if its statement or its scope changed. Saving a new description or title does not re-run it.
-- **Cancelling.** A running metric can be cancelled (see [Cancelling a running metric](#metric-cancel)). The cancel stops its statement at once and keeps no values for it. It stays cancelled until you save the metric again.
+- **Cancelling.** A running metric can be cancelled (see [Cancelling a running metric](#metric-cancel)). The cancel stops its statement at once and writes no new values for it. It stays cancelled until you save the metric again, and no sweep runs it before then.
 
 A metric whose touched tables are not known yet reads as behind until the save gate has run on it.`,
   },
