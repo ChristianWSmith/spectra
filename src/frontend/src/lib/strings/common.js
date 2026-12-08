@@ -149,8 +149,8 @@ export const common = {
   mapPackRetry: 'Retry', // re-runs the CS2 probe after a probe error (not shown for not-found)
   mapPackExtracting: 'Reading CS2 data…', // the read button, busy
   mapPackExtractAll: 'Read CS2 data', // the read button, idle (the verb is "Read", not "Extract")
-  // the four kinds, approved plain names (5.5) — the checklist on the screen
-  cs2DataName: 'CS2 data', // all four kinds together
+  // The CS2 data as one status (Ready, Missing, Reading…) on the screen and in Settings.
+  cs2DataName: 'CS2 data', // the whole set the read produces
   // The map list (components/MapChoices.svelte): one shared control in the first-run
   // prompt and in Settings > CS2 data.
   mapChoiceSummary: 'Maps: {count} selected', // the collapsed line; {count} is the selected maps
@@ -166,16 +166,11 @@ export const common = {
   mapChoiceNotOffered: 'not in this install',
   mapChoiceNone: 'Select at least one map to read.',
   mapChoiceApplies: 'Applies at the next read. Turning a map off keeps its data.',
-  mapDataName: 'Map data', // radar images + the map shapes for sight-line checks
-  iconsName: 'Icons', // equipment and map icons
-  soundsName: 'Sounds', // gun, utility, bomb and footstep sounds for the replay
-  weaponsName: 'Weapon data', // weapon stats (speed, accuracy) the analytics read
-  kindStateReady: 'Ready', // a kind that is present
-  kindStateMissing: 'Missing', // a kind that is not present yet
-  kindStateReading: 'Reading…', // the kind being read right now
-  cs2StepDetail: 'Reading {step}…', // the progress detail line, the running kind
-  cs2StepCount: '{done} of {total}', // the honest count under the step name
-  cs2Finishing: 'Finishing…', // after the last family closes, while the run is applied (no count, no family)
+  cs2StateReady: 'Ready', // all of the CS2 data is present
+  cs2StateMissing: 'Missing', // some of the CS2 data is not present yet
+  cs2StateReading: 'Reading…', // the CS2 data is being read right now
+  cs2ReadDone: 'CS2 data read.', // the result line after a successful read
+  cs2Finishing: 'Finishing…', // after the last step, while the read is applied
   cs2SetupHeading: 'Set up CS2 data', // the Settings section heading and the screen's lead
   // Body paragraphs of the required setup screen (HINT_KEYS: tier-2 copy).
   mapPackNotFoundIntro:
@@ -183,7 +178,7 @@ export const common = {
   mapPackNotFoundFine:
     'Nothing from Counter-Strike ships with the app, and nothing is uploaded. Your game files are read locally and the data is stored in Spectra\'s data folder on this machine.',
   mapPackFoundIntro:
-    'Spectra reads map, icon, sound and weapon data from your local Counter-Strike 2 installation. Import needs all four.',
+    'Spectra reads CS2 data from your local Counter-Strike 2 installation. Importing matches needs all of it.',
   mapPackFoundFine:
     'Data is read from your game files and stored in Spectra\'s data folder on this machine. Nothing is uploaded, and nothing from Counter-Strike ships with the app.',
 

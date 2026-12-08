@@ -1,12 +1,11 @@
-import { plural } from './fmt.js';
 import * as S from './strings/index.js';
 // assets.js — THE shared CS2 asset-extraction driver: ONE call into the
 // app's single extraction entry point (MapPackService.ExtractAll, the same
-// runCS2Extraction the CLI runs), the kind labels the ONE progress widget
-// (StatusChip) renders, the spectra:asset-progress family each kind's
+// runCS2Extraction the CLI runs), the overall progress value the ONE progress
+// widget (StatusChip) renders, the spectra:asset-progress family each step's
 // payloads carry, and the aggregated outcome wording. Settings' CS2 assets
 // section and the launch prompt (MapPackPrompt.svelte) both run it — one
-// home for the per-kind aggregation and the result message, so the two
+// home for the per-step aggregation and the result message, so the two
 // surfaces can never drift apart.
 //
 // The Go side serializes extraction (mappack's extractMu), so a run started
@@ -19,18 +18,16 @@ import { extractAll, onAssetProgress, errText } from './services.js';
 // the one place it is computed.
 import { reportWorkError } from './workstate.svelte.js';
 
-// The four kinds in screen order. `label` is the step text of the kind;
-// `family` is the payload family its progress events carry (mappackservice.go's
-// shared emitter, the RUN_ORDER key of the overall read); `failKey` prefixes the
-// kind's entry in the aggregated error; `noun` is the singular result word ("3 maps").
+// The four steps in run order. `family` is the payload family its progress
+// events carry (mappackservice.go's shared emitter, the RUN_ORDER key of the
+// overall read); `failKey` names the step in an aggregated error, the one place
+// an error may say what failed.
 // count/errors read the kind's result from the ExtractAll report, `by` being
 // the steps keyed by their Go step name (cs2extract.go stepName*).
 const ASSET_FAMILIES = [
   {
     family: 'map-packs',
-    label: 'map data',
     failKey: 'map data',
-    noun: 'map',
     // Map data = the radar packs (the count) plus the sight-line geometry the
     // encounter work reads, which the same kind reports on failure.
     count: (by) => by['map packs']?.count || 0,
@@ -38,18 +35,14 @@ const ASSET_FAMILIES = [
   },
   {
     family: 'icons',
-    label: 'icons',
     failKey: 'icons',
-    noun: 'icon',
     // The step's count is everything it wrote (equipment, notice and map logos).
     count: (by) => by.icons?.count || 0,
     errors: (by) => by.icons?.errors || [],
   },
   {
     family: 'sounds',
-    label: 'sounds',
     failKey: 'sounds',
-    noun: 'sound',
     count: (by) => by.sounds?.count || 0,
     errors: (by) => by.sounds?.errors || [],
   },
@@ -57,9 +50,7 @@ const ASSET_FAMILIES = [
     // The weapon stats (weapons.json): one unit, announced with a zero call
     // and closed with done == total (cs2extract.go stepWeapons).
     family: 'weapons',
-    label: 'weapon data',
     failKey: 'weapons',
-    noun: 'weapon',
     count: (by) => by.weapons?.count || 0,
     errors: (by) => by.weapons?.errors || [],
   },
@@ -70,10 +61,6 @@ const ASSET_FAMILIES = [
 // run into its finishing step, which closes the whole read.
 export const PROMOTE_FAMILY = 'promote';
 
-// FINISHING_LABEL is the step label for the promote step: the staged run is
-// being applied. The step carries no count.
-export const FINISHING_LABEL = 'finishing';
-
 // THE overall read progress (one value for the whole run, both surfaces).
 // RUN_ORDER is the run's steps in order, keyed by payload family. Each step
 // takes a share of the whole read, in seconds measured on one fresh run of
@@ -83,10 +70,6 @@ export const FINISHING_LABEL = 'finishing';
 const RUN_ORDER = ['map-packs', 'icons', 'sounds', 'weapons', PROMOTE_FAMILY];
 const MAP_SECONDS = 18;
 const STEP_SECONDS = { icons: 1, sounds: 4, weapons: 1, [PROMOTE_FAMILY]: 1 };
-// The step label per family, and the kind (Settings and the prompt's kind rows)
-// a step reads: '' for the promote step, which reads no kind.
-const RUN_LABEL = { 'map-packs': 'map data', icons: 'icons', sounds: 'sounds', weapons: 'weapon data', [PROMOTE_FAMILY]: FINISHING_LABEL };
-const RUN_KIND = { 'map-packs': 'maps', icons: 'icons', sounds: 'sounds', weapons: 'weapons', [PROMOTE_FAMILY]: '' };
 // The whole read never reads 100% before the promote closes it.
 const RUN_CEILING = 0.99;
 
@@ -142,16 +125,12 @@ export function createRunProgress() {
       if (key === PROMOTE_FAMILY && frac() >= 1) finished = true;
     },
     value,
-    // The running step (the first one before any payload): its label, the
-    // kind it reads ('' once its own count closes), and its own count.
+    // The running step (the first one before any payload) and its own count.
     snapshot() {
       const key = RUN_ORDER[Math.max(idx, 0)];
-      const closed = cur.total > 0 && cur.done >= cur.total && key !== PROMOTE_FAMILY;
       return {
         value: value(),
         family: key,
-        label: RUN_LABEL[key],
-        kind: closed ? '' : RUN_KIND[key],
         done: idx < 0 ? 0 : cur.done,
         total: idx < 0 ? 0 : cur.total,
       };
@@ -159,24 +138,23 @@ export function createRunProgress() {
   };
 }
 
-// runDetail is the one details line for a snapshot: the step's name, its own
-// count once it has a denominator, and the finishing text on the promote step.
+// runDetail is the one details line for a snapshot: the read as a whole, and
+// the finishing text on the promote step. It names no step of the read.
 export function runDetail(snap) {
   if (!snap) return '';
   if (snap.family === PROMOTE_FAMILY) return S.common.cs2Finishing;
-  const base = S.fill(S.common.cs2StepDetail, { step: snap.label });
-  return snap.total > 0 ? `${base} ${S.fill(S.common.cs2StepCount, { done: snap.done, total: snap.total })}` : base;
+  return S.common.mapPackExtracting;
 }
 
 // extractAllAssets runs the ONE in-app extraction (extractAll: a single call,
 // the same steps the CLI runs) under the caller's busy gate. onProgress
-// receives the overall read as a snapshot ({value, label, kind, detail}) on
+// receives the overall read as a snapshot ({value, detail}) on
 // the start, on every payload, and once more with null when the call ends
 // (success, failure or rejection), so both surfaces render one value from one
-// place and clear it the same way. Every kind is reported even when an
-// earlier one fails, and a rejected call fails every kind with its error.
+// place and clear it the same way. Every step is reported even when an
+// earlier one fails, and a rejected call fails every step with its error.
 // Resolves with:
-//   msg    — "Extracted 3 maps, 120 icons, 45 sounds." ("" when
+//   msg    — "CS2 data read." ("" when
 //            nothing succeeded or any kind failed: the run is all-or-nothing), and
 //   notes  — non-failing findings from the map steps (may be empty),
 //   error  — the aggregated failure text ("" when every kind succeeded),
@@ -187,7 +165,7 @@ export async function extractAllAssets({ dir = '', onProgress = () => {} } = {})
   const run = createRunProgress();
   const emit = () => {
     const snap = run.snapshot();
-    onProgress({ value: snap.value, label: snap.label, kind: snap.kind, detail: runDetail(snap) });
+    onProgress({ value: snap.value, detail: runDetail(snap) });
   };
   emit();
   const off = onAssetProgress((p) => {
@@ -205,7 +183,7 @@ export async function extractAllAssets({ dir = '', onProgress = () => {} } = {})
     onProgress(null);
   }
   const by = Object.fromEntries(((report && report.steps) || []).map((s) => [s.name, s]));
-  const done = [];
+  let stepsDone = 0;
   const failed = [];
   for (const fam of ASSET_FAMILIES) {
     if (runError) {
@@ -214,7 +192,7 @@ export async function extractAllAssets({ dir = '', onProgress = () => {} } = {})
     }
     const n = fam.count(by);
     const errs = fam.errors(by);
-    if (n > 0) done.push(`${n} ${fam.noun}${plural(n)}`);
+    if (n > 0) stepsDone += 1;
     if (errs.length) failed.push(`${fam.failKey}: ${errs[0]}`);
     else if (n === 0) failed.push(`${fam.failKey}: nothing extracted`);
   }
@@ -226,10 +204,10 @@ export async function extractAllAssets({ dir = '', onProgress = () => {} } = {})
   const notes = [...(by['map packs']?.notes || []), ...(by['render geometry']?.notes || [])];
   const promoteError = (report && report.promoteError) || '';
   if (promoteError) failed.push(promoteError);
-  const msg = done.length && !failed.length ? `Extracted ${done.join(', ')}.` : '';
+  const msg = stepsDone && !failed.length ? S.common.cs2ReadDone : '';
   const error = failed.length
     ? `${failed.join('; ')}.`
-    : !done.length && !failed.length
+    : !stepsDone && !failed.length
       ? 'Nothing extracted.'
       : '';
   // Failures are never hidden (Q2): a partial or total failure rides the

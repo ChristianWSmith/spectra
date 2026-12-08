@@ -78,7 +78,8 @@ export const settings = {
   factCs2Install: 'CS2 install',
   notFound: 'not found',
   manualChip: 'manual',
-  mapShapesMissing: 'map shapes missing',
+  factCs2Status: 'Status',
+  cs2MissingNote: 'Some CS2 data is missing. Read CS2 data again to fill it in.',
   extractHint: 'Safe to run again, for example after a CS2 update.',
   chooseFolder: 'Choose folder…',
 
