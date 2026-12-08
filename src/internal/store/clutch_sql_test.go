@@ -10,7 +10,7 @@ import (
 )
 
 // clutchFixture is one counted round with two clutches, written straight to
-// the tables the clutch SQL reads (player_ticks, events, rounds, players).
+// the tables the clutch SQL reads (round_player_sides, events, rounds, players).
 //
 //	tick 100: CT A, D alive; T B, C alive
 //	tick 200: D dies (B)           → A is a 1v2 on CT
@@ -18,6 +18,8 @@ import (
 //	tick 400: B dies (A)           → A wins the 1v2, B loses the 1v1
 //
 // Expected: A 1v2 won (kills 300, 400 inside the span), B 1v1 lost (no kills).
+// The alive count is the roster less the kills by each tick, so the fixture writes
+// the kill events and the roster only.
 func seedClutchFixture(t *testing.T, s *Store, id int64) {
 	t.Helper()
 	exec := func(q string, args ...any) {
@@ -32,20 +34,6 @@ func seedClutchFixture(t *testing.T, s *Store, id int64) {
 		  (?, 'A', 'Alice', 'ct'), (?, 'D', 'Dan', 'ct'), (?, 'B', 'Bob', 't'), (?, 'C', 'Cy', 't')`, id, id, id, id)
 	exec(`INSERT INTO round_player_sides (match_id, round, steam_id, side) VALUES
 		  (?, 1, 'A', 'ct'), (?, 1, 'D', 'ct'), (?, 1, 'B', 't'), (?, 1, 'C', 't')`, id, id, id, id)
-	alive := map[int][4]int{ // tick → alive flags for A, D, B, C
-		100: {1, 1, 1, 1},
-		200: {1, 0, 1, 1},
-		300: {1, 0, 1, 0},
-		400: {1, 0, 0, 0},
-	}
-	sides := [4]string{"ct", "ct", "t", "t"}
-	ids := [4]string{"A", "D", "B", "C"}
-	for _, tick := range []int{100, 200, 300, 400} {
-		for i := range ids {
-			exec(`INSERT INTO player_ticks (match_id, tick, steam_id, round, side, alive)
-				  VALUES (?, ?, ?, 1, ?, ?)`, id, tick, ids[i], sides[i], alive[tick][i])
-		}
-	}
 	exec(`INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim) VALUES
 		  (?, 1, 200, 1, 'kill', 'B', 'D'),
 		  (?, 2, 300, 1, 'kill', 'A', 'C'),
@@ -201,7 +189,7 @@ func seedAliveRosterFixture(t *testing.T, s *Store, id int64) {
 
 // TestXvYRosterRule pins the inclusive kill-tick rule and the
 // disconnect-within-round rule of the xvy metric (both read the roster, not
-// player_ticks).
+// a per-tick table).
 func TestXvYRosterRule(t *testing.T) {
 	s, err := Open(":memory:")
 	if err != nil {
@@ -251,7 +239,7 @@ func TestXvYRosterRule(t *testing.T) {
 
 // TestClutchRosterRule pins the inclusive kill-tick rule and the
 // disconnect-within-round rule of the clutch CTE's alive count (it reads the
-// roster, not player_ticks).
+// roster, not a per-tick table).
 func TestClutchRosterRule(t *testing.T) {
 	s, err := Open(":memory:")
 	if err != nil {

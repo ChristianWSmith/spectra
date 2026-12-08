@@ -10,7 +10,7 @@ import (
 )
 
 // windowPrev is the last positioned sample of one player on the tick stream —
-// the state the speed rule needs (the same rule the player_ticks writer used).
+// the state the speed rule needs (the rule the windows' speed values follow).
 type windowPrev struct {
 	tick  int32
 	round int

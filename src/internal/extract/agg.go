@@ -571,11 +571,10 @@ type firstTickMoney struct {
 	money int
 }
 
-// noteTickMoney records the first tick sample of each player in the round
-// the tick sink was just handed (the same samples, in the same order, that
-// feed TickSink.AddTicks). The sink's tick is non-decreasing, so the first
-// sample seen for a player is their earliest tick: the first row by tick
-// that the player_ticks table holds for that round.
+// noteTickMoney records the first tick sample of each player in the counted
+// round the frame belongs to (the same samples the windows read, in tick
+// order). The frames' ticks are non-decreasing, so the first sample seen for a
+// player is their earliest tick: the pre-buy account applyFirstTickMoney reads.
 func (a *agg) noteTickMoney(tick int32, round int, samples []models.TickSample) {
 	if a.firstMoney == nil {
 		a.firstMoney = make(map[firstTickKey]firstTickMoney)

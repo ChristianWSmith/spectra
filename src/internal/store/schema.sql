@@ -347,9 +347,9 @@ CREATE TABLE IF NOT EXISTS events (
 	-- (extract.agg.capDamage), so a query-time SUM(events.dmg) can
 	-- never reproduce it (round 5 of the golden demo: 206 raw dmg on
 	-- one victim, fold credits <=100); the fact is row-local at ingest.
-	-- The enemy gate stays OFF this column: the tick join (player_ticks
-	-- sides) and the actor columns carry it (the weapon_damage seed
-	-- spells all three).
+	-- The enemy gate stays OFF this column: the round_player_sides join
+	-- and the actor columns carry it (the weapon_damage seed spells all
+	-- three).
 	-- No migration: the baseline only CREATEs — a stale dev DB lacks
 	-- the column and must be re-imported (wipe + re-import).
 	capped_dmg INTEGER NOT NULL DEFAULT 0,
@@ -695,42 +695,6 @@ CREATE TABLE IF NOT EXISTS metric_deps (
 	PRIMARY KEY (metric_id, dep_name)
 );
 
--- Per-tick player state: one row per (match, tick, present participant) at
--- the state-change grain. A row is written only when a participant's round,
--- side or alive changes (the first observation of a participant is
--- always written). "No row" therefore means "no change in these fields",
--- never "absent": the alive count and the clutch survivor read the roster
--- (round_player_sides, kills, disconnects), not row presence.
---
--- Position, movement and weapon are NOT here. They are dense per-tick facts
--- and live on encounter_window_samples (see below). Raw positions and the
--- full sparse state stream stay in the per-match sidecar (internal/sidecar).
---
--- Population: the per-frame state population (every playing participant,
--- dead included, through the takeover routing), restricted to COUNTED rounds:
--- frames before the first counted round's start tick and frames while a
--- discarded (knife/warmup/post-match) round is current are never written.
--- steam_id is the accumulator key (a bot keeps its synthetic 0xFF key).
--- round is the stored (counted, 1..N) round number at that frame.
---
--- Lifecycle: the rows STREAM in during the parse (store.TickWriter, in
--- chunked transactions of at most tickChunkRows rows so no single
--- transaction holds the writer long), so the table is deliberately NOT a
--- childTables entry — SaveExtracted runs after the parse and would erase
--- the freshly streamed rows. A reprocess wipes the match's rows when its
--- writer is created, every import failure path deletes them with the
--- half-written sidecar, and DeleteMatchData clears them through
--- streamedChildTables (the FK cascade is the backstop).
-CREATE TABLE IF NOT EXISTS player_ticks (
-	match_id INTEGER NOT NULL REFERENCES matches(id) ON DELETE CASCADE,
-	tick     INTEGER NOT NULL,
-	steam_id TEXT    NOT NULL,
-	round    INTEGER NOT NULL DEFAULT 0,
-	side     TEXT    NOT NULL DEFAULT '',
-	alive    INTEGER NOT NULL DEFAULT 1,
-	PRIMARY KEY (match_id, tick, steam_id)
-);
-
 -- Tier 1 index pass (library-wide reads). Placed here because every table
 -- they target now exists (the baseline script runs top-to-bottom).
 --
@@ -787,14 +751,6 @@ CREATE INDEX IF NOT EXISTS idx_metric_values_match ON metric_values(match_id, me
 CREATE INDEX IF NOT EXISTS idx_metric_values_subject ON metric_values(subject_key, match_id, metric_id, dim);
 CREATE INDEX IF NOT EXISTS idx_metric_deps_dep ON metric_deps(dep_name);
 CREATE INDEX IF NOT EXISTS idx_match_trade_opps_steam ON match_trade_opps(steam_id, match_id);
--- idx_player_ticks_steam serves the library-wide per-player reads of the
--- tick table (one player's frames in one match, or across the library):
--- the match_id-first primary key cannot seek on steam_id, and a scan of
--- a ~1.3M-row-per-match table is the cost this block exists to avoid
--- Same leading-column mirror of the match_id-first key as the
--- other steam_id members.
-CREATE INDEX IF NOT EXISTS idx_player_ticks_steam ON player_ticks(steam_id, match_id);
-
 CREATE TABLE IF NOT EXISTS kill_tags (
 	match_id INTEGER NOT NULL REFERENCES matches(id) ON DELETE CASCADE,
 	seq INTEGER NOT NULL,
@@ -1245,9 +1201,8 @@ CREATE TABLE IF NOT EXISTS builtin_overrides (
 -- match); profile rows run library-wide (match_id 0). The bot predicate
 -- (store.HumanOnlyBySteamID's SQL form) is in every statement. A NULL value
 -- means no data and shows as a dash (ruling 23). dmg_no_kill, kill_conversion
--- and match_weapon_damage read round_player_sides (S09), and shots reads
--- player_ticks and is checked the same way: it is checked at the owner's
--- wipe gate, not before it (ruling 24).
+-- and match_weapon_damage read round_player_sides (S09). They are checked at
+-- the owner's wipe gate, not before it (ruling 24).
 INSERT OR IGNORE INTO metrics (name, title, short_name, expr, format, doc, origin, created_at) VALUES
 ('match_trade_rate', 'Trade success %', 'Trade success %',
  'SELECT ps.steam_id AS subject_key, '''' AS dim, 1.0*ps.trade_kills / mto.opps AS value FROM player_stats ps {{TRADE_OPPS}} WHERE ps.match_id = :match_id AND {{HUMAN:ps.steam_id}}',

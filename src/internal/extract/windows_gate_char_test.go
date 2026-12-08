@@ -54,10 +54,10 @@ type gateRecEvent struct {
 	samples []models.TickSample
 }
 
-// gateRecorder is PositionSink + TickSink at once: it copies every
-// delivery (the parse reuses its buffers) into one ordered stream,
-// preserving the exact interleaving the production windowCollector
-// consumed.
+// gateRecorder is PositionSink plus the counted-frame samples hook
+// (ParseOptions.countedSamples) at once: it copies every delivery (the parse
+// reuses its buffers) into one ordered stream, preserving the exact
+// interleaving the production windowCollector consumed.
 type gateRecorder struct {
 	events []gateRecEvent
 }
@@ -69,11 +69,10 @@ func (r *gateRecorder) AddFrame(tick int32, players []PositionPlayer) error {
 	return nil
 }
 
-func (r *gateRecorder) AddTicks(tick int32, round int, rate float64, samples []models.TickSample) error {
+func (r *gateRecorder) addTicks(tick int32, round int, rate float64, samples []models.TickSample) {
 	cp := make([]models.TickSample, len(samples))
 	copy(cp, samples)
 	r.events = append(r.events, gateRecEvent{kind: gateRecTick, tick: tick, round: round, rate: rate, samples: cp})
-	return nil
 }
 
 // totalSamples / totalEncounters size one window set for the delta table.
@@ -188,7 +187,7 @@ func TestGoldenDetectionGateCharacterization(t *testing.T) {
 		SmokeVoxels:    sink,
 		WindowOccluder: factory,
 		Positions:      rec,
-		Ticks:          rec,
+		countedSamples: rec.addTicks,
 	})
 	if err != nil {
 		t.Fatalf("Parse: %v", err)

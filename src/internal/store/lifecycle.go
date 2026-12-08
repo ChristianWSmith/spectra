@@ -651,9 +651,8 @@ func (s *Store) SetPositionMeta(matchID int64, sampleRate, frames int, encoding 
 	return affectedOrNotFound(res, "recording the position data")
 }
 
-// DeleteMatchData removes a match row and all of its child data — the
-// childTables and the parse-streamed streamedChildTables — in one
-// transaction. Returns ErrNotFound when no such match exists.
+// DeleteMatchData removes a match row and all of its child data (the
+// childTables) in one transaction. Returns ErrNotFound when no such match exists.
 func (s *Store) DeleteMatchData(id int64) error {
 	tx, err := s.db.Begin()
 	if err != nil {
@@ -678,7 +677,7 @@ func (s *Store) DeleteMatchData(id int64) error {
 	if err := markMatchWritesBehind(tx, id, matchDataTables(), steamIDs); err != nil {
 		return fmt.Errorf("couldn't delete the match data: %w", err)
 	}
-	for _, table := range append(append([]string(nil), childTables...), streamedChildTables...) {
+	for _, table := range childTables {
 		if _, err := tx.Exec(`DELETE FROM `+table+` WHERE match_id = ?`, id); err != nil {
 			return fmt.Errorf("couldn't delete the match data: %w", err)
 		}

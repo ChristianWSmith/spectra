@@ -1022,43 +1022,20 @@ func (im *Importer) process(item queueItem, ctx context.Context, cancel context.
 		im.failJob(jobID, matchID, models.StageParse, werr.Error(), false)
 		return
 	}
-	// Tick stream (player_ticks): rows stream into the store during the
-	// parse beside the sidecar writers — one parse, two consumers — in
-	// chunked transactions (store.TickWriter). It mirrors the sidecar's
-	// lifecycle exactly: the writer wipes a previous parse's rows at
-	// creation (reprocess), and cleanupPartial deletes the half-written
-	// rows together with the half-written sidecar on every failure path
-	// below, so a failed match never serves partial ticks. Abort stops the
-	// tick writer goroutine and waits for it before deleting the rows, so
-	// no tick write can land after the cleanup. A cleanup error is dropped
-	// like the sidecar's RemoveAll error: the job is already failing, and
-	// the next reprocess wipes the rows anyway.
-	var tw *store.TickWriter
+	// cleanupPartial removes the half-written sidecar on every failure path
+	// below, so a failed match never serves a partial parse.
 	cleanupPartial := func() {
 		_ = os.RemoveAll(sidecarPath)
-		if tw != nil {
-			_ = tw.Abort()
-		} else {
-			_ = im.st.DeletePlayerTicks(matchID)
-		}
 	}
 	// A panic anywhere below (the parser runs in this goroutine) must not leave
-	// the tick writer running or the half-written rows in place: clean up, then
-	// re-raise so the crash is still a crash. The normal paths never reach it.
+	// the half-written sidecar in place: clean up, then re-raise so the crash is
+	// still a crash. The normal paths never reach it.
 	defer func() {
 		if r := recover(); r != nil {
 			cleanupPartial()
 			panic(r)
 		}
 	}()
-	var terr error
-	tw, terr = im.st.NewTickWriter(matchID)
-	if terr != nil {
-		cleanupPartial()
-		im.failJob(jobID, matchID, models.StageParse, terr.Error(), false)
-		return
-	}
-
 	if err := os.RemoveAll(filepath.Join(sidecarPath, sidecar.VoiceDirName)); err != nil {
 		cleanupPartial()
 		im.failJob(jobID, matchID, models.StageParse, err.Error(), false)
@@ -1101,7 +1078,6 @@ func (im *Importer) process(item queueItem, ctx context.Context, cancel context.
 		// removes state.bin/idx with the rest on any failure below).
 		State: sw,
 		Voice: vw,
-		Ticks: tw,
 		// Per-tick grenade flight tracks ride the same Writer (tracks.go)
 		// — buffered during the parse, serialized to tracks.json at Close.
 		GrenadePaths: sw,
@@ -1160,14 +1136,6 @@ func (im *Importer) process(item queueItem, ctx context.Context, cancel context.
 	// The parse has ended: the save starts now (the sidecar closes and the
 	// one-transaction SaveExtracted below are the "saving" work).
 	rep.emit(models.StageStore, 0)
-
-	// Final tick chunk: flushed before the match row is saved, like the
-	// sidecar closes below — ready implies the tick rows are complete.
-	if err := tw.Close(); err != nil {
-		cleanupPartial()
-		im.failJob(jobID, matchID, models.StageStore, err.Error(), false)
-		return
-	}
 
 	// Voice index closes BEFORE the match row is saved — sidecar-first
 	// ordering: ready implies voice/*.idx exists (strictly better than the
@@ -1237,11 +1205,6 @@ func (im *Importer) process(item queueItem, ctx context.Context, cancel context.
 	// Equipment prices do NOT belong to the import: extraction delivers
 	// them straight into equipment_prices (mappack.SetEquipmentPriceSink,
 	// wired in main.go), so this pipeline never touches them.
-	if err := im.st.SettleMatchRows(matchID); err != nil {
-		cleanupPartial()
-		im.failJob(jobID, matchID, models.StageStore, err.Error(), false)
-		return
-	}
 	// The match row has landed: from here on the copy belongs to the
 	// saved match, not to this job (the deferred delete-on-fail above
 	// stops applying — including to the store/analyze failures below).
@@ -1409,9 +1372,6 @@ func (im *Importer) failJob(jobID, matchID int64, stage, errMsg string, cancelle
 	im.emitEvent(EventJobDone, JobDoneEvent{JobID: jobID, MatchID: matchID, Status: status, Error: errMsg})
 	im.emitEvent(EventLibraryChanged, LibraryChangedEvent{})
 }
-
-// The store's tick writer is the job body's extract.TickSink.
-var _ extract.TickSink = (*store.TickWriter)(nil)
 
 // emitEvent forwards to the injected Emit hook (nil-safe).
 func (im *Importer) emitEvent(name string, data any) {

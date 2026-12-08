@@ -99,7 +99,7 @@ const clutchPlaceholder = "{{CLUTCH_CTE}}"
 const alivePlaceholder = "{{ALIVE_CTE}}"
 
 // ClutchRows returns a match's 1vN clutches by round and start_tick, computed
-// from player_ticks and events over every counted round (no stored rows).
+// from the roster (round_player_sides) and events over every counted round (no stored rows).
 func (s *Store) ClutchRows(matchID int64) ([]models.Clutch, error) {
 	rows, err := s.db.Query(clutchRowsSQL, sql.Named("match_id", matchID))
 	if err != nil {

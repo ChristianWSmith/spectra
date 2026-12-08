@@ -152,7 +152,7 @@ type PlayerRoundStat struct {
 	// player_stats.won; 0 for an unknown side or undecided round).
 }
 
-// Clutch is one 1vN clutch as store.ClutchRows computes it from player_ticks
+// Clutch is one 1vN clutch as store.ClutchRows computes it from the roster and events
 // (alive-count situation; no stored table). KillTicks is a JSON array of int ticks.
 type Clutch struct {
 	MatchID      int64  `json:"matchId"`
