@@ -130,6 +130,11 @@ func TestSameSHAConcurrentImportsCleanLoser(t *testing.T) {
 		},
 	})
 
+	// Runs before the importer's Shutdown cleanup, so a failed assertion
+	// cannot leave Shutdown waiting on the parked worker.
+	release := sync.OnceFunc(func() { close(resume) })
+	t.Cleanup(release)
+
 	pathA := writeDemo(t, "dup-a.dem", content)
 	pathB := writeDemo(t, "dup-b.dem", content) // same bytes, different path
 	ids := im.Enqueue([]string{pathA, pathB})
@@ -141,7 +146,7 @@ func TestSameSHAConcurrentImportsCleanLoser(t *testing.T) {
 	// reaches its sha section fails instead of hanging)…
 	select {
 	case <-parked:
-	case <-time.After(5 * time.Second):
+	case <-time.After(60 * time.Second):
 		t.Fatal("no import reached its sha-critical section (StageCopy)")
 	}
 	loserJob := ids[0]
@@ -155,7 +160,7 @@ func TestSameSHAConcurrentImportsCleanLoser(t *testing.T) {
 	for i := 0; i < 2; i++ { // winner hashed before it parked; this is the loser's
 		select {
 		case <-hashes:
-		case <-time.After(5 * time.Second):
+		case <-time.After(60 * time.Second):
 			t.Fatalf("hash stage %d never announced — the loser never entered the pipeline", i+1)
 		}
 	}
@@ -163,7 +168,7 @@ func TestSameSHAConcurrentImportsCleanLoser(t *testing.T) {
 	// Release the winner: it creates the match row, then drops the gate —
 	// the loser's dedupe check can only run after that (the gate was held
 	// from before the winner's StageCopy until after its row create).
-	close(resume)
+	release()
 
 	winner := waitStatus(t, st, winnerJob, models.JobDone)
 	l := jobByID(t, st, loserJob)

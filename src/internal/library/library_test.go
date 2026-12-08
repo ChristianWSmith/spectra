@@ -103,7 +103,9 @@ func writeDemo(t *testing.T, name, content string) string {
 
 func waitStatus(t *testing.T, st *store.Store, jobID int64, want string) models.Job {
 	t.Helper()
-	deadline := time.Now().Add(5 * time.Second)
+	// A watchdog, not a speed limit: an import commits many times, and each
+	// commit waits for the disk.
+	deadline := time.Now().Add(60 * time.Second)
 	for time.Now().Before(deadline) {
 		jobs, err := st.ListJobs()
 		if err != nil {

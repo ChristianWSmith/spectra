@@ -389,7 +389,7 @@ export function deleteDemoFile(path) {
 // the map, firearms and grenades Spectra cannot fully use. Evaluated on every
 // read against the current CS2 data (models.EvaluateContent), never stored.
 export function getContentNotices(id) {
-  return LibraryService.GetContentNotices(id);
+  return metricValues.readRecordIn('match:' + id, 'GetContentNotices', {}, () => LibraryService.GetContentNotices(id));
 }
 
 // getWarnings returns the match-warnings PAGE: {messages, total} — the
