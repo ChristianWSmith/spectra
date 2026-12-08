@@ -1803,12 +1803,12 @@ console.log('N. loadout editor: categories, quantities, the order block both way
   );
   check(
     'the accepted card reads Unsaved, the other three stay Saved',
-    /Unsaved/.test(cardsOf()[0].textContent) &&
+    /unsaved/i.test(cardsOf()[0].textContent) &&
       cardsOf()
         .slice(1)
-        .every((c) => /Saved/.test(c.textContent) && !/Unsaved/.test(c.textContent)),
+        .every((c) => /saved/i.test(c.textContent) && !/unsaved/i.test(c.textContent)),
     cardsOf()
-      .map((c) => /Unsaved/.test(c.textContent))
+      .map((c) => /unsaved/i.test(c.textContent))
       .join(','),
   );
   check(
@@ -1833,9 +1833,9 @@ console.log('N. loadout editor: categories, quantities, the order block both way
   );
   check(
     'both accepted cards read Unsaved',
-    /Unsaved/.test(cardsOf()[0].textContent) && /Unsaved/.test(cardsOf()[1].textContent),
+    /unsaved/i.test(cardsOf()[0].textContent) && /unsaved/i.test(cardsOf()[1].textContent),
     cardsOf()
-      .map((c) => (/Unsaved/.test(c.textContent) ? 'U' : 'S'))
+      .map((c) => (/unsaved/i.test(c.textContent) ? 'U' : 'S'))
       .join(''),
   );
 
@@ -1866,7 +1866,7 @@ console.log('N. loadout editor: categories, quantities, the order block both way
   );
   check(
     'every card reads Saved again after the commit',
-    cardsOf().every((c) => /Saved/.test(c.textContent) && !/Unsaved/.test(c.textContent)),
+    cardsOf().every((c) => /saved/i.test(c.textContent) && !/unsaved/i.test(c.textContent)),
     cardsOf()
       .map((c) => c.textContent.replace(/\s+/g, ' ').slice(0, 40))
       .join(' | '),
@@ -1900,7 +1900,7 @@ console.log('N. loadout editor: categories, quantities, the order block both way
   );
   check(
     'the staged edit survives the rejection (card still Unsaved)',
-    /Unsaved/.test(cardsOf()[0].textContent),
+    /unsaved/i.test(cardsOf()[0].textContent),
     cardsOf()[0].textContent.replace(/\s+/g, ' ').slice(0, 120),
   );
   setConfigImpl = goodImpl;
@@ -1915,7 +1915,7 @@ console.log('N. loadout editor: categories, quantities, the order block both way
   await sleep(30);
   check(
     'reverting to the stored definition clears the chip',
-    !/Unsaved/.test(cardsOf()[0].textContent) && saveBtn().disabled,
+    !/unsaved/i.test(cardsOf()[0].textContent) && saveBtn().disabled,
     cardsOf()[0].textContent.replace(/\s+/g, ' ').slice(0, 120),
   );
 }
