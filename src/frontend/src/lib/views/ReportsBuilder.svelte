@@ -644,12 +644,8 @@
     </span>
             <button class="btn" onclick={runPreview} disabled={previewDisabled}>
               <span class="swap-label">
-                <span class="codicon codicon-play" class:swap-off={previewBusy} aria-hidden="true"></span>
-                <span class="chip-spin chip-spin-inline" class:swap-off={!previewBusy} aria-hidden="true"></span>
-              </span>
-              <span class="swap-label">
-                <span class:swap-off={previewBusy} aria-hidden={previewBusy}>{S.reportbuilder.preview}</span>
-                <span class:swap-off={!previewBusy} aria-hidden={!previewBusy}>{S.reportbuilder.running}</span>
+                <span class:swap-off={previewBusy} aria-hidden={previewBusy}><span class="codicon codicon-play" aria-hidden="true"></span> {S.reportbuilder.preview}</span>
+                <span class:swap-off={!previewBusy} aria-hidden={!previewBusy}><span class="chip-spin chip-spin-inline" aria-hidden="true"></span> {S.reportbuilder.running}</span>
               </span>
             </button>
             <button

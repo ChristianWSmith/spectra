@@ -335,6 +335,36 @@ test('the overall preload figure only grows across stage boundaries', async () =
   assert.ok(last > 0, 'the overall figure moved');
 });
 
+// The overall figure is held, not reset, through the indeterminate stages:
+// once a stage has completed, the bar stays determinate (pct > 0) for the
+// rest of the load, including parse / voice / events where the head has no
+// denominator. Before anything completes it is 0 (the spinner). While any
+// stage is pending it stays below 1, and it reads 1 only once settled.
+test('the overall preload figure holds through indeterminate stages and stays below 1 until settled', async () => {
+  fresh();
+  scriptGrenadeBundle();
+  const seen = [];
+  const p = preloadReplay(57, { force: true });
+  const off = onReplayPreloadProgress(57, (snap) => seen.push({ ...snap }));
+  try {
+    await p;
+  } finally {
+    off();
+  }
+  const pending = seen.filter((snap) => snap.stage !== '');
+  assert.ok(pending.length > 0, 'the load surfaced pending stages');
+  let determinate = false;
+  for (const snap of pending) {
+    if (snap.pct > 0) determinate = true;
+    if (determinate) {
+      assert.ok(snap.pct > 0, `figure dropped to 0 mid-load (${JSON.stringify(snap)})`);
+    }
+    assert.ok(snap.pct < 1, `figure reads 100 before the load settled (${JSON.stringify(snap)})`);
+  }
+  assert.ok(determinate, 'the figure became determinate once a stage completed');
+  assert.equal(seen[seen.length - 1].pct, 1, 'the figure reads 1 once every stage settled');
+});
+
 // --- The per-stage form (replayStages): the progressive slots' promises. ---
 // Every gated stage waits on the replay meta (the gate); nothing positions-,
 // state- or event-shaped is read before meta lands. Controllable deferreds:

@@ -138,11 +138,14 @@ function headStage(entry) {
 //
 // Two figures ride the snapshot. done/total/unit are the head stage's own
 // (the detail line names its bytes or images). pct is the OVERALL fraction
-// the bar shows: each stage is one share of the ledger, completed stages
-// count whole and the head counts its own fraction (0 while indeterminate).
-// Stages never reopen, so pct only grows, and it does not restart at a
-// stage boundary the way the head's done/total does. pct is 0 whenever the
-// head is indeterminate, which keeps the spinner's contract.
+// the bar shows: each stage is one share of the ledger; completed stages
+// count whole and the head counts its own fraction when it has a
+// denominator. An indeterminate head holds the overall value at the
+// completed share, so the bar stays determinate from the first completed
+// stage until the ledger settles: it never drops to 0 through parse, voice
+// or events. Before any stage completes pct is 0 (the spinner). Stages never
+// reopen, so pct only grows. While any stage is pending pct stays below 1;
+// it reads 1 only once every stage has settled.
 function publish(entry) {
   const st = headStage(entry);
   const p = {
@@ -153,12 +156,13 @@ function publish(entry) {
     pct: 0,
   };
   const headFrac = p.total > 0 ? Math.min(1, p.done / p.total) : 0;
+  let completed = 0;
+  for (const name of STAGES) if (entry.stages.get(name).complete) completed++;
   if (!st) {
     p.pct = 1; // every stage settled: the figure stays at its end, it does not reset
-  } else if (p.total > 0) {
-    let completed = 0;
-    for (const name of STAGES) if (entry.stages.get(name).complete) completed++;
-    p.pct = (completed + headFrac) / STAGES.length;
+  } else if (completed > 0) {
+    // Capped below 1: the last stage's own 100% is not "loaded" until it settles.
+    p.pct = Math.min(0.999, (completed + headFrac) / STAGES.length);
   }
   const bucket = Math.floor(headFrac * 1000);
   const sig = `${p.stage}|${p.total}|${p.unit}|${bucket}|${Math.floor(p.pct * 1000)}`;

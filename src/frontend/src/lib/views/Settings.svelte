@@ -1171,12 +1171,8 @@
           onclick={onFreeAllCopies}
         >
           <span class="swap-label">
-            <span class="codicon codicon-trash" class:swap-off={dataBusy} aria-hidden="true"></span>
-            <span class="chip-spin chip-spin-inline" class:swap-off={!dataBusy} aria-hidden="true"></span>
-          </span>
-          <span class="swap-label">
-            <span class:swap-off={dataBusy} aria-hidden={dataBusy}>{S.settings.freeAllCopies}</span>
-            <span class:swap-off={!dataBusy} aria-hidden={!dataBusy}>{S.settings.freeing}</span>
+            <span class:swap-off={dataBusy} aria-hidden={dataBusy}><span class="codicon codicon-trash" aria-hidden="true"></span> {S.settings.freeAllCopies}</span>
+            <span class:swap-off={!dataBusy} aria-hidden={!dataBusy}><span class="chip-spin chip-spin-inline" aria-hidden="true"></span> {S.settings.freeing}</span>
           </span>
         </button>
       </div>
@@ -1521,11 +1517,8 @@
         </button>
         <button class="btn primary" disabled={installBusy || !installPath.trim()} onclick={doInstall}>
           <span class="swap-label">
-            <span class="chip-spin chip-spin-inline" class:swap-off={!installBusy} aria-hidden="true"></span>
-          </span>
-          <span class="swap-label">
             <span class:swap-off={installBusy} aria-hidden={installBusy}>{S.settings.installFromPath}</span>
-            <span class:swap-off={!installBusy} aria-hidden={!installBusy}>{S.settings.installing}</span>
+            <span class:swap-off={!installBusy} aria-hidden={!installBusy}><span class="chip-spin chip-spin-inline" aria-hidden="true"></span> {S.settings.installing}</span>
           </span>
         </button>
       </div>
