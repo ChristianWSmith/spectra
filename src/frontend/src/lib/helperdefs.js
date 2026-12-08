@@ -28,7 +28,7 @@ import { chatTag, round1, fmtInt, fmt1, fmt2, fmtMoney, fmtMs, fmtClock, fmtZero
 import { isCounted } from './rounds.js';
 import { roundsByNumber } from './replay/landmarks.js';
 import { buildHash } from './router.js';
-import { playerSideClassAt, sideClassOf, pickPlayer, resolveSide } from './teams.js';
+import { playerSideAt, playerTeamClass, sideClassOf, pickPlayer, resolveSide } from './teams.js';
 import * as S from './strings/index.js';
 import { progressive } from './progressive.js';
 import { barRow, bySide, econColumns, econValue, gearLoadout, lossPips, verdictRanks, BUY_CLASSES } from './econ.js';
@@ -37,10 +37,8 @@ import { moneyResetIndexes, pistolRounds, roundEndTick, roundIndexLabel, roundSc
 import { eraOf, flipIndexes, sideAtRound, sideInEra, startSideFor, teamKeyAt, winnerTeamKey } from './sideparity.js';
 import { synthTeamName, teamNames, teamClass } from './teams.js';
 export { econColumns, econValue, gearLoadout, verdictRanks, entryLoopAround, entryLoopSpan, eraOf, flipIndexes, isSteam, lossPips, moneyResetIndexes, roundEndTick, roundIndexLabel, roundScoreLabel, roundStartTick, scoreThrough, separatorAfter, separatorFlags, sideAtRound, sideInEra, startSideFor, synthTeamName, teamKeyAt, teamNames, teamClass, winnerTeamKey };
-export { BUY_CLASSES, barRow, bySide, pickPlayer, resolveSide, roundsByNumber, asTick, sideClassOf, round1, fmtInt, fmt1, fmt2, fmtMoney, fmtMs, fmtClock, fmtZeroDash, tickSeconds, normTickRate, roundClock, chatClock, isCounted };
+export { BUY_CLASSES, barRow, bySide, pickPlayer, resolveSide, roundsByNumber, asTick, sideClassOf, playerSideAt, playerTeamClass, round1, fmtInt, fmt1, fmt2, fmtMoney, fmtMs, fmtClock, fmtZeroDash, tickSeconds, normTickRate, roundClock, chatClock, isCounted };
 export { DASH, chatTag } from './fmt.js';
-// playerSideClassAt is teams.js's (the one implementation); a builtin imports it from here.
-export { playerSideClassAt };
 // Match routes: the match's route, its tab, and the rounds tab opened at a round.
 // matchPath and matchTab are the BACK form: a route without its leading slash, as a
 // back= query value carries it (the router reads a slashed hash). A navigation target
@@ -115,12 +113,15 @@ export function roundWinnerName(rounds, sideSwitches, roundNumber, winnerSide, n
 export function roundWinnerTeam(rounds, sideSwitches, roundNumber, winnerSide) {
   return winnerTeamKey(rounds, sideSwitches, roundNumber, winnerSide) || '';
 }
-// roundSideClassOf binds playerSideClassAt to a panel's match data: the returned
-// (roundNumber, steamId, name) → class reads the data as it is at each call.
+// roundSideClassOf binds playerTeamClass to a panel's match data: the returned
+// (roundNumber, steamId, name) → the player's TEAM colour class, read from the data
+// as it is at each call. The name colour never depends on the round (a team keeps its
+// colour all match); roundNumber is taken only so existing (round, steam, name) callers
+// keep their shape. The name is historical: the util panel (builtins/util/UtilLog) calls it.
 export function roundSideClassOf(getScope) {
-  return (roundNumber, steamId, name) => {
-    const { players, sideSwitches, rounds } = getScope();
-    return playerSideClassAt(players, sideSwitches, rounds, roundNumber, steamId, name);
+  return (_roundNumber, steamId, name) => {
+    const { players } = getScope();
+    return playerTeamClass(players, steamId, name);
   };
 }
 

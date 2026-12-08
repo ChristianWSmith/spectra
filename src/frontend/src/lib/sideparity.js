@@ -19,7 +19,7 @@
 // first-half side, for custom components (spectra/helpers); teamKeyAt
 // maps a round's side onto the TEAM behind it for per-team rollups;
 // sideAtRound maps a round NUMBER onto the side played in that round for
-// the per-round name colors (lib/teams.js playerSideClassAt); and
+// the per-round side value (lib/teams.js playerSideAt, the chat tag); and
 // winnerTeamKey maps a round's winner side onto the winning TEAM for the
 // per-round winner cells (components/WinnerCell.svelte).
 

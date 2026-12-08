@@ -819,9 +819,13 @@ Canonical homes (extend these, don't fork them):
 - **Chips are lowercase** (owner, 2026-12-08): the base `.chip` rule in `style.css` lowercases every chip's text. Keep a chip's case only for a name, code or value that owns its case (team and player names, CT/T, W/L, kill-flag codes, round labels, user-typed tokens, SQL types): add `keep-case` (or `keepCase` on `<Chip>`) and list it with a reason in `src/lib/chipcase.test.js`.
   Write chip-only catalog strings in lowercase; the test fails a capitalized one in a chip's text position.
 - **Design language — color vs pattern:** the side pair is "CT blue"
-  (`--ct`) / T-orange (`--t`). COLOR = the side at that moment (`--ct` /
-  `--t`, swaps at side switches; per-round names via
-  `teams.playerSideClassAt`, canvas via `renderer.js` `sideFromFlags`);
+  (`--ct`) / T-orange (`--t`). In the Match view, player and team names
+  ALWAYS take the team colour (`--team-a` / `--team-b`, fixed for the whole
+  match, via `teams.playerTeamClass` / `teamClass`): never the side, even
+  after a halftime swap. The side colour marks the side itself (side chips,
+  side columns, bars, round-winner markers). COLOR = the side at that moment
+  (`--ct` / `--t`, swaps at side switches; canvas via `renderer.js`
+  `sideFromFlags`);
   PATTERN = team identity wherever the medium carries one (solid vs
   dashed series lines, solid vs striped bars/swatches, position like the
   round-strip arrow); no pattern possible → the team's own colour

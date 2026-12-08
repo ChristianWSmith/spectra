@@ -273,10 +273,10 @@ textarea.mono {
   color: var(--team-b);
 }
 
-/* Side colors for PER-ROUND name surfaces — the side a player had in THAT
-   round (lib/teams.js playerSideClassAt → sideparity.sideAtRound), the
-   counterpart of the team-identity pair above for aggregate surfaces. The
-   same :root prefix for the same reason: the class must beat the component
+/* Side colors: the side itself (side chips, side columns, bars). Player and
+   team NAMES never take these in the Match view: they take the team pair
+   above (lib/teams.js playerTeamClass). The same :root prefix for the same
+   reason: the class must beat the component
    rules that set color on a name link (.name-link / .comb-name-btn in
    style-m3b.css) while hover states still win (they add a pseudo-class).
    For chips and score spans the plain .ct/.t spellings still apply. */

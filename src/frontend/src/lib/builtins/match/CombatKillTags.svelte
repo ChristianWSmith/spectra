@@ -20,8 +20,8 @@
   const id = $derived(context.matchId);
 
   let killTags = $state([]);
-  // The match's kill tags, with its side data (the team-identity colours on names,
-  // the per-round side colours, the row clock) and the error line.
+  // The match's kill tags, with its match data (the team colour of each name,
+  // the row clock) and the error line.
   const combat = combatPanel(
     () => spectra,
     () => id,
@@ -39,7 +39,7 @@
   const rounds = $derived(combat.rounds);
   const tickRate = $derived(combat.tickRate);
   const loopSecs = $derived(combat.loopSecs);
-  const playerRoundCls = combat.playerRoundCls;
+  const nameCls = combat.nameCls;
 
   const rbn = $derived(roundsByNumber(rounds));
 
@@ -194,7 +194,7 @@
               name={g.aName || DASH}
               nav={spectra.navigate}
               variant="name-link"
-              cls={playerRoundCls(g.round, g.aSteam, g.aName)}
+              cls={nameCls(g.round, g.aSteam, g.aName)}
               title={S.fill(S.combat.openProfileName, { name: g.aName })}
             />
           </td>
@@ -204,7 +204,7 @@
               name={g.bName || DASH}
               nav={spectra.navigate}
               variant="name-link"
-              cls={playerRoundCls(g.round, g.bSteam, g.bName)}
+              cls={nameCls(g.round, g.bSteam, g.bName)}
               title={S.fill(S.combat.openProfileName, { name: g.bName })}
             />
           </td>

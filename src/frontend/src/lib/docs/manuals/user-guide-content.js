@@ -206,6 +206,8 @@ Charts, Utility throw log) and **Aim** (Encounters, Weapons). Overview, Position
 The tab you are on travels with you: open a round, the replay or a player's
 profile from a tab, go back, and you land on that same tab again.
 
+Every player name and team name in the Match tabs takes its team's colour, lime or magenta (the team that finished on CT is lime). A team keeps that colour all match, whichever side it plays in a round. The CT and T colours mark the sides themselves, in the side chips, side columns and bars, and never a name.
+
 **Overview** — top-player cards. Each card is one player, picked by the z-score over the
 favourable stats (kills, deaths and assists per round, ADR, KAST %, opening success, trade rate and
 clutch wins), with ADR breaking ties. The card names the player and their team, then shows the two

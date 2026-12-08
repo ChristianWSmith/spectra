@@ -4,7 +4,7 @@
   import { sideSwitchesOf } from 'spectra/helpers';
   import { EmptyNote } from 'spectra/helpers';
   import { Slot } from 'spectra/helpers';
-  import { roundSideClassOf, teamClass, sideClassOf, namesOf, rosterOf } from 'spectra/helpers';
+  import { playerSideAt, teamClass, namesOf, rosterOf } from 'spectra/helpers';
   import {
     SQL_ROSTER,
     SQL_TEAMS,
@@ -264,12 +264,6 @@
 
   const backTo = () => back || matchPath(matchId ?? context.matchId);
 
-  // A player's colour in a round, from this match's roster, rounds and switches.
-  const playerRoundCls = roundSideClassOf(() => ({
-    players: data.roster.map((r) => ({ steamId: r[0], name: r[1], side: r[2] })),
-    sideSwitches: data.switches,
-    rounds: data.rounds,
-  }));
   function winnerName(d, r) {
     return roundWinnerName(d.rounds, d.switches, r.number, r.winner, d.teams);
   }
@@ -316,8 +310,8 @@
   }
   // The side a chat speaker held this round (team chat tags it); '' when unknown.
   function sideOfSpeaker(n, c) {
-    const k = playerRoundCls(n, c.steamId, c.name);
-    return k === sideClassOf('ct') ? 'ct' : k === sideClassOf('t') ? 't' : '';
+    const players = data.roster.map((r) => ({ steamId: r[0], name: r[1], side: r[2] }));
+    return playerSideAt(players, data.switches, data.rounds, n, c.steamId, c.name);
   }
 </script>
 

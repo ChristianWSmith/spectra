@@ -26,7 +26,7 @@ registerHooks({
 const copies = await import('./helperdefs.js');
 import { fmtMs, fmtClock, fmtMoney, fmtInt, roundClock, fmtZeroDash, chatClock, chatTag } from './fmt.js';
 import { roundIndexLabel, roundScoreLabel, separatorFlags, moneyResetIndexes, roundStartTick, roundEndTick, isCounted } from './rounds.js';
-import { teamNames, playerSideClassAt, teamClass } from './teams.js';
+import { teamNames, playerSideAt, playerTeamClass, teamClass } from './teams.js';
 import { sideAtRound, winnerTeamKey, teamKeyAt, flipIndexes } from './sideparity.js';
 import { econValue, lossPips } from './econ.js';
 import { entryLoopAround, entryLoopSpan } from './nav.js';
@@ -121,9 +121,14 @@ test('the side and team helpers match sideparity.js and teams.js', () => {
     for (const who of [['76561198000000001', ''], ['', 'bravo'], ['', 'nobody'], ['76561198000000009', '']]) {
       for (const n of [1, 13, 29]) {
         assert.equal(
-          copies.playerSideClassAt(players, sw, ROUNDS, n, who[0], who[1]),
-          playerSideClassAt(players, sw, ROUNDS, n, who[0], who[1]),
-          `playerSideClassAt(${who}, ${n}, ${sw})`,
+          copies.playerSideAt(players, sw, ROUNDS, n, who[0], who[1]),
+          playerSideAt(players, sw, ROUNDS, n, who[0], who[1]),
+          `playerSideAt(${who}, ${n}, ${sw})`,
+        );
+        assert.equal(
+          copies.playerTeamClass(players, who[0], who[1]),
+          playerTeamClass(players, who[0], who[1]),
+          `playerTeamClass(${who})`,
         );
       }
     }
