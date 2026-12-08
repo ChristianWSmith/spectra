@@ -643,29 +643,6 @@ func (s *Store) ClearHistory() error {
 
 // ---- saved queries (write handle; unique names) ----
 
-// ListSavedQueries returns named console queries (name ASC).
-func (s *Store) ListSavedQueries() ([]models.SavedQueryRow, error) {
-	rows, err := s.db.Query(
-		`SELECT id, ` + savedQueryCols + ` FROM saved_queries ORDER BY name ASC`,
-	)
-	if err != nil {
-		return nil, fmt.Errorf("couldn't load the saved queries: %w", err)
-	}
-	defer rows.Close()
-	var out []models.SavedQueryRow
-	for rows.Next() {
-		var r models.SavedQueryRow
-		if err := rows.Scan(&r.ID, &r.Name, &r.Description, &r.SQL, &r.CreatedAt); err != nil {
-			return nil, fmt.Errorf("couldn't load the saved queries: %w", err)
-		}
-		out = append(out, r)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("couldn't load the saved queries: %w", err)
-	}
-	return out, nil
-}
-
 // Saved-query window bounds (ListSavedQueriesPage's rows per window).
 const (
 	// ListSavedQueriesPageSize is the default window (the SQL console's
@@ -678,7 +655,7 @@ const (
 
 // ListSavedQueriesPage returns ONE keyset window of the saved-query
 // list: the rows strictly after the cursor name (afterName "" starts the
-// first window) in ListSavedQueries' exact name ASC order, limited to
+// first window) in name ASC order, limited to
 // limit rows (<= 0 means ListSavedQueriesPageSize, clamped to
 // ListSavedQueriesPageMaxRows). HasNext reports whether another window
 // exists beyond the returned rows (the query reads limit+1 rows — a
@@ -692,10 +669,6 @@ const (
 // ErrNotFound: `name > ?` is a POSITION in the order, and deleting the
 // row it named moves no other row's position. "" is the first-window
 // sentinel (no stored name can equal it).
-//
-// ListSavedQueries itself (the unbounded read the paging tests use as
-// their reference order) stays untouched — only the console's list view
-// pages.
 func (s *Store) ListSavedQueriesPage(afterName string, limit int) (*models.SavedQueryPage, error) {
 	if limit <= 0 {
 		limit = ListSavedQueriesPageSize
