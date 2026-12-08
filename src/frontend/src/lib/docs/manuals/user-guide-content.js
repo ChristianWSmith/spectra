@@ -179,7 +179,7 @@ back to the last match you had open. It is a header and a row of tabs.
 
 The two team names and the final scoreline, then **Watch replay** (the primary action — it opens
 the replay at its default starting point; if a replay is still running in the background, it returns to that replay where you left it), followed by the map, the match duration, the patch,
-and the match's status chip. A lock badge after the chip means the match has encrypted chat whose key
+and the match's status chip. The map's logo, when Spectra has one for it, sits centred in the header between the names and the **?** help button. A lock badge after the chip means the match has encrypted chat whose key
 is missing; its tooltip says the matching \`.dem.info\` file is needed to read it. If the import produced warnings, a dismissible **Import warnings**
 panel lists them — a very long list shows its opening entries and says how many more there are;
 when there are none it says *None — this demo imported cleanly.*
