@@ -215,8 +215,7 @@
     {LABELS[status] || status || DASH}
     {#if pct != null && status !== 'ready' && status !== 'failed'}
       <span class="chip-bar" aria-hidden="true">
-        <span class="chip-bar-fill" class:indeterminate={pct === 0} style="width:{pct || 100}%"></span>
-        <span class="chip-bar-sheen"></span>
+        <span class="chip-bar-fill" class:indeterminate={pct === 0} style="width:{pct || 100}%"></span><span class="chip-bar-sheen"></span>
       </span>
       {#if inlineLabel}
         <span class="chip-pct">{inlineLabel}</span>

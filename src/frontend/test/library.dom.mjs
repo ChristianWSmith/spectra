@@ -3252,7 +3252,7 @@ bindings.LibraryService.ListJobs = () => Promise.resolve(sJobsNow);
 const sTarget = document.createElement('div');
 document.body.appendChild(sTarget);
 // The match table is the first .lib-table (the import-dir table comes after it).
-const sRows = () => [...sTarget.querySelector('.lib-table').querySelectorAll('tbody tr:not(.lib-skel)')];
+const sRows = () => [...sTarget.querySelector('.lib-body .lib-table').querySelectorAll('tbody tr:not(.lib-skel)')];
 const sDump = () => sRows().map((r) => r.textContent.replace(/\s+/g, ' ').slice(0, 60)).join(' | ');
 const sSettle = async (cond) => {
   const t0 = Date.now();
@@ -3313,7 +3313,7 @@ sJobsNow = [];
 sRowsNow = [];
 const sTarget2 = document.createElement('div');
 document.body.appendChild(sTarget2);
-const sRows2 = () => [...sTarget2.querySelector('.lib-table').querySelectorAll('tbody tr:not(.lib-skel)')];
+const sRows2 = () => [...sTarget2.querySelector('.lib-body .lib-table').querySelectorAll('tbody tr:not(.lib-skel)')];
 const sInst2 = mount(mod.default, { target: sTarget2, props: { query: {} } });
 await sSettle(() => sRows2().length === 0);
 sJobsNow = [sJob({ status: 'running', matchId: 88, progress: 0.9, stage: 'store' })];
