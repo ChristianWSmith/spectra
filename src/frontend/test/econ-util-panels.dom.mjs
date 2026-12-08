@@ -184,7 +184,29 @@ const METRIC_IDS = [
   'raw_round_player_round_deaths', 'unrelated_probe',
   'team_force_win_rate', 'team_pistol_win_rate', 'team_eco_win_rate', 'team_full_win_rate',
   'team_buy_class_win_rate', 'team_buy_class_rounds', 'team_buy_class_avg_equip',
+  'team_round_util_damage', 'team_round_util_blind_ms', 'team_round_smokes_thrown',
 ];
+// The team-by-round utility metrics the charts read: one row per (team's final side, round), 0 included,
+// the Go statements' counting over the UTIL rows (damage column 11, flash_ms column 12, kind column 6).
+const TEAM_ROUND_VALUE = {
+  team_round_util_damage: (u) => u[11],
+  team_round_util_blind_ms: (u) => u[12],
+  team_round_smokes_thrown: (u) => (u[6] === 'smoke' ? 1 : 0),
+};
+function teamRoundReads(ids) {
+  const side = new Map(ROSTER.map((r) => [r[0], r[2]]));
+  const out = [];
+  for (const name of Object.keys(TEAM_ROUND_VALUE).filter((n) => ids.includes(idOf(n)))) {
+    for (const [round] of ROUNDS) {
+      for (const key of ['ct', 't']) {
+        let value = 0;
+        for (const u of UTIL) if (u[3] === round && side.get(u[4]) === key) value += TEAM_ROUND_VALUE[name](u);
+        out.push({ metricId: idOf(name), subjectKey: key, dim: String(round), value, valueKey: '' });
+      }
+    }
+  }
+  return out;
+}
 const DEFS = METRIC_IDS.map((name, i) => ({ id: i + 1, name, scope: 'match' }));
 const idOf = (name) => DEFS.find((d) => d.name === name).id;
 
@@ -251,6 +273,7 @@ const reads = {
     matchId !== MATCH
       ? []
       : [
+          ...teamRoundReads(ids),
           ...MATCH_VALUES.filter(([name]) => ids.includes(idOf(name))).map(([name, key, value]) => ({
             metricId: idOf(name),
             subjectKey: key,
@@ -506,8 +529,8 @@ await settle(6);
 const flashRows = [...root.querySelectorAll('.util-nade')];
 check('the flash filter keeps the round 1 flash in the open round, and the count reads all five', flashRows.length === 1 && text(root.querySelector('.util-filters .muted')) === '2 of 5 grenades',
   `${flashRows.length} ${text(root.querySelector('.util-filters .muted'))}`);
-check('the damage card hides when the filtered throws draw no damage', !root.querySelector('.util-card-damage'));
-check('the blind card stays: blind time is drawable under the flash filter', !!root.querySelector('.util-card-blind'));
+check('the damage card stays under the flash filter: the charts are the match, not the filter', !!root.querySelector('.util-card-damage'));
+check('the blind card stays: blind time is drawn under the flash filter too', !!root.querySelector('.util-card-blind'));
 // Reset to every kind checked (CR3-052: the default); [] would check none and hide every throw.
 await setKindsFor(['flash', 'he', 'smoke']);
 await settle(6);

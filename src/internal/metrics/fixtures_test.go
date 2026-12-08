@@ -2076,6 +2076,21 @@ var builtinSeed = []struct {
 		interpretation: "Formula: (x - mean) ÷ population sd over the match's players with a trade success rate value; NULL when sd is 0. addressed per player (no partition), over the joined sources.",
 	},
 	{
+		name: "team_round_util_damage", expr: "WITH tu AS (SELECT rps.round AS round, rsc.team AS team, SUM(ue.damage) AS v FROM utility_events AS ue JOIN round_player_sides AS rps ON rps.match_id = ue.match_id AND rps.round = ue.round AND rps.steam_id = ue.thrower JOIN round_side_classes AS rsc ON rsc.match_id = rps.match_id AND rsc.round = rps.round AND rsc.side = rps.side WHERE ue.match_id = :match_id AND rsc.team <> '' AND ue.thrower <> '' AND NOT is_bot_key(ue.thrower) GROUP BY rps.round, rsc.team) SELECT rsc.team AS subject_key, CAST(rsc.round AS TEXT) AS dim, COALESCE(tu.v, 0) AS value FROM round_side_classes AS rsc LEFT JOIN tu ON tu.round = rsc.round AND tu.team = rsc.team WHERE rsc.match_id = :match_id AND rsc.team <> ''",
+		scope: "match", subject: "team", format: "int", shortName: "",
+		interpretation: "Formula: sum(utility_events.damage) of the grenades the team's players threw in the round, humans only — addressed per team, dim = round. A round with no throws is 0.",
+	},
+	{
+		name: "team_round_util_blind_ms", expr: "WITH tu AS (SELECT rps.round AS round, rsc.team AS team, SUM(ue.flash_ms) AS v FROM utility_events AS ue JOIN round_player_sides AS rps ON rps.match_id = ue.match_id AND rps.round = ue.round AND rps.steam_id = ue.thrower JOIN round_side_classes AS rsc ON rsc.match_id = rps.match_id AND rsc.round = rps.round AND rsc.side = rps.side WHERE ue.match_id = :match_id AND rsc.team <> '' AND ue.thrower <> '' AND NOT is_bot_key(ue.thrower) GROUP BY rps.round, rsc.team) SELECT rsc.team AS subject_key, CAST(rsc.round AS TEXT) AS dim, COALESCE(tu.v, 0) AS value FROM round_side_classes AS rsc LEFT JOIN tu ON tu.round = rsc.round AND tu.team = rsc.team WHERE rsc.match_id = :match_id AND rsc.team <> ''",
+		scope: "match", subject: "team", format: "int", shortName: "",
+		interpretation: "Formula: sum(utility_events.flash_ms) of the flashes the team's players threw in the round, every blind counted (friendly too), humans only — addressed per team, dim = round. No flashes: 0.",
+	},
+	{
+		name: "team_round_smokes_thrown", expr: "WITH tu AS (SELECT rps.round AS round, rsc.team AS team, SUM(CASE WHEN ue.kind = 'smoke' THEN 1 ELSE 0 END) AS v FROM utility_events AS ue JOIN round_player_sides AS rps ON rps.match_id = ue.match_id AND rps.round = ue.round AND rps.steam_id = ue.thrower JOIN round_side_classes AS rsc ON rsc.match_id = rps.match_id AND rsc.round = rps.round AND rsc.side = rps.side WHERE ue.match_id = :match_id AND rsc.team <> '' AND ue.thrower <> '' AND NOT is_bot_key(ue.thrower) GROUP BY rps.round, rsc.team) SELECT rsc.team AS subject_key, CAST(rsc.round AS TEXT) AS dim, COALESCE(tu.v, 0) AS value FROM round_side_classes AS rsc LEFT JOIN tu ON tu.round = rsc.round AND tu.team = rsc.team WHERE rsc.match_id = :match_id AND rsc.team <> ''",
+		scope: "match", subject: "team", format: "int", shortName: "",
+		interpretation: "Formula: count(utility_events of kind smoke) the team's players threw in the round, humans only — addressed per team, dim = round (subject = the team's final side). A round with no smokes is 0.",
+	},
+	{
 		name: "team_smokes_thrown", expr: "WITH pt AS (SELECT DISTINCT rps.match_id AS match_id, rps.steam_id AS steam_id, rsc.team AS team FROM round_player_sides AS rps JOIN round_side_classes AS rsc ON rsc.match_id = rps.match_id AND rsc.round = rps.round AND rsc.side = rps.side WHERE rps.match_id = :match_id AND rsc.team <> '' AND rps.steam_id <> '' AND NOT is_bot_key(rps.steam_id)), th AS (SELECT thrower AS steam_id, COUNT(*) AS n FROM utility_events WHERE match_id = :match_id AND kind = 'smoke' GROUP BY thrower) SELECT grp AS subject_key, '' AS dim, v AS value FROM (SELECT pt.match_id AS mid, pt.team AS grp, SUM(COALESCE(th.n, 0)) AS v FROM pt LEFT JOIN th ON th.steam_id = pt.steam_id GROUP BY mid, grp ORDER BY mid, grp) WHERE mid = :match_id",
 		scope: "match", subject: "team", format: "int", shortName: "",
 		interpretation: "Formula: sum(count of utility_events of kind smoke) over the team players (the smokes_thrown counting), addressed per team (no partition), over the joined sources.",

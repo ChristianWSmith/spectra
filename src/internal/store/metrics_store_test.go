@@ -235,6 +235,9 @@ var schemaSeededBuiltins = map[string]struct{ scope, format, shortName string }{
 	"team_molotovs_thrown":          {"match", "int", ""},
 	"team_decoys_thrown":            {"match", "int", ""},
 	"team_util_nades":               {"match", "int", ""},
+	"team_round_util_damage":        {"match", "int", ""},
+	"team_round_util_blind_ms":      {"match", "int", ""},
+	"team_round_smokes_thrown":      {"match", "int", ""},
 	"match_team_kills":              {"match", "int", ""},
 	"match_team_damage":             {"match", "int", ""},
 	"match_team_assists":            {"match", "int", ""},
@@ -885,12 +888,12 @@ func TestListMetricsPageWindowsTileListOrder(t *testing.T) {
 	}
 
 	ref := metricRowsRef(t, s)
-	if len(ref) != 594 {
-		t.Fatalf("reference list = %d rows, want 594 (361 builtins + 230 user + 3 plugin, 361 = 364 less the 3 clutch HP builtins, 2026-12-08; 364 = 372 less the 8 zone builtins; 372 = 371 + team_hero_win_rate, 2026-12-06; 371 = 366 + the 5 phase 4 step 9 P1 set-form cells profile_kpr_delta, profile_dpr_delta, profile_kd_delta, profile_adr_delta and profile_clutch_win_delta, 366 = 351 + the 15 phase 4 steps 7-8 cells, 351 = 347 + profile_winrate_delta, profile_winrate_notable, profile_kast_delta and profile_opening_delta (phase 4 steps 5-6); 347 = 345 + profile_window_matches and profile_baseline_winrate (phase 4 steps 3-4); 345 = 344 + profile_window_winrate (phase 4 step 2); after the 2026-12-01 truly-unused removal of career_mvps, career_map_wins, match_suicides, team_adr, raw_round_duration_s; 349 builtins before; +2 career_opponent_win_with and career_opponent_win_without 2026-12-01; +2 career_zone_kd/career_zone_share 2026-11-30; +1 career_avg_flash_assists; +1 team_util_nades 2026-12-01; 344 builtins at main 136901e6)", len(ref))
+	if len(ref) != 597 {
+		t.Fatalf("reference list = %d rows, want 597 (364 builtins + 230 user + 3 plugin, 364 = 361 + the 3 team-by-round utility seeds of 2026-12-08; 361 = 364 less the 3 clutch HP builtins, 2026-12-08; 364 = 372 less the 8 zone builtins; 372 = 371 + team_hero_win_rate, 2026-12-06; 371 = 366 + the 5 phase 4 step 9 P1 set-form cells profile_kpr_delta, profile_dpr_delta, profile_kd_delta, profile_adr_delta and profile_clutch_win_delta, 366 = 351 + the 15 phase 4 steps 7-8 cells, 351 = 347 + profile_winrate_delta, profile_winrate_notable, profile_kast_delta and profile_opening_delta (phase 4 steps 5-6); 347 = 345 + profile_window_matches and profile_baseline_winrate (phase 4 steps 3-4); 345 = 344 + profile_window_winrate (phase 4 step 2); after the 2026-12-01 truly-unused removal of career_mvps, career_map_wins, match_suicides, team_adr, raw_round_duration_s; 349 builtins before; +2 career_opponent_win_with and career_opponent_win_without 2026-12-01; +2 career_zone_kd/career_zone_share 2026-11-30; +1 career_avg_flash_assists; +1 team_util_nades 2026-12-01; 344 builtins at main 136901e6)", len(ref))
 	}
 	sizes, got := walkMetricPage(t, s, "", "", "", 0, ListMetricsPageSize)
-	if len(sizes) != 6 || sizes[0] != 100 || sizes[1] != 100 || sizes[2] != 100 || sizes[3] != 100 || sizes[4] != 100 || sizes[5] != 94 {
-		t.Errorf("window sizes = %v, want [100 100 100 100 100 94] (594 rows; the last window starts at 500)", sizes)
+	if len(sizes) != 6 || sizes[0] != 100 || sizes[1] != 100 || sizes[2] != 100 || sizes[3] != 100 || sizes[4] != 100 || sizes[5] != 97 {
+		t.Errorf("window sizes = %v, want [100 100 100 100 100 97] (597 rows; the last window starts at 500)", sizes)
 	}
 	if !sameIDs(metricIDs(got), metricIDs(ref)) {
 		t.Errorf("paged ids diverge from the ListMetrics reference order")
@@ -987,19 +990,19 @@ func TestListMetricsPageCursorPositions(t *testing.T) {
 	for i := range 250 {
 		seedUserMetric(t, s, fmt.Sprintf("c%03d", i), "")
 	}
-	ref := metricIDs(metricRowsRef(t, s)) // 361 builtins + 250 users
+	ref := metricIDs(metricRowsRef(t, s)) // 364 builtins + 250 users
 
-	// Cursor at the 111th row in order → the remaining 500 (361 builtins +
-	// 250 users − 111). The store caps a window at 500 rows, so the remainder
-	// must fit under the cap: 500 <= 500 (the 110th row would leave 501).
-	page, err := s.ListMetricsPage("", "", "", ref[110], 500)
+	// Cursor at the 114th row in order → the remaining 500 (364 builtins +
+	// 250 users − 114). The store caps a window at 500 rows, so the remainder
+	// must fit under the cap: 500 <= 500 (the 113th row would leave 503).
+	page, err := s.ListMetricsPage("", "", "", ref[113], 500)
 	if err != nil {
 		t.Fatalf("ListMetricsPage(mid): %v", err)
 	}
 	if len(page.Rows) != 500 || page.HasNext {
 		t.Errorf("mid cursor → %d rows, HasNext=%v; want 500, false", len(page.Rows), page.HasNext)
 	}
-	if !sameIDs(metricIDs(page.Rows), ref[111:]) {
+	if !sameIDs(metricIDs(page.Rows), ref[114:]) {
 		t.Errorf("mid cursor rows = %v…, want the 500 ids after the cursor", metricIDs(page.Rows)[:3])
 	}
 
@@ -1164,9 +1167,9 @@ func TestListMetricsPageOriginFilter(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("ReplacePluginMetrics: %v", err)
 	}
-	ref := metricRowsRef(t, s) // 361 builtins + 5 user + 2 plugin
-	if len(ref) != 368 {
-		t.Fatalf("reference = %d rows, want 368 (361 builtins + 5 user + 2 plugin)", len(ref))
+	ref := metricRowsRef(t, s) // 364 builtins + 5 user + 2 plugin
+	if len(ref) != 371 {
+		t.Fatalf("reference = %d rows, want 371 (364 builtins + 5 user + 2 plugin)", len(ref))
 	}
 
 	// Every filter value in ONE window: exactly its checked set, in the
