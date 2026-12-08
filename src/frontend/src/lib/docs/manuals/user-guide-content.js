@@ -369,17 +369,19 @@ The popover closes on a click outside it or on \`Escape\`.
 
 Each team column has an **eye** button beside its volume control. A shown team is the default: its players
 are drawn on the radar as usual. Hiding a team draws its players only while an enemy can see them, using
-the shot-based encounter windows: a player is drawn while they are inside a window with an enemy. The
-setting is **session-only** and is not saved.
+the shot-based encounter windows: a player is drawn while they are inside a window with an enemy. Hiding only
+changes the radar: the Smart camera still frames every player, hidden or not. The setting is **session-only**
+and is not saved.
 
 # Smoke and fire lifetime
 
-Each smoke or fire that is active on the radar carries a low-opacity white wedge over its area. The wedge
-shrinks as the effect's remaining lifetime runs out, and it reaches nothing exactly when the effect disappears,
-including when a round ends early. A smoke or fire ends at the demo's recorded end when one was recorded: the
+Each smoke or fire that is active on the radar carries a faint white timer inside its shape. The timer is a circle
+centered on the effect that starts large enough to cover the whole shape and shrinks steadily as the effect's
+remaining lifetime runs out. It never shows outside the smoke or fire, and it disappears exactly when the effect
+does, including when a round ends early. A smoke or fire ends at the demo's recorded end when one was recorded: the
 expiry pairing, and for a fire also the moment its last burning spot went out — when the demo carries both, the
 earlier of the two wins. Where none was, the end is an estimate from the typical length of that effect (about 22 seconds for smoke; 5.5 seconds for
-an incendiary and 7 seconds for a Molotov fire), so the wedge on those is approximate. A fire draws the burning
+an incendiary and 7 seconds for a Molotov fire), so the timer on those is approximate. A fire draws the burning
 areas the demo recorded for it, one footprint per burning spot, so ground a smoke has smothered stops showing
 while the rest of the fire burns on; a fire without that recording draws as a plain circle instead. A smoke draws
 the voxel cloud its own recorded simulation data describes — its footprint, its height, and the geometry it

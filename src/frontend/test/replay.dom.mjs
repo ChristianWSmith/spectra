@@ -879,6 +879,10 @@ writeFileSync(
       // covering bot's dot lives in exactly its card's window.
       globalThis.__slotPresence = v || null;
     },
+    setCameraPresence() {
+      // The smart camera's framing gate (the card rule only); the harness
+      // keeps no record of it — the radar gate above is what it pins.
+    },
     setStateIndex() {},
     resize() {
       // Recorded so section J3 can pin the keep-alive activation

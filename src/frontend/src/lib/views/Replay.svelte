@@ -2548,6 +2548,9 @@
     // hands off to the controlling human at the takeover (owner ruling
     // 2026-11-17 — card and marker can never disagree).
     pushRadarPresence();
+    // The smart camera frames by the card rule ALONE: a radar hide never
+    // changes what it frames (pushRadarPresence is the radar's gate only).
+    renderer.setCameraPresence(playerConnected);
     renderer.setStateIndex(stateIndex);
     // Tracer rows: the ONE bullet derivation (lib/replay/bullets.js —
     // gun-only, freeze-filtered, `draw` picks the lines) over the

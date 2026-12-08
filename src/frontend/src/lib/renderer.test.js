@@ -2033,7 +2033,12 @@ test('fire cells draw as ONE blob: a single flat fill of full circles, silhouett
   // started it (beginPath is recorded, so the boundary is exact): one
   // circle per burning cell, each on its own subpath (moveTo + arc).
   const fillArcs = fillPathOps(seq, fillAt).filter((e) => e.op === 'arc');
-  const strokeArcs = seq.slice(fillAt + 1, strokeAt).filter((e) => e.op === 'arc');
+  // The outline's own path: the ops after the last beginPath before the
+  // stroke (the lifetime timer's clipped circle sits between the fill and
+  // the outline, on its own path, and is not part of the silhouette).
+  const between = seq.slice(fillAt + 1, strokeAt);
+  const outlineFrom = between.map((e) => e.op).lastIndexOf('beginPath') + 1;
+  const strokeArcs = between.slice(outlineFrom).filter((e) => e.op === 'arc');
   // (1) ZERO alpha stacking: the whole set is painted by exactly one fill.
   assert.equal(
     seq.filter((e) => e.op === 'fill' && e.fillStyle === FIRE_FILL).length,
@@ -2284,13 +2289,16 @@ test('the fire blob paints solidly when a new cell joins the set (no connector-c
     0,
     'frame N: the three-cell union fills solidly (control)',
   );
-  // the wedge draws ONCE, AFTER the fill, on its own path, and only
-  // touches fillStyle — which the next fill sets for itself.
+  // the lifetime timer draws ONCE, AFTER the blob fill, clipped to the
+  // blob: the clip is the blob's own path (no path op between the fill and
+  // the clip), and the timer circle is its own one-arc path.
   const wedgeAt = before.findIndex((e, i) => i > b.fillAt && e.op === 'fill' && String(e.fillStyle).startsWith('rgba(255, 255, 255'));
-  assert.ok(wedgeAt > b.fillAt, 'the lifetime wedge draws over the blob, never before it');
-  assert.ok(
-    fillPathOps(before, wedgeAt).every((e) => e.op !== 'arc' || !wholeCircle(e)),
-    'the wedge pie is its own path — it never enters the blob fill path',
+  assert.ok(wedgeAt > b.fillAt, 'the lifetime timer draws over the blob, never before it');
+  assert.equal(before[b.fillAt + 1].op, 'clip', 'the timer clips right after the blob fill');
+  assert.equal(
+    fillPathOps(before, wedgeAt).length,
+    1,
+    'the timer circle is its own single-arc path — it never enters the blob fill path',
   );
 
   // FRAME N+1 — the set-change frame: a fourth circle joins the blob.
@@ -2303,13 +2311,16 @@ test('the fire blob paints solidly when a new cell joins the set (no connector-c
     'the new cell is on the fill path (the set really did change)',
   );
   // STATE DISCIPLINE across the set change: one flat fill, at full
-  // alpha, source-over, no clip — nothing the wedge leaves behind.
+  // alpha, source-over, never clipped — the timer's clip comes after it.
   assert.equal(
     after.filter((e) => e.op === 'fill' && e.fillStyle === FIRE_FILL).length,
     1,
     'still EXACTLY one fill (flat union alpha — no stacking)',
   );
-  assert.equal(a.ops.filter((e) => e.op === 'clip').length, 0, 'the blob fill is never clipped');
+  assert.ok(
+    after.slice(0, a.fillAt).every((e) => e.op !== 'clip'),
+    'the blob fill itself is never clipped',
+  );
   const fillOp = after[a.fillAt];
   assert.equal(fillOp.alpha, 1, 'the blob fill runs at full globalAlpha');
   assert.equal(
@@ -9675,4 +9686,156 @@ test('colorblind: a voxel smoke carries a CT/T letter at its centre (no dashes),
     delete globalThis.document.documentElement;
   }
   r.destroy();
+});
+
+// --- lifetime timer: the remaining-time circle seen through the shape ---------
+//
+// The timer is a white filled circle centred on the effect, radius = the
+// FIXED full-size radius × the remaining fraction, clipped to the very path
+// the blob was just filled with (a clip right after the blob fill). Its full
+// radius starts at the shape's extent (the far edge over the whole stream,
+// never smaller than the nominal radius), so it only ever shrinks.
+const TIMER_FILL_PREFIX = 'rgba(255, 255, 255';
+
+// timerAt — the timer's circle in one frame's ops: its fill index, centre,
+// radius, and the clip op that sits right before it (or -1).
+function timerAt(seq) {
+  const at = seq.findIndex((e) => e.op === 'fill' && String(e.fillStyle).startsWith(TIMER_FILL_PREFIX));
+  if (at < 0) return null;
+  const arc = fillPathOps(seq, at).filter((e) => e.op === 'arc')[0];
+  const before = seq.slice(0, at).map((e) => e.op);
+  return { at, x: arc.args[0], y: arc.args[1], R: arc.args[2], clipAt: before.lastIndexOf('clip') };
+}
+
+test('lifetime timer (smoke voxels): full radius = the cloud extent, shrinks monotonically to 0, clipped to the cloud', () => {
+  headlessGlobals();
+  const data = synthStore(1300, 2);
+  const engine = createEngine(data, 64);
+  const canvas = recordingCanvas();
+  const r = createRenderer(canvas, { engine, data, players: [
+    { steamId: '1', name: 'alice', side: 'ct' },
+    { steamId: '2', name: 'bob', side: 't' },
+  ] });
+  const mk = (ev) => normalizeEvent(ev, {});
+  const OWN_END = 264;
+  const mi = ([x, y, z]) => mortonEncode(x, y, z);
+  // a 3×3 footprint at (8..10, 8..10, z10): the far cell (8,8) sits
+  // 150 u off the detonation on both axes.
+  const RING = [[8, 8, 10], [9, 8, 10], [10, 8, 10], [8, 9, 10], [10, 9, 10], [8, 10, 10], [9, 10, 10], [10, 10, 10]];
+  r.setSmokeVoxels(parseSmokeVoxDoc({
+    smokes: [{ r: 1, e: 42, dt: 150, p: [100, 100, 64], cells: [[150, RING.map(mi)]] }],
+  }));
+  r.setLandmarks([
+    mk({ id: 1, seq: 1, tick: 150, round: 1, kind: 'grenade', attacker: '1', weapon: 'Smoke Grenade',
+      posX: 100, posY: 100, posZ: 64, smokeEntity: 42, areaEndTick: OWN_END }),
+  ]);
+  r.resize();
+  const blobFill = 'rgba(135, 180, 218,'; // alice is CT: the CT tint, faded in the last 2 s
+  const samples = [];
+  for (let tick = 150; tick < OWN_END; tick += 8) {
+    engine.seekTick(tick);
+    const mark = canvas.log.length;
+    r.draw();
+    const seq = canvas.log.slice(mark);
+    const t = timerAt(seq);
+    assert.ok(t, `a timer draws inside the smoke at tick ${tick}`);
+    const blobAt = seq.findIndex((e) => e.op === 'fill' && String(e.fillStyle).startsWith('rgba(135, 180, 218,'));
+    assert.ok(blobAt >= 0 && t.clipAt === blobAt + 1 && t.clipAt < t.at, `tick ${tick}: the timer clips right after the blob fill, so it never paints outside it`);
+    samples.push({ tick, R: t.R });
+  }
+  // a cell is 20 u wide: its rect's half is 10 u (scaled), so the full
+  // radius in cell-half units is the far corner's distance over 10 u. The
+  // far corner of the (8,8) cell sits 10·√2 past its centre.
+  const extentHalves = (Math.hypot(150, 150) + 10 * Math.SQRT2) / 10;
+  const seq0 = (() => {
+    engine.seekTick(150);
+    const mark = canvas.log.length;
+    r.draw();
+    return canvas.log.slice(mark);
+  })();
+  const rect0 = seq0.find((e) => e.op === 'rect' && String(e.fillStyle).startsWith(blobFill));
+  assert.ok(rect0, 'the cells draw as rects');
+  const cellHalf = rect0.args[2] / 2;
+  assert.ok(
+    Math.abs(samples[0].R / cellHalf - extentHalves) < 1e-6,
+    `the timer starts at the cloud's full extent (${samples[0].R / cellHalf} cell-halves, want ${extentHalves})`,
+  );
+  for (let i = 1; i < samples.length; i++) {
+    assert.ok(samples[i].R <= samples[i - 1].R + 1e-9, `the radius never grows (tick ${samples[i].tick})`);
+  }
+  assert.ok(samples[samples.length - 1].R < samples[0].R * 0.05, 'the timer reaches ~0 at the end');
+  assert.ok(samples[1].R < samples[0].R, 'and it shrinks from the start');
+  r.destroy();
+});
+
+test('lifetime timer (fire cells): starts at the blob extent (never below the nominal radius) and shrinks to 0', () => {
+  headlessGlobals();
+  const data = synthStore(1300, 2);
+  const engine = createEngine(data, 64);
+  const canvas = recordingCanvas();
+  const r = createRenderer(canvas, { engine, data, players: [
+    { steamId: '1', name: 'alice', side: 'ct' },
+    { steamId: '2', name: 'bob', side: 't' },
+  ] });
+  const mk = (ev) => normalizeEvent(ev, {});
+  // three burning cells, 48 u apart, from the origin (60, 60): the far
+  // disc's edge is 96 + 65 = 161 u out, past the nominal 130 u radius.
+  r.setFireCells(new Map([[fireCellKey(1, 42), [
+    { events: [[100, 60, 60, 0, true]] },
+    { events: [[100, 108, 60, 0, true]] },
+    { events: [[100, 156, 60, 0, true]] },
+  ]]]));
+  r.setLandmarks([
+    mk({ id: 1, seq: 1, tick: 100, round: 1, kind: 'grenade', attacker: '1', weapon: 'Molotov', posX: 60, posY: 60, fireEntity: 42 }),
+  ]);
+  r.resize();
+  const samples = [];
+  let disc = 0;
+  for (let tick = 100; tick < 540; tick += 16) {
+    engine.seekTick(tick);
+    const mark = canvas.log.length;
+    r.draw();
+    const seq = canvas.log.slice(mark);
+    const t = timerAt(seq);
+    if (!t) break;
+    const blobAt = seq.findIndex((e) => e.op === 'fill' && e.fillStyle === 'rgba(235, 70, 55, 0.3)');
+    assert.ok(t.clipAt === blobAt + 1 && t.clipAt < t.at, `tick ${tick}: the timer clips right after the blob fill`);
+    disc = fillPathOps(seq, blobAt).filter((e) => e.op === 'arc')[0].args[2];
+    samples.push({ tick, R: t.R });
+  }
+  assert.ok(samples.length > 3, 'the timer draws over the fire’s life');
+  // the disc radius is 65 u: the full radius is 161 u = 161/65 discs
+  assert.ok(
+    Math.abs(samples[0].R / disc - 161 / 65) < 1e-6,
+    `the timer starts at the blob's far edge (${samples[0].R / disc} disc radii, want ${161 / 65})`,
+  );
+  for (let i = 1; i < samples.length; i++) {
+    assert.ok(samples[i].R <= samples[i - 1].R + 1e-9, `the radius never grows (tick ${samples[i].tick})`);
+  }
+  assert.ok(samples[samples.length - 1].R < samples[0].R * 0.2, 'the timer shrinks toward 0 as the fire ends');
+  r.destroy();
+});
+
+// --- smart camera vs the team hide: hiding a team never changes the frame ----
+//
+// The radar gate (setSlotPresence) hides a team's players from the draw
+// paths; the smart camera reads its OWN gate (setCameraPresence — the card
+// rule alone). So a hidden player stays undrawn while the camera still frames
+// them exactly as if nothing were hidden. A card-disconnected slot does move
+// the camera (the control): the camera gate is live, just not the radar's.
+test('hiding a team leaves the smart camera target unchanged (the camera reads the card rule, not the radar hide)', (t) => {
+  const teardown = smartClock();
+  t.after(teardown);
+  const { r, at } = smartHarness();
+  const base = at(300);
+  r.setCameraPresence(() => true); // every card connected
+  r.setSlotPresence((slot) => slot !== 1); // bob (slot 1) hidden on the radar
+  const hidden = at(300);
+  assertSameFrame(base, hidden, 'hiding bob on the radar leaves the smart frame where it was');
+  r.setCameraPresence((slot) => slot !== 1); // control: bob's CARD is gone
+  const disconnected = at(300);
+  assert.ok(
+    Math.abs(disconnected.cx - base.cx) > 1 || Math.abs(disconnected.s - base.s) > 0.001 * base.s,
+    'control: a card-disconnected slot does move the frame (the camera gate is live)',
+  );
 });

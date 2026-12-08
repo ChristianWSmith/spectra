@@ -79,7 +79,7 @@ import { LIFETIME_OVERLAY_ALPHA, remainingLifetimeFraction } from './lifetime.js
 // world.js loadFireCells, pushed through setFireCells, queried per
 // playhead tick in drawGrenades — cellsAt answers which cells burn NOW.
 import { cellsAt, fireCellKey } from './firecells.js';
-import { journalCellsAt, smokeVoxKey, VOX_CELL_U, VOX_CENTER } from './smokevoxels.js';
+import { journalCellsAt, journalExtentU, smokeVoxKey, VOX_CELL_U, VOX_CENTER } from './smokevoxels.js';
 // fmt.js chatTag — the ONE chat display rule's tag spelling (drawChat).
 // The seconds clock (fmtClock over tickSeconds) used to ride here too,
 // aliased as fmtClockSecs for the bottom playback readout's `loop:`
@@ -1364,6 +1364,11 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
   // pushed (every slot visible — the default for hosts/tests that predate
   // the push; Replay always pushes).
   let slotPresence = null;
+  // cameraPresence: (slot, tick) => boolean — the smart camera's framing
+  // gate: the card presence rule ALONE. A radar hide (slotPresence) never
+  // changes what the camera frames: a hidden team still pulls the frame
+  // exactly as if nothing were hidden. null = every slot counts.
+  let cameraPresence = null;
   // stateIndex: lib/replay/state.js buildStateIndex output (or null — an
   // older import with no state stream: the carried-C4 badge degrades to
   // nothing). Consumed through slotStateAt in drawPlayers (the badge);
@@ -2146,6 +2151,16 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
     draw();
   }
 
+  // setCameraPresence(fn): the smart camera's framing gate (see the
+  // cameraPresence declaration) — fn is (slot, tick) => boolean, the card
+  // presence rule only (the view pushes playerConnected). Set apart from
+  // setSlotPresence so a radar hide never reaches the camera. null/absent
+  // clears it (every slot counts).
+  function setCameraPresence(fn) {
+    cameraPresence = typeof fn === 'function' ? fn : null;
+    draw();
+  }
+
   // setBlinds(rows): the flash-white overlay input — [{slot, tick, ms}]
   // rows (the view joined the blind events with the narrow flash-duration
   // read by seq and resolved each victim to its slot). Bucketed per slot
@@ -2340,9 +2355,11 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
     };
     const tick = engine.state.tick;
     for (let slot = 0; slot < store.slots.length; slot++) {
-      // A slot outside its presence window is not on screen — it must
-      // not pull the camera either (same gate as drawPlayers).
-      if (slotPresence && !slotPresence(slot, tick)) continue;
+      // A slot outside its card presence window is not on screen — it must
+      // not pull the camera either. The camera reads the card rule only
+      // (cameraPresence), never the radar hide: a hidden team frames as
+      // if nothing were hidden.
+      if (cameraPresence && !cameraPresence(slot, tick)) continue;
       engine.lerpAt(slot, tmp);
       if (tmp.alive && Number.isFinite(tmp.x)) add(tmp.x, tmp.y, tmp.z);
     }
@@ -2774,19 +2791,52 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
     return img && typeof img === 'object' && (img.width || img.height) ? img : null;
   }
 
-  // lifetimeWedge — the white remaining-time overlay over ONE smoke/fire
-  // circle (centre x,y, radius r): a pie wedge from 12 o'clock, clockwise,
-  // covering `frac` of the circle. frac comes from remainingLifetimeFraction
-  // on the same end (areaEnd) and playhead tick the draw loop gates on, so
-  // it ticks down with the playhead and scrubs with it. frac 0 draws nothing.
-  function lifetimeWedge(x, y, r, frac) {
+  // lifetimeFullU — the FIXED full-size radius (world u) of a smoke/fire
+  // lifetime timer: the larger of the nominal radius and the far edge of
+  // the area's whole stream (extentOf(stream, origin), cached per stream
+  // object — one area's stream never changes, so the timer only ever
+  // shrinks, even while a fire is still spreading).
+  const lifetimeExtentCache = new WeakMap();
+  function lifetimeFullU(stream, nominalU, extentOf, origin) {
+    let e = lifetimeExtentCache.get(stream);
+    if (e === undefined) {
+      e = extentOf(stream, origin);
+      lifetimeExtentCache.set(stream, e);
+    }
+    return Math.max(nominalU, e);
+  }
+  // fireExtentU — the far edge (world u) of a fire's cell stream from the
+  // origin: each cell is a disc of FIRE_CELL_RADIUS at its recorded spot
+  // (the position rides on the cell's events — firecells.js cellsAt).
+  function fireExtentU(cells, origin) {
+    let max = 0;
+    for (const c of cells) {
+      const ev = c.events && c.events[0];
+      if (!ev) continue;
+      const d = Math.hypot(ev[1] - origin.x, ev[2] - origin.y);
+      if (d > max) max = d;
+    }
+    return max ? max + FIRE_CELL_RADIUS : 0;
+  }
+
+  // drawLifetimeTimer — the remaining-time timer over ONE smoke/fire
+  // shape, seen THROUGH the shape: a filled circle centred on the effect
+  // (x, y), radius fullR × frac, clipped to the shape. It is called right
+  // after the shape's fill, while the shape's path is still the current
+  // path (fill() leaves the path in place), so the clip is exactly the
+  // filled blob. frac comes from remainingLifetimeFraction on the same end
+  // (areaEnd) and playhead tick the draw loop gates on: it starts at the
+  // full radius and reaches 0 at the effect's end. frac 0 draws nothing.
+  // save/restore scopes the clip and the fill style.
+  function drawLifetimeTimer(x, y, fullR, frac) {
     if (!(frac > 0)) return;
+    ctx.save();
+    ctx.clip();
     ctx.fillStyle = `rgba(255, 255, 255, ${LIFETIME_OVERLAY_ALPHA})`;
     ctx.beginPath();
-    ctx.moveTo(x, y);
-    ctx.arc(x, y, r, -Math.PI / 2, -Math.PI / 2 + frac * Math.PI * 2);
-    ctx.closePath();
+    ctx.arc(x, y, fullR * frac, 0, Math.PI * 2);
     ctx.fill();
+    ctx.restore();
   }
 
   // smokeCellGrid + voxKey — the DRAW-SPACE identity of one smoke cell's
@@ -2933,6 +2983,12 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
             footprint.set(voxKey(g.layer, g.gx, g.gy), cell);
           }
           ctx.fill();
+          drawLifetimeTimer(
+            c.x,
+            c.y,
+            (lifetimeFullU(vox, SMOKE_RADIUS, journalExtentU, l) / scaleForZ(l.z)) * cam.fit * cam.zoom,
+            remainingLifetimeFraction(l.tick, end, tick),
+          );
           // Boundary-edge extraction: one pass over the deduped
           // footprint, four axis-aligned edges each, stroked only where
           // the far-side cell is missing (O(4n), the Map is the only
@@ -2969,7 +3025,6 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
           }
           ctx.stroke();
           if (cbMode && (smokeSide === 'ct' || smokeSide === 't')) smokeLetter(c.x, c.y, smokeSide);
-          lifetimeWedge(c.x, c.y, r, remainingLifetimeFraction(l.tick, end, tick));
         }
         continue;
       }
@@ -2982,7 +3037,9 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
       if (smokeDash) ctx.setLineDash([4, 3]);
       ctx.stroke();
       if (smokeDash) ctx.setLineDash([]);
-      lifetimeWedge(c.x, c.y, r, remainingLifetimeFraction(l.tick, end, tick));
+      // the circle is the shape: its full radius is r. stroke() leaves
+      // the circle path in place, so the timer clips to it.
+      drawLifetimeTimer(c.x, c.y, r, remainingLifetimeFraction(l.tick, end, tick));
     }
     for (const l of fires) {
       if (!hasPos(l)) continue;
@@ -3062,6 +3119,16 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
             ctx.arc(d.x, d.y, d.r, 0, Math.PI * 2);
           }
           ctx.fill();
+          // The lifetime timer clips to the blob just filled (its path is
+          // still current). Drawn only while a cell draws — a fire that has
+          // burned out cell-wise but whose recorded end has not landed yet
+          // shows no timer.
+          drawLifetimeTimer(
+            c.x,
+            c.y,
+            (lifetimeFullU(cells, FIRE_RADIUS, fireExtentU, l) / scaleForZ(l.z)) * cam.fit * cam.zoom,
+            remainingLifetimeFraction(l.tick, end, tick),
+          );
           ctx.strokeStyle = 'rgba(245, 90, 70, 0.55)';
           ctx.lineWidth = 1;
           ctx.beginPath();
@@ -3070,12 +3137,6 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
             ctx.arc(s.x, s.y, s.r, s.a0, s.a1);
           }
           ctx.stroke();
-          // The lifetime overlay keeps its meaning and footprint: the
-          // area's remaining time over the area's own centre/radius.
-          // Drawn only while a cell draws — a fire that has burned out
-          // cell-wise but whose recorded end has not landed yet shows
-          // no floating white wedge.
-          lifetimeWedge(c.x, c.y, r, remainingLifetimeFraction(l.tick, end, tick));
         }
         continue;
       }
@@ -3089,7 +3150,7 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
       ctx.arc(c.x, c.y, r, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
-      lifetimeWedge(c.x, c.y, r, remainingLifetimeFraction(l.tick, end, tick));
+      drawLifetimeTimer(c.x, c.y, r, remainingLifetimeFraction(l.tick, end, tick));
     }
     // throw→detonate: the grenade's flight, visible while it is "in the
     // air" (from throw tick to detonation tick) — a MULTI-SEGMENT path
@@ -5368,6 +5429,7 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
     setIcons,
     setVoices,
     setSlotPresence,
+    setCameraPresence,
     setBlinds,
     setChat,
     setBullets,
