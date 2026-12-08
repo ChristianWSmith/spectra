@@ -2590,6 +2590,22 @@ at the end of the section.
   overviews the owner's research found in pak01 (for example
   `de_overpass_2v2`) are not named by the template, so the probe does not
   offer them.
+- **Classic mesh draw calls name their buffers (2026-12-08)** — which vertex
+  and index buffer does a draw call read? A classic (`vbib_block`) mesh holds a
+  list of vertex buffers and a list of index buffers in its VBIB block; each
+  draw call's `m_vertexBuffers[].m_hBuffer` and `m_indexBuffer.m_hBuffer` are
+  positions in those lists, not always 0. cs_italy's world meshes use vertex
+  buffer 1 and index buffer 1, so the old reader that accepted only 0/0 failed
+  its 20 world models. The reader now reads each pair of buffers a mesh's draw
+  calls use, with the draw's base vertex added to its indices and every index
+  checked against its own vertex buffer. Meshes that use only 0/0 produce the
+  same output as before (dust2 and nuke packs, radar, render, floors and doors
+  hash-equal before and after). **Source** — the install's cs_italy `.vmdl`
+  draw-call records read through the mappack reader (2026-12-08, the
+  `draw call uses buffer 1/1` error), and the synthetic two-buffer test
+  `TestClassicMeshTwoVertexAndIndexBuffers`. Not checked: the handle-as-list-
+  position reading against an external reference, and the placed cs_italy
+  geometry by eye; the extraction now completes with no reported errors.
 - **Weapon names on fire and grenade-throw events** — which demo event
   names are firearms? The parser fires its shot event for a grenade throw
   and for a knife swing too, so a fired name is not always a gun. Every
