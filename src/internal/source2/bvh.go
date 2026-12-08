@@ -1,7 +1,5 @@
 package source2
 
-import "slices"
-
 // BVH is a bounding-volume hierarchy over one mesh's triangles, built by
 // median splits on the longest axis of the triangle centroids. It answers the
 // same question as Mesh.Blocked, with a ray visiting only the boxes it crosses.
@@ -87,18 +85,9 @@ func (b *BVH) build(start, end int, cent []Vec3) int32 {
 		}
 	}
 	part := b.order[start:end]
-	// slices.SortFunc runs the same pdqsort as sort.Slice, so the permutation
-	// (and every query answer that depends on it) is unchanged; it only avoids
-	// the reflection-based swapper.
-	slices.SortFunc(part, func(a, b int32) int {
-		if cent[a][axis] < cent[b][axis] {
-			return -1
-		}
-		if cent[b][axis] < cent[a][axis] {
-			return 1
-		}
-		return 0
-	})
+	// Median split: the left half gets the n/2 smallest centroids (ties may go
+	// either way), which is all the tree needs and costs O(n) per level.
+	selectNth(part, n/2, func(ti int32) float32 { return cent[ti][axis] })
 	mid := start + n/2
 	b.build(start, mid, cent)
 	right := b.build(mid, end, cent)
@@ -288,4 +277,54 @@ func abs32(v float32) float32 {
 		return -v
 	}
 	return v
+}
+
+// selectNth reorders part so that part[k] holds the element a full sort by key
+// would put there, with every element before it no larger and every element
+// after it no smaller (quickselect). The pivot is the median of the first,
+// middle and last keys, so the choice is deterministic. Equal keys are
+// grouped by a three-way partition, so runs of equal centroids (common on
+// axis-aligned brushes) are settled in one pass instead of recursing on them.
+func selectNth(part []int32, k int, key func(int32) float32) {
+	lo, hi := 0, len(part)-1
+	for lo < hi {
+		pv := median3(key(part[lo]), key(part[lo+(hi-lo)/2]), key(part[hi]))
+		lt, i, gt := lo, lo, hi
+		for i <= gt {
+			switch v := key(part[i]); {
+			case v < pv:
+				part[lt], part[i] = part[i], part[lt]
+				lt++
+				i++
+			case v > pv:
+				part[i], part[gt] = part[gt], part[i]
+				gt--
+			default:
+				i++
+			}
+		}
+		// part[lo:lt] < pv, part[lt:gt+1] == pv, part[gt+1:hi+1] > pv.
+		switch {
+		case k < lt:
+			hi = lt - 1
+		case k > gt:
+			lo = gt + 1
+		default:
+			return
+		}
+	}
+}
+
+// median3 returns the median of three keys.
+func median3(a, b, c float32) float32 {
+	if a > b {
+		a, b = b, a
+	}
+	if b > c {
+		b = c
+	}
+	if a > b {
+		return a
+	}
+	return b
 }
