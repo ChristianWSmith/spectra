@@ -35,6 +35,9 @@ export const library = {
   // Dismiss control on that panel (owner, 2026-11-17): icon-only ✕ —
   // the aria is tier 1, the title a tier-2 hint (title= derivation).
   dismissProblems: 'Dismiss import problems',
+  importNoticeOne: '1 imported match has content Spectra doesn\'t know.',
+  importNoticeMany: '{n} imported matches have content Spectra doesn\'t know.',
+  dismissImportNotice: 'Dismiss content notice',
   dismissProblemsTitle: 'Hide these problems — a new import problem brings them back',
   noDetails: 'no details',
   loadingDetail: 'Loading…',

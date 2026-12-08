@@ -109,6 +109,8 @@ export const LibraryService = {
   ListMapNames: rec('ListMapNames'),
   ListMatches: rec('ListMatches'),
   ListMatchesPage: rec('ListMatchesPage'),
+  // The import-finish content line (importnotice.js): one read per finished match.
+  GetContentNotices: rec('GetContentNotices'),
   // Library-wide counts (the behind facet rides the same store.MatchListFilter
   // as the list/page — services-cache pins the wrapper's filter
   // normalization + flush).

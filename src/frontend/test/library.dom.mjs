@@ -2746,6 +2746,43 @@ check(
 );
 
 // ---------------------------------------------------------------------------
+// Section M2: an import (or reprocess) that finishes with content Spectra does
+// not know leaves ONE line in the Library, counting the flagged matches; a clean
+// match adds nothing, a repeated job-done is read once, and a failed read is
+// silent. The quiet window is real time (1500 ms), so this waits it out.
+console.log('M2. import-finish content line: one count per window, silent on failure');
+const notesBefore = bindings.callCount('GetContentNotices');
+const contentFor = { 42: [{ kind: 'map', name: 'de_new', missing: false }], 43: [], 44: 'fail' };
+bindings.handlers.GetContentNotices = async (id) => {
+  if (contentFor[id] === 'fail') throw new Error('read failed');
+  return contentFor[id] ?? [];
+};
+fire('spectra:job-done', { jobId: 201, matchId: 42, status: 'done', error: '' });
+fire('spectra:job-done', { jobId: 201, matchId: 42, status: 'done', error: '' });
+fire('spectra:job-done', { jobId: 202, matchId: 43, status: 'done', error: '' });
+fire('spectra:job-done', { jobId: 203, matchId: 44, status: 'done', error: '' });
+await sleep(1700);
+const noteLine = coldTarget.querySelector('.note-amber');
+check(
+  'one import-finish line states the flagged-match count (one flagged of three)',
+  !!noteLine && /1 imported match has content Spectra doesn.t know/.test(noteLine.textContent),
+  noteLine ? noteLine.textContent : 'no line',
+);
+check(
+  'the window reads each distinct match once (42, 43, 44), a repeated job id once',
+  bindings.callCount('GetContentNotices') === notesBefore + 3,
+  String(bindings.callCount('GetContentNotices') - notesBefore),
+);
+check(
+  'a failed notice read raised no error banner',
+  !coldTarget.querySelector('.error'),
+);
+coldTarget.querySelector('.note-amber button')?.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }));
+await sleep(20);
+check('the line is dismissible', !coldTarget.querySelector('.note-amber'));
+delete bindings.handlers.GetContentNotices;
+
+// ---------------------------------------------------------------------------
 // Section N: the import-dir table refreshes MANUALLY (owner ruling
 // 2026-11-18) — job/library events must schedule NO demo-dir rescan at
 // all: a parse fires spectra:library-changed at its boundary and
