@@ -6,7 +6,8 @@
   //   tone 'plugin': a row a plugin owns (dashed outline);
   //   tone 'bad': a row that cannot run (its plugin is switched off).
   // The compute-state chip is StatusChip (its own palette), not this one.
-  let { tone = '', title = undefined, children } = $props();
+  //   keepCase: the text keeps its own case (a name, a code, CT/T); the chip rule is lowercase.
+  let { tone = '', title = undefined, keepCase = false, children } = $props();
 </script>
 
-<span class="chip {tone}" {title}>{@render children()}</span>
+<span class="chip {tone}{keepCase ? ' keep-case' : ''}" {title}>{@render children()}</span>

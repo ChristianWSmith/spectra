@@ -34,7 +34,7 @@
 //                         lives in the engine), updated on every
 //                         replay-route navigation so the expand path
 //                         always carries the latest state. Same id ⇒ App's {#key id} does NOT
-//                         remount: a filter change (or the palette's
+//                         remount: a filter change (or a
 //                         same-id jump) keeps the running instance.
 //   same-id match route → prev UNCHANGED: the instance survives and its
 //                         hash stays FROZEN at leave-time (expanding

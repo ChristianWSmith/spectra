@@ -19,7 +19,7 @@ test('a replay route creates the instance, and refreshes its captured hash', () 
   assert.deepEqual(first, { id: 5, hash: '#/replay/5?back=match/5/rounds' });
 
   // Every later replay-route navigation (filter change, ?follow= release,
-  // a same-id palette jump) REFRESHES the hash so the expand path always
+  // a same-id jump) REFRESHES the hash so the expand path always
   // carries the latest state — but the id stays the same key, so
   // App's {#key id} never remounts the component.
   const refreshed = nextReplayAlive(first, replay(5), '#/replay/5?cat=chat&back=match/5/economy');

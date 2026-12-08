@@ -1995,7 +1995,7 @@
   // the playhead or the loop — filter edits that keep ?tick=/?loop=
   // (navigateFilter re-pins them), every expandReplayHash round trip
   // (which also drops the consumed ?tick=), ?back= rewrites, and every
-  // scope-only navigation (the palette's saved-filter jump) which
+  // scope-only navigation (a saved-filter jump) which
   // resolves no promise at all.
   // THE rule is nav.entrySeedPlan over nav.entrySeed — the ONE resolution
   // source startEngine also uses (no second resolver may exist):
@@ -4218,7 +4218,7 @@
                  renders — cancel and success settle null and clear it — and
                  the ✕ (the clip chip's dismiss button) clears it in place. -->
             {#if snapError}
-              <span class="chip bad" role="alert" title={snapError}>{snapError}</span>
+              <span class="chip keep-case bad" role="alert" title={snapError}>{snapError}</span>
               <button
                 class="btn small ghost"
                 aria-label={S.replay.dismissSnapshotErrorAria}
@@ -4238,7 +4238,7 @@
             >
             {#if recState !== 'idle'}
               <span
-                class="chip clip-state {recState === 'recording'
+                class="chip keep-case clip-state {recState === 'recording'
                   ? 'recording'
                   : recState === 'encoding'
                     ? 'busy'
@@ -4511,7 +4511,7 @@
               <span class="mono">#{selected.seq}</span>
             {/if}
             <span class="mono muted">{S.fill(S.replay.tickLabel, { tick: selected.tick })}</span>
-            <span class="chip round-chip">{selected.round >= 1 ? `R${selected.round}` : roundIndexLabel(rbn.get(selected.round) ?? selected.round)}</span>
+            <span class="chip keep-case round-chip">{selected.round >= 1 ? `R${selected.round}` : roundIndexLabel(rbn.get(selected.round) ?? selected.round)}</span>
             <div class="spacer"></div>
             {#if voicePresence && voicePresence.hasVoice}
               <button

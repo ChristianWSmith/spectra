@@ -960,11 +960,10 @@
     if (next) synthPlayers = next;
   }
 
-  // matchupTeams resolves the Matchup cell's two display names — the
-  // FIRST name is always the team that finished CT, the second the team
-  // that finished T (both branches resolve per final side), which is what
-  // lets the cell colour each name by that team's START side. Returns
-  // null while neither source has answered (the cell then shows "—").
+  // matchupTeams resolves the Matchup cell's two display names: the first
+  // is the team that finished CT, the second the team that finished T
+  // (teams rows are keyed by the side they finished on). Returns null while neither
+  // source has answered (the cell then shows "—").
   function matchupTeams(m) {
     // Both demo clan names known: no need for the scoreboard fallback.
     if (m.ctName && m.tName) return { ct: m.ctName, t: m.tName };
@@ -1193,12 +1192,11 @@
             {@const neverExt = neverExtracted(m.extractedAt)}
             <!-- The Matchup cell's names and both score cells share ONE
                  colour rule: every colour on this row is the side that
-                 team STARTED on (teamClass over the row's stored
-                 sideSwitches — the team identity colour), never the side
-                 at match end. Sides switch at halftime, so the name's
-                 final side only picks WHICH start side it reads. -->
+                 team's own colour through teamClass (team-a or team-b; A/B
+                 is set by the side the team finished on). Sides switch at halftime, so
+                 this never flips mid-match. -->
             {@const matchNames = matchupTeams(m)}
-            <!-- The split score columns' sides, by FINAL side: the
+            <!-- The split score columns' sides, by the side each team finished on: the
                  winner finished CT iff scoreCT > scoreT, the loser
                  finished CT iff scoreCT < scoreT; a draw has neither, so
                  both stay '' → no colour. -->
@@ -1239,11 +1237,8 @@
                    min() — the composite "13–9" line had no meaningful
                    single sort order, each axis does (winner_score /
                    loser_score in matchListSort). Colour is the row rule
-                   stated above: BOTH cells carry the side that team
-                   STARTED on (the winner's / the loser's start side
-                   through teamClass), not the side at match end —
-                   the ruling that supersedes the W cell's old end-side
-                   rule. A draw has no winner or loser, so both cells
+                   stated above: BOTH cells carry their team's colour
+                   through teamClass (the winner's / the loser's team). A draw has no winner or loser, so both cells
                    stay neutral, and a never-extracted row shows "—" in
                    both (the extracted_at gate above). -->
               <td class="num">

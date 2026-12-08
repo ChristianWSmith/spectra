@@ -239,7 +239,7 @@
     <!-- The side as text for the colourblind mode (CSS shows it; hidden otherwise). aria-hidden:
          the name is the card's announcement, and the side has never been announced here. -->
     {#if side === 'ct' || side === 't'}
-      <span class="chip side {side} pc-side" aria-hidden="true">{side === 'ct' ? 'CT' : 'T'}</span>
+      <span class="chip keep-case side {side} pc-side" aria-hidden="true">{side === 'ct' ? 'CT' : 'T'}</span>
     {/if}
     <span class="pc-name" title={name}>{name}</span>
     {#if speaking}

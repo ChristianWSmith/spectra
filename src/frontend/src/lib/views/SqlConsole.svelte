@@ -480,7 +480,7 @@
                     onclick={() => insertAtCursor(c.name)}
                   >
                     <span class="mono">{c.name}</span>
-                    <span class="chip sql-type">{c.type}</span>
+                    <span class="chip keep-case sql-type">{c.type}</span>
                     {#if c.note}
                       <span class="m5-ib" title={c.note}><span class="codicon codicon-info"></span></span>
                     {/if}

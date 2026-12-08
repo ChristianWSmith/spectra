@@ -465,7 +465,7 @@ test('listPlayers/listMetrics are library-wide reads behind cachedRead (item 3)'
   assert.equal(bindings.callCount('ListPlayers'), 1);
   assert.equal(bindings.callCount('ListMetrics'), 1);
 
-  // Typed queries get their own entries (CommandPalette), bounded by the
+  // Typed queries get their own entries, bounded by the
   // shared FIFO — same shape as the existing library-search entries.
   const q = services.listPlayers('donk');
   assert.notEqual(q, p1, 'a per-query entry must miss the unfiltered one');

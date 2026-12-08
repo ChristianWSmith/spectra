@@ -19,7 +19,7 @@ export const heatmaps = {
   allRounds: 'All', // both round-range selects' open-bound option
   controlsChanged: 'controls changed — press Regenerate to redraw the heatmap',
   bboxHint:
-    'Drag a box on the map to open the replay events for that region (padded\n        to the splat’s reach); a single click opens one square.',
+    'Drag a box on the map to open the replay events inside exactly that region. A single click\n        opens the square you clicked, padded to the splat’s reach.',
   noRowsSuffix: ' has no event rows behind it — a drag or click opens nothing.',
   saveImage: 'Save image', // the floating Save on the radar card (V8e)
   clearHeatmap: 'Clear', // the floating Clear: drops the generated raster back to the pre-generate state
