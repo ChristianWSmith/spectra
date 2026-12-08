@@ -287,10 +287,13 @@
     };
     for (const g of zoneGroups) {
       if (g.loops.length) paint(g.loops);
+      // The name is drawn at each label anchor: one per separate area of the zone.
       if (g.label) {
-        const [lx, ly] = at(g.cx, g.cy);
         ctx.fillStyle = 'rgba(240, 242, 246, 0.9)';
-        ctx.fillText(g.label, lx, ly);
+        for (const [ax, ay] of g.anchors) {
+          const [lx, ly] = at(ax, ay);
+          ctx.fillText(g.label, lx, ly);
+        }
       }
     }
     ctx.restore();

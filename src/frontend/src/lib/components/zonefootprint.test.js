@@ -290,6 +290,59 @@ test('finalizeZones: a zone nested inside a hole is not drawn twice (only the in
   assert.equal(inLoops(groups.find((g) => g.name === 'B').loops, [30, 30]), true);
 });
 
+// A label anchor lies on the group's zone: inside its loops (even-odd).
+const onZone = (group, pt) => inLoops(group.loops, pt);
+
+test('finalizeZones: pieces that touch are one area, so the name is drawn once', () => {
+  const groups = finalizeZones([
+    zone('Row', rect(0, 0, 50, 10)),
+    zone('Row', rect(50, 0, 100, 10)),
+    zone('Row', rect(50, 10, 60, 40)),
+  ]);
+  assert.equal(groups.length, 1);
+  assert.equal(groups[0].anchors.length, 1);
+  assert.equal(onZone(groups[0], groups[0].anchors[0]), true);
+});
+
+test('finalizeZones: a group split into separate areas gets one anchor in each area', () => {
+  // A wide zone cut through its middle by a smaller zone: two areas, west (x 0..40) and east (x 60..200).
+  const groups = finalizeZones([
+    zone('Long', rect(0, 0, 200, 10)),
+    zone('Cut', rect(40, -20, 60, 30)),
+  ]);
+  const long = groups.find((g) => g.name === 'Long');
+  assert.equal(long.anchors.length, 2);
+  const xs = long.anchors.map(([x]) => x).sort((a, b) => a - b);
+  assert.ok(xs[0] > 0 && xs[0] < 40, `west anchor ${xs[0]}`);
+  assert.ok(xs[1] > 60 && xs[1] < 200, `east anchor ${xs[1]}`);
+  for (const a of long.anchors) assert.equal(onZone(long, a), true);
+});
+
+test('finalizeZones: an anchor is never inside a hole (a contained zone)', () => {
+  const groups = finalizeZones([zone('Outer', rect(0, 0, 100, 100)), zone('Inner', rect(10, 10, 90, 90))]);
+  const outer = groups.find((g) => g.name === 'Outer');
+  assert.equal(outer.anchors.length, 1);
+  const [ax, ay] = outer.anchors[0];
+  assert.equal(ax >= 10 && ax <= 90 && ay >= 10 && ay <= 90, false, `anchor ${ax},${ay} inside the hole`);
+  assert.equal(onZone(outer, outer.anchors[0]), true);
+});
+
+test('finalizeZones: a sliver under 2% of the group area gets no label when the group has another', () => {
+  // A 1000 x 10 zone whose west end (x 0..12 under the blocker) is split off as a 0.16% sliver.
+  const groups = finalizeZones([
+    zone('Strip', rect(0, 0, 1000, 10)),
+    zone('Blocker', rect(4, -5, 12, 15)),
+  ]);
+  const strip = groups.find((g) => g.name === 'Strip');
+  assert.equal(strip.anchors.length, 1);
+  assert.ok(strip.anchors[0][0] > 12, `label kept on the big area, anchor ${strip.anchors[0][0]}`);
+});
+
+test('finalizeZones: a single small zone keeps its label', () => {
+  const groups = finalizeZones([zone('Tiny', rect(0, 0, 4, 4))]);
+  assert.equal(groups[0].anchors.length, 1);
+});
+
 test('finalizeZones: zones that do not overlap are drawn as they are', () => {
   const groups = finalizeZones([zone('A', rect(0, 0, 10, 10)), zone('B', rect(20, 0, 30, 10))]);
   assert.deepEqual(groups.map((g) => g.loops.length), [1, 1]);
