@@ -48,7 +48,7 @@
   import { seed, remember } from '../viewstate.svelte.js';
   import { catalogMap, loadoutValue, TEAM_SIZE } from '../loadoutdefs.js';
   import { probeAudio } from '../replay/audio.js';
-  import { AUDIO_VOL_DEFAULT, FOOTSTEPS_VOL_DEFAULT, prefVolume } from '../replay/sfx.js';
+  import { AUDIO_VOL_DEFAULT, FOOTSTEPS_VOL_DEFAULT, MUTE_DEFAULTS, MUTE_PREFS, prefMute, prefVolume } from '../replay/sfx.js';
   import { fmtBytes } from '../fmt.js';
   import { getTheme, applyTheme, reconcileTheme, PREF as THEME_PREF } from '../theme.js';
   import { getFontSize, applyFontSize, reconcileFontSize, FONT_SIZES } from '../fontsize.js';
@@ -193,15 +193,41 @@
   // optimistic local state on
   // every input, durable via setPref, read back in onMount (the
   // font-size pattern). The FOOTSTEPS level defaults to
-  // FOOTSTEPS_VOL_DEFAULT (0.8 = 80 %) — it is muted by the replay
-  // popover's session mute, never by the fader (owner instruction
-  // 2026-11-10), so this surface has no mute control of its own.
+  // FOOTSTEPS_VOL_DEFAULT (0.8 = 80 %). The mute is a separate control
+  // (the starting mute, below), never the fader (owner instruction 2026-11-10).
   let volVoice = $state(AUDIO_VOL_DEFAULT);
   let volGuns = $state(AUDIO_VOL_DEFAULT);
   let volUtil = $state(AUDIO_VOL_DEFAULT);
   let volC4 = $state(AUDIO_VOL_DEFAULT);
   let volAnnouncer = $state(AUDIO_VOL_DEFAULT);
   let volSteps = $state(FOOTSTEPS_VOL_DEFAULT);
+
+  // The starting mutes: every replay opens with these. The replay's own Volume popover mutes
+  // only the replay on screen and never writes these prefs. Same keys and defaults as Replay.
+  let mutes = $state({ ...MUTE_DEFAULTS });
+  // The popover's labels (the replay strings), so the two surfaces read the same.
+  const MUTE_ARIA = {
+    voice: S.replay.muteVoice,
+    guns: S.replay.muteGuns,
+    utility: S.replay.muteUtility,
+    c4: S.replay.muteC4Aria,
+    announcer: S.replay.muteAnnouncer,
+    footsteps: S.replay.muteFootsteps,
+  };
+  const MUTE_TITLE = {
+    voice: [S.replay.muteVoice, S.replay.unmuteVoice],
+    guns: [S.replay.muteGuns, S.replay.unmuteGuns],
+    utility: [S.replay.muteUtility, S.replay.unmuteUtility],
+    c4: [S.replay.muteC4, S.replay.unmuteC4],
+    announcer: [S.replay.muteAnnouncer, S.replay.unmuteAnnouncer],
+    footsteps: [S.replay.muteFootsteps, S.replay.unmuteFootsteps],
+  };
+
+  function setMute(bucket) {
+    error = ''; // clears-on-retry
+    mutes[bucket] = !mutes[bucket];
+    setPref(MUTE_PREFS[bucket], mutes[bucket]).catch((e) => (error = errText(e)));
+  }
 
   function setVol(bucket, raw) {
     error = ''; // clears-on-retry
@@ -972,6 +998,7 @@
     // pass may still be in flight for a deep-linked Settings); never-set
     // or corrupt falls to each key's OWN default, so a broken pref can
     // never bind a wrong control value.
+    // The starting mutes are read in the same pass (Replay seeds from the same keys).
     Promise.all([
       getPref('voice_volume').catch(() => null),
       getPref('guns_volume').catch(() => null),
@@ -979,14 +1006,16 @@
       getPref('c4_volume').catch(() => null),
       getPref('announcer_volume').catch(() => null),
       getPref('footsteps_volume').catch(() => null),
+      ...Object.values(MUTE_PREFS).map((k) => getPref(k).catch(() => null)),
     ])
-      .then(([v, g, u, c, a, s]) => {
+      .then(([v, g, u, c, a, s, ...ms]) => {
         volVoice = prefVolume(v);
         volGuns = prefVolume(g);
         volUtil = prefVolume(u);
         volC4 = prefVolume(c);
         volAnnouncer = prefVolume(a);
         volSteps = prefVolume(s, FOOTSTEPS_VOL_DEFAULT);
+        mutes = Object.fromEntries(Object.keys(MUTE_PREFS).map((b, i) => [b, prefMute(ms[i], b)]));
       })
       .catch(() => {
         /* keep the defaults */
@@ -1131,6 +1160,19 @@
     </div>
   </section>
 
+{#snippet muteButton(bucket)}
+  <!-- The starting mute: the same button, icon and labels as the replay's Volume popover. -->
+  <button
+    class="btn small"
+    class:warn={mutes[bucket]}
+    aria-pressed={mutes[bucket]}
+    aria-label={MUTE_ARIA[bucket]}
+    title={mutes[bucket] ? MUTE_TITLE[bucket][1] : MUTE_TITLE[bucket][0]}
+    onclick={() => setMute(bucket)}
+    ><span class="codicon {mutes[bucket] ? 'codicon-mute' : 'codicon-unmute'}" aria-hidden="true"></span></button
+  >
+{/snippet}
+
   <section class="panel">
     <h2>{S.settings.audioVoiceHeading}</h2>
     <div class="row-between">
@@ -1163,78 +1205,97 @@
          other, and both survive restarts. -->
     <div class="row-between">
       <span class="muted">{S.settings.volVoiceHint}</span>
-      <input
-        class="sett-vol"
-        type="range"
-        min="0"
-        max="100"
-        value={Math.round(volVoice * 100)}
-        aria-label={S.settings.volVoiceAria}
-        oninput={(e) => setVol('voice', e.currentTarget.value)}
-      />
+      <div class="sett-vol-row">
+        <input
+          class="sett-vol"
+          type="range"
+          min="0"
+          max="100"
+          value={Math.round(volVoice * 100)}
+          aria-label={S.settings.volVoiceAria}
+          oninput={(e) => setVol('voice', e.currentTarget.value)}
+        />
+        {@render muteButton('voice')}
+      </div>
     </div>
     <div class="row-between">
       <span class="muted">{S.settings.volGunsHint}</span>
-      <input
-        class="sett-vol"
-        type="range"
-        min="0"
-        max="100"
-        value={Math.round(volGuns * 100)}
-        aria-label={S.settings.volGunsAria}
-        oninput={(e) => setVol('guns', e.currentTarget.value)}
-      />
+      <div class="sett-vol-row">
+        <input
+          class="sett-vol"
+          type="range"
+          min="0"
+          max="100"
+          value={Math.round(volGuns * 100)}
+          aria-label={S.settings.volGunsAria}
+          oninput={(e) => setVol('guns', e.currentTarget.value)}
+        />
+        {@render muteButton('guns')}
+      </div>
     </div>
     <div class="row-between">
       <span class="muted">{S.settings.volUtilityHint}</span>
-      <input
-        class="sett-vol"
-        type="range"
-        min="0"
-        max="100"
-        value={Math.round(volUtil * 100)}
-        aria-label={S.settings.volUtilityAria}
-        oninput={(e) => setVol('utility', e.currentTarget.value)}
-      />
+      <div class="sett-vol-row">
+        <input
+          class="sett-vol"
+          type="range"
+          min="0"
+          max="100"
+          value={Math.round(volUtil * 100)}
+          aria-label={S.settings.volUtilityAria}
+          oninput={(e) => setVol('utility', e.currentTarget.value)}
+        />
+        {@render muteButton('utility')}
+      </div>
     </div>
     <div class="row-between">
       <span class="muted">{S.settings.volC4Hint}</span>
-      <input
-        class="sett-vol"
-        type="range"
-        min="0"
-        max="100"
-        value={Math.round(volC4 * 100)}
-        aria-label={S.settings.volC4Aria}
-        oninput={(e) => setVol('c4', e.currentTarget.value)}
-      />
+      <div class="sett-vol-row">
+        <input
+          class="sett-vol"
+          type="range"
+          min="0"
+          max="100"
+          value={Math.round(volC4 * 100)}
+          aria-label={S.settings.volC4Aria}
+          oninput={(e) => setVol('c4', e.currentTarget.value)}
+        />
+        {@render muteButton('c4')}
+      </div>
     </div>
     <div class="row-between">
       <span class="muted"
         >{S.settings.volAnnouncerHint}</span>
-      <input
-        class="sett-vol"
-        type="range"
-        min="0"
-        max="100"
-        value={Math.round(volAnnouncer * 100)}
-        aria-label={S.settings.volAnnouncerAria}
-        oninput={(e) => setVol('announcer', e.currentTarget.value)}
-      />
+      <div class="sett-vol-row">
+        <input
+          class="sett-vol"
+          type="range"
+          min="0"
+          max="100"
+          value={Math.round(volAnnouncer * 100)}
+          aria-label={S.settings.volAnnouncerAria}
+          oninput={(e) => setVol('announcer', e.currentTarget.value)}
+        />
+        {@render muteButton('announcer')}
+      </div>
     </div>
     <div class="row-between">
       <span class="muted"
         >{S.settings.volFootstepsHint}</span>
-      <input
-        class="sett-vol"
-        type="range"
-        min="0"
-        max="100"
-        value={Math.round(volSteps * 100)}
-        aria-label={S.settings.volFootstepsAria}
-        oninput={(e) => setVol('footsteps', e.currentTarget.value)}
-      />
+      <div class="sett-vol-row">
+        <input
+          class="sett-vol"
+          type="range"
+          min="0"
+          max="100"
+          value={Math.round(volSteps * 100)}
+          aria-label={S.settings.volFootstepsAria}
+          oninput={(e) => setVol('footsteps', e.currentTarget.value)}
+        />
+        {@render muteButton('footsteps')}
+      </div>
     </div>
+    <p class="muted">{S.settings.audioMuteNote}</p>
     <p class="muted">
       {S.settings.soundEffectsNote}
     </p>

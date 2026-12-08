@@ -171,11 +171,11 @@ export const settings = {
   volC4Aria: 'C4 volume',
   volAnnouncerHint: 'Announcer volume — the round-win / bomb voice lines in the\n        replay.',
   volAnnouncerAria: 'Announcer volume',
-  volFootstepsHint:
-    'Footsteps volume — player footsteps and landings in the replay. Muted until you unmute them in the replay volume popover.',
+  volFootstepsHint: 'Footsteps volume — player footsteps and landings in the replay.',
+  audioMuteNote: 'Mute buttons set how each replay starts.',
   volFootstepsAria: 'Footsteps volume',
   soundEffectsNote:
-    'Sound effects are read from your local CS2 install (CS2 data\n      above); the replay plays gun, utility, C4, announcer and footstep\n      sounds when they are available.',
+    'Sound effects are read from your local CS2 install (see CS2 data\n      below); the replay plays gun, utility, C4, announcer and footstep\n      sounds when they are available.',
   voiceDecodeNote:
     'Voice is decoded as the replay plays and streamed in small pieces — no\n      extra disk space, always in sync with the replay.',
 

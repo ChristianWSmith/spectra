@@ -859,6 +859,26 @@ console.log('G. the panel order, the two-wide pair, the About icon, and no repla
   check('no loop_secs write on a plain mount', bindings.calls.filter((c) => c.method === 'SetPref' && c.args[0] === 'loop_secs').length === 0);
 }
 
+console.log('H0. Audio & voice: each fader row has its starting-mute button; a click writes the mute pref');
+{
+  const audio = () => [...document.querySelectorAll('section.panel')].find((s) => s.querySelector('h2')?.textContent === 'Audio & voice');
+  const muteBtn = (label) => audio()?.querySelector(`button[aria-label="${label}"]`);
+  const setsOf = (key) => bindings.calls.filter((c) => c.method === 'SetPref' && c.args[0] === key);
+  check(
+    'Audio & voice carries a mute button for each of the six buckets',
+    ['Mute voice', 'Mute guns', 'Mute utility', 'Mute c4', 'Mute announcer', 'Mute footsteps'].every((l) => !!muteBtn(l)),
+  );
+  check('footsteps start muted by default (pressed)', muteBtn('Mute footsteps')?.getAttribute('aria-pressed') === 'true');
+  check('guns start unmuted by default (not pressed)', muteBtn('Mute guns')?.getAttribute('aria-pressed') === 'false');
+  muteBtn('Mute guns').click();
+  await sleep(20);
+  check('the guns mute is pressed and writes mute_guns = true', muteBtn('Mute guns')?.getAttribute('aria-pressed') === 'true' && setsOf('mute_guns').at(-1)?.args[1] === true, JSON.stringify(setsOf('mute_guns')));
+  muteBtn('Mute guns').click();
+  await sleep(20);
+  check('a second click writes mute_guns = false', setsOf('mute_guns').at(-1)?.args[1] === false);
+  check('the sound-effects note points at the CS2 data panel below', !body().includes('CS2 data above'));
+}
+
 console.log('H. Settings action buttons (w20 icon-wave: the label keeps its glyph, the remove row goes icon-only)');
 {
   const byText = (t) => $('button').find((b) => b.textContent.includes(t));

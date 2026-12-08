@@ -269,6 +269,24 @@ export function prefVolume(v, def = AUDIO_VOL_DEFAULT) {
   return Number.isFinite(n) && n >= 0 && n <= 1 ? n : def;
 }
 
+// The saved starting mutes (Settings > Audio & voice): every replay opens with these. Keyed like
+// the volume faders; the kvstore keys are mute_voice, mute_guns, ... (prefs.go). Footsteps ship
+// muted, as they always have. A stored value that is not a boolean means the default.
+export const MUTE_PREFS = {
+  voice: 'mute_voice',
+  guns: 'mute_guns',
+  utility: 'mute_utility',
+  c4: 'mute_c4',
+  announcer: 'mute_announcer',
+  footsteps: 'mute_footsteps',
+};
+export const MUTE_DEFAULTS = { voice: false, guns: false, utility: false, c4: false, announcer: false, footsteps: true };
+
+// prefMute reads one saved mute: a boolean is used as stored, anything else is the bucket's default.
+export function prefMute(v, bucket) {
+  return typeof v === 'boolean' ? v : MUTE_DEFAULTS[bucket];
+}
+
 // grenadeCues — landmark rows → the tick-sorted detonation cue list
 // [{tick, name, bucket}]. Accepts the Replay's drawNorm rows
 // (pre-bucketed by landmarks.js normalizeEvent — no second

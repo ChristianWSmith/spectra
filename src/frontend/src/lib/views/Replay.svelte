@@ -90,8 +90,11 @@
   import {
     AUDIO_VOL_DEFAULT,
     FOOTSTEPS_VOL_DEFAULT,
+    MUTE_DEFAULTS,
+    MUTE_PREFS,
     createSfxEngine,
     loadSoundManifest,
+    prefMute,
     prefVolume,
     // (the victimHelmet stamp's state read lives in world.js, beside
     // the cue predicate it feeds — sfx.js slotAliveHelmetAt)
@@ -213,26 +216,27 @@
   // announcer_volume / footsteps_volume — prefs.go;
   // frontend-only keys), read in load() and applied on every input; the
   // VOICE mute is uiVoiceMutedAll (engine-owned, cards consume it) while
-  // the guns/utility/C4/announcer/footsteps mutes are session-only on
-  // the sfx
-  // engine. sfx
-  // itself is null until startEngine proves the sounds manifest is
-  // non-empty.
+  // the mutes start from the saved Settings values (startMutes) and the popover
+  // changes them for this replay only. sfx is null until startEngine proves the
+  // sounds manifest is non-empty.
   let uiVoiceVol = $state(AUDIO_VOL_DEFAULT);
   let uiGunsVol = $state(AUDIO_VOL_DEFAULT);
   let uiUtilVol = $state(AUDIO_VOL_DEFAULT);
   let uiC4Vol = $state(AUDIO_VOL_DEFAULT);
   let uiAnnouncerVol = $state(AUDIO_VOL_DEFAULT);
-  // The footsteps fader's default is FOOTSTEPS_VOL_DEFAULT (0.8 = 80 % —
-  // the same default its pref read uses); the bus is MUTED by the
-  // session mute (uiStepsMuted starts true), never by the fader, so a
-  // user only has to unmute it.
+  // The footsteps fader's default is FOOTSTEPS_VOL_DEFAULT (0.8 = 80 %, the same
+  // default its pref read uses). The bus starts muted (startMutes.footsteps), and
+  // the mute, never the fader, silences it.
   let uiStepsVol = $state(FOOTSTEPS_VOL_DEFAULT);
+  // The mutes. The popover toggles them for THIS replay only; every engine starts from the saved
+  // starting mutes (startMutes: Settings > Audio & voice, read with the volume prefs in load()).
+  // Footsteps start muted by default, as before.
+  let startMutes = { ...MUTE_DEFAULTS };
   let uiGunsMuted = $state(false);
   let uiUtilMuted = $state(false);
   let uiC4Muted = $state(false);
   let uiAnnouncerMuted = $state(false);
-  let uiStepsMuted = $state(true); // footsteps ship muted (session-only)
+  let uiStepsMuted = $state(true);
   let sfx = null;
   // The EARLY sfx AudioContext primed at load() entry (see load()'s
   // sound-manifest prime): created within the opening click's user
@@ -2040,13 +2044,15 @@
     sfx = null;
     uiVoiceOn = false;
     uiVoiceErr = '';
-    uiVoiceMutedAll = false; // the new engine starts unmuted
-    uiGunsMuted = false; // …including the sfx bucket mutes (session-only)
-    uiUtilMuted = false;
-    uiAnnouncerMuted = false;
-    // …except FOOTSTEPS: a fresh engine ships that bus muted again
-    // (owner instruction 2026-11-10 — unmute-to-listen, never a 0 fader).
-    uiStepsMuted = true;
+    // The new engine starts from the saved starting mutes, the same state the next startEngine
+    // applies to the voice and sfx engines (footsteps: muted unless the user saved otherwise —
+    // owner instruction 2026-11-10, unmute-to-listen, never a 0 fader).
+    uiVoiceMutedAll = startMutes.voice;
+    uiGunsMuted = startMutes.guns;
+    uiUtilMuted = startMutes.utility;
+    uiC4Muted = startMutes.c4;
+    uiAnnouncerMuted = startMutes.announcer;
+    uiStepsMuted = startMutes.footsteps;
     sfxErr = '';
     if (input) input.detach();
     if (ro) ro.disconnect();
@@ -2251,9 +2257,10 @@
             getPref('c4_volume').catch(() => null),
             getPref('announcer_volume').catch(() => null),
             getPref('footsteps_volume').catch(() => null),
+            ...Object.values(MUTE_PREFS).map((k) => getPref(k).catch(() => null)),
           ]),
         {
-          apply: ([skipPref, vv, gv, uv, cv, av, sv]) => {
+          apply: ([skipPref, vv, gv, uv, cv, av, sv, ...mv]) => {
             // Skip-freeze: unset / unreadable → OFF (the freeze skip is opt-in).
             uiSkipFreeze = skipPref === true;
             // Replay-audio faders: null maps through prefVolume's per-key default.
@@ -2263,6 +2270,15 @@
             uiC4Vol = prefVolume(cv);
             uiAnnouncerVol = prefVolume(av);
             uiStepsVol = prefVolume(sv, FOOTSTEPS_VOL_DEFAULT); // muted by uiStepsMuted
+            // The starting mutes, set before the first engine starts (maybeStart waits for this read),
+            // so no sound plays before its mute arrives.
+            startMutes = Object.fromEntries(Object.keys(MUTE_PREFS).map((b, i) => [b, prefMute(mv[i], b)]));
+            uiVoiceMutedAll = startMutes.voice;
+            uiGunsMuted = startMutes.guns;
+            uiUtilMuted = startMutes.utility;
+            uiC4Muted = startMutes.c4;
+            uiAnnouncerMuted = startMutes.announcer;
+            uiStepsMuted = startMutes.footsteps;
             maybeStart();
           },
         },
@@ -2660,6 +2676,7 @@
       // window: fail-open, never a skipped window on a missing map).
       voiceEngine.setWindows(voiceWindows);
       voiceEngine.setMasterVolume(uiVoiceVol); // the popover's Voice fader
+      voiceEngine.setMutedAll(startMutes.voice); // the saved starting mute, before any sound
       // The per-player mute map survives engine rebuilds (the player
       // cards own its UI); the per-column team mutes survive the same
       // way — re-apply each muted column as a set so a rebuilt engine
@@ -3350,10 +3367,8 @@
     setPref(VOL_KEYS[bucket], level).catch((e) => (sfxErr = errText(e)));
   }
 
-  // Guns/utility/C4/announcer/footsteps mutes are session-only (unlike
-  // the
-  // faders): they
-  // live on the sfx engine and reset with it.
+  // The popover's mutes are for this replay only: they live on the sfx engine and
+  // reset to the saved starting mutes with it. Settings is never written here.
   function toggleGunsMute() {
     uiGunsMuted = !uiGunsMuted;
     sfx?.setMuted('guns', uiGunsMuted);

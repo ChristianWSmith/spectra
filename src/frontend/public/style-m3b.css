@@ -462,6 +462,13 @@ label.filt-lab {
   accent-color: var(--accent);
 }
 
+/* A fader and its starting-mute button, on one panel row. */
+.sett-vol-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
 /* M5 platform — Explorer/Reports/Settings (plugins+theme)/
    Replay clip recorder + light-theme tokens.
    Prefixes: expl-/kv- (explorer), rep- (reports),
