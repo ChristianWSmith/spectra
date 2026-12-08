@@ -213,6 +213,7 @@ type ExtractStepOutcome struct {
 	Count  int      `json:"count"`
 	Items  []string `json:"items"`
 	Errors []string `json:"errors"`
+	Notes  []string `json:"notes,omitempty"`
 }
 
 // ExtractAll runs the whole CS2 extraction in one call: the app's single

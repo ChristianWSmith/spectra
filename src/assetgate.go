@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/ChristianWSmith/spectra/internal/data"
 	"github.com/ChristianWSmith/spectra/internal/mappack"
@@ -37,7 +38,7 @@ func (c assetCompleteness) complete() bool { return len(c.missing) == 0 }
 // family with any gap is incomplete as a whole; the gaps are listed in missing.
 func checkAssets() assetCompleteness {
 	c := assetCompleteness{Packs: true, Shapes: true, Icons: true, Sounds: true, Weapons: true}
-	for _, m := range mappack.SupportedRenderMaps() {
+	for _, m := range requiredMaps() {
 		if !mapPackComplete(m) {
 			c.Packs = false
 			c.missing = append(c.missing, fmt.Sprintf("map data (%s)", m))
@@ -68,6 +69,28 @@ func checkAssets() assetCompleteness {
 func assetsReady() (ok bool, missing []string) {
 	c := checkAssets()
 	return c.complete(), c.missing
+}
+
+// requiredMaps is the set the import gate requires: the built-in ten minus the
+// maps the last extraction recorded as absent from the install (absent.txt in
+// the maps directory). Pool-only and remembered maps are never required, so a
+// map Valve adds does not block anyone; a map Valve removes stops being
+// required once a run records it. With no record, every built-in map is
+// required.
+func requiredMaps() []string {
+	absent := map[string]bool{}
+	if raw, err := os.ReadFile(filepath.Join(data.MapsDir(), absentRecordName)); err == nil {
+		for _, line := range strings.Split(string(raw), "\n") {
+			absent[strings.TrimSpace(line)] = true
+		}
+	}
+	var out []string
+	for _, m := range mappack.BuiltinMaps() {
+		if !absent[m] {
+			out = append(out, m)
+		}
+	}
+	return out
 }
 
 // mapPackComplete reports whether mapName's pack is fully on disk: its

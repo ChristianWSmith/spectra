@@ -101,6 +101,7 @@ export function assetFamilyForStep(label) {
 // Resolves with:
 //   msg    — "Extracted 3 maps, 120 icons, 45 sounds." ("" when
 //            nothing succeeded or any kind failed: the run is all-or-nothing), and
+//   notes  — non-failing findings from the map steps (may be empty),
 //   error  — the aggregated failure text ("" when every kind succeeded),
 //            or "Nothing extracted." when no kind reported anything.
 // The caller owns the busy flag, the post-run refreshes and the screen's
@@ -149,6 +150,9 @@ export async function extractAllAssets({ dir = '', onStep = () => {} } = {}) {
   // The run is atomic (Go stages it and promotes only when every step
   // succeeded): a failed step or a failed promote means NOTHING was applied,
   // so no success message is shown for the families that did finish.
+  // Notes are findings that do not fail the run (a pool map that did not
+  // extract, a map whose previous data was kept); they are shown as notes.
+  const notes = [...(by['map packs']?.notes || []), ...(by['render geometry']?.notes || [])];
   const promoteError = (report && report.promoteError) || '';
   if (promoteError) failed.push(promoteError);
   const msg = done.length && !failed.length ? `Extracted ${done.join(', ')}.` : '';
@@ -161,5 +165,5 @@ export async function extractAllAssets({ dir = '', onStep = () => {} } = {}) {
   // indicator's error line until the user dismisses it. Silent success —
   // the callers' result lines and notes stay their own business.
   if (error) reportWorkError(error);
-  return { msg, error };
+  return { msg, error, notes };
 }

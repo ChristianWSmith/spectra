@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -9,6 +10,7 @@ import (
 	"time"
 
 	"github.com/ChristianWSmith/spectra/internal/data"
+	"github.com/ChristianWSmith/spectra/internal/mappack"
 )
 
 // Extraction is atomic from the user's side. Every run writes into a staging
@@ -137,6 +139,114 @@ func beginStagingRun() (*stagingRun, error) {
 func (r *stagingRun) end() {
 	_ = os.RemoveAll(r.root)
 	extractRunMu.Unlock()
+}
+
+// carryOver keeps the remembered maps of the map and render units, one group
+// per map at a time. A group is every live entry of one map: the map directory
+// (maps unit), or every file named <map>.<anything> in the render directory
+// (<map>.render, its .mats sidecar, <map>.doors, ...). A group is carried whole
+// only when this run staged no entry of that map, so a map is either all from
+// this run or all from the previous data, never mixed. Names must pass
+// mappack.IsMapName; other live entries (absent.txt) are not carried.
+func (r *stagingRun) carryOver(units ...extractUnit) error {
+	for _, u := range units {
+		if !u.isDir() {
+			continue
+		}
+		if err := carryMapGroups(r.live.of(u), r.staged.of(u), mapGroupKey(u)); err != nil {
+			return fmt.Errorf("carry over %s: %w", u.name(), err)
+		}
+	}
+	return nil
+}
+
+// mapGroupKey returns the map an entry of a map unit belongs to. In the maps
+// unit an entry is the map directory itself; in the render unit it is the
+// part of the file name before the first dot.
+func mapGroupKey(u extractUnit) func(name string) (string, bool) {
+	if u == unitRender {
+		return func(name string) (string, bool) {
+			stem, _, dotted := strings.Cut(name, ".")
+			return stem, dotted && mappack.IsMapName(stem)
+		}
+	}
+	return func(name string) (string, bool) { return name, mappack.IsMapName(name) }
+}
+
+// carryMapGroups links into staged every whole map group of live that staged
+// has no entry for. Groups are keyed by key; a staged group wins.
+func carryMapGroups(live, staged string, key func(string) (string, bool)) error {
+	entries, err := os.ReadDir(live)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil
+		}
+		return err
+	}
+	stagedKeys := map[string]bool{}
+	if staged, err := os.ReadDir(staged); err == nil {
+		for _, e := range staged {
+			if k, ok := key(e.Name()); ok {
+				stagedKeys[k] = true
+			}
+		}
+	}
+	for _, e := range entries {
+		k, ok := key(e.Name())
+		if !ok || stagedKeys[k] {
+			continue
+		}
+		if err := linkTree(filepath.Join(live, e.Name()), filepath.Join(staged, e.Name())); err != nil {
+			return fmt.Errorf("%s: %w", e.Name(), err)
+		}
+	}
+	return nil
+}
+
+// linkTree hard-links the file or directory tree at src to dst. A file that
+// cannot be hard-linked (some filesystems, exFAT, refuse) is copied instead.
+func linkTree(src, dst string) error {
+	fi, err := os.Lstat(src)
+	if err != nil {
+		return err
+	}
+	if !fi.IsDir() {
+		if err := os.Link(src, dst); err == nil {
+			return nil
+		}
+		return copyFile(src, dst)
+	}
+	if err := os.MkdirAll(dst, 0o755); err != nil {
+		return err
+	}
+	entries, err := os.ReadDir(src)
+	if err != nil {
+		return err
+	}
+	for _, e := range entries {
+		if err := linkTree(filepath.Join(src, e.Name()), filepath.Join(dst, e.Name())); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// copyFile copies a regular file (the fallback when a hard link is refused).
+func copyFile(src, dst string) error {
+	in, err := os.Open(src)
+	if err != nil {
+		return err
+	}
+	defer in.Close()
+	out, err := os.OpenFile(dst, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+	if err != nil {
+		return err
+	}
+	if _, err := io.Copy(out, in); err != nil {
+		out.Close()
+		return err
+	}
+	return out.Close()
 }
 
 // swap is one unit's promote step, kept so a failed promote can roll back.

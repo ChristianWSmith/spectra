@@ -72,6 +72,7 @@ Commands
   model <vmdl-path>                 block list + KV3 tree of one compiled model
   doorwall --map <map> [--render d] wall-normal split around each door entity
   framecheck --map <map>            render-vs-hull axis order of placed prop models
+  text <path>                       print a text file from pak01
   overview <map>                    resource/overviews/<map>.txt: pos_x/pos_y/scale/rotate,
                                     spawns, sites, verticalsections
   worldcol [--map <m>] [-o dir/]    write <m>.worldcol (physics collision meshes) for one
@@ -174,6 +175,7 @@ var devToolUsageLine = map[string]string{
 	"model":      "usage: cs2find model <vmdl-path>   (block list + KV3 tree of one compiled model: bones, bind pose, scene transforms)",
 	"get":        "usage: cs2find get <vpk-path> [-o file.png]  (PNG at native size; -o defaults to <tmp>/cs2find/)",
 	"sound":      "usage: cs2find sound <vpk-path> [-o dir/]    (.wav/.mp3; -o defaults to <tmp>/cs2find/)",
+	"text":       "usage: cs2find text <vpk path>   (e.g. cs2find text gamemodes.txt)",
 	"overview":   "usage: cs2find overview <map>   (e.g. cs2find overview de_nuke)",
 	"worldcol":   "usage: cs2find worldcol [--map <map>] [-o dir/]   (<map>.worldcol per supported map; -o defaults to <tmp>/cs2find/)",
 	"icon":       "usage: cs2find icon <name>   (e.g. cs2find icon AK-47)",
@@ -294,7 +296,7 @@ func (dt *devTool) run(args []string) int {
 		return dt.cmdDoorWall(rest)
 	case "hash":
 		return dt.cmdHash(rest)
-	case "find", "get", "sound", "overview", "events", "model":
+	case "find", "get", "sound", "text", "overview", "events", "model":
 		// Help first: it must work without a CS2 install (and without
 		// paying for the 137k-entry VPK index).
 		if devToolHelpRequested(rest) {
@@ -317,6 +319,8 @@ func (dt *devTool) run(args []string) int {
 			return dt.cmdGet(v, rest)
 		case "sound":
 			return dt.cmdSound(v, rest)
+		case "text":
+			return dt.cmdText(v, rest)
 		case "overview":
 			return dt.cmdOverview(v, rest)
 		case "model":
@@ -822,6 +826,33 @@ func devToolSoundInfo(raw, decoded []byte, ext string) (format string, rate, cha
 	return "", 0, 0, false
 }
 
+// --- text ----------------------------------------------------------------
+
+// cmdText prints one text file from pak01. The VPK tree names the root
+// directory " ", so a bare file name is tried there too.
+func (dt *devTool) cmdText(v *vpk, args []string) int {
+	if devToolHelpRequested(args) {
+		return dt.printUsageLine("text")
+	}
+	if len(args) != 1 {
+		dt.errorf("%s\n", devToolUsageLine["text"])
+		return 2
+	}
+	for _, path := range []string{args[0], " /" + args[0]} {
+		raw, found, err := v.read(path)
+		if err != nil {
+			dt.errorf("text: %v\n", err)
+			return 1
+		}
+		if found {
+			dt.printf("%s\n", raw)
+			return 0
+		}
+	}
+	dt.errorf("text: %s not in VPK\n", args[0])
+	return 1
+}
+
 // --- overview ------------------------------------------------------------
 
 // cmdOverview parses resource/overviews/<map>.txt and prints every key a
@@ -963,7 +994,7 @@ func (dt *devTool) cmdWorldcol(args []string) int {
 	}
 	maps := SupportedWorldCollisionMaps()
 	if want != "" {
-		if !supportedMaps[want] {
+		if !IsMapName(want) {
 			dt.errorf("worldcol: %q is not a supported map (have: %s)\n",
 				want, strings.Join(maps, " "))
 			return 1

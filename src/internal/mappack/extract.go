@@ -8,6 +8,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -231,10 +232,20 @@ type extractConfig struct {
 	// geometry (<map>.render) is written by ExtractRenderGeometry, under
 	// the map's own job and token (WithRenderGeometry). Empty = no geometry.
 	geometryDir string
+	// remembered are the maps the user already has on disk (read from the live
+	// data before the run stages anything). Each is re-extracted from the
+	// install when the install has it, and otherwise kept by the caller.
+	remembered []string
 	// geometryProgress, when non-nil, is called once per COMPLETED geometry
 	// job (WithGeometryProgress): the "geometry" stage, its own total — one
 	// job per supported map, counted whether or not its geometry was written.
 	geometryProgress func(done, total int)
+}
+
+// WithRememberedMaps names the maps the user already has extracted. They join
+// the run's supported set, so each is re-extracted from the install.
+func WithRememberedMaps(names []string) ExtractOption {
+	return func(c *extractConfig) { c.remembered = names }
 }
 
 // WithRenderGeometry makes every supported map's render geometry part of its
@@ -311,10 +322,13 @@ var extractMu sync.Mutex
 // hand-authored elevation_regions that ride into every fresh meta.json.
 // GeometryOutcome is the render-geometry half of ExtractMapPacksAndGeometry:
 // the supported maps whose .render was written (Maps) and the per-map
-// failures (Errors, "<map>: <err>"), both in SupportedRenderMaps order.
+// failures (Errors, "<map>: <err>"), both sorted. Skipped names the supported
+// maps with no radar pack and no per-map VPK in the install: they are not
+// attempted and not failed.
 type GeometryOutcome struct {
-	Maps   []string
-	Errors []string
+	Maps    []string
+	Errors  []string
+	Skipped []string
 }
 
 // ExtractMapPacksAndGeometry runs ExtractMapPacks and, when WithRenderGeometry
@@ -361,12 +375,15 @@ func ExtractMapPacksAndGeometry(cs2Dir, outDir string, opts ...ExtractOption) (m
 		radarPath, mapName string
 		geometry           bool
 	}
+	// The run's map set is read once: the built-in ten, the install's
+	// active-duty pool, and every map already extracted under outDir.
+	want := runMapSet(v, cfg.remembered)
 	var jobs []mapJob
 	if v != nil {
 		for _, radarPath := range v.names(radarPrefix, radarSuffix) {
 			base := radarBase(radarPath)
-			if base == "" || !supportedMaps[base] {
-				// Only the competitive-pool maps are supported (keep list).
+			if base == "" || !want[base] {
+				// Only the supported maps of this run are extracted.
 				continue
 			}
 			// Section radars (<map>_<section>_radar) are LAYERS of another
@@ -381,19 +398,34 @@ func ExtractMapPacksAndGeometry(cs2Dir, outDir string, opts ...ExtractOption) (m
 		}
 	}
 	packTotal := len(jobs)
-	geoMaps := SupportedRenderMaps()
-	if cfg.geometryDir != "" {
-		havePack := make(map[string]bool, len(jobs))
-		for i := range jobs {
-			jobs[i].geometry = true
-			havePack[jobs[i].mapName] = true
+	geoMaps := sortedSet(want)
+	// absent: a supported map with neither a radar pack nor a per-map VPK in
+	// the install. It is skipped, not failed (see GeometryOutcome.Skipped).
+	havePack := make(map[string]bool, len(jobs))
+	for i := range jobs {
+		havePack[jobs[i].mapName] = true
+	}
+	var absent []string
+	for _, m := range geoMaps {
+		if havePack[m] {
+			continue
 		}
-		for _, m := range geoMaps {
-			if !havePack[m] {
-				jobs = append(jobs, mapJob{mapName: m, geometry: true})
+		if !mapVPKPresent(cs2Dir, m) {
+			absent = append(absent, m)
+			continue
+		}
+		if cfg.geometryDir != "" {
+			jobs = append(jobs, mapJob{mapName: m, geometry: true})
+		}
+	}
+	if cfg.geometryDir != "" {
+		for i := range jobs {
+			if jobs[i].radarPath != "" {
+				jobs[i].geometry = true
 			}
 		}
 	}
+	geo.Skipped = absent
 	geoTotal := 0
 	for _, job := range jobs {
 		if job.geometry {
@@ -497,6 +529,9 @@ func ExtractMapPacksAndGeometry(cs2Dir, outDir string, opts ...ExtractOption) (m
 			}
 		}
 		for _, m := range geoMaps {
+			if slices.Contains(absent, m) {
+				continue
+			}
 			if e, bad := failed[m]; bad {
 				geo.Errors = append(geo.Errors, fmt.Sprintf("%s: %v", m, e))
 			} else {

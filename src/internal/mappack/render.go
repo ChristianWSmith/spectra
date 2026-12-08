@@ -26,7 +26,7 @@ const dxgiR32G32B32Float = 6
 // render_policy.go for why doors are not part of the static world. cs2Dir is
 // the install's game/csgo directory (the one holding maps/).
 func ExtractRenderGeometry(cs2Dir, mapName, outDir string) (string, int, error) {
-	if !supportedMaps[mapName] {
+	if !MapAllowed(cs2Dir, mapName) {
 		return "", 0, fmt.Errorf("render: %s is not a supported map", mapName)
 	}
 	mv, err := openVPK(filepath.Join(cs2Dir, "maps", mapName+".vpk"))

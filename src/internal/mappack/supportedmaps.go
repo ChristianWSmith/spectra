@@ -31,3 +31,7 @@ func supportedMapNames() []string {
 	sort.Strings(out)
 	return out
 }
+
+// BuiltinMaps returns the built-in ten, sorted. It is the one list of the ten:
+// supportedMaps above is its source.
+func BuiltinMaps() []string { return supportedMapNames() }

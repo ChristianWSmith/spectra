@@ -134,7 +134,7 @@ func (dt *devTool) cmdMeshlab(args []string) int {
 		dt.errorf("%s\n", meshlabUsageLine)
 		return 2
 	}
-	if !supportedMaps[want] {
+	if !IsMapName(want) {
 		dt.errorf("meshlab: %q is not a supported map (have: %s)\n",
 			want, strings.Join(SupportedWorldCollisionMaps(), " "))
 		return 1

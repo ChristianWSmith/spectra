@@ -441,6 +441,7 @@
   let soundManifest = $state(null); // SoundManifest
   let mpBusy = $state(false);
   let mpMsg = $state('');
+  let mpNotes = $state([]);
   let mpError = $state('');
   // Live extraction progress: mpStep names the family step currently
   // running (set before each awaited call in doExtract), mpProgress holds
@@ -568,6 +569,7 @@
   async function doExtract() {
     mpBusy = true;
     mpMsg = '';
+    mpNotes = [];
     mpError = '';
     // Drop any progress a previous run (or MapPackPrompt's own extract)
     // left behind — the first spectra:asset-progress of THIS run replaces
@@ -579,6 +581,7 @@
         onStep: (label) => (mpStep = label),
       });
       mpMsg = out.msg;
+      mpNotes = out.notes || [];
       mpError = out.error;
     } finally {
       await refreshMapPacks();
@@ -1351,6 +1354,7 @@
       <p class="muted sett-pending" aria-busy="true">…</p>
     {/if}
     {#if mpMsg}<p class="sett-msg" role="status">{mpMsg}</p>{/if}
+    {#each mpNotes as note}<p class="sett-msg" role="status">{S.fill(S.settings.mapNoteLine, { note })}</p>{/each}
     {#if mpError}<p class="error" role="alert">{mpError}</p>{/if}
     <!-- Live extraction progress: the app's ONE progress widget
          (StatusChip) in BLOCK mode — the centered ring/spinner with its

@@ -23,6 +23,9 @@ export const settings = {
   replayHeading: 'Replay',
   analysisRulesHeading: 'Analysis rules',
   dismissAria: 'Dismiss',
+  // A non-failing extraction note (a pool map that did not extract, a
+  // remembered map kept from earlier data). {note} is the note text.
+  mapNoteLine: 'Note: {note}',
   spectraName: 'Spectra',
   aboutTagline: '— an offline CS2 demo viewer and match analysis toolkit.',
   updateCheckHint:

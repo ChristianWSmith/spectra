@@ -145,7 +145,7 @@ func (dt *devTool) cmdZones(args []string) int {
 	}
 	maps := SupportedWorldCollisionMaps()
 	if want != "" {
-		if !supportedMaps[want] {
+		if !IsMapName(want) {
 			dt.errorf("zones: %q is not a supported map (have: %s)\n",
 				want, strings.Join(maps, " "))
 			return 1
