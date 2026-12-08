@@ -409,7 +409,7 @@
                       </td>
                       <td>
                         {#each FLAGS as [col, code, title] (code)}{#if k.flags[col]}<span
-                              class="chip flag"
+                              class="chip keep-case flag"
                               {title}
                             >
                               {code}

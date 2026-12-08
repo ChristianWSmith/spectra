@@ -26,6 +26,6 @@
   const teamed = $derived(!!name && !!teamClass(team));
 </script>
 
-<span class="chip {teamed ? teamClass(team) : `side ${winner || 'none'}`}" {title}>
+<span class="chip keep-case {teamed ? teamClass(team) : `side ${winner || 'none'}`}" {title}>
   {name || (winner ? winner.toUpperCase() : DASH)}
 </span>
