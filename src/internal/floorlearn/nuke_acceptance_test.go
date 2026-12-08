@@ -3,6 +3,7 @@ package floorlearn
 import (
 	"bufio"
 	"os"
+	"sort"
 	"strconv"
 	"strings"
 	"testing"
@@ -93,4 +94,70 @@ func readSamples(path string) ([]sidecar.FrameWithPlayers, error) {
 		})
 	}
 	return frames, sc.Err()
+}
+
+// TestNukeAmbiguousColumns3303 counts de_nuke's columns whose confirmed heights
+// give two or more level clusters within one radar layer (the experiment's
+// buildAmb, at the frozen 65-unit gap) and checks the reference total. Layers
+// are de_nuke's two bands from its meta. Skipped like the 151 test.
+func TestNukeAmbiguousColumns3303(t *testing.T) {
+	wcPath := os.Getenv("SPECTRA_FLOORS_WORLDCOL")
+	samples := os.Getenv("SPECTRA_FLOORS_SAMPLES")
+	if wcPath == "" || samples == "" {
+		t.Skip("SPECTRA_FLOORS_WORLDCOL and SPECTRA_FLOORS_SAMPLES not set")
+	}
+	wc, err := os.Open(wcPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	meshes, hulls, err := source2.ReadShapes(wc)
+	wc.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	f, _, err := floors.Build(floors.Input{Meshes: meshes, Hulls: hulls})
+	if err != nil {
+		t.Fatal(err)
+	}
+	frames, err := readSamples(samples)
+	if err != nil {
+		t.Fatal(err)
+	}
+	known := map[uint32]bool{}
+	Confirm(f, known, "de_nuke", 1, frames, 0, 1)
+	// Nuke's layers (meta.json): default [-495, 10000), lower [-10000, -495).
+	layerOf := func(z float64) int {
+		if z >= -10000 && z < -495 {
+			return 1
+		}
+		return 0
+	}
+	const gap = 65
+	total := 0
+	for _, col := range f.Columns {
+		byLayer := map[int][]float64{}
+		for i, h := range col.Heights {
+			if known[col.Floors[i]] {
+				z := float64(h) / 100
+				byLayer[layerOf(z)] = append(byLayer[layerOf(z)], z)
+			}
+		}
+		for _, zs := range byLayer {
+			sort.Float64s(zs)
+			clusters := 1
+			for i := 1; i < len(zs); i++ {
+				if zs[i]-zs[i-1] >= gap {
+					clusters++
+				}
+			}
+			if clusters >= 2 {
+				total++
+				break
+			}
+		}
+	}
+	t.Logf("ambiguous columns at gap %d = %d", gap, total)
+	if total != 3303 {
+		t.Fatalf("ambiguous columns = %d, want 3303", total)
+	}
 }

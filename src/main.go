@@ -192,6 +192,10 @@ func main() {
 			handleDoorGeom(w, r, p)
 			return
 		}
+		if p := strings.TrimPrefix(r.URL.Path, "/api/elevation/"); p != r.URL.Path {
+			handleElevation(w, r, p)
+			return
+		}
 		if p := strings.TrimPrefix(r.URL.Path, "/api/icons/"); p != r.URL.Path {
 			handleIcons(w, r, p)
 			return
@@ -291,6 +295,7 @@ func main() {
 	})
 	defer floorSvc.Close()
 	floorSvcRef.Store(floorSvc)
+	elevationStore.Store(st)
 
 	// Watched-folder scanner (Library's not-yet-imported demos): shares
 	// the store's match index and keeps its own hash cache for the life
@@ -505,6 +510,7 @@ func handleMapPack(w http.ResponseWriter, r *http.Request, p string) {
 // replay's draw payload — a separate route from /api/mappack/ so the
 // pack's meta.json contract stays untouched:
 //
+//	/api/elevation/<map>   confirmed elevation columns (elevation.go)
 //	/api/doorgeom/<map>    doors at their closed lump pose: hinge
 //	                       origin + closed yaw + the leaf's 2D hull
 //	                       relative to the hinge (mappack/
