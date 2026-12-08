@@ -404,7 +404,7 @@ async function loadGrenadeTracks(matchId) {
 // loadAreaEnds — the recorded lingering-area STARTS, each with its own
 // recorded end, out of the AREA_END_JOBS generic reads:
 //   · starts — `${bucket}:${round}:${startTick}` → the list of starts in
-//     that slot, each `{entity, x, y, endTick}`: `entity` is the generic
+//     that slot, each `{tick, entity, x, y, endTick}`: `entity` is the generic
 //     row's `entityid` (the id the sidecar cell streams are keyed by —
 //     loadFireCells → fires.json `fireEntity`, loadSmokeVoxels →
 //     smokevoxels.json `smokeEntity`, both by stampAreaEntity), x/y the
@@ -435,7 +435,7 @@ async function loadAreaEnds(matchId) {
       const id = genericEntityId(s);
       if (id == null || !Number.isFinite(s.tick)) continue;
       const pos = genericPosition(s);
-      const rec = { entity: id, x: pos ? pos.x : null, y: pos ? pos.y : null, endTick: null };
+      const rec = { tick: s.tick, entity: id, x: pos ? pos.x : null, y: pos ? pos.y : null, endTick: null };
       const slot = `${job.bucket}:${s.round}:${s.tick}`;
       const list = starts.get(slot);
       if (list) list.push(rec);
