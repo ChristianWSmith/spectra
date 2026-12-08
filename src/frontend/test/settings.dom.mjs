@@ -298,10 +298,18 @@ let iconManifestMock = {
 };
 let soundManifestMock = { count: 0, note: '' };
 bindings.MapPackService.GetMapPackStatus = () => Promise.resolve(mpStatusMock);
-// The map list (MapChoices) reads the probe through the same service; no
-// maps offered here keeps the list empty and the Read button's reason shown.
+// The map list (MapChoices) reads the probe through the same service.
 bindings.MapPackService.GetMapChoices = () =>
-  Promise.resolve({ cs2Dir: '', found: false, err: '', selected: 0, maps: [] });
+  Promise.resolve({
+    cs2Dir: '/cs2',
+    found: true,
+    err: '',
+    selected: 1,
+    maps: [
+      { name: 'de_mirage', activeDuty: true, offered: true, extracted: true, selected: true },
+      { name: 'cs_italy', activeDuty: false, groupType: 'hostage', offered: true, extracted: false, selected: false },
+    ],
+  });
 bindings.MapPackService.SetMapsSelected = () => Promise.resolve();
 bindings.IconService.GetIconManifest = () => Promise.resolve(iconManifestMock);
 bindings.SoundService.GetSoundManifest = () => Promise.resolve(soundManifestMock);
@@ -468,6 +476,15 @@ settSrc = rewrite(settSrc, '../components/SourceEditor.svelte', './sourceeditor.
 settSrc = rewrite(settSrc, '../components/ConfirmDialog.svelte', './confirmdialog.js');
 settSrc = rewrite(settSrc, '../components/HelpButton.svelte', './helpbutton.js');
 settSrc = rewrite(settSrc, '../components/PluginBuildDialog.svelte', './plugindialog.js');
+// The map list reads through the real services (the generic component bundle stubs them).
+svelteCompile(
+  readFileSync('src/lib/components/MapChoices.svelte', 'utf8')
+    .replace("from '../services.js'", `from '${fileURL('src/lib/services.js')}'`)
+    .replace("from '../strings/index.js'", `from '${fileURL('src/lib/strings/index.js')}'`),
+  'MapChoices.svelte',
+  join(dir, 'mapchoices.js'),
+);
+settSrc = rewrite(settSrc, '../components/MapChoices.svelte', './mapchoices.js');
 // The load state (a runes module) and the shell (a component) the view imports, compiled beside it.
 writeFileSync(join(dir, 'loadstate.svelte.js'), compileModule(readFileSync('src/lib/loadstate.svelte.js', 'utf8'), { filename: 'loadstate.svelte.js', generate: 'client' }).js.code);
 svelteCompile(readFileSync('src/lib/components/LoadBox.svelte', 'utf8').replace("from '../componentruntime/sizememory.js'", `from '${fileURL('src/lib/componentruntime/sizememory.js')}'`), 'LoadBox.svelte', join(dir, 'loadbox.js'));
@@ -510,6 +527,13 @@ function check(name, cond, detail = '') {
   }
 }
 const $ = (sel) => [...document.querySelectorAll(sel)];
+check(
+  'the map list reads the probe: one compact line with the selected count',
+  /Maps: 1 selected/.test(document.querySelector('.maps-choice .maps-line')?.textContent || '') &&
+    !document.querySelector('.maps-choice [role="alert"]') &&
+    !document.querySelector('.maps-panel'),
+  document.querySelector('.maps-choice')?.textContent,
+);
 check(
   'first paint: the cards draw at once with pending markers and controls, no hold (no sett-hold, no load-busy)',
   firstPaint.panels >= 2 && firstPaint.pending >= 2 && firstPaint.holds === 0 && firstPaint.controls > 0,
