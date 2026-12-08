@@ -7,7 +7,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { synthTeamName, teamNames, teamClass, playerTeamClass, playerSideAt } from './teams.js';
+import { synthTeamName, teamNames, teamClass, playerTeamClass, playerSideAt, roundCutClasses } from './teams.js';
 
 // Round rows for the per-round helper: a warmup (-1) plus 24 counted
 // rounds (MR12 regulation, one side switch — the same shape as the
@@ -136,4 +136,16 @@ test('playerSideAt: unknown side → "" — never a guess (no color fallback in 
   assert.equal(playerSideAt(SB, 1, ROUNDS, 13, 'missing', 'nobody'), '');
   assert.equal(playerSideAt(SB, 1, ROUNDS, 13, 'C00', 'sideless'), '');
   assert.equal(playerSideAt(null, 1, ROUNDS, 13, 'A00', 'kRaSnaL'), '');
+});
+
+// roundCutClasses: the round button's two halves (upper-left the winning team, lower-right the side it played).
+test('roundCutClasses cuts a round button into the winning team and the side it played', () => {
+  assert.equal(roundCutClasses('ct', 'ct'), 'rcut rcut-team-a rcut-side-ct');
+  assert.equal(roundCutClasses('t', 't'), 'rcut rcut-team-b rcut-side-t');
+  // The team is the final side's team, not the side it played: a team that finished T and won on CT.
+  assert.equal(roundCutClasses('ct', 't'), 'rcut rcut-team-b rcut-side-ct');
+  // Unknown winner or team: that half stays neutral, never a guessed colour.
+  assert.equal(roundCutClasses('', ''), 'rcut');
+  assert.equal(roundCutClasses('t', ''), 'rcut rcut-side-t');
+  assert.equal(roundCutClasses('', 'ct'), 'rcut rcut-team-a');
 });

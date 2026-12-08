@@ -113,10 +113,10 @@ test('mode-on team-b bars are striped: a decal over the team colour, pattern fil
   assert.deepEqual(st.decal.dashArrayX, [6, 4]);
 });
 
-test('team-b bars and ribbon cells carry a stripe in the mode; the legend is mode-only', () => {
+test('team-b bars and round-cut ribbon cells carry a stripe in the mode; the legend is mode-only', () => {
   const section = css.slice(rulesFrom);
   assert.match(section, /:root\[data-colorblind="on"\] \.pair-fill\.team-b \{[^}]*repeating-linear-gradient/);
-  assert.match(section, /:root\[data-colorblind="on"\] \.util-ribbon-cell\.team-b \{[^}]*repeating-linear-gradient/);
+  assert.match(section, /:root\[data-colorblind="on"\] button\.rcut\.rcut-team-b::before \{[^}]*repeating-linear-gradient/);
   assert.match(section, /:root\[data-colorblind="on"\] \.util-legend \{/);
 });
 test('the W/L strip letters take the page background in the mode (4.5:1 on the bright fills)', () => {

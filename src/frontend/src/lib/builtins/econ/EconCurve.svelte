@@ -10,6 +10,7 @@
   teamClass,
   econColumns,
   econValue,
+  roundCutClasses,
 } from 'spectra/helpers';
 
   // Economy curve: hand-drawn SVG, one line per team, the winner strip under it.
@@ -140,6 +141,14 @@
   // expansion of THIS table, not the Rounds tab's round detail.
   const openRound = (round) => openEconRoundsTab(spectra, context.matchId, round);
 
+  // The strip button's cut (the shared .rcut look, lib/teams.js roundCutClasses): the winning
+  // side, and the team that held it at this round (teamKeyAt maps the side to the team's final side).
+  // An unknown winner keeps both halves neutral.
+  function cutOf(r, i) {
+    const side = r.winner === 'ct' || r.winner === 't' ? r.winner : '';
+    return roundCutClasses(side, side ? teamKeyAt(side, i, n, sideSwitches) : '');
+  }
+
   function columns(r, key) {
     return econColumns(r, key);
   }
@@ -261,11 +270,10 @@
     </div>
 
     <div class="econ-strip" aria-label={S.economy.stripLabel}>
-      {#each rows as r (r.round)}
+      {#each rows as r, i (r.round)}
+        {@const cut = cutOf(r, i)}
         <button
-          class="econ-strip-cell"
-          class:ct={r.winner === 'ct'}
-          class:t={r.winner === 't'}
+          class="econ-strip-cell {cut}"
           class:pistol={r.pistolRound}
           title={cellTitle(r)}
           aria-label={S.economy.openRoundAria + r.round}
@@ -289,6 +297,7 @@
       <span class="econ-strip-key"><span class="codicon codicon-error"></span> {S.economy.stripUpset}</span>
       <span class="econ-strip-key"><span class="codicon codicon-grabber"></span> {S.economy.stripEven}</span>
       <span class="econ-strip-key"><span class="codicon codicon-circle-small"></span> {S.economy.stripNoVerdict}</span>
+      <span class="econ-strip-key">{S.common.roundCutKey}</span>
     </p>
   {/if}
 </div>

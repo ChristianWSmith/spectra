@@ -148,6 +148,7 @@ export const BUILTIN_HELPERS = Object.freeze({
     teamKeyAt: 'the team (final side) on the CT side at a round',
     teamNames: 'the team display names',
     teamClass: 'the team colour class of a team by its final side',
+    roundCutClasses: 'the classes of a round button cut into team and side halves',
     teamNameOf: 'a side’s team name (ct or t), or the fallback for any other side',
     winnerTeamKey: 'the team that won a round',
     compareAsc: 'from sortstate.js',
