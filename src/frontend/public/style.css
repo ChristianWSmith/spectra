@@ -83,8 +83,8 @@
      are two codes. T and CT sit near OKLCh hues 65 and 245, so the team colours use the two
      gaps between them: lime (hue ~128) and magenta (~345). Contrast on the panel (#181818):
      team-a 9.3:1, team-b 5.1:1. Colorblind mode (style-m3b.css) swaps the side, team, success and danger tokens.
-     A team is keyed by its FINAL side (team-a = the team that ends on CT, team-b = the team
-     that ends on T, owner ruling R5). */
+     A team has its own colour (team-a lime, team-b magenta, owner ruling R5); A/B is assigned
+     by the side the team finished on (CT → team-a, T → team-b). */
   --ct: #5aa9e6;
   --t: #e6a35a;
   --team-a: #94cd2b;
@@ -258,9 +258,9 @@ textarea.mono {
 }
 
 /* Team identity colours for NAMES, headers and chips (R5): the team that
-   finished on CT is team-a (lime), the team that finished on T is team-b
-   (magenta). Derived by lib/teams.js teamClass from the team's FINAL side,
-   so the colour never flips at halftime; never paint these by hand from the
+   team-a (lime) and team-b (magenta) are the two team colours; A/B is set
+   by the side the team finished on. Derived by lib/teams.js teamClass, so
+   a team keeps its colour all match and it never flips at halftime; never paint these by hand from the
    live side. The :root prefix raises specificity over same-class component
    rules that also set color (.stat-sub here, .name-link / .comb-name-btn in
    style-m3b.css) — hover states still win (they add a pseudo-class). CT and T

@@ -186,7 +186,7 @@ test('sideAtRound: a round number resolves to the side played in that round', ()
   assert.equal(sideAtRound(rounds, 1, 24, 'ct'), 'ct');
   assert.equal(sideAtRound(rounds, 1, 13, 't'), 't');
   // The derivation is eraOf over the COUNTED index — the same one
-  // startSideFor feeds the team-identity colors at era 0.
+  // startSideFor gives at era 0.
   assert.equal(sideAtRound(rounds, 1, 1, 'ct'), startSideFor('ct', 1));
 });
 

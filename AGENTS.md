@@ -781,8 +781,8 @@ Canonical homes (extend these, don't fork them):
   `teams.playerSideClassAt`, canvas via `renderer.js` `sideFromFlags`);
   PATTERN = team identity wherever the medium carries one (solid vs
   dashed series lines, solid vs striped bars/swatches, position like the
-  round-strip arrow); no pattern possible → the team's colour by its
-  FINAL side (`--team-a` / `--team-b` via `teams.teamClass` /
+  round-strip arrow); no pattern possible → the team's own colour
+  (`--team-a` / `--team-b`, A/B by the side it finished on, via `teams.teamClass` /
   `playerTeamClass`, R5); never pattern TEXT (no underline/strikethrough
   differentiation); never hard-code the hexes outside `renderer.js`'s
   documented `CT_COLOR`/`T_COLOR`; an unresolvable side stays
