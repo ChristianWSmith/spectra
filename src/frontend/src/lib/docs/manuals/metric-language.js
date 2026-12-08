@@ -55,7 +55,7 @@ The reserved binds are \`:match_id\`, \`:steam_id\` and \`:round\`. The engine s
     blocks: `A statement may read these tables. Every table a statement reads must be on this list. A name that is not a table of the library is refused, and so is a table the list leaves out.
 
 - **Matches and players:** \`matches\`, \`teams\`, \`players\` (the roster, bots included).
-- **Match facts:** \`rounds\`, \`events\`, \`kill_tags\` (the kill tags), \`utility_events\`, \`chat\`, \`sound_events\`, \`player_ticks\`, \`round_player_money\`, \`death_inventory\`, \`death_positions\`, \`encounters\`, \`encounter_windows\`, \`encounter_window_samples\`.
+- **Match facts:** \`rounds\`, \`events\`, \`kill_tags\` (the kill tags), \`utility_events\`, \`chat\`, \`sound_events\`, \`player_ticks\`, \`round_player_money\`, \`round_player_freeze_equip\`, \`round_player_freeze_gear\`, \`death_inventory\`, \`death_positions\`, \`encounters\`, \`encounter_windows\`, \`encounter_window_samples\`.
 - **Map and weapon reference:** \`map_zones\`, \`map_zone_planes\`, \`weapons\`.
 - **Per-player and per-round statistics:** \`player_stats\`, \`player_round_stats\`, \`round_economy\`, \`round_player_sides\`, \`round_classifications\`, \`round_side_classes\`, \`match_trade_opps\`.
 - **The raw event payload:** \`generic_events\`. Its \`payload_json\` keys come from the game's own event schema, so a statement that reads one key can break after a parser change.
@@ -276,15 +276,15 @@ Scope: match. One row for the match, with an empty subject because the value bel
     id: 'common-errors',
     title: 'Common errors',
     parent: 'metric-language',
-    blocks: `These are the gate's own messages. The live check under the expression box shows each one exactly as written here. A refusal at save appears as \`invalid metric expression: …\` followed by the same text.
+    blocks: `These are the messages the engine gives. The save gate and the live check under the expression box show the first group exactly as written here, and a refusal at save appears as \`invalid metric expression: …\` followed by the same text. The three messages about the result rows (the columns, a repeated subject and dim, and a value that is not a number) come from the run, not the save. They show as the metric's failed reason once the sweep has run the statement.
 
 | Message | What to do |
 |---|---|
 | \`a metric is one SELECT or WITH statement\` | The statement is not a query. A metric is written as SQL, not in the older shorthand. |
 | \`only a single statement is allowed\` | Keep one statement and remove the rest. |
 | \`update statements are not allowed\` (or \`insert\`, \`delete\`, \`create\`, \`drop\`) | A metric reads; it never writes. Remove the write. |
-| \`only the library's own tables can be read (got "x")\` | The name is not a table of the library. Check the spelling against [Tables you can read](#sources). |
-| \`metrics can't read "x"; only match data is readable\` | The table exists but is closed to metrics, such as the app's own tables. |
+| \`only the library's own tables can be read (got "x")\` | The table is qualified with a database other than \`main\`, such as \`temp.events\`. Name the table plainly, and check it against [Tables you can read](#sources). |
+| \`metrics can't read "x"; only match data is readable\` | The name is not a table a metric can read. It is either misspelled, or a table closed to metrics, such as the app's own tables. Check it against [Tables you can read](#sources). |
 | \`bind :x isn't available in a metric (the bind names are :match_id, :steam_id, :round, :window, :map, :side and :baseline)\` | The name is not a bind the engine knows. Only the reserved binds are accepted (see [Helpers in a statement](#metric-helpers)). |
 | \`bind :x isn't supplied by this metric's run\` | A saved metric can use only :match_id, :steam_id and :round. The live-only binds :window, :map, :side and :baseline are refused at save, because a saved value is not keyed by them. Remove the bind. |
 | \`a metric that reads :steam_id is career-scoped and can't also bind :match_id or :round\` | A career statement selects the player by \`:steam_id\` alone. Drop the match or round bind. |

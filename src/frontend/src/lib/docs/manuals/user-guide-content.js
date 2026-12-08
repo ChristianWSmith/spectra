@@ -424,7 +424,7 @@ event** does the same with voice on.
 |---|---|---|---|
 | \`Space\` | play / pause | \`L\` | toggle loop |
 | \`,\` \`.\` | speed down / up | \`F\` | toggle follow |
-| \`←\` \`→\` | step one frame | \`1\`–\`9\`, \`0\` | select a player to follow |
+| \`←\` \`→\` | step one frame | \`1\`–\`9\`, \`0\` | select a player to follow (\`0\` is the tenth player, in a ten-player match only) |
 | \`Shift\`+\`←\` \`→\` | step ~1 second | \`X\` | skip freeze time |
 | \`[\` \`]\` | previous / next round | \`S\` | snapshot |
 

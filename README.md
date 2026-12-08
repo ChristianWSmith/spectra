@@ -8,16 +8,18 @@ A powerful, feature-rich CS2 demo viewer and match analysis toolkit.
 
 - Fully offline: demos and their data stay on your machine — no account, no
   sign-in, no upload, no subscription
-- Import `.dem` / `.dem.zst` demos (picker, drag-and-drop, or watched
-  folders you nominate) with background parsing, progress, and SHA-256
+- Import `.dem` / `.dem.zst` demos (picker, drag-and-drop, or the folders
+  you nominate, scanned when the Library opens, on Refresh, and after a
+  match is deleted) with background parsing, progress, and SHA-256
   duplicate detection — originals are never modified
-- Match library with map and player filters: re-run imports, delete a
-  match’s data (optionally the file too), per-match parser version and
-  import warnings
+- Match library with map and player filters: re-parse imports, delete a
+  match’s data (optionally the file too), and see each match’s import
+  warnings
 
 **Replay**
 
-- Interactive 2D tactical replay of entire matches — no CS2 install required
+- Interactive 2D tactical replay of entire matches — no CS2 install needed
+  once its data has been read
 - Multi-floor radar layers with elevation indicators, bullet tracers, in-radar
   kill feed and chat, and gunfire/footstep/C4/announcer sound effects
 - Voice and in-demo text chat synchronized with the replay, with per-player
@@ -29,24 +31,23 @@ A powerful, feature-rich CS2 demo viewer and match analysis toolkit.
 **Analysis**
 
 - Match overview, sortable scoreboard (K/D/A, ADR, HS%, K/D, KDA, entries,
-  trades, openings, streaks, multi-kills, utility, MVPs…), round browser with
-  economy + kill feed, player chat
+  trades, openings, streaks, multi-kills, utility…), round browser with
+  economy + kill feed, round chat
 - Comprehensive match, player, round, economy, and utility statistics —
-  economy curves, combat and kill tag analysis, round-by-round comparison,
-  cross-match player profiles with career trends
+  economy curves, combat and kill tag analysis, cross-match player profiles
+  with career trends
 - 15 heatmap kinds (presence, kills, deaths, damage, K/D, and every grenade
-  type thrown and detonated), filtered by round, player, team, and map floor
-- Every metric documents its formula and its sample size, with an in-app
-  glossary of terms
+  type thrown and detonated), filtered by round, player, side, and map floor
+- Every metric documents its formula, with an in-app glossary of terms
 
 **Power tools**
 
-- Custom metric builder and plugin metrics; templated match, player, and round
-  reports
+- Custom metric builder and plugin metrics; templated match and player
+  (career) reports
 - Read-only SQL console over the whole library — saved queries, history,
   schema sidebar, CSV/JSON export
 - CSV/JSON export of the event feed
-- Extract radar maps, icons, and sounds from your own CS2 install
+- Read radar maps, icons, sounds, and weapon data from your own CS2 install
 - Command palette and saved filter presets
 
 ## Download
