@@ -142,21 +142,6 @@ type StateSink interface {
 	AddState(seed bool, players []StatePlayer) error
 }
 
-// TickSink receives one call per parsed frame of a COUNTED round with
-// every playing participant's merged sample (models.TickSample — the state
-// sample joined with the alive-only position sample), the frame's tick,
-// the stored (counted, 1..N) round number current at that frame and the
-// demo's tick rate (<= 0 when the parser does not know it yet). It is
-// called after the Positions and State sinks, through the same takeover
-// routing (appendTargets). Frames before the first counted round and
-// frames while a discarded (knife/warmup/post-match) round is current are
-// never delivered — their rows would belong to no stored round.
-// Implementations must not retain players (the slice is reused across
-// frames). An error returned from AddTicks aborts the parse.
-type TickSink interface {
-	AddTicks(tick int32, round int, tickRate float64, players []models.TickSample) error
-}
-
 // ParseOptions configures one Parse call. Progress, if non-nil, is called
 // with (framesDone, framesTotal) throttled to ~every 1000 frames plus one
 // final call; framesTotal is 0 until the playback values are known (they
@@ -171,9 +156,6 @@ type TickSink interface {
 // before the first counted round's start tick is delivered — see the
 // gate comment in Parse's FrameDone handler. Progress is NOT gated (it
 // counts the demo's frames, not the delivered stream).
-// Ticks, if non-nil, receives the per-frame merged sample stream of the
-// counted rounds (see TickSink) — the player_ticks table's input; it is
-// gated by the same sanitization rule plus the counted-round rule.
 // NetKey, when non-empty, is the chat decryption key extracted from a
 // <demo>.info companion (demoinfocs.MatchInfoDecryptionKey) and enables
 // decryption of svc_EncryptedData net-messages during the parse.
@@ -182,7 +164,10 @@ type ParseOptions struct {
 	Positions PositionSink
 	State     StateSink
 	Voice     VoiceSink
-	Ticks     TickSink
+	// countedSamples, if non-nil, receives every counted frame's merged samples
+	// (the encounter windows' input; see windowCollector.addTicks). It is a test
+	// seam: the windows characterization replays the stream through it.
+	countedSamples func(tick int32, round int, tickRate float64, players []models.TickSample)
 	// GrenadePaths, if non-nil, receives the per-frame CHANGED positions
 	// of every live grenade projectile (GrenadePathSink — the per-tick
 	// flight tracks the replay draws, see grenadepath.go). Gated exactly
@@ -457,16 +442,14 @@ func Parse(ctx context.Context, r io.Reader, opts ParseOptions) (*models.Extract
 		// EVERY byte is pre-pistol. Deliberate, not a bug; no fallback is
 		// guessed (pre-release policy: never invent data).
 		gateOpen := len(a.rounds) > 0
-		// Tick stream (see TickSink): the same population as the state
-		// stream, restricted to counted rounds — a.discarding marks a
-		// knife/warmup/post-match round whose rows are never stored, and
-		// while the gate is open and no discarded round is current the
-		// current round is the LAST of a.rounds, whose stored number
-		// (build.renumber's dense 1..N) is len(a.rounds).
-		countedTicks := gateOpen && !a.discarding && opts.Ticks != nil
-		// The encounter windows need both samples on every gated frame.
-		wantPos := gateOpen && (opts.Positions != nil || countedTicks || wc != nil)
-		wantState := gateOpen && (opts.State != nil || countedTicks || wc != nil)
+		// Counted frames: the samples of the counted rounds (the same population as the state
+		// stream). a.discarding marks a knife/warmup/post-match round, and while the gate is
+		// open and no discarded round is current the current round is the LAST of a.rounds,
+		// whose stored number (build.renumber's dense 1..N) is len(a.rounds).
+		countedFrame := gateOpen && !a.discarding
+		// The encounter windows and the round money need both samples on every counted frame.
+		wantPos := gateOpen && (opts.Positions != nil || countedFrame || wc != nil)
+		wantState := gateOpen && (opts.State != nil || countedFrame || wc != nil)
 		// Per-tick grenade flight tracks (GrenadePathSink): gated exactly
 		// like the row store — a throw row exists only when the gate is
 		// open and the round is not being discarded (agg.addEvent), so a
@@ -632,24 +615,19 @@ func Parse(ctx context.Context, r io.Reader, opts ParseOptions) (*models.Extract
 				cancel()
 			}
 		}
-		// Counted frames build the tick samples once: the tick sink takes
-		// them for player_ticks, and the encounter windows take their weapon,
-		// in-air and speed values from the same samples.
-		countedFrame := gateOpen && !a.discarding
-		if (countedTicks || wc != nil && countedFrame) && sinkErr == nil {
+		// Counted frames build the tick samples once: the encounter windows take their weapon,
+		// in-air and speed values from them, and the round money takes each player's first sample.
+		if countedFrame && sinkErr == nil {
 			tickBuf = tickBuf[:0]
 			for i, st := range stateBuf {
 				tickBuf = append(tickBuf, tickSample(st, posBuf[i], posOKBuf[i]))
 			}
-			if wc != nil && countedFrame {
+			if wc != nil {
 				wc.addTicks(ingame, len(a.rounds), p.TickRate(), tickBuf)
 			}
-			if countedTicks {
-				a.noteTickMoney(ingame, len(a.rounds), tickBuf)
-				if err := opts.Ticks.AddTicks(ingame, len(a.rounds), p.TickRate(), tickBuf); err != nil {
-					sinkErr = fmt.Errorf("extract: tick sink: %w", err)
-					cancel()
-				}
+			a.noteTickMoney(ingame, len(a.rounds), tickBuf)
+			if opts.countedSamples != nil {
+				opts.countedSamples(ingame, len(a.rounds), p.TickRate(), tickBuf)
 			}
 		}
 		// Voice: deliver (or discard) this frame's buffered chunks now —
@@ -917,12 +895,12 @@ func sampleStatePlayer(identity, pawn *common.Player) StatePlayer {
 }
 
 // tickSample merges one target's state sample with its position sample
-// (hasPos false = no position this frame: the pawn is dead) into the tick
-// sink's unit. Pure — the shaping rule the player_ticks honesty contract
-// depends on: the state sample's death rules carry over unchanged (no
-// weapon when dead), and the position fields are only set when a
-// position was sampled, so a dead frame can never carry a fabricated
-// position, speed or in-air flag downstream.
+// (hasPos false = no position this frame: the pawn is dead) into the
+// counted-frame sample unit (the encounter windows and the round money read
+// it). Pure — the shaping rule the windows' honesty contract depends on: the
+// state sample's death rules carry over unchanged (no weapon when dead), and
+// the position fields are only set when a position was sampled, so a dead
+// frame can never carry a fabricated position, speed or in-air flag downstream.
 func tickSample(st StatePlayer, pos PositionPlayer, hasPos bool) models.TickSample {
 	ts := models.TickSample{
 		SteamID: keyStr(st.SteamID),

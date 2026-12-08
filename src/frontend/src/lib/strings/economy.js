@@ -85,7 +85,6 @@ export const economy = {
   curveAriaEquip: "equipment value",
   cardLostLabel: "Lost equipment",
   panelRounds: "Economy rounds",
-  stripPistol: "pistol round ·",
   cardPairLabel: "Force and pistol",
   cardPairPistol: "Pistol",
   cardPairForce: "Force",

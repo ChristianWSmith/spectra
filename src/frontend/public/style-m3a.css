@@ -257,10 +257,6 @@
   border-color: var(--accent);
 }
 
-.econ-strip-cell.pistol {
-  border-color: rgba(242, 201, 76, 0.85);
-}
-
 .econ-strip-num {
   font-variant-numeric: tabular-nums;
   font-weight: 600;
@@ -275,14 +271,6 @@
   display: flex;
   align-items: center;
   gap: 6px;
-}
-
-.econ-strip-swatch {
-  display: inline-block;
-  width: 10px;
-  height: 10px;
-  border-radius: var(--radius);
-  border: 1px solid rgba(242, 201, 76, 0.85);
 }
 
 .econ-table td,

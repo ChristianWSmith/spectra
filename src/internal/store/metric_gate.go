@@ -96,7 +96,6 @@ var metricReadable = map[string]bool{
 	"death_positions":    true,
 	"weapons":            true,
 	"sound_events":       true,
-	"player_ticks":       true,
 	"components":         false,
 	"layout_placements":  false,
 	"builtin_overrides":  false,

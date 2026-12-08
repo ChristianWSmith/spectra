@@ -76,7 +76,7 @@ type combatOracleRow struct {
 
 // combatStatsOracle runs the RETIRED store.GetCombatStats SQL plus the
 // enemy gate (the retired query predated the W43 `same_side` stamp, so
-// the player_ticks side join is the one addition — the reference oracle must
+// the round_player_sides side join is the one addition — the reference oracle must
 // agree with the gated seeds, owner ruling 2026-11-17; friendly fire's
 // column itself stays deleted per that ruling, see the file header):
 // the damage aggregate with its same-tick EXISTS split, over the
@@ -92,8 +92,8 @@ func combatStatsOracle(t *testing.T, st *store.Store, matchID int64) map[string]
 					AND k.attacker = e.attacker AND k.victim = e.victim
 			) THEN e.dmg ELSE 0 END)
 		 FROM events e
-		 LEFT JOIN player_ticks pa ON pa.match_id = e.match_id AND pa.tick = e.tick AND pa.steam_id = e.attacker
-		 LEFT JOIN player_ticks pv ON pv.match_id = e.match_id AND pv.tick = e.tick AND pv.steam_id = e.victim
+		 LEFT JOIN round_player_sides pa ON pa.match_id = e.match_id AND pa.round = e.round AND pa.steam_id = e.attacker
+		 LEFT JOIN round_player_sides pv ON pv.match_id = e.match_id AND pv.round = e.round AND pv.steam_id = e.victim
 		 WHERE e.match_id = ? AND e.kind = 'damage' AND e.attacker <> ''
 		   AND NOT (COALESCE(pa.side, '') <> '' AND COALESCE(pa.side, '') = COALESCE(pv.side, ''))
 		 GROUP BY e.attacker`,
@@ -208,42 +208,15 @@ func characterizationFixture(t *testing.T) (*store.Store, int64) {
 	// The same-side gate is a per-round side join over
 	// round_player_sides (S09). carl (ct) shares alice's side in
 	// round 1, so his damage is gated out exactly as the SameSide
-	// stamp gated it. The player_ticks frames stay: the retired-SQL
-	// oracle below still reads sides from them.
+	// stamp gated it. The retired-SQL oracle below reads the same
+	// sides from the roster.
 	em.RoundSides = []models.RoundPlayerSide{
 		{Round: 1, SteamID: "100", Side: "ct"},
 		{Round: 1, SteamID: "200", Side: "t"},
 		{Round: 1, SteamID: "300", Side: "ct"},
 	}
 	id := saveCombatMatch(t, st, "combat-equiv-a", em)
-	addCombatSides(t, st, id, []models.TickSample{
-		{SteamID: "100", Side: "ct", Alive: true},
-		{SteamID: "200", Side: "t", Alive: true},
-		{SteamID: "300", Side: "ct", Alive: true},
-	}, 10, 20, 30)
 	return st, id
-}
-
-// addCombatSides writes one player_ticks frame per tick for the given
-// participants (the store's TickWriter, as extract's tick sink does).
-func addCombatSides(t *testing.T, st *store.Store, id int64, players []models.TickSample, ticks ...int32) {
-	t.Helper()
-	w, err := st.NewTickWriter(id)
-	if err != nil {
-		t.Fatalf("NewTickWriter: %v", err)
-	}
-	for i, tk := range ticks {
-		// The round alternates with the frame index: every frame is then a state
-		// change, so the state-change rule writes the row the oracle joins at each
-		// event tick. (Keying on the tick is wrong: the fixture's ticks can share
-		// parity, which would repeat one round and write a single row.)
-		if err := w.AddTicks(tk, 1+i%2, 64, players); err != nil {
-			t.Fatalf("AddTicks(%d): %v", tk, err)
-		}
-	}
-	if err := w.Close(); err != nil {
-		t.Fatalf("Close: %v", err)
-	}
 }
 
 // TestCombatDamageSeedEquivalence is THE m3 acceptance: the seeded

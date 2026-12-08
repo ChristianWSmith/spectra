@@ -159,7 +159,7 @@ func TestOpenBaselineSchemaIdempotent(t *testing.T) {
 		"utility_events", "player_career", "saved_filters", "analysis_config",
 		"metrics", "saved_queries", "query_history",
 		"plugins", "round_player_sides",
-		"components", "layout_placements", "player_ticks",
+		"components", "layout_placements",
 	} {
 		var name string
 		if err := s2.db.QueryRow(

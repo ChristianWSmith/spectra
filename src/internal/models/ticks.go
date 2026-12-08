@@ -3,9 +3,8 @@ package models
 import "math"
 
 // TickSample is one present participant's merged per-frame sample — the
-// unit extract hands its tick sink (extract.TickSink) and the store's
-// player_ticks writer (store.TickWriter) derives a row from. It merges the
-// two per-frame populations extract already samples for the sidecar: the
+// unit extract hands the encounter windows and the round money for each
+// counted frame. It merges the two per-frame populations extract already samples for the sidecar: the
 // state sample (every playing participant, dead included) is the spine,
 // and the alive-only position sample joins it by identity (HasPosition).
 //
@@ -16,7 +15,7 @@ import "math"
 // is the canonical weapon name and only sampled while alive, Side is the
 // identity's team at that frame ("ct"/"t", "" when unassigned — never
 // guessed). X/Y/Z are the RAW float world positions (the sidecar
-// quantizes them; the store derives speed from these, before any
+// quantizes them; the windows derive speed from these, before any
 // quantization) and InAir the airborne flag — both meaningful only when
 // HasPosition.
 type TickSample struct {

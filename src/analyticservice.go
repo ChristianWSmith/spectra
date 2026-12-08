@@ -868,7 +868,7 @@ func (s *AnalyticsService) GetRoundClasses(matchID int64) ([]models.RoundClassif
 	return s.st.GetRoundClasses(matchID)
 }
 
-// GetClutches returns a match's 1vN clutches, computed from player_ticks over
+// GetClutches returns a match's 1vN clutches, computed from the roster and events over
 // every counted round (store.ClutchRows; no stored table).
 func (s *AnalyticsService) GetClutches(matchID int64) ([]ClutchRow, error) {
 	rows, err := s.st.ClutchRows(matchID)

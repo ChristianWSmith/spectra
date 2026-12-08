@@ -1046,14 +1046,12 @@ check(
   JSON.stringify(splitRows(table).map(roundOf)),
 );
 await econSub(root, 'Economy overview');
-// The pistol COLUMN bands are gone from the chart (owner, 2026-12-07). The
-// strip buttons keep a highlight, but it is STRUCTURAL now (rounds.pistolRounds:
-// round 1 + the first side flip, stamped on r.pistolRound) — and this fixture
-// stores no side samples, so the derivation falls back to round 1 only.
+// The pistol COLUMN bands are gone from the chart (owner, 2026-12-07), and so is
+// the strip buttons' pistol highlight (owner, 2026-12-08).
 check(
-  'the chart draws no pistol band; the strip marks only the structural pistol round (round 1)',
+  'the chart draws no pistol band and the strip highlights no pistol round',
   root.querySelectorAll('.econ-pistol-band').length === 0 &&
-    root.querySelectorAll('.econ-strip-cell.pistol').length === 1,
+    root.querySelectorAll('.econ-strip-cell.pistol').length === 0,
   `bands=${root.querySelectorAll('.econ-pistol-band').length} cells=${root.querySelectorAll('.econ-strip-cell.pistol').length}`,
 );
 

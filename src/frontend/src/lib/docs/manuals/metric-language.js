@@ -55,7 +55,7 @@ The reserved binds are \`:match_id\`, \`:steam_id\` and \`:round\`. The engine s
     blocks: `A statement may read these tables. Every table a statement reads must be on this list. A name that is not a table of the library is refused, and so is a table the list leaves out.
 
 - **Matches and players:** \`matches\`, \`teams\`, \`players\` (the roster, bots included).
-- **Match facts:** \`rounds\`, \`events\`, \`kill_tags\` (the kill tags), \`utility_events\`, \`chat\`, \`sound_events\`, \`player_ticks\`, \`round_player_money\`, \`round_player_freeze_equip\`, \`round_player_freeze_gear\`, \`death_inventory\`, \`death_positions\`, \`encounters\`, \`encounter_windows\`, \`encounter_window_samples\`.
+- **Match facts:** \`rounds\`, \`events\`, \`kill_tags\` (the kill tags), \`utility_events\`, \`chat\`, \`sound_events\`, \`round_player_money\`, \`round_player_freeze_equip\`, \`round_player_freeze_gear\`, \`death_inventory\`, \`death_positions\`, \`encounters\`, \`encounter_windows\`, \`encounter_window_samples\`.
 - **Map and weapon reference:** \`weapons\`.
 - **Per-player and per-round statistics:** \`player_stats\`, \`player_round_stats\`, \`round_economy\`, \`round_player_sides\`, \`round_classifications\`, \`round_side_classes\`, \`match_trade_opps\`.
 - **The raw event payload:** \`generic_events\`. Its \`payload_json\` keys come from the game's own event schema, so a statement that reads one key can break after a parser change.
@@ -189,6 +189,7 @@ The built-in list grows with each release, so this chapter does not count it.`,
 - \`{{BLIND_CTE}}\`: the blind-event rows of a match, one for each flash detonation, with its attacker and victim and their sides.
 - \`{{UTILITY_WEAPONS}}\`: the utility weapons (grenades and fire), as the list an \`IN\` test reads.
 - \`{{CLUTCH_CTE}}\`: the clutch situations.
+- \`{{ALIVE_CTE}}\`: the alive-count substrate the clutches are built on, for any count of players alive per side. It is a \`WITH\` list of four CTEs, one row per kill tick of the match: \`kt\` (\`match_id\`, \`round\`, \`tick\`: the kill ticks), \`sd\` (\`side\`: the two sides), \`alv\` (\`match_id\`, \`round\`, \`tick\`, \`side\`, \`steam_id\`: the players alive at each kill tick, from the roster \`round_player_sides\`, less those killed by then or disconnected) and \`cnt\` (\`match_id\`, \`round\`, \`tick\`, \`side\`, \`n\`: the players alive on each side at each kill tick). Your statement reads \`cnt\` (or \`alv\`) after it. For example, to count the kill ticks where one side has two players alive and the other has three or more, per side and round: \`{{ALIVE_CTE}} SELECT a.side AS subject_key, CAST(a.round AS TEXT) AS dim, COUNT(*) AS value FROM cnt a JOIN cnt b ON b.match_id = a.match_id AND b.round = a.round AND b.tick = a.tick AND b.side <> a.side WHERE a.match_id = :match_id AND a.n = 2 AND b.n >= 3 GROUP BY a.side, a.round\`.
 - \`{{DISCONNECT_JOIN}}\`: the join that marks players who disconnected.
 - \`{{CAREER_HEAD}}\`: the opening of a career statement, its \`subject_key\` and \`dim\` columns.
 - \`{{PLAYER_STATS_COLS}}\`, \`{{PLAYER_STATS_HUMANS}}\`, \`{{PLAYER_FOLD_JOIN}}\`, \`{{PLAYER_ROUND_COLS}}\`, \`{{PLAYER_ROUND_FOLD_JOIN}}\`, \`{{PLAYER_ROUND_ROSTER_JOIN}}\`: the per-player building blocks: the match's player rows with bots left out, and the joins that attach a round to its player's roster row.
@@ -223,7 +224,7 @@ The built-in list grows with each release, so this chapter does not count it.`,
 
 **More macros.** These are used by the built-in statements and work the same way in yours.
 
-- \`{{KILLS_SET:name}}\`, \`{{DAMAGE_SET:name}}\`, \`{{FLASH_SET:name}}\`, \`{{CLUTCH_SET:name}}\`: the kill, damage, flash and clutch rule over a set of matches, where \`name\` is a CTE in your statement whose \`match_id\` column lists the matches.
+- \`{{KILLS_SET:name}}\`, \`{{DAMAGE_SET:name}}\`, \`{{FLASH_SET:name}}\`, \`{{CLUTCH_SET:name}}\`, \`{{ALIVE_SET:name}}\`: the kill, damage, flash, clutch and alive-count rule over a set of matches, where \`name\` is a CTE in your statement whose \`match_id\` column lists the matches.
 - \`{{FLASH_PAIR_CTE}}\`: links each flash detonation to the blinds it caused.
 - \`{{BUY_CLASS_ROUNDS}}\`: one row per round a player played on a side with a classified buy, with the buy class and whether that side won.
 - \`{{AIM_ANGLE}}\`, \`{{AIM_ENGAGED}}\`, \`{{AIM_CROSSHAIR_CTE}}\`, \`{{AIM_HITS_CTE}}\`, \`{{AIM_SHOTS_CTE}}\`, \`{{AIM_BURST_CTES}}\`, \`{{AIM_SPOTTED_HITS_CTE}}\`, \`{{AIM_SPOTTED_SHOTS_CTE}}\` and their \`_MATCH\` forms: the aim building blocks (view angle, engagement, crosshair, counted hits, fired shots, bursts, and the shots inside encounter windows). The plain forms read \`:steam_id\`, the \`_MATCH\` forms read \`:match_id\`.
