@@ -50,7 +50,7 @@
   import { probeAudio } from '../replay/audio.js';
   import { AUDIO_VOL_DEFAULT, FOOTSTEPS_VOL_DEFAULT, prefVolume } from '../replay/sfx.js';
   import { fmtBytes } from '../fmt.js';
-  import { getTheme, applyTheme } from '../theme.js';
+  import { getTheme, applyTheme, reconcileTheme, PREF as THEME_PREF } from '../theme.js';
   import { getFontSize, applyFontSize, reconcileFontSize, FONT_SIZES } from '../fontsize.js';
   import { getColorblind, applyColorblind, reconcileColorblind } from '../colorblind.js';
   import { getAppear, applyAppear, reconcileAppear, systemReducesMotion } from '../appear.js';
@@ -98,11 +98,18 @@
     }
   }
 
-  // M5 appearance: dark default, light tokens in style-m3b.css.
+  // Theme: System (follows the OS), Dark or Light. The choice is the saved pref (theme);
+  // the resolved theme paints on <html> (theme.js). A Dark or Light choice also inserts its
+  // colour rule into Custom CSS; System removes that rule, so a live OS change restyles everything.
   let theme = $state(getTheme());
+  const THEME_MODES = ['system', 'dark', 'light'];
+  const THEME_LABELS = { system: S.settings.themeSystem, dark: S.settings.themeDark, light: S.settings.themeLight };
 
   function setTheme(t) {
+    error = ''; // clears-on-retry
     theme = applyTheme(t);
+    setPref(THEME_PREF, theme).catch((e) => (error = errText(e)));
+    overrides = theme === 'system' ? clearCategory(overrides, 'theme') : applyPreset(overrides, theme);
   }
 
   // Font size: small/medium/large segmented control.
@@ -167,8 +174,7 @@
   // (or size) rule is never stacked.
   function insertOverride(key) {
     error = ''; // clears-on-retry
-    if (key === 'light' || key === 'dark') setTheme(key);
-    else setFontSize(key);
+    setFontSize(key);
     overrides = applyPreset(overrides, key);
   }
 
@@ -941,6 +947,16 @@
     reconcileAppear()
       .then((v) => (appear = v))
       .catch(() => {});
+    // Theme: the kvstore choice wins over the cache. A change also re-syncs the Custom CSS rule.
+    getPref(THEME_PREF)
+      .then((v) => {
+        const before = theme;
+        const after = reconcileTheme(v);
+        if (after === before) return;
+        theme = after;
+        overrides = after === 'system' ? clearCategory(overrides, 'theme') : applyPreset(overrides, after);
+      })
+      .catch(() => {});
     // CSS overrides: the kvstore copy wins over the cache. Applied only if the
     // user has not typed into the editor while the read was in flight.
     const seenOverrides = overrides;
@@ -1068,23 +1084,18 @@
         {/each}
       </div>
     </div>
-    <!-- The presets: each one also writes its rules into the Custom CSS panel. -->
+    <!-- Theme, then the presets: Dark and Light also write their rules into the Custom CSS panel. -->
     <div class="row-between">
-      <span class="muted"
-        >{S.settings.themeHint}</span>
+      <span class="muted">{S.settings.themeHint}</span>
       <div class="sett-seg" role="group" aria-label={S.settings.themeAria}>
-        <button
-          class="btn"
-          class:primary={theme === 'dark'}
-          aria-pressed={theme === 'dark'}
-          onclick={() => insertOverride('dark')}>{S.settings.themeDark}</button
-        >
-        <button
-          class="btn"
-          class:primary={theme === 'light'}
-          aria-pressed={theme === 'light'}
-          onclick={() => insertOverride('light')}>{S.settings.themeLight}</button
-        >
+        {#each THEME_MODES as m (m)}
+          <button
+            class="btn"
+            class:primary={theme === m}
+            aria-pressed={theme === m}
+            onclick={() => setTheme(m)}>{THEME_LABELS[m]}</button
+          >
+        {/each}
       </div>
     </div>
     <div class="row-between">

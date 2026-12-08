@@ -84,10 +84,11 @@ export const settings = {
   chooseFolder: 'Choose folder…',
 
   // Appearance panel
-  themeHint: 'Theme — sets the base. The button also inserts its colour rule.',
+  themeHint: 'Theme — Match system follows your OS. Dark and Light also insert their colour rule in Custom CSS.',
   themeAria: 'Theme',
   themeDark: 'Dark',
   themeLight: 'Light',
+  themeSystem: 'Match system',
   fontSizeHint: 'Text size — sets the base. The button also inserts a size rule.',
   fontSizeAria: 'Text size',
   colorblindLabel: 'Colorblind mode',

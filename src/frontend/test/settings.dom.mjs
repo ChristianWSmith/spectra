@@ -1478,6 +1478,26 @@ console.log('M. CSS overrides: the Appearance buttons insert their rules; the st
   await sleep(250);
   check('the style element follows the text (debounced)', !!styleEl() && styleEl().textContent === ta().value, styleEl() && styleEl().textContent);
 
+  // Theme choice (three options): Match system removes the Dark/Light block, so a live OS change
+  // restyles everything, and writes the 'theme' pref; Light and Dark write their own choice.
+  const themeGroup = () => document.querySelector('[role="group"][aria-label="Theme"]');
+  const themeBtn = (label) => [...(themeGroup()?.querySelectorAll('button') ?? [])].find((b) => b.textContent.trim() === label);
+  const themeSets = () => bindings.calls.filter((c) => c.method === 'SetPref' && c.args[0] === 'theme');
+  check('the Theme control offers Match system, Dark and Light', ['Match system', 'Dark', 'Light'].every((l) => !!themeBtn(l)));
+  themeBtn('Match system').click();
+  await sleep(20);
+  check('Match system is the pressed theme choice', themeBtn('Match system').getAttribute('aria-pressed') === 'true');
+  check('Match system inserts no theme block and removes the Light one', !ta().value.includes(LIGHT) && !ta().value.includes(DARK), ta().value);
+  check('Match system writes the theme pref as system', themeSets().at(-1)?.args[1] === 'system', JSON.stringify(themeSets()));
+  check('the painted theme is the resolved light or dark, never system', ['light', 'dark'].includes(document.documentElement.dataset.theme), document.documentElement.dataset.theme);
+  themeBtn('Dark').click();
+  await sleep(20);
+  check('Dark writes the theme pref as dark and inserts its block', themeSets().at(-1)?.args[1] === 'dark' && occurrences(ta().value, DARK) === 1);
+  abtn('Light').click();
+  await sleep(20);
+  check('Light writes the theme pref as light', themeSets().at(-1)?.args[1] === 'light', JSON.stringify(themeSets()));
+  check('the Animations Match system button is not the theme one', [...(document.querySelector('[role="group"][aria-label="Animate new content"]')?.querySelectorAll('button') ?? [])].some((b) => b.textContent.trim() === 'Match system'));
+
   abtn('Small').click();
   await sleep(20);
   check('Small sets the base size to 13px (the base still applies)', document.documentElement.style.fontSize === '13px', document.documentElement.style.fontSize);

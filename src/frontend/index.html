@@ -7,6 +7,19 @@
     <link rel="stylesheet" href="/style.css" />
     <link rel="stylesheet" href="/style-m3a.css" />
     <link rel="stylesheet" href="/style-m3b.css" />
+    <script>
+      // Pre-paint theme: the cached choice ('system' | 'light' | 'dark', theme.js) resolved against
+      // the OS hint, so the first frame is not the wrong theme. main.js takes over after boot.
+      (function () {
+        try {
+          var c = localStorage.getItem('spectra:theme');
+          var dark = !matchMedia('(prefers-color-scheme: light)').matches;
+          document.documentElement.dataset.theme = c === 'light' || c === 'dark' ? c : dark ? 'dark' : 'light';
+        } catch (e) {
+          /* storage or matchMedia unavailable: main.js applies the theme */
+        }
+      })();
+    </script>
     <title>Spectra</title>
   </head>
   <body>
