@@ -68,7 +68,11 @@ const (
 	StageAnalyzeWait = "analyze_wait"
 	// StageAnalyze is the post-import analytics pass (M3, library worker).
 	StageAnalyze = "analyze"
-	StageDone    = "done"
+	// StageCareer is the one career rebuild a recompute batch runs after its
+	// last member (analyticservice.go spawn): the player profiles are updated
+	// from every match, which takes 16-34 s on a big library. Indeterminate.
+	StageCareer = "career"
+	StageDone   = "done"
 )
 
 // StageRange is one stage's span of the job-wide bar: the stage's own 0..1

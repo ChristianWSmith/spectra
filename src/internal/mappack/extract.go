@@ -182,6 +182,10 @@ type extractConfig struct {
 	// known before the first item. Same shape as
 	// extract.ParseOptions.Progress (the demo-parse precedent).
 	progress func(done, total int)
+	// partProgress, when non-nil, is the sub-job stream of the map data step
+	// (WithPartProgress): one weighted tick per finished part of a map job, so
+	// the step moves several times per map. Weights are the mapPart* consts.
+	partProgress func(done, total int)
 	// budget is the machine-wide work-token pool (internal/budget): each
 	// pool worker takes ONE token around its extractOne (a sustained
 	// heavy unit), so map decoding shares the machine with imports and
@@ -201,10 +205,6 @@ type extractConfig struct {
 	// mapSet is the run's selected maps (WithMapSet). nil = the default
 	// selection: the active-duty pool plus remembered.
 	mapSet []string
-	// geometryProgress, when non-nil, is called once per COMPLETED geometry
-	// job (WithGeometryProgress): the "geometry" stage, its own total — one
-	// job per supported map, counted whether or not its geometry was written.
-	geometryProgress func(done, total int)
 }
 
 // WithRememberedMaps names the maps the user already has extracted. They join
@@ -233,12 +233,24 @@ func WithProgress(fn func(done, total int)) ExtractOption {
 	return func(c *extractConfig) { c.progress = fn }
 }
 
-// WithGeometryProgress supplies the render-geometry progress callback
-// (extractConfig.geometryProgress). It needs WithRenderGeometry: without a
-// geometry directory no geometry job runs and it is never called.
-func WithGeometryProgress(fn func(done, total int)) ExtractOption {
-	return func(c *extractConfig) { c.geometryProgress = fn }
+// WithPartProgress supplies the map-data sub-job progress callback
+// (extractConfig.partProgress). Its done and total are weighted units of the
+// mapPart* shares, not job counts; it is called with (0, total) once the job
+// list is built, then once per finished part.
+func WithPartProgress(fn func(done, total int)) ExtractOption {
+	return func(c *extractConfig) { c.partProgress = fn }
 }
+
+// The weighted shares of a map job's parts, in rough wall seconds from one
+// fresh seven-map run (the pack is ~4 s per map; the render geometry and the
+// floor build are the bulk: ~58 s and ~28 s per map under the parallel pool).
+// They are relative weights, not a promise; the progress stays monotone under
+// any of them.
+const (
+	mapPartPack     = 4  // the radar pack (extractOne)
+	mapPartGeometry = 58 // the render geometry, world, models and props (ExtractRenderGeometry)
+	mapPartFloors   = 28 // the floor map built from the geometry (writeFloorArtifact)
+)
 
 // WithBudget supplies the machine-wide work-token pool (extractConfig.
 // budget): every per-map pool worker takes ONE token around its
@@ -303,6 +315,12 @@ func ExtractMapPacksAndGeometry(cs2Dir, outDir string, opts ...ExtractOption) (m
 	// A missing or unreadable radar pak is fatal for the PACKS only: the
 	// geometry jobs below read the per-map VPKs and still run, as they
 	// always have. openErr is returned once the jobs have drained.
+	// Announce the step before any file is opened: a zero call with no
+	// denominator yet (the job list needs the open). The second zero call,
+	// with the real total, follows once the job list is built.
+	if cfg.progress != nil {
+		cfg.progress(0, 0)
+	}
 	var v *vpk
 	var openErr error
 	if pak := resolvePak(cs2Dir); pak == "" {
@@ -349,7 +367,6 @@ func ExtractMapPacksAndGeometry(cs2Dir, outDir string, opts ...ExtractOption) (m
 			jobs = append(jobs, mapJob{radarPath: radarPath, mapName: base})
 		}
 	}
-	packTotal := len(jobs)
 	geoMaps := sortedSet(want)
 	// absent: a supported map with neither a radar pack nor a per-map VPK in
 	// the install. It is skipped, not failed (see GeometryOutcome.Skipped).
@@ -378,18 +395,28 @@ func ExtractMapPacksAndGeometry(cs2Dir, outDir string, opts ...ExtractOption) (m
 		}
 	}
 	geo.Skipped = absent
-	geoTotal := 0
+	// Early count: the job list is final here, so the bar's denominator is
+	// known before the first map finishes. A zero call only restates the
+	// total; the closing done == len(jobs) call still comes from the last map.
+	if cfg.progress != nil && len(jobs) > 0 {
+		cfg.progress(0, len(jobs))
+	}
+	// The part stream's total is the weighted sum of every job's parts: a
+	// radar job has the pack, a geometry job has the geometry and the floors
+	// (a failed geometry still ticks its floors, so the total is exact).
+	partTotal := 0
 	for _, job := range jobs {
+		if job.radarPath != "" {
+			partTotal += mapPartPack
+		}
 		if job.geometry {
-			geoTotal++
+			partTotal += mapPartGeometry + mapPartFloors
 		}
 	}
-	// Early count: the job list is final here, so the bar starts at (0,
-	// packTotal) instead of silent until the first map finishes. A zero
-	// call only announces the step; it is not a completed item, and the
-	// closing done == packTotal call still comes from the last map.
-	if cfg.progress != nil && packTotal > 0 {
-		cfg.progress(0, packTotal)
+	partDone := 0
+	var tickPart func(weight int)
+	if cfg.partProgress != nil && partTotal > 0 {
+		cfg.partProgress(0, partTotal)
 	}
 
 	// Per-map worker pool (the owner's parallelization direction,
@@ -409,20 +436,28 @@ func ExtractMapPacksAndGeometry(cs2Dir, outDir string, opts ...ExtractOption) (m
 	packErr := make([]error, len(jobs)) // nil = the map extracted
 	geoErr := make([]error, len(jobs))  // nil = the geometry was written
 	//
-	// Progress: one call per COMPLETED map (a failed map counts), done
-	// strictly increasing 1..packTotal, total known before the first map,
-	// preceded by the zero call announced once the job list is built (see
-	// above). Geometry-only jobs are not map packs and report no pack
-	// progress; each completed geometry job reports on its own stage
-	// (geometryProgress, total = geoTotal). progMu does two
-	// jobs: it serializes the counter increment and it HOLDS across the
-	// cfg.progress call, so callbacks never overlap — the consumer sees
-	// the same one-at-a-time stream the serial loop had (this is also
-	// what keeps TestConcurrentExtractions' maxActive ≤ 1 honest when
-	// the pool fires several completions back to back).
+	// Progress: ONE stream for the whole step. A job is a map's unit of work
+	// (its radar pack and its render geometry, under one token), so one call
+	// is made per COMPLETED job (a failed one counts), done strictly
+	// increasing 1..len(jobs), total fixed once the job list is built. Pack
+	// and geometry work never report on a second counter: that split made
+	// the bar reach 100% and restart. progMu serializes the counter and HOLDS
+	// across the cfg.progress call, so callbacks never overlap (this keeps
+	// TestConcurrentExtractions' maxActive <= 1 honest when the pool fires
+	// several completions back to back).
 	var progMu sync.Mutex
 	done := 0
-	geoDone := 0
+	// tickPart reports one finished part. It shares progMu with the job
+	// counter, so the part stream is serialized the same way.
+	tickPart = func(weight int) {
+		if cfg.partProgress == nil || partTotal == 0 {
+			return
+		}
+		progMu.Lock()
+		partDone += weight
+		cfg.partProgress(partDone, partTotal)
+		progMu.Unlock()
+	}
 	runJobs(poolSize(), len(jobs), func(i int) {
 		job := jobs[i]
 		// Machine-wide work token BEFORE the CPU-bound work (internal/budget):
@@ -438,32 +473,25 @@ func ExtractMapPacksAndGeometry(cs2Dir, outDir string, opts ...ExtractOption) (m
 				extractJobHook(job.mapName) // test seam: observe in-flight maps (inside the token)
 			}
 			packErr[i] = extractOne(v, job.mapName, job.radarPath, outDir, &cfg)
+			tickPart(mapPartPack)
 		}
 		if job.geometry {
 			_, _, geoErr[i] = ExtractRenderGeometry(cs2Dir, job.mapName, cfg.geometryDir)
+			tickPart(mapPartGeometry)
 			if geoErr[i] == nil {
 				// The floor map rides the same job and token; its failure is a
 				// geometry error for this map, like the other artifacts.
 				geoErr[i] = writeFloorArtifact(cs2Dir, job.mapName, cfg.geometryDir)
 			}
+			tickPart(mapPartFloors)
 		}
 		cfg.budget.Release()
-		if job.radarPath != "" {
-			progMu.Lock()
-			done++
-			if cfg.progress != nil {
-				cfg.progress(done, packTotal)
-			}
-			progMu.Unlock()
+		progMu.Lock()
+		done++
+		if cfg.progress != nil {
+			cfg.progress(done, len(jobs))
 		}
-		// Geometry stage: one tick per completed geometry job (a failed one
-		// counts, as a failed pack does), with its own total.
-		if job.geometry && cfg.geometryProgress != nil {
-			progMu.Lock()
-			geoDone++
-			cfg.geometryProgress(geoDone, geoTotal)
-			progMu.Unlock()
-		}
+		progMu.Unlock()
 	})
 	for i, job := range jobs {
 		if job.radarPath == "" {

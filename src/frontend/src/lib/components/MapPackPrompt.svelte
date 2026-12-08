@@ -19,7 +19,7 @@
     errText,
     onAssetProgress,
   } from '../services.js';
-  import { extractAllAssets, assetFamilyForStep, FINISHING_LABEL, PROMOTE_FAMILY } from '../assets.js';
+  import { extractAllAssets, PROMOTE_FAMILY } from '../assets.js';
   import * as S from '../strings/index.js'; // chrome copy (strings-audit Check B)
   import Dialog from './Dialog.svelte';
   import StatusChip from './StatusChip.svelte';
@@ -39,25 +39,16 @@
   // names its map.
   let notes = $state([]);
   let pickedDir = $state(''); // manual folder override
-  let step = $state(''); // assets.js step label of the kind being read
-  let progress = $state(null); // last spectra:asset-progress payload
+  // The overall read of the running extraction (assets.js onProgress snapshot,
+  // the same one Settings renders), null between runs.
+  let run = $state(null);
   // The map list: how many maps the read selects, and why none (Read is disabled then).
   let mapCount = $state(0);
   let mapNone = $state('');
 
   const allReady = $derived(kinds.maps && kinds.icons && kinds.sounds && kinds.weapons);
-  // The kind a step label belongs to (assets.js labels → family → kind).
-  const KIND_OF_FAMILY = { 'map-packs': 'maps', icons: 'icons', sounds: 'sounds', weapons: 'weapons' };
-  // A step whose closing payload (done reached total) has arrived is done
-  // reading: it shows its probed state, never "Reading…", until the next step
-  // or the post-promote probe says otherwise.
-  const stepClosed = $derived(
-    !!progress &&
-      progress.family === assetFamilyForStep(step) &&
-      progress.total > 0 &&
-      progress.done >= progress.total,
-  );
-  const readingKind = $derived(stepClosed ? '' : KIND_OF_FAMILY[assetFamilyForStep(step)] || '');
+  // The kind the running step reads ('' once its own count closes, and between runs).
+  const readingKind = $derived(run ? run.kind : '');
 
   function kindText(key) {
     if (busy && readingKind === key) return S.common.kindStateReading;
@@ -67,26 +58,13 @@
     busy && readingKind ? S.common.kindStateReading : allReady ? S.common.kindStateReady : S.common.kindStateMissing,
   );
 
-  // Progress line: the running kind's own numbers only (same gate as
-  // Settings: a stale or concurrent family's payload never drives it). The
-  // count shows from the step's zero call (0 of total) on; the finishing
-  // label names no family and carries no count.
-  const stepDetail = $derived.by(() => {
-    if (!step) return '';
-    if (step === FINISHING_LABEL) return S.common.cs2Finishing;
-    const p = progress && progress.family === assetFamilyForStep(step) ? progress : null;
-    const base = S.fill(S.common.cs2StepDetail, { step });
-    return p && p.total > 0 ? `${base} ${S.fill(S.common.cs2StepCount, { done: p.done, total: p.total })}` : base;
-  });
-  const stepPct = $derived.by(() => {
-    if (step === FINISHING_LABEL) return 0;
-    const p = progress && progress.family === assetFamilyForStep(step) ? progress : null;
-    return p && p.total > 0 ? Math.min(1, p.done / p.total) : 0;
-  });
+  // The one overall value and its details line (assets.js): the same
+  // numbers Settings shows, never a per-kind bar.
+  const stepPct = $derived(run ? run.value : 0);
+  const stepDetail = $derived(run ? run.detail : '');
 
   $effect(() => {
     const off = onAssetProgress((p) => {
-      if (p && p.family === assetFamilyForStep(step)) progress = p;
       // The promote closing payload is emitted only after the staged run is
       // live, so a probe here reads the new data, whichever surface started
       // the run (this prompt, Settings, Replay's background extract).
@@ -145,19 +123,15 @@
     busy = true;
     error = '';
     notes = [];
-    progress = null;
+    run = null;
     try {
       const out = await extractAllAssets({
         dir: pickedDir || (status && status.path) || '',
-        onStep: (label) => {
-          step = label;
-          progress = null;
-        },
+        onProgress: (snap) => (run = snap),
       });
-      // The run is over: clear the step before the probe so the kinds are
+      // The run is over: clear the read before the probe so the kinds are
       // read as settled, not as "Reading…".
-      step = '';
-      progress = null;
+      run = null;
       await refresh();
       // Still missing after the run: the screen stays up and says why.
       if (active) error = out.error;
@@ -165,8 +139,7 @@
     } catch (e) {
       error = errText(e);
     } finally {
-      step = '';
-      progress = null;
+      run = null;
       busy = false;
     }
   }
@@ -239,7 +212,7 @@
       <li><span>{S.common.soundsName}</span><span class="pk-state">{kindText('sounds')}</span></li>
       <li><span>{S.common.weaponsName}</span><span class="pk-state">{kindText('weapons')}</span></li>
     </ul>
-    {#if busy && step}
+    {#if busy && run}
       <p class="muted" role="status">
         <StatusChip block progress={stepPct} detail={stepDetail} />
       </p>

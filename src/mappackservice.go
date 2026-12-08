@@ -43,13 +43,13 @@ const (
 )
 
 // The stage within a family. "extract" is an extractor's item progress (its
-// zero call, done 0, is the step's start announcement); "geometry" is the
-// map-packs render-geometry stage, with its own total; "promote" is the
-// promote announcement.
+// zero call, done 0, is the step's start announcement); "part" is map data's
+// weighted sub-job stream (the parts of every map, see mappack's mapPart*
+// shares) that moves the step's value; "promote" is the promote announcement.
 const (
-	assetStageExtract  = "extract"
-	assetStageGeometry = "geometry"
-	assetStagePromote  = "promote"
+	assetStageExtract = "extract"
+	assetStagePart    = "part"
+	assetStagePromote = "promote"
 )
 
 // AssetProgressEvent is the payload of spectra:asset-progress: one
@@ -240,12 +240,12 @@ func (s *MapPackService) extractAll(cs2Dir string, app *application.App) Extract
 	// One emitter per (family, stage): each has its own throttle window.
 	type key struct{ family, stage string }
 	emit := map[key]func(done, total int){
-		{assetFamilyMapPacks, assetStageExtract}:  assetProgressFor(app, assetFamilyMapPacks),
-		{assetFamilyMapPacks, assetStageGeometry}: assetProgressForStage(app, assetFamilyMapPacks, assetStageGeometry),
-		{assetFamilyIcons, assetStageExtract}:     assetProgressFor(app, assetFamilyIcons),
-		{assetFamilySounds, assetStageExtract}:    assetProgressFor(app, assetFamilySounds),
-		{assetFamilyWeapons, assetStageExtract}:   assetProgressFor(app, assetFamilyWeapons),
-		{assetFamilyPromote, assetStagePromote}:   assetProgressForStage(app, assetFamilyPromote, assetStagePromote),
+		{assetFamilyMapPacks, assetStageExtract}: assetProgressFor(app, assetFamilyMapPacks),
+		{assetFamilyMapPacks, assetStagePart}:    assetProgressForStage(app, assetFamilyMapPacks, assetStagePart),
+		{assetFamilyIcons, assetStageExtract}:    assetProgressFor(app, assetFamilyIcons),
+		{assetFamilySounds, assetStageExtract}:   assetProgressFor(app, assetFamilySounds),
+		{assetFamilyWeapons, assetStageExtract}:  assetProgressFor(app, assetFamilyWeapons),
+		{assetFamilyPromote, assetStagePromote}:  assetProgressForStage(app, assetFamilyPromote, assetStagePromote),
 	}
 	progress := func(family, stage string, done, total int) {
 		if fn := emit[key{family, stage}]; fn != nil {

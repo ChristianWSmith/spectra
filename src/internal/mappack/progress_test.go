@@ -57,13 +57,13 @@ func TestExtractProgress(t *testing.T) {
 		if len(errs) > 0 {
 			t.Fatalf("unexpected errors: %v", errs)
 		}
-		// The first call is the zero announcement (0, packTotal) that the
-		// early count emits once the job list is built; the per-map ticks
-		// follow it unchanged.
-		if len(calls) == 0 || calls[0] != (call{0, 3}) {
-			t.Fatalf("map packs: first call = %v, want the zero call {done:0 total:3}: %v", calls, calls)
+		// The first call announces the step before any file is opened
+		// (0, 0); the second is the early count once the job list is built
+		// (0, 3). The per-map ticks follow it unchanged.
+		if len(calls) < 2 || calls[0] != (call{0, 0}) || calls[1] != (call{0, 3}) {
+			t.Fatalf("map packs: calls = %v, want the announce {0 0} then the count {0 3}", calls)
 		}
-		assertProgress(t, "map packs", calls[1:], 3)
+		assertProgress(t, "map packs", calls[2:], 3)
 	})
 
 	// Icons: one equipment icon present, the rest absent. The total is
@@ -86,7 +86,12 @@ func TestExtractProgress(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		assertProgress(t, "icons", calls, len(extractTableNames))
+		// Two zero calls announce the step: the static table before the token
+		// and the VPK open, then the job list once the map icons are enumerated.
+		if len(calls) < 2 || calls[0] != (call{0, len(extractTableNames)}) || calls[1] != (call{0, len(extractTableNames)}) {
+			t.Fatalf("icons: calls = %v, want the zero announcements {0 %d} twice", calls, len(extractTableNames))
+		}
+		assertProgress(t, "icons", calls[2:], len(extractTableNames))
 	})
 
 	// Sounds: one single-variant canonical sound present (the Galil),
@@ -107,20 +112,22 @@ func TestExtractProgress(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		assertProgress(t, "sounds", calls, len(soundTableNames))
+		// The zero announcement comes before the token and the VPK open.
+		if len(calls) == 0 || calls[0] != (call{0, len(soundTableNames)}) {
+			t.Fatalf("sounds: calls = %v, want the zero announcement {0 %d} first", calls, len(soundTableNames))
+		}
+		assertProgress(t, "sounds", calls[1:], len(soundTableNames))
 	})
 }
 
-// TestExtractProgressGeometryTicks pins the early count and the geometry
-// stage of ExtractMapPacksAndGeometry. With three radar packs and render
-// geometry requested, the map-packs progress opens with the zero call
-// (0, 3) and then ticks once per completed map. The geometry stage ticks once
-// per selected map (its own total, the number of geometry jobs), a failed
-// geometry job counting as completed. The maps/*.vpk files are absent, so
-// every geometry job fails, which is the path that still ticks.
-// With no radar pack at all the pack stage emits nothing (packTotal 0), while
-// the geometry stage still ticks for every supported map.
-func TestExtractProgressGeometryTicks(t *testing.T) {
+// TestExtractProgressMapDataStream pins the map-data stream of
+// ExtractMapPacksAndGeometry: one stream for the pack and render geometry of
+// every map. The step announces itself (0, 0) before any file is opened, then
+// (0, jobs) once the job list is built, then one call per completed job (a
+// failed one counts). A geometry-only job (no radar pack, a per-map VPK) is
+// one job too, so the total is the number of maps the run works on, and the
+// stream never reports a second counter that could reach 100% early.
+func TestExtractProgressMapDataStream(t *testing.T) {
 	type call struct{ done, total int }
 
 	t.Run("packs and geometry", func(t *testing.T) {
@@ -137,10 +144,9 @@ func TestExtractProgressGeometryTicks(t *testing.T) {
 		}
 		buildVPK(t, csgo, files)
 
-		var packs, geo []call
+		var calls []call
 		_, _, errs, err := ExtractMapPacksAndGeometry(install, t.TempDir(), WithMapSet([]string{"de_ancient", "de_anubis", "de_cache"}),
-			WithProgress(func(done, total int) { packs = append(packs, call{done, total}) }),
-			WithGeometryProgress(func(done, total int) { geo = append(geo, call{done, total}) }),
+			WithProgress(func(done, total int) { calls = append(calls, call{done, total}) }),
 			WithRenderGeometry(t.TempDir()))
 		if err != nil {
 			t.Fatal(err)
@@ -148,41 +154,70 @@ func TestExtractProgressGeometryTicks(t *testing.T) {
 		if len(errs) > 0 {
 			t.Fatalf("unexpected pack errors: %v", errs)
 		}
-
-		// Pack stage: the zero call first, then one completed tick per map.
-		wantPacks := []call{{0, 3}, {1, 3}, {2, 3}, {3, 3}}
-		if !slices.Equal(packs, wantPacks) {
-			t.Errorf("pack progress = %v, want %v", packs, wantPacks)
-		}
-
-		// Geometry stage: no zero call, one tick per geometry job, done 1..total.
-		// A supported map with neither a radar pack nor a per-map VPK in the
-		// install is skipped (no job, no tick), so the jobs are the three packs.
-		wantGeo := wantPacks[len(wantPacks)-1].total
-		if len(geo) != wantGeo {
-			t.Fatalf("geometry ticks = %d, want %d (one per geometry job): %v", len(geo), wantGeo, geo)
-		}
-		for i, c := range geo {
-			if c.done != i+1 || c.total != wantGeo {
-				t.Errorf("geometry call %d = %v, want {done:%d total:%d}", i, c, i+1, wantGeo)
-			}
+		want := []call{{0, 0}, {0, 3}, {1, 3}, {2, 3}, {3, 3}}
+		if !slices.Equal(calls, want) {
+			t.Errorf("map data progress = %v, want %v", calls, want)
 		}
 	})
 
-	t.Run("no radar pack", func(t *testing.T) {
-		install := t.TempDir() // no pak01 and no VPK: the pack open fails
+	t.Run("no radar pack and no install", func(t *testing.T) {
+		install := t.TempDir() // no pak01 and no VPK: nothing to work on
 
-		var packs, geo []call
+		var calls []call
 		_, _, _, _ = ExtractMapPacksAndGeometry(install, t.TempDir(),
-			WithProgress(func(done, total int) { packs = append(packs, call{done, total}) }),
-			WithGeometryProgress(func(done, total int) { geo = append(geo, call{done, total}) }),
+			WithProgress(func(done, total int) { calls = append(calls, call{done, total}) }),
 			WithRenderGeometry(t.TempDir()))
-		if len(packs) != 0 {
-			t.Errorf("pack progress = %v with no radar pack, want no call (packTotal 0)", packs)
-		}
-		// Every supported map is absent (no VPK), so no geometry job runs.
-		if len(geo) != 0 {
-			t.Fatalf("geometry ticks = %d with no install, want 0: %v", len(geo), geo)
+		// Only the announcement: no job exists, so there is no count and no tick.
+		if want := []call{{0, 0}}; !slices.Equal(calls, want) {
+			t.Errorf("map data progress = %v with no install, want %v", calls, want)
 		}
 	})
+}
+
+// TestExtractPartProgress pins the map data sub-job stream (WithPartProgress):
+// a zero call with the weighted total once the job list is built, then one
+// weighted tick per finished part, strictly increasing, ending at the total.
+// Each supported map contributes its pack and, with render geometry, its
+// geometry and floors parts, a failed geometry still ticking its floors.
+func TestExtractPartProgress(t *testing.T) {
+	type call struct{ done, total int }
+	install := t.TempDir()
+	csgo := filepath.Join(install, "game", "csgo")
+	if err := os.MkdirAll(csgo, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	const w, h = 8, 8
+	radar := buildVTex(t, w, h, vtexFormatBGRA8888, bgraPix(w, h), true)
+	files := map[string][]byte{}
+	maps := []string{"de_ancient", "de_anubis", "de_cache"}
+	for _, m := range maps {
+		files["panorama/images/overheadmaps/"+m+"_radar_psd.vtex_c"] = radar
+	}
+	buildVPK(t, csgo, files)
+
+	var parts []call
+	_, _, _, err := ExtractMapPacksAndGeometry(install, t.TempDir(), WithMapSet(maps),
+		WithPartProgress(func(done, total int) { parts = append(parts, call{done, total}) }),
+		WithRenderGeometry(t.TempDir()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	perMap := mapPartPack + mapPartGeometry + mapPartFloors
+	want := len(maps) * perMap
+	if len(parts) == 0 || parts[0] != (call{0, want}) {
+		t.Fatalf("part calls = %v, want the announcement {0 %d} first", parts, want)
+	}
+	for i := 1; i < len(parts); i++ {
+		if parts[i].done <= parts[i-1].done {
+			t.Errorf("part done not increasing at %d: %v", i, parts)
+		}
+	}
+	for _, c := range parts {
+		if c.total != want || c.done > want {
+			t.Errorf("part call %+v outside the total %d", c, want)
+		}
+	}
+	if last := parts[len(parts)-1]; last != (call{want, want}) {
+		t.Errorf("last part call = %+v, want {%d %d}: the stream must end at its total", last, want, want)
+	}
 }

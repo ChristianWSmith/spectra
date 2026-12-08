@@ -902,6 +902,10 @@ func ExtractSounds(cs2Dir, outDir string, opts ...ExtractOption) (names []string
 	for _, opt := range opts {
 		opt(&cfg)
 	}
+	// Announce the step before the work token is awaited and the VPK opened.
+	if cfg.progress != nil {
+		cfg.progress(0, len(soundTableNames))
+	}
 	release := cfg.acquireSharedToken("sounds")
 	defer release()
 	pak := resolvePak(cs2Dir)

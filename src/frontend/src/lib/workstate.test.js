@@ -261,6 +261,32 @@ test('analysis rides its events: a run shows, the last member completion settles
   assert.equal(last.visible, false, 'the run is over → hidden');
 });
 
+test('a queued recompute shows at once, then its run, then the career rebuild, and clears when done', async () => {
+  fire('spectra:analysis-progress', { matchId: 5, stage: 'queued', done: 0, total: 0 });
+  assert.equal(last.visible, true, 'a queued recompute is visible before any slot frees');
+  assert.equal(last.stage, 'queued');
+  fire('spectra:analysis-progress', { matchId: 5, stage: 'analyze', done: 0, total: 0 });
+  assert.equal(last.stage, 'analyze', 'the run replaces the queued stage of its match');
+  fire('spectra:analysis-progress', { matchId: 5, stage: 'career', done: 0, total: 0 });
+  assert.equal(last.stage, 'career', 'the career rebuild is its own stage');
+  fire('spectra:analysis-done', { matchId: 5, error: 'boom' });
+  await sleep(SETTLE + 50);
+  assert.equal(last.visible, false, 'a failed run clears its queued or running state');
+});
+
+test('many queued recomputes are one dock source: one stage, cleared as each completes', async () => {
+  for (let id = 100; id < 150; id++) fire('spectra:analysis-progress', { matchId: id, stage: 'queued', done: 0, total: 0 });
+  assert.equal(last.visible, true);
+  assert.equal(last.stage, 'queued', 'one line for the whole queue, not one row per match');
+  assert.equal(last.progress, 0);
+  for (let id = 100; id < 149; id++) fire('spectra:analysis-done', { matchId: id, error: '' });
+  assert.equal(last.visible, true, 'the last queued match keeps the pill up');
+  assert.equal(last.stage, 'queued');
+  fire('spectra:analysis-done', { matchId: 149, error: '' });
+  await sleep(SETTLE + 50);
+  assert.equal(last.visible, false, 'the queue is empty → hidden');
+});
+
 test('resetWorkState wipes everything (the cross-test isolation hook)', () => {
   fire('spectra:job-progress', { jobId: 1, stage: 'parse', progress: 0.3 });
   work.reportWorkError('stale');

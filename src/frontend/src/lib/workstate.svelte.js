@@ -98,7 +98,7 @@ let analysisActive = false;
 let holdCount = 0;
 let jobsSnap = new Map(); // jobId -> payload (determinate read)
 let metricsSnap = new Map(); // metricId -> payload (determinate read)
-const analysisRuns = new Set(); // matchId -> in-flight run
+const analysisRuns = new Map(); // matchId -> the stage of its in-flight run (queued, analyze, career)
 
 let dismissed = false;
 let error = '';
@@ -139,6 +139,9 @@ function determinate() {
     const p = jobsSnap.values().next().value;
     return { progress: typeof p.progress === 'number' ? p.progress : 0, stage: (p && p.stage) || '' };
   }
+  if (analysisActive && !jobsActive && !metricsActive && wrappedLive === 0) {
+    return { progress: 0, stage: analysisStage() };
+  }
   if (metricsActive && metricsSnap.size === 1) {
     const p = metricsSnap.values().next().value;
     return {
@@ -147,6 +150,19 @@ function determinate() {
     };
   }
   return { progress: 0, stage: '' };
+}
+
+// analysisStage: the dock's stage while only analysis runs. The one run
+// that has started names the work (analyze, career); a run that is only
+// queued shows 'queued'. Many queued matches read as one 'queued' line: the
+// dock keeps one pill per source, never a row per match.
+function analysisStage() {
+  let stage = '';
+  for (const st of analysisRuns.values()) {
+    if (st !== 'queued') return st;
+    stage = 'queued';
+  }
+  return stage;
 }
 
 function emit() {
@@ -318,7 +334,9 @@ function wire() {
   // (analysis-done); the set emptying is the aggregate completion.
   onEvent('spectra:analysis-progress', (p) => {
     if (p && p.matchId != null) {
-      analysisRuns.add(p.matchId);
+      // A later stage of the same match replaces its stage (queued → analyze
+      // → career), so the entry is one per match, however many events it sends.
+      analysisRuns.set(p.matchId, p.stage || '');
       setAnalysisActive(true);
       evaluate();
     }
