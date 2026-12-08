@@ -32,8 +32,9 @@ not commit or wire it up.
 
 ```sh
 make build          # wails3 build → src/bin/spectra (bootstraps pinned wails3 CLI)
-make run            # build + run
-make dev            # hot reload: wails3 dev (Go rebuilds + Vite dev server)
+make run            # build + run the DEV instance (<repo>/.xdg, see "Instance isolation")
+make run PERSONAL=1 # same, against the personal install (~/.config, ~/.local/share, ~/.cache)
+make dev            # hot reload: wails3 dev (Go rebuilds + Vite dev server), dev instance
 make build-assets   # regenerate platform metadata from build/config.yml
 make test           # go test -short ./...   (CI's test command)
 make lint           # golangci-lint via go tool; version lives in go.mod
@@ -47,13 +48,19 @@ make deps           # ensure dev toolchain: wails3 CLI at go.mod's pin, Node 22+
 make linux-deps     # apt install GTK4 + WebKitGTK 6.0 build deps (Linux only)
 make install-hooks  # once per clone: pre-push gate runs make test-full before any push to main (other branches are not gated)
 make cs2find ARGS='find --prefix sounds/weapons/c4/'  # in-repo dev tool (read-only VPK search/decode; cs2find --help)
-make deep-clean CONFIRM=1   # DESTRUCTIVE: wipes the XDG-selected instance's data+config dirs (library DB included); prints a dry-run listing and refuses without CONFIRM=1 or while spectra runs
+make deep-clean CONFIRM=1   # DESTRUCTIVE: wipes the dev instance's data+config+cache dirs (library DB included); add PERSONAL=1 for the personal install; prints a dry-run listing and refuses without CONFIRM=1 or while spectra runs
 ```
 
 On Windows the same targets run from PowerShell or cmd: the Makefiles locate
 a POSIX shell for the recipes themselves (Git for Windows' bundled sh.exe and
 its coreutils, or any sh.exe already on PATH — `scripts/make/shell.mk`), and
 `make run` starts `bin/spectra.exe`.
+
+`make run`, `make dev` and `make deep-clean` use the development instance
+by default (`<repo>/.xdg/`, see "Instance isolation (XDG)"). Each run prints
+one `spectra: ... data dir ...` line naming the directory in use. A fresh
+checkout's first `make run` therefore starts with an empty library: the
+personal install is never touched unless `PERSONAL=1` is given.
 
 ### The canonical full suite
 
@@ -172,11 +179,41 @@ All runtime state lives in three XDG dirs, resolved exactly like the app
 - `~/.cache/spectra/` — WebKitGTK only (no Go code reads it).
 
 The three `XDG_*` env vars relocate a whole instance at once (prefs, db,
-sidecars, assets, WebKit profile).
+sidecars, assets, WebKit profile; on Windows the WebView2 profile too, see
+below).
 
-**Convention: every agent-launched instance (GUI smoke, `spectra -import`,
-dev runs from a worktree) exports per-worktree dirs first** (`$REPO` =
-worktree root):
+**The make targets do this for you.** `make run`, `make dev` and
+`make deep-clean` (src/Makefile) select `$REPO/.xdg/{config,data,cache}`
+when the developer has not set an `XDG_*` variable; `$REPO` is the checkout
+that make runs in (the root forwarder and `make -C src` both resolve to the
+same `<repo>/.xdg`). Rules:
+
+- An `XDG_*` variable set in the environment or on the command line wins
+  (`XDG_DATA_HOME=/x make run`). A value equal to the standard default
+  (`~/.config`, `~/.local/share`, `~/.cache`) counts as unset, because some
+  desktops export those globally.
+- `PERSONAL=1` (`make run PERSONAL=1`, `make dev PERSONAL=1`,
+  `make deep-clean CONFIRM=1 PERSONAL=1`) runs against the personal install:
+  nothing is exported and the app sees the environment as it is.
+- The variables are passed only to the recipes that start or wipe the app
+  (`run`, `dev`, `deep-clean`), never exported globally: `GOCACHE` derives
+  from `XDG_CACHE_HOME` and `go env -w` settings from `XDG_CONFIG_HOME`, so
+  builds and tests keep the normal Go cache. `dev` pins `GOCACHE` and
+  `GOENV` to their normal values before setting the XDG vars, because
+  `wails3 dev` compiles Go in that same environment.
+- Steam/CS2 discovery does not use the XDG dirs (it reads `$HOME`, e.g.
+  `~/.local/share/Steam`), so the dev instance still finds the real install.
+- Windows: `$(CURDIR)`-derived paths are `C:/...` form, which Go accepts. The
+  app sets the WebView2 profile (`WebviewUserDataPath`, `main.go`) to
+  `<data dir>/webview` only when `XDG_DATA_HOME` is set. Without it the
+  profile stays Wails' default `%APPDATA%\spectra.exe`, which the personal
+  install and every `spectra.exe` share, so a dev build started outside make
+  shares that profile.
+
+**Convention: every agent-launched instance that is started without make
+(GUI smoke, `spectra -import`, a binary run by hand) exports per-worktree
+dirs first** (`$REPO` = worktree root; `make run` and `make dev` already do
+this, so only direct binary launches need it):
 
 ```sh
 export XDG_CONFIG_HOME=$REPO/.xdg/config
@@ -202,8 +239,10 @@ and library db.
   `xdotool getwindowpid $WID`) — bare `pkill -x spectra` kills every
   instance. `make dev` in a parallel worktree needs `WAILS_VITE_PORT`
   (Vite `strictPort: 9245`).
-- **`make deep-clean` composes with this:** it resolves the same env, so
-  `XDG_*=… make deep-clean CONFIRM=1` wipes exactly one instance.
+- **`make deep-clean` composes with this:** it resolves the same dirs, so
+  `XDG_*=… make deep-clean CONFIRM=1` wipes exactly one instance. Plain
+  `make deep-clean` (no `CONFIRM=1`) only prints the dev instance's dry-run
+  listing. `make deep-clean run` cleans, then runs the same dev instance.
 
 ## Layout
 
@@ -291,7 +330,8 @@ After cloning, run `git lfs pull` if the golden demo is needed.
   and stay. Pinned mechanically by `TestNoSessionLeakageInFileNames`.
 - **`deep-clean` stays opt-in:** never make it a prerequisite of build/test
   targets; it deletes the selected instance's library DB (`spectra.db`) by
-  design, gated behind `CONFIRM=1` (see "Instance isolation (XDG)").
+  design, gated behind `CONFIRM=1`, and by default selects only the dev
+  instance (see "Instance isolation (XDG)").
 - **Services are plain Go:** v3 services take dependencies by hand (see
   `AppService`); never thread a context through them. Frontend calls go
   through generated bindings (regenerated by every build — never edit

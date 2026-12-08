@@ -46,10 +46,15 @@ EXE_EXT := .exe
 endif
 
 run: build
-	./bin/$(APP)$(EXE_EXT)
+	@echo "spectra: $(INSTANCE): data dir $(APP_DATA)"
+	$(APP_ENV) ./bin/$(APP)$(EXE_EXT)
 
+# dev: wails3 compiles the Go code inside this environment, so the Go build
+# cache and go env file are pinned to their normal locations first (the XDG
+# dirs would otherwise move GOCACHE / the go env file).
 dev: deps
-	wails3 dev
+	@echo "spectra: $(INSTANCE): data dir $(APP_DATA)"
+	GOCACHE="$$(go env GOCACHE)" GOENV="$$(go env GOENV)" $(APP_ENV) wails3 dev
 
 # Regenerates the platform build assets (Windows version resources,
 # .desktop, nfpm metadata) from build/config.yml's info block —
@@ -140,37 +145,76 @@ clean:
 cs2find:
 	go run ./cmd/cs2find $(ARGS)
 
-# Runtime-state paths — resolved exactly like the app (adrg/xdg): env wins,
-# XDG defaults below. Setting XDG_* (env or `make XDG_DATA_HOME=…`) selects
-# WHICH instance gets cleaned.
-XDG_DATA_HOME   := $(if $(XDG_DATA_HOME),$(XDG_DATA_HOME),$(HOME)/.local/share)
-XDG_CONFIG_HOME := $(if $(XDG_CONFIG_HOME),$(XDG_CONFIG_HOME),$(HOME)/.config)
-XDG_CACHE_HOME  := $(if $(XDG_CACHE_HOME),$(XDG_CACHE_HOME),$(HOME)/.cache)
-APP_DATA   := $(XDG_DATA_HOME)/$(APP)
-APP_CONFIG := $(XDG_CONFIG_HOME)/$(APP)
-APP_CACHE  := $(XDG_CACHE_HOME)/$(APP)
+# Instance isolation. Runs of the app (run, dev) and deep-clean default to a
+# development instance under <repo>/.xdg/{config,data,cache} (gitignored), so
+# a developer never touches their personal install. The developer's own
+# install is one flag away, on purpose:  make run PERSONAL=1  (same for dev
+# and deep-clean).
+#
+# An XDG_* variable already set in the environment or on the command line
+# wins over the dev default (agents set per-worktree dirs that way). A value
+# equal to the standard default counts as unset: some desktops export
+# XDG_CONFIG_HOME=~/.config etc. globally, which would defeat the isolation.
+#
+# REPO is the checkout root in both entry points: the root forwarder runs
+# `make -C src`, so CURDIR is src/ here.
+REPO    := $(abspath $(CURDIR)/..)
+DEV_XDG := $(REPO)/.xdg
+
+# $(1) = variable, $(2) = standard default, $(3) = dir under DEV_XDG.
+# Sets EFF_$(1): the directory the app will actually use for this run.
+define resolve_xdg
+ifeq ($$(PERSONAL),1)
+EFF_$(1) := $$(or $$($(1)),$(2))
+else ifeq ($$($(1)),)
+EFF_$(1) := $(DEV_XDG)/$(3)
+else ifeq ($$($(1)),$(2))
+EFF_$(1) := $(DEV_XDG)/$(3)
+else
+EFF_$(1) := $$($(1))
+endif
+endef
+$(eval $(call resolve_xdg,XDG_CONFIG_HOME,$(HOME)/.config,config))
+$(eval $(call resolve_xdg,XDG_DATA_HOME,$(HOME)/.local/share,data))
+$(eval $(call resolve_xdg,XDG_CACHE_HOME,$(HOME)/.cache,cache))
+
+APP_DATA   := $(EFF_XDG_DATA_HOME)/$(APP)
+APP_CONFIG := $(EFF_XDG_CONFIG_HOME)/$(APP)
+APP_CACHE  := $(EFF_XDG_CACHE_HOME)/$(APP)
+
+# APP_ENV prefixes a recipe command that starts or wipes the app. Only those
+# recipes get it: exporting the XDG dirs globally would move GOCACHE (derived
+# from XDG_CACHE_HOME) and the go env file for every build and test. In
+# PERSONAL mode nothing is set: the app sees the environment as it is.
+ifeq ($(PERSONAL),1)
+INSTANCE := personal install
+APP_ENV :=
+else
+INSTANCE := development instance (PERSONAL=1 for the personal install)
+APP_ENV := XDG_CONFIG_HOME='$(EFF_XDG_CONFIG_HOME)' XDG_DATA_HOME='$(EFF_XDG_DATA_HOME)' XDG_CACHE_HOME='$(EFF_XDG_CACHE_HOME)'
+endif
 
 # deep-clean — DESTRUCTIVE runtime-state wipe (library DB included). Refuses
 # without CONFIRM=1 and while a spectra process is running; cleans ONLY the
-# instance selected by the current XDG_* environment. Not a prerequisite of
-# anything.
+# development instance (<repo>/.xdg) unless PERSONAL=1 is given. Not a
+# prerequisite of anything.
 deep-clean: clean
 	@set -eu; \
 	if [ "$$(uname -s)" != "Linux" ]; then \
-	  echo "deep-clean: not implemented on $$(uname -s) — delete \$$(LOCALAPPDATA)/spectra (XDG_* are honored there too)." >&2; exit 1; \
+	  echo "deep-clean: not implemented on $$(uname -s) — delete by hand: $(APP_DATA) $(APP_CONFIG) $(APP_CACHE)" >&2; exit 1; \
 	fi; \
 	for d in "$(APP_DATA)" "$(APP_CONFIG)" "$(APP_CACHE)"; do \
 	  [ -n "$$d" ] && [ "$$(basename "$$d")" = "$(APP)" ] || \
 	    { echo "refusing suspicious path: '$$d'" >&2; exit 1; }; \
 	done; \
 	if [ "$${CONFIRM:-}" != "1" ]; then \
-	  echo "deep-clean DELETES this instance's runtime state:"; \
+	  echo "deep-clean DELETES the $(INSTANCE) runtime state:"; \
 	  for d in "$(APP_DATA)" "$(APP_CONFIG)" "$(APP_CACHE)"; do \
 	    printf '  %-40s %s\n' "$$d" "$$(du -sh "$$d" 2>/dev/null | cut -f1 || true)"; \
 	  done; \
 	  echo "  * $(APP_DATA)/spectra.db = the imported library (IRRECOVERABLE)"; \
 	  echo "  * maps/icons/sounds re-extract from the CS2 install (minutes)"; \
-	  echo "Re-run with CONFIRM=1. XDG_DATA_HOME/XDG_CONFIG_HOME select the instance."; \
+	  echo "Re-run with CONFIRM=1 (add PERSONAL=1 to target the personal install)."; \
 	  exit 1; \
 	fi; \
 	if pgrep -x "$(APP)" >/dev/null 2>&1; then \
