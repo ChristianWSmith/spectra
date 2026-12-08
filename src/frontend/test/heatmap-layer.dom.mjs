@@ -234,7 +234,7 @@ writeFileSync(
   }).js.code,
 );
 mkdirSync(join(dir, 'replay'), { recursive: true });
-for (const rel of ['heatkinds.js', 'heatselect.js', 'rounds.js']) {
+for (const rel of ['heatkinds.js', 'heatselect.js', 'rounds.js', 'sideparity.js']) {
   writeFileSync(join(dir, rel), readFileSync(join('src/lib', rel), 'utf8'));
 }
 writeFileSync(
