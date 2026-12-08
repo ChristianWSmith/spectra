@@ -151,7 +151,7 @@ func encodeRaw(p []byte) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer enc.Close()
+	defer func() { _ = enc.Close() }()
 	return enc.EncodeAll(p, nil), nil
 }
 

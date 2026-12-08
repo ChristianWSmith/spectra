@@ -1004,14 +1004,26 @@ func (s *Store) backfillTouched() error {
 		return fmt.Errorf("couldn't derive the touched tables: %w", err)
 	}
 	rows.Close()
+	// One transaction for the whole backfill: each autocommit UPDATE is its
+	// own fsync, which made a fresh open take tens of seconds on disk.
+	tx, err := s.db.Begin()
+	if err != nil {
+		return fmt.Errorf("couldn't derive the touched tables: %w", err)
+	}
 	for _, t := range list {
 		st, gerr := AnalyzeMetricSQL(t.expr, nil)
 		if gerr != nil {
 			continue
 		}
-		if err := s.SetMetricTouched(t.id, StoredTouched(st.Touched, len(st.Refs) > 0)); err != nil {
-			return err
+		res, err := tx.Exec(`UPDATE metrics SET touched = ? WHERE id = ?`,
+			touchedColumn(StoredTouched(st.Touched, len(st.Refs) > 0)), t.id)
+		if err == nil {
+			err = affectedOrNotFound(res, "saving the metric's touched tables")
+		}
+		if err != nil {
+			_ = tx.Rollback()
+			return fmt.Errorf("couldn't save the metric's touched tables: %w", err)
 		}
 	}
-	return nil
+	return tx.Commit()
 }

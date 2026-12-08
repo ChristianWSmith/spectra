@@ -124,7 +124,7 @@ func TestMissingRadarPackFailsTheRun(t *testing.T) {
 	prev := extractMapPacks
 	extractMapPacks = func(cs2Dir, outDir string, opts ...mappack.ExtractOption) ([]mappack.ExtractResult, mappack.GeometryOutcome, []string, error) {
 		var maps []mappack.ExtractResult
-		for _, m := range mappack.SupportedRenderMaps() {
+		for _, m := range mappack.BuiltinMaps() {
 			if m != gap {
 				maps = append(maps, mappack.ExtractResult{Map: m})
 			}

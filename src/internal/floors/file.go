@@ -1,11 +1,9 @@
 package floors
 
 import (
-	"bytes"
 	"encoding/binary"
 	"errors"
 	"fmt"
-	"io"
 	"os"
 
 	"github.com/klauspost/compress/zstd"
@@ -86,7 +84,7 @@ func Encode(f *File) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer enc.Close()
+	defer func() { _ = enc.Close() }()
 	out := []byte(fileMagic)
 	out = enc.EncodeAll(p, out)
 	return out, nil
@@ -305,14 +303,4 @@ func ReadFile(path string) (*File, error) {
 		return nil, err
 	}
 	return Decode(data)
-}
-
-// Write encodes f to w.
-func Write(w io.Writer, f *File) error {
-	data, err := Encode(f)
-	if err != nil {
-		return err
-	}
-	_, err = io.Copy(w, bytes.NewReader(data))
-	return err
 }

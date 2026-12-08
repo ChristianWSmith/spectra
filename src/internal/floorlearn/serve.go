@@ -76,7 +76,7 @@ func spotsKey(floorHash string, spots []store.FloorSpot) string {
 	h := sha256.New()
 	h.Write([]byte(floorHash))
 	for _, sp := range spots {
-		fmt.Fprintf(h, "\n%s %v %v %v", sp.Map, sp.X, sp.Y, sp.Z)
+		_, _ = fmt.Fprintf(h, "\n%s %v %v %v", sp.Map, sp.X, sp.Y, sp.Z)
 	}
 	return hex.EncodeToString(h.Sum(nil))
 }

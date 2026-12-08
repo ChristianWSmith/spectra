@@ -82,7 +82,7 @@ func TestElevationContractShape(t *testing.T) {
 	}
 	c := doc.Columns[0]
 	if len(c) != 3 || string(c[0]) != "0" || string(c[1]) != "0" {
-		t.Fatalf("column = %s, want [0,0,[...]]", string(w.Body.Bytes()))
+		t.Fatalf("column = %s, want [0,0,[...]]", w.Body.String())
 	}
 	var zs []float64
 	if err := json.Unmarshal(c[2], &zs); err != nil || len(zs) != 2 || zs[0] != 0 || zs[1] != 64 {

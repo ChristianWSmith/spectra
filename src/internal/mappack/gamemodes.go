@@ -84,7 +84,7 @@ func poolFromVPK(v *vpk) []string {
 
 // ActiveDutyPool returns the active-duty pool of the CS2 install at cs2Dir
 // (sorted), or nil when there is no install or its gamemodes.txt cannot be
-// read. It is the pool half of SupportedMaps.
+// read.
 func ActiveDutyPool(cs2Dir string) []string {
 	pak := resolvePak(cs2Dir)
 	if pak == "" {
@@ -96,14 +96,6 @@ func ActiveDutyPool(cs2Dir string) []string {
 	}
 	defer v.close()
 	return poolFromVPK(v)
-}
-
-// SupportedMaps is THE supported set for an install: the built-in ten, the
-// active-duty pool read from cs2Dir, and every map in extracted (names of
-// maps already on disk). The result is sorted and de-duplicated. Callers that
-// run once per job should call it once and reuse the answer.
-func SupportedMaps(cs2Dir string, extracted []string) []string {
-	return unionSorted(supportedMapNames(), ActiveDutyPool(cs2Dir), extracted)
 }
 
 // unionSorted returns the sorted union of the given name lists.

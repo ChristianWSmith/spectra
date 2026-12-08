@@ -14,9 +14,6 @@ var supportedMaps = map[string]bool{
 // whose radar, zones and world collision are extracted).
 func IsSupportedMap(name string) bool { return supportedMaps[name] }
 
-// SupportedRenderMaps returns the maps whose render geometry is extracted, sorted.
-func SupportedRenderMaps() []string { return supportedMapNames() }
-
 // SupportedWorldCollisionMaps returns the maps whose world collision is
 // extracted, sorted — the same supported set, named for its surface.
 func SupportedWorldCollisionMaps() []string { return supportedMapNames() }
