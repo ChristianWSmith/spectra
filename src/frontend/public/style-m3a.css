@@ -295,7 +295,7 @@
   --chip-amber: var(--warn); /* warning-yellow chip (name kept from the amber era) */
   --chip-full: #e6e6e6; /* buy class full: neutral, so it does not repeat pistol's yellow */
   --chip-ok: var(--success);
-  --chip-danger: var(--danger);
+  --chip-danger: #f07a7a; /* dark chip text: 5.45:1 on the chip fill (the --danger red was 4.1:1) */
   --chip-info: var(--info);
   --chip-force: #e8833a;
   --chip-molotov: #e8833a;
@@ -1256,7 +1256,7 @@ canvas.heat-canvas {
 }
 
 .bld-missing td {
-  opacity: 0.75;
+  opacity: 0.9;
 }
 
 .bld-missing td:nth-child(3),

@@ -45,7 +45,7 @@
   /* Accent: WHITE in dark (light re-declares it near-black). Active tab edge, selected markers,
      hover borders. Text on an accent fill uses --bg (dark on white, white on near-black). */
   --accent: #f2f2f2;
-  --accent-tint: rgba(255, 255, 255, 0.12); /* theme-adjusted wash (selected rows, nav active) */
+  --accent-tint: rgba(255, 255, 255, 0.09); /* theme-adjusted wash (selected rows, nav active): 0.09 keeps muted text at 4.8:1 on a selected row */
   /* Fixed accent alpha steps (white here, black in light). Theme-independent steps. */
   --accent-55: rgba(255, 255, 255, 0.44);
   --accent-50: rgba(255, 255, 255, 0.4);
@@ -679,8 +679,9 @@ button.chip:focus-visible {
   background: var(--btn-hover-bg);
 }
 
+/* Disabled: muted text on the normal surface (4.9:1 dark, 5.2:1 light), not a dimmed label. */
 .btn:disabled {
-  opacity: 0.4;
+  color: var(--muted);
   cursor: not-allowed;
 }
 
@@ -948,7 +949,7 @@ input[type='checkbox']:focus-visible {
    keeps the colour the surrounding surface already gave it. */
 mark {
   background: var(--warn-40);
-  color: inherit;
+  color: var(--accent);
   border-radius: 2px;
   padding: 0 1px;
 }
@@ -1098,7 +1099,7 @@ mark {
 }
 
 .chip.bad {
-  color: var(--danger);
+  color: var(--chip-danger);
   border-color: color-mix(in srgb, var(--danger) 50%, transparent);
 }
 
@@ -1487,6 +1488,11 @@ mark {
 
 .data-table tbody tr.active {
   background: var(--accent-tint);
+}
+/* Selected vs hovered: the hover wash is the list grey, so the selected row also wears a white
+   edge bar on its first cell (the marker colourblind mode already used). */
+.data-table tbody tr.active > td:first-child {
+  box-shadow: inset 3px 0 0 var(--accent);
 }
 
 .data-table .name-cell {
@@ -2524,7 +2530,10 @@ button.rcut.rcut-side-t {
    — a ~32% gap over the canvas chat's bottom-left 40% cap (CHAT_MAX_W),
    the only other overlay down there (the renderer draws nothing in the
    bottom-right region). Rows ellipsize instead of widening past it. */
+/* The replay controls sit on a FIXED dark glass in both themes (rgba(14,17,22,.85) below), so their
+   text is fixed light, not the theme's --text (which is dark in light mode). */
 .rp-ctrl-list {
+  color: #e6e6e6;
   position: absolute;
   bottom: 8px;
   right: 8px;
@@ -2578,6 +2587,10 @@ button.rcut.rcut-side-t {
 
 /* The row's text is the only shrinking cell: it ellipsizes at the
    group's max-width while the eye glyph keeps its size. */
+.rp-ctrl-list .rp-ctrl-row,
+.rp-ctrl-list .rp-ctrl-text {
+  color: #e6e6e6; /* the dark glass of .rp-ctrl-list in both themes, not the theme text */
+}
 .rp-ctrl-text {
   min-width: 0;
   overflow: hidden;
@@ -2594,7 +2607,7 @@ button.rcut.rcut-side-t {
    backdrop (a nested callout box inside the pill would double the
    chrome). */
 .rp-ctrl-warn {
-  color: var(--warn);
+  color: #e8c547; /* the dark-glass warn (10.7:1), not the light-theme --warn */
 }
 
 .replay-side {
