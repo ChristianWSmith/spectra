@@ -765,7 +765,7 @@ label.filt-lab {
   --team-a: #4a6f00;
   --team-b: #c6099f;
   --success: #2e8156; /* was #2f8558: 4.28:1 on panel */
-  --danger: #b53535; /* was #c94040 (3.9:1 on the grey button): 4.7:1 on the button, 5.6:1 on the panel */
+  --danger: #a02a2a; /* was #c94040 (3.9:1 on the grey button); #a02a2a is 4.6:1 even on the hover fill #cccccc, 5.8:1 on the button, 6.9:1 on the panel */
   --nodata: #8a6d00; /* light: its own darkened yellow (4.92:1 on white, above the 3:1 graphics minimum) */
   --info: #6d3fd4;
   /* Chip text and border tokens (style-m3a.css :root has the dark values). Each light hue is

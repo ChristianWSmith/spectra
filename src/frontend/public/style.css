@@ -113,7 +113,7 @@
   --team-b-fill: #ef3cb3;
   --on-fill: #111111;
   --success: #4caf7d;
-  --danger: #e05b5b;
+  --danger: #ee6e6e; /* destructive red; 5.0:1 on the chip fill, 6.0:1 on the panel (was #e05b5b, 4.1:1 on the chip) */
   --nodata: #e8b923; /* no-data dot: its own yellow, not a team colour */
   /* Replay canvas stage. The canvas paints its own dark ground in BOTH themes, so it reads these
      (never the light theme's values). Colorblind mode redefines them in style-m3b.css. */
@@ -390,10 +390,11 @@ textarea.mono {
   color: var(--text);
 }
 
-/* Active highlight: amber wash + amber glyph (no ASCII brackets). */
+/* Active highlight: accent wash + accent glyph (no ASCII brackets). */
 .nav-item.active {
   color: var(--accent);
   background: var(--accent-tint);
+  box-shadow: inset 2px 0 0 var(--accent); /* the selected edge (hover is a wash only) */
 }
 
 /* Disabled action — the Match tab before a match has been opened this
@@ -680,20 +681,27 @@ button.chip:focus-visible {
 }
 
 /* Disabled: muted text on the normal surface (4.9:1 dark, 5.2:1 light), not a dimmed label. */
-.btn:disabled {
-  color: var(--muted);
-  cursor: not-allowed;
-}
 
-/* A disabled PRIMARY must not read as an enabled grey button: no solid fill, a faint dashed
-   outline and muted text (the solid fill is what says "action"). */
+/* DISABLED, every button kind (secondary, primary, warn, on, danger, ghost): no fill, a dashed
+   outline and muted text, in both themes (muted 6.2:1 dark, 5.8:1 light on the panel). Hover and
+   active are suppressed, and the rule sits after the kind rules so it wins at equal specificity. */
+.btn:disabled,
+.btn:disabled:hover,
+.btn:disabled:active,
 .btn.primary:disabled,
 .btn.primary:disabled:hover,
-.btn.primary:disabled:active {
+.btn.primary:disabled:active,
+.btn.danger:disabled,
+.btn.danger:disabled:hover,
+.btn.warn:disabled,
+.btn.warn:disabled:hover,
+.btn.on:disabled,
+.btn.on:disabled:hover {
   opacity: 1;
-  background: color-mix(in srgb, var(--brand) 8%, transparent);
-  border: 1px dashed color-mix(in srgb, var(--brand) 45%, transparent);
+  background: transparent;
+  border: 1px dashed color-mix(in srgb, var(--muted) 60%, transparent);
   color: var(--muted);
+  cursor: not-allowed;
 }
 
 /* The focus ring sits 2 px outside a button, with a gap, so it stays visible on a white primary. */
@@ -701,15 +709,14 @@ button.chip:focus-visible {
   outline-offset: 2px;
 }
 
+/* Links: text colour with an underline, never the browser default blue. */
+a {
+  color: var(--text);
+  text-decoration: underline;
+}
+
 /* A toggled-on button (a state, not a warning): outline and accent text, never a fill. */
 .btn.on {
-  color: var(--accent);
-  border-color: var(--accent);
-  background: var(--accent-tint);
-}
-/* A state that is on but NOT a caution (loop, skip freeze, hidden UI, enabled plugin, hidden team)
-   keeps the .warn hook for the DOM tests but wears the .on tone, not the yellow. */
-.btn.on.warn {
   color: var(--accent);
   border-color: var(--accent);
   background: var(--accent-tint);
@@ -947,6 +954,11 @@ input[type='checkbox']:focus-visible {
    at "selected row" strength reads as a hit without shouting, and
    `color: inherit` beats the UA stylesheet's black-on-yellow so the text
    keeps the colour the surrounding surface already gave it. */
+mark.doc-hit.current {
+  background: var(--warn);
+  color: var(--bg); /* the current hit: solid yellow with dark text, 9.8:1 */
+}
+
 mark {
   background: var(--warn-40);
   color: var(--accent);
@@ -1717,6 +1729,9 @@ mark {
 
 .lib-filter.active {
   border-color: var(--accent);
+  background: var(--accent-tint);
+  box-shadow: inset 2px 0 0 var(--accent);
+  font-weight: 600;
 }
 
 /* Focus must still show on an ACTIVE facet (the accent border would
@@ -1724,6 +1739,13 @@ mark {
    paints the border, and this rule outranks .lib-filter.active by order). */
 .lib-filter:focus-visible {
   border-color: var(--focus);
+}
+
+/* Focus is an OUTSIDE ring with a 2 px gap; selection is an INSET edge bar or a border. Keeping
+   the two shapes apart is what lets a focused item that is also selected read as both. */
+:is(.tab, .lib-filter, .rep-tpl, .nav-item, .lm-row, .cb-row, .th-sort):focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
 }
 
 /* Row-action separators, both library tables: the actions <td> must STAY
@@ -2533,7 +2555,7 @@ button.rcut.rcut-side-t {
 /* The replay controls sit on a FIXED dark glass in both themes (rgba(14,17,22,.85) below), so their
    text is fixed light, not the theme's --text (which is dark in light mode). */
 .rp-ctrl-list {
-  color: #e6e6e6;
+  color: #e6e6e6; /* the one text colour of the fixed dark glass (both themes); .rp-ctrl-warn overrides it */
   position: absolute;
   bottom: 8px;
   right: 8px;
@@ -2544,10 +2566,9 @@ button.rcut.rcut-side-t {
   max-width: calc(28% - 8px);
   padding: 2px 8px 2px 4px;
   background: rgba(14, 17, 22, 0.85);
-  border: 1px solid var(--accent-40);
+  border: 1px solid rgba(255, 255, 255, 0.32); /* fixed light edge: the theme accent is near-black in light */
   border-radius: var(--radius);
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
-  color: var(--text);
   font-size: 0.78em;
   line-height: 1.6;
 }
@@ -2587,10 +2608,6 @@ button.rcut.rcut-side-t {
 
 /* The row's text is the only shrinking cell: it ellipsizes at the
    group's max-width while the eye glyph keeps its size. */
-.rp-ctrl-list .rp-ctrl-row,
-.rp-ctrl-list .rp-ctrl-text {
-  color: #e6e6e6; /* the dark glass of .rp-ctrl-list in both themes, not the theme text */
-}
 .rp-ctrl-text {
   min-width: 0;
   overflow: hidden;
@@ -3107,6 +3124,7 @@ button.rcut.rcut-side-t {
 
 .lm-row.active {
   background: var(--accent-tint);
+  box-shadow: inset 2px 0 0 var(--accent); /* selected = edge bar; hover is the list wash */
 }
 
 /* The row's main hit area (select → detail) — a real button so the ▶
