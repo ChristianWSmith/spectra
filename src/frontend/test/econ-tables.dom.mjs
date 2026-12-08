@@ -1573,16 +1573,16 @@ check(
   subText.slice(0, 200),
 );
 // The header `?` (help-buttons wave, 2026-11-15): ONE button in the
-// Match header (right of the .spacer), targeting the section of the
+// Match header (right of the map logo), targeting the section of the
 // ACTIVE tab — MATCH_TAB_SECTIONS in lib/router.js, the very table
 // docslockstep.test.js pins against the registered guide, so the
 // button's target and the documented coverage are one spelling.
 const hdr = root.querySelector('.match-header');
 const help = hdr?.querySelector(':scope > button[aria-label="Help for this view"]');
 check(
-  'the ? is the header’s LAST element, right of the .spacer, with the shared labels + question glyph',
+  'the ? is the header’s LAST element, right of the map logo, with the shared labels + question glyph',
   !!help && hdr.lastElementChild === help &&
-    !!hdr.querySelector(':scope > .spacer') &&
+    !!hdr.querySelector(':scope > .match-logo') &&
     help.getAttribute('title') === 'Help for this view' &&
     help.classList.contains('btn') && !!help.querySelector('.codicon-question'),
   hdr ? [...hdr.children].map((c) => c.className || c.tagName).join(' | ') : 'no header',
