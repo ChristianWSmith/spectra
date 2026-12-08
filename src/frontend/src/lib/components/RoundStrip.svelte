@@ -66,8 +66,7 @@ const cells = $derived.by(() => {
   const flags = separatorFlags(rounds);
   return rounds.map((r, i) => {
     // The team above FINISHED CT, so its side in this round is the
-    // canonical derivation (../sideparity.js sideAtRound → sideInEra —
-    // the same one startSideFor feeds the team-identity name colors with).
+    // canonical derivation (../sideparity.js sideAtRound → sideInEra).
     const aboveSide = sideAtRound(rounds, sideSwitches, r.number, 'ct');
     // The winning TEAM (not the side): team-a is the team above, which
     // played aboveSide this round, so it won when the winner side matches.

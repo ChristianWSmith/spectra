@@ -132,7 +132,7 @@ reached from. Click a row with a **ready** status to open that match in the **Ma
 One row per match: **Map** (with the map's own icon in front of the name
 once the CS2 assets have been extracted), **Matchup** (the two team names, or the demo file name until the row
 has finished importing once), **W Score** and **L Score** (the winner's and loser's scores — both score
-cells and the two team names are tinted with the team colour: lime for the team that started on CT, magenta for the team that started on T), **Rounds**, **Duration**, **Size**, **Imported** (when
+cells and the two team names are tinted with the team colour: each team keeps its own colour all match, lime or magenta, whichever side it plays; the team that finished on CT is lime), **Rounds**, **Duration**, **Size**, **Imported** (when
 Spectra read the file), **Status**, and the row's actions. Map, W Score, L Score, Rounds, Duration, Size, Imported and
 Status sort by clicking their header; Matchup and the actions do not.
 
@@ -266,7 +266,7 @@ their rule on hover. A column header with a dotted underline has its definition 
 
 # Positioning
 
-The Positioning tab is the heatmap view. Pick a **Kind**, choose **Floor** (on multi-floor maps), narrow by **Team** (final side), **Player**, **Side at round** and a
+The Positioning tab is the heatmap view. Pick a **Kind**, choose **Floor** (on multi-floor maps), narrow by **Team**, **Player**, **Side at round** and a
 round range, then press **Generate** — heatmaps are computed on demand, and changing a control marks
 the one on screen as needing a **Regenerate**. The filter controls sit on the map card itself,
 and **Generate** waits in the card's bottom-right corner from the first open onward — beside

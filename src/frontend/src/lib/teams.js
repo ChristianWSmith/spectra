@@ -3,7 +3,7 @@
 //
 // Sides ("ct"/"t") switch at halftime, so a side never names a TEAM: show
 // the demo's clan name when the extract recorded one (MatchSummary
-// ctName/tName — teams.name is keyed by the team's FINAL side), otherwise
+// ctName/tName — teams.name is keyed by the side the team finished on), otherwise
 // synthesize a name after one of its players, in the golden demo's style:
 // `team_<playerName>` (e.g. team_kRaSnaL). Only when no player on a side
 // has a recorded side at all (a known data-quality gap) do we fall back to
@@ -17,7 +17,7 @@
 // file's fixture is src/lib/teams.test.js — same inputs/outputs, same
 // tie-break. Keep the three in sync or the labels diverge per surface.
 
-import { sideAtRound, startSideFor } from './sideparity.js';
+import { sideAtRound } from './sideparity.js';
 import { match as matchStrings } from './strings/index.js';
 
 // pickPlayer chooses the player used to name one side's team: the lowest
@@ -57,36 +57,16 @@ export function teamNames({ ctName = '', tName = '', players = [] } = {}) {
   };
 }
 
-// displayHalfScore orders a match's halftime score the way the match view
-// shows its teams: the scoreline, the round-strip labels and the roster
-// headings all put the team that FINISHED CT first, while halfCT/halfT are
-// stored in FIRST-half side terms (extract flips the halftime score back to
-// the sides it was played on — internal/extract/agg.go halfPending). After
-// an odd number of side switches the two orders disagree and the numbers
-// must swap: the golden demo is 8/4 as stored and reads "half 4–8" in
-// display order. Returns { first, second } for the team shown first/second;
-// missing or non-numeric fields read as 0 — total, never throws.
-export function displayHalfScore(match) {
-  const halfCT = Number(match?.halfCT) || 0;
-  const halfT = Number(match?.halfT) || 0;
-  const sideSwitches = Number(match?.sideSwitches) || 0;
-  // startSideFor('ct') is the canonical final-side → first-half-side
-  // derivation (lib/sideparity.js): 't' means the team shown first played
-  // T in the first half, so its half score is the stored halfT.
-  return startSideFor('ct', sideSwitches) === 't'
-    ? { first: halfT, second: halfCT }
-    : { first: halfCT, second: halfT };
-}
-
 // --- Team identity colors ----------------------------------------------------
-// A TEAM is coloured by the side it FINISHED on (owner ruling R5): the team
-// whose final side is CT is team-a (lime, --team-a), the team whose final
-// side is T is team-b (magenta, --team-b). The same rule colours the chart
-// series (teamKeyAt). Side swaps at halftime never move a team's colour, and
-// CT / T colours stay side data only (side-ct / side-t, sideClassOf below).
+// A TEAM has its own colour (owner ruling R5): team-a (lime, --team-a) or
+// team-b (magenta, --team-b). The team colour; A/B is assigned by which side
+// the team finished on (CT → team-a, T → team-b). The colour stays with the
+// team all match, whatever side it plays: side swaps at halftime never move
+// it, and CT / T colours stay side data only (side-ct / side-t, sideClassOf below).
 // The classes live in public/style.css beside the tokens.
 
-// teamClass maps a team's FINAL side ('ct' | 't') to its identity class;
+// teamClass maps the side a team finished on ('ct' | 't') to its team colour
+// class (A/B only; the side picks the colour, it is not the team's colour);
 // an unknown side yields '' — missing data never gets a guessed colour.
 export function teamClass(finalSide) {
   return finalSide === 'ct' ? 'team-a' : finalSide === 't' ? 'team-b' : '';
@@ -111,7 +91,7 @@ export function resolveSide(players, steamId, name) {
 
 // playerTeamClass resolves ONE PER-MATCH name surface (a scoreboard row,
 // a roster, a top-stat card) to its team's colour class: the player's
-// FINAL side through teamClass. Unresolvable → '' — best effort, no guessing.
+// finish side through teamClass. Unresolvable → '' — best effort, no guessing.
 export function playerTeamClass(players, steamId, name) {
   return teamClass(resolveSide(players, steamId, name));
 }
@@ -139,7 +119,7 @@ export function playerSideAt(players, sideSwitches, rounds, roundNumber, steamId
 
 // playerSideClassAt resolves ONE PER-ROUND name surface (a round's MVP,
 // first blood, kill row, thrower) to the color of the side that player
-// had IN THAT ROUND — the round-scoped twin of playerStartClass above,
+// had IN THAT ROUND — the round-scoped twin of playerTeamClass,
 // built on the same side VALUE as playerSideAt: same name lookup, then
 // sideparity.sideAtRound maps the round number through the counted-round
 // eras. When the round cannot be resolved (no rounds list yet) it falls
@@ -147,13 +127,13 @@ export function playerSideAt(players, sideSwitches, rounds, roundNumber, steamId
 // guessed side for this round; an unresolvable player yields ''. The
 // classes are the side spellings (`.side-ct` / `.side-t`), so they read
 // against the side chips in the same row rather than against a team's
-// identity color. (The chat TAG takes no start-side fallback: a label
+// identity color. (The chat TAG takes no team-colour fallback: a label
 // never shows a side the round didn't resolve — fmt.chatTag gets '' and
 // renders no bracket.)
 export function playerSideClassAt(players, sideSwitches, rounds, roundNumber, steamId, name) {
   const at = playerSideAt(players, sideSwitches, rounds, roundNumber, steamId, name);
-  // Round resolved → this round's SIDE color; otherwise the per-MATCH
-  // start-side color (the surface's aggregate look — still never a guess
-  // of this round's side); unknown player → ''.
+  // Round resolved → this round's SIDE color; otherwise the player's TEAM
+  // team colour (A/B by finish side; the surface's aggregate look — still never a
+  // guess of this round's side); unknown player → ''.
   return sideClassOf(at) || teamClass(resolveSide(players, steamId, name));
 }
