@@ -274,7 +274,6 @@
         {@const cut = cutOf(r, i)}
         <button
           class="econ-strip-cell {cut}"
-          class:pistol={r.pistolRound}
           title={cellTitle(r)}
           aria-label={S.economy.openRoundAria + r.round}
           onclick={() => openRound(r.round)}
@@ -291,8 +290,6 @@
       {/each}
     </div>
     <p class="econ-strip-note muted">
-      <span class="econ-strip-swatch pistol" aria-hidden="true"></span>
-      {S.economy.stripPistol}
       <span class="econ-strip-key"><span class="codicon codicon-check"></span> {S.economy.stripFavorite}</span>
       <span class="econ-strip-key"><span class="codicon codicon-error"></span> {S.economy.stripUpset}</span>
       <span class="econ-strip-key"><span class="codicon codicon-grabber"></span> {S.economy.stripEven}</span>

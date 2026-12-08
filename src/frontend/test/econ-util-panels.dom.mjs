@@ -452,7 +452,7 @@ const trs = [...root.querySelectorAll('table:not(.buy-matrix) tbody tr')].filter
 const pipCount = (tr, cls) => tr.querySelectorAll(`.econ-loss-pip.${cls}`).length;
 check('loss pips: round 1 team-a 2 and team-b 2 (the 1900 bonus)', pipCount(trs[0], 'team-a') === 2 && pipCount(trs[0], 'team-b') === 2, `${pipCount(trs[0], 'team-a')}/${pipCount(trs[0], 'team-b')}`);
 check('loss pips: round 2 team-a 1 (the base 1400) and team-b 3 (2400)', pipCount(trs[1], 'team-a') === 1 && pipCount(trs[1], 'team-b') === 3, `${pipCount(trs[1], 'team-a')}/${pipCount(trs[1], 'team-b')}`);
-check('the pistol round is marked on the strip', strip[0].classList.contains('pistol'));
+check('the strip highlights no pistol round', !strip[0].classList.contains('pistol'));
 check('the round number opens the Rounds tab with that round expanded',
   (() => {
     click(trs[2].querySelector('button.econ-rd'));
