@@ -61,7 +61,8 @@ export function zonesInBand(zones, zMin, zMax) {
 // boxes overlap or touch, or when the gap between them is free: the gap box
 // is the rectangle bridging their nearest edges (per axis, the span between
 // the two pieces, or their shared span when they overlap on that axis), and
-// no zone of a DIFFERENT name overlaps it. Same-name pieces need not touch.
+// the join brings no new collision there (see newGround). Same-name pieces
+// need not touch.
 // The caller passes the zones of the floor in view only, so the gap test sees
 // one floor. Groups keep the order of first appearance. A group's label is its
 // first piece's label; its cx, cy is the centroid of the largest piece by
@@ -87,19 +88,20 @@ export function groupZones(zones) {
   }
   const groups = [];
   for (const b of buckets) {
-    for (const pieces of clusters(b, zones, boxes)) groups.push(makeGroup(pieces, zones, boxes));
+    for (const pieces of clusters(b, zones, boxes)) groups.push(makeGroup(pieces, zones, boxes, b));
   }
   return groups;
 }
 
 // makeGroup: outlines[i] is the drawn outline of pieces[i]: its own poly, or a
 // stretched rectangle when the piece was bridged across a gap (see stretchPieces).
-function makeGroup(pieces, all, boxes) {
+// own is every in-view piece of the group's name: the ground the group already covers.
+function makeGroup(pieces, all, boxes, own) {
   let big = pieces[0];
   for (const z of pieces) if (polyArea(z.poly) > polyArea(big.poly)) big = z;
   return {
     pieces,
-    outlines: stretchPieces(pieces, all, boxes),
+    outlines: stretchPieces(pieces, all, boxes, own),
     label: pieces[0].label,
     cx: big.cx,
     cy: big.cy,
@@ -112,9 +114,10 @@ function makeGroup(pieces, all, boxes) {
 // touches is left alone. The stretch widens or lengthens the smaller piece
 // along the gap axis to the bigger piece's near edge; when the pieces are apart
 // on both axes, it reaches the bigger piece's near corner on each axis. The
-// strip it adds must not overlap a zone of a different name; if it does, the
-// pair stays apart. Non-rectangular pieces are never stretched.
-function stretchPieces(pieces, all, boxes) {
+// strip it adds must not bring new ground that overlaps a zone of a different
+// name (see newGround); if it would, the pair stays apart. Non-rectangular
+// pieces are never stretched.
+function stretchPieces(pieces, all, boxes, own) {
   const name = pieces[0].name;
   const cur = pieces.map((z) => ({ box: boxOf(z.poly), area: polyArea(z.poly), rect: rectOf(z.poly), changed: false }));
   for (let i = 0; i < pieces.length; i++) {
@@ -122,9 +125,9 @@ function stretchPieces(pieces, all, boxes) {
       const a = cur[i];
       const b = cur[j];
       if (!a.rect || !b.rect || touching(a.box, b.box)) continue;
-      if (!linked(boxes.get(pieces[i]), boxes.get(pieces[j]), name, all, boxes)) continue;
+      if (!linked(boxes.get(pieces[i]), boxes.get(pieces[j]), name, all, boxes, own)) continue;
       const [small, big] = a.area <= b.area ? [a, b] : [b, a];
-      const stretched = stretchBox(small.box, big.box, name, all, boxes);
+      const stretched = stretchBox(small.box, big.box, name, all, boxes, own);
       if (stretched) {
         small.box = stretched;
         small.changed = true;
@@ -135,8 +138,8 @@ function stretchPieces(pieces, all, boxes) {
 }
 
 // stretchBox returns the small box extended toward the big box, or null when a
-// strip it would add overlaps a zone of another name.
-function stretchBox(s, b, name, all, boxes) {
+// strip it would add brings new ground that overlaps a zone of another name.
+function stretchBox(s, b, name, all, boxes, own) {
   const n = { ...s };
   const strips = [];
   const sharesX = s.x0 <= b.x1 && b.x0 <= s.x1;
@@ -169,8 +172,7 @@ function stretchBox(s, b, name, all, boxes) {
   for (const k of strips) {
     for (const c of all) {
       if (c.name === name) continue;
-      const o = boxes.get(c);
-      if (o.x0 < k.x1 && k.x0 < o.x1 && o.y0 < k.y1 && k.y0 < o.y1) return null;
+      if (newGround(c, k, own, boxes)) return null;
     }
   }
   return n;
@@ -200,13 +202,13 @@ function boxOf(poly) {
 
 // clusters splits one name's pieces into connected clusters (see linked).
 // Clusters keep first-piece order. all and boxes hold every in-view zone, so a
-// gap can be checked against the zones of other names.
+// gap can be checked against the zones of other names. list is the name's pieces.
 function clusters(list, all, boxes) {
   const parent = list.map((_, i) => i);
   const find = (i) => (parent[i] === i ? i : (parent[i] = find(parent[i])));
   for (let i = 0; i < list.length; i++) {
     for (let j = i + 1; j < list.length; j++) {
-      if (linked(boxes.get(list[i]), boxes.get(list[j]), list[i].name, all, boxes)) parent[find(j)] = find(i);
+      if (linked(boxes.get(list[i]), boxes.get(list[j]), list[i].name, all, boxes, list)) parent[find(j)] = find(i);
     }
   }
   const out = new Map();
@@ -219,19 +221,56 @@ function clusters(list, all, boxes) {
 }
 
 // linked: two same-name pieces (boxes a, b) join when they overlap or touch,
-// or when the gap box between them overlaps no zone of another name. The gap
-// box bridges the nearest edges: on each axis, the span between the two
+// or when the gap box between them brings no new collision (see newGround). The
+// gap box bridges the nearest edges: on each axis, the span between the two
 // pieces when they are apart there, else their shared span.
-function linked(a, b, name, all, boxes) {
+function linked(a, b, name, all, boxes, own) {
   if (a.x0 <= b.x1 && b.x0 <= a.x1 && a.y0 <= b.y1 && b.y0 <= a.y1) return true;
   const [gx0, gx1] = axisGap(a.x0, a.x1, b.x0, b.x1);
   const [gy0, gy1] = axisGap(a.y0, a.y1, b.y0, b.y1);
+  const gap = { x0: gx0, x1: gx1, y0: gy0, y1: gy1 };
   for (const c of all) {
     if (c.name === name) continue;
-    const k = boxes.get(c);
-    if (k.x0 < gx1 && gx0 < k.x1 && k.y0 < gy1 && gy0 < k.y1) return false;
+    if (newGround(c, gap, own, boxes)) return false;
   }
   return true;
+}
+
+// newGround: whether a join that adds a region (a strip or a gap box) brings
+// NEW ground that overlaps zone c. The new ground is the region minus the boxes
+// of the group's own pieces (what the group already covers); it collides when
+// the part of c inside it is more than one square unit. So a zone that already
+// overlaps the group, and whose overlap lies under the group's existing ground,
+// is not a new collision: the join adds nothing there. Touching edges and
+// slivers do not count.
+function newGround(c, region, own, boxes) {
+  const k = boxes.get(c);
+  const r = {
+    x0: Math.max(k.x0, region.x0),
+    x1: Math.min(k.x1, region.x1),
+    y0: Math.max(k.y0, region.y0),
+    y1: Math.min(k.y1, region.y1),
+  };
+  if (!(r.x1 > r.x0 && r.y1 > r.y0)) return false;
+  return uncoveredArea(r, own.map((p) => boxes.get(p))) > 1;
+}
+
+// uncoveredArea: the area of box r that no box in covers reaches (exact, by
+// compressing r and the covering boxes' edges that fall inside r).
+function uncoveredArea(r, covers) {
+  const hits = covers.filter((o) => o.x0 < r.x1 && r.x0 < o.x1 && o.y0 < r.y1 && r.y0 < o.y1);
+  const inside = (v, lo, hi) => v >= lo && v <= hi;
+  const xs = [...new Set([r.x0, r.x1, ...hits.flatMap((o) => [o.x0, o.x1]).filter((v) => inside(v, r.x0, r.x1))])].sort((a, b) => a - b);
+  const ys = [...new Set([r.y0, r.y1, ...hits.flatMap((o) => [o.y0, o.y1]).filter((v) => inside(v, r.y0, r.y1))])].sort((a, b) => a - b);
+  let area = 0;
+  for (let i = 0; i + 1 < xs.length; i++) {
+    for (let j = 0; j + 1 < ys.length; j++) {
+      const cx = (xs[i] + xs[i + 1]) / 2;
+      const cy = (ys[j] + ys[j + 1]) / 2;
+      if (!hits.some((o) => cx > o.x0 && cx < o.x1 && cy > o.y0 && cy < o.y1)) area += (xs[i + 1] - xs[i]) * (ys[j + 1] - ys[j]);
+    }
+  }
+  return area;
 }
 
 // axisGap returns the interval bridging two intervals on one axis: the span
