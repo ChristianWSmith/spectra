@@ -1227,6 +1227,33 @@ mark {
   animation: chip-spin 0.9s linear infinite;
 }
 
+/* The chip-sized variant: a text chip's spinner matches its line height instead of the 28px ring. */
+.chip-spin.chip-spin-inline {
+  display: inline-block;
+  vertical-align: -0.1em;
+  width: 0.9em;
+  height: 0.9em;
+  border-width: 2px;
+}
+
+/* Label swap for a button whose label changes while busy (Settings' free-copies and plugin install,
+   the report preview). Each stage is a complete label (icon or spinner, then text) in one grid cell:
+   the idle stage is centred and the button is as wide as the wider stage; the hidden stage keeps its
+   space (visibility, not display). Idle buttons carry no extra slot. */
+.swap-label {
+  display: inline-grid;
+  vertical-align: middle;
+}
+
+.swap-label > * {
+  grid-area: 1 / 1;
+  justify-self: center;
+}
+
+.swap-off {
+  visibility: hidden;
+}
+
 @keyframes chip-spin {
   to {
     transform: rotate(360deg);

@@ -133,7 +133,7 @@ test('Keep-case ledger — every keep-case / keepCase use is listed with its rea
 });
 
 // The chip-opening markup: a raw chip class or a <Chip> component.
-const CHIP_OPEN = /class="[^"]*\bchip\b|<Chip[\s>]/;
+const CHIP_OPEN = /class="(?:[^"]*\s)?chip(?=[\s"])|<Chip[\s>]/;
 
 // Is the match at `idx` in TEXT position on its line? True at the line start (a
 // continuation line that begins with the expression) or right after a tag's `>`

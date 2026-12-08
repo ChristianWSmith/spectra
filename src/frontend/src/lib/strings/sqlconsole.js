@@ -12,6 +12,7 @@ export const sqlconsole = {
   // Server defaults echoed in the header (store.DefaultRowLimit / DefaultTimeoutMS).
   headNote: 'rows cap 5,000 · timeout 5 s · read-only',
   slowChip: 'running…',
+  slowElapsed: '{s} s',
   runningLabel: 'Running…',
   schemaHeading: 'Schema',
   connectionChip: 'read-only connection · multi-statement and writes rejected',

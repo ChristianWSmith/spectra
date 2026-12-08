@@ -592,8 +592,8 @@ console.log('H. preview gating — never a fabricated target, the DRAFT body ren
     previewBtn().disabled === true,
     `disabled=${previewBtn().disabled}`);
   check('the preview button leads with the PLAY codicon',
-    previewBtn().firstElementChild.classList.contains('codicon-play'),
-    previewBtn().firstElementChild?.className);
+    previewBtn().querySelector('.swap-label .codicon-play') !== null,
+    previewBtn().innerHTML.slice(0, 160));
   // A body with no target is still not previewable (never fabricated).
   await setInput($('#rb-body')[0], 'draft body only');
   check('a typed body with no target stays gated',

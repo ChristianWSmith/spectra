@@ -279,8 +279,8 @@ func (sc *Scanner) Scan(roots []string) ([]DemoFile, error) {
 	// this scan will hash (cache misses, inside the SAME budget the loop
 	// below enforces — pre-rolled so the first byte read already has a
 	// total to divide by). A file that later fails to hash leaves its
-	// planned bytes uncounted, so the fraction may land below 1; it never
-	// moves backwards and the scan's end is the call resolving anyway.
+	// planned bytes uncounted, so the running fraction may stop short of 1;
+	// the closing point below lands it on 1.
 	hashesLeft, bytesLeft := scanMaxNewHashes, scanMaxNewHashBytes
 	var hashTotal int64
 	for i := range files {
@@ -326,6 +326,13 @@ func (sc *Scanner) Scan(roots []string) ([]DemoFile, error) {
 		}
 		f.Hashed = true
 		listed = append(listed, f)
+	}
+
+	// Close the hash phase on its end: a planned file that failed leaves its
+	// bytes uncounted, and the last throttled tick need not be the last byte,
+	// so the bar lands on 1 instead of vanishing short of it.
+	if hashTotal > 0 {
+		sg.entry(scanStageHash, 1, hashTotal, hashTotal)
 	}
 
 	sort.SliceStable(listed, func(i, j int) bool {
