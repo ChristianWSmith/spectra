@@ -366,8 +366,9 @@ The popover closes on a click outside it or on \`Escape\`.
 
 Each team column has an **eye** button beside its volume control. A shown team is the default: its players
 are drawn on the radar as usual. Hiding a team draws its players only while an enemy can see them, using
-the shot-based encounter windows: a player is drawn while they are inside a window with an enemy. The
-setting is **session-only** and is not saved.
+the shot-based encounter windows: a player is drawn while they are inside a window with an enemy. Hiding only
+changes the radar: the Smart camera still frames every player, hidden or not. The setting is **session-only**
+and is not saved.
 
 # Smoke and fire lifetime
 

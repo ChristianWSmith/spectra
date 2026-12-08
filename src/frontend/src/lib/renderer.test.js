@@ -9815,3 +9815,27 @@ test('lifetime timer (fire cells): starts at the blob extent (never below the no
   assert.ok(samples[samples.length - 1].R < samples[0].R * 0.2, 'the timer shrinks toward 0 as the fire ends');
   r.destroy();
 });
+
+// --- smart camera vs the team hide: hiding a team never changes the frame ----
+//
+// The radar gate (setSlotPresence) hides a team's players from the draw
+// paths; the smart camera reads its OWN gate (setCameraPresence — the card
+// rule alone). So a hidden player stays undrawn while the camera still frames
+// them exactly as if nothing were hidden. A card-disconnected slot does move
+// the camera (the control): the camera gate is live, just not the radar's.
+test('hiding a team leaves the smart camera target unchanged (the camera reads the card rule, not the radar hide)', (t) => {
+  const teardown = smartClock();
+  t.after(teardown);
+  const { r, at } = smartHarness();
+  const base = at(300);
+  r.setCameraPresence(() => true); // every card connected
+  r.setSlotPresence((slot) => slot !== 1); // bob (slot 1) hidden on the radar
+  const hidden = at(300);
+  assertSameFrame(base, hidden, 'hiding bob on the radar leaves the smart frame where it was');
+  r.setCameraPresence((slot) => slot !== 1); // control: bob's CARD is gone
+  const disconnected = at(300);
+  assert.ok(
+    Math.abs(disconnected.cx - base.cx) > 1 || Math.abs(disconnected.s - base.s) > 0.001 * base.s,
+    'control: a card-disconnected slot does move the frame (the camera gate is live)',
+  );
+});

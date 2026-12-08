@@ -113,8 +113,9 @@ test('marker presence IS the card predicate (setSlotPresence(playerConnected))',
   // identity hands off with continuous positions. The tie is structural:
   // Replay pushes THE SAME playerConnected call the cards render
   // through (which is presentAt underneath) into the renderer's one
-  // presence gate — both draw paths (drawPlayers + the smart camera's
-  // framing) consume it, and nothing else may compose a second window.
+  // presence gate — the draw paths consume it, and nothing else may compose
+  // a second window. The smart camera frames by the same card rule through
+  // its own gate (setCameraPresence), so a radar hide never reaches it.
   const view = readFileSync(
     fileURLToPath(new URL('./views/Replay.svelte', import.meta.url)),
     'utf8',
@@ -141,16 +142,24 @@ test('marker presence IS the card predicate (setSlotPresence(playerConnected))',
     'playerConnected must delegate to playercard.js presentAt with the coverage-time side resolver (the ONE card rule)',
   );
   const rsrc = read('renderer.js');
-  // FIVE draw paths consume the ONE gate — a hidden slot must draw
+  // FOUR draw paths consume the radar gate — a hidden slot must draw
   // NOTHING of itself (owner report 2026-11-17: the trail leaked past
-  // the dot/card/camera): the dots/labels (drawPlayers), the smart
-  // camera's framing (smartTarget), the movement trails (drawTrails)
-  // and both tracer origins at their row's tick (drawBulletTracers,
-  // drawHitTracers). Event-derived markers (death X, kill feed, chat,
-  // grenades/drops/bomb) are the RECORD of what happened and stay
-  // ungated by stance — see the audit in the w44 wave report.
+  // the dot/card): the dots/labels (drawPlayers), the movement trails
+  // (drawTrails) and both tracer origins at their row's tick
+  // (drawBulletTracers, drawHitTracers). Event-derived markers (death X,
+  // kill feed, chat, grenades/drops/bomb) are the RECORD of what happened
+  // and stay ungated by stance — see the audit in the w44 wave report.
+  // The smart camera's framing (smartTarget) is NOT a draw path: it reads
+  // its own gate, the card rule alone (cameraPresence, pushed as
+  // playerConnected), so a radar hide never changes what the camera frames.
   const gates = rsrc.match(/slotPresence && !slotPresence\(slot, [^)]+\)/g) || [];
-  assert.equal(gates.length, 5, `all five position surfaces must gate on slotPresence (${gates.length})`);
+  assert.equal(gates.length, 4, `all four draw paths must gate on slotPresence (${gates.length})`);
+  const camGates = rsrc.match(/cameraPresence && !cameraPresence\(slot, [^)]+\)/g) || [];
+  assert.equal(camGates.length, 1, `the smart camera framing must gate on cameraPresence (${camGates.length})`);
+  assert.ok(
+    /setCameraPresence\(playerConnected\)/.test(view),
+    'the camera gate must be the card rule playerConnected, never radarPresence',
+  );
 });
 
 test('SFX_CUE_KINDS ⊆ DRAW_KINDS (the audio half of the draw set)', () => {

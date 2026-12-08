@@ -1364,6 +1364,11 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
   // pushed (every slot visible — the default for hosts/tests that predate
   // the push; Replay always pushes).
   let slotPresence = null;
+  // cameraPresence: (slot, tick) => boolean — the smart camera's framing
+  // gate: the card presence rule ALONE. A radar hide (slotPresence) never
+  // changes what the camera frames: a hidden team still pulls the frame
+  // exactly as if nothing were hidden. null = every slot counts.
+  let cameraPresence = null;
   // stateIndex: lib/replay/state.js buildStateIndex output (or null — an
   // older import with no state stream: the carried-C4 badge degrades to
   // nothing). Consumed through slotStateAt in drawPlayers (the badge);
@@ -2146,6 +2151,16 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
     draw();
   }
 
+  // setCameraPresence(fn): the smart camera's framing gate (see the
+  // cameraPresence declaration) — fn is (slot, tick) => boolean, the card
+  // presence rule only (the view pushes playerConnected). Set apart from
+  // setSlotPresence so a radar hide never reaches the camera. null/absent
+  // clears it (every slot counts).
+  function setCameraPresence(fn) {
+    cameraPresence = typeof fn === 'function' ? fn : null;
+    draw();
+  }
+
   // setBlinds(rows): the flash-white overlay input — [{slot, tick, ms}]
   // rows (the view joined the blind events with the narrow flash-duration
   // read by seq and resolved each victim to its slot). Bucketed per slot
@@ -2340,9 +2355,11 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
     };
     const tick = engine.state.tick;
     for (let slot = 0; slot < store.slots.length; slot++) {
-      // A slot outside its presence window is not on screen — it must
-      // not pull the camera either (same gate as drawPlayers).
-      if (slotPresence && !slotPresence(slot, tick)) continue;
+      // A slot outside its card presence window is not on screen — it must
+      // not pull the camera either. The camera reads the card rule only
+      // (cameraPresence), never the radar hide: a hidden team frames as
+      // if nothing were hidden.
+      if (cameraPresence && !cameraPresence(slot, tick)) continue;
       engine.lerpAt(slot, tmp);
       if (tmp.alive && Number.isFinite(tmp.x)) add(tmp.x, tmp.y, tmp.z);
     }
@@ -5412,6 +5429,7 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
     setIcons,
     setVoices,
     setSlotPresence,
+    setCameraPresence,
     setBlinds,
     setChat,
     setBullets,
