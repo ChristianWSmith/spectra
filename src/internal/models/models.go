@@ -82,22 +82,29 @@ type StageRange struct{ Lo, Hi float64 }
 const JobCeiling = 0.98
 
 // jobStageCost is each stage's share of a job's work, in seconds measured on
-// the golden demo (de_cache, 190 MB .dem.zst; see the timing note in
-// StageRanges). copy is set only for a stage that runs when the job copies its
-// demo, so a job without a copy re-normalizes the widths over what remains.
+// the golden demo (one import per run, the real
+// parser, a RAM-backed copy dir):
+//
+//	copy on  (total 122.8 s): hash 1.7 · copy 0.2 · parse 112.4 · build 2.6 · store 3.7 · analyze 2.3
+//	copy off (total 133.7 s): hash 1.6 ·  —   · parse 121.5 · build 2.2 · store 3.8 · analyze 4.5
+//
+// The weights are the rounded midpoints of the two runs; analyze_wait is zero
+// (it only waits when another analysis holds the lock). A copy on a real disk
+// costs more than the RAM figure, so copy is weighted a little above it.
+// jobStageCost is the table StageRanges lays out.
 var jobStageCost = []struct {
 	stage string
 	cost  float64
 	copy  bool
 }{
-	{StageHash, 1, false},
-	{StageCopy, 1, true},
+	{StageHash, 1.7, false},
+	{StageCopy, 0.5, true},
 	{StageDecompress, 0, false},
-	{StageParse, 10, false},
-	{StageBuild, 1, false},
-	{StageStore, 2, false},
+	{StageParse, 117, false},
+	{StageBuild, 2.4, false},
+	{StageStore, 3.7, false},
 	{StageAnalyzeWait, 0, false},
-	{StageAnalyze, 2, false},
+	{StageAnalyze, 3.4, false},
 }
 
 // StageRanges lays a job's stages over 0..JobCeiling in pipeline order, each

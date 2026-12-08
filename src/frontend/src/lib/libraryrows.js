@@ -52,18 +52,28 @@ export function deriveLibraryRows(state, input) {
   const links = new Map(prevLinks);
   for (const j of importJobs) if (j.matchId) links.set(j.matchId, j.id);
 
-  // 2. Matches newer than the jobs read: a pending import (no matchId yet) whose path is the
-  //    path of a queued or parsing match row that no job owns yet is that import's row.
+  // 2. Matches newer than the jobs read: a job still pending (no matchId in its snapshot) is
+  //    linked to the match row that was created for it. The jobs reply cannot name the match
+  //    before SetJobMatch lands, so the path is the only key, and the link is made only when it
+  //    cannot be a wrong join:
+  //      - exactly one pending import has the path, and exactly one unowned queued/parsing match
+  //        row has it (two of either is ambiguous: both stay separate rows);
+  //      - the match is not owned by an active job (a reprocess of that match keeps its own row);
+  //      - the match is not already linked to a job.
   const linkedJobIds = new Set(links.values());
   const pendingImports = importJobs.filter((j) => !j.matchId && isInFlight(j));
-  for (const m of matches) {
-    if (links.has(m.id)) continue;
-    if (m.status !== 'queued' && m.status !== 'parsing') continue;
-    const j = pendingImports.find((x) => !linkedJobIds.has(x.id) && x.path && x.path === m.path);
-    if (j) {
-      links.set(m.id, j.id);
-      linkedJobIds.add(j.id);
-    }
+  const activeOwned = new Set();
+  for (const j of jobs) if (j.matchId && isInFlight(j)) activeOwned.add(j.matchId);
+  const candidateMatches = matches.filter(
+    (m) => !links.has(m.id) && !activeOwned.has(m.id) && (m.status === 'queued' || m.status === 'parsing') && m.path,
+  );
+  for (const j of pendingImports) {
+    if (linkedJobIds.has(j.id) || !j.path) continue;
+    const sameJob = pendingImports.filter((x) => x.path === j.path && !linkedJobIds.has(x.id));
+    const sameMatch = candidateMatches.filter((m) => m.path === j.path && !links.has(m.id));
+    if (sameJob.length !== 1 || sameMatch.length !== 1) continue;
+    links.set(sameMatch[0].id, j.id);
+    linkedJobIds.add(j.id);
   }
 
   // Active job per match id (any kind): the cancel control and the progress of a reprocess row.

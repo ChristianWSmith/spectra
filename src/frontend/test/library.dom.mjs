@@ -3252,12 +3252,16 @@ bindings.LibraryService.ListJobs = () => Promise.resolve(sJobsNow);
 const sTarget = document.createElement('div');
 document.body.appendChild(sTarget);
 // The match table is the first .lib-table (the import-dir table comes after it).
-const sRows = () => [...sTarget.querySelector('.lib-body .lib-table').querySelectorAll('tbody tr:not(.lib-skel)')];
+// The match table: the .lib-table that is not inside the import-dir section.
+const matchTableIn = (root) =>
+  [...root.querySelectorAll('.lib-table')].find((t) => !t.closest('section[aria-label="Demos from your import dirs"]'));
+const sRows = () => [...(matchTableIn(sTarget)?.querySelectorAll('tbody tr:not(.lib-skel)') || [])];
 const sDump = () => sRows().map((r) => r.textContent.replace(/\s+/g, ' ').slice(0, 60)).join(' | ');
 const sSettle = async (cond) => {
   const t0 = Date.now();
   while (!cond() && Date.now() - t0 < 2000) await sleep(20);
 };
+sJobsNow = [sJob({ status: 'queued' })];
 const sInst = mount(mod.default, { target: sTarget, props: { query: {} } });
 await sSettle(() => sRows().length === 1);
 const sTr = sRows()[0];
@@ -3266,7 +3270,6 @@ check(
   sRows().length === 1 && sTr && sTr.hasAttribute('data-pending-import'),
   sDump(),
 );
-sJobsNow = [sJob({ status: 'queued' })];
 fire('spectra:library-changed');
 await sleep(60);
 check('the queued row is the same node after the jobs reply', sRows()[0] === sTr && sTr.isConnected);
@@ -3313,7 +3316,7 @@ sJobsNow = [];
 sRowsNow = [];
 const sTarget2 = document.createElement('div');
 document.body.appendChild(sTarget2);
-const sRows2 = () => [...sTarget2.querySelector('.lib-body .lib-table').querySelectorAll('tbody tr:not(.lib-skel)')];
+const sRows2 = () => [...(matchTableIn(sTarget2)?.querySelectorAll('tbody tr:not(.lib-skel)') || [])];
 const sInst2 = mount(mod.default, { target: sTarget2, props: { query: {} } });
 await sSettle(() => sRows2().length === 0);
 sJobsNow = [sJob({ status: 'running', matchId: 88, progress: 0.9, stage: 'store' })];
@@ -3337,6 +3340,96 @@ await unmount(sInst2);
 sTarget2.remove();
 bindings.handlers.ListMatchesPage = prevListS;
 bindings.LibraryService.ListJobs = prevJobsS;
+
+// Section S3: the import-dir row hands over to the library row with no gap. Import is clicked on a
+// dir row; from the click until the job is done, every mutation batch shows the file in EITHER the
+// import-dir table or the library table (sampled by a MutationObserver), and the library row that
+// takes over is the one the job drew. A batch with the file in neither table is a gap.
+console.log('S3. import-dir row hands over to the library row with no gap');
+{
+  services.invalidate();
+  viewstate.resetViewState();
+  const hPath = '/imports/hand.dem';
+  const hFiles = [{ path: hPath, root: '/imports', size: 10, modTime: '2026-01-01T00:00:00Z', hashed: true }];
+  let hJobs = [];
+  let hRows = [];
+  let hPageRows = [];
+  const prevDemo = bindings.LibraryService.ListDemoFiles;
+  const prevJobs3 = bindings.LibraryService.ListJobs;
+  const prevList3 = bindings.handlers.ListMatchesPage;
+  const prevImport3 = bindings.handlers.ImportPaths;
+  bindings.LibraryService.ListDemoFiles = () => Promise.resolve(hFiles.slice());
+  bindings.LibraryService.ListJobs = () => Promise.resolve(hJobs);
+  bindings.handlers.ListMatchesPage = (q, sk, d, after, limit) => pageOf(hPageRows, after, limit);
+  const hTarget = document.createElement('div');
+  document.body.appendChild(hTarget);
+  const hInst = mount(mod.default, { target: hTarget, props: { query: {} } });
+  const hDirRows = () => [...hTarget.querySelectorAll('section[aria-label="Demos from your import dirs"] .data-table tbody tr')];
+  const hLibRows = () => [...(matchTableIn(hTarget)?.querySelectorAll('tbody tr:not(.lib-skel)') || [])];
+  const hSettle = async (cond) => {
+    const t0 = Date.now();
+    while (!cond() && Date.now() - t0 < 2000) await sleep(20);
+  };
+  await hSettle(() => hDirRows().some((r) => r.textContent.includes('hand.dem')));
+  const inDir = () => hDirRows().some((r) => r.textContent.includes('hand.dem'));
+  // A ready row shows team names in Matchup, not the file name, so presence is the row count.
+  const inLib = () => hLibRows().length > 0;
+  let armed = false;
+  let samples = 0;
+  let gaps = 0;
+  const obs = new MutationObserver(() => {
+    if (!armed) return;
+    samples++;
+    if (!inDir() && !inLib()) gaps++;
+  });
+  obs.observe(document.body, { subtree: true, childList: true, characterData: true });
+  bindings.handlers.ImportPaths = async () => {
+    // The enqueue replies; the job row lands in the jobs snapshot right after.
+    await sleep(30);
+    hJobs = [
+      { id: 91, kind: 'import', path: hPath, status: 'queued', progress: 0, stage: 'queued', error: '', matchId: 0, createdAt: '2026-01-05T00:00:11Z', startedAt: null, finishedAt: null },
+    ];
+    fire('spectra:library-changed');
+    armed = true; // the handover proper: from the jobs reply to ready
+    return [91];
+  };
+  const hBtn = [...(hDirRows().find((r) => r.textContent.includes('hand.dem'))?.querySelectorAll('.row-actions button') || [])].find(
+    (b) => b.getAttribute('aria-label') === 'Import',
+  );
+  hBtn?.click();
+  await sleep(80);
+  check('the dir row is gone once Import is clicked', !inDir(), hDirRows().length + ' dir rows');
+  check('the library row for the queued job is drawn', inLib(), hLibRows().map((r) => r.textContent.replace(/\s+/g, ' ').slice(0, 50)).join(' | '));
+  // Match row lands (parsing), then the job is done and the page carries the ready match.
+  hPageRows = [{ ...parsingRow, id: 92, path: hPath, map: 'de_nuke', status: 'parsing' }];
+  hJobs = [{ id: 91, kind: 'import', path: hPath, status: 'running', progress: 0.5, stage: 'parse', error: '', matchId: 92, createdAt: '2026-01-05T00:00:11Z', startedAt: null, finishedAt: null }];
+  fire('spectra:library-changed');
+  await sleep(80);
+  hPageRows = [{ ...parsingRow, id: 92, path: hPath, map: 'de_nuke', status: 'ready', extractedAt: '2026-01-05T00:02:00Z', scoreCT: 13, scoreT: 9 }];
+  hJobs = [{ id: 91, kind: 'import', path: hPath, status: 'done', progress: 1, stage: 'done', error: '', matchId: 92, createdAt: '2026-01-05T00:00:11Z', startedAt: null, finishedAt: null }];
+  fire('spectra:job-done', { jobId: 91, matchId: 92, status: 'done', error: '' });
+  fire('spectra:library-changed');
+  await sleep(120);
+  armed = false;
+  obs.disconnect();
+  check('the file stays out of the import-dir table after the import (the scan would still list it)', !inDir(), hDirRows().length + ' dir rows');
+  check(
+    'the library row carries the finished match after the handover',
+    hLibRows().length === 1 && !hLibRows()[0].hasAttribute('data-pending-import'),
+    hLibRows().length + ' rows',
+  );
+  check(
+    'no mutation batch between the jobs reply and the ready row showed the file in neither table',
+    samples > 0 && gaps === 0,
+    `samples=${samples} gaps=${gaps}`,
+  );
+  await unmount(hInst);
+  hTarget.remove();
+  bindings.LibraryService.ListDemoFiles = prevDemo;
+  bindings.LibraryService.ListJobs = prevJobs3;
+  bindings.handlers.ListMatchesPage = prevList3;
+  bindings.handlers.ImportPaths = prevImport3;
+}
 
 check('no runtime errors', errors.length === 0, errors.map((e) => e.message).join(' | '));
 console.log(failures ? `\n${failures} FAILURE(S)` : '\nALL PASS');

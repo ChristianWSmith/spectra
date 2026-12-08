@@ -1274,7 +1274,18 @@ mark {
   }
 }
 
-/* The LoadBox busy spinner: one turn, at a third of the speed under reduced motion. */
+/* Spinners (.chip-spin and the LoadBox busy spinner) turn with one shared keyframe. Reduced motion
+   turns them at a third of the speed; they keep turning. */
+.chip-spin {
+  box-sizing: border-box;
+  width: 28px;
+  height: 28px;
+  border: 3px solid var(--divider);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: chip-spin 0.9s linear infinite;
+}
+
 @keyframes chip-spin {
   to {
     transform: rotate(360deg);
@@ -1282,6 +1293,7 @@ mark {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .chip-spin,
   .load-box.load-busy:not(:has(.load-busy))::after {
     animation-duration: 2.7s;
   }

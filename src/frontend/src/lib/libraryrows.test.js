@@ -129,3 +129,31 @@ test('a match without an import job is keyed by its match id', () => {
   const r = deriveLibraryRows({}, { jobs: [], matches: [match({ id: 9, status: 'ready' })] });
   assert.equal(keys(r)[0], rowKey.match(9));
 });
+
+test('two pending imports with the same path are never joined to one match (ambiguous: both stay rows)', () => {
+  const r = deriveLibraryRows({}, {
+    jobs: [job({ id: 1, status: 'queued' }), job({ id: 2, status: 'queued' })],
+    matches: [match({ id: 10, status: 'parsing' })],
+  });
+  assert.deepEqual(keys(r).sort(), ['j:1', 'j:2', 'm:10']);
+  assert.equal(r.links.has(10), false, 'no link is made on an ambiguous path');
+});
+
+test('a reprocess of an existing match is not joined to a new pending import with the same path', () => {
+  const r = deriveLibraryRows({}, {
+    jobs: [job({ id: 7, kind: 'reprocess', status: 'running', matchId: 10 }), job({ id: 1, status: 'queued' })],
+    matches: [match({ id: 10, status: 'parsing' })],
+  });
+  assert.deepEqual(keys(r).sort(), ['j:1', 'm:10'], 'the reprocess keeps the match; the import keeps its own row');
+  assert.equal(r.links.has(10), false);
+});
+
+test('a match deleted and re-imported from the same path joins only the new job, never the old link', () => {
+  const first = deriveLibraryRows({}, { jobs: [job({ id: 1, status: 'running', matchId: 10 })], matches: [match({ id: 10 })] });
+  const after = deriveLibraryRows(first, {
+    jobs: [job({ id: 1, status: 'done', matchId: 10 }), job({ id: 2, status: 'queued' })],
+    matches: [match({ id: 11, status: 'parsing' })],
+  });
+  assert.equal(after.links.get(11), 2, 'the new match joins the new job');
+  assert.deepEqual(keys(after).sort(), ['j:2'], 'the deleted match and its finished job leave no row behind');
+});
