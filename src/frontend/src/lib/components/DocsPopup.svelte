@@ -236,11 +236,9 @@
 {/if}
 
 <style>
-  /* The search marks in the content: every match in the accent tint, the current one solid. */
+  /* The search marks in the content: every match takes the global mark wash (style.css), the current one solid. */
   .doc-body :global(mark.doc-hit) {
-    background: var(--warn-40);
     color: inherit;
-    border-radius: 2px;
   }
   .doc-body :global(mark.doc-hit.current) {
     background: var(--warn);

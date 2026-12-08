@@ -327,7 +327,7 @@
     padding: 0;
     border: 0;
     font-size: 11px;
-    color: #fff;
+    color: var(--bg); /* dark text on the win/loss fills: white on the lighter danger was 2.96:1 */
     background: transparent;
     cursor: pointer;
   }

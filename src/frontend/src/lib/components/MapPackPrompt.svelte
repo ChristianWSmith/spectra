@@ -249,8 +249,7 @@
     opacity: 0.85;
   }
   .pk-fine {
-    font-size: 0.85em;
-    opacity: 0.75;
+    font-size: 0.85em; /* muted already dims it; an opacity on top took it under 4.5:1 */
   }
   .pk-kinds {
     list-style: none;
