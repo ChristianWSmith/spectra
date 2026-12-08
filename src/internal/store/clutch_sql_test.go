@@ -1,8 +1,11 @@
 package store
 
 import (
+	"crypto/sha256"
 	"database/sql"
+	"encoding/hex"
 	"math"
+	"strings"
 	"testing"
 )
 
@@ -307,5 +310,52 @@ func TestClutchesTableGone(t *testing.T) {
 	}
 	if n != 0 {
 		t.Errorf("%d seeded metric exprs still hold the clutch placeholder", n)
+	}
+}
+
+// TestClutchCTEExpansionPinned pins the expanded clutch CTE, per-match and set form, byte for
+// byte: the alive-count substrate was extracted from it (ALIVE_CTE), and the clutch text must
+// come out exactly as it was before (sha256 and length of the text).
+func TestClutchCTEExpansionPinned(t *testing.T) {
+	pins := []struct {
+		name, text, sha string
+		n               int
+	}{
+		{"ClutchCTE", ClutchCTE, "155cb425373000215e4952066ca05597c71e724bc263bc5406919fecfe785bce", 4297},
+		{"ClutchSetFold(x)", ClutchSetFold("x"), "4a751682faa0f1165868603219b71acec47d7eb0a1f0a6525e4d8dcb18cee949", 4324},
+	}
+	for _, p := range pins {
+		sum := sha256.Sum256([]byte(p.text))
+		if got := hex.EncodeToString(sum[:]); got != p.sha || len(p.text) != p.n {
+			t.Errorf("%s = sha %s len %d, want sha %s len %d", p.name, got, len(p.text), p.sha, p.n)
+		}
+	}
+}
+
+// TestAliveCTEMacroExpansion pins the alive-count macros: {{ALIVE_CTE}} is the per-match
+// WITH list (kt, sd, alv, cnt, the clutch CTE's first four steps) and {{ALIVE_SET:n}} the same
+// body over a set CTE, with no WITH, for a statement that joins it to its own list.
+func TestAliveCTEMacroExpansion(t *testing.T) {
+	got, err := ExpandMetricMacros("{{ALIVE_CTE}} SELECT 1")
+	if err != nil {
+		t.Fatalf("expand ALIVE_CTE: %v", err)
+	}
+	if got != AliveCTE+" SELECT 1" {
+		t.Errorf("ALIVE_CTE expanded to %q, want the AliveCTE text", got)
+	}
+	for _, name := range []string{"kt", "sd", "alv", "cnt"} {
+		if !strings.Contains(got, name+" AS (") {
+			t.Errorf("ALIVE_CTE lacks the %s CTE", name)
+		}
+	}
+	if strings.Contains(got, "cand AS (") {
+		t.Errorf("ALIVE_CTE carries the 1vN narrowing (cand)")
+	}
+	set, err := ExpandMetricMacros("WITH ms AS (SELECT 1 AS match_id), {{ALIVE_SET:ms}} SELECT 1")
+	if err != nil {
+		t.Fatalf("expand ALIVE_SET: %v", err)
+	}
+	if !strings.Contains(set, "match_id IN (SELECT match_id FROM ms)") || strings.Contains(set, "{{") || strings.Contains(set, "WITH kt") {
+		t.Errorf("ALIVE_SET expanded to %q", set)
 	}
 }
