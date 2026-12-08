@@ -87,6 +87,43 @@
   const iconHolder = liveIconManifest();
   let logoBroken = $state('');
   const mapLogo = $derived(match ? mapIconURL(match.map, iconHolder.value) : null);
+  // The logo sits at the window's centre (the header's own centre is the content pane's, which starts
+  // right of the 52px sidebar and may lose a scrollbar). logoDx is the measured offset from the header's
+  // centre to the window's centre (CSS falls back to -26px); logoClear hides the logo when its centred box
+  // would not sit inside the free space between the title and the help button.
+  let headerEl = $state(null);
+  let logoSlot = $state(null);
+  let logoImg = $state(null);
+  let logoDx = $state(-26);
+  let logoClear = $state(false);
+  function measureLogo() {
+    if (!headerEl || !logoSlot || !logoImg) return;
+    const h = headerEl.getBoundingClientRect();
+    const dx = window.innerWidth / 2 - (h.left + h.width / 2);
+    logoDx = dx;
+    const slot = logoSlot.getBoundingClientRect();
+    const w = logoImg.getBoundingClientRect().width; // 0 until the image has loaded (onload re-measures)
+    const mid = window.innerWidth / 2;
+    logoClear = w > 0 && mid - w / 2 >= slot.left && mid + w / 2 <= slot.right;
+  }
+  $effect(() => {
+    if (!headerEl || !logoSlot) return;
+    const ro = new ResizeObserver(() => measureLogo());
+    ro.observe(headerEl);
+    ro.observe(logoSlot);
+    window.addEventListener('resize', measureLogo);
+    measureLogo();
+    return () => {
+      ro.disconnect();
+      window.removeEventListener('resize', measureLogo);
+    };
+  });
+  $effect(() => {
+    // Re-measure when the logo image appears, changes or is dropped.
+    void mapLogo;
+    void logoBroken;
+    if (logoImg) measureLogo();
+  });
 
   let warnings = $state(null); // null = not loaded; then the page {messages,total}
   // Render cap for the warnings list: the DOM NEVER grows unbounded
@@ -361,7 +398,7 @@
   {/if}
 
   {#if match}
-    <header class="view-header match-header">
+    <header class="view-header match-header" bind:this={headerEl}>
       <div>
         <h1>
           <span class={teamCls('ct')}>{#if summaryPending}<span class="match-pending-name" role="img" aria-label={S.profiles.p1PendingLabel}></span>{:else}{teams.ct}{/if}</span>
@@ -404,14 +441,22 @@
           </span>
         </p>
       </div>
-      <!-- The map's logo (the same source as the Library rows), centred in the
-           space between the content on the left and the help button on the right.
-           The wrapper stretches to the header's height and the image sits inside
-           it absolutely, so the logo adds no height. The wrapper is always here
-           (it takes the free space), so the help button stays at the right end. -->
-      <div class="match-logo">
+      <!-- The map's logo (the same source as the Library rows) at the WINDOW's centre. The wrapper is the
+           free space between the title and the help button (it takes that space, so the help button stays
+           at the right end); the image is absolutely placed against the header (no added height), centred
+           on the window by the measured logoDx, and hidden (visibility) when its box would not fit inside
+           the free space, so it never covers the title or the help button. -->
+      <div class="match-logo" bind:this={logoSlot}>
         {#if mapLogo && mapLogo !== logoBroken}
-          <img src={mapLogo} alt={match.map} onerror={() => (logoBroken = mapLogo)} />
+          <img
+            bind:this={logoImg}
+            src={mapLogo}
+            alt={match.map}
+            class:clear={logoClear}
+            style:--logo-dx="{logoDx}px"
+            onload={measureLogo}
+            onerror={() => (logoBroken = mapLogo)}
+          />
         {/if}
       </div>
       <!-- The view's help affordance (HelpButton.svelte): ONE `?` in
@@ -503,22 +548,31 @@
     display: inline-block;
     min-width: 1.6em;
   }
-  /* The map logo: the free space of the header between the content and the help button. The wrapper
-     stretches to the header's height and the image is absolute inside it, so the logo adds no height.
-     object-fit keeps the aspect ratio; overflow and min-width 0 let it shrink rather than overlap. */
+  /* The map logo. The wrapper is the header's free space between the title and the help button (flex: 1,
+     so the help button stays at the right end). The image is absolute against the header, which is
+     positioned, so it adds no height and scrolls with the header. Its centre sits at left 50% + logoDx:
+     the header's centre plus the measured offset to the window's centre (-26px = half the 52px sidebar,
+     the fallback). It is hidden (visibility) until measured to fit inside the free space. */
+  .match-header {
+    position: relative;
+  }
   .match-logo {
     flex: 1;
     min-width: 0;
     align-self: stretch;
-    position: relative;
-    overflow: hidden;
   }
   .match-logo img {
     position: absolute;
-    inset: 0;
-    width: 100%;
+    top: 0;
+    left: calc(50% + var(--logo-dx, -26px));
+    transform: translateX(-50%);
     height: 100%;
-    object-fit: contain;
+    width: auto;
+    max-width: none;
+    visibility: hidden;
     pointer-events: none;
+  }
+  .match-logo img.clear {
+    visibility: visible;
   }
 </style>
