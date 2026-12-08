@@ -2695,7 +2695,7 @@ SELECT sd.side AS subject_key, '''' AS dim,
 FROM sd LEFT JOIN rt ON rt.number <= :round
 GROUP BY sd.side ORDER BY sd.side',
  'int',
- 'Formula: count(counted rounds 1..round with the round winner''s team = team) — the team''s cumulative round wins through this round, one row per team (subject = the team''s final side) per round; ties and unknown winners count for neither. NULL when a winner in 1..round has no known team.',
+ 'Formula: count(counted rounds 1..round won by the team) — the team''s cumulative round wins through this round, one row per team (its final side). NULL when a winner has no known team.',
  'builtin', CURRENT_TIMESTAMP),
 ('raw_round_kills_total', 'Round kills total (raw SQL)', '',
  'SELECT '''' AS subject_key, '''' AS dim, COUNT(*) AS value FROM events WHERE match_id = :match_id AND round = :round AND kind = ''kill''',
@@ -2949,7 +2949,7 @@ INSERT OR IGNORE INTO metrics (name, title, short_name, expr, format, doc, origi
 -- (round_side_classes joined to rounds, with a recorded winner); the rounds count, the win
 -- rate and the average equipment (round_economy) share one fold per team and class.
 INSERT OR IGNORE INTO metrics (name, title, short_name, expr, format, doc, origin, created_at) VALUES
-('match_round_score', 'Round score by round', '', 'WITH {{SIDE_DOMAIN}}, {{ROUND_TEAM_WINS}} SELECT sd.side AS subject_key, CAST(rt.number AS TEXT) AS dim, CASE WHEN SUM(rt.unk) OVER (PARTITION BY sd.side ORDER BY rt.number) > 0 THEN NULL ELSE SUM(CASE WHEN rt.wteam = sd.side THEN 1 ELSE 0 END) OVER (PARTITION BY sd.side ORDER BY rt.number) END AS value FROM sd CROSS JOIN rt', 'int', 'Formula: running sum of counted round wins by team through each round, sum(round winner''s team = team) over rounds 1 up to the round, addressed per match, dim = round, subject = the team''s final side (ct = the team that finished CT). Winner''s team from round_side_classes.team. NULL from a round whose winner has no known team.', 'builtin', CURRENT_TIMESTAMP),
+('match_round_score', 'Round score by round', '', 'WITH {{SIDE_DOMAIN}}, {{ROUND_TEAM_WINS}} SELECT sd.side AS subject_key, CAST(rt.number AS TEXT) AS dim, CASE WHEN SUM(rt.unk) OVER (PARTITION BY sd.side ORDER BY rt.number) > 0 THEN NULL ELSE SUM(CASE WHEN rt.wteam = sd.side THEN 1 ELSE 0 END) OVER (PARTITION BY sd.side ORDER BY rt.number) END AS value FROM sd CROSS JOIN rt', 'int', 'Formula: running count of counted round wins per team through each round, dim = round, subject = the team''s final side. NULL from a round whose winner''s team is unknown.', 'builtin', CURRENT_TIMESTAMP),
 ('match_round_kill_diff', 'Kill difference by round', '', 'WITH {{KILLS_CTE}}, {{KILLS_EK}}, kl AS (SELECT round, attacker AS steam_id, COUNT(*) AS n FROM ek GROUP BY round, attacker), de AS (SELECT round, victim AS steam_id, COUNT(*) AS n FROM k WHERE victim <> '''' GROUP BY round, victim), kd AS (SELECT prs.round AS round, prs.steam_id AS steam_id, COALESCE(kl.n, 0) - COALESCE(de.n, 0) AS diff FROM player_round_stats prs {{PLAYER_ROUND_ROSTER_JOIN}} LEFT JOIN kl ON kl.round = prs.round AND kl.steam_id = prs.steam_id LEFT JOIN de ON de.round = prs.round AND de.steam_id = prs.steam_id WHERE prs.match_id = :match_id) SELECT steam_id AS subject_key, CAST(round AS TEXT) AS dim, SUM(diff) OVER (PARTITION BY steam_id ORDER BY round) AS value FROM kd', 'int', 'Formula: running sum of kills less deaths through each round, addressed per player, dim = round. Kills and deaths follow round_events_grid.', 'builtin', CURRENT_TIMESTAMP);
 
 
