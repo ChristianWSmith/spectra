@@ -49,3 +49,33 @@ func bruteBlocked(m *Mesh, seg Segment) bool {
 	}
 	return false
 }
+
+// A triangle lying exactly on a box face is contact, not a hit, whatever the
+// tree shape: BoxHits must agree with the leaf test for the same mesh however
+// the triangles are grouped.
+func TestBoxHitsContactIsNotAHitInAnyTreeShape(t *testing.T) {
+	m := &Mesh{}
+	// Filler triangles far from the box force several tree levels.
+	for i := 0; i < 40; i++ {
+		x := float32(100 + 3*i)
+		base := int32(len(m.Vertices))
+		m.Vertices = append(m.Vertices, Vec3{x, 0, 0}, Vec3{x + 1, 0, 0}, Vec3{x, 1, 1})
+		m.Triangles = append(m.Triangles, Triangle{base, base + 1, base + 2})
+	}
+	// The contact triangle sits on the box's +X face (x = 10 - boxContactEps
+	// after the shrink, so its minimum x equals the shrunk maximum).
+	base := int32(len(m.Vertices))
+	m.Vertices = append(m.Vertices, Vec3{9.99, 0, 0}, Vec3{9.99, 5, 0}, Vec3{9.99, 0, 5})
+	m.Triangles = append(m.Triangles, Triangle{base, base + 1, base + 2})
+	b := BuildBVH(m)
+	if b.BoxHits(Vec3{0, 0, 0}, Vec3{10, 10, 10}) {
+		t.Fatal("a triangle touching the box face counted as a hit")
+	}
+	// A triangle well inside the box is a hit.
+	base = int32(len(m.Vertices))
+	m.Vertices = append(m.Vertices, Vec3{5, 1, 1}, Vec3{6, 1, 1}, Vec3{5, 2, 2})
+	m.Triangles = append(m.Triangles, Triangle{base, base + 1, base + 2})
+	if !BuildBVH(m).BoxHits(Vec3{0, 0, 0}, Vec3{10, 10, 10}) {
+		t.Fatal("a triangle inside the box was not a hit")
+	}
+}

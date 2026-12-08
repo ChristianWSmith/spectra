@@ -226,8 +226,10 @@ func triBoxOverlap(v0, v1, v2, mn, mx Vec3) bool {
 		}
 	}
 	half := [3]float32{hx, hy, hz}
+	// Touching is contact, not overlap (see BoxHits): every separating test
+	// is strict, so the leaf test agrees with the node bounds BoxHits prunes by.
 	for i := 0; i < 3; i++ {
-		if triMin[i] > half[i] || triMax[i] < -half[i] {
+		if triMin[i] >= half[i] || triMax[i] <= -half[i] {
 			return false
 		}
 	}
@@ -241,7 +243,7 @@ func triBoxOverlap(v0, v1, v2, mn, mx Vec3) bool {
 	}
 	d := n[0]*p[0][0] + n[1]*p[0][1] + n[2]*p[0][2]
 	r := hx*abs32(n[0]) + hy*abs32(n[1]) + hz*abs32(n[2])
-	if d > r || d < -r {
+	if n != ([3]float32{}) && (d >= r || d <= -r) {
 		return false
 	}
 	// The 9 edge × box-axis cross-product axes.
@@ -270,7 +272,7 @@ func triBoxOverlap(v0, v1, v2, mn, mx Vec3) bool {
 				}
 			}
 			rr := hx*abs32(a[0]) + hy*abs32(a[1]) + hz*abs32(a[2])
-			if minp > rr || maxp < -rr {
+			if a != ([3]float32{}) && (minp >= rr || maxp <= -rr) {
 				return false
 			}
 		}
