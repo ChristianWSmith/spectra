@@ -644,6 +644,13 @@ func (r *recomputeRunner) markQueued(matchID int64) bool {
 // rebuild — still inside this run's slot hold, before its analysis-done
 // leaves (so the UI's last done of the batch implies the rebuild ran).
 func (r *recomputeRunner) spawn(matchID int64, emit func(name string, payload any), compute func() error, batch *careerBatch) {
+	// The queued state is announced here, before the goroutine waits for a
+	// token or the slot, so the match shows as queued at the click. It is
+	// emitted synchronously (not from the goroutine), so a waiting run is
+	// visible at once even while the slot is held.
+	emit(eventAnalysisProgress, AnalysisProgressEvent{
+		MatchID: matchID, Stage: models.StageQueued, Done: 0, Total: 0,
+	})
 	go func() {
 		// Machine-wide work token BEFORE the compute slot (token →
 		// lock order, never reversed — see recomputeRunner.budget). No
@@ -674,6 +681,11 @@ func (r *recomputeRunner) spawn(matchID int64, emit func(name string, payload an
 			last := batch.remaining == 0 && batch.rebuild != nil
 			r.mu.Unlock()
 			if last {
+				// Its own stage, so the dock does not show the last match as
+				// still analyzing while the profiles are rebuilt.
+				emit(eventAnalysisProgress, AnalysisProgressEvent{
+					MatchID: matchID, Stage: models.StageCareer, Done: 0, Total: 0,
+				})
 				// The batch's ONE career rebuild (RebuildCareer is a
 				// full-library rollup — 16-34 s per rebuild at 1,000
 				// matches, so N per-match rebuilds would dominate a bulk

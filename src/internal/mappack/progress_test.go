@@ -173,3 +173,51 @@ func TestExtractProgressMapDataStream(t *testing.T) {
 		}
 	})
 }
+
+// TestExtractPartProgress pins the map data sub-job stream (WithPartProgress):
+// a zero call with the weighted total once the job list is built, then one
+// weighted tick per finished part, strictly increasing, ending at the total.
+// Each supported map contributes its pack and, with render geometry, its
+// geometry and floors parts, a failed geometry still ticking its floors.
+func TestExtractPartProgress(t *testing.T) {
+	type call struct{ done, total int }
+	install := t.TempDir()
+	csgo := filepath.Join(install, "game", "csgo")
+	if err := os.MkdirAll(csgo, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	const w, h = 8, 8
+	radar := buildVTex(t, w, h, vtexFormatBGRA8888, bgraPix(w, h), true)
+	files := map[string][]byte{}
+	maps := []string{"de_ancient", "de_anubis", "de_cache"}
+	for _, m := range maps {
+		files["panorama/images/overheadmaps/"+m+"_radar_psd.vtex_c"] = radar
+	}
+	buildVPK(t, csgo, files)
+
+	var parts []call
+	_, _, _, err := ExtractMapPacksAndGeometry(install, t.TempDir(), WithMapSet(maps),
+		WithPartProgress(func(done, total int) { parts = append(parts, call{done, total}) }),
+		WithRenderGeometry(t.TempDir()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	perMap := mapPartPack + mapPartGeometry + mapPartFloors
+	want := len(maps) * perMap
+	if len(parts) == 0 || parts[0] != (call{0, want}) {
+		t.Fatalf("part calls = %v, want the announcement {0 %d} first", parts, want)
+	}
+	for i := 1; i < len(parts); i++ {
+		if parts[i].done <= parts[i-1].done {
+			t.Errorf("part done not increasing at %d: %v", i, parts)
+		}
+	}
+	for _, c := range parts {
+		if c.total != want || c.done > want {
+			t.Errorf("part call %+v outside the total %d", c, want)
+		}
+	}
+	if last := parts[len(parts)-1]; last != (call{want, want}) {
+		t.Errorf("last part call = %+v, want {%d %d}: the stream must end at its total", last, want, want)
+	}
+}

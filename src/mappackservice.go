@@ -43,11 +43,12 @@ const (
 )
 
 // The stage within a family. "extract" is an extractor's item progress (its
-// zero call, done 0, is the step's start announcement); "promote" is the
-// promote announcement. Map data reports one stream (pack and render geometry
-// per map), so it has no stage of its own.
+// zero call, done 0, is the step's start announcement); "part" is map data's
+// weighted sub-job stream (the parts of every map, see mappack's mapPart*
+// shares) that moves the step's value; "promote" is the promote announcement.
 const (
 	assetStageExtract = "extract"
+	assetStagePart    = "part"
 	assetStagePromote = "promote"
 )
 
@@ -240,6 +241,7 @@ func (s *MapPackService) extractAll(cs2Dir string, app *application.App) Extract
 	type key struct{ family, stage string }
 	emit := map[key]func(done, total int){
 		{assetFamilyMapPacks, assetStageExtract}: assetProgressFor(app, assetFamilyMapPacks),
+		{assetFamilyMapPacks, assetStagePart}:    assetProgressForStage(app, assetFamilyMapPacks, assetStagePart),
 		{assetFamilyIcons, assetStageExtract}:    assetProgressFor(app, assetFamilyIcons),
 		{assetFamilySounds, assetStageExtract}:   assetProgressFor(app, assetFamilySounds),
 		{assetFamilyWeapons, assetStageExtract}:  assetProgressFor(app, assetFamilyWeapons),

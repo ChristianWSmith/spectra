@@ -83,6 +83,25 @@ test('createRunProgress: map data drives most of the read, weighted by its maps'
   assert.ok(three.value() > seven.value(), 'the same ticks read further along a smaller map set');
 });
 
+test('createRunProgress: map data moves by its part stream, the label keeps the map count', () => {
+  const run = assets.createRunProgress();
+  run.feed({ family: 'map-packs', stage: 'extract', done: 0, total: 2 });
+  const start = run.value();
+  let last = start;
+  for (let k = 1; k <= 10; k++) {
+    run.feed({ family: 'map-packs', stage: 'part', done: k * 10, total: 100 });
+    const v = run.value();
+    assert.ok(v >= last, `part ${k} went back: ${v} < ${last}`);
+    last = v;
+  }
+  assert.ok(last > start, 'parts move the value before any map is done');
+  const snap = run.snapshot();
+  assert.deepEqual([snap.done, snap.total], [0, 2], 'the label still counts maps, not parts');
+  run.feed({ family: 'map-packs', stage: 'extract', done: 1, total: 2 });
+  assert.equal(run.snapshot().done, 1);
+  assert.ok(run.value() >= last, 'a map completion never moves the value back');
+});
+
 test('createRunProgress: a stale family payload never moves the read back', () => {
   const run = assets.createRunProgress();
   run.feed({ family: 'icons', done: 40, total: 80 });

@@ -101,10 +101,15 @@ const RUN_CEILING = 0.99;
 export function createRunProgress() {
   let mapCount = 0; // the map-data denominator, once the run announces it
   let idx = -1; // RUN_ORDER index of the running step (-1 = not started)
-  let cur = { done: 0, total: 0 }; // the running step's own count
+  // The running step's own count (maps, for the label) and, for map data, its
+  // weighted part stream (stage 'part', which moves the value).
+  let cur = { done: 0, total: 0, partDone: 0, partTotal: 0 };
   let finished = false;
   const weight = (key) => (key === 'map-packs' ? MAP_SECONDS * mapCount : STEP_SECONDS[key]);
-  const frac = () => (cur.total > 0 ? Math.min(1, cur.done / cur.total) : 0);
+  const frac = () => {
+    if (RUN_ORDER[idx] === 'map-packs' && cur.partTotal > 0) return Math.min(1, cur.partDone / cur.partTotal);
+    return cur.total > 0 ? Math.min(1, cur.done / cur.total) : 0;
+  };
   const value = () => {
     if (finished) return 1;
     const w = RUN_ORDER.map(weight);
@@ -121,12 +126,16 @@ export function createRunProgress() {
       if (i < 0 || finished) return;
       const key = RUN_ORDER[i];
       if (i < idx) return; // a finished step's late payload
-      if (key === 'map-packs' && p.total > 0) mapCount = p.total;
+      // The map count is the job stream's total only: a part payload's total is weighted.
+      if (key === 'map-packs' && p.stage !== 'part' && p.total > 0) mapCount = p.total;
       if (i > idx) {
         idx = i;
-        cur = { done: 0, total: 0 };
+        cur = { done: 0, total: 0, partDone: 0, partTotal: 0 };
       }
-      if (p.total > 0) {
+      if (p.total > 0 && p.stage === 'part') {
+        cur.partTotal = p.total;
+        cur.partDone = Math.max(cur.partDone, Math.min(p.done, p.total));
+      } else if (p.total > 0 && p.stage !== 'part') {
         cur.total = p.total;
         cur.done = Math.max(cur.done, Math.min(p.done, p.total));
       }

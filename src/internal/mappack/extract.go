@@ -182,6 +182,10 @@ type extractConfig struct {
 	// known before the first item. Same shape as
 	// extract.ParseOptions.Progress (the demo-parse precedent).
 	progress func(done, total int)
+	// partProgress, when non-nil, is the sub-job stream of the map data step
+	// (WithPartProgress): one weighted tick per finished part of a map job, so
+	// the step moves several times per map. Weights are the mapPart* consts.
+	partProgress func(done, total int)
 	// budget is the machine-wide work-token pool (internal/budget): each
 	// pool worker takes ONE token around its extractOne (a sustained
 	// heavy unit), so map decoding shares the machine with imports and
@@ -228,6 +232,25 @@ func WithRenderGeometry(outDir string) ExtractOption {
 func WithProgress(fn func(done, total int)) ExtractOption {
 	return func(c *extractConfig) { c.progress = fn }
 }
+
+// WithPartProgress supplies the map-data sub-job progress callback
+// (extractConfig.partProgress). Its done and total are weighted units of the
+// mapPart* shares, not job counts; it is called with (0, total) once the job
+// list is built, then once per finished part.
+func WithPartProgress(fn func(done, total int)) ExtractOption {
+	return func(c *extractConfig) { c.partProgress = fn }
+}
+
+// The weighted shares of a map job's parts, in rough wall seconds from one
+// fresh seven-map run (the pack is ~4 s per map; the render geometry and the
+// floor build are the bulk: ~58 s and ~28 s per map under the parallel pool).
+// They are relative weights, not a promise; the progress stays monotone under
+// any of them.
+const (
+	mapPartPack     = 4  // the radar pack (extractOne)
+	mapPartGeometry = 58 // the render geometry, world, models and props (ExtractRenderGeometry)
+	mapPartFloors   = 28 // the floor map built from the geometry (writeFloorArtifact)
+)
 
 // WithBudget supplies the machine-wide work-token pool (extractConfig.
 // budget): every per-map pool worker takes ONE token around its
@@ -378,6 +401,23 @@ func ExtractMapPacksAndGeometry(cs2Dir, outDir string, opts ...ExtractOption) (m
 	if cfg.progress != nil && len(jobs) > 0 {
 		cfg.progress(0, len(jobs))
 	}
+	// The part stream's total is the weighted sum of every job's parts: a
+	// radar job has the pack, a geometry job has the geometry and the floors
+	// (a failed geometry still ticks its floors, so the total is exact).
+	partTotal := 0
+	for _, job := range jobs {
+		if job.radarPath != "" {
+			partTotal += mapPartPack
+		}
+		if job.geometry {
+			partTotal += mapPartGeometry + mapPartFloors
+		}
+	}
+	partDone := 0
+	var tickPart func(weight int)
+	if cfg.partProgress != nil && partTotal > 0 {
+		cfg.partProgress(0, partTotal)
+	}
 
 	// Per-map worker pool (the owner's parallelization direction,
 	// 2026-11-12): the maps are independent — independent output dirs
@@ -407,6 +447,17 @@ func ExtractMapPacksAndGeometry(cs2Dir, outDir string, opts ...ExtractOption) (m
 	// several completions back to back).
 	var progMu sync.Mutex
 	done := 0
+	// tickPart reports one finished part. It shares progMu with the job
+	// counter, so the part stream is serialized the same way.
+	tickPart = func(weight int) {
+		if cfg.partProgress == nil || partTotal == 0 {
+			return
+		}
+		progMu.Lock()
+		partDone += weight
+		cfg.partProgress(partDone, partTotal)
+		progMu.Unlock()
+	}
 	runJobs(poolSize(), len(jobs), func(i int) {
 		job := jobs[i]
 		// Machine-wide work token BEFORE the CPU-bound work (internal/budget):
@@ -422,14 +473,17 @@ func ExtractMapPacksAndGeometry(cs2Dir, outDir string, opts ...ExtractOption) (m
 				extractJobHook(job.mapName) // test seam: observe in-flight maps (inside the token)
 			}
 			packErr[i] = extractOne(v, job.mapName, job.radarPath, outDir, &cfg)
+			tickPart(mapPartPack)
 		}
 		if job.geometry {
 			_, _, geoErr[i] = ExtractRenderGeometry(cs2Dir, job.mapName, cfg.geometryDir)
+			tickPart(mapPartGeometry)
 			if geoErr[i] == nil {
 				// The floor map rides the same job and token; its failure is a
 				// geometry error for this map, like the other artifacts.
 				geoErr[i] = writeFloorArtifact(cs2Dir, job.mapName, cfg.geometryDir)
 			}
+			tickPart(mapPartFloors)
 		}
 		cfg.budget.Release()
 		progMu.Lock()

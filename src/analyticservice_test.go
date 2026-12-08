@@ -224,21 +224,24 @@ func TestRecomputeRunnerLifecycle(t *testing.T) {
 		t.Error("submit accepted while match 7 is already running")
 	}
 
-	// A different match queues behind the slot.
+	// A different match queues behind the slot: it is announced as queued at
+	// once, and its compute does not start while the slot is held.
 	if !rc.submit(8, emit, func() error { ranSecond <- true; return errors.New("boom") }) {
 		t.Fatal("second submit was deduped")
 	}
-	if got := len(events()); got != 1 {
-		t.Fatalf("%d events while run 2 waits for the slot, want 1 (match 8 must not have started)", got)
+	if got := events(); len(got) != 3 || got[2].payload != (AnalysisProgressEvent{MatchID: 8, Stage: models.StageQueued}) {
+		t.Fatalf("events while run 2 waits for the slot = %+v, want match 7 analyzing and match 8 queued", got)
 	}
 
 	close(release)
-	waitUntil(t, "4 events (both runs done)", func() bool { return len(events()) == 4 })
+	waitUntil(t, "6 events (both runs done)", func() bool { return len(events()) == 6 })
 	<-ranSecond // draining implies match 8's compute ran (and only once — see the deduped submit)
 
 	got := events()
 	want := []recEv{
+		{name: eventAnalysisProgress, payload: AnalysisProgressEvent{MatchID: 7, Stage: models.StageQueued, Done: 0, Total: 0}},
 		{name: eventAnalysisProgress, payload: AnalysisProgressEvent{MatchID: 7, Stage: models.StageAnalyze, Done: 0, Total: 0}},
+		{name: eventAnalysisProgress, payload: AnalysisProgressEvent{MatchID: 8, Stage: models.StageQueued, Done: 0, Total: 0}},
 		{name: eventAnalysisDone, payload: AnalysisDoneEvent{MatchID: 7, Error: ""}},
 		{name: eventAnalysisProgress, payload: AnalysisProgressEvent{MatchID: 8, Stage: models.StageAnalyze, Done: 0, Total: 0}},
 		{name: eventAnalysisDone, payload: AnalysisDoneEvent{MatchID: 8, Error: "boom"}},
@@ -1084,13 +1087,16 @@ func TestRecomputeRunnerBatchLifecycle(t *testing.T) {
 	}
 
 	// Gated: 99 is inside compute and holds the slot, so the members have
-	// not started — their progress would be the next event.
-	if n := len(rec.events()); n != 1 {
-		t.Fatalf("%d events while gated, want 1 (99's progress only)", n)
+	// not started. Each accepted member is already announced as queued:
+	// 99 queued and analyzing, then 1, 2 and 3 queued.
+	if n := len(rec.events()); n != 5 {
+		t.Fatalf("%d events while gated, want 5 (99 queued+analyzing, members 1-3 queued)", n)
 	}
 
 	close(release)
-	waitUntil(t, "8 events (4 runs done)", func() bool { return len(rec.events()) == 8 })
+	// 13 events: 99 queued, analyzing, done (3); members 1-3 queued (3, already
+	// counted above, so 10 more); the one career stage (1).
+	waitUntil(t, "13 events (4 runs done, career rebuilt)", func() bool { return len(rec.events()) == 13 })
 
 	mu.Lock()
 	for _, id := range []int64{1, 2, 3, 99} {
@@ -1106,20 +1112,21 @@ func TestRecomputeRunnerBatchLifecycle(t *testing.T) {
 	rec.mu.Lock()
 	defer rec.mu.Unlock()
 	got := rec.seen
-	if len(got) != 8 {
-		t.Fatalf("%d events, want 8 (4 runs × progress+done): %+v", len(got), got)
+	if len(got) != 13 {
+		t.Fatalf("%d events, want 13: %+v", len(got), got)
 	}
-	if got[0].name != eventAnalysisProgress || got[0].payload != (AnalysisProgressEvent{MatchID: 99, Stage: models.StageAnalyze, Done: 0, Total: 0}) {
-		t.Errorf("first event = %+v, want 99's progress", got[0])
+	if got[0].payload != (AnalysisProgressEvent{MatchID: 99, Stage: models.StageQueued, Done: 0, Total: 0}) {
+		t.Errorf("first event = %+v, want 99 queued", got[0])
 	}
-	if got[1].name != eventAnalysisDone || got[1].payload != (AnalysisDoneEvent{MatchID: 99, Error: ""}) {
-		t.Errorf("second event = %+v, want 99's done (the gate drains before any batch run)", got[1])
+	doneIdx := slices.IndexFunc(got, func(ev recEvent) bool { return ev.name == eventAnalysisDone })
+	if doneIdx < 0 || got[doneIdx].payload != (AnalysisDoneEvent{MatchID: 99, Error: ""}) {
+		t.Errorf("first done = %+v, want 99's done (the gate drains before any batch run)", got[doneIdx])
 	}
 	progresses, dones := map[int64]int{}, map[int64]int{}
 	for _, ev := range got {
 		switch p := ev.payload.(type) {
 		case AnalysisProgressEvent:
-			if ev.name == eventAnalysisProgress {
+			if ev.name == eventAnalysisProgress && p.Stage == models.StageAnalyze {
 				progresses[p.MatchID]++
 			}
 		case AnalysisDoneEvent:
@@ -1188,7 +1195,9 @@ func TestRecomputeRunnerBatchSkipsInFlight(t *testing.T) {
 	}
 
 	close(release)
-	waitUntil(t, "4 events (7 and 8 done)", func() bool { return len(rec.events()) == 4 })
+	// 7: queued, analyzing, done (3). 8: queued, analyzing, the career stage
+	// of its batch rebuild, done (4).
+	waitUntil(t, "7 events (7 and 8 done)", func() bool { return len(rec.events()) == 7 })
 
 	mu.Lock()
 	defer mu.Unlock()
@@ -1211,4 +1220,78 @@ func storedRuleVersion(st *store.Store, matchID int64) (int, error) {
 		return 0, store.ErrNotFound
 	}
 	return int(res.Rows[0][0].(int64)), nil
+}
+
+// TestQueuedBatchAnnouncesEachMatchOnce pins the queued state of a large
+// batch: while the slot is held every accepted match is announced as queued
+// exactly once (no repeats), and each one ends with exactly one done, even
+// when its compute fails, so no queued state outlives its run.
+func TestQueuedBatchAnnouncesEachMatchOnce(t *testing.T) {
+	rec := &recRecorder{}
+	rc := &recomputeRunner{}
+	started, release := make(chan struct{}), make(chan struct{})
+	if !rc.submit(1000, rec.emit, func() error { close(started); <-release; return nil }) {
+		t.Fatal("gate submit was deduped")
+	}
+	<-started
+
+	const n = 50
+	ids := make([]int64, n)
+	for i := range ids {
+		ids[i] = int64(i + 1)
+	}
+	submitted, skipped := rc.submitBatch(ids, rec.emit,
+		func(id int64) error {
+			if id%2 == 0 {
+				return errors.New("compute failed")
+			}
+			return nil
+		},
+		func() error { return nil })
+	if submitted != n || skipped != 0 {
+		t.Fatalf("submitBatch = (%d, %d), want (%d, 0)", submitted, skipped, n)
+	}
+	queued := map[int64]int{}
+	for _, ev := range rec.events() {
+		if p, ok := ev.payload.(AnalysisProgressEvent); ok && p.Stage == models.StageQueued && p.MatchID != 1000 {
+			queued[p.MatchID]++
+		}
+	}
+	if len(queued) != n {
+		t.Fatalf("%d matches announced queued while gated, want %d", len(queued), n)
+	}
+	for id, c := range queued {
+		if c != 1 {
+			t.Errorf("match %d announced queued %d times, want 1", id, c)
+		}
+	}
+
+	close(release)
+	waitUntil(t, "every batch member done", func() bool {
+		done := 0
+		for _, ev := range rec.events() {
+			if _, ok := ev.payload.(AnalysisDoneEvent); ok {
+				done++
+			}
+		}
+		return done == n+1
+	})
+	doneCount := map[int64]int{}
+	failed := 0
+	for _, ev := range rec.events() {
+		if d, ok := ev.payload.(AnalysisDoneEvent); ok && d.MatchID != 1000 {
+			doneCount[d.MatchID]++
+			if d.Error != "" {
+				failed++
+			}
+		}
+	}
+	for id := int64(1); id <= n; id++ {
+		if doneCount[id] != 1 {
+			t.Errorf("match %d has %d done events, want exactly 1", id, doneCount[id])
+		}
+	}
+	if failed != n/2 {
+		t.Errorf("%d done events carry an error, want %d (the failed computes)", failed, n/2)
+	}
 }

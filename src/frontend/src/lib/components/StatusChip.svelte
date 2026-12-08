@@ -56,6 +56,8 @@
     build: 'finishing demo',
     store: 'saving',
     analyze: 'analyzing',
+    // The career rebuild after a recompute batch's last member (RecomputeAll).
+    career: 'updating profiles',
     // Waiting for the shared analysis lock (a recompute may hold it).
     analyze_wait: 'waiting for another analysis',
     queued: 'waiting',
