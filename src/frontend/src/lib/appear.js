@@ -168,7 +168,8 @@ function onMutations(records) {
   }
 }
 
-// run starts the fade and rise. No fill: nothing is left behind when it finishes.
+// run starts the fade and rise. The backwards fill hides a staggered element until its turn;
+// nothing is left behind when it finishes.
 function run(el, delay) {
   if (typeof el.animate !== 'function') return;
   const frames = opacityOnly(el)
@@ -177,5 +178,5 @@ function run(el, delay) {
         { opacity: 0, translate: `0 ${RISE_PX}px` },
         { opacity: 1, translate: '0 0' },
       ];
-  el.animate(frames, { duration: DURATION_MS, delay, easing: 'ease-out' });
+  el.animate(frames, { duration: DURATION_MS, delay, easing: 'ease-out', fill: 'backwards' });
 }

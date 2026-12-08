@@ -79,7 +79,7 @@ test('an arrival with children animates once, as the outermost node', async () =
   assert.deepEqual(calls[0].frames[0], { opacity: 0, translate: '0 6px' });
   assert.deepEqual(calls[0].frames[1], { opacity: 1, translate: '0 0' });
   assert.equal(calls[0].opts.duration, 160);
-  assert.equal(calls[0].opts.fill, undefined, 'no fill: nothing is left behind');
+  assert.equal(calls[0].opts.fill, 'backwards', 'hidden until its turn, nothing left behind');
 });
 
 test('siblings that arrive together all animate, staggered within the cap', async () => {
