@@ -8,7 +8,7 @@ import (
 // true for a map in the active-duty pool (the "active" groups of the
 // competitive template). Group and GroupType name the first competitive group
 // that lists the map ("" when none does, e.g. a map only the user has).
-// HasData is false for a map the install does not offer (no map VPK or no
+// Offered is false for a map the install does not offer (no map VPK or no
 // overview), which the UI shows as unavailable.
 type MapOffer struct {
 	Name       string `json:"name"`
