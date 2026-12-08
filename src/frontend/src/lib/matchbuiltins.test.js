@@ -85,8 +85,8 @@ test('the registry names the Match tabs and every Match panel, in the builtin na
     'match-utility',
     'match-utility-blind',
     'match-utility-damage',
-    'match-utility-smokes',
     'match-utility-log',
+    'match-utility-smokes',
     'match-utility-summary',
   ]);
   for (const id of ids) assert.ok(isBuiltinId(id), `${id} carries the builtin prefix`);

@@ -63,9 +63,9 @@ function stripComments(src) {
 
 const sourceOf = (id) => builtinShippedSource(id);
 
-test('the Economy and Utility views are builtins: a composer and three or four panels each', () => {
+test('the Economy and Utility views are builtins: a composer and its panels each', () => {
   assert.equal(ECONOMY.length, 4, 'Economy: composer, curve, cards, rounds (the overview is curve and cards)');
-  assert.equal(UTILITY.length, 5, 'Utility: composer, summary, log, damage, blind');
+  assert.equal(UTILITY.length, 6, 'Utility: composer, summary, log, damage, blind, smokes');
   for (const id of PANELS) {
     assert.ok(isBuiltinId(id), `${id} is in the builtin namespace`);
     assert.ok(BUILTIN_COMPONENTS.some((b) => b.id === id), `${id} is in the builtin registry`);
