@@ -244,12 +244,15 @@ func WithPartProgress(fn func(done, total int)) ExtractOption {
 // The weighted shares of a map job's parts, in rough wall seconds from one
 // fresh seven-map run (the pack is ~4 s per map; the render geometry and the
 // floor build are the bulk: ~58 s and ~28 s per map under the parallel pool).
+// The floor share is the pre-cull figure scaled by the measured 13-map
+// floor-build speedup (153.0 s -> 49.3 s with the outside-pixel cull and
+// quickselect, about 3.1x): ~9 s.
 // They are relative weights, not a promise; the progress stays monotone under
 // any of them.
 const (
 	mapPartPack     = 4  // the radar pack (extractOne)
 	mapPartGeometry = 58 // the render geometry, world, models and props (ExtractRenderGeometry)
-	mapPartFloors   = 28 // the floor map built from the geometry (writeFloorArtifact)
+	mapPartFloors   = 9  // the floor map built from the geometry (writeFloorArtifact)
 )
 
 // WithBudget supplies the machine-wide work-token pool (extractConfig.

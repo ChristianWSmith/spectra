@@ -8,25 +8,14 @@ import (
 )
 
 // The floor map's keeper: which parts of the world a radar can ever show.
-// A lattice cell is kept unless every radar pixel within it, plus the margin
-// the floor build reads, has alpha exactly 0 in every radar layer. Outside
-// the radar image there are no pixels, so that counts as clear (no cull is
-// never granted for it). The radar only speeds the build up; any input this
-// cannot map exactly gets no keeper, so the floor map is built unculled.
-
-// radarKeeper is one map's radar layers as summed-area tables of painted
-// pixels (alpha != 0) over the decoded source images.
-type radarKeeper struct {
-	layers []keepLayer
-}
-
-// keepLayer is one radar image on the overview's world transform.
-type keepLayer struct {
-	posX, posY float64 // world XY of the image's top-left corner
-	scale      float64 // world units per image pixel
-	w, h       int     // image size in pixels
-	sum        []int32 // (w+1) x (h+1) summed-area table of painted pixels
-}
+// A lattice cell is culled only when every pixel within it, plus the margin
+// the floor build reads, is outside. A pixel is outside when its alpha is
+// exactly 0 in every radar layer and it is reachable from the image border
+// through such pixels in four directions (so a diagonal-only gap does not
+// leak). Clear pixels beyond the image count as outside. Enclosed clear
+// pixels, and any pixel painted in some layer, are kept. The radar only speeds
+// the build up; layers that cannot be merged pixel for pixel get no keeper,
+// so the floor map is built unculled.
 
 // loadFloorKeeper returns the map's keeper, or nil (build everything) when the
 // install, the overview, any radar layer the overview declares, or the
@@ -77,38 +66,105 @@ func loadFloorKeeper(cs2Dir, mapName string) floors.Keeper {
 	return newRadarKeeper(imgs, ov)
 }
 
+// radarKeeper is one map's radar layers merged into a single grid on the
+// overview's transform, as a summed-area table of the kept pixels.
+type radarKeeper struct {
+	layer keepLayer
+}
+
+// keepLayer is the merged radar on the overview's world transform.
+type keepLayer struct {
+	posX, posY float64 // world XY of the image's top-left corner
+	scale      float64 // world units per image pixel
+	w, h       int     // image size in pixels
+	sum        []int32 // (w+1) x (h+1) summed-area table of kept pixels
+}
+
 // newRadarKeeper builds the keeper over the decoded source radars of one map
 // (the primary and every section layer) on the overview's transform. It is
-// nil when no layer paints a pixel: nothing is known to be clear then.
+// nil when there is no layer, the layers differ in size (they cannot be merged
+// pixel for pixel), or no layer paints a pixel: nothing is known to be
+// outside then.
 func newRadarKeeper(imgs []*image.NRGBA, ov *Overview) floors.Keeper {
 	if len(imgs) == 0 {
 		return nil
 	}
-	k := &radarKeeper{}
-	painted := false
-	for _, img := range imgs {
-		l := newKeepLayer(img, ov)
-		if l == nil {
+	w, h := imgs[0].Bounds().Dx(), imgs[0].Bounds().Dy()
+	if w <= 0 || h <= 0 {
+		return nil
+	}
+	for _, img := range imgs[1:] {
+		if img.Bounds().Dx() != w || img.Bounds().Dy() != h {
 			return nil
 		}
-		painted = painted || l.sum[len(l.sum)-1] > 0
-		k.layers = append(k.layers, *l)
+	}
+	paint := make([]bool, w*h)
+	painted := false
+	for _, img := range imgs {
+		for y := 0; y < h; y++ {
+			for x := 0; x < w; x++ {
+				if img.Pix[img.PixOffset(img.Rect.Min.X+x, img.Rect.Min.Y+y)+3] != 0 {
+					paint[y*w+x] = true
+					painted = true
+				}
+			}
+		}
 	}
 	if !painted {
 		return nil
 	}
-	return k
+	return &radarKeeper{layer: newKeepLayer(keptPixels(paint, w, h), w, h, ov)}
 }
 
-// newKeepLayer builds the painted-pixel table of one decoded radar. The
-// logical radar is 1024 units wide, so an image W pixels wide has W/1024
-// pixels per logical unit: one pixel spans scale*1024/W world units.
-func newKeepLayer(img *image.NRGBA, ov *Overview) *keepLayer {
-	w, h := img.Bounds().Dx(), img.Bounds().Dy()
-	if w <= 0 || h <= 0 {
-		return nil
+// keptPixels marks every painted pixel and every clear pixel the flood from
+// the image border cannot reach. The flood moves in four directions only, so
+// two clear pixels that touch only diagonally are not connected.
+func keptPixels(paint []bool, w, h int) []bool {
+	outside := make([]bool, w*h)
+	queue := make([]int, 0, w*h)
+	push := func(i int) {
+		if !paint[i] && !outside[i] {
+			outside[i] = true
+			queue = append(queue, i)
+		}
 	}
-	l := &keepLayer{
+	for x := 0; x < w; x++ {
+		push(x)
+		push((h-1)*w + x)
+	}
+	for y := 0; y < h; y++ {
+		push(y * w)
+		push(y*w + w - 1)
+	}
+	for len(queue) > 0 {
+		i := queue[len(queue)-1]
+		queue = queue[:len(queue)-1]
+		x, y := i%w, i/w
+		if x > 0 {
+			push(i - 1)
+		}
+		if x < w-1 {
+			push(i + 1)
+		}
+		if y > 0 {
+			push(i - w)
+		}
+		if y < h-1 {
+			push(i + w)
+		}
+	}
+	kept := make([]bool, w*h)
+	for i := range kept {
+		kept[i] = !outside[i]
+	}
+	return kept
+}
+
+// newKeepLayer builds the kept-pixel table of the merged radar. The logical
+// radar is 1024 units wide, so an image W pixels wide has W/1024 pixels per
+// logical unit: one pixel spans scale*1024/W world units.
+func newKeepLayer(kept []bool, w, h int, ov *Overview) keepLayer {
+	l := keepLayer{
 		posX:  ov.PosX,
 		posY:  ov.PosY,
 		scale: ov.Scale * logicalRadarWidth / float64(w),
@@ -120,7 +176,7 @@ func newKeepLayer(img *image.NRGBA, ov *Overview) *keepLayer {
 	for y := 0; y < h; y++ {
 		row := int32(0)
 		for x := 0; x < w; x++ {
-			if img.Pix[img.PixOffset(img.Rect.Min.X+x, img.Rect.Min.Y+y)+3] != 0 {
+			if kept[y*w+x] {
 				row++
 			}
 			l.sum[(y+1)*tw+x+1] = l.sum[y*tw+x+1] + row
@@ -133,21 +189,11 @@ func newKeepLayer(img *image.NRGBA, ov *Overview) *keepLayer {
 // overview's scale is per logical unit).
 const logicalRadarWidth = 1024
 
-// Keeps reports whether the XY box holds a painted pixel of any layer. Pixels
-// outside every image are clear.
+// Keeps reports whether the XY box holds a kept pixel. The pixel columns and
+// rows the box touches are taken inclusively (conservative: a box edge on a
+// pixel boundary keeps that pixel). Pixels beyond the image are outside.
 func (k *radarKeeper) Keeps(x0, y0, x1, y1 float64) bool {
-	for i := range k.layers {
-		if k.layers[i].painted(x0, y0, x1, y1) {
-			return true
-		}
-	}
-	return false
-}
-
-// painted reports whether the box covers a painted pixel of this layer. The
-// pixel columns and rows the box touches are taken inclusively (conservative:
-// a box edge on a pixel boundary keeps that pixel).
-func (l *keepLayer) painted(x0, y0, x1, y1 float64) bool {
+	l := &k.layer
 	c0 := int(math.Floor((x0 - l.posX) / l.scale))
 	c1 := int(math.Floor((x1 - l.posX) / l.scale))
 	r0 := int(math.Floor((l.posY - y1) / l.scale))

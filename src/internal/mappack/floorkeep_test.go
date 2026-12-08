@@ -125,3 +125,105 @@ func TestLoadFloorKeeperWithoutInstallIsNil(t *testing.T) {
 		t.Fatal("no install: keeper, want nil")
 	}
 }
+
+// pixBox is the world box inside pixel (c, r) of keepRadar, clear of its edges.
+func pixBox(c, r int) (float64, float64, float64, float64) {
+	return float64(16*c + 5), float64(-16*r - 11), float64(16*c + 11), float64(-16*r - 5)
+}
+
+// ring paints the closed rectangle outline from (x0,y0) to (x1,y1) inclusive.
+func ring(paint map[[2]int]uint8, x0, y0, x1, y1 int) {
+	for x := x0; x <= x1; x++ {
+		paint[[2]int{x, y0}] = 255
+		paint[[2]int{x, y1}] = 255
+	}
+	for y := y0; y <= y1; y++ {
+		paint[[2]int{x0, y}] = 255
+		paint[[2]int{x1, y}] = 255
+	}
+}
+
+// Clear pixels enclosed by paint are not outside, so their cells are kept.
+func TestKeeperEnclosedClearPocketIsKept(t *testing.T) {
+	paint := map[[2]int]uint8{}
+	ring(paint, 20, 20, 30, 30)
+	k := keeperOf(t, keepRadar(paint))
+	if !k.Keeps(pixBox(25, 25)) {
+		t.Fatal("clear pocket enclosed by paint is culled; want kept")
+	}
+	if k.Keeps(pixBox(10, 10)) {
+		t.Fatal("clear area open to the border is kept; want culled")
+	}
+}
+
+// A clear bay open to the border (the ring has a gap) is outside, so culled.
+func TestKeeperClearBayOpenToBorderIsCulled(t *testing.T) {
+	paint := map[[2]int]uint8{}
+	ring(paint, 20, 20, 30, 30)
+	for x := 24; x <= 27; x++ {
+		delete(paint, [2]int{x, 20})
+	}
+	k := keeperOf(t, keepRadar(paint))
+	if k.Keeps(pixBox(25, 25)) {
+		t.Fatal("clear bay reached through a gap in the paint is kept; want culled")
+	}
+}
+
+// The ring's corner (30,30) is clear, and (29,29) inside touches it only
+// diagonally. Four-way flooding cannot cross that, so the pocket stays kept.
+func TestKeeperDiagonalGapDoesNotLeak(t *testing.T) {
+	paint := map[[2]int]uint8{}
+	ring(paint, 20, 20, 30, 30)
+	delete(paint, [2]int{30, 30})
+	k := keeperOf(t, keepRadar(paint))
+	if !k.Keeps(pixBox(29, 29)) {
+		t.Fatal("pocket that touches the outside only diagonally is culled; want kept")
+	}
+}
+
+// The pocket is sealed only by the union of two layers: layer one has a gap
+// along the top edge that layer two fills. Merged, it is enclosed and kept.
+func TestKeeperPocketEnclosedByTwoLayersIsKept(t *testing.T) {
+	one := map[[2]int]uint8{}
+	ring(one, 20, 20, 30, 30)
+	for x := 20; x <= 30; x++ {
+		delete(one, [2]int{x, 20})
+	}
+	two := map[[2]int]uint8{}
+	for x := 20; x <= 30; x++ {
+		two[[2]int{x, 20}] = 255
+	}
+	if k := keeperOf(t, keepRadar(one)); k.Keeps(pixBox(25, 25)) {
+		t.Fatal("layer one alone: pocket kept; want culled (it opens to the border)")
+	}
+	if k := keeperOf(t, keepRadar(one), keepRadar(two)); !k.Keeps(pixBox(25, 25)) {
+		t.Fatal("pocket enclosed by the union of two layers is culled; want kept")
+	}
+}
+
+// Hidden text or a letter in the top-left corner (a closed O here) must not
+// hem the fill in: the clear area beyond it still counts as outside, while the
+// enclosed clear inside the O is kept.
+func TestKeeperCornerPaintDoesNotHemFill(t *testing.T) {
+	paint := map[[2]int]uint8{}
+	ring(paint, 0, 0, 6, 6)
+	k := keeperOf(t, keepRadar(paint))
+	if !k.Keeps(pixBox(3, 3)) {
+		t.Fatal("clear inside a closed letter is culled; want kept (enclosed)")
+	}
+	if k.Keeps(pixBox(10, 10)) {
+		t.Fatal("clear area beyond a corner letter is kept; want culled (open to the border)")
+	}
+	if k.Keeps(pixBox(12, 0)) {
+		t.Fatal("clear border pixel beside a corner letter is kept; want culled")
+	}
+}
+
+// Layers of different sizes cannot be merged pixel for pixel: no keeper.
+func TestKeeperDifferentSizesGivesNoKeeper(t *testing.T) {
+	small := image.NewNRGBA(image.Rect(0, 0, 32, 32))
+	small.SetNRGBA(1, 1, color.NRGBA{A: 255})
+	if got := newRadarKeeper([]*image.NRGBA{keepRadar(map[[2]int]uint8{{5, 5}: 255}), small}, keepOverview()); got != nil {
+		t.Fatal("layers of different sizes: keeper, want nil (no cull)")
+	}
+}
