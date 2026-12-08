@@ -174,8 +174,11 @@
     overrides = applyPreset(overrides, key);
   }
 
+  // Reset removes the user's own rules. It does not turn the base settings off (theme,
+  // text size and colorblind mode keep their values), so an On colorblind mode writes its
+  // block back, the same block setColorblind inserts. The editor and the mode then agree.
   function resetOverrides() {
-    overrides = resetText();
+    overrides = colorblind ? applyPreset(resetText(), 'on') : resetText();
     applyOverrideCSS(overrides); // clear the live element now, not after the debounce
   }
 
@@ -431,9 +434,10 @@
   // component owns the compose/save flow.
   let buildOpen = $state(false);
 
-  // CS2 assets: the THREE asset families the app consumes from a local CS2
+  // CS2 assets: the FOUR asset families the app consumes from a local CS2
   // install — radar map packs (internal/mappack), equipment-icon SVG
-  // silhouettes (iconservice) and weapon/utility sounds (soundservice).
+  // silhouettes (iconservice), weapon/utility sounds (soundservice) and the
+  // weapon stats file (weapons.json, the weapons status row).
   // Valve IP stays local; status loads on mount; the extract below
   // re-runs idempotently after game updates.
   let mpStatus = $state(null); // MapPackStatus
@@ -559,8 +563,8 @@
       : '',
   );
 
-  // One action, all three families: delegate to lib/assets.js — THE
-  // shared three-step extraction (map packs → equipment icons → replay
+  // One action, all four families: delegate to lib/assets.js — THE
+  // shared extraction (map packs → equipment icons → replay
   // sounds) whose result message names what succeeded ("…N map packs, M
   // icons, K sounds") and what failed (every part is attempted even when
   // the first one fails). This view keeps the render: the mpBusy gate,
@@ -1347,6 +1351,12 @@
             {:else}
               {S.settings.noneExtractedYet}{#if soundNote} — {soundNote}{/if}
             {/if}
+          </dd>
+        </div>
+        <div>
+          <dt>{S.common.weaponsName}</dt>
+          <dd class="mono">
+            {mpStatus.weapons ? S.common.kindStateReady : S.settings.noneExtractedYet}
           </dd>
         </div>
       </dl>

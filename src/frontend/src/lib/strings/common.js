@@ -178,7 +178,7 @@ export const common = {
   mapPackNotFoundFine:
     'Nothing from Counter-Strike ships with the app, and nothing is uploaded. Your game files are read locally and the data is stored in Spectra\'s data folder on this machine.',
   mapPackFoundIntro:
-    'Spectra reads map data (map images and the map shapes for sight-line checks), icons and sounds from your local Counter-Strike 2 installation. Import needs all three.',
+    'Spectra reads map data (map images and the map shapes for sight-line checks), icons, sounds and weapon data from your local Counter-Strike 2 installation. Import needs all four.',
   mapPackFoundFine:
     'Data is read from your game files and stored in Spectra\'s data folder on this machine. Nothing is uploaded, and nothing from Counter-Strike ships with the app.',
 
