@@ -259,29 +259,6 @@ func (s *MapPackService) extractAll(cs2Dir string, app *application.App) Extract
 	return out
 }
 
-// bundledMapMeta returns the repo-committed meta.json for mapName out of
-// the embedded frontend build: frontend/public/maps is copied verbatim
-// into frontend/dist by Vite, and main.go embeds that dist — the very
-// bytes the frontend falls back to at /maps/<map>/meta.json when the
-// data-dir pack is missing. That copy is the canonical home of the
-// hand-authored elevation_regions; extraction merges them into the
-// fresh data-dir meta (mappack.WithBundledMeta → preserveElevation).
-//
-// nil means "no bundled pack for this map": an unsafe/unknown name, or a
-// stub dist without maps (a fresh clone where only make test's index.html
-// stub exists). Extraction then keeps whatever the data-dir copy already
-// has — never an error.
-func bundledMapMeta(mapName string) []byte {
-	if !validPackName(mapName) {
-		return nil
-	}
-	b, err := assets.ReadFile("frontend/dist/maps/" + mapName + "/meta.json")
-	if err != nil {
-		return nil
-	}
-	return b
-}
-
 // SetCS2Dir validates a manually chosen CS2 folder (path) and persists
 // it for future detection (prefsMapPackCS2PathKey). It is the second
 // half of ChooseCS2Dir: the picker opens the dialog, the caller persists

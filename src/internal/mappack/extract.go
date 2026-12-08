@@ -74,7 +74,7 @@ type ExtractResult struct {
 
 // packMeta is the meta.json written next to radar.png — THE current pack
 // contract, documented in frontend/public/maps/README.md. Optional keys
-// (layers, elevation_regions, …) degrade to their defaults when absent:
+// (layers, places, …) degrade to their defaults when absent:
 // a pack without `layers` is the single-layer layout, which is what the
 // extractor writes when the overview declares no verticalsections.
 type packMeta struct {
@@ -87,15 +87,6 @@ type packMeta struct {
 	// each with its own image + world-Z band. Absent for single-floor
 	// maps.
 	Layers []packLayer `json:"layers,omitempty"`
-	// ElevationRegions are world-space boxes with their own thresholds —
-	// the ONLY source of T/⊥ indicator thresholds (region-only design:
-	// there are no per-floor `elevation` keys). The extractor writes
-	// none — they are user-supplied in-game data whose canonical home is
-	// the bundled frontend/public/maps copy, carried into the fresh
-	// data-dir meta by preserveElevation (bundled > existing data-dir >
-	// none), which also silently DROPS any stale elevation key on
-	// refresh.
-	ElevationRegions []packRegion `json:"elevation_regions,omitempty"`
 	// Places are the map's named zones (env_cs_place entities), in lump
 	// order. Name is the raw place_name key; Label is the display name from
 	// the game's localisation (the raw name when none exists). Origin is the
@@ -141,27 +132,6 @@ type packLayer struct {
 	Transform *packXform `json:"transform,omitempty"`
 }
 
-// packRegion is a world-space bounding box (X/Y, MIN-CORNER + size) with
-// its own elevation thresholds — THE threshold source for entities
-// inside the box (the layer they're drawn on carries none). Optional
-// ZMin/ZMax scope the box to one floor (half-open [ZMin, ZMax), the
-// band convention — e.g. Nuke's catwalk ring ends where the upper band
-// begins); nil = unconstrained. User-supplied (never written by the
-// extractor; carried into the fresh data-dir meta by preserveElevation —
-// bundled frontend/public/maps copy first, the pack's previous meta.json
-// as fallback).
-type packRegion struct {
-	X          float64  `json:"x"`
-	Y          float64  `json:"y"`
-	W          float64  `json:"w"`
-	H          float64  `json:"h"`
-	ReferenceZ float64  `json:"reference_z"`
-	Above      float64  `json:"above"`
-	Below      float64  `json:"below"`
-	ZMin       *float64 `json:"z_min,omitempty"`
-	ZMax       *float64 `json:"z_max,omitempty"`
-}
-
 type packRadar struct {
 	File   string `json:"file"`
 	Width  int    `json:"width"`
@@ -197,9 +167,7 @@ type packSource struct {
 type ExtractOption func(*extractConfig)
 
 // extractConfig is the per-run extraction wiring. Its zero value is the
-// pre-existing behavior: no progress reporting and no bundled meta
-// source, so a data-dir pack only ever learns elevation_regions from its
-// own previous meta.json.
+// pre-existing behavior: no progress reporting and no budget.
 type extractConfig struct {
 	// cs2Dir is the CS2 csgo directory, read for each map's zones
 	// (env_cs_place entities live in the map's own VPK). placeNames is the
@@ -213,12 +181,6 @@ type extractConfig struct {
 	// known before the first item. Same shape as
 	// extract.ParseOptions.Progress (the demo-parse precedent).
 	progress func(done, total int)
-	// bundledMeta returns the repo-committed meta.json bytes for a map
-	// name (the bundled frontend/public/maps copy), or nil when the map
-	// ships no bundled pack. Optional by design: a missing bundle (a
-	// stub dist on a fresh clone, a map extracted but never bundled) →
-	// nil → the data-dir copy is the only source — never an error.
-	bundledMeta func(mapName string) []byte
 	// budget is the machine-wide work-token pool (internal/budget): each
 	// pool worker takes ONE token around its extractOne (a sustained
 	// heavy unit), so map decoding shares the machine with imports and
@@ -257,15 +219,6 @@ func WithGeometryProgress(fn func(done, total int)) ExtractOption {
 	return func(c *extractConfig) { c.geometryProgress = fn }
 }
 
-// WithBundledMeta supplies the reader for the bundled, hand-authored
-// meta.json copies (frontend/public/maps, embedded at build time —
-// wired from bundledMapMeta in mappackservice.go). The bundled copy is
-// THE canonical home of elevation_regions; without this option
-// extraction only knows the data-dir pack's own previous meta.json.
-func WithBundledMeta(fn func(mapName string) []byte) ExtractOption {
-	return func(c *extractConfig) { c.bundledMeta = fn }
-}
-
 // WithBudget supplies the machine-wide work-token pool (extractConfig.
 // budget): every per-map pool worker takes ONE token around its
 // extractOne and hands it back after — the map job's share of the
@@ -273,15 +226,6 @@ func WithBundledMeta(fn func(mapName string) []byte) ExtractOption {
 // unbudgeted behavior).
 func WithBudget(b *budget.Budget) ExtractOption {
 	return func(c *extractConfig) { c.budget = b }
-}
-
-// metaFor returns the bundled meta.json bytes for mapName, or nil when
-// no source was wired or the map has no bundled pack.
-func (c *extractConfig) metaFor(mapName string) []byte {
-	if c == nil || c.bundledMeta == nil {
-		return nil
-	}
-	return c.bundledMeta(mapName)
 }
 
 // extractMu serializes the THREE public extractors — ExtractMapPacks,
@@ -306,9 +250,7 @@ var extractMu sync.Mutex
 // — outputs,
 // result order and the progress contract are identical to the serial
 // loop. Options tune the run: WithProgress fires once per map attempted
-// (serialized — one call at a time), and WithBundledMeta makes the
-// committed frontend/public/maps copies the source of the
-// hand-authored elevation_regions that ride into every fresh meta.json.
+// (serialized — one call at a time).
 // GeometryOutcome is the render-geometry half of ExtractMapPacksAndGeometry:
 // the supported maps whose .render was written (Maps) and the per-map
 // failures (Errors, "<map>: <err>"), both in SupportedRenderMaps order.
@@ -663,7 +605,7 @@ func sectionRadar(v *vpk, base string) (mapName, section string, ok bool) {
 // When the overview declares verticalsections, each section's radar
 // texture is decoded as an extra layer image (radar.png for the default
 // section, radar_<section>.png for the rest) and recorded in meta.Layers.
-// cfg carries the optional bundled-meta source (extractConfig).
+// cfg carries the per-run wiring (extractConfig).
 func extractOne(v *vpk, mapName, radarPath, outDir string, cfg *extractConfig) error {
 	raw, found, err := v.read(radarPath)
 	if err != nil {
@@ -724,15 +666,6 @@ func extractOne(v *vpk, mapName, radarPath, outDir string, cfg *extractConfig) e
 			return err
 		}
 	}
-	// elevation_regions is the ONE hand-authored key: everything else in
-	// this fresh meta (radar, transform, layers + Z bands, sites,
-	// spawns, source.note) is extractor-derived and stays fresh, while
-	// the regions must never be wiped by a refresh (stale per-floor
-	// `elevation` keys ARE dropped by the unmarshal/rewrite). Their
-	// canonical home is the bundled frontend/public/maps copy — the
-	// data-dir meta.json is regenerated on every extract — so carry them
-	// from there first, falling back to this pack's previous meta.json
-	// only when no bundled pack exists for the map.
 	// Zones are optional: a map whose entity lump cannot be read ships
 	// without them, and the zone metrics show no data for it.
 	zones, zerr := EntityPlaces(cfg.cs2Dir, mapName)
@@ -754,7 +687,6 @@ func extractOne(v *vpk, mapName, radarPath, outDir string, cfg *extractConfig) e
 			})
 		}
 	}
-	preserveElevation(dir, &meta, cfg.metaFor(mapName))
 	metaJSON, err := json.MarshalIndent(meta, "", "  ")
 	if err != nil {
 		return err
@@ -858,51 +790,6 @@ func sectionLabel(s Section, all []Section) string {
 		r[0] = r[0] - 'a' + 'A'
 	}
 	return string(r)
-}
-
-// preserveElevation carries the hand-authored elevation_regions (the
-// in-game getpos_exact measurements: ambiguous-XY boxes with their
-// thresholds) into the fresh meta — the ONE carry rule, with its
-// sources in priority order:
-//
-//  1. the bundled frontend/public/maps copy — version-controlled truth
-//     and the canonical home of the key (the drift test in
-//     frontend/src/lib/nuke-elevation.test.js pins the data-dir copy to
-//     it), read through ExtractMapPacks' WithBundledMeta option;
-//  2. the pack's existing data-dir meta.json — consulted only when the
-//     map has no bundled pack (extracted but never bundled), so those
-//     packs keep their previously-observed behavior.
-//
-// Neither source (or an unparseable bundled file) → nothing to carry
-// (first extract). ONLY elevation_regions flow across: radar, transform,
-// layers + Z bands, sites, spawns and source.note in the fresh meta are
-// extractor-derived and must stay fresh. Per-floor `elevation` keys are
-// NOT carried — the unmarshal/rewrite drops any stale ones (nothing
-// reads them).
-//
-// Concurrency: this runs inside the pool job for ONE map and touches
-// only that map's own dir/meta.json (jobs are per-map disjoint), so
-// within a run there is nothing to serialize; two overlapping RUNS are
-// excluded by extractMu at the entry point.
-func preserveElevation(dir string, meta *packMeta, bundled []byte) {
-	if len(bundled) > 0 {
-		var b packMeta
-		if err := json.Unmarshal(bundled, &b); err == nil && len(b.ElevationRegions) > 0 {
-			meta.ElevationRegions = b.ElevationRegions
-			return
-		}
-	}
-	oldRaw, err := os.ReadFile(filepath.Join(dir, packMetaJSON))
-	if err != nil {
-		return
-	}
-	var old packMeta
-	if err := json.Unmarshal(oldRaw, &old); err != nil {
-		return
-	}
-	if len(old.ElevationRegions) > 0 {
-		meta.ElevationRegions = old.ElevationRegions
-	}
 }
 
 // lanczos3 is the Lanczos-3 kernel (a = 3): L(t) = sinc(t)·sinc(t/3),

@@ -24,6 +24,8 @@ at the end of the section.
 
 ## Entries
 
+- **Elevation-zone pipeline: RETIRED (2026-12-07).** The zone-box notes below (`elevzone`, `navmesh` zones, `marchzones`, `elevation_regions`) describe a removed pipeline; keep their game facts (step, crouch, jump and walkability numbers), not their method. The method now: a **floor map** (`internal/floors`) — standable heights on the 16-unit lattice (crouch clearance at 54 units over the 18-unit step band), joined into floors by walking (4-neighbour columns, |dz| <= 18, clear midpoint probe), then floors confirmed by where players stood (`internal/floorlearn`) and served as elevation columns.
+
 - **Radar/overview assets in a CS2 install** — where radar images and
   transform constants live for extraction. Inside
   `game/csgo/pak01_dir.vpk`: radar textures at
