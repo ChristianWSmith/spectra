@@ -35,6 +35,9 @@
   let kinds = $state({ maps: false, icons: false, sounds: false, weapons: false });
   let busy = $state(false);
   let error = $state('');
+  // Findings that do not fail the run (an optional map that did not read); each
+  // names its map.
+  let notes = $state([]);
   let pickedDir = $state(''); // manual folder override
   let step = $state(''); // assets.js step label of the kind being read
   let progress = $state(null); // last spectra:asset-progress payload
@@ -141,6 +144,7 @@
   async function accept() {
     busy = true;
     error = '';
+    notes = [];
     progress = null;
     try {
       const out = await extractAllAssets({
@@ -157,6 +161,7 @@
       await refresh();
       // Still missing after the run: the screen stays up and says why.
       if (active) error = out.error;
+      if (active) notes = out.notes || [];
     } catch (e) {
       error = errText(e);
     } finally {
@@ -239,6 +244,7 @@
         <StatusChip block progress={stepPct} detail={stepDetail} />
       </p>
     {/if}
+    {#each notes as note}<p class="muted pk-fine" role="status">{S.fill(S.settings.mapNoteLine, { note })}</p>{/each}
     {#if error}
       <ErrorBanner>{error}</ErrorBanner>
     {/if}

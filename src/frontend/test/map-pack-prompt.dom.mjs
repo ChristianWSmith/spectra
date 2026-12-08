@@ -522,6 +522,28 @@ await sleep();
 check('Read disabled at zero', primary()?.disabled === true);
 check('the reason is shown', $('.pk-fine').some((p) => p.textContent.includes('Select at least one map to read.')));
 
+console.log('N. an optional map that did not read is named in a note');
+globalThis.__stub = allPresent();
+await maybePrompt();
+globalThis.__stub = mapsFixture(['de_ancient', 'de_dust2', 'de_mirage']);
+globalThis.__stub.extractAll = async () => ({
+  cs2Dir: '',
+  steps: [
+    {
+      name: 'map packs',
+      count: 2,
+      items: ['de_dust2'],
+      errors: [],
+      notes: ['cs_office (not extracted; the other maps are unaffected): radar pack missing'],
+    },
+  ],
+});
+await maybePrompt();
+check('the prompt opens for the note case', open());
+click(primary());
+await sleep(120);
+check('the note names the map', $('[role=status]').some((p) => p.textContent.includes('Note: cs_office')), JSON.stringify($('[role=status]').map((p) => p.textContent)));
+
 // Uncaught errors and rejections anywhere in the run fail it.
 if (errors.length) failures += errors.length;
 console.log(failures === 0 ? '\nALL PASS' : `\n${failures} FAILURE(S)`);
