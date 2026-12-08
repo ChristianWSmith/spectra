@@ -33,7 +33,7 @@ export const replay = {
   frameAria: 'Frame',
   readoutTitle: 'frame {frame}/{frames} · tick {tick}',
   prevRoundLabel: 'Previous round',
-  // The back/forward skip amount is the loop-length pref (`loop_secs`),
+  // The back/forward skip amount is LOOP_SECS,
   // read at the call site with S.fill — the same number the loop
   // quick-range button shows, so the two can never disagree.
   seekBackLabel: 'Seek −{n} s',
@@ -55,9 +55,8 @@ export const replay = {
   loopStopPlaceholder: 'stop',
   toggleLoopTitle: 'Toggle loop (L)',
   loopBtnLabel: 'Loop',
-  // The quick-range button: label + tooltip read the SAME `loop_secs`
-  // pref the Settings control writes (S.fill at the call site), so the
-  // button can never advertise a width it does not arm.
+  // The quick-range button: label + tooltip read LOOP_SECS (S.fill at the
+  // call site), so the button can never advertise a width it does not arm.
   loop10Label: '±{n} s',
   loop10Title: 'Loop ±{n} s around the playhead',
 

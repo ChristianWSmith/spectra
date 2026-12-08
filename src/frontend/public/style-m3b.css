@@ -368,6 +368,30 @@ label.filt-lab {
 }
 
 /* --- Settings (sett-) ---------------------------------------------------- */
+/* Two-wide grid for the sparse panels (one column when the window is narrow). */
+.sett-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+@media (max-width: 760px) {
+  .sett-pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* About: the app icon centred at the top of the panel, above the heading. */
+.sett-about {
+  align-items: center;
+  text-align: center;
+}
+
+.sett-about-mark {
+  width: 96px;
+  height: 96px;
+}
+
 
 .sett-rules {
   display: grid;

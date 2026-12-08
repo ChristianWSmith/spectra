@@ -17,7 +17,7 @@
   // the charts get the rows the filters leave.
   // `sub` (owner ruling R-SUB, the Match Utility tab's sub-tab): the one panel to show, 'log',
   // 'charts' (the damage and blind-time charts together) or 'summary'. Null shows all of them.
-  let { spectra, context, back = '', loopSecs = 5, filters = null, onfilters = null, sub = null } = $props();
+  let { spectra, context, back = '', filters = null, onfilters = null, sub = null } = $props();
   const UTIL_SQL = SQL_UTIL;
   const ROUNDS_SQL = SQL_ROUND_SPANS;
   const MATCH_SQL = SQL_MATCH;
@@ -194,7 +194,6 @@
         names: view.names,
         sideSwitches: view.sideSwitches,
         tickRate: view.tickRate,
-        loopSecs,
         back,
         filt,
         setFilt,

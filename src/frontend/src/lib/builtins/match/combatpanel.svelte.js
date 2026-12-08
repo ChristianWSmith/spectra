@@ -10,8 +10,7 @@
 //     apply: (list) => (clutches = list),
 //   });
 
-import { onMount } from 'svelte';
-import { roundSideClassOf, openReplay, matchTab, errText, loadLoopSecs, LOOP_SECS_DEFAULT, whileCurrent, progressive } from '../../helperdefs.js';
+import { roundSideClassOf, openReplay, matchTab, errText, whileCurrent, progressive } from '../../helperdefs.js';
 import { combatSideReads } from './combatdata.js';
 
 export function combatPanel(getSpectra, getMatchId, { read, apply }) {
@@ -22,10 +21,6 @@ export function combatPanel(getSpectra, getMatchId, { read, apply }) {
   let tickRate = $state(64);
   // The list is pending until its read settles (the panel draws its frame and a pending marker at once).
   let listPending = $state(true);
-  let loopSecs = LOOP_SECS_DEFAULT;
-  onMount(() => {
-    loadLoopSecs().then((v) => (loopSecs = v));
-  });
   const playerRoundCls = roundSideClassOf(() => ({ players, sideSwitches, rounds }));
 
   // The list and the side inputs are progressive slots: each draws as its read settles (lib/progressive.js).
@@ -100,9 +95,6 @@ export function combatPanel(getSpectra, getMatchId, { read, apply }) {
     },
     get tickRate() {
       return tickRate;
-    },
-    get loopSecs() {
-      return loopSecs;
     },
     playerRoundCls,
     replay,

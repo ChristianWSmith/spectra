@@ -89,8 +89,7 @@ const (
 	prefsMemoryHeadroomKey = "memory_headroom"
 
 	// The replay-audio fader levels (voice, guns, utility, C4, announcer and
-	// footsteps; 0..1, default 0.8) and the replay loop length ("loop_secs",
-	// integer seconds, DEFAULT 5) are read and written by the frontend directly
+	// footsteps; 0..1, default 0.8) are read and written by the frontend directly
 	// through the kvstore service; Go never consumes them, so they have no
 	// constant here.
 )

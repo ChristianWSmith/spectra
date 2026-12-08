@@ -61,8 +61,7 @@
   // expandRound: the round the URL asks open (?round=N) — this route's own
   // param, the Round events grid's cells (openRoundsTab); the economy curve's
   // buttons take the Economy rounds sub-tab's route, never this one.
-  // loopSecs: the loop length a replay entry stamps (Settings → Replay, read by the tabs).
-  let { spectra, context, back = '', expandRound = null, loopSecs = 5 } = $props();
+  let { spectra, context, back = '', expandRound = null } = $props();
   // Kill-event flags: the event column, its chip code and its tooltip.
   const FLAGS = [
     ['headshot', S.match.flagHS, S.match.flagHSTitle],
@@ -309,7 +308,7 @@
   function watchEvent(tickRate, tick, follow) {
     openReplay(spectra, data.id, {
       tick,
-      loop: entryLoopAround(tick, tickRate, loopSecs),
+      loop: entryLoopAround(tick, tickRate),
       follow: follow || undefined,
       back,
     });

@@ -28,7 +28,6 @@
     players = [],
     sideSwitches = 0,
     tickRate = 64,
-    loopSecs = 5,
     back = '',
     filt,
     setFilt,
@@ -126,7 +125,7 @@
     const t = effTick(r);
     openReplay(spectra, context.matchId, {
       tick: t,
-      loop: entryLoopAround(t, tickRate, loopSecs),
+      loop: entryLoopAround(t, tickRate),
       follow: r.thrower || undefined,
       back: origin(),
     });

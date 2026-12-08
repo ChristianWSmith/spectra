@@ -12,8 +12,7 @@ await warm();
 // PAIRED THROW's tick, an unpaired row falls back to the detonation's —
 // never an interpolated throw time), the dead site column's removal
 // (markup + CSS), the retired events button, the icon-only throw ▶ as the
-// row's LEADING cell (tick + the loop-length loop — the `loop_secs` pref,
-// default 5 s — + the thrower as the camera follow — never a filter), the
+// row's LEADING cell (tick + the loop-length loop — LOOP_SECS, 5 s — + the thrower as the camera follow — never a filter), the
 // C9 hint-line removal, and the C7 consolidation: ONE card carrying the
 // filters + count — W17 (owner, 2026-11-16) moved it to the FRONT of
 // the view (reversing C7's bottom-card ruling) and made the two summary
@@ -305,7 +304,7 @@ async function show() {
       source: utilpanels.UTILITY_SOURCE,
       builtinDir: 'src/lib/builtins/util',
       context: { matchId: match.id, steamId: null, round: null },
-      props: { back: 'match/3/utility', loopSecs: 5 },
+      props: { back: 'match/3/utility' },
       reads,
       nav: (h) => (globalThis.__nav = (globalThis.__nav || []).concat(h)),
     },

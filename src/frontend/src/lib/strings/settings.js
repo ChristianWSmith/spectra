@@ -1,9 +1,9 @@
 // strings/settings.js — Settings view chrome (views/Settings.svelte): About,
-// Data, Import dirs, Background work, CS2 assets, Appearance, Plugins, Audio
-// & voice, Replay and Analysis rules panels.
+// Data, Import dirs, Background work, CS2 assets, Appearance, Custom CSS,
+// Updates, Plugins, Audio & voice and Analysis rules panels.
 // Values are plain strings with {arg} placeholders (the catalog contract,
 // strings/index.js); the view composes them with S.fill at the call site.
-// The nine <h2> panel headings are catalog keys (`*Heading`); the pinned
+// The panel <h2> headings are catalog keys (`*Heading`); the pinned
 // loading-chip copy stays inline (progress-presentation.dom.mjs pins it).
 // docslockstep.test.js's panel census resolves `{S.settings.*}` headings
 // back to their catalog values.
@@ -19,8 +19,9 @@ export const settings = {
   backgroundWorkHeading: 'Background work',
   appearanceHeading: 'Appearance',
   pluginsHeading: 'Plugins',
+  overridesHeading: 'Custom CSS',
+  updatesHeading: 'Updates',
   audioVoiceHeading: 'Audio & voice',
-  replayHeading: 'Replay',
   analysisRulesHeading: 'Analysis rules',
   dismissAria: 'Dismiss',
   // A non-failing extraction note (a pool map that did not extract, a
@@ -29,7 +30,7 @@ export const settings = {
   spectraName: 'Spectra',
   aboutTagline: '— an offline CS2 demo viewer and match analysis toolkit.',
   updateCheckHint:
-    'Checks GitHub Releases for a newer version and offers to install it\n        when one exists (it also tells you when you\'re already up to date).',
+    'Checks GitHub Releases for a newer version and offers to install it when one exists.',
   checking: 'Checking…',
   checkForUpdates: 'Check for Updates…',
 
@@ -66,24 +67,20 @@ export const settings = {
 
   // Background work panel
   backgroundWorkNote:
-    'Heavy background tasks — demo imports, rules re-runs and asset extraction — share one\n      budget of parallel work on this machine, so they never stack on top of each other.',
+    'Imports, rules re-runs and CS2 data reads share one budget of heavy work on this machine.',
   parallelWorkLabel: 'Parallel work',
-  parallelWorkHint:
-    'How many heavy background tasks run at once: 1 = one at a time; default and maximum = this machine’s parallelism ({max}), so Spectra never runs more at once than your hardware can handle.',
+  parallelWorkHint: 'Tasks running at once. 1 = one at a time. Maximum {max}, this machine’s parallelism.',
   memoryHeadroomLabel: 'Memory headroom',
-  memoryHeadroomHint:
-    'System free memory that must stay available before background work starts: jobs wait instead of starting while memory is at or below this. In MB; 0 = never wait.',
+  memoryHeadroomHint: 'Free memory (MB) that must stay available before work starts. 0 = never wait.',
 
   // CS2 assets panel
   cs2AssetsNote:
-    'Map data, icons, sounds and weapon data are read from your own Counter-Strike 2\n      install on this machine. Nothing is uploaded, and no Valve assets\n      ship with the app. Import needs all four.',
+    'Read from your own Counter-Strike 2 install on this machine. Nothing is uploaded, and no Valve assets ship with the app.',
   factCs2Install: 'CS2 install',
   notFound: 'not found',
   manualChip: 'manual',
   mapShapesMissing: 'map shapes missing',
-  noneExtractedYet: 'nothing read yet',
-  extractHint:
-    'Reads the map data for every official map, the icons and the replay\'s\n        sounds (safe to run again — re-run after a CS2 update to refresh).',
+  extractHint: 'Safe to run again, for example after a CS2 update.',
   chooseFolder: 'Choose folder…',
 
   // Appearance panel
@@ -174,20 +171,12 @@ export const settings = {
   volAnnouncerHint: 'Announcer volume — the round-win / bomb voice lines in the\n        replay.',
   volAnnouncerAria: 'Announcer volume',
   volFootstepsHint:
-    'Footsteps volume — player footsteps and landings in the replay\n        (80 % by default — muted until you unmute in the replay volume\n        popover).',
+    'Footsteps volume — player footsteps and landings in the replay. Muted until you unmute them in the replay volume popover.',
   volFootstepsAria: 'Footsteps volume',
   soundEffectsNote:
     'Sound effects are read from your local CS2 install (CS2 data\n      above); the replay plays gun, utility, C4, announcer and footstep\n      sounds when they are available.',
   voiceDecodeNote:
     'Voice is decoded as the replay plays and streamed in small pieces — no\n      extra disk space, always in sync with the replay.',
-
-  // Replay panel — the loop-length setting (the `loop_secs` pref): the
-  // ONE knob behind the loop popover's quick-range button, every
-  // event-level ▶ link in the analysis views, AND the skip amount of the
-  // replay's back/forward transport buttons.
-  loopSecsLabel: 'Loop length (seconds)',
-  loopSecsHint:
-    'Sets the loop length (seconds either side of the playhead or an event, 1–60, default 5) and how far the replay’s back and forward buttons skip.',
 
   // Analysis rules panel
   tradeWindowLabel: 'Trade window (seconds)',

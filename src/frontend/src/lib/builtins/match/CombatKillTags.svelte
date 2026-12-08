@@ -9,8 +9,7 @@
   // in its Kind cell). The kind filter is a MULTI-SELECT DROPDOWN whose
   // selections are independent/OR'd; it opens on the opening kind only (R9).
   // The round <select> narrows the same list (all rounds by default, a
-  // round on pick). It reads the match from `context` and nothing else but the
-  // loop-length pref, which stays a plain pref (ruling 33).
+  // round on pick). It reads the match from `context` and nothing else.
   import { EventPlay } from 'spectra/helpers';
   import { ProfileLink } from 'spectra/helpers';
   import { combatPanel } from 'spectra/helpers';
@@ -38,7 +37,6 @@
   const sideSwitches = $derived(combat.sideSwitches);
   const rounds = $derived(combat.rounds);
   const tickRate = $derived(combat.tickRate);
-  const loopSecs = $derived(combat.loopSecs);
   const playerRoundCls = combat.playerRoundCls;
 
   const rbn = $derived(roundsByNumber(rounds));
@@ -167,7 +165,7 @@
               label={g.aSteam
                 ? S.fill(S.combat.watchKillFollow, { name: g.aName || g.aSteam })
                 : S.combat.watchKillTag}
-              onclick={() => replay(g.tick, entryLoopAround(g.tick, tickRate, loopSecs), g.aSteam)}
+              onclick={() => replay(g.tick, entryLoopAround(g.tick, tickRate), g.aSteam)}
             />
           </td>
           <!-- The Round cell is TEXT, not a control: the row's ONE ▶ is the

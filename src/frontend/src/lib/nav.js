@@ -104,8 +104,7 @@ export function expandReplayHash(replayHashValue, backPath) {
 //                   below.
 //   singular event — the event tick ±loop (a kill, a nade throw, a bomb
 //                   event, a damage event): entryLoopAround below.
-// The loop LENGTH in the last two categories is the user's `loop_secs`
-// setting (LOOP_SECS_DEFAULT / prefLoopSecs below) — never the engine's
+// The loop LENGTH in the last two categories is LOOP_SECS below — never the engine's
 // own toggleLoop default, which belongs to a different feature (record
 // clip).
 // No loop at all: filter/nav-only entries (Heatmaps' region drill, player
@@ -137,64 +136,40 @@ export function asTick(v) {
   return v == null || v === '' ? NaN : Number(v);
 }
 
-// LOOP_SECS_DEFAULT — THE default loop length in SECONDS: the width an
-// event-level ?loop= anchor pads around its tick, and the default of the
-// user's `loop_secs` pref (Settings → Replay — a frontend-owned kvstore
-// key, the font_size pattern: Go registers it, never reads it). One home
-// for the number: Settings' control, the replay transport's quick-range
-// button and every event ▶ link below all read the pref through
-// prefLoopSecs and fall back here.
-export const LOOP_SECS_DEFAULT = 5;
-
-// The pref's bounds — the SAME ones Settings' control advertises
-// (min=1 / max=60), spelled here so the coercer below and the markup
-// can never drift apart.
-const LOOP_SECS_MIN = 1;
-const LOOP_SECS_MAX = 60;
-
-// prefLoopSecs — THE one coercer of a raw `loop_secs` pref value: a
-// finite NUMBER rounds to whole seconds and clamps into [1, 60]; anything
-// else (unset, null, a string, an array — including the econ-tables
-// auto-stub's `[]` answer — a boolean, NaN, Infinity) is not this pref's
-// shape and reads as LOOP_SECS_DEFAULT. Never NaN, never 0, never out of
-// range: a corrupt pref can only ever mean the default, never a surprise
-// loop width. Pure (nav.js stays services-free — R2).
-export function prefLoopSecs(v) {
-  if (typeof v !== 'number' || !Number.isFinite(v)) return LOOP_SECS_DEFAULT;
-  return Math.min(Math.max(Math.round(v), LOOP_SECS_MIN), LOOP_SECS_MAX);
-}
+// LOOP_SECS — THE loop length in SECONDS: the width an event-level ?loop=
+// anchor pads around its tick, and the width of the replay's ±skip and
+// quick-range loop. One constant, no user setting.
+export const LOOP_SECS = 5;
 
 // entryLoopAround stamps the ?loop= extra for an EVENT link — the
-// SINGULAR-EVENT category: ±seconds (the loop_secs pref — default
-// LOOP_SECS_DEFAULT) around the event tick at the match tick rate,
+// SINGULAR-EVENT category: ±LOOP_SECS around the event tick at the match tick rate,
 // floored at 0 — a negative bound is never legal and is the ONLY clamp
 // (the range may legitimately run past the round's edge; it is never
 // reshaped to it).
-export function entryLoopAround(tick, tickRate, seconds = LOOP_SECS_DEFAULT) {
+export function entryLoopAround(tick, tickRate) {
   const t = asTick(tick);
   if (!Number.isFinite(t) || t < 0) return undefined;
-  const half = Math.round(prefLoopSecs(seconds) * normTickRate(tickRate));
+  const half = Math.round(LOOP_SECS * normTickRate(tickRate));
   return entryLoopSpan(Math.max(0, Math.round(t - half)), Math.round(t + half));
 }
 
 // entryLoopSpanAround stamps the ?loop= extra for a LONG event — the
-// owner's rule shape: `seconds` before the first [occurrence] … to
-// `seconds` after the last [occurrence] of the sequence (a clutch, an
-// kill tag sequence), the seconds coming from the same loop_secs pref
-// as entryLoopAround (default LOOP_SECS_DEFAULT): ±half padded onto BOTH
+// owner's rule shape: LOOP_SECS before the first [occurrence] … to
+// LOOP_SECS after the last [occurrence] of the sequence (a clutch, an
+// kill tag sequence), the same width as entryLoopAround: ±half padded onto BOTH
 // ends of the occurrence span [firstTick, lastTick] — first − half →
 // last + half — at the match tick rate, floored at 0 like entryLoopAround.
 // Either bound unstatable (absent/non-finite/negative) or an inverted
 // span (first > last) yields undefined — same never-a-promise contract as
 // entryLoopSpan. A single-occurrence span (first === last) is legal and
 // degenerates to the singular-event anchor of that same width.
-export function entryLoopSpanAround(firstTick, lastTick, tickRate, seconds = LOOP_SECS_DEFAULT) {
+export function entryLoopSpanAround(firstTick, lastTick, tickRate) {
   const first = asTick(firstTick);
   const last = asTick(lastTick);
   if (!Number.isFinite(first) || !Number.isFinite(last) || first < 0 || last < 0 || first > last) {
     return undefined;
   }
-  const half = Math.round(prefLoopSecs(seconds) * normTickRate(tickRate));
+  const half = Math.round(LOOP_SECS * normTickRate(tickRate));
   return entryLoopSpan(Math.max(0, Math.round(first - half)), Math.round(last + half));
 }
 

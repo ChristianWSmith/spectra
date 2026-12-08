@@ -115,7 +115,7 @@
   import { chatClock, chatTag, prettyJson, fmtClock, parseClock, tickSeconds, normTickRate, fmtBytes } from '../fmt.js';
   import { playerSideAt, teamNames as neutralTeamNames } from '../teams.js';
   import { isCounted, roundStartTick, roundIndexLabel, scoreThrough } from '../rounds.js';
-  import { isSteam, entrySeed, entrySeedPlan, LOOP_SECS_DEFAULT, prefLoopSecs } from '../nav.js';
+  import { isSteam, entrySeed, entrySeedPlan, LOOP_SECS } from '../nav.js';
   // Keep-alive resume rule (the mini-player dock): THE one predicate for
   // "leaving should remember this as a play-on-return" — see keepalive.js.
   import { shouldResumeOnReturn } from '../keepalive.js';
@@ -283,13 +283,6 @@
   let uiLoopFrom = $state(-1);
   let uiLoopTo = $state(-1);
   let uiLoopOn = $state(false);
-  // Loop LENGTH in seconds (the `loop_secs` pref — frontend-owned
-  // kvstore, the font_size pattern): the width the loop popover's
-  // quick-range button arms, seeded from the default and read fresh in
-  // load() (the same pass as the volumes — kvstore writes emit no event,
-  // so a stale read must never win). The button's label and tooltip read
-  // THIS state, so they can never advertise a width it does not arm.
-  let uiLoopSecs = $state(LOOP_SECS_DEFAULT);
   // Skip-freeze mirror (the same transport-bar mirror as uiLoopOn): the
   // ENGINE owns the jump (skipFreeze + the rounds pushed in startEngine),
   // this drives the toolbar button and is persisted in the frontend-owned
@@ -1183,7 +1176,7 @@
     return { prev, next };
   });
 
-  // Fixed-step transport: ±uiLoopSecs (the `loop_secs` pref) at the
+  // Fixed-step transport: ±LOOP_SECS at the
   // match's tick rate — engine.seekRelative reads state.tick (uiTick is
   // only its mirror, so the view deliberately passes no from-tick) and,
   // with skip-freeze armed, runs the freeze-zero walk
@@ -1194,7 +1187,7 @@
   // a negative tick).
   function seekBySeconds(sign) {
     if (!engine) return;
-    engine.seekRelative(sign * uiLoopSecs * engine.tickRate);
+    engine.seekRelative(sign * LOOP_SECS * engine.tickRate);
   }
 
   // hudFor builds the renderer's setHud payload for a playhead tick —
@@ -2258,14 +2251,11 @@
             getPref('c4_volume').catch(() => null),
             getPref('announcer_volume').catch(() => null),
             getPref('footsteps_volume').catch(() => null),
-            getPref('loop_secs').catch(() => null),
           ]),
         {
-          apply: ([skipPref, vv, gv, uv, cv, av, sv, loopSecsPref]) => {
+          apply: ([skipPref, vv, gv, uv, cv, av, sv]) => {
             // Skip-freeze: unset / unreadable → OFF (the freeze skip is opt-in).
             uiSkipFreeze = skipPref === true;
-            // Loop length through nav.prefLoopSecs (the one coercer).
-            uiLoopSecs = prefLoopSecs(loopSecsPref);
             // Replay-audio faders: null maps through prefVolume's per-key default.
             uiVoiceVol = prefVolume(vv);
             uiGunsVol = prefVolume(gv);
@@ -2928,15 +2918,14 @@
   }
 
   // loopAroundTicks — THE one in-session derivation of the loop-length
-  // window AROUND a tick, in TICKS: ± uiLoopSecs (the `loop_secs` pref
-  // read at load, NEVER a literal second count) at the match tick rate,
+  // window AROUND a tick, in TICKS: ± LOOP_SECS at the match tick rate,
   // the `from` side floored at 0 (a negative bound is never legal — the
   // same clamp as nav.entryLoopAround). Both armLoopAroundTick (bounds →
   // arm) and armLoopAroundSeek (the landing = this window's START) read
   // it — the frame clamping stays in armLoopAroundTick, where it belongs.
   function loopAroundTicks(tick) {
     const tr = normTickRate(meta?.tickRate);
-    const half = uiLoopSecs * tr;
+    const half = LOOP_SECS * tr;
     return { from: Math.max(0, tick - half), to: tick + half };
   }
 
@@ -2946,7 +2935,7 @@
   // `to` side clamps to the last frame — so it SHRINKS near an edge,
   // never wraps. This is the in-session twin of nav.entryLoopAround (THE
   // ?loop= stamper for the singular-event category — same ±half
-  // arithmetic, same loop_secs width, cross-referenced here rather than
+  // arithmetic, same LOOP_SECS width, cross-referenced here rather than
   // re-derived from a second rule): it states the range as ENGINE bounds
   // instead of a URL string, because stamping the URL from inside Replay
   // would re-mint it and drop the filter / `sel` state. Unlike a bound
@@ -3726,8 +3715,8 @@
           <button
             class="btn"
             id="rp-seek-back"
-            aria-label={S.fill(S.replay.seekBackLabel, { n: uiLoopSecs })}
-            title={S.fill(S.replay.seekBackLabel, { n: uiLoopSecs })}
+            aria-label={S.fill(S.replay.seekBackLabel, { n: LOOP_SECS })}
+            title={S.fill(S.replay.seekBackLabel, { n: LOOP_SECS })}
             disabled={!ready}
             onclick={() => seekBySeconds(-1)}
             ><span class="codicon codicon-arrow-small-left" aria-hidden="true"></span></button
@@ -3741,8 +3730,8 @@
           <button
             class="btn"
             id="rp-seek-fwd"
-            aria-label={S.fill(S.replay.seekFwdLabel, { n: uiLoopSecs })}
-            title={S.fill(S.replay.seekFwdLabel, { n: uiLoopSecs })}
+            aria-label={S.fill(S.replay.seekFwdLabel, { n: LOOP_SECS })}
+            title={S.fill(S.replay.seekFwdLabel, { n: LOOP_SECS })}
             disabled={!ready}
             onclick={() => seekBySeconds(1)}
             ><span class="codicon codicon-arrow-small-right" aria-hidden="true"></span></button
@@ -3852,8 +3841,7 @@
                   title={S.replay.toggleLoopTitle}
                   onclick={toggleLoop}>{S.replay.loopBtnLabel}</button
                 >
-                <!-- Quick range: the loop length (±uiLoopSecs — the
-                     loop_secs pref) AROUND the playhead, clamped at
+                <!-- Quick range: the loop length (±LOOP_SECS) AROUND the playhead, clamped at
                      the stream edges (never wraps) — bounds then arm,
                      one click. It never DISABLES first (unlike a bound
                      edit): the window is the point of the click. Both
@@ -3861,9 +3849,9 @@
                      always state the width the click arms. -->
                 <button
                   class="btn small"
-                  title={S.fill(S.replay.loop10Title, { n: uiLoopSecs })}
+                  title={S.fill(S.replay.loop10Title, { n: LOOP_SECS })}
                   disabled={!ready}
-                  onclick={loop10}>{S.fill(S.replay.loop10Label, { n: uiLoopSecs })}</button
+                  onclick={loop10}>{S.fill(S.replay.loop10Label, { n: LOOP_SECS })}</button
                 >
               </div>
             </Popover>

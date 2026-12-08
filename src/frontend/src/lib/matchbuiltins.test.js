@@ -7,7 +7,7 @@ import { isBuiltinId } from './componentbuiltins.js';
 //      panel's file exists;
 //   2. no Heatmaps or Combat panel reads a retired preference (ruling 33: the
 //      pin, order, hidden, economy, transposed and localStorage keys), and the
-//      only preference the tabs read is `loop_secs`, which stays a plain pref;
+//      tabs read no preference at all (the loop length is one constant);
 //   3. the Match surface mounts the tabs as components, and the old views are
 //      gone (no file, no import);
 //   4. the pure Combat model: one row per kill, and the clutch kill-tick parse.
@@ -103,17 +103,13 @@ test('no Heatmaps or Combat panel reads a retired preference (ruling 33)', () =>
   assert.deepEqual(hits, [], `retired preference reads: ${hits.join('; ')}`);
 });
 
-test('the tabs read one preference only, loop_secs (a plain pref, ruling 33)', () => {
+test('the tabs read no preference (the loop length is LOOP_SECS, not a pref)', () => {
   const names = new Set();
   for (const f of TAB_FILES) {
     const code = stripComments(readFileSync(path.join(MATCH_DIR, f), 'utf8'));
     for (const m of code.matchAll(/getPref\(\s*'([^']+)'/g)) names.add(m[1]);
-    // The loop length is read through loadLoopSecs (loopsecs.js), which reads loop_secs.
-    if (/loadLoopSecs\(\)/.test(code)) names.add('loop_secs');
-    // The combat panels read it through combatPanel (combatpanel.svelte.js), which reads loop_secs.
-    if (/combatPanel\(/.test(code)) names.add('loop_secs');
   }
-  assert.deepEqual([...names], ['loop_secs']);
+  assert.deepEqual([...names], []);
 });
 
 test('the Match surface mounts the tabs as components, and the old views are gone', () => {

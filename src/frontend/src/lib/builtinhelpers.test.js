@@ -154,10 +154,8 @@ test('the economy helpers match econ.js, and lossPips is the one ladder', () => 
 
 test('the replay link helpers match nav.js', () => {
   for (const rate of TICK_RATES) {
-    for (const secs of [1, 5, 60]) {
-      for (const t of [0, 1000, 25000]) {
-        assert.equal(copies.entryLoopAround(t, rate, secs), entryLoopAround(t, rate, secs), `entryLoopAround(${t}, ${rate}, ${secs})`);
-      }
+    for (const t of [0, 1000, 25000]) {
+      assert.equal(copies.entryLoopAround(t, rate), entryLoopAround(t, rate), `entryLoopAround(${t}, ${rate})`);
     }
   }
   assert.equal(copies.entryLoopSpan(100, 200), entryLoopSpan(100, 200));

@@ -8,8 +8,7 @@
   // Combat · Clutches. The detected 1vN
   // situations of the match (size, player, outcome, bomb state, HP left).
   // The won / lost toggles select which outcomes are listed: won ON and lost
-  // OFF by default. It reads the match from `context`; the loop-length pref
-  // stays a plain pref (ruling 33).
+  // OFF by default. It reads the match from `context` and nothing else.
   import { EventPlay } from 'spectra/helpers';
   import { ProfileLink } from 'spectra/helpers';
   import { combatPanel } from 'spectra/helpers';
@@ -42,7 +41,6 @@
   // winning side is mapped to its team by winnerTeamKey (the side-switch rule the other
   // panels use). '' on a tie or when no round is decided yet (the rounds not loaded).
   const matchWinner = $derived(matchWinnerTeam(rounds, sideSwitches));
-  const loopSecs = $derived(combat.loopSecs);
   // CR-056: a player's name takes its team's colour (the final side's team class), not the side of the round.
   const teamCls = $derived(new Map(players.map((p) => [p.steamId, teamClass(p.side)])));
   const clutchTeamCls = (steam) => teamCls.get(steam) || '';
@@ -91,9 +89,9 @@
     if (kills.length > 0) {
       const first = Math.min(...kills);
       const last = Math.max(...kills);
-      return entryLoopSpanAround(first, last, tickRate, loopSecs);
+      return entryLoopSpanAround(first, last, tickRate);
     }
-    return entryLoopSpanAround(c.startTick, c.endTick, tickRate, loopSecs);
+    return entryLoopSpanAround(c.startTick, c.endTick, tickRate);
   }
 
   // Deep link into the replay at a tick. `follow` is the clutch's solo: never a

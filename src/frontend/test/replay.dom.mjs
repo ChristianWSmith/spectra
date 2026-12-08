@@ -1377,7 +1377,7 @@ check(
   children(controls).map((el) => el.id || el.getAttribute('aria-label') || el.className).join(' | '),
 );
 check(
-  // The skip amount is the loop_secs pref (fresh profile → the default 5):
+  // The skip amount is LOOP_SECS (5 s):
   // the titles and aria-labels carry that amount, not a literal 15.
   'the back/forward buttons are icon-only, titled with the loop-length skip (−5 s / +5 s)',
   controls.querySelector('#rp-seek-back[title="Seek −5 s"][aria-label="Seek −5 s"] .codicon-arrow-small-left') &&
@@ -1593,25 +1593,22 @@ click(volBtn); // close again — later checks see the original cluster
 await sleep();
 check('volume popover closes on a second trigger click', !controls.querySelector('#rp-vol-voice'));
 
-// Preference-driven skip, through the source read (the harness mounts once
-// with the pref at its fresh-profile default, so a runtime pref change
-// cannot be driven here): the skip amount is uiLoopSecs, which the load()
-// apply fills from the loop_secs pref through prefLoopSecs — and the
-// seek handler carries no literal 15.
+// The skip amount is the one LOOP_SECS constant (nav.js), not a pref and not
+// a literal: the seek handler multiplies it and carries no literal 15.
 check(
-  'the skip amount is the loop_secs pref: seekBySeconds multiplies uiLoopSecs (set from prefLoopSecs in load), no literal 15',
+  'the skip amount is LOOP_SECS: seekBySeconds multiplies LOOP_SECS, no literal 15, no loop_secs pref read',
   (() => {
     const body = (replaySrc.match(/function seekBySeconds\(sign\) \{[\s\S]*?\n  \}/) || [''])[0];
     return (
-      /engine\.seekRelative\(sign \* uiLoopSecs \* engine\.tickRate\)/.test(body) &&
+      /engine\.seekRelative\(sign \* LOOP_SECS \* engine\.tickRate\)/.test(body) &&
       !/\b15\b/.test(body) &&
-      /uiLoopSecs = prefLoopSecs\(loopSecsPref\)/.test(replaySrc) &&
-      /getPref\('loop_secs'\)/.test(replaySrc)
+      /import \{[^}]*\bLOOP_SECS\b[^}]*\} from '\.\.\/nav\.js'/.test(replaySrc) &&
+      !/loop_secs/.test(replaySrc)
     );
   })(),
 );
-// The transport buttons drive the engine (stubbed): ±uiLoopSecs (the
-// loop_secs pref, fresh profile → 5 s) at the match tick rate (64), then
+// The transport buttons drive the engine (stubbed): ±LOOP_SECS (5 s) at the
+// match tick rate (64), then
 // the round transport through the round→tick rule. The reset below is
 // safe: nothing before this section clicks the skip buttons (earlier
 // sections only query their ids/titles).
@@ -2021,7 +2018,7 @@ check(
   JSON.stringify(ctrlTexts()),
 );
 
-console.log('E1b. loop popover: the loop-length quick range (the loop_secs pref, default 5 s — clamped at the stream edges, arms the loop)');
+console.log('E1b. loop popover: the loop-length quick range (LOOP_SECS, 5 s — clamped at the stream edges, arms the loop)');
 // State entering this section: the popover closed by E1's last step,
 // bounds 0:01–0:02 (the range-edit rule), loop OFF, playhead at the
 // round-2 start (tick 640 over the stub's ticks 0…576 / 10 frames).
@@ -2056,8 +2053,7 @@ const navBase10 = (globalThis.__nav || []).length;
 click(loop10Btn);
 await sleep();
 check(
-  // The width comes from the loop_secs pref (unset in this fresh
-  // profile → the default 5 s): 640∓320 → frames 5…9 = 0:05 — 0:09, the
+  // The width is LOOP_SECS (5 s): 640∓320 → frames 5…9 = 0:05 — 0:09, the
   // `to` clamped to the last frame.
   'the loop length (5 s) around the playhead (tick 640): 0:05 — 0:09, the `to` clamped to the last frame',
   controls.querySelector('#rp-loop-from')?.value === '0:05' &&
@@ -2065,8 +2061,8 @@ check(
   `${controls.querySelector('#rp-loop-from')?.value}–${controls.querySelector('#rp-loop-to')?.value}`,
 );
 check(
-  'the view READ loop_secs on load (the same store a reload reads back)',
-  (globalThis.__prefReads || []).includes('loop_secs'),
+  'the view reads no loop_secs pref (the loop length is a constant)',
+  !(globalThis.__prefReads || []).includes('loop_secs'),
   JSON.stringify(globalThis.__prefReads),
 );
 check(
@@ -4619,8 +4615,7 @@ check(
   glyphN2(),
 );
 check(
-  // The loop length is the `loop_secs` pref (unset in this fresh profile
-  // → the default 5 s): 128∓320 → frames 0…7 = 0:00 — 0:07, the `from`
+  // The loop length is LOOP_SECS (5 s): 128∓320 → frames 0…7 = 0:00 — 0:07, the `from`
   // floored at 0. The row only renders while ARMED, so its presence is
   // the arm pin beside the bounds pin — one assertion for "armed" and
   // "armed at the pref width around THIS event".

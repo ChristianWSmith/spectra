@@ -198,8 +198,6 @@ export const BUILTIN_HELPERS = Object.freeze({
     loadMapPack: 'from components/mapxform.js',
     zoneOutlines: 'from components/zonefootprint.js (the zone outlines of a map pack, by label)',
     runWork: 'from workstate.svelte.js',
-    loadLoopSecs: 'from loopsecs.js',
-    LOOP_SECS_DEFAULT: 'from nav.js',
     entryLoopSpanAround: 'from nav.js',
     KILL_TAG_DIST_DEF: 'from definitions.js',
     KILL_TAG_KIND_TITLES: 'from definitions.js',
