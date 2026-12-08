@@ -722,7 +722,7 @@ test('filter <-> query round-trip: defaults serialize to nothing', () => {
 // applicableFilterFields is THE one derivation (replay/landmarks.js,
 // beside CATEGORIES/typedKindsFor/enabledSources — FilterBar only
 // consumes it); clearInapplicableFields runs inside parse (every
-// arrival: URL, saved preset, CommandPalette, Heatmaps drill) and
+// arrival: URL, saved preset, same-id jump, Heatmaps drill) and
 // serialize (every write), so both halves of the round trip obey one
 // rule. The DOM twins live in test/replay.dom.mjs §G/G2.
 

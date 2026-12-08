@@ -2,7 +2,7 @@ import './compile-worker-node.mjs';
 // Source pins for the progress-presentation ruling, covering the views
 // with NO DOM harness (precedent: heatmap-layer.dom.mjs pins the
 // Heatmaps view the same way — mounting Builder/SqlConsole/Reports/
-// CommandPalette/Replay-loading here would drag in their whole service
+// Replay-loading here would drag in their whole service
 // surface for a markup shape).
 //
 // Division of labour, so nothing is pinned twice:
@@ -49,14 +49,6 @@ console.log('A. harness-less loading lines render the canonical block widget');
   check(
     'SqlConsole: the schema list is a LoadBox (the shared shell draws its spinner)',
     /<LoadBox [^>]*name="view:sql-schema"/.test(sql) && !sql.includes('Loading schema…'),
-    '',
-  );
-
-  const palette = src('components/CommandPalette.svelte');
-  check(
-    'CommandPalette: the search-loading state is the block spinner',
-    palette.includes('<StatusChip block detail="Searching…" />') &&
-      !/role="status">Searching…<\/div>/.test(palette),
     '',
   );
 }

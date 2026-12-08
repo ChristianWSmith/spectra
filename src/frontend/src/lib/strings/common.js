@@ -60,16 +60,6 @@ export const common = {
   workIndicatorHoldTitle:
     'Background work is waiting to start until system memory rises above your Memory headroom setting.',
 
-  // command palette (CommandPalette.svelte — Ctrl/Cmd-K overlay)
-  commandPaletteLabel: 'Command palette', // Dialog accessible name
-  commandPalettePlaceholder: 'Type a command or search…', // search input placeholder
-  commandPaletteSearchLabel: 'Command palette search', // search input aria-label
-  commandPaletteNoResultsPrefix: 'No results for “', // empty state, before the echoed {query}
-  commandPaletteMoveHint: ' move', // footer: after the ↑↓ arrow glyphs
-  commandPaletteRunHint: 'Enter run', // footer
-  commandPaletteCloseHint: 'Esc close', // footer
-  commandPaletteToggleHint: 'Ctrl/⌘K toggle', // footer
-
   // economy curve panel (EconCurve.svelte — the hand-rolled SVG chart)
   econCurveEquipHeading: 'Equip value per round', // panel heading, equip metric
   econCurveNetWorthHeading: 'Team net worth per round', // panel heading, net-worth metric
@@ -178,7 +168,7 @@ export const common = {
   mapPackNotFoundFine:
     'Nothing from Counter-Strike ships with the app, and nothing is uploaded. Your game files are read locally and the data is stored in Spectra\'s data folder on this machine.',
   mapPackFoundIntro:
-    'Spectra reads map data (map images and the map shapes for sight-line checks), icons and sounds from your local Counter-Strike 2 installation. Import needs all three.',
+    'Spectra reads map data (map images and the map shapes for sight-line checks), icons, sounds and weapon data from your local Counter-Strike 2 installation. Import needs all four.',
   mapPackFoundFine:
     'Data is read from your game files and stored in Spectra\'s data folder on this machine. Nothing is uploaded, and nothing from Counter-Strike ships with the app.',
 
@@ -205,7 +195,7 @@ export const common = {
   playerCardNoStateTitle: 'No player state for this match', // the whole-card tooltip when no state stream exists
   playerCardFollowTitle: 'Camera follows this player', // the follow marker's tooltip
   playerCardDeadTitle: 'Dead — showing last-known state', // the DEAD chip's tooltip
-  playerCardDeadLabel: 'DEAD', // the DEAD chip's text
+  playerCardDeadLabel: 'dead', // the DEAD chip's text
   playerCardNoStreamTitle: 'This replay has no player state stream', // the "no state" marker's tooltip
   playerCardNoStateLabel: 'no state', // the "no state" marker's text
   playerCardMuteLabel: 'Mute {name}', // the mute button's aria-label (fill: name = the player)

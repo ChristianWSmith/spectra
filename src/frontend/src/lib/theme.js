@@ -3,8 +3,7 @@
 // from VS Code dark+/light+ with the brand pair #28397F / #FBAC18
 // substituting VS Code's #007ACC/#0078d4 accents; the token blocks are
 // at the top of public/style.css (dark) and public/style-m3b.css
-// (light). Shared by main.js (boot), Settings and the command palette's
-// Toggle theme action.
+// (light). Shared by main.js (boot) and Settings.
 const KEY = 'spectra:theme'; // localStorage: 'light' | 'dark'
 
 export function getTheme() {
@@ -29,9 +28,4 @@ export function applyTheme(t) {
     /* non-fatal — the attribute still applies for this session */
   }
   return v;
-}
-
-export function toggleTheme() {
-  const next = document.documentElement.dataset.theme === 'light' ? 'dark' : 'light';
-  return applyTheme(next);
 }

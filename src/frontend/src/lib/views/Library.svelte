@@ -968,11 +968,10 @@
     if (next) synthPlayers = next;
   }
 
-  // matchupTeams resolves the Matchup cell's two display names — the
-  // FIRST name is always the team that finished CT, the second the team
-  // that finished T (both branches resolve per final side), which is what
-  // lets the cell colour each name by that team's START side. Returns
-  // null while neither source has answered (the cell then shows "—").
+  // matchupTeams resolves the Matchup cell's two display names: the first
+  // is the team that finished CT, the second the team that finished T
+  // (teams rows are keyed by the side they finished on). Returns null while neither
+  // source has answered (the cell then shows "—").
   function matchupTeams(m) {
     // Both demo clan names known: no need for the scoreboard fallback.
     if (m.ctName && m.tName) return { ct: m.ctName, t: m.tName };
@@ -1162,9 +1161,9 @@
             {@const matchNames = m ? matchupTeams(m) : null}
             {@const mapIcon = m ? mapIconURL(m.map, iconManifest) : null}
             <!-- The Matchup cell's names and both score cells share ONE colour rule: every colour on
-                 this row is the side that team STARTED on (teamClass over the row's stored
-                 sideSwitches). Sides switch at halftime, so the name's final side only picks WHICH
-                 start side it reads. -->
+                 this row is the side's own team colour through teamClass (team-a or team-b; A/B is set
+                 by the side the team finished on). Sides switch at halftime, so this never flips
+                 mid-match. -->
             {@const winnerSide = m && m.scoreCT > m.scoreT ? 'ct' : m && m.scoreT > m.scoreCT ? 't' : ''}
             {@const loserSide = m && m.scoreCT < m.scoreT ? 'ct' : m && m.scoreT < m.scoreCT ? 't' : ''}
             <tr
@@ -1190,9 +1189,14 @@
                   —
                 {/if}
               </td>
-              <!-- Split score columns: W = max(scoreCT, scoreT), L = min() — each axis has its own sort
-                   order (winner_score / loser_score in matchListSort). A draw has no winner or loser, so both
-                   cells stay neutral; a never-extracted or job-only row shows "—" in both. -->
+              <!-- Split score columns: W = max(scoreCT, scoreT), L =
+                   min() — the composite "13–9" line had no meaningful
+                   single sort order, each axis does (winner_score /
+                   loser_score in matchListSort). Colour is the row rule
+                   stated above: BOTH cells carry their team's colour
+                   through teamClass (the winner's / the loser's team). A draw has no winner or loser, so both cells
+                   stay neutral, and a never-extracted row shows "—" in
+                   both (the extracted_at gate above). -->
               <td class="num">
                 {#if !m || neverExt}
                   —

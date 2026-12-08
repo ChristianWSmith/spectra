@@ -115,7 +115,7 @@ const EXPECTED = {
   // the Library — its policy is 'fallback', always a directory to go
   // to) and +1 the new section H (enter the family with a full player
   // hash + query, leave it, click Profiles → the remembered FULL hash
-  // verbatim through the same resolveNavTarget the palette shares).
+  // verbatim through the same resolveNavTarget the rail uses).
   // app-dock 95 → 97 (2026-12-01, the folder's active marker): +2 — a
   // folded route lights the folder button while it stays collapsed, and
   // leaving the folded family clears it.

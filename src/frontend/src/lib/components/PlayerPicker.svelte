@@ -7,7 +7,7 @@
   // appears in the selected match, the career line when they do not)
   // behind a filter box.
   //
-  // Keyboard follows MatchPicker/CommandPalette: the filter input owns
+  // Keyboard follows MatchPicker: the filter input owns
   // focus, ↑↓ move the highlight, Enter selects, Esc closes (and returns
   // focus to the trigger); clicking outside closes. Rows are real buttons;
   // aria-activedescendant on the combobox points at the highlighted option.
@@ -245,7 +245,7 @@
     {#if cur}
       <span class="pp-trigger-name">{cur.name || cur.steamId}</span>
       {#if curRow}
-        <span class="chip side {curRow.side}">{(curRow.side || '?').toUpperCase()}</span>
+        <span class="chip keep-case side {curRow.side}">{(curRow.side || '?').toUpperCase()}</span>
       {/if}
       <span class="pp-trigger-id mono muted">{cur.steamId}</span>
     {:else}
@@ -288,7 +288,7 @@
               <span class="pp-line1">
                 <span class="pp-name">{p.name || p.steamId}</span>
                 {#if row}
-                  <span class="chip side {row.side}">{(row.side || '?').toUpperCase()}</span>
+                  <span class="chip keep-case side {row.side}">{(row.side || '?').toUpperCase()}</span>
                 {/if}
                 <span class="spacer"></span>
                 {#if row}

@@ -1238,7 +1238,7 @@ func (s *Store) GetCareer(steamID string) (*models.CareerRow, error) {
 // ListPlayers returns career summaries ("" = all), optionally filtered by a
 // case-insensitive name/steam-id LIKE, ordered by most-recent match first.
 // HUMANS ONLY (HumanOnlyBySteamID): a steam_id that is a bot in any match
-// never lists — this is the Profiles list, CommandPalette's player search
+// never lists — this is the Profiles list, the player picker's search
 // and Library's player facet, so a bot is unselectable even on a database
 // whose player_career still carries pre-rule bot rows.
 //

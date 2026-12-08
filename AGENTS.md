@@ -771,18 +771,20 @@ Canonical homes (extend these, don't fork them):
   floor-crossing flight splits).
 - **CSS:** one unique prefix per component (`mp-` MatchPicker, `pk-`
   MapPackPrompt, `pp-` PlayerPicker, …); concept classes have one spelling
-  in `style.css` — `.chip.badge-computed/.badge-inferred`, `.def`,
+  in `style.css` — `.chip.badge-inferred`, `.def`,
   `.field-label`, `.note-amber`, `.chip.ok/.bad/.busy/.idle`, `.toolbar`,
   `.view <name>-view`, `--fs-section`. Do not add a prefixed synonym for
   an existing concept.
+- **Chips are lowercase** (owner, 2026-12-08): the base `.chip` rule in `style.css` lowercases every chip's text. Keep a chip's case only for a name, code or value that owns its case (team and player names, CT/T, W/L, kill-flag codes, round labels, user-typed tokens, SQL types): add `keep-case` (or `keepCase` on `<Chip>`) and list it with a reason in `src/lib/chipcase.test.js`.
+  Write chip-only catalog strings in lowercase; the test fails a capitalized one in a chip's text position.
 - **Design language — color vs pattern:** the side pair is "CT blue"
   (`--ct`) / T-orange (`--t`). COLOR = the side at that moment (`--ct` /
   `--t`, swaps at side switches; per-round names via
   `teams.playerSideClassAt`, canvas via `renderer.js` `sideFromFlags`);
   PATTERN = team identity wherever the medium carries one (solid vs
   dashed series lines, solid vs striped bars/swatches, position like the
-  round-strip arrow); no pattern possible → the team's colour by its
-  FINAL side (`--team-a` / `--team-b` via `teams.teamClass` /
+  round-strip arrow); no pattern possible → the team's own colour
+  (`--team-a` / `--team-b`, A/B by the side it finished on, via `teams.teamClass` /
   `playerTeamClass`, R5); never pattern TEXT (no underline/strikethrough
   differentiation); never hard-code the hexes outside `renderer.js`'s
   documented `CT_COLOR`/`T_COLOR`; an unresolvable side stays

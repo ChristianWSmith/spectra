@@ -80,8 +80,8 @@ func OtherSide(side string) string {
 // This is the era-0 form of sideInEra and the Go twin of frontend
 // sideparity.js startSideFor/sideInEra (flips = |switches| % 2, with the
 // negative-count guard normalized to zero exactly like the JS
-// max(1, s+1) era math), so the team-identity colors and the replay's
-// Team filter key resolve the SAME start side from the same rule — the
+// max(1, s+1) era math), so the replay's Team filter key and the per-round
+// sides resolve the SAME start side from the same rule — the
 // parity lives HERE, never re-expressed in a caller's SQL. Unknown sides
 // ("", "CT", anything but ct/t) stay "" — missing data never gets a
 // guessed identity.

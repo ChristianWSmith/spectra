@@ -4186,7 +4186,7 @@ check(
   JSON.stringify(seeksNow().slice(seeksBase.length)),
 );
 check('the playhead reads the applied seed (readout → tick 256)', readout4().endsWith('tick 256'), readout4());
-// A no-promise rewrite (the palette's plain same-id jump): never seeks.
+// A no-promise rewrite (a plain same-id jump): never seeks.
 globalThis.__setQuery({});
 await sleep();
 check(
@@ -4195,7 +4195,7 @@ check(
   JSON.stringify(seeksNow().slice(seeksBase.length)),
 );
 check('and the playhead stays put (still tick 256)', readout4().endsWith('tick 256'), readout4());
-// A round-scope-ONLY rewrite (the palette's saved-filter jump, an
+// A round-scope-ONLY rewrite (a saved-filter jump, an
 // "events" drill with no stamped tick): the scope is FEED FILTER state —
 // it never moves the playhead, mid-session or at mount.
 globalThis.__setQuery({ roundFrom: '2', roundTo: '2' });

@@ -15,8 +15,8 @@
 // Both languages assert the same fixture — internal/rules/testdata/
 // sideparity.json — from internal/rules/sideparity_test.go (Go) and
 // frontend/src/lib/sideparity.test.js (node --test src/lib/sideparity.test.js).
-// RoundStrip consumes eraOf()/sideInEra() per cell; startSideFor (era 0)
-// feeds the team-identity name colors through lib/teams.js; teamKeyAt
+// RoundStrip consumes eraOf()/sideInEra() per cell; startSideFor is the
+// first-half side, for custom components (spectra/helpers); teamKeyAt
 // maps a round's side onto the TEAM behind it for per-team rollups;
 // sideAtRound maps a round NUMBER onto the side played in that round for
 // the per-round name colors (lib/teams.js playerSideClassAt); and
@@ -55,9 +55,8 @@ export function eraOf(index, flips) {
 
 // startSideFor returns the side the team that ENDED on `finalSide` played
 // in the FIRST half — 'ct' | 't', or null when finalSide is not a side
-// (missing data never gets a guessed side). This is the input for the
-// team-identity colors (started CT → indigo, started T → orange),
-// independent of the live side, which swaps at halftime. It is the
+// (missing data never gets a guessed side). Team colours do
+// not use it: a team's colour is its own (teams.js teamClass). It is the
 // era-0 form of sideInEra below.
 export function startSideFor(finalSide, sideSwitches) {
   return sideInEra(finalSide, sideSwitches, 0);
@@ -68,9 +67,7 @@ export function startSideFor(finalSide, sideSwitches) {
 // side in the LAST era is finalSide, so era e is finalSide flipped
 // (eras - 1 - e) times where eras = switches + 1; only the parity of that
 // count matters (and parity ignores the sign, so an era past the last one
-// still resolves). RoundStrip renders every cell's side label from this —
-// the one derivation behind both the strip arrows and the start-side name
-// colors, so they can never disagree.
+// still resolves). RoundStrip renders every cell's side label from this.
 export function sideInEra(finalSide, sideSwitches, era) {
   if (finalSide !== 'ct' && finalSide !== 't') return null;
   const s = Number.isFinite(sideSwitches) ? Math.trunc(sideSwitches) : 0;
@@ -82,7 +79,7 @@ export function sideInEra(finalSide, sideSwitches, era) {
 }
 
 // teamKeyAt maps the SIDE a team played in the counted round at `index`
-// to that TEAM, keyed by the team's FINAL side — the key lib/teams.js
+// to that TEAM, keyed by the side the team finished on — the key lib/teams.js
 // uses for display names and identity colors. Sides swap at every half,
 // so 'ct' names one team before the switch and the other after it: any
 // per-TEAM rollup (never per-side) resolves each round through this
@@ -104,7 +101,7 @@ export function teamKeyAt(side, index, counted, switches) {
 // among the COUNTED rounds (lib/rounds.js isCounted — knife and warmup
 // rounds never reach a switch, so they read as era 0, exactly like
 // RoundStrip's cells) picks the era, then sideInEra resolves `finalSide`
-// (the team's FINAL side) into it. RoundStrip derives its per-cell sides
+// (the side the team finished on) into it. RoundStrip derives its per-cell sides
 // through this helper, so the strip arrows and the per-round name colors
 // can never disagree. Returns null when the round is not in `rounds` or
 // finalSide is not a side — missing data never gets a guessed side.
@@ -124,7 +121,7 @@ export function sideAtRound(rounds, sideSwitches, roundNumber, finalSide) {
 
 // winnerTeamKey maps the WINNER of one round (its round number + the
 // side it was won by) onto the TEAM that won it, keyed by the team's
-// FINAL side — the key lib/teams.js names (teamNames) are keyed by, so
+// finish side — the key lib/teams.js names (teamNames) are keyed by, so
 // a round's winner cell can show a team NAME instead of the side name
 // that swaps meaning at halftime. Round-number based (through
 // sideAtRound), so a surface that re-filters its rows — counted-only

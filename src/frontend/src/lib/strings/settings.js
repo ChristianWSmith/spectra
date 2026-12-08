@@ -76,7 +76,7 @@ export const settings = {
 
   // CS2 assets panel
   cs2AssetsNote:
-    'Map data, icons and sounds are all read from your own Counter-Strike 2\n      installation on this machine — nothing is uploaded, and no Valve\n      assets ship with the app. Import needs all three.',
+    'Map data, icons, sounds and weapon data are read from your own Counter-Strike 2\n      install on this machine. Nothing is uploaded, and no Valve assets\n      ship with the app. Import needs all four.',
   factCs2Install: 'CS2 install',
   notFound: 'not found',
   manualChip: 'manual',
@@ -232,8 +232,8 @@ export const settings = {
   // definition on the card (saved/unsaved chip) and commits nothing —
   // Save rules is the one commit (see saveRules below).
   loadoutAccept: 'Accept',
-  loadoutCardSaved: 'Saved',
-  loadoutCardUnsaved: 'Unsaved',
+  loadoutCardSaved: 'saved',
+  loadoutCardUnsaved: 'unsaved',
   loadoutCardUnsavedTitle:
     'Accepted here but not applied yet — Save rules applies every accepted change and refreshes the analysis once.',
   loadoutQtyMaxed: 'At most {max} of these fit one player’s gear.',

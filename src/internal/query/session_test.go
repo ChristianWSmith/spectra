@@ -436,10 +436,11 @@ func TestSavedQueriesAndHistoryServiceFlow(t *testing.T) {
 	if _, err := st.SaveQuery("kinds", "SELECT 1", "dup"); err == nil {
 		t.Error("duplicate saved name accepted")
 	}
-	list, err := st.ListSavedQueries()
-	if err != nil || len(list) != 1 || list[0].ID != q.ID {
-		t.Fatalf("list = %+v (err %v)", list, err)
+	page, err := st.ListSavedQueriesPage("", 0)
+	if err != nil || len(page.Rows) != 1 || page.Rows[0].ID != q.ID {
+		t.Fatalf("list = %+v (err %v)", page.Rows, err)
 	}
+	list := page.Rows
 	if list[0].Description != "events grouped by kind" {
 		t.Errorf("listed description = %q, want the stored one", list[0].Description)
 	}

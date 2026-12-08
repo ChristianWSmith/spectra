@@ -4,7 +4,7 @@
 // action highlighters (NAV_ACTIONS active()) and the nav decision pair
 // (MATCH_FAMILY + PROFILE_FAMILY and isNavEnabled/resolveNavTarget — the
 // Match tab's and the Profiles tab's session-memory targets, shared by
-// the rail and the command palette),
+// the rail),
 // and the replay entry
 // resolvers (entrySeekTick — the ?tick= position contract: the ONLY
 // "where to jump" instruction, with the round scope as feed-filter
@@ -163,8 +163,8 @@ test('sidebar active(): exactly one action lights up per route', () => {
 });
 
 // --- resolveNavTarget / isNavEnabled: THE shared decision pair ------------
-// Both surfaces (App's rail, the command palette's Actions) resolve
-// through these, so they can never diverge about what an action does or
+// The rail resolves through these, so the disabled state and the target
+// can never diverge about what an action does or
 // whether it is live. ctx = { lastMatchHash, lastProfilesHash }: the
 // full hashes of the last match-family / profile-family routes the user
 // visited this session.
@@ -224,8 +224,8 @@ test('resolveNavTarget: fixed actions ignore the memory; the memory-backed actio
     '#/match/5/scoreboard?roundFrom=3',
   );
   // Unusable memory (empty / not a match / no id) → the fallback hash,
-  // never a broken target: the rail disables the button and the palette
-  // omits the row, so this leg is only a stray-click safety net.
+  // never a broken target: the rail disables the button, so this leg is
+  // only a stray-click safety net.
   assert.equal(resolveNavTarget(byLabel.Match, { lastMatchHash: '' }), '/library');
   assert.equal(resolveNavTarget(byLabel.Match, { lastMatchHash: '#/profiles' }), '/library');
   assert.equal(resolveNavTarget(byLabel.Match, { lastMatchHash: '#/match/0' }), '/library');
@@ -480,7 +480,7 @@ test('entrySeedPlan: a distinct seed applies the WHOLE current promise', () => {
 
 test('entrySeedPlan: a null component is never applied (absence promises nothing)', () => {
   const prev = entrySeed({ tick: '1200', loop: '1200,2400' }, LOOP_ROUNDS);
-  // The CommandPalette's plain same-id jump (no ?tick=, no round scope):
+  // A plain same-id jump (no ?tick=, no round scope):
   // never seeks, never disarms.
   assert.deepEqual(entrySeedPlan(prev, entrySeed({}, LOOP_ROUNDS)), {
     applySeek: false,

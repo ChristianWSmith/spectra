@@ -1,7 +1,7 @@
 /* M3 wave B — Combat/Profiles/FilterBar/Compare/Settings (agent-owned) — appended styles for Milestone 3.
    Prefixes: comb- (Combat), prof- (PlayerProfile),
    cmp- (compare/round-class chips), filt- (FilterBar
-   actions), sett- (Settings), voice-/clip-/kv-/rep-/cp-/plugin-/
+   actions), sett- (Settings), voice-/clip-/kv-/rep-/plugin-/
    expl- (its owning component).
 
    Layering: loaded third by index.html, after style.css (tokens/utilities/
@@ -438,98 +438,10 @@ label.filt-lab {
   accent-color: var(--accent);
 }
 
-/* M5 platform — Explorer/Reports/CommandPalette/Settings (plugins+theme)/
+/* M5 platform — Explorer/Reports/Settings (plugins+theme)/
    Replay clip recorder + light-theme tokens.
-   Prefixes: cp- (command palette), expl-/kv- (explorer), rep- (reports),
+   Prefixes: expl-/kv- (explorer), rep- (reports),
    sett- additions (appearance/plugins), clip- (replay recorder). */
-
-/* --- Command palette (cp-) --------------------------------------------------
-   The backdrop/panel pair is Dialog.svelte's (.dlg-back.top /
-   .dlg-panel, style.css); only the palette's own content classes remain
-   here. */
-
-.cp-input {
-  border: none;
-  border-bottom: 1px solid var(--border);
-  border-radius: 0;
-  padding: 12px 14px;
-  font-size: 1.02em;
-  background: var(--widget-bg);
-}
-
-.cp-input:focus-visible {
-  outline: none;
-  border-bottom-color: var(--accent);
-}
-
-.cp-body {
-  overflow-y: auto;
-  padding: 6px;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.cp-section {
-  font-size: 0.7rem;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.07em;
-  color: var(--muted);
-  padding: 8px 8px 3px;
-}
-
-.cp-item {
-  display: flex;
-  align-items: baseline;
-  gap: 10px;
-  width: 100%;
-  background: none;
-  border: none;
-  border-radius: var(--radius-md);
-  padding: 5px 8px;
-  line-height: 1.3;
-  color: var(--text);
-  text-align: left;
-  cursor: pointer;
-  font: inherit;
-}
-
-.cp-item.active {
-  background: var(--accent-12);
-}
-
-.cp-label {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.cp-hl {
-  color: var(--accent);
-}
-
-.cp-sub {
-  font-size: 0.82em;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.cp-empty {
-  padding: 14px 10px;
-  font-size: 0.9em;
-}
-
-.cp-foot {
-  display: flex;
-  gap: 14px;
-  padding: 6px 12px;
-  border-top: 1px solid var(--border);
-  font-size: 0.76em;
-}
 
 /* --- Explorer (expl-/kv-) --------------------------------------------------- */
 
@@ -862,20 +774,12 @@ label.filt-lab {
 }
 
 /* No dark base rule: light-only hover affordance. */
-[data-theme="light"] .cp-item:hover {
-  background: var(--list-hover);
-}
-
 [data-theme="light"] .dlg-panel {
   box-shadow: 0 12px 32px rgba(0, 0, 0, 0.15);
 }
 
 [data-theme="light"] .dlg-back {
   background: rgba(0, 0, 0, 0.35);
-}
-
-[data-theme="light"] .cp-item.active {
-  background: var(--accent-tint);
 }
 
 [data-theme="light"] .scrub-marker.kill {
@@ -1545,12 +1449,11 @@ label.filt-lab {
   clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%);
 }
 
-/* Selected rows (landmark feed, comparison/clutch rows, the command palette, data tables): a solid
+/* Selected rows (landmark feed, comparison/clutch rows, data tables): a solid
    3px accent bar on the left edge, drawn as an inset shadow so no box or column moves. Table rows
    paint the bar on their first cell (box-shadow on a <tr> is not drawn by every engine). */
 :root[data-colorblind="on"] .lm-row.active,
-:root[data-colorblind="on"] .cb-row.active,
-:root[data-colorblind="on"] .cp-item.active {
+:root[data-colorblind="on"] .cb-row.active {
   box-shadow: inset 3px 0 0 var(--accent);
 }
 :root[data-colorblind="on"] .data-table tbody tr.active > td:first-child {

@@ -1366,7 +1366,7 @@ console.log('K. Build plugin… (w23): the trigger, anatomy, user-only offer; th
 
 console.log('L. CS2 data re-reads when an extraction closes, whichever surface started it (no remount, no timer)');
 {
-  // The CS2 facts list: [install, map data, icons, sounds] dd values.
+  // The CS2 facts list: [install, map data, icons, sounds, weapon data] dd values.
   const cs2Panel = () =>
     $('section.panel').find((s) => s.querySelector('h2')?.textContent.includes('CS2 data'));
   const ddVals = () =>
@@ -1374,8 +1374,8 @@ console.log('L. CS2 data re-reads when an extraction closes, whichever surface s
   const dlBefore = cs2Panel()?.querySelector('dl.facts');
   const before = ddVals();
   check(
-    'L: before any payload the icons and sounds rows read "nothing read yet"',
-    before.length === 4 && before[2] === 'nothing read yet' && before[3] === 'nothing read yet',
+    'L: before any payload the icons, sounds and weapon data rows read "nothing read yet"',
+    before.length === 5 && before[2] === 'nothing read yet' && before[3] === 'nothing read yet' && before[4] === 'nothing read yet',
     JSON.stringify(before),
   );
   // The Go side now holds finished data: map 1 complete pack, 5 sounds
@@ -1430,9 +1430,10 @@ console.log('L2. the post-promote closing payload re-reads the live status (Sett
   const live = ddVals();
   check(
     'L2: after the promote closing payload no row reads none or nothing read yet',
-    live.length === 4 && live[1] !== 'none' && live[2] !== 'nothing read yet' && live[3] !== 'nothing read yet',
+    live.length === 5 && live[1] !== 'none' && live[2] !== 'nothing read yet' && live[3] !== 'nothing read yet',
     JSON.stringify(live),
   );
+  check('L2: the weapon data row reads Ready once weapons.json is on disk', live[4] === 'Ready', JSON.stringify(live));
   check('L2: the map data row shows the live pack count', live[1] === '1', JSON.stringify(live));
 }
 
@@ -1538,6 +1539,27 @@ console.log('M. CSS overrides: the Appearance buttons insert their rules; the st
     overrideSets().length === 1 && overrideSets()[0].args[1] === '',
     JSON.stringify(overrideSets().map((c) => c.args)),
   );
+
+  // Reset with colorblind mode On: the mode stays On, so its block is written back and the
+  // editor and the mode agree. (Colorblind is Off here, from the Off click above.)
+  cbBtn('On').click();
+  await sleep(20);
+  resetBtn?.click();
+  await sleep(20);
+  check(
+    'Reset with colorblind On writes the colorblind block back into the editor',
+    ta().value.includes('(colorblind: on)') && ta().value.includes(':root[data-colorblind="on"] {'),
+    ta().value,
+  );
+  check(
+    'Reset with colorblind On keeps the mode on and restyles the live element',
+    cbBtn('On').getAttribute('aria-pressed') === 'true' &&
+      document.documentElement.getAttribute('data-colorblind') === 'on' &&
+      styleEl().textContent.includes(':root[data-colorblind="on"] {'),
+    styleEl() && styleEl().textContent,
+  );
+  cbBtn('Off').click();
+  await sleep(20);
 }
 
 console.log('N. loadout editor: categories, quantities, the order block both ways, accept staging, commit, cancel');
