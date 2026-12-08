@@ -5,6 +5,7 @@
   import LoadBox from '../components/LoadBox.svelte';
   import {
     importDialog,
+    getContentNotices,
     importPaths,
     listMatchesPage,
     listMapNames,
@@ -34,6 +35,7 @@
   import { teamNames, teamClass } from '../teams.js';
   import { loadIconManifest, mapIconURL } from '../replay/icons.js';
   import { seed, remember } from '../viewstate.svelte.js';
+  import { createImportNotice } from '../importnotice.js';
   import StatusChip from '../components/StatusChip.svelte';
   import SortTh from '../components/SortTh.svelte';
   import ConfirmDialog from '../components/ConfirmDialog.svelte';
@@ -180,6 +182,13 @@
   const splicedImportRows = new Map(); // path -> { file, at }
   let demoError = $state('');
   let notice = $state('');
+  // The import-finish content line: how many of the recently finished matches
+  // have content Spectra doesn't know (importnotice.js gathers and reads them).
+  let importNoticeCount = $state(0);
+  const importNotice = createImportNotice({
+    fetchNotices: (id) => getContentNotices(id),
+    report: (n) => (importNoticeCount = n),
+  });
   // The one confirmation modal (ConfirmDialog.svelte) — see onDelete /
   // onDeleteFile / onFreeCopy for the three prompts this view opens.
   let confirmDlg = $state(null);
@@ -396,6 +405,7 @@
         // lands (backstop: a job-done that beats the post-enqueue jobs
         // read — settleImportDirRow is idempotent).
         if (d) settleImportDirRow(d);
+        importNotice.jobDone(d);
         refreshJobs().then(() => {
           if (d) settleImportDirRow(d);
         });
@@ -1054,6 +1064,14 @@
   {/if}
   {#if notice}
     <p class="muted" role="status">{notice}</p>
+  {/if}
+  {#if importNoticeCount > 0}
+    <p class="note-amber" role="status">
+      {importNoticeCount === 1 ? S.library.importNoticeOne : S.fill(S.library.importNoticeMany, { n: importNoticeCount })}
+      <button class="btn small" aria-label={S.library.dismissImportNotice} onclick={() => (importNoticeCount = 0)}>
+        <span class="codicon codicon-close" aria-hidden="true"></span>
+      </button>
+    </p>
   {/if}
 
   {#if problemsShown}

@@ -183,7 +183,8 @@ grenade it does not support adds nothing to the utility stats. A weapon the pars
 reported by the name the game gave it, when there is one. Each of these needs a Spectra update. A map
 or firearm whose CS2 data you have not read asks you to read the CS2 data again in Settings, then
 reprocess the match. The panel is computed each time you open the match, so it clears once the data is
-read, and it never needs a re-import.
+read, and it never needs a re-import. When an import or a reprocess finishes, the Library shows one line
+saying how many of the finished matches have such content; open the match to see what it is.
 
 # The tabs
 
