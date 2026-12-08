@@ -139,6 +139,76 @@ func (r *stagingRun) end() {
 	extractRunMu.Unlock()
 }
 
+// carryOver keeps the remembered data of the map units that this run did not
+// write: every live entry of a unit's directory that the staged directory
+// lacks is hard-linked into the staging root, so the whole-unit swap in promote
+// keeps it. A staged entry always wins. Hard links cost no space and no copy,
+// and the live files stay in place until promote renames the unit, so a
+// cancelled or failed run (which never promotes) leaves the live data untouched.
+func (r *stagingRun) carryOver(units ...extractUnit) error {
+	for _, u := range units {
+		if !u.isDir() {
+			continue
+		}
+		if err := mergeMissing(r.live.of(u), r.staged.of(u)); err != nil {
+			return fmt.Errorf("carry over %s: %w", u.name(), err)
+		}
+	}
+	return nil
+}
+
+// mergeMissing hard-links into staged every entry of live that staged lacks.
+// Where both have a directory, it recurses, so a re-extracted map keeps the
+// old files it did not rewrite. A file present in staged always wins.
+func mergeMissing(live, staged string) error {
+	entries, err := os.ReadDir(live)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil
+		}
+		return err
+	}
+	for _, e := range entries {
+		src, dst := filepath.Join(live, e.Name()), filepath.Join(staged, e.Name())
+		fi, err := os.Lstat(dst)
+		switch {
+		case err != nil:
+			if err := linkTree(src, dst); err != nil {
+				return fmt.Errorf("%s: %w", e.Name(), err)
+			}
+		case fi.IsDir() && e.IsDir():
+			if err := mergeMissing(src, dst); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// linkTree hard-links the file or directory tree at src to dst.
+func linkTree(src, dst string) error {
+	fi, err := os.Lstat(src)
+	if err != nil {
+		return err
+	}
+	if !fi.IsDir() {
+		return os.Link(src, dst)
+	}
+	if err := os.MkdirAll(dst, 0o755); err != nil {
+		return err
+	}
+	entries, err := os.ReadDir(src)
+	if err != nil {
+		return err
+	}
+	for _, e := range entries {
+		if err := linkTree(filepath.Join(src, e.Name()), filepath.Join(dst, e.Name())); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // swap is one unit's promote step, kept so a failed promote can roll back.
 type swap struct {
 	to, prev string

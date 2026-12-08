@@ -2554,3 +2554,21 @@ at the end of the section.
   (`src/internal/extract/smokegrowth_diag_test.go`, commit c48a1a51 on
   branch `work/smoke-growth`), which dumps per-frame rejection cells and
   our model's births per smoke from a demo.
+
+- **Active-duty map pool (2026-12-07)** — which maps are in the
+  Competitive Active Duty pool, and how the install says so. Install
+  signal (local probe via `cs2find text gamemodes.txt`, 2026-12-07): the
+  `templates#include` → `competitive` block lists the Competitive queue's
+  map groups by key (`mg_de_dust2` … `mg_cs_italy`), and each
+  `mapgroups` entry has a `grouptype`. Groups with `grouptype "active"`
+  that the competitive template names are dust2, inferno, mirage, nuke,
+  ancient, anubis, cache. `mg_de_train`, `mg_de_overpass`,
+  `mg_de_vertigo` are `"reserves"`. The stale `mg_active` group
+  (inferno, train, mirage, nuke, dust2, overpass, vertigo) is not in the
+  template and is ignored. Web: the seven current pool maps are ancient,
+  anubis, cache, dust2, inferno, mirage, nuke; Anubis replaced Train in
+  Premier Season 4 (21 January 2026), and Cache replaced Overpass on 8
+  July 2026 at the start of Premier Season 5 (the page quotes Valve's
+  announcement). **Source** — https://turbosmurfs.gg/article/cs2-map-pool
+  (fetched 2026-12-07). Single web source for the July change; the
+  install's grouptypes agree with it.

@@ -122,7 +122,6 @@ func TestExtractProgress(t *testing.T) {
 // the geometry stage still ticks for every supported map.
 func TestExtractProgressGeometryTicks(t *testing.T) {
 	type call struct{ done, total int }
-	geoMaps := SupportedRenderMaps()
 
 	t.Run("packs and geometry", func(t *testing.T) {
 		install := t.TempDir()
@@ -156,14 +155,16 @@ func TestExtractProgressGeometryTicks(t *testing.T) {
 			t.Errorf("pack progress = %v, want %v", packs, wantPacks)
 		}
 
-		// Geometry stage: no zero call, one tick per supported map (every
-		// job, the geometry-only ones included), done 1..len(geoMaps).
-		if len(geo) != len(geoMaps) {
-			t.Fatalf("geometry ticks = %d, want %d (one per supported map): %v", len(geo), len(geoMaps), geo)
+		// Geometry stage: no zero call, one tick per geometry job, done 1..total.
+		// A supported map with neither a radar pack nor a per-map VPK in the
+		// install is skipped (no job, no tick), so the jobs are the three packs.
+		wantGeo := wantPacks[len(wantPacks)-1].total
+		if len(geo) != wantGeo {
+			t.Fatalf("geometry ticks = %d, want %d (one per geometry job): %v", len(geo), wantGeo, geo)
 		}
 		for i, c := range geo {
-			if c.done != i+1 || c.total != len(geoMaps) {
-				t.Errorf("geometry call %d = %v, want {done:%d total:%d}", i, c, i+1, len(geoMaps))
+			if c.done != i+1 || c.total != wantGeo {
+				t.Errorf("geometry call %d = %v, want {done:%d total:%d}", i, c, i+1, wantGeo)
 			}
 		}
 	})
@@ -179,11 +180,9 @@ func TestExtractProgressGeometryTicks(t *testing.T) {
 		if len(packs) != 0 {
 			t.Errorf("pack progress = %v with no radar pack, want no call (packTotal 0)", packs)
 		}
-		if len(geo) != len(geoMaps) {
-			t.Fatalf("geometry ticks = %d, want %d: %v", len(geo), len(geoMaps), geo)
-		}
-		if last := geo[len(geo)-1]; last != (call{len(geoMaps), len(geoMaps)}) {
-			t.Errorf("last geometry call = %v, want the closing {%d %d}", last, len(geoMaps), len(geoMaps))
+		// Every supported map is absent (no VPK), so no geometry job runs.
+		if len(geo) != 0 {
+			t.Fatalf("geometry ticks = %d with no install, want 0: %v", len(geo), geo)
 		}
 	})
 }

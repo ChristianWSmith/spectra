@@ -33,7 +33,7 @@ type worldcolStats struct {
 // hull counts) the dev tool's `worldcol` report prints.
 func ExtractWorldCollision(cs2Dir, mapName, outDir string) (string, worldcolStats, error) {
 	var zero worldcolStats
-	if !supportedMaps[mapName] {
+	if !supportedMaps[mapName] && !(IsMapName(mapName) && mapVPKPresent(cs2Dir, mapName)) {
 		return "", zero, fmt.Errorf("worldcol: %s is not a supported map", mapName)
 	}
 	vpkPath := filepath.Join(cs2Dir, "maps", mapName+".vpk")

@@ -2,9 +2,13 @@ package main
 
 import (
 	"fmt"
+	"os"
+	"path/filepath"
+	"sort"
 	"strings"
 
 	"github.com/ChristianWSmith/spectra/internal/budget"
+	"github.com/ChristianWSmith/spectra/internal/data"
 	"github.com/ChristianWSmith/spectra/internal/mappack"
 )
 
@@ -45,6 +49,9 @@ type extractStep struct {
 	Count  int      `json:"count"`
 	Items  []string `json:"items"`
 	Errors []string `json:"errors"`
+	// Notes are non-failing findings: a pool-only map that could not be
+	// extracted, or a built-in map the install does not have (skipped).
+	Notes []string `json:"notes,omitempty"`
 }
 
 // extractReport is the outcome of runCS2Extraction, one entry per step in
@@ -108,7 +115,7 @@ func runCS2Extraction(cs2Dir string, progress func(family, stage string, done, t
 		return rep
 	}
 	defer run.end()
-	packs, render := stepMapPacks(cs2Dir, run.staged,
+	packs, render := stepMapPacks(cs2Dir, run.staged, rememberedMaps(data.MapsDir(), data.RenderGeometryDir()),
 		sink(assetFamilyMapPacks, assetStageExtract),
 		sink(assetFamilyMapPacks, assetStageGeometry), b)
 	rep.Steps = append(rep.Steps,
@@ -139,6 +146,11 @@ func runCS2Extraction(cs2Dir string, progress func(family, stage string, done, t
 // A failed promote emits no closing payload (the previous data is kept).
 // sink is nil when no progress is wanted.
 func promoteStaged(run *stagingRun, sink func(done, total int)) error {
+	// Remembered maps and their render geometry survive a run that no longer
+	// lists them: their live entries are carried into the staged units first.
+	if err := run.carryOver(unitMaps, unitRender); err != nil {
+		return err
+	}
 	if err := run.promote(allUnits...); err != nil {
 		return err
 	}
@@ -159,7 +171,7 @@ func notFoundStep(name string) extractStep {
 // It returns the two report rows: map packs, then render geometry (the
 // geometry row's Errors are the per-map geometry failures). The bundled meta
 // rides along so the hand-authored elevation_regions land in the pack.
-func stepMapPacks(cs2Dir string, d extractDirs, progress, geoProgress func(done, total int), b *budget.Budget) (packs, render extractStep) {
+func stepMapPacks(cs2Dir string, d extractDirs, remembered []string, progress, geoProgress func(done, total int), b *budget.Budget) (packs, render extractStep) {
 	if cs2Dir == "" {
 		return notFoundStep(stepNameMapPacks), notFoundStep(stepNameRender)
 	}
@@ -168,18 +180,122 @@ func stepMapPacks(cs2Dir string, d extractDirs, progress, geoProgress func(done,
 		mappack.WithGeometryProgress(geoProgress),
 		mappack.WithBundledMeta(bundledMapMeta),
 		mappack.WithBudget(b),
-		mappack.WithRenderGeometry(d.Render))
+		mappack.WithRenderGeometry(d.Render),
+		mappack.WithRememberedMaps(remembered))
+	var notes []string
 	if err != nil {
 		errs = append(errs, err.Error())
 	} else {
-		errs = append(errs, missingPackErrors(maps, errs)...)
+		var skipped []string
+		errs, notes = splitPoolFailures(errs, remembered)
+		var missing []string
+		missing, skipped = missingPackErrors(maps, errs, geo.Skipped)
+		errs = append(errs, missing...)
+		notes = append(notes, skipped...)
+		writeAbsentRecord(d.Maps, geo.Skipped)
 	}
-	packs = extractStep{Name: stepNameMapPacks, Count: len(maps), Errors: errs}
+	packs = extractStep{Name: stepNameMapPacks, Count: len(maps), Errors: errs, Notes: notes}
 	for _, m := range maps {
 		packs.Items = append(packs.Items, m.Map)
 	}
-	render = extractStep{Name: stepNameRender, Count: len(geo.Maps), Items: geo.Maps, Errors: geo.Errors}
+	geoErrs, geoNotes := splitPoolFailures(geo.Errors, remembered)
+	render = extractStep{Name: stepNameRender, Count: len(geo.Maps), Items: geo.Maps, Errors: geoErrs, Notes: geoNotes}
+	// A remembered map this run did not re-extract keeps its previous files
+	// (carried over at promote); say so, so the user can see it.
+	fresh := map[string]bool{}
+	for _, m := range packs.Items {
+		fresh[m] = true
+	}
+	for _, m := range geo.Maps {
+		fresh[m] = true
+	}
+	for _, m := range remembered {
+		if !fresh[m] {
+			packs.Notes = append(packs.Notes, fmt.Sprintf("%s: not re-extracted from the install; previous data kept", m))
+		}
+	}
 	return packs, render
+}
+
+// rememberedMaps lists the maps the user already has in the live data: a map
+// dir under mapsDir with any file in it, or a <map>.render under renderDir.
+// Partial data counts (radar without geometry, and so on). It is read before
+// the run stages anything, so it describes what the user has now.
+func rememberedMaps(mapsDir, renderDir string) []string {
+	set := map[string]bool{}
+	if entries, err := os.ReadDir(mapsDir); err == nil {
+		for _, e := range entries {
+			if e.IsDir() && mappack.IsMapName(e.Name()) {
+				if files, err := os.ReadDir(filepath.Join(mapsDir, e.Name())); err == nil && len(files) > 0 {
+					set[e.Name()] = true
+				}
+			}
+		}
+	}
+	if entries, err := os.ReadDir(renderDir); err == nil {
+		for _, e := range entries {
+			if name, ok := strings.CutSuffix(e.Name(), ".render"); ok && !e.IsDir() && mappack.IsMapName(name) {
+				set[name] = true
+			}
+		}
+	}
+	out := make([]string, 0, len(set))
+	for m := range set {
+		out = append(out, m)
+	}
+	sort.Strings(out)
+	return out
+}
+
+// absentRecordName is the file, in the maps directory, that lists the built-in
+// maps the last extraction found absent from the install (one name per line).
+const absentRecordName = "absent.txt"
+
+// minInstallMaps is how many of the built-in ten a real install must have. An
+// install with fewer (an empty or partial pak) fails the run rather than
+// succeeding with almost nothing.
+const minInstallMaps = 5
+
+// splitPoolFailures separates per-map failures of maps outside the built-in
+// ten (pool-only maps, which may be new to the install's format) into notes,
+// so they neither fail the run nor block the others. Every other error stays
+// an error, including fatal ones that name no map.
+func splitPoolFailures(errs []string, remembered []string) (failed, notes []string) {
+	builtin := map[string]bool{}
+	for _, m := range mappack.BuiltinMaps() {
+		builtin[m] = true
+	}
+	kept := map[string]bool{}
+	for _, m := range remembered {
+		kept[m] = true
+	}
+	for _, e := range errs {
+		name, detail, ok := strings.Cut(e, ": ")
+		switch {
+		case ok && kept[name]:
+			// The user already has this map: its previous files are kept.
+			notes = append(notes, fmt.Sprintf("%s (re-extract failed; previous data kept): %s", name, detail))
+		case ok && !builtin[name] && mappack.IsMapName(name):
+			notes = append(notes, fmt.Sprintf("%s (pool map, not extracted; the other maps are unaffected): %s", name, detail))
+		default:
+			failed = append(failed, e)
+		}
+	}
+	return failed, notes
+}
+
+// writeAbsentRecord records, in the staged maps directory, which built-in maps
+// the last extraction found absent from the install. The import gate requires
+// the built-in ten minus this record. A nil list writes an empty record. Failing
+// to write it is not fatal: the gate then keeps requiring every built-in map.
+func writeAbsentRecord(mapsDir string, absent []string) {
+	var buf strings.Builder
+	for _, m := range absent {
+		if mappack.IsBuiltinMap(m) {
+			buf.WriteString(m + "\n")
+		}
+	}
+	_ = os.WriteFile(filepath.Join(mapsDir, absentRecordName), []byte(buf.String()), 0o644)
 }
 
 // extractMapPacks is the map-pack entry the step calls. A variable so a test
@@ -192,7 +308,7 @@ var extractMapPacks = mappack.ExtractMapPacksAndGeometry
 // already reported as a failure. A supported map with no pack is a failed
 // step (the run is not promoted), never a silent skip. The caller passes the
 // step's written maps and its per-map errors.
-func missingPackErrors(maps []mappack.ExtractResult, errs []string) []string {
+func missingPackErrors(maps []mappack.ExtractResult, errs []string, skipped []string) (missing, skippedNotes []string) {
 	have := make(map[string]bool, len(maps)+len(errs))
 	for _, m := range maps {
 		have[m.Map] = true
@@ -202,13 +318,25 @@ func missingPackErrors(maps []mappack.ExtractResult, errs []string) []string {
 			have[name] = true
 		}
 	}
-	var out []string
-	for _, m := range mappack.SupportedRenderMaps() {
-		if !have[m] {
-			out = append(out, fmt.Sprintf("%s: no radar pack in the CS2 install", m))
+	skip := make(map[string]bool, len(skipped))
+	for _, m := range skipped {
+		skip[m] = true
+	}
+	present := 0
+	for _, m := range mappack.BuiltinMaps() {
+		switch {
+		case have[m]:
+			present++
+		case skip[m]:
+			skippedNotes = append(skippedNotes, fmt.Sprintf("%s: not in the CS2 install (skipped)", m))
+		default:
+			missing = append(missing, fmt.Sprintf("%s: no radar pack in the CS2 install", m))
 		}
 	}
-	return out
+	if present < minInstallMaps && len(missing)+len(skippedNotes) > 0 {
+		missing = append([]string{fmt.Sprintf("the CS2 install has only %d of the %d built-in maps; it looks partial or empty", present, len(mappack.BuiltinMaps()))}, missing...)
+	}
+	return missing, skippedNotes
 }
 
 // stepIcons extracts the equipment and map icons into outDir. opts carry the
