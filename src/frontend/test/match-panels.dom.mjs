@@ -1528,6 +1528,9 @@ console.log('MH. match header (the Match view): the identity draws the header, t
   voiceGate.go();
   await settle(4);
   check('MH4 the voice slot settles, and the lock badge shows for an encrypted match without its key', !host.querySelector('.voice-slot.pending') && !!host.querySelector('.match-header .voice-badge'));
+  // The header's map logo: its wrapper is in the header, and a logo that shows is labelled with the map's name (no bare, broken image).
+  const logoImg = host.querySelector('.match-header .match-logo img');
+  check('MH4 the header has the map logo wrapper, and any logo it shows carries the map name as alt text', !!host.querySelector('.match-header .match-logo') && (!logoImg || logoImg.alt.length > 0), logoImg ? logoImg.alt : 'no logo');
   // Scoped to the visible content. The pre-mounted tabs load hidden (.warm-hidden, height 0, never painted), and their
   // own frames may still be busy here; holding the visible first paint is what this check owns.
   const visibleBusy = [...host.querySelectorAll('.load-busy')].filter((el) => !el.closest('.warm-hidden'));

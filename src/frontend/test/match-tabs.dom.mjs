@@ -314,9 +314,36 @@ window.history.replaceState(null, '', '#/match/7/aim/weapons');
 root = await mountTabs({ context: M7, props: { tab: 'Aim', sub: 'weapons' } });
 check('loading aim/weapons selects the Weapons sub-tab',
   JSON.stringify(selectedSubs(root)) === JSON.stringify([S.match.aimSubWeapons]), JSON.stringify(selectedSubs(root)));
+vs.resetViewState();
 root = await mountTabs({ context: M7, props: { tab: 'Aim', sub: 'nope' } });
 check('an unknown URL sub-tab falls back to Encounters',
   JSON.stringify(selectedSubs(root)) === JSON.stringify([S.match.aimSubEncounters]), JSON.stringify(selectedSubs(root)));
+
+// --- (l) each tab remembers its own sub-tab: a pick holds when the tab is left and returned to; a URL sub-tab wins ---
+vs.resetViewState();
+console.log('L. each tab remembers its own sub-tab across a tab switch; a URL sub-tab wins over the remembered one');
+window.history.replaceState(null, '', '#/match/7/combat');
+root = await mountTabs({ context: M7, props: { tab: 'Combat' } });
+subTabNamed(root, S.combat.tradesHeading)?.click();
+await settle(20);
+check('the Trades pick is written into the hash', window.location.hash === '#/match/7/combat/trades', window.location.hash);
+window.history.replaceState(null, '', '#/match/7/economy');
+root = await mountTabs({ context: M7, props: { tab: 'Economy' } });
+check('the Economy tab shows its own first sub-tab (no memory of Combat)',
+  JSON.stringify(selectedSubs(root)) === JSON.stringify([S.economy.panelOverview]), JSON.stringify(selectedSubs(root)));
+window.history.replaceState(null, '', '#/match/7/combat');
+root = await mountTabs({ context: M7, props: { tab: 'Combat' } });
+check('returning to Combat with no sub in the URL shows the remembered Trades',
+  JSON.stringify(selectedSubs(root)) === JSON.stringify([S.combat.tradesHeading]), JSON.stringify(selectedSubs(root)));
+check('the remembered sub-tab is written back into the hash', window.location.hash === '#/match/7/combat/trades', window.location.hash);
+window.history.replaceState(null, '', '#/match/7/combat/clutches');
+root = await mountTabs({ context: M7, props: { tab: 'Combat', sub: 'clutches' } });
+check('a URL sub-tab wins over the remembered one (Clutches, not Trades)',
+  JSON.stringify(selectedSubs(root)) === JSON.stringify([S.combat.clutchesHeading]), JSON.stringify(selectedSubs(root)));
+subTabNamed(root, S.combat.tradesHeading)?.click();
+await settle(20);
+check('a pick after arriving on a URL sub-tab shows the picked one',
+  JSON.stringify(selectedSubs(root)) === JSON.stringify([S.combat.tradesHeading]), JSON.stringify(selectedSubs(root)));
 window.history.replaceState(null, '', '#/library');
 
 // --- (j) the pre-mount: the other tabs mount hidden, one per step, after the overview ---
@@ -375,6 +402,7 @@ const pause = (ms) => new Promise((r) => setTimeout(r, ms));
 }
 
 // --- K. the sub-tab pre-mount: each sub-tab panel not shown mounts hidden after its tab, one per sub step ---
+vs.resetViewState();
 console.log('K. the sub-tab panels pre-mount hidden after their tab, one per PREMOUNT_SUBTAB_STEP_MS; the shown sub-tab is unchanged');
 {
   const SUB_STEP_MS = 250; // lib/warm.js PREMOUNT_SUBTAB_STEP_MS

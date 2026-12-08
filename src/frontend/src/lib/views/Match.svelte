@@ -20,6 +20,7 @@
   import SortTh from '../components/SortTh.svelte';
   import StatCard from '../components/StatCard.svelte';
   import HelpButton from '../components/HelpButton.svelte';
+  import { loadIconManifest, mapIconURL } from '../replay/icons.js';
   // Tier 1 of the loading ladder (PRODUCT.md "### Defaults"): the
   // replay's data bundle, warmed in the BACKGROUND from this screen.
   import { preloadReplay } from '../replay/preload.js';
@@ -76,6 +77,15 @@
   let rounds = $state([]);
   let scoreboard = $state([]);
   let tab = $state('Overview');
+  // The map's logo for the header: the icons manifest, read once per mount (the same source as the
+  // Library rows). A missing logo is null; a logo that fails to load is dropped (logoBroken), so no
+  // broken image shows.
+  let iconManifest = $state(null);
+  loadIconManifest().then((m) => {
+    iconManifest = m;
+  });
+  let logoBroken = $state('');
+  const mapLogo = $derived(match ? mapIconURL(match.map, iconManifest) : null);
 
   let warnings = $state(null); // null = not loaded; then the page {messages,total}
   // Render cap for the warnings list: the DOM NEVER grows unbounded
@@ -393,10 +403,19 @@
           </span>
         </p>
       </div>
+      <!-- The map's logo (the same source as the Library rows), centred in the
+           space between the content on the left and the help button on the right.
+           The wrapper stretches to the header's height and the image sits inside
+           it absolutely, so the logo adds no height. The wrapper is always here
+           (it takes the free space), so the help button stays at the right end. -->
+      <div class="match-logo">
+        {#if mapLogo && mapLogo !== logoBroken}
+          <img src={mapLogo} alt={match.map} onerror={() => (logoBroken = mapLogo)} />
+        {/if}
+      </div>
       <!-- The view's help affordance (HelpButton.svelte): ONE `?` in
-           the header, right of the .spacer, targeting the section of
+           the header, right of the logo, targeting the section of
            the tab you are on (helpSection above — per-tab, one button). -->
-      <div class="spacer"></div>
       <HelpButton section={helpSection} {openDocs} />
     </header>
 
@@ -482,5 +501,23 @@
   .voice-slot.pending {
     display: inline-block;
     min-width: 1.6em;
+  }
+  /* The map logo: the free space of the header between the content and the help button. The wrapper
+     stretches to the header's height and the image is absolute inside it, so the logo adds no height.
+     object-fit keeps the aspect ratio; overflow and min-width 0 let it shrink rather than overlap. */
+  .match-logo {
+    flex: 1;
+    min-width: 0;
+    align-self: stretch;
+    position: relative;
+    overflow: hidden;
+  }
+  .match-logo img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    pointer-events: none;
   }
 </style>
