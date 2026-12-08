@@ -1,6 +1,6 @@
 // combatpanel.svelte.js — the data layer the two Combat panels share (Kill tags and
 // Clutches): the match's list read with its side data (players, rounds, side
-// switches, tick rate), the error line, the loop length read once at mount, the
+// switches, tick rate), the error line, the
 // team colour of a name, and the replay a row opens. A panel passes the list
 // read and what to do with the list; the rest is here. Call it once at the top
 // level of the component.

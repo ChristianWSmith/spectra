@@ -149,7 +149,7 @@
 {/snippet}
 
 <!-- The default ▶ copy (caller-supplied seekTitle/seekLabel win): the row
-     action is WATCH — a loop of the user's loop length opens around the
+     action is WATCH — a loop opens around the
      event and playback starts at the LOOP'S START (owner ruling
      2026-11-18) — true in BOTH consumers (Replay's feed arms the loop in
      place; CompareRounds' actor-less rows stamp the same anchor as their

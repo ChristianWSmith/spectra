@@ -251,9 +251,9 @@ rejected).
 
 ### Never
 
-- **Defuse maps only.** Spectra supports defuse maps (base name `de_`, the rule
-  in `mappack.IsMapName`). Other maps, such as the `cs_` hostage maps, are never
-  offered, read or stored as map data.
+- **Non-defuse maps.** Spectra supports defuse maps only (base name `de_`, the
+  rule in `mappack.IsMapName`). Other maps, such as the `cs_` hostage maps, are
+  never offered, read or stored as map data.
 - **3D replay.**
 - **In-engine first-person playback.**
 - **Anything touching the running CS2 process** — overlays, hooks, live

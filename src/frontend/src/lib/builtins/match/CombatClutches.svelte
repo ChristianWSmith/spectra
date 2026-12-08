@@ -20,7 +20,7 @@
   const id = $derived(context.matchId);
 
   let clutches = $state([]);
-  // The match's clutches and its side data, with the error line and the loop length.
+  // The match's clutches and its side data, with the error line.
   const combat = combatPanel(
     () => spectra,
     () => id,
