@@ -162,25 +162,32 @@
   // The focus request: the round a route asked for, scrolled into view once per request.
   let focus = $state(null);
 
-  // The route's request (openUtilityLog): the kinds it names are the kinds the log shows, and the round
-  // it names is expanded and scrolled to. Applied ONCE per request, on the log sub-tab, once the rows are
-  // in (on the log sub-tab, or the whole panel with no sub-tab); a user's own filter or collapse stands after.
-  // kinds is a comma list in the URL.
+  // The route's request (openUtilityLog): the kinds it names are the kinds the log shows, the thrower
+  // filter is cleared so the round's throws really show, and the round it names is expanded and
+  // scrolled to. Applied ONCE per request, on the log sub-tab, once the rows are in. The request is this
+  // instance's own filter (no onfilters write): the shared record keeps the user's filter, so the charts
+  // are not filtered by a link's preset. A user's own filter or collapse stands after. kinds is a comma
+  // list in the URL. With no request, the applied key is forgotten, so the same link applies again.
   const requestKinds = $derived(
     typeof kinds === 'string' ? kinds.split(',').filter(Boolean) : Array.isArray(kinds) ? kinds : [],
   );
   const requestRound = $derived(expandRound == null || expandRound === '' ? null : Number(expandRound));
   let appliedRequest = null;
   $effect(() => {
+    if (requestKinds.length === 0 && requestRound == null) {
+      appliedRequest = null;
+      return;
+    }
     if (!(sub === null || sub === 'log') || view.rows.length === 0) return;
-    if (requestKinds.length === 0 && requestRound == null) return;
     const key = [context.matchId, requestKinds.join(','), requestRound ?? ''].join('|');
     if (key === appliedRequest) return;
     appliedRequest = key;
-    if (requestKinds.length > 0) {
-      const all = [...new Set(view.rows.map((r) => r.kind).filter(Boolean))];
-      setFilt({ ...filt, kindOff: all.filter((k) => !requestKinds.includes(k)) });
-    }
+    const all = [...new Set(view.rows.map((r) => r.kind).filter(Boolean))];
+    filt = {
+      ...filt,
+      kindOff: requestKinds.length > 0 ? all.filter((k) => !requestKinds.includes(k)) : filt.kindOff,
+      throwerF: '',
+    };
     if (requestRound != null) {
       open = seedExpanded(requestRound, (n) => view.rows.some((r) => r.round === n));
       if (open.length) focus = { round: requestRound };
