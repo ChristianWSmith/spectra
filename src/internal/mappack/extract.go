@@ -198,6 +198,9 @@ type extractConfig struct {
 	// data before the run stages anything). Each is re-extracted from the
 	// install when the install has it, and otherwise kept by the caller.
 	remembered []string
+	// mapSet is the run's selected maps (WithMapSet). nil = the default
+	// selection: the active-duty pool plus remembered.
+	mapSet []string
 	// geometryProgress, when non-nil, is called once per COMPLETED geometry
 	// job (WithGeometryProgress): the "geometry" stage, its own total — one
 	// job per supported map, counted whether or not its geometry was written.
@@ -208,6 +211,13 @@ type extractConfig struct {
 // the run's supported set, so each is re-extracted from the install.
 func WithRememberedMaps(names []string) ExtractOption {
 	return func(c *extractConfig) { c.remembered = names }
+}
+
+// WithMapSet names the maps this run extracts: the selection the service
+// resolved (SelectMaps). Without it the run uses DefaultMapSet (the pool read
+// from pak01 plus the remembered maps).
+func WithMapSet(names []string) ExtractOption {
+	return func(c *extractConfig) { c.mapSet = names }
 }
 
 // WithRenderGeometry makes every supported map's render geometry part of its
@@ -319,7 +329,7 @@ func ExtractMapPacksAndGeometry(cs2Dir, outDir string, opts ...ExtractOption) (m
 	}
 	// The run's map set is read once: the built-in ten, the install's
 	// active-duty pool, and every map already extracted under outDir.
-	want := runMapSet(v, cfg.remembered)
+	want := runMapSet(v, cfg.mapSet, cfg.remembered)
 	var jobs []mapJob
 	if v != nil {
 		for _, radarPath := range v.names(radarPrefix, radarSuffix) {

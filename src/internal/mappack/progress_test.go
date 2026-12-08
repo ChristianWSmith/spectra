@@ -49,7 +49,7 @@ func TestExtractProgress(t *testing.T) {
 		buildVPK(t, csgo, files)
 
 		var calls []call
-		_, _, errs, err := ExtractMapPacksAndGeometry(install, t.TempDir(),
+		_, _, errs, err := ExtractMapPacksAndGeometry(install, t.TempDir(), WithMapSet([]string{"de_ancient", "de_anubis", "de_cache"}),
 			WithProgress(func(done, total int) { calls = append(calls, call{done, total}) }))
 		if err != nil {
 			t.Fatal(err)
@@ -138,7 +138,7 @@ func TestExtractProgressGeometryTicks(t *testing.T) {
 		buildVPK(t, csgo, files)
 
 		var packs, geo []call
-		_, _, errs, err := ExtractMapPacksAndGeometry(install, t.TempDir(),
+		_, _, errs, err := ExtractMapPacksAndGeometry(install, t.TempDir(), WithMapSet([]string{"de_ancient", "de_anubis", "de_cache"}),
 			WithProgress(func(done, total int) { packs = append(packs, call{done, total}) }),
 			WithGeometryProgress(func(done, total int) { geo = append(geo, call{done, total}) }),
 			WithRenderGeometry(t.TempDir()))
