@@ -702,10 +702,11 @@ label.filt-lab {
 
 /* --- Light theme (M5 §2.6) --------------------------------------------------
    VS Code Light+ derived: editor #ffffff, sidebar/list chrome #f8f8f8,
-   inputs #ffffff/#cecece, terminal selection #add6ff; the brand is the muted
-   violet #5b4f8c (primary buttons, focus, badges, checked boxes). The accent
-   is near-black here (white in dark) for active-state highlights, and the warn
-   yellow is darkened to #6e5a00. Applied via [data-theme="light"] by theme.js. */
+   inputs #ffffff/#cecece. Colour belongs to data: the primary fill (--brand) is
+   near-black here and white in dark, with its text (--btn-primary-fg) flipped to
+   match; the accent is the same near-black for active states; --view, the list
+   and selection greys are neutral; warn yellow is darkened to #6e5a00 and is
+   used only for real cautions. Applied via [data-theme="light"] by theme.js. */
 
 :root[data-theme="light"] {
   color-scheme: light;
@@ -716,9 +717,9 @@ label.filt-lab {
   --inset: rgba(0, 0, 0, 0.04);
   --text: #333333;
   --muted: #616161;
-  --brand: #5b4f8c;
-  --brand-hover: #4b4175; /* darkened, per button.hoverBackground light */
-  --brand-active: #3f3566;
+  --brand: #1f1f1f; /* primary action fill: near-black in light (white text on it) */
+  --brand-hover: #3a3a3a;
+  --brand-active: #000000;
   /* Accent: near-black in light (white in dark). Text on an accent fill is --bg (white). */
   --accent: #1f1f1f;
   --accent-tint: rgba(0, 0, 0, 0.07);
@@ -736,15 +737,15 @@ label.filt-lab {
   --warn-06: rgba(110, 90, 0, 0.06);
   /* Neutral list hover (VS Code light list.hoverBackground) */
   --list-hover: #f0f0f0;
-  --list-hover-strong: #e5e1f1;
+  --list-hover-strong: #e2e2e2;
   --input-bg: #ffffff;
   --input-border: #cecece;
-  --focus: #5b4f8c; /* focusBorder -> brand */
-  --view: #4b4175; /* the view marker: a dark violet on the light surface */
+  --focus: #1f1f1f; /* focus ring: near-black, the light accent */
+  --view: #4d4d4d; /* the view marker: a neutral dark grey (8.0:1 on the panel) */
   --btn-border: rgba(0, 0, 0, 0.1); /* button.border #0000001a */
   --btn-bg: #e5e5e5; /* button.secondaryBackground */
   --btn-hover-bg: #cccccc; /* button.secondaryHoverBackground */
-  --btn-primary-fg: #ffffff;
+  --btn-primary-fg: #ffffff; /* text, icons and check marks on a --brand fill (16.5:1 on #1f1f1f) */
   /* Floating widgets (editorWidget.background — popovers/modals/tooltips) */
   --widget-bg: #f8f8f8;
   --scroll-thumb: rgba(100, 100, 100, 0.4); /* scrollbarSlider light */
@@ -752,7 +753,7 @@ label.filt-lab {
   --scroll-thumb-active: #b0b0b0;
   --editor-bg: #ffffff;
   --editor-fg: #333333;
-  --editor-sel: #add6ff; /* light selection */
+  --editor-sel: #d4d4d4; /* light selection (neutral grey) */
   --tab-strip: #f8f8f8;
   --tab-active-bg: #ffffff;
   --tab-inactive-fg: #616161;

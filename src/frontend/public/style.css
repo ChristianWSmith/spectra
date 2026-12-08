@@ -1,13 +1,12 @@
 /* spectra — VS Code-derived dark modern theme (default).
    Surfaces/chrome follow VS Code Dark Modern (editor #1f1f1f, sidebar/list
    #181818, inputs #313131/#3b3b3b, secondary-button hover #2b2b2b, selection
-   #04395e → violet-shifted, focus #007fd4 → violet-shifted). Colour roles:
-   --brand (muted violet #5b4f8c) fills primary buttons, checked boxes and
-   badges; --accent is WHITE in dark (near-black in light) and marks active
-   states (tabs, selected rows, sorted headers, hover edges); --warn (yellow)
-   carries warning / caution / flagged state only. The violet sits between the
-   team pair (lime, magenta) and clear of the CT blue, so the side and team
-   colours are the only loud hues on the chrome. Light mode lives in
+   #04395e → neutral-shifted, focus #007fd4 → white). Colour belongs to DATA:
+   the sides (CT blue, T orange) and teams (lime, magenta) are the only hues in
+   the chrome. Solid fill = action (primary button: white in dark, near-black in
+   light, with the text flipped to match). Outline or underline = selection or
+   a link, never a fill. Warning yellow appears only on real warnings and
+   cautions (muted audio, stale data). Light mode lives in
    style-m3b.css under [data-theme="light"], derived from Light+.
 
    Layering (index.html loads in this order): this file is the base layer —
@@ -38,10 +37,11 @@
   --text: #cccccc; /* terminal/default foreground */
   --muted: #989898; /* descriptions, placeholders (was #969696: 4.40:1 on input-bg #313131, now 4.51:1) */
   /* Brand pair — VS Code's #007ACC/#0078d4 substitutions */
-  /* Brand: muted violet (OKLCh hue 291). White button text 7.14:1. Hover and active step darker. */
-  --brand: #5b4f8c;
-  --brand-hover: #6a5da0;
-  --brand-active: #4b4175;
+  /* Brand = the PRIMARY ACTION fill. Neutral: near-white in dark (text on it is --btn-primary-fg,
+     near-black), so the primary button reads as the action without a hue. Hover/active dim it. */
+  --brand: #f2f2f2;
+  --brand-hover: #d6d6d6;
+  --brand-active: #bdbdbd;
   /* Accent: WHITE in dark (light re-declares it near-black). Active tab edge, selected markers,
      hover borders. Text on an accent fill uses --bg (dark on white, white on near-black). */
   --accent: #f2f2f2;
@@ -63,11 +63,11 @@
      amber: the replay drawing is outside the palette change. */
   --replay-amber: #fbac18;
   --replay-amber-55: rgba(251, 172, 24, 0.55);
-  /* A component placed on a view (the match or profile view): light violet, 8.1:1 on the panel. */
-  --view: #b3a8dc;
+  /* A component placed on a view (the match or profile view): a neutral light grey (10.2:1 on the panel). */
+  --view: #c4c4c4;
   /* Lists (list.* — neutral hover per Dark Modern, violet-grey selection) */
   --list-hover: #2a2d2e; /* list.hoverBackground */
-  --list-hover-strong: #37334a;
+  --list-hover-strong: #383838;
   /* Controls */
   --input-bg: #313131; /* input.background */
   --input-border: #3b3b3b; /* input.border */
@@ -77,7 +77,7 @@
   --btn-border: rgba(255, 255, 255, 0.1); /* button.border #ffffff1a */
   --btn-bg: transparent; /* button.secondaryBackground #00000000 */
   --btn-hover-bg: #2b2b2b; /* button.secondaryHoverBackground */
-  --btn-primary-fg: #ffffff;
+  --btn-primary-fg: #161616; /* text AND icons AND check marks drawn on a --brand fill (16.2:1) */
   /* Floating widgets (editorWidget.background — popovers/modals/tooltips) */
   --widget-bg: #202020;
   /* Dark render stage (replay stage, heat canvas) */
@@ -89,7 +89,7 @@
   /* Editor / terminal surfaces (editor.*, terminal.*) */
   --editor-bg: #1f1f1f;
   --editor-fg: #cccccc;
-  --editor-sel: #443c6b; /* terminal.selectionBackground (violet) */
+  --editor-sel: #3d3d3d; /* terminal.selectionBackground (neutral grey) */
   /* Tabs (editorGroupHeader.tabs* / tab.*) */
   --tab-strip: #181818;
   --tab-active-bg: #1f1f1f;
@@ -658,6 +658,7 @@ button.chip:focus-visible {
   color: var(--danger);
 }
 
+/* WARN: a real caution state only (audio muted, a source muted). Never an ordinary action. */
 .btn.warn {
   border-color: var(--warn);
   color: var(--warn);
@@ -681,6 +682,36 @@ button.chip:focus-visible {
 .btn:disabled {
   opacity: 0.4;
   cursor: not-allowed;
+}
+
+/* A disabled PRIMARY must not read as an enabled grey button: no solid fill, a faint dashed
+   outline and muted text (the solid fill is what says "action"). */
+.btn.primary:disabled,
+.btn.primary:disabled:hover,
+.btn.primary:disabled:active {
+  opacity: 1;
+  background: color-mix(in srgb, var(--brand) 8%, transparent);
+  border: 1px dashed color-mix(in srgb, var(--brand) 45%, transparent);
+  color: var(--muted);
+}
+
+/* The focus ring sits 2 px outside a button, with a gap, so it stays visible on a white primary. */
+.btn:focus-visible {
+  outline-offset: 2px;
+}
+
+/* A toggled-on button (a state, not a warning): outline and accent text, never a fill. */
+.btn.on {
+  color: var(--accent);
+  border-color: var(--accent);
+  background: var(--accent-tint);
+}
+/* A state that is on but NOT a caution (loop, skip freeze, hidden UI, enabled plugin, hidden team)
+   keeps the .warn hook for the DOM tests but wears the .on tone, not the yellow. */
+.btn.on.warn {
+  color: var(--accent);
+  border-color: var(--accent);
+  background: var(--accent-tint);
 }
 
 .input {
@@ -776,24 +807,44 @@ input[type='checkbox'] {
   width: 14px;
   height: 14px;
   margin: 0;
-  border: 1px solid var(--input-border);
+  /* the box outline is a graphic: --muted (6:1 dark, 6:1 light), not the faint input border (1.5:1) */
+  border: 1px solid var(--muted);
   border-radius: var(--radius);
   background: var(--input-bg);
   cursor: pointer;
   position: relative;
 }
 
-input[type='checkbox']:checked {
+input[type='checkbox']:checked,
+input[type='checkbox']:indeterminate {
   background: var(--brand);
   border-color: var(--brand);
 }
 
-input[type='checkbox']:checked::after {
+input[type='checkbox']:checked:hover,
+input[type='checkbox']:indeterminate:hover {
+  background: var(--brand-hover);
+  border-color: var(--brand-hover);
+}
+
+/* The mark is a MASK filled with --btn-primary-fg (near-black on the white box in dark, white on
+   the near-black box in light), so it is never a fixed white that vanishes on a white fill. */
+input[type='checkbox']:checked::after,
+input[type='checkbox']:indeterminate::after {
   content: '';
   position: absolute;
   inset: 0;
-  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='none' stroke='%23ffffff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' d='M3.5 8.5l3 3 6-6'/%3E%3C/svg%3E")
-    center / 10px 10px no-repeat;
+  background: var(--btn-primary-fg);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' d='M3.5 8.5l3 3 6-6'/%3E%3C/svg%3E") center / 10px 10px no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' d='M3.5 8.5l3 3 6-6'/%3E%3C/svg%3E") center / 10px 10px no-repeat;
+}
+input[type='checkbox']:indeterminate::after {
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' d='M3.5 8h9'/%3E%3C/svg%3E") center / 10px 10px no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' d='M3.5 8h9'/%3E%3C/svg%3E") center / 10px 10px no-repeat;
+}
+input[type='checkbox']:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
 }
 
 input[type='checkbox']:focus-visible {
