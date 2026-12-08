@@ -275,14 +275,14 @@ The Positioning tab is the heatmap view. Pick a **Kind**, choose **Floor** (on m
 round range, then press **Generate** — heatmaps are computed on demand, and changing a control marks
 the one on screen as needing a **Regenerate**. The filter controls sit on the map card itself,
 and **Generate** waits in the card's bottom-right corner from the first open onward — beside
-**Save image** and **Clear** once a heatmap exists (**Clear** drops the generated raster back to the pre-generate state) — with the round options labelled by their scoreline (**RD7 | 4-3**). The **Zones** toggle draws outlines of the map's named places over the card; with zones shown, pick a player to see their zone K/D and share (a map whose zones have not been extracted says so — the radar and heatmap still work). Kinds are grouped as:
+**Save image** and **Clear** once a heatmap exists (**Clear** drops the generated raster back to the pre-generate state) — with the round options labelled by their scoreline (**RD7 | 4-3**). The **Zones** toggle shows or hides outlines of the map's named places over the card, each with its name (a map whose zones have not been extracted says so — the radar and heatmap still work). Kinds are grouped as:
 
 - **Overview** — Presence, Kills, Deaths, Damage and K/D.
 - **Grenade thrown** — one per grenade type.
 - **Grenade detonation** — one per grenade type.
 
 The map carries a legend showing the value range the colours stand for (K/D is drawn on a
-two-sided scale). With **Colorblind mode** on, the kills ramp runs from dark amber to pale cream, and K/D zones show orange above 1 and blue below it, each marked ▲ or ▼. Once a heatmap is generated, **Save image** in the map card's corner writes
+two-sided scale). With **Colorblind mode** on, the kills ramp runs from dark amber to pale cream. Once a heatmap is generated, **Save image** in the map card's corner writes
 the picture — radar and heatmap together — to a file you choose. On kinds that carry event
 rows, dragging a box over the map opens the replay filtered to what happened there, using exactly the box you drew. A single click opens the square around that cell, padded to the heatmap's reach. Presence has no event rows, so a click or drag on it opens nothing and says so, instead of pretending a selection did something. Changing **Floor** redraws the radar for that floor and clears the heatmap until you press **Regenerate**.
 

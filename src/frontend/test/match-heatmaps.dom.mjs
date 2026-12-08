@@ -494,9 +494,7 @@ console.log('G. the zone table renders one row per pack zone, with the selected 
   await settle();
   // T27/T28: the Match panel has NO zone table; its zone K/D is drawn on the radar.
   const rowsOf = () => [...zoneTarget.querySelectorAll('.heat-zone-table tbody tr')].map((tr) => [...tr.children].map(text));
-  // The pick-a-player sentence leads the legend row's no-run line (the zone table no longer carries it).
   const hintText = () => [...zoneTarget.querySelectorAll('.heat-hint, .heat-legend')].map(text).join(' | ');
-  const hint = 'Choose a player to see their zone K/D and share.';
 
   check('T27: the Match zone table is gone (no .heat-zone-table, zones are on the radar)', rowsOf().length === 0 && !zoneTarget.querySelector('.heat-zone-table'), JSON.stringify(rowsOf()));
   check('T53: the Match card has no Profile map select (#prof-pos-map) and no reserved radar frame', !zoneTarget.querySelector('#prof-pos-map') && !zoneTarget.querySelector('.heat-radar-reserve'), zoneTarget.innerHTML.length + '');
@@ -505,12 +503,11 @@ console.log('G. the zone table renders one row per pack zone, with the selected 
   check('the map select is in the DOM and hidden (its wrapper carries the hidden attribute)', !!mapSel && mapSel.parentElement.hidden === true, mapSel ? String(mapSel.parentElement.hidden) : 'no #heat-match-map');
   check('the map select value is the match map (zonefixture)', !!mapSel && mapSel.value === 'zonefixture', mapSel ? mapSel.value : 'none');
   check('the radar image is the match map pack, not the placeholder', imgSrcs.some((s) => s.includes('/zonefixture/') && s.endsWith('/radar.png')), imgSrcs.join(' | '));
-  check('T28: no player selected: the pick-a-player hint is shown', hintText().includes(hint), hintText());
+  check('zones carry no statistic: no pick-a-player hint with no player selected', !hintText().includes('Choose a player'), hintText());
   const playerSel = zoneTarget.querySelector('#heat-player');
   playerSel.value = ALPHA;
   playerSel.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
   await settle();
-  check('T28: Alpha selected: the pick-a-player hint is gone', !hintText().includes(hint), hintText());
   check('T27: Alpha selected: still no zone table', !zoneTarget.querySelector('.heat-zone-table'), JSON.stringify(rowsOf()));
 
   unmount(zoneApp);

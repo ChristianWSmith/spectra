@@ -56,7 +56,7 @@ The reserved binds are \`:match_id\`, \`:steam_id\` and \`:round\`. The engine s
 
 - **Matches and players:** \`matches\`, \`teams\`, \`players\` (the roster, bots included).
 - **Match facts:** \`rounds\`, \`events\`, \`kill_tags\` (the kill tags), \`utility_events\`, \`chat\`, \`sound_events\`, \`player_ticks\`, \`round_player_money\`, \`round_player_freeze_equip\`, \`round_player_freeze_gear\`, \`death_inventory\`, \`death_positions\`, \`encounters\`, \`encounter_windows\`, \`encounter_window_samples\`.
-- **Map and weapon reference:** \`map_zones\`, \`map_zone_planes\`, \`weapons\`.
+- **Map and weapon reference:** \`weapons\`.
 - **Per-player and per-round statistics:** \`player_stats\`, \`player_round_stats\`, \`round_economy\`, \`round_player_sides\`, \`round_classifications\`, \`round_side_classes\`, \`match_trade_opps\`.
 - **The raw event payload:** \`generic_events\`. Its \`payload_json\` keys come from the game's own event schema, so a statement that reads one key can break after a parser change.
 

@@ -280,10 +280,6 @@ type Options struct {
 	// derived from the sidecar. A per-map error skips the match's encounter
 	// windows and adds a warning; it never fails the import.
 	WindowOccluder func(mapName string, doors []encounter.DoorTrack) (encounter.Occluder, error)
-	// MapZones, when set, returns the named zones of a map (read from its map
-	// pack). The import stores them in map_zones; nil or an error keeps the
-	// map's existing zone rows.
-	MapZones func(mapName string) ([]store.MapZone, error)
 	// WeaponFacts, when set, returns the weapon facts read from the CS2 install
 	// (weapons.json). The import stores them in the weapons table. A nil slice
 	// or an error keeps the table as it is; the counter-strafing rate is NULL
@@ -344,7 +340,6 @@ type Importer struct {
 	budget         *budget.Budget                                                                // nil ⇒ unbudgeted (see Options.Budget)
 	afterImport    func(matchID int64)                                                           // nil ⇒ no background step (see Options.AfterImport)
 	windowOccluder func(mapName string, doors []encounter.DoorTrack) (encounter.Occluder, error) // nil ⇒ no encounter windows
-	mapZones       func(mapName string) ([]store.MapZone, error)                                 // nil ⇒ no zone rows
 	weaponFacts    func() ([]store.WeaponFact, error)                                            // nil ⇒ no weapon rows
 
 	mu        sync.Mutex
@@ -386,7 +381,6 @@ func New(o Options) *Importer {
 		budget:         o.Budget,
 		afterImport:    o.AfterImport,
 		windowOccluder: o.WindowOccluder,
-		mapZones:       o.MapZones,
 		weaponFacts:    o.WeaponFacts,
 		queued:         map[int64]queueItem{},
 		cancels:        map[int64]context.CancelFunc{},
@@ -1228,16 +1222,6 @@ func (im *Importer) process(item queueItem, ctx context.Context, cancel context.
 	if len(em.Windows) > 0 {
 		if err := im.st.SaveEncounterWindows(matchID, em.Windows); err != nil {
 			slog.Error("library: encounter windows", "match", matchID, "error", err)
-		}
-	}
-	// Map zones come from the map pack. Derived data too: no pack, or a read
-	// failure, leaves the map's existing zone rows as they are and never fails
-	// the import.
-	if im.mapZones != nil && em.Match.Map != "" {
-		if zones, err := im.mapZones(em.Match.Map); err != nil {
-			slog.Warn("library: map zones", "map", em.Match.Map, "error", err)
-		} else if err := im.st.ReplaceMapZones(em.Match.Map, zones); err != nil {
-			slog.Error("library: map zones", "map", em.Match.Map, "error", err)
 		}
 	}
 	// Weapon facts come from the CS2 install. Derived data too: a missing

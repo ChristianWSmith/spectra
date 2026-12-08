@@ -1,9 +1,8 @@
 <script>
   import DataTable from './DataTable.svelte';
   import * as S from '../strings/index.js';
-  import { DASH, fmt1, fmtInt, fmtMetric } from '../fmt.js';
-  import { dimPres } from '../builtins/match/panelhelpers.js';
-  import { heatKindLabel, heatRegionTakesBBox } from '../heatkinds.js';
+  import { DASH, fmt1, fmtInt } from '../fmt.js';
+    import { heatKindLabel, heatRegionTakesBBox } from '../heatkinds.js';
   import { HEAT_STOPS, HEAT_STOPS_CB, DEATH_STOPS, rampCss, signedRampCss } from '../heatramp.js';
   import { colorblindOn } from '../chartcolors.svelte.js';
   import { isCounted, roundScoreLabel } from '../rounds.js';
@@ -14,11 +13,11 @@
   import { zoneOutlines } from './zonefootprint.js';
   import ErrorBanner from './ErrorBanner.svelte';
   import HeatmapLayer from './HeatmapLayer.svelte';
-  import { KIND_GROUPS, heatDefaults, filterKey, teamIdsFor, fetchFilter, regionFilter, zoneText } from '../heatmapshared.js';
+  import { KIND_GROUPS, heatDefaults, filterKey, teamIdsFor, fetchFilter, regionFilter } from '../heatmapshared.js';
 
-  // The heatmap card: the controls, the zone table, the radar (HeatmapLayer), the
+  // The heatmap card: the controls, the radar (HeatmapLayer, zone outlines), the
   // legend and the region drill. It holds NO match-bound logic: the host passes the
-  // match's map, roster, rounds and zone reads in, and the raster comes from
+  // match's map, roster and rounds in, and the raster comes from
   // `generate(kind, filter)` (a grid promise). The drill hands its applied bbox,
   // value, source and arrival filter to `onRegion`; the host decides the navigation.
   //
@@ -27,17 +26,10 @@
   //   registryKey   the viewstate key the controls and the raster restore under
   //   players       the picker's humans; roster the whole scoreboard (team membership)
   //   rounds        the match's rounds; teamLabels the team names the selector shows
-  //   zoneReads     the stored zone values { kd, share } or null
-  //   zoneSubject   the steamId the zone values read; null reads the card's player
-  //                 (the Profile Positioning card has no player picker, so it passes its player)
-  //   zoneOverlay   true: the zones are drawn on the radar coloured by K/D (red below
-  //                 break-even, green above) and no zone table is shown (the Match
-  //                 Heatmaps panel, T27/T28; the Profile card too, T52). false: the
-  //                 zone table (no host uses it now)
   //   loaded        the host's match read has landed (the pack note waits for it)
   //   generate      (kind, filter) => grid promise
   //   onRegion      (bbox, value, source, filter) => void, optional
-  //   showMap       the radar, the floor selector, the zone table and the pack note
+  //   showMap       the radar, the floor selector, the zone outlines and the pack note
   //   showTeam      the team selector; showPlayer the player selector
   //   kindGroups    the kind selector's groups (default: every kind; the Profile
   //                 career raster passes only the kinds its Go entry point takes)
@@ -56,9 +48,6 @@
     roster = [],
     rounds = [],
     teamLabels,
-    zoneReads = null,
-    zoneSubject = null,
-    zoneOverlay = false,
     loaded = true,
     generate,
     onRegion,
@@ -115,67 +104,14 @@
   let layer = $state(heatSeed.layer);
   let gridLayer = $state(heatSeed.gridLayer);
   // Zone outlines over the radar (MA-01): a viewing control only, never part
-  // of the fetch. Missing zone geometry is stated by zoneNote below.
+  // of the fetch; it draws outlines and names only, no statistic. Missing zone geometry is stated by zoneNote below.
   let showZones = $state(true);
   let pack = $state(null);
   let packTried = $state(false); // pack load attempt finished (ok or failed)
   const zoneInfo = $derived(zoneOutlines(pack && pack.meta));
-  // The zone table has one row per zone: a zone with several pieces (a map's
-  // volumes that share a name) is one row, read by the same key the row's values
-  // use (label, else name). The first piece is kept. Unnamed zones are kept as they are.
-  const zoneRows = $derived.by(() => {
-    const seen = new Set();
-    return zoneInfo.zones.filter((z) => {
-      const key = z.label || z.name;
-      if (!key) return true;
-      if (seen.has(key)) return false;
-      seen.add(key);
-      return true;
-    });
-  });
-  // The steamId the zone table's values are read for.
-  const zoneWho = $derived(zoneSubject ?? player);
-  // The zone table waits for a player (its pick sentence shows in the legend row, see below).
-  const zonePickState = $derived(showMap && showZones && zoneRows.length > 0 && !zoneWho);
-  // T28 — the zone K/D on the radar. Break-even is K/D 1 (kills equal deaths):
-  // above it the zone tints green, below it red, and the strength is the
-  // distance from 1, capped at 1. Read from the stored zone K/D (the same values
-  // the table read), per the zone's label, for the zone subject.
-  const ZONE_GREEN = '74, 200, 120';
-  const ZONE_RED = '224, 91, 91';
-  // Colorblind mode: orange above break-even, blue below (Okabe-Ito pair), with an up/down mark.
-  const ZONE_CB_UP = '230, 159, 0';
-  const ZONE_CB_DOWN = '0, 114, 178';
   // The kills ramp the canvas and the legend both draw: the colorblind ramp in the mode.
   const cb = $derived(colorblindOn());
   const killsRamp = $derived(cb ? HEAT_STOPS_CB : HEAT_STOPS);
-  const zoneKdOf = (label) => {
-    const u = zoneReads && zoneReads.kd;
-    if (!u || u.state !== 'fresh' || !zoneWho) return null;
-    const p = dimPres(u, zoneWho, label);
-    return p.kind === 'value' && Number.isFinite(p.value) ? p.value : null;
-  };
-  const zoneMarks = $derived.by(() => {
-    if (!zoneOverlay) return null;
-    const m = new Map();
-    const colorblind = cb;
-    for (const z of zoneRows) {
-      const key = z.label || z.name;
-      const v = zoneKdOf(key);
-      if (v === null) continue;
-      const s = Math.max(-1, Math.min(1, v - 1));
-      const up = s >= 0;
-      const text = `K/D ${fmtMetric(v, 'float2')}`;
-      m.set(key, {
-        t: Math.abs(s),
-        rgb: colorblind ? (up ? ZONE_CB_UP : ZONE_CB_DOWN) : up ? ZONE_GREEN : ZONE_RED,
-        text: colorblind ? `${text} ${up ? '▲' : '▼'}` : text,
-      });
-    }
-    return m;
-  });
-  // A stable function (HeatmapLayer's draw effect reads the prop): new only when the marks change.
-  const zoneMark = $derived(zoneMarks ? (label) => zoneMarks.get(label) ?? null : null);
   const zoneNote = $derived.by(() => {
     if (!showZones || !pack || !pack.meta) return '';
     if (zoneInfo.status === 'reextract') return S.fill(S.heatmaps.zonesReextract, { map });
@@ -458,27 +394,6 @@
     <p class="heat-hint muted" role="status">{zoneNote}</p>
   {/if}
 
-  {#if showMap && showZones && zoneRows.length && !zoneOverlay}
-    <DataTable class="compact heat-zone-table" wrapClass="heat-zones">
-      {#snippet thead()}
-        <tr>
-          <th scope="col">{S.match.positionZone}</th>
-          <th scope="col" class="num">{S.match.positionKd}</th>
-          <th scope="col" class="num">{S.match.positionShare}</th>
-        </tr>
-      {/snippet}
-      {#snippet tbody()}
-        {#each zoneRows as z, i (i)}
-          <tr>
-            <td>{z.label || z.name}</td>
-            <td class="num">{zoneText(zoneReads && zoneReads.kd, z.label || z.name, 'float2', zoneWho)}</td>
-            <td class="num">{zoneText(zoneReads && zoneReads.share, z.label || z.name, 'percent', zoneWho)}</td>
-          </tr>
-        {/each}
-      {/snippet}
-    </DataTable>
-  {/if}
-
   {#if regionNote}
     <p class="heat-region-note" role="status">
       <span class="chip heat-region">{regionChip}</span>
@@ -613,12 +528,8 @@
         {/if}
         <span class="chip heat-unit">{unit}</span>
       {:else}
-        <!-- Before the first run the reserved row says what to do, so the panel is not blank. The zone pick
-             sentence leads it while the zone table waits for a player. -->
-        <span class="muted">{[zonePickState ? S.heatmaps.zonePickPlayer : '', blockedHint || S.heatmaps.generatePrompt].filter(Boolean).join(' ')}</span>
-      {/if}
-      {#if grid && zonePickState}
-        <span class="muted">{S.heatmaps.zonePickPlayer}</span>
+        <!-- Before the first run the reserved row says what to do, so the panel is not blank. -->
+        <span class="muted">{blockedHint || S.heatmaps.generatePrompt}</span>
       {/if}
     </div>
 
@@ -633,7 +544,6 @@
       {gridLayer}
       kind={src.kind}
       showZones={showZones}
-      {zoneMark}
       onCanvas={onHeatCanvas}
     />
     {:else if reserveRadar}

@@ -1205,12 +1205,12 @@ console.log('P. Heatmaps view: floor <select>, controls+content card, floating G
 }
 
 // T27-T32 (Match Heatmaps card) — source pins for the layout the tickets asked for.
-console.log('R. Heatmaps card: zone overlay wiring (T27/T28), zones checkbox left of label (T30), stale note above Generate (T32)');
+console.log('R. Heatmaps card: zones carry no statistic (no zoneMark), zones checkbox left of label (T30), stale note above Generate (T32)');
 {
   const normHeat = heatSrc.replace(/\s+/g, ' ');
   check(
-    'T28: the card hands the radar a zoneMark built from the stored zone K/D (zoneOverlay gate)',
-    /zoneOverlay = false/.test(normHeat) && /\{zoneMark\}/.test(normHeat) && /zoneKdOf\(key\)/.test(normHeat),
+    'the card passes the radar no zone statistic (zoneMark and zoneKdOf are gone)',
+    !/zoneMark/.test(normHeat) && !/zoneKdOf/.test(normHeat),
     '',
   );
   const checkAt = normHeat.indexOf('class="heat-field heat-check"');

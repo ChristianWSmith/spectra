@@ -1038,33 +1038,3 @@ func writePNGAtomic(path string, img *image.NRGBA) error {
 	}
 	return nil
 }
-
-// PackPlace is one named zone read back from a map pack's meta.json (see
-// packMeta.Places). Name is the raw place_name; Label is the display name.
-type PackPlace struct {
-	Name      string
-	Label     string
-	Origin    [3]float64
-	Planes    [][4]float64
-	Centroid  [3]float64
-	Footprint [][2]float64
-}
-
-// ReadPackPlaces returns the zones of one extracted map pack under mapsDir
-// (the data directory's maps root). A pack with no zones, or no pack at all,
-// yields an error the caller treats as "no zones".
-func ReadPackPlaces(mapsDir, mapName string) ([]PackPlace, error) {
-	raw, err := os.ReadFile(filepath.Join(mapsDir, mapName, packMetaJSON))
-	if err != nil {
-		return nil, err
-	}
-	var meta packMeta
-	if err := json.Unmarshal(raw, &meta); err != nil {
-		return nil, err
-	}
-	out := make([]PackPlace, 0, len(meta.Places))
-	for _, p := range meta.Places {
-		out = append(out, PackPlace(p))
-	}
-	return out, nil
-}

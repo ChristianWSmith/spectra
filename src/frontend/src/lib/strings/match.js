@@ -195,21 +195,6 @@ export const match = {
   roundGridKillsTitle: 'Kills in the round',
   roundGridAssistsTitle: 'Assists in the round',
   roundGridDeathsTitle: 'Deaths in the round',
-  // The Positioning tab (M9, DESIGN 6.11): the per-player zone table's headings and empty state.
-  positionHeading: 'Positioning',
-  positionZone: 'Zone',
-  positionKills: 'Kills',
-  positionDeaths: 'Deaths',
-  positionKd: 'K/D',
-  positionShare: 'Share of events %',
-  positionNone: 'No zone values in this match.',
-  positionPlayer: 'Player',
-  positionFloor: 'Floor',
-  positionMetric: 'Zone metric',
-  positionSummary: 'Zone values',
-  positionNoPack: 'No map pack for this match: zone values only, no radar.',
-  positionZonesMissing: 'zones not extracted for {map}: radar and zone values still show',
-  positionZonesReextract: 'zone outlines for {map} need the map pack re-extracted',
   // The Heatmaps content, folded into the Positioning tab under its own sub-heading.
   heatmapsHeading: 'Heatmaps',
 };

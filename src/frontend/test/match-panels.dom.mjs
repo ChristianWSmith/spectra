@@ -27,9 +27,6 @@ await warm();
 //   O. the Aim tab's table: one row per player, the stored aim values, the lower-is-better marks (lowest), the per-weapon sub-table,
 //      the higher-is-better marks (highest), no mark on engagements, a dash where a value is absent, and the
 //      approximation notice shown once;
-//   P. the Positioning view: the player and metric controls, the chosen player's zone values (one row per zone, four
-//      stored columns, the best marks within the column: highest kills, K/D and share; lowest deaths; a dash where absent),
-//      and the no-pack note;
 //   R. the Rounds tab's round-events grid: one row per player, one column per round, the stored damage and round counts, a dash where absent;
 //   N. the scoreboard's team blocks (CT, T, no side, each with its stored score) and its filters: the side
 //      and one player; a filter orders or hides fetched rows and never re-reads; the best marks are the match's.
@@ -225,17 +222,6 @@ const AIM_WEAPON = {
     [DELTA]: { match_aim_ttk_ms_by_weapon: 700 },
   },
 };
-// The M9 positioning table's stored zone values: the zone metrics partitioned by zone (the dim). Each
-// player's stored (zone → kills, deaths, K/D, share); an absent entry is a dash. Alpha has no deaths in
-// Mid; Delta has no kills in B Site; Echo has no zone row at all.
-const ZONE = {
-  [ALPHA]: { 'A Site': { kills: 3, deaths: 1, kd: 3, share: 0.4 }, 'B Site': { kills: 1, deaths: 2, kd: 0.5, share: 0.2 }, Mid: { kills: 2, kd: 2, share: 0.3 } },
-  [BRAVO]: { 'A Site': { kills: 1, deaths: 3, kd: 0.33, share: 0.25 }, Mid: { kills: 2, deaths: 0, kd: 2, share: 0.5 } },
-  [CHARLIE]: { 'A Site': { kills: 2, deaths: 0, kd: 2, share: 0.6 }, 'B Site': { kills: 4, deaths: 2, kd: 2, share: 0.5 } },
-  [DELTA]: { 'B Site': { deaths: 1, kd: 0, share: 0.1 } },
-};
-const ZONE_FORMATS = { match_zone_kills: 'int', match_zone_deaths: 'int', match_zone_kd: 'float2', match_zone_share: 'percent' };
-const ZONE_NAMES = Object.keys(ZONE_FORMATS);
 const TRADE_NAMES = [...new Set(Object.values(TRADE).flatMap((t) => Object.keys(t)))];
 // The team footer's stored trade success rate, keyed by the team that finished on each side.
 const TRADE_TEAMS = { ct: { team_trade_rate: 0.4 }, t: { team_trade_rate: 0.3 } };
@@ -318,7 +304,7 @@ const DEF_NAMES = [
   'match_side_kills', 'match_side_deaths', 'match_side_assists', 'match_side_dmg', 'match_side_kast', 'match_side_rounds', 'match_side_plus_minus', 'match_side_won',
   ...UTIL_NAMES, ...Object.keys(UTIL_TEAMS.ct),
   ...TRADE_NAMES, ...Object.keys(TRADE_TEAMS.ct), ...Object.keys(OPEN_TEAMS.ct),
-  ...WEAPON_NAMES, ...DUEL_NAMES, ...AIM_NAMES, ...ZONE_NAMES, ...Object.keys(TEAM_BOMBS),
+  ...WEAPON_NAMES, ...DUEL_NAMES, ...AIM_NAMES, ...Object.keys(TEAM_BOMBS),
   'match_round_events_grid', 'raw_round_kills', 'raw_round_assists', 'raw_round_deaths',
   // The economy panel (EconCards, in the pre-mounted hidden tabs) reads these buy-class metrics by name.
   'team_buy_class_win_rate', 'team_buy_class_rounds', 'team_buy_class_avg_equip',
@@ -344,7 +330,7 @@ const SEED_SHORT = {
   team_clutch_situations: 'Clutch situations',
 };
 const SEED_TITLE = { match_trade_rate: 'Trade success %', match_trade_attempt_rate: 'Trade attempt %', match_traded_deaths: 'Traded deaths' };
-const DEFS = DEF_NAMES.map((name, i) => ({ id: i + 1, name, title: SEED_TITLE[name] ?? name, shortName: SEED_SHORT[name] ?? '', doc: `Formula of ${name}`, format: AIM_FORMATS[name] ?? ZONE_FORMATS[name] ?? OPEN_TEAM_FORMATS[name] }));
+const DEFS = DEF_NAMES.map((name, i) => ({ id: i + 1, name, title: SEED_TITLE[name] ?? name, shortName: SEED_SHORT[name] ?? '', doc: `Formula of ${name}`, format: AIM_FORMATS[name] ?? OPEN_TEAM_FORMATS[name] }));
 const idOf = (name) => DEFS.find((d) => d.name === name).id;
 
 const IDENTITY = {
@@ -388,13 +374,6 @@ for (const [weapon, players] of Object.entries(AIM_WEAPON)) {
   for (const [steam, stats] of Object.entries(players)) {
     for (const [name, value] of Object.entries(stats)) {
       VALUES.push({ matchId: 7, metricId: idOf(name), subjectKey: steam, dim: weapon, value, valueKey: '' });
-    }
-  }
-}
-for (const [steam, zones] of Object.entries(ZONE)) {
-  for (const [zone, stats] of Object.entries(zones)) {
-    for (const [short, value] of Object.entries(stats)) {
-      VALUES.push({ matchId: 7, metricId: idOf(`match_zone_${short}`), subjectKey: steam, dim: zone, value, valueKey: '' });
     }
   }
 }

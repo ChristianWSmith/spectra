@@ -129,22 +129,6 @@ export function readDimUnitAsReady(spectra, name) {
   return unitAsReady(spectra, name, (r) => dimKey(r.subject, r.dim));
 }
 
-// zoneForMap narrows a career zone read to one map. The career zone rows are partitioned by
-// 'map|zone' (the map and the zone label joined), so this keeps the rows of that map, re-keyed by
-// the bare zone label the zone table looks up. Rows of other maps are dropped.
-export function zoneForMap(u, map) {
-  const rows = [];
-  const out = new Map();
-  for (const r of u.rows) {
-    const cut = r.dim.indexOf('|');
-    if (cut < 0 || r.dim.slice(0, cut) !== map) continue;
-    const zone = r.dim.slice(cut + 1);
-    rows.push({ ...r, dim: zone });
-    out.set(dimKey(r.subject, zone), r.value);
-  }
-  return { ...u, rows, map: out };
-}
-
 // dimKey is the map key of one (subject, dim) pair.
 export function dimKey(subject, dim) {
   return subject + '\u0001' + dim;

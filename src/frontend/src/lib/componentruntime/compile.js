@@ -245,7 +245,6 @@ export const BUILTIN_HELPERS = Object.freeze({
     metricCatalog: 'the metric catalog as a Map by name (spectra.stateful.listMetrics); a failed read is an empty Map',
     metricHeader: 'a metric’s column header: its short name, else its title, else its name',
     PENDING_UNIT: 'the unit of a read still in flight: no rows, every cell pending (a unit map starts as this)',
-    zoneForMap: 'one career zone read narrowed to one map (the map|zone dims, re-keyed by zone)',
     dimKey: 'the key of one (subject, dim) stored value in a partitioned read',
     barRow: 'one team’s bar of a card: a 0..1 fraction as its percent text and a clamped width',
     dimPres: 'one (subject, dim) stored value’s cell presentation (value, dash or state)',

@@ -301,15 +301,6 @@ var schemaSeededBuiltins = map[string]struct{ scope, format, shortName string }{
 	"career_weapon_damage":       {"profile", "int", ""},
 	"career_weapon_headshots":    {"profile", "int", ""},
 	"career_weapon_hit_location": {"profile", "percent", ""},
-	"career_zone_kills":          {"profile", "int", ""},
-	"career_zone_deaths":         {"profile", "int", ""},
-	"career_zone_kd":             {"profile", "float2", ""},
-	"career_zone_share":          {"profile", "percent", ""},
-	// 2026-11-29: the M9 match zone seeds (DESIGN.md 6.11), match scope.
-	"match_zone_kills":  {"match", "int", ""},
-	"match_zone_deaths": {"match", "int", ""},
-	"match_zone_kd":     {"match", "float2", ""},
-	"match_zone_share":  {"match", "percent", ""},
 	// 5.17 records (2026-11-28): four profile record rows (match_kd_gated retired 2026-11-30; the Highest K/D record reads match_kd).
 	"career_record_most_kills":         {"profile", "int", ""},
 	"career_record_highest_kd":         {"profile", "float2", ""},
@@ -897,12 +888,12 @@ func TestListMetricsPageWindowsTileListOrder(t *testing.T) {
 	}
 
 	ref := metricRowsRef(t, s)
-	if len(ref) != 605 {
-		t.Fatalf("reference list = %d rows, want 605 (372 builtins + 230 user + 3 plugin, 372 = 371 + team_hero_win_rate, 2026-12-06; 371 = 366 + the 5 phase 4 step 9 P1 set-form cells profile_kpr_delta, profile_dpr_delta, profile_kd_delta, profile_adr_delta and profile_clutch_win_delta, 366 = 351 + the 15 phase 4 steps 7-8 cells, 351 = 347 + profile_winrate_delta, profile_winrate_notable, profile_kast_delta and profile_opening_delta (phase 4 steps 5-6); 347 = 345 + profile_window_matches and profile_baseline_winrate (phase 4 steps 3-4); 345 = 344 + profile_window_winrate (phase 4 step 2); after the 2026-12-01 truly-unused removal of career_mvps, career_map_wins, match_suicides, team_adr, raw_round_duration_s; 349 builtins before; +2 career_opponent_win_with and career_opponent_win_without 2026-12-01; +2 career_zone_kd/career_zone_share 2026-11-30; +1 career_avg_flash_assists; +1 team_util_nades 2026-12-01; 344 builtins at main 136901e6)", len(ref))
+	if len(ref) != 597 {
+		t.Fatalf("reference list = %d rows, want 597 (364 builtins + 230 user + 3 plugin, 364 = 372 less the 8 zone builtins; 372 = 371 + team_hero_win_rate, 2026-12-06; 371 = 366 + the 5 phase 4 step 9 P1 set-form cells profile_kpr_delta, profile_dpr_delta, profile_kd_delta, profile_adr_delta and profile_clutch_win_delta, 366 = 351 + the 15 phase 4 steps 7-8 cells, 351 = 347 + profile_winrate_delta, profile_winrate_notable, profile_kast_delta and profile_opening_delta (phase 4 steps 5-6); 347 = 345 + profile_window_matches and profile_baseline_winrate (phase 4 steps 3-4); 345 = 344 + profile_window_winrate (phase 4 step 2); after the 2026-12-01 truly-unused removal of career_mvps, career_map_wins, match_suicides, team_adr, raw_round_duration_s; 349 builtins before; +2 career_opponent_win_with and career_opponent_win_without 2026-12-01; +2 career_zone_kd/career_zone_share 2026-11-30; +1 career_avg_flash_assists; +1 team_util_nades 2026-12-01; 344 builtins at main 136901e6)", len(ref))
 	}
 	sizes, got := walkMetricPage(t, s, "", "", "", 0, ListMetricsPageSize)
-	if len(sizes) != 7 || sizes[0] != 100 || sizes[1] != 100 || sizes[2] != 100 || sizes[3] != 100 || sizes[4] != 100 || sizes[5] != 100 || sizes[6] != 5 {
-		t.Errorf("window sizes = %v, want [100 100 100 100 100 100 5] (605 rows; the last window starts at 600)", sizes)
+	if len(sizes) != 6 || sizes[0] != 100 || sizes[1] != 100 || sizes[2] != 100 || sizes[3] != 100 || sizes[4] != 100 || sizes[5] != 97 {
+		t.Errorf("window sizes = %v, want [100 100 100 100 100 97] (597 rows; the last window starts at 500)", sizes)
 	}
 	if !sameIDs(metricIDs(got), metricIDs(ref)) {
 		t.Errorf("paged ids diverge from the ListMetrics reference order")
@@ -1081,20 +1072,19 @@ func TestListMetricsPageSearch(t *testing.T) {
 		t.Errorf("query match_adr → %v, want [match_adr match_adr_z]", metricIDs(page.Rows))
 	}
 
-	// Title-only substring: "K/D" appears in no name, but in ten
+	// Title-only substring: "K/D" appears in no name, but in nine
 	// titles — the four K/D builtins (career_kd, kd, side_kd, map_kd —
 	// name-ASC), the 4.12 matchup_kd builtin ("Matchup K/D", 2026-11-28),
 	// the 5.17 record_highest_kd
-	// ("Highest K/D in a match") builtins, the 2026-11-29 match_zone_kd
-	// ("Zone K/D in match") builtin, the user's "K/D ratio" then the
+	// ("Highest K/D in a match") builtins, the user's "K/D ratio" then the
 	// plugin's "Plugin K/D" (the canonical group order still holds). The P13 match companion
 	// record_highest_kd_match ("Match: highest K/D") adds one more title.
 	page, err := s.ListMetricsPage("K/D", "", "", 0, 100)
 	if err != nil {
 		t.Fatalf("ListMetricsPage(K/D): %v", err)
 	}
-	if got := metricIDs(page.Rows); len(got) != 11 || page.HasNext {
-		t.Fatalf("title query → %d rows (HasNext=%v), want 11 (+ Zone K/D, 2026-11-30)", len(got), page.HasNext)
+	if got := metricIDs(page.Rows); len(got) != 9 || page.HasNext {
+		t.Fatalf("title query → %d rows (HasNext=%v), want 9 (the two zone K/D builtins are retired)", len(got), page.HasNext)
 	} else if want := metricIDs(filterMetricRef(ref, "K/D")); !sameIDs(got, want) {
 		t.Errorf("title query ids = %v, want %v", got, want)
 	}

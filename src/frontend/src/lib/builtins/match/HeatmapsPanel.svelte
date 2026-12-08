@@ -1,10 +1,10 @@
 <script>
-  import { matchTab, openReplay, loadThen, whileCurrent, progressive, readDimUnitAsReady, runWork, listedPlayers, teamNames, matchKey, HeatmapCard } from 'spectra/helpers';
+  import { matchTab, openReplay, loadThen, whileCurrent, runWork, listedPlayers, teamNames, matchKey, HeatmapCard } from 'spectra/helpers';
   // settled is the promise of a stateful read's settled value: a failed slot rejects with its cause, as the raw read did.
   const settled = (slot) => slot.done.then((s) => (s.state === 'failed' ? Promise.reject(s.cause ?? new Error(s.error)) : s.value));
 
   // The Heatmaps tab: the match's heatmap card. This wrapper reads the match
-  // (map, roster, rounds, players) and the stored zone values, supplies the fetch
+  // (map, roster, rounds, players), supplies the fetch
   // (getHeatmap, or the signed kd raster on its own Go entry point getHeatmapKD)
   // and the region drill's navigation. The card (components/HeatmapCard.svelte)
   // holds the controls, the raster, the radar and the drill. It reads its match
@@ -29,26 +29,8 @@
     mapPick = map;
   });
   let matchLoaded = $state(false);
-  // The zone table's stored values (per player, dim = zone): the K/D and the share of the zone's events.
-  let zoneReads = $state(null);
   // The team names the selector shows: the roster's own names, else the neutral Team 1 / Team 2.
   const teamLabels = $derived(teamNames({ players }));
-
-  // The zone reads are progressive slots (untracked, so the tab is not held): the card's zone overlay is
-  // drawn once both have arrived; until then the card draws without it.
-  $effect(() =>
-    whileCurrent((isCurrent) => {
-      if (id == null) return;
-      zoneReads = null;
-      const reads = progressive({ isCurrent });
-      const units = {};
-      const settle = () => {
-        if (units.kd && units.share) zoneReads = { kd: units.kd, share: units.share };
-      };
-      reads.add('zone-kd', () => readDimUnitAsReady(spectra, 'match_zone_kd'), { apply: (u) => ((units.kd = u), settle()) });
-      reads.add('zone-share', () => readDimUnitAsReady(spectra, 'match_zone_share'), { apply: (u) => ((units.share = u), settle()) });
-    }),
-  );
 
   $effect(() =>
     whileCurrent((isCurrent) => {
@@ -101,10 +83,8 @@
   {roster}
   {rounds}
   {teamLabels}
-  {zoneReads}
   loaded={matchLoaded}
   {generate}
   {onRegion}
   showMap={true}
-  zoneOverlay={true}
 />
