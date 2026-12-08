@@ -217,9 +217,9 @@ func characterizationFixture(t *testing.T) (*store.Store, int64) {
 	}
 	id := saveCombatMatch(t, st, "combat-equiv-a", em)
 	addCombatSides(t, st, id, []models.TickSample{
-		{SteamID: "100", Side: "ct", Alive: true, HP: 100},
-		{SteamID: "200", Side: "t", Alive: true, HP: 100},
-		{SteamID: "300", Side: "ct", Alive: true, HP: 100},
+		{SteamID: "100", Side: "ct", Alive: true},
+		{SteamID: "200", Side: "t", Alive: true},
+		{SteamID: "300", Side: "ct", Alive: true},
 	}, 10, 20, 30)
 	return st, id
 }
@@ -232,15 +232,12 @@ func addCombatSides(t *testing.T, st *store.Store, id int64, players []models.Ti
 	if err != nil {
 		t.Fatalf("NewTickWriter: %v", err)
 	}
-	for _, tk := range ticks {
-		// HP varies with the tick: every frame is then a state change, so the
-		// state-change rule writes the row the oracle joins at each event tick.
-		frame := make([]models.TickSample, len(players))
-		for i, p := range players {
-			p.HP = 1 + int(tk)%97 + i
-			frame[i] = p
-		}
-		if err := w.AddTicks(tk, 1, 64, frame); err != nil {
+	for i, tk := range ticks {
+		// The round alternates with the frame index: every frame is then a state
+		// change, so the state-change rule writes the row the oracle joins at each
+		// event tick. (Keying on the tick is wrong: the fixture's ticks can share
+		// parity, which would repeat one round and write a single row.)
+		if err := w.AddTicks(tk, 1+i%2, 64, players); err != nil {
 			t.Fatalf("AddTicks(%d): %v", tk, err)
 		}
 	}

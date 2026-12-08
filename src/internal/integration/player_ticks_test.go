@@ -128,11 +128,6 @@ func TestGoldenPlayerTicks(t *testing.T) {
 		t.Errorf("%d rows outside a stored round (or before its start tick)", n)
 	}
 
-	// NULL-not-0 on the state rows: a dead row carries hp 0, never a stale
-	// nonzero value.
-	if n := one(`SELECT COUNT(*) FROM player_ticks WHERE match_id = ? AND alive = 0 AND hp <> 0`, id); n != 0 {
-		t.Errorf("%d dead rows carry nonzero hp", n)
-	}
 	if n := one(`SELECT COUNT(*) FROM player_ticks WHERE match_id = ? AND alive = 0`, id); n == 0 {
 		t.Error("no dead rows at all — the dead-frame contract is untested on the golden demo")
 	}

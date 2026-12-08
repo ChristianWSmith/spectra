@@ -34,8 +34,8 @@ func TestSettleMatchRows(t *testing.T) {
 		tick  int
 		round int
 	}{{150, 1}, {250, 1}, {201, 2}, {260, 2}, {350, 2}} {
-		if _, err := s.db.Exec(`INSERT INTO player_ticks (match_id, tick, steam_id, round, side, alive, hp)
-			VALUES (?, ?, '100', ?, 'ct', 1, 100)`, id, r.tick, r.round); err != nil {
+		if _, err := s.db.Exec(`INSERT INTO player_ticks (match_id, tick, steam_id, round, side, alive)
+			VALUES (?, ?, '100', ?, 'ct', 1)`, id, r.tick, r.round); err != nil {
 			t.Fatal(err)
 		}
 	}

@@ -39,8 +39,8 @@ func seedClutchFixture(t *testing.T, s *Store, id int64) {
 	ids := [4]string{"A", "D", "B", "C"}
 	for _, tick := range []int{100, 200, 300, 400} {
 		for i := range ids {
-			exec(`INSERT INTO player_ticks (match_id, tick, steam_id, round, side, alive, hp)
-				  VALUES (?, ?, ?, 1, ?, ?, 100)`, id, tick, ids[i], sides[i], alive[tick][i])
+			exec(`INSERT INTO player_ticks (match_id, tick, steam_id, round, side, alive)
+				  VALUES (?, ?, ?, 1, ?, ?)`, id, tick, ids[i], sides[i], alive[tick][i])
 		}
 	}
 	exec(`INSERT INTO events (match_id, seq, tick, round, kind, attacker, victim) VALUES

@@ -11,7 +11,7 @@ import (
 // playerTicksCols is the player_ticks row WITHOUT match_id — the
 // TickWriter's INSERT list, pinned to the DDL by
 // TestColumnListConstsMatchSchema.
-const playerTicksCols = `tick, steam_id, round, side, alive, hp`
+const playerTicksCols = `tick, steam_id, round, side, alive`
 
 // tickChunkRows bounds one player_ticks write transaction. A golden-sized
 // match streams ~1.3M rows; written in one transaction that holds the
@@ -39,15 +39,13 @@ var errTickWriterClosed = errors.New("tick writer is closed")
 var streamedChildTables = []string{"player_ticks"}
 
 // tickState is the retained state of one player at their last written row.
-// A row is written only when round, side, alive or hp differs from it (S17
-// state-change rule, owner ruling: HP is retained). Frames that repeat the
+// A row is written only when round, side or alive differs from it. Frames that repeat the
 // state are not written; no reader treats a missing row as "no change"
 // (see the S10 roster rule for the alive-count and clutch consumers).
 type tickState struct {
 	round int
 	side  string
 	alive bool
-	hp    int
 }
 
 // TickWriter streams one match's player_ticks rows during the parse; it
@@ -93,7 +91,6 @@ type tickRow struct {
 	round   int
 	side    string
 	alive   bool
-	hp      int
 }
 
 // NewTickWriter opens the tick stream for one match, first deleting any
@@ -169,9 +166,8 @@ func (w *TickWriter) AddTicks(tick int32, round int, tickRate float64, players [
 			round:   round,
 			side:    scrub(p.Side),
 			alive:   p.Alive,
-			hp:      p.HP,
 		}
-		state := tickState{round: round, side: row.side, alive: p.Alive, hp: p.HP}
+		state := tickState{round: round, side: row.side, alive: p.Alive}
 		if prevState, seen := w.last[p.SteamID]; !seen || prevState != state {
 			w.last[p.SteamID] = state
 			w.buf = append(w.buf, row)
@@ -286,14 +282,13 @@ func (w *TickWriter) flush(buf []tickRow) error {
 	}
 	defer func() { _ = tx.Rollback() }()
 	stmt, err := tx.Prepare(`INSERT INTO player_ticks (match_id, ` + playerTicksCols + `)
-		VALUES (?, ?, ?, ?, ?, ?, ?)`)
+		VALUES (?, ?, ?, ?, ?, ?)`)
 	if err != nil {
 		return fmt.Errorf("saving the match's tick data: %w", err)
 	}
 	defer stmt.Close()
 	for _, r := range buf {
-		if _, err := stmt.Exec(w.matchID, r.tick, r.steamID, r.round, r.side, b2i(r.alive),
-			r.hp); err != nil {
+		if _, err := stmt.Exec(w.matchID, r.tick, r.steamID, r.round, r.side, b2i(r.alive)); err != nil {
 			return fmt.Errorf("saving the match's tick data: %w", err)
 		}
 	}

@@ -919,8 +919,8 @@ func sampleStatePlayer(identity, pawn *common.Player) StatePlayer {
 // tickSample merges one target's state sample with its position sample
 // (hasPos false = no position this frame: the pawn is dead) into the tick
 // sink's unit. Pure — the shaping rule the player_ticks honesty contract
-// depends on: the state sample's death rules carry over unchanged (HP 0
-// and no weapon when dead), and the position fields are only set when a
+// depends on: the state sample's death rules carry over unchanged (no
+// weapon when dead), and the position fields are only set when a
 // position was sampled, so a dead frame can never carry a fabricated
 // position, speed or in-air flag downstream.
 func tickSample(st StatePlayer, pos PositionPlayer, hasPos bool) models.TickSample {
@@ -928,7 +928,6 @@ func tickSample(st StatePlayer, pos PositionPlayer, hasPos bool) models.TickSamp
 		SteamID: keyStr(st.SteamID),
 		Side:    st.Side,
 		Alive:   st.Alive,
-		HP:      st.HP,
 		Money:   st.Money,
 	}
 	if st.Alive {
