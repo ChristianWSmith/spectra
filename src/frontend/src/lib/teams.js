@@ -132,7 +132,7 @@ export function playerSideAt(players, sideSwitches, rounds, roundNumber, steamId
 // renders no bracket.)
 export function playerSideClassAt(players, sideSwitches, rounds, roundNumber, steamId, name) {
   const at = playerSideAt(players, sideSwitches, rounds, roundNumber, steamId, name);
-  // Round resolved → this round's SIDE color; otherwise the player's TEAM
+  // Round resolved → this round's SIDE color; otherwise the player's
   // team colour (A/B by finish side; the surface's aggregate look — still never a
   // guess of this round's side); unknown player → ''.
   return sideClassOf(at) || teamClass(resolveSide(players, steamId, name));

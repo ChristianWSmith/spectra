@@ -55,8 +55,8 @@ export function eraOf(index, flips) {
 
 // startSideFor returns the side the team that ENDED on `finalSide` played
 // in the FIRST half — 'ct' | 't', or null when finalSide is not a side
-// (missing data never gets a guessed side). Team names and team colours
-// use this value (teams.js keys them by the side the team finished on). It is the
+// (missing data never gets a guessed side). Team colours do
+// not use it: a team's colour is its own (teams.js teamClass). It is the
 // era-0 form of sideInEra below.
 export function startSideFor(finalSide, sideSwitches) {
   return sideInEra(finalSide, sideSwitches, 0);
