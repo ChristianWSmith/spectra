@@ -125,7 +125,7 @@ func TestWorldCollisionMatchesRenderGeometry(t *testing.T) {
 		t.Skip("no local CS2 install found")
 	}
 	out := t.TempDir()
-	for _, name := range SupportedWorldCollisionMaps() {
+	for _, name := range OfferedMapNames(cs2) {
 		pPath, _, err := ExtractWorldCollision(cs2, name, out)
 		if err != nil {
 			t.Errorf("%s: worldcol: %v", name, err)

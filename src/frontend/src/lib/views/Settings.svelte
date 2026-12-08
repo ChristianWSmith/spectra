@@ -69,6 +69,7 @@
   import { iconURL } from '../replay/icons.js';
   import PluginBuildDialog from '../components/PluginBuildDialog.svelte';
   import StatusChip from '../components/StatusChip.svelte';
+  import MapChoices from '../components/MapChoices.svelte';
   import HelpButton from '../components/HelpButton.svelte';
 
   // The header `?` (HelpButton.svelte) — App hands the view its
@@ -440,6 +441,9 @@
   let iconManifest = $state(null); // IconManifest
   let soundManifest = $state(null); // SoundManifest
   let mpBusy = $state(false);
+  // The map list (MapChoices): how many maps the read selects, and why none.
+  let mapCount = $state(0);
+  let mapNone = $state('');
   let mpMsg = $state('');
   let mpNotes = $state([]);
   let mpError = $state('');
@@ -1368,6 +1372,13 @@
         <StatusChip block progress={mpPct} detail={mpDetail} />
       </p>
     {/if}
+    <MapChoices
+      cs2Dir={mpStatus?.path || ''}
+      disabled={mpBusy}
+      bind:count={mapCount}
+      bind:noneReason={mapNone}
+    />
+    {#if mapNone}<p class="muted sett-msg">{mapNone}</p>{/if}
     <div class="row-between">
       <span class="muted"
         >{S.settings.extractHint}</span>
@@ -1376,7 +1387,11 @@
           <span class="codicon codicon-folder" aria-hidden="true"></span>
           {S.settings.chooseFolder}
         </button>
-        <button class="btn primary" disabled={mpBusy || !mpStatus?.found} onclick={doExtract}>
+        <button
+          class="btn primary"
+          disabled={mpBusy || !mpStatus?.found || mapCount === 0}
+          title={mapNone || undefined}
+          onclick={doExtract}>
           <span class="codicon codicon-download" aria-hidden="true"></span>
           {mpBusy ? S.common.mapPackExtracting : S.common.mapPackExtractAll}
         </button>

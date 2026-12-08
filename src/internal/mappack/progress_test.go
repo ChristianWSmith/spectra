@@ -115,7 +115,7 @@ func TestExtractProgress(t *testing.T) {
 // stage of ExtractMapPacksAndGeometry. With three radar packs and render
 // geometry requested, the map-packs progress opens with the zero call
 // (0, 3) and then ticks once per completed map. The geometry stage ticks once
-// per supported map (its own total, len(BuiltinMaps())), a failed
+// per selected map (its own total, the number of geometry jobs), a failed
 // geometry job counting as completed. The maps/*.vpk files are absent, so
 // every geometry job fails, which is the path that still ticks.
 // With no radar pack at all the pack stage emits nothing (packTotal 0), while

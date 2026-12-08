@@ -23,6 +23,7 @@
   import * as S from '../strings/index.js'; // chrome copy (strings-audit Check B)
   import Dialog from './Dialog.svelte';
   import StatusChip from './StatusChip.svelte';
+  import MapChoices from './MapChoices.svelte';
   import ErrorBanner from './ErrorBanner.svelte';
 
   // active: the screen is up. Bound by App so the work pill stays hidden.
@@ -37,6 +38,9 @@
   let pickedDir = $state(''); // manual folder override
   let step = $state(''); // assets.js step label of the kind being read
   let progress = $state(null); // last spectra:asset-progress payload
+  // The map list: how many maps the read selects, and why none (Read is disabled then).
+  let mapCount = $state(0);
+  let mapNone = $state('');
 
   const allReady = $derived(kinds.maps && kinds.icons && kinds.sounds && kinds.weapons);
   // The kind a step label belongs to (assets.js labels → family → kind).
@@ -214,6 +218,15 @@
         {S.common.mapPackFoundFine}
       </p>
     {/if}
+    {#if !notFound}
+      <MapChoices
+        cs2Dir={pickedDir || status?.path || ''}
+        disabled={busy}
+        bind:count={mapCount}
+        bind:noneReason={mapNone}
+      />
+      {#if mapNone}<p class="muted pk-fine" role="status">{mapNone}</p>{/if}
+    {/if}
     <ul class="pk-kinds">
       <li><span>{S.common.cs2DataName}</span><span class="pk-state">{cs2Text}</span></li>
       <li><span>{S.common.mapDataName}</span><span class="pk-state">{kindText('maps')}</span></li>
@@ -241,7 +254,7 @@
     {/if}
     <span class="spacer"></span>
     {#if !notFound}
-      <button class="btn primary" disabled={busy} onclick={accept}>
+      <button class="btn primary" disabled={busy || mapCount === 0} title={mapNone || undefined} onclick={accept}>
         {busy ? S.common.mapPackExtracting : S.common.mapPackExtractAll}
       </button>
     {/if}

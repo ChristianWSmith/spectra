@@ -148,7 +148,7 @@ func TestPartialPoolMapKeepsOldPairTogether(t *testing.T) {
 	// This run wrote a new pack, then the geometry failed partway.
 	writeStagingTestFile(t, filepath.Join(run.staged.Maps, "de_zeta", "meta.json"), "v3")
 	writeStagingTestFile(t, filepath.Join(run.staged.Render, "de_zeta.mats"), "half")
-	dropPartialPoolOutput(run.staged, []string{"de_zeta: geometry: broke"})
+	dropPartialPoolOutput(run.staged, []string{"de_zeta: geometry: broke"}, nil)
 	if err := run.carryOver(unitMaps, unitRender); err != nil {
 		t.Fatal(err)
 	}

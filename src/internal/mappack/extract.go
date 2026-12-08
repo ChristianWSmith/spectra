@@ -327,8 +327,8 @@ func ExtractMapPacksAndGeometry(cs2Dir, outDir string, opts ...ExtractOption) (m
 		radarPath, mapName string
 		geometry           bool
 	}
-	// The run's map set is read once: the built-in ten, the install's
-	// active-duty pool, and every map already extracted under outDir.
+	// The run's map set is the selection the caller resolved (WithMapSet), or
+	// the default: the install's active-duty pool and the maps already extracted.
 	want := runMapSet(v, cfg.mapSet, cfg.remembered)
 	var jobs []mapJob
 	if v != nil {

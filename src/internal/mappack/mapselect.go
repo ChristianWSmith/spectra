@@ -117,7 +117,7 @@ func keysOf(m map[string]MapGroup) []string {
 // read as far as the install allows.
 func SelectMaps(pool, extracted, on, off []string) []string {
 	drop := setOf(off)
-	var out []string
+	out := []string{} // non-nil: an empty selection is not "no selection"
 	for _, m := range unionSorted(pool, extracted, on) {
 		if !drop[m] {
 			out = append(out, m)
@@ -150,4 +150,17 @@ func ToggleMapDelta(on, off []string, defaultOn bool, name string, want bool) (n
 		offSet[name] = true
 	}
 	return sortedSet(onSet), sortedSet(offSet)
+}
+
+// OfferedMapNames returns the names the probe offers for the install at
+// cs2Dir (sorted, offered maps only). Dev tools and tests use it where a
+// fixed list of maps used to stand.
+func OfferedMapNames(cs2Dir string) []string {
+	var out []string
+	for _, o := range ProbeMaps(cs2Dir, nil).Offered {
+		if o.Offered {
+			out = append(out, o.Name)
+		}
+	}
+	return out
 }

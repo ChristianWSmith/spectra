@@ -43,9 +43,9 @@ export const match = {
   // content notices: the match's map, firearms and grenades Spectra cannot
   // fully use (contentNoticeText in lib/content.js picks the line per notice).
   contentTitle: 'This match has content Spectra doesn\'t know',
-  contentMapUnsupported: "Spectra doesn't support {name} yet. There is no radar, zone or line-of-sight data for this map. This needs a Spectra update.",
+  contentMapUnsupported: "Spectra can't read {name}. It isn't among the maps in your CS2 install, so there is no radar, zone or line-of-sight data for it.",
   contentGunUnsupported: "Spectra doesn't support {name} yet. Counter-strafing stats leave out its shots, and the replay shows no tracers for it. This needs a Spectra update.",
-  contentMapMissing: "{name} is supported, but its map data isn't in your CS2 data. Read the CS2 data again in Settings, then reprocess this match.",
+  contentMapMissing: "{name} is in your CS2 install, but its map data isn't extracted. Turn it on under Maps in Settings, read the CS2 data again, then reprocess this match.",
   contentWeaponUnknown: "Spectra doesn't recognise a weapon ({name}). A firearm's shots are left out of counter-strafing stats, and a grenade's damage or smoke is left out of utility stats. This needs a Spectra update.",
   contentWeaponNoName: "Spectra found a weapon the CS2 parser could not name. Its shots and throws may be left out of counter-strafing and utility stats. This needs a Spectra update.",
   contentGunMissing: "This demo uses {name}, which isn't in your CS2 data. Read the CS2 data again in Settings, then reprocess this match.",

@@ -161,6 +161,22 @@ export const common = {
   mapPackExtractAll: 'Read CS2 data', // the read button, idle (the verb is "Read", not "Extract")
   // the four kinds, approved plain names (5.5) — the checklist on the screen
   cs2DataName: 'CS2 data', // all four kinds together
+  // The map list (components/MapChoices.svelte): one shared control in the first-run
+  // prompt and in Settings > CS2 data.
+  mapChoiceSummary: 'Maps: {count} selected', // the collapsed line; {count} is the selected maps
+  mapChoiceProbing: 'Reading the maps in your CS2 install…',
+  mapChoiceFailed: 'Couldn\'t read the maps in this CS2 install: {err}',
+  mapChoicePoolUnreadable: 'Active Duty pool not read ({err}). Showing maps on disk and turned on.',
+  mapChoiceActiveDuty: 'Active Duty',
+  mapChoiceOther: 'Other maps',
+  mapChoiceActiveOnly: 'Active Duty only',
+  mapChoiceAll: 'All',
+  mapChoiceFilter: 'Filter maps',
+  mapChoiceData: 'data',
+  mapChoiceNotOffered: 'not in this install',
+  mapChoiceHostage: 'hostage',
+  mapChoiceNone: 'Select at least one map to read.',
+  mapChoiceApplies: 'Applies at the next read. Turning a map off keeps its data.',
   mapDataName: 'Map data', // radar images + the map shapes for sight-line checks
   iconsName: 'Icons', // equipment and map icons
   soundsName: 'Sounds', // gun, utility, bomb and footstep sounds for the replay
