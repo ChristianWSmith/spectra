@@ -35,8 +35,8 @@ import { barRow, bySide, econColumns, econValue, gearLoadout, lossPips, verdictR
 import { asTick, entryLoopAround, entryLoopSpan, isSteam, openProfile, replayHash } from './nav.js';
 import { moneyResetIndexes, pistolRounds, roundEndTick, roundIndexLabel, roundScoreLabel, roundStartTick, scoreThrough, separatorAfter, separatorFlags } from './rounds.js';
 import { eraOf, flipIndexes, sideAtRound, sideInEra, startSideFor, teamKeyAt, winnerTeamKey } from './sideparity.js';
-import { synthTeamName, teamNames, teamClass } from './teams.js';
-export { econColumns, econValue, gearLoadout, verdictRanks, entryLoopAround, entryLoopSpan, eraOf, flipIndexes, isSteam, lossPips, moneyResetIndexes, roundEndTick, roundIndexLabel, roundScoreLabel, roundStartTick, scoreThrough, separatorAfter, separatorFlags, sideAtRound, sideInEra, startSideFor, synthTeamName, teamKeyAt, teamNames, teamClass, winnerTeamKey };
+import { synthTeamName, teamNames, teamClass, playerTeamClass } from './teams.js';
+export { econColumns, econValue, gearLoadout, verdictRanks, entryLoopAround, entryLoopSpan, eraOf, flipIndexes, isSteam, lossPips, moneyResetIndexes, roundEndTick, roundIndexLabel, roundScoreLabel, roundStartTick, scoreThrough, separatorAfter, separatorFlags, sideAtRound, sideInEra, startSideFor, synthTeamName, teamKeyAt, teamNames, teamClass, playerTeamClass, winnerTeamKey };
 export { BUY_CLASSES, barRow, bySide, pickPlayer, resolveSide, roundsByNumber, asTick, sideClassOf, round1, fmtInt, fmt1, fmt2, fmtMoney, fmtMs, fmtClock, fmtZeroDash, tickSeconds, normTickRate, roundClock, chatClock, isCounted };
 export { DASH, chatTag } from './fmt.js';
 // playerSideClassAt is teams.js's (the one implementation); a builtin imports it from here.
@@ -63,6 +63,14 @@ export function openReplay(spectra, matchId, { filter, ...extras } = {}) {
 // openRoundsTab navigates to a match's rounds tab at a round.
 export function openRoundsTab(spectra, matchId, round) {
   spectra.navigate(roundsTabHash(matchId, round));
+}
+// openUtilityLog navigates to a match's Utility throw log (the log sub-tab) with the grenade
+// types it shows (kinds: the checked kinds, e.g. ['he','molotov','incendiary']) and the round it
+// asks expanded (round). Both are route query state (?kinds=a,b&round=N): a chart's bar opens the
+// log filtered to its grenades, with its round expanded and scrolled into view.
+export function openUtilityLog(spectra, matchId, { kinds = [], round = null } = {}) {
+  const list = Array.isArray(kinds) ? kinds.filter(Boolean).join(',') : String(kinds || '');
+  spectra.navigate(hashOf('/' + matchTab(matchId, 'utility') + '/log', { kinds: list || null, round }));
 }
 // openEconRoundsTab navigates to a match's economy rounds SUB-TAB at a round,
 // with ?round=N — the route state the rounds panel seeds that round's gear

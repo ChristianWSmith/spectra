@@ -619,67 +619,6 @@
 
 /* The lists of the rounds in scope — one <ul> per round, each drawn
    apart by its own hairline. */
-.util-lists {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.util-nades {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  border-top: 1px solid var(--border);
-}
-
-.util-nade {
-  display: grid;
-  /* ▶ · kind · thrower · clock · dmg · blind · aff · coords — the play
-     cell LEADS the row (owner ruling) and the dead site column is gone
-     (the extractor never wrote it) */
-  grid-template-columns: 34px 74px minmax(90px, 1fr) 78px 76px 74px 62px 96px;
-  gap: 8px;
-  align-items: center;
-  padding: 5px 12px;
-  border-bottom: 1px solid var(--divider);
-  font-size: 0.88em;
-}
-
-.util-nade:last-child {
-  border-bottom: none;
-}
-
-/* The throw log: the column heads sit directly over the rows (one flex column, no gap). */
-.util-table {
-  display: flex;
-  flex-direction: column;
-}
-
-.util-table .util-nades + .util-nades {
-  margin-top: 10px;
-}
-
-/* One summary row per round (R-UTL): the head button opens the round's throws. */
-.util-round-head {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  width: 100%;
-  padding: 6px 12px;
-  background: none;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  color: inherit;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-
-.util-round-head:focus-visible {
-  outline: 2px solid currentColor;
-  outline-offset: 2px;
-}
-
 .util-round-label {
   font-weight: 600;
   white-space: nowrap;
@@ -693,7 +632,6 @@
   display: flex;
   flex-wrap: wrap;
   gap: 4px;
-  margin-left: auto;
 }
 
 /* The kind popover floats below its trigger, like the combat kind popover. */
@@ -719,24 +657,6 @@
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.4);
   font-size: 0.85em;
   white-space: nowrap;
-}
-
-/* The column heads: the row grid (.util-nade) again, so each label sits over its column. */
-.util-cols {
-  display: grid;
-  grid-template-columns: 34px 74px minmax(90px, 1fr) 78px 76px 74px 62px 96px;
-  gap: 8px;
-  align-items: center;
-  padding: 0 12px 4px;
-  border-bottom: 1px solid var(--border);
-  font-size: 0.68em;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  color: var(--muted);
-}
-
-.util-nade:hover {
-  background: var(--list-hover);
 }
 
 .util-kind {
@@ -799,26 +719,8 @@
 }
 
 @media (max-width: 1100px) {
-  /* The row wraps onto three columns; the leading ▶ (grid-column 1 / -1)
-     takes the FIRST row full-width, so the play cell still reads as the
-     row's head and the data cells wrap beneath it. */
-  /* Narrow: the rows stack, so the column heads have nothing to sit over. */
-  .util-cols {
-    display: none;
-  }
-
-  .util-nade {
-    grid-template-columns: 74px 1fr auto;
-    grid-auto-rows: auto;
-    row-gap: 4px;
-  }
-
-  .util-nade .util-actions {
-    grid-column: 1 / -1;
-    justify-content: flex-start;
-  }
-
-  .util-nade .util-coord {
+  /* Narrow: the throw table drops the position column. */
+  .util-throws .util-coord {
     display: none;
   }
 }
@@ -1825,12 +1727,12 @@ canvas.heat-canvas {
 
 /* The play column is a fixed width in the rows and in the column heads, and its button sits
    centred in it: a button sized by its own content shifted every row, and the heads with it. */
-.util-nade .util-actions {
+.util-throws .util-actions {
   display: flex;
   justify-content: center;
 }
 
-.util-nade .util-actions .btn {
+.util-throws .util-actions .btn {
   width: 26px;
   padding: 1px 0;
   justify-content: center;

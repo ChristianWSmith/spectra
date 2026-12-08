@@ -35,6 +35,10 @@
     // (?round=N on its own route — the two tables' params are scoped per
     // route by the view, so each surface gets only its own).
     expandEconRound = null,
+    // The round the URL asks open on the UTILITY tab's log (?round=N), and the grenade types the log
+    // shows (?kinds=a,b): both route state, set by a chart's bar (openUtilityLog).
+    expandUtilRound = null,
+    utilKinds = null,
     // The sub-tab the URL names for the active tab (#/match/:id/<tab>/<sub>), '' when
     // the URL names none. A sub-tab the user picks is written back into the hash (replaceState).
     sub = '',
@@ -201,6 +205,8 @@
     ...panelProps,
     loopSecs,
     filters: seed(matchKey('utility', matchId), { kindOff: [], throwerF: '', roundSel: '' }),
+    expandRound: expandUtilRound,
+    kinds: utilKinds,
     onfilters: (f) => remember(matchKey('utility', matchId), f),
   });
 </script>

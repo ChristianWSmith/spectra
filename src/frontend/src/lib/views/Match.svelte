@@ -38,7 +38,8 @@
   // fresh-entry replayHash below, exactly as before.
   // routeSub: the sub-tab the URL names for the active tab (#/match/:id/<tab>/<sub>); '' for none.
   // routeRound: the round the URL asks open on the Rounds tab (?round=N, from the economy and compare links).
-  let { id = 0, nav = () => {}, routeTab = '', routeSub = '', routeRound = null, expandReplay = null, openDocs = () => {}, warm = false } = $props();
+  // routeKinds: the grenade types the Utility throw log shows (?kinds=he,molotov), from a chart's bar.
+  let { id = 0, nav = () => {}, routeTab = '', routeSub = '', routeRound = null, routeKinds = null, expandReplay = null, openDocs = () => {}, warm = false } = $props();
 
   // The tab set and its panels read through this context (ruling 34): the
   // match, and nothing else. The tab set reads its own data from it, so the
@@ -57,6 +58,8 @@
     // two tables used to seed each other's expansion.
     expandRound: routeTab === 'Rounds' ? routeRound : null,
     expandEconRound: routeTab === 'Economy' ? routeRound : null,
+    expandUtilRound: routeTab === 'Utility' ? routeRound : null,
+    utilKinds: routeTab === 'Utility' ? routeKinds : null,
     warm,
   });
 

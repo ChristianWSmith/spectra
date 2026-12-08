@@ -1113,7 +1113,9 @@ const EXPECTED = {
   // re-strengthened (card back + 4 bars), and section I's empty-filter
   // check gained the both-cards-hide condition (returning with the
   // clear). Sections A–H, J, L–N keep their counts.
-  'utility.dom.mjs': 74,
+  // utility 74 → 77 (2026-12-08, the round table): the one-at-a-time and Enter checks (I2) and the
+  // route-request checks (K: ?kinds= and ?round= open the log filtered and expanded).
+  'utility.dom.mjs': 77,
   // voice-engine 7 → 8 (2026-11-17, first-load audio resume): +1 the
   // enable-withdrawal pin — setEnabled(false) while suspended tears the
   // shared retry down through the SAME clear() destroy uses (the parked
@@ -1143,7 +1145,10 @@ const EXPECTED = {
   'builtin-edits.dom.mjs': 15,
   'component-context.dom.mjs': 16,
   'component-frame.dom.mjs': 32,
-  'econ-util-panels.dom.mjs': 42,
+  // econ-util-panels 42 → 55 (2026-12-08, the throw log as a round table, one round open at a time):
+  // section D's expand-all pin became the one-at-a-time pin and the open-round restore; the new
+  // round-table rows are read per open round.
+  'econ-util-panels.dom.mjs': 55,
   'match-heatmaps.dom.mjs': 16,
   'match-panels.dom.mjs': 40,
   'match-rounds.dom.mjs': 36,

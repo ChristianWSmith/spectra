@@ -290,7 +290,7 @@ async function settle(n = 12) {
   }
 }
 let inst = null;
-async function show() {
+async function show(extra = {}) {
   if (inst) {
     unmount(inst);
     inst = null;
@@ -305,7 +305,7 @@ async function show() {
       source: utilpanels.UTILITY_SOURCE,
       builtinDir: 'src/lib/builtins/util',
       context: { matchId: match.id, steamId: null, round: null },
-      props: { back: 'match/3/utility', loopSecs: 5 },
+      props: { back: 'match/3/utility', loopSecs: 5, ...extra },
       reads,
       nav: (h) => (globalThis.__nav = (globalThis.__nav || []).concat(h)),
     },
@@ -417,12 +417,12 @@ check(
 // CR-062: the round selector is removed; every round is always listed.
 check(
   'no round selector: the throw log has no #util-round and lists every round',
-  !$('#util-round') && $$('.util-round-head').length === 2,
-  `${$$('.util-round-head').length} heads`,
+  !$('#util-round') && $$('.util-round').length === 2,
+  `${$$('.util-round').length} heads`,
 );
 // R-UTL: one summary row per round, collapsed by default. Each row reads its
 // round label, its throw count and the kind mix (kinds present only, in order).
-const heads = $$('.util-round-head');
+let heads = $$('.util-round');
 check(
   'All rounds → one summary row per round, both collapsed, no throw rows drawn',
   heads.length === 2 && heads.every((h) => h.getAttribute('aria-expanded') === 'false') && $$('.util-nade').length === 0,
@@ -441,20 +441,17 @@ check(
   heads[1]?.querySelector('.util-round-count')?.textContent.trim() === '1 grenade' && mixOf(heads[1]) === 'smoke 1',
   heads[1] ? mixOf(heads[1]) : 'no head',
 );
-// Expand every round so the row-level checks below (E…K) have every row to read.
-async function expandAll() {
-  for (const h of $$('.util-round-head')) {
-    if (h.getAttribute('aria-expanded') !== 'true') {
-      h.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true, cancelable: true }));
-      await sleep();
-    }
-  }
+// One round expands at a time (rowexpand.js). Expand round 1 (the first head) so the row-level checks
+// below (E…H2) read its three throws; round 13 is checked on its own after the filter section (I).
+async function clickRow(el) {
+  el.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true, cancelable: true }));
+  await sleep();
 }
-await expandAll();
+await clickRow(heads[0]);
 check(
-  'All rounds, expanded → every throw in two lists (4 rows), each list under its round',
-  $$('.util-lists ul.util-nades').length === 2 && $$('.util-nade').length === 4,
-  `${$$('.util-lists ul.util-nades').length} lists / ${$$('.util-nade').length} rows`,
+  'round 1 expanded → its throws in one table (3 rows); the round 13 head stays collapsed',
+  $$('.util-throws').length === 1 && $$('.util-nade').length === 3 && heads[1]?.getAttribute('aria-expanded') === 'false',
+  `${$$('.util-throws').length} tables / ${$$('.util-nade').length} rows`,
 );
 
 console.log('E. zero → em dash: damage / affected / blind-time cells (value cells only)');
@@ -463,12 +460,12 @@ const dmgCells = nadeCells('[title="damage dealt"]');
 const affCells = nadeCells('[title^="affected players"]');
 check(
   'damage cells: "40 dmg"/"30 dmg" stay, 0s read —',
-  JSON.stringify(dmgCells) === JSON.stringify(['40 dmg', '—', '—', '30 dmg']),
+  JSON.stringify(dmgCells) === JSON.stringify(['40 dmg', '—', '—']),
   JSON.stringify(dmgCells),
 );
 check(
   'affected cells: 1 aff / 2 aff stay, 0s read —',
-  JSON.stringify(affCells) === JSON.stringify(['1 aff', '—', '—', '2 aff']),
+  JSON.stringify(affCells) === JSON.stringify(['1 aff', '—', '—']),
   JSON.stringify(affCells),
 );
 check(
@@ -482,7 +479,7 @@ console.log('F. coordinates: the THROW origin renders, dash only when both compo
 const coords = nadeCells('.util-coord');
 check(
   'throw coordinates (8, 15) / (-95, 295) render; the unpaired row and the both-zero throw dash — the stored det coords never show',
-  JSON.stringify(coords) === JSON.stringify(['—', '(8, 15)', '—', '(-95, 295)']),
+  JSON.stringify(coords) === JSON.stringify(['—', '(8, 15)', '—']),
   JSON.stringify(coords),
 );
 
@@ -497,7 +494,7 @@ check(
   !!leadNade &&
     leadNade.firstElementChild?.classList.contains('util-actions') &&
     !!leadNade.querySelector('.util-actions button') &&
-    leadNade.children[1]?.classList.contains('util-kind'),
+    leadNade.children[1]?.querySelector('.util-kind'),
   leadNade ? [...leadNade.children].map((c) => c.className).join(' | ') : 'no .util-nade row',
 );
 check(
@@ -610,6 +607,33 @@ check(
   $('.util-filters .muted')?.textContent.trim() || 'missing',
 );
 
+console.log('I2. one round at a time: a click on round 13 collapses round 1; Enter on a head toggles it');
+// The filter section rebuilt the table (carol had no throws, so the rows left and came back): re-read the heads.
+heads = $$('.util-round');
+await clickRow(heads[1]);
+check(
+  'round 13 expanded (its one throw, 30 dmg) and round 1 collapsed: one row at a time',
+  heads[1]?.getAttribute('aria-expanded') === 'true' &&
+    heads[0]?.getAttribute('aria-expanded') === 'false' &&
+    $$('.util-throws').length === 1 &&
+    JSON.stringify(nadeCells('[title="damage dealt"]')) === JSON.stringify(['30 dmg']),
+  `${heads[0]?.getAttribute('aria-expanded')} / ${heads[1]?.getAttribute('aria-expanded')} / ${$$('.util-nade').length} rows`,
+);
+heads[1]?.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+await sleep();
+check(
+  'Enter on the open round head collapses it (the keyboard toggles like a click)',
+  heads[1]?.getAttribute('aria-expanded') === 'false' && $$('.util-nade').length === 0,
+  `${heads[1]?.getAttribute('aria-expanded')} / ${$$('.util-nade').length} rows`,
+);
+heads[0]?.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+await sleep();
+check(
+  'Enter on the round 1 head expands it (3 rows)',
+  heads[0]?.getAttribute('aria-expanded') === 'true' && $$('.util-nade').length === 3,
+  `${heads[0]?.getAttribute('aria-expanded')} / ${$$('.util-nade').length} rows`,
+);
+
 console.log('J. C9: the "▶ seeks to the throw" hint line is deleted');
 check(
   'no hint text renders anywhere in the view',
@@ -681,9 +705,9 @@ check(
 // --- C7, the lists half --------------------------------------------------
 console.log('L. round scope: "All rounds" lists every round, one round narrows to it (one empty state)');
 check(
-  'All rounds → two lists, four rows',
-  $$('.util-lists ul.util-nades').length === 2 && $$('.util-nade').length === 4,
-  `${$$('.util-lists ul.util-nades').length} lists / ${$$('.util-nade').length} rows`,
+  'All rounds → one round table with a row per round (2 rounds)',
+  $$('table.util-rounds').length === 1 && $$('.util-round').length === 2,
+  `${$$('table.util-rounds').length} tables / ${$$('.util-round').length} rounds`,
 );
 // The ONE empty state: a filter matching nothing. The "turn on a round"
 // line died with the per-round toggle row (owner answer Q1) — the
@@ -741,15 +765,9 @@ check(
   'stripe CSS still present',
 );
 check(
-  'the .util-site rule and the 44px grid track are gone',
-  !css.includes('.util-site') &&
-    !/44px/.test(ruleBody('.util-nade {') || ''),
-  ruleBody('.util-nade {') || 'no .util-nade rule',
-);
-check(
-  "the .util-nade grid LEADS with the fixed play track (▶ first, kind second)",
-  /grid-template-columns:\s*34px\s+74px\s+minmax\(90px,\s*1fr\)/.test(ruleBody('.util-nade {') || ''),
-  ruleBody('.util-nade {') || 'no .util-nade rule',
+  'the .util-site rule is gone (the throw table is a DataTable now; its play cell leads, pinned in G)',
+  !css.includes('.util-site'),
+  '',
 );
 check(
   'the summary charts stack: ONE .util-summary rule, one column (the 2-col layout is gone)',
@@ -861,6 +879,33 @@ console.log('O. first paint: the frame draws at once, and each read fills in its
   check('O the held frame has no load-busy after the reads land', held.querySelectorAll('.load-busy').length === 0);
   globalThis.__utilityGate = null;
 }
+
+console.log('K. a route request (openUtilityLog): ?kinds=smoke&round=13 opens the log filtered, round 13 expanded');
+// show() mounts a fresh panel: the queries below read that mount (kroot), not the first one.
+const kroot = await show({ kinds: 'smoke', expandRound: 13 });
+const kAll = (sel) => [...kroot.querySelectorAll(sel)];
+const reqHeads = kAll('.util-round');
+check(
+  'kinds=smoke: only round 13 (its smoke throw) is listed, and it is expanded',
+  reqHeads.length === 1 &&
+    reqHeads[0]?.getAttribute('data-round') === '13' &&
+    reqHeads[0]?.getAttribute('aria-expanded') === 'true' &&
+    kAll('.util-nade').length === 1 &&
+    kroot.querySelector('.util-kind-host > button')?.textContent.trim() === 'smoke',
+  `${reqHeads.map((h) => h.getAttribute('aria-expanded')).join(',')} / ${kAll('.util-nade').length} rows / ${kroot.querySelector('.util-kind-host > button')?.textContent.trim()}`,
+);
+check(
+  'the count follows the preset: "1 of 4 grenades"',
+  /^1 of 4 grenades$/.test(kroot.querySelector('.util-filters .muted')?.textContent.trim() || ''),
+  kroot.querySelector('.util-filters .muted')?.textContent.trim() || 'missing',
+);
+const mroot = await show({ kinds: 'he,molotov,incendiary', expandRound: 1 });
+const mHeads = [...mroot.querySelectorAll('.util-round')];
+check(
+  'kinds=he,molotov,incendiary with round 1: only round 1 is listed (its HE and molotov throws), and it is expanded',
+  mHeads.length === 1 && mHeads[0]?.getAttribute('data-round') === '1' && mHeads[0]?.getAttribute('aria-expanded') === 'true',
+  mHeads.map((h) => h.getAttribute('aria-expanded')).join(','),
+);
 
 check('no runtime errors', errors.length === 0, errors.map((e) => e.message).join(' | '));
 if (inst) unmount(inst);

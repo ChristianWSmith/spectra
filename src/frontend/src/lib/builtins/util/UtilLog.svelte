@@ -1,43 +1,50 @@
 <script>
-  import { PendingDot } from 'spectra/helpers';
-  import { KindFilter } from 'spectra/helpers';
-  import { ProfileLink } from 'spectra/helpers';
-  import { groupBy, openReplay, sideBySteam, plural, S } from 'spectra/helpers';
+  import { DataTable, PendingDot, ProfileLink, KindFilter, EmptyNote, openRow, CONTROL_SELECTOR } from 'spectra/helpers';
+  import { groupBy, openReplay, playerTeamClass, plural, S } from 'spectra/helpers';
   import { matchTab } from 'spectra/helpers';
-  import { EmptyNote } from 'spectra/helpers';
   import {
-  roundSideClassOf,
-  DASH,
-  fmtMs,
-  fmtZeroDash,
-  roundClock,
-  roundIndexLabel,
-  roundScoreLabel,
-  roundsByNumber,
-  entryLoopAround,
-} from 'spectra/helpers';
+    DASH,
+    fmtMs,
+    fmtZeroDash,
+    roundClock,
+    roundIndexLabel,
+    roundScoreLabel,
+    roundsByNumber,
+    entryLoopAround,
+  } from 'spectra/helpers';
 
-  // Utility throw log: the kind and thrower filters, the count, and one
-  // summary row per round (throw count and kind mix). A round expands on click
-  // to its throws. The filter state lives in the composer (filt / setFilt).
+  // Utility throw log: the kind and thrower filters, the count, and one row per round
+  // (the throw count and the kind mix). A round row is expandable (the shared rowexpand.js
+  // mechanism, as the Rounds and Economy tables): its throws show in a table inside it.
+  // The filters, the open rounds and the focus request live in the Utility panel (filt /
+  // setFilt, open / ontoggle, focus), so a chart's bar can set them from the route.
   let {
     spectra,
     context,
     rows = [],
     rounds = [],
     players = [],
-    sideSwitches = 0,
     tickRate = 64,
     loopSecs = 5,
     back = '',
     filt,
     setFilt,
+    open = [],
+    ontoggle = () => {},
+    focus = null,
     pending = false,
   } = $props();
 
+  let root = $state(null);
+  // The focus request (a round a chart's bar asked for): its row scrolls into view, once per request.
+  $effect(() => {
+    if (!focus || !root) return;
+    const el = [...root.querySelectorAll('tr.util-round')].find((n) => n.dataset.round === String(focus.round));
+    el?.scrollIntoView?.({ block: 'center' });
+  });
+
   const origin = () => back || matchTab(context.matchId, 'utility');
   const rbn = $derived(roundsByNumber(rounds));
-  const teamBySteam = $derived(sideBySteam(players));
   const effTick = (r) => (r.throwTick > 0 ? r.throwTick : r.tick);
 
   const kindOptions = $derived([...new Set(rows.map((r) => r.kind).filter(Boolean))].sort());
@@ -77,18 +84,12 @@
     );
   }
 
-  // The rounds whose throws are expanded, by round number. Transient, like the
-  // kind popover: a round starts collapsed.
-  let openRounds = $state({});
-  function toggleRound(round) {
-    openRounds = { ...openRounds, [round]: !openRounds[round] };
-  }
-
   function update(patch) {
     setFilt({ ...filt, ...patch });
   }
 
-  const playerCls = roundSideClassOf(() => ({ players, sideSwitches, rounds }));
+  // A thrower's name is coloured by their team (the final side), as the other match tables do.
+  const playerCls = (steam, name) => playerTeamClass(players, steam, name);
 
   // The inferred throw form's label (extract throwform.go → the throw
   // row's detail_json `form`, joined in Utility.svelte). An unknown
@@ -131,10 +132,9 @@
       back: origin(),
     });
   }
-
 </script>
 
-<div class="util-throwlog">
+<div class="util-throwlog" bind:this={root}>
   <h2>{S.utility.throwLogHead}</h2>
   <div class="util-filters toolbar">
     <span class="util-field">
@@ -172,91 +172,112 @@
   {:else if groups.length === 0}
     <EmptyNote>{S.utility.noMatch}</EmptyNote>
   {:else}
-    <div class="util-table">
-      <div class="util-lists">
+    <DataTable class="util-rounds">
+      {#snippet thead()}
+        <tr>
+          <th scope="col"><span class="sr-only">{S.utility.colPlay}</span></th>
+          <th scope="col">{S.utility.colRound}</th>
+          <th scope="col" class="num">{S.utility.colGrenades}</th>
+          <th scope="col">{S.utility.colKindMix}</th>
+        </tr>
+      {/snippet}
+      {#snippet tbody()}
         {#each groups as [round, list] (round)}
-          {@const open = !!openRounds[round]}
-          <div class="util-round" class:open>
-            <button
-              type="button"
-              class="util-round-head"
-              aria-expanded={open}
-              onclick={() => toggleRound(round)}
-            >
-              <span class="codicon {open ? 'codicon-chevron-down' : 'codicon-chevron-right'}" aria-hidden="true"></span>
-              <span class="util-round-label">{roundScoreLabel(rounds, round)}</span>
-              <span class="util-round-count muted">
-                {list.length}{S.utility.grenadeWord}{plural(list.length)}
-              </span>
+          {@const isOpen = open.includes(round)}
+          <tr
+            class="clickable util-round"
+            tabindex="0"
+            aria-expanded={isOpen}
+            data-round={round}
+            {...openRow(() => ontoggle(round), { ignore: CONTROL_SELECTOR, enterOnly: true })}
+          >
+            <td>
+              <span class="codicon {isOpen ? 'codicon-chevron-down' : 'codicon-chevron-right'}" aria-hidden="true"></span>
+            </td>
+            <td class="util-round-label">{roundScoreLabel(rounds, round)}</td>
+            <td class="num util-round-count">
+              {list.length}{S.utility.grenadeWord}{plural(list.length)}
+            </td>
+            <td>
               <span class="util-mix">
                 {#each kindMix(list) as [k, n] (k)}
                   <span class="chip util-kind {k}">{k} {n}</span>
                 {/each}
               </span>
-            </button>
-          {#if open}
-          <div class="util-cols">
-            <span>{S.utility.colPlay}</span>
-            <span>{S.utility.colKind}</span>
-            <span>{S.utility.colThrower}</span>
-            <span>{S.utility.colTime}</span>
-            <span>{S.utility.colDamage}</span>
-            <span>{S.utility.colBlind}</span>
-            <span>{S.utility.colAffected}</span>
-            <span>{S.utility.colPosition}</span>
-          </div>
-          <ul class="util-nades">
-            {#each list as r, i (r.tick + ':' + i)}
-              {@const name = r.throwerName || r.thrower}
-              <li class="util-nade">
-                <span class="util-actions">
-                  <button
-                    class="btn small ghost"
-                    title={r.thrower ? S.utility.watchThrowFollow + name : S.utility.watchThrowTitle}
-                    aria-label={r.thrower ? S.utility.watchThrowFollow + name : S.utility.watchThrowTitle}
-                    onclick={() => replayRow(r)}
-                  >
-                    <span class="codicon codicon-play"></span>
-                  </button>
-                </span>
-                <span class="chip util-kind {r.kind}">{r.kind}</span>
-                <ProfileLink
-                  steam={r.thrower}
-                  name={name || DASH}
-                  nav={spectra.navigate}
-                  variant="name-link"
-                  cls="util-thrower {playerCls(r.round, r.thrower, r.throwerName)}"
-                  title={S.utility.openPrefix + name + S.utility.profileSuffix}
-                />
-                {#if formLabel(r.form)}
-                  <span class="chip badge-inferred" title={S.utility.formTitle}>{formLabel(r.form)}</span>
-                {/if}
-                <span
-                  class="mono muted util-tick"
-                  title={S.utility.tickPrefix +
-                    effTick(r) +
-                    S.utility.timeIntoRound +
-                    roundIndexLabel(rbn.get(r.round) ?? r.round)}
-                >
-                  {roundClock(effTick(r), rbn.get(r.round), tickRate)}
-                </span>
-                <span class="util-num" title={S.utility.titleDamageDealt}>
-                  {fmtZeroDash(r.damage, S.utility.unitDamage)}
-                </span>
-                <span class="util-num muted" title={S.utility.titleTotalBlind}>
-                  {r.flashMsTotal > 0 ? fmtMs(r.flashMsTotal) : DASH}
-                </span>
-                <span class="util-num muted" title={S.utility.titleAffected}>
-                  {fmtZeroDash(affectedCount(r.affected), S.utility.unitAffected)}
-                </span>
-                <span class="util-coord muted mono" title={S.utility.titleCoords}>{coordCell(r)}</span>
-              </li>
-            {/each}
-          </ul>
+            </td>
+          </tr>
+          {#if isOpen}
+            <tr class="round-expand">
+              <td colspan="4">
+                <DataTable class="util-throws">
+                  {#snippet thead()}
+                    <tr>
+                      <th scope="col"><span class="sr-only">{S.utility.colPlay}</span></th>
+                      <th scope="col">{S.utility.colKind}</th>
+                      <th scope="col">{S.utility.colThrower}</th>
+                      <th scope="col">{S.utility.colTime}</th>
+                      <th scope="col" class="num">{S.utility.colDamage}</th>
+                      <th scope="col" class="num">{S.utility.colBlind}</th>
+                      <th scope="col" class="num">{S.utility.colAffected}</th>
+                      <th scope="col">{S.utility.colPosition}</th>
+                    </tr>
+                  {/snippet}
+                  {#snippet tbody()}
+                    {#each list as r, i (r.tick + ':' + i)}
+                      {@const name = r.throwerName || r.thrower}
+                      <tr class="util-nade">
+                        <td class="util-actions">
+                          <button
+                            class="btn small ghost"
+                            title={r.thrower ? S.utility.watchThrowFollow + name : S.utility.watchThrowTitle}
+                            aria-label={r.thrower ? S.utility.watchThrowFollow + name : S.utility.watchThrowTitle}
+                            onclick={() => replayRow(r)}
+                          >
+                            <span class="codicon codicon-play"></span>
+                          </button>
+                        </td>
+                        <td><span class="chip util-kind {r.kind}">{r.kind}</span></td>
+                        <td>
+                          <ProfileLink
+                            steam={r.thrower}
+                            name={name || DASH}
+                            nav={spectra.navigate}
+                            variant="name-link"
+                            cls="util-thrower {playerCls(r.thrower, r.throwerName)}"
+                            title={S.utility.openPrefix + name + S.utility.profileSuffix}
+                          />
+                          {#if formLabel(r.form)}
+                            <span class="chip badge-inferred" title={S.utility.formTitle}>{formLabel(r.form)}</span>
+                          {/if}
+                        </td>
+                        <td
+                          class="mono muted util-tick"
+                          title={S.utility.tickPrefix +
+                            effTick(r) +
+                            S.utility.timeIntoRound +
+                            roundIndexLabel(rbn.get(r.round) ?? r.round)}
+                        >
+                          {roundClock(effTick(r), rbn.get(r.round), tickRate)}
+                        </td>
+                        <td class="num util-num" title={S.utility.titleDamageDealt}>
+                          {fmtZeroDash(r.damage, S.utility.unitDamage)}
+                        </td>
+                        <td class="num util-num muted" title={S.utility.titleTotalBlind}>
+                          {r.flashMsTotal > 0 ? fmtMs(r.flashMsTotal) : DASH}
+                        </td>
+                        <td class="num util-num muted" title={S.utility.titleAffected}>
+                          {fmtZeroDash(affectedCount(r.affected), S.utility.unitAffected)}
+                        </td>
+                        <td class="util-coord muted mono" title={S.utility.titleCoords}>{coordCell(r)}</td>
+                      </tr>
+                    {/each}
+                  {/snippet}
+                </DataTable>
+              </td>
+            </tr>
           {/if}
-          </div>
         {/each}
-      </div>
-    </div>
+      {/snippet}
+    </DataTable>
   {/if}
 </div>

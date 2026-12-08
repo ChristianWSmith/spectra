@@ -90,6 +90,9 @@ export const utility = {
   colRound: "Round",
   openPrefix: "Open ",
   colKind: "Kind",
+  // The throw log's round rows: the grenade count and the kind mix (a round row, expandable).
+  colGrenades: "Grenades",
+  colKindMix: "Kinds",
   // Column heads of the throw log rows (the grid the rows share).
   colPlay: "",
   colTime: "Time",

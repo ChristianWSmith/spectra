@@ -453,8 +453,8 @@ root = await mountPanel({ source: upanels.UTILITY_SOURCE, context: CTX, props: {
 const count = text(root.querySelector('.util-filters .muted'));
 check('the count reads five of five grenades', count === '5 of 5 grenades', count);
 // R-UTL: no round is preselected; each round is one summary row, collapsed until clicked.
-check('no round is preselected: three collapsed round summaries (RD1 to RD3) and no throw rows', root.querySelectorAll('.util-round-head').length === 3 && root.querySelectorAll('.util-nade').length === 0, String(root.querySelectorAll('.util-nade').length));
-click(root.querySelector('.util-round-head'));
+check('no round is preselected: three collapsed round summaries (RD1 to RD3) and no throw rows', root.querySelectorAll('.util-round').length === 3 && root.querySelectorAll('.util-nade').length === 0, String(root.querySelectorAll('.util-nade').length));
+click(root.querySelector('.util-round'));
 await settle(6);
 check('expanding round 1 shows its two throws', root.querySelectorAll('.util-nade').length === 2, String(root.querySelectorAll('.util-nade').length));
 const nades = [...root.querySelectorAll('.util-nade')];
@@ -473,11 +473,15 @@ check('row 1: the flash by Alpha, into round 1 at 0:10, blind 2.5s, 2 affected, 
 check('row 2: the unpaired throw falls back to its detonation tick (0:03), 45 damage, no coordinate',
   JSON.stringify(nadeCells(nades[1])) === JSON.stringify({ kind: 'he', name: 'Charlie', clock: '0:03', damage: '45 dmg', blind: '—', aff: '—', coord: '—' }),
   JSON.stringify(nadeCells(nades[1])));
-// CR-062: no round select; every round is listed. Expand them all.
+// CR-062: no round select; every round is listed. One round expands at a time (rowexpand.js): opening
+// round 2 collapses round 1, and round 1 is opened again for the filter checks below.
 check('no round select in the throw log', !root.querySelector('#util-round'));
-for (const h of root.querySelectorAll('.util-round-head')) if (h.getAttribute('aria-expanded') !== 'true') click(h);
+click(root.querySelectorAll('.util-round')[1]);
 await settle(6);
-check('all rounds, expanded, shows all five throws', root.querySelectorAll('.util-nade').length === 5, String(root.querySelectorAll('.util-nade').length));
+check('one round at a time: round 2 open, round 1 collapsed', root.querySelectorAll('.util-round')[1].getAttribute('aria-expanded') === 'true' && root.querySelectorAll('.util-round')[0].getAttribute('aria-expanded') === 'false' && root.querySelectorAll('[aria-expanded="true"]').length === 1);
+click(root.querySelectorAll('.util-round')[0]);
+await settle(6);
+check('round 1 open again: its two throws', root.querySelectorAll('.util-nade').length === 2, String(root.querySelectorAll('.util-nade').length));
 
 // The damage and blind charts are EChart (drawn by ECharts, with no per-bar DOM), and the
 // "View as table" toggle is gone (T20, T24, T46), so their values are not readable here: the
@@ -496,7 +500,7 @@ console.log('E. filters');
 await setKindsFor(['flash']);
 await settle(6);
 const flashRows = [...root.querySelectorAll('.util-nade')];
-check('the flash filter keeps the two flashes (the round scope stays on All rounds), and the count', flashRows.length === 2 && text(root.querySelector('.util-filters .muted')) === '2 of 5 grenades',
+check('the flash filter keeps the round 1 flash in the open round, and the count reads all five', flashRows.length === 1 && text(root.querySelector('.util-filters .muted')) === '2 of 5 grenades',
   `${flashRows.length} ${text(root.querySelector('.util-filters .muted'))}`);
 check('the damage card hides when the filtered throws draw no damage', !root.querySelector('.util-card-damage'));
 check('the blind card stays: blind time is drawable under the flash filter', !!root.querySelector('.util-card-blind'));
@@ -514,7 +518,7 @@ await settle(6);
 // --- F. a throw's ▶ watches it with its thrower followed -----------------------------------------
 console.log('F. watch a throw');
 root = await mountPanel({ source: upanels.UTILITY_SOURCE, context: CTX, props: { ...UTIL_BACK, loopSecs: 5 }, builtinDir: UTIL_DIR });
-click(root.querySelector('.util-round-head'));
+click(root.querySelector('.util-round'));
 await settle(6);
 click(root.querySelector('.util-nade button.btn'));
 check('a throw’s ▶ opens the replay at the throw, its loop, the thrower followed, back to the tab',
