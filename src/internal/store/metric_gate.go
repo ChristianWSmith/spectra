@@ -128,6 +128,9 @@ var metricReadable = map[string]bool{
 	// Avatar fetch bookkeeping (requested_at, status per steam_id): app
 	// state, not a match fact.
 	"player_avatars": false,
+	// Learned floors behind the replay's elevation marks: app state.
+	"floor_spots": false,
+	"floor_scans": false,
 }
 
 // metricReadableTable reports whether a metric may read the named physical

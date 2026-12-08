@@ -816,7 +816,7 @@ func TestDevToolWorldcolArgs(t *testing.T) {
 	if code != 2 {
 		t.Errorf("--map without a value: exit %d, want 2", code)
 	}
-	code, _, stderr := runDevToolForTest(t, "", "worldcol", "--map", "de_notamap")
+	code, _, stderr := runDevToolForTest(t, "", "worldcol", "--map", "notamap")
 	if code != 1 {
 		t.Errorf("unsupported map: exit %d, want 1", code)
 	}

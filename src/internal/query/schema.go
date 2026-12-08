@@ -47,6 +47,8 @@ var tableNotes = map[string]string{
 	"equipment_prices":      "extracted CS2 buy prices per canonical equipment item (the loadout valuation input)",
 
 	// M4 communications.
+	"floor_spots":    "floors players have stood on, per map: one row per floor with a place on it (world position) and the match that first showed it; the replay's above and below marks come from these, and they stay when the match is deleted",
+	"floor_scans":    "which extracted floor data each match was last checked against to find floor_spots: one row per match",
 	"player_avatars": "profile-picture request log: one row per player (SteamID64) with when the picture was last requested and whether it was stored (ok) or the attempt failed",
 
 	// M5 (this milestone).
