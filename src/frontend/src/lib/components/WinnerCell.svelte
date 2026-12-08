@@ -16,7 +16,7 @@
   // bare chip — never a guessed team name.
   //
   //   name    — resolved team display name ('' → fall back to the side)
-  //   team    — 'ct' | 't' | '': the winning TEAM's final side (winnerTeamKey).
+  //   team    — 'ct' | 't' | '': the side the winning team finished on (winnerTeamKey).
   //             A resolved name is the team, so it takes the team colour
   //             (team-a / team-b, R5), never the side tint.
   //   winner  — 'ct' | 't' | '' (the round's winner side, for the bare side
