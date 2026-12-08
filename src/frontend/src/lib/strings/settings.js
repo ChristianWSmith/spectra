@@ -97,7 +97,7 @@ export const settings = {
   appearLabel: 'Animate new content',
   appearHint: 'Animations — new content fades in as it appears. Match system follows your motion setting.',
   appearHintSystemOff: 'Animations — new content fades in as it appears. Your system has motion turned off.',
-  overridesHint: 'CSS overrides — layered on the base theme and text size.',
+  overridesHint: 'Custom CSS — layered on the base theme and text size.',
   overridesAria: 'CSS overrides',
   overridesNote: 'Clicking a button again replaces its rule. Edits apply as you type.',
   overridesReset: 'Reset overrides',
