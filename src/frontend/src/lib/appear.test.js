@@ -39,6 +39,7 @@ window.Element.prototype.animate = animate;
 
 const { startAppear, applyAppear, getAppear, normalizeAppear } = await import('./appear.js');
 startAppear();
+applyAppear('system');
 
 const flush = () => new Promise((r) => setTimeout(r, 0));
 
@@ -52,20 +53,21 @@ async function makeHost(tag = 'section') {
   return host;
 }
 
-test('normalizeAppear: only an explicit false is off; never-set and corrupt read as on', () => {
-  assert.equal(normalizeAppear(false), false);
-  assert.equal(normalizeAppear(true), true);
-  assert.equal(normalizeAppear(undefined), true);
-  assert.equal(normalizeAppear(null), true);
-  assert.equal(normalizeAppear('off'), true);
+test('normalizeAppear: system, on, off; unset and corrupt read as system', () => {
+  assert.equal(normalizeAppear('on'), 'on');
+  assert.equal(normalizeAppear('off'), 'off');
+  assert.equal(normalizeAppear('system'), 'system');
+  assert.equal(normalizeAppear(undefined), 'system');
+  assert.equal(normalizeAppear(null), 'system');
+  assert.equal(normalizeAppear(false), 'system', 'the old boolean pref is not migrated');
 });
 
-test('applyAppear mirrors the switch into the cache and getAppear reads it back', () => {
-  assert.equal(applyAppear(false), false);
-  assert.equal(localStorage.getItem('spectra:appear'), 'off');
-  assert.equal(getAppear(), false);
-  assert.equal(applyAppear(true), true);
-  assert.equal(getAppear(), true);
+test('applyAppear mirrors the choice into the cache and getAppear reads it back', () => {
+  assert.equal(applyAppear('off'), 'off');
+  assert.equal(localStorage.getItem('spectra:animations'), 'off');
+  assert.equal(getAppear(), 'off');
+  assert.equal(applyAppear('system'), 'system');
+  assert.equal(getAppear(), 'system');
 });
 
 test('an arrival with children animates once, as the outermost node', async () => {
@@ -128,8 +130,9 @@ test('data-no-animate exempts an element and everything inside it', async () => 
   assert.equal(calls.length, 1, 'a sibling outside the opt-out still animates');
 });
 
-test('reduced motion turns it off, and follows a change live', async () => {
+test('Match system: reduced motion turns it off, and follows a change live', async () => {
   const host = await makeHost();
+  applyAppear('system');
   reduced = true;
   host.appendChild(document.createElement('div'));
   await flush();
@@ -140,13 +143,45 @@ test('reduced motion turns it off, and follows a change live', async () => {
   assert.equal(calls.length, 1);
 });
 
+test('On animates even when reduced motion is set; Off never does', async () => {
+  const host = await makeHost();
+  reduced = true;
+  applyAppear('on');
+  host.appendChild(document.createElement('div'));
+  await flush();
+  assert.equal(calls.length, 1, 'On overrides the system setting');
+  applyAppear('off');
+  reduced = false;
+  host.appendChild(document.createElement('div'));
+  await flush();
+  assert.equal(calls.length, 1, 'Off stops it at once');
+  applyAppear('system');
+  reduced = false;
+});
+
+test('a click just before an arrival bypasses the repeat guard; a background refresh does not', async () => {
+  const host = await makeHost();
+  host.appendChild(document.createElement('div'));
+  await flush();
+  assert.equal(calls.length, 1);
+  host.appendChild(document.createElement('div'));
+  await flush();
+  assert.equal(calls.length, 1, 'background arrival inside the window is held back');
+  document.body.dispatchEvent(new window.Event('pointerdown', { bubbles: true }));
+  host.appendChild(document.createElement('div'));
+  await flush();
+  assert.equal(calls.length, 2, 'the user caused it, so it animates');
+  // Let the 500 ms input window lapse, so later tests see a background refresh again.
+  await new Promise((r) => setTimeout(r, 600));
+});
+
 test('the Settings switch off stops animation at once, and on resumes it', async () => {
   const host = await makeHost();
-  applyAppear(false);
+  applyAppear('off');
   host.appendChild(document.createElement('div'));
   await flush();
   assert.equal(calls.length, 0);
-  applyAppear(true);
+  applyAppear('on');
   host.appendChild(document.createElement('div'));
   await flush();
   assert.equal(calls.length, 1);

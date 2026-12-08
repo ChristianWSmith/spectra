@@ -53,7 +53,7 @@
   import { getTheme, applyTheme } from '../theme.js';
   import { getFontSize, applyFontSize, reconcileFontSize, FONT_SIZES } from '../fontsize.js';
   import { getColorblind, applyColorblind, reconcileColorblind } from '../colorblind.js';
-  import { getAppear, applyAppear, reconcileAppear } from '../appear.js';
+  import { getAppear, applyAppear, reconcileAppear, systemReducesMotion } from '../appear.js';
   import { applyPreset, resetText } from '../cssoverrides.js';
   import {
     getCachedOverrides,
@@ -134,11 +134,15 @@
   // Appear animations: one on/off switch, default on. applyAppear takes effect on the next
   // arrival; the kvstore pref is durable and reconciles on boot like the colorblind mode.
   let appear = $state(getAppear());
+  const APPEAR_MODES = ['system', 'on', 'off'];
+  const APPEAR_LABELS = { system: 'Match system', on: 'On', off: 'Off' };
+  // Shown in the hint when the OS asks for reduced motion, so "Match system" is not a mystery.
+  const systemMotionOff = systemReducesMotion();
 
-  function setAppear(on) {
+  function setAppear(mode) {
     error = '';
-    appear = applyAppear(on);
-    setPref('appearance', appear).catch((e) => (error = errText(e)));
+    appear = applyAppear(mode);
+    setPref('animations', appear).catch((e) => (error = errText(e)));
   }
 
   // CSS overrides: a stylesheet layered on the base theme and size. The text is
@@ -1420,16 +1424,20 @@
       <span class="muted">{S.settings.colorblindHint}</span>
     </div>
     <div class="row-between">
-      <label class="filt-check" for="sett-appear">
-        <input
-          id="sett-appear"
-          type="checkbox"
-          checked={appear}
-          onchange={(e) => setAppear(e.target.checked)}
-        />
-        <span>{S.settings.appearLabel}</span>
-      </label>
-      <span class="muted">{S.settings.appearHint}</span>
+      <span>{S.settings.appearLabel}</span>
+      <div class="sett-seg" role="group" aria-label={S.settings.appearLabel}>
+        {#each APPEAR_MODES as m (m)}
+          <button
+            class="btn"
+            class:primary={appear === m}
+            aria-pressed={appear === m}
+            onclick={() => setAppear(m)}>{APPEAR_LABELS[m]}</button
+          >
+        {/each}
+      </div>
+      <span class="muted">
+        {systemMotionOff ? S.settings.appearHintSystemOff : S.settings.appearHint}
+      </span>
     </div>
     <div class="row-between">
       <span class="muted">{S.settings.overridesHint}</span>

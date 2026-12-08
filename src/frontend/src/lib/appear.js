@@ -17,8 +17,10 @@
 // being typed in.
 import { getPref } from './services.js';
 
-const KEY = 'spectra:appear'; // localStorage cache: 'on' | 'off'
-const PREF = 'appearance'; // kvstore key
+const KEY = 'spectra:animations'; // localStorage cache: 'system' | 'on' | 'off'
+const PREF = 'animations'; // kvstore key
+const MODES = new Set(['system', 'on', 'off']);
+const INPUT_WINDOW_MS = 500; // arrivals this soon after a click or key are the user's doing
 
 const DURATION_MS = 160;
 const RISE_PX = 6;
@@ -26,40 +28,52 @@ const REPEAT_WINDOW_MS = 1000; // a parent that animated a child this recently s
 const STAGGER_CAP_MS = 200; // siblings arriving together start up to this far apart in total
 const BATCH_CAP = 60; // more arrivals than this in one batch: animate their parents, not each one
 
+const FADE = [{ opacity: 0 }, { opacity: 1 }];
+const FULL = [
+  { opacity: 0, translate: `0 ${RISE_PX}px` },
+  { opacity: 1, translate: '0 0' },
+];
+
 const SKIP = 'svg, canvas, [_echarts_instance_], .monaco-editor';
 const INSIDE_SKIP = 'canvas, [_echarts_instance_], .monaco-editor';
 const NO_TRANSLATE_TAGS = new Set(['TR', 'TBODY', 'THEAD', 'TFOOT', 'TD', 'TH']);
 
-let enabled = getAppear();
+let mode = getAppear();
+let lastInputAt = -Infinity;
 let started = false;
 const lastAnimated = new WeakMap(); // parent element → time it last animated a child
 
-// normalizeAppear maps anything to a boolean. Only an explicit false is off; never-set and
-// corrupt values read as on, the default.
+// normalizeAppear maps anything to a mode. 'system' follows the OS reduced-motion setting, 'on'
+// animates even when it is set, 'off' never animates. Unset and corrupt values are 'system'.
 export function normalizeAppear(v) {
-  return v !== false;
+  return MODES.has(v) ? v : 'system';
 }
 
-// getAppear reads the pre-paint cache; absent or unreadable → on.
+// getAppear reads the pre-paint cache; absent or unreadable → 'system'.
 export function getAppear() {
   try {
-    return localStorage.getItem(KEY) !== 'off';
+    return normalizeAppear(localStorage.getItem(KEY));
   } catch {
     /* private mode / disabled storage — fall through to the default */
   }
-  return true;
+  return 'system';
 }
 
-// applyAppear switches the animation on or off and mirrors the value into the cache. Takes
-// effect on the next arrival, without a reload.
-export function applyAppear(on) {
-  enabled = normalizeAppear(on);
+// systemReducesMotion is true when the OS asks for reduced motion (the Settings hint shows it).
+export function systemReducesMotion() {
+  return globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
+}
+
+// applyAppear sets the mode and mirrors it into the cache. Takes effect on the next arrival,
+// without a reload.
+export function applyAppear(v) {
+  mode = normalizeAppear(v);
   try {
-    localStorage.setItem(KEY, enabled ? 'on' : 'off');
+    localStorage.setItem(KEY, mode);
   } catch {
-    /* non-fatal — the switch still applies for this session */
+    /* non-fatal — the choice still applies for this session */
   }
-  return enabled;
+  return mode;
 }
 
 // reconcileAppear re-reads the durable kvstore pref after boot and applies it when it differs
@@ -69,10 +83,10 @@ export async function reconcileAppear() {
   try {
     stored = await getPref(PREF);
   } catch {
-    return enabled; // bindings unavailable — keep what is in effect
+    return mode; // bindings unavailable — keep what is in effect
   }
   const want = normalizeAppear(stored);
-  if (want !== enabled) return applyAppear(want);
+  if (want !== mode) return applyAppear(want);
   return want;
 }
 
@@ -81,11 +95,23 @@ export async function reconcileAppear() {
 export function startAppear() {
   if (started || typeof MutationObserver !== 'function') return;
   started = true;
+  // The user's own input: clicks and non-typing keys open a row or switch a tab, and the
+  // arrivals they cause are not a refresh (passive, so they never delay the input).
+  const mark = () => (lastInputAt = performance.now());
+  document.addEventListener('pointerdown', mark, { capture: true, passive: true });
+  document.addEventListener(
+    'keydown',
+    (e) => {
+      if (!isTextTarget(e.target)) mark();
+    },
+    { capture: true, passive: true },
+  );
   new MutationObserver(onMutations).observe(document.body, { childList: true, subtree: true });
 }
 
-function reducedMotion() {
-  return globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
+// isTextTarget: is the event's target a field the user types into?
+function isTextTarget(el) {
+  return !!el?.matches?.('textarea, select, input:not([type=checkbox]):not([type=radio]):not([type=button]):not([type=submit]):not([type=range]):not([type=file]), [contenteditable]:not([contenteditable=false])');
 }
 
 // typingScope returns the region a text field has focus in (null when no text field is focused).
@@ -122,7 +148,8 @@ function hasAncestorIn(el, set) {
 }
 
 function onMutations(records) {
-  if (!enabled || reducedMotion() || typeof Element.prototype.animate !== 'function') return;
+  if (mode === 'off' || typeof Element.prototype.animate !== 'function') return;
+  if (mode === 'system' && systemReducesMotion()) return;
   const removed = new Set();
   const added = new Set();
   for (const r of records) {
@@ -162,7 +189,8 @@ function onMutations(records) {
 
   const now = performance.now();
   for (const { owner, els } of units) {
-    if (owner && now - (lastAnimated.get(owner) ?? -Infinity) < REPEAT_WINDOW_MS) continue;
+    const userCaused = now - lastInputAt < INPUT_WINDOW_MS;
+    if (owner && !userCaused && now - (lastAnimated.get(owner) ?? -Infinity) < REPEAT_WINDOW_MS) continue;
     if (owner) lastAnimated.set(owner, now);
     for (const { el, delay } of els) run(el, delay);
   }
@@ -172,11 +200,19 @@ function onMutations(records) {
 // nothing is left behind when it finishes.
 function run(el, delay) {
   if (typeof el.animate !== 'function') return;
-  const frames = opacityOnly(el)
-    ? [{ opacity: 0 }, { opacity: 1 }]
-    : [
-        { opacity: 0, translate: `0 ${RISE_PX}px` },
-        { opacity: 1, translate: '0 0' },
-      ];
+  // A new table row: its cells' contents get the full fade and rise (a row itself moves nothing),
+  // so an expanded row is visible. A cell with no element children fades as a whole.
+  if (el.tagName === 'TR') {
+    for (const cell of el.cells) {
+      const targets = cell.children.length ? [...cell.children] : [cell];
+      for (const t of targets) {
+        if (t.matches(SKIP) || t.querySelector(INSIDE_SKIP)) continue;
+        const frames = t === cell ? FADE : FULL;
+        t.animate(frames, { duration: DURATION_MS, delay, easing: 'ease-out', fill: 'backwards' });
+      }
+    }
+    return;
+  }
+  const frames = opacityOnly(el) ? FADE : FULL;
   el.animate(frames, { duration: DURATION_MS, delay, easing: 'ease-out', fill: 'backwards' });
 }
