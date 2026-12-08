@@ -9,9 +9,7 @@
 // band, display name, image file/size, and its own `tf` (a full
 // per-layer transform when meta.layers[i].transform is a complete
 // {pos_x,pos_y,scale} override, else the pack's shared transform —
-// layers INHERIT by default, per the pack contract). The pack's optional
-// `elevation_regions` (world-space indicator boxes — the ONLY threshold
-// source) come back as `out.regions`. A pack without `layers` builds no
+// layers INHERIT by default, per the pack contract). A pack without `layers` builds no
 // `layers` key — consumers treat that as one default layer (renderer.js
 // synthesizes the single panel; today's single-layer behavior is
 // untouched).
@@ -44,13 +42,9 @@ export function makeTransform(meta) {
     toWorld: shared.toWorld,
   };
   // Additive optional keys — a pack without them is the single-layer
-  // layout (the contract lives in frontend/public/maps/README.md). Note:
-  // a stale top-level `elevation` / `layers[].elevation` key (dropped
-  // from the contract) is deliberately NOT read — indicators are
-  // region-only.
-  if (Array.isArray(meta.elevation_regions) && meta.elevation_regions.length) {
-    out.regions = meta.elevation_regions;
-  }
+  // layout (the contract lives in frontend/public/maps/README.md). Stale
+  // elevation keys (`elevation_regions`, top-level or per layer) are
+  // deliberately NOT read: elevation marks come from the learned floors.
   if (Array.isArray(meta.layers) && meta.layers.length) {
     out.layers = meta.layers.map((l) => {
       const lw = (l && Number.isFinite(l.width) && l.width) || w;
@@ -71,9 +65,6 @@ export function makeTransform(meta) {
       ) {
         tf = mk(o.pos_x, o.pos_y, o.scale, lw, lh);
       }
-      // Elevation is NOT per-layer: thresholds live only in the pack's
-      // elevation_regions (out.regions — the renderer applies them across
-      // every panel).
       return {
         id: (l && l.id) || 'default',
         name: (l && l.name) || null,

@@ -28,9 +28,9 @@
 // all land on the correct floor's panel. A pack without `layers` builds
 // exactly one panel at offset 0 — the pre-layers geometry, unchanged.
 // Elevation indicators (CS2's ⊥/T marks) draw behind their entity when
-// an `elevation_regions` box claims its XY — the region thresholds are
-// the ONLY source (an unboxed XY is unambiguous → never marked; see
-// lib/replay/layers.js).
+// the pack's learned floors (elevation.js elevationAt, fed by setElevation)
+// say the entity stands at the top or bottom of a stacked spot. No data,
+// or no stacked floors at the XY, means no mark.
 //
 // The camera is a pan/zoom view over the radar's image-pixel space (for
 // layered packs: the COMBINED side-by-side extent) with
@@ -49,7 +49,8 @@ import { detonationStyleOf, sameUtilityWeapon } from './landmarks.js';
 import { disconnectSet, isDisconnectSelfKill } from './selfkill.js';
 // Layer assignment + the T/⊥ elevation rules (pure — node-tested in
 // src/lib/layers.test.js).
-import { elevationFor, layerIndexForZ } from './layers.js';
+import { layerIndexForZ } from './layers.js';
+import { elevationAt } from './elevation.js';
 // Door leaves: the pure pose math (document parse, identity match, the
 // yaw step function and the hull rotation — node-tested in
 // src/lib/replay/doors.test.js).
@@ -1222,7 +1223,7 @@ export function hudTeamSlots(leftSide, rightSide) {
 
 // defaultPanel — one radar PANEL (see the panels state in
 // createRenderer): the default layer with no Z band (indicators come
-// from elevation_regions only — a panel never carries thresholds) and
+// from the learned elevation data only — a panel never carries thresholds) and
 // offset 0. Used for the pre-layers initial state, the
 // single-panel pack, and the no-pack grid fallback; reproject() rebuilds
 // richer panels from packTf.layers when the pack has them.
@@ -1265,8 +1266,8 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
   let panels = [
     defaultPanel(0, 1024, 1024),
   ];
-  let regions = []; // pack elevation_regions (world-space boxes) — see
-  //                  // lib/replay/layers.js elevationFor; [] when absent
+  let elevIndex = null; // the pack's learned elevation index (elevation.js
+  //                      // buildElevation, pushed by setElevation); null = no marks
   let landmarks = [];
   let polylines = []; // grenade throw→…→detonate flights ({from, to, verts})
   let dets = []; // grenade detonations
@@ -1606,7 +1607,6 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
       panels = [
         defaultPanel(0, extW, extH, { pos_x: tf.pos_x, pos_y: tf.pos_y, scale: tf.scale }),
       ];
-      regions = [];
     }
   }
 
@@ -1620,7 +1620,6 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
   // absent still gets its panel (entities place correctly; drawRadar
   // skips the missing pixels and the grid shows through).
   function buildPanels() {
-    regions = Array.isArray(packTf.regions) ? packTf.regions : [];
     const defs = Array.isArray(packTf.layers) && packTf.layers.length ? packTf.layers : [null];
     const next = [];
     let x = 0;
@@ -1646,8 +1645,8 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
         p.zMin = d.zMin; // makeTransform already normalized to number|null
         p.zMax = d.zMax;
       }
-      // (No per-panel thresholds: elevation is region-only — regions
-      // were loaded above and apply across every panel.)
+      // (No per-panel thresholds: elevation marks come from the pack-wide
+      // elevation index and apply across every panel.)
       next.push(p);
       x += width + LAYER_GAP;
     }
@@ -1987,6 +1986,12 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
   function setDoorGeom(list) {
     doorGeom = list || null;
     doorDraws = composeDoorDraws(doorGeom, doorRuns);
+  }
+  // setElevation (preload.js loadPackStage → GET /api/elevation/<map>,
+  // built by elevation.js) — the learned floors the elevation marks read.
+  // Null (no data, 404, malformed) → no marks anywhere.
+  function setElevation(index) {
+    elevIndex = index || null;
   }
   function setDoorRuns(list) {
     doorRuns = list || null;
@@ -3228,10 +3233,10 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
       // Elevation indicator for the LANDED decoy — this loop is the REST
       // window (landTick ≤ tick < detTick); the in-flight arc/icon above
       // draws no mark, so util is only ever marked at rest. Same rules
-      // as the dots/bomb: behind the icon, a region box only
-      // (elevationFor — a decoy with unknown z or an XY outside every
-      // region draws nothing).
-      const elev = elevationFor(p.x, p.y, p.z, regions);
+      // as the dots/bomb: behind the icon, learned floors only
+      // (elevationAt — a decoy with unknown z or an XY with no stacked
+      // floors draws nothing).
+      const elev = elevationAt(elevIndex, p.x, p.y, p.z);
       if (elev) drawElevationIndicator(c.x, c.y, elev);
       const team = p.side === 'ct' || p.side === 't' ? teamColor(p.side) : null;
       const img = iconFor('Decoy Grenade');
@@ -3458,7 +3463,7 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
   // on top, stem descending) drawn ABOVE it — matching the game's own
   // .PI_Above (y: 8px, below) / .PI_Below (y: −8px, above) placement.
   // Size is FIXED in CSS px — never scaled by zoom, so it stays legible
-  // at every camera level. Callers gate on elevationFor (no region box
+  // at every camera level. Callers gate on elevationAt (no learned floor
   // at the XY → no draw).
   function drawElevationIndicator(cx, cy, dir) {
     const above = dir === 'above';
@@ -3511,7 +3516,7 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
       // Elevation indicator BEHIND the bomb (drawn before its ring/icon
       // — same behind-the-entity rule as the player dots); only when a
       // region box claims the XY (never a guessed Z — see layers.js).
-      const elev = elevationFor(l.x, l.y, l.z, regions);
+      const elev = elevationAt(elevIndex, l.x, l.y, l.z);
       if (elev) drawElevationIndicator(c.x, c.y, elev);
       const pulse = 10 + 4 * Math.sin(now / 200);
       ctx.strokeStyle = 'rgba(251, 172, 24, 0.95)';
@@ -3531,7 +3536,7 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
     const ev = bombEvidenceAt(bombEv, tick);
     if (ev && ev.state === 'dropped' && hasBombPos(ev)) {
       const c = worldToScreen(ev.x, ev.y, ev.z, scr1);
-      const elev = elevationFor(ev.x, ev.y, ev.z, regions);
+      const elev = elevationAt(elevIndex, ev.x, ev.y, ev.z);
       if (elev) drawElevationIndicator(c.x, c.y, elev);
       const pulse = 9 + 3 * Math.sin(now / 240);
       ctx.strokeStyle = 'rgba(251, 172, 24, 0.9)';
@@ -3589,7 +3594,7 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
   // NEVER side-tinted item icon (iconFor + drawIcon's neutral
   // '#ffffff' tint, aspect-preserving at DROP_GUN/DROP_UTIL/DROP_KIT_ICON_PX)
   // with the elevation indicator behind it exactly like the dropped C4
-  // (elevationFor + drawElevationIndicator — "basically the same as
+  // (elevationAt + drawElevationIndicator — "basically the same as
   // dropped C4 except without the extra throbber" includes the floor
   // mark). Per-category gate first (setDropLayers): a gun needs
   // {guns}, a util needs {util}, a KIT needs {kits}, and a row whose
@@ -3630,7 +3635,7 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
       if (!want) continue;
       const z = row.z ?? null; // dropEvidenceAt's own z spelling (null when absent)
       const c = worldToScreen(row.x, row.y, z, scr1);
-      const elev = elevationFor(row.x, row.y, z, regions);
+      const elev = elevationAt(elevIndex, row.x, row.y, z);
       // Elevation indicator BEHIND the icon (the behind-the-entity rule).
       if (elev) drawElevationIndicator(c.x, c.y, elev);
       const size = isKit ? DROP_KIT_ICON_PX : cat === 'gun' ? DROP_GUN_ICON_PX : DROP_UTIL_ICON_PX;
@@ -4050,8 +4055,8 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
       // direction, the rule is "a mark is present", this same result,
       // never re-derived — clearing the bar. Only when a region box
       // claims this entity's XY, and never for an unknown Z (layers.js
-      // elevationFor returns null — no guessed indicator).
-      const elev = elevationFor(tmp.x, tmp.y, tmp.z, regions);
+      // elevationAt returns null — no guessed indicator).
+      const elev = elevationAt(elevIndex, tmp.x, tmp.y, tmp.z);
       if (elev) drawElevationIndicator(c.x, c.y, elev);
       const side = sideAtFrame(slot, st.frame);
       const color = teamColor(side);
@@ -5372,6 +5377,7 @@ export function createRenderer(canvas, { engine, data, players, onUserCamera = n
     setSmokeVoxels,
     setDoorGeom,
     setDoorRuns,
+    setElevation,
     setDropLayers,
     setKitEvidence,
     setStateIndex,

@@ -66,6 +66,7 @@ import { parsePositions } from './engine.js';
 import { voiceWindowTicks } from './voicewindows.js';
 import { loadMapPack } from '../components/mapxform.js';
 import { parseDoorGeom } from './doors.js';
+import { buildElevation } from './elevation.js';
 import { normTickRate } from '../fmt.js';
 
 // --- The stage ledger --------------------------------------------------------
@@ -356,7 +357,7 @@ export function dropRejectedReplayPreload(id) {
 // positions, state, pack or world read ever fires for it.
 //   meta       getReplayMeta — the gate itself; a rejection is a hard failure
 //   state      loadState — null when absent/corrupt (fail-soft)
-//   pack       radar pack after the match row names the map — {pack, transform, img, layerImgs, doors} or null (doors = the map's door geometry, GET /api/doorgeom/<map>, fail-soft null)
+//   pack       radar pack after the match row names the map — {pack, transform, img, layerImgs, doors, elevation} or null (doors = the map's door geometry, GET /api/doorgeom/<map>, fail-soft null; elevation = the built elevation index from GET /api/elevation/<map>, see elevation.js, fail-soft null)
 //   positions  positions fetch + parsePositions — the parsed store, or null
 //   world      loadWorld — after state AND positions; null when gated
 //   events     conn/blind/chat rows — {connRows, blinds, chatLines} or null
@@ -486,6 +487,7 @@ async function assembleBundle(s) {
     radarImg: packParts ? packParts.img : null,
     layerImgs: packParts ? packParts.layerImgs : null,
     doorGeom: packParts ? packParts.doors : null,
+    elevation: packParts ? packParts.elevation : null,
     data,
     world,
     connRows: ev ? ev.connRows : [],
@@ -570,7 +572,7 @@ async function fetchPositions(id, entry) {
 // null — the renderer skips that panel's pixels (the grid shows
 // through), never an error.
 async function loadPackStage(map, entry) {
-  const empty = { pack: null, transform: null, img: null, layerImgs: null, doors: null };
+  const empty = { pack: null, transform: null, img: null, layerImgs: null, doors: null, elevation: null };
   if (!map) {
     completeStage(entry, 'pack');
     return empty;
@@ -590,10 +592,26 @@ async function loadPackStage(map, entry) {
       return null;
     }
   })();
+  // Elevation columns (GET /api/elevation/<map> — the floors players have
+  // stood on, learned per map; see replay/elevation.js). Fail-soft exactly
+  // like the door geometry: a 404, a rejected read or a malformed body is
+  // null (no marks), and it never rejects the stage. Nothing is cached:
+  // the server answers from the current learned data on every replay open.
+  // The index needs the pack's radar layers, so it is built once the pack
+  // has loaded (below).
+  const elevRawP = (async () => {
+    try {
+      const res = await fetch(`/api/elevation/${encodeURIComponent(map)}`);
+      if (!res.ok) return null; // 404 = no learned floors on this map
+      return await res.json();
+    } catch {
+      return null;
+    }
+  })();
   const p = await loadMapPack(map);
   if (!p || !p.meta) {
     completeStage(entry, 'pack');
-    return { ...empty, doors: await doorGeomP };
+    return { ...empty, doors: await doorGeomP, elevation: null };
   }
   const files = [];
   if (Array.isArray(p.meta.layers) && p.meta.layers.length) {
@@ -625,6 +643,7 @@ async function loadPackStage(map, entry) {
     img: imgs.length ? imgs[0] : null,
     layerImgs: imgs,
     doors: await doorGeomP,
+    elevation: buildElevation(await elevRawP, p.transform ? p.transform.layers : null),
   };
 }
 

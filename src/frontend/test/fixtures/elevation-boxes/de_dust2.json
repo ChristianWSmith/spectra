@@ -1,0 +1,14 @@
+{
+  "_comment": "de_dust2: the owner's hand-drawn elevation boxes (x, y, w, h in world units; reference_z, above, below; optional z_min/z_max scope). Kept only as the truth to score the learned elevation marks against. The app does not read this file.",
+  "elevation_regions": [
+    {
+      "x": 246.1,
+      "y": 2028.5,
+      "w": 319,
+      "h": 426.8,
+      "reference_z": -5,
+      "above": 94,
+      "below": 94
+    }
+  ]
+}

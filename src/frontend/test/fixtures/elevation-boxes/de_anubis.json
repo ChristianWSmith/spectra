@@ -1,0 +1,14 @@
+{
+  "_comment": "de_anubis: the owner's hand-drawn elevation boxes (x, y, w, h in world units; reference_z, above, below; optional z_min/z_max scope). Kept only as the truth to score the learned elevation marks against. The app does not read this file.",
+  "elevation_regions": [
+    {
+      "x": -219.9,
+      "y": 27.7,
+      "w": 215.8,
+      "h": 320.7,
+      "reference_z": -76,
+      "above": 68,
+      "below": 68
+    }
+  ]
+}

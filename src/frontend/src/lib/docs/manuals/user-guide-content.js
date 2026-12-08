@@ -264,7 +264,7 @@ The Positioning tab is the heatmap view. Pick a **Kind**, choose **Floor** (on m
 round range, then press **Generate** — heatmaps are computed on demand, and changing a control marks
 the one on screen as needing a **Regenerate**. The filter controls sit on the map card itself,
 and **Generate** waits in the card's bottom-right corner from the first open onward — beside
-**Save image** and **Clear** once a heatmap exists (**Clear** drops the generated raster back to the pre-generate state) — with the round options labelled by their scoreline (**RD7 | 4-3**). The **Zones** toggle draws the map's elevation-zone outlines over the card; with zones shown, pick a player to see their zone K/D and share (a map whose zones have not been extracted says so — the radar and heatmap still work). Kinds are grouped as:
+**Save image** and **Clear** once a heatmap exists (**Clear** drops the generated raster back to the pre-generate state) — with the round options labelled by their scoreline (**RD7 | 4-3**). The **Zones** toggle draws outlines of the map's named places over the card; with zones shown, pick a player to see their zone K/D and share (a map whose zones have not been extracted says so — the radar and heatmap still work). Kinds are grouped as:
 
 - **Overview** — Presence, Kills, Deaths, Damage and K/D.
 - **Grenade thrown** — one per grenade type.
@@ -304,6 +304,8 @@ of its own, so a player's trade rate can never exceed 100%.`,
 install required.
 
 With **Colorblind mode** on, the map adds shapes and dashes to the colours: T players are diamonds and CT players circles, T tracers are dotted, grenade flight lines use long dashes for CT and short dots for T, smokes show whose they are (a CT or T label, or a dashed outline for T), a defuse arc and a damaged door are dashed, and kill-feed names carry a CT or T tag.
+
+**Above** and **below** marks show where two floors overlap on one radar picture. A player, or a dropped item, standing on the upper floor of such a spot gets a ⊥ mark under it; one standing on the lower floor gets a T mark above it. The marks come from floors players have stood on in your imported matches, so more matches on a map can only add to them. They need your CS2 data to have been read first. Where a spot has three or more floors, only the top and bottom ones are marked.
 
 # Opening it
 
