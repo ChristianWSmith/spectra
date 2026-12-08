@@ -1,6 +1,7 @@
 package main
 
 import (
+	"database/sql"
 	"path/filepath"
 	"reflect"
 	"testing"
@@ -8,6 +9,7 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/services/kvstore"
 
 	"github.com/ChristianWSmith/spectra/internal/data"
+	"github.com/ChristianWSmith/spectra/internal/store"
 )
 
 // testPrefs opens a fresh prefs store in a temp file.
@@ -120,5 +122,41 @@ func TestParseMapList(t *testing.T) {
 	}
 	if got := parseMapList(""); got != nil {
 		t.Errorf("empty list = %v, want nil (the saved selection)", got)
+	}
+}
+
+// TestLibraryMapNamesReadsTheLibrary checks the names the probe treats as known
+// come from the matches already in the library: the workshop prefix is dropped
+// and each name appears once, sorted.
+func TestLibraryMapNamesReadsTheLibrary(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "library.db")
+	st, err := store.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	db, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	rows := []struct {
+		id int
+		mp string
+	}{{1, "de_dust2"}, {2, "workshop/3070/cs_italy"}, {3, "de_dust2"}, {4, "cs_office"}}
+	for _, r := range rows {
+		_, err := db.Exec(`INSERT INTO matches (id, path, sha256, size, map, status, side_switches) VALUES (?, ?, ?, 1024, ?, 'ready', 0)`,
+			r.id, "m"+string(rune('a'+r.id))+".dem", "sha-"+string(rune('a'+r.id)), r.mp)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	got := libraryMapNames(st)()
+	want := []string{"cs_italy", "cs_office", "de_dust2"}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("libraryMapNames = %v, want %v", got, want)
+	}
+	if libraryMapNames(nil)() != nil {
+		t.Errorf("a nil store should report no maps")
 	}
 }
