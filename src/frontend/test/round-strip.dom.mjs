@@ -341,6 +341,29 @@ for (const [n, cls] of Object.entries(otWants)) {
   );
 }
 
+console.log('F. the round cut: team (upper-left) and side (lower-right) before and after halftime, neutral when unknown');
+// Team-above finished CT, so it played T in era 0 (rounds 1-12) and CT after the switch (13+).
+// Winner CT in round 1 is the team below (team-b) on CT; winner T in round 2 is the team above (team-a) on T.
+// After the switch, the team above is on CT again: a CT win is team-a on CT, a T win is team-b on T.
+const cutRounds = Array.from({ length: 14 }, (_, i) => ({ number: i + 1, winner: i % 2 === 0 ? 'ct' : 't', reason: 'CTWin' }));
+cutRounds[2].winner = ''; // round 3: unknown winner
+cutRounds[12].winner = 'ct'; // round 13: after the switch
+cutRounds[13].winner = 't'; // round 14: after the switch
+await showStrip(cutRounds);
+const halves = (n) => {
+  const c = cellFor(n);
+  const team = ['rcut-team-a', 'rcut-team-b'].filter((k) => c && c.classList.contains(k));
+  const side = ['rcut-side-ct', 'rcut-side-t'].filter((k) => c && c.classList.contains(k));
+  return `${team.join('+') || '-'} ${side.join('+') || '-'}`;
+};
+check('before halftime, round 1: the team below (team-b) won on CT', halves(1) === 'rcut-team-b rcut-side-ct', halves(1));
+check('before halftime, round 2: the team above (team-a) won on T', halves(2) === 'rcut-team-a rcut-side-t', halves(2));
+check('after halftime, round 13: the team above (team-a) won on CT', halves(13) === 'rcut-team-a rcut-side-ct', halves(13));
+check('after halftime, round 14: the team below (team-b) won on T', halves(14) === 'rcut-team-b rcut-side-t', halves(14));
+check('an unknown winner is neutral: no team and no side colour', halves(3) === '- -' && !!cellFor(3) && cellFor(3).classList.contains('rcut'), halves(3));
+check('every cell carries the shared rcut class', cells().every((c) => c.classList.contains('rcut')), cells().map((c) => c.className).join(' | '));
+check('the strip key reads as the cut is explained on the strip', document.querySelector('.round-strip')?.getAttribute('title')?.startsWith('Upper left') === true);
+
 check('no runtime errors', errors.length === 0, errors.map((e) => e.message).join(' | '));
 if (inst) unmount(inst);
 console.log(failures ? `\n${failures} FAILURE(S)` : '\nALL PASS');

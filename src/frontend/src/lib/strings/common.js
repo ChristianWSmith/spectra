@@ -238,6 +238,8 @@ export const common = {
 
   // round progression strip (RoundStrip.svelte — one cell per round)
   roundStripLabel: 'Round progression', // the strip's aria-label
+  // The round button cut (the shared .rcut look): upper-left is the winning team, lower-right its side.
+  roundCutKey: 'Upper left: the winning team. Lower right: the side it played.',
 
   // sortable table header (SortTh.svelte — label + direction caret)
   dismissErrorLine: 'Dismiss error', // the ✕ of a view's own error line

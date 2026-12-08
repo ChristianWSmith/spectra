@@ -407,7 +407,10 @@ check('the curve heading is the equip metric', text(root.querySelector('.econ-cu
 check('one winner-strip cell per round', root.querySelectorAll('.econ-strip-cell').length === 4);
 const strip = [...root.querySelectorAll('.econ-strip-cell')];
 check('the winner strip colours the winners (CT, T, CT, T)',
-  strip.map((c) => (c.classList.contains('ct') ? 'ct' : c.classList.contains('t') ? 't' : '-')).join(',') === 'ct,t,ct,t',
+  strip.map((c) => (c.classList.contains('rcut-side-ct') ? 'ct' : c.classList.contains('rcut-side-t') ? 't' : '-')).join(',') === 'ct,t,ct,t',
+  strip.map((c) => c.className).join(' | '));
+check('every winner-strip cell is cut into a team half (upper-left) and a side half (lower-right)',
+  strip.every((c) => (c.classList.contains('rcut-team-a') || c.classList.contains('rcut-team-b')) && c.classList.contains('rcut')),
   strip.map((c) => c.className).join(' | '));
 check('the scale runs to the largest equip value (4500), as money', text(root.querySelector('.econ-axis-note')) === '0 – $4,500', text(root.querySelector('.econ-axis-note')));
 

@@ -1487,8 +1487,17 @@ label.filt-lab {
 :root[data-colorblind="on"] .util-swatch.team-b {
   background: repeating-linear-gradient(45deg, var(--team-b) 0 3px, var(--panel) 3px 5px);
 }
-:root[data-colorblind="on"] .util-ribbon-cell.team-b {
-  background-image: repeating-linear-gradient(45deg, color-mix(in srgb, var(--team-b) 30%, transparent) 0 2px, transparent 2px 7px);
+/* The round-button cut's colourblind cue: the team-b half (upper-left) is striped. A ::before layer
+   under the button's content (the cut's own tint is the button's background), clipped to the
+   upper-left triangle of the cut. */
+:root[data-colorblind="on"] button.rcut.rcut-team-b::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: repeating-linear-gradient(45deg, color-mix(in srgb, var(--team-b) 70%, transparent) 0 2px, transparent 2px 6px);
+  clip-path: polygon(0 0, 100% 0, 0 100%);
 }
 
 /* Profile trend (builtins/profile/TrendPanel.svelte): the W/L strip's letters take the page

@@ -917,7 +917,9 @@ const EXPECTED = {
   // palette keys, why+rules tooltip, colspan-4 empty state), +2 the new
   // F2 block (round 1 → prev disabled), and F's end-pin flipped from
   // "next gone" to "next disabled".
-  'round-strip.dom.mjs': 47,
+  // round-strip 47 → 55 (2026-12-08, round-cut): +8 the section F pins (team and side halves before and
+  // after halftime, neutral for an unknown winner, the shared rcut class on every cell, the strip's key title).
+  'round-strip.dom.mjs': 55,
   // settings 74 → 49 (2026-11-15, N1+N2): the analysis-rules card is
   // save = recompute — the "Re-run analysis…" subsection, the behind
   // list machinery and the rules-version display are gone, and the

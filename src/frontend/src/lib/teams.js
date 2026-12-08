@@ -103,6 +103,22 @@ export function sideClassOf(side) {
   return side === 'ct' ? 'side-ct' : side === 't' ? 'side-t' : '';
 }
 
+// roundCutClasses is THE class set of a round button cut corner to corner
+// (the shared .rcut look in public/style.css, used by the replay/match round
+// ribbon, the Economy curve strip and the Utility chart ribbons): the
+// upper-left half is the winning TEAM's colour (rcut-team-a / rcut-team-b, by
+// teamClass of the team's final side), the lower-right half is the SIDE that
+// team played that round (rcut-side-ct / rcut-side-t, by sideClassOf of the
+// round winner's side). The caller passes the two canonical values:
+// winnerSide ('ct' | 't' | '') and winnerTeamSide (the winning team's final side,
+// from sideparity teamKeyAt / winnerTeamKey, '' when unknown). An unknown half
+// gets no class, so the CSS paints it neutral: never a guessed colour.
+export function roundCutClasses(winnerSide, winnerTeamSide) {
+  const team = teamClass(winnerTeamSide);
+  const side = sideClassOf(winnerSide);
+  return ['rcut', team && 'rcut-' + team, side && 'rcut-' + side].filter(Boolean).join(' ');
+}
+
 // playerSideAt resolves the SIDE a player had in one round — 'ct' | 't',
 // or '' when either step is unknown (never a guessed side): the exact
 // name lookup (resolveSide above) first, then the canonical round parity

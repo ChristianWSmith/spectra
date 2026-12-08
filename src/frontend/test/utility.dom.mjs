@@ -336,13 +336,17 @@ console.log('A. damage bars: COLOR = the TEAM (team-a yellow, team-b magenta; ow
 const dmgCard = $('.util-card-damage');
 check('the damage chart is an EChart (its plot carries the one-sentence summary as its name)',
   dmgCard?.querySelector('.plot[role="img"]')?.getAttribute('aria-label') === 'Team utility damage per round');
-// Team colour (T19): the round ribbon under the chart tints each round by the team that won it:
-// team-a or team-b, never the side class. The legend is gone (T21), so the ribbon carries the colour.
+// Team colour (T19): the round ribbon under the chart cuts each round corner to corner: the winning team
+// (rcut-team-a or rcut-team-b) upper-left and the side it played lower-right; never a bare side class. The legend is gone (T21), so the ribbon carries the colour.
 const ribbonCells = (card) => [...(card?.querySelectorAll('.util-ribbon-cell') || [])];
-check('damage ribbon: one cell per round, each tinted team-a or team-b (or untinted for no winner), never a side class',
+check('damage ribbon: one cell per round, each cut to a team half (or neutral for no winner), never a bare side class',
   ribbonCells(dmgCard).length > 0 &&
     ribbonCells(dmgCard).every((c) => !c.classList.contains('ct') && !c.classList.contains('t')) &&
-    ribbonCells(dmgCard).some((c) => c.classList.contains('team-a') || c.classList.contains('team-b')),
+    ribbonCells(dmgCard).some((c) => c.classList.contains('rcut-team-a') || c.classList.contains('rcut-team-b')),
+  ribbonCells(dmgCard).map((c) => c.className).join(' | ') || 'no ribbon');
+check('damage ribbon: a round with a known winner shows its side half (lower-right) too; the cut never guesses',
+  ribbonCells(dmgCard).some((c) => c.classList.contains('rcut-side-ct') || c.classList.contains('rcut-side-t')) &&
+    ribbonCells(dmgCard).every((c) => !c.classList.contains('rcut-side-ct') || !c.classList.contains('rcut-side-t')),
   ribbonCells(dmgCard).map((c) => c.className).join(' | ') || 'no ribbon');
 
 console.log('B. damage bars: no pattern overlay (owner ruling R-F: team colour only, no stripes)');
@@ -636,10 +640,10 @@ check(
   blindCard?.querySelector('.plot[role="img"]')?.getAttribute('aria-label') === 'Team blind time per round',
 );
 check(
-  'the blind ribbon: each round tinted team-a or team-b (T23), never a side class',
+  'the blind ribbon: each round cut to a team half (T23, rcut-team-a / rcut-team-b), never a bare side class',
   ribbonCells(blindCard).length > 0 &&
     ribbonCells(blindCard).every((c) => !c.classList.contains('ct') && !c.classList.contains('t')) &&
-    ribbonCells(blindCard).some((c) => c.classList.contains('team-a') || c.classList.contains('team-b')),
+    ribbonCells(blindCard).some((c) => c.classList.contains('rcut-team-a') || c.classList.contains('rcut-team-b')),
   ribbonCells(blindCard).map((c) => c.className).join(' | ') || 'no ribbon',
 );
 check(

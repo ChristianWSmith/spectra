@@ -789,7 +789,12 @@ Canonical homes (extend these, don't fork them):
   `playerTeamClass`, R5); never pattern TEXT (no underline/strikethrough
   differentiation); never hard-code the hexes outside `renderer.js`'s
   documented `CT_COLOR`/`T_COLOR`; an unresolvable side stays
-  `''`/neutral, never a guessed color. The dashed vocabulary is scoped:
+  `''`/neutral, never a guessed color. A ROUND BUTTON (the replay/match
+  ribbon, the Economy strip, the Utility ribbons) is cut corner to corner:
+  the upper-left half is the winning TEAM, the lower-right half the SIDE it
+  played (`teams.roundCutClasses`, the `.rcut` class in `style.css`); both
+  halves are tints, and the colourblind stripe marks team-b on the upper-left
+  half only. The dashed vocabulary is scoped:
   solid/dashed = team identity IN SERIES LINES; existing border dashes
   (provenance chips, halftime separator, unknown buy-class) keep their
   meanings.

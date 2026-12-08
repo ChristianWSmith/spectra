@@ -257,21 +257,6 @@
   border-color: var(--accent);
 }
 
-.econ-strip-cell.ct {
-  /* side-color twins follow the --ct/--t tokens (color-mix), so the
-     light theme's darkened side hexes stay in step — the old rgba
-     literals pinned the dark-theme values */
-  background: color-mix(in srgb, var(--ct) 16%, transparent);
-  border-color: color-mix(in srgb, var(--ct) 45%, transparent);
-  color: var(--ct);
-}
-
-.econ-strip-cell.t {
-  background: color-mix(in srgb, var(--t) 16%, transparent);
-  border-color: color-mix(in srgb, var(--t) 45%, transparent);
-  color: var(--t);
-}
-
 .econ-strip-cell.pistol {
   border-color: rgba(242, 201, 76, 0.85);
 }
@@ -587,18 +572,6 @@
 
 .util-ribbon-cell:hover {
   border-color: var(--accent);
-}
-
-.util-ribbon-cell.team-a {
-  background: color-mix(in srgb, var(--team-a) 16%, transparent);
-  border-color: color-mix(in srgb, var(--team-a) 45%, transparent);
-  color: var(--team-a);
-}
-
-.util-ribbon-cell.team-b {
-  background: color-mix(in srgb, var(--team-b) 16%, transparent);
-  border-color: color-mix(in srgb, var(--team-b) 45%, transparent);
-  color: var(--team-b);
 }
 
 .util-ribbon-num {

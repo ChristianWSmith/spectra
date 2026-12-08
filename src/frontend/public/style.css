@@ -1874,12 +1874,11 @@ mark {
   cursor: pointer;
 }
 
-/* Winner-team arrow: points at the team that took the round — ▲ toward
-   the team above the strip, ▼ toward the team below — so it follows the
-   TEAM across the halftime side switch while the tint follows the SIDE. */
-.round-cell.point-up::before,
-.round-cell.point-down::after {
-  content: '';
+/* Winner arrow (RoundStrip's empty child span): points at the team that took the round — up toward
+   the team above the strip, down toward the team below — so it follows the TEAM across the halftime
+   side switch while the cut's colours follow the same team and side. A span, not a pseudo-element:
+   ::before is the colourblind stripe of the cut (.rcut below). */
+.round-cell-arrow {
   position: absolute;
   left: 50%;
   transform: translateX(-50%);
@@ -1890,28 +1889,14 @@ mark {
   pointer-events: none;
 }
 
-.round-cell.point-up::before {
+.round-cell-arrow.up {
   top: 1px;
   border-bottom: 4px solid currentColor;
 }
 
-.round-cell.point-down::after {
+.round-cell-arrow.down {
   bottom: 1px;
   border-top: 4px solid currentColor;
-}
-
-.round-cell.team-a {
-  /* the round's winning TEAM (R5): team-a lime, tokens via color-mix so the
-     light theme follows --team-a */
-  background: color-mix(in srgb, var(--team-a) 18%, transparent);
-  border-color: color-mix(in srgb, var(--team-a) 45%, transparent);
-  color: var(--team-a);
-}
-
-.round-cell.team-b {
-  background: color-mix(in srgb, var(--team-b) 18%, transparent);
-  border-color: color-mix(in srgb, var(--team-b) 45%, transparent);
-  color: var(--team-b);
 }
 
 .round-cell.warmup {
@@ -1925,6 +1910,48 @@ mark {
 
 .round-cell:hover {
   border-color: var(--accent);
+}
+
+/* THE round-button cut (shared by the replay/match round ribbon, the Economy curve strip and the
+   Utility chart ribbons; the classes come from lib/teams.js roundCutClasses). Each button is cut
+   corner to corner: the upper-left half is the winning TEAM's colour (rcut-team-a / rcut-team-b),
+   the lower-right half is the SIDE that team played that round (rcut-side-ct / rcut-side-t). Both
+   halves are tints over the panel, so the number and the marks read on either half, in both themes
+   and every palette; a thin panel-coloured line marks the cut and a halo keeps the text legible.
+   An unknown half keeps the neutral tint: never a guessed colour. The button selector outranks the
+   per-view button rules in the m3 sheets. */
+button.rcut {
+  --rcut-team: color-mix(in srgb, var(--muted) 14%, var(--panel));
+  --rcut-side: color-mix(in srgb, var(--muted) 14%, var(--panel));
+  position: relative;
+  isolation: isolate;
+  background-color: var(--panel);
+  background-image:
+    linear-gradient(to bottom right, transparent calc(50% - 0.6px), var(--panel) calc(50% - 0.6px), var(--panel) calc(50% + 0.6px), transparent calc(50% + 0.6px)),
+    linear-gradient(to bottom right, var(--rcut-team) 49%, var(--rcut-side) 51%);
+  color: var(--text);
+  text-shadow: 0 0 2px var(--panel), 0 0 1px var(--panel);
+}
+
+button.rcut.rcut-team-a {
+  --rcut-team: color-mix(in srgb, var(--team-a) 42%, var(--panel));
+}
+
+button.rcut.rcut-team-b {
+  --rcut-team: color-mix(in srgb, var(--team-b) 42%, var(--panel));
+}
+
+button.rcut.rcut-side-ct {
+  --rcut-side: color-mix(in srgb, var(--ct) 42%, var(--panel));
+}
+
+button.rcut.rcut-side-t {
+  --rcut-side: color-mix(in srgb, var(--t) 42%, var(--panel));
+}
+
+/* The current round: a thicker accent ring and a bold number, so the playhead's round reads on any cut. */
+.round-cell.current {
+  font-weight: 700;
 }
 
 /* Tabs — VS Code editor tabs: strip on --tab-strip, active tab sits on the

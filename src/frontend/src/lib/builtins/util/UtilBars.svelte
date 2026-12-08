@@ -1,6 +1,6 @@
 <script>
   import { PendingDot } from 'spectra/helpers';
-  import { groupBy, sideBySteam, S, EChart, chartToken, colorblindOn, teamBarItemStyle, teamKeyAt, teamClass, openRoundsTab } from 'spectra/helpers';
+  import { groupBy, sideBySteam, S, EChart, chartToken, colorblindOn, teamBarItemStyle, teamKeyAt, teamClass, openRoundsTab, roundCutClasses } from 'spectra/helpers';
   // Utility per-round bars, one card per measure: `measure` is 'damage' (utility
   // damage) or 'blind' (blind time). One bar per team per round, its colour the
   // team (lime or magenta, owner ruling R5); the colourblind mode adds a stripe to team-b. The card hides when the
@@ -88,15 +88,16 @@
   });
 
   // The round ribbon under the chart (the Economy curve's pattern, EconCurve's strip): one button
-  // per round on the chart's own category axis, tinted by the TEAM that won the round (team-a when
-  // the team that finished CT won it). No money-based symbols. A click opens the round.
+  // per round on the chart's own category axis, cut corner to corner (the shared .rcut look,
+  // lib/teams.js roundCutClasses): the winning team upper-left, the side it played lower-right.
+  // No money-based symbols. A click opens the round.
   const ribbon = $derived.by(() => {
     const n = roundNumbers.length;
     return roundNumbers.map((round, i) => {
       const winner = rbn.get(round)?.winner || '';
-      const key = winner === 'ct' || winner === 't' ? teamKeyAt(winner, i, n, sideSwitches) : '';
-      const team = teamClass(key);
-      return { round, label: roundLabel(round), team };
+      const side = winner === 'ct' || winner === 't' ? winner : '';
+      const key = side ? teamKeyAt(side, i, n, sideSwitches) : '';
+      return { round, label: roundLabel(round), cut: roundCutClasses(side, key) };
     });
   });
 
@@ -191,7 +192,7 @@
     <div class="util-ribbon" aria-label={S.economy.stripLabel}>
       {#each ribbon as c (c.round)}
         <button
-          class="util-ribbon-cell {c.team}"
+          class="util-ribbon-cell {c.cut}"
           title={S.economy.cellRound + c.label}
           aria-label={S.economy.openRoundAria + c.label}
           onclick={() => openRound(c.round)}
