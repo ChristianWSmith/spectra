@@ -94,6 +94,7 @@ export const BUILTIN_HELPERS = Object.freeze({
     matchTab: 'the route of a match tab',
     roundsTabHash: 'the route of a match’s rounds tab at a round',
     openRoundsTab: 'open a match’s rounds tab at a round',
+    openUtilityLog: 'open a match’s Utility throw log filtered to grenade types, with a round expanded',
     openEconRoundsTab: 'open a match’s economy rounds sub-tab with that round’s gear expansion asked open',
     openReplay: 'open a match’s replay with its route extras (tick, loop, follow, back)',
     openMatch: 'open a match’s view',

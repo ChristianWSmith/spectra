@@ -651,7 +651,7 @@
       {#if keptMatch > 0}
         {@const onMatch = viewRoute && viewRoute.name === 'match' && viewRoute.id === keptMatch}
         <div class="kept-match" style:display={onMatch ? 'contents' : 'none'}>
-          <Match id={keptMatch} routeTab={onMatch ? viewRoute.tab || '' : ''} routeSub={onMatch ? viewRoute.sub || '' : ''} routeRound={onMatch && viewRoute.query ? viewRoute.query.round ?? null : null} {nav} {openDocs} expandReplay={matchExpand} />
+          <Match id={keptMatch} routeTab={onMatch ? viewRoute.tab || '' : ''} routeSub={onMatch ? viewRoute.sub || '' : ''} routeRound={onMatch && viewRoute.query ? viewRoute.query.round ?? null : null} routeKinds={onMatch && viewRoute.query ? viewRoute.query.kinds ?? null : null} {nav} {openDocs} expandReplay={matchExpand} />
         </div>
       {/if}
       {#if keptPlayer != null && keptPlayer.steamId}

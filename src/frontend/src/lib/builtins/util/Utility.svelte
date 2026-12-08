@@ -1,5 +1,5 @@
 <script>
-  import { SQL_ROSTER, SQL_TEAMS, SQL_ROUND_SPANS, roundsOf, rosterOf, namesOf, whileCurrent, progressive, S } from 'spectra/helpers';
+  import { SQL_ROSTER, SQL_TEAMS, SQL_ROUND_SPANS, roundsOf, rosterOf, namesOf, whileCurrent, progressive, toggleExpanded, seedExpanded, S } from 'spectra/helpers';
   const SQL_UTIL =
     'SELECT seq, tick, throw_tick, round, thrower, thrower_name, kind, throw_x, throw_y, det_x, det_y, ' +
     'damage, flash_ms, affected, site, trajectory_ref FROM utility_events WHERE match_id = :match_id ORDER BY seq ASC';
@@ -17,7 +17,9 @@
   // the charts get the rows the filters leave.
   // `sub` (owner ruling R-SUB, the Match Utility tab's sub-tab): the one panel to show, 'log',
   // 'charts' (the damage and blind-time charts together) or 'summary'. Null shows all of them.
-  let { spectra, context, back = '', loopSecs = 5, filters = null, onfilters = null, sub = null } = $props();
+  // expandRound / kinds: the route's request from a chart's bar (?round=N&kinds=a,b, openUtilityLog): the
+  // round the log expands and scrolls to, and the grenade types it shows. Both belong to the log sub-tab.
+  let { spectra, context, back = '', loopSecs = 5, filters = null, onfilters = null, sub = null, expandRound = null, kinds = null } = $props();
   const UTIL_SQL = SQL_UTIL;
   const ROUNDS_SQL = SQL_ROUND_SPANS;
   const MATCH_SQL = SQL_MATCH;
@@ -150,6 +152,40 @@
   const filtered = $derived(
     view.rows.filter((r) => !filt.kindOff.includes(r.kind) && (filt.throwerF === '' || r.thrower === filt.throwerF)),
   );
+
+  // The log's expanded rounds (rowexpand.js: one at a time, the shared default). Kept here, not in the
+  // log, so an open round survives the log being hidden and shown again.
+  let open = $state([]);
+  const toggleRound = (round) => {
+    open = toggleExpanded(open, round);
+  };
+  // The focus request: the round a route asked for, scrolled into view once per request.
+  let focus = $state(null);
+
+  // The route's request (openUtilityLog): the kinds it names are the kinds the log shows, and the round
+  // it names is expanded and scrolled to. Applied ONCE per request, on the log sub-tab, once the rows are
+  // in (on the log sub-tab, or the whole panel with no sub-tab); a user's own filter or collapse stands after.
+  // kinds is a comma list in the URL.
+  const requestKinds = $derived(
+    typeof kinds === 'string' ? kinds.split(',').filter(Boolean) : Array.isArray(kinds) ? kinds : [],
+  );
+  const requestRound = $derived(expandRound == null || expandRound === '' ? null : Number(expandRound));
+  let appliedRequest = null;
+  $effect(() => {
+    if (!(sub === null || sub === 'log') || view.rows.length === 0) return;
+    if (requestKinds.length === 0 && requestRound == null) return;
+    const key = [context.matchId, requestKinds.join(','), requestRound ?? ''].join('|');
+    if (key === appliedRequest) return;
+    appliedRequest = key;
+    if (requestKinds.length > 0) {
+      const all = [...new Set(view.rows.map((r) => r.kind).filter(Boolean))];
+      setFilt({ ...filt, kindOff: all.filter((k) => !requestKinds.includes(k)) });
+    }
+    if (requestRound != null) {
+      open = seedExpanded(requestRound, (n) => view.rows.some((r) => r.round === n));
+      if (open.length) focus = { round: requestRound };
+    }
+  });
 </script>
 
 <div class="view util-view tab-root">
@@ -198,6 +234,9 @@
         back,
         filt,
         setFilt,
+        open,
+        ontoggle: toggleRound,
+        focus,
         pending: utilPending,
       }}
     />
