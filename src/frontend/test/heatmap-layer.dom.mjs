@@ -356,9 +356,9 @@ const heatSrc = readFileSync('src/lib/components/HeatmapCard.svelte', 'utf8');
 const panelSrc = readFileSync('src/lib/builtins/match/HeatmapsPanel.svelte', 'utf8');
 // The shared heatmap logic (pad, arrival filter, kd polarity, default gen) lives in heatmapshared.js.
 const sharedSrc = readFileSync('src/lib/heatmapshared.js', 'utf8');
-const scoreLabelCalls = (heatSrc.match(/roundScoreLabel\(rounds, r\.number\)/g) || []).length;
+const scoreLabelCalls = (heatSrc.match(/roundScoreLabel\(rounds, r\.number, sideSwitches\)/g) || []).length;
 check(
-  'both round-range options render roundScoreLabel(rounds, r.number)',
+  'both round-range options render roundScoreLabel(rounds, r.number, sideSwitches)',
   scoreLabelCalls === 2,
   String(scoreLabelCalls),
 );
