@@ -65,7 +65,7 @@
   });
 
   // refresh probes the four kinds. The screen opens (or stays open) until
-  // allReady; Map data needs the map packs AND the map shapes (status.shapes).
+  // allReady; the map data part needs the map packs AND the map shapes (status.shapes).
   async function refresh() {
     let st = null;
     try {

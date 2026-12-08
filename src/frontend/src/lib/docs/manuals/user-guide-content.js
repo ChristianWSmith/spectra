@@ -69,7 +69,7 @@ Until the CS2 data is present, Spectra cannot import matches. Import needs all o
 
 **4. Open a match and press Watch replay** — see **Understanding a match** and **The replay**.
 
-**5. Updates.** When Spectra launches it checks GitHub Releases for a newer version, silently, and offers to install one when it exists. **Settings → Updates → Check for Updates…** checks on demand, and tells you when you are already up to date. Development builds skip the check on launch; the Settings button still works.`,
+**5. Updates.** When Spectra launches it checks GitHub Releases for a newer version, silently, and offers to install one when it exists. **Settings → About → Check for Updates…** checks on demand, and tells you when you are already up to date. Development builds skip the check on launch; the Settings button still works.`,
   },
   {
     id: 'importing-demos',
