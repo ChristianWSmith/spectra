@@ -22,6 +22,7 @@
     getSoundEvents,
     getSoundEventPresence,
     getMatch,
+    getContentNotices,
     getRounds,
     getTeamNames,
     getEnemyVisibility,
@@ -37,6 +38,7 @@
   import { createEngine, SPEEDS } from '../replay/engine.js';
   import { rangesForPlayer } from '../replay/encounterwindows.js';
   import { radarShowsSlot } from '../replay/teamhide.js';
+  import { contentNoticeText } from '../content.js';
   import { createRenderer, sideFromFlags, hudTeamNames, hudTeamSlots } from '../replay/renderer.js';
   import {
     CATEGORIES,
@@ -445,7 +447,11 @@
   const loopFromText = $derived(loopClockOf(uiLoopFrom));
   const loopToText = $derived(loopClockOf(uiLoopTo));
 
+  // The map's content notice (a map Spectra does not support has no radar): the
+  // note says why and what clears it, in place of the generic no-radar line.
+  let mapContentLine = $state('');
   const packNote = $derived.by(() => {
+    if (mapContentLine) return mapContentLine;
     if (!matchMap) return 'Map name unknown — showing a plain grid';
     if (!pack) return `No radar image for ${matchMap} — showing a plain grid`;
     if (!pack.radar) return `No radar image for ${matchMap} — showing a plain grid`;
@@ -2287,6 +2293,12 @@
         apply: (match) => {
           matchMap = (match && match.map) || '';
           sideSwitches = (match && match.sideSwitches) || 0;
+        },
+      });
+      reads.add('contentMap', () => getContentNotices(id).catch(() => []), {
+        apply: (ns) => {
+          const map = (ns || []).find((n) => n.kind === 'map');
+          mapContentLine = map ? contentNoticeText(map) : '';
         },
       });
       // Enemy-visibility ranges (match-wide, cached by the loader): the

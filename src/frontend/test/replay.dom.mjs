@@ -151,7 +151,8 @@ for (const rel of [
   writeFileSync(join(dir, rel), readFileSync(join('src/lib', rel), 'utf8'));
 }
 // ProfileLink's strings and builtinhelpers come in by closure (the services stub is written below).
-copyClosure({ dir, entries: ['strings/index.js', 'builtinhelpers.js', 'keys.js'] });
+// content.js: the no-radar note's line for a map Spectra does not support (Replay's packNote).
+copyClosure({ dir, entries: ['strings/index.js', 'builtinhelpers.js', 'keys.js', 'content.js'] });
 writeFileSync(
   join(dir, 'replay', 'landmarks.js'),
   readFileSync('src/lib/replay/landmarks.js', 'utf8'),

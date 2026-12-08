@@ -286,6 +286,15 @@ const HINT_KEYS = {
   'economy.cardBuyDoc': 'a card formula tooltip — the economy card’s definition on hover',
   'economy.cardFavoriteWinDoc': 'a card formula tooltip — the economy card’s definition on hover',
   'economy.cardUnderdogWinDoc': 'a card formula tooltip — the economy card’s definition on hover',
+  // content notices: each line is an in-place note under the panel title, saying what the
+  // unsupported content affects and whether a Spectra update or a CS2 data read clears it
+  'match.contentMapUnsupported': 'an in-place note under the content panel — the effect of an unsupported map',
+  'match.contentGunUnsupported': 'an in-place note under the content panel — the effect of an unsupported firearm',
+  'match.contentGunMissing': 'an in-place note under the content panel — the CS2 data read that clears a firearm',
+  'match.contentMapMissing': 'an in-place note under the content panel — a supported map whose data is not read',
+  'match.contentWeaponUnknown': 'an in-place note under the content panel — a weapon the parser named no known way',
+  'match.contentWeaponNoName': 'an in-place note under the content panel — a weapon the parser gave no name',
+  'match.contentGrenadeUnsupported': 'an in-place note under the content panel — the effect of an unsupported grenade',
   'heatmaps.noEventRows': 'an in-panel footnote explaining why a click opened no replay',
   'library.refUserCommands': 'a reference footnote under the Explorer’s message list — explains a count',
   'library.refVoiceData': 'a reference footnote under the Explorer’s message list — explains a count',
