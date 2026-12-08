@@ -1763,7 +1763,6 @@
               <button
                 class="btn small"
                 class:on={p.enabled}
-                class:warn={p.enabled}
                 disabled={op === 'busy'}
                 aria-pressed={p.enabled}
                 onclick={() => togglePlugin(p)}

@@ -3807,7 +3807,6 @@
             class="btn"
             id="rp-skip-freeze"
             class:on={uiSkipFreeze}
-            class:warn={uiSkipFreeze}
             aria-pressed={uiSkipFreeze}
             aria-label={S.replay.skipFreezeAria}
             title={S.replay.skipFreezeTitle}
@@ -3826,7 +3825,6 @@
             <button
               class="btn"
               class:on={uiLoopOn}
-              class:warn={uiLoopOn}
               aria-pressed={uiLoopOn}
               aria-expanded={loopOpen}
               aria-label={S.replay.loopRangeAria}
@@ -3858,7 +3856,6 @@
                 <button
                   class="btn small"
                   class:on={uiLoopOn}
-                  class:warn={uiLoopOn}
                   title={S.replay.toggleLoopTitle}
                   onclick={toggleLoop}>{S.replay.loopBtnLabel}</button
                 >
@@ -3980,7 +3977,6 @@
             <button
               class="btn"
               id="rp-ui"
-              class:on={uiAnyHidden}
               class:warn={uiAnyHidden}
               aria-expanded={uiOpen}
               aria-haspopup="true"

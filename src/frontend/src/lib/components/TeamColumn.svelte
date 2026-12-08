@@ -73,7 +73,6 @@
     <button
       type="button"
       class="btn small ghost tc-hide"
-      class:on={teamHidden}
       class:warn={teamHidden}
       aria-pressed={teamHidden}
       aria-label={S.fill(S.replay.teamHideAria, { name: teamName })}
