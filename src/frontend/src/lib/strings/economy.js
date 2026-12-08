@@ -16,16 +16,16 @@ export const economy = {
   loadingDetail: 'Loading economy…',
   roundSuffix: ' round',
 
-  // Economy overview (the curve and the six overview cards)
+  // Economy overview (the curve and the overview cards)
   panelOverview: 'Economy overview',
   cardFullBuyLabel: 'Full buy',
   cardBuyWinKind: 'Win %',
   cardBuyDoc: "Formula: that team's round win rate for the buy class (dim = class), addressed per team over the joined sources — a percent. A dash where no team value is stored for the class.",
   cardVerdictOf: '{won} of {rounds} rounds in that role',
   cardFavoriteWinLabel: 'Favorite win %',
-  cardFavoriteWinDoc: "Formula: decided rounds (buy-class verdict) won by the favourite (the side with the higher buy class) ÷ decided rounds, over the economy rows — a percent. Even buys count in the total.",
+  cardFavoriteWinDoc: "Formula: each team's rounds as favourite (both buy classes known, its class higher) that it won ÷ its rounds as favourite. A percent per team; even buys are left out.",
   cardUnderdogWinLabel: 'Underdog win %',
-  cardUnderdogWinDoc: "Formula: decided rounds (buy-class verdict) won by the underdog (the side with the lower buy class, an upset) ÷ decided rounds, over the economy rows — a percent. Even buys count in the total.",
+  cardUnderdogWinDoc: "Formula: each team's rounds as underdog (both buy classes known, its class lower) that it won ÷ its rounds as underdog. A percent per team; even buys are left out.",
 
   // summary stat cards (label + sub + drill tooltip formula)
   pistolSub: 'pistol wins held next round',
