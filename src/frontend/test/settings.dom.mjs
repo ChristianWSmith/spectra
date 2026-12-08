@@ -847,14 +847,17 @@ console.log('G. the panel order, the two-wide pair, the About icon, and no repla
   const panelsNow = [...document.querySelectorAll('section.panel')];
   const headingOf = (sec) => sec.querySelector('h2')?.textContent.trim() ?? '';
   const order = panelsNow.map(headingOf);
-  const EXPECTED = ['Appearance', 'Audio & voice', 'Analysis rules', 'CS2 data', 'Background work', 'Updates', 'Plugins', 'Custom CSS', 'Import dirs', 'Data', 'About'];
+  const EXPECTED = ['Appearance', 'Audio & voice', 'Analysis rules', 'CS2 data', 'Import dirs', 'Data', 'Background work', 'Updates', 'Plugins', 'Custom CSS', 'About'];
   check('the panels read in the planned order (DOM order = reading order)', JSON.stringify(order) === JSON.stringify(EXPECTED), JSON.stringify(order));
-  const pair = document.querySelector('.sett-pair');
+  const pair = document.querySelectorAll('.sett-pair')[1]; // [0] is Import dirs | Data
   const pairHeads = pair ? [...pair.children].map((c) => headingOf(c)) : [];
   check('Background work and Updates sit side by side in one .sett-pair', JSON.stringify(pairHeads) === JSON.stringify(['Background work', 'Updates']), JSON.stringify(pairHeads));
+  const pairs = [...document.querySelectorAll('.sett-pair')].map((p) => [...p.children].map((c) => headingOf(c)));
+  check('Import dirs and Data sit side by side in their own .sett-pair', JSON.stringify(pairs[0]) === JSON.stringify(['Import dirs', 'Data']), JSON.stringify(pairs));
   const about = panelsNow.find((p) => headingOf(p) === 'About');
   const mark = about?.querySelector(':scope > img.sett-about-mark');
-  check('About carries the Spectra icon as the first thing in its panel', !!mark && about.firstElementChild === mark && mark.getAttribute('src') === '/wails.png');
+  check('About: the heading, then the Spectra icon inside its panel', !!mark && mark.previousElementSibling?.tagName === 'H2' && mark.getAttribute('src') === '/wails.png');
+  check('About sits at the foot of the page, after Custom CSS', panelsNow.indexOf(about) === panelsNow.length - 1);
   check('no Replay panel and no loop-length control', !panelsNow.some((p) => headingOf(p) === 'Replay') && !document.getElementById('sett-loop-secs') && !body().includes('Loop length'));
   check('no loop_secs write on a plain mount', bindings.calls.filter((c) => c.method === 'SetPref' && c.args[0] === 'loop_secs').length === 0);
 }

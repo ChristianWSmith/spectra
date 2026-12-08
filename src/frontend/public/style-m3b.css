@@ -368,7 +368,9 @@ label.filt-lab {
 }
 
 /* --- Settings (sett-) ---------------------------------------------------- */
-/* Two-wide grid for the sparse panels (one column when the window is narrow). */
+/* Two-wide grid for the sparse panels (one column when the window is narrow). The gap is the
+   .view gap (16px), so a pair sits as far from its neighbours as two ordinary panels do; the two
+   panels in a pair stretch to the same height. */
 .sett-pair {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -381,8 +383,11 @@ label.filt-lab {
   }
 }
 
-/* About: the app icon centred at the top of the panel, above the heading. */
+/* About: a column of heading, app icon and text, all centred (the panel is a flex column, so
+   align-items does the centring). */
 .sett-about {
+  display: flex;
+  flex-direction: column;
   align-items: center;
   text-align: center;
 }
@@ -390,6 +395,11 @@ label.filt-lab {
 .sett-about-mark {
   width: 96px;
   height: 96px;
+}
+
+/* A panel in a pair is half width: its action rows wrap rather than overflow. */
+.sett-pair .row-between {
+  flex-wrap: wrap;
 }
 
 

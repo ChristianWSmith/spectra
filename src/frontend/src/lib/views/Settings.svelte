@@ -1529,6 +1529,136 @@
     </div>
   </section>
 
+  <!-- Two sparse panels side by side: the import folders (the replay and Library read them) and the data locations. -->
+  <div class="sett-pair">
+  <section class="panel">
+    <h2>{S.settings.importDirsHeading}</h2>
+    <p class="muted">
+      {S.settings.libraryListsLead} <span class="mono">{S.settings.extDem}</span> /
+      <span class="mono">{S.settings.extDemZst}</span> {S.settings.importDirsNote}
+    </p>
+    {#if demoDirs.length === 0}
+      {#if !demoDirError}
+        <!-- Gated on the panel's error: a failed read means the dirs are
+             UNKNOWN, never "none" — the alert below carries the failure. -->
+        <p class="muted" role="status">
+          {S.settings.noImportDirs}
+        </p>
+      {/if}
+    {:else}
+      <div class="sett-dirs">
+        {#each demoDirs as dir (dir)}
+          <div class="sett-dir-row">
+            <span class="mono sett-dir-path" title={dir}>{dir}</span>
+            <button
+              class="btn small danger"
+              aria-label={`Remove ${dir}`}
+              title={S.settings.remove}
+              onclick={() => removeDemoDir(dir)}
+              ><span class="codicon codicon-trash" aria-hidden="true"></span></button
+            >
+          </div>
+        {/each}
+      </div>
+    {/if}
+    {#if demoDirError}
+      <p class="error" role="alert">
+        {demoDirError}
+        <button class="btn small" onclick={refreshDemoDirs}>{S.settings.retry}</button>
+      </p>
+    {/if}
+    <div class="row-between">
+      <span class="muted">
+        {demoDirsCustom
+          ? S.settings.defaultsCustom
+          : S.settings.defaultsEffect}
+      </span>
+      <div class="sett-seg">
+        <button class="btn" onclick={addDemoDir}
+          ><span class="codicon codicon-folder" aria-hidden="true"></span>
+          {S.settings.addFolder}</button
+        >
+        <button class="btn" disabled={!demoDirsCustom} onclick={onResetDemoDirs}
+          ><span class="codicon codicon-discard" aria-hidden="true"></span>
+          {S.settings.resetDefaults}</button
+        >
+      </div>
+    </div>
+    <div class="row-between">
+      <label class="filt-check" for="sett-copy-on-import">
+        <input
+          id="sett-copy-on-import"
+          type="checkbox"
+          checked={copyOnImport}
+          onchange={(e) => setCopyOnImport(e.target.checked)}
+        />
+        <span>{S.settings.copyOnImportLabel}</span>
+      </label>
+      <span class="muted"
+        >{S.settings.copyOnImportHint}</span>
+    </div>
+  </section>
+
+  <section class="panel">
+    <h2>{S.settings.dataHeading}</h2>
+    {#if info}
+      <dl class="facts">
+        <div class="fact-wide">
+          <dt>{S.settings.factDatabase}</dt>
+          <dd class="mono">{info.dbPath}</dd>
+        </div>
+        <div class="fact-wide">
+          <dt>{S.settings.factMatchesDir}</dt>
+          <dd class="mono">{info.matchesDir}</dd>
+        </div>
+        <div class="fact-wide">
+          <dt>{S.settings.factDemoCopies}</dt>
+          <dd class="mono">
+            {info.demosDir}
+            <span class="muted">
+              — {info.demoCount === 0
+                ? 'none'
+                : `${info.demoCount} files · ${fmtBytes(info.demoBytes)}`}
+            </span>
+          </dd>
+        </div>
+        <div>
+          <dt>{S.settings.factParserVersion}</dt>
+          <dd class="mono">{info.parserVersion}</dd>
+        </div>
+      </dl>
+      <div class="row-between">
+        <span class="muted"
+          >{S.settings.demoCopyHint}</span
+        >
+        <button
+          class="btn danger"
+          disabled={dataBusy || jobsPending || info.demoCount === 0}
+          title={jobsPending
+            ? S.settings.freeCopiesBusyTitle
+            : info.demoCount === 0
+              ? S.settings.freeCopiesEmptyTitle
+              : S.settings.freeCopiesTitle}
+          onclick={onFreeAllCopies}
+        >
+          <span class="swap-label">
+            <span class:swap-off={dataBusy} aria-hidden={dataBusy}><span class="codicon codicon-trash" aria-hidden="true"></span> {S.settings.freeAllCopies}</span>
+            <span class:swap-off={!dataBusy} aria-hidden={!dataBusy}><span class="chip-spin chip-spin-inline" aria-hidden="true"></span> {S.settings.freeing}</span>
+          </span>
+        </button>
+      </div>
+      {#if dataMsg}
+        <p class="muted" role="status">{dataMsg}</p>
+      {/if}
+      {#if dataError}
+        <p class="error" role="alert">{dataError}</p>
+      {/if}
+    {:else if !error}
+      <p class="muted sett-pending" aria-busy="true">…</p>
+    {/if}
+  </section>
+  </div>
+
   <div class="sett-pair">
     <section class="panel">
       <h2>{S.settings.backgroundWorkHeading}</h2>
@@ -1718,136 +1848,9 @@
     <span class="muted">{S.settings.overridesNote}</span>
   </section>
 
-  <section class="panel">
-    <h2>{S.settings.importDirsHeading}</h2>
-    <p class="muted">
-      {S.settings.libraryListsLead} <span class="mono">{S.settings.extDem}</span> /
-      <span class="mono">{S.settings.extDemZst}</span> {S.settings.importDirsNote}
-    </p>
-    {#if demoDirs.length === 0}
-      {#if !demoDirError}
-        <!-- Gated on the panel's error: a failed read means the dirs are
-             UNKNOWN, never "none" — the alert below carries the failure. -->
-        <p class="muted" role="status">
-          {S.settings.noImportDirs}
-        </p>
-      {/if}
-    {:else}
-      <div class="sett-dirs">
-        {#each demoDirs as dir (dir)}
-          <div class="sett-dir-row">
-            <span class="mono sett-dir-path" title={dir}>{dir}</span>
-            <button
-              class="btn small danger"
-              aria-label={`Remove ${dir}`}
-              title={S.settings.remove}
-              onclick={() => removeDemoDir(dir)}
-              ><span class="codicon codicon-trash" aria-hidden="true"></span></button
-            >
-          </div>
-        {/each}
-      </div>
-    {/if}
-    {#if demoDirError}
-      <p class="error" role="alert">
-        {demoDirError}
-        <button class="btn small" onclick={refreshDemoDirs}>{S.settings.retry}</button>
-      </p>
-    {/if}
-    <div class="row-between">
-      <span class="muted">
-        {demoDirsCustom
-          ? S.settings.defaultsCustom
-          : S.settings.defaultsEffect}
-      </span>
-      <div class="sett-seg">
-        <button class="btn" onclick={addDemoDir}
-          ><span class="codicon codicon-folder" aria-hidden="true"></span>
-          {S.settings.addFolder}</button
-        >
-        <button class="btn" disabled={!demoDirsCustom} onclick={onResetDemoDirs}
-          ><span class="codicon codicon-discard" aria-hidden="true"></span>
-          {S.settings.resetDefaults}</button
-        >
-      </div>
-    </div>
-    <div class="row-between">
-      <label class="filt-check" for="sett-copy-on-import">
-        <input
-          id="sett-copy-on-import"
-          type="checkbox"
-          checked={copyOnImport}
-          onchange={(e) => setCopyOnImport(e.target.checked)}
-        />
-        <span>{S.settings.copyOnImportLabel}</span>
-      </label>
-      <span class="muted"
-        >{S.settings.copyOnImportHint}</span>
-    </div>
-  </section>
-
-  <section class="panel">
-    <h2>{S.settings.dataHeading}</h2>
-    {#if info}
-      <dl class="facts">
-        <div class="fact-wide">
-          <dt>{S.settings.factDatabase}</dt>
-          <dd class="mono">{info.dbPath}</dd>
-        </div>
-        <div class="fact-wide">
-          <dt>{S.settings.factMatchesDir}</dt>
-          <dd class="mono">{info.matchesDir}</dd>
-        </div>
-        <div class="fact-wide">
-          <dt>{S.settings.factDemoCopies}</dt>
-          <dd class="mono">
-            {info.demosDir}
-            <span class="muted">
-              — {info.demoCount === 0
-                ? 'none'
-                : `${info.demoCount} files · ${fmtBytes(info.demoBytes)}`}
-            </span>
-          </dd>
-        </div>
-        <div>
-          <dt>{S.settings.factParserVersion}</dt>
-          <dd class="mono">{info.parserVersion}</dd>
-        </div>
-      </dl>
-      <div class="row-between">
-        <span class="muted"
-          >{S.settings.demoCopyHint}</span
-        >
-        <button
-          class="btn danger"
-          disabled={dataBusy || jobsPending || info.demoCount === 0}
-          title={jobsPending
-            ? S.settings.freeCopiesBusyTitle
-            : info.demoCount === 0
-              ? S.settings.freeCopiesEmptyTitle
-              : S.settings.freeCopiesTitle}
-          onclick={onFreeAllCopies}
-        >
-          <span class="swap-label">
-            <span class:swap-off={dataBusy} aria-hidden={dataBusy}><span class="codicon codicon-trash" aria-hidden="true"></span> {S.settings.freeAllCopies}</span>
-            <span class:swap-off={!dataBusy} aria-hidden={!dataBusy}><span class="chip-spin chip-spin-inline" aria-hidden="true"></span> {S.settings.freeing}</span>
-          </span>
-        </button>
-      </div>
-      {#if dataMsg}
-        <p class="muted" role="status">{dataMsg}</p>
-      {/if}
-      {#if dataError}
-        <p class="error" role="alert">{dataError}</p>
-      {/if}
-    {:else if !error}
-      <p class="muted sett-pending" aria-busy="true">…</p>
-    {/if}
-  </section>
-
   <section class="panel sett-about">
-    <img class="sett-about-mark" src="/wails.png" alt={S.common.appMarkAlt} width="96" height="96" />
     <h2>{S.settings.aboutHeading}</h2>
+    <img class="sett-about-mark" src="/wails.png" alt={S.common.appMarkAlt} width="96" height="96" />
     <p>
       {S.settings.spectraName} <span class="muted">v{version}</span> {S.settings.aboutTagline}
     </p>

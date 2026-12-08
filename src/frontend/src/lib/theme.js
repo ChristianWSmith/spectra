@@ -78,11 +78,6 @@ export function applyTheme(c) {
   return choice;
 }
 
-// currentTheme is the choice in effect ('system' | 'light' | 'dark').
-export function currentTheme() {
-  return choice;
-}
-
 // reconcileTheme takes the durable kvstore value (read by the caller). A valid value wins and is
 // applied when it differs from the cache; a missing or corrupt one keeps the cached choice, so a
 // choice made before the kvstore held it is not lost. Returns the choice in effect.

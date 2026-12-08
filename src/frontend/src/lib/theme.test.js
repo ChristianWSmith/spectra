@@ -81,7 +81,7 @@ test('reconcileTheme: a valid kvstore value wins; a missing or corrupt one keeps
   assert.equal(T.reconcileTheme(undefined), 'system');
   assert.equal(T.reconcileTheme('junk'), 'system');
   assert.equal(T.reconcileTheme('light'), 'light');
-  assert.equal(T.currentTheme(), 'light');
+  assert.equal(T.applyTheme('light'), 'light');
   assert.equal(env.root.dataset.theme, 'light');
 });
 
