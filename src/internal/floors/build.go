@@ -68,12 +68,16 @@ func Build(in Input) (*File, Stats, error) {
 					if math.Abs(zi-zk) > StepHeight {
 						continue
 					}
-					if a.probeHit(mx, my, zi) || a.probeHit(mx, my, zk) {
+					// Already one floor: the probes cannot change the components.
+					ri, rk := find(i), find(k)
+					if ri == rk {
 						continue
 					}
-					if ri, rk := find(i), find(k); ri != rk {
-						par[ri] = rk
+					// Equal heights probe the same box once.
+					if a.probeHit(mx, my, zi) || (zk != zi && a.probeHit(mx, my, zk)) {
+						continue
 					}
+					par[ri] = rk
 				}
 			}
 		}

@@ -1,6 +1,6 @@
 package source2
 
-import "sort"
+import "slices"
 
 // BVH is a bounding-volume hierarchy over one mesh's triangles, built by
 // median splits on the longest axis of the triangle centroids. It answers the
@@ -84,7 +84,18 @@ func (b *BVH) build(start, end int, cent []Vec3) int32 {
 		}
 	}
 	part := b.order[start:end]
-	sort.Slice(part, func(i, j int) bool { return cent[part[i]][axis] < cent[part[j]][axis] })
+	// slices.SortFunc runs the same pdqsort as sort.Slice, so the permutation
+	// (and every query answer that depends on it) is unchanged; it only avoids
+	// the reflection-based swapper.
+	slices.SortFunc(part, func(a, b int32) int {
+		if cent[a][axis] < cent[b][axis] {
+			return -1
+		}
+		if cent[b][axis] < cent[a][axis] {
+			return 1
+		}
+		return 0
+	})
 	mid := start + n/2
 	b.build(start, mid, cent)
 	right := b.build(mid, end, cent)
