@@ -4,7 +4,7 @@
 // `Events` namespace — `Events.On(name, cb)` returns an unsubscribe fn and
 // the callback receives a WailsEvent `{name, data}` (the Go payload lives
 // in `.data`). There is no `EventsOn`/`EventsOff` in v3.
-import { Events } from '@wailsio/runtime';
+import { Events, System } from '@wailsio/runtime';
 import {
   AppService,
   MetricsService,
@@ -614,6 +614,19 @@ async function fetchSidecarMeta(id) {
   if (!res.ok) throw new Error(`replay meta unavailable (HTTP ${res.status})`);
   const text = await res.text();
   return JSON.parse(text.replace(/("players"\s*:\s*\[)([^\]]*)\]/, (_, head, body) => `${head}${body.replace(/\d+/g, '"$&"')}]`));
+}
+
+// --- OS theme -------------------------------------------------------------------
+// systemIsDark asks the OS (System.IsDarkMode: the desktop portal on Linux, the registry on
+// Windows). It rejects when the runtime is unavailable; theme.js then keeps the media query's answer.
+export function systemIsDark() {
+  return System.IsDarkMode();
+}
+
+// onSystemThemeChanged calls back when the OS theme changes (Events.Types.Common.ThemeChanged).
+// Returns the unsubscribe fn.
+export function onSystemThemeChanged(callback) {
+  return Events.On(Events.Types.Common.ThemeChanged, () => callback());
 }
 
 // --- Events -------------------------------------------------------------------

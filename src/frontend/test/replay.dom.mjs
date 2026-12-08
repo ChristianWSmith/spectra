@@ -968,6 +968,7 @@ export const createVoiceEngine = () => ({
   setPlayers() {},
   setWindows() {},
   setMasterVolume() {},
+  setMutedAll() {},
   setMuted() {},
   setMutedMany() {},
   setVolume() {},
@@ -1077,6 +1078,11 @@ try {
   target = document.createElement('div');
   document.body.appendChild(target);
   resetReplayPreload();
+  // The saved starting mutes (Settings > Audio & voice): guns is saved muted; c4 holds a
+  // non-boolean, which must mean the default (unmuted). Footsteps keep their default (muted).
+  globalThis.__prefs = globalThis.__prefs || {};
+  globalThis.__prefs.mute_guns = true;
+  globalThis.__prefs.mute_c4 = 'yes';
   mount(mod.default, { target });
 } catch (e) {
   console.error('HARNESS LOAD FAILED: ' + (e && e.stack ? e.stack : e));
@@ -1572,6 +1578,27 @@ check(
     stepsMute.classList.contains('warn'),
   `value=${stepsSlider?.value} pref=${JSON.stringify(globalThis.__prefs['footsteps_volume'])} pressed=${stepsMute?.getAttribute('aria-pressed')} warn=${stepsMute?.classList.contains('warn')}`,
 );
+// The saved starting mutes seed the popover: guns starts muted, c4 (a non-boolean saved value) starts
+// unmuted, footsteps keep their default. Then the popover's own mute flips this replay only and never
+// writes a mute_ pref (Settings is the only writer).
+const gunsMute = () => controls.querySelector('button[aria-label="Mute guns"]');
+check(
+  'saved starting mutes seed the popover: guns muted, c4 unmuted (non-boolean pref), footsteps still muted',
+  gunsMute()?.getAttribute('aria-pressed') === 'true' &&
+    controls.querySelector('button[aria-label="Mute c4"]')?.getAttribute('aria-pressed') === 'false' &&
+    stepsMute?.getAttribute('aria-pressed') === 'true',
+  `guns=${gunsMute()?.getAttribute('aria-pressed')} c4=${controls.querySelector('button[aria-label="Mute c4"]')?.getAttribute('aria-pressed')}`,
+);
+click(gunsMute());
+await sleep();
+check(
+  'the popover mute unmutes guns for this replay and writes no pref',
+  gunsMute()?.getAttribute('aria-pressed') === 'false' && globalThis.__prefs.mute_guns === true,
+  `pressed=${gunsMute()?.getAttribute('aria-pressed')} pref=${JSON.stringify(globalThis.__prefs.mute_guns)}`,
+);
+click(gunsMute());
+await sleep();
+check('the popover mute toggles back to muted, still no pref write', gunsMute()?.getAttribute('aria-pressed') === 'true' && globalThis.__prefs.mute_guns === true);
 const voiceSlider = controls.querySelector('#rp-vol-voice');
 const voiceMute = controls.querySelector('button[aria-label="Mute voice"]');
 check(

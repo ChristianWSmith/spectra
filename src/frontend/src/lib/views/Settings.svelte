@@ -49,9 +49,9 @@
   import { seed, remember } from '../viewstate.svelte.js';
   import { catalogMap, loadoutValue, TEAM_SIZE } from '../loadoutdefs.js';
   import { probeAudio } from '../replay/audio.js';
-  import { AUDIO_VOL_DEFAULT, FOOTSTEPS_VOL_DEFAULT, prefVolume } from '../replay/sfx.js';
+  import { AUDIO_VOL_DEFAULT, FOOTSTEPS_VOL_DEFAULT, MUTE_DEFAULTS, MUTE_PREFS, prefMute, prefVolume } from '../replay/sfx.js';
   import { fmtBytes } from '../fmt.js';
-  import { getTheme, applyTheme } from '../theme.js';
+  import { getTheme, applyTheme, reconcileTheme, PREF as THEME_PREF } from '../theme.js';
   import { getFontSize, applyFontSize, reconcileFontSize, FONT_SIZES } from '../fontsize.js';
   import { getColorblind, applyColorblind, reconcileColorblind } from '../colorblind.js';
   import { getAppear, applyAppear, reconcileAppear, systemReducesMotion } from '../appear.js';
@@ -99,11 +99,18 @@
     }
   }
 
-  // M5 appearance: dark default, light tokens in style-m3b.css.
+  // Theme: System (follows the OS), Dark or Light. The choice is the saved pref (theme);
+  // the resolved theme paints on <html> (theme.js). A Dark or Light choice also inserts its
+  // colour rule into Custom CSS; System removes that rule, so a live OS change restyles everything.
   let theme = $state(getTheme());
+  const THEME_MODES = ['system', 'dark', 'light'];
+  const THEME_LABELS = { system: S.settings.themeSystem, dark: S.settings.themeDark, light: S.settings.themeLight };
 
   function setTheme(t) {
+    error = ''; // clears-on-retry
     theme = applyTheme(t);
+    setPref(THEME_PREF, theme).catch((e) => (error = errText(e)));
+    overrides = theme === 'system' ? clearCategory(overrides, 'theme') : applyPreset(overrides, theme);
   }
 
   // Font size: small/medium/large segmented control.
@@ -168,8 +175,7 @@
   // (or size) rule is never stacked.
   function insertOverride(key) {
     error = ''; // clears-on-retry
-    if (key === 'light' || key === 'dark') setTheme(key);
-    else setFontSize(key);
+    setFontSize(key);
     overrides = applyPreset(overrides, key);
   }
 
@@ -188,15 +194,41 @@
   // optimistic local state on
   // every input, durable via setPref, read back in onMount (the
   // font-size pattern). The FOOTSTEPS level defaults to
-  // FOOTSTEPS_VOL_DEFAULT (0.8 = 80 %) — it is muted by the replay
-  // popover's session mute, never by the fader (owner instruction
-  // 2026-11-10), so this surface has no mute control of its own.
+  // FOOTSTEPS_VOL_DEFAULT (0.8 = 80 %). The mute is a separate control
+  // (the starting mute, below), never the fader (owner instruction 2026-11-10).
   let volVoice = $state(AUDIO_VOL_DEFAULT);
   let volGuns = $state(AUDIO_VOL_DEFAULT);
   let volUtil = $state(AUDIO_VOL_DEFAULT);
   let volC4 = $state(AUDIO_VOL_DEFAULT);
   let volAnnouncer = $state(AUDIO_VOL_DEFAULT);
   let volSteps = $state(FOOTSTEPS_VOL_DEFAULT);
+
+  // The starting mutes: every replay opens with these. The replay's own Volume popover mutes
+  // only the replay on screen and never writes these prefs. Same keys and defaults as Replay.
+  let mutes = $state({ ...MUTE_DEFAULTS });
+  // The popover's labels (the replay strings), so the two surfaces read the same.
+  const MUTE_ARIA = {
+    voice: S.replay.muteVoice,
+    guns: S.replay.muteGuns,
+    utility: S.replay.muteUtility,
+    c4: S.replay.muteC4Aria,
+    announcer: S.replay.muteAnnouncer,
+    footsteps: S.replay.muteFootsteps,
+  };
+  const MUTE_TITLE = {
+    voice: [S.replay.muteVoice, S.replay.unmuteVoice],
+    guns: [S.replay.muteGuns, S.replay.unmuteGuns],
+    utility: [S.replay.muteUtility, S.replay.unmuteUtility],
+    c4: [S.replay.muteC4, S.replay.unmuteC4],
+    announcer: [S.replay.muteAnnouncer, S.replay.unmuteAnnouncer],
+    footsteps: [S.replay.muteFootsteps, S.replay.unmuteFootsteps],
+  };
+
+  function setMute(bucket) {
+    error = ''; // clears-on-retry
+    mutes[bucket] = !mutes[bucket];
+    setPref(MUTE_PREFS[bucket], mutes[bucket]).catch((e) => (error = errText(e)));
+  }
 
   function setVol(bucket, raw) {
     error = ''; // clears-on-retry
@@ -955,6 +987,16 @@
     reconcileAppear()
       .then((v) => (appear = v))
       .catch(() => {});
+    // Theme: the kvstore choice wins over the cache. A change also re-syncs the Custom CSS rule.
+    getPref(THEME_PREF)
+      .then((v) => {
+        const before = theme;
+        const after = reconcileTheme(v);
+        if (after === before) return;
+        theme = after;
+        overrides = after === 'system' ? clearCategory(overrides, 'theme') : applyPreset(overrides, after);
+      })
+      .catch(() => {});
     // CSS overrides: the kvstore copy wins over the cache. Applied only if the
     // user has not typed into the editor while the read was in flight.
     const seenOverrides = overrides;
@@ -970,6 +1012,7 @@
     // pass may still be in flight for a deep-linked Settings); never-set
     // or corrupt falls to each key's OWN default, so a broken pref can
     // never bind a wrong control value.
+    // The starting mutes are read in the same pass (Replay seeds from the same keys).
     Promise.all([
       getPref('voice_volume').catch(() => null),
       getPref('guns_volume').catch(() => null),
@@ -977,14 +1020,16 @@
       getPref('c4_volume').catch(() => null),
       getPref('announcer_volume').catch(() => null),
       getPref('footsteps_volume').catch(() => null),
+      ...Object.values(MUTE_PREFS).map((k) => getPref(k).catch(() => null)),
     ])
-      .then(([v, g, u, c, a, s]) => {
+      .then(([v, g, u, c, a, s, ...ms]) => {
         volVoice = prefVolume(v);
         volGuns = prefVolume(g);
         volUtil = prefVolume(u);
         volC4 = prefVolume(c);
         volAnnouncer = prefVolume(a);
         volSteps = prefVolume(s, FOOTSTEPS_VOL_DEFAULT);
+        mutes = Object.fromEntries(Object.keys(MUTE_PREFS).map((b, i) => [b, prefMute(ms[i], b)]));
       })
       .catch(() => {
         /* keep the defaults */
@@ -1082,23 +1127,18 @@
         {/each}
       </div>
     </div>
-    <!-- The presets: each one also writes its rules into the Custom CSS panel. -->
+    <!-- Theme, then the presets: Dark and Light also write their rules into the Custom CSS panel. -->
     <div class="row-between">
-      <span class="muted"
-        >{S.settings.themeHint}</span>
+      <span class="muted">{S.settings.themeHint}</span>
       <div class="sett-seg" role="group" aria-label={S.settings.themeAria}>
-        <button
-          class="btn"
-          class:primary={theme === 'dark'}
-          aria-pressed={theme === 'dark'}
-          onclick={() => insertOverride('dark')}>{S.settings.themeDark}</button
-        >
-        <button
-          class="btn"
-          class:primary={theme === 'light'}
-          aria-pressed={theme === 'light'}
-          onclick={() => insertOverride('light')}>{S.settings.themeLight}</button
-        >
+        {#each THEME_MODES as m (m)}
+          <button
+            class="btn"
+            class:primary={theme === m}
+            aria-pressed={theme === m}
+            onclick={() => setTheme(m)}>{THEME_LABELS[m]}</button
+          >
+        {/each}
       </div>
     </div>
     <div class="row-between">
@@ -1134,6 +1174,19 @@
     </div>
   </section>
 
+{#snippet muteButton(bucket)}
+  <!-- The starting mute: the same button, icon and labels as the replay's Volume popover. -->
+  <button
+    class="btn small"
+    class:warn={mutes[bucket]}
+    aria-pressed={mutes[bucket]}
+    aria-label={MUTE_ARIA[bucket]}
+    title={mutes[bucket] ? MUTE_TITLE[bucket][1] : MUTE_TITLE[bucket][0]}
+    onclick={() => setMute(bucket)}
+    ><span class="codicon {mutes[bucket] ? 'codicon-mute' : 'codicon-unmute'}" aria-hidden="true"></span></button
+  >
+{/snippet}
+
   <section class="panel">
     <h2>{S.settings.audioVoiceHeading}</h2>
     <div class="row-between">
@@ -1166,78 +1219,97 @@
          other, and both survive restarts. -->
     <div class="row-between">
       <span class="muted">{S.settings.volVoiceHint}</span>
-      <input
-        class="sett-vol"
-        type="range"
-        min="0"
-        max="100"
-        value={Math.round(volVoice * 100)}
-        aria-label={S.settings.volVoiceAria}
-        oninput={(e) => setVol('voice', e.currentTarget.value)}
-      />
+      <div class="sett-vol-row">
+        <input
+          class="sett-vol"
+          type="range"
+          min="0"
+          max="100"
+          value={Math.round(volVoice * 100)}
+          aria-label={S.settings.volVoiceAria}
+          oninput={(e) => setVol('voice', e.currentTarget.value)}
+        />
+        {@render muteButton('voice')}
+      </div>
     </div>
     <div class="row-between">
       <span class="muted">{S.settings.volGunsHint}</span>
-      <input
-        class="sett-vol"
-        type="range"
-        min="0"
-        max="100"
-        value={Math.round(volGuns * 100)}
-        aria-label={S.settings.volGunsAria}
-        oninput={(e) => setVol('guns', e.currentTarget.value)}
-      />
+      <div class="sett-vol-row">
+        <input
+          class="sett-vol"
+          type="range"
+          min="0"
+          max="100"
+          value={Math.round(volGuns * 100)}
+          aria-label={S.settings.volGunsAria}
+          oninput={(e) => setVol('guns', e.currentTarget.value)}
+        />
+        {@render muteButton('guns')}
+      </div>
     </div>
     <div class="row-between">
       <span class="muted">{S.settings.volUtilityHint}</span>
-      <input
-        class="sett-vol"
-        type="range"
-        min="0"
-        max="100"
-        value={Math.round(volUtil * 100)}
-        aria-label={S.settings.volUtilityAria}
-        oninput={(e) => setVol('utility', e.currentTarget.value)}
-      />
+      <div class="sett-vol-row">
+        <input
+          class="sett-vol"
+          type="range"
+          min="0"
+          max="100"
+          value={Math.round(volUtil * 100)}
+          aria-label={S.settings.volUtilityAria}
+          oninput={(e) => setVol('utility', e.currentTarget.value)}
+        />
+        {@render muteButton('utility')}
+      </div>
     </div>
     <div class="row-between">
       <span class="muted">{S.settings.volC4Hint}</span>
-      <input
-        class="sett-vol"
-        type="range"
-        min="0"
-        max="100"
-        value={Math.round(volC4 * 100)}
-        aria-label={S.settings.volC4Aria}
-        oninput={(e) => setVol('c4', e.currentTarget.value)}
-      />
+      <div class="sett-vol-row">
+        <input
+          class="sett-vol"
+          type="range"
+          min="0"
+          max="100"
+          value={Math.round(volC4 * 100)}
+          aria-label={S.settings.volC4Aria}
+          oninput={(e) => setVol('c4', e.currentTarget.value)}
+        />
+        {@render muteButton('c4')}
+      </div>
     </div>
     <div class="row-between">
       <span class="muted"
         >{S.settings.volAnnouncerHint}</span>
-      <input
-        class="sett-vol"
-        type="range"
-        min="0"
-        max="100"
-        value={Math.round(volAnnouncer * 100)}
-        aria-label={S.settings.volAnnouncerAria}
-        oninput={(e) => setVol('announcer', e.currentTarget.value)}
-      />
+      <div class="sett-vol-row">
+        <input
+          class="sett-vol"
+          type="range"
+          min="0"
+          max="100"
+          value={Math.round(volAnnouncer * 100)}
+          aria-label={S.settings.volAnnouncerAria}
+          oninput={(e) => setVol('announcer', e.currentTarget.value)}
+        />
+        {@render muteButton('announcer')}
+      </div>
     </div>
     <div class="row-between">
       <span class="muted"
         >{S.settings.volFootstepsHint}</span>
-      <input
-        class="sett-vol"
-        type="range"
-        min="0"
-        max="100"
-        value={Math.round(volSteps * 100)}
-        aria-label={S.settings.volFootstepsAria}
-        oninput={(e) => setVol('footsteps', e.currentTarget.value)}
-      />
+      <div class="sett-vol-row">
+        <input
+          class="sett-vol"
+          type="range"
+          min="0"
+          max="100"
+          value={Math.round(volSteps * 100)}
+          aria-label={S.settings.volFootstepsAria}
+          oninput={(e) => setVol('footsteps', e.currentTarget.value)}
+        />
+        {@render muteButton('footsteps')}
+      </div>
     </div>
+    <p class="muted">{S.settings.audioMuteNote}</p>
     <p class="muted">
       {S.settings.soundEffectsNote}
     </p>
@@ -1471,6 +1543,136 @@
     </div>
   </section>
 
+  <!-- Two sparse panels side by side: the import folders (the replay and Library read them) and the data locations. -->
+  <div class="sett-pair">
+  <section class="panel">
+    <h2>{S.settings.importDirsHeading}</h2>
+    <p class="muted">
+      {S.settings.libraryListsLead} <span class="mono">{S.settings.extDem}</span> /
+      <span class="mono">{S.settings.extDemZst}</span> {S.settings.importDirsNote}
+    </p>
+    {#if demoDirs.length === 0}
+      {#if !demoDirError}
+        <!-- Gated on the panel's error: a failed read means the dirs are
+             UNKNOWN, never "none" — the alert below carries the failure. -->
+        <p class="muted" role="status">
+          {S.settings.noImportDirs}
+        </p>
+      {/if}
+    {:else}
+      <div class="sett-dirs">
+        {#each demoDirs as dir (dir)}
+          <div class="sett-dir-row">
+            <span class="mono sett-dir-path" title={dir}>{dir}</span>
+            <button
+              class="btn small danger"
+              aria-label={`Remove ${dir}`}
+              title={S.settings.remove}
+              onclick={() => removeDemoDir(dir)}
+              ><span class="codicon codicon-trash" aria-hidden="true"></span></button
+            >
+          </div>
+        {/each}
+      </div>
+    {/if}
+    {#if demoDirError}
+      <p class="error" role="alert">
+        {demoDirError}
+        <button class="btn small" onclick={refreshDemoDirs}>{S.settings.retry}</button>
+      </p>
+    {/if}
+    <div class="row-between">
+      <span class="muted">
+        {demoDirsCustom
+          ? S.settings.defaultsCustom
+          : S.settings.defaultsEffect}
+      </span>
+      <div class="sett-seg">
+        <button class="btn" onclick={addDemoDir}
+          ><span class="codicon codicon-folder" aria-hidden="true"></span>
+          {S.settings.addFolder}</button
+        >
+        <button class="btn" disabled={!demoDirsCustom} onclick={onResetDemoDirs}
+          ><span class="codicon codicon-discard" aria-hidden="true"></span>
+          {S.settings.resetDefaults}</button
+        >
+      </div>
+    </div>
+    <div class="row-between">
+      <label class="filt-check" for="sett-copy-on-import">
+        <input
+          id="sett-copy-on-import"
+          type="checkbox"
+          checked={copyOnImport}
+          onchange={(e) => setCopyOnImport(e.target.checked)}
+        />
+        <span>{S.settings.copyOnImportLabel}</span>
+      </label>
+      <span class="muted"
+        >{S.settings.copyOnImportHint}</span>
+    </div>
+  </section>
+
+  <section class="panel">
+    <h2>{S.settings.dataHeading}</h2>
+    {#if info}
+      <dl class="facts">
+        <div class="fact-wide">
+          <dt>{S.settings.factDatabase}</dt>
+          <dd class="mono">{info.dbPath}</dd>
+        </div>
+        <div class="fact-wide">
+          <dt>{S.settings.factMatchesDir}</dt>
+          <dd class="mono">{info.matchesDir}</dd>
+        </div>
+        <div class="fact-wide">
+          <dt>{S.settings.factDemoCopies}</dt>
+          <dd class="mono">
+            {info.demosDir}
+            <span class="muted">
+              — {info.demoCount === 0
+                ? 'none'
+                : `${info.demoCount} files · ${fmtBytes(info.demoBytes)}`}
+            </span>
+          </dd>
+        </div>
+        <div>
+          <dt>{S.settings.factParserVersion}</dt>
+          <dd class="mono">{info.parserVersion}</dd>
+        </div>
+      </dl>
+      <div class="row-between">
+        <span class="muted"
+          >{S.settings.demoCopyHint}</span
+        >
+        <button
+          class="btn danger"
+          disabled={dataBusy || jobsPending || info.demoCount === 0}
+          title={jobsPending
+            ? S.settings.freeCopiesBusyTitle
+            : info.demoCount === 0
+              ? S.settings.freeCopiesEmptyTitle
+              : S.settings.freeCopiesTitle}
+          onclick={onFreeAllCopies}
+        >
+          <span class="swap-label">
+            <span class:swap-off={dataBusy} aria-hidden={dataBusy}><span class="codicon codicon-trash" aria-hidden="true"></span> {S.settings.freeAllCopies}</span>
+            <span class:swap-off={!dataBusy} aria-hidden={!dataBusy}><span class="chip-spin chip-spin-inline" aria-hidden="true"></span> {S.settings.freeing}</span>
+          </span>
+        </button>
+      </div>
+      {#if dataMsg}
+        <p class="muted" role="status">{dataMsg}</p>
+      {/if}
+      {#if dataError}
+        <p class="error" role="alert">{dataError}</p>
+      {/if}
+    {:else if !error}
+      <p class="muted sett-pending" aria-busy="true">…</p>
+    {/if}
+  </section>
+  </div>
+
   <div class="sett-pair">
     <section class="panel">
       <h2>{S.settings.backgroundWorkHeading}</h2>
@@ -1660,136 +1862,9 @@
     <span class="muted">{S.settings.overridesNote}</span>
   </section>
 
-  <section class="panel">
-    <h2>{S.settings.importDirsHeading}</h2>
-    <p class="muted">
-      {S.settings.libraryListsLead} <span class="mono">{S.settings.extDem}</span> /
-      <span class="mono">{S.settings.extDemZst}</span> {S.settings.importDirsNote}
-    </p>
-    {#if demoDirs.length === 0}
-      {#if !demoDirError}
-        <!-- Gated on the panel's error: a failed read means the dirs are
-             UNKNOWN, never "none" — the alert below carries the failure. -->
-        <p class="muted" role="status">
-          {S.settings.noImportDirs}
-        </p>
-      {/if}
-    {:else}
-      <div class="sett-dirs">
-        {#each demoDirs as dir (dir)}
-          <div class="sett-dir-row">
-            <span class="mono sett-dir-path" title={dir}>{dir}</span>
-            <button
-              class="btn small danger"
-              aria-label={`Remove ${dir}`}
-              title={S.settings.remove}
-              onclick={() => removeDemoDir(dir)}
-              ><span class="codicon codicon-trash" aria-hidden="true"></span></button
-            >
-          </div>
-        {/each}
-      </div>
-    {/if}
-    {#if demoDirError}
-      <p class="error" role="alert">
-        {demoDirError}
-        <button class="btn small" onclick={refreshDemoDirs}>{S.settings.retry}</button>
-      </p>
-    {/if}
-    <div class="row-between">
-      <span class="muted">
-        {demoDirsCustom
-          ? S.settings.defaultsCustom
-          : S.settings.defaultsEffect}
-      </span>
-      <div class="sett-seg">
-        <button class="btn" onclick={addDemoDir}
-          ><span class="codicon codicon-folder" aria-hidden="true"></span>
-          {S.settings.addFolder}</button
-        >
-        <button class="btn" disabled={!demoDirsCustom} onclick={onResetDemoDirs}
-          ><span class="codicon codicon-discard" aria-hidden="true"></span>
-          {S.settings.resetDefaults}</button
-        >
-      </div>
-    </div>
-    <div class="row-between">
-      <label class="filt-check" for="sett-copy-on-import">
-        <input
-          id="sett-copy-on-import"
-          type="checkbox"
-          checked={copyOnImport}
-          onchange={(e) => setCopyOnImport(e.target.checked)}
-        />
-        <span>{S.settings.copyOnImportLabel}</span>
-      </label>
-      <span class="muted"
-        >{S.settings.copyOnImportHint}</span>
-    </div>
-  </section>
-
-  <section class="panel">
-    <h2>{S.settings.dataHeading}</h2>
-    {#if info}
-      <dl class="facts">
-        <div class="fact-wide">
-          <dt>{S.settings.factDatabase}</dt>
-          <dd class="mono">{info.dbPath}</dd>
-        </div>
-        <div class="fact-wide">
-          <dt>{S.settings.factMatchesDir}</dt>
-          <dd class="mono">{info.matchesDir}</dd>
-        </div>
-        <div class="fact-wide">
-          <dt>{S.settings.factDemoCopies}</dt>
-          <dd class="mono">
-            {info.demosDir}
-            <span class="muted">
-              — {info.demoCount === 0
-                ? 'none'
-                : `${info.demoCount} files · ${fmtBytes(info.demoBytes)}`}
-            </span>
-          </dd>
-        </div>
-        <div>
-          <dt>{S.settings.factParserVersion}</dt>
-          <dd class="mono">{info.parserVersion}</dd>
-        </div>
-      </dl>
-      <div class="row-between">
-        <span class="muted"
-          >{S.settings.demoCopyHint}</span
-        >
-        <button
-          class="btn danger"
-          disabled={dataBusy || jobsPending || info.demoCount === 0}
-          title={jobsPending
-            ? S.settings.freeCopiesBusyTitle
-            : info.demoCount === 0
-              ? S.settings.freeCopiesEmptyTitle
-              : S.settings.freeCopiesTitle}
-          onclick={onFreeAllCopies}
-        >
-          <span class="swap-label">
-            <span class:swap-off={dataBusy} aria-hidden={dataBusy}><span class="codicon codicon-trash" aria-hidden="true"></span> {S.settings.freeAllCopies}</span>
-            <span class:swap-off={!dataBusy} aria-hidden={!dataBusy}><span class="chip-spin chip-spin-inline" aria-hidden="true"></span> {S.settings.freeing}</span>
-          </span>
-        </button>
-      </div>
-      {#if dataMsg}
-        <p class="muted" role="status">{dataMsg}</p>
-      {/if}
-      {#if dataError}
-        <p class="error" role="alert">{dataError}</p>
-      {/if}
-    {:else if !error}
-      <p class="muted sett-pending" aria-busy="true">…</p>
-    {/if}
-  </section>
-
   <section class="panel sett-about">
-    <img class="sett-about-mark" src="/wails.png" alt={S.common.appMarkAlt} width="96" height="96" />
     <h2>{S.settings.aboutHeading}</h2>
+    <img class="sett-about-mark" src="/wails.png" alt={S.common.appMarkAlt} width="96" height="96" />
     <p>
       {S.settings.spectraName} <span class="muted">v{version}</span> {S.settings.aboutTagline}
     </p>

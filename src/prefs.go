@@ -92,6 +92,9 @@ const (
 	// footsteps; 0..1, default 0.8) are read and written by the frontend directly
 	// through the kvstore service; Go never consumes them, so they have no
 	// constant here.
+	// The replay-audio starting mutes (mute_voice, mute_guns, mute_utility, mute_c4,
+	// mute_announcer, mute_footsteps; booleans, footsteps default true) are frontend-owned
+	// too: every replay opens with them, and Settings writes them.
 )
 
 // prefsFilename returns the path of the on-disk prefs file, creating the

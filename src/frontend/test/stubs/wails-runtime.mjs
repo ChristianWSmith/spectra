@@ -7,7 +7,12 @@
 
 const listeners = new Map(); // name -> Set<callback>
 
+export const System = {
+  IsDarkMode: async () => false, // theme.js asks the OS; tests drive theme.js directly
+};
+
 export const Events = {
+  Types: { Common: { ThemeChanged: 'common:ThemeChanged' } },
   On(name, callback) {
     if (!listeners.has(name)) listeners.set(name, new Set());
     listeners.get(name).add(callback);

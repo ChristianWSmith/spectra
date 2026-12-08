@@ -847,16 +847,39 @@ console.log('G. the panel order, the two-wide pair, the About icon, and no repla
   const panelsNow = [...document.querySelectorAll('section.panel')];
   const headingOf = (sec) => sec.querySelector('h2')?.textContent.trim() ?? '';
   const order = panelsNow.map(headingOf);
-  const EXPECTED = ['Appearance', 'Audio & voice', 'Analysis rules', 'CS2 data', 'Background work', 'Updates', 'Plugins', 'Custom CSS', 'Import dirs', 'Data', 'About'];
+  const EXPECTED = ['Appearance', 'Audio & voice', 'Analysis rules', 'CS2 data', 'Import dirs', 'Data', 'Background work', 'Updates', 'Plugins', 'Custom CSS', 'About'];
   check('the panels read in the planned order (DOM order = reading order)', JSON.stringify(order) === JSON.stringify(EXPECTED), JSON.stringify(order));
-  const pair = document.querySelector('.sett-pair');
+  const pair = document.querySelectorAll('.sett-pair')[1]; // [0] is Import dirs | Data
   const pairHeads = pair ? [...pair.children].map((c) => headingOf(c)) : [];
   check('Background work and Updates sit side by side in one .sett-pair', JSON.stringify(pairHeads) === JSON.stringify(['Background work', 'Updates']), JSON.stringify(pairHeads));
+  const pairs = [...document.querySelectorAll('.sett-pair')].map((p) => [...p.children].map((c) => headingOf(c)));
+  check('Import dirs and Data sit side by side in their own .sett-pair', JSON.stringify(pairs[0]) === JSON.stringify(['Import dirs', 'Data']), JSON.stringify(pairs));
   const about = panelsNow.find((p) => headingOf(p) === 'About');
   const mark = about?.querySelector(':scope > img.sett-about-mark');
-  check('About carries the Spectra icon as the first thing in its panel', !!mark && about.firstElementChild === mark && mark.getAttribute('src') === '/wails.png');
+  check('About: the heading, then the Spectra icon inside its panel', !!mark && mark.previousElementSibling?.tagName === 'H2' && mark.getAttribute('src') === '/wails.png');
+  check('About sits at the foot of the page, after Custom CSS', panelsNow.indexOf(about) === panelsNow.length - 1);
   check('no Replay panel and no loop-length control', !panelsNow.some((p) => headingOf(p) === 'Replay') && !document.getElementById('sett-loop-secs') && !body().includes('Loop length'));
   check('no loop_secs write on a plain mount', bindings.calls.filter((c) => c.method === 'SetPref' && c.args[0] === 'loop_secs').length === 0);
+}
+
+console.log('H0. Audio & voice: each fader row has its starting-mute button; a click writes the mute pref');
+{
+  const audio = () => [...document.querySelectorAll('section.panel')].find((s) => s.querySelector('h2')?.textContent === 'Audio & voice');
+  const muteBtn = (label) => audio()?.querySelector(`button[aria-label="${label}"]`);
+  const setsOf = (key) => bindings.calls.filter((c) => c.method === 'SetPref' && c.args[0] === key);
+  check(
+    'Audio & voice carries a mute button for each of the six buckets',
+    ['Mute voice', 'Mute guns', 'Mute utility', 'Mute c4', 'Mute announcer', 'Mute footsteps'].every((l) => !!muteBtn(l)),
+  );
+  check('footsteps start muted by default (pressed)', muteBtn('Mute footsteps')?.getAttribute('aria-pressed') === 'true');
+  check('guns start unmuted by default (not pressed)', muteBtn('Mute guns')?.getAttribute('aria-pressed') === 'false');
+  muteBtn('Mute guns').click();
+  await sleep(20);
+  check('the guns mute is pressed and writes mute_guns = true', muteBtn('Mute guns')?.getAttribute('aria-pressed') === 'true' && setsOf('mute_guns').at(-1)?.args[1] === true, JSON.stringify(setsOf('mute_guns')));
+  muteBtn('Mute guns').click();
+  await sleep(20);
+  check('a second click writes mute_guns = false', setsOf('mute_guns').at(-1)?.args[1] === false);
+  check('the sound-effects note points at the CS2 data panel below', !body().includes('CS2 data above'));
 }
 
 console.log('H. Settings action buttons (w20 icon-wave: the label keeps its glyph, the remove row goes icon-only)');
@@ -1477,6 +1500,26 @@ console.log('M. CSS overrides: the Appearance buttons insert their rules; the st
   await sleep(20);
   await sleep(250);
   check('the style element follows the text (debounced)', !!styleEl() && styleEl().textContent === ta().value, styleEl() && styleEl().textContent);
+
+  // Theme choice (three options): Match system removes the Dark/Light block, so a live OS change
+  // restyles everything, and writes the 'theme' pref; Light and Dark write their own choice.
+  const themeGroup = () => document.querySelector('[role="group"][aria-label="Theme"]');
+  const themeBtn = (label) => [...(themeGroup()?.querySelectorAll('button') ?? [])].find((b) => b.textContent.trim() === label);
+  const themeSets = () => bindings.calls.filter((c) => c.method === 'SetPref' && c.args[0] === 'theme');
+  check('the Theme control offers Match system, Dark and Light', ['Match system', 'Dark', 'Light'].every((l) => !!themeBtn(l)));
+  themeBtn('Match system').click();
+  await sleep(20);
+  check('Match system is the pressed theme choice', themeBtn('Match system').getAttribute('aria-pressed') === 'true');
+  check('Match system inserts no theme block and removes the Light one', !ta().value.includes(LIGHT) && !ta().value.includes(DARK), ta().value);
+  check('Match system writes the theme pref as system', themeSets().at(-1)?.args[1] === 'system', JSON.stringify(themeSets()));
+  check('the painted theme is the resolved light or dark, never system', ['light', 'dark'].includes(document.documentElement.dataset.theme), document.documentElement.dataset.theme);
+  themeBtn('Dark').click();
+  await sleep(20);
+  check('Dark writes the theme pref as dark and inserts its block', themeSets().at(-1)?.args[1] === 'dark' && occurrences(ta().value, DARK) === 1);
+  abtn('Light').click();
+  await sleep(20);
+  check('Light writes the theme pref as light', themeSets().at(-1)?.args[1] === 'light', JSON.stringify(themeSets()));
+  check('the Animations Match system button is not the theme one', [...(document.querySelector('[role="group"][aria-label="Animate new content"]')?.querySelectorAll('button') ?? [])].some((b) => b.textContent.trim() === 'Match system'));
 
   abtn('Small').click();
   await sleep(20);

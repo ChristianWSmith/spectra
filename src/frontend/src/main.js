@@ -3,14 +3,16 @@ import { mount } from 'svelte'
 // rewrites the @font-face url, so the embedded build stays self-contained).
 import '@vscode/codicons/dist/codicon.css'
 import App from './App.svelte'
-import { applyTheme, getTheme } from './lib/theme.js'
+import { applyTheme, getTheme, followSystemTheme, reconcileTheme, PREF as THEME_PREF } from './lib/theme.js'
+import { getPref, systemIsDark, onSystemThemeChanged } from './lib/services.js'
 import { applyFontSize, getFontSize, reconcileFontSize } from './lib/fontsize.js'
 import { applyColorblind, getColorblind, reconcileColorblind } from './lib/colorblind.js'
 import { startAppear, reconcileAppear } from './lib/appear.js'
 import { applyStoredOverrides, reconcileOverrides } from './lib/cssoverrides-apply.js'
 
-// Theme boot (M5 §2.6): resolve + apply before first paint so the dark
-// default never flashes when light is persisted.
+// Theme boot: the cached choice ('system' | 'light' | 'dark') is applied before first paint, so
+// the resolved theme is on <html> for the first frame (index.html has already set it from the OS
+// hint, which this keeps). The OS answer takes over after mount: followSystemTheme below.
 applyTheme(getTheme())
 
 // Font-size boot: same pre-paint localStorage cache as the
@@ -33,9 +35,15 @@ mount(App, { target: document.getElementById("app") })
 // the whole body, so dialogs, menus and toasts mounted outside #app animate too.
 startAppear()
 
+// Follow the OS theme in system mode (IsDarkMode is the authority; the media query answers until it
+// does, and when it fails).
+followSystemTheme({ isDarkMode: systemIsDark, subscribe: onSystemThemeChanged })
+
 // Rejections are already handled inside reconcileFontSize; the catch keeps
 // the boot path free of unhandled-rejection noise.
 reconcileFontSize().catch(() => {})
 reconcileColorblind().catch(() => {})
 reconcileAppear().catch(() => {})
+// The kvstore theme wins over the cache (a valid value only; see reconcileTheme).
+getPref(THEME_PREF).then(reconcileTheme).catch(() => {})
 reconcileOverrides().catch(() => {})
