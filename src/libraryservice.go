@@ -14,6 +14,7 @@ import (
 	"github.com/ChristianWSmith/spectra/internal/data"
 	"github.com/ChristianWSmith/spectra/internal/extract"
 	"github.com/ChristianWSmith/spectra/internal/library"
+	"github.com/ChristianWSmith/spectra/internal/mappack"
 	"github.com/ChristianWSmith/spectra/internal/models"
 	"github.com/ChristianWSmith/spectra/internal/store"
 )
@@ -407,6 +408,22 @@ func (s *LibraryService) ListJobs() ([]models.Job, error) {
 // bounded IPC payload, no row flood).
 func (s *LibraryService) GetWarnings(id int64) (models.WarningListPage, error) {
 	return s.st.GetWarnings(id)
+}
+
+// GetContentNotices evaluates a match's content (its map, firearms and
+// grenades) against the current CS2 data and Spectra's support, on every
+// read: nothing is stored, so a notice clears when the data is extracted
+// and changes when Spectra is updated (models.EvaluateContent).
+func (s *LibraryService) GetContentNotices(id int64) ([]models.ContentNotice, error) {
+	facts, err := s.st.ContentFacts(id)
+	if err != nil {
+		return nil, err
+	}
+	keys, err := s.st.WeaponFactKeys()
+	if err != nil {
+		return nil, err
+	}
+	return models.EvaluateContent(facts, func(k string) bool { return keys[k] }, mappack.IsSupportedMap), nil
 }
 
 // DataInfo describes where Spectra keeps its state — Settings shows it.

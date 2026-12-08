@@ -1,0 +1,26 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { contentNoticeText } from './content.js';
+
+test('a gun the CS2 data lacks asks for a re-read', () => {
+  const text = contentNoticeText({ kind: 'gun', name: 'AK-47', missing: true });
+  assert.match(text, /AK-47/);
+  assert.match(text, /CS2 data/);
+  assert.doesNotMatch(text, /Spectra update/);
+});
+
+test('an unsupported map names its missing radar and zone data and asks for an update', () => {
+  const text = contentNoticeText({ kind: 'map', name: 'de_new' });
+  assert.match(text, /de_new/);
+  assert.match(text, /radar, zone or line-of-sight/);
+  assert.match(text, /Spectra update/);
+});
+
+test('an unsupported gun and an unsupported grenade each say what is affected', () => {
+  assert.match(contentNoticeText({ kind: 'gun', name: 'Test Rifle' }), /Counter-strafing stats/);
+  assert.match(contentNoticeText({ kind: 'grenade', name: 'Test Grenade' }), /Utility stats/);
+});
+
+test('an unknown kind yields no line', () => {
+  assert.equal(contentNoticeText({ kind: 'other', name: 'x' }), '');
+});

@@ -1682,6 +1682,14 @@ mark {
   border-color: var(--accent-40);
 }
 
+.content-panel {
+  border-color: var(--danger);
+}
+
+.content-list li::before {
+  color: var(--danger);
+}
+
 .warning-list {
   list-style: none;
   display: flex;

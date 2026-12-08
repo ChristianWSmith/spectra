@@ -4,8 +4,9 @@
   import LoadBox from '../components/LoadBox.svelte';
   import * as S from '../strings/index.js';
   import { replayHash } from '../nav.js';
+  import { contentNoticeText } from '../content.js';
   import { listedPlayers } from '../players.js';
-  import { getMatch, getScoreboard, getRounds, getWarnings, getRoundClasses, getClutches, getKillTags, getVoicePresence, getMatchSummary, subscribeJobProgress, errText } from '../services.js';
+  import { getMatch, getScoreboard, getRounds, getWarnings, getContentNotices, getRoundClasses, getClutches, getKillTags, getVoicePresence, getMatchSummary, subscribeJobProgress, errText } from '../services.js';
   import { fmtDuration, fmtInt, fmtPatch } from '../fmt.js';
   import { teamNames, teamClass } from '../teams.js';
   import { MATCH_TAB_SECTIONS, matchTabSlug } from '../router.js';
@@ -87,6 +88,10 @@
   // default whenever the match has warnings, and the dismiss X hides it
   // for the rest of this mounted session.
   let warningsDismissed = $state(false);
+  // Content notices: the match's map, firearms and grenades Spectra cannot fully
+  // use. Read on every open (a notice clears when the CS2 data is read); shown
+  // above the import warnings, never mixed into them.
+  let contentNotices = $state([]);
   let error = $state('');
   // M4 header badges: voice presence + chat-decrypt key state.
   let voice = $state(null);
@@ -150,6 +155,11 @@
       reads.add('rounds', () => getRounds(matchId), {
         apply: (r) => (rounds = r || []),
         fail: (msg) => (error = msg),
+      });
+      reads.add('content', () => getContentNotices(matchId), {
+        after: identity,
+        apply: (n) => (contentNotices = n || []),
+        fail: () => (contentNotices = []),
       });
       // The warnings: fetched only when the match has some (a clean match renders no panel at all).
       reads.add('warnings', (m) => (m && m.warningsCount > 0 ? getWarnings(matchId).then((w) => w || { messages: [], total: 0 }) : null), {
@@ -392,6 +402,17 @@
 
     <!-- Warnings: no button — the panel is present iff the match has
          warnings (fetched on load), open until dismissed. -->
+    {#if contentNotices.length > 0}
+      <div class="panel content-panel" role="alert">
+        <h2>{S.match.contentTitle}</h2>
+        <ul class="warning-list content-list">
+          {#each contentNotices as n (n.kind + ':' + n.name)}
+            <li>{contentNoticeText(n)}</li>
+          {/each}
+        </ul>
+      </div>
+    {/if}
+
     {#if match.warningsCount > 0 && !warningsDismissed}
       <div class="panel warnings-panel">
         <div class="row-between">

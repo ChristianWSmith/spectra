@@ -173,6 +173,16 @@ and the match's status chip. If the import produced warnings, a dismissible **Im
 panel lists them — a very long list shows its opening entries and says how many more there are;
 when there are none it says *None — this demo imported cleanly.*
 
+# Content Spectra cannot fully read
+
+Above the import warnings, a red **Content Spectra cannot fully read** panel appears when the demo
+uses a map, a firearm or a grenade that Spectra does not know. A map Spectra does not support has no
+radar, zone or line-of-sight data. A firearm it does not support is left out of the counter-strafing
+stats, and the replay shows no tracers for it. A grenade it does not support adds nothing to the
+utility stats. Each of these needs a Spectra update. A firearm that Spectra knows but your CS2 data
+lacks asks you to read the CS2 data again in Settings. The panel is computed each time you open the
+match, so it clears once the data is read, and it never needs a re-import.
+
 # The tabs
 
 **Overview · Scoreboard · Rounds · Economy · Combat · Utility · Positioning · Aim · Reports.**

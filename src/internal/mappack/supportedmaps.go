@@ -10,6 +10,10 @@ var supportedMaps = map[string]bool{
 	"de_train": true, "de_vertigo": true,
 }
 
+// IsSupportedMap reports whether name is in the supported set (the maps
+// whose radar, zones and world collision are extracted).
+func IsSupportedMap(name string) bool { return supportedMaps[name] }
+
 // SupportedRenderMaps returns the maps whose render geometry is extracted, sorted.
 func SupportedRenderMaps() []string { return supportedMapNames() }
 
