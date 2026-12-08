@@ -18,8 +18,13 @@ type Stats struct {
 // StepHeight and the clearance probe is clear at the midpoint at both
 // heights; a floor is one connected component of the joined surfaces.
 func Build(in Input) (*File, Stats, error) {
+	return build(in, true)
+}
+
+// build is Build with the face drop switchable (see march).
+func build(in Input, dropFaces bool) (*File, Stats, error) {
 	t0 := time.Now()
-	a, err := March(in)
+	a, err := march(in, dropFaces)
 	if err != nil {
 		return nil, Stats{}, err
 	}
@@ -68,12 +73,16 @@ func Build(in Input) (*File, Stats, error) {
 					if math.Abs(zi-zk) > StepHeight {
 						continue
 					}
-					if a.probeHit(mx, my, zi) || a.probeHit(mx, my, zk) {
+					// Already one floor: the probes cannot change the components.
+					ri, rk := find(i), find(k)
+					if ri == rk {
 						continue
 					}
-					if ri, rk := find(i), find(k); ri != rk {
-						par[ri] = rk
+					// Equal heights probe the same box once.
+					if a.probeHit(mx, my, zi) || (zk != zi && a.probeHit(mx, my, zk)) {
+						continue
 					}
+					par[ri] = rk
 				}
 			}
 		}

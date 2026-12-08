@@ -31,7 +31,7 @@ func TestWriteFloorArtifactRealInstall(t *testing.T) {
 		t.Fatalf("read back: %v", err)
 	}
 	t.Logf("de_nuke.floors bytes=%d columns=%d floors=%d", st.Size(), len(f.Columns), f.Floors)
-	if f.Floors != 4467 {
-		t.Fatalf("floors = %d, want 4467 (the worldcol build's count)", f.Floors)
+	if f.Floors != 2984 {
+		t.Fatalf("floors = %d, want 2984 (the radar-culled build's count; unculled it is 4467)", f.Floors)
 	}
 }

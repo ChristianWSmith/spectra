@@ -1,7 +1,5 @@
 package source2
 
-import "sort"
-
 // BVH is a bounding-volume hierarchy over one mesh's triangles, built by
 // median splits on the longest axis of the triangle centroids. It answers the
 // same question as Mesh.Blocked, with a ray visiting only the boxes it crosses.
@@ -18,7 +16,10 @@ type bvhNode struct {
 	right  int32 // inner: index of the right child (the left child is the next node)
 }
 
-const bvhLeafSize = 8
+// bvhLeafSize is the most triangles a leaf holds. Smaller leaves prune the
+// probe boxes sooner: on the floor build's probe-bound maps, 2 is ~12% faster
+// than 8, and 1 gains nothing more while doubling the node count.
+const bvhLeafSize = 2
 
 // BuildBVH builds the hierarchy for m. m must not change afterwards.
 func BuildBVH(m *Mesh) *BVH {
@@ -84,7 +85,9 @@ func (b *BVH) build(start, end int, cent []Vec3) int32 {
 		}
 	}
 	part := b.order[start:end]
-	sort.Slice(part, func(i, j int) bool { return cent[part[i]][axis] < cent[part[j]][axis] })
+	// Median split: the left half gets the n/2 smallest centroids (ties may go
+	// either way), which is all the tree needs and costs O(n) per level.
+	selectNth(part, n/2, func(ti int32) float32 { return cent[ti][axis] })
 	mid := start + n/2
 	b.build(start, mid, cent)
 	right := b.build(mid, end, cent)
@@ -215,8 +218,10 @@ func triBoxOverlap(v0, v1, v2, mn, mx Vec3) bool {
 		}
 	}
 	half := [3]float32{hx, hy, hz}
+	// Touching is contact, not overlap (see BoxHits): every separating test
+	// is strict, so the leaf test agrees with the node bounds BoxHits prunes by.
 	for i := 0; i < 3; i++ {
-		if triMin[i] > half[i] || triMax[i] < -half[i] {
+		if triMin[i] >= half[i] || triMax[i] <= -half[i] {
 			return false
 		}
 	}
@@ -230,7 +235,7 @@ func triBoxOverlap(v0, v1, v2, mn, mx Vec3) bool {
 	}
 	d := n[0]*p[0][0] + n[1]*p[0][1] + n[2]*p[0][2]
 	r := hx*abs32(n[0]) + hy*abs32(n[1]) + hz*abs32(n[2])
-	if d > r || d < -r {
+	if n != ([3]float32{}) && (d >= r || d <= -r) {
 		return false
 	}
 	// The 9 edge × box-axis cross-product axes.
@@ -259,7 +264,7 @@ func triBoxOverlap(v0, v1, v2, mn, mx Vec3) bool {
 				}
 			}
 			rr := hx*abs32(a[0]) + hy*abs32(a[1]) + hz*abs32(a[2])
-			if minp > rr || maxp < -rr {
+			if a != ([3]float32{}) && (minp >= rr || maxp <= -rr) {
 				return false
 			}
 		}
@@ -272,4 +277,54 @@ func abs32(v float32) float32 {
 		return -v
 	}
 	return v
+}
+
+// selectNth reorders part so that part[k] holds the element a full sort by key
+// would put there, with every element before it no larger and every element
+// after it no smaller (quickselect). The pivot is the median of the first,
+// middle and last keys, so the choice is deterministic. Equal keys are
+// grouped by a three-way partition, so runs of equal centroids (common on
+// axis-aligned brushes) are settled in one pass instead of recursing on them.
+func selectNth(part []int32, k int, key func(int32) float32) {
+	lo, hi := 0, len(part)-1
+	for lo < hi {
+		pv := median3(key(part[lo]), key(part[lo+(hi-lo)/2]), key(part[hi]))
+		lt, i, gt := lo, lo, hi
+		for i <= gt {
+			switch v := key(part[i]); {
+			case v < pv:
+				part[lt], part[i] = part[i], part[lt]
+				lt++
+				i++
+			case v > pv:
+				part[i], part[gt] = part[gt], part[i]
+				gt--
+			default:
+				i++
+			}
+		}
+		// part[lo:lt] < pv, part[lt:gt+1] == pv, part[gt+1:hi+1] > pv.
+		switch {
+		case k < lt:
+			hi = lt - 1
+		case k > gt:
+			lo = gt + 1
+		default:
+			return
+		}
+	}
+}
+
+// median3 returns the median of three keys.
+func median3(a, b, c float32) float32 {
+	if a > b {
+		a, b = b, a
+	}
+	if b > c {
+		b = c
+	}
+	if a > b {
+		return a
+	}
+	return b
 }

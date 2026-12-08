@@ -127,6 +127,9 @@ func (a *Analysis) rasterizeMeshSurfaces(walk []walkRef, byNode map[nodeKey][]su
 			for gx := gx0; gx <= gx1; gx++ {
 				cx := (float64(gx) + 0.5) * CellSize
 				cy := (float64(gy) + 0.5) * CellSize
+				if !a.cellKept(cx, cy) {
+					continue
+				}
 				// Edge cross products of q against the XY projection.
 				c0 := (x1-cx)*(y2-cy) - (x2-cx)*(y1-cy) // opposite p0
 				c1 := (x2-cx)*(y0-cy) - (x0-cx)*(y2-cy) // opposite p1
@@ -140,7 +143,7 @@ func (a *Analysis) rasterizeMeshSurfaces(walk []walkRef, byNode map[nodeKey][]su
 				z := (c0*z0 + c1*z1 + c2*z2) / area
 				key := nodeKey{gx, gy}
 				byNode[key] = append(byNode[key], surfCand{
-					z: z, nz: nz, mesh: wr.mesh, tri: wr.tri,
+					z: z, nz: nz, mesh: wr.mesh, tri: a.triProvenance(wr.mesh, wr.tri),
 				})
 			}
 		}
@@ -262,7 +265,7 @@ func (a *Analysis) rasterizeHullFaces(byNode map[nodeKey][]surfCand) {
 				continue
 			}
 			orderRing(ring)
-			rasterizeRing(ring, nx, ny, nz, d, int32(hi), byNode)
+			a.rasterizeRing(ring, nx, ny, nz, d, a.hullProvenance(int32(hi)), byNode)
 		}
 	}
 }
@@ -295,7 +298,7 @@ func orderRing(ring []ringPt) {
 // rasterizeRing fills byNode with the plane's z at every node centre
 // inside the ordered ring (closed convex point-in-polygon, same sign rule
 // as the triangle test).
-func rasterizeRing(ring []ringPt, nx, ny, nz, d float64, hull int32, byNode map[nodeKey][]surfCand) {
+func (a *Analysis) rasterizeRing(ring []ringPt, nx, ny, nz, d float64, hull int32, byNode map[nodeKey][]surfCand) {
 	// Signed XY area (shoelace) fixes the ring's orientation.
 	area2 := 0.0
 	minx, maxx := ring[0].x, ring[0].x
@@ -331,6 +334,9 @@ func rasterizeRing(ring []ringPt, nx, ny, nz, d float64, hull int32, byNode map[
 		for gx := gx0; gx <= gx1; gx++ {
 			cx := (float64(gx) + 0.5) * CellSize
 			cy := (float64(gy) + 0.5) * CellSize
+			if !a.cellKept(cx, cy) {
+				continue
+			}
 			inside := true
 			for i := 0; i < n && inside; i++ {
 				p, q := ring[i], ring[(i+1)%n]

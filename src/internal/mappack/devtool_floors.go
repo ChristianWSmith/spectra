@@ -55,12 +55,7 @@ func (dt *devTool) cmdFloors(args []string) int {
 		dt.errorf("floors: %v\n", err)
 		return 1
 	}
-	meshes, hulls, err := DecodeWorldShapes(cs2, want)
-	if err != nil {
-		dt.errorf("floors: %v\n", err)
-		return 1
-	}
-	f, st, err := floors.Build(floors.Input{Meshes: meshes, Hulls: hulls})
+	f, st, err := buildFloorMap(cs2, want)
 	if err != nil {
 		dt.errorf("floors: %s: %v\n", want, err)
 		return 1
