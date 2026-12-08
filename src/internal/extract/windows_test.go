@@ -24,7 +24,7 @@ func feedWindowFrame(c *windowCollector, tick int32, round int, rate float64, pl
 }
 
 func windowAlive(id string, x, y float64, air bool) models.TickSample {
-	return models.TickSample{SteamID: id, Side: "ct", Alive: true, HP: 100, Weapon: "ak47",
+	return models.TickSample{SteamID: id, Side: "ct", Alive: true, Weapon: "ak47",
 		HasPosition: true, X: x, Y: y, Z: 7, InAir: air}
 }
 
@@ -93,7 +93,7 @@ type encounterPos struct {
 // (nil speed), so a respawn never produces a speed.
 func TestWindowCollectorDeadSampleIsAbsent(t *testing.T) {
 	var c windowCollector
-	dead := models.TickSample{SteamID: "2", Side: "t", Alive: false, HP: 0, Weapon: "ignored"}
+	dead := models.TickSample{SteamID: "2", Side: "t", Alive: false, Weapon: "ignored"}
 	feedWindowFrame(&c, 10, 1, 64, windowAlive("2", 0, 0, false))
 	feedWindowFrame(&c, 11, 1, 64, dead)
 	feedWindowFrame(&c, 12, 1, 64, windowAlive("2", 500, 500, false))

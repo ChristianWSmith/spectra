@@ -1098,7 +1098,6 @@ func (a *agg) hurt(h hurtInfo) {
 		DetailJSON: detailJSON(map[string]any{
 			"attacker":    h.attackerName,
 			"victim":      h.victimName,
-			"health":      h.health,
 			"damageTaken": h.healthDamageTaken,
 		}),
 	}, "player_hurt")

@@ -697,7 +697,7 @@ CREATE TABLE IF NOT EXISTS metric_deps (
 
 -- Per-tick player state: one row per (match, tick, present participant) at
 -- the state-change grain. A row is written only when a participant's round,
--- side, alive or hp changes (the first observation of a participant is
+-- side or alive changes (the first observation of a participant is
 -- always written). "No row" therefore means "no change in these fields",
 -- never "absent": the alive count and the clutch survivor read the roster
 -- (round_player_sides, kills, disconnects), not row presence.
@@ -711,8 +711,7 @@ CREATE TABLE IF NOT EXISTS metric_deps (
 -- frames before the first counted round's start tick and frames while a
 -- discarded (knife/warmup/post-match) round is current are never written.
 -- steam_id is the accumulator key (a bot keeps its synthetic 0xFF key).
--- round is the stored (counted, 1..N) round number at that frame. hp is 0
--- when dead (a sample, not an inference).
+-- round is the stored (counted, 1..N) round number at that frame.
 --
 -- Lifecycle: the rows STREAM in during the parse (store.TickWriter, in
 -- chunked transactions of at most tickChunkRows rows so no single
@@ -729,7 +728,6 @@ CREATE TABLE IF NOT EXISTS player_ticks (
 	round    INTEGER NOT NULL DEFAULT 0,
 	side     TEXT    NOT NULL DEFAULT '',
 	alive    INTEGER NOT NULL DEFAULT 1,
-	hp       INTEGER NOT NULL DEFAULT 100,
 	PRIMARY KEY (match_id, tick, steam_id)
 );
 

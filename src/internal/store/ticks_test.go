@@ -13,13 +13,13 @@ import (
 type tickRowOut struct {
 	tick          int32
 	steamID, side string
-	round, hp     int
+	round         int
 	alive         bool
 }
 
 func readTicks(t *testing.T, s *Store, matchID int64, steamID string) []tickRowOut {
 	t.Helper()
-	rows, err := s.db.Query(`SELECT tick, steam_id, side, round, hp, alive
+	rows, err := s.db.Query(`SELECT tick, steam_id, side, round, alive
 		FROM player_ticks WHERE match_id = ? AND steam_id = ? ORDER BY tick`, matchID, steamID)
 	if err != nil {
 		t.Fatalf("query player_ticks: %v", err)
@@ -29,7 +29,7 @@ func readTicks(t *testing.T, s *Store, matchID int64, steamID string) []tickRowO
 	for rows.Next() {
 		var r tickRowOut
 		var alive int64
-		if err := rows.Scan(&r.tick, &r.steamID, &r.side, &r.round, &r.hp, &alive); err != nil {
+		if err := rows.Scan(&r.tick, &r.steamID, &r.side, &r.round, &alive); err != nil {
 			t.Fatalf("scan: %v", err)
 		}
 		r.alive = alive != 0
@@ -41,28 +41,24 @@ func readTicks(t *testing.T, s *Store, matchID int64, steamID string) []tickRowO
 	return out
 }
 
-// varyHP gives each player an HP that changes with the tick, so every frame
-// is a state change and the state-change rule writes its row. Tests that are
-// about the writer's mechanics (chunks, abort, errors) use it; the pruning
-// rule has its own tests.
-func varyHP(players []models.TickSample, tick int32) []models.TickSample {
-	out := make([]models.TickSample, len(players))
-	for i, p := range players {
-		p.HP = 1 + int(tick)%97 + i
-		out[i] = p
-	}
-	return out
+// churnRound gives each frame a round that alternates with the tick, so
+// every present player's round changes from frame to frame and the
+// state-change rule writes its row. Tests that are about the writer's
+// mechanics (chunks, abort, errors, speed) count rows per frame and use it.
+func churnRound(tick int32) int {
+	return 1 + int(tick)%2
 }
 
 func alivePos(id string, x, y float64, air bool) models.TickSample {
-	return models.TickSample{SteamID: id, Side: "ct", Alive: true, HP: 100, Money: 800, Weapon: "ak47",
+	return models.TickSample{SteamID: id, Side: "ct", Alive: true, Money: 800, Weapon: "ak47",
 		HasPosition: true, X: x, Y: y, Z: 7, InAir: air}
 }
 
 // TestTickWriterRowShape pins the row shaping on the state-change grain: a
-// row is kept when a participant's round, side, alive or hp changes, and an
-// absent frame writes nothing. Speed, in-air and weapon are not written here:
-// the encounter windows carry them (see extract's windowCollector tests).
+// row is kept when a participant's round, side or alive changes, and an
+// absent frame or an unchanged state writes nothing. Speed, in-air and weapon
+// are not written here: the encounter windows carry them (see extract's
+// windowCollector tests).
 func TestTickWriterRowShape(t *testing.T) {
 	s := openMem(t)
 	id := saveTestMatch(t, s, "/d/ticks.dem", "sha-ticks-shape", time.Now())
@@ -70,22 +66,24 @@ func TestTickWriterRowShape(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewTickWriter: %v", err)
 	}
+	dead := alivePos("A", 3, 4, false)
+	dead.Alive = false
 	frames := []struct {
 		tick  int32
 		round int
 		p     []models.TickSample
 	}{
-		{100, 1, []models.TickSample{alivePos("A", 0, 0, false)}},
-		{101, 1, []models.TickSample{alivePos("A", 3, 4, true)}},
-		{103, 1, []models.TickSample{alivePos("A", 3, 4, false)}},
-		{104, 1, nil}, // A absent this frame: no row
-		{105, 1, []models.TickSample{alivePos("A", 9, 4, false)}},
-		{106, 2, []models.TickSample{alivePos("A", 9, 5, false)}}, // round change
-		{107, 2, []models.TickSample{alivePos("A", 9, 6, false)}},
-		{108, 2, []models.TickSample{alivePos("A", 9, 7, false)}},
+		{100, 1, []models.TickSample{alivePos("A", 0, 0, false)}}, // first observation: row
+		{101, 1, []models.TickSample{alivePos("A", 3, 4, true)}},  // moved only: no row
+		{103, 1, []models.TickSample{dead}},                       // dies: row
+		{104, 1, nil},                                             // A absent this frame: no row
+		{105, 1, []models.TickSample{alivePos("A", 9, 4, false)}}, // respawns: row
+		{106, 2, []models.TickSample{alivePos("A", 9, 5, false)}}, // round change: row
+		{107, 2, []models.TickSample{alivePos("A", 9, 6, false)}}, // no row
+		{108, 2, []models.TickSample{alivePos("A", 9, 7, false)}}, // no row
 	}
 	for _, f := range frames {
-		if err := w.AddTicks(f.tick, f.round, 64, varyHP(f.p, f.tick)); err != nil {
+		if err := w.AddTicks(f.tick, f.round, 64, f.p); err != nil {
 			t.Fatalf("AddTicks(%d): %v", f.tick, err)
 		}
 	}
@@ -93,25 +91,22 @@ func TestTickWriterRowShape(t *testing.T) {
 		t.Fatalf("Close: %v", err)
 	}
 	got := readTicks(t, s, id, "A")
-	wantTicks := []int32{100, 101, 103, 105, 106, 107, 108}
-	wantRounds := []int{1, 1, 1, 1, 2, 2, 2}
+	wantTicks := []int32{100, 103, 105, 106}
+	wantRounds := []int{1, 1, 1, 2}
+	wantAlive := []bool{true, false, true, true}
 	if len(got) != len(wantTicks) {
 		t.Fatalf("rows = %d, want %d: %+v", len(got), len(wantTicks), got)
 	}
 	for i, g := range got {
-		if g.tick != wantTicks[i] || g.round != wantRounds[i] {
-			t.Errorf("row %d: tick/round = %d/%d, want %d/%d", i, g.tick, g.round, wantTicks[i], wantRounds[i])
-		}
-		if g.side != "ct" || !g.alive || g.hp != 1+int(g.tick)%97 {
-			t.Errorf("tick %d: row = %+v", g.tick, g)
+		if g.tick != wantTicks[i] || g.round != wantRounds[i] || g.alive != wantAlive[i] || g.side != "ct" {
+			t.Errorf("row %d = %+v, want tick %d round %d alive %v side ct", i, g, wantTicks[i], wantRounds[i], wantAlive[i])
 		}
 	}
 }
 
 // TestTickWriterDeadFramesAreNull pins NULL-not-0 honesty: a dead frame
 // (no position sample, no weapon sample) stores NULL in_air/speed/weapon,
-// hp as the sampled 0 — never a fabricated observation —
-// and the first positioned frame after it has no previous sample (NULL
+// never a fabricated observation, and the first positioned frame after it has no previous sample (NULL
 // speed), so a respawn/teleport never produces a speed.
 func TestTickWriterDeadFramesAreNull(t *testing.T) {
 	s := openMem(t)
@@ -120,7 +115,7 @@ func TestTickWriterDeadFramesAreNull(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewTickWriter: %v", err)
 	}
-	dead := models.TickSample{SteamID: "B", Side: "t", Alive: false, HP: 0, Money: 3150, Weapon: "ignored"}
+	dead := models.TickSample{SteamID: "B", Side: "t", Alive: false, Money: 3150, Weapon: "ignored"}
 	steps := [][]models.TickSample{
 		{alivePos("B", 0, 0, false)},
 		{dead},
@@ -139,8 +134,8 @@ func TestTickWriterDeadFramesAreNull(t *testing.T) {
 		t.Fatalf("rows = %d, want 3", len(got))
 	}
 	d := got[1]
-	if d.alive || d.hp != 0 || d.side != "t" {
-		t.Errorf("dead row = %+v, want alive=0 hp=0 side=t", d)
+	if d.alive || d.side != "t" {
+		t.Errorf("dead row = %+v, want alive=0 side=t", d)
 	}
 }
 
@@ -160,7 +155,7 @@ func TestTickWriterChunksTransactions(t *testing.T) {
 	}
 	const frames = tickChunkRows/10 + 5 // just over one chunk
 	for f := 0; f < frames; f++ {
-		if err := w.AddTicks(int32(f), 1, 64, varyHP(players, int32(f))); err != nil {
+		if err := w.AddTicks(int32(f), churnRound(int32(f)), 64, players); err != nil {
 			t.Fatalf("AddTicks: %v", err)
 		}
 		if len(w.buf) > tickChunkRows {
@@ -203,7 +198,7 @@ func TestPlayerTicksLifecycle(t *testing.T) {
 			t.Fatalf("NewTickWriter: %v", err)
 		}
 		for i := 0; i < n; i++ {
-			if err := w.AddTicks(int32(i), 1, 64, varyHP([]models.TickSample{alivePos("P", 0, 0, false)}, int32(i))); err != nil {
+			if err := w.AddTicks(int32(i), churnRound(int32(i)), 64, []models.TickSample{alivePos("P", 0, 0, false)}); err != nil {
 				t.Fatalf("AddTicks: %v", err)
 			}
 		}
@@ -268,7 +263,7 @@ func TestTickWriterRepeatedTickFirstWins(t *testing.T) {
 		tick int32
 		x    float64
 	}{{10, 0}, {11, 1}, {11, 99}, {12, 2}} {
-		if err := w.AddTicks(f.tick, 1, 64, varyHP([]models.TickSample{alivePos("R", f.x, 0, false)}, f.tick)); err != nil {
+		if err := w.AddTicks(f.tick, churnRound(f.tick), 64, []models.TickSample{alivePos("R", f.x, 0, false)}); err != nil {
 			t.Fatalf("AddTicks(%d): %v", f.tick, err)
 		}
 	}
@@ -313,7 +308,7 @@ func streamFrames(w *TickWriter, n int, stop func(frame int) bool) error {
 		if stop != nil && stop(f) {
 			return nil
 		}
-		if err := w.AddTicks(int32(f), 1, 64, varyHP(players, int32(f))); err != nil {
+		if err := w.AddTicks(int32(f), churnRound(int32(f)), 64, players); err != nil {
 			return err
 		}
 	}
@@ -476,7 +471,7 @@ func TestTickWriterNoDeadlockUnderProgressWrites(t *testing.T) {
 }
 
 // TestTickWriterStateChangeRule pins the state-change rule (S17): a player's
-// row is written when round, side, alive or hp differs from their last written
+// row is written when round, side or alive differs from their last written
 // row, and not otherwise. A position change alone writes no row.
 func TestTickWriterStateChangeRule(t *testing.T) {
 	s := openMem(t)
@@ -485,9 +480,9 @@ func TestTickWriterStateChangeRule(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewTickWriter: %v", err)
 	}
-	a := func(x float64, hp int, alive bool) models.TickSample {
+	a := func(x float64, side string, alive bool) models.TickSample {
 		p := alivePos("A", x, 0, false)
-		p.HP = hp
+		p.Side = side
 		p.Alive = alive
 		return p
 	}
@@ -496,12 +491,12 @@ func TestTickWriterStateChangeRule(t *testing.T) {
 		tick int32
 		p    []models.TickSample
 	}{
-		{100, []models.TickSample{a(0, 100, true), b}},
-		{101, []models.TickSample{a(1, 100, true), b}}, // A moves: no row
-		{102, []models.TickSample{a(2, 100, true), b}}, // still no row
-		{103, []models.TickSample{a(2, 50, true), b}},  // A hp changes: row
-		{104, []models.TickSample{a(3, 50, true), b}},  // A moves: no row
-		{105, []models.TickSample{a(3, 0, false), b}},  // A dies: row
+		{100, []models.TickSample{a(0, "ct", true), b}},
+		{101, []models.TickSample{a(1, "ct", true), b}}, // A moves: no row
+		{102, []models.TickSample{a(2, "ct", true), b}}, // still no row
+		{103, []models.TickSample{a(2, "t", true), b}},  // A side changes: row
+		{104, []models.TickSample{a(3, "t", true), b}},  // A moves: no row
+		{105, []models.TickSample{a(3, "t", false), b}}, // A dies: row
 	}
 	for _, f := range frames {
 		if err := w.AddTicks(f.tick, 1, 64, f.p); err != nil {
@@ -525,6 +520,7 @@ func TestTickWriterStateChangeRule(t *testing.T) {
 	if len(gotB) != 1 || gotB[0].tick != 100 {
 		t.Errorf("B rows = %v, want only the first (tick 100)", gotB)
 	}
+
 }
 
 // playerTickCount counts one match's player_ticks rows through the
