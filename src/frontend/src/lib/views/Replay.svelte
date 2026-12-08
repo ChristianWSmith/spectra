@@ -1222,10 +1222,15 @@
         ended = x.number; // rows are chronological — the last match wins
       }
     }
+    // scoreThrough is by team (finished-CT 'ct', finished-T 't'); the HUD's ct slot holds the team on
+    // CT at the playhead, so each slot's number is the score of the team sitting in that slot now.
+    const slots = hudTeamSlots(leftSide, rightSide);
+    const won = rounds.length ? scoreThrough(rounds, ended, sideSwitches) : null;
+    const score = won && { ct: won[slots.ct === 'a' ? 'ct' : 't'], t: won[slots.t === 'a' ? 'ct' : 't'] };
     return {
-      score: rounds.length ? scoreThrough(rounds, ended) : null,
+      score,
       teamNames: hudTeamNames(teamNames, leftSide, rightSide),
-      teamSlots: hudTeamSlots(leftSide, rightSide),
+      teamSlots: slots,
       round: r
         ? {
             number: r.number,

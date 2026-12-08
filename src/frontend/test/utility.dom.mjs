@@ -464,8 +464,8 @@ check(
 );
 const mixOf = (h) => [...h.querySelectorAll('.util-mix .util-kind')].map((c) => c.textContent.trim()).join(',');
 check(
-  'the round 1 summary: "RD1 | 1-0", 3 grenades, kind mix flash 1, he 2',
-  heads[0]?.querySelector('.util-round-label')?.textContent.trim() === 'RD1 | 1-0' &&
+  'the round 1 summary: "RD1 | 0-1" (CT won round 1, and the team that finished on T played CT then), 3 grenades, kind mix flash 1, he 2',
+  heads[0]?.querySelector('.util-round-label')?.textContent.trim() === 'RD1 | 0-1' &&
     heads[0]?.querySelector('.util-round-count')?.textContent.trim() === '3 grenades' &&
     mixOf(heads[0]) === 'flash 1,he 2',
   heads[0] ? `${heads[0].textContent.replace(/\s+/g, ' ')} / ${mixOf(heads[0])}` : 'no head',

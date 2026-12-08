@@ -1,3 +1,4 @@
+import { winnerTeamKey } from './sideparity.js';
 // Round helpers — the ONE frontend home for round rules: the
 // round-number predicate (isCounted), the true-pistol-round rule
 // (pistolRounds — round 1 + the first side flip), the round-number → start/end-tick
@@ -398,24 +399,28 @@ export function inFreezeTime(rounds, tick) {
   return freezeWindowAt(rounds, tick) !== null;
 }
 
-// scoreThrough — the ONE scoreline-at-a-round aggregate: cumulative
-// counted-round WINS by side through `roundNumber` inclusive ({ct, t}).
-// Rounds are numbered in time order, so "number <= round" is "through
-// this round"; isCounted keeps legacy negative rows' wins out of the
-// scoreline (every stored round is counted since the discard) and
-// unknown winners (winner === "") count for neither side. Consumers:
-// RoundDetail's scoreline and Replay's HUD score (which passes the last
-// round that ENDED at the playhead, so a mid-round readout never shows a
-// result the round has not produced yet). Pure view aggregate over
-// already-fetched rows — see AGENTS.md "View-level aggregates".
-export function scoreThrough(rounds, roundNumber) {
+// scoreThrough — the ONE scoreline-at-a-round aggregate: cumulative counted-round WINS by TEAM
+// through `roundNumber` inclusive, as { ct, t } where ct is the team that FINISHED on CT and t the
+// team that finished on T (the lib/teams.js key). A round is won by the team that played the
+// winning side in that round (winnerTeamKey, through the match's side switches), never by the
+// side: after the halftime swap a side's wins belong to the other team. Rounds are numbered in
+// time order, so "number <= round" is "through this round"; isCounted keeps legacy negative rows'
+// wins out of the scoreline, and unknown winners (winner === "") count for neither team.
+// sideSwitches is the match's side_switches; pass the match's value, since 0 reads every round as
+// on its starting side. Consumers: RoundDetail's scoreline, Replay's HUD score (which passes the
+// last round that ENDED at the playhead, so a mid-round readout never shows a result the round has
+// not produced yet), and the round pickers (roundScoreLabel). Pure view aggregate over
+// already-fetched rows: the stored form is the match_round_score metric; see AGENTS.md
+// "View-level aggregates".
+export function scoreThrough(rounds, roundNumber, sideSwitches) {
   const n = Number(roundNumber);
   let ct = 0;
   let t = 0;
   for (const r of rounds || []) {
     if (!isCounted(r) || !Number.isFinite(n) || r.number > n) continue;
-    if (r.winner === 'ct') ct++;
-    else if (r.winner === 't') t++;
+    const team = winnerTeamKey(rounds, sideSwitches, r.number, r.winner);
+    if (team === 'ct') ct++;
+    else if (team === 't') t++;
   }
   return { ct, t };
 }
@@ -425,13 +430,14 @@ export function scoreThrough(rounds, roundNumber) {
 // (Utility's throw log, Combat's kill tags filter, Heatmaps' round
 // ranges). Composed ONLY from roundIndexLabel (the display label —
 // counted numbers, W/K for a legacy negative row) and scoreThrough (the
-// scoreline through that round); neither may be re-spelled at a call
-// site. Y = CT score, Z = T score (the lead ruling — the same ct–t
-// order RoundDetail's scoreline and Replay's HUD read). A round outside
-// `rounds` (or one with no decided winner yet) still labels honestly:
-// its own number with the scoreline it actually has.
-export function roundScoreLabel(rounds, number) {
+// team scoreline through that round, sideSwitches passed through); neither
+// may be re-spelled at a call site. Y = the team that finished CT, Z = the
+// team that finished T (the same ct–t order RoundDetail's scoreline and
+// Replay's HUD read). A round outside `rounds` (or one with no decided
+// winner yet) still labels honestly: its own number with the scoreline it
+// actually has.
+export function roundScoreLabel(rounds, number, sideSwitches) {
   const n = number && typeof number === 'object' ? number.number : number;
-  const s = scoreThrough(rounds, n);
+  const s = scoreThrough(rounds, n, sideSwitches);
   return `RD${roundIndexLabel(n)} | ${s.ct}-${s.t}`;
 }

@@ -47,6 +47,8 @@
     players = [],
     roster = [],
     rounds = [],
+    // The match's side switches: the round pickers' scorelines are by team (lib/rounds.js scoreThrough).
+    sideSwitches = 0,
     teamLabels,
     loaded = true,
     generate,
@@ -469,7 +471,7 @@
           <!-- Counted rounds only (lib/rounds.js): knife/warmup rounds are
                numbered negatively, and -1 is this range's "all" sentinel. -->
           {#each rounds.filter(isCounted) as r (r.number)}
-            <option value={r.number}>{roundScoreLabel(rounds, r.number)}</option>
+            <option value={r.number}>{roundScoreLabel(rounds, r.number, sideSwitches)}</option>
           {/each}
         </select>
       </div>
@@ -478,7 +480,7 @@
         <select class="input" id="heat-to" bind:value={roundTo}>
           <option value={-1}>{S.heatmaps.allRounds}</option>
           {#each rounds.filter(isCounted) as r (r.number)}
-            <option value={r.number}>{roundScoreLabel(rounds, r.number)}</option>
+            <option value={r.number}>{roundScoreLabel(rounds, r.number, sideSwitches)}</option>
           {/each}
         </select>
       </div>

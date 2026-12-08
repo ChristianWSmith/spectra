@@ -408,6 +408,17 @@ test('scoreThrough: degrades to 0-0 instead of guessing', () => {
   assert.deepEqual(scoreThrough(SCORE_ROUNDS, '2'), { ct: 1, t: 1 });
 });
 
+// The score is by TEAM: after the halftime swap a side's wins belong to the other team. Every round
+// is won by CT here, with one side switch (the flip falls between rounds 12 and 13): the side scores
+// would read 24-0, the team scores read 12-12 (team t, which finished on T, won the first 12).
+test('scoreThrough: wins belong to the team that played the winning side (halftime swap)', () => {
+  const won = Array.from({ length: 24 }, (_, i) => ({ number: i + 1, winner: 'ct' }));
+  assert.deepEqual(scoreThrough(won, 24, 1), { ct: 12, t: 12 });
+  assert.deepEqual(scoreThrough(won, 24, 0), { ct: 24, t: 0 });
+  assert.deepEqual(scoreThrough(won, 12, 1), { ct: 0, t: 12 });
+  assert.equal(roundScoreLabel(won, 13, 1), 'RD13 | 1-12');
+});
+
 test('roundScoreLabel: `RD<n> | <ct>-<t>` composed from roundIndexLabel + scoreThrough', () => {
   // Y = CT score, Z = T score (the same ct–t order RoundDetail reads).
   assert.equal(roundScoreLabel(SCORE_ROUNDS, 1), 'RD1 | 1-0');
