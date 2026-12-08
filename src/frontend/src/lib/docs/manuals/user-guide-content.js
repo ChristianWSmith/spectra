@@ -59,7 +59,7 @@ imported, the **Import…** button, and anything currently importing.
 
 Setup is required. The screen cannot be dismissed: there is no "Not now", and Escape and clicking outside it do nothing. It offers these actions:
 
-- **Read CS2 data** — reads every missing kind. The screen stays open with its progress until reading finishes and every kind is Ready, then it closes. The floating work indicator is hidden while the screen is up.
+- **Read CS2 data**: reads every missing kind. One percentage tracks the whole read, from the first map to the last, and the line under it names the step it is on (map data, icons, sounds, weapon data, or finishing). It never goes back, and it stops short of 100% until the new data is in place. The screen stays open until reading finishes and every kind is Ready, then it closes. The floating work indicator is hidden while the screen is up.
 - **Choose folder…** — point Spectra at your CS2 install, if it was not found. If CS2 is not found, this is the only action on the screen.
 - **Retry**: shown only when Spectra could not check your install. It runs the check again.
 
