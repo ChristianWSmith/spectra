@@ -18,7 +18,6 @@
   lossPips,
   entryLoopSpan,
   DASH,
-  gearLoadout,
   gearLoadoutLines,
 } from 'spectra/helpers';
 
@@ -128,14 +127,6 @@
   // The side a TEAM held in one round ('ct' | 't'), '' when the round cannot place it.
   function sideOf(r, team) {
     return sideAtRound(rounds, sideSwitches, r.round, team) || '';
-  }
-
-  // The team that held a SIDE in one round (keyed by its finish side), '' when unknown.
-  function teamOf(r, side) {
-    if (side !== 'ct' && side !== 't') return '';
-    const ctSide = sideAtRound(rounds, sideSwitches, r.round, 'ct');
-    if (!ctSide) return '';
-    return side === ctSide ? 'ct' : 't';
   }
 
   // A team's display name: the match's name for that team, the side label when the
