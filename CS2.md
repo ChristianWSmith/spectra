@@ -2574,6 +2574,22 @@ at the end of the section.
   announcement). **Source** — https://turbosmurfs.gg/article/cs2-map-pool
   (fetched 2026-12-07). Single web source for the July change; the
   install's grouptypes agree with it.
+- **Competitive template map groups (2026-12-08)** — which map groups does
+  the Competitive queue list, and what kind is each? Install signal: the
+  `competitive` template in `gamemodes.txt` names 13 map groups (de_cbble,
+  de_inferno, de_mirage, de_dust2, de_anubis, de_nuke, de_cache, de_vertigo,
+  de_ancient, de_train, de_overpass, cs_office, cs_italy). Their `grouptype`:
+  `active` for the seven Active Duty maps; `reserves` for de_cbble,
+  de_overpass, de_train and de_vertigo; `hostage` for cs_office and cs_italy
+  (the hostage maps have no bombsites). Spectra reads this at run time
+  (`mappack.ProbeMaps`, `parseCompetitiveGroups`), so no map list is kept in
+  the code. Each map's VPK (`maps/<map>.vpk`) and overview
+  (`resource/overviews/<map>.txt`) are present in the install for all 13.
+  **Source** — local read of the install's `gamemodes.txt` and per-map files
+  through the mappack probe (`TestRealInstallProbe`, 2026-12-08). The variant
+  overviews the owner's research found in pak01 (for example
+  `de_overpass_2v2`) are not named by the template, so the probe does not
+  offer them.
 - **Weapon names on fire and grenade-throw events** — which demo event
   names are firearms? The parser fires its shot event for a grenade throw
   and for a knife swing too, so a fired name is not always a gun. Every
