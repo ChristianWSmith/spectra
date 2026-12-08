@@ -9,6 +9,7 @@
   import { seed, remember } from '../viewstate.svelte.js';
   import { whileCurrent } from '../current.js';
   import { errText } from '../services.js';
+  import { fitRadar } from '../fitradar.js';
   import { loadMapPack } from './mapxform.js';
   import { zoneOutlines } from './zonefootprint.js';
   import ErrorBanner from './ErrorBanner.svelte';
@@ -401,7 +402,7 @@
     </p>
   {/if}
 
-  <section>
+  <section use:fitRadar>
     <div class="heat-head">
       <h2>{S.match.heatmapsHeading}</h2>
       <div class="toolbar heat-controls">
@@ -551,37 +552,39 @@
       <div class="heat-canvas-wrap heat-radar-reserve" style="aspect-ratio: {heatAspect}" aria-hidden="true"></div>
     {/if}
 
-    <p class="heat-hint muted">
-      {#if grid}
-        {#if heatRegionTakesBBox(src.kind)}
-          {S.heatmaps.bboxHint}
-        {:else}
-          {src.kind}{S.heatmaps.noRowsSuffix}
-        {/if}
-      {/if}
-    </p>
-
-    <div class="heat-float">
-      <!-- T32: the "controls changed" note sits ABOVE the Generate button (same text). -->
-      {#if dirty}
-        <p class="heat-stale muted heat-stale-float" role="status">
-          {S.heatmaps.controlsChanged}
-        </p>
-      {/if}
-      <div class="heat-float-row">
+    <div class="heat-foot">
+      <p class="heat-hint muted">
         {#if grid}
-          <button class="btn heat-clear" onclick={clearRaster}>{S.heatmaps.clearHeatmap}</button>
+          {#if heatRegionTakesBBox(src.kind)}
+            {S.heatmaps.bboxHint}
+          {:else}
+            {src.kind}{S.heatmaps.noRowsSuffix}
+          {/if}
         {/if}
-        {#if grid && heatCanvas}
-          <button class="btn heat-save" onclick={saveRaster}>
-            <span class="codicon codicon-save" aria-hidden="true"></span>
-            {S.heatmaps.saveImage}
+      </p>
+
+      <div class="heat-float">
+        <!-- T32: the "controls changed" note sits ABOVE the Generate button (same text). -->
+        {#if dirty}
+          <p class="heat-stale muted heat-stale-float" role="status">
+            {S.heatmaps.controlsChanged}
+          </p>
+        {/if}
+        <div class="heat-float-row">
+          {#if grid}
+            <button class="btn heat-clear" onclick={clearRaster}>{S.heatmaps.clearHeatmap}</button>
+          {/if}
+          {#if grid && heatCanvas}
+            <button class="btn heat-save" onclick={saveRaster}>
+              <span class="codicon codicon-save" aria-hidden="true"></span>
+              {S.heatmaps.saveImage}
+            </button>
+          {/if}
+          <button class="btn primary heat-generate" disabled={loading || !!blockedHint} onclick={generateClick}>
+            <span class="codicon codicon-play" aria-hidden="true"></span>
+            {loading ? S.heatmaps.generating : grid ? S.heatmaps.regenerate : S.heatmaps.generate}
           </button>
-        {/if}
-        <button class="btn primary heat-generate" disabled={loading || !!blockedHint} onclick={generateClick}>
-          <span class="codicon codicon-play" aria-hidden="true"></span>
-          {loading ? S.heatmaps.generating : grid ? S.heatmaps.regenerate : S.heatmaps.generate}
-        </button>
+        </div>
       </div>
     </div>
   </section>

@@ -274,7 +274,7 @@ their rule on hover. A column header with a dotted underline has its definition 
 The Positioning tab is the heatmap view. Pick a **Kind**, choose **Floor** (on multi-floor maps), narrow by **Team**, **Player**, **Side at round** and a
 round range, then press **Generate** — heatmaps are computed on demand, and changing a control marks
 the one on screen as needing a **Regenerate**. The filter controls sit on the map card itself,
-and **Generate** waits in the card's bottom-right corner from the first open onward — beside
+The radar grows to fill the window height that is free below the card, keeping its shape, so it is as large as the window allows; the hint line under it is left-justified, and the buttons stay at its right. **Generate** waits in the card's bottom-right corner from the first open onward — beside
 **Save image** and **Clear** once a heatmap exists (**Clear** drops the generated raster back to the pre-generate state) — with the round options labelled by their scoreline (**RD7 | 4-3**). The **Zones** toggle shows or hides outlines of the map's named places over the card, each with its name (a map whose zones have not been extracted says so — the radar and heatmap still work). Kinds are grouped as:
 
 - **Overview** — Presence, Kills, Deaths, Damage and K/D.

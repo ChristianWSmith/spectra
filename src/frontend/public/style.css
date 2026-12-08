@@ -520,16 +520,6 @@ textarea.mono {
   }
 }
 
-/* The hint row centers under the radar; its max-width keeps the centered
-   text clear of the floating Save parked in the card's bottom-right
-   corner (only bites when the text would otherwise reach it); 240px
-   clears the button + its right offset with room to spare. */
-.heat-view .heat-hint {
-  width: fit-content;
-  max-width: calc(100% - 240px);
-  margin-inline: auto;
-}
-
 /* The radar sits at the left of the card, from the top down; the controls
    float over its top-right corner (style-m3a.css .heat-controls) rather
    than pushing it down. */
