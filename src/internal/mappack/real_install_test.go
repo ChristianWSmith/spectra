@@ -23,17 +23,21 @@ func TestExtractRealCS2Install(t *testing.T) {
 	}
 	out := t.TempDir()
 
-	maps, _, errs, err := ExtractMapPacksAndGeometry(cs2Dir, out)
+	offered := OfferedMapNames(cs2Dir)
+	if len(offered) == 0 {
+		t.Fatal("the install offers no maps")
+	}
+	maps, _, errs, err := ExtractMapPacksAndGeometry(cs2Dir, out, WithMapSet(offered))
 	if err != nil {
 		t.Fatalf("extract: %v", err)
 	}
-	// Every official map must extract; a per-map error means the decoder
+	// Every map the install offers must extract; a per-map error means the decoder
 	// regressed on a real format variant.
 	if len(errs) > 0 {
 		t.Errorf("per-map errors: %v", errs)
 	}
-	if len(maps) < 10 {
-		t.Errorf("only %d maps extracted, want ≥10 (official set)", len(maps))
+	if len(maps) != len(offered) {
+		t.Errorf("%d maps extracted, want all %d the install offers", len(maps), len(offered))
 	}
 
 	// Spot-check one pack end-to-end: PNG decodes at the upscaled size,

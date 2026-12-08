@@ -949,6 +949,10 @@ func (dt *devTool) cmdWorldcol(args []string) int {
 			return 2
 		}
 	}
+	if want != "" && !IsMapName(want) {
+		dt.errorf("worldcol: %q is not a map name\n", want)
+		return 1
+	}
 	cs2, err := devToolCS2Dir(dt.manual)
 	if err != nil {
 		dt.errorf("cs2find: %v\n", err)
@@ -956,11 +960,6 @@ func (dt *devTool) cmdWorldcol(args []string) int {
 	}
 	maps := OfferedMapNames(cs2)
 	if want != "" {
-		if !IsMapName(want) {
-			dt.errorf("worldcol: %q is not a map name (have: %s)\n",
-				want, strings.Join(maps, " "))
-			return 1
-		}
 		maps = []string{want}
 	}
 	dir := out

@@ -805,8 +805,8 @@ func TestDevToolWorldcolArgs(t *testing.T) {
 		t.Errorf("worldcol --help = %q, want the usage line", stdout)
 	}
 
-	// An unknown flag is a usage error (2), an unsupported map a lookup
-	// failure (1) that names the supported set — both BEFORE any install
+	// An unknown flag is a usage error (2), a bad map name a lookup
+	// failure (1) — both BEFORE any install
 	// is opened, so they behave the same on a machine without CS2.
 	code, _, _ = runDevToolForTest(t, "", "worldcol", "--bogus")
 	if code != 2 {
@@ -818,10 +818,10 @@ func TestDevToolWorldcolArgs(t *testing.T) {
 	}
 	code, _, stderr := runDevToolForTest(t, "", "worldcol", "--map", "notamap")
 	if code != 1 {
-		t.Errorf("unsupported map: exit %d, want 1", code)
+		t.Errorf("bad map name: exit %d, want 1", code)
 	}
-	if !strings.Contains(stderr, "not a supported map") || !strings.Contains(stderr, "de_ancient") {
-		t.Errorf("unsupported map stderr = %q, want the wording and the supported set", stderr)
+	if !strings.Contains(stderr, "is not a map name") {
+		t.Errorf("bad map name stderr = %q, want the wording", stderr)
 	}
 
 	// A pointed install without a pak must fail with the developer-facing
