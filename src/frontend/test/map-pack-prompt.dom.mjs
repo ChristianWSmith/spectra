@@ -283,9 +283,8 @@ check(
 check('found variant heading', panel()?.querySelector('.pk-title')?.textContent === 'Found Counter-Strike 2');
 check('actions: Choose folder… and Read CS2 data', actionLabels().join('|') === 'Choose folder…|Read CS2 data', actionLabels().join('|'));
 check(
-  'kind rows: CS2 data missing, Map data missing, Icons ready, Sounds ready, Weapon data ready',
-  JSON.stringify(kindStates()) ===
-    JSON.stringify(['CS2 data Missing', 'Map data Missing', 'Icons Ready', 'Sounds Ready', 'Weapon data Ready']),
+  'one CS2 data status: Missing while the map shapes are absent',
+  JSON.stringify(kindStates()) === JSON.stringify(['CS2 data Missing']),
   JSON.stringify(kindStates()),
 );
 
@@ -298,11 +297,11 @@ click(backdrop());
 await sleep();
 check('backdrop click does not close', open());
 
-console.log('C2. weapon data missing keeps the screen up (weapons.json is a required kind)');
+console.log('C2. weapon data missing keeps the screen up (weapons.json is part of CS2 data)');
 globalThis.__stub = withStatus({ weapons: false });
 await maybePrompt();
-check('opens with every other kind present', open());
-check('Weapon data missing row', kindStates().includes('Weapon data Missing'), JSON.stringify(kindStates()));
+check('opens with the rest present', open());
+check('CS2 data reads Missing', kindStates().includes('CS2 data Missing'), JSON.stringify(kindStates()));
 
 console.log('D. not found → only Choose folder…');
 globalThis.__stub = { ...allPresent(), status: { found: false, path: '', maps: [] }, icons: { extracted: false }, sounds: { extracted: false } };
@@ -361,7 +360,7 @@ check('opens for the read', open());
 click(primary());
 await sleep(10);
 check('still open while the map data read runs', open());
-check('the running kind shows Reading…', kindStates().includes('Map data Reading…'), JSON.stringify(kindStates()));
+check('CS2 data shows Reading… while the read runs', kindStates().includes('CS2 data Reading…'), JSON.stringify(kindStates()));
 check('Choose folder… disabled while reading', byLabel('Choose folder…').disabled === true);
 emitProgress({ family: 'map-packs', stage: 'x', done: 1, total: 2 });
 await sleep(10);
@@ -412,34 +411,33 @@ await sleep(80);
 check('Retry calls the probe again', probes > probesBeforeRetry, `${probesBeforeRetry} → ${probes}`);
 check('healthy retry with everything present → closed', !open());
 
-console.log('I. the dev-only skip flag hides the prompt for this launch; the kinds stay honest');
+console.log('I. the dev-only skip flag hides the prompt for this launch; the status stays honest');
 globalThis.__stub = withStatus({ packs: false, icons: false, skipFirstRunPrompt: true });
 await maybePrompt();
 check('closed with -skip-first-run-prompt', !open());
 check('active is false with -skip-first-run-prompt', globalThis.__active() === false);
 
-console.log('J. the post-promote closing payload re-probes: a kind that became live reads Ready, not Missing');
+console.log('J. the post-promote closing payload re-probes: CS2 data that became complete reads Ready');
 globalThis.__stub = withStatus({ icons: false, sounds: false });
 await maybePrompt();
 check('opens with icons and sounds missing', open());
-check('Icons Missing before the promote', kindStates().includes('Icons Missing'), JSON.stringify(kindStates()));
-globalThis.__stub = withStatus({ sounds: false }); // icons are live now
+check('CS2 data Missing before the promote', kindStates().includes('CS2 data Missing'), JSON.stringify(kindStates()));
+globalThis.__stub = allPresent(); // every part is live now
 emitProgress({ family: 'promote', stage: 'promote', done: 1, total: 1 });
 await sleep();
-check('Icons Ready after the promote closing payload', kindStates().includes('Icons Ready'), JSON.stringify(kindStates()));
-check('no Icons Missing once live', !kindStates().includes('Icons Missing'), JSON.stringify(kindStates()));
+check('the screen closes once the post-promote probe reads every part as Ready', !open(), JSON.stringify(kindStates()));
 
-console.log('K. a step whose closing payload arrived is not shown Reading… while the run continues');
+console.log('K. CS2 data stays Reading… for the whole run, closing payloads included');
 globalThis.__stub = withStatus({ icons: false, sounds: false });
 let releaseRun;
 const midRunLabels = [];
 globalThis.__stub.extractAll = async () => {
   emitProgress({ family: 'icons', stage: 'extract', done: 1, total: 2 });
   await sleep();
-  midRunLabels.push(kindStates().find((k) => k.startsWith('Icons')));
+  midRunLabels.push(kindStates()[0]);
   emitProgress({ family: 'icons', stage: 'extract', done: 2, total: 2 });
   await sleep();
-  midRunLabels.push(kindStates().find((k) => k.startsWith('Icons')));
+  midRunLabels.push(kindStates()[0]);
   await new Promise((r) => (releaseRun = r));
   return { cs2Dir: '', steps: [{ name: 'icons', count: 2, items: [], errors: [] }] };
 };
@@ -447,8 +445,8 @@ await maybePrompt();
 check('opens for the icon read', open());
 click(primary());
 await sleep(150); // the stub reports both icon payloads, then parks on releaseRun
-check('Icons Reading… while its items are still running', midRunLabels[0] === 'Icons Reading…', JSON.stringify(midRunLabels));
-check('Icons is not Reading… after its closing payload', midRunLabels[1] !== 'Icons Reading…', JSON.stringify(midRunLabels));
+check('CS2 data Reading… while the run is going', midRunLabels[0] === 'CS2 data Reading…', JSON.stringify(midRunLabels));
+check('CS2 data still Reading… after a closing payload (the run is not over)', midRunLabels[1] === 'CS2 data Reading…', JSON.stringify(midRunLabels));
 releaseRun();
 await sleep(80);
 check('the screen stays up with the run finished (sounds still missing)', open());

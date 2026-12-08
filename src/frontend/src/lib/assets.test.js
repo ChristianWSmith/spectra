@@ -4,7 +4,7 @@
 // payload families (mappackservice.go assetFamilyMapPacks /
 // assetFamilyIcons / assetFamilySounds — a rename on either side must
 // fail here), plus extractAllAssets' single ExtractAll call, dir
-// forwarding, the report→kind aggregation and the counts-only result line.
+// forwarding, the report→step aggregation and the counts-only result line.
 //
 // services.js is loaded against TEST STUBS for its two runtime
 // dependencies (test/stubs/) — the real bindings talk to a live Wails
@@ -110,19 +110,18 @@ test('createRunProgress: a stale family payload never moves the read back', () =
   assert.equal(run.value(), at);
 });
 
-test('createRunProgress: the snapshot names the step, its kind and its own count', () => {
+test('createRunProgress: the snapshot names the step family and its own count; the detail names no step', () => {
   const run = assets.createRunProgress();
-  assert.equal(run.snapshot().label, 'map data');
+  assert.equal(run.snapshot().family, 'map-packs');
   run.feed({ family: 'map-packs', done: 2, total: 7 });
   let snap = run.snapshot();
-  assert.equal(snap.kind, 'maps');
-  assert.deepEqual([snap.done, snap.total], [2, 7]);
+  assert.deepEqual([snap.family, snap.done, snap.total], ['map-packs', 2, 7]);
   run.feed({ family: 'icons', done: 0, total: 80 });
   snap = run.snapshot();
-  assert.equal(snap.label, 'icons');
-  assert.equal(snap.kind, 'icons');
+  assert.equal(snap.family, 'icons');
   assert.deepEqual([snap.done, snap.total], [0, 80]);
-  assert.equal(assets.runDetail(snap), 'Reading icons… 0 of 80');
+  assert.equal(assets.runDetail(snap), 'Reading CS2 data…');
+  assert.equal(assets.runDetail({ family: 'promote', done: 0, total: 0 }), 'Finishing…');
 });
 
 test('extractAllAssets: onProgress reports one overall value and clears with null', async () => {
@@ -143,7 +142,7 @@ test('extractAllAssets: onProgress reports one overall value and clears with nul
   assert.ok(live.every((snap, i) => i === 0 || snap.value >= live[i - 1].value), 'monotone');
   assert.ok(live.slice(0, -1).every((snap) => snap.value < 1), 'under 1 until promote');
   assert.equal(live.at(-1).value, 1);
-  assert.equal(live.at(-1).detail, assets.runDetail({ family: 'promote', label: assets.FINISHING_LABEL, done: 0, total: 0 }));
+  assert.equal(live.at(-1).detail, assets.runDetail({ family: 'promote', done: 0, total: 0 }));
   assert.equal(out.error, '');
 });
 
@@ -160,12 +159,12 @@ test('extractAllAssets: one ExtractAll call, dir forwarded, counts-only result',
   // No progress payload in this run: only the start snapshot (the map data
   // step, at 0) and the end (null) are reported.
   assert.equal(snaps.length, 2);
-  assert.equal(snaps[0].label, 'map data');
+  assert.equal(snaps[0].detail, 'Reading CS2 data…');
   assert.equal(snaps[0].value, 0);
   assert.equal(snaps[1], null);
   assert.deepEqual(bindings.calls.map((c) => c.method), ['ExtractAll']);
   assert.deepEqual(bindings.calls[0].args, ['/games/cs2']);
-  assert.equal(out.msg, 'Extracted 2 maps, 120 icons, 45 sounds, 62 weapons.');
+  assert.equal(out.msg, 'CS2 data read.');
   assert.equal(out.error, '');
 });
 
@@ -190,12 +189,12 @@ test('extractAllAssets: stage labels follow the payloads, finishing after the cl
   const labels = [];
   const out = await assets.extractAllAssets({
     dir: '',
-    onProgress: (snap) => snap && labels.push(snap.label),
+    onProgress: (snap) => snap && labels.push(snap.detail),
   });
 
   // The map label is armed first and not repeated; the promote step is the
   // finishing one, and it closes the read.
-  assert.deepEqual([...new Set(labels)], ['map data', 'icons', 'sounds', 'weapon data', assets.FINISHING_LABEL]);
+  assert.deepEqual([...new Set(labels)], ['Reading CS2 data…', 'Finishing…']);
   assert.equal(out.error, '');
 });
 
@@ -212,7 +211,7 @@ test('extractAllAssets: the icons count is the step count (map logos included)',
 
   const out = await assets.extractAllAssets({ dir: '' });
 
-  assert.equal(out.msg, 'Extracted 1 map, 81 icons, 45 sounds, 62 weapons.');
+  assert.equal(out.msg, 'CS2 data read.');
   assert.equal(out.error, '');
 });
 
@@ -276,11 +275,11 @@ test('extractAllAssets: the step label follows the progress families as the run 
   };
 
   const labels = [];
-  const out = await assets.extractAllAssets({ dir: '', onProgress: (snap) => snap && labels.push(snap.label) });
+  const out = await assets.extractAllAssets({ dir: '', onProgress: (snap) => snap && labels.push(snap.detail) });
 
   // Each step is entered once, on its first payload; the repeat map payload
   // does not re-enter it, and weapons (no payload) is never entered.
-  assert.deepEqual([...new Set(labels)], ['map data', 'icons', 'sounds']);
+  assert.deepEqual([...new Set(labels)], ['Reading CS2 data…']);
   assert.equal(out.error, '');
 });
 

@@ -1,6 +1,6 @@
 // strings/settings.js — Settings view chrome (views/Settings.svelte): About,
-// Data, Import dirs, Background work, CS2 assets, Appearance, Custom CSS,
-// Updates, Plugins, Audio & voice and Analysis rules panels.
+// Data, Import dirs, Background work, CS2 data, Appearance, Custom CSS,
+// Plugins, Audio & voice and Analysis rules panels. The update check lives in About.
 // Values are plain strings with {arg} placeholders (the catalog contract,
 // strings/index.js); the view composes them with S.fill at the call site.
 // The panel <h2> headings are catalog keys (`*Heading`); the pinned
@@ -20,7 +20,6 @@ export const settings = {
   appearanceHeading: 'Appearance',
   pluginsHeading: 'Plugins',
   overridesHeading: 'Custom CSS',
-  updatesHeading: 'Updates',
   audioVoiceHeading: 'Audio & voice',
   analysisRulesHeading: 'Analysis rules',
   dismissAria: 'Dismiss',
@@ -79,7 +78,8 @@ export const settings = {
   factCs2Install: 'CS2 install',
   notFound: 'not found',
   manualChip: 'manual',
-  mapShapesMissing: 'map shapes missing',
+  factCs2Status: 'Status',
+  cs2MissingNote: 'Some CS2 data is missing. Read CS2 data to fill it in.',
   extractHint: 'Safe to run again, for example after a CS2 update.',
   chooseFolder: 'Choose folder…',
 
@@ -89,8 +89,8 @@ export const settings = {
   themeDark: 'Dark',
   themeLight: 'Light',
   themeSystem: 'Match system',
-  fontSizeHint: 'Text size — sets the base. The button also inserts a size rule.',
-  fontSizeAria: 'Text size',
+  fontSizeHint: 'UI scale — sets the base size. Most of the app sizes itself from it. The button also inserts a size rule.',
+  fontSizeAria: 'UI scale',
   colorblindLabel: 'Colorblind mode',
   colorblindHint: 'Colorblind mode — clearer colors, plus shapes and labels. On also inserts its color rules.',
   colorblindOn: 'On',
@@ -98,7 +98,7 @@ export const settings = {
   appearLabel: 'Animate new content',
   appearHint: 'Animations — new content fades in as it appears. Match system follows your motion setting.',
   appearHintSystemOff: 'Animations — new content fades in as it appears. Your system has motion turned off.',
-  overridesHint: 'Custom CSS — layered on the base theme and text size.',
+  overridesHint: 'Custom CSS — layered on the base theme and UI scale.',
   overridesAria: 'CSS overrides',
   overridesNote: 'Clicking a button again replaces its rule. Edits apply as you type.',
   overridesReset: 'Reset overrides',

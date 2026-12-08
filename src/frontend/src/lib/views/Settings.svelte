@@ -19,7 +19,6 @@
     removePlugin,
     getMapPackStatus,
     getIconManifest,
-    getSoundManifest,
     setCS2Dir,
     chooseCS2Dir,
     checkForUpdateNow,
@@ -84,7 +83,7 @@
   // would take its title from the page ("JavaScript - wails://…").
   let confirmDlg = $state(null);
 
-  // Settings → Updates → Check for Updates: hands off to the framework's
+  // Settings → About → Check for Updates: hands off to the framework's
   // update window (it reports "up to date" and failures itself), so this
   // only guards the button while the check is kicked off.
   async function checkForUpdates() {
@@ -180,7 +179,7 @@
   }
 
   // Reset removes the user's own rules. It does not turn the base settings off (theme,
-  // text size and colorblind mode keep their values), so an On colorblind mode writes its
+  // UI scale and colorblind mode keep their values), so an On colorblind mode writes its
   // block back, the same block setColorblind inserts. The editor and the mode then agree.
   function resetOverrides() {
     overrides = colorblind ? applyPreset(resetText(), 'on') : resetText();
@@ -438,15 +437,13 @@
   // component owns the compose/save flow.
   let buildOpen = $state(false);
 
-  // CS2 assets: the FOUR asset families the app consumes from a local CS2
-  // install — radar map packs (internal/mappack), equipment-icon SVG
-  // silhouettes (iconservice), weapon/utility sounds (soundservice) and the
-  // weapon stats file (weapons.json, the weapons status row).
-  // Valve IP stays local; status loads on mount; the extract below
-  // re-runs idempotently after game updates.
+  // CS2 data: what the app reads from a local CS2 install (map packs and
+  // map shapes, icons, sounds and the weapon stats). One status answers for
+  // all of it: Ready only when every part is there, since import needs all.
+  // Valve IP stays local; status loads on mount; the read below re-runs
+  // idempotently after game updates.
   let mpStatus = $state(null); // MapPackStatus
-  let iconManifest = $state(null); // IconManifest
-  let soundManifest = $state(null); // SoundManifest
+  let iconManifest = $state(null); // IconManifest: the loadout cards' equipment icons
   let mpBusy = $state(false);
   // The map list (MapChoices): how many maps the read selects, and why none.
   let mapCount = $state(0);
@@ -461,12 +458,13 @@
   let mpRun = $state(null);
   const mpPct = $derived(mpRun ? mpRun.value : 0);
   const mpDetail = $derived(mpRun ? mpRun.detail : '');
-  // A CS2 data kind's one word: reading while its run step is live, else
-  // ready or missing. No counts: the user only needs the state.
-  function cs2KindState(ready, key) {
-    if (mpBusy && mpRun && mpRun.kind === key) return S.common.kindStateReading;
-    return ready ? S.common.kindStateReady : S.common.kindStateMissing;
-  }
+  // The one CS2 data status: reading while a read runs, else Ready or Missing.
+  const cs2Ready = $derived(
+    !!mpStatus && !!(mpStatus.packs && mpStatus.shapes && mpStatus.icons && mpStatus.sounds && mpStatus.weapons),
+  );
+  const cs2State = $derived(
+    mpBusy ? S.common.cs2StateReading : cs2Ready ? S.common.cs2StateReady : S.common.cs2StateMissing,
+  );
 
   // Subscribe for the whole view lifetime; the unsubscribe is the $effect
   // cleanup (the pattern documented at services.js onEvent). Only the
@@ -475,7 +473,7 @@
   // closing payload can never clobber this step's numbers — worst case
   // the bar stays indeterminate, never wrong.
   // The closing payload (done reached total; the emitter never throttles
-  // it) is the re-read signal: refreshManifests probes the map-pack status
+  // it) is the re-read signal: refreshCS2 probes the map-pack status
   // (mpStatus) and both manifests. The family closes are emitted before the
   // staged run is promoted, so the promote family's closing payload (sent
   // after promote, cs2extract.go promoteStaged) is the one that sees the live
@@ -485,15 +483,14 @@
   $effect(() => {
     const off = onAssetProgress((p) => {
       if (!p) return;
-      if (p.total > 0 && p.done >= p.total) refreshManifests();
+      if (p.total > 0 && p.done >= p.total) refreshCS2();
     });
     return off;
   });
 
-  function refreshManifests() {
+  function refreshCS2() {
     refreshMapPacks();
     refreshIcons();
-    refreshSounds();
   }
 
   async function refreshMapPacks() {
@@ -511,35 +508,6 @@
       mpError = errText(e);
     }
   }
-
-  async function refreshSounds() {
-    try {
-      soundManifest = await getSoundManifest();
-    } catch (e) {
-      mpError = errText(e);
-    }
-  }
-
-  // The manifest's note is only worth showing when it says MORE than the
-  // generic placeholder GetIconManifest stamps on every empty manifest
-  // ("icons not extracted yet" — pure duplication next to "none extracted
-  // yet"); a real note names the cause (no CS2 install, a VPK error).
-  const iconNote = $derived(
-    iconManifest && iconManifest.note && iconManifest.note !== 'icons not extracted yet'
-      ? iconManifest.note
-      : '',
-  );
-
-  // The manifest's note is only worth showing when it says MORE than the
-  // generic placeholder GetSoundManifest stamps on every empty manifest
-  // ("sounds not extracted yet" — pure duplication next to "none extracted
-  // yet"); a real note names the cause (no CS2 install, a VPK error) or a
-  // partial-extraction failure. Same rule as iconNote above.
-  const soundNote = $derived(
-    soundManifest && soundManifest.note && soundManifest.note !== 'sounds not extracted yet'
-      ? soundManifest.note
-      : '',
-  );
 
   // Re-read what CS2 extraction changes: the analysis config's extracted
   // prices and the equipment catalog. The loadout cards, the editor and the
@@ -593,9 +561,7 @@
       mpNotes = out.notes || [];
       mpError = out.error;
     } finally {
-      await refreshMapPacks();
-      await refreshIcons();
-      await refreshSounds();
+      await refreshCS2();
       // The loadout cards' prices and catalog re-read on the
       // onAssetsChanged signal (rereadExtractedPrices), which the
       // extraction wrapper fires for this run too.
@@ -940,7 +906,6 @@
   const offAssetsChanged = onAssetsChanged(() => {
     rereadExtractedPrices();
     refreshIcons();
-    refreshSounds();
   });
   onDestroy(offAssetsChanged);
 
@@ -953,7 +918,6 @@
     refreshJobsPending();
     refreshMapPacks();
     refreshIcons();
-    refreshSounds();
     cfgState
       .track(getAnalysisConfig(), 'cfg', (c) => {
         // Merge (not replace) so a missing key falls back to the default
@@ -1108,6 +1072,19 @@
       >
     </p>
   {/if}
+
+  <section class="panel sett-about">
+    <h2>{S.settings.aboutHeading}</h2>
+    <img class="sett-about-mark" src="/wails.png" alt={S.common.appMarkAlt} width="96" height="96" />
+    <p>
+      {S.settings.spectraName} <span class="muted">v{version}</span> {S.settings.aboutTagline}
+    </p>
+    <p class="muted">{S.settings.updateCheckHint}</p>
+    <button class="btn" disabled={updateBusy} onclick={checkForUpdates}>
+      <span class="codicon codicon-sync" aria-hidden="true"></span>
+      {updateBusy ? S.settings.checking : S.settings.checkForUpdates}
+    </button>
+  </section>
 
   <section class="panel">
     <h2>{S.settings.appearanceHeading}</h2>
@@ -1464,85 +1441,6 @@
     </div>
   </section>
 
-  <section class="panel">
-    <h2>{S.common.cs2DataName}</h2>
-    <p class="muted">{S.settings.cs2AssetsNote}</p>
-    {#if mpStatus}
-      <dl class="facts">
-        <div class="fact-wide">
-          <dt>{S.settings.factCs2Install}</dt>
-          <dd class="mono">
-            {mpStatus.found ? mpStatus.path : S.settings.notFound}
-            {#if mpStatus.manual}<span class="chip">{S.settings.manualChip}</span>{/if}
-          </dd>
-        </div>
-        <div>
-          <dt>{S.common.mapDataName}</dt>
-          <dd>
-            {cs2KindState(!!(mpStatus.packs && mpStatus.shapes), 'maps')}
-            {#if mpStatus.maps && mpStatus.maps.length && !mpStatus.shapes}<span class="muted"> — {S.settings.mapShapesMissing}</span>{/if}
-          </dd>
-        </div>
-        <div>
-          <dt>{S.common.iconsName}</dt>
-          <dd>
-            {cs2KindState(!!mpStatus.icons, 'icons')}{#if !mpStatus.icons && iconNote}<span class="muted"> — {iconNote}</span>{/if}
-          </dd>
-        </div>
-        <div>
-          <dt>{S.common.soundsName}</dt>
-          <dd>
-            {cs2KindState(!!mpStatus.sounds, 'sounds')}{#if !mpStatus.sounds && soundNote}<span class="muted"> — {soundNote}</span>{/if}
-          </dd>
-        </div>
-        <div>
-          <dt>{S.common.weaponsName}</dt>
-          <dd>{cs2KindState(!!mpStatus.weapons, 'weapons')}</dd>
-        </div>
-      </dl>
-    {:else}
-      <p class="muted sett-pending" aria-busy="true">…</p>
-    {/if}
-    {#if mpMsg}<p class="sett-msg" role="status">{mpMsg}</p>{/if}
-    {#each mpNotes as note}<p class="sett-msg" role="status">{S.fill(S.settings.mapNoteLine, { note })}</p>{/each}
-    {#if mpError}<p class="error" role="alert">{mpError}</p>{/if}
-    <!-- Live extraction progress: the app's ONE progress widget
-         (StatusChip) in BLOCK mode — the centered ring/spinner with its
-         details text underneath, the presentation every progress display
-         outside a table cell uses (PRODUCT.md "### Defaults"). It shows
-         the one overall read (assets.js), so it never resets between
-         steps; before the first payload it is the spinner. -->
-    {#if mpBusy && mpRun}
-      <p class="muted" role="status">
-        <StatusChip block progress={mpPct} detail={mpDetail} />
-      </p>
-    {/if}
-    <MapChoices
-      cs2Dir={mpStatus?.path || ''}
-      disabled={mpBusy}
-      bind:count={mapCount}
-      bind:noneReason={mapNone}
-    />
-    {#if mapNone}<p class="muted sett-msg">{mapNone}</p>{/if}
-    <div class="row-between">
-      <span class="muted">{S.settings.extractHint}</span>
-      <div class="sett-seg">
-        <button class="btn" disabled={mpBusy} onclick={mpChooseFolder}>
-          <span class="codicon codicon-folder" aria-hidden="true"></span>
-          {S.settings.chooseFolder}
-        </button>
-        <button
-          class="btn primary"
-          disabled={mpBusy || !mpStatus?.found || mapCount === 0}
-          title={mapNone || undefined}
-          onclick={doExtract}>
-          <span class="codicon codicon-download" aria-hidden="true"></span>
-          {mpBusy ? S.common.mapPackExtracting : S.common.mapPackExtractAll}
-        </button>
-      </div>
-    </div>
-  </section>
-
   <!-- Two sparse panels side by side: the import folders (the replay and Library read them) and the data locations. -->
   <div class="sett-pair">
   <section class="panel">
@@ -1673,8 +1571,9 @@
   </section>
   </div>
 
+  <!-- Two panels side by side: background work and the CS2 data (its map list starts collapsed). -->
   <div class="sett-pair">
-    <section class="panel">
+  <section class="panel">
       <h2>{S.settings.backgroundWorkHeading}</h2>
       <p class="muted">{S.settings.backgroundWorkNote}</p>
       <div class="row-between">
@@ -1719,17 +1618,68 @@
           <button class="btn small" onclick={refreshMemoryHeadroom}>{S.settings.retry}</button>
         </p>
       {/if}
-    </section>
-    <section class="panel">
-      <h2>{S.settings.updatesHeading}</h2>
-      <div class="row-between">
-        <span class="muted">{S.settings.updateCheckHint}</span>
-        <button class="btn" disabled={updateBusy} onclick={checkForUpdates}>
-          <span class="codicon codicon-sync" aria-hidden="true"></span>
-          {updateBusy ? S.settings.checking : S.settings.checkForUpdates}
+  </section>
+
+  <section class="panel">
+    <h2>{S.common.cs2DataName}</h2>
+    <p class="muted">{S.settings.cs2AssetsNote}</p>
+    {#if mpStatus}
+      <dl class="facts">
+        <div class="fact-wide">
+          <dt>{S.settings.factCs2Install}</dt>
+          <dd class="mono">
+            {mpStatus.found ? mpStatus.path : S.settings.notFound}
+            {#if mpStatus.manual}<span class="chip">{S.settings.manualChip}</span>{/if}
+          </dd>
+        </div>
+        <div>
+          <dt>{S.settings.factCs2Status}</dt>
+          <dd>{cs2State}</dd>
+        </div>
+      </dl>
+      {#if !mpBusy && !cs2Ready}<p class="muted" role="status">{S.settings.cs2MissingNote}</p>{/if}
+    {:else}
+      <p class="muted sett-pending" aria-busy="true">…</p>
+    {/if}
+    {#if mpMsg}<p class="sett-msg" role="status">{mpMsg}</p>{/if}
+    {#each mpNotes as note}<p class="sett-msg" role="status">{S.fill(S.settings.mapNoteLine, { note })}</p>{/each}
+    {#if mpError}<p class="error" role="alert">{mpError}</p>{/if}
+    <!-- Live extraction progress: the app's ONE progress widget
+         (StatusChip) in BLOCK mode — the centered ring/spinner with its
+         details text underneath, the presentation every progress display
+         outside a table cell uses (PRODUCT.md "### Defaults"). It shows
+         the one overall read (assets.js), so it never resets between
+         steps; before the first payload it is the spinner. -->
+    {#if mpBusy && mpRun}
+      <p class="muted" role="status">
+        <StatusChip block progress={mpPct} detail={mpDetail} />
+      </p>
+    {/if}
+    <MapChoices
+      cs2Dir={mpStatus?.path || ''}
+      disabled={mpBusy}
+      bind:count={mapCount}
+      bind:noneReason={mapNone}
+    />
+    {#if mapNone}<p class="muted sett-msg">{mapNone}</p>{/if}
+    <div class="row-between">
+      <span class="muted">{S.settings.extractHint}</span>
+      <div class="sett-seg">
+        <button class="btn" disabled={mpBusy} onclick={mpChooseFolder}>
+          <span class="codicon codicon-folder" aria-hidden="true"></span>
+          {S.settings.chooseFolder}
+        </button>
+        <button
+          class="btn primary"
+          disabled={mpBusy || !mpStatus?.found || mapCount === 0}
+          title={mapNone || undefined}
+          onclick={doExtract}>
+          <span class="codicon codicon-download" aria-hidden="true"></span>
+          {mpBusy ? S.common.mapPackExtracting : S.common.mapPackExtractAll}
         </button>
       </div>
-    </section>
+    </div>
+  </section>
   </div>
 
   <section class="panel">
@@ -1860,14 +1810,6 @@
       expandable={false}
     />
     <span class="muted">{S.settings.overridesNote}</span>
-  </section>
-
-  <section class="panel sett-about">
-    <h2>{S.settings.aboutHeading}</h2>
-    <img class="sett-about-mark" src="/wails.png" alt={S.common.appMarkAlt} width="96" height="96" />
-    <p>
-      {S.settings.spectraName} <span class="muted">v{version}</span> {S.settings.aboutTagline}
-    </p>
   </section>
 
   <ConfirmDialog bind:this={confirmDlg} />

@@ -138,6 +138,13 @@
   vertical-align: -0.125em;
 }
 
+/* The left rail's tab icons size from the root (rem, so UI scale moves them): at the default
+   (medium, 15px root) they draw at 17px, the size they had at Large; small and large scale by
+   the same ratio (13/15 and 17/15 of that). The rail itself stays 52px (.sidebar). */
+:root .sidebar .nav-item .codicon[class*='codicon-'] {
+  font-size: calc(1rem * 17 / 15);
+}
+
 /* Disclosure chevrons — the ONE house pattern for <details> affordances
    (introduced by PayloadTree's .kv-obj): a codicon chevron-right when
    closed, chevron-down when [open], with the browser's default ▸ triangle

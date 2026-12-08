@@ -847,17 +847,17 @@ console.log('G. the panel order, the two-wide pair, the About icon, and no repla
   const panelsNow = [...document.querySelectorAll('section.panel')];
   const headingOf = (sec) => sec.querySelector('h2')?.textContent.trim() ?? '';
   const order = panelsNow.map(headingOf);
-  const EXPECTED = ['Appearance', 'Audio & voice', 'Analysis rules', 'CS2 data', 'Import dirs', 'Data', 'Background work', 'Updates', 'Plugins', 'Custom CSS', 'About'];
+  const EXPECTED = ['About', 'Appearance', 'Audio & voice', 'Analysis rules', 'Import dirs', 'Data', 'Background work', 'CS2 data', 'Plugins', 'Custom CSS'];
   check('the panels read in the planned order (DOM order = reading order)', JSON.stringify(order) === JSON.stringify(EXPECTED), JSON.stringify(order));
-  const pair = document.querySelectorAll('.sett-pair')[1]; // [0] is Import dirs | Data
-  const pairHeads = pair ? [...pair.children].map((c) => headingOf(c)) : [];
-  check('Background work and Updates sit side by side in one .sett-pair', JSON.stringify(pairHeads) === JSON.stringify(['Background work', 'Updates']), JSON.stringify(pairHeads));
+  check('no Updates panel: the update check lives in About', !panelsNow.some((p) => headingOf(p) === 'Updates'));
   const pairs = [...document.querySelectorAll('.sett-pair')].map((p) => [...p.children].map((c) => headingOf(c)));
   check('Import dirs and Data sit side by side in their own .sett-pair', JSON.stringify(pairs[0]) === JSON.stringify(['Import dirs', 'Data']), JSON.stringify(pairs));
+  check('Background work and CS2 data sit side by side', JSON.stringify(pairs[1]) === JSON.stringify(['Background work', 'CS2 data']), JSON.stringify(pairs));
   const about = panelsNow.find((p) => headingOf(p) === 'About');
   const mark = about?.querySelector(':scope > img.sett-about-mark');
   check('About: the heading, then the Spectra icon inside its panel', !!mark && mark.previousElementSibling?.tagName === 'H2' && mark.getAttribute('src') === '/wails.png');
-  check('About sits at the foot of the page, after Custom CSS', panelsNow.indexOf(about) === panelsNow.length - 1);
+  check('About sits at the top of the page, before Appearance', panelsNow.indexOf(about) === 0);
+  check('About holds the update button (inside its panel, not in a separate card)', !!about?.querySelector('button') && [...about.querySelectorAll('button')].some((b) => b.textContent.includes('Check for Updates…')));
   check('no Replay panel and no loop-length control', !panelsNow.some((p) => headingOf(p) === 'Replay') && !document.getElementById('sett-loop-secs') && !body().includes('Loop length'));
   check('no loop_secs write on a plain mount', bindings.calls.filter((c) => c.method === 'SetPref' && c.args[0] === 'loop_secs').length === 0);
 }
@@ -892,6 +892,7 @@ console.log('H. Settings action buttons (w20 icon-wave: the label keeps its glyp
   check(
     'About: Check for Updates… keeps its label and gains codicon-sync',
     !!upd &&
+      upd.closest('section.panel')?.querySelector('h2')?.textContent === 'About' &&
       upd.classList.contains('btn') &&
       !upd.disabled &&
       glyph(upd, 'sync') &&
@@ -1380,7 +1381,7 @@ console.log('K. Build plugin… (w23): the trigger, anatomy, user-only offer; th
 
 console.log('L. CS2 data re-reads when an extraction closes, whichever surface started it (no remount, no timer)');
 {
-  // The CS2 facts list: [install, map data, icons, sounds, weapon data] dd values.
+  // The CS2 facts list: [install, status] dd values (one status for all of CS2 data).
   const cs2Panel = () =>
     $('section.panel').find((s) => s.querySelector('h2')?.textContent.includes('CS2 data'));
   const ddVals = () =>
@@ -1388,8 +1389,8 @@ console.log('L. CS2 data re-reads when an extraction closes, whichever surface s
   const dlBefore = cs2Panel()?.querySelector('dl.facts');
   const before = ddVals();
   check(
-    'L: before any payload the icons, sounds and weapon data rows read "Missing"',
-    before.length === 5 && before[2] === 'Missing' && before[3] === 'Missing' && before[4] === 'Missing',
+    'L: before any payload the one CS2 data status reads "Missing"',
+    before.length === 2 && before[1] === 'Missing',
     JSON.stringify(before),
   );
   // The Go side now holds finished data: map 1 complete pack, 5 sounds
@@ -1405,7 +1406,7 @@ console.log('L. CS2 data re-reads when an extraction closes, whichever surface s
   const partial = ddVals();
   check(
     'L: a partial payload (done < total) re-reads nothing',
-    partial[1] === 'Missing' && partial[2] === 'Missing' && partial[3] === 'Missing',
+    partial[1] === 'Missing',
     JSON.stringify(partial),
   );
   // The closing payload of ONE family (icons, here) re-reads all three.
@@ -1413,8 +1414,8 @@ console.log('L. CS2 data re-reads when an extraction closes, whichever surface s
   await sleep(40);
   const after = ddVals();
   check(
-    'L: the closing payload re-reads all three (map data Ready, icons Missing, sounds Ready)',
-    after[1] === 'Ready' && after[2] === 'Missing' && after[3] === 'Ready',
+    'L: the closing payload re-reads the status (icons still missing, so Missing)',
+    after.length === 2 && after[1] === 'Missing',
     JSON.stringify(after),
   );
   check(
@@ -1443,12 +1444,11 @@ console.log('L2. the post-promote closing payload re-reads the live status (Sett
   await sleep(40);
   const live = ddVals();
   check(
-    'L2: after the promote closing payload the map, icon and sound rows read Ready',
-    live.length === 5 && live[1] === 'Ready' && live[2] === 'Ready' && live[3] === 'Ready',
+    'L2: after the promote closing payload the CS2 data status reads Ready',
+    live.length === 2 && live[1] === 'Ready',
     JSON.stringify(live),
   );
-  check('L2: the weapon data row reads Ready once weapons.json is on disk', live[4] === 'Ready', JSON.stringify(live));
-  check('L2: the map data row reads Ready, with no count', live[1] === 'Ready', JSON.stringify(live));
+  check('L2: no per-kind rows remain (install and status only)', !cs2Panel()?.querySelector('dl.facts dt[data-kind]') && !(cs2Panel()?.textContent || '').includes('Weapon data'), JSON.stringify(live));
 }
 
 // M. CSS overrides (the Appearance panel): the Light/Dark/Small/Medium/Large
@@ -1558,7 +1558,7 @@ console.log('M. CSS overrides: the Appearance buttons insert their rules; the st
 
   const order = [...document.querySelectorAll('[role="group"]')].map((g) => g.getAttribute('aria-label'));
   const at = (label) => order.indexOf(label);
-  check('the presets run animations, theme, colorblind, text size, in that order', at('Animate new content') >= 0 && at('Animate new content') < at('Theme') && at('Theme') < at('Colorblind mode') && at('Colorblind mode') < at('Text size'), JSON.stringify(order));
+  check('the presets run animations, theme, colorblind, UI scale, in that order', at('Animate new content') >= 0 && at('Animate new content') < at('Theme') && at('Theme') < at('Colorblind mode') && at('Colorblind mode') < at('UI scale'), JSON.stringify(order));
   const resetBtn = [...document.querySelectorAll('section.panel')].find((s) => s.querySelector('h2')?.textContent === 'Custom CSS')?.querySelector('button');
   check('the Reset overrides button is present', !!resetBtn);
   resetBtn?.click();

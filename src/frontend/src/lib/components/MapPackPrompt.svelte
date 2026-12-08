@@ -7,9 +7,9 @@
   // folder…") and "Found Counter-Strike 2" (the one action reads the data).
   // A probe error (the probe itself rejects, not "not found") also offers
   // "Retry", which re-runs the same probe.
-  // Kinds: CS2 data (all of the below), Map data (radar images AND the
-  // map shapes for sight-line checks), Icons, Sounds. A missing kind after
-  // a CS2 update or a deleted data directory returns the same screen.
+  // One status, "CS2 data": Ready only when every part is present (map data,
+  // icons, sounds and weapon data), since import needs all of it. A missing
+  // part after a CS2 update or a deleted data directory returns the same screen.
   // While this screen is open, App hides the floating work indicator: the
   // read is foreground work, shown here (`active` is bound by App).
   import {
@@ -47,16 +47,7 @@
   let mapNone = $state('');
 
   const allReady = $derived(kinds.maps && kinds.icons && kinds.sounds && kinds.weapons);
-  // The kind the running step reads ('' once its own count closes, and between runs).
-  const readingKind = $derived(run ? run.kind : '');
-
-  function kindText(key) {
-    if (busy && readingKind === key) return S.common.kindStateReading;
-    return kinds[key] ? S.common.kindStateReady : S.common.kindStateMissing;
-  }
-  const cs2Text = $derived(
-    busy && readingKind ? S.common.kindStateReading : allReady ? S.common.kindStateReady : S.common.kindStateMissing,
-  );
+  const cs2Text = $derived(busy ? S.common.cs2StateReading : allReady ? S.common.cs2StateReady : S.common.cs2StateMissing);
 
   // The one overall value and its details line (assets.js): the same
   // numbers Settings shows, never a per-kind bar.
@@ -74,7 +65,7 @@
   });
 
   // refresh probes the four kinds. The screen opens (or stays open) until
-  // allReady; Map data needs the map packs AND the map shapes (status.shapes).
+  // allReady; the map data part needs the map packs AND the map shapes (status.shapes).
   async function refresh() {
     let st = null;
     try {
@@ -207,10 +198,6 @@
     {/if}
     <ul class="pk-kinds">
       <li><span>{S.common.cs2DataName}</span><span class="pk-state">{cs2Text}</span></li>
-      <li><span>{S.common.mapDataName}</span><span class="pk-state">{kindText('maps')}</span></li>
-      <li><span>{S.common.iconsName}</span><span class="pk-state">{kindText('icons')}</span></li>
-      <li><span>{S.common.soundsName}</span><span class="pk-state">{kindText('sounds')}</span></li>
-      <li><span>{S.common.weaponsName}</span><span class="pk-state">{kindText('weapons')}</span></li>
     </ul>
     {#if busy && run}
       <p class="muted" role="status">
