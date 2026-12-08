@@ -32,8 +32,7 @@ func WriteMeshes(w io.Writer, meshes []Mesh) error {
 // (u32) and per hull: plane count (u32), planes (4 f32 each), centroid
 // (3 f32), bounds min/max (6 f32), vertex count (u32), vertices (3 f32).
 // A mesh-only reader (ReadMeshes) stops after the mesh section, so the
-// render cache and older worldcol readers are unaffected; ReadShapes is
-// the reader for files written here.
+// render cache and older worldcol readers are unaffected.
 func WriteShapes(w io.Writer, meshes []Mesh, hulls []Hull) error {
 	bw := bufio.NewWriterSize(w, 1<<20)
 	if err := writeMeshSection(bw, meshes); err != nil {
@@ -115,56 +114,7 @@ func ReadMeshes(r io.Reader) ([]Mesh, error) {
 	return readMeshSection(br)
 }
 
-// ReadShapes loads a cache written by WriteShapes: the mesh section followed
-// by the hull section.
-func ReadShapes(r io.Reader) ([]Mesh, []Hull, error) {
-	br := bufio.NewReaderSize(r, 1<<20)
-	meshes, err := readMeshSection(br)
-	if err != nil {
-		return nil, nil, err
-	}
-	get := func(v any) error { return binary.Read(br, binary.LittleEndian, v) }
-	var hullCount uint32
-	if err := get(&hullCount); err != nil {
-		return nil, nil, err
-	}
-	hulls := make([]Hull, hullCount)
-	for i := range hulls {
-		var planes uint32
-		if err := get(&planes); err != nil {
-			return nil, nil, err
-		}
-		h := &hulls[i]
-		h.Planes = make([][4]float32, planes)
-		for k := range h.Planes {
-			if err := get(&h.Planes[k]); err != nil {
-				return nil, nil, err
-			}
-		}
-		var cent [3]float32
-		var bounds [6]float32
-		if err := get(&cent); err != nil {
-			return nil, nil, err
-		}
-		if err := get(&bounds); err != nil {
-			return nil, nil, err
-		}
-		h.Centroid = Vec3{cent[0], cent[1], cent[2]}
-		h.Min = Vec3{bounds[0], bounds[1], bounds[2]}
-		h.Max = Vec3{bounds[3], bounds[4], bounds[5]}
-		var verts uint32
-		if err := get(&verts); err != nil {
-			return nil, nil, err
-		}
-		h.Vertices = make([]Vec3, verts)
-		if err := get(h.Vertices); err != nil {
-			return nil, nil, err
-		}
-	}
-	return meshes, hulls, nil
-}
-
-// readMeshSection is the magic + mesh body shared by ReadMeshes/ReadShapes.
+// readMeshSection is the magic + mesh body read by ReadMeshes.
 func readMeshSection(br *bufio.Reader) ([]Mesh, error) {
 	get := func(v any) error { return binary.Read(br, binary.LittleEndian, v) }
 	var magic, count uint32

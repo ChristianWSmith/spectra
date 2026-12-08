@@ -66,15 +66,10 @@ func nearest(c *floors.Column, z float64) (int, bool) {
 	return best, best >= 0
 }
 
-// Resolve returns the floor a spot at column centre (x, y) and height z
-// belongs to in f: the column whose centre is exactly (x, y), then the
+// resolve returns the floor a spot at column centre (x, y) and height z
+// belongs to in the file: the column whose centre is exactly (x, y), then the
 // nearest height within Step. ok is false when the spot no longer lands on a
 // floor. A spot is a place; this is the only place a floor id is looked up.
-func Resolve(f *floors.File, x, y, z float64) (uint32, bool) {
-	ix := newIndex(f)
-	return ix.resolve(x, y, z)
-}
-
 func (ix index) resolve(x, y, z float64) (uint32, bool) {
 	cell := float64(ix.f.Cell)
 	gxf := (x - float64(ix.f.OffX)) / cell

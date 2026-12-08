@@ -128,14 +128,6 @@ func dEvRaw(v st.PropertyValue) string {
 	return fmt.Sprintf("%v", v.Any)
 }
 
-func dEvVec(v any) [3]float64 {
-	switch a := v.(type) {
-	case [3]float32:
-		return [3]float64{float64(a[0]), float64(a[1]), float64(a[2])}
-	}
-	return [3]float64{}
-}
-
 func dEvYaw(v any) (float64, bool) {
 	switch a := v.(type) {
 	case [3]float32:
@@ -220,8 +212,8 @@ func TestDoorEvidence(t *testing.T) {
 	p.RegisterEventHandler(func(e events.GenericGameEvent) {
 		doc.EventCounts[e.Name]++
 		n := strings.ToLower(e.Name)
-		if !(strings.Contains(n, "door") || strings.Contains(n, "break") ||
-			strings.Contains(n, "prop") || strings.Contains(n, "damage")) {
+		if !strings.Contains(n, "door") && !strings.Contains(n, "break") &&
+			!strings.Contains(n, "prop") && !strings.Contains(n, "damage") {
 			return
 		}
 		data := map[string]string{}
@@ -362,9 +354,7 @@ func TestDoorEvidence(t *testing.T) {
 		t.Fatalf("parse %s: %v", demoPath, err)
 	}
 
-	for _, g := range order {
-		doc.Generations = append(doc.Generations, g)
-	}
+	doc.Generations = append(doc.Generations, order...)
 	out, err := json.Marshal(doc)
 	if err != nil {
 		t.Fatal(err)

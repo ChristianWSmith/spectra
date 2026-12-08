@@ -79,7 +79,7 @@ func parseGoldenDemo(t *testing.T, path string) *models.ExtractedMatch {
 	if _, err := io.ReadFull(f, head); err != nil {
 		t.Fatalf("sniff %s: %v", path, err)
 	}
-	var r io.Reader = io.MultiReader(bytes.NewReader(head), f)
+	r := io.MultiReader(bytes.NewReader(head), f)
 	if bytes.Equal(head, zstdMagic[:]) {
 		zr, err := zstd.NewReader(r)
 		if err != nil {

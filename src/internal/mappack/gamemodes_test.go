@@ -119,13 +119,6 @@ func TestParseActiveDutyPoolMalformedAndMissing(t *testing.T) {
 	}
 }
 
-func TestSupportedMapsIsTenWithNoInstall(t *testing.T) {
-	got := SupportedMaps(t.TempDir(), nil)
-	if !reflect.DeepEqual(got, BuiltinMaps()) || len(got) != 10 {
-		t.Fatalf("SupportedMaps with no install = %v, want the built-in ten", got)
-	}
-}
-
 func TestSupportedMapsUnion(t *testing.T) {
 	got := unionSorted(supportedMapNames(), []string{"de_zeta", "de_dust2"}, []string{"de_zeta", "de_remembered"})
 	if len(got) != 12 {

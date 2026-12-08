@@ -84,7 +84,7 @@ func TestOnlySampleFramesCount(t *testing.T) {
 // Stored spots resolve against the current file by their column and height.
 func TestResolveFollowsRenumberedFloors(t *testing.T) {
 	f := deckFile(3, 0)
-	if id, ok := Resolve(f, 24, 8, 0); !ok || id != 0 {
+	if id, ok := newIndex(f).resolve(24, 8, 0); !ok || id != 0 {
 		t.Fatalf("resolve = %d,%v, want 0,true", id, ok)
 	}
 	// Re-extraction numbered the same deck as floor 5 of 6.
@@ -93,18 +93,18 @@ func TestResolveFollowsRenumberedFloors(t *testing.T) {
 		g.Columns[i].Floors[0] = 5
 	}
 	g.Floors = 6
-	if id, ok := Resolve(g, 24, 8, 0); !ok || id != 5 {
+	if id, ok := newIndex(g).resolve(24, 8, 0); !ok || id != 5 {
 		t.Fatalf("resolve after renumbering = %d,%v, want 5,true", id, ok)
 	}
 	// A spot whose column is gone, or whose height is no longer standable, is
 	// not on a floor: it resolves to nothing (and is ignored, not an error).
-	if _, ok := Resolve(f, 24, 8, 40); ok {
+	if _, ok := newIndex(f).resolve(24, 8, 40); ok {
 		t.Fatal("a spot 40 units off every height still resolved")
 	}
-	if _, ok := Resolve(f, 200, 8, 0); ok {
+	if _, ok := newIndex(f).resolve(200, 8, 0); ok {
 		t.Fatal("a spot with no column still resolved")
 	}
-	if _, ok := Resolve(f, 25, 8, 0); ok {
+	if _, ok := newIndex(f).resolve(25, 8, 0); ok {
 		t.Fatal("a spot off the lattice centre still resolved")
 	}
 }
