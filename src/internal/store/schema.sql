@@ -1193,6 +1193,7 @@ INSERT OR IGNORE INTO components (name, source, origin, created_at, updated_at) 
 INSERT OR IGNORE INTO components (name, source, origin, created_at, updated_at) VALUES ('match-utility-log', '', 'builtin', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);
 INSERT OR IGNORE INTO components (name, source, origin, created_at, updated_at) VALUES ('match-utility-damage', '', 'builtin', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);
 INSERT OR IGNORE INTO components (name, source, origin, created_at, updated_at) VALUES ('match-utility-blind', '', 'builtin', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);
+INSERT OR IGNORE INTO components (name, source, origin, created_at, updated_at) VALUES ('match-utility-smokes', '', 'builtin', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);
 INSERT OR IGNORE INTO components (name, source, origin, created_at, updated_at) VALUES ('match-overview', '', 'builtin', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);
 INSERT OR IGNORE INTO components (name, source, origin, created_at, updated_at) VALUES ('match-rosters', '', 'builtin', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);
 INSERT OR IGNORE INTO components (name, source, origin, created_at, updated_at) VALUES ('match-scoreboard', '', 'builtin', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);

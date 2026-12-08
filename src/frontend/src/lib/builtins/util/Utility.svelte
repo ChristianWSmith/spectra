@@ -218,6 +218,18 @@
           pending: utilPending,
         }}
       />
+      <spectra.Child
+        name="match-utility-smokes"
+        props={{
+          measure: 'smokes',
+          rows: filtered,
+          rounds: view.rounds,
+          players: view.players,
+          names: view.names,
+          sideSwitches: view.sideSwitches,
+          pending: utilPending,
+        }}
+      />
     </div>
   {/if}
   {#if sub === null || sub === 'log'}

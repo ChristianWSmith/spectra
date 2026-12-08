@@ -394,16 +394,17 @@ const setSel = async (el, value) => {
 };
 const panels = $$('.frame-panel:not(.frame-composer)');
 check(
-  'four panels: the M8 utility summary table, the two summary charts, and the throw log (last)',
-  panels.length === 4,
+  'five panels: the M8 utility summary table, the three summary charts, and the throw log (last)',
+  panels.length === 5,
   panels.map((p) => p.className).join(' | '),
 );
 check(
-  'the order is summary, then damage and blind bars, then the throw log (MA2-01; reverses the W17 log-first placement)',
+  'the order is summary, then damage, blind and smokes bars, then the throw log (MA2-01; reverses the W17 log-first placement)',
   panels[0]?.querySelector('table.utility-summary') &&
     panels[1]?.querySelector('.util-card-damage') &&
     panels[2]?.querySelector('.util-card-blind') &&
-    panels[3]?.querySelector('.util-throwlog'),
+    panels[3]?.querySelector('.util-card-smokes') &&
+    panels[4]?.querySelector('.util-throwlog'),
   panels.map((p) => p.className).join(' | ') || 'no panels',
 );
 check(

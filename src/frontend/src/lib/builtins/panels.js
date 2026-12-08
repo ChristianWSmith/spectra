@@ -78,6 +78,7 @@ const UTIL_LOG_ID = 'match-utility-log';
 const UTIL_SUMMARY_ID = 'match-utility-summary';
 const UTIL_DAMAGE_ID = 'match-utility-damage';
 const UTIL_BLIND_ID = 'match-utility-blind';
+const UTIL_SMOKES_ID = 'match-utility-smokes';
 
 // The Match view's six panels.
 const MATCH_OVERVIEW_ID = 'match-overview';
@@ -122,6 +123,7 @@ export const BUILTIN_PANELS = Object.freeze({
   [UTIL_SUMMARY_ID]: UtilSummary,
   [UTIL_DAMAGE_ID]: UtilBars,
   [UTIL_BLIND_ID]: UtilBars,
+  [UTIL_SMOKES_ID]: UtilBars,
   [MATCH_OVERVIEW_ID]: MatchOverview,
   [MATCH_ROSTERS_ID]: MatchRosters,
   [MATCH_SCOREBOARD_ID]: MatchScoreboard,
