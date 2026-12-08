@@ -92,11 +92,20 @@ Importing never moves, modifies or deletes your original files: importing only r
 
 # What happens during an import
 
-Imports run in the background; you keep working. Each one shows as its own row with a live
-status chip — queued, then parsing with progress and the current stage — and a control to cancel
-it while it runs. Queued imports appear ahead of the match list until their row lands. The number
-of heavy background tasks (imports, rules re-runs, asset extraction) running at once is
-controlled by **Settings → Background work → Parallel work**.
+Imports run in the background; you keep working. Each import is one row from the moment you start
+it until it is ready. The row stays in the same place as it moves from queued, to checking and
+copying the file, to reading the demo, saving and analyzing, so nothing disappears and reappears
+at the end. Imports still running sit at the top of the list. When one finishes it stays where it
+is until you sort, filter, load more or reopen the Library, and then it takes its place in the
+order.
+
+The import's bar is one bar for the whole import, from the first step to the last. It only moves
+forward. While work goes on the bar keeps a moving highlight, even when the number holds still for
+a while. When a step is quiet for a few seconds, the chip also shows how long it has been quiet, so
+a slow step never looks frozen. You can cancel an import while it runs: **Remove** takes a queued one
+out of line, and **Cancel** stops a running one. The number of heavy background tasks (imports, rules
+re-runs, asset extraction) running at once is controlled by **Settings → Background work → Parallel
+work**.
 
 If an import fails, it lands in the **Recent import problems** panel at the top of the Library
 with the file name and the reason, so a bad file never disappears silently. **Dismiss** on that panel
@@ -149,8 +158,9 @@ appends the next window beneath the rows already on screen.
 # Status and actions
 
 The **Status** column carries a chip: \`ready\`, \`failed\` (with the reason on hover), or
-\`queued\` / \`parsing\` with a live progress bar and the current stage. Depending on the row's
-state you get:
+\`queued\` / \`parsing\` with a live progress bar and the current stage. The bar's number is the
+progress of the whole import, so it reads the same from the first step to the last, and it stays
+just short of full until the import is finished. Depending on the row's state you get:
 
 - **Cancel / Remove** — while an import or re-parse owns the row: **Remove** takes a queued one out of line (nothing read yet), **Cancel** stops a running one.
 - **Re-parse** — runs the import again from Spectra's copy when one exists (or your original file when it doesn't). It is also the fix the app offers when a match turns out to have no replay data (see **The replay**).

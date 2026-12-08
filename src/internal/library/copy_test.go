@@ -436,8 +436,8 @@ func TestImportSkipsCopyWhenDisabled(t *testing.T) {
 		t.Errorf("match status = %q, want ready", m.Status)
 	}
 
-	// StageCopy never emitted; every point is monotone, hash ≤ 0.10 and
-	// the first post-hash point is the parse range's start (0.20).
+	// StageCopy never emitted; every point of the job is monotone on the
+	// job-wide bar (no copy stage in the layout).
 	evs := log.snapshot()
 	sawCopy := false
 	for _, ev := range evs {
@@ -448,7 +448,7 @@ func TestImportSkipsCopyWhenDisabled(t *testing.T) {
 	if sawCopy {
 		t.Error("StageCopy announced despite copy_on_import off")
 	}
-	checkPerPhase(t, evs, []string{models.StageHash, models.StageParse, models.StageStore, models.StageAnalyze})
+	checkJobWide(t, evs, []string{models.StageHash, models.StageParse, models.StageStore, models.StageAnalyze})
 
 	// Reprocess reads the SOURCE (there is nothing else to read).
 	reID, err := im.Reprocess(job.MatchID)
