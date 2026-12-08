@@ -25,6 +25,14 @@ const (
 	// nothing to persist but the folder.
 	prefsMapPackCS2PathKey = "mappack_cs2_path"
 
+	// prefsMapsOnKey and prefsMapsOffKey hold the user's map deltas: the maps
+	// turned on that the default selection (active-duty pool plus maps on
+	// disk) does not hold, and the maps turned off that it does. Both are
+	// string lists; a map at its default state has no entry. Written through
+	// MapPackService.SetMapSelected, read at every extraction (mapselection.go).
+	prefsMapsOnKey  = "mappack_maps_on"
+	prefsMapsOffKey = "mappack_maps_off"
+
 	// The knife/warmup display pref (show knife + warmup rounds in the
 	// round lists) is RETIRED: the extractor discards knife/warmup
 	// rounds at ingest, so every stored round is a counted round and

@@ -227,6 +227,7 @@ paths (everything else) — resolve project paths against `src/`.
 | `internal/floorlearn` | confirms floors from match position samples (`Confirm`, `Resolve`), the background scan (`Service`: one match at a time, a work token, yields to imports, rescans only when a map's floor hash changes) and the `/api/elevation/<map>` document (`elevation.go` is the route) |
 | `internal/data` | XDG data-dir paths (db, per-match sidecars, tmp) |
 | `internal/integration` | golden-demo acceptance test (repo-root `golden/de_cache.dem.zst`, skip-if-absent/pointer, `-update` fixture regen) |
+| `internal/mappack/mapselect.go` + `src/mapselection.go` | the map list: `ProbeMaps` (the competitive template's groups, read from the install; no map list in the code), `SelectMaps` = (pool ∪ on-disk ∪ on) − off, and the user's deltas in prefs (`mappack_maps_on` / `mappack_maps_off`). `MapChoices.svelte` is the one UI for it (first-run prompt and Settings). |
 | `internal/mappack` | CS2 radar extraction: Steam install detection → VPK v2 reader → vtex_c decode → map packs in the data dir (never ships Valve IP — PRODUCT.md; see `mappackservice.go` + `frontend/public/maps/README.md`) |
 | `cmd/cs2find` + `internal/mappack/devtool.go` | the in-repo dev tool `cs2find` — READ-ONLY search/decode of the local CS2 install and dump of the canonical tables; engine sits beside the mappack internals (no export churn, never a second decoder) |
 | `prefs.go` | preference keys + window-size helpers (backed by the v3 `kvstore` service) |
@@ -674,8 +675,8 @@ Canonical homes (extend these, don't fork them):
   same-side human (see the CS2.md bot-substitution entry).
 - **The CS2 data setup is a required screen** (stance: PRODUCT.md
   `### Defaults`): `MapPackPrompt.maybePrompt` opens whenever any kind is
-  missing — Map data (map packs AND `Shapes` from `MapPackStatus`, the
-  render geometry for every supported map), `icons.extracted`,
+  missing — Map data (map packs AND `Shapes` from `MapPackStatus`: at least
+  one map is complete, pack plus render geometry), `icons.extracted`,
   `sounds.extracted` — every launch, and it cannot be dismissed (no
   "Not now", no Escape, no backdrop). It stays open until reading ends
   with all kinds present; App's `setupActive` binding hides the work pill

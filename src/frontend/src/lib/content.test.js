@@ -9,11 +9,18 @@ test('a gun the CS2 data lacks asks for a re-read', () => {
   assert.doesNotMatch(text, /Spectra update/);
 });
 
-test('an unsupported map names its missing radar and zone data and asks for an update', () => {
+test('a map the install does not offer names its missing radar and zone data, and says Spectra cannot read it', () => {
   const text = contentNoticeText({ kind: 'map', name: 'de_new' });
   assert.match(text, /de_new/);
   assert.match(text, /radar, zone or line-of-sight/);
-  assert.match(text, /Spectra update/);
+  assert.match(text, /can't read/);
+  assert.doesNotMatch(text, /Spectra update/);
+});
+
+test('a map the install offers but that is not extracted says to turn it on under Maps', () => {
+  const text = contentNoticeText({ kind: 'map', name: 'cs_office', missing: true });
+  assert.match(text, /cs_office/);
+  assert.match(text, /Turn it on under Maps/);
 });
 
 test('an unsupported gun and an unsupported grenade each say what is affected', () => {

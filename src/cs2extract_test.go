@@ -17,7 +17,7 @@ import (
 // last place. With no install (cs2Dir "") nothing is detected or written, so
 // every step reports the not-found error.
 func TestCS2ExtractStepOrderIncludesWeapons(t *testing.T) {
-	rep := runCS2Extraction("", nil, nil)
+	rep := runCS2Extraction("", testSelection, nil, nil)
 	var names []string
 	for _, st := range rep.Steps {
 		names = append(names, st.Name)
@@ -124,7 +124,7 @@ func TestMissingRadarPackFailsTheRun(t *testing.T) {
 	prev := extractMapPacks
 	extractMapPacks = func(cs2Dir, outDir string, opts ...mappack.ExtractOption) ([]mappack.ExtractResult, mappack.GeometryOutcome, []string, error) {
 		var maps []mappack.ExtractResult
-		for _, m := range mappack.BuiltinMaps() {
+		for _, m := range testSelection.Selected {
 			if m != gap {
 				maps = append(maps, mappack.ExtractResult{Map: m})
 			}
@@ -133,7 +133,7 @@ func TestMissingRadarPackFailsTheRun(t *testing.T) {
 	}
 	t.Cleanup(func() { extractMapPacks = prev })
 
-	rep := runCS2Extraction(t.TempDir(), nil, nil)
+	rep := runCS2Extraction(t.TempDir(), testSelection, nil, nil)
 	if !rep.Failed(stepNameMapPacks) {
 		t.Fatalf("map packs step did not fail with %s missing: %+v", gap, rep.Steps)
 	}

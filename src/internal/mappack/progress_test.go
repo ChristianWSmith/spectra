@@ -49,7 +49,7 @@ func TestExtractProgress(t *testing.T) {
 		buildVPK(t, csgo, files)
 
 		var calls []call
-		_, _, errs, err := ExtractMapPacksAndGeometry(install, t.TempDir(),
+		_, _, errs, err := ExtractMapPacksAndGeometry(install, t.TempDir(), WithMapSet([]string{"de_ancient", "de_anubis", "de_cache"}),
 			WithProgress(func(done, total int) { calls = append(calls, call{done, total}) }))
 		if err != nil {
 			t.Fatal(err)
@@ -115,7 +115,7 @@ func TestExtractProgress(t *testing.T) {
 // stage of ExtractMapPacksAndGeometry. With three radar packs and render
 // geometry requested, the map-packs progress opens with the zero call
 // (0, 3) and then ticks once per completed map. The geometry stage ticks once
-// per supported map (its own total, len(BuiltinMaps())), a failed
+// per selected map (its own total, the number of geometry jobs), a failed
 // geometry job counting as completed. The maps/*.vpk files are absent, so
 // every geometry job fails, which is the path that still ticks.
 // With no radar pack at all the pack stage emits nothing (packTotal 0), while
@@ -138,7 +138,7 @@ func TestExtractProgressGeometryTicks(t *testing.T) {
 		buildVPK(t, csgo, files)
 
 		var packs, geo []call
-		_, _, errs, err := ExtractMapPacksAndGeometry(install, t.TempDir(),
+		_, _, errs, err := ExtractMapPacksAndGeometry(install, t.TempDir(), WithMapSet([]string{"de_ancient", "de_anubis", "de_cache"}),
 			WithProgress(func(done, total int) { packs = append(packs, call{done, total}) }),
 			WithGeometryProgress(func(done, total int) { geo = append(geo, call{done, total}) }),
 			WithRenderGeometry(t.TempDir()))

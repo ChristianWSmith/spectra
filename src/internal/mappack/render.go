@@ -482,7 +482,10 @@ func f16to32le(b0, b1 byte) float32 {
 }
 
 // classicEmbeddedMesh reads a mesh of the older format: its buffers are in the
-// VBIB (or MBUF) block its vbib_block names.
+// VBIB (or MBUF) block its vbib_block names. A draw call names its vertex and
+// index buffers by handle (the position in the block's lists); a mesh whose
+// draw calls all use buffer 0 is read as one buffer pair, and otherwise each
+// pair of buffers used is read on its own and the results are joined.
 func classicEmbeddedMesh(blocks []source2.Block, em map[string]any, draws []drawCall, rm *renderMaterials) (source2.Mesh, []uint16, error) {
 	bi := kvInt(em["vbib_block"])
 	if bi < 0 || bi >= len(blocks) {
@@ -495,40 +498,162 @@ func classicEmbeddedMesh(blocks []source2.Block, em map[string]any, draws []draw
 	if len(verts) == 0 || len(idxs) == 0 {
 		return source2.Mesh{}, nil, errors.New("classic mesh without vertex or index buffers")
 	}
-	// Draw calls must all use the buffers this reader takes: vertex 0 and index 0.
+	firstOnly := true
 	for _, d := range draws {
+		if d.vbuf < 0 || d.vbuf >= len(verts) {
+			return source2.Mesh{}, nil, fmt.Errorf("draw call uses vertex buffer %d; the mesh has %d", d.vbuf, len(verts))
+		}
+		if d.ibuf < 0 || d.ibuf >= len(idxs) {
+			return source2.Mesh{}, nil, fmt.Errorf("draw call uses index buffer %d; the mesh has %d", d.ibuf, len(idxs))
+		}
 		if d.vbuf != 0 || d.ibuf != 0 {
-			return source2.Mesh{}, nil, fmt.Errorf("draw call uses buffer %d/%d; only 0/0 is supported", d.vbuf, d.ibuf)
+			firstOnly = false
 		}
 	}
-	var pos *source2.VBIBAttr
+	if firstOnly {
+		return buildClassicMesh(verts[0], idxs[0], draws, rm)
+	}
+	return buildClassicGroups(verts, idxs, draws, rm)
+}
+
+// buildClassicMesh reads a mesh whose draw calls all use one vertex and one
+// index buffer.
+func buildClassicMesh(vb, ib source2.VBIBBuffer, draws []drawCall, rm *renderMaterials) (source2.Mesh, []uint16, error) {
+	posOff, uvs, err := vertexPositionsAndUVs(vb)
+	if err != nil {
+		return source2.Mesh{}, nil, err
+	}
+	return buildMesh(vb.Data, vb.ElemSize, posOff, vb.Count, uvs, ib.Data, ib.ElemSize, ib.Count, draws, rm)
+}
+
+// buildClassicGroups reads a mesh whose draw calls use several buffer pairs.
+// Each pair's draw calls are read against that pair, the vertices of each pair
+// are appended in order, and the triangles are offset to match.
+func buildClassicGroups(verts, idxs []source2.VBIBBuffer, draws []drawCall, rm *renderMaterials) (source2.Mesh, []uint16, error) {
+	type bufPair struct{ v, i int }
+	var order []bufPair
+	groups := map[bufPair][]drawCall{}
+	for _, d := range draws {
+		p := bufPair{d.vbuf, d.ibuf}
+		if _, ok := groups[p]; !ok {
+			order = append(order, p)
+		}
+		groups[p] = append(groups[p], d)
+	}
+	var out source2.Mesh
+	var tmat []uint16
+	uvsKnown := true
+	var uvs []source2.Vec2
+	for _, p := range order {
+		sub, mats, err := buildDrawRanges(verts[p.v], idxs[p.i], groups[p], rm)
+		if err != nil {
+			return source2.Mesh{}, nil, fmt.Errorf("vertex buffer %d with index buffer %d: %w", p.v, p.i, err)
+		}
+		base := int32(len(out.Vertices))
+		out.Vertices = append(out.Vertices, sub.Vertices...)
+		if sub.UVs == nil {
+			uvsKnown = false
+		}
+		uvs = append(uvs, sub.UVs...)
+		for _, t := range sub.Triangles {
+			out.Triangles = append(out.Triangles, source2.Triangle{t[0] + base, t[1] + base, t[2] + base})
+		}
+		tmat = append(tmat, mats...)
+	}
+	if uvsKnown && len(uvs) == len(out.Vertices) {
+		out.UVs = uvs
+	}
+	out.Min, out.Max = bounds(out.Vertices)
+	return out, tmat, nil
+}
+
+// buildDrawRanges reads the draw calls of one buffer pair: each draw call's
+// index range is a whole number of triangles inside the index buffer, and its
+// base vertex is added to every index before the bounds check.
+func buildDrawRanges(vb, ib source2.VBIBBuffer, draws []drawCall, rm *renderMaterials) (source2.Mesh, []uint16, error) {
+	posOff, uvs, err := vertexPositionsAndUVs(vb)
+	if err != nil {
+		return source2.Mesh{}, nil, err
+	}
+	vsize := vb.ElemSize
+	if vb.Count < 0 || vsize < posOff+12 || len(vb.Data) < vb.Count*vsize {
+		return source2.Mesh{}, nil, errors.New("vertex buffer shorter than its count")
+	}
+	isize := ib.ElemSize
+	if isize != 2 && isize != 4 {
+		return source2.Mesh{}, nil, fmt.Errorf("index element size %d not supported", isize)
+	}
+	var out source2.Mesh
+	out.Vertices = make([]source2.Vec3, vb.Count)
+	for i := range out.Vertices {
+		o := i*vsize + posOff
+		out.Vertices[i] = source2.Vec3{f32le(vb.Data[o:]), f32le(vb.Data[o+4:]), f32le(vb.Data[o+8:])}
+	}
+	if uvs != nil && len(uvs) == vb.Count {
+		out.UVs = uvs
+	}
+	var tmat []uint16
+	for _, d := range draws {
+		if d.start < 0 || d.count < 0 || d.start%3 != 0 || d.count%3 != 0 {
+			return out, nil, fmt.Errorf("draw range %d+%d is not whole triangles", d.start, d.count)
+		}
+		if d.start+d.count > ib.Count || (d.start+d.count)*isize > len(ib.Data) {
+			return out, nil, fmt.Errorf("draw range %d+%d outside the index buffer of %d", d.start, d.count, ib.Count)
+		}
+		mat := rm.id(d.material)
+		for t := d.start / 3; t < (d.start+d.count)/3; t++ {
+			var tri source2.Triangle
+			for k := 0; k < 3; k++ {
+				o := (t*3 + k) * isize
+				var idx int64
+				if isize == 2 {
+					idx = int64(uint16(ib.Data[o]) | uint16(ib.Data[o+1])<<8)
+				} else {
+					idx = int64(uint32(ib.Data[o]) | uint32(ib.Data[o+1])<<8 | uint32(ib.Data[o+2])<<16 | uint32(ib.Data[o+3])<<24)
+				}
+				idx += int64(d.base)
+				if idx < 0 || idx >= int64(vb.Count) {
+					return out, nil, fmt.Errorf("index %d outside %d vertices", idx, vb.Count)
+				}
+				tri[k] = int32(idx)
+			}
+			out.Triangles = append(out.Triangles, tri)
+			tmat = append(tmat, mat)
+		}
+	}
+	out.Min, out.Max = bounds(out.Vertices)
+	return out, tmat, nil
+}
+
+// vertexPositionsAndUVs finds a vertex buffer's POSITION offset and decodes its
+// UV0 coordinates when it has them.
+func vertexPositionsAndUVs(vb source2.VBIBBuffer) (int, []source2.Vec2, error) {
+	var pos, uv *source2.VBIBAttr
 	var posOff int
-	for k := range verts[0].Attrs {
-		a := verts[0].Attrs[k]
+	for k := range vb.Attrs {
+		a := vb.Attrs[k]
 		if a.Name == "POSITION" && a.Slot == 0 {
 			if a.Format != dxgiR32G32B32Float {
-				return source2.Mesh{}, nil, fmt.Errorf("POSITION format %d not supported", a.Format)
+				return 0, nil, fmt.Errorf("POSITION format %d not supported", a.Format)
 			}
-			pos = &verts[0].Attrs[k]
+			pos = &vb.Attrs[k]
 			posOff = int(a.Offset)
 		}
 	}
 	if pos == nil {
-		return source2.Mesh{}, nil, errors.New("classic vertex buffer without POSITION")
+		return 0, nil, errors.New("classic vertex buffer without POSITION")
 	}
-	var uv *source2.VBIBAttr
-	for k := range verts[0].Attrs {
-		a := verts[0].Attrs[k]
+	for k := range vb.Attrs {
+		a := vb.Attrs[k]
 		if a.Name == "TEXCOORD" && a.Slot == 0 {
-			uv = &verts[0].Attrs[k]
+			uv = &vb.Attrs[k]
 		}
 	}
 	var uvs []source2.Vec2
 	if uv != nil {
-		uvs = decodeUV0(verts[0].Data, verts[0].ElemSize, int(uv.Offset), verts[0].Count, int(uv.Format))
+		uvs = decodeUV0(vb.Data, vb.ElemSize, int(uv.Offset), vb.Count, int(uv.Format))
 	}
-	ib := idxs[0]
-	return buildMesh(verts[0].Data, verts[0].ElemSize, posOff, verts[0].Count, uvs, ib.Data, ib.ElemSize, ib.Count, draws, rm)
+	return posOff, uvs, nil
 }
 
 // buildMesh assembles a mesh from decoded vertex positions, UV0 coordinates

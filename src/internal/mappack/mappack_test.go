@@ -749,7 +749,7 @@ func TestExtractMapPacks(t *testing.T) {
 	})
 
 	out := t.TempDir()
-	maps, _, errs, err := ExtractMapPacksAndGeometry(install, out)
+	maps, _, errs, err := ExtractMapPacksAndGeometry(install, out, WithMapSet([]string{"de_dust2"}))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -942,7 +942,7 @@ func TestExtractMapPacksLayers(t *testing.T) {
 	})
 
 	out := t.TempDir()
-	maps, _, errs, err := ExtractMapPacksAndGeometry(install, out)
+	maps, _, errs, err := ExtractMapPacksAndGeometry(install, out, WithMapSet([]string{"de_dust2"}))
 	if err != nil {
 		t.Fatal(err)
 	}

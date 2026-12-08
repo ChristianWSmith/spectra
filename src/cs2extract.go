@@ -50,7 +50,7 @@ type extractStep struct {
 	Items  []string `json:"items"`
 	Errors []string `json:"errors"`
 	// Notes are non-failing findings: a pool-only map that could not be
-	// extracted, or a built-in map the install does not have (skipped).
+	// extracted, or an Active Duty map the install does not have (skipped).
 	Notes []string `json:"notes,omitempty"`
 }
 
@@ -99,7 +99,7 @@ func (r extractReport) Failed(name string) bool {
 // The run is staged (staging.go): every step writes into a staging root, and
 // the live data is replaced only when every step succeeded. A run with any
 // failed step leaves the previous data untouched.
-func runCS2Extraction(cs2Dir string, progress func(family, stage string, done, total int), b *budget.Budget) extractReport {
+func runCS2Extraction(cs2Dir string, sel mapSelection, progress func(family, stage string, done, total int), b *budget.Budget) extractReport {
 	sink := func(family, stage string) func(done, total int) {
 		if progress == nil {
 			return nil
@@ -107,6 +107,12 @@ func runCS2Extraction(cs2Dir string, progress func(family, stage string, done, t
 		return func(done, total int) { progress(family, stage, done, total) }
 	}
 	rep := extractReport{CS2Dir: cs2Dir}
+	if len(sel.Selected) == 0 && cs2Dir != "" {
+		for _, name := range cs2ExtractOrder {
+			rep.Steps = append(rep.Steps, extractStep{Name: name, Errors: []string{noMapsSelected}})
+		}
+		return rep
+	}
 	run, err := beginStagingRun()
 	if err != nil {
 		for _, name := range cs2ExtractOrder {
@@ -115,7 +121,7 @@ func runCS2Extraction(cs2Dir string, progress func(family, stage string, done, t
 		return rep
 	}
 	defer run.end()
-	packs, render := stepMapPacks(cs2Dir, run.staged, rememberedMaps(data.MapsDir(), data.RenderGeometryDir()),
+	packs, render := stepMapPacks(cs2Dir, run.staged, sel, rememberedMaps(data.MapsDir(), data.RenderGeometryDir()),
 		sink(assetFamilyMapPacks, assetStageExtract),
 		sink(assetFamilyMapPacks, assetStageGeometry), b)
 	rep.Steps = append(rep.Steps,
@@ -164,13 +170,25 @@ func notFoundStep(name string) extractStep {
 	return extractStep{Name: name, Errors: []string{cs2NotFound}}
 }
 
+// noMapsSelected is the error a run reports when the selection is empty. The
+// frontend disables Read in that state; this is the headless guard.
+const noMapsSelected = "no maps are selected: turn a map on under Maps, then read the CS2 data again"
+
+// mapSelection is the map set of one extraction run. Pool is the install's
+// active-duty pool (nil when it could not be read); a failed Pool map is a
+// failed run. Selected is what the run extracts (mappack.SelectMaps).
+type mapSelection struct {
+	Pool     []string
+	Selected []string
+}
+
 // stepMapPacks extracts the radar map packs into d.Maps and, in the same run,
-// each supported map's render geometry (.render) into d.Render, which runs
+// each selected map's render geometry (.render) into d.Render, which runs
 // inside that map's job under its budget token (mappack.WithRenderGeometry).
 // progress is the map-packs extract stage; geoProgress is its geometry stage.
 // It returns the two report rows: map packs, then render geometry (the
 // geometry row's Errors are the per-map geometry failures).
-func stepMapPacks(cs2Dir string, d extractDirs, remembered []string, progress, geoProgress func(done, total int), b *budget.Budget) (packs, render extractStep) {
+func stepMapPacks(cs2Dir string, d extractDirs, sel mapSelection, remembered []string, progress, geoProgress func(done, total int), b *budget.Budget) (packs, render extractStep) {
 	if cs2Dir == "" {
 		return notFoundStep(stepNameMapPacks), notFoundStep(stepNameRender)
 	}
@@ -179,25 +197,28 @@ func stepMapPacks(cs2Dir string, d extractDirs, remembered []string, progress, g
 		mappack.WithGeometryProgress(geoProgress),
 		mappack.WithBudget(b),
 		mappack.WithRenderGeometry(d.Render),
-		mappack.WithRememberedMaps(remembered))
+		mappack.WithRememberedMaps(remembered),
+		mappack.WithMapSet(sel.Selected))
 	var notes []string
-	dropPartialPoolOutput(d, append(append([]string{}, errs...), geo.Errors...))
+	dropPartialPoolOutput(d, append(append([]string{}, errs...), geo.Errors...), sel.Pool)
 	if err != nil {
 		errs = append(errs, err.Error())
 	} else {
 		var skipped []string
-		errs, notes = splitPoolFailures(errs, remembered)
+		errs, notes = splitPoolFailures(errs, sel.Pool, remembered)
 		var missing []string
-		missing, skipped = missingPackErrors(maps, errs, geo.Skipped)
+		missing, skipped = missingPackErrors(maps, errs, geo.Skipped, sel)
 		errs = append(errs, missing...)
 		notes = append(notes, skipped...)
-		writeAbsentRecord(d.Maps, geo.Skipped)
+		if len(maps) == 0 && len(geo.Maps) == 0 && len(errs) == 0 {
+			errs = append(errs, "none of the selected maps could be read from the CS2 install")
+		}
 	}
 	packs = extractStep{Name: stepNameMapPacks, Count: len(maps), Errors: errs, Notes: notes}
 	for _, m := range maps {
 		packs.Items = append(packs.Items, m.Map)
 	}
-	geoErrs, geoNotes := splitPoolFailures(geo.Errors, remembered)
+	geoErrs, geoNotes := splitPoolFailures(geo.Errors, sel.Pool, remembered)
 	render = extractStep{Name: stepNameRender, Count: len(geo.Maps), Items: geo.Maps, Errors: geoErrs, Notes: geoNotes}
 	// A remembered map this run did not re-extract keeps its previous files
 	// (carried over at promote); say so, so the user can see it.
@@ -246,33 +267,28 @@ func rememberedMaps(mapsDir, renderDir string) []string {
 	return out
 }
 
-// absentRecordName is the file, in the maps directory, that lists the built-in
-// maps the last extraction found absent from the install (one name per line).
-const absentRecordName = "absent.txt"
-
-// minInstallMaps is how many of the built-in ten a real install must have. An
-// install with fewer (an empty or partial pak) fails the run rather than
-// succeeding with almost nothing.
-const minInstallMaps = 5
-
-// splitPoolFailures separates per-map failures of maps outside the built-in
-// ten into notes: a pool-only map that could not be extracted (it may be new
-// to the install's format), and a remembered non-built-in map whose re-extract
-// failed (its previous files are kept). A failure among the built-in ten always
-// stays an error, so a broken built-in map never passes silently. Fatal errors
-// that name no map stay errors too.
-func splitPoolFailures(errs []string, remembered []string) (failed, notes []string) {
+// splitPoolFailures separates per-map failures into errors and notes. An
+// Active Duty map (in pool) that fails is an error: the run is not applied.
+// Any other map's failure is a note: a remembered map keeps its previous files
+// ("re-extract failed; previous data kept"), a map the user turned on and that
+// failed is "not extracted; the other maps are unaffected". Fatal errors that
+// name no map stay errors. A nil pool (unreadable install pool) makes every
+// failed map a note, because none is known to be Active Duty.
+func splitPoolFailures(errs []string, pool []string, remembered []string) (failed, notes []string) {
 	kept := map[string]bool{}
 	for _, m := range remembered {
 		kept[m] = true
 	}
+	activeDuty := nameSet(pool)
 	for _, e := range errs {
 		name, detail, ok := strings.Cut(e, ": ")
 		switch {
-		case ok && !mappack.IsSupportedMap(name) && mappack.IsMapName(name) && kept[name]:
+		case ok && mappack.IsMapName(name) && activeDuty[name]:
+			failed = append(failed, e)
+		case ok && mappack.IsMapName(name) && kept[name]:
 			notes = append(notes, fmt.Sprintf("%s (re-extract failed; previous data kept): %s", name, detail))
-		case ok && !mappack.IsSupportedMap(name) && mappack.IsMapName(name):
-			notes = append(notes, fmt.Sprintf("%s (pool map, not extracted; the other maps are unaffected): %s", name, detail))
+		case ok && mappack.IsMapName(name):
+			notes = append(notes, fmt.Sprintf("%s (not extracted; the other maps are unaffected): %s", name, detail))
 		default:
 			failed = append(failed, e)
 		}
@@ -280,14 +296,16 @@ func splitPoolFailures(errs []string, remembered []string) (failed, notes []stri
 	return failed, notes
 }
 
-// dropPartialPoolOutput removes the staged output of every non-built-in map
-// that failed in this run, its pack directory and its render file together, so
-// the staged run holds either the whole new map or nothing for it. A remembered
-// map then carries its previous pack and geometry as a pair, never a mix.
-func dropPartialPoolOutput(d extractDirs, errs []string) {
+// dropPartialPoolOutput removes the staged output of every map that failed in
+// this run and is not Active Duty, its pack directory and its render file
+// together, so the staged run holds either the whole new map or nothing for
+// it. A remembered map then carries its previous pack and geometry as a pair,
+// never a mix. Active Duty failures stop the run, so their output is moot.
+func dropPartialPoolOutput(d extractDirs, errs []string, pool []string) {
+	activeDuty := nameSet(pool)
 	for _, e := range errs {
 		name, _, ok := strings.Cut(e, ": ")
-		if !ok || mappack.IsSupportedMap(name) || !mappack.IsMapName(name) {
+		if !ok || activeDuty[name] || !mappack.IsMapName(name) {
 			continue
 		}
 		_ = os.RemoveAll(filepath.Join(d.Maps, name))
@@ -302,31 +320,16 @@ func dropPartialPoolOutput(d extractDirs, errs []string) {
 	}
 }
 
-// writeAbsentRecord records, in the staged maps directory, which built-in maps
-// the last extraction found absent from the install. The import gate requires
-// the built-in ten minus this record. A nil list writes an empty record. Failing
-// to write it is not fatal: the gate then keeps requiring every built-in map.
-func writeAbsentRecord(mapsDir string, absent []string) {
-	var buf strings.Builder
-	for _, m := range absent {
-		if mappack.IsSupportedMap(m) {
-			buf.WriteString(m + "\n")
-		}
-	}
-	_ = os.WriteFile(filepath.Join(mapsDir, absentRecordName), []byte(buf.String()), 0o644)
-}
-
 // extractMapPacks is the map-pack entry the step calls. A variable so a test
-// can hand the step an install with a supported map's radar pack missing,
+// can hand the step an install with a selected map's radar pack missing,
 // which needs no real VPK fixture.
 var extractMapPacks = mappack.ExtractMapPacksAndGeometry
 
-// missingPackErrors reports every supported map that has no radar pack in the
-// install: one "<map>: ..." error per map that the pack step neither wrote nor
-// already reported as a failure. A supported map with no pack is a failed
-// step (the run is not promoted), never a silent skip. The caller passes the
-// step's written maps and its per-map errors.
-func missingPackErrors(maps []mappack.ExtractResult, errs []string, skipped []string) (missing, skippedNotes []string) {
+// missingPackErrors reports every selected map that has no radar pack in the
+// install and was neither written nor already reported as a failure. An Active
+// Duty map with no pack is an error. A map the install does not have (no map
+// VPK: skipped) is a note, and so is a selected non-pool map with no pack.
+func missingPackErrors(maps []mappack.ExtractResult, errs []string, skipped []string, sel mapSelection) (missing, skippedNotes []string) {
 	have := make(map[string]bool, len(maps)+len(errs))
 	for _, m := range maps {
 		have[m.Map] = true
@@ -340,19 +343,17 @@ func missingPackErrors(maps []mappack.ExtractResult, errs []string, skipped []st
 	for _, m := range skipped {
 		skip[m] = true
 	}
-	present := 0
-	for _, m := range mappack.BuiltinMaps() {
+	activeDuty := nameSet(sel.Pool)
+	for _, m := range sel.Selected {
 		switch {
 		case have[m]:
-			present++
 		case skip[m]:
 			skippedNotes = append(skippedNotes, fmt.Sprintf("%s: not in the CS2 install (skipped)", m))
-		default:
+		case activeDuty[m]:
 			missing = append(missing, fmt.Sprintf("%s: no radar pack in the CS2 install", m))
+		default:
+			skippedNotes = append(skippedNotes, fmt.Sprintf("%s: no radar pack in the CS2 install (not extracted)", m))
 		}
-	}
-	if present < minInstallMaps && len(missing)+len(skippedNotes) > 0 {
-		missing = append([]string{fmt.Sprintf("the CS2 install has only %d of the %d built-in maps; it looks partial or empty", present, len(mappack.BuiltinMaps()))}, missing...)
 	}
 	return missing, skippedNotes
 }

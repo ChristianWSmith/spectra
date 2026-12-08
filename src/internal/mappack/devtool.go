@@ -949,19 +949,19 @@ func (dt *devTool) cmdWorldcol(args []string) int {
 			return 2
 		}
 	}
-	maps := SupportedWorldCollisionMaps()
-	if want != "" {
-		if !IsMapName(want) {
-			dt.errorf("worldcol: %q is not a supported map (have: %s)\n",
-				want, strings.Join(maps, " "))
-			return 1
-		}
-		maps = []string{want}
-	}
 	cs2, err := devToolCS2Dir(dt.manual)
 	if err != nil {
 		dt.errorf("cs2find: %v\n", err)
 		return 1
+	}
+	maps := OfferedMapNames(cs2)
+	if want != "" {
+		if !IsMapName(want) {
+			dt.errorf("worldcol: %q is not a map name (have: %s)\n",
+				want, strings.Join(maps, " "))
+			return 1
+		}
+		maps = []string{want}
 	}
 	dir := out
 	if dir == "" {
