@@ -407,6 +407,12 @@ func ExtractIcons(cs2Dir, outDir string, opts ...ExtractOption) (names []string,
 	for _, opt := range opts {
 		opt(&cfg)
 	}
+	// Announce the step before the work token is awaited and the VPK opened:
+	// a zero call against the static part of the job list (the map icons are
+	// enumerated after the open, and restate the total then).
+	if cfg.progress != nil {
+		cfg.progress(0, len(extractTableNames))
+	}
 	release := cfg.acquireSharedToken("icons")
 	defer release()
 	pak := resolvePak(cs2Dir)
@@ -446,6 +452,9 @@ func ExtractIcons(cs2Dir, outDir string, opts ...ExtractOption) (names []string,
 			continue // another asset in the dir — not a map icon
 		}
 		jobs = append(jobs, iconJob{name: key, file: mapIconFile(key), vpkPath: path})
+	}
+	if cfg.progress != nil {
+		cfg.progress(0, len(jobs))
 	}
 	for i, job := range jobs {
 		if msg := extractIcon(v, outDir, job); msg != "" {

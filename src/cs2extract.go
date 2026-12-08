@@ -122,8 +122,7 @@ func runCS2Extraction(cs2Dir string, sel mapSelection, progress func(family, sta
 	}
 	defer run.end()
 	packs, render := stepMapPacks(cs2Dir, run.staged, sel, rememberedMaps(data.MapsDir(), data.RenderGeometryDir()),
-		sink(assetFamilyMapPacks, assetStageExtract),
-		sink(assetFamilyMapPacks, assetStageGeometry), b)
+		sink(assetFamilyMapPacks, assetStageExtract), b)
 	rep.Steps = append(rep.Steps,
 		packs,
 		render,
@@ -185,16 +184,16 @@ type mapSelection struct {
 // stepMapPacks extracts the radar map packs into d.Maps and, in the same run,
 // each selected map's render geometry (.render) into d.Render, which runs
 // inside that map's job under its budget token (mappack.WithRenderGeometry).
-// progress is the map-packs extract stage; geoProgress is its geometry stage.
+// progress is the map-packs stage: one stream for the pack and geometry work
+// of every map.
 // It returns the two report rows: map packs, then render geometry (the
 // geometry row's Errors are the per-map geometry failures).
-func stepMapPacks(cs2Dir string, d extractDirs, sel mapSelection, remembered []string, progress, geoProgress func(done, total int), b *budget.Budget) (packs, render extractStep) {
+func stepMapPacks(cs2Dir string, d extractDirs, sel mapSelection, remembered []string, progress func(done, total int), b *budget.Budget) (packs, render extractStep) {
 	if cs2Dir == "" {
 		return notFoundStep(stepNameMapPacks), notFoundStep(stepNameRender)
 	}
 	maps, geo, errs, err := extractMapPacks(cs2Dir, d.Maps,
 		mappack.WithProgress(progress),
-		mappack.WithGeometryProgress(geoProgress),
 		mappack.WithBudget(b),
 		mappack.WithRenderGeometry(d.Render),
 		mappack.WithRememberedMaps(remembered),

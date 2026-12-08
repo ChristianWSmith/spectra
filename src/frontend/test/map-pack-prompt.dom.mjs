@@ -544,6 +544,54 @@ click(primary());
 await sleep(120);
 check('the note names the map', $('[role=status]').some((p) => p.textContent.includes('Note: cs_office')), JSON.stringify($('[role=status]').map((p) => p.textContent)));
 
+console.log('P. one overall read: never backward, no 100% until the promote closes');
+globalThis.__stub = withStatus({ icons: false, sounds: false });
+const readPct = [];
+const samplePct = () => {
+  const d = panel()?.querySelector('.chip-detail')?.textContent || '';
+  const m = d.match(/(\d+)%/);
+  if (m) readPct.push(Number(m[1]));
+};
+let releasePromote;
+let parked = false;
+globalThis.__stub.extractAll = async () => {
+  const steps = [
+    ['map-packs', 0, 0], ['map-packs', 0, 2], ['map-packs', 1, 2], ['map-packs', 2, 2],
+    ['icons', 0, 2], ['icons', 1, 2], ['icons', 2, 2],
+    ['sounds', 0, 2], ['sounds', 2, 2],
+    ['weapons', 0, 1], ['weapons', 1, 1],
+    ['promote', 0, 0],
+  ];
+  for (const [family, done, total] of steps) {
+    emitProgress({ family, stage: family === 'promote' ? 'promote' : 'extract', done, total });
+    await sleep();
+    samplePct();
+  }
+  await new Promise((r) => {
+    parked = true;
+    releasePromote = r;
+  });
+  emitProgress({ family: 'promote', stage: 'promote', done: 1, total: 1 });
+  await sleep();
+  samplePct();
+  return { cs2Dir: '', steps: [
+    { name: 'map packs', count: 2, items: [], errors: [] },
+    { name: 'render geometry', count: 2, items: [], errors: [] },
+    { name: 'icons', count: 2, items: [], errors: [] },
+    { name: 'sounds', count: 2, items: [], errors: [] },
+    { name: 'weapons', count: 1, items: [], errors: [] },
+  ] };
+};
+await maybePrompt();
+click(primary());
+for (let i = 0; i < 300 && !parked; i++) await sleep(10); // the steps before the promote park the run
+check('the read shows a percentage while it runs', readPct.length > 0, JSON.stringify(readPct));
+check('never backward', readPct.every((v, i) => i === 0 || v >= readPct[i - 1]), JSON.stringify(readPct));
+check('no 100% before the promote closes', !readPct.includes(100), JSON.stringify(readPct));
+check('the finishing step keeps a percentage under 100', readPct.at(-1) < 100 && readPct.at(-1) > 90, JSON.stringify(readPct));
+releasePromote();
+await sleep(120);
+
 // Uncaught errors and rejections anywhere in the run fail it.
 if (errors.length) failures += errors.length;
 console.log(failures === 0 ? '\nALL PASS' : `\n${failures} FAILURE(S)`);

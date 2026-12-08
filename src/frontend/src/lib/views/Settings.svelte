@@ -39,7 +39,7 @@
     onAssetProgress,
     errText,
   } from '../services.js';
-  import { extractAllAssets, assetFamilyForStep, FINISHING_LABEL } from '../assets.js';
+  import { extractAllAssets } from '../assets.js';
   // The staged-rule edits are view-local working state (AGENTS "State
   // placement"): the process-scoped registry keeps an accepted-but-
   // uncommitted loadout across navigation, so returning to Settings still
@@ -451,47 +451,13 @@
   let mpMsg = $state('');
   let mpNotes = $state([]);
   let mpError = $state('');
-  // Live extraction progress: mpStep names the family step currently
-  // running (set before each awaited call in doExtract), mpProgress holds
-  // the last spectra:asset-progress payload ({family, stage, done, total})
-  // — every family emits one now (mappackservice.go's shared emitter), so
-  // each step renders the determinate bar from its own numbers.
-  let mpStep = $state('');
-  let mpProgress = $state(null);
-
-  // The payload of the step CURRENTLY running, gated on that step's own
-  // family (assets.js assetFamilyForStep): a stale payload from the
-  // previous step or a concurrent run's payload for another family never
-  // drives this display. Null between steps → StatusChip's indeterminate
-  // spinner (block mode, progress 0) — never a pretended percentage.
-  const mpStepProgress = $derived(
-    mpProgress && mpProgress.family === assetFamilyForStep(mpStep) ? mpProgress : null,
-  );
-
-  // 0 = the indeterminate spinner (StatusChip block mode), a real 0..1 =
-  // the ring plus its percentage in the details line underneath.
-  const mpPct = $derived(
-    mpStepProgress && mpStepProgress.total > 0
-      ? Math.min(1, mpStepProgress.done / mpStepProgress.total)
-      : 0,
-  );
-
-  // The details line under the block-mode indicator: the running step's
-  // name plus its honest counts — byte-for-byte MapPackPrompt's
-  // stepDetail (the identical site there), the counts only while that
-  // step's own payload has any (between steps the line is the step name
-  // alone).
-  const mpDetail = $derived(
-    mpStep === FINISHING_LABEL
-      ? S.common.cs2Finishing
-      : mpStep
-        ? `${S.fill(S.common.cs2StepDetail, { step: mpStep })}${
-            mpStepProgress && mpStepProgress.total > 0
-              ? ` ${S.fill(S.common.cs2StepCount, { done: mpStepProgress.done, total: mpStepProgress.total })}`
-              : ''
-          }`
-        : '',
-  );
+  // Live extraction progress: mpRun is the overall read of the running
+  // extraction (assets.js extractAllAssets' onProgress snapshot: one value
+  // from start to finish, never backward, under 1 until the run is applied),
+  // null between runs. The same snapshot drives MapPackPrompt.
+  let mpRun = $state(null);
+  const mpPct = $derived(mpRun ? mpRun.value : 0);
+  const mpDetail = $derived(mpRun ? mpRun.detail : '');
 
   // Subscribe for the whole view lifetime; the unsubscribe is the $effect
   // cleanup (the pattern documented at services.js onEvent). Only the
@@ -510,7 +476,6 @@
   $effect(() => {
     const off = onAssetProgress((p) => {
       if (!p) return;
-      if (p.family === assetFamilyForStep(mpStep)) mpProgress = p;
       if (p.total > 0 && p.done >= p.total) refreshManifests();
     });
     return off;
@@ -572,7 +537,7 @@
   // sounds) whose result message names what succeeded ("…N map packs, M
   // icons, K sounds") and what failed (every part is attempted even when
   // the first one fails). This view keeps the render: the mpBusy gate,
-  // the mpStep label in StatusChip's details line, and the refreshes in
+  // the mpRun snapshot in StatusChip's details line, and the refreshes in
   // finally.
   async function doExtract() {
     mpBusy = true;
@@ -582,11 +547,11 @@
     // Drop any progress a previous run (or MapPackPrompt's own extract)
     // left behind — the first spectra:asset-progress of THIS run replaces
     // it; without this the bar could open at a stale "18 of 18".
-    mpProgress = null;
+    mpRun = null;
     try {
       const out = await extractAllAssets({
         dir: mpStatus?.path || '',
-        onStep: (label) => (mpStep = label),
+        onProgress: (snap) => (mpRun = snap),
       });
       mpMsg = out.msg;
       mpNotes = out.notes || [];
@@ -623,8 +588,7 @@
       }
       // Step label + progress die with the run — the row below renders
       // only while mpBusy AND a step is armed.
-      mpStep = '';
-      mpProgress = null;
+      mpRun = null;
       mpBusy = false;
     }
   }
@@ -1375,11 +1339,10 @@
     <!-- Live extraction progress: the app's ONE progress widget
          (StatusChip) in BLOCK mode — the centered ring/spinner with its
          details text underneath, the presentation every progress display
-         outside a table cell uses (PRODUCT.md "### Defaults"). Every
-         family drives it with real numbers from spectra:asset-progress
-         (gated to the running step's own family); between steps the
-         indicator stays the indeterminate spinner. -->
-    {#if mpBusy && mpStep}
+         outside a table cell uses (PRODUCT.md "### Defaults"). It shows
+         the one overall read (assets.js), so it never resets between
+         steps; before the first payload it is the spinner. -->
+    {#if mpBusy && mpRun}
       <p class="muted" role="status">
         <StatusChip block progress={mpPct} detail={mpDetail} />
       </p>

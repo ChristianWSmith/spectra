@@ -45,34 +45,105 @@ const fullRun = () => report([
 ]);
 bindings.handlers.ExtractAll = () => fullRun();
 
-test('assetFamilyForStep: every step label maps to its Go-emitted payload family', () => {
-  // The wire values are the Go consts in mappackservice.go — all three
-  // families emit spectra:asset-progress through the one shared emitter.
-  assert.equal(assets.assetFamilyForStep('map data'), 'map-packs');
-  assert.equal(assets.assetFamilyForStep('icons'), 'icons');
-  assert.equal(assets.assetFamilyForStep('sounds'), 'sounds');
-  assert.equal(assets.assetFamilyForStep('weapon data'), 'weapons');
-  // The finishing label is no family: the renderers show no bar or count for it.
-  assert.equal(assets.assetFamilyForStep(assets.FINISHING_LABEL), '');
-  // Unknown/empty step (before onStep fires, after the run ends) matches
-  // no payload family → the renderers fall back to the indeterminate bar
-  // (total 0 → StatusChip's animated bar, never a fabricated percentage).
-  assert.equal(assets.assetFamilyForStep(''), '');
-  assert.equal(assets.assetFamilyForStep('something else'), '');
+test('createRunProgress: one overall value, monotone, under 1 until promote closes', () => {
+  const run = assets.createRunProgress();
+  const seen = [];
+  const feed = (family, done, total) => {
+    run.feed({ family, stage: 'extract', done, total });
+    seen.push(run.value());
+  };
+  assert.equal(run.value(), 0);
+  feed('map-packs', 0, 0); // announce: no denominator yet
+  feed('map-packs', 0, 7); // the count
+  for (let k = 1; k <= 7; k++) feed('map-packs', k, 7);
+  feed('icons', 0, 80);
+  feed('icons', 80, 80);
+  feed('sounds', 0, 103);
+  feed('sounds', 103, 103);
+  feed('weapons', 0, 1);
+  feed('weapons', 1, 1);
+  assert.ok(run.value() < 1, 'no 100% before the promote closes');
+  feed('promote', 0, 0);
+  assert.ok(run.value() < 1, 'the promote announcement is not done');
+  feed('promote', 1, 1);
+  assert.equal(run.value(), 1);
+  for (let i = 1; i < seen.length; i++) assert.ok(seen[i] >= seen[i - 1], `value went back at ${i}: ${seen}`);
+});
+
+test('createRunProgress: map data drives most of the read, weighted by its maps', () => {
+  const seven = assets.createRunProgress();
+  seven.feed({ family: 'map-packs', done: 0, total: 7 });
+  seven.feed({ family: 'map-packs', done: 3, total: 7 });
+  const three = assets.createRunProgress();
+  three.feed({ family: 'map-packs', done: 0, total: 3 });
+  three.feed({ family: 'map-packs', done: 3, total: 3 });
+  // Half of the map data is the same share of the read at any map count
+  // only when the step is the whole read; with one step it is 3/7 vs 1.
+  assert.ok(seven.value() < 0.5 && seven.value() > 0.2, `7 maps at 3 of 7: ${seven.value()}`);
+  assert.ok(three.value() > seven.value(), 'the same ticks read further along a smaller map set');
+});
+
+test('createRunProgress: a stale family payload never moves the read back', () => {
+  const run = assets.createRunProgress();
+  run.feed({ family: 'icons', done: 40, total: 80 });
+  const at = run.value();
+  run.feed({ family: 'map-packs', done: 1, total: 7 }); // the previous step, late
+  assert.equal(run.value(), at);
+});
+
+test('createRunProgress: the snapshot names the step, its kind and its own count', () => {
+  const run = assets.createRunProgress();
+  assert.equal(run.snapshot().label, 'map data');
+  run.feed({ family: 'map-packs', done: 2, total: 7 });
+  let snap = run.snapshot();
+  assert.equal(snap.kind, 'maps');
+  assert.deepEqual([snap.done, snap.total], [2, 7]);
+  run.feed({ family: 'icons', done: 0, total: 80 });
+  snap = run.snapshot();
+  assert.equal(snap.label, 'icons');
+  assert.equal(snap.kind, 'icons');
+  assert.deepEqual([snap.done, snap.total], [0, 80]);
+  assert.equal(assets.runDetail(snap), 'Reading icons… 0 of 80');
+});
+
+test('extractAllAssets: onProgress reports one overall value and clears with null', async () => {
+  bindings.resetCalls();
+  bindings.handlers.ExtractAll = () => {
+    runtime.fire('spectra:asset-progress', { family: 'map-packs', stage: 'extract', done: 0, total: 2 });
+    runtime.fire('spectra:asset-progress', { family: 'map-packs', stage: 'extract', done: 2, total: 2 });
+    runtime.fire('spectra:asset-progress', { family: 'icons', stage: 'extract', done: 0, total: 3 });
+    runtime.fire('spectra:asset-progress', { family: 'promote', stage: 'promote', done: 1, total: 1 });
+    return fullRun();
+  };
+
+  const snaps = [];
+  const out = await assets.extractAllAssets({ dir: '', onProgress: (snap) => snaps.push(snap) });
+
+  assert.equal(snaps.at(-1), null, 'the run ends with a null snapshot');
+  const live = snaps.slice(0, -1);
+  assert.ok(live.every((snap, i) => i === 0 || snap.value >= live[i - 1].value), 'monotone');
+  assert.ok(live.slice(0, -1).every((snap) => snap.value < 1), 'under 1 until promote');
+  assert.equal(live.at(-1).value, 1);
+  assert.equal(live.at(-1).detail, assets.runDetail({ family: 'promote', label: assets.FINISHING_LABEL, done: 0, total: 0 }));
+  assert.equal(out.error, '');
 });
 
 test('extractAllAssets: one ExtractAll call, dir forwarded, counts-only result', async () => {
   bindings.resetCalls();
   bindings.handlers.ExtractAll = () => fullRun();
 
-  const steps = [];
+  const snaps = [];
   const out = await assets.extractAllAssets({
     dir: '/games/cs2',
-    onStep: (label) => steps.push(label),
+    onProgress: (snap) => snaps.push(snap),
   });
 
-  // No progress payload in this run: only the armed first kind is reported.
-  assert.deepEqual(steps, ['map data']);
+  // No progress payload in this run: only the start snapshot (the map data
+  // step, at 0) and the end (null) are reported.
+  assert.equal(snaps.length, 2);
+  assert.equal(snaps[0].label, 'map data');
+  assert.equal(snaps[0].value, 0);
+  assert.equal(snaps[1], null);
   assert.deepEqual(bindings.calls.map((c) => c.method), ['ExtractAll']);
   assert.deepEqual(bindings.calls[0].args, ['/games/cs2']);
   assert.equal(out.msg, 'Extracted 2 maps, 120 icons, 45 sounds, 62 weapons.');
@@ -97,12 +168,15 @@ test('extractAllAssets: stage labels follow the payloads, finishing after the cl
     return fullRun();
   };
 
-  const steps = [];
-  const out = await assets.extractAllAssets({ dir: '', onStep: (label) => steps.push(label) });
+  const labels = [];
+  const out = await assets.extractAllAssets({
+    dir: '',
+    onProgress: (snap) => snap && labels.push(snap.label),
+  });
 
-  // The map label is armed first and not repeated; the closes that are
-  // followed by silence show Finishing rather than a stale family.
-  assert.deepEqual(steps, ['map data', 'icons', 'sounds', assets.FINISHING_LABEL, 'weapon data', assets.FINISHING_LABEL]);
+  // The map label is armed first and not repeated; the promote step is the
+  // finishing one, and it closes the read.
+  assert.deepEqual([...new Set(labels)], ['map data', 'icons', 'sounds', 'weapon data', assets.FINISHING_LABEL]);
   assert.equal(out.error, '');
 });
 
@@ -172,7 +246,7 @@ test('extractAllAssets: a rejected call fails every kind with its error', async 
   );
 });
 
-test('extractAllAssets: onStep follows the progress families as the run advances', async () => {
+test('extractAllAssets: the step label follows the progress families as the run advances', async () => {
   bindings.resetCalls();
   bindings.handlers.ExtractAll = () => {
     runtime.fire('spectra:asset-progress', { family: 'map-packs', stage: 'extract', done: 1, total: 2 });
@@ -182,12 +256,12 @@ test('extractAllAssets: onStep follows the progress families as the run advances
     return fullRun();
   };
 
-  const steps = [];
-  const out = await assets.extractAllAssets({ dir: '', onStep: (label) => steps.push(label) });
+  const labels = [];
+  const out = await assets.extractAllAssets({ dir: '', onProgress: (snap) => snap && labels.push(snap.label) });
 
-  // Each kind is armed once, on its first payload; the repeat map payload
-  // does not re-arm it, and weapons (no payload) is never armed.
-  assert.deepEqual(steps, ['map data', 'icons', 'sounds']);
+  // Each step is entered once, on its first payload; the repeat map payload
+  // does not re-enter it, and weapons (no payload) is never entered.
+  assert.deepEqual([...new Set(labels)], ['map data', 'icons', 'sounds']);
   assert.equal(out.error, '');
 });
 
