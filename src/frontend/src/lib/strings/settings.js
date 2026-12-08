@@ -92,6 +92,8 @@ export const settings = {
   fontSizeAria: 'Text size',
   colorblindLabel: 'Colorblind mode',
   colorblindHint: 'Swaps the colours for ones easier to tell apart, and adds shapes, patterns and labels across the app, the replay and heatmaps.',
+  appearLabel: 'Animate new content',
+  appearHint: 'New pages, panels and rows fade and rise in as they arrive. Off shows them at once; reduced motion turns it off too.',
   overridesHint: 'CSS overrides — layered on the base theme and text size.',
   overridesAria: 'CSS overrides',
   overridesNote: 'Clicking a button again replaces its rule. Edits apply as you type.',

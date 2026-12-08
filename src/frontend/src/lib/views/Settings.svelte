@@ -53,6 +53,7 @@
   import { getTheme, applyTheme } from '../theme.js';
   import { getFontSize, applyFontSize, reconcileFontSize, FONT_SIZES } from '../fontsize.js';
   import { getColorblind, applyColorblind, reconcileColorblind } from '../colorblind.js';
+  import { getAppear, applyAppear, reconcileAppear } from '../appear.js';
   import { applyPreset, resetText } from '../cssoverrides.js';
   import {
     getCachedOverrides,
@@ -128,6 +129,16 @@
     error = '';
     colorblind = applyColorblind(on);
     setPref('colorblind', colorblind).catch((e) => (error = errText(e)));
+  }
+
+  // Appear animations: one on/off switch, default on. applyAppear takes effect on the next
+  // arrival; the kvstore pref is durable and reconciles on boot like the colorblind mode.
+  let appear = $state(getAppear());
+
+  function setAppear(on) {
+    error = '';
+    appear = applyAppear(on);
+    setPref('appearance', appear).catch((e) => (error = errText(e)));
   }
 
   // CSS overrides: a stylesheet layered on the base theme and size. The text is
@@ -969,6 +980,9 @@
     reconcileColorblind()
       .then((v) => (colorblind = v))
       .catch(() => {});
+    reconcileAppear()
+      .then((v) => (appear = v))
+      .catch(() => {});
     // CSS overrides: the kvstore copy wins over the cache. Applied only if the
     // user has not typed into the editor while the read was in flight.
     const seenOverrides = overrides;
@@ -1404,6 +1418,18 @@
         <span>{S.settings.colorblindLabel}</span>
       </label>
       <span class="muted">{S.settings.colorblindHint}</span>
+    </div>
+    <div class="row-between">
+      <label class="filt-check" for="sett-appear">
+        <input
+          id="sett-appear"
+          type="checkbox"
+          checked={appear}
+          onchange={(e) => setAppear(e.target.checked)}
+        />
+        <span>{S.settings.appearLabel}</span>
+      </label>
+      <span class="muted">{S.settings.appearHint}</span>
     </div>
     <div class="row-between">
       <span class="muted">{S.settings.overridesHint}</span>

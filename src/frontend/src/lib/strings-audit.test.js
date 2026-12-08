@@ -315,6 +315,7 @@ const HINT_KEYS = {
   'settings.themeHint': 'hint under the theme picker (default + persistence)',
   'settings.fontSizeHint': 'hint under the font-size picker (scale + persistence)',
   'settings.colorblindHint': 'hint under the colorblind switch (which colours change)',
+  'settings.appearHint': 'hint under the appear-animation switch (what animates, how to turn it off)',
   'settings.pluginsNoteTail': 'footnote tail for the plugin formats line',
   'settings.buildPluginNote': 'in-place note under the Build-plugin dialog title (what the dialog bundles)',
   'settings.trustModelNote': 'footnote stating the trust model (no auto-update)',

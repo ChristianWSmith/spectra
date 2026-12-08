@@ -3390,7 +3390,7 @@
   ];
 </script>
 
-<div class="view replay-view">
+<div class="view replay-view" data-no-animate>
   <!-- Main column — the FIRST child of the view (the landmark rail
        joins as its sibling when expanded, so both columns' headers
        share the same top line). Its first line is the top bar: the
