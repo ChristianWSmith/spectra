@@ -19,12 +19,27 @@ var sideJoinMacro = regexp.MustCompile(`\{\{SIDE_JOIN:(\w+):(\w+):(\w+)\}\}`)
 // stored metric has at least one row for the subject.
 var existsStoredMacro = regexp.MustCompile(`\{\{EXISTS_STORED:(\w+)\}\}`)
 
-// expandSideJoinMacros applies the side-join and exists-guard macros.
+// sideClassJoinMacro expands `{{SIDE_CLASS_JOIN:alias:src}}`: the join of a
+// round_player_sides-shaped row (named src in the statement) to its round side class, the
+// round_side_classes row of its side, under the name alias. That row names the side's class
+// and its team (the team's final side; ” for an unknown side).
+var sideClassJoinMacro = regexp.MustCompile(`\{\{SIDE_CLASS_JOIN:(\w+):(\w+)\}\}`)
+
+// sideClassJoinText is the side-class join of src (see sideClassJoinMacro), as the text it expands to.
+func sideClassJoinText(alias, src string) string {
+	return "JOIN round_side_classes AS " + alias + " ON " + alias + ".match_id = " + src + ".match_id AND " +
+		alias + ".round = " + src + ".round AND " + alias + ".side = " + src + ".side"
+}
+
+// expandSideJoinMacros applies the side-join, side-class-join and exists-guard macros.
 func expandSideJoinMacros(seed string) string {
 	seed = expandMacro(seed, sideJoinMacro, func(g []string) string {
 		a, src, col := g[1], g[2], g[3]
 		return "LEFT JOIN round_player_sides " + a + " ON " + a + ".match_id = " + src + ".match_id AND " +
 			a + ".round = " + src + ".round AND " + a + ".steam_id = " + src + "." + col
+	})
+	seed = expandMacro(seed, sideClassJoinMacro, func(g []string) string {
+		return sideClassJoinText(g[1], g[2])
 	})
 	return expandMacro(seed, existsStoredMacro, func(g []string) string {
 		return "WHERE EXISTS (SELECT 1 FROM " + metricSeedRef(g[1]) + ")"
@@ -70,6 +85,7 @@ func expandSetMacros(seed string) string {
 //	  {{RATIO_STORED:num:den}}     career ratio of two stored metrics' guarded sums
 //	expandSideJoinMacros (this file)
 //	  {{SIDE_JOIN:alias:src:col}}  the round_player_sides join for src.col
+//	  {{SIDE_CLASS_JOIN:alias:src}} the round_side_classes join of a round_player_sides-shaped src
 //	  {{EXISTS_STORED:name}}       career guard: the stored metric has a row
 //	expandRowMacros (this file)
 //	  {{DIM_SUM:name}}             per-dim sum of a stored metric (career grain)
@@ -77,6 +93,7 @@ func expandSetMacros(seed string) string {
 //	  {{ROUND_LABEL_COUNT:x}}      per-player count of counted rounds labelled x
 //	  {{SIDE_CLASS_COUNT:x}}       per-player count of side rounds classed x
 //	  {{FAKE_KILL}}                the fake-kill flag of a kill row
+//	  {{TEAM_ROUND_UTIL:agg}}      the team-by-round statement of a utility aggregate (agg over ue)
 //	  {{TOP_PER_MATCH:col}}        head of a match's top subject ranked by col
 //	  {{TOP_PER_MATCH_CLOSE}}      tail of that top-per-match statement
 //	  {{LIVE_EVENT:alias:kind}}    a live (non-post-match) event of one kind
@@ -145,6 +162,24 @@ const tradeOppsJoinText = "LEFT JOIN match_trade_opps mto ON mto.match_id = ps.m
 // roundClassRoundsJoinText joins a round_side_classes row to its round.
 const roundClassRoundsJoinText = "LEFT JOIN rounds ON round_side_classes.match_id = rounds.match_id AND round_side_classes.round = rounds.number"
 
+// teamRoundUtilMacro expands `{{TEAM_ROUND_UTIL:agg}}`: the whole statement of a team-by-round
+// utility metric. agg is the aggregate of one thrower's utility_events row (ue) over the grenades
+// the team threw in the round, humans only. The statement is driven by the side classes, so every
+// counted (team, round) has a row, 0 included: a missing row means no data. subject = the team's
+// final side, dim = the round.
+var teamRoundUtilMacro = regexp.MustCompile(`\{\{TEAM_ROUND_UTIL:([^{}]+)\}\}`)
+
+// teamRoundUtilText is the TEAM_ROUND_UTIL statement for one aggregate (see teamRoundUtilMacro).
+func teamRoundUtilText(agg string) string {
+	return "WITH tu AS (SELECT rps.round AS round, rsc.team AS team, " + agg + " AS v FROM utility_events AS ue " +
+		"JOIN round_player_sides AS rps ON rps.match_id = ue.match_id AND rps.round = ue.round AND rps.steam_id = ue.thrower " +
+		sideClassJoinText("rsc", "rps") + " " +
+		"WHERE ue.match_id = :match_id AND rsc.team <> '''' AND {{HUMAN:ue.thrower}} GROUP BY rps.round, rsc.team) " +
+		"SELECT rsc.team AS subject_key, CAST(rsc.round AS TEXT) AS dim, COALESCE(tu.v, 0) AS value " +
+		"FROM round_side_classes AS rsc LEFT JOIN tu ON tu.round = rsc.round AND tu.team = rsc.team " +
+		"WHERE rsc.match_id = :match_id AND rsc.team <> ''''"
+}
+
 // expandRowMacros applies the dim, count and human-guard macros to a seed text.
 func expandRowMacros(seed string) string {
 	seed = strings.ReplaceAll(seed, "{{TEAM_FREE}}", teamFreeText)
@@ -189,6 +224,9 @@ func expandRowMacros(seed string) string {
 	})
 	seed = expandMacro(seed, clutchStatMacro, func(g []string) string {
 		return "SELECT c.steam_id AS subject_key, '''' AS dim, " + g[1] + " AS value FROM clutch c WHERE {{HUMAN:c.steam_id}} GROUP BY c.steam_id"
+	})
+	seed = expandMacro(seed, teamRoundUtilMacro, func(g []string) string {
+		return teamRoundUtilText(g[1])
 	})
 	seed = expandMacro(seed, rollupHumanClose, func(g []string) string {
 		return "AND ({{HUMAN:" + g[1] + "}}) " + rollupCloseSQL
