@@ -118,4 +118,3 @@ func TestParseActiveDutyPoolMalformedAndMissing(t *testing.T) {
 		t.Errorf("empty dir pool = %v, want nil", pool)
 	}
 }
-
