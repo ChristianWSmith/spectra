@@ -30,8 +30,8 @@ export function isInFlight(job) {
 }
 
 // deriveLibraryRows(state, input) → { rows, links, pins }
-//   state:  { links: Map<matchId, jobId>, pins: string[] } from the previous call (empty on mount)
-//   input:  { jobs, matches, held: Map<jobId, job>, filtered }
+//   state:  { links: Map<matchId, jobId>, pins: string[], aliases: Map<jobId, key> } from the previous call (empty on mount)
+//   input:  { jobs, matches, held: Map<jobId, job>, filtered, starting: [{key, path, after, jobId}] }
 //     jobs     the jobs snapshot (every kind; only kind 'import' owns rows)
 //     matches  the match page's rows, in display order
 //     held     Map<jobId, { job, seen }>: import jobs that finished while their match row was not
@@ -42,11 +42,37 @@ export function isInFlight(job) {
 export function deriveLibraryRows(state, input) {
   const prevLinks = (state && state.links) || new Map();
   const prevPins = (state && state.pins) || [];
-  const { jobs = [], matches = [], held = new Map(), filtered = false } = input || {};
+  const prevAliases = (state && state.aliases) || new Map();
+  const { jobs = [], matches = [], held = new Map(), filtered = false, starting: entries = [] } = input || {};
 
   const importJobs = jobs.filter((j) => j.kind === 'import');
   const jobById = new Map(importJobs.map((j) => [j.id, j]));
   const matchIds = new Set(matches.map((m) => m.id));
+
+  // 0. Starting rows: an Import click draws its row at once, before the enqueue has replied, and
+  //    the row keeps the click's key (`s:<n>`) when the job takes it over. A job is bound to an
+  //    entry by the id the enqueue reply named, or, before that reply, by path among the import
+  //    jobs created after the click (id > after). Either order gives the same row. An entry whose
+  //    job is already keyed by another row (a re-click merged into an existing job) is a duplicate
+  //    and is dropped. Entries still without a job stay in `starting` and draw a starting row.
+  const aliases = new Map(prevAliases);
+  const starting = [];
+  for (const e of entries) {
+    let job = e.jobId ? jobById.get(e.jobId) || null : null;
+    if (!e.jobId) {
+      job = importJobs
+        .filter((j) => j.path === e.path && j.id > (e.after || 0) && !aliases.has(j.id))
+        .sort((a, b) => a.id - b.id)[0] || null;
+    }
+    if (job) {
+      if (!aliases.has(job.id)) aliases.set(job.id, e.key);
+      continue;
+    }
+    starting.push(e);
+  }
+  // An alias lives as long as its job is in the snapshot or held after finishing.
+  for (const id of [...aliases.keys()]) if (!jobById.has(id) && !held.has(id)) aliases.delete(id);
+  const keyOfJob = (id) => aliases.get(id) ?? rowKey.job(id);
 
   // 1. Links: a job that names its match owns that match's row.
   const links = new Map(prevLinks);
@@ -93,7 +119,18 @@ export function deriveLibraryRows(state, input) {
   // 3. Job-only rows: pending imports (no match row anywhere yet) ...
   for (const j of pendingImports) {
     if (linkedJobIds.has(j.id)) continue; // its match row is in the page (step 4)
-    push({ key: rowKey.job(j.id), jobId: j.id, matchId: 0, job: j, match: null });
+    push({ key: keyOfJob(j.id), jobId: j.id, matchId: 0, job: j, match: null });
+  }
+  // ... and the starting rows of Import clicks whose job has not been bound yet.
+  for (const e of starting) {
+    push({
+      key: e.key,
+      jobId: 0,
+      matchId: 0,
+      job: { id: 0, kind: 'import', path: e.path, status: 'queued', progress: 0, stage: 'queued', matchId: 0, error: '' },
+      match: null,
+      starting: true,
+    });
   }
   // ... and imports whose match is named by the job but absent from the page: in flight (or
   // held after finishing) and not explained by a facet.
@@ -102,7 +139,7 @@ export function deriveLibraryRows(state, input) {
       if (!j.matchId || matchIds.has(j.matchId)) continue;
       const live = isInFlight(j) ? j : (held.get(j.id) || {}).job || null;
       if (!live) continue;
-      push({ key: rowKey.job(j.id), jobId: j.id, matchId: j.matchId, job: live, match: null });
+      push({ key: keyOfJob(j.id), jobId: j.id, matchId: j.matchId, job: live, match: null });
     }
   }
 
@@ -112,7 +149,7 @@ export function deriveLibraryRows(state, input) {
     const owner = jobId != null && jobById.has(jobId) ? jobById.get(jobId) : null;
     const job = owner || activeByMatch.get(m.id) || null;
     push({
-      key: jobId != null ? rowKey.job(jobId) : rowKey.match(m.id),
+      key: jobId != null ? keyOfJob(jobId) : rowKey.match(m.id),
       jobId: jobId || 0,
       matchId: m.id,
       job,
@@ -132,7 +169,7 @@ export function deriveLibraryRows(state, input) {
   const byKey = new Map(all.map((r) => [r.key, r]));
   const pinnedRows = pins.map((k) => byKey.get(k)).filter(Boolean);
   const rest = all.filter((r) => !pinned.has(r.key));
-  return { rows: [...pinnedRows, ...rest], links, pins };
+  return { rows: [...pinnedRows, ...rest], links, pins, aliases, starting };
 }
 
 // The import jobs a view should hold as rows after they finish (see `held` above): those that

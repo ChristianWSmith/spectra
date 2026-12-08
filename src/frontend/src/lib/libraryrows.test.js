@@ -157,3 +157,117 @@ test('a match deleted and re-imported from the same path joins only the new job,
   assert.equal(after.links.get(11), 2, 'the new match joins the new job');
   assert.deepEqual(keys(after).sort(), ['j:2'], 'the deleted match and its finished job leave no row behind');
 });
+
+// Starting rows: an Import click draws its row before the enqueue replies; the job takes the row
+// over under the click's key, in either reply order, with no duplicate and no lingering entry.
+const start = (over) => ({ key: 's:1', path: '/demos/a.dem', after: 0, jobId: 0, call: 1, ...over });
+const runWith = (state, input) => deriveLibraryRows(state, input);
+
+test('a click draws a starting row at once: one row, keyed by the click, queued, no match', () => {
+  const r = runWith({}, { jobs: [], matches: [], starting: [start({})] });
+  assert.deepEqual(keys(r), ['s:1']);
+  assert.equal(r.rows[0].starting, true);
+  assert.equal(r.rows[0].job.status, 'queued');
+  assert.equal(r.rows[0].job.path, '/demos/a.dem');
+  assert.equal(r.rows[0].match, null);
+  assert.equal(r.starting.length, 1, 'still unbound: the entry stays');
+});
+
+test('the job created after the click takes the starting row over: the key does not change', () => {
+  const before = runWith({}, { jobs: [], matches: [], starting: [start({})] });
+  const after = runWith(before, { jobs: [job({ id: 91 })], matches: [], starting: before.starting });
+  assert.deepEqual(keys(after), ['s:1']);
+  assert.equal(after.rows[0].starting, undefined, 'the row is the job now');
+  assert.equal(after.rows[0].job.id, 91);
+  assert.equal(after.starting.length, 0, 'bound entries leave the starting list');
+});
+
+test('the enqueue reply first, the job second: the same key, one row', () => {
+  const r1 = runWith({}, { jobs: [], matches: [], starting: [start({ jobId: 91 })] });
+  assert.deepEqual(keys(r1), ['s:1']);
+  const r2 = runWith(r1, { jobs: [job({ id: 91 })], matches: [], starting: r1.starting });
+  assert.deepEqual(keys(r2), ['s:1']);
+  assert.equal(r2.rows[0].job.id, 91);
+});
+
+test('the job first, the reply second: the same key, one row', () => {
+  const r1 = runWith({}, { jobs: [job({ id: 91 })], matches: [], starting: [start({})] });
+  assert.deepEqual(keys(r1), ['s:1']);
+  const r2 = runWith(r1, { jobs: [job({ id: 91 })], matches: [], starting: [start({ jobId: 91 })] });
+  assert.deepEqual(keys(r2), ['s:1']);
+  assert.equal(r2.rows.length, 1);
+});
+
+test('no duplicate row when the job and the starting entry are both present, through the match landing', () => {
+  const r1 = runWith({}, { jobs: [job({ id: 91 })], matches: [], starting: [start({})] });
+  const r2 = runWith(r1, { jobs: [job({ id: 91, status: 'running', matchId: 0 })], matches: [match({ id: 10 })], starting: r1.starting });
+  assert.deepEqual(keys(r2), ['s:1']);
+  assert.equal(r2.rows.length, 1);
+  assert.equal(r2.rows[0].match.id, 10);
+});
+
+test('two clicks on the same path bind to two jobs in order, two rows', () => {
+  const r = runWith({}, {
+    jobs: [job({ id: 91 }), job({ id: 92 })],
+    matches: [],
+    starting: [start({ key: 's:1' }), start({ key: 's:2' })],
+  });
+  assert.deepEqual(keys(r), ['s:1', 's:2']);
+  assert.deepEqual(r.rows.map((x) => x.job.id), [91, 92]);
+  assert.equal(r.starting.length, 0);
+});
+
+test('a re-click merged into an existing job (same job id for both entries): one row, the duplicate is dropped', () => {
+  const r = runWith({}, {
+    jobs: [job({ id: 91 })],
+    matches: [],
+    starting: [start({ key: 's:1', jobId: 91 }), start({ key: 's:2', jobId: 91 })],
+  });
+  assert.deepEqual(keys(r), ['s:1']);
+  assert.equal(r.starting.length, 0, 'the second entry is a duplicate and does not linger');
+});
+
+test('a job created before the click is not taken by the click on the same path', () => {
+  const r = runWith({}, { jobs: [job({ id: 90 })], matches: [], starting: [start({ after: 95 })] });
+  assert.equal(r.rows.length, 2);
+  assert.deepEqual(r.rows.map((x) => x.key).sort(), ['j:90', 's:1'].sort());
+  assert.equal(r.starting.length, 1);
+});
+
+test('several files at once: each path binds its own job', () => {
+  const r = runWith({}, {
+    jobs: [job({ id: 91, path: '/demos/a.dem' }), job({ id: 92, path: '/demos/b.dem' }), job({ id: 93, path: '/demos/c.dem' })],
+    matches: [],
+    starting: [start({ key: 's:1', path: '/demos/a.dem' }), start({ key: 's:2', path: '/demos/b.dem' }), start({ key: 's:3', path: '/demos/c.dem' })],
+  });
+  assert.deepEqual(keys(r), ['s:1', 's:2', 's:3']);
+});
+
+test('already imported: the bound job is done and names an existing match, one row under the click key', () => {
+  const r = runWith({}, {
+    jobs: [job({ id: 91, status: 'done', matchId: 10 })],
+    matches: [match({ id: 10, status: 'ready' })],
+    starting: [start({ jobId: 91 })],
+  });
+  assert.deepEqual(keys(r), ['s:1']);
+  assert.equal(r.rows[0].match.id, 10);
+  assert.equal(r.rows.length, 1);
+});
+
+test('a refused or failed call leaves no job: the entry stays until the view drops it (it never shows a second row)', () => {
+  const r = runWith({}, { jobs: [], matches: [], starting: [start({ jobId: 91 })] });
+  assert.equal(r.rows.length, 1, 'the starting row is drawn while the reply is awaited');
+  assert.equal(r.starting.length, 1, 'the view drops entries whose call settled without a job');
+});
+
+test('view re-entered mid-call: no starting entries, the existing job row is keyed by its job', () => {
+  const r = runWith({}, { jobs: [job({ id: 91 })], matches: [], starting: [] });
+  assert.deepEqual(keys(r), ['j:91']);
+});
+
+test('an alias is pruned once its job leaves the snapshot', () => {
+  const r1 = runWith({}, { jobs: [job({ id: 91 })], matches: [], starting: [start({})] });
+  assert.equal(r1.aliases.get(91), 's:1');
+  const r2 = runWith(r1, { jobs: [], matches: [], starting: [] });
+  assert.equal(r2.aliases.size, 0);
+});

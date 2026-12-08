@@ -3377,29 +3377,39 @@ console.log('S3. import-dir row hands over to the library row with no gap');
   let armed = false;
   let samples = 0;
   let gaps = 0;
+  let twins = 0;
   const obs = new MutationObserver(() => {
     if (!armed) return;
     samples++;
     if (!inDir() && !inLib()) gaps++;
+    if (inDir() && inLib()) twins++;
   });
   obs.observe(document.body, { subtree: true, childList: true, characterData: true });
+  let atReply = null;
   bindings.handlers.ImportPaths = async () => {
+    // While the enqueue is pending: the starting row is already drawn, under the click's row node.
+    // The click runs the handler synchronously; one frame lets Svelte flush the click's state first.
+    await sleep(5);
+    atReply = { dir: inDir(), lib: inLib(), tr: hLibRows()[0] || null };
     // The enqueue replies; the job row lands in the jobs snapshot right after.
     await sleep(30);
     hJobs = [
       { id: 91, kind: 'import', path: hPath, status: 'queued', progress: 0, stage: 'queued', error: '', matchId: 0, createdAt: '2026-01-05T00:00:11Z', startedAt: null, finishedAt: null },
     ];
     fire('spectra:library-changed');
-    armed = true; // the handover proper: from the jobs reply to ready
     return [91];
   };
   const hBtn = [...(hDirRows().find((r) => r.textContent.includes('hand.dem'))?.querySelectorAll('.row-actions button') || [])].find(
     (b) => b.getAttribute('aria-label') === 'Import',
   );
+  armed = true; // from the click to ready: the file is in exactly one table at every mutation
   hBtn?.click();
   await sleep(80);
   check('the dir row is gone once Import is clicked', !inDir(), hDirRows().length + ' dir rows');
+  check('the starting row is drawn while the enqueue is pending', atReply && atReply.lib && !atReply.dir, JSON.stringify(atReply && { dir: atReply.dir, lib: atReply.lib }));
+  const startTr = atReply && atReply.tr;
   check('the library row for the queued job is drawn', inLib(), hLibRows().map((r) => r.textContent.replace(/\s+/g, ' ').slice(0, 50)).join(' | '));
+  check('the starting row is the same <tr> node after the job reply', !!startTr && hLibRows()[0] === startTr && startTr.isConnected, 'same=' + (hLibRows()[0] === startTr));
   // Match row lands (parsing), then the job is done and the page carries the ready match.
   hPageRows = [{ ...parsingRow, id: 92, path: hPath, map: 'de_nuke', status: 'parsing' }];
   hJobs = [{ id: 91, kind: 'import', path: hPath, status: 'running', progress: 0.5, stage: 'parse', error: '', matchId: 92, createdAt: '2026-01-05T00:00:11Z', startedAt: null, finishedAt: null }];
@@ -3418,8 +3428,10 @@ console.log('S3. import-dir row hands over to the library row with no gap');
     hLibRows().length === 1 && !hLibRows()[0].hasAttribute('data-pending-import'),
     hLibRows().length + ' rows',
   );
+  check('the library <tr> is the same node from the click to ready', !!startTr && hLibRows().length === 1 && hLibRows()[0] === startTr && startTr.isConnected, '');
+  check('the file is never in both tables at once', twins === 0, 'twins=' + twins);
   check(
-    'no mutation batch between the jobs reply and the ready row showed the file in neither table',
+    'no mutation batch from the click to ready showed the file in neither table',
     samples > 0 && gaps === 0,
     `samples=${samples} gaps=${gaps}`,
   );

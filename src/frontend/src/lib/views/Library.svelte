@@ -89,7 +89,12 @@
   // The table's ONE row list (libraryrows.js): libRows renders; rowState (links, pins) and the held
   // map are working memory across recomputes, written only by applyRows / applyJobs / setMatches.
   let libRows = $state([]);
-  let rowState = { links: new Map(), pins: [] };
+  let rowState = { links: new Map(), pins: [], aliases: new Map() };
+  // The Import clicks not yet settled (see doImportPaths): drawn as starting rows at once, bound
+  // to their job by the enqueue reply or by path, dropped when the call settles without a job.
+  let starting = $state([]);
+  let callSeq = 0;
+  let startSeq = 0;
   let held = new Map(); // jobId -> { job, seen }: a finished import whose match the page lacks yet
   let inFlightPrev = new Set();
   let jobsApplied = 0; // sequence of jobs replies; a page request records it to order itself against them
@@ -359,8 +364,9 @@
   // a jobs reply is authoritative for the rows that reply held, so those are dropped. A sort or
   // filter change (resetPins) releases the pinned rows into the new order.
   function applyRows() {
-    const r = deriveLibraryRows(rowState, { jobs, matches, held, filtered: searching });
-    rowState = { links: r.links, pins: r.pins };
+    const r = deriveLibraryRows(rowState, { jobs, matches, held, filtered: searching, starting });
+    rowState = { links: r.links, pins: r.pins, aliases: r.aliases };
+    starting = r.starting;
     libRows = r.rows;
   }
   function applyJobs(next) {
@@ -373,7 +379,7 @@
   function setMatches(rows, issued, resetPins = false) {
     matches = rows;
     for (const [id, h] of held) if (h.seen <= issued) held.delete(id);
-    if (resetPins) rowState = { links: rowState.links, pins: [] };
+    if (resetPins) rowState = { ...rowState, pins: [] };
     applyRows();
   }
 
@@ -608,17 +614,41 @@
     }
   }
 
+  // Starting rows (owner's ruling, with the hand-over rule): the row leaves the import-dir table
+  // at click time, and this view draws its job's row at the same moment, under the click's key.
+  // The entries are bound to their jobs as the enqueue reply and the jobs reads land (either order);
+  // an entry the call settles without a job is dropped here, and the caller restores the dir row.
+  // Returns { ok, unbound }: unbound counts the entries that settled without a job.
+  function dropCall(call) {
+    starting = starting.filter((e) => e.call !== call);
+    applyRows();
+  }
   async function doImportPaths(paths) {
     importError = '';
+    const call = ++callSeq;
+    // The newest job id at the click: a job created after this is the click's own (see libraryrows).
+    const after = jobs.reduce((m, j) => Math.max(m, j.id), 0);
+    const entries = paths.map((path) => ({ key: 's:' + ++startSeq, path, after, jobId: 0, call }));
+    starting = [...starting, ...entries];
+    applyRows();
+    let ids = [];
     try {
-      await importPaths(paths);
+      ids = (await importPaths(paths)) || [];
     } catch (e) {
       // The existing error path — the banner at the top of the view.
       // The return value tells callers the enqueue failed (the
       // import-dir row restores itself on false; owner, 2026-11-17).
       importError = errText(e);
-      return false;
+      dropCall(call);
+      return { ok: false, unbound: entries.length };
     }
+    // The reply names one job per path, in argument order: bind each entry by its id.
+    starting = starting.map((e) => {
+      if (e.call !== call) return e;
+      const i = entries.findIndex((x) => x.key === e.key);
+      return i >= 0 && ids[i] ? { ...e, jobId: ids[i] } : e;
+    });
+    applyRows();
     // Each refresh catches internally (error/demoError slots), so only
     // importPaths can fail the call — same behavior as the old single
     // try, with the outcome now reported to the caller. No demo-dir
@@ -627,7 +657,9 @@
     // job runs; job-done settles it locally.
     await refreshJobs();
     await refreshList();
-    return true;
+    const unbound = starting.filter((e) => e.call === call).length;
+    dropCall(call);
+    return { ok: true, unbound };
   }
 
   // Rescan the configured import dirs (Settings → "Import dirs"). The
@@ -725,10 +757,11 @@
       demoFiles.splice(at, 1);
       splicedImportRows.set(f.path, { file: f, at });
     }
-    const ok = await doImportPaths([f.path]);
-    if (!ok && at >= 0 && !demoFiles.some((x) => x.path === f.path)) {
+    const res = await doImportPaths([f.path]);
+    const back = !res.ok || res.unbound > 0; // no job for the file: the row comes back
+    if (back && at >= 0 && !demoFiles.some((x) => x.path === f.path)) {
       demoFiles.splice(Math.min(at, demoFiles.length), 0, f);
-      splicedImportRows.delete(f.path); // the enqueue failed: no job will ever settle this entry
+      splicedImportRows.delete(f.path); // no job will ever settle this entry
     }
   }
 
@@ -1112,7 +1145,7 @@
   <div class="dropzone">
     <!-- The body draws at once: no first-load hold (busy is only a refresh of rows already on screen). -->
     <LoadBox tag="div" class="lib-body" busy={load.busy && listReady} key={load.key} name="view:library">
-    {#if listReady && jobsReady && matches.length === 0 && jobs.length === 0 && !searching && !error}
+    {#if listReady && jobsReady && matches.length === 0 && jobs.length === 0 && starting.length === 0 && !searching && !error}
       <!-- Honesty gate: a FAILED list load must not also claim the
            library is empty (error above is the truth about why nothing
            is here); the claim returns when a retry clears it. -->
@@ -1155,7 +1188,7 @@
           {#each libRows as row (row.key)}
             {@const m = row.match}
             {@const live = row.job ? jobView(row.job) : null}
-            {@const activeJob = live && (live.status === 'queued' || live.status === 'running') ? live : null}
+            {@const activeJob = !row.starting && live && (live.status === 'queued' || live.status === 'running') ? live : null}
             {@const neverExt = m ? neverExtracted(m.extractedAt) : true}
             {@const rowPath = (m && m.path) || (live && live.path) || ''}
             {@const matchNames = m ? matchupTeams(m) : null}
