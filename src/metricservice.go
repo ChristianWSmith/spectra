@@ -160,8 +160,8 @@ func (s *MetricsService) markToggles(rows []models.MetricRow) error {
 // window), plus HasNext (another window follows) — see
 // store.ListMetricsPage / models.MetricListPage.
 // ListMetrics itself stays unbounded for its whole-library readers
-// (Match's pinned scoreboard columns, Reports' appendix,
-// CommandPalette's search), which are not changing.
+// (Match's pinned scoreboard columns, Reports' appendix), which are
+// not changing.
 func (s *MetricsService) ListMetricsPage(query string, originFilter string, formatFilter string, afterID int64, limit int) (*models.MetricListPage, error) {
 	page, err := s.st.ListMetricsPage(query, originFilter, formatFilter, afterID, limit)
 	if err != nil {

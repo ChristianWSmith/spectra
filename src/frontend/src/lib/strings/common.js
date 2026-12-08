@@ -60,16 +60,6 @@ export const common = {
   workIndicatorHoldTitle:
     'Background work is waiting to start until system memory rises above your Memory headroom setting.',
 
-  // command palette (CommandPalette.svelte — Ctrl/Cmd-K overlay)
-  commandPaletteLabel: 'Command palette', // Dialog accessible name
-  commandPalettePlaceholder: 'Type a command or search…', // search input placeholder
-  commandPaletteSearchLabel: 'Command palette search', // search input aria-label
-  commandPaletteNoResultsPrefix: 'No results for “', // empty state, before the echoed {query}
-  commandPaletteMoveHint: ' move', // footer: after the ↑↓ arrow glyphs
-  commandPaletteRunHint: 'Enter run', // footer
-  commandPaletteCloseHint: 'Esc close', // footer
-  commandPaletteToggleHint: 'Ctrl/⌘K toggle', // footer
-
   // economy curve panel (EconCurve.svelte — the hand-rolled SVG chart)
   econCurveEquipHeading: 'Equip value per round', // panel heading, equip metric
   econCurveNetWorthHeading: 'Team net worth per round', // panel heading, net-worth metric

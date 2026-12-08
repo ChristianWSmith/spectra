@@ -2,7 +2,7 @@
 //
 // Product rule: bots are never LISTED anywhere in the app — roster
 // tables, Scoreboard/stat cards, Combat/Utility/Heatmaps/Reports views,
-// player pickers, Profiles, CommandPalette, Library's player facet,
+// player pickers, Profiles, Library's player facet,
 // metric previews — EXCEPT as a replay substitute (a bot filling in for
 // a disconnected human: lib/replay/playercard.js presentAt, which is the
 // only reader that looks a bot up on purpose). Event-shaped rows (round

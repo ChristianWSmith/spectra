@@ -7,7 +7,7 @@
   // appears in the selected match, the career line when they do not)
   // behind a filter box.
   //
-  // Keyboard follows MatchPicker/CommandPalette: the filter input owns
+  // Keyboard follows MatchPicker: the filter input owns
   // focus, ↑↓ move the highlight, Enter selects, Esc closes (and returns
   // focus to the trigger); clicking outside closes. Rows are real buttons;
   // aria-activedescendant on the combobox points at the highlighted option.

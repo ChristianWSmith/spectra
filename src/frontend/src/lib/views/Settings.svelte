@@ -164,7 +164,7 @@
   onDestroy(() => overrideSaver.flush());
 
   // insertOverride: a light/dark or size button sets the base as well (the same
-  // setters the command palette and the size control use), then applies its rule
+  // setters the size control uses), then applies its rule
   // to the current text. applyPreset replaces the category's block, so the theme
   // (or size) rule is never stacked.
   function insertOverride(key) {

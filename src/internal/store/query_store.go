@@ -693,9 +693,9 @@ const (
 // row it named moves no other row's position. "" is the first-window
 // sentinel (no stored name can equal it).
 //
-// ListSavedQueries itself (the unbounded read CommandPalette's
-// whole-list fuzzy search needs) stays untouched — only the console's
-// list view pages.
+// ListSavedQueries itself (the unbounded read the paging tests use as
+// their reference order) stays untouched — only the console's list view
+// pages.
 func (s *Store) ListSavedQueriesPage(afterName string, limit int) (*models.SavedQueryPage, error) {
 	if limit <= 0 {
 		limit = ListSavedQueriesPageSize

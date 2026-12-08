@@ -1995,7 +1995,7 @@
   // the playhead or the loop — filter edits that keep ?tick=/?loop=
   // (navigateFilter re-pins them), every expandReplayHash round trip
   // (which also drops the consumed ?tick=), ?back= rewrites, and every
-  // scope-only navigation (the palette's saved-filter jump) which
+  // scope-only navigation (a saved-filter jump) which
   // resolves no promise at all.
   // THE rule is nav.entrySeedPlan over nav.entrySeed — the ONE resolution
   // source startEngine also uses (no second resolver may exist):
