@@ -10,6 +10,7 @@
     getAnalysisConfig,
     setAnalysisConfig,
     getEquipmentCatalog,
+    onAssetsChanged,
     recomputeAll,
     listPlugins,
     installPlugin,
@@ -532,6 +533,33 @@
       : '',
   );
 
+  // Re-read what CS2 extraction changes: the analysis config's extracted
+  // prices and the equipment catalog. The loadout cards, the editor and the
+  // catalog are answered from them, and the mount-time answer ("prices not
+  // extracted yet") would otherwise stick for the whole visit. Runs on
+  // every extraction, from any surface (this view's button or the first-run
+  // screen). A pristine form only: an unsaved trade edit is never clobbered.
+  // Staged loadout definitions live OUTSIDE cfg (stagedLoadouts), so this
+  // cannot touch them either.
+  function rereadExtractedPrices() {
+    if (tradeDirty) return;
+    cfgState
+      .track(getAnalysisConfig(), 'cfg', (c) => {
+        if (c) cfg = { ...cfg, ...c };
+        snapCfg();
+      })
+      .catch((e) => {
+        cfgError = errText(e);
+      });
+    getEquipmentCatalog()
+      .then((rows) => {
+        loCatalog = Array.isArray(rows) ? rows : [];
+      })
+      .catch(() => {
+        loCatalog = [];
+      });
+  }
+
   // One action, all four families: delegate to lib/assets.js — THE
   // shared extraction (map packs → equipment icons → replay
   // sounds) whose result message names what succeeded ("…N map packs, M
@@ -560,32 +588,9 @@
       await refreshMapPacks();
       await refreshIcons();
       await refreshSounds();
-      // The loadout cards, the editor and the equipment catalog read the
-      // analysis config + catalog, and THIS run just changed what they
-      // answer: the weapon job writes the extracted prices into the store
-      // during the run. Re-read both, or the mount-time answer ("prices
-      // not extracted yet") sticks for the rest of the visit and the
-      // loadout editor stays blocked even though extraction succeeded.
-      // A pristine form only — an unsaved trade edit is never clobbered.
-      // Staged loadout definitions live OUTSIDE cfg (stagedLoadouts), so
-      // this refresh cannot touch them either.
-      if (!tradeDirty) {
-        cfgState
-          .track(getAnalysisConfig(), 'cfg', (c) => {
-            if (c) cfg = { ...cfg, ...c };
-            snapCfg();
-          })
-          .catch((e) => {
-            cfgError = errText(e);
-          });
-        getEquipmentCatalog()
-          .then((rows) => {
-            loCatalog = Array.isArray(rows) ? rows : [];
-          })
-          .catch(() => {
-            loCatalog = [];
-          });
-      }
+      // The loadout cards' prices and catalog re-read on the
+      // onAssetsChanged signal (rereadExtractedPrices), which the
+      // extraction wrapper fires for this run too.
       // Step label + progress die with the run — the row below renders
       // only while mpBusy AND a step is armed.
       mpRun = null;
@@ -921,6 +926,15 @@
       dataBusy = false;
     }
   }
+
+  // Subscribed for the view's lifetime (the first-run screen extracts too):
+  // the prices and catalog re-read, and the counts refresh.
+  const offAssetsChanged = onAssetsChanged(() => {
+    rereadExtractedPrices();
+    refreshIcons();
+    refreshSounds();
+  });
+  onDestroy(offAssetsChanged);
 
   onMount(() => {
     error = ''; // the banner starts clean on every mount

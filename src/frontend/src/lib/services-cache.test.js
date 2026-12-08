@@ -1095,6 +1095,39 @@ test('getEquipmentCatalog caches, and an extraction flushes it', async () => {
   }
 });
 
+// onAssetsChanged is the extracted-data signal the views re-read on. It
+// fires when a run ENDS (success or failure), after the resets, so a
+// listener's read is fresh; an unsubscribed listener is not called.
+test('onAssetsChanged fires after each extraction run ends, and unsubscribes', async () => {
+  services.invalidate();
+  bindings.resetCalls();
+  bindings.handlers.GetEquipmentCatalog = () => [];
+  const seen = [];
+  const off = services.onAssetsChanged(() => seen.push(services.getEquipmentCatalog()));
+  try {
+    const before = services.getEquipmentCatalog();
+    await before;
+    bindings.handlers.ExtractAll = () => Promise.resolve({ cs2Dir: '/cs2', steps: [] });
+    await services.extractAll('/cs2');
+    assert.equal(seen.length, 1, 'a successful run fires once');
+    assert.notEqual(seen[0], before, 'the listener reads after the flush, not from the stale cache');
+    await seen[0];
+
+    bindings.handlers.ExtractAll = () => Promise.reject(new Error('promote failed'));
+    await assert.rejects(services.extractAll('/cs2'), /promote failed/);
+    assert.equal(seen.length, 2, 'a failed run fires too (a partial promote may have landed)');
+
+    off();
+    bindings.handlers.ExtractAll = () => Promise.resolve({ cs2Dir: '/cs2', steps: [] });
+    await services.extractAll('/cs2');
+    assert.equal(seen.length, 2, 'an unsubscribed listener is not called');
+  } finally {
+    off();
+    delete bindings.handlers.GetEquipmentCatalog;
+    delete bindings.handlers.ExtractAll;
+  }
+});
+
 test('closing the window (common:WindowClosing) stops the value drainer', async () => {
   assert.ok(listenerCount('common:WindowClosing') >= 1, 'the close event has a listener');
   fire('common:WindowClosing', null);

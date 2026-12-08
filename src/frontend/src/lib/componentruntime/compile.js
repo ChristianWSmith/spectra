@@ -172,7 +172,7 @@ export const BUILTIN_HELPERS = Object.freeze({
     metricStateWord: 'from metricstate.js',
     liveMetrics: 'from metricslive.svelte.js',
     economySource: 'from economysource.svelte.js',
-    loadIconManifest: 'the equipment and map icon manifest (one fetch per page load; resolves to an empty manifest when icons are not extracted)',
+    liveIconManifest: 'the equipment and map icon manifest as reactive state: read .value in the template or a $derived (null until the first load, then the manifest; the empty one when icons are not extracted). It re-reads after each CS2 extraction',
     iconURL: 'the icon URL for a canonical equipment name from a loaded manifest, or null (show the text instead)',
     fmtBytes: 'from fmt.js',
     fmtDate: 'from fmt.js',

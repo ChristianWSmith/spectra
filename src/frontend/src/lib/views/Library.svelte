@@ -33,7 +33,8 @@
   import { fmtBytes, fmtDuration, fmtDate, basename, neverExtracted } from '../fmt.js';
   import { listedPlayers } from '../players.js';
   import { teamNames, teamClass } from '../teams.js';
-  import { loadIconManifest, mapIconURL } from '../replay/icons.js';
+  import { mapIconURL } from '../replay/icons.js';
+  import { liveIconManifest } from '../iconmanifest.svelte.js';
   import { seed, remember } from '../viewstate.svelte.js';
   import { createImportNotice } from '../importnotice.js';
   import StatusChip from '../components/StatusChip.svelte';
@@ -145,15 +146,14 @@
   let error = $state('');
   let importError = $state('');
 
-  // The icons manifest, read ONCE per mount (the session memo in
-  // replay/icons.js means one fetch per page load): its `maps` half is
-  // what lets the Map column show a map's own logo. A missing/failed
-  // manifest resolves to the empty one and mapIconURL misses → the cell
-  // stays the bare map name, which is the whole fallback contract.
-  let iconManifest = $state(null);
-  loadIconManifest().then((m) => {
-    iconManifest = m;
-  });
+  // The icons manifest, live (iconmanifest.svelte.js): its `maps` half is
+  // what lets the Map column show a map's own logo. It re-reads after each
+  // CS2 extraction, so a first-run extraction shows the logos without a
+  // restart. A missing/failed manifest resolves to the empty one and
+  // mapIconURL misses → the cell stays the bare map name, which is the
+  // whole fallback contract.
+  const iconHolder = liveIconManifest();
+  const iconManifest = $derived(iconHolder.value);
 
   // Demos sitting in the configured import dirs (Settings → "Import
   // dirs") that are not in the library yet — each with a one-click

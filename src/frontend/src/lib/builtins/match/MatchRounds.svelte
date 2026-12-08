@@ -23,7 +23,7 @@
   import { WinnerCell } from 'spectra/helpers';
   import { readDimUnitAsReady, PENDING_UNIT, dimPres, fmtMetric, progressive } from 'spectra/helpers';
   import { ProfileLink } from 'spectra/helpers';
-  import { WeaponCell, loadIconManifest } from 'spectra/helpers';
+  import { WeaponCell, liveIconManifest } from 'spectra/helpers';
   import {
   DASH,
   separatorFlags,
@@ -82,14 +82,8 @@
 
   // The icon manifest, loaded once for the view: the kill feed's weapon cells draw the gun icon,
   // or the name when there is none (null until it loads).
-  let icons = $state(null);
-  $effect(() =>
-    whileCurrent((isCurrent) => {
-      loadIconManifest().then((m) => {
-        if (isCurrent()) icons = m;
-      });
-    }),
-  );
+  const iconHolder = liveIconManifest();
+  const icons = $derived(iconHolder.value);
 
   // The reads, each its own slot: the rounds, the roster, the team names, the side switches and the running score
   // (one unit). The table draws at once; its rows fill in as the rounds arrive, and each cell as its read does.

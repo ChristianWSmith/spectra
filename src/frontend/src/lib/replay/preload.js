@@ -59,6 +59,7 @@ import {
   getEvents,
   getBlindDurations,
   getChat,
+  onAssetsChanged,
 } from '../services.js';
 import { loadState } from './state.js';
 import { loadWorld } from './world.js';
@@ -229,6 +230,10 @@ for (const evt of [
 ]) {
   onEvent(evt, () => memos.clear());
 }
+// CS2 extraction (onAssetsChanged) is the same kind of change: a bundle
+// read before the first extraction keeps its missing radar/world data
+// until the memo drops, so the extraction's end drops it too.
+onAssetsChanged(() => memos.clear());
 
 // --- The library-job bail-out ------------------------------------------------
 // Every spectra:* data event clears services' readCache, and

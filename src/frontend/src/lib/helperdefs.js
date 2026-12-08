@@ -356,7 +356,8 @@ export { DEFAULT_CARDS, composedSequence, inSequence, isRawId, rawItems, sigmaOf
 export { liveMetricState, metricPresentation, metricStateTitle, metricStateWord } from './metricstate.js';
 export { liveMetrics } from './metricslive.svelte.js';
 export { economySource } from './economysource.svelte.js';
-export { iconURL, loadIconManifest } from './replay/icons.js';
+export { iconURL } from './replay/icons.js';
+export { liveIconManifest } from './iconmanifest.svelte.js';
 export { fmtBytes, fmtDate, fmtDuration, fmtMetric, fmtPatch, fmtPercent, plural } from './fmt.js';
 export { CONTROL_SELECTOR, openRow } from './keys.js';
 // Expandable-row tables: THE one-at-a-time rule over the host's own open-row

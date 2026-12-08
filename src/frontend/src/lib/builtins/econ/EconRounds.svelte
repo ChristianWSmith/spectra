@@ -12,7 +12,7 @@
   roundStartTick,
   roundEndTick,
   iconURL,
-  loadIconManifest,
+  liveIconManifest,
   roundWinnerName,
   roundWinnerTeam,
   lossPips,
@@ -45,14 +45,8 @@
   let deaths = $state(new Map());
   // The icon manifest (null until it loads). The death cells draw one skull per
   // death from teamcounter_skull; a missing icon (not extracted yet) keeps the number.
-  let icons = $state(null);
-  $effect(() =>
-    whileCurrent((isCurrent) => {
-      loadIconManifest().then((m) => {
-        if (isCurrent()) icons = m;
-      });
-    }),
-  );
+  const iconHolder = liveIconManifest();
+  const icons = $derived(iconHolder.value);
   const skullSrc = $derived(iconURL('teamcounter_skull', icons));
 
   // Each round's deaths, read as its own slot (progressive): a round's cell is the pending marker until its

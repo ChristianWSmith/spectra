@@ -368,6 +368,10 @@ svelteCompile(siSrc, 'SuggestInput.svelte', join(dir, 'suggestinput.js'));
 // The load state (a runes module) and the shell (a component) the view imports, compiled beside it.
 const { compileModule } = await import('svelte/compiler');
 writeFileSync(join(dir, 'loadstate.svelte.js'), compileModule(readFileSync('src/lib/loadstate.svelte.js', 'utf8'), { filename: 'loadstate.svelte.js', generate: 'client' }).js.code);
+const imSrc = readFileSync('src/lib/iconmanifest.svelte.js', 'utf8')
+  .replace("from './services.js'", `from '${fileURL('src/lib/services.js')}'`)
+  .replace("from './replay/icons.js'", `from '${fileURL('src/lib/replay/icons.js')}'`);
+writeFileSync(join(dir, 'iconmanifest.svelte.js'), compileModule(imSrc, { filename: 'iconmanifest.svelte.js', generate: 'client' }).js.code);
 const loadBoxSrc = readFileSync('src/lib/components/LoadBox.svelte', 'utf8').replace(
   "from '../componentruntime/sizememory.js'",
   `from '${fileURL('src/lib/componentruntime/sizememory.js')}'`,
@@ -384,6 +388,9 @@ const libSrc = readFileSync('src/lib/views/Library.svelte', 'utf8')
   // section-Q checks import, so the view and the test share one module
   // instance (the session memo + resetIconManifest()).
   .replace("from '../replay/icons.js'", `from '${fileURL('src/lib/replay/icons.js')}'`)
+  // the live icon-manifest holder: compiled beside the bundle (below) and
+  // pointed at the real services/icons modules, so its memo is the one section Q resets.
+  .replace("from '../iconmanifest.svelte.js'", `from '${fileURL(join(dir, 'iconmanifest.svelte.js'))}'`)
   .replace("from '../viewstate.svelte.js'", `from '${fileURL('src/lib/viewstate.svelte.js')}'`)
   .replace("from '../components/StatusChip.svelte'", "from './statuschip.js'")
   .replace("from '../components/SortTh.svelte'", "from './sortth.js'")
@@ -3109,6 +3116,60 @@ console.log('Q. the Map column shows the map logo when extracted, else bare text
   globalThis.fetch = realFetch;
   iconMods.resetIconManifest();
   rowsForFacet = prevRowsQ;
+  services.invalidate();
+}
+
+console.log('Q2. first-run extraction: the map logo appears on the open Library with no remount');
+{
+  const iconMods = await import(pathToFileURL('src/lib/replay/icons.js').href);
+  const realFetchQ2 = globalThis.fetch;
+  const manifestQ2 = {
+    extracted: true,
+    count: 1,
+    icons: { 'AK-47': '/api/icons/ak47.svg' },
+    maps: { de_mirage: '/api/icons/map_icon_de_mirage.svg' },
+    mapCount: 1,
+    note: '',
+  };
+  // Not extracted yet: the manifest endpoint answers 404 until the run ends.
+  let manifestReadyQ2 = false;
+  globalThis.fetch = (url) =>
+    String(url).includes('/api/icons/manifest.json') && manifestReadyQ2
+      ? Promise.resolve({ ok: true, json: async () => manifestQ2 })
+      : Promise.resolve({ ok: false });
+  const firstRowQ2 = { ...row, id: 73, path: '/d/first.dem', map: 'de_mirage' };
+  const prevRowsQ2 = rowsForFacet;
+  rowsForFacet = () => [firstRowQ2];
+  viewstate.resetViewState();
+  services.invalidate();
+  iconMods.resetIconManifest();
+  const tQ2 = document.createElement('div');
+  document.body.appendChild(tQ2);
+  const instQ2 = mount(mod.default, { target: tQ2, props: { query: {} } });
+  await sleep(150);
+  const cellQ2 = () =>
+    [...tQ2.querySelectorAll('.dropzone .data-table tbody tr:not([data-pending-import])')]
+      .find((tr) => tr.textContent.includes('de_mirage'))?.children[0];
+  check(
+    'Q2: before extraction the map cell is text-only',
+    !!cellQ2() && !cellQ2().querySelector('img') && cellQ2().textContent === 'de_mirage',
+    cellQ2() ? cellQ2().innerHTML : 'no cell',
+  );
+  manifestReadyQ2 = true;
+  bindings.handlers.ExtractAll = () => ({ steps: [] });
+  await services.extractAll('/cs2');
+  await sleep(150);
+  check(
+    'Q2: after first-run extraction the logo <img> appears with no remount',
+    !!cellQ2() && cellQ2().querySelector('img')?.getAttribute('src') === '/api/icons/map_icon_de_mirage.svg',
+    cellQ2() ? cellQ2().innerHTML : 'no cell',
+  );
+  delete bindings.handlers.ExtractAll;
+  await unmount(instQ2);
+  tQ2.remove();
+  globalThis.fetch = realFetchQ2;
+  iconMods.resetIconManifest();
+  rowsForFacet = prevRowsQ2;
   services.invalidate();
 }
 
