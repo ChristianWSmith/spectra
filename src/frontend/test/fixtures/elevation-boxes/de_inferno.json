@@ -1,0 +1,59 @@
+{
+  "_comment": "de_inferno: the owner's hand-drawn elevation boxes (x, y, w, h in world units; reference_z, above, below; optional z_min/z_max scope). Kept only as the truth to score the learned elevation marks against. The app does not read this file.",
+  "elevation_regions": [
+    {
+      "x": 861.4,
+      "y": -221.1,
+      "w": 110.5,
+      "h": 209.3,
+      "reference_z": 202,
+      "above": 80,
+      "below": 80
+    },
+    {
+      "x": 224.2,
+      "y": 402.8,
+      "w": 119.8,
+      "h": 234,
+      "reference_z": 49,
+      "above": 29,
+      "below": 29
+    },
+    {
+      "x": 950.4,
+      "y": 2568,
+      "w": 195.1,
+      "h": 160,
+      "reference_z": 193,
+      "above": 45,
+      "below": 45
+    },
+    {
+      "x": 1323,
+      "y": -122,
+      "w": 234.6,
+      "h": 163.2,
+      "reference_z": 204,
+      "above": 54,
+      "below": 54
+    },
+    {
+      "x": 1922,
+      "y": -391.9,
+      "w": 221.9,
+      "h": 305.7,
+      "reference_z": 208,
+      "above": 41,
+      "below": 41
+    },
+    {
+      "x": -510.2,
+      "y": -298.9,
+      "w": 244.2,
+      "h": 326.9,
+      "reference_z": 123,
+      "above": 93,
+      "below": 93
+    }
+  ]
+}

@@ -758,12 +758,12 @@ Canonical homes (extend these, don't fork them):
   and the CSV/JSON export shaping); match-static WORLD dataset →
   `lib/replay/world.js` (the once-per-match draw fetch with its side
   channels, the world normalization and the renderer/sfx pushes); radar
-  layer assignment + elevation-indicator rules →
-  `lib/replay/layers.js` (band convention + the REGION-ONLY threshold
-  rules with the optional per-box `z_min`/`z_max` floor scope —
-  indicators come only from `elevation_regions` boxes, never a
-  per-floor default — the renderer's `flightSplits` owns floor-crossing
-  flight splits).
+  layer assignment → `lib/replay/layers.js` (the band convention);
+  elevation marks → `lib/replay/elevation.js` (the above/below rule over
+  the learned floors served by `GET /api/elevation/<map>`: levels split
+  at 54u, 18u step height, 24u touch box, nearest column; no hand-drawn
+  boxes, no per-map numbers; the renderer's `flightSplits` owns
+  floor-crossing flight splits).
 - **CSS:** one unique prefix per component (`mp-` MatchPicker, `pk-`
   MapPackPrompt, `pp-` PlayerPicker, …); concept classes have one spelling
   in `style.css` — `.chip.badge-computed/.badge-inferred`, `.def`,

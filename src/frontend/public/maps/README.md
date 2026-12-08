@@ -53,10 +53,6 @@ maps/<mapName>/<radar file>  optional in the schema, never committed here:
       "z_max": -495
     }
   ],
-  "elevation_regions": [
-    { "x": 0, "y": 0, "w": 512, "h": 512, "reference_z": 0, "above": 128, "below": 128 },
-    { "x": 64, "y": 64, "w": 128, "h": 128, "reference_z": -768, "above": 64, "below": 10000, "z_max": -495 }
-  ],
   "sites": {},
   "spawns": {},
   "source": { "note": "provenance of the numbers above" }
@@ -105,51 +101,13 @@ maps/<mapName>/<radar file>  optional in the schema, never committed here:
     inherits the shared one). Layers inherit by default — the shared
     transform is verified for Nuke; override only when a map's layer
     genuinely uses different bounds.
-- `elevation_regions` — OPTIONAL world-space boxes `{x, y, w, h}`
-  (**min-corner + size** in world coords, half-open `[x, x+w) × [y, y+h)`
-  like the Z bands) with their own `reference_z`/`above`/`below` — the
-  ONLY source of T/⊥ indicator thresholds (region-only design: the layer
-  panels already say which floor an entity is on, so a mark is only
-  meaningful at an XY that could hold two heights — a catwalk over a
-  floor, palace over a ramp; an unboxed XY is declared unambiguous and
-  never marks). `reference_z` sits BETWEEN the box's two sampled
-  surfaces (their midpoint), `above`/`below` half the gap minus
-  headroom — so inside an ambiguous box BOTH surfaces always mark: an
-  entity at `z > reference_z + above` draws ⊥ below its marker, at
-  `z < reference_z - below` draws T above it (CS2's own orientation —
-  `CS2.md` "Radar elevation indicators"); between the two surfaces,
-  nothing draws. A pack with NO regions draws NO indicators — ever. Marks
-  draw for **players, the dropped/planted C4, and LANDED decoys**
-  (the rest icon) — never for in-flight utility, transient effects
-  (detonation pops, lingering smoke/fire), or death markers.
-  Never derived by the extractor — hand-authored (walk the corners +
-  stand on each of the two surfaces with `getpos_exact`). **This bundled
-  copy is their canonical home**: on every extraction the regions flow
-  into the data-dir pack in priority order bundled copy → the pack's
-  existing data-dir `meta.json` → none (`preserveElevation` in
-  `internal/mappack/extract.go`, fed the bundled bytes through
-  `mappack.WithBundledMeta` / `bundledMapMeta` in `mappackservice.go`),
-  so a refresh can never lose them, while a map extracted but never
-  bundled keeps whatever it already had. This key is the ONLY one that
-  flows: everything else in the fresh data-dir meta (radar, transform,
-  layers + Z bands, sites, spawns, `source.note`) is extractor-derived
-  and stays fresh. A refresh also DROPS stale per-floor `elevation`
-  keys — nothing reads them anymore.
-  - `z_min`/`z_max` — OPTIONAL floor scope for the box, half-open
-    `[z_min, z_max)` — the SAME convention as the layer bands, so a box
-    scoped to Nuke's lower band ends exactly where the upper band begins
-    (`z_max: -495`). An absent/non-finite bound leaves that side open
-    (no scope = the box applies on every floor, the default). A box
-    whose scope excludes the entity is skipped, not terminal — another
-    box at the same XY still decides (stack a lower-band and an
-    upper-band box at one spot if needed). Needed wherever a threshold
-    would misfire across bands: the catwalk ring's `z > -704` must never
-    mark upper-panel players standing over the same XY.
-  - **Ordering** — boxes match first-to-last: put a z-scoped box before
-    any unscoped box it overlaps (a scope is strictly narrower), then
-    smaller area first (a nested box must beat its container — Lobby
-    Platform sits inside T Roof's footprint). The checked-in pack data
-    follows this order.
+- **Elevation marks are not in `meta.json`.** The replay's above/below
+  marks (where two floors overlap on one radar picture) come from the
+  floors players have stood on in your imported matches. The server
+  serves them at `GET /api/elevation/<map>` and the replay reads them on
+  every open (`lib/replay/elevation.js`), so more matches on a map can
+  only add to them. A stale `elevation_regions` key in an old `meta.json`
+  is ignored.
 - `sites` / `spawns` — optional fractions or world points (bombsite centers,
   spawn anchors) for future overlays; empty objects today.
 - `source` — free-form provenance note (which overview txt / tabulation the
@@ -162,20 +120,18 @@ A **missing** meta.json → the replay view shows a "map not found" note and
 falls back to a blank grid derived from sample extents. A meta.json
 **without** `radar` (every bundled pack — `de_nuke`, `de_mirage`,
 `de_inferno`, `de_dust2`, `de_cache`, `de_anubis` ship transform + bands
-+ `elevation_regions`, no pixels) → transform applies, grid + players
-render, no radar pixels; the elevation marks work too, since regions are
-world-space data.
+, no pixels) → transform applies, grid + players
+render, no radar pixels; the elevation marks come from the learned floors,
+not from the pack.
 
 ## Acquisition posture
 
 Numeric metadata (transform constants) is our own JSON in-repo — facts, not
-artwork. The bundled packs (six maps) also carry the hand-derived
-`elevation_regions` (measured in-game with `getpos_exact`) and Nuke's
-layer Z bands, so end-users get elevation marks on a fresh install
-without extracting anything; extraction adds the pixels, keeps its own
-fresh metadata for every extractor-derived key, and carries these
-regions into the data-dir pack it writes — so the copy the app serves
-first (the data-dir one) keeps the marks too. Radar **pixels** are never
+artwork. The bundled packs carry the transform constants and, for Nuke, the layer
+Z bands. Elevation marks come from the learned floors, so they need no
+bundled data. Extraction adds the pixels and keeps its own fresh
+metadata for every key.
+Radar **pixels** are never
 bundled: official radars are Valve IP,
 and no placeholder/schematic art ships either. The only path to authentic
 map backgrounds is the in-app extractor (Settings → Map packs, or the
@@ -198,11 +154,8 @@ size (1024 source → 2048 px file, `radarUpscale` in
 extracted before that upscale shipped keep their smaller files — and
 `meta.json` keeps whatever it already declared — until you re-extract
 here. Every extractor-derived key is overwritten with the current game
-files; the one hand-authored input, your `elevation_regions` (see
-above), is MERGED in instead — the bundled copy's values win, falling
-back to the pack's own previous data-dir values only for maps with no
-bundled copy — and stale per-floor `elevation` keys are dropped on
-refresh: nothing reads them anymore.
+files. Elevation marks are not stored in the pack, so a refresh has nothing
+to keep for them.
 Without a re-extract, packs extracted before a feature shipped keep their
 old files: optional metadata does not appear on its own.
 

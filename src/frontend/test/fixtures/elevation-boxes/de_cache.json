@@ -1,0 +1,41 @@
+{
+  "_comment": "de_cache: the owner's hand-drawn elevation boxes (x, y, w, h in world units; reference_z, above, below; optional z_min/z_max scope). Kept only as the truth to score the learned elevation marks against. The app does not read this file.",
+  "elevation_regions": [
+    {
+      "x": 52.3,
+      "y": 442.7,
+      "w": 374.3,
+      "h": 65.2,
+      "reference_z": 1687,
+      "above": 63,
+      "below": 63
+    },
+    {
+      "x": -479.5,
+      "y": -797.4,
+      "w": 273.3,
+      "h": 357.4,
+      "reference_z": 1705,
+      "above": 84,
+      "below": 84
+    },
+    {
+      "x": 568.3,
+      "y": 494,
+      "w": 467.8,
+      "h": 309.9,
+      "reference_z": 1723,
+      "above": 15,
+      "below": 15
+    },
+    {
+      "x": -171.5,
+      "y": 1054.1,
+      "w": 655.5,
+      "h": 354.8,
+      "reference_z": 1780,
+      "above": 84,
+      "below": 84
+    }
+  ]
+}

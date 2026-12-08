@@ -1,0 +1,23 @@
+{
+  "_comment": "de_mirage: the owner's hand-drawn elevation boxes (x, y, w, h in world units; reference_z, above, below; optional z_min/z_max scope). Kept only as the truth to score the learned elevation marks against. The app does not read this file.",
+  "elevation_regions": [
+    {
+      "x": -75.4,
+      "y": -2188,
+      "w": 259.3,
+      "h": 392.6,
+      "reference_z": -75,
+      "above": 27,
+      "below": 27
+    },
+    {
+      "x": -1120,
+      "y": -168,
+      "w": 397,
+      "h": 480,
+      "reference_z": -222,
+      "above": 45,
+      "below": 45
+    }
+  ]
+}

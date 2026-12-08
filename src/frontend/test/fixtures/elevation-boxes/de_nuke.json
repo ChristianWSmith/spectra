@@ -1,0 +1,125 @@
+{
+  "_comment": "de_nuke: the owner's hand-drawn elevation boxes (x, y, w, h in world units; reference_z, above, below; optional z_min/z_max scope). Kept only as the truth to score the learned elevation marks against. The app does not read this file.",
+  "elevation_regions": [
+    {
+      "x": 320,
+      "y": -1228.6,
+      "w": 194.9,
+      "h": 361.4,
+      "reference_z": -322,
+      "above": 62,
+      "below": 62,
+      "z_min": -495
+    },
+    {
+      "x": 97.1,
+      "y": -1164.6,
+      "w": 170.9,
+      "h": 508.5,
+      "reference_z": -352,
+      "above": 56,
+      "below": 56,
+      "z_min": -495
+    },
+    {
+      "x": 448.8,
+      "y": -1818.5,
+      "w": 438.8,
+      "h": 297.4,
+      "reference_z": -328,
+      "above": 80,
+      "below": 80,
+      "z_min": -495
+    },
+    {
+      "x": 986.3,
+      "y": -828,
+      "w": 453.9,
+      "h": 580,
+      "reference_z": -327,
+      "above": 79,
+      "below": 79,
+      "z_min": -495
+    },
+    {
+      "x": 305,
+      "y": -334.03125,
+      "w": 670,
+      "h": 54.03125,
+      "reference_z": -260,
+      "above": 124,
+      "below": 124,
+      "z_min": -495
+    },
+    {
+      "x": 956,
+      "y": -978,
+      "w": 36,
+      "h": 698,
+      "reference_z": -260,
+      "above": 124,
+      "below": 124,
+      "z_min": -495
+    },
+    {
+      "x": 288,
+      "y": -949.8,
+      "w": 49,
+      "h": 657.8,
+      "reference_z": -260,
+      "above": 124,
+      "below": 124,
+      "z_min": -495
+    },
+    {
+      "x": 337,
+      "y": -1360,
+      "w": 607,
+      "h": 100.3,
+      "reference_z": -704,
+      "above": 56,
+      "below": 56,
+      "z_max": -495
+    },
+    {
+      "x": 881.8,
+      "y": -1360,
+      "w": 62.2,
+      "h": 1100,
+      "reference_z": -704,
+      "above": 56,
+      "below": 56,
+      "z_max": -495
+    },
+    {
+      "x": 337,
+      "y": -1360,
+      "w": 64.6,
+      "h": 807,
+      "reference_z": -704,
+      "above": 56,
+      "below": 56,
+      "z_max": -495
+    },
+    {
+      "x": 800,
+      "y": -338,
+      "w": 84.2,
+      "h": 78.6,
+      "reference_z": -704,
+      "above": 56,
+      "below": 56,
+      "z_max": -495
+    },
+    {
+      "x": -532.1,
+      "y": -1421,
+      "w": 803,
+      "h": 1173,
+      "reference_z": -331,
+      "above": 75,
+      "below": 75,
+      "z_min": -495
+    }
+  ]
+}
