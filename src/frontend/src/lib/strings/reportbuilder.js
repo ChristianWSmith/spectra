@@ -61,7 +61,7 @@ export const reportbuilder = {
   // preview
   previewHeading: 'Preview',
   preview: 'Preview',
-  running: 'Rendering…',
+  running: 'rendering…',
   targetHeading: 'Preview target',
   matchLabel: 'Match',
   playerLabel: 'Player',

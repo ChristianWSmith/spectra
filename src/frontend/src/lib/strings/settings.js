@@ -43,7 +43,7 @@ export const settings = {
   freeCopiesBusyTitle: 'An import is still running — try again once it finishes',
   freeCopiesEmptyTitle: 'No demo copies to free',
   freeCopiesTitle: 'Delete every demo copy from Spectra’s data folder',
-  freeing: 'Freeing…',
+  freeing: 'freeing…',
   freeAllCopies: 'Free all demo copies',
 
   // Import dirs panel
@@ -113,7 +113,7 @@ export const settings = {
   pluginPathAria: 'Plugin source path',
   browsePlugin: 'Browse…',
   choosePluginFileTitle: 'Choose the spectra-plugin.json file to install',
-  installing: 'Installing…',
+  installing: 'installing…',
   installFromPath: 'Install from path',
   noPluginsYet: 'No plugins installed yet.',
   metricsContributedTitle: 'Metrics contributed',

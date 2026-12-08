@@ -1115,7 +1115,7 @@ console.log('J. the plugin source row: the read-only display, the ONE file picke
     : '';
   check(
     'the button leaves Installing… once the call resolves (the reported stall must not recur)',
-    !!install && visibleInstall.includes('Install from path') && !visibleInstall.includes('Installing'),
+    !!install && visibleInstall.includes('Install from path') && !visibleInstall.includes('installing'),
     install ? `text=${visibleInstall.trim()} disabled=${install.disabled}` : 'missing',
   );
 
