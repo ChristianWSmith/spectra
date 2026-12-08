@@ -37,6 +37,7 @@
   import { seed, remember } from '../viewstate.svelte.js';
   import { createImportNotice } from '../importnotice.js';
   import StatusChip from '../components/StatusChip.svelte';
+  import { deriveLibraryRows, nextHeld, inFlightIds } from '../libraryrows.js';
   import SortTh from '../components/SortTh.svelte';
   import ConfirmDialog from '../components/ConfirmDialog.svelte';
   import SuggestInput from '../components/SuggestInput.svelte';
@@ -85,6 +86,13 @@
   let hasNext = $state(false);
   let loadingMore = $state(false);
   let jobs = $state([]);
+  // The table's ONE row list (libraryrows.js): libRows renders; rowState (links, pins) and the held
+  // map are working memory across recomputes, written only by applyRows / applyJobs / setMatches.
+  let libRows = $state([]);
+  let rowState = { links: new Map(), pins: [] };
+  let held = new Map(); // jobId -> { job, seen }: a finished import whose match the page lacks yet
+  let inFlightPrev = new Set();
+  let jobsApplied = 0; // sequence of jobs replies; a page request records it to order itself against them
   let jobProgress = $state(new Map()); // jobId -> latest progress payload
   // First-paint gates for the empty state — the loading ladder's rung 3
   // (the bare fallback: a centered spinner with its details text
@@ -219,10 +227,10 @@
     const pf = playerFilter;
     if (firstList) {
       firstList = false;
-      refreshList(sk, d, mf, pf);
+      refreshList(sk, d, mf, pf, true);
       return;
     }
-    const timer = setTimeout(() => refreshList(sk, d, mf, pf), 250);
+    const timer = setTimeout(() => refreshList(sk, d, mf, pf, true), 250);
     return () => clearTimeout(timer);
   });
 
@@ -230,16 +238,18 @@
   // (see refreshList/loadMore); non-reactive on purpose — it is not state.
   let listGen = 0;
 
-  async function refreshList(sk = sortKey, d = desc, mf = mapFilter, pf = playerFilter) {
+  async function refreshList(sk = sortKey, d = desc, mf = mapFilter, pf = playerFilter, resetPins = false) {
     // Any full (re)fetch restarts the window: cursor 0, replace — a sort/
     // filter change or a spectra:* refresh must never APPEND onto the
     // previous window's rows. listGen tags the fetch so a Load-more reply
     // that lands after a restart is dropped instead of appended.
+    // resetPins: a sort or filter change releases the pinned in-flight rows into the new order.
     const gen = ++listGen;
+    const issued = jobsApplied;
     try {
       await load.track(listMatchesPage('', sk, d, 0, PAGE_SIZE, { map: mf, player: pf }), libKey(sk, d, mf, pf), (page) => {
         if (gen !== listGen) return;
-        matches = (page && page.rows) || [];
+        setMatches((page && page.rows) || [], issued, resetPins);
         hasNext = !!(page && page.hasNext);
         applyRosters(page && page.rosters);
         error = '';
@@ -272,7 +282,7 @@
       if (gen !== listGen) return; // a refresh replaced the list meanwhile
       const seen = new Set(matches.map((m) => m.id));
       const add = ((page && page.rows) || []).filter((m) => !seen.has(m.id));
-      matches = [...matches, ...add];
+      setMatches([...matches, ...add], jobsApplied, true);
       hasNext = !!(page && page.hasNext);
       applyRosters(page && page.rosters);
       error = '';
@@ -313,9 +323,10 @@
   function refreshLibrary() {
     const jGen = ++jobsGen;
     const lGen = ++listGen;
+    const issued = jobsApplied;
     load
       .track(listJobs(), libKey(), (nextJobs) => {
-        if (jGen === jobsGen) jobs = nextJobs;
+        if (jGen === jobsGen) applyJobs(nextJobs);
       })
       .catch((e) => {
         if (jGen === jobsGen) error = errText(e);
@@ -329,7 +340,7 @@
         libKey(),
         (page) => {
           if (lGen !== listGen) return;
-          matches = (page && page.rows) || [];
+          setMatches((page && page.rows) || [], issued);
           hasNext = !!(page && page.hasNext);
           applyRosters(page && page.rosters);
           error = '';
@@ -343,11 +354,34 @@
       });
   }
 
+  // The row list's writers. applyJobs takes a jobs reply whole and records which finished imports
+  // the page does not show yet (held). setMatches takes a page reply whole; a page requested after
+  // a jobs reply is authoritative for the rows that reply held, so those are dropped. A sort or
+  // filter change (resetPins) releases the pinned rows into the new order.
+  function applyRows() {
+    const r = deriveLibraryRows(rowState, { jobs, matches, held, filtered: searching });
+    rowState = { links: r.links, pins: r.pins };
+    libRows = r.rows;
+  }
+  function applyJobs(next) {
+    held = nextHeld(held, inFlightPrev, next, new Set(matches.map((m) => m.id)), jobsApplied + 1);
+    inFlightPrev = inFlightIds(next);
+    jobsApplied++;
+    jobs = next;
+    applyRows();
+  }
+  function setMatches(rows, issued, resetPins = false) {
+    matches = rows;
+    for (const [id, h] of held) if (h.seen <= issued) held.delete(id);
+    if (resetPins) rowState = { links: rowState.links, pins: [] };
+    applyRows();
+  }
+
   async function refreshJobs() {
     const gen = ++jobsGen;
     try {
       await load.track(listJobs(), libKey(), (next) => {
-        if (gen === jobsGen) jobs = next;
+        if (gen === jobsGen) applyJobs(next);
       });
     } catch (e) {
       if (gen === jobsGen) error = errText(e);
@@ -454,10 +488,6 @@
     return parts.join(' + ');
   });
 
-  const activeJobs = $derived(
-    jobs.filter((j) => j.status === 'queued' || j.status === 'running'),
-  );
-
   const problemJobs = $derived(
     jobs
       .filter((j) => {
@@ -497,39 +527,17 @@
       : j;
   }
 
-  // progressByMatch powers the "parsing" chip on match rows.
-  // In-flight imports (a match row whose import job is still running) are pinned above the sorted
-  // list: their sort key is not settled yet, and the pinned position is the one the pending row had.
-  const importMatchIds = $derived(
-    new Set(activeJobs.filter((j) => j.kind === 'import' && j.matchId).map((j) => j.matchId)),
-  );
-  const displayMatches = $derived([
-    ...matches.filter((m) => importMatchIds.has(m.id)),
-    ...matches.filter((m) => !importMatchIds.has(m.id)),
-  ]);
-  const progressByMatch = $derived.by(() => {
-    const m = new Map();
-    for (const j of activeJobs) {
-      if (j.matchId) m.set(j.matchId, jobView(j));
-    }
-    return m;
-  });
+  // The row list is libRows (applyRows). A row without a match yet is a pending import; its live
+  // job is merged here, per row, at render time.
+  const pendingImports = $derived(libRows.filter((r) => !r.match));
 
-  // Synthetic rows: imports the queue owns but the matches table cannot
-  // show yet. A match row is only created after hash (and the copy stage,
-  // when copy-on-import is on — store.CreateMatchRow), so an import that
-  // is queued — or hashing/copying/parsing before its row lands — has NO
-  // match row at all. These
-  // jobs render as their own table rows built from `jobs` (kind=import,
-  // matchId 0), live-progress merged: the queued state is visible from the
-  // moment Enqueue returns, never as an invisible wait.
-  const pendingImports = $derived(
-    jobs
-      .filter(
-        (j) => j.kind === 'import' && !j.matchId && (j.status === 'queued' || j.status === 'running'),
-      )
-      .map(jobView),
-  );
+  // The queue's chip vocabulary for a job-only row: the same words a match row uses while the job
+  // runs (queued / parsing), so the handoff to the match row changes nothing on screen.
+  function jobChipStatus(j) {
+    if (j.status === 'running') return 'parsing';
+    if (j.status === 'done') return 'ready';
+    return j.status;
+  }
 
   // The import-dir card's CLAIM (owner, 2026-11-17): a scanned path is
   // held off this card while an import job over it is NON-TERMINAL
@@ -1142,137 +1150,82 @@
           </tr>
         {/snippet}
         {#snippet tbody()}
-          <!-- Queued/early imports: jobs with no match row yet (see
-               pendingImports) rendered as their own rows, ahead of the
-               match list — the visible half of the queue. -->
-          {#each pendingImports as job (job.id)}
-            <tr data-pending-import>
-              <td>—</td>
-              <!-- The importing demo's file name rides the SAME truncation
-                   every other demo name in this view uses (lib-demo-name,
-                   the 170px cap): an unbounded basename here is what used to
-                   inflate the Matchup column while the job ran, then collapse
-                   it the moment the match row landed. -->
-              <td><span class="mono lib-demo-name" title={job.path}>{basename(job.path)}</span></td>
-              <td class="num">—</td>
-              <td class="num">—</td>
-              <td class="num">—</td>
-              <td class="num">—</td>
-              <td class="num">—</td>
-              <td>—</td>
-              <td class="lib-status-col">
-                <StatusChip
-                  status={job.status}
-                  progress={job.progress}
-                  stage={job.stage}
-                  title={job.error || ''}
-                />
-              </td>
-              <td class="row-actions" onclick={(e) => e.stopPropagation()}>
-                <button
-                  class="btn small"
-                  title={cancelTitle(job.status)}
-                  aria-label={cancelLabel(job.status)}
-                  onclick={(e) => onCancelJob(job.id, e)}
-                >
-                  <span class="codicon codicon-close" aria-hidden="true"></span>
-                </button>
-              </td>
-            </tr>
-          {/each}
-          {#each displayMatches as m (m.id)}
-            <!-- Never-extracted presentation gate — the extracted_at
-                 stamp (fmt.js neverExtracted), NEVER the status: a
-                 reprocess keeps its old stamp (and values) mid-parse,
-                 while a fresh queued/parsing/failed row was never
-                 stamped by SaveExtracted. Such a row presents like the
-                 synthetic queued rows above: the demo's file name in
-                 Matchup and "—" wherever no value has ever been
-                 computed (no 0–0/0/0s). Size keeps its real value — it
-                 is known, and hiding real data would be a downgrade. -->
-            {@const neverExt = neverExtracted(m.extractedAt)}
-            <!-- The Matchup cell's names and both score cells share ONE
-                 colour rule: every colour on this row is the side that
-                 team STARTED on (teamClass over the row's stored
-                 sideSwitches — the team identity colour), never the side
-                 at match end. Sides switch at halftime, so the name's
-                 final side only picks WHICH start side it reads. -->
-            {@const matchNames = matchupTeams(m)}
-            <!-- The split score columns' sides, by FINAL side: the
-                 winner finished CT iff scoreCT > scoreT, the loser
-                 finished CT iff scoreCT < scoreT; a draw has neither, so
-                 both stay '' → no colour. -->
-            {@const winnerSide = m.scoreCT > m.scoreT ? 'ct' : m.scoreT > m.scoreCT ? 't' : ''}
-            {@const loserSide = m.scoreCT < m.scoreT ? 'ct' : m.scoreT < m.scoreCT ? 't' : ''}
-            <!-- The Map cell's logo: the map's own square icon when the
-                 icons family has extracted it (mapIconURL misses → no
-                 <img>, the bare name renders — the fail-soft contract).
-                 alt="" keeps the cell's textContent byte-identical to
-                 the map name, so every textContent pin stays true, and
-                 it adds no user-facing copy. -->
-            {@const mapIcon = mapIconURL(m.map, iconManifest)}
+          <!-- One row list (libraryrows.js): an import is ONE keyed <tr> from enqueue to ready. Its
+               key is the job's, so the same node carries it from the job-only row (no match row yet)
+               into its match row; cells fill in as the match lands and the layout never changes. -->
+          {#each libRows as row (row.key)}
+            {@const m = row.match}
+            {@const live = row.job ? jobView(row.job) : null}
+            {@const activeJob = live && (live.status === 'queued' || live.status === 'running') ? live : null}
+            {@const neverExt = m ? neverExtracted(m.extractedAt) : true}
+            {@const rowPath = (m && m.path) || (live && live.path) || ''}
+            {@const matchNames = m ? matchupTeams(m) : null}
+            {@const mapIcon = m ? mapIconURL(m.map, iconManifest) : null}
+            <!-- The Matchup cell's names and both score cells share ONE colour rule: every colour on
+                 this row is the side that team STARTED on (teamClass over the row's stored
+                 sideSwitches). Sides switch at halftime, so the name's final side only picks WHICH
+                 start side it reads. -->
+            {@const winnerSide = m && m.scoreCT > m.scoreT ? 'ct' : m && m.scoreT > m.scoreCT ? 't' : ''}
+            {@const loserSide = m && m.scoreCT < m.scoreT ? 'ct' : m && m.scoreT < m.scoreCT ? 't' : ''}
             <tr
-              class:clickable={isViewable(m)}
-              onclick={() => openMatch(m)}
-              onkeydown={(e) =>
-                e.key === 'Enter' && e.target === e.currentTarget && openMatch(m)}
-              onmouseenter={() => {
-                if (isViewable(m)) warmMatchHeader(m.id);
-              }}
-              tabindex={isViewable(m) ? 0 : undefined}
+              data-pending-import={m ? null : ''}
+              class:clickable={!!m && isViewable(m)}
+              onclick={m ? () => openMatch(m) : undefined}
+              onkeydown={m ? (e) => e.key === 'Enter' && e.target === e.currentTarget && openMatch(m) : undefined}
+              onmouseenter={m ? () => { if (isViewable(m)) warmMatchHeader(m.id); } : undefined}
+              tabindex={m && isViewable(m) ? 0 : undefined}
             >
-              <td class="lib-map-cell">{#if mapIcon}<img class="lib-map-icon" src={mapIcon} alt="" aria-hidden="true" />{/if}{m.map || '—'}</td>
+              <td class="lib-map-cell">{#if mapIcon}<img class="lib-map-icon" src={mapIcon} alt="" aria-hidden="true" />{/if}{m ? m.map || '—' : '—'}</td>
+              <!-- The file name stays in Matchup until the team names are known: a job-only row, a
+                   never-extracted row and an in-flight row all show it; a finished row with names shows
+                   them. The name rides the SAME truncation every demo name in this view uses (lib-demo-name). -->
               <td>
-                {#if neverExt && m.path}
-                  <!-- The file name rides the SAME truncation every other
-                       demo name in this view uses (lib-demo-name, the
-                       170px cap) — an unbounded basename would inflate
-                       the Matchup column while the row parses. -->
-                  <span class="mono lib-demo-name" title={m.path}>{basename(m.path)}</span>
+                {#if rowPath && (!m || neverExt)}
+                  <span class="mono lib-demo-name" title={rowPath}>{basename(rowPath)}</span>
                 {:else if matchNames}
                   <span class={teamClass('ct')}>{matchNames.ct}</span> vs <span class={teamClass('t')}>{matchNames.t}</span>
+                {:else if rowPath && activeJob}
+                  <span class="mono lib-demo-name" title={rowPath}>{basename(rowPath)}</span>
                 {:else}
                   —
                 {/if}
               </td>
-              <!-- Split score columns: W = max(scoreCT, scoreT), L =
-                   min() — the composite "13–9" line had no meaningful
-                   single sort order, each axis does (winner_score /
-                   loser_score in matchListSort). Colour is the row rule
-                   stated above: BOTH cells carry the side that team
-                   STARTED on (the winner's / the loser's start side
-                   through teamClass), not the side at match end —
-                   the ruling that supersedes the W cell's old end-side
-                   rule. A draw has no winner or loser, so both cells
-                   stay neutral, and a never-extracted row shows "—" in
-                   both (the extracted_at gate above). -->
+              <!-- Split score columns: W = max(scoreCT, scoreT), L = min() — each axis has its own sort
+                   order (winner_score / loser_score in matchListSort). A draw has no winner or loser, so both
+                   cells stay neutral; a never-extracted or job-only row shows "—" in both. -->
               <td class="num">
-                {#if neverExt}
+                {#if !m || neverExt}
                   —
                 {:else}
                   <span class={teamClass(winnerSide)}>{Math.max(m.scoreCT, m.scoreT)}</span>
                 {/if}
               </td>
               <td class="num">
-                {#if neverExt}
+                {#if !m || neverExt}
                   —
                 {:else}
                   <span class={teamClass(loserSide)}>{Math.min(m.scoreCT, m.scoreT)}</span>
                 {/if}
               </td>
-              <td class="num">{neverExt ? '—' : m.realRounds}</td>
-              <td class="num">{neverExt ? '—' : fmtDuration(m.durationS)}</td>
-              <td class="num">{fmtBytes(m.size)}</td>
-              <!-- fmtDate owns the placeholder: a row that has not been
-                   extracted yet (NULL extracted_at → Go zero time) renders
-                   "—", never a year-0001 date. -->
-              <td>{fmtDate(m.extractedAt)}</td>
+              <td class="num">{!m || neverExt ? '—' : m.realRounds}</td>
+              <td class="num">{!m || neverExt ? '—' : fmtDuration(m.durationS)}</td>
+              <td class="num">{m ? fmtBytes(m.size) : '—'}</td>
+              <!-- fmtDate owns the placeholder: a row that has not been extracted yet (NULL extracted_at →
+                   Go zero time) renders "—", never a year-0001 date. -->
+              <td>{m ? fmtDate(m.extractedAt) : '—'}</td>
               <td class="lib-status-col">
-                {#if m.status === 'parsing' || m.status === 'queued'}
+                {#if !m}
                   <StatusChip
-                    status={m.status === 'parsing' ? 'parsing' : 'queued'}
-                    progress={m.status === 'parsing' ? (progressByMatch.get(m.id)?.progress ?? null) : null}
-                    stage={m.status === 'parsing' ? (progressByMatch.get(m.id)?.stage ?? '') : ''}
+                    status={jobChipStatus(row.job)}
+                    progress={activeJob ? live.progress : null}
+                    stage={activeJob ? live.stage : ''}
+                    title={row.job.error || ''}
+                  />
+                {:else if m.status === 'parsing' || m.status === 'queued'}
+                  <StatusChip
+                    status={m.status}
+                    progress={live ? (live.progress ?? null) : null}
+                    stage={live ? (live.stage ?? '') : ''}
                     title={m.error || ''}
                   />
                 {:else if m.status === 'failed'}
@@ -1282,34 +1235,21 @@
                 {/if}
               </td>
               <td class="row-actions" onclick={(e) => e.stopPropagation()}>
-                <!-- Cancel/Remove exists only while a job owns this row
-                     (a queued reprocess, a running parse) — the one
-                     control that unlocks it again. -->
-                {#if progressByMatch.has(m.id)}
+                <!-- Cancel/Remove exists only while a job owns this row (a queued import or reprocess, a
+                     running parse) — the one control that unlocks it again. -->
+                {#if activeJob}
                   <button
                     class="btn small"
-                    title={cancelTitle(progressByMatch.get(m.id).status)}
-                    aria-label={cancelLabel(progressByMatch.get(m.id).status)}
-                    onclick={(e) => onCancelJob(progressByMatch.get(m.id).id, e)}
+                    title={cancelTitle(activeJob.status)}
+                    aria-label={cancelLabel(activeJob.status)}
+                    onclick={(e) => onCancelJob(activeJob.id, e)}
                   >
                     <span class="codicon codicon-close" aria-hidden="true"></span>
                   </button>
                 {/if}
-                <!-- Re-parse/Free copy/Delete render ONLY while the row
-                     is openable (ready/failed) — a parsing/queued row is
-                     mid-job, so all three would be disabled, and the
-                     disabled pair is exactly what made such a row read as
-                     dead beside the synthetic queued row (owner ruling,
-                     2026-11-16: hide them, keep ONLY the cancel control
-                     above — or none at all when no job in the jobs
-                     snapshot owns the row; a row no job owns is not
-                     actionable). Never-extracted FAILED rows stay
-                     openable, so the pair keeps rendering live there
-                     (retry) — the extracted_at gate still owns the
-                     row's CELLS. The buttons keep their own
-                     disabled/why-title form as the guard this gate now
-                     carries. -->
-                {#if isOpenable(m)}
+                <!-- Re-parse/Free copy/Delete render ONLY while a match row is openable (ready/failed). A
+                     job-only row has no match to act on. -->
+                {#if m && isOpenable(m)}
                   <button
                     class="btn small"
                     disabled={!isOpenable(m)}
@@ -1321,11 +1261,7 @@
                   >
                     <span class="codicon codicon-sync" aria-hidden="true"></span>
                   </button>
-                  <!-- Free copy: rendered only while the fs-derived state
-                       says a managed copy exists — the openable gate
-                       above already keeps it off every parsing/queued
-                       row (its openable conjunct used to live here too,
-                       folded into that one gate 2026-11-16). -->
+                  <!-- Free copy: rendered only while the fs-derived state says a managed copy exists. -->
                   {#if m.copyState === 'copied'}
                     <button
                       class="btn small"

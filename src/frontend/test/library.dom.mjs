@@ -1800,7 +1800,7 @@ const mountChip = (props) => {
 // next to the new one — the two outerHTML strings match byte for byte).
 // Block mode must never alter it: a diff here means inline mode changed.
 const INLINE_GOLDEN =
-  '<span class="chip status busy" title="reading demo · 42%">parsing <span class="chip-bar" aria-hidden="true"><span class="chip-bar-fill" style="width: 42%;"></span></span> <span class="chip-pct">reading demo 42%</span><!----><!----></span>';
+  '<span class="chip status busy" title="reading demo · 42%">parsing <span class="chip-bar" aria-hidden="true"><span class="chip-bar-fill" style="width: 42%;"></span><span class="chip-bar-sheen"></span></span> <span class="chip-pct">reading demo 42%</span><!----><!----></span>';
 {
   const ind = mountChip({ status: 'parsing', progress: 0, stage: 'hash' });
   const indPct = ind.querySelector('.chip-pct');
@@ -1859,9 +1859,9 @@ const INLINE_GOLDEN =
     quant.innerHTML.slice(0, 200),
   );
   check(
-    'quantified → RING: no spinner, no inline bar',
-    !!quantBlock?.querySelector('.chip-ring') &&
-      !quantBlock.querySelector('.chip-spin') &&
+    'quantified → determinate RING (no indeterminate arc), no inline bar',
+    !!quantBlock?.querySelector('.chip-ring:not(.indeterminate)') &&
+      !quantBlock.querySelector('.chip-ring.indeterminate') &&
       !quantBlock.querySelector('.chip-bar'),
     quantBlock ? quantBlock.innerHTML.slice(0, 200) : 'missing',
   );
@@ -1890,9 +1890,9 @@ const INLINE_GOLDEN =
   const zero = blk({ progress: 0, detail: 'Scanning folders…' });
   const zeroBlock = zero.querySelector('.chip-block');
   check(
-    'progress 0 → SPINNER, no ring, never "0%"',
-    !!zeroBlock?.querySelector('.chip-spin') &&
-      !zeroBlock.querySelector('.chip-ring') &&
+    'progress 0 → the SAME ring element, indeterminate (turning arc), never "0%"',
+    !!zeroBlock?.querySelector('.chip-ring.indeterminate') &&
+      !zeroBlock.querySelector('.chip-ring:not(.indeterminate)') &&
       !zero.textContent.includes('0%'),
     zero.innerHTML.slice(0, 200),
   );
@@ -1906,8 +1906,8 @@ const INLINE_GOLDEN =
   // (this is how the bare rung-3 "Loading…" lines render).
   const bare = blk({ detail: 'Loading…' });
   check(
-    'absent progress → spinner (the bare loading lines’ shape)',
-    !!bare.querySelector('.chip-block .chip-spin') &&
+    'absent progress → indeterminate ring (the bare loading lines’ shape)',
+    !!bare.querySelector('.chip-block .chip-ring.indeterminate') &&
       bare.querySelector('.chip-detail')?.textContent.trim() === 'Loading…',
     bare.innerHTML.slice(0, 200),
   );
@@ -1936,7 +1936,6 @@ const INLINE_GOLDEN =
     !!inlineChip &&
       !inline.querySelector('.chip-block') &&
       !inline.querySelector('.chip-ring') &&
-      !inline.querySelector('.chip-spin') &&
       !inline.querySelector('.chip-detail'),
     inline.innerHTML.slice(0, 240),
   );
@@ -1948,6 +1947,54 @@ const INLINE_GOLDEN =
 }
 
 // ---------------------------------------------------------------------------
+// Section G2: a bar that is near done still says what it is doing, and it
+// keeps moving. At 97% the stage label and the percent both show; at 100%
+// the stage label still shows (no number); the sheen rides both modes, so a
+// fill that has stopped at a number still reads as alive.
+console.log('G2. StatusChip at high percent: the label shows and the sheen runs');
+{
+  const hi = mountChip({ status: 'parsing', progress: 0.97, stage: 'store' });
+  check(
+    'inline at 97%: the stage label and the percent show',
+    hi.querySelector('.chip-pct')?.textContent.trim() === 'saving 97%',
+    hi.querySelector('.chip-pct')?.textContent ?? 'missing',
+  );
+  check(
+    'inline at 97%: the moving sheen rides the bar, the fill is determinate',
+    !!hi.querySelector('.chip-bar .chip-bar-sheen') &&
+      !hi.querySelector('.chip-bar-fill.indeterminate') &&
+      hi.querySelector('.chip-bar-fill')?.style.width === '97%',
+    hi.innerHTML.slice(0, 200),
+  );
+  const full = mountChip({ status: 'parsing', progress: 1, stage: 'analyze' });
+  check(
+    'inline at 100%: the stage label still shows (no number), the sheen still rides',
+    full.querySelector('.chip-pct')?.textContent.trim() === 'analyzing' &&
+      !!full.querySelector('.chip-bar-sheen'),
+    full.innerHTML.slice(0, 200),
+  );
+  const hiBlock = mountChip({ block: true, progress: 0.97, stage: 'store', detail: 'Saving the match' });
+  const hiRing = hiBlock.querySelector('.chip-block .chip-ring');
+  check(
+    'block at 97%: the ring is determinate, the glint circles it, the details keep the label',
+    !!hiRing &&
+      !hiRing.classList.contains('indeterminate') &&
+      !!hiBlock.querySelector('.chip-ring-sheen') &&
+      hiBlock.querySelector('.chip-detail')?.textContent.trim() === 'Saving the match · saving · 97%',
+    hiBlock.querySelector('.chip-detail')?.textContent ?? 'missing',
+  );
+  // The element does not change when the state switches: the same svg node
+  // turns from indeterminate (0) to determinate (0.5) and back (no re-mount).
+  const sw = mountChip({ block: true, progress: 0, stage: 'store' });
+  const swRing = sw.querySelector('.chip-block .chip-ring');
+  const swSize = [swRing?.getAttribute('width'), swRing?.getAttribute('height')].join('x');
+  check(
+    'block: the indicator is one ring at 0 and never a spinner (same size either way)',
+    !!swRing && swRing.classList.contains('indeterminate') && swSize === '28x28' && !sw.querySelector('.chip-spin'),
+    swSize,
+  );
+}
+
 // Section H: keyset "Load more" pagination + the page-borne matchup
 // roster. A scripted 201-row library (its first two rows recorded no
 // team clan name) pages 200 + 1: the first window renders behind the
@@ -2848,10 +2895,10 @@ console.log('O. scan progress drives the StatusChip: indeterminate → determina
   await sleep(60); // the manual scan is now in flight
   const stalledBlock = blockOf();
   check(
-    'scan display up: spinner while the scan runs (never "0%", never a ring)',
+    'scan display up: the indeterminate ring while the scan runs (never "0%", never a determinate arc)',
     !!stalledBlock &&
-      !!stalledBlock.querySelector('.chip-spin') &&
-      !stalledBlock.querySelector('.chip-ring') &&
+      !!stalledBlock.querySelector('.chip-ring.indeterminate') &&
+      !stalledBlock.querySelector('.chip-ring:not(.indeterminate)') &&
       !stalledBlock.textContent.includes('0%'),
     stalledBlock ? stalledBlock.textContent.replace(/\s+/g, ' ').trim() : 'missing',
   );
@@ -2872,7 +2919,7 @@ console.log('O. scan progress drives the StatusChip: indeterminate → determina
     'scan display reads the byte fraction: ring at 42%, no bar',
     !!detBlock &&
       !!detFill &&
-      !detBlock.querySelector('.chip-spin') &&
+      !detBlock.querySelector('.chip-ring.indeterminate') &&
       !detBlock.querySelector('.chip-bar') &&
       Number(detFill.getAttribute('stroke-dashoffset')) > 0 &&
       (detBlock.textContent.includes('42%') ?? false),
@@ -3072,7 +3119,7 @@ console.log('Q. the Map column shows the map logo when extracted, else bare text
 // count is gone), any determinate progress hides it, and unmounting clears
 // the timer. The clock and the interval are controlled here so the check
 // runs without real waiting.
-console.log('R. StatusChip elapsed: analyze/store at 0 past 5 s show seconds; stage change and unmount stop it');
+console.log('R. StatusChip elapsed: any quiet stage past 5 s shows seconds; a change restarts the count; unmount stops it');
 {
   const { flushSync } = await import('svelte');
   const realNow = Date.now;
@@ -3131,25 +3178,29 @@ console.log('R. StatusChip elapsed: analyze/store at 0 past 5 s show seconds; st
     st.progress = 0.4;
     advance(0);
     check(
-      'determinate progress hides the seconds and stops the timer',
-      label(el) === 'saving 40%' && timers.size === 0,
+      'a new point restarts the clock: the percent shows, no seconds yet',
+      label(el) === 'saving 40%' && timers.size === 1,
       `${label(el)} timers=${timers.size}`,
     );
+    advance(6000);
+    check('a quiet percent past 5 s keeps the count: "saving 40% · 6 s"', label(el) === 'saving 40% · 6 s', label(el));
 
     st.progress = 0;
     st.stage = 'parse';
     advance(0);
     check(
-      'a stage outside analyze/store never starts the timer',
-      label(el) === 'reading demo' && timers.size === 0,
+      'a quiet stage outside analyze/store also starts the timer',
+      label(el) === 'reading demo' && timers.size === 1,
       `${label(el)} timers=${timers.size}`,
     );
+    advance(6000);
+    check('parse at 0 past 5 s: "reading demo · 6 s"', label(el) === 'reading demo · 6 s', label(el));
 
     st.stage = 'analyze_wait';
     advance(0);
     check(
-      'the lock-wait stage has its own label and no timer',
-      label(el) === 'waiting for another analysis' && timers.size === 0,
+      'the lock-wait stage has its own label, and the clock restarts',
+      label(el) === 'waiting for another analysis' && timers.size === 1,
       `${label(el)} timers=${timers.size}`,
     );
 
@@ -3169,6 +3220,123 @@ console.log('R. StatusChip elapsed: analyze/store at 0 past 5 s show seconds; st
     el.remove();
   }
 }
+
+// Section S: one row per import from enqueue to ready (libraryrows.js). The <tr> that carries an
+// import is the SAME node through the handoff, whichever read lands first: the jobs read naming the
+// match before the page has it, and the page with the match before the jobs read has caught up.
+console.log('S. one <tr> per import: the node survives the handoff in both reply orders');
+services.invalidate();
+viewstate.resetViewState();
+const sPath = '/imports/handoff.dem';
+const sJob = (over) => ({
+  id: 77,
+  kind: 'import',
+  path: sPath,
+  status: 'queued',
+  progress: 0,
+  stage: 'queued',
+  error: '',
+  matchId: 0,
+  createdAt: '2026-01-05T00:00:09Z',
+  startedAt: null,
+  finishedAt: null,
+  ...over,
+});
+const sMatch = (over) => ({ ...parsingRow, id: 88, path: sPath, map: 'de_mirage', ...over });
+let sJobsNow = [];
+let sRowsNow = [];
+const prevListS = bindings.handlers.ListMatchesPage;
+const prevJobsS = bindings.LibraryService.ListJobs;
+bindings.handlers.ListMatchesPage = (q, sk, d, after, limit) => pageOf(sRowsNow, after, limit);
+bindings.LibraryService.ListJobs = () => Promise.resolve(sJobsNow);
+const sTarget = document.createElement('div');
+document.body.appendChild(sTarget);
+// The match table is the first .lib-table (the import-dir table comes after it).
+const sRows = () => [...sTarget.querySelector('.lib-table').querySelectorAll('tbody tr:not(.lib-skel)')];
+const sDump = () => sRows().map((r) => r.textContent.replace(/\s+/g, ' ').slice(0, 60)).join(' | ');
+const sSettle = async (cond) => {
+  const t0 = Date.now();
+  while (!cond() && Date.now() - t0 < 2000) await sleep(20);
+};
+const sInst = mount(mod.default, { target: sTarget, props: { query: {} } });
+await sSettle(() => sRows().length === 1);
+const sTr = sRows()[0];
+check(
+  'enqueue: the queued job is one row, pending, no match yet',
+  sRows().length === 1 && sTr && sTr.hasAttribute('data-pending-import'),
+  sDump(),
+);
+sJobsNow = [sJob({ status: 'queued' })];
+fire('spectra:library-changed');
+await sleep(60);
+check('the queued row is the same node after the jobs reply', sRows()[0] === sTr && sTr.isConnected);
+
+// Order A: the page has the match row (parsing) while the jobs reply still shows no matchId.
+sRowsNow = [sMatch({ status: 'parsing' })];
+fire('spectra:library-changed');
+await sSettle(() => sRows().length === 1 && !sRows()[0].hasAttribute('data-pending-import'));
+check(
+  'matches first: the match row takes over the SAME node (one row, no twin)',
+  sRows().length === 1 && sRows()[0] === sTr && sTr.isConnected,
+  `rows=${sRows().length} same=${sRows()[0] === sTr}`,
+);
+sJobsNow = [sJob({ status: 'running', matchId: 88, progress: 0.5, stage: 'parse' })];
+fire('spectra:library-changed');
+await sleep(60);
+check(
+  'matches first: the jobs catch-up keeps the node',
+  sRows().length === 1 && sRows()[0] === sTr && sTr.isConnected,
+  `rows=${sRows().length}`,
+);
+sRowsNow = [];
+fire('spectra:library-changed');
+await sleep(60);
+check(
+  'a page that lacks the finished match keeps the import row from the job (no gap)',
+  sRows().length === 1 && sRows()[0] === sTr && sTr.isConnected,
+  `rows=${sRows().length}`,
+);
+sRowsNow = [sMatch({ status: 'ready', scoreCT: 13, scoreT: 9, extractedAt: '2026-01-05T00:01:00Z' })];
+sJobsNow = [sJob({ status: 'done', matchId: 88, progress: 1, stage: 'done' })];
+fire('spectra:library-changed');
+await sSettle(() => sRows().length === 1 && sRows()[0].textContent.includes('de_mirage'));
+check(
+  'ready: the same node now carries the finished match',
+  sRows().length === 1 && sRows()[0] === sTr && sTr.isConnected,
+  `rows=${sRows().length}`,
+);
+await unmount(sInst);
+sTarget.remove();
+
+// Order B: the jobs reply names the match before the page can have it (the row holds from the job).
+sJobsNow = [];
+sRowsNow = [];
+const sTarget2 = document.createElement('div');
+document.body.appendChild(sTarget2);
+const sRows2 = () => [...sTarget2.querySelector('.lib-table').querySelectorAll('tbody tr:not(.lib-skel)')];
+const sInst2 = mount(mod.default, { target: sTarget2, props: { query: {} } });
+await sSettle(() => sRows2().length === 0);
+sJobsNow = [sJob({ status: 'running', matchId: 88, progress: 0.9, stage: 'store' })];
+fire('spectra:library-changed');
+await sSettle(() => sRows2().length === 1);
+const sTr2 = sRows2()[0];
+check(
+  'jobs first: the row draws from the job while the page lacks the match',
+  sRows2().length === 1 && !!sTr2,
+  `rows=${sRows2().length}`,
+);
+sRowsNow = [sMatch({ status: 'parsing' })];
+fire('spectra:library-changed');
+await sleep(60);
+check(
+  'jobs first: the page catches up on the SAME node',
+  sRows2().length === 1 && sRows2()[0] === sTr2 && sTr2.isConnected,
+  `rows=${sRows2().length}`,
+);
+await unmount(sInst2);
+sTarget2.remove();
+bindings.handlers.ListMatchesPage = prevListS;
+bindings.LibraryService.ListJobs = prevJobsS;
 
 check('no runtime errors', errors.length === 0, errors.map((e) => e.message).join(' | '));
 console.log(failures ? `\n${failures} FAILURE(S)` : '\nALL PASS');
