@@ -1262,5 +1262,35 @@ console.log('N. kill tags round scope: round dropdown, all rounds by default, ki
 }
 
 check('no runtime errors', errors.length === 0, errors.map((e) => e.message).join(' | '));
+console.log('O. a kill-tag name keeps its team colour across halftime');
+// Alice finished CT (team-a): she was T in round 2 and CT in round 13, after the
+// switch. Her name takes the team colour on both rows and no side class ever
+// reaches the name cell, so the class is the same before and after halftime.
+const halftime = {
+  ...base,
+  match: { tickRate: 64, sideSwitches: 1 },
+  rounds: [
+    { number: 2, startTick: 1000, endTick: 3000 },
+    { number: 13, startTick: 20000, endTick: 22000 },
+  ],
+  killTags: [
+    { tick: 1500, round: 2, kind: 'opening', aSteam: 'A', aName: 'alice', bSteam: 'B', bName: 'bob', distance: 12, wonBy: 't' },
+    { tick: 20500, round: 13, kind: 'opening', aSteam: 'A', aName: 'alice', bSteam: 'B', bName: 'bob', distance: 12, wonBy: 'ct' },
+  ],
+};
+const rootO = await render(halftime);
+const tableO = sections(rootO, 'Kill tags')[0]?.querySelector('table');
+const rowsO = tableO ? rows(tableO) : [];
+const rowOfRound = (n) => rowsO.find((tr) => tr.querySelectorAll('td')[1]?.textContent.trim() === String(n));
+// The killer cell's name element (a span for a non-steam id, a button for a steam id): its class list.
+const killerCls = (tr) => tr?.querySelectorAll('td')[4]?.querySelector('[class]')?.className ?? '';
+const preCls = killerCls(rowOfRound(2));
+const postCls = killerCls(rowOfRound(13));
+check(
+  'halftime: alice keeps one team class on the T round (2) and the CT round (13): team-a on both, no side class',
+  rowsO.length === 2 && preCls === postCls && preCls.split(/\s+/).includes('team-a') && !/side-|\bct\b|\bt\b/.test(preCls),
+  JSON.stringify([rowsO.length, preCls, postCls]),
+);
+
 console.log(failures ? `\n${failures} FAILURE(S)` : '\nALL PASS');
 process.exit(failures || errors.length ? 1 : 0);

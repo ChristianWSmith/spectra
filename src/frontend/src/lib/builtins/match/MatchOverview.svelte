@@ -174,9 +174,9 @@
             <div class="match-summary-card-head">
               <PlayerAvatar steam={p.steam} />
               {#if isSteam(p.steam)}
-                <ProfileLink steam={p.steam} name={p.name} nav={spectra.navigate} variant="name-link" />
+                <ProfileLink steam={p.steam} name={p.name} nav={spectra.navigate} variant="name-link" cls={teamClass(p.side)} />
               {:else}
-                {p.name}
+                <span class={teamClass(p.side)}>{p.name}</span>
               {/if}
               <span class="match-summary-team {teamClass(p.side)}"><Slot read={p.teamRead} /></span>
             </div>

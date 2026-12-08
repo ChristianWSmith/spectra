@@ -1,7 +1,7 @@
 // combatpanel.svelte.js — the data layer the two Combat panels share (Kill tags and
 // Clutches): the match's list read with its side data (players, rounds, side
 // switches, tick rate), the error line, the loop length read once at mount, the
-// per-round colour of a name, and the replay a row opens. A panel passes the list
+// team colour of a name, and the replay a row opens. A panel passes the list
 // read and what to do with the list; the rest is here. Call it once at the top
 // level of the component.
 //
@@ -26,7 +26,8 @@ export function combatPanel(getSpectra, getMatchId, { read, apply }) {
   onMount(() => {
     loadLoopSecs().then((v) => (loopSecs = v));
   });
-  const playerRoundCls = roundSideClassOf(() => ({ players, sideSwitches, rounds }));
+  // A name's colour is its team's (fixed all match), never the side of the round.
+  const nameCls = roundSideClassOf(() => ({ players }));
 
   // The list and the side inputs are progressive slots: each draws as its read settles (lib/progressive.js).
   // A read failure is the error line of the panel (no retry here), and it is reported to the frame.
@@ -104,7 +105,7 @@ export function combatPanel(getSpectra, getMatchId, { read, apply }) {
     get loopSecs() {
       return loopSecs;
     },
-    playerRoundCls,
+    nameCls,
     replay,
   };
 }

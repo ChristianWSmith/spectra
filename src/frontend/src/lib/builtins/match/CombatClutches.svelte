@@ -14,7 +14,7 @@
   import { ProfileLink } from 'spectra/helpers';
   import { combatPanel } from 'spectra/helpers';
   import { clutchKillTicks } from 'spectra/helpers';
-  import { teamClass, cellValue, namesOf, rosterOf, whileCurrent, progressive, errText, unitAsReady, SQL_ROSTER, SQL_TEAMS } from 'spectra/helpers';
+  import { playerTeamClass, teamClass, cellValue, namesOf, rosterOf, whileCurrent, progressive, errText, unitAsReady, SQL_ROSTER, SQL_TEAMS } from 'spectra/helpers';
   import { isCounted, winnerTeamKey } from 'spectra/helpers';
 
   let { spectra, context } = $props();
@@ -44,8 +44,7 @@
   const matchWinner = $derived(matchWinnerTeam(rounds, sideSwitches));
   const loopSecs = $derived(combat.loopSecs);
   // CR-056: a player's name takes its team's colour (the final side's team class), not the side of the round.
-  const teamCls = $derived(new Map(players.map((p) => [p.steamId, teamClass(p.side)])));
-  const clutchTeamCls = (steam) => teamCls.get(steam) || '';
+  const nameCls = (steam, name) => playerTeamClass(players, steam, name);
 
   // The outcome toggles restore per match through the same registry record
   // as the Kill tags panel (remember merges, so each writes its own fields).
@@ -242,7 +241,7 @@
           </svg>
           <ul class="clutch-pie-legend">
             {#each pie.slices as s (s.key)}
-              <li><span class="pie-swatch {s.cls}" aria-hidden="true"></span>{s.name}: {s.n}</li>
+              <li><span class="pie-swatch {s.cls}" aria-hidden="true"></span><span class={s.cls}>{s.name}</span>: {s.n}</li>
             {/each}
           </ul>
         {:else}
@@ -268,7 +267,7 @@
       {/if}
       <ul class="clutch-rate-list">
         {#each PIE_SIDES as side (side)}
-          <li><span class="pie-swatch {teamClass(side)}" aria-hidden="true"></span>{teamsOf[side] || DASH}: <Slot read={sideRateRead(teamRate, side)} format={pctOf} /></li>
+          <li><span class="pie-swatch {teamClass(side)}" aria-hidden="true"></span><span class={teamClass(side)}>{teamsOf[side] || DASH}</span>: <Slot read={sideRateRead(teamRate, side)} format={pctOf} /></li>
         {/each}
       </ul>
     </figure>
@@ -329,7 +328,7 @@
                 name={c.name || DASH}
                 nav={spectra.navigate}
                 variant="name-link"
-                cls={clutchTeamCls(c.steamId)}
+                cls={nameCls(c.steamId, c.name)}
                 title={S.combat.openPlayerProfile}
               />
             </td>

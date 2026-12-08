@@ -7,7 +7,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { synthTeamName, teamNames, teamClass, playerTeamClass, playerSideAt, playerSideClassAt } from './teams.js';
+import { synthTeamName, teamNames, teamClass, playerTeamClass, playerSideAt } from './teams.js';
 
 // Round rows for the per-round helper: a warmup (-1) plus 24 counted
 // rounds (MR12 regulation, one side switch — the same shape as the
@@ -95,39 +95,26 @@ test('playerTeamClass: steam-id lookup first, exact-name fallback, else no color
   assert.equal(playerTeamClass(null, 'A00', 'kRaSnaL'), '');
 });
 
-test('playerSideClassAt: the SIDE the player had in that round, not the team colour', () => {
-  // A00 finished CT → the aggregate colour is the team (team-a, yellow),
-  // but in round 13 (second half) they were CT, so
-  // the round-scoped color is the CT side color (.side-ct). This is the
-  // golden demo's FREELOOK-on-round-13 case in one assertion pair.
-  assert.equal(playerTeamClass(SB, 'A00', ''), 'team-a');
-  assert.equal(playerSideClassAt(SB, 1, ROUNDS, 13, 'A00', ''), 'side-ct');
-  // First half flips it back: round 1 is still the opening-half side.
-  assert.equal(playerSideClassAt(SB, 1, ROUNDS, 1, 'A00', ''), 'side-t');
-  assert.equal(playerSideClassAt(SB, 1, ROUNDS, 12, 'A00', ''), 'side-t');
-  // A player who finished T was CT in the first half.
-  assert.equal(playerSideClassAt(SB, 1, ROUNDS, 1, 'B00', ''), 'side-ct');
-  assert.equal(playerSideClassAt(SB, 1, ROUNDS, 24, 'B00', ''), 'side-t');
-  // Steam-id lookup first, exact-name fallback — the same resolution
-  // playerTeamClass uses (round/chat rows may carry only a name).
-  assert.equal(playerSideClassAt(SB, 1, ROUNDS, 13, '', 'lowix'), 'side-ct');
-  assert.equal(playerSideClassAt(SB, 1, ROUNDS, 13, '', 'zed'), 'side-t');
+test('playerTeamClass: a name keeps its team colour in every round (the side swap never moves it)', () => {
+  // A00 finished CT (team-a) and was CT in round 13, T in round 1: the name
+  // colour stays team-a in both. The side colour is a separate value (playerSideAt).
+  for (const round of [1, 12, 13, 24]) {
+    assert.equal(playerTeamClass(SB, 'A00', ''), 'team-a', `A00 in round ${round}`);
+    assert.equal(playerTeamClass(SB, 'B00', ''), 'team-b', `B00 in round ${round}`);
+  }
+  // Name-only lookup (round/chat rows may carry only a name).
+  assert.equal(playerTeamClass(SB, '', 'lowix'), 'team-a');
+  assert.equal(playerTeamClass(SB, '', 'zed'), 'team-b');
 });
 
-test('playerSideClassAt: unresolvable inputs fall back to the aggregate color, never a guess', () => {
-  // No rounds list (not fetched / fetch failed) → the per-MATCH team
-  // colour, exactly what the surface rendered before the round was known.
-  assert.equal(playerSideClassAt(SB, 1, [], 13, 'A00', ''), 'team-a');
-  // Round not in the list → same aggregate fallback.
-  assert.equal(playerSideClassAt(SB, 1, ROUNDS, 99, 'A00', ''), 'team-a');
-  // Unknown player or a player with no recorded side → no color at all.
-  assert.equal(playerSideClassAt(SB, 1, ROUNDS, 13, 'missing', 'nobody'), '');
-  assert.equal(playerSideClassAt(SB, 1, ROUNDS, 13, 'C00', 'sideless'), '');
-  assert.equal(playerSideClassAt(null, 1, ROUNDS, 13, 'A00', 'kRaSnaL'), '');
+test('playerTeamClass: unresolvable inputs stay neutral, never a guess', () => {
+  assert.equal(playerTeamClass(SB, 'missing', 'nobody'), '');
+  assert.equal(playerTeamClass(SB, 'C00', 'sideless'), '');
+  assert.equal(playerTeamClass(null, 'A00', 'kRaSnaL'), '');
 });
 
 test('playerSideAt: the side VALUE behind the chat tag ([T]/[CT]) and the color', () => {
-  // Same resolution as playerSideClassAt — the VALUE the class spells:
+  // The side VALUE the chat tag spells:
   // A00 finished CT, so they were T in round 1 and CT from round 13 on.
   assert.equal(playerSideAt(SB, 1, ROUNDS, 1, 'A00', ''), 't');
   assert.equal(playerSideAt(SB, 1, ROUNDS, 12, 'A00', ''), 't');
@@ -137,15 +124,6 @@ test('playerSideAt: the side VALUE behind the chat tag ([T]/[CT]) and the color'
   // Steam-id first, exact-name fallback (chat rows may carry only a name).
   assert.equal(playerSideAt(SB, 1, ROUNDS, 13, '', 'lowix'), 'ct');
   assert.equal(playerSideAt(SB, 1, ROUNDS, 13, '', 'zed'), 't');
-  // Color and label are the same value: the class is 'side-' + the value
-  // whenever the round resolves — they can never disagree.
-  for (const [round, steam] of [[1, 'A00'], [13, 'A00'], [1, 'B00'], [24, 'B00']]) {
-    assert.equal(
-      playerSideClassAt(SB, 1, ROUNDS, round, steam, ''),
-      'side-' + playerSideAt(SB, 1, ROUNDS, round, steam, ''),
-      `round ${round}/${steam}: class and tag share one side value`,
-    );
-  }
 });
 
 test('playerSideAt: unknown side → "" — never a guess (no color fallback in a label)', () => {

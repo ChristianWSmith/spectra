@@ -89,9 +89,12 @@ export function resolveSide(players, steamId, name) {
   return side;
 }
 
-// playerTeamClass resolves ONE PER-MATCH name surface (a scoreboard row,
-// a roster, a top-stat card) to its team's colour class: the player's
-// finish side through teamClass. Unresolvable → '' — best effort, no guessing.
+// playerTeamClass resolves a player's NAME to its team's colour class: the
+// player's finish side through teamClass. Every player and team name in the
+// Match view takes this colour (fixed for the whole match, whatever side the
+// player held in a round); a side colour marks the side itself, never a name.
+// Used for rounds, chat and event rows too (a bot keeps its name; its team's colour
+// is known when its name matches a roster row). Unresolvable → '' — no guessing.
 export function playerTeamClass(players, steamId, name) {
   return teamClass(resolveSide(players, steamId, name));
 }
@@ -107,33 +110,12 @@ export function sideClassOf(side) {
 // or '' when either step is unknown (never a guessed side): the exact
 // name lookup (resolveSide above) first, then the canonical round parity
 // (sideparity.sideAtRound) maps the round number through the counted-
-// round eras. This is THE side VALUE behind both the per-round color
-// (playerSideClassAt below) and the chat tag (fmt.chatTag via fmt.chatLine
-// — `[T]`/`[CT]` name the speaker's SIDE, Terrorist/CT), so a row's color
-// and its tag can never disagree.
+// round eras. It is the side VALUE behind the chat tag (fmt.chatTag via
+// fmt.chatLine: `[T]`/`[CT]` name the speaker's SIDE). Name colours never
+// read it: they are the team's (playerTeamClass).
 export function playerSideAt(players, sideSwitches, rounds, roundNumber, steamId, name) {
   const side = resolveSide(players, steamId, name);
   if (!side) return '';
   return sideAtRound(rounds, sideSwitches, roundNumber, side) || '';
 }
 
-// playerSideClassAt resolves ONE PER-ROUND name surface (a round's MVP,
-// first blood, kill row, thrower) to the color of the side that player
-// had IN THAT ROUND — the round-scoped twin of playerTeamClass,
-// built on the same side VALUE as playerSideAt: same name lookup, then
-// sideparity.sideAtRound maps the round number through the counted-round
-// eras. When the round cannot be resolved (no rounds list yet) it falls
-// back to the per-MATCH team colour — the aggregate color, never a
-// guessed side for this round; an unresolvable player yields ''. The
-// classes are the side spellings (`.side-ct` / `.side-t`), so they read
-// against the side chips in the same row rather than against a team's
-// identity color. (The chat TAG takes no team-colour fallback: a label
-// never shows a side the round didn't resolve — fmt.chatTag gets '' and
-// renders no bracket.)
-export function playerSideClassAt(players, sideSwitches, rounds, roundNumber, steamId, name) {
-  const at = playerSideAt(players, sideSwitches, rounds, roundNumber, steamId, name);
-  // Round resolved → this round's SIDE color; otherwise the player's
-  // team colour (A/B by finish side; the surface's aggregate look — still never a
-  // guess of this round's side); unknown player → ''.
-  return sideClassOf(at) || teamClass(resolveSide(players, steamId, name));
-}
