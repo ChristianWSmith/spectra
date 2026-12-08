@@ -314,7 +314,7 @@ const HINT_KEYS = {
   'settings.extractHint': 'hint under the asset-extraction button (what it extracts)',
   'settings.themeHint': 'hint under the theme picker (default + persistence)',
   'settings.fontSizeHint': 'hint under the font-size picker (scale + persistence)',
-  'settings.colorblindHint': 'hint under the colorblind switch (which colours change)',
+  'settings.colorblindHint': 'hint under the colorblind choice (which colours change, and the CSS it writes)',
   'settings.appearHint': 'hint under the animation choice (what animates, what Match system follows)',
   'settings.appearHintSystemOff': 'hint under the animation choice when the OS has motion turned off',
   'settings.pluginsNoteTail': 'footnote tail for the plugin formats line',
