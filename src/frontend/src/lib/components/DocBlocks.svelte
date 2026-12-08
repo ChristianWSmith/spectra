@@ -142,11 +142,11 @@
     margin: 0 0 14px;
   }
   .doc-content :global(.doc-link) {
-    color: var(--accent);
+    color: var(--view);
     text-decoration: underline;
     cursor: pointer;
   }
   .doc-content :global(a) {
-    color: var(--accent);
+    color: var(--view);
   }
 </style>

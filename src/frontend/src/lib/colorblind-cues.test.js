@@ -80,7 +80,8 @@ test('dark chip tokens keep the dark values the chips showed before the light fi
   assert.match(dark, /--chip-force: #e8833a;/);
   assert.match(dark, /--chip-pistol: #f2c94c;/);
   assert.match(dark, /--chip-flash: #f2e14c;/);
-  assert.match(dark, /--chip-amber: var\(--accent\);/);
+  assert.match(dark, /--chip-amber: var\(--warn\);/);
+  assert.match(dark, /--chip-full: #e6e6e6;/);
 });
 
 test('scrub markers: plant is a square and detonation/defuse a diamond; the kill dot is kept', () => {
