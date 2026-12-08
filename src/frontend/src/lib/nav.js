@@ -47,8 +47,8 @@ export function openProfile(nav, steam) {
 //            "compare/5?rounds=3,5", …) — rendered as-is by buildHash
 // One navigation system: every event drill-down lands in Replay —
 // normally as a SEEK (?tick=, usually + ?loop=, empty filter), and for
-// the two accepted filter-arrival exceptions (Heatmaps' region drill,
-// the command palette's saved-filter apply) with its scope intact.
+// the accepted filter-arrival exception (Heatmaps' region drill) with
+// its scope intact.
 export function replayHash(matchId, filter, extras) {
   return buildHash(`/replay/${matchId}`, {
     ...serializeLandmarkFilter(filter || {}),
@@ -108,8 +108,8 @@ export function expandReplayHash(replayHashValue, backPath) {
 // setting (LOOP_SECS_DEFAULT / prefLoopSecs below) — never the engine's
 // own toggleLoop default, which belongs to a different feature (record
 // clip).
-// No loop at all: filter/nav-only entries (Heatmaps' region drill, the
-// palette's saved filter, player rows with no tick) and fresh entries
+// No loop at all: filter/nav-only entries (Heatmaps' region drill, player
+// rows with no tick) and fresh entries
 // (Match's header "Watch replay") stamp no ?loop= — they navigate, they
 // do not seek-with-loop.
 //
@@ -399,9 +399,8 @@ export const MATCH_FAMILY = new Set(['match', 'replay']);
 export const PROFILE_FAMILY = new Set(['profiles', 'player']);
 
 // resolveNavTarget / isNavEnabled — THE shared decision pair for a nav
-// action's click, consumed by BOTH surfaces (App.svelte's rail and
-// CommandPalette's Actions section) so they can never disagree about
-// where an action goes or whether it is live (L4). `ctx` is
+// action's click, consumed by App.svelte's rail so the disabled state and
+// the click's target can never disagree (L4). `ctx` is
 // { lastMatchHash, lastProfilesHash }: App's SESSION-SCOPED memory of
 // the last hash in each memory-backed action's family — the FULL
 // path+query, so the tab returns to the exact page/tab/filter the user
@@ -418,9 +417,8 @@ export const PROFILE_FAMILY = new Set(['profiles', 'player']);
 //     and then targets that remembered hash VERBATIM (full hash:
 //     Replay/Compare land where the user left off). With no usable
 //     memory it falls back to its `hash` (the Library) — unreachable in
-//     practice: the rail disables the button and the palette omits the
-//     row entirely (dead rows are worse than absent ones), so the
-//     fallback only keeps a stray click honest;
+//     practice: the rail disables the button, so the fallback only keeps
+//     a stray click honest;
 //   - `memory: 'fallback'` (Profiles) is ALWAYS enabled — there is
 //     always a directory to go to — and targets its remembered hash
 //     when that memory is usable, else its own `hash` (the list).
@@ -457,17 +455,14 @@ function rememberedFor(action, ctx) {
 }
 
 // NAV_ACTIONS is the one sidebar action list: App.svelte renders it as
-// the sidebar buttons (active(route) drives the highlight) and
-// CommandPalette renders it as its Actions section (run closes over the
-// palette's nav). Membership and order are shared — a nav entry added
-// here appears in both surfaces.
+// the sidebar buttons (active(route) drives the highlight). Membership and
+// order live here; a nav entry added here appears in the rail.
 //
 // `icon` is a codicon class for the icon-only sidebar rail: the button
 // shows only the glyph and carries `label` in its title/aria-label (hover
-// tooltip); the palette still renders the label as text. `bottom: true`
-// partitions the list for the sidebar LAYOUT only — App.svelte pins those
-// entries at the rail's foot (Settings as a gear) while the palette
-// renders every action inline in array order. Reports is gone from the nav
+// tooltip). `bottom: true` partitions the list for the sidebar LAYOUT
+// only — App.svelte pins those entries at the rail's foot (Settings as a
+// gear). Reports is gone from the nav
 // list (it is a match-view tab now); its standalone #/reports route still
 // parses and renders.
 // `memory` marks the memory-backed actions (Match, Profiles) — see

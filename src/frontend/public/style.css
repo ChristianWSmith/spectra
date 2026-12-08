@@ -14,7 +14,7 @@
    styled here (round-, replay-, scrub-, landmark-, lm-, lib-, …).
    style-m3a.css (wave A: econ-/util-/heat-/bld-/sql-/m5-) and
    style-m3b.css (wave B: comb-/prof-/cmp-/filt-/sett-/voice-/clip-/kv-/
-   rep-/cp-/plugin-/expl-) append component groups; a later file
+   rep-/plugin-/expl-) append component groups; a later file
    may override an equal-specificity base rule (later wins). Rules are not
    moved between files without proving no cascade overlap.
    Prefix policy: every component/view owns ONE unique hyphenated class
@@ -828,7 +828,7 @@ input[type='checkbox']:focus-visible {
 
 /* Section headings — ONE body. `.panel h2` is the canonical spelling.
    Headings whose size carries a real hierarchy step
-   (.bld-group h3), a dense overlay's density (.cp-section)
+   (.bld-group h3), a dense overlay's density
    or table chrome (.data-table th) keep their own font-size. */
 .panel h2 {
   font-size: var(--fs-section);
@@ -839,8 +839,8 @@ input[type='checkbox']:focus-visible {
 }
 
 /* --- Dialog (Dialog.svelte) ------------------------------------------------
-   The one modal backdrop/panel pair, shared by Combat's KAST modal, the
-   command palette and the map-pack prompt.
+   The one modal backdrop/panel pair, shared by Combat's KAST modal and
+   the map-pack prompt.
    Variants are named classes the component applies:
    `.dlg-back.top` (hangs under the top edge) and `.dlg-panel.wide`
    (modal-width scrolling body). */
@@ -2455,7 +2455,7 @@ mark {
      same 100vh − 2×16px it does in flow; background var(--bg) keeps the
      preserved view from peeking through that padding ring; z-index 40
      sits above any view chrome (≤ 30) and below .dlg-back (z-60, the
-     dialogs AND the command palette). Collapsed state never wears it
+     dialogs). Collapsed state never wears it
      (cover ⟺ replayActive, mini ⟺ !replayActive).
    COLLAPSED (same-id match/round route): a fixed bottom-right panel, the
      .cmp-float precedent (fixed right/bottom, z-30 — the .dlg-back

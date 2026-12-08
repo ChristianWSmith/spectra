@@ -6,7 +6,7 @@
   // way the Library table presents them (map, score, rounds, duration,
   // extract time, status, matchup) behind a filter box.
   //
-  // Keyboard follows CommandPalette's pattern: the filter input owns
+  // Keyboard: the filter input owns
   // focus, ↑↓ move the highlight, Enter selects, Esc closes (and returns
   // focus to the trigger); clicking outside closes. Rows are real
   // buttons; aria-activedescendant on the combobox points at the
