@@ -702,10 +702,10 @@ label.filt-lab {
 
 /* --- Light theme (M5 §2.6) --------------------------------------------------
    VS Code Light+ derived: editor #ffffff, sidebar/list chrome #f8f8f8,
-   inputs #ffffff/#cecece, terminal selection #add6ff; brand #28397F
-   takes over every #007ACC/#0078d4 accent (primary buttons, focus,
-   badges, list-active fills) and amber #FBAC18 keeps the active-state
-   highlights. Applied via [data-theme="light"] by theme.js. */
+   inputs #ffffff/#cecece, terminal selection #add6ff; the brand is the muted
+   violet #5b4f8c (primary buttons, focus, badges, checked boxes). The accent
+   is near-black here (white in dark) for active-state highlights, and the warn
+   yellow is darkened to #6e5a00. Applied via [data-theme="light"] by theme.js. */
 
 :root[data-theme="light"] {
   color-scheme: light;
@@ -716,18 +716,31 @@ label.filt-lab {
   --inset: rgba(0, 0, 0, 0.04);
   --text: #333333;
   --muted: #616161;
-  --brand: #28397f;
-  --brand-hover: #1f2d63; /* darkened, per button.hoverBackground light */
-  --brand-active: #1a2653;
-  --accent: #966303; /* was #fbac18 (1.9:1 on white); darkened, same hue, so amber text meets 4.5:1 */
-  --accent-tint: rgba(251, 172, 24, 0.14);
+  --brand: #5b4f8c;
+  --brand-hover: #4b4175; /* darkened, per button.hoverBackground light */
+  --brand-active: #3f3566;
+  /* Accent: near-black in light (white in dark). Text on an accent fill is --bg (white). */
+  --accent: #1f1f1f;
+  --accent-tint: rgba(0, 0, 0, 0.07);
+  /* Fixed accent alpha steps, black in light (the dark block declares them white). */
+  --accent-55: rgba(0, 0, 0, 0.4);
+  --accent-50: rgba(0, 0, 0, 0.36);
+  --accent-45: rgba(0, 0, 0, 0.32);
+  --accent-40: rgba(0, 0, 0, 0.28);
+  --accent-12: rgba(0, 0, 0, 0.08);
+  --accent-06: rgba(0, 0, 0, 0.04);
+  /* Warn: the dark yellow (5.9:1 on #f0f0f0; the button's own grey too). */
+  --warn: #6e5a00;
+  --warn-50: rgba(110, 90, 0, 0.4);
+  --warn-40: rgba(110, 90, 0, 0.32);
+  --warn-06: rgba(110, 90, 0, 0.06);
   /* Neutral list hover (VS Code light list.hoverBackground) */
   --list-hover: #f0f0f0;
-  --list-hover-strong: #dde2f1;
+  --list-hover-strong: #e5e1f1;
   --input-bg: #ffffff;
   --input-border: #cecece;
-  --focus: #28397f; /* focusBorder -> brand */
-  --view: #1f6fb4; /* the view marker's blue, darkened for the light surface */
+  --focus: #5b4f8c; /* focusBorder -> brand */
+  --view: #4b4175; /* the view marker: a dark violet on the light surface */
   --btn-border: rgba(0, 0, 0, 0.1); /* button.border #0000001a */
   --btn-bg: #e5e5e5; /* button.secondaryBackground */
   --btn-hover-bg: #cccccc; /* button.secondaryHoverBackground */
@@ -757,7 +770,8 @@ label.filt-lab {
   /* Chip text and border tokens (style-m3a.css :root has the dark values). Each light hue is
      darkened in OKLCh to >= 4.5:1 on the chip fill over #ffffff, #f8f8f8 and #f0f0f0 (the chip's own
      4% black fill). The CT/T and team chips get their own darker text colours. */
-  --chip-amber: #8d5d05; /* 4.55:1 (accent #966303 was 4.12:1) */
+  --chip-amber: #6e5a00; /* 5.9:1 on the chip fill (warn, the yellow) */
+  --chip-full: #333333; /* 11:1: buy class full, neutral */
   --chip-ok: #1f754b; /* 4.54:1 (success #2e8156 was 3.83:1) */
   --chip-danger: #bd3436; /* 4.54:1 */
   --chip-info: #6d3fd4; /* 5.08:1 */
@@ -1283,7 +1297,9 @@ label.filt-lab {
    borders are opaque in the light theme: a 50% border on the light panel fails the 3:1 minimum.
    Dark theme rules are not touched here. */
 [data-theme="light"] .econ-cls.full,
-[data-theme="light"] .cmp-class.full,
+[data-theme="light"] .cmp-class.full {
+  border-color: var(--chip-full);
+}
 [data-theme="light"] .comb-kind-chip.opening {
   border-color: var(--chip-amber);
 }
@@ -1340,8 +1356,8 @@ label.filt-lab {
   border-color: var(--chip-danger);
 }
 [data-theme="light"] .chip.busy {
-  color: var(--chip-amber);
-  border-color: var(--chip-amber);
+  color: var(--accent);
+  border-color: var(--accent);
 }
 [data-theme="light"] .chip.side.ct {
   color: var(--chip-ct);
@@ -1405,7 +1421,10 @@ label.filt-lab {
    the theme's text colour and the border is a solid token at full strength, so the hue is a
    border, not the reading. Side and team chips keep their colours (mode-light tokens below). */
 :root[data-colorblind="on"] .econ-cls.full,
-:root[data-colorblind="on"] .cmp-class.full,
+:root[data-colorblind="on"] .cmp-class.full {
+  color: var(--text);
+  border: 1px solid var(--chip-full);
+}
 :root[data-colorblind="on"] .comb-kind-chip.opening {
   color: var(--text);
   border: 1px solid var(--chip-amber);
@@ -1470,7 +1489,7 @@ label.filt-lab {
 }
 :root[data-colorblind="on"] .chip.busy {
   color: var(--text);
-  border: 1px solid var(--chip-amber);
+  border: 1px solid var(--accent);
 }
 
 /* The mode's side, team, success and danger colours apply to the chips too (the light chip tokens
