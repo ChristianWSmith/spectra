@@ -15,8 +15,8 @@
 // Both languages assert the same fixture — internal/rules/testdata/
 // sideparity.json — from internal/rules/sideparity_test.go (Go) and
 // frontend/src/lib/sideparity.test.js (node --test src/lib/sideparity.test.js).
-// RoundStrip consumes eraOf()/sideInEra() per cell; startSideFor (era 0)
-// is the first-half side the replay's Team filter resolves; teamKeyAt
+// RoundStrip consumes eraOf()/sideInEra() per cell; startSideFor is the
+// first-half side, for custom components (spectra/helpers); teamKeyAt
 // maps a round's side onto the TEAM behind it for per-team rollups;
 // sideAtRound maps a round NUMBER onto the side played in that round for
 // the per-round name colors (lib/teams.js playerSideClassAt); and
@@ -67,9 +67,7 @@ export function startSideFor(finalSide, sideSwitches) {
 // side in the LAST era is finalSide, so era e is finalSide flipped
 // (eras - 1 - e) times where eras = switches + 1; only the parity of that
 // count matters (and parity ignores the sign, so an era past the last one
-// still resolves). RoundStrip renders every cell's side label from this —
-// the one derivation behind both the strip arrows and the start-side name
-// colors, so they can never disagree.
+// still resolves). RoundStrip renders every cell's side label from this.
 export function sideInEra(finalSide, sideSwitches, era) {
   if (finalSide !== 'ct' && finalSide !== 't') return null;
   const s = Number.isFinite(sideSwitches) ? Math.trunc(sideSwitches) : 0;

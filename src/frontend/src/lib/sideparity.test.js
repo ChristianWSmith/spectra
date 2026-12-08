@@ -64,8 +64,7 @@ test('startSideFor: first-half side of the team that ended on a side', () => {
   assert.equal(startSideFor('ct', 0), 'ct');
   assert.equal(startSideFor('t', 0), 't');
   // Regulation MR12 (one switch): the team that FINISHED CT played T in
-  // the first half — the input for the team-identity name colors
-  // (started CT → indigo, started T → orange).
+  // the first half.
   assert.equal(startSideFor('ct', 1), 't');
   assert.equal(startSideFor('t', 1), 'ct');
   // Each further switch flips it again (OT halves).
@@ -83,8 +82,7 @@ test('sideInEra reproduces the RoundStrip per-cell label derivation', () => {
   // Characterization of the formula RoundStrip computed inline before it
   // moved into this module: the team that finished CT plays CT in the
   // LAST era, each earlier era flipping it — (eras - 1 - era) % 2 === 0
-  // → 'ct' — so the strip's arrows, tints and the start-side name colors
-  // all rest on one derivation. Era indexes past the last half are
+  // → 'ct' — so the strip's arrows and tints rest on one derivation. Era indexes past the last half are
   // included to pin the parity handling there too.
   for (const switches of [0, 1, 2, 3]) {
     const eras = Math.max(1, switches + 1);
