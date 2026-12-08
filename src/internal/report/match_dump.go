@@ -462,7 +462,10 @@ func roundsSection(m *metricSet, rep *MatchReport) Section {
 			mvp, first, strconv.Itoa(r.Kills), score,
 		))
 	}
-	return tableSec(2, "Rounds", []string{"Round", "Winner", "Reason", "Duration", "Site", "MVP", "First blood", "Kills", "Score"}, rows)
+	// The score cell is team-ordered: the first number is the team that finished CT (CTName),
+	// the second the team that finished T (TName), the same order as the Buy classes table.
+	scoreHead := "Score (" + rep.CTName + "–" + rep.TName + ")"
+	return tableSec(2, "Rounds", []string{"Round", "Winner", "Reason", "Duration", "Site", "MVP", "First blood", "Kills", scoreHead}, rows)
 }
 
 // teamKeyOfRound maps a round's winning side onto the team that won it, through
