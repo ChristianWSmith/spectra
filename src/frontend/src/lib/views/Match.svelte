@@ -20,7 +20,8 @@
   import SortTh from '../components/SortTh.svelte';
   import StatCard from '../components/StatCard.svelte';
   import HelpButton from '../components/HelpButton.svelte';
-  import { loadIconManifest, mapIconURL } from '../replay/icons.js';
+  import { mapIconURL } from '../replay/icons.js';
+  import { liveIconManifest } from '../iconmanifest.svelte.js';
   // Tier 1 of the loading ladder (PRODUCT.md "### Defaults"): the
   // replay's data bundle, warmed in the BACKGROUND from this screen.
   import { preloadReplay } from '../replay/preload.js';
@@ -80,15 +81,12 @@
   let rounds = $state([]);
   let scoreboard = $state([]);
   let tab = $state('Overview');
-  // The map's logo for the header: the icons manifest, read once per mount (the same source as the
+  // The map's logo for the header: the live icons manifest (the same source as the
   // Library rows). A missing logo is null; a logo that fails to load is dropped (logoBroken), so no
   // broken image shows.
-  let iconManifest = $state(null);
-  loadIconManifest().then((m) => {
-    iconManifest = m;
-  });
+  const iconHolder = liveIconManifest();
   let logoBroken = $state('');
-  const mapLogo = $derived(match ? mapIconURL(match.map, iconManifest) : null);
+  const mapLogo = $derived(match ? mapIconURL(match.map, iconHolder.value) : null);
 
   let warnings = $state(null); // null = not loaded; then the page {messages,total}
   // Render cap for the warnings list: the DOM NEVER grows unbounded
